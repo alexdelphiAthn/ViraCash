@@ -84,6 +84,7 @@ type
     procedure AgregarNodosMenu(AParent: TcxTreeListNode; AItem: TMenuItem;
                                AWinf: TfzaWinF);
     procedure AgregarCategorias;
+    procedure AgregarConsultoria;
     procedure AnadirAccionesPantalla(AParent: TcxTreeListNode;
                                      const ACall: string);
     function  EsPantallaMto(const AUnitForm: string): Boolean;
@@ -128,7 +129,8 @@ implementation
 uses
   inLibMensajesVcl,
   System.StrUtils, System.Rtti, inLibMsgConfiguracion,
-  UniDataPermisosAdminRepositorio;
+  UniDataPermisosAdminRepositorio, UniDataPaginasExtension,
+  inLibIdiomaConsultoria;
 
 {$R *.dfm}
 
@@ -267,6 +269,46 @@ begin
   end;
 end;
 
+// Una rama por página publicada de consultoría. Abrir y editar exigen
+// concesión; el mantenimiento completo añade sus acciones de pantalla.
+procedure TfrmMtoPermisosArbol.AgregarConsultoria;
+const
+  PREFIJO = 'consultoria.';
+var
+  oRepo: TRepositorioPaginas;
+  oPagina: TPaginaExtension;
+  oRaiz, oNodo: TcxTreeListNode;
+  sBase, sTitulo: string;
+begin
+  oRaiz := nil;
+  oRepo := TRepositorioPaginas.Create(ConexionPrincipal, Permisos,
+    IdentidadSesion.Usuario);
+  try
+    for oPagina in oRepo.Publicaciones do
+    begin
+      if not Assigned(oRaiz) then
+        oRaiz := NuevoNodo(nil,
+          TextoConsultoria('Páginas de consultoría'), '');
+      sTitulo := oPagina.Nombre;
+      if oPagina.Grupo <> '' then
+        sTitulo := oPagina.Grupo + ' · ' + oPagina.Nombre;
+      sBase := PREFIJO + oPagina.ClavePermiso;
+      oNodo := NuevoNodo(oRaiz, sTitulo, '');
+      NuevoNodo(oNodo, SAccionConsultarPermisos, sBase + '.abrir');
+      NuevoNodo(oNodo, SAccionModificarPermisos, sBase + '.editar');
+      if oPagina.EsMantenimientoCompleto then
+      begin
+        NuevoNodo(oNodo, SAccionAltaPermisos, sBase + '.insertar');
+        NuevoNodo(oNodo, SAccionBorrarPermisos, sBase + '.borrar');
+        NuevoNodo(oNodo, SAccionExportarExcelPermisos, sBase + '.excel');
+        NuevoNodo(oNodo, SAccionImprimirPermisos, sBase + '.imprimir');
+      end;
+    end;
+  finally
+    oRepo.Free;
+  end;
+end;
+
 procedure TfrmMtoPermisosArbol.AgregarCategorias;
 var
   catNodes: TDictionary<string, TcxTreeListNode>;
@@ -386,6 +428,7 @@ begin
     if (oMenu <> nil) and (oRegistro <> nil) then
       for i := 0 to oMenu.Items.Count - 1 do
         AgregarNodosMenu(nil, oMenu.Items[i], oRegistro);
+    AgregarConsultoria;
     AgregarCategorias;
   finally
     FtlPermisos.EndUpdate;

@@ -293,7 +293,13 @@ type
     function PermitirNavegacionTeclas: Boolean; virtual;
     function HandleCreateException: Boolean; override;
     procedure BloquearTabPorOcupado(Bloquear: Boolean);
-    function PuedeAccionMto(AAccion: TAccionPermisoMto): Boolean;
+    function PuedeAccionMto(AAccion: TAccionPermisoMto): Boolean; virtual;
+    // CALL de la pantalla en fza_winforms. Un mantenimiento que no se
+    // resuelve por su clase (varias páginas con la misma) da el suyo.
+    function CallPantalla: string; virtual;
+    // Data module de un mantenimiento sin fila en fza_winforms; nil si no
+    // aporta ninguno. La base lo cablea igual que al creado por catálogo.
+    function CrearDataModulePropio: TObject; virtual;
     // Si E es un campo obligatorio vacío, le da el foco y lanza el aviso
     // de validación que lo nombra; si no, no hace nada (FZ-ISSUE-623).
     procedure AvisarSiCampoObligatorio(E: Exception);
@@ -988,15 +994,25 @@ begin
   end;
 end;
 
+function TfrmMtoGen.CallPantalla: string;
+begin
+  Result := '';
+  if Assigned(FAnfitrionMto) then
+    Result := ResolverCallPantallaPorJerarquia(
+      FAnfitrionMto, Self.ClassType);
+end;
+
+function TfrmMtoGen.CrearDataModulePropio: TObject;
+begin
+  Result := nil;
+end;
+
 function TfrmMtoGen.PuedeAccionMto(
   AAccion: TAccionPermisoMto): Boolean;
 var
   sCall: string;
 begin
-  sCall := '';
-  if Assigned(FAnfitrionMto) then
-    sCall := ResolverCallPantallaPorJerarquia(
-      FAnfitrionMto, Self.ClassType);
+  sCall := CallPantalla;
   if sCall = '' then
     Result := True
   else
@@ -1192,10 +1208,13 @@ begin
   if Assigned(FAnfitrionMto) then
     sNameModule := ResolverDataModulePantallaPorJerarquia(
       FAnfitrionMto, Self.ClassType);
-  if (sNameModule <> '') then
+  if sNameModule = '' then
+    tdmDataModule := CrearDataModulePropio;
+  if (sNameModule <> '') or Assigned(tdmDataModule) then
   begin
     swTramo := TStopwatch.StartNew;
-    tdmDataModule := CrearDataModule(sNameModule, Self);
+    if sNameModule <> '' then
+      tdmDataModule := CrearDataModule(sNameModule, Self);
     msCrearDM := swTramo.ElapsedMilliseconds;
     if (tdmDataModule <> nil) and (tdmDataModule is TdmBase) then
     begin
@@ -1261,10 +1280,7 @@ begin
   FGuardianBorrado.Instalar;
   // CALL de la pantalla (Clientes, Articulos...). Los Mtos sin registro
   // en fza_winforms (p.ej. cajas de busqueda) no tienen CALL: todo activo.
-  sCall := '';
-  if Assigned(FAnfitrionMto) then
-    sCall := ResolverCallPantallaPorJerarquia(
-      FAnfitrionMto, Self.ClassType);
+  sCall := CallPantalla;
   if sCall <> '' then
   begin
     // Consultar/buscar: solo se quita el buscador global. NO se bloquea la
@@ -1820,7 +1836,7 @@ begin
   if Assigned(FProveedorMenu) then
   begin
     oRegistro := FProveedorMenu.RegistroPantallas;
-    sCall := ResolverCallPantallaPorJerarquia(FAnfitrionMto, ClassType);
+    sCall := CallPantalla;
     if Assigned(oRegistro) and (sCall <> '') then
     begin
       oPantalla := oRegistro.GetElement(sCall);

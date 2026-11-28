@@ -216,6 +216,33 @@ resourcestring
     'existe, se reemplazará.';
   SInfoComandoCopiaSeguridadCompletado =
     'Copia de seguridad completada: %s';
+  SInfoComandoCopiaSeguridadEstadisticas =
+    'Actualizando las estadísticas de las tablas (ANALYZE TABLE).';
+  SInfoComandoCopiaSeguridadEstadisticasCompletado =
+    'Estadísticas actualizadas en %d tablas.';
+  SAvisoComandoCopiaSeguridadEstadisticasTabla =
+    'No se pudieron actualizar las estadísticas de la tabla %s: %s';
+  SAvisoComandoCopiaSeguridadEstadisticas =
+    'La copia se ha guardado, pero no se pudieron actualizar las ' +
+    'estadísticas de las tablas: %s';
+  SInfoComandoCopiaSeguridadOptimizacion =
+    'Compactando las tablas fragmentadas (OPTIMIZE TABLE).';
+  SInfoComandoCopiaSeguridadOptimizacionCompletada =
+    'Tablas fragmentadas compactadas: %d.';
+  SAvisoComandoCopiaSeguridadOptimizacionTabla =
+    'No se pudo compactar la tabla %s: %s';
+  SAvisoComandoCopiaSeguridadOptimizacion =
+    'La copia se ha guardado, pero no se pudieron compactar las ' +
+    'tablas fragmentadas: %s';
+  SInfoComandoCopiaSeguridadComprobacion =
+    'Comprobando la integridad de las tablas (CHECK TABLE).';
+  SInfoComandoCopiaSeguridadComprobacionCompletada =
+    'Tablas comprobadas sin errores: %d.';
+  SErrorComandoCopiaSeguridadComprobacionTabla =
+    'La tabla %s no ha superado la comprobación de integridad: %s';
+  SAvisoComandoCopiaSeguridadComprobacion =
+    'La copia se ha guardado, pero no se pudo comprobar la ' +
+    'integridad de las tablas: %s';
   SErrorConexionComandoRecalculosStock =
     'No se pudo preparar la conexión para recalcular el stock: %s';
   SErrorEjecucionComandoRecalculosStock =
@@ -645,6 +672,30 @@ resourcestring
   SErrorCompartidoSoloTransito =
     'Solo los almacenes de tránsito o taller pueden compartirse: ' +
     'desmarque «Compartido entre empresas» o cambie el tipo de uso.';
+  // FZ-ISSUE-1322: elegir el perfil de conexión al arrancar.
+  SErrorPerfilArranqueInexistente =
+    'No existe el perfil de conexión indicado:' + sLineBreak +
+    '%s' + sLineBreak + sLineBreak +
+    'ViraCash se cierra sin conectar a ninguna base de datos.';
+  STituloElegirPerfilArranque = 'Elegir perfil de conexión';
+  SIndicacionElegirPerfilArranque =
+    'Hay varios perfiles de conexión. Elija con cuál abrir ViraCash:';
+  STituloPerfilPredeterminado = 'Perfil predeterminado';
+  SIndicacionPerfilPredeterminado =
+    'Elija el perfil que usará ViraCash al abrirse sin indicar otro:';
+  SBotonAbrirPerfilArranque = '&Abrir (F12)';
+  SBotonUsarPerfilPredeterminado = '&Usar por defecto (F12)';
+  SPerfilArranqueEnUso = '%s - en uso';
+  SPerfilArranquePredeterminado = '%s - predeterminado';
+  SInfoPerfilPredeterminadoGuardado =
+    'ViraCash usará el perfil %s al abrirse sin indicar otro.';
+  SInfoPerfilPredeterminadoReiniciar =
+    'Para trabajar ya con él, cierre ViraCash y vuelva a abrirlo.';
+  SInfoPerfilPredeterminadoQuitado =
+    'Ya no hay perfil predeterminado. Si hay varios perfiles, ViraCash ' +
+    'preguntará con cuál abrirse.';
+  SInfoSinPerfilesArranque =
+    'No hay perfiles de conexión en %s.';
 implementation
 
 end.

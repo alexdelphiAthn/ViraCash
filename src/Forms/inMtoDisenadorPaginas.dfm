@@ -169,7 +169,18 @@
       object cmbEntrada: TcxComboBox
         Left = 16
         Top = 110
-        Width = 560
+        Width = 308
+        Properties.DropDownListStyle = lsFixedList
+      end
+      object lblPresentacion: TcxLabel
+        Left = 342
+        Top = 85
+        Caption = 'Presentaci'#243'n'
+      end
+      object cmbPresentacion: TcxComboBox
+        Left = 342
+        Top = 110
+        Width = 234
         Properties.DropDownListStyle = lsFixedList
       end
       object lblEventoTMS: TcxLabel

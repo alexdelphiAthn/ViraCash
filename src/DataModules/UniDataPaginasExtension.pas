@@ -18,6 +18,8 @@ type
     Id, Nombre, Tipo, Origen, Campos, Script: string;
     RotulosLista, RotulosFicha, AnchosLista: string;
     MotorImpresion: string;
+    // Vacío o 'Simple': ventana modal. 'Mantenimiento': pantalla completa.
+    Presentacion: string;
     Clase, Entrada, AntesGuardar, Selectores: string;
     Mantenimiento, Maestro, Detalle, Proyecto, Grupo: string;
     Referencia: TReferenciaPagina;
@@ -25,6 +27,7 @@ type
     Version: Integer;
     function Serializar: string;
     function UsaFastReport: Boolean;
+    function EsMantenimientoCompleto: Boolean;
     function ClavePermiso: string;
     class function Leer(const ANombre, ATexto: string;
       AVersion: Integer): TPaginaExtension; static;
@@ -58,6 +61,12 @@ type
       const ANombre: string = '');
     procedure Columnas(const ATipo, AOrigen: string; ALista: TStrings);
     procedure Publicar(var APagina: TPaginaExtension);
+    // Configura la consulta de la página sin abrirla: SQL, claves, tabla de
+    // actualización y columnas que el servidor rellena.
+    procedure PrepararConsulta(const P: TPaginaExtension;
+      AEnFicha: Boolean; const AClave: Variant; AParametros: TStrings;
+      Q: TUniQuery; AClaves, AProtegidos: TStrings);
+    procedure ProtegerCampos(ADatos: TDataSet; AProtegidos: TStrings);
     function Abrir(const P: TPaginaExtension; AEnFicha: Boolean;
       const AClave: Variant; AParametros: TStrings): TUniQuery;
     function Opciones(Propietario: TComponent; const R: TReferenciaPagina;
@@ -74,6 +83,8 @@ const
   Tabla = 'Tabla';
   Vista = 'Vista';
   Procedimiento = 'Procedimiento';
+  PresentacionSimple = 'Simple';
+  PresentacionMantenimiento = 'Mantenimiento';
 
 implementation
 
@@ -91,6 +102,15 @@ end;
 function TPaginaExtension.UsaFastReport: Boolean;
 begin
   Result := not SameText(MotorImpresion, 'DevExpress');
+end;
+
+function TPaginaExtension.EsMantenimientoCompleto: Boolean;
+begin
+  // Los procedimientos piden parámetros y las funcionalidades no tienen
+  // lista: siguen en la ventana simple.
+  Result := SameText(Presentacion, PresentacionMantenimiento) and
+    (Tipo <> Procedimiento) and not SoloOrigen and
+    ((Clase = 'Pantalla') or (Clase = 'Listado') or (Clase = 'Análisis'));
 end;
 
 function TPaginaExtension.Serializar: string;
@@ -113,6 +133,7 @@ begin
     J.AddPair('rotulosFicha', RotulosFicha);
     J.AddPair('anchosLista', AnchosLista);
     J.AddPair('motorImpresion', MotorImpresion);
+    J.AddPair('presentacion', Presentacion);
     J.AddPair('antesGuardar', Script);
     J.AddPair('menu', Menu);
     J.AddPair('mantenimiento', Mantenimiento);
@@ -157,6 +178,7 @@ begin
     Result.RotulosFicha := J.GetValue<string>('rotulosFicha', '');
     Result.AnchosLista := J.GetValue<string>('anchosLista', '');
     Result.MotorImpresion := J.GetValue<string>('motorImpresion', '');
+    Result.Presentacion := J.GetValue<string>('presentacion', '');
     Result.Script := J.GetValue<string>('antesGuardar');
     Result.Menu := J.GetValue<Boolean>('menu');
     Result.Mantenimiento := J.GetValue<string>('mantenimiento');
@@ -326,6 +348,18 @@ begin
       'p.SPECIFIC_SCHEMA=r.ROUTINE_SCHEMA AND p.SPECIFIC_NAME=r.ROUTINE_NAME ' +
       'AND p.ROUTINE_TYPE=r.ROUTINE_TYPE AND p.PARAMETER_MODE<>''IN'')';
   end
+  else if ANombre <> '' then
+  begin
+    // Con el nombre fijado en las dos consultas el servidor abre solo ese
+    // objeto. Correlacionada con TABLES recorría las columnas de todo el
+    // esquema y tardaba segundos en cada cambio de registro de una pestaña.
+    ColumnaNombre := 't.TABLE_NAME';
+    SQL := 'SELECT t.TABLE_NAME FROM information_schema.TABLES t ' +
+      'WHERE t.TABLE_SCHEMA=DATABASE() AND t.TABLE_TYPE=:tipo AND EXISTS ' +
+      '(SELECT 1 FROM information_schema.COLUMNS c WHERE ' +
+      'c.TABLE_SCHEMA=DATABASE() AND c.TABLE_NAME=:origen_columnas ' +
+      'AND FIND_IN_SET(''select'',c.PRIVILEGES)>0)';
+  end
   else
   begin
     ColumnaNombre := 't.TABLE_NAME';
@@ -340,7 +374,11 @@ begin
   Q := Consulta(SQL + ' ORDER BY ' + ColumnaNombre);
   try
     if ANombre <> '' then
+    begin
       Q.ParamByName('origen').AsString := ANombre;
+      if ATipo <> Procedimiento then
+        Q.ParamByName('origen_columnas').AsString := ANombre;
+    end;
     if ATipo <> Procedimiento then
       Q.ParamByName('tipo').AsString := IfThen(ATipo = Tabla, 'BASE TABLE',
         'VIEW');
@@ -725,112 +763,135 @@ begin
     F.AsDateTime := Now;
 end;
 
-function TRepositorioPaginas.Abrir(const P: TPaginaExtension;
-  AEnFicha: Boolean; const AClave: Variant; AParametros: TStrings): TUniQuery;
+procedure TRepositorioPaginas.PrepararConsulta(const P: TPaginaExtension;
+  AEnFicha: Boolean; const AClave: Variant; AParametros: TStrings;
+  Q: TUniQuery; AClaves, AProtegidos: TStrings);
 var
-  Metas, Q: TUniQuery;
-  Campos, Claves, Protegidos: TStringList;
+  Metas: TUniQuery;
+  Campos: TStringList;
   S, ParametrosSQL, Proyeccion: string;
   i: Integer;
-  F: TField;
 begin
   if not Puede(P.ClavePermiso, 'abrir') then
     raise EInvalidOpException.Create(SFaltaPermisoConsulta);
   Validar(P);
   Campos := TStringList.Create;
+  try
+    if P.Tipo = Procedimiento then
+    begin
+      Columnas(P.Tipo, P.Origen, Campos);
+      if not AEnFicha and (Campos.Count > 0) and
+        ((AParametros = nil) or (AParametros.Count <> Campos.Count)) then
+        raise EArgumentException.Create(SFaltanParametros);
+      ParametrosSQL := '';
+      for i := 0 to Campos.Count-1 do
+      begin
+        if i > 0 then
+          ParametrosSQL := ParametrosSQL + ',';
+        ParametrosSQL := ParametrosSQL + ':p' + IntToStr(i);
+      end;
+      Q.SQL.Text := 'CALL ' + Ident(P.Origen) + '(' + ParametrosSQL + ')';
+      for i := 0 to Campos.Count-1 do
+        if AEnFicha then
+          Q.Params[i].Value := AClave
+        else
+          Q.Params[i].AsString := AParametros[i];
+      Q.ReadOnly := True;
+    end
+    else
+    begin
+      Campos.CommaText := P.Campos;
+      Metas := Consulta('SELECT COLUMN_NAME,COLUMN_KEY,EXTRA,IS_GENERATED,' +
+        'PRIVILEGES,IS_NULLABLE,COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE ' +
+        'TABLE_SCHEMA=DATABASE() AND TABLE_NAME=:t ORDER BY ORDINAL_POSITION');
+      try
+        Metas.ParamByName('t').AsString := P.Origen;
+        Metas.Open;
+        while not Metas.Eof do
+        begin
+          S := Metas.Fields[0].AsString;
+          if Metas.Fields[1].AsString = 'PRI' then
+          begin
+            AClaves.Add(S);
+            if Campos.IndexOf(S) < 0 then
+              Campos.Add(S);
+          end;
+          if ContainsText(Metas.Fields[2].AsString,'auto_increment') or
+            SameText(Metas.Fields[3].AsString,'ALWAYS') then
+            AProtegidos.Add(S);
+          if (P.Tipo = Tabla) and (P.Clase = 'Pantalla') and
+            (SameText(S, 'INSTANTE_ALTA') or SameText(S, 'USUARIO_ALTA')) and
+            (Metas.Fields[5].AsString = 'NO') and Metas.Fields[6].IsNull and
+            (Campos.IndexOf(S) < 0) then
+            Campos.Add(S);
+          Metas.Next;
+        end;
+      finally
+        Metas.Free;
+      end;
+      if AEnFicha and (Campos.IndexOf(P.Detalle) < 0) then
+        Campos.Add(P.Detalle);
+      Proyeccion := '';
+      for S in Campos do
+      begin
+        if Proyeccion <> '' then
+          Proyeccion := Proyeccion + ',';
+        Proyeccion := Proyeccion + Ident(S);
+      end;
+      Q.SQL.Text := 'SELECT ' + Proyeccion + ' FROM ' + Ident(P.Origen);
+      if AEnFicha then
+      begin
+        Q.SQL.Add('WHERE ' + Ident(P.Detalle) + '=:maestro');
+        Q.ParamByName('maestro').Value := AClave;
+      end;
+      Q.ReadOnly := (P.Tipo <> Tabla) or (AClaves.Count = 0) or
+        (P.Clase = 'Listado') or (P.Clase = 'Análisis') or
+        not Puede(P.ClavePermiso,'editar');
+      if not Q.ReadOnly then
+      begin
+        Q.UpdatingTable := P.Origen;
+        Q.KeyFields := string.Join(';',AClaves.ToStringArray);
+        Q.Options.UpdateAllFields := False;
+        Q.OnNewRecord := IniciarAuditoria;
+      end;
+    end;
+  finally
+    Campos.Free;
+  end;
+end;
+
+procedure TRepositorioPaginas.ProtegerCampos(ADatos: TDataSet;
+  AProtegidos: TStrings);
+var
+  S: string;
+  F: TField;
+begin
+  for S in AProtegidos do
+  begin
+    F := ADatos.FindField(S);
+    if Assigned(F) then
+    begin
+      F.Required := False;
+      F.ReadOnly := True;
+    end;
+  end;
+end;
+
+function TRepositorioPaginas.Abrir(const P: TPaginaExtension;
+  AEnFicha: Boolean; const AClave: Variant; AParametros: TStrings): TUniQuery;
+var
+  Q: TUniQuery;
+  Claves, Protegidos: TStringList;
+begin
   Claves := TStringList.Create;
   Protegidos := TStringList.Create;
   Q := Consulta('');
   try
     try
-      if P.Tipo = Procedimiento then
-      begin
-        Columnas(P.Tipo, P.Origen, Campos);
-        if not AEnFicha and (Campos.Count > 0) and
-          ((AParametros = nil) or (AParametros.Count <> Campos.Count)) then
-          raise EArgumentException.Create(SFaltanParametros);
-        ParametrosSQL := '';
-        for i := 0 to Campos.Count-1 do
-        begin
-          if i > 0 then
-            ParametrosSQL := ParametrosSQL + ',';
-          ParametrosSQL := ParametrosSQL + ':p' + IntToStr(i);
-        end;
-        Q.SQL.Text := 'CALL ' + Ident(P.Origen) + '(' + ParametrosSQL + ')';
-        for i := 0 to Campos.Count-1 do
-          if AEnFicha then
-            Q.Params[i].Value := AClave
-          else
-            Q.Params[i].AsString := AParametros[i];
-        Q.ReadOnly := True;
-      end
-      else
-      begin
-        Campos.CommaText := P.Campos;
-        Metas := Consulta('SELECT COLUMN_NAME,COLUMN_KEY,EXTRA,IS_GENERATED,' +
-          'PRIVILEGES,IS_NULLABLE,COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE ' +
-          'TABLE_SCHEMA=DATABASE() AND TABLE_NAME=:t ORDER BY ORDINAL_POSITION');
-        try
-          Metas.ParamByName('t').AsString := P.Origen;
-          Metas.Open;
-          while not Metas.Eof do
-          begin
-            S := Metas.Fields[0].AsString;
-            if Metas.Fields[1].AsString = 'PRI' then
-            begin
-              Claves.Add(S);
-              if Campos.IndexOf(S) < 0 then
-                Campos.Add(S);
-            end;
-            if ContainsText(Metas.Fields[2].AsString,'auto_increment') or
-              SameText(Metas.Fields[3].AsString,'ALWAYS') then
-              Protegidos.Add(S);
-            if (P.Tipo = Tabla) and (P.Clase = 'Pantalla') and
-              (SameText(S, 'INSTANTE_ALTA') or SameText(S, 'USUARIO_ALTA')) and
-              (Metas.Fields[5].AsString = 'NO') and Metas.Fields[6].IsNull and
-              (Campos.IndexOf(S) < 0) then
-              Campos.Add(S);
-            Metas.Next;
-          end;
-        finally
-          Metas.Free;
-        end;
-        if AEnFicha and (Campos.IndexOf(P.Detalle) < 0) then
-          Campos.Add(P.Detalle);
-        Proyeccion := '';
-        for S in Campos do
-        begin
-          if Proyeccion <> '' then
-            Proyeccion := Proyeccion + ',';
-          Proyeccion := Proyeccion + Ident(S);
-        end;
-        Q.SQL.Text := 'SELECT ' + Proyeccion + ' FROM ' + Ident(P.Origen);
-        if AEnFicha then
-        begin
-          Q.SQL.Add('WHERE ' + Ident(P.Detalle) + '=:maestro');
-          Q.ParamByName('maestro').Value := AClave;
-        end;
-        Q.ReadOnly := (P.Tipo <> Tabla) or (Claves.Count = 0) or
-          (P.Clase = 'Listado') or (P.Clase = 'Análisis') or
-          not Puede(P.ClavePermiso,'editar');
-        if not Q.ReadOnly then
-        begin
-          Q.UpdatingTable := P.Origen;
-          Q.KeyFields := string.Join(';',Claves.ToStringArray);
-          Q.Options.UpdateAllFields := False;
-          Q.OnNewRecord := IniciarAuditoria;
-        end;
-      end;
+      PrepararConsulta(P, AEnFicha, AClave, AParametros, Q, Claves,
+        Protegidos);
       Q.Open;
-      for S in Protegidos do
-      begin
-        F := Q.FindField(S);
-        if Assigned(F) then
-        begin
-          F.Required := False;
-          F.ReadOnly := True;
-        end;
-      end;
+      ProtegerCampos(Q, Protegidos);
       Result := Q;
     except
       Q.Free;
@@ -839,7 +900,6 @@ begin
   finally
     Protegidos.Free;
     Claves.Free;
-    Campos.Free;
   end;
 end;
 

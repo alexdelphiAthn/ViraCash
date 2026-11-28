@@ -232,9 +232,25 @@ begin
         Result := True;
 end;
 
+// Abrir y editar una página de consultoría exigen concesión expresa, como
+// comprueba su repositorio. El resto de acciones de un mantenimiento
+// completo (insertar, borrar, excel, imprimir) se permiten salvo denegación.
+function EsPermisoConsultoriaConConcesion(const ACodigo: string): Boolean;
+const
+  PREFIJO = 'consultoria.';
+var
+  sCodigo: string;
+begin
+  sCodigo := LowerCase(Trim(ACodigo));
+  Result := (Copy(sCodigo, 1, Length(PREFIJO)) = PREFIJO) and
+    ((Copy(sCodigo, Length(sCodigo) - 5, 6) = '.abrir') or
+     (Copy(sCodigo, Length(sCodigo) - 6, 7) = '.editar'));
+end;
+
 function PermisoAusenteCodigo(const ACodigo: string): TPermisoAusente;
 begin
   if EsPermisoAdministracion(ACodigo) or
+     EsPermisoConsultoriaConConcesion(ACodigo) or
      SameText(ACodigo, PERMISO_PEDIDO_COMPRA_CANCELAR_PENDIENTE) then
     Result := paExigirConcesion
   else if SameText(ACodigo, PERMISO_CAJA_CAMBIAR_HORA) then

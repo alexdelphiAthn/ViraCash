@@ -490,6 +490,7 @@ implementation
 
 uses
   inLibIdiomaConsultoria,
+  inLibPerfilesArranque,
   UniDataReposicionAutomatica,
   inLibMensajesVcl,
   inLibMsgTrazabilidad,
@@ -529,6 +530,7 @@ uses
   inMtoCajaMenu,
   inLibGenerarTicketCaja,
   inMtoPrincipalAccionesVcl, UniDataPaginasExtension, inMtoPaginaExtension,
+  inMtoConsultoriaMto,
   inMtoDisenadorPaginas,
   inMtoModalAjusteDepositos, inLibFiltroUsuario,
   inMtoModalBajasSinLote,
@@ -984,11 +986,17 @@ begin
   jvStatusBar1.Panels[3].Text := AUbicacion.Empresa + '\' +
     AUbicacion.Almacen + '\' + AUbicacion.Caja;
   AjustarBarraEstado;
+  // FZ-ISSUE-1322: el título dice qué perfil y qué base están en uso.
   FPresentacionInicio.AplicarTitulo(
     Self,
     EstadoLicenciaEsDemo(ParametrosApp.Licencia.Estado),
     oAppName,
-    oVersion);
+    oVersion,
+    DescribirPerfil(
+      ExtractFileName(FRutaIniSesion),
+      FComposicion.DmConn.conUni.Server,
+      FComposicion.DmConn.conUni.Port,
+      FComposicion.DmConn.conUni.Database));
 end;
 
 procedure TfrmMtoPrincipal.ConfigurarPresentacionPrincipal;
@@ -1263,7 +1271,10 @@ begin
   try
     for P in R.Publicaciones do
       if P.Menu and SameText(P.Id,TMenuItem(Sender).Hint) then
-        AbrirPaginaMenu(Self,R,P);
+        if P.EsMantenimientoCompleto then
+          AbrirMantenimientoConsultoria(Self,R,P)
+        else
+          AbrirPaginaMenu(Self,R,P);
   finally
     R.Free;
   end;

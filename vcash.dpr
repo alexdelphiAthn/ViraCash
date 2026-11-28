@@ -391,6 +391,8 @@ uses
   inMtoVistaLlamadas in 'src\Forms\inMtoVistaLlamadas.pas',
   UniDataPaginasExtension in 'src\DataModules\UniDataPaginasExtension.pas',
   inMtoPaginaExtension in 'src\Forms\inMtoPaginaExtension.pas',
+  UniDataMtoConsultoria in 'src\DataModules\UniDataMtoConsultoria.pas',
+  inMtoConsultoriaMto in 'src\Forms\inMtoConsultoriaMto.pas',
   inMtoModalImpConsultoria in 'src\Modals\inMtoModalImpConsultoria.pas',
   inMtoDisenadorPaginas in 'src\Forms\inMtoDisenadorPaginas.pas',
   inMtoProyectoConsultoria in 'src\Forms\inMtoProyectoConsultoria.pas',
@@ -886,6 +888,9 @@ uses
   inLibStockCeldaDocumento in 'src\Lib\inLibStockCeldaDocumento.pas',
   inLibArticulosFiltro in 'src\Lib\inLibArticulosFiltro.pas',
   inMtoModalAceptCancel in 'src\Modals\inMtoModalAceptCancel.pas' {frmModalAceptCancel},
+  inMtoModalPerfilArranque in
+    'src\Modals\inMtoModalPerfilArranque.pas' {frmModalPerfilArranque},
+  inLibPerfilesArranque in 'src\Lib\inLibPerfilesArranque.pas',
   inMtoModalGenerarSKUs in 'src\Modals\inMtoModalGenerarSKUs.pas' {frmMtoModalGenerarSKUS},
   inLibFTicket in 'src\Lib\inLibFTicket.pas',
   inLibTicketImagenFR in 'src\Lib\inLibTicketImagenFR.pas',
@@ -1788,6 +1793,20 @@ begin
     Application.MainFormOnTaskbar := True;
     Application.Title := 'ViraCash';
     RegistroLogAplicacion := CrearRegistroLog;
+  // FZ-ISSUE-1322: «vcash.exe archivo.ini» con un perfil que no existe no
+  // cae en otro: avisa con la ruta y sale sin conectar.
+  if PerfilLineaOrdenesInexistente(GetUserFolder, RutaIniSesion) then
+  begin
+    RegistroLogAplicacion.RegistrarError(Format(
+      SErrorPerfilArranqueInexistente, [RutaIniSesion]));
+    if not (EsModoComandoCopiaSeguridad or
+            EsModoComandoImprimirFacturas or
+            EsModoComandoRecalculosStock) then
+      ShowMessage_fza(
+        Format(SErrorPerfilArranqueInexistente, [RutaIniSesion]));
+    CerrarLogAplicacionSeguro(RegistroLogAplicacion);
+    ExitProcess(2);
+  end;
   if EsModoComandoCopiaSeguridad then
   begin
     FabricaConexiones :=
@@ -1824,6 +1843,15 @@ begin
       CerrarLogAplicacionSeguro(RegistroLogAplicacion);
       ExitProcess(CodigoSalidaComandoImpresion);
     end;
+  end;
+  // FZ-ISSUE-1322: con varios perfiles y ninguno decidido, se pregunta.
+  if not EsModoComandoImprimirFacturas and
+     not ElegirPerfilArranque(GetUserFolder, ParamStr(0)) then
+  begin
+    RegistroLogAplicacion.RegistrarInformacion(
+      'Arranque cancelado en el selector de perfil');
+    CerrarLogAplicacionSeguro(RegistroLogAplicacion);
+    ExitProcess(0);
   end;
   RutaIniSesion := RutaPerfilConexionAplicacion(GetUserFolder);
   RegistroLogAplicacion.RegistrarInformacion(Format(

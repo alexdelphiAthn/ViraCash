@@ -8979,6 +8979,84 @@ begin
       SErrorCompartidoSoloTransito);
   ARegistrar(
     'inLibMsgConfiguracion.' +
+    'SErrorPerfilArranqueInexistente',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SErrorPerfilArranqueInexistente);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
+    'STituloElegirPerfilArranque',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      STituloElegirPerfilArranque);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
+    'SIndicacionElegirPerfilArranque',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SIndicacionElegirPerfilArranque);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
+    'STituloPerfilPredeterminado',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      STituloPerfilPredeterminado);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
+    'SIndicacionPerfilPredeterminado',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SIndicacionPerfilPredeterminado);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
+    'SBotonAbrirPerfilArranque',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SBotonAbrirPerfilArranque);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
+    'SBotonUsarPerfilPredeterminado',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SBotonUsarPerfilPredeterminado);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
+    'SPerfilArranqueEnUso',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SPerfilArranqueEnUso);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
+    'SPerfilArranquePredeterminado',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SPerfilArranquePredeterminado);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
+    'SInfoPerfilPredeterminadoGuardado',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SInfoPerfilPredeterminadoGuardado);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
+    'SInfoPerfilPredeterminadoReiniciar',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SInfoPerfilPredeterminadoReiniciar);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
+    'SInfoPerfilPredeterminadoQuitado',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SInfoPerfilPredeterminadoQuitado);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
+    'SInfoSinPerfilesArranque',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SInfoSinPerfilesArranque);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
     'SErrorScriptCopiaIncompleto',
     'src/Lib/inLibMsgConfiguracion.pas',
     @inLibMsgConfiguracion.
@@ -18834,6 +18912,78 @@ begin
     'src/Lib/inLibMsgConfiguracion.pas',
     @inLibMsgConfiguracion.
       SInfoComandoCopiaSeguridadCompletado);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
+    'SInfoComandoCopiaSeguridadEstadisticas',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SInfoComandoCopiaSeguridadEstadisticas);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
+    'SInfoComandoCopiaSeguridadEstadisticasCompletado',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SInfoComandoCopiaSeguridadEstadisticasCompletado);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
+    'SAvisoComandoCopiaSeguridadEstadisticasTabla',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SAvisoComandoCopiaSeguridadEstadisticasTabla);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
+    'SAvisoComandoCopiaSeguridadEstadisticas',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SAvisoComandoCopiaSeguridadEstadisticas);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
+    'SInfoComandoCopiaSeguridadOptimizacion',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SInfoComandoCopiaSeguridadOptimizacion);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
+    'SInfoComandoCopiaSeguridadOptimizacionCompletada',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SInfoComandoCopiaSeguridadOptimizacionCompletada);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
+    'SAvisoComandoCopiaSeguridadOptimizacionTabla',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SAvisoComandoCopiaSeguridadOptimizacionTabla);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
+    'SAvisoComandoCopiaSeguridadOptimizacion',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SAvisoComandoCopiaSeguridadOptimizacion);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
+    'SInfoComandoCopiaSeguridadComprobacion',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SInfoComandoCopiaSeguridadComprobacion);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
+    'SInfoComandoCopiaSeguridadComprobacionCompletada',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SInfoComandoCopiaSeguridadComprobacionCompletada);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
+    'SErrorComandoCopiaSeguridadComprobacionTabla',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SErrorComandoCopiaSeguridadComprobacionTabla);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
+    'SAvisoComandoCopiaSeguridadComprobacion',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SAvisoComandoCopiaSeguridadComprobacion);
   ARegistrar(
     'inLibMsgConfiguracion.' +
     'SErrorConexionComandoRecalculosStock',

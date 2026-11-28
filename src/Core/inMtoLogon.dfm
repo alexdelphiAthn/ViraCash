@@ -124,6 +124,18 @@ object frmLogon: TfrmLogon
       TabOrder = 3
       OnClick = btnConfClick
     end
+    object btnPerfiles: TcxButton
+      Left = 14
+      Top = 218
+      Width = 100
+      Height = 31
+      Hint = 'Perfil de conexi'#243'n predeterminado'
+      Caption = '&Perfiles...'
+      ParentShowHint = False
+      ShowHint = True
+      TabOrder = 4
+      OnClick = btnPerfilesClick
+    end
   end
   object pnlBBDD: TPanel
     Left = 360

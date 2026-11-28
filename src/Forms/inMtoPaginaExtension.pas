@@ -5,7 +5,8 @@ interface
 
 uses
   System.SysUtils, System.Classes, Data.DB, Uni, Vcl.Controls, Vcl.ExtCtrls, Vcl.Forms,
-  cxPC, cxLabel, cxButtons, cxGrid, cxGridDBTableView, UniDataPaginasExtension;
+  cxPC, cxLabel, cxButtons, cxGrid, cxGridDBTableView, cxDBLookupComboBox,
+  UniDataPaginasExtension;
 
 type
   TPestanaVinculada = class(TcxTabSheet)
@@ -19,6 +20,9 @@ type
     procedure Sincronizar(Sender: TObject);
   protected
     function Montar(const AClave: Variant): TComponent; virtual; abstract;
+    // True si el contenido ya montado pasa a mostrar otro registro maestro
+    // sin reconstruirse.
+    function CambiarClave(const AClave: Variant): Boolean; virtual;
   public
     procedure Vincular(PC: TcxPageControl; DS: TDataSource;
       const ACampo, ATitulo, AMensajeSeleccion: string);
@@ -46,11 +50,17 @@ type
     class function Montar(AContenedor: TWinControl; ARepo: TRepositorioPaginas;
       const P: TPaginaExtension; AEnFicha: Boolean; const AClave: Variant;
       AParametros: TStrings = nil): TPanelPagina;
+    procedure CambiarClave(const AClave: Variant);
     property FormularioFicha: TCustomForm read FFormularioFicha write FFormularioFicha;
     destructor Destroy; override;
   end;
 
 procedure ComprobarScript(const Codigo: string);
+// Ejecuta la unidad «antes de guardar» sobre el registro en edición.
+procedure ProcesarScript(const Codigo: string; Datos: TDataSet;
+  const Bloqueado: string; const Proyecto: string);
+procedure ConfigurarSelector(Propiedades: TcxLookupComboBoxProperties;
+  Origen: TDataSource; const Etiqueta: string);
 procedure AbrirPaginaMenu(AOwner: TComponent; Repo: TRepositorioPaginas;
   const P: TPaginaExtension);
 procedure MontarPestana(PC: TcxPageControl; DS: TDataSource;
@@ -60,10 +70,10 @@ procedure RetirarPestanas(PC: TcxPageControl);
 implementation
 
 uses
-  inLibIdiomaConsultoria, inLibTextosProyecto, System.JSON,
+  inLibIdiomaConsultoria, inLibTextosProyecto, System.JSON, System.StrUtils,
   System.Variants, System.Rtti, System.TypInfo, System.UITypes, Vcl.Dialogs,
   inMtoModalImpConsultoria, cxGridLevel, cxDBEdit, cxTextEdit, cxCalendar, cxMemo,
-  cxDBLookupComboBox, cxDropDownEdit, dxFilterPopupWindow, cxGridCustomTableView,
+  cxDropDownEdit, dxFilterPopupWindow, cxGridCustomTableView,
   inMtoFrmBase, inLibMensajesVcl, Vcl.ScripterInit, atScript, atPascal, inMtoProyectoConsultoria;
 
 type
@@ -217,6 +227,12 @@ begin
   FParametros.Free;
   FDatos.Free;
   inherited;
+end;
+
+procedure TPanelPagina.CambiarClave(const AClave: Variant);
+begin
+  FClave := AClave;
+  Recargar(nil);
 end;
 
 procedure ConfigurarSelector(Propiedades: TcxLookupComboBoxProperties;
@@ -536,6 +552,7 @@ type
     Pagina: TPaginaExtension;
   protected
     function Montar(const AClave: Variant): TComponent; override;
+    function CambiarClave(const AClave: Variant): Boolean; override;
   end;
 
 procedure TEnlaceMaestro.DataSetChanged;
@@ -597,23 +614,63 @@ begin
       end;
       if not Assigned(FPanel) or not VarSameValue(Valor, FClave) then
       begin
-        FreeAndNil(FPanel);
         FClave := Valor;
-        FAviso.Visible := True;
-        FAviso.Caption := FMensajeSeleccion;
-        if not VarIsNull(Valor) then
-          try
-            FPanel := Montar(Valor);
-            FAviso.Visible := False;
-          except
-            on E: Exception do
-              FAviso.Caption := E.Message;
+        try
+          // Montar compila y ejecuta el proyecto de script: al cambiar de
+          // registro basta con volver a consultar los datos.
+          if VarIsNull(Valor) or not Assigned(FPanel) or
+             not CambiarClave(Valor) then
+          begin
+            FreeAndNil(FPanel);
+            FAviso.Visible := True;
+            FAviso.Caption := FMensajeSeleccion;
+            if not VarIsNull(Valor) then
+            begin
+              FPanel := Montar(Valor);
+              FAviso.Visible := False;
+            end;
           end;
+        except
+          on E: Exception do
+          begin
+            FreeAndNil(FPanel);
+            FAviso.Visible := True;
+            FAviso.Caption := E.Message;
+          end;
+        end;
       end;
     finally
       FOcupada := False;
     end;
   end;
+end;
+
+function TPestanaVinculada.CambiarClave(const AClave: Variant): Boolean;
+begin
+  Result := False;
+end;
+
+function RecargarPaneles(APadre: TWinControl; const AClave: Variant): Integer;
+var
+  i: Integer;
+begin
+  Result := 0;
+  for i := 0 to APadre.ControlCount - 1 do
+    if APadre.Controls[i] is TPanelPagina then
+    begin
+      TPanelPagina(APadre.Controls[i]).CambiarClave(AClave);
+      Inc(Result);
+    end
+    else if APadre.Controls[i] is TWinControl then
+      Inc(Result, RecargarPaneles(TWinControl(APadre.Controls[i]), AClave));
+end;
+
+function TPestanaExtension.CambiarClave(const AClave: Variant): Boolean;
+begin
+  // El historial integrado de llamadas recibe la clave al montarse y no
+  // es un TPanelPagina: esos proyectos se siguen reconstruyendo.
+  Result := not ContainsText(Pagina.Proyecto, 'HistorialLlamadas') and
+    (RecargarPaneles(Self, AClave) > 0);
 end;
 
 function TPestanaExtension.Montar(const AClave: Variant): TComponent;

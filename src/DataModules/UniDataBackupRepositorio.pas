@@ -16,16 +16,39 @@ unit UniDataBackupRepositorio;
 interface
 
 uses
+  Uni,
   inLibBackupPersistenciaIntf;
+
+type
+  TIncidenciaMantenimientoTabla = record
+    Tabla: string;
+    Detalle: string;
+  end;
+  TResultadoMantenimientoTablas = record
+    TablasProcesadas: Integer;
+    Incidencias: TArray<TIncidenciaMantenimientoTabla>;
+  end;
 
 function CrearFabricaPersistenciaBackupUniDAC:
   IFabricaPersistenciaBackup;
+// Mantenimiento de la BBDD activa. Un fallo en una tabla se devuelve
+// como incidencia y no impide procesar las demás.
+// Comprueba la integridad (CHECK TABLE) de todas las tablas base.
+function ComprobarTablasBaseDatos(
+  AConexion: TUniConnection): TResultadoMantenimientoTablas;
+// Compacta (OPTIMIZE TABLE) solo las tablas base con mucho espacio
+// libre: reconstruye la tabla, así que no se aplica a todas.
+function OptimizarTablasFragmentadas(
+  AConexion: TUniConnection): TResultadoMantenimientoTablas;
+// Actualiza las estadísticas (ANALYZE TABLE) de todas las tablas base.
+function AnalizarTablasBaseDatos(
+  AConexion: TUniConnection): TResultadoMantenimientoTablas;
 
 implementation
 
 uses
   System.Classes, System.Generics.Collections, System.SysUtils,
-  Uni, MySQLUniProvider,
+  MySQLUniProvider,
   Core_Interfaces, Providers_MySQL, Providers_MySQL_Helpers,
   Backup.Types,
   inLibDBStructure,
@@ -113,7 +136,7 @@ begin
   FConexion.Connected := True;
 end;
 
-function TPersistenciaBackupBase.DelimitarIdentificador(
+function DelimitarIdentificadorSql(
   const AIdentificador: string): string;
 var
   sIdentificador: string;
@@ -124,6 +147,12 @@ begin
     '``',
     [rfReplaceAll]);
   Result := '`' + sIdentificador + '`';
+end;
+
+function TPersistenciaBackupBase.DelimitarIdentificador(
+  const AIdentificador: string): string;
+begin
+  Result := DelimitarIdentificadorSql(AIdentificador);
 end;
 
 procedure TPersistenciaCopiaBackupUniDAC.Preparar;
@@ -289,6 +318,155 @@ function CrearFabricaPersistenciaBackupUniDAC:
   IFabricaPersistenciaBackup;
 begin
   Result := TFabricaPersistenciaBackupUniDAC.Create;
+end;
+
+const
+  // Umbrales para compactar: espacio libre mínimo y su proporción
+  // respecto a los datos e índices de la tabla.
+  BYTES_LIBRES_MINIMOS_OPTIMIZAR = 100 * 1024 * 1024;
+  PORCENTAJE_LIBRE_MINIMO_OPTIMIZAR = 25;
+  SQL_TABLAS_BASE =
+    'SELECT TABLE_NAME' +
+    '  FROM INFORMATION_SCHEMA.TABLES' +
+    ' WHERE TABLE_SCHEMA = DATABASE()' +
+    '   AND TABLE_TYPE = ''BASE TABLE''';
+  // Sin innodb_file_per_table, DATA_FREE es el espacio libre del
+  // tablespace compartido y no dice nada de cada tabla InnoDB.
+  SQL_FILTRO_FRAGMENTADAS =
+    '   AND DATA_FREE >= %d' +
+    '   AND DATA_FREE * 100 >= %d * (DATA_LENGTH + INDEX_LENGTH)' +
+    '   AND (ENGINE <> ''InnoDB''' +
+    '     OR @@GLOBAL.innodb_file_per_table = 1)';
+  SQL_ORDEN_TABLAS = ' ORDER BY TABLE_NAME';
+
+function ObtenerTablasBaseDatos(
+  AConexion: TUniConnection;
+  const AFiltro: string): TArray<string>;
+var
+  oConsulta: TUniQuery;
+  oTablas: TList<string>;
+begin
+  oTablas := TList<string>.Create;
+  try
+    oConsulta := TUniQuery.Create(nil);
+    try
+      oConsulta.Connection := AConexion;
+      oConsulta.SQL.Text :=
+        SQL_TABLAS_BASE + AFiltro + SQL_ORDEN_TABLAS;
+      oConsulta.Open;
+      while not oConsulta.Eof do
+      begin
+        oTablas.Add(
+          oConsulta.FieldByName('TABLE_NAME').AsString);
+        oConsulta.Next;
+      end;
+    finally
+      FreeAndNil(oConsulta);
+    end;
+    Result := oTablas.ToArray;
+  finally
+    FreeAndNil(oTablas);
+  end;
+end;
+
+// ANALYZE y OPTIMIZE TABLE no lanzan excepción si la tabla falla: lo
+// indican en una fila con Msg_type = 'error'. Devuelve su texto, o
+// vacío.
+function EjecutarMantenimientoTabla(
+  AConexion: TUniConnection;
+  const ASentencia, ATabla: string): string;
+var
+  oConsulta: TUniQuery;
+begin
+  Result := '';
+  oConsulta := TUniQuery.Create(nil);
+  try
+    oConsulta.Connection := AConexion;
+    oConsulta.SQL.Text :=
+      ASentencia + ' ' + DelimitarIdentificadorSql(ATabla);
+    oConsulta.Open;
+    while not oConsulta.Eof do
+    begin
+      if SameText(
+        oConsulta.FieldByName('Msg_type').AsString,
+        'error') then
+      begin
+        Result := oConsulta.FieldByName('Msg_text').AsString;
+      end;
+      oConsulta.Next;
+    end;
+  finally
+    FreeAndNil(oConsulta);
+  end;
+end;
+
+function EjecutarMantenimientoTablas(
+  AConexion: TUniConnection;
+  const ASentencia: string;
+  const ATablas: TArray<string>): TResultadoMantenimientoTablas;
+var
+  iIndice: Integer;
+  oIncidencia: TIncidenciaMantenimientoTabla;
+  oIncidencias: TList<TIncidenciaMantenimientoTabla>;
+begin
+  Result := Default(TResultadoMantenimientoTablas);
+  oIncidencias := TList<TIncidenciaMantenimientoTabla>.Create;
+  try
+    iIndice := 0;
+    while (iIndice <= High(ATablas)) and AConexion.Connected do
+    begin
+      oIncidencia.Tabla := ATablas[iIndice];
+      try
+        oIncidencia.Detalle := EjecutarMantenimientoTabla(
+          AConexion,
+          ASentencia,
+          ATablas[iIndice]);
+      except
+        on E: Exception do
+          oIncidencia.Detalle := E.ClassName + ': ' + E.Message;
+      end;
+      if oIncidencia.Detalle = '' then
+        Inc(Result.TablasProcesadas)
+      else
+        oIncidencias.Add(oIncidencia);
+      Inc(iIndice);
+    end;
+    Result.Incidencias := oIncidencias.ToArray;
+  finally
+    FreeAndNil(oIncidencias);
+  end;
+end;
+
+function ComprobarTablasBaseDatos(
+  AConexion: TUniConnection): TResultadoMantenimientoTablas;
+begin
+  Result := EjecutarMantenimientoTablas(
+    AConexion,
+    'CHECK TABLE',
+    ObtenerTablasBaseDatos(AConexion, ''));
+end;
+
+function OptimizarTablasFragmentadas(
+  AConexion: TUniConnection): TResultadoMantenimientoTablas;
+begin
+  Result := EjecutarMantenimientoTablas(
+    AConexion,
+    'OPTIMIZE TABLE',
+    ObtenerTablasBaseDatos(
+      AConexion,
+      Format(
+        SQL_FILTRO_FRAGMENTADAS,
+        [BYTES_LIBRES_MINIMOS_OPTIMIZAR,
+         PORCENTAJE_LIBRE_MINIMO_OPTIMIZAR])));
+end;
+
+function AnalizarTablasBaseDatos(
+  AConexion: TUniConnection): TResultadoMantenimientoTablas;
+begin
+  Result := EjecutarMantenimientoTablas(
+    AConexion,
+    'ANALYZE TABLE',
+    ObtenerTablasBaseDatos(AConexion, ''));
 end;
 
 end.

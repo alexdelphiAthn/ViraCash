@@ -20,13 +20,44 @@ interface
 // para no caer en el perfil por defecto (FZ-ISSUE-329). Escrito sin
 // extensión ('viracash_bazar') es el mismo perfil: se le añade '.ini'.
 function ParametroPerfilIni(const AParametro: string): string;
+// Perfil de esta ejecución: el de la línea de órdenes o, si no hay, el
+// elegido en el selector de arranque (FijarPerfilSesion).
 function PerfilIniArranque: string;
+// Solo el de la línea de órdenes: «vcash.exe archivo.ini».
+function PerfilIniLineaOrdenes: string;
+// FZ-ISSUE-1322. Perfil elegido en el selector al arrancar. Se fija una
+// vez, antes de abrir ninguna conexión, y desde entonces todo el proceso
+// lo resuelve como si viniera en la línea de órdenes.
+procedure FijarPerfilSesion(const ANombre: string);
+// Perfil «Perfil=» del vcash.arranque.ini junto al ejecutable (lo deja
+// el instalador); vacío si no hay.
+function LeerPerfilArranque(const AEjecutable: string): string;
+// FZ-ISSUE-1322. Perfil por defecto que el usuario de Windows eligió
+// para este ejecutable. Vacío si no eligió ninguno o si ese perfil ya no
+// existe en ADirectorio.
+function LeerPerfilPredeterminado(
+  const ADirectorio, AEjecutable: string): string;
+procedure GuardarPerfilPredeterminado(
+  const ADirectorio, AEjecutable, ANombre: string);
+procedure QuitarPerfilPredeterminado(
+  const ADirectorio, AEjecutable: string);
+// Orden: parámetro, perfil por defecto del usuario, vcash.arranque.ini y,
+// si no hay nada, <ejecutable>.ini.
 function ConstruirRutaIni(
   const ADirectorio: string;
   const AEjecutable: string;
   const AParametro: string): string;
 function RutaIniAplicacion(
   const ADirectorio: string): string;
+// FZ-ISSUE-1321. El perfil vive en la carpeta de cada usuario de Windows
+// y el instalador solo escribe el de una cuenta. Para las demás deja una
+// copia en «perfiles», junto al ejecutable: la primera vez que una cuenta
+// arranca sin su perfil se le copia desde ahí. Sin esa copia arrancaba
+// con la conexión por defecto, la de otra instalación.
+function RutaPerfilInstalado(
+  const AEjecutable, ARutaIni: string): string;
+procedure AprovisionarPerfilInstalado(
+  const AEjecutable, ARutaIni: string);
 function LeerCadenaIni(
   const ASeccion: string;
   const AClave: string;
@@ -48,10 +79,26 @@ implementation
 
 uses
   inLibMsgComun,
-  System.IniFiles, System.IOUtils, System.SysUtils;
+  System.IniFiles, System.IOUtils, System.SysUtils, Winapi.Windows;
+
+// Se avisa antes de conectar: todavía no hay catálogo de traducciones.
+resourcestring
+  SErrorCopiarPerfilInstalado =
+    'No se pudo preparar el perfil %s para este usuario de Windows: %s';
+  SErrorPerfilSesionYaElegido =
+    'El perfil de conexión de esta ejecución ya está elegido.';
 
 const
   CODEPAGE_UTF8 = 65001;
+  CARPETA_PERFILES = 'perfiles';
+  // Sin extensión .ini para que no aparezca en la lista de perfiles.
+  ARCHIVO_PREDETERMINADO = 'perfil_predeterminado.cfg';
+  SECCION_PREDETERMINADO = 'Predeterminado';
+
+var
+  // FZ-ISSUE-1322. Única variable de unidad: el perfil elegido en el
+  // selector vale para todo el proceso y se fija una sola vez.
+  GPerfilSesion: string;
 
 // La API de perfiles de Windows solo toma CR+LF como fin de línea. Un INI
 // escrito por otra herramienta con CR+CR+LF (Python en modo texto con
@@ -118,6 +165,14 @@ begin
   end;
 end;
 
+function EsNombrePerfilValido(const ANombre: string): Boolean;
+begin
+  Result := (ANombre <> '') and
+    (ExtractFileName(ANombre) = ANombre) and
+    (Pos(':', ANombre) = 0) and
+    SameText(ExtractFileExt(ANombre), '.ini');
+end;
+
 function LeerPerfilArranque(const AEjecutable: string): string;
 var
   sRuta: string;
@@ -134,11 +189,86 @@ begin
       oIni.Free;
     end;
     if (Result <> '') and
-       ((ExtractFileName(Result) <> Result) or
-        (Pos(':', Result) > 0) or
-        not SameText(ExtractFileExt(Result), '.ini')) then
+       not EsNombrePerfilValido(Result) then
       raise EConvertError.Create(
         STextoElPerfilDeArranqueDebeSerUnComun);
+  end;
+end;
+
+function RutaArchivoPredeterminado(const ADirectorio: string): string;
+begin
+  Result := TPath.Combine(ADirectorio, ARCHIVO_PREDETERMINADO);
+end;
+
+// Cada instalación (DEMO, DEMO 2, comercial) tiene su propio defecto.
+function ClavePredeterminado(const AEjecutable: string): string;
+begin
+  Result := UpperCase(ExpandFileName(AEjecutable));
+end;
+
+function LeerPerfilPredeterminado(
+  const ADirectorio, AEjecutable: string): string;
+var
+  oIni: TIniFile;
+  sRuta: string;
+begin
+  Result := '';
+  sRuta := RutaArchivoPredeterminado(ADirectorio);
+  if FileExists(sRuta) then
+  begin
+    oIni := TIniFile.Create(sRuta);
+    try
+      Result := Trim(oIni.ReadString(
+        SECCION_PREDETERMINADO,
+        ClavePredeterminado(AEjecutable),
+        ''));
+    finally
+      oIni.Free;
+    end;
+    // Un defecto que no se puede usar no debe llevar a otro perfil.
+    if not EsNombrePerfilValido(Result) or
+       not FileExists(TPath.Combine(ADirectorio, Result)) then
+      Result := '';
+  end;
+end;
+
+procedure GuardarPerfilPredeterminado(
+  const ADirectorio, AEjecutable, ANombre: string);
+var
+  oIni: TIniFile;
+begin
+  if not EsNombrePerfilValido(ANombre) then
+    raise EArgumentException.Create(
+      STextoElPerfilDeArranqueDebeSerUnComun);
+  ForceDirectories(ADirectorio);
+  oIni := TIniFile.Create(RutaArchivoPredeterminado(ADirectorio));
+  try
+    oIni.WriteString(
+      SECCION_PREDETERMINADO,
+      ClavePredeterminado(AEjecutable),
+      ANombre);
+  finally
+    oIni.Free;
+  end;
+end;
+
+procedure QuitarPerfilPredeterminado(
+  const ADirectorio, AEjecutable: string);
+var
+  oIni: TIniFile;
+  sRuta: string;
+begin
+  sRuta := RutaArchivoPredeterminado(ADirectorio);
+  if FileExists(sRuta) then
+  begin
+    oIni := TIniFile.Create(sRuta);
+    try
+      oIni.DeleteKey(
+        SECCION_PREDETERMINADO,
+        ClavePredeterminado(AEjecutable));
+    finally
+      oIni.Free;
+    end;
   end;
 end;
 
@@ -154,7 +284,7 @@ begin
     Result := Result + '.ini';
 end;
 
-function PerfilIniArranque: string;
+function PerfilIniLineaOrdenes: string;
 var
   i: Integer;
 begin
@@ -167,6 +297,24 @@ begin
   end;
 end;
 
+function PerfilIniArranque: string;
+begin
+  Result := PerfilIniLineaOrdenes;
+  if Result = '' then
+    Result := GPerfilSesion;
+end;
+
+procedure FijarPerfilSesion(const ANombre: string);
+begin
+  if not EsNombrePerfilValido(ANombre) then
+    raise EArgumentException.Create(
+      STextoElPerfilDeArranqueDebeSerUnComun);
+  if (GPerfilSesion <> '') and
+     not SameText(GPerfilSesion, ANombre) then
+    raise EInvalidOpException.Create(SErrorPerfilSesionYaElegido);
+  GPerfilSesion := ANombre;
+end;
+
 function ConstruirRutaIni(
   const ADirectorio: string;
   const AEjecutable: string;
@@ -176,6 +324,8 @@ var
   sNombreFichero: string;
 begin
   sParametro := ParametroPerfilIni(AParametro);
+  if sParametro = '' then
+    sParametro := LeerPerfilPredeterminado(ADirectorio, AEjecutable);
   if sParametro = '' then
     sParametro := LeerPerfilArranque(AEjecutable);
   if sParametro = '' then
@@ -187,6 +337,41 @@ begin
   Result := TPath.Combine(ADirectorio, sNombreFichero);
 end;
 
+function RutaPerfilInstalado(
+  const AEjecutable, ARutaIni: string): string;
+begin
+  Result := TPath.Combine(
+    TPath.Combine(ExtractFilePath(AEjecutable), CARPETA_PERFILES),
+    ExtractFileName(ARutaIni));
+end;
+
+procedure AprovisionarPerfilInstalado(
+  const AEjecutable, ARutaIni: string);
+var
+  iError: Cardinal;
+  sOrigen: string;
+begin
+  if (Trim(ARutaIni) <> '') and
+     not FileExists(ARutaIni) then
+  begin
+    sOrigen := RutaPerfilInstalado(AEjecutable, ARutaIni);
+    if FileExists(sOrigen) and
+       not SameFileName(sOrigen, ARutaIni) then
+    begin
+      ForceDirectories(ExtractFileDir(ARutaIni));
+      // No sustituye: si otra ventana lo acaba de crear, vale el suyo.
+      if not CopyFile(PChar(sOrigen), PChar(ARutaIni), True) then
+      begin
+        iError := GetLastError;
+        if not FileExists(ARutaIni) then
+          raise EInOutError.CreateFmt(
+            SErrorCopiarPerfilInstalado,
+            [ExtractFileName(ARutaIni), SysErrorMessage(iError)]);
+      end;
+    end;
+  end;
+end;
+
 function RutaIniAplicacion(
   const ADirectorio: string): string;
 begin
@@ -194,6 +379,7 @@ begin
     ADirectorio,
     ParamStr(0),
     PerfilIniArranque);
+  AprovisionarPerfilInstalado(ParamStr(0), Result);
 end;
 
 procedure EscribirCadenaIni(

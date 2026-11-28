@@ -80,6 +80,7 @@ type
     btnRecover: TcxButton;
     JvEnterAsTab1: TJvEnterAsTab;
     btnConf: TcxButton;
+    btnPerfiles: TcxButton;
     btnAceptar:TButton;
     btnSalir:TButton;
     saveDialog: TFileSaveDialog;
@@ -92,6 +93,7 @@ type
     procedure FormClose(Sender: TObject; var Action: TCloseAction);
     procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
     procedure btnConfClick(Sender: TObject);
+    procedure btnPerfilesClick(Sender: TObject);
     procedure btnTestClick(Sender: TObject);
     procedure btnSubirScriptClick(Sender: TObject);
     procedure btnCopiaSeguridadClick(Sender: TObject);
@@ -133,7 +135,10 @@ type
     FConexionLogon: TUniConnection;
     FRepositorioLogon: IRepositorioLogon;
     FAplicacionLogon: IAplicacionLogon;
+    // Título sin el perfil en uso, para no repetirlo al traducir.
+    FTituloBase: string;
     procedure PrepararLogon;
+    procedure MostrarPerfilEnUso;
     function FaltaContrasenaBBDD(E: Exception): Boolean;
     function MensajeErrorConexionBBDD(E: Exception): string;
     procedure EnfocarContrasenaBBDD;
@@ -248,6 +253,8 @@ uses
       inLibMsgConexion,
       inLibMsgLogon,
       inLibDir,
+      inLibPerfilesArranque,
+      inMtoModalPerfilArranque,
 
       Backup.Engine,
       Backup.Types,
@@ -339,6 +346,9 @@ end;
 
 procedure TfrmLogon.AplicarTraduccionesPantalla;
 begin
+  // Sin traducción del título quedaría el que ya lleva el perfil.
+  if FTituloBase <> '' then
+    Caption := FTituloBase;
   AsignarTraducciones(
     TServicioTraducciones.Create(
       TLectorCatalogoTraduccionesUniDAC.Create(FConexionLogon),
@@ -352,6 +362,65 @@ begin
   // Los catálogos anteriores conservan la marca antigua en el título.
   Caption := StringReplace(Caption, 'Factuzam', oAppName,
     [rfReplaceAll, rfIgnoreCase]);
+  FTituloBase := Caption;
+  MostrarPerfilEnUso;
+end;
+
+// FZ-ISSUE-1322: con varias instalaciones en el equipo, el título dice
+// contra qué perfil y base se va a entrar.
+procedure TfrmLogon.MostrarPerfilEnUso;
+var
+  oPerfil: TPerfilConexion;
+begin
+  if FTituloBase = '' then
+    FTituloBase := Caption;
+  oPerfil := FFabricaConexiones.Perfil;
+  Caption := FTituloBase + ' - ' + DescribirPerfil(
+    ExtractFileName(FRutaIni),
+    oPerfil.Servidor,
+    oPerfil.Puerto,
+    oPerfil.BaseDatos);
+end;
+
+procedure TfrmLogon.btnPerfilesClick(Sender: TObject);
+var
+  aPerfiles: TArray<TPerfilArranque>;
+  rResultado: TResultadoPerfilArranque;
+  sDirectorio: string;
+  sMensaje: string;
+begin
+  sDirectorio := GetUserFolder;
+  aPerfiles := ListarPerfilesArranque(sDirectorio);
+  if Length(aPerfiles) = 0 then
+    ShowMessage_fza(Format(SInfoSinPerfilesArranque, [sDirectorio]))
+  else
+  begin
+    rResultado := TfrmModalPerfilArranque.Ejecutar(
+      Self,
+      mpaPredeterminado,
+      aPerfiles,
+      ExtractFileName(FRutaIni),
+      LeerPerfilPredeterminado(sDirectorio, ParamStr(0)));
+    if rResultado.QuitarPredeterminado then
+    begin
+      QuitarPerfilPredeterminado(sDirectorio, ParamStr(0));
+      ShowMessage_fza(SInfoPerfilPredeterminadoQuitado);
+    end
+    else if rResultado.Aceptado then
+    begin
+      GuardarPerfilPredeterminado(
+        sDirectorio,
+        ParamStr(0),
+        rResultado.Perfil);
+      sMensaje := Format(
+        SInfoPerfilPredeterminadoGuardado,
+        [ChangeFileExt(rResultado.Perfil, '')]);
+      if not SameText(rResultado.Perfil, ExtractFileName(FRutaIni)) then
+        sMensaje := sMensaje + sLineBreak + sLineBreak +
+          SInfoPerfilPredeterminadoReiniciar;
+      ShowMessage_fza(sMensaje);
+    end;
+  end;
 end;
 
 function TfrmLogon.ResolverErrorScriptLogon(
@@ -497,6 +566,7 @@ begin
   // La contraseña recordada se rellena igual que al arrancar.
   GetIniValues;
   CargarPerfilConexion;
+  MostrarPerfilEnUso;
 end;
 
 procedure TfrmLogon.CargarPerfilConexion;
@@ -1112,6 +1182,7 @@ begin
   btnAceptar.Enabled := False;
   btnSalir.Enabled := False;
   btnConf.Enabled := False;
+  btnPerfiles.Enabled := False;
   btnTest.Enabled := False;
   btnSubirScript.Enabled := False;
   btnCopiaSeguridad.Enabled := False;
@@ -1135,6 +1206,7 @@ begin
   btnAceptar.Enabled := True;
   btnSalir.Enabled := True;
   btnConf.Enabled := True;
+  btnPerfiles.Enabled := True;
   btnTest.Enabled := True;
   btnSubirScript.Enabled := True;
   btnCopiaSeguridad.Enabled := True;

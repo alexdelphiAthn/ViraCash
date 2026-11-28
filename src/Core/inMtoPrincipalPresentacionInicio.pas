@@ -86,7 +86,7 @@ type
     procedure AplicarTitulo(
       AFormulario: TForm;
       AEsDemo: Boolean;
-      const AAplicacion, AVersion: string);
+      const AAplicacion, AVersion, APerfil: string);
   end;
 
 implementation
@@ -672,7 +672,7 @@ end;
 procedure TPresentacionInicioPrincipal.AplicarTitulo(
   AFormulario: TForm;
   AEsDemo: Boolean;
-  const AAplicacion, AVersion: string);
+  const AAplicacion, AVersion, APerfil: string);
 var
   sTitulo: string;
 begin
@@ -680,6 +680,8 @@ begin
     sTitulo := AAplicacion + ' DEMO ' + AVersion
   else
     sTitulo := AAplicacion + ' ' + AVersion;
+  if APerfil <> '' then
+    sTitulo := sTitulo + ' - ' + APerfil;
   AFormulario.Caption := sTitulo;
   Application.Title := sTitulo;
 end;

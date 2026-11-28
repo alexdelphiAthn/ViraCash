@@ -42,7 +42,8 @@ uses
   inLibLineaComandos,
   inLibMsgConexion,
   inLibMsgConfiguracion,
-  inLibSalidaComandos;
+  inLibSalidaComandos,
+  UniDataBackupRepositorio;
 
 const
   SALIDA_COMANDO_ERROR_INESPERADO = 1;
@@ -401,6 +402,100 @@ begin
   end;
 end;
 
+// Mantenimiento posterior a la copia: la copia ya está publicada, así
+// que un fallo aquí se registra como aviso y no cambia su resultado.
+procedure RegistrarResultadoMantenimiento(
+  const AResultado: TResultadoMantenimientoTablas;
+  const AMensajeTabla, AInfoCompletado: string;
+  AIncidenciaEsError: Boolean;
+  const ARegistroLog: IRegistroLog);
+var
+  iIndice: Integer;
+  sMensaje: string;
+begin
+  for iIndice := 0 to High(AResultado.Incidencias) do
+  begin
+    sMensaje := Format(
+      AMensajeTabla,
+      [AResultado.Incidencias[iIndice].Tabla,
+       AResultado.Incidencias[iIndice].Detalle]);
+    if AIncidenciaEsError then
+      ARegistroLog.RegistrarError(sMensaje)
+    else
+      ARegistroLog.RegistrarAviso(sMensaje);
+  end;
+  ARegistroLog.RegistrarInformacion(
+    Format(AInfoCompletado, [AResultado.TablasProcesadas]));
+end;
+
+// Una tabla dañada se registra como error: la copia sigue siendo
+// válida, pero el aviso no debe pasar inadvertido en el log.
+procedure ComprobarTablasTrasCopia(
+  AConexion: TUniConnection;
+  const ARegistroLog: IRegistroLog);
+begin
+  ARegistroLog.RegistrarInformacion(
+    SInfoComandoCopiaSeguridadComprobacion);
+  try
+    RegistrarResultadoMantenimiento(
+      ComprobarTablasBaseDatos(AConexion),
+      SErrorComandoCopiaSeguridadComprobacionTabla,
+      SInfoComandoCopiaSeguridadComprobacionCompletada,
+      True,
+      ARegistroLog);
+  except
+    on E: Exception do
+      ARegistroLog.RegistrarAviso(
+        Format(
+          SAvisoComandoCopiaSeguridadComprobacion,
+          [E.Message]));
+  end;
+end;
+
+procedure CompactarTablasTrasCopia(
+  AConexion: TUniConnection;
+  const ARegistroLog: IRegistroLog);
+begin
+  ARegistroLog.RegistrarInformacion(
+    SInfoComandoCopiaSeguridadOptimizacion);
+  try
+    RegistrarResultadoMantenimiento(
+      OptimizarTablasFragmentadas(AConexion),
+      SAvisoComandoCopiaSeguridadOptimizacionTabla,
+      SInfoComandoCopiaSeguridadOptimizacionCompletada,
+      False,
+      ARegistroLog);
+  except
+    on E: Exception do
+      ARegistroLog.RegistrarAviso(
+        Format(
+          SAvisoComandoCopiaSeguridadOptimizacion,
+          [E.Message]));
+  end;
+end;
+
+procedure ActualizarEstadisticasTrasCopia(
+  AConexion: TUniConnection;
+  const ARegistroLog: IRegistroLog);
+begin
+  ARegistroLog.RegistrarInformacion(
+    SInfoComandoCopiaSeguridadEstadisticas);
+  try
+    RegistrarResultadoMantenimiento(
+      AnalizarTablasBaseDatos(AConexion),
+      SAvisoComandoCopiaSeguridadEstadisticasTabla,
+      SInfoComandoCopiaSeguridadEstadisticasCompletado,
+      False,
+      ARegistroLog);
+  except
+    on E: Exception do
+      ARegistroLog.RegistrarAviso(
+        Format(
+          SAvisoComandoCopiaSeguridadEstadisticas,
+          [E.Message]));
+  end;
+end;
+
 function EjecutarConConexion(
   AConexion: TUniConnection;
   const AParametros: TArray<string>;
@@ -425,6 +520,18 @@ begin
       AConexion,
       oSolicitud,
       ARegistroLog);
+    if not Result.EsError then
+    begin
+      ComprobarTablasTrasCopia(
+        AConexion,
+        ARegistroLog);
+      CompactarTablasTrasCopia(
+        AConexion,
+        ARegistroLog);
+      ActualizarEstadisticasTrasCopia(
+        AConexion,
+        ARegistroLog);
+    end;
   end
   else
   begin

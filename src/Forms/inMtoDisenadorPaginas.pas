@@ -12,7 +12,7 @@ type
   TfrmDisenadorPaginas = class(TfrmBase)
     cmbTipo, cmbOrigen, cmbDestino, cmbEnlace: TcxComboBox;
     cmbClase, cmbEntrada, cmbEvento, cmbSelector: TcxComboBox;
-    cmbMotor: TcxComboBox;
+    cmbMotor, cmbPresentacion: TcxComboBox;
     edtNombre, edtGrupo: TcxTextEdit;
     lstCampos: TcxCheckListBox;
     chkMenu: TcxCheckBox;
@@ -44,6 +44,7 @@ type
     procedure CargarOrigenes;
     procedure CargarCampos;
     procedure AnadirDestino(const Titulo, Clase, Clave: string);
+    procedure ActualizarPresentacion;
   public
     class function Ejecutar(AOwner: TComponent; Repo: TRepositorioPaginas; var Pagina: TPaginaExtension):
       Boolean; static;
@@ -129,7 +130,10 @@ begin
       if Screen.Forms[i] is TfrmMtoGen then
       begin
         M := TfrmMtoGen(Screen.Forms[i]);
+        // Las páginas en mantenimiento completo comparten clase: una
+        // pestaña publicada ahí aparecería en todas.
         if not M.EsInstanciaBusqueda and (M.pkFieldName <> '') and
+          not SameText(M.ClassName, 'TfrmMtoConsultoria') and
           Assigned(M.dsTablaG.DataSet) and
           Assigned(M.dsTablaG.DataSet.FindField(M.pkFieldName)) then
           AnadirDestino(M.Caption,M.ClassName,M.pkFieldName);
@@ -154,6 +158,10 @@ begin
     end;
     for Nombre in TiposOrigen do
       cmbTipo.Properties.Items.Add(TextoConsultoria(Nombre));
+    cmbPresentacion.Properties.Items.Add(
+      TextoConsultoria('Ventana simple (modal)'));
+    cmbPresentacion.Properties.Items.Add(
+      TextoConsultoria('Mantenimiento completo'));
   finally
     FCargando := False;
   end;
@@ -217,6 +225,9 @@ begin
       cmbDestino.ItemIndex := FAnfitriones.IndexOf(P.Mantenimiento);
       ElegirDestino(nil);
       cmbEnlace.ItemIndex := cmbEnlace.Properties.Items.IndexOf(P.Detalle);
+      cmbPresentacion.ItemIndex := Ord(SameText(P.Presentacion,
+        PresentacionMantenimiento));
+      ActualizarPresentacion;
     finally
       FCargando := False;
     end;
@@ -240,6 +251,22 @@ procedure TfrmDisenadorPaginas.CambiarClase(Sender: TObject);
 begin
   cmbMotor.Enabled := (CodigoElegido(cmbClase.ItemIndex, ClasesPagina) <> 'Origen de datos') and
     (CodigoElegido(cmbClase.ItemIndex, ClasesPagina) <> 'Funcionalidad');
+  ActualizarPresentacion;
+end;
+
+// El mantenimiento completo solo se ofrece para lo que tiene lista: una
+// pantalla, un listado o un análisis sobre tabla o vista.
+procedure TfrmDisenadorPaginas.ActualizarPresentacion;
+var
+  sClase: string;
+begin
+  sClase := CodigoElegido(cmbClase.ItemIndex, ClasesPagina);
+  cmbPresentacion.Enabled :=
+    ((sClase = 'Pantalla') or (sClase = 'Listado') or
+     (sClase = 'Análisis')) and
+    (CodigoElegido(cmbTipo.ItemIndex, TiposOrigen) <> Procedimiento);
+  if not cmbPresentacion.Enabled then
+    cmbPresentacion.ItemIndex := 0;
 end;
 
 procedure TfrmDisenadorPaginas.CambiarNombreProyecto(Sender: TObject);
@@ -390,6 +417,7 @@ begin
     try
       CargarOrigenes;
       CargarCampos;
+      ActualizarPresentacion;
     finally
       FCargando := False;
     end;
@@ -443,6 +471,10 @@ begin
 
   FPagina.Clase := CodigoElegido(cmbClase.ItemIndex, ClasesPagina);
   FPagina.MotorImpresion := cmbMotor.Text;
+  if cmbPresentacion.ItemIndex = 1 then
+    FPagina.Presentacion := PresentacionMantenimiento
+  else
+    FPagina.Presentacion := PresentacionSimple;
   FPagina.Entrada := cmbEntrada.Text;
   FPagina.AntesGuardar := cmbEvento.Text;
   FPagina.Selectores := cmbSelector.Text;

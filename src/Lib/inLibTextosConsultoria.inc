@@ -786,7 +786,7 @@
     (Original: 'Constants'; Espanol: 'Constantes'; Catalan: 'Constants'; Ingles: 'Constants'; Chino: '常量'),
     (Original: 'Variables'; Espanol: 'Variables'; Catalan: 'Variables'; Ingles: 'Variables'; Chino: '变量')
   );
-  TextosConsultoria: array[0..392] of TTextoIdioma = (
+  TextosConsultoria: array[0..396] of TTextoIdioma = (
     (Original: 'Datos y publicación'; Espanol: 'Datos y publicación';
      Catalan: 'Dades i publicació'; Ingles: 'Data and publishing';
      Chino: '数据与发布'),
@@ -835,6 +835,18 @@
     (Original: 'Unidad de entrada'; Espanol: 'Unidad de entrada';
      Catalan: 'Unitat d’entrada'; Ingles: 'Entry unit';
      Chino: '入口单元'),
+    (Original: 'Presentación'; Espanol: 'Presentación';
+     Catalan: 'Presentació'; Ingles: 'Display mode';
+     Chino: '显示方式'),
+    (Original: 'Ventana simple (modal)'; Espanol: 'Ventana simple (modal)';
+     Catalan: 'Finestra simple (modal)'; Ingles: 'Simple window (modal)';
+     Chino: '简单窗口（模态）'),
+    (Original: 'Mantenimiento completo'; Espanol: 'Mantenimiento completo';
+     Catalan: 'Manteniment complet'; Ingles: 'Full maintenance screen';
+     Chino: '完整维护界面'),
+    (Original: 'Páginas de consultoría'; Espanol: 'Páginas de consultoría';
+     Catalan: 'Pàgines de consultoria'; Ingles: 'Consultancy pages';
+     Chino: '实施设计页面'),
     (Original: 'Unidad antes de guardar (opcional)'; Espanol: 'Unidad antes de guardar (opcional)';
      Catalan: 'Unitat abans de desar (opcional)'; Ingles: 'Before-save unit (optional)';
      Chino: '保存前单元（可选）'),
