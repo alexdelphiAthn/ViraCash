@@ -29,6 +29,28 @@ type
     destructor Destroy; override;
   end;
 
+  // Listas de valores de los campos con selector de una página y la
+  // configuración de sus columnas y editores.
+  TSelectoresPagina = class(TComponent)
+  private
+    FRepo: TRepositorioPaginas;
+    FPagina: TPaginaExtension;
+    FCampos: TStringList;
+    procedure BotonEditor(Sender: TObject; AButtonIndex: Integer);
+  public
+    constructor Crear(AOwner: TComponent; ARepo: TRepositorioPaginas;
+      const APagina: TPaginaExtension);
+    destructor Destroy; override;
+    function TieneSelector(const ACampo: string): Boolean;
+    // Lista completa de valores del campo; nil si no tiene selector.
+    function Origen(const ACampo: string): TDataSource;
+    procedure Refrescar;
+    procedure ConfigurarColumna(AColumna: TcxGridDBColumn);
+    // AOrigen sustituye a la lista completa, por ejemplo por una filtrada.
+    procedure ConfigurarEditor(AEditor: TcxDBLookupComboBox;
+      AOrigen: TDataSource = nil);
+  end;
+
   TPanelPagina = class(TPanel)
   private
     FRepo: TRepositorioPaginas;
@@ -37,7 +59,8 @@ type
     FEnFicha: Boolean;
     FClave: Variant;
     FDatos: TUniQuery;
-    FOrigen, FOpciones: TDataSource;
+    FOrigen: TDataSource;
+    FSelectores: TSelectoresPagina;
     FVista: TcxGridDBTableView;
     FNueva, FFicha: TcxButton;
     FParametros: TStringList;
@@ -61,6 +84,10 @@ procedure ProcesarScript(const Codigo: string; Datos: TDataSet;
   const Bloqueado: string; const Proyecto: string);
 procedure ConfigurarSelector(Propiedades: TcxLookupComboBoxProperties;
   Origen: TDataSource; const Etiqueta: string);
+// Conecta con AOrigen los editores de datos colocados en el diseño de la
+// ficha (los que tienen DataBinding.DataField) y devuelve cuántos son.
+function EnlazarFichaDisenada(AFicha: TComponent; AOrigen: TDataSource;
+  ASelectores: TSelectoresPagina): Integer;
 procedure AbrirPaginaMenu(AOwner: TComponent; Repo: TRepositorioPaginas;
   const P: TPaginaExtension);
 procedure MontarPestana(PC: TcxPageControl; DS: TDataSource;
@@ -74,7 +101,8 @@ uses
   System.Variants, System.Rtti, System.TypInfo, System.UITypes, Vcl.Dialogs,
   inMtoModalImpConsultoria, cxGridLevel, cxDBEdit, cxTextEdit, cxCalendar, cxMemo,
   cxDropDownEdit, dxFilterPopupWindow, cxGridCustomTableView,
-  inMtoFrmBase, inLibMensajesVcl, Vcl.ScripterInit, atScript, atPascal, inMtoProyectoConsultoria;
+  inMtoFrmBase, inLibMensajesVcl, Vcl.ScripterInit, atScript, atPascal, inMtoProyectoConsultoria,
+  System.Hash, cxEdit, inLibGenBusq, inMtoGenSearch;
 
 type
   {$M+}
@@ -190,11 +218,8 @@ begin
       Result.FParametros.Assign(AParametros);
     Result.FOrigen := TDataSource.Create(Result);
     Result.FOrigen.AutoEdit := False;
-    if P.Referencia.Campo <> '' then
-    begin
-      Result.FOpciones := TDataSource.Create(Result);
-      Result.FOpciones.DataSet := ARepo.Opciones(Result.FOpciones,P.Referencia,False,Null);
-    end;
+    if Length(P.Referencias) > 0 then
+      Result.FSelectores := TSelectoresPagina.Crear(Result, ARepo, P);
     Barra := TPanel.Create(Result);
     Barra.Parent := Result;
     Barra.Align := alTop;
@@ -229,6 +254,158 @@ begin
   inherited;
 end;
 
+constructor TSelectoresPagina.Crear(AOwner: TComponent;
+  ARepo: TRepositorioPaginas; const APagina: TPaginaExtension);
+var
+  R: TReferenciaPagina;
+  oOrigen: TDataSource;
+begin
+  inherited Create(AOwner);
+  FRepo := ARepo;
+  FPagina := APagina;
+  FCampos := TStringList.Create;
+  FCampos.CaseSensitive := False;
+  for R in FPagina.Referencias do
+  begin
+    oOrigen := TDataSource.Create(Self);
+    oOrigen.DataSet := FRepo.Opciones(oOrigen, R, False, Null);
+    FCampos.AddObject(R.Campo, oOrigen);
+  end;
+end;
+
+destructor TSelectoresPagina.Destroy;
+begin
+  FCampos.Free;
+  inherited;
+end;
+
+function TSelectoresPagina.Origen(const ACampo: string): TDataSource;
+var
+  iCampo: Integer;
+begin
+  Result := nil;
+  iCampo := FCampos.IndexOf(ACampo);
+  if iCampo >= 0 then
+    Result := TDataSource(FCampos.Objects[iCampo]);
+end;
+
+function TSelectoresPagina.TieneSelector(const ACampo: string): Boolean;
+begin
+  Result := FCampos.IndexOf(ACampo) >= 0;
+end;
+
+procedure TSelectoresPagina.Refrescar;
+var
+  i: Integer;
+begin
+  for i := 0 to FCampos.Count - 1 do
+    TDataSource(FCampos.Objects[i]).DataSet.Refresh;
+end;
+
+procedure TSelectoresPagina.ConfigurarColumna(AColumna: TcxGridDBColumn);
+var
+  R: TReferenciaPagina;
+begin
+  if FPagina.ReferenciaDe(AColumna.DataBinding.FieldName, R) then
+  begin
+    AColumna.Caption := R.Etiqueta;
+    AColumna.PropertiesClass := TcxLookupComboBoxProperties;
+    ConfigurarSelector(TcxLookupComboBoxProperties(AColumna.Properties),
+      Origen(R.Campo), R.Etiqueta);
+  end;
+end;
+
+procedure TSelectoresPagina.ConfigurarEditor(AEditor: TcxDBLookupComboBox;
+  AOrigen: TDataSource);
+const
+  BOTON_BUSQUEDA = 1;
+var
+  R: TReferenciaPagina;
+  oLista: TDataSource;
+begin
+  if FPagina.ReferenciaDe(AEditor.DataBinding.DataField, R) then
+  begin
+    oLista := AOrigen;
+    if not Assigned(oLista) then
+      oLista := Origen(R.Campo);
+    ConfigurarSelector(AEditor.Properties, oLista, R.Etiqueta);
+    if R.Busqueda then
+    begin
+      // La flecha despliega la lista; los tres puntos abren la búsqueda.
+      if AEditor.Properties.Buttons.Count <= BOTON_BUSQUEDA then
+        AEditor.Properties.Buttons.Add;
+      AEditor.Properties.Buttons[BOTON_BUSQUEDA].Kind := bkEllipsis;
+      AEditor.Properties.OnButtonClick := BotonEditor;
+    end;
+  end;
+end;
+
+procedure TSelectoresPagina.BotonEditor(Sender: TObject;
+  AButtonIndex: Integer);
+const
+  BOTON_BUSQUEDA = 1;
+  PREFIJO_NOMBRE = 'frmBusqCons';
+var
+  oEditor: TcxDBLookupComboBox;
+  oDatos, oBusqueda: TDataSet;
+  R: TReferenciaPagina;
+begin
+  if (AButtonIndex = BOTON_BUSQUEDA) and (Sender is TcxDBLookupComboBox) then
+  begin
+    oEditor := TcxDBLookupComboBox(Sender);
+    oDatos := oEditor.DataBinding.DataSource.DataSet;
+    if FPagina.ReferenciaDe(oEditor.DataBinding.DataField, R) and
+       Assigned(oDatos) and oDatos.CanModify then
+    begin
+      // Consulta propia: la ventana de búsqueda filtra lo que recibe y la
+      // lista del desplegable tiene que seguir completa.
+      oBusqueda := FRepo.Opciones(nil, R, True, Null);
+      try
+        oBusqueda.FieldByName('clave').DisplayLabel :=
+          TextoConsultoria('Código');
+        oBusqueda.FieldByName('texto').DisplayLabel := R.Etiqueta;
+        if CrearBusquedaVisualMto.EjecutarBusquedaDataSet(R.Etiqueta,
+             oBusqueda, PREFIJO_NOMBRE +
+             Copy(THashSHA2.GetHashString(R.Origen + '/' + R.Clave), 1, 16),
+             GetParentForm(oEditor)) and not oBusqueda.IsEmpty then
+        begin
+          if not (oDatos.State in dsEditModes) then
+            oDatos.Edit;
+          oDatos.FieldByName(R.Campo).Value :=
+            oBusqueda.FieldByName('clave').Value;
+        end;
+      finally
+        oBusqueda.Free;
+      end;
+    end;
+  end;
+end;
+
+function EnlazarFichaDisenada(AFicha: TComponent; AOrigen: TDataSource;
+  ASelectores: TSelectoresPagina): Integer;
+var
+  oComponente: TComponent;
+  oEnlace: TObject;
+  i: Integer;
+begin
+  Result := 0;
+  for i := 0 to AFicha.ComponentCount - 1 do
+  begin
+    oComponente := AFicha.Components[i];
+    oEnlace := nil;
+    if IsPublishedProp(oComponente, 'DataBinding') then
+      oEnlace := GetObjectProp(oComponente, 'DataBinding');
+    if (oEnlace is TcxDBEditDataBinding) and
+       (TcxDBEditDataBinding(oEnlace).DataField <> '') then
+    begin
+      TcxDBEditDataBinding(oEnlace).DataSource := AOrigen;
+      if (oComponente is TcxDBLookupComboBox) and Assigned(ASelectores) then
+        ASelectores.ConfigurarEditor(TcxDBLookupComboBox(oComponente));
+      Inc(Result);
+    end;
+  end;
+end;
+
 procedure TPanelPagina.CambiarClave(const AClave: Variant);
 begin
   FClave := AClave;
@@ -240,12 +417,13 @@ procedure ConfigurarSelector(Propiedades: TcxLookupComboBoxProperties;
 begin
   Propiedades.ListSource := Origen;
   Propiedades.KeyFieldNames := 'clave';
-  Propiedades.ListFieldNames := 'texto;clave';
-  Propiedades.ListColumns[0].Caption := Etiqueta;
-  Propiedades.ListColumns[0].Width := 270;
-  Propiedades.ListColumns[1].Caption := TextoConsultoria('Código');
-  Propiedades.ListColumns[1].Width := 80;
-  Propiedades.ListFieldIndex := 0;
+  // El código va primero en la lista; en la casilla se ve el texto.
+  Propiedades.ListFieldNames := 'clave;texto';
+  Propiedades.ListColumns[0].Caption := TextoConsultoria('Código');
+  Propiedades.ListColumns[0].Width := 80;
+  Propiedades.ListColumns[1].Caption := Etiqueta;
+  Propiedades.ListColumns[1].Width := 270;
+  Propiedades.ListFieldIndex := 1;
   Propiedades.DropDownListStyle := lsFixedList;
   Propiedades.DropDownAutoSize := False;
 end;
@@ -257,8 +435,8 @@ var
   F: TField;
   Col: TcxGridDBColumn;
 begin
-  if Assigned(FOpciones) and Assigned(Sender) then
-    FOpciones.DataSet.Refresh;
+  if Assigned(FSelectores) and Assigned(Sender) then
+    FSelectores.Refrescar;
   Q := FRepo.Abrir(FPagina,FEnFicha,FClave,FParametros);
   Anterior := FDatos;
   FDatos := Q;
@@ -286,13 +464,8 @@ begin
         Col.DataBinding.FieldName := F.FieldName;
         Col.Width := ScaleValue(StrToIntDef(Anchos.Values[F.FieldName],
           AnchoColumnaConsultoria));
-        if SameText(F.FieldName,FPagina.Referencia.Campo) then
-        begin
-          Col.Caption := FPagina.Referencia.Etiqueta;
-          Col.PropertiesClass := TcxLookupComboBoxProperties;
-          ConfigurarSelector(TcxLookupComboBoxProperties(Col.Properties),FOpciones,
-            FPagina.Referencia.Etiqueta);
-        end;
+        if Assigned(FSelectores) then
+          FSelectores.ConfigurarColumna(Col);
         if Rotulos.Values[F.FieldName] <> '' then
           Col.Caption := Rotulos.Values[F.FieldName];
       end;
@@ -308,6 +481,7 @@ procedure TPanelPagina.AntesPost(DataSet: TDataSet);
 var
   Enlace: string;
   Campo: TField;
+  R: TReferenciaPagina;
 begin
   FRepo.ExigirVigente(FPagina);
   if not FRepo.Puede(FPagina.ClavePermiso,'editar') then
@@ -319,12 +493,12 @@ begin
       raise EDatabaseError.Create(TextoConsultoria('Ha cambiado el enlace al registro principal.'));
   end;
   ProcesarScript(FPagina.Script,DataSet,Enlace,FPagina.Proyecto);
-  if FPagina.Referencia.Campo <> '' then
+  for R in FPagina.Referencias do
   begin
-    Campo := DataSet.FieldByName(FPagina.Referencia.Campo);
+    Campo := DataSet.FieldByName(R.Campo);
     if (DataSet.State = dsInsert) or (Trim(Campo.AsString) = '') or
       not VarSameValue(Campo.Value,Campo.OldValue) then
-      FRepo.ExigirReferencia(FPagina.Referencia,Campo.Value);
+      FRepo.ExigirReferencia(R,Campo.Value);
   end;
 end;
 
@@ -362,8 +536,9 @@ var
   Control: TWinControl;
   F: TField;
   B: TcxButton;
-  i, Y, Alto: Integer;
+  i, Y, Alto, Ultima: Integer;
   SoloLeer: Boolean;
+  Referencia: TReferenciaPagina;
   Rotulos: TStringList;
 begin
   if (Sender = FFicha) and (FVista.DataController.FilteredRecordCount = 0) then
@@ -401,11 +576,20 @@ begin
     B := Boton(Pie,'Cerrar',122,nil);
     B.Cancel := True;
     B.ModalResult := mrCancel;
-    Panel := TScrollBox.Create(Ventana);
-    Panel.Parent := Contenedor;
-    Panel.Align := alClient;
+    // Si la ficha trae editores de datos colocados en el diseño, mandan
+    // ellos y no se genera ninguno.
+    Ultima := FVista.ColumnCount - 1;
+    if Assigned(FFormularioFicha) and
+       (EnlazarFichaDisenada(Ventana, FOrigen, FSelectores) > 0) then
+      Ultima := -1
+    else
+    begin
+      Panel := TScrollBox.Create(Ventana);
+      Panel.Parent := Contenedor;
+      Panel.Align := alClient;
+    end;
     Y := 12;
-    for i := 0 to FVista.ColumnCount-1 do
+    for i := 0 to Ultima do
     begin
       F := FVista.Columns[i].DataBinding.Field;
       L := TcxLabel.Create(Panel);
@@ -415,17 +599,17 @@ begin
         L.Caption := FVista.Columns[i].Caption;
       L.SetBounds(ScaleValue(12),ScaleValue(Y),ScaleValue(190),ScaleValue(25));
       Alto := 26;
-      if SameText(F.FieldName,FPagina.Referencia.Campo) then
+      if FPagina.ReferenciaDe(F.FieldName, Referencia) then
       begin
         CodigoActual := Null;
         if Sender <> FNueva then
           CodigoActual := F.Value;
         Activos := TDataSource.Create(Panel);
-        Activos.DataSet := FRepo.Opciones(Activos,FPagina.Referencia,True,CodigoActual);
+        Activos.DataSet := FRepo.Opciones(Activos,Referencia,True,CodigoActual);
         Selector := TcxDBLookupComboBox.Create(Panel);
         Selector.DataBinding.DataSource := FOrigen;
         Selector.DataBinding.DataField := F.FieldName;
-        ConfigurarSelector(Selector.Properties,Activos,FPagina.Referencia.Etiqueta);
+        FSelectores.ConfigurarEditor(Selector, Activos);
         Control := Selector;
       end
       else if F.DataType = ftDate then

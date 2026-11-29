@@ -61,6 +61,9 @@ type
     VersionProcedimiento: Integer;
     ErrorProcedimiento: string;
     ApartadosProcedimientoDistintos: set of TApartadoHuella;
+    // Lo que devolvió PRC_FZA_HUELLA_ESQUEMA, para enseñar qué huellas
+    // no cuadran: las de la base y el modelo pueden ser iguales.
+    HuellasProcedimiento: THuellasEsquema;
     function HayAjustesIndices: Boolean;
   end;
 
@@ -696,6 +699,7 @@ begin
   AResultado.ApartadosProcedimientoDistintos := [];
   AResultado.VersionProcedimiento := AProcedimiento.Version;
   AResultado.ErrorProcedimiento := AProcedimiento.Error;
+  AResultado.HuellasProcedimiento := AProcedimiento.Huellas;
   if not AProcedimiento.Existe then
     AResultado.Procedimiento := ephNoInstalado
   else if AProcedimiento.Error <> '' then

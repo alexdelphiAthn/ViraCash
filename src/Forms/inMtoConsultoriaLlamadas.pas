@@ -61,11 +61,13 @@ uses
   Winapi.Windows, System.SysUtils, System.Rtti, System.TypInfo,
   System.IOUtils, System.UITypes, Vcl.Dialogs, Vcl.ExtCtrls, Vcl.Forms,
   cxGrid, cxButtons, cxLabel, cxTextEdit, cxMemo, cxCheckBox,
-  cxDropDownEdit, cxCalendar, cxSpinEdit, cxCurrencyEdit,
+  cxDropDownEdit, cxCalendar, cxSpinEdit, cxCurrencyEdit, cxGroupBox, cxPC,
+  cxDBEdit, cxDBLookupComboBox,
   atScript, IDEDialog, Vcl.ScripterInit, Vcl.ScriptForm, dxSkinsForm,
   ap_Classes, ap_SysUtils, ap_Controls, ap_Forms, ap_Graphics, ap_Dialogs,
   ap_ExtCtrls, ap_StdCtrls, inLibMensajesVcl, UniDataLlamadasCliente,
-  inMtoLlamadasAccionesVcl, inLibMenusScripter, inLibMsgScripter;
+  inMtoLlamadasAccionesVcl, inLibMenusScripter, inLibMsgScripter,
+  inLibFichaConsultoria;
 
 {$R 'Consultoria\Llamadas.res'}
 
@@ -195,6 +197,18 @@ begin
   Registrar(TcxCheckBox);
   Registrar(TcxButton);
   Registrar(TcxGrid);
+  // Contenedores y editores enlazados a datos para diseñar la ficha.
+  Registrar(TcxGroupBox);
+  Registrar(TcxPageControl);
+  Registrar(TcxTabSheet);
+  Registrar(TcxDBTextEdit);
+  Registrar(TcxDBMemo);
+  Registrar(TcxDBDateEdit);
+  Registrar(TcxDBCheckBox);
+  Registrar(TcxDBSpinEdit);
+  Registrar(TcxDBCurrencyEdit);
+  Registrar(TcxDBComboBox);
+  Registrar(TcxDBLookupComboBox);
 end;
 
 procedure TProyectoScripter.Existe(Sender: TObject; ATipo: TIDEFileType;
@@ -213,6 +227,10 @@ begin
   if not (oArchivo is TJSONString) then
     raise EConvertError.CreateFmt(SFaltaArchivo, [ANombre]);
   ATexto := oArchivo.Value;
+  // Los formularios guardados antes de corregir la plantilla traen la
+  // posición como propiedad real y el diseñador los centraba.
+  if ATipo = iftForm then
+    ATexto := PosicionComoPropiedadGuardada(ATexto);
   ATratado := True;
 end;
 

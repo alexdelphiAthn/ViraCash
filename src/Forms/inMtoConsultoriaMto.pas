@@ -20,21 +20,34 @@ interface
 
 uses
   System.Classes, System.SysUtils, System.Variants, Data.DB,
-  Vcl.Controls, Vcl.Forms, cxButtons, cxScrollBox, inMtoGen,
+  Vcl.Controls, Vcl.Forms, cxButtons, cxPC, cxScrollBox, inMtoGen,
   inLibPermisosIntf,
-  UniDataPaginasExtension, UniDataMtoConsultoria;
+  UniDataPaginasExtension, UniDataMtoConsultoria, inMtoPaginaExtension;
 
 type
   TfrmMtoConsultoria = class(TfrmMtoGen)
   private
     FPagina: TPaginaExtension;
     FDatos: TdmMtoConsultoria;
-    FOpciones: TDataSource;
+    FSelectores: TSelectoresPagina;
     FPanelFicha: TcxScrollBox;
     FBotonImprimir: TcxButton;
+    FSesionFicha: TComponent;
+    FFichaCreada: Boolean;
+    FPestanasDetalle: TcxPageControl;
+    FMostrarFichaAnterior, FOcultarFichaAnterior: TNotifyEvent;
     function PermisoSecundario(const AAccion: string): Boolean;
+    // Una rejilla editable por detalle: en el panel pnlDetalleN de la
+    // ficha diseñada si existe; si no, en pestañas al pie de la ficha.
+    procedure CrearDetalles(AFicha: TComponent);
+    procedure CrearRejillaDetalle(APadre: TWinControl; AIndice: Integer;
+      const APublicadas: TArray<TPaginaExtension>);
+    function PestanaDetalle(const ATitulo: string): TWinControl;
+    procedure FichaALaVista(Sender: TObject);
+    procedure FichaOculta(Sender: TObject);
     procedure CrearColumnas;
     procedure CrearFicha;
+    procedure CrearFichaAutomatica;
     procedure CrearBotonImprimir;
     function CrearEditor(ACampo: TField): TWinControl;
     procedure ImprimirListado(Sender: TObject);
@@ -43,6 +56,7 @@ type
     function CallPantalla: string; override;
     function CrearDataModulePropio: TObject; override;
     function PuedeAccionMto(AAccion: TAccionPermisoMto): Boolean; override;
+    function TextoConfirmacionBorrado: string; override;
   public
     constructor CrearParaPagina(AOwner: TComponent;
       const AContexto: TContextoAutorizacionPantalla;
@@ -61,9 +75,10 @@ uses
   System.Hash, System.UITypes, Vcl.Dialogs, cxControls, cxEdit, cxLabel,
   cxDBEdit,
   cxTextEdit, cxCalendar, cxMemo, cxDBLookupComboBox, cxGridDBTableView,
+  cxGrid, cxGridLevel, cxGridCustomView, cxGridCustomTableView, cxSplitter,
   inMtoFrmBase, inLibShowMto, inLibFormManager, inLibVentanaEmbebidaIntf,
   inLibMensajesVcl, inLibIdiomaConsultoria, inLibMsgPaginasExtension,
-  inMtoPaginaExtension, inMtoModalImpConsultoria;
+  inMtoProyectoConsultoria, inMtoModalImpConsultoria;
 
 const
   PREFIJO_PERMISO = 'consultoria.';
@@ -151,7 +166,6 @@ procedure TfrmMtoConsultoria.CrearColumnas;
 var
   oNombres, oRotulos, oAnchos: TStringList;
   oColumna: TcxGridDBColumn;
-  oLista: TDataSet;
   sCampo: string;
 begin
   oNombres := TStringList.Create;
@@ -162,12 +176,9 @@ begin
     oNombres.CommaText := FPagina.Campos;
     oRotulos.Text := FPagina.RotulosLista;
     oAnchos.Text := FPagina.AnchosLista;
-    oLista := FDatos.CrearOpciones(Self);
-    if Assigned(oLista) then
-    begin
-      FOpciones := TDataSource.Create(Self);
-      FOpciones.DataSet := oLista;
-    end;
+    if Length(FPagina.Referencias) > 0 then
+      FSelectores := TSelectoresPagina.Crear(Self, FDatos.Repositorio,
+        FPagina);
     for sCampo in oNombres do
     begin
       oColumna := cxGrdDBTabPrin.CreateColumn;
@@ -175,15 +186,8 @@ begin
       oColumna.Caption := sCampo;
       oColumna.Width := ScaleValue(StrToIntDef(oAnchos.Values[sCampo],
         AnchoColumnaConsultoria));
-      if Assigned(FOpciones) and
-         SameText(sCampo, FPagina.Referencia.Campo) then
-      begin
-        oColumna.Caption := FPagina.Referencia.Etiqueta;
-        oColumna.PropertiesClass := TcxLookupComboBoxProperties;
-        ConfigurarSelector(
-          TcxLookupComboBoxProperties(oColumna.Properties), FOpciones,
-          FPagina.Referencia.Etiqueta);
-      end;
+      if Assigned(FSelectores) then
+        FSelectores.ConfigurarColumna(oColumna);
       if oRotulos.Values[sCampo] <> '' then
         oColumna.Caption := oRotulos.Values[sCampo];
     end;
@@ -202,14 +206,13 @@ var
   oSelector: TcxDBLookupComboBox;
   oTexto: TcxDBTextEdit;
 begin
-  if Assigned(FOpciones) and
-     SameText(ACampo.FieldName, FPagina.Referencia.Campo) then
+  if Assigned(FSelectores) and
+     FSelectores.TieneSelector(ACampo.FieldName) then
   begin
     oSelector := TcxDBLookupComboBox.Create(FPanelFicha);
     oSelector.DataBinding.DataSource := dsTablaG;
     oSelector.DataBinding.DataField := ACampo.FieldName;
-    ConfigurarSelector(oSelector.Properties, FOpciones,
-      FPagina.Referencia.Etiqueta);
+    FSelectores.ConfigurarEditor(oSelector);
     Result := oSelector;
   end
   else if ACampo.DataType in [ftDate, ftDateTime, ftTimeStamp] then
@@ -239,7 +242,220 @@ end;
 
 // Los editores dependen del tipo real de cada campo: se crean al terminar
 // la primera apertura, cuando el dataset ya los conoce.
+// La ficha diseñada en el proyecto manda si trae editores de datos; si
+// no, se genera una con un editor por campo.
 procedure TfrmMtoConsultoria.CrearFicha;
+var
+  oFormulario: TCustomForm;
+begin
+  FFichaCreada := True;
+  oFormulario := nil;
+  try
+    FSesionFicha := MontarFichaTMS(tsFicha, FDatos.Repositorio, FPagina,
+      oFormulario);
+  except
+    on E: Exception do
+      RegistroLog.RegistrarError(
+        '[Ficha diseñada] ' + Name + ': ' + E.Message);
+  end;
+  if Assigned(FSesionFicha) and (EnlazarFichaDisenada(oFormulario,
+       dsTablaG, FSelectores) = 0) then
+    FreeAndNil(FSesionFicha);
+  if not Assigned(FSesionFicha) then
+  begin
+    oFormulario := nil;
+    CrearFichaAutomatica;
+  end;
+  if FDatos.NumeroDetalles > 0 then
+    CrearDetalles(oFormulario);
+end;
+
+function TfrmMtoConsultoria.PestanaDetalle(const ATitulo: string): TWinControl;
+const
+  ALTO_MINIMO = 220;
+var
+  oDivisor: TcxSplitter;
+  oPestana: TcxTabSheet;
+begin
+  if not Assigned(FPestanasDetalle) then
+  begin
+    FPestanasDetalle := TcxPageControl.Create(Self);
+    FPestanasDetalle.Parent := tsFicha;
+    FPestanasDetalle.Align := alBottom;
+    FPestanasDetalle.Height := ScaleValue(ALTO_MINIMO);
+    if tsFicha.ClientHeight * 2 div 5 > FPestanasDetalle.Height then
+      FPestanasDetalle.Height := tsFicha.ClientHeight * 2 div 5;
+    oDivisor := TcxSplitter.Create(Self);
+    oDivisor.Parent := tsFicha;
+    oDivisor.AlignSplitter := salBottom;
+    oDivisor.Control := FPestanasDetalle;
+    // Entre la ficha y las líneas, no debajo de ellas.
+    oDivisor.Top := FPestanasDetalle.Top - oDivisor.Height;
+  end;
+  oPestana := TcxTabSheet.Create(Self);
+  oPestana.PageControl := FPestanasDetalle;
+  oPestana.Caption := ATitulo;
+  Result := oPestana;
+end;
+
+procedure TfrmMtoConsultoria.CrearDetalles(AFicha: TComponent);
+const
+  PREFIJO_PANEL = 'pnlDetalle';
+var
+  oPublicadas: TArray<TPaginaExtension>;
+  oPanel: TComponent;
+  oPadre: TWinControl;
+  i: Integer;
+begin
+  oPublicadas := FDatos.Repositorio.Publicaciones;
+  for i := 0 to FDatos.NumeroDetalles - 1 do
+  begin
+    oPanel := nil;
+    if Assigned(AFicha) then
+      oPanel := AFicha.FindComponent(PREFIJO_PANEL + IntToStr(i + 1));
+    if oPanel is TWinControl then
+      oPadre := TWinControl(oPanel)
+    else
+      oPadre := PestanaDetalle(FPagina.Detalles[i].Titulo);
+    CrearRejillaDetalle(oPadre, i, oPublicadas);
+  end;
+  FMostrarFichaAnterior := tsFicha.OnShow;
+  FOcultarFichaAnterior := tsFicha.OnHide;
+  tsFicha.OnShow := FichaALaVista;
+  tsFicha.OnHide := FichaOculta;
+  FDatos.DetallesALaVista := pcPantalla.ActivePage = tsFicha;
+end;
+
+procedure TfrmMtoConsultoria.CrearRejillaDetalle(APadre: TWinControl;
+  AIndice: Integer; const APublicadas: TArray<TPaginaExtension>);
+var
+  oDetalle: TDetallePagina;
+  oRejilla: TcxGrid;
+  oVista: TcxGridDBTableView;
+  oColumna: TcxGridDBColumn;
+  oLineas: TDataSet;
+  oCampo: TField;
+  oPagina, oEstilo: TPaginaExtension;
+  oSelectores: TSelectoresPagina;
+  oNombres, oRotulos, oAnchos: TStringList;
+  sCampo: string;
+  bEditable, bConEstilo: Boolean;
+begin
+  oDetalle := FPagina.Detalles[AIndice];
+  oLineas := FDatos.OrigenLineas(AIndice).DataSet;
+  bEditable := oLineas.CanModify;
+  // Si el proyecto publica un elemento sobre la tabla de las líneas, la
+  // rejilla toma de él los rótulos, los anchos y los selectores.
+  bConEstilo := False;
+  oEstilo := Default(TPaginaExtension);
+  for oPagina in APublicadas do
+    if (not bConEstilo) and SameText(oPagina.Grupo, FPagina.Grupo) and
+       (oPagina.Tipo = Tabla) and SameText(oPagina.Origen, oDetalle.Origen) then
+    begin
+      oEstilo := oPagina;
+      bConEstilo := True;
+    end;
+  oSelectores := nil;
+  if Length(oEstilo.Referencias) > 0 then
+    oSelectores := TSelectoresPagina.Crear(Self, FDatos.Repositorio, oEstilo);
+  oRejilla := TcxGrid.Create(Self);
+  oRejilla.Parent := APadre;
+  oRejilla.Align := alClient;
+  oVista := oRejilla.CreateView(TcxGridDBTableView) as TcxGridDBTableView;
+  oRejilla.Levels.Add.GridView := oVista;
+  oNombres := TStringList.Create;
+  oRotulos := TStringList.Create;
+  oAnchos := TStringList.Create;
+  oVista.BeginUpdate;
+  try
+    oVista.OptionsView.GroupByBox := False;
+    oVista.OptionsView.NewItemRow := bEditable;
+    oVista.OptionsData.Editing := bEditable;
+    oVista.OptionsData.Inserting := bEditable;
+    oVista.OptionsData.Deleting := bEditable;
+    oVista.OptionsBehavior.FocusCellOnTab := True;
+    oVista.OptionsBehavior.GoToNextCellOnEnter := True;
+    oVista.OptionsBehavior.FocusFirstCellOnNewRecord := True;
+    oVista.Navigator.Visible := bEditable;
+    oVista.Navigator.Buttons.First.Visible := False;
+    oVista.Navigator.Buttons.PriorPage.Visible := False;
+    oVista.Navigator.Buttons.Prior.Visible := False;
+    oVista.Navigator.Buttons.Next.Visible := False;
+    oVista.Navigator.Buttons.NextPage.Visible := False;
+    oVista.Navigator.Buttons.Last.Visible := False;
+    oVista.Navigator.Buttons.Append.Visible := False;
+    oVista.Navigator.Buttons.Refresh.Visible := False;
+    oVista.Navigator.Buttons.SaveBookmark.Visible := False;
+    oVista.Navigator.Buttons.GotoBookmark.Visible := False;
+    oVista.Navigator.Buttons.Filter.Visible := False;
+    oVista.DataController.DataSource := FDatos.OrigenLineas(AIndice);
+    oNombres.CommaText := oDetalle.Campos;
+    if oNombres.Count = 0 then
+      oLineas.GetFieldNames(oNombres);
+    oRotulos.Text := oEstilo.RotulosLista;
+    oAnchos.Text := oEstilo.AnchosLista;
+    for sCampo in oNombres do
+    begin
+      oCampo := oLineas.FindField(sCampo);
+      // El enlace lo rellena el programa y la clave que asigna el
+      // servidor no se teclea: no ocupan columna.
+      if Assigned(oCampo) and not SameText(sCampo, oDetalle.Enlace) and
+         not FDatos.ClaveAutomaticaLinea(AIndice, sCampo) then
+      begin
+        oColumna := oVista.CreateColumn;
+        oColumna.DataBinding.FieldName := sCampo;
+        oColumna.Caption := sCampo;
+        oColumna.Width := ScaleValue(StrToIntDef(oAnchos.Values[sCampo],
+          AnchoColumnaConsultoria));
+        oColumna.Options.Editing := not oCampo.ReadOnly;
+        if Assigned(oSelectores) then
+          oSelectores.ConfigurarColumna(oColumna);
+        if oRotulos.Values[sCampo] <> '' then
+          oColumna.Caption := oRotulos.Values[sCampo];
+      end;
+    end;
+  finally
+    oVista.EndUpdate;
+    oAnchos.Free;
+    oRotulos.Free;
+    oNombres.Free;
+  end;
+end;
+
+procedure TfrmMtoConsultoria.FichaALaVista(Sender: TObject);
+begin
+  if Assigned(FMostrarFichaAnterior) then
+    FMostrarFichaAnterior(Sender);
+  if Assigned(FDatos) and not (csDestroying in ComponentState) then
+    FDatos.DetallesALaVista := True;
+end;
+
+procedure TfrmMtoConsultoria.FichaOculta(Sender: TObject);
+begin
+  if Assigned(FOcultarFichaAnterior) then
+    FOcultarFichaAnterior(Sender);
+  if Assigned(FDatos) and not (csDestroying in ComponentState) then
+    FDatos.DetallesALaVista := False;
+end;
+
+// Las líneas se borran con el registro: la pregunta lo dice, en lugar
+// del aviso general de registros hijos que quedarían sueltos.
+function TfrmMtoConsultoria.TextoConfirmacionBorrado: string;
+var
+  iLineas: Integer;
+begin
+  Result := inherited TextoConfirmacionBorrado;
+  if Assigned(FDatos) and (FDatos.NumeroDetalles > 0) then
+  begin
+    iLineas := FDatos.ContarLineas;
+    if iLineas > 0 then
+      Result := Format(TextoConsultoria(
+        'El registro se borrará junto con sus líneas de detalle (%d). ' +
+        '¿Desea borrarlo?'), [iLineas]);
+  end;
+end;
+
+procedure TfrmMtoConsultoria.CrearFichaAutomatica;
 const
   MARGEN = 12;
   ANCHO_ROTULO = 190;
@@ -297,7 +513,7 @@ end;
 procedure TfrmMtoConsultoria.TrasPrecargaAsync;
 begin
   inherited;
-  if tsFicha.TabVisible and not Assigned(FPanelFicha) and
+  if tsFicha.TabVisible and not FFichaCreada and
      Assigned(dsTablaG.DataSet) and dsTablaG.DataSet.Active then
     CrearFicha;
 end;

@@ -12,6 +12,19 @@ type
 
   TReferenciaPagina = record
     Campo, Etiqueta, Origen, Clave, Texto, Filtro, Valor: string;
+    // Además del desplegable, botón para buscar el valor en una ventana.
+    Busqueda: Boolean;
+    // Declarado en la unidad de selectores del proyecto, no en el
+    // diseñador: se vuelve a calcular cada vez que se ejecuta esa unidad.
+    DeScript: Boolean;
+  end;
+
+  // Tabla hija cuyas líneas se editan en la ficha del mantenimiento
+  // completo y se graban con el registro principal.
+  TDetallePagina = record
+    // Enlace es el campo de la hija que guarda el valor de Clave, campo
+    // del registro principal. Campos vacío muestra todas las columnas.
+    Titulo, Origen, Enlace, Clave, Campos: string;
   end;
 
   TPaginaExtension = record
@@ -22,9 +35,19 @@ type
     Presentacion: string;
     Clase, Entrada, AntesGuardar, Selectores: string;
     Mantenimiento, Maestro, Detalle, Proyecto, Grupo: string;
-    Referencia: TReferenciaPagina;
+    // Un selector por campo; puede haber varios campos con selector.
+    Referencias: TArray<TReferenciaPagina>;
+    Detalles: TArray<TDetallePagina>;
     Menu, Publicada, SoloOrigen: Boolean;
     Version: Integer;
+    function ReferenciaDe(const ACampo: string;
+      out AReferencia: TReferenciaPagina): Boolean;
+    // Campos con selector, separados por comas.
+    function CamposConSelector: string;
+    // Añade el selector o sustituye el que ya tenía ese campo.
+    procedure FijarReferencia(const AReferencia: TReferenciaPagina);
+    procedure QuitarReferencia(const ACampo: string);
+    procedure QuitarReferenciasDeScript;
     function Serializar: string;
     function UsaFastReport: Boolean;
     function EsMantenimientoCompleto: Boolean;
@@ -39,7 +62,6 @@ type
     FPermisos: IPermisosAplicacion;
     FUsuario: string;
     function Consulta(const ASql: string): TUniQuery;
-    procedure IniciarAuditoria(DataSet: TDataSet);
     function Listar(Borrador: Boolean; SoloDisponibles: Boolean): TArray<TPaginaExtension>;
     procedure GuardarEstado(var APagina: TPaginaExtension; Modo: Integer);
   public
@@ -60,6 +82,8 @@ type
     procedure Origenes(const ATipo: string; ALista: TStrings;
       const ANombre: string = '');
     procedure Columnas(const ATipo, AOrigen: string; ALista: TStrings);
+    // Pares columna=tipo de datos del servidor de una tabla o vista.
+    procedure TiposColumnas(const AOrigen: string; ATipos: TStrings);
     procedure Publicar(var APagina: TPaginaExtension);
     // Configura la consulta de la página sin abrirla: SQL, claves, tabla de
     // actualización y columnas que el servidor rellena.
@@ -67,6 +91,15 @@ type
       AEnFicha: Boolean; const AClave: Variant; AParametros: TStrings;
       Q: TUniQuery; AClaves, AProtegidos: TStrings);
     procedure ProtegerCampos(ADatos: TDataSet; AProtegidos: TStrings);
+    // Configura, sin abrirla, la consulta de las líneas de un detalle:
+    // filtra por :maestro y deja los cambios en caché hasta aplicarlos.
+    procedure PrepararDetalle(const P: TPaginaExtension;
+      const D: TDetallePagina; Q: TUniQuery; AProtegidos: TStrings);
+    // Usa la conexión que se le pasa para borrar dentro de su transacción.
+    procedure BorrarLineasDetalle(AConexion: TUniConnection;
+      const D: TDetallePagina; const AClave: Variant);
+    // Rellena usuario e instante de alta si la tabla los tiene.
+    procedure IniciarAuditoria(DataSet: TDataSet);
     function Abrir(const P: TPaginaExtension; AEnFicha: Boolean;
       const AClave: Variant; AParametros: TStrings): TUniQuery;
     function Opciones(Propietario: TComponent; const R: TReferenciaPagina;
@@ -89,7 +122,8 @@ const
 implementation
 
 uses
-  System.JSON, System.StrUtils, DBAccess, inLibMsgPaginasExtension;
+  System.JSON, System.StrUtils, DBAccess, inLibMsgPaginasExtension,
+  inLibIdiomaConsultoria;
 
 const
   Prefijo = 'Pagina/';
@@ -113,9 +147,83 @@ begin
     ((Clase = 'Pantalla') or (Clase = 'Listado') or (Clase = 'Análisis'));
 end;
 
+function TPaginaExtension.ReferenciaDe(const ACampo: string;
+  out AReferencia: TReferenciaPagina): Boolean;
+var
+  R: TReferenciaPagina;
+begin
+  Result := False;
+  AReferencia := Default(TReferenciaPagina);
+  for R in Referencias do
+    if (not Result) and SameText(R.Campo, ACampo) then
+    begin
+      AReferencia := R;
+      Result := True;
+    end;
+end;
+
+procedure TPaginaExtension.FijarReferencia(
+  const AReferencia: TReferenciaPagina);
+var
+  i: Integer;
+  bSustituida: Boolean;
+begin
+  bSustituida := False;
+  for i := 0 to High(Referencias) do
+    if SameText(Referencias[i].Campo, AReferencia.Campo) then
+    begin
+      Referencias[i] := AReferencia;
+      bSustituida := True;
+    end;
+  if not bSustituida then
+    Referencias := Referencias + [AReferencia];
+end;
+
+procedure TPaginaExtension.QuitarReferencia(const ACampo: string);
+var
+  R: TReferenciaPagina;
+  Resto: TArray<TReferenciaPagina>;
+begin
+  Resto := nil;
+  for R in Referencias do
+    if not SameText(R.Campo, ACampo) then
+      Resto := Resto + [R];
+  Referencias := Resto;
+end;
+
+procedure TPaginaExtension.QuitarReferenciasDeScript;
+var
+  R: TReferenciaPagina;
+  Resto: TArray<TReferenciaPagina>;
+begin
+  Resto := nil;
+  for R in Referencias do
+    if not R.DeScript then
+      Resto := Resto + [R];
+  Referencias := Resto;
+end;
+
+function TPaginaExtension.CamposConSelector: string;
+var
+  R: TReferenciaPagina;
+  Campos: TStringList;
+begin
+  Campos := TStringList.Create;
+  try
+    for R in Referencias do
+      Campos.Add(R.Campo);
+    Result := Campos.CommaText;
+  finally
+    Campos.Free;
+  end;
+end;
+
 function TPaginaExtension.Serializar: string;
 var
-  J: TJSONObject;
+  J, Elemento: TJSONObject;
+  Lista: TJSONArray;
+  R: TReferenciaPagina;
+  D: TDetallePagina;
 begin
   J := TJSONObject.Create;
   try
@@ -140,13 +248,34 @@ begin
     J.AddPair('maestro', Maestro);
     J.AddPair('detalle', Detalle);
     J.AddPair('proyectoTMS', Proyecto);
-    J.AddPair('refCampo', Referencia.Campo);
-    J.AddPair('refEtiqueta', Referencia.Etiqueta);
-    J.AddPair('refOrigen', Referencia.Origen);
-    J.AddPair('refClave', Referencia.Clave);
-    J.AddPair('refTexto', Referencia.Texto);
-    J.AddPair('refFiltro', Referencia.Filtro);
-    J.AddPair('refValor', Referencia.Valor);
+    Lista := TJSONArray.Create;
+    J.AddPair('referencias', Lista);
+    for R in Referencias do
+    begin
+      Elemento := TJSONObject.Create;
+      Lista.AddElement(Elemento);
+      Elemento.AddPair('campo', R.Campo);
+      Elemento.AddPair('etiqueta', R.Etiqueta);
+      Elemento.AddPair('origen', R.Origen);
+      Elemento.AddPair('clave', R.Clave);
+      Elemento.AddPair('texto', R.Texto);
+      Elemento.AddPair('filtro', R.Filtro);
+      Elemento.AddPair('valor', R.Valor);
+      Elemento.AddPair('busqueda', R.Busqueda);
+      Elemento.AddPair('deScript', R.DeScript);
+    end;
+    Lista := TJSONArray.Create;
+    J.AddPair('detalles', Lista);
+    for D in Detalles do
+    begin
+      Elemento := TJSONObject.Create;
+      Lista.AddElement(Elemento);
+      Elemento.AddPair('titulo', D.Titulo);
+      Elemento.AddPair('origen', D.Origen);
+      Elemento.AddPair('enlace', D.Enlace);
+      Elemento.AddPair('clave', D.Clave);
+      Elemento.AddPair('campos', D.Campos);
+    end;
     Result := J.ToJSON;
   finally
     J.Free;
@@ -156,7 +285,10 @@ end;
 class function TPaginaExtension.Leer(const ANombre, ATexto: string;
   AVersion: Integer): TPaginaExtension;
 var
-  J: TJSONValue;
+  J, Elemento: TJSONValue;
+  Lista: TJSONArray;
+  R: TReferenciaPagina;
+  D: TDetallePagina;
 begin
   J := TJSONObject.ParseJSONValue(ATexto);
   try
@@ -185,13 +317,53 @@ begin
     Result.Maestro := J.GetValue<string>('maestro');
     Result.Detalle := J.GetValue<string>('detalle');
     Result.Proyecto := J.GetValue<string>('proyectoTMS','');
-    Result.Referencia.Campo := J.GetValue<string>('refCampo','');
-    Result.Referencia.Etiqueta := J.GetValue<string>('refEtiqueta','');
-    Result.Referencia.Origen := J.GetValue<string>('refOrigen','');
-    Result.Referencia.Clave := J.GetValue<string>('refClave','');
-    Result.Referencia.Texto := J.GetValue<string>('refTexto','');
-    Result.Referencia.Filtro := J.GetValue<string>('refFiltro','');
-    Result.Referencia.Valor := J.GetValue<string>('refValor','');
+    Result.Referencias := nil;
+    if J.TryGetValue<TJSONArray>('referencias', Lista) then
+    begin
+      for Elemento in Lista do
+      begin
+        R := Default(TReferenciaPagina);
+        R.Campo := Elemento.GetValue<string>('campo','');
+        R.Etiqueta := Elemento.GetValue<string>('etiqueta','');
+        R.Origen := Elemento.GetValue<string>('origen','');
+        R.Clave := Elemento.GetValue<string>('clave','');
+        R.Texto := Elemento.GetValue<string>('texto','');
+        R.Filtro := Elemento.GetValue<string>('filtro','');
+        R.Valor := Elemento.GetValue<string>('valor','');
+        R.Busqueda := Elemento.GetValue<Boolean>('busqueda',False);
+        R.DeScript := Elemento.GetValue<Boolean>('deScript',False);
+        if R.Campo <> '' then
+          Result.Referencias := Result.Referencias + [R];
+      end;
+    end
+    else if J.GetValue<string>('refCampo','') <> '' then
+    begin
+      // Definiciones guardadas cuando solo cabía un selector.
+      R := Default(TReferenciaPagina);
+      R.Campo := J.GetValue<string>('refCampo','');
+      R.Etiqueta := J.GetValue<string>('refEtiqueta','');
+      R.Origen := J.GetValue<string>('refOrigen','');
+      R.Clave := J.GetValue<string>('refClave','');
+      R.Texto := J.GetValue<string>('refTexto','');
+      R.Filtro := J.GetValue<string>('refFiltro','');
+      R.Valor := J.GetValue<string>('refValor','');
+      // Entonces solo se podían declarar en la unidad de selectores.
+      R.DeScript := True;
+      Result.Referencias := [R];
+    end;
+    Result.Detalles := nil;
+    if J.TryGetValue<TJSONArray>('detalles', Lista) then
+      for Elemento in Lista do
+      begin
+        D := Default(TDetallePagina);
+        D.Titulo := Elemento.GetValue<string>('titulo','');
+        D.Origen := Elemento.GetValue<string>('origen','');
+        D.Enlace := Elemento.GetValue<string>('enlace','');
+        D.Clave := Elemento.GetValue<string>('clave','');
+        D.Campos := Elemento.GetValue<string>('campos','');
+        if D.Origen <> '' then
+          Result.Detalles := Result.Detalles + [D];
+      end;
   finally
     J.Free;
   end;
@@ -266,6 +438,25 @@ begin
   Result := Listar(True,False);
 end;
 
+// Un origen de datos retirado del proyecto deja sin servicio a las páginas
+// cuyos selectores lo consultan.
+function ReferenciasDisponibles(const APagina: TPaginaExtension;
+  AActivos, AInactivos: TStrings): Boolean;
+var
+  R: TReferenciaPagina;
+  sTipo, sClave: string;
+begin
+  Result := True;
+  for R in APagina.Referencias do
+    for sTipo in TArray<string>.Create(Tabla, Vista) do
+    begin
+      sClave := APagina.Grupo + '/' + sTipo + '/' + R.Origen;
+      if (AInactivos.IndexOf(sClave) >= 0) and
+         (AActivos.IndexOf(sClave) < 0) then
+        Result := False;
+    end;
+end;
+
 function TRepositorioPaginas.Listar(Borrador: Boolean; SoloDisponibles: Boolean): TArray<TPaginaExtension>;
 var
   Q: TUniQuery;
@@ -320,10 +511,7 @@ begin
       if not SoloDisponibles or (not Pagina.SoloOrigen and
         ((Inactivos.IndexOf(Pagina.Grupo+'/'+Pagina.Tipo+'/'+Pagina.Origen)<0) or
          (Activos.IndexOf(Pagina.Grupo+'/'+Pagina.Tipo+'/'+Pagina.Origen)>=0)) and
-        ((Inactivos.IndexOf(Pagina.Grupo+'/'+Tabla+'/'+Pagina.Referencia.Origen)<0) or
-         (Activos.IndexOf(Pagina.Grupo+'/'+Tabla+'/'+Pagina.Referencia.Origen)>=0)) and
-        ((Inactivos.IndexOf(Pagina.Grupo+'/'+Vista+'/'+Pagina.Referencia.Origen)<0) or
-         (Activos.IndexOf(Pagina.Grupo+'/'+Vista+'/'+Pagina.Referencia.Origen)>=0))) then
+        ReferenciasDisponibles(Pagina, Activos, Inactivos)) then
         Result := Result + [Pagina];
   finally
     Inactivos.Free;
@@ -421,6 +609,29 @@ begin
   end;
 end;
 
+procedure TRepositorioPaginas.TiposColumnas(const AOrigen: string;
+  ATipos: TStrings);
+var
+  Q: TUniQuery;
+begin
+  Q := Consulta('SELECT COLUMN_NAME,DATA_TYPE FROM ' +
+    'information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() ' +
+    'AND TABLE_NAME=:origen ORDER BY ORDINAL_POSITION');
+  try
+    Q.ParamByName('origen').AsString := AOrigen;
+    Q.Open;
+    ATipos.Clear;
+    while not Q.Eof do
+    begin
+      ATipos.Add(Q.Fields[0].AsString + '=' +
+        LowerCase(Q.Fields[1].AsString));
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
 function Ident(const S: string): string;
 begin
   Result := #96 + StringReplace(S, #96, #96#96, [rfReplaceAll]) + #96;
@@ -481,6 +692,9 @@ procedure TRepositorioPaginas.Validar(const P: TPaginaExtension);
 var
   Disponibles, Elegidos: TStringList;
   S: string;
+  R: TReferenciaPagina;
+  D: TDetallePagina;
+  bCorrecto: Boolean;
 begin
   if (Trim(P.Nombre) = '') or (Length(P.Nombre) > LongitudNombreConsultoria) then
     raise EValidacionPagina.Create(SIndiqueNombre);
@@ -510,24 +724,49 @@ begin
     else
     begin
       Elegidos.CommaText := P.Campos;
-      if (P.Referencia.Campo <> '') and ((P.Tipo <> Tabla) or
-        (Elegidos.IndexOf(P.Referencia.Campo) < 0) or
-        SameText(P.Detalle,P.Referencia.Campo)) then
-        raise EValidacionPagina.Create(SMarqueCampoSeleccion);
+      for R in P.Referencias do
+        if (P.Tipo <> Tabla) or (Elegidos.IndexOf(R.Campo) < 0) or
+           SameText(P.Detalle, R.Campo) then
+          raise EValidacionPagina.Create(SMarqueCampoSeleccion);
       if (Elegidos.Count = 0) and not P.SoloOrigen then
         raise EValidacionPagina.Create(SMarqueCampos);
       for S in Elegidos do
         if Disponibles.IndexOf(S) < 0 then
           raise EValidacionPagina.CreateFmt(SCampoNoDisponible, [S]);
     end;
-    if P.Referencia.Campo <> '' then
+    for R in P.Referencias do
     begin
-      Columnas(Tabla,P.Referencia.Origen,Disponibles);
-      if (Disponibles.IndexOf(P.Referencia.Clave) < 0) or
-         (Disponibles.IndexOf(P.Referencia.Texto) < 0) or
-         ((P.Referencia.Filtro <> '') and
-         (Disponibles.IndexOf(P.Referencia.Filtro) < 0)) then
+      Columnas(Tabla, R.Origen, Disponibles);
+      if (Disponibles.IndexOf(R.Clave) < 0) or
+         (Disponibles.IndexOf(R.Texto) < 0) or
+         ((R.Filtro <> '') and (Disponibles.IndexOf(R.Filtro) < 0)) then
         raise EValidacionPagina.Create(SReviseListaSeleccion);
+    end;
+    for D in P.Detalles do
+    begin
+      bCorrecto := P.Tipo = Tabla;
+      if bCorrecto then
+      begin
+        Columnas(Tabla, P.Origen, Disponibles);
+        bCorrecto := Disponibles.IndexOf(D.Clave) >= 0;
+      end;
+      if bCorrecto then
+      begin
+        Origenes(Tabla, Disponibles, D.Origen);
+        bCorrecto := Disponibles.IndexOf(D.Origen) >= 0;
+      end;
+      if bCorrecto then
+      begin
+        Columnas(Tabla, D.Origen, Disponibles);
+        Elegidos.CommaText := D.Campos;
+        bCorrecto := Disponibles.IndexOf(D.Enlace) >= 0;
+        for S in Elegidos do
+          if Disponibles.IndexOf(S) < 0 then
+            bCorrecto := False;
+      end;
+      if not bCorrecto then
+        raise EValidacionPagina.CreateFmt(TextoConsultoria(
+          'Revise la tabla y los campos del detalle «%s».'), [D.Titulo]);
     end;
   finally
     Elegidos.Free;
@@ -770,6 +1009,7 @@ var
   Metas: TUniQuery;
   Campos: TStringList;
   S, ParametrosSQL, Proyeccion: string;
+  D: TDetallePagina;
   i: Integer;
 begin
   if not Puede(P.ClavePermiso, 'abrir') then
@@ -831,6 +1071,10 @@ begin
       end;
       if AEnFicha and (Campos.IndexOf(P.Detalle) < 0) then
         Campos.Add(P.Detalle);
+      // Las líneas de cada detalle se buscan por este campo del registro.
+      for D in P.Detalles do
+        if Campos.IndexOf(D.Clave) < 0 then
+          Campos.Add(D.Clave);
       Proyeccion := '';
       for S in Campos do
       begin
@@ -874,6 +1118,85 @@ begin
       F.Required := False;
       F.ReadOnly := True;
     end;
+  end;
+end;
+
+procedure TRepositorioPaginas.PrepararDetalle(const P: TPaginaExtension;
+  const D: TDetallePagina; Q: TUniQuery; AProtegidos: TStrings);
+var
+  oMetas: TUniQuery;
+  oCampos, oClaves: TStringList;
+  sCampo, sProyeccion: string;
+  bTodos: Boolean;
+begin
+  oCampos := TStringList.Create;
+  oClaves := TStringList.Create;
+  oMetas := Consulta('SELECT COLUMN_NAME,COLUMN_KEY,EXTRA,IS_GENERATED,' +
+    'IS_NULLABLE,COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE ' +
+    'TABLE_SCHEMA=DATABASE() AND TABLE_NAME=:t ORDER BY ORDINAL_POSITION');
+  try
+    oCampos.CommaText := D.Campos;
+    bTodos := oCampos.Count = 0;
+    oMetas.ParamByName('t').AsString := D.Origen;
+    oMetas.Open;
+    while not oMetas.Eof do
+    begin
+      sCampo := oMetas.Fields[0].AsString;
+      if oMetas.Fields[1].AsString = 'PRI' then
+        oClaves.Add(sCampo);
+      if ContainsText(oMetas.Fields[2].AsString, 'auto_increment') or
+         SameText(oMetas.Fields[3].AsString, 'ALWAYS') then
+        AProtegidos.Add(sCampo);
+      // La clave, el enlace y la auditoría obligatoria viajan siempre,
+      // aunque no se muestren.
+      if (oCampos.IndexOf(sCampo) < 0) and (bTodos or
+         (oMetas.Fields[1].AsString = 'PRI') or SameText(sCampo, D.Enlace) or
+         ((SameText(sCampo, 'INSTANTE_ALTA') or
+           SameText(sCampo, 'USUARIO_ALTA')) and
+          (oMetas.Fields[4].AsString = 'NO') and
+          oMetas.Fields[5].IsNull)) then
+        oCampos.Add(sCampo);
+      oMetas.Next;
+    end;
+    sProyeccion := '';
+    for sCampo in oCampos do
+    begin
+      if sProyeccion <> '' then
+        sProyeccion := sProyeccion + ',';
+      sProyeccion := sProyeccion + Ident(sCampo);
+    end;
+    Q.SQL.Text := 'SELECT ' + sProyeccion + ' FROM ' + Ident(D.Origen) +
+      ' WHERE ' + Ident(D.Enlace) + '=:maestro';
+    Q.ParamByName('maestro').Value := Null;
+    Q.CachedUpdates := True;
+    Q.ReadOnly := (oClaves.Count = 0) or
+      not Puede(P.ClavePermiso, 'editar');
+    if not Q.ReadOnly then
+    begin
+      Q.UpdatingTable := D.Origen;
+      Q.KeyFields := string.Join(';', oClaves.ToStringArray);
+      Q.Options.UpdateAllFields := False;
+    end;
+  finally
+    oMetas.Free;
+    oClaves.Free;
+    oCampos.Free;
+  end;
+end;
+
+procedure TRepositorioPaginas.BorrarLineasDetalle(AConexion: TUniConnection;
+  const D: TDetallePagina; const AClave: Variant);
+var
+  oBorrado: TUniQuery;
+begin
+  oBorrado := Consulta('DELETE FROM ' + Ident(D.Origen) + ' WHERE ' +
+    Ident(D.Enlace) + '=:maestro');
+  try
+    oBorrado.Connection := AConexion;
+    oBorrado.ParamByName('maestro').Value := AClave;
+    oBorrado.ExecSQL;
+  finally
+    oBorrado.Free;
   end;
 end;
 

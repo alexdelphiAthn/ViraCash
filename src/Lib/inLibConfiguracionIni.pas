@@ -79,7 +79,8 @@ implementation
 
 uses
   inLibMsgComun,
-  System.IniFiles, System.IOUtils, System.SysUtils, Winapi.Windows;
+  System.Classes, System.IniFiles, System.IOUtils, System.SysUtils,
+  Winapi.Windows;
 
 // Se avisa antes de conectar: todavía no hay catálogo de traducciones.
 resourcestring
@@ -255,20 +256,33 @@ end;
 procedure QuitarPerfilPredeterminado(
   const ADirectorio, AEjecutable: string);
 var
+  bVacio: Boolean;
+  oClaves: TStringList;
   oIni: TIniFile;
   sRuta: string;
 begin
   sRuta := RutaArchivoPredeterminado(ADirectorio);
   if FileExists(sRuta) then
   begin
-    oIni := TIniFile.Create(sRuta);
+    oClaves := TStringList.Create;
     try
-      oIni.DeleteKey(
-        SECCION_PREDETERMINADO,
-        ClavePredeterminado(AEjecutable));
+      oIni := TIniFile.Create(sRuta);
+      try
+        oIni.DeleteKey(
+          SECCION_PREDETERMINADO,
+          ClavePredeterminado(AEjecutable));
+        oIni.ReadSection(SECCION_PREDETERMINADO, oClaves);
+      finally
+        oIni.Free;
+      end;
+      bVacio := oClaves.Count = 0;
     finally
-      oIni.Free;
+      oClaves.Free;
     end;
+    // FZ-ISSUE-1326: sin entradas de ninguna instalación el archivo
+    // sobra; quedaba con solo la cabecera [Predeterminado].
+    if bVacio and not System.SysUtils.DeleteFile(sRuta) then
+      RaiseLastOSError;
   end;
 end;
 
@@ -345,28 +359,52 @@ begin
     ExtractFileName(ARutaIni));
 end;
 
+// Un perfil sin servidor ni base no es un perfil: es el resto que deja
+// un arranque fallido («[UserInfo] AutoLogin=No»).
+function PerfilTieneConexion(const ARutaIni: string): Boolean;
+var
+  oIni: TIniFile;
+begin
+  oIni := TIniFile.Create(ARutaIni);
+  try
+    Result :=
+      (Trim(oIni.ReadString('ConnData', 'HostName', '')) <> '') or
+      (Trim(oIni.ReadString('ConnData', 'Database', '')) <> '');
+  finally
+    oIni.Free;
+  end;
+end;
+
 procedure AprovisionarPerfilInstalado(
   const AEjecutable, ARutaIni: string);
 var
+  bExiste: Boolean;
   iError: Cardinal;
   sOrigen: string;
 begin
-  if (Trim(ARutaIni) <> '') and
-     not FileExists(ARutaIni) then
+  if Trim(ARutaIni) <> '' then
   begin
     sOrigen := RutaPerfilInstalado(AEjecutable, ARutaIni);
     if FileExists(sOrigen) and
        not SameFileName(sOrigen, ARutaIni) then
     begin
-      ForceDirectories(ExtractFileDir(ARutaIni));
-      // No sustituye: si otra ventana lo acaba de crear, vale el suyo.
-      if not CopyFile(PChar(sOrigen), PChar(ARutaIni), True) then
+      bExiste := FileExists(ARutaIni);
+      // Un perfil con conexión no se toca. Uno sin ella sí se sustituye:
+      // por existir no recibía la copia y la cuenta seguía arrancando
+      // con la conexión por defecto, la de otra instalación.
+      if not bExiste or not PerfilTieneConexion(ARutaIni) then
       begin
-        iError := GetLastError;
-        if not FileExists(ARutaIni) then
-          raise EInOutError.CreateFmt(
-            SErrorCopiarPerfilInstalado,
-            [ExtractFileName(ARutaIni), SysErrorMessage(iError)]);
+        ForceDirectories(ExtractFileDir(ARutaIni));
+        if not CopyFile(PChar(sOrigen), PChar(ARutaIni), not bExiste) then
+        begin
+          iError := GetLastError;
+          // Sin perfil previo, si otra ventana lo acaba de crear vale
+          // el suyo.
+          if bExiste or not FileExists(ARutaIni) then
+            raise EInOutError.CreateFmt(
+              SErrorCopiarPerfilInstalado,
+              [ExtractFileName(ARutaIni), SysErrorMessage(iError)]);
+        end;
       end;
     end;
   end;

@@ -2,7 +2,7 @@ inherited frmModalPerfilArranque: TfrmModalPerfilArranque
   BorderIcons = [biSystemMenu]
   BorderStyle = bsDialog
   Caption = 'Elegir perfil de conexi'#243'n'
-  ClientHeight = 372
+  ClientHeight = 460
   ClientWidth = 560
   Position = poScreenCenter
   OnKeyDown = FormKeyDown
@@ -23,21 +23,21 @@ inherited frmModalPerfilArranque: TfrmModalPerfilArranque
     Left = 16
     Top = 58
     Width = 528
-    Height = 214
+    Height = 312
     ItemHeight = 22
     TabOrder = 0
     OnDblClick = lstPerfilesDblClick
   end
   object chkRecordar: TcxCheckBox [2]
     Left = 16
-    Top = 280
+    Top = 378
     Caption = 'Recordar como predeterminado'
     TabOrder = 1
     Transparent = True
   end
   object btnQuitarPredeterminado: TcxButton [3]
     Left = 16
-    Top = 278
+    Top = 376
     Width = 220
     Height = 30
     Caption = '&Quitar predeterminado'
@@ -47,7 +47,7 @@ inherited frmModalPerfilArranque: TfrmModalPerfilArranque
   end
   object btnCancelar: TcxButton [4]
     Left = 16
-    Top = 324
+    Top = 412
     Width = 200
     Height = 36
     Cancel = True
@@ -57,7 +57,7 @@ inherited frmModalPerfilArranque: TfrmModalPerfilArranque
   end
   object btnAceptar: TcxButton [5]
     Left = 324
-    Top = 324
+    Top = 412
     Width = 220
     Height = 36
     Caption = '&Abrir (F12)'

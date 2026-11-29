@@ -4,24 +4,31 @@ unit inMtoProyectoConsultoria;
 interface
 
 uses
-  System.Classes, System.Variants, Vcl.Controls, UniDataPaginasExtension;
+  System.Classes, System.Variants, Vcl.Controls, Vcl.Forms,
+  UniDataPaginasExtension;
 
 function EditarConsultoriaTMS(AOwner: TComponent;
   Repo: TRepositorioPaginas; AbrirIdiomas: Boolean = False): Boolean;
 function MontarConsultoriaTMS(Contenedor: TWinControl; Repo: TRepositorioPaginas;
   const P: TPaginaExtension; EnFicha: Boolean; const Clave: Variant;
   Parametros: TStrings): TComponent;
+// Crea dentro de Contenedor el formulario Ficha diseñado en el proyecto.
+// Devuelve la sesión que lo mantiene vivo, o nil si el proyecto no trae
+// ese formulario.
+function MontarFichaTMS(Contenedor: TWinControl; Repo: TRepositorioPaginas;
+  const P: TPaginaExtension; out Ficha: TCustomForm): TComponent;
 
 implementation
 
 uses
-  Winapi.Windows, System.SysUtils, System.JSON, System.Rtti, System.TypInfo,
+  Winapi.Windows, Winapi.Messages, System.SysUtils, System.JSON, System.Rtti,
+  System.TypInfo,
   System.Generics.Collections,
-  System.UITypes, Vcl.Forms, Vcl.Menus, Vcl.ExtCtrls, Vcl.Dialogs,
+  System.UITypes, Vcl.Menus, Vcl.ExtCtrls, Vcl.Dialogs,
   cxButtons, cxDropDownEdit, cxLabel, IDEMain, fIDEEditor, atScript, atPascal,
   inMtoConsultoriaLlamadas, inMtoDisenadorPaginas, inMtoPaginaExtension,
   inMtoFrmBase, inLibMensajesVcl, inLibIdiomaConsultoria,
-  inLibTextosProyecto, inMtoIdiomasProyecto;
+  inLibTextosProyecto, inMtoIdiomasProyecto, inLibFichaConsultoria;
 
 {$R 'Consultoria\Plantilla\Plantilla.res'}
 
@@ -30,7 +37,7 @@ type
   TConfiguracionPagina = class
   public
     Campos: TStrings;
-    Referencia: TReferenciaPagina;
+    Referencias: TArray<TReferenciaPagina>;
   published
     function TieneCampo(const Nombre: string): Boolean;
     procedure Selector(const Campo, Etiqueta, Origen, Clave, Texto,
@@ -48,13 +55,14 @@ type
     FPropietario: TComponent;
     FParametros: TStrings;
     FClave: Variant;
-    FEnFicha, FEditor, FCambioPublicado: Boolean;
+    FEnFicha, FEditor, FCambioPublicado, FRegenerar: Boolean;
     FUltimoGuardado, FGrupo: string;
     FElementos: TArray<TPaginaExtension>;
     FIndice, FVersionProyecto: Integer;
     procedure Elementos(Sender: TObject);
     procedure IdiomasProyecto(Sender: TObject);
     procedure NuevoElemento(Sender: TObject);
+    procedure GenerarCampos(Sender: TObject);
     procedure ActivarEntrada(Proyecto: TProyectoScripter; const P: TPaginaExtension);
     procedure GuardarConjunto;
     function EstadoEdicion: string;
@@ -83,14 +91,19 @@ end;
 
 procedure TConfiguracionPagina.Selector(const Campo, Etiqueta, Origen, Clave,
   Texto, Filtro, Valor: string);
+var
+  R: TReferenciaPagina;
 begin
-  Referencia.Campo := Campo;
-  Referencia.Etiqueta := Etiqueta;
-  Referencia.Origen := Origen;
-  Referencia.Clave := Clave;
-  Referencia.Texto := Texto;
-  Referencia.Filtro := Filtro;
-  Referencia.Valor := Valor;
+  R := Default(TReferenciaPagina);
+  R.Campo := Campo;
+  R.Etiqueta := Etiqueta;
+  R.Origen := Origen;
+  R.Clave := Clave;
+  R.Texto := Texto;
+  R.Filtro := Filtro;
+  R.Valor := Valor;
+  R.DeScript := True;
+  Referencias := Referencias + [R];
 end;
 
 function TextoPlantilla(const Recurso: string): string;
@@ -157,6 +170,7 @@ procedure AplicarUnidades(var P: TPaginaExtension; Archivos: TJSONObject);
 var
   Config: TConfiguracionPagina;
   Motor: TatPascalScripter;
+  R, Existente: TReferenciaPagina;
 begin
   P.Script := CodigoUnidad(Archivos,P.AntesGuardar);
   Config := TConfiguracionPagina.Create;
@@ -174,7 +188,13 @@ begin
       Motor.Compile;
       Motor.Execute;
     end;
-    P.Referencia := Config.Referencia;
+    // Los selectores puestos en el diseñador se conservan; los de la
+    // unidad de script se vuelven a tomar de lo que acaba de declarar. Un
+    // campo configurado en el diseñador no lo pisa el script.
+    P.QuitarReferenciasDeScript;
+    for R in Config.Referencias do
+      if not P.ReferenciaDe(R.Campo, Existente) then
+        P.FijarReferencia(R);
   finally
     Motor.Free;
     Config.Campos.Free;
@@ -668,6 +688,83 @@ begin
   Agregar(Editor.Project1,'Despublicar elemento…',CambiarEstado,0);
   Agregar(Editor.Project1,'Publicar proyecto completo…',CambiarEstado,3);
   Agregar(Editor.Project1,'Despublicar proyecto completo…',CambiarEstado,2);
+  Agregar(Editor.Project1,'Generar campos en la ficha',GenerarCampos);
+end;
+
+// Coloca en el formulario Ficha un rótulo y un editor de datos por cada
+// campo elegido que aún no lo tiene. El diseñador se cierra y vuelve a
+// abrirse para leer el formulario cambiado.
+procedure TConsultoriaTMS.GenerarCampos(Sender: TObject);
+const
+  CLAVE_FICHA = 'ficha.sfm';
+var
+  oTipos, oTitulos: TStringList;
+  oFormulario: TJSONValue;
+  sNuevo: string;
+  iAnadidos: Integer;
+  bReorganizado: Boolean;
+  oPagina: TPaginaExtension;
+  oDetalle: TDetallePagina;
+  sErrorSelector: string;
+begin
+  RecogerCodigo;
+  oFormulario := FProyecto.Archivos.GetValue(CLAVE_FICHA);
+  // El selector se declara en su unidad de script: hay que ejecutarla
+  // para saber qué campo lleva desplegable. Al diseñar aún no se ha hecho.
+  oPagina := FPagina;
+  sErrorSelector := '';
+  try
+    AplicarUnidades(oPagina, FProyecto.Archivos);
+  except
+    on E: Exception do
+      sErrorSelector := E.Message;
+  end;
+  if sErrorSelector <> '' then
+    ShowMessage_fza(TextoConsultoria('Revise la unidad de selectores.') +
+      sLineBreak + sErrorSelector)
+  else if (FPagina.Origen = '') or (FPagina.Tipo = Procedimiento) then
+    ShowMessage_fza(TextoConsultoria(
+      'Elija antes una tabla o vista en Proyecto > Datos y publicación.'))
+  else if not (oFormulario is TJSONString) then
+    ShowMessage_fza(TextoConsultoria(
+      'El proyecto no tiene el formulario Ficha.'))
+  else
+  begin
+    oTipos := TStringList.Create;
+    oTitulos := TStringList.Create;
+    try
+      FRepo.TiposColumnas(FPagina.Origen, oTipos);
+      for oDetalle in FPagina.Detalles do
+        oTitulos.Add(oDetalle.Titulo);
+      sNuevo := GenerarCamposFicha(oFormulario.Value, FPagina.Campos,
+        FPagina.RotulosFicha, FPagina.RotulosLista,
+        oPagina.CamposConSelector, oTipos, iAnadidos, bReorganizado,
+        oTitulos);
+    finally
+      oTitulos.Free;
+      oTipos.Free;
+    end;
+    if (iAnadidos = 0) and not bReorganizado then
+      ShowMessage_fza(TextoConsultoria(
+        'Todos los campos elegidos tienen ya su editor en la ficha.'))
+    else
+    begin
+      FProyecto.Archivos.RemovePair(CLAVE_FICHA).Free;
+      FProyecto.Archivos.AddPair(CLAVE_FICHA, sNuevo);
+      FPagina.Proyecto := FProyecto.Archivos.ToJSON;
+      FRegenerar := True;
+      if iAnadidos = 0 then
+        ShowMessage_fza(TextoConsultoria(
+          'La ficha se ha reorganizado para editarla con comodidad. ' +
+          'El diseñador se abrirá de nuevo.'))
+      else
+        ShowMessage_fza(Format(TextoConsultoria(
+          'Se han añadido %d campos a la ficha. El diseñador se abrirá de ' +
+          'nuevo; abra Ficha en la vista Diseño para colocarlos.'),
+          [iAnadidos]));
+      PostMessage(FVentanaEditor.Handle, WM_CLOSE, 0, 0);
+    end;
+  end;
 end;
 
 procedure CargarEjemploClientes(out Elementos: TArray<TPaginaExtension>);
@@ -860,6 +957,15 @@ begin
         Sesion.FProyecto.Ejecutar(True);
         Sesion.FVentanaEditor := nil;
         Sesion.FPagina.Proyecto := Sesion.FProyecto.Archivos.ToJSON;
+        if Sesion.FRegenerar then
+        begin
+          // «Generar campos en la ficha» cambió el formulario guardado.
+          Sesion.FRegenerar := False;
+          FreeAndNil(Sesion.FPropietario);
+          FreeAndNil(Sesion.FProyecto);
+          Reabrir := True;
+        end
+        else
         if (Sesion.EstadoEdicion <> Sesion.FUltimoGuardado) and
           (MessageDlg_fza(TextoConsultoria('¿Guardar los cambios como borrador en la base?'),
             mtConfirmation,[mbYes,mbNo],0) = mrYes) then
@@ -909,6 +1015,45 @@ begin
         Sesion.FFormulario.Show;
       end;
       Result := Sesion;
+    except
+      Sesion.Free;
+      raise;
+    end;
+  end;
+end;
+
+function MontarFichaTMS(Contenedor: TWinControl; Repo: TRepositorioPaginas;
+  const P: TPaginaExtension; out Ficha: TCustomForm): TComponent;
+var
+  Sesion: TConsultoriaTMS;
+begin
+  Result := nil;
+  Ficha := nil;
+  if P.Proyecto <> '' then
+  begin
+    Sesion := TConsultoriaTMS.Create(Contenedor);
+    try
+      Sesion.FRepo := Repo;
+      Sesion.FPagina := P;
+      Sesion.FContenedor := Contenedor;
+      Sesion.AbrirMotor(False);
+      if Sesion.FProyecto.Archivos.GetValue('ficha.sfm') = nil then
+        Sesion.Free
+      else
+      begin
+        // Solo interesa el formulario: la unidad de entrada del proyecto
+        // abriría la lista, que aquí la pone el mantenimiento.
+        Sesion.FProyecto.IDE.MainUnit.Script.SourceCode.Text :=
+          'uses Forms, Ficha;' + sLineBreak +
+          'begin TFicha.Create(Propietario); end.';
+        Sesion.FProyecto.Ejecutar(False);
+        Ficha := Sesion.FPropietario.Components[0] as TCustomForm;
+        Ficha.BorderStyle := bsNone;
+        Ficha.Parent := Contenedor;
+        Ficha.Align := alClient;
+        Ficha.Show;
+        Result := Sesion;
+      end;
     except
       Sesion.Free;
       raise;

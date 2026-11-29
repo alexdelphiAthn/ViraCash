@@ -132,6 +132,22 @@
         Caption = 'Ancho...'
         OnClick = EditarAncho
       end
+      object btnSelector: TcxButton
+        Left = 558
+        Top = 227
+        Width = 150
+        Height = 30
+        Caption = 'Selector...'
+        OnClick = EditarSelector
+      end
+      object btnDetalles: TcxButton
+        Left = 558
+        Top = 265
+        Width = 150
+        Height = 30
+        Caption = 'Detalles...'
+        OnClick = EditarDetalles
+      end
     end
     object tsUnidades: TcxTabSheet
       Caption = 'Elemento y unidades'

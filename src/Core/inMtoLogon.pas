@@ -400,7 +400,8 @@ begin
       mpaPredeterminado,
       aPerfiles,
       ExtractFileName(FRutaIni),
-      LeerPerfilPredeterminado(sDirectorio, ParamStr(0)));
+      LeerPerfilPredeterminado(sDirectorio, ParamStr(0)),
+      PerfilInstalacion(ParamStr(0)));
     if rResultado.QuitarPredeterminado then
     begin
       QuitarPerfilPredeterminado(sDirectorio, ParamStr(0));

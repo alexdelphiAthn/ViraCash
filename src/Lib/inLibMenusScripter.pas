@@ -15,6 +15,7 @@ type
 implementation
 
 uses
+  Vcl.Controls, System.UITypes,
   System.SysUtils, System.StrUtils, Vcl.Dialogs, Vcl.Menus, Vcl.ActnList, fIDEEditor,
   System.Classes, System.Math, Vcl.Graphics, ScrMemo, ScrMps, dIDEActions,
   IDEMain, fWatches, inLibFuenteInterfaz,
@@ -124,6 +125,25 @@ begin
         AnadirTipo('T' + Editor.Engine.Files[I].Form.Name);
     Memo.Invalidate;
   end;
+end;
+
+// TMS fija el tamaño del marco que rodea el formulario en diseño y solo
+// después lo mete en su contenedor. Con la pantalla escalada, la VCL lo
+// escala al entrar y el marco queda desplazado y más grande que el
+// formulario. Si entra ahora, vacío y oculto, ya trae la escala del
+// contenedor cuando TMS le da el tamaño, y no vuelve a cambiar.
+procedure AdoptarMarcoDiseno(AContenedor: TIDEFormDesignControl);
+var
+  oMarco: TControlDesignerFrame;
+  i: Integer;
+begin
+  for i := 0 to AContenedor.ComponentCount - 1 do
+    if AContenedor.Components[i] is TControlDesignerFrame then
+    begin
+      oMarco := TControlDesignerFrame(AContenedor.Components[i]);
+      oMarco.Visible := False;
+      oMarco.Parent := AContenedor;
+    end;
 end;
 
 constructor TPieEditor.Crear(AEditor: TIDEEditorForm);
@@ -400,6 +420,8 @@ begin
   Editor.IDEActions.acCompile.OnExecute := Compilar;
   LocalizarEditorTMS(Editor);
   TPieEditor.Crear(Editor);
+  AdoptarMarcoDiseno(Editor.IDEFormDesignControl1);
+  Editor.WindowState := TWindowState.wsMaximized;
   Editor.IDEActions.acUndo.OnUpdate := ActualizarHistorial;
   Editor.IDEActions.acRedo.OnUpdate := ActualizarHistorial;
 end;

@@ -37,6 +37,15 @@ function LeerPerfilArranqueIni(const ARutaIni: string): TPerfilArranque;
 // Los *.ini de ADirectorio con sección [ConnData], por nombre.
 function ListarPerfilesArranque(
   const ADirectorio: string): TArray<TPerfilArranque>;
+// Posición en APerfiles del primer candidato que exista, por orden de
+// preferencia; 0 si no hay ninguno. Así la lista no propone el primero
+// por orden alfabético, que puede ser la base de otra instalación.
+function IndicePerfilPreferido(
+  const APerfiles: TArray<TPerfilArranque>;
+  const ACandidatos: array of string): Integer;
+// Perfil que usaría este ejecutable si nadie eligiera: el del
+// vcash.arranque.ini del instalador o, si no hay, <ejecutable>.ini.
+function PerfilInstalacion(const AEjecutable: string): string;
 // Hay que preguntar si el usuario no ha decidido el perfil (ni parámetro
 // ni predeterminado) y hay dos o más para elegir.
 function DebeElegirPerfilArranque(
@@ -147,6 +156,40 @@ begin
   finally
     oLista.Free;
   end;
+end;
+
+function IndicePerfilPreferido(
+  const APerfiles: TArray<TPerfilArranque>;
+  const ACandidatos: array of string): Integer;
+var
+  i: Integer;
+  iCandidato: Integer;
+begin
+  Result := -1;
+  iCandidato := Low(ACandidatos);
+  while (Result < 0) and (iCandidato <= High(ACandidatos)) do
+  begin
+    if ACandidatos[iCandidato] <> '' then
+    begin
+      i := 0;
+      while (Result < 0) and (i <= High(APerfiles)) do
+      begin
+        if SameText(APerfiles[i].Nombre, ACandidatos[iCandidato]) then
+          Result := i;
+        Inc(i);
+      end;
+    end;
+    Inc(iCandidato);
+  end;
+  if Result < 0 then
+    Result := 0;
+end;
+
+function PerfilInstalacion(const AEjecutable: string): string;
+begin
+  Result := LeerPerfilArranque(AEjecutable);
+  if Result = '' then
+    Result := ChangeFileExt(ExtractFileName(AEjecutable), '.ini');
 end;
 
 function DebeElegirPerfilArranque(

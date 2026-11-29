@@ -687,6 +687,7 @@ resourcestring
   SBotonUsarPerfilPredeterminado = '&Usar por defecto (F12)';
   SPerfilArranqueEnUso = '%s - en uso';
   SPerfilArranquePredeterminado = '%s - predeterminado';
+  SPerfilArranqueInstalacion = '%s - de esta instalación';
   SInfoPerfilPredeterminadoGuardado =
     'ViraCash usará el perfil %s al abrirse sin indicar otro.';
   SInfoPerfilPredeterminadoReiniciar =

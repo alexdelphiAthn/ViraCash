@@ -70,13 +70,17 @@ type
     procedure Preparar(
       AModo: TModoPerfilArranque;
       const APerfiles: TArray<TPerfilArranque>;
-      const AEnUso, APredeterminado: string);
+      const AEnUso, APredeterminado, AInstalacion: string);
   public
+    // AInstalacion: perfil que usa este ejecutable si nadie elige (el
+    // del instalador). Se marca en la lista y, a falta de predeterminado
+    // y de perfil en uso, es el que queda seleccionado.
     class function Ejecutar(
       AOwner: TComponent;
       AModo: TModoPerfilArranque;
       const APerfiles: TArray<TPerfilArranque>;
-      const AEnUso, APredeterminado: string): TResultadoPerfilArranque;
+      const AEnUso, APredeterminado, AInstalacion: string):
+        TResultadoPerfilArranque;
   end;
 
 // Selector del arranque. Devuelve False si el usuario no quiere abrir
@@ -107,7 +111,8 @@ begin
       mpaArranque,
       ListarPerfilesArranque(ADirectorio),
       '',
-      '');
+      '',
+      PerfilInstalacion(AEjecutable));
     Result := rResultado.Aceptado;
     if Result then
     begin
@@ -125,13 +130,15 @@ class function TfrmModalPerfilArranque.Ejecutar(
   AOwner: TComponent;
   AModo: TModoPerfilArranque;
   const APerfiles: TArray<TPerfilArranque>;
-  const AEnUso, APredeterminado: string): TResultadoPerfilArranque;
+  const AEnUso, APredeterminado, AInstalacion: string):
+    TResultadoPerfilArranque;
 var
   oFormulario: TfrmModalPerfilArranque;
 begin
   oFormulario := TfrmModalPerfilArranque.Create(AOwner);
   try
-    oFormulario.Preparar(AModo, APerfiles, AEnUso, APredeterminado);
+    oFormulario.Preparar(
+      AModo, APerfiles, AEnUso, APredeterminado, AInstalacion);
     oFormulario.ShowModal;
     Result := oFormulario.FResultado;
   finally
@@ -142,10 +149,9 @@ end;
 procedure TfrmModalPerfilArranque.Preparar(
   AModo: TModoPerfilArranque;
   const APerfiles: TArray<TPerfilArranque>;
-  const AEnUso, APredeterminado: string);
+  const AEnUso, APredeterminado, AInstalacion: string);
 var
   i: Integer;
-  iSeleccion: Integer;
   sTexto: string;
 begin
   FPerfiles := APerfiles;
@@ -165,7 +171,6 @@ begin
   chkRecordar.Visible := AModo = mpaArranque;
   btnQuitarPredeterminado.Visible :=
     (AModo = mpaPredeterminado) and (APredeterminado <> '');
-  iSeleccion := 0;
   lstPerfiles.Items.BeginUpdate;
   try
     lstPerfiles.Items.Clear;
@@ -175,18 +180,18 @@ begin
       if SameText(FPerfiles[i].Nombre, AEnUso) then
         sTexto := Format(SPerfilArranqueEnUso, [sTexto]);
       if SameText(FPerfiles[i].Nombre, APredeterminado) then
-        sTexto := Format(SPerfilArranquePredeterminado, [sTexto]);
+        sTexto := Format(SPerfilArranquePredeterminado, [sTexto])
+      else if (APredeterminado = '') and
+              SameText(FPerfiles[i].Nombre, AInstalacion) then
+        sTexto := Format(SPerfilArranqueInstalacion, [sTexto]);
       lstPerfiles.Items.Add(sTexto);
-      if SameText(FPerfiles[i].Nombre, APredeterminado) or
-         ((APredeterminado = '') and
-          SameText(FPerfiles[i].Nombre, AEnUso)) then
-        iSeleccion := i;
     end;
   finally
     lstPerfiles.Items.EndUpdate;
   end;
   if lstPerfiles.Items.Count > 0 then
-    lstPerfiles.ItemIndex := iSeleccion;
+    lstPerfiles.ItemIndex := IndicePerfilPreferido(
+      FPerfiles, [APredeterminado, AEnUso, AInstalacion]);
   btnAceptar.Enabled := lstPerfiles.Items.Count > 0;
   ActiveControl := lstPerfiles;
 end;

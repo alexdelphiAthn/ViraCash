@@ -770,6 +770,31 @@ begin
     @inLibMsgIntegridadEsquema.SIntegridadProcedimientoDistinto);
   ARegistrar(
     'inLibMsgIntegridadEsquema.' +
+    'SIntegridadProcedimientoDistintoDetalle',
+    'src/Lib/inLibMsgIntegridadEsquema.pas',
+    @inLibMsgIntegridadEsquema.SIntegridadProcedimientoDistintoDetalle);
+  ARegistrar(
+    'inLibMsgIntegridadEsquema.' +
+    'SIntegridadProcedimientoDistintoApartado',
+    'src/Lib/inLibMsgIntegridadEsquema.pas',
+    @inLibMsgIntegridadEsquema.SIntegridadProcedimientoDistintoApartado);
+  ARegistrar(
+    'inLibMsgIntegridadEsquema.' +
+    'SIntegridadProcedimientoDistintoRemedio',
+    'src/Lib/inLibMsgIntegridadEsquema.pas',
+    @inLibMsgIntegridadEsquema.SIntegridadProcedimientoDistintoRemedio);
+  ARegistrar(
+    'inLibMsgIntegridadEsquema.' +
+    'SIntegridadOperacionesAuxiliaresArranque',
+    'src/Lib/inLibMsgIntegridadEsquema.pas',
+    @inLibMsgIntegridadEsquema.SIntegridadOperacionesAuxiliaresArranque);
+  ARegistrar(
+    'inLibMsgIntegridadEsquema.' +
+    'SIntegridadSugerenciaPorComparacionControl',
+    'src/Lib/inLibMsgIntegridadEsquema.pas',
+    @inLibMsgIntegridadEsquema.SIntegridadSugerenciaPorComparacionControl);
+  ARegistrar(
+    'inLibMsgIntegridadEsquema.' +
     'SIntegridadProcedimientoError',
     'src/Lib/inLibMsgIntegridadEsquema.pas',
     @inLibMsgIntegridadEsquema.SIntegridadProcedimientoError);
@@ -9033,6 +9058,12 @@ begin
       SPerfilArranquePredeterminado);
   ARegistrar(
     'inLibMsgConfiguracion.' +
+    'SPerfilArranqueInstalacion',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SPerfilArranqueInstalacion);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
     'SInfoPerfilPredeterminadoGuardado',
     'src/Lib/inLibMsgConfiguracion.pas',
     @inLibMsgConfiguracion.
@@ -14163,6 +14194,10 @@ begin
     'inLibMsgCaja.SErrorArqueoRangoNoCalculado',
     'src/Lib/inLibMsgCaja.pas',
     @inLibMsgCaja.SErrorArqueoRangoNoCalculado);
+  ARegistrar(
+    'inLibMsgCaja.SErrorOperacionesArqueoCambiadas',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SErrorOperacionesArqueoCambiadas);
   ARegistrar(
     'inLibMsgCaja.SErrorArqueoPendientesAnteriores',
     'src/Lib/inLibMsgCaja.pas',

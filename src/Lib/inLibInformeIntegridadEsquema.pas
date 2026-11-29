@@ -151,6 +151,16 @@ begin
     end;
     Result := Format(SIntegridadProcedimientoDistinto,
                      [NombresApartados(aApartados)]);
+    // FZ-ISSUE-1323: sin esto el aviso parecía contradecir las huellas
+    // de la base y del modelo, que se muestran iguales.
+    Result := Result + sLineBreak + SIntegridadProcedimientoDistintoDetalle;
+    for eApartado in aApartados do
+      Result := Result + sLineBreak + Format(
+        SIntegridadProcedimientoDistintoApartado,
+        [NombreApartado(eApartado),
+         AResultado.Huellas.Apartados[eApartado],
+         AResultado.HuellasProcedimiento.Apartados[eApartado]]);
+    Result := Result + sLineBreak + SIntegridadProcedimientoDistintoRemedio;
   end;
 end;
 

@@ -41,7 +41,8 @@ implementation
 uses
   System.SysUtils, System.Classes, System.Generics.Collections,
   System.DateUtils, Data.DB, DBAccess,
-  inLibArqueo, inLibMsgCaja, inLibRedondeo;
+  inLibArqueo, inLibArqueoIntf, inLibMsgCaja, inLibRedondeo,
+  UniDataArqueoRepositorio;
 
 // FZ-ISSUE-1010: los importes del sistema llegan con los decimales de los
 // pagos (p. ej. -449,8497) y se grababan tal cual: con un recuento exacto
@@ -333,11 +334,7 @@ const
   SQL_MARCAR_OPERACIONES =
     'UPDATE fza_caja_operaciones' +
     '   SET CODIGO_ARQUEO_OPCAJA = :pARQ' +
-    ' WHERE CODIGO_EMP_OPCAJA    = :pEMP' +
-    '   AND CODIGO_ALM_OPCAJA    = :pALM' +
-    '   AND CODIGO_CAJA_OPCAJA   = :pCAJA' +
-    '   AND FECHA_OPERACION_OPCAJA >= :pFDESDE ' +
-    '   AND FECHA_OPERACION_OPCAJA <= :pFHASTA' +
+    SQL_RANGO_OPERACIONES_ARQUEO +
     '   AND (CODIGO_ARQUEO_OPCAJA IS NULL' +
     '        OR CODIGO_ARQUEO_OPCAJA = '''')';
   SQL_INSERTAR_RETIRADA =
@@ -743,16 +740,21 @@ end;
 procedure TGrabacionArqueo.MarcarOperaciones;
 var
   oConsulta: TUniQuery;
+  Pendientes: Integer;
 begin
+  if LeerOperacionesArqueo(FConexion, FArqueo, True, Pendientes) <>
+    FArqueo.OperacionesCalculadas then
+    raise EArqueoDesactualizado.Create(SErrorOperacionesArqueoCambiadas);
+
   oConsulta := CrearConsulta(SQL_MARCAR_OPERACIONES);
   try
     oConsulta.ParamByName('pARQ').AsString := FCodigoArqueo;
-    oConsulta.ParamByName('pEMP').AsString := FArqueo.Empresa;
-    oConsulta.ParamByName('pALM').AsString := FArqueo.Almacen;
-    oConsulta.ParamByName('pCAJA').AsString := FArqueo.Caja;
-    oConsulta.ParamByName('pFDESDE').AsDateTime := FArqueo.FechaDesde;
-    oConsulta.ParamByName('pFHASTA').AsDateTime := FArqueo.FechaHasta;
+    AsignarRangoOperacionesArqueo(oConsulta, FArqueo);
     oConsulta.Execute;
+    // También detecta inserciones entre la lectura y el UPDATE si el
+    // aislamiento de la conexión no bloquea los huecos del rango.
+    if oConsulta.RowsAffected <> Pendientes then
+      raise EArqueoDesactualizado.Create(SErrorOperacionesArqueoCambiadas);
   finally
     FreeAndNil(oConsulta);
   end;

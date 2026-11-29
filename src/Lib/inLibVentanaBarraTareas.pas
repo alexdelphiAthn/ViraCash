@@ -30,6 +30,14 @@ uses
 
 function ActivarSesionConPerfil(const AMarca: string): Boolean;
 function MarcaSesionViraCash(const AEjecutable, ACarpeta: string): string;
+/// FZ-ISSUE-1325. Quien lanza el programa puede pedir que arranque
+/// minimizado u oculto (STARTUPINFO) y Windows aplica esa orden a la
+/// primera ventana sin propietaria que se muestra: el login, que quedaba
+/// minimizado o invisible esperando respuesta. Aquí la recibe la ventana
+/// de la aplicación, que además toma un título para que su botón de la
+/// barra de tareas se reconozca mientras no existe la principal.
+procedure PrepararVentanaAplicacionArranque(AVentana: HWND;
+  const ATitulo: string);
 /// Asigna a la ventana un identificador de aplicación propio (botón
 /// separado en la barra de tareas). Llamar tras crear el manejador.
 procedure AsignarGrupoBarraTareas(AVentana: HWND; const AIdentificador: string);
@@ -57,6 +65,19 @@ function MarcaSesionViraCash(const AEjecutable, ACarpeta: string): string;
 begin
   Result := 'ViraCash.Sesion.' + THashSHA2.GetHashString(
     UpperCase(ExpandFileName(AEjecutable) + '|' + ExpandFileName(ACarpeta)));
+end;
+
+procedure PrepararVentanaAplicacionArranque(AVentana: HWND;
+  const ATitulo: string);
+begin
+  if AVentana <> 0 then
+  begin
+    SetWindowText(AVentana, PChar(ATitulo));
+    // La primera llamada gasta la orden del lanzador; la segunda deja la
+    // ventana como estaba, visible y sin minimizar.
+    ShowWindow(AVentana, SW_SHOWNORMAL);
+    ShowWindow(AVentana, SW_SHOWNORMAL);
+  end;
 end;
 
 function ActivarSesionConPerfil(const AMarca: string): Boolean;

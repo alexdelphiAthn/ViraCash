@@ -260,6 +260,9 @@ begin
     if bPuedeActualizar or bPuedeComparar then
       sDetalle := SIntegridadActualizacionArranque + sLineBreak +
         sLineBreak + sDetalle;
+    if bPuedeComparar and Assigned(ACompararLocal) then
+      sDetalle := SIntegridadOperacionesAuxiliaresArranque + sLineBreak +
+        sLineBreak + sDetalle;
     ARegistroLog.RegistrarError(sDetalle);
     oDialogo := TfrmModalMensajeTexto.Create(AOwner);
     try
@@ -290,6 +293,11 @@ begin
         oBoton.SetBounds(oBoton.Left, oDialogo.btnCerrar.Top,
           156 * oDialogo.CurrentPPI div 96, oDialogo.btnCerrar.Height);
         oBoton.Caption := SBotonActualizarPorComparacion;
+        if Assigned(ACompararLocal) then
+        begin
+          oBoton.Hint := SIntegridadSugerenciaPorComparacionControl;
+          oBoton.ShowHint := True;
+        end;
         TComparacionArranque.Create(oDialogo, oBoton);
       end;
       bComparacionLocalAplicada := False;

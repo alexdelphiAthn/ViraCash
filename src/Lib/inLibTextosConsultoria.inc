@@ -786,7 +786,7 @@
     (Original: 'Constants'; Espanol: 'Constantes'; Catalan: 'Constants'; Ingles: 'Constants'; Chino: '常量'),
     (Original: 'Variables'; Espanol: 'Variables'; Catalan: 'Variables'; Ingles: 'Variables'; Chino: '变量')
   );
-  TextosConsultoria: array[0..396] of TTextoIdioma = (
+  TextosConsultoria: array[0..425] of TTextoIdioma = (
     (Original: 'Datos y publicación'; Espanol: 'Datos y publicación';
      Catalan: 'Dades i publicació'; Ingles: 'Data and publishing';
      Chino: '数据与发布'),
@@ -847,6 +847,93 @@
     (Original: 'Páginas de consultoría'; Espanol: 'Páginas de consultoría';
      Catalan: 'Pàgines de consultoria'; Ingles: 'Consultancy pages';
      Chino: '实施设计页面'),
+    (Original: 'Generar campos en la ficha'; Espanol: 'Generar campos en la ficha';
+     Catalan: 'Genera els camps a la fitxa'; Ingles: 'Add fields to the form';
+     Chino: '在表单中生成字段'),
+    (Original: 'Elija antes una tabla o vista en Proyecto > Datos y publicación.'; Espanol: 'Elija antes una tabla o vista en Proyecto > Datos y publicación.';
+     Catalan: 'Tria abans una taula o una vista a Projecte > Dades i publicació.'; Ingles: 'Choose a table or view first in Project > Data and publishing.';
+     Chino: '请先在“项目 > 数据与发布”中选择表或视图。'),
+    (Original: 'El proyecto no tiene el formulario Ficha.'; Espanol: 'El proyecto no tiene el formulario Ficha.';
+     Catalan: 'El projecte no té el formulari Ficha.'; Ingles: 'The project has no Ficha form.';
+     Chino: '项目中没有 Ficha 窗体。'),
+    (Original: 'Todos los campos elegidos tienen ya su editor en la ficha.'; Espanol: 'Todos los campos elegidos tienen ya su editor en la ficha.';
+     Catalan: 'Tots els camps triats ja tenen el seu editor a la fitxa.'; Ingles: 'Every selected field already has an editor on the form.';
+     Chino: '所选字段在表单中都已有编辑器。'),
+    (Original: 'Se han añadido %d campos a la ficha. El diseñador se abrirá de nuevo; abra Ficha en la vista Diseño para colocarlos.'; Espanol: 'Se han añadido %d campos a la ficha. El diseñador se abrirá de nuevo; abra Ficha en la vista Diseño para colocarlos.';
+     Catalan: 'S’han afegit %d camps a la fitxa. El dissenyador es tornarà a obrir; obre Ficha a la vista Disseny per col·locar-los.'; Ingles: '%d fields were added to the form. The designer will reopen; open Ficha in Design view to arrange them.';
+     Chino: '已向表单添加 %d 个字段。设计器将重新打开；请在“设计”视图中打开 Ficha 进行布局。'),
+    (Original: 'La ficha se ha reorganizado para editarla con comodidad. El diseñador se abrirá de nuevo.'; Espanol: 'La ficha se ha reorganizado para editarla con comodidad. El diseñador se abrirá de nuevo.';
+     Catalan: 'La fitxa s’ha reorganitzat per editar-la amb comoditat. El dissenyador es tornarà a obrir.'; Ingles: 'The form was rearranged to make it easier to edit. The designer will reopen.';
+     Chino: '表单已重新整理，便于编辑。设计器将重新打开。'),
+    (Original: 'Revise la unidad de selectores.'; Espanol: 'Revise la unidad de selectores.';
+     Catalan: 'Revisa la unitat de selectors.'; Ingles: 'Check the lookup unit.';
+     Chino: '请检查选择器单元。'),
+    (Original: 'Selector...'; Espanol: 'Selector...';
+     Catalan: 'Selector...'; Ingles: 'Lookup...';
+     Chino: '选择器...'),
+    (Original: 'Detalles...'; Espanol: 'Detalles...';
+     Catalan: 'Detalls...'; Ingles: 'Detail tables...';
+     Chino: '明细表...'),
+    (Original: 'Detalles de %s'; Espanol: 'Detalles de %s';
+     Catalan: 'Detalls de %s'; Ingles: 'Detail tables of %s';
+     Chino: '%s 的明细表'),
+    (Original: 'Detalle %d'; Espanol: 'Detalle %d';
+     Catalan: 'Detall %d'; Ingles: 'Detail %d';
+     Chino: '明细 %d'),
+    (Original: 'Título de la pestaña'; Espanol: 'Título de la pestaña';
+     Catalan: 'Títol de la pestanya'; Ingles: 'Tab title';
+     Chino: '选项卡标题'),
+    (Original: 'Tabla de las líneas'; Espanol: 'Tabla de las líneas';
+     Catalan: 'Taula de les línies'; Ingles: 'Line table';
+     Chino: '明细行所在的表'),
+    (Original: 'Campo de la línea que enlaza'; Espanol: 'Campo de la línea que enlaza';
+     Catalan: 'Camp de la línia que enllaça'; Ingles: 'Linking field in the line';
+     Chino: '明细行中的关联字段'),
+    (Original: 'Con el campo del registro'; Espanol: 'Con el campo del registro';
+     Catalan: 'Amb el camp del registre'; Ingles: 'Matches record field';
+     Chino: '对应的主记录字段'),
+    (Original: 'Columnas de la rejilla'; Espanol: 'Columnas de la rejilla';
+     Catalan: 'Columnes de la graella'; Ingles: 'Grid columns';
+     Chino: '表格中显示的列'),
+    (Original: 'Indique el título, la tabla de las líneas y los dos campos del enlace.'; Espanol: 'Indique el título, la tabla de las líneas y los dos campos del enlace.';
+     Catalan: 'Indica el títol, la taula de les línies i els dos camps de l''enllaç.'; Ingles: 'Enter the title, the line table and both linking fields.';
+     Chino: '请填写标题、明细表以及两个关联字段。'),
+    (Original: 'Revise la tabla y los campos del detalle «%s».'; Espanol: 'Revise la tabla y los campos del detalle «%s».';
+     Catalan: 'Revisa la taula i els camps del detall «%s».'; Ingles: 'Check the table and fields of detail “%s”.';
+     Chino: '请检查明细“%s”的表和字段。'),
+    (Original: 'El registro se borrará junto con sus líneas de detalle (%d). ¿Desea borrarlo?'; Espanol: 'El registro se borrará junto con sus líneas de detalle (%d). ¿Desea borrarlo?';
+     Catalan: 'El registre s''esborrarà juntament amb les seves línies de detall (%d). Vols esborrar-lo?'; Ingles: 'The record will be deleted along with its detail lines (%d). Delete it?';
+     Chino: '该记录将连同其明细行（%d 条）一并删除。是否删除？'),
+    (Original: 'Selector de %s'; Espanol: 'Selector de %s';
+     Catalan: 'Selector de %s'; Ingles: 'Lookup for %s';
+     Chino: '%s 的选择器'),
+    (Original: 'Tabla o vista de referencia'; Espanol: 'Tabla o vista de referencia';
+     Catalan: 'Taula o vista de referència'; Ingles: 'Lookup table or view';
+     Chino: '参照表或视图'),
+    (Original: 'Campo que se guarda'; Espanol: 'Campo que se guarda';
+     Catalan: 'Camp que es desa'; Ingles: 'Stored field';
+     Chino: '保存的字段'),
+    (Original: 'Campo que se muestra'; Espanol: 'Campo que se muestra';
+     Catalan: 'Camp que es mostra'; Ingles: 'Displayed field';
+     Chino: '显示的字段'),
+    (Original: 'Rótulo de la lista'; Espanol: 'Rótulo de la lista';
+     Catalan: 'Rètol de la llista'; Ingles: 'List heading';
+     Chino: '列表标题'),
+    (Original: 'Filtrar por el campo (opcional)'; Espanol: 'Filtrar por el campo (opcional)';
+     Catalan: 'Filtra pel camp (opcional)'; Ingles: 'Filter by field (optional)';
+     Chino: '按字段筛选（可选）'),
+    (Original: 'Valor del filtro'; Espanol: 'Valor del filtro';
+     Catalan: 'Valor del filtre'; Ingles: 'Filter value';
+     Chino: '筛选值'),
+    (Original: 'Añadir botón de búsqueda en ventana'; Espanol: 'Añadir botón de búsqueda en ventana';
+     Catalan: 'Afegeix un botó de cerca en finestra'; Ingles: 'Add a search window button';
+     Chino: '添加搜索窗口按钮'),
+    (Original: 'Quitar selector'; Espanol: 'Quitar selector';
+     Catalan: 'Treu el selector'; Ingles: 'Remove lookup';
+     Chino: '移除选择器'),
+    (Original: 'Elija la tabla, el campo que se guarda y el campo que se muestra.'; Espanol: 'Elija la tabla, el campo que se guarda y el campo que se muestra.';
+     Catalan: 'Tria la taula, el camp que es desa i el camp que es mostra.'; Ingles: 'Choose the table, the stored field and the displayed field.';
+     Chino: '请选择表、保存的字段和显示的字段。'),
     (Original: 'Unidad antes de guardar (opcional)'; Espanol: 'Unidad antes de guardar (opcional)';
      Catalan: 'Unitat abans de desar (opcional)'; Ingles: 'Before-save unit (optional)';
      Chino: '保存前单元（可选）'),

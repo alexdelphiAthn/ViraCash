@@ -63,6 +63,7 @@ type
     FAlmacen: string;
     FCaja: string;
     FFechaOperacion: TDateTime;
+    FInstanteApertura: TDateTime;
     FCodigoEmpleado: string;
     FRepositorioConsultas: IRepositorioConsultasCaja;
     FRepositorioPersistencia: IRepositorioGastoCaja;
@@ -148,6 +149,7 @@ begin
     frm.FAlmacen := AAlmacen;
     frm.FCaja    := ACaja;
     frm.FFechaOperacion := AFechaOperacion;
+    frm.FInstanteApertura := Now;
     frm.FRepositorioConsultas := ADependencias.Consultas;
     frm.FRepositorioPersistencia := ADependencias.Persistencia;
     frm.FLecturasImpresionTicket := ADependencias.LecturasTicket;
@@ -191,6 +193,7 @@ begin
     frm.FAlmacen := AAlmacen;
     frm.FCaja    := ACaja;
     frm.FFechaOperacion := AFechaOperacion;
+    frm.FInstanteApertura := Now;
     frm.FRepositorioConsultas := ADependencias.Consultas;
     frm.FRepositorioPersistencia := ADependencias.Persistencia;
     frm.FLecturasImpresionTicket := ADependencias.LecturasTicket;
@@ -362,7 +365,11 @@ begin
   oSolicitud.Almacen := FAlmacen;
   oSolicitud.Caja := FCaja;
   oSolicitud.Empleado := FCodigoEmpleado;
-  oSolicitud.FechaOperacion := FFechaOperacion;
+  oSolicitud.FechaOperacion := Now;
+  // La fecha de caja puede tener un día u hora ajustados por el usuario.
+  if FFechaOperacion > 0 then
+    oSolicitud.FechaOperacion := FFechaOperacion +
+      (oSolicitud.FechaOperacion - FInstanteApertura);
   oSolicitud.Importe := Currency(txtImporte.Value);
   sTipo := ObtenerTipoTexto;
   oSolicitud.Concepto := Trim(txtConcepto.Text);

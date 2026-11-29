@@ -20,10 +20,13 @@ type
     pcEditor: TcxPageControl;
     tsDatos, tsPublicar: TcxTabSheet;
     btnPublicar, btnCerrar, btnMarcarTodo, btnDesmarcarTodo: TcxButton;
-    btnRotulos, btnSubir, btnBajar, btnAncho: TcxButton;
+    btnRotulos, btnSubir, btnBajar, btnAncho, btnSelector: TcxButton;
+    btnDetalles: TcxButton;
+    procedure EditarDetalles(Sender: TObject);
     procedure CambiarClase(Sender: TObject);
     procedure EditarRotulos(Sender: TObject);
     procedure EditarAncho(Sender: TObject);
+    procedure EditarSelector(Sender: TObject);
     procedure MoverCampo(Sender: TObject);
     procedure CambiarNombrePagina(Sender: TObject);
     procedure CambiarNombreProyecto(Sender: TObject);
@@ -58,7 +61,8 @@ implementation
 
 uses
   System.SysUtils, System.StrUtils, System.JSON, Vcl.Dialogs, Vcl.Forms, inMtoGen, inMtoPaginaExtension, inMtoProyectoConsultoria,
-  inLibRegistroPantallas, inLibIdiomaConsultoria;
+  inLibRegistroPantallas, inLibIdiomaConsultoria, inMtoSelectorConsultoria,
+  inMtoDetallesConsultoria;
 
 {$R *.dfm}
 
@@ -304,6 +308,11 @@ begin
   btnSubir.Enabled := btnRotulos.Enabled and (lstCampos.Items.Count > 1);
   btnBajar.Enabled := btnSubir.Enabled;
   btnAncho.Enabled := btnRotulos.Enabled;
+  // Un selector guarda el código elegido: solo cabe en una tabla.
+  btnSelector.Enabled := btnRotulos.Enabled and
+    (CodigoElegido(cmbTipo.ItemIndex, TiposOrigen) = Tabla);
+  // Las líneas de un detalle cuelgan de un registro que se pueda grabar.
+  btnDetalles.Enabled := btnSelector.Enabled;
   if btnRotulos.Enabled then
     lstCampos.ItemIndex := 0;
   if lstCampos.Enabled then
@@ -370,6 +379,52 @@ begin
   begin
     lstCampos.Items[Actual].Index := Destino;
     lstCampos.ItemIndex := Destino;
+  end;
+end;
+
+// El campo elegido pasa a escogerse de una lista. El selector se guarda con
+// la página; los declarados en la unidad de script se dejan como están.
+procedure TfrmDisenadorPaginas.EditarSelector(Sender: TObject);
+var
+  sCampo: string;
+  oReferencia: TReferenciaPagina;
+  oRotulos: TStringList;
+  bQuitar: Boolean;
+begin
+  if lstCampos.ItemIndex >= 0 then
+  begin
+    sCampo := lstCampos.Items[lstCampos.ItemIndex].Text;
+    if not FPagina.ReferenciaDe(sCampo, oReferencia) then
+    begin
+      // Propuesta inicial: el rótulo que ya tenga el campo.
+      oRotulos := TStringList.Create;
+      try
+        oRotulos.Text := FPagina.RotulosLista;
+        oReferencia.Etiqueta := oRotulos.Values[sCampo];
+      finally
+        oRotulos.Free;
+      end;
+    end;
+    if EditarSelectorCampo(Self, FRepo, sCampo, oReferencia, bQuitar) then
+    begin
+      if bQuitar then
+        FPagina.QuitarReferencia(sCampo)
+      else
+        FPagina.FijarReferencia(oReferencia);
+    end;
+  end;
+end;
+
+// Tablas hijas que se editan en la ficha del mantenimiento completo.
+procedure TfrmDisenadorPaginas.EditarDetalles(Sender: TObject);
+var
+  oDetalles: TArray<TDetallePagina>;
+begin
+  if cmbOrigen.ItemIndex >= 0 then
+  begin
+    oDetalles := FPagina.Detalles;
+    if EditarDetallesPagina(Self, FRepo, cmbOrigen.Text, oDetalles) then
+      FPagina.Detalles := oDetalles;
   end;
 end;
 

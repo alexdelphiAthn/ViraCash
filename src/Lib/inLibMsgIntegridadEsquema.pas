@@ -32,6 +32,14 @@ resourcestring
     'reparar la base antes de entrar, aunque no falten scripts. ' +
     'Se solicitará una copia de seguridad. Al terminar se ' +
     'volverá a comprobar la integridad de la base de datos.';
+  // FZ-ISSUE-1323: el gesto existía, pero no se explicaba.
+  SIntegridadOperacionesAuxiliaresArranque =
+    'Sin servicio de actualizaciones, mantenga pulsada la tecla Control ' +
+    'y pulse Por comparación: se abre este informe con el botón ' +
+    'Operaciones auxiliares…, desde donde se actualiza la base de datos ' +
+    'con el modelo que acompaña al programa.';
+  SIntegridadSugerenciaPorComparacionControl =
+    'Con la tecla Control pulsada: Operaciones auxiliares';
   SErrorActualizarIntegridadArranque =
     'No se pudo actualizar la base de datos durante el arranque: %s';
   SIntegridadArranqueBloqueado =
@@ -106,6 +114,15 @@ resourcestring
     'ATENCIÓN: PRC_FZA_HUELLA_ESQUEMA no da las mismas huellas que el ' +
     'programa (%s). Está alterado o desfasado, o ve objetos que el ' +
     'usuario conectado no ve.';
+  SIntegridadProcedimientoDistintoDetalle =
+    'Las huellas de la base y del modelo que se muestran las calcula el ' +
+    'programa. Las que no coinciden son las del procedimiento instalado ' +
+    'en la base de datos:';
+  SIntegridadProcedimientoDistintoApartado =
+    '  %s: programa %s / procedimiento %s';
+  SIntegridadProcedimientoDistintoRemedio =
+    'Se corrige poniendo al día la base de datos desde Operaciones ' +
+    'auxiliares: pulse Por comparación con la tecla Control pulsada.';
   SIntegridadProcedimientoError =
     'ATENCIÓN: PRC_FZA_HUELLA_ESQUEMA está instalado pero falla: %s';
   SIntegridadProcedimientoNoComparable =

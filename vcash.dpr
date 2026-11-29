@@ -392,6 +392,9 @@ uses
   UniDataPaginasExtension in 'src\DataModules\UniDataPaginasExtension.pas',
   inMtoPaginaExtension in 'src\Forms\inMtoPaginaExtension.pas',
   UniDataMtoConsultoria in 'src\DataModules\UniDataMtoConsultoria.pas',
+  inLibFichaConsultoria in 'src\Lib\inLibFichaConsultoria.pas',
+  inMtoSelectorConsultoria in 'src\Forms\inMtoSelectorConsultoria.pas',
+  inMtoDetallesConsultoria in 'src\Forms\inMtoDetallesConsultoria.pas',
   inMtoConsultoriaMto in 'src\Forms\inMtoConsultoriaMto.pas',
   inMtoModalImpConsultoria in 'src\Modals\inMtoModalImpConsultoria.pas',
   inMtoDisenadorPaginas in 'src\Forms\inMtoDisenadorPaginas.pas',
@@ -1792,6 +1795,9 @@ begin
       CrearSelectorAtributoPaletaVcl);
     Application.MainFormOnTaskbar := True;
     Application.Title := 'ViraCash';
+    // FZ-ISSUE-1325: lanzado minimizado u oculto, los avisos y el login
+    // del arranque tienen que verse igual.
+    PrepararVentanaAplicacionArranque(Application.Handle, Application.Title);
     RegistroLogAplicacion := CrearRegistroLog;
   // FZ-ISSUE-1322: «vcash.exe archivo.ini» con un perfil que no existe no
   // cae en otro: avisa con la ruta y sale sin conectar.

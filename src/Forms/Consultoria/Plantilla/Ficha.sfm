@@ -2,7 +2,8 @@ object Ficha: TScriptForm
   Caption = 'Ficha'
   ClientWidth = 600
   ClientHeight = 420
-  Position = poScreenCenter
+  SaveProps.Strings = (
+    'Position=poScreenCenter')
   object pnlCampos: TPanel
     Left = 0
     Top = 0

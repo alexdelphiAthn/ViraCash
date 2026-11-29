@@ -1930,9 +1930,14 @@ begin
       MostrarErrorPreparacion(Preparacion)
     else if ConfirmarGrabacion(Entrada) then
     begin
-      PersistirArqueo(Entrada, Preparacion);
-      if DebeImprimirCierre then
-        ImprimirCierre(Entrada, Preparacion);
+      try
+        PersistirArqueo(Entrada, Preparacion);
+        if DebeImprimirCierre then
+          ImprimirCierre(Entrada, Preparacion);
+      except
+        on E: EArqueoDesactualizado do
+          MessageDlg_fza(E.Message, mtWarning, [mbOK], 0);
+      end;
     end;
   end;
 end;

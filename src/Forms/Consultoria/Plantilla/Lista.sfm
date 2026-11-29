@@ -2,7 +2,8 @@ object Lista: TScriptForm
   Caption = 'Lista'
   ClientWidth = 780
   ClientHeight = 420
-  Position = poScreenCenter
+  SaveProps.Strings = (
+    'Position=poScreenCenter')
   SaveEvents.Strings = (
     'Self.OnShow=AlMostrar')
   object pnlLista: TPanel

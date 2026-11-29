@@ -59,6 +59,20 @@ type
       AFechaDesde, AFechaHasta: TDate): TArqueoCaja;
   end;
 
+const
+  SQL_RANGO_OPERACIONES_ARQUEO =
+    ' WHERE CODIGO_EMP_OPCAJA = :pEMP' +
+    ' AND CODIGO_ALM_OPCAJA = :pALM' +
+    ' AND CODIGO_CAJA_OPCAJA = :pCAJA' +
+    ' AND FECHA_OPERACION_OPCAJA >= :pFDESDE' +
+    ' AND FECHA_OPERACION_OPCAJA <= :pFHASTA';
+
+procedure AsignarRangoOperacionesArqueo(AConsulta: TUniQuery;
+  const AArqueo: TArqueoCaja);
+function LeerOperacionesArqueo(AConexion: TUniConnection;
+  const AArqueo: TArqueoCaja; ABloquear: Boolean;
+  out APendientes: Integer): string;
+
 function SqlExcluirLiquidacionDepositoArqueo: string;
 function SqlPrimeraFilaDocumentoArqueo: string;
 function SqlExcluirOperacionesArqueadasAntes: string;
@@ -69,7 +83,63 @@ implementation
 uses
   System.DateUtils, UniDataRectificativasSql,
   inLibCatalogoSqlEjecucion,
-  UniDataCatalogoSqlValidacion;
+  UniDataCatalogoSqlValidacion, inLibMsgCaja;
+
+procedure AsignarRangoOperacionesArqueo(AConsulta: TUniQuery;
+  const AArqueo: TArqueoCaja);
+begin
+  AConsulta.ParamByName('pEMP').AsString := AArqueo.Empresa;
+  AConsulta.ParamByName('pALM').AsString := AArqueo.Almacen;
+  AConsulta.ParamByName('pCAJA').AsString := AArqueo.Caja;
+  AConsulta.ParamByName('pFDESDE').AsDateTime := AArqueo.FechaDesde;
+  AConsulta.ParamByName('pFHASTA').AsDateTime := AArqueo.FechaHasta;
+end;
+
+function LeerOperacionesArqueo(AConexion: TUniConnection;
+  const AArqueo: TArqueoCaja; ABloquear: Boolean;
+  out APendientes: Integer): string;
+var
+  Consulta: TUniQuery;
+  Operaciones: TStringBuilder;
+  Fila, Cierre: TField;
+begin
+  APendientes := 0;
+  Consulta := TUniQuery.Create(nil);
+  try
+    // Se comparan filas, incluidos sus importes y su asignación al cierre.
+    Consulta.Connection := AConexion;
+    Consulta.SQL.Text :=
+      'SELECT CONCAT_WS('':'', ID_OPCAJA, FECHA_OPERACION_OPCAJA, ' +
+      'IMPORTE_TOTAL_OPCAJA, HEX(NUMERO_OPERACION_OPCAJA), ' +
+      'HEX(TIPO_OPERACION_OPCAJA), COALESCE(HEX(SERIE_FAC_OPCAJA), ''-''), ' +
+      'COALESCE(HEX(NUMERO_FAC_OPCAJA), ''-''), ' +
+      'COALESCE(HEX(ID_DEPOSITO_OPCAJA), ''-''), ' +
+      'COALESCE(HEX(CODIGO_ARQUEO_OPCAJA), ''-'')) AS FILA, ' +
+      'CODIGO_ARQUEO_OPCAJA FROM fza_caja_operaciones' +
+      SQL_RANGO_OPERACIONES_ARQUEO + ' ORDER BY ID_OPCAJA';
+    if ABloquear then
+      Consulta.SQL.Text := Consulta.SQL.Text + ' FOR UPDATE';
+    AsignarRangoOperacionesArqueo(Consulta, AArqueo);
+    Consulta.Open;
+    Fila := Consulta.FieldByName('FILA');
+    Cierre := Consulta.FieldByName('CODIGO_ARQUEO_OPCAJA');
+    Operaciones := TStringBuilder.Create;
+    try
+      while not Consulta.Eof do
+      begin
+        Operaciones.AppendLine(Fila.AsString);
+        if Cierre.AsString = '' then
+          Inc(APendientes);
+        Consulta.Next;
+      end;
+      Result := Operaciones.ToString;
+    finally
+      Operaciones.Free;
+    end;
+  finally
+    Consulta.Free;
+  end;
+end;
 
 function SqlFinEfectivoArqueo(const AAlias: string): string;
 begin
@@ -500,6 +570,8 @@ end;
 function TRepositorioArqueoCaja.Calcular(
   const AEmpresa, AAlmacen, ACaja: string;
   AFechaDesde, AFechaHasta: TDate): TArqueoCaja;
+var
+  Pendientes: Integer;
 begin
   // Record que se rellena por pasos. FillChar deja PagosPorForma a nil, que es
   // el valor válido de inicialización para un dynamic array.
@@ -516,6 +588,8 @@ begin
     and (Trim(AAlmacen) <> '')
     and (Trim(ACaja) <> '') then
   begin
+    Result.OperacionesCalculadas :=
+      LeerOperacionesArqueo(FConexion, Result, False, Pendientes);
     CalcularContadores(Result);
     CalcularLineas(Result);
     CalcularOperaciones(Result);
@@ -524,6 +598,9 @@ begin
     CalcularPagos(Result);
     CalcularEfectivoAnterior(Result);
     CalcularDerivados(Result);
+    if LeerOperacionesArqueo(FConexion, Result, False, Pendientes) <>
+      Result.OperacionesCalculadas then
+      raise EArqueoDesactualizado.Create(SErrorOperacionesArqueoCambiadas);
   end;
 end;
 

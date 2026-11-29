@@ -15,6 +15,9 @@ unit inLibArqueoIntf;
 
 interface
 
+uses
+  System.SysUtils;
+
 const
   TipoOpVenta = 'VE';
   TipoOpDevolucion = 'DV';
@@ -26,6 +29,8 @@ const
   EstadoDepositoAbierto = 'PENDIENTE';
 
 type
+  EArqueoDesactualizado = class(Exception);
+
   TArqueoPagoForma = record
     Codigo: string;
     Descripcion: string;
@@ -65,6 +70,7 @@ type
     OtrosIngresos: Currency;
     SaldoRecontar: Currency;
     PagosPorForma: TArray<TArqueoPagoForma>;
+    OperacionesCalculadas: string;
   end;
 
   IRepositorioArqueoCaja = interface
