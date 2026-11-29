@@ -32,6 +32,12 @@ uses
   inMtoModalAltaRapida, inLibDevExp, inLibGenBusq,
   inLibMtoGenAplicacionIntf;
 
+const
+  // Valor de TField.Tag en el dataset de una búsqueda: la columna se
+  // crea sin mostrarse, pero el usuario puede activarla en el menú de
+  // columnas. TField.Visible a False la quita también de ese menú.
+  CAMPO_OCULTO_HASTA_ELEGIRLO = 7301;
+
 type
   TDefCampo = record
     NombreCampo: string;
@@ -318,7 +324,11 @@ begin
         begin
           col.Visible := False;
           col.VisibleForCustomization := False;
-        end;
+        end
+        // Campo disponible pero no mostrado de entrada: el usuario lo
+        // marca en el menú de columnas y lo conserva al guardar el aspecto.
+        else if ds.Fields[i].Tag = CAMPO_OCULTO_HASTA_ELEGIRLO then
+          col.Visible := False;
       end;
     end;
   end;

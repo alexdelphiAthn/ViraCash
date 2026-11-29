@@ -364,33 +364,10 @@ end;
 
 function TRepositorioModalArqueoUniDAC.ExisteArqueoCerrado(
   const ASolicitud: TSolicitudResumenModalArqueo): Boolean;
-var
-  oConsulta: TUniQuery;
 begin
-  oConsulta := TUniQuery.Create(nil);
-  try
-    oConsulta.Connection := FConexion;
-    oConsulta.SQL.Text :=
-      'SELECT COUNT(*) AS N ' +
-      '  FROM fza_caja_arqueos A ' +
-      ' WHERE CODIGO_EMP_ARQ = :EMPRESA ' +
-      '   AND CODIGO_ALM_ARQ = :ALMACEN ' +
-      '   AND CODIGO_CAJA_ARQ = :CAJA ' +
-      '   AND FASE_ARQ = ''CERRADO'' ' +
-      '   AND FECHA_DESDE_ARQ <= :FECHA_HASTA ' +
-      '   AND (' + SqlFinEfectivoArqueo('A') + ') >= :FECHA_DESDE';
-    oConsulta.ParamByName('EMPRESA').AsString := ASolicitud.Empresa;
-    oConsulta.ParamByName('ALMACEN').AsString := ASolicitud.Almacen;
-    oConsulta.ParamByName('CAJA').AsString := ASolicitud.Caja;
-    oConsulta.ParamByName('FECHA_DESDE').AsDateTime :=
-      ASolicitud.FechaDesde;
-    oConsulta.ParamByName('FECHA_HASTA').AsDateTime :=
-      ASolicitud.FechaHasta;
-    oConsulta.Open;
-    Result := oConsulta.FieldByName('N').AsInteger > 0;
-  finally
-    FreeAndNil(oConsulta);
-  end;
+  Result := ExisteCierreEnPeriodo(FConexion, ASolicitud.Empresa,
+    ASolicitud.Almacen, ASolicitud.Caja, ASolicitud.FechaDesde,
+    ASolicitud.FechaHasta);
 end;
 
 function TRepositorioModalArqueoUniDAC.UltimoCierreEnRango(

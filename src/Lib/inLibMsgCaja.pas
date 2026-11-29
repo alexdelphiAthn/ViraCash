@@ -752,6 +752,11 @@ resourcestring
     'cierre.';
   STituloArqueoCajaDuplicado =
     'Arqueo duplicado';
+  SErrorTurnoArqueoOcupado =
+    'Hay otro arqueo en curso. Vuelva a intentar el cierre.';
+  SAvisoVentasPendientesAlCambiarUsuario =
+    'Hay operaciones de caja abiertas. Termínelas o ciérrelas antes ' +
+    'de cambiar de usuario.';
   SErrorRecuentoArqueoCajaNoDisponible =
     'No hay datos de recuento. Pulse Recalcular primero.';
   SErrorRestanteArqueoCajaNoValido =

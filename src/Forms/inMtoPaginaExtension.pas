@@ -102,7 +102,7 @@ uses
   inMtoModalImpConsultoria, cxGridLevel, cxDBEdit, cxTextEdit, cxCalendar, cxMemo,
   cxDropDownEdit, dxFilterPopupWindow, cxGridCustomTableView,
   inMtoFrmBase, inLibMensajesVcl, Vcl.ScripterInit, atScript, atPascal, inMtoProyectoConsultoria,
-  System.Hash, cxEdit, inLibGenBusq, inMtoGenSearch;
+  System.Hash, cxEdit, inLibGenBusq, inMtoGenSearch, inLibErroresBBDD;
 
 type
   {$M+}
@@ -170,7 +170,7 @@ begin
       begin
         Motor.Execute;
         if Error <> '' then
-          raise EDatabaseError.Create(Error);
+          raise EValidacionBBDD.Create(Error);
       end;
     finally
       Motor.Free;
@@ -349,6 +349,7 @@ var
   oEditor: TcxDBLookupComboBox;
   oDatos, oBusqueda: TDataSet;
   R: TReferenciaPagina;
+  i: Integer;
 begin
   if (AButtonIndex = BOTON_BUSQUEDA) and (Sender is TcxDBLookupComboBox) then
   begin
@@ -359,11 +360,20 @@ begin
     begin
       // Consulta propia: la ventana de búsqueda filtra lo que recibe y la
       // lista del desplegable tiene que seguir completa.
-      oBusqueda := FRepo.Opciones(nil, R, True, Null);
+      oBusqueda := FRepo.Opciones(nil, R, True, Null, True);
       try
         oBusqueda.FieldByName('clave').DisplayLabel :=
           TextoConsultoria('Código');
         oBusqueda.FieldByName('texto').DisplayLabel := R.Etiqueta;
+        // El resto de campos del origen queda disponible en el menú de
+        // columnas, sin mostrarse hasta que el usuario lo marque. Los dos
+        // que ya salen como código y texto no se repiten.
+        for i := 2 to oBusqueda.FieldCount - 1 do
+          if SameText(oBusqueda.Fields[i].FieldName, R.Clave) or
+             SameText(oBusqueda.Fields[i].FieldName, R.Texto) then
+            oBusqueda.Fields[i].Visible := False
+          else
+            oBusqueda.Fields[i].Tag := CAMPO_OCULTO_HASTA_ELEGIRLO;
         if CrearBusquedaVisualMto.EjecutarBusquedaDataSet(R.Etiqueta,
              oBusqueda, PREFIJO_NOMBRE +
              Copy(THashSHA2.GetHashString(R.Origen + '/' + R.Clave), 1, 16),
@@ -386,6 +396,7 @@ function EnlazarFichaDisenada(AFicha: TComponent; AOrigen: TDataSource;
 var
   oComponente: TComponent;
   oEnlace: TObject;
+  oCampo: TField;
   i: Integer;
 begin
   Result := 0;
@@ -401,6 +412,14 @@ begin
       TcxDBEditDataBinding(oEnlace).DataSource := AOrigen;
       if (oComponente is TcxDBLookupComboBox) and Assigned(ASelectores) then
         ASelectores.ConfigurarEditor(TcxDBLookupComboBox(oComponente));
+      // Como en la ficha automática: lo que rellena el servidor va en gris.
+      oCampo := nil;
+      if Assigned(AOrigen.DataSet) then
+        oCampo := AOrigen.DataSet.FindField(
+          TcxDBEditDataBinding(oEnlace).DataField);
+      if Assigned(oCampo) and oCampo.ReadOnly and
+         (oComponente is TControl) then
+        TControl(oComponente).Enabled := False;
       Inc(Result);
     end;
   end;

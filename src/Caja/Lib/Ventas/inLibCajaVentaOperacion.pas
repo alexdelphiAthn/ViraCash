@@ -77,14 +77,11 @@ function ResolverEmpleadoNuevaOperacionVenta(
   ARellenarEmpleadoDefecto: Boolean;
   const AEmpleadoDefecto: string): string;
 
-// Sin empleado por linea el vendedor no se puede tocar linea a linea: el
-// de la cabecera manda sobre toda la venta, asi que al cambiarlo hay que
-// estamparlo en las lineas ya metidas. Cierra antes la linea pendiente
-// (la que no tiene articulo se cancela, la demas se graba), deja el
-// cursor donde quedase tras cerrarla y devuelve cuantas lineas cambia.
-function PropagarVendedorATodasLasLineas(
-  ALineas: TDataSet;
-  const AVendedor: string): Integer;
+// Cambia el vendedor heredado de la cabecera y las líneas sin vendedor.
+// Si se desactiva la edición por línea, se aplica a toda la operación.
+// Cierra la edición pendiente y conserva la fila actual del dataset.
+function PropagarVendedorALineas(ALineas: TDataSet;
+  const AAnterior, ANuevo: string; AConservarOtros: Boolean): Integer;
 
 // Conserva los datos rechazados para corregir articulo, talla o cantidad.
 // Si el recalculo ya publico la linea, la vuelve a dejar en edicion.
@@ -405,9 +402,8 @@ begin
     Result := Trim(AEmpleadoDefecto);
 end;
 
-function PropagarVendedorATodasLasLineas(
-  ALineas: TDataSet;
-  const AVendedor: string): Integer;
+function PropagarVendedorALineas(ALineas: TDataSet;
+  const AAnterior, ANuevo: string; AConservarOtros: Boolean): Integer;
 var
   Campo: TField;
   Marcador: TBookmark;
@@ -437,10 +433,12 @@ begin
           ALineas.First;
           while not ALineas.Eof do
           begin
-            if Campo.AsString <> AVendedor then
+            if not SameText(Trim(Campo.AsString), ANuevo) and
+               (not AConservarOtros or Campo.AsString.Trim.IsEmpty or
+                SameText(Trim(Campo.AsString), Trim(AAnterior))) then
             begin
               ALineas.Edit;
-              Campo.AsString := AVendedor;
+              Campo.AsString := ANuevo;
               ALineas.Post;
               Inc(Result);
             end;

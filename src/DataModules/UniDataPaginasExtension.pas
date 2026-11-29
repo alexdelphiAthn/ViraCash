@@ -102,8 +102,11 @@ type
     procedure IniciarAuditoria(DataSet: TDataSet);
     function Abrir(const P: TPaginaExtension; AEnFicha: Boolean;
       const AClave: Variant; AParametros: TStrings): TUniQuery;
+    // Con ACompleta trae, además de clave y texto, todos los campos del
+    // origen: la ventana de búsqueda deja elegir cuáles se ven.
     function Opciones(Propietario: TComponent; const R: TReferenciaPagina;
-      Filtrar: Boolean; const Actual: Variant): TUniQuery;
+      Filtrar: Boolean; const Actual: Variant;
+      ACompleta: Boolean = False): TUniQuery;
     procedure ExigirReferencia(const R: TReferenciaPagina; const Valor: Variant);
     procedure Validar(const P: TPaginaExtension);
     procedure ExigirVigente(const P: TPaginaExtension);
@@ -123,7 +126,7 @@ implementation
 
 uses
   System.JSON, System.StrUtils, DBAccess, inLibMsgPaginasExtension,
-  inLibIdiomaConsultoria;
+  inLibIdiomaConsultoria, inLibErroresBBDD;
 
 const
   Prefijo = 'Pagina/';
@@ -638,13 +641,22 @@ begin
 end;
 
 function TRepositorioPaginas.Opciones(Propietario: TComponent;
-  const R: TReferenciaPagina; Filtrar: Boolean; const Actual: Variant): TUniQuery;
+  const R: TReferenciaPagina; Filtrar: Boolean; const Actual: Variant;
+  ACompleta: Boolean): TUniQuery;
+const
+  ALIAS = 'o';
+var
+  sResto: string;
 begin
   Result := TUniQuery.Create(Propietario);
   try
     Result.Connection := FConexion;
-    Result.SQL.Text := 'SELECT ' + Ident(R.Clave) + ' AS clave, ' +
-      Ident(R.Texto) + ' AS texto FROM ' + Ident(R.Origen);
+    sResto := '';
+    if ACompleta then
+      sResto := ', ' + ALIAS + '.*';
+    Result.SQL.Text := 'SELECT ' + ALIAS + '.' + Ident(R.Clave) +
+      ' AS clave, ' + ALIAS + '.' + Ident(R.Texto) + ' AS texto' + sResto +
+      ' FROM ' + Ident(R.Origen) + ' ' + ALIAS;
     if Filtrar and (R.Filtro <> '') then
     begin
       Result.SQL.Add('WHERE ' + Ident(R.Filtro) + '=:valor');
@@ -670,7 +682,7 @@ var
   Q: TUniQuery;
 begin
   if Trim(VarToStr(Valor)) = '' then
-    raise EDatabaseError.CreateFmt(SSeleccioneValor, [R.Etiqueta]);
+    raise EValidacionBBDD.CreateFmt(SSeleccioneValor, [R.Etiqueta]);
   Q := Consulta('SELECT 1 FROM ' + Ident(R.Origen) +
     ' WHERE ' + Ident(R.Clave) + '=:clave');
   try
@@ -682,7 +694,7 @@ begin
     end;
     Q.Open;
     if Q.IsEmpty then
-      raise EDatabaseError.CreateFmt(SValorNoDisponible, [R.Etiqueta]);
+      raise EValidacionBBDD.CreateFmt(SValorNoDisponible, [R.Etiqueta]);
   finally
     Q.Free;
   end;

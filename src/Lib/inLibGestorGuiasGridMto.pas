@@ -354,7 +354,8 @@ begin
     begin
       oColumna := FVista.Columns[i] as TcxGridDBColumn;
       sCampo := oColumna.DataBinding.FieldName;
-      if sCampo <> '' then
+      // Una columna que la pantalla no deja personalizar no se ofrece.
+      if (sCampo <> '') and oColumna.VisibleForCustomization then
       begin
         oItem := TMenuItem.Create(FMenu);
         sCaption := oColumna.Caption;

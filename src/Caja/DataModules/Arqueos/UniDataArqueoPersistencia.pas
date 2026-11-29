@@ -331,6 +331,9 @@ const
     '  :pUSUARIO,' +
     '  :pUSUARIO2' +
     ')';
+  SQL_NOMBRE_TURNO_ARQUEO =
+    'CONCAT(''viracash_arqueos_'', MD5(DATABASE()))';
+
   SQL_MARCAR_OPERACIONES =
     'UPDATE fza_caja_operaciones' +
     '   SET CODIGO_ARQUEO_OPCAJA = :pARQ' +
@@ -396,6 +399,7 @@ type
     FNumeroRetirada: string;
     function CrearConsulta(const ASql: string): TUniQuery;
     function ConstruirSetOpcional: string;
+    procedure AdquirirTurnoArqueo;
     procedure ReservarNumeroRetirada;
     procedure InsertarCabecera;
     procedure AsignarParametrosOpcionales(AQuery: TUniQuery);
@@ -432,9 +436,7 @@ end;
 {   Genera CODIGO_ARQ: YYYYMMDD-NN global del día                             }
 { --------------------------------------------------------------------------- }
 function GenerarCodigoArqueo(
-  AConn: TUniConnection;
-  const AEmpresa, AAlmacen, ACaja: string;
-  AFecha: TDate): string;
+  AConn: TUniConnection; AFecha: TDate): string;
 var
   Query: TUniQuery;
   sBase: string;
@@ -788,24 +790,56 @@ begin
   end;
 end;
 
-procedure TGrabacionArqueo.Ejecutar;
+procedure TGrabacionArqueo.AdquirirTurnoArqueo;
+var
+  Consulta: TUniQuery;
 begin
-  FCodigoArqueo := GenerarCodigoArqueo(
-    FConexion, FArqueo.Empresa, FArqueo.Almacen, FArqueo.Caja,
-    FArqueo.FechaHasta);
-  ReservarNumeroRetirada;
-  FConexion.StartTransaction;
+  Consulta := CrearConsulta(
+    'SELECT GET_LOCK(' + SQL_NOMBRE_TURNO_ARQUEO + ', 15)');
   try
-    InsertarCabecera;
-    ActualizarColumnasOpcionales;
-    InsertarLineasRecuento;
-    MarcarOperaciones;
-    InsertarRetirada;
-    EncolarCierre;
-    FConexion.Commit;
-  except
-    FConexion.Rollback;
-    raise;
+    Consulta.Open;
+    if Consulta.Fields[0].AsInteger <> 1 then
+      raise EArqueoDesactualizado.Create(SErrorTurnoArqueoOcupado);
+  finally
+    Consulta.Free;
+  end;
+end;
+
+procedure TGrabacionArqueo.Ejecutar;
+var
+  ModoDesconectado: Boolean;
+begin
+  // La numeración es global y el turno pertenece a la conexión física.
+  ModoDesconectado := FConexion.Options.DisconnectedMode;
+  FConexion.Options.DisconnectedMode := False;
+  try
+    AdquirirTurnoArqueo;
+    try
+      if ExisteCierreEnPeriodo(FConexion, FArqueo.Empresa,
+        FArqueo.Almacen, FArqueo.Caja, FArqueo.FechaDesde,
+        FArqueo.FechaHasta) then
+        raise EArqueoDesactualizado.Create(SErrorArqueoCajaDuplicado);
+
+      FCodigoArqueo := GenerarCodigoArqueo(FConexion, FArqueo.FechaHasta);
+      ReservarNumeroRetirada;
+      FConexion.StartTransaction;
+      try
+        InsertarCabecera;
+        ActualizarColumnasOpcionales;
+        InsertarLineasRecuento;
+        MarcarOperaciones;
+        InsertarRetirada;
+        EncolarCierre;
+        FConexion.Commit;
+      except
+        FConexion.Rollback;
+        raise;
+      end;
+    finally
+      FConexion.ExecSQL('DO RELEASE_LOCK(' + SQL_NOMBRE_TURNO_ARQUEO + ')');
+    end;
+  finally
+    FConexion.Options.DisconnectedMode := ModoDesconectado;
   end;
 end;
 

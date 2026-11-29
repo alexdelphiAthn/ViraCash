@@ -38,8 +38,6 @@ resourcestring
     'y pulse Por comparación: se abre este informe con el botón ' +
     'Operaciones auxiliares…, desde donde se actualiza la base de datos ' +
     'con el modelo que acompaña al programa.';
-  SIntegridadSugerenciaPorComparacionControl =
-    'Con la tecla Control pulsada: Operaciones auxiliares';
   SErrorActualizarIntegridadArranque =
     'No se pudo actualizar la base de datos durante el arranque: %s';
   SIntegridadArranqueBloqueado =

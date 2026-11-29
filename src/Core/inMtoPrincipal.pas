@@ -1913,8 +1913,18 @@ begin
       Result := True;  // Permite el cierre
     end;
   end;
-  if Result and not FReiniciando then
-    Result := PuedenCerrarOperacionesCaja;
+  if Result then
+  begin
+    if not FReiniciando then
+      Result := PuedenCerrarOperacionesCaja
+    else if FRelanzarLoginPendiente and
+       (FRutaRestauracionPendiente = '') and HayOperacionesCajaPendientes then
+    begin
+      Result := False;
+      MessageDlg_fza(SAvisoVentasPendientesAlCambiarUsuario,
+        mtWarning, [mbOK], 0);
+    end;
+  end;
   if Result and Assigned(FormManager) then
     Result := FormManager.PrepararCierre;
   if Result and Assigned(FComposicion) then

@@ -790,11 +790,6 @@ begin
     @inLibMsgIntegridadEsquema.SIntegridadOperacionesAuxiliaresArranque);
   ARegistrar(
     'inLibMsgIntegridadEsquema.' +
-    'SIntegridadSugerenciaPorComparacionControl',
-    'src/Lib/inLibMsgIntegridadEsquema.pas',
-    @inLibMsgIntegridadEsquema.SIntegridadSugerenciaPorComparacionControl);
-  ARegistrar(
-    'inLibMsgIntegridadEsquema.' +
     'SIntegridadProcedimientoError',
     'src/Lib/inLibMsgIntegridadEsquema.pas',
     @inLibMsgIntegridadEsquema.SIntegridadProcedimientoError);
@@ -14208,6 +14203,14 @@ begin
     'src/Lib/inLibMsgCaja.pas',
     @inLibMsgCaja.
       SErrorArqueoCajaDuplicado);
+  ARegistrar(
+    'inLibMsgCaja.SErrorTurnoArqueoOcupado',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SErrorTurnoArqueoOcupado);
+  ARegistrar(
+    'inLibMsgCaja.SAvisoVentasPendientesAlCambiarUsuario',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SAvisoVentasPendientesAlCambiarUsuario);
   ARegistrar(
     'inLibMsgCaja.' +
     'STituloArqueoCajaDuplicado',

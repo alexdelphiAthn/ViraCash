@@ -707,6 +707,7 @@ type
     function IntentarCerrar:Boolean;
     // True si no hay venta a medias (sin líneas pendientes)
     function OperacionVacia: Boolean;
+    function TieneTrabajoPendiente: Boolean;
     // Carga la operación como rectificación del ticket indicado. El tipo
     // decide el signo de las líneas y la leyenda de la operación de caja.
     procedure CargarRectificacion(
@@ -4544,9 +4545,9 @@ end;
 procedure TfrmMtoOpeCaja.btnCodigoEmpleadoPropertiesValidate(Sender: TObject;
   var DisplayValue: Variant; var ErrorText: TCaption; var Error: Boolean);
 var
-  sCodigo: string;
+  sCodigo, sEmpleadoAnterior: string;
   Empleado: TEmpleadoCaja;
-  Encontrado: Boolean;
+  Encontrado, ConservarVendedores: Boolean;
 begin
   // Durante un escaneo no validamos el empleado (mismo motivo que en cliente).
   if FEntrada.ProcesandoLectura then
@@ -4578,19 +4579,20 @@ begin
     end
     else if Encontrado then
     begin
+      sEmpleadoAnterior := DatosCaja.cdsCabecera.FieldByName(
+        'CODIGO_CAJERO_FAC').AsString;
       DisplayValue := Empleado.Codigo;
       lblNombreEmpleado.Caption := Empleado.Nombre;
       DatosCaja.cdsCabecera.Edit;
       DatosCaja.cdsCabecera.FieldByName(
         'CODIGO_CAJERO_FAC').AsString :=
         Empleado.Codigo;
-      // Sin la columna de empleado por linea no hay forma de corregir el
-      // vendedor linea a linea, asi que el de la cabecera manda: el
-      // cambio se estampa en todas las lineas que ya tenga la venta.
-      if not ParametrosCaja.GetBool('vgerShowEmpleadoLinea', True) then
-        PropagarVendedorATodasLasLineas(
-          DatosCaja.cdsLineas,
-          Empleado.Codigo);
+      ConservarVendedores := ParametrosCaja.GetBool(
+        'vgerShowEmpleadoLinea', True);
+      if not ConservarVendedores or
+         not SameText(sEmpleadoAnterior, Empleado.Codigo) then
+        PropagarVendedorALineas(DatosCaja.cdsLineas, sEmpleadoAnterior,
+          Empleado.Codigo, ConservarVendedores);
       Error := False;
       ErrorText := '';
     end
@@ -4829,6 +4831,12 @@ function TfrmMtoOpeCaja.OperacionVacia: Boolean;
 begin
   Result := not Assigned(FSubsanacion) and
     OperacionVentaVacia(DatosCaja.cdsLineas);
+end;
+
+function TfrmMtoOpeCaja.TieneTrabajoPendiente: Boolean;
+begin
+  Result := Assigned(FSubsanacion) or
+    (Assigned(DatosCaja) and not VentaCajaSinContenido(DatosCaja.cdsLineas));
 end;
 
 function TfrmMtoOpeCaja.PerteneceCaja(const AEmpresa, AAlmacen,

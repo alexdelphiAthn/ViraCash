@@ -698,13 +698,13 @@ procedure TConsultoriaTMS.GenerarCampos(Sender: TObject);
 const
   CLAVE_FICHA = 'ficha.sfm';
 var
-  oTipos, oTitulos: TStringList;
+  oTipos, oRotulos: TStringList;
   oFormulario: TJSONValue;
   sNuevo: string;
   iAnadidos: Integer;
   bReorganizado: Boolean;
   oPagina: TPaginaExtension;
-  oDetalle: TDetallePagina;
+  oReferencia: TReferenciaPagina;
   sErrorSelector: string;
 begin
   RecogerCodigo;
@@ -731,17 +731,23 @@ begin
   else
   begin
     oTipos := TStringList.Create;
-    oTitulos := TStringList.Create;
+    oRotulos := TStringList.Create;
     try
       FRepo.TiposColumnas(FPagina.Origen, oTipos);
-      for oDetalle in FPagina.Detalles do
-        oTitulos.Add(oDetalle.Titulo);
+      // No se genera panel para las líneas de detalle: sin él siguen al
+      // pie de la ficha, en pestañas y con su divisor. Quien las quiera
+      // dentro del diseño coloca un control llamado pnlDetalleN.
+      // Como en la ficha automática: un campo con selector y sin rótulo
+      // propio toma el del selector.
+      oRotulos.Text := FPagina.RotulosLista;
+      for oReferencia in oPagina.Referencias do
+        if oRotulos.Values[oReferencia.Campo] = '' then
+          oRotulos.Values[oReferencia.Campo] := oReferencia.Etiqueta;
       sNuevo := GenerarCamposFicha(oFormulario.Value, FPagina.Campos,
-        FPagina.RotulosFicha, FPagina.RotulosLista,
-        oPagina.CamposConSelector, oTipos, iAnadidos, bReorganizado,
-        oTitulos);
+        FPagina.RotulosFicha, oRotulos.Text,
+        oPagina.CamposConSelector, oTipos, iAnadidos, bReorganizado);
     finally
-      oTitulos.Free;
+      oRotulos.Free;
       oTipos.Free;
     end;
     if (iAnadidos = 0) and not bReorganizado then

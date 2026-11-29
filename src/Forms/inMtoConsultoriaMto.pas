@@ -280,12 +280,15 @@ begin
   if not Assigned(FPestanasDetalle) then
   begin
     FPestanasDetalle := TcxPageControl.Create(Self);
+    // Con nombre: el aspecto guardado localiza así cada control.
+    FPestanasDetalle.Name := 'pcDetalles';
     FPestanasDetalle.Parent := tsFicha;
     FPestanasDetalle.Align := alBottom;
     FPestanasDetalle.Height := ScaleValue(ALTO_MINIMO);
     if tsFicha.ClientHeight * 2 div 5 > FPestanasDetalle.Height then
       FPestanasDetalle.Height := tsFicha.ClientHeight * 2 div 5;
     oDivisor := TcxSplitter.Create(Self);
+    oDivisor.Name := 'splDetalles';
     oDivisor.Parent := tsFicha;
     oDivisor.AlignSplitter := salBottom;
     oDivisor.Control := FPestanasDetalle;
@@ -316,9 +319,12 @@ begin
     if oPanel is TWinControl then
       oPadre := TWinControl(oPanel)
     else
-      oPadre := PestanaDetalle(FPagina.Detalles[i].Titulo);
+      // El número delante da el atajo Alt+1, Alt+2… a cada pestaña.
+      oPadre := PestanaDetalle(Format('&%d %s',
+        [i + 1, FPagina.Detalles[i].Titulo]));
     CrearRejillaDetalle(oPadre, i, oPublicadas);
   end;
+  AplicarPerfilAControlesTardios;
   FMostrarFichaAnterior := tsFicha.OnShow;
   FOcultarFichaAnterior := tsFicha.OnHide;
   tsFicha.OnShow := FichaALaVista;
@@ -359,9 +365,13 @@ begin
   if Length(oEstilo.Referencias) > 0 then
     oSelectores := TSelectoresPagina.Crear(Self, FDatos.Repositorio, oEstilo);
   oRejilla := TcxGrid.Create(Self);
+  oRejilla.Name := 'grdDetalle' + IntToStr(AIndice + 1);
   oRejilla.Parent := APadre;
   oRejilla.Align := alClient;
   oVista := oRejilla.CreateView(TcxGridDBTableView) as TcxGridDBTableView;
+  // La vista pertenece al formulario: el guardado de aspecto recorre
+  // sus componentes y distingue cada rejilla por este nombre.
+  oVista.Name := 'tvDetalle' + IntToStr(AIndice + 1);
   oRejilla.Levels.Add.GridView := oVista;
   oNombres := TStringList.Create;
   oRotulos := TStringList.Create;

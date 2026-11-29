@@ -235,9 +235,9 @@ end;
 // la razon social del empleado.
 function TdmConsultaOpe.SqlVendedoresMaestro: string;
 const
-  SNombreVendedor = 'COALESCE(ev.DIMINUTIVO_TICKET_EMPL, ' +
-                    'ev.NOMBRE_EMPL, ' +
-                    'l.CODIGO_VENDEDOR_FACLIN)';
+  SNombreVendedor =
+    'COALESCE(NULLIF(TRIM(ev.DIMINUTIVO_TICKET_EMPL), ''''), ' +
+    'NULLIF(TRIM(ev.NOMBRE_EMPL), ''''), l.CODIGO_VENDEDOR_FACLIN)';
 begin
   Result :=
     '       COALESCE( '                                              +
@@ -254,9 +254,10 @@ begin
     '                 o.NUMERO_OPERACION_OPCAJA '                    +
     '             AND TRIM(COALESCE(l.CODIGO_VENDEDOR_FACLIN, '''')) '+
     '                 <> ''''), '                                    +
-    '         MAX(COALESCE(eo.DIMINUTIVO_TICKET_EMPL, '              +
-    '                      eo.NOMBRE_EMPL, '                         +
-    '                      o.CODIGO_EMPLEADO_OPCAJA))) AS EMPLEADO ';
+    '         MAX(COALESCE(' +
+    '           NULLIF(TRIM(eo.DIMINUTIVO_TICKET_EMPL), ''''), ' +
+    '           NULLIF(TRIM(eo.NOMBRE_EMPL), ''''), ' +
+    '           o.CODIGO_EMPLEADO_OPCAJA))) AS EMPLEADO ';
 end;
 
 procedure TdmConsultaOpe.ConfigurarConsultaMaestro;

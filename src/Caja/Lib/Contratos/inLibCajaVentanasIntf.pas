@@ -69,6 +69,7 @@ type
     function FormularioCaja: TCustomForm;
     function IntentarCerrar: Boolean;
     function OperacionVacia: Boolean;
+    function TieneTrabajoPendiente: Boolean;
     function CargarSkuExterno(
       const ASku: string;
       ACant: Double; const ALote: string = '';
@@ -153,6 +154,7 @@ function BuscarOperacionCajaPendiente(APropietario,
   ACaja: string): IOperacionCaja;
 function BuscarOperacionCajaVisible: IOperacionCaja;
 procedure ReactivarOperacionCajaVisible;
+function HayOperacionesCajaPendientes: Boolean;
 function PuedenCerrarOperacionesCaja: Boolean;
 procedure LiberarOperacionesCaja;
 procedure RefrescarConsultasOperacionesCaja;
@@ -261,6 +263,22 @@ begin
         SWP_NOMOVE or SWP_NOSIZE or SWP_SHOWWINDOW);
       SetForegroundWindow(Formulario.Handle);
     end;
+  end;
+end;
+
+function HayOperacionesCajaPendientes: Boolean;
+var
+  i: Integer;
+  Operacion: IOperacionCaja;
+begin
+  Result := False;
+  i := 0;
+  while (i < Screen.FormCount) and not Result do
+  begin
+    Result := not (csDestroying in Screen.Forms[i].ComponentState) and
+      Supports(Screen.Forms[i], IOperacionCaja, Operacion) and
+      Operacion.TieneTrabajoPendiente;
+    Inc(i);
   end;
 end;
 

@@ -73,6 +73,9 @@ function LeerOperacionesArqueo(AConexion: TUniConnection;
   const AArqueo: TArqueoCaja; ABloquear: Boolean;
   out APendientes: Integer): string;
 
+function ExisteCierreEnPeriodo(AConexion: TUniConnection;
+  const AEmpresa, AAlmacen, ACaja: string;
+  AFechaDesde, AFechaHasta: TDateTime): Boolean;
 function SqlExcluirLiquidacionDepositoArqueo: string;
 function SqlPrimeraFilaDocumentoArqueo: string;
 function SqlExcluirOperacionesArqueadasAntes: string;
@@ -149,6 +152,33 @@ begin
     'AND TIME(' + AAlias + '.FECHA_HASTA_ARQ) = ''00:00:00'' ' +
     'THEN TIMESTAMP(DATE(' + AAlias + '.FECHA_HASTA_ARQ), ''23:59:59'') ' +
     'ELSE ' + AAlias + '.FECHA_HASTA_ARQ END';
+end;
+
+function ExisteCierreEnPeriodo(AConexion: TUniConnection;
+  const AEmpresa, AAlmacen, ACaja: string;
+  AFechaDesde, AFechaHasta: TDateTime): Boolean;
+var
+  Consulta: TUniQuery;
+begin
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := AConexion;
+    Consulta.SQL.Text :=
+      'SELECT 1 FROM fza_caja_arqueos A ' +
+      'WHERE CODIGO_EMP_ARQ = :EMPRESA AND CODIGO_ALM_ARQ = :ALMACEN ' +
+      'AND CODIGO_CAJA_ARQ = :CAJA AND FASE_ARQ = ''CERRADO'' ' +
+      'AND FECHA_DESDE_ARQ <= :FECHA_HASTA ' +
+      'AND (' + SqlFinEfectivoArqueo('A') + ') >= :FECHA_DESDE LIMIT 1';
+    Consulta.ParamByName('EMPRESA').AsString := AEmpresa;
+    Consulta.ParamByName('ALMACEN').AsString := AAlmacen;
+    Consulta.ParamByName('CAJA').AsString := ACaja;
+    Consulta.ParamByName('FECHA_DESDE').AsDateTime := AFechaDesde;
+    Consulta.ParamByName('FECHA_HASTA').AsDateTime := AFechaHasta;
+    Consulta.Open;
+    Result := not Consulta.Eof;
+  finally
+    Consulta.Free;
+  end;
 end;
 
 function SqlExcluirOperacionesArqueadasAntes: string;

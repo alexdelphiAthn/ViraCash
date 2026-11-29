@@ -300,6 +300,9 @@ type
     // Data module de un mantenimiento sin fila en fza_winforms; nil si no
     // aporta ninguno. La base lo cablea igual que al creado por catálogo.
     function CrearDataModulePropio: TObject; virtual;
+    // Aplica el aspecto guardado a rejillas y separadores que la pantalla
+    // crea después de abrir, cuando el perfil inicial ya se aplicó.
+    procedure AplicarPerfilAControlesTardios;
     // Si E es un campo obligatorio vacío, le da el foco y lanza el aviso
     // de validación que lo nombra; si no, no hace nada (FZ-ISSUE-623).
     procedure AvisarSiCampoObligatorio(E: Exception);
@@ -507,6 +510,12 @@ begin
       bTabVisible,
       (tdmDataModule as TdmBase).Name);
   end;
+end;
+
+procedure TfrmMtoGen.AplicarPerfilAControlesTardios;
+begin
+  FGestorPerfiles.AplicarEtiquetas;
+  FGestorPerfiles.RestaurarSeparadores;
 end;
 
 procedure TfrmMtoGen.AplicarEtiquetas;
@@ -1265,7 +1274,15 @@ begin
       (tdmDataModule as TdmBase).OnConfirmarMensaje :=
         ConfirmarMensajeDesdeDM;
     end;
-  end;
+  end
+  else if Assigned(ConexionPrincipal) then
+    // Pantalla sin data module, como una búsqueda sobre un dataset: sin
+    // esto Alt+F12 fallaba al no tener dónde guardar el aspecto. La
+    // consulta solo se usa para mostrar la rejilla de perfiles, que
+    // estas pantallas no tienen.
+    FGestorPerfiles.AsignarPersistencia(
+      CrearPersistenciaPerfilesMtoUniDAC(
+        ConexionPrincipal, ConexionPrincipal, TUniQuery.Create(Self)));
   inherited;
   RegistroLog.RegistrarRendimiento(Self.Name + '.CrearTablaPrincipal',
     Format('CrearDM=%d ms | FConn.Connect=%d ms | ReasignarConexion=%d ms',

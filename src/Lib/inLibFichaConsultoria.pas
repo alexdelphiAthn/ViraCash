@@ -366,6 +366,30 @@ begin
   end;
 end;
 
+// Valor entero de una propiedad del formulario, de las que van antes de
+// su primer control; APorDefecto si no está.
+function ValorDeRaiz(ALineas: TStrings; const APropiedad: string;
+  APorDefecto: Integer): Integer;
+var
+  i, iValor: Integer;
+  bEnRaiz: Boolean;
+  sLinea: string;
+begin
+  Result := APorDefecto;
+  bEnRaiz := True;
+  for i := 1 to ALineas.Count - 1 do
+    if bEnRaiz then
+    begin
+      sLinea := Trim(ALineas[i]);
+      if AbreBloque(sLinea) then
+        bEnRaiz := False
+      else if StartsText(APropiedad + ' = ', sLinea) and
+              TryStrToInt(Trim(Copy(sLinea, Length(APropiedad) + 4, MaxInt)),
+                iValor) then
+        Result := iValor;
+    end;
+end;
+
 function GenerarCamposFicha(const AFormulario, ACampos, ARotulosFicha,
   ARotulosLista, ACamposSelector: string; ATipos: TStrings;
   out AAnadidos: Integer; out AReorganizado: Boolean;
@@ -378,7 +402,8 @@ var
   oLineas, oCampos, oEnlazados, oNombres, oRotulosFicha, oRotulosLista,
     oNuevas, oSelectores: TStringList;
   i, iFin, iSangria, iY, iValor, iTopRotulo, iTopEditor: Integer;
-  sLinea, sCampo, sTipo, sRotulo, sClase, sEspacio, sId: string;
+  iAltoPanel: Integer;
+  sLinea, sCampo, sTipo, sRotulo, sClase, sEspacio, sId, sAnclas: string;
   bMemo, bConRotulo: Boolean;
 begin
   AAnadidos := 0;
@@ -486,11 +511,23 @@ begin
           oNuevas.Add(sEspacio + '  Top = ' + IntToStr(iY));
           oNuevas.Add(sEspacio + '  Caption = ' +
             LiteralDfm(ATitulosDetalle[i]));
-          oNuevas.Add(sEspacio + '  Height = ' + IntToStr(ALTO_DETALLE));
-          oNuevas.Add(sEspacio + '  Width = ' +
-            IntToStr(IZQUIERDA_EDITOR + ANCHO_EDITOR - MARGEN));
+          // A todo el ancho y creciendo con la ventana, como las líneas
+          // de la ficha automática. El último llega además hasta el pie.
+          iAltoPanel := ALTO_DETALLE;
+          sAnclas := '[akLeft, akTop, akRight]';
+          iValor := ValorDeRaiz(oLineas, 'ClientHeight', 0) - iY - MARGEN;
+          if (i = ATitulosDetalle.Count - 1) and (iValor >= ALTO_DETALLE) then
+          begin
+            iAltoPanel := iValor;
+            sAnclas := '[akLeft, akTop, akRight, akBottom]';
+          end;
+          oNuevas.Add(sEspacio + '  Height = ' + IntToStr(iAltoPanel));
+          oNuevas.Add(sEspacio + '  Width = ' + IntToStr(Max(
+            IZQUIERDA_EDITOR + ANCHO_EDITOR - MARGEN,
+            ValorDeRaiz(oLineas, 'ClientWidth', 0) - 2 * MARGEN)));
+          oNuevas.Add(sEspacio + '  Anchors = ' + sAnclas);
           oNuevas.Add(sEspacio + 'end');
-          Inc(iY, ALTO_DETALLE + SEPARACION_DETALLE);
+          Inc(iY, iAltoPanel + SEPARACION_DETALLE);
           AReorganizado := True;
         end;
       end;

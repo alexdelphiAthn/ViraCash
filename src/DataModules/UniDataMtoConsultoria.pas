@@ -94,7 +94,7 @@ type
 implementation
 
 uses
-  inLibIdiomaConsultoria;
+  inLibIdiomaConsultoria, inLibErroresBBDD;
 
 type
   // Avisa al data module de cada cambio de registro o de estado de la
@@ -337,7 +337,7 @@ begin
   if not FAplicandoLineas then
   begin
     if not Puede('editar') then
-      raise EDatabaseError.Create(
+      raise EValidacionBBDD.Create(
         TextoConsultoria('Falta el permiso de edición de la página.'));
     if unqryTablaG.State = dsBrowse then
       unqryTablaG.Edit;
@@ -506,7 +506,7 @@ procedure TdmMtoConsultoria.AntesGuardarRegistro(DataSet: TDataSet);
 begin
   FRepo.ExigirVigente(FPagina);
   if not FRepo.Puede(FPagina.ClavePermiso, 'editar') then
-    raise EDatabaseError.Create(
+    raise EValidacionBBDD.Create(
       TextoConsultoria('Falta el permiso de edición de la página.'));
   if Assigned(FOnValidarRegistro) then
     FOnValidarRegistro(DataSet);
