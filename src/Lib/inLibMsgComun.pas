@@ -39,6 +39,8 @@ resourcestring
   SAvisoDocumentoModificado =
     'El documento ha cambiado desde que lo abrió. ' +
     'Cancele la edición y vuelva a cargarlo antes de grabar.';
+  SPreguntaDescartarCambiosParaRefrescar =
+    'Hay cambios pendientes. ¿Desea descartarlos y refrescar los datos?';
   SClassRttiNotFnd = 'Clase %s no encontrada en rtti. ' +
                             'Hay un error al crear el formulario';
   SLocateNotFnd = 'El dato o datos %s no se han encontrado en %s';

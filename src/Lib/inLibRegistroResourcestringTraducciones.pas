@@ -24512,6 +24512,9 @@ begin
     'src/Lib/inLibMsgComun.pas', @inLibMsgComun.SAvisoDatosOcupados);
   ARegistrar('inLibMsgComun.SAvisoDocumentoModificado',
     'src/Lib/inLibMsgComun.pas', @inLibMsgComun.SAvisoDocumentoModificado);
+  ARegistrar('inLibMsgComun.SPreguntaDescartarCambiosParaRefrescar',
+    'src/Lib/inLibMsgComun.pas',
+    @inLibMsgComun.SPreguntaDescartarCambiosParaRefrescar);
   ARegistrar('inLibMsgVentas.SConfirmarAvanceContadorDocumento',
     'src/Lib/inLibMsgVentas.pas',
     @inLibMsgVentas.SConfirmarAvanceContadorDocumento);

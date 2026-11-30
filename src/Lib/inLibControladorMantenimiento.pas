@@ -84,8 +84,8 @@ end;
 
 function TControladorMantenimiento.PuedeRefrescar: Boolean;
 begin
-  Result := (FModelo.ConsultarEstado.Modo = mmConsulta) and
-    not FModelo.HayCambiosPendientes;
+  Result := FModelo.ConsultarEstado.Modo in
+    [mmConsulta, mmAlta, mmModificacion];
 end;
 
 function TControladorMantenimiento.PuedeGrabar: Boolean;
@@ -116,9 +116,25 @@ begin
 end;
 
 procedure TControladorMantenimiento.Refrescar;
+var
+  Continuar: Boolean;
 begin
   if PuedeRefrescar then
-    FModelo.Refrescar;
+  begin
+    Continuar := True;
+    if FModelo.HayCambiosPendientes or
+       (FModelo.ConsultarEstado.Modo <> mmConsulta) or
+       (Assigned(FInteraccion.HayEdicionVisual) and
+        FInteraccion.HayEdicionVisual()) then
+    begin
+      Continuar := Assigned(FInteraccion.ConfirmarDescarteParaRefrescar) and
+        FInteraccion.ConfirmarDescarteParaRefrescar();
+      if Continuar then
+        FModelo.Cancelar;
+    end;
+    if Continuar and (FModelo.ConsultarEstado.Modo = mmConsulta) then
+      FModelo.Refrescar;
+  end;
 end;
 
 function TControladorMantenimiento.ConsultarCierre: Boolean;

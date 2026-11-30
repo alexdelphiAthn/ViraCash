@@ -366,6 +366,21 @@ omitiendo espacios en los extremos. Las reglas tienen prioridad sobre
 en **ColorConValor** para dejar esos valores con el aspecto de la
 rejilla. **ColorSinValor** sigue controlando los valores vacíos.
 
+**Abrir una factura desde un listado.** En el proyecto de facturas por
+estado, incluye los campos de serie y número en la lista. En **Ficha ▸
+Diseño**, añade una lista de acciones y elige **Añadir acción para ir a
+mantenimiento**. Selecciona **Factura de venta** y configura el campo de
+la clave como el número y el campo de la serie como la serie. Por
+ejemplo, usa `numero` y `serie` en la vista del manual. Asigna un
+**ShortCut** libre, como **Ctrl+Mayús+K**, y publica el elemento.
+
+Selecciona una fila de **Lista** y pulsa el atajo. ViraCash consulta el
+tipo de la factura por serie y número y abre Venta Mayor o Simplificadas
+según corresponda. El operario necesita el permiso **Ejecutar** de la
+acción y acceso al mantenimiento de destino. En un listado de solo
+lectura las acciones se configuran en **Ficha ▸ Diseño** y se ejecutan
+desde **Lista**.
+
 **Cambio de registro en una pestaña.** Cada cambio de cliente tardaba varios segundos por dos motivos. `TPestanaVinculada.Sincronizar` destruía el panel y volvía a compilar y ejecutar el proyecto de script; ahora `CambiarClave` conserva lo montado y `TPanelPagina` solo vuelve a consultar. Los proyectos que usan `Consultoria.HistorialLlamadas` se siguen reconstruyendo, porque el historial recibe la clave al montarse. Además, `TRepositorioPaginas.Origenes` validaba el origen con un `EXISTS` correlacionado sobre `information_schema` que recorría las columnas de todo el esquema (1,8 a 3,3 s en la base de desarrollo); con el nombre fijado en las dos consultas el servidor abre solo ese objeto. Medido con el registro general del servidor en una copia de la DEMO: unos 12 ms de SQL por cambio. Queda por explicar la lectura de `fza_clientes_llamadas`, que en la base de desarrollo tardó 0,7 s con la tabla indexada por cliente: UniDAC abre una conexión aparte tras cada consulta para leer las columnas generadas, y conviene medirlo allí con el LOG SQL activado.
 
 **Observaciones abiertas.** **Nombre del proyecto** se rellena con el nombre de la página mientras está vacío y el capítulo 23 no lo menciona. En la ficha de Clientes, *Medidas del cliente* y *Otros* comparten el número 6 de pestaña. El selector de sesiones de medidas muestra el identificador interno de la sesión.

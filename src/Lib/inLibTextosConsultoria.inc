@@ -786,7 +786,7 @@
     (Original: 'Constants'; Espanol: 'Constantes'; Catalan: 'Constants'; Ingles: 'Constants'; Chino: '常量'),
     (Original: 'Variables'; Espanol: 'Variables'; Catalan: 'Variables'; Ingles: 'Variables'; Chino: '变量')
   );
-  TextosConsultoria: array[0..464] of TTextoIdioma = (
+  TextosConsultoria: array[0..467] of TTextoIdioma = (
     (Original: 'Restaure el control obligatorio «%s» en Pantalla.';
      Espanol: 'Restaure el control obligatorio «%s» en Pantalla.';
      Catalan: 'Restaureu el control obligatori «%s» a Pantalla.';
@@ -929,6 +929,17 @@
      Catalan: 'Pantalla de destinació';
      Ingles: 'Destination maintenance screen';
      Chino: '目标维护界面'),
+    (Original: 'Factura de venta'; Espanol: 'Factura de venta';
+     Catalan: 'Factura de venda'; Ingles: 'Sales invoice'; Chino: '销售发票'),
+    (Original: 'Campo de la serie de factura';
+     Espanol: 'Campo de la serie de factura';
+     Catalan: 'Camp de la sèrie de factura';
+     Ingles: 'Invoice series field'; Chino: '发票系列字段'),
+    (Original: 'Seleccione una factura con serie y número.';
+     Espanol: 'Seleccione una factura con serie y número.';
+     Catalan: 'Seleccioneu una factura amb sèrie i número.';
+     Ingles: 'Select an invoice with a series and number.';
+     Chino: '请选择具有系列和编号的发票。'),
     (Original: 'Campo que contiene la clave';
      Espanol: 'Campo que contiene la clave';
      Catalan: 'Camp que conté la clau';

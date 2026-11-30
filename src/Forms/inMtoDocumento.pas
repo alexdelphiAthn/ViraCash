@@ -72,6 +72,7 @@ type
     function HayLineaPendiente(ALineas: TDataSet): Boolean;
     function DescartarLineaEnCurso: Boolean;
     procedure ResincronizarVistaLineas(ALineas: TDataSet);
+    function PuedePublicarLineaAlSalir: Boolean;
     procedure WMAvisoLineaRechazada(var Msg: TMessage);
       message WM_AVISO_LINEA_RECHAZADA;
   protected
@@ -83,6 +84,7 @@ type
     // se puede grabar no sale dentro del cambio de foco (FZ-ISSUE-430).
     procedure CerrarLineaAlSalirSinAviso(ALineas: TDataSet;
       const ACampos: array of string);
+    procedure LimpiarAvisoLineaRechazada;
     procedure InicializarDocumento(
       const AConfiguracion: TConfiguracionDocumento);
     function ConfiguracionPersistenciaDocumento(
@@ -311,24 +313,44 @@ begin
   end;
 end;
 
-// Un aviso modal dentro de la salida de la rejilla, con el raton
-// pulsado sobre un boton, dejaba ese boton a medias y el siguiente clic
-// (p. ej. «Cancelar») se perdia. La linea queda en edicion y el aviso se
-// muestra despues, salvo que el foco vaya a un boton: su accion decide.
+function TfrmMtoDocumento.PuedePublicarLineaAlSalir: Boolean;
+var
+  Destino: TWinControl;
+begin
+  Destino := Screen.ActiveControl;
+  // Grabar y Refrescar deciden qué hacer con la edición. Al pasar a
+  // Lista se deja pendiente para que el usuario pueda refrescarla.
+  Result := not RefrescandoDatos and
+    not (csDestroying in ComponentState) and Assigned(Destino) and
+    ContainsControl(Destino) and (Destino <> btnGrabar) and
+    (Destino <> btnCancelar) and (Destino <> pcPantalla) and
+    (not pcPantalla.ContainsControl(Destino) or
+     tsFicha.ContainsControl(Destino));
+end;
+
+procedure TfrmMtoDocumento.LimpiarAvisoLineaRechazada;
+begin
+  FAvisoLineaRechazada := '';
+end;
+
 procedure TfrmMtoDocumento.CerrarLineaAlSalirSinAviso(ALineas: TDataSet;
   const ACampos: array of string);
 begin
-  try
-    CerrarLineaAlSalirRejilla(ALineas, ACampos);
-  except
-    on E: EValidacionBBDD do
-    begin
-      FAvisoLineaRechazada := E.Message;
-      RegistroLog.RegistrarAviso(
-        ClassName + ': linea sin grabar al salir de la rejilla: ' +
-        E.Message);
-      if HandleAllocated and not (csDestroying in ComponentState) then
-        PostMessage(Handle, WM_AVISO_LINEA_RECHAZADA, 0, 0);
+  if PuedePublicarLineaAlSalir then
+  begin
+    try
+      CerrarLineaAlSalirRejilla(ALineas, ACampos);
+    except
+      on E: EValidacionBBDD do
+      begin
+        // El diálogo se difiere para completar el cambio de foco.
+        FAvisoLineaRechazada := E.Message;
+        RegistroLog.RegistrarAviso(
+          ClassName + ': linea sin grabar al salir de la rejilla: ' +
+          E.Message);
+        if HandleAllocated and not (csDestroying in ComponentState) then
+          PostMessage(Handle, WM_AVISO_LINEA_RECHAZADA, 0, 0);
+      end;
     end;
   end;
 end;
@@ -339,10 +361,11 @@ var
   sAviso: string;
 begin
   sAviso := FAvisoLineaRechazada;
-  FAvisoLineaRechazada := '';
+  LimpiarAvisoLineaRechazada;
   oLineas := LineasCancelables;
   if (sAviso <> '') and Assigned(oLineas) and oLineas.Active and
      (oLineas.State in dsEditModes) and
+     PuedePublicarLineaAlSalir and
      not (Screen.ActiveControl is TcxCustomButton) then
     MessageDlg_fza(sAviso, mtWarning, [mbOK], 0);
 end;

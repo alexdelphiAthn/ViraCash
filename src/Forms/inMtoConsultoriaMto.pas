@@ -79,6 +79,8 @@ function AbrirMantenimientoConsultoria(AOwner: TComponent;
   const AClave: string = ''): TForm;
 procedure AbrirDestinoConsultoria(AOwner: TComponent;
   ARepo: TRepositorioPaginas; const ADestino, AClave: string);
+procedure AbrirFacturaVentaConsultoria(AOwner: TComponent;
+  const ANumero, ASerie: string);
 
 implementation
 
@@ -92,7 +94,8 @@ uses
   inMtoFrmBase, inLibShowMto, inLibFormManager, inLibVentanaEmbebidaIntf,
   inLibMensajesVcl, inLibIdiomaConsultoria, inLibMsgPaginasExtension,
   inMtoProyectoConsultoria, inMtoModalImpConsultoria, inLibErroresBBDD,
-  inLibRegistroPantallas, inLibUnitForm;
+  inLibRegistroPantallas, inLibUnitForm, inLibFichaConsultoria,
+  UniDataDestinoFacturaRepositorio;
 
 const
   PREFIJO_PERMISO = 'consultoria.';
@@ -617,11 +620,35 @@ begin
 end;
 
 procedure TfrmMtoConsultoria.TrasPrecargaAsync;
+var
+  oFormulario: TCustomForm;
+  oAccion: TAccionDisenada;
+  bTieneAtajo: Boolean;
 begin
   inherited;
-  if tsFicha.TabVisible and not FFichaCreada and
-     Assigned(dsTablaG.DataSet) and dsTablaG.DataSet.Active then
-    CrearFicha;
+  if not FFichaCreada and Assigned(dsTablaG.DataSet) and
+    dsTablaG.DataSet.Active then
+  begin
+    if tsFicha.TabVisible then
+      CrearFicha
+    else
+    begin
+      FFichaCreada := True;
+      bTieneAtajo := False;
+      for oAccion in AccionesDisenadas(FPagina.Proyecto) do
+        bTieneAtajo := bTieneAtajo or ((oAccion.Atajo <> 0) and
+          FDatos.Repositorio.PuedeEjecutarAccion(FPagina, oAccion.Nombre));
+      if bTieneAtajo then
+        try
+          FSesionFicha := MontarFichaTMS(tsFicha, FDatos.Repositorio,
+            FPagina, dsTablaG.DataSet, oFormulario, False);
+        except
+          on E: Exception do
+            RegistroLog.RegistrarError(
+              '[Acciones de lista] ' + Name + ': ' + E.Message);
+        end;
+    end;
+  end;
 end;
 
 procedure TfrmMtoConsultoria.CrearBotonImprimir;
@@ -782,18 +809,65 @@ begin
   end;
 end;
 
+procedure ExigirAccesoDestino(AOwner: TfrmBase; ARegistro: TfzaWinF;
+  const ACall: string);
+var
+  oPantalla: TfzaForm;
+  oMenu: TMenuItem;
+  oPermisos: IPermisosAplicacion;
+  sPermiso: string;
+  bPermitido: Boolean;
+begin
+  oPantalla := ARegistro.GetElement(ACall);
+  if not Assigned(oPantalla) then
+    raise EValidacionBBDD.CreateFmt(TextoConsultoria(
+      'No existe el mantenimiento «%s».'), [ACall]);
+  sPermiso := 'menu.' + ACall;
+  oMenu := oPantalla.mnMenuItem;
+  if Assigned(oMenu) then
+    sPermiso := ARegistro.CodigoMenu(oMenu);
+  oPermisos := AOwner.Permisos;
+  bPermitido := Assigned(oPermisos) and
+    oPermisos.TienePermiso(sPermiso, PermisoAusenteCodigo(sPermiso));
+  while Assigned(oMenu) and bPermitido do
+  begin
+    bPermitido := oMenu.Visible and oMenu.Enabled;
+    oMenu := oMenu.Parent;
+  end;
+  if not bPermitido then
+    raise EValidacionBBDD.CreateFmt(TextoConsultoria(
+      'Falta el permiso para abrir «%s».'), [oPantalla.Caption]);
+end;
+
+procedure AbrirFacturaVentaConsultoria(AOwner: TComponent;
+  const ANumero, ASerie: string);
+var
+  oAnfitrion: IAnfitrionPantallas;
+  oPrincipal: TfrmBase;
+  sCall: string;
+begin
+  if (ANumero = '') or (ASerie = '') then
+    raise EValidacionBBDD.Create(TextoConsultoria(
+      'Seleccione una factura con serie y número.'));
+  if Supports(AOwner, IAnfitrionPantallas, oAnfitrion) then
+  begin
+    oPrincipal := AOwner as TfrmBase;
+    sCall := ResolverCallFactura(
+      CrearResolutorDestinoFacturaUniDAC(oPrincipal.ConexionPrincipal),
+      ANumero, ASerie);
+    ExigirAccesoDestino(oPrincipal, oAnfitrion.RegistroPantallas, sCall);
+    ShowMto(AOwner, sCall, ANumero + ',' + ASerie);
+  end;
+end;
+
 procedure AbrirDestinoConsultoria(AOwner: TComponent;
   ARepo: TRepositorioPaginas; const ADestino, AClave: string);
 var
   oAnfitrion: IAnfitrionPantallas;
   oRegistro: TfzaWinF;
-  oPantalla: TfzaForm;
   oDestino: TDestinoPestana;
   oPagina: TPaginaExtension;
-  oMenu: TMenuItem;
-  oPermisos: IPermisosAplicacion;
-  sCall, sPermiso: string;
-  bPermitido: Boolean;
+  sCall: string;
 begin
   sCall := '';
   if Supports(AOwner, IAnfitrionPantallas, oAnfitrion) then
@@ -806,22 +880,7 @@ begin
         sCall := oRegistro.CallDeUnit(oDestino.Clase.QualifiedClassName);
     if sCall <> '' then
     begin
-      oPantalla := oRegistro.GetElement(sCall);
-      sPermiso := 'menu.' + sCall;
-      oMenu := oPantalla.mnMenuItem;
-      if Assigned(oMenu) then
-        sPermiso := oRegistro.CodigoMenu(oMenu);
-      oPermisos := (AOwner as TfrmBase).Permisos;
-      bPermitido := Assigned(oPermisos) and
-        oPermisos.TienePermiso(sPermiso, PermisoAusenteCodigo(sPermiso));
-      while Assigned(oMenu) and bPermitido do
-      begin
-        bPermitido := oMenu.Visible and oMenu.Enabled;
-        oMenu := oMenu.Parent;
-      end;
-      if not bPermitido then
-        raise EValidacionBBDD.CreateFmt(TextoConsultoria(
-          'Falta el permiso para abrir «%s».'), [oPantalla.Caption]);
+      ExigirAccesoDestino(AOwner as TfrmBase, oRegistro, sCall);
       ShowMto(AOwner, sCall, '',
         procedure(AFormulario: TForm)
         begin

@@ -51,6 +51,8 @@ type
     PermitirAccion: TPermitirAccionMantenimiento;
     ConfirmarCierre: TConfirmarCierreMantenimiento;
     Guardar: TGuardarMantenimiento;
+    HayEdicionVisual: function: Boolean of object;
+    ConfirmarDescarteParaRefrescar: function: Boolean of object;
   end;
 
 implementation

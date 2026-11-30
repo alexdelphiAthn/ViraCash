@@ -832,6 +832,7 @@ procedure TfrmMtoPedidos.btnGrabarClick(Sender: TObject);
 var
   sLineasSinSku: string;
 begin
+  LimpiarAvisoLineaRechazada;
   // Aviso: lineas con articulo con variaciones y sin SKU asignado
   // (quedan sin precio y no moveran stock al albaranar).
   sLineasSinSku := LineasSinSkuRequerido(

@@ -198,6 +198,7 @@ type
     FVentanaSeparada: TPresentacionVentanaSeparada;
     FCambiandoContenedor: Boolean;
     FConsultandoCierre: Boolean;
+    FRefrescandoDatos: Boolean;
     FCamposRestringidos: TArray<string>;
     FColumnasRestringidas: TArray<TcxGridColumn>;
     function ObtenerModeloMantenimiento: IModeloMantenimiento;
@@ -205,6 +206,8 @@ type
     function DecidirCierreMantenimiento: TDecisionCierreMantenimiento;
     procedure GuardarAlCerrarMantenimiento;
     function HayEdicionesPendientes: Boolean;
+    function HayEditorGridModificado: Boolean;
+    function ConfirmarDescarteParaRefrescar: Boolean;
     procedure InicializarMantenimiento;
     procedure AjustarBarraLateral;
     procedure PrepararDesplazamientoBarraLateral;
@@ -240,6 +243,7 @@ type
     procedure MostrarStockArticulo(const ACodArt, ACodSku: string);
     procedure AplicarCamposRestringidos;
   protected
+    property RefrescandoDatos: Boolean read FRefrescandoDatos;
     procedure PrepararAltaRegistro; virtual;
     // Para pantallas cuyo artículo / SKU depende de la pestaña activa:
     // el visor Ctrl+F vuelve a preguntarlo si sigue a este Mto.
@@ -722,6 +726,9 @@ begin
     oInteraccion.PermitirAccion := PuedeAccionMto;
     oInteraccion.ConfirmarCierre := DecidirCierreMantenimiento;
     oInteraccion.Guardar := GuardarAlCerrarMantenimiento;
+    oInteraccion.HayEdicionVisual := HayEditorGridModificado;
+    oInteraccion.ConfirmarDescarteParaRefrescar :=
+      ConfirmarDescarteParaRefrescar;
     FControladorMantenimiento := TControladorMantenimiento.Create(
       ObtenerModeloMantenimiento, oInteraccion);
   end;
@@ -749,6 +756,33 @@ end;
 function TfrmMtoGen.HayEdicionesPendientes: Boolean;
 begin
   Result := ObtenerModeloMantenimiento.HayCambiosPendientes;
+end;
+
+function TfrmMtoGen.HayEditorGridModificado: Boolean;
+var
+  i: Integer;
+  Edicion: TcxGridEditingController;
+begin
+  Result := False;
+  i := 0;
+  while (i < ComponentCount) and not Result do
+  begin
+    if Components[i] is TcxGridDBTableView then
+    begin
+      Edicion := TcxGridDBTableView(Components[i]).Controller.EditingController;
+      Result := Edicion.IsEditing and Assigned(Edicion.Edit) and
+        (Edicion.Edit.EditModified or Edicion.Edit.ModifiedAfterEnter);
+    end;
+    Inc(i);
+  end;
+end;
+
+function TfrmMtoGen.ConfirmarDescarteParaRefrescar: Boolean;
+begin
+  Result := MessageDlg_fza(SPreguntaDescartarCambiosParaRefrescar,
+    mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes;
+  if Result then
+    CancelarGridsFormulario(Self);
 end;
 
 function TfrmMtoGen.ConfirmarCierreConCambios: Integer;
@@ -2706,25 +2740,28 @@ begin
     MoverFocoGridBloque(False);
 end;
 
-// Alt+F5: vuelve a leer de la base de datos la tabla principal (lo que
-// hayan grabado otros puestos u otras pantallas). Solo en consulta: con
-// un registro en edicion se perderian los cambios sin grabar. UniDAC
-// conserva el registro activo por su clave al refrescar.
+// Alt+F5 relee los datos conservando el registro por su clave.
 procedure TfrmMtoGen.actRefrescarUpdate(Sender: TObject);
 begin
-  TAction(Sender).Enabled := ControladorMantenimiento.PuedeRefrescar;
+  TAction(Sender).Enabled := not FRefrescandoDatos and
+    ControladorMantenimiento.PuedeRefrescar;
 end;
 
 procedure TfrmMtoGen.actRefrescarExecute(Sender: TObject);
 var
   crAnterior: TCursor;
 begin
-  crAnterior := Screen.Cursor;
-  Screen.Cursor := crHourGlass;
-  try
-    ControladorMantenimiento.Refrescar;
-  finally
-    Screen.Cursor := crAnterior;
+  if not FRefrescandoDatos then
+  begin
+    crAnterior := Screen.Cursor;
+    FRefrescandoDatos := True;
+    Screen.Cursor := crHourGlass;
+    try
+      ControladorMantenimiento.Refrescar;
+    finally
+      Screen.Cursor := crAnterior;
+      FRefrescandoDatos := False;
+    end;
   end;
 end;
 

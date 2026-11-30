@@ -1345,6 +1345,7 @@ procedure TfrmMtoPresupuestos.btnGrabarClick(Sender: TObject);
 var
   sLineasSinSku: string;
 begin
+  LimpiarAvisoLineaRechazada;
   sLineasSinSku := LineasSinSkuRequerido(
     FContextoVentas.ValidadorArticulos,
     dmmPresupuestos.unqryAlbaranesLineas, 'PRELIN');

@@ -7,16 +7,20 @@ uses
   System.Classes, System.JSON, Vcl.Graphics, Vcl.Controls, Vcl.ActnList,
   Uni, IDEMain, inLibPermisosIntf;
 
+const
+  DestinoFacturaVentaConsultoria = 'FacturaVenta';
+
 type
   TAccionIrMantenimiento = class(TAction)
   private
     FDestino: string;
-    FCampoClave: string;
+    FCampoClave, FCampoSerie: string;
   public
     constructor Create(AOwner: TComponent); override;
   published
     property Destino: string read FDestino write FDestino;
     property CampoClave: string read FCampoClave write FCampoClave;
+    property CampoSerie: string read FCampoSerie write FCampoSerie;
   end;
 
   TProyectoScripter = class(TComponent)

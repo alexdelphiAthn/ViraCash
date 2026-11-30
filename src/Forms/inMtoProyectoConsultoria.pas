@@ -18,7 +18,7 @@ function MontarConsultoriaTMS(Contenedor: TWinControl; Repo: TRepositorioPaginas
 // ese formulario.
 function MontarFichaTMS(Contenedor: TWinControl; Repo: TRepositorioPaginas;
   const P: TPaginaExtension; ADatos: TDataSet;
-  out Ficha: TCustomForm): TComponent;
+  out Ficha: TCustomForm; AMostrar: Boolean = True): TComponent;
 function AtajoAccionFicha(ASesion: TComponent; var AMensaje: TWMKey): Boolean;
 function AltoControlesFicha(AFicha: TCustomForm): Integer;
 procedure ValidarAtajoPublicacion(const APagina: TPaginaExtension;
@@ -236,7 +236,7 @@ var
   oAccion: TAccionIrMantenimiento;
   oMotor: TIDEEngine;
   oVentana: TfrmBase;
-  oDestinos, oCampos: TcxComboBox;
+  oDestinos, oCampos, oSeries: TcxComboBox;
   oBoton: TcxButton;
   oClaves: TStringList;
   oDestino: TDestinoPestana;
@@ -273,10 +273,14 @@ begin
       oVentana.Position := poScreenCenter;
       oVentana.Caption := TextoConsultoria('Ir a mantenimiento');
       oVentana.ClientWidth := oVentana.ScaleValue(414);
-      oVentana.ClientHeight := oVentana.ScaleValue(163);
+      oVentana.ClientHeight := oVentana.ScaleValue(218);
       oDestinos := CrearLista(TextoConsultoria('Mantenimiento destino'), 8);
       oCampos := CrearLista(TextoConsultoria('Campo que contiene la clave'),
         64);
+      oSeries := CrearLista(TextoConsultoria('Campo de la serie de factura'),
+        120);
+      oDestinos.Properties.Items.Add(TextoConsultoria('Factura de venta'));
+      oClaves.Add(DestinoFacturaVentaConsultoria);
       for oDestino in DestinosPestana do
       begin
         oDestinos.Properties.Items.Add(oDestino.Titulo);
@@ -295,6 +299,9 @@ begin
         oSesion.FRepo.Columnas(oSesion.FPagina.Tipo, oSesion.FPagina.Origen,
           oCampos.Properties.Items);
       oCampos.Properties.Items.Insert(0, TextoConsultoria('Sin clave'));
+      oSeries.Properties.Items.Assign(oCampos.Properties.Items);
+      i := oSeries.Properties.Items.IndexOf(oAccion.CampoSerie);
+      oSeries.ItemIndex := Max(0, i);
       i := oCampos.Properties.Items.IndexOf(oAccion.CampoClave);
       oCampos.ItemIndex := Max(0, i);
       oBoton := TcxButton.Create(oVentana);
@@ -302,7 +309,7 @@ begin
       oBoton.Caption := TextoConsultoria('Seleccionar');
       oBoton.ModalResult := mrOk;
       oBoton.Default := True;
-      oBoton.SetBounds(oVentana.ScaleValue(290), oVentana.ScaleValue(122),
+      oBoton.SetBounds(oVentana.ScaleValue(290), oVentana.ScaleValue(178),
         oVentana.ScaleValue(112), oVentana.ScaleValue(30));
       if (oVentana.ShowModal = mrOk) and (oDestinos.ItemIndex >= 0) then
       begin
@@ -310,6 +317,10 @@ begin
         oAccion.CampoClave := '';
         if oCampos.ItemIndex > 0 then
           oAccion.CampoClave := oCampos.Text;
+        oAccion.CampoSerie := '';
+        if (oAccion.Destino = DestinoFacturaVentaConsultoria) and
+          (oSeries.ItemIndex > 0) then
+          oAccion.CampoSerie := oSeries.Text;
         if oAccion.Caption = '' then
           oAccion.Caption := oDestinos.Text;
         oMotor.NotifyDesignerChange('Destino');
@@ -435,7 +446,7 @@ procedure TConsultoriaTMS.EjecutarAccion(Sender: TObject);
 var
   oAccion: TAccionFicha;
   oDestino: TAccionIrMantenimiento;
-  sClave: string;
+  sClave, sSerie: string;
   bEnAccion: Boolean;
 begin
   for oAccion in FAcciones do
@@ -455,12 +466,23 @@ begin
             sClave := '';
             if FRegistro.TieneCampo(oDestino.CampoClave) then
               sClave := FRegistro.Texto(oDestino.CampoClave);
-            AbrirMantenimiento(oDestino.Destino, sClave);
+            if SameText(oDestino.Destino, DestinoFacturaVentaConsultoria) then
+            begin
+              sSerie := '';
+              if FRegistro.TieneCampo(oDestino.CampoSerie) then
+                sSerie := FRegistro.Texto(oDestino.CampoSerie);
+              AbrirFacturaVentaConsultoria(Application.MainForm, sClave,
+                sSerie);
+            end
+            else
+              AbrirMantenimiento(oDestino.Destino, sClave);
           end
           else if Assigned(oAccion.Ejecutar) then
             oAccion.Ejecutar(Sender);
         except
           on E: EDatabaseError do
+            MessageDlg_fza(E.Message, mtWarning, [mbOK], 0);
+          on E: EValidacionBBDD do
             MessageDlg_fza(E.Message, mtWarning, [mbOK], 0);
         end;
       finally
@@ -1640,7 +1662,7 @@ end;
 
 function MontarFichaTMS(Contenedor: TWinControl; Repo: TRepositorioPaginas;
   const P: TPaginaExtension; ADatos: TDataSet;
-  out Ficha: TCustomForm): TComponent;
+  out Ficha: TCustomForm; AMostrar: Boolean): TComponent;
 var
   Sesion: TConsultoriaTMS;
 begin
@@ -1670,7 +1692,10 @@ begin
         Ficha.BorderStyle := bsNone;
         Ficha.Parent := Contenedor;
         Ficha.Align := alClient;
-        Ficha.Show;
+        if AMostrar then
+          Ficha.Show
+        else
+          Ficha.Hide;
         Result := Sesion;
       end;
     except

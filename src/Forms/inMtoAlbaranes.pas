@@ -1375,6 +1375,7 @@ var
   sLineasCero: string;
   sLineasSinSku: string;
 begin
+  LimpiarAvisoLineaRechazada;
   // F12 no cambia el foco: aceptar primero la celda activa, como al
   // pulsar Grabar, antes de validar y guardar todos los datasets.
   tvLineasAlbaran.Controller.EditingController.HideEdit(True);
