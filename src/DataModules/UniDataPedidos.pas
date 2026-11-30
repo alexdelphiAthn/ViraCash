@@ -409,6 +409,9 @@ end;
 procedure TdmPedidos.DataModuleCreate(Sender: TObject);
 begin
   inherited;
+  ConfigurarCabeceraDocumento('fza_pedidos', 'SERIE_PED;NUMERO_PED', True);
+  ConfigurarDetalleDocumento(unqryPedidosLineas, 'fza_pedidos_lineas',
+    'SERIE_PED_PEDLIN;NUMERO_PED_PEDLIN;LINEA_PEDLIN');
   unqryTablaG.Connection           := ConexionPrincipal;
   unqryTablaG.BeforeDelete         := unqryTablaGBeforeDelete;
   unqryTablaG.AfterDelete := ConfirmarBorradoTransaccional;

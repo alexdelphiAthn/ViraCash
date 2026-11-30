@@ -27,6 +27,18 @@ uses
   UniDataTotalMaximoLinea;
 
 type
+  TRegistrosDocumento = record
+    Datos: TDataSet;
+    Tabla: string;
+    Claves: TArray<string>;
+    AntesGrabar: TDataSetNotifyEvent;
+    DespuesGrabar: TDataSetNotifyEvent;
+    ErrorGrabar: TDataSetErrorEvent;
+    TransaccionPropia: Boolean;
+    ReleerTrasGrabar: Boolean;
+  end;
+  PRegistrosDocumento = ^TRegistrosDocumento;
+
   TdmBase = class(
     TDataModule,
     IAnfitrionDatosDocumento,
@@ -66,6 +78,18 @@ type
     FOnConfirmarMensaje: TConfirmarMensajeDatosEvent;
     FBorradoTransaccionPropia: Boolean;
     FVigilanteTotalLinea: TVigilanteTotalMaximoLinea;
+    FCabeceraDocumento: TRegistrosDocumento;
+    FDetallesDocumento: TArray<TRegistrosDocumento>;
+    FGuardasDocumentoInstaladas: Boolean;
+    procedure InstalarGuardaDocumento(var ARegistro: TRegistrosDocumento);
+    function BuscarRegistroDocumento(ADatos: TDataSet): PRegistrosDocumento;
+    procedure AntesGrabarDocumento(ADatos: TDataSet);
+    procedure DespuesGrabarDocumento(ADatos: TDataSet);
+    procedure ErrorGrabarDocumento(ADatos: TDataSet; E: EDatabaseError;
+      var Accion: TDataAction);
+    procedure ComprobarRegistroDocumento(
+      const ARegistro: TRegistrosDocumento; AUsarOriginal: Boolean;
+      AComparar: Boolean = True);
     function GetCurrentForm: TComponent;
     function GetAuditoriaDatos: IServicioAuditoriaDatos;
     function GetConexiones: IServicioConexiones;
@@ -104,6 +128,12 @@ type
     procedure NotificarError(const AMensaje: string);
     function SolicitarConfirmacion(const AMensaje: string): Boolean;
     procedure EjecutarContadorDocumento(AProcedimiento: TUniStoredProc);
+    procedure ConfigurarCabeceraDocumento(const ATabla, AClaves: string;
+      AReleerTrasGrabar: Boolean = False);
+    procedure ConfigurarDetalleDocumento(ADatos: TDataSet;
+      const ATabla, AClaves: string);
+    procedure ComprobarCambiosDiferidosDocumento(ADatos: TDataSet);
+    procedure RefrescarDetallesNoEnlazados; virtual;
     // FZ-ISSUE-255: pide confirmación al grabar una línea cuyo total sube
     // por encima del máximo de la empresa de la sesión. Se llama al final
     // del DataModuleCreate, cuando ya están asignados los manejadores de
@@ -168,6 +198,9 @@ type
     // IAnfitrionDatosDocumento para que inLib* cablee sin conocer
     // TdmBase.
     function ObtenerTablaPrincipal: TDataSet;
+    procedure ComprobarCambiosConcurrentes;
+    procedure CancelarCambiosDiferidosDocumento;
+    procedure RefrescarTablaPrincipal;
     // Aviso al insertar en la tabla principal: el form suscrito activa
     // su pestania de ficha (antes el DM tocaba pcPantalla del form).
     property OnActivarFicha: TNotifyEvent
@@ -247,7 +280,9 @@ implementation
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
 uses
-  Vcl.Forms, UniDataAlmacenesEmpresaRepositorio,
+  Vcl.Forms, System.Variants, System.DateUtils, System.StrUtils,
+  Datasnap.DBClient, CRAccess,
+  UniDataAlmacenesEmpresaRepositorio, inLibErroresBBDD,
   inLibMsgComun, inLibRegistroLogNulo,
   inLibDatasets, inLibFiltroUsuario, inLibMtoGenAplicacion,
   inLibPrestaShopColaSenal,
@@ -971,12 +1006,335 @@ begin
         sql.Connection := NewConn;
       end;
     end;
+    if Assigned(FCabeceraDocumento.Datos) and
+       not FGuardasDocumentoInstaladas then
+    begin
+      InstalarGuardaDocumento(FCabeceraDocumento);
+      for i := 0 to High(FDetallesDocumento) do
+        if FDetallesDocumento[i].Datos is TUniQuery then
+          InstalarGuardaDocumento(FDetallesDocumento[i]);
+      FGuardasDocumentoInstaladas := True;
+    end;
   end;
 end;
 
 procedure TdmBase.AbrirDetalles;
 begin
   // Default: nada. Los Mtos con queries detalle/lookup override este metodo.
+end;
+
+procedure TdmBase.ConfigurarCabeceraDocumento(const ATabla, AClaves: string;
+  AReleerTrasGrabar: Boolean);
+begin
+  FCabeceraDocumento.Datos := unqryTablaG;
+  FCabeceraDocumento.Tabla := ATabla;
+  FCabeceraDocumento.Claves := AClaves.Split([';']);
+  FCabeceraDocumento.ReleerTrasGrabar := AReleerTrasGrabar;
+end;
+
+procedure TdmBase.ConfigurarDetalleDocumento(ADatos: TDataSet;
+  const ATabla, AClaves: string);
+var
+  Detalle: TRegistrosDocumento;
+begin
+  Detalle.Datos := ADatos;
+  Detalle.Tabla := ATabla;
+  Detalle.Claves := AClaves.Split([';']);
+  FDetallesDocumento := FDetallesDocumento + [Detalle];
+end;
+
+procedure TdmBase.InstalarGuardaDocumento(
+  var ARegistro: TRegistrosDocumento);
+begin
+  ARegistro.AntesGrabar := ARegistro.Datos.BeforePost;
+  ARegistro.DespuesGrabar := ARegistro.Datos.AfterPost;
+  ARegistro.ErrorGrabar := ARegistro.Datos.OnPostError;
+  ARegistro.Datos.BeforePost := AntesGrabarDocumento;
+  ARegistro.Datos.AfterPost := DespuesGrabarDocumento;
+  ARegistro.Datos.OnPostError := ErrorGrabarDocumento;
+end;
+
+function TdmBase.BuscarRegistroDocumento(
+  ADatos: TDataSet): PRegistrosDocumento;
+var
+  i: Integer;
+begin
+  if ADatos = unqryTablaG then
+    Result := @FCabeceraDocumento
+  else
+  begin
+    Result := nil;
+    for i := 0 to High(FDetallesDocumento) do
+      if FDetallesDocumento[i].Datos = ADatos then
+      begin
+        Result := @FDetallesDocumento[i];
+        Break;
+      end;
+  end;
+end;
+
+procedure TdmBase.AntesGrabarDocumento(ADatos: TDataSet);
+var
+  Registro: PRegistrosDocumento;
+  Conexion: TUniConnection;
+begin
+  Registro := BuscarRegistroDocumento(ADatos);
+  Conexion := unqryTablaG.Connection;
+  // La rejilla puede hacer Post por navegación, validación o salida del
+  // editor. El bloqueo debe abarcar también esas escrituras inmediatas.
+  if (ADatos.State = dsEdit) or Registro.ReleerTrasGrabar then
+    Registro.TransaccionPropia := not Conexion.InTransaction;
+  try
+    if Registro.TransaccionPropia then
+      Conexion.StartTransaction;
+    if ADatos.State = dsEdit then
+    begin
+      if ADatos <> unqryTablaG then
+        ComprobarRegistroDocumento(FCabeceraDocumento,
+          unqryTablaG.State = dsEdit, Registro.TransaccionPropia);
+      ComprobarRegistroDocumento(Registro^, True);
+    end;
+    if Assigned(Registro.AntesGrabar) then
+      Registro.AntesGrabar(ADatos);
+  except
+    if Registro.TransaccionPropia then
+    begin
+      Registro.TransaccionPropia := False;
+      if Conexion.InTransaction then
+        Conexion.Rollback;
+    end;
+    raise;
+  end;
+end;
+
+procedure TdmBase.DespuesGrabarDocumento(ADatos: TDataSet);
+var
+  Registro: PRegistrosDocumento;
+  Conexion: TUniConnection;
+  TransaccionPropia: Boolean;
+begin
+  Registro := BuscarRegistroDocumento(ADatos);
+  Conexion := unqryTablaG.Connection;
+  TransaccionPropia := Registro.TransaccionPropia;
+  Registro.TransaccionPropia := False;
+  try
+    if Assigned(Registro.DespuesGrabar) then
+      Registro.DespuesGrabar(ADatos);
+    // La siguiente edición debe partir de los valores que guardó el
+    // servidor, incluidos los que completan sus defaults y triggers.
+    // La fila sigue bloqueada por la escritura hasta confirmar.
+    if Registro.ReleerTrasGrabar and (ADatos.State = dsBrowse) then
+      unqryTablaG.RefreshRecord;
+    if TransaccionPropia then
+      Conexion.Commit;
+  except
+    if TransaccionPropia and Conexion.InTransaction then
+      Conexion.Rollback;
+    raise;
+  end;
+end;
+
+procedure TdmBase.ErrorGrabarDocumento(ADatos: TDataSet;
+  E: EDatabaseError; var Accion: TDataAction);
+var
+  Registro: PRegistrosDocumento;
+begin
+  Registro := BuscarRegistroDocumento(ADatos);
+  try
+    try
+      if Assigned(Registro.ErrorGrabar) then
+        Registro.ErrorGrabar(ADatos, E, Accion);
+    except
+      Accion := daFail;
+      raise;
+    end;
+  finally
+    if Registro.TransaccionPropia and (Accion <> daRetry) then
+    begin
+      Registro.TransaccionPropia := False;
+      if unqryTablaG.Connection.InTransaction then
+        unqryTablaG.Connection.Rollback;
+    end;
+  end;
+end;
+
+procedure TdmBase.ComprobarRegistroDocumento(
+  const ARegistro: TRegistrosDocumento; AUsarOriginal, AComparar: Boolean);
+var
+  Consulta: TUniQuery;
+  Campo, CampoLeido: TField;
+  Clave, Parametro: string;
+  Original, Actual: Variant;
+  i: Integer;
+
+  function ValorLeido(ACampo: TField): Variant;
+  begin
+    if AUsarOriginal then
+      Result := ACampo.OldValue
+    else
+      Result := ACampo.Value;
+  end;
+
+begin
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := unqryTablaG.Connection;
+    Consulta.ReadOnly := True;
+    Consulta.SQL.Add('SELECT * FROM ' + ARegistro.Tabla + ' WHERE');
+    for i := 0 to High(ARegistro.Claves) do
+    begin
+      if i > 0 then
+        Consulta.SQL.Add('AND');
+      Clave := ARegistro.Claves[i];
+      Parametro := 'CLAVE' + IntToStr(i);
+      Consulta.SQL.Add(Clave + ' = :' + Parametro);
+    end;
+    Consulta.SQL.Add('FOR UPDATE');
+    for i := 0 to High(ARegistro.Claves) do
+      Consulta.ParamByName('CLAVE' + IntToStr(i)).Value :=
+        ValorLeido(ARegistro.Datos.FieldByName(ARegistro.Claves[i]));
+    Consulta.Open;
+    if Consulta.IsEmpty then
+      raise EValidacionBBDD.Create(SAvisoDocumentoModificado);
+    for Campo in Consulta.Fields do
+    begin
+      CampoLeido := ARegistro.Datos.FindField(Campo.FieldName);
+      if Assigned(CampoLeido) and (CampoLeido.FieldKind = fkData) and
+         (AComparar or StartsText('ESTADO_', Campo.FieldName)) and
+         not StartsText('CONTADOR_LINEAS_', Campo.FieldName) and
+         not (Campo.DataType in [ftBytes, ftVarBytes, ftBlob, ftGraphic]) then
+      begin
+        Original := ValorLeido(CampoLeido);
+        Actual := Campo.Value;
+        // La auditoría local conserva milisegundos aunque la columna
+        // de la base los descarte. Comparamos también los datos.
+        if SameText(Campo.FieldName, 'INSTANTE_MODIF') or
+           SameText(Campo.FieldName, 'INSTANTE_ALTA') then
+        begin
+          if not VarIsNull(Original) and not VarIsNull(Actual) then
+          begin
+            Original := RecodeMilliSecond(VarToDateTime(Original), 0);
+            Actual := RecodeMilliSecond(VarToDateTime(Actual), 0);
+          end;
+        end;
+        if not VarSameValue(Original, Actual) then
+          raise EValidacionBBDD.Create(SAvisoDocumentoModificado);
+      end;
+    end;
+  finally
+    Consulta.Free;
+  end;
+end;
+
+procedure TdmBase.ComprobarCambiosConcurrentes;
+var
+  Detalle: TRegistrosDocumento;
+begin
+  if Assigned(FCabeceraDocumento.Datos) and unqryTablaG.Active and
+     not unqryTablaG.IsEmpty and (unqryTablaG.State <> dsInsert) then
+  begin
+    // La cabecera serializa los guardados del mismo documento. Los
+    // bloqueos se mantienen hasta el commit o rollback del guardado.
+    ComprobarRegistroDocumento(FCabeceraDocumento,
+      unqryTablaG.State = dsEdit);
+    for Detalle in FDetallesDocumento do
+      if Detalle.Datos.Active then
+      begin
+        if Detalle.Datos.State = dsEdit then
+          ComprobarRegistroDocumento(Detalle, True);
+        if (Detalle.Datos is TClientDataSet) and
+           (TClientDataSet(Detalle.Datos).ChangeCount > 0) then
+          ComprobarCambiosDiferidosDocumento(Detalle.Datos);
+      end;
+  end;
+end;
+
+procedure TdmBase.ComprobarCambiosDiferidosDocumento(ADatos: TDataSet);
+var
+  DetalleOriginal: TRegistrosDocumento;
+  Cambios: TClientDataSet;
+begin
+  ComprobarRegistroDocumento(FCabeceraDocumento,
+    unqryTablaG.State = dsEdit, False);
+  DetalleOriginal := BuscarRegistroDocumento(ADatos)^;
+  Cambios := TClientDataSet.Create(nil);
+  try
+    Cambios.CloneCursor(TClientDataSet(ADatos), True);
+    Cambios.StatusFilter := [usModified, usDeleted];
+    DetalleOriginal.Datos := Cambios;
+    Cambios.First;
+    while not Cambios.Eof do
+    begin
+      ComprobarRegistroDocumento(DetalleOriginal, True);
+      Cambios.Next;
+    end;
+  finally
+    Cambios.Free;
+  end;
+end;
+
+procedure TdmBase.CancelarCambiosDiferidosDocumento;
+var
+  Detalle: TRegistrosDocumento;
+begin
+  for Detalle in FDetallesDocumento do
+    if Detalle.Datos.Active and (Detalle.Datos is TClientDataSet) and
+       (TClientDataSet(Detalle.Datos).ChangeCount > 0) then
+      TClientDataSet(Detalle.Datos).CancelUpdates;
+end;
+
+procedure TdmBase.RefrescarDetallesNoEnlazados;
+begin
+end;
+
+procedure TdmBase.RefrescarTablaPrincipal;
+var
+  Conexion: TUniConnection;
+  Detalles: TArray<TUniQuery>;
+  Consulta: TUniQuery;
+  TransaccionPropia: Boolean;
+  i: Integer;
+begin
+  if not Assigned(FCabeceraDocumento.Datos) then
+    unqryTablaG.Refresh
+  else
+  begin
+    Conexion := unqryTablaG.Connection;
+    TransaccionPropia := not Conexion.InTransaction;
+    if TransaccionPropia then
+      Conexion.StartTransaction(ilRepeatableRead);
+    try
+      for i := 0 to ComponentCount - 1 do
+        if Components[i] is TUniQuery then
+        begin
+          Consulta := TUniQuery(Components[i]);
+          if Assigned(Consulta.MasterSource) and
+             (Consulta.MasterSource.DataSet = unqryTablaG) and
+             (Consulta.Active or
+              Assigned(BuscarRegistroDocumento(Consulta))) then
+            Detalles := Detalles + [Consulta];
+        end;
+      for Consulta in Detalles do
+        Consulta.DisableControls;
+      try
+        for Consulta in Detalles do
+          Consulta.Close;
+        unqryTablaG.Refresh;
+        for Consulta in Detalles do
+          Consulta.Open;
+        RefrescarDetallesNoEnlazados;
+      finally
+        for Consulta in Detalles do
+          Consulta.EnableControls;
+      end;
+      if TransaccionPropia then
+        Conexion.Commit;
+    except
+      if TransaccionPropia and Conexion.InTransaction then
+        Conexion.Rollback;
+      raise;
+    end;
+  end;
 end;
 
 procedure TdmBase.ReactivarControlesTrasAbrir;

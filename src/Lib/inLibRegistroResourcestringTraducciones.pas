@@ -13348,6 +13348,12 @@ begin
       SErrorEmpleadoCajaNoEncontrado);
   ARegistrar(
     'inLibMsgCaja.' +
+    'SErrorEmpleadoVentaCajaNoIndicado',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.
+      SErrorEmpleadoVentaCajaNoIndicado);
+  ARegistrar(
+    'inLibMsgCaja.' +
     'SErrorSolicitudesTraspasoPendientesNoEncontradas',
     'src/Lib/inLibMsgCaja.pas',
     @inLibMsgCaja.
@@ -24504,6 +24510,8 @@ begin
     'src/Lib/inLibMsgComun.pas', @inLibMsgComun.SAvisoSerieOcupada);
   ARegistrar('inLibMsgComun.SAvisoDatosOcupados',
     'src/Lib/inLibMsgComun.pas', @inLibMsgComun.SAvisoDatosOcupados);
+  ARegistrar('inLibMsgComun.SAvisoDocumentoModificado',
+    'src/Lib/inLibMsgComun.pas', @inLibMsgComun.SAvisoDocumentoModificado);
   ARegistrar('inLibMsgVentas.SConfirmarAvanceContadorDocumento',
     'src/Lib/inLibMsgVentas.pas',
     @inLibMsgVentas.SConfirmarAvanceContadorDocumento);

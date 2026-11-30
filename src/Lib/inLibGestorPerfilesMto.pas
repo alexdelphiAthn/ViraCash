@@ -37,6 +37,7 @@ type
   ) of object;
 
   TBorrarGuiasPerfilMto = procedure of object;
+  TClaveAspectoPerfilMto = function: string of object;
 
   TGestorPerfilesMto = class
   private
@@ -52,12 +53,14 @@ type
     FRecogerParticulares: TRecogerPerfilesParticularesMto;
     FResetearGrid: TResetearGridPerfilMto;
     FBorrarGuias: TBorrarGuiasPerfilMto;
+    FObtenerClaveAspecto: TClaveAspectoPerfilMto;
     FPerfil: TProfileDicc;
     FUsuario: string;
     FGrupo: string;
     procedure AnadirPerfil(
       APerfiles: TPerfilList;
       const APermisos, ASubclave, AValor: string);
+    function ClaveAspecto: string;
     function NombreTablaOrigen: string;
     function DebeAplicarDisenoGuardado(
       AVista: TcxCustomGridTableView): Boolean;
@@ -76,7 +79,8 @@ type
       ASolicitarDestino: TSolicitarDestinoPerfilMto;
       ARecogerParticulares: TRecogerPerfilesParticularesMto;
       AResetearGrid: TResetearGridPerfilMto;
-      ABorrarGuias: TBorrarGuiasPerfilMto);
+      ABorrarGuias: TBorrarGuiasPerfilMto;
+      AObtenerClaveAspecto: TClaveAspectoPerfilMto = nil);
     destructor Destroy; override;
     procedure AsignarPersistencia(
       const APersistencia: IPersistenciaPerfilesMto);
@@ -94,7 +98,7 @@ type
     procedure ConstruirPerfilesLayout(
       const APermisos: string;
       APerfiles: TPerfilList);
-    procedure GrabarLayout(const ADescripcion: string);
+    function GrabarLayout(const ADescripcion: string): Boolean;
     procedure ResetearLayout(const ADescripcion: string);
     procedure AbrirPerfiles(
       AVisible: Boolean;
@@ -124,7 +128,8 @@ constructor TGestorPerfilesMto.Create(
   ASolicitarDestino: TSolicitarDestinoPerfilMto;
   ARecogerParticulares: TRecogerPerfilesParticularesMto;
   AResetearGrid: TResetearGridPerfilMto;
-  ABorrarGuias: TBorrarGuiasPerfilMto);
+  ABorrarGuias: TBorrarGuiasPerfilMto;
+  AObtenerClaveAspecto: TClaveAspectoPerfilMto);
 begin
   inherited Create;
   FFormulario := AFormulario;
@@ -139,6 +144,7 @@ begin
   FRecogerParticulares := ARecogerParticulares;
   FResetearGrid := AResetearGrid;
   FBorrarGuias := ABorrarGuias;
+  FObtenerClaveAspecto := AObtenerClaveAspecto;
   FPerfil := nil;
   FUsuario := '';
 end;
@@ -160,6 +166,14 @@ begin
   FPersistencia := APersistencia;
 end;
 
+function TGestorPerfilesMto.ClaveAspecto: string;
+begin
+  if Assigned(FObtenerClaveAspecto) then
+    Result := FObtenerClaveAspecto()
+  else
+    Result := FFormulario.Name;
+end;
+
 procedure TGestorPerfilesMto.CargarPerfil(
   const AUsuario, AGrupo: string);
 begin
@@ -169,7 +183,7 @@ begin
   FUsuario := AUsuario;
   FGrupo := AGrupo;
   FServicioLectura.CargarPerfilFormulario(
-    FFormulario.Name, AUsuario, AGrupo, FPerfil);
+    ClaveAspecto, AUsuario, AGrupo, FPerfil);
   if not Assigned(FPerfil) then
     FPerfil := TProfileDicc.Create;
 end;
@@ -224,7 +238,7 @@ begin
     if (not Result) and Assigned(FRegistroLog) then
       FRegistroLog.RegistrarAviso(Format(
         'Perfil de %s.%s sin columnas guardadas: se conserva el diseño',
-        [FFormulario.Name, AVista.Name]));
+        [ClaveAspecto, AVista.Name]));
   end;
 end;
 
@@ -274,7 +288,7 @@ begin
         begin
           PonerAnchosTitulos(
             oGrid,
-            FFormulario.Name,
+            ClaveAspecto,
             FPerfil,
             FConfiguracionCampos,
             FRegistroLog);
@@ -304,22 +318,22 @@ begin
   if not Assigned(FServicioEscritura) then
     raise Exception.Create(SErrorServicioPerfilesUsuarioNoConfigurado);
   FServicioEscritura.GrabarPerfil(
-    AUsuarioGrupo, FFormulario.Name,
+    AUsuarioGrupo, ClaveAspecto,
     'oRenameComponents', 'False');
   FServicioEscritura.GrabarPerfil(
-    AUsuarioGrupo, FFormulario.Name,
+    AUsuarioGrupo, ClaveAspecto,
     'oCreateItems', 'False');
   FServicioEscritura.GrabarPerfil(
-    AUsuarioGrupo, FFormulario.Name,
+    AUsuarioGrupo, ClaveAspecto,
     'oBusqGlobal', 'Grid');
   FServicioEscritura.GrabarPerfil(
-    AUsuarioGrupo, FFormulario.Name,
+    AUsuarioGrupo, ClaveAspecto,
     'oApplyWidth', 'True');
   FServicioEscritura.GrabarPerfil(
-    AUsuarioGrupo, FFormulario.Name,
+    AUsuarioGrupo, ClaveAspecto,
     'oMostrarPerfil', 'False');
   FServicioEscritura.GrabarPerfil(
-    AUsuarioGrupo, FFormulario.Name,
+    AUsuarioGrupo, ClaveAspecto,
     'oGetSQLFromDB', 'False');
 end;
 
@@ -340,7 +354,7 @@ begin
       oGrid := TcxCustomGridTableView(
         FFormulario.Components[i]);
       GetSettingsColumn(
-        oGrid, FFormulario.Name, FFormulario.Owner,
+        oGrid, ClaveAspecto, FFormulario.Owner,
         FServicioEscritura);
     end;
   end;
@@ -353,7 +367,7 @@ var
   oItem: TPerfilItem;
 begin
   oItem.UserGroup := APermisos;
-  oItem.KeyPerfil := FFormulario.Name;
+  oItem.KeyPerfil := ClaveAspecto;
   oItem.SubKey := ASubclave;
   oItem.Value := AValor;
   APerfiles.Add(oItem);
@@ -397,7 +411,7 @@ begin
         oGrid.Name + '__oCreateItems',
         Valor(oGrid.Name + '__oCreateItems', 'False'));
       CollectSettingsColumnProfile(
-        oGrid, FFormulario.Name, APermisos,
+        oGrid, ClaveAspecto, APermisos,
         FServicioEscritura, APerfiles, FRegistroLog);
     end;
   end;
@@ -472,12 +486,13 @@ begin
   end;
 end;
 
-procedure TGestorPerfilesMto.GrabarLayout(
-  const ADescripcion: string);
+function TGestorPerfilesMto.GrabarLayout(
+  const ADescripcion: string): Boolean;
 var
   sPermisos: string;
   oPerfiles: TPerfilList;
 begin
+  Result := False;
   if Assigned(FSolicitarDestino) and
      FSolicitarDestino(
        ADescripcion, False, sPermisos) then
@@ -495,12 +510,13 @@ begin
         procedure
         begin
           FServicioEscritura.EliminarPerfil(
-            sPermisos, FFormulario.Name);
+            sPermisos, ClaveAspecto);
           ConstruirPerfilesLayout(sPermisos, oPerfiles);
           FServicioEscritura.GrabarPerfiles(oPerfiles);
         end);
       if FUsuario <> '' then
         CargarPerfil(FUsuario, FGrupo);
+      Result := True;
     finally
       FreeAndNil(oPerfiles);
       Screen.Cursor := crDefault;
@@ -525,7 +541,7 @@ begin
     // el servicio evita depender del data module (los buscadores externos
     // no tienen uno) y resincroniza la cache despues del borrado.
     FServicioEscritura.EliminarPerfil(
-      sPermisos, FFormulario.Name);
+      sPermisos, ClaveAspecto);
     if Assigned(FBorrarGuias) then
       FBorrarGuias;
   end;
@@ -541,7 +557,7 @@ begin
       raise Exception.Create(
         SErrorPersistenciaPerfilesNoConfigurada);
     FPersistencia.AbrirPerfiles(
-      FFormulario.Name, ANombreDataModule);
+      ClaveAspecto, ANombreDataModule);
   end;
 end;
 
@@ -578,7 +594,7 @@ begin
         else
           rValor.sValue := 'False';
         FServicioEscritura.GrabarPerfil(
-          FUsuario, FFormulario.Name, sSubclave, rValor.sValue);
+          FUsuario, ClaveAspecto, sSubclave, rValor.sValue);
         FPerfil.AddOrSetValue(sSubclave, rValor);
       end;
     end;

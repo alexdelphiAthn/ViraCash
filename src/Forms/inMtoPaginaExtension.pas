@@ -9,6 +9,20 @@ uses
   UniDataPaginasExtension;
 
 type
+  TRegistroExtension = class(TComponent)
+  private
+    FDatos: TDataSet;
+    FBloqueado: string;
+  public
+    constructor Crear(AOwner: TComponent; ADatos: TDataSet;
+      const ABloqueado: string = '');
+  published
+    function Campo(const Nombre: string): Variant;
+    function Texto(const Nombre: string): string;
+    function TieneCampo(const Nombre: string): Boolean;
+    procedure Asignar(const Nombre: string; const Valor: Variant);
+  end;
+
   TPestanaVinculada = class(TcxTabSheet)
   private
     FEnlace: TDataLink;
@@ -104,19 +118,13 @@ uses
   inMtoFrmBase, inLibMensajesVcl, Vcl.ScripterInit, atScript, atPascal, inMtoProyectoConsultoria,
   System.Hash, cxEdit, inLibGenBusq, inMtoGenSearch, inLibErroresBBDD;
 
-type
-  {$M+}
-  TRegistroExtension = class
-  private
-    FDatos: TDataSet;
-    FBloqueado: string;
-  published
-    function Campo(const Nombre: string): Variant;
-    function Texto(const Nombre: string): string;
-    function TieneCampo(const Nombre: string): Boolean;
-    procedure Asignar(const Nombre: string; const Valor: Variant);
-  end;
-  {$M-}
+constructor TRegistroExtension.Crear(AOwner: TComponent; ADatos: TDataSet;
+  const ABloqueado: string);
+begin
+  inherited Create(AOwner);
+  FDatos := ADatos;
+  FBloqueado := ABloqueado;
+end;
 
 function TRegistroExtension.Campo(const Nombre: string): Variant;
 begin
@@ -152,13 +160,11 @@ begin
   begin
     Motor := TatPascalScripter.Create(nil);
     Archivos := nil;
-    Registro := TRegistroExtension.Create;
+    Registro := TRegistroExtension.Crear(nil, Datos, Bloqueado);
     try
       if Proyecto <> '' then
         Archivos := TJSONObject.ParseJSONValue(Proyecto) as TJSONObject;
       TTextosProyecto.Crear(Motor, Archivos);
-      Registro.FDatos := Datos;
-      Registro.FBloqueado := Bloqueado;
       Motor.LibOptions.UseScriptFiles := False;
       Motor.DefineClassByRTTI(TRegistroExtension, '', [mvPublished]);
       Motor.AddObject('Registro',Registro);

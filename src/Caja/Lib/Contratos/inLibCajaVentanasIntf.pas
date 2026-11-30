@@ -284,17 +284,30 @@ end;
 
 function PuedenCerrarOperacionesCaja: Boolean;
 var
-  i: Integer;
-  oOperacion: IOperacionCaja;
+  I, IndiceActual: Integer;
+  Formularios: TArray<TForm>;
+  Operacion: IOperacionCaja;
 begin
+  // Un diálogo modal puede cambiar el orden de Screen.Forms y procesar
+  // liberaciones pendientes. Recorrer el orden inicial y verificar cada forma.
+  SetLength(Formularios, Screen.FormCount);
+  for I := 0 to High(Formularios) do
+    Formularios[I] := Screen.Forms[I];
   Result := True;
-  i := Screen.FormCount - 1;
-  while (i >= 0) and Result do
+  I := High(Formularios);
+  while (I >= 0) and Result do
   begin
-    if Supports(Screen.Forms[i], IOperacionCaja, oOperacion) and
-       not oOperacion.IntentarCerrar then
-      Result := False;
-    Dec(i);
+    IndiceActual := 0;
+    while (IndiceActual < Screen.FormCount) and
+          (Screen.Forms[IndiceActual] <> Formularios[I]) do
+      Inc(IndiceActual);
+    if (IndiceActual < Screen.FormCount) and
+       Supports(Screen.Forms[IndiceActual], IOperacionCaja, Operacion) then
+    begin
+      Result := Operacion.IntentarCerrar;
+      Operacion := nil;
+    end;
+    Dec(I);
   end;
 end;
 

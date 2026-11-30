@@ -478,6 +478,7 @@ type
     procedure actSalirExecute(Sender: TObject);
     procedure actEliminarLineaExecute(Sender: TObject);
     procedure FormClose(Sender: TObject; var Action: TCloseAction);
+    procedure FormShortCut(var Msg: TWMKey; var Handled: Boolean);
     procedure tvArticuloPropertiesChange(Sender: TObject);
     procedure cxGrid1DBTableView1Editing(Sender: TcxCustomGridTableView;
       AItem: TcxCustomGridTableItem; var AAllow: Boolean);
@@ -546,6 +547,7 @@ type
     FEditorLineas: TEditorLineasCajaVcl;
     FPresentacion: TVentanaOperacionCajaVcl;
     FSubsanacion: TModoSubsanacionCajaVcl;
+    FCierreSolicitado: Boolean;
     FBusquedaArticuloVacioPendiente: Boolean;
     FOperacionSubsanacion: TOperacionSubsanacionCaja;
     FServicioSubsanacion: IServicioSubsanacionCaja;
@@ -598,6 +600,7 @@ type
     function EsClienteVariosVenta(const ACodigoCliente: string): Boolean;
     procedure WMCancelarLinea(var Msg: TMessage); message WM_CANCELAR_LINEA;
     procedure ActualizarLabelTotal(Sender: TObject; NuevoTotal: Currency);
+    function ValidarEmpleadoParaCobro: Boolean;
     procedure ProcesarResultadoCierre(
       const AResultado: TResultadoCierreVenta;
       AEnviarEmail: Boolean;
@@ -1277,6 +1280,7 @@ begin
     AFormulario.FLecturas.RepositorioFacturas;
   Result.Cabecera := AFormulario.DatosCaja.cdsCabecera;
   Result.Lineas := AFormulario.DatosCaja.cdsLineas;
+  Result.ValidarEmpleado := AFormulario.ValidarEmpleadoParaCobro;
   Result.ExigirOrigenDevolucion := AFormulario.ParametrosCaja.GetBool(
     PARAMETRO_CAJA_EXIGIR_ORIGEN_DEVOLUCION, False);
   if Assigned(AFormulario.FLotesCaja) and
@@ -4561,9 +4565,8 @@ begin
       (Trim(sCodigo) <> '') and
       FDependencias.RepositorioConsultas.BuscarEmpleado(
         Trim(sCodigo), Empleado);
-    // FZ-ISSUE-785: vacío no es un error; la lectura de artículos ya exige
-    // el vendedor. El aviso se repetía en bucle cada vez que otra ventana
-    // (el presupuesto que envía a caja) se llevaba el foco.
+    // Se permite dejarlo vacío al perder el foco (FZ-ISSUE-785).
+    // La venta lo exige al cobrar.
     if Trim(sCodigo) = '' then
     begin
       Error := False;
@@ -4803,6 +4806,26 @@ begin
       FreeAndNil(oFormulario);
       raise;
     end;
+  end;
+end;
+
+function TfrmMtoOpeCaja.ValidarEmpleadoParaCobro: Boolean;
+var
+  Codigo: string;
+  Cajero: TField;
+begin
+  Codigo := Trim(btnCodigoEmpleado.Text);
+  Cajero := DatosCaja.cdsCabecera.FieldByName('CODIGO_CAJERO_FAC');
+  if (Codigo <> '') and not SameText(Codigo, Trim(Cajero.AsString)) then
+    btnCodigoEmpleado.ValidateEdit(True);
+
+  Result := (Codigo <> '') and SameText(Codigo, Trim(Cajero.AsString));
+  if not Result then
+  begin
+    if Codigo = '' then
+      ShowMessage_fza(SErrorEmpleadoVentaCajaNoIndicado);
+    if btnCodigoEmpleado.CanFocus then
+      btnCodigoEmpleado.SetFocus;
   end;
 end;
 
@@ -5324,10 +5347,8 @@ begin
   end;
   if Found then
   begin
-    TargetForm.Show;
+    TargetForm.FPresentacion.MostrarConGeometriaDe(Self);
     TargetForm.BringToFront;
-    if TargetForm.WindowState = wsMinimized then
-      TargetForm.WindowState := wsNormal;
   end
   else
   begin
@@ -5340,7 +5361,7 @@ begin
                                Self.FCodigoAlmacen,
                                Self.FCodigoCaja,
                                Self.FFecha);
-    TargetForm.Show;
+    TargetForm.FPresentacion.MostrarConGeometriaDe(Self);
   end;
   Self.Hide;
 end;
@@ -5350,6 +5371,7 @@ begin
   // FZ-ISSUE-352: una venta de la app cargada sin grabar vuelve a la
   // bandeja para que otra caja (o esta, al reabrir) la pueda cobrar.
   LiberarVentaAppCargada;
+  FCierreSolicitado := True;
   Action := caFree;
   // Se restaura el menu despues de que VCL oculte esta ventana.
   if Assigned(PopupParent) and PopupParent.HandleAllocated and
@@ -5729,6 +5751,15 @@ begin
   end;
 end;
 
+procedure TfrmMtoOpeCaja.FormShortCut(var Msg: TWMKey; var Handled: Boolean);
+begin
+  if (Msg.CharCode = VK_F8) and (KeyDataToShiftState(Msg.KeyData) = []) then
+  begin
+    Handled := True;
+    actEliminarLinea.Execute;
+  end;
+end;
+
 procedure TfrmMtoOpeCaja.FormKeyDown(Sender: TObject; var Key: Word;
   Shift: TShiftState);
 begin
@@ -5743,7 +5774,10 @@ begin
   // lectura por velocidad (consume el VK_RETURN si era una rafaga del lector).
   FEntrada.Lector.KeyDown(Key, Shift);
   if (Key = VK_F5) then
+  begin
+    Key := 0;
     btnF5.Click;
+  end;
   if (Key = VK_F6) and (Shift = []) then
   begin
     btnF6.Click;
@@ -5893,12 +5927,12 @@ var
 begin
   oEstado := Default(TEstadoSalidaTpv);
   oEstado.EsSubsanacion := Assigned(FSubsanacion);
-  oEstado.EnDestruccion := csDestroying in ComponentState;
+  oEstado.EnDestruccion := FCierreSolicitado or
+    (csDestroying in ComponentState);
   oEstado.EsVisible := Visible;
   if not oEstado.EsSubsanacion and not oEstado.EnDestruccion then
   begin
-    oEstado.HayLineas := DatosCaja.cdsLineas.Active and
-      not DatosCaja.cdsLineas.IsEmpty;
+    oEstado.HayLineas := not VentaCajaSinContenido(DatosCaja.cdsLineas);
   end;
   oInteraccion.CerrarSubsanacion := CerrarSubsanacion;
   oInteraccion.Mostrar :=
@@ -5909,10 +5943,19 @@ begin
     end;
   oInteraccion.ConfirmarAbandono :=
     function: Boolean
+    var
+      Propietario: TCustomForm;
     begin
-      Result := MessageDlg_fza(
+      Propietario := Self;
+      if not Visible then
+      begin
+        Propietario := Application.MainForm;
+        if Assigned(PopupParent) and PopupParent.Visible then
+          Propietario := PopupParent;
+      end;
+      Result := MessageDlg_fza(Propietario,
         Format(SPreguntaEliminarOperacionCajaPendiente, [Self.Tag]),
-        mtConfirmation, [mbYes, mbNo], 0) = mrYes;
+        mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes;
     end;
   oInteraccion.CancelarEdicion :=
     procedure

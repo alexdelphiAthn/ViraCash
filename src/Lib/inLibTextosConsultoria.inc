@@ -786,7 +786,164 @@
     (Original: 'Constants'; Espanol: 'Constantes'; Catalan: 'Constants'; Ingles: 'Constants'; Chino: '常量'),
     (Original: 'Variables'; Espanol: 'Variables'; Catalan: 'Variables'; Ingles: 'Variables'; Chino: '变量')
   );
-  TextosConsultoria: array[0..425] of TTextoIdioma = (
+  TextosConsultoria: array[0..464] of TTextoIdioma = (
+    (Original: 'Restaure el control obligatorio «%s» en Pantalla.';
+     Espanol: 'Restaure el control obligatorio «%s» en Pantalla.';
+     Catalan: 'Restaureu el control obligatori «%s» a Pantalla.';
+     Ingles: 'Restore the required “%s” control on the Screen form.';
+     Chino: '请在“界面”窗体中恢复必需控件“%s”。'),
+    (Original: 'Mostrar pestaña «%s»'; Espanol: 'Mostrar pestaña «%s»';
+     Catalan: 'Mostra la pestanya «%s»'; Ingles: 'Show the “%s” tab';
+     Chino: '显示“%s”选项卡'),
+    (Original: 'Diseñar pantalla…'; Espanol: 'Diseñar pantalla…';
+     Catalan: 'Dissenya la pantalla…'; Ingles: 'Design screen…';
+     Chino: '设计界面…'),
+    (Original: 'Edite los campos en Ficha.';
+     Espanol: 'Edite los campos en Ficha.';
+     Catalan: 'Editeu els camps al formulari Fitxa.';
+     Ingles: 'Edit the fields on the Record form.';
+     Chino: '请在“记录”窗体中编辑字段。'),
+    (Original: 'Elija un origen y la presentación Mantenimiento completo.';
+     Espanol: 'Elija un origen y la presentación Mantenimiento completo.';
+     Catalan: 'Trieu un origen i la presentació Manteniment complet.';
+     Ingles: 'Choose a data source and the Full maintenance layout.';
+     Chino: '请选择数据源和“完整维护”布局。'),
+    (Original: 'Editar columnas…'; Espanol: 'Editar columnas…';
+     Catalan: 'Edita les columnes…'; Ingles: 'Edit columns…';
+     Chino: '编辑列…'),
+    (Original: 'Editar en el inspector'; Espanol: 'Editar en el inspector';
+     Catalan: 'Edita a l’inspector'; Ingles: 'Edit in Object Inspector';
+     Chino: '在对象检查器中编辑'),
+    (Original: 'Pantalla propia…';
+     Espanol: 'Pantalla propia…';
+     Catalan: 'Pantalla pròpia…';
+     Ingles: 'Standalone screen…';
+     Chino: '独立界面…'),
+    (Original: 'Nombre del mantenimiento';
+     Espanol: 'Nombre del mantenimiento';
+     Catalan: 'Nom de la pantalla de manteniment';
+     Ingles: 'Maintenance screen name';
+     Chino: '维护界面名称'),
+    (Original: 'Atajo de apertura';
+     Espanol: 'Atajo de apertura';
+     Catalan: 'Drecera per obrir la pantalla';
+     Ingles: 'Shortcut to open the screen';
+     Chino: '打开界面的快捷键'),
+    (Original: 'Menú existente';
+     Espanol: 'Menú existente';
+     Catalan: 'Menú existent';
+     Ingles: 'Existing menu';
+     Chino: '现有菜单'),
+    (Original: 'Consultoría por defecto';
+     Espanol: 'Consultoría por defecto';
+     Catalan: 'Consultoria per defecte';
+     Ingles: 'Consulting menu by default';
+     Chino: '默认使用顾问菜单'),
+    (Original: 'Nombre del menú nuevo';
+     Espanol: 'Nombre del menú nuevo';
+     Catalan: 'Nom del menú nou';
+     Ingles: 'New menu name';
+     Chino: '新菜单名称'),
+    (Original: 'Posición en el menú (0 al final)';
+     Espanol: 'Posición en el menú (0 al final)';
+     Catalan: 'Posició al menú (0 per posar-la al final)';
+     Ingles: 'Menu position (0 to append)';
+     Chino: '菜单位置（0 表示末尾）'),
+    (Original: 'Icono del menú';
+     Espanol: 'Icono del menú';
+     Catalan: 'Icona del menú';
+     Ingles: 'Menu icon';
+     Chino: '菜单图标'),
+    (Original: 'Sin icono';
+     Espanol: 'Sin icono';
+     Catalan: 'Sense icona';
+     Ingles: 'No icon';
+     Chino: '无图标'),
+    (Original: 'Indique un atajo válido, por ejemplo %s.';
+     Espanol: 'Indique un atajo válido, por ejemplo %s.';
+     Catalan: 'Introduïu una drecera vàlida, com ara %s.';
+     Ingles: 'Enter a valid shortcut such as %s.';
+     Chino: '请输入有效的快捷键，例如 %s。'),
+    (Original: 'Elija un menú existente o escriba el nombre de uno nuevo.';
+     Espanol: 'Elija un menú existente o escriba el nombre de uno nuevo.';
+     Catalan: 'Trieu un menú existent o escriviu el nom d’un de nou.';
+     Ingles: 'Choose an existing menu or enter a new menu name.';
+     Chino: '请选择现有菜单或输入新菜单的名称。'),
+    (Original: 'La pantalla propia requiere la presentación Mantenimiento completo.';
+     Espanol: 'La pantalla propia requiere la presentación Mantenimiento completo.';
+     Catalan: 'La pantalla pròpia requereix la presentació Manteniment complet.';
+     Ingles: 'A standalone screen requires the Full maintenance presentation.';
+     Chino: '独立界面需要使用“完整维护”显示方式。'),
+    (Original: 'Quitar acción';
+     Espanol: 'Quitar acción';
+     Catalan: 'Elimina l’acció';
+     Ingles: 'Remove action';
+     Chino: '移除操作'),
+    (Original: 'Hay varios destinos llamados «%s».';
+     Espanol: 'Hay varios destinos llamados «%s».';
+     Catalan: 'Hi ha més d’una destinació amb el nom «%s».';
+     Ingles: 'More than one destination is named “%s”.';
+     Chino: '有多个目标名为“%s”。'),
+    (Original: 'El mantenimiento de destino tiene cambios pendientes.';
+     Espanol: 'El mantenimiento de destino tiene cambios pendientes.';
+     Catalan: 'La pantalla de destinació té canvis pendents.';
+     Ingles: 'The destination has unsaved changes.';
+     Chino: '目标维护界面有尚未保存的更改。'),
+    (Original: 'No se encuentra el registro «%s» en «%s».';
+     Espanol: 'No se encuentra el registro «%s» en «%s».';
+     Catalan: 'No s’ha trobat el registre «%s» a «%s».';
+     Ingles: 'Record “%s” was not found in “%s”.';
+     Chino: '在“%s”中找不到记录“%s”。'),
+    (Original: 'Falta el permiso para abrir «%s».';
+     Espanol: 'Falta el permiso para abrir «%s».';
+     Catalan: 'Cal permís per obrir «%s».';
+     Ingles: 'You need permission to open “%s”.';
+     Chino: '您没有打开“%s”的权限。'),
+    (Original: 'No existe el mantenimiento «%s».';
+     Espanol: 'No existe el mantenimiento «%s».';
+     Catalan: 'No existeix cap pantalla de manteniment amb el nom «%s».';
+     Ingles: 'There is no maintenance screen named “%s”.';
+     Chino: '没有名为“%s”的维护界面。'),
+    (Original: 'El atajo %s de «%s» ya está en uso.';
+     Espanol: 'El atajo %s de «%s» ya está en uso.';
+     Catalan: 'La drecera %s de «%s» ja es fa servir.';
+     Ingles: 'The %s shortcut for “%s” is already in use.';
+     Chino: '“%s”（操作“%s”）快捷键已被占用。'),
+    (Original: 'Añadir acción de script';
+     Espanol: 'Añadir acción de script';
+     Catalan: 'Afegeix una acció de script';
+     Ingles: 'Add script action';
+     Chino: '添加脚本操作'),
+    (Original: 'Añadir acción para ir a mantenimiento';
+     Espanol: 'Añadir acción para ir a mantenimiento';
+     Catalan: 'Afegeix una acció per obrir una pantalla';
+     Ingles: 'Add action to open a maintenance screen';
+     Chino: '添加跳转维护界面的操作'),
+    (Original: 'Ir a mantenimiento';
+     Espanol: 'Ir a mantenimiento';
+     Catalan: 'Ves a la pantalla de manteniment';
+     Ingles: 'Go to maintenance screen';
+     Chino: '前往维护界面'),
+    (Original: 'Mantenimiento destino';
+     Espanol: 'Mantenimiento destino';
+     Catalan: 'Pantalla de destinació';
+     Ingles: 'Destination maintenance screen';
+     Chino: '目标维护界面'),
+    (Original: 'Campo que contiene la clave';
+     Espanol: 'Campo que contiene la clave';
+     Catalan: 'Camp que conté la clau';
+     Ingles: 'Field containing the record key';
+     Chino: '记录键所在字段'),
+    (Original: 'Sin clave';
+     Espanol: 'Sin clave';
+     Catalan: 'Sense clau';
+     Ingles: 'No record key';
+     Chino: '不指定记录键'),
+    (Original: 'Ejecutar %s';
+     Espanol: 'Ejecutar %s';
+     Catalan: 'Executa %s';
+     Ingles: 'Run %s';
+     Chino: '执行 %s'),
     (Original: 'Datos y publicación'; Espanol: 'Datos y publicación';
      Catalan: 'Dades i publicació'; Ingles: 'Data and publishing';
      Chino: '数据与发布'),
@@ -1069,6 +1226,30 @@
     (Original: '¿Despublicar los siguientes elementos?'; Espanol: '¿Despublicar los siguientes elementos?';
      Catalan: 'Voleu retirar la publicació dels elements següents?'; Ingles: 'Unpublish the following items?';
      Chino: '取消发布下列项目项吗？'),
+    (Original: 'La publicación ha cambiado. Cancele la edición pendiente ' +
+       'y vuelva a abrir la pantalla.';
+     Espanol: 'La publicación ha cambiado. Cancele la edición pendiente ' +
+       'y vuelva a abrir la pantalla.';
+     Catalan: 'La publicació ha canviat. Cancel·leu l''edició pendent ' +
+       'i torneu a obrir la pantalla.';
+     Ingles: 'The publication has changed. Cancel the pending edit ' +
+       'and reopen the screen.';
+     Chino: '发布内容已更改。请取消待处理的编辑，然后重新打开界面。'),
+    (Original: 'La regla de color «%s» debe tener el formato valor=color.';
+     Espanol: 'La regla de color «%s» debe tener el formato valor=color.';
+     Catalan: 'La regla de color «%s» ha de tenir el format valor=color.';
+     Ingles: 'The color rule “%s” must use the format value=color.';
+     Chino: '颜色规则“%s”必须采用值=颜色的格式。'),
+    (Original: 'El color del valor «%s» está repetido.';
+     Espanol: 'El color del valor «%s» está repetido.';
+     Catalan: 'El color del valor «%s» està repetit.';
+     Ingles: 'The color for value “%s” is specified more than once.';
+     Chino: '值“%s”的颜色重复指定。'),
+    (Original: 'Aspecto de la pantalla guardado.';
+     Espanol: 'Aspecto de la pantalla guardado.';
+     Catalan: 'Aspecte de la pantalla desat.';
+     Ingles: 'Screen layout saved.';
+     Chino: '屏幕布局已保存。'),
     (Original: 'Publicación actualizada.'; Espanol: 'Publicación actualizada.';
      Catalan: 'Publicació actualitzada.'; Ingles: 'Publication updated.';
      Chino: '发布状态已更新。'),
@@ -1153,6 +1334,16 @@
     (Original: 'Falta el permiso de edición de la página.'; Espanol: 'Falta el permiso de edición de la página.';
      Catalan: 'Falta el permís d’edició de la pàgina.'; Ingles: 'Permission to edit the page is required.';
      Chino: '需要页面编辑权限。'),
+    (Original: 'Falta el permiso de alta de la página.';
+     Espanol: 'Falta el permiso de alta de la página.';
+     Catalan: 'Cal permís per crear registres en aquesta pàgina.';
+     Ingles: 'You need permission to add records on this page.';
+     Chino: '您没有在此页面新增记录的权限。'),
+    (Original: 'Falta el permiso de borrado de la página.';
+     Espanol: 'Falta el permiso de borrado de la página.';
+     Catalan: 'Cal permís per suprimir registres en aquesta pàgina.';
+     Ingles: 'You need permission to delete records on this page.';
+     Chino: '您没有在此页面删除记录的权限。'),
     (Original: 'Ha cambiado el enlace al registro principal.'; Espanol: 'Ha cambiado el enlace al registro principal.';
      Catalan: 'Ha canviat l’enllaç al registre principal.'; Ingles: 'The link to the parent record has changed.';
      Chino: '关联的主记录已更改。'),

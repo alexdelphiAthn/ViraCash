@@ -21,8 +21,9 @@ type
     tsDatos, tsPublicar: TcxTabSheet;
     btnPublicar, btnCerrar, btnMarcarTodo, btnDesmarcarTodo: TcxButton;
     btnRotulos, btnSubir, btnBajar, btnAncho, btnSelector: TcxButton;
-    btnDetalles: TcxButton;
+    btnDetalles, btnPantallaPropia: TcxButton;
     procedure EditarDetalles(Sender: TObject);
+    procedure EditarPantallaPropia(Sender: TObject);
     procedure CambiarClase(Sender: TObject);
     procedure EditarRotulos(Sender: TObject);
     procedure EditarAncho(Sender: TObject);
@@ -62,7 +63,8 @@ implementation
 uses
   System.SysUtils, System.StrUtils, System.JSON, Vcl.Dialogs, Vcl.Forms, inMtoGen, inMtoPaginaExtension, inMtoProyectoConsultoria,
   inLibRegistroPantallas, inLibIdiomaConsultoria, inMtoSelectorConsultoria,
-  inMtoDetallesConsultoria;
+  inMtoDetallesConsultoria, Vcl.Menus, System.UITypes, cxSpinEdit,
+  inLibMensajesVcl, inLibErroresBBDD, Winapi.Windows;
 
 {$R *.dfm}
 
@@ -93,6 +95,7 @@ begin
     F.FClaves := TStringList.Create;
     try
       TraducirDatosPublicacion(F);
+      F.btnPantallaPropia.Caption := TextoConsultoria('Pantalla propia…');
       F.Preparar;
       Result := F.ShowModal = mrOk;
       if Result then
@@ -271,6 +274,164 @@ begin
     (CodigoElegido(cmbTipo.ItemIndex, TiposOrigen) <> Procedimiento);
   if not cmbPresentacion.Enabled then
     cmbPresentacion.ItemIndex := 0;
+  btnPantallaPropia.Enabled := cmbPresentacion.Enabled or
+    FPagina.TienePantallaPropia;
+end;
+
+procedure TfrmDisenadorPaginas.EditarPantallaPropia(Sender: TObject);
+var
+  oVentana: TfrmBase;
+  oTitulo, oAtajo, oNuevo: TcxTextEdit;
+  oMenu, oIcono: TcxComboBox;
+  oPosicion: TcxSpinEdit;
+  oPadres, oIconos: TStringList;
+  oPrincipal: TMainMenu;
+  oOpcion: TMenuItem;
+  oBoton: TcxButton;
+  P: TPaginaExtension;
+  sAtajo: string;
+  bTerminado: Boolean;
+  i: Integer;
+
+  procedure Colocar(AControl: TWinControl; const ARotulo: string; AY: Integer);
+  var
+    oRotulo: TcxLabel;
+  begin
+    oRotulo := TcxLabel.Create(oVentana);
+    oRotulo.Parent := oVentana;
+    oRotulo.Caption := TextoConsultoria(ARotulo);
+    oRotulo.Left := oVentana.ScaleValue(12);
+    oRotulo.Top := oVentana.ScaleValue(AY);
+    AControl.Parent := oVentana;
+    AControl.SetBounds(oVentana.ScaleValue(12), oVentana.ScaleValue(AY + 22),
+      oVentana.ScaleValue(436), oVentana.ScaleValue(25));
+  end;
+
+  procedure AnadirIconos(AItem: TMenuItem);
+  var
+    j: Integer;
+  begin
+    if (AItem.ImageIndex >= 0) and (AItem.Name <> '') and
+       not StartsText('mnuConsPagina', AItem.Name) then
+    begin
+      oIconos.Add(AItem.Name);
+      oIcono.Properties.Items.Add(StripHotkey(AItem.Caption));
+    end;
+    for j := 0 to AItem.Count - 1 do
+      AnadirIconos(AItem.Items[j]);
+  end;
+
+  procedure ConfigurarBoton(AX: Integer; const ATitulo: string;
+    AResultado: TModalResult);
+  begin
+    oBoton := TcxButton.Create(oVentana);
+    oBoton.Parent := oVentana;
+    oBoton.SetBounds(oVentana.ScaleValue(AX), oVentana.ScaleValue(336),
+      oVentana.ScaleValue(103), oVentana.ScaleValue(30));
+    oBoton.Caption := TextoConsultoria(ATitulo);
+    oBoton.ModalResult := AResultado;
+    oBoton.Default := AResultado = mrOk;
+    oBoton.Cancel := AResultado = mrCancel;
+  end;
+
+begin
+  oVentana := TfrmBase.Create(Self);
+  oPadres := TStringList.Create;
+  oIconos := TStringList.Create;
+  try
+    oVentana.Caption := TextoConsultoria('Pantalla propia…');
+    oVentana.BorderStyle := bsDialog;
+    oVentana.Position := poScreenCenter;
+    oVentana.ClientWidth := oVentana.ScaleValue(460);
+    oVentana.ClientHeight := oVentana.ScaleValue(380);
+    oTitulo := TcxTextEdit.Create(oVentana);
+    Colocar(oTitulo, 'Nombre del mantenimiento', 8);
+    oTitulo.Properties.MaxLength := 100;
+    oTitulo.Text := FPagina.TituloPantalla;
+    oAtajo := TcxTextEdit.Create(oVentana);
+    Colocar(oAtajo, 'Atajo de apertura', 61);
+    oAtajo.Text := ShortCutToText(FPagina.AtajoPantalla);
+    oMenu := TcxComboBox.Create(oVentana);
+    Colocar(oMenu, 'Menú existente', 114);
+    oMenu.Properties.DropDownListStyle := lsFixedList;
+    oPadres.Add('');
+    oMenu.Properties.Items.Add(TextoConsultoria('Consultoría por defecto'));
+    oNuevo := TcxTextEdit.Create(oVentana);
+    Colocar(oNuevo, 'Nombre del menú nuevo', 167);
+    oNuevo.Properties.MaxLength := 53;
+    oNuevo.Text := FPagina.MenuNuevo;
+    oPosicion := TcxSpinEdit.Create(oVentana);
+    Colocar(oPosicion, 'Posición en el menú (0 al final)', 220);
+    oPosicion.Properties.MinValue := 0;
+    oPosicion.Properties.MaxValue := 1000;
+    oPosicion.Value := FPagina.PosicionMenu;
+    oIcono := TcxComboBox.Create(oVentana);
+    Colocar(oIcono, 'Icono del menú', 273);
+    oIcono.Properties.DropDownListStyle := lsFixedList;
+    oIconos.Add('');
+    oIcono.Properties.Items.Add(TextoConsultoria('Sin icono'));
+    if Assigned(Application.MainForm) then
+    begin
+      oPrincipal := Application.MainForm.Menu;
+      if Assigned(oPrincipal) then
+      begin
+        for i := 0 to oPrincipal.Items.Count - 1 do
+        begin
+          oOpcion := oPrincipal.Items[i];
+          if oOpcion.Name <> '' then
+          begin
+            oPadres.Add(oOpcion.Name);
+            oMenu.Properties.Items.Add(StripHotkey(oOpcion.Caption));
+          end;
+        end;
+        AnadirIconos(oPrincipal.Items);
+      end;
+    end;
+    oMenu.ItemIndex := oPadres.IndexOf(FPagina.MenuPadre);
+    if oMenu.ItemIndex < 0 then
+      oMenu.ItemIndex := 0;
+    oIcono.ItemIndex := oIconos.IndexOf(FPagina.IconoPantalla);
+    if oIcono.ItemIndex < 0 then
+      oIcono.ItemIndex := 0;
+    ConfigurarBoton(234, 'Aceptar', mrOk);
+    ConfigurarBoton(345, 'Cancelar', mrCancel);
+    repeat
+      bTerminado := True;
+      if oVentana.ShowModal = mrOk then
+      begin
+        P := FPagina;
+        P.Nombre := Trim(edtNombre.Text);
+        P.TituloPantalla := Trim(oTitulo.Text);
+        sAtajo := Trim(oAtajo.Text);
+        P.AtajoPantalla := TextToShortCut(sAtajo);
+        P.MenuPadre := CodigoElegido(oMenu.ItemIndex, oPadres.ToStringArray);
+        P.MenuNuevo := Trim(oNuevo.Text);
+        P.PosicionMenu := Trunc(oPosicion.Value);
+        P.IconoPantalla := CodigoElegido(oIcono.ItemIndex, oIconos.ToStringArray);
+        try
+          if (sAtajo <> '') and (P.AtajoPantalla = 0) then
+            raise EValidacionPagina.CreateFmt(TextoConsultoria(
+              'Indique un atajo válido, por ejemplo %s.'),
+              [ShortCutToText(ShortCut(VK_F7, [ssCtrl, ssShift]))]);
+          if (P.MenuPadre <> '') and (P.MenuNuevo <> '') then
+            raise EValidacionPagina.Create(TextoConsultoria(
+              'Elija un menú existente o escriba el nombre de uno nuevo.'));
+          ValidarAtajoPublicacion(P, FRepo);
+          FPagina := P;
+        except
+          on E: EValidacionPagina do
+          begin
+            MessageDlg_fza(E.Message, mtWarning, [mbOK], 0);
+            bTerminado := False;
+          end;
+        end;
+      end;
+    until bTerminado;
+  finally
+    oIconos.Free;
+    oPadres.Free;
+    oVentana.Free;
+  end;
 end;
 
 procedure TfrmDisenadorPaginas.CambiarNombreProyecto(Sender: TObject);
@@ -500,6 +661,9 @@ var
   Campos: TStringList;
   i: Integer;
 begin
+  if FPagina.TienePantallaPropia and (cmbPresentacion.ItemIndex <> 1) then
+    raise EValidacionBBDD.Create(TextoConsultoria(
+      'La pantalla propia requiere la presentación Mantenimiento completo.'));
   P := Default(TPaginaExtension);
   P.Version := FVersion;
   P.Nombre := Trim(edtNombre.Text);

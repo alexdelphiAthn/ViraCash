@@ -4,9 +4,21 @@ unit inMtoConsultoriaLlamadas;
 interface
 
 uses
-  System.Classes, System.JSON, Vcl.Graphics, Vcl.Controls, Uni, IDEMain, inLibPermisosIntf;
+  System.Classes, System.JSON, Vcl.Graphics, Vcl.Controls, Vcl.ActnList,
+  Uni, IDEMain, inLibPermisosIntf;
 
 type
+  TAccionIrMantenimiento = class(TAction)
+  private
+    FDestino: string;
+    FCampoClave: string;
+  public
+    constructor Create(AOwner: TComponent); override;
+  published
+    property Destino: string read FDestino write FDestino;
+    property CampoClave: string read FCampoClave write FCampoClave;
+  end;
+
   TProyectoScripter = class(TComponent)
   private
     FNombreProyecto, FTituloEditor: string;
@@ -31,6 +43,7 @@ type
       Imagen: Vcl.Graphics.TBitmap; var Tratado: Boolean);
     procedure RegistrarPaleta;
     procedure CrearEditor(Sender: TObject);
+    procedure PrepararAccionDiseno(Sender: TObject; AComponente: TComponent);
 
   public
     constructor Crear(AOwner: TComponent; const ATexto: string;
@@ -114,10 +127,17 @@ begin
   end;
 end;
 
+constructor TAccionIrMantenimiento.Create(AOwner: TComponent);
+begin
+  inherited Create(AOwner);
+  DisableIfNoHandler := False;
+end;
+
 constructor TProyectoScripter.Crear(AOwner: TComponent; const ATexto: string;
   AAcciones: TObject; AEditar: Boolean; const ANombre, AObjeto: string);
 var
-  i: Integer;
+  i, j: Integer;
+  oFormulario: TComponent;
 begin
   inherited Create(AOwner);
   FNombreProyecto := ANombre;
@@ -153,6 +173,25 @@ begin
   RegistrarPaleta;
   if not FIde.OpenProject(FNombreProyecto) or (FIde.MainUnit = nil) then
     raise EConvertError.Create(SFaltaInicio);
+  if FEnDisenador then
+  begin
+    FIde.OnComponentPlaced := PrepararAccionDiseno;
+    for i := 0 to FIde.Files.Count - 1 do
+    begin
+      oFormulario := FIde.Files[i].Form;
+      if Assigned(oFormulario) then
+        for j := 0 to oFormulario.ComponentCount - 1 do
+          PrepararAccionDiseno(Self, oFormulario.Components[j]);
+    end;
+  end;
+end;
+
+procedure TProyectoScripter.PrepararAccionDiseno(Sender: TObject;
+  AComponente: TComponent);
+begin
+  // TMS guarda OnExecute aparte. En diseño VCL aún no ve el manejador.
+  if AComponente is TAction then
+    TAction(AComponente).DisableIfNoHandler := False;
 end;
 
 destructor TProyectoScripter.Destroy;
@@ -196,6 +235,9 @@ begin
   Registrar(TcxComboBox);
   Registrar(TcxCheckBox);
   Registrar(TcxButton);
+  Registrar(TActionList);
+  Registrar(TAction);
+  Registrar(TAccionIrMantenimiento);
   Registrar(TcxGrid);
   // Contenedores y editores enlazados a datos para diseñar la ficha.
   Registrar(TcxGroupBox);

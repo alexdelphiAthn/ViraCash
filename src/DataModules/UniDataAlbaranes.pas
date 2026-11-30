@@ -372,6 +372,9 @@ end;
 procedure TdmAlbaranes.DataModuleCreate(Sender: TObject);
 begin
   inherited;
+  ConfigurarCabeceraDocumento('fza_albaranes', 'SERIE_ALB;NUMERO_ALB');
+  ConfigurarDetalleDocumento(unqryAlbaranesLineas, 'fza_albaranes_lineas',
+    'SERIE_ALB_ALBLIN;NUMERO_ALB_ALBLIN;LINEA_ALBLIN');
   unqryAlbaranesLineas.BeforeDelete := LineaCircuitoBeforeDelete;
   // FZ-ISSUE-154: el borrado de la cabecera, todo o nada.
   unqryTablaG.AfterDelete := ConfirmarBorradoTransaccional;

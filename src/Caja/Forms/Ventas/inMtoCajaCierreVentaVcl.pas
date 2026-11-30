@@ -27,6 +27,7 @@ type
   TConfirmarMotivoDevolucionCaja = function: Boolean of object;
   TLeerMotivoDevolucionCaja = reference to function: string;
   TActualizarRelojCierreCaja = procedure of object;
+  TValidarEmpleadoCierreCaja = function: Boolean of object;
   TEnfocarAtributoCierreCaja = procedure(AOrden: Integer) of object;
   TLeerFechaCierreCaja = reference to function: TDateTime;
   TPresentarResultadoCierreCaja = procedure(
@@ -63,6 +64,7 @@ type
     ActualizarReloj: TActualizarRelojCierreCaja;
     LeerFecha: TLeerFechaCierreCaja;
     PresentarResultado: TPresentarResultadoCierreCaja;
+    ValidarEmpleado: TValidarEmpleadoCierreCaja;
     ValidarLotes: TProc;
     ConfirmarLotesDevolucion: TProc;
     ValidarDevolucionPendiente: TProc;
@@ -312,7 +314,7 @@ begin
   Result := False;
   if Aviso <> '' then
     ShowMessage_fza(Aviso)
-  else
+  else if FContexto.ValidarEmpleado() then
   begin
     Result := ConfirmarRectificativaCajaVcl(FContexto);
     if Result and Assigned(FContexto.ConfirmarLotesDevolucion) then

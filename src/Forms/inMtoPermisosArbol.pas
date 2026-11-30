@@ -130,7 +130,7 @@ uses
   inLibMensajesVcl,
   System.StrUtils, System.Rtti, inLibMsgConfiguracion,
   UniDataPermisosAdminRepositorio, UniDataPaginasExtension,
-  inLibIdiomaConsultoria;
+  inLibIdiomaConsultoria, inLibFichaConsultoria;
 
 {$R *.dfm}
 
@@ -239,7 +239,11 @@ var
   ofza: TfzaForm;
   i: Integer;
 begin
-  if AItem.Caption <> '-' then
+  sCall := '';
+  if (AItem.Count = 0) and Assigned(AWinf) then
+    sCall := AWinf.CallRegistrado(AItem);
+  // La página conserva su rama y sus concesiones de Consultoría.
+  if (AItem.Caption <> '-') and not EsLlamadaConsultoria(sCall) then
   begin
     nombre := Trim(StringReplace(AItem.Caption, '&', '', [rfReplaceAll]));
     code := '';
@@ -256,7 +260,6 @@ begin
     // (caja.*, arqueo.*...), que aparecen en las categorias.
     if (AItem.Count = 0) and Assigned(AWinf) then
     begin
-      sCall := AWinf.CallRegistrado(AItem);
       if sCall <> '' then
       begin
         ofza := AWinf.GetElement(sCall);
@@ -269,14 +272,15 @@ begin
   end;
 end;
 
-// Una rama por página publicada de consultoría. Abrir y editar exigen
-// concesión; el mantenimiento completo añade sus acciones de pantalla.
+// Una rama por página publicada de consultoría. El mantenimiento completo
+// añade alta, borrado, exportación e impresión.
 procedure TfrmMtoPermisosArbol.AgregarConsultoria;
 const
   PREFIJO = 'consultoria.';
 var
   oRepo: TRepositorioPaginas;
   oPagina: TPaginaExtension;
+  oAccion: TAccionDisenada;
   oRaiz, oNodo: TcxTreeListNode;
   sBase, sTitulo: string;
 begin
@@ -302,6 +306,10 @@ begin
         NuevoNodo(oNodo, SAccionBorrarPermisos, sBase + '.borrar');
         NuevoNodo(oNodo, SAccionExportarExcelPermisos, sBase + '.excel');
         NuevoNodo(oNodo, SAccionImprimirPermisos, sBase + '.imprimir');
+        for oAccion in AccionesDisenadas(oPagina.Proyecto) do
+          NuevoNodo(oNodo, Format(TextoConsultoria('Ejecutar %s'),
+            [oAccion.Nombre]), CodigoPermisoAccionConsultoria(
+            oPagina.Id, oAccion.Nombre));
       end;
     end;
   finally
@@ -320,7 +328,8 @@ begin
   try
     for i := 0 to High(FCatalogo) do
     begin
-      if not FColocados.ContainsKey(FCatalogo[i].Codigo) then
+      if not FColocados.ContainsKey(FCatalogo[i].Codigo) and
+         not EsCodigoPermisoAccionConsultoria(FCatalogo[i].Codigo) then
       begin
         titulo := TituloCategoria(FCatalogo[i].Codigo);
         if not catNodes.TryGetValue(titulo, catNode) then

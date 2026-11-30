@@ -84,7 +84,8 @@ end;
 
 function TControladorMantenimiento.PuedeRefrescar: Boolean;
 begin
-  Result := FModelo.ConsultarEstado.Modo = mmConsulta;
+  Result := (FModelo.ConsultarEstado.Modo = mmConsulta) and
+    not FModelo.HayCambiosPendientes;
 end;
 
 function TControladorMantenimiento.PuedeGrabar: Boolean;

@@ -126,6 +126,11 @@ begin
   dsLineas.DataSet := unqryLineas;
   dsCompartidos.DataSet := unqryCompartidos;
   ConfigurarQueries;
+  ConfigurarCabeceraDocumento('fza_documentos_trabajo', 'ID_DTR');
+  ConfigurarDetalleDocumento(unqryLineas,
+    'fza_documentos_trabajo_lineas', 'ID_DTL');
+  ConfigurarDetalleDocumento(unqryCompartidos,
+    'fza_documentos_trabajo_compartidos', 'ID_DTC');
 end;
 
 procedure TdmDocumentosTrabajo.DataModuleDestroy(Sender: TObject);

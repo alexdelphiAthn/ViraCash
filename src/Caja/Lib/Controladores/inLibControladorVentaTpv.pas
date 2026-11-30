@@ -240,20 +240,23 @@ begin
      not Assigned(AInteraccion.Cerrar) then
     raise EArgumentException.Create(STextoInteraccionDeSalidaIncompletaCaja);
   Result := True;
-  if AEstado.EsSubsanacion then
-    Result := AInteraccion.CerrarSubsanacion()
-  else if not AEstado.EnDestruccion then
+  if not AEstado.EnDestruccion then
   begin
-    if AEstado.HayLineas then
+    if AEstado.EsSubsanacion then
+      Result := AInteraccion.CerrarSubsanacion()
+    else
     begin
-      if not AEstado.EsVisible then
-        AInteraccion.Mostrar();
-      Result := AInteraccion.ConfirmarAbandono();
+      if AEstado.HayLineas then
+      begin
+        Result := AInteraccion.ConfirmarAbandono();
+        if Result then
+          AInteraccion.CancelarEdicion()
+        else if not AEstado.EsVisible then
+          AInteraccion.Mostrar();
+      end;
       if Result then
-        AInteraccion.CancelarEdicion();
+        AInteraccion.Cerrar();
     end;
-    if Result then
-      AInteraccion.Cerrar();
   end;
 end;
 

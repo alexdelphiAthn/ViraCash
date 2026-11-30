@@ -278,9 +278,12 @@ begin
   // ventanas que dependen del menú (ventas, traspasos, arqueo...) y sólo las
   // devuelve al restaurar la principal. El menú tiene botón propio en la
   // barra de tareas: al traerlo desde ahí se vuelven a mostrar.
-  if not IsIconic(Handle) then
-    ShowOwnedPopups(Handle, True);
-  ReactivarOperacionCajaVisible;
+  if not FCerrando then
+  begin
+    if not IsIconic(Handle) then
+      ShowOwnedPopups(Handle, True);
+    ReactivarOperacionCajaVisible;
+  end;
   Mensaje.Result := 0;
 end;
 
@@ -332,7 +335,16 @@ end;
 procedure TfrmMtoMenuCaja.FormCloseQuery(Sender: TObject;
                                          var CanClose: Boolean);
 begin
-  CanClose := PuedenCerrarOperacionesCaja;
+  CanClose := False;
+  if not FCerrando then
+  begin
+    FCerrando := True;
+    try
+      CanClose := PuedenCerrarOperacionesCaja;
+    finally
+      FCerrando := False;
+    end;
+  end;
 end;
 
 procedure TfrmMtoMenuCaja.FormCreate(Sender: TObject);

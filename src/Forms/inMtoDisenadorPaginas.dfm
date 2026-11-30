@@ -231,6 +231,14 @@
         Height = 27
         Caption = 'Crear una opción en el menú Consultoría'
       end
+      object btnPantallaPropia: TcxButton
+        Left = 16
+        Top = 300
+        Width = 250
+        Height = 32
+        Caption = 'Pantalla propia…'
+        OnClick = EditarPantallaPropia
+      end
       object lblDestino: TcxLabel
         Left = 16
         Top = 78

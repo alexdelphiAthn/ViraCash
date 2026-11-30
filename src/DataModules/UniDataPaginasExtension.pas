@@ -29,12 +29,15 @@ type
 
   TPaginaExtension = record
     Id, Nombre, Tipo, Origen, Campos, Script: string;
-    RotulosLista, RotulosFicha, AnchosLista: string;
+    RotulosLista, RotulosFicha, AnchosLista, UnidadPantalla: string;
     MotorImpresion: string;
     // Vacío o 'Simple': ventana modal. 'Mantenimiento': pantalla completa.
     Presentacion: string;
     Clase, Entrada, AntesGuardar, Selectores: string;
     Mantenimiento, Maestro, Detalle, Proyecto, Grupo: string;
+    TituloPantalla, MenuPadre, MenuNuevo, IconoPantalla: string;
+    AtajoPantalla: Word;
+    PosicionMenu: Integer;
     // Un selector por campo; puede haber varios campos con selector.
     Referencias: TArray<TReferenciaPagina>;
     Detalles: TArray<TDetallePagina>;
@@ -52,6 +55,10 @@ type
     function UsaFastReport: Boolean;
     function EsMantenimientoCompleto: Boolean;
     function ClavePermiso: string;
+    function TienePantallaPropia: Boolean;
+    function RotuloPantalla: string;
+    function LlamadaPantalla: string;
+    function ComponenteMenuPantalla: string;
     class function Leer(const ANombre, ATexto: string;
       AVersion: Integer): TPaginaExtension; static;
   end;
@@ -62,14 +69,23 @@ type
     FPermisos: IPermisosAplicacion;
     FUsuario: string;
     function Consulta(const ASql: string): TUniQuery;
-    function Listar(Borrador: Boolean; SoloDisponibles: Boolean): TArray<TPaginaExtension>;
+    function Listar(Borrador, SoloDisponibles: Boolean;
+      AFiltrarPermisos: Boolean = True): TArray<TPaginaExtension>;
     procedure GuardarEstado(var APagina: TPaginaExtension; Modo: Integer);
+    procedure BloquearRegistroPantallas;
+    procedure RetirarRegistroPantalla(const APagina: TPaginaExtension);
+    procedure InsertarRegistroPantalla(const APagina: TPaginaExtension);
   public
     constructor Create(AConexion: TUniConnection;
       const APermisos: IPermisosAplicacion; const AUsuario: string;
       AOwner: TComponent = nil); reintroduce;
     function PuedeDisenar: Boolean;
     function Puede(const ANombre, AAccion: string): Boolean;
+    function PuedeEjecutarAccion(const APagina: TPaginaExtension;
+      const AAccion: string): Boolean;
+    function BuscarDestinoPublicado(const ANombre: string;
+      out APagina: TPaginaExtension): Boolean;
+    procedure ValidarAtajoPantalla(const APagina: TPaginaExtension);
     function VersionProyecto(const Nombre: string): Integer;
     procedure GuardarProyecto(const Nombre, Archivo: string;
       var Version: Integer; var Elementos: TArray<TPaginaExtension>);
@@ -84,12 +100,15 @@ type
     procedure Columnas(const ATipo, AOrigen: string; ALista: TStrings);
     // Pares columna=tipo de datos del servidor de una tabla o vista.
     procedure TiposColumnas(const AOrigen: string; ATipos: TStrings);
+    procedure ColumnasDetalleDiseno(const ADetalle: TDetallePagina;
+      ALista: TStrings);
     procedure Publicar(var APagina: TPaginaExtension);
     // Configura la consulta de la página sin abrirla: SQL, claves, tabla de
     // actualización y columnas que el servidor rellena.
     procedure PrepararConsulta(const P: TPaginaExtension;
       AEnFicha: Boolean; const AClave: Variant; AParametros: TStrings;
-      Q: TUniQuery; AClaves, AProtegidos: TStrings);
+      Q: TUniQuery; AClaves, AProtegidos: TStrings;
+      AMantenimientoCompleto: Boolean = False);
     procedure ProtegerCampos(ADatos: TDataSet; AProtegidos: TStrings);
     // Configura, sin abrirla, la consulta de las líneas de un detalle:
     // filtra por :maestro y deja los cambios en caché hasta aplicarlos.
@@ -125,8 +144,9 @@ const
 implementation
 
 uses
-  System.JSON, System.StrUtils, DBAccess, inLibMsgPaginasExtension,
-  inLibIdiomaConsultoria, inLibErroresBBDD;
+  System.JSON, System.StrUtils, System.Hash, Vcl.Menus, DBAccess,
+  inLibMsgPaginasExtension, inLibIdiomaConsultoria, inLibErroresBBDD,
+  inLibRegistroPantallas;
 
 const
   Prefijo = 'Pagina/';
@@ -134,6 +154,30 @@ const
 function TPaginaExtension.ClavePermiso: string;
 begin
   if Grupo = '' then Result := Nombre else Result := Grupo + '.' + Nombre;
+end;
+
+function TPaginaExtension.TienePantallaPropia: Boolean;
+begin
+  Result := (TituloPantalla <> '') or (AtajoPantalla <> 0) or
+    (MenuPadre <> '') or (MenuNuevo <> '') or (IconoPantalla <> '') or
+    (PosicionMenu > 0);
+end;
+
+function TPaginaExtension.RotuloPantalla: string;
+begin
+  Result := TituloPantalla;
+  if Result = '' then
+    Result := Nombre;
+end;
+
+function TPaginaExtension.LlamadaPantalla: string;
+begin
+  Result := PrefijoPantallaConsultoria + Id;
+end;
+
+function TPaginaExtension.ComponenteMenuPantalla: string;
+begin
+  Result := 'mnuConsPagina' + Copy(THashSHA2.GetHashString(Id), 1, 24);
 end;
 
 function TPaginaExtension.UsaFastReport: Boolean;
@@ -247,6 +291,19 @@ begin
     J.AddPair('presentacion', Presentacion);
     J.AddPair('antesGuardar', Script);
     J.AddPair('menu', Menu);
+    if UnidadPantalla <> '' then
+      J.AddPair('unidadPantalla', UnidadPantalla);
+    if TienePantallaPropia then
+    begin
+      Elemento := TJSONObject.Create;
+      J.AddPair('pantallaPropia', Elemento);
+      Elemento.AddPair('titulo', TituloPantalla);
+      Elemento.AddPair('atajo', TJSONNumber.Create(AtajoPantalla));
+      Elemento.AddPair('menuPadre', MenuPadre);
+      Elemento.AddPair('menuNuevo', MenuNuevo);
+      Elemento.AddPair('posicion', TJSONNumber.Create(PosicionMenu));
+      Elemento.AddPair('icono', IconoPantalla);
+    end;
     J.AddPair('mantenimiento', Mantenimiento);
     J.AddPair('maestro', Maestro);
     J.AddPair('detalle', Detalle);
@@ -289,10 +346,12 @@ class function TPaginaExtension.Leer(const ANombre, ATexto: string;
   AVersion: Integer): TPaginaExtension;
 var
   J, Elemento: TJSONValue;
+  Pantalla: TJSONObject;
   Lista: TJSONArray;
   R: TReferenciaPagina;
   D: TDetallePagina;
 begin
+  Result := Default(TPaginaExtension);
   J := TJSONObject.ParseJSONValue(ATexto);
   try
     if not (J is TJSONObject) then
@@ -313,9 +372,19 @@ begin
     Result.RotulosFicha := J.GetValue<string>('rotulosFicha', '');
     Result.AnchosLista := J.GetValue<string>('anchosLista', '');
     Result.MotorImpresion := J.GetValue<string>('motorImpresion', '');
+    Result.UnidadPantalla := J.GetValue<string>('unidadPantalla', '');
     Result.Presentacion := J.GetValue<string>('presentacion', '');
     Result.Script := J.GetValue<string>('antesGuardar');
     Result.Menu := J.GetValue<Boolean>('menu');
+    if J.TryGetValue<TJSONObject>('pantallaPropia', Pantalla) then
+    begin
+      Result.TituloPantalla := Pantalla.GetValue<string>('titulo', '');
+      Result.AtajoPantalla := Pantalla.GetValue<Word>('atajo', 0);
+      Result.MenuPadre := Pantalla.GetValue<string>('menuPadre', '');
+      Result.MenuNuevo := Pantalla.GetValue<string>('menuNuevo', '');
+      Result.PosicionMenu := Pantalla.GetValue<Integer>('posicion', 0);
+      Result.IconoPantalla := Pantalla.GetValue<string>('icono', '');
+    end;
     Result.Mantenimiento := J.GetValue<string>('mantenimiento');
     Result.Maestro := J.GetValue<string>('maestro');
     Result.Detalle := J.GetValue<string>('detalle');
@@ -401,6 +470,46 @@ begin
     'consultoria.' + ANombre + '.' + AAccion, paExigirConcesion));
 end;
 
+function TRepositorioPaginas.PuedeEjecutarAccion(
+  const APagina: TPaginaExtension; const AAccion: string): Boolean;
+begin
+  Result := PuedeDisenar or (Assigned(FPermisos) and FPermisos.TienePermiso(
+    CodigoPermisoAccionConsultoria(APagina.Id, AAccion),
+    paExigirConcesion));
+end;
+
+function TRepositorioPaginas.BuscarDestinoPublicado(const ANombre: string;
+  out APagina: TPaginaExtension): Boolean;
+var
+  oPagina: TPaginaExtension;
+  bEsLlamada, bCoincide: Boolean;
+begin
+  APagina := Default(TPaginaExtension);
+  bEsLlamada := EsLlamadaConsultoria(ANombre);
+  for oPagina in Listar(False, True, False) do
+    if oPagina.EsMantenimientoCompleto then
+    begin
+      if bEsLlamada then
+        bCoincide := SameText(ANombre, oPagina.LlamadaPantalla)
+      else
+        bCoincide := SameText(ANombre, oPagina.Nombre) or
+          SameText(ANombre, oPagina.ClavePermiso) or
+          (oPagina.TienePantallaPropia and
+            SameText(ANombre, oPagina.RotuloPantalla));
+      if bCoincide then
+      begin
+        if APagina.Id <> '' then
+          raise EValidacionBBDD.CreateFmt(
+            TextoConsultoria('Hay varios destinos llamados «%s».'),
+            [ANombre]);
+        APagina := oPagina;
+      end;
+    end;
+  Result := APagina.Id <> '';
+  if Result and not Puede(APagina.ClavePermiso, 'abrir') then
+    raise EValidacionBBDD.Create(SFaltaPermisoConsulta);
+end;
+
 procedure SepararEstado(const Contenido: string; out Borrador, Publicado, Retirado: string);
 var
   J: TJSONValue;
@@ -460,7 +569,8 @@ begin
     end;
 end;
 
-function TRepositorioPaginas.Listar(Borrador: Boolean; SoloDisponibles: Boolean): TArray<TPaginaExtension>;
+function TRepositorioPaginas.Listar(Borrador, SoloDisponibles: Boolean;
+  AFiltrarPermisos: Boolean): TArray<TPaginaExtension>;
 var
   Q: TUniQuery;
   Nombre, Texto, Publicado, Retirado: string;
@@ -504,7 +614,8 @@ begin
         begin
           Pagina := TPaginaExtension.Leer(Nombre,Texto,Q.Fields[2].AsInteger);
           Pagina.Publicada := Publicado <> '';
-          if Borrador or Puede(Pagina.ClavePermiso,'abrir') then
+          if Borrador or not AFiltrarPermisos or
+             Puede(Pagina.ClavePermiso, 'abrir') then
             Candidatas := Candidatas + [Pagina];
         end;
       end;
@@ -710,7 +821,11 @@ var
 begin
   if (Trim(P.Nombre) = '') or (Length(P.Nombre) > LongitudNombreConsultoria) then
     raise EValidacionPagina.Create(SIndiqueNombre);
-  if not P.SoloOrigen and not P.Menu and (P.Mantenimiento = '') then
+  if P.TienePantallaPropia and not P.EsMantenimientoCompleto then
+    raise EValidacionPagina.Create(TextoConsultoria(
+      'La pantalla propia requiere la presentación Mantenimiento completo.'));
+  if not P.SoloOrigen and not P.Menu and (P.Mantenimiento = '') and
+     not P.TienePantallaPropia then
     raise EValidacionPagina.Create(SElijaDestino);
   if (P.Clase = 'Funcionalidad') and (P.Origen = '') and P.Menu then
     Exit;
@@ -961,8 +1076,101 @@ begin
 end;
 
 procedure TRepositorioPaginas.Publicar(var APagina: TPaginaExtension);
+var
+  aCambios: TArray<TPaginaExtension>;
 begin
-  GuardarEstado(APagina,1);
+  aCambios := [APagina];
+  CambiarPublicacion(aCambios, True);
+  APagina := aCambios[0];
+end;
+
+procedure TRepositorioPaginas.BloquearRegistroPantallas;
+var
+  Q: TUniQuery;
+begin
+  // La comprobación de atajos y el alta comparten el bloqueo y la
+  // transacción con la publicación de las páginas.
+  Q := Consulta('SELECT CALL_WINF FROM fza_winforms FOR UPDATE');
+  try
+    Q.Open;
+    Q.Last;
+  finally
+    Q.Free;
+  end;
+end;
+
+procedure TRepositorioPaginas.ValidarAtajoPantalla(
+  const APagina: TPaginaExtension);
+var
+  Q: TUniQuery;
+  sAtajo: string;
+  iAtajo: Integer;
+begin
+  if APagina.AtajoPantalla <> 0 then
+  begin
+    Q := Consulta('SELECT CAPTION_WINF, SHORTCUT_WINF FROM fza_winforms ' +
+      'WHERE CALL_WINF<>:propia AND SHORTCUT_WINF<>''''');
+    try
+      Q.ParamByName('propia').AsString := APagina.LlamadaPantalla;
+      Q.Open;
+      while not Q.Eof do
+      begin
+        sAtajo := Trim(Q.FieldByName('SHORTCUT_WINF').AsString);
+        if not TryStrToInt(sAtajo, iAtajo) then
+          iAtajo := TextToShortCut(sAtajo);
+        if iAtajo = APagina.AtajoPantalla then
+          raise EValidacionPagina.CreateFmt(TextoConsultoria(
+            'El atajo %s de «%s» ya está en uso.'),
+            [ShortCutToText(APagina.AtajoPantalla),
+             Q.FieldByName('CAPTION_WINF').AsString]);
+        Q.Next;
+      end;
+    finally
+      Q.Free;
+    end;
+  end;
+end;
+
+procedure TRepositorioPaginas.RetirarRegistroPantalla(
+  const APagina: TPaginaExtension);
+var
+  Q: TUniQuery;
+begin
+  if APagina.Id <> '' then
+  begin
+    Q := Consulta('DELETE FROM fza_winforms WHERE CALL_WINF=:llamada ' +
+      'AND UNITF_WINF=:clase');
+    try
+      Q.ParamByName('llamada').AsString := APagina.LlamadaPantalla;
+      Q.ParamByName('clase').AsString := ClasePantallaConsultoria;
+      Q.ExecSQL;
+    finally
+      Q.Free;
+    end;
+  end;
+end;
+
+procedure TRepositorioPaginas.InsertarRegistroPantalla(
+  const APagina: TPaginaExtension);
+var
+  Q: TUniQuery;
+begin
+  ValidarAtajoPantalla(APagina);
+  Q := Consulta('INSERT INTO fza_winforms (CALL_WINF,CAPTION_WINF,' +
+    'MENUITEM_WINF,UNITF_WINF,SHORTCUT_WINF,DATAMODULE_WINF,' +
+    'NUM_VENTANAS_WINF) VALUES (:llamada,:rotulo,:menu,:clase,:atajo,'''',1)');
+  try
+    Q.ParamByName('llamada').AsString := APagina.LlamadaPantalla;
+    Q.ParamByName('rotulo').AsString := APagina.RotuloPantalla;
+    Q.ParamByName('menu').AsString := APagina.ComponenteMenuPantalla;
+    Q.ParamByName('clase').AsString := ClasePantallaConsultoria;
+    Q.ParamByName('atajo').AsString := '';
+    if APagina.AtajoPantalla <> 0 then
+      Q.ParamByName('atajo').AsString := IntToStr(APagina.AtajoPantalla);
+    Q.ExecSQL;
+  finally
+    Q.Free;
+  end;
 end;
 
 procedure TRepositorioPaginas.CambiarPublicacion(var Paginas: TArray<TPaginaExtension>;
@@ -976,9 +1184,16 @@ begin
   Cambios := Copy(Paginas);
   FConexion.StartTransaction;
   try
+    BloquearRegistroPantallas;
+    for i := 0 to High(Cambios) do
+      RetirarRegistroPantalla(Cambios[i]);
     for i := 0 to High(Cambios) do
       if Activar then
-        GuardarEstado(Cambios[i],1)
+      begin
+        GuardarEstado(Cambios[i],1);
+        if Cambios[i].TienePantallaPropia then
+          InsertarRegistroPantalla(Cambios[i]);
+      end
       else
         GuardarEstado(Cambios[i],2);
     FConexion.Commit;
@@ -1016,7 +1231,8 @@ end;
 
 procedure TRepositorioPaginas.PrepararConsulta(const P: TPaginaExtension;
   AEnFicha: Boolean; const AClave: Variant; AParametros: TStrings;
-  Q: TUniQuery; AClaves, AProtegidos: TStrings);
+  Q: TUniQuery; AClaves, AProtegidos: TStrings;
+  AMantenimientoCompleto: Boolean);
 var
   Metas: TUniQuery;
   Campos: TStringList;
@@ -1102,7 +1318,9 @@ begin
       end;
       Q.ReadOnly := (P.Tipo <> Tabla) or (AClaves.Count = 0) or
         (P.Clase = 'Listado') or (P.Clase = 'Análisis') or
-        not Puede(P.ClavePermiso,'editar');
+        not (Puede(P.ClavePermiso, 'editar') or
+          (AMantenimientoCompleto and (Puede(P.ClavePermiso, 'insertar') or
+            Puede(P.ClavePermiso, 'borrar'))));
       if not Q.ReadOnly then
       begin
         Q.UpdatingTable := P.Origen;
@@ -1130,6 +1348,46 @@ begin
       F.Required := False;
       F.ReadOnly := True;
     end;
+  end;
+end;
+
+procedure TRepositorioPaginas.ColumnasDetalleDiseno(
+  const ADetalle: TDetallePagina; ALista: TStrings);
+var
+  Q: TUniQuery;
+  oVisibles: TStringList;
+  sCampo: string;
+begin
+  ALista.Clear;
+  oVisibles := TStringList.Create;
+  Q := Consulta('SELECT COLUMN_NAME,COLUMN_KEY,EXTRA,IS_GENERATED FROM ' +
+    'information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ' +
+    'TABLE_NAME=:tabla ORDER BY ORDINAL_POSITION');
+  try
+    Q.ParamByName('tabla').AsString := ADetalle.Origen;
+    Q.Open;
+    while not Q.Eof do
+    begin
+      sCampo := Q.Fields[0].AsString;
+      if not SameText(sCampo, ADetalle.Enlace) and
+        not ((Q.Fields[1].AsString = 'PRI') and
+          (ContainsText(Q.Fields[2].AsString, 'auto_increment') or
+            SameText(Q.Fields[3].AsString, 'ALWAYS'))) then
+        oVisibles.Add(sCampo);
+      Q.Next;
+    end;
+    if ADetalle.Campos = '' then
+      ALista.Assign(oVisibles)
+    else
+    begin
+      ALista.CommaText := ADetalle.Campos;
+      for var i := ALista.Count - 1 downto 0 do
+        if oVisibles.IndexOf(ALista[i]) < 0 then
+          ALista.Delete(i);
+    end;
+  finally
+    Q.Free;
+    oVisibles.Free;
   end;
 end;
 

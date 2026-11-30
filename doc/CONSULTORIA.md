@@ -61,7 +61,7 @@ Cada proyecto tiene además su propio `idiomas.json`, editable en **Proyecto ▸
 
 **Corregido en esta revisión.** **Despublicar elemento…** sobre un elemento sin publicar mostraba la ventana de error de la aplicación. Ahora `CambiarEstado` avisa con un mensaje informativo, comprobado en pantalla con la compilación Win64.
 
-**Mantenimiento completo.** Cada elemento elige su **Presentación** en *Elemento y unidades*: *Ventana simple (modal)*, que es el modelo anterior y el valor por defecto, o *Mantenimiento completo*. Se guarda en la clave `presentacion` del JSON de la página. En el segundo caso el menú Consultoría abre [inMtoConsultoriaMto.pas](../src/Forms/inMtoConsultoriaMto.pas), un descendiente de `TfrmMtoGen` sin DFM propio que crea las columnas en `CrearTablaPrincipal` y los editores de la ficha tras la primera apertura. Sus datos están en [UniDataMtoConsultoria.pas](../src/DataModules/UniDataMtoConsultoria.pas), que configura `unqryTablaG` con `TRepositorioPaginas.PrepararConsulta` y aplica antes de guardar la vigencia, el permiso, la unidad `AntesGuardar` y el selector. El formulario de script `Lista` y la unidad de entrada no intervienen en este modo; el formulario `Ficha` sí, cuando trae editores de datos. Solo se ofrece para pantallas, listados y análisis sobre tabla o vista; una pantalla editable tiene Lista y Ficha y el resto solo Lista. `TfrmMtoGen` ganó tres ganchos virtuales para admitirlo sin fila en `fza_winforms`: `CallPantalla`, `CrearDataModulePropio` y `PuedeAccionMto`. El aspecto de rejilla y los filtros se guardan por página, con el nombre `frmMtoCons` más un resumen del identificador. La pantalla de Permisos muestra una rama *Páginas de consultoría* con abrir y editar por página, que exigen concesión, y con insertar, borrar, excel e imprimir para los mantenimientos completos, permitidas salvo denegación. Probado en una copia de la DEMO con una pantalla sobre tabla: abrir sin duplicar, convivir con Clientes, editar, alta, impresión y guardado de aspecto. Quedan sin probar un listado sobre vista, un elemento con selector y la denegación de permisos con un operario.
+**Mantenimiento completo.** Cada elemento elige su **Presentación** en *Elemento y unidades*: *Ventana simple (modal)*, que es el modelo anterior y el valor por defecto, o *Mantenimiento completo*. Se guarda en la clave `presentacion` del JSON de la página. En el segundo caso el menú Consultoría abre [inMtoConsultoriaMto.pas](../src/Forms/inMtoConsultoriaMto.pas), un descendiente de `TfrmMtoGen` sin DFM propio que crea las columnas en `CrearTablaPrincipal` y los editores de la ficha tras la primera apertura. Sus datos están en [UniDataMtoConsultoria.pas](../src/DataModules/UniDataMtoConsultoria.pas), que configura `unqryTablaG` con `TRepositorioPaginas.PrepararConsulta` y aplica antes de guardar la vigencia, el permiso, la unidad `AntesGuardar` y el selector. El formulario de script `Lista` y la unidad de entrada no intervienen en este modo; el formulario `Ficha` sí, cuando trae editores de datos. Solo se ofrece para pantallas, listados y análisis sobre tabla o vista; una pantalla editable tiene Lista y Ficha y el resto solo Lista. `TfrmMtoGen` ganó tres ganchos virtuales para admitirlo sin fila en `fza_winforms`: `CallPantalla`, `CrearDataModulePropio` y `PuedeAccionMto`. El aspecto de rejilla y los filtros se guardan por página, con el nombre `frmMtoCons` más un resumen del identificador. La pantalla de Permisos muestra una rama *Páginas de consultoría*. Abrir, editar, insertar y borrar exigen concesión expresa. Exportar a Excel e imprimir se permiten salvo denegación. Probado en una copia de la DEMO con una pantalla sobre tabla: abrir sin duplicar, convivir con Clientes, editar, alta, impresión y guardado de aspecto. Quedan sin probar un listado sobre vista, un elemento con selector y la denegación de permisos con un operario.
 
 **Ficha diseñable.** La paleta del diseñador incluye ahora `TcxGroupBox`, `TcxPageControl`, `TcxTabSheet` y los editores enlazados a datos (`TcxDBTextEdit`, `TcxDBMemo`, `TcxDBDateEdit`, `TcxDBCheckBox`, `TcxDBSpinEdit`, `TcxDBCurrencyEdit`, `TcxDBComboBox`, `TcxDBLookupComboBox`). **Proyecto ▸ Generar campos en la ficha** añade al formulario `Ficha` un rótulo y un editor por cada campo elegido que aún no lo tiene, con su `DataBinding.DataField`; la generación trabaja sobre el texto del formulario en [inLibFichaConsultoria.pas](../src/Lib/inLibFichaConsultoria.pas) y el diseñador se cierra y se reabre para leerlo. Al abrir, `EnlazarFichaDisenada` conecta esos editores con el registro. La orden retira además el panel `pnlCampos` de la plantilla y deja los controles en el propio formulario, porque ese panel lo llena entero y en el diseñador cada clic en un hueco lo arrastraba a él; los rótulos se generan sin alto fijo para que no se corten con el escalado de pantalla. Lanzarla de nuevo sobre una ficha generada antes de este cambio la reorganiza igual. Con la pantalla escalada, el marco que TMS dibuja alrededor del formulario en diseño (`TControlDesignerFrame`) quedaba desplazado y más grande, porque fija su tamaño antes de entrar en su contenedor y la VCL lo vuelve a escalar; `AdoptarMarcoDiseno`, en [inLibMenusScripter.pas](../src/Lib/inLibMenusScripter.pas), lo mete en su contenedor al crear el editor, vacío y oculto, para que ya traiga esa escala cuando TMS le da el tamaño. Confirmado en pantalla al 125 %. Los formularios de la plantilla llevaban `Position` como propiedad real y el diseñador los centraba; ahora va en `SaveProps`, donde TMS guarda lo que solo vale al ejecutar, y `PosicionComoPropiedadGuardada` hace el mismo cambio al leer los proyectos ya guardados. El formulario aparece en la esquina del área de diseño y la ficha sigue centrándose al ejecutarse. El diseñador arranca maximizado. Regla única: si la ficha trae al menos un editor de datos, no se genera ninguno automático; sin ninguno, sigue la ficha automática en `pnlCampos`. Vale para la ventana simple y para el mantenimiento completo, que monta el formulario con `MontarFichaTMS` dentro de su pestaña Ficha. Probado en una copia de la DEMO: generar cinco campos, verlos en el diseñador, y editar y dar de alta desde la ficha diseñada en los dos modos. Sin probar: recolocar los controles a mano en el diseñador, soltar pestañas dentro de un `TcxPageControl` y editar `DataBinding.DataField` desde el inspector.
 
@@ -90,7 +90,281 @@ Cada proyecto tiene además su propio `idiomas.json`, editable en **Proyecto ▸
 - *Documento del ejemplo.* `ViraCash_web\manual\ejemplos\consultoria\llamadas-con-notas.pdf`, generado desde un HTML con Edge sin interfaz; el HTML y las capturas no se han guardado fuera de la carpeta temporal de la sesión.
 - *Pruebas.* `vc.py` arranca el ejecutable de `VC_EXE`; sin esa variable lanza uno antiguo por defecto. Cada orden de PowerShell es una sesión nueva: hay que fijarla en la misma orden que `Vc iniciar`.
 
-**Pendiente acordado.** Registrar una página como pantalla propia cuando el consultor indique nombre de mantenimiento, atajo, posición de menú o menú nuevo e icono, con su fila en `fza_winforms`; sin esos datos sigue al final del menú Consultoría. Y mostrar en el diseñador la pantalla de `TfrmMtoGen` para consultarla y ajustarla.
+### Permisos del mantenimiento completo · 30/11/2026
+
+Los códigos de permiso siguen siendo `consultoria.<grupo>.<elemento>.<acción>`.
+Con solo **abrir** se consultan la lista, la ficha y el detalle. **Editar**
+autoriza los cambios del registro existente y de sus líneas. **Insertar**
+autoriza grabar el registro nuevo y **borrar** autoriza eliminar el registro
+y sus líneas en la misma transacción. El botón **Grabar** y F12 comparten
+la acción que comprueba el permiso según el estado del registro.
+
+Prueba en una copia desechable de la DEMO con `VendedorDemo`, del grupo
+`Vendedores`, sin permiso de diseño. Se inició una sesión para cada
+combinación y se cotejaron los datos de la tabla y de sus líneas:
+
+| Concesiones | Resultado en ejecución |
+| --- | --- |
+| Ninguna | La opción de menú no apareció. Enviar el comando de menú de una sesión autorizada tampoco abrió la página. |
+| Abrir | Se vieron la ficha y sus líneas. Insert, F2, F12, el botón Grabar y los intentos de modificar las líneas dejaron los datos intactos. |
+| Abrir y editar | F2 habilitó la edición y el botón Grabar guardó los cambios de cabecera y de una línea existente. Insert dejó la pantalla en consulta. |
+| Abrir e insertar | Insert y F12 crearon un registro. F2 dejó el registro existente en consulta. |
+| Abrir y borrar | El botón del navegador pidió confirmación y eliminó el registro elegido junto con sus líneas. Insert, F2 y F12 dejaron la pantalla en consulta. |
+
+Release compilado en Win32 y Win64. Se probó el alta en Win64 y el resto
+de la matriz en Win32. Quedan pendientes el atajo de apertura de la
+pantalla, Ctrl+Supr para el borrado y comprobar que la concesión se conserva
+al registrar la publicación en `fza_winforms`.
+
+### Acciones de ficha · 30/11/2026
+
+- En **Ficha ▸ Diseño**, la paleta ofrece `TActionList`, `TAction` y
+  `TAccionIrMantenimiento`. El TMS integrado admite `ShortCut` en el
+  inspector y la lista ofrece **Añadir acción de script** y **Añadir acción
+  para ir a mantenimiento** en su menú contextual. El inspector permite
+  renombrar la acción con `Name`. Para quitarla, usa **Quitar acción** en
+  el menú contextual de ese componente.
+- En una `TAction`, enlaza `OnExecute` en la pestaña **Eventos**. Para
+  navegar desde el script, usa
+  `Consultoria.AbrirMantenimiento('Clientes', Registro.Texto('cliente'))`.
+  Se admiten el título o la clase de un destino registrado y el nombre de
+  un mantenimiento completo publicado. Si coinciden varios nombres de
+  página, usa `grupo.elemento`.
+- Para hacerlo visualmente, añade `TAccionIrMantenimiento` y elige **Ir a
+  mantenimiento** en su menú contextual. Selecciona el destino y el campo
+  que contiene la clave, o **Sin clave** para limitarte a abrirlo. Ajusta
+  `Caption`, `ShortCut`, `Enabled`, `Visible` y `Hint` en el inspector.
+  En ambas vías, el desplegable de `Action` del `TcxButton` enlaza el mismo
+  componente que usa el atajo. La acción derivada mantiene ese único
+  componente para el botón, el atajo y la concesión de ejecución.
+- Si el diseño no tiene editores enlazados, los campos siguen en la ficha
+  automática. Se conserva la sesión TMS y los controles visibles diseñados
+  ocupan la parte superior. Una ficha que solo tiene acciones conserva sus
+  atajos aunque quede oculta.
+- **Permisos ▸ Páginas de consultoría** ofrece **Ejecutar** seguido del
+  nombre de cada acción publicada. La concesión usa el identificador de
+  página y el nombre del componente, resumidos para caber en
+  `CODIGO_PERM`. Cambiar `Caption` conserva la concesión. Cambiar `Name`
+  crea otro código. Al despublicar o publicar la ficha sin esa acción, la
+  concesión deja de ofrecerse. Quien tiene permiso de diseño puede ejecutar
+  las acciones de consultoría. La apertura comprueba el acceso al destino.
+- El formulario principal despacha el atajo a la página activa, desde
+  cualquier control de esa página. Los atajos del programa tienen
+  prioridad y las colisiones se avisan al guardar el borrador o publicar.
+  La navegación abre por el circuito habitual de mantenimientos y usa
+  `LocalizarYEnfocar`, la localización por clave de ViraCash, sobre la
+  consulta del destino. Una clave ausente o excluida por el filtro de esa
+  consulta deja intacto su registro anterior. La edición del origen
+  permanece abierta.
+
+**Prueba en la DEMO.** El menú de Clientes lleva Ctrl+K, definido también
+en el DFM del principal. Para comprobar los atajos de ficha se usaron
+Ctrl+Mayús+K para el script y Ctrl+Mayús+M para la vía visual. Se probó con
+`VendedorDemo` en una copia desechable, con las llamadas de ejemplo y una
+tabla de notas. Desde la lista, un editor o el detalle se localizó el
+cliente en la misma ventana de Clientes. Desde otra pestaña el atajo no
+ejecutó la acción. Se probó también en modo MDI, con ambas pantallas en
+pestañas. La clave inexistente mostró una advertencia y conservó el
+registro anterior. La clave vacía activó Clientes en el registro que ya
+mostraba. Una edición pendiente se usó para navegar y siguió pendiente
+al volver. Se verificaron el botón de script, el botón y atajo visuales,
+y el atajo en una ficha automática. Con el permiso de acción ausente se
+deshabilitaron ambos botones y atajos. Con Clientes denegado, el botón y
+el atajo mostraron la advertencia y el destino siguió cerrado.
+
+El diseñador guardó el enlace visual a Clientes y al campo `cliente`.
+Los avisos de guardado detectaron F12 y Ctrl+K. En el árbol de Permisos
+apareció la nueva acción al publicar, desapareció al quitarla y volver a
+publicar, y se retiró toda la rama de la página al despublicarla. En Win64
+también se localizó un registro en otra página publicada por su nombre y
+se comprobó el aviso ante un destino desconocido.
+
+### Revisión de Eliminar, atajos comunes y salidas · 30/11/2026
+
+La traza original de **Edición ▸ Eliminar** registra una
+`EAccessViolation` al leer la dirección `000204AC`. El error aparece al
+guardar, en `TAdvCustomFormDesigner.SaveToStream`, llamado desde
+`TIDEEngine.SaveFile`. Se retiraba el componente del diseño en memoria y
+fallaba su serialización. Ese paso ocurre antes de escribir el borrador
+en la base. El fallo de la traza original no se reprodujo en todas las
+eliminaciones con la versión anterior. Para una acción seleccionada,
+**Eliminar**, Supr y
+Ctrl+Supr limpian ahora la selección antes de liberar el componente,
+igual que **Quitar acción**. Para selecciones múltiples, el diseñador
+conserva su operación general.
+
+En Win32 se retiró una acción con **Eliminar** y con Ctrl+Supr. Se guardó
+el borrador, se comprobó la ausencia de la acción y se reabrió la ficha.
+Las huellas del contenido publicado coincidieron antes y después de
+guardar. También se comprobó que Supr devolvía la selección al formulario.
+
+**Regresión de mantenimientos estándar.** En la DEMO, Ctrl+P abrió
+Proveedores, F2 inició la edición y **Cancelar** devolvió la ficha a
+consulta. El menú abrió Artículos. Desde su rejilla, Ctrl+N abrió
+Familias en `CALV` y reutilizó la misma instancia de búsqueda para
+`ROPA`. Ctrl+Tab volvió a otra ventana abierta. Se ejercitaron así la
+apertura habitual, los atajos del mantenimiento y la ruta común de
+apertura por clave.
+
+**Excel e Imprimir.** Se probaron por separado con `VendedorDemo`,
+con acceso a la página. Ambas salidas se permiten por defecto.
+
+| Regla de Excel | Regla de Imprimir | Resultado en ejecución |
+| --- | --- | --- |
+| Ausente | Ausente | Se guardó un XLSX desde la rejilla y se abrió el diálogo con Excel, Vista preliminar e Imprimir. |
+| Permitido | Denegado | Se abrió el guardado de Excel. El botón Imprimir quedó oculto y su posición no abrió el diálogo. |
+| Denegado | Permitido | La exportación quedó oculta en la rejilla y en el diálogo. La vista previa FastReport abrió el informe con sus opciones de exportación deshabilitadas. |
+| Denegado | Denegado | Ninguna de las dos salidas abrió un diálogo. |
+
+Se comprobó la impresión mediante la vista previa FastReport. Quedan
+sin probar el envío a la impresora y la vista previa DevExpress en esta
+matriz.
+
+**Publicación como pantalla propia.** Desde **Proyecto → Datos y publicación
+→ Publicación → Pantalla propia…** se puede indicar el nombre del mantenimiento,
+el atajo de apertura, un menú existente o el nombre de uno nuevo, la posición
+(1 para la primera opción, 0 para el final) y el icono. La opción se aplica con
+**Publicar elemento…**. Con todos los campos vacíos, se aplica la configuración
+clásica y la opción de menú se añade al final de Consultoría cuando está marcada.
+El icono se elige del catálogo del programa y usa las resoluciones disponibles
+en `IconosMenu.res` (16, 24, 32 y 48 px) según el DPI.
+
+El bloque `pantallaPropia` forma parte de la definición que se publica. En la
+misma transacción, `fza_winforms` registra la llamada estable
+`Consultoria/<id>` y el atajo como valor numérico VCL. Al despublicar o
+publicar de nuevo con los campos vacíos se retira la fila de esa página.
+La clase compartida crea cada mantenimiento a partir de su identificador.
+Los permisos siguen usando `consultoria.<grupo>.<elemento>.<acción>` y el
+perfil se carga por el `Name` específico de la página.
+
+En una copia desechable de DEMO, se publicó con icono en un menú nuevo y
+también como primera opción de **Archivo**. Se rechazó un atajo del programa
+y el de otra página publicada. Despublicar y republicar dio respectivamente
+cero y una fila en `fza_winforms`. Con los campos vacíos se abrió desde el
+menú Consultoría. Con `VendedorDemo`, el atajo y el menú activaron la misma
+ventana en SDI y la misma pestaña en MDI. Al denegar `abrir`, desapareció la
+opción y el atajo dejó de abrirla. Los permisos concedidos y las anchuras guardadas en la rejilla se conservaron
+al publicar como pantalla propia. Se compiló Release para Win32 y Win64
+con la huella del esquema. La comprobación visual del icono se hizo al 100 %.
+
+### Formulario Pantalla · viabilidad y editor de columnas
+
+La prueba se hizo con **Llamadas con notas** y su detalle Notas en una copia
+desechable de DEMO. Se usó un formulario de script de prueba con una rejilla
+DevExpress y dos columnas enlazadas a los campos `cliente` y `motivo`.
+
+- **Selección.** La rejilla muestra sus cabeceras en Diseño. Pulsar una
+  cabecera selecciona el `TcxGrid`. El desplegable del inspector sí incluye
+  los subcomponentes `TcxGridDBColumn`. Se cambió un rótulo en el inspector,
+  se vio en la rejilla y se comprobó su persistencia en el borrador.
+- **Editor.** Seleccionar la rejilla y abrir **Editar columnas…**
+  desde su menú contextual muestra la lista. **Subir** y **Bajar** reorganizan la lista en el diálogo.
+  **Editar en el inspector** aplica el orden y selecciona la columna
+  elegida. Doble clic sobre una fila del diálogo hace lo mismo. Rótulo,
+  ancho y demás propiedades se editan en el inspector de TMS. **Cancelar**
+  descarta el orden provisional. Se verificó la selección, la cancelación
+  y el orden de los componentes en el formulario guardado en Win32.
+  En Win64 se reabrió el borrador y se comprobó el orden y la selección.
+  Release compiló en ambas plataformas. Con `VendedorDemo` y solo
+  `abrir` se comprobaron la ficha y la rejilla de Notas en Win32.
+- **Aplicación a la pantalla real.** La sonda localizó `btnSalir` por
+  nombre y la columna real por `DataBinding.FieldName` dentro de
+  `cxGrdDBTabPrin`. Copió el rótulo y el ancho de 213 px a la columna
+  existente. Un clic en el botón real invocó temporalmente el `OnClick`
+  de script. Se conservaron las instancias, la fuente de datos y el
+  manejador original. Se retiró la instrumentación de la sonda.
+- **Evento de color.** El motor rechazó el enlace directo de
+  `Styles.OnGetContentStyle` con
+  `Event adapter not defined for 'OnGetContentStyle' property (TcxGridGetCellStyleEvent)`.
+  La alternativa es un evento de Consultoría visible en el inspector.
+  El adaptador Delphi entregaría el registro que se pinta y recogería
+  color de fondo, color de texto y negrita. DevExpress seguiría resolviendo
+  el estilo nativo. La evaluación por fila y el tratamiento de errores
+  quedan pendientes de medir e implementar.
+- **Escala.** En el diseñador y en ejecución al 100 %, un formulario sin
+  `PixelsPerInch` y otro con valor 96 conservaron x=209 y el paso de
+  34 px. Grabar 120 con esas mismas coordenadas redujo los valores a
+  167 y 27 px. En la prueba por código, `ScaleForPPI(120)` llevó los
+  valores de la ficha de 96 a 261 y 43 px. Se propone generar a 96 DPI
+  y aplicar el factor de la ventana anfitriona una vez al incrustar.
+  Queda por verificar con una pantalla real al 125 %.
+
+Para comprobar el 125 %, iniciar ViraCash en el monitor configurado a esa
+escala. Abrir como mantenimiento completo la misma página una vez con
+ficha automática y otra con una ficha generada a 96 DPI. En ambas, medir
+desde el borde cliente el inicio de los editores de dos campos consecutivos
+y su distancia vertical. Comparar también esos puntos con la vista Diseño.
+Los valores esperados para la muestra de la sonda son x≈261 y paso≈43 px.
+
+### Diseñar Pantalla y editar la lista y los detalles
+
+En un elemento con presentación **Mantenimiento completo**, abrir
+**Proyecto → Diseñar pantalla…**. El diseñador crea el formulario si
+falta. En **Lista** está la rejilla principal. Para editar Notas,
+seleccionar el control de pestañas y usar **Mostrar pestaña «Ficha»**
+en su menú contextual. Los campos de la ficha se editan en el
+formulario **Ficha**.
+
+En la rejilla elegida, abrir **Editar columnas…** desde su menú
+contextual. **Subir** y **Bajar** fijan el orden y **Editar en el
+inspector** selecciona la columna. El diseño guarda rótulos, anchos,
+orden, visibilidad, alineación y aspecto. El inspector permite
+configurar estilo estático en `Styles.Content`, pie en
+`OptionsView.Footer` y totales en `Summary` de cada columna.
+**Publicar elemento…** aplica el diseño al volver a abrir la pantalla.
+
+Cada elemento enlaza su unidad mediante `unidadPantalla` en el JSON.
+La primera usa `Pantalla.psc` y `pantalla.sfm`. Las siguientes llevan
+un sufijo numérico para separar diseños del mismo proyecto. Ambos
+archivos viajan con el borrador y con la instantánea publicada.
+La rejilla principal usa `cxGrdPrincipal` y `cxGrdDBTabPrin`. Las de
+detalle usan `grdDetalleN` y `tvDetalleN`, numeradas desde 1. Las
+pestañas son `tsLista`, `tsFicha` y `tsDetalleN`. El contenedor y el
+divisor de los detalles usan `pcDetalles` y `splDetalles`. Las columnas
+se emparejan por la vista y `DataBinding.FieldName`.
+
+**Datos y publicación** muestra los rótulos, anchos y orden guardados
+en Pantalla y aplica sus cambios al mismo diseño. Al añadir o retirar
+campos se sincronizan las columnas. El mantenimiento conserva los
+datos, los selectores y los permisos. Grabar, Cancelar, Salir y la
+lista son obligatorios. Los perfiles de aspecto de usuario y grupo se
+aplican al diseño para el que se guardaron. Al publicar un diseño nuevo
+se ven sus rótulos, orden y anchos. Si se vuelve a publicar el mismo
+diseño, se recupera el aspecto guardado para él.
+
+Tras publicar, vuelve a abrir el elemento desde el menú o su atajo. Si
+la pantalla sigue abierta, ViraCash carga la publicación nueva al abrirla
+de nuevo. Si hay una edición pendiente, conserva la pestaña y avisa.
+
+**Prueba en la copia de DEMO.** En *Llamadas con notas*, el editor
+movió `motivo` al primer puesto y lo renombró a «Asunto de la llamada».
+En Notas, `nota` se renombró a «Observaciones de la llamada» y se
+amplió a 270 px. Ambos cambios se vieron en el mantenimiento publicado
+con `VendedorDemo` y su permiso de apertura. Después se añadió
+`realizada` desde Datos y publicación conservando los rótulos y el
+orden anterior. La comprobación visual fue al 100 %. Quedan por
+verificar el 125 %, los formatos y estilos avanzados y la
+configuración de varias rejillas de detalle. Los eventos de Pantalla
+siguen pendientes.
+
+**Color de filas desde el inspector.** Al abrir **Diseñar pantalla…** se
+incorpora una configuración por rejilla si falta. El componente
+`colorFilascxGrdDBTabPrin` admite un campo presente en la lista y un color
+para cada estado. En *Llamadas con notas* se configuró `Campo=realizada`,
+`ColorSinValor=clYellow` y `ColorConValor=clMoneyGreen`. La rejilla evalúa
+el valor de la fila que está dibujando. Con `VendedorDemo` se comprobaron
+ambos colores y el cambio al grabar la fecha en una llamada pendiente.
+La selección puede superponer los colores del tema. Release compiló para
+Win32 y Win64.
+
+Para distinguir estados concretos, selecciona en **Campo** el campo de
+estado y abre **ColoresPorValor** en el inspector. Escribe una regla por
+línea, por ejemplo `ERROR=clRed` y `BORRADOR=clYellow`. Se compara el
+valor del campo completo, sin diferenciar mayúsculas y minúsculas y
+omitiendo espacios en los extremos. Las reglas tienen prioridad sobre
+**ColorConValor**, que pinta los demás valores no vacíos. Usa `clNone`
+en **ColorConValor** para dejar esos valores con el aspecto de la
+rejilla. **ColorSinValor** sigue controlando los valores vacíos.
 
 **Cambio de registro en una pestaña.** Cada cambio de cliente tardaba varios segundos por dos motivos. `TPestanaVinculada.Sincronizar` destruía el panel y volvía a compilar y ejecutar el proyecto de script; ahora `CambiarClave` conserva lo montado y `TPanelPagina` solo vuelve a consultar. Los proyectos que usan `Consultoria.HistorialLlamadas` se siguen reconstruyendo, porque el historial recibe la clave al montarse. Además, `TRepositorioPaginas.Origenes` validaba el origen con un `EXISTS` correlacionado sobre `information_schema` que recorría las columnas de todo el esquema (1,8 a 3,3 s en la base de desarrollo); con el nombre fijado en las dos consultas el servidor abre solo ese objeto. Medido con el registro general del servidor en una copia de la DEMO: unos 12 ms de SQL por cambio. Queda por explicar la lectura de `fza_clientes_llamadas`, que en la base de desarrollo tardó 0,7 s con la tabla indexada por cliente: UniDAC abre una conexión aparte tras cada consulta para leer las columnas generadas, y conviene medirlo allí con el LOG SQL activado.
 

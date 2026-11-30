@@ -411,6 +411,8 @@ resourcestring
     'El código de cliente no existe.';
   SErrorEmpleadoCajaNoEncontrado =
     'No se encontró ningún empleado válido.';
+  SErrorEmpleadoVentaCajaNoIndicado =
+    'Indica el empleado que atiende la venta antes de cobrar.';
   SErrorSolicitudesTraspasoPendientesNoEncontradas =
     'No hay solicitudes pendientes de atender.';
   SErrorCargarSolicitudTraspaso =

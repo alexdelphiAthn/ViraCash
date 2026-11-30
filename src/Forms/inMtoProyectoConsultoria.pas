@@ -4,7 +4,8 @@ unit inMtoProyectoConsultoria;
 interface
 
 uses
-  System.Classes, System.Variants, Vcl.Controls, Vcl.Forms,
+  System.Classes, System.Variants, Data.DB, Winapi.Messages,
+  Vcl.Controls, Vcl.Forms,
   UniDataPaginasExtension;
 
 function EditarConsultoriaTMS(AOwner: TComponent;
@@ -16,23 +17,37 @@ function MontarConsultoriaTMS(Contenedor: TWinControl; Repo: TRepositorioPaginas
 // Devuelve la sesión que lo mantiene vivo, o nil si el proyecto no trae
 // ese formulario.
 function MontarFichaTMS(Contenedor: TWinControl; Repo: TRepositorioPaginas;
-  const P: TPaginaExtension; out Ficha: TCustomForm): TComponent;
+  const P: TPaginaExtension; ADatos: TDataSet;
+  out Ficha: TCustomForm): TComponent;
+function AtajoAccionFicha(ASesion: TComponent; var AMensaje: TWMKey): Boolean;
+function AltoControlesFicha(AFicha: TCustomForm): Integer;
+procedure ValidarAtajoPublicacion(const APagina: TPaginaExtension;
+  ARepo: TRepositorioPaginas);
 
 implementation
 
 uses
-  Winapi.Windows, Winapi.Messages, System.SysUtils, System.JSON, System.Rtti,
+  Winapi.Windows, System.SysUtils, System.JSON, System.Rtti,
   System.TypInfo,
   System.Generics.Collections,
-  System.UITypes, Vcl.Menus, Vcl.ExtCtrls, Vcl.Dialogs,
+  System.UITypes, System.Math, System.Actions, Vcl.Menus, Vcl.ExtCtrls,
+  Vcl.Dialogs, Vcl.ActnList, Vcl.AppEvnts,
   cxButtons, cxDropDownEdit, cxLabel, IDEMain, fIDEEditor, atScript, atPascal,
   inMtoConsultoriaLlamadas, inMtoDisenadorPaginas, inMtoPaginaExtension,
   inMtoFrmBase, inLibMensajesVcl, inLibIdiomaConsultoria,
-  inLibTextosProyecto, inMtoIdiomasProyecto, inLibFichaConsultoria;
+  inLibTextosProyecto, inMtoIdiomasProyecto, inLibFichaConsultoria,
+  inMtoConsultoriaMto, inLibErroresBBDD, inLibRegistroPantallas,
+  FormDesigner, inLibDisenoPantallaConsultoria;
 
 {$R 'Consultoria\Plantilla\Plantilla.res'}
 
 type
+  TAccionFicha = record
+    Accion: TAction;
+    Ejecutar: TNotifyEvent;
+    Atajo: TShortCut;
+  end;
+
   {$M+}
   TConfiguracionPagina = class
   public
@@ -50,6 +65,7 @@ type
     FPagina: TPaginaExtension;
     FProyecto: TProyectoScripter;
     FVentanaEditor: TIDEEditorForm;
+    FEliminarOriginal: TNotifyEvent;
     FContenedor: TWinControl;
     FFormulario: TCustomForm;
     FPropietario: TComponent;
@@ -59,14 +75,29 @@ type
     FUltimoGuardado, FGrupo: string;
     FElementos: TArray<TPaginaExtension>;
     FIndice, FVersionProyecto: Integer;
+    FDatosAcciones: TDataSet;
+    FRegistro: TRegistroExtension;
+    FAcciones: TArray<TAccionFicha>;
+    FEnAccion: Boolean;
+    procedure PrepararAcciones(AFicha: TCustomForm);
+    procedure EjecutarAccion(Sender: TObject);
+    function EjecutarAtajo(AAtajo: TShortCut): Boolean;
+    procedure RegistrarRegistro(AMotor: TProyectoScripter);
     procedure Elementos(Sender: TObject);
     procedure IdiomasProyecto(Sender: TObject);
     procedure NuevoElemento(Sender: TObject);
     procedure GenerarCampos(Sender: TObject);
+    procedure DisenarPantalla(Sender: TObject);
+    procedure ActualizarDisenoPantalla(AOrdenLista: Boolean);
+    procedure AbrirUnidadPantalla;
     procedure ActivarEntrada(Proyecto: TProyectoScripter; const P: TPaginaExtension);
     procedure GuardarConjunto;
     function EstadoEdicion: string;
     procedure CrearMenu(Sender: TObject);
+    procedure EliminarDelDiseno(Sender: TObject);
+    function QuitarAccionSeleccionada: Boolean;
+    procedure TeclaEliminarDelDiseno(var AMensaje: TMsg;
+      var ATratado: Boolean);
     procedure ActualizarTitulo;
     function ConfigurarElemento: Boolean;
     procedure Datos(Sender: TObject);
@@ -81,8 +112,418 @@ type
     procedure Mostrar(Ventana: TObject);
     procedure Lista(Contenedor, Ficha: TObject);
     procedure HistorialLlamadas(Contenedor: TObject);
+    procedure AbrirMantenimiento(const ADestino, AClave: string);
   end;
   {$M-}
+
+  TEditorListaAcciones = class(TIDEComponentEditor)
+  protected
+    procedure ExecuteVerb(Index: Integer); override;
+    function GetVerb(Index: Integer): string; override;
+    function GetVerbCount: Integer; override;
+  end;
+
+  TEditorAccionConsultoria = class(TIDEComponentEditor)
+  protected
+    procedure ExecuteVerb(Index: Integer); override;
+    function GetVerb(Index: Integer): string; override;
+    function GetVerbCount: Integer; override;
+  end;
+
+  TEditorAccionIrMantenimiento = class(TEditorAccionConsultoria)
+  protected
+    procedure Edit; override;
+    procedure ExecuteVerb(Index: Integer); override;
+    function GetVerb(Index: Integer): string; override;
+    function GetVerbCount: Integer; override;
+  public
+    function HasEditor: Boolean; override;
+  end;
+
+function TEditorListaAcciones.GetVerb(Index: Integer): string;
+begin
+  if Index = 0 then
+    Result := TextoConsultoria('Añadir acción de script')
+  else
+    Result := TextoConsultoria('Añadir acción para ir a mantenimiento');
+end;
+
+function TEditorListaAcciones.GetVerbCount: Integer;
+begin
+  Result := 2;
+end;
+
+procedure TEditorListaAcciones.ExecuteVerb(Index: Integer);
+var
+  oLista: TActionList;
+  oDisenador: TAdvCustomFormDesigner;
+  oComponente: TComponent;
+begin
+  oLista := GetComponent as TActionList;
+  oDisenador := GetDesigner;
+  if Index = 0 then
+    oDisenador.PlaceComponentClass(TAction)
+  else
+    oDisenador.PlaceComponentClass(TAccionIrMantenimiento);
+  oDisenador.AutoPlaceComponent;
+  oComponente := oDisenador.Component;
+  if oComponente is TAction then
+  begin
+    TAction(oComponente).ActionList := oLista;
+    if (oDisenador is TIDEFormDesigner) and
+       Assigned(TIDEFormDesigner(oDisenador).CurrentEngine) then
+      TIDEFormDesigner(oDisenador).CurrentEngine.NotifyDesignerChange(
+        'ActionList');
+  end;
+end;
+
+function TEditorAccionIrMantenimiento.HasEditor: Boolean;
+begin
+  Result := True;
+end;
+
+procedure QuitarAccionDisenada(ADisenador: TIDEFormDesigner;
+  AAccion: TAction);
+begin
+  // Desvincula el inspector antes de liberar el componente seleccionado.
+  ADisenador.UnselectAll;
+  AAccion.Free;
+  ADisenador.Update;
+  if Assigned(ADisenador.CurrentEngine) then
+    ADisenador.CurrentEngine.NotifyDesignerChange('Delete');
+end;
+
+procedure TEditorAccionConsultoria.ExecuteVerb(Index: Integer);
+begin
+  QuitarAccionDisenada(GetDesigner as TIDEFormDesigner,
+    GetComponent as TAction);
+end;
+
+function TEditorAccionConsultoria.GetVerb(Index: Integer): string;
+begin
+  Result := TextoConsultoria('Quitar acción');
+end;
+
+function TEditorAccionConsultoria.GetVerbCount: Integer;
+begin
+  Result := 1;
+end;
+
+procedure TEditorAccionIrMantenimiento.ExecuteVerb(Index: Integer);
+begin
+  if Index = 0 then
+    Edit
+  else
+    inherited ExecuteVerb(Index - 1);
+end;
+
+function TEditorAccionIrMantenimiento.GetVerb(Index: Integer): string;
+begin
+  if Index = 0 then
+    Result := TextoConsultoria('Ir a mantenimiento')
+  else
+    Result := inherited GetVerb(Index - 1);
+end;
+
+function TEditorAccionIrMantenimiento.GetVerbCount: Integer;
+begin
+  Result := 2;
+end;
+
+procedure TEditorAccionIrMantenimiento.Edit;
+var
+  oSesion: TConsultoriaTMS;
+  oAccion: TAccionIrMantenimiento;
+  oMotor: TIDEEngine;
+  oVentana: TfrmBase;
+  oDestinos, oCampos: TcxComboBox;
+  oBoton: TcxButton;
+  oClaves: TStringList;
+  oDestino: TDestinoPestana;
+  oPagina: TPaginaExtension;
+  i: Integer;
+
+  function CrearLista(const ARotulo: string; AY: Integer): TcxComboBox;
+  var
+    oRotulo: TcxLabel;
+  begin
+    oRotulo := TcxLabel.Create(oVentana);
+    oRotulo.Parent := oVentana;
+    oRotulo.Caption := ARotulo;
+    oRotulo.Left := oVentana.ScaleValue(12);
+    oRotulo.Top := oVentana.ScaleValue(AY);
+    Result := TcxComboBox.Create(oVentana);
+    Result.Parent := oVentana;
+    Result.Properties.DropDownListStyle := lsFixedList;
+    Result.SetBounds(oVentana.ScaleValue(12), oVentana.ScaleValue(AY + 22),
+      oVentana.ScaleValue(390), oVentana.ScaleValue(26));
+  end;
+
+begin
+  oAccion := GetComponent as TAccionIrMantenimiento;
+  oMotor := (GetDesigner as TIDEFormDesigner).CurrentEngine;
+  if Assigned(oMotor) and Assigned(oMotor.Owner) and
+     (oMotor.Owner.Owner is TConsultoriaTMS) then
+  begin
+    oSesion := TConsultoriaTMS(oMotor.Owner.Owner);
+    oVentana := TfrmBase.Create(oSesion);
+    oClaves := TStringList.Create;
+    try
+      oVentana.BorderStyle := bsDialog;
+      oVentana.Position := poScreenCenter;
+      oVentana.Caption := TextoConsultoria('Ir a mantenimiento');
+      oVentana.ClientWidth := oVentana.ScaleValue(414);
+      oVentana.ClientHeight := oVentana.ScaleValue(163);
+      oDestinos := CrearLista(TextoConsultoria('Mantenimiento destino'), 8);
+      oCampos := CrearLista(TextoConsultoria('Campo que contiene la clave'),
+        64);
+      for oDestino in DestinosPestana do
+      begin
+        oDestinos.Properties.Items.Add(oDestino.Titulo);
+        oClaves.Add(oDestino.Clase.QualifiedClassName);
+      end;
+      for oPagina in oSesion.FRepo.Publicaciones do
+        if oPagina.EsMantenimientoCompleto then
+        begin
+          oDestinos.Properties.Items.Add(oPagina.ClavePermiso);
+          oClaves.Add('Consultoria/' + oPagina.Id);
+        end;
+      oDestinos.ItemIndex := oClaves.IndexOf(oAccion.Destino);
+      oCampos.Properties.Items.CommaText := oSesion.FPagina.Campos;
+      if (oCampos.Properties.Items.Count = 0) and
+         (oSesion.FPagina.Origen <> '') then
+        oSesion.FRepo.Columnas(oSesion.FPagina.Tipo, oSesion.FPagina.Origen,
+          oCampos.Properties.Items);
+      oCampos.Properties.Items.Insert(0, TextoConsultoria('Sin clave'));
+      i := oCampos.Properties.Items.IndexOf(oAccion.CampoClave);
+      oCampos.ItemIndex := Max(0, i);
+      oBoton := TcxButton.Create(oVentana);
+      oBoton.Parent := oVentana;
+      oBoton.Caption := TextoConsultoria('Seleccionar');
+      oBoton.ModalResult := mrOk;
+      oBoton.Default := True;
+      oBoton.SetBounds(oVentana.ScaleValue(290), oVentana.ScaleValue(122),
+        oVentana.ScaleValue(112), oVentana.ScaleValue(30));
+      if (oVentana.ShowModal = mrOk) and (oDestinos.ItemIndex >= 0) then
+      begin
+        oAccion.Destino := oClaves[oDestinos.ItemIndex];
+        oAccion.CampoClave := '';
+        if oCampos.ItemIndex > 0 then
+          oAccion.CampoClave := oCampos.Text;
+        if oAccion.Caption = '' then
+          oAccion.Caption := oDestinos.Text;
+        oMotor.NotifyDesignerChange('Destino');
+      end;
+    finally
+      oClaves.Free;
+      oVentana.Free;
+    end;
+  end;
+end;
+
+function AtajoReservado(AAtajo: TShortCut;
+  const AIgnorarMenu: string = ''): Boolean;
+var
+  oOpcion: TMenuItem;
+begin
+  // Acciones de TfrmMtoGen y teclas reservadas por su formulario anfitrión.
+  Result := (AAtajo <> 0) and
+    ((AAtajo in [VK_ESCAPE, VK_INSERT, VK_PRIOR, VK_NEXT, VK_F1, VK_F2, VK_F9,
+        VK_F12]) or
+     (AAtajo = ShortCut(VK_DELETE, [ssCtrl])) or
+     (AAtajo = ShortCut(VK_F4, [ssAlt])) or
+     (AAtajo = ShortCut(VK_F4, [ssCtrl])) or
+     (AAtajo = ShortCut(VK_TAB, [ssCtrl])) or
+     (AAtajo = ShortCut(VK_TAB, [ssCtrl, ssShift])) or
+     (AAtajo = ShortCut(VK_F5, [ssAlt])) or
+     (AAtajo = ShortCut(VK_F12, [ssAlt])) or
+     (AAtajo = ShortCut(VK_F12, [ssCtrl])) or
+     (AAtajo = ShortCut(VK_F10, [ssCtrl])) or
+     (AAtajo = ShortCut(VK_HOME, [ssCtrl])) or
+     (AAtajo = ShortCut(VK_END, [ssCtrl])) or
+     (AAtajo = ShortCut(VK_PRIOR, [ssCtrl])) or
+     (AAtajo = ShortCut(VK_NEXT, [ssCtrl])) or
+     (AAtajo = ShortCut(Ord('F'), [ssCtrl])) or
+     (AAtajo = ShortCut(Ord('E'), [ssCtrl])) or
+     (AAtajo = ShortCut(Ord('A'), [ssCtrl])) or
+     (AAtajo = ShortCut(Ord('B'), [ssCtrl])) or
+     (AAtajo = ShortCut(Ord('U'), [ssCtrl])));
+  if not Result and (AAtajo <> 0) and Assigned(Application.MainForm) and
+     Assigned(Application.MainForm.Menu) then
+  begin
+    oOpcion := Application.MainForm.Menu.FindItem(AAtajo, fkShortCut);
+    Result := Assigned(oOpcion) and
+      ((AIgnorarMenu = '') or not SameText(oOpcion.Name, AIgnorarMenu));
+  end;
+end;
+
+procedure ValidarAtajoPublicacion(const APagina: TPaginaExtension;
+  ARepo: TRepositorioPaginas);
+var
+  oAccion: TAccionDisenada;
+  bOcupado: Boolean;
+begin
+  if APagina.AtajoPantalla <> 0 then
+  begin
+    ARepo.ValidarAtajoPantalla(APagina);
+    bOcupado := AtajoReservado(APagina.AtajoPantalla,
+      APagina.ComponenteMenuPantalla);
+    for oAccion in AccionesDisenadas(APagina.Proyecto) do
+      bOcupado := bOcupado or (oAccion.Atajo = APagina.AtajoPantalla);
+    if bOcupado then
+      raise EValidacionPagina.CreateFmt(TextoConsultoria(
+        'El atajo %s de «%s» ya está en uso.'),
+        [ShortCutToText(APagina.AtajoPantalla), APagina.RotuloPantalla]);
+  end;
+end;
+
+procedure ValidarAtajosDisenados(const AProyecto: string);
+var
+  oAccion: TAccionDisenada;
+  oAtajos: TList<TShortCut>;
+begin
+  oAtajos := TList<TShortCut>.Create;
+  try
+    for oAccion in AccionesDisenadas(AProyecto) do
+      if oAccion.Atajo <> 0 then
+      begin
+        if AtajoReservado(oAccion.Atajo) or oAtajos.Contains(oAccion.Atajo) then
+          raise EValidacionBBDD.CreateFmt(TextoConsultoria(
+            'El atajo %s de «%s» ya está en uso.'),
+            [ShortCutToText(oAccion.Atajo), oAccion.Nombre]);
+        oAtajos.Add(oAccion.Atajo);
+      end;
+  finally
+    oAtajos.Free;
+  end;
+end;
+
+procedure TConsultoriaTMS.RegistrarRegistro(AMotor: TProyectoScripter);
+begin
+  if not Assigned(FRegistro) then
+    FRegistro := TRegistroExtension.Crear(Self, FDatosAcciones);
+  AMotor.Motor.DefineClassByRTTI(TRegistroExtension, '', [mvPublished]);
+  AMotor.Motor.AddObject('Registro', FRegistro);
+end;
+
+procedure TConsultoriaTMS.PrepararAcciones(AFicha: TCustomForm);
+var
+  oComponente: TComponent;
+  oAccion: TAccionFicha;
+  i: Integer;
+begin
+  for i := 0 to AFicha.ComponentCount - 1 do
+  begin
+    oComponente := AFicha.Components[i];
+    if oComponente is TAction then
+    begin
+      oAccion.Accion := TAction(oComponente);
+      oAccion.Ejecutar := oAccion.Accion.OnExecute;
+      oAccion.Atajo := oAccion.Accion.ShortCut;
+      // La ficha embebida deja el despacho a la pantalla activa.
+      oAccion.Accion.ShortCut := 0;
+      oAccion.Accion.SecondaryShortCuts.Clear;
+      oAccion.Accion.OnExecute := EjecutarAccion;
+      if not FRepo.PuedeEjecutarAccion(FPagina, oComponente.Name) then
+        oAccion.Accion.Enabled := False;
+      FAcciones := FAcciones + [oAccion];
+    end;
+  end;
+end;
+
+procedure TConsultoriaTMS.EjecutarAccion(Sender: TObject);
+var
+  oAccion: TAccionFicha;
+  oDestino: TAccionIrMantenimiento;
+  sClave: string;
+  bEnAccion: Boolean;
+begin
+  for oAccion in FAcciones do
+    if (oAccion.Accion = Sender) and oAccion.Accion.Enabled and
+       FRepo.PuedeEjecutarAccion(FPagina, oAccion.Accion.Name) then
+    begin
+      bEnAccion := FEnAccion;
+      FEnAccion := True;
+      try
+        try
+          // Lee el valor pendiente del editor sin hacer Post.
+          if FDatosAcciones.State in dsEditModes then
+            FDatosAcciones.UpdateRecord;
+          if oAccion.Accion is TAccionIrMantenimiento then
+          begin
+            oDestino := TAccionIrMantenimiento(oAccion.Accion);
+            sClave := '';
+            if FRegistro.TieneCampo(oDestino.CampoClave) then
+              sClave := FRegistro.Texto(oDestino.CampoClave);
+            AbrirMantenimiento(oDestino.Destino, sClave);
+          end
+          else if Assigned(oAccion.Ejecutar) then
+            oAccion.Ejecutar(Sender);
+        except
+          on E: EDatabaseError do
+            MessageDlg_fza(E.Message, mtWarning, [mbOK], 0);
+        end;
+      finally
+        FEnAccion := bEnAccion;
+      end;
+    end;
+end;
+
+procedure TConsultoriaTMS.AbrirMantenimiento(const ADestino, AClave: string);
+begin
+  if FEnAccion then
+    try
+      AbrirDestinoConsultoria(Application.MainForm, FRepo, Trim(ADestino),
+        Trim(AClave));
+    except
+      on E: EValidacionBBDD do
+        MessageDlg_fza(E.Message, mtWarning, [mbOK], 0);
+    end;
+end;
+
+function TConsultoriaTMS.EjecutarAtajo(AAtajo: TShortCut): Boolean;
+var
+  oAccion: TAccionFicha;
+begin
+  Result := False;
+  if (AAtajo <> 0) and not AtajoReservado(AAtajo) then
+    for oAccion in FAcciones do
+      if not Result and (oAccion.Atajo = AAtajo) and
+         oAccion.Accion.Visible and oAccion.Accion.Enabled and
+         FRepo.PuedeEjecutarAccion(FPagina, oAccion.Accion.Name) then
+        Result := oAccion.Accion.Execute;
+end;
+
+function AtajoAccionFicha(ASesion: TComponent; var AMensaje: TWMKey): Boolean;
+begin
+  Result := TConsultoriaTMS(ASesion).EjecutarAtajo(
+    ShortCutFromMessage(AMensaje));
+end;
+
+function AltoControlesFicha(AFicha: TCustomForm): Integer;
+var
+  oControl: TControl;
+  oPanel: TWinControl;
+  i, j: Integer;
+begin
+  Result := 0;
+  for i := 0 to AFicha.ControlCount - 1 do
+  begin
+    oControl := AFicha.Controls[i];
+    if oControl.Visible then
+      if SameText(oControl.Name, 'pnlCampos') and
+         (oControl is TWinControl) then
+      begin
+        oPanel := TWinControl(oControl);
+        for j := 0 to oPanel.ControlCount - 1 do
+          if oPanel.Controls[j].Visible then
+            Result := Max(Result, oPanel.Top + oPanel.Controls[j].Top +
+              oPanel.Controls[j].Height);
+      end
+      else
+        Result := Max(Result, oControl.Top + oControl.Height);
+  end;
+end;
 
 function TConfiguracionPagina.TieneCampo(const Nombre: string): Boolean;
 begin
@@ -238,6 +679,7 @@ begin
   TTextosProyecto.Crear(FProyecto.Motor, FProyecto.Archivos);
   FPropietario := TComponent.Create(nil);
   FProyecto.Motor.AddObject('Propietario',FPropietario);
+  RegistrarRegistro(FProyecto);
   ActivarEntrada(FProyecto,FPagina);
   if FEditor then
   begin
@@ -375,10 +817,39 @@ begin
   end;
 end;
 
+procedure LeerListaDisenada(var APagina: TPaginaExtension;
+  AArchivos: TJSONObject);
+var
+  oDiseno: TDisenoPantallaConsultoria;
+  sTexto: string;
+begin
+  sTexto := ArchivoPantalla(AArchivos, APagina.UnidadPantalla);
+  if APagina.EsMantenimientoCompleto and (sTexto <> '') then
+  begin
+    oDiseno := TDisenoPantallaConsultoria.Crear(nil, sTexto);
+    try
+      oDiseno.Validar;
+      oDiseno.LeerLista(APagina);
+    finally
+      oDiseno.Free;
+    end;
+  end;
+end;
+
 procedure TConsultoriaTMS.Datos(Sender: TObject);
+var
+  oAnterior: TPaginaExtension;
 begin
   RecogerCodigo;
-  ConfigurarElemento;
+  LeerListaDisenada(FPagina, FProyecto.Archivos);
+  oAnterior := FPagina;
+  if ConfigurarElemento and FPagina.EsMantenimientoCompleto and
+    (FPagina.UnidadPantalla <> '') then
+    if (FPagina.Campos <> oAnterior.Campos) or
+      (FPagina.RotulosLista <> oAnterior.RotulosLista) or
+      (FPagina.AnchosLista <> oAnterior.AnchosLista) or
+      (FPagina.Serializar <> oAnterior.Serializar) then
+      ActualizarDisenoPantalla(True);
 end;
 
 procedure TConsultoriaTMS.IdiomasProyecto(Sender: TObject);
@@ -461,6 +932,8 @@ begin
   finally
     Nombres.Free;
   end;
+  for i := 0 to High(Copia) do
+    LeerListaDisenada(Copia[i], FProyecto.Archivos);
   FRepo.GuardarProyecto(FGrupo,FPagina.Proyecto,FVersionProyecto,Copia);
   FElementos := Copia;
   FPagina := FElementos[FIndice];
@@ -470,6 +943,7 @@ end;
 procedure TConsultoriaTMS.Guardar(Sender: TObject);
 begin
   RecogerCodigo;
+  ValidarAtajosDisenados(FPagina.Proyecto);
   GuardarConjunto;
   ActualizarTitulo;
   if Assigned(Sender) then
@@ -567,6 +1041,7 @@ begin
     try
       TTextosProyecto.Crear(Proyecto.Motor, Proyecto.Archivos);
       Proyecto.Motor.AddObject('Propietario',Self);
+      RegistrarRegistro(Proyecto);
       ActivarEntrada(Proyecto,P);
       Proyecto.IDE.CompileProject;
       AplicarUnidades(P,Proyecto.Archivos);
@@ -576,6 +1051,7 @@ begin
   end;
   if not P.SoloOrigen then
     ComprobarScript(P.Script);
+  ValidarAtajoPublicacion(P, FRepo);
   FRepo.Validar(P);
 end;
 
@@ -641,7 +1117,12 @@ begin
     if MessageDlg_fza(Accion + Texto,
       mtConfirmation,[mbYes,mbNo],0) = mrYes then
     begin
-      FRepo.CambiarPublicacion(Seleccion,Activar);
+      try
+        FRepo.CambiarPublicacion(Seleccion, Activar);
+      except
+        on E: EValidacionPagina do
+          raise EValidacionBBDD.Create(E.Message);
+      end;
       for i := 0 to High(FElementos) do
         for j := 0 to High(Seleccion) do
           if SameText(Seleccion[j].Id,FElementos[i].Id) then
@@ -660,9 +1141,44 @@ begin
   end;
 end;
 
+function TConsultoriaTMS.QuitarAccionSeleccionada: Boolean;
+var
+  oDisenador: TIDEFormDesigner;
+begin
+  oDisenador := FProyecto.IDE.Designer;
+  Result := Assigned(oDisenador) and (oDisenador.ControlCount = 1) and
+    (oDisenador.Component is TAction);
+  if Result then
+    QuitarAccionDisenada(oDisenador, TAction(oDisenador.Component));
+end;
+
+procedure TConsultoriaTMS.EliminarDelDiseno(Sender: TObject);
+begin
+  if not QuitarAccionSeleccionada and Assigned(FEliminarOriginal) then
+    FEliminarOriginal(Sender);
+end;
+
+procedure TConsultoriaTMS.TeclaEliminarDelDiseno(var AMensaje: TMsg;
+  var ATratado: Boolean);
+var
+  oDiseno: TIDEFormDesignControl;
+begin
+  if not ATratado and (AMensaje.message = WM_KEYDOWN) and
+     (AMensaje.wParam = VK_DELETE) and (GetKeyState(VK_SHIFT) >= 0) and
+     (GetKeyState(VK_MENU) >= 0) then
+  begin
+    oDiseno := FProyecto.IDE.DesignControl;
+    if Assigned(oDiseno) and oDiseno.HandleAllocated and
+       ((AMensaje.hwnd = oDiseno.Handle) or
+        IsChild(oDiseno.Handle, AMensaje.hwnd)) then
+      ATratado := QuitarAccionSeleccionada;
+  end;
+end;
+
 procedure TConsultoriaTMS.CrearMenu(Sender: TObject);
 var
   Editor: TIDEEditorForm;
+  oEventos: TApplicationEvents;
   procedure Agregar(Padre: TMenuItem; const Texto: string;
     Evento: TNotifyEvent; Tag: Integer = 0);
   var
@@ -678,6 +1194,13 @@ begin
   Editor := Sender as TIDEEditorForm;
   FVentanaEditor := Editor;
   ActualizarTitulo;
+  oEventos := TApplicationEvents.Create(Editor);
+  oEventos.OnMessage := TeclaEliminarDelDiseno;
+  FEliminarOriginal := Editor.Delete1.OnClick;
+  if not Assigned(FEliminarOriginal) and (Editor.Delete1.Action is TAction)
+    then
+    FEliminarOriginal := TAction(Editor.Delete1.Action).OnExecute;
+  Editor.Delete1.OnClick := EliminarDelDiseno;
   Agregar(Editor.File1,'Guardar borrador en la base',Guardar);
   Agregar(Editor.Project1,'Elementos del proyecto…',Elementos);
   Agregar(Editor.Project1,'Añadir elemento…',NuevoElemento);
@@ -689,6 +1212,93 @@ begin
   Agregar(Editor.Project1,'Publicar proyecto completo…',CambiarEstado,3);
   Agregar(Editor.Project1,'Despublicar proyecto completo…',CambiarEstado,2);
   Agregar(Editor.Project1,'Generar campos en la ficha',GenerarCampos);
+  Agregar(Editor.Project1,'Diseñar pantalla…',DisenarPantalla);
+end;
+
+procedure TConsultoriaTMS.AbrirUnidadPantalla;
+var
+  oArchivo: TIDEProjectFile;
+begin
+  oArchivo := FProyecto.IDE.Files.FindByUnitName(FPagina.UnidadPantalla);
+  if not Assigned(oArchivo) then
+    oArchivo := FProyecto.IDE.OpenFile(
+      IncludeTrailingPathDelimiter(FProyecto.IDE.BasePath) +
+      FPagina.UnidadPantalla + '.psc');
+  if Assigned(oArchivo) then
+    FProyecto.IDE.ActiveFile := oArchivo;
+end;
+
+procedure TConsultoriaTMS.ActualizarDisenoPantalla(AOrdenLista: Boolean);
+var
+  oDiseno: TDisenoPantallaConsultoria;
+  oArchivo: TIDEProjectFile;
+  oFlujo: TStringStream;
+  sUnidad, sArchivo, sTexto, sAntes: string;
+  iCuenta: Integer;
+begin
+  sUnidad := FPagina.UnidadPantalla;
+  sAntes := ArchivoPantalla(FProyecto.Archivos, sUnidad);
+  if sUnidad = '' then
+  begin
+    sUnidad := 'Pantalla';
+    iCuenta := 1;
+    while FProyecto.Archivos.GetValue(LowerCase(sUnidad) + '.psc') <> nil do
+    begin
+      Inc(iCuenta);
+      sUnidad := 'Pantalla' + IntToStr(iCuenta);
+    end;
+    FPagina.UnidadPantalla := sUnidad;
+  end;
+  oDiseno := TDisenoPantallaConsultoria.Crear(nil, sAntes);
+  try
+    oDiseno.Generar(FPagina, FRepo, AOrdenLista);
+    sTexto := oDiseno.Guardar;
+  finally
+    oDiseno.Free;
+  end;
+  sArchivo := LowerCase(sUnidad);
+  if sTexto <> sAntes then
+  begin
+    FProyecto.Archivos.RemovePair(sArchivo + '.sfm').Free;
+    FProyecto.Archivos.AddPair(sArchivo + '.sfm', sTexto);
+    if FProyecto.Archivos.GetValue(sArchivo + '.psc') = nil then
+      FProyecto.Archivos.AddPair(sArchivo + '.psc',
+        '{$FORM T' + sUnidad + ', ' + sUnidad + '.sfm}' + sLineBreak +
+        'uses Classes, Forms;' + sLineBreak + 'begin' + sLineBreak +
+        'end.' + sLineBreak);
+    oArchivo := FProyecto.IDE.Files.FindByUnitName(sUnidad);
+    if Assigned(oArchivo) then
+    begin
+      FProyecto.IDE.ActiveFile := oArchivo;
+      if Assigned(FProyecto.IDE.Designer) then
+      begin
+        FProyecto.IDE.Designer.UnselectAll;
+        oFlujo := TStringStream.Create(sTexto, TEncoding.UTF8);
+        try
+          FProyecto.IDE.Designer.LoadFromStream(oFlujo, dfmText);
+          FProyecto.IDE.NotifyDesignerChange(TextoConsultoria(
+            'Diseñar pantalla…'));
+        finally
+          oFlujo.Free;
+        end;
+      end;
+    end;
+  end;
+  AbrirUnidadPantalla;
+  RecogerCodigo;
+end;
+
+procedure TConsultoriaTMS.DisenarPantalla(Sender: TObject);
+begin
+  RecogerCodigo;
+  if not FPagina.EsMantenimientoCompleto or (FPagina.Origen = '') then
+    raise EValidacionBBDD.Create(TextoConsultoria(
+      'Elija un origen y la presentación Mantenimiento completo.'));
+  if Pos(': TColorFilasConsultoria', ArchivoPantalla(FProyecto.Archivos,
+    FPagina.UnidadPantalla)) = 0 then
+    ActualizarDisenoPantalla(False)
+  else
+    AbrirUnidadPantalla;
 end;
 
 // Coloca en el formulario Ficha un rótulo y un editor de datos por cada
@@ -1029,7 +1639,8 @@ begin
 end;
 
 function MontarFichaTMS(Contenedor: TWinControl; Repo: TRepositorioPaginas;
-  const P: TPaginaExtension; out Ficha: TCustomForm): TComponent;
+  const P: TPaginaExtension; ADatos: TDataSet;
+  out Ficha: TCustomForm): TComponent;
 var
   Sesion: TConsultoriaTMS;
 begin
@@ -1042,6 +1653,7 @@ begin
       Sesion.FRepo := Repo;
       Sesion.FPagina := P;
       Sesion.FContenedor := Contenedor;
+      Sesion.FDatosAcciones := ADatos;
       Sesion.AbrirMotor(False);
       if Sesion.FProyecto.Archivos.GetValue('ficha.sfm') = nil then
         Sesion.Free
@@ -1054,6 +1666,7 @@ begin
           'begin TFicha.Create(Propietario); end.';
         Sesion.FProyecto.Ejecutar(False);
         Ficha := Sesion.FPropietario.Components[0] as TCustomForm;
+        Sesion.PrepararAcciones(Ficha);
         Ficha.BorderStyle := bsNone;
         Ficha.Parent := Contenedor;
         Ficha.Align := alClient;
@@ -1066,5 +1679,11 @@ begin
     end;
   end;
 end;
+
+initialization
+  RegisterIDEComponentEditor(TActionList, TEditorListaAcciones);
+  RegisterIDEComponentEditor(TAction, TEditorAccionConsultoria);
+  RegisterIDEComponentEditor(TAccionIrMantenimiento,
+    TEditorAccionIrMantenimiento);
 
 end.

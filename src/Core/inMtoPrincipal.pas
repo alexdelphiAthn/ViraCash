@@ -22,6 +22,7 @@ uses
   Winapi.Windows, Winapi.Messages, Winapi.ShellAPI, System.SysUtils,
   System.Variants,
   System.Classes, Vcl.Graphics, System.Generics.Collections, Vcl.ActnList,
+  System.Generics.Defaults,
   Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, cxGraphics,
   cxControls, cxLookAndFeels, cxLookAndFeelPainters, dxCore, cxContainer,
   cxEdit, dxSkinsForm, cxStyles, cxClasses, Vcl.ExtCtrls, cxLabel,
@@ -85,6 +86,7 @@ type
     TfrmBase,
     IProveedorParametrosEdicion,
     IAnfitrionPantallas,
+    IAnfitrionPantallasConsultoria,
     IAnfitrionMantenimiento,
     IProveedorMenuPantallas,
     IAnfitrionCajaVentanas,
@@ -191,6 +193,7 @@ type
     // (asi la libreria ya no conoce TfrmMtoPrincipal).
     function GestorVentanas: TEmbeddedFormManager;
     function RegistroPantallas: TfzaWinF;
+    function AbrirPantallaConsultoria(const ACall, AClave: string): TForm;
     function CrearPantalla(AClase: TFormClass): TForm;
     procedure PrepararAperturaPantalla;
     function ResolverCallPantalla(const AUnidadClase: string): string;
@@ -364,6 +367,8 @@ type
     // anulada en cuanto cualquier form crea su propio TApplicationEvents
     // (multicaster de la VCL), p.ej. el generador de procesos.
     FAppEvents: TApplicationEvents;
+    FMenusPublicados: TComponent;
+    FMenusVisibilidadTemporal, FMenusHabilitacionTemporal: TArray<TMenuItem>;
     procedure WMReiniciarRestauracion(
       var AMensaje: TMessage); message WM_REINICIAR_RESTAURACION;
     procedure PrepararContextoAplicacion(
@@ -531,6 +536,7 @@ uses
   inLibGenerarTicketCaja,
   inMtoPrincipalAccionesVcl, UniDataPaginasExtension, inMtoPaginaExtension,
   inMtoConsultoriaMto,
+  inLibErroresBBDD,
   inMtoDisenadorPaginas,
   inMtoModalAjusteDepositos, inLibFiltroUsuario,
   inMtoModalBajasSinLote,
@@ -1219,30 +1225,121 @@ const
 var
   R: TRepositorioPaginas;
   P: TPaginaExtension;
-  Item: TMenuItem;
+  Paginas: TArray<TPaginaExtension>;
+  Item, Padre, Candidato: TMenuItem;
+  Pantalla: TfzaForm;
+  i: Integer;
+
+  function PadrePantalla(const APagina: TPaginaExtension): TMenuItem;
+  var
+    j: Integer;
+  begin
+    Result := nil;
+    if APagina.MenuNuevo <> '' then
+    begin
+      for j := 0 to jvMnMenuPrin.Items.Count - 1 do
+      begin
+        Candidato := jvMnMenuPrin.Items[j];
+        if (Candidato.Owner = FMenusPublicados) and
+           SameText(Candidato.Hint, APagina.MenuNuevo) then
+          Result := Candidato;
+      end;
+      if not Assigned(Result) then
+      begin
+        Result := TMenuItem.Create(FMenusPublicados);
+        Result.Caption := StringReplace(APagina.MenuNuevo, '&', '&&',
+          [rfReplaceAll]);
+        Result.Hint := APagina.MenuNuevo;
+        jvMnMenuPrin.Items.Add(Result);
+      end;
+    end
+    else if APagina.MenuPadre <> '' then
+      for j := 0 to jvMnMenuPrin.Items.Count - 1 do
+        if SameText(jvMnMenuPrin.Items[j].Name, APagina.MenuPadre) then
+          Result := jvMnMenuPrin.Items[j];
+    if not Assigned(Result) then
+      Result := mnuConsultoria;
+  end;
+
 begin
+  for Item in FMenusVisibilidadTemporal do
+    Item.Visible := False;
+  for Item in FMenusHabilitacionTemporal do
+    Item.Enabled := False;
+  FMenusVisibilidadTemporal := nil;
+  FMenusHabilitacionTemporal := nil;
+  RegistroPantallas.RecargarConsultoria;
+  FreeAndNil(FMenusPublicados);
+  FMenusPublicados := TComponent.Create(Self);
   R := TRepositorioPaginas.Create(ConexionPrincipal,Permisos,
     IdentidadSesion.Usuario);
   try
-    while mnuConsultoria.Count > ITEMS_FIJOS_CONSULTORIA do
-      mnuConsultoria.Items[mnuConsultoria.Count-1].Free;
     mnuEditorPaginas.Caption := TextoConsultoria('Diseñador de consultoría') + '…';
     mnuEditorPaginas.Visible := R.PuedeDisenar;
     mnuEditorPaginas.Enabled := mnuEditorPaginas.Visible;
     mnuIdiomasProyecto.Caption := TextoConsultoria('Editor de idiomas…');
     mnuIdiomasProyecto.Visible := mnuEditorPaginas.Visible;
     mnuIdiomasProyecto.Enabled := mnuEditorPaginas.Enabled;
-    for P in R.Publicaciones do
-      if P.Menu then
+    Paginas := R.Publicaciones;
+    // Las opciones sin posición aportan las entradas sobre las que se
+    // insertan las opciones con posición, de menor a mayor.
+    TArray.Sort<TPaginaExtension>(Paginas,
+      TComparer<TPaginaExtension>.Construct(
+        function(const A, B: TPaginaExtension): Integer
+        begin
+          Result := A.PosicionMenu - B.PosicionMenu;
+          if Result = 0 then
+            Result := CompareText(B.Id, A.Id);
+          if (A.PosicionMenu = 0) and (B.PosicionMenu = 0) then
+            Result := -Result;
+        end));
+    for P in Paginas do
+      if P.TienePantallaPropia or P.Menu then
       begin
-        Item := TMenuItem.Create(mnuConsultoria);
-        if P.Grupo = '' then
-          Item.Caption := StringReplace(P.Nombre,'&','&&',[rfReplaceAll])
-        else
-          Item.Caption := StringReplace(P.Grupo + ' · ' + P.Nombre,'&','&&',[rfReplaceAll]);
+        Item := TMenuItem.Create(FMenusPublicados);
         Item.Hint := P.Id;
         Item.OnClick := PaginaPublicadaClick;
-        mnuConsultoria.Add(Item);
+        Padre := mnuConsultoria;
+        if P.TienePantallaPropia then
+        begin
+          Padre := PadrePantalla(P);
+          Item.Name := P.ComponenteMenuPantalla;
+          Item.Caption := StringReplace(P.RotuloPantalla, '&', '&&',
+            [rfReplaceAll]);
+          Item.ShortCut := P.AtajoPantalla;
+          Item.OnClick := MenuGenericoClick;
+          if P.IconoPantalla <> '' then
+            Item.ImageIndex := icoMenu.GetIndexByName(P.IconoPantalla);
+          Pantalla := RegistroPantallas.GetElement(P.LlamadaPantalla);
+          if Assigned(Pantalla) then
+          begin
+            Pantalla.mnMenuItem := Item;
+            Pantalla.PermisoMenu := 'consultoria.' + P.ClavePermiso + '.abrir';
+          end;
+          if Padre <> mnuConsultoria then
+          begin
+            if not Padre.Visible then
+            begin
+              FMenusVisibilidadTemporal := FMenusVisibilidadTemporal + [Padre];
+              Padre.Visible := True;
+            end;
+            if not Padre.Enabled then
+            begin
+              FMenusHabilitacionTemporal :=
+                FMenusHabilitacionTemporal + [Padre];
+              Padre.Enabled := True;
+            end;
+          end;
+        end
+        else if P.Grupo = '' then
+          Item.Caption := StringReplace(P.Nombre, '&', '&&', [rfReplaceAll])
+        else
+          Item.Caption := StringReplace(P.Grupo + ' · ' + P.Nombre,'&','&&',[rfReplaceAll]);
+        i := Padre.Count;
+        if P.TienePantallaPropia and (P.PosicionMenu > 0) and
+           (P.PosicionMenu <= i) then
+          i := P.PosicionMenu - 1;
+        Padre.Insert(i, Item);
       end;
     // La barra solo separa algo si hay herramientas y publicaciones.
     mnuSepConsultoria.Visible := mnuEditorPaginas.Visible and
@@ -1270,11 +1367,31 @@ begin
     IdentidadSesion.Usuario);
   try
     for P in R.Publicaciones do
-      if P.Menu and SameText(P.Id,TMenuItem(Sender).Hint) then
-        if P.EsMantenimientoCompleto then
+      if SameText(P.Id, TMenuItem(Sender).Hint) then
+        if P.TienePantallaPropia then
+          ShowMto(Self, P.LlamadaPantalla)
+        else if P.Menu and P.EsMantenimientoCompleto then
           AbrirMantenimientoConsultoria(Self,R,P)
-        else
+        else if P.Menu then
           AbrirPaginaMenu(Self,R,P);
+  finally
+    R.Free;
+  end;
+end;
+
+function TfrmMtoPrincipal.AbrirPantallaConsultoria(
+  const ACall, AClave: string): TForm;
+var
+  R: TRepositorioPaginas;
+  P: TPaginaExtension;
+begin
+  R := TRepositorioPaginas.Create(ConexionPrincipal, Permisos,
+    IdentidadSesion.Usuario);
+  try
+    if not (R.BuscarDestinoPublicado(ACall, P) and P.TienePantallaPropia) then
+      raise EValidacionBBDD.CreateFmt(TextoConsultoria(
+        'No existe el mantenimiento «%s».'), [ACall]);
+    Result := AbrirMantenimientoConsultoria(Self, R, P, AClave);
   finally
     R.Free;
   end;
@@ -2071,6 +2188,8 @@ end;
 procedure TfrmMtoPrincipal.AppMessage(var Msg: TMsg; var Handled: Boolean);
 var
   oControlActivo: TWinControl;
+  oVentana: TForm;
+  oTecla: TWMKey;
 begin
   oControlActivo := Screen.ActiveControl;
   Handled := Assigned(FormManager) and
@@ -2155,6 +2274,24 @@ begin
     begin
       mnuConsultaStocksClick(Self);
       Handled := True;
+    end;
+  end;
+  if not Handled and (Application.ModalLevel = 0) and
+     Assigned(FormManager) and ((Msg.lParam and $40000000) = 0) and
+     ((Msg.message = WM_KEYDOWN) or (Msg.message = WM_SYSKEYDOWN)) then
+  begin
+    if Screen.ActiveForm is TfrmMtoConsultoria then
+      oVentana := TfrmMtoConsultoria(Screen.ActiveForm)
+    else
+      oVentana := FormManager.FormActivo;
+    if (oVentana is TfrmMtoConsultoria) and
+       ((Msg.hwnd = oVentana.Handle) or IsChild(oVentana.Handle, Msg.hwnd)) then
+    begin
+      oTecla := Default(TWMKey);
+      oTecla.Msg := Msg.message;
+      oTecla.CharCode := Word(Msg.wParam);
+      oTecla.KeyData := Msg.lParam;
+      Handled := TfrmMtoConsultoria(oVentana).AtenderAtajoConsultoria(oTecla);
     end;
   end;
 end;

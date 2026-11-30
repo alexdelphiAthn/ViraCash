@@ -155,6 +155,8 @@ function EsPermisoAdministracion(const ACodigo: string): Boolean;
 // Política de ausencia que corresponde al código: paExigirConcesion para
 // las pantallas de administración y paPermitir para el resto.
 function PermisoAusenteCodigo(const ACodigo: string): TPermisoAusente;
+function CodigoPermisoAccionConsultoria(const APagina, AAccion: string): string;
+function EsCodigoPermisoAccionConsultoria(const ACodigo: string): Boolean;
 // Abrir y guardar Parámetros del entorno; la comparten la composición que
 // abre la pantalla y el propio formulario al guardar.
 function PuedeAbrirParametrosAplicacion(
@@ -169,7 +171,20 @@ function PuedeTraspasarDesdeCaja(
 implementation
 
 uses
-  System.SysUtils;
+  System.SysUtils, System.Hash, System.StrUtils;
+
+function CodigoPermisoAccionConsultoria(
+  const APagina, AAccion: string): string;
+begin
+  Result := 'consultoria.accion.' + Copy(THashSHA2.GetHashString(
+    LowerCase(APagina) + '/' + LowerCase(AAccion)), 1, 32) + '.ejecutar';
+end;
+
+function EsCodigoPermisoAccionConsultoria(const ACodigo: string): Boolean;
+begin
+  Result := StartsText('consultoria.accion.', ACodigo) and
+    EndsText('.ejecutar', ACodigo);
+end;
 
 class function TContextoAutorizacionPantalla.Crear(
   const APermisos: IPermisosAplicacion): TContextoAutorizacionPantalla;
@@ -232,9 +247,7 @@ begin
         Result := True;
 end;
 
-// Abrir y editar una página de consultoría exigen concesión expresa, como
-// comprueba su repositorio. El resto de acciones de un mantenimiento
-// completo (insertar, borrar, excel, imprimir) se permiten salvo denegación.
+// El acceso y los cambios en una página requieren concesión expresa.
 function EsPermisoConsultoriaConConcesion(const ACodigo: string): Boolean;
 const
   PREFIJO = 'consultoria.';
@@ -244,13 +257,16 @@ begin
   sCodigo := LowerCase(Trim(ACodigo));
   Result := (Copy(sCodigo, 1, Length(PREFIJO)) = PREFIJO) and
     ((Copy(sCodigo, Length(sCodigo) - 5, 6) = '.abrir') or
-     (Copy(sCodigo, Length(sCodigo) - 6, 7) = '.editar'));
+     (Copy(sCodigo, Length(sCodigo) - 6, 7) = '.editar') or
+     (Copy(sCodigo, Length(sCodigo) - 8, 9) = '.insertar') or
+     (Copy(sCodigo, Length(sCodigo) - 6, 7) = '.borrar'));
 end;
 
 function PermisoAusenteCodigo(const ACodigo: string): TPermisoAusente;
 begin
   if EsPermisoAdministracion(ACodigo) or
      EsPermisoConsultoriaConConcesion(ACodigo) or
+     EsCodigoPermisoAccionConsultoria(ACodigo) or
      SameText(ACodigo, PERMISO_PEDIDO_COMPRA_CANCELAR_PENDIENTE) then
     Result := paExigirConcesion
   else if SameText(ACodigo, PERMISO_CAJA_CAMBIAR_HORA) then

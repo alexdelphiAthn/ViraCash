@@ -19,15 +19,18 @@ unit inMtoConsultoriaMto;
 interface
 
 uses
-  System.Classes, System.SysUtils, System.Variants, Data.DB,
+  System.Classes, System.SysUtils, System.Variants, Data.DB, Winapi.Messages,
   Vcl.Controls, Vcl.Forms, cxButtons, cxPC, cxScrollBox, inMtoGen,
-  inLibPermisosIntf,
+  inLibPermisosIntf, inLibDisenoPantallaConsultoria,
   UniDataPaginasExtension, UniDataMtoConsultoria, inMtoPaginaExtension;
 
 type
   TfrmMtoConsultoria = class(TfrmMtoGen)
   private
     FPagina: TPaginaExtension;
+    FTextoDisenoPantalla: string;
+    FClavePerfilDiseno: string;
+    FDisenoPantalla: TDisenoPantallaConsultoria;
     FDatos: TdmMtoConsultoria;
     FSelectores: TSelectoresPagina;
     FPanelFicha: TcxScrollBox;
@@ -42,10 +45,12 @@ type
     procedure CrearDetalles(AFicha: TComponent);
     procedure CrearRejillaDetalle(APadre: TWinControl; AIndice: Integer;
       const APublicadas: TArray<TPaginaExtension>);
-    function PestanaDetalle(const ATitulo: string): TWinControl;
+    function PestanaDetalle(const ATitulo: string; AIndice: Integer): TWinControl;
     procedure FichaALaVista(Sender: TObject);
     procedure FichaOculta(Sender: TObject);
     procedure CrearColumnas;
+    procedure CargarDisenoPantalla;
+    procedure CerrarParaActualizar;
     procedure CrearFicha;
     procedure CrearFichaAutomatica;
     procedure CrearBotonImprimir;
@@ -54,41 +59,62 @@ type
     procedure ValidarRegistro(ADatos: TDataSet);
   protected
     function CallPantalla: string; override;
+    function ClavePerfilAspecto: string; override;
+    procedure NotificarAspectoGuardado; override;
     function CrearDataModulePropio: TObject; override;
     function PuedeAccionMto(AAccion: TAccionPermisoMto): Boolean; override;
-    function TextoConfirmacionBorrado: string; override;
   public
     constructor CrearParaPagina(AOwner: TComponent;
       const AContexto: TContextoAutorizacionPantalla;
       const APagina: TPaginaExtension);
+    function TextoConfirmacionBorrado: string; override;
     procedure CrearTablaPrincipal; override;
     procedure TrasPrecargaAsync; override;
+    function AtenderAtajoConsultoria(var AMensaje: TWMKey): Boolean;
   end;
 
 // Abre la página como pantalla no modal, o activa la que ya esté abierta.
-procedure AbrirMantenimientoConsultoria(AOwner: TComponent;
-  ARepo: TRepositorioPaginas; const APagina: TPaginaExtension);
+function AbrirMantenimientoConsultoria(AOwner: TComponent;
+  ARepo: TRepositorioPaginas; const APagina: TPaginaExtension;
+  const AClave: string = ''): TForm;
+procedure AbrirDestinoConsultoria(AOwner: TComponent;
+  ARepo: TRepositorioPaginas; const ADestino, AClave: string);
 
 implementation
 
 uses
-  System.Hash, System.UITypes, Vcl.Dialogs, cxControls, cxEdit, cxLabel,
+  System.Hash, System.JSON, System.UITypes, Winapi.Windows, Vcl.Dialogs,
+  Vcl.Menus, cxControls, cxEdit,
+  cxLabel,
   cxDBEdit,
   cxTextEdit, cxCalendar, cxMemo, cxDBLookupComboBox, cxGridDBTableView,
   cxGrid, cxGridLevel, cxGridCustomView, cxGridCustomTableView, cxSplitter,
   inMtoFrmBase, inLibShowMto, inLibFormManager, inLibVentanaEmbebidaIntf,
   inLibMensajesVcl, inLibIdiomaConsultoria, inLibMsgPaginasExtension,
-  inMtoProyectoConsultoria, inMtoModalImpConsultoria;
+  inMtoProyectoConsultoria, inMtoModalImpConsultoria, inLibErroresBBDD,
+  inLibRegistroPantallas, inLibUnitForm;
 
 const
   PREFIJO_PERMISO = 'consultoria.';
-  PREFIJO_CLAVE_VENTANA = 'Consultoria/';
   // Distinto del prefijo del diálogo de impresión, que también guarda perfil.
   PREFIJO_NOMBRE = 'frmMtoCons';
 
-function NombreFormularioPagina(const AId: string): string;
+function TextoDisenoPagina(const APagina: TPaginaExtension): string;
+var
+  oProyecto: TJSONValue;
 begin
-  Result := PREFIJO_NOMBRE + Copy(THashSHA2.GetHashString(AId), 1, 24);
+  Result := '';
+  if (APagina.UnidadPantalla <> '') and (APagina.Proyecto <> '') then
+  begin
+    oProyecto := TJSONObject.ParseJSONValue(APagina.Proyecto);
+    try
+      if oProyecto is TJSONObject then
+        Result := ArchivoPantalla(TJSONObject(oProyecto),
+          APagina.UnidadPantalla);
+    finally
+      oProyecto.Free;
+    end;
+  end;
 end;
 
 constructor TfrmMtoConsultoria.CrearParaPagina(AOwner: TComponent;
@@ -96,11 +122,22 @@ constructor TfrmMtoConsultoria.CrearParaPagina(AOwner: TComponent;
   const APagina: TPaginaExtension);
 begin
   FPagina := APagina;
+  FTextoDisenoPantalla := TextoDisenoPagina(FPagina);
+  if FTextoDisenoPantalla <> '' then
+    FClavePerfilDiseno := PREFIJO_NOMBRE + Copy(THashSHA2.GetHashString(
+      FPagina.Id + #0 + FTextoDisenoPantalla), 1, 24);
   inherited Create(AOwner, AContexto);
-  // El perfil de rejilla, los filtros y las guías se guardan por Name y
-  // OnCreate aún no ha corrido: cada página conserva así su propio aspecto.
-  Name := NombreFormularioPagina(FPagina.Id);
-  Caption := FPagina.Nombre;
+  Name := PREFIJO_NOMBRE + Copy(THashSHA2.GetHashString(FPagina.Id), 1, 24);
+  Caption := FPagina.RotuloPantalla;
+end;
+
+function TfrmMtoConsultoria.ClavePerfilAspecto: string;
+begin
+  // Los perfiles de aspecto corresponden a un diseño publicado. Las
+  // guías y los filtros con nombre conservan la identidad de la página.
+  Result := FClavePerfilDiseno;
+  if Result = '' then
+    Result := inherited ClavePerfilAspecto;
 end;
 
 function TfrmMtoConsultoria.CallPantalla: string;
@@ -133,16 +170,16 @@ begin
   Result := False;
   if Assigned(FDatos) then
   begin
-    bEditable := (not FDatos.SoloLectura) and FDatos.Puede('editar');
+    bEditable := not FDatos.SoloLectura;
     case AAccion of
       apmConsultar:
         Result := FDatos.Puede('abrir');
       apmModificar:
-        Result := bEditable;
+        Result := bEditable and FDatos.Puede('editar');
       apmInsertar:
-        Result := bEditable and PermisoSecundario('insertar');
+        Result := bEditable and FDatos.Puede('insertar');
       apmBorrar:
-        Result := bEditable and PermisoSecundario('borrar');
+        Result := bEditable and FDatos.Puede('borrar');
       apmExcel:
         Result := PermisoSecundario('excel');
       apmImprimir:
@@ -152,14 +189,56 @@ begin
 end;
 
 procedure TfrmMtoConsultoria.CrearTablaPrincipal;
+var
+  sRotuloGrabar: string;
 begin
   inherited;
+  CargarDisenoPantalla;
   pkFieldName := FDatos.ClavePrincipal;
   CrearColumnas;
-  // Listados, análisis y vistas son de consulta: se quedan en la lista.
-  tsFicha.TabVisible := (FPagina.Clase = 'Pantalla') and
-    not FDatos.SoloLectura;
+  tsFicha.TabVisible := FDatos.TieneFicha;
+  dsTablaG.AutoEdit := PuedeAccionMto(apmModificar);
+  cxGrdDBTabPrin.OptionsData.Inserting := PuedeAccionMto(apmInsertar);
+  cxGrdDBTabPrin.OptionsData.Deleting := PuedeAccionMto(apmBorrar);
+  sRotuloGrabar := btnGrabar.Caption;
+  btnGrabar.OnClick := nil;
+  btnGrabar.Action := actGrabarRegistro;
+  btnGrabar.Caption := sRotuloGrabar;
   CrearBotonImprimir;
+  if Assigned(FDisenoPantalla) then
+  begin
+    FDisenoPantalla.AplicarVista(cxGrdDBTabPrin, CurrentPPI);
+    FDisenoPantalla.AplicarPestana(tsLista, True);
+    FDisenoPantalla.AplicarPestana(tsFicha, True);
+    FDisenoPantalla.AplicarBoton(btnGrabar, True);
+    FDisenoPantalla.AplicarBoton(FindComponent('btnCancelar') as TcxButton,
+      True);
+    FDisenoPantalla.AplicarBoton(FindComponent('btnSalir') as TcxButton,
+      True);
+    FDisenoPantalla.AplicarBoton(FBotonImprimir, False);
+  end;
+end;
+
+procedure TfrmMtoConsultoria.CerrarParaActualizar;
+begin
+  // El editor activo puede tener cambios aún por volcar en el campo.
+  if not ((FDatos.unqryTablaG.State in dsEditModes) or
+    FDatos.HayLineasPendientes) then
+    Close;
+end;
+
+procedure TfrmMtoConsultoria.CargarDisenoPantalla;
+begin
+  FreeAndNil(FDisenoPantalla);
+  if FTextoDisenoPantalla <> '' then
+    try
+      FDisenoPantalla := TDisenoPantallaConsultoria.Crear(Self,
+        FTextoDisenoPantalla);
+    except
+      on E: Exception do
+        RegistroLog.RegistrarError(
+          '[Pantalla diseñada] ' + Name + ': ' + E.Message);
+    end;
 end;
 
 procedure TfrmMtoConsultoria.CrearColumnas;
@@ -252,30 +331,36 @@ begin
   oFormulario := nil;
   try
     FSesionFicha := MontarFichaTMS(tsFicha, FDatos.Repositorio, FPagina,
-      oFormulario);
+      dsTablaG.DataSet, oFormulario);
   except
     on E: Exception do
       RegistroLog.RegistrarError(
         '[Ficha diseñada] ' + Name + ': ' + E.Message);
   end;
-  if Assigned(FSesionFicha) and (EnlazarFichaDisenada(oFormulario,
+  if not Assigned(oFormulario) or (EnlazarFichaDisenada(oFormulario,
        dsTablaG, FSelectores) = 0) then
-    FreeAndNil(FSesionFicha);
-  if not Assigned(FSesionFicha) then
   begin
-    oFormulario := nil;
     CrearFichaAutomatica;
+    if Assigned(oFormulario) then
+    begin
+      // Los botones diseñados siguen disponibles junto a los campos.
+      oFormulario.Align := alTop;
+      oFormulario.Height := AltoControlesFicha(oFormulario);
+      oFormulario.Visible := oFormulario.Height > 0;
+    end;
   end;
   if FDatos.NumeroDetalles > 0 then
     CrearDetalles(oFormulario);
 end;
 
-function TfrmMtoConsultoria.PestanaDetalle(const ATitulo: string): TWinControl;
+function TfrmMtoConsultoria.PestanaDetalle(const ATitulo: string;
+  AIndice: Integer): TWinControl;
 const
   ALTO_MINIMO = 220;
 var
   oDivisor: TcxSplitter;
   oPestana: TcxTabSheet;
+  iAlto: Integer;
 begin
   if not Assigned(FPestanasDetalle) then
   begin
@@ -287,6 +372,12 @@ begin
     FPestanasDetalle.Height := ScaleValue(ALTO_MINIMO);
     if tsFicha.ClientHeight * 2 div 5 > FPestanasDetalle.Height then
       FPestanasDetalle.Height := tsFicha.ClientHeight * 2 div 5;
+    if Assigned(FDisenoPantalla) then
+    begin
+      iAlto := FDisenoPantalla.AltoDetalle(CurrentPPI);
+      if iAlto > 0 then
+        FPestanasDetalle.Height := iAlto;
+    end;
     oDivisor := TcxSplitter.Create(Self);
     oDivisor.Name := 'splDetalles';
     oDivisor.Parent := tsFicha;
@@ -298,6 +389,9 @@ begin
   oPestana := TcxTabSheet.Create(Self);
   oPestana.PageControl := FPestanasDetalle;
   oPestana.Caption := ATitulo;
+  oPestana.Name := 'tsDetalle' + IntToStr(AIndice + 1);
+  if Assigned(FDisenoPantalla) then
+    FDisenoPantalla.AplicarPestana(oPestana, False);
   Result := oPestana;
 end;
 
@@ -321,7 +415,7 @@ begin
     else
       // El número delante da el atajo Alt+1, Alt+2… a cada pestaña.
       oPadre := PestanaDetalle(Format('&%d %s',
-        [i + 1, FPagina.Detalles[i].Titulo]));
+        [i + 1, FPagina.Detalles[i].Titulo]), i);
     CrearRejillaDetalle(oPadre, i, oPublicadas);
   end;
   AplicarPerfilAControlesTardios;
@@ -430,6 +524,8 @@ begin
     oRotulos.Free;
     oNombres.Free;
   end;
+  if Assigned(FDisenoPantalla) then
+    FDisenoPantalla.AplicarVista(oVista, CurrentPPI);
 end;
 
 procedure TfrmMtoConsultoria.FichaALaVista(Sender: TObject);
@@ -546,8 +642,9 @@ end;
 
 procedure TfrmMtoConsultoria.ImprimirListado(Sender: TObject);
 begin
-  TfrmPrintConsultoria.Abrir(cxGrdDBTabPrin, FPagina.Nombre, FPagina.Id,
-    FDatos.PuedeDisenar, FPagina.UsaFastReport);
+  if PuedeImprimir then
+    TfrmPrintConsultoria.Abrir(cxGrdDBTabPrin, FPagina.Nombre, FPagina.Id,
+      FDatos.PuedeDisenar, FPagina.UsaFastReport, PuedeExportar);
 end;
 
 procedure TfrmMtoConsultoria.ValidarRegistro(ADatos: TDataSet);
@@ -555,62 +652,191 @@ begin
   ProcesarScript(FPagina.Script, ADatos, '', FPagina.Proyecto);
 end;
 
-procedure AbrirMantenimientoConsultoria(AOwner: TComponent;
-  ARepo: TRepositorioPaginas; const APagina: TPaginaExtension);
+procedure TfrmMtoConsultoria.NotificarAspectoGuardado;
+begin
+  ShowMessage_fza(Self, TextoConsultoria('Aspecto de la pantalla guardado.'));
+end;
+
+function TfrmMtoConsultoria.AtenderAtajoConsultoria(
+  var AMensaje: TWMKey): Boolean;
+begin
+  Result := ShortCutFromMessage(AMensaje) = ShortCut(VK_F12, [ssAlt]);
+  if Result then
+    sbGrabarGridClick(sbGrabarGrid)
+  else
+    Result := Assigned(FSesionFicha) and
+      AtajoAccionFicha(FSesionFicha, AMensaje);
+end;
+
+procedure SituarDestino(AFormulario: TForm; const AClave: string);
+var
+  oMto: TfrmMtoGen;
+  oDatos: TDataSet;
+begin
+  if AClave <> '' then
+  begin
+    oMto := AFormulario as TfrmMtoGen;
+    oDatos := oMto.dsTablaG.DataSet;
+    if Assigned(oDatos) and (oDatos.State in dsEditModes) then
+      raise EValidacionBBDD.Create(TextoConsultoria(
+        'El mantenimiento de destino tiene cambios pendientes.'));
+    if not oMto.LocalizarYEnfocar(AClave) then
+      raise EValidacionBBDD.CreateFmt(TextoConsultoria(
+        'No se encuentra el registro «%s» en «%s».'),
+        [AClave, oMto.Caption]);
+  end;
+end;
+
+function AbrirMantenimientoConsultoria(AOwner: TComponent;
+  ARepo: TRepositorioPaginas; const APagina: TPaginaExtension;
+  const AClave: string): TForm;
 var
   oAnfitrion: IAnfitrionPantallas;
   oGestor: TEmbeddedFormManager;
   oAbierta: TForm;
   oPantalla: TfrmMtoConsultoria;
+  oRegistro: TfzaForm;
+  iIcono: Integer;
   sClave, sTitulo, sAviso: string;
 begin
+  Result := nil;
   if not Supports(AOwner, IAnfitrionPantallas, oAnfitrion) then
     raise EInvalidOpException.Create(
       'AbrirMantenimientoConsultoria: el propietario no aloja pantallas.');
   oGestor := oAnfitrion.GestorVentanas;
-  sClave := PREFIJO_CLAVE_VENTANA + APagina.Id;
+  sClave := APagina.LlamadaPantalla;
   oAbierta := oGestor.FormPorClave(sClave);
-  if Assigned(oAbierta) then
-    oGestor.ActivarFormulario(oAbierta)
+  if not ARepo.Puede(APagina.ClavePermiso, 'abrir') then
+    ShowMessage_fza(SFaltaPermisoConsulta)
+  else if Assigned(oAbierta) and
+    (not (oAbierta is TfrmMtoConsultoria) or
+     (TfrmMtoConsultoria(oAbierta).FPagina.Serializar = APagina.Serializar)) then
+  begin
+    oGestor.ActivarFormulario(oAbierta);
+    SituarDestino(oAbierta, AClave);
+    Result := oAbierta;
+  end
   else
   begin
     // Los avisos previsibles se dan aquí, antes de crear la pantalla.
     sAviso := '';
-    if not ARepo.Puede(APagina.ClavePermiso, 'abrir') then
-      sAviso := SFaltaPermisoConsulta
-    else
-      try
-        ARepo.Validar(APagina);
-      except
-        on E: EValidacionPagina do
-          sAviso := E.Message;
-      end;
+    try
+      ARepo.Validar(APagina);
+    except
+      on E: EValidacionPagina do
+        sAviso := E.Message;
+    end;
+    if (sAviso = '') and Assigned(oAbierta) then
+    begin
+      TfrmMtoConsultoria(oAbierta).CerrarParaActualizar;
+      if oGestor.FormPorClave(sClave) = oAbierta then
+      begin
+        oGestor.ActivarFormulario(oAbierta);
+        sAviso := TextoConsultoria('La publicación ha cambiado. ' +
+          'Cancele la edición pendiente y vuelva a abrir la pantalla.');
+      end
+      else
+        // El gestor la ha retirado y difiere su liberación con Release.
+        oAbierta.Name := '';
+    end;
     if sAviso <> '' then
       ShowMessage_fza(sAviso)
     else
     begin
       oAnfitrion.PrepararAperturaPantalla;
-      sTitulo := APagina.Nombre;
+      sTitulo := APagina.RotuloPantalla;
+      iIcono := -1;
+      if APagina.TienePantallaPropia then
+      begin
+        oRegistro := oAnfitrion.RegistroPantallas.GetElement(sClave);
+        if Assigned(oRegistro) and Assigned(oRegistro.mnMenuItem) then
+          iIcono := oRegistro.mnMenuItem.ImageIndex;
+      end;
       oPantalla := TfrmMtoConsultoria.CrearParaPagina(AOwner,
         TContextoAutorizacionPantalla.Crear((AOwner as TfrmBase).Permisos),
         APagina);
       try
         oPantalla.Hide;
         oGestor.EmbedForm(oPantalla, oPantalla as IMantenimientoEmbebido,
-          sTitulo, sClave, True, -1,
+          sTitulo, sClave, True, iIcono,
           function: string
           begin
             Result := sTitulo;
           end);
+        if APagina.IconoPantalla <> '' then
+          oGestor.AsignarRecursoIcono(oPantalla, APagina.IconoPantalla);
       except
         oPantalla.Free;
         raise;
       end;
       if oPantalla.PrepararPrecarga(ramPrimeraLista) then
-        oPantalla.AbrirTablaPrincipal(False);
+      begin
+        oPantalla.AbrirTablaPrincipal(AClave <> '');
+        if AClave <> '' then
+          oPantalla.TrasPrecargaAsync;
+      end;
       oGestor.ActivarFormulario(oPantalla);
+      SituarDestino(oPantalla, AClave);
+      Result := oPantalla;
     end;
   end;
 end;
+
+procedure AbrirDestinoConsultoria(AOwner: TComponent;
+  ARepo: TRepositorioPaginas; const ADestino, AClave: string);
+var
+  oAnfitrion: IAnfitrionPantallas;
+  oRegistro: TfzaWinF;
+  oPantalla: TfzaForm;
+  oDestino: TDestinoPestana;
+  oPagina: TPaginaExtension;
+  oMenu: TMenuItem;
+  oPermisos: IPermisosAplicacion;
+  sCall, sPermiso: string;
+  bPermitido: Boolean;
+begin
+  sCall := '';
+  if Supports(AOwner, IAnfitrionPantallas, oAnfitrion) then
+  begin
+    oRegistro := oAnfitrion.RegistroPantallas;
+    for oDestino in DestinosPestana do
+      if SameText(ADestino, oDestino.Titulo) or
+         SameText(ADestino, oDestino.Clase.ClassName) or
+         SameText(ADestino, oDestino.Clase.QualifiedClassName) then
+        sCall := oRegistro.CallDeUnit(oDestino.Clase.QualifiedClassName);
+    if sCall <> '' then
+    begin
+      oPantalla := oRegistro.GetElement(sCall);
+      sPermiso := 'menu.' + sCall;
+      oMenu := oPantalla.mnMenuItem;
+      if Assigned(oMenu) then
+        sPermiso := oRegistro.CodigoMenu(oMenu);
+      oPermisos := (AOwner as TfrmBase).Permisos;
+      bPermitido := Assigned(oPermisos) and
+        oPermisos.TienePermiso(sPermiso, PermisoAusenteCodigo(sPermiso));
+      while Assigned(oMenu) and bPermitido do
+      begin
+        bPermitido := oMenu.Visible and oMenu.Enabled;
+        oMenu := oMenu.Parent;
+      end;
+      if not bPermitido then
+        raise EValidacionBBDD.CreateFmt(TextoConsultoria(
+          'Falta el permiso para abrir «%s».'), [oPantalla.Caption]);
+      ShowMto(AOwner, sCall, '',
+        procedure(AFormulario: TForm)
+        begin
+          SituarDestino(AFormulario, AClave);
+        end, AClave <> '');
+    end
+    else if ARepo.BuscarDestinoPublicado(ADestino, oPagina) then
+      AbrirMantenimientoConsultoria(AOwner, ARepo, oPagina, AClave)
+    else
+      raise EValidacionBBDD.CreateFmt(TextoConsultoria(
+        'No existe el mantenimiento «%s».'), [ADestino]);
+  end;
+end;
+
+initialization
+  RegistrarPantalla(TfrmMtoConsultoria);
 
 end.

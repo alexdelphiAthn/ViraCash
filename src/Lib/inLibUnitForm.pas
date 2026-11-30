@@ -36,6 +36,7 @@ type
      FDataUnit:string;
      FNumVentanas:Integer;
      FmnMenuItem:TMenuItem;
+     FPermisoMenu: string;
      function GetCall:string;
      procedure SetCall(Value:string);
      function GetCaption:string;
@@ -66,6 +67,7 @@ type
      Property UnitForm   : string read GetUnitForm write SetUnitForm;
      Property MenuItem   : string read GetMenuItem write SetMenuItem;
      Property mnMenuItem   : TMenuItem read GetmnMenuItem write SetmnMenuItem;
+     property PermisoMenu: string read FPermisoMenu write FPermisoMenu;
      Property ShortCut     : string read GetShortCut write SetShortCut;
      Property DataUnit     : string read GetDataUnit write SetDataUnit;
      Property NumVentanas  : Integer read GetNumVentanas write SetNumVentanas;
@@ -78,11 +80,13 @@ type
    FOwner:TComponent;
    FRegistroLog: IRegistroLog;
    FLector: ILectorRegistroPantallas;
+   procedure AgregarPantalla(const APantalla: TPantallaRegistrada);
  public
    constructor Create(Owner:TComponent; const ARegistroLog: IRegistroLog;
      const ALector: ILectorRegistroPantallas);
    destructor Destroy; override;
    procedure Charge;
+   procedure RecargarConsultoria;
    function GetDataModuleName(sUnitName:string):String;
    function GetElement(sCall:string):TfzaForm;
    function GetShortCutListOrd:TList<integer>;
@@ -238,23 +242,32 @@ end;
 
 procedure TfzaWinF.Charge;
 var
+  oPantalla: TPantallaRegistrada;
+begin
+  for oPantalla in FLector.Cargar do
+    AgregarPantalla(oPantalla);
+end;
+
+procedure TfzaWinF.AgregarPantalla(const APantalla: TPantallaRegistrada);
+begin
+  FList.Add(TfzaForm.Create(APantalla.Llamada, APantalla.Titulo,
+    APantalla.ElementoMenu, APantalla.UnidadFormulario, APantalla.Atajo,
+    APantalla.UnidadDatos, APantalla.NumeroVentanas, FOwner));
+end;
+
+procedure TfzaWinF.RecargarConsultoria;
+var
   aPantallas: TArray<TPantallaRegistrada>;
   oPantalla: TPantallaRegistrada;
-  ozaForm: TfzaForm;
+  i: Integer;
 begin
   aPantallas := FLector.Cargar;
+  for i := FList.Count - 1 downto 0 do
+    if EsLlamadaConsultoria(FList[i].Call) then
+      FList.Delete(i);
   for oPantalla in aPantallas do
-  begin
-    ozaForm := TfzaForm.Create(oPantalla.Llamada,
-                               oPantalla.Titulo,
-                               oPantalla.ElementoMenu,
-                               oPantalla.UnidadFormulario,
-                               oPantalla.Atajo,
-                               oPantalla.UnidadDatos,
-                               oPantalla.NumeroVentanas,
-                               Self.FOwner);
-    FList.Add(ozaForm);
-  end;
+    if EsLlamadaConsultoria(oPantalla.Llamada) then
+      AgregarPantalla(oPantalla);
 end;
 
 function TfzaWinF.ComprobarRegistradas: Integer;
@@ -298,18 +311,17 @@ end;
 function TfzaWinF.CodigoMenu(AItem: TMenuItem): string;
 var
   i: Integer;
-  sCall: string;
 begin
-  sCall := '';
+  Result := '';
   for i := 0 to FList.Count - 1 do
-    if (sCall = '') and (FList[i].mnMenuItem = AItem) then
-      sCall := FList[i].Call;
-  if sCall <> '' then
-    Result := 'menu.' + sCall
-  else if AItem.Name <> '' then
-    Result := 'menu.' + AItem.Name
-  else
-    Result := '';
+    if (Result = '') and (FList[i].mnMenuItem = AItem) then
+    begin
+      Result := FList[i].PermisoMenu;
+      if Result = '' then
+        Result := 'menu.' + FList[i].Call;
+    end;
+  if (Result = '') and (AItem.Name <> '') then
+    Result := 'menu.' + AItem.Name;
 end;
 
 function TfzaWinF.CallDeUnit(const AUnit: string): string;
@@ -382,6 +394,7 @@ var
   aList: TList<Integer>;
   ofzaForm: TfzaForm;
   sc: TShortCut;
+  iAtajo: Integer;
 begin
   aList := TList<Integer>.Create;
   for ofzaForm in FList do
@@ -392,7 +405,10 @@ begin
         // TextToShortCut hace toda la magia.
         // Convierte 'Ctrl+F1' en el entero correcto (ej: 16496)
         // Convierte 'F5' en el entero correcto (ej: 116)
-        sc := TextToShortCut(ofzaForm.ShortCut);
+        if TryStrToInt(ofzaForm.ShortCut, iAtajo) then
+          sc := iAtajo
+        else
+          sc := TextToShortCut(ofzaForm.ShortCut);
         if sc <> 0 then
           aList.Add(sc);
       except

@@ -1909,8 +1909,8 @@ begin
   FDataModule.FUltSerieFacGrabada := '';
   FDataModule.FUltNumeroFacGrabada := '';
   FDataModule.FAvisoTrasGrabacion := '';
-  FUsuario := FDataModule.cdsCabecera.FieldByName(
-    'CODIGO_CAJERO_FAC').AsString;
+  FUsuario := Trim(FDataModule.cdsCabecera.FieldByName(
+    'CODIGO_CAJERO_FAC').AsString);
   FUsuarioSesion := Trim(FDataModule.IdentidadSesion.Usuario);
   if FUsuarioSesion = '' then
     FUsuarioSesion := FUsuario;
@@ -2072,6 +2072,10 @@ var
   dUltimaFechaSerie: TDateTime;
   Aviso: string;
 begin
+  if FUsuario = '' then
+    raise EGrabacionVentaCaja.Create(
+      SErrorEmpleadoVentaCajaNoIndicado, False);
+
   Aviso := ErrorOrigenDevolucionCaja(FDataModule.cdsLineas,
     (FTipoRectificativa <> trcNinguna) or
       SameText(FTipoFactura, 'RECTIFICATIVA'),

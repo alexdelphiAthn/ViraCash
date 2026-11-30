@@ -15,15 +15,19 @@ type
     FEnlaceDX: TBasedxReportLink;
     FDatos: TClientDataSet;
     FColumnas: TColumnasInformeTabular;
+    FPuedeExportar: Boolean;
     procedure VistaPreviaDX(Sender: TObject);
     procedure ImprimirDX(Sender: TObject);
     procedure Preparar(AVista: TcxGridDBTableView; const ATitulo,
-      AIdentificador: string; APuedeDisenar, AUsaFastReport: Boolean);
+      AIdentificador: string;
+      APuedeDisenar, AUsaFastReport, APuedeExportar: Boolean);
   protected
     procedure ConstruirExcelNativo(AControl: TdxSpreadSheet); override;
   public
+    procedure AfterReportLoaded; override;
     class procedure Abrir(AVista: TcxGridDBTableView; const ATitulo,
-      AIdentificador: string; APuedeDisenar, AUsaFastReport: Boolean); static;
+      AIdentificador: string; APuedeDisenar, AUsaFastReport: Boolean;
+      APuedeExportar: Boolean = True); static;
     procedure preparar_consulta; override;
   end;
 
@@ -34,7 +38,7 @@ implementation
 uses
   System.SysUtils, System.Math, System.Hash, System.Variants,
   Winapi.Windows, Data.DB, Vcl.Forms, Vcl.Controls, Vcl.Menus, cxLabel,
-  cxLookupEdit, frxDBSet, inMtoFrmBase, inLibInformeTabularExcel,
+  cxLookupEdit, frxClass, frxDBSet, inMtoFrmBase, inLibInformeTabularExcel,
   inLibMsgScripter, dxPScxGridLnk, dxPrintUtils;
 
 function EnlaceImpresionDX(AImpresora: TdxComponentPrinter;
@@ -71,7 +75,8 @@ begin
 end;
 
 class procedure TfrmPrintConsultoria.Abrir(AVista: TcxGridDBTableView;
-  const ATitulo, AIdentificador: string; APuedeDisenar, AUsaFastReport: Boolean);
+  const ATitulo, AIdentificador: string;
+  APuedeDisenar, AUsaFastReport, APuedeExportar: Boolean);
 var
   Padre: TWinControl;
   Propietario: TForm;
@@ -89,7 +94,7 @@ begin
     Dialogo.PopupMode := pmExplicit;
     Dialogo.PopupParent := Propietario;
     Dialogo.Preparar(AVista, ATitulo, AIdentificador, APuedeDisenar,
-      AUsaFastReport);
+      AUsaFastReport, APuedeExportar);
     Dialogo.ShowModal;
   finally
     Dialogo.Free;
@@ -97,7 +102,8 @@ begin
 end;
 
 procedure TfrmPrintConsultoria.Preparar(AVista: TcxGridDBTableView;
-  const ATitulo, AIdentificador: string; APuedeDisenar, AUsaFastReport: Boolean);
+  const ATitulo, AIdentificador: string;
+  APuedeDisenar, AUsaFastReport, APuedeExportar: Boolean);
 var
   Enlace: TfrxDBDataset;
   Columna: TcxGridDBColumn;
@@ -117,7 +123,11 @@ begin
   UsarFormatoOriginal := not MostrarDisenosGuardados;
   btnEditar.Visible := APuedeDisenar and MostrarDisenosGuardados;
   btnPDF.Enabled := AUsaFastReport;
-  btnExcel.OnClick := btnExcelNativoClick;
+  FPuedeExportar := APuedeExportar;
+  btnExcel.Visible := FPuedeExportar;
+  btnExcel.Enabled := FPuedeExportar;
+  if FPuedeExportar then
+    btnExcel.OnClick := btnExcelNativoClick;
   FDatos := TClientDataSet.Create(Self);
   SetLength(FColumnas, AVista.VisibleColumnCount);
   AnchoTotal := 0;
@@ -220,6 +230,14 @@ begin
     pnl1.Left - ScaleValue(20), ScaleValue(30));
   Etiqueta.Caption := 'A4 · ' + Papel;
   preparar_consulta;
+end;
+
+procedure TfrmPrintConsultoria.AfterReportLoaded;
+begin
+  inherited;
+  if not FPuedeExportar then
+    frxrprt1.PreviewOptions.Buttons := frxrprt1.PreviewOptions.Buttons -
+      [pbExport, pbExportQuick];
 end;
 
 procedure TfrmPrintConsultoria.preparar_consulta;

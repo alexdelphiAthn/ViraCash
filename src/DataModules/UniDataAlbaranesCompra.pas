@@ -395,6 +395,10 @@ end;
 procedure TdmAlbaranesCompra.DataModuleCreate(Sender: TObject);
 begin
   inherited;
+  ConfigurarCabeceraDocumento('fza_albaranes_compra', 'SERIE_ALBC;NUMERO_ALBC');
+  ConfigurarDetalleDocumento(unqryAlbaranesCompraLineas,
+    'fza_albaranes_compra_lineas',
+    'SERIE_ALBC_ALBCLIN;NUMERO_ALBC_ALBCLIN;LINEA_ALBCLIN');
   FRevisionesConfirmadas := TDictionary<string, Int64>.Create;
   FRevisionesPendientes := TDictionary<string, Int64>.Create;
   unqryTablaG.BeforeEdit := ValidarEdicionRecepcion;

@@ -197,6 +197,11 @@ end;
 procedure TdmDevolucionesCompra.DataModuleCreate(Sender: TObject);
 begin
   inherited;
+  ConfigurarCabeceraDocumento('fza_devoluciones_compra',
+    'SERIE_DEVC;NUMERO_DEVC');
+  ConfigurarDetalleDocumento(unqryDevolucionesCompraLineas,
+    'fza_devoluciones_compra_lineas',
+    'SERIE_DEVC_DEVCLIN;NUMERO_DEVC_DEVCLIN;LINEA_DEVCLIN');
   // FZ-ISSUE-154: el borrado de la cabecera, todo o nada.
   unqryTablaG.AfterDelete := ConfirmarBorradoTransaccional;
   unqryTablaG.OnDeleteError := ErrorBorradoTransaccional;

@@ -137,6 +137,9 @@ uses
 procedure TdmPresupuestos.DataModuleCreate(Sender: TObject);
 begin
   inherited;
+  ConfigurarCabeceraDocumento('fza_presupuestos', 'SERIE_PRE;NUMERO_PRE');
+  ConfigurarDetalleDocumento(unqryAlbaranesLineas, 'fza_presupuestos_lineas',
+    'SERIE_PRE_PRELIN;NUMERO_PRE_PRELIN;LINEA_PRELIN');
   ConfigurarConsultasPresupuesto(Self, ConexionPrincipal);
   unqryTablaG.BeforeEdit := ValidarEditable;
   unqryAlbaranesLineas.BeforeEdit := ValidarEditable;

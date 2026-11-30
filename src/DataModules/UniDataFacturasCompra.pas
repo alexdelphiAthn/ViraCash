@@ -257,6 +257,10 @@ end;
 procedure TdmFacturasCompra.DataModuleCreate(Sender: TObject);
 begin
   inherited;
+  ConfigurarCabeceraDocumento('fza_facturas_compra', 'SERIE_FACC;NUMERO_FACC');
+  ConfigurarDetalleDocumento(unqryFacturasCompraLineas,
+    'fza_facturas_compra_lineas',
+    'SERIE_FACC_FACCLIN;NUMERO_FACC_FACCLIN;LINEA_FACCLIN');
   // FZ-ISSUE-154: el borrado de la cabecera, todo o nada.
   unqryTablaG.AfterDelete := ConfirmarBorradoTransaccional;
   unqryTablaG.OnDeleteError := ErrorBorradoTransaccional;

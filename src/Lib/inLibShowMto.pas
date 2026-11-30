@@ -38,10 +38,16 @@ type
     procedure PrepararAperturaPantalla;
   end;
 
+  IAnfitrionPantallasConsultoria = interface
+    ['{485F28D6-436C-41D4-A7F8-8FBA28C4E711}']
+    function AbrirPantallaConsultoria(const ACall, AClave: string): TForm;
+  end;
+
   procedure ShowMto(AOwner: TComponent;
                     ACall:String;
                     ABusq:string = '';
-                    const AAlAbrir: TProc<TForm> = nil);
+                    const AAlAbrir: TProc<TForm> = nil;
+                    ASincrono: Boolean = False);
   function CodigoMtoDataSet(ADataSet: TDataSet;
     const ACampoCodigo: string): string;
   function ClaveMtoDataSet(ADataSet: TDataSet;
@@ -392,7 +398,7 @@ end;
 procedure AbrirMantenimiento(
   const AContexto: TContextoAperturaPantalla;
   const ADestino: TDestinoAperturaPantalla;
-  const AMantenimiento: IMantenimientoEmbebido);
+  const AMantenimiento: IMantenimientoEmbebido; ASincrono: Boolean);
 begin
   if Assigned(AMantenimiento) and
      AMantenimiento.PrepararPrecarga(ADestino.Rol) then
@@ -408,14 +414,14 @@ begin
       end;
     end
     else
-      AMantenimiento.AbrirTablaPrincipal(False);
+      AMantenimiento.AbrirTablaPrincipal(ASincrono);
   end;
 end;
 
-procedure ShowMto(AOwner: TComponent;
+procedure ShowMtoRegistrado(AOwner: TComponent;
                   ACall: String;
                   ABusq: string;
-                  const AAlAbrir: TProc<TForm>);
+                  const AAlAbrir: TProc<TForm>; ASincrono: Boolean);
 var
   oContexto: TContextoAperturaPantalla;
   oDestino: TDestinoAperturaPantalla;
@@ -434,13 +440,13 @@ begin
     begin
       oMto := ActivarMantenimiento(oContexto, oDestino);
       if oContexto.Busqueda <> '' then
-        AbrirMantenimiento(oContexto, oDestino, oMto);
+        AbrirMantenimiento(oContexto, oDestino, oMto, ASincrono);
     end
     else
     begin
       oContexto.Anfitrion.PrepararAperturaPantalla;
       oMto := CrearMantenimiento(oContexto, oDestino);
-      AbrirMantenimiento(oContexto, oDestino, oMto);
+      AbrirMantenimiento(oContexto, oDestino, oMto, ASincrono);
       if Assigned(oDestino.Formulario) then
         oContexto.Gestor.ActivarFormulario(oDestino.Formulario);
     end;
@@ -448,6 +454,23 @@ begin
     if Assigned(AAlAbrir) and Assigned(oDestino.Formulario) then
       AAlAbrir(oDestino.Formulario);
   end;
+end;
+
+procedure ShowMto(AOwner: TComponent; ACall, ABusq: string;
+  const AAlAbrir: TProc<TForm>; ASincrono: Boolean);
+var
+  oAnfitrion: IAnfitrionPantallasConsultoria;
+  oFormulario: TForm;
+begin
+  if EsLlamadaConsultoria(ACall) and
+     Supports(AOwner, IAnfitrionPantallasConsultoria, oAnfitrion) then
+  begin
+    oFormulario := oAnfitrion.AbrirPantallaConsultoria(ACall, ABusq);
+    if Assigned(oFormulario) and Assigned(AAlAbrir) then
+      AAlAbrir(oFormulario);
+  end
+  else
+    ShowMtoRegistrado(AOwner, ACall, ABusq, AAlAbrir, ASincrono);
 end;
 
 function CrearDataModule(const ADataUnit: string;

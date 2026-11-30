@@ -894,6 +894,9 @@ end;
 procedure TdmFacturas.DataModuleCreate(Sender: TObject);
 begin
   inherited;
+  ConfigurarCabeceraDocumento('fza_facturas', 'SERIE_FAC;NUMERO_FAC');
+  ConfigurarDetalleDocumento(unqryLinFac, 'fza_facturas_lineas',
+    'SERIE_FAC_FACLIN;NUMERO_FAC_FACLIN;LINEA_FACLIN');
   FAdvertenciasPendientes := TStringList.Create;
   unqryPerfiles.Connection := ConexionPrincipal;
   ConfigurarPersistenciaCabeceraFactura(

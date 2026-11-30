@@ -42,7 +42,7 @@ type
 implementation
 
 uses
-  inLibDatasets;
+  inLibDatasets, UniDataGen;
 
 constructor TModeloMantenimientoDatasets.Create(AOrigen: TDataSource;
   const AObtenerModulo: TFunc<TDataModule>);
@@ -102,13 +102,25 @@ begin
 end;
 
 procedure TModeloMantenimientoDatasets.Refrescar;
+var
+  Modulo: TDataModule;
 begin
-  FOrigen.DataSet.Refresh;
+  Modulo := FObtenerModulo();
+  if (Modulo is TdmBase) and
+     (TdmBase(Modulo).ObtenerTablaPrincipal = FOrigen.DataSet) then
+    TdmBase(Modulo).RefrescarTablaPrincipal
+  else
+    FOrigen.DataSet.Refresh;
 end;
 
 procedure TModeloMantenimientoDatasets.Cancelar;
+var
+  Modulo: TDataModule;
 begin
-  CancelarDatasets(FObtenerModulo(), FOrigen.DataSet);
+  Modulo := FObtenerModulo();
+  CancelarDatasets(Modulo, FOrigen.DataSet);
+  if Modulo is TdmBase then
+    TdmBase(Modulo).CancelarCambiosDiferidosDocumento;
 end;
 
 end.

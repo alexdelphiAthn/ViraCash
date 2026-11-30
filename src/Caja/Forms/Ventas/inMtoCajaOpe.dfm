@@ -8,6 +8,7 @@
   OnDestroy = FormDestroy
   OnKeyDown = FormKeyDown
   OnKeyPress = FormKeyPress
+  OnShortCut = FormShortCut
   OnShow = FormShow
   ExplicitWidth = 1371
   ExplicitHeight = 452
@@ -287,6 +288,7 @@
           Font.Style = [fsUnderline]
           Font.Quality = fqClearTypeNatural
           ParentFont = False
+          SpeedButtonOptions.CanBeFocused = False
           OnClick = btnF12Click
         end
         object btnF3: TcxButton
@@ -990,7 +992,6 @@
     end
     object actEliminarLinea: TAction
       Caption = 'Eliminar'
-      ShortCut = 119
       OnExecute = actEliminarLineaExecute
     end
     object actCobro: TAction

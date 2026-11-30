@@ -303,6 +303,8 @@ type
     // Aplica el aspecto guardado a rejillas y separadores que la pantalla
     // crea después de abrir, cuando el perfil inicial ya se aplicó.
     procedure AplicarPerfilAControlesTardios;
+    function ClavePerfilAspecto: string; virtual;
+    procedure NotificarAspectoGuardado; virtual;
     // Si E es un campo obligatorio vacío, le da el foco y lanza el aviso
     // de validación que lo nombra; si no, no hace nada (FZ-ISSUE-623).
     procedure AvisarSiCampoObligatorio(E: Exception);
@@ -512,6 +514,11 @@ begin
   end;
 end;
 
+function TfrmMtoGen.ClavePerfilAspecto: string;
+begin
+  Result := Name;
+end;
+
 procedure TfrmMtoGen.AplicarPerfilAControlesTardios;
 begin
   FGestorPerfiles.AplicarEtiquetas;
@@ -601,6 +608,7 @@ begin
                       Resultado := FCasoUsoGuardado.Ejecutar(
                         procedure
                         begin
+                          Datos.ComprobarCambiosConcurrentes;
                           GrabarDatasets(Datos, Datos.ObtenerTablaPrincipal);
                           Datos.AplicarCambiosDiferidos;
                         end);
@@ -820,11 +828,15 @@ begin
     inherited;
 end;
 
+procedure TfrmMtoGen.NotificarAspectoGuardado;
+begin
+end;
+
 procedure TfrmMtoGen.sbGrabarGridClick(Sender: TObject);
 begin
   inherited;
-  FGestorPerfiles.GrabarLayout(
-    'Grabar Grids');
+  if FGestorPerfiles.GrabarLayout('Grabar Grids') then
+    NotificarAspectoGuardado;
 end;
 
 procedure TfrmMtoGen.sbResetGridClick(Sender: TObject);
@@ -1702,7 +1714,7 @@ begin
     PerfilesLectura, PerfilesEscritura,
     ConfiguracionCampos, RegistroLog,
     SolicitarDestinoPerfil, RecogerPerfilesParticulares,
-    ResetearGridPerfil, FGestorGuias.BorrarGuias);
+    ResetearGridPerfil, FGestorGuias.BorrarGuias, ClavePerfilAspecto);
   FGestorGuias.AlAceptarSeleccion := SeleccionGuiasAceptada;
   FInteraccionFiltros := TInteraccionFiltrosMtoVcl.Create(
     Self.Owner,
@@ -3070,7 +3082,7 @@ function TfrmMtoGen.SolicitarDestinoPerfil(
 begin
   Result := SolicitarDestinoPerfilMto(
     Application,
-    Self.Name,
+    ClavePerfilAspecto,
     ADescripcion,
     ADescripcionEditable,
     APermisos);

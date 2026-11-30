@@ -42,12 +42,14 @@ type
     FDetallesAbiertos: Boolean;
     FDetallesALaVista: Boolean;
     FAplicandoLineas: Boolean;
+    procedure AntesInsertarRegistro(DataSet: TDataSet);
+    procedure AntesEditarRegistro(DataSet: TDataSet);
     procedure AntesGuardarRegistro(DataSet: TDataSet);
+    procedure ExigirPermisoCambio(const AAccion, AMensaje: string);
     procedure ComprobarReferencias(DataSet: TDataSet);
     procedure CrearLineas;
     procedure CargarLineas(AIndice: Integer; const AClave: Variant);
     function ClaveDeLineas(AIndice: Integer): Variant;
-    function HayLineasPendientes: Boolean;
     procedure FijarEnlaceLineas(AIndice: Integer);
     procedure FijarDetallesALaVista(AValor: Boolean);
     procedure AntesCambiarLinea(DataSet: TDataSet);
@@ -70,6 +72,7 @@ type
     // Trae las líneas del registro actual si las cargadas son de otro.
     // No hace nada mientras haya líneas sin grabar.
     procedure SincronizarLineas;
+    function HayLineasPendientes: Boolean;
     function NumeroDetalles: Integer;
     function OrigenLineas(AIndice: Integer): TDataSource;
     // True si el campo es clave de la línea y su valor lo pone el servidor.
@@ -82,6 +85,7 @@ type
       write FijarDetallesALaVista;
     // Campo de la clave primaria; vacío si no hay o es compuesta.
     function ClavePrincipal: string;
+    function TieneFicha: Boolean;
     function SoloLectura: Boolean;
     function Puede(const AAccion: string): Boolean;
     function PuedeDisenar: Boolean;
@@ -152,8 +156,11 @@ begin
   FRepo := TRepositorioPaginas.Create(ConexionPrincipal, APermisos,
     IdentidadSesion.Usuario, Self);
   FRepo.PrepararConsulta(FPagina, False, Null, nil, unqryTablaG, FClaves,
-    FProtegidos);
+    FProtegidos, True);
+  unqryTablaG.BeforeInsert := AntesInsertarRegistro;
+  unqryTablaG.BeforeEdit := AntesEditarRegistro;
   unqryTablaG.BeforePost := AntesGuardarRegistro;
+  unqryTablaG.BeforeDelete := AntesBorrarRegistro;
   CrearLineas;
 end;
 
@@ -190,7 +197,6 @@ begin
   begin
     unqryTablaG.AfterCancel := DespuesCancelarRegistro;
     // El registro y sus líneas se borran juntos o no se borra nada.
-    unqryTablaG.BeforeDelete := AntesBorrarRegistro;
     unqryTablaG.AfterDelete := ConfirmarBorradoTransaccional;
     unqryTablaG.OnDeleteError := ErrorBorradoTransaccional;
   end;
@@ -336,9 +342,7 @@ procedure TdmMtoConsultoria.AntesCambiarLinea(DataSet: TDataSet);
 begin
   if not FAplicandoLineas then
   begin
-    if not Puede('editar') then
-      raise EValidacionBBDD.Create(
-        TextoConsultoria('Falta el permiso de edición de la página.'));
+    AntesEditarRegistro(unqryTablaG);
     if unqryTablaG.State = dsBrowse then
       unqryTablaG.Edit;
   end;
@@ -455,14 +459,19 @@ procedure TdmMtoConsultoria.AntesBorrarRegistro(DataSet: TDataSet);
 var
   oDetalle: TDetallePagina;
 begin
-  IniciarBorradoTransaccional;
-  try
-    for oDetalle in FPagina.Detalles do
-      FRepo.BorrarLineasDetalle(unqryTablaG.Connection, oDetalle,
-        DataSet.FieldByName(oDetalle.Clave).Value);
-  except
-    RevertirBorradoTransaccional;
-    raise;
+  ExigirPermisoCambio('borrar', 'Falta el permiso de borrado de la página.');
+  FRepo.ExigirVigente(FPagina);
+  if Length(FPagina.Detalles) > 0 then
+  begin
+    IniciarBorradoTransaccional;
+    try
+      for oDetalle in FPagina.Detalles do
+        FRepo.BorrarLineasDetalle(unqryTablaG.Connection, oDetalle,
+          DataSet.FieldByName(oDetalle.Clave).Value);
+    except
+      RevertirBorradoTransaccional;
+      raise;
+    end;
   end;
 end;
 
@@ -471,6 +480,12 @@ begin
   Result := '';
   if FClaves.Count = 1 then
     Result := FClaves[0];
+end;
+
+function TdmMtoConsultoria.TieneFicha: Boolean;
+begin
+  Result := (FPagina.Clase = 'Pantalla') and (FPagina.Tipo = Tabla) and
+    (FClaves.Count > 0);
 end;
 
 function TdmMtoConsultoria.SoloLectura: Boolean;
@@ -502,12 +517,31 @@ begin
   end;
 end;
 
+procedure TdmMtoConsultoria.ExigirPermisoCambio(
+  const AAccion, AMensaje: string);
+begin
+  if not Puede(AAccion) then
+    raise EValidacionBBDD.Create(TextoConsultoria(AMensaje));
+end;
+
+procedure TdmMtoConsultoria.AntesInsertarRegistro(DataSet: TDataSet);
+begin
+  ExigirPermisoCambio('insertar', 'Falta el permiso de alta de la página.');
+  unqryTablaGBeforeInsert(DataSet);
+end;
+
+procedure TdmMtoConsultoria.AntesEditarRegistro(DataSet: TDataSet);
+begin
+  ExigirPermisoCambio('editar', 'Falta el permiso de edición de la página.');
+end;
+
 procedure TdmMtoConsultoria.AntesGuardarRegistro(DataSet: TDataSet);
 begin
   FRepo.ExigirVigente(FPagina);
-  if not FRepo.Puede(FPagina.ClavePermiso, 'editar') then
-    raise EValidacionBBDD.Create(
-      TextoConsultoria('Falta el permiso de edición de la página.'));
+  if DataSet.State = dsInsert then
+    ExigirPermisoCambio('insertar', 'Falta el permiso de alta de la página.')
+  else
+    AntesEditarRegistro(DataSet);
   if Assigned(FOnValidarRegistro) then
     FOnValidarRegistro(DataSet);
   ComprobarReferencias(DataSet);

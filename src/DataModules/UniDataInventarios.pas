@@ -312,6 +312,7 @@ type
     // === ACCIONES SOBRE INVENTARIO ===
     function GetEstadoInventario: string;
     procedure AbrirDetalles; override;
+    procedure RefrescarDetallesNoEnlazados; override;
     // Post + ApplyUpdates de la linea en edicion y de los cambios del
     // cdsLineas aun no aplicados (FZ-ISSUE-079).
     procedure GrabarLineasPendientes;
@@ -577,6 +578,11 @@ end;
 procedure TdmInventarios.DataModuleCreate(Sender: TObject);
 begin
   inherited;
+  ConfigurarCabeceraDocumento('fza_inventarios',
+    'CODIGO_EMP_INV;CODIGO_ALM_INV;SERIE_INV;NUMERO_INV');
+  ConfigurarDetalleDocumento(cdsLineas, 'fza_inventarios_lineas',
+    'CODIGO_EMP_INVLIN;CODIGO_ALM_INVLIN;SERIE_INV_INVLIN;' +
+    'NUMERO_INV_INVLIN;LINEA_INVLIN');
   unqryTablaG.Connection           := ConexionPrincipal;
   unqryLineas.Connection           := ConexionPrincipal;
   unqryMovsRegul.Connection        := ConexionPrincipal;
@@ -785,6 +791,20 @@ begin
   if (unqryTablaG <> nil) and unqryTablaG.Active and
      (not unqryTablaG.IsEmpty) then
     unqryTablaGAfterScroll(unqryTablaG);
+end;
+
+procedure TdmInventarios.RefrescarDetallesNoEnlazados;
+begin
+  inherited;
+  if unqryTablaG.IsEmpty then
+    SetClavesActivas('', '', '', '')
+  else
+    SetClavesActivas(unqryTablaG.FieldByName('CODIGO_EMP_INV').AsString,
+      unqryTablaG.FieldByName('CODIGO_ALM_INV').AsString,
+      unqryTablaG.FieldByName('SERIE_INV').AsString,
+      unqryTablaG.FieldByName('NUMERO_INV').AsString);
+  CargarLineasInventario;
+  CargarMovimientosRegularizacion;
 end;
 
 procedure TdmInventarios.unqryTablaGAfterInsert(DataSet: TDataSet);
@@ -3019,13 +3039,28 @@ begin
 end;
 
 procedure TdmInventarios.AplicarLineasPendientes;
+var
+  Conexion: TUniConnection;
+  TransaccionPropia: Boolean;
 begin
   if cdsLineas.Active and (cdsLineas.ChangeCount > 0) then
   begin
-    ComprobarErroresAplicacionLineas(cdsLineas.ApplyUpdates(0));
-    // Ningún llamador puede anunciar éxito ni regularizar con un delta
-    // que el proveedor no haya confirmado.
-    ComprobarErroresAplicacionLineas(cdsLineas.ChangeCount);
+    Conexion := ConexionEscritura;
+    TransaccionPropia := not Conexion.InTransaction;
+    if TransaccionPropia then
+      Conexion.StartTransaction;
+    try
+      ComprobarCambiosDiferidosDocumento(cdsLineas);
+      ComprobarErroresAplicacionLineas(cdsLineas.ApplyUpdates(0));
+      // El proveedor debe confirmar todo el delta antes del commit.
+      ComprobarErroresAplicacionLineas(cdsLineas.ChangeCount);
+      if TransaccionPropia then
+        Conexion.Commit;
+    except
+      if TransaccionPropia and Conexion.InTransaction then
+        Conexion.Rollback;
+      raise;
+    end;
   end;
 end;
 

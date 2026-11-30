@@ -391,6 +391,10 @@ end;
 procedure TdmPedidosCompra.DataModuleCreate(Sender: TObject);
 begin
   inherited;
+  ConfigurarCabeceraDocumento('fza_pedidos_compra', 'SERIE_PEDC;NUMERO_PEDC');
+  ConfigurarDetalleDocumento(unqryPedidosCompraLineas,
+    'fza_pedidos_compra_lineas',
+    'SERIE_PEDC_PEDCLIN;NUMERO_PEDC_PEDCLIN;LINEA_PEDCLIN');
   // FZ-ISSUE-154: el borrado de la cabecera, todo o nada.
   unqryTablaG.AfterDelete := ConfirmarBorradoTransaccional;
   unqryTablaG.OnDeleteError := ErrorBorradoTransaccional;

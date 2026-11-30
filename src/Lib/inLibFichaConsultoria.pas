@@ -20,6 +20,14 @@ interface
 uses
   System.Classes;
 
+type
+  TAccionDisenada = record
+    Nombre: string;
+    Atajo: Word;
+  end;
+
+function AccionesDisenadas(const AProyecto: string): TArray<TAccionDisenada>;
+
 // Devuelve el texto del formulario con los campos que faltaban. ATipos
 // trae pares columna=tipo de datos del servidor. AAnadidos cuenta los
 // campos incorporados. AReorganizado indica que se retiró el panel de
@@ -41,7 +49,59 @@ function PosicionComoPropiedadGuardada(const AFormulario: string): string;
 implementation
 
 uses
-  System.SysUtils, System.StrUtils, System.Math;
+  System.SysUtils, System.StrUtils, System.Math, System.JSON;
+
+function AccionesDisenadas(const AProyecto: string): TArray<TAccionDisenada>;
+var
+  oProyecto, oFicha: TJSONValue;
+  sTexto, sLinea, sClase: string;
+  oLineas: TStringList;
+  oAccion: TAccionDisenada;
+  iSeparador: Integer;
+begin
+  Result := nil;
+  if AProyecto <> '' then
+  begin
+    oProyecto := TJSONObject.ParseJSONValue(AProyecto);
+    oLineas := TStringList.Create;
+    try
+      oFicha := nil;
+      if oProyecto is TJSONObject then
+        oFicha := TJSONObject(oProyecto).GetValue('ficha.sfm');
+      if oFicha is TJSONString then
+      begin
+        oLineas.Text := oFicha.Value;
+        oAccion := Default(TAccionDisenada);
+        for sTexto in oLineas do
+        begin
+          sLinea := Trim(sTexto);
+          if oAccion.Nombre <> '' then
+          begin
+            if SameText(sLinea, 'end') then
+            begin
+              Result := Result + [oAccion];
+              oAccion := Default(TAccionDisenada);
+            end
+            else if StartsText('ShortCut =', sLinea) then
+              oAccion.Atajo := StrToIntDef(Trim(Copy(sLinea,
+                Pos('=', sLinea) + 1, MaxInt)), 0);
+          end
+          else if StartsText('object ', sLinea) then
+          begin
+            iSeparador := Pos(':', sLinea);
+            sClase := Trim(Copy(sLinea, iSeparador + 1, MaxInt));
+            if SameText(sClase, 'TAction') or
+               SameText(sClase, 'TAccionIrMantenimiento') then
+              oAccion.Nombre := Trim(Copy(sLinea, 8, iSeparador - 8));
+          end;
+        end;
+      end;
+    finally
+      oLineas.Free;
+      oProyecto.Free;
+    end;
+  end;
+end;
 
 const
   PANEL_CAMPOS = 'pnlCampos';

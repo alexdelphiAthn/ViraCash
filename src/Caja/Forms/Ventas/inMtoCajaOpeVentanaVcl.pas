@@ -47,12 +47,14 @@ type
   private
     FContexto: TContextoVentanaOperacionCajaVcl;
     FUltimoTickReloj: TDateTime;
+    FConservarGeometria: Boolean;
     procedure AjustarFuenteEtiqueta(AEtiqueta: TcxLabel);
   public
     constructor Create(
       const AContexto: TContextoVentanaOperacionCajaVcl);
     procedure AjustarFuentesBotonera;
     procedure GuardarLayout;
+    procedure MostrarConGeometriaDe(AOrigen: TForm);
     procedure RestaurarLayout;
     procedure ResetearLayout;
     procedure ActualizarFoco;
@@ -76,7 +78,7 @@ implementation
 uses
   inLibMensajesVcl,
   Winapi.Windows, System.Math, Vcl.Dialogs, inLibMsgCaja,
-  inLibCajaVentanasIntf, inLibFotos, inMtoStockConsulta,
+  inLibCajaVentanasIntf, inLibFotos, inLibPosicionFormulario, inMtoStockConsulta,
   inMtoModalCambioIva;
 
 resourcestring
@@ -181,6 +183,30 @@ begin
   end;
 end;
 
+procedure TVentanaOperacionCajaVcl.MostrarConGeometriaDe(AOrigen: TForm);
+var
+  Destino: TForm;
+begin
+  Destino := FContexto.Formulario;
+  Destino.WindowState := wsNormal;
+  if AOrigen.WindowState = wsMaximized then
+  begin
+    AjustarFormularioAreaTrabajo(Destino, AOrigen);
+    Destino.WindowState := wsMaximized;
+  end
+  else
+  begin
+    FijarPosicionFormulario(Destino, poDesigned);
+    Destino.BoundsRect := AOrigen.BoundsRect;
+  end;
+  FConservarGeometria := True;
+  try
+    Destino.Show;
+  finally
+    FConservarGeometria := False;
+  end;
+end;
+
 procedure TVentanaOperacionCajaVcl.RestaurarLayout;
 var
   Layout: TLayoutLoader;
@@ -192,7 +218,8 @@ begin
   try
     if Layout.Disponible then
     begin
-      Layout.RestaurarGeometria(FContexto.Formulario);
+      if not FConservarGeometria then
+        Layout.RestaurarGeometria(FContexto.Formulario);
       Layout.RestaurarAlturaPanel(
         'StockPanelHeight',
         FContexto.PanelBusqueda,

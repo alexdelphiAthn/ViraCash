@@ -21,6 +21,12 @@ interface
 uses
   System.SysUtils, System.Classes, System.Generics.Collections, Vcl.Forms;
 
+const
+  PrefijoPantallaConsultoria = 'Consultoria/';
+  ClasePantallaConsultoria = 'inMtoConsultoriaMto.TfrmMtoConsultoria';
+
+function EsLlamadaConsultoria(const ACall: string): Boolean;
+
 type
   TDestinoPestana = record
     Clase: TFormClass;
@@ -73,6 +79,9 @@ function ClaseDataModule(const ANombre: string): TComponentClass;
 
 implementation
 
+uses
+  System.StrUtils;
+
 var
   oDestinosPestana: TDictionary<TFormClass, TDestinoPestana>;
   oPantallas: TDictionary<string, TFormClass>;
@@ -86,6 +95,11 @@ resourcestring
     'La fábrica de la pantalla %s no ha devuelto una instancia.';
   SErrorFabricaPantallaClaseInvalida =
     'La fábrica de %s ha devuelto una pantalla de clase %s.';
+
+function EsLlamadaConsultoria(const ACall: string): Boolean;
+begin
+  Result := StartsText(PrefijoPantallaConsultoria, ACall);
+end;
 
 procedure RegistrarPantalla(AClase: TFormClass);
 begin

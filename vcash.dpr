@@ -395,6 +395,8 @@ uses
   inLibFichaConsultoria in 'src\Lib\inLibFichaConsultoria.pas',
   inMtoSelectorConsultoria in 'src\Forms\inMtoSelectorConsultoria.pas',
   inMtoDetallesConsultoria in 'src\Forms\inMtoDetallesConsultoria.pas',
+  inMtoEditorColumnasConsultoria in 'src\Forms\inMtoEditorColumnasConsultoria.pas',
+  inLibDisenoPantallaConsultoria in 'src\Lib\inLibDisenoPantallaConsultoria.pas',
   inMtoConsultoriaMto in 'src\Forms\inMtoConsultoriaMto.pas',
   inMtoModalImpConsultoria in 'src\Modals\inMtoModalImpConsultoria.pas',
   inMtoDisenadorPaginas in 'src\Forms\inMtoDisenadorPaginas.pas',
