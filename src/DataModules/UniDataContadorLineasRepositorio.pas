@@ -172,6 +172,17 @@ type
       const ASerie, ANumero, ALinea: string): Boolean;
   end;
 
+function SqlActualizarContadorLineas(const Info: TInfoContadorLineas): string;
+begin
+  // Reservar un número cambia el contador. La auditoría de la cabecera
+  // se actualiza cuando se guardan sus datos.
+  Result := 'UPDATE ' + Info.TablaHdr +
+    ' SET ' + Info.ColContador + ' = :pnuevo, ' +
+    '     INSTANTE_MODIF = INSTANTE_MODIF ' +
+    ' WHERE ' + Info.ColSerieHdr + ' = :pserie ' +
+    '   AND ' + Info.ColNumeroHdr + ' = :pnumero';
+end;
+
 function GetSiguienteLineaDoc(
   AConexion: TUniConnection;
   const Info: TInfoContadorLineas;
@@ -214,11 +225,7 @@ begin
 
       if Result > 0 then
       begin
-        q.SQL.Text :=
-          'UPDATE ' + Info.TablaHdr + ' ' +
-          '   SET ' + Info.ColContador + ' = :pnuevo ' +
-          ' WHERE ' + Info.ColSerieHdr  + ' = :pserie ' +
-          '   AND ' + Info.ColNumeroHdr + ' = :pnumero';
+        q.SQL.Text := SqlActualizarContadorLineas(Info);
         q.ParamByName('pnuevo').AsString  := Format('%.8d', [Result]);
         q.ParamByName('pserie').AsString  := sSerie;
         q.ParamByName('pnumero').AsString := sNumero;
@@ -314,11 +321,7 @@ begin
         Result := 10;
       if Result > 0 then
       begin
-        q.SQL.Text :=
-          'UPDATE ' + Info.TablaHdr + ' ' +
-          '   SET ' + Info.ColContador + ' = :pnuevo ' +
-          ' WHERE ' + Info.ColSerieHdr  + ' = :pserie ' +
-          '   AND ' + Info.ColNumeroHdr + ' = :pnumero';
+        q.SQL.Text := SqlActualizarContadorLineas(Info);
         q.ParamByName('pnuevo').AsString  := Format('%.8d', [Result]);
         q.ParamByName('pserie').AsString  := sSerie;
         q.ParamByName('pnumero').AsString := sNumero;
@@ -390,11 +393,7 @@ begin
         Result := iMaxLineas + 10;
       if Result > 0 then
       begin
-        q.SQL.Text :=
-          'UPDATE ' + Info.TablaHdr + ' ' +
-          '   SET ' + Info.ColContador + ' = :pnuevo ' +
-          ' WHERE ' + Info.ColSerieHdr  + ' = :pserie ' +
-          '   AND ' + Info.ColNumeroHdr + ' = :pnumero';
+        q.SQL.Text := SqlActualizarContadorLineas(Info);
         q.ParamByName('pnuevo').AsString  := Format('%.8d', [Result + 10]);
         q.ParamByName('pserie').AsString  := sSerie;
         q.ParamByName('pnumero').AsString := sNumero;
