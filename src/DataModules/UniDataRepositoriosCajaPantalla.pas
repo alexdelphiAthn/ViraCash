@@ -85,8 +85,7 @@ uses
   UniDataFaseCobroRepositorio, UniDataCajaOperacionesHistRepositorio,
   UniDataCajaPagosHistRepositorio, UniDataCajaConsultasRepositorio,
   UniDataTraspasoOpeRepositorio, UniDataModalArqueoRepositorio,
-  UniDataArqueoPersistencia, UniDataInformesCajaRepositorio,
-  UniDataVentasWsCola, inLibVentasWsColaIntf;
+  UniDataArqueoPersistencia, UniDataInformesCajaRepositorio;
 
 function TRepositoriosCajaPantallaUniDAC.CrearRepositorioCajasDefecto(
   AConexion: TUniConnection): IRepositorioCajasDefecto;
@@ -146,19 +145,8 @@ end;
 function TRepositoriosCajaPantallaUniDAC.CrearPersistenciaArqueoCaja(
   AConexion: TUniConnection;
   AEnviarVentasWs: Boolean): IArqueoPersistencia;
-var
-  ConexionArqueo: TUniConnection;
-  RepositorioVentasWs: IAltaVentasWsCola;
 begin
-  ConexionArqueo := Conexion(AConexion);
-  RepositorioVentasWs := nil;
-  if AEnviarVentasWs then
-    RepositorioVentasWs :=
-      CrearRepositorioVentasWsColaUniDAC(ConexionArqueo);
-  Result := CrearPersistenciaArqueo(
-    ConexionArqueo,
-    RepositorioVentasWs,
-    AEnviarVentasWs);
+  Result := CrearPersistenciaArqueo(Conexion(AConexion), AEnviarVentasWs);
 end;
 
 function TRepositoriosCajaPantallaUniDAC.CrearRepositorioInformesCaja(

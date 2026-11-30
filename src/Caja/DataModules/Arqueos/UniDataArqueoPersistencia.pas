@@ -19,8 +19,7 @@ interface
 
 uses
   Uni,
-  inLibArqueoPersistencia,
-  inLibVentasWsColaIntf;
+  inLibArqueoPersistencia;
 
 function ConsultarArqueosCambioVenta(AConexion: TUniConnection;
   const ASerie, ANumero: string; ANuevoTotal: Currency;
@@ -33,7 +32,6 @@ procedure InvalidarArqueosCambioVenta(AConexion: TUniConnection;
 
 function CrearPersistenciaArqueo(
   AConexion: TUniConnection;
-  const ARepositorioVentasWs: IAltaVentasWsCola = nil;
   AEnviarVentasWs: Boolean = False): IArqueoPersistencia;
 
 implementation
@@ -42,7 +40,7 @@ uses
   System.SysUtils, System.Classes, System.Generics.Collections,
   System.DateUtils, Data.DB, DBAccess,
   inLibArqueo, inLibArqueoIntf, inLibMsgCaja, inLibRedondeo,
-  UniDataArqueoRepositorio;
+  UniDataArqueoRepositorio, UniDataVentasWsCola, inLibVentasWsColaIntf;
 
 // FZ-ISSUE-1010: los importes del sistema llegan con los decimales de los
 // pagos (p. ej. -449,8497) y se grababan tal cual: con un recuento exacto
@@ -365,11 +363,9 @@ type
   private
     FConexion: TUniConnection;
     FEnviarVentasWs: Boolean;
-    FRepositorioVentasWs: IAltaVentasWsCola;
   public
     constructor Create(
       AConexion: TUniConnection;
-      const ARepositorioVentasWs: IAltaVentasWsCola;
       AEnviarVentasWs: Boolean);
     procedure GrabarArqueo(
       const AArqueo: TArqueoCaja;
@@ -795,7 +791,7 @@ var
   Consulta: TUniQuery;
 begin
   Consulta := CrearConsulta(
-    'SELECT GET_LOCK(' + SQL_NOMBRE_TURNO_ARQUEO + ', 15)');
+    'SELECT GET_LOCK(' + SQL_NOMBRE_TURNO_ARQUEO + ', 2)');
   try
     Consulta.Open;
     if Consulta.Fields[0].AsInteger <> 1 then
@@ -806,54 +802,36 @@ begin
 end;
 
 procedure TGrabacionArqueo.Ejecutar;
-var
-  ModoDesconectado: Boolean;
 begin
-  // La numeración es global y el turno pertenece a la conexión física.
-  ModoDesconectado := FConexion.Options.DisconnectedMode;
-  FConexion.Options.DisconnectedMode := False;
-  try
-    AdquirirTurnoArqueo;
-    try
-      if ExisteCierreEnPeriodo(FConexion, FArqueo.Empresa,
-        FArqueo.Almacen, FArqueo.Caja, FArqueo.FechaDesde,
-        FArqueo.FechaHasta) then
-        raise EArqueoDesactualizado.Create(SErrorArqueoCajaDuplicado);
+  AdquirirTurnoArqueo;
+  if ExisteCierreEnPeriodo(FConexion, FArqueo.Empresa,
+    FArqueo.Almacen, FArqueo.Caja, FArqueo.FechaDesde,
+    FArqueo.FechaHasta) then
+    raise EArqueoDesactualizado.Create(SErrorArqueoCajaDuplicado);
 
-      FCodigoArqueo := GenerarCodigoArqueo(FConexion, FArqueo.FechaHasta);
-      ReservarNumeroRetirada;
-      FConexion.StartTransaction;
-      try
-        InsertarCabecera;
-        ActualizarColumnasOpcionales;
-        InsertarLineasRecuento;
-        MarcarOperaciones;
-        InsertarRetirada;
-        EncolarCierre;
-        FConexion.Commit;
-      except
-        FConexion.Rollback;
-        raise;
-      end;
-    finally
-      FConexion.ExecSQL('DO RELEASE_LOCK(' + SQL_NOMBRE_TURNO_ARQUEO + ')');
-    end;
-  finally
-    FConexion.Options.DisconnectedMode := ModoDesconectado;
+  FCodigoArqueo := GenerarCodigoArqueo(FConexion, FArqueo.FechaHasta);
+  ReservarNumeroRetirada;
+  FConexion.StartTransaction;
+  try
+    InsertarCabecera;
+    ActualizarColumnasOpcionales;
+    InsertarLineasRecuento;
+    MarcarOperaciones;
+    InsertarRetirada;
+    EncolarCierre;
+    FConexion.Commit;
+  except
+    FConexion.Rollback;
+    raise;
   end;
 end;
 
 constructor TPersistenciaArqueoUniDAC.Create(
   AConexion: TUniConnection;
-  const ARepositorioVentasWs: IAltaVentasWsCola;
   AEnviarVentasWs: Boolean);
 begin
-  if AEnviarVentasWs and not Assigned(ARepositorioVentasWs) then
-    raise EArgumentException.Create(
-      SErrorRepositorioVentasWsNoAsignado);
   inherited Create;
   FConexion := AConexion;
-  FRepositorioVentasWs := ARepositorioVentasWs;
   FEnviarVentasWs := AEnviarVentasWs;
 end;
 
@@ -865,30 +843,44 @@ procedure TPersistenciaArqueoUniDAC.GrabarArqueo(
   const AConceptoRetirada, ADesgloseBilletes, AObservaciones,
   ACodigoEmpleado, AUsuario: string);
 var
-  oGrabacion: TGrabacionArqueo;
+  ConexionCierre: TUniConnection;
+  RepositorioVentasWs: IAltaVentasWsCola;
+  Grabacion: TGrabacionArqueo;
 begin
-  oGrabacion := TGrabacionArqueo.Create(
-    FConexion, FRepositorioVentasWs, FEnviarVentasWs,
-    AArqueo, ALineasRecuento, ATotalRecuento,
-    ADiferenciaTotal, AEfectivoDejado, AImporteRetirada,
-    AConceptoRetirada, ADesgloseBilletes, AObservaciones,
-    ACodigoEmpleado, AUsuario);
+  ConexionCierre := TUniConnection.Create(nil);
   try
-    oGrabacion.Ejecutar;
+    ConexionCierre.Assign(FConexion);
+    ConexionCierre.Pooling := False;
+    ConexionCierre.Options.DisconnectedMode := False;
+    ConexionCierre.Options.LocalFailover := False;
+    ConexionCierre.BeforeConnect := nil;
+    ConexionCierre.AfterConnect := FConexion.AfterConnect;
+    ConexionCierre.Connect;
+    if FEnviarVentasWs then
+      RepositorioVentasWs := CrearRepositorioVentasWsColaUniDAC(
+        ConexionCierre);
+    Grabacion := TGrabacionArqueo.Create(ConexionCierre, RepositorioVentasWs,
+      FEnviarVentasWs, AArqueo, ALineasRecuento, ATotalRecuento,
+      ADiferenciaTotal, AEfectivoDejado, AImporteRetirada,
+      AConceptoRetirada, ADesgloseBilletes, AObservaciones,
+      ACodigoEmpleado, AUsuario);
+    try
+      Grabacion.Ejecutar;
+    finally
+      Grabacion.Free;
+    end;
   finally
-    FreeAndNil(oGrabacion);
+    RepositorioVentasWs := nil;
+    // La sesión privada libera el turno incluso si el cierre falla.
+    ConexionCierre.Free;
   end;
 end;
 
 function CrearPersistenciaArqueo(
   AConexion: TUniConnection;
-  const ARepositorioVentasWs: IAltaVentasWsCola;
   AEnviarVentasWs: Boolean): IArqueoPersistencia;
 begin
-  Result := TPersistenciaArqueoUniDAC.Create(
-    AConexion,
-    ARepositorioVentasWs,
-    AEnviarVentasWs);
+  Result := TPersistenciaArqueoUniDAC.Create(AConexion, AEnviarVentasWs);
 end;
 
 end.
