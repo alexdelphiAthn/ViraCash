@@ -172,13 +172,15 @@ var
   rValor: TDictValue;
 begin
   Result := inherited GetString(AKey, ADefault);
+  if SameText(AKey, cParametroGrupoEdicionTicket) and (Trim(Result) = '') then
+    Result := cGrupoEdicionTicketActual;
   if SameText(AKey, cParametroFormatoTicket) or
      SameText(AKey, cParametroTituloValePromocional) or
      SameText(AKey, cParametroMensajeValePromocional) or
      SameText(AKey, PARAMETRO_FORMATO_RETIRADA_LOTES) then
   begin
     sGrupo := inherited GetString(cParametroGrupoEdicionTicket, '');
-    if (Trim(sGrupo) <> '') and Assigned(FPerfilesTicket) then
+    if Assigned(FPerfilesTicket) then
     begin
       oPerfil := nil;
       try
@@ -415,7 +417,7 @@ begin
   RegistrarParametro('Impresión', cParametroMotorTicket,
     'Tipo de impresora', tpString, '');
   RegistrarParametro('Impresión', cParametroGrupoEdicionTicket,
-    'Grupo de edición', tpString, '');
+    'Grupo de edición', tpString, cGrupoEdicionTicketActual);
   RegistrarParametro('Impresión',
                      'vgerTipoImpresion',
                      'Tipo de Impresión tickets',

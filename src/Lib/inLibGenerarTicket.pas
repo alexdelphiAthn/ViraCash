@@ -585,7 +585,7 @@ begin
     EscribirValeEmitido;
     for oVale in FDatosCobro.ValesPromocion do
       FTicket.EscribirValePromocional(oVale.Codigo, oVale.Familia,
-        oVale.Articulos);
+        oVale.Articulos, oVale.Pagina);
   end;
   FTicket.MarcarSeccion(svImpuestos);
   if not FSinPrecios then

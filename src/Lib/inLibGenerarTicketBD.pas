@@ -813,7 +813,8 @@ begin
        (oVales[i].ArticulosPromocion <> '') then
     begin
       FTicket.EscribirValePromocional(oVales[i].Codigo,
-        oVales[i].FamiliaPromocion, oVales[i].ArticulosPromocion);
+        oVales[i].FamiliaPromocion, oVales[i].ArticulosPromocion,
+        oVales[i].PaginaPromocion);
     end
     else
     begin

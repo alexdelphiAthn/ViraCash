@@ -37,6 +37,7 @@ type
     FRepositorio: TRepositorioPaginas;
     FLista: TListBox;
     FTodos, FEmitirVale: TcxCheckBox;
+    FCodigoTicket: TcxTextEdit;
     FCargar, FQuitar: TcxButton;
     procedure Preparar(const APagina: TPaginaExtension);
     procedure Cargar(Sender: TObject);
@@ -158,7 +159,8 @@ end;
 
 procedure TfrmArticulosPromocion.Preparar(const APagina: TPaginaExtension);
 var
-  oBarra: TPanel;
+  oBarra, oCodigo: TPanel;
+  oEtiqueta: TcxLabel;
   oBoton: TcxButton;
 
   function Boton(const ATexto: string; AIzquierda: Integer): TcxButton;
@@ -176,7 +178,7 @@ begin
   Position := poOwnerFormCenter;
   BorderStyle := bsDialog;
   ClientWidth := ScaleValue(630);
-  ClientHeight := ScaleValue(418);
+  ClientHeight := ScaleValue(459);
   FTodos := TcxCheckBox.Create(Self);
   FTodos.Parent := Self;
   FTodos.Align := alTop;
@@ -191,6 +193,23 @@ begin
   FEmitirVale.Caption :=
     TextoConsultoria('Emitir un vale para una compra posterior');
   FEmitirVale.Checked := APagina.EmitirValePromocion;
+  oCodigo := TPanel.Create(Self);
+  oCodigo.Parent := Self;
+  oCodigo.Top := FEmitirVale.BoundsRect.Bottom;
+  oCodigo.Align := alTop;
+  oCodigo.Height := ScaleValue(40);
+  oCodigo.BevelOuter := bvNone;
+  oEtiqueta := TcxLabel.Create(Self);
+  oEtiqueta.Parent := oCodigo;
+  oEtiqueta.SetBounds(ScaleValue(8), ScaleValue(8), ScaleValue(240),
+    ScaleValue(24));
+  oEtiqueta.Caption := TextoConsultoria('Código de ticket personalizado');
+  FCodigoTicket := TcxTextEdit.Create(Self);
+  FCodigoTicket.Parent := oCodigo;
+  FCodigoTicket.SetBounds(ScaleValue(254), ScaleValue(7), ScaleValue(360),
+    ScaleValue(25));
+  FCodigoTicket.Properties.MaxLength := 40;
+  FCodigoTicket.Text := APagina.CodigoTicketPromocion;
   oBarra := TPanel.Create(Self);
   oBarra.Parent := Self;
   oBarra.Align := alBottom;
@@ -273,6 +292,7 @@ begin
       APagina.LimitarArticulosPromocion := not oVentana.FTodos.Checked;
       APagina.ArticulosPromocion := oVentana.FLista.Items.CommaText;
       APagina.EmitirValePromocion := oVentana.FEmitirVale.Checked;
+      APagina.CodigoTicketPromocion := Trim(oVentana.FCodigoTicket.Text);
     end;
   finally
     oVentana.Free;

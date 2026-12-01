@@ -687,13 +687,14 @@ var
   sGrupo: string;
 begin
   Strings.Clear;
-  Strings.Add('');
+  Strings.Add(cGrupoEdicionTicketActual);
   oCatalogo := nil;
   try
     if PerfilesLectura.CargarPerfilFormulario(cPerfilGruposTicket, '', '',
       oCatalogo) and Assigned(oCatalogo) then
       for sGrupo in oCatalogo.Keys do
-        Strings.Add(sGrupo);
+        if not SameText(sGrupo, cGrupoEdicionTicketActual) then
+          Strings.Add(sGrupo);
   finally
     oCatalogo.Free;
   end;

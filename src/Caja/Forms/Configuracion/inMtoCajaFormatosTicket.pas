@@ -69,7 +69,8 @@ uses
   UniDataFacturasOperaciones,
   UniDataArticulosResolverRepositorio,
   UniDataVerifactuColaRepositorio, UniDataPromocionConsultoriaTpv,
-  inLibFaseCobro, inLibPlantillasTicketTexto;
+  inLibFaseCobro, inLibPlantillasTicketTexto, inLibImpresionPersistenciaIntf,
+  UniDataImpresionRepositorio;
 
 resourcestring
   SFormatoTicketNoEncontrado =
@@ -130,6 +131,8 @@ var
   oLecturas: ILecturasImpresionTicket;
   sCodigoBarras: string;
   aVales: TArray<TValePromocional>;
+  oFormatos: IRepositorioFormatosImpresion;
+  sGrupo, sTituloVale, sMensajeVale: string;
   sFormato: string;
   sRutaPdf: string;
 begin
@@ -161,6 +164,13 @@ begin
           sCodigoBarras := oLecturas.ObtenerCodigoBarras(ASerie, ANumero);
         end;
         aVales := LeerValesPromocionEmitidos(FConexion, ASerie, ANumero);
+        if Length(aVales) > 0 then
+        begin
+          oFormatos := CrearServiciosPersistenciaImpresionUniDAC(FConexion).Formatos;
+          sGrupo := FParametrosCaja.GetString(cParametroGrupoEdicionTicket);
+          sTituloVale := FParametrosCaja.GetString(cParametroTituloValePromocional);
+          sMensajeVale := FParametrosCaja.GetString(cParametroMensajeValePromocional);
+        end;
         Ticket := TTicketTermico.Create(ANombreImpresora, FParametrosCaja);
         try
           Ticket.Inicializar;
@@ -172,8 +182,11 @@ begin
               oVale: TValePromocional;
             begin
               for oVale in aVales do
-                ATicket.EscribirValePromocional(oVale.Codigo, oVale.Familia,
-                  oVale.Articulos);
+                if not AnexarValePromocionalFastReport(oFormatos, sGrupo,
+                  ATicket, oVale.Pagina, oVale.Codigo, oVale.Familia,
+                  oVale.Articulos, sTituloVale, sMensajeVale) then
+                  ATicket.EscribirValePromocional(oVale.Codigo, oVale.Familia,
+                    oVale.Articulos, oVale.Pagina);
             end) then
             raise Exception.CreateFmt(SFormatoTicketSinPaginas, [sFormato]);
           sRutaPdf := GetUserFolderTickets + 'Ticket_' +

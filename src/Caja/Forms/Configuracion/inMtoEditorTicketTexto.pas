@@ -3,31 +3,35 @@
 interface
 
 uses
-  Vcl.Controls, inLibPerfilesUsuarioIntf, inLibFTicket, inLibPreviewTicket;
+  Vcl.Controls, inLibPerfilesUsuarioIntf, inLibFTicket, inLibPreviewTicket,
+  inLibPlantillasTicketTexto;
 
 type
   TVistaPreviaOriginalTicket = reference to function(
-    ATipo: TTipoTicketTexto; const APreview: IPreviewTicket): Boolean;
+    ATipo: TTipoTicketTexto; const APaginaPromocion: string;
+    const APreview: IPreviewTicket): Boolean;
 
 procedure EditarPlantillasTicketTexto(AOwner: TWinControl;
   const ALectura: ILectorPerfilesUsuario;
   const AEscritura: IEscritorPerfilesUsuario;
   const AAmbito, AUsuario, AGrupo: string; APuedeGuardar: Boolean;
   const APerfilPlantilla: string = 'PlantillasTicketTexto';
-  const AVistaOriginal: TVistaPreviaOriginalTicket = nil);
+  const AVistaOriginal: TVistaPreviaOriginalTicket = nil;
+  const APromociones: TArray<TTicketPromocionDiseno> = nil);
 
 implementation
 
 uses
   System.Classes, System.SysUtils, System.UITypes, Vcl.Forms, Vcl.StdCtrls,
   Vcl.ExtCtrls, Vcl.Dialogs, cxButtons, cxMemo, cxDropDownEdit,
-  EscPosScript, inLibPlantillasTicketTexto, inLibMensajesVcl,
+  EscPosScript, inLibMensajesVcl,
   inMtoPreviewTicket;
 
 type
   TCapturaTicketEditor = class(TInterfacedObject, IPreviewTicket)
   public
     Tipo: TTipoTicketTexto;
+    PaginaPromocion: string;
     Diseno: TDisenoTicketTexto;
     Comandos: string;
     procedure Ejecutar(ATicket: TTicketTermico;
@@ -42,12 +46,14 @@ type
     FUsuario: string;
     FGrupo: string;
     FPerfilPlantilla: string;
+    FPromociones: TArray<TTicketPromocionDiseno>;
     FVistaOriginal: TVistaPreviaOriginalTicket;
     FMemo: TcxMemo;
     FSelector: TcxComboBox;
     FComandos: TListBox;
     FTextoCargado: string;
     FTipoCargado: Integer;
+    function PaginaPromocion: string;
     function Tipo: TTipoTicketTexto;
     procedure Cargar(Sender: TObject);
     procedure CargarEjemplo(Sender: TObject);
@@ -70,7 +76,8 @@ type
       const AEscritura: IEscritorPerfilesUsuario;
       const AAmbito, AUsuario, AGrupo: string; APuedeGuardar: Boolean;
       const APerfilPlantilla: string;
-      const AVistaOriginal: TVistaPreviaOriginalTicket);
+      const AVistaOriginal: TVistaPreviaOriginalTicket;
+      const APromociones: TArray<TTicketPromocionDiseno>);
       reintroduce;
   end;
 
@@ -81,9 +88,11 @@ var
 begin
   if Comandos = '' then
     for rMarca in ATicket.MarcasTexto do
-      if rMarca.Tipo = Tipo then
+      if (rMarca.Tipo = Tipo) and ((PaginaPromocion = '') or
+        (rMarca.PaginaPromocion = PaginaPromocion)) then
       begin
-        Comandos := RenderizarDisenoTicketTexto(ATicket, AComandos, Diseno, Tipo);
+        Comandos := RenderizarDisenoTicketTexto(ATicket, AComandos, Diseno,
+          Tipo, PaginaPromocion);
         Break;
       end;
 end;
@@ -93,12 +102,14 @@ constructor TEditorTicketTexto.Create(AOwner: TWinControl;
   const AEscritura: IEscritorPerfilesUsuario;
   const AAmbito, AUsuario, AGrupo: string; APuedeGuardar: Boolean;
   const APerfilPlantilla: string;
-  const AVistaOriginal: TVistaPreviaOriginalTicket);
+  const AVistaOriginal: TVistaPreviaOriginalTicket;
+  const APromociones: TArray<TTicketPromocionDiseno>);
 var
   oPanel, oPaleta, oVista: TPanel;
   oAyuda, oTitulo: TLabel;
   rComando: TComandoEscPos;
   eTipo: TTipoTicketTexto;
+  rPromo: TTicketPromocionDiseno;
 begin
   inherited CreateNew(AOwner);
   FLectura := ALectura;
@@ -108,6 +119,7 @@ begin
   FGrupo := AGrupo;
   FPerfilPlantilla := APerfilPlantilla;
   FVistaOriginal := AVistaOriginal;
+  FPromociones := APromociones;
   Caption := 'Plantillas de ticket de texto · ' + AAmbito;
   if APerfilPlantilla <> cPerfilPlantillasTicketTexto then
     Caption := 'Plantillas de ticket de texto · ' +
@@ -125,6 +137,8 @@ begin
   FSelector.Properties.DropDownListStyle := lsFixedList;
   for eTipo := Succ(Low(TTipoTicketTexto)) to High(TTipoTicketTexto) do
     FSelector.Properties.Items.Add(NombreTicketTexto(eTipo));
+  for rPromo in FPromociones do
+    FSelector.Properties.Items.Add(rPromo.Codigo + ' · ' + rPromo.Nombre);
   FSelector.ItemIndex := 0;
   FTipoCargado := -1;
   FSelector.Properties.OnChange := Cargar;
@@ -241,7 +255,20 @@ end;
 
 function TEditorTicketTexto.Tipo: TTipoTicketTexto;
 begin
-  Result := TTipoTicketTexto(FSelector.ItemIndex + 1);
+  if FSelector.ItemIndex >= Ord(High(TTipoTicketTexto)) then
+    Result := ttValePromocional
+  else
+    Result := TTipoTicketTexto(FSelector.ItemIndex + 1);
+end;
+
+function TEditorTicketTexto.PaginaPromocion: string;
+var
+  i: Integer;
+begin
+  Result := '';
+  i := FSelector.ItemIndex - Ord(High(TTipoTicketTexto));
+  if (i >= 0) and (i < Length(FPromociones)) then
+    Result := FPromociones[i].Id;
 end;
 
 procedure TEditorTicketTexto.Cargar(Sender: TObject);
@@ -251,7 +278,7 @@ begin
     FTipoCargado := FSelector.ItemIndex;
     FMemo.Text := AdjustLineBreaks(
       CargarPlantillaTicketTexto(FLectura, Tipo, FUsuario, FGrupo,
-        FPerfilPlantilla));
+        FPerfilPlantilla, PaginaPromocion));
     FTextoCargado := FMemo.Text;
   end
   else
@@ -315,7 +342,7 @@ begin
   if Validar(rDiseno) then
   begin
     FEscritura.GrabarPerfil(FAmbito, FPerfilPlantilla,
-      ClaveTicketTexto(Tipo), '', FMemo.Text);
+      ClaveTicketTexto(Tipo, PaginaPromocion), '', FMemo.Text);
     FTextoCargado := FMemo.Text;
     ShowMessage_fza('Plantilla guardada.');
   end;
@@ -327,7 +354,7 @@ begin
     mtConfirmation, [mbYes, mbNo], 0) = mrYes then
   begin
     FEscritura.EliminarPerfil(FAmbito, FPerfilPlantilla,
-      ClaveTicketTexto(Tipo));
+      ClaveTicketTexto(Tipo, PaginaPromocion));
     Cargar(nil);
   end;
 end;
@@ -360,8 +387,9 @@ begin
     oCaptura := TCapturaTicketEditor.Create;
     oPreview := oCaptura;
     oCaptura.Tipo := Tipo;
+    oCaptura.PaginaPromocion := PaginaPromocion;
     oCaptura.Diseno := rDiseno;
-    if FVistaOriginal(Tipo, oPreview) and (oCaptura.Comandos <> '') then
+    if FVistaOriginal(Tipo, PaginaPromocion, oPreview) and (oCaptura.Comandos <> '') then
       VisualizarTicket(oCaptura.Comandos)
     else
       ShowMessage_fza('No hay un ticket de este tipo disponible en la caja ' +
@@ -393,7 +421,8 @@ begin
       case Tipo of
         ttValePromocional:
           oTicket.EscribirValePromocional(
-            'DEMO23456789ABCDEF0123456789ABCD', 'CALZADO', '');
+            'DEMO23456789ABCDEF0123456789ABCD', 'CALZADO', '',
+            PaginaPromocion);
         ttValeSaldo:
           oTicket.TextoColumnas('Vale DEMO-000123', '15,00 EUR');
         ttVenta, ttDevolucion, ttRegalo:
@@ -457,13 +486,14 @@ procedure EditarPlantillasTicketTexto(AOwner: TWinControl;
   const AEscritura: IEscritorPerfilesUsuario;
   const AAmbito, AUsuario, AGrupo: string; APuedeGuardar: Boolean;
   const APerfilPlantilla: string;
-  const AVistaOriginal: TVistaPreviaOriginalTicket);
+  const AVistaOriginal: TVistaPreviaOriginalTicket;
+  const APromociones: TArray<TTicketPromocionDiseno>);
 var
   oEditor: TEditorTicketTexto;
 begin
   oEditor := TEditorTicketTexto.Create(AOwner, ALectura, AEscritura,
     AAmbito, AUsuario, AGrupo, APuedeGuardar, APerfilPlantilla,
-    AVistaOriginal);
+    AVistaOriginal, APromociones);
   try
     oEditor.ShowModal;
   finally

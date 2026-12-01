@@ -92,7 +92,8 @@ type
 
 function BuscarOperacionMuestraTicket(AConexion: TUniConnection;
   const AEmpresa, AAlmacen, ACaja: string; ATipo: TTipoTicketTexto;
-  out AContexto: TContextoOperacionTicketCaja): Boolean;
+  out AContexto: TContextoOperacionTicketCaja;
+  const APaginaPromocion: string = ''): Boolean;
 
 function CrearRepositoriosTicketsCaja(
   AConexion: TUniConnection;
@@ -256,14 +257,16 @@ const
     'ORDER BY p.NUMERO_LINEA_PAGO';
   SQL_VALES_TICKET =
     'SELECT CODIGO_VL, IMPORTE_NOMINAL_VL, PIN_SEGURIDAD_VL, ' +
-    ''''' AS FAMILIA_VPROM, '''' AS ARTICULOS_VPROM ' +
+    ''''' AS FAMILIA_VPROM, '''' AS ARTICULOS_VPROM, ' +
+    ''''' AS PAGINA_VPROM ' +
     'FROM fza_caja_vales ' +
     'WHERE CODIGO_EMP_EMI_VL = :EMP ' +
     'AND CODIGO_ALM_EMI_VL = :ALM ' +
     'AND CODIGO_CAJA_EMI_VL = :CAJA ' +
     'AND NUMERO_OPERACION_EMI_VL = :OP ' +
     'UNION ALL ' +
-    'SELECT v.CODIGO_VPROM, 0, '''', v.FAMILIA_VPROM, v.ARTICULOS_VPROM ' +
+    'SELECT v.CODIGO_VPROM, 0, '''', v.FAMILIA_VPROM, v.ARTICULOS_VPROM, ' +
+    'v.PAGINA_VPROM ' +
     'FROM fza_facturas f JOIN fza_caja_vales_promocion v ' +
     'ON v.CODIGO_EMP_VPROM = f.CODIGO_EMP_FAC ' +
     'AND v.SERIE_ORIGEN_VPROM = f.SERIE_FAC ' +
@@ -460,7 +463,8 @@ end;
 
 function BuscarOperacionMuestraTicket(AConexion: TUniConnection;
   const AEmpresa, AAlmacen, ACaja: string; ATipo: TTipoTicketTexto;
-  out AContexto: TContextoOperacionTicketCaja): Boolean;
+  out AContexto: TContextoOperacionTicketCaja;
+  const APaginaPromocion: string): Boolean;
 var
   oConsulta: TUniQuery;
   sTipo, sAlternativo, sCondicion: string;
@@ -512,7 +516,8 @@ begin
           ' AND EXISTS (SELECT 1 FROM fza_caja_vales_promocion v' +
           ' WHERE v.CODIGO_EMP_VPROM = o.CODIGO_EMP_OPCAJA' +
           ' AND v.SERIE_ORIGEN_VPROM = o.SERIE_FAC_OPCAJA' +
-          ' AND v.NUMERO_ORIGEN_VPROM = o.NUMERO_FAC_OPCAJA)';
+          ' AND v.NUMERO_ORIGEN_VPROM = o.NUMERO_FAC_OPCAJA' +
+          ' AND (:PAGINA = '''' OR v.PAGINA_VPROM = :PAGINA))';
       end;
   end;
   if (sTipo <> '') and (AEmpresa <> '') and (AAlmacen <> '') then
@@ -546,6 +551,8 @@ begin
       oConsulta.ParamByName('CAJA').AsString := ACaja;
       oConsulta.ParamByName('TIPO').AsString := sTipo;
       oConsulta.ParamByName('ALTERNATIVO').AsString := sAlternativo;
+      if ATipo = ttValePromocional then
+        oConsulta.ParamByName('PAGINA').AsString := APaginaPromocion;
       oConsulta.Open;
       Result := not oConsulta.IsEmpty;
       if Result then
@@ -1138,6 +1145,7 @@ begin
           oQuery.FieldByName('IMPORTE_NOMINAL_VL').AsCurrency;
         oVale.Pin := oQuery.FieldByName('PIN_SEGURIDAD_VL').AsString;
         oVale.FamiliaPromocion := oQuery.FieldByName('FAMILIA_VPROM').AsString;
+        oVale.PaginaPromocion := oQuery.FieldByName('PAGINA_VPROM').AsString;
         oVale.ArticulosPromocion :=
           oQuery.FieldByName('ARTICULOS_VPROM').AsString;
         oLista.Add(oVale);

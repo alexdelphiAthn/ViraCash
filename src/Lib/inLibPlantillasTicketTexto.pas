@@ -9,6 +9,7 @@ const
   cPerfilPlantillasTicketTexto = 'PlantillasTicketTexto';
   cPlantillaTicketTextoBase = 'BLOQUE DATOS';
   cPerfilGruposTicket = 'GruposEdicionTicket';
+  cGrupoEdicionTicketActual = 'Actual';
   cParametroGrupoEdicionTicket = 'vgerGrupoEdicionTicket';
   cParametroMotorTicket = 'vgerMotorTicket';
   cMotorTicketDebug = 'DEBUG';
@@ -16,6 +17,10 @@ const
   cMotorTicketFastReports = 'FASTREPORTS';
 
 type
+  TTicketPromocionDiseno = record
+    Id, Codigo, Nombre: string;
+  end;
+
   TDisenoTicketTexto = record
     Cabecera, Pie, Articulo: string;
     CabeceraArticulos, PieVenta: string;
@@ -30,17 +35,20 @@ function TieneDetalleArticuloTicket(ATipo: TTipoTicketTexto): Boolean;
 function EjemploDisenoTicketTexto(ATipo: TTipoTicketTexto): string;
 function RenderizarDisenoTicketTexto(ATicket: TTicketTermico;
   const AComandos: string; const ADiseno: TDisenoTicketTexto;
-  ATipo: TTipoTicketTexto = ttSinPlantilla): string;
+  ATipo: TTipoTicketTexto = ttSinPlantilla;
+  const APaginaPromocion: string = ''): string;
 function PerfilGrupoTicket(const AGrupo: string): string;
 function MotorTicketHeredado(const ATipo, AImpresora, AFormato: string): string;
 function PlantillaTicketTextoOriginal(ATipo: TTipoTicketTexto): string;
 function NombreTicketTexto(ATipo: TTipoTicketTexto): string;
-function ClaveTicketTexto(ATipo: TTipoTicketTexto): string;
+function ClaveTicketTexto(ATipo: TTipoTicketTexto;
+  const APaginaPromocion: string = ''): string;
 function CompilarPlantillaTicketTexto(const ATexto: string;
   out ACabecera, APie, AError: string): Boolean;
 function CargarPlantillaTicketTexto(const ALectura: ILectorPerfilesUsuario;
   ATipo: TTipoTicketTexto; const AUsuario, AGrupo: string;
-  const APerfilPlantilla: string = cPerfilPlantillasTicketTexto): string;
+  const APerfilPlantilla: string = cPerfilPlantillasTicketTexto;
+  const APaginaPromocion: string = ''): string;
 function AplicarPlantillasTicketTexto(ATicket: TTicketTermico;
   const AComandos: string; const ALectura: ILectorPerfilesUsuario;
   const AGrupo: string = ''): string;
@@ -79,7 +87,10 @@ const
 
 function PerfilGrupoTicket(const AGrupo: string): string;
 begin
-  Result := 'EdicionTicket/' + LowerCase(Trim(AGrupo));
+  if Trim(AGrupo) = '' then
+    Result := 'EdicionTicket/' + LowerCase(cGrupoEdicionTicketActual)
+  else
+    Result := 'EdicionTicket/' + LowerCase(Trim(AGrupo));
 end;
 
 function MotorTicketHeredado(const ATipo, AImpresora, AFormato: string): string;
@@ -113,9 +124,12 @@ begin
   Result := cNombres[ATipo];
 end;
 
-function ClaveTicketTexto(ATipo: TTipoTicketTexto): string;
+function ClaveTicketTexto(ATipo: TTipoTicketTexto;
+  const APaginaPromocion: string): string;
 begin
   Result := Copy(GetEnumName(TypeInfo(TTipoTicketTexto), Ord(ATipo)), 3, MaxInt);
+  if (ATipo = ttValePromocional) and (APaginaPromocion <> '') then
+    Result := Result + '/' + APaginaPromocion;
 end;
 
 procedure RestablecerEstilo(ATicket: TTicketTermico);
@@ -522,7 +536,7 @@ end;
 
 function RenderizarDisenoTicketTexto(ATicket: TTicketTermico;
   const AComandos: string; const ADiseno: TDisenoTicketTexto;
-  ATipo: TTipoTicketTexto): string;
+  ATipo: TTipoTicketTexto; const APaginaPromocion: string): string;
 var
   oEdiciones: TList<TEdicionTicketTexto>;
   rMarca: TMarcaTicketTexto;
@@ -530,7 +544,8 @@ begin
   oEdiciones := TList<TEdicionTicketTexto>.Create;
   try
     for rMarca in ATicket.MarcasTexto do
-      if (ATipo = ttSinPlantilla) or (rMarca.Tipo = ATipo) then
+      if ((ATipo = ttSinPlantilla) or (rMarca.Tipo = ATipo)) and
+         ((APaginaPromocion = '') or (rMarca.PaginaPromocion = APaginaPromocion)) then
       begin
         if rMarca.EsCabecera then
           AgregarEdicion(oEdiciones, rMarca.Posicion, rMarca.Posicion,
@@ -548,7 +563,7 @@ end;
 
 function CargarPlantillaTicketTexto(const ALectura: ILectorPerfilesUsuario;
   ATipo: TTipoTicketTexto; const AUsuario, AGrupo,
-  APerfilPlantilla: string): string;
+  APerfilPlantilla, APaginaPromocion: string): string;
 var
   oPerfil: TProfileDicc;
   rValor: TDictValue;
@@ -557,8 +572,9 @@ begin
   oPerfil := nil;
   try
     if ALectura.CargarPerfilFormulario(APerfilPlantilla,
-      AUsuario, AGrupo, oPerfil) and
-      oPerfil.TryGetValue(ClaveTicketTexto(ATipo), rValor) then
+      AUsuario, AGrupo, oPerfil) and Assigned(oPerfil) and
+      (oPerfil.TryGetValue(ClaveTicketTexto(ATipo, APaginaPromocion), rValor)
+       or oPerfil.TryGetValue(ClaveTicketTexto(ATipo), rValor)) then
       Result := rValor.sValueText;
   finally
     oPerfil.Free;
@@ -581,6 +597,7 @@ var
   rMarca: TMarcaTicketTexto;
   rValor: TDictValue;
   aFragmentos: TFragmentosTicket;
+  rDiseno: TDisenoTicketTexto;
   sError, sFragmento: string;
 begin
   Result := AComandos;
@@ -593,9 +610,8 @@ begin
       oPerfilGrupo := nil;
       oEdiciones := TList<TEdicionTicketTexto>.Create;
       try
-        if Trim(AGrupo) <> '' then
-          ALectura.CargarPerfilFormulario(PerfilGrupoTicket(AGrupo), '', '',
-            oPerfilGrupo);
+        ALectura.CargarPerfilFormulario(PerfilGrupoTicket(AGrupo), '', '',
+          oPerfilGrupo);
         ALectura.CargarPerfilFormulario(cPerfilPlantillasTicketTexto, oPerfil);
         if Assigned(oPerfil) or Assigned(oPerfilGrupo) then
         begin
@@ -616,10 +632,17 @@ begin
                 AgregarDiseno(ATicket, aFragmentos[rMarca.Tipo].Diseno,
                   oEdiciones);
             end;
+            rDiseno := aFragmentos[rMarca.Tipo].Diseno;
+            if (rMarca.PaginaPromocion <> '') and Assigned(oPerfilGrupo) and
+               oPerfilGrupo.TryGetValue(ClaveTicketTexto(rMarca.Tipo,
+                 rMarca.PaginaPromocion), rValor) then
+              if not CompilarDisenoTicketTexto(rMarca.Tipo, rValor.sValueText,
+                rDiseno, sError) then
+                rDiseno := aFragmentos[rMarca.Tipo].Diseno;
             if rMarca.EsCabecera then
-              sFragmento := aFragmentos[rMarca.Tipo].Diseno.Cabecera
+              sFragmento := rDiseno.Cabecera
             else
-              sFragmento := aFragmentos[rMarca.Tipo].Diseno.Pie;
+              sFragmento := rDiseno.Pie;
             AgregarEdicion(oEdiciones, rMarca.Posicion, rMarca.Posicion,
               sFragmento);
           end;

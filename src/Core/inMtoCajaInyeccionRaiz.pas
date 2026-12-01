@@ -46,7 +46,8 @@ type
       const ACaja: TComposicionCajaPantalla
     ): TDependenciasReimpresionCaja;
     function PrevisualizarOriginalTicket(const ACaja: TComposicionCajaPantalla;
-      ATipo: TTipoTicketTexto; const APreview: IPreviewTicket): Boolean;
+      ATipo: TTipoTicketTexto; const APaginaPromocion: string;
+      const APreview: IPreviewTicket): Boolean;
     function CrearServicioSubsanacion(
       const APermisos: IPermisosAplicacion): IServicioSubsanacionCaja;
   public
@@ -101,7 +102,8 @@ uses
   inMtoModalImpOperacionesVenta,
   inMtoCajaFormatosTicket, inLibGenerarTicketBD, inLibContextoSesionIntf,
   inLibTicketsCajaIntf, UniDataTicketsCajaRepositorio,
-  UniDataCajaSubsanacionRepositorio,
+  UniDataCajaSubsanacionRepositorio, UniDataPaginasExtension,
+  inLibPlantillasTicketTexto, UniDataImpresionRepositorio,
   UniDataMeteorologiaCaja, inLibMeteorologiaCajaHttp, inLibViraCashApi;
 
 procedure NormalizarOwnerPantallaCaja(
@@ -406,7 +408,7 @@ end;
 
 function TInyeccionCajaRaiz.PrevisualizarOriginalTicket(
   const ACaja: TComposicionCajaPantalla; ATipo: TTipoTicketTexto;
-  const APreview: IPreviewTicket): Boolean;
+  const APaginaPromocion: string; const APreview: IPreviewTicket): Boolean;
 var
   rUbicacion: TUbicacionSesion;
   rOperacion: TContextoOperacionTicketCaja;
@@ -417,7 +419,7 @@ begin
   rUbicacion := FComposicion.ContextoSesion.Ubicacion;
   Result := BuscarOperacionMuestraTicket(
     FComposicion.Conexiones.GetConexionPrincipal, rUbicacion.Empresa,
-    rUbicacion.Almacen, rUbicacion.Caja, ATipo, rOperacion);
+    rUbicacion.Almacen, rUbicacion.Caja, ATipo, rOperacion, APaginaPromocion);
   if Result then
   begin
     rDependencias := CrearDependenciasReimpresion(ACaja);
@@ -458,21 +460,42 @@ end;
 procedure TInyeccionCajaRaiz.MostrarInformesTickets;
 var
   Caja: TComposicionCajaPantalla;
+  oRepositorio: TRepositorioPaginas;
+  oPagina: TPaginaExtension;
+  aPromociones: TArray<TTicketPromocionDiseno>;
+  rPromo: TTicketPromocionDiseno;
 begin
   Caja := Componer('frmMtoCajaParam');
+  aPromociones := nil;
+  oRepositorio := TRepositorioPaginas.Create(
+    FComposicion.Conexiones.GetConexionPrincipal, nil, '');
+  try
+    for oPagina in oRepositorio.PromocionesTpvConTicket do
+    begin
+      rPromo.Id := oPagina.Id;
+      rPromo.Codigo := oPagina.CodigoTicketPromocion;
+      rPromo.Nombre := oPagina.Nombre;
+      aPromociones := aPromociones + [rPromo];
+    end;
+  finally
+    oRepositorio.Free;
+  end;
   MostrarInformesPersonalizadosTickets(FOwnerRaiz as TWinControl,
     FComposicion.ServiciosPerfiles, Caja.Configuracion.CrearRepositorioAppParam,
     FComposicion.ParametrosCaja,
+    CrearServiciosPersistenciaImpresionUniDAC(
+      FComposicion.Conexiones.GetConexionPrincipal).Formatos,
     procedure
     begin
       EditarFormatosTicket(FComposicion.Conexiones.GetConexionPrincipal,
         FComposicion.ParametrosCaja);
     end,
-    function(ATipo: TTipoTicketTexto;
+    function(ATipo: TTipoTicketTexto; const APaginaPromocion: string;
       const APreview: IPreviewTicket): Boolean
     begin
-      Result := PrevisualizarOriginalTicket(Caja, ATipo, APreview);
-    end);
+      Result := PrevisualizarOriginalTicket(Caja, ATipo, APaginaPromocion,
+        APreview);
+    end, aPromociones);
 end;
 
 procedure TInyeccionCajaRaiz.MostrarInformeOperacionesVenta;

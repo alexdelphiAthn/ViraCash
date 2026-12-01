@@ -47,6 +47,7 @@ type
     Tipo: TTipoTicketTexto;
     Posicion: Integer;
     EsCabecera: Boolean;
+    PaginaPromocion: string;
   end;
   TTicketTermico = class
   private
@@ -78,7 +79,8 @@ type
     procedure TamanoDoble(AAncho, AAlto: Boolean);
     procedure Tamano(AAncho, AAlto: Integer);
     procedure Inverso(AActivar: Boolean);
-    procedure MarcarTexto(ATipo: TTipoTicketTexto; AEsCabecera: Boolean);
+    procedure MarcarTexto(ATipo: TTipoTicketTexto; AEsCabecera: Boolean;
+      const APaginaPromocion: string = '');
     function MarcasTexto: TArray<TMarcaTicketTexto>;
     function PosicionTexto: Integer;
     procedure MarcarSeccion(ASeccion: TSeccionVentaTicket);
@@ -93,7 +95,7 @@ type
     property SeccionesVenta: TPosicionesVentaTicket read FPosicionesVenta;
     procedure EscribirLinea(const ATexto: string);
     procedure EscribirValePromocional(const ACodigo, AFamilia,
-      AArticulos: string);
+      AArticulos: string; const APaginaPromocion: string = '');
     procedure EscribirTexto(const ATexto: string);
     procedure SaltarLineas(ACantidad: Integer);
     procedure LineaSeparadora(ACaracter: Char = '-');
@@ -308,7 +310,7 @@ begin
 end;
 
 procedure TTicketTermico.MarcarTexto(ATipo: TTipoTicketTexto;
-  AEsCabecera: Boolean);
+  AEsCabecera: Boolean; const APaginaPromocion: string);
 var
   rMarca: TMarcaTicketTexto;
 begin
@@ -317,6 +319,7 @@ begin
     rMarca.Tipo := ATipo;
     rMarca.Posicion := FComandos.Length;
     rMarca.EsCabecera := AEsCabecera;
+    rMarca.PaginaPromocion := APaginaPromocion;
     FMarcasTexto := FMarcasTexto + [rMarca];
   end;
 end;
@@ -407,11 +410,11 @@ begin
 end;
 
 procedure TTicketTermico.EscribirValePromocional(const ACodigo, AFamilia,
-  AArticulos: string);
+  AArticulos: string; const APaginaPromocion: string);
 var
   sTitulo: string;
 begin
-  MarcarTexto(ttValePromocional, True);
+  MarcarTexto(ttValePromocional, True, APaginaPromocion);
   sTitulo := Trim(FTituloValePromocional);
   if sTitulo = '' then
     sTitulo := STicketValePromocional;
@@ -440,7 +443,7 @@ begin
     EscribirTextoAjustado(FMensajeValePromocional);
   end;
   LineaSeparadora('=');
-  MarcarTexto(ttValePromocional, False);
+  MarcarTexto(ttValePromocional, False, APaginaPromocion);
 end;
 
 procedure TTicketTermico.EscribirTexto(const ATexto: string);

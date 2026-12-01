@@ -38,7 +38,7 @@ type
     TituloPantalla, MenuPadre, MenuNuevo, IconoPantalla: string;
     AtajoPantalla: Word;
     PosicionMenu: Integer;
-    ArticulosPromocion: string;
+    ArticulosPromocion, CodigoTicketPromocion: string;
     LimitarArticulosPromocion, EmitirValePromocion: Boolean;
     // Un selector por campo; puede haber varios campos con selector.
     Referencias: TArray<TReferenciaPagina>;
@@ -93,6 +93,7 @@ type
     procedure GuardarProyecto(const Nombre, Archivo: string;
       var Version: Integer; var Elementos: TArray<TPaginaExtension>);
     function Publicaciones: TArray<TPaginaExtension>;
+    function PromocionesTpvConTicket: TArray<TPaginaExtension>;
     function PromocionesTpvPublicadas: TArray<TPaginaExtension>;
     function ServiciosCargaPromocion: TServiciosCargaMasivaArticulos;
     procedure TemporadasPromocion(ADestino: TStrings);
@@ -306,6 +307,8 @@ begin
     J.AddPair('menu', Menu);
     if LimitarArticulosPromocion then
       J.AddPair('articulosPromocion', ArticulosPromocion);
+    if CodigoTicketPromocion <> '' then
+      J.AddPair('codigoTicketPromocion', CodigoTicketPromocion);
     if EmitirValePromocion then
       J.AddPair('emitirValePromocion', True);
     if UnidadPantalla <> '' then
@@ -393,6 +396,7 @@ begin
     Result.Presentacion := J.GetValue<string>('presentacion', '');
     Result.Script := J.GetValue<string>('antesGuardar');
     Result.Menu := J.GetValue<Boolean>('menu');
+    J.TryGetValue<string>('codigoTicketPromocion', Result.CodigoTicketPromocion);
     Result.EmitirValePromocion :=
       J.GetValue<Boolean>('emitirValePromocion', False);
     Result.LimitarArticulosPromocion :=
@@ -566,6 +570,27 @@ begin
   for oPagina in Listar(False, True, False) do
     if oPagina.EsPromocionTpv then
       Result := Result + [oPagina];
+end;
+
+function TRepositorioPaginas.PromocionesTpvConTicket: TArray<TPaginaExtension>;
+var
+  oPagina: TPaginaExtension;
+  bBorrador: Boolean;
+  i: Integer;
+begin
+  Result := nil;
+  for bBorrador := False to True do
+    for oPagina in Listar(bBorrador, False, False) do
+      if oPagina.EsPromocionTpv and (Trim(oPagina.CodigoTicketPromocion) <> '') then
+      begin
+        i := 0;
+        while (i < Length(Result)) and (Result[i].Id <> oPagina.Id) do
+          Inc(i);
+        if i = Length(Result) then
+          Result := Result + [oPagina]
+        else
+          Result[i] := oPagina;
+      end;
 end;
 
 function TRepositorioPaginas.ServiciosCargaPromocion:

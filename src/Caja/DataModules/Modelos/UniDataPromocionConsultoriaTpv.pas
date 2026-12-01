@@ -169,7 +169,8 @@ var
 begin
   Result := nil;
   oConsulta := ConsultaVales(AConexion,
-    'SELECT v.CODIGO_VPROM, v.FAMILIA_VPROM, v.ARTICULOS_VPROM ' +
+    'SELECT v.CODIGO_VPROM, v.FAMILIA_VPROM, v.ARTICULOS_VPROM, ' +
+    'v.PAGINA_VPROM ' +
     'FROM fza_facturas f JOIN fza_caja_vales_promocion v ' +
     'ON v.CODIGO_EMP_VPROM = f.CODIGO_EMP_FAC ' +
     'AND v.SERIE_ORIGEN_VPROM = f.SERIE_FAC ' +
@@ -186,6 +187,7 @@ begin
       oVale.Codigo := oConsulta.Fields[0].AsString;
       oVale.Familia := oConsulta.Fields[1].AsString;
       oVale.Articulos := oConsulta.Fields[2].AsString;
+      oVale.Pagina := oConsulta.Fields[3].AsString;
       Result := Result + [oVale];
       oConsulta.Next;
     end;
