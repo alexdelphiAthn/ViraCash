@@ -214,6 +214,8 @@ resourcestring
     'Debe seleccionar el almacén de salida del pedido.';
   SAvisoClientePedidoObligatorio =
     'Debe seleccionar un cliente antes de guardar el pedido.';
+  SAvisoGuardarPedidoConLineasPendientes =
+    'Hay líneas pendientes. Pulse «Grabar» para guardar el pedido completo.';
   SAvisoClientePedidoNoExiste =
     'El cliente %s no existe. Seleccione un cliente válido antes de guardar ' +
     'el pedido.';

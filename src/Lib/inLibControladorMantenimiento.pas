@@ -132,7 +132,8 @@ begin
       if Continuar then
         FModelo.Cancelar;
     end;
-    if Continuar and (FModelo.ConsultarEstado.Modo = mmConsulta) then
+    if Continuar and (FModelo.ConsultarEstado.Modo = mmConsulta) and
+       not FModelo.HayCambiosPendientes then
       FModelo.Refrescar;
   end;
 end;

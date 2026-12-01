@@ -401,7 +401,6 @@
     AfterInsert = unqryPedidosLineasAfterInsert
     BeforePost = unqryPedidosLineasBeforePost
     AfterPost = unqryPedidosLineasAfterPost
-    BeforeDelete = unqryPedidosLineasBeforeDelete
     Left = 48
     Top = 80
     ParamData = <

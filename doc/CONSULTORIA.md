@@ -401,3 +401,87 @@ El 28/11/2026 el puesto D comprobó en la aplicación instalada el catálogo, el
 | **Imprimir medición ▸ ficha elegida ▸ Vista preliminar** | [Pie izquierdo](../../../viracash_web/bateria64/rondas/DEM-01-R04/evidencias/D/P1_09_ficha_pie_izquierdo.jpg) 254/96/240 mm. [Pie derecho](../../../viracash_web/bateria64/rondas/DEM-01-R04/evidencias/D/P1_10_ficha_pie_derecho.jpg) 257/98/243 mm y dibujo en espejo. [Traje](../../../viracash_web/bateria64/rondas/DEM-01-R04/evidencias/D/P1_11_ficha_traje.jpg) 42/98/87/63/73 cm. [Ropa general](../../../viracash_web/bateria64/rondas/DEM-01-R04/evidencias/D/P1_12_medidas_generales_ropa.jpg) añade 101 cm de cadera. Cada ficha ocupó una página. |
 
 **Seguimiento de baja prioridad, FZ-ISSUE-1320.** La ficha de Clientes repite el número 6 en dos pestañas. «Persona que mide» muestra «Modelo de taller». El país del cliente de muestra es Reino Unido y su código postal corresponde a Zamora.
+
+## Promociones programables del TPV
+
+1. Crea un elemento de tipo **Funcionalidad** en **Proyecto → Datos y publicación…**. Deja vacíos el origen y el mantenimiento asociado.
+2. Abre **Proyecto → Programar promoción del TPV…**. El diseñador crea y vincula la unidad Pascal `PromocionTPV`.
+3. Cambia el código de ejemplo y usa **Proyecto → Publicar elemento…**. El TPV ejecuta la regla automáticamente al abrir el cobro, con los artículos que quedan en el ticket en ese momento.
+
+Para llevar cuatro unidades de una selección y pagar tres, indica los códigos de artículo y bonifica al 100 % la unidad más barata de cada grupo de cuatro.
+
+```pascal
+begin
+  Promocion.Grupos(4, 1, 100, 'ART1,ART2,ART3', False);
+end.
+```
+
+Para descontar el 70 % a la unidad más cara de cada pareja, usa `Promocion.Grupos(2, 1, 70, '', True)` o `Promocion.Parejas(70, '', True)`. Una selección vacía incluye todos los artículos elegibles. Los grupos se forman por precio descendente. Las unidades sobrantes de un grupo incompleto siguen a su precio. Con `False` se bonifican las unidades más baratas del grupo.
+
+El script también puede recorrer las líneas de `1` a `Promocion.NumeroLineas` y leer `Articulo(i)`, `Cantidad(i)` y `Precio(i)`. El precio es unitario, con IVA y con los descuentos que ya tenga la línea. Para reglas propias usa `Descontar(i, unidades, porcentaje)`. La regla puede consultar también `Empresa`, `Almacen` y `Fecha`. Si coinciden varias promociones publicadas, el TPV aplica la que más reduce el total.
+
+
+
+### Tres unidades de A dan derecho a una unidad de B
+
+En **Proyecto → Asignar artículos a la promoción…**, usa **Cargar artículos…**
+para preparar la selección. Los filtros de familia, proveedor y temporada
+se aplican al cargar. La selección guardada contiene códigos de artículo.
+Para la modalidad inmediata asigna los artículos de **A** y **B**. Para
+emitir vales basta con asignar los de **A** y marcar **Emitir un vale para
+una compra posterior**. Sustituye `A` y `B` por los códigos reales.
+
+```pascal
+var
+  i, compras, regalos, unidades: Integer;
+begin
+  compras := 0;
+  for i := 1 to Promocion.NumeroLineas do
+    if Promocion.EsElegible(i) and (Promocion.Familia(i) = 'A') then
+      compras := compras + Trunc(Promocion.Cantidad(i));
+
+  regalos := compras div 3;
+  if regalos > 0 then
+    if Promocion.EsVale then
+      Promocion.EmitirVales('B', regalos)
+    else
+      for i := 1 to Promocion.NumeroLineas do
+        if (regalos > 0) and Promocion.EsElegible(i) and
+           (Promocion.Familia(i) = 'B') then
+        begin
+          unidades := Trunc(Promocion.Cantidad(i));
+          if unidades > regalos then
+            unidades := regalos;
+          if unidades > 0 then
+          begin
+            Promocion.Descontar(i, unidades, 100);
+            regalos := regalos - unidades;
+          end;
+        end;
+end.
+```
+
+El descuento inmediato bonifica las primeras unidades elegibles de B en
+el orden del ticket, sea cual sea su precio. En la modalidad de vale se
+genera un código por cada grupo de tres unidades de A al confirmar la
+venta. Para canjearlo, añade al ticket el artículo de B y usa **Vale
+promocional…** en el cobro antes de introducir un pago. Si hay varios
+artículos válidos, el TPV bonifica una unidad del de mayor precio. El
+registro del vale conserva la restricción y las referencias de emisión y
+canje. Para limitar un vale a códigos concretos, sustituye la llamada por
+`Promocion.EmitirValesArticulos('B01,B05', regalos)`.
+
+### Devoluciones y cambios de una promoción
+
+Al devolver por ticket, el cálculo ordinario parte del importe neto
+guardado en la línea. En un 4×3, devolver la unidad gratis de una línea
+independiente da un abono de 0 €. Devolver una unidad cobrada a 25 € da
+un abono de 25 €. Si las cuatro unidades de 10 € estaban agrupadas en
+una línea, el total de 30 € da un precio neto de 7,50 € por unidad para
+la devolución ordinaria.
+
+Queda pendiente la regla de devolución y cambio por promoción. Para
+programarla hace falta identificar el descuento que se aplicó en la venta
+original y decidir con los datos del ticket y las devoluciones anteriores.
+Los vales guardan el ticket de emisión y, una vez canjeados, el ticket de
+canje. Una devolución ordinaria conserva el estado del vale.

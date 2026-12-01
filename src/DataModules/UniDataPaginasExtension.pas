@@ -5,7 +5,7 @@ interface
 
 uses
   System.Classes, System.SysUtils, System.Variants, Data.DB, Uni,
-  inLibPermisosIntf;
+  inLibPermisosIntf, inLibCargaMasivaArticulosPersistenciaIntf;
 
 type
   EValidacionPagina = class(EArgumentException);
@@ -38,6 +38,8 @@ type
     TituloPantalla, MenuPadre, MenuNuevo, IconoPantalla: string;
     AtajoPantalla: Word;
     PosicionMenu: Integer;
+    ArticulosPromocion: string;
+    LimitarArticulosPromocion, EmitirValePromocion: Boolean;
     // Un selector por campo; puede haber varios campos con selector.
     Referencias: TArray<TReferenciaPagina>;
     Detalles: TArray<TDetallePagina>;
@@ -54,6 +56,7 @@ type
     function Serializar: string;
     function UsaFastReport: Boolean;
     function EsMantenimientoCompleto: Boolean;
+    function EsPromocionTpv: Boolean;
     function ClavePermiso: string;
     function TienePantallaPropia: Boolean;
     function RotuloPantalla: string;
@@ -90,6 +93,9 @@ type
     procedure GuardarProyecto(const Nombre, Archivo: string;
       var Version: Integer; var Elementos: TArray<TPaginaExtension>);
     function Publicaciones: TArray<TPaginaExtension>;
+    function PromocionesTpvPublicadas: TArray<TPaginaExtension>;
+    function ServiciosCargaPromocion: TServiciosCargaMasivaArticulos;
+    procedure TemporadasPromocion(ADestino: TStrings);
     function Activas: TArray<TPaginaExtension>;
     function Borradores: TArray<TPaginaExtension>;
     procedure GuardarBorrador(var Pagina: TPaginaExtension);
@@ -144,6 +150,7 @@ const
 implementation
 
 uses
+  inLibPromocionConsultoria, UniDataCargaMasivaArticulosRepositorio,
   System.JSON, System.StrUtils, System.Hash, Vcl.Menus, DBAccess,
   inLibMsgPaginasExtension, inLibIdiomaConsultoria, inLibErroresBBDD,
   inLibRegistroPantallas;
@@ -183,6 +190,12 @@ end;
 function TPaginaExtension.UsaFastReport: Boolean;
 begin
   Result := not SameText(MotorImpresion, 'DevExpress');
+end;
+
+function TPaginaExtension.EsPromocionTpv: Boolean;
+begin
+  Result := SameText(Clase, 'Funcionalidad') and
+    SameText(Entrada, UnidadPromocionTpv);
 end;
 
 function TPaginaExtension.EsMantenimientoCompleto: Boolean;
@@ -291,6 +304,10 @@ begin
     J.AddPair('presentacion', Presentacion);
     J.AddPair('antesGuardar', Script);
     J.AddPair('menu', Menu);
+    if LimitarArticulosPromocion then
+      J.AddPair('articulosPromocion', ArticulosPromocion);
+    if EmitirValePromocion then
+      J.AddPair('emitirValePromocion', True);
     if UnidadPantalla <> '' then
       J.AddPair('unidadPantalla', UnidadPantalla);
     if TienePantallaPropia then
@@ -376,6 +393,10 @@ begin
     Result.Presentacion := J.GetValue<string>('presentacion', '');
     Result.Script := J.GetValue<string>('antesGuardar');
     Result.Menu := J.GetValue<Boolean>('menu');
+    Result.EmitirValePromocion :=
+      J.GetValue<Boolean>('emitirValePromocion', False);
+    Result.LimitarArticulosPromocion :=
+      J.TryGetValue<string>('articulosPromocion', Result.ArticulosPromocion);
     if J.TryGetValue<TJSONObject>('pantallaPropia', Pantalla) then
     begin
       Result.TituloPantalla := Pantalla.GetValue<string>('titulo', '');
@@ -534,6 +555,41 @@ end;
 function TRepositorioPaginas.Publicaciones: TArray<TPaginaExtension>;
 begin
   Result := Listar(False,True);
+end;
+
+function TRepositorioPaginas.PromocionesTpvPublicadas:
+  TArray<TPaginaExtension>;
+var
+  oPagina: TPaginaExtension;
+begin
+  Result := nil;
+  for oPagina in Listar(False, True, False) do
+    if oPagina.EsPromocionTpv then
+      Result := Result + [oPagina];
+end;
+
+function TRepositorioPaginas.ServiciosCargaPromocion:
+  TServiciosCargaMasivaArticulos;
+begin
+  Result := CrearServicioCargaMasivaArticulosUniDAC(FConexion);
+end;
+
+procedure TRepositorioPaginas.TemporadasPromocion(ADestino: TStrings);
+var
+  oConsulta: TUniQuery;
+begin
+  oConsulta := Consulta('SELECT DISTINCT TEMPORADA_ART FROM vi_articulos ' +
+    'WHERE TEMPORADA_ART <> '''' ORDER BY TEMPORADA_ART');
+  try
+    oConsulta.Open;
+    while not oConsulta.Eof do
+    begin
+      ADestino.Add(oConsulta.Fields[0].AsString);
+      oConsulta.Next;
+    end;
+  finally
+    oConsulta.Free;
+  end;
 end;
 
 function TRepositorioPaginas.Activas: TArray<TPaginaExtension>;
@@ -824,6 +880,9 @@ begin
   if P.TienePantallaPropia and not P.EsMantenimientoCompleto then
     raise EValidacionPagina.Create(TextoConsultoria(
       'La pantalla propia requiere la presentación Mantenimiento completo.'));
+  if P.EsPromocionTpv and (P.Origen = '') and
+    (P.Mantenimiento = '') then
+    Exit;
   if not P.SoloOrigen and not P.Menu and (P.Mantenimiento = '') and
      not P.TienePantallaPropia then
     raise EValidacionPagina.Create(SElijaDestino);

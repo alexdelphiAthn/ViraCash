@@ -92,7 +92,8 @@ type
     class function PrepararFaseCobro(
       const AContexto: TContextoCierreVentaCajaVcl;
       out AFormulario: TfrmMtoCajaFaseCobro;
-      out ATotales: TFacturaTotales): Boolean; static;
+      out ATotales: TFacturaTotales; const AAplicarPromocion: TProc;
+      AAlPedirVale: TNotifyEvent): Boolean; static;
     class function ConstruirSolicitud(
       const AContexto: TContextoCierreVentaCajaVcl;
       AFormulario: TfrmMtoCajaFaseCobro
@@ -147,14 +148,16 @@ function SeleccionarVentaOrigenCajaVcl(
 implementation
 
 uses
-  UniDataModeloPreparacionVentaTpv,
+  Datasnap.DBClient, UniDataModeloPreparacionVentaTpv,
+  UniDataPromocionConsultoriaTpv,
   inLibTpvMvcIntf, inLibControladorVentaTpv,
   UniDataReparacionesVentaTpv, inLibMsgReparaciones,
   inMtoCajaPrendasReparacionVcl,
   inLibCorreoValidacion,
   inLibFormatoDocumento, UniDataFormatoDocumentoRepositorio,
   inLibMsgComun,
-  System.UITypes, System.Generics.Collections, Vcl.Dialogs,
+  System.UITypes, System.Generics.Collections, Vcl.Dialogs, cxButtons,
+  inLibIdiomaConsultoria, inLibFaseCobro,
   inLibCajaLotes,
   inLibErroresBBDD, inLibMensajesVcl, inLibMsgCaja,
   inLibCajaVentaOperacion, inLibCajaDescuentos,
@@ -172,6 +175,15 @@ type
     FTotales: TFacturaTotales;
     FSolicitud: TSolicitudCierreVenta;
     FResultado: TResultadoCierreVenta;
+    FPromocionAplicada: Boolean;
+    FCodigoCanje: string;
+    FCanje: TValePromocional;
+    FVales: TArray<TValePromocional>;
+    FPuntoLineasPromocion, FPuntoCabeceraPromocion: Integer;
+    function AdmitePromocion: Boolean;
+    procedure PedirVale(Sender: TObject);
+    procedure CalcularPromocion;
+    procedure RestaurarPromocion;
     procedure EnfocarAtributo(AOrden: Integer);
     function PrepararCobro: Boolean;
     procedure AplicarCobro;
@@ -301,9 +313,77 @@ begin
   end;
 end;
 
+function TSesionCierreVentaCajaVcl.AdmitePromocion: Boolean;
+begin
+  Result := (FContexto.TipoRectificativa = trcNinguna) and
+    (Trim(FContexto.NumeroRectificado) = '') and
+    (Trim(FContexto.NumeroOrigenDevolucion) = '') and
+    (FContexto.Lineas is TClientDataSet) and
+    (FContexto.Cabecera is TClientDataSet);
+end;
+
+procedure TSesionCierreVentaCajaVcl.PedirVale(Sender: TObject);
+begin
+  if FFormulario.DatosCobro.ImporteEntregado <> 0 then
+    ShowMessage_fza(TextoConsultoria(
+      'Introduzca el vale antes de registrar un pago.'))
+  else
+    FFormulario.ModalResult := mrRetry;
+end;
+
+procedure TSesionCierreVentaCajaVcl.CalcularPromocion;
+var
+  aDescuentos: TArray<Currency>;
+  oLineas: TClientDataSet;
+begin
+  if AdmitePromocion then
+  begin
+    oLineas := TClientDataSet(FContexto.Lineas);
+    FCanje := Default(TValePromocional);
+    FVales := nil;
+    if (FCodigoCanje <> '') and not PrepararCanjePromocion(
+      FContexto.Conexion, oLineas, FContexto.CodigoEmpresa, FCodigoCanje,
+      FCanje, aDescuentos) then
+    begin
+      ShowMessage_fza(TextoConsultoria(
+        'El vale no está disponible o el ticket no tiene un artículo válido.'));
+      FCodigoCanje := '';
+    end;
+    if FCodigoCanje = '' then
+      aDescuentos := CalcularPromocionTpv(FContexto.Conexion, oLineas,
+        FContexto.CodigoEmpresa, FContexto.CodigoAlmacen,
+        FContexto.LeerFecha(), FVales);
+    if Length(aDescuentos) > 0 then
+    begin
+      FContexto.Cabecera.CheckBrowseMode;
+      FPuntoLineasPromocion := oLineas.SavePoint;
+      FPuntoCabeceraPromocion := TClientDataSet(FContexto.Cabecera).SavePoint;
+      FPromocionAplicada := True;
+      AplicarPromocionTpv(oLineas, aDescuentos);
+    end;
+  end;
+end;
+
+procedure TSesionCierreVentaCajaVcl.RestaurarPromocion;
+begin
+  if FPromocionAplicada then
+  begin
+    try
+      FContexto.Lineas.Cancel;
+      TClientDataSet(FContexto.Lineas).SavePoint := FPuntoLineasPromocion;
+    finally
+      FContexto.Cabecera.Cancel;
+      TClientDataSet(FContexto.Cabecera).SavePoint := FPuntoCabeceraPromocion;
+      FPromocionAplicada := False;
+    end;
+  end;
+end;
+
 function TSesionCierreVentaCajaVcl.PrepararCobro: Boolean;
 var
-  Aviso: string;
+  Aviso, sCodigo: string;
+  bPedirVale: Boolean;
+  oAlPedirVale: TNotifyEvent;
 begin
   Aviso := ErrorOrigenDevolucionCaja(FContexto.Lineas,
     (FContexto.TipoRectificativa <> trcNinguna) or
@@ -321,9 +401,27 @@ begin
       FContexto.ConfirmarLotesDevolucion();
     if Result and Assigned(FContexto.ValidarDevolucionPendiente) then
       FContexto.ValidarDevolucionPendiente();
+    oAlPedirVale := nil;
+    if AdmitePromocion then
+      oAlPedirVale := PedirVale;
     if Result then
-      Result := TCoordinadorCierreVentaCajaVcl.PrepararFaseCobro(
-        FContexto, FFormulario, FTotales);
+      repeat
+        Result := TCoordinadorCierreVentaCajaVcl.PrepararFaseCobro(
+          FContexto, FFormulario, FTotales, CalcularPromocion,
+          oAlPedirVale);
+        bPedirVale := Assigned(FFormulario) and
+          (FFormulario.ModalResult = mrRetry);
+        if bPedirVale then
+        begin
+          sCodigo := FCodigoCanje;
+          if InputQuery_fza(TextoConsultoria('Vale promocional'),
+            TextoConsultoria('Código del vale promocional'), sCodigo) then
+            FCodigoCanje := Trim(sCodigo);
+          FreeAndNil(FFormulario);
+          FreeAndNil(FTotales);
+          RestaurarPromocion;
+        end;
+      until not bPedirVale;
   end;
 end;
 
@@ -333,6 +431,8 @@ begin
     FContexto, FFormulario, FTotales);
   FSolicitud := TCoordinadorCierreVentaCajaVcl.ConstruirSolicitud(
     FContexto, FFormulario);
+  FSolicitud.Grabacion.DatosCobro.ValesPromocion := FVales;
+  FSolicitud.Grabacion.DatosCobro.CanjePromocion := FCanje;
 end;
 
 function TSesionCierreVentaCajaVcl.ConfirmarArqueo: Boolean;
@@ -361,9 +461,22 @@ begin
 end;
 
 procedure TSesionCierreVentaCajaVcl.PresentarResultado;
+var
+  oVale: TValePromocional;
+  sVales: string;
 begin
-  FContexto.PresentarResultado(FResultado,
-    FFormulario.EnviarEmail, FFormulario.EmailEnvio);
+  try
+    FContexto.PresentarResultado(FResultado,
+      FFormulario.EnviarEmail, FFormulario.EmailEnvio);
+  finally
+    if Length(FVales) > 0 then
+    begin
+      sVales := TextoConsultoria('Vales promocionales emitidos');
+      for oVale in FVales do
+        sVales := sVales + sLineBreak + oVale.Codigo;
+      ShowMessage_fza(sVales);
+    end;
+  end;
 end;
 
 function ReintentarVentaRechazada(const ARegistro: IRegistroLog;
@@ -384,6 +497,10 @@ begin
     function(AMensaje: string): Boolean
     begin
       Result := ReintentarVentaRechazada(FContexto.RegistroLog, AMensaje);
+    end,
+    procedure
+    begin
+      RestaurarPromocion;
     end);
   oInteraccion.EnfocarAtributo := EnfocarAtributo;
   oInteraccion.PrepararCobro := PrepararCobro;
@@ -637,9 +754,11 @@ end;
 class function TCoordinadorCierreVentaCajaVcl.PrepararFaseCobro(
   const AContexto: TContextoCierreVentaCajaVcl;
   out AFormulario: TfrmMtoCajaFaseCobro;
-  out ATotales: TFacturaTotales): Boolean;
+  out ATotales: TFacturaTotales; const AAplicarPromocion: TProc;
+  AAlPedirVale: TNotifyEvent): Boolean;
 var
   Documento: TDocumentoOrigenDevolucionCaja;
+  oCanjear: TcxButton;
 begin
   AFormulario := nil;
   ATotales := nil;
@@ -674,6 +793,7 @@ begin
   end;
   if Result then
   begin
+    AAplicarPromocion();
     ATotales := TFacturaTotales.Create(
       AContexto.Conexion,
       AContexto.RepositorioFacturas,
@@ -686,6 +806,16 @@ begin
       AContexto.Propietario,
       AContexto.DependenciasFaseCobro);
     ConfigurarFaseCobro(AContexto, AFormulario, ATotales);
+    if Assigned(AAlPedirVale) then
+    begin
+      oCanjear := TcxButton.Create(AFormulario);
+      oCanjear.Parent := AFormulario.pnlFormasPago;
+      oCanjear.SetBounds(AFormulario.ScaleValue(241),
+        AFormulario.ScaleValue(4), AFormulario.ScaleValue(165),
+        AFormulario.ScaleValue(32));
+      oCanjear.Caption := TextoConsultoria('Vale promocional…');
+      oCanjear.OnClick := AAlPedirVale;
+    end;
     Result := PedirContactoReparacion(AContexto, AFormulario);
     if Result then
       Result := AFormulario.ShowModal = mrOk;

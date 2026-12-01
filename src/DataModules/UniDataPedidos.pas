@@ -78,7 +78,6 @@ type
     procedure unqryPedidosLineasAfterInsert(DataSet: TDataSet);
     procedure unqryPedidosLineasBeforePost(DataSet: TDataSet);
     procedure unqryPedidosLineasAfterPost(DataSet: TDataSet);
-    procedure unqryPedidosLineasBeforeDelete(DataSet: TDataSet);
     procedure unqryPedidosLineasAfterDelete(DataSet: TDataSet);
   private
     procedure ValidarBorradoPedido(const ASerie, ANumero: string);
@@ -147,9 +146,17 @@ type
     // unqryTablaG. Invocada desde TfrmMtoGen.AbrirTablaPrincipalAsync
     // en el callback main thread. OpenTables delega aqui.
     procedure AbrirDetalles; override;
+    function UsaCambiosDiferidos: Boolean; override;
+    procedure PrepararCambiosDocumento; override;
+    procedure GrabarCambiosDocumento; override;
+    procedure AplicarCambiosDiferidos; override;
+    procedure ConfirmarCambiosDiferidos; override;
+    procedure RestaurarCambiosDiferidos; override;
   private
     FCalculandoTotales: Boolean;
     FAplicandoDescuento: Boolean;
+    FGuardandoPedido: Boolean;
+    FReleerCabeceraTrasRollback: Boolean;
     procedure PrepararLineaAntesDeGuardar(DataSet: TDataSet);
     procedure AplicarEstadoLineaAntesDeGuardar(DataSet: TDataSet);
     procedure AplicarAuditoriaLineaAntesDeGuardar(DataSet: TDataSet);
@@ -157,6 +164,7 @@ type
     procedure PersistirAlmacenCabecera;
     procedure ValidarAlmacenCabecera;
     procedure ValidarClienteCabecera;
+    procedure AjustarStockLineasBorradas;
     // Propone la serie PE de fza_empresas_series de la empresa emisora
     // en documentos nuevos sin numerar (al cambiar la empresa en el alta)
     procedure ProponerSerieEmpresa(const AEmpresa: string);
@@ -422,7 +430,7 @@ begin
     ' WHERE NUMERO_PED = :NUMERO_PED ' +
     '   AND SERIE_PED = :SERIE_PED';
   unqryPedidosLineas.Connection    := ConexionPrincipal;
-  unqryPedidosLineas.BeforeDelete  := unqryPedidosLineasBeforeDelete;
+  unqryPedidosLineas.CachedUpdates := True;
   unqryPedidosLineas.AfterDelete   := unqryPedidosLineasAfterDelete;
   dsPedidosLineas.OnDataChange     := LineasPedidoDataChange;
   // Contrato ColumnSKUcxGrid (pedidos_columnas_sku.sql): los SQL del
@@ -691,6 +699,9 @@ end;
 
 procedure TdmPedidos.unqryTablaGBeforePost(DataSet: TDataSet);
 begin
+  if not FGuardandoPedido and unqryPedidosLineas.Active and
+     (unqryPedidosLineas.UpdatesPending or unqryPedidosLineas.Modified) then
+    raise EValidacionBBDD.Create(SAvisoGuardarPedidoConLineasPendientes);
   inherited;
   ValidarAlmacenCabecera;
   ValidarClienteCabecera;
@@ -1011,37 +1022,99 @@ begin
   CalcularTotalesPedido;
 end;
 
-// FZ-ISSUE-442: al borrar una linea el pie seguia con su importe. La
-// linea ya esta borrada en la base, asi que la cabecera se graba aqui
-// salvo que el usuario la tuviera ya en edicion.
 procedure TdmPedidos.unqryPedidosLineasAfterDelete(DataSet: TDataSet);
-var
-  bCabeceraEnEdicion: Boolean;
 begin
   inherited;
   if unqryTablaG.Active and not unqryTablaG.IsEmpty then
-  begin
-    bCabeceraEnEdicion := unqryTablaG.State in dsEditModes;
     CalcularTotalesPedido;
-    if (not bCabeceraEnEdicion) and
-       (unqryTablaG.State in dsEditModes) then
-      unqryTablaG.Post;
+end;
+
+function TdmPedidos.UsaCambiosDiferidos: Boolean;
+begin
+  Result := True;
+end;
+
+procedure TdmPedidos.PrepararCambiosDocumento;
+begin
+  if unqryPedidosLineas.Active and
+     (unqryPedidosLineas.State in dsEditModes) then
+  begin
+    if (unqryPedidosLineas.State = dsInsert) and
+       LineaPedidoVacia(unqryPedidosLineas) then
+      unqryPedidosLineas.Cancel
+    else
+      unqryPedidosLineas.Post;
   end;
 end;
 
-procedure TdmPedidos.unqryPedidosLineasBeforeDelete(DataSet: TDataSet);
-var
-  sSerie: string;
-  sNumero: string;
-  sLinea: string;
+procedure TdmPedidos.GrabarCambiosDocumento;
 begin
-  inherited;
-  sSerie  := DataSet.FieldByName('SERIE_PED_PEDLIN').AsString;
-  sNumero := DataSet.FieldByName('NUMERO_PED_PEDLIN').AsString;
-  sLinea  := DataSet.FieldByName('LINEA_PEDLIN').AsString;
-  if (sSerie <> '') and (sNumero <> '') and (sLinea <> '') then
+  FGuardandoPedido := True;
+  FReleerCabeceraTrasRollback := unqryTablaG.State = dsEdit;
+  try
+    inherited;
+  finally
+    FGuardandoPedido := False;
+  end;
+end;
+
+procedure TdmPedidos.AjustarStockLineasBorradas;
+var
+  Tipos: TUpdateRecordTypes;
+  Posicion: TBookmark;
+begin
+  Tipos := unqryPedidosLineas.UpdateRecordTypes;
+  Posicion := unqryPedidosLineas.GetBookmark;
+  unqryPedidosLineas.DisableControls;
+  try
+    unqryPedidosLineas.UpdateRecordTypes := [rtDeleted];
+    unqryPedidosLineas.First;
+    while not unqryPedidosLineas.Eof do
+    begin
+      RestarPdteServirPedido(
+        unqryPedidosLineas.FieldByName('SERIE_PED_PEDLIN').AsString,
+        unqryPedidosLineas.FieldByName('NUMERO_PED_PEDLIN').AsString,
+        unqryPedidosLineas.FieldByName('LINEA_PEDLIN').AsString);
+      unqryPedidosLineas.Next;
+    end;
+  finally
+    try
+      unqryPedidosLineas.UpdateRecordTypes := Tipos;
+      if unqryPedidosLineas.BookmarkValid(Posicion) then
+        unqryPedidosLineas.GotoBookmark(Posicion);
+    finally
+      unqryPedidosLineas.FreeBookmark(Posicion);
+      unqryPedidosLineas.EnableControls;
+    end;
+  end;
+end;
+
+procedure TdmPedidos.AplicarCambiosDiferidos;
+begin
+  if unqryPedidosLineas.Active and unqryPedidosLineas.UpdatesPending then
   begin
-    RestarPdteServirPedido(sSerie, sNumero, sLinea);
+    AjustarStockLineasBorradas;
+    unqryPedidosLineas.ApplyUpdates;
+  end;
+end;
+
+procedure TdmPedidos.ConfirmarCambiosDiferidos;
+begin
+  FReleerCabeceraTrasRollback := False;
+  if unqryPedidosLineas.Active then
+    unqryPedidosLineas.CommitUpdates;
+end;
+
+procedure TdmPedidos.RestaurarCambiosDiferidos;
+begin
+  if unqryPedidosLineas.Active then
+    unqryPedidosLineas.RestoreUpdates;
+  if FReleerCabeceraTrasRollback then
+  begin
+    FReleerCabeceraTrasRollback := False;
+    if unqryTablaG.Active and not unqryTablaG.IsEmpty and
+       (unqryTablaG.State = dsBrowse) then
+      unqryTablaG.RefreshRecord;
   end;
 end;
 

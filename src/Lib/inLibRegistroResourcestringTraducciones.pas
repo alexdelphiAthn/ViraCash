@@ -23810,6 +23810,9 @@ begin
     'src/Lib/inLibMsgVentas.pas',
     @inLibMsgVentas.
       SAvisoClientePedidoObligatorio);
+  ARegistrar('inLibMsgVentas.SAvisoGuardarPedidoConLineasPendientes',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SAvisoGuardarPedidoConLineasPendientes);
   ARegistrar(
     'inLibMsgVentas.' +
     'SAvisoClientePedidoNoExiste',
@@ -24512,6 +24515,11 @@ begin
     'src/Lib/inLibMsgComun.pas', @inLibMsgComun.SAvisoDatosOcupados);
   ARegistrar('inLibMsgComun.SAvisoDocumentoModificado',
     'src/Lib/inLibMsgComun.pas', @inLibMsgComun.SAvisoDocumentoModificado);
+  ARegistrar('inLibMsgComun.SAvisoDocumentoEliminado',
+    'src/Lib/inLibMsgComun.pas', @inLibMsgComun.SAvisoDocumentoEliminado);
+  ARegistrar('inLibMsgComun.SAvisoDocumentoEliminadoCambiosDescartados',
+    'src/Lib/inLibMsgComun.pas',
+    @inLibMsgComun.SAvisoDocumentoEliminadoCambiosDescartados);
   ARegistrar('inLibMsgComun.SPreguntaDescartarCambiosParaRefrescar',
     'src/Lib/inLibMsgComun.pas',
     @inLibMsgComun.SPreguntaDescartarCambiosParaRefrescar);

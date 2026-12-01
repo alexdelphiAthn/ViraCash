@@ -500,6 +500,9 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <DCCReference Include="src\Forms\inMtoPaginaExtension.pas"/>
         <DCCReference Include="src\DataModules\UniDataMtoConsultoria.pas"/>
         <DCCReference Include="src\Lib\inLibFichaConsultoria.pas"/>
+        <DCCReference Include="src\Modals\inMtoModalArticulosPromocion.pas"/>
+        <DCCReference Include="src\Lib\inLibPromocionConsultoria.pas"/>
+        <DCCReference Include="src\Caja\DataModules\Modelos\UniDataPromocionConsultoriaTpv.pas"/>
         <DCCReference Include="src\Forms\inMtoSelectorConsultoria.pas"/>
         <DCCReference Include="src\Forms\inMtoDetallesConsultoria.pas"/>
         <DCCReference Include="src\Forms\inMtoEditorColumnasConsultoria.pas"/>

@@ -21,7 +21,8 @@ type
     mcTarifa,
     mcInventario,
     mcDocumentoTrabajo,
-    mcSesionTarifa
+    mcSesionTarifa,
+    mcPromocion
   );
 
   TStockCombinacionCargaMasiva = (
@@ -59,6 +60,7 @@ type
     CodigosFamilia: TArray<string>;
     CodigosProveedor: TArray<string>;
     IdsValorPropiedad: TArray<Integer>;
+    Temporada, TextoArticulo: string;
     CodigosAlmacen: TArray<string>;
     CodigosAlmacenVenta: TArray<string>;
   end;

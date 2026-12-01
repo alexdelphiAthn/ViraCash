@@ -29,12 +29,14 @@ type
     FValidarStock: TProc;
     FValidarLotes: TProc;
     FReintentarStock: TFunc<string, Boolean>;
+    FAntesDeRestaurar: TProc;
     function ComprobarLineas: Boolean;
   public
     // Las líneas son prestadas; solo posee la copia de depósitos apartados.
     constructor Create(ALineas: TDataSet;
       const AValidarStock, AValidarLotes: TProc;
-      const AReintentarStock: TFunc<string, Boolean> = nil);
+      const AReintentarStock: TFunc<string, Boolean> = nil;
+      const AAntesDeRestaurar: TProc = nil);
     destructor Destroy; override;
     function LocalizarAtributoPendiente: Integer;
     function ApartarDepositos: Boolean;
@@ -49,7 +51,8 @@ uses
 
 constructor TModeloPreparacionVentaTpv.Create(ALineas: TDataSet;
   const AValidarStock, AValidarLotes: TProc;
-  const AReintentarStock: TFunc<string, Boolean>);
+  const AReintentarStock: TFunc<string, Boolean>;
+  const AAntesDeRestaurar: TProc);
 begin
   inherited Create;
   if ALineas = nil then
@@ -58,6 +61,7 @@ begin
   FValidarStock := AValidarStock;
   FValidarLotes := AValidarLotes;
   FReintentarStock := AReintentarStock;
+  FAntesDeRestaurar := AAntesDeRestaurar;
   FApartadas := TClientDataSet.Create(nil);
 end;
 
@@ -122,7 +126,12 @@ end;
 
 procedure TModeloPreparacionVentaTpv.RestaurarDepositos;
 begin
-  RestaurarDepositosApartadosVenta(FLineas, FApartadas);
+  try
+    if Assigned(FAntesDeRestaurar) then
+      FAntesDeRestaurar();
+  finally
+    RestaurarDepositosApartadosVenta(FLineas, FApartadas);
+  end;
 end;
 
 end.

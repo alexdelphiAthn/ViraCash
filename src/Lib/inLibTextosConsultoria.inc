@@ -786,7 +786,7 @@
     (Original: 'Constants'; Espanol: 'Constantes'; Catalan: 'Constants'; Ingles: 'Constants'; Chino: '常量'),
     (Original: 'Variables'; Espanol: 'Variables'; Catalan: 'Variables'; Ingles: 'Variables'; Chino: '变量')
   );
-  TextosConsultoria: array[0..467] of TTextoIdioma = (
+  TextosConsultoria: array[0..495] of TTextoIdioma = (
     (Original: 'Restaure el control obligatorio «%s» en Pantalla.';
      Espanol: 'Restaure el control obligatorio «%s» en Pantalla.';
      Catalan: 'Restaureu el control obligatori «%s» a Pantalla.';
@@ -2266,7 +2266,103 @@
      Chino: '1   肩宽|2   胸围|3   腰围|4   袖长|5   衣长'),
     (Original: '6   Cadera'; Espanol: '6   Cadera';
      Catalan: '6   Maluc'; Ingles: '6   Hips';
-     Chino: '6   臀围')
+     Chino: '6   臀围'),
+    (Original: 'El número de línea de la promoción está fuera del ticket.';
+     Espanol: 'El número de línea de la promoción está fuera del ticket.';
+     Catalan: 'El número de línia de la promoció queda fora del tiquet.';
+     Ingles: 'The promotion line number is outside the ticket.';
+     Chino: '促销行号超出票据范围。'),
+    (Original: 'Revise las unidades y el porcentaje de la promoción del TPV.';
+     Espanol: 'Revise las unidades y el porcentaje de la promoción del TPV.';
+     Catalan: 'Reviseu les unitats i el percentatge de la promoció del TPV.';
+     Ingles: 'Check the units and percentage of the POS promotion.';
+     Chino: '请检查收银促销的数量和折扣百分比。'),
+    (Original: 'Falta la unidad PromocionTPV en el proyecto.';
+     Espanol: 'Falta la unidad PromocionTPV en el proyecto.';
+     Catalan: 'Falta la unitat PromocionTPV al projecte.';
+     Ingles: 'The PromocionTPV unit is missing from the project.';
+     Chino: '项目缺少 PromocionTPV 单元。'),
+    (Original: 'El descuento de la promoción no se puede repartir en la línea.';
+     Espanol: 'El descuento de la promoción no se puede repartir en la línea.';
+     Catalan: 'El descompte de la promoció no es pot repartir a la línia.';
+     Ingles: 'The promotional discount cannot be allocated to the line.';
+     Chino: '促销折扣无法分摊到该行。'),
+    (Original: 'Programar promoción del TPV…'; Espanol: 'Programar promoción del TPV…';
+     Catalan: 'Programar promoció del TPV…'; Ingles: 'Program POS promotion…';
+     Chino: '编写收银促销规则…'),
+    (Original: 'Elija una funcionalidad sin origen ni mantenimiento asociado.';
+     Espanol: 'Elija una funcionalidad sin origen ni mantenimiento asociado.';
+     Catalan: 'Trieu una funcionalitat sense origen ni manteniment associat.';
+     Ingles: 'Select a feature with no data source or linked screen.';
+     Chino: '请选择一个没有数据源或关联维护界面的功能。'),
+    (Original: 'La regla de promoción del TPV ha superado el límite de ejecución.';
+     Espanol: 'La regla de promoción del TPV ha superado el límite de ejecución.';
+     Catalan: 'La regla de promoció del TPV ha superat el límit d’execució.';
+     Ingles: 'The POS promotion rule exceeded its execution limit.';
+     Chino: '收银促销规则超出了执行限制。'),
+    (Original: 'Asignar artículos a la promoción…'; Espanol: 'Asignar artículos a la promoción…';
+     Catalan: 'Assignar articles a la promoció…'; Ingles: 'Assign items to promotion…';
+     Chino: '为促销分配商品…'),
+    (Original: 'Abra primero Programar promoción del TPV…'; Espanol: 'Abra primero Programar promoción del TPV…';
+     Catalan: 'Obriu primer Programar promoció del TPV…'; Ingles: 'Open Program POS promotion first…';
+     Chino: '请先打开编写收银促销规则…'),
+    (Original: 'Cargar artículos en la promoción'; Espanol: 'Cargar artículos en la promoción';
+     Catalan: 'Carregar articles a la promoció'; Ingles: 'Load items into the promotion';
+     Chino: '将商品载入促销'),
+    (Original: 'Código o descripción'; Espanol: 'Código o descripción';
+     Catalan: 'Codi o descripció'; Ingles: 'Code or description';
+     Chino: '代码或描述'),
+    (Original: 'Temporada'; Espanol: 'Temporada';
+     Catalan: 'Temporada'; Ingles: 'Season';
+     Chino: '季节'),
+    (Original: 'Artículos de la promoción'; Espanol: 'Artículos de la promoción';
+     Catalan: 'Articles de la promoció'; Ingles: 'Promotion items';
+     Chino: '促销商品'),
+    (Original: 'Todos los artículos elegibles'; Espanol: 'Todos los artículos elegibles';
+     Catalan: 'Tots els articles elegibles'; Ingles: 'All eligible items';
+     Chino: '所有符合条件的商品'),
+    (Original: 'Cargar artículos…'; Espanol: 'Cargar artículos…';
+     Catalan: 'Carregar articles…'; Ingles: 'Load items…';
+     Chino: '载入商品…'),
+    (Original: 'Quitar seleccionados'; Espanol: 'Quitar seleccionados';
+     Catalan: 'Treure els seleccionats'; Ingles: 'Remove selected items';
+     Chino: '移除所选商品'),
+    (Original: 'Emitir un vale para una compra posterior'; Espanol: 'Emitir un vale para una compra posterior';
+     Catalan: 'Emet un val per a una compra posterior'; Ingles: 'Issue a voucher for a later purchase';
+     Chino: '发放用于后续购买的促销券'),
+    (Original: 'Revise la modalidad, la familia y la cantidad de vales.'; Espanol: 'Revise la modalidad, la familia y la cantidad de vales.';
+     Catalan: 'Reviseu la modalitat, la família i la quantitat de vals.'; Ingles: 'Check the promotion mode, family and voucher quantity.';
+     Chino: '请检查促销模式、商品类别和券数量。'),
+    (Original: 'Una regla de vale debe usar EmitirVales.'; Espanol: 'Una regla de vale debe usar EmitirVales.';
+     Catalan: 'Una regla de val ha d’utilitzar EmitirVales.'; Ingles: 'A voucher rule must use EmitirVales.';
+     Chino: '促销券规则必须使用 EmitirVales。'),
+    (Original: 'Indique los artículos por los que se podrá canjear el vale.'; Espanol: 'Indique los artículos por los que se podrá canjear el vale.';
+     Catalan: 'Indiqueu els articles pels quals es podrà bescanviar el val.'; Ingles: 'Enter the items the voucher can be redeemed for.';
+     Chino: '请指定促销券可兑换的商品。'),
+    (Original: 'El vale promocional ya no está disponible.'; Espanol: 'El vale promocional ya no está disponible.';
+     Catalan: 'El val promocional ja no està disponible.'; Ingles: 'The promotional voucher is no longer available.';
+     Chino: '该促销券已不可用。'),
+    (Original: 'No existe la familia indicada en el vale promocional.'; Espanol: 'No existe la familia indicada en el vale promocional.';
+     Catalan: 'La família indicada al val promocional no existeix.'; Ingles: 'The family on the promotional voucher does not exist.';
+     Chino: '促销券指定的商品类别不存在。'),
+    (Original: 'El vale no está disponible o el ticket no tiene un artículo válido.'; Espanol: 'El vale no está disponible o el ticket no tiene un artículo válido.';
+     Catalan: 'El val no està disponible o el tiquet no té cap article vàlid.'; Ingles: 'The voucher is unavailable or there is no eligible item on the ticket.';
+     Chino: '促销券不可用，或小票没有符合条件的商品。'),
+    (Original: 'Vale promocional'; Espanol: 'Vale promocional';
+     Catalan: 'Val promocional'; Ingles: 'Promotional voucher';
+     Chino: '促销券'),
+    (Original: 'Vale promocional…'; Espanol: 'Vale promocional…';
+     Catalan: 'Val promocional…'; Ingles: 'Promotional voucher…';
+     Chino: '促销券…'),
+    (Original: 'Código del vale promocional'; Espanol: 'Código del vale promocional';
+     Catalan: 'Codi del val promocional'; Ingles: 'Promotional voucher code';
+     Chino: '促销券代码'),
+    (Original: 'Vales promocionales emitidos'; Espanol: 'Vales promocionales emitidos';
+     Catalan: 'Vals promocionals emesos'; Ingles: 'Promotional vouchers issued';
+     Chino: '已发放的促销券'),
+    (Original: 'Introduzca el vale antes de registrar un pago.'; Espanol: 'Introduzca el vale antes de registrar un pago.';
+     Catalan: 'Introduïu el val abans de registrar un pagament.'; Ingles: 'Enter the voucher before recording a payment.';
+     Chino: '请在登记付款前输入促销券。')
   );
   MedidasCatalogo: array[0..11] of TTextoIdioma = (
     (Original: 'Hombros'; Espanol: 'Hombros';

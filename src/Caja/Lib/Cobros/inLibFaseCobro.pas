@@ -106,6 +106,10 @@ type
     ImporteAplicado: Currency;
   end;
 
+  TValePromocional = record
+    Codigo, Familia, Articulos, Pagina: string;
+  end;
+
   TDatosFaseCobro = class
   private
     FRepositorio: IRepositorioFaseCobro;
@@ -162,6 +166,8 @@ type
     function ObtenerStringSafe(const ANombreCampo: string;
                                const ADefault: string = ''): string;
   public
+    ValesPromocion: TArray<TValePromocional>;
+    CanjePromocion: TValePromocional;
     PrendasReparacion: TArray<TPrendaVentaReparacion>;
     NombreReparacion: string;
     TelefonoReparacion: string;

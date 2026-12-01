@@ -90,6 +90,8 @@ type
     procedure ComprobarRegistroDocumento(
       const ARegistro: TRegistrosDocumento; AUsarOriginal: Boolean;
       AComparar: Boolean = True);
+    procedure ComprobarConsultaDiferidaDocumento(
+      const ARegistro: TRegistrosDocumento);
     function GetCurrentForm: TComponent;
     function GetAuditoriaDatos: IServicioAuditoriaDatos;
     function GetConexiones: IServicioConexiones;
@@ -191,6 +193,8 @@ type
     // para cablear los MasterSource de sus detalles.
     procedure AsignarMaestroCabecera(ADataSource: TDataSource); virtual;
     function UsaCambiosDiferidos: Boolean; virtual;
+    procedure PrepararCambiosDocumento; virtual;
+    procedure GrabarCambiosDocumento; virtual;
     procedure AplicarCambiosDiferidos; virtual;
     procedure ConfirmarCambiosDiferidos; virtual;
     procedure RestaurarCambiosDiferidos; virtual;
@@ -1082,12 +1086,13 @@ begin
   Conexion := unqryTablaG.Connection;
   // La rejilla puede hacer Post por navegación, validación o salida del
   // editor. El bloqueo debe abarcar también esas escrituras inmediatas.
-  if (ADatos.State = dsEdit) or Registro.ReleerTrasGrabar then
+  if not TUniQuery(ADatos).CachedUpdates and
+     ((ADatos.State = dsEdit) or Registro.ReleerTrasGrabar) then
     Registro.TransaccionPropia := not Conexion.InTransaction;
   try
     if Registro.TransaccionPropia then
       Conexion.StartTransaction;
-    if ADatos.State = dsEdit then
+    if (ADatos.State = dsEdit) and not TUniQuery(ADatos).CachedUpdates then
     begin
       if ADatos <> unqryTablaG then
         ComprobarRegistroDocumento(FCabeceraDocumento,
@@ -1195,7 +1200,11 @@ begin
         ValorLeido(ARegistro.Datos.FieldByName(ARegistro.Claves[i]));
     Consulta.Open;
     if Consulta.IsEmpty then
+    begin
+      if ARegistro.Datos = unqryTablaG then
+        raise EDocumentoEliminadoBBDD.Create(SAvisoDocumentoEliminado);
       raise EValidacionBBDD.Create(SAvisoDocumentoModificado);
+    end;
     for Campo in Consulta.Fields do
     begin
       CampoLeido := ARegistro.Datos.FindField(Campo.FieldName);
@@ -1240,12 +1249,49 @@ begin
     for Detalle in FDetallesDocumento do
       if Detalle.Datos.Active then
       begin
-        if Detalle.Datos.State = dsEdit then
+        if (Detalle.Datos is TUniQuery) and
+           TUniQuery(Detalle.Datos).CachedUpdates then
+          ComprobarConsultaDiferidaDocumento(Detalle)
+        else if Detalle.Datos.State = dsEdit then
           ComprobarRegistroDocumento(Detalle, True);
         if (Detalle.Datos is TClientDataSet) and
            (TClientDataSet(Detalle.Datos).ChangeCount > 0) then
           ComprobarCambiosDiferidosDocumento(Detalle.Datos);
       end;
+  end;
+end;
+
+procedure TdmBase.ComprobarConsultaDiferidaDocumento(
+  const ARegistro: TRegistrosDocumento);
+var
+  Consulta: TUniQuery;
+  Tipos: TUpdateRecordTypes;
+  Posicion: TBookmark;
+begin
+  Consulta := TUniQuery(ARegistro.Datos);
+  if Consulta.UpdatesPending then
+  begin
+    Posicion := Consulta.GetBookmark;
+    Tipos := Consulta.UpdateRecordTypes;
+    Consulta.DisableControls;
+    try
+      Consulta.UpdateRecordTypes := [rtModified, rtDeleted];
+      Consulta.First;
+      while not Consulta.Eof do
+      begin
+        ComprobarRegistroDocumento(ARegistro, True);
+        Consulta.Next;
+      end;
+    finally
+      try
+        Consulta.UpdateRecordTypes := Tipos;
+        if Consulta.BookmarkValid(Posicion) then
+          Consulta.GotoBookmark(Posicion);
+      finally
+        Consulta.FreeBookmark(Posicion);
+        Consulta.EnableControls;
+      end;
+    end;
   end;
 end;
 
@@ -1278,9 +1324,15 @@ var
   Detalle: TRegistrosDocumento;
 begin
   for Detalle in FDetallesDocumento do
-    if Detalle.Datos.Active and (Detalle.Datos is TClientDataSet) and
-       (TClientDataSet(Detalle.Datos).ChangeCount > 0) then
-      TClientDataSet(Detalle.Datos).CancelUpdates;
+    if Detalle.Datos.Active then
+    begin
+      if (Detalle.Datos is TUniQuery) and
+         TUniQuery(Detalle.Datos).UpdatesPending then
+        TUniQuery(Detalle.Datos).CancelUpdates
+      else if (Detalle.Datos is TClientDataSet) and
+              (TClientDataSet(Detalle.Datos).ChangeCount > 0) then
+        TClientDataSet(Detalle.Datos).CancelUpdates;
+    end;
 end;
 
 procedure TdmBase.RefrescarDetallesNoEnlazados;
@@ -1543,6 +1595,16 @@ end;
 function TdmBase.UsaCambiosDiferidos: Boolean;
 begin
   Result := False;
+end;
+
+procedure TdmBase.PrepararCambiosDocumento;
+begin
+end;
+
+procedure TdmBase.GrabarCambiosDocumento;
+begin
+  GrabarDatasets(Self, ObtenerTablaPrincipal);
+  AplicarCambiosDiferidos;
 end;
 
 procedure TdmBase.AplicarCambiosDiferidos;

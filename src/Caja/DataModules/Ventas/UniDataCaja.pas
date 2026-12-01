@@ -416,6 +416,7 @@ uses
      UniDataLicenciaAplicacionRepositorio,
      UniDataMovimientosAlmacenRecalculo,
      UniDataCajaCierreVenta, UniDataNumeracionDocumentos,
+     UniDataPromocionConsultoriaTpv,
      UniDataTraspaso,
      inLibPrestaShopColaSenal,
      inLibCajaDepositos, inLibCajaVentaCliente, inLibTarifasPeriodicidad,
@@ -2044,7 +2045,8 @@ var
   sAccion: string;
   dTotalLiquido: Currency;
 begin
-  FRequiereFactura := False;
+  FRequiereFactura := (Length(FDatosCobro.ValesPromocion) > 0) or
+    (FDatosCobro.CanjePromocion.Codigo <> '');
   dTotalLiquido := FDataModule.cdsCabecera.FieldByName(
     'TOTAL_LIQUIDO_FAC').AsCurrency;
   FDataModule.cdsLineas.DisableControls;
@@ -3414,6 +3416,8 @@ begin
       FPersistencia.EnlazarPresupuesto(FPresupuestoEmpresa,
         FPresupuestoSerie, FPresupuestoNumero,
         FSerieGenerada, FNumeroFactura);
+    RegistrarValesPromocion(FDataModule.FConexion, FEmpresa, FSerieGenerada,
+      FNumeroFactura, FDatosCobro.ValesPromocion, FDatosCobro.CanjePromocion);
     RegistrarFiscalmente;
     RegistrarFormasPago;
     RegistrarCompensacionEfectivo;

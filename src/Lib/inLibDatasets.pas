@@ -544,6 +544,9 @@ begin
   if Assigned(ADataSet) and ADataSet.Active and
      (ADataSet is TClientDataSet) then
     Result := Result or (TClientDataSet(ADataSet).ChangeCount > 0);
+  if Assigned(ADataSet) and ADataSet.Active and
+     (ADataSet is TUniQuery) then
+    Result := Result or TUniQuery(ADataSet).UpdatesPending;
 end;
 
 function CheckOpenDatasets(AModulo: TDataModule;

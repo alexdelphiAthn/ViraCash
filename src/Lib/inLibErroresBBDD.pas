@@ -40,6 +40,7 @@ type
 
   { Rechazo de negocio comunicado por SIGNAL SQLSTATE '45000'. }
   EValidacionBBDD = class(Exception);
+  EDocumentoEliminadoBBDD = class(EValidacionBBDD);
 
   { Campo obligatorio sin rellenar. Se muestra como aviso de validación y
     NombreCampo permite a la pantalla darle el foco (FZ-ISSUE-623). }

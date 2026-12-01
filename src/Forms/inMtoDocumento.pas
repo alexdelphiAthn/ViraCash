@@ -378,6 +378,8 @@ begin
   // «Cancelar» se pulsaba con el foco fuera de la rejilla.
   DescartarLineaEnCurso;
   inherited;
+  if tdmDataModule is TdmBase then
+    TdmBase(tdmDataModule).CancelarCambiosDiferidosDocumento;
   oLineas := LineasCancelables;
   if Assigned(oLineas) then
     ResincronizarVistaLineas(oLineas);

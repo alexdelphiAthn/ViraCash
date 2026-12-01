@@ -244,6 +244,8 @@ type
     procedure AplicarCamposRestringidos;
   protected
     property RefrescandoDatos: Boolean read FRefrescandoDatos;
+    procedure Loaded; override;
+    procedure RecuperarDocumentoEliminado;
     procedure PrepararAltaRegistro; virtual;
     // Para pantallas cuyo artículo / SKU depende de la pestaña activa:
     // el visor Ctrl+F vuelve a preguntarlo si sigue a este Mto.
@@ -575,6 +577,7 @@ var
   Resultado: TResultadoGuardadoMtoGen;
   Ediciones: TEdicionesDataSetsPendientes;
   bTransaccionExterior: Boolean;
+  bEscrituraIniciada: Boolean;
   Serie, MensajeBloqueo: string;
   i: Integer;
 begin
@@ -584,6 +587,7 @@ begin
     Datos := TdmBase(tdmDataModule);
     ComprobarPermisoGrabar;
     PrepararGuardado;
+    Datos.PrepararCambiosDocumento;
     if FCasoUsoGuardado = nil then
       FCasoUsoGuardado := CrearCasoUsoGuardadoMtoGenUniDAC(
         ConexionTrabajo);
@@ -602,6 +606,7 @@ begin
           procedure
           begin
             Resultado := rgmAbortado;
+            bEscrituraIniciada := False;
             try
               EjecutarConEsperaBloqueoCorta(ConexionTrabajo,
                 procedure
@@ -613,8 +618,8 @@ begin
                         procedure
                         begin
                           Datos.ComprobarCambiosConcurrentes;
-                          GrabarDatasets(Datos, Datos.ObtenerTablaPrincipal);
-                          Datos.AplicarCambiosDiferidos;
+                          bEscrituraIniciada := True;
+                          Datos.GrabarCambiosDocumento;
                         end);
                     end,
                     procedure
@@ -634,7 +639,7 @@ begin
                     raise Exception.Create(E.Message);
                 end;
                 if (E is EBloqueoBBDDTemporal) or
-                   Datos.UsaCambiosDiferidos then
+                   (bEscrituraIniciada and Datos.UsaCambiosDiferidos) then
                   RestaurarEdicionesDataSets(Ediciones);
                 raise;
               end;
@@ -655,12 +660,19 @@ begin
             Datos.ConfirmarCambiosDiferidos;
           NotificarGuardado;
         end
-        else if Datos.UsaCambiosDiferidos then
+        else if bEscrituraIniciada and Datos.UsaCambiosDiferidos then
         begin
           Datos.RestaurarCambiosDiferidos;
           RestaurarEdicionesDataSets(Ediciones);
         end;
       except
+        on E: EDocumentoEliminadoBBDD do
+        begin
+          if bTransaccionExterior then
+            raise;
+          RecuperarDocumentoEliminado;
+          Abort;
+        end;
         on E: Exception do
         begin
           // Un campo obligatorio vacío es un aviso con el foco en el campo,
@@ -678,6 +690,27 @@ begin
     end;
     if Resultado <> rgmGuardado then
       Abort;
+  end;
+end;
+
+procedure TfrmMtoGen.RecuperarDocumentoEliminado;
+var
+  Modelo: IModeloMantenimiento;
+  EstabaRefrescando: Boolean;
+begin
+  EstabaRefrescando := FRefrescandoDatos;
+  FRefrescandoDatos := True;
+  try
+    Modelo := ObtenerModeloMantenimiento;
+    CancelarGridsFormulario(Self);
+    Modelo.Cancelar;
+    Modelo.Refrescar;
+    if Assigned(tsLista) and tsLista.TabVisible then
+      pcPantalla.ActivePage := tsLista;
+    MessageDlg_fza(Self, SAvisoDocumentoEliminadoCambiosDescartados,
+      mtWarning, [mbOK], 0);
+  finally
+    FRefrescandoDatos := EstabaRefrescando;
   end;
 end;
 
@@ -1700,6 +1733,20 @@ procedure TfrmMtoGen.FormCreate(Sender: TObject);
 begin
   inherited;
   InicializarMantenimiento;
+end;
+
+procedure TfrmMtoGen.Loaded;
+begin
+  inherited;
+  if not (csDesigning in ComponentState) then
+  begin
+    // Ambos navegadores deben pasar por la confirmación del mantenimiento
+    // antes de que su refresco nativo fuerce un Post.
+    if Assigned(cxGrdDBTabPrin) then
+      cxGrdDBTabPrin.Navigator.Buttons.Refresh.OnClick := actRefrescarExecute;
+    if Assigned(nvNavegador) then
+      nvNavegador.Buttons.Refresh.OnClick := actRefrescarExecute;
+  end;
 end;
 
 function TfrmMtoGen.HandleCreateException: Boolean;

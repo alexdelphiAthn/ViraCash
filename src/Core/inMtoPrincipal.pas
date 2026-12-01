@@ -1294,7 +1294,7 @@ begin
             Result := -Result;
         end));
     for P in Paginas do
-      if P.TienePantallaPropia or P.Menu then
+      if not P.EsPromocionTpv and (P.TienePantallaPropia or P.Menu) then
       begin
         Item := TMenuItem.Create(FMenusPublicados);
         Item.Hint := P.Id;

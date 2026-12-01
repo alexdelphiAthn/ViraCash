@@ -594,6 +594,9 @@ begin
           'a.CODIGO_ART_ART AND s.CODIGO_ALM_STK = :P_INV_ALMACEN_PMP ' +
           'AND s.PRECIO_MEDIO_STK > 0) AS PMP_ACTUAL,';
       end;
+    mcPromocion:
+      Result := 'COALESCE(pv.PV, temp.VALOR_LIBRE_ARTPROP) ' +
+        'AS TEMPORADA_ART,';
     mcSesionTarifa:
       begin
         Result :=
@@ -687,6 +690,8 @@ begin
         'WHERE dl.ID_DTR_DTL = :P_DTR_CHK ' +
         'AND dl.CODIGO_ART_DTL = a.CODIGO_ART_ART) ' +
         'THEN ''S'' ELSE ''N'' END';
+    mcPromocion:
+      Result := '''N''';
   else
     Result :=
       'CASE WHEN EXISTS (SELECT 1 FROM fza_tarifas_cambios_lineas SL ' +
@@ -1187,11 +1192,17 @@ begin
 end;
 
 // Claves con tarifa propia en origen o destino, una vez por artículo y SKU.
-function UnionesPreviewSesionTarifa(
+function UnionesPreviewArticulos(
   const AContexto: TContextoCargaMasivaArticulos): string;
 begin
   Result := '';
-  if AContexto.Modo = mcSesionTarifa then
+  if AContexto.Modo = mcPromocion then
+    Result := 'LEFT JOIN fza_articulos_propiedades temp ' +
+      'ON temp.CODIGO_ART_ART = a.CODIGO_ART_ART ' +
+      'AND temp.CODIGO_PROP_ARTPROP = ''TEMPORADA'' ' +
+      'AND temp.CODIGO_UNIDAD_ARTPROP = '''' ' +
+      'LEFT JOIN fza_propiedades_valores pv ON pv.ID_PV_ARTPROP = temp.ID_PV_ARTPROP'
+  else if AContexto.Modo = mcSesionTarifa then
     Result :=
       'JOIN (SELECT DISTINCT CODIGO_ART_ARTTAR AS ARTICULO, ' +
       'COALESCE(CODIGO_UNIDAD_ARTTAR, '''') AS SKU ' +
@@ -1226,10 +1237,19 @@ begin
   try
     AnadirOrigenPreviewArticulos(
       oSql, sAlmacenes, ColumnasExtra(AContexto),
-      ExpresionYaCargado(AContexto), UnionesPreviewSesionTarifa(AContexto));
+      ExpresionYaCargado(AContexto), UnionesPreviewArticulos(AContexto));
     if AFiltros.SoloActivos then
       oSql.Add('AND a.ESACTIVO_ART = ''S''');
-    if AFiltros.ExcluirYaCargados then
+    if AContexto.Modo = mcPromocion then
+    begin
+      if AFiltros.Temporada <> '' then
+        oSql.Add('AND COALESCE(pv.PV, temp.VALOR_LIBRE_ARTPROP) ' +
+          '= :P_TEMPORADA');
+      if AFiltros.TextoArticulo <> '' then
+        oSql.Add('AND (LOCATE(:P_BUSCAR_CODIGO, a.CODIGO_ART_ART) > 0 ' +
+          'OR LOCATE(:P_BUSCAR_DESCRIPCION, a.DESCRIPCION_ART) > 0)');
+    end;
+    if AFiltros.ExcluirYaCargados and (AContexto.Modo <> mcPromocion) then
       oSql.Add('AND ' + CondicionExcluirCargados(AContexto));
     if (AContexto.Modo = mcInventario) and AFiltros.SoloNegativos then
       AnadirFiltroNegativosPreviewArticulos(oSql)
@@ -1323,6 +1343,9 @@ begin
   Decimal(
     'P_STOCK_MAXIMO_ALMACEN_VENTA',
     AFiltros.StockMaximoAlmacenVenta);
+  Cadena('P_TEMPORADA', AFiltros.Temporada);
+  Cadena('P_BUSCAR_CODIGO', AFiltros.TextoArticulo);
+  Cadena('P_BUSCAR_DESCRIPCION', AFiltros.TextoArticulo);
   Cadena('P_TARIFA_CHK', AContexto.CodigoTarifa);
   Cadena('P_TARIFA_EXCL', AContexto.CodigoTarifa);
   Cadena('P_TARIFA_ORIG_S', AContexto.CodigoTarifaOrigen);

@@ -39,6 +39,11 @@ resourcestring
   SAvisoDocumentoModificado =
     'El documento ha cambiado desde que lo abrió. ' +
     'Cancele la edición y vuelva a cargarlo antes de grabar.';
+  SAvisoDocumentoEliminado =
+    'Otro puesto ha eliminado el documento.';
+  SAvisoDocumentoEliminadoCambiosDescartados =
+    'Otro puesto ha eliminado el documento. ' +
+    'Se han descartado los cambios pendientes.';
   SPreguntaDescartarCambiosParaRefrescar =
     'Hay cambios pendientes. ¿Desea descartarlos y refrescar los datos?';
   SClassRttiNotFnd = 'Clase %s no encontrada en rtti. ' +

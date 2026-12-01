@@ -31,6 +31,8 @@ procedure AplicarRepartoDescuentoDataSet(
   const ARepartidor: IRepartidorDescuento;
   ADataSet: TDataSet;
   AImporteDescuento: Currency);
+procedure AplicarPrecioRepartido(ALineas: TDataSet;
+  APrecioConIva: Currency);
 
 implementation
 

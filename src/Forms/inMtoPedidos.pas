@@ -271,6 +271,7 @@ type
     // propias se recrean en runtime (patron de DTR e inventarios).
     FModoEntrada: IModoEntradaGrid;
     FModoEntradaSel: TModoColumnasSku;
+    FGuardandoAntesDeAlbaranar: Boolean;
     FColsModoConstruido: Boolean;
     FLectorDocumento: TLectorDocumento;
     // Capacidades del modo actual (solo el pivote de tallas las
@@ -351,6 +352,7 @@ type
     function PrepararEntregasAlbaran(
       ADataSet: TDataSet): TPreparacionAlbaranPedido;
     function PuedeCrearAlbaran(ADataSet: TDataSet): Boolean;
+    procedure GuardarAntesDeAlbaranar;
     function AlbaranesExistentesPedido: TElementosOpcionesDocumento;
     function SolicitarOpcionesAlbaran(
       const APreparacion: TPreparacionAlbaranPedido;
@@ -369,6 +371,7 @@ type
     // F1 = alternar modo de entrada (KeyPreview de TfrmBase).
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
     function LineasCancelables: TDataSet; override;
+    procedure NotificarGuardado; override;
   public
     dmmPedidos: TdmPedidos;
     destructor Destroy; override;
@@ -394,7 +397,8 @@ uses
   // Factoria del contrato de entrada ColumnSKUcxGrid.
   inLibColumnasSku, inLibColumnasDocumento,
   inLibFormatoMonetario,
-  UniDataColumnasDocumentoRepositorio, UniDataGen,
+  UniDataColumnasDocumentoRepositorio, UniDataGen, inLibDatasets,
+  inLibErroresBBDD,
   inLibValidacionDocumento, inLibPresentacionDocumento,
   inLibMsgArticulos, inLibMsgVentas, inLibMsgConfiguracion,
   inLibPermisosIntf,
@@ -835,9 +839,19 @@ begin
   LimpiarAvisoLineaRechazada;
   // Aviso: lineas con articulo con variaciones y sin SKU asignado
   // (quedan sin precio y no moveran stock al albaranar).
-  sLineasSinSku := LineasSinSkuRequerido(
-    FContextoVentas.ValidadorArticulos,
-    dmmPedidos.unqryPedidosLineas, 'PEDLIN');
+  try
+    sLineasSinSku := LineasSinSkuRequerido(
+      FContextoVentas.ValidadorArticulos,
+      dmmPedidos.unqryPedidosLineas, 'PEDLIN');
+  except
+    on E: EDocumentoEliminadoBBDD do
+    begin
+      if dmmPedidos.unqryTablaG.Connection.InTransaction then
+        raise;
+      RecuperarDocumentoEliminado;
+      Abort;
+    end;
+  end;
   if (sLineasSinSku = '') or
      (MessageDlg_fza(Format(SPreguntaGrabarPedidoVentaSinSku,
                         [sLineasSinSku]),
@@ -1107,6 +1121,8 @@ end;
 procedure TfrmMtoPedidos.AsegurarCabeceraPersistidaParaLineas;
 var
   oConfiguracion: TConfiguracionDocumento;
+  Cabecera: TDataSet;
+  Numero: string;
 begin
   if not Assigned(dmmPedidos) then
     raise Exception.Create(SErrorPedidoVentaNoInicializado)
@@ -1117,9 +1133,16 @@ begin
     oConfiguracion.CampoProductoLinea :=
       'CODIGOPRODPS_PEDLIN';
     oConfiguracion.RecrearLineaVacia := True;
-    AsegurarCabeceraPersistidaDocumento(
-      dmmPedidos.unqryTablaG, dmmPedidos.unqryPedidosLineas,
-      oConfiguracion, ValidarClienteParaLineas);
+    Cabecera := dmmPedidos.unqryTablaG;
+    Numero := '';
+    if Cabecera.Active and not Cabecera.IsEmpty then
+      Numero := Trim(Cabecera.FieldByName('NUMERO_PED').AsString);
+    if (Cabecera.State = dsInsert) or (Numero = '0') or (Numero = '') then
+      AsegurarCabeceraPersistidaDocumento(
+        Cabecera, dmmPedidos.unqryPedidosLineas,
+        oConfiguracion, ValidarClienteParaLineas)
+    else
+      ValidarClienteParaLineas;
   end;
 end;
 
@@ -1840,8 +1863,6 @@ function TfrmMtoPedidos.PuedeCrearAlbaran(
 var
   sLineasSinSku: string;
 begin
-  if dsTablaG.State in dsEditModes then
-    dsTablaG.DataSet.Post;
   Result := Assigned(ADataSet) and ADataSet.Active and
     (ADataSet.RecordCount > 0);
   if not Result then
@@ -1859,6 +1880,26 @@ begin
         [mbYes, mbNo],
         0) = mrYes;
   end;
+end;
+
+procedure TfrmMtoPedidos.GuardarAntesDeAlbaranar;
+begin
+  if DataSetTieneCambiosPendientes(dsTablaG.DataSet) or
+     DataSetTieneCambiosPendientes(dmmPedidos.unqryPedidosLineas) then
+  begin
+    FGuardandoAntesDeAlbaranar := True;
+    try
+      inherited btnGrabarClick(Self);
+    finally
+      FGuardandoAntesDeAlbaranar := False;
+    end;
+  end;
+end;
+
+procedure TfrmMtoPedidos.NotificarGuardado;
+begin
+  if not FGuardandoAntesDeAlbaranar then
+    inherited;
 end;
 
 const
@@ -2038,6 +2079,7 @@ begin
       ShowMessage_fza(SErrorPedidoVentaSinCantidadAlbaranar)
     else if SolicitarOpcionesAlbaran(APreparacion, oOpciones) then
     begin
+      GuardarAntesDeAlbaranar;
       bExistente := oOpciones.Adicional(CLAVE_ALBARAN_EXISTENTE) <> '';
       ResultadoCreacion := EjecutarCreacionAlbaran(APreparacion, oOpciones);
       if ResultadoCreacion.Creado then

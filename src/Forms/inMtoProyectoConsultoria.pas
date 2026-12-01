@@ -37,7 +37,8 @@ uses
   inMtoFrmBase, inLibMensajesVcl, inLibIdiomaConsultoria,
   inLibTextosProyecto, inMtoIdiomasProyecto, inLibFichaConsultoria,
   inMtoConsultoriaMto, inLibErroresBBDD, inLibRegistroPantallas,
-  FormDesigner, inLibDisenoPantallaConsultoria;
+  FormDesigner, inLibDisenoPantallaConsultoria, inLibPromocionConsultoria,
+  inMtoModalArticulosPromocion;
 
 {$R 'Consultoria\Plantilla\Plantilla.res'}
 
@@ -88,6 +89,8 @@ type
     procedure NuevoElemento(Sender: TObject);
     procedure GenerarCampos(Sender: TObject);
     procedure DisenarPantalla(Sender: TObject);
+    procedure ProgramarPromocion(Sender: TObject);
+    procedure AsignarArticulosPromocion(Sender: TObject);
     procedure ActualizarDisenoPantalla(AOrdenLista: Boolean);
     procedure AbrirUnidadPantalla;
     procedure ActivarEntrada(Proyecto: TProyectoScripter; const P: TPaginaExtension);
@@ -701,6 +704,9 @@ begin
   TTextosProyecto.Crear(FProyecto.Motor, FProyecto.Archivos);
   FPropietario := TComponent.Create(nil);
   FProyecto.Motor.AddObject('Propietario',FPropietario);
+  FProyecto.Motor.DefineClassByRTTI(TPromocionConsultoria, '', [mvPublished]);
+  FProyecto.Motor.AddObject('Promocion',
+    TPromocionConsultoria.Create(FProyecto.Motor));
   RegistrarRegistro(FProyecto);
   ActivarEntrada(FProyecto,FPagina);
   if FEditor then
@@ -1055,8 +1061,23 @@ end;
 procedure TConsultoriaTMS.ValidarProyecto(var P: TPaginaExtension);
 var
   Proyecto: TProyectoScripter;
+  oPromocion: TPromocionConsultoria;
 begin
-  if (P.Proyecto <> '') and not P.SoloOrigen then
+  if P.EsPromocionTpv then
+  begin
+    oPromocion := TPromocionConsultoria.Create(nil);
+    try
+      try
+        ProcesarPromocionConsultoria(P.Proyecto, oPromocion, False);
+      except
+        on E: Exception do
+          raise EValidacionPagina.Create(E.Message);
+      end;
+    finally
+      oPromocion.Free;
+    end;
+  end
+  else if (P.Proyecto <> '') and not P.SoloOrigen then
   begin
     Proyecto := TProyectoScripter.Crear(nil,P.Proyecto,Self,False,
       'Pagina.ssproj','Consultoria');
@@ -1071,7 +1092,7 @@ begin
       Proyecto.Free;
     end;
   end;
-  if not P.SoloOrigen then
+  if not P.SoloOrigen and not P.EsPromocionTpv then
     ComprobarScript(P.Script);
   ValidarAtajoPublicacion(P, FRepo);
   FRepo.Validar(P);
@@ -1235,6 +1256,50 @@ begin
   Agregar(Editor.Project1,'Despublicar proyecto completo…',CambiarEstado,2);
   Agregar(Editor.Project1,'Generar campos en la ficha',GenerarCampos);
   Agregar(Editor.Project1,'Diseñar pantalla…',DisenarPantalla);
+  Agregar(Editor.Project1,'Programar promoción del TPV…',ProgramarPromocion);
+  Agregar(Editor.Project1, 'Asignar artículos a la promoción…',
+    AsignarArticulosPromocion);
+end;
+
+procedure TConsultoriaTMS.AsignarArticulosPromocion(Sender: TObject);
+begin
+  RecogerCodigo;
+  if not FPagina.EsPromocionTpv then
+    raise EValidacionBBDD.Create(TextoConsultoria(
+      'Abra primero Programar promoción del TPV…'));
+  EditarArticulosPromocion(FVentanaEditor, FRepo, FPagina);
+end;
+
+procedure TConsultoriaTMS.ProgramarPromocion(Sender: TObject);
+var
+  oArchivo: TIDEProjectFile;
+  sArchivo: string;
+begin
+  RecogerCodigo;
+  if (Length(FElementos) = 0) and not ConfigurarElemento then
+    Exit;
+  if (FPagina.Clase <> 'Funcionalidad') or (FPagina.Origen <> '') or
+    (FPagina.Mantenimiento <> '') then
+    raise EValidacionBBDD.Create(TextoConsultoria(
+      'Elija una funcionalidad sin origen ni mantenimiento asociado.'));
+  sArchivo := LowerCase(UnidadPromocionTpv) + '.psc';
+  if FProyecto.Archivos.GetValue(sArchivo) = nil then
+  begin
+    FPagina.LimitarArticulosPromocion := True;
+    FProyecto.Archivos.AddPair(sArchivo, 'begin' + sLineBreak +
+      '  Promocion.Grupos(4, 1, 100, ' + QuotedStr('') +
+      ', False);' + sLineBreak + 'end.' + sLineBreak);
+  end;
+  oArchivo := FProyecto.IDE.Files.FindByUnitName(UnidadPromocionTpv);
+  if not Assigned(oArchivo) then
+    oArchivo := FProyecto.IDE.OpenFile(
+      IncludeTrailingPathDelimiter(FProyecto.IDE.BasePath) + sArchivo);
+  if Assigned(oArchivo) then
+  begin
+    FPagina.Entrada := UnidadPromocionTpv;
+    FProyecto.IDE.ActiveFile := oArchivo;
+    RecogerCodigo;
+  end;
 end;
 
 procedure TConsultoriaTMS.AbrirUnidadPantalla;

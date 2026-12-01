@@ -120,6 +120,7 @@ type
     actSalir: TAction;
     pnlLogoLeft: TPanel;
     pnlContenedor: TPanel;
+    pnlFormasPago: TPanel;
     pnlTotales: TPanel;
     lblImporteDtoLineal: TcxLabel;
     lblImporteTotalAPagar: TcxLabel;
