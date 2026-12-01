@@ -2320,6 +2320,7 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <DCCReference Include="src\DataModules\UniDataResolutorSkuRecuento.pas"/>
         <DCCReference Include="src\Caja\Lib\Traspasos\inLibTraspasoRecuentoApp.pas"/>
         <FuenteLlamadas Include="src\Forms\Consultoria\*.rc;src\Forms\Consultoria\*.ssproj;src\Forms\Consultoria\**\*.psc;src\Forms\Consultoria\**\*.sfm"/>
+        <FuenteTicketCaja Include="src\Modals\TicketCaja.rc;src\Modals\TicketCaja.fr3"/>
         <FuenteConsultoria Include="src\Forms\Consultoria\Plantilla\*.rc;src\Forms\Consultoria\Plantilla\Paleta\*.bmp;src\Forms\Consultoria\Plantilla\*.ssproj;src\Forms\Consultoria\Plantilla\*.psc;src\Forms\Consultoria\Plantilla\*.sfm;src\Forms\Consultoria\Plantilla\*.json"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
@@ -2333,6 +2334,9 @@ $(PreBuildEvent)]]></PreBuildEvent>
             <CfgParent>Base</CfgParent>
         </BuildConfiguration>
     </ItemGroup>
+    <Target Name="CompilarPlantillaTicketCaja" BeforeTargets="_PasCoreCompile" Inputs="@(FuenteTicketCaja)" Outputs="$(MSBuildProjectDirectory)\src\Modals\TicketCaja.res">
+        <Exec WorkingDirectory="$(MSBuildProjectDirectory)\src\Modals" Command="&quot;$(BDS)\bin\brcc32.exe&quot; -foTicketCaja.res TicketCaja.rc"/>
+    </Target>
     <Target Name="CompilarPlantillaLlamadas" BeforeTargets="_PasCoreCompile" Inputs="@(FuenteLlamadas)" Outputs="$(MSBuildProjectDirectory)\src\Forms\Consultoria\Llamadas.res">
         <Exec WorkingDirectory="$(MSBuildProjectDirectory)\src\Forms\Consultoria" Command="&quot;$(BDS)\bin\brcc32.exe&quot; -foLlamadas.res Llamadas.rc"/>
     </Target>

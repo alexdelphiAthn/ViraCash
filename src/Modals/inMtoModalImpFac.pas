@@ -91,6 +91,7 @@ type
     FEnvioEmailPendiente: Boolean;
     FProcesandoEnvioEmail: Boolean;
     FUsarClienteImpresion: Boolean;
+    FDisenoTicketCaja: Boolean;
     procedure AplicarModoSeleccionado;
     procedure ActualizarDisponibilidadCorreo;
     procedure BloquearAccionesCorreo;
@@ -131,6 +132,7 @@ type
     procedure AvisarReferenciasAusentes(const ASerie, ANumero: string);
     procedure AfterReportLoaded; override;
     procedure ConfigurarDataModule(ADataModule: TdmFacturas);
+    procedure ConfigurarDisenoTicketCaja(const APrefijoFormatos: string);
     procedure ConfigurarRotulosFacturaEmitida;
     procedure ConfigurarNombrePDF;
     procedure ConfigurarLote(
@@ -162,6 +164,8 @@ uses
   UniDataTicketFacturaImpresion, UniDataFacturasConfiguracion,
   inLibTrazabilidad, inLibMsgTrazabilidad, inLibTicketLotes,
   inLibCajaDatosFactura;
+
+{$R TicketCaja.res}
 
 resourcestring
   SErrorServicioCorreoFacturaNoDisponible =
@@ -205,6 +209,24 @@ begin
     RebindReportDataSetsByDataModule(frxReportOrigen, dmFac);
     RebindReportDataSetsByDataModule(frxrprt1, dmFac);
   end;
+end;
+
+procedure TfrmPrintFac.ConfigurarDisenoTicketCaja(
+  const APrefijoFormatos: string);
+var
+  Original: TResourceStream;
+begin
+  Original := TResourceStream.Create(HInstance, 'TICKET_CAJA_FR', RT_RCDATA);
+  try
+    frxReportOrigen.LoadFromStream(Original);
+  finally
+    Original.Free;
+  end;
+  PrefijoFormatos := APrefijoFormatos;
+  FDisenoTicketCaja := True;
+  RebindReportDataSetsByDataModule(frxReportOrigen, dmFac);
+  frxrprt1.AssignAll(frxReportOrigen);
+  RebindReportDataSetsByDataModule(frxrprt1, dmFac);
 end;
 
 procedure TfrmPrintFac.ConfigurarCorreo(
@@ -1012,8 +1034,14 @@ end;
 
 procedure TfrmPrintFac.PrepararDatosEdicion;
 begin
-  AvisarAntesDeConsulta;
-  preparar_consulta;
+  if FDisenoTicketCaja then
+    PrepararConsultaTicket(Assigned(ParametrosCaja) and
+      ParametrosCaja.GetBool(PARAMETRO_IMPRIMIR_LOTES_TICKET, False))
+  else
+  begin
+    AvisarAntesDeConsulta;
+    preparar_consulta;
+  end;
 end;
 
 procedure TfrmPrintFac.AvisarAntesDeConsulta;

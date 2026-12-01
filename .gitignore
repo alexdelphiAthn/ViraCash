@@ -20,6 +20,7 @@
 vcash.res
 HuellaEsquema.res
 IconosMenu.res
+/src/Modals/TicketCaja.res
 fondo.res
 *.identcache
 *.tvsconfig

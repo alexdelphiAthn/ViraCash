@@ -426,13 +426,17 @@ begin
     oDatos.FieldDefs.Add('Fecha', ftDate);
     oDatos.FieldDefs.Add('Total', ftCurrency);
     oDatos.CreateDataSet;
+    oDatos.LogChanges := False;
     oDatos.FieldByName('Indice').Visible := False;
     for iIndice := 0 to High(ATickets) do
       oDatos.AppendRecord([iIndice, ATickets[iIndice].Serie,
         ATickets[iIndice].Numero, ATickets[iIndice].Fecha,
         ATickets[iIndice].Total]);
+    oDatos.ReadOnly := True;
     oDatos.First;
     oBusqueda := TfrmMtoSearch.Create(Self);
+    oBusqueda.BuscarSoloColumnasVisibles := True;
+    oBusqueda.ExigirFilaSeleccionada := True;
     oBusqueda.Name := 'frmMtoTicketsPeriodoSearch';
     oBusqueda.Caption := SFacturacionSimplificadosBuscar;
     oBusqueda.dsTablaG.DataSet := oDatos;
@@ -546,13 +550,17 @@ begin
     oDatos.FieldDefs.Add('Descripcion', ftString, 200);
     oDatos.FieldDefs.Add('Total', ftCurrency);
     oDatos.CreateDataSet;
+    oDatos.LogChanges := False;
     oDatos.FieldByName('Indice').Visible := False;
     for iIndice := 0 to High(FPrestamos) do
       oDatos.AppendRecord([iIndice, FPrestamos[iIndice].Fecha,
         FPrestamos[iIndice].Sku, FPrestamos[iIndice].Descripcion,
         FPrestamos[iIndice].Total]);
+    oDatos.ReadOnly := True;
     oDatos.First;
     oBusqueda := TfrmMtoSearch.Create(Self);
+    oBusqueda.BuscarSoloColumnasVisibles := True;
+    oBusqueda.ExigirFilaSeleccionada := True;
     oBusqueda.Name := 'frmMtoPrestamosPeriodoSearch';
     oBusqueda.Caption := SFacturacionPrestamosSeleccion;
     oBusqueda.dsTablaG.DataSet := oDatos;

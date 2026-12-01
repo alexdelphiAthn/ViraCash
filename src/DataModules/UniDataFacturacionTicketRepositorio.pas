@@ -58,7 +58,7 @@ const
   SQL_ES_R5 = '(t.TIPO_FAC = ''RECTIFICATIVA'' ' +
     'AND t.TIPO_FACTURA_VERIFACTU_FAC = ''R5'')';
   SQL_TICKET_SIN_CLIENTE =
-    '(COALESCE(TRIM(t.CODIGO_CLI_FAC), '''') = '''' ' +
+    '(COALESCE(TRIM(t.CODIGO_CLI_FAC), '''') IN ('''', ''0'') ' +
     'OR EXISTS (SELECT 1 FROM fza_clientes c ' +
     'WHERE c.CODIGO_CLI_CLI = t.CODIGO_CLI_FAC ' +
     'AND c.ESVARIOS_CLI = ''S''))';

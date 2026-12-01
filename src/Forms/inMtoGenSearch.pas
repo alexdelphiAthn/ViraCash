@@ -69,6 +69,7 @@ type
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
   private
     FTituloBusqueda: string;
+    FExigirFilaSeleccionada: Boolean;
     procedure AsignarTituloBusqueda(const ATitulo: string);
     function MostrarDialogoDinamico(var sCod, sDesc: string): Boolean;
     procedure AddValorDefecto(const aCampo: string; const aValor: Variant);
@@ -80,6 +81,8 @@ type
   public
     FConfigAlta: TConfigAltaRapida;
     sFicha:string;
+    property ExigirFilaSeleccionada: Boolean read FExigirFilaSeleccionada
+      write FExigirFilaSeleccionada;
     property TituloBusqueda: string read FTituloBusqueda
       write AsignarTituloBusqueda;
     procedure AplicarEtiquetas; override;
@@ -275,9 +278,12 @@ end;
 
 procedure TfrmMtoSearch.btnAceptarClick(Sender: TObject);
 begin
-  //inherited;
-  sFicha:= 'S';
-  PostMessage(Handle, WM_CLOSE, 0, 0);
+  if not FExigirFilaSeleccionada or
+     (cxGrdDBTabPrin.DataController.FocusedRecordIndex >= 0) then
+  begin
+    sFicha := 'S';
+    PostMessage(Handle, WM_CLOSE, 0, 0);
+  end;
 end;
 
 procedure TfrmMtoSearch.btnCancelarClick(Sender: TObject);

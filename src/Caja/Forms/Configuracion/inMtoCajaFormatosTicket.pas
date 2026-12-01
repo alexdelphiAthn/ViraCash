@@ -151,6 +151,8 @@ begin
         Formulario.edtSerie.Text := ASerie;
         Formulario.edtNroFac.Text := ANumero;
         Formulario.ConfigurarDataModule(DatosFactura);
+        if SameText(sFormato, 'Predeterminado') then
+          Formulario.ConfigurarDisenoTicketCaja(cPrefijoFormatoTicket);
         Formulario.PrepararConsultaTicket(
           FParametrosCaja.GetBool(PARAMETRO_IMPRIMIR_LOTES_TICKET, False));
         if not Formulario.SeleccionarFormatoSinDialogo(sFormato) then
@@ -224,6 +226,8 @@ function CrearDatosImpresionFactura(
 begin
   Result := TdmFacturas.Create(AOwner);
   try
+    Result.unqryFacPrint.Connection := AConexion;
+    Result.unqryLinFacPrint.Connection := AConexion;
     Result.ConfigurarServicios(
       CrearServiciosFactura(
         AConexion,
@@ -251,8 +255,8 @@ begin
   DatosFactura := CrearDatosImpresionFactura(nil, AConexion, AParametrosCaja);
   try
     Formulario := TfrmPrintFac.Create(Application);
-    Formulario.PrefijoFormatos := cPrefijoFormatoTicket;
     Formulario.ConfigurarDataModule(DatosFactura);
+    Formulario.ConfigurarDisenoTicketCaja(cPrefijoFormatoTicket);
     // Mismo flujo que el botón Editar: campos extra, selector y diseñador.
     Formulario.btnEditarClick(Formulario.btnEditar);
   finally
