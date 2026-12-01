@@ -34,7 +34,7 @@ uses
   inLibReparaciones,
   System.SysUtils, System.Classes, System.Generics.Collections, System.Math,
   Data.DB, VirtualTable, inLibFacturas, inLibFaseCobroPersistenciaIntf,
-  inLibFaseCobroCalculo;
+  inLibFaseCobroCalculo, inLibCarnetCliente;
 
 type
   TDatosCliente = record
@@ -168,6 +168,8 @@ type
   public
     ValesPromocion: TArray<TValePromocional>;
     CanjePromocion: TValePromocional;
+    Carnet: TDatosCarnetCaja;
+    ResumenCarnet: TResumenCarnetTicket;
     PrendasReparacion: TArray<TPrendaVentaReparacion>;
     NombreReparacion: string;
     TelefonoReparacion: string;

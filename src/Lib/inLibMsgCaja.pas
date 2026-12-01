@@ -920,6 +920,14 @@ resourcestring
   SErrorVentaOrigenDevolucionCajaNoActualizada =
     'No se pudo actualizar la devolución del ticket %s\%s. ' +
     'Compruebe la venta original y el importe ya devuelto.';
+  SErrorDevolucionPorcentajesIvaCaja =
+    'La operación contiene dos porcentajes para la misma categoría de IVA. ' +
+    'Registre la devolución y la nueva venta por separado.';
+  SErrorDevolucionSinLineaIvaOrigenCaja =
+    'No se puede identificar la línea original de %s. Cargue el ticket con ' +
+    'F4 y seleccione la línea que desea devolver.';
+  SErrorDevolucionSinIvaOrigenCaja =
+    'La venta original de %s no tiene un porcentaje de IVA registrado.';
   SErrorDevolucionCajaSinPendiente =
     'El ticket %s\%s ya está devuelto por completo: ' +
     'no queda ninguna unidad por devolver.';

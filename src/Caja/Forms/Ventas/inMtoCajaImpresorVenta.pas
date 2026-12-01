@@ -82,7 +82,7 @@ uses
   UniDataGenerarTicketRepositorio,
   inLibCajaParam, inLibFTicket, inLibTicketImagenFR,
   inLibTicketLotes, Datasnap.DBClient,
-  inMtoCajaFormatosTicket;
+  inMtoCajaFormatosTicket, UniDataCarnetCliente;
 
 constructor TImpresorVentaVcl.Create(
   APropietario: TComponent;
@@ -243,6 +243,9 @@ begin
     tiConTicket:
       if not ImprimirTicketFastReport(ASolicitud, ARutasPdf) then
       begin
+        ASolicitud.DatosCobro.ResumenCarnet := LeerCarnetTicket(FConexion,
+          ASolicitud.CodigoEmpresa, ASolicitud.SerieFactura,
+          ASolicitud.NumeroFactura);
         ImprimirT(
           FParametrosApp,
           FPreviewTicket,

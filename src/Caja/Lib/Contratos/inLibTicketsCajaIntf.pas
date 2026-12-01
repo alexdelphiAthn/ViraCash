@@ -18,7 +18,7 @@ interface
 uses
   System.SysUtils,
   inLibCajaDatosFactura,
-  inLibGenerarTicketIntf;
+  inLibGenerarTicketIntf, inLibCarnetCliente;
 
 type
   TContextoOperacionTicketCaja = record
@@ -216,6 +216,8 @@ type
       TCabeceraTicketCaja;
     function ListarLineasTicket(
       const ASerie, ANumero: string): TArray<TLineaTicketCaja>;
+    function ObtenerCarnetTicket(const AEmpresa, ASerie, ANumero: string):
+      TResumenCarnetTicket;
     function ListarPagosTicket(
       const AContexto: TContextoOperacionTicketCaja):
       TArray<TPagoTicketCaja>;

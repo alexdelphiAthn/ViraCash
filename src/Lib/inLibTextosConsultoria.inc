@@ -786,7 +786,7 @@
     (Original: 'Constants'; Espanol: 'Constantes'; Catalan: 'Constants'; Ingles: 'Constants'; Chino: '常量'),
     (Original: 'Variables'; Espanol: 'Variables'; Catalan: 'Variables'; Ingles: 'Variables'; Chino: '变量')
   );
-  TextosConsultoria: array[0..495] of TTextoIdioma = (
+  TextosConsultoria: array[0..498] of TTextoIdioma = (
     (Original: 'Restaure el control obligatorio «%s» en Pantalla.';
      Espanol: 'Restaure el control obligatorio «%s» en Pantalla.';
      Catalan: 'Restaureu el control obligatori «%s» a Pantalla.';
@@ -2362,7 +2362,22 @@
      Chino: '已发放的促销券'),
     (Original: 'Introduzca el vale antes de registrar un pago.'; Espanol: 'Introduzca el vale antes de registrar un pago.';
      Catalan: 'Introduïu el val abans de registrar un pagament.'; Ingles: 'Enter the voucher before recording a payment.';
-     Chino: '请在登记付款前输入促销券。')
+     Chino: '请在登记付款前输入促销券。'),
+    (Original: 'Ayuda de programación…';
+     Espanol: 'Ayuda de programación…';
+     Catalan: 'Ajuda de programació…';
+     Ingles: 'Programming help…';
+     Chino: '编程帮助…'),
+    (Original: 'Falta Consultoria.chm en la carpeta de ViraCash.';
+     Espanol: 'Falta Consultoria.chm en la carpeta de ViraCash.';
+     Catalan: 'Falta Consultoria.chm a la carpeta de ViraCash.';
+     Ingles: 'Consultoria.chm is missing from the ViraCash folder.';
+     Chino: 'ViraCash 文件夹中缺少 Consultoria.chm。'),
+    (Original: 'Windows no ha podido abrir la ayuda de Consultoría.';
+     Espanol: 'Windows no ha podido abrir la ayuda de Consultoría.';
+     Catalan: 'El Windows no ha pogut obrir l''ajuda de Consultoria.';
+     Ingles: 'Windows could not open the Consulting help file.';
+     Chino: 'Windows 无法打开咨询模块的帮助文件。')
   );
   MedidasCatalogo: array[0..11] of TTextoIdioma = (
     (Original: 'Hombros'; Espanol: 'Hombros';

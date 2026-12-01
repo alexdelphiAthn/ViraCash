@@ -397,7 +397,7 @@ uses
   // Factoria del contrato de entrada ColumnSKUcxGrid.
   inLibColumnasSku, inLibColumnasDocumento,
   inLibFormatoMonetario,
-  UniDataColumnasDocumentoRepositorio, UniDataGen, inLibDatasets,
+  UniDataColumnasDocumentoRepositorio, UniDataGen,
   inLibErroresBBDD,
   inLibValidacionDocumento, inLibPresentacionDocumento,
   inLibMsgArticulos, inLibMsgVentas, inLibMsgConfiguracion,
@@ -1804,8 +1804,7 @@ begin
           ADataSet.FieldByName('LINEA_PEDLIN').AsString;
         Result[iLinea].CodigoAlmacen :=
           ADataSet.FieldByName('CODIGO_ALMACEN_PEDLIN').AsString;
-        Result[iLinea].CantidadEntregada :=
-          ADataSet.FieldByName('CANTIDAD_ENTREGADA_PEDLIN').AsCurrency;
+
         if ADataSet.FindField('CANTIDAD_A_ALBARANAR_PEDLIN') <> nil then
           Result[iLinea].CantidadAAlbaranar := ADataSet.FieldByName(
             'CANTIDAD_A_ALBARANAR_PEDLIN').AsCurrency;
@@ -1844,7 +1843,7 @@ begin
       for iEntrega := 0 to oEntregas.Count - 1 do
       begin
         Result.Entregas[iEntrega].Linea := oEntregas[iEntrega].Key;
-        Result.Entregas[iEntrega].CantidadTotalEntregada :=
+        Result.Entregas[iEntrega].CantidadAAlbaranar :=
           oEntregas[iEntrega].Value;
       end;
       Result.AlmacenComun := sAlmacenComun;
@@ -1884,8 +1883,7 @@ end;
 
 procedure TfrmMtoPedidos.GuardarAntesDeAlbaranar;
 begin
-  if DataSetTieneCambiosPendientes(dsTablaG.DataSet) or
-     DataSetTieneCambiosPendientes(dmmPedidos.unqryPedidosLineas) then
+  if dmmPedidos.HayCambiosAntesDeAlbaranar then
   begin
     FGuardandoAntesDeAlbaranar := True;
     try
@@ -2081,17 +2079,25 @@ begin
     begin
       GuardarAntesDeAlbaranar;
       bExistente := oOpciones.Adicional(CLAVE_ALBARAN_EXISTENTE) <> '';
-      ResultadoCreacion := EjecutarCreacionAlbaran(APreparacion, oOpciones);
-      if ResultadoCreacion.Creado then
-      begin
-        LimpiarCantidadesAAlbaranar(ds);
-        MostrarAlbaranCreado(ResultadoCreacion, bExistente,
-          oOpciones.Almacen);
-      end
-      else if bExistente then
-        ShowMessage_fza(SErrorAnadirAlbaranDesdePedidoVenta)
-      else
-        ShowMessage_fza(SErrorCrearAlbaranDesdePedidoVenta);
+      try
+        ResultadoCreacion := EjecutarCreacionAlbaran(APreparacion, oOpciones);
+        if ResultadoCreacion.Creado then
+        begin
+          LimpiarCantidadesAAlbaranar(ds);
+          MostrarAlbaranCreado(ResultadoCreacion, bExistente,
+            oOpciones.Almacen);
+        end
+        else if bExistente then
+          ShowMessage_fza(SErrorAnadirAlbaranDesdePedidoVenta)
+        else
+          ShowMessage_fza(SErrorCrearAlbaranDesdePedidoVenta);
+      except
+        on E: EPendienteAlbaranPedidoInsuficiente do
+        begin
+          MessageDlg_fza(Self, E.Message, mtWarning, [mbOK], 0);
+          dmmPedidos.RefrescarTablaPrincipal;
+        end;
+      end;
     end;
   end;
 end;

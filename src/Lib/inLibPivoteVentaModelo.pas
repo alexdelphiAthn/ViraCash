@@ -959,7 +959,7 @@ begin
       if oPar.Value.AAlbaranar > 0 then
       begin
         oLin.Key := oPar.Value.Linea;
-        oLin.Value := oPar.Value.Entregada + oPar.Value.AAlbaranar;
+        oLin.Value := oPar.Value.AAlbaranar;
         ALineas.Add(oLin);
         if not bAlmacenIniciado then
         begin

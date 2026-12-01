@@ -17,7 +17,7 @@ interface
 
 uses
   System.SysUtils, Data.DB, Uni,
-  inLibParametrosIntf, inLibEstadoColasIntf,
+  inLibParametrosIntf, inLibEstadoColasIntf, inLibContextoSesionIntf,
   inLibMeteorologiaCajaIntf,
   inLibCajaSubsanacionIntf,
   inLibConsultaFacturasOperacionesPersistenciaIntf,
@@ -162,7 +162,11 @@ type
     procedure Validar;
   end;
 
+  TNotificarUbicacionCaja = procedure(
+    const AUbicacion: TUbicacionSesion) of object;
+
   TDependenciasMenuCaja = record
+    NotificarUbicacion: TNotificarUbicacionCaja;
     Meteorologia: IServicioMeteorologiaCaja;
     PartesMeteorologia: IRepositorioMeteorologiaCaja;
     ConsultarEstadosColas: TConsultarEstadosColas;

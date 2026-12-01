@@ -539,6 +539,7 @@ type
     FPresupuestoNumero: string;
     FSerieOrigenDev: string;
     FNumeroOrigenDev: string;
+    FClienteCarnet: string;
     FEmpresaOrigenDev: string;
     FAlmacenOrigenDev: string;
     FSkuPendienteVentaOrigen: string;
@@ -684,6 +685,7 @@ type
       const ADependencias: TDependenciasOperacionCaja); reintroduce;
       overload;
     procedure ResolverArtSkuStock(out ACodArt, ACodSku: string); override;
+    function UbicacionOperacionCaja: TUbicacionSesion;
     function PerteneceCaja(const AEmpresa, AAlmacen,
       ACaja: string): Boolean;
     function FormularioCaja: TCustomForm;
@@ -727,6 +729,7 @@ implementation
 {$R *.dfm}
 
 uses
+  UniDataCarnetCliente, inLibCarnetCliente,
   UniDataReposicionAutomatica, inLibCajaParam,
   inLibTpvMvcIntf, inLibControladorVentaTpv,
   inMtoFotoArticulo,
@@ -1310,6 +1313,15 @@ begin
     Result.ValidarDevolucionPendiente :=
       procedure
       begin
+        AFormulario.FEditorLineas.CargarLineasOriginales(
+          procedure
+          begin
+            AFormulario.FDependencias.ServicioRectificacion
+              .AplicarOrigenALineasDevolucion(
+                Trim(AFormulario.FSerieOrigenDev),
+                Trim(AFormulario.FNumeroOrigenDev),
+                AFormulario.DatosCaja.cdsLineas);
+          end);
         if Trim(AFormulario.FSerieRectifica) <> '' then
           AFormulario.DatosCaja.ValidarDevolucionPendiente(
             Trim(AFormulario.FSerieRectifica),
@@ -1341,6 +1353,7 @@ begin
     end;
   Result.SerieOrigenDevolucion := AFormulario.FSerieOrigenDev;
   Result.NumeroOrigenDevolucion := AFormulario.FNumeroOrigenDev;
+  Result.ClienteCarnet := AFormulario.FClienteCarnet;
   Result.EmpresaOrigenDevolucion := AFormulario.FEmpresaOrigenDev;
   Result.AlmacenOrigenDevolucion := AFormulario.FAlmacenOrigenDev;
   Result.ConfirmarMotivoDevolucion :=
@@ -2126,6 +2139,7 @@ begin
       tvLineasOpe.Controller.EditingController.HideEdit(True);
     end;
     // 2. Vaciar la venta anterior y preparar la nueva cabecera.
+    FClienteCarnet := '';
     ReiniciarDatosOperacionVenta(
       DatosCaja.cdsLineas, DatosCaja.cdsCabecera);
     tvLineasOpe.DataController.Refresh;
@@ -2603,9 +2617,29 @@ begin
 end;
 
 procedure TfrmMtoOpeCaja.ProcesarLecturaScanner(const ACodigo: string);
+var
+  vEntrada: Variant;
+  sError: TCaption;
+  bError: Boolean;
 begin
   if not Assigned(FSubsanacion) and Assigned(FEntrada.Aplicacion) then
-    FEntrada.Aplicacion.Procesar(ACodigo);
+    if EsCodigoCarnet(ACodigo) then
+    begin
+      vEntrada := ACodigo;
+      sError := '';
+      bError := False;
+      btnCodigoClientePropertiesValidate(btnCodigoCliente, vEntrada,
+        sError, bError);
+      if bError then
+        ShowMessage_fza(sError)
+      else
+      begin
+        btnCodigoCliente.Text := VarToStr(vEntrada);
+        btnCodigoCliente.EditModified := False;
+      end;
+    end
+    else
+      FEntrada.Aplicacion.Procesar(ACodigo);
 end;
 
 // FZ-ISSUE-618: un lector sin trama STX/ETX teclea el código y el Intro
@@ -4175,6 +4209,13 @@ begin
         lblTipoRectificativa.Caption := Format(
           SCaptionRectificativaTipo, ['POR DIFERENCIAS']);
         lblTipoRectificativa.Visible := True;
+        FEditorLineas.CargarLineasOriginales(
+          procedure
+          begin
+            FDependencias.ServicioRectificacion.AplicarOrigenALineasDevolucion(
+              Seleccion.Serie, Seleccion.Numero, DatosCaja.cdsLineas);
+          end);
+        RefrescarTotalOperacion;
       end;
     finally
       FPreguntandoVentaOrigen := False;
@@ -4389,7 +4430,7 @@ procedure TfrmMtoOpeCaja.btnCodigoClientePropertiesValidate(Sender: TObject;
   var DisplayValue: Variant; var ErrorText: TCaption; var Error: Boolean);
 var
   sNomCliente: string;
-  sCodigo: string;
+  sCodigo, sClienteCarnet: string;
   Totales: TFacturaTotales;
   Cliente: TClienteCaja;
 begin
@@ -4401,6 +4442,19 @@ begin
   begin
     FValidandoCliente := True;
     try
+      sCodigo := Trim(VarToStr(DisplayValue));
+      sClienteCarnet := '';
+      if EsCodigoCarnet(sCodigo) then
+      begin
+        sClienteCarnet := BuscarClienteCarnet(ConexionPrincipal, sCodigo);
+        if sClienteCarnet = '' then
+        begin
+          Error := True;
+          ErrorText := 'El carnet no está asociado a un cliente activo.';
+          Exit;
+        end;
+        sCodigo := sClienteCarnet;
+      end;
       // 1. Limpieza de los depositos del cliente anterior. La regla y
       //    las escrituras de cabecera viven en inLibCajaVentaCliente;
       //    aqui quedan el grid, las etiquetas y el recalculo.
@@ -4409,7 +4463,8 @@ begin
       // historico ni marca de cobro hasta volver a pulsar F2.
       SalirModoCuentaCliente;
       // 2. Busqueda y asignacion del nuevo cliente.
-      sCodigo := Trim(VarToStr(DisplayValue));
+      if not SameText(sCodigo, FClienteCarnet) then
+        FClienteCarnet := '';
       if Trim(sCodigo) = '' then
       begin
         lblNombreCliente.Caption := SCaptionVentaContado;
@@ -4468,6 +4523,8 @@ begin
         begin
           Error := False;
           lblNombreCliente.Caption := sNomCliente;
+          if sClienteCarnet <> '' then
+            FClienteCarnet := sClienteCarnet;
           ErrorText := '';
         end;
       end;
@@ -4662,6 +4719,7 @@ begin
   FMotivoDevolucion := '';
   FSerieOrigenDev := '';
   FNumeroOrigenDev := '';
+  FClienteCarnet := '';
   FEmpresaOrigenDev := '';
   FAlmacenOrigenDev := '';
   FSkuPendienteVentaOrigen := '';
@@ -4846,7 +4904,11 @@ begin
       // empleado, el foco se queda en su campo, como al abrir.
       if Trim(btnCodigoEmpleado.Text) <> '' then
         FEditorLineas.AsegurarLineaNueva;
-    end;
+    end
+    else if DatosCaja.cdsCabecera.Active and
+      not DatosCaja.cdsCabecera.IsEmpty then
+      ActualizarLabelTotal(Self, DatosCaja.cdsCabecera.
+        FieldByName('TOTAL_LIQUIDO_FAC').AsCurrency);
   end;
 end;
 
@@ -4860,6 +4922,11 @@ function TfrmMtoOpeCaja.TieneTrabajoPendiente: Boolean;
 begin
   Result := Assigned(FSubsanacion) or
     (Assigned(DatosCaja) and not VentaCajaSinContenido(DatosCaja.cdsLineas));
+end;
+
+function TfrmMtoOpeCaja.UbicacionOperacionCaja: TUbicacionSesion;
+begin
+  Result := TUbicacionSesion.Crear(FCodigoEmpresa, FCodigoAlmacen, FCodigoCaja);
 end;
 
 function TfrmMtoOpeCaja.PerteneceCaja(const AEmpresa, AAlmacen,

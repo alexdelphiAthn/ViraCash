@@ -2,6 +2,17 @@
 
 Revisión del 28 de noviembre de 2026 sobre ViraCash `876c765` y ViraCash_web `7748000`. Ambos repositorios están en carpetas hermanas. El [capítulo 23 del manual](../../ViraCash_web/manual/23-consultoria-llamadas.md) es el recorrido para el operario. Este documento identifica el código que ejecuta cada paso, los datos que persisten y las pruebas que permiten retomar el desarrollo.
 
+## Ayuda de programación
+
+La opción **Consultoría → Ayuda de programación…** abre el CHM local. En el
+diseñador también está en **Proyecto → Ayuda de programación…**. Las páginas
+están en español, catalán, inglés y chino simplificado.
+
+La ayuda se edita en [ayuda-consultoria](ayuda-consultoria/). Para regenerarla,
+ejecuta `chmcmd Consultoria.hhp` desde esa carpeta. El proyecto Delphi copia
+`Consultoria.chm` junto a `vcash.exe` y el instalador lo incluye como archivo
+independiente.
+
 ## Del diseñador a la ficha de Clientes
 
 1. **Consultoría ▸ Diseñador de consultoría…** abre la biblioteca. Se puede partir de **Nueva consultoría**, de una plantilla o de un borrador guardado en la base conectada. Un proyecto agrupa elementos con nombre propio. Los tipos disponibles son pantalla, listado, modal, análisis, funcionalidad y origen de datos.

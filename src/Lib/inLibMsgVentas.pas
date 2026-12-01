@@ -463,6 +463,9 @@ resourcestring
   SErrorPedidoVentaSinLineas = 'El pedido no tiene líneas';
   SErrorPedidoVentaSinCantidadAlbaranar =
     'No hay líneas con cantidad a albaranar para crear el albarán.';
+  SErrorPedidoVentaPendienteInsuficiente =
+    'Pendiente insuficiente en la línea %s. Quedan %s unidades y se ' +
+    'han solicitado %s.';
   // FZ-ISSUE-336: lote o serie al crear el albarán desde el pedido.
   SErrorPedidoAlbaranLotesInsuficientes =
     'No se puede crear el albarán: %s (%s) no tiene existencias ' +

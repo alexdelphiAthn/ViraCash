@@ -37,12 +37,16 @@ type
       ADevuelto: TDictionary<string, Currency>): Currency;
     function QuedaAlgoPorDevolver(AOrigen: TDataSet): Boolean;
     procedure CopiarLinea(
-      AOrigen, ADestino: TDataSet;
+      AOrigen, ACabeceraOrigen, ADestino: TDataSet;
       ASigno, ACantidad: Double; AImportePendiente: Currency);
     procedure CopiarLineas(
-      AOrigen, ADestino, ACabecera: TDataSet;
+      AOrigen, ACabeceraOrigen, ADestino, ACabecera: TDataSet;
       ASigno: Double);
     procedure CopiarAtributos(AOrigen, ADestino: TDataSet);
+    procedure CopiarIvaOrigen(AOrigen, ADestino: TDataSet;
+      APorcentaje: Currency);
+    procedure AplicarOrigenALineaDevolucion(AOrigen, ADestino: TDataSet;
+      const ASerie, ANumero: string);
     procedure CopiarCampoAtributo(AOrigen, ADestino: TDataSet;
       const ANombre: string);
     // Devuelve el líquido de la factura de origen.
@@ -56,6 +60,8 @@ type
     procedure CargarDevolucion(
       const ASerie, ANumero: string;
       ACabecera, ALineas: TDataSet);
+    procedure AplicarOrigenALineasDevolucion(
+      const ASerie, ANumero: string; ALineas: TDataSet);
     function Cargar(
       const ASerie, ANumero: string;
       ATipo: TTipoRectificativaCaja;
@@ -80,7 +86,7 @@ implementation
 uses
   inLibFormatoDocumento, inLibFormatoDocumentoLecturasIntf,
   System.SysUtils, System.StrUtils, inLibMsgCaja, inLibErroresBBDD,
-  inLibMsgReparaciones;
+  inLibMsgReparaciones, inLibFacturas, inLibCajaVentaOperacion;
 
 const
   TIPO_FACTURA_COMPLETA_RECTIFICACION = 'NORMAL';
@@ -284,8 +290,136 @@ begin
   Result := Result - dAplicado;
 end;
 
+function PorcentajeIvaOrigen(AOrigen, ACabecera: TDataSet): Currency;
+const
+  PorTipo: array[TTipoIVA] of string =
+    (fporivan, fporivar, fporivas, fporivae);
+var
+  Campo: TField;
+  Tipo: Integer;
+begin
+  Campo := AOrigen.FindField(fporiva);
+  if ((Campo = nil) or Campo.IsNull) and Assigned(ACabecera) then
+  begin
+    // Los tickets antiguos pueden tener el tipo solo en la cabecera.
+    Tipo := IndexStr(AOrigen.FieldByName(ftipiva).AsString,
+      ['N', 'R', 'S', 'E']);
+    if Tipo >= 0 then
+      Campo := ACabecera.FindField(PorTipo[TTipoIVA(Tipo)]);
+  end;
+  if (Campo = nil) or Campo.IsNull then
+    raise EValidacionBBDD.CreateFmt(SErrorDevolucionSinIvaOrigenCaja,
+      [AOrigen.FieldByName(fdesart).AsString]);
+  Result := Campo.AsCurrency;
+end;
+
+procedure TServicioRectificacionCaja.CopiarIvaOrigen(
+  AOrigen, ADestino: TDataSet; APorcentaje: Currency);
+var
+  CampoDestino: TField;
+begin
+  CampoDestino := ADestino.FindField(CAMPO_PORCENTAJE_IVA_ORIGEN);
+  if Assigned(CampoDestino) then
+  begin
+    CampoDestino.AsCurrency := APorcentaje;
+    ADestino.FieldByName(fporiva).AsCurrency := APorcentaje;
+    ADestino.FieldByName(CAMPO_TIPO_IVA_ORIGEN).AsString :=
+      AOrigen.FieldByName(ftipiva).AsString;
+    ADestino.FieldByName(CAMPO_SKU_IVA_ORIGEN).AsString :=
+      AOrigen.FieldByName('CODIGO_UNIDAD_FACLIN').AsString;
+  end;
+end;
+
+procedure TServicioRectificacionCaja.AplicarOrigenALineaDevolucion(
+  AOrigen, ADestino: TDataSet; const ASerie, ANumero: string);
+var
+  Sku, Lote, LineaOrigen, Campo: string;
+  MarcaOrigen: TBookmark;
+  Ambigua: Boolean;
+  ConsultaCabecera: IResultadoConsultaCaja;
+  CabeceraOrigen: TDataSet;
+  Porcentaje: Currency;
+begin
+  Sku := ADestino.FieldByName('CODIGO_UNIDAD_FACLIN').AsString;
+  Lote := Trim(ADestino.FieldByName('LOTE_FACLIN').AsString);
+  LineaOrigen := ADestino.FieldByName(CAMPO_LINEA_ORIGEN_DEVOLUCION).AsString;
+  Ambigua := False;
+  MarcaOrigen := nil;
+  AOrigen.First;
+  while not AOrigen.Eof and not Ambigua do
+  begin
+    if SameText(AOrigen.FieldByName('CODIGO_UNIDAD_FACLIN').AsString, Sku) and
+       (AOrigen.FieldByName(fcant).AsFloat > 0) and
+       ((LineaOrigen = '') or
+        SameText(AOrigen.FieldByName(fnrolin).AsString, LineaOrigen)) and
+       ((Lote = '') or
+        SameText(Trim(AOrigen.FieldByName('LOTE_FACLIN').AsString), Lote)) then
+    begin
+      if MarcaOrigen <> nil then
+        Ambigua := True
+      else
+        MarcaOrigen := AOrigen.Bookmark;
+    end;
+    AOrigen.Next;
+  end;
+  if (MarcaOrigen = nil) or Ambigua then
+    raise EValidacionBBDD.CreateFmt(SErrorDevolucionSinLineaIvaOrigenCaja,
+      [ADestino.FieldByName(fdesart).AsString]);
+
+  AOrigen.Bookmark := MarcaOrigen;
+  CabeceraOrigen := nil;
+  if AOrigen.FieldByName(fporiva).IsNull then
+  begin
+    ConsultaCabecera := FRepositorio.ConsultarCabeceraFactura(ASerie, ANumero);
+    CabeceraOrigen := ConsultaCabecera.DataSet;
+  end;
+  Porcentaje := PorcentajeIvaOrigen(AOrigen, CabeceraOrigen);
+  ADestino.Edit;
+  for Campo in TArray<string>.Create(ftipiva, fimpcl, fpreciosal,
+    fpordto, fdto, fpreciva, fpresiva) do
+    ADestino.FieldByName(Campo).Value := AOrigen.FieldByName(Campo).Value;
+  CopiarIvaOrigen(AOrigen, ADestino, Porcentaje);
+  ADestino.Post;
+end;
+
+procedure TServicioRectificacionCaja.AplicarOrigenALineasDevolucion(
+  const ASerie, ANumero: string; ALineas: TDataSet);
+var
+  Consulta: IResultadoConsultaCaja;
+  Marca: TBookmark;
+begin
+  if (ASerie <> '') and (ANumero <> '') then
+  begin
+    ALineas.CheckBrowseMode;
+    Marca := ALineas.Bookmark;
+    ALineas.DisableControls;
+    try
+      ALineas.First;
+      while not ALineas.Eof do
+      begin
+        if EsLineaDevolucionVentaCaja(ALineas) and
+           (ALineas.FieldByName(CAMPO_PORCENTAJE_IVA_ORIGEN).IsNull or
+            not SameText(
+              ALineas.FieldByName(CAMPO_SKU_IVA_ORIGEN).AsString,
+              ALineas.FieldByName('CODIGO_UNIDAD_FACLIN').AsString)) then
+        begin
+          if not Assigned(Consulta) then
+            Consulta := FRepositorio.ConsultarLineasFactura(ASerie, ANumero);
+          AplicarOrigenALineaDevolucion(Consulta.DataSet, ALineas,
+            ASerie, ANumero);
+        end;
+        ALineas.Next;
+      end;
+    finally
+      if ALineas.BookmarkValid(Marca) then
+        ALineas.Bookmark := Marca;
+      ALineas.EnableControls;
+    end;
+  end;
+end;
+
 procedure TServicioRectificacionCaja.CopiarLinea(
-  AOrigen, ADestino: TDataSet;
+  AOrigen, ACabeceraOrigen, ADestino: TDataSet;
   ASigno, ACantidad: Double; AImportePendiente: Currency);
 var
   Indice: Integer;
@@ -293,8 +427,11 @@ var
   CampoDestino: TField;
   rProporcion: Double;
   sImporte: string;
-  dPrecioConIva: Currency;
+  dPrecioConIva, dPorcentaje: Currency;
 begin
+  dPorcentaje := 0;
+  if (ASigno < 0) and (ACantidad > 0) then
+    dPorcentaje := PorcentajeIvaOrigen(AOrigen, ACabeceraOrigen);
   rProporcion := 1;
   if AOrigen.FieldByName('CANTIDAD_FACLIN').AsFloat <> 0 then
     rProporcion := ACantidad /
@@ -338,6 +475,8 @@ begin
       AOrigen.FieldByName('LINEA_FACLIN').AsString;
     ADestino.FieldByName(CAMPO_MAXIMO_DEVOLUCION).AsFloat := ACantidad;
   end;
+  if (ASigno < 0) and (ACantidad > 0) then
+    CopiarIvaOrigen(AOrigen, ADestino, dPorcentaje);
   for sImporte in TArray<string>.Create(
     'TOTAL_FACLIN', 'TOTAL_FAC_SIVA_FACLIN') do
   begin
@@ -358,15 +497,14 @@ begin
     ADestino.FieldByName('PRECIO_VENTA_CIVA_ARTICULO_FACLIN').AsCurrency :=
       dPrecioConIva;
     ADestino.FieldByName('PRECIO_VENTA_SIVA_ARTICULO_FACLIN').AsCurrency :=
-      dPrecioConIva / (1 +
-        AOrigen.FieldByName('PORCENTAJE_IVA_FACLIN').AsCurrency / 100);
+      dPrecioConIva / (1 + dPorcentaje / 100);
     ADestino.FieldByName('TOTAL_FACLIN').AsCurrency := -AImportePendiente;
   end;
   ADestino.Post;
 end;
 
 procedure TServicioRectificacionCaja.CopiarLineas(
-  AOrigen, ADestino, ACabecera: TDataSet;
+  AOrigen, ACabeceraOrigen, ADestino, ACabecera: TDataSet;
   ASigno: Double);
 var
   oDevuelto: TDictionary<string, Double>;
@@ -399,7 +537,8 @@ begin
       end;
       if (not bDescuenta) or (rCantidad > 0) then
       begin
-        CopiarLinea(AOrigen, ADestino, ASigno, rCantidad, dImporte);
+        CopiarLinea(AOrigen, ACabeceraOrigen, ADestino, ASigno, rCantidad,
+          dImporte);
         NumeroLinea := StrToIntDef(
           AOrigen.FieldByName('LINEA_FACLIN').AsString, 0);
         if NumeroLinea > UltimaLinea then
@@ -553,6 +692,7 @@ begin
       'TOTAL_LIQUIDO_FAC').AsCurrency;
   CopiarLineas(
     ConsultaLineas.DataSet,
+    ConsultaCabecera.DataSet,
     ALineas, ACabecera,
     ASigno);
 end;

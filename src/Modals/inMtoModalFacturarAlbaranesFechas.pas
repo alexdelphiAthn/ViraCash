@@ -67,7 +67,8 @@ type
   private
     FRepositorio: IRepositorioFacturacionAlbaranesFechas;
     FAlbaranes: TAlbaranesFacturacionFechas;
-    procedure CargarGrid;
+    procedure ActualizarAlbaranes(ASeleccion: TStrings = nil);
+    procedure CargarGrid(ASeleccion: TStrings);
     function SolicitarOpcionesFacturas(AFechaMaxima: TDateTime;
       out AOpciones: TOpcionesDocumento): Boolean;
   public
@@ -111,20 +112,22 @@ begin
   Screen.Cursor := crHourGlass;
   try
     lblEstado.Caption := SCaptionBuscandoAlbaranes;
-    Application.ProcessMessages;
-    FAlbaranes := FRepositorio.Buscar(
-      edtSerie.Text,
-      dteDesde.Date,
-      dteHasta.Date);
-    CargarGrid;
-    lblEstado.Caption := Format(SCaptionAlbaranesEncontrados,
-                                [tvAlbaranes.DataController.RecordCount]);
+    lblEstado.Update;
+    ActualizarAlbaranes;
   finally
     Screen.Cursor := crDefault;
   end;
 end;
 
-procedure TfrmModalFacturarAlbaranesFechas.CargarGrid;
+procedure TfrmModalFacturarAlbaranesFechas.ActualizarAlbaranes(
+  ASeleccion: TStrings);
+begin
+  FAlbaranes := FRepositorio.Buscar(edtSerie.Text, dteDesde.Date, dteHasta.Date);
+  CargarGrid(ASeleccion);
+  lblEstado.Caption := Format(SCaptionAlbaranesEncontrados, [Length(FAlbaranes)]);
+end;
+
+procedure TfrmModalFacturarAlbaranesFechas.CargarGrid(ASeleccion: TStrings);
 var
   i: Integer;
 begin
@@ -132,7 +135,9 @@ begin
   tvAlbaranes.DataController.RecordCount := Length(FAlbaranes);
   for i := 0 to High(FAlbaranes) do
   begin
-    tvAlbaranes.DataController.Values[i, colSel.Index]         := True;
+    tvAlbaranes.DataController.Values[i, colSel.Index] :=
+      (ASeleccion = nil) or
+      (ASeleccion.IndexOf(FAlbaranes[i].Serie + '|' + FAlbaranes[i].Numero) >= 0);
     tvAlbaranes.DataController.Values[i, colNumero.Index]      :=
       FAlbaranes[i].Numero;
     tvAlbaranes.DataController.Values[i, colSerie.Index]       :=
@@ -190,7 +195,9 @@ end;
 
 procedure TfrmModalFacturarAlbaranesFechas.btnFacturarClick(Sender: TObject);
 var
-  i, generadas: Integer;
+  i: Integer;
+  Facturas: TArray<string>;
+  Aviso: string;
   dFechaMaxima: TDateTime;
   lst: TStringList;
   sNumAlb, sSerAlb: string;
@@ -227,13 +234,23 @@ begin
         try
           lblEstado.Caption := Format(
             SCaptionCreandoBorradoresAlbaranes, [lst.Count]);
-          Application.ProcessMessages;
-          generadas := dmmAlbaranes.FacturarAlbaranesLista(lst,
-            chkAgruparPorCliente.Checked, oOpciones);
-          lblEstado.Caption := Format(SCaptionGeneradosBorradores,
-            [generadas]);
-          ShowMessageFmt_fza(SInfoBorradoresGenerados, [generadas]);
-          btnBuscarClick(nil);
+          lblEstado.Update;
+          Aviso := '';
+          try
+            Facturas := dmmAlbaranes.FacturarAlbaranesLista(lst,
+              chkAgruparPorCliente.Checked, oOpciones);
+          except
+            on E: EAlbaranNoDisponibleFacturacion do
+              Aviso := E.Message + sLineBreak + SInfoLoteAlbaranesSinBorradores;
+          end;
+          ActualizarAlbaranes(lst);
+          Screen.Cursor := crDefault;
+          if Aviso <> '' then
+            MessageDlg_fza(Self, Aviso, mtWarning, [mbOK], 0)
+          else
+            ShowMessage_fza(Self, Format(SInfoBorradoresGenerados,
+              [Length(Facturas)]) + sLineBreak +
+              string.Join(sLineBreak, Facturas));
         finally
           Screen.Cursor := crDefault;
         end;

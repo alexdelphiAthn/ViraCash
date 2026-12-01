@@ -17,7 +17,7 @@ interface
 
 uses
   Winapi.Messages, System.Classes, Vcl.Forms, inLibCajaTipos, inLibPermisosIntf,
-  inLibCajaSubsanacionIntf;
+  inLibCajaSubsanacionIntf, inLibContextoSesionIntf;
 
 const
   WM_RESTAURAR_MENU_CAJA = WM_APP + 108;
@@ -60,6 +60,7 @@ type
 
   IContextoOperacionCaja = interface
     ['{FAC6FB26-8C4A-46E5-AB08-872C8E5733A5}']
+    function UbicacionOperacionCaja: TUbicacionSesion;
     function PerteneceCaja(const AEmpresa, AAlmacen,
       ACaja: string): Boolean;
   end;

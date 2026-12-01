@@ -36,6 +36,16 @@ type
     FechaFactura: TDateTime;
   end;
 
+  TRespaldoDatosVentaCaja = record
+  private
+    FCabecera: OleVariant;
+    FLineas: OleVariant;
+    FPosicionLinea: Integer;
+  public
+    procedure Capturar(ACabecera, ALineas: TCustomClientDataSet);
+    procedure Restaurar(ACabecera, ALineas: TCustomClientDataSet);
+  end;
+
   TResultadoPreparacionArticuloVenta = record
     Preparado: Boolean;
     MotivoRechazo: string;
@@ -368,6 +378,36 @@ begin
       ALineas.Cancel
     else
       ALineas.Post;
+  end;
+end;
+
+procedure TRespaldoDatosVentaCaja.Capturar(
+  ACabecera, ALineas: TCustomClientDataSet);
+begin
+  ALineas.CheckBrowseMode;
+  FLineas := ALineas.Data;
+  FPosicionLinea := ALineas.RecNo;
+  FCabecera := ACabecera.Data;
+end;
+
+procedure TRespaldoDatosVentaCaja.Restaurar(
+  ACabecera, ALineas: TCustomClientDataSet);
+begin
+  // El paquete conserva el ticket aunque se haya invalidado el historial
+  // de MIDAS durante el cobro. Se publican juntos cabecera y líneas.
+  ACabecera.DisableControls;
+  ALineas.DisableControls;
+  try
+    ALineas.Cancel;
+    ACabecera.Cancel;
+    ACabecera.Data := FCabecera;
+    ALineas.Data := FLineas;
+    if FPosicionLinea > 0 then
+      ALineas.RecNo := FPosicionLinea;
+    Self := Default(TRespaldoDatosVentaCaja);
+  finally
+    ALineas.EnableControls;
+    ACabecera.EnableControls;
   end;
 end;
 

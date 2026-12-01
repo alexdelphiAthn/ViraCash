@@ -1,4 +1,4 @@
-<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+﻿<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
     <PropertyGroup>
         <ProjectGuid>{5372F570-A327-4800-98DB-9E38B75C697D}</ProjectGuid>
         <ProjectVersion>20.5</ProjectVersion>
@@ -12,6 +12,9 @@
         <ProjectName Condition="'$(ProjectName)'==''">vcash</ProjectName>
     </PropertyGroup>
     <Import Project="$(MSBuildProjectDirectory)\eng\ViraCash.Dependencias.props"/>
+    <PropertyGroup>
+        <DCC_UnitSearchPath>$(ViraCashTmsUnits);$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
+    </PropertyGroup>
     <PropertyGroup Condition="'$(Config)'=='Base' or '$(Base)'!=''">
         <Base>true</Base>
     </PropertyGroup>
@@ -178,25 +181,6 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <UWP_DelphiLogo150>icon-verde-128.png</UWP_DelphiLogo150>
         <DCC_MapFile>3</DCC_MapFile>
     </PropertyGroup>
-    <PropertyGroup>
-        <DCC_UnitSearchPath>$(ViraCashTmsUnits);$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
-    </PropertyGroup>
-    <ItemGroup>
-        <FuenteLlamadas Include="src\Forms\Consultoria\*.rc;src\Forms\Consultoria\*.ssproj;src\Forms\Consultoria\**\*.psc;src\Forms\Consultoria\**\*.sfm"/>
-    </ItemGroup>
-    <Target Name="CompilarPlantillaLlamadas" BeforeTargets="_PasCoreCompile"
-        Inputs="@(FuenteLlamadas)"
-        Outputs="$(MSBuildProjectDirectory)\src\Forms\Consultoria\Llamadas.res">
-        <Exec WorkingDirectory="$(MSBuildProjectDirectory)\src\Forms\Consultoria" Command="&quot;$(BDS)\bin\brcc32.exe&quot; -foLlamadas.res Llamadas.rc"/>
-    </Target>
-    <ItemGroup>
-        <FuenteConsultoria Include="src\Forms\Consultoria\Plantilla\*.rc;src\Forms\Consultoria\Plantilla\Paleta\*.bmp;src\Forms\Consultoria\Plantilla\*.ssproj;src\Forms\Consultoria\Plantilla\*.psc;src\Forms\Consultoria\Plantilla\*.sfm;src\Forms\Consultoria\Plantilla\*.json"/>
-    </ItemGroup>
-    <Target Name="CompilarPlantillaConsultoria" BeforeTargets="_PasCoreCompile"
-        Inputs="@(FuenteConsultoria)"
-        Outputs="$(MSBuildProjectDirectory)\src\Forms\Consultoria\Plantilla\Plantilla.res">
-        <Exec WorkingDirectory="$(MSBuildProjectDirectory)\src\Forms\Consultoria\Plantilla" Command="&quot;$(BDS)\bin\brcc32.exe&quot; -foPlantilla.res Plantilla.rc"/>
-    </Target>
     <ItemGroup>
         <DelphiCompile Include="$(MainSource)">
             <MainSource>MainSource</MainSource>
@@ -494,6 +478,7 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <DCCReference Include="src\Forms\inMtoIdiomasProyecto.pas"/>
         <DCCReference Include="src\Lib\inLibTextosProyecto.pas"/>
         <DCCReference Include="src\Lib\inLibIdiomaConsultoria.pas"/>
+        <DCCReference Include="src\Lib\inLibAyudaConsultoria.pas"/>
         <DCCReference Include="src\Forms\inMtoLlamadasAccionesVcl.pas"/>
         <DCCReference Include="src\Forms\inMtoVistaLlamadas.pas"/>
         <DCCReference Include="src\DataModules\UniDataPaginasExtension.pas"/>
@@ -501,6 +486,9 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <DCCReference Include="src\DataModules\UniDataMtoConsultoria.pas"/>
         <DCCReference Include="src\Lib\inLibFichaConsultoria.pas"/>
         <DCCReference Include="src\Modals\inMtoModalArticulosPromocion.pas"/>
+        <DCCReference Include="src\Lib\inLibCarnetCliente.pas"/>
+        <DCCReference Include="src\Caja\DataModules\Modelos\UniDataCarnetCliente.pas"/>
+        <DCCReference Include="src\Modals\inMtoModalCarnetCliente.pas"/>
         <DCCReference Include="src\Lib\inLibPromocionConsultoria.pas"/>
         <DCCReference Include="src\Caja\DataModules\Modelos\UniDataPromocionConsultoriaTpv.pas"/>
         <DCCReference Include="src\Forms\inMtoSelectorConsultoria.pas"/>
@@ -599,7 +587,8 @@ $(PreBuildEvent)]]></PreBuildEvent>
             <Form>frmMtoUsuarios</Form>
         </DCCReference>
         <DCCReference Include="src\Forms\inMtoUsuariosPerfiles.pas">
-            <Form>frmMtoUsuariosPerfiles</Form>
+            <Form>frmM,
+  inMtoPermisos in &apos;src\Forms\inMtoPermisos.pas&apos; {frmMtoPermisos</Form>
         </DCCReference>
         <DCCReference Include="src\Forms\inMtoPermisos.pas">
             <Form>frmMtoPermisos</Form>
@@ -613,12 +602,8 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <DCCReference Include="src\Modals\inMtoModalFacRec.pas">
             <Form>frmGenFacRec</Form>
         </DCCReference>
-        <DCCReference Include="src\Modals\inMtoModalResolverIncidenciaVerifactu.pas">
-            <Form>frmModalResolverIncidenciaVerifactu</Form>
-        </DCCReference>
-        <DCCReference Include="src\Modals\inMtoModalGenFilter.pas">
-            <Form>frmModalGenFilter</Form>
-        </DCCReference>
+        <DCCReference Include="src\Modals\inMtoModalResolverIncidenciaVerifactu.pas"/>
+        <DCCReference Include="src\Modals\inMtoModalGenFilter.pas"/>
         <DCCReference Include="src\Modals\inMtoModalGenImp.pas">
             <Form>frmPrint</Form>
         </DCCReference>
@@ -717,12 +702,10 @@ $(PreBuildEvent)]]></PreBuildEvent>
         </DCCReference>
         <DCCReference Include="src\Modals\inMtoModalEtiqAlb.pas">
             <Form>frmPrintEtiqArt</Form>
-            <FormType>TfrmPrintEtiqAlb</FormType>
             <DesignClass>TfrmPrintEtiqAlb</DesignClass>
         </DCCReference>
         <DCCReference Include="src\Modals\inMtoModalEtiqPed.pas">
             <Form>frmPrintEtiqArt</Form>
-            <FormType>TfrmPrintEtiqPed</FormType>
             <DesignClass>TfrmPrintEtiqPed</DesignClass>
         </DCCReference>
         <DCCReference Include="src\Modals\inMtoModalImpDevCompra.pas">
@@ -733,7 +716,6 @@ $(PreBuildEvent)]]></PreBuildEvent>
         </DCCReference>
         <DCCReference Include="src\Modals\inMtoModalEtiqDev.pas">
             <Form>frmPrintEtiqArt</Form>
-            <FormType>TfrmPrintEtiqDev</FormType>
             <DesignClass>TfrmPrintEtiqDev</DesignClass>
         </DCCReference>
         <DCCReference Include="src\Modals\inMtoModalDistribuidor.pas">
@@ -1132,8 +1114,8 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <DCCReference Include="src\Caja\Forms\Cobros\inMtoCajaSeleccionVale.pas">
             <Form>frmMtoCajaSeleccionVale</Form>
         </DCCReference>
-        <DCCReference Include="src\Caja\Forms\Configuracion\inMtoEditorTicketTexto.pas"/>
         <DCCReference Include="src\Caja\Forms\Configuracion\inMtoInformesPersonalizadosTickets.pas"/>
+        <DCCReference Include="src\Caja\Forms\Configuracion\inMtoEditorTicketTexto.pas"/>
         <DCCReference Include="src\Caja\Forms\Configuracion\inMtoCajaParam.pas">
             <Form>frmMtoCajaParam</Form>
         </DCCReference>
@@ -1386,9 +1368,7 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <DCCReference Include="src\Lib\inLibEntradaAlbaranVentaPersistenciaIntf.pas"/>
         <DCCReference Include="src\DataModules\UniDataEntradaAlbaranVentaRepositorio.pas"/>
         <DCCReference Include="src\Lib\inLibClientesPersistenciaIntf.pas"/>
-        <DCCReference Include="src\Modals\inMtoModalAltaRapidaCliente.pas">
-            <Form>frmModalAltaRapidaCliente</Form>
-        </DCCReference>
+        <DCCReference Include="src\Modals\inMtoModalAltaRapidaCliente.pas"/>
         <DCCReference Include="src\DataModules\UniDataClientesAltaRapida.pas"/>
         <DCCReference Include="src\Lib\inLibClientesAltaRapida.pas"/>
         <DCCReference Include="src\DataModules\UniDataClientesRepositorio.pas"/>
@@ -2224,12 +2204,8 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <DCCReference Include="src\Lib\inLibMeteorologiaCajaTarea.pas"/>
         <DCCReference Include="src\Lib\inLibMeteorologiaCajaVcl.pas"/>
         <DCCReference Include="src\DataModules\UniDataMeteorologiaCaja.pas"/>
-        <DCCReference Include="src\Modals\inMtoModalMeteorologiaCaja.pas">
-            <Form>frmModalMeteorologiaCaja</Form>
-        </DCCReference>
-        <DCCReference Include="src\Modals\inMtoModalObservacionesCaja.pas">
-            <Form>frmModalObservacionesCaja</Form>
-        </DCCReference>
+        <DCCReference Include="src\Modals\inMtoModalMeteorologiaCaja.pas"/>
+        <DCCReference Include="src\Modals\inMtoModalObservacionesCaja.pas"/>
         <DCCReference Include="src\Lib\inLibDistribucionTiendasIntf.pas"/>
         <DCCReference Include="src\Lib\inLibDistribucionTiendas.pas"/>
         <DCCReference Include="src\Lib\inLibMsgDistribucionTiendas.pas"/>
@@ -2237,9 +2213,7 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <DCCReference Include="src\DataModules\UniDataDistribucionTiendasRepositorio.pas"/>
         <DCCReference Include="src\Caja\DataModules\Traspasos\UniDataPropuestasTraspasoConfirmador.pas"/>
         <DCCReference Include="src\Lib\inLibInformePropuestasTraspaso.pas"/>
-        <DCCReference Include="src\Modals\inMtoModalImpHojaRutaTransito.pas">
-            <Form>frmPrintHojaRutaTransito</Form>
-        </DCCReference>
+        <DCCReference Include="src\Modals\inMtoModalImpHojaRutaTransito.pas"/>
         <DCCReference Include="src\Modals\inMtoModalImpPropuestasTraspaso.pas">
             <Form>frmPrintPropuestasTraspaso</Form>
         </DCCReference>
@@ -2345,6 +2319,8 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <DCCReference Include="src\Lib\inLibRecuentoSkuNormalizacion.pas"/>
         <DCCReference Include="src\DataModules\UniDataResolutorSkuRecuento.pas"/>
         <DCCReference Include="src\Caja\Lib\Traspasos\inLibTraspasoRecuentoApp.pas"/>
+        <FuenteLlamadas Include="src\Forms\Consultoria\*.rc;src\Forms\Consultoria\*.ssproj;src\Forms\Consultoria\**\*.psc;src\Forms\Consultoria\**\*.sfm"/>
+        <FuenteConsultoria Include="src\Forms\Consultoria\Plantilla\*.rc;src\Forms\Consultoria\Plantilla\Paleta\*.bmp;src\Forms\Consultoria\Plantilla\*.ssproj;src\Forms\Consultoria\Plantilla\*.psc;src\Forms\Consultoria\Plantilla\*.sfm;src\Forms\Consultoria\Plantilla\*.json"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>
@@ -2357,6 +2333,14 @@ $(PreBuildEvent)]]></PreBuildEvent>
             <CfgParent>Base</CfgParent>
         </BuildConfiguration>
     </ItemGroup>
+    <Target Name="CompilarPlantillaLlamadas" BeforeTargets="_PasCoreCompile" Inputs="@(FuenteLlamadas)" Outputs="$(MSBuildProjectDirectory)\src\Forms\Consultoria\Llamadas.res">
+        <Exec WorkingDirectory="$(MSBuildProjectDirectory)\src\Forms\Consultoria" Command="&quot;$(BDS)\bin\brcc32.exe&quot; -foLlamadas.res Llamadas.rc"/>
+    </Target>
+    <ItemGroup>        </ItemGroup>
+    <Target Name="CompilarPlantillaConsultoria" BeforeTargets="_PasCoreCompile" Inputs="@(FuenteConsultoria)" Outputs="$(MSBuildProjectDirectory)\src\Forms\Consultoria\Plantilla\Plantilla.res">
+        <Exec WorkingDirectory="$(MSBuildProjectDirectory)\src\Forms\Consultoria\Plantilla" Command="&quot;$(BDS)\bin\brcc32.exe&quot; -foPlantilla.res Plantilla.rc"/>
+    </Target>
+    <ItemGroup>        </ItemGroup>
     <ProjectExtensions>
         <Borland.Personality>Delphi.Personality.12</Borland.Personality>
         <Borland.ProjectType>Application</Borland.ProjectType>
@@ -3364,6 +3348,9 @@ $(PreBuildEvent)]]></PreBuildEvent>
     <Import Project="$(MSBuildProjectName).deployproj" Condition="Exists('$(MSBuildProjectName).deployproj')"/>
     <Target Name="CompilarMarcaViraCash" BeforeTargets="_PasCoreCompile" Inputs="$(MSBuildProjectDirectory)\fondo.rc;$(MSBuildProjectDirectory)\fondo_viracash.png;$(MSBuildProjectDirectory)\fondo_viracash_oscuro.png" Outputs="$(MSBuildProjectDirectory)\fondo.res">
         <Exec WorkingDirectory="$(MSBuildProjectDirectory)" Command="&quot;$(BDS)\bin\brcc32.exe&quot; -fofondo.res fondo.rc"/>
+    </Target>
+    <Target Name="CopiarAyudaConsultoria" AfterTargets="CoreBuild">
+        <Copy SourceFiles="$(MSBuildProjectDirectory)\doc\ayuda-consultoria\Consultoria.chm" DestinationFolder="$(DCC_ExeOutput)" SkipUnchangedFiles="true"/>
     </Target>
     <Target Name="CopiarLicenciaWebView2" AfterTargets="CoreBuild">
         <PropertyGroup>

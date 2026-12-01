@@ -1,0 +1,141 @@
+﻿<!doctype html>
+<html lang="zh">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>编程帮助 · ViraCash</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<p class="idiomas"><a href="es.htm">Español</a> · <a href="ca.htm">Català</a> · <a href="en.htm">English</a> · <strong>简体中文</strong></p>
+<h1>编程帮助 · ViraCash</h1>
+<ul class="temas">
+<li><a href="#promociones">收银促销</a></li>
+<li><a href="#ejemplos">促销示例</a></li>
+<li><a href="#registro">表单记录</a></li>
+<li><a href="#selectores">选择器</a></li>
+<li><a href="#idiomas">项目语言</a></li>
+</ul>
+<h2 id="promociones">收银促销</h2>
+<p>项目 → 编写收银促销…</p>
+<p>创建或选择无数据源的功能。此选项会打开 PromocionTPV 单元。</p>
+<p>项目 → 为促销分配商品…</p>
+<p>选择规则适用的商品。如果规则发放优惠券，请勾选“发放下次购买时使用的优惠券”。</p>
+<p>项目 → 发布项目…</p>
+<p>保存草稿并发布项目。已发布的规则会在收银系统中应用于当前小票。</p>
+<pre><code>Promocion.Parejas(Porcentaje: Currency; Articulos: string;
+  MasCaro: Boolean)</code></pre>
+<p>每满两件优惠一件。True 选择价格较高的商品，False 选择价格较低的商品。</p>
+<pre><code>Promocion.Grupos(UnidadesGrupo, UnidadesBonificadas: Integer;
+  Porcentaje: Currency; Articulos: string; MasCaro: Boolean)</code></pre>
+<p>按价格分组，并对每个完整组中的指定件数打折。Articulos 接受以逗号分隔的商品代码。空字符串表示使用设计器中的选品。折扣百分比须大于 0 且不超过 100。</p>
+<pre><code>Promocion.Descontar(Indice: Integer; Unidades, Porcentaje: Currency)</code></pre>
+<p>对符合条件的明细行中的指定件数打折。100 表示这些商品免费。</p>
+<pre><code>Promocion.EmitirVales(Familia: string; Cantidad: Integer)
+Promocion.EmitirValesArticulos(Articulos: string; Cantidad: Integer)</code></pre>
+<p>发放指定数量的优惠券。每张券可兑换指定商品类别或商品列表中的一件商品。使用类别代码或以逗号分隔的商品代码。脚本负责判断何时发券。</p>
+<pre><code>Promocion.NumeroLineas: Integer
+Promocion.EsElegible(Indice: Integer): Boolean
+Promocion.Articulo(Indice: Integer): string
+Promocion.Familia(Indice: Integer): string
+Promocion.Cantidad(Indice: Integer): Currency
+Promocion.Precio(Indice: Integer): Currency</code></pre>
+<p>索引从 1 到 NumeroLineas。Precio 是含税单价。EsElegible 检查选品范围和明细行。</p>
+<pre><code>Promocion.Empresa, Promocion.Almacen: string
+Promocion.Fecha: TDateTime
+Promocion.EsVale: Boolean</code></pre>
+<p>销售上下文和促销模式。</p>
+<h2 id="ejemplos">促销示例</h2>
+<p>将完整示例复制到 PromocionTPV，并替换为数据库中的类别和商品代码。</p>
+<h3>符合条件的商品每两件有一件享 70% 折扣</h3>
+<pre><code>begin
+  Promocion.Parejas(70, &#x27;&#x27;, True);
+end.</code></pre>
+<p>将 True 改为 False，即可对较便宜的商品打折。</p>
+<h3>买四付三，最便宜的一件免费</h3>
+<pre><code>begin
+  Promocion.Grupos(4, 1, 100, &#x27;&#x27;, False);
+end.</code></pre>
+<h3>同一张小票购买三件 A，赠送一件 B</h3>
+<p>将两个类别都加入选品。本例每张小票只赠送一件 B，并选择价格最高的一件。</p>
+<pre><code>var
+  I, UnidadesA, Regalo: Integer;
+  MayorPrecio: Currency;
+begin
+  UnidadesA := 0;
+  Regalo := 0;
+  MayorPrecio := 0;
+  for I := 1 to Promocion.NumeroLineas do
+    if Promocion.EsElegible(I) then
+    begin
+      if Promocion.Familia(I) = &#x27;A&#x27; then
+        UnidadesA := UnidadesA + Trunc(Promocion.Cantidad(I));
+      if (Promocion.Familia(I) = &#x27;B&#x27;) and
+         (Promocion.Cantidad(I) &gt;= 1) and
+         (Promocion.Precio(I) &gt; MayorPrecio) then
+      begin
+        Regalo := I;
+        MayorPrecio := Promocion.Precio(I);
+      end;
+    end;
+  if (UnidadesA &gt;= 3) and (Regalo &gt; 0) then
+    Promocion.Descontar(Regalo, 1, 100);
+end.</code></pre>
+<h3>每买三件 A，获得一张 B 类商品兑换券</h3>
+<p>启用优惠券模式，选择计入购买条件的商品。每满三件发放一张券。</p>
+<pre><code>var
+  I, UnidadesA, Vales: Integer;
+begin
+  UnidadesA := 0;
+  for I := 1 to Promocion.NumeroLineas do
+    if Promocion.EsElegible(I) and (Promocion.Familia(I) = &#x27;A&#x27;) then
+      UnidadesA := UnidadesA + Trunc(Promocion.Cantidad(I));
+  Vales := UnidadesA div 3;
+  if Vales &gt; 0 then
+    Promocion.EmitirVales(&#x27;B&#x27;, Vales);
+end.</code></pre>
+<p>若只允许兑换指定商品，请将上面的调用替换为以下语句。</p>
+<pre><code>    Promocion.EmitirValesArticulos(&#x27;B15,B45&#x27;, Vales);</code></pre>
+<p>兑换时打开结账 → 促销券…，输入收银系统生成的代码。</p>
+<h2 id="registro">表单记录</h2>
+<p>在项目 → 数据和发布… → 项目和单元中，设置保存前单元，并在其中编写验证代码。Registro 代表正在编辑的记录。</p>
+<pre><code>Registro.TieneCampo(Nombre: string): Boolean
+Registro.Campo(Nombre: string): Variant
+Registro.Texto(Nombre: string): string
+Registro.Asignar(Nombre: string; Valor: Variant)</code></pre>
+<p>Nombre 是字段名。Campo 保留数据类型，Texto 返回去掉首尾空格的文本。Asignar 修改正在编辑的字段值。</p>
+<p>在 AntesGuardar 中给 Error 赋值错误消息会阻止保存。</p>
+<pre><code>begin
+  if Registro.TieneCampo(&#x27;motivo&#x27;) then
+    if Registro.Texto(&#x27;motivo&#x27;) = &#x27;&#x27; then
+      Error := &#x27;Indica el motivo de la llamada.&#x27;;
+end.</code></pre>
+<h3>打开项目界面</h3>
+<p>在项目 → 数据和发布… → 项目和单元中，设置入口单元。在该单元中，Consultoria.Mostrar 会打开传入的表单。请使用项目的表单单元，本例为 Lista。</p>
+<pre><code>Consultoria.Mostrar(Ventana: TObject)</code></pre>
+<pre><code>uses Forms, Lista;
+
+begin
+  Consultoria.Mostrar(TLista.Create(Propietario));
+end.</code></pre>
+<h2 id="selectores">选择器</h2>
+<p>在项目 → 数据和发布… → 项目和单元中设置选择器单元，并在其中声明选择器。</p>
+<pre><code>Consultoria.TieneCampo(Nombre: string): Boolean
+Consultoria.Selector(Campo, Etiqueta, Origen, Clave, Texto,
+  Filtro, Valor: string)</code></pre>
+<p>Campo 保存键值。Etiqueta 是标签。Origen 是表或视图。Clave 和 Texto 分别是用于保存和显示的源字段。Filtro 是筛选字段，Valor 是筛选值。两者都留空时显示全部选项。</p>
+<pre><code>begin
+  if Consultoria.TieneCampo(&#x27;empleado&#x27;) then
+    Consultoria.Selector(&#x27;empleado&#x27;, &#x27;Empleado&#x27;, &#x27;fza_empleados&#x27;,
+      &#x27;CODIGO_EMPL&#x27;, &#x27;NOMBRE_EMPL&#x27;, &#x27;ESACTIVO_EMPL&#x27;, &#x27;S&#x27;);
+end.</code></pre>
+<h2 id="idiomas">项目语言</h2>
+<p>项目 → 语言编辑器…</p>
+<p>创建键并填写各语言翻译。脚本可获取当前语言的文本。</p>
+<pre><code>Idiomas.Idioma: string
+Idiomas.Texto(Clave, Predeterminado: string): string</code></pre>
+<p>Texto 先按当前语言查找键，再按西班牙语查找，最后返回 Predeterminado。</p>
+<pre><code>begin
+  ShowMessage(Idiomas.Texto(&#x27;promo.info&#x27;, &#x27;Promoción disponible.&#x27;));
+end.</code></pre>
+</body>
+</html>

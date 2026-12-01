@@ -50,6 +50,7 @@ type
     CodigoEmpresa: string;
     CodigoAlmacen: string;
     CodigoCaja: string;
+    ClienteCarnet: string;
     TipoRectificativa: TTipoRectificativaCaja;
     TratamientoMovimientos: TTratamientoMovimientosRectificativa;
     SerieRectificada: string;
@@ -163,7 +164,8 @@ uses
   inLibCajaVentaOperacion, inLibCajaDescuentos,
   inMtoModalMotivoDevolucion, inMtoModalDevolucionTicket,
   inMtoModalSeleccionVentaOrigen, UniDataArqueoPersistencia,
-  UniDataFaseCobroRepositorio, UniDataCajaConsultasRepositorio;
+  UniDataFaseCobroRepositorio, UniDataCajaConsultasRepositorio,
+  UniDataCarnetCliente, inLibCarnetCliente, System.StrUtils;
 
 type
   // Adaptador de la sesión visual: posee el diálogo y los totales.
@@ -178,8 +180,9 @@ type
     FPromocionAplicada: Boolean;
     FCodigoCanje: string;
     FCanje: TValePromocional;
+    FCarnet: TDatosCarnetCaja;
     FVales: TArray<TValePromocional>;
-    FPuntoLineasPromocion, FPuntoCabeceraPromocion: Integer;
+    FRespaldoPromocion: TRespaldoDatosVentaCaja;
     function AdmitePromocion: Boolean;
     procedure PedirVale(Sender: TObject);
     procedure CalcularPromocion;
@@ -335,13 +338,38 @@ procedure TSesionCierreVentaCajaVcl.CalcularPromocion;
 var
   aDescuentos: TArray<Currency>;
   oLineas: TClientDataSet;
+  sEmpresa, sSerie, sNumero: string;
 begin
+  FCarnet := Default(TDatosCarnetCaja);
   if AdmitePromocion then
   begin
     oLineas := TClientDataSet(FContexto.Lineas);
     FCanje := Default(TValePromocional);
     FVales := nil;
-    if (FCodigoCanje <> '') and not PrepararCanjePromocion(
+    if (FContexto.ClienteCarnet <> '') and
+       SameText(FContexto.ClienteCarnet,
+         FContexto.Cabecera.FieldByName(fcodcli).AsString) and
+       HayCompraCarnet(oLineas) and
+       (StartsText('VCV-', FCodigoCanje) or
+        LeerReglaCarnet(FContexto.Conexion, FContexto.CodigoEmpresa).Activa) then
+      FCarnet.Cliente := FContexto.ClienteCarnet;
+    if StartsText('VCV-', FCodigoCanje) then
+    begin
+      FRespaldoPromocion.Capturar(TClientDataSet(FContexto.Cabecera), oLineas);
+      FPromocionAplicada := True;
+      if (FCarnet.Cliente <> '') and PrepararCanjeCarnet(FContexto.Conexion,
+        oLineas, FContexto.CodigoEmpresa, FCarnet.Cliente, FCodigoCanje,
+        FCarnet.ImporteCanje) then
+        FCarnet.ValeCanje := FCodigoCanje
+      else
+      begin
+        ShowMessage_fza('Pasa el carnet del titular y comprueba el saldo ' +
+          'y las familias de canje del vale.');
+        FCodigoCanje := '';
+        RestaurarPromocion;
+      end;
+    end
+    else if (FCodigoCanje <> '') and not PrepararCanjePromocion(
       FContexto.Conexion, oLineas, FContexto.CodigoEmpresa, FCodigoCanje,
       FCanje, aDescuentos) then
     begin
@@ -355,11 +383,32 @@ begin
         FContexto.LeerFecha(), FVales);
     if Length(aDescuentos) > 0 then
     begin
-      FContexto.Cabecera.CheckBrowseMode;
-      FPuntoLineasPromocion := oLineas.SavePoint;
-      FPuntoCabeceraPromocion := TClientDataSet(FContexto.Cabecera).SavePoint;
+      FRespaldoPromocion.Capturar(TClientDataSet(FContexto.Cabecera), oLineas);
       FPromocionAplicada := True;
       AplicarPromocionTpv(oLineas, aDescuentos);
+    end;
+  end
+  else if (FContexto.Lineas is TClientDataSet) and
+     (FContexto.Cabecera is TClientDataSet) and
+     (FContexto.TipoRectificativa <> trcSustitutiva) then
+  begin
+    sEmpresa := FContexto.EmpresaOrigenDevolucion;
+    if sEmpresa = '' then
+      sEmpresa := FContexto.CodigoEmpresa;
+    sSerie := FContexto.SerieOrigenDevolucion;
+    sNumero := FContexto.NumeroOrigenDevolucion;
+    if sNumero = '' then
+    begin
+      sSerie := FContexto.SerieRectificada;
+      sNumero := FContexto.NumeroRectificado;
+    end;
+    if sNumero <> '' then
+    begin
+      oLineas := TClientDataSet(FContexto.Lineas);
+      FRespaldoPromocion.Capturar(TClientDataSet(FContexto.Cabecera), oLineas);
+      FPromocionAplicada := True;
+      FCarnet.Ajustes := PrepararDevolucionCarnet(FContexto.Conexion, oLineas,
+        sEmpresa, sSerie, sNumero);
     end;
   end;
 end;
@@ -368,14 +417,9 @@ procedure TSesionCierreVentaCajaVcl.RestaurarPromocion;
 begin
   if FPromocionAplicada then
   begin
-    try
-      FContexto.Lineas.Cancel;
-      TClientDataSet(FContexto.Lineas).SavePoint := FPuntoLineasPromocion;
-    finally
-      FContexto.Cabecera.Cancel;
-      TClientDataSet(FContexto.Cabecera).SavePoint := FPuntoCabeceraPromocion;
-      FPromocionAplicada := False;
-    end;
+    FRespaldoPromocion.Restaurar(TClientDataSet(FContexto.Cabecera),
+      TClientDataSet(FContexto.Lineas));
+    FPromocionAplicada := False;
   end;
 end;
 
@@ -388,7 +432,10 @@ begin
   Aviso := ErrorOrigenDevolucionCaja(FContexto.Lineas,
     (FContexto.TipoRectificativa <> trcNinguna) or
       (Trim(FContexto.NumeroRectificado) <> ''),
-    FContexto.ExigirOrigenDevolucion, FContexto.SerieRectificada,
+    FContexto.ExigirOrigenDevolucion or
+      (HayLineasNegativasVenta(FContexto.Lineas) and
+       ExigeOrigenCarnet(FContexto.Conexion, FContexto.CodigoEmpresa)),
+    FContexto.SerieRectificada,
     FContexto.NumeroRectificado,
     FContexto.SerieOrigenDevolucion, FContexto.NumeroOrigenDevolucion);
   Result := False;
@@ -433,6 +480,7 @@ begin
     FContexto, FFormulario);
   FSolicitud.Grabacion.DatosCobro.ValesPromocion := FVales;
   FSolicitud.Grabacion.DatosCobro.CanjePromocion := FCanje;
+  FSolicitud.Grabacion.DatosCobro.Carnet := FCarnet;
 end;
 
 function TSesionCierreVentaCajaVcl.ConfirmarArqueo: Boolean;

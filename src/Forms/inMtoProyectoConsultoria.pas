@@ -38,7 +38,7 @@ uses
   inLibTextosProyecto, inMtoIdiomasProyecto, inLibFichaConsultoria,
   inMtoConsultoriaMto, inLibErroresBBDD, inLibRegistroPantallas,
   FormDesigner, inLibDisenoPantallaConsultoria, inLibPromocionConsultoria,
-  inMtoModalArticulosPromocion;
+  inMtoModalArticulosPromocion, inLibAyudaConsultoria;
 
 {$R 'Consultoria\Plantilla\Plantilla.res'}
 
@@ -90,6 +90,7 @@ type
     procedure GenerarCampos(Sender: TObject);
     procedure DisenarPantalla(Sender: TObject);
     procedure ProgramarPromocion(Sender: TObject);
+    procedure AyudaProgramacion(Sender: TObject);
     procedure AsignarArticulosPromocion(Sender: TObject);
     procedure ActualizarDisenoPantalla(AOrdenLista: Boolean);
     procedure AbrirUnidadPantalla;
@@ -1256,9 +1257,28 @@ begin
   Agregar(Editor.Project1,'Despublicar proyecto completo…',CambiarEstado,2);
   Agregar(Editor.Project1,'Generar campos en la ficha',GenerarCampos);
   Agregar(Editor.Project1,'Diseñar pantalla…',DisenarPantalla);
+  Agregar(Editor.Project1, 'Ayuda de programación…', AyudaProgramacion);
   Agregar(Editor.Project1,'Programar promoción del TPV…',ProgramarPromocion);
   Agregar(Editor.Project1, 'Asignar artículos a la promoción…',
     AsignarArticulosPromocion);
+end;
+
+procedure TConsultoriaTMS.AyudaProgramacion(Sender: TObject);
+var
+  sTema, sUnidad: string;
+begin
+  sUnidad := '';
+  if Assigned(FProyecto.IDE.ActiveFile) then
+    sUnidad := FProyecto.IDE.ActiveFile.UnitName;
+  if FPagina.EsPromocionTpv or SameText(sUnidad, UnidadPromocionTpv) then
+    sTema := 'promociones'
+  else if (sUnidad <> '') and SameText(sUnidad, FPagina.Selectores) then
+    sTema := 'selectores'
+  else if (sUnidad <> '') and SameText(sUnidad, FPagina.AntesGuardar) then
+    sTema := 'registro'
+  else
+    sTema := '';
+  AbrirAyudaConsultoria(FVentanaEditor.Handle, FVentanaEditor, sTema);
 end;
 
 procedure TConsultoriaTMS.AsignarArticulosPromocion(Sender: TObject);

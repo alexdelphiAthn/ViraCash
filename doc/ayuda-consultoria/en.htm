@@ -1,0 +1,141 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Programming help · ViraCash</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<p class="idiomas"><a href="es.htm">Español</a> · <a href="ca.htm">Català</a> · <strong>English</strong> · <a href="zh.htm">简体中文</a></p>
+<h1>Programming help · ViraCash</h1>
+<ul class="temas">
+<li><a href="#promociones">POS promotions</a></li>
+<li><a href="#ejemplos">Promotion examples</a></li>
+<li><a href="#registro">Form record</a></li>
+<li><a href="#selectores">Selectors</a></li>
+<li><a href="#idiomas">Project languages</a></li>
+</ul>
+<h2 id="promociones">POS promotions</h2>
+<p>Project → Program POS promotion…</p>
+<p>Create or select a Functionality with no data source. This option opens the PromocionTPV unit.</p>
+<p>Project → Assign items to promotion…</p>
+<p>Select the items the rule can use. Tick “Issue a voucher for a later purchase” if the rule issues vouchers.</p>
+<p>Project → Publish item…</p>
+<p>Save the draft and publish the item. The published rule runs in the POS against the current receipt.</p>
+<pre><code>Promocion.Parejas(Porcentaje: Currency; Articulos: string;
+  MasCaro: Boolean)</code></pre>
+<p>Discounts one unit in each complete pair. True selects the most expensive and False the least expensive.</p>
+<pre><code>Promocion.Grupos(UnidadesGrupo, UnidadesBonificadas: Integer;
+  Porcentaje: Currency; Articulos: string; MasCaro: Boolean)</code></pre>
+<p>Groups by price and discounts the specified units in each complete group. Articulos accepts comma-separated item codes. An empty string uses the designer selection. The percentage must be greater than 0 and at most 100.</p>
+<pre><code>Promocion.Descontar(Indice: Integer; Unidades, Porcentaje: Currency)</code></pre>
+<p>Discounts the specified units on an eligible line. A value of 100 makes those units free.</p>
+<pre><code>Promocion.EmitirVales(Familia: string; Cantidad: Integer)
+Promocion.EmitirValesArticulos(Articulos: string; Cantidad: Integer)</code></pre>
+<p>Issues the specified number of vouchers. Each voucher covers one unit from the specified family or item list. Use the family code or comma-separated item codes. The script determines when to issue them.</p>
+<pre><code>Promocion.NumeroLineas: Integer
+Promocion.EsElegible(Indice: Integer): Boolean
+Promocion.Articulo(Indice: Integer): string
+Promocion.Familia(Indice: Integer): string
+Promocion.Cantidad(Indice: Integer): Currency
+Promocion.Precio(Indice: Integer): Currency</code></pre>
+<p>Indices run from 1 to NumeroLineas. Precio is the unit selling price including VAT. EsElegible checks the selection and the line.</p>
+<pre><code>Promocion.Empresa, Promocion.Almacen: string
+Promocion.Fecha: TDateTime
+Promocion.EsVale: Boolean</code></pre>
+<p>Sale context and promotion mode.</p>
+<h2 id="ejemplos">Promotion examples</h2>
+<p>Copy a complete example into PromocionTPV and adapt the family and item codes to your database.</p>
+<h3>70% off one unit in each eligible pair</h3>
+<pre><code>begin
+  Promocion.Parejas(70, &#x27;&#x27;, True);
+end.</code></pre>
+<p>Change True to False to discount the less expensive unit.</p>
+<h3>4 for 3 with the cheapest unit free</h3>
+<pre><code>begin
+  Promocion.Grupos(4, 1, 100, &#x27;&#x27;, False);
+end.</code></pre>
+<h3>Buy three A units and get one B unit free on the same receipt</h3>
+<p>Include both families in the selection. This example picks one B per receipt, the one with the highest price.</p>
+<pre><code>var
+  I, UnidadesA, Regalo: Integer;
+  MayorPrecio: Currency;
+begin
+  UnidadesA := 0;
+  Regalo := 0;
+  MayorPrecio := 0;
+  for I := 1 to Promocion.NumeroLineas do
+    if Promocion.EsElegible(I) then
+    begin
+      if Promocion.Familia(I) = &#x27;A&#x27; then
+        UnidadesA := UnidadesA + Trunc(Promocion.Cantidad(I));
+      if (Promocion.Familia(I) = &#x27;B&#x27;) and
+         (Promocion.Cantidad(I) &gt;= 1) and
+         (Promocion.Precio(I) &gt; MayorPrecio) then
+      begin
+        Regalo := I;
+        MayorPrecio := Promocion.Precio(I);
+      end;
+    end;
+  if (UnidadesA &gt;= 3) and (Regalo &gt; 0) then
+    Promocion.Descontar(Regalo, 1, 100);
+end.</code></pre>
+<h3>One voucher for B for every three A units</h3>
+<p>Enable voucher mode and assign the items that count towards the purchase. Each complete group of three issues one voucher.</p>
+<pre><code>var
+  I, UnidadesA, Vales: Integer;
+begin
+  UnidadesA := 0;
+  for I := 1 to Promocion.NumeroLineas do
+    if Promocion.EsElegible(I) and (Promocion.Familia(I) = &#x27;A&#x27;) then
+      UnidadesA := UnidadesA + Trunc(Promocion.Cantidad(I));
+  Vales := UnidadesA div 3;
+  if Vales &gt; 0 then
+    Promocion.EmitirVales(&#x27;B&#x27;, Vales);
+end.</code></pre>
+<p>To restrict redemption to specific items, replace the previous call with this one.</p>
+<pre><code>    Promocion.EmitirValesArticulos(&#x27;B15,B45&#x27;, Vales);</code></pre>
+<p>To redeem, open Checkout → Promotional voucher… and enter the code generated by the POS.</p>
+<h2 id="registro">Form record</h2>
+<p>In Project → Data and publication… → Item and units, assign the Before save unit. Write the validation in that unit. Registro represents the record being edited.</p>
+<pre><code>Registro.TieneCampo(Nombre: string): Boolean
+Registro.Campo(Nombre: string): Variant
+Registro.Texto(Nombre: string): string
+Registro.Asignar(Nombre: string; Valor: Variant)</code></pre>
+<p>Nombre is the field name. Campo preserves the data type and Texto returns a trimmed string. Asignar changes the value of the field being edited.</p>
+<p>In AntesGuardar, assigning a message to Error prevents saving.</p>
+<pre><code>begin
+  if Registro.TieneCampo(&#x27;motivo&#x27;) then
+    if Registro.Texto(&#x27;motivo&#x27;) = &#x27;&#x27; then
+      Error := &#x27;Indica el motivo de la llamada.&#x27;;
+end.</code></pre>
+<h3>Open an item screen</h3>
+<p>In Project → Data and publication… → Item and units, assign the Entry unit. In that unit, Consultoria.Mostrar opens the form you pass to it. Use the project’s form unit, Lista in this example.</p>
+<pre><code>Consultoria.Mostrar(Ventana: TObject)</code></pre>
+<pre><code>uses Forms, Lista;
+
+begin
+  Consultoria.Mostrar(TLista.Create(Propietario));
+end.</code></pre>
+<h2 id="selectores">Selectors</h2>
+<p>In Project → Data and publication… → Item and units, assign the Selector unit. Declare the selectors in that unit.</p>
+<pre><code>Consultoria.TieneCampo(Nombre: string): Boolean
+Consultoria.Selector(Campo, Etiqueta, Origen, Clave, Texto,
+  Filtro, Valor: string)</code></pre>
+<p>Campo stores the key. Etiqueta is the label. Origen is the table or view. Clave and Texto are the source fields stored and displayed respectively. Filtro is the filter field and Valor is its value. Leave both blank to show every option.</p>
+<pre><code>begin
+  if Consultoria.TieneCampo(&#x27;empleado&#x27;) then
+    Consultoria.Selector(&#x27;empleado&#x27;, &#x27;Empleado&#x27;, &#x27;fza_empleados&#x27;,
+      &#x27;CODIGO_EMPL&#x27;, &#x27;NOMBRE_EMPL&#x27;, &#x27;ESACTIVO_EMPL&#x27;, &#x27;S&#x27;);
+end.</code></pre>
+<h2 id="idiomas">Project languages</h2>
+<p>Project → Language editor…</p>
+<p>Create a key and enter its translations. The script can retrieve the text for the active language.</p>
+<pre><code>Idiomas.Idioma: string
+Idiomas.Texto(Clave, Predeterminado: string): string</code></pre>
+<p>Texto looks up the key in the active language, then in Spanish, and finally returns Predeterminado.</p>
+<pre><code>begin
+  ShowMessage(Idiomas.Texto(&#x27;promo.info&#x27;, &#x27;Promoción disponible.&#x27;));
+end.</code></pre>
+</body>
+</html>

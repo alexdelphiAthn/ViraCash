@@ -145,7 +145,8 @@ procedure RepartirAjusteRecargoRetencion(
 implementation
 
 uses
-  System.SysUtils, System.Math, inLibMsgTickets, inLibFormatoDocumento;
+  System.SysUtils, System.Math, inLibMsgTickets, inLibFormatoDocumento,
+  inLibFacturas;
 
 procedure AnadirTextoPartido(var ALineas: TArray<string>;
   const ATexto: string; AAnchoLinea: Integer);
@@ -296,6 +297,19 @@ function LeerCabeceraFactura(
   begin
     Result := ADataSet.FindField(ANombre);
   end;
+
+  function PorcentajeIvaAplicado(ATipo: TTipoIVA;
+    const ACampoConfiguracion: string): Currency;
+  var
+    Campo: TField;
+  begin
+    Campo := FindField(CAMPOS_IVA_APLICADO[ATipo]);
+    if Assigned(Campo) and not Campo.IsNull then
+      Result := Campo.AsCurrency
+    else
+      Result := FieldByName(ACampoConfiguracion).AsCurrency;
+  end;
+
 begin
   Result := Default(TDatosCabeceraFactura);
   if FindField('TIPO_FAC') <> nil then
@@ -366,25 +380,25 @@ begin
     Result.EsImpInclTarifa :=
       FieldByName('ESIMP_INCL_TARIFA_CLIENTE_FAC').AsString;
     Result.PorcIvaN :=
-      FieldByName('PORCENTAJE_IVAN_FAC').AsCurrency;
+      PorcentajeIvaAplicado(tivaNormal, fporivan);
     Result.TotalIvaN := FieldByName('TOTAL_IVAN_FAC').AsCurrency;
     Result.PorcReN := FieldByName('PORCENTAJE_REN_FAC').AsCurrency;
     Result.TotalReN := FieldByName('TOTAL_REN_FAC').AsCurrency;
     Result.BaseIN := FieldByName('TOTAL_BASEI_IVAN_FAC').AsCurrency;
     Result.PorcIvaR :=
-      FieldByName('PORCENTAJE_IVAR_FAC').AsCurrency;
+      PorcentajeIvaAplicado(tivaReducido, fporivar);
     Result.TotalIvaR := FieldByName('TOTAL_IVAR_FAC').AsCurrency;
     Result.PorcReR := FieldByName('PORCENTAJE_RER_FAC').AsCurrency;
     Result.TotalReR := FieldByName('TOTAL_RER_FAC').AsCurrency;
     Result.BaseIR := FieldByName('TOTAL_BASEI_IVAR_FAC').AsCurrency;
     Result.PorcIvaS :=
-      FieldByName('PORCENTAJE_IVAS_FAC').AsCurrency;
+      PorcentajeIvaAplicado(tivaSuperReducido, fporivas);
     Result.TotalIvaS := FieldByName('TOTAL_IVAS_FAC').AsCurrency;
     Result.PorcReS := FieldByName('PORCENTAJE_RES_FAC').AsCurrency;
     Result.TotalReS := FieldByName('TOTAL_RES_FAC').AsCurrency;
     Result.BaseIS := FieldByName('TOTAL_BASEI_IVAS_FAC').AsCurrency;
     Result.PorcIvaE :=
-      FieldByName('PORCENTAJE_IVAE_FAC').AsCurrency;
+      PorcentajeIvaAplicado(tivaExento, fporivae);
     Result.TotalIvaE := FieldByName('TOTAL_IVAE_FAC').AsCurrency;
     Result.PorcReE := FieldByName('PORCENTAJE_REE_FAC').AsCurrency;
     Result.TotalReE := FieldByName('TOTAL_REE_FAC').AsCurrency;

@@ -43,7 +43,7 @@ uses
   Vcl.StdCtrls,
   cxCheckBox,
   cxMemo,
-  inLibEnvioErroresIntf,
+  inLibCajaVentanasIntf, inLibEnvioErroresIntf,
   inLibGlobalVar,
   inLibMsgComun,
   inLibWin;
@@ -131,6 +131,36 @@ begin
   FServicioEnvioErrores := AServicio;
 end;
 
+function UbicacionDeLaExcepcion(Sender: TObject;
+  const AUbicacionSesion: TUbicacionSesion): TUbicacionSesion;
+var
+  Formulario: TCustomForm;
+  Contexto: IContextoOperacionCaja;
+  Ubicacion: TUbicacionSesion;
+begin
+  Result := AUbicacionSesion;
+  if TThread.CurrentThread.ThreadID = MainThreadID then
+  begin
+    Formulario := nil;
+    if Sender is TCustomForm then
+      Formulario := TCustomForm(Sender)
+    else if Sender is TControl then
+      Formulario := GetParentForm(TControl(Sender), False)
+    else if (Sender = Application) or (Sender = nil) then
+      Formulario := Screen.ActiveCustomForm;
+    while Assigned(Formulario) and
+      not Supports(Formulario, IContextoOperacionCaja, Contexto) do
+      Formulario := Formulario.PopupParent;
+    if Assigned(Contexto) then
+    begin
+      Ubicacion := Contexto.UbicacionOperacionCaja;
+      if (Ubicacion.Empresa <> '') and (Ubicacion.Almacen <> '') and
+         (Ubicacion.Caja <> '') then
+        Result := Ubicacion;
+    end;
+  end;
+end;
+
 function TGestorExcepcionesAplicacion.ConstruirDetalle(
   Sender: TObject;
   E: Exception): string;
@@ -139,7 +169,7 @@ begin
     Sender,
     E,
     FContextoSesion.Identidad,
-    FContextoSesion.Ubicacion,
+    UbicacionDeLaExcepcion(Sender, FContextoSesion.Ubicacion),
     oAppName,
     oVersion,
     GetComputerName,

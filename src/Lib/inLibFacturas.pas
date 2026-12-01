@@ -45,6 +45,9 @@ const
   fpordto = 'PORCENTAJE_DTO_FACLIN';
   fdto = 'PRECIO_DTO_FACLIN';
   fpresiva = 'PRECIO_VENTA_SIVA_ARTICULO_FACLIN';
+  CAMPO_TIPO_IVA_ORIGEN = 'TIPO_IVA_ORIGEN';
+  CAMPO_PORCENTAJE_IVA_ORIGEN = 'PORCENTAJE_IVA_ORIGEN';
+  CAMPO_SKU_IVA_ORIGEN = 'SKU_IVA_ORIGEN';
   fporiva = 'PORCENTAJE_IVA_FACLIN';
   fpreciva = 'PRECIO_VENTA_CIVA_ARTICULO_FACLIN';
   ftotciva = 'TOTAL_FACLIN';
@@ -89,6 +92,11 @@ type
     ANuevoTotal: Currency) of object;
   TTipoIVA = (tivaNormal, tivaReducido, tivaSuperReducido, tivaExento);
 
+const
+  CAMPOS_IVA_APLICADO: array[TTipoIVA] of string = (
+    'IVA_APLICADO_N', 'IVA_APLICADO_R', 'IVA_APLICADO_S', 'IVA_APLICADO_E');
+
+type
   TTotalesIVA = record
     BaseImponible: Currency;
     PorcentajeIVA: Currency;
@@ -269,6 +277,8 @@ type
     _abortado: Boolean;
     _LineaenEdicion:TLinFac;
     _lineasMotorFiscal: TLineasMotorFiscalVenta;
+    FIVAUsado: array[TTipoIVA] of Boolean;
+    FPorcentajeIVAUsado: array[TTipoIVA] of Currency;
     FRepositorioLecturas: IRepositorioLecturasFactura;
     FRegistroLog: IRegistroLog;
     function RepositorioLecturas: IRepositorioLecturasFactura;
@@ -359,6 +369,7 @@ uses
   inLibPrecioLineaVenta,
   System.Variants,
   inLibRegistroLogNulo, inLibMsgFacturas, inLibCajaVentaOperacion,
+  inLibMsgCaja,
   inLibRedondeo, inLibErroresBBDD;
 
 procedure PostearSiPendiente(ADataSet: TDataSet);
@@ -1373,13 +1384,26 @@ procedure TFacturaTotales.AcumularTotalesPorTipoIVA(
   ALinea: TLinFac; AIndice: Integer);
 var
   LineaMotor: TLineaMotorFiscalVenta;
+  TipoIVA: TTipoIVA;
+  IndiceTipoIVA: Integer;
 begin
   FillChar(LineaMotor, SizeOf(LineaMotor), 0);
   LineaMotor.TipoIva := ALinea.TipoIva;
   LineaMotor.Base := ALinea.TotSiva;
   LineaMotor.TotalConIva := ALinea.TotCiva;
-  LineaMotor.PorcentajeIva :=
-    ObtenerPorcentajePorTipo(ALinea.TipoIva);
+  LineaMotor.PorcentajeIva := ALinea.PorIva;
+  if Assigned(_unqryLineas.FindField(CAMPO_PORCENTAJE_IVA_ORIGEN)) then
+  begin
+    IndiceTipoIVA := IndexStr(UpperCase(Trim(ALinea.TipoIva)),
+      ['N', 'R', 'S', 'E']);
+    TipoIVA := TTipoIVA(Max(IndiceTipoIVA, 0));
+    // La cabecera fiscal admite un porcentaje por cada categoría.
+    if FIVAUsado[TipoIVA] and
+       (FPorcentajeIVAUsado[TipoIVA] <> ALinea.PorIva) then
+      raise EValidacionBBDD.Create(SErrorDevolucionPorcentajesIvaCaja);
+    FIVAUsado[TipoIVA] := True;
+    FPorcentajeIVAUsado[TipoIVA] := ALinea.PorIva;
+  end;
   LineaMotor.PorcentajeRecargo :=
     ObtenerPorcentajeREPorTipo(ALinea.TipoIva);
   LineaMotor.Bruto := ALinea.PrecioSal * ALinea.Cant;
@@ -1469,6 +1493,9 @@ begin
 end;
 
 procedure TFacturaTotales.ActualizarTotalesEnDataSet;
+var
+  TipoIVA: TTipoIVA;
+  Campo: TField;
   function FieldByName(const Nombre: string): TField;
   begin
     Result := _unqryFac.FieldByName(Nombre);
@@ -1480,6 +1507,18 @@ procedure TFacturaTotales.ActualizarTotalesEnDataSet;
 begin
     if _unqryFac.State = dsBrowse then
       _unqryFac.Edit;
+    // Grabar el tipo aplicado sin sustituir el vigente para las altas.
+    for TipoIVA := Low(TTipoIVA) to High(TTipoIVA) do
+    begin
+      Campo := FindField(CAMPOS_IVA_APLICADO[TipoIVA]);
+      if Assigned(Campo) then
+      begin
+        if FIVAUsado[TipoIVA] then
+          Campo.AsCurrency := FPorcentajeIVAUsado[TipoIVA]
+        else
+          Campo.Clear;
+      end;
+    end;
     if FindField('TOTAL_DTO_COMERCIAL_FAC') <> nil then
       FieldByName('TOTAL_DTO_COMERCIAL_FAC').AsFloat := FDtoComercial;
     if FindField('TOTAL_DTO_FINANCIERO_FAC') <> nil then
@@ -1550,11 +1589,26 @@ begin
 end;
 
 procedure TFacturaTotales.PrepararLineaCalculada(ALinea: TLinFac);
+var
+  PorcentajeOrigen: TField;
 begin
   ALinea.CopyToObjectLin;
-  if _configuracion.IVAExento then
-    ALinea.TipoIva := 'E';
-  ALinea.PorIva := ObtenerPorcentajePorTipo(ALinea.TipoIva);
+  PorcentajeOrigen := _unqryLineas.FindField(CAMPO_PORCENTAJE_IVA_ORIGEN);
+  if Assigned(PorcentajeOrigen) and not PorcentajeOrigen.IsNull and
+     ALinea.EsDevolucion and
+     SameText(_unqryLineas.FieldByName(CAMPO_SKU_IVA_ORIGEN).AsString,
+       _unqryLineas.FieldByName('CODIGO_UNIDAD_FACLIN').AsString) then
+  begin
+    ALinea.TipoIva :=
+      _unqryLineas.FieldByName(CAMPO_TIPO_IVA_ORIGEN).AsString;
+    ALinea.PorIva := PorcentajeOrigen.AsCurrency;
+  end
+  else
+  begin
+    if _configuracion.IVAExento then
+      ALinea.TipoIva := 'E';
+    ALinea.PorIva := ObtenerPorcentajePorTipo(ALinea.TipoIva);
+  end;
   ALinea.CalcularLinea;
   ALinea.RedondearTotalesACentimos;
 end;
@@ -1567,6 +1621,8 @@ var
   aBases: TArray<Double>;
   WasInsert, WasEdit, WasEmptyInsert: Boolean;
 begin
+  FillChar(FIVAUsado, SizeOf(FIVAUsado), 0);
+  SetLength(_lineasMotorFiscal, 0);
   if Assigned(_unqryLineas) and _unqryLineas.Active then
   begin
     _unqryLineas.DisableControls;

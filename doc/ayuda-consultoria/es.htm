@@ -1,0 +1,141 @@
+﻿<!doctype html>
+<html lang="es">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Ayuda de programación · ViraCash</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<p class="idiomas"><strong>Español</strong> · <a href="ca.htm">Català</a> · <a href="en.htm">English</a> · <a href="zh.htm">简体中文</a></p>
+<h1>Ayuda de programación · ViraCash</h1>
+<ul class="temas">
+<li><a href="#promociones">Promociones del TPV</a></li>
+<li><a href="#ejemplos">Ejemplos de promociones</a></li>
+<li><a href="#registro">Registro de la ficha</a></li>
+<li><a href="#selectores">Selectores</a></li>
+<li><a href="#idiomas">Idiomas del proyecto</a></li>
+</ul>
+<h2 id="promociones">Promociones del TPV</h2>
+<p>Proyecto → Programar promoción del TPV…</p>
+<p>Crea o selecciona una Funcionalidad sin origen. La opción abre la unidad PromocionTPV.</p>
+<p>Proyecto → Asignar artículos a la promoción…</p>
+<p>Selecciona los artículos que puede usar la regla. Marca «Emitir un vale para una compra posterior» si emite vales.</p>
+<p>Proyecto → Publicar elemento…</p>
+<p>Guarda el borrador y publica el elemento. La regla publicada se ejecuta en el TPV sobre el ticket actual.</p>
+<pre><code>Promocion.Parejas(Porcentaje: Currency; Articulos: string;
+  MasCaro: Boolean)</code></pre>
+<p>Bonifica una unidad de cada pareja completa. True elige la más cara y False la más barata.</p>
+<pre><code>Promocion.Grupos(UnidadesGrupo, UnidadesBonificadas: Integer;
+  Porcentaje: Currency; Articulos: string; MasCaro: Boolean)</code></pre>
+<p>Agrupa por precio y bonifica las unidades indicadas de cada grupo completo. Articulos admite códigos separados por comas. Usa una cadena vacía para emplear la selección del diseñador. El porcentaje debe ser mayor que 0 y como máximo 100.</p>
+<pre><code>Promocion.Descontar(Indice: Integer; Unidades, Porcentaje: Currency)</code></pre>
+<p>Descuenta las unidades indicadas de una línea elegible. 100 equivale a regalar esas unidades.</p>
+<pre><code>Promocion.EmitirVales(Familia: string; Cantidad: Integer)
+Promocion.EmitirValesArticulos(Articulos: string; Cantidad: Integer)</code></pre>
+<p>Emite el número indicado de vales. Cada vale admite una unidad de la familia o de los artículos indicados. Usa el código de familia o una lista de códigos de artículo separados por comas. El script debe calcular cuándo corresponde emitirlos.</p>
+<pre><code>Promocion.NumeroLineas: Integer
+Promocion.EsElegible(Indice: Integer): Boolean
+Promocion.Articulo(Indice: Integer): string
+Promocion.Familia(Indice: Integer): string
+Promocion.Cantidad(Indice: Integer): Currency
+Promocion.Precio(Indice: Integer): Currency</code></pre>
+<p>Los índices van de 1 a NumeroLineas. Precio es el PVP unitario con IVA. EsElegible comprueba la selección y la línea.</p>
+<pre><code>Promocion.Empresa, Promocion.Almacen: string
+Promocion.Fecha: TDateTime
+Promocion.EsVale: Boolean</code></pre>
+<p>Contexto de la venta y modalidad de la promoción.</p>
+<h2 id="ejemplos">Ejemplos de promociones</h2>
+<p>Copia un ejemplo completo en PromocionTPV y adapta los códigos de familia y artículo a tu base.</p>
+<h3>70 % en una de cada dos unidades elegibles</h3>
+<pre><code>begin
+  Promocion.Parejas(70, &#x27;&#x27;, True);
+end.</code></pre>
+<p>Cambia True a False para descontar la más barata.</p>
+<h3>4×3 con la unidad más barata gratis</h3>
+<pre><code>begin
+  Promocion.Grupos(4, 1, 100, &#x27;&#x27;, False);
+end.</code></pre>
+<h3>Tres unidades de A y una unidad de B de regalo en el mismo ticket</h3>
+<p>Incluye ambas familias en la selección. Este ejemplo elige un solo B por ticket, el de mayor precio.</p>
+<pre><code>var
+  I, UnidadesA, Regalo: Integer;
+  MayorPrecio: Currency;
+begin
+  UnidadesA := 0;
+  Regalo := 0;
+  MayorPrecio := 0;
+  for I := 1 to Promocion.NumeroLineas do
+    if Promocion.EsElegible(I) then
+    begin
+      if Promocion.Familia(I) = &#x27;A&#x27; then
+        UnidadesA := UnidadesA + Trunc(Promocion.Cantidad(I));
+      if (Promocion.Familia(I) = &#x27;B&#x27;) and
+         (Promocion.Cantidad(I) &gt;= 1) and
+         (Promocion.Precio(I) &gt; MayorPrecio) then
+      begin
+        Regalo := I;
+        MayorPrecio := Promocion.Precio(I);
+      end;
+    end;
+  if (UnidadesA &gt;= 3) and (Regalo &gt; 0) then
+    Promocion.Descontar(Regalo, 1, 100);
+end.</code></pre>
+<h3>Un vale para B por cada tres unidades de A</h3>
+<p>Activa la modalidad de vale y asigna los artículos que cuentan para la compra. Cada grupo completo de tres emite un vale.</p>
+<pre><code>var
+  I, UnidadesA, Vales: Integer;
+begin
+  UnidadesA := 0;
+  for I := 1 to Promocion.NumeroLineas do
+    if Promocion.EsElegible(I) and (Promocion.Familia(I) = &#x27;A&#x27;) then
+      UnidadesA := UnidadesA + Trunc(Promocion.Cantidad(I));
+  Vales := UnidadesA div 3;
+  if Vales &gt; 0 then
+    Promocion.EmitirVales(&#x27;B&#x27;, Vales);
+end.</code></pre>
+<p>Para limitar el canje a artículos concretos, sustituye la llamada anterior por esta.</p>
+<pre><code>    Promocion.EmitirValesArticulos(&#x27;B15,B45&#x27;, Vales);</code></pre>
+<p>El canje se inicia en Fase de cobro → Vale promocional… con el código que genera Caja.</p>
+<h2 id="registro">Registro de la ficha</h2>
+<p>En Proyecto → Datos y publicación… → Elemento y unidades, asigna la Unidad antes de guardar. Escribe la validación en esa unidad. Registro representa el registro que se está editando.</p>
+<pre><code>Registro.TieneCampo(Nombre: string): Boolean
+Registro.Campo(Nombre: string): Variant
+Registro.Texto(Nombre: string): string
+Registro.Asignar(Nombre: string; Valor: Variant)</code></pre>
+<p>Nombre es el nombre del campo. Campo conserva el tipo del dato y Texto devuelve una cadena sin espacios exteriores. Asignar cambia el valor del campo en edición.</p>
+<p>En AntesGuardar, asignar un mensaje a Error impide guardar.</p>
+<pre><code>begin
+  if Registro.TieneCampo(&#x27;motivo&#x27;) then
+    if Registro.Texto(&#x27;motivo&#x27;) = &#x27;&#x27; then
+      Error := &#x27;Indica el motivo de la llamada.&#x27;;
+end.</code></pre>
+<h3>Abrir la pantalla de un elemento</h3>
+<p>En Proyecto → Datos y publicación… → Elemento y unidades, asigna la Unidad de entrada. En esa unidad, Consultoria.Mostrar abre el formulario que le pasas. Usa la unidad de formulario del proyecto, Lista en este ejemplo.</p>
+<pre><code>Consultoria.Mostrar(Ventana: TObject)</code></pre>
+<pre><code>uses Forms, Lista;
+
+begin
+  Consultoria.Mostrar(TLista.Create(Propietario));
+end.</code></pre>
+<h2 id="selectores">Selectores</h2>
+<p>En Proyecto → Datos y publicación… → Elemento y unidades, asigna la Unidad de selectores. Declara los selectores en esa unidad.</p>
+<pre><code>Consultoria.TieneCampo(Nombre: string): Boolean
+Consultoria.Selector(Campo, Etiqueta, Origen, Clave, Texto,
+  Filtro, Valor: string)</code></pre>
+<p>Campo guarda la clave. Etiqueta es el rótulo. Origen es la tabla o vista. Clave y Texto son los campos del origen que se guardan y muestran. Filtro es el campo por el que se filtra y Valor es su valor. Deja ambos vacíos para mostrar todas las opciones.</p>
+<pre><code>begin
+  if Consultoria.TieneCampo(&#x27;empleado&#x27;) then
+    Consultoria.Selector(&#x27;empleado&#x27;, &#x27;Empleado&#x27;, &#x27;fza_empleados&#x27;,
+      &#x27;CODIGO_EMPL&#x27;, &#x27;NOMBRE_EMPL&#x27;, &#x27;ESACTIVO_EMPL&#x27;, &#x27;S&#x27;);
+end.</code></pre>
+<h2 id="idiomas">Idiomas del proyecto</h2>
+<p>Proyecto → Editor de idiomas…</p>
+<p>Crea una clave y escribe sus traducciones. Desde el script puedes recuperar el texto según el idioma activo.</p>
+<pre><code>Idiomas.Idioma: string
+Idiomas.Texto(Clave, Predeterminado: string): string</code></pre>
+<p>Texto busca la clave en el idioma activo, después en español y finalmente devuelve Predeterminado.</p>
+<pre><code>begin
+  ShowMessage(Idiomas.Texto(&#x27;promo.info&#x27;, &#x27;Promoción disponible.&#x27;));
+end.</code></pre>
+</body>
+</html>

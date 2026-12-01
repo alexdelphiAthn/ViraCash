@@ -14,9 +14,11 @@ unit inLibFacturacionTicketPersistenciaIntf;
 interface
 
 uses
-  System.SysUtils, Data.DB;
+  System.SysUtils, Data.DB, inLibErroresBBDD;
 
 type
+  ETicketPeriodoDesactualizado = class(EValidacionBBDD);
+
   IConsultaClientesFacturacionTicket = interface
     ['{30BB7E89-ACAD-4F53-B199-BC4B0AB476C4}']
     function DataSet: TDataSet;

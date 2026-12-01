@@ -20,7 +20,7 @@ uses
   System.Classes,
   Vcl.Graphics,      // TBitmap de VCL
   Winapi.WinSpool,   // QUITAR Winapi.Windows de aquí
-  System.Generics.Collections, inLibParametrosIntf;
+  System.Generics.Collections, inLibParametrosIntf, inLibCarnetCliente;
 const
   N_CHAR_LIN = 42;
   cParametroTituloValePromocional = 'vgerTituloValePromocional';
@@ -94,6 +94,7 @@ type
     function ArticulosFormato: TArray<TArticuloFormatoTicket>;
     property SeccionesVenta: TPosicionesVentaTicket read FPosicionesVenta;
     procedure EscribirLinea(const ATexto: string);
+    procedure EscribirCarnetCliente(const AResumen: TResumenCarnetTicket);
     procedure EscribirValePromocional(const ACodigo, AFamilia,
       AArticulos: string; const APaginaPromocion: string = '');
     procedure EscribirTexto(const ATexto: string);
@@ -406,6 +407,37 @@ begin
         Inc(i, N_CHAR_LIN);
       end;
     end;
+  end;
+end;
+
+procedure TTicketTermico.EscribirCarnetCliente(
+  const AResumen: TResumenCarnetTicket);
+begin
+  if AResumen.Puntos > 0 then
+    TextoColumnas('Puntos del carnet', FormatCurr('0.####', AResumen.Puntos))
+  else if AResumen.Puntos < 0 then
+    TextoColumnas('Puntos devueltos', FormatCurr('0.####', -AResumen.Puntos));
+  if AResumen.AjusteDevolucion > 0 then
+    TextoColumnas('Parte del vale descontada',
+      FormatCurr('0.00', AResumen.AjusteDevolucion) + ' EUR');
+  if AResumen.ImporteCanje > 0 then
+    TextoColumnas('Vale del carnet aplicado',
+      FormatCurr('0.00', AResumen.ImporteCanje) + ' EUR');
+  if AResumen.Emitido.Codigo <> '' then
+  begin
+    SaltarLineas(1);
+    LineaSeparadora('=');
+    Negrita(True);
+    EscribirLinea('VALE DEL CARNET DE CLIENTE');
+    Negrita(False);
+    TextoColumnas('Importe', FormatCurr('0.00', AResumen.Emitido.Importe) +
+      ' EUR');
+    TextoColumnas('Puntos convertidos', FormatCurr('0.####',
+      AResumen.Emitido.Puntos));
+    EscribirTextoAjustado('Familias de canje: ' + AResumen.Emitido.Familias);
+    EscribirTextoAjustado(AResumen.Emitido.Codigo);
+    ImprimirQRNativo(AResumen.Emitido.Codigo, 4, 49);
+    LineaSeparadora('=');
   end;
 end;
 

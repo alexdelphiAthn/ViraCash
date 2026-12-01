@@ -121,6 +121,7 @@ type
     procedure SetSelectedIndex(NewIndex: Integer);
     procedure ExecuteSelectedItem;
     procedure AbrirSelectorCaja;
+    procedure AplicarUbicacionCaja(const AUbicacion: TUbicacionSesion);
     procedure RecargarCalendario;
     procedure clkHoraDblClick(Sender: TObject);
   public
@@ -350,6 +351,7 @@ end;
 procedure TfrmMtoMenuCaja.FormCreate(Sender: TObject);
 var
   bContinuar: Boolean;
+  Ubicacion: TUbicacionSesion;
 begin
   inherited;
   FDependenciasInyeccion.Validar;
@@ -390,24 +392,16 @@ begin
     AbrirSelectorCaja
   else
   begin
-    FEmpresa := UbicacionSesion.Empresa;
-    FAlmacen := UbicacionSesion.Almacen;
-    FCaja    := UbicacionSesion.Caja;
-    if (FEmpresa = '') or (FAlmacen = '') or (FCaja = '') then
+    Ubicacion := UbicacionSesion;
+    if (Ubicacion.Empresa = '') or (Ubicacion.Almacen = '') or
+       (Ubicacion.Caja = '') then
     begin
       ShowMessage_fza(SErrorAsignarUbicacionCaja);
       bContinuar := False;
     end
     else
-    begin
-      lblEmpresa.Caption := Format(SCaptionEmpresaAlmacenCaja,
-                                   [FEmpresa, FAlmacen, FCaja]);
-      FVentasCal.Reconfigurar(FEmpresa, FAlmacen, FCaja);
-    end;
+      AplicarUbicacionCaja(Ubicacion);
   end;
-
-  if Assigned(FMeteorologia) then
-    FMeteorologia.EstablecerAlmacen(FEmpresa, FAlmacen);
 
   if bContinuar then
   begin
@@ -566,6 +560,22 @@ begin
   end;
 end;
 
+procedure TfrmMtoMenuCaja.AplicarUbicacionCaja(
+  const AUbicacion: TUbicacionSesion);
+begin
+  FEmpresa := AUbicacion.Empresa;
+  FAlmacen := AUbicacion.Almacen;
+  FCaja := AUbicacion.Caja;
+  lblEmpresa.Caption := Format(SCaptionEmpresaAlmacenCaja,
+    [FEmpresa, FAlmacen, FCaja]);
+  RecargarCalendario;
+  if Assigned(FMeteorologia) then
+    FMeteorologia.EstablecerAlmacen(FEmpresa, FAlmacen);
+  if Assigned(FDependenciasInyeccion.NotificarUbicacion) and
+     (FEmpresa <> '') and (FAlmacen <> '') and (FCaja <> '') then
+    FDependenciasInyeccion.NotificarUbicacion(AUbicacion);
+end;
+
 procedure TfrmMtoMenuCaja.AbrirSelectorCaja;
 var
   frm: TfrmMtoModalCajDef;
@@ -580,17 +590,9 @@ begin
     frm.sAlmacen := FAlmacen;
     frm.sCaja := FCaja;
     frm.ShowModal;
-    if (frm.sFicha = 'S') then
-    begin
-      FEmpresa := frm.EmpresaSeleccionada;
-      FAlmacen := frm.AlmacenSeleccionado;
-      FCaja    := frm.CajaSeleccionada;
-      lblEmpresa.Caption := Format(SCaptionEmpresaAlmacenCaja,
-                                   [FEmpresa, FAlmacen, FCaja]);
-      RecargarCalendario;
-      if Assigned(FMeteorologia) then
-        FMeteorologia.EstablecerAlmacen(FEmpresa, FAlmacen);
-    end
+    if frm.sFicha = 'S' then
+      AplicarUbicacionCaja(TUbicacionSesion.Crear(frm.EmpresaSeleccionada,
+        frm.AlmacenSeleccionado, frm.CajaSeleccionada))
     else
       PostMessage(Self.Handle, WM_CLOSE, 0, 0);
   finally

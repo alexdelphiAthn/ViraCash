@@ -1,0 +1,15 @@
+[OPTIONS]
+Compatibility=1.1 or later
+Compiled file=Consultoria.chm
+Contents file=Consultoria.hhc
+Default topic=es.htm
+Language=0x0c0a Spanish (Spain)
+Title=ViraCash - Consultoria
+Full-text search=Yes
+
+[FILES]
+es.htm
+ca.htm
+en.htm
+zh.htm
+estilo.css

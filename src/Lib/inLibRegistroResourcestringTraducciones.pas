@@ -20962,6 +20962,26 @@ begin
     'src/Lib/inLibMsgFacturas.pas',
     @inLibMsgFacturas.
       SInfoBorradoresGenerados);
+
+  ARegistrar(
+    'inLibMsgFacturas.' +
+    'SErrorAlbaranYaFacturadoEn',
+    'src/Lib/inLibMsgFacturas.pas',
+    @inLibMsgFacturas.
+      SErrorAlbaranYaFacturadoEn);
+  ARegistrar(
+    'inLibMsgFacturas.' +
+    'SErrorAlbaranNoDisponibleFacturacion',
+    'src/Lib/inLibMsgFacturas.pas',
+    @inLibMsgFacturas.
+      SErrorAlbaranNoDisponibleFacturacion);
+  ARegistrar(
+    'inLibMsgFacturas.' +
+    'SInfoLoteAlbaranesSinBorradores',
+    'src/Lib/inLibMsgFacturas.pas',
+    @inLibMsgFacturas.
+      SInfoLoteAlbaranesSinBorradores);
+
   ARegistrar(
     'inLibMsgFacturas.' +
     'SErrorClienteFacturarTicketNoExiste',
@@ -24493,6 +24513,13 @@ begin
     'src/Lib/inLibMsgVentas.pas',
     @inLibMsgVentas.
       SErrorPedidoVentaSinCantidadAlbaranar);
+
+  ARegistrar(
+    'inLibMsgVentas.' +
+    'SErrorPedidoVentaPendienteInsuficiente',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.
+      SErrorPedidoVentaPendienteInsuficiente);
   ARegistrar(
     'inLibMsgVentas.' +
     'SErrorPedidoAlbaranLotesInsuficientes',

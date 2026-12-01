@@ -66,7 +66,7 @@ begin
     begin
       oPar.Key := ASolicitud.Entregas[iEntrega].Linea;
       oPar.Value :=
-        ASolicitud.Entregas[iEntrega].CantidadTotalEntregada;
+        ASolicitud.Entregas[iEntrega].CantidadAAlbaranar;
       oEntregas.Add(oPar);
     end;
     Result.Creado := FDataModule.CrearAlbaranDesdePedido(

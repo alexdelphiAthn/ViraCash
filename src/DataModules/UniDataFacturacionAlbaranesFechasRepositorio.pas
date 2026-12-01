@@ -40,15 +40,25 @@ begin
   try
     Q.Connection := AConexion;
     Q.SQL.Text :=
-      'SELECT ESTADO_ALB FROM fza_albaranes ' +
+      'SELECT ESTADO_ALB, SERIE_FAC_ALB, NUMERO_FAC_ALB ' +
+      'FROM fza_albaranes ' +
       'WHERE SERIE_ALB=:SERIE AND NUMERO_ALB=:NUMERO FOR UPDATE';
     Q.ParamByName('SERIE').AsString := ASerie;
     Q.ParamByName('NUMERO').AsString := ANumero;
     Q.Open;
+    if not Q.IsEmpty and
+       SameText(Q.FieldByName('ESTADO_ALB').AsString, 'FACTURADO') and
+       (Trim(Q.FieldByName('SERIE_FAC_ALB').AsString) <> '') and
+       (Trim(Q.FieldByName('NUMERO_FAC_ALB').AsString) <> '') then
+      raise EAlbaranNoDisponibleFacturacion.CreateFmt(
+        SErrorAlbaranYaFacturadoEn, [ASerie, ANumero,
+          Q.FieldByName('SERIE_FAC_ALB').AsString,
+          Q.FieldByName('NUMERO_FAC_ALB').AsString]);
     if Q.IsEmpty or
        SameText(Q.FieldByName('ESTADO_ALB').AsString, 'FACTURADO') or
        SameText(Q.FieldByName('ESTADO_ALB').AsString, 'CANCELADO') then
-      raise EInvalidOpException.Create(SErrorAlbaranSinPendientesFacturacion);
+      raise EAlbaranNoDisponibleFacturacion.CreateFmt(
+        SErrorAlbaranNoDisponibleFacturacion, [ASerie, ANumero]);
     Q.Close;
     Q.SQL.Text :=
       'SELECT LINEA_ALBLIN FROM fza_albaranes_lineas ' +
@@ -58,7 +68,8 @@ begin
     Q.ParamByName('NUMERO').AsString := ANumero;
     Q.Open;
     if Q.IsEmpty then
-      raise EInvalidOpException.Create(SErrorAlbaranSinPendientesFacturacion);
+      raise EAlbaranNoDisponibleFacturacion.CreateFmt(
+        SErrorAlbaranNoDisponibleFacturacion, [ASerie, ANumero]);
   finally
     Q.Free;
   end;
@@ -150,10 +161,14 @@ end;
 const
   SQL_BUSCAR_ALBARANES =
     'SELECT NUMERO_ALB, SERIE_ALB, FECHA_ALB, CODIGO_CLI_ALB, ' +
-    'RAZON_SOCIAL_CLIENTE_ALB, TOTAL_LIQUIDO_ALB FROM fza_albaranes ' +
+    'RAZON_SOCIAL_CLIENTE_ALB, TOTAL_LIQUIDO_ALB FROM fza_albaranes A ' +
     'WHERE SERIE_ALB = :SERIE AND FECHA_ALB BETWEEN :DESDE AND :HASTA ' +
     'AND IFNULL(ESTADO_ALB, '''') <> ''FACTURADO'' ' +
     'AND IFNULL(ESTADO_ALB, '''') <> ''CANCELADO'' ' +
+    'AND EXISTS (SELECT 1 FROM fza_albaranes_lineas L ' +
+    'WHERE L.SERIE_ALB_ALBLIN=A.SERIE_ALB ' +
+    'AND L.NUMERO_ALB_ALBLIN=A.NUMERO_ALB ' +
+    'AND COALESCE(L.ESFACTURADA_ALBLIN,''N'')<>''S'') ' +
     'ORDER BY CODIGO_CLI_ALB, FECHA_ALB, NUMERO_ALB';
 
 type

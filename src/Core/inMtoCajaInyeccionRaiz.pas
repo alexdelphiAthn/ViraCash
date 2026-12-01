@@ -68,7 +68,8 @@ type
     procedure MostrarHistoricoSolicitudesTraspaso(
       const ATitulo: string;
       AIconoPestana: Integer = -1);
-    procedure MostrarMenu(const APermisos: IPermisosAplicacion);
+    procedure MostrarMenu(const APermisos: IPermisosAplicacion;
+      ANotificarUbicacion: TNotificarUbicacionCaja);
     procedure MostrarParametros;
     procedure MostrarInformesTickets;
     procedure MostrarInformeOperacionesVenta;
@@ -326,13 +327,15 @@ begin
 end;
 
 procedure TInyeccionCajaRaiz.MostrarMenu(
-  const APermisos: IPermisosAplicacion);
+  const APermisos: IPermisosAplicacion;
+  ANotificarUbicacion: TNotificarUbicacionCaja);
 var
   Caja: TComposicionCajaPantalla;
   Dependencias: TDependenciasMenuCaja;
 begin
   Caja := Componer('frmMtoMenuCaja');
   Dependencias := Default(TDependenciasMenuCaja);
+  Dependencias.NotificarUbicacion := ANotificarUbicacion;
   Dependencias.PartesMeteorologia := CrearRepositorioMeteorologiaCaja(
     FComposicion.Conexiones.ConexionPrincipal);
   Dependencias.Meteorologia := CrearServicioMeteorologiaCajaHttp(

@@ -70,7 +70,7 @@ uses
   UniDataArticulosResolverRepositorio,
   UniDataVerifactuColaRepositorio, UniDataPromocionConsultoriaTpv,
   inLibFaseCobro, inLibPlantillasTicketTexto, inLibImpresionPersistenciaIntf,
-  UniDataImpresionRepositorio;
+  UniDataImpresionRepositorio, UniDataCarnetCliente, inLibCarnetCliente;
 
 resourcestring
   SFormatoTicketNoEncontrado =
@@ -131,6 +131,7 @@ var
   oLecturas: ILecturasImpresionTicket;
   sCodigoBarras: string;
   aVales: TArray<TValePromocional>;
+  rCarnet: TResumenCarnetTicket;
   oFormatos: IRepositorioFormatosImpresion;
   sGrupo, sTituloVale, sMensajeVale: string;
   sFormato: string;
@@ -164,6 +165,8 @@ begin
           sCodigoBarras := oLecturas.ObtenerCodigoBarras(ASerie, ANumero);
         end;
         aVales := LeerValesPromocionEmitidos(FConexion, ASerie, ANumero);
+        rCarnet := LeerCarnetTicket(FConexion, DatosFactura.unqryFacPrint.
+          FieldByName('CODIGO_EMP_FAC').AsString, ASerie, ANumero);
         if Length(aVales) > 0 then
         begin
           oFormatos := CrearServiciosPersistenciaImpresionUniDAC(FConexion).Formatos;
@@ -181,6 +184,7 @@ begin
             var
               oVale: TValePromocional;
             begin
+              ATicket.EscribirCarnetCliente(rCarnet);
               for oVale in aVales do
                 if not AnexarValePromocionalFastReport(oFormatos, sGrupo,
                   ATicket, oVale.Pagina, oVale.Codigo, oVale.Familia,

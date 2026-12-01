@@ -600,6 +600,12 @@ resourcestring
     'El albaran no tiene lineas pendientes o no admite facturacion.';
   SInfoBorradoresGenerados =
     'Proceso finalizado. Borradores generados: %d.';
+  SErrorAlbaranYaFacturadoEn =
+    'El albarán %s/%s ya está facturado en %s/%s.';
+  SErrorAlbaranNoDisponibleFacturacion =
+    'El albarán %s/%s ya no está disponible para facturar.';
+  SInfoLoteAlbaranesSinBorradores =
+    'No se ha generado ningún borrador de esta selección.';
   SErrorClienteFacturarTicketNoExiste =
     'El cliente seleccionado no existe.';
   SErrorFacturaNoEditable =

@@ -400,7 +400,7 @@ uses
      inLibTrazabilidad, UniDataMovimientosLote, inLibCajaParam,
      UniDataLotesRepositorio, inLibLotesPersistenciaIntf,
      UniDataCajaConsultasRepositorio, UniDataUbicacionSesion,
-     inLibCajaRectificacion,
+     inLibCajaRectificacion, UniDataCarnetCliente,
      inLibFacturas,
      inLibVerifactu,
      inLibVerifactuCola,
@@ -2047,7 +2047,9 @@ var
   dTotalLiquido: Currency;
 begin
   FRequiereFactura := (Length(FDatosCobro.ValesPromocion) > 0) or
-    (FDatosCobro.CanjePromocion.Codigo <> '');
+    (FDatosCobro.CanjePromocion.Codigo <> '') or
+    (FDatosCobro.Carnet.Cliente <> '') or
+    (Length(FDatosCobro.Carnet.Ajustes) > 0);
   dTotalLiquido := FDataModule.cdsCabecera.FieldByName(
     'TOTAL_LIQUIDO_FAC').AsCurrency;
   FDataModule.cdsLineas.DisableControls;
@@ -3427,6 +3429,8 @@ begin
         FSerieGenerada, FNumeroFactura);
     RegistrarValesPromocion(FDataModule.FConexion, FEmpresa, FSerieGenerada,
       FNumeroFactura, FDatosCobro.ValesPromocion, FDatosCobro.CanjePromocion);
+    RegistrarCarnetVenta(FDataModule.FConexion, FDataModule.cdsLineas,
+      FEmpresa, FSerieGenerada, FNumeroFactura, FDatosCobro.Carnet);
     RegistrarFiscalmente;
     RegistrarFormasPago;
     RegistrarCompensacionEfectivo;
@@ -4178,6 +4182,10 @@ begin
     Add('TOTAL_RES_FAC', ftCurrency, 0);
     Add('TOTAL_BASEI_IVAS_FAC', ftCurrency, 0);
     Add('PORCENTAJE_IVAE_FAC', ftFloat, 0);
+    Add(CAMPOS_IVA_APLICADO[tivaNormal], ftCurrency, 0);
+    Add(CAMPOS_IVA_APLICADO[tivaReducido], ftCurrency, 0);
+    Add(CAMPOS_IVA_APLICADO[tivaSuperReducido], ftCurrency, 0);
+    Add(CAMPOS_IVA_APLICADO[tivaExento], ftCurrency, 0);
     Add('TOTAL_IVAE_FAC', ftCurrency, 0);
     Add('PORCENTAJE_REE_FAC', ftFloat, 0);
     Add('TOTAL_REE_FAC', ftCurrency, 0);
@@ -4285,6 +4293,9 @@ begin
     Add('PRECIO_VENTA_SIVA_ARTICULO_FACLIN', ftCurrency, 0);
     Add('TIPO_IVA_ARTICULO_FACLIN', ftString, 2);
     Add('PORCENTAJE_IVA_FACLIN', ftFloat, 0);
+    Add(CAMPO_TIPO_IVA_ORIGEN, ftString, 1);
+    Add(CAMPO_PORCENTAJE_IVA_ORIGEN, ftCurrency, 0);
+    Add(CAMPO_SKU_IVA_ORIGEN, ftString, 50);
     Add('PRECIO_VENTA_CIVA_ARTICULO_FACLIN', ftCurrency, 0);
     Add('TOTAL_FACLIN', ftCurrency, 0);
     Add('TOTAL_FAC_SIVA_FACLIN', ftCurrency, 0);

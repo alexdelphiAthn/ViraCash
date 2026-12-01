@@ -946,6 +946,8 @@ begin
   EscribirPagos;
   FTicket.MarcarSeccion(svVales);
   EscribirVales;
+  FTicket.EscribirCarnetCliente(FConfiguracion.Repositorio.ObtenerCarnetTicket(
+    FContexto.Empresa, FCabecera.SerieFactura, FCabecera.NumeroFactura));
   FTicket.MarcarSeccion(svImpuestos);
   EscribirImpuestos;
   FTicket.MarcarSeccion(svPie);

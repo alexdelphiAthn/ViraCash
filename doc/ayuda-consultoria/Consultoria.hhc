@@ -1,0 +1,131 @@
+﻿<!doctype html>
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body><ul>
+<li><object type="text/sitemap">
+<param name="Name" value="Español">
+<param name="Local" value="es.htm">
+</object>
+
+<ul>
+<li><object type="text/sitemap">
+<param name="Name" value="Promociones del TPV">
+<param name="Local" value="es.htm#promociones">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Ejemplos de promociones">
+<param name="Local" value="es.htm#ejemplos">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Registro de la ficha">
+<param name="Local" value="es.htm#registro">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Selectores">
+<param name="Local" value="es.htm#selectores">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Idiomas del proyecto">
+<param name="Local" value="es.htm#idiomas">
+</object>
+
+</ul>
+<li><object type="text/sitemap">
+<param name="Name" value="Català">
+<param name="Local" value="ca.htm">
+</object>
+
+<ul>
+<li><object type="text/sitemap">
+<param name="Name" value="Promocions del TPV">
+<param name="Local" value="ca.htm#promociones">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Exemples de promocions">
+<param name="Local" value="ca.htm#ejemplos">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Registre de la fitxa">
+<param name="Local" value="ca.htm#registro">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Selectors">
+<param name="Local" value="ca.htm#selectores">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Idiomes del projecte">
+<param name="Local" value="ca.htm#idiomas">
+</object>
+
+</ul>
+<li><object type="text/sitemap">
+<param name="Name" value="English">
+<param name="Local" value="en.htm">
+</object>
+
+<ul>
+<li><object type="text/sitemap">
+<param name="Name" value="POS promotions">
+<param name="Local" value="en.htm#promociones">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Promotion examples">
+<param name="Local" value="en.htm#ejemplos">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Form record">
+<param name="Local" value="en.htm#registro">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Selectors">
+<param name="Local" value="en.htm#selectores">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Project languages">
+<param name="Local" value="en.htm#idiomas">
+</object>
+
+</ul>
+<li><object type="text/sitemap">
+<param name="Name" value="简体中文">
+<param name="Local" value="zh.htm">
+</object>
+
+<ul>
+<li><object type="text/sitemap">
+<param name="Name" value="收银促销">
+<param name="Local" value="zh.htm#promociones">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="促销示例">
+<param name="Local" value="zh.htm#ejemplos">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="表单记录">
+<param name="Local" value="zh.htm#registro">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="选择器">
+<param name="Local" value="zh.htm#selectores">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="项目语言">
+<param name="Local" value="zh.htm#idiomas">
+</object>
+
+</ul>
+</ul></body></html>

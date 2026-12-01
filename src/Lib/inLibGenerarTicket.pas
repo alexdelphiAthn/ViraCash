@@ -583,6 +583,7 @@ begin
   if not FSinPrecios then
   begin
     EscribirValeEmitido;
+    FTicket.EscribirCarnetCliente(FDatosCobro.ResumenCarnet);
     for oVale in FDatosCobro.ValesPromocion do
       FTicket.EscribirValePromocional(oVale.Codigo, oVale.Familia,
         oVale.Articulos, oVale.Pagina);

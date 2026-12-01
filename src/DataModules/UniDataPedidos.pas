@@ -105,7 +105,9 @@ type
     // Cantidades entregadas / pendientes
     procedure RecalcularEntregasLinea;
 
-    // Crear albarán a partir de las cantidades entregadas pendientes.
+    function HayCambiosAntesDeAlbaranar: Boolean;
+
+    // Crear albarán a partir de las cantidades a entregar en esta operación.
     // ACodigoAlmacen: almacén (único) del que sale la mercancía; se fija
     // en las líneas que se añaden ahora, sobreescribiendo el almacén que
     // cada línea heredaba del pedido.
@@ -196,6 +198,7 @@ type
 implementation
 
 uses
+  System.StrUtils, System.Variants, inLibDatasets, inLibMsgComun,
   UniDataPropiedadesLineasDocumento,
   inLibLineaSku,
   inLibTrazabilidadAlta, UniDataDescuentosVenta, UniDataPedidosAlbaranLotes,
@@ -297,6 +300,90 @@ begin
   AProcedimiento.ExecProc;
 end;
 
+procedure BloquearPedidoParaAlbaran(AConexion: TUniConnection;
+  const AContexto: TContextoCreacionAlbaranPedido);
+var
+  Consulta: TUniQuery;
+begin
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := AConexion;
+    Consulta.SQL.Text := 'SELECT 1 FROM fza_pedidos ' +
+      'WHERE SERIE_PED = :SERIE AND NUMERO_PED = :NUMERO FOR UPDATE';
+    Consulta.ParamByName('SERIE').AsString := AContexto.SeriePedido;
+    Consulta.ParamByName('NUMERO').AsString := AContexto.NumeroPedido;
+    Consulta.Open;
+    if Consulta.IsEmpty then
+      raise EDocumentoEliminadoBBDD.Create(SAvisoDocumentoEliminado);
+  finally
+    Consulta.Free;
+  end;
+end;
+
+function CalcularObjetivosAlbaranPedido(AConexion: TUniConnection;
+  const AContexto: TContextoCreacionAlbaranPedido;
+  ACantidades: TList<TPair<string, Currency>>)
+  : TArray<TPair<string, Currency>>;
+var
+  Cantidades: TDictionary<string, Currency>;
+  Consulta: TUniQuery;
+  Linea: TPair<string, Currency>;
+  Pedida, Entregada, Pendiente, Solicitada: Currency;
+  i: Integer;
+begin
+  Cantidades := TDictionary<string, Currency>.Create;
+  Consulta := TUniQuery.Create(nil);
+  try
+    for Linea in ACantidades do
+      if Linea.Value > 0 then
+      begin
+        Cantidades.TryGetValue(Linea.Key, Solicitada);
+        Cantidades.AddOrSetValue(Linea.Key, Solicitada + Linea.Value);
+      end;
+    SetLength(Result, Cantidades.Count);
+    Consulta.Connection := AConexion;
+    i := 0;
+    for Linea in Cantidades do
+    begin
+      Consulta.Close;
+      Consulta.SQL.Text := 'SELECT CANTIDAD_PEDLIN FROM fza_pedidos_lineas ' +
+        'WHERE SERIE_PED_PEDLIN = :SERIE AND NUMERO_PED_PEDLIN = :NUMERO ' +
+        'AND LINEA_PEDLIN = :LINEA FOR UPDATE';
+      Consulta.ParamByName('SERIE').AsString := AContexto.SeriePedido;
+      Consulta.ParamByName('NUMERO').AsString := AContexto.NumeroPedido;
+      Consulta.ParamByName('LINEA').AsString := Linea.Key;
+      Consulta.Open;
+      Pedida := 0;
+      if not Consulta.IsEmpty then
+        Pedida := Consulta.Fields[0].AsCurrency;
+      Consulta.Close;
+      // La rutina de copia también cuenta las líneas de albarán enlazadas.
+      Consulta.SQL.Text := 'SELECT COALESCE(SUM(CANTIDAD_ALBLIN), 0) ' +
+        'FROM fza_albaranes_lineas WHERE SERIE_PED_ALBLIN = :SERIE ' +
+        'AND NUMERO_PED_ALBLIN = :NUMERO AND LINEA_PED_ALBLIN = :LINEA ' +
+        'FOR UPDATE';
+      Consulta.ParamByName('SERIE').AsString := AContexto.SeriePedido;
+      Consulta.ParamByName('NUMERO').AsString := AContexto.NumeroPedido;
+      Consulta.ParamByName('LINEA').AsString := Linea.Key;
+      Consulta.Open;
+      Entregada := Consulta.Fields[0].AsCurrency;
+      Pendiente := Pedida - Entregada;
+      if Pendiente < 0 then
+        Pendiente := 0;
+      if (Pedida <= 0) or (Linea.Value > Pendiente) then
+        raise EPendienteAlbaranPedidoInsuficiente.CreateFmt(
+          SErrorPedidoVentaPendienteInsuficiente,
+          [Linea.Key, CurrToStr(Pendiente), CurrToStr(Linea.Value)]);
+      Result[i] := TPair<string, Currency>.Create(Linea.Key,
+        Entregada + Linea.Value);
+      Inc(i);
+    end;
+  finally
+    Consulta.Free;
+    Cantidades.Free;
+  end;
+end;
+
 procedure BloquearAlbaranDestinoPedido(AConexion: TUniConnection;
   const AContexto: TContextoCreacionAlbaranPedido);
 var
@@ -362,7 +449,7 @@ end;
 procedure EjecutarLineasAlbaranPedido(
   AProcedimiento: TUniStoredProc;
   const AContexto: TContextoCreacionAlbaranPedido;
-  ALineas: TList<TPair<string, Currency>>);
+  const ALineas: TArray<TPair<string, Currency>>);
 var
   Linea: TPair<string, Currency>;
 begin
@@ -1669,6 +1756,62 @@ end;
 
 
 
+function TdmPedidos.HayCambiosAntesDeAlbaranar: Boolean;
+
+  function LineaTieneCambiosDePedido: Boolean;
+  var
+    Campo: TField;
+  begin
+    Result := unqryPedidosLineas.UpdateStatus <> usModified;
+    if not Result then
+      for Campo in unqryPedidosLineas.Fields do
+        if (Campo.FieldKind = fkData) and
+           not MatchText(Campo.FieldName, ['CANTIDAD_A_ALBARANAR_PEDLIN',
+             'CANTIDAD_ENTREGADA_PEDLIN', 'CANTIDAD_PENDIENTE_PEDLIN',
+             'ESENTREGADA_PEDLIN', 'USUARIO_MODIF', 'INSTANTE_MODIF']) and
+           not VarSameValue(Campo.OldValue, Campo.Value) then
+          Result := True;
+  end;
+
+var
+  Tipos: TUpdateRecordTypes;
+  Posicion: TBookmark;
+  Filtrada: Boolean;
+begin
+  PrepararCambiosDocumento;
+  Result := DataSetTieneCambiosPendientes(unqryTablaG);
+  if not Result and unqryPedidosLineas.UpdatesPending then
+  begin
+    // Las marcas de «A albarán» ya viajan en la solicitud. No se
+    // guardan como edición del pedido al confirmar el albarán.
+    Tipos := unqryPedidosLineas.UpdateRecordTypes;
+    Posicion := unqryPedidosLineas.GetBookmark;
+    Filtrada := unqryPedidosLineas.Filtered;
+    unqryPedidosLineas.DisableControls;
+    try
+      unqryPedidosLineas.Filtered := False;
+      unqryPedidosLineas.UpdateRecordTypes :=
+        [rtModified, rtInserted, rtDeleted];
+      unqryPedidosLineas.First;
+      while not unqryPedidosLineas.Eof and not Result do
+      begin
+        Result := LineaTieneCambiosDePedido;
+        unqryPedidosLineas.Next;
+      end;
+    finally
+      try
+        unqryPedidosLineas.UpdateRecordTypes := Tipos;
+        unqryPedidosLineas.Filtered := Filtrada;
+        if unqryPedidosLineas.BookmarkValid(Posicion) then
+          unqryPedidosLineas.GotoBookmark(Posicion);
+      finally
+        unqryPedidosLineas.FreeBookmark(Posicion);
+        unqryPedidosLineas.EnableControls;
+      end;
+    end;
+  end;
+end;
+
 function TdmPedidos.CrearAlbaranDesdePedido(out sNumeroAlb, sSerieAlb: string;
                                             aLineas: TList<TPair<string,
                                             Currency>>;
@@ -1683,6 +1826,7 @@ var
   bTransPropia: Boolean;
   LineasAnteriores: Int64;
   sUltimaLinea: string;
+  Objetivos: TArray<TPair<string, Currency>>;
 begin
   Result := False;
   sNumeroAlb := '';
@@ -1696,6 +1840,9 @@ begin
     if bTransPropia then
       ConexionEscritura.StartTransaction;
     try
+      BloquearPedidoParaAlbaran(ConexionEscritura, Contexto);
+      Objetivos := CalcularObjetivosAlbaranPedido(ConexionEscritura,
+        Contexto, aLineas);
       PrepararCabeceraAlbaranPedido(Contexto, AAlbExistenteNum,
         AAlbExistenteSerie, sNumeroAlb, sSerieAlb);
       LineasAnteriores := ContarLineasAlbaranPedido(
@@ -1703,7 +1850,7 @@ begin
       sUltimaLinea := UltimaLineaAlbaranPedido(ConexionEscritura,
         Contexto.SerieAlbaran, Contexto.NumeroAlbaran);
       EjecutarLineasAlbaranPedido(
-        unstrdprcCrearAlbaranLinea, Contexto, aLineas);
+        unstrdprcCrearAlbaranLinea, Contexto, Objetivos);
       if ContarLineasAlbaranPedido(ConexionEscritura, Contexto) <=
          LineasAnteriores then
         raise Exception.Create(SErrorPedidoVentaSinCantidadAlbaranar);

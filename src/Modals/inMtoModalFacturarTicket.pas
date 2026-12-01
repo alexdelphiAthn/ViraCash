@@ -42,6 +42,7 @@ type
     FTickets: TTicketsFacturacion;
     FPrestamos: TPrestamosFacturacion;
     FOpcionesRevision: TOpcionesDocumento;
+    FResultadoRevision: TFacturarTicketResult;
     FMemoRevision: TcxMemo;
     FBotonEmitir: TcxButton;
     function BuscarCliente(var ACodigo, ADescripcion: string): Boolean;
@@ -64,6 +65,8 @@ type
     procedure CrearBotonesRevision(APadre: TWinControl);
     function CrearRevision(out ATexto: TcxMemo): TfrmBase;
     procedure RefrescarRevision;
+    procedure RecargarTicketsSeleccionados;
+    procedure EmitirRevision(Sender: TObject);
     function SeleccionarTicket(const ATickets: TTicketsFacturacion;
       out AIndice: Integer): Boolean;
     function TicketSeleccionado(const ATicket: TTicketFacturacion): Boolean;
@@ -73,7 +76,8 @@ type
     function SeleccionarPrestamo(out AIndice: Integer): Boolean;
     procedure RetirarPrestamo(Sender: TObject);
     procedure AnadirRevisionPrestamos(ATexto: TcxMemo);
-    function RevisarTickets(const AOpciones: TOpcionesDocumento): Boolean;
+    function RevisarYEmitirPeriodo(
+      const AOpciones: TOpcionesDocumento): TFacturarTicketResult;
     function CrearFacturasPeriodo(
       const ASolicitud: TSolicitudFacturacionTicket): TFacturarTicketResult;
   public
@@ -133,8 +137,7 @@ begin
       oFormulario.ConfigurarPeriodo, oOpciones) then
     begin
       oFormulario.FEmpresa := oOpciones.Empresa;
-      if oFormulario.RevisarTickets(oOpciones) then
-        Result := oFormulario.CrearFacturaNormal(oOpciones);
+      Result := oFormulario.RevisarYEmitirPeriodo(oOpciones);
     end;
   finally
     FreeAndNil(oFormulario);
@@ -151,6 +154,7 @@ begin
   Result := Configurar('');
   Result.Titulo := SFacturacionSimplificadosTitulo;
   Result.Aviso := SFacturacionSimplificadosAviso;
+  Result.Propuesta.Empresa := UbicacionSesion.Empresa;
   Result.Fijos := [];
   Result.Validar := ComprobarPeriodo;
   dtPropuesta := IncMonth(StartOfTheMonth(Date), -1);
@@ -232,7 +236,7 @@ begin
   oEmitir.Align := alRight;
   oEmitir.Width := ScaleValue(180);
   oEmitir.Caption := SFacturacionSimplificadosEmitir;
-  oEmitir.ModalResult := mrOk;
+  oEmitir.OnClick := EmitirRevision;
   FBotonEmitir := oEmitir;
   oCancelar := TcxButton.Create(APadre);
   oCancelar.Parent := APadre;
@@ -291,6 +295,7 @@ var
   oTexto: TcxMemo;
   oTicket: TTicketFacturacion;
   cTotal: Currency;
+  sNumero: string;
 begin
   oTexto := FMemoRevision;
   oTexto.Lines.BeginUpdate;
@@ -302,6 +307,12 @@ begin
       [DateToStr(FDesde), DateToStr(FHasta)]));
     oTexto.Lines.Add(SFacturacionSimplificadosFecha +
       DateToStr(FOpcionesRevision.Fecha));
+    oTexto.Lines.Add(SCaptionSerieOpcionesDocumento + ' ' +
+      FOpcionesRevision.Serie);
+    sNumero := FOpcionesRevision.Numero;
+    if sNumero = '' then
+      sNumero := SCaptionNumeroAutomaticoOpcionesDocumento;
+    oTexto.Lines.Add(SCaptionNumeroOpcionesDocumento + ' ' + sNumero);
     oTexto.Lines.Add('');
     cTotal := 0;
     for oTicket in FTickets do
@@ -327,11 +338,60 @@ begin
 end;
 
 
-function TfrmModalFacturarTicket.RevisarTickets(
-  const AOpciones: TOpcionesDocumento): Boolean;
+procedure TfrmModalFacturarTicket.RecargarTicketsSeleccionados;
+var
+  Disponibles, Seleccion: TTicketsFacturacion;
+  Anterior, Actual: TTicketFacturacion;
+begin
+  Disponibles := FServicioFacturacion.ConsultarTicketsPeriodo(
+    FOpcionesRevision.Empresa, FOpcionesRevision.Adicional(CLAVE_CLIENTE),
+    FDesde, FHasta) + FServicioFacturacion.ConsultarTicketsSinCliente(
+    FOpcionesRevision.Empresa, FDesde, FHasta);
+  Seleccion := nil;
+  // Conserva las decisiones de la revisión: no añade los tickets
+  // retirados por el usuario ni otros que hayan aparecido entretanto.
+  for Anterior in FTickets do
+    for Actual in Disponibles do
+      if (Actual.Serie = Anterior.Serie) and
+         (Actual.Numero = Anterior.Numero) then
+      begin
+        Seleccion := Seleccion + [Actual];
+        Break;
+      end;
+  FTickets := Seleccion;
+end;
+
+procedure TfrmModalFacturarTicket.EmitirRevision(Sender: TObject);
+var
+  Revision: TCustomForm;
+begin
+  Revision := GetParentForm(FBotonEmitir, False);
+  FBotonEmitir.Enabled := False;
+  try
+    try
+      FResultadoRevision := CrearFacturaNormal(FOpcionesRevision);
+      if FResultadoRevision.Aceptado then
+        Revision.ModalResult := mrOk;
+    except
+      on E: ETicketPeriodoDesactualizado do
+      begin
+        MessageDlg_fza(Revision, E.Message, mtWarning, [mbOK], 0);
+        RecargarTicketsSeleccionados;
+      end;
+    end;
+  finally
+    if not FResultadoRevision.Aceptado then
+      RefrescarRevision;
+  end;
+end;
+
+function TfrmModalFacturarTicket.RevisarYEmitirPeriodo(
+  const AOpciones: TOpcionesDocumento): TFacturarTicketResult;
 var
   oRevision: TfrmBase;
 begin
+  Result := Default(TFacturarTicketResult);
+  FResultadoRevision := Result;
   FOpcionesRevision := AOpciones;
   FTickets := FServicioFacturacion.ConsultarTicketsPeriodo(
     AOpciones.Empresa, AOpciones.Adicional(CLAVE_CLIENTE), FDesde, FHasta);
@@ -340,7 +400,8 @@ begin
   oRevision := CrearRevision(FMemoRevision);
   try
     RefrescarRevision;
-    Result := oRevision.ShowModal = mrOk;
+    if oRevision.ShowModal = mrOk then
+      Result := FResultadoRevision;
   finally
     FMemoRevision := nil;
     FBotonEmitir := nil;

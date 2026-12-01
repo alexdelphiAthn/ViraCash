@@ -664,6 +664,10 @@
         ShortCut = 116
         OnClick = mnuMenuCajaClick
       end
+      object mnuValeCarnetCaja: TMenuItem
+        Caption = 'Emitir o consultar vale del carnet'#8230
+        OnClick = CarnetConsultoriaClick
+      end
       object mnuTPVListados: TMenuItem
         Caption = 'Listados'
         object mnuListadoOperacionesVenta: TMenuItem
@@ -950,6 +954,25 @@
       object mnuIdiomasProyecto: TMenuItem
         Caption = 'Editor de idiomas…'
         OnClick = EditorPaginasClick
+      end
+      object mnuAyudaConsultoria: TMenuItem
+        Caption = 'Ayuda de programaci'#243'n'#8230
+        OnClick = AyudaConsultoriaClick
+      end
+      object mnuCarnetConsultoria: TMenuItem
+        Caption = 'Carnet de cliente'
+        object mnuReglaCarnet: TMenuItem
+          Caption = 'Configurar regla'#8230
+          OnClick = CarnetConsultoriaClick
+        end
+        object mnuAsociarCarnet: TMenuItem
+          Caption = 'Asociar carnet'#8230
+          OnClick = CarnetConsultoriaClick
+        end
+        object mnuEmitirValeCarnet: TMenuItem
+          Caption = 'Emitir o consultar vale'#8230
+          OnClick = CarnetConsultoriaClick
+        end
       end
       object mnuSepConsultoria: TMenuItem
         Caption = '-'

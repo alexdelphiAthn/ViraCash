@@ -17,7 +17,7 @@ interface
 
 uses
   System.SysUtils, Uni, inLibCatalogoSqlIntf, inLibTicketsCajaIntf,
-  inLibCajaDatosFactura, inLibFTicket;
+  inLibCajaDatosFactura, inLibFTicket, inLibCarnetCliente;
 
 type
   TRepositorioTicketsCaja = class(
@@ -68,6 +68,8 @@ type
       TCabeceraTicketCaja;
     function ListarLineasTicket(
       const ASerie, ANumero: string): TArray<TLineaTicketCaja>;
+    function ObtenerCarnetTicket(const AEmpresa, ASerie, ANumero: string):
+      TResumenCarnetTicket;
     function ListarPagosTicket(
       const AContexto: TContextoOperacionTicketCaja):
       TArray<TPagoTicketCaja>;
@@ -108,7 +110,7 @@ uses
   System.Generics.Collections, Data.DB, inLibTrazabilidad,
   inLibCatalogoSqlEjecucion,
   UniDataCatalogoSqlValidacion,
-  UniDataGenerarTicketRepositorio;
+  UniDataGenerarTicketRepositorio, UniDataCarnetCliente;
 
 const
   SQL_EMPRESA_RESGUARDO =
@@ -1116,6 +1118,12 @@ begin
   finally
     FreeAndNil(oLista);
   end;
+end;
+
+function TRepositorioTicketsCaja.ObtenerCarnetTicket(
+  const AEmpresa, ASerie, ANumero: string): TResumenCarnetTicket;
+begin
+  Result := LeerCarnetTicket(FConexion, AEmpresa, ASerie, ANumero);
 end;
 
 function TRepositorioTicketsCaja.ListarValesTicket(

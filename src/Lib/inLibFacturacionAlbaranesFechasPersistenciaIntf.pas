@@ -14,9 +14,11 @@ unit inLibFacturacionAlbaranesFechasPersistenciaIntf;
 interface
 
 uses
-  System.SysUtils;
+  System.SysUtils, inLibErroresBBDD;
 
 type
+  EAlbaranNoDisponibleFacturacion = class(EValidacionBBDD);
+
   TAlbaranFacturacionFechas = record
     Numero: string;
     Serie: string;

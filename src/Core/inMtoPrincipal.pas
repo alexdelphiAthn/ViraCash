@@ -94,9 +94,11 @@ type
     IPasosArranqueAplicacion
   )
     mnuConsultoria, mnuEditorPaginas, mnuIdiomasProyecto: TMenuItem;
-    mnuSepConsultoria: TMenuItem;
+    mnuAyudaConsultoria, mnuSepConsultoria: TMenuItem;
+    mnuCarnetConsultoria, mnuReglaCarnet, mnuAsociarCarnet,
+      mnuEmitirValeCarnet: TMenuItem;
     mnuCaja: TMenuItem;
-    mnuMenuCaja: TMenuItem;
+    mnuMenuCaja, mnuValeCarnetCaja: TMenuItem;
     mnuAlmacenes: TMenuItem;
     mnuInvocarLogin: TMenuItem;
     mnuCajaParam: TMenuItem;
@@ -302,6 +304,8 @@ type
     // ~45 OnClick identicos. Pantalla nueva = fila en fza_winforms +
     // OnClick del item = MenuGenericoClick (sin handler nuevo).
     procedure MenuConsultoriaClick(Sender: TObject);
+    procedure AyudaConsultoriaClick(Sender: TObject);
+    procedure CarnetConsultoriaClick(Sender: TObject);
     procedure EditorPaginasClick(Sender: TObject);
     procedure PaginaPublicadaClick(Sender: TObject);
     procedure MenuGenericoClick(Sender: TObject);
@@ -388,6 +392,8 @@ type
     procedure RegistrarFabricasPantallas;
     procedure IniciarProcesosSegundoPlano;
     procedure AbrirColaDesdeIndicador(ATipo: TTipoColaEstado);
+    procedure ActualizarUbicacionBarraEstado(
+      const AUbicacion: TUbicacionSesion);
     procedure ActualizarEstadoSesion(
       const AIdentidad: TIdentidadSesion;
       const AUbicacion: TUbicacionSesion);
@@ -496,7 +502,7 @@ function EjecutarAtajoApertura(AMenu: TMainMenu;
 implementation
 
 uses
-  inLibIdiomaConsultoria,
+  inLibIdiomaConsultoria, inLibAyudaConsultoria, inMtoModalCarnetCliente,
   inLibPerfilesArranque,
   UniDataReposicionAutomatica,
   inLibMensajesVcl,
@@ -977,6 +983,14 @@ begin
     oMenu.Click;
 end;
 
+procedure TfrmMtoPrincipal.ActualizarUbicacionBarraEstado(
+  const AUbicacion: TUbicacionSesion);
+begin
+  JvStatusBar1.Panels[3].Text := AUbicacion.Empresa + '\' +
+    AUbicacion.Almacen + '\' + AUbicacion.Caja;
+  AjustarBarraEstado;
+end;
+
 procedure TfrmMtoPrincipal.ActualizarEstadoSesion(
   const AIdentidad: TIdentidadSesion;
   const AUbicacion: TUbicacionSesion);
@@ -991,9 +1005,7 @@ begin
     sDistintivo := ' ✪';
   jvStatusBar1.Panels[2].Text := AIdentidad.Usuario + ' (' +
     AIdentidad.Grupo + ') ' + sDistintivo;
-  jvStatusBar1.Panels[3].Text := AUbicacion.Empresa + '\' +
-    AUbicacion.Almacen + '\' + AUbicacion.Caja;
-  AjustarBarraEstado;
+  ActualizarUbicacionBarraEstado(AUbicacion);
   // FZ-ISSUE-1322: el título dice qué perfil y qué base están en uso.
   FPresentacionInicio.AplicarTitulo(
     Self,
@@ -1220,10 +1232,36 @@ begin
       ProcesarItem(Menu.Items[i]);
 end;
 
+procedure TfrmMtoPrincipal.AyudaConsultoriaClick(Sender: TObject);
+begin
+  AbrirAyudaConsultoria(Handle, Self);
+end;
+
+procedure TfrmMtoPrincipal.CarnetConsultoriaClick(Sender: TObject);
+begin
+  if Sender = mnuValeCarnetCaja then
+  begin
+    if mnuMenuCaja.Visible and PuedeAbrirMenu(mnuMenuCaja) then
+      EmitirValeCarnetConsultoria(ConexionPrincipal,
+        ContextoSesion.Ubicacion.Empresa, True);
+  end
+  else if mnuEditorPaginas.Visible then
+  begin
+    if Sender = mnuReglaCarnet then
+      ConfigurarCarnetConsultoria(ConexionPrincipal,
+        ContextoSesion.Ubicacion.Empresa)
+    else if Sender = mnuAsociarCarnet then
+      AsociarCarnetConsultoria(ConexionPrincipal)
+    else if Sender = mnuEmitirValeCarnet then
+      EmitirValeCarnetConsultoria(ConexionPrincipal,
+        ContextoSesion.Ubicacion.Empresa);
+  end;
+end;
+
 procedure TfrmMtoPrincipal.MenuConsultoriaClick(Sender: TObject);
 const
-  // Diseñador, editor de idiomas y separador; el resto son publicaciones.
-  ITEMS_FIJOS_CONSULTORIA = 3;
+  // Herramientas, ayuda y separador; el resto son publicaciones.
+  ITEMS_FIJOS_CONSULTORIA = 5;
 var
   R: TRepositorioPaginas;
   P: TPaginaExtension;
@@ -1282,6 +1320,11 @@ begin
     mnuIdiomasProyecto.Caption := TextoConsultoria('Editor de idiomas…');
     mnuIdiomasProyecto.Visible := mnuEditorPaginas.Visible;
     mnuIdiomasProyecto.Enabled := mnuEditorPaginas.Enabled;
+    mnuAyudaConsultoria.Caption := TextoConsultoria('Ayuda de programación…');
+    mnuAyudaConsultoria.Visible := mnuEditorPaginas.Visible;
+    mnuAyudaConsultoria.Enabled := mnuEditorPaginas.Enabled;
+    mnuCarnetConsultoria.Visible := mnuEditorPaginas.Visible;
+    mnuCarnetConsultoria.Enabled := mnuEditorPaginas.Enabled;
     Paginas := R.Publicaciones;
     // Las opciones sin posición aportan las entradas sobre las que se
     // insertan las opciones con posición, de menor a mayor.
@@ -1554,7 +1597,9 @@ begin
   else
   begin
     if AItem = mnuLibroFacturasExpedidas then
-      AItem := mnuListadoLibrosIva;
+      AItem := mnuListadoLibrosIva
+    else if AItem = mnuValeCarnetCaja then
+      AItem := mnuMenuCaja;
     sCodigo := FComposicion.RegistroPantallas.CodigoMenu(AItem);
     Result := (sCodigo = '') or (Assigned(Permisos) and
       Permisos.TienePermiso(sCodigo, PermisoAusenteCodigo(sCodigo)));
@@ -2667,7 +2712,7 @@ begin
   inherited;
   if mnuMenuCaja.Visible then
   begin
-    FInyeccionCaja.MostrarMenu(Permisos);
+    FInyeccionCaja.MostrarMenu(Permisos, ActualizarUbicacionBarraEstado);
     Self.WindowState := wsMinimized;
   end;
 end;

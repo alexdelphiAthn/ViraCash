@@ -111,11 +111,11 @@ type
     // Procesa una lista de albaranes (formato 'SERIE|NUMERO') y genera
     // factura(s).
     // Si bAgruparPorCliente es True, agrupa los albaranes del mismo cliente
-    // en una única factura. Devuelve número de facturas generadas.
+    // en una única factura. Devuelve las referencias de los borradores.
     function FacturarAlbaranesLista(aListaAlbaranes: TStrings;
                                     bAgruparPorCliente: Boolean;
                                     const AOpciones: TOpcionesDocumento
-                                    ): Integer;
+                                    ): TArray<string>;
 
     // Genera los movimientos de salida de stock asociados a las líneas del
     // albarán cargado. Idempotente: prepara almacén/SKU/línea antes de
@@ -2019,27 +2019,39 @@ end;
 function TdmAlbaranes.FacturarAlbaranesLista(
   aListaAlbaranes: TStrings;
   bAgruparPorCliente: Boolean;
-  const AOpciones: TOpcionesDocumento): Integer;
+  const AOpciones: TOpcionesDocumento): TArray<string>;
 var
   i: Integer;
   sSer, sNum, sCliActual, sCliAlb: string;
   sNumFac, sSerFac, sNumFacActual, sSerFacActual: string;
   rOpciones: TOpcionesDocumento;
   qCli, qLin: TUniQuery;
+  OrdenBloqueo: TStringList;
+  Referencia: string;
   bTransPropia: Boolean;
 begin
-  Result := 0;
+  Result := nil;
   if (aListaAlbaranes <> nil) and (aListaAlbaranes.Count > 0) then
   begin
     qCli := TUniQuery.Create(nil);
     qLin := TUniQuery.Create(nil);
+    OrdenBloqueo := TStringList.Create;
     try
+      OrdenBloqueo.Sorted := True;
+      OrdenBloqueo.Duplicates := dupError;
+      OrdenBloqueo.AddStrings(aListaAlbaranes);
       PrepararConsultasFacturacionAlbaranes(
         ConexionEscritura, qCli, qLin);
       bTransPropia := not ConexionEscritura.InTransaction;
       if bTransPropia then
         ConexionEscritura.StartTransaction;
       try
+        // Reserva todas las cabeceras antes de numerar ningún borrador.
+        // Se comprueban en el mismo orden aunque se seleccionen al revés.
+        for Referencia in OrdenBloqueo do
+          if DescomponerReferenciaAlbaran(Referencia, sSer, sNum) then
+            BloquearAlbaranPendienteFacturacion(ConexionEscritura, sSer, sNum);
+
         sCliActual := '';
         sNumFacActual := '';
         sSerFacActual := '';
@@ -2049,8 +2061,6 @@ begin
                aListaAlbaranes[i], sSer, sNum) and
              ConsultarClienteAlbaran(qCli, sNum, sSer, sCliAlb) then
           begin
-            BloquearAlbaranPendienteFacturacion(ConexionEscritura,
-              sSer, sNum);
             if (not bAgruparPorCliente) or
                (sNumFacActual = '') or
                (sCliAlb <> sCliActual) then
@@ -2064,7 +2074,7 @@ begin
               sNumFacActual := sNumFac;
               sSerFacActual := sSerFac;
               sCliActual := sCliAlb;
-              Inc(Result);
+              Result := Result + [sSerFac + '/' + sNumFac];
             end
             else
             begin
@@ -2096,6 +2106,7 @@ begin
         raise;
       end;
     finally
+      OrdenBloqueo.Free;
       FreeAndNil(qCli);
       FreeAndNil(qLin);
     end;

@@ -958,7 +958,7 @@ var
   sError: string;
 begin
   if AConsulta.IsEmpty then
-    raise Exception.CreateFmt(SErrorTicketPeriodo,
+    raise ETicketPeriodoDesactualizado.CreateFmt(SErrorTicketPeriodo,
       [ATicket.Serie, ATicket.Numero]);
   if (AConsulta.FieldByName('TOTAL_LIQUIDO_FAC').AsCurrency <>
       ATicket.Total) or
@@ -967,7 +967,7 @@ begin
       ATicket.InstanteModificacion) or
      (Trunc(ATicket.Fecha) < Trunc(ASolicitud.FechaDesde)) or
      (Trunc(ATicket.Fecha) > Trunc(ASolicitud.FechaHasta)) then
-    raise Exception.CreateFmt(SErrorTicketPeriodo,
+    raise ETicketPeriodoDesactualizado.CreateFmt(SErrorTicketPeriodo,
       [ATicket.Serie, ATicket.Numero]);
   sError := ErrorFechaFacturaSustitucionTicket(ASolicitud.Fecha,
     ATicket.Fecha, Date);
@@ -1003,7 +1003,7 @@ begin
     for oTicket in ASolicitud.Tickets do
     begin
       if oClaves.IndexOf(oTicket.Serie + #9 + oTicket.Numero) >= 0 then
-        raise Exception.CreateFmt(SErrorTicketPeriodo,
+        raise ETicketPeriodoDesactualizado.CreateFmt(SErrorTicketPeriodo,
           [oTicket.Serie, oTicket.Numero]);
       oClaves.Add(oTicket.Serie + #9 + oTicket.Numero);
       CargarTicketPeriodo(oConsulta, ASolicitud, oTicket);
@@ -1094,7 +1094,7 @@ begin
     ADesplazamiento;
   EjecutarSqlFactura(AConsulta, sSql, ASolicitud, ANumero);
   if AConsulta.RowsAffected = 0 then
-    raise Exception.CreateFmt(SErrorTicketPeriodo,
+    raise ETicketPeriodoDesactualizado.CreateFmt(SErrorTicketPeriodo,
       [ASolicitud.SerieTicket, ASolicitud.NumeroTicket]);
 end;
 

@@ -16,11 +16,15 @@ unit inLibVentasPantallaCrearAlbaran;
 
 interface
 
+uses
+  inLibErroresBBDD;
+
 type
+  EPendienteAlbaranPedidoInsuficiente = class(EValidacionBBDD);
+
   TLineaPedidoParaAlbaran = record
     Linea: string;
     CodigoAlmacen: string;
-    CantidadEntregada: Currency;
     CantidadAAlbaranar: Currency;
   end;
 
@@ -28,7 +32,7 @@ type
 
   TEntregaAlbaranPedido = record
     Linea: string;
-    CantidadTotalEntregada: Currency;
+    CantidadAAlbaranar: Currency;
   end;
 
   TEntregasAlbaranPedido = TArray<TEntregaAlbaranPedido>;
@@ -137,8 +141,7 @@ begin
       iEntrega := Length(Result.Entregas);
       SetLength(Result.Entregas, iEntrega + 1);
       Result.Entregas[iEntrega].Linea := ALineas[iLinea].Linea;
-      Result.Entregas[iEntrega].CantidadTotalEntregada :=
-        ALineas[iLinea].CantidadEntregada +
+      Result.Entregas[iEntrega].CantidadAAlbaranar :=
         ALineas[iLinea].CantidadAAlbaranar;
       sAlmacen := Trim(ALineas[iLinea].CodigoAlmacen);
       if EsPrimerAlmacen then

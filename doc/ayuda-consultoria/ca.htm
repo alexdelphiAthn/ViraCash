@@ -1,0 +1,141 @@
+﻿<!doctype html>
+<html lang="ca">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Ajuda de programació · ViraCash</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<p class="idiomas"><a href="es.htm">Español</a> · <strong>Català</strong> · <a href="en.htm">English</a> · <a href="zh.htm">简体中文</a></p>
+<h1>Ajuda de programació · ViraCash</h1>
+<ul class="temas">
+<li><a href="#promociones">Promocions del TPV</a></li>
+<li><a href="#ejemplos">Exemples de promocions</a></li>
+<li><a href="#registro">Registre de la fitxa</a></li>
+<li><a href="#selectores">Selectors</a></li>
+<li><a href="#idiomas">Idiomes del projecte</a></li>
+</ul>
+<h2 id="promociones">Promocions del TPV</h2>
+<p>Projecte → Programa una promoció del TPV…</p>
+<p>Creeu o seleccioneu una Funcionalitat sense origen. L’opció obre la unitat PromocionTPV.</p>
+<p>Projecte → Assigna articles a la promoció…</p>
+<p>Seleccioneu els articles que pot fer servir la regla. Marqueu «Emet un val per a una compra posterior» si emet vals.</p>
+<p>Projecte → Publica l’element…</p>
+<p>Deseu l’esborrany i publiqueu l’element. La regla publicada s’executa al TPV sobre el tiquet actual.</p>
+<pre><code>Promocion.Parejas(Porcentaje: Currency; Articulos: string;
+  MasCaro: Boolean)</code></pre>
+<p>Bonifica una unitat de cada parella completa. True tria la més cara i False la més barata.</p>
+<pre><code>Promocion.Grupos(UnidadesGrupo, UnidadesBonificadas: Integer;
+  Porcentaje: Currency; Articulos: string; MasCaro: Boolean)</code></pre>
+<p>Agrupa per preu i bonifica les unitats indicades de cada grup complet. Articulos admet codis separats per comes. Feu servir una cadena buida per usar la selecció del dissenyador. El percentatge ha de ser superior a 0 i com a màxim 100.</p>
+<pre><code>Promocion.Descontar(Indice: Integer; Unidades, Porcentaje: Currency)</code></pre>
+<p>Descompta les unitats indicades d’una línia elegible. 100 equival a regalar aquestes unitats.</p>
+<pre><code>Promocion.EmitirVales(Familia: string; Cantidad: Integer)
+Promocion.EmitirValesArticulos(Articulos: string; Cantidad: Integer)</code></pre>
+<p>Emet el nombre indicat de vals. Cada val admet una unitat de la família o dels articles indicats. Feu servir el codi de família o una llista de codis d’article separats per comes. El script ha de calcular quan cal emetre’ls.</p>
+<pre><code>Promocion.NumeroLineas: Integer
+Promocion.EsElegible(Indice: Integer): Boolean
+Promocion.Articulo(Indice: Integer): string
+Promocion.Familia(Indice: Integer): string
+Promocion.Cantidad(Indice: Integer): Currency
+Promocion.Precio(Indice: Integer): Currency</code></pre>
+<p>Els índexs van d’1 a NumeroLineas. Precio és el PVP unitari amb IVA. EsElegible comprova la selecció i la línia.</p>
+<pre><code>Promocion.Empresa, Promocion.Almacen: string
+Promocion.Fecha: TDateTime
+Promocion.EsVale: Boolean</code></pre>
+<p>Context de la venda i modalitat de la promoció.</p>
+<h2 id="ejemplos">Exemples de promocions</h2>
+<p>Copieu un exemple complet a PromocionTPV i adapteu els codis de família i article a la vostra base.</p>
+<h3>70 % de descompte en una de cada dues unitats elegibles</h3>
+<pre><code>begin
+  Promocion.Parejas(70, &#x27;&#x27;, True);
+end.</code></pre>
+<p>Canvieu True per False per descomptar la més barata.</p>
+<h3>4×3 amb la unitat més barata de franc</h3>
+<pre><code>begin
+  Promocion.Grupos(4, 1, 100, &#x27;&#x27;, False);
+end.</code></pre>
+<h3>Tres unitats d’A i una unitat de B de regal al mateix tiquet</h3>
+<p>Incloeu les dues famílies a la selecció. Aquest exemple tria un sol B per tiquet, el de preu més alt.</p>
+<pre><code>var
+  I, UnidadesA, Regalo: Integer;
+  MayorPrecio: Currency;
+begin
+  UnidadesA := 0;
+  Regalo := 0;
+  MayorPrecio := 0;
+  for I := 1 to Promocion.NumeroLineas do
+    if Promocion.EsElegible(I) then
+    begin
+      if Promocion.Familia(I) = &#x27;A&#x27; then
+        UnidadesA := UnidadesA + Trunc(Promocion.Cantidad(I));
+      if (Promocion.Familia(I) = &#x27;B&#x27;) and
+         (Promocion.Cantidad(I) &gt;= 1) and
+         (Promocion.Precio(I) &gt; MayorPrecio) then
+      begin
+        Regalo := I;
+        MayorPrecio := Promocion.Precio(I);
+      end;
+    end;
+  if (UnidadesA &gt;= 3) and (Regalo &gt; 0) then
+    Promocion.Descontar(Regalo, 1, 100);
+end.</code></pre>
+<h3>Un val per a B per cada tres unitats d’A</h3>
+<p>Activeu la modalitat de val i assigneu els articles que compten per a la compra. Cada grup complet de tres emet un val.</p>
+<pre><code>var
+  I, UnidadesA, Vales: Integer;
+begin
+  UnidadesA := 0;
+  for I := 1 to Promocion.NumeroLineas do
+    if Promocion.EsElegible(I) and (Promocion.Familia(I) = &#x27;A&#x27;) then
+      UnidadesA := UnidadesA + Trunc(Promocion.Cantidad(I));
+  Vales := UnidadesA div 3;
+  if Vales &gt; 0 then
+    Promocion.EmitirVales(&#x27;B&#x27;, Vales);
+end.</code></pre>
+<p>Per limitar el bescanvi a articles concrets, substituïu la crida anterior per aquesta.</p>
+<pre><code>    Promocion.EmitirValesArticulos(&#x27;B15,B45&#x27;, Vales);</code></pre>
+<p>El bescanvi s’inicia a Fase de cobrament → Val promocional… amb el codi que genera el TPV.</p>
+<h2 id="registro">Registre de la fitxa</h2>
+<p>A Projecte → Dades i publicació… → Element i unitats, assigneu la Unitat abans de desar. Escriviu la validació en aquesta unitat. Registro representa el registre que s’està editant.</p>
+<pre><code>Registro.TieneCampo(Nombre: string): Boolean
+Registro.Campo(Nombre: string): Variant
+Registro.Texto(Nombre: string): string
+Registro.Asignar(Nombre: string; Valor: Variant)</code></pre>
+<p>Nombre és el nom del camp. Campo conserva el tipus de dada i Texto retorna una cadena sense espais als extrems. Asignar canvia el valor del camp en edició.</p>
+<p>A AntesGuardar, assignar un missatge a Error impedeix desar.</p>
+<pre><code>begin
+  if Registro.TieneCampo(&#x27;motivo&#x27;) then
+    if Registro.Texto(&#x27;motivo&#x27;) = &#x27;&#x27; then
+      Error := &#x27;Indica el motivo de la llamada.&#x27;;
+end.</code></pre>
+<h3>Obrir la pantalla d’un element</h3>
+<p>A Projecte → Dades i publicació… → Element i unitats, assigneu la Unitat d’entrada. En aquesta unitat, Consultoria.Mostrar obre el formulari que li passeu. Feu servir la unitat de formulari del projecte, Lista en aquest exemple.</p>
+<pre><code>Consultoria.Mostrar(Ventana: TObject)</code></pre>
+<pre><code>uses Forms, Lista;
+
+begin
+  Consultoria.Mostrar(TLista.Create(Propietario));
+end.</code></pre>
+<h2 id="selectores">Selectors</h2>
+<p>A Projecte → Dades i publicació… → Element i unitats, assigneu la Unitat de selectors. Declareu-hi els selectors.</p>
+<pre><code>Consultoria.TieneCampo(Nombre: string): Boolean
+Consultoria.Selector(Campo, Etiqueta, Origen, Clave, Texto,
+  Filtro, Valor: string)</code></pre>
+<p>Campo desa la clau. Etiqueta és el rètol. Origen és la taula o vista. Clave i Texto són els camps de l’origen que es desen i es mostren. Filtro és el camp del filtre i Valor n’és el valor. Deixeu-los buits per veure totes les opcions.</p>
+<pre><code>begin
+  if Consultoria.TieneCampo(&#x27;empleado&#x27;) then
+    Consultoria.Selector(&#x27;empleado&#x27;, &#x27;Empleado&#x27;, &#x27;fza_empleados&#x27;,
+      &#x27;CODIGO_EMPL&#x27;, &#x27;NOMBRE_EMPL&#x27;, &#x27;ESACTIVO_EMPL&#x27;, &#x27;S&#x27;);
+end.</code></pre>
+<h2 id="idiomas">Idiomes del projecte</h2>
+<p>Projecte → Editor d’idiomes…</p>
+<p>Creeu una clau i escriviu-ne les traduccions. Des del script podeu recuperar el text en l’idioma actiu.</p>
+<pre><code>Idiomas.Idioma: string
+Idiomas.Texto(Clave, Predeterminado: string): string</code></pre>
+<p>Texto busca la clau en l’idioma actiu, després en castellà i finalment retorna Predeterminado.</p>
+<pre><code>begin
+  ShowMessage(Idiomas.Texto(&#x27;promo.info&#x27;, &#x27;Promoción disponible.&#x27;));
+end.</code></pre>
+</body>
+</html>

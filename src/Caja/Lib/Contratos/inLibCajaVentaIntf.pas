@@ -151,6 +151,8 @@ type
     procedure CargarDevolucion(
       const ASerie, ANumero: string;
       ACabecera, ALineas: TDataSet);
+    procedure AplicarOrigenALineasDevolucion(
+      const ASerie, ANumero: string; ALineas: TDataSet);
     function Cargar(
       const ASerie, ANumero: string;
       ATipo: TTipoRectificativaCaja;
