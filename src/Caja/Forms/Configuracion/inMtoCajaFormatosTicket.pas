@@ -68,7 +68,8 @@ uses
   UniDataFacturasLecturas,
   UniDataFacturasOperaciones,
   UniDataArticulosResolverRepositorio,
-  UniDataVerifactuColaRepositorio;
+  UniDataVerifactuColaRepositorio, UniDataPromocionConsultoriaTpv,
+  inLibFaseCobro, inLibPlantillasTicketTexto;
 
 resourcestring
   SFormatoTicketNoEncontrado =
@@ -100,10 +101,18 @@ begin
 end;
 
 function TTicketFormatoCajaVcl.Formato: string;
+var
+  sMotor: string;
 begin
   Result := '';
   if Assigned(FParametrosCaja) then
-    Result := Trim(FParametrosCaja.GetString(cParametroFormatoTicket, ''));
+  begin
+    sMotor := FParametrosCaja.GetString(cParametroMotorTicket);
+    if SameText(sMotor, cMotorTicketFastReports) or
+       ((sMotor = '') and not
+        SameText(FParametrosCaja.GetString('vgerTipoImpresion'), 'EDITOR')) then
+      Result := Trim(FParametrosCaja.GetString(cParametroFormatoTicket, ''));
+  end;
 end;
 
 function TTicketFormatoCajaVcl.TieneFormato: Boolean;
@@ -120,6 +129,7 @@ var
   Ticket: TTicketTermico;
   oLecturas: ILecturasImpresionTicket;
   sCodigoBarras: string;
+  aVales: TArray<TValePromocional>;
   sFormato: string;
   sRutaPdf: string;
 begin
@@ -150,12 +160,21 @@ begin
           oLecturas := CrearLecturasImpresionTicket(FConexion);
           sCodigoBarras := oLecturas.ObtenerCodigoBarras(ASerie, ANumero);
         end;
-        Ticket := TTicketTermico.Create(ANombreImpresora);
+        aVales := LeerValesPromocionEmitidos(FConexion, ASerie, ANumero);
+        Ticket := TTicketTermico.Create(ANombreImpresora, FParametrosCaja);
         try
           Ticket.Inicializar;
           if not ComponerTicketDesdeInforme(
             Formulario.frxrprt1, Ticket, True, sCodigoBarras,
-            Formulario.LineasClienteFueraDelFormato(N_CHAR_LIN)) then
+            Formulario.LineasClienteFueraDelFormato(N_CHAR_LIN),
+            procedure(ATicket: TTicketTermico)
+            var
+              oVale: TValePromocional;
+            begin
+              for oVale in aVales do
+                ATicket.EscribirValePromocional(oVale.Codigo, oVale.Familia,
+                  oVale.Articulos);
+            end) then
             raise Exception.CreateFmt(SFormatoTicketSinPaginas, [sFormato]);
           sRutaPdf := GetUserFolderTickets + 'Ticket_' +
             FormatDateTime('yyyy_mm_dd_hh_nn_ss', Now) + '.pdf';

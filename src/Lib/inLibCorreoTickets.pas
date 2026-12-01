@@ -94,7 +94,8 @@ function EnviarDocumentacionOperacion(
   const ADatos: TDatosCorreoOperacion;
   const AEmpresa, AAlmacen, ACaja, ANumeroOperacion, AEmail: string;
   out AMensaje: string;
-  AImprimirLotes: Boolean = False): Boolean;
+  AImprimirLotes: Boolean = False;
+  const AParametrosCaja: IParametrosCaja = nil): Boolean;
 
 implementation
 
@@ -341,7 +342,8 @@ procedure GenerarDocumentos(
   AConexion: TUniConnection;
   const AEmpresa, AAlmacen, ACaja,
   ANumeroOperacion: string; const ADatos: TDatosCorreoOperacion;
-  ARutasPDF: TStrings; AImprimirLotes: Boolean);
+  ARutasPDF: TStrings; AImprimirLotes: Boolean;
+  const AParametrosCaja: IParametrosCaja);
 begin
   if ADatos.EsTraspaso then
     TTraspasoTicket.ImprimirTraspasoDesdeBD(
@@ -368,7 +370,7 @@ begin
         ANumeroOperacion,
         'DEBUG',
         ARutasPDF,
-        True, False, AImprimirLotes);
+        True, False, AImprimirLotes, AParametrosCaja);
     if ADatos.TieneDepositos then
       ImprimirResguardoDeposito(
         APreviewTicket,
@@ -558,7 +560,8 @@ function EnviarDocumentacionOperacion(
   const ADatos: TDatosCorreoOperacion;
   const AEmpresa, AAlmacen, ACaja, ANumeroOperacion, AEmail: string;
   out AMensaje: string;
-  AImprimirLotes: Boolean): Boolean;
+  AImprimirLotes: Boolean;
+  const AParametrosCaja: IParametrosCaja): Boolean;
 var
   RutasPDF: TStringList;
   i: Integer;
@@ -590,7 +593,7 @@ begin
               ACaja,
               ANumeroOperacion,
               ADatos,
-              RutasPDF, AImprimirLotes);
+              RutasPDF, AImprimirLotes, AParametrosCaja);
             if RutasPDF.Count = 0 then
               AMensaje := SErrorOperacionCorreoSinDocumentacion
             else

@@ -149,6 +149,7 @@ type
     Codigo: string;
     ImporteNominal: Currency;
     Pin: string;
+    FamiliaPromocion, ArticulosPromocion: string;
   end;
 
   TEmpresaRecordatorioTicketCaja = record

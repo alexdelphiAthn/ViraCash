@@ -276,7 +276,8 @@ begin
   FOnEntrarEdicion := AOnEntrarEdicion;
   FOnSalirEdicion := AOnSalirEdicion;
   // El desplegable debe existir antes de crear la columna que lo usa.
-  CrearLookupBusqueda;
+  if not Assigned(FConfig.ConfigurarEditorSku) then
+    CrearLookupBusqueda;
   FConfig.View.BeginUpdate;
   try
     FConfig.View.ClearItems;
@@ -284,7 +285,10 @@ begin
     FColSku.Caption := SCaptionColSkuArtColorTalla;
     FColSku.DataBinding.FieldName := FConfig.Campos.CodigoUnidad;
     FColSku.Width := 260;
-    FColSku.OnGetProperties := SkuGetProperties;
+    if Assigned(FConfig.ConfigurarEditorSku) then
+      FConfig.ConfigurarEditorSku(FConfig.View)
+    else
+      FColSku.OnGetProperties := SkuGetProperties;
     // Swatch del color en la celda (ultimo segmento tras '/'), mismo
     // helper que caja e inventarios.
     FColSku.OnCustomDrawCell := SkuCustomDrawCell;
@@ -563,7 +567,8 @@ begin
   if AItem = FColSku then
   begin
     // Sugerencias en vivo al teclear en la celda de SKU (debounce).
-    if AEdit is TcxCustomTextEdit then
+    if (AEdit is TcxCustomTextEdit) and
+       not Assigned(FConfig.ConfigurarEditorSku) then
       TcxCustomTextEdit(AEdit).Properties.OnChange := SkuChange;
     // EnterAsTab fuera mientras se edita la celda: el host engancha
     // Desactivar/Restaurar en OnEntrarEdicion / OnSalirEdicion.
@@ -579,6 +584,16 @@ procedure TModoEntradaSku.ViewEditKeyDown(Sender: TcxCustomGridTableView;
 var
   sEntrada: string;
 begin
+  if Assigned(FConfig.ConfigurarEditorSku) then
+  begin
+    if (AItem = FColSku) and (Key = VK_F3) and
+       Assigned(FConfig.BuscarSkuEnDocumento) then
+    begin
+      Key := 0;
+      FConfig.BuscarSkuEnDocumento();
+    end;
+    Exit;
+  end;
   // F3 en la celda de SKU: despliega la busqueda incremental filtrada
   // por lo tecleado (mismo gesto de lookup que el resto de ViraCash).
   if (AItem = FColSku) and (Key = VK_F3) then
@@ -855,6 +870,11 @@ procedure TModoEntradaSku.BuscarArticulo;
 var
   Editor: TcxCustomEdit;
 begin
+  if Assigned(FConfig.BuscarSkuEnDocumento) then
+  begin
+    FConfig.BuscarSkuEnDocumento();
+    Exit;
+  end;
   MostrarEditor;
   if FConfig.View.Controller.EditingController.IsEditing then
   begin

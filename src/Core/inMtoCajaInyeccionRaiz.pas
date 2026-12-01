@@ -25,7 +25,7 @@ uses
   inLibCajaPagosHistPersistenciaIntf,
   inLibCajaPantallaHistoricosIntf,
   inLibPerfilesUsuarioIntf,
-  inLibReimpresionOperacionCaja,
+  inLibReimpresionOperacionCaja, inLibFTicket, inLibPreviewTicket,
   UniDataComposicionAplicacion,
   UniDataCajaPantallaComposicion;
 
@@ -45,6 +45,8 @@ type
     function CrearDependenciasReimpresion(
       const ACaja: TComposicionCajaPantalla
     ): TDependenciasReimpresionCaja;
+    function PrevisualizarOriginalTicket(const ACaja: TComposicionCajaPantalla;
+      ATipo: TTipoTicketTexto; const APreview: IPreviewTicket): Boolean;
     function CrearServicioSubsanacion(
       const APermisos: IPermisosAplicacion): IServicioSubsanacionCaja;
   public
@@ -67,6 +69,7 @@ type
       AIconoPestana: Integer = -1);
     procedure MostrarMenu(const APermisos: IPermisosAplicacion);
     procedure MostrarParametros;
+    procedure MostrarInformesTickets;
     procedure MostrarInformeOperacionesVenta;
     function CrearRepositorioCajasDefecto(
       const ANombrePantalla: string): IRepositorioCajasDefecto;
@@ -76,7 +79,7 @@ implementation
 
 uses
   System.SysUtils,
-  Vcl.Forms,
+  Vcl.Forms, Vcl.Controls, inMtoInformesPersonalizadosTickets,
   cxPC,
   inLibRegistroPantallas,
   inLibFormManager,
@@ -96,7 +99,8 @@ uses
   inMtoCajaValesHist,
   inMtoUsuarios,
   inMtoModalImpOperacionesVenta,
-  inMtoCajaFormatosTicket,
+  inMtoCajaFormatosTicket, inLibGenerarTicketBD, inLibContextoSesionIntf,
+  inLibTicketsCajaIntf, UniDataTicketsCajaRepositorio,
   UniDataCajaSubsanacionRepositorio,
   UniDataMeteorologiaCaja, inLibMeteorologiaCajaHttp, inLibViraCashApi;
 
@@ -388,13 +392,6 @@ begin
   Dependencias.Edicion := FComposicion.ParametrosCajaEdicion;
   Dependencias.Persistencia :=
     Caja.Configuracion.CrearRepositorioAppParam;
-  Dependencias.EditarFormatosTicket :=
-    procedure
-    begin
-      EditarFormatosTicket(
-        FComposicion.Conexiones.GetConexionPrincipal,
-        FComposicion.ParametrosCaja);
-    end;
   Dependencias.Validar;
   Formulario := TfrmMtoCajaParam.Create(
     FOwnerRaiz,
@@ -405,6 +402,77 @@ begin
   finally
     Formulario.Free;
   end;
+end;
+
+function TInyeccionCajaRaiz.PrevisualizarOriginalTicket(
+  const ACaja: TComposicionCajaPantalla; ATipo: TTipoTicketTexto;
+  const APreview: IPreviewTicket): Boolean;
+var
+  rUbicacion: TUbicacionSesion;
+  rOperacion: TContextoOperacionTicketCaja;
+  rDependencias: TDependenciasReimpresionCaja;
+  rEntorno: TEntornoReimpresionCaja;
+  rReimpresion: TOperacionReimpresionCaja;
+begin
+  rUbicacion := FComposicion.ContextoSesion.Ubicacion;
+  Result := BuscarOperacionMuestraTicket(
+    FComposicion.Conexiones.GetConexionPrincipal, rUbicacion.Empresa,
+    rUbicacion.Almacen, rUbicacion.Caja, ATipo, rOperacion);
+  if Result then
+  begin
+    rDependencias := CrearDependenciasReimpresion(ACaja);
+    if ATipo in [ttVenta, ttDevolucion, ttValeSaldo, ttValePromocional] then
+      ImprimirTicketDesdeBD(FComposicion.ParametrosApp, APreview,
+        FComposicion.Unidades, rDependencias.Tickets.Tickets,
+        rOperacion.Empresa, rOperacion.Almacen, rOperacion.Caja,
+        rOperacion.Operacion, 'DEBUG', nil, False,
+        FComposicion.ParametrosCaja.GetBool('vgerImprimirCodBarrasTicket'),
+        FComposicion.ParametrosCaja.GetBool('vgerImprimirLoteCaducidadTicket'),
+        FComposicion.ParametrosCaja)
+    else
+    begin
+      rEntorno := Default(TEntornoReimpresionCaja);
+      rEntorno.ParametrosApp := FComposicion.ParametrosApp;
+      rEntorno.ParametrosCaja := FComposicion.ParametrosCaja;
+      rEntorno.Preview := APreview;
+      rEntorno.Unidades := FComposicion.Unidades;
+      rEntorno.EmpresaSesion := rUbicacion.Empresa;
+      rReimpresion := Default(TOperacionReimpresionCaja);
+      rReimpresion.Empresa := rOperacion.Empresa;
+      rReimpresion.Almacen := rOperacion.Almacen;
+      rReimpresion.Caja := rOperacion.Caja;
+      rReimpresion.NumeroOperacion := rOperacion.Operacion;
+      case ATipo of
+        ttTraspaso: rReimpresion.Tipos := 'TR';
+        ttPerdidaTransito: rReimpresion.Tipos := 'TP';
+        ttEntradaCaja: rReimpresion.Tipos := 'EC';
+        ttGastoCaja, ttRetiradaCaja: rReimpresion.Tipos := 'GC';
+        ttDeposito, ttCopiaPrenda: rReimpresion.TieneDepositos := True;
+      end;
+      Result := ReimprimirOperacionCaja(rEntorno, rDependencias,
+        rReimpresion, 'DEBUG');
+    end;
+  end;
+end;
+
+procedure TInyeccionCajaRaiz.MostrarInformesTickets;
+var
+  Caja: TComposicionCajaPantalla;
+begin
+  Caja := Componer('frmMtoCajaParam');
+  MostrarInformesPersonalizadosTickets(FOwnerRaiz as TWinControl,
+    FComposicion.ServiciosPerfiles, Caja.Configuracion.CrearRepositorioAppParam,
+    FComposicion.ParametrosCaja,
+    procedure
+    begin
+      EditarFormatosTicket(FComposicion.Conexiones.GetConexionPrincipal,
+        FComposicion.ParametrosCaja);
+    end,
+    function(ATipo: TTipoTicketTexto;
+      const APreview: IPreviewTicket): Boolean
+    begin
+      Result := PrevisualizarOriginalTicket(Caja, ATipo, APreview);
+    end);
 end;
 
 procedure TInyeccionCajaRaiz.MostrarInformeOperacionesVenta;

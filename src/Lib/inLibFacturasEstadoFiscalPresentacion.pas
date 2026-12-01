@@ -53,7 +53,7 @@ function CrearConfiguracionEstadoFiscalFactura(
 implementation
 
 uses
-  System.SysUtils;
+  System.SysUtils, inLibFacturasSubsanacionReglas;
 
 function CrearConfiguracionEstadoFiscalFactura(
   const AFase: string;
@@ -68,14 +68,7 @@ begin
     ((AFase = '') or SameText(AFase, 'BORRADOR')) and
     (not AConsolidada);
   Result.EstructuraLineasBloqueada := SameText(AFase, 'SUBSANACION');
-  Result.Editable := Result.EsBorradorPendiente or
-    Result.EstructuraLineasBloqueada;
-  if ASinVerifactu and
-     ((AFase = '') or SameText(AFase, 'BORRADOR') or
-      SameText(AFase, 'SIN_VERIFACTU')) then
-  begin
-    Result.Editable := True;
-  end;
+  Result.Editable := FacturaAdmiteEdicion(AFase, AConsolidada);
   if AEstadoDataSet = dsInsert then
     Result.Editable := True;
   Result.ActualizarAcciones := AEstadoDataSet = dsBrowse;
@@ -107,9 +100,9 @@ begin
     // FZ-ISSUE-129: sin Appending ni fila de alta, ni la flecha abajo en
     // la última línea ni «Click aquí para añadir fila» insertan.
     AControles.VistaLineas.OptionsData.Appending :=
-      not AConfiguracion.EstructuraLineasBloqueada;
+      AControles.VistaLineas.OptionsData.Inserting;
     AControles.VistaLineas.NewItemRow.Visible :=
-      not AConfiguracion.EstructuraLineasBloqueada;
+      AControles.VistaLineas.OptionsData.Inserting;
   end;
   if AConfiguracion.ActualizarAcciones then
   begin

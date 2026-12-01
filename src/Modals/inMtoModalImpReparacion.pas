@@ -249,8 +249,13 @@ procedure TfrmPrintReparacion.SalidaTicket(const ARuta: string;
   ASoloPdf: Boolean);
 var
   oTicket: TTicketTermico;
+const
+  TIPOS: array[TDocumentoReparacion] of TTipoTicketTexto =
+    (ttRecepcionReparacion, ttEnvioReparacion, ttEntregaReparacion,
+     ttAlbaranReparacion);
 begin
-  oTicket := TTicketTermico.Create(ParametrosCaja.ImpresoraCaja);
+  oTicket := TTicketTermico.Create(ParametrosCaja.ImpresoraCaja, nil,
+    TIPOS[FTipo]);
   try
     ComponerTicketTextoDesdeInforme(frxrprt1, oTicket);
     // DEBUG muestra la vista previa aunque exista impresora configurada.

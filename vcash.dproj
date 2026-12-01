@@ -1132,6 +1132,8 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <DCCReference Include="src\Caja\Forms\Cobros\inMtoCajaSeleccionVale.pas">
             <Form>frmMtoCajaSeleccionVale</Form>
         </DCCReference>
+        <DCCReference Include="src\Caja\Forms\Configuracion\inMtoEditorTicketTexto.pas"/>
+        <DCCReference Include="src\Caja\Forms\Configuracion\inMtoInformesPersonalizadosTickets.pas"/>
         <DCCReference Include="src\Caja\Forms\Configuracion\inMtoCajaParam.pas">
             <Form>frmMtoCajaParam</Form>
         </DCCReference>
@@ -1308,6 +1310,8 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <DCCReference Include="src\Modals\inMtoModalGenerarSKUs.pas">
             <Form>frmMtoModalGenerarSKUS</Form>
         </DCCReference>
+        <DCCReference Include="src\Lib\EscPosScript.pas"/>
+        <DCCReference Include="src\Lib\inLibPlantillasTicketTexto.pas"/>
         <DCCReference Include="src\Lib\inLibFTicket.pas"/>
         <DCCReference Include="src\Lib\inLibTicketImagenFR.pas"/>
         <DCCReference Include="src\DataModules\UniDataTicketFacturaImpresion.pas"/>

@@ -19,20 +19,54 @@ uses
   System.SysUtils,
   System.Classes,
   Vcl.Graphics,      // TBitmap de VCL
-  Winapi.WinSpool;   // QUITAR Winapi.Windows de aquí
+  Winapi.WinSpool,   // QUITAR Winapi.Windows de aquí
+  System.Generics.Collections, inLibParametrosIntf;
 const
   N_CHAR_LIN = 42;
+  cParametroTituloValePromocional = 'vgerTituloValePromocional';
+  cParametroMensajeValePromocional = 'vgerMensajeValePromocional';
 type
   TFuenteTermica = (ftRasterA, ftRasterB, ftRasterC);
   TAlineacion = (alIzquierda, alCentro, alDerecha);
+  TTipoTicketTexto = (ttSinPlantilla, ttVenta, ttDevolucion, ttRegalo,
+    ttEntradaCaja, ttGastoCaja, ttRetiradaCaja, ttSolicitud, ttReposicion,
+    ttTraspaso, ttPerdidaTransito, ttArqueo, ttRecuento, ttTiraCaja,
+    ttDeposito, ttCopiaPrenda, ttRecordatorio, ttGarantia,
+    ttRecepcionReparacion, ttEnvioReparacion, ttEntregaReparacion,
+    ttAlbaranReparacion, ttRetiradaLotes, ttHojaReparacion,
+    ttValeSaldo, ttValePromocional);
+  TSeccionVentaTicket = (svCabecera, svArticulos, svCobro, svVales,
+    svImpuestos, svPie, svFin);
+  TPosicionesVentaTicket = array[TSeccionVentaTicket] of Integer;
+  TArticuloFormatoTicket = record
+    Inicio, Fin: Integer;
+    Codigo, Descripcion, Cantidad, Importe, Neto, Precio: string;
+    StockOrigen, StockDestino: string;
+  end;
+  TMarcaTicketTexto = record
+    Tipo: TTipoTicketTexto;
+    Posicion: Integer;
+    EsCabecera: Boolean;
+  end;
   TTicketTermico = class
   private
     FComandos: TStringBuilder;
     FNombreImpresora: string;
+    FTituloValePromocional: string;
+    FMensajeValePromocional: string;
+    FTipoTexto: TTipoTicketTexto;
+    FMarcasTexto: TArray<TMarcaTicketTexto>;
+    FArticulosFormato: TList<TArticuloFormatoTicket>;
+    FPosicionesVenta: TPosicionesVentaTicket;
+    FFinCabeceraArticulos, FFinPieTexto: Integer;
+    procedure EmitirCorte(AParcial: Boolean);
+    procedure EscribirTextoAjustado(const ATexto: string);
     function ObtenerComandoFuente(AFuente: TFuenteTermica): string;
     function ObtenerComandoAlineacion(AAlineacion: TAlineacion): string;
   public
-    constructor Create(const ANombreImpresora: string);
+    constructor Create(const ANombreImpresora: string;
+      const AParametrosCaja: IParametrosCaja = nil;
+      ATipoTexto: TTipoTicketTexto = ttSinPlantilla);
     destructor Destroy; override;
     procedure Inicializar;
     procedure ConfigurarEspanol;
@@ -42,7 +76,24 @@ type
     procedure Negrita(AActivar: Boolean);
     procedure Subrayado(AActivar: Boolean);
     procedure TamanoDoble(AAncho, AAlto: Boolean);
+    procedure Tamano(AAncho, AAlto: Integer);
+    procedure Inverso(AActivar: Boolean);
+    procedure MarcarTexto(ATipo: TTipoTicketTexto; AEsCabecera: Boolean);
+    function MarcasTexto: TArray<TMarcaTicketTexto>;
+    function PosicionTexto: Integer;
+    procedure MarcarSeccion(ASeccion: TSeccionVentaTicket);
+    procedure MarcarFinCabeceraArticulos;
+    procedure MarcarFinPieTexto;
+    property FinCabeceraArticulos: Integer read FFinCabeceraArticulos;
+    property FinPieTexto: Integer read FFinPieTexto;
+    procedure RegistrarArticulo(AInicio: Integer; const ACodigo,
+      ADescripcion, ACantidad, AImporte, ANeto, APrecio: string;
+      const AStockOrigen: string = ''; const AStockDestino: string = '');
+    function ArticulosFormato: TArray<TArticuloFormatoTicket>;
+    property SeccionesVenta: TPosicionesVentaTicket read FPosicionesVenta;
     procedure EscribirLinea(const ATexto: string);
+    procedure EscribirValePromocional(const ACodigo, AFamilia,
+      AArticulos: string);
     procedure EscribirTexto(const ATexto: string);
     procedure SaltarLineas(ACantidad: Integer);
     procedure LineaSeparadora(ACaracter: Char = '-');
@@ -86,7 +137,7 @@ type
 implementation
 
 uses
-  Winapi.Windows, inLibMsgFacturas, inLibMsgTickets;
+  System.Character, Winapi.Windows, inLibMsgFacturas, inLibMsgTickets;
 
 const
   ESC = #27;
@@ -152,15 +203,25 @@ begin
   end;
 end;
 
-constructor TTicketTermico.Create(const ANombreImpresora: string);
+constructor TTicketTermico.Create(const ANombreImpresora: string;
+  const AParametrosCaja: IParametrosCaja; ATipoTexto: TTipoTicketTexto);
 begin
   inherited Create;
+  FTipoTexto := ATipoTexto;
   FNombreImpresora := ANombreImpresora;
   FComandos := TStringBuilder.Create;
+  if Assigned(AParametrosCaja) then
+  begin
+    FTituloValePromocional :=
+      AParametrosCaja.GetString(cParametroTituloValePromocional);
+    FMensajeValePromocional :=
+      AParametrosCaja.GetString(cParametroMensajeValePromocional);
+  end;
 end;
 
 destructor TTicketTermico.Destroy;
 begin
+  FreeAndNil(FArticulosFormato);
   FreeAndNil(FComandos);
   inherited;
 end;
@@ -169,6 +230,7 @@ procedure TTicketTermico.Inicializar;
 begin
   FComandos.Append(CMD_INICIALIZAR);
   ConfigurarEspanol;
+  MarcarTexto(FTipoTexto, True);
 end;
 
 function TTicketTermico.ObtenerComandoFuente(AFuente: TFuenteTermica): string;
@@ -235,9 +297,150 @@ begin
   FComandos.Append(GS + '!' + Chr(Valor));
 end;
 
+procedure TTicketTermico.Tamano(AAncho, AAlto: Integer);
+begin
+  FComandos.Append(GS + '!' + Chr(((AAncho - 1) shl 4) or (AAlto - 1)));
+end;
+
+procedure TTicketTermico.Inverso(AActivar: Boolean);
+begin
+  FComandos.Append(GS + 'B' + Chr(Ord(AActivar)));
+end;
+
+procedure TTicketTermico.MarcarTexto(ATipo: TTipoTicketTexto;
+  AEsCabecera: Boolean);
+var
+  rMarca: TMarcaTicketTexto;
+begin
+  if ATipo <> ttSinPlantilla then
+  begin
+    rMarca.Tipo := ATipo;
+    rMarca.Posicion := FComandos.Length;
+    rMarca.EsCabecera := AEsCabecera;
+    FMarcasTexto := FMarcasTexto + [rMarca];
+  end;
+end;
+
+function TTicketTermico.MarcasTexto: TArray<TMarcaTicketTexto>;
+begin
+  Result := FMarcasTexto;
+end;
+
+function TTicketTermico.PosicionTexto: Integer;
+begin
+  Result := FComandos.Length;
+end;
+
+procedure TTicketTermico.MarcarSeccion(ASeccion: TSeccionVentaTicket);
+begin
+  FPosicionesVenta[ASeccion] := PosicionTexto;
+end;
+
+procedure TTicketTermico.MarcarFinCabeceraArticulos;
+begin
+  FFinCabeceraArticulos := PosicionTexto;
+end;
+
+procedure TTicketTermico.MarcarFinPieTexto;
+begin
+  FFinPieTexto := PosicionTexto;
+end;
+
+procedure TTicketTermico.RegistrarArticulo(AInicio: Integer;
+  const ACodigo, ADescripcion, ACantidad, AImporte, ANeto, APrecio,
+  AStockOrigen, AStockDestino: string);
+var
+  rArticulo: TArticuloFormatoTicket;
+begin
+  if FArticulosFormato = nil then
+    FArticulosFormato := TList<TArticuloFormatoTicket>.Create;
+  rArticulo.Inicio := AInicio;
+  rArticulo.Fin := PosicionTexto;
+  rArticulo.Codigo := ACodigo;
+  rArticulo.Descripcion := ADescripcion;
+  rArticulo.Cantidad := ACantidad;
+  rArticulo.Importe := AImporte;
+  rArticulo.Neto := ANeto;
+  rArticulo.Precio := APrecio;
+  rArticulo.StockOrigen := AStockOrigen;
+  rArticulo.StockDestino := AStockDestino;
+  FArticulosFormato.Add(rArticulo);
+end;
+
+function TTicketTermico.ArticulosFormato: TArray<TArticuloFormatoTicket>;
+begin
+  Result := nil;
+  if Assigned(FArticulosFormato) then
+    Result := FArticulosFormato.ToArray;
+end;
+
 procedure TTicketTermico.EscribirLinea(const ATexto: string);
 begin
   FComandos.Append(ATexto + #13#10);
+end;
+
+procedure TTicketTermico.EscribirTextoAjustado(const ATexto: string);
+var
+  sTexto, sLinea: string;
+  aLineas: TArray<string>;
+  i: Integer;
+begin
+  sTexto := ATexto;
+  // El texto del perfil no debe introducir comandos ESC/POS.
+  for i := 1 to Length(sTexto) do
+    if sTexto[i].IsControl then
+      sTexto[i] := ' ';
+  sTexto := Trim(sTexto);
+  if sTexto <> '' then
+  begin
+    aLineas := WrapText(sTexto, #10, [' ', ','], N_CHAR_LIN).Split([#10]);
+    for sLinea in aLineas do
+    begin
+      i := 1;
+      while i <= Length(sLinea) do
+      begin
+        EscribirLinea(Copy(sLinea, i, N_CHAR_LIN));
+        Inc(i, N_CHAR_LIN);
+      end;
+    end;
+  end;
+end;
+
+procedure TTicketTermico.EscribirValePromocional(const ACodigo, AFamilia,
+  AArticulos: string);
+var
+  sTitulo: string;
+begin
+  MarcarTexto(ttValePromocional, True);
+  sTitulo := Trim(FTituloValePromocional);
+  if sTitulo = '' then
+    sTitulo := STicketValePromocional;
+  SaltarLineas(1);
+  Alinear(alIzquierda);
+  LineaSeparadora('=');
+  Alinear(alCentro);
+  Negrita(True);
+  EscribirTextoAjustado(sTitulo);
+  Negrita(False);
+  SaltarLineas(1);
+  EscribirLinea(STicketValePromocionalCodigo);
+  Negrita(True);
+  EscribirTextoAjustado(ACodigo);
+  Negrita(False);
+  SaltarLineas(1);
+  Alinear(alIzquierda);
+  if AArticulos <> '' then
+    EscribirTextoAjustado(Format(STicketValePromocionalArticulos,
+      [AArticulos]))
+  else
+    EscribirTextoAjustado(Format(STicketValePromocionalFamilia, [AFamilia]));
+  if Trim(FMensajeValePromocional) <> '' then
+  begin
+    SaltarLineas(1);
+    EscribirTextoAjustado(FMensajeValePromocional);
+  end;
+  LineaSeparadora('=');
+  MarcarTexto(ttValePromocional, False);
 end;
 
 procedure TTicketTermico.EscribirTexto(const ATexto: string);
@@ -448,6 +651,11 @@ end;
 
 procedure TTicketTermico.CortarPapel(AParcial: Boolean);
 begin
+  AvanzarYCortarPapel(0, AParcial);
+end;
+
+procedure TTicketTermico.EmitirCorte(AParcial: Boolean);
+begin
   if AParcial then
     FComandos.Append(CMD_CORTE_PARCIAL)
   else
@@ -458,9 +666,10 @@ procedure TTicketTermico.AvanzarYCortarPapel(
   ACantidadLineas: Integer;
   AParcial: Boolean);
 begin
+  MarcarTexto(FTipoTexto, False);
   if ACantidadLineas > 0 then
     SaltarLineas(ACantidadLineas);
-  CortarPapel(AParcial);
+  EmitirCorte(AParcial);
 end;
 
 procedure TTicketTermico.AbrirCajon;
@@ -476,6 +685,12 @@ end;
 procedure TTicketTermico.Limpiar;
 begin
   FComandos.Clear;
+  FMarcasTexto := nil;
+  FPosicionesVenta := Default(TPosicionesVentaTicket);
+  FFinCabeceraArticulos := 0;
+  FFinPieTexto := 0;
+  if Assigned(FArticulosFormato) then
+    FArticulosFormato.Clear;
 end;
 
 procedure GuardarDepuracionEscPos(const ADatos: string);

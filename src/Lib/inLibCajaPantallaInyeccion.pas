@@ -141,8 +141,6 @@ type
   TDependenciasParametrosCaja = record
     Edicion: IParametrosEdicion;
     Persistencia: IRepositorioAppParam;
-    // Opcional: abre el diseñador de los formatos FastReport del ticket.
-    EditarFormatosTicket: TProc;
     procedure Validar;
   end;
 

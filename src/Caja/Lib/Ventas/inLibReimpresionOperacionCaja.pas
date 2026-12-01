@@ -169,7 +169,8 @@ begin
         AOperacion.Almacen,
         AOperacion.Caja,
         AOperacion.NumeroOperacion,
-        ANombreImpresora, nil, False, False, ImprimirLotes);
+        ANombreImpresora, nil, False, False, ImprimirLotes,
+        AEntorno.ParametrosCaja);
     if AOperacion.TieneDepositos then
       ImprimirResguardoDeposito(
         AEntorno.Preview,

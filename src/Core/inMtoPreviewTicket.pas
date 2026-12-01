@@ -19,6 +19,7 @@ uses
   Winapi.Windows, Winapi.Messages, System.SysUtils, System.Variants,
   System.Classes, Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs,
   Vcl.ExtCtrls, Vcl.StdCtrls, System.Math, DelphiZXingQRCode, inLibFTicket,
+  inLibPerfilesUsuarioIntf, inLibParametrosIntf,
   inLibPreviewTicket;
 type
   TFormVisualizador = class(TForm)
@@ -112,7 +113,9 @@ procedure ImprimirOPrevisualizarTicket(ATicket: TTicketTermico;
                                        const AEnvioCorreo:
                                          IEnvioCorreoTicket = nil);
 function CrearPreviewTicketMto(
-  const AEnvioCorreo: IEnvioCorreoTicket = nil): IPreviewTicket;
+  const AEnvioCorreo: IEnvioCorreoTicket = nil;
+  const APerfiles: ILectorPerfilesUsuario = nil;
+  const AParametrosCaja: IParametrosCaja = nil): IPreviewTicket;
 
 implementation
 
@@ -122,7 +125,7 @@ uses
   inLibMensajesVcl,
   SynPdf, inLibDir, Vcl.Imaging.PngImage, Vcl.Printers, System.IOUtils,
   System.UITypes, System.StrUtils, inLibMsgComun,
-  inLibMsgFacturas, inLibTraducciones;
+  inLibMsgFacturas, inLibTraducciones, inLibPlantillasTicketTexto;
 
 resourcestring
   SFiltroArchivoPdfTicket =
@@ -136,8 +139,12 @@ type
   TPreviewTicketMto = class(TInterfacedObject, IPreviewTicket)
   private
     FEnvioCorreo: IEnvioCorreoTicket;
+    FPerfiles: ILectorPerfilesUsuario;
+    FParametrosCaja: IParametrosCaja;
   public
-    constructor Create(const AEnvioCorreo: IEnvioCorreoTicket);
+    constructor Create(const AEnvioCorreo: IEnvioCorreoTicket;
+      const APerfiles: ILectorPerfilesUsuario;
+      const AParametrosCaja: IParametrosCaja);
     procedure Ejecutar(ATicket: TTicketTermico;
                        const AComandos, ARutaPDF,
                              ANombreImpresora: string;
@@ -164,25 +171,43 @@ const
   SEPARACION_BOTONES = 6;
 
 function CrearPreviewTicketMto(
-  const AEnvioCorreo: IEnvioCorreoTicket): IPreviewTicket;
+  const AEnvioCorreo: IEnvioCorreoTicket;
+  const APerfiles: ILectorPerfilesUsuario;
+  const AParametrosCaja: IParametrosCaja): IPreviewTicket;
 begin
-  Result := TPreviewTicketMto.Create(AEnvioCorreo);
+  Result := TPreviewTicketMto.Create(AEnvioCorreo, APerfiles, AParametrosCaja);
 end;
 
 constructor TPreviewTicketMto.Create(
-  const AEnvioCorreo: IEnvioCorreoTicket);
+  const AEnvioCorreo: IEnvioCorreoTicket;
+  const APerfiles: ILectorPerfilesUsuario;
+  const AParametrosCaja: IParametrosCaja);
 begin
   inherited Create;
   FEnvioCorreo := AEnvioCorreo;
+  FPerfiles := APerfiles;
+  FParametrosCaja := AParametrosCaja;
 end;
 
 procedure TPreviewTicketMto.Ejecutar(
   ATicket: TTicketTermico; const AComandos, ARutaPDF,
   ANombreImpresora: string; ASoloPDF: Boolean);
+var
+  sComandos, sGrupo: string;
 begin
-  ImprimirOPrevisualizarTicket(
-    ATicket, AComandos, ARutaPDF, ANombreImpresora, ASoloPDF,
-    FEnvioCorreo);
+  sComandos := AComandos;
+  sGrupo := '';
+  try
+    if Assigned(FParametrosCaja) then
+      sGrupo := FParametrosCaja.GetString(cParametroGrupoEdicionTicket);
+    sComandos := AplicarPlantillasTicketTexto(
+      ATicket, AComandos, FPerfiles, sGrupo);
+  except
+    on E: Exception do
+      OutputDebugString(PChar('Plantillas de ticket: ' + E.Message));
+  end;
+  ImprimirOPrevisualizarTicket(ATicket, sComandos,
+    ARutaPDF, ANombreImpresora, ASoloPDF, FEnvioCorreo);
 end;
 
 procedure TFormVisualizador.ReiniciarEstadoTicket;
@@ -436,7 +461,7 @@ begin
   if (not ASoloPDF) and (not EsMostrarPreview) then
   begin
     try
-      ATicket.Imprimir;
+      EnviarComandoRAW(ATicket.NombreImpresora, AComandos);
     except
       on E: Exception do
       begin
@@ -965,8 +990,8 @@ begin
       '!':
         begin
           bValor := LeerByteComando(AComandos, AIndice);
-          FTamanoAncho := (bValor and $0F) + 1;
-          FTamanoAlto := ((bValor shr 4) and $07) + 1;
+          FTamanoAncho := ((bValor shr 4) and $07) + 1;
+          FTamanoAlto := (bValor and $0F) + 1;
           if FTamanoAncho > 8 then
             FTamanoAncho := 1;
           if FTamanoAlto > 8 then

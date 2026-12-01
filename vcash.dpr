@@ -762,6 +762,10 @@ uses
   inLibJsonSeguro in 'src\Lib\inLibJsonSeguro.pas',
   inLibDivCurr in 'src\Lib\inLibDivCurr.pas',
   inMtoCajaSeleccionVale in 'src\Caja\Forms\Cobros\inMtoCajaSeleccionVale.pas' {frmMtoCajaSeleccionVale},
+  inMtoInformesPersonalizadosTickets in
+    'src\Caja\Forms\Configuracion\inMtoInformesPersonalizadosTickets.pas',
+  inMtoEditorTicketTexto in
+    'src\Caja\Forms\Configuracion\inMtoEditorTicketTexto.pas',
   inMtoCajaParam in 'src\Caja\Forms\Configuracion\inMtoCajaParam.pas' {frmMtoCajaParam},
   inLibCajaParam in 'src\Caja\Lib\Configuracion\inLibCajaParam.pas',
   inLibArqueoIntf in 'src\Caja\Lib\Contratos\inLibArqueoIntf.pas',
@@ -900,6 +904,8 @@ uses
     'src\Modals\inMtoModalPerfilArranque.pas' {frmModalPerfilArranque},
   inLibPerfilesArranque in 'src\Lib\inLibPerfilesArranque.pas',
   inMtoModalGenerarSKUs in 'src\Modals\inMtoModalGenerarSKUs.pas' {frmMtoModalGenerarSKUS},
+  EscPosScript in 'src\Lib\EscPosScript.pas',
+  inLibPlantillasTicketTexto in 'src\Lib\inLibPlantillasTicketTexto.pas',
   inLibFTicket in 'src\Lib\inLibFTicket.pas',
   inLibTicketImagenFR in 'src\Lib\inLibTicketImagenFR.pas',
   UniDataTicketFacturaImpresion in 'src\DataModules\UniDataTicketFacturaImpresion.pas',
@@ -1904,7 +1910,7 @@ begin
           begin
             Result := CrearCorreoTicketsLecturas(
               Principal.ConexionPrincipal).NombreEmpresa(AEmpresa);
-          end)),
+          end), Principal.PerfilesLectura, Principal.ParametrosCaja),
       CrearProveedorPreviewExcelMto);
     if EsModoComandoImprimirFacturas then
     begin

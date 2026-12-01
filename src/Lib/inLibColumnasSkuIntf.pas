@@ -27,7 +27,7 @@ unit inLibColumnasSkuIntf;
 interface
 
 uses
-  System.Classes, Data.DB, cxGraphics, cxGridCustomView,
+  System.Classes, System.SysUtils, Data.DB, cxGraphics, cxGridCustomView,
   cxGridCustomTableView, cxGridTableView, cxGridDBTableView,
   inLibContextoSesionIntf, inLibArticulosValidadorIntf,
   inLibArticulosAtributosIntf, inLibGenBusq,
@@ -129,6 +129,8 @@ type
     // con ASku='' y ACompleto=True para que el documento complete la
     // fiscalidad. Lo activan las facturas de venta mayor.
     AceptarNoCatalogo: Boolean;
+    ConfigurarEditorSku: TProc<TcxGridDBTableView>;
+    BuscarSkuEnDocumento: TProc;
     // Al resolver una entrada con Enter, avanza con la misma navegacion
     // nativa del grid en vez de volver a abrir el editor de SKU.
     AvanzarConEnterTrasResolver: Boolean;

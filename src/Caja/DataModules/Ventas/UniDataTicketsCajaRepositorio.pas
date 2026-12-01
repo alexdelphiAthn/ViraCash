@@ -17,7 +17,7 @@ interface
 
 uses
   System.SysUtils, Uni, inLibCatalogoSqlIntf, inLibTicketsCajaIntf,
-  inLibCajaDatosFactura;
+  inLibCajaDatosFactura, inLibFTicket;
 
 type
   TRepositorioTicketsCaja = class(
@@ -89,6 +89,10 @@ type
     function ObtenerReferenciaRectificacionTicket(
       const ASerie, ANumero: string): TReferenciaRectificacionTicket;
   end;
+
+function BuscarOperacionMuestraTicket(AConexion: TUniConnection;
+  const AEmpresa, AAlmacen, ACaja: string; ATipo: TTipoTicketTexto;
+  out AContexto: TContextoOperacionTicketCaja): Boolean;
 
 function CrearRepositoriosTicketsCaja(
   AConexion: TUniConnection;
@@ -251,12 +255,21 @@ const
     'AND p.NUMERO_OPERACION_PAGO = :OP ' +
     'ORDER BY p.NUMERO_LINEA_PAGO';
   SQL_VALES_TICKET =
-    'SELECT CODIGO_VL, IMPORTE_NOMINAL_VL, PIN_SEGURIDAD_VL ' +
+    'SELECT CODIGO_VL, IMPORTE_NOMINAL_VL, PIN_SEGURIDAD_VL, ' +
+    ''''' AS FAMILIA_VPROM, '''' AS ARTICULOS_VPROM ' +
     'FROM fza_caja_vales ' +
     'WHERE CODIGO_EMP_EMI_VL = :EMP ' +
     'AND CODIGO_ALM_EMI_VL = :ALM ' +
     'AND CODIGO_CAJA_EMI_VL = :CAJA ' +
     'AND NUMERO_OPERACION_EMI_VL = :OP ' +
+    'UNION ALL ' +
+    'SELECT v.CODIGO_VPROM, 0, '''', v.FAMILIA_VPROM, v.ARTICULOS_VPROM ' +
+    'FROM fza_facturas f JOIN fza_caja_vales_promocion v ' +
+    'ON v.CODIGO_EMP_VPROM = f.CODIGO_EMP_FAC ' +
+    'AND v.SERIE_ORIGEN_VPROM = f.SERIE_FAC ' +
+    'AND v.NUMERO_ORIGEN_VPROM = f.NUMERO_FAC ' +
+    'WHERE f.CODIGO_EMP_FAC = :EMP AND f.CODIGO_ALM_FAC = :ALM ' +
+    'AND f.CODIGO_CAJA_FAC = :CAJA AND f.NUMERO_OPERACION_FAC = :OP ' +
     'ORDER BY CODIGO_VL';
   SQL_EMPRESA_RECORDATORIO =
     'SELECT CODIGO_EMP_EMP, RAZON_SOCIAL_EMP ' +
@@ -443,6 +456,109 @@ begin
     PARAMETROS_OPERACION,
     'NOMBRE_CONTACTO_DEP,TELEFONO_CONTACTO_DEP,' +
     'SERIE_FAC_OPCAJA,NUMERO_FAC_OPCAJA');
+end;
+
+function BuscarOperacionMuestraTicket(AConexion: TUniConnection;
+  const AEmpresa, AAlmacen, ACaja: string; ATipo: TTipoTicketTexto;
+  out AContexto: TContextoOperacionTicketCaja): Boolean;
+var
+  oConsulta: TUniQuery;
+  sTipo, sAlternativo, sCondicion: string;
+begin
+  Result := False;
+  AContexto := Default(TContextoOperacionTicketCaja);
+  sTipo := '';
+  sAlternativo := '';
+  sCondicion := '';
+  case ATipo of
+    ttVenta: sTipo := 'VE';
+    ttDevolucion: sTipo := 'DV';
+    ttEntradaCaja: sTipo := 'EC';
+    ttGastoCaja, ttRetiradaCaja:
+      begin
+        sTipo := 'GC';
+        if ATipo = ttRetiradaCaja then
+          sCondicion := ' AND o.SERIE_REF_ORIGEN_OPCAJA = ''ARQUEO'''
+        else
+          sCondicion :=
+            ' AND COALESCE(o.SERIE_REF_ORIGEN_OPCAJA, '''') <> ''ARQUEO''';
+      end;
+    ttTraspaso:
+      begin
+        sTipo := 'TR';
+        sAlternativo := 'TA';
+      end;
+    ttPerdidaTransito: sTipo := 'TP';
+    ttDeposito, ttCopiaPrenda:
+      begin
+        sTipo := 'DE';
+        sAlternativo := 'CB';
+      end;
+    ttValeSaldo:
+      begin
+        sTipo := 'VE';
+        sAlternativo := 'DV';
+        sCondicion :=
+          ' AND EXISTS (SELECT 1 FROM fza_caja_vales v' +
+          ' WHERE v.CODIGO_EMP_EMI_VL = o.CODIGO_EMP_OPCAJA' +
+          ' AND v.CODIGO_ALM_EMI_VL = o.CODIGO_ALM_OPCAJA' +
+          ' AND v.CODIGO_CAJA_EMI_VL = o.CODIGO_CAJA_OPCAJA' +
+          ' AND v.NUMERO_OPERACION_EMI_VL = o.NUMERO_OPERACION_OPCAJA)';
+      end;
+    ttValePromocional:
+      begin
+        sTipo := 'VE';
+        sCondicion :=
+          ' AND EXISTS (SELECT 1 FROM fza_caja_vales_promocion v' +
+          ' WHERE v.CODIGO_EMP_VPROM = o.CODIGO_EMP_OPCAJA' +
+          ' AND v.SERIE_ORIGEN_VPROM = o.SERIE_FAC_OPCAJA' +
+          ' AND v.NUMERO_ORIGEN_VPROM = o.NUMERO_FAC_OPCAJA)';
+      end;
+  end;
+  if (sTipo <> '') and (AEmpresa <> '') and (AAlmacen <> '') then
+  begin
+    if sAlternativo = '' then
+      sAlternativo := sTipo;
+    if ATipo in [ttVenta, ttDevolucion, ttValeSaldo, ttValePromocional] then
+      sCondicion := sCondicion +
+        ' AND EXISTS (SELECT 1 FROM fza_facturas f' +
+        ' WHERE f.CODIGO_EMP_FAC = o.CODIGO_EMP_OPCAJA' +
+        ' AND f.SERIE_FAC = o.SERIE_FAC_OPCAJA' +
+        ' AND f.NUMERO_FAC = o.NUMERO_FAC_OPCAJA' +
+        ' AND EXISTS (SELECT 1 FROM fza_facturas_lineas l' +
+        ' WHERE l.SERIE_FAC_FACLIN = f.SERIE_FAC' +
+        ' AND l.NUMERO_FAC_FACLIN = f.NUMERO_FAC))';
+    oConsulta := TUniQuery.Create(nil);
+    try
+      oConsulta.Connection := AConexion;
+      oConsulta.SQL.Text :=
+        'SELECT o.CODIGO_CAJA_OPCAJA, o.NUMERO_OPERACION_OPCAJA' +
+        ' FROM fza_caja_operaciones o' +
+        ' WHERE o.CODIGO_EMP_OPCAJA = :EMPRESA' +
+        ' AND o.CODIGO_ALM_OPCAJA = :ALMACEN' +
+        ' AND (:CAJA = '''' OR o.CODIGO_CAJA_OPCAJA = :CAJA)' +
+        ' AND o.TIPO_OPERACION_OPCAJA IN (:TIPO, :ALTERNATIVO)' +
+        sCondicion +
+        ' ORDER BY o.FECHA_OPERACION_OPCAJA DESC,' +
+        ' o.NUMERO_OPERACION_OPCAJA DESC LIMIT 1';
+      oConsulta.ParamByName('EMPRESA').AsString := AEmpresa;
+      oConsulta.ParamByName('ALMACEN').AsString := AAlmacen;
+      oConsulta.ParamByName('CAJA').AsString := ACaja;
+      oConsulta.ParamByName('TIPO').AsString := sTipo;
+      oConsulta.ParamByName('ALTERNATIVO').AsString := sAlternativo;
+      oConsulta.Open;
+      Result := not oConsulta.IsEmpty;
+      if Result then
+      begin
+        AContexto.Empresa := AEmpresa;
+        AContexto.Almacen := AAlmacen;
+        AContexto.Caja := oConsulta.Fields[0].AsString;
+        AContexto.Operacion := oConsulta.Fields[1].AsString;
+      end;
+    finally
+      oConsulta.Free;
+    end;
+  end;
 end;
 
 function CrearRepositoriosTicketsCaja(
@@ -1021,6 +1137,9 @@ begin
         oVale.ImporteNominal :=
           oQuery.FieldByName('IMPORTE_NOMINAL_VL').AsCurrency;
         oVale.Pin := oQuery.FieldByName('PIN_SEGURIDAD_VL').AsString;
+        oVale.FamiliaPromocion := oQuery.FieldByName('FAMILIA_VPROM').AsString;
+        oVale.ArticulosPromocion :=
+          oQuery.FieldByName('ARTICULOS_VPROM').AsString;
         oLista.Add(oVale);
         oQuery.Next;
       end;

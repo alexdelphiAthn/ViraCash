@@ -25,6 +25,8 @@ uses
 
 // Sólo se subsana una factura con registro aceptado y vigente.
 function FaseAdmiteSubsanacion(const AFase: string): Boolean;
+function FacturaAdmiteEdicion(const AFase: string;
+  AConsolidada: Boolean): Boolean;
 function EstadoRegistroAdmiteSubsanacion(
   const AEstado: string;
   AModo: TModoVerifactu): Boolean;
@@ -51,6 +53,13 @@ function FaseAdmiteSubsanacion(const AFase: string): Boolean;
 begin
   Result := MatchText(Trim(AFase),
     [cFaseFacturaVerifactuOk, cFaseFacturaNoVerifactuOk]);
+end;
+
+function FacturaAdmiteEdicion(const AFase: string;
+  AConsolidada: Boolean): Boolean;
+begin
+  Result := SameText(AFase, cFaseFacturaSubsanacion) or
+    (not AConsolidada and MatchText(AFase, ['', 'BORRADOR']));
 end;
 
 function EstadoRegistroAdmiteSubsanacion(

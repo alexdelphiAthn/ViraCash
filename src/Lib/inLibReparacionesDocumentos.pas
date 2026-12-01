@@ -535,7 +535,7 @@ var
 begin
   if not AInforme.PrepareReport then
     raise Exception.CreateFmt(SErrorImprimir, [ATitulo]);
-  oTicket := TTicketTermico.Create(AImpresora);
+  oTicket := TTicketTermico.Create(AImpresora, nil, ttHojaReparacion);
   try
     ComponerTicketTextoDesdeInforme(AInforme, oTicket);
     ImprimirOPrevisualizarTicket(APreview, oTicket,

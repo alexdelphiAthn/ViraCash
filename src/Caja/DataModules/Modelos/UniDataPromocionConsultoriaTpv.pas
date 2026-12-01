@@ -14,6 +14,8 @@ function PrepararCanjePromocion(AConexion: TUniConnection; ALineas: TDataSet;
 procedure RegistrarValesPromocion(AConexion: TUniConnection;
   const AEmpresa, ASerie, ANumero: string;
   const AVales: TArray<TValePromocional>; const ACanje: TValePromocional);
+function LeerValesPromocionEmitidos(AConexion: TUniConnection;
+  const ASerie, ANumero: string): TArray<TValePromocional>;
 procedure AplicarPromocionTpv(ALineas: TDataSet;
   const ADescuentos: TArray<Currency>);
 
@@ -157,6 +159,39 @@ begin
   Result := TUniQuery.Create(nil);
   Result.Connection := AConexion;
   Result.SQL.Text := ASql;
+end;
+
+function LeerValesPromocionEmitidos(AConexion: TUniConnection;
+  const ASerie, ANumero: string): TArray<TValePromocional>;
+var
+  oConsulta: TUniQuery;
+  oVale: TValePromocional;
+begin
+  Result := nil;
+  oConsulta := ConsultaVales(AConexion,
+    'SELECT v.CODIGO_VPROM, v.FAMILIA_VPROM, v.ARTICULOS_VPROM ' +
+    'FROM fza_facturas f JOIN fza_caja_vales_promocion v ' +
+    'ON v.CODIGO_EMP_VPROM = f.CODIGO_EMP_FAC ' +
+    'AND v.SERIE_ORIGEN_VPROM = f.SERIE_FAC ' +
+    'AND v.NUMERO_ORIGEN_VPROM = f.NUMERO_FAC ' +
+    'WHERE f.SERIE_FAC = :serie AND f.NUMERO_FAC = :numero ' +
+    'ORDER BY v.CODIGO_VPROM');
+  try
+    oConsulta.ParamByName('serie').AsString := ASerie;
+    oConsulta.ParamByName('numero').AsString := ANumero;
+    oConsulta.Open;
+    oVale := Default(TValePromocional);
+    while not oConsulta.Eof do
+    begin
+      oVale.Codigo := oConsulta.Fields[0].AsString;
+      oVale.Familia := oConsulta.Fields[1].AsString;
+      oVale.Articulos := oConsulta.Fields[2].AsString;
+      Result := Result + [oVale];
+      oConsulta.Next;
+    end;
+  finally
+    oConsulta.Free;
+  end;
 end;
 
 function PrepararCanjePromocion(AConexion: TUniConnection; ALineas: TDataSet;

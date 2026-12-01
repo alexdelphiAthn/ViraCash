@@ -639,6 +639,7 @@ type
     // Graba el borrador pendiente antes de sacar la copia impresa.
     procedure GuardarPendienteAntesDeImprimir;
     procedure GuardarCambiosFactura;
+    procedure ActualizarAccionGrabarFactura(Sender: TObject);
     function ObtenerReferenciasFiltradas:
       TReferenciasComandoFactura;
     // Carga perezosa de sub-pestañas detail. Cada pestaña abre su query
@@ -659,6 +660,7 @@ type
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
   public
     dmmFacturas : TdmFacturas;
+    function CancelarEdicionConEscape: Boolean; override;
     constructor Create(
       AOwner: TComponent;
       const AContexto: TContextoAutorizacionPantalla;
@@ -702,6 +704,7 @@ uses
   inMtoFacturasAccionesVcl,
   // Factoria del contrato de entrada ColumnSKUcxGrid.
   inLibColumnasSku, inLibColumnasDocumento, inLibReagpVcl,
+  inLibEnterComoTabDesplegables,
   UniDataArticulosValidadorRepositorio, UniDataFacturasConfiguracion,
   UniDataGen, UniDataNumeracionDocumentos,
   inLibVerificacionNifAeat, inLibVerificacionNifRoi, inMtoVerificacionNifVcl,
@@ -1101,7 +1104,7 @@ begin
       begin
         if Assigned(AFormulario.dsTablaG.DataSet) and
            AFormulario.dsTablaG.DataSet.Active then
-          AFormulario.dsTablaG.DataSet.Refresh;
+          AFormulario.dmmFacturas.RefrescarTablaPrincipal;
       end;
     oOperacionesVista.RefrescarMovimientos :=
       procedure
@@ -1181,7 +1184,14 @@ begin
     AFormulario.FDependencias.Consolidacion :=
       CrearAplicacionConsolidacionFactura(
         AFormulario.FDependenciasInyeccion.Consolidacion,
-        AFormulario.FDependencias.Vista);
+        AFormulario.FDependencias.Vista,
+        procedure(const ASerie, ANumero: string)
+        begin
+          AFormulario.dmmFacturas.ComprobarVersionParaConsolidar(
+            ASerie, ANumero);
+        end);
+    AFormulario.actGrabarRegistro.OnUpdate :=
+      AFormulario.ActualizarAccionGrabarFactura;
     AFormulario.FDependencias.OperacionFiscal :=
       CrearAplicacionOperacionFiscalFactura(
         AFormulario.FDependenciasInyeccion.EmisionFiscal,
@@ -1807,6 +1817,8 @@ end;
 
 procedure TfrmMtoFacturasBase.GuardarCambiosFactura;
 begin
+  if not dmmFacturas.PermiteEditarFactura then
+    Abort;
   GuardarConRecuperacionNumeracion(dmmFacturas.unqryTablaG.Connection,
     dmmFacturas,
     procedure
@@ -1817,6 +1829,14 @@ begin
         dmmFacturas.dsLinFac.DataSet,
         dmmFacturas.dsRecibos.DataSet);
     end);
+end;
+
+procedure TfrmMtoFacturasBase.ActualizarAccionGrabarFactura(Sender: TObject);
+begin
+  if Assigned(dmmFacturas) and dmmFacturas.PermiteEditarFactura then
+    actGrabarRegistroUpdate(Sender)
+  else
+    TAction(Sender).Enabled := False;
 end;
 
 procedure TfrmMtoFacturasBase.GuardarPendienteAntesDeImprimir;
@@ -2887,7 +2907,7 @@ begin
     if not FColsModoConstruido then
       ConstruirModoEntrada;
     FPresentadorLineas.AsegurarPrimeraLinea;
-    if FModoEntrada <> nil then
+    if Assigned(FModoEntrada) and dmmFacturas.PermiteEditarFactura then
       FModoEntrada.MostrarEditor;
   end;
 end;
@@ -3001,6 +3021,8 @@ end;
 
 procedure TfrmMtoFacturasBase.KeyDown(var Key: Word; Shift: TShiftState);
 begin
+  if (Key = VK_ESCAPE) and (Shift = []) and CancelarEdicionConEscape then
+    Key := 0;
   ProcesarTeclaCambioModoFacturaVcl(
     Key,
     Shift,
@@ -3013,6 +3035,27 @@ begin
       ConfirmarLineaDocumento(tvLineasFactura);
     end);
   inherited;
+end;
+
+function TfrmMtoFacturasBase.CancelarEdicionConEscape: Boolean;
+var
+  Control: TWinControl;
+  Editor: TcxGridEditingController;
+begin
+  Control := Screen.ActiveControl;
+  Result := False;
+  if Assigned(Control) and Assigned(cxgrdLineasFactura) and
+     ((Control = cxgrdLineasFactura) or
+      cxgrdLineasFactura.ContainsControl(Control)) and
+     not EsDesplegableAbierto(Control) then
+  begin
+    Editor := tvLineasFactura.Controller.EditingController;
+    Result := Editor.IsEditing;
+    if Result then
+      Editor.HideEdit(False);
+  end;
+  if not Result then
+    Result := inherited CancelarEdicionConEscape;
 end;
 
 // Lector de codigo de barras a nivel de formulario: al leer, activa la

@@ -501,6 +501,7 @@ type
     FPersistencia: TPersistenciaCierreVentaCajaUniDAC;
     FTotalVentasNormales: Currency;
     FHayVentasNormales: Boolean;
+    FHayDevolucionesNormales: Boolean;
     FTotalDevolucionesNormales: Currency;
     FNumeroLineaPago: Integer;
     // Devoluciones: motivo, ticket de origen y traspaso automático
@@ -2602,6 +2603,8 @@ begin
   begin
     Result := FAlmacen;
     FHayVentasNormales := FHayVentasNormales or (ALinea.Cantidad > 0);
+    FHayDevolucionesNormales :=
+      FHayDevolucionesNormales or (ALinea.Cantidad < 0);
     if ALinea.TotalCIva > 0 then
       FTotalVentasNormales :=
         FTotalVentasNormales + ALinea.TotalCIva
@@ -2764,6 +2767,7 @@ begin
   FTotalVentasNormales := 0;
   FTotalDevolucionesNormales := 0;
   FHayVentasNormales := False;
+  FHayDevolucionesNormales := False;
   // Un reintento tras un bloqueo vuelve a recorrer las líneas.
   FServiciosDeposito := nil;
   FServiciosDesdeDeposito := nil;
@@ -2838,7 +2842,7 @@ procedure TGrabacionFacturaCaja.RegistrarTotalesVenta;
 var
   sSerieRefDevolucion: string;
   sNumeroRefDevolucion: string;
-  bSustitutiva: Boolean;
+  bRegistrarVenta: Boolean;
 begin
   if FRequiereFactura then
   begin
@@ -2848,11 +2852,11 @@ begin
       FTotalDevolucionesNormales);
     // La sustitutiva registra los importes completos de la nueva factura.
     // La original queda excluida por su relación de rectificación.
-    bSustitutiva := FTipoRectificativa = trcSustitutiva;
     // Un regalo tambien necesita operacion para historico y ticket.
-    if (FTotalVentasNormales > 0) or
-       ((bSustitutiva or FHayVentasNormales) and
-        (FTotalDevolucionesNormales = 0)) then
+    bRegistrarVenta := (FTotalVentasNormales > 0) or
+       (((FTipoRectificativa = trcSustitutiva) or FHayVentasNormales) and
+        (FTotalDevolucionesNormales = 0));
+    if bRegistrarVenta then
     begin
       if FTipoRectificativa = trcNinguna then
         FConceptoOperacion := 'Venta';
@@ -2862,7 +2866,9 @@ begin
         FNumeroFactura, FSerieGenerada, FCabecera.CodigoCliente,
         FConceptoOperacion, FSerieRectificada, FNumeroRectificado);
     end;
-    if FTotalDevolucionesNormales > 0 then
+    // Una devolución sin abono también necesita operación e histórico.
+    if (FTotalDevolucionesNormales > 0) or
+       (FHayDevolucionesNormales and not bRegistrarVenta) then
     begin
       if FTipoRectificativa = trcNinguna then
         FConceptoOperacion := 'Devolución de Venta';
@@ -2882,15 +2888,18 @@ begin
         FCabecera.CodigoCliente, FConceptoOperacion,
         sSerieRefDevolucion, sNumeroRefDevolucion,
         FMotivoDevolucion);
-      if (Trim(FSerieOrigenDevolucion) <> '') and
-         (Trim(FNumeroOrigenDevolucion) <> '') then
-        FPersistencia.AcumularDevolucionVentaOrigen(
-          FQuery, FEmpresaOrigenDevolucion,
-          FAlmacenOrigenDevolucion,
-          FSerieOrigenDevolucion, FNumeroOrigenDevolucion,
-          FTotalDevolucionesNormales)
-      else
-        AcumularAbonoRectificativaDiferencias;
+      if FTotalDevolucionesNormales > 0 then
+      begin
+        if (Trim(FSerieOrigenDevolucion) <> '') and
+           (Trim(FNumeroOrigenDevolucion) <> '') then
+          FPersistencia.AcumularDevolucionVentaOrigen(
+            FQuery, FEmpresaOrigenDevolucion,
+            FAlmacenOrigenDevolucion,
+            FSerieOrigenDevolucion, FNumeroOrigenDevolucion,
+            FTotalDevolucionesNormales)
+        else
+          AcumularAbonoRectificativaDiferencias;
+      end;
     end;
   end;
 end;

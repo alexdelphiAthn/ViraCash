@@ -566,7 +566,7 @@ begin
     AFechaDesde,
     AFechaHasta);
 
-  Ticket := TTicketTermico.Create(ANombreImpresora);
+  Ticket := TTicketTermico.Create(ANombreImpresora, nil, ttArqueo);
   try
     Ticket.Inicializar;
 
@@ -730,7 +730,7 @@ begin
       AArqueo.Empresa, AArqueo.Almacen,
       AArqueo.FechaDesde, AArqueo.FechaHasta);
   aPresentacion := ConstruirPresentacionCierreArqueo(oDatos);
-  oTicket := TTicketTermico.Create(ANombreImpresora);
+  oTicket := TTicketTermico.Create(ANombreImpresora, nil, ttRecuento);
   try
     oTicket.Inicializar;
     EscribirCabeceraEmpresa(

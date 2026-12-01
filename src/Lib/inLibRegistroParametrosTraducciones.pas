@@ -677,6 +677,14 @@ begin
     'Imprimir código de barras EAN13 del ticket',
     'src/Caja/Lib/Configuracion/inLibCajaParam.pas');
   ARegistrar(
+    'inMtoCajaParam.Parametros.vgerTituloValePromocional.Descripcion',
+    'Título del vale promocional (vacío = VALE PROMOCIONAL)',
+    'src/Caja/Lib/Configuracion/inLibCajaParam.pas');
+  ARegistrar(
+    'inMtoCajaParam.Parametros.vgerMensajeValePromocional.Descripcion',
+    'Mensaje adicional del vale promocional',
+    'src/Caja/Lib/Configuracion/inLibCajaParam.pas');
+  ARegistrar(
     'inMtoCajaParam.Parametros.vgerFormatoTicket.Descripcion',
     'Formato FastReport del ticket, impreso como imagen ' +
     '(vacío = ticket de texto)',

@@ -36,6 +36,7 @@ type
     ErrorGrabar: TDataSetErrorEvent;
     TransaccionPropia: Boolean;
     ReleerTrasGrabar: Boolean;
+    ProtegerInsercion: Boolean;
   end;
   PRegistrosDocumento = ^TRegistrosDocumento;
 
@@ -89,7 +90,7 @@ type
       var Accion: TDataAction);
     procedure ComprobarRegistroDocumento(
       const ARegistro: TRegistrosDocumento; AUsarOriginal: Boolean;
-      AComparar: Boolean = True);
+      AComparar: Boolean = True; AConexion: TUniConnection = nil);
     procedure ComprobarConsultaDiferidaDocumento(
       const ARegistro: TRegistrosDocumento);
     function GetCurrentForm: TComponent;
@@ -133,7 +134,10 @@ type
     procedure ConfigurarCabeceraDocumento(const ATabla, AClaves: string;
       AReleerTrasGrabar: Boolean = False);
     procedure ConfigurarDetalleDocumento(ADatos: TDataSet;
-      const ATabla, AClaves: string);
+      const ATabla, AClaves: string; AProtegerInsercion: Boolean = False);
+    procedure ComprobarCabeceraDocumento(AConexion: TUniConnection);
+    procedure ComprobarValoresRegistroDocumento(ALocal, AServidor: TDataSet;
+      AUsarOriginal, AComparar: Boolean);
     procedure ComprobarCambiosDiferidosDocumento(ADatos: TDataSet);
     procedure RefrescarDetallesNoEnlazados; virtual;
     // FZ-ISSUE-255: pide confirmación al grabar una línea cuyo total sube
@@ -1038,13 +1042,14 @@ begin
 end;
 
 procedure TdmBase.ConfigurarDetalleDocumento(ADatos: TDataSet;
-  const ATabla, AClaves: string);
+  const ATabla, AClaves: string; AProtegerInsercion: Boolean);
 var
   Detalle: TRegistrosDocumento;
 begin
   Detalle.Datos := ADatos;
   Detalle.Tabla := ATabla;
   Detalle.Claves := AClaves.Split([';']);
+  Detalle.ProtegerInsercion := AProtegerInsercion;
   FDetallesDocumento := FDetallesDocumento + [Detalle];
 end;
 
@@ -1082,23 +1087,28 @@ procedure TdmBase.AntesGrabarDocumento(ADatos: TDataSet);
 var
   Registro: PRegistrosDocumento;
   Conexion: TUniConnection;
+  ProtegerInsercion, Edicion: Boolean;
 begin
   Registro := BuscarRegistroDocumento(ADatos);
   Conexion := unqryTablaG.Connection;
+  Edicion := ADatos.State = dsEdit;
+  ProtegerInsercion := (ADatos.State = dsInsert) and Registro.ProtegerInsercion;
   // La rejilla puede hacer Post por navegación, validación o salida del
   // editor. El bloqueo debe abarcar también esas escrituras inmediatas.
   if not TUniQuery(ADatos).CachedUpdates and
-     ((ADatos.State = dsEdit) or Registro.ReleerTrasGrabar) then
+     (Edicion or ProtegerInsercion or Registro.ReleerTrasGrabar) then
     Registro.TransaccionPropia := not Conexion.InTransaction;
   try
     if Registro.TransaccionPropia then
       Conexion.StartTransaction;
-    if (ADatos.State = dsEdit) and not TUniQuery(ADatos).CachedUpdates then
+    if (Edicion or ProtegerInsercion) and
+       not TUniQuery(ADatos).CachedUpdates then
     begin
       if ADatos <> unqryTablaG then
         ComprobarRegistroDocumento(FCabeceraDocumento,
           unqryTablaG.State = dsEdit, Registro.TransaccionPropia);
-      ComprobarRegistroDocumento(Registro^, True);
+      if Edicion then
+        ComprobarRegistroDocumento(Registro^, True);
     end;
     if Assigned(Registro.AntesGrabar) then
       Registro.AntesGrabar(ADatos);
@@ -1165,12 +1175,11 @@ begin
 end;
 
 procedure TdmBase.ComprobarRegistroDocumento(
-  const ARegistro: TRegistrosDocumento; AUsarOriginal, AComparar: Boolean);
+  const ARegistro: TRegistrosDocumento; AUsarOriginal, AComparar: Boolean;
+  AConexion: TUniConnection);
 var
   Consulta: TUniQuery;
-  Campo, CampoLeido: TField;
   Clave, Parametro: string;
-  Original, Actual: Variant;
   i: Integer;
 
   function ValorLeido(ACampo: TField): Variant;
@@ -1184,7 +1193,10 @@ var
 begin
   Consulta := TUniQuery.Create(nil);
   try
-    Consulta.Connection := unqryTablaG.Connection;
+    if Assigned(AConexion) then
+      Consulta.Connection := AConexion
+    else
+      Consulta.Connection := unqryTablaG.Connection;
     Consulta.ReadOnly := True;
     Consulta.SQL.Add('SELECT * FROM ' + ARegistro.Tabla + ' WHERE');
     for i := 0 to High(ARegistro.Claves) do
@@ -1206,33 +1218,54 @@ begin
         raise EDocumentoEliminadoBBDD.Create(SAvisoDocumentoEliminado);
       raise EValidacionBBDD.Create(SAvisoDocumentoModificado);
     end;
-    for Campo in Consulta.Fields do
-    begin
-      CampoLeido := ARegistro.Datos.FindField(Campo.FieldName);
-      if Assigned(CampoLeido) and (CampoLeido.FieldKind = fkData) and
-         (AComparar or StartsText('ESTADO_', Campo.FieldName)) and
-         not StartsText('CONTADOR_LINEAS_', Campo.FieldName) and
-         not (Campo.DataType in [ftBytes, ftVarBytes, ftBlob, ftGraphic]) then
-      begin
-        Original := ValorLeido(CampoLeido);
-        Actual := Campo.Value;
-        // La auditoría local conserva milisegundos aunque la columna
-        // de la base los descarte. Comparamos también los datos.
-        if SameText(Campo.FieldName, 'INSTANTE_MODIF') or
-           SameText(Campo.FieldName, 'INSTANTE_ALTA') then
-        begin
-          if not VarIsNull(Original) and not VarIsNull(Actual) then
-          begin
-            Original := RecodeMilliSecond(VarToDateTime(Original), 0);
-            Actual := RecodeMilliSecond(VarToDateTime(Actual), 0);
-          end;
-        end;
-        if not VarSameValue(Original, Actual) then
-          raise EValidacionBBDD.Create(SAvisoDocumentoModificado);
-      end;
-    end;
+    ComprobarValoresRegistroDocumento(ARegistro.Datos, Consulta,
+      AUsarOriginal, AComparar);
   finally
     Consulta.Free;
+  end;
+end;
+
+procedure TdmBase.ComprobarCabeceraDocumento(AConexion: TUniConnection);
+begin
+  ComprobarRegistroDocumento(FCabeceraDocumento, unqryTablaG.State = dsEdit,
+    True, AConexion);
+end;
+
+procedure TdmBase.ComprobarValoresRegistroDocumento(ALocal, AServidor: TDataSet;
+  AUsarOriginal, AComparar: Boolean);
+var
+  Campo, CampoLeido: TField;
+  Original, Actual: Variant;
+begin
+  for Campo in AServidor.Fields do
+  begin
+    CampoLeido := ALocal.FindField(Campo.FieldName);
+    if Assigned(CampoLeido) and (CampoLeido.FieldKind = fkData) and
+       (AComparar or StartsText('ESTADO_', Campo.FieldName) or
+        StartsText('FASE_', Campo.FieldName) or
+        StartsText('ESCONSOLIDADA_', Campo.FieldName)) and
+       not StartsText('CONTADOR_LINEAS_', Campo.FieldName) and
+       not (Campo.DataType in [ftBytes, ftVarBytes, ftBlob, ftGraphic]) then
+    begin
+      if AUsarOriginal then
+        Original := CampoLeido.OldValue
+      else
+        Original := CampoLeido.Value;
+      Actual := Campo.Value;
+      // La auditoría local conserva milisegundos aunque la columna
+      // de la base los descarte. Comparamos también los datos.
+      if SameText(Campo.FieldName, 'INSTANTE_MODIF') or
+         SameText(Campo.FieldName, 'INSTANTE_ALTA') then
+      begin
+        if not VarIsNull(Original) and not VarIsNull(Actual) then
+        begin
+          Original := RecodeMilliSecond(VarToDateTime(Original), 0);
+          Actual := RecodeMilliSecond(VarToDateTime(Actual), 0);
+        end;
+      end;
+      if not VarSameValue(Original, Actual) then
+        raise EValidacionBBDD.Create(SAvisoDocumentoModificado);
+    end;
   end;
 end;
 

@@ -140,7 +140,7 @@ var
 begin
   if not Assigned(APreview) then
     raise EArgumentNilException.Create('APreview');
-  oTicket := TTicketTermico.Create(AImpresora);
+  oTicket := TTicketTermico.Create(AImpresora, nil, ttRetiradaLotes);
   try
     oTicket.Inicializar;
     oTicket.ConfigurarEspanol;

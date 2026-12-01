@@ -28,6 +28,7 @@ type
   TDatosOperacionTicketCaja = record
     Encontrada: Boolean;
     TipoOperacion: string;
+    EsRetiradaArqueo: Boolean;
     FechaOperacion: TDateTime;
     CodigoEmpleado: string;
     Concepto: string;

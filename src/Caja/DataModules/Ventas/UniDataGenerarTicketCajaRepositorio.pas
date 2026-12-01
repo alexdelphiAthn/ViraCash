@@ -68,7 +68,7 @@ begin
       'SELECT TIPO_OPERACION_OPCAJA, FECHA_OPERACION_OPCAJA, ' +
       '       CODIGO_EMPLEADO_OPCAJA, ' +
       '       CONCEPTO_GASTO_INGRESO_OPCAJA, ' +
-      '       IMPORTE_TOTAL_OPCAJA ' +
+      '       IMPORTE_TOTAL_OPCAJA, SERIE_REF_ORIGEN_OPCAJA ' +
       '  FROM fza_caja_operaciones ' +
       ' WHERE CODIGO_EMP_OPCAJA = :EMPRESA ' +
       '   AND CODIGO_ALM_OPCAJA = :ALMACEN ' +
@@ -86,6 +86,9 @@ begin
     begin
       Result.TipoOperacion :=
         oConsulta.FieldByName('TIPO_OPERACION_OPCAJA').AsString;
+      Result.EsRetiradaArqueo := (Result.TipoOperacion = 'GC') and
+        SameText(oConsulta.FieldByName('SERIE_REF_ORIGEN_OPCAJA').AsString,
+          'ARQUEO');
       Result.FechaOperacion :=
         oConsulta.FieldByName('FECHA_OPERACION_OPCAJA').AsDateTime;
       Result.CodigoEmpleado :=

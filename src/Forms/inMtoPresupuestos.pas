@@ -236,7 +236,8 @@ type
     function BuscarArticuloAlbaran: string;
     function BuscarSkuAlbaran(const ACodigoArt: string): string;
     function ArticuloLineaActivaAlbaran: string;
-    procedure AplicarArticuloAlbaran(const ACodigoArt: string);
+    function AplicarArticuloAlbaran(const ACodigoArt: string;
+      ASkuCompleto: Boolean = False): Boolean;
     procedure AplicarLineaNoCatalogo(const ACodigoArt: string);
     function ResolverAplicacionArticuloAlbaran(
       const ACodigoArt: string): TResultadoArticuloAlbaranVenta;
@@ -625,12 +626,13 @@ begin
     EnfocarSkuArticuloAlbaran(True);
 end;
 
-procedure TfrmMtoPresupuestos.AplicarArticuloAlbaran(
-  const ACodigoArt: string);
+function TfrmMtoPresupuestos.AplicarArticuloAlbaran(
+  const ACodigoArt: string; ASkuCompleto: Boolean): Boolean;
 var
   DataSetLineas: TDataSet;
   Resultado: TResultadoArticuloAlbaranVenta;
 begin
+  Result := False;
   if (Trim(ACodigoArt) <> '') and Assigned(dmmPresupuestos) and
      (not FAplicandoArticulo) then
   begin
@@ -644,9 +646,11 @@ begin
         if not (DataSetLineas.State in dsEditModes) then
           DataSetLineas.Edit;
         Resultado := ResolverAplicacionArticuloAlbaran(ACodigoArt);
-        if Resultado.Preparado then
+        Result := Resultado.Preparado and
+          (not ASkuCompleto or not Resultado.Datos.RequiereSku);
+        if Result then
           CompletarAplicacionArticuloLinea(DataSetLineas, Resultado)
-        else if Resultado.Mensaje <> '' then
+        else if not ASkuCompleto and (Resultado.Mensaje <> '') then
           MessageDlg_fza(Resultado.Mensaje, mtWarning, [mbOk], 0);
       finally
         FAplicandoArticulo := False;
@@ -922,6 +926,18 @@ begin
   // El presupuesto admite conceptos fuera de catalogo: el codigo
   // tecleado queda como linea libre (sin SKU).
   Cfg.AceptarNoCatalogo := True;
+  Cfg.ConfigurarEditorSku :=
+    procedure(AVista: TcxGridDBTableView)
+    begin
+      ConfigurarColumnaBusquedaDocumento(AVista, 'CODIGO_UNIDAD_PRELIN',
+        cxgrdcArtAlbSkuPropertiesButtonClick,
+        cxgrdcArtAlbSkuPropertiesValidate);
+    end;
+  Cfg.BuscarSkuEnDocumento :=
+    procedure
+    begin
+      cxgrdcArtAlbSkuPropertiesButtonClick(nil, 0);
+    end;
   Cfg.ObtenerPrecioSku := PrecioSkuTallasAlb;
   if FModoEntradaSel = mcsTallasInline then
   begin
@@ -1586,19 +1602,25 @@ procedure TfrmMtoPresupuestos.cxgrdcArtAlbSkuPropertiesValidate(Sender: TObject;
   var DisplayValue: Variant; var ErrorText: TCaption; var Error: Boolean);
 var
   sCodigo: string;
+  Lineas: TDataSet;
 begin
-  if not Error then
+  if not Error and Assigned(dmmPresupuestos) then
   begin
     sCodigo := Trim(VarToStr(DisplayValue));
-    if sCodigo <> '' then
+    Lineas := dmmPresupuestos.unqryAlbaranesLineas;
+    if (sCodigo <> '') and Lineas.Active and
+       (not SameText(sCodigo,
+         Lineas.FieldByName('CODIGO_UNIDAD_PRELIN').AsString) or
+        (Trim(Lineas.FieldByName('DESCRIPCION_ARTICULO_PRELIN').AsString)
+          = '')) then
     begin
-      AplicarArticuloAlbaran(sCodigo);
-      if Assigned(dmmPresupuestos) and
-         dmmPresupuestos.unqryAlbaranesLineas.Active and
-         (dmmPresupuestos.unqryAlbaranesLineas.
-            FindField('CODIGO_UNIDAD_PRELIN') <> nil) then
-        DisplayValue := dmmPresupuestos.unqryAlbaranesLineas.
-                          FieldByName('CODIGO_UNIDAD_PRELIN').AsString;
+      if AplicarArticuloAlbaran(sCodigo, True) then
+        DisplayValue := Lineas.FieldByName('CODIGO_UNIDAD_PRELIN').AsString
+      else
+      begin
+        Error := True;
+        ErrorText := Format(SErrorArticuloEntradaNoEncontrado, [sCodigo]);
+      end;
     end;
   end;
 end;
@@ -1606,18 +1628,24 @@ end;
 procedure TfrmMtoPresupuestos.AsegurarCabeceraPersistidaParaLineas;
 var
   oConfiguracion: TConfiguracionDocumento;
+  Cabecera: TDataSet;
 begin
   if not Assigned(dmmPresupuestos) then
     raise Exception.Create(SErrorPresupuestoVentaNoInicializado)
   else
   begin
-    oConfiguracion := ConfiguracionPersistenciaDocumento(
-      SErrorCrearSeleccionarPresupuestoAntesLineas);
-    oConfiguracion.RecrearLineaVacia := True;
-    AsegurarCabeceraPersistidaDocumento(
-      dmmPresupuestos.unqryTablaG,
-      dmmPresupuestos.unqryAlbaranesLineas,
-      oConfiguracion, nil);
+    Cabecera := dmmPresupuestos.unqryTablaG;
+    if not Cabecera.Active or Cabecera.IsEmpty or
+       (Cabecera.State = dsInsert) or
+       (Trim(Cabecera.FieldByName('NUMERO_PRE').AsString) = '0') or
+       (Trim(Cabecera.FieldByName('NUMERO_PRE').AsString) = '') then
+    begin
+      oConfiguracion := ConfiguracionPersistenciaDocumento(
+        SErrorCrearSeleccionarPresupuestoAntesLineas);
+      oConfiguracion.RecrearLineaVacia := True;
+      AsegurarCabeceraPersistidaDocumento(Cabecera,
+        dmmPresupuestos.unqryAlbaranesLineas, oConfiguracion, nil);
+    end;
   end;
 end;
 
@@ -1661,9 +1689,6 @@ begin
 end;
 
 procedure TfrmMtoPresupuestos.btnAnadirLineaClick(Sender: TObject);
-var
-  ds: TDataSet;
-  bVaciaEnInsercion: Boolean;
 begin
   inherited;
   AsegurarCabeceraPersistidaParaLineas;
@@ -1673,14 +1698,8 @@ begin
   pcAlbaran.ActivePage := tsLineasAlbaran;
   if cxgrdLineasAlbaran.CanFocus then
     cxgrdLineasAlbaran.SetFocus;
-  ds := dmmPresupuestos.unqryAlbaranesLineas;
-  bVaciaEnInsercion := ds.Active and (ds.State = dsInsert) and
-    (Trim(ds.FieldByName('CODIGO_ART_PRELIN').AsString) = '') and
-    (Trim(ds.FieldByName('CODIGO_UNIDAD_PRELIN').AsString) = '');
-  if not bVaciaEnInsercion then
-    ds.Append;
-  if FModoEntrada <> nil then
-    FModoEntrada.MostrarEditor;
+  ConfirmarLineaDocumento(tvLineasAlbaran);
+  AnadirLineaDocumento(dmmPresupuestos.unqryAlbaranesLineas, FModoEntrada);
 end;
 
 procedure TfrmMtoPresupuestos.btnBorrarLineaClick(Sender: TObject);
@@ -1823,7 +1842,6 @@ var
 begin
   if PuedeAccionMto(apmModificar) then
   begin
-    dmmPresupuestos.GuardarDocumento;
     if DestinoConvertidoPresupuesto(eDestino) then
     begin
       oResultado := dmmPresupuestos.Convertir(eDestino);
@@ -1831,29 +1849,32 @@ begin
     end
     else
     begin
+      dmmPresupuestos.GuardarDocumento;
       sPermitidos := DestinosPermitidosPresupuesto;
       if sPermitidos = [] then
         ShowMessage_fza(SErrorSinPermisoConversionPresupuesto)
       else if SolicitarOpcionesConversion(sPermitidos, eDestino,
         rOpciones, bConsolidar) then
       begin
-        FModoEntradaSel := mcsSku;
-        ConstruirModoEntrada;
-        dmmPresupuestos.GuardarDocumento;
         oResultado := dmmPresupuestos.ConvertirConOpciones(eDestino,
           rOpciones);
-        sNombreDocumento := NombreDestinoPresupuesto(eDestino);
-        if eDestino = dpFactura then
+        if not oResultado.Creado then
+          MostrarResultadoConversion(oResultado)
+        else
         begin
-          sNombreDocumento := SNombreFacturaCreada;
-          if bConsolidar then
-            AbrirFacturaCreadaVcl(Self.Owner,
-              CrearResolutorDestinoFacturaUniDAC(ConexionPrincipal),
-              oResultado.Serie, oResultado.Numero, True);
+          sNombreDocumento := NombreDestinoPresupuesto(eDestino);
+          if eDestino = dpFactura then
+          begin
+            sNombreDocumento := SNombreFacturaCreada;
+            if bConsolidar then
+              AbrirFacturaCreadaVcl(Self.Owner,
+                CrearResolutorDestinoFacturaUniDAC(ConexionPrincipal),
+                oResultado.Serie, oResultado.Numero, True);
+          end;
+          if TfrmModalDocsCreados.MostrarDocumento(Self, sNombreDocumento,
+            oResultado.Serie, oResultado.Numero, rOpciones.Almacen) then
+            MostrarResultadoConversion(oResultado);
         end;
-        if TfrmModalDocsCreados.MostrarDocumento(Self, sNombreDocumento,
-          oResultado.Serie, oResultado.Numero, rOpciones.Almacen) then
-          MostrarResultadoConversion(oResultado);
       end;
     end;
   end;
@@ -1996,11 +2017,12 @@ begin
   if AResultado.TipoDocumento = tdFactura then
     AbrirFacturaCreadaVcl(Self.Owner,
       CrearResolutorDestinoFacturaUniDAC(ConexionPrincipal),
-      AResultado.Serie, AResultado.Numero, AConsolidar)
+      AResultado.Serie, AResultado.Numero,
+      AResultado.Creado and AConsolidar)
   else
     ShowMto(Self.Owner, AResultado.Pantalla,
       AResultado.Serie + ',' + AResultado.Numero);
-  if PuedeImprimir and Permisos.TienePermiso(
+  if AResultado.Creado and PuedeImprimir and Permisos.TienePermiso(
     CodigoPermisoMto(AResultado.Pantalla, apmImprimir), paPermitir) then
     TfrmPrintDocumento.EjecutarReferencia(Self,
       AResultado.TipoDocumento, sdVenta,

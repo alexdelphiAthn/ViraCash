@@ -78,7 +78,8 @@ type
       const ASerie, ANumero: string
     ): TResultadoOperacionFactura;
     function Consolidar(
-      const ASerie, ANumero, AUsuario: string
+      const ASerie, ANumero, AUsuario: string;
+      const AComprobarVersion: TComprobarVersionFactura
     ): TResultadoConsolidacionFactura;
   end;
 
@@ -214,7 +215,8 @@ begin
 end;
 
 function TCasoUsoConsolidacionFactura.Consolidar(
-  const ASerie, ANumero, AUsuario: string
+  const ASerie, ANumero, AUsuario: string;
+  const AComprobarVersion: TComprobarVersionFactura
 ): TResultadoConsolidacionFactura;
 var
   Datos: TDatosFacturaConsolidacion;
@@ -232,6 +234,8 @@ begin
         ASerie,
         ANumero,
         True);
+      if Assigned(AComprobarVersion) then
+        AComprobarVersion(ASerie, ANumero);
       ResultadoValidacion := Evaluar(ASerie, ANumero, Datos);
       if not ResultadoValidacion.Exito then
         raise EConsolidacionFactura.Create(

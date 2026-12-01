@@ -37,7 +37,8 @@ uses
                             AFechaOperacion: TDateTime = 0;
                             ARutasPDF: TStrings = nil;
                             AImprimirCodigoBarras: Boolean = False;
-                            AImprimirLotes: Boolean = False);
+                            AImprimirLotes: Boolean = False;
+                            const AParametrosCaja: IParametrosCaja = nil);
 
   // Diminutivo de ticket del empleado (fza_empleados) a partir de su
   // codigo. Si no se resuelve, devuelve el propio codigo recibido.
@@ -63,6 +64,7 @@ type
   TImpresorTicketVenta = class
   private
     FParametrosApp       : IParametrosAplicacion;
+    FParametrosCaja      : IParametrosCaja;
     FPreview             : IPreviewTicket;
     FUnidades            : TUnidadesMedida;
     FConexion            : TUniConnection;
@@ -386,7 +388,9 @@ end;
 
 procedure TImpresorTicketVenta.EscribirArticulos;
 var
-  sArticulo, sUnidad, sUnidades, sPrecio: string;
+  sArticulo, sUnidad, sUnidades, sPrecio, sDescripcion: string;
+  sNeto, sUnitario: string;
+  iInicio: Integer;
   cBruto: Currency;
   Original: TDataSet;
   Presentacion: TClientDataSet;
@@ -400,6 +404,7 @@ begin
     FTicket.LineaSeparadora('-');
     FTicket.EscribirLinea(STicketCabeceraArticulos);
     FTicket.LineaSeparadora('-');
+    FTicket.MarcarFinCabeceraArticulos;
     FLineas.DisableControls;
     try
       FLineas.First;
@@ -417,6 +422,10 @@ begin
           sUnidades := FormatFloat(
             '0', FLineas.FieldByName('CANTIDAD_FACLIN').AsFloat);
         sUnidades := CantidadConTipo(Format('%4s', [sUnidades]), sUnidad);
+        iInicio := FTicket.PosicionTexto;
+        sPrecio := '';
+        sNeto := '';
+        sUnitario := '';
         if FSinPrecios then
           FTicket.EscribirLinea(
             ColumnaArticuloTicket(sArticulo, sUnidades, ''))
@@ -427,11 +436,18 @@ begin
           FDescuentoLineas := FDescuentoLineas + cBruto -
             FLineas.FieldByName('TOTAL_FACLIN').AsCurrency;
           sPrecio := FormatFloat('#,##0.00', cBruto) + ' €';
+          sNeto := FormatFloat('#,##0.00',
+            FLineas.FieldByName('TOTAL_FACLIN').AsCurrency) + ' €';
+          sUnitario := FormatFloat('#,##0.00',
+            FLineas.FieldByName('PRECIO_SALIDA_FACLIN').AsFloat) + ' €';
           FTicket.TextoColumnas(
             ColumnaArticuloTicket(sArticulo, sUnidades, sPrecio), sPrecio);
         end;
-        FTicket.EscribirLinea(Copy(FLineas.FieldByName(
-          'DESCRIPCION_ARTICULO_FACLIN').AsString, 1, 42));
+        sDescripcion := FLineas.FieldByName(
+          'DESCRIPCION_ARTICULO_FACLIN').AsString;
+        FTicket.EscribirLinea(Copy(sDescripcion, 1, 42));
+        FTicket.RegistrarArticulo(iInicio, sArticulo, sDescripcion,
+          Trim(sUnidades), sPrecio, sNeto, sUnitario);
         EscribirLoteArticulo;
         FLineas.Next;
       end;
@@ -517,6 +533,7 @@ procedure TImpresorTicketVenta.EscribirValeEmitido;
 begin
   if FDatosCobro.ImporteValeEmitido > 0 then
   begin
+    FTicket.MarcarTexto(ttValeSaldo, True);
     FTicket.SaltarLineas(1);
     FTicket.Negrita(True);
     FTicket.TextoColumnas(STicketValeEmitidoFavor,
@@ -534,6 +551,7 @@ begin
       FTicket.TextoColumnas(
         STicketPinValeEmitidoEspacio, FDatosCobro.PinValeEmitido);
     FTicket.Negrita(False);
+    FTicket.MarcarTexto(ttValeSaldo, False);
   end;
 end;
 
@@ -552,12 +570,26 @@ begin
 end;
 
 procedure TImpresorTicketVenta.EscribirTotales;
+var
+  oVale: TValePromocional;
 begin
+  FTicket.MarcarSeccion(svCobro);
   if not FSinPrecios then
   begin
     EscribirResumenImportes;
     EscribirPagosYCambio;
+  end;
+  FTicket.MarcarSeccion(svVales);
+  if not FSinPrecios then
+  begin
     EscribirValeEmitido;
+    for oVale in FDatosCobro.ValesPromocion do
+      FTicket.EscribirValePromocional(oVale.Codigo, oVale.Familia,
+        oVale.Articulos);
+  end;
+  FTicket.MarcarSeccion(svImpuestos);
+  if not FSinPrecios then
+  begin
     FTicket.SaltarLineas(1);
     EscribirDesgloseIva;
   end;
@@ -597,8 +629,10 @@ begin
   if not FSinPrecios then
     FTicket.EscribirLinea(STicketIvaIncluido);
   FTicket.EscribirLinea(STicketGraciasVisita);
+  FTicket.MarcarFinPieTexto;
   EscribirPieTicketCaja(FLecturasTicket, FTicket, FCodigoEmpresa);
   EscribirCodigoBarras;
+  FTicket.MarcarSeccion(svFin);
   FTicket.AvanzarYCortarPapel;
   FTicket.AbrirCajon;
 end;
@@ -622,15 +656,25 @@ end;
 procedure TImpresorTicketVenta.Ejecutar;
 var
   ProteccionIdioma: IInterface;
+  eTipo: TTipoTicketTexto;
 begin
   PrepararDatos;
   ProteccionIdioma := ProtegerDocumentoVentaEspanol;
-  FTicket := TTicketTermico.Create(FNombreImpresora);
+  eTipo := ttVenta;
+  if FSinPrecios then
+    eTipo := ttRegalo
+  else if FDatosCobro.EsDevolucionEconomica or
+      SameText(FCabecera.TipoFactura, 'RECTIFICATIVA') then
+    eTipo := ttDevolucion;
+  FTicket := TTicketTermico.Create(FNombreImpresora, FParametrosCaja, eTipo);
   try
     FTicket.Inicializar;
+    FTicket.MarcarSeccion(svCabecera);
     EscribirCabecera;
+    FTicket.MarcarSeccion(svArticulos);
     EscribirArticulos;
     EscribirTotales;
+    FTicket.MarcarSeccion(svPie);
     EscribirPie;
     Emitir;
   finally
@@ -653,7 +697,8 @@ procedure ImprimirT(const AParametrosApp: IParametrosAplicacion;
                           AFechaOperacion: TDateTime;
                           ARutasPDF: TStrings;
                           AImprimirCodigoBarras: Boolean;
-                          AImprimirLotes: Boolean);
+                          AImprimirLotes: Boolean;
+                          const AParametrosCaja: IParametrosCaja);
 var
   Impresor: TImpresorTicketVenta;
 begin
@@ -666,6 +711,7 @@ begin
       ARutasPDF, AImprimirCodigoBarras);
     try
       Impresor.FImprimirLotes := AImprimirLotes;
+      Impresor.FParametrosCaja := AParametrosCaja;
       Impresor.Ejecutar;
     finally
       FreeAndNil(Impresor);

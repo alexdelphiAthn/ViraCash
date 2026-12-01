@@ -677,6 +677,10 @@
         ShortCut = 16500
         OnClick = mnuCajaParamClick
       end
+      object mnuInformesPersonalizadosTickets: TMenuItem
+        Caption = 'Informes personalizados tickets'
+        OnClick = mnuInformesPersonalizadosTicketsClick
+      end
       object FormasdePagoCaja1: TMenuItem
         Caption = 'Formas de Pago Caja'
         ShortCut = 24657

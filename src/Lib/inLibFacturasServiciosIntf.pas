@@ -212,13 +212,16 @@ type
   end;
   EConsolidacionFactura = class(Exception);
   EReaperturaBorrador = class(Exception);
+  TComprobarVersionFactura = reference to procedure(
+    const ASerie, ANumero: string);
   ICasoUsoConsolidacionFactura = interface
     ['{754DE5B5-EC92-467B-960B-8A26BD1DEB90}']
     function Validar(
       const ASerie, ANumero: string
     ): TResultadoOperacionFactura;
     function Consolidar(
-      const ASerie, ANumero, AUsuario: string
+      const ASerie, ANumero, AUsuario: string;
+      const AComprobarVersion: TComprobarVersionFactura = nil
     ): TResultadoConsolidacionFactura;
   end;
   IServicioReaperturaBorrador = interface

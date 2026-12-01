@@ -137,7 +137,7 @@ uses
 procedure TdmPresupuestos.DataModuleCreate(Sender: TObject);
 begin
   inherited;
-  ConfigurarCabeceraDocumento('fza_presupuestos', 'SERIE_PRE;NUMERO_PRE');
+  ConfigurarCabeceraDocumento('fza_presupuestos', 'SERIE_PRE;NUMERO_PRE', True);
   ConfigurarDetalleDocumento(unqryAlbaranesLineas, 'fza_presupuestos_lineas',
     'SERIE_PRE_PRELIN;NUMERO_PRE_PRELIN;LINEA_PRELIN');
   ConfigurarConsultasPresupuesto(Self, ConexionPrincipal);
@@ -591,7 +591,8 @@ begin
   ValidarEditable(DataSet);
   // FZ-ISSUE-422: es una validacion esperada (aviso normal), no un
   // fallo del programa con pila y envio al soporte.
-  if LineaAlbaranVacia(DataSet) then
+  if LineaAlbaranVacia(DataSet) or
+     (Trim(FieldByName('DESCRIPCION_ARTICULO_PRELIN').AsString) = '') then
     raise EValidacionBBDD.Create(SErrorLineaPresupuestoSinArticulo);
   AsignarNumeroLineaAlbaran(DataSet);
   SincronizarAlmacenLinea(DataSet);
@@ -1284,7 +1285,8 @@ end;
 function TdmPresupuestos.Convertir(ADestino: TDestinoPresupuesto):
   TResultadoConversionPresupuesto;
 begin
-  GuardarDocumento;
+  if unqryTablaG.FieldByName('NUMERO_DESTINO_PRE').AsString = '' then
+    GuardarDocumento;
   Result := ConvertirPresupuestoUniDAC(Self, ConexionEscritura,
     CrearSolicitudConversionPresupuesto(ADestino,
       unqryTablaG.FieldByName('SERIE_PRE').AsString,
@@ -1298,7 +1300,9 @@ function TdmPresupuestos.ConvertirConOpciones(
   const AOpciones: TOpcionesConversionPresupuesto):
   TResultadoConversionPresupuesto;
 begin
-  GuardarDocumento;
+  if (unqryTablaG.State in dsEditModes) or
+     (unqryAlbaranesLineas.State in dsEditModes) then
+    GuardarDocumento;
   ValidarClienteConversion(ADestino);
   Result := ConvertirPresupuestoUniDAC(Self, ConexionEscritura,
     CrearSolicitudConversionPresupuestoOpciones(ADestino,

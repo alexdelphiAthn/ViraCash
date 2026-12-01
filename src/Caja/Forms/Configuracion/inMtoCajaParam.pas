@@ -100,16 +100,8 @@ type
                                 Strings: TStrings);
     procedure GetTarifasList(Sender: TJvCustomInspectorItem;
                              Strings: TStrings);
-    procedure GetFormatosTicketList(Sender: TJvCustomInspectorItem;
-                                    Strings: TStrings);
-    // Fila con botón "..." junto al formato del ticket: abre el selector de
-    // formatos 'Ticket...' y el diseñador (como Editar en imprimir factura).
-    procedure AnadirEditorFormatosTicket(
-      ACategoria: TJvInspectorCustomCategoryItem);
-    procedure InspectorItemEdit(Sender: TJvCustomInspector;
-      Item: TJvCustomInspectorItem; var DisplayStr: string);
-  private
-    FEditarFormatosTicket: TProc;
+    procedure GetGruposEdicionTicketList(Sender: TJvCustomInspectorItem;
+      Strings: TStrings);
   protected
     procedure ConstruirInspector;
   public
@@ -126,11 +118,8 @@ implementation
 
 uses
   inLibMensajesVcl, inLibInspectorSkin,
-  StrUtils, inLibLayoutForm, inLibMsgCaja, inLibCajaParam,
-  inLibTrazabilidad, inLibPosicionFormulario;
-
-const
-  cItemEditarFormatosTicket = 'EditarFormatosTicket';
+  StrUtils, inLibLayoutForm, inLibMsgCaja, inLibCajaParam, inLibPerfilesUsuarioIntf,
+  inLibTrazabilidad, inLibPosicionFormulario, inLibPlantillasTicketTexto;
 
 resourcestring
   SDescripcionPersonalizacionParametrosCaja =
@@ -144,37 +133,7 @@ begin
   ADependencias.Validar;
   FParametrosEdicion := ADependencias.Edicion;
   FRepositorioPersistencia := ADependencias.Persistencia;
-  FEditarFormatosTicket := ADependencias.EditarFormatosTicket;
   inherited Create(AOwner, AContexto);
-end;
-
-procedure TfrmMtoCajaParam.AnadirEditorFormatosTicket(
-  ACategoria: TJvInspectorCustomCategoryItem);
-var
-  pTexto: PString;
-  Item: TJvCustomInspectorItem;
-begin
-  if not Assigned(FEditarFormatosTicket) then
-    Exit;
-  New(pTexto);
-  FStrs.Add(pTexto);
-  pTexto^ := SPulsarEditarFormatosTicket;
-  Item := TJvInspectorVarData.New(ACategoria, cItemEditarFormatosTicket,
-    TypeInfo(string), pTexto);
-  Item.DisplayName := SEditarFormatosTicket;
-  Item.Flags := Item.Flags + [iifEditButton, iifEditFixed];
-  JvInspector1.OnItemEdit := InspectorItemEdit;
-end;
-
-procedure TfrmMtoCajaParam.InspectorItemEdit(Sender: TJvCustomInspector;
-  Item: TJvCustomInspectorItem; var DisplayStr: string);
-begin
-  if SameText(Item.Name, cItemEditarFormatosTicket) and
-     Assigned(FEditarFormatosTicket) then
-  begin
-    FEditarFormatosTicket();
-    DisplayStr := SPulsarEditarFormatosTicket;
-  end;
 end;
 
 // ----------------------------------------------------------------------
@@ -309,6 +268,7 @@ function TfrmMtoCajaParam.ParametrosVisibles: TArray<TParamInfo>;
 var
   Activacion: TActivacionTrazabilidad;
   Param: TParamInfo;
+  bVisible: Boolean;
 begin
   // F-LOTEC: los parámetros de lotes y series solo aparecen con su
   // interruptor de aplicación encendido. Al no estar en el inspector
@@ -317,7 +277,15 @@ begin
   Result := [];
   for Param in FParametrosEdicion.ListarDefiniciones do
   begin
-    if Activacion.ParametroVisible(Param.Nombre) then
+    bVisible := Activacion.ParametroVisible(Param.Nombre);
+    if SameText(Param.Categoria, 'Impresión') then
+      bVisible := SameText(Param.Nombre, 'vgerImpresoraEsperaSegundos') or
+        SameText(Param.Nombre, 'vgerDefPrinter') or
+        SameText(Param.Nombre, cParametroMotorTicket) or
+        SameText(Param.Nombre, cParametroGrupoEdicionTicket) or
+        SameText(Param.Nombre, 'vgerImprimirLoteCaducidadTicket') or
+        SameText(Param.Nombre, 'vgerImprimirCodBarrasTicket');
+    if bVisible then
       Result := Result + [Param];
   end;
 end;
@@ -399,7 +367,7 @@ begin
               ItemCombo.Flags := ItemCombo.Flags + [iifValueList];
               ItemCombo.OnGetValueList := GetAmbitosCanjeValeList;
             end
-            else if SameText(Param.Nombre, 'vgerTipoImpresion') then
+            else if SameText(Param.Nombre, cParametroMotorTicket) then
             begin
               ItemCombo.Flags := ItemCombo.Flags + [iifValueList];
               ItemCombo.OnGetValueList := GetTipoImpresionList;
@@ -417,11 +385,10 @@ begin
                                                          iifAllowNonListValues];
               ItemCombo.OnGetValueList := GetTarifasList;
             end
-            else if SameText(Param.Nombre, cParametroFormatoTicket) then
+            else if SameText(Param.Nombre, cParametroGrupoEdicionTicket) then
             begin
               ItemCombo.Flags := ItemCombo.Flags + [iifValueList];
-              ItemCombo.OnGetValueList := GetFormatosTicketList;
-              AnadirEditorFormatosTicket(CatItem);
+              ItemCombo.OnGetValueList := GetGruposEdicionTicketList;
             end;
           end;
       end;
@@ -501,7 +468,7 @@ procedure TfrmMtoCajaParam.CargarParametros(Grid: TJvInspector;
 var
   Valores: TValoresPerfilAppParam;
   ValorPerfil: TValorPerfilAppParam;
-  SubKey, ValorStr: string;
+  SubKey, ValorStr, sTipo, sImpresora, sFormato, sMotor: string;
   ItemData: TJvCustomInspectorItem;
 begin
   ResetearADefectos;
@@ -510,12 +477,24 @@ begin
     pUsuario,
     pGrupo,
     'frmMtoCajaParam');
+  sTipo := '';
+  sImpresora := '';
+  sFormato := '';
+  sMotor := '';
   Grid.BeginUpdate;
   try
     for ValorPerfil in Valores do
     begin
       SubKey := ValorPerfil.Subclave;
       ValorStr := ValorPerfil.Valor;
+      if SameText(SubKey, 'vgerTipoImpresion') then
+        sTipo := ValorStr
+      else if SameText(SubKey, 'vgerDefPrinter') then
+        sImpresora := ValorStr
+      else if SameText(SubKey, cParametroFormatoTicket) then
+        sFormato := ValorStr
+      else if SameText(SubKey, cParametroMotorTicket) then
+        sMotor := ValorStr;
       ItemData := BuscarItemPorNombre(Grid.Root, SubKey);
       if (ItemData <> nil) and (ItemData.Data <> nil) then
       begin
@@ -532,6 +511,13 @@ begin
               SubKey + '": ' + E.Message);
         end;
       end;
+    end;
+    if sMotor = '' then
+    begin
+      ItemData := BuscarItemPorNombre(Grid.Root, cParametroMotorTicket);
+      if Assigned(ItemData) then
+        ItemData.DisplayValue := MotorTicketHeredado(sTipo, sImpresora,
+          sFormato);
     end;
   finally
     Grid.EndUpdate;
@@ -564,9 +550,6 @@ begin
         for j := 0 to NodoPrincipal.Count - 1 do
         begin
           ParamItem := NodoPrincipal.Items[j];
-          // La fila del editor de tickets es un botón, no un parámetro.
-          if SameText(ParamItem.Name, cItemEditarFormatosTicket) then
-            Continue;
           if ParamItem.Data <> nil then
           begin
             case ParamItem.Data.TypeInfo.Kind of
@@ -584,8 +567,7 @@ begin
           CambioReal := True;
           if FValoresOriginales.ContainsKey(ParamItem.Name) then
             CambioReal := not SameText(
-              FValoresOriginales[ParamItem.Name],
-              ValorAGuardar);
+              FValoresOriginales[ParamItem.Name], ValorAGuardar);
           if CambioReal then
           begin
             SetLength(ValoresGuardar, Length(ValoresGuardar) + 1);
@@ -674,6 +656,7 @@ var
 begin
   Strings.Clear;
   Strings.Add('');  // opción vacía: "sin impresora asignada"
+  Strings.Add(cMotorTicketDebug);
   for i := 0 to Printer.Printers.Count - 1 do
     Strings.Add(Printer.Printers[i]);
 end;
@@ -682,10 +665,9 @@ procedure TfrmMtoCajaParam.GetTipoImpresionList(Sender: TJvCustomInspectorItem;
                                                 Strings: TStrings);
 begin
   Strings.Clear;
-  Strings.Add('ESC POS');
-  Strings.Add('ESC POS NOQR');
-  Strings.Add('EDITOR');
-  Strings.Add('DEBUG');
+  Strings.Add(cMotorTicketDebug);
+  Strings.Add(cMotorTicketEscPos);
+  Strings.Add(cMotorTicketFastReports);
 end;
 
 procedure TfrmMtoCajaParam.GetAmbitosCanjeValeList(
@@ -698,16 +680,23 @@ begin
   Strings.Add('GRUPO');
 end;
 
-procedure TfrmMtoCajaParam.GetFormatosTicketList(
+procedure TfrmMtoCajaParam.GetGruposEdicionTicketList(
   Sender: TJvCustomInspectorItem; Strings: TStrings);
 var
-  Formato: string;
+  oCatalogo: TProfileDicc;
+  sGrupo: string;
 begin
   Strings.Clear;
-  Strings.Add('');  // vacío: ticket ESC/POS de texto
-  for Formato in FRepositorioPersistencia.ListarFormatosInforme(
-    'frmPrintFac', cPrefijoFormatoTicket) do
-    Strings.Add(Formato);
+  Strings.Add('');
+  oCatalogo := nil;
+  try
+    if PerfilesLectura.CargarPerfilFormulario(cPerfilGruposTicket, '', '',
+      oCatalogo) and Assigned(oCatalogo) then
+      for sGrupo in oCatalogo.Keys do
+        Strings.Add(sGrupo);
+  finally
+    oCatalogo.Free;
+  end;
 end;
 
 procedure TfrmMtoCajaParam.GetTarifasList(Sender: TJvCustomInspectorItem;

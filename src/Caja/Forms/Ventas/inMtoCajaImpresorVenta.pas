@@ -260,7 +260,8 @@ begin
           ARutasPdf,
           FParametrosCaja.GetBool(
             'vgerImprimirCodBarrasTicket', False),
-          FParametrosCaja.GetBool(PARAMETRO_IMPRIMIR_LOTES_TICKET, False));
+          FParametrosCaja.GetBool(PARAMETRO_IMPRIMIR_LOTES_TICKET, False),
+          FParametrosCaja);
       end;
     tiFactura:
       begin
@@ -287,7 +288,8 @@ begin
           nil,
           FParametrosCaja.GetBool(
             'vgerImprimirCodBarrasTicket', False),
-          FParametrosCaja.GetBool(PARAMETRO_IMPRIMIR_LOTES_TICKET, False));
+          FParametrosCaja.GetBool(PARAMETRO_IMPRIMIR_LOTES_TICKET, False),
+          FParametrosCaja);
         ImprimirT(
           FParametrosApp,
           FPreviewTicket,
@@ -305,7 +307,8 @@ begin
           ARutasPdf,
           FParametrosCaja.GetBool(
             'vgerImprimirCodBarrasTicket', False),
-          FParametrosCaja.GetBool(PARAMETRO_IMPRIMIR_LOTES_TICKET, False));
+          FParametrosCaja.GetBool(PARAMETRO_IMPRIMIR_LOTES_TICKET, False),
+          FParametrosCaja);
       end;
     tiSinTicket:
       // FZ-ISSUE-395: la apertura acompaña al cobro, así que no depende
@@ -346,7 +349,8 @@ begin
     True,
     FParametrosCaja.GetBool(
       'vgerImprimirCodBarrasTicket', False),
-    FParametrosCaja.GetBool(PARAMETRO_IMPRIMIR_LOTES_TICKET, False));
+    FParametrosCaja.GetBool(PARAMETRO_IMPRIMIR_LOTES_TICKET, False),
+    FParametrosCaja);
 end;
 
 end.

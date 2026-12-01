@@ -100,6 +100,7 @@ type
     mnuAlmacenes: TMenuItem;
     mnuInvocarLogin: TMenuItem;
     mnuCajaParam: TMenuItem;
+    mnuInformesPersonalizadosTickets: TMenuItem;
     JvStatusBar1: TJvStatusBar;
     saveDialog: TFileSaveDialog;
     openDialog: TFileOpenDialog;
@@ -167,6 +168,7 @@ type
     procedure mnuInvocarLoginClick(Sender: TObject);
     procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
     procedure mnuCajaParamClick(Sender: TObject);
+    procedure mnuInformesPersonalizadosTicketsClick(Sender: TObject);
     procedure mnuListadoOperacionesVentaClick(Sender: TObject);
     procedure mnuCajaSolicitudesTraspasoHistClick(Sender: TObject);
     procedure mnuParmetrosdeEntornoClick(Sender: TObject);
@@ -1547,14 +1549,16 @@ function TfrmMtoPrincipal.PuedeAbrirMenu(AItem: TMenuItem): Boolean;
 var
   sCodigo: string;
 begin
-  if AItem = mnuLibroFacturasExpedidas then
-    AItem := mnuListadoLibrosIva;
-  sCodigo := FComposicion.RegistroPantallas.CodigoMenu(AItem);
-  Result := (sCodigo = '') or
-            (Assigned(Permisos) and
-             Permisos.TienePermiso(
-               sCodigo,
-               PermisoAusenteCodigo(sCodigo)));
+  if AItem = mnuInformesPersonalizadosTickets then
+    Result := IdentidadSesion.GrupoRaiz = 'S'
+  else
+  begin
+    if AItem = mnuLibroFacturasExpedidas then
+      AItem := mnuListadoLibrosIva;
+    sCodigo := FComposicion.RegistroPantallas.CodigoMenu(AItem);
+    Result := (sCodigo = '') or (Assigned(Permisos) and
+      Permisos.TienePermiso(sCodigo, PermisoAusenteCodigo(sCodigo)));
+  end;
 end;
 
 procedure TfrmMtoPrincipal.ActualizarProgreso(
@@ -2974,6 +2978,14 @@ begin
     FInyeccionCaja.MostrarParametros;
     AplicarInterruptorTransito;
   end;
+end;
+
+procedure TfrmMtoPrincipal.mnuInformesPersonalizadosTicketsClick(
+  Sender: TObject);
+begin
+  if mnuInformesPersonalizadosTickets.Visible and mnuMenuCaja.Visible and
+     PuedeAbrirMenu(mnuInformesPersonalizadosTickets) then
+    FInyeccionCaja.MostrarInformesTickets;
 end;
 
 procedure TfrmMtoPrincipal.mnuListadoOperacionesVentaClick(

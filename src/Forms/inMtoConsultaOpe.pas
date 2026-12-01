@@ -1532,7 +1532,7 @@ begin
             sAlm,
             sCaja, sNumOp,
             sEmail, sMensaje, ParametrosCaja.GetBool(
-              'vgerImprimirLoteCaducidadTicket', False)) then
+              'vgerImprimirLoteCaducidadTicket', False), ParametrosCaja) then
             ShowMessage_fza(sMensaje)
           else
             ShowMessage_fza(Format(SErrorEnviarCorreoOperacion, [sMensaje]));

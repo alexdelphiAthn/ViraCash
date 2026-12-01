@@ -42,6 +42,7 @@ type
   end;
 
   TResultadoConversionPresupuesto = record
+    Creado: Boolean;
     TipoDocumento: TTipoDocumento;
     Pantalla: string;
     Serie: string;

@@ -28,6 +28,46 @@ uses
   inLibValoresAutomaticos, UniDataValoresAutomaticosRepositorio,
   UniDataAlbaranes, UniDataPedidos, UniDataPresupuestosSql;
 
+function LeerConversionExistente(AConexion: TUniConnection;
+  const ASolicitud: TSolicitudConversionPresupuesto;
+  var AResultado: TResultadoConversionPresupuesto): Boolean;
+var
+  Consulta: TUniQuery;
+  Destino: TDestinoPresupuesto;
+  Tipo: string;
+begin
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := AConexion;
+    Consulta.SQL.Text := 'SELECT TIPO_DESTINO_PRE, SERIE_DESTINO_PRE, ' +
+      'NUMERO_DESTINO_PRE FROM fza_presupuestos ' +
+      'WHERE SERIE_PRE = :SERIE AND NUMERO_PRE = :NUMERO FOR UPDATE';
+    Consulta.ParamByName('SERIE').AsString := ASolicitud.Serie;
+    Consulta.ParamByName('NUMERO').AsString := ASolicitud.Numero;
+    Consulta.Open;
+    Result := not Consulta.IsEmpty and
+      (Trim(Consulta.FieldByName('NUMERO_DESTINO_PRE').AsString) <> '');
+    if Result then
+    begin
+      Tipo := Consulta.FieldByName('TIPO_DESTINO_PRE').AsString;
+      AResultado.Pantalla := '';
+      for Destino := Low(TDestinoPresupuesto) to High(TDestinoPresupuesto) do
+        if SameText(Tipo, CrearConfiguracionDocumento(
+          TipoDestinoPresupuesto(Destino), sdVenta).TipoContador) then
+        begin
+          AResultado.TipoDocumento := TipoDestinoPresupuesto(Destino);
+          AResultado.Pantalla := PantallaDestinoPresupuesto(Destino);
+        end;
+      if AResultado.Pantalla = '' then
+        raise Exception.Create(SErrorDestinoPresupuestoNoCreado);
+      AResultado.Serie := Consulta.FieldByName('SERIE_DESTINO_PRE').AsString;
+      AResultado.Numero := Consulta.FieldByName('NUMERO_DESTINO_PRE').AsString;
+    end;
+  finally
+    Consulta.Free;
+  end;
+end;
+
 function ResolverSerieDestino(AConexion: TUniConnection;
   const ASolicitud: TSolicitudConversionPresupuesto): string;
 var
@@ -207,20 +247,24 @@ begin
   try
     ComprobarPresupuestoDisponible(AConexion, ASolicitud.Serie,
       ASolicitud.Numero, True);
-    if ASolicitud.ConOpciones then
+    if not LeerConversionExistente(AConexion, ASolicitud, Result) then
     begin
-      Result.Serie := Trim(ASolicitud.Opciones.SerieDestino);
-      CopiarPresupuestoConOpciones(AConexion, ASolicitud, Result);
-    end
-    else
-    begin
-      Result.Serie := ResolverSerieDestino(AConexion, ASolicitud);
-      CopiarPresupuesto(AConexion, ASolicitud, Result);
+      if ASolicitud.ConOpciones then
+      begin
+        Result.Serie := Trim(ASolicitud.Opciones.SerieDestino);
+        CopiarPresupuestoConOpciones(AConexion, ASolicitud, Result);
+      end
+      else
+      begin
+        Result.Serie := ResolverSerieDestino(AConexion, ASolicitud);
+        CopiarPresupuesto(AConexion, ASolicitud, Result);
+      end;
+      if ASolicitud.Destino = dpPedido then
+        RecalcularPedidoCreado(AOwner, AConexion, Result);
+      if ASolicitud.Destino = dpAlbaran then
+        SincronizarAlbaran(AOwner, AConexion, Result);
+      Result.Creado := True;
     end;
-    if ASolicitud.Destino = dpPedido then
-      RecalcularPedidoCreado(AOwner, AConexion, Result);
-    if ASolicitud.Destino = dpAlbaran then
-      SincronizarAlbaran(AOwner, AConexion, Result);
     AConexion.Commit;
   except
     if AConexion.InTransaction then

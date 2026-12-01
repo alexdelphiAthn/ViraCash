@@ -269,6 +269,7 @@ var
   sComandosEsc: string;
   sRutaFicheroPdf: string;
 begin
+  FTicket.MarcarTexto(ttRecordatorio, False);
   sComandosEsc := FTicket.ObtenerComandos;
   sRutaFicheroPdf :=
     GetUserFolderTickets + 'Recordatorio_' +
@@ -288,7 +289,7 @@ procedure TGeneradorRecordatorioTicket.Ejecutar;
 begin
   if CargarDatos then
   begin
-    FTicket := TTicketTermico.Create(FNombreImpresora);
+    FTicket := TTicketTermico.Create(FNombreImpresora, nil, ttRecordatorio);
     try
       EscribirCabecera;
       EscribirDepositos;

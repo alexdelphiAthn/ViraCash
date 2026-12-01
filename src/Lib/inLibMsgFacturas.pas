@@ -602,6 +602,8 @@ resourcestring
     'Proceso finalizado. Borradores generados: %d.';
   SErrorClienteFacturarTicketNoExiste =
     'El cliente seleccionado no existe.';
+  SErrorFacturaNoEditable =
+    'La factura está cerrada y no admite cambios.';
   SErrorRazonSocialFacturarTicketObligatoria =
     'La F3 necesita la razón social del cliente.';
   SErrorDocumentoFiscalFacturarTicketNoValido =

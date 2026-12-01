@@ -115,6 +115,7 @@ private
     FCalculandoFactura: Boolean;
     // Agrupa los cambios del editor y recalcula el documento una vez al Post.
     FRecalculoFacturaPendiente: Boolean;
+    FContadorTrasPostLinea: Integer;
     // True mientras DesempaquetarAtributosLineas postea lineas: cambio
     // puramente descriptivo que NO debe disparar numeracion, creacion
     // de articulos ni recalculos (cascada por linea al navegar).
@@ -170,6 +171,7 @@ private
     procedure ComprobarLineaSubsanacion(DataSet: TDataSet;
       AValidacion: TDataSetNotifyEvent);
     procedure unqryLinFacBeforeDeleteSubsanacion(DataSet: TDataSet);
+    procedure ValidarFacturaEditable(DataSet: TDataSet);
     // Comprobaciones comunes antes de insertar o editar una línea: la
     // cabecera grabada y con serie y número.
     procedure PrepararCabeceraParaLineas;
@@ -229,6 +231,8 @@ public
     procedure CopiarEmpresaaFactura(DataSet:TDataSet);
     procedure CopiarClienteaFactura(DataSet:TDataSet);
     procedure CompletarClienteBorrador;
+    function PermiteEditarFactura: Boolean;
+    procedure ComprobarVersionParaConsolidar(const ASerie, ANumero: string);
     procedure CopiarArticuloaLinea(DataSet:TDataSet);
     procedure MarcarRecalculoFacturaPendiente;
     procedure RecalcularDescuentosDocumento;
@@ -349,7 +353,8 @@ uses
   inLibFacturasValidacionDatos,
   inLibFacturasSubsanacionReglas,
   inLibFacturasValidacionUniDAC,
-  inLibMsgFacturas, inLibMsgVentas, UniDataNumeracionDocumentos,
+  inLibMsgFacturas, inLibMsgVentas, inLibMsgComun, inLibErroresBBDD,
+  UniDataNumeracionDocumentos,
   UniDataVendedoresRepositorio, UniDataTicketFacturaImpresion;
 
 {$R *.dfm}
@@ -911,7 +916,8 @@ begin
   inherited;
   ConfigurarCabeceraDocumento('fza_facturas', 'SERIE_FAC;NUMERO_FAC', True);
   ConfigurarDetalleDocumento(unqryLinFac, 'fza_facturas_lineas',
-    'SERIE_FAC_FACLIN;NUMERO_FAC_FACLIN;LINEA_FACLIN');
+    'SERIE_FAC_FACLIN;NUMERO_FAC_FACLIN;LINEA_FACLIN', True);
+  unqryTablaG.BeforeEdit := ValidarFacturaEditable;
   FAdvertenciasPendientes := TStringList.Create;
   unqryPerfiles.Connection := ConexionPrincipal;
   ConfigurarPersistenciaCabeceraFactura(
@@ -927,6 +933,7 @@ begin
   ConfigurarPropiedadesLineas(unqryLinFac, 'FACLIN');
   // Guarda de estructura de líneas mientras la factura se subsana.
   unqryLinFac.BeforeDelete := unqryLinFacBeforeDeleteSubsanacion;
+  unqryLinFac.OnDeleteError := ErrorBorradoTransaccional;
   unqrySeries.Connection := ConexionPrincipal;
   unqryIvas.Connection := ConexionPrincipal;
   unqryRecibos.Connection := ConexionPrincipal;
@@ -1025,9 +1032,7 @@ begin
   if oCampoFase <> nil then
   begin
     sFase := Trim(oCampoFase.AsString);
-    Result := (sFase = '') or SameText(sFase, 'BORRADOR') or
-              (SinVerifactuActivo(ParametrosApp) and
-               SameText(sFase, cFaseFacturaSinVerifactu));
+    Result := (sFase = '') or SameText(sFase, 'BORRADOR');
   end;
 end;
 
@@ -1542,7 +1547,8 @@ procedure TdmFacturas.DesempaquetarAtributosLineas;
 var
   bReadOnlyLineas: Boolean;
 begin
-  if unqryLinFac.Active and (not unqryLinFac.IsEmpty) and
+  if PermiteEditarFactura and not FacturaEnSubsanacion and
+     unqryLinFac.Active and (not unqryLinFac.IsEmpty) and
      (unqryLinFac.FindField('ATTR1_VALOR_FACLIN') <> nil) and
      (unqryLinFac.FindField('NUM_ATRIBUTOS_FACLIN') <> nil) then
   begin
@@ -1764,7 +1770,13 @@ end;
 procedure TdmFacturas.unqryLinFacAfterDelete(DataSet: TDataSet);
 begin
   inherited;
-  NotificarResultadoOperacion(CalcularFactura);
+  try
+    NotificarResultadoOperacion(CalcularFactura);
+    ConfirmarBorradoTransaccional(DataSet);
+  except
+    RevertirBorradoTransaccional;
+    raise;
+  end;
 end;
 
 procedure TdmFacturas.unqryLinFacAfterInsert(DataSet: TDataSet);
@@ -1811,6 +1823,86 @@ begin
     oCampoFase := unqryTablaG.FindField(ffasefac);
     Result := (oCampoFase <> nil) and
       SameText(Trim(oCampoFase.AsString), cFaseFacturaSubsanacion);
+  end;
+end;
+
+function TdmFacturas.PermiteEditarFactura: Boolean;
+var
+  Fase, Consolidada: TField;
+begin
+  Result := False;
+  if unqryTablaG.Active then
+    if unqryTablaG.State = dsInsert then
+      Result := True
+    else if not unqryTablaG.IsEmpty then
+    begin
+      Fase := unqryTablaG.FieldByName(ffasefac);
+      Consolidada := unqryTablaG.FieldByName(fescon);
+      if unqryTablaG.State = dsEdit then
+        Result := FacturaAdmiteEdicion(Trim(VarToStr(Fase.OldValue)),
+          SameText(VarToStr(Consolidada.OldValue), 'S'))
+      else
+        Result := FacturaAdmiteEdicion(Trim(Fase.AsString),
+          SameText(Consolidada.AsString, 'S'));
+    end;
+end;
+
+procedure TdmFacturas.ValidarFacturaEditable(DataSet: TDataSet);
+begin
+  if not PermiteEditarFactura then
+    raise EValidacionBBDD.Create(SErrorFacturaNoEditable);
+end;
+
+procedure TdmFacturas.ComprobarVersionParaConsolidar(
+  const ASerie, ANumero: string);
+var
+  Conexion: TUniConnection;
+  LineasServidor: TUniQuery;
+  Posicion: TBookmark;
+begin
+  // La unidad fiscal bloquea la cabecera en la conexión principal.
+  Conexion := ConexionPrincipal;
+  if not Conexion.InTransaction then
+    raise EInvalidOpException.Create('ComprobarVersionParaConsolidar');
+  if (unqryTablaG.State <> dsBrowse) or unqryTablaG.IsEmpty or
+     (unqryLinFac.State <> dsBrowse) or
+     not SameText(unqryTablaG.FieldByName(fseriefac).AsString, ASerie) or
+     not SameText(unqryTablaG.FieldByName(fnrofac).AsString, ANumero) then
+    raise EValidacionBBDD.Create(SAvisoDocumentoModificado);
+
+  ComprobarCabeceraDocumento(Conexion);
+  LineasServidor := TUniQuery.Create(nil);
+  Posicion := unqryLinFac.GetBookmark;
+  unqryLinFac.DisableControls;
+  try
+    LineasServidor.Connection := Conexion;
+    LineasServidor.ReadOnly := True;
+    LineasServidor.SQL.Text := 'SELECT * FROM fza_facturas_lineas ' +
+      'WHERE SERIE_FAC_FACLIN = :SERIE AND NUMERO_FAC_FACLIN = :NUMERO ' +
+      'FOR UPDATE';
+    LineasServidor.ParamByName('SERIE').AsString := ASerie;
+    LineasServidor.ParamByName('NUMERO').AsString := ANumero;
+    LineasServidor.Open;
+    if LineasServidor.RecordCount <> unqryLinFac.RecordCount then
+      raise EValidacionBBDD.Create(SAvisoDocumentoModificado);
+    while not LineasServidor.Eof do
+    begin
+      if not unqryLinFac.Locate(fnrolin,
+        LineasServidor.FieldByName(fnrolin).Value, []) then
+        raise EValidacionBBDD.Create(SAvisoDocumentoModificado);
+      ComprobarValoresRegistroDocumento(unqryLinFac, LineasServidor,
+        False, True);
+      LineasServidor.Next;
+    end;
+  finally
+    try
+      if unqryLinFac.BookmarkValid(Posicion) then
+        unqryLinFac.GotoBookmark(Posicion);
+    finally
+      unqryLinFac.FreeBookmark(Posicion);
+      unqryLinFac.EnableControls;
+      LineasServidor.Free;
+    end;
   end;
 end;
 
@@ -1891,13 +1983,20 @@ end;
 procedure TdmFacturas.unqryLinFacBeforeDeleteSubsanacion(
   DataSet: TDataSet);
 begin
+  ValidarFacturaEditable(DataSet);
   ComprobarLineaSubsanacion(DataSet, ValidarEstructuraLineasSubsanacion);
+  IniciarBorradoTransaccional;
+  try
+    ComprobarCabeceraDocumento(ConexionEscritura);
+  except
+    RevertirBorradoTransaccional;
+    raise;
+  end;
 end;
 
 procedure TdmFacturas.unqryLinFacBeforePost(DataSet: TDataSet);
 var
   sNuevoNroLinea: string;
-  iContadorBD: Integer;
   iNuevaLinea: Integer;
   sNumLin: string;
   sNumero: string;
@@ -1916,6 +2015,8 @@ begin
   // numeracion ni fiscal.
   if not FDesempaquetandoAtributos then
   begin
+  FContadorTrasPostLinea := 0;
+  ValidarFacturaEditable(DataSet);
   ComprobarLineaSubsanacion(DataSet, ValidarLineaSubsanacion);
   // Salvaguarda si la linea llega con un SKU/codigo de barras sin pasar
   // por el editor de articulo del formulario.
@@ -1953,16 +2054,7 @@ begin
         unstdGetContadorLinea.ParamByName('presul').AsString;
     end;
     FindField(fnrolin).AsString := sNuevoNroLinea;
-    // Sincronizar el contador en el dataset de cabecera para que un
-    // Post posterior de la cabecera no sobreescriba el valor correcto
-    if unqryTablaG.FindField('CONTADOR_LINEAS_FAC') <> nil then
-    begin
-      iContadorBD := StrToIntDef(sNuevoNroLinea, 0) + 10;
-      if unqryTablaG.State = dsBrowse then
-        unqryTablaG.Edit;
-      unqryTablaG.FieldByName('CONTADOR_LINEAS_FAC').AsString :=
-        Format('%.3d', [iContadorBD]);
-    end;
+    FContadorTrasPostLinea := StrToIntDef(sNuevoNroLinea, 0) + 10;
   end;
   // FZ-ISSUE-130: la línea nueva hereda el almacén de la cabecera
   // para que el stock se mueva donde indica el documento.
@@ -2131,6 +2223,7 @@ end;
 procedure TdmFacturas.unqryLinFacBeforeEdit(DataSet: TDataSet);
 begin
   inherited;
+  ValidarFacturaEditable(DataSet);
   // Editar una línea existente está permitido en subsanación (cantidades
   // y precios): aquí no va la guarda de estructura de BeforeInsert.
   PrepararCabeceraParaLineas;
@@ -2139,6 +2232,7 @@ end;
 procedure TdmFacturas.unqryLinFacBeforeInsert(DataSet: TDataSet);
 begin
   inherited;
+  ValidarFacturaEditable(DataSet);
   // En subsanación no se añaden líneas (rejilla, lector o código).
   ComprobarLineaSubsanacion(DataSet, ValidarEstructuraLineasSubsanacion);
   PrepararCabeceraParaLineas;
@@ -2221,12 +2315,25 @@ begin
 end;
 
 procedure TdmFacturas.unqryLinFacAfterPost(DataSet: TDataSet);
+var
+  Contador: TField;
+  Siguiente: Integer;
 begin
   inherited;
   // Los posts del desempaquetado ATTR no alteran importes: salir sin
   // efectos de negocio.
   if not FDesempaquetandoAtributos then
   begin
+  Siguiente := FContadorTrasPostLinea;
+  FContadorTrasPostLinea := 0;
+  Contador := unqryTablaG.FindField('CONTADOR_LINEAS_FAC');
+  if (Siguiente > 0) and Assigned(Contador) then
+  begin
+    // Editar el maestro desde BeforePost vuelve a postear el detalle.
+    if unqryTablaG.State = dsBrowse then
+      unqryTablaG.Edit;
+    Contador.AsString := Format('%.3d', [Siguiente]);
+  end;
   if Assigned(FLotesLineas) then
     FLotesLineas.DespuesDePostLinea;
   if not FCalculandoFactura and FRecalculoFacturaPendiente then
@@ -2240,6 +2347,7 @@ end;
 procedure TdmFacturas.unqryFacBeforePost(DataSet: TDataSet);
 begin
   inherited;
+  ValidarFacturaEditable(DataSet);
   // Impide que un Post anidado deje los buffers de UniDAC a medio postear.
   if FValidandoPost then
     Abort;

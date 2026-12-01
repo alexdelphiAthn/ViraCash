@@ -22,7 +22,7 @@ unit inLibTicketImagenFR;
 interface
 
 uses
-  frxClass, inLibFTicket;
+  System.SysUtils, frxClass, inLibFTicket;
 
 const
   cAnchoPuntosTicket = 576;
@@ -33,12 +33,13 @@ const
 function ComponerTicketDesdeInforme(AInforme: TfrxReport;
   ATicket: TTicketTermico; AAbrirCajon: Boolean = True;
   const ACodigoBarras: string = '';
-  const ALineasCliente: TArray<string> = nil): Boolean;
+  const ALineasCliente: TArray<string> = nil;
+  const AEscribirAnexos: TProc<TTicketTermico> = nil): Boolean;
 
 implementation
 
 uses
-  System.SysUtils, System.Types, Vcl.Graphics;
+  System.Types, Vcl.Graphics;
 
 // Última fila con algún punto oscuro; -1 si la imagen está en blanco.
 function UltimaFilaConTinta(ABitmap: TBitmap): Integer;
@@ -61,7 +62,8 @@ end;
 
 function ComponerTicketDesdeInforme(AInforme: TfrxReport;
   ATicket: TTicketTermico; AAbrirCajon: Boolean;
-  const ACodigoBarras: string; const ALineasCliente: TArray<string>): Boolean;
+  const ACodigoBarras: string; const ALineasCliente: TArray<string>;
+  const AEscribirAnexos: TProc<TTicketTermico>): Boolean;
 const
   cMargenFinalPuntos = 16;
 var
@@ -106,6 +108,8 @@ begin
     ATicket.SaltarLineas(1);
     ATicket.ImprimirEAN13Nativo(ACodigoBarras);
   end;
+  if Assigned(AEscribirAnexos) then
+    AEscribirAnexos(ATicket);
   ATicket.AvanzarYCortarPapel(4);
   if AAbrirCajon then
     ATicket.AbrirCajon;

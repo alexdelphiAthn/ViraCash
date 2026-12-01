@@ -79,7 +79,7 @@ type
     function GetString(
       const AKey: string;
       const ADefault: string = ''
-    ): string;
+    ): string; virtual;
     function GetBool(
       const AKey: string;
       const ADefault: Boolean = False

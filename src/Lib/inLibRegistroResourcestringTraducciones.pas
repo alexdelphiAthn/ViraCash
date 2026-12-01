@@ -20968,6 +20968,8 @@ begin
     'src/Lib/inLibMsgFacturas.pas',
     @inLibMsgFacturas.
       SErrorClienteFacturarTicketNoExiste);
+  ARegistrar('inLibMsgFacturas.SErrorFacturaNoEditable',
+    'src/Lib/inLibMsgFacturas.pas', @inLibMsgFacturas.SErrorFacturaNoEditable);
   ARegistrar(
     'inLibMsgFacturas.' +
     'SErrorRazonSocialFacturarTicketObligatoria',

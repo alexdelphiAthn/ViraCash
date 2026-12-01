@@ -1351,8 +1351,9 @@
                     DataController.DataSource = dmEmpresas.dsSeries
                     DataController.Options = [dcoCaseInsensitive, dcoAssignGroupingValues, dcoAssignMasterDetailKeys, dcoSaveExpanding]
                     OptionsBehavior.AlwaysShowEditor = True
+                    OptionsBehavior.FocusCellOnTab = True
                     OptionsBehavior.GoToNextCellOnEnter = True
-                    OptionsBehavior.IncSearch = True
+                    OptionsBehavior.IncSearch = False
                     OptionsCustomize.ColumnHiding = True
                     OptionsData.Appending = True
                     OptionsData.CancelOnExit = False

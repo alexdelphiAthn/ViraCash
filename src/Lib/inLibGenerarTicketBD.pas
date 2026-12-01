@@ -42,7 +42,8 @@ procedure ImprimirTicketDesdeBD(
   ARutasPDF: TStrings = nil;
   ASoloPDF: Boolean = False;
   AImprimirCodigoBarras: Boolean = False;
-  AImprimirLotes: Boolean = False);
+  AImprimirLotes: Boolean = False;
+  const AParametrosCaja: IParametrosCaja = nil);
 procedure ImprimirRecordatorio(
   const APreview: IPreviewTicket;
   const ARepositorio: IRepositorioRecordatoriosCaja;
@@ -158,6 +159,7 @@ type
   TConfiguracionTicketVenta = record
     ImprimirLotes: Boolean;
     ParametrosApp: IParametrosAplicacion;
+    ParametrosCaja: IParametrosCaja;
     Preview: IPreviewTicket;
     Unidades: TUnidadesMedida;
     Repositorio: IRepositorioTicketsVentaCaja;
@@ -484,7 +486,10 @@ procedure TGeneradorResguardoDeposito.ReiniciarTicket(
   const ASufijoFichero: string);
 begin
   FreeAndNil(FTicket);
-  FTicket := TTicketTermico.Create(FNombreImpresora);
+  if ASufijoFichero = '_prenda' then
+    FTicket := TTicketTermico.Create(FNombreImpresora, nil, ttCopiaPrenda)
+  else
+    FTicket := TTicketTermico.Create(FNombreImpresora, nil, ttDeposito);
   FSufijoFichero := ASufijoFichero;
   FTotalNuevos := 0;
   FTotalEntregas := 0;
@@ -560,7 +565,7 @@ constructor TGeneradorTicketVenta.Create(
 begin
   inherited Create;
   FConfiguracion := AConfiguracion;
-  FTicket := TTicketTermico.Create(FConfiguracion.NombreImpresora);
+
 end;
 
 destructor TGeneradorTicketVenta.Destroy;
@@ -693,6 +698,7 @@ var
   i: Integer;
   sCantidad: string;
   sTotal: string;
+  iInicio: Integer;
   cBruto, cDescuento: Currency;
   oLineas: TArray<TLineaTicketCaja>;
 begin
@@ -701,6 +707,7 @@ begin
     FTicket.LineaSeparadora('-');
     FTicket.EscribirLinea(STicketCabeceraArticulos);
     FTicket.LineaSeparadora('-');
+    FTicket.MarcarFinCabeceraArticulos;
     oLineas := FConfiguracion.Repositorio.ListarLineasTicket(
       FCabecera.SerieFactura,
       FCabecera.NumeroFactura);
@@ -719,6 +726,7 @@ begin
         Format('%4s', [sCantidad]),
         oLineas[i].TipoCantidad);
       sTotal := FormatFloat('#,##0.00', oLineas[i].TotalBruto) + ' €';
+      iInicio := FTicket.PosicionTexto;
       FTicket.TextoColumnas(
         ColumnaArticuloTicket(
           oLineas[i].CodigoUnidad,
@@ -726,6 +734,10 @@ begin
           sTotal),
         sTotal);
       FTicket.EscribirLinea(Copy(oLineas[i].Descripcion, 1, 42));
+      FTicket.RegistrarArticulo(iInicio, oLineas[i].CodigoUnidad,
+        oLineas[i].Descripcion, Trim(sCantidad), sTotal,
+        FormatFloat('#,##0.00', oLineas[i].Total) + ' €',
+        FormatFloat('#,##0.00', oLineas[i].PrecioSalida) + ' €');
       if (oLineas[i].Lote <> '') and ImprimirIdentificacionTicket(
         FConfiguracion.ImprimirLotes, oLineas[i].EsSerie) then
         FTicket.EscribirLinea(Copy(TextoLoteTicket(oLineas[i].Lote,
@@ -733,6 +745,7 @@ begin
     end;
     FTicket.LineaSeparadora('-');
     FTicket.SaltarLineas(1);
+    FTicket.MarcarSeccion(svCobro);
     FTicket.Negrita(True);
     cBruto := cBruto + FCabecera.TotalReNormal +
       FCabecera.TotalReReducido + FCabecera.TotalReSuperreducido +
@@ -796,23 +809,34 @@ begin
   oVales := FConfiguracion.Repositorio.ListarValesTicket(FContexto);
   for i := 0 to High(oVales) do
   begin
-    FTicket.SaltarLineas(1);
-    FTicket.Negrita(True);
-    FTicket.TextoColumnas(
-      STicketValeEmitidoFavor,
-      FormatFloat('#,##0.00', oVales[i].ImporteNominal) + ' €');
-    if Length(STicketCodigoValeEmitidoEspacio + oVales[i].Codigo) <= 42 then
-      FTicket.TextoColumnas(
-        STicketCodigoValeEmitidoEspacio,
-        oVales[i].Codigo)
+    if (oVales[i].FamiliaPromocion <> '') or
+       (oVales[i].ArticulosPromocion <> '') then
+    begin
+      FTicket.EscribirValePromocional(oVales[i].Codigo,
+        oVales[i].FamiliaPromocion, oVales[i].ArticulosPromocion);
+    end
     else
     begin
-      FTicket.EscribirLinea(STicketCodigoValeEmitido);
-      FTicket.EscribirLinea(oVales[i].Codigo);
+      FTicket.MarcarTexto(ttValeSaldo, True);
+      FTicket.SaltarLineas(1);
+      FTicket.Negrita(True);
+      FTicket.TextoColumnas(
+        STicketValeEmitidoFavor,
+        FormatFloat('#,##0.00', oVales[i].ImporteNominal) + ' €');
+      if Length(STicketCodigoValeEmitidoEspacio + oVales[i].Codigo) <= 42 then
+        FTicket.TextoColumnas(
+          STicketCodigoValeEmitidoEspacio,
+          oVales[i].Codigo)
+      else
+      begin
+        FTicket.EscribirLinea(STicketCodigoValeEmitido);
+        FTicket.EscribirLinea(oVales[i].Codigo);
+      end;
+      if oVales[i].Pin <> '' then
+        FTicket.TextoColumnas(STicketPinValeEmitidoEspacio, oVales[i].Pin);
+      FTicket.Negrita(False);
+      FTicket.MarcarTexto(ttValeSaldo, False);
     end;
-    if oVales[i].Pin <> '' then
-      FTicket.TextoColumnas(STicketPinValeEmitidoEspacio, oVales[i].Pin);
-    FTicket.Negrita(False);
   end;
 end;
 
@@ -847,6 +871,7 @@ begin
     Format(STicketLeAtendio, [FCabecera.DiminutivoVendedor]));
   FTicket.EscribirLinea(STicketIvaIncluido);
   FTicket.EscribirLinea(STicketGraciasVisita);
+  FTicket.MarcarFinPieTexto;
   if Trim(FCabecera.TextoLegalEmpresa) <> '' then
   begin
     FTicket.SaltarLineas(1);
@@ -899,19 +924,33 @@ begin
 end;
 
 procedure TGeneradorTicketVenta.Ejecutar;
+var
+  eTipo: TTipoTicketTexto;
 begin
   CargarDatos;
+  eTipo := ttVenta;
+  if SameText(FCabecera.TipoOperacion, 'DV') then
+    eTipo := ttDevolucion;
+  FTicket := TTicketTermico.Create(FConfiguracion.NombreImpresora,
+    FConfiguracion.ParametrosCaja, eTipo);
   FProteccionIdioma := ProtegerDocumentoVentaEspanol;
   FTicket.Inicializar;
+  FTicket.MarcarSeccion(svCabecera);
   EscribirQr;
   EscribirIdentificacion;
   EscribirEmpresa;
+  FTicket.MarcarSeccion(svArticulos);
+  FTicket.MarcarSeccion(svCobro);
   EscribirLineas;
   EscribirPagos;
+  FTicket.MarcarSeccion(svVales);
   EscribirVales;
+  FTicket.MarcarSeccion(svImpuestos);
   EscribirImpuestos;
+  FTicket.MarcarSeccion(svPie);
   EscribirPie;
   EscribirCodigoBarras;
+  FTicket.MarcarSeccion(svFin);
   GenerarSalida;
 end;
 
@@ -959,13 +998,15 @@ procedure ImprimirTicketDesdeBD(
   ARutasPDF: TStrings;
   ASoloPDF: Boolean;
   AImprimirCodigoBarras: Boolean;
-  AImprimirLotes: Boolean);
+  AImprimirLotes: Boolean;
+  const AParametrosCaja: IParametrosCaja);
 var
   oConfiguracion: TConfiguracionTicketVenta;
   oGenerador: TGeneradorTicketVenta;
 begin
   oConfiguracion := Default(TConfiguracionTicketVenta);
   oConfiguracion.ParametrosApp := AParametrosApp;
+  oConfiguracion.ParametrosCaja := AParametrosCaja;
   oConfiguracion.Preview := APreview;
   oConfiguracion.Unidades := AUnidades;
   oConfiguracion.Repositorio := ARepositorio;

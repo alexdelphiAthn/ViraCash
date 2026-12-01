@@ -39,6 +39,7 @@ type
   )
   private
     FContextoSesion: IContextoSesionAplicacion;
+    FPerfilesTicket: ILectorPerfilesUsuario;
     FDetectorImpresora: IDetectorImpresora;
     function SegundosEsperaDeteccionImpresora: Integer;
     procedure RegistrarControlArticulos;
@@ -60,6 +61,8 @@ type
       const AContextoSesion: IContextoSesionAplicacion);
     destructor Destroy; override;
     function ImpresoraCaja: string;
+    function GetString(const AKey: string;
+      const ADefault: string = ''): string; override;
     function NivelesFamiliaArqueo: Integer;
     function TarifaDefecto: string;
   end;
@@ -81,8 +84,8 @@ implementation
 
 uses
   System.SysUtils,
-  inLibArqueoDesglose, inLibMsgCaja,
-  inLibRetiradaLotesIntf, inLibMsgRetiradaLotes;
+  inLibArqueoDesglose, inLibMsgCaja, inLibFTicket,
+  inLibRetiradaLotesIntf, inLibMsgRetiradaLotes, inLibPlantillasTicketTexto;
 
 const
   cParametroEsperaDeteccionImpresora =
@@ -127,6 +130,7 @@ begin
     )
   );
   FContextoSesion := AContextoSesion;
+  FPerfilesTicket := APerfilesLectura;
   FDetectorImpresora := CrearDetectorImpresora('DetectorImpresoraTickets');
 end;
 
@@ -145,6 +149,8 @@ var
   sPatronImpresora: string;
 begin
   sPatronImpresora := Trim(GetString('vgerDefPrinter', 'DEBUG'));
+  if SameText(GetString(cParametroMotorTicket), cMotorTicketDebug) then
+    sPatronImpresora := 'DEBUG';
   sArchivoCache := Format('Caja_%s.cache',
     [FContextoSesion.Identidad.Usuario]);
   FDetectorImpresora.Preparar(
@@ -159,9 +165,46 @@ begin
     GetInt(cParametroEsperaDeteccionImpresora, 5));
 end;
 
+function TParametrosCaja.GetString(const AKey, ADefault: string): string;
+var
+  sGrupo: string;
+  oPerfil: TProfileDicc;
+  rValor: TDictValue;
+begin
+  Result := inherited GetString(AKey, ADefault);
+  if SameText(AKey, cParametroFormatoTicket) or
+     SameText(AKey, cParametroTituloValePromocional) or
+     SameText(AKey, cParametroMensajeValePromocional) or
+     SameText(AKey, PARAMETRO_FORMATO_RETIRADA_LOTES) then
+  begin
+    sGrupo := inherited GetString(cParametroGrupoEdicionTicket, '');
+    if (Trim(sGrupo) <> '') and Assigned(FPerfilesTicket) then
+    begin
+      oPerfil := nil;
+      try
+        try
+          if FPerfilesTicket.CargarPerfilFormulario(PerfilGrupoTicket(sGrupo),
+            '', '', oPerfil) and Assigned(oPerfil) and
+            oPerfil.TryGetValue(AKey, rValor) then
+            Result := rValor.sValue;
+        except
+          on E: Exception do
+            InformarFalloSecundarioEnDepurador(
+              'inLibCajaParam.GetString.PerfilGrupoTicket', E);
+        end;
+      finally
+        oPerfil.Free;
+      end;
+    end;
+  end;
+end;
+
 function TParametrosCaja.ImpresoraCaja: string;
 begin
-  Result := FDetectorImpresora.ValorActual;
+  if SameText(GetString(cParametroMotorTicket), cMotorTicketDebug) then
+    Result := 'DEBUG'
+  else
+    Result := FDetectorImpresora.ValorActual;
   try
     FDetectorImpresora.IniciarDeteccion;
   except
@@ -369,6 +412,10 @@ begin
                      '(0-300 segundos)',
                      tpInteger,
                      '5');
+  RegistrarParametro('Impresión', cParametroMotorTicket,
+    'Tipo de impresora', tpString, '');
+  RegistrarParametro('Impresión', cParametroGrupoEdicionTicket,
+    'Grupo de edición', tpString, '');
   RegistrarParametro('Impresión',
                      'vgerTipoImpresion',
                      'Tipo de Impresión tickets',
@@ -384,6 +431,10 @@ begin
                      'Imprimir código de barras EAN13 del ticket',
                      tpBoolean,
                      'False');
+  RegistrarParametro('Impresión', cParametroTituloValePromocional,
+    'Título del vale promocional (vacío = VALE PROMOCIONAL)', tpString, '');
+  RegistrarParametro('Impresión', cParametroMensajeValePromocional,
+    'Mensaje adicional del vale promocional', tpString, '');
   // Formato de factura (frmPrintFac) cuyo nombre empieza por 'Ticket'.
   RegistrarParametro('Impresión',
                      cParametroFormatoTicket,

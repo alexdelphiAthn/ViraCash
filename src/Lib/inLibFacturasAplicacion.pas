@@ -22,7 +22,8 @@ uses
 
 function CrearAplicacionConsolidacionFactura(
   const ACasoUso: ICasoUsoConsolidacionFactura;
-  const AVista: IVistaFactura
+  const AVista: IVistaFactura;
+  const AComprobarVersion: TComprobarVersionFactura = nil
 ): IAplicacionConsolidacionFactura;
 function CrearAplicacionOperacionFiscalFactura(
   const AServicio: IServicioEmisionFiscal;
@@ -45,7 +46,7 @@ uses
   System.SysUtils,
   inLibErroresBBDD,
   inLibFacturasConsolidacionPresentacion,
-  inLibFacturasOperacionFiscal;
+  inLibFacturasOperacionFiscal, inLibFacturasSubsanacionReglas;
 
 type
   TAplicacionConsolidacionFactura = class(
@@ -54,10 +55,12 @@ type
   private
     FCasoUso: ICasoUsoConsolidacionFactura;
     FVista: IVistaFactura;
+    FComprobarVersion: TComprobarVersionFactura;
   public
     constructor Create(
       const ACasoUso: ICasoUsoConsolidacionFactura;
-      const AVista: IVistaFactura);
+      const AVista: IVistaFactura;
+      const AComprobarVersion: TComprobarVersionFactura);
     procedure Ejecutar(
       const ASerie, ANumero, AUsuario: string);
   end;
@@ -121,7 +124,8 @@ type
 
 constructor TAplicacionConsolidacionFactura.Create(
   const ACasoUso: ICasoUsoConsolidacionFactura;
-  const AVista: IVistaFactura);
+  const AVista: IVistaFactura;
+  const AComprobarVersion: TComprobarVersionFactura);
 begin
   if not Assigned(ACasoUso) then
     raise EArgumentNilException.Create('ACasoUso');
@@ -130,6 +134,7 @@ begin
   inherited Create;
   FCasoUso := ACasoUso;
   FVista := AVista;
+  FComprobarVersion := AComprobarVersion;
 end;
 
 procedure TAplicacionConsolidacionFactura.Ejecutar(
@@ -154,7 +159,7 @@ begin
       Resultado := FCasoUso.Consolidar(
         ASerie,
         ANumero,
-        AUsuario);
+        AUsuario, FComprobarVersion);
       FVista.RefrescarFactura;
       FVista.RefrescarMovimientos;
       FVista.ArchivarFactura(ASerie, ANumero);
@@ -165,6 +170,8 @@ begin
           sLineBreak + sLineBreak + Resultado.MensajeRecibida));
     except
       on E: EConsolidacionFactura do
+        FVista.MostrarError(E.Message);
+      on E: EValidacionBBDD do
         FVista.MostrarError(E.Message);
     end;
   end;
@@ -293,14 +300,8 @@ begin
   // (sin cambiar número, fecha ni emisor) y no se consolida ni imprime
   // hasta registrar o cancelar la subsanación.
   Estado.Subsanando := SameText(ASolicitud.Fase, 'SUBSANACION');
-  Estado.Editable := EsBorradorPendiente or Estado.Subsanando;
-  if ASolicitud.SinVerifactu and
-     ((ASolicitud.Fase = '') or
-      SameText(ASolicitud.Fase, 'BORRADOR') or
-      SameText(ASolicitud.Fase, 'SIN_VERIFACTU')) then
-  begin
-    Estado.Editable := True;
-  end;
+  Estado.Editable := FacturaAdmiteEdicion(
+    ASolicitud.Fase, ASolicitud.Consolidada);
   if ASolicitud.EstadoDatos = edfInsertando then
     Estado.Editable := True;
   Estado.ActualizarAcciones :=
@@ -360,12 +361,13 @@ end;
 
 function CrearAplicacionConsolidacionFactura(
   const ACasoUso: ICasoUsoConsolidacionFactura;
-  const AVista: IVistaFactura
+  const AVista: IVistaFactura;
+  const AComprobarVersion: TComprobarVersionFactura
 ): IAplicacionConsolidacionFactura;
 begin
   Result := TAplicacionConsolidacionFactura.Create(
     ACasoUso,
-    AVista);
+    AVista, AComprobarVersion);
 end;
 
 function CrearAplicacionOperacionFiscalFactura(

@@ -20,6 +20,7 @@ uses
   Uni,
   inLibGenerarTicketCajaPersistenciaIntf,
   inLibGenerarTicketIntf,
+  inLibFTicket,
   inLibParametrosIntf,
   inLibPermisosIntf,
   inLibPreviewTicket;
@@ -40,6 +41,7 @@ type
     Encontrada: Boolean;
     Titulo: string;
     FechaTexto: string;
+    TipoTicket: TTipoTicketTexto;
     CodigoEmpleado: string;
     Concepto: string;
     Importe: Currency;
@@ -84,7 +86,6 @@ implementation
 uses
   System.SysUtils,
   inLibDir,
-  inLibFTicket,
   inLibMsgCaja,
   inLibMsgConfiguracion,
   inLibMsgTickets;
@@ -124,9 +125,18 @@ begin
       Result.Concepto := oDatos.Concepto;
       Result.Importe := oDatos.Importe;
       if oDatos.TipoOperacion = 'EC' then
-        Result.Titulo := STicketEntradaCambio
+      begin
+        Result.Titulo := STicketEntradaCambio;
+        Result.TipoTicket := ttEntradaCaja;
+      end
       else
+      begin
         Result.Titulo := STicketGastoRetiradaCaja;
+        if oDatos.EsRetiradaArqueo then
+          Result.TipoTicket := ttRetiradaCaja
+        else
+          Result.TipoTicket := ttGastoCaja;
+      end;
     end;
   end;
 end;
@@ -206,7 +216,8 @@ var
   sComandosEsc: string;
   sRutaFicheroPdf: string;
 begin
-  oTicket := TTicketTermico.Create(AContexto.NombreImpresora);
+  oTicket := TTicketTermico.Create(AContexto.NombreImpresora, nil,
+    AModelo.TipoTicket);
   try
     EscribirContenidoTicketOperacionCaja(
       oTicket,

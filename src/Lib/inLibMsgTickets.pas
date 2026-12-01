@@ -53,6 +53,10 @@ resourcestring
   STicketCodigoValeEmitido = 'CÓDIGO VALE EMITIDO:';
   STicketCodigoValeEmitidoEspacio = 'CÓDIGO VALE EMITIDO: ';
   STicketPinValeEmitidoEspacio = 'PIN DEL VALE: ';
+  STicketValePromocional = 'VALE PROMOCIONAL';
+  STicketValePromocionalCodigo = 'CÓDIGO DE CANJE';
+  STicketValePromocionalFamilia = '1 unidad de la familia %s';
+  STicketValePromocionalArticulos = '1 unidad de estos artículos: %s';
   STicketBaseImponible = 'BASE IMPONIBLE';
   STicketBaseImponibleReducida = 'BASE IMPONIBLE RED.';
   // FZ-ISSUE-335: el ticket desglosa también el superreducido y el exento.

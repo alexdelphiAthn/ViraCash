@@ -1072,7 +1072,7 @@ end;
 procedure TImpresorTiraCajaTicket.Ejecutar;
 begin
   InicializarAcumuladores;
-  FTicket := TTicketTermico.Create(FNombreImpresora);
+  FTicket := TTicketTermico.Create(FNombreImpresora, nil, ttTiraCaja);
   try
     FTicket.Inicializar;
     if FModo = mtcNormal then

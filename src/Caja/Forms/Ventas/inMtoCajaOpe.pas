@@ -4703,7 +4703,7 @@ begin
         AResultado.NumeroGenerado,
         AEmailEnvio,
         sMensajeCorreo, ParametrosCaja.GetBool(
-          'vgerImprimirLoteCaducidadTicket', False)) then
+          'vgerImprimirLoteCaducidadTicket', False), ParametrosCaja) then
       begin
         ShowMessage_fza(sMensajeCorreo);
       end
@@ -5042,7 +5042,8 @@ begin
     FOperacionSubsanacion.Clave.Caja,
     FOperacionSubsanacion.Clave.NumeroOperacion,
     ParametrosCaja.ImpresoraCaja, nil, False, False,
-    ParametrosCaja.GetBool('vgerImprimirLoteCaducidadTicket', False));
+    ParametrosCaja.GetBool('vgerImprimirLoteCaducidadTicket', False),
+    ParametrosCaja);
 end;
 
 procedure TfrmMtoOpeCaja.CargarRectificacion(

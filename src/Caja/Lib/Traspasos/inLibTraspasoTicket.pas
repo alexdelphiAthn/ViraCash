@@ -369,13 +369,20 @@ class procedure TTraspasoTicket.ImprimirLineaReposicion(
   ATicket: TTicketTermico;
   const ALinea: TLineaSolicitudTraspasoTicket;
   const AFormato: TFormatoReposicion);
+var
+  iInicio: Integer;
 begin
+  iInicio := ATicket.PosicionTexto;
   ATicket.SeleccionarFuente(AFormato.Fuente);
   ATicket.EscribirLinea(
     FormatearLineaReposicion(
       ALinea,
       AFormato));
   ATicket.SeleccionarFuente(ftRasterA);
+  ATicket.RegistrarArticulo(iInicio, ALinea.Sku, ALinea.Descripcion,
+    FormatFloat('0.###', ALinea.CantidadPedida), '', '', '',
+    FormatFloat('0.###', ALinea.StockOrigen),
+    FormatFloat('0.###', ALinea.StockDestino));
 end;
 
 class procedure TTraspasoTicket.ImprimirLineaSku(ATicket: TTicketTermico;
@@ -387,8 +394,10 @@ class procedure TTraspasoTicket.ImprimirLineaSku(ATicket: TTicketTermico;
                                    const AUnidad:
                                      TUnidadLineaTicketTraspaso);
 var
-  sDesc: string;
+  sDesc, sCantidad: string;
+  iInicio: Integer;
 begin
+  iInicio := ATicket.PosicionTexto;
   // SKU destacado para identificar la unidad.
   ATicket.Negrita(True);
   ATicket.EscribirLinea(ASku);
@@ -401,8 +410,12 @@ begin
     ATicket.EscribirLinea(sDesc);
   // Unidades movidas/pedidas y stock resultante en origen y destino. Sin
   // precios: el coste no aparece en el ticket.
+  sCantidad := TextoCantidadTicketTraspaso(AUds, AUnidad);
   ATicket.TextoColumnas(EtiquetaCantidadTicketTraspaso(AEtiqUds, AUnidad),
-    TextoCantidadTicketTraspaso(AUds, AUnidad));
+    sCantidad);
+  ATicket.RegistrarArticulo(iInicio, ASku, ADescripcion, sCantidad,
+    '', '', '', TextoCantidadTicketTraspaso(AOrigen, AUnidad),
+    TextoCantidadTicketTraspaso(ADestino, AUnidad));
   ATicket.TextoColumnas(AEtiqOrigen,
     TextoCantidadTicketTraspaso(AOrigen, AUnidad));
   ATicket.TextoColumnas(AEtiqDestino,
@@ -650,7 +663,10 @@ begin
       bEsReposicion := SameText(
         Trim(Cabecera.Tipo),
         'AUTO');
-      Ticket := TTicketTermico.Create(sImpresora);
+      if bEsReposicion then
+        Ticket := TTicketTermico.Create(sImpresora, nil, ttReposicion)
+      else
+        Ticket := TTicketTermico.Create(sImpresora, nil, ttSolicitud);
       try
         ImprimirCabeceraSolicitud(
           Ticket,
@@ -710,7 +726,7 @@ begin
     sImpresora := ANombreImpresora;
     if Trim(sImpresora) = '' then
       sImpresora := 'DEBUG';
-    Ticket := TTicketTermico.Create(sImpresora);
+    Ticket := TTicketTermico.Create(sImpresora, nil, ttTraspaso);
     try
       Ticket.Inicializar;
       Ticket.ConfigurarEspanol;
@@ -830,7 +846,10 @@ begin
           Cabecera.NumeroDocumento)
       else
         sDocRef := ANumOperacion;
-      Ticket := TTicketTermico.Create(sImpresora);
+      if SameText(Cabecera.TipoOperacion, 'TP') then
+        Ticket := TTicketTermico.Create(sImpresora, nil, ttPerdidaTransito)
+      else
+        Ticket := TTicketTermico.Create(sImpresora, nil, ttTraspaso);
       try
         Ticket.Inicializar;
         Ticket.ConfigurarEspanol;
@@ -872,6 +891,7 @@ begin
           dPed := Lineas[iLinea].Cantidad;
           if SameText(Cabecera.TipoOperacion, 'TP') then
           begin
+            var iInicio := Ticket.PosicionTexto;
             Ticket.Negrita(True);
             Ticket.EscribirLinea(Lineas[iLinea].Sku);
             Ticket.Negrita(False);
@@ -880,6 +900,9 @@ begin
                 1, N_CHAR_LIN));
             Ticket.TextoColumnas(STicketUnidades,
               FormatFloat('0.###', dPed));
+            Ticket.RegistrarArticulo(iInicio, Lineas[iLinea].Sku,
+              Lineas[iLinea].Descripcion, FormatFloat('0.###', dPed),
+              '', '', '');
             ImprimirLoteSerie(Ticket, Lineas[iLinea].Lote,
               Lineas[iLinea].Caducidad);
           end
