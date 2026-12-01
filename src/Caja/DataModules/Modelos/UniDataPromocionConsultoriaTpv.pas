@@ -25,6 +25,34 @@ uses
   inLibCajaDescuentos, inLibRedondeo, inLibFacturas, inLibErroresBBDD,
   inLibIdiomaConsultoria;
 
+function FamiliaLineaPromocion(AConexion: TUniConnection; ALineas: TDataSet;
+  const AArticulo: string; var AConsulta: TUniQuery): string;
+var
+  Campo: TField;
+begin
+  Result := '';
+  Campo := ALineas.FindField(fcodfam);
+  if Assigned(Campo) then
+    Result := Trim(Campo.AsString);
+  // Los tickets guardados antes de copiar la familia pueden tenerla vacía.
+  if Result = '' then
+  begin
+    if not Assigned(AConsulta) then
+    begin
+      AConsulta := TUniQuery.Create(nil);
+      AConsulta.Connection := AConexion;
+      AConsulta.ReadOnly := True;
+      AConsulta.SQL.Text := 'SELECT CODIGO_FAM_ART FROM fza_articulos ' +
+        'WHERE CODIGO_ART_ART = :ARTICULO';
+    end;
+    AConsulta.Close;
+    AConsulta.ParamByName('ARTICULO').AsString := AArticulo;
+    AConsulta.Open;
+    if not AConsulta.IsEmpty then
+      Result := Trim(AConsulta.Fields[0].AsString);
+  end;
+end;
+
 function CalcularPromocionTpv(AConexion: TUniConnection; ALineas: TDataSet;
   const AEmpresa, AAlmacen: string; AFecha: TDateTime;
   out AVales: TArray<TValePromocional>): TArray<Currency>;
@@ -35,7 +63,7 @@ var
   oPagina: TPaginaExtension;
   aTicket: TArray<TLineaPromocionTpv>;
   oMarca: TBookmark;
-  oFamilia: TField;
+  oConsultaFamilia: TUniQuery;
   nMejor, nDescuento: Currency;
   i, iVale: Integer;
   sCodigo: string;
@@ -51,11 +79,11 @@ begin
   end;
   if (Length(aPaginas) > 0) and ALineas.Active and not ALineas.IsEmpty then
   begin
+    oConsultaFamilia := nil;
     oMarca := ALineas.GetBookmark;
     ALineas.DisableControls;
     try
       SetLength(aTicket, ALineas.RecordCount);
-      oFamilia := ALineas.FindField('CODIGO_FAM_FACLIN');
       ALineas.First;
       i := 0;
       while not ALineas.Eof do
@@ -64,19 +92,21 @@ begin
         begin
           aTicket[i].Articulo :=
             Trim(ALineas.FieldByName('CODIGO_ART_FACLIN').AsString);
-          if Assigned(oFamilia) then
-            aTicket[i].Familia := Trim(oFamilia.AsString);
           aTicket[i].Cantidad := ALineas.FieldByName(
             'CANTIDAD_FACLIN').AsCurrency;
           aTicket[i].Precio := ALineas.FieldByName(fpreciva).AsCurrency;
           if (aTicket[i].Cantidad <= 0) or (aTicket[i].Precio <= 0) or
             MatchText(aTicket[i].Articulo, ['', 'ACUENTA', 'ANTICIPO']) then
-            aTicket[i] := Default(TLineaPromocionTpv);
+            aTicket[i] := Default(TLineaPromocionTpv)
+          else
+            aTicket[i].Familia := FamiliaLineaPromocion(AConexion, ALineas,
+              aTicket[i].Articulo, oConsultaFamilia);
         end;
         Inc(i);
         ALineas.Next;
       end;
     finally
+      oConsultaFamilia.Free;
       if ALineas.BookmarkValid(oMarca) then
         ALineas.GotoBookmark(oMarca);
       ALineas.FreeBookmark(oMarca);
@@ -133,7 +163,7 @@ function PrepararCanjePromocion(AConexion: TUniConnection; ALineas: TDataSet;
   const AEmpresa, ACodigo: string; out AVale: TValePromocional;
   out ADescuentos: TArray<Currency>): Boolean;
 var
-  oConsulta: TUniQuery;
+  oConsulta, oConsultaFamilia: TUniQuery;
   oMarca: TBookmark;
   nPrecio, nMejor: Currency;
   i, iMejor: Integer;
@@ -165,6 +195,7 @@ begin
   end;
   if (AVale.Familia = '') and (AVale.Articulos = '') then
     Exit;
+  oConsultaFamilia := nil;
   oArticulos := TStringList.Create;
   oArticulos.StrictDelimiter := True;
   oArticulos.CommaText := AVale.Articulos;
@@ -181,12 +212,13 @@ begin
       nPrecio := ALineas.FieldByName(fpreciva).AsCurrency;
       if (nPrecio > nMejor) and (RedondearDecimales(nPrecio, 2) > 0) and
         (ALineas.FieldByName(fcant).AsCurrency >= 1) and
-        (((AVale.Familia <> '') and SameText(ALineas.FieldByName(
-          'CODIGO_FAM_FACLIN').AsString, AVale.Familia)) or
-        (oArticulos.IndexOf(ALineas.FieldByName(fcodart).AsString) >= 0)) and
         (Trim(ALineas.FieldByName('VIENE_DE_DEPOSITO').AsString) = '') and
         not MatchText(ALineas.FieldByName(fcodart).AsString,
-          ['', 'ACUENTA', 'ANTICIPO']) then
+          ['', 'ACUENTA', 'ANTICIPO']) and
+        ((oArticulos.IndexOf(ALineas.FieldByName(fcodart).AsString) >= 0) or
+        ((AVale.Familia <> '') and SameText(FamiliaLineaPromocion(AConexion,
+          ALineas, ALineas.FieldByName(fcodart).AsString, oConsultaFamilia),
+          AVale.Familia))) then
       begin
         nMejor := nPrecio;
         iMejor := i;
@@ -202,6 +234,7 @@ begin
       Result := True;
     end;
   finally
+    oConsultaFamilia.Free;
     oArticulos.Free;
     if ALineas.BookmarkValid(oMarca) then
       ALineas.GotoBookmark(oMarca);

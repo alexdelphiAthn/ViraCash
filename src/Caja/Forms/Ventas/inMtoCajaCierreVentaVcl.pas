@@ -156,7 +156,7 @@ uses
   inLibCorreoValidacion,
   inLibFormatoDocumento, UniDataFormatoDocumentoRepositorio,
   inLibMsgComun,
-  System.UITypes, System.Generics.Collections, Vcl.Dialogs, cxButtons,
+  System.UITypes, System.Generics.Collections, Vcl.Dialogs,
   inLibIdiomaConsultoria, inLibFaseCobro,
   inLibCajaLotes,
   inLibErroresBBDD, inLibMensajesVcl, inLibMsgCaja,
@@ -758,7 +758,6 @@ class function TCoordinadorCierreVentaCajaVcl.PrepararFaseCobro(
   AAlPedirVale: TNotifyEvent): Boolean;
 var
   Documento: TDocumentoOrigenDevolucionCaja;
-  oCanjear: TcxButton;
 begin
   AFormulario := nil;
   ATotales := nil;
@@ -806,16 +805,8 @@ begin
       AContexto.Propietario,
       AContexto.DependenciasFaseCobro);
     ConfigurarFaseCobro(AContexto, AFormulario, ATotales);
-    if Assigned(AAlPedirVale) then
-    begin
-      oCanjear := TcxButton.Create(AFormulario);
-      oCanjear.Parent := AFormulario.pnlFormasPago;
-      oCanjear.SetBounds(AFormulario.ScaleValue(241),
-        AFormulario.ScaleValue(4), AFormulario.ScaleValue(165),
-        AFormulario.ScaleValue(32));
-      oCanjear.Caption := TextoConsultoria('Vale promocional…');
-      oCanjear.OnClick := AAlPedirVale;
-    end;
+    AFormulario.ConfigurarValePromocional(
+      TextoConsultoria('Vale promocional…'), AAlPedirVale);
     Result := PedirContactoReparacion(AContexto, AFormulario);
     if Result then
       Result := AFormulario.ShowModal = mrOk;

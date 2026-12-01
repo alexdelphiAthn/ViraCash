@@ -215,9 +215,14 @@ begin
       FreeAndNil(ColumnasPermitidas);
     end;
     if sCampos <> '' then
+    begin
       ACabecera.SQL.Text :=
         'SELECT ' + sCampos + ' FROM vi_facturas ' +
         ' ORDER BY FECHA_FAC DESC, NUMERO_FAC DESC';
+      ACabecera.SQLRefresh.Text :=
+        'SELECT ' + sCampos + ' FROM vi_facturas ' +
+        'WHERE NUMERO_FAC = :NUMERO_FAC AND SERIE_FAC = :SERIE_FAC';
+    end;
   end;
   QuitarCampoComplejoCabecera(ACabecera.SQLInsert, 'DOCUMENTO_FAC');
   QuitarCampoComplejoCabecera(ACabecera.SQLInsert, 'XML_FAC');

@@ -202,6 +202,7 @@ type
     // IAnfitrionDatosDocumento para que inLib* cablee sin conocer
     // TdmBase.
     function ObtenerTablaPrincipal: TDataSet;
+    function TieneControlConcurrenciaDocumento: Boolean;
     procedure ComprobarCambiosConcurrentes;
     procedure CancelarCambiosDiferidosDocumento;
     procedure RefrescarTablaPrincipal;
@@ -1235,11 +1236,16 @@ begin
   end;
 end;
 
+function TdmBase.TieneControlConcurrenciaDocumento: Boolean;
+begin
+  Result := Assigned(FCabeceraDocumento.Datos);
+end;
+
 procedure TdmBase.ComprobarCambiosConcurrentes;
 var
   Detalle: TRegistrosDocumento;
 begin
-  if Assigned(FCabeceraDocumento.Datos) and unqryTablaG.Active and
+  if TieneControlConcurrenciaDocumento and unqryTablaG.Active and
      not unqryTablaG.IsEmpty and (unqryTablaG.State <> dsInsert) then
   begin
     // La cabecera serializa los guardados del mismo documento. Los

@@ -765,6 +765,16 @@
           ParentFont = False
           OnClick = btnBuscarValeClick
         end
+        object btnValePromocional: TcxButton
+          Left = 10
+          Top = 308
+          Width = 228
+          Height = 44
+          Anchors = [akLeft, akTop, akRight]
+          Caption = 'Vale promocional...'
+          TabOrder = 18
+          Visible = False
+        end
         object btnMasDatos: TcxButton
           Left = 89
           Top = 298

@@ -115,6 +115,7 @@ type
     btnBuscarT: TcxButton;
     btnF3: TcxButton;
     btnAtras: TcxButton;
+    btnValePromocional: TcxButton;
     btnESC: TcxButton;
     alFaseCobro: TActionList;
     actSalir: TAction;
@@ -306,6 +307,8 @@ type
     property EnviarEmail: Boolean read GetEnviarEmail;
     property EmailEnvio: string read FEmailEnvio;
     procedure Configurar(const AEntrada: TEntradaFaseCobro);
+    procedure ConfigurarValePromocional(const ARotulo: string;
+      AAlPedirVale: TNotifyEvent);
     // Subsanación: sólo forma de pago y descuento global, con los cobros
     // vigentes precargados y sin emitir documento. Los vales y la deuda se
     // conservan; con líneas fijas (depósitos) no hay descuento global.
@@ -1149,21 +1152,39 @@ const
   PASO_BOTON = 50;
   ALTO_BOTON = 44;
 var
+  Botones: TArray<TcxButton>;
   Boton: TcxButton;
-  iFila: Integer;
+  iFila, iVisibles, iPaso, iAlto, iMargen: Integer;
 begin
+  Botones := [btnSinTicket, btnConTicket, btnSinPrecios, btnDeposito,
+    btnFactura, btnBuscarVale, btnValePromocional, btnMasDatos, btnBuscarT,
+    btnAtras];
+  iVisibles := 0;
+  for Boton in Botones do
+    if Boton.Visible then
+      Inc(iVisibles);
+  iMargen := EscalarCaja(Self, 8);
+  iPaso := Min(EscalarCaja(Self, PASO_BOTON),
+    (btnAtras.Parent.ClientHeight - 2 * iMargen) div Max(1, iVisibles));
+  iAlto := Min(EscalarCaja(Self, ALTO_BOTON),
+    iPaso - EscalarCaja(Self, 4));
   iFila := 0;
-  for Boton in TArray<TcxButton>.Create(btnSinTicket, btnConTicket,
-    btnSinPrecios, btnDeposito, btnFactura, btnBuscarVale, btnMasDatos,
-    btnBuscarT, btnAtras) do
+  for Boton in Botones do
     if Boton.Visible then
     begin
-      Boton.SetBounds(EscalarCaja(Self, 10),
-        EscalarCaja(Self, 8 + iFila * PASO_BOTON),
-        Boton.Parent.ClientWidth - EscalarCaja(Self, 20),
-        EscalarCaja(Self, ALTO_BOTON));
+      Boton.SetBounds(EscalarCaja(Self, 10), iMargen + iFila * iPaso,
+        Boton.Parent.ClientWidth - EscalarCaja(Self, 20), iAlto);
       Inc(iFila);
     end;
+end;
+
+procedure TfrmMtoCajaFaseCobro.ConfigurarValePromocional(
+  const ARotulo: string; AAlPedirVale: TNotifyEvent);
+begin
+  btnValePromocional.Caption := ARotulo;
+  btnValePromocional.OnClick := AAlPedirVale;
+  btnValePromocional.Visible := Assigned(AAlPedirVale);
+  ColocarBotonesCobro;
 end;
 
 // Sin vales en la tienda el panel de vales desaparece y la rejilla sube a
@@ -1238,6 +1259,7 @@ begin
     Teclas[I].Visible := False;
     Estilo.EstilarBoton(Botones[I], Teclas[I].Caption, nil, 20);
   end;
+  Estilo.EstilarBoton(btnValePromocional, '', nil, 20);
   ColocarBotonesCobro;
 end;
 

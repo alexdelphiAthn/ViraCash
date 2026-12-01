@@ -183,7 +183,7 @@ implementation
 
 uses
   System.SysUtils, System.Classes,
-  inLibCajaVentaCliente, inLibMsgCaja;
+  inLibCajaVentaCliente, inLibFacturas, inLibMsgCaja;
 
 procedure EscribirDatosBaseArticulo(
   ALineas: TDataSet;
@@ -200,6 +200,19 @@ begin
   ALineas.FieldByName(
     'NUM_ATRIBUTOS_REQ_FACTURA_LINEA').AsInteger :=
     AResolucion.NumAtributosReq;
+end;
+
+procedure EscribirFamiliaArticulo(ALineas: TDataSet;
+  const ADatos: TArticuloDatos);
+var
+  Campo: TField;
+begin
+  Campo := ALineas.FindField(fcodfam);
+  if Assigned(Campo) then
+    Campo.AsString := ADatos.CodigoFamilia;
+  Campo := ALineas.FindField(fnomfam);
+  if Assigned(Campo) then
+    Campo.AsString := ADatos.DescripcionFamilia;
 end;
 
 // FZ-ISSUE-227: sin la unidad en la linea la columna Uds. se formatea
@@ -1042,6 +1055,8 @@ begin
       ALineas.DisableControls;
       try
         EscribirDatosBaseArticulo(ALineas, Resolucion);
+        if not AActualizandoDepositos then
+          EscribirFamiliaArticulo(ALineas, Datos);
         if not AActualizandoDepositos and
            not Result.ConservoImportesExistentes then
           ALineas.FieldByName('CANTIDAD_FACLIN').AsFloat := CantidadInicial;

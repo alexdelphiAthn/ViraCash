@@ -234,7 +234,7 @@ public
     procedure RecalcularDescuentosDocumento;
     function FormaPagoDefault:String;
     function TarifaDefault:string;
-    function BuscarCliente(s: string):Boolean;
+    function BuscarCliente(const ACodigo: string): Boolean;
     procedure AsignarIVA(s:string; unqryT:TUniQuery);
     function GetCodigoGrupoIVAAGricola:String;
     function GetUserEmpresaDef:String;
@@ -700,30 +700,45 @@ begin
     unqryT.FieldByName('FECHA_FAC').AsDateTime, unqryT);
 end;
 
-function TdmFacturas.BuscarCliente(s: string):Boolean;
+function TdmFacturas.BuscarCliente(const ACodigo: string): Boolean;
 var
-  unqrySol:TUniQuery;
+  Consulta: TUniQuery;
+  Codigo: string;
+  i: Integer;
+  Numerico: Boolean;
 begin
-  unqrySol := TUniQuery.Create(Self);
+  Codigo := Trim(ACodigo);
+  Consulta := TUniQuery.Create(nil);
   try
-    unqrySol.Connection := ConexionEscritura;
-    unqrySol.SQL.Text := 'SELECT * ' +
-                         '  FROM fza_clientes ' +
-                         ' WHERE CODIGO_CLI_CLI = :cliente';
-    unqrySol.ParamByName('cliente').AsString := s;
-    unqrySol.Open;
-    if unqrySol.RecordCount = 0 then
+    Consulta.Connection := ConexionEscritura;
+    Consulta.SQL.Text := 'SELECT * FROM fza_clientes ' +
+      'WHERE CODIGO_CLI_CLI = :CLIENTE';
+    Consulta.ParamByName('CLIENTE').AsString := Codigo;
+    Consulta.Open;
+    if Consulta.IsEmpty and (Length(Codigo) > 1) and (Codigo[1] = '0') then
     begin
-      Result := False;
-    end
-    else
-    begin
-      CopiarClienteaFactura(unqrySol);
-      Result := True;
+      Numerico := True;
+      for i := 1 to Length(Codigo) do
+        Numerico := Numerico and CharInSet(Codigo[i], ['0'..'9']);
+      if Numerico then
+      begin
+        i := 1;
+        while (i < Length(Codigo)) and (Codigo[i] = '0') do
+          Inc(i);
+        Codigo := Copy(Codigo, i, MaxInt);
+        if Codigo <> '0' then
+        begin
+          Consulta.Close;
+          Consulta.ParamByName('CLIENTE').AsString := Codigo;
+          Consulta.Open;
+        end;
+      end;
     end;
-    unqrySol.Close;
+    Result := not Consulta.IsEmpty;
+    if Result then
+      CopiarClienteaFactura(Consulta);
   finally
-    FreeAndNil(unqrySol);
+    Consulta.Free;
   end;
 end;
 
@@ -894,7 +909,7 @@ end;
 procedure TdmFacturas.DataModuleCreate(Sender: TObject);
 begin
   inherited;
-  ConfigurarCabeceraDocumento('fza_facturas', 'SERIE_FAC;NUMERO_FAC');
+  ConfigurarCabeceraDocumento('fza_facturas', 'SERIE_FAC;NUMERO_FAC', True);
   ConfigurarDetalleDocumento(unqryLinFac, 'fza_facturas_lineas',
     'SERIE_FAC_FACLIN;NUMERO_FAC_FACLIN;LINEA_FACLIN');
   FAdvertenciasPendientes := TStringList.Create;
@@ -1712,7 +1727,11 @@ begin
     try
       // El DFM es anterior a estos campos; se persisten expresamente.
       GuardarOpcionMovimientosFactura(ADataSet);
+      GuardarParametrosEDocFactura(ADataSet);
       PropagarVendedorALineas;
+      // El Post de los totales debe partir de esta escritura, con la
+      // cabecera bloqueada hasta validar y finalizar el guardado.
+      unqryTablaG.RefreshRecord;
       NotificarResultadoOperacion(CalcularFactura);
       // El cálculo deja la cabecera en dsEdit con los totales nuevos. Se
       // graban ya: si se queda editando, el Refresh del navegador recarga
@@ -1730,7 +1749,6 @@ begin
           FGrabandoTotalesTrasPost := False;
         end;
       end;
-      GuardarParametrosEDocFactura(ADataSet);
       if bTransaccionPropia and ConexionEscritura.InTransaction then
         ConexionEscritura.Commit;
     except

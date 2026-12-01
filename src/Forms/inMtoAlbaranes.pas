@@ -277,7 +277,6 @@ type
     FContextoVentas: TContextoAlbaranesVentasPantalla;
     FLectorDocumento: TLectorDocumento;
     procedure GrabarAlbaranExecute(Sender: TObject);
-    procedure GrabarAlbaranUpdate(Sender: TObject);
     procedure ConfigurarLectorDocumento;
     procedure ConfigurarTrazabilidadVenta;
     procedure SalirEdicionModoEntrada(Sender: TObject);
@@ -1311,7 +1310,6 @@ var
 begin
   inherited;
   actGrabarRegistro.OnExecute := GrabarAlbaranExecute;
-  actGrabarRegistro.OnUpdate := GrabarAlbaranUpdate;
   // Contrato de entrada ColumnSKUcxGrid: Auto por defecto (resuelve a
   // desglose); F1 cicla los modos con las lineas a la vista.
   FModoEntradaSel := mcsAuto;
@@ -1345,27 +1343,9 @@ begin
   pcAlbaran.ActivePage := tsLineasAlbaran;
 end;
 
-procedure TfrmMtoAlbaranes.GrabarAlbaranUpdate(Sender: TObject);
-var
-  Permitido: Boolean;
-begin
-  Permitido := False;
-  if Assigned(dsTablaG.DataSet) and dsTablaG.DataSet.Active then
-  begin
-    if dsTablaG.State = dsInsert then
-      Permitido := PuedeAccionMto(apmInsertar)
-    else
-      Permitido := PuedeAccionMto(apmModificar) and
-        ((dsTablaG.State = dsEdit) or
-         (Assigned(dmmAlbaranes) and
-          (dmmAlbaranes.unqryAlbaranesLineas.State in dsEditModes)));
-  end;
-  TAction(Sender).Enabled := Permitido;
-end;
-
 procedure TfrmMtoAlbaranes.GrabarAlbaranExecute(Sender: TObject);
 begin
-  GrabarAlbaranUpdate(actGrabarRegistro);
+  actGrabarRegistroUpdate(actGrabarRegistro);
   if actGrabarRegistro.Enabled then
     btnGrabarClick(Sender);
 end;

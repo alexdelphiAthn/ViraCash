@@ -707,6 +707,7 @@ begin
     Modelo.Refrescar;
     if Assigned(tsLista) and tsLista.TabVisible then
       pcPantalla.ActivePage := tsLista;
+    actGrabarRegistro.Update;
     MessageDlg_fza(Self, SAvisoDocumentoEliminadoCambiosDescartados,
       mtWarning, [mbOK], 0);
   finally
@@ -1675,10 +1676,25 @@ begin
 end;
 
 procedure TfrmMtoGen.dsTablaGStateChange(Sender: TObject);
+var
+  AlPulsarGrabar: TNotifyEvent;
+  RotuloGrabar: string;
 begin
   inherited;
   if (dsTablaG.Dataset <> nil) then
   begin
+    if Assigned(btnGrabar) and not Assigned(btnGrabar.Action) and
+       (tdmDataModule is TdmBase) and
+       TdmBase(tdmDataModule).TieneControlConcurrenciaDocumento then
+    begin
+      // La acción controla la disponibilidad. El botón conserva el
+      // rótulo y el guardado específico del documento.
+      AlPulsarGrabar := btnGrabar.OnClick;
+      RotuloGrabar := btnGrabar.Caption;
+      btnGrabar.Action := actGrabarRegistro;
+      btnGrabar.OnClick := AlPulsarGrabar;
+      btnGrabar.Caption := RotuloGrabar;
+    end;
     if (dsTablaG.DataSet.State = dsInsert) then
     begin
       lblEditMode.Caption := SCaptionEstadoInsertando;

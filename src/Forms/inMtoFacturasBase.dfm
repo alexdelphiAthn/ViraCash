@@ -3015,7 +3015,7 @@ inherited frmMtoFacturasBase: TfrmMtoFacturasBase
                     end>
                   Properties.OnButtonClick = btnCODIGO_CLIENTEPropertiesButtonClick
                   Properties.OnChange = btnCODIGO_CLIENTEPropertiesChange
-                  Properties.OnEditValueChanged = btnCODIGO_CLIENTEPropertiesEditValueChanged
+                  Properties.OnValidate = btnCODIGO_CLIENTEPropertiesValidate
                   TabOrder = 4
                   OnKeyUp = btnCODIGO_CLIENTEKeyUp
                   Width = 166

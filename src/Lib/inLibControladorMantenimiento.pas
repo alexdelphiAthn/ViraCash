@@ -97,7 +97,9 @@ begin
     mmModificacion:
       Result := FInteraccion.PermitirAccion(apmModificar);
     mmConsulta:
-      Result := FModelo.HayCambiosPendientes and
+      Result := (FModelo.HayCambiosPendientes or
+        (Assigned(FInteraccion.HayEdicionVisual) and
+         FInteraccion.HayEdicionVisual())) and
         FInteraccion.PermitirAccion(apmModificar);
   end;
 end;

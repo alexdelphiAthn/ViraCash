@@ -479,7 +479,8 @@ type
     procedure sbGrabarClick(Sender: TObject);
     procedure btnUpdateClienteClick(Sender: TObject);
     procedure sbNuevaFacturaClick(Sender: TObject);
-    procedure btnCODIGO_CLIENTEPropertiesEditValueChanged(Sender: TObject);
+    procedure btnCODIGO_CLIENTEPropertiesValidate(Sender: TObject;
+      var DisplayValue: Variant; var ErrorText: TCaption; var Error: Boolean);
     procedure tvLineasFacturaKeyDown(Sender: TObject;
                                      var Key: Word;
                                      Shift: TShiftState);
@@ -1676,24 +1677,17 @@ end;
 procedure TfrmMtoFacturasBase.btnAnadirLineaClick(Sender: TObject);
 begin
   inherited;
-  // El OnEnter de la rejilla graba la cabecera, abre las líneas y
-  // construye el modo de entrada: sin él, el alta se haría sobre las
-  // columnas del dfm. FZ-ISSUE-422: con otra pestaña activa la rejilla
-  // no puede recibir el foco y lo tecleado iba a los aceleradores.
-  pcDetail.ActivePage := tsLineasFactura;
-  if cxgrdLineasFactura.CanFocus then
+  if Assigned(FPresentadorLineas) and
+     FPresentadorLineas.AsegurarCabeceraPersistida then
   begin
-    cxgrdLineasFactura.SetFocus;
-    // FZ-ISSUE-762: si el OnEnter no pudo grabar la cabecera, su aviso ya
-    // salió; añadir la línea la volvería a grabar y repetiría el aviso.
-    if dmmFacturas.unqryTablaG.State in dsEditModes then
-      Exit;
+    pcDetail.ActivePage := tsLineasFactura;
+    if cxgrdLineasFactura.CanFocus then
+      cxgrdLineasFactura.SetFocus;
+    // Graba antes la línea en edición. Así el texto de la celda no se
+    // arrastra a la siguiente línea (FZ-ISSUE-743).
+    ConfirmarLineaDocumento(tvLineasFactura);
+    AnadirLineaDocumento(dmmFacturas.unqryLinFac, FModoEntrada);
   end;
-  // Graba antes la línea en edición (con lo tecleado en la celda): si no,
-  // la nueva heredaba lo que se tecleaba y la anterior se grababa con otro
-  // artículo y precio 0 (FZ-ISSUE-743).
-  ConfirmarLineaDocumento(tvLineasFactura);
-  AnadirLineaDocumento(dmmFacturas.unqryLinFac, FModoEntrada);
 end;
 
 procedure TfrmMtoFacturasBase.btnBorrarLineaClick(Sender: TObject);
@@ -1746,25 +1740,31 @@ begin
   //ActualizarComboSeries;
 end;
 
-procedure TfrmMtoFacturasBase.btnCODIGO_CLIENTEPropertiesEditValueChanged(
-  Sender: TObject);
-  var
-    e: TcxCustomEdit;
-    sCodigo:String;
+procedure TfrmMtoFacturasBase.btnCODIGO_CLIENTEPropertiesValidate(
+  Sender: TObject; var DisplayValue: Variant; var ErrorText: TCaption;
+  var Error: Boolean);
+var
+  Codigo: string;
 begin
   inherited;
-  if (Assigned(dsTablaG.DataSet)) then
-    if (        ((dsTablaG.DataSet.State = dsInsert) or
-                 (dsTablaG.Dataset.State = dsEdit))
-       ) then
+  if not Error and Assigned(dmmFacturas) and
+     (dsTablaG.State in dsEditModes) then
+  begin
+    Codigo := Trim(VarToStr(DisplayValue));
+    if (Codigo <> '') and (Codigo <> '0') and
+       ((Codigo <> dsTablaG.DataSet.FieldByName(fcodcli).AsString) or
+        (Trim(dsTablaG.DataSet.FieldByName('RAZON_SOCIAL_CLIENTE_FAC')
+          .AsString) = '')) then
     begin
-      e := Sender as TcxCustomEdit;
-      sCodigo := VarToStr(e.EditingValue);
-      if ((sCodigo <> '') and (sCodigo <> '0')) then
+      if dmmFacturas.BuscarCliente(Codigo) then
+        DisplayValue := dsTablaG.DataSet.FieldByName(fcodcli).AsString
+      else
       begin
-        dmmFacturas.BuscarCliente(VarToStr(e.EditingValue));
+        Error := True;
+        ErrorText := SErrorClienteFacturarTicketNoExiste;
       end;
     end;
+  end;
 end;
 
 procedure TfrmMtoFacturasBase.btnCODIGO_EMPRESA_FACTURAPropertiesButtonClick(
@@ -2879,25 +2879,17 @@ end;
 
 procedure TfrmMtoFacturasBase.cxgrdLineasFacturaEnter(Sender: TObject);
 begin
-  // Rejilla solo en edicion (sin busqueda incremental) y Enter de celda
-  // en celda: con el EnterAsTab del formulario activo, el Enter en una
-  // cantidad sacaba el foco de la rejilla y la linea se perdia.
-  DesactivarEnterAsTabTemporal(Sender);
-  ConfigurarEdicionExcelLineasDocumento(tvLineasFactura);
-  FPresentadorLineas.AsegurarPrimeraLinea;
-  // Contrato de entrada: primera construccion al entrar en el grid (las
-  // lineas ya estan abiertas como detail de la factura). El teardown
-  // cancela la linea vacia auto-anadida: se recrea despues.
-  if not FColsModoConstruido then
+  if Assigned(FPresentadorLineas) and
+     FPresentadorLineas.AsegurarCabeceraPersistida then
   begin
-    ConstruirModoEntrada;
-    // FZ-ISSUE-762: si la cabecera no se pudo grabar (aviso ya mostrado),
-    // un segundo intento repetiría el mismo aviso.
-    if not (dmmFacturas.unqryTablaG.State in dsEditModes) then
-      FPresentadorLineas.AsegurarPrimeraLinea;
+    DesactivarEnterAsTabTemporal(Sender);
+    ConfigurarEdicionExcelLineasDocumento(tvLineasFactura);
+    if not FColsModoConstruido then
+      ConstruirModoEntrada;
+    FPresentadorLineas.AsegurarPrimeraLinea;
+    if FModoEntrada <> nil then
+      FModoEntrada.MostrarEditor;
   end;
-  if FModoEntrada <> nil then
-    FModoEntrada.MostrarEditor;
 end;
 
 procedure TfrmMtoFacturasBase.cxgrdLineasFacturaExit(Sender: TObject);

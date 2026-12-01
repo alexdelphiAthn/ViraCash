@@ -563,6 +563,7 @@ function TPresentadorLineasFacturaVcl.AsegurarCabeceraPersistida: Boolean;
 var
   dsCab: TDataSet;
   dsLin: TDataSet;
+  GrabarCabecera: Boolean;
 begin
   Result := False;
   if Assigned(FContexto.DataModule) then
@@ -573,7 +574,8 @@ begin
        ((not dsCab.IsEmpty) or (dsCab.State in dsEditModes)) then
     begin
       Result := True;
-      if dsCab.State in dsEditModes then
+      GrabarCabecera := dsCab.State in dsEditModes;
+      if GrabarCabecera then
       begin
         try
           dsCab.Post;
@@ -589,11 +591,13 @@ begin
           end;
         end;
       end;
-      if Result and Assigned(dsLin) and dsLin.Active and
+      if Result and Assigned(dsLin) and
          (not (dsLin.State in dsEditModes)) then
       begin
-        dsLin.Close;
-        dsLin.Open;
+        if GrabarCabecera and dsLin.Active then
+          dsLin.Close;
+        if not dsLin.Active then
+          dsLin.Open;
       end;
     end;
   end;
@@ -616,10 +620,8 @@ begin
     dsCab := FContexto.DataModule.unqryTablaG;
     dsLin := FContexto.DataModule.unqryLinFac;
     bSeguir := (dsCab <> nil) and (dsLin <> nil) and dsCab.Active and
-      ((not dsCab.IsEmpty) or (dsCab.State in dsEditModes));
+      not dsCab.IsEmpty and (dsCab.State = dsBrowse);
   end;
-  if bSeguir then
-    bSeguir := AsegurarCabeceraPersistida;
   if bSeguir then
   begin
     sNumero := Trim(dsCab.FieldByName('NUMERO_FAC').AsString);
@@ -632,8 +634,7 @@ begin
     if dsCab.FindField('FASE_FAC') <> nil then
       sFase := Trim(dsCab.FieldByName('FASE_FAC').AsString);
     // Solo un borrador ya persistido admite la linea automatica.
-    bSeguir := ((sFase = '') or SameText(sFase, 'BORRADOR')) and
-      (not (dsCab.State in dsEditModes));
+    bSeguir := (sFase = '') or SameText(sFase, 'BORRADOR');
   end;
   if bSeguir then
   begin
