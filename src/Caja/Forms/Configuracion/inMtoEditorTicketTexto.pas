@@ -19,6 +19,9 @@ procedure EditarPlantillasTicketTexto(AOwner: TWinControl;
   const AVistaOriginal: TVistaPreviaOriginalTicket = nil;
   const APromociones: TArray<TTicketPromocionDiseno> = nil);
 
+function CapturarOriginalTicket(const AVista: TVistaPreviaOriginalTicket;
+  ATipo: TTipoTicketTexto): string;
+
 implementation
 
 uses
@@ -34,6 +37,7 @@ type
     PaginaPromocion: string;
     Diseno: TDisenoTicketTexto;
     Comandos: string;
+    SoloBloque: Boolean;
     procedure Ejecutar(ATicket: TTicketTermico;
       const AComandos, ARutaPDF, ANombreImpresora: string; ASoloPDF: Boolean);
   end;
@@ -63,6 +67,7 @@ type
     procedure Guardar(Sender: TObject);
     procedure Heredar(Sender: TObject);
     procedure VistaPreviaDemo(Sender: TObject);
+    procedure MostrarMuestra(const ADiseno: TDisenoTicketTexto);
     procedure VistaPrevia(Sender: TObject);
     procedure VerOriginal(Sender: TObject);
     procedure CargarOriginal(Sender: TObject);
@@ -85,16 +90,46 @@ procedure TCapturaTicketEditor.Ejecutar(ATicket: TTicketTermico;
   const AComandos, ARutaPDF, ANombreImpresora: string; ASoloPDF: Boolean);
 var
   rMarca: TMarcaTicketTexto;
+  iInicio: Integer;
 begin
+  iInicio := -1;
   if Comandos = '' then
     for rMarca in ATicket.MarcasTexto do
       if (rMarca.Tipo = Tipo) and ((PaginaPromocion = '') or
         (rMarca.PaginaPromocion = PaginaPromocion)) then
       begin
-        Comandos := RenderizarDisenoTicketTexto(ATicket, AComandos, Diseno,
-          Tipo, PaginaPromocion);
-        Break;
+        if not SoloBloque then
+        begin
+          Comandos := RenderizarDisenoTicketTexto(ATicket, AComandos, Diseno,
+            Tipo, PaginaPromocion);
+          Break;
+        end;
+        if rMarca.EsCabecera then
+          iInicio := rMarca.Posicion
+        else if iInicio >= 0 then
+        begin
+          Comandos := Copy(AComandos, iInicio + 1, rMarca.Posicion - iInicio);
+          Break;
+        end;
       end;
+end;
+
+function CapturarOriginalTicket(const AVista: TVistaPreviaOriginalTicket;
+  ATipo: TTipoTicketTexto): string;
+var
+  oCaptura: TCapturaTicketEditor;
+  oPreview: IPreviewTicket;
+begin
+  Result := '';
+  if Assigned(AVista) then
+  begin
+    oCaptura := TCapturaTicketEditor.Create;
+    oPreview := oCaptura;
+    oCaptura.Tipo := ATipo;
+    oCaptura.SoloBloque := ATipo = ttValeSaldo;
+    if AVista(ATipo, '', oPreview) then
+      Result := oCaptura.Comandos;
+  end;
 end;
 
 constructor TEditorTicketTexto.Create(AOwner: TWinControl;
@@ -392,93 +427,21 @@ begin
     if FVistaOriginal(Tipo, PaginaPromocion, oPreview) and (oCaptura.Comandos <> '') then
       VisualizarTicket(oCaptura.Comandos)
     else
-      ShowMessage_fza('No hay un ticket de este tipo disponible en la caja ' +
-        'actual. Puedes abrir el ejemplo con Vista previa DEMO.');
+      MostrarMuestra(rDiseno);
   end;
 end;
 
 procedure TEditorTicketTexto.VistaPreviaDemo(Sender: TObject);
 var
   rDiseno: TDisenoTicketTexto;
-  oTicket: TTicketTermico;
-  iInicio: Integer;
-  sImporte, sNeto, sPrecio: string;
 begin
   if Validar(rDiseno) then
-  begin
-    oTicket := TTicketTermico.Create('DEBUG', nil, Tipo);
-    try
-      oTicket.Inicializar;
-      oTicket.MarcarSeccion(svCabecera);
-      oTicket.Alinear(alCentro);
-      oTicket.Negrita(True);
-      oTicket.EscribirLinea('EMPRESA DEMO');
-      oTicket.EscribirLinea(NombreTicketTexto(Tipo));
-      oTicket.Negrita(False);
-      oTicket.Alinear(alIzquierda);
-      oTicket.LineaSeparadora;
-      oTicket.MarcarSeccion(svArticulos);
-      case Tipo of
-        ttValePromocional:
-          oTicket.EscribirValePromocional(
-            'DEMO23456789ABCDEF0123456789ABCD', 'CALZADO', '',
-            PaginaPromocion);
-        ttValeSaldo:
-          oTicket.TextoColumnas('Vale DEMO-000123', '15,00 EUR');
-        ttVenta, ttDevolucion, ttRegalo:
-          begin
-            oTicket.EscribirLinea('Artículo         Cantidad');
-            oTicket.MarcarFinCabeceraArticulos;
-            iInicio := oTicket.PosicionTexto;
-            oTicket.TextoColumnas('DEMO-01', '2 ud');
-            oTicket.EscribirLinea('Artículo de prueba');
-            sImporte := '';
-            sNeto := '';
-            sPrecio := '';
-            if Tipo <> ttRegalo then
-            begin
-              sImporte := '20,00 €';
-              sNeto := '18,00 €';
-              sPrecio := '10,00 €';
-            end;
-            oTicket.RegistrarArticulo(iInicio, 'DEMO-01',
-              'Artículo de prueba', '2 ud', sImporte, sNeto, sPrecio);
-            iInicio := oTicket.PosicionTexto;
-            oTicket.TextoColumnas('DEMO-02', '1 ud');
-            oTicket.EscribirLinea('Segundo artículo');
-            oTicket.RegistrarArticulo(iInicio, 'DEMO-02',
-              'Segundo artículo', '1 ud', sPrecio, sPrecio, sPrecio);
-            oTicket.MarcarSeccion(svCobro);
-            if Tipo <> ttRegalo then
-              oTicket.TextoColumnas('Total', '28,00 €');
-            oTicket.MarcarSeccion(svVales);
-            oTicket.MarcarSeccion(svImpuestos);
-            if Tipo <> ttRegalo then
-              oTicket.TextoColumnas('IVA incluido', '4,86 €');
-            oTicket.MarcarSeccion(svPie);
-            oTicket.EscribirLinea('Gracias por su visita');
-            oTicket.MarcarFinPieTexto;
-          end;
-        ttSolicitud, ttReposicion, ttTraspaso, ttPerdidaTransito:
-          begin
-            iInicio := oTicket.PosicionTexto;
-            oTicket.TextoColumnas('DEMO-01', '2 ud');
-            oTicket.RegistrarArticulo(iInicio, 'DEMO-01',
-              'Artículo de prueba', '2 ud', '', '', '', '10', '5');
-          end;
-        ttEntradaCaja, ttGastoCaja, ttRetiradaCaja, ttArqueo, ttRecuento:
-          oTicket.TextoColumnas('Caja DEMO 01', '50,00 EUR');
-      else
-        oTicket.TextoColumnas('Referencia DEMO-000123', '1 ud');
-      end;
-      oTicket.MarcarSeccion(svFin);
-      oTicket.AvanzarYCortarPapel(4);
-      VisualizarTicket(RenderizarDisenoTicketTexto(oTicket,
-        oTicket.ObtenerComandos, rDiseno));
-    finally
-      oTicket.Free;
-    end;
-  end;
+    MostrarMuestra(rDiseno);
+end;
+
+procedure TEditorTicketTexto.MostrarMuestra(const ADiseno: TDisenoTicketTexto);
+begin
+  VisualizarTicket(ComandosMuestraTicketTexto(Tipo, PaginaPromocion, ADiseno));
 end;
 
 procedure EditarPlantillasTicketTexto(AOwner: TWinControl;

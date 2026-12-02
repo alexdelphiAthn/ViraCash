@@ -27,6 +27,15 @@ uses
 
 const
   cAnchoPuntosTicket = 576;
+  cModeloValePromocionalComun = 'Ticket/ValePromocionalComun';
+
+procedure DisenarModeloTicketFastReport(
+  const AFormatos: IRepositorioFormatosImpresion; const AGrupo: string;
+  ATipo: TTipoTicketTexto; const AComandos: string);
+function ConvertirModeloTicketFastReport(
+  const AFormatos: IRepositorioFormatosImpresion; const AGrupo: string;
+  ATicket: TTicketTermico; const AComandos: string;
+  out AComandosInforme: string): Boolean;
 
 // Añade al ticket las páginas preparadas de AInforme como imagen, el avance
 // con corte. El cajón es opcional para documentos ajenos a un cobro.
@@ -50,11 +59,30 @@ function AnexarValePromocionalFastReport(
 implementation
 
 uses
-  System.Classes, System.Types, Winapi.Windows, Vcl.Graphics, frxDesgn,
+  System.Classes, System.Types, System.Generics.Collections, Winapi.Windows,
+  Vcl.Graphics, frxDesgn,
   frBaseGraphicsTypes,
   inLibMsgTickets, inLibMensajesVcl, inLibPerfilesUsuarioIntf;
 
 type
+  TModeloTicketCajaFastReport = class(TComponent)
+  private
+    FInforme: TfrxReport;
+    FDatos: TfrxUserDataSet;
+    FFormatos: IRepositorioFormatosImpresion;
+    FContexto: TContextoFormatosImpresion;
+    FClave: string;
+    FLineas: TArray<string>;
+    procedure LeerCampo(const ACampo: string; var AValor: Variant);
+    procedure CrearOriginal;
+    function Cargar: Boolean;
+    function Guardar(AInforme: TfrxReport; AGuardarComo: Boolean): Boolean;
+  public
+    constructor Create(const AFormatos: IRepositorioFormatosImpresion;
+      const AGrupo: string; ATipo: TTipoTicketTexto;
+      const ALineas: TArray<string>); reintroduce;
+  end;
+
   TValePromocionalFastReport = class(TComponent)
   private
     FInforme: TfrxReport;
@@ -69,8 +97,41 @@ type
     constructor Create(const AFormatos: IRepositorioFormatosImpresion;
       const AGrupo, AId, ACodigo, AFamilia, AArticulos, ATitulo,
       AMensaje: string); reintroduce;
+    procedure CargarConOriginal;
     function Cargar: Boolean;
   end;
+
+function CrearPaginaTermica(AInforme: TfrxReport): TfrxReportPage;
+begin
+  Result := TfrxReportPage.Create(AInforme);
+  Result.CreateUniqueName;
+  Result.PaperSize := DMPAPER_USER;
+  Result.PaperWidth := 80;
+  Result.PaperHeight := 200;
+  Result.EndlessHeight := True;
+  Result.LeftMargin := 4;
+  Result.RightMargin := 4;
+  Result.TopMargin := 3;
+  Result.BottomMargin := 3;
+end;
+
+procedure AbrirDisenadorTicket(AInforme: TfrxReport;
+  AGuardar: TfrxSaveReportEvent);
+var
+  oDisenador, oDisenadorAnterior: TfrxDesigner;
+begin
+  oDisenadorAnterior := frxDesignerComp;
+  oDisenador := TfrxDesigner.Create(nil);
+  try
+    oDisenador.OnSaveReport := AGuardar;
+    oDisenador.Restrictions := [drDontCreateReport, drDontLoadReport,
+      drDontEditReportScript, drDontEditInternalDatasets];
+    AInforme.DesignReport;
+  finally
+    oDisenador.Free;
+    frxDesignerComp := oDisenadorAnterior;
+  end;
+end;
 
 function ContextoValePromocionalFastReport(const AGrupo: string):
   TContextoFormatosImpresion;
@@ -152,16 +213,7 @@ var
 begin
   FInforme.ScriptLanguage := 'PascalScript';
   FInforme.ScriptText.Text := 'begin end.';
-  oPagina := TfrxReportPage.Create(FInforme);
-  oPagina.CreateUniqueName;
-  oPagina.PaperSize := DMPAPER_USER;
-  oPagina.PaperWidth := 80;
-  oPagina.PaperHeight := 200;
-  oPagina.EndlessHeight := True;
-  oPagina.LeftMargin := 4;
-  oPagina.RightMargin := 4;
-  oPagina.TopMargin := 3;
-  oPagina.BottomMargin := 3;
+  oPagina := CrearPaginaTermica(FInforme);
   oBanda := TfrxReportTitle.Create(oPagina);
   oBanda.CreateUniqueName;
   oBanda.Stretched := True;
@@ -185,6 +237,23 @@ begin
       FInforme.LoadFromStream(oStream);
   finally
     oStream.Free;
+  end;
+end;
+
+procedure TValePromocionalFastReport.CargarConOriginal;
+var
+  sId: string;
+begin
+  if not Cargar then
+  begin
+    sId := FId;
+    FId := cModeloValePromocionalComun;
+    try
+      if (sId = FId) or not Cargar then
+        CrearOriginal;
+    finally
+      FId := sId;
+    end;
   end;
 end;
 
@@ -238,26 +307,20 @@ procedure DisenarValePromocionalFastReport(
   const APromocion: TTicketPromocionDiseno; const ATitulo, AMensaje: string);
 var
   oVale: TValePromocionalFastReport;
-  oDisenador, oDisenadorAnterior: TfrxDesigner;
+  sMensajeMuestra: string;
 begin
+  sMensajeMuestra := AMensaje;
+  if Trim(sMensajeMuestra) = '' then
+    sMensajeMuestra := 'Mensaje de prueba del vale';
   oVale := TValePromocionalFastReport.Create(AFormatos, AGrupo, APromocion.Id,
-    'DEMO23456789ABCDEF0123456789ABCD', 'CALZADO', '', ATitulo, AMensaje);
+    'DEMO23456789ABCDEF0123456789ABCD', 'CALZADO', '', ATitulo, sMensajeMuestra);
   try
-    if not oVale.Cargar then
-      oVale.CrearOriginal;
-    oDisenadorAnterior := frxDesignerComp;
-    oDisenador := TfrxDesigner.Create(nil);
-    try
-      oDisenador.OnSaveReport := oVale.Guardar;
-      oDisenador.Restrictions := [drDontCreateReport, drDontLoadReport,
-        drDontEditReportScript, drDontEditInternalDatasets];
+    oVale.CargarConOriginal;
+    oVale.FInforme.ReportOptions.Name := APromocion.Nombre;
+    if APromocion.Codigo <> '' then
       oVale.FInforme.ReportOptions.Name := APromocion.Codigo + ' - ' +
         APromocion.Nombre;
-      oVale.FInforme.DesignReport;
-    finally
-      oDisenador.Free;
-      frxDesignerComp := oDisenadorAnterior;
-    end;
+    AbrirDisenadorTicket(oVale.FInforme, oVale.Guardar);
   finally
     oVale.Free;
   end;
@@ -323,6 +386,341 @@ begin
   end;
 end;
 
+procedure LeerLineasTicket(const AComandos: string;
+  out ALineas: TArray<string>; out ACorte: string; out ACompleto: Boolean);
+var
+  oLineas: TList<string>;
+  oTexto: TStringBuilder;
+  i, iLongitud, iTotal, j: Integer;
+  iImagen: Int64;
+  cComando: Char;
+  bCerrado: Boolean;
+
+  procedure AgregarLinea(AIncluirVacia: Boolean);
+  begin
+    if AIncluirVacia or (oTexto.Length > 0) then
+      oLineas.Add(oTexto.ToString);
+    oTexto.Clear;
+  end;
+
+begin
+  ACorte := '';
+  ACompleto := True;
+  bCerrado := False;
+  oLineas := TList<string>.Create;
+  oTexto := TStringBuilder.Create;
+  try
+    i := 1;
+    iTotal := Length(AComandos);
+    while i <= iTotal do
+    begin
+      if CharInSet(AComandos[i], [#27, #29]) and (i < iTotal) then
+      begin
+        cComando := AComandos[i + 1];
+        iLongitud := 2;
+        if AComandos[i] = #27 then
+          case cComando of
+            '@': ;
+            'a', 'E', '-', 'M', 't', 'R': iLongitud := 3;
+            'd':
+              if i + 2 <= iTotal then
+              begin
+                iLongitud := 3;
+                AgregarLinea(False);
+                for j := 1 to Ord(AComandos[i + 2]) do
+                  oLineas.Add('');
+              end;
+            'i', 'm':
+              begin
+                ACompleto := ACompleto and not bCerrado;
+                bCerrado := True;
+                ACorte := ACorte + Copy(AComandos, i, 2);
+              end;
+            'p':
+              begin
+                iLongitud := 5;
+                ACorte := ACorte + Copy(AComandos, i, 5);
+              end;
+            '*':
+              begin
+                ACompleto := False;
+                iLongitud := iTotal + 1;
+                if i + 4 <= iTotal then
+                begin
+                  iImagen := Ord(AComandos[i + 3]) +
+                    256 * Ord(AComandos[i + 4]);
+                  if Ord(AComandos[i + 2]) >= 32 then
+                    iImagen := iImagen * 3;
+                  if iImagen <= iTotal - i - 4 then
+                    iLongitud := 5 + Integer(iImagen);
+                end;
+              end;
+          else
+            ACompleto := False;
+            iLongitud := iTotal + 1;
+          end
+        else
+          case cComando of
+            '!', 'B', 'h', 'w', 'H', 'f': iLongitud := 3;
+            '(':
+              begin
+                ACompleto := False;
+                iLongitud := iTotal + 1;
+                if i + 4 <= iTotal then
+                  iLongitud := 5 + Ord(AComandos[i + 3]) +
+                    256 * Ord(AComandos[i + 4]);
+              end;
+            'k':
+              begin
+                ACompleto := False;
+                iLongitud := iTotal + 1;
+                if (i + 3 <= iTotal) and (Ord(AComandos[i + 2]) > 6) then
+                  iLongitud := 4 + Ord(AComandos[i + 3]);
+              end;
+            'v':
+              begin
+                ACompleto := False;
+                iLongitud := iTotal + 1;
+                if i + 7 <= iTotal then
+                begin
+                  iImagen := (Ord(AComandos[i + 4]) +
+                    256 * Ord(AComandos[i + 5])) *
+                    Int64(Ord(AComandos[i + 6]) +
+                    256 * Ord(AComandos[i + 7]));
+                  if (iImagen >= 0) and (iImagen <= iTotal - i - 7) then
+                    iLongitud := 8 + Integer(iImagen);
+                end;
+              end;
+          else
+            ACompleto := False;
+            iLongitud := iTotal + 1;
+          end;
+        Inc(i, iLongitud);
+      end
+      else
+      begin
+        case AComandos[i] of
+          #10: AgregarLinea(True);
+          #9: oTexto.Append('    ');
+          #13: ;
+        else
+          if AComandos[i] >= ' ' then
+          begin
+            ACompleto := ACompleto and not bCerrado;
+            oTexto.Append(AComandos[i]);
+          end;
+        end;
+        Inc(i);
+      end;
+    end;
+    AgregarLinea(False);
+    while (oLineas.Count > 0) and (Trim(oLineas.Last) = '') do
+      oLineas.Delete(oLineas.Count - 1);
+    ALineas := oLineas.ToArray;
+  finally
+    oTexto.Free;
+    oLineas.Free;
+  end;
+end;
+
+constructor TModeloTicketCajaFastReport.Create(
+  const AFormatos: IRepositorioFormatosImpresion; const AGrupo: string;
+  ATipo: TTipoTicketTexto; const ALineas: TArray<string>);
+begin
+  inherited Create(nil);
+  FFormatos := AFormatos;
+  FContexto := ContextoValePromocionalFastReport(AGrupo);
+  FClave := 'Ticket/' + ClaveTicketTexto(ATipo);
+  FLineas := ALineas;
+  FDatos := TfrxUserDataSet.Create(Self);
+  FDatos.Name := 'DatosLineasTicket';
+  FDatos.UserName := 'LineasTicket';
+  FDatos.Fields.Add('Texto');
+  FDatos.RangeEnd := reCount;
+  FDatos.RangeEndCount := Length(FLineas);
+  FDatos.OnGetValue := LeerCampo;
+  FInforme := TfrxReport.Create(Self);
+  FInforme.EngineOptions.UseGlobalDataSetList := False;
+  FInforme.EngineOptions.SilentMode := True;
+  FInforme.EnabledDataSets.Add(FDatos);
+  FInforme.DataSets.Add(FDatos);
+  FInforme.ReportOptions.Name := NombreTicketTexto(ATipo);
+end;
+
+procedure TModeloTicketCajaFastReport.LeerCampo(const ACampo: string;
+  var AValor: Variant);
+begin
+  if (FDatos.RecNo >= 0) and (FDatos.RecNo < Length(FLineas)) then
+    AValor := FLineas[FDatos.RecNo]
+  else
+    AValor := '';
+end;
+
+procedure TModeloTicketCajaFastReport.CrearOriginal;
+const
+  cAncho = 72 * 96 / 25.4;
+var
+  oPagina: TfrxReportPage;
+  oCabecera: TfrxReportTitle;
+  oDetalle: TfrxMasterData;
+  oTexto: TfrxMemoView;
+  oSeparador: TfrxLineView;
+begin
+  FInforme.ScriptLanguage := 'PascalScript';
+  FInforme.ScriptText.Text := 'begin end.';
+  oPagina := CrearPaginaTermica(FInforme);
+
+  oCabecera := TfrxReportTitle.Create(oPagina);
+  oCabecera.Name := 'CabeceraTicket';
+  oCabecera.Height := 28;
+  oTexto := TfrxMemoView.Create(oCabecera);
+  oTexto.Name := 'TituloTicket';
+  oTexto.SetBounds(0, 0, cAncho, 23);
+  oTexto.Font.Name := 'Tahoma';
+  oTexto.Font.Size := 12;
+  oTexto.Font.Style := [fsBold];
+  oTexto.HAlign := haCenter;
+  oTexto.Text := UpperCase(FInforme.ReportOptions.Name);
+  oSeparador := TfrxLineView.Create(oCabecera);
+  oSeparador.Name := 'SeparadorTicket';
+  oSeparador.SetBounds(0, 24, cAncho, 0);
+
+  oDetalle := TfrxMasterData.Create(oPagina);
+  oDetalle.Name := 'DetalleTicket';
+  oDetalle.DataSet := FDatos;
+  oDetalle.Height := 15;
+  oDetalle.Stretched := True;
+  oTexto := TfrxMemoView.Create(oDetalle);
+  oTexto.Name := 'TextoDetalle';
+  oTexto.SetBounds(0, 0, cAncho, 15);
+  oTexto.Font.Name := 'Consolas';
+  oTexto.Font.Size := 8;
+  oTexto.WordWrap := True;
+  oTexto.StretchMode := smActualHeight;
+  oTexto.DataSet := FDatos;
+  oTexto.DataField := 'Texto';
+end;
+
+function TModeloTicketCajaFastReport.Cargar: Boolean;
+var
+  oStream: TMemoryStream;
+begin
+  oStream := TMemoryStream.Create;
+  try
+    Result := Assigned(FFormatos) and
+      FFormatos.Leer(FContexto, FClave, oStream);
+    if Result then
+    begin
+      oStream.Position := 0;
+      FInforme.LoadFromStream(oStream);
+      FInforme.EngineOptions.SilentMode := True;
+    end;
+  finally
+    oStream.Free;
+  end;
+end;
+
+function TModeloTicketCajaFastReport.Guardar(AInforme: TfrxReport;
+  AGuardarComo: Boolean): Boolean;
+var
+  rSolicitud: TSolicitudGuardarFormato;
+  oStream: TMemoryStream;
+begin
+  oStream := TMemoryStream.Create;
+  try
+    rSolicitud := Default(TSolicitudGuardarFormato);
+    rSolicitud.Contexto := FContexto;
+    rSolicitud.UsuarioGrupo := PERFIL_TODOS;
+    rSolicitud.Subclave := FClave;
+    rSolicitud.Descripcion := FClave;
+    AInforme.SaveToStream(oStream);
+    oStream.Position := 0;
+    FFormatos.Guardar(rSolicitud, oStream);
+    Result := True;
+  finally
+    oStream.Free;
+  end;
+end;
+
+procedure DisenarModeloTicketFastReport(
+  const AFormatos: IRepositorioFormatosImpresion; const AGrupo: string;
+  ATipo: TTipoTicketTexto; const AComandos: string);
+var
+  oModelo: TModeloTicketCajaFastReport;
+  aLineas: TArray<string>;
+  sCorte: string;
+  bCompleto: Boolean;
+begin
+  LeerLineasTicket(AComandos, aLineas, sCorte, bCompleto);
+  if Length(aLineas) = 0 then
+    aLineas := ['EMPRESA DEMO', 'Sucursal DEMO · Caja 01',
+      'Documento DEMO-000123', '------------------------------------------'] +
+      LineasDetalleMuestraTicket(ATipo);
+  oModelo := TModeloTicketCajaFastReport.Create(AFormatos, AGrupo, ATipo,
+    aLineas);
+  try
+    if not oModelo.Cargar then
+      oModelo.CrearOriginal;
+    AbrirDisenadorTicket(oModelo.FInforme, oModelo.Guardar);
+  finally
+    oModelo.Free;
+  end;
+end;
+
+function ConvertirModeloTicketFastReport(
+  const AFormatos: IRepositorioFormatosImpresion; const AGrupo: string;
+  ATicket: TTicketTermico; const AComandos: string;
+  out AComandosInforme: string): Boolean;
+var
+  aMarcas: TArray<TMarcaTicketTexto>;
+  aLineas: TArray<string>;
+  sCorte: string;
+  bCompleto: Boolean;
+  oModelo: TModeloTicketCajaFastReport;
+  oSalida: TTicketTermico;
+begin
+  Result := False;
+  AComandosInforme := '';
+  if Assigned(ATicket) and Assigned(AFormatos) then
+  begin
+    aMarcas := ATicket.MarcasTexto;
+    if (Length(aMarcas) = 2) and aMarcas[0].EsCabecera and
+       (aMarcas[0].Tipo = aMarcas[1].Tipo) and
+       not (aMarcas[0].Tipo in [ttVenta, ttValePromocional]) then
+    begin
+      LeerLineasTicket(AComandos, aLineas, sCorte, bCompleto);
+      if bCompleto and (Length(aLineas) > 0) then
+      begin
+        oModelo := TModeloTicketCajaFastReport.Create(AFormatos, AGrupo,
+          aMarcas[0].Tipo, aLineas);
+        try
+          if not oModelo.Cargar then
+            oModelo.CrearOriginal;
+          if oModelo.FInforme.PrepareReport then
+          begin
+            oSalida := TTicketTermico.Create('');
+            try
+              oSalida.Inicializar;
+              Result := AnexarPaginasFastReport(oModelo.FInforme, oSalida);
+              if Result then
+              begin
+                if sCorte <> '' then
+                  oSalida.SaltarLineas(4);
+                AComandosInforme := oSalida.ObtenerComandos + sCorte;
+              end;
+            finally
+              oSalida.Free;
+            end;
+          end;
+        finally
+          oModelo.Free;
+        end;
+      end;
+    end;
+  end;
+end;
+
+
 function AnexarValePromocionalFastReport(
   const AFormatos: IRepositorioFormatosImpresion; const AGrupo: string;
   ATicket: TTicketTermico; const APagina, ACodigo, AFamilia,
@@ -330,17 +728,20 @@ function AnexarValePromocionalFastReport(
 var
   oVale: TValePromocionalFastReport;
   oAnexo: TTicketTermico;
+  sModelo: string;
 begin
   Result := False;
-  if APagina = '' then
-    Exit;
+  sModelo := APagina;
+  if sModelo = '' then
+    sModelo := cModeloValePromocionalComun;
   oVale := nil;
   oAnexo := nil;
   try
     try
-      oVale := TValePromocionalFastReport.Create(AFormatos, AGrupo, APagina,
+      oVale := TValePromocionalFastReport.Create(AFormatos, AGrupo, sModelo,
         ACodigo, AFamilia, AArticulos, ATitulo, AMensaje);
-      if oVale.Cargar and oVale.FInforme.PrepareReport then
+      oVale.CargarConOriginal;
+      if oVale.FInforme.PrepareReport then
       begin
         oAnexo := TTicketTermico.Create('');
         if AnexarPaginasFastReport(oVale.FInforme, oAnexo) then

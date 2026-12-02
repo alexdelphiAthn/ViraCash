@@ -92,6 +92,7 @@ type
     FProcesandoEnvioEmail: Boolean;
     FUsarClienteImpresion: Boolean;
     FDisenoTicketCaja: Boolean;
+    FOrigenMuestraTicket: TComponent;
     procedure AplicarModoSeleccionado;
     procedure ActualizarDisponibilidadCorreo;
     procedure BloquearAccionesCorreo;
@@ -1035,8 +1036,21 @@ end;
 procedure TfrmPrintFac.PrepararDatosEdicion;
 begin
   if FDisenoTicketCaja then
+  begin
     PrepararConsultaTicket(Assigned(ParametrosCaja) and
-      ParametrosCaja.GetBool(PARAMETRO_IMPRIMIR_LOTES_TICKET, False))
+      ParametrosCaja.GetBool(PARAMETRO_IMPRIMIR_LOTES_TICKET, False));
+    if dmFac.unqryFacPrint.IsEmpty then
+    begin
+      FOrigenMuestraTicket := TComponent.Create(dmFac);
+      try
+        CargarMuestraTicketImpresion(FOrigenMuestraTicket, dmFac,
+          dmFac.fxdsPrintFac, dmFac.fxdstPrintLinFac);
+      except
+        FreeAndNil(FOrigenMuestraTicket);
+        raise;
+      end;
+    end;
+  end
   else
   begin
     AvisarAntesDeConsulta;
@@ -1093,6 +1107,11 @@ procedure TfrmPrintFac.PrepararConsultaFactura(AEsFormatoTicket,
 var
   criterios: TCriteriosInformeFactura;
 begin
+  if Assigned(FOrigenMuestraTicket) then
+  begin
+    FreeAndNil(FOrigenMuestraTicket);
+    dmFac.fxdsPrintFac.DataSource := dmFac.dsFacPrint;
+  end;
   criterios := Default(TCriteriosInformeFactura);
   criterios.FacturaActual := True;
   criterios.EsFormatoTicket := AEsFormatoTicket;

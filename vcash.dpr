@@ -1926,7 +1926,12 @@ begin
           begin
             Result := CrearCorreoTicketsLecturas(
               Principal.ConexionPrincipal).NombreEmpresa(AEmpresa);
-          end), Principal.PerfilesLectura, Principal.ParametrosCaja),
+          end), Principal.PerfilesLectura, Principal.ParametrosCaja,
+        function: IRepositorioFormatosImpresion
+        begin
+          Result := CrearServiciosPersistenciaImpresionUniDAC(
+            Principal.ConexionPrincipal).Formatos;
+        end),
       CrearProveedorPreviewExcelMto);
     if EsModoComandoImprimirFacturas then
     begin

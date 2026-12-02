@@ -23,7 +23,7 @@ unit UniDataTicketFacturaImpresion;
 interface
 
 uses
-  System.Classes, Uni;
+  System.Classes, Uni, frxDBSet;
 
 const
   // El reembolso se enlaza a la rectificativa por documento; su caja
@@ -49,10 +49,13 @@ procedure AsegurarDatosTicketImpresion(ADataModule: TComponent;
 procedure AbrirDatosTicketImpresion(ADataModule: TComponent;
   const ASerie, ANumero: string);
 
+procedure CargarMuestraTicketImpresion(AOwner, AModulo: TComponent;
+  ACabecera, ALineas: TfrxDBDataset);
+
 implementation
 
 uses
-  System.SysUtils, frxDBSet;
+  System.SysUtils, Data.DB, Datasnap.DBClient;
 
 const
   cNombreConsultaTicket = 'unqryTicketPrint';
@@ -146,29 +149,131 @@ begin
     cNombreDatosPagos, 'Pagos Ticket', cSqlPagosTicket);
 end;
 
-procedure AbrirConsulta(ADataModule: TComponent; const sNombre, ASerie,
-  ANumero: string);
+procedure AbrirConsulta(ADataModule: TComponent;
+  const sNombreConsulta, sNombreDatos, ASerie, ANumero: string);
 var
   oComponente: TComponent;
   oConsulta: TUniQuery;
+  oDatos: TfrxDBDataset;
 begin
-  oComponente := ADataModule.FindComponent(sNombre);
-  if not (oComponente is TUniQuery) then
-    Exit;
-  oConsulta := TUniQuery(oComponente);
-  oConsulta.Close;
-  oConsulta.ParamByName('SERIE').AsString := ASerie;
-  oConsulta.ParamByName('NUMERO').AsString := ANumero;
-  oConsulta.Open;
+  oComponente := ADataModule.FindComponent(sNombreConsulta);
+  if oComponente is TUniQuery then
+  begin
+    oConsulta := TUniQuery(oComponente);
+    oConsulta.Close;
+    oConsulta.ParamByName('SERIE').AsString := ASerie;
+    oConsulta.ParamByName('NUMERO').AsString := ANumero;
+    oConsulta.Open;
+    oDatos := TfrxDBDataset(ADataModule.FindComponent(sNombreDatos));
+    if Assigned(oDatos) then
+      oDatos.DataSet := oConsulta;
+  end;
 end;
 
 procedure AbrirDatosTicketImpresion(ADataModule: TComponent;
   const ASerie, ANumero: string);
 begin
-  if ADataModule = nil then
-    Exit;
-  AbrirConsulta(ADataModule, cNombreConsultaTicket, ASerie, ANumero);
-  AbrirConsulta(ADataModule, cNombreConsultaPagos, ASerie, ANumero);
+  if Assigned(ADataModule) then
+  begin
+    AbrirConsulta(ADataModule, cNombreConsultaTicket, cNombreDatosTicket,
+      ASerie, ANumero);
+    AbrirConsulta(ADataModule, cNombreConsultaPagos, cNombreDatosPagos,
+      ASerie, ANumero);
+  end;
+end;
+
+function CrearTablaMuestra(AOwner: TComponent;
+  ADatos: TfrxDBDataset): TClientDataSet;
+var
+  oCampo: TField;
+begin
+  Result := TClientDataSet.Create(AOwner);
+  for oCampo in ADatos.GetDataSet.Fields do
+    Result.FieldDefs.Add(oCampo.FieldName, oCampo.DataType, oCampo.Size);
+  Result.CreateDataSet;
+  Result.LogChanges := False;
+end;
+
+procedure AgregarRegistroMuestra(ADatos: TDataSet;
+  const ACampos: array of string; const AValores: array of Variant);
+var
+  i: Integer;
+begin
+  Assert(Length(ACampos) = Length(AValores));
+  ADatos.Append;
+  for i := 0 to High(ACampos) do
+    ADatos.FieldByName(ACampos[i]).Value := AValores[i];
+  ADatos.Post;
+end;
+
+procedure CargarMuestraTicketImpresion(AOwner, AModulo: TComponent;
+  ACabecera, ALineas: TfrxDBDataset);
+const
+  cCamposLinea: array[0..11] of string = ('SERIE_FAC_FACLIN',
+    'NUMERO_FAC_FACLIN', 'LINEA_FACLIN', 'DESCRIPCION_ARTICULO_FACLIN',
+    'DESCRIPCION_PRINT_FACLIN', 'CODIGO_UNIDAD_FACLIN', 'CANTIDAD_FACLIN',
+    'PRECIO_VENTA_CIVA_ARTICULO_FACLIN', 'PORCENTAJE_DTO_FACLIN',
+    'TOTAL_FACLIN', 'TOTAL_BRUTO_TICKET', 'ESFACTURA_TA_CAJA');
+  cCamposPago: array[0..5] of string = ('NUMERO_LINEA_PAGO',
+    'CODIGO_FP_CFP', 'DESCRIPCION_FORMA_PAGO_CFP', 'IMPORTE_ENTREGADO_PAGO',
+    'IMPORTE_CAMBIO_PAGO', 'IMPORTE_PAGADO_PAGO');
+var
+  oTicket, oPagos: TfrxDBDataset;
+  oCabeceraMuestra, oLineasMuestra, oTicketMuestra, oPagosMuestra: TClientDataSet;
+  dFecha: TDateTime;
+begin
+  oTicket := TfrxDBDataset(AModulo.FindComponent(cNombreDatosTicket));
+  oPagos := TfrxDBDataset(AModulo.FindComponent(cNombreDatosPagos));
+  oCabeceraMuestra := CrearTablaMuestra(AOwner, ACabecera);
+  oLineasMuestra := CrearTablaMuestra(AOwner, ALineas);
+  oTicketMuestra := CrearTablaMuestra(AOwner, oTicket);
+  oPagosMuestra := CrearTablaMuestra(AOwner, oPagos);
+
+  dFecha := EncodeDate(2026, 1, 15);
+  AgregarRegistroMuestra(oCabeceraMuestra, ['SERIE_FAC', 'NUMERO_FAC',
+    'DOCUMENTO_FORMATO', 'FECHA_FAC', 'INSTANTE_ALTA', 'TIPO_FAC',
+    'FASE_FAC', 'ESCONSOLIDADA_FAC', 'ES_TICKET_FACTURA',
+    'RAZON_SOCIAL_EMPRESA_FAC', 'NIF_EMPRESA_FAC', 'DIRECCION1_EMPRESA_FAC',
+    'CODIGO_POSTAL_EMPRESA_FAC', 'POBLACION_EMPRESA_FAC',
+    'TOTAL_LIQUIDO_FAC', 'TOTAL_BASES_FAC', 'TOTAL_IMPUESTOS_FAC',
+    'TOTAL_BASEI_IVAN_FAC', 'PORCENTAJE_IVAN_FAC', 'TOTAL_IVAN_FAC',
+    'TOTAL_BASEI_IVAR_FAC', 'PORCENTAJE_IVAR_FAC', 'TOTAL_IVAR_FAC',
+    'FORMA_PAGO_IMPRESION'],
+    ['DEMO', '000001', 'DEMO/000001', dFecha,
+    dFecha + EncodeTime(10, 30, 0, 0), 'SIMPLIFICADA', 'SIN_VERIFACTU',
+    'S', 'S', 'EMPRESA DEMO', 'B00000000', 'Calle de Ejemplo, 12',
+    '28001', 'Madrid', 29.70, 25.00, 4.70, 20.00, 21, 4.20,
+    5.00, 10, 0.50, 'Tarjeta, efectivo']);
+
+  AgregarRegistroMuestra(oLineasMuestra, cCamposLinea,
+    ['DEMO', '000001', 1, 'Cuaderno A5', 'Cuaderno A5', 'DEMO-01',
+    2, 12.10, 0, 24.20, 24.20, 'N']);
+  AgregarRegistroMuestra(oLineasMuestra, cCamposLinea,
+    ['DEMO', '000001', 2, 'Libro de ejemplo', 'Libro de ejemplo', 'DEMO-02',
+    1, 5.50, 0, 5.50, 5.50, 'N']);
+
+  AgregarRegistroMuestra(oTicketMuestra, ['SERIE_FAC', 'NUMERO_FAC',
+    'NOMBRE_ALM_ALM', 'TELEFONO_ALM', 'VENDEDOR_TICKET', 'ENTREGADO_TICKET',
+    'CAMBIO_TICKET', 'TEXTO_PIE_TICKET_CAJA_1_EMP',
+    'TEXTO_PIE_TICKET_CAJA_2_EMP', 'TEXTO_PIE_TICKET_CAJA_3_EMP'],
+    ['DEMO', '000001', 'Tienda de prueba', '900 000 000', 'Alex (DEMO)',
+    30.00, 0.30, 'Gracias por su compra', 'Conserve su ticket',
+    'Documento de prueba']);
+
+  AgregarRegistroMuestra(oPagosMuestra, cCamposPago,
+    [1, 'TAR', 'Tarjeta', 20.00, 0.00, 20.00]);
+  AgregarRegistroMuestra(oPagosMuestra, cCamposPago,
+    [2, 'EFE', 'Efectivo', 10.00, 0.30, 9.70]);
+
+  oCabeceraMuestra.First;
+  oLineasMuestra.First;
+  oTicketMuestra.First;
+  oPagosMuestra.First;
+
+  ACabecera.DataSet := oCabeceraMuestra;
+  ALineas.DataSet := oLineasMuestra;
+  oTicket.DataSet := oTicketMuestra;
+  oPagos.DataSet := oPagosMuestra;
 end;
 
 end.

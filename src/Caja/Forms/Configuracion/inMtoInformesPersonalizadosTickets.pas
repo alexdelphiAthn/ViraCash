@@ -20,11 +20,24 @@ implementation
 
 uses
   System.Classes, System.Character, System.UITypes, Vcl.Forms, Vcl.StdCtrls,
-  Vcl.Dialogs, cxButtons, cxDropDownEdit, cxTextEdit, inLibFTicket,
+  Vcl.Dialogs, Vcl.ExtCtrls, cxButtons, cxDropDownEdit, cxTextEdit, inLibFTicket,
   inLibCajaParam, inLibRetiradaLotesIntf, inLibTicketImagenFR,
-  inLibMensajesVcl;
+  inLibMensajesVcl, inMtoFrmBase;
 
 type
+  TSelectorInformeTicket = class(TfrmBase)
+  private
+    FTipo: TcxComboBox;
+    FTextos: TPanel;
+    FTitulo, FMensaje: TcxTextEdit;
+    FQuitar, FGuardarTextos: TcxButton;
+    procedure ActualizarOpciones(Sender: TObject);
+  public
+    constructor Create(AOwner: TForm; const AGrupo, ATitulo, AMensaje: string;
+      const APromociones: TArray<TTicketPromocionDiseno>); reintroduce;
+    function Seleccion: Integer;
+  end;
+
   TInformesPersonalizadosTickets = class(TForm)
   private
     FPerfiles: TServiciosPerfilesUsuario;
@@ -33,9 +46,9 @@ type
     FFormatos: IRepositorioFormatosImpresion;
     FDisenarFastReport: TProc;
     FVistaOriginal: TVistaPreviaOriginalTicket;
-    FGrupo, FFastReport, FRetirada, FPromocion: TcxComboBox;
+    FGrupo, FFastReport, FRetirada: TcxComboBox;
     FPromociones: TArray<TTicketPromocionDiseno>;
-    FTitulo, FMensaje: TcxTextEdit;
+    FTituloVale, FMensajeVale: string;
     function Grupo: string;
     function Perfil: string;
     function GrupoGuardado: Boolean;
@@ -45,8 +58,6 @@ type
     procedure CargarOriginales(Sender: TObject);
     procedure EditarTexto(Sender: TObject);
     procedure EditarFastReport(Sender: TObject);
-    procedure EditarValeFastReport(Sender: TObject);
-    procedure QuitarValeFastReport(Sender: TObject);
     procedure ListarFastReport;
     procedure Etiqueta(const ATexto: string; AY: Integer);
     procedure Boton(const ATexto: string; AX, AY, AAncho: Integer;
@@ -64,6 +75,116 @@ type
       reintroduce;
   end;
 
+constructor TSelectorInformeTicket.Create(AOwner: TForm;
+  const AGrupo, ATitulo, AMensaje: string;
+  const APromociones: TArray<TTicketPromocionDiseno>);
+var
+  oEtiqueta: TLabel;
+  oEditar, oCancelar: TcxButton;
+  eTipo: TTipoTicketTexto;
+  rPromocion: TTicketPromocionDiseno;
+
+  function CampoTexto(const ARotulo, AValor: string; AY: Integer): TcxTextEdit;
+  var
+    oRotulo: TLabel;
+  begin
+    oRotulo := TLabel.Create(FTextos);
+    oRotulo.Parent := FTextos;
+    oRotulo.SetBounds(0, ScaleValue(AY + 5), 0, 0);
+    oRotulo.Caption := ARotulo;
+    Result := TcxTextEdit.Create(FTextos);
+    Result.Parent := FTextos;
+    Result.SetBounds(ScaleValue(160), ScaleValue(AY), ScaleValue(408),
+      ScaleValue(27));
+    Result.Properties.MaxLength := 200;
+    Result.Text := AValor;
+    oRotulo.FocusControl := Result;
+  end;
+
+  function BotonSelector(const ATexto: string; AX, AAncho: Integer;
+    AResultado: TModalResult): TcxButton;
+  begin
+    Result := TcxButton.Create(Self);
+    Result.Parent := Self;
+    Result.SetBounds(ScaleValue(AX), ScaleValue(85), ScaleValue(AAncho),
+      ScaleValue(30));
+    Result.Anchors := [akLeft, akBottom];
+    Result.Caption := ATexto;
+    Result.ModalResult := AResultado;
+  end;
+
+begin
+  inherited CreateNew(AOwner);
+  AsignarRegistroLog(nil);
+  Caption := 'Seleccionar ticket para FastReport · ' + AGrupo;
+  BorderStyle := bsDialog;
+  Position := poOwnerFormCenter;
+  PopupMode := pmExplicit;
+  PopupParent := AOwner;
+  ClientWidth := ScaleValue(600);
+  ClientHeight := ScaleValue(132);
+
+  oEtiqueta := TLabel.Create(Self);
+  oEtiqueta.Parent := Self;
+  oEtiqueta.SetBounds(ScaleValue(16), ScaleValue(16), 0, 0);
+  oEtiqueta.Caption := 'Tipo de ticket';
+
+  FTipo := TcxComboBox.Create(Self);
+  FTipo.Parent := Self;
+  FTipo.SetBounds(ScaleValue(16), ScaleValue(40), ScaleValue(568),
+    ScaleValue(27));
+  FTipo.Properties.DropDownListStyle := lsFixedList;
+  FTipo.Properties.DropDownRows := 12;
+  oEtiqueta.FocusControl := FTipo;
+  for eTipo := Succ(Low(TTipoTicketTexto)) to High(TTipoTicketTexto) do
+    if eTipo = ttValePromocional then
+      FTipo.Properties.Items.Add('Vale promocional · Modelo general')
+    else
+      FTipo.Properties.Items.Add(NombreTicketTexto(eTipo));
+  for rPromocion in APromociones do
+    FTipo.Properties.Items.Add('Vale promocional · ' + rPromocion.Codigo +
+      ' · ' + rPromocion.Nombre);
+
+  FTextos := TPanel.Create(Self);
+  FTextos.Parent := Self;
+  FTextos.BevelOuter := bvNone;
+  FTextos.SetBounds(ScaleValue(16), ScaleValue(79), ScaleValue(568),
+    ScaleValue(72));
+  FTitulo := CampoTexto('Título del vale', ATitulo, 0);
+  FMensaje := CampoTexto('Mensaje adicional', AMensaje, 35);
+
+  FQuitar := BotonSelector('Quitar diseño', 16, 112, mrRetry);
+  FGuardarTextos := BotonSelector('Guardar textos', 136, 120, mrYes);
+  oEditar := BotonSelector('Editar diseño', 344, 116, mrOk);
+  oEditar.Default := True;
+  oCancelar := BotonSelector('Cancelar', 468, 116, mrCancel);
+  oCancelar.Cancel := True;
+
+  FTipo.Properties.OnChange := ActualizarOpciones;
+  FTipo.ItemIndex := Ord(ttVenta) - 1;
+  ActualizarOpciones(nil);
+  ActiveControl := FTipo;
+end;
+
+function TSelectorInformeTicket.Seleccion: Integer;
+begin
+  Result := FTipo.ItemIndex;
+end;
+
+procedure TSelectorInformeTicket.ActualizarOpciones(Sender: TObject);
+var
+  bModeloGeneral: Boolean;
+begin
+  bModeloGeneral := Seleccion = Ord(ttValePromocional) - 1;
+  FTextos.Visible := bModeloGeneral;
+  FGuardarTextos.Visible := bModeloGeneral;
+  FQuitar.Visible := Seleccion >= Ord(ttValePromocional) - 1;
+  if bModeloGeneral then
+    ClientHeight := ScaleValue(204)
+  else
+    ClientHeight := ScaleValue(132);
+end;
+
 constructor TInformesPersonalizadosTickets.Create(AOwner: TWinControl;
   const APerfiles: TServiciosPerfilesUsuario;
   const ARepositorio: IRepositorioAppParam;
@@ -75,7 +196,6 @@ constructor TInformesPersonalizadosTickets.Create(AOwner: TWinControl;
 var
   oCatalogo: TProfileDicc;
   sNombre: string;
-  rPromo: TTicketPromocionDiseno;
 begin
   inherited CreateNew(AOwner);
   FPerfiles := APerfiles;
@@ -89,7 +209,7 @@ begin
   Position := poOwnerFormCenter;
   BorderStyle := bsDialog;
   ClientWidth := ScaleValue(690);
-  ClientHeight := ScaleValue(407);
+  ClientHeight := ScaleValue(220);
 
   Etiqueta('Grupo de edición', 23);
   FGrupo := TcxComboBox.Create(Self);
@@ -112,37 +232,11 @@ begin
     ScaleValue(27));
   FRetirada.Properties.DropDownListStyle := lsFixedList;
   FRetirada.Properties.Items.AddStrings(['', 'TEXTO42', 'TEXTO32']);
-  Etiqueta('Título del vale promocional', 143);
-  FTitulo := TcxTextEdit.Create(Self);
-  FTitulo.Parent := Self;
-  FTitulo.SetBounds(ScaleValue(235), ScaleValue(138), ScaleValue(432),
-    ScaleValue(27));
-  FTitulo.Properties.MaxLength := 200;
-  Etiqueta('Mensaje adicional del vale', 183);
-  FMensaje := TcxTextEdit.Create(Self);
-  FMensaje.Parent := Self;
-  FMensaje.SetBounds(ScaleValue(235), ScaleValue(178), ScaleValue(432),
-    ScaleValue(27));
-  FMensaje.Properties.MaxLength := 200;
-  Etiqueta('Elige o crea un grupo. Los ajustes vacíos conservan el valor ' +
-    'anterior.', 221);
-  Boton('Guardar grupo', 16, 252, 145, GuardarGrupo);
-  Boton('Cargar formatos por defecto', 169, 252, 205, CargarOriginales);
-  Boton('Editar plantillas de texto', 16, 289, 170, EditarTexto);
-  Boton('Diseñar en FastReport', 194, 289, 174, EditarFastReport);
-  Etiqueta('Vale de promoción (FastReport)', 331);
-  FPromocion := TcxComboBox.Create(Self);
-  FPromocion.Parent := Self;
-  FPromocion.SetBounds(ScaleValue(235), ScaleValue(326), ScaleValue(432),
-    ScaleValue(27));
-  FPromocion.Properties.DropDownListStyle := lsFixedList;
-  for rPromo in FPromociones do
-    FPromocion.Properties.Items.Add(rPromo.Codigo + ' · ' + rPromo.Nombre);
-  if Length(FPromociones) > 0 then
-    FPromocion.ItemIndex := 0;
-  Boton('Diseñar vale', 235, 364, 132, EditarValeFastReport);
-  Boton('Quitar diseño del vale', 375, 364, 174, QuitarValeFastReport);
-  Boton('Cerrar', 557, 364, 110, nil, True);
+  Boton('Guardar grupo', 16, 145, 145, GuardarGrupo);
+  Boton('Cargar originales de texto', 169, 145, 205, CargarOriginales);
+  Boton('Editar plantillas de texto', 16, 182, 170, EditarTexto);
+  Boton('Diseñar en FastReport', 194, 182, 174, EditarFastReport);
+  Boton('Cerrar', 557, 182, 110, nil, True);
 
   FGrupo.Properties.Items.Add(cGrupoEdicionTicketActual);
   oCatalogo := nil;
@@ -209,7 +303,7 @@ var
       Result := rValor.sValue;
   end;
 begin
-  if Assigned(FMensaje) then
+  if Assigned(FRetirada) then
   begin
     oPerfil := nil;
     try
@@ -219,8 +313,8 @@ begin
         Valor(cParametroFormatoTicket));
       FRetirada.ItemIndex := FRetirada.Properties.Items.IndexOf(
         Valor(PARAMETRO_FORMATO_RETIRADA_LOTES));
-      FTitulo.Text := Valor(cParametroTituloValePromocional);
-      FMensaje.Text := Valor(cParametroMensajeValePromocional);
+      FTituloVale := Valor(cParametroTituloValePromocional);
+      FMensajeVale := Valor(cParametroMensajeValePromocional);
     finally
       oPerfil.Free;
     end;
@@ -257,8 +351,6 @@ begin
     end;
     GrabarAjuste(cParametroFormatoTicket, FFastReport.Text);
     GrabarAjuste(PARAMETRO_FORMATO_RETIRADA_LOTES, FRetirada.Text);
-    GrabarAjuste(cParametroTituloValePromocional, FTitulo.Text);
-    GrabarAjuste(cParametroMensajeValePromocional, FMensaje.Text);
     ShowMessage_fza('Grupo guardado.');
   end
   else
@@ -299,30 +391,65 @@ begin
 end;
 
 procedure TInformesPersonalizadosTickets.EditarFastReport(Sender: TObject);
+var
+  oSelector: TSelectorInformeTicket;
+  iSeleccion: Integer;
+  eTipo: TTipoTicketTexto;
+  rVale: TTicketPromocionDiseno;
+  iAccion: TModalResult;
 begin
-  if Assigned(FDisenarFastReport) then
+  oSelector := TSelectorInformeTicket.Create(Self, Grupo, FTituloVale,
+    FMensajeVale, FPromociones);
+  try
+    iAccion := oSelector.ShowModal;
+    iSeleccion := oSelector.Seleccion;
+    if (iAccion = mrYes) and EditarGrupoGuardado then
+    begin
+      GrabarAjuste(cParametroTituloValePromocional, oSelector.FTitulo.Text);
+      GrabarAjuste(cParametroMensajeValePromocional, oSelector.FMensaje.Text);
+      FTituloVale := oSelector.FTitulo.Text;
+      FMensajeVale := oSelector.FMensaje.Text;
+      ShowMessage_fza('Textos del vale guardados.');
+    end;
+  finally
+    oSelector.Free;
+  end;
+
+  if (iAccion = mrOk) and (iSeleccion = Ord(ttVenta) - 1) and
+     Assigned(FDisenarFastReport) then
   begin
     FDisenarFastReport();
     ListarFastReport;
+  end
+  else if (iAccion in [mrOk, mrRetry]) and
+     (iSeleccion > Ord(ttVenta) - 1) and EditarGrupoGuardado then
+  begin
+    if iSeleccion >= Ord(ttValePromocional) - 1 then
+    begin
+      if iSeleccion >= Ord(High(TTipoTicketTexto)) then
+        rVale := FPromociones[iSeleccion - Ord(High(TTipoTicketTexto))]
+      else
+      begin
+        rVale := Default(TTicketPromocionDiseno);
+        rVale.Id := cModeloValePromocionalComun;
+        rVale.Nombre := NombreTicketTexto(ttValePromocional);
+      end;
+      if iAccion = mrOk then
+        DisenarValePromocionalFastReport(FFormatos, Grupo, rVale, FTituloVale,
+          FMensajeVale)
+      else if MessageDlg_fza('¿Quitar el diseño FastReport de este vale ' +
+        'para el grupo seleccionado?', mtConfirmation, [mbYes, mbNo],
+        0) = mrYes then
+        FFormatos.Eliminar(ContextoValePromocionalFastReport(Grupo).Informe,
+          rVale.Id);
+    end
+    else if iAccion = mrOk then
+    begin
+      eTipo := TTipoTicketTexto(iSeleccion + 1);
+      DisenarModeloTicketFastReport(FFormatos, Grupo, eTipo,
+        CapturarOriginalTicket(FVistaOriginal, eTipo));
+    end;
   end;
-end;
-
-procedure TInformesPersonalizadosTickets.EditarValeFastReport(Sender: TObject);
-begin
-  if (FPromocion.ItemIndex >= 0) and EditarGrupoGuardado then
-    DisenarValePromocionalFastReport(FFormatos, Grupo,
-      FPromociones[FPromocion.ItemIndex], FTitulo.Text, FMensaje.Text)
-  else if FPromocion.ItemIndex < 0 then
-    ShowMessage_fza('Guarda una promoción con código de ticket en Consultoría.');
-end;
-
-procedure TInformesPersonalizadosTickets.QuitarValeFastReport(Sender: TObject);
-begin
-  if (FPromocion.ItemIndex >= 0) and EditarGrupoGuardado and
-     (MessageDlg_fza('¿Quitar el diseño FastReport para este vale y grupo?',
-       mtConfirmation, [mbYes, mbNo], 0) = mrYes) then
-    FFormatos.Eliminar(ContextoValePromocionalFastReport(Grupo).Informe,
-      FPromociones[FPromocion.ItemIndex].Id);
 end;
 
 procedure TInformesPersonalizadosTickets.Etiqueta(const ATexto: string;

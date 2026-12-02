@@ -41,6 +41,9 @@ function PerfilGrupoTicket(const AGrupo: string): string;
 function MotorTicketHeredado(const ATipo, AImpresora, AFormato: string): string;
 function PlantillaTicketTextoOriginal(ATipo: TTipoTicketTexto): string;
 function NombreTicketTexto(ATipo: TTipoTicketTexto): string;
+function LineasDetalleMuestraTicket(ATipo: TTipoTicketTexto): TArray<string>;
+function ComandosMuestraTicketTexto(ATipo: TTipoTicketTexto;
+  const APaginaPromocion: string; const ADiseno: TDisenoTicketTexto): string;
 function ClaveTicketTexto(ATipo: TTipoTicketTexto;
   const APaginaPromocion: string = ''): string;
 function CompilarPlantillaTicketTexto(const ATexto: string;
@@ -84,6 +87,175 @@ const
     'Recepción de reparación', 'Envío al fabricante', 'Entrega de reparación',
     'Albarán de reparación', 'Retirada de lotes', 'Hoja de reparaciones',
     'Vale de saldo', 'Vale promocional');
+
+function LineasDetalleMuestraTicket(ATipo: TTipoTicketTexto): TArray<string>;
+const
+  cSeparador = '------------------------------------------';
+begin
+  case ATipo of
+    ttVenta:
+      Result := ['Artículo                  Cant.    Importe',
+        'DEMO-01                       2     24,20 €',
+        'DEMO-02                       1      5,50 €',
+        'TOTAL                               29,70 €',
+        'IVA incluido                         4,70 €',
+        'Tarjeta                             20,00 €',
+        'Efectivo                             9,70 €'];
+    ttDevolucion:
+      Result := ['Ticket original: DEMO/000042', cSeparador,
+        'Artículo                  Cant.    Importe',
+        'ART-001                      -1    -30,00 €',
+        'TOTAL A DEVOLVER                   30,00 €',
+        'Forma de pago: Efectivo'];
+    ttRegalo:
+      Result := ['Ticket de origen: DEMO/000042', cSeparador,
+        'Artículo                         Cantidad',
+        'ART-001 · Artículo DEMO               1 ud'];
+    ttEntradaCaja, ttGastoCaja, ttRetiradaCaja:
+      Result := ['Concepto: movimiento de efectivo', 'Empleado: DEMO',
+        cSeparador, 'Importe                            50,00 €',
+        'Forma de pago: Efectivo'];
+    ttSolicitud, ttReposicion, ttTraspaso, ttPerdidaTransito:
+      Result := ['Almacén origen: Principal', 'Almacén destino: Tienda 2',
+        cSeparador, 'Artículo                         Cantidad',
+        'ART-001                                 2',
+        'ART-002                                 3',
+        'TOTAL UNIDADES                          5'];
+    ttArqueo, ttRecuento, ttTiraCaja:
+      Result := ['Desde 09:00 hasta 20:00', 'Empleado: DEMO', cSeparador,
+        'Efectivo                          120,00 €',
+        'Tarjeta                            80,00 €',
+        'TOTAL                             200,00 €'];
+    ttDeposito, ttCopiaPrenda:
+      Result := ['Cliente: CLIENTE DEMO', 'Artículo: ART-001',
+        cSeparador, 'Importe a cuenta                   20,00 €',
+        'Pendiente                          30,00 €'];
+    ttRecordatorio:
+      Result := ['Cliente: CLIENTE DEMO', cSeparador,
+        'Artículo reservado: ART-001', 'Fecha prevista de recogida: 15/01'];
+    ttGarantia:
+      Result := ['Cliente: CLIENTE DEMO', cSeparador,
+        'Artículo: ART-001', 'Documento de compra: DEMO/000042'];
+    ttRecepcionReparacion, ttEnvioReparacion, ttEntregaReparacion,
+    ttAlbaranReparacion, ttHojaReparacion:
+      Result := ['Reparación: REP-000123', 'Cliente: CLIENTE DEMO',
+        cSeparador, 'Artículo: ART-001', 'Descripción: Ajuste de cierre'];
+    ttRetiradaLotes:
+      Result := ['Motivo: retirada de mercancía', cSeparador,
+        'Artículo                 Lote      Unidades',
+        'ART-001                  L001             2',
+        'Caducidad: 31/01/2027'];
+    ttValeSaldo:
+      Result := ['Código del vale: DEMO-000123', cSeparador,
+        'Saldo disponible                   15,00 €'];
+  else
+    Result := ['Código del vale: DEMO-000123', cSeparador,
+      'Canjeable por 1 unidad de CALZADO'];
+  end;
+end;
+
+function ComandosMuestraTicketTexto(ATipo: TTipoTicketTexto;
+  const APaginaPromocion: string; const ADiseno: TDisenoTicketTexto): string;
+var
+  oTicket: TTicketTermico;
+  iInicio: Integer;
+  sLinea: string;
+
+  procedure ArticuloVenta(const ACodigo, ADescripcion, ACantidad, AImporte,
+    ANeto, APrecio: string);
+  begin
+    iInicio := oTicket.PosicionTexto;
+    oTicket.EscribirLinea(ADescripcion);
+    if ATipo = ttRegalo then
+    begin
+      oTicket.TextoColumnas(ACodigo, ACantidad);
+      oTicket.RegistrarArticulo(iInicio, ACodigo, ADescripcion, ACantidad,
+        '', '', '');
+    end
+    else
+    begin
+      oTicket.TextoColumnas(ACodigo + ' x ' + ACantidad, AImporte);
+      oTicket.RegistrarArticulo(iInicio, ACodigo, ADescripcion, ACantidad,
+        AImporte, ANeto, APrecio);
+    end;
+  end;
+
+begin
+  oTicket := TTicketTermico.Create('DEBUG', nil, ATipo);
+  try
+    oTicket.Inicializar;
+    oTicket.MarcarSeccion(svCabecera);
+    oTicket.Alinear(alCentro);
+    oTicket.Negrita(True);
+    oTicket.EscribirLinea('EMPRESA DEMO');
+    oTicket.EscribirLinea(NombreTicketTexto(ATipo));
+    oTicket.Negrita(False);
+    oTicket.Alinear(alIzquierda);
+    oTicket.EscribirLinea('Sucursal DEMO · Caja 01');
+    oTicket.EscribirLinea('Documento DEMO-000123');
+    oTicket.LineaSeparadora;
+    oTicket.MarcarSeccion(svArticulos);
+    case ATipo of
+      ttValePromocional:
+        oTicket.EscribirValePromocional(
+          'DEMO23456789ABCDEF0123456789ABCD', 'CALZADO', '',
+          APaginaPromocion);
+      ttVenta, ttDevolucion, ttRegalo:
+        begin
+          oTicket.EscribirLinea('Artículo                         Cantidad');
+          oTicket.MarcarFinCabeceraArticulos;
+          if ATipo = ttDevolucion then
+            ArticuloVenta('DEMO-01', 'Cuaderno A5', '-2 ud', '-24,20 €',
+              '-20,00 €', '12,10 €')
+          else
+          begin
+            ArticuloVenta('DEMO-01', 'Cuaderno A5', '2 ud', '24,20 €',
+              '20,00 €', '12,10 €');
+            ArticuloVenta('DEMO-02', 'Libro de ejemplo', '1 ud', '5,50 €',
+              '5,00 €', '5,50 €');
+          end;
+          oTicket.MarcarSeccion(svCobro);
+          if ATipo = ttVenta then
+          begin
+            oTicket.TextoColumnas('Total', '29,70 €');
+            oTicket.TextoColumnas('Tarjeta', '20,00 €');
+            oTicket.TextoColumnas('Efectivo', '9,70 €');
+          end
+          else if ATipo = ttDevolucion then
+            oTicket.TextoColumnas('Devuelto en efectivo', '24,20 €');
+          oTicket.MarcarSeccion(svVales);
+          oTicket.MarcarSeccion(svImpuestos);
+          if ATipo = ttVenta then
+            oTicket.TextoColumnas('IVA incluido', '4,70 €')
+          else if ATipo = ttDevolucion then
+            oTicket.TextoColumnas('IVA de la devolución', '-4,20 €');
+          oTicket.MarcarSeccion(svPie);
+          oTicket.EscribirLinea('Gracias por su visita');
+          oTicket.MarcarFinPieTexto;
+        end;
+      ttSolicitud, ttReposicion, ttTraspaso, ttPerdidaTransito:
+        begin
+          oTicket.EscribirLinea('Almacén origen: Principal');
+          oTicket.EscribirLinea('Almacén destino: Tienda 2');
+          oTicket.EscribirLinea('Artículo                         Cantidad');
+          oTicket.MarcarFinCabeceraArticulos;
+          iInicio := oTicket.PosicionTexto;
+          oTicket.TextoColumnas('DEMO-01 · Cuaderno A5', '2 ud');
+          oTicket.RegistrarArticulo(iInicio, 'DEMO-01',
+            'Cuaderno A5', '2 ud', '', '', '', '10', '5');
+        end;
+    else
+      for sLinea in LineasDetalleMuestraTicket(ATipo) do
+        oTicket.EscribirLinea(sLinea);
+    end;
+    oTicket.MarcarSeccion(svFin);
+    oTicket.AvanzarYCortarPapel(4);
+    Result := RenderizarDisenoTicketTexto(oTicket,
+      oTicket.ObtenerComandos, ADiseno);
+  finally
+    oTicket.Free;
+  end;
+end;
 
 function PerfilGrupoTicket(const AGrupo: string): string;
 begin
