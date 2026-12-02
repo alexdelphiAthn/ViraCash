@@ -73,6 +73,7 @@ type
     FParametros: TStrings;
     FClave: Variant;
     FEnFicha, FEditor, FCambioPublicado, FRegenerar: Boolean;
+    FProyectoEliminado: Boolean;
     FUltimoGuardado, FGrupo: string;
     FElementos: TArray<TPaginaExtension>;
     FIndice, FVersionProyecto: Integer;
@@ -107,6 +108,7 @@ type
     procedure Datos(Sender: TObject);
     procedure Guardar(Sender: TObject);
     procedure CambiarEstado(Sender: TObject);
+    procedure EliminarPublicacion(Sender: TObject);
     procedure RecogerCodigo;
     procedure ValidarProyecto(var P: TPaginaExtension);
     procedure AbrirMotor(Editar: Boolean);
@@ -1049,7 +1051,8 @@ var
 begin
   if Length(FElementos) = 0 then
   begin
-    ShowMessage_fza(TextoConsultoria('El proyecto todavía no tiene elementos. Use Proyecto > Añadir elemento.'));
+    ShowMessage_fza(TextoConsultoria('El proyecto todavía no tiene elementos. ' +
+      'Use Proyecto > Elementos > Añadir elemento.'));
     Exit;
   end;
   FElementos[FIndice] := FPagina;
@@ -1216,6 +1219,60 @@ begin
   end;
 end;
 
+procedure TConsultoriaTMS.EliminarPublicacion(Sender: TObject);
+var
+  aElegidos: TArray<TPaginaExtension>;
+  bProyecto, bSinCambios: Boolean;
+  sObjetivo: string;
+begin
+  if Length(FElementos) > 0 then
+  begin
+    bProyecto := (TMenuItem(Sender).Tag <> 0) or (Length(FElementos) = 1);
+    FElementos[FIndice] := FPagina;
+    if bProyecto then
+    begin
+      aElegidos := Copy(FElementos);
+      sObjetivo := Format(TextoConsultoria('el proyecto «%s» completo'),
+        [FGrupo]);
+    end
+    else
+    begin
+      aElegidos := [FPagina];
+      sObjetivo := Format(TextoConsultoria('el elemento «%s»'),
+        [FPagina.Nombre]);
+    end;
+    if MessageDlg_fza(Format(TextoConsultoria(
+      '¿Eliminar definitivamente %s?'), [sObjetivo]) + sLineBreak +
+      TextoConsultoria('Se retirará del menú y se borrará su diseño. ' +
+        'Las tablas y sus registros se conservarán.'),
+      mtConfirmation, [mbYes, mbNo], 0) = mrYes then
+    begin
+      if not bProyecto then
+        RecogerCodigo;
+      bSinCambios := EstadoEdicion = FUltimoGuardado;
+      FRepo.Eliminar(FGrupo, FVersionProyecto, aElegidos, bProyecto);
+      FCambioPublicado := True;
+      if bProyecto then
+      begin
+        FProyectoEliminado := True;
+        PostMessage(FVentanaEditor.Handle, WM_CLOSE, 0, 0);
+      end
+      else
+      begin
+        System.Delete(FElementos, FIndice, 1);
+        FIndice := Min(FIndice, High(FElementos));
+        FPagina := FElementos[FIndice];
+        FPagina.Proyecto := FProyecto.Archivos.ToJSON;
+        ActivarEntrada(FProyecto, FPagina);
+        FProyecto.IDE.ActiveFile := FProyecto.IDE.MainUnit;
+        if bSinCambios then
+          FUltimoGuardado := EstadoEdicion;
+        ActualizarTitulo;
+      end;
+    end;
+  end;
+end;
+
 function TConsultoriaTMS.QuitarAccionSeleccionada: Boolean;
 var
   oDisenador: TIDEFormDesigner;
@@ -1254,17 +1311,18 @@ procedure TConsultoriaTMS.CrearMenu(Sender: TObject);
 var
   Editor: TIDEEditorForm;
   oEventos: TApplicationEvents;
-  procedure Agregar(Padre: TMenuItem; const Texto: string;
-    Evento: TNotifyEvent; Tag: Integer = 0);
-  var
-    Item: TMenuItem;
+  oElementos, oDiseno, oPublicacion, oPromociones, oAdministracion: TMenuItem;
+
+  function Agregar(APadre: TMenuItem; const ATexto: string;
+    AEvento: TNotifyEvent = nil; ATag: Integer = 0): TMenuItem;
   begin
-    Item := TMenuItem.Create(Editor);
-    Item.Caption := TextoConsultoria(Texto);
-    Item.Tag := Tag;
-    Item.OnClick := Evento;
-    Padre.Add(Item);
+    Result := TMenuItem.Create(Editor);
+    Result.Caption := TextoConsultoria(ATexto);
+    Result.Tag := ATag;
+    Result.OnClick := AEvento;
+    APadre.Add(Result);
   end;
+
 begin
   Editor := Sender as TIDEEditorForm;
   FVentanaEditor := Editor;
@@ -1276,22 +1334,38 @@ begin
     then
     FEliminarOriginal := TAction(Editor.Delete1.Action).OnExecute;
   Editor.Delete1.OnClick := EliminarDelDiseno;
-  Agregar(Editor.File1,'Guardar borrador en la base',Guardar);
-  Agregar(Editor.Project1,'Elementos del proyecto…',Elementos);
-  Agregar(Editor.Project1,'Añadir elemento…',NuevoElemento);
-  Agregar(Editor.Project1,'Datos y publicación…',Datos);
-  Agregar(Editor.Project1,'Editor de idiomas…',IdiomasProyecto);
-  Agregar(Editor.Project1,'Guardar borrador',Guardar);
-  Agregar(Editor.Project1,'Publicar elemento…',CambiarEstado,1);
-  Agregar(Editor.Project1,'Despublicar elemento…',CambiarEstado,0);
-  Agregar(Editor.Project1,'Publicar proyecto completo…',CambiarEstado,3);
-  Agregar(Editor.Project1,'Despublicar proyecto completo…',CambiarEstado,2);
-  Agregar(Editor.Project1,'Generar campos en la ficha',GenerarCampos);
-  Agregar(Editor.Project1,'Diseñar pantalla…',DisenarPantalla);
-  Agregar(Editor.Project1, 'Ayuda de programación…', AyudaProgramacion);
-  Agregar(Editor.Project1,'Programar promoción del TPV…',ProgramarPromocion);
-  Agregar(Editor.Project1, 'Asignar artículos a la promoción…',
+  Agregar(Editor.File1, 'Guardar borrador en la base', Guardar);
+  Editor.Project1.Remove(Editor.SelectMainUnit1);
+
+  Agregar(Editor.Project1, 'Guardar borrador', Guardar);
+  Agregar(Editor.Project1, 'Datos y publicación…', Datos);
+
+  oElementos := Agregar(Editor.Project1, 'Elementos');
+  Agregar(oElementos, 'Elementos del proyecto…', Elementos);
+  Agregar(oElementos, 'Añadir elemento…', NuevoElemento);
+
+  oDiseno := Agregar(Editor.Project1, 'Diseño');
+  Agregar(oDiseno, 'Diseñar pantalla…', DisenarPantalla);
+  Agregar(oDiseno, 'Generar campos en la ficha', GenerarCampos);
+  Agregar(oDiseno, 'Editor de idiomas…', IdiomasProyecto);
+  oDiseno.Add(Editor.SelectMainUnit1);
+
+  oPublicacion := Agregar(Editor.Project1, 'Publicación');
+  Agregar(oPublicacion, 'Publicar elemento…', CambiarEstado, 1);
+  Agregar(oPublicacion, 'Despublicar elemento…', CambiarEstado, 0);
+  Agregar(oPublicacion, 'Publicar proyecto completo…', CambiarEstado, 3);
+  Agregar(oPublicacion, 'Despublicar proyecto completo…', CambiarEstado, 2);
+
+  oPromociones := Agregar(Editor.Project1, 'Promociones');
+  Agregar(oPromociones, 'Programar promoción del TPV…', ProgramarPromocion);
+  Agregar(oPromociones, 'Asignar artículos a la promoción…',
     AsignarArticulosPromocion);
+
+  oAdministracion := Agregar(Editor.Project1, 'Administración');
+  Agregar(oAdministracion, 'Eliminar elemento…', EliminarPublicacion, 0);
+  Agregar(oAdministracion, 'Eliminar proyecto completo…', EliminarPublicacion, 1);
+
+  Agregar(Editor.Project1, 'Ayuda de programación…', AyudaProgramacion);
 end;
 
 procedure TConsultoriaTMS.AyudaProgramacion(Sender: TObject);
@@ -1720,7 +1794,8 @@ begin
           Reabrir := True;
         end
         else
-        if (Sesion.EstadoEdicion <> Sesion.FUltimoGuardado) and
+        if not Sesion.FProyectoEliminado and
+          (Sesion.EstadoEdicion <> Sesion.FUltimoGuardado) and
           (MessageDlg_fza(TextoConsultoria('¿Guardar los cambios como borrador en la base?'),
             mtConfirmation,[mbYes,mbNo],0) = mrYes) then
           try

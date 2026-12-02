@@ -786,7 +786,7 @@
     (Original: 'Constants'; Espanol: 'Constantes'; Catalan: 'Constants'; Ingles: 'Constants'; Chino: '常量'),
     (Original: 'Variables'; Espanol: 'Variables'; Catalan: 'Variables'; Ingles: 'Variables'; Chino: '变量')
   );
-  TextosConsultoria: array[0..501] of TTextoIdioma = (
+  TextosConsultoria: array[0..504] of TTextoIdioma = (
     (Original: 'Restaure el control obligatorio «%s» en Pantalla.';
      Espanol: 'Restaure el control obligatorio «%s» en Pantalla.';
      Catalan: 'Restaureu el control obligatori «%s» a Pantalla.';
@@ -1194,6 +1194,12 @@
     (Original: 'Guardar borrador en la base'; Espanol: 'Guardar borrador en la base';
      Catalan: 'Desa l’esborrany a la base'; Ingles: 'Save draft to database';
      Chino: '将草稿保存到数据库'),
+    (Original: 'Elementos'; Espanol: 'Elementos';
+     Catalan: 'Elements'; Ingles: 'Items'; Chino: '项目元素'),
+    (Original: 'Promociones'; Espanol: 'Promociones';
+     Catalan: 'Promocions'; Ingles: 'Promotions'; Chino: '促销'),
+    (Original: 'Administración'; Espanol: 'Administración';
+     Catalan: 'Administració'; Ingles: 'Administration'; Chino: '管理'),
     (Original: 'Elementos del proyecto…'; Espanol: 'Elementos del proyecto…';
      Catalan: 'Elements del projecte…'; Ingles: 'Project items…';
      Chino: '项目项…'),
@@ -1290,9 +1296,9 @@
     (Original: 'Nombre del elemento %d (%s)'; Espanol: 'Nombre del elemento %d (%s)';
      Catalan: 'Nom de l’element %d (%s)'; Ingles: 'Name of item %d (%s)';
      Chino: '项目项 %d（%s）的名称'),
-    (Original: 'El proyecto todavía no tiene elementos. Use Proyecto > Añadir elemento.'; Espanol: 'El proyecto todavía no tiene elementos. Use Proyecto > Añadir elemento.';
-     Catalan: 'El projecte encara no té elements. Utilitzeu Projecte > Afegeix un element.'; Ingles: 'The project has no items yet. Choose Project > Add item.';
-     Chino: '项目中尚无项目项。请选择“项目 > 添加项目项”。'),
+    (Original: 'El proyecto todavía no tiene elementos. Use Proyecto > Elementos > Añadir elemento.'; Espanol: 'El proyecto todavía no tiene elementos. Use Proyecto > Elementos > Añadir elemento.';
+     Catalan: 'El projecte encara no té elements. Utilitzeu Projecte > Elements > Afegeix un element.'; Ingles: 'The project has no items yet. Choose Project > Items > Add item.';
+     Chino: '项目中尚无项目项。请选择“项目 > 项目元素 > 添加项目项”。'),
     (Original: 'Indique el nombre del proyecto en Datos y publicación.'; Espanol: 'Indique el nombre del proyecto en Datos y publicación.';
      Catalan: 'Indiqueu el nom del projecte a Dades i publicació.'; Ingles: 'Enter a project name under Data and publishing.';
      Chino: '请在“数据与发布”中填写项目名称。'),

@@ -58,6 +58,7 @@ type
     function EsMantenimientoCompleto: Boolean;
     function EsPromocionTpv: Boolean;
     function ClavePermiso: string;
+    function TieneConfiguracionMenu: Boolean;
     function TienePantallaPropia: Boolean;
     function RotuloPantalla: string;
     function LlamadaPantalla: string;
@@ -102,6 +103,8 @@ type
     procedure GuardarBorrador(var Pagina: TPaginaExtension);
     procedure CambiarPublicacion(var Paginas: TArray<TPaginaExtension>;
       Activar: Boolean);
+    procedure Eliminar(const ANombreProyecto: string; AVersionProyecto: Integer;
+      const AElementos: TArray<TPaginaExtension>; ABorrarProyecto: Boolean);
     procedure Origenes(const ATipo: string; ALista: TStrings;
       const ANombre: string = '');
     procedure Columnas(const ATipo, AOrigen: string; ALista: TStrings);
@@ -165,6 +168,11 @@ begin
 end;
 
 function TPaginaExtension.TienePantallaPropia: Boolean;
+begin
+  Result := EsMantenimientoCompleto and TieneConfiguracionMenu;
+end;
+
+function TPaginaExtension.TieneConfiguracionMenu: Boolean;
 begin
   Result := (TituloPantalla <> '') or (AtajoPantalla <> 0) or
     (MenuPadre <> '') or (MenuNuevo <> '') or (IconoPantalla <> '') or
@@ -313,7 +321,7 @@ begin
       J.AddPair('emitirValePromocion', True);
     if UnidadPantalla <> '' then
       J.AddPair('unidadPantalla', UnidadPantalla);
-    if TienePantallaPropia then
+    if TieneConfiguracionMenu then
     begin
       Elemento := TJSONObject.Create;
       J.AddPair('pantallaPropia', Elemento);
@@ -902,7 +910,7 @@ var
 begin
   if (Trim(P.Nombre) = '') or (Length(P.Nombre) > LongitudNombreConsultoria) then
     raise EValidacionPagina.Create(SIndiqueNombre);
-  if P.TienePantallaPropia and not P.EsMantenimientoCompleto then
+  if (P.AtajoPantalla <> 0) and not P.EsMantenimientoCompleto then
     raise EValidacionPagina.Create(TextoConsultoria(
       'La pantalla propia requiere la presentación Mantenimiento completo.'));
   if P.EsPromocionTpv and (P.Origen = '') and
@@ -1286,6 +1294,51 @@ begin
     raise;
   end;
   Paginas := Cambios;
+end;
+
+procedure TRepositorioPaginas.Eliminar(const ANombreProyecto: string;
+  AVersionProyecto: Integer; const AElementos: TArray<TPaginaExtension>;
+  ABorrarProyecto: Boolean);
+var
+  Q: TUniQuery;
+  P: TPaginaExtension;
+
+  procedure BorrarVersion(const AId: string; AVersion: Integer);
+  begin
+    Q.ParamByName('id').AsString := AId;
+    Q.ParamByName('version').AsInteger := AVersion;
+    Q.ExecSQL;
+    if Q.RowsAffected <> 1 then
+      raise EInvalidOpException.Create(SOtraSesionPagina);
+  end;
+
+begin
+  if not PuedeDisenar then
+    raise EInvalidOpException.Create(SFaltaPermisoDiseno);
+  if FConexion.InTransaction then
+    raise EInvalidOpException.Create(STermineAntesGuardar);
+  FConexion.StartTransaction;
+  try
+    BloquearRegistroPantallas;
+    Q := Consulta('DELETE FROM fza_consultoria_proyectos ' +
+      'WHERE CODIGO_CPROY=:id AND VERSION_CPROY=:version');
+    try
+      if ABorrarProyecto and (AVersionProyecto > 0) then
+        BorrarVersion('TMS/' + ANombreProyecto, AVersionProyecto);
+      for P in AElementos do
+        if (P.Version > 0) and (P.Id <> '') then
+        begin
+          BorrarVersion(Prefijo + P.Id, P.Version);
+          RetirarRegistroPantalla(P);
+        end;
+    finally
+      Q.Free;
+    end;
+    FConexion.Commit;
+  except
+    FConexion.Rollback;
+    raise;
+  end;
 end;
 
 procedure TRepositorioPaginas.ExigirVigente(const P: TPaginaExtension);

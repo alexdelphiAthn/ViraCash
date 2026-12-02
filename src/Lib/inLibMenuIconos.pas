@@ -44,11 +44,109 @@ function CargarIconoMenuMaximaResolucion(const ANombreItem: string;
 function AsignarIconosMenu(AItems: TMenuItem;
   ACollection: TImageCollection): Integer;
 
+function ImportarIconoMenuPNG(const ARuta: string): string;
+function EsIconoMenuPNG(const AValor: string): Boolean;
+function IndiceIconoMenu(ACollection: TImageCollection;
+  const AValor: string): Integer;
+
 implementation
 
 uses
-  Winapi.Windows, System.IOUtils, System.Types,
+  Winapi.Windows, System.IOUtils, System.Types, System.Hash,
+  System.NetEncoding, Vcl.Imaging.pngimage,
   dxGDIPlusClasses, dxGDIPlusApi;
+
+const
+  PrefijoIconoPNG = 'png:';
+  MaximoBytesIcono = 256 * 1024;
+  MaximoLadoIcono = 512;
+
+function EsIconoMenuPNG(const AValor: string): Boolean;
+begin
+  Result := AValor.StartsWith(PrefijoIconoPNG);
+end;
+
+procedure ValidarIconoPNG(const ABytes: TBytes);
+var
+  oFlujo: TBytesStream;
+  oPNG: TPngImage;
+
+  function Dimension(AInicio: Integer): Cardinal;
+  begin
+    Result := (Cardinal(ABytes[AInicio]) shl 24) or
+      (Cardinal(ABytes[AInicio + 1]) shl 16) or
+      (Cardinal(ABytes[AInicio + 2]) shl 8) or ABytes[AInicio + 3];
+  end;
+
+begin
+  if (Length(ABytes) < 24) or (Length(ABytes) > MaximoBytesIcono) or
+     (Dimension(16) > MaximoLadoIcono) or
+     (Dimension(20) > MaximoLadoIcono) then
+    raise EArgumentException.Create(
+      'El icono debe ser un PNG de hasta 512 × 512 píxeles y 256 KB.');
+  oFlujo := TBytesStream.Create(ABytes);
+  try
+    oPNG := TPngImage.Create;
+    try
+      oPNG.LoadFromStream(oFlujo);
+    finally
+      oPNG.Free;
+    end;
+  finally
+    oFlujo.Free;
+  end;
+end;
+
+function ImportarIconoMenuPNG(const ARuta: string): string;
+var
+  oArchivo: TFileStream;
+  aBytes: TBytes;
+begin
+  oArchivo := TFileStream.Create(ARuta, fmOpenRead or fmShareDenyWrite);
+  try
+    if oArchivo.Size > MaximoBytesIcono then
+      raise EArgumentException.Create(
+        'El icono debe ser un PNG de hasta 512 × 512 píxeles y 256 KB.');
+    SetLength(aBytes, Integer(oArchivo.Size));
+    oArchivo.ReadBuffer(aBytes, Length(aBytes));
+  finally
+    oArchivo.Free;
+  end;
+  ValidarIconoPNG(aBytes);
+  Result := PrefijoIconoPNG + TNetEncoding.Base64.EncodeBytesToString(aBytes);
+end;
+
+function IndiceIconoMenu(ACollection: TImageCollection;
+  const AValor: string): Integer;
+var
+  sNombre: string;
+  aBytes: TBytes;
+  oFlujo: TBytesStream;
+begin
+  if not EsIconoMenuPNG(AValor) then
+    Result := ACollection.GetIndexByName(AValor)
+  else
+  begin
+    if Length(AValor) > Length(PrefijoIconoPNG) + 4 *
+      ((MaximoBytesIcono + 2) div 3) then
+      raise EArgumentException.Create('El icono PNG supera el tamaño máximo.');
+    sNombre := 'ConsultoriaPNG_' + THashSHA2.GetHashString(AValor);
+    Result := ACollection.GetIndexByName(sNombre);
+    if Result < 0 then
+    begin
+      aBytes := TNetEncoding.Base64.DecodeStringToBytes(
+        Copy(AValor, Length(PrefijoIconoPNG) + 1, MaxInt));
+      ValidarIconoPNG(aBytes);
+      oFlujo := TBytesStream.Create(aBytes);
+      try
+        ACollection.Add(sNombre, oFlujo);
+      finally
+        oFlujo.Free;
+      end;
+      Result := ACollection.GetIndexByName(sNombre);
+    end;
+  end;
+end;
 
 type
   // Conserva el PNG original y suaviza cada dibujo al tamano del control.

@@ -64,7 +64,7 @@ uses
   System.SysUtils, System.StrUtils, System.JSON, Vcl.Dialogs, Vcl.Forms, inMtoGen, inMtoPaginaExtension, inMtoProyectoConsultoria,
   inLibRegistroPantallas, inLibIdiomaConsultoria, inMtoSelectorConsultoria,
   inMtoDetallesConsultoria, Vcl.Menus, System.UITypes, cxSpinEdit,
-  inLibMensajesVcl, inLibErroresBBDD, Winapi.Windows;
+  inLibMensajesVcl, inLibErroresBBDD, inLibMenuIconos, Winapi.Windows;
 
 {$R *.dfm}
 
@@ -95,7 +95,7 @@ begin
     F.FClaves := TStringList.Create;
     try
       TraducirDatosPublicacion(F);
-      F.btnPantallaPropia.Caption := TextoConsultoria('Pantalla propia…');
+      F.btnPantallaPropia.Caption := TextoConsultoria('Menú e icono…');
       F.Preparar;
       Result := F.ShowModal = mrOk;
       if Result then
@@ -274,8 +274,8 @@ begin
     (CodigoElegido(cmbTipo.ItemIndex, TiposOrigen) <> Procedimiento);
   if not cmbPresentacion.Enabled then
     cmbPresentacion.ItemIndex := 0;
-  btnPantallaPropia.Enabled := cmbPresentacion.Enabled or
-    FPagina.TienePantallaPropia;
+  btnPantallaPropia.Enabled := (sClase <> 'Origen de datos') and
+    not FPagina.EsPromocionTpv;
 end;
 
 procedure TfrmDisenadorPaginas.EditarPantallaPropia(Sender: TObject);
@@ -286,12 +286,12 @@ var
   oPosicion: TcxSpinEdit;
   oPadres, oIconos: TStringList;
   oPrincipal: TMainMenu;
-  oOpcion: TMenuItem;
   oBoton: TcxButton;
+  oArchivo: TOpenDialog;
   P: TPaginaExtension;
   sAtajo: string;
   bTerminado: Boolean;
-  i: Integer;
+  iResultado, iIconoPersonal: Integer;
 
   procedure Colocar(AControl: TWinControl; const ARotulo: string; AY: Integer);
   var
@@ -305,6 +305,39 @@ var
     AControl.Parent := oVentana;
     AControl.SetBounds(oVentana.ScaleValue(12), oVentana.ScaleValue(AY + 22),
       oVentana.ScaleValue(436), oVentana.ScaleValue(25));
+  end;
+
+  procedure AnadirMenus(AItem: TMenuItem; const ARuta: string);
+  var
+    sRuta: string;
+    j: Integer;
+  begin
+    sRuta := ARuta;
+    if (AItem.Caption <> '') and (AItem.Caption <> '-') then
+    begin
+      if sRuta <> '' then
+        sRuta := sRuta + ' / ';
+      sRuta := sRuta + StripHotkey(AItem.Caption);
+      if (AItem.Count > 0) and (AItem.Name <> '') then
+      begin
+        oPadres.Add(AItem.Name);
+        oMenu.Properties.Items.Add(sRuta);
+      end;
+    end;
+    for j := 0 to AItem.Count - 1 do
+      AnadirMenus(AItem.Items[j], sRuta);
+  end;
+
+  procedure SeleccionarIconoPersonal(const AValor: string);
+  begin
+    if iIconoPersonal < 0 then
+    begin
+      iIconoPersonal := oIconos.Add(AValor);
+      oIcono.Properties.Items.Add(TextoConsultoria('Icono PNG personalizado'));
+    end
+    else
+      oIconos[iIconoPersonal] := AValor;
+    oIcono.ItemIndex := iIconoPersonal;
   end;
 
   procedure AnadirIconos(AItem: TMenuItem);
@@ -339,7 +372,7 @@ begin
   oPadres := TStringList.Create;
   oIconos := TStringList.Create;
   try
-    oVentana.Caption := TextoConsultoria('Pantalla propia…');
+    oVentana.Caption := TextoConsultoria('Menú e icono…');
     oVentana.BorderStyle := bsDialog;
     oVentana.Position := poScreenCenter;
     oVentana.ClientWidth := oVentana.ScaleValue(460);
@@ -350,7 +383,9 @@ begin
     oTitulo.Text := FPagina.TituloPantalla;
     oAtajo := TcxTextEdit.Create(oVentana);
     Colocar(oAtajo, 'Atajo de apertura', 61);
-    oAtajo.Text := ShortCutToText(FPagina.AtajoPantalla);
+    oAtajo.Enabled := cmbPresentacion.ItemIndex = 1;
+    if oAtajo.Enabled then
+      oAtajo.Text := ShortCutToText(FPagina.AtajoPantalla);
     oMenu := TcxComboBox.Create(oVentana);
     Colocar(oMenu, 'Menú existente', 114);
     oMenu.Properties.DropDownListStyle := lsFixedList;
@@ -375,15 +410,7 @@ begin
       oPrincipal := Application.MainForm.Menu;
       if Assigned(oPrincipal) then
       begin
-        for i := 0 to oPrincipal.Items.Count - 1 do
-        begin
-          oOpcion := oPrincipal.Items[i];
-          if oOpcion.Name <> '' then
-          begin
-            oPadres.Add(oOpcion.Name);
-            oMenu.Properties.Items.Add(StripHotkey(oOpcion.Caption));
-          end;
-        end;
+        AnadirMenus(oPrincipal.Items, '');
         AnadirIconos(oPrincipal.Items);
       end;
     end;
@@ -393,11 +420,30 @@ begin
     oIcono.ItemIndex := oIconos.IndexOf(FPagina.IconoPantalla);
     if oIcono.ItemIndex < 0 then
       oIcono.ItemIndex := 0;
+    iIconoPersonal := -1;
+    if EsIconoMenuPNG(FPagina.IconoPantalla) then
+      SeleccionarIconoPersonal(FPagina.IconoPantalla);
+    ConfigurarBoton(12, 'Importar PNG…', mrRetry);
+    oArchivo := TOpenDialog.Create(oVentana);
+    oArchivo.Filter := 'PNG (*.png)|*.png';
+    oArchivo.Options := oArchivo.Options + [ofFileMustExist];
     ConfigurarBoton(234, 'Aceptar', mrOk);
     ConfigurarBoton(345, 'Cancelar', mrCancel);
     repeat
       bTerminado := True;
-      if oVentana.ShowModal = mrOk then
+      iResultado := oVentana.ShowModal;
+      if iResultado = mrRetry then
+      begin
+        bTerminado := False;
+        if oArchivo.Execute then
+          try
+            SeleccionarIconoPersonal(ImportarIconoMenuPNG(oArchivo.FileName));
+          except
+            on E: Exception do
+              MessageDlg_fza(E.Message, mtWarning, [mbOK], 0);
+          end;
+      end
+      else if iResultado = mrOk then
       begin
         P := FPagina;
         P.Nombre := Trim(edtNombre.Text);
@@ -418,6 +464,8 @@ begin
               'Elija un menú existente o escriba el nombre de uno nuevo.'));
           ValidarAtajoPublicacion(P, FRepo);
           FPagina := P;
+          if P.TieneConfiguracionMenu then
+            chkMenu.Checked := True;
         except
           on E: EValidacionPagina do
           begin
@@ -661,7 +709,7 @@ var
   Campos: TStringList;
   i: Integer;
 begin
-  if FPagina.TienePantallaPropia and (cmbPresentacion.ItemIndex <> 1) then
+  if (FPagina.AtajoPantalla <> 0) and (cmbPresentacion.ItemIndex <> 1) then
     raise EValidacionBBDD.Create(TextoConsultoria(
       'La pantalla propia requiere la presentación Mantenimiento completo.'));
   P := Default(TPaginaExtension);

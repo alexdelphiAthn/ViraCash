@@ -1266,13 +1266,14 @@ var
   R: TRepositorioPaginas;
   P: TPaginaExtension;
   Paginas: TArray<TPaginaExtension>;
-  Item, Padre, Candidato: TMenuItem;
+  Item, Padre, Ancestro, Candidato: TMenuItem;
   Pantalla: TfzaForm;
   i: Integer;
 
   function PadrePantalla(const APagina: TPaginaExtension): TMenuItem;
   var
     j: Integer;
+    oMenu: TComponent;
   begin
     Result := nil;
     if APagina.MenuNuevo <> '' then
@@ -1294,9 +1295,15 @@ var
       end;
     end
     else if APagina.MenuPadre <> '' then
-      for j := 0 to jvMnMenuPrin.Items.Count - 1 do
-        if SameText(jvMnMenuPrin.Items[j].Name, APagina.MenuPadre) then
-          Result := jvMnMenuPrin.Items[j];
+    begin
+      oMenu := FindComponent(APagina.MenuPadre);
+      if oMenu is TMenuItem then
+      begin
+        Candidato := TMenuItem(oMenu);
+        if (Candidato.GetParentMenu = jvMnMenuPrin) and (Candidato.Count > 0) then
+          Result := Candidato;
+      end;
+    end;
     if not Assigned(Result) then
       Result := mnuConsultoria;
   end;
@@ -1345,35 +1352,48 @@ begin
         Item.Hint := P.Id;
         Item.OnClick := PaginaPublicadaClick;
         Padre := mnuConsultoria;
-        if P.TienePantallaPropia then
+        if P.TieneConfiguracionMenu then
         begin
           Padre := PadrePantalla(P);
-          Item.Name := P.ComponenteMenuPantalla;
           Item.Caption := StringReplace(P.RotuloPantalla, '&', '&&',
             [rfReplaceAll]);
-          Item.ShortCut := P.AtajoPantalla;
-          Item.OnClick := MenuGenericoClick;
           if P.IconoPantalla <> '' then
-            Item.ImageIndex := icoMenu.GetIndexByName(P.IconoPantalla);
-          Pantalla := RegistroPantallas.GetElement(P.LlamadaPantalla);
-          if Assigned(Pantalla) then
-          begin
-            Pantalla.mnMenuItem := Item;
-            Pantalla.PermisoMenu := 'consultoria.' + P.ClavePermiso + '.abrir';
-          end;
-          if Padre <> mnuConsultoria then
-          begin
-            if not Padre.Visible then
-            begin
-              FMenusVisibilidadTemporal := FMenusVisibilidadTemporal + [Padre];
-              Padre.Visible := True;
+            try
+              Item.ImageIndex := IndiceIconoMenu(icoMenu, P.IconoPantalla);
+            except
+              on E: Exception do
+                RegistroLog.RegistrarAviso('Icono de Consultoría: ' + E.Message);
             end;
-            if not Padre.Enabled then
+          if P.TienePantallaPropia then
+          begin
+            Item.Name := P.ComponenteMenuPantalla;
+            Item.ShortCut := P.AtajoPantalla;
+            Item.OnClick := MenuGenericoClick;
+            Pantalla := RegistroPantallas.GetElement(P.LlamadaPantalla);
+            if Assigned(Pantalla) then
+            begin
+              Pantalla.mnMenuItem := Item;
+              Pantalla.PermisoMenu :=
+                'consultoria.' + P.ClavePermiso + '.abrir';
+            end;
+          end;
+          Ancestro := Padre;
+          while Assigned(Ancestro) and (Ancestro <> mnuConsultoria) and
+            (Ancestro <> jvMnMenuPrin.Items) do
+          begin
+            if not Ancestro.Visible then
+            begin
+              FMenusVisibilidadTemporal :=
+                FMenusVisibilidadTemporal + [Ancestro];
+              Ancestro.Visible := True;
+            end;
+            if not Ancestro.Enabled then
             begin
               FMenusHabilitacionTemporal :=
-                FMenusHabilitacionTemporal + [Padre];
-              Padre.Enabled := True;
+                FMenusHabilitacionTemporal + [Ancestro];
+              Ancestro.Enabled := True;
             end;
+            Ancestro := Ancestro.Parent;
           end;
         end
         else if P.Grupo = '' then
@@ -1381,7 +1401,7 @@ begin
         else
           Item.Caption := StringReplace(P.Grupo + ' · ' + P.Nombre,'&','&&',[rfReplaceAll]);
         i := Padre.Count;
-        if P.TienePantallaPropia and (P.PosicionMenu > 0) and
+        if P.TieneConfiguracionMenu and (P.PosicionMenu > 0) and
            (P.PosicionMenu <= i) then
           i := P.PosicionMenu - 1;
         Padre.Insert(i, Item);

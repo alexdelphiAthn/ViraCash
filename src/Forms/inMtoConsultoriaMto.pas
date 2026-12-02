@@ -101,7 +101,8 @@ uses
   inLibMensajesVcl, inLibIdiomaConsultoria, inLibMsgPaginasExtension,
   inMtoProyectoConsultoria, inMtoModalImpConsultoria, inLibErroresBBDD,
   inLibRegistroPantallas, inLibUnitForm, inLibFichaConsultoria,
-  UniDataDestinoFacturaRepositorio, inMtoConsultoriaLlamadas;
+  UniDataDestinoFacturaRepositorio, inMtoConsultoriaLlamadas,
+  inLibMenuIconos;
 
 const
   PREFIJO_PERMISO = 'consultoria.';
@@ -814,7 +815,8 @@ begin
           begin
             Result := sTitulo;
           end);
-        if APagina.IconoPantalla <> '' then
+        if (APagina.IconoPantalla <> '') and
+           not EsIconoMenuPNG(APagina.IconoPantalla) then
           oGestor.AsignarRecursoIcono(oPantalla, APagina.IconoPantalla);
       except
         oPantalla.Free;
