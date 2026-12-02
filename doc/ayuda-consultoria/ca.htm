@@ -12,6 +12,7 @@
 <li><a href="#promociones">Promocions del TPV</a></li>
 <li><a href="#ejemplos">Exemples de promocions</a></li>
 <li><a href="#registro">Registre de la fitxa</a></li>
+<li><a href="#mantenimientos">Accions per obrir manteniments</a></li>
 <li><a href="#selectores">Selectors</a></li>
 <li><a href="#idiomas">Idiomes del projecte</a></li>
 </ul>
@@ -117,6 +118,12 @@ end.</code></pre>
 begin
   Consultoria.Mostrar(TLista.Create(Propietario));
 end.</code></pre>
+<h2 id="mantenimientos">Accions per obrir manteniments</h2>
+<p>A <strong>Fitxa → Disseny</strong>, afegeix una <code>TAccionIrMantenimiento</code> des de la paleta o el menú de <code>TActionList</code>. Al menú contextual de l’acció, tria <strong>Ves al manteniment</strong>.</p>
+<p>Tria la destinació i el camp de la fila que conté la clau. Per a comandes, pressupostos, albarans i factures, selecciona el número com a clau i la sèrie al camp corresponent. Amb <strong>Sense clau</strong> s’obre directament la pantalla.</p>
+<p>A <strong>Drecera</strong>, prem la combinació desitjada. També pots vincular un <code>TcxButton</code> a la mateixa acció amb la propietat <code>Action</code>. Desa i publica l’element.</p>
+<p>Prem <kbd>Ctrl+R</kbd> per anar a <strong>Articles</strong>. Per a factures, <kbd>Ctrl+Alt+F</kbd> correspon a <strong>Esborranys simplificats</strong> i <kbd>Ctrl+Maj+F</kbd> a <strong>Vendes a l’engròs → Esborranys</strong>. La destinació <strong>Factura de venda</strong> admet qualsevol d’aquestes dreceres i obre la pantalla segons el tipus de factura corresponent a la sèrie i el número.</p>
+<p>El catàleg inclou les pantalles de <code>fza_winforms</code> i els manteniments publicats de Consultoria. Una pantalla nova apareix quan l’aplicació carrega el registre. Es pot reutilitzar la drecera de la destinació des de la Llista o Fitxa activa. Cal el permís <strong>Executa</strong> de l’acció i el permís d’accés a la destinació.</p>
 <h2 id="selectores">Selectors</h2>
 <p>A Projecte → Dades i publicació… → Element i unitats, assigneu la Unitat de selectors. Declareu-hi els selectors.</p>
 <pre><code>Consultoria.TieneCampo(Nombre: string): Boolean

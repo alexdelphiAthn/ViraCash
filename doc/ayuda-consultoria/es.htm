@@ -12,6 +12,7 @@
 <li><a href="#promociones">Promociones del TPV</a></li>
 <li><a href="#ejemplos">Ejemplos de promociones</a></li>
 <li><a href="#registro">Registro de la ficha</a></li>
+<li><a href="#mantenimientos">Acciones para abrir mantenimientos</a></li>
 <li><a href="#selectores">Selectores</a></li>
 <li><a href="#idiomas">Idiomas del proyecto</a></li>
 </ul>
@@ -117,6 +118,12 @@ end.</code></pre>
 begin
   Consultoria.Mostrar(TLista.Create(Propietario));
 end.</code></pre>
+<h2 id="mantenimientos">Acciones para abrir mantenimientos</h2>
+<p>En <strong>Ficha → Diseño</strong>, añade una <code>TAccionIrMantenimiento</code> desde la paleta o el menú de <code>TActionList</code>. En el menú contextual de la acción, elige <strong>Ir a mantenimiento</strong>.</p>
+<p>Elige el destino y el campo de la fila que contiene la clave. Para pedidos, presupuestos, albaranes y facturas, selecciona el número como clave y la serie en su campo. Con <strong>Sin clave</strong> se abre la pantalla directamente.</p>
+<p>En <strong>Atajo</strong>, pulsa la combinación deseada. También puedes enlazar un <code>TcxButton</code> a la misma acción mediante la propiedad <code>Action</code>. Guarda y publica el elemento.</p>
+<p>Usa <kbd>Ctrl+R</kbd> para <strong>Artículos</strong>. En facturas, <kbd>Ctrl+Alt+F</kbd> corresponde a <strong>Borradores simplificados</strong> y <kbd>Ctrl+Mayús+F</kbd> a <strong>Ventas Mayor → Borradores</strong>. El destino <strong>Factura de venta</strong> admite cualquiera de esos atajos y abre la pantalla según el tipo de factura que corresponde a la serie y el número.</p>
+<p>El catálogo toma los destinos de <code>fza_winforms</code> y los mantenimientos publicados de Consultoría. Una nueva pantalla aparece cuando la aplicación carga el registro. Desde la Lista o Ficha activa se puede reutilizar el atajo del destino elegido. El usuario necesita el permiso <strong>Ejecutar</strong> de la acción y permiso de acceso al destino.</p>
 <h2 id="selectores">Selectores</h2>
 <p>En Proyecto → Datos y publicación… → Elemento y unidades, asigna la Unidad de selectores. Declara los selectores en esa unidad.</p>
 <pre><code>Consultoria.TieneCampo(Nombre: string): Boolean

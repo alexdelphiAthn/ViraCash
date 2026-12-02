@@ -786,7 +786,7 @@
     (Original: 'Constants'; Espanol: 'Constantes'; Catalan: 'Constants'; Ingles: 'Constants'; Chino: '常量'),
     (Original: 'Variables'; Espanol: 'Variables'; Catalan: 'Variables'; Ingles: 'Variables'; Chino: '变量')
   );
-  TextosConsultoria: array[0..498] of TTextoIdioma = (
+  TextosConsultoria: array[0..501] of TTextoIdioma = (
     (Original: 'Restaure el control obligatorio «%s» en Pantalla.';
      Espanol: 'Restaure el control obligatorio «%s» en Pantalla.';
      Catalan: 'Restaureu el control obligatori «%s» a Pantalla.';
@@ -935,6 +935,17 @@
      Espanol: 'Campo de la serie de factura';
      Catalan: 'Camp de la sèrie de factura';
      Ingles: 'Invoice series field'; Chino: '发票系列字段'),
+    (Original: 'Campo de serie (opcional)';
+     Espanol: 'Campo de serie (opcional)';
+     Catalan: 'Camp de sèrie (opcional)';
+     Ingles: 'Series field (optional)'; Chino: '系列字段（可选）'),
+    (Original: 'Atajo'; Espanol: 'Atajo';
+     Catalan: 'Drecera'; Ingles: 'Shortcut'; Chino: '快捷键'),
+    (Original: 'El mantenimiento de destino no admite localizar un registro.';
+     Espanol: 'El mantenimiento de destino no admite localizar un registro.';
+     Catalan: 'La pantalla de destinació no admet la cerca de registres.';
+     Ingles: 'The destination screen does not support locating a record.';
+     Chino: '目标维护界面不支持定位记录。'),
     (Original: 'Seleccione una factura con serie y número.';
      Espanol: 'Seleccione una factura con serie y número.';
      Catalan: 'Seleccioneu una factura amb sèrie i número.';

@@ -22,6 +22,11 @@
 </object>
 
 <li><object type="text/sitemap">
+<param name="Name" value="Acciones para abrir mantenimientos">
+<param name="Local" value="es.htm#mantenimientos">
+</object>
+
+<li><object type="text/sitemap">
 <param name="Name" value="Selectores">
 <param name="Local" value="es.htm#selectores">
 </object>
@@ -51,6 +56,11 @@
 <li><object type="text/sitemap">
 <param name="Name" value="Registre de la fitxa">
 <param name="Local" value="ca.htm#registro">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Accions per obrir manteniments">
+<param name="Local" value="ca.htm#mantenimientos">
 </object>
 
 <li><object type="text/sitemap">
@@ -86,6 +96,11 @@
 </object>
 
 <li><object type="text/sitemap">
+<param name="Name" value="Actions that open maintenance screens">
+<param name="Local" value="en.htm#mantenimientos">
+</object>
+
+<li><object type="text/sitemap">
 <param name="Name" value="Selectors">
 <param name="Local" value="en.htm#selectores">
 </object>
@@ -115,6 +130,11 @@
 <li><object type="text/sitemap">
 <param name="Name" value="表单记录">
 <param name="Local" value="zh.htm#registro">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="通过操作打开维护界面">
+<param name="Local" value="zh.htm#mantenimientos">
 </object>
 
 <li><object type="text/sitemap">

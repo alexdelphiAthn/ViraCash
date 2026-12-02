@@ -19,6 +19,7 @@ unit inMtoConsultoriaMto;
 interface
 
 uses
+  Vcl.Menus,
   System.Classes, System.SysUtils, System.Variants, Data.DB, Winapi.Messages,
   Vcl.Controls, Vcl.Forms, cxButtons, cxPC, cxScrollBox, inMtoGen,
   inLibPermisosIntf, inLibDisenoPantallaConsultoria,
@@ -77,8 +78,13 @@ type
 function AbrirMantenimientoConsultoria(AOwner: TComponent;
   ARepo: TRepositorioPaginas; const APagina: TPaginaExtension;
   const AClave: string = ''): TForm;
+procedure ListarDestinosWinFormsConsultoria(AOwner: TComponent;
+  ATitulos, AClaves: TStrings);
+function EsMenuDestinoConsultoria(AOwner: TComponent; AMenu: TMenuItem;
+  const ADestino: string): Boolean;
 procedure AbrirDestinoConsultoria(AOwner: TComponent;
-  ARepo: TRepositorioPaginas; const ADestino, AClave: string);
+  ARepo: TRepositorioPaginas; const ADestino, AClave: string;
+  const ASerie: string = '');
 procedure AbrirFacturaVentaConsultoria(AOwner: TComponent;
   const ANumero, ASerie: string);
 
@@ -86,7 +92,7 @@ implementation
 
 uses
   System.Hash, System.JSON, System.UITypes, Winapi.Windows, Vcl.Dialogs,
-  Vcl.Menus, cxControls, cxEdit,
+  cxControls, cxEdit,
   cxLabel,
   cxDBEdit,
   cxTextEdit, cxCalendar, cxMemo, cxDBLookupComboBox, cxGridDBTableView,
@@ -95,10 +101,11 @@ uses
   inLibMensajesVcl, inLibIdiomaConsultoria, inLibMsgPaginasExtension,
   inMtoProyectoConsultoria, inMtoModalImpConsultoria, inLibErroresBBDD,
   inLibRegistroPantallas, inLibUnitForm, inLibFichaConsultoria,
-  UniDataDestinoFacturaRepositorio;
+  UniDataDestinoFacturaRepositorio, inMtoConsultoriaLlamadas;
 
 const
   PREFIJO_PERMISO = 'consultoria.';
+  PREFIJO_DESTINO_WINFORMS = 'WinForms/';
   // Distinto del prefijo del diálogo de impresión, que también guarda perfil.
   PREFIJO_NOMBRE = 'frmMtoCons';
 
@@ -695,19 +702,36 @@ begin
       AtajoAccionFicha(FSesionFicha, AMensaje);
 end;
 
-procedure SituarDestino(AFormulario: TForm; const AClave: string);
+procedure SituarDestino(AFormulario: TForm; const AClave: string;
+  const ASerie: string = '');
 var
   oMto: TfrmMtoGen;
   oDatos: TDataSet;
+  aCampos: TArray<string>;
+  sClaveCompleta: string;
 begin
   if AClave <> '' then
   begin
-    oMto := AFormulario as TfrmMtoGen;
+    if not (AFormulario is TfrmMtoGen) then
+      raise EValidacionBBDD.Create(TextoConsultoria(
+        'El mantenimiento de destino no admite localizar un registro.'));
+    oMto := TfrmMtoGen(AFormulario);
+    sClaveCompleta := AClave;
+    if ASerie <> '' then
+    begin
+      aCampos := oMto.pkFieldName.Split([';']);
+      if (Length(aCampos) = 2) and
+         SameText(Copy(Trim(aCampos[0]), 1, 5), 'SERIE') then
+        sClaveCompleta := ASerie + ',' + AClave
+      else if (Length(aCampos) = 2) and
+         SameText(Copy(Trim(aCampos[1]), 1, 5), 'SERIE') then
+        sClaveCompleta := AClave + ',' + ASerie;
+    end;
     oDatos := oMto.dsTablaG.DataSet;
     if Assigned(oDatos) and (oDatos.State in dsEditModes) then
       raise EValidacionBBDD.Create(TextoConsultoria(
         'El mantenimiento de destino tiene cambios pendientes.'));
-    if not oMto.LocalizarYEnfocar(AClave) then
+    if not oMto.LocalizarYEnfocar(sClaveCompleta) then
       raise EValidacionBBDD.CreateFmt(TextoConsultoria(
         'No se encuentra el registro «%s» en «%s».'),
         [AClave, oMto.Caption]);
@@ -860,31 +884,100 @@ begin
   end;
 end;
 
-procedure AbrirDestinoConsultoria(AOwner: TComponent;
-  ARepo: TRepositorioPaginas; const ADestino, AClave: string);
+function ResolverDestinoWinForms(ARegistro: TfzaWinF;
+  const ADestino: string): string;
 var
-  oAnfitrion: IAnfitrionPantallas;
-  oRegistro: TfzaWinF;
   oDestino: TDestinoPestana;
-  oPagina: TPaginaExtension;
-  sCall: string;
 begin
-  sCall := '';
-  if Supports(AOwner, IAnfitrionPantallas, oAnfitrion) then
-  begin
-    oRegistro := oAnfitrion.RegistroPantallas;
+  Result := '';
+  if SameText(Copy(ADestino, 1, Length(PREFIJO_DESTINO_WINFORMS)),
+    PREFIJO_DESTINO_WINFORMS) then
+    Result := Copy(ADestino, Length(PREFIJO_DESTINO_WINFORMS) + 1, MaxInt)
+  else
     for oDestino in DestinosPestana do
       if SameText(ADestino, oDestino.Titulo) or
          SameText(ADestino, oDestino.Clase.ClassName) or
          SameText(ADestino, oDestino.Clase.QualifiedClassName) then
-        sCall := oRegistro.CallDeUnit(oDestino.Clase.QualifiedClassName);
+        Result := ARegistro.CallDeUnit(oDestino.Clase.QualifiedClassName);
+end;
+
+procedure ListarDestinosWinFormsConsultoria(AOwner: TComponent;
+  ATitulos, AClaves: TStrings);
+var
+  oAnfitrion: IAnfitrionPantallas;
+  oRegistro: TfzaWinF;
+  oPantalla: TfzaForm;
+  oMenu: TMenuItem;
+  sTitulo: string;
+  i: Integer;
+begin
+  if Supports(AOwner, IAnfitrionPantallas, oAnfitrion) then
+  begin
+    oRegistro := oAnfitrion.RegistroPantallas;
+    for i := 0 to oRegistro.Count - 1 do
+    begin
+      oPantalla := oRegistro.Item(i);
+      if (oPantalla.Call <> '') and not EsLlamadaConsultoria(oPantalla.Call)
+         and Assigned(ClasePantalla(oPantalla.UnitForm)) then
+      begin
+        oMenu := oPantalla.mnMenuItem;
+        sTitulo := oPantalla.Caption;
+        if Assigned(oMenu) then
+        begin
+          sTitulo := StripHotkey(oMenu.Caption);
+          if Assigned(oMenu.Parent) and (oMenu.Parent.Caption <> '') then
+            sTitulo := StripHotkey(oMenu.Parent.Caption) + ' / ' + sTitulo;
+        end;
+        ATitulos.Add(sTitulo);
+        AClaves.Add(PREFIJO_DESTINO_WINFORMS + oPantalla.Call);
+      end;
+    end;
+  end;
+end;
+
+function EsMenuDestinoConsultoria(AOwner: TComponent; AMenu: TMenuItem;
+  const ADestino: string): Boolean;
+var
+  oAnfitrion: IAnfitrionPantallas;
+  oRegistro: TfzaWinF;
+  sCall, sDestino: string;
+begin
+  Result := False;
+  if (ADestino <> '') and Assigned(AMenu) and
+     Supports(AOwner, IAnfitrionPantallas, oAnfitrion) then
+  begin
+    oRegistro := oAnfitrion.RegistroPantallas;
+    sCall := oRegistro.CallRegistrado(AMenu);
+    if sCall <> '' then
+    begin
+      sDestino := ResolverDestinoWinForms(oRegistro, ADestino);
+      Result := SameText(sCall, sDestino) or
+        (EsLlamadaConsultoria(ADestino) and SameText(sCall, ADestino)) or
+        (SameText(ADestino, DestinoFacturaVentaConsultoria) and
+         (SameText(sCall, 'Facturas') or SameText(sCall, 'FacturasSimplif')));
+    end;
+  end;
+end;
+
+procedure AbrirDestinoConsultoria(AOwner: TComponent;
+  ARepo: TRepositorioPaginas; const ADestino, AClave, ASerie: string);
+var
+  oAnfitrion: IAnfitrionPantallas;
+  oRegistro: TfzaWinF;
+  oPagina: TPaginaExtension;
+  sCall: string;
+begin
+  if Supports(AOwner, IAnfitrionPantallas, oAnfitrion) then
+  begin
+    oRegistro := oAnfitrion.RegistroPantallas;
+    sCall := ResolverDestinoWinForms(oRegistro, ADestino);
     if sCall <> '' then
     begin
       ExigirAccesoDestino(AOwner as TfrmBase, oRegistro, sCall);
       ShowMto(AOwner, sCall, '',
         procedure(AFormulario: TForm)
         begin
-          SituarDestino(AFormulario, AClave);
+          SituarDestino(AFormulario, AClave, ASerie);
         end, AClave <> '');
     end
     else if ARepo.BuscarDestinoPublicado(ADestino, oPagina) then

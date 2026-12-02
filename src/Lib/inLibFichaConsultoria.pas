@@ -22,7 +22,7 @@ uses
 
 type
   TAccionDisenada = record
-    Nombre: string;
+    Nombre, Destino: string;
     Atajo: Word;
   end;
 
@@ -84,7 +84,10 @@ begin
             end
             else if StartsText('ShortCut =', sLinea) then
               oAccion.Atajo := StrToIntDef(Trim(Copy(sLinea,
-                Pos('=', sLinea) + 1, MaxInt)), 0);
+                Pos('=', sLinea) + 1, MaxInt)), 0)
+            else if StartsText('Destino =', sLinea) then
+              oAccion.Destino := AnsiDequotedStr(Trim(Copy(sLinea,
+                Pos('=', sLinea) + 1, MaxInt)), '''');
           end
           else if StartsText('object ', sLinea) then
           begin

@@ -31,12 +31,12 @@ uses
   System.TypInfo,
   System.Generics.Collections,
   System.UITypes, System.Math, System.Actions, Vcl.Menus, Vcl.ExtCtrls,
-  Vcl.Dialogs, Vcl.ActnList, Vcl.AppEvnts,
+  Vcl.Dialogs, Vcl.ActnList, Vcl.AppEvnts, Vcl.ComCtrls,
   cxButtons, cxDropDownEdit, cxLabel, IDEMain, fIDEEditor, atScript, atPascal,
   inMtoConsultoriaLlamadas, inMtoDisenadorPaginas, inMtoPaginaExtension,
   inMtoFrmBase, inLibMensajesVcl, inLibIdiomaConsultoria,
   inLibTextosProyecto, inMtoIdiomasProyecto, inLibFichaConsultoria,
-  inMtoConsultoriaMto, inLibErroresBBDD, inLibRegistroPantallas,
+  inMtoConsultoriaMto, inLibErroresBBDD,
   FormDesigner, inLibDisenoPantallaConsultoria, inLibPromocionConsultoria,
   inMtoModalArticulosPromocion, inLibAyudaConsultoria;
 
@@ -243,7 +243,8 @@ var
   oDestinos, oCampos, oSeries: TcxComboBox;
   oBoton: TcxButton;
   oClaves: TStringList;
-  oDestino: TDestinoPestana;
+  oAtajo: THotKey;
+  oRotuloAtajo: TcxLabel;
   oPagina: TPaginaExtension;
   i: Integer;
 
@@ -277,25 +278,29 @@ begin
       oVentana.Position := poScreenCenter;
       oVentana.Caption := TextoConsultoria('Ir a mantenimiento');
       oVentana.ClientWidth := oVentana.ScaleValue(414);
-      oVentana.ClientHeight := oVentana.ScaleValue(218);
+      oVentana.ClientHeight := oVentana.ScaleValue(274);
       oDestinos := CrearLista(TextoConsultoria('Mantenimiento destino'), 8);
+      oDestinos.Properties.DropDownRows := 16;
       oCampos := CrearLista(TextoConsultoria('Campo que contiene la clave'),
         64);
-      oSeries := CrearLista(TextoConsultoria('Campo de la serie de factura'),
+      oSeries := CrearLista(TextoConsultoria('Campo de serie (opcional)'),
         120);
       oDestinos.Properties.Items.Add(TextoConsultoria('Factura de venta'));
       oClaves.Add(DestinoFacturaVentaConsultoria);
-      for oDestino in DestinosPestana do
-      begin
-        oDestinos.Properties.Items.Add(oDestino.Titulo);
-        oClaves.Add(oDestino.Clase.QualifiedClassName);
-      end;
+      ListarDestinosWinFormsConsultoria(Application.MainForm,
+        oDestinos.Properties.Items, oClaves);
       for oPagina in oSesion.FRepo.Publicaciones do
         if oPagina.EsMantenimientoCompleto then
         begin
           oDestinos.Properties.Items.Add(oPagina.ClavePermiso);
           oClaves.Add('Consultoria/' + oPagina.Id);
         end;
+      if (oAccion.Destino <> '') and
+         (oClaves.IndexOf(oAccion.Destino) < 0) then
+      begin
+        oDestinos.Properties.Items.Add(oAccion.Destino);
+        oClaves.Add(oAccion.Destino);
+      end;
       oDestinos.ItemIndex := oClaves.IndexOf(oAccion.Destino);
       oCampos.Properties.Items.CommaText := oSesion.FPagina.Campos;
       if (oCampos.Properties.Items.Count = 0) and
@@ -308,12 +313,24 @@ begin
       oSeries.ItemIndex := Max(0, i);
       i := oCampos.Properties.Items.IndexOf(oAccion.CampoClave);
       oCampos.ItemIndex := Max(0, i);
+      oRotuloAtajo := TcxLabel.Create(oVentana);
+      oRotuloAtajo.Parent := oVentana;
+      oRotuloAtajo.Caption := TextoConsultoria('Atajo');
+      oRotuloAtajo.Left := oVentana.ScaleValue(12);
+      oRotuloAtajo.Top := oVentana.ScaleValue(176);
+      oAtajo := THotKey.Create(oVentana);
+      oAtajo.Parent := oVentana;
+      oAtajo.InvalidKeys := [];
+      oAtajo.Modifiers := [];
+      oAtajo.HotKey := oAccion.ShortCut;
+      oAtajo.SetBounds(oVentana.ScaleValue(12), oVentana.ScaleValue(198),
+        oVentana.ScaleValue(390), oVentana.ScaleValue(26));
       oBoton := TcxButton.Create(oVentana);
       oBoton.Parent := oVentana;
       oBoton.Caption := TextoConsultoria('Seleccionar');
       oBoton.ModalResult := mrOk;
       oBoton.Default := True;
-      oBoton.SetBounds(oVentana.ScaleValue(290), oVentana.ScaleValue(178),
+      oBoton.SetBounds(oVentana.ScaleValue(290), oVentana.ScaleValue(234),
         oVentana.ScaleValue(112), oVentana.ScaleValue(30));
       if (oVentana.ShowModal = mrOk) and (oDestinos.ItemIndex >= 0) then
       begin
@@ -322,9 +339,9 @@ begin
         if oCampos.ItemIndex > 0 then
           oAccion.CampoClave := oCampos.Text;
         oAccion.CampoSerie := '';
-        if (oAccion.Destino = DestinoFacturaVentaConsultoria) and
-          (oSeries.ItemIndex > 0) then
+        if oSeries.ItemIndex > 0 then
           oAccion.CampoSerie := oSeries.Text;
+        oAccion.ShortCut := oAtajo.HotKey;
         if oAccion.Caption = '' then
           oAccion.Caption := oDestinos.Text;
         oMotor.NotifyDesignerChange('Destino');
@@ -337,7 +354,7 @@ begin
 end;
 
 function AtajoReservado(AAtajo: TShortCut;
-  const AIgnorarMenu: string = ''): Boolean;
+  const AIgnorarMenu: string = ''; const ADestinoAccion: string = ''): Boolean;
 var
   oOpcion: TMenuItem;
 begin
@@ -368,7 +385,9 @@ begin
   begin
     oOpcion := Application.MainForm.Menu.FindItem(AAtajo, fkShortCut);
     Result := Assigned(oOpcion) and
-      ((AIgnorarMenu = '') or not SameText(oOpcion.Name, AIgnorarMenu));
+      ((AIgnorarMenu = '') or not SameText(oOpcion.Name, AIgnorarMenu)) and
+      not EsMenuDestinoConsultoria(Application.MainForm, oOpcion,
+        ADestinoAccion);
   end;
 end;
 
@@ -402,7 +421,8 @@ begin
     for oAccion in AccionesDisenadas(AProyecto) do
       if oAccion.Atajo <> 0 then
       begin
-        if AtajoReservado(oAccion.Atajo) or oAtajos.Contains(oAccion.Atajo) then
+        if AtajoReservado(oAccion.Atajo, '', oAccion.Destino) or
+           oAtajos.Contains(oAccion.Atajo) then
           raise EValidacionBBDD.CreateFmt(TextoConsultoria(
             'El atajo %s de «%s» ya está en uso.'),
             [ShortCutToText(oAccion.Atajo), oAccion.Nombre]);
@@ -470,16 +490,15 @@ begin
             sClave := '';
             if FRegistro.TieneCampo(oDestino.CampoClave) then
               sClave := FRegistro.Texto(oDestino.CampoClave);
+            sSerie := '';
+            if FRegistro.TieneCampo(oDestino.CampoSerie) then
+              sSerie := Trim(FRegistro.Texto(oDestino.CampoSerie));
             if SameText(oDestino.Destino, DestinoFacturaVentaConsultoria) then
-            begin
-              sSerie := '';
-              if FRegistro.TieneCampo(oDestino.CampoSerie) then
-                sSerie := FRegistro.Texto(oDestino.CampoSerie);
               AbrirFacturaVentaConsultoria(Application.MainForm, sClave,
-                sSerie);
-            end
+                sSerie)
             else
-              AbrirMantenimiento(oDestino.Destino, sClave);
+              AbrirDestinoConsultoria(Application.MainForm, FRepo,
+                Trim(oDestino.Destino), Trim(sClave), sSerie);
           end
           else if Assigned(oAccion.Ejecutar) then
             oAccion.Ejecutar(Sender);
@@ -510,14 +529,26 @@ end;
 function TConsultoriaTMS.EjecutarAtajo(AAtajo: TShortCut): Boolean;
 var
   oAccion: TAccionFicha;
+  sDestino: string;
 begin
   Result := False;
-  if (AAtajo <> 0) and not AtajoReservado(AAtajo) then
+  if AAtajo <> 0 then
     for oAccion in FAcciones do
-      if not Result and (oAccion.Atajo = AAtajo) and
-         oAccion.Accion.Visible and oAccion.Accion.Enabled and
-         FRepo.PuedeEjecutarAccion(FPagina, oAccion.Accion.Name) then
-        Result := oAccion.Accion.Execute;
+      if not Result and (oAccion.Atajo = AAtajo) then
+      begin
+        sDestino := '';
+        if oAccion.Accion is TAccionIrMantenimiento then
+          sDestino := TAccionIrMantenimiento(oAccion.Accion).Destino;
+        if not AtajoReservado(AAtajo, '', sDestino) then
+        begin
+          if oAccion.Accion.Visible and oAccion.Accion.Enabled and
+             FRepo.PuedeEjecutarAccion(FPagina, oAccion.Accion.Name) then
+            Result := oAccion.Accion.Execute;
+          // Si esta acción usa el atajo del menú, la página activa lo
+          // consume aunque falte el permiso de ejecución de la acción.
+          Result := Result or AtajoReservado(AAtajo);
+        end;
+      end;
 end;
 
 function AtajoAccionFicha(ASesion: TComponent; var AMensaje: TWMKey): Boolean;

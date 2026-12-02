@@ -138,13 +138,16 @@ al registrar la publicación en `fza_winforms`.
 - En una `TAction`, enlaza `OnExecute` en la pestaña **Eventos**. Para
   navegar desde el script, usa
   `Consultoria.AbrirMantenimiento('Clientes', Registro.Texto('cliente'))`.
-  Se admiten el título o la clase de un destino registrado y el nombre de
-  un mantenimiento completo publicado. Si coinciden varios nombres de
-  página, usa `grupo.elemento`.
+  Para una pantalla del registro, usa también `WinForms/<CALL>`, donde
+  `CALL` identifica la fila de `fza_winforms`. Se admiten los títulos y
+  las clases de los destinos anteriores y los nombres de mantenimientos
+  publicados. Si coinciden varios nombres de página, usa `grupo.elemento`.
 - Para hacerlo visualmente, añade `TAccionIrMantenimiento` y elige **Ir a
   mantenimiento** en su menú contextual. Selecciona el destino y el campo
-  que contiene la clave, o **Sin clave** para limitarte a abrirlo. Ajusta
-  `Caption`, `ShortCut`, `Enabled`, `Visible` y `Hint` en el inspector.
+  que contiene la clave, o **Sin clave** para abrirlo directamente. Para
+  un documento, selecciona el número y la serie. Captura la combinación en
+  **Atajo**. El catálogo toma las pantallas de `fza_winforms` y los
+  mantenimientos publicados de Consultoría.
   En ambas vías, el desplegable de `Action` del `TcxButton` enlaza el mismo
   componente que usa el atajo. La acción derivada mantiene ese único
   componente para el botón, el atajo y la concesión de ejecución.
@@ -160,8 +163,9 @@ al registrar la publicación en `fza_winforms`.
   concesión deja de ofrecerse. Quien tiene permiso de diseño puede ejecutar
   las acciones de consultoría. La apertura comprueba el acceso al destino.
 - El formulario principal despacha el atajo a la página activa, desde
-  cualquier control de esa página. Los atajos del programa tienen
-  prioridad y las colisiones se avisan al guardar el borrador o publicar.
+  cualquier control de esa página. Una acción de navegación puede usar
+  el atajo de menú de su propio destino. Las demás colisiones se avisan
+  al guardar el borrador o publicar.
   La navegación abre por el circuito habitual de mantenimientos y usa
   `LocalizarYEnfocar`, la localización por clave de ViraCash, sobre la
   consulta del destino. Una clave ausente o excluida por el filtro de esa
@@ -382,8 +386,8 @@ estado, incluye los campos de serie y número en la lista. En **Ficha ▸
 Diseño**, añade una lista de acciones y elige **Añadir acción para ir a
 mantenimiento**. Selecciona **Factura de venta** y configura el campo de
 la clave como el número y el campo de la serie como la serie. Por
-ejemplo, usa `numero` y `serie` en la vista del manual. Asigna un
-**ShortCut** libre, como **Ctrl+Mayús+K**, y publica el elemento.
+ejemplo, usa `numero` y `serie` en la vista del manual. En **Atajo**,
+pulsa **Ctrl+Alt+F** o **Ctrl+Mayús+F** y publica el elemento.
 
 Selecciona una fila de **Lista** y pulsa el atajo. ViraCash consulta el
 tipo de la factura por serie y número y abre Venta Mayor o Simplificadas

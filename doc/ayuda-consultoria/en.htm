@@ -12,6 +12,7 @@
 <li><a href="#promociones">POS promotions</a></li>
 <li><a href="#ejemplos">Promotion examples</a></li>
 <li><a href="#registro">Form record</a></li>
+<li><a href="#mantenimientos">Actions that open maintenance screens</a></li>
 <li><a href="#selectores">Selectors</a></li>
 <li><a href="#idiomas">Project languages</a></li>
 </ul>
@@ -117,6 +118,12 @@ end.</code></pre>
 begin
   Consultoria.Mostrar(TLista.Create(Propietario));
 end.</code></pre>
+<h2 id="mantenimientos">Actions that open maintenance screens</h2>
+<p>In <strong>Form → Design</strong>, add a <code>TAccionIrMantenimiento</code> from the palette or the <code>TActionList</code> menu. In the action’s context menu, choose <strong>Go to maintenance screen</strong>.</p>
+<p>Choose the destination and the row field containing the key. For orders, quotations, delivery notes and invoices, select the document number as the key and the series in its field. Choose <strong>No key</strong> to open the screen directly.</p>
+<p>Press the key combination in <strong>Shortcut</strong>. You can also link a <code>TcxButton</code> to the same action through its <code>Action</code> property. Save and publish the item.</p>
+<p>Use <kbd>Ctrl+R</kbd> for <strong>Items</strong>. For invoices, <kbd>Ctrl+Alt+F</kbd> corresponds to <strong>Simplified drafts</strong> and <kbd>Ctrl+Shift+F</kbd> to <strong>Wholesale Sales → Drafts</strong>. The <strong>Sales invoice</strong> destination accepts either shortcut and opens the invoice screen that matches the series and number.</p>
+<p>The catalogue includes screens from <code>fza_winforms</code> and published Consulting maintenance screens. A new screen appears when the application loads the registry. The active List or Form can reuse the destination’s shortcut. The user needs the action’s <strong>Execute</strong> permission and access to the destination.</p>
 <h2 id="selectores">Selectors</h2>
 <p>In Project → Data and publication… → Item and units, assign the Selector unit. Declare the selectors in that unit.</p>
 <pre><code>Consultoria.TieneCampo(Nombre: string): Boolean

@@ -12,6 +12,7 @@
 <li><a href="#promociones">收银促销</a></li>
 <li><a href="#ejemplos">促销示例</a></li>
 <li><a href="#registro">表单记录</a></li>
+<li><a href="#mantenimientos">通过操作打开维护界面</a></li>
 <li><a href="#selectores">选择器</a></li>
 <li><a href="#idiomas">项目语言</a></li>
 </ul>
@@ -117,6 +118,12 @@ end.</code></pre>
 begin
   Consultoria.Mostrar(TLista.Create(Propietario));
 end.</code></pre>
+<h2 id="mantenimientos">通过操作打开维护界面</h2>
+<p>在<strong>表单 → 设计</strong>中，从组件面板或 <code>TActionList</code> 菜单添加 <code>TAccionIrMantenimiento</code>。在该操作的右键菜单中选择<strong>前往维护界面</strong>。</p>
+<p>选择目标和当前行中保存记录键的字段。对于订单、报价单、送货单和发票，将单据编号选为记录键，并在系列字段中选择单据系列。选择<strong>无键</strong>可直接打开界面。</p>
+<p>在<strong>快捷键</strong>中按下所需组合键。也可通过 <code>Action</code> 属性将 <code>TcxButton</code> 绑定到同一操作。保存并发布该项目。</p>
+<p>按 <kbd>Ctrl+R</kbd> 前往<strong>商品</strong>。对于发票，<kbd>Ctrl+Alt+F</kbd> 对应<strong>简化发票草稿</strong>，<kbd>Ctrl+Shift+F</kbd> 对应<strong>批发销售 → 草稿</strong>。<strong>销售发票</strong>目标允许使用其中任一快捷键，并根据系列和编号打开对应的发票界面。</p>
+<p>列表包含 <code>fza_winforms</code> 中的界面和已发布的咨询维护界面。应用加载注册表时，新界面会出现在列表中。活动列表或表单可复用目标界面的快捷键。用户需要该操作的<strong>执行</strong>权限和目标界面的访问权限。</p>
 <h2 id="selectores">选择器</h2>
 <p>在项目 → 数据和发布… → 项目和单元中设置选择器单元，并在其中声明选择器。</p>
 <pre><code>Consultoria.TieneCampo(Nombre: string): Boolean
