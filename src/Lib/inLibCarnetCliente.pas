@@ -20,10 +20,14 @@ type
 
   TAjusteDevolucionCarnet = record
     EmpresaOrigen, SerieOrigen, NumeroOrigen, LineaOrigen: string;
+    ClienteOrigen: string;
     Cantidad, CantidadAnterior: Double;
     Vale: string;
     Importe, Puntos: Currency;
   end;
+
+  TResultadoCanjeCarnet = (rccValeNoDisponible, rccSinFamilias,
+    rccSinImporte, rccAplicado, rccValeAnulado, rccValeCanjeado);
 
   TDatosCarnetCaja = record
     Cliente: string;
@@ -34,9 +38,13 @@ type
 
   TResumenCarnetTicket = record
     Puntos, AjusteDevolucion, ImporteCanje: Currency;
+    SaldoPuntos: Currency;
+    TieneSaldoPuntos: Boolean;
     Emitido: TValeCarnetCliente;
   end;
 
+function EsCodigoValeCarnet(const ACodigo: string): Boolean;
+function AvisoEstadoValeCarnet(AEstado: TResultadoCanjeCarnet): string;
 function EsCodigoCarnet(const ACodigo: string): Boolean;
 function FamiliaCarnetIncluida(const AFamilia, ASeleccion: string): Boolean;
 function FechaLimiteCarnet(const ARegla: TReglaCarnetCliente;
@@ -50,6 +58,25 @@ implementation
 uses
   System.DateUtils, System.Math, System.SysUtils, System.StrUtils,
   inLibRedondeo;
+
+function EsCodigoValeCarnet(const ACodigo: string): Boolean;
+begin
+  Result := StartsText('VCV-', Trim(ACodigo));
+end;
+
+function AvisoEstadoValeCarnet(AEstado: TResultadoCanjeCarnet): string;
+begin
+  case AEstado of
+    rccValeNoDisponible:
+      Result := 'El vale no está disponible para este carnet.';
+    rccValeAnulado:
+      Result := 'El vale del carnet está anulado.';
+    rccValeCanjeado:
+      Result := 'El vale del carnet ya se ha canjeado total o parcialmente.';
+  else
+    Result := '';
+  end;
+end;
 
 function EsCodigoCarnet(const ACodigo: string): Boolean;
 begin

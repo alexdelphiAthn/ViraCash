@@ -225,6 +225,17 @@
       TabOrder = 5
       WordWrap = True
     end
+    object btnAnularVale: TcxButton
+      Left = 1
+      Top = 328
+      Width = 138
+      Height = 48
+      Caption = 'Anular vale'
+      Visible = False
+      OnClick = btnAnularValeClick
+      TabOrder = 6
+      WordWrap = True
+    end
   end
   inherited dsTablaG: TDataSource
     DataSet = dmCajaValesHist.unqryTablaG

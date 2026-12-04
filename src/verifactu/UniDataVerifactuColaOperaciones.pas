@@ -97,7 +97,7 @@ uses
   inLibErroresBBDD, UniDataRectificativasSql, UniDataFacturasOperaciones,
   inLibFacturasPersistenciaIntf, inLibFacturasServiciosIntf,
   inLibFacturasMovimientos, UniDataValoresAutomaticosRepositorio,
-  UniDataCajaCierreVenta;
+  UniDataCajaCierreVenta, UniDataPromocionConsultoriaTpv;
 function ObtenerEstadoRegistroNoVerifactu(
   const ATipoOperacion: string): string;
 begin
@@ -377,8 +377,11 @@ begin
     GuardarRegistroNoVerifactu(AQryTrx, AUsuario, ASerie, ANumero,
       ATipoOperacion, oResultado, ABorrarMovimientos);
     if ATipoOperacion = 'ANULACION' then
+    begin
+      AnularValesPromocionFactura(AQryTrx.Connection, ASerie, ANumero, AUsuario);
       AplicarAnulacionFactura(AParametrosCaja, AQryTrx,
         AUsuario, ASerie, ANumero);
+    end;
     RegistrarEventoVerifactu(AParametrosApp, AQryTrx.Connection, AUsuario,
       cEventoVerifactuInfo,
       'Registro de facturación NO VERI*FACTU registrado', ATipoOperacion,
@@ -867,6 +870,7 @@ begin
     Originales.ParamByName('NUMERO').AsString := ANumero;
     Originales.Open;
     BorrarMovimientosFactura(AQry, ASerie, ANumero);
+
     while not Originales.Eof do
     begin
       ReactivarOriginalTrasAnulacion(AQry, AUsuario,

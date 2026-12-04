@@ -79,6 +79,9 @@ type
     // OnEditing propio del modo de entrada (SKU, desglose, tallas), al
     // que se antepone el filtro de subsanación.
     FEdicionModo: TcxGridEditingEvent;
+    FCambioCeldaModo: TcxGridFocusedItemChangedEvent;
+    procedure ConfirmarAlCambiarCelda(Sender: TcxCustomGridTableView;
+      ACeldaAnterior, ACeldaActual: TcxCustomGridTableItem);
     function ContratoActivo: Boolean;
     function Construyendo: Boolean;
     function Situacion: TSituacionDetalleFactura;
@@ -521,7 +524,7 @@ begin
                FContexto.DataModule.unqryTablaG,
                nil,
                arfSoloLinea);
-    FContexto.DataModule.MarcarRecalculoFacturaPendiente;
+
   except
     on E: EInvalidOperation do
       FContexto.RegistroLog.RegistrarAviso(
@@ -574,7 +577,7 @@ begin
        ((not dsCab.IsEmpty) or (dsCab.State in dsEditModes)) then
     begin
       Result := True;
-      GrabarCabecera := dsCab.State in dsEditModes;
+      GrabarCabecera := dsCab.State = dsInsert;
       if GrabarCabecera then
       begin
         try
@@ -723,6 +726,29 @@ procedure TPresentadorLineasFacturaVcl.EnvolverEdicionModo(
 begin
   FEdicionModo := AVista.OnEditing;
   AVista.OnEditing := PermitirEdicionModo;
+  FCambioCeldaModo := AVista.OnFocusedItemChanged;
+  AVista.OnFocusedItemChanged := ConfirmarAlCambiarCelda;
+end;
+
+procedure TPresentadorLineasFacturaVcl.ConfirmarAlCambiarCelda(
+  Sender: TcxCustomGridTableView;
+  ACeldaAnterior, ACeldaActual: TcxCustomGridTableItem);
+var
+  oLineas: TUniQuery;
+begin
+  if Assigned(FCambioCeldaModo) then
+    FCambioCeldaModo(Sender, ACeldaAnterior, ACeldaActual);
+
+  // La rejilla ya ha volcado el valor del editor al pasar a otra celda.
+  // El Post local recalcula el pie y abre la edición de la cabecera.
+  if not Construyendo and (ACeldaAnterior is TcxGridDBColumn) and
+     Assigned(FContexto.DataModule) then
+  begin
+    oLineas := FContexto.DataModule.unqryLinFac;
+    if (oLineas.State = dsEdit) and oLineas.Modified and
+       (TcxGridDBColumn(ACeldaAnterior).DataBinding.FieldName <> '') then
+      oLineas.Post;
+  end;
 end;
 
 procedure TPresentadorLineasFacturaVcl.PermitirEdicionModo(

@@ -108,6 +108,8 @@ type
 
   TValePromocional = record
     Codigo, Familia, Articulos, Pagina: string;
+    ReglaEmision: string;
+    Anulacion: Boolean;
   end;
 
   TDatosFaseCobro = class

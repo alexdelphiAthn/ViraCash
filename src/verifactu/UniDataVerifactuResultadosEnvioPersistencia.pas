@@ -25,7 +25,7 @@ implementation
 
 uses
   System.SysUtils, System.Classes, Data.DB, inLibVerifactu,
-  UniDataVerifactuSubsanacionResultados;
+  UniDataVerifactuSubsanacionResultados, UniDataPromocionConsultoriaTpv;
 
 type
   TPersistenciaResultadosEnvioVerifactuUniDAC = class(
@@ -419,6 +419,9 @@ begin
     oQry.ParamByName('SERIE').AsString := AEntrada.Serie;
     oQry.ParamByName('NUMERO').AsString := AEntrada.Numero;
     oQry.Execute;
+    if APlan.TipoResultado = trevAnulacion then
+      AnularValesPromocionFactura(FConexion, AEntrada.Serie, AEntrada.Numero,
+        AEntrada.Usuario);
   finally
     FreeAndNil(oQry);
   end;

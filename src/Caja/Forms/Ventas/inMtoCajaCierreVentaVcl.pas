@@ -338,7 +338,11 @@ procedure TSesionCierreVentaCajaVcl.CalcularPromocion;
 var
   aDescuentos: TArray<Currency>;
   oLineas: TClientDataSet;
-  sEmpresa, sSerie, sNumero: string;
+  sEmpresa, sSerie, sNumero, sAvisoCarnet: string;
+  bCarnetTitular: Boolean;
+  eCanjeCarnet: TResultadoCanjeCarnet;
+  eCanjePromocion: TResultadoCanjePromocion;
+
 begin
   FCarnet := Default(TDatosCarnetCaja);
   if AdmitePromocion then
@@ -346,36 +350,54 @@ begin
     oLineas := TClientDataSet(FContexto.Lineas);
     FCanje := Default(TValePromocional);
     FVales := nil;
-    if (FContexto.ClienteCarnet <> '') and
-       SameText(FContexto.ClienteCarnet,
-         FContexto.Cabecera.FieldByName(fcodcli).AsString) and
-       HayCompraCarnet(oLineas) and
-       (StartsText('VCV-', FCodigoCanje) or
+    bCarnetTitular := (FContexto.ClienteCarnet <> '') and
+      SameText(FContexto.ClienteCarnet,
+        FContexto.Cabecera.FieldByName(fcodcli).AsString);
+    if bCarnetTitular and HayCompraCarnet(oLineas) and
+       (EsCodigoValeCarnet(FCodigoCanje) or
         LeerReglaCarnet(FContexto.Conexion, FContexto.CodigoEmpresa).Activa) then
       FCarnet.Cliente := FContexto.ClienteCarnet;
-    if StartsText('VCV-', FCodigoCanje) then
+    if EsCodigoValeCarnet(FCodigoCanje) then
     begin
       FRespaldoPromocion.Capturar(TClientDataSet(FContexto.Cabecera), oLineas);
       FPromocionAplicada := True;
-      if (FCarnet.Cliente <> '') and PrepararCanjeCarnet(FContexto.Conexion,
-        oLineas, FContexto.CodigoEmpresa, FCarnet.Cliente, FCodigoCanje,
-        FCarnet.ImporteCanje) then
-        FCarnet.ValeCanje := FCodigoCanje
+      sAvisoCarnet := '';
+      if not bCarnetTitular then
+        sAvisoCarnet := 'Pasa el carnet del titular del vale.'
       else
       begin
-        ShowMessage_fza('Pasa el carnet del titular y comprueba el saldo ' +
-          'y las familias de canje del vale.');
+        eCanjeCarnet := PrepararCanjeCarnet(FContexto.Conexion, oLineas,
+          FContexto.CodigoEmpresa, FContexto.ClienteCarnet, FCodigoCanje,
+          FCarnet.ImporteCanje);
+        case eCanjeCarnet of
+          rccValeNoDisponible, rccValeAnulado, rccValeCanjeado:
+            sAvisoCarnet := AvisoEstadoValeCarnet(eCanjeCarnet);
+          rccSinFamilias:
+            sAvisoCarnet := 'El ticket no contiene artículos de las ' +
+              'familias de canje del vale.';
+          rccSinImporte:
+            sAvisoCarnet := 'Los artículos de las familias de canje ' +
+              'del vale no tienen importe disponible.';
+          rccAplicado:
+            FCarnet.ValeCanje := FCodigoCanje;
+        end;
+      end;
+      if sAvisoCarnet <> '' then
+      begin
+        ShowMessage_fza(TextoConsultoria(sAvisoCarnet));
         FCodigoCanje := '';
         RestaurarPromocion;
       end;
     end
-    else if (FCodigoCanje <> '') and not PrepararCanjePromocion(
-      FContexto.Conexion, oLineas, FContexto.CodigoEmpresa, FCodigoCanje,
-      FCanje, aDescuentos) then
+    else if FCodigoCanje <> '' then
     begin
-      ShowMessage_fza(TextoConsultoria(
-        'El vale no está disponible o el ticket no tiene un artículo válido.'));
-      FCodigoCanje := '';
+      eCanjePromocion := PrepararCanjePromocion(FContexto.Conexion, oLineas,
+        FContexto.CodigoEmpresa, FCodigoCanje, FCanje, aDescuentos);
+      if eCanjePromocion <> rcpAplicado then
+      begin
+        ShowMessage_fza(AvisoCanjePromocion(eCanjePromocion));
+        FCodigoCanje := '';
+      end;
     end;
     if FCodigoCanje = '' then
       aDescuentos := CalcularPromocionTpv(FContexto.Conexion, oLineas,

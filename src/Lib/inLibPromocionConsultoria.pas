@@ -26,7 +26,7 @@ type
     FImportesSinRedondear: TArray<Extended>;
     FEmpresa, FAlmacen: string;
     FFecha: TDateTime;
-    FEsVale: Boolean;
+    FEsVale, FReevaluandoVale: Boolean;
     FVales: TArray<TRestriccionValePromocion>;
     FInstruccionesRestantes: Integer;
     procedure ComprobarLimite(Sender: TObject);
@@ -37,7 +37,7 @@ type
     procedure Cargar(const ALineas: TArray<TLineaPromocionTpv>;
       const AEmpresa, AAlmacen: string; AFecha: TDateTime;
       const AAsignados: string = ''; ALimitarArticulos: Boolean = False;
-      AEsVale: Boolean = False);
+      AEsVale: Boolean = False; AReevaluandoVale: Boolean = False);
     function Total: Currency;
     property Descuentos: TArray<Currency> read FDescuentos;
     property Vales: TArray<TRestriccionValePromocion> read FVales;
@@ -87,13 +87,15 @@ end;
 procedure TPromocionConsultoria.Cargar(
   const ALineas: TArray<TLineaPromocionTpv>;
   const AEmpresa, AAlmacen: string; AFecha: TDateTime;
-  const AAsignados: string; ALimitarArticulos, AEsVale: Boolean);
+  const AAsignados: string;
+  ALimitarArticulos, AEsVale, AReevaluandoVale: Boolean);
 var
   oAsignados: TStringList;
   i: Integer;
 begin
   FLineas := ALineas;
   FEsVale := AEsVale;
+  FReevaluandoVale := AReevaluandoVale;
   FVales := nil;
   SetLength(FElegibles, Length(FLineas));
   oAsignados := TStringList.Create;
@@ -202,7 +204,14 @@ begin
   for i := 0 to High(FLineas) do
     if FElegibles[i] then
       nUnidades := nUnidades + FLineas[i].Cantidad;
-  if not FEsVale or (ACantidad <= 0) or (Length(FVales) + ACantidad > nUnidades) then
+  if FReevaluandoVale and (ACantidad > 0) then
+  begin
+    ACantidad := Min(ACantidad, Max(0, Trunc(nUnidades) - Length(FVales)));
+    if ACantidad = 0 then
+      Exit;
+  end;
+  if not FEsVale or (ACantidad <= 0) or
+     (Length(FVales) + ACantidad > nUnidades) then
     raise EValidacionBBDD.Create(TextoConsultoria(
       'Revise la modalidad, la familia y la cantidad de vales.'));
   iAntes := Length(FVales);

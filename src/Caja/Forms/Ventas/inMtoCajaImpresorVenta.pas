@@ -82,7 +82,7 @@ uses
   UniDataGenerarTicketRepositorio,
   inLibCajaParam, inLibFTicket, inLibTicketImagenFR,
   inLibTicketLotes, Datasnap.DBClient,
-  inMtoCajaFormatosTicket, UniDataCarnetCliente;
+  inMtoCajaFormatosTicket, UniDataCarnetCliente, UniDataPromocionConsultoriaTpv;
 
 constructor TImpresorVentaVcl.Create(
   APropietario: TComponent;
@@ -246,6 +246,9 @@ begin
         ASolicitud.DatosCobro.ResumenCarnet := LeerCarnetTicket(FConexion,
           ASolicitud.CodigoEmpresa, ASolicitud.SerieFactura,
           ASolicitud.NumeroFactura);
+        ASolicitud.DatosCobro.ValesPromocion :=
+          ASolicitud.DatosCobro.ValesPromocion + LeerValesPromocionAnulados(
+            FConexion, ASolicitud.SerieFactura, ASolicitud.NumeroFactura);
         ImprimirT(
           FParametrosApp,
           FPreviewTicket,

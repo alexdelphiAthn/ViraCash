@@ -70,6 +70,8 @@ type
     btnReimprimirVale: TcxButton;
     actReimprimirVale: TAction;
     btnSaldoVales: TcxButton;
+    btnAnularVale: TcxButton;
+    procedure btnAnularValeClick(Sender: TObject);
     procedure btnSaldoValesClick(Sender: TObject);
     procedure actIrOperacionOrigenExecute(Sender: TObject);
     procedure actIrOperacionOrigenUpdate(Sender: TObject);
@@ -100,7 +102,9 @@ implementation
 uses
   inLibWin, inLibFiltroUsuario, inLibShowMto, inLibMensajesVcl,
   inLibCajaPantallaInyeccion, inLibMsgFacturas,
-  inMtoCajaFormatosTicket, inMtoModalImpSaldoVales;
+  inMtoCajaFormatosTicket, inMtoModalImpSaldoVales,
+  UniDataPromocionConsultoriaTpv, UniDataCarnetCliente, inLibCarnetCliente,
+  inLibIdiomaConsultoria;
 
 {$R *.dfm}
 
@@ -145,6 +149,7 @@ begin
   pkFieldName := 'CODIGO_VL';
   actReimprimirVale.Visible := PuedeImprimir;
   btnSaldoVales.Visible := PuedeImprimir or PuedeExportar;
+  btnAnularVale.Visible := IdentidadSesion.EsAdministrador;
 end;
 
 procedure TfrmMtoCajaValesHist.btnSaldoValesClick(Sender: TObject);
@@ -164,6 +169,39 @@ begin
       oDialogo.Free;
     end;
   end;
+end;
+
+procedure TfrmMtoCajaValesHist.btnAnularValeClick(Sender: TObject);
+var
+  sCodigo, sMotivo, sEmpresa, sTitulo: string;
+  bCarnet: Boolean;
+begin
+  if not IdentidadSesion.EsAdministrador then
+    Exit;
+  sTitulo := TextoConsultoria('Anular vale');
+  if not InputQuery_fza(sTitulo,
+    TextoConsultoria('Código del vale promocional o del carnet'), sCodigo) then
+    Exit;
+
+  sCodigo := UpperCase(Trim(sCodigo));
+  sEmpresa := UbicacionSesion.Empresa;
+  bCarnet := EsCodigoValeCarnet(sCodigo);
+  if bCarnet then
+    ValidarValeCarnetAnulable(ConexionPrincipal, sEmpresa, sCodigo)
+  else
+    ValidarValePromocionAnulable(ConexionPrincipal, sEmpresa, sCodigo);
+  if not InputQuery_fza(sTitulo, Format(
+    TextoConsultoria('Motivo de la anulación del vale %s'), [sCodigo]),
+    sMotivo) then
+    Exit;
+
+  if bCarnet then
+    AnularValeCarnetManual(ConexionPrincipal, sEmpresa, sCodigo, sMotivo,
+      IdentidadSesion.Usuario)
+  else
+    AnularValePromocionManual(ConexionPrincipal, sEmpresa, sCodigo, sMotivo,
+      IdentidadSesion.Usuario);
+  ShowMessage_fza(TextoConsultoria('El vale está anulado.'));
 end;
 
 procedure TfrmMtoCajaValesHist.ResetForm;

@@ -166,7 +166,8 @@ begin
           oLecturas := CrearLecturasImpresionTicket(FConexion);
           sCodigoBarras := oLecturas.ObtenerCodigoBarras(ASerie, ANumero);
         end;
-        aVales := LeerValesPromocionEmitidos(FConexion, ASerie, ANumero);
+        aVales := LeerValesPromocionEmitidos(FConexion, ASerie, ANumero) +
+          LeerValesPromocionAnulados(FConexion, ASerie, ANumero);
         rCarnet := LeerCarnetTicket(FConexion, DatosFactura.unqryFacPrint.
           FieldByName('CODIGO_EMP_FAC').AsString, ASerie, ANumero);
         if Length(aVales) > 0 then
@@ -188,7 +189,9 @@ begin
             begin
               ATicket.EscribirCarnetCliente(rCarnet);
               for oVale in aVales do
-                if not AnexarValePromocionalFastReport(oFormatos, sGrupo,
+                if oVale.Anulacion then
+                  ATicket.EscribirValePromocionalAnulado(oVale.Codigo)
+                else if not AnexarValePromocionalFastReport(oFormatos, sGrupo,
                   ATicket, oVale.Pagina, oVale.Codigo, oVale.Familia,
                   oVale.Articulos, sTituloVale, sMensajeVale) then
                   ATicket.EscribirValePromocional(oVale.Codigo, oVale.Familia,

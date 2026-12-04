@@ -111,6 +111,7 @@ type
     function Crear(
       const ASolicitud: TSolicitudRectificativaFactura
     ): TResultadoRectificativaFactura;
+    procedure ValidarSaldoAntesDeEmitir(const ASerie, ANumero: string);
     procedure CompletarEmision(
       const ASerie, ANumero, AUsuario: string);
   end;
@@ -388,12 +389,7 @@ var
   sNumero: string;
 begin
   Result := Default(TResultadoRectificativaFactura);
-  oDatos := FRepositorio.CargarOrigen(
-    ASolicitud.SerieOriginal,
-    ASolicitud.NumeroOriginal);
-  oValidacion := EvaluarSolicitudRectificativa(ASolicitud, oDatos);
-  if not oValidacion.Exito then
-    raise ERectificativaFactura.Create(oValidacion.Mensaje);
+
   // Copia (SP de abono o duplicado), forma de pago, vínculo fiscal y
   // emisión en una sola transacción: un fallo no deja un borrador a
   // medias con el número FC consumido (FZ-ISSUE-148). Los SP y la cola
@@ -402,6 +398,15 @@ begin
   FUnidadTrabajo.Ejecutar(
     procedure
     begin
+      if OperacionRectificativaEsFiscal(ASolicitud.Operacion) then
+        oDatos := FRepositorio.CargarOrigenBloqueado(
+          ASolicitud.SerieOriginal, ASolicitud.NumeroOriginal)
+      else
+        oDatos := FRepositorio.CargarOrigen(
+          ASolicitud.SerieOriginal, ASolicitud.NumeroOriginal);
+      oValidacion := EvaluarSolicitudRectificativa(ASolicitud, oDatos);
+      if not oValidacion.Exito then
+        raise ERectificativaFactura.Create(oValidacion.Mensaje);
       sNumero := FRepositorio.CrearBorrador(
         ASolicitud,
         FUsuario,
@@ -420,6 +425,12 @@ begin
   Result.Emitida := ASolicitud.EmitirAlCrear;
   Result.Mensaje := MensajeResultado(
     ASolicitud, sNumero, oDatos.FormatoDocumento);
+end;
+
+procedure TServicioRectificativaFactura.ValidarSaldoAntesDeEmitir(
+  const ASerie, ANumero: string);
+begin
+  FRepositorio.ValidarSaldoAntesDeEmitir(ASerie, ANumero);
 end;
 
 procedure TServicioRectificativaFactura.CompletarEmision(

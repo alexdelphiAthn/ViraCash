@@ -39,6 +39,7 @@ uses
   inLibFormatoDocumento, UniDataFormatoDocumentoRepositorio,
   System.SysUtils, inLibParametrosIntf, inLibEmisionFiscalIntf,
   inLibVerifactu, inLibVentasWsCola, inLibMsgVerifactu, inLibErroresBBDD,
+  UniDataPromocionConsultoriaTpv,
   UniDataVerifactuColaOperaciones, UniDataVentasWsCola;
 type
   TServicioVerifactuColaUniDAC = class(
@@ -371,8 +372,11 @@ begin
   FQry.ParamByName('NUMERO').AsString := ANumero;
   FQry.Execute;
   if ATipoOperacion = 'ANULACION' then
+  begin
+    AnularValesPromocionFactura(FConexion, ASerie, ANumero, AUsuario);
     TOperacionesVerifactuColaUniDAC.AplicarAnulacionFactura(
       AParametrosCaja, FQry, AUsuario, ASerie, ANumero);
+  end;
   if Assigned(FRegistroLog) then
     FRegistroLog.RegistrarInformacion(
       'Factura ' + FormatearReferenciaFactura(FConexion, ASerie, ANumero) +

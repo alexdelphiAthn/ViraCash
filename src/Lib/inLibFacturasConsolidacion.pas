@@ -230,6 +230,13 @@ begin
   FUnidadTrabajo.Ejecutar(
     procedure
     begin
+      if Assigned(FRectificativa) then
+      try
+        FRectificativa.ValidarSaldoAntesDeEmitir(ASerie, ANumero);
+      except
+        on E: ERectificativaFactura do
+          raise EConsolidacionFactura.Create(E.Message);
+      end;
       Datos := FRepositorio.CargarDatosConsolidacion(
         ASerie,
         ANumero,

@@ -150,6 +150,7 @@ type
     ImporteNominal: Currency;
     Pin: string;
     FamiliaPromocion, ArticulosPromocion, PaginaPromocion: string;
+    AnulacionPromocion: Boolean;
   end;
 
   TEmpresaRecordatorioTicketCaja = record

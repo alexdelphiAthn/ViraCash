@@ -95,6 +95,7 @@ type
     property SeccionesVenta: TPosicionesVentaTicket read FPosicionesVenta;
     procedure EscribirLinea(const ATexto: string);
     procedure EscribirCarnetCliente(const AResumen: TResumenCarnetTicket);
+    procedure EscribirValePromocionalAnulado(const ACodigo: string);
     procedure EscribirValePromocional(const ACodigo, AFamilia,
       AArticulos: string; const APaginaPromocion: string = '');
     procedure EscribirTexto(const ATexto: string);
@@ -417,6 +418,8 @@ begin
     TextoColumnas('Puntos del carnet', FormatCurr('0.####', AResumen.Puntos))
   else if AResumen.Puntos < 0 then
     TextoColumnas('Puntos devueltos', FormatCurr('0.####', -AResumen.Puntos));
+  if AResumen.TieneSaldoPuntos then
+    TextoColumnas('Saldo de puntos', FormatCurr('0.####', AResumen.SaldoPuntos));
   if AResumen.AjusteDevolucion > 0 then
     TextoColumnas('Parte del vale descontada',
       FormatCurr('0.00', AResumen.AjusteDevolucion) + ' EUR');
@@ -439,6 +442,15 @@ begin
     ImprimirQRNativo(AResumen.Emitido.Codigo, 4, 49);
     LineaSeparadora('=');
   end;
+end;
+
+procedure TTicketTermico.EscribirValePromocionalAnulado(const ACodigo: string);
+begin
+  SaltarLineas(1);
+  LineaSeparadora('=');
+  TextoColumnas('Vale promocional anulado', '-1');
+  EscribirTextoAjustado(ACodigo);
+  LineaSeparadora('=');
 end;
 
 procedure TTicketTermico.EscribirValePromocional(const ACodigo, AFamilia,

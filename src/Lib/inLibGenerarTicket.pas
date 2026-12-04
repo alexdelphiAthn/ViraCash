@@ -585,7 +585,10 @@ begin
     EscribirValeEmitido;
     FTicket.EscribirCarnetCliente(FDatosCobro.ResumenCarnet);
     for oVale in FDatosCobro.ValesPromocion do
-      FTicket.EscribirValePromocional(oVale.Codigo, oVale.Familia,
+      if oVale.Anulacion then
+        FTicket.EscribirValePromocionalAnulado(oVale.Codigo)
+      else
+        FTicket.EscribirValePromocional(oVale.Codigo, oVale.Familia,
         oVale.Articulos, oVale.Pagina);
   end;
   FTicket.MarcarSeccion(svImpuestos);

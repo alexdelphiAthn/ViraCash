@@ -113,8 +113,7 @@ private
     FValidandoPost: Boolean;
     // Evita que los Post internos del motor disparen otro cálculo completo.
     FCalculandoFactura: Boolean;
-    // Agrupa los cambios del editor y recalcula el documento una vez al Post.
-    FRecalculoFacturaPendiente: Boolean;
+    FGuardandoFactura: Boolean;
     FContadorTrasPostLinea: Integer;
     // True mientras DesempaquetarAtributosLineas postea lineas: cambio
     // puramente descriptivo que NO debe disparar numeracion, creacion
@@ -234,7 +233,13 @@ public
     function PermiteEditarFactura: Boolean;
     procedure ComprobarVersionParaConsolidar(const ASerie, ANumero: string);
     procedure CopiarArticuloaLinea(DataSet:TDataSet);
-    procedure MarcarRecalculoFacturaPendiente;
+    function UsaCambiosDiferidos: Boolean; override;
+    procedure PrepararCambiosDocumento; override;
+    procedure GrabarCambiosDocumento; override;
+    procedure AplicarCambiosDiferidos; override;
+    procedure ConfirmarCambiosDiferidos; override;
+    procedure RestaurarCambiosDiferidos; override;
+    procedure GuardarFacturaPendiente;
     procedure RecalcularDescuentosDocumento;
     function FormaPagoDefault:String;
     function TarifaDefault:string;
@@ -343,7 +348,7 @@ uses
   inLibLicenciaAplicacion,
   UniDataLicenciaAplicacionRepositorio,
   inLibVentasImpuestos,
-  inLibContadorLineas,
+
   UniDataContadorLineasRepositorio,
   UniDataFacturasConfiguracion,
   UniDataFacturasOperaciones,
@@ -354,7 +359,7 @@ uses
   inLibFacturasSubsanacionReglas,
   inLibFacturasValidacionUniDAC,
   inLibMsgFacturas, inLibMsgVentas, inLibMsgComun, inLibErroresBBDD,
-  UniDataNumeracionDocumentos,
+  UniDataNumeracionDocumentos, inLibDatasets, System.Math,
   UniDataVendedoresRepositorio, UniDataTicketFacturaImpresion;
 
 {$R *.dfm}
@@ -820,9 +825,108 @@ begin
     NotificarResultadoOperacion(CalcularFactura);
 end;
 
-procedure TdmFacturas.MarcarRecalculoFacturaPendiente;
+function TdmFacturas.UsaCambiosDiferidos: Boolean;
 begin
-  FRecalculoFacturaPendiente := True;
+  Result := True;
+end;
+
+procedure TdmFacturas.PrepararCambiosDocumento;
+begin
+  if unqryLinFac.Active and (unqryLinFac.State in dsEditModes) then
+  begin
+    if unqryLinFac.Modified and
+       ((unqryLinFac.State <> dsInsert) or
+        (Trim(unqryLinFac.FieldByName(fdesart).AsString) <> '')) then
+      unqryLinFac.Post
+    else
+      unqryLinFac.Cancel;
+  end;
+  if unqryLinFac.Active and unqryLinFac.UpdatesPending and
+     (unqryTablaG.State = dsBrowse) then
+    unqryTablaG.Edit;
+end;
+
+procedure TdmFacturas.GrabarCambiosDocumento;
+begin
+  FGuardandoFactura := True;
+  try
+    GuardarCambiosPendientesFactura(ConexionEscritura, unqryTablaG,
+      unqryLinFac, unqryRecibos);
+    AplicarCambiosDiferidos;
+  finally
+    FGuardandoFactura := False;
+  end;
+end;
+
+procedure TdmFacturas.AplicarCambiosDiferidos;
+begin
+  if unqryLinFac.Active and unqryLinFac.UpdatesPending then
+  begin
+    if not ConexionEscritura.InTransaction then
+      raise EInvalidOpException.Create('Falta la transacción de la factura.');
+    unqryLinFac.ApplyUpdates;
+  end;
+end;
+
+procedure TdmFacturas.ConfirmarCambiosDiferidos;
+begin
+  if unqryLinFac.Active then
+    unqryLinFac.CommitUpdates;
+end;
+
+procedure TdmFacturas.RestaurarCambiosDiferidos;
+begin
+  if unqryLinFac.Active then
+    unqryLinFac.RestoreUpdates;
+end;
+
+procedure TdmFacturas.GuardarFacturaPendiente;
+var
+  Conexion: TUniConnection;
+  Ediciones: TEdicionesDataSetsPendientes;
+  Propia, EscrituraIniciada: Boolean;
+  RecuperarEdicion: TProc;
+begin
+  PrepararCambiosDocumento;
+  Conexion := ConexionEscritura;
+  Propia := not Conexion.InTransaction;
+  Ediciones := CapturarEdicionesDataSets(Self);
+  EscrituraIniciada := False;
+  RecuperarEdicion :=
+    procedure
+    begin
+      if Propia and EscrituraIniciada then
+      begin
+        EscrituraIniciada := False;
+        RestaurarCambiosDiferidos;
+        RestaurarEdicionesDataSets(Ediciones);
+      end;
+    end;
+  try
+    if not EjecutarConRecuperacionNumeracion(Conexion,
+      procedure
+      begin
+        if Propia then
+          Conexion.StartTransaction;
+        try
+          ComprobarCambiosConcurrentes;
+          EscrituraIniciada := True;
+          GrabarCambiosDocumento;
+          if Propia then
+            Conexion.Commit;
+        except
+          if Propia and Conexion.InTransaction then
+            Conexion.Rollback;
+          raise;
+        end;
+      end, RecuperarEdicion) then
+      Abort;
+  except
+    RecuperarEdicion;
+    raise;
+  end;
+  if Propia then
+    ConfirmarCambiosDiferidos;
 end;
 
 procedure TdmFacturas.CopiarArticuloaLinea(DataSet: TDataSet);
@@ -930,10 +1034,11 @@ begin
   ConfigurarPersistenciaLineasFactura(
     ConexionPrincipal,
     unqryLinFac);
+  unqryLinFac.CachedUpdates := True;
   ConfigurarPropiedadesLineas(unqryLinFac, 'FACLIN');
   // Guarda de estructura de líneas mientras la factura se subsana.
   unqryLinFac.BeforeDelete := unqryLinFacBeforeDeleteSubsanacion;
-  unqryLinFac.OnDeleteError := ErrorBorradoTransaccional;
+
   unqrySeries.Connection := ConexionPrincipal;
   unqryIvas.Connection := ConexionPrincipal;
   unqryRecibos.Connection := ConexionPrincipal;
@@ -1196,19 +1301,15 @@ end;
 
 function TdmFacturas.GenerarEfectosVenta(const ACodEmpban: string = '';
                                          const AIbanEmp: string = ''): Integer;
-var
-  ResultadoCalculo: TResultadoOperacionFactura;
 begin
   Result := -1;
   if (unqryTablaG <> nil) and unqryTablaG.Active and
      (not unqryTablaG.IsEmpty) then
   begin
-    if unqryTablaG.State in [dsEdit, dsInsert] then
-    begin
-      ResultadoCalculo := CalcularFactura;
-      NotificarResultadoOperacion(ResultadoCalculo);
-      unqryTablaG.Post;
-    end;
+    if (unqryTablaG.State in dsEditModes) or
+       (unqryLinFac.Active and
+        (unqryLinFac.UpdatesPending or (unqryLinFac.State in dsEditModes))) then
+      GuardarFacturaPendiente;
     RequerirServiciosFactura;
     Result := FServicioEfectos.Generar(
       unqryTablaG.FieldByName('SERIE_FAC').AsString,
@@ -1725,6 +1826,7 @@ end;
 procedure TdmFacturas.ProcesarFacturaPosteada(ADataSet: TDataSet);
 var
   bTransaccionPropia: Boolean;
+  ResultadoCalculo: TResultadoOperacionFactura;
 begin
   bTransaccionPropia := not ConexionEscritura.InTransaction;
   if bTransaccionPropia then
@@ -1738,7 +1840,10 @@ begin
       // El Post de los totales debe partir de esta escritura, con la
       // cabecera bloqueada hasta validar y finalizar el guardado.
       unqryTablaG.RefreshRecord;
-      NotificarResultadoOperacion(CalcularFactura);
+      ResultadoCalculo := CalcularFactura;
+      if FGuardandoFactura and not ResultadoCalculo.Exito then
+        raise EValidacionBBDD.Create(ResultadoCalculo.Mensaje);
+      NotificarResultadoOperacion(ResultadoCalculo);
       // El cálculo deja la cabecera en dsEdit con los totales nuevos. Se
       // graban ya: si se queda editando, el Refresh del navegador recarga
       // los registros de UniDAC por debajo y su Post escribe en un búfer
@@ -1770,13 +1875,7 @@ end;
 procedure TdmFacturas.unqryLinFacAfterDelete(DataSet: TDataSet);
 begin
   inherited;
-  try
-    NotificarResultadoOperacion(CalcularFactura);
-    ConfirmarBorradoTransaccional(DataSet);
-  except
-    RevertirBorradoTransaccional;
-    raise;
-  end;
+  NotificarResultadoOperacion(CalcularFactura);
 end;
 
 procedure TdmFacturas.unqryLinFacAfterInsert(DataSet: TDataSet);
@@ -1985,20 +2084,11 @@ procedure TdmFacturas.unqryLinFacBeforeDeleteSubsanacion(
 begin
   ValidarFacturaEditable(DataSet);
   ComprobarLineaSubsanacion(DataSet, ValidarEstructuraLineasSubsanacion);
-  IniciarBorradoTransaccional;
-  try
-    ComprobarCabeceraDocumento(ConexionEscritura);
-  except
-    RevertirBorradoTransaccional;
-    raise;
-  end;
 end;
 
 procedure TdmFacturas.unqryLinFacBeforePost(DataSet: TDataSet);
 var
-  sNuevoNroLinea: string;
   iNuevaLinea: Integer;
-  sNumLin: string;
   sNumero: string;
   sSerie: string;
   function FieldByName(const Nombre: string): TField;
@@ -2030,31 +2120,15 @@ begin
   // F-LOTEC-016: antes de los totales (una serie deja la línea en 1).
   if Assigned(FLotesLineas) then
     FLotesLineas.AntesDePostLinea(unqryLinFac, DocumentoLotes);
-  sNumLin := Trim(FindField(fnrolin).AsString);
-  sNumero := Trim(unqryTablaG.FieldByName(fnrofac).AsString);
-  sSerie  := Trim(unqryTablaG.FieldByName(fseriefac).AsString);
-  if (sNumLin = '0') or
-     (sNumLin = '') or
-     ((DataSet.State = dsInsert) and
-      LineaDocExiste(CrearContadorLineasDocumento(ConexionEscritura),
-        LIN_FACTURAS, sSerie, sNumero,
-        sNumLin)) then
+  if DataSet.State = dsInsert then
   begin
-    iNuevaLinea := GetSiguienteLineaDocLibreSiguiente(
-      CrearContadorLineasDocumento(ConexionEscritura),
-      CONT_FACTURAS, LIN_FACTURAS, sSerie, sNumero);
-    if iNuevaLinea > 0 then
-      sNuevoNroLinea := Format('%.3d', [iNuevaLinea])
-    else
-    begin
-      unstdGetContadorLinea.ParamByName('pnumfac').AsString := sNumero;
-      unstdGetContadorLinea.ParamByName('pserie').AsString := sSerie;
-      unstdGetContadorLinea.ExecProc;
-      sNuevoNroLinea :=
-        unstdGetContadorLinea.ParamByName('presul').AsString;
-    end;
-    FindField(fnrolin).AsString := sNuevoNroLinea;
-    FContadorTrasPostLinea := StrToIntDef(sNuevoNroLinea, 0) + 10;
+    sNumero := unqryTablaG.FieldByName(fnrofac).AsString;
+    sSerie := unqryTablaG.FieldByName(fseriefac).AsString;
+    iNuevaLinea := Max(MaxLineaDoc(ConexionEscritura, LIN_FACTURAS,
+      sSerie, sNumero) + 10,
+      unqryTablaG.FieldByName('CONTADOR_LINEAS_FAC').AsInteger);
+    FindField(fnrolin).AsString := Format('%.3d', [iNuevaLinea]);
+    FContadorTrasPostLinea := iNuevaLinea + 10;
   end;
   // FZ-ISSUE-130: la línea nueva hereda el almacén de la cabecera
   // para que el stock se mueva donde indica el documento.
@@ -2243,8 +2317,8 @@ begin
   // Verificar que la factura esté guardada antes de insertar líneas
   if not Assigned(unqryTablaG) then
     Abort;
-  // Si la cabecera está en edición o inserción, grabarla primero
-  if unqryTablaG.State in [dsInsert, dsEdit] then
+  // Solo el alta necesita una clave persistida para entrar en líneas.
+  if unqryTablaG.State = dsInsert then
   begin
     try
       FGrabandoCabeceraParaLineas := True;
@@ -2336,11 +2410,8 @@ begin
   end;
   if Assigned(FLotesLineas) then
     FLotesLineas.DespuesDePostLinea;
-  if not FCalculandoFactura and FRecalculoFacturaPendiente then
-  begin
-    FRecalculoFacturaPendiente := False;
+  if not FCalculandoFactura then
     NotificarResultadoOperacion(CalcularFactura);
-  end;
   end;
 end;
 
@@ -2348,6 +2419,13 @@ procedure TdmFacturas.unqryFacBeforePost(DataSet: TDataSet);
 begin
   inherited;
   ValidarFacturaEditable(DataSet);
+  // Un Post implícito de navegación no puede dejar un pie persistido
+  // mientras las líneas de esa edición siguen en memoria.
+  if not FGuardandoFactura and unqryLinFac.Active and
+     (unqryLinFac.UpdatesPending or
+      ((unqryLinFac.State in dsEditModes) and unqryLinFac.Modified)) then
+    raise EValidacionBBDD.Create(
+      'Grabe o cancele las líneas pendientes antes de cambiar de factura.');
   // Impide que un Post anidado deje los buffers de UniDAC a medio postear.
   if FValidandoPost then
     Abort;

@@ -579,16 +579,26 @@ end;
 procedure TfrmMtoMenuCaja.AbrirSelectorCaja;
 var
   frm: TfrmMtoModalCajDef;
+  Ubicacion: TUbicacionSesion;
 begin
+  if (FEmpresa <> '') and (FAlmacen <> '') and (FCaja <> '') then
+    Ubicacion := TUbicacionSesion.Crear(FEmpresa, FAlmacen, FCaja)
+  else
+  begin
+    Ubicacion := FDependenciasInyeccion.UbicacionInicial;
+    if (Ubicacion.Empresa = '') or (Ubicacion.Almacen = '') or
+       (Ubicacion.Caja = '') then
+      Ubicacion := UbicacionSesion;
+  end;
   frm := TfrmMtoModalCajDef.Create(
     Self,
     FDependenciasInyeccion.CajasDefecto);
   try
     // Cierra el cronometro SQL antes de entrar en el selector modal.
     CerrarMonitorSQLPendiente;
-    frm.sEmpresa := FEmpresa;
-    frm.sAlmacen := FAlmacen;
-    frm.sCaja := FCaja;
+    frm.sEmpresa := Ubicacion.Empresa;
+    frm.sAlmacen := Ubicacion.Almacen;
+    frm.sCaja := Ubicacion.Caja;
     frm.ShowModal;
     if frm.sFicha = 'S' then
       AplicarUbicacionCaja(TUbicacionSesion.Crear(frm.EmpresaSeleccionada,

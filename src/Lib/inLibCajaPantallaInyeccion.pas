@@ -166,6 +166,7 @@ type
     const AUbicacion: TUbicacionSesion) of object;
 
   TDependenciasMenuCaja = record
+    UbicacionInicial: TUbicacionSesion;
     NotificarUbicacion: TNotificarUbicacionCaja;
     Meteorologia: IServicioMeteorologiaCaja;
     PartesMeteorologia: IRepositorioMeteorologiaCaja;

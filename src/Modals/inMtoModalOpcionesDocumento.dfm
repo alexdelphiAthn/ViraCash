@@ -16,6 +16,7 @@
     Properties.DropDownListStyle = lsFixedList
     Properties.DropDownRows = 12
     Properties.OnEditValueChanged = cbbEmpresaPropertiesEditValueChanged
+    Properties.OnPopup = cbbEmpresaPropertiesPopup
     TabOrder = 0
     Width = 316
   end

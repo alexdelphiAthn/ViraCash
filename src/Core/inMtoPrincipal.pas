@@ -363,6 +363,7 @@ type
     FIndicadoresColas: TIndicadoresColasVcl;
     FInyeccionMantenimientos: TInyeccionMantenimientosRaiz;
     FInyeccionCaja: TInyeccionCajaRaiz;
+    FUbicacionMenuCaja: TUbicacionSesion;
     FInyeccionConfiguracion: TInyeccionConfiguracionRaiz;
     FCoordinadorOperaciones: ICasoUsoCopiasSeguridad;
     FPresentacionInicio: TPresentacionInicioPrincipal;
@@ -986,6 +987,7 @@ end;
 procedure TfrmMtoPrincipal.ActualizarUbicacionBarraEstado(
   const AUbicacion: TUbicacionSesion);
 begin
+  FUbicacionMenuCaja := AUbicacion;
   JvStatusBar1.Panels[3].Text := AUbicacion.Empresa + '\' +
     AUbicacion.Almacen + '\' + AUbicacion.Caja;
   AjustarBarraEstado;
@@ -2732,7 +2734,8 @@ begin
   inherited;
   if mnuMenuCaja.Visible then
   begin
-    FInyeccionCaja.MostrarMenu(Permisos, ActualizarUbicacionBarraEstado);
+    FInyeccionCaja.MostrarMenu(Permisos, FUbicacionMenuCaja,
+      ActualizarUbicacionBarraEstado);
     Self.WindowState := wsMinimized;
   end;
 end;

@@ -206,7 +206,8 @@ type
                         const ANumMovAlmacen:string;
                         const AUsuario:      string;
                         const ALote:         string = '';
-                        AFechaCaducidad:     TDate = 0);
+                        AFechaCaducidad:     TDate = 0;
+                        const ALineaOrigenDevolucion: string = '');
     procedure ConfigurarEstructuraLineas;
     procedure ConfigurarEstructuraCabecera;
     function GetTipoIVA(sTipoIVA: string): Currency;
@@ -2759,7 +2760,8 @@ begin
       LineaFactura.TotalCIva, LineaFactura.Vendedor,
       FEmpresa, FAlmacen,
       FCaja, FNumeroOperacion, sNumeroMovimiento, FUsuarioSesion,
-      LineaFactura.Lote, LineaFactura.FechaCaducidad);
+      LineaFactura.Lote, LineaFactura.FechaCaducidad,
+      FDataModule.cdsLineas.FieldByName(CAMPO_LINEA_ORIGEN_DEVOLUCION).AsString);
 end;
 
 procedure TGrabacionFacturaCaja.ProcesarLineas;
@@ -3399,6 +3401,7 @@ end;
 procedure TGrabacionFacturaCaja.EjecutarTransaccion;
 var
   bConfirmando: Boolean;
+  sSerieOrigen, sNumeroOrigen: string;
 begin
   bConfirmando := False;
   try
@@ -3432,6 +3435,19 @@ begin
     RegistrarCarnetVenta(FDataModule.FConexion, FDataModule.cdsLineas,
       FEmpresa, FSerieGenerada, FNumeroFactura, FDatosCobro.Carnet);
     RegistrarFiscalmente;
+    if FHayDevolucionesNormales and (FTipoRectificativa <> trcSustitutiva) then
+    begin
+      sSerieOrigen := FSerieRectificada;
+      sNumeroOrigen := FNumeroRectificado;
+      if sSerieOrigen = '' then
+      begin
+        sSerieOrigen := FSerieOrigenDevolucion;
+        sNumeroOrigen := FNumeroOrigenDevolucion;
+      end;
+      RevisarValesPromocionDevolucion(FDataModule.FConexion,
+        sSerieOrigen, sNumeroOrigen, FSerieGenerada, FNumeroFactura,
+        FUsuarioSesion);
+    end;
     RegistrarFormasPago;
     RegistrarCompensacionEfectivo;
     RegistrarValesRecogidos;
@@ -4634,7 +4650,8 @@ procedure TdmCajaOpe.InsertarLineaFactura(
             const ANumMovAlmacen:string;
             const AUsuario:      string;
             const ALote:         string;
-            AFechaCaducidad:     TDate);
+            AFechaCaducidad:     TDate;
+            const ALineaOrigenDevolucion: string);
 var
   bConLote: Boolean;
 begin
@@ -4662,7 +4679,7 @@ begin
     '  CODIGO_VENDEDOR_FACLIN,' +
     '  CODIGO_ALM_FACLIN, CODIGO_CAJA_FACLIN,' +
     '  NUMERO_OPERACION_FACLIN,' +
-    '  NUMERO_MOV_FACLIN,' +
+    '  NUMERO_MOV_FACLIN, LINEA_ORIGEN_DEVOLUCION_FACLIN,' +
     '  USUARIO_ALTA, USUARIO_MODIF, INSTANTE_ALTA) ' +
     'VALUES (' +
     IfThen(bConLote, '  :LOTE, :CADUCIDAD,', '') +
@@ -4684,7 +4701,7 @@ begin
     '  NULLIF(:VENDEDOR,  ''''),' +
     '  NULLIF(:ALM,       ''''), NULLIF(:CAJA, ''''),' +
     '  NULLIF(:NUMOP, ''''),' +
-    '  NULLIF(:NUMMOV,    ''''),' +
+    '  NULLIF(:NUMMOV,    ''''), NULLIF(:LINEA_ORIGEN, ''''),' +
     '  :USUARIO, :USUARIO, NOW())';
   QryTrx.ParamByName('SERIE').AsString    := ASerie;
   QryTrx.ParamByName('NRO').AsString      := ANro;
@@ -4721,6 +4738,7 @@ begin
   QryTrx.ParamByName('CAJA').AsString     := ACaja;
   QryTrx.ParamByName('NUMOP').AsString   := ANumOperacion;
   QryTrx.ParamByName('NUMMOV').AsString   := ANumMovAlmacen;
+  QryTrx.ParamByName('LINEA_ORIGEN').AsString := ALineaOrigenDevolucion;
   QryTrx.ParamByName('USUARIO').AsString  := AUsuario;
   if bConLote then
   begin

@@ -809,7 +809,9 @@ begin
   oVales := FConfiguracion.Repositorio.ListarValesTicket(FContexto);
   for i := 0 to High(oVales) do
   begin
-    if (oVales[i].FamiliaPromocion <> '') or
+    if oVales[i].AnulacionPromocion then
+      FTicket.EscribirValePromocionalAnulado(oVales[i].Codigo)
+    else if (oVales[i].FamiliaPromocion <> '') or
        (oVales[i].ArticulosPromocion <> '') then
     begin
       FTicket.EscribirValePromocional(oVales[i].Codigo,

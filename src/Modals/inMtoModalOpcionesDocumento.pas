@@ -56,6 +56,7 @@ type
     procedure btnCancelarClick(Sender: TObject);
     procedure FechaExit(Sender: TObject);
     procedure cbbEmpresaPropertiesEditValueChanged(Sender: TObject);
+    procedure cbbEmpresaPropertiesPopup(Sender: TObject);
     procedure cbbAlmacenPropertiesEditValueChanged(Sender: TObject);
     procedure cbbTipoDocumentoPropertiesEditValueChanged(Sender: TObject);
     procedure chkNumeroAutomaticoPropertiesEditValueChanged(
@@ -724,6 +725,12 @@ begin
      (dteFecha.Date > 0) and (YearOf(dteFecha.Date) <> FEjercicioPropuesto) and
      SameText(cbbSerie.Text, FUltimaSeriePropuesta) then
     ProponerSerie;
+end;
+
+procedure TfrmModalOpcionesDocumento.cbbEmpresaPropertiesPopup(Sender: TObject);
+begin
+  if cbbEmpresa.ItemIndex >= 0 then
+    cbbEmpresa.SelectedItem := cbbEmpresa.ItemIndex;
 end;
 
 procedure TfrmModalOpcionesDocumento.cbbEmpresaPropertiesEditValueChanged(

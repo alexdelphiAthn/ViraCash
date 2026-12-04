@@ -22,7 +22,11 @@ function SolicitarValeCarnet(AConexion: TUniConnection;
   const AEmpresa, ACliente: string): TValeCarnetCliente;
 function PrepararCanjeCarnet(AConexion: TUniConnection; ALineas: TDataSet;
   const AEmpresa, ACliente, ACodigo: string;
-  out AImporte: Currency): Boolean;
+  out AImporte: Currency): TResultadoCanjeCarnet;
+procedure ValidarValeCarnetAnulable(AConexion: TUniConnection;
+  const AEmpresa, ACodigo: string);
+procedure AnularValeCarnetManual(AConexion: TUniConnection;
+  const AEmpresa, ACodigo, AMotivo, AUsuario: string);
 function PrepararDevolucionCarnet(AConexion: TUniConnection; ALineas: TDataSet;
   const AEmpresa, ASerie, ANumero: string): TArray<TAjusteDevolucionCarnet>;
 procedure RegistrarCarnetVenta(AConexion: TUniConnection; ALineas: TDataSet;
@@ -35,12 +39,14 @@ implementation
 uses
   System.SysUtils, System.DateUtils, System.Math, System.StrUtils, DBAccess,
   inLibErroresBBDD, inLibRedondeo, inLibFacturas, inLibCajaDescuentos,
-  inLibCajaRectificacion;
+  inLibCajaRectificacion, inLibIdiomaConsultoria;
 
 const
   cBuscarVale =
     'SELECT CODIGO_CAVAL, PERIODO_CAVAL, PUNTOS_CAVAL, IMPORTE_CAVAL, ' +
-    'SALDO_CAVAL, FAMILIAS_CAVAL FROM fza_caja_carnet_vales ';
+    'SALDO_CAVAL, FAMILIAS_CAVAL, INSTANTE_ANULACION_CAVAL ' +
+    'FROM fza_caja_carnet_vales ';
+  cClaveVale = 'CODIGO_CAVAL=:codigo AND CODIGO_EMP_CAVAL=:emp';
   cClavePuntos = 'CODIGO_EMP_CAPUN=:emp AND SERIE_FAC_CAPUN=:serie AND ' +
     'NUMERO_FAC_CAPUN=:numero AND LINEA_FAC_CAPUN=:linea';
 
@@ -218,18 +224,20 @@ begin
   end;
 end;
 
-procedure BloquearCliente(AConexion: TUniConnection; const ACliente: string);
+procedure BloquearCliente(AConexion: TUniConnection; const ACliente: string;
+  ASoloActivo: Boolean = True);
 var
   Q: TUniQuery;
 begin
   Q := Consulta(AConexion, 'SELECT CODIGO_CLI_CLI FROM fza_clientes ' +
-    'WHERE CODIGO_CLI_CLI=:cli AND ESACTIVO_CLI=''S'' ' +
-    'AND ESVARIOS_CLI<>''S'' ' +
+    'WHERE CODIGO_CLI_CLI=:cli ' +
+    'AND (:soloActivo=0 OR (ESACTIVO_CLI=''S'' AND ESVARIOS_CLI<>''S'')) ' +
     'FOR UPDATE');
   try
     Q.ParamByName('cli').AsString := ACliente;
+    Q.ParamByName('soloActivo').AsInteger := Ord(ASoloActivo);
     Q.Open;
-    if Q.IsEmpty then
+    if Q.IsEmpty and ASoloActivo then
       raise EValidacionBBDD.Create('Selecciona un cliente con ficha propia.');
   finally
     Q.Free;
@@ -313,6 +321,39 @@ begin
   end;
 end;
 
+function PuntosPendientesLinea(APuntos: Currency;
+  ACantidad, ADevuelta: Double): Currency;
+begin
+  Result := APuntos - DiferenciaProporcionalCarnet(
+    APuntos, ACantidad, 0, ADevuelta, 4);
+end;
+
+function SaldoPendienteCarnet(AConexion: TUniConnection;
+  const AEmpresa, ACliente: string): Currency;
+var
+  Q: TUniQuery;
+begin
+  Result := 0;
+  Q := Consulta(AConexion, 'SELECT PUNTOS_CAPUN,CANTIDAD_CAPUN,' +
+    'CANTIDAD_DEVUELTA_CAPUN FROM fza_caja_carnet_puntos ' +
+    'WHERE CODIGO_EMP_CAPUN=:emp AND CODIGO_CLI_CAPUN=:cli ' +
+    'AND CODIGO_CAVAL_CAPUN IS NULL AND ' +
+    'CANTIDAD_DEVUELTA_CAPUN<CANTIDAD_CAPUN FOR UPDATE');
+  try
+    Q.ParamByName('emp').AsString := AEmpresa;
+    Q.ParamByName('cli').AsString := ACliente;
+    Q.Open;
+    while not Q.Eof do
+    begin
+      Result := Result + PuntosPendientesLinea(Q.Fields[0].AsCurrency,
+        Q.Fields[1].AsFloat, Q.Fields[2].AsFloat);
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
 function LiquidarCarnet(AConexion: TUniConnection;
   const AEmpresa, ACliente: string; AFecha: TDateTime;
   const ARegla: TReglaCarnetCliente; AMostrarExistente: Boolean):
@@ -328,6 +369,7 @@ begin
   dPeriodo := FechaLimiteCarnet(ARegla, AFecha);
   Q := Consulta(AConexion, cBuscarVale + 'WHERE CODIGO_EMP_CAVAL=:emp ' +
     'AND CODIGO_CLI_CAVAL=:cli AND SALDO_CAVAL>0 ' +
+    'AND INSTANTE_ANULACION_CAVAL IS NULL ' +
     'ORDER BY INSTANTE_ALTA DESC,CODIGO_CAVAL DESC LIMIT 1');
   try
     if AMostrarExistente then
@@ -372,9 +414,8 @@ begin
       rLinea.Serie := Q.Fields[0].AsString;
       rLinea.Numero := Q.Fields[1].AsString;
       rLinea.Linea := Q.Fields[2].AsString;
-      rLinea.Puntos := Q.Fields[3].AsCurrency -
-        DiferenciaProporcionalCarnet(Q.Fields[3].AsCurrency,
-          Q.Fields[4].AsFloat, 0, Q.Fields[5].AsFloat, 4);
+      rLinea.Puntos := PuntosPendientesLinea(Q.Fields[3].AsCurrency,
+        Q.Fields[4].AsFloat, Q.Fields[5].AsFloat);
       if rLinea.Puntos > 0 then
       begin
         nPuntos := nPuntos + rLinea.Puntos;
@@ -509,7 +550,7 @@ end;
 
 function PrepararCanjeCarnet(AConexion: TUniConnection; ALineas: TDataSet;
   const AEmpresa, ACliente, ACodigo: string;
-  out AImporte: Currency): Boolean;
+  out AImporte: Currency): TResultadoCanjeCarnet;
 var
   Q: TUniQuery;
   rVale: TValeCarnetCliente;
@@ -517,20 +558,25 @@ var
   nDisponible, nLinea, nAplicar: Currency;
 begin
   AImporte := 0;
-  Result := False;
-  Q := Consulta(AConexion, cBuscarVale + 'WHERE CODIGO_CAVAL=:codigo ' +
-    'AND CODIGO_EMP_CAVAL=:emp AND CODIGO_CLI_CAVAL=:cli AND SALDO_CAVAL>0');
+  Result := rccValeNoDisponible;
+  Q := Consulta(AConexion, cBuscarVale + 'WHERE ' + cClaveVale +
+    ' AND CODIGO_CLI_CAVAL=:cli');
   try
     Q.ParamByName('codigo').AsString := UpperCase(Trim(ACodigo));
     Q.ParamByName('emp').AsString := AEmpresa;
     Q.ParamByName('cli').AsString := ACliente;
     Q.Open;
+    if Q.IsEmpty then
+      Exit;
+    if not Q.FieldByName('INSTANTE_ANULACION_CAVAL').IsNull then
+      Exit(rccValeAnulado);
     rVale := ValeActual(Q);
+    if rVale.Saldo <= 0 then
+      Exit(rccValeCanjeado);
   finally
     Q.Free;
   end;
-  if rVale.Codigo = '' then
-    Exit;
+  Result := rccSinFamilias;
   nDisponible := rVale.Saldo;
   oPosicion := ALineas.GetBookmark;
   ALineas.DisableControls;
@@ -542,6 +588,7 @@ begin
         ALineas.FieldByName(fcodfam).AsString,
            rVale.Familias) then
       begin
+        Result := rccSinImporte;
         nLinea := RedondearDecimales(ALineas.FieldByName(fcant).AsCurrency *
           ALineas.FieldByName(fpreciva).AsCurrency, 2);
         nAplicar := Min(nLinea, nDisponible);
@@ -554,12 +601,75 @@ begin
       end;
       ALineas.Next;
     end;
-    Result := AImporte > 0;
+    if AImporte > 0 then
+      Result := rccAplicado;
   finally
     if ALineas.BookmarkValid(oPosicion) then
       ALineas.GotoBookmark(oPosicion);
     ALineas.FreeBookmark(oPosicion);
     ALineas.EnableControls;
+  end;
+end;
+
+procedure ValidarValeCarnetAnulable(AConexion: TUniConnection;
+  const AEmpresa, ACodigo: string);
+var
+  Q: TUniQuery;
+  sSql: string;
+begin
+  sSql := cBuscarVale + 'WHERE ' + cClaveVale;
+  if AConexion.InTransaction then
+    sSql := sSql + ' FOR UPDATE';
+  Q := Consulta(AConexion, sSql);
+  try
+    Q.ParamByName('codigo').AsString := UpperCase(Trim(ACodigo));
+    Q.ParamByName('emp').AsString := AEmpresa;
+    Q.Open;
+    if Q.IsEmpty then
+      raise EValidacionBBDD.Create(TextoConsultoria(
+        'No existe un vale del carnet con ese código en esta empresa.'));
+    if not Q.FieldByName('INSTANTE_ANULACION_CAVAL').IsNull then
+      raise EValidacionBBDD.Create(TextoConsultoria(
+        AvisoEstadoValeCarnet(rccValeAnulado)));
+    if (Q.FieldByName('SALDO_CAVAL').AsCurrency <= 0) or
+       (Q.FieldByName('SALDO_CAVAL').AsCurrency <
+        Q.FieldByName('IMPORTE_CAVAL').AsCurrency) then
+      raise EValidacionBBDD.Create(TextoConsultoria(
+        AvisoEstadoValeCarnet(rccValeCanjeado)));
+  finally
+    Q.Free;
+  end;
+end;
+
+procedure AnularValeCarnetManual(AConexion: TUniConnection;
+  const AEmpresa, ACodigo, AMotivo, AUsuario: string);
+var
+  Q: TUniQuery;
+begin
+  if not EsCodigoValeCarnet(ACodigo) or (Trim(AEmpresa) = '') or
+     (Trim(AMotivo) = '') or (Length(Trim(AMotivo)) > 255) or
+     (Trim(AUsuario) = '') then
+    raise EValidacionBBDD.Create(TextoConsultoria(
+      'Indique el código del vale y un motivo de hasta 255 caracteres.'));
+  Q := Consulta(AConexion, 'UPDATE fza_caja_carnet_vales ' +
+    'SET INSTANTE_ANULACION_CAVAL=NOW(), MOTIVO_ANULACION_CAVAL=:motivo, ' +
+    'USUARIO_ANULACION_CAVAL=:usuario WHERE ' + cClaveVale +
+    ' AND INSTANTE_ANULACION_CAVAL IS NULL ' +
+    'AND SALDO_CAVAL=IMPORTE_CAVAL AND SALDO_CAVAL>0');
+  try
+    Q.ParamByName('codigo').AsString := UpperCase(Trim(ACodigo));
+    Q.ParamByName('emp').AsString := AEmpresa;
+    Q.ParamByName('motivo').AsString := Trim(AMotivo);
+    Q.ParamByName('usuario').AsString := AUsuario;
+    Q.Execute;
+    if Q.RowsAffected <> 1 then
+    begin
+      ValidarValeCarnetAnulable(AConexion, AEmpresa, ACodigo);
+      raise EValidacionBBDD.Create(TextoConsultoria(
+        'No se ha podido anular el vale del carnet.'));
+    end;
+  finally
+    Q.Free;
   end;
 end;
 
@@ -588,7 +698,8 @@ begin
     Q.Close;
     Q.SQL.Text := 'SELECT CANTIDAD_CAPUN,CANTIDAD_DEVUELTA_CAPUN,' +
       'CANTIDAD_EMISION_CAPUN,PUNTOS_CAPUN,CODIGO_CAVAL_CAPUN,' +
-      'IMPORTE_VALE_CAPUN FROM fza_caja_carnet_puntos WHERE ' + cClavePuntos;
+      'IMPORTE_VALE_CAPUN,CODIGO_CLI_CAPUN ' +
+      'FROM fza_caja_carnet_puntos WHERE ' + cClavePuntos;
   except
     Q.Free;
     raise;
@@ -617,6 +728,7 @@ begin
           rAjuste.EmpresaOrigen := AEmpresa;
           rAjuste.SerieOrigen := ASerie;
           rAjuste.NumeroOrigen := ANumero;
+          rAjuste.ClienteOrigen := Q.Fields[6].AsString;
           nComprada := Q.Fields[0].AsFloat;
           rAjuste.CantidadAnterior := Q.Fields[1].AsFloat;
           for rAnterior in Result do
@@ -712,7 +824,7 @@ procedure RegistrarCarnetVenta(AConexion: TUniConnection; ALineas: TDataSet;
   const AEmpresa, ASerie, ANumero: string; const ADatos: TDatosCarnetCaja);
 var
   Q: TUniQuery;
-  rAjuste: TAjusteDevolucionCarnet;
+  rAjuste, rOrigen: TAjusteDevolucionCarnet;
   rRegla: TReglaCarnetCliente;
   rResumen: TResumenCarnetTicket;
   dFecha: TDateTime;
@@ -723,6 +835,11 @@ begin
     raise EInvalidOpException.Create(
       'Falta el documento para registrar el carnet.');
   rResumen := Default(TResumenCarnetTicket);
+  if Length(ADatos.Ajustes) > 0 then
+  begin
+    rOrigen := ADatos.Ajustes[0];
+    BloquearCliente(AConexion, rOrigen.ClienteOrigen, False);
+  end;
   Q := Consulta(AConexion, 'UPDATE fza_caja_carnet_puntos SET ' +
     'CANTIDAD_DEVUELTA_CAPUN=CANTIDAD_DEVUELTA_CAPUN+' +
     'CAST(:uds AS DECIMAL(19,6)) WHERE ' + cClavePuntos +
@@ -746,23 +863,41 @@ begin
       rResumen.AjusteDevolucion := rResumen.AjusteDevolucion + rAjuste.Importe;
       rResumen.Puntos := rResumen.Puntos + rAjuste.Puntos;
     end;
+    if Length(ADatos.Ajustes) > 0 then
+    begin
+      rResumen.SaldoPuntos := SaldoPendienteCarnet(
+        AConexion, rOrigen.EmpresaOrigen, rOrigen.ClienteOrigen);
+      rResumen.TieneSaldoPuntos := True;
+    end;
     if ADatos.Cliente <> '' then
     begin
       BloquearCliente(AConexion, ADatos.Cliente);
       if ADatos.ImporteCanje > 0 then
       begin
         Q.SQL.Text := 'UPDATE fza_caja_carnet_vales ' +
-          'SET SALDO_CAVAL=SALDO_CAVAL-:importe WHERE CODIGO_CAVAL=:codigo ' +
-          'AND CODIGO_EMP_CAVAL=:emp AND CODIGO_CLI_CAVAL=:cli ' +
-          'AND SALDO_CAVAL>=:importe';
+          'SET SALDO_CAVAL=SALDO_CAVAL-:importe WHERE ' + cClaveVale +
+          ' AND CODIGO_CLI_CAVAL=:cli AND SALDO_CAVAL>=:importe ' +
+          'AND INSTANTE_ANULACION_CAVAL IS NULL';
         Q.ParamByName('codigo').AsString := UpperCase(Trim(ADatos.ValeCanje));
         Q.ParamByName('emp').AsString := AEmpresa;
         Q.ParamByName('cli').AsString := ADatos.Cliente;
         Q.ParamByName('importe').AsCurrency := ADatos.ImporteCanje;
         Q.Execute;
         if Q.RowsAffected <> 1 then
+        begin
+          Q.SQL.Text := 'SELECT INSTANTE_ANULACION_CAVAL ' +
+            'FROM fza_caja_carnet_vales WHERE ' + cClaveVale +
+            ' AND CODIGO_CLI_CAVAL=:cli FOR UPDATE';
+          Q.ParamByName('codigo').AsString := UpperCase(Trim(ADatos.ValeCanje));
+          Q.ParamByName('emp').AsString := AEmpresa;
+          Q.ParamByName('cli').AsString := ADatos.Cliente;
+          Q.Open;
+          if not Q.IsEmpty and not Q.Fields[0].IsNull then
+            raise EValidacionBBDD.Create(TextoConsultoria(
+              AvisoEstadoValeCarnet(rccValeAnulado)));
           raise EValidacionBBDD.Create(
             'El saldo del vale ha cambiado. Vuelve a abrir el cobro.');
+        end;
       end;
       rRegla := LeerReglaCarnet(AConexion, AEmpresa);
       if rRegla.Activa then
@@ -773,23 +908,32 @@ begin
           dFecha, rRegla);
         rResumen.Emitido := LiquidarCarnet(
           AConexion, AEmpresa, ADatos.Cliente, dFecha, rRegla, False);
+        rResumen.SaldoPuntos := SaldoPendienteCarnet(
+          AConexion, AEmpresa, ADatos.Cliente);
+        rResumen.TieneSaldoPuntos := True;
       end;
     end;
     if (rResumen.Puntos <> 0) or (rResumen.AjusteDevolucion <> 0) or
-       (ADatos.ImporteCanje <> 0) or (rResumen.Emitido.Codigo <> '') then
+       (ADatos.ImporteCanje <> 0) or (rResumen.Emitido.Codigo <> '') or
+       rResumen.TieneSaldoPuntos then
     begin
       Q.SQL.Text := 'INSERT INTO fza_caja_carnet_documentos ' +
         '(CODIGO_EMP_CADOC,SERIE_FAC_CADOC,NUMERO_FAC_CADOC,PUNTOS_CADOC,' +
         'AJUSTE_DEVOLUCION_CADOC,VALE_EMITIDO_CADOC,VALE_CANJEADO_CADOC,' +
-        'IMPORTE_CANJEADO_CADOC) VALUES ' +
+        'IMPORTE_CANJEADO_CADOC,SALDO_PUNTOS_CADOC) VALUES ' +
         '(:emp,:serie,:numero,:puntos,:ajuste,NULLIF(:emitido,''''),' +
-        'NULLIF(:canjeado,''''),:canje)';
+        'NULLIF(:canjeado,''''),:canje,:saldoPuntos)';
       ClaveDocumento(Q, AEmpresa, ASerie, ANumero);
       Q.ParamByName('puntos').AsCurrency := rResumen.Puntos;
       Q.ParamByName('ajuste').AsCurrency := rResumen.AjusteDevolucion;
       Q.ParamByName('emitido').AsString := rResumen.Emitido.Codigo;
       Q.ParamByName('canjeado').AsString := ADatos.ValeCanje;
       Q.ParamByName('canje').AsCurrency := ADatos.ImporteCanje;
+      Q.ParamByName('saldoPuntos').DataType := ftCurrency;
+      if rResumen.TieneSaldoPuntos then
+        Q.ParamByName('saldoPuntos').AsCurrency := rResumen.SaldoPuntos
+      else
+        Q.ParamByName('saldoPuntos').Clear;
       Q.Execute;
     end;
   finally
@@ -807,7 +951,7 @@ begin
   if (ASerie = '') or (ANumero = '') then
     Exit;
   Q := Consulta(AConexion, 'SELECT PUNTOS_CADOC,AJUSTE_DEVOLUCION_CADOC,' +
-    'IMPORTE_CANJEADO_CADOC,VALE_EMITIDO_CADOC ' +
+    'IMPORTE_CANJEADO_CADOC,VALE_EMITIDO_CADOC,SALDO_PUNTOS_CADOC ' +
     'FROM fza_caja_carnet_documentos ' +
     'WHERE CODIGO_EMP_CADOC=:emp AND SERIE_FAC_CADOC=:serie ' +
     'AND NUMERO_FAC_CADOC=:numero');
@@ -820,6 +964,9 @@ begin
       Result.AjusteDevolucion := Q.Fields[1].AsCurrency;
       Result.ImporteCanje := Q.Fields[2].AsCurrency;
       sVale := Q.Fields[3].AsString;
+      Result.TieneSaldoPuntos := not Q.Fields[4].IsNull;
+      if Result.TieneSaldoPuntos then
+        Result.SaldoPuntos := Q.Fields[4].AsCurrency;
       if sVale <> '' then
       begin
         Q.Close;

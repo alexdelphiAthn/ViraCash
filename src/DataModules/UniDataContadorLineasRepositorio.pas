@@ -123,6 +123,8 @@ const
 
 function CrearContadorLineasDocumento(
   AConexion: TUniConnection): IContadorLineasDocumento;
+function MaxLineaDoc(AConexion: TUniConnection;
+  const Lineas: TInfoLineasDoc; const sSerie, sNumero: string): Integer;
 
 implementation
 

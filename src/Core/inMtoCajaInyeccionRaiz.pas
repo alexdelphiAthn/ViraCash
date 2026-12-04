@@ -17,6 +17,7 @@ uses
   Data.DB,
   Uni,
   inLibCajaVentanasIntf,
+  inLibContextoSesionIntf,
   inLibPermisosIntf,
   inLibCajaPantallaInyeccion,
   inLibCajaSubsanacionIntf,
@@ -69,6 +70,7 @@ type
       const ATitulo: string;
       AIconoPestana: Integer = -1);
     procedure MostrarMenu(const APermisos: IPermisosAplicacion;
+      const AUbicacionInicial: TUbicacionSesion;
       ANotificarUbicacion: TNotificarUbicacionCaja);
     procedure MostrarParametros;
     procedure MostrarInformesTickets;
@@ -101,7 +103,7 @@ uses
   inMtoCajaValesHist,
   inMtoUsuarios,
   inMtoModalImpOperacionesVenta,
-  inMtoCajaFormatosTicket, inLibGenerarTicketBD, inLibContextoSesionIntf,
+  inMtoCajaFormatosTicket, inLibGenerarTicketBD,
   inLibTicketsCajaIntf, UniDataTicketsCajaRepositorio,
   UniDataCajaSubsanacionRepositorio, UniDataPaginasExtension,
   inLibPlantillasTicketTexto, UniDataImpresionRepositorio,
@@ -328,6 +330,7 @@ end;
 
 procedure TInyeccionCajaRaiz.MostrarMenu(
   const APermisos: IPermisosAplicacion;
+  const AUbicacionInicial: TUbicacionSesion;
   ANotificarUbicacion: TNotificarUbicacionCaja);
 var
   Caja: TComposicionCajaPantalla;
@@ -335,6 +338,7 @@ var
 begin
   Caja := Componer('frmMtoMenuCaja');
   Dependencias := Default(TDependenciasMenuCaja);
+  Dependencias.UbicacionInicial := AUbicacionInicial;
   Dependencias.NotificarUbicacion := ANotificarUbicacion;
   Dependencias.PartesMeteorologia := CrearRepositorioMeteorologiaCaja(
     FComposicion.Conexiones.ConexionPrincipal);

@@ -74,6 +74,9 @@ type
     ['{3C1F9E2A-7B6D-4F58-9A0C-2E5D8B7F1A64}']
     function CargarOrigen(
       const ASerie, ANumero: string): TDatosOrigenRectificativa;
+    function CargarOrigenBloqueado(
+      const ASerie, ANumero: string): TDatosOrigenRectificativa;
+    procedure ValidarSaldoAntesDeEmitir(const ASerie, ANumero: string);
     // Copia la original en la serie pedida (abono o duplicado) y
     // devuelve el número que asigna el contador.
     function CrearBorrador(
@@ -90,6 +93,7 @@ type
     function Crear(
       const ASolicitud: TSolicitudRectificativaFactura
     ): TResultadoRectificativaFactura;
+    procedure ValidarSaldoAntesDeEmitir(const ASerie, ANumero: string);
     // Cierra el vínculo de una rectificativa creada sin emitir cuando se
     // consolida: la original pasa a RECTIFICADA.
     procedure CompletarEmision(

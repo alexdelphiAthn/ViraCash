@@ -260,7 +260,7 @@ const
   SQL_VALES_TICKET =
     'SELECT CODIGO_VL, IMPORTE_NOMINAL_VL, PIN_SEGURIDAD_VL, ' +
     ''''' AS FAMILIA_VPROM, '''' AS ARTICULOS_VPROM, ' +
-    ''''' AS PAGINA_VPROM ' +
+    ''''' AS PAGINA_VPROM, 0 AS CONTRAVALE ' +
     'FROM fza_caja_vales ' +
     'WHERE CODIGO_EMP_EMI_VL = :EMP ' +
     'AND CODIGO_ALM_EMI_VL = :ALM ' +
@@ -268,14 +268,21 @@ const
     'AND NUMERO_OPERACION_EMI_VL = :OP ' +
     'UNION ALL ' +
     'SELECT v.CODIGO_VPROM, 0, '''', v.FAMILIA_VPROM, v.ARTICULOS_VPROM, ' +
-    'v.PAGINA_VPROM ' +
+    'v.PAGINA_VPROM, 0 ' +
     'FROM fza_facturas f JOIN fza_caja_vales_promocion v ' +
     'ON v.CODIGO_EMP_VPROM = f.CODIGO_EMP_FAC ' +
     'AND v.SERIE_ORIGEN_VPROM = f.SERIE_FAC ' +
     'AND v.NUMERO_ORIGEN_VPROM = f.NUMERO_FAC ' +
     'WHERE f.CODIGO_EMP_FAC = :EMP AND f.CODIGO_ALM_FAC = :ALM ' +
     'AND f.CODIGO_CAJA_FAC = :CAJA AND f.NUMERO_OPERACION_FAC = :OP ' +
-    'ORDER BY CODIGO_VL';
+    'UNION ALL ' +
+    'SELECT v.CODIGO_VPROM,0,'''','''','''','''',1 ' +
+    'FROM fza_facturas f JOIN fza_caja_vales_promocion v ' +
+    'ON v.SERIE_ANULACION_VPROM=f.SERIE_FAC ' +
+    'AND v.NUMERO_ANULACION_VPROM=f.NUMERO_FAC ' +
+    'WHERE f.CODIGO_EMP_FAC=:EMP AND f.CODIGO_ALM_FAC=:ALM ' +
+    'AND f.CODIGO_CAJA_FAC=:CAJA AND f.NUMERO_OPERACION_FAC=:OP ' +
+    'ORDER BY CODIGO_VL, CONTRAVALE';
   SQL_EMPRESA_RECORDATORIO =
     'SELECT CODIGO_EMP_EMP, RAZON_SOCIAL_EMP ' +
     'FROM fza_empresas ' +
@@ -1154,6 +1161,7 @@ begin
         oVale.Pin := oQuery.FieldByName('PIN_SEGURIDAD_VL').AsString;
         oVale.FamiliaPromocion := oQuery.FieldByName('FAMILIA_VPROM').AsString;
         oVale.PaginaPromocion := oQuery.FieldByName('PAGINA_VPROM').AsString;
+        oVale.AnulacionPromocion := oQuery.FieldByName('CONTRAVALE').AsInteger <> 0;
         oVale.ArticulosPromocion :=
           oQuery.FieldByName('ARTICULOS_VPROM').AsString;
         oLista.Add(oVale);

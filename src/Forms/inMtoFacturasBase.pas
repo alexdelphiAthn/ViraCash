@@ -706,7 +706,7 @@ uses
   inLibColumnasSku, inLibColumnasDocumento, inLibReagpVcl,
   inLibEnterComoTabDesplegables,
   UniDataArticulosValidadorRepositorio, UniDataFacturasConfiguracion,
-  UniDataGen, UniDataNumeracionDocumentos,
+  UniDataGen,
   inLibVerificacionNifAeat, inLibVerificacionNifRoi, inMtoVerificacionNifVcl,
   inLibGestorGuardianBorradoMto,
   inLibPresentacionDocumento, inMtoModalAyudaWeb,
@@ -1547,6 +1547,8 @@ begin
 end;
 destructor TfrmMtoFacturasBase.Destroy;
 begin
+  if Assigned(FPresentadorLineas) and Assigned(tvLineasFactura) then
+    tvLineasFactura.OnFocusedItemChanged := nil;
   FreeAndNil(FVentanaReferencias);
   FreeAndNil(FLectorDocumento);
   // El modo del contrato se libera ANTES del inherited: su teardown
@@ -1819,16 +1821,7 @@ procedure TfrmMtoFacturasBase.GuardarCambiosFactura;
 begin
   if not dmmFacturas.PermiteEditarFactura then
     Abort;
-  GuardarConRecuperacionNumeracion(dmmFacturas.unqryTablaG.Connection,
-    dmmFacturas,
-    procedure
-    begin
-      inLibFacturas.GuardarCambiosPendientesFactura(
-        dmmFacturas.unqryTablaG.Connection,
-        dmmFacturas.unqryTablaG,
-        dmmFacturas.dsLinFac.DataSet,
-        dmmFacturas.dsRecibos.DataSet);
-    end);
+  dmmFacturas.GuardarFacturaPendiente;
 end;
 
 procedure TfrmMtoFacturasBase.ActualizarAccionGrabarFactura(Sender: TObject);
@@ -2870,7 +2863,7 @@ begin
        (dmmFacturas.dsLinFac.DataSet.RecordCount = 0) then
     begin
       bInsertar := True;
-      if dmmFacturas.unqryTablaG.State in [dsInsert, dsEdit] then
+      if dmmFacturas.unqryTablaG.State = dsInsert then
       begin
         try
           dmmFacturas.unqryTablaG.Post;
