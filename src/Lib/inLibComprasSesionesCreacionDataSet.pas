@@ -18,7 +18,7 @@ interface
 
 uses
   Data.DB,
-  inLibComprasSesionesCreacion;
+  inLibComprasSesionesCreacion, inLibComprasSesionesIntf;
 
 function LeerEstadoSesionCreacion(
   ADataSet: TDataSet): TEstadoSesionCreacion;

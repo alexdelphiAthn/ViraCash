@@ -21,7 +21,7 @@ interface
 uses
   Vcl.Menus,
   System.Classes, System.SysUtils, System.Variants, Data.DB, Winapi.Messages,
-  Vcl.Controls, Vcl.Forms, cxButtons, cxPC, cxScrollBox, inMtoGen,
+  Vcl.Controls, Vcl.Forms, cxButtons, cxPC, cxScrollBox, IDEMain, inMtoGen,
   inLibPermisosIntf, inLibDisenoPantallaConsultoria,
   UniDataPaginasExtension, UniDataMtoConsultoria, inMtoPaginaExtension;
 
@@ -30,6 +30,7 @@ type
   private
     FPagina: TPaginaExtension;
     FVistaPrevia: Boolean;
+    FOrigenDepuracion: TIDEEngine;
     FTextoDisenoPantalla: string;
     FClavePerfilDiseno: string;
     FDisenoPantalla: TDisenoPantallaConsultoria;
@@ -66,10 +67,12 @@ type
     procedure NotificarAspectoGuardado; override;
     function CrearDataModulePropio: TObject; override;
     function PuedeAccionMto(AAccion: TAccionPermisoMto): Boolean; override;
+    function DebeAjustarBotonLateral(ABoton: TcxButton): Boolean; override;
   public
     constructor CrearParaPagina(AOwner: TComponent;
       const AContexto: TContextoAutorizacionPantalla;
-      const APagina: TPaginaExtension; AVistaPrevia: Boolean = False);
+      const APagina: TPaginaExtension; AVistaPrevia: Boolean = False;
+      AOrigenDepuracion: TIDEEngine = nil);
     function TextoConfirmacionBorrado: string; override;
     procedure CrearTablaPrincipal; override;
     procedure TrasPrecargaAsync; override;
@@ -81,7 +84,8 @@ function AbrirMantenimientoConsultoria(AOwner: TComponent;
   ARepo: TRepositorioPaginas; const APagina: TPaginaExtension;
   const AClave: string = ''): TForm;
 procedure PrevisualizarMantenimientoConsultoria(AOwner: TComponent;
-  AEditor: TCustomForm; const APagina: TPaginaExtension);
+  AEditor: TCustomForm; const APagina: TPaginaExtension;
+  AOrigenDepuracion: TIDEEngine);
 procedure ListarDestinosWinFormsConsultoria(AOwner: TComponent;
   ATitulos, AClaves: TStrings);
 function EsMenuDestinoConsultoria(AOwner: TComponent; AMenu: TMenuItem;
@@ -134,10 +138,12 @@ end;
 
 constructor TfrmMtoConsultoria.CrearParaPagina(AOwner: TComponent;
   const AContexto: TContextoAutorizacionPantalla;
-  const APagina: TPaginaExtension; AVistaPrevia: Boolean);
+  const APagina: TPaginaExtension; AVistaPrevia: Boolean;
+  AOrigenDepuracion: TIDEEngine);
 begin
   FPagina := APagina;
   FVistaPrevia := AVistaPrevia;
+  FOrigenDepuracion := AOrigenDepuracion;
   FTextoDisenoPantalla := TextoDisenoPagina(FPagina);
   if FTextoDisenoPantalla <> '' then
     FClavePerfilDiseno := PREFIJO_NOMBRE + Copy(THashSHA2.GetHashString(
@@ -207,6 +213,13 @@ begin
   end;
 end;
 
+function TfrmMtoConsultoria.DebeAjustarBotonLateral(
+  ABoton: TcxButton): Boolean;
+begin
+  // Los botones diseñados conservan su propietario y sus coordenadas.
+  Result := ABoton.Owner = Self;
+end;
+
 procedure TfrmMtoConsultoria.CrearTablaPrincipal;
 var
   sRotuloGrabar: string;
@@ -235,6 +248,19 @@ begin
     FDisenoPantalla.AplicarBoton(FindComponent('btnSalir') as TcxButton,
       True);
     FDisenoPantalla.AplicarBoton(FBotonImprimir, False);
+    if FDisenoPantalla.TieneBotonesLaterales then
+      try
+        MontarBotonesPantallaTMS(pButtonRightBar, FDatos.Repositorio,
+          FPagina, dsTablaG.DataSet, FOrigenDepuracion);
+      except
+        on E: Exception do
+        begin
+          if FVistaPrevia then
+            raise;
+          RegistroLog.RegistrarError(
+            '[Botones de Pantalla] ' + Name + ': ' + E.Message);
+        end;
+      end;
   end;
 end;
 
@@ -357,7 +383,7 @@ begin
   oFormulario := nil;
   try
     FSesionFicha := MontarFichaTMS(tsFicha, FDatos.Repositorio, FPagina,
-      dsTablaG.DataSet, oFormulario);
+      dsTablaG.DataSet, oFormulario, True, FOrigenDepuracion);
   except
     on E: Exception do
       RegistroLog.RegistrarError(
@@ -664,7 +690,7 @@ begin
       if bTieneAtajo then
         try
           FSesionFicha := MontarFichaTMS(tsFicha, FDatos.Repositorio,
-            FPagina, dsTablaG.DataSet, oFormulario, False);
+            FPagina, dsTablaG.DataSet, oFormulario, False, FOrigenDepuracion);
         except
           on E: Exception do
             RegistroLog.RegistrarError(
@@ -756,14 +782,15 @@ begin
 end;
 
 procedure PrevisualizarMantenimientoConsultoria(AOwner: TComponent;
-  AEditor: TCustomForm; const APagina: TPaginaExtension);
+  AEditor: TCustomForm; const APagina: TPaginaExtension;
+  AOrigenDepuracion: TIDEEngine);
 var
   oPantalla: TfrmMtoConsultoria;
   sTitulo: string;
 begin
   oPantalla := TfrmMtoConsultoria.CrearParaPagina(AOwner,
     TContextoAutorizacionPantalla.Crear((AOwner as TfrmBase).Permisos),
-    APagina, True);
+    APagina, True, AOrigenDepuracion);
   try
     sTitulo := APagina.RotuloPantalla;
     if sTitulo = '' then

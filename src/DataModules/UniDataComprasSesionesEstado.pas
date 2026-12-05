@@ -20,6 +20,9 @@ uses
   inLibComprasSesionesMaterializacionIntf,
   UniDataComprasSesiones;
 
+procedure PrepararCabeceraMaterializacion(ADM: TdmComprasSesiones;
+  AConexion: TUniConnection;
+  const AParametros: TParametrosMaterializacionSesion);
 function ValidarMaterializacionSesion(
   ADM: TdmComprasSesiones;
   const ARepositorio: IRepositorioLecturasComprasSesiones;
@@ -50,9 +53,57 @@ implementation
 uses
   System.SysUtils,
   Data.DB, DBAccess,
-  inLibMsgCompras,
+  inLibMsgCompras, inLibComprasSesionesCreacionDataSet,
   UniDataValoresAutomaticosRepositorio,
   UniDataComprasSesionesOperaciones;
+
+procedure PrepararCabeceraMaterializacion(ADM: TdmComprasSesiones;
+  AConexion: TUniConnection;
+  const AParametros: TParametrosMaterializacionSesion);
+var
+  Consulta: TUniQuery;
+  Serie, Numero: string;
+begin
+  if not AConexion.InTransaction or
+     (ADM.unqryTablaG.Connection <> AConexion) then
+    raise EInvalidOpException.Create('Falta la transacción de la sesión');
+  if not ADM.unqryTablaG.Active or ADM.unqryTablaG.IsEmpty then
+    raise Exception.Create(SErrorSesionCompraNoActiva);
+  Serie := ADM.unqryTablaG.FieldByName('SERIE_SES').AsString;
+  Numero := ADM.unqryTablaG.FieldByName('NUMERO_SES').AsString;
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := AConexion;
+    Consulta.SQL.Text :=
+      'SELECT ESTADO_SES, INSTANTE_MATERIALIZA_SES, ' +
+      'NUMERO_PEDC_SES, NUMERO_ALBC_SES ' +
+      'FROM fza_compras_sesiones ' +
+      'WHERE SERIE_SES = :s AND NUMERO_SES = :n FOR UPDATE';
+    Consulta.ParamByName('s').AsString := Serie;
+    Consulta.ParamByName('n').AsString := Numero;
+    Consulta.Open;
+    if Consulta.IsEmpty then
+      raise Exception.Create(SErrorSesionCompraNoActiva);
+    if SameText(Consulta.Fields[0].AsString, 'CERRADA') or
+       not Consulta.Fields[1].IsNull or
+       (Trim(Consulta.Fields[2].AsString) <> '') or
+       (Trim(Consulta.Fields[3].AsString) <> '') then
+      raise ESesionCompraYaMaterializada.Create(SErrorSesionYaMaterializada);
+  finally
+    Consulta.Free;
+  end;
+  // El bloqueo se mantiene hasta terminar los artículos y documentos.
+  // El Post de cabecera debe partir de los datos vigentes, sin la copia
+  // que pudiera quedar del tiempo que los diálogos estuvieron abiertos.
+  ADM.unqryTablaG.Refresh;
+  if AParametros.ActualizarCabecera then
+    try
+      EscribirCabeceraSesionCreacion(ADM.unqryTablaG, AParametros.Cabecera);
+    except
+      ADM.unqryTablaG.Cancel;
+      raise;
+    end;
+end;
 
 function ValidarMaterializacionSesion(
   ADM: TdmComprasSesiones;
@@ -186,7 +237,8 @@ begin
         '   SET MENSAJE_ERROR_SES = :e, ' +
         '       INSTANTE_MODIF = NOW(), ' +
         '       USUARIO_MODIF = :u ' +
-        ' WHERE SERIE_SES = :s AND NUMERO_SES = :n';
+        ' WHERE SERIE_SES = :s AND NUMERO_SES = :n ' +
+        ' AND ESTADO_SES <> ''CERRADA'' AND INSTANTE_MATERIALIZA_SES IS NULL';
       q.ParamByName('e').AsString :=
         Copy(AMensaje, 1, 2000);
       q.ParamByName('u').AsString := AUsuario;

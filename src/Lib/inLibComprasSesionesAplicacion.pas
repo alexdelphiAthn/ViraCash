@@ -124,13 +124,12 @@ begin
     bContinuar := ConfirmarPreciosTarifa(Ajustes);
   if bContinuar then
   begin
-    FOperaciones.ActualizarCabecera(Ajustes);
     bMaterializada := FOperaciones.Materializar(
       Ajustes,
       ResultadoMaterializacion);
+    FOperaciones.Refrescar;
     if bMaterializada then
     begin
-      FOperaciones.Refrescar;
       FVista.MostrarResultado(ResultadoMaterializacion);
       if ResultadoMaterializacion.AvisoFotos <> '' then
         FVista.MostrarError(ResultadoMaterializacion.AvisoFotos);
@@ -141,6 +140,8 @@ begin
             [Documento.Serie, Documento.Numero, Documento.LineasSinLote]));
       end;
     end
+    else if ResultadoMaterializacion.SesionYaMaterializada then
+      FVista.MostrarBloqueo(mbcYaMaterializada)
     else
       FVista.MostrarError(ResultadoMaterializacion.MensajeError);
   end;

@@ -21,7 +21,34 @@
 <p>Aquesta referència recull les construccions de Pascal Script més habituals per programar una pantalla de Consultoria. Els noms dels controls, les unitats i els objectes disponibles depenen del projecte.</p>
 <h3>On va cada part</h3>
 <p>La directiva <code>{$FORM ...}</code> enllaça una unitat amb el seu formulari. Conserveu la que genera el dissenyador. A sota hi van <code>uses</code>, les declaracions <code>const</code> i <code>var</code>, i les rutines. El bloc final <code>begin ... end.</code> conté el codi principal. Un gestor com <code>cxButton1Click</code> s’executa quan premeu el botó si l’heu assignat a l’esdeveniment <code>OnClick</code>.</p>
-<p><code>Inicio</code> és la unitat d’entrada de la finestra simple. Per afegir un botó amb codi en un manteniment complet, creeu-lo i configureu l’esdeveniment a <code>Ficha</code>. La unitat <code>AntesGuardar</code> serveix per validar un registre abans de desar-lo.</p>
+<p><code>Inicio</code> és la unitat d’entrada de la finestra simple. En un manteniment complet, configureu <code>OnClick</code> al botó de <code>Pantalla</code> o de <code>Ficha</code>, segons on l’hàgiu col·locat. La unitat <code>AntesGuardar</code> serveix per validar un registre abans de desar-lo.</p>
+<h3 id="color-boton">Canviar el color d’un botó</h3>
+<p>Afegiu <code>Graphics</code> a <code>uses</code> i assigneu <code>cxButton1Click</code> a l’esdeveniment <code>OnClick</code> del botó. <code>lfFlat</code> permet aplicar els colors encara que el botó hereti l’estil de ViraCash. L’exemple també fa servir el vermell quan hi passeu el ratolí o el premeu.</p>
+<pre><code>procedure cxButton1Click(Sender: TObject);
+begin
+  cxButton1.LookAndFeel.NativeStyle := False;
+  cxButton1.LookAndFeel.SkinName := '';
+  cxButton1.LookAndFeel.Kind := lfFlat;
+  cxButton1.UseSystemPaint := False;
+  cxButton1.Colors.Default := clRed;
+  cxButton1.Colors.Normal := clRed;
+  cxButton1.Colors.Hot := clRed;
+  cxButton1.Colors.Pressed := clRed;
+end;</code></pre>
+<h3 id="abrir-formulario">Crear i obrir un formulari des d’un botó</h3>
+<p>Afegiu <code>Forms</code> i la unitat del formulari nou, per exemple <code>uForm1</code>, a <code>uses</code> del formulari que conté el botó. Feu servir el nom de classe que apareix després de <code>{$FORM</code> a <code>uForm1</code>. Si és <code>TForm1</code>, podeu fer servir aquest exemple.</p>
+<pre><code>procedure cxButton1Click(Sender: TObject);
+var
+  Ventana: TForm1;
+begin
+  Ventana := TForm1.Create(Propietario);
+  try
+    Ventana.ShowModal;
+  finally
+    Ventana.Free;
+  end;
+end;</code></pre>
+<p>Cada clic crea una instància de <code>TForm1</code>. <code>ShowModal</code> espera que tanqueu la finestra i <code>finally</code> l’allibera. Per combinar els dos exemples en un mateix botó, poseu les assignacions de color al principi d’aquest gestor.</p>
 <h3>Preparar valors i missatges</h3>
 <p>Una variable declarada dins d’una rutina és local. Declareu-la al <code>var</code> de la unitat si l’heu de compartir entre rutines. Feu servir <code>const</code> per a un nom o valor fix. Distingiu <code>nil</code>, que indica que no hi ha cap objecte, de <code>Null</code>, que pot ser el valor d’un camp buit.</p>
 <p>Escriviu el text entre cometes simples i dupliqueu qualsevol cometa que formi part del text. Feu servir <code>//</code> per a un comentari d’una línia. Convertiu els nombres amb <code>IntToStr</code> o <code>FloatToStr</code> abans d’afegir-los a un missatge. Per llegir text podeu fer servir <code>Trim</code>, <code>Length</code>, <code>Copy</code> i <code>Pos</code>. En una cadena, la primera posició és <code>1</code>.</p>

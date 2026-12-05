@@ -302,6 +302,7 @@ type
     function HandleCreateException: Boolean; override;
     procedure BloquearTabPorOcupado(Bloquear: Boolean);
     function PuedeAccionMto(AAccion: TAccionPermisoMto): Boolean; virtual;
+    function DebeAjustarBotonLateral(ABoton: TcxButton): Boolean; virtual;
     // CALL de la pantalla en fza_winforms. Un mantenimiento que no se
     // resuelve por su clase (varias páginas con la misma) da el suyo.
     function CallPantalla: string; virtual;
@@ -2007,6 +2008,11 @@ begin
   end;
 end;
 
+function TfrmMtoGen.DebeAjustarBotonLateral(ABoton: TcxButton): Boolean;
+begin
+  Result := True;
+end;
+
 // La barra heredada se diseno con 140 px. Varias pantallas anaden botones
 // como "Imprimir etiqueta", "Enviar comentario" o "Abrir seguimiento" que
 // no caben con la fuente normal, especialmente con DPI alto. Se reserva un
@@ -2030,6 +2036,7 @@ var
       oControl := AContenedor.Controls[iControl];
       if (oControl is TcxButton) and
          (oControl.Align = alNone) and
+         DebeAjustarBotonLateral(TcxButton(oControl)) and
          (oControl.Left <= 7) and
          (oControl.Width >= 100) then
       begin
@@ -2066,7 +2073,8 @@ begin
     for iControl := 0 to pButtonRightBar.ControlCount - 1 do
     begin
       oControl := pButtonRightBar.Controls[iControl];
-      if (oControl is TcxButton) and (oControl.Align = alNone) then
+      if (oControl is TcxButton) and (oControl.Align = alNone) and
+         DebeAjustarBotonLateral(TcxButton(oControl)) then
       begin
         iPosicion := Length(FBotonesBarra);
         SetLength(FBotonesBarra, iPosicion + 1);

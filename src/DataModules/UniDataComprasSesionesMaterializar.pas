@@ -45,6 +45,7 @@ type
       const ARepositorioSesiones:
         IRepositorioLecturasComprasSesiones);
     function ValidarMaterializacion(
+      const AParametros: TParametrosMaterializacionSesion;
       out AMensajeError: string): Boolean;
     function CargarConfiguracion:
       TConfiguracionMaterializacionSesion;
@@ -117,8 +118,10 @@ begin
 end;
 function TPersistenciaMaterializacionComprasSesiones.
   ValidarMaterializacion(
+    const AParametros: TParametrosMaterializacionSesion;
     out AMensajeError: string): Boolean;
 begin
+  PrepararCabeceraMaterializacion(FDataModule, FConexion, AParametros);
   Result := ValidarMaterializacionSesion(
     FDataModule,
     FRepositorioSesiones,

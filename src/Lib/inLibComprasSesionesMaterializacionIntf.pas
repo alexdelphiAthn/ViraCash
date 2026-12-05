@@ -14,8 +14,10 @@
 unit inLibComprasSesionesMaterializacionIntf;
 interface
 uses
-  inLibComprasSesionesIntf;
+  System.SysUtils, inLibComprasSesionesIntf;
 type
+  ESesionCompraYaMaterializada = class(Exception);
+
   TConfiguracionMaterializacionSesion = record
     GeneraPedido: Boolean;
     GeneraAlbaran: Boolean;
@@ -38,6 +40,7 @@ type
   IPersistenciaMaterializacionComprasSesiones = interface
     ['{673F12BB-E724-4C8D-918F-F15380DF44A0}']
     function ValidarMaterializacion(
+      const AParametros: TParametrosMaterializacionSesion;
       out AMensajeError: string): Boolean;
     function CargarConfiguracion:
       TConfiguracionMaterializacionSesion;

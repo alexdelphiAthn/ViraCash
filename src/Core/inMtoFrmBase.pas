@@ -216,6 +216,8 @@ type
   public
     { Public declarations }
     constructor Create(AOwner: TComponent); overload; override;
+    constructor CreateNew(AOwner: TComponent;
+      Dummy: Integer = 0); override;
     constructor Create(AOwner: TComponent;
                        const APermisos: IPermisosAplicacion); reintroduce;
                        overload;
@@ -527,6 +529,13 @@ begin
   FPermisos := APermisos;
   HeredarServicios(AOwner, False);
   inherited Create(AOwner);
+end;
+
+constructor TfrmBase.CreateNew(AOwner: TComponent; Dummy: Integer);
+begin
+  // Los formularios sin DFM también ejecutan DoShow y DoClose.
+  HeredarServicios(AOwner, True);
+  inherited CreateNew(AOwner, Dummy);
 end;
 
 procedure TfrmBase.HeredarServicios(

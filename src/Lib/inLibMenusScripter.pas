@@ -2,6 +2,9 @@
 
 interface
 
+uses
+  fIDEEditor;
+
 type
   TMenusScripter = class
   private
@@ -10,37 +13,46 @@ type
     class procedure ActualizarHistorial(Sender: TObject);
   public
     class procedure AlCrearEditor(Sender: TObject);
+    class procedure VincularAccionesEditor(AEditor: TIDEEditorForm);
   end;
 
 implementation
 
 uses
-  Vcl.Controls, System.UITypes,
-  System.SysUtils, System.StrUtils, Vcl.Dialogs, Vcl.Menus, Vcl.ActnList, fIDEEditor,
+  Winapi.Windows, Winapi.Messages, Vcl.Controls, Vcl.ExtCtrls, System.UITypes,
+  System.SysUtils, System.StrUtils, Vcl.Dialogs, Vcl.Menus, Vcl.ActnList,
   System.Classes, System.Math, Vcl.Graphics, ScrMemo, ScrMps, dIDEActions,
   IDEMain, fWatches, inLibFuenteInterfaz,
   DesignerOptionsDialog, inLibMsgScripter, inLibIdiomaConsultoria;
 
 type
   TListaExpresiones = class(TIDEWatchListView);
+  TControlAccionScripter = class(TControl);
+  TBarraScripter = class(TControlBar);
 
   TPieEditor = class(TComponent)
   private
     FEditor: TIDEEditorForm;
     FExpresiones: TfmWatches;
     FVisibleAntesDeEjecutar: Boolean;
+    FMinimizado: Boolean;
+    FProcVentanaAnterior: TWndMethod;
     FAlCambiarArchivo, FAlCambiarVista: TNotifyEvent;
     FAlEjecutar: TRunningChangeEvent;
+    procedure ProcesarVentana(var AMensaje: TMessage);
+    procedure ReajustarBarra;
     procedure TraducirPestanas;
     procedure CambiarArchivo(Sender: TObject);
     procedure CambiarVista(Sender: TObject);
     procedure CambiarEjecucion(Sender: TObject; ARunning: Boolean);
   public
     constructor Crear(AEditor: TIDEEditorForm);
+    destructor Destroy; override;
   end;
 
 const
   ColorComentariosPascal = clSilver;
+  WM_REAJUSTAR_BARRA_SCRIPTER = WM_APP + $38A;
 
 procedure ColoresDelEditor(Memo: TIDEMemo);
 begin
@@ -168,7 +180,53 @@ begin
   FEditor.Engine.OnActiveFileChanged := CambiarArchivo;
   FEditor.Engine.OnViewModeChanged := CambiarVista;
   FEditor.Engine.OnRunningChanged := CambiarEjecucion;
+  FProcVentanaAnterior := FEditor.WindowProc;
+  FEditor.WindowProc := ProcesarVentana;
   TraducirPestanas;
+end;
+
+destructor TPieEditor.Destroy;
+begin
+  if not (csDestroying in FEditor.ComponentState) then
+    FEditor.WindowProc := FProcVentanaAnterior;
+  inherited;
+end;
+
+procedure TPieEditor.ProcesarVentana(var AMensaje: TMessage);
+begin
+  FProcVentanaAnterior(AMensaje);
+  case AMensaje.Msg of
+    WM_SIZE:
+      if AMensaje.WParam = SIZE_MINIMIZED then
+        FMinimizado := True
+      else if FMinimizado then
+      begin
+        FMinimizado := False;
+        // Deja que Windows termine de restaurar los límites del diseñador.
+        PostMessage(FEditor.Handle, WM_REAJUSTAR_BARRA_SCRIPTER, 0, 0);
+      end;
+    WM_REAJUSTAR_BARRA_SCRIPTER:
+      if not IsIconic(FEditor.Handle) then
+        ReajustarBarra;
+  end;
+end;
+
+procedure TPieEditor.ReajustarBarra;
+var
+  oBarra: TBarraScripter;
+begin
+  oBarra := TBarraScripter(FEditor.ControlBar1);
+  if oBarra.Visible and oBarra.AutoSize then
+  begin
+    FEditor.DisableAlign;
+    try
+      oBarra.Realign;
+      oBarra.AdjustSize;
+    finally
+      FEditor.EnableAlign;
+    end;
+    FEditor.Realign;
+  end;
 end;
 
 procedure TPieEditor.TraducirPestanas;
@@ -350,6 +408,43 @@ begin
   Acciones := (Sender as TAction).ActionList.Owner as TdmIDEActions;
   Acciones.Engine.CompileProject;
   ShowMessage(TextoConsultoria('Proyecto compilado.'));
+end;
+
+class procedure TMenusScripter.VincularAccionesEditor(AEditor: TIDEEditorForm);
+var
+  oAcciones: TdmIDEActions;
+
+  function AccionLocal(AAccion: TBasicAction): TBasicAction;
+  var
+    oAccion: TComponent;
+  begin
+    Result := AAccion;
+    if Assigned(AAccion) and (AAccion.Owner is TdmIDEActions) and
+      (AAccion.Owner <> oAcciones) then
+    begin
+      oAccion := oAcciones.FindComponent(AAccion.Name);
+      if oAccion is TBasicAction then
+        Result := TBasicAction(oAccion);
+    end;
+  end;
+
+  procedure Vincular(AComponente: TComponent);
+  var
+    i: Integer;
+  begin
+    if AComponente is TMenuItem then
+      TMenuItem(AComponente).Action := AccionLocal(TMenuItem(AComponente).Action)
+    else if AComponente is TControl then
+      TControlAccionScripter(AComponente).Action := AccionLocal(
+        TControlAccionScripter(AComponente).Action);
+    for i := 0 to AComponente.ComponentCount - 1 do
+      Vincular(AComponente.Components[i]);
+  end;
+
+begin
+  oAcciones := AEditor.IDEActions;
+  // Con dos editores abiertos el DFM puede enlazar a las acciones del primero.
+  Vincular(AEditor);
 end;
 
 class procedure TMenusScripter.AlCrearEditor(Sender: TObject);

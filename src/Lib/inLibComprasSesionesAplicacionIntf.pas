@@ -34,8 +34,6 @@ type
       out AIncidencias: TIncidenciasMaterializacionSesion): Boolean;
     function CalcularDefectos(
       const AEstado: TEstadoSesionCreacion): TDefectosDialogoCreacion;
-    procedure ActualizarCabecera(
-      const AAjustes: TAjustesCreacionElegidos);
     // Con un documento por almacén: los almacenes sin serie propia.
     function SeriesSinPropia(
       const AEstado: TEstadoSesionCreacion;

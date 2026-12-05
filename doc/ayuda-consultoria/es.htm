@@ -21,7 +21,34 @@
 <p>Esta referencia reúne las construcciones de Pascal Script que más se usan al programar una pantalla de Consultoría. Los nombres de los controles, las unidades y los objetos disponibles dependen del proyecto.</p>
 <h3>Dónde va cada parte</h3>
 <p>La directiva <code>{$FORM ...}</code> enlaza una unidad con su formulario. Conserva la que genera el diseñador. Debajo van <code>uses</code>, las declaraciones <code>const</code> y <code>var</code>, y las rutinas. El bloque final <code>begin ... end.</code> contiene el código principal. Un manejador como <code>cxButton1Click</code> se ejecuta al pulsar su botón si lo has asignado al evento <code>OnClick</code>.</p>
-<p><code>Inicio</code> es la unidad de entrada de la ventana simple. Para añadir un botón con código en un mantenimiento completo, crea el botón y configura el evento en <code>Ficha</code>. La unidad <code>AntesGuardar</code> es el lugar para validar un registro antes de guardarlo.</p>
+<p><code>Inicio</code> es la unidad de entrada de la ventana simple. En un mantenimiento completo, configura <code>OnClick</code> en el botón de <code>Pantalla</code> o de <code>Ficha</code>, según dónde lo hayas colocado. La unidad <code>AntesGuardar</code> es el lugar para validar un registro antes de guardarlo.</p>
+<h3 id="color-boton">Cambiar el color de un botón</h3>
+<p>Añade <code>Graphics</code> a <code>uses</code> y asigna <code>cxButton1Click</code> al evento <code>OnClick</code> del botón. <code>lfFlat</code> permite aplicar los colores aunque el botón herede el estilo de ViraCash. El ejemplo usa rojo también al pasar el ratón y al pulsar.</p>
+<pre><code>procedure cxButton1Click(Sender: TObject);
+begin
+  cxButton1.LookAndFeel.NativeStyle := False;
+  cxButton1.LookAndFeel.SkinName := '';
+  cxButton1.LookAndFeel.Kind := lfFlat;
+  cxButton1.UseSystemPaint := False;
+  cxButton1.Colors.Default := clRed;
+  cxButton1.Colors.Normal := clRed;
+  cxButton1.Colors.Hot := clRed;
+  cxButton1.Colors.Pressed := clRed;
+end;</code></pre>
+<h3 id="abrir-formulario">Crear y abrir un formulario desde un botón</h3>
+<p>Añade <code>Forms</code> y la unidad del formulario nuevo, por ejemplo <code>uForm1</code>, a <code>uses</code> del formulario que contiene el botón. Usa el nombre de clase que aparece después de <code>{$FORM</code> en <code>uForm1</code>. Si es <code>TForm1</code>, puedes usar este ejemplo.</p>
+<pre><code>procedure cxButton1Click(Sender: TObject);
+var
+  Ventana: TForm1;
+begin
+  Ventana := TForm1.Create(Propietario);
+  try
+    Ventana.ShowModal;
+  finally
+    Ventana.Free;
+  end;
+end;</code></pre>
+<p>Cada clic crea una instancia de <code>TForm1</code>. <code>ShowModal</code> espera a que cierres la ventana y <code>finally</code> la libera. Para combinar los dos ejemplos en el mismo botón, pon las asignaciones de color al principio de este manejador.</p>
 <h3>Preparar valores y mensajes</h3>
 <p>Una variable declarada dentro de una rutina es local. Declárala en el <code>var</code> de la unidad si necesitas compartirla entre sus rutinas. Usa <code>const</code> para un nombre o valor fijo. Distingue <code>nil</code>, que indica ausencia de objeto, de <code>Null</code>, que puede ser el valor de un campo sin rellenar.</p>
 <p>Escribe el texto entre comillas simples y duplica una comilla que forme parte del texto. Usa <code>//</code> para un comentario de una línea. Al componer un mensaje, convierte los números con <code>IntToStr</code> o <code>FloatToStr</code>. Para leer texto puedes usar <code>Trim</code>, <code>Length</code>, <code>Copy</code> y <code>Pos</code>. En una cadena, la primera posición es <code>1</code>.</p>

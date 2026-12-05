@@ -949,6 +949,7 @@
       OnClick = MenuConsultoriaClick
       object mnuEditorPaginas: TMenuItem
         Caption = 'Diseñador de consultoría…'
+        ShortCut = 16498
         OnClick = EditorPaginasClick
       end
       object mnuIdiomasProyecto: TMenuItem

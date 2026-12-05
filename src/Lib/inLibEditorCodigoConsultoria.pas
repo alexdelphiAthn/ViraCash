@@ -12,13 +12,15 @@ implementation
 
 uses
   System.Classes, System.Generics.Collections, System.Math, System.Types,
-  Vcl.ActnList, Vcl.AppEvnts, Vcl.Controls, Vcl.Graphics, Vcl.ImgList,
+  System.SysUtils, System.Character,
+  Winapi.D2D1,
+  Vcl.ActnList, Vcl.AppEvnts, Vcl.Controls, Vcl.Graphics,
   atScript, IDEMain, SynEdit, SynEditTypes, SynHighlighterPas,
+  SynEditMiscClasses, SynDWrite, SynCompletionProposal,
   inLibAppParam, inLibEditorCodigoSkin, inLibFuenteInterfaz;
 
 type
   TMemoConsultoria = class(TIDEMemo);
-  TMarcaInterrupcion = class(TSynEditMark);
   TEditorCodigoConsultoria = class;
 
   TAjustesEditorConsultoria = record
@@ -41,6 +43,7 @@ type
   TCodigoSynEdit = class(TSynEdit)
   private
     FLineas: TLineasCodigoConsultoria;
+    FPropuesta: TSynCompletionProposal;
   public
     destructor Destroy; override;
   end;
@@ -53,7 +56,6 @@ type
     FEditores: TDictionary<TIDEProjectFile, TSynEdit>;
     FArchivo: TIDEProjectFile;
     FCodigo: TSynEdit;
-    FIconos: TImageList;
     FAjustes: TAjustesEditorConsultoria;
     FSincronizando: Boolean;
     FLineaActiva: Integer;
@@ -67,6 +69,7 @@ type
     procedure ActualizarVista;
     procedure ActualizarTexto;
     procedure ActualizarPuntos;
+    function PosicionEnMemo(const APosicion: TBufferCoord): TBufferCoord;
     procedure ActualizarCursor;
     procedure GuardarCursor;
     procedure CambiarArchivo(Sender: TObject);
@@ -77,6 +80,11 @@ type
     procedure CambiarTextoSynEdit(Sender: TObject);
     procedure CambiarEstadoSynEdit(Sender: TObject;
       ACambios: TSynStatusChanges);
+    procedure CompletarCodigo(ATipo: SynCompletionType; Sender: TObject;
+      var ATexto: string; var AX, AY: Integer; var AMostrar: Boolean);
+    procedure PintarPuntos(ADestino: ID2D1RenderTarget; ARect: TRect;
+      const APrimeraFila, AUltimaFila: Integer;
+      var APintarPredeterminado: Boolean);
     procedure ActualizarDepurador(Sender: TObject; var AHecho: Boolean);
     procedure MoverPuntos(AEditor: TCustomSynEdit; APrimera, ACantidad: Integer;
       AInsertar: Boolean);
@@ -143,6 +151,7 @@ end;
 
 destructor TCodigoSynEdit.Destroy;
 begin
+  FPropuesta.Free;
   FLineas.Free;
   inherited;
 end;
@@ -151,7 +160,6 @@ constructor TEditorCodigoConsultoria.Crear(AEditor: TIDEEditorForm;
   const AParametros: IParametros);
 var
   oEventos: TApplicationEvents;
-  oImagen: TBitmap;
 begin
   inherited Create(AEditor);
   FEditor := AEditor;
@@ -160,19 +168,6 @@ begin
   FMemo.TabSize := FAjustes.Tabulacion;
   FMemo.FreeNotification(Self);
   FEditores := TDictionary<TIDEProjectFile, TSynEdit>.Create;
-  FIconos := TImageList.Create(Self);
-  oImagen := TBitmap.Create;
-  try
-    oImagen.SetSize(FIconos.Width, FIconos.Height);
-    oImagen.Canvas.Brush.Color := clFuchsia;
-    oImagen.Canvas.FillRect(Rect(0, 0, oImagen.Width, oImagen.Height));
-    oImagen.Canvas.Brush.Color := clRed;
-    oImagen.Canvas.Pen.Color := clMaroon;
-    oImagen.Canvas.Ellipse(2, 2, oImagen.Width - 2, oImagen.Height - 2);
-    FIconos.AddMasked(oImagen, clFuchsia);
-  finally
-    oImagen.Free;
-  end;
   FAlCambiarTexto := FMemo.OnChange;
   FMemo.OnChange := CambiarTextoTMS;
   FAlCambiarArchivo := AEditor.Engine.OnActiveFileChanged;
@@ -260,6 +255,9 @@ begin
 end;
 
 function TEditorCodigoConsultoria.CrearEditor: TSynEdit;
+var
+  oBanda: TSynGutterBand;
+  oPropuesta: TSynCompletionProposal;
 begin
   Result := TCodigoSynEdit.Create(Self);
   Result.FreeNotification(Self);
@@ -270,7 +268,12 @@ begin
   Result.Gutter.ShowLineNumbers := FAjustes.NumerosLinea;
   Result.Gutter.AutoSize := True;
   Result.RightEdge := FAjustes.Guia;
-  Result.BookMarkOptions.BookmarkImages := FIconos;
+  oBanda := Result.Gutter.Bands.Add as TSynGutterBand;
+  oBanda.Kind := gbkCustom;
+  oBanda.Width := 26;
+  oBanda.Visible := True;
+  oBanda.Index := Result.Gutter.Band[gbkLineNumbers].Index;
+  oBanda.OnPaintLines := PintarPuntos;
   Result.TabWidth := FAjustes.Tabulacion;
   Result.WordWrap := FAjustes.AjustarLineas;
   Result.Options := Result.Options + [eoTabsToSpaces];
@@ -280,6 +283,7 @@ begin
     Result.Options := Result.Options - [eoAutoIndent];
   AplicarFuenteCodigo(Result.Font);
   Result.Font.Size := FAjustes.TamanoFuente;
+  Result.Gutter.Font.Size := Max(9, Result.Font.Size - 3);
   AplicarSkinSynEdit(Result);
   Result.OnChange := CambiarTextoSynEdit;
   Result.OnStatusChange := CambiarEstadoSynEdit;
@@ -287,6 +291,112 @@ begin
   Result.OnSpecialLineColors := ColorearLinea;
   TCodigoSynEdit(Result).FLineas := TLineasCodigoConsultoria.Crear(Result,
     Self);
+  oPropuesta := TSynCompletionProposal.Create(Result);
+  TCodigoSynEdit(Result).FPropuesta := oPropuesta;
+  oPropuesta.Options := [scoLimitToMatchedText, scoUseInsertList,
+    scoUseBuiltInTimer, scoCompleteWithTab, scoCompleteWithEnter];
+  oPropuesta.TimerInterval := 200;
+  oPropuesta.OnExecute := CompletarCodigo;
+  oPropuesta.Editor := Result;
+end;
+
+procedure TEditorCodigoConsultoria.CompletarCodigo(ATipo: SynCompletionType;
+  Sender: TObject; var ATexto: string; var AX, AY: Integer;
+  var AMostrar: Boolean);
+var
+  oPropuesta: TSynCompletionProposal;
+  oConsulta: TScripterCodeInsight;
+  oLista: TStringList;
+  sEntrada, sNombre: string;
+  i, iSugerida: Integer;
+begin
+  AMostrar := False;
+  if EnCodigo and not FCodigo.ReadOnly and not FMotor.Running and
+     (Sender = TCodigoSynEdit(FCodigo).FPropuesta) then
+  begin
+    oPropuesta := TSynCompletionProposal(Sender);
+    oPropuesta.ItemList.Clear;
+    oPropuesta.InsertList.Clear;
+    oConsulta := TScripterCodeInsight.Create(FArchivo.Script,
+      FCodigo.Lines.Text);
+    try
+      oLista := oConsulta.CreateCodeCompletionList(
+        FCodigo.RowColToCharIndex(FCodigo.CaretXY) + 1, iSugerida);
+      try
+        for sEntrada in oLista do
+        begin
+          sNombre := TrimLeft(sEntrada);
+          i := 1;
+          while (i <= Length(sNombre)) and
+            (sNombre[i].IsLetterOrDigit or (sNombre[i] = '_')) do
+            Inc(i);
+          if i > 1 then
+          begin
+            oPropuesta.ItemList.Add(sEntrada);
+            oPropuesta.InsertList.Add(Copy(sNombre, 1, i - 1));
+          end;
+        end;
+        AMostrar := oPropuesta.ItemList.Count > 0;
+      finally
+        oLista.Free;
+      end;
+    finally
+      oConsulta.Free;
+    end;
+  end;
+end;
+
+procedure TEditorCodigoConsultoria.PintarPuntos(ADestino: ID2D1RenderTarget;
+  ARect: TRect; const APrimeraFila, AUltimaFila: Integer;
+  var APintarPredeterminado: Boolean);
+var
+  oPuntos: TatScriptBreaks;
+  oPincel: ID2D1SolidColorBrush;
+  oCirculo: TD2D1Ellipse;
+  iCentro, iPunta: Single;
+  i, iLinea, iFila: Integer;
+begin
+  APintarPredeterminado := False;
+  if EnCodigo then
+  begin
+    oPuntos := FArchivo.Script.Breaks;
+    oCirculo.Point.X := ARect.Left + ARect.Width / 4;
+    oCirculo.RadiusX := Min(ARect.Width div 2, FCodigo.LineHeight) * 0.36;
+    oCirculo.RadiusY := oCirculo.RadiusX;
+    for i := 0 to oPuntos.Count - 1 do
+    begin
+      iLinea := oPuntos[i].Line;
+      if not oPuntos[i].AutoDestroy and (iLinea > 0) and
+        (iLinea <= FCodigo.Lines.Count) then
+      begin
+        iFila := FCodigo.LineToRow(iLinea);
+        if (iFila >= APrimeraFila) and (iFila <= AUltimaFila) then
+        begin
+          if not Assigned(oPincel) then
+            oPincel := TSynDWrite.SolidBrush(clRed);
+          oCirculo.Point.Y := (iFila - FCodigo.TopLine + 0.5) *
+            FCodigo.LineHeight;
+          ADestino.FillEllipse(oCirculo, oPincel);
+        end;
+      end;
+    end;
+    if (FLineaActiva > 0) and (FLineaActiva <= FCodigo.Lines.Count) then
+    begin
+      iFila := FCodigo.LineToRow(FLineaActiva);
+      if (iFila >= APrimeraFila) and (iFila <= AUltimaFila) then
+      begin
+        oPincel := TSynDWrite.SolidBrush(clGreen);
+        iCentro := (iFila - FCodigo.TopLine + 0.5) * FCodigo.LineHeight;
+        iPunta := ARect.Left + ARect.Width * 0.9;
+        ADestino.DrawLine(D2D1PointF(ARect.Left + ARect.Width * 0.55,
+          iCentro), D2D1PointF(iPunta, iCentro), oPincel, 2);
+        ADestino.DrawLine(D2D1PointF(iPunta - oCirculo.RadiusX,
+          iCentro - oCirculo.RadiusY), D2D1PointF(iPunta, iCentro), oPincel, 2);
+        ADestino.DrawLine(D2D1PointF(iPunta - oCirculo.RadiusX,
+          iCentro + oCirculo.RadiusY), D2D1PointF(iPunta, iCentro), oPincel, 2);
+      end;
+    end;
+  end;
 end;
 
 procedure TEditorCodigoConsultoria.ActualizarVista;
@@ -379,6 +489,8 @@ begin
   if Assigned(FEditor.Engine.ActiveFile) and
     (FEditor.Engine.ActiveFile.ViewMode <> vmUnit) then
     FEditor.Engine.ActiveFile.ViewMode := vmUnit;
+  if EnCodigo and FMemo.ActiveLineSettings.ShowActiveLine then
+    FMemo.CurY := FMemo.ActiveLine;
   bHecho := False;
   ActualizarDepurador(Sender, bHecho);
 end;
@@ -428,44 +540,66 @@ begin
   end;
 end;
 
-procedure TEditorCodigoConsultoria.GuardarCursor;
+function TEditorCodigoConsultoria.PosicionEnMemo(
+  const APosicion: TBufferCoord): TBufferCoord;
+var
+  iLineas: Integer;
 begin
-  if EnCodigo and not FSincronizando then
+  Result := APosicion;
+  iLineas := FMemo.Lines.Count;
+  // SynEdit puede mostrar una línea vacía adicional al final del texto.
+  if iLineas = 0 then
+    Result := BufferCoord(1, 1)
+  else if Result.Line > iLineas then
+    Result := BufferCoord(Length(FMemo.Lines[iLineas - 1]) + 1, iLineas)
+  else
   begin
-    FMemo.CurY := FCodigo.CaretY - 1;
-    FMemo.CurX := FCodigo.CaretX - 1;
-    FMemo.SelStartX := FCodigo.BlockBegin.Char - 1;
-    FMemo.SelStartY := FCodigo.BlockBegin.Line - 1;
-    FMemo.SelEndX := FCodigo.BlockEnd.Char - 1;
-    FMemo.SelEndY := FCodigo.BlockEnd.Line - 1;
+    Result.Line := Max(1, Result.Line);
+    Result.Char := Max(1, Result.Char);
   end;
 end;
 
-procedure TEditorCodigoConsultoria.ActualizarCursor;
+procedure TEditorCodigoConsultoria.GuardarCursor;
 var
   oPosicion, oInicio, oFin: TBufferCoord;
 begin
   if EnCodigo and not FSincronizando then
   begin
-    oPosicion := BufferCoord(FMemo.CurX + 1, FMemo.CurY + 1);
-    oInicio := BufferCoord(FMemo.SelStartX + 1, FMemo.SelStartY + 1);
-    oFin := BufferCoord(FMemo.SelEndX + 1, FMemo.SelEndY + 1);
+    oPosicion := PosicionEnMemo(FCodigo.CaretXY);
+    oInicio := PosicionEnMemo(FCodigo.BlockBegin);
+    oFin := PosicionEnMemo(FCodigo.BlockEnd);
+    FMemo.CurY := oPosicion.Line - 1;
+    FMemo.CurX := oPosicion.Char - 1;
+    FMemo.SelStartX := oInicio.Char - 1;
+    FMemo.SelStartY := oInicio.Line - 1;
+    FMemo.SelEndX := oFin.Char - 1;
+    FMemo.SelEndY := oFin.Line - 1;
+  end;
+end;
+
+procedure TEditorCodigoConsultoria.ActualizarCursor;
+var
+  oPosicion, oInicio, oFin, oInicioActual, oFinActual: TBufferCoord;
+begin
+  if EnCodigo and not FSincronizando then
+  begin
+    oPosicion := PosicionEnMemo(BufferCoord(FMemo.CurX + 1, FMemo.CurY + 1));
+    oInicio := PosicionEnMemo(BufferCoord(FMemo.SelStartX + 1,
+      FMemo.SelStartY + 1));
+    oFin := PosicionEnMemo(BufferCoord(FMemo.SelEndX + 1, FMemo.SelEndY + 1));
+    oInicioActual := PosicionEnMemo(FCodigo.BlockBegin);
+    oFinActual := PosicionEnMemo(FCodigo.BlockEnd);
     FSincronizando := True;
     try
-      if FCodigo.CaretXY <> oPosicion then
-        FCodigo.CaretXY := oPosicion;
-      if FMemo.SelLength > 0 then
+      if oInicio <> oFin then
       begin
-        if FCodigo.BlockBegin <> oInicio then
-          FCodigo.BlockBegin := oInicio;
-        if FCodigo.BlockEnd <> oFin then
-          FCodigo.BlockEnd := oFin;
+        if (PosicionEnMemo(FCodigo.CaretXY) <> oPosicion) or
+           (oInicioActual <> oInicio) or (oFinActual <> oFin) then
+          FCodigo.SetCaretAndSelection(oPosicion, oInicio, oFin);
       end
-      else if FCodigo.SelAvail then
-      begin
-        FCodigo.BlockBegin := FCodigo.CaretXY;
-        FCodigo.BlockEnd := FCodigo.CaretXY;
-      end;
+      else if (PosicionEnMemo(FCodigo.CaretXY) <> oPosicion) or
+        (oInicioActual <> oFinActual) then
+        FCodigo.CaretXY := oPosicion;
     finally
       FSincronizando := False;
     end;
@@ -502,6 +636,7 @@ begin
       FLineaActiva := iLinea;
       if FLineaActiva > 0 then
         FCodigo.InvalidateLine(FLineaActiva);
+      FCodigo.InvalidateGutterBand(gbkCustom);
     end;
   end;
 end;
@@ -535,14 +670,10 @@ end;
 procedure TEditorCodigoConsultoria.ActualizarPuntos;
 var
   oPuntos: TatScriptBreaks;
-  oMarca: TMarcaInterrupcion;
   i, iLinea: Integer;
 begin
   if EnCodigo then
   begin
-    for i := FCodigo.Marks.Count - 1 downto 0 do
-      if FCodigo.Marks[i] is TMarcaInterrupcion then
-        FCodigo.Marks.Delete(i);
     FMemo.ClearBreakpoints;
     oPuntos := FEditor.Engine.ActiveScript.Breaks;
     for i := 0 to oPuntos.Count - 1 do
@@ -550,16 +681,7 @@ begin
       begin
         iLinea := oPuntos[i].Line;
         if (iLinea > 0) and (iLinea <= FCodigo.Lines.Count) then
-        begin
           FMemo.BreakPoint[iLinea - 1] := True;
-          oMarca := TMarcaInterrupcion.Create(FCodigo);
-          oMarca.Line := iLinea;
-          oMarca.InternalImage := False;
-          oMarca.ImageIndex := 0;
-          oMarca.BookmarkNumber := -1;
-          oMarca.Visible := True;
-          FCodigo.Marks.Add(oMarca);
-        end;
       end;
     FCodigo.Invalidate;
   end;

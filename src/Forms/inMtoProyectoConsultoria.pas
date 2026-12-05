@@ -5,7 +5,7 @@ interface
 
 uses
   System.Classes, System.Variants, Data.DB, Winapi.Messages,
-  Vcl.Controls, Vcl.Forms,
+  Vcl.Controls, Vcl.Forms, IDEMain,
   UniDataPaginasExtension;
 
 function EditarConsultoriaTMS(AOwner: TComponent;
@@ -18,7 +18,11 @@ function MontarConsultoriaTMS(Contenedor: TWinControl; Repo: TRepositorioPaginas
 // ese formulario.
 function MontarFichaTMS(Contenedor: TWinControl; Repo: TRepositorioPaginas;
   const P: TPaginaExtension; ADatos: TDataSet;
-  out Ficha: TCustomForm; AMostrar: Boolean = True): TComponent;
+  out Ficha: TCustomForm; AMostrar: Boolean = True;
+  AOrigenDepuracion: TIDEEngine = nil): TComponent;
+procedure MontarBotonesPantallaTMS(Contenedor: TWinControl;
+  Repo: TRepositorioPaginas; const P: TPaginaExtension; ADatos: TDataSet;
+  AOrigenDepuracion: TIDEEngine = nil);
 function AtajoAccionFicha(ASesion: TComponent; var AMensaje: TWMKey): Boolean;
 function AltoControlesFicha(AFicha: TWinControl): Integer;
 procedure ValidarAtajoPublicacion(const APagina: TPaginaExtension;
@@ -33,14 +37,15 @@ uses
   System.UITypes, System.Math, System.Actions, Vcl.Menus, Vcl.ExtCtrls,
   Vcl.Dialogs, Vcl.ActnList, Vcl.AppEvnts, Vcl.ComCtrls,
   cxButtons, cxDropDownEdit, cxEdit, cxGridDBTableView, cxLabel,
-  IDEMain, fIDEEditor, atScript, atScripter, atPascal,
+  fIDEEditor, atScript, atScripter, atPascal,
   inMtoConsultoriaLlamadas, inMtoDisenadorPaginas, inMtoPaginaExtension,
   inMtoFrmBase, inLibMensajesVcl, inLibIdiomaConsultoria,
   inLibTextosProyecto, inMtoIdiomasProyecto, inLibFichaConsultoria,
   inMtoConsultoriaMto, inLibErroresBBDD,
   FormDesigner, inLibDisenoPantallaConsultoria, inLibPromocionConsultoria,
   inMtoModalArticulosPromocion, inLibAyudaConsultoria,
-  inMtoEditorColumnasConsultoria, inLibEditorCodigoConsultoria;
+  inMtoEditorColumnasConsultoria, inLibEditorCodigoConsultoria,
+  inLibMenusScripter;
 
 {$R 'Consultoria\Plantilla\Plantilla.res'}
 
@@ -70,6 +75,10 @@ type
     FPagina: TPaginaExtension;
     FProyecto: TProyectoScripter;
     FVentanaEditor: TIDEEditorForm;
+    FVentanaDepuracion: TIDEEditorForm;
+    FVentanasBloqueadas: TTaskWindowList;
+    FVentanaAnterior: HWND;
+    FDepuracionVisible: Boolean;
     FEliminarOriginal: TNotifyEvent;
     FContenedor: TWinControl;
     FFormulario: TCustomForm;
@@ -85,6 +94,7 @@ type
     FRegistro: TRegistroExtension;
     FAcciones: TArray<TAccionFicha>;
     FEnAccion: Boolean;
+    FModoPestanasCompleto: Boolean;
     procedure PrepararAcciones(AFicha: TCustomForm);
     procedure EjecutarAccion(Sender: TObject);
     function EjecutarAtajo(AAtajo: TShortCut): Boolean;
@@ -99,6 +109,8 @@ type
     procedure AsignarArticulosPromocion(Sender: TObject);
     procedure ActualizarDisenoPantalla(AOrdenLista: Boolean);
     procedure AbrirUnidadPantalla;
+    procedure AbrirFichaDisenada(Sender: TObject);
+    procedure ActualizarPestanasMantenimiento;
     procedure ActivarEntrada(Proyecto: TProyectoScripter; const P: TPaginaExtension);
     procedure GuardarConjunto;
     function EstadoEdicion: string;
@@ -106,6 +118,14 @@ type
     procedure NuevoFormulario(Sender: TObject);
     procedure CamposDeRejilla(AVista: TcxGridDBTableView; ACampos: TStrings);
     procedure EjecutarProyecto(Sender: TObject);
+    procedure EjecutarPaso(Sender: TObject);
+    procedure MostrarVistaPrevia;
+    procedure PrepararDepuracion(AOrigen: TIDEEngine);
+    procedure PausaVistaPrevia(Sender: TObject);
+    procedure OrdenDepuracion(Sender: TObject);
+    procedure CerrarDepuracion(Sender: TObject; var APuedeCerrar: Boolean);
+    procedure CambioEjecucionDepuracion(Sender: TObject);
+    procedure OcultarDepuracion;
     procedure EliminarDelDiseno(Sender: TObject);
     function QuitarAccionSeleccionada: Boolean;
     procedure TeclaEliminarDelDiseno(var AMensaje: TMsg;
@@ -777,12 +797,35 @@ begin
     Titulo := Titulo + ' | ' + FPagina.Nombre;
   FProyecto.TituloEditor := Titulo;
   if Assigned(FVentanaEditor) then
+  begin
     FVentanaEditor.Caption := Titulo;
+    ActualizarPestanasMantenimiento;
+  end;
+end;
+
+procedure TConsultoriaTMS.ActualizarPestanasMantenimiento;
+var
+  oArchivo: TIDEProjectFile;
+  sUnidad: string;
+  bCompleto: Boolean;
+begin
+  bCompleto := FPagina.EsMantenimientoCompleto;
+  if bCompleto <> FModoPestanasCompleto then
+  begin
+    FModoPestanasCompleto := bCompleto;
+    for sUnidad in TArray<string>.Create('Lista', 'Ficha') do
+    begin
+      oArchivo := FProyecto.IDE.Files.FindByUnitName(sUnidad);
+      if Assigned(oArchivo) then
+        oArchivo.Visible := not bCompleto;
+    end;
+  end;
 end;
 
 procedure TConsultoriaTMS.AbrirMotor(Editar: Boolean);
 begin
   FEditor := Editar;
+  FModoPestanasCompleto := False;
   FProyecto := TProyectoScripter.Crear(Self,FPagina.Proyecto,Self,Editar,
     'Pagina.ssproj','Consultoria');
   TTextosProyecto.Crear(FProyecto.Motor, FProyecto.Archivos);
@@ -802,6 +845,12 @@ end;
 
 destructor TConsultoriaTMS.Destroy;
 begin
+  OcultarDepuracion;
+  if Assigned(FVentanaDepuracion) then
+  begin
+    FVentanaDepuracion.DetachEngine;
+    FreeAndNil(FVentanaDepuracion);
+  end;
   FPropietario.Free;
   FProyecto.Free;
   inherited;
@@ -812,7 +861,13 @@ var
   F: TCustomForm;
 begin
   F := Ventana as TCustomForm;
-  if Assigned(FContenedor) then
+  if FEditor and FPagina.EsMantenimientoCompleto then
+    try
+      MostrarVistaPrevia;
+    finally
+      F.Free;
+    end
+  else if Assigned(FContenedor) then
   begin
     if F.Owner <> FPropietario then
       FPropietario.InsertComponent(F);
@@ -1381,6 +1436,9 @@ begin
   InstalarEditorCodigoConsultoria(Editor, (Owner as TfrmBase).ParametrosApp);
   Editor.IDEActions.acNewForm.OnExecute := NuevoFormulario;
   Editor.IDEActions.acRun.OnExecute := EjecutarProyecto;
+  Editor.IDEActions.acTraceInto.OnExecute := EjecutarPaso;
+  Editor.IDEActions.acStepOver.OnExecute := EjecutarPaso;
+  Editor.IDEActions.acRunTo.OnExecute := EjecutarPaso;
   oEventos := TApplicationEvents.Create(Editor);
   oEventos.OnMessage := TeclaEliminarDelDiseno;
   FEliminarOriginal := Editor.Delete1.OnClick;
@@ -1400,6 +1458,7 @@ begin
 
   oDiseno := Agregar(Editor.Project1, 'Diseño');
   Agregar(oDiseno, 'Diseñar pantalla…', DisenarPantalla);
+  Agregar(oDiseno, 'Abrir diseño de ficha…', AbrirFichaDisenada);
   Agregar(oDiseno, 'Generar campos en la ficha', GenerarCampos);
   Agregar(oDiseno, 'Editor de idiomas…', IdiomasProyecto);
   oDiseno.Add(Editor.SelectMainUnit1);
@@ -1446,20 +1505,41 @@ begin
       end;
 end;
 
-procedure TConsultoriaTMS.EjecutarProyecto(Sender: TObject);
+procedure TConsultoriaTMS.MostrarVistaPrevia;
 var
   oPagina: TPaginaExtension;
+begin
+  oPagina := FPagina;
+  LeerListaDisenada(oPagina, FProyecto.Archivos);
+  AplicarUnidades(oPagina, FProyecto.Archivos);
+  PrevisualizarMantenimientoConsultoria(Owner, FVentanaEditor, oPagina,
+    FProyecto.IDE);
+end;
+
+procedure TConsultoriaTMS.EjecutarProyecto(Sender: TObject);
 begin
   if FPagina.EsMantenimientoCompleto and not FProyecto.Motor.Running then
   begin
     RecogerCodigo;
-    oPagina := FPagina;
-    LeerListaDisenada(oPagina, FProyecto.Archivos);
-    AplicarUnidades(oPagina, FProyecto.Archivos);
-    PrevisualizarMantenimientoConsultoria(Owner, FVentanaEditor, oPagina);
+    if FProyecto.IDE.MainUnit.Script.Breaks.Count > 0 then
+      FProyecto.IDE.RunProject
+    else
+      MostrarVistaPrevia;
   end
   else
     FProyecto.IDE.RunProject;
+end;
+
+procedure TConsultoriaTMS.EjecutarPaso(Sender: TObject);
+begin
+  if FPagina.EsMantenimientoCompleto and not FProyecto.Motor.Running then
+    RecogerCodigo;
+  if Sender = FVentanaEditor.IDEActions.acTraceInto then
+    FProyecto.IDE.DebugTraceInto
+  else if Sender = FVentanaEditor.IDEActions.acStepOver then
+    FProyecto.IDE.DebugStepOver
+  else
+    FProyecto.IDE.DebugRunToLine;
 end;
 
 procedure TConsultoriaTMS.AyudaProgramacion(Sender: TObject);
@@ -1532,6 +1612,18 @@ begin
       FPagina.UnidadPantalla + '.psc');
   if Assigned(oArchivo) then
     FProyecto.IDE.ActiveFile := oArchivo;
+end;
+
+procedure TConsultoriaTMS.AbrirFichaDisenada(Sender: TObject);
+var
+  oArchivo: TIDEProjectFile;
+begin
+  oArchivo := FProyecto.IDE.Files.FindByUnitName('Ficha');
+  if Assigned(oArchivo) and oArchivo.IsForm then
+  begin
+    oArchivo.ViewMode := vmForm;
+    FProyecto.IDE.ActiveFile := oArchivo;
+  end;
 end;
 
 procedure TConsultoriaTMS.ActualizarDisenoPantalla(AOrdenLista: Boolean);
@@ -1682,7 +1774,7 @@ begin
       else
         ShowMessage_fza(Format(TextoConsultoria(
           'Se han añadido %d campos a la ficha. El diseñador se abrirá de ' +
-          'nuevo; abra Ficha en la vista Diseño para colocarlos.'),
+          'nuevo. Use Proyecto > Diseño > Abrir diseño de ficha.'),
           [iAnadidos]));
       PostMessage(FVentanaEditor.Handle, WM_CLOSE, 0, 0);
     end;
@@ -1945,9 +2037,151 @@ begin
   end;
 end;
 
+procedure TConsultoriaTMS.PrepararDepuracion(AOrigen: TIDEEngine);
+var
+  oOrigen, oDestino: TIDEProjectFile;
+  i, j: Integer;
+begin
+  if Assigned(AOrigen) then
+  begin
+    for i := 0 to AOrigen.Files.Count - 1 do
+    begin
+      oOrigen := AOrigen.Files[i];
+      oDestino := FProyecto.IDE.Files.FindByUnitName(oOrigen.UnitName);
+      // La vista previa sustituye la unidad de entrada por un lanzador.
+      if Assigned(oDestino) and (oDestino <> FProyecto.IDE.MainUnit) then
+        for j := 0 to oOrigen.Script.Breaks.Count - 1 do
+          if not oOrigen.Script.Breaks[j].AutoDestroy then
+            oDestino.Script.Breaks.Add.Line := oOrigen.Script.Breaks[j].Line;
+    end;
+    FProyecto.Motor.OnDebugHook := PausaVistaPrevia;
+    FProyecto.Motor.OnRunningChanged := CambioEjecucionDepuracion;
+  end;
+end;
+
+procedure TConsultoriaTMS.OrdenDepuracion(Sender: TObject);
+begin
+  if Sender = FVentanaDepuracion.IDEActions.acTraceInto then
+    FProyecto.Motor.DebugTraceIntoLine
+  else if Sender = FVentanaDepuracion.IDEActions.acStepOver then
+    FProyecto.Motor.DebugStepOverLine
+  else if Sender = FVentanaDepuracion.IDEActions.acRunTo then
+    FProyecto.Motor.DebugRunToLine(FVentanaDepuracion.IDEMemo1.CurY + 1)
+  else if Sender = FVentanaDepuracion.IDEActions.acReturn then
+    FProyecto.Motor.DebugRunUntilReturn
+  else if Sender = FVentanaDepuracion.IDEActions.acReset then
+    FProyecto.Motor.Halt
+  else
+  begin
+    OcultarDepuracion;
+    FProyecto.Motor.Paused := False;
+  end;
+end;
+
+procedure TConsultoriaTMS.CerrarDepuracion(Sender: TObject;
+  var APuedeCerrar: Boolean);
+begin
+  APuedeCerrar := False;
+  FProyecto.Motor.Halt;
+end;
+
+procedure TConsultoriaTMS.CambioEjecucionDepuracion(Sender: TObject);
+begin
+  if not FProyecto.Motor.Running then
+    OcultarDepuracion;
+end;
+
+procedure TConsultoriaTMS.OcultarDepuracion;
+var
+  bRecuperarFoco: Boolean;
+begin
+  if FDepuracionVisible then
+  begin
+    FDepuracionVisible := False;
+    bRecuperarFoco := GetActiveWindow = FVentanaDepuracion.Handle;
+    try
+      EnableTaskWindows(FVentanasBloqueadas);
+      FVentanasBloqueadas := nil;
+      FVentanaDepuracion.Hide;
+      if bRecuperarFoco and IsWindow(FVentanaAnterior) then
+        SetActiveWindow(FVentanaAnterior);
+    finally
+      Application.ModalFinished;
+    end;
+  end;
+end;
+
+procedure TConsultoriaTMS.PausaVistaPrevia(Sender: TObject);
+var
+  oArchivo: TIDEProjectFile;
+  oAnfitrion: TCustomForm;
+  iLinea: Integer;
+begin
+  oArchivo := FProyecto.IDE.Files.FindByScript(
+    FProyecto.Motor.CurrentDebugScript);
+  if Assigned(oArchivo) then
+  begin
+    if not Assigned(FVentanaDepuracion) then
+    begin
+      FVentanaDepuracion := TIDEEditorForm.Create(nil, True);
+      FVentanaDepuracion.AttachEngine(FProyecto.IDE);
+      TMenusScripter.VincularAccionesEditor(FVentanaDepuracion);
+      FVentanaDepuracion.Caption := 'ViraCash | ' +
+        TextoConsultoria('Depuración de la vista previa');
+      FVentanaDepuracion.PopupMode := pmExplicit;
+      oAnfitrion := GetParentForm(FContenedor);
+      FVentanaDepuracion.PopupParent := oAnfitrion;
+      FVentanaDepuracion.WindowState := wsMaximized;
+      FVentanaDepuracion.OnCloseQuery := CerrarDepuracion;
+      FVentanaDepuracion.File1.Visible := False;
+      FVentanaDepuracion.Project1.Visible := False;
+      FVentanaDepuracion.IDEActions.acCompile.Visible := False;
+      FVentanaDepuracion.IDEActions.acRun.OnExecute := OrdenDepuracion;
+      FVentanaDepuracion.IDEActions.acTraceInto.OnExecute := OrdenDepuracion;
+      FVentanaDepuracion.IDEActions.acStepOver.OnExecute := OrdenDepuracion;
+      FVentanaDepuracion.IDEActions.acRunTo.OnExecute := OrdenDepuracion;
+      FVentanaDepuracion.IDEActions.acReturn.OnExecute := OrdenDepuracion;
+      FVentanaDepuracion.IDEActions.acReset.OnExecute := OrdenDepuracion;
+      if oAnfitrion is TfrmBase then
+        InstalarEditorCodigoConsultoria(FVentanaDepuracion,
+          TfrmBase(oAnfitrion).ParametrosApp)
+      else
+        InstalarEditorCodigoConsultoria(FVentanaDepuracion);
+    end;
+    oArchivo.ViewMode := vmUnit;
+    FProyecto.IDE.ActiveFile := oArchivo;
+    iLinea := LineNumberFromInstruction(
+      FProyecto.Motor.CurrentScript.VirtualMachine.NextInstruction);
+    FVentanaDepuracion.IDEMemo1.ReadOnly := True;
+    FVentanaDepuracion.IDEMemo1.ActiveLineSettings.ShowActiveLine := True;
+    FVentanaDepuracion.IDEMemo1.ActiveLine := iLinea;
+    FVentanaDepuracion.IDEMemo1.CurY := iLinea;
+    if not FDepuracionVisible then
+    begin
+      FVentanaAnterior := GetActiveWindow;
+      Application.ModalStarted;
+      FDepuracionVisible := True;
+      try
+        FVentanasBloqueadas := DisableTaskWindows(FVentanaDepuracion.Handle);
+        FVentanaDepuracion.Show;
+      except
+        OcultarDepuracion;
+        raise;
+      end;
+    end;
+    while FProyecto.Motor.Paused and not Application.Terminated do
+      Application.HandleMessage;
+    if Application.Terminated then
+      FProyecto.Motor.Halt;
+  end
+  else
+    FProyecto.Motor.Paused := False;
+end;
+
 function MontarFichaTMS(Contenedor: TWinControl; Repo: TRepositorioPaginas;
   const P: TPaginaExtension; ADatos: TDataSet;
-  out Ficha: TCustomForm; AMostrar: Boolean): TComponent;
+  out Ficha: TCustomForm; AMostrar: Boolean;
+  AOrigenDepuracion: TIDEEngine): TComponent;
 var
   Sesion: TConsultoriaTMS;
   oPanelCampos: TComponent;
@@ -1973,6 +2207,7 @@ begin
         Sesion.FProyecto.IDE.MainUnit.Script.SourceCode.Text :=
           'uses Forms, Ficha;' + sLineBreak +
           'begin TFicha.Create(Propietario); end.';
+        Sesion.PrepararDepuracion(AOrigenDepuracion);
         Sesion.FProyecto.Ejecutar(False);
         Ficha := Sesion.FPropietario.Components[0] as TCustomForm;
         Sesion.PrepararAcciones(Ficha);
@@ -2008,6 +2243,71 @@ begin
       Sesion.Free;
       raise;
     end;
+  end;
+end;
+
+procedure MontarBotonesPantallaTMS(Contenedor: TWinControl;
+  Repo: TRepositorioPaginas; const P: TPaginaExtension; ADatos: TDataSet;
+  AOrigenDepuracion: TIDEEngine);
+var
+  oSesion: TConsultoriaTMS;
+  oArchivo: TIDEProjectFile;
+  oPantalla: TCustomForm;
+  oBoton: TcxButton;
+  oPadre: TWinControl;
+  aAnclajes: TAnchors;
+  rBoton: TRect;
+  sUnidad, sClase: string;
+begin
+  oSesion := TConsultoriaTMS.Create(Contenedor);
+  try
+    oSesion.FRepo := Repo;
+    oSesion.FPagina := P;
+    oSesion.FContenedor := Contenedor;
+    oSesion.FDatosAcciones := ADatos;
+    oSesion.AbrirMotor(False);
+    sUnidad := P.UnidadPantalla;
+    oArchivo := oSesion.FProyecto.IDE.Files.FindByUnitName(sUnidad);
+    if not Assigned(oArchivo) or not oArchivo.IsForm then
+    begin
+      oSesion.Free;
+      Exit;
+    end;
+    // El nombre VCL de la instancia puede llevar un sufijo del diseñador.
+    oArchivo.Script.Compile;
+    sClase := oArchivo.Script.ScriptInfo.ScriptClassName;
+    oSesion.FProyecto.IDE.MainUnit.Script.SourceCode.Text :=
+      'uses Forms, ' + sUnidad + ';' + sLineBreak +
+      'begin ' + sClase + '.Create(Propietario); end.';
+    oSesion.PrepararDepuracion(AOrigenDepuracion);
+    oSesion.FProyecto.Ejecutar(False);
+    oPantalla := oSesion.FPropietario.Components[0] as TCustomForm;
+    oSesion.PrepararAcciones(oPantalla);
+    oPantalla.ScaleForPPI(Contenedor.CurrentPPI);
+    for oBoton in TDisenoPantallaConsultoria.BotonesLaterales(oPantalla) do
+    begin
+      oPadre := oBoton.Parent;
+      aAnclajes := oBoton.Anchors;
+      rBoton := oBoton.BoundsRect;
+      if akRight in aAnclajes then
+      begin
+        Inc(rBoton.Right, Contenedor.ClientWidth - oPadre.ClientWidth);
+        if not (akLeft in aAnclajes) then
+          rBoton.Left := rBoton.Right - oBoton.Width;
+      end;
+      if akBottom in aAnclajes then
+      begin
+        Inc(rBoton.Bottom, Contenedor.ClientHeight - oPadre.ClientHeight);
+        if not (akTop in aAnclajes) then
+          rBoton.Top := rBoton.Bottom - oBoton.Height;
+      end;
+      // El formulario de script conserva la propiedad del botón y su evento.
+      oBoton.Parent := Contenedor;
+      oBoton.BoundsRect := rBoton;
+    end;
+  except
+    oSesion.Free;
+    raise;
   end;
 end;
 

@@ -81,7 +81,21 @@ type
     // Con mteNuevaDesde: «Vigente desde» de las filas nuevas.
     FechaDesde: TDateTime;
   end;
+  TCabeceraSesionActualizada = record
+    Almacen: string;
+    Tarifa: string;
+    Temporada: Integer;
+    LimpiarTemporada: Boolean;
+    GeneraPedido: Boolean;
+    GeneraAlbaran: Boolean;
+    RefProveedor: string;
+    // 0 / vacía = no se cambian.
+    Fecha: TDateTime;
+    FormaPago: string;
+  end;
   TParametrosMaterializacionSesion = record
+    ActualizarCabecera: Boolean;
+    Cabecera: TCabeceraSesionActualizada;
     Usuario: string;
     SerieAlbaran: string;
     SeriePedido: string;
@@ -117,6 +131,7 @@ type
     SerieAlbaran: string;
     NumeroAlbaran: string;
     MensajeError: string;
+    SesionYaMaterializada: Boolean;
     AvisoFotos: string;
     Documentos: TDocumentosMaterializados;
   end;

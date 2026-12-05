@@ -298,7 +298,8 @@ begin
   InicializarResultadoMaterializacion(AResultado);
   FUnidadTrabajo.Iniciar;
   try
-    if not FPersistencia.ValidarMaterializacion(sMensajeError) then
+    if not FPersistencia.ValidarMaterializacion(AParametros,
+      sMensajeError) then
       raise Exception.Create(sMensajeError);
     oConfiguracion := FPersistencia.CargarConfiguracion;
     if AParametros.UnDocumentoPorAlmacen then
@@ -316,6 +317,12 @@ begin
     FUnidadTrabajo.Confirmar;
     Result := True;
   except
+    on E: ESesionCompraYaMaterializada do
+    begin
+      FUnidadTrabajo.Revertir;
+      AResultado.SesionYaMaterializada := True;
+      AResultado.MensajeError := E.Message;
+    end;
     on E: Exception do
     begin
       FUnidadTrabajo.Revertir;

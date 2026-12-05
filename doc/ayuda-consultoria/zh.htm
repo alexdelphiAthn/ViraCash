@@ -21,7 +21,34 @@
 <p>本参考介绍编写咨询界面时常用的 Pascal Script 语法。可用的控件、单元和对象取决于项目。</p>
 <h3>代码放在哪里</h3>
 <p><code>{$FORM ...}</code> 指令将单元与表单关联。保留设计器生成的指令。随后可以写 <code>uses</code>、<code>const</code> 和 <code>var</code> 声明，再定义过程或函数。末尾的 <code>begin ... end.</code> 是主代码块。将 <code>cxButton1Click</code> 之类的过程绑定到 <code>OnClick</code> 后，点击按钮才会执行它。</p>
-<p><code>Inicio</code> 是简易窗口的入口单元。要在完整维护界面添加带代码的按钮，请在 <code>Ficha</code> 中创建按钮并设置事件。在 <code>AntesGuardar</code> 中编写记录保存前的验证。</p>
+<p><code>Inicio</code> 是简易窗口的入口单元。在完整维护界面中，请根据按钮所在的位置，在 <code>Pantalla</code> 或 <code>Ficha</code> 中设置按钮的 <code>OnClick</code> 事件。在 <code>AntesGuardar</code> 中编写记录保存前的验证。</p>
+<h3 id="color-boton">更改按钮颜色</h3>
+<p>将 <code>Graphics</code> 添加到 <code>uses</code>，并将 <code>cxButton1Click</code> 分配给按钮的 <code>OnClick</code> 事件。即使按钮继承了 ViraCash 的样式，<code>lfFlat</code> 也能让自定义颜色生效。鼠标悬停或按下按钮时，此示例也会保持红色。</p>
+<pre><code>procedure cxButton1Click(Sender: TObject);
+begin
+  cxButton1.LookAndFeel.NativeStyle := False;
+  cxButton1.LookAndFeel.SkinName := '';
+  cxButton1.LookAndFeel.Kind := lfFlat;
+  cxButton1.UseSystemPaint := False;
+  cxButton1.Colors.Default := clRed;
+  cxButton1.Colors.Normal := clRed;
+  cxButton1.Colors.Hot := clRed;
+  cxButton1.Colors.Pressed := clRed;
+end;</code></pre>
+<h3 id="abrir-formulario">通过按钮创建并打开表单</h3>
+<p>在包含按钮的表单的 <code>uses</code> 中添加 <code>Forms</code> 和新表单的单元，例如 <code>uForm1</code>。请使用 <code>uForm1</code> 中 <code>{$FORM</code> 后面的类名。如果类名是 <code>TForm1</code>，可直接使用此示例。</p>
+<pre><code>procedure cxButton1Click(Sender: TObject);
+var
+  Ventana: TForm1;
+begin
+  Ventana := TForm1.Create(Propietario);
+  try
+    Ventana.ShowModal;
+  finally
+    Ventana.Free;
+  end;
+end;</code></pre>
+<p>每次单击都会创建一个 <code>TForm1</code> 实例。<code>ShowModal</code> 会等待窗口关闭，随后 <code>finally</code> 释放该实例。如果想在同一个按钮上组合两个示例，请将颜色设置放在此事件处理程序的开头。</p>
 <h3>准备数据和消息</h3>
 <p>过程或函数中声明的变量是局部变量。需要让同一单元中的多个过程共享变量时，请把它放在单元的 <code>var</code> 区。固定值使用 <code>const</code>。<code>nil</code> 表示没有引用对象，<code>Null</code> 则可能表示字段没有值。</p>
 <p>字符串用单引号包围，字符串内部的单引号写成两个。单行注释以 <code>//</code> 开头。把数字放进消息时，可先用 <code>IntToStr</code> 或 <code>FloatToStr</code> 转成文本。可用 <code>Trim</code>、<code>Length</code>、<code>Copy</code> 和 <code>Pos</code> 处理文本。字符串的第一个字符位于位置 <code>1</code>。</p>

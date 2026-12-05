@@ -196,14 +196,6 @@ begin
           AEstado.Empresa,
           'PC'));
     end;
-  ACallbacks.ActualizarCabecera :=
-    procedure(const AAjustes: TAjustesCreacionElegidos)
-    var
-      Cabecera: TCabeceraSesionActualizada;
-    begin
-      Cabecera := ComponerCabeceraActualizada(AAjustes);
-      EscribirCabeceraSesionCreacion(AEntorno.Cabecera, Cabecera);
-    end;
   ACallbacks.SeriesSinPropia :=
     function(
       const AEstado: TEstadoSesionCreacion;

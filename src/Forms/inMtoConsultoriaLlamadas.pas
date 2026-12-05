@@ -77,7 +77,7 @@ implementation
 uses
   Winapi.Windows, System.SysUtils, System.Rtti, System.TypInfo,
   System.IOUtils, System.UITypes, Vcl.Dialogs, Vcl.ExtCtrls, Vcl.Forms,
-  cxGrid, cxButtons, cxLabel, cxTextEdit, cxMemo, cxCheckBox,
+  cxGrid, cxButtons, cxLookAndFeels, cxLabel, cxTextEdit, cxMemo, cxCheckBox,
   cxDropDownEdit, cxCalendar, cxSpinEdit, cxCurrencyEdit, cxGroupBox, cxPC,
   cxDBEdit, cxDBLookupComboBox,
   atScript, IDEDialog, Vcl.ScripterInit, Vcl.ScriptForm, dxSkinsForm,
@@ -165,6 +165,7 @@ begin
     raise EConvertError.Create(SProyectoIlegible);
   FMotor := TIDEScripter.Create(Self);
   FMotor.LibOptions.UseScriptFiles := False;
+  FMotor.AddEnumeration(TypeInfo(TcxLookAndFeelKind));
   FMotor.DefineClassByRTTI(AAcciones.ClassType, '', [mvPublished]);
   FMotor.AddObject(AObjeto, AAcciones);
   FIde := TIDEEngine.Create(Self);

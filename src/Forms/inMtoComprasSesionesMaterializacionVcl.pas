@@ -32,8 +32,6 @@ type
     out AIncidencias: TIncidenciasMaterializacionSesion): Boolean;
   TCalcularDefectosMaterializacionSesion = reference to function(
     const AEstado: TEstadoSesionCreacion): TDefectosDialogoCreacion;
-  TActualizarCabeceraMaterializacionSesion = reference to procedure(
-    const AAjustes: TAjustesCreacionElegidos);
   TMaterializarCompraSesion = reference to function(
     const AAjustes: TAjustesCreacionElegidos;
     out AResultado: TResultadoMaterializacionSesion): Boolean;
@@ -71,7 +69,6 @@ type
     NormalizarDuplicados: TNormalizarDuplicadosMaterializacionSesion;
     Validar: TValidarMaterializacionSesion;
     CalcularDefectos: TCalcularDefectosMaterializacionSesion;
-    ActualizarCabecera: TActualizarCabeceraMaterializacionSesion;
     Materializar: TMaterializarCompraSesion;
     Refrescar: TRefrescarMaterializacionSesion;
     Registrar: TRegistrarMaterializacionSesion;
@@ -105,8 +102,6 @@ type
       out AIncidencias: TIncidenciasMaterializacionSesion): Boolean;
     function CalcularDefectos(
       const AEstado: TEstadoSesionCreacion): TDefectosDialogoCreacion;
-    procedure ActualizarCabecera(
-      const AAjustes: TAjustesCreacionElegidos);
     function SeriesSinPropia(
       const AEstado: TEstadoSesionCreacion;
       const AAjustes: TAjustesCreacionElegidos): TSeriesAlmacenesSinPropia;
@@ -172,12 +167,6 @@ function TAdaptadorMaterializacionCompraSesionVcl.CalcularDefectos(
   const AEstado: TEstadoSesionCreacion): TDefectosDialogoCreacion;
 begin
   Result := FCallbacks.CalcularDefectos(AEstado);
-end;
-
-procedure TAdaptadorMaterializacionCompraSesionVcl.ActualizarCabecera(
-  const AAjustes: TAjustesCreacionElegidos);
-begin
-  FCallbacks.ActualizarCabecera(AAjustes);
 end;
 
 function TAdaptadorMaterializacionCompraSesionVcl.SeriesSinPropia(

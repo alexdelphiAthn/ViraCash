@@ -104,6 +104,8 @@ end;
 procedure TfrmPrintConsultoria.Preparar(AVista: TcxGridDBTableView;
   const ATitulo, AIdentificador: string;
   APuedeDisenar, AUsaFastReport, APuedeExportar: Boolean);
+const
+  PIXELES_POR_UNIDAD_PESO = 100;
 var
   Enlace: TfrxDBDataset;
   Columna: TcxGridDBColumn;
@@ -168,7 +170,7 @@ begin
     Ancho := Max(1, MulDiv(Columna.Width, 96, AVista.Site.CurrentPPI));
     Inc(AnchoTotal, Ancho);
     FColumnas[i] := ColumnaInforme(NombreCampo, Columna.Caption,
-      Ancho / 100, Formato);
+      Ancho / PIXELES_POR_UNIDAD_PESO, Formato);
     case Tipo of
       ftWideMemo: FColumnas[i].FormatoExcel := '@';
       ftBoolean: FColumnas[i].FormatoExcel := 'General';
@@ -205,7 +207,8 @@ begin
     Enlace.Name := 'fxdsListado';
     Enlace.UserName := 'Listado';
     Enlace.DataSet := FDatos;
-    CrearInformeTabular(frxReportOrigen, Enlace, ATitulo, FColumnas, Vertical);
+    CrearInformeTabular(frxReportOrigen, Enlace, ATitulo, FColumnas,
+      Vertical, PIXELES_POR_UNIDAD_PESO);
   end
   else
   begin

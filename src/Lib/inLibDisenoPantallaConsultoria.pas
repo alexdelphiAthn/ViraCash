@@ -4,7 +4,8 @@ unit inLibDisenoPantallaConsultoria;
 interface
 
 uses
-  System.Classes, System.JSON, Vcl.ScriptForm, cxButtons, cxGridDBTableView,
+  System.Classes, System.JSON, Vcl.Forms, Vcl.ScriptForm, cxButtons,
+  cxGridDBTableView,
   cxPC, UniDataPaginasExtension;
 
 type
@@ -22,6 +23,9 @@ type
     procedure AplicarVista(AVista: TcxGridDBTableView; APPI: Integer);
     procedure AplicarPestana(APestana: TcxTabSheet; AObligatoria: Boolean);
     procedure AplicarBoton(ABoton: TcxButton; AObligatorio: Boolean);
+    function TieneBotonesLaterales: Boolean;
+    class function BotonesLaterales(AFormulario: TCustomForm):
+      TArray<TcxButton>; static;
     function AltoDetalle(APPI: Integer): Integer;
   end;
 
@@ -775,6 +779,32 @@ begin
   if oModelo is TcxPageControl then
     Result := Max(0, MulDiv(TcxPageControl(oModelo).Height, APPI,
       FFormulario.CurrentPPI));
+end;
+
+class function TDisenoPantallaConsultoria.BotonesLaterales(
+  AFormulario: TCustomForm): TArray<TcxButton>;
+var
+  oPanel: TComponent;
+  oBoton: TcxButton;
+  i: Integer;
+begin
+  Result := nil;
+  oPanel := AFormulario.FindComponent('pnlBotones');
+  if not (oPanel is TPanel) then
+    Exit;
+  for i := 0 to AFormulario.ComponentCount - 1 do
+    if AFormulario.Components[i] is TcxButton then
+    begin
+      oBoton := TcxButton(AFormulario.Components[i]);
+      if (oBoton.Parent = oPanel) and not MatchText(oBoton.Name,
+        ['btnImprimir', 'btnGrabar', 'btnCancelar', 'btnSalir']) then
+        Result := Result + [oBoton];
+    end;
+end;
+
+function TDisenoPantallaConsultoria.TieneBotonesLaterales: Boolean;
+begin
+  Result := Length(BotonesLaterales(FFormulario)) > 0;
 end;
 
 initialization

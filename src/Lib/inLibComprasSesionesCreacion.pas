@@ -88,22 +88,6 @@ type
     OpcionesTarifa: TOpcionesTarifaSesion;
   end;
 
-  // Valores que hay que dejar en la cabecera antes de materializar. Las
-  // series NO viajan aqui: pueden cambiar en cada materializacion y van
-  // como parametros del caso de uso.
-  TCabeceraSesionActualizada = record
-    Almacen: string;
-    Tarifa: string;
-    Temporada: Integer;
-    LimpiarTemporada: Boolean;
-    GeneraPedido: Boolean;
-    GeneraAlbaran: Boolean;
-    RefProveedor: string;
-    // 0 / vacía = no se cambian.
-    Fecha: TDateTime;
-    FormaPago: string;
-  end;
-
 // Por que no se puede materializar todavia, si es que no se puede.
 function EvaluarBloqueoCreacionSesion(
   const AEstado: TEstadoSesionCreacion): TMotivoBloqueoCreacion;
@@ -221,6 +205,8 @@ function ComponerParametrosMaterializacion(
   TParametrosMaterializacionSesion;
 begin
   Result := Default(TParametrosMaterializacionSesion);
+  Result.ActualizarCabecera := True;
+  Result.Cabecera := ComponerCabeceraActualizada(AElegidos);
   Result.Usuario := AUsuario;
   Result.SerieAlbaran := AElegidos.SerieAlbaran;
   Result.SeriePedido := AElegidos.SeriePedido;
