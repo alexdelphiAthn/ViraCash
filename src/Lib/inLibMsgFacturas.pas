@@ -231,11 +231,13 @@ resourcestring
   STextoOrganoGestorFacturae = 'el organo gestor';
   STextoUnidadTramitadoraFacturae = 'la unidad tramitadora';
   SErrorNombrePersonaFisicaFacturae =
-    '- El cliente tiene NIF/NIE de persona física. Rellene el nombre en ' +
-    'Parámetros eDoc.';
+    '- Falta el nombre del cliente para emitir su eDoc.';
   SErrorApellidosPersonaFisicaFacturae =
-    '- El cliente tiene NIF/NIE de persona física. Rellene los apellidos en ' +
-    'Parámetros eDoc.';
+    '- Faltan los apellidos del cliente para emitir su eDoc.';
+  SErrorDatosEmisorPersonaFisicaFacturae =
+    '- Falta el nombre o el primer apellido del emisor de la factura (%s).';
+  STituloDatosEmisorFacturae = 'Datos del emisor de la factura';
+  STextoPrimerApellidoEmisorFacturae = 'Primer apellido del emisor';
   SErrorCodigoPagoFacturaeInvalido =
     '- El código Facturae de la forma de pago debe estar entre 01 y 19.';
   SErrorFacturaeNoExiste =

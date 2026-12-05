@@ -16,8 +16,9 @@ function BuscarClienteCarnet(AConexion: TUniConnection;
   const ACarnet: string): string;
 function CarnetDeCliente(AConexion: TUniConnection;
   const ACliente: string): string;
-procedure GuardarCarnetCliente(AConexion: TUniConnection;
-  const ACliente, ACarnet: string);
+function ConsultarClientesParaCarnet(AConexion: TUniConnection): TUniQuery;
+function GuardarCarnetCliente(AConexion: TUniConnection;
+  const ACliente, ACarnet, ACarnetMostrado: string): string;
 function SolicitarValeCarnet(AConexion: TUniConnection;
   const AEmpresa, ACliente: string): TValeCarnetCliente;
 function PrepararCanjeCarnet(AConexion: TUniConnection; ALineas: TDataSet;
@@ -244,16 +245,31 @@ begin
   end;
 end;
 
-procedure GuardarCarnetCliente(AConexion: TUniConnection;
-  const ACliente, ACarnet: string);
+function ConsultarClientesParaCarnet(AConexion: TUniConnection): TUniQuery;
+begin
+  Result := Consulta(AConexion, 'SELECT CODIGO_CLI_CLI AS `Código`, ' +
+    'RAZON_SOCIAL_CLI AS `Razón Social`, NIF_CLI AS `NIF Cliente`, ' +
+    'MOVIL_CLI AS `Teléfono Cliente`, POBLACION_CLI AS `Población` ' +
+    'FROM fza_clientes WHERE ESACTIVO_CLI=''S'' AND ESVARIOS_CLI<>''S'' ' +
+    'ORDER BY RAZON_SOCIAL_CLI, CODIGO_CLI_CLI');
+  try
+    Result.Open;
+  except
+    Result.Free;
+    raise;
+  end;
+end;
+
+function GuardarCarnetCliente(AConexion: TUniConnection;
+  const ACliente, ACarnet, ACarnetMostrado: string): string;
 var
   Q: TUniQuery;
   sCodigo, sExistente: string;
   C: Char;
 begin
   sCodigo := UpperCase(Trim(ACarnet));
-  if not EsCodigoCarnet(sCodigo) or (Length(sCodigo) <= 5) or
-     (Length(sCodigo) > 48) then
+  if (sCodigo <> '') and (not EsCodigoCarnet(sCodigo) or
+     (Length(sCodigo) <= 5) or (Length(sCodigo) > 48)) then
     raise EValidacionBBDD.Create(
       'El código del carnet debe empezar por VC-C- y tener ' +
       'de 6 a 48 caracteres.');
@@ -265,6 +281,17 @@ begin
   try
     BloquearCliente(AConexion, ACliente);
     sExistente := CarnetDeCliente(AConexion, ACliente);
+    if sCodigo = '' then
+    begin
+      sCodigo := sExistente;
+      if sCodigo = '' then
+        sCodigo := 'VC-C-' + UpperCase(TGUID.NewGuid.ToString.
+          Replace('-', '').Replace('{', '').Replace('}', ''));
+    end
+    else if not SameText(sExistente, ACarnetMostrado) and
+            not SameText(sExistente, sCodigo) then
+      raise EValidacionBBDD.Create('El carnet del cliente ha cambiado. ' +
+        'Vuelve a seleccionar el cliente para ver su carnet actual.');
     if sExistente = '' then
       Q := Consulta(AConexion, 'INSERT INTO fza_clientes_carnets ' +
         '(CODIGO_CLI_CACLI,CODIGO_CACLI) VALUES (:cli,:codigo)')
@@ -288,6 +315,7 @@ begin
       Q.Free;
     end;
     AConexion.Commit;
+    Result := sCodigo;
   except
     AConexion.Rollback;
     raise;

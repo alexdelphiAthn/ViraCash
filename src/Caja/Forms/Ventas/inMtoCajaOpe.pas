@@ -352,6 +352,7 @@ type
     lblIndIVA: TcxLabel;
     lblOtro: TcxLabel;
     pnlAccionesDer: TPanel;
+    lblAjustePromocion: TcxLabel;
     cxgrdLineasOpe: TcxGrid;
     tvLineasOpe: TcxGridDBTableView;
     cxgrdlvlLineasOpe: TcxGridLevel;
@@ -600,6 +601,7 @@ type
     procedure RefrescarTotalOperacion;
     function EsClienteVariosVenta(const ACodigoCliente: string): Boolean;
     procedure WMCancelarLinea(var Msg: TMessage); message WM_CANCELAR_LINEA;
+    procedure RestablecerPieOperacion;
     procedure ActualizarLabelTotal(Sender: TObject; NuevoTotal: Currency);
     function ValidarEmpleadoParaCobro: Boolean;
     procedure ProcesarResultadoCierre(
@@ -760,7 +762,8 @@ uses
   inLibCajaSubsanacion, UniDataCajaSubsanacionImportes,
   inLibGenerarTicketBD, inLibCajaEstiloVcl,
   inLibTrazabilidad, UniDataLotesRepositorio, inMtoModalSeleccionLote,
-  inLibTrazabilidadDocumento, inLibVariacionesRotulos;
+  inLibTrazabilidadDocumento, inLibVariacionesRotulos,
+  UniDataPromocionConsultoriaTpv;
 
 type
   TColumnaLoteCajaAcceso = class(TcxGridDBColumn);
@@ -2199,7 +2202,7 @@ begin
     FEditorLineas.ReiniciarStockComprobado;
   lblNombreCliente.Caption := SCaptionVentaContado;
   btnCodigoCliente.Text := '';
-  lblTotal.Caption := SCaptionTotalCero;
+  RestablecerPieOperacion;
   FPresentacion.ActualizarReloj;
   if Self.Visible then
     FPresentacion.ActualizarFoco;
@@ -2482,7 +2485,7 @@ begin
                 iCargadas := CargarLineasVentaApp(oVenta, oOmitidas);
               except
                 DatosCaja.cdsLineas.Data := vCopia;
-                lblTotal.Caption := SCaptionTotalCero;
+                RestablecerPieOperacion;
                 oCliente.Liberar(aVentas[i].Id, sReserva);
                 raise;
               end;
@@ -4400,9 +4403,50 @@ begin
       'NUM_ATRIBUTOS_REQ_FACTURA_LINEA').AsInteger := FNumAtributosActual;
 end;
 
+procedure TfrmMtoOpeCaja.RestablecerPieOperacion;
+begin
+  lblAjustePromocion.Visible := False;
+  lblAjustePromocion.Caption := '';
+  lblTotal.Caption := SCaptionTotalCero;
+end;
+
 procedure TfrmMtoOpeCaja.ActualizarLabelTotal(Sender: TObject;
   NuevoTotal: Currency);
+var
+  Empresa, Serie, Numero, Signo: string;
+  Ajuste, TotalAjustado: Currency;
+  MostrarAjuste: Boolean;
 begin
+  MostrarAjuste := False;
+  if Assigned(DatosCaja) and not Assigned(FSubsanacion) and
+     (FTipoRectificativa <> trcSustitutiva) then
+  begin
+    Empresa := FEmpresaOrigenDev;
+    if Empresa = '' then
+      Empresa := FCodigoEmpresa;
+    Serie := FSerieOrigenDev;
+    Numero := FNumeroOrigenDev;
+    if Numero = '' then
+    begin
+      Serie := FSerieRectifica;
+      Numero := FNumeroRectifica;
+    end;
+    if Numero <> '' then
+      MostrarAjuste := PrevisualizarAjustePromocionDevolucion(ConexionPrincipal,
+        FLecturas.RepositorioFacturas, DatosCaja.cdsCabecera,
+        DatosCaja.cdsLineas, Empresa, Serie, Numero, FFecha,
+        Ajuste, TotalAjustado);
+  end;
+  if MostrarAjuste then
+  begin
+    NuevoTotal := TotalAjustado;
+    Signo := '';
+    if Ajuste > 0 then
+      Signo := '+';
+    lblAjustePromocion.Caption := Format('%s     %s%m',
+      [DescripcionAjustePromocionDevolucion, Signo, Ajuste]);
+  end;
+  lblAjustePromocion.Visible := MostrarAjuste;
   lblTotal.Caption := Format(SCaptionTotalImporte, [NuevoTotal]);
 end;
 

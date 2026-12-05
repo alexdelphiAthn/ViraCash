@@ -27,7 +27,7 @@ type
     procedure PrepararListado(
       AConsulta: TDataSet;
       const AVista: string;
-      AIncluirEstadoCola: Boolean);
+      AIncluirEstadoCola: Boolean; const AEmpresa: string = '');
   end;
 
 implementation

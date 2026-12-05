@@ -1,4 +1,4 @@
-unit inMtoModalCarnetCliente;
+﻿unit inMtoModalCarnetCliente;
 
 interface
 
@@ -14,66 +14,324 @@ procedure EmitirValeCarnetConsultoria(AConexion: TUniConnection;
 implementation
 
 uses
-  System.SysUtils, System.StrUtils, inLibCarnetCliente,
-  UniDataCarnetCliente, inLibMensajesVcl, inLibFTicket, inMtoPreviewTicket;
+  System.Classes, System.SysUtils, System.StrUtils, System.UITypes,
+  Data.DB, Vcl.Controls, Vcl.Forms, Vcl.Graphics,
+  cxButtons, cxCheckBox, cxDropDownEdit, cxLabel, cxTextEdit,
+  inLibCarnetCliente, inLibErroresBBDD, inLibFamiliasArbol,
+  inLibMensajesVcl, inLibFTicket, inMtoFrmBase, inMtoGenSearch,
+  inMtoModalSelFamiliasArbol, inMtoPreviewTicket, UniDataCarnetCliente,
+  UniDataBusquedaDatosRepositorio;
+
+const
+  MODOS_EMISION: array[0..3] of string = ('I', 'M', 'D', 'P');
+
+type
+  TDialogoCarnet = class(TfrmBase)
+  protected
+    FConexion: TUniConnection;
+    function Etiqueta(const ATexto: string; AX, AY: Integer): TcxLabel;
+    function Editor(AX, AY, AAncho: Integer;
+      const ATexto: string): TcxTextEdit;
+    function Boton(const ATexto: string; AX, AY, AAncho: Integer;
+      AAccion: TNotifyEvent): TcxButton;
+    procedure Botonera(const ATexto: string; AGuardar: TNotifyEvent);
+  public
+    constructor Create(AConexion: TUniConnection; const ATitulo: string;
+      AAlto: Integer); reintroduce;
+  end;
+
+  TDialogoReglaCarnet = class(TDialogoCarnet)
+  private
+    FEmpresa: string;
+    FRegla: TReglaCarnetCliente;
+    FActiva: TcxCheckBox;
+    FPuntos, FMinimo, FEuros, FPlazo: TcxTextEdit;
+    FModo: TcxComboBox;
+    FUnidadPlazo, FResumenCompra, FResumenCanje: TcxLabel;
+    procedure ActualizarModo(Sender: TObject);
+    procedure ActualizarFamilias;
+    procedure ElegirFamilias(Sender: TObject);
+    procedure CopiarFamilias(Sender: TObject);
+    procedure Guardar(Sender: TObject);
+  public
+    constructor Create(AConexion: TUniConnection;
+      const AEmpresa: string); reintroduce;
+  end;
+
+  TDialogoAsignarCarnet = class(TDialogoCarnet)
+  private
+    FCliente, FNombre, FCarnetActual: string;
+    FCodigo: TcxTextEdit;
+    procedure Guardar(Sender: TObject);
+  public
+    constructor Create(AConexion: TUniConnection;
+      const ACliente, ANombre: string); reintroduce;
+  end;
+
+constructor TDialogoCarnet.Create(AConexion: TUniConnection;
+  const ATitulo: string; AAlto: Integer);
+begin
+  inherited CreateNew(nil);
+  FConexion := AConexion;
+  Caption := ATitulo;
+  BorderStyle := bsDialog;
+  Position := poScreenCenter;
+  ClientWidth := 560;
+  ClientHeight := AAlto;
+end;
+
+function TDialogoCarnet.Etiqueta(const ATexto: string;
+  AX, AY: Integer): TcxLabel;
+begin
+  Result := TcxLabel.Create(Self);
+  Result.Parent := Self;
+  Result.SetBounds(AX, AY, 0, 0);
+  Result.Caption := ATexto;
+end;
+
+function TDialogoCarnet.Editor(AX, AY, AAncho: Integer;
+  const ATexto: string): TcxTextEdit;
+begin
+  Result := TcxTextEdit.Create(Self);
+  Result.Parent := Self;
+  Result.SetBounds(AX, AY, AAncho, 24);
+  Result.Text := ATexto;
+end;
+
+function TDialogoCarnet.Boton(const ATexto: string;
+  AX, AY, AAncho: Integer; AAccion: TNotifyEvent): TcxButton;
+begin
+  Result := TcxButton.Create(Self);
+  Result.Parent := Self;
+  Result.SetBounds(AX, AY, AAncho, 28);
+  Result.Caption := ATexto;
+  Result.OnClick := AAccion;
+end;
+
+procedure TDialogoCarnet.Botonera(const ATexto: string;
+  AGuardar: TNotifyEvent);
+var
+  oCancelar: TcxButton;
+begin
+  Boton(ATexto, 288, ClientHeight - 44, 148, AGuardar).Default := True;
+  oCancelar := Boton('Cancelar', 444, ClientHeight - 44, 100, nil);
+  oCancelar.Cancel := True;
+  oCancelar.ModalResult := mrCancel;
+end;
+
+constructor TDialogoReglaCarnet.Create(AConexion: TUniConnection;
+  const AEmpresa: string);
+begin
+  inherited Create(AConexion, 'Puntos y canje del carnet', 420);
+  FEmpresa := AEmpresa;
+  FRegla := LeerReglaCarnet(AConexion, AEmpresa);
+  if FRegla.Modo = '' then
+  begin
+    FRegla.Modo := 'M';
+    FRegla.Plazo := 1;
+    FRegla.PuntosPorEuro := 1;
+    FRegla.Umbral := 100;
+    FRegla.EurosPorPunto := 0.05;
+  end;
+
+  FActiva := TcxCheckBox.Create(Self);
+  FActiva.Parent := Self;
+  FActiva.SetBounds(12, 12, 382, 24);
+  FActiva.Caption := 'Activar el programa de puntos en esta empresa';
+  FActiva.Checked := FRegla.Activa;
+
+  Etiqueta('Acumulación', 16, 51).Style.TextStyle := [fsBold];
+  Etiqueta('Puntos por cada euro de compra (IVA incluido)', 16, 81);
+  FPuntos := Editor(368, 78, 105, CurrToStr(FRegla.PuntosPorEuro));
+  FResumenCompra := Etiqueta('', 16, 115);
+  Boton('Elegir familias', 368, 109, 176, ElegirFamilias);
+
+  Etiqueta('Emisión del vale', 16, 157).Style.TextStyle := [fsBold];
+  Etiqueta('Puntos mínimos para emitir un vale', 16, 187);
+  FMinimo := Editor(368, 184, 105, CurrToStr(FRegla.Umbral));
+  Etiqueta('Cuándo se pueden convertir los puntos', 16, 219);
+  FModo := TcxComboBox.Create(Self);
+  FModo.Parent := Self;
+  FModo.SetBounds(280, 216, 264, 24);
+  FModo.Properties.DropDownListStyle := lsFixedList;
+  FModo.Properties.Items.Add('En cuanto se alcance el mínimo');
+  FModo.Properties.Items.Add('Desde el mes siguiente');
+  FModo.Properties.Items.Add('Tras unos días desde cada compra');
+  FModo.Properties.Items.Add('Tras unos meses desde cada compra');
+  FModo.ItemIndex := IndexText(FRegla.Modo, MODOS_EMISION);
+  FPlazo := Editor(368, 248, 64, IntToStr(FRegla.Plazo));
+  FUnidadPlazo := Etiqueta('', 437, 251);
+  FModo.Properties.OnChange := ActualizarModo;
+  ActualizarModo(nil);
+
+  Etiqueta('Canje del vale', 16, 280).Style.TextStyle := [fsBold];
+  Etiqueta('Valor de cada punto en euros', 16, 310);
+  FEuros := Editor(368, 307, 105, FloatToStr(FRegla.EurosPorPunto));
+  FResumenCanje := Etiqueta('', 16, 344);
+  Boton('Elegir familias', 269, 338, 110, ElegirFamilias).Tag := 1;
+  Boton('Usar las de acumulación', 384, 338, 160, CopiarFamilias);
+  ActualizarFamilias;
+  Botonera('Guardar cambios', Guardar);
+end;
+
+procedure TDialogoReglaCarnet.ActualizarModo(Sender: TObject);
+begin
+  FPlazo.Visible := FModo.ItemIndex in [2, 3];
+  FUnidadPlazo.Visible := FPlazo.Visible;
+  FUnidadPlazo.Caption := IfThen(FModo.ItemIndex = 2, 'días', 'meses');
+end;
+
+procedure TDialogoReglaCarnet.ActualizarFamilias;
+
+  function Resumen(const ASeleccion: string): string;
+  begin
+    if ASeleccion = '' then
+      Result := 'sin seleccionar'
+    else
+      Result := Format('%d seleccionadas', [Length(ASeleccion.Split([',']))]);
+  end;
+
+begin
+  FResumenCompra.Caption := 'Familias que suman puntos · ' +
+    Resumen(FRegla.FamiliasCompra);
+  FResumenCanje.Caption := 'Familias para canjear · ' +
+    Resumen(FRegla.FamiliasCanje);
+end;
+
+procedure TDialogoReglaCarnet.ElegirFamilias(Sender: TObject);
+var
+  aFamilias: TFamiliasArbol;
+begin
+  aFamilias := CrearRepositorioBusquedaDatosUniDAC(FConexion).
+    ListarFamiliasArbol;
+  if (Sender as TcxButton).Tag = 0 then
+    SeleccionarFamiliasArbol(Self, aFamilias, FRegla.FamiliasCompra)
+  else
+    SeleccionarFamiliasArbol(Self, aFamilias, FRegla.FamiliasCanje);
+  ActualizarFamilias;
+end;
+
+procedure TDialogoReglaCarnet.CopiarFamilias(Sender: TObject);
+begin
+  FRegla.FamiliasCanje := FRegla.FamiliasCompra;
+  ActualizarFamilias;
+end;
+
+procedure TDialogoReglaCarnet.Guardar(Sender: TObject);
+begin
+  try
+    FRegla.Activa := FActiva.Checked;
+    if not TryStrToCurr(Trim(FPuntos.Text), FRegla.PuntosPorEuro) or
+       (FRegla.PuntosPorEuro <= 0) then
+      raise EValidacionBBDD.Create('Indica cuántos puntos suma cada euro.');
+    if not TryStrToCurr(Trim(FMinimo.Text), FRegla.Umbral) or
+       (FRegla.Umbral < 0) then
+      raise EValidacionBBDD.Create('Indica el mínimo de puntos para el vale.');
+    if not TryStrToFloat(Trim(FEuros.Text), FRegla.EurosPorPunto) or
+       (FRegla.EurosPorPunto < 0.000001) then
+      raise EValidacionBBDD.Create('Indica el valor en euros de cada punto.');
+    if FModo.ItemIndex < 0 then
+      raise EValidacionBBDD.Create('Elige cuándo se puede emitir el vale.');
+    FRegla.Modo := MODOS_EMISION[FModo.ItemIndex];
+    FRegla.Plazo := 1;
+    if FPlazo.Visible and
+       (not TryStrToInt(Trim(FPlazo.Text), FRegla.Plazo) or
+        (FRegla.Plazo < 1) or (FRegla.Plazo > 2400)) then
+      raise EValidacionBBDD.Create('Indica un plazo de 1 a 2400 ' +
+        FUnidadPlazo.Caption + '.');
+    if FRegla.FamiliasCompra = '' then
+      raise EValidacionBBDD.Create('Elige las familias que suman puntos.');
+    if FRegla.FamiliasCanje = '' then
+      raise EValidacionBBDD.Create('Elige las familias para canjear el vale.');
+    GuardarReglaCarnet(FConexion, FEmpresa, FRegla);
+    ModalResult := mrOk;
+  except
+    on E: EValidacionBBDD do
+      ShowMessage_fza(Self, E.Message);
+  end;
+end;
+
+constructor TDialogoAsignarCarnet.Create(AConexion: TUniConnection;
+  const ACliente, ANombre: string);
+var
+  oCliente: TcxTextEdit;
+begin
+  inherited Create(AConexion, 'Asociar carnet', 195);
+  FCliente := ACliente;
+  FNombre := ANombre;
+  FCarnetActual := CarnetDeCliente(AConexion, ACliente);
+  Etiqueta('Cliente', 16, 12);
+  oCliente := Editor(16, 34, 528, ANombre + ' (' + ACliente + ')');
+  oCliente.Properties.ReadOnly := True;
+  oCliente.TabStop := False;
+  if FCarnetActual = '' then
+    Etiqueta('Carnet nuevo · escanéalo o deja el campo vacío para crearlo',
+      16, 74)
+  else
+    Etiqueta('Carnet actual · escanea otro código para sustituirlo', 16, 74);
+  FCodigo := Editor(16, 98, 528, FCarnetActual);
+  FCodigo.Properties.AutoSelect := True;
+  Etiqueta('Los carnets físicos llevan un código que empieza por VC-C-.',
+    16, 124);
+  Botonera('Asociar carnet', Guardar);
+  ActiveControl := FCodigo;
+end;
+
+procedure TDialogoAsignarCarnet.Guardar(Sender: TObject);
+var
+  sCodigo: string;
+begin
+  try
+    sCodigo := GuardarCarnetCliente(FConexion, FCliente, FCodigo.Text,
+      FCarnetActual);
+    ShowMessage_fza(Self, Format('Carnet de %s: %s', [FNombre, sCodigo]));
+    ModalResult := mrOk;
+  except
+    on E: EValidacionBBDD do
+      ShowMessage_fza(Self, E.Message);
+  end;
+end;
 
 procedure ConfigurarCarnetConsultoria(AConexion: TUniConnection;
   const AEmpresa: string);
 var
-  rRegla: TReglaCarnetCliente;
-  aValores: array[0..7] of string;
+  oDialogo: TDialogoReglaCarnet;
 begin
-  rRegla := LeerReglaCarnet(AConexion, AEmpresa);
-  aValores[0] := IfThen(rRegla.Activa, 'S', 'N');
-  if rRegla.Modo = '' then
-  begin
-    rRegla.Modo := 'M';
-    rRegla.Plazo := 1;
-    rRegla.PuntosPorEuro := 1;
-    rRegla.Umbral := 100;
-    rRegla.EurosPorPunto := 0.05;
-  end;
-  aValores[1] := CurrToStr(rRegla.PuntosPorEuro);
-  aValores[2] := CurrToStr(rRegla.Umbral);
-  aValores[3] := FloatToStr(rRegla.EurosPorPunto);
-  aValores[4] := rRegla.FamiliasCompra;
-  aValores[5] := rRegla.FamiliasCanje;
-  aValores[6] := rRegla.Modo;
-  aValores[7] := IntToStr(rRegla.Plazo);
-  if InputQuery_fza('Regla del carnet de cliente', ['Activar (S/N)',
-    'Puntos por euro', 'Puntos mínimos', 'Euros por punto',
-    'Códigos de familias que suman puntos, separados por comas',
-    'Códigos de familias de canje, separados por comas',
-    'Emisión (I inmediata, M mes natural, D días, P meses)',
-    'Plazo para D o P'], aValores, nil) then
-  begin
-    rRegla.Activa := SameText(Trim(aValores[0]), 'S');
-    rRegla.PuntosPorEuro := StrToCurr(Trim(aValores[1]));
-    rRegla.Umbral := StrToCurr(Trim(aValores[2]));
-    rRegla.EurosPorPunto := StrToFloat(Trim(aValores[3]));
-    rRegla.FamiliasCompra := Trim(aValores[4]);
-    rRegla.FamiliasCanje := Trim(aValores[5]);
-    rRegla.Modo := UpperCase(Trim(aValores[6]));
-    rRegla.Plazo := StrToIntDef(Trim(aValores[7]), 0);
-    GuardarReglaCarnet(AConexion, AEmpresa, rRegla);
+  oDialogo := TDialogoReglaCarnet.Create(AConexion, AEmpresa);
+  try
+    oDialogo.ShowModal;
+  finally
+    oDialogo.Free;
   end;
 end;
 
 procedure AsociarCarnetConsultoria(AConexion: TUniConnection);
 var
-  sCliente, sCodigo: string;
+  oClientes: TUniQuery;
+  oDialogo: TDialogoAsignarCarnet;
+  sCliente, sNombre: string;
 begin
   sCliente := '';
-  if InputQuery_fza('Asociar carnet', 'Código del cliente', sCliente) then
+  oClientes := ConsultarClientesParaCarnet(AConexion);
+  try
+    if CrearBusquedaVisualMto.EjecutarBusquedaDataSet(
+      'Elegir cliente para el carnet', oClientes, 'frmMtoCliSearch') and
+      not oClientes.IsEmpty then
+    begin
+      sCliente := oClientes.FieldByName('Código').AsString;
+      sNombre := oClientes.FieldByName('Razón Social').AsString;
+    end;
+  finally
+    oClientes.Free;
+  end;
+  if sCliente <> '' then
   begin
-    sCliente := Trim(sCliente);
-    sCodigo := CarnetDeCliente(AConexion, sCliente);
-    if sCodigo = '' then
-      sCodigo := 'VC-C-' + TGUID.NewGuid.ToString.Replace('-', '').
-        Replace('{', '').Replace('}', '');
-    if InputQuery_fza('Asociar carnet',
-      'Código de barras del carnet (prefijo VC-C-)', sCodigo) then
-      GuardarCarnetCliente(AConexion, sCliente, sCodigo);
+    oDialogo := TDialogoAsignarCarnet.Create(AConexion, sCliente, sNombre);
+    try
+      oDialogo.ShowModal;
+    finally
+      oDialogo.Free;
+    end;
   end;
 end;
 

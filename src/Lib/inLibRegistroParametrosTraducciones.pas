@@ -388,6 +388,29 @@ begin
     SDescripcionParametroIdioma,
     'src/Lib/inLibAppParam.pas');
   ARegistrar(
+    'inMtoAppParam.Parametros.Categoria.EditordeConsultoria',
+    'Editor de Consultoría', 'src/Lib/inLibAppParam.pas');
+  ARegistrar(
+    'inMtoAppParam.Parametros.appConsultoriaEditorTamanoFuente.Descripcion',
+    'Tamaño de letra en puntos (8 a 32)', 'src/Lib/inLibAppParam.pas');
+  ARegistrar(
+    'inMtoAppParam.Parametros.appConsultoriaEditorTabulacion.Descripcion',
+    'Espacios por tabulación (1 a 8)', 'src/Lib/inLibAppParam.pas');
+  ARegistrar(
+    'inMtoAppParam.Parametros.appConsultoriaEditorGuia.Descripcion',
+    'Columna de la guía vertical (0 para ocultarla)',
+    'src/Lib/inLibAppParam.pas');
+  ARegistrar(
+    'inMtoAppParam.Parametros.appConsultoriaEditorNumerosLinea.Descripcion',
+    'Mostrar números de línea', 'src/Lib/inLibAppParam.pas');
+  ARegistrar(
+    'inMtoAppParam.Parametros.appConsultoriaEditorSangria.Descripcion',
+    'Sangría automática al pulsar Intro', 'src/Lib/inLibAppParam.pas');
+  ARegistrar(
+    'inMtoAppParam.Parametros.appConsultoriaEditorAjustarLineas.Descripcion',
+    'Ajustar las líneas largas al ancho del editor',
+    'src/Lib/inLibAppParam.pas');
+  ARegistrar(
     'inMtoAppParam.Parametros.Categoria.ConsultadeStock',
     'Consulta de Stock',
     'src/Lib/inLibAppParam.pas');

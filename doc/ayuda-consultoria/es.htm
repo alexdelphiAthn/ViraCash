@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="es">
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
@@ -9,6 +9,7 @@
 <p class="idiomas"><strong>Español</strong> · <a href="ca.htm">Català</a> · <a href="en.htm">English</a> · <a href="zh.htm">简体中文</a></p>
 <h1>Ayuda de programación · ViraCash</h1>
 <ul class="temas">
+<li><a href="#pascal-tms">Apuntes de Pascal Script (TMS)</a></li>
 <li><a href="#promociones">Promociones del TPV</a></li>
 <li><a href="#ejemplos">Ejemplos de promociones</a></li>
 <li><a href="#registro">Registro de la ficha</a></li>
@@ -16,6 +17,60 @@
 <li><a href="#selectores">Selectores</a></li>
 <li><a href="#idiomas">Idiomas del proyecto</a></li>
 </ul>
+<h2 id="pascal-tms">Apuntes de Pascal Script (TMS)</h2>
+<p>Esta referencia reúne las construcciones de Pascal Script que más se usan al programar una pantalla de Consultoría. Los nombres de los controles, las unidades y los objetos disponibles dependen del proyecto.</p>
+<h3>Dónde va cada parte</h3>
+<p>La directiva <code>{$FORM ...}</code> enlaza una unidad con su formulario. Conserva la que genera el diseñador. Debajo van <code>uses</code>, las declaraciones <code>const</code> y <code>var</code>, y las rutinas. El bloque final <code>begin ... end.</code> contiene el código principal. Un manejador como <code>cxButton1Click</code> se ejecuta al pulsar su botón si lo has asignado al evento <code>OnClick</code>.</p>
+<p><code>Inicio</code> es la unidad de entrada de la ventana simple. Para añadir un botón con código en un mantenimiento completo, crea el botón y configura el evento en <code>Ficha</code>. La unidad <code>AntesGuardar</code> es el lugar para validar un registro antes de guardarlo.</p>
+<h3>Preparar valores y mensajes</h3>
+<p>Una variable declarada dentro de una rutina es local. Declárala en el <code>var</code> de la unidad si necesitas compartirla entre sus rutinas. Usa <code>const</code> para un nombre o valor fijo. Distingue <code>nil</code>, que indica ausencia de objeto, de <code>Null</code>, que puede ser el valor de un campo sin rellenar.</p>
+<p>Escribe el texto entre comillas simples y duplica una comilla que forme parte del texto. Usa <code>//</code> para un comentario de una línea. Al componer un mensaje, convierte los números con <code>IntToStr</code> o <code>FloatToStr</code>. Para leer texto puedes usar <code>Trim</code>, <code>Length</code>, <code>Copy</code> y <code>Pos</code>. En una cadena, la primera posición es <code>1</code>.</p>
+<h3>Funciones reutilizables</h3>
+<p>Un <code>procedure</code> ejecuta una acción. Una <code>function</code> devuelve un valor a través de <code>Result</code>. Escribe la declaración antes de la llamada. Lo normal es pasar parámetros por valor. Usa <code>var</code> cuando la rutina deba modificar la variable que le pasa el llamador.</p>
+<pre><code>function EtiquetaAlbaran(Numero: Integer; Serie: string): string;
+begin
+  Result := Serie + '-' + IntToStr(Numero);
+end;
+
+begin
+  ShowMessage(EtiquetaAlbaran(42, 'ALB'));
+end.</code></pre>
+<h3>Condiciones y repeticiones</h3>
+<p><code>:=</code> guarda un valor y <code>=</code> compara. <code>&lt;&gt;</code> significa distinto. Usa paréntesis al combinar comparaciones con <code>and</code> u <code>or</code>. Agrupa varias instrucciones de una rama con <code>begin ... end</code>. Si hay <code>else</code>, omite el punto y coma que iría justo antes.</p>
+<p>Usa <code>case</code> cuando un mismo valor determine la rama, <code>for</code> cuando conozcas el intervalo y <code>while</code> cuando primero haya que comprobar una condición. <code>repeat ... until</code> ejecuta el cuerpo al menos una vez.</p>
+<pre><code>if (Cantidad &gt; 0) and (Serie &lt;&gt; '') then
+  ShowMessage(Serie + ': ' + IntToStr(Cantidad))
+else
+  ShowMessage('Revisa la serie y la cantidad');</code></pre>
+<h3>Listas, arrays y objetos</h3>
+<p>Con <code>Classes</code>, elige <code>TStringList</code> para textos y <code>TList</code> para objetos sin parámetro de tipo. La sintaxis <code>TList&lt;Integer&gt;</code> da error en Consultoría. Para un grupo de valores de tamaño conocido puedes declarar, por ejemplo, <code>array[0..2] of Integer</code>. El primer índice de un array o una lista es <code>0</code>.</p>
+<p>Accede a las propiedades y métodos con un punto, como en <code>Albaranes.Count</code> y <code>Albaranes.Add(...)</code>. Comprueba <code>Assigned</code> antes de usar una referencia que podría estar vacía. Si tu código crea una lista, usa <code>try ... finally</code> para liberarla. Los controles que ya pertenecen al formulario los gestiona el formulario.</p>
+<p>Incluye <code>Classes</code> en el <code>uses</code> de <code>Ficha</code> y asigna este ejemplo a <code>OnClick</code>. Recorre los dos albaranes, uno por uno.</p>
+<pre><code>procedure cxButton1Click(Sender: TObject);
+var
+  Albaranes: TStringList;
+  I: Integer;
+begin
+  Albaranes := TStringList.Create;
+  try
+    Albaranes.Add('ALB-001');
+    Albaranes.Add('ALB-002');
+    for I := 0 to Albaranes.Count - 1 do
+      ShowMessage(Albaranes.Strings[I]);
+  finally
+    Albaranes.Free;
+  end;
+end;</code></pre>
+<h3>Leer y validar el registro de la ficha</h3>
+<p>En <code>AntesGuardar</code>, usa <code>Registro.TieneCampo</code> para comprobar que el campo está disponible. Usa <code>Registro.Texto</code> si quieres trabajar con una cadena o <code>Registro.Campo</code> para conservar el tipo original. Si la validación falla, asigna a <code>Error</code> el mensaje que deba ver el usuario.</p>
+<pre><code>begin
+  if Registro.TieneCampo('motivo') then
+    if Trim(Registro.Texto('motivo')) = '' then
+      Error := 'Indica el motivo de la llamada.';
+end.</code></pre>
+<h3>Errores y depuración</h3>
+<p>Usa <code>try ... except</code> para responder a un error previsto, como una conversión inválida. El bloque <code>except</code> puede consultar <code>LastExceptionMessage</code>. Para liberar recursos, usa <code>finally</code>, que se ejecuta también cuando falla una instrucción.</p>
+<p>Para comprobar un manejador, coloca un punto de ruptura en una instrucción ejecutable y activa el evento. Al detenerse, revisa los valores en <strong>Expresiones</strong>. Si el botón no hace nada, comprueba en el inspector si su <code>OnClick</code> apunta al procedimiento esperado.</p>
 <h2 id="promociones">Promociones del TPV</h2>
 <p>Proyecto → Promociones → Programar promoción del TPV…</p>
 <p>Crea o selecciona una Funcionalidad sin origen. La opción abre la unidad PromocionTPV.</p>
@@ -117,6 +172,18 @@ end.</code></pre>
 
 begin
   Consultoria.Mostrar(TLista.Create(Propietario));
+end.</code></pre>
+<h3>Mostrar el nombre interno del formulario</h3>
+<p>En la unidad de entrada <code>Inicio</code> de una ventana simple, usa <code>ShowMessage(Formulario.Name)</code> para ver el nombre del formulario antes de abrirlo. El valor corresponde a la propiedad <code>Name</code> del inspector. El mantenimiento completo monta su propia pantalla y omite <code>Inicio</code>.</p>
+<pre><code>uses Forms, Lista;
+
+var
+  Formulario: TLista;
+
+begin
+  Formulario := TLista.Create(Propietario);
+  ShowMessage(Formulario.Name);
+  Consultoria.Mostrar(Formulario);
 end.</code></pre>
 <h2 id="mantenimientos">Acciones para abrir mantenimientos</h2>
 <p>En <strong>Ficha → Diseño</strong>, añade una <code>TAccionIrMantenimiento</code> desde la paleta o el menú de <code>TActionList</code>. En el menú contextual de la acción, elige <strong>Ir a mantenimiento</strong>.</p>

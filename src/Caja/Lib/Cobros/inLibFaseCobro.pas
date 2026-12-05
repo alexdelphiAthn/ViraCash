@@ -169,6 +169,7 @@ type
                                const ADefault: string = ''): string;
   public
     ValesPromocion: TArray<TValePromocional>;
+    ReglaDescuentoPromocion: string;
     CanjePromocion: TValePromocional;
     Carnet: TDatosCarnetCaja;
     ResumenCarnet: TResumenCarnetTicket;
@@ -728,8 +729,11 @@ begin
       Lineas.First;
       while not Lineas.Eof do
       begin
-        Result := Result + TCalculadorCobroParcial.ImporteDevolucionAplicable(
-          Total.AsCurrency, OrigenDeposito.AsString);
+        if Lineas.FieldByName(fcodart).AsString = CODIGO_AJUSTE_PROMOCION_TPV then
+          Result := Result - Total.AsCurrency
+        else
+          Result := Result + TCalculadorCobroParcial.ImporteDevolucionAplicable(
+            Total.AsCurrency, OrigenDeposito.AsString);
         Lineas.Next;
       end;
     finally
@@ -738,6 +742,8 @@ begin
       Lineas.FreeBookmark(Marcador);
       Lineas.EnableControls;
     end;
+    if Result < 0 then
+      Result := 0;
   end;
 end;
 

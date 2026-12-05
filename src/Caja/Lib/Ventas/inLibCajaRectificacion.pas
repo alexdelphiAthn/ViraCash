@@ -535,7 +535,10 @@ begin
       begin
         dImporte := ImportePendienteLinea(AOrigen, oImportes);
       end;
-      if (not bDescuenta) or (rCantidad > 0) then
+      if ((not bDescuenta) or (rCantidad > 0)) and
+         ((ASigno > 0) or
+          (AOrigen.FieldByName(fcodart).AsString <> CODIGO_AJUSTE_PROMOCION_TPV))
+      then
       begin
         CopiarLinea(AOrigen, ACabeceraOrigen, ADestino, ASigno, rCantidad,
           dImporte);

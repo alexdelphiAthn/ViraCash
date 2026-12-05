@@ -104,7 +104,8 @@ type
     procedure SepararFormulario(AForm: TForm; const APunto: TPoint);
     procedure ReintegrarFormulario(AForm: TForm);
     procedure AsignarRecursoIcono(AForm: TForm; const ARecurso: string);
-    function PrepararCierre: Boolean;
+    function PrepararCierre(
+      const AConsultar: TFunc<TForm, Boolean> = nil): Boolean;
     function ProcesarArrastre(const AMensaje: TMsg): Boolean;
     procedure MostrarMenuPestana(AForm: TForm; const APunto: TPoint);
     procedure CerrarOtrasPestanas(AConservar: TForm);
@@ -662,7 +663,8 @@ begin
   end;
 end;
 
-function TEmbeddedFormManager.PrepararCierre: Boolean;
+function TEmbeddedFormManager.PrepararCierre(
+  const AConsultar: TFunc<TForm, Boolean>): Boolean;
 var
   iFormulario: Integer;
 begin
@@ -674,7 +676,10 @@ begin
       iFormulario := 0;
       while Result and (iFormulario < FForms.Count) do
       begin
-        Result := FForms[iFormulario].CloseQuery;
+        if Assigned(AConsultar) then
+          Result := AConsultar(FForms[iFormulario])
+        else
+          Result := FForms[iFormulario].CloseQuery;
         if not Result then
           ActivarFormulario(FForms[iFormulario]);
         Inc(iFormulario);

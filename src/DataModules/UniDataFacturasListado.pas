@@ -81,15 +81,17 @@ type
     IPreparadorListadoFacturas)
   private
     FConexion: TUniConnection;
-    function SentenciaConEstadoCola(const AVista: string): string;
-    function SentenciaSinEstadoCola(const AVista: string): string;
+    function SentenciaConEstadoCola(const AVista,
+      AEmpresa: string): string;
+    function SentenciaSinEstadoCola(const AVista,
+      AEmpresa: string): string;
   public
     constructor Create(AConexion: TUniConnection);
     function EstadoColaDisponible(out AMensaje: string): Boolean;
     procedure PrepararListado(
       AConsulta: TDataSet;
       const AVista: string;
-      AIncluirEstadoCola: Boolean);
+      AIncluirEstadoCola: Boolean; const AEmpresa: string = '');
   end;
 
 constructor TPreparadorListadoFacturasUniDAC.Create(
@@ -130,8 +132,15 @@ begin
   Result := oRepositorio.ColaDisponible(AMensaje);
 end;
 
+function FiltroEmpresaListado(const AEmpresa: string): string;
+begin
+  Result := '';
+  if AEmpresa <> '' then
+    Result := ' AND v.CODIGO_EMP_FAC = :EMPRESA_LISTADO';
+end;
+
 function TPreparadorListadoFacturasUniDAC.SentenciaConEstadoCola(
-  const AVista: string): string;
+  const AVista, AEmpresa: string): string;
 begin
   // Columna Cola Verifactu: último estado en fza_verifactu_cola de cada
   // factura (PENDIENTE/PROCESANDO/ENVIADA/ERROR; NULL si nunca se encoló).
@@ -143,11 +152,12 @@ begin
     SQL_ENLACE_RECTIFICADA_LISTADO +
     SQL_ENLACE_COLA_LISTADO +
     ' WHERE ' + SQLFiltroVistaListadoFacturas(AVista) +
+    FiltroEmpresaListado(AEmpresa) +
     ' ORDER BY v.FECHA_FAC DESC, v.NUMERO_FAC DESC';
 end;
 
 function TPreparadorListadoFacturasUniDAC.SentenciaSinEstadoCola(
-  const AVista: string): string;
+  const AVista, AEmpresa: string): string;
 begin
   Result :=
     'SELECT v.*, '''' AS ESTADO_VFCOLA, ' +
@@ -156,13 +166,14 @@ begin
     '  FROM vi_facturas v ' +
     SQL_ENLACE_RECTIFICADA_LISTADO +
     ' WHERE ' + SQLFiltroVistaListadoFacturas(AVista) +
+    FiltroEmpresaListado(AEmpresa) +
     ' ORDER BY v.FECHA_FAC DESC, v.NUMERO_FAC DESC';
 end;
 
 procedure TPreparadorListadoFacturasUniDAC.PrepararListado(
   AConsulta: TDataSet;
   const AVista: string;
-  AIncluirEstadoCola: Boolean);
+  AIncluirEstadoCola: Boolean; const AEmpresa: string);
 var
   sListado, sRefresco: string;
 begin
@@ -171,15 +182,17 @@ begin
     // SQLFiltroVistaListadoFacturas valida la vista mediante lista blanca.
     if AIncluirEstadoCola then
     begin
-      sListado := SentenciaConEstadoCola(AVista);
-      sRefresco := SentenciaConEstadoCola('vi_facturas');
+      sListado := SentenciaConEstadoCola(AVista, AEmpresa);
+      sRefresco := SentenciaConEstadoCola('vi_facturas', '');
     end
     else
     begin
-      sListado := SentenciaSinEstadoCola(AVista);
-      sRefresco := SentenciaSinEstadoCola('vi_facturas');
+      sListado := SentenciaSinEstadoCola(AVista, AEmpresa);
+      sRefresco := SentenciaSinEstadoCola('vi_facturas', '');
     end;
     TUniQuery(AConsulta).SQL.Text := sListado;
+    if AEmpresa <> '' then
+      TUniQuery(AConsulta).ParamByName('EMPRESA_LISTADO').AsString := AEmpresa;
     // Refresh tras consolidar debe recuperar también la fase de presentación.
     TUniQuery(AConsulta).SQLRefresh.Text := StringReplace(sRefresco,
       'WHERE 1 = 1',

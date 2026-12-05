@@ -21,6 +21,8 @@ function CrearRepositorioFacturacionAlbaranesFechasUniDAC(
 
 procedure BloquearAlbaranPendienteFacturacion(AConexion: TUniConnection;
   const ASerie, ANumero: string);
+procedure ValidarSerieFacturaAlbaran(AConexion: TUniConnection;
+  const ASerieAlbaran, ANumeroAlbaran, ASerieFactura: string);
 procedure PrepararTipoFacturaAlbaran(AConexion: TUniConnection;
   const ASerie, ANumero, ATipo, AUsuario: string);
 procedure ValidarImporteFacturaAlbaran(AConexion: TUniConnection;
@@ -29,7 +31,31 @@ procedure ValidarImporteFacturaAlbaran(AConexion: TUniConnection;
 implementation
 
 uses
-  System.SysUtils, Data.DB, inLibMsgFacturas;
+  System.SysUtils, Data.DB, inLibMsgFacturas, inLibErroresBBDD,
+  UniDataFacturasRepositorio;
+
+procedure ValidarSerieFacturaAlbaran(AConexion: TUniConnection;
+  const ASerieAlbaran, ANumeroAlbaran, ASerieFactura: string);
+var
+  Q: TUniQuery;
+begin
+  Q := TUniQuery.Create(nil);
+  try
+    Q.Connection := AConexion;
+    Q.SQL.Text := 'SELECT 1 FROM fza_albaranes a ' +
+      'WHERE a.SERIE_ALB = :SERIE_ALB AND a.NUMERO_ALB = :NUMERO_ALB ' +
+      'AND EXISTS (' + SQLSeriesEnOtraEmpresa(':SERIE_FAC',
+        'a.CODIGO_EMP_ALB', '''FC''', '''-''') + ')';
+    Q.ParamByName('SERIE_ALB').AsString := ASerieAlbaran;
+    Q.ParamByName('NUMERO_ALB').AsString := ANumeroAlbaran;
+    Q.ParamByName('SERIE_FAC').AsString := ASerieFactura;
+    Q.Open;
+    if not Q.IsEmpty then
+      raise EValidacionBBDD.Create(SErrorSerieFacturaOtraEmpresa);
+  finally
+    Q.Free;
+  end;
+end;
 
 procedure BloquearAlbaranPendienteFacturacion(AConexion: TUniConnection;
   const ASerie, ANumero: string);

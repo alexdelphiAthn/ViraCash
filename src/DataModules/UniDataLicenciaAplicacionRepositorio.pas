@@ -25,17 +25,18 @@ function RegistrarLicenciaAplicacion(AConexion: TUniConnection;
 function ComprobarLicenciaAplicacion(AConexion: TUniConnection;
   out AEstado: TEstadoLicenciaAplicacion;
   out AMensaje: string; out ACodigoEsperado: string;
-  out ACodigoGuardado: string): Boolean;
+  out ACodigoGuardado: string; const AEmpresa: string = ''): Boolean;
 function ContarFacturasDemoDia(AConexion: TUniConnection;
   AFecha: TDateTime): Integer;
 procedure ValidarLimiteDemoFacturas(AConexion: TUniConnection;
-  AEstado: TEstadoLicenciaAplicacion; AFecha: TDateTime);
+  const ALicencia: TResultadoLicenciaAplicacion; const AEmpresa: string;
+  AFecha: TDateTime);
 
 implementation
 
 uses
   inLibMsgComun,
-  System.SysUtils, System.Generics.Collections;
+  System.SysUtils, System.Generics.Collections, Data.DB;
 
 constructor TRepositorioLicenciaAplicacionUniDAC.Create(
   AConexion: TUniConnection);
@@ -172,11 +173,30 @@ end;
 function ComprobarLicenciaAplicacion(AConexion: TUniConnection;
   out AEstado: TEstadoLicenciaAplicacion;
   out AMensaje: string; out ACodigoEsperado: string;
-  out ACodigoGuardado: string): Boolean;
+  out ACodigoGuardado: string; const AEmpresa: string): Boolean;
+var
+  Consulta: TUniQuery;
+  NifEmpresa: string;
 begin
+  NifEmpresa := '';
+  if AEmpresa <> '' then
+  begin
+    Consulta := TUniQuery.Create(nil);
+    try
+      Consulta.Connection := AConexion;
+      Consulta.SQL.Text := 'SELECT NIF_EMP FROM fza_empresas ' +
+        'WHERE CODIGO_EMP_EMP = :EMPRESA';
+      Consulta.ParamByName('EMPRESA').AsString := AEmpresa;
+      Consulta.Open;
+      if not Consulta.IsEmpty then
+        NifEmpresa := Consulta.Fields[0].AsString;
+    finally
+      Consulta.Free;
+    end;
+  end;
   Result := inLibLicenciaAplicacion.ComprobarLicenciaAplicacion(
     CrearRepositorio(AConexion), AEstado, AMensaje,
-    ACodigoEsperado, ACodigoGuardado);
+    ACodigoEsperado, ACodigoGuardado, NifEmpresa, AEmpresa <> '');
 end;
 
 function ContarFacturasDemoDia(AConexion: TUniConnection;
@@ -187,10 +207,21 @@ begin
 end;
 
 procedure ValidarLimiteDemoFacturas(AConexion: TUniConnection;
-  AEstado: TEstadoLicenciaAplicacion; AFecha: TDateTime);
+  const ALicencia: TResultadoLicenciaAplicacion; const AEmpresa: string;
+  AFecha: TDateTime);
+var
+  Estado: TEstadoLicenciaAplicacion;
+  Mensaje, CodigoEsperado, CodigoGuardado: string;
 begin
-  inLibLicenciaAplicacion.ValidarLimiteDemoFacturas(
-    CrearRepositorio(AConexion), AEstado, AFecha);
+  if ALicencia.Comprobada then
+  begin
+    Estado := ALicencia.Estado;
+    if not SameText(ALicencia.Empresa, AEmpresa) then
+      ComprobarLicenciaAplicacion(AConexion, Estado, Mensaje,
+        CodigoEsperado, CodigoGuardado, AEmpresa);
+    inLibLicenciaAplicacion.ValidarLimiteDemoFacturas(
+      CrearRepositorio(AConexion), Estado, AFecha);
+  end;
 end;
 
 end.

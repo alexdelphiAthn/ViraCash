@@ -32,7 +32,8 @@ implementation
 
 uses
   System.SysUtils, System.StrUtils, System.DateUtils,
-  System.Generics.Collections, Data.DB, inLibSerieTokenizada;
+  System.Generics.Collections, Data.DB, inLibSerieTokenizada,
+  UniDataFacturasRepositorio;
 
 function ListarSeriesEmisionCaja(AConexion: TUniConnection;
   const AEmpresa, AAlmacen, ASubtipo: string;
@@ -163,7 +164,8 @@ const
     SQL_SUBTIPO_SERIE +
     SQL_VIGENCIA_SERIE +
     '       ) SERIES ' +
-    ' WHERE IFNULL(SERIES.SERIE, '''') <> '''' ' +
+    ' WHERE IFNULL(SERIES.SERIE, '''') <> '''' ';
+  SQL_ORDEN_SERIES =
     ' GROUP BY SERIES.SERIE ' +
     ' ORDER BY IFNULL(MIN(SERIES.SECUNDARIA), 0), ORDEN, SERIES.SERIE';
   // La factura normal usa primero la serie general de su empresa.
@@ -313,7 +315,10 @@ var
 begin
   oSeries := TList<string>.Create;
   try
-    oConsulta := CrearConsulta(SQL_LISTAR_SERIES);
+    oConsulta := CrearConsulta(SQL_LISTAR_SERIES +
+      ' AND (:TIP <> ''FC'' OR NOT EXISTS (' +
+      SQLSeriesEnOtraEmpresa('SERIES.SERIE', ':EMP', ':TIP', '''-''') +
+      '))' + SQL_ORDEN_SERIES);
     try
       oConsulta.ParamByName('EMP').AsString := AEmpresa;
       oConsulta.ParamByName('TIP').AsString := ATipo;

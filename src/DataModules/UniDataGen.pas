@@ -82,6 +82,8 @@ type
     FCabeceraDocumento: TRegistrosDocumento;
     FDetallesDocumento: TArray<TRegistrosDocumento>;
     FGuardasDocumentoInstaladas: Boolean;
+    FClaveDocumentoDesactualizado: TArray<Variant>;
+    function ClaveDocumentoActual: TArray<Variant>;
     procedure InstalarGuardaDocumento(var ARegistro: TRegistrosDocumento);
     function BuscarRegistroDocumento(ADatos: TDataSet): PRegistrosDocumento;
     procedure AntesGrabarDocumento(ADatos: TDataSet);
@@ -136,6 +138,7 @@ type
     procedure ConfigurarDetalleDocumento(ADatos: TDataSet;
       const ATabla, AClaves: string; AProtegerInsercion: Boolean = False);
     procedure ComprobarCabeceraDocumento(AConexion: TUniConnection);
+    procedure RechazarDocumentoModificado;
     procedure ComprobarValoresRegistroDocumento(ALocal, AServidor: TDataSet;
       AUsarOriginal, AComparar: Boolean);
     procedure ComprobarCambiosDiferidosDocumento(ADatos: TDataSet);
@@ -207,6 +210,7 @@ type
     // TdmBase.
     function ObtenerTablaPrincipal: TDataSet;
     function TieneControlConcurrenciaDocumento: Boolean;
+    function DocumentoActualDesactualizado: Boolean;
     procedure ComprobarCambiosConcurrentes;
     procedure CancelarCambiosDiferidosDocumento;
     procedure RefrescarTablaPrincipal;
@@ -1216,13 +1220,59 @@ begin
     begin
       if ARegistro.Datos = unqryTablaG then
         raise EDocumentoEliminadoBBDD.Create(SAvisoDocumentoEliminado);
-      raise EValidacionBBDD.Create(SAvisoDocumentoModificado);
+      RechazarDocumentoModificado;
     end;
     ComprobarValoresRegistroDocumento(ARegistro.Datos, Consulta,
       AUsarOriginal, AComparar);
   finally
     Consulta.Free;
   end;
+end;
+
+function TdmBase.ClaveDocumentoActual: TArray<Variant>;
+var
+  i: Integer;
+  Campo: TField;
+begin
+  Result := nil;
+  if TieneControlConcurrenciaDocumento and unqryTablaG.Active and
+     not unqryTablaG.IsEmpty and (unqryTablaG.State <> dsInsert) then
+  begin
+    SetLength(Result, Length(FCabeceraDocumento.Claves));
+    for i := 0 to High(Result) do
+    begin
+      Campo := unqryTablaG.FieldByName(FCabeceraDocumento.Claves[i]);
+      if unqryTablaG.State = dsEdit then
+        Result[i] := Campo.OldValue
+      else
+        Result[i] := Campo.Value;
+    end;
+  end;
+end;
+
+function TdmBase.DocumentoActualDesactualizado: Boolean;
+var
+  Clave: TArray<Variant>;
+  i: Integer;
+begin
+  Result := Length(FClaveDocumentoDesactualizado) > 0;
+  if Result then
+  begin
+    Clave := ClaveDocumentoActual;
+    Result := Length(Clave) = Length(FClaveDocumentoDesactualizado);
+    i := 0;
+    while Result and (i < Length(Clave)) do
+    begin
+      Result := VarSameValue(Clave[i], FClaveDocumentoDesactualizado[i]);
+      Inc(i);
+    end;
+  end;
+end;
+
+procedure TdmBase.RechazarDocumentoModificado;
+begin
+  FClaveDocumentoDesactualizado := ClaveDocumentoActual;
+  raise EValidacionBBDD.Create(SAvisoDocumentoModificado);
 end;
 
 procedure TdmBase.ComprobarCabeceraDocumento(AConexion: TUniConnection);
@@ -1264,7 +1314,7 @@ begin
         end;
       end;
       if not VarSameValue(Original, Actual) then
-        raise EValidacionBBDD.Create(SAvisoDocumentoModificado);
+        RechazarDocumentoModificado;
     end;
   end;
 end;
@@ -1383,13 +1433,22 @@ var
   Conexion: TUniConnection;
   Detalles: TArray<TUniQuery>;
   Consulta: TUniQuery;
-  TransaccionPropia: Boolean;
+  Clave: Variant;
+  ConservarDocumento, TransaccionPropia: Boolean;
   i: Integer;
 begin
   if not Assigned(FCabeceraDocumento.Datos) then
     unqryTablaG.Refresh
   else
   begin
+    ConservarDocumento := DocumentoActualDesactualizado;
+    if ConservarDocumento then
+    begin
+      if Length(FClaveDocumentoDesactualizado) = 1 then
+        Clave := FClaveDocumentoDesactualizado[0]
+      else
+        Clave := VarArrayOf(FClaveDocumentoDesactualizado);
+    end;
     Conexion := unqryTablaG.Connection;
     TransaccionPropia := not Conexion.InTransaction;
     if TransaccionPropia then
@@ -1411,6 +1470,9 @@ begin
         for Consulta in Detalles do
           Consulta.Close;
         unqryTablaG.Refresh;
+        if ConservarDocumento and not DocumentoActualDesactualizado then
+          unqryTablaG.Locate(string.Join(';', FCabeceraDocumento.Claves),
+            Clave, []);
         for Consulta in Detalles do
           Consulta.Open;
         RefrescarDetallesNoEnlazados;
@@ -1420,6 +1482,8 @@ begin
       end;
       if TransaccionPropia then
         Conexion.Commit;
+      if ConservarDocumento then
+        FClaveDocumentoDesactualizado := nil;
     except
       if TransaccionPropia and Conexion.InTransaction then
         Conexion.Rollback;

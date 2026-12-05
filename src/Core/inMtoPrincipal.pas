@@ -514,7 +514,7 @@ uses
   inLibMsgLotesConsultas,
   UniDataLotesConsultas,
   inLibMsgLogon,
-  UniDataUbicacionSesion,
+  UniDataUbicacionSesion, inMtoGen,
   inLibEnterComoTabDesplegables,
   inLibSeparadorDecimalTeclado,
   inLibWin,
@@ -2071,6 +2071,7 @@ function TfrmMtoPrincipal.PrepararCierreAplicacion: Boolean;
 var
   CierreConfirmado: Boolean;
   ModalCerrado: Boolean;
+  EmpresaDestino: string;
 begin
   CierreConfirmado := FNivelModalCierrePendiente > 0;
   ModalCerrado := not CierreConfirmado or
@@ -2114,7 +2115,34 @@ begin
     end;
   end;
   if Result and Assigned(FormManager) then
-    Result := FormManager.PrepararCierre;
+  begin
+    EmpresaDestino := '';
+    if FRelanzarLoginPendiente and (FRutaRestauracionPendiente = '') then
+    begin
+      try
+        EmpresaDestino := EmpresaAsignadaUsuario(
+          ConexionPrincipal, IdentidadSesion.Usuario);
+      except
+        on E: Exception do
+          RegistroLog.RegistrarAviso(
+            'No se pudo consultar la empresa del próximo inicio: ' +
+            E.Message);
+      end;
+    end;
+    if (EmpresaDestino <> '') and
+       not SameText(EmpresaDestino, UbicacionSesion.Empresa) then
+      Result := FormManager.PrepararCierre(
+        function(AFormulario: TForm): Boolean
+        begin
+          if AFormulario is TfrmMtoGen then
+            Result := TfrmMtoGen(AFormulario).CloseQueryAlCambiarEmpresa(
+              EmpresaDestino)
+          else
+            Result := AFormulario.CloseQuery;
+        end)
+    else
+      Result := FormManager.PrepararCierre;
+  end;
   if Result and Assigned(FComposicion) then
   begin
     Result := FComposicion.PrepararCierrePrestaShop(

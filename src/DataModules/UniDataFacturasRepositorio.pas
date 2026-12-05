@@ -67,6 +67,10 @@ type
       const ASolicitud: TSolicitudEmpresaFactura);
   end;
 
+// Los argumentos son expresiones SQL internas (campos o parámetros).
+function SQLSeriesEnOtraEmpresa(const ASerie, AEmpresa, ATipo,
+  AEmpresaSinAsignar: string): string;
+
 implementation
 
 uses
@@ -75,12 +79,7 @@ uses
   UniDataCatalogoSqlValidacion;
 
 const
-  SQL_EXISTE_SERIE_OTRA_EMPRESA =
-    'SELECT EMPRESA_CON FROM fza_contadores ' +
-    'WHERE SERIE_CON = :SERIE ' +
-    'AND TIPO_DOC_CON = :TIPODOC ' +
-    'AND EMPRESA_CON <> :EMPRESA ' +
-    'AND EMPRESA_CON <> :EMPRESASINASIGNAR';
+
   SQL_ES_PAIS_UE =
     'SELECT ESMIEMBRO_UE_PAI FROM fza_paises ' +
     'WHERE CODIGO_PAI_PAI = TRIM(:PAIS) ' +
@@ -123,12 +122,31 @@ const
     ':pIVA_RECARGO_EMPRESA, :pREGIMENESPECIALAGRICOLA_EMPRESA, ' +
     ':pGRUPO_ZONA_IVA_EMPRESA, :pUSUARIO)';
 
+function SQLSeriesEnOtraEmpresa(const ASerie, AEmpresa, ATipo,
+  AEmpresaSinAsignar: string): string;
+begin
+  Result :=
+    'SELECT cs.EMPRESA_CON FROM fza_contadores cs ' +
+    'WHERE cs.SERIE_CON = ' + ASerie +
+    ' AND cs.TIPO_DOC_CON = ' + ATipo +
+    ' AND cs.EMPRESA_CON <> ' + AEmpresa +
+    ' AND cs.EMPRESA_CON <> ' + AEmpresaSinAsignar +
+    ' UNION ALL SELECT es.CODIGO_EMP_EMPSER FROM vi_empresas_series es ' +
+    'WHERE ' + ATipo + ' = ''FC'' AND es.TIPO_DOC_EMPSER = ''FC'' ' +
+    'AND es.EMPSER = ' + ASerie +
+    ' AND es.CODIGO_EMP_EMPSER <> ' + AEmpresa +
+    ' UNION ALL SELECT fs.CODIGO_EMP_FAC FROM fza_facturas fs ' +
+    'WHERE ' + ATipo + ' = ''FC'' AND fs.SERIE_FAC = ' + ASerie +
+    ' AND fs.CODIGO_EMP_FAC <> ' + AEmpresa;
+end;
+
 function DefinicionExisteSerieOtraEmpresa: TDefinicionSql;
 begin
   Result := CrearDefinicionSql(
     'RepositorioFacturas',
     'ExisteSerieOtraEmpresa',
-    SQL_EXISTE_SERIE_OTRA_EMPRESA,
+    SQLSeriesEnOtraEmpresa(':SERIE', ':EMPRESA', ':TIPODOC',
+      ':EMPRESASINASIGNAR') + ' LIMIT 1',
     'SERIE,TIPODOC,EMPRESA,EMPRESASINASIGNAR',
     'EMPRESA_CON',
     tssSelect,

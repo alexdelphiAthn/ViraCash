@@ -29,6 +29,7 @@ type
   TfrmMtoConsultoria = class(TfrmMtoGen)
   private
     FPagina: TPaginaExtension;
+    FVistaPrevia: Boolean;
     FTextoDisenoPantalla: string;
     FClavePerfilDiseno: string;
     FDisenoPantalla: TDisenoPantallaConsultoria;
@@ -52,6 +53,7 @@ type
     procedure CrearColumnas;
     procedure CargarDisenoPantalla;
     procedure CerrarParaActualizar;
+    procedure CerrarVistaPrevia(Sender: TObject; var AAccion: TCloseAction);
     procedure CrearFicha;
     procedure CrearFichaAutomatica;
     procedure CrearBotonImprimir;
@@ -67,7 +69,7 @@ type
   public
     constructor CrearParaPagina(AOwner: TComponent;
       const AContexto: TContextoAutorizacionPantalla;
-      const APagina: TPaginaExtension);
+      const APagina: TPaginaExtension; AVistaPrevia: Boolean = False);
     function TextoConfirmacionBorrado: string; override;
     procedure CrearTablaPrincipal; override;
     procedure TrasPrecargaAsync; override;
@@ -78,6 +80,8 @@ type
 function AbrirMantenimientoConsultoria(AOwner: TComponent;
   ARepo: TRepositorioPaginas; const APagina: TPaginaExtension;
   const AClave: string = ''): TForm;
+procedure PrevisualizarMantenimientoConsultoria(AOwner: TComponent;
+  AEditor: TCustomForm; const APagina: TPaginaExtension);
 procedure ListarDestinosWinFormsConsultoria(AOwner: TComponent;
   ATitulos, AClaves: TStrings);
 function EsMenuDestinoConsultoria(AOwner: TComponent; AMenu: TMenuItem;
@@ -130,15 +134,19 @@ end;
 
 constructor TfrmMtoConsultoria.CrearParaPagina(AOwner: TComponent;
   const AContexto: TContextoAutorizacionPantalla;
-  const APagina: TPaginaExtension);
+  const APagina: TPaginaExtension; AVistaPrevia: Boolean);
 begin
   FPagina := APagina;
+  FVistaPrevia := AVistaPrevia;
   FTextoDisenoPantalla := TextoDisenoPagina(FPagina);
   if FTextoDisenoPantalla <> '' then
     FClavePerfilDiseno := PREFIJO_NOMBRE + Copy(THashSHA2.GetHashString(
       FPagina.Id + #0 + FTextoDisenoPantalla), 1, 24);
   inherited Create(AOwner, AContexto);
-  Name := PREFIJO_NOMBRE + Copy(THashSHA2.GetHashString(FPagina.Id), 1, 24);
+  if FVistaPrevia then
+    Name := 'frmVistaPreviaConsultoria'
+  else
+    Name := PREFIJO_NOMBRE + Copy(THashSHA2.GetHashString(FPagina.Id), 1, 24);
   Caption := FPagina.RotuloPantalla;
 end;
 
@@ -159,7 +167,7 @@ end;
 function TfrmMtoConsultoria.CrearDataModulePropio: TObject;
 begin
   FDatos := TdmMtoConsultoria.Create(Self);
-  FDatos.Configurar(FPagina, Permisos);
+  FDatos.Configurar(FPagina, Permisos, FVistaPrevia);
   FDatos.OnValidarRegistro := ValidarRegistro;
   Result := FDatos;
 end;
@@ -236,6 +244,13 @@ begin
   if not ((FDatos.unqryTablaG.State in dsEditModes) or
     FDatos.HayLineasPendientes) then
     Close;
+end;
+
+procedure TfrmMtoConsultoria.CerrarVistaPrevia(Sender: TObject;
+  var AAccion: TCloseAction);
+begin
+  FormClose(Sender, AAccion);
+  AAccion := caHide;
 end;
 
 procedure TfrmMtoConsultoria.CargarDisenoPantalla;
@@ -679,7 +694,8 @@ procedure TfrmMtoConsultoria.ImprimirListado(Sender: TObject);
 begin
   if PuedeImprimir then
     TfrmPrintConsultoria.Abrir(cxGrdDBTabPrin, FPagina.Nombre, FPagina.Id,
-      FDatos.PuedeDisenar, FPagina.UsaFastReport, PuedeExportar);
+      FDatos.PuedeDisenar and not FVistaPrevia, FPagina.UsaFastReport,
+      PuedeExportar);
 end;
 
 procedure TfrmMtoConsultoria.ValidarRegistro(ADatos: TDataSet);
@@ -736,6 +752,37 @@ begin
       raise EValidacionBBDD.CreateFmt(TextoConsultoria(
         'No se encuentra el registro «%s» en «%s».'),
         [AClave, oMto.Caption]);
+  end;
+end;
+
+procedure PrevisualizarMantenimientoConsultoria(AOwner: TComponent;
+  AEditor: TCustomForm; const APagina: TPaginaExtension);
+var
+  oPantalla: TfrmMtoConsultoria;
+  sTitulo: string;
+begin
+  oPantalla := TfrmMtoConsultoria.CrearParaPagina(AOwner,
+    TContextoAutorizacionPantalla.Crear((AOwner as TfrmBase).Permisos),
+    APagina, True);
+  try
+    sTitulo := APagina.RotuloPantalla;
+    if sTitulo = '' then
+      sTitulo := APagina.Origen;
+    oPantalla.Caption := Format(TextoConsultoria('Vista previa de %s'),
+      [sTitulo]);
+    oPantalla.BorderStyle := bsSizeable;
+    oPantalla.PopupMode := pmExplicit;
+    oPantalla.PopupParent := AEditor;
+    oPantalla.WindowState := wsMaximized;
+    oPantalla.OnClose := oPantalla.CerrarVistaPrevia;
+    if oPantalla.PrepararPrecarga(ramPrimeraLista) then
+    begin
+      oPantalla.AbrirTablaPrincipal(True);
+      oPantalla.TrasPrecargaAsync;
+      oPantalla.ShowModal;
+    end;
+  finally
+    oPantalla.Free;
   end;
 end;
 

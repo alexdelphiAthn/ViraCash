@@ -118,7 +118,7 @@ type
     procedure PrepararConsulta(const P: TPaginaExtension;
       AEnFicha: Boolean; const AClave: Variant; AParametros: TStrings;
       Q: TUniQuery; AClaves, AProtegidos: TStrings;
-      AMantenimientoCompleto: Boolean = False);
+      AMantenimientoCompleto: Boolean = False; AVistaPrevia: Boolean = False);
     procedure ProtegerCampos(ADatos: TDataSet; AProtegidos: TStrings);
     // Configura, sin abrirla, la consulta de las líneas de un detalle:
     // filtra por :maestro y deja los cambios en caché hasta aplicarlos.
@@ -137,7 +137,7 @@ type
       Filtrar: Boolean; const Actual: Variant;
       ACompleta: Boolean = False): TUniQuery;
     procedure ExigirReferencia(const R: TReferenciaPagina; const Valor: Variant);
-    procedure Validar(const P: TPaginaExtension);
+    procedure Validar(const P: TPaginaExtension; AVistaPrevia: Boolean = False);
     procedure ExigirVigente(const P: TPaginaExtension);
   end;
 
@@ -900,7 +900,8 @@ begin
   end;
 end;
 
-procedure TRepositorioPaginas.Validar(const P: TPaginaExtension);
+procedure TRepositorioPaginas.Validar(const P: TPaginaExtension;
+  AVistaPrevia: Boolean);
 var
   Disponibles, Elegidos: TStringList;
   S: string;
@@ -908,7 +909,8 @@ var
   D: TDetallePagina;
   bCorrecto: Boolean;
 begin
-  if (Trim(P.Nombre) = '') or (Length(P.Nombre) > LongitudNombreConsultoria) then
+  if not AVistaPrevia and ((Trim(P.Nombre) = '') or
+    (Length(P.Nombre) > LongitudNombreConsultoria)) then
     raise EValidacionPagina.Create(SIndiqueNombre);
   if (P.AtajoPantalla <> 0) and not P.EsMantenimientoCompleto then
     raise EValidacionPagina.Create(TextoConsultoria(
@@ -916,7 +918,8 @@ begin
   if P.EsPromocionTpv and (P.Origen = '') and
     (P.Mantenimiento = '') then
     Exit;
-  if not P.SoloOrigen and not P.Menu and (P.Mantenimiento = '') and
+  if not AVistaPrevia and not P.SoloOrigen and not P.Menu and
+     (P.Mantenimiento = '') and
      not P.TienePantallaPropia then
     raise EValidacionPagina.Create(SElijaDestino);
   if (P.Clase = 'Funcionalidad') and (P.Origen = '') and P.Menu then
@@ -1369,7 +1372,7 @@ end;
 procedure TRepositorioPaginas.PrepararConsulta(const P: TPaginaExtension;
   AEnFicha: Boolean; const AClave: Variant; AParametros: TStrings;
   Q: TUniQuery; AClaves, AProtegidos: TStrings;
-  AMantenimientoCompleto: Boolean);
+  AMantenimientoCompleto, AVistaPrevia: Boolean);
 var
   Metas: TUniQuery;
   Campos: TStringList;
@@ -1379,7 +1382,7 @@ var
 begin
   if not Puede(P.ClavePermiso, 'abrir') then
     raise EInvalidOpException.Create(SFaltaPermisoConsulta);
-  Validar(P);
+  Validar(P, AVistaPrevia);
   Campos := TStringList.Create;
   try
     if P.Tipo = Procedimiento then
@@ -1453,7 +1456,7 @@ begin
         Q.SQL.Add('WHERE ' + Ident(P.Detalle) + '=:maestro');
         Q.ParamByName('maestro').Value := AClave;
       end;
-      Q.ReadOnly := (P.Tipo <> Tabla) or (AClaves.Count = 0) or
+      Q.ReadOnly := AVistaPrevia or (P.Tipo <> Tabla) or (AClaves.Count = 0) or
         (P.Clase = 'Listado') or (P.Clase = 'Análisis') or
         not (Puede(P.ClavePermiso, 'editar') or
           (AMantenimientoCompleto and (Puede(P.ClavePermiso, 'insertar') or

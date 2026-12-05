@@ -1,11 +1,16 @@
-﻿<!doctype html>
+<!doctype html>
 <html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body><ul>
 <li><object type="text/sitemap">
-<param name="Name" value="Español">
+<param name="Name" value="Espa&#241;ol">
 <param name="Local" value="es.htm">
 </object>
 
 <ul>
+<li><object type="text/sitemap">
+<param name="Name" value="Apuntes de Pascal Script (TMS)">
+<param name="Local" value="es.htm#pascal-tms">
+</object>
+
 <li><object type="text/sitemap">
 <param name="Name" value="Promociones del TPV">
 <param name="Local" value="es.htm#promociones">
@@ -38,11 +43,16 @@
 
 </ul>
 <li><object type="text/sitemap">
-<param name="Name" value="Català">
+<param name="Name" value="Catal&#224;">
 <param name="Local" value="ca.htm">
 </object>
 
 <ul>
+<li><object type="text/sitemap">
+<param name="Name" value="Apunts de Pascal Script (TMS)">
+<param name="Local" value="ca.htm#pascal-tms">
+</object>
+
 <li><object type="text/sitemap">
 <param name="Name" value="Promocions del TPV">
 <param name="Local" value="ca.htm#promociones">
@@ -81,6 +91,11 @@
 
 <ul>
 <li><object type="text/sitemap">
+<param name="Name" value="Pascal Script notes (TMS)">
+<param name="Local" value="en.htm#pascal-tms">
+</object>
+
+<li><object type="text/sitemap">
 <param name="Name" value="POS promotions">
 <param name="Local" value="en.htm#promociones">
 </object>
@@ -112,38 +127,43 @@
 
 </ul>
 <li><object type="text/sitemap">
-<param name="Name" value="简体中文">
+<param name="Name" value="Chino simplificado">
 <param name="Local" value="zh.htm">
 </object>
 
 <ul>
 <li><object type="text/sitemap">
-<param name="Name" value="收银促销">
+<param name="Name" value="Apuntes de Pascal Script (TMS)">
+<param name="Local" value="zh.htm#pascal-tms">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Promociones del TPV">
 <param name="Local" value="zh.htm#promociones">
 </object>
 
 <li><object type="text/sitemap">
-<param name="Name" value="促销示例">
+<param name="Name" value="Ejemplos de promociones">
 <param name="Local" value="zh.htm#ejemplos">
 </object>
 
 <li><object type="text/sitemap">
-<param name="Name" value="表单记录">
+<param name="Name" value="Registro de la ficha">
 <param name="Local" value="zh.htm#registro">
 </object>
 
 <li><object type="text/sitemap">
-<param name="Name" value="通过操作打开维护界面">
+<param name="Name" value="Acciones para abrir mantenimientos">
 <param name="Local" value="zh.htm#mantenimientos">
 </object>
 
 <li><object type="text/sitemap">
-<param name="Name" value="选择器">
+<param name="Name" value="Selectores">
 <param name="Local" value="zh.htm#selectores">
 </object>
 
 <li><object type="text/sitemap">
-<param name="Name" value="项目语言">
+<param name="Name" value="Idiomas del proyecto">
 <param name="Local" value="zh.htm#idiomas">
 </object>
 

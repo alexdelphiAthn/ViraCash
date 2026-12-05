@@ -575,7 +575,7 @@ var
   oCampos, oOrden, oRotulos, oAnchos: TStringList;
   oColumna: TcxGridDBColumn;
   sCampo: string;
-  i: Integer;
+  i, j: Integer;
 begin
   oVista := Vista('cxGrdDBTabPrin');
   if Assigned(oVista) then
@@ -592,7 +592,7 @@ begin
       begin
         oColumna := oVista.Columns[i];
         sCampo := oColumna.DataBinding.FieldName;
-        if (oCampos.IndexOf(sCampo) >= 0) and (oOrden.IndexOf(sCampo) < 0) then
+        if (sCampo <> '') and (oOrden.IndexOf(sCampo) < 0) then
         begin
           oOrden.Add(sCampo);
           oRotulos.Values[sCampo] := oColumna.Caption;
@@ -610,6 +610,32 @@ begin
       oAnchos.Free;
       oRotulos.Free;
       oOrden.Free;
+      oCampos.Free;
+    end;
+  end;
+  // Los campos añadidos al diseño del detalle también deben consultarse.
+  // Una configuración vacía ya consulta todos los campos de su origen.
+  if Length(APagina.Detalles) > 0 then
+  begin
+    APagina.Detalles := Copy(APagina.Detalles);
+    oCampos := TStringList.Create;
+    try
+      for i := 0 to High(APagina.Detalles) do
+      begin
+        oVista := Vista('tvDetalle' + IntToStr(i + 1));
+        if Assigned(oVista) and (APagina.Detalles[i].Campos <> '') then
+        begin
+          oCampos.CommaText := APagina.Detalles[i].Campos;
+          for j := 0 to oVista.ColumnCount - 1 do
+          begin
+            sCampo := oVista.Columns[j].DataBinding.FieldName;
+            if (sCampo <> '') and (oCampos.IndexOf(sCampo) < 0) then
+              oCampos.Add(sCampo);
+          end;
+          APagina.Detalles[i].Campos := oCampos.CommaText;
+        end;
+      end;
+    finally
       oCampos.Free;
     end;
   end;

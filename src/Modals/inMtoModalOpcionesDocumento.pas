@@ -457,6 +457,13 @@ begin
        ((oTipo.Subtipo = '') or SameText(oTipo.Subtipo, 'NORMAL')) then
       SeriePreferente := FLector.ObtenerSerieGeneralFactura(
         CodigoElegido(FEmpresas, cbbEmpresa));
+    if SameText(oTipo.TipoContador, 'FC') then
+    begin
+      if not MatchText(sSerieAlmacen, Disponibles) then
+        sSerieAlmacen := '';
+      if not MatchText(SeriePreferente, Disponibles) then
+        SeriePreferente := '';
+    end;
   end;
   FUltimaSeriePropuesta := ProponerSerieOpcionesDocumento(Disponibles,
     sSerieAlmacen, SeriePreferente, Ejercicio);

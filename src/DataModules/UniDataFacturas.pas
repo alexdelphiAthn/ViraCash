@@ -246,7 +246,6 @@ public
     function BuscarCliente(const ACodigo: string): Boolean;
     procedure AsignarIVA(s:string; unqryT:TUniQuery);
     function GetCodigoGrupoIVAAGricola:String;
-    function GetUserEmpresaDef:String;
     function CalcularFactura: TResultadoOperacionFactura;
     procedure RefrescarAlmacenes(const ACodigoEmpresa: string);
     function GetTipoIVA(sTipoIVA:string):Currency;
@@ -359,6 +358,7 @@ uses
   inLibFacturasSubsanacionReglas,
   inLibFacturasValidacionUniDAC,
   inLibMsgFacturas, inLibMsgVentas, inLibMsgComun, inLibErroresBBDD,
+  UniDataFacturasRepositorio,
   UniDataNumeracionDocumentos, inLibDatasets, System.Math,
   UniDataVendedoresRepositorio, UniDataTicketFacturaImpresion;
 
@@ -638,39 +638,13 @@ begin
   end;
 end;
 
-function TdmFacturas.GetUserEmpresaDef:String;
-var
-  unqrySol:TUniQuery;
-  sResul : String;
-begin
-  sResul := '';
-  if ( ((unqryTablaG.State = dsEdit) or
-        (unqryTablaG.State = dsInsert))
-    ) then
-  begin
-    unqrySol := TUniQuery.Create(Self);
-    unqrySol.Connection := ConexionEscritura;
-    unqrySol.SQL.Text := 'SELECT EMPRESA_DEFECTO_USU ' +
-                        '  FROM fza_usuarios ' +
-                        ' WHERE USUARIO_USU = :Usuario ';
-    unqrySol.ParamByName('Usuario').AsString := IdentidadSesion.Usuario;
-    unqrySol.Open;
-    if unqrySol.RecordCount <> 0 then
-    begin
-      sResul := unqrySol.FieldByName('EMPRESA_DEFECTO_USU').AsString;
-    end;
-    unqrySol.Close;
-    FreeAndNil(unqrySol);
-  end;
-  Result := sResul;
-end;
-
 procedure TdmFacturas.CrearTablaSeries(sEmpresa,
                                        sCliente:string;
                                        dtFecha:TDateTime);
 begin
   unqrySeriesEditCombo.Connection := ConexionEscritura;
   unqrySeriesEditCombo.SQL.Text :=
+    'SELECT candidatas.SERIE_CON FROM (' +
                 'SELECT SERIE_CON_CLI AS SERIE_CON ' +
                 '  FROM vi_clientes                              ' +
                 ' WHERE (SERIE_CON_CLI IS NOT NULL      ' +
@@ -692,7 +666,9 @@ begin
                 '  FROM vi_contadores                            ' +
                 ' WHERE ESACTIVO_CON = ''S''                  ' +
                 '   AND TIPO_DOC_CON = ''FC''                 ' +
-                '   AND EMPRESA_CON = :EMPRESA              ';
+                '   AND EMPRESA_CON = :EMPRESA) candidatas ' +
+    'WHERE NOT EXISTS (' + SQLSeriesEnOtraEmpresa(
+      'candidatas.SERIE_CON', ':EMPRESA', '''FC''', '''-''') + ')';
   unqrySeriesEditCombo.Prepare;
   unqrySeriesEditCombo.Params.ParamByName('EMPRESA').AsSTring := sEmpresa;
   unqrySeriesEditCombo.Params.ParamByName('FECHA').AsDateTime := dtFecha;
@@ -2468,9 +2444,13 @@ var
   NumeroManual: string;
 begin
   Datos := CargarDatosValidacionCabeceraFactura(ConexionEscritura, DataSet);
-  Datos.SeriePerteneceOtraEmpresa := ExisteSerieEmpresa(
-    Datos.Serie, unqryTablaG.FieldByName(fcodemp).AsString,
-    CrearConfiguracionDocumento(tdFactura, sdVenta).TipoContador);
+  // Una factura antigua conserva su serie mientras no cambie de identidad.
+  Datos.SeriePerteneceOtraEmpresa :=
+    ((DataSet.State = dsInsert) or
+     CampoDatosModificado(DataSet.FieldByName(fseriefac)) or
+     CampoDatosModificado(DataSet.FieldByName(fcodemp))) and
+    ExisteSerieEmpresa(Datos.Serie, DataSet.FieldByName(fcodemp).AsString,
+      CrearConfiguracionDocumento(tdFactura, sdVenta).TipoContador);
   ValidarIdentidadCabeceraFactura(Datos);
   bValidar := EsCabeceraFacturaValidable(Datos);
   if bValidar then
@@ -2491,10 +2471,10 @@ begin
   if unqryTablaG.State in [dsEdit, dsInsert] then
   begin
     if (unqryTablaG.State = dsInsert) and
-       ParametrosApp.Licencia.Comprobada and Datos.TieneFecha then
+       Datos.TieneFecha then
     begin
-      ValidarLimiteDemoFacturas(
-        ConexionEscritura, ParametrosApp.Licencia.Estado, Datos.Fecha);
+      ValidarLimiteDemoFacturas(ConexionEscritura, ParametrosApp.Licencia,
+        unqryTablaG.FieldByName(fcodemp).AsString, Datos.Fecha);
     end;
     if unqryTablaG.State = dsInsert then
     begin

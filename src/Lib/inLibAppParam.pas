@@ -23,6 +23,15 @@ uses
 
 const
   PARAMETRO_MAXIMIZAR_MANTENIMIENTOS = 'appMaximizarMantenimientos';
+  PARAMETRO_EDITOR_TAMANO_FUENTE = 'appConsultoriaEditorTamanoFuente';
+  PARAMETRO_EDITOR_TABULACION = 'appConsultoriaEditorTabulacion';
+  PARAMETRO_EDITOR_GUIA = 'appConsultoriaEditorGuia';
+  PARAMETRO_EDITOR_NUMEROS_LINEA = 'appConsultoriaEditorNumerosLinea';
+  PARAMETRO_EDITOR_SANGRIA = 'appConsultoriaEditorSangria';
+  PARAMETRO_EDITOR_AJUSTAR_LINEAS = 'appConsultoriaEditorAjustarLineas';
+  EDITOR_TAMANO_FUENTE_DEFECTO = 14;
+  EDITOR_TABULACION_DEFECTO = 4;
+  EDITOR_GUIA_DEFECTO = 80;
 
 type
   TParametrosAplicacion = class(
@@ -449,6 +458,22 @@ begin
     'Paleta de color del tema', tpString, 'Default');
   RegistrarParametro('Apariencia', 'appIdioma',
     SDescripcionParametroIdioma, tpString, 'es-ES');
+
+  RegistrarParametro('Editor de Consultoría', PARAMETRO_EDITOR_TAMANO_FUENTE,
+    'Tamaño de letra en puntos (8 a 32)', tpInteger,
+    IntToStr(EDITOR_TAMANO_FUENTE_DEFECTO));
+  RegistrarParametro('Editor de Consultoría', PARAMETRO_EDITOR_TABULACION,
+    'Espacios por tabulación (1 a 8)', tpInteger,
+    IntToStr(EDITOR_TABULACION_DEFECTO));
+  RegistrarParametro('Editor de Consultoría', PARAMETRO_EDITOR_GUIA,
+    'Columna de la guía vertical (0 para ocultarla)', tpInteger,
+    IntToStr(EDITOR_GUIA_DEFECTO));
+  RegistrarParametro('Editor de Consultoría', PARAMETRO_EDITOR_NUMEROS_LINEA,
+    'Mostrar números de línea', tpBoolean, 'True');
+  RegistrarParametro('Editor de Consultoría', PARAMETRO_EDITOR_SANGRIA,
+    'Sangría automática al pulsar Intro', tpBoolean, 'True');
+  RegistrarParametro('Editor de Consultoría', PARAMETRO_EDITOR_AJUSTAR_LINEAS,
+    'Ajustar las líneas largas al ancho del editor', tpBoolean, 'False');
 
   // --- Consulta de Stock ---
   // Aplica a la pestaña 8_Stock de la ficha de artículo y a la consulta de

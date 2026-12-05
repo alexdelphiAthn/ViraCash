@@ -62,7 +62,7 @@ type
     destructor Destroy; override;
     // Deja unqryTablaG preparada, sin abrir, para la página indicada.
     procedure Configurar(const APagina: TPaginaExtension;
-      const APermisos: IPermisosAplicacion);
+      const APermisos: IPermisosAplicacion; AVistaPrevia: Boolean = False);
     procedure AbrirDetalles; override;
     procedure AsignarMaestroCabecera(ADataSource: TDataSource); override;
     function UsaCambiosDiferidos: Boolean; override;
@@ -149,14 +149,14 @@ begin
 end;
 
 procedure TdmMtoConsultoria.Configurar(const APagina: TPaginaExtension;
-  const APermisos: IPermisosAplicacion);
+  const APermisos: IPermisosAplicacion; AVistaPrevia: Boolean);
 begin
   FPagina := APagina;
   // El repositorio vive lo que el data module: la pantalla no es modal.
   FRepo := TRepositorioPaginas.Create(ConexionPrincipal, APermisos,
     IdentidadSesion.Usuario, Self);
   FRepo.PrepararConsulta(FPagina, False, Null, nil, unqryTablaG, FClaves,
-    FProtegidos, True);
+    FProtegidos, True, AVistaPrevia);
   unqryTablaG.BeforeInsert := AntesInsertarRegistro;
   unqryTablaG.BeforeEdit := AntesEditarRegistro;
   unqryTablaG.BeforePost := AntesGuardarRegistro;

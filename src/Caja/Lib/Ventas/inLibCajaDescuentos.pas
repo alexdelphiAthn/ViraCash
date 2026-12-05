@@ -145,8 +145,9 @@ begin
       ADataSet.First;
       while not ADataSet.Eof do
       begin
-        Lineas[i].Cantidad :=
-          ADataSet.FieldByName('CANTIDAD_FACLIN').AsFloat;
+        if ADataSet.FieldByName(fcodart).AsString <> CODIGO_AJUSTE_PROMOCION_TPV
+        then
+          Lineas[i].Cantidad := ADataSet.FieldByName(fcant).AsFloat;
         Lineas[i].PrecioSalida :=
           ADataSet.FieldByName(fpreciva).AsCurrency;
         Inc(i);

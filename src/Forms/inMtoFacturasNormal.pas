@@ -52,6 +52,9 @@ type
     txtAPELLIDOS_PERSONA_CLIENTE_FACTURA: TcxDBTextEdit;
     cbbVendedorFactura: TcxDBLookupComboBox;
     procedure btnEmitirEDocClick(Sender: TObject);
+  private
+    function CompletarPersonaFisica(AEsEmisor: Boolean; const ANif: string;
+      var ANombre, AApellidos: string): Boolean;
   public
     procedure CrearTablaPrincipal; override;
     function NombreVistaListado: string; override;
@@ -69,45 +72,42 @@ uses
 
 procedure ForceReferenceToClass(C: TClass); begin end;
 
-function CampoFacturaStr(ADataSet: TDataSet; const ACampo: string): string;
+function TfrmMtoFacturasNormal.CompletarPersonaFisica(
+  AEsEmisor: Boolean; const ANif: string; var ANombre, AApellidos: string):
+  Boolean;
 var
-  oCampo: TField;
+  aValores: array[0..1] of string;
+  sTitulo, sEtiquetaApellido: string;
 begin
-  Result := '';
-  if ADataSet <> nil then
+  aValores[0] := ANombre;
+  aValores[1] := AApellidos;
+  sTitulo := STituloEmitirEDoc;
+  sEtiquetaApellido := lblApellidosPersonaCliente.Caption;
+  if AEsEmisor then
   begin
-    oCampo := ADataSet.FindField(ACampo);
-    if oCampo <> nil then
-      Result := Trim(oCampo.AsString);
+    sTitulo := Format('%s (%s)', [STituloDatosEmisorFacturae, ANif]);
+    sEtiquetaApellido := STextoPrimerApellidoEmisorFacturae;
   end;
-end;
-
-function NifPersonaFisicaFacturae(const ANif: string): Boolean;
-var
-  i: Integer;
-  sNif: string;
-  c: Char;
-begin
-  sNif := '';
-  for i := 1 to Length(ANif) do
-  begin
-    c := UpCase(ANif[i]);
-    if CharInSet(c, ['A'..'Z', '0'..'9']) then
-      sNif := sNif + c;
-  end;
-  Result := (sNif <> '') and
-            CharInSet(sNif[1], ['0'..'9', 'X', 'Y', 'Z']);
-end;
-
-function FaltanDatosPersonaFisicaFacturae(ADataSet: TDataSet): Boolean;
-begin
-  Result := NifPersonaFisicaFacturae(
-    CampoFacturaStr(ADataSet, 'NIF_CLIENTE_FAC'));
+  Result := InputQuery_fza(sTitulo,
+    [lblNombrePersonaCliente.Caption, sEtiquetaApellido], aValores,
+    function(const AValores: array of string): Boolean
+    var
+      sCampo: string;
+    begin
+      sCampo := '';
+      if not NombrePersonalFacturaeInformado(AValores[0]) then
+        sCampo := lblNombrePersonaCliente.Caption
+      else if not NombrePersonalFacturaeInformado(AValores[1]) then
+        sCampo := sEtiquetaApellido;
+      Result := sCampo = '';
+      if not Result then
+        ShowMessage_fza(Format(SErrorFacturaeFaltaCampo, [sCampo]));
+    end);
   if Result then
-    Result := (CampoFacturaStr(ADataSet,
-                 'NOMBRE_PERSONA_CLIENTE_FAC') = '') or
-              (CampoFacturaStr(ADataSet,
-                 'APELLIDOS_PERSONA_CLIENTE_FAC') = '');
+  begin
+    ANombre := aValores[0];
+    AApellidos := aValores[1];
+  end;
 end;
 
 procedure TfrmMtoFacturasNormal.btnEmitirEDocClick(Sender: TObject);
@@ -130,15 +130,6 @@ begin
     ShowMessage_fza(SErrorGuardarAntesEmitirEdoc);
     Abort;
   end;
-  if FaltanDatosPersonaFisicaFacturae(dsTablaG.DataSet) then
-  begin
-    pcPantalla.ActivePage := tsFicha;
-    pcCab.ActivePage := tsParametrosEDoc;
-    ShowMessage_fza(SErrorPersonaFisicaEdocSinDatos);
-    if txtNOMBRE_PERSONA_CLIENTE_FACTURA.CanFocus then
-      txtNOMBRE_PERSONA_CLIENTE_FACTURA.SetFocus;
-    Abort;
-  end;
   sSerie := dsTablaG.DataSet.FieldByName('SERIE_FAC').AsString;
   sNumero := dsTablaG.DataSet.FieldByName('NUMERO_FAC').AsString;
   oDialogo := TSaveDialog.Create(Self);
@@ -151,7 +142,8 @@ begin
     begin
       oResultado := EmitirFacturae(
         CrearRepositorioFacturaeUniDAC(ConexionPrincipal),
-        ContextoSesion, sSerie, sNumero, oDialogo.FileName);
+        ContextoSesion, sSerie, sNumero, oDialogo.FileName,
+        CompletarPersonaFisica);
       dsTablaG.DataSet.Refresh;
       ShowMessage_fza(Format(SInfoEdocEmitido, [oResultado.Archivo]));
     end;

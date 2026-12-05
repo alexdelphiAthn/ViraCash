@@ -35,6 +35,8 @@ type
 
 function ComprobarUbicacionSesion(AConexion: TUniConnection;
   const AUbicacion: TUbicacionSesion): TUbicacionSesionInexistente;
+function EmpresaAsignadaUsuario(AConexion: TUniConnection;
+  const AUsuario: string): string;
 
 procedure AsegurarCajaAuxiliarAlmacen(AConexion: TUniConnection;
   const AAlmacen: string);
@@ -42,7 +44,7 @@ procedure AsegurarCajaAuxiliarAlmacen(AConexion: TUniConnection;
 implementation
 
 uses
-  System.SysUtils,
+  System.SysUtils, Data.DB,
   inLibMsgLogon, inLibCajaVentaIntf, inLibMsgCaja;
 
 const
@@ -73,6 +75,26 @@ begin
     Consulta.ParamByName('CAJA').AsString := CAJA_AUXILIAR_DEVOLUCION;
     Consulta.ParamByName('DESCRIPCION').AsString := SCajaAuxiliarCaja;
     Consulta.Execute;
+  finally
+    Consulta.Free;
+  end;
+end;
+
+function EmpresaAsignadaUsuario(AConexion: TUniConnection;
+  const AUsuario: string): string;
+var
+  Consulta: TUniQuery;
+begin
+  Result := '';
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := AConexion;
+    Consulta.SQL.Text := 'SELECT EMPRESA_DEFECTO_USU FROM fza_usuarios ' +
+      'WHERE USUARIO_USU = :USUARIO';
+    Consulta.ParamByName('USUARIO').AsString := AUsuario;
+    Consulta.Open;
+    if not Consulta.IsEmpty then
+      Result := Trim(Consulta.Fields[0].AsString);
   finally
     Consulta.Free;
   end;

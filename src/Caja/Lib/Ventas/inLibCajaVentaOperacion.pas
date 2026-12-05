@@ -526,6 +526,7 @@ end;
 function EsLineaDevolucionVentaCaja(ALinea: TDataSet): Boolean;
 begin
   Result := (ALinea.FieldByName('CANTIDAD_FACLIN').AsFloat < 0) and
+    (ALinea.FieldByName(fcodart).AsString <> CODIGO_AJUSTE_PROMOCION_TPV) and
     not EsLineaDeposito(Trim(ALinea.FieldByName('VIENE_DE_DEPOSITO').AsString));
 end;
 
@@ -542,7 +543,9 @@ begin
     ALineas.First;
     while not ALineas.Eof and SoloDevolucion do
     begin
-      if ALineas.FieldByName('CANTIDAD_FACLIN').AsFloat <> 0 then
+      if (ALineas.FieldByName(fcant).AsFloat <> 0) and
+         (ALineas.FieldByName(fcodart).AsString <> CODIGO_AJUSTE_PROMOCION_TPV)
+      then
       begin
         SoloDevolucion := EsLineaDevolucionVentaCaja(ALineas);
         Result := SoloDevolucion;

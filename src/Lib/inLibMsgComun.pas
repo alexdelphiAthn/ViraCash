@@ -25,6 +25,10 @@ resourcestring
     'La pantalla «%s» tiene cambios pendientes. ¿Desea guardarlos ' +
     'antes de cerrar?' + sLineBreak + sLineBreak +
     'Sí: guardar. No: descartar. Cancelar: seguir trabajando.';
+  SAvisoCerrarParaCambiarEmpresa =
+    'El próximo inicio de sesión con este usuario usará la empresa %s.';
+  SAvisoGuardarEnEmpresaConCodigo =
+    'Si guarda el documento, se guardará en la empresa %s.';
   SErrorAbrirPantallaConexion =
     'No se ha podido abrir %s: %s';
   SErrorAbrirPantallaLimiteConexiones =

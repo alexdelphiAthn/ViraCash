@@ -786,7 +786,7 @@
     (Original: 'Constants'; Espanol: 'Constantes'; Catalan: 'Constants'; Ingles: 'Constants'; Chino: '常量'),
     (Original: 'Variables'; Espanol: 'Variables'; Catalan: 'Variables'; Ingles: 'Variables'; Chino: '变量')
   );
-  TextosConsultoria: array[0..504] of TTextoIdioma = (
+  TextosConsultoria: array[0..505] of TTextoIdioma = (
     (Original: 'Restaure el control obligatorio «%s» en Pantalla.';
      Espanol: 'Restaure el control obligatorio «%s» en Pantalla.';
      Catalan: 'Restaureu el control obligatori «%s» a Pantalla.';
@@ -1194,6 +1194,9 @@
     (Original: 'Guardar borrador en la base'; Espanol: 'Guardar borrador en la base';
      Catalan: 'Desa l’esborrany a la base'; Ingles: 'Save draft to database';
      Chino: '将草稿保存到数据库'),
+    (Original: 'Vista previa de %s'; Espanol: 'Vista previa de %s';
+     Catalan: 'Previsualització de %s'; Ingles: 'Preview of %s';
+     Chino: '%s 的预览'),
     (Original: 'Elementos'; Espanol: 'Elementos';
      Catalan: 'Elements'; Ingles: 'Items'; Chino: '项目元素'),
     (Original: 'Promociones'; Espanol: 'Promociones';

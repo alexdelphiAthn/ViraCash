@@ -146,6 +146,7 @@ type
     function ValidarEstructuraLogon: Boolean;
     function ConectarAplicacionLogon: Boolean;
     function PrepararLicenciaLogon: Boolean;
+
     procedure PrepararNuevoEquipo;
     procedure AplicarTraduccionesPantalla;
     function ResolverErrorScriptLogon(
@@ -192,7 +193,7 @@ type
     procedure PrepararWorkerRestauracion(AWorker: TThread);
     function ConexionAplicacionPreparada: Boolean;
     function LicenciaAplicacionPreparada: Boolean;
-    function ProcesarLicenciaAplicacion: Boolean;
+    function ProcesarLicenciaAplicacion(const AEmpresa: string): Boolean;
     procedure InvalidarResultadoInicioSesion;
     function EsAdministradorAutenticado(
       const AResultado: TResultadoAutenticacionLogon): Boolean;
@@ -818,10 +819,13 @@ begin
   end;
 end;
 
+
 function TfrmLogon.PrepararLicenciaLogon: Boolean;
 begin
   AplicarTraduccionesPantalla;
-  Result := ProcesarLicenciaAplicacion;
+  Result := True;
+  if HayConmutadorRegistroLicencia then
+    Result := ProcesarLicenciaAplicacion('');
 end;
 
 procedure TfrmLogon.PrepararNuevoEquipo;
@@ -1008,18 +1012,13 @@ end;
 
 function TfrmLogon.LicenciaAplicacionPreparada: Boolean;
 begin
-  Result := False;
-  if ConexionAplicacionPreparada then
-  begin
-    if FResultadoLicencia.Comprobada and
-       SameText(FResultadoLicencia.BBDD, FConexionLogon.Database) then
-      Result := True
-    else
-      Result := ProcesarLicenciaAplicacion;
-  end;
+  Result := ConexionAplicacionPreparada;
+  if Result and HayConmutadorRegistroLicencia then
+    Result := PrepararLicenciaLogon;
 end;
 
-function TfrmLogon.ProcesarLicenciaAplicacion: Boolean;
+function TfrmLogon.ProcesarLicenciaAplicacion(
+  const AEmpresa: string): Boolean;
 var
   Estado: TEstadoLicenciaAplicacion;
   sMensaje,
@@ -1033,6 +1032,7 @@ begin
   Result := True;
   FResultadoLicencia.Comprobada := False;
   FResultadoLicencia.BBDD := FConexionLogon.Database;
+  FResultadoLicencia.Empresa := AEmpresa;
   FResultadoLicencia.Estado := elaInvalida;
   FResultadoLicencia.Mensaje := '';
   RegistroLog.RegistrarInformacion(Format(
@@ -1094,7 +1094,8 @@ begin
                                      Estado,
                                      sMensaje,
                                      sCodigoEsperado,
-                                     sCodigoGuardado) then
+                                     sCodigoGuardado,
+                                     AEmpresa) then
       begin
         FResultadoLicencia.Comprobada := True;
         FResultadoLicencia.Estado := Estado;
@@ -1111,8 +1112,7 @@ begin
         FResultadoLicencia.Mensaje :=
           Format(SFormatoMensajeCopiaDemo, [sMensaje]);
         RegistroLog.RegistrarAviso('Aplicación en modo DEMO. ' + sMensaje);
-        RegistroLog.RegistrarError('Código guardado: ' + sCodigoGuardado +
-                              ' Código esperado: ' + sCodigoEsperado);
+
         ShowMessage_fza(Format(SModoDemo, [LIMITE_FACTURAS_DEMO_DIA]));
       end;
     except
@@ -1818,6 +1818,7 @@ begin
         end
         else
         begin
+          ProcesarLicenciaAplicacion(Resultado.Empresa);
           try
             SetIniValues;
           except

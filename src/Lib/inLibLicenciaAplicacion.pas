@@ -28,6 +28,7 @@ type
   TResultadoLicenciaAplicacion = record
     Comprobada: Boolean;
     BBDD: string;
+    Empresa: string;
     Estado: TEstadoLicenciaAplicacion;
     Mensaje: string;
     class function CrearNoComprobada:
@@ -60,12 +61,10 @@ function RegistrarLicenciaAplicacion(
                                      out ADetalleNifs: string;
                                      out ARutaIni: string): Boolean;
 function ComprobarLicenciaAplicacion(
-                                     const ARepositorio:
-                                     IRepositorioLicenciaAplicacion;
-                                     out AEstado: TEstadoLicenciaAplicacion;
-                                     out AMensaje: string;
-                                     out ACodigoEsperado: string;
-                                     out ACodigoGuardado: string): Boolean;
+  const ARepositorio: IRepositorioLicenciaAplicacion;
+  out AEstado: TEstadoLicenciaAplicacion;
+  out AMensaje, ACodigoEsperado, ACodigoGuardado: string;
+  const ANifEmpresa: string = ''; AComprobarEmpresa: Boolean = False): Boolean;
 function HayConmutadorRegistroLicencia: Boolean;
 function EstadoLicenciaEsDemo(AEstado: TEstadoLicenciaAplicacion): Boolean;
 function ContarFacturasDemoDia(
@@ -100,6 +99,7 @@ class function TResultadoLicenciaAplicacion.Crear(
 begin
   Result.Comprobada := AComprobada;
   Result.BBDD := ABBDD;
+  Result.Empresa := '';
   Result.Estado := AEstado;
   Result.Mensaje := AMensaje;
 end;
@@ -116,6 +116,7 @@ const
   CLAVE_MAESTRA_LICENCIA = 'Fzam_Tarabudillo_2026_Private!';
   SECCION_LICENCIA       = 'License';
   CLAVE_CODIGO           = 'Code';
+  CLAVE_NIFS             = 'Nifs';
   PREFIJO_CODIGO_LICENCIA = 'VC2-';
   HASH_CONMUTADOR_REG    =
     '2A4DE85043CC2B9684AE3F66B9C72C62CF74973827E069929F2148DC1C3763B4';
@@ -325,13 +326,28 @@ begin
   end;
 end;
 
-procedure EscribirCodigoLicencia(const ACodigo: string);
+procedure LeerNifsLicencia(ANifs: TStringList);
+var
+  Ini: TIniFile;
+begin
+  Ini := TIniFile.Create(RutaIniLicenciaAplicacion);
+  try
+    ANifs.StrictDelimiter := True;
+    ANifs.Delimiter := '|';
+    ANifs.DelimitedText := Ini.ReadString(SECCION_LICENCIA, CLAVE_NIFS, '');
+  finally
+    Ini.Free;
+  end;
+end;
+
+procedure EscribirCodigoLicencia(const ACodigo: string; ANifs: TStrings);
 var
   Ini: TIniFile;
 begin
   Ini := TIniFile.Create(RutaIniLicenciaAplicacion);
   try
     Ini.WriteString(SECCION_LICENCIA, CLAVE_CODIGO, ACodigo);
+    Ini.WriteString(SECCION_LICENCIA, CLAVE_NIFS, GenerarCadenaNifs(ANifs));
   finally
     FreeAndNil(Ini);
   end;
@@ -362,7 +378,7 @@ begin
     begin
       ACodigo := GenerarCodigoLicencia(Nifs);
       ADetalleNifs := NifsComoTexto(Nifs);
-      EscribirCodigoLicencia(ACodigo);
+      EscribirCodigoLicencia(ACodigo, Nifs);
       Result := True;
     end;
   finally
@@ -371,14 +387,13 @@ begin
 end;
 
 function ComprobarLicenciaAplicacion(
-                                     const ARepositorio:
-                                     IRepositorioLicenciaAplicacion;
-                                     out AEstado: TEstadoLicenciaAplicacion;
-                                     out AMensaje: string;
-                                     out ACodigoEsperado: string;
-                                     out ACodigoGuardado: string): Boolean;
+  const ARepositorio: IRepositorioLicenciaAplicacion;
+  out AEstado: TEstadoLicenciaAplicacion;
+  out AMensaje, ACodigoEsperado, ACodigoGuardado: string;
+  const ANifEmpresa: string; AComprobarEmpresa: Boolean): Boolean;
 var
   Nifs: TStringList;
+  bCodigoValido: Boolean;
 begin
   Result := False;
   AEstado := elaInvalida;
@@ -398,12 +413,33 @@ begin
     begin
       ACodigoGuardado := LeerCodigoLicencia;
       ACodigoEsperado := GenerarCodigoLicencia(Nifs);
+      bCodigoValido := SameText(ACodigoGuardado, ACodigoEsperado);
+      if AComprobarEmpresa then
+      begin
+        if Trim(ANifEmpresa) = '' then
+          bCodigoValido := False
+        else if not bCodigoValido then
+        begin
+          // Los NIF del perfil solo son admisibles si el código los valida.
+          LeerNifsLicencia(Nifs);
+          bCodigoValido := (Nifs.IndexOf(NormalizarNifLicencia(ANifEmpresa))
+            >= 0) and SameText(ACodigoGuardado, GenerarCodigoLicencia(Nifs));
+          if not bCodigoValido then
+          begin
+            // Compatibilidad con los códigos antiguos de un solo NIF.
+            Nifs.Clear;
+            Nifs.Add(ANifEmpresa);
+            ACodigoEsperado := GenerarCodigoLicencia(Nifs);
+            bCodigoValido := SameText(ACodigoGuardado, ACodigoEsperado);
+          end;
+        end;
+      end;
       if ACodigoGuardado = '' then
       begin
         AEstado := elaNoEncontrada;
         AMensaje := SErrorLicenciaNoEncontrada;
       end
-      else if SameText(ACodigoGuardado, ACodigoEsperado) then
+      else if bCodigoValido then
       begin
         AEstado := elaValida;
         AMensaje := SInfoLicenciaValida;

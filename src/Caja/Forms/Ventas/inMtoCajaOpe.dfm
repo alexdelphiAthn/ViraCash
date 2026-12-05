@@ -743,6 +743,20 @@
           GridView = tvLineasOpe
         end
       end
+      object lblAjustePromocion: TcxLabel
+        Left = 1
+        Top = 91
+        Align = alBottom
+        AlignWithMargins = True
+        AutoSize = False
+        Properties.Alignment.Horz = taRightJustify
+        Properties.Alignment.Vert = taVCenter
+        TabOrder = 2
+        Transparent = True
+        Visible = False
+        Height = 26
+        Width = 1349
+      end
       object pnlBusqueda: TPanel
         Left = 1
         Top = 99

@@ -2047,7 +2047,8 @@ var
   sAccion: string;
   dTotalLiquido: Currency;
 begin
-  FRequiereFactura := (Length(FDatosCobro.ValesPromocion) > 0) or
+  FRequiereFactura := (FDatosCobro.ReglaDescuentoPromocion <> '') or
+    (Length(FDatosCobro.ValesPromocion) > 0) or
     (FDatosCobro.CanjePromocion.Codigo <> '') or
     (FDatosCobro.Carnet.Cliente <> '') or
     (Length(FDatosCobro.Carnet.Ajustes) > 0);
@@ -2121,12 +2122,9 @@ begin
          FormatDateTime('dd/mm/yyyy', dUltimaFechaSerie),
          FormatDateTime('dd/mm/yyyy', FCabecera.Fecha)]);
   end;
-  if FRequiereFactura and
-     FDataModule.FParametrosApp.Licencia.Comprobada then
-    ValidarLimiteDemoFacturas(
-      FDataModule.FConexion,
-      FDataModule.FParametrosApp.Licencia.Estado,
-      FCabecera.Fecha);
+  if FRequiereFactura then
+    ValidarLimiteDemoFacturas(FDataModule.FConexion,
+      FDataModule.FParametrosApp.Licencia, FEmpresaEmisora, FCabecera.Fecha);
   ValidarPartidasDevolucion;
   ValidarDevolucionPendiente;
 end;
@@ -2313,9 +2311,25 @@ end;
 procedure TGrabacionFacturaCaja.IniciarTransaccion;
 var
   ModoArqueo: TModoCambioArqueoVenta;
+  EmpresaOrigen, SerieOrigen, NumeroOrigen: string;
 begin
   FPersistencia.IniciarUnidadTrabajo;
   ValidarDevolucionPendiente(True);
+  if FTipoRectificativa <> trcSustitutiva then
+  begin
+    EmpresaOrigen := FEmpresaOrigenDevolucion;
+    if EmpresaOrigen = '' then
+      EmpresaOrigen := FEmpresa;
+    SerieOrigen := FSerieOrigenDevolucion;
+    NumeroOrigen := FNumeroOrigenDevolucion;
+    if NumeroOrigen = '' then
+    begin
+      SerieOrigen := FSerieRectificada;
+      NumeroOrigen := FNumeroRectificado;
+    end;
+    ValidarAjustesPromocionDevolucion(FDataModule.FConexion,
+      FDataModule.cdsLineas, EmpresaOrigen, SerieOrigen, NumeroOrigen);
+  end;
   if FNumeroRectificado <> '' then
   begin
     ModoArqueo := mcavDiferencias;
@@ -2605,6 +2619,13 @@ begin
   else
   begin
     Result := FAlmacen;
+    if (ALinea.Articulo = CODIGO_AJUSTE_PROMOCION_TPV) and
+       (FTipoRectificativa <> trcSustitutiva) then
+    begin
+      FTotalDevolucionesNormales :=
+        FTotalDevolucionesNormales - ALinea.TotalCIva;
+      Exit;
+    end;
     FHayVentasNormales := FHayVentasNormales or (ALinea.Cantidad > 0);
     FHayDevolucionesNormales :=
       FHayDevolucionesNormales or (ALinea.Cantidad < 0);
@@ -2852,6 +2873,11 @@ begin
   begin
     // FZ-ISSUE-369: recargo y retención de la factura completa, para que
     // la operación lleve el líquido cobrado (arqueo, devoluciones).
+    if FTotalDevolucionesNormales < 0 then
+    begin
+      FTotalVentasNormales := FTotalVentasNormales - FTotalDevolucionesNormales;
+      FTotalDevolucionesNormales := 0;
+    end;
     RepartirAjusteRecargoRetencion(FCabecera, FTotalVentasNormales,
       FTotalDevolucionesNormales);
     // La sustitutiva registra los importes completos de la nueva factura.
@@ -2871,8 +2897,7 @@ begin
         FConceptoOperacion, FSerieRectificada, FNumeroRectificado);
     end;
     // Una devolución sin abono también necesita operación e histórico.
-    if (FTotalDevolucionesNormales > 0) or
-       (FHayDevolucionesNormales and not bRegistrarVenta) then
+    if (FTotalDevolucionesNormales > 0) or FHayDevolucionesNormales then
     begin
       if FTipoRectificativa = trcNinguna then
         FConceptoOperacion := 'Devolución de Venta';
@@ -3420,6 +3445,9 @@ begin
       ValidarStockCobroCaja(FDataModule.FConexion,
         FDataModule.cdsLineas, FAlmacen, FDataModule.MascaraCantidadSku);
     CrearFacturaSiProcede;
+    if FRequiereFactura then
+      GuardarReglaDescuentoPromocion(FDataModule.FConexion, FSerieGenerada,
+        FNumeroFactura, FDatosCobro.ReglaDescuentoPromocion);
     ProcesarLineas;
     SincronizarContadorLineas;
     RegistrarTotalesVenta;

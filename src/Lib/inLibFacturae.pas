@@ -22,6 +22,10 @@ uses
   inLibFacturaePersistenciaIntf;
 
 type
+  TCompletarPersonaFisicaFacturae = reference to function(
+    AEsEmisor: Boolean; const ANif: string;
+    var ANombre, AApellidos: string): Boolean;
+
   TFacturaeResultado = record
     Archivo: string;
     NumeroSerieCertificado: string;
@@ -30,18 +34,19 @@ type
   end;
 
 function NombreArchivoFacturae(const ASerie, ANumero: string): string;
-// NIF de persona física: DNI (empieza por dígito) o NIE (X, Y, Z).
 function EsPersonaFisica(const ANif: string): Boolean;
+function NombrePersonalFacturaeInformado(const AValor: string): Boolean;
 function EmitirFacturae(const ARepositorio: IRepositorioFacturae;
-                        const AContextoSesion:
-                        IContextoSesionAplicacion;
-                        const ASerie, ANumero, AArchivo: string):
-                        TFacturaeResultado;
+  const AContextoSesion: IContextoSesionAplicacion;
+  const ASerie, ANumero, AArchivo: string;
+  const ACompletarPersonaFisica: TCompletarPersonaFisicaFacturae = nil):
+    TFacturaeResultado;
 
 implementation
 
 uses
-  System.Classes, System.IOUtils, System.Math, System.StrUtils, Data.DB,
+  System.Character, System.Classes, System.IOUtils, System.Math,
+  System.StrUtils, Data.DB,
   inLibDocumentoFiscal, inLibXades, inLibMsgFacturas;
 
 const
@@ -51,6 +56,42 @@ const
   cDir3RespaldoOficina = 'L01070184';
   cDir3RespaldoOrgano = 'L01070184';
   cDir3RespaldoUnidad = 'L01070184';
+
+type
+  TNombrePersonalFacturae = record
+    Nombre: string;
+    Apellidos: string;
+    function Completo: Boolean;
+  end;
+
+function NombrePersonalFacturaeInformado(const AValor: string): Boolean;
+var
+  Caracter: Char;
+begin
+  Result := False;
+  for Caracter in AValor do
+    Result := Result or Caracter.IsLetter;
+end;
+
+function TNombrePersonalFacturae.Completo: Boolean;
+begin
+  Result := NombrePersonalFacturaeInformado(Nombre) and
+    NombrePersonalFacturaeInformado(Apellidos);
+end;
+
+procedure CompletarNombrePersonalFacturae(AEsEmisor: Boolean;
+  const ANif: string; var ANombre: TNombrePersonalFacturae;
+  const ACompletar: TCompletarPersonaFisicaFacturae);
+begin
+  if EsPersonaFisica(ANif) and not ANombre.Completo and
+     Assigned(ACompletar) then
+  begin
+    if not ACompletar(AEsEmisor, ANif, ANombre.Nombre, ANombre.Apellidos) then
+      Abort;
+    ANombre.Nombre := Trim(ANombre.Nombre);
+    ANombre.Apellidos := Trim(ANombre.Apellidos);
+  end;
+end;
 
 function Xml(const AValor: string): string;
 begin
@@ -223,12 +264,8 @@ begin
 end;
 
 function EsPersonaFisica(const ANif: string): Boolean;
-var
-  sNif: string;
 begin
-  sNif := NormalizarNif(ANif);
-  Result := (sNif <> '') and
-            CharInSet(sNif[1], ['0'..'9', 'X', 'Y', 'Z']);
+  Result := (NormalizarNif(ANif) <> '') and not EsPersonaJuridica(ANif);
 end;
 
 function NombreArchivoFacturae(const ASerie, ANumero: string): string;
@@ -363,16 +400,15 @@ begin
   end;
 end;
 
-procedure AnadirParte(ASb: TStringBuilder; const ANodo, ANif, ARazonSocial,
-                      ANombrePersona, AApellidosPersona, ADireccion, ACp,
-                      APoblacion, AProvincia, APais, AOficina, AOrgano,
-                      AUnidad: string);
+procedure AnadirParte(ASb: TStringBuilder;
+  const ANodo, ANif, ARazonSocial: string;
+  const ANombrePersonal: TNombrePersonalFacturae;
+  const ADireccion, ACp, APoblacion, AProvincia, APais, AOficina, AOrgano,
+  AUnidad: string);
 var
-  sNombre: string;
-  sApellidos: string;
   bJuridica: Boolean;
 begin
-  bJuridica := EsPersonaJuridica(ANif);
+  bJuridica := not EsPersonaFisica(ANif);
   Linea(ASb, 2, '<fe:' + ANodo + '>');
   Linea(ASb, 3, '<fe:TaxIdentification>');
   if bJuridica then
@@ -393,15 +429,9 @@ begin
   end
   else
   begin
-    sNombre := Trim(ANombrePersona);
-    sApellidos := Trim(AApellidosPersona);
-    if sNombre = '' then
-      sNombre := ARazonSocial;
-    if sApellidos = '' then
-      sApellidos := '.';
     Linea(ASb, 3, '<fe:Individual>');
-    Nodo(ASb, 4, 'fe:Name', sNombre);
-    Nodo(ASb, 4, 'fe:FirstSurname', sApellidos);
+    Nodo(ASb, 4, 'fe:Name', ANombrePersonal.Nombre);
+    Nodo(ASb, 4, 'fe:FirstSurname', ANombrePersonal.Apellidos);
     AnadirDireccion(ASb, 4, APais, ADireccion, ACp, APoblacion, AProvincia);
     Linea(ASb, 3, '</fe:Individual>');
   end;
@@ -509,20 +539,6 @@ begin
       cDir3RespaldoUnidad));
 end;
 
-procedure ValidarPersonaFisicaFacturae(AErrores: TStrings;
-                                       ACabecera: TDataSet);
-begin
-  if EsPersonaFisica(CampoStr(ACabecera, 'NIF_CLIENTE_FAC')) then
-  begin
-    if CampoPersonaFisicaFacturae(ACabecera,
-       'NOMBRE_PERSONA_CLIENTE_FAC') = '' then
-      AErrores.Add(SErrorNombrePersonaFisicaFacturae);
-    if CampoPersonaFisicaFacturae(ACabecera,
-       'APELLIDOS_PERSONA_CLIENTE_FAC') = '' then
-      AErrores.Add(SErrorApellidosPersonaFisicaFacturae);
-  end;
-end;
-
 procedure ValidarFormaPagoFacturae(AErrores: TStrings; ACabecera: TDataSet);
 begin
   if NormalizarCodigoPagoFacturae(
@@ -530,7 +546,8 @@ begin
     AErrores.Add(SErrorCodigoPagoFacturaeInvalido);
 end;
 
-procedure ValidarFactura(ACabecera, ALineas: TDataSet);
+procedure ValidarFactura(ACabecera, ALineas: TDataSet;
+  const ANombreEmisor, ANombreCliente: TNombrePersonalFacturae);
 var
   oErrores: TStringList;
   iLineas: Integer;
@@ -566,7 +583,17 @@ begin
       CodigoPaisFacturae(CampoStr(ACabecera, 'CODIGO_PAI_CLIENTE_FAC'),
                          CampoStr(ACabecera, 'NOMBRE_PAI_CLIENTE_FAC')));
     ValidarDir3Facturae(oErrores, ACabecera);
-    ValidarPersonaFisicaFacturae(oErrores, ACabecera);
+    if EsPersonaFisica(CampoStr(ACabecera, 'NIF_EMPRESA_FAC')) and
+       not ANombreEmisor.Completo then
+      oErrores.Add(Format(SErrorDatosEmisorPersonaFisicaFacturae,
+        [CampoStr(ACabecera, 'NIF_EMPRESA_FAC')]));
+    if EsPersonaFisica(CampoStr(ACabecera, 'NIF_CLIENTE_FAC')) then
+    begin
+      if not NombrePersonalFacturaeInformado(ANombreCliente.Nombre) then
+        oErrores.Add(SErrorNombrePersonaFisicaFacturae);
+      if not NombrePersonalFacturaeInformado(ANombreCliente.Apellidos) then
+        oErrores.Add(SErrorApellidosPersonaFisicaFacturae);
+    end;
     ValidarFormaPagoFacturae(oErrores, ACabecera);
     iLineas := 0;
     dBaseLineas := 0;
@@ -651,7 +678,8 @@ begin
 end;
 
 procedure AnadirPartesFacturae(
-  ASb: TStringBuilder; ACabecera: TDataSet);
+  ASb: TStringBuilder; ACabecera: TDataSet;
+  const ANombreEmisor, ANombreCliente: TNombrePersonalFacturae);
 var
   PaisEmpresa: string;
   PaisCliente: string;
@@ -665,7 +693,7 @@ begin
   Linea(ASb, 1, '<fe:Parties>');
   AnadirParte(ASb, 'SellerParty',
     CampoStr(ACabecera, 'NIF_EMPRESA_FAC'),
-    CampoStr(ACabecera, 'RAZON_SOCIAL_EMPRESA_FAC'), '', '',
+    CampoStr(ACabecera, 'RAZON_SOCIAL_EMPRESA_FAC'), ANombreEmisor,
     CampoStr(ACabecera, 'DIRECCION1_EMPRESA_FAC'),
     CampoStr(ACabecera, 'CODIGO_POSTAL_EMPRESA_FAC'),
     CampoStr(ACabecera, 'POBLACION_EMPRESA_FAC'),
@@ -674,8 +702,7 @@ begin
   AnadirParte(ASb, 'BuyerParty',
     CampoStr(ACabecera, 'NIF_CLIENTE_FAC'),
     CampoStr(ACabecera, 'RAZON_SOCIAL_CLIENTE_FAC'),
-    CampoPersonaFisicaFacturae(ACabecera, 'NOMBRE_PERSONA_CLIENTE_FAC'),
-    CampoPersonaFisicaFacturae(ACabecera, 'APELLIDOS_PERSONA_CLIENTE_FAC'),
+    ANombreCliente,
     CampoStr(ACabecera, 'DIRECCION1_CLIENTE_FAC'),
     CampoStr(ACabecera, 'CODIGO_POSTAL_CLIENTE_FAC'),
     CampoStr(ACabecera, 'POBLACION_CLIENTE_FAC'),
@@ -809,14 +836,15 @@ begin
   Linea(ASb, 3, '</fe:Items>');
 end;
 
-function ConstruirXmlFacturae(ACabecera, ALineas: TDataSet): string;
+function ConstruirXmlFacturae(ACabecera, ALineas: TDataSet;
+  const ANombreEmisor, ANombreCliente: TNombrePersonalFacturae): string;
 var
   SB: TStringBuilder;
 begin
   SB := TStringBuilder.Create;
   try
     AnadirCabeceraFicheroFacturae(SB, ACabecera);
-    AnadirPartesFacturae(SB, ACabecera);
+    AnadirPartesFacturae(SB, ACabecera, ANombreEmisor, ANombreCliente);
     Linea(SB, 1, '<fe:Invoices>');
     Linea(SB, 2, '<fe:Invoice>');
     AnadirCabeceraFacturaFacturae(SB, ACabecera);
@@ -867,10 +895,10 @@ begin
 end;
 
 function EmitirFacturae(const ARepositorio: IRepositorioFacturae;
-                        const AContextoSesion:
-                        IContextoSesionAplicacion;
-                        const ASerie, ANumero, AArchivo: string):
-                        TFacturaeResultado;
+  const AContextoSesion: IContextoSesionAplicacion;
+  const ASerie, ANumero, AArchivo: string;
+  const ACompletarPersonaFisica: TCompletarPersonaFisicaFacturae):
+    TFacturaeResultado;
 var
   QryCab: TDataSet;
   QryLin: TDataSet;
@@ -881,6 +909,7 @@ var
   sXmlBase: string;
   sXmlFirmado: string;
   sCarpeta: string;
+  DatosEmisor, DatosCliente: TNombrePersonalFacturae;
 begin
   if not Assigned(ARepositorio) then
     raise Exception.Create(SErrorConexionFacturaeNoDisponible);
@@ -890,11 +919,22 @@ begin
   QryLin := nil;
   try
     QryCab := ARepositorio.BuscarCabecera(ASerie, ANumero);
+    DatosEmisor := Default(TNombrePersonalFacturae);
+    DatosCliente.Nombre := CampoPersonaFisicaFacturae(QryCab,
+      'NOMBRE_PERSONA_CLIENTE_FAC');
+    DatosCliente.Apellidos := CampoPersonaFisicaFacturae(QryCab,
+      'APELLIDOS_PERSONA_CLIENTE_FAC');
+    // La identidad del emisor pertenece a la factura. La ficha de empresa
+    // solo proporciona el certificado configurado para firmar.
+    CompletarNombrePersonalFacturae(True, CampoStr(QryCab, 'NIF_EMPRESA_FAC'),
+      DatosEmisor, ACompletarPersonaFisica);
+    CompletarNombrePersonalFacturae(False, CampoStr(QryCab, 'NIF_CLIENTE_FAC'),
+      DatosCliente, ACompletarPersonaFisica);
     QryLin := ARepositorio.BuscarLineas(ASerie, ANumero);
-    ValidarFactura(QryCab, QryLin);
+    ValidarFactura(QryCab, QryLin, DatosEmisor, DatosCliente);
     CargarCertificadoEmpresa(ARepositorio,
       CampoStr(QryCab, 'CODIGO_EMP_FAC'), sSerial, sTitular);
-    sXmlBase := ConstruirXmlFacturae(QryCab, QryLin);
+    sXmlBase := ConstruirXmlFacturae(QryCab, QryLin, DatosEmisor, DatosCliente);
     Opciones := OpcionesXadesFacturae(IdFacturaeSeguro(ASerie, ANumero));
     sXmlFirmado := FirmarXmlXadesEnveloped(sXmlBase, sSerial, sTitular,
       Opciones, DatosCert);

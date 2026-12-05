@@ -3,17 +3,42 @@
 interface
 
 uses
-  Data.DB, Uni, inLibFaseCobro;
+  System.SysUtils, Data.DB, Datasnap.DBClient, Uni, inLibFaseCobro,
+  inLibFacturasLecturasIntf;
 
 type
   TResultadoCanjePromocion = (rcpCodigoInexistente, rcpValeCanjeado,
     rcpValeAnulado, rcpSinArticulos, rcpAplicado);
 
+  TAjustePromocionDevolucion = record
+    TipoIva: string;
+    PorcentajeIva, Importe: Currency;
+  end;
+
 function AvisoCanjePromocion(AResultado: TResultadoCanjePromocion): string;
 
 function CalcularPromocionTpv(AConexion: TUniConnection; ALineas: TDataSet;
   const AEmpresa, AAlmacen: string; AFecha: TDateTime;
-  out AVales: TArray<TValePromocional>): TArray<Currency>;
+  out AVales: TArray<TValePromocional>): TArray<Currency>; overload;
+function CalcularPromocionTpv(AConexion: TUniConnection; ALineas: TDataSet;
+  const AEmpresa, AAlmacen: string; AFecha: TDateTime;
+  out AVales: TArray<TValePromocional>;
+  out AReglaDescuento: string): TArray<Currency>; overload;
+procedure GuardarReglaDescuentoPromocion(AConexion: TUniConnection;
+  const ASerie, ANumero, ARegla: string);
+function CalcularAjustesPromocionDevolucion(AConexion: TUniConnection;
+  ALineas: TDataSet; const AEmpresa, ASerie, ANumero: string):
+  TArray<TAjustePromocionDevolucion>;
+function DescripcionAjustePromocionDevolucion: string;
+procedure AplicarAjustesPromocionDevolucion(ALineas: TDataSet;
+  const AAjustes: TArray<TAjustePromocionDevolucion>;
+  const AInicializarLinea: TProc<TDataSet> = nil);
+function PrevisualizarAjustePromocionDevolucion(AConexion: TUniConnection;
+  const ARepositorio: IRepositorioLecturasFactura;
+  ACabecera, ALineas: TClientDataSet; const AEmpresa, ASerie, ANumero: string;
+  AFecha: TDateTime; out AImporte, ATotal: Currency): Boolean;
+procedure ValidarAjustesPromocionDevolucion(AConexion: TUniConnection;
+  ALineas: TDataSet; const AEmpresa, ASerie, ANumero: string);
 function PrepararCanjePromocion(AConexion: TUniConnection; ALineas: TDataSet;
   const AEmpresa, ACodigo: string; out AVale: TValePromocional;
   out ADescuentos: TArray<Currency>): TResultadoCanjePromocion;
@@ -38,11 +63,12 @@ procedure AplicarPromocionTpv(ALineas: TDataSet;
 implementation
 
 uses
-  System.SysUtils, System.Classes, System.StrUtils, System.JSON, System.Math,
+  System.Classes, System.StrUtils, System.JSON, System.Math,
   System.Generics.Collections, UniDataPaginasExtension, UniDataRectificativasSql,
   inLibPromocionConsultoria,
   inLibCajaDescuentos, inLibRedondeo, inLibFacturas, inLibErroresBBDD,
-  inLibIdiomaConsultoria;
+  inLibIdiomaConsultoria, inLibCajaRectificacion, inLibCajaVentaOperacion,
+  inLibCajaVentaIntf, UniDataCajaConsultasRepositorio;
 
 function AvisoCanjePromocion(AResultado: TResultadoCanjePromocion): string;
 begin
@@ -65,7 +91,7 @@ end;
 function SerializarEmision(const APagina: TPaginaExtension;
   const ALineas: TArray<TLineaPromocionTpv>;
   const AClaves: TArray<string>; const AAlmacen: string;
-  AFecha: TDateTime): string;
+  AFecha: TDateTime; const ADescuentos: TArray<Currency> = nil): string;
 var
   Emision, Linea: TJSONObject;
   Lineas: TJSONArray;
@@ -76,6 +102,7 @@ begin
     Emision.AddPair('proyecto', APagina.Proyecto);
     Emision.AddPair('articulos', APagina.ArticulosPromocion);
     Emision.AddPair('limitar', APagina.LimitarArticulosPromocion);
+    Emision.AddPair('vale', APagina.EmitirValePromocion);
     Emision.AddPair('almacen', AAlmacen);
     Emision.AddPair('fecha', TJSONNumber.Create(Double(AFecha)));
     Lineas := TJSONArray.Create;
@@ -89,6 +116,8 @@ begin
       Linea.AddPair('familia', ALineas[i].Familia);
       Linea.AddPair('cantidad', TJSONNumber.Create(Double(ALineas[i].Cantidad)));
       Linea.AddPair('precio', TJSONNumber.Create(Double(ALineas[i].Precio)));
+      if i < Length(ADescuentos) then
+        Linea.AddPair('descuento', TJSONNumber.Create(Double(ADescuentos[i])));
     end;
     Result := Emision.ToJSON;
   finally
@@ -128,6 +157,17 @@ function CalcularPromocionTpv(AConexion: TUniConnection; ALineas: TDataSet;
   const AEmpresa, AAlmacen: string; AFecha: TDateTime;
   out AVales: TArray<TValePromocional>): TArray<Currency>;
 var
+  Regla: string;
+begin
+  Result := CalcularPromocionTpv(AConexion, ALineas, AEmpresa, AAlmacen,
+    AFecha, AVales, Regla);
+end;
+
+function CalcularPromocionTpv(AConexion: TUniConnection; ALineas: TDataSet;
+  const AEmpresa, AAlmacen: string; AFecha: TDateTime;
+  out AVales: TArray<TValePromocional>;
+  out AReglaDescuento: string): TArray<Currency>;
+var
   oRepositorio: TRepositorioPaginas;
   oPromocion: TPromocionConsultoria;
   aPaginas: TArray<TPaginaExtension>;
@@ -143,6 +183,7 @@ var
 begin
   Result := nil;
   AVales := nil;
+  AReglaDescuento := '';
   oRepositorio := TRepositorioPaginas.Create(AConexion, nil, '');
   try
     aPaginas := oRepositorio.PromocionesTpvPublicadas;
@@ -216,6 +257,8 @@ begin
           begin
             nMejor := nDescuento;
             Result := Copy(oPromocion.Descuentos);
+            AReglaDescuento := SerializarEmision(oPagina, aTicket, aClaves,
+              AAlmacen, AFecha, Result);
           end;
         except
           on E: Exception do
@@ -446,7 +489,8 @@ type
   TLineaVentaPromocional = record
     Clave, Sku, Lote: string;
     Datos: TLineaPromocionTpv;
-    Restante: Currency;
+    Restante, Descuento, PrecioBruto, Total, PorcentajeIva: Currency;
+    TipoIva: string;
   end;
 
   TEstadoValePromocional = record
@@ -620,7 +664,10 @@ begin
   Q := ConsultaVales(AConexion, 'SELECT l.LINEA_FACLIN,l.CODIGO_ART_FACLIN,' +
     'l.CODIGO_UNIDAD_FACLIN,l.LOTE_FACLIN,l.CANTIDAD_FACLIN,' +
     'l.PRECIO_VENTA_CIVA_ARTICULO_FACLIN, ' +
-    'COALESCE(NULLIF(l.CODIGO_FAM_FACLIN,''''),a.CODIGO_FAM_ART) ' +
+    'COALESCE(NULLIF(l.CODIGO_FAM_FACLIN,''''),a.CODIGO_FAM_ART),' +
+    'l.TIPO_IVA_ARTICULO_FACLIN,l.PORCENTAJE_IVA_FACLIN,l.TOTAL_FACLIN,' +
+    'l.PRECIO_SALIDA_FACLIN * IF(l.ESIMP_INCL_TARIFA_FACLIN=''S'',1,' +
+    '1+COALESCE(l.PORCENTAJE_IVA_FACLIN,0)/100) ' +
     'FROM fza_facturas_lineas l LEFT JOIN fza_articulos a ' +
     'ON a.CODIGO_ART_ART=l.CODIGO_ART_FACLIN ' +
     'WHERE l.SERIE_FAC_FACLIN=:serie AND l.NUMERO_FAC_FACLIN=:numero ' +
@@ -639,6 +686,11 @@ begin
       Linea.Datos.Precio := Q.Fields[5].AsCurrency;
       Linea.Datos.Familia := Q.Fields[6].AsString;
       Linea.Restante := Linea.Datos.Cantidad;
+      Linea.TipoIva := Q.Fields[7].AsString;
+      Linea.PorcentajeIva := Q.Fields[8].AsCurrency;
+      Linea.Total := Q.Fields[9].AsCurrency;
+      Linea.PrecioBruto := Q.Fields[10].AsCurrency;
+      Linea.Descuento := 0;
       Result := Result + [Linea];
       Q.Next;
     end;
@@ -647,51 +699,57 @@ begin
   end;
 end;
 
+procedure RestarLineaDevuelta(var ALineas: TArray<TLineaVentaPromocional>;
+  const AClave, AArticulo, ASku, ALote: string; ACantidad: Currency);
+var
+  i: Integer;
+  Restar: Currency;
+begin
+  i := 0;
+  while (i < Length(ALineas)) and (ACantidad > 0) do
+  begin
+    if ((AClave <> '') and SameText(AClave, ALineas[i].Clave)) or
+       ((AClave = '') and SameText(AArticulo, ALineas[i].Datos.Articulo) and
+        ((ASku = '') or SameText(ASku, ALineas[i].Sku)) and
+        ((ALote = '') or SameText(ALote, ALineas[i].Lote))) then
+    begin
+      Restar := Min(ACantidad, ALineas[i].Restante);
+      ALineas[i].Restante := ALineas[i].Restante - Restar;
+      ACantidad := ACantidad - Restar;
+    end;
+    Inc(i);
+  end;
+end;
+
+const
+  SQL_DEVOLUCIONES_PROMOCION =
+    ' AND EXISTS (SELECT 1 FROM fza_caja_operaciones d ' +
+    'WHERE d.SERIE_FAC_OPCAJA=f.SERIE_FAC AND d.NUMERO_FAC_OPCAJA=f.NUMERO_FAC ' +
+    'AND d.TIPO_OPERACION_OPCAJA=''DV'' AND d.SERIE_REF_ORIGEN_OPCAJA=:serie ' +
+    'AND d.NUMERO_REF_ORIGEN_OPCAJA=:numero) ';
+
 procedure RestarLineasDevueltas(AConexion: TUniConnection;
   const ASerie, ANumero: string; var ALineas: TArray<TLineaVentaPromocional>);
 var
   Q: TUniQuery;
-  i: Integer;
-  Cantidad, ARestar: Currency;
-  sLinea, sArticulo, sSku, sLote: string;
 begin
   Q := ConsultaVales(AConexion, 'SELECT l.LINEA_ORIGEN_DEVOLUCION_FACLIN,' +
     'l.CODIGO_ART_FACLIN,l.CODIGO_UNIDAD_FACLIN,l.LOTE_FACLIN,' +
     '-l.CANTIDAD_FACLIN FROM fza_facturas f JOIN fza_facturas_lineas l ' +
     'ON l.SERIE_FAC_FACLIN=f.SERIE_FAC AND l.NUMERO_FAC_FACLIN=f.NUMERO_FAC ' +
-    'WHERE l.CANTIDAD_FACLIN<0 AND EXISTS (SELECT 1 FROM fza_caja_operaciones d ' +
-    'WHERE d.SERIE_FAC_OPCAJA=f.SERIE_FAC AND d.NUMERO_FAC_OPCAJA=f.NUMERO_FAC ' +
-    'AND d.TIPO_OPERACION_OPCAJA=''DV'' AND d.SERIE_REF_ORIGEN_OPCAJA=:serie ' +
-    'AND d.NUMERO_REF_ORIGEN_OPCAJA=:numero) ' + SQLRectificativaVigente('f') +
+    'WHERE l.CANTIDAD_FACLIN<0 AND COALESCE(l.CODIGO_ART_FACLIN,'''')<>:ajuste' +
+    SQL_DEVOLUCIONES_PROMOCION + SQLRectificativaVigente('f') +
     'ORDER BY l.LINEA_ORIGEN_DEVOLUCION_FACLIN IS NULL,' +
     'f.SERIE_FAC,f.NUMERO_FAC,l.LINEA_FACLIN FOR UPDATE');
   try
+    Q.ParamByName('ajuste').AsString := CODIGO_AJUSTE_PROMOCION_TPV;
     Q.ParamByName('serie').AsString := ASerie;
     Q.ParamByName('numero').AsString := ANumero;
     Q.Open;
     while not Q.Eof do
     begin
-      sLinea := Q.Fields[0].AsString;
-      sArticulo := Q.Fields[1].AsString;
-      sSku := Q.Fields[2].AsString;
-      sLote := Q.Fields[3].AsString;
-      Cantidad := Q.Fields[4].AsCurrency;
-      i := 0;
-      while (i < Length(ALineas)) and (Cantidad > 0) do
-      begin
-        // Para devoluciones anteriores a la trazabilidad, distribuir por
-        // artículo, SKU y lote sobre las líneas de origen aún disponibles.
-        if ((sLinea <> '') and SameText(sLinea, ALineas[i].Clave)) or
-           ((sLinea = '') and SameText(sArticulo, ALineas[i].Datos.Articulo) and
-            ((sSku = '') or SameText(sSku, ALineas[i].Sku)) and
-            ((sLote = '') or SameText(sLote, ALineas[i].Lote))) then
-        begin
-          ARestar := Min(Cantidad, ALineas[i].Restante);
-          ALineas[i].Restante := ALineas[i].Restante - ARestar;
-          Cantidad := Cantidad - ARestar;
-        end;
-        Inc(i);
-      end;
+      RestarLineaDevuelta(ALineas, Q.Fields[0].AsString, Q.Fields[1].AsString,
+        Q.Fields[2].AsString, Q.Fields[3].AsString, Q.Fields[4].AsCurrency);
       Q.Next;
     end;
   finally
@@ -916,6 +974,516 @@ begin
   end;
 end;
 
+
+procedure GuardarReglaDescuentoPromocion(AConexion: TUniConnection;
+  const ASerie, ANumero, ARegla: string);
+var
+  Q: TUniQuery;
+begin
+  if ARegla <> '' then
+  begin
+    Q := ConsultaVales(AConexion, 'UPDATE fza_facturas ' +
+      'SET REGLA_PROMOCION_TPV_FAC=:regla ' +
+      'WHERE SERIE_FAC=:serie AND NUMERO_FAC=:numero');
+    try
+      Q.ParamByName('serie').AsString := ASerie;
+      Q.ParamByName('numero').AsString := ANumero;
+      Q.ParamByName('regla').AsMemo := ARegla;
+      Q.Execute;
+    finally
+      Q.Free;
+    end;
+  end;
+end;
+
+function EjecutarDescuento(const APagina: TPaginaExtension;
+  const ALineas: TArray<TLineaPromocionTpv>;
+  const AEmpresa, AAlmacen: string; AFecha: TDateTime): TArray<Currency>;
+var
+  Promocion: TPromocionConsultoria;
+begin
+  Promocion := TPromocionConsultoria.Create(nil);
+  try
+    Promocion.Cargar(ALineas, AEmpresa, AAlmacen, AFecha,
+      APagina.ArticulosPromocion, APagina.LimitarArticulosPromocion,
+      APagina.EmitirValePromocion, True);
+    ProcesarPromocionConsultoria(APagina.Proyecto, Promocion, True);
+    Result := Copy(Promocion.Descuentos);
+  finally
+    Promocion.Free;
+  end;
+end;
+
+procedure LeerReglaHistorica(const ARegla: string;
+  var ALineas: TArray<TLineaVentaPromocional>;
+  out APagina: TPaginaExtension; var AAlmacen: string; var AFecha: TDateTime);
+var
+  Emision, Item: TJSONValue;
+  Lineas: TJSONArray;
+  Clave: string;
+  i: Integer;
+begin
+  Emision := TJSONObject.ParseJSONValue(ARegla);
+  try
+    APagina.Proyecto := Emision.GetValue<string>('proyecto');
+    APagina.ArticulosPromocion := Emision.GetValue<string>('articulos');
+    APagina.LimitarArticulosPromocion := Emision.GetValue<Boolean>('limitar');
+    APagina.EmitirValePromocion := Emision.GetValue<Boolean>('vale', False);
+    AAlmacen := Emision.GetValue<string>('almacen');
+    AFecha := Emision.GetValue<Double>('fecha');
+    Lineas := Emision.GetValue<TJSONArray>('lineas');
+    for Item in Lineas do
+    begin
+      Clave := Item.GetValue<string>('id');
+      i := 0;
+      while (i < Length(ALineas)) and (ALineas[i].Clave <> Clave) do
+        Inc(i);
+      if i < Length(ALineas) then
+      begin
+        ALineas[i].Datos.Familia := Item.GetValue<string>('familia');
+        ALineas[i].Datos.Precio := Item.GetValue<Double>('precio');
+        ALineas[i].Descuento := Item.GetValue<Double>('descuento');
+      end;
+    end;
+  finally
+    Emision.Free;
+  end;
+end;
+
+function IdentificarPromocionAnterior(AConexion: TUniConnection;
+  var ALineas: TArray<TLineaVentaPromocional>;
+  const AEmpresa, AAlmacen: string; AFecha: TDateTime): TPaginaExtension;
+var
+  Repositorio: TRepositorioPaginas;
+  Pagina: TPaginaExtension;
+  Cesta: TArray<TLineaPromocionTpv>;
+  Descuentos: TArray<Currency>;
+  nDescuento: Currency;
+  i: Integer;
+  Coincide: Boolean;
+begin
+  Result := Default(TPaginaExtension);
+  SetLength(Cesta, Length(ALineas));
+  nDescuento := 0;
+  for i := 0 to High(ALineas) do
+  begin
+    ALineas[i].Datos.Precio := ALineas[i].PrecioBruto;
+    ALineas[i].Descuento := RedondearDecimales(
+      ALineas[i].Datos.Cantidad * ALineas[i].PrecioBruto -
+      ALineas[i].Total, 2);
+    nDescuento := nDescuento + ALineas[i].Descuento;
+    Cesta[i] := ALineas[i].Datos;
+  end;
+  if nDescuento <= 0 then
+    Exit;
+  Repositorio := TRepositorioPaginas.Create(AConexion, nil, '');
+  try
+    for Pagina in Repositorio.PromocionesTpvPublicadas do
+    begin
+      Descuentos := EjecutarDescuento(Pagina, Cesta, AEmpresa, AAlmacen,
+        AFecha);
+      Coincide := Length(Descuentos) = Length(Cesta);
+      i := 0;
+      while Coincide and (i < Length(Cesta)) do
+      begin
+        Coincide := Descuentos[i] = ALineas[i].Descuento;
+        Inc(i);
+      end;
+      if Coincide then
+      begin
+        // Ante dos reglas compatibles con el ticket, no atribuirlo a una.
+        if Result.Proyecto <> '' then
+          Exit(Default(TPaginaExtension));
+        Result := Pagina;
+      end;
+    end;
+  finally
+    Repositorio.Free;
+  end;
+end;
+
+procedure SumarAjuste(var AAjustes: TArray<TAjustePromocionDevolucion>;
+  const ATipo: string; AIva, AImporte: Currency);
+var
+  i: Integer;
+  Ajuste: TAjustePromocionDevolucion;
+begin
+  if AImporte = 0 then
+    Exit;
+  i := 0;
+  while (i < Length(AAjustes)) and ((AAjustes[i].TipoIva <> ATipo) or
+    (AAjustes[i].PorcentajeIva <> AIva)) do
+    Inc(i);
+  if i < Length(AAjustes) then
+    AAjustes[i].Importe := AAjustes[i].Importe + AImporte
+  else
+  begin
+    Ajuste.TipoIva := ATipo;
+    Ajuste.PorcentajeIva := AIva;
+    Ajuste.Importe := AImporte;
+    AAjustes := AAjustes + [Ajuste];
+  end;
+end;
+
+procedure LeerCambiosAnteriores(AConexion: TUniConnection;
+  const ASerie, ANumero: string; var ALineas: TArray<TLineaVentaPromocional>;
+  var AAjustes: TArray<TAjustePromocionDevolucion>);
+var
+  Q: TUniQuery;
+  Linea: TLineaVentaPromocional;
+begin
+  Q := ConsultaVales(AConexion, 'SELECT l.CODIGO_ART_FACLIN,' +
+    'COALESCE(NULLIF(l.CODIGO_FAM_FACLIN,''''),a.CODIGO_FAM_ART),' +
+    'l.CANTIDAD_FACLIN,l.PRECIO_SALIDA_FACLIN,l.TIPO_IVA_ARTICULO_FACLIN,' +
+    'l.PORCENTAJE_IVA_FACLIN,l.TOTAL_FACLIN,l.ESIMP_INCL_TARIFA_FACLIN ' +
+    'FROM fza_facturas f JOIN fza_facturas_lineas l ' +
+    'ON l.SERIE_FAC_FACLIN=f.SERIE_FAC AND l.NUMERO_FAC_FACLIN=f.NUMERO_FAC ' +
+    'LEFT JOIN fza_articulos a ON a.CODIGO_ART_ART=l.CODIGO_ART_FACLIN ' +
+    'WHERE (l.CANTIDAD_FACLIN>0 OR l.CODIGO_ART_FACLIN=:ajuste) ' +
+    SQL_DEVOLUCIONES_PROMOCION + SQLRectificativaVigente('f') +
+    'ORDER BY f.SERIE_FAC,f.NUMERO_FAC,l.LINEA_FACLIN FOR UPDATE');
+  try
+    Q.ParamByName('ajuste').AsString := CODIGO_AJUSTE_PROMOCION_TPV;
+    Q.ParamByName('serie').AsString := ASerie;
+    Q.ParamByName('numero').AsString := ANumero;
+    Q.Open;
+    while not Q.Eof do
+    begin
+      if Q.Fields[0].AsString = CODIGO_AJUSTE_PROMOCION_TPV then
+        SumarAjuste(AAjustes, Q.Fields[4].AsString, Q.Fields[5].AsCurrency,
+          -Q.Fields[6].AsCurrency)
+      else
+      begin
+        Linea := Default(TLineaVentaPromocional);
+        Linea.Datos.Articulo := Q.Fields[0].AsString;
+        Linea.Datos.Familia := Q.Fields[1].AsString;
+        Linea.Datos.Cantidad := Q.Fields[2].AsCurrency;
+        Linea.Restante := Linea.Datos.Cantidad;
+        Linea.Datos.Precio := Q.Fields[3].AsCurrency;
+        Linea.TipoIva := Q.Fields[4].AsString;
+        Linea.PorcentajeIva := Q.Fields[5].AsCurrency;
+        if not SameText(Q.Fields[7].AsString, 'S') then
+          Linea.Datos.Precio := Linea.Datos.Precio *
+            (1 + Linea.PorcentajeIva / 100);
+        ALineas := ALineas + [Linea];
+      end;
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+function AplicarCambioPendiente(AConexion: TUniConnection; ALineas: TDataSet;
+  var ACesta: TArray<TLineaVentaPromocional>;
+  out AEntradas: TArray<TLineaVentaPromocional>): Boolean;
+var
+  Marca: TBookmark;
+  ConsultaFamilia: TUniQuery;
+  Linea: TLineaVentaPromocional;
+  Origen, Articulo: string;
+  Cantidad: Currency;
+begin
+  Result := False;
+  AEntradas := nil;
+  ConsultaFamilia := nil;
+  Marca := ALineas.GetBookmark;
+  ALineas.DisableControls;
+  try
+    ALineas.First;
+    while not ALineas.Eof do
+    begin
+      Articulo := Trim(ALineas.FieldByName(fcodart).AsString);
+      Cantidad := ALineas.FieldByName(fcant).AsCurrency;
+      if not MatchText(Articulo, ['', 'ACUENTA', 'ANTICIPO',
+        CODIGO_AJUSTE_PROMOCION_TPV]) and
+        (Trim(ALineas.FieldByName('VIENE_DE_DEPOSITO').AsString) = '') then
+      begin
+        if Cantidad < 0 then
+        begin
+          Origen := ALineas.FieldByName(CAMPO_LINEA_ORIGEN_DEVOLUCION).AsString;
+          RestarLineaDevuelta(ACesta, Origen, Articulo,
+            ALineas.FieldByName('CODIGO_UNIDAD_FACLIN').AsString,
+            ALineas.FieldByName('LOTE_FACLIN').AsString, -Cantidad);
+          Result := True;
+        end
+        else if Cantidad > 0 then
+        begin
+          Linea := Default(TLineaVentaPromocional);
+          Linea.Datos.Articulo := Articulo;
+          Linea.Datos.Familia := FamiliaLineaPromocion(AConexion, ALineas,
+            Articulo, ConsultaFamilia);
+          Linea.Datos.Cantidad := Cantidad;
+          Linea.Restante := Cantidad;
+          Linea.TipoIva := ALineas.FieldByName(ftipiva).AsString;
+          Linea.PorcentajeIva := ALineas.FieldByName(fporiva).AsCurrency;
+          Linea.Datos.Precio := ALineas.FieldByName(fpreciosal).AsCurrency;
+          if not SameText(ALineas.FieldByName(fimpcl).AsString, 'S') then
+            Linea.Datos.Precio := Linea.Datos.Precio *
+              (1 + Linea.PorcentajeIva / 100);
+          AEntradas := AEntradas + [Linea];
+        end;
+      end;
+      ALineas.Next;
+    end;
+  finally
+    ConsultaFamilia.Free;
+    if ALineas.BookmarkValid(Marca) then
+      ALineas.GotoBookmark(Marca);
+    ALineas.FreeBookmark(Marca);
+    ALineas.EnableControls;
+  end;
+end;
+
+function CalcularAjustesPromocionDevolucion(AConexion: TUniConnection;
+  ALineas: TDataSet; const AEmpresa, ASerie, ANumero: string):
+  TArray<TAjustePromocionDevolucion>;
+var
+  Q: TUniQuery;
+  Regla, Almacen: string;
+  Fecha: TDateTime;
+  Pagina: TPaginaExtension;
+  Lineas, Entradas, Restantes: TArray<TLineaVentaPromocional>;
+  Cesta: TArray<TLineaPromocionTpv>;
+  Descuentos: TArray<Currency>;
+  Linea: TLineaVentaPromocional;
+  Datos: TLineaPromocionTpv;
+  i: Integer;
+begin
+  Result := nil;
+  if (ASerie = '') or (ANumero = '') then
+    Exit;
+  Q := ConsultaVales(AConexion,
+    'SELECT REGLA_PROMOCION_TPV_FAC,CODIGO_ALM_FAC,FECHA_FAC ' +
+    'FROM fza_facturas WHERE CODIGO_EMP_FAC=:emp AND SERIE_FAC=:serie ' +
+    'AND NUMERO_FAC=:numero');
+  try
+    Q.ParamByName('emp').AsString := AEmpresa;
+    Q.ParamByName('serie').AsString := ASerie;
+    Q.ParamByName('numero').AsString := ANumero;
+    Q.Open;
+    if Q.IsEmpty then
+      Exit;
+    Regla := Q.Fields[0].AsString;
+    Almacen := Q.Fields[1].AsString;
+    Fecha := Q.Fields[2].AsDateTime;
+  finally
+    Q.Free;
+  end;
+  Lineas := LeerLineasVentaPromocional(AConexion, ASerie, ANumero);
+  if Regla <> '' then
+    LeerReglaHistorica(Regla, Lineas, Pagina, Almacen, Fecha)
+  else
+    Pagina := IdentificarPromocionAnterior(AConexion, Lineas, AEmpresa,
+      Almacen, Fecha);
+  if Pagina.Proyecto = '' then
+    Exit;
+
+  RestarLineasDevueltas(AConexion, ASerie, ANumero, Lineas);
+  if not AplicarCambioPendiente(AConexion, ALineas, Lineas, Entradas) then
+    Exit;
+  LeerCambiosAnteriores(AConexion, ASerie, ANumero, Lineas, Result);
+  Lineas := Lineas + Entradas;
+  for Linea in Lineas do
+    if (Linea.Restante > 0) and (Linea.Datos.Precio > 0) then
+    begin
+      SumarAjuste(Result, Linea.TipoIva, Linea.PorcentajeIva,
+        RedondearDecimales(Linea.Descuento *
+          (Linea.Restante / Linea.Datos.Cantidad), 2));
+      Datos := Linea.Datos;
+      Datos.Cantidad := Linea.Restante;
+      Restantes := Restantes + [Linea];
+      Cesta := Cesta + [Datos];
+    end;
+  if Length(Cesta) > 0 then
+  begin
+    Descuentos := EjecutarDescuento(Pagina, Cesta, AEmpresa, Almacen, Fecha);
+    for i := 0 to High(Descuentos) do
+      SumarAjuste(Result, Restantes[i].TipoIva, Restantes[i].PorcentajeIva,
+        -Descuentos[i]);
+  end;
+end;
+
+function DescripcionAjustePromocionDevolucion: string;
+begin
+  Result := TextoConsultoria('Ajuste de promoción');
+end;
+
+procedure AplicarAjustesPromocionDevolucion(ALineas: TDataSet;
+  const AAjustes: TArray<TAjustePromocionDevolucion>;
+  const AInicializarLinea: TProc<TDataSet>);
+var
+  Ajuste: TAjustePromocionDevolucion;
+  Marca: TBookmark;
+begin
+  Marca := ALineas.GetBookmark;
+  ALineas.DisableControls;
+  try
+    for Ajuste in AAjustes do
+      if Ajuste.Importe <> 0 then
+      begin
+        ALineas.Append;
+        if Assigned(AInicializarLinea) then
+          AInicializarLinea(ALineas);
+        ALineas.FieldByName(fcodart).AsString := CODIGO_AJUSTE_PROMOCION_TPV;
+        ALineas.FieldByName(fdesart).AsString :=
+          DescripcionAjustePromocionDevolucion;
+        ALineas.FieldByName('TIPO_ARTICULO_FACLIN').AsString := 'SERVICIO';
+        ALineas.FieldByName('TIPO_CANTIDAD_ARTICULO_FACLIN').AsString := 'Uds';
+        ALineas.FieldByName(fimpcl).AsString := 'S';
+        ALineas.FieldByName(ftipiva).AsString := Ajuste.TipoIva;
+        ALineas.FieldByName(fporiva).AsCurrency := Ajuste.PorcentajeIva;
+        if Assigned(ALineas.FindField(CAMPO_PORCENTAJE_IVA_ORIGEN)) then
+        begin
+          ALineas.FieldByName(CAMPO_PORCENTAJE_IVA_ORIGEN).AsCurrency :=
+            Ajuste.PorcentajeIva;
+          ALineas.FieldByName(CAMPO_TIPO_IVA_ORIGEN).AsString := Ajuste.TipoIva;
+        end;
+        ALineas.FieldByName(fcant).AsInteger := Sign(Ajuste.Importe);
+        ALineas.FieldByName(fpreciosal).AsCurrency := Abs(Ajuste.Importe);
+        AplicarPrecioRepartido(ALineas, Abs(Ajuste.Importe));
+        ALineas.Post;
+      end;
+  finally
+    if ALineas.BookmarkValid(Marca) then
+      ALineas.GotoBookmark(Marca);
+    ALineas.FreeBookmark(Marca);
+    ALineas.EnableControls;
+  end;
+end;
+
+procedure CopiarDatosPrevisualizacion(AOrigen, ADestino: TClientDataSet);
+var
+  Datos: OleVariant;
+begin
+  // Leer Data del cursor original confirmaría su edición pendiente.
+  ADestino.CloneCursor(AOrigen, True);
+  Datos := ADestino.Data;
+  ADestino.Close;
+  ADestino.Data := Datos;
+end;
+
+function PrevisualizarAjustePromocionDevolucion(AConexion: TUniConnection;
+  const ARepositorio: IRepositorioLecturasFactura;
+  ACabecera, ALineas: TClientDataSet; const AEmpresa, ASerie, ANumero: string;
+  AFecha: TDateTime; out AImporte, ATotal: Currency): Boolean;
+var
+  Cabecera, Lineas: TClientDataSet;
+  Ajustes: TArray<TAjustePromocionDevolucion>;
+  Ajuste: TAjustePromocionDevolucion;
+  Campo: TField;
+  Documento: TDocumentoOrigenDevolucionCaja;
+  Totales: TFacturaTotales;
+  NumeroLinea: Integer;
+  HayAjuste: Boolean;
+begin
+  Result := False;
+  AImporte := 0;
+  ATotal := 0;
+  if (ASerie = '') or (ANumero = '') or not ACabecera.Active or
+     ACabecera.IsEmpty or not ALineas.Active or ALineas.IsEmpty then
+    Exit;
+
+  Lineas := TClientDataSet.Create(nil);
+  try
+    // Se consulta la cesta publicada por el cálculo de la rejilla.
+    // El cursor y la fila de escaneo deben permanecer disponibles.
+    CopiarDatosPrevisualizacion(ALineas, Lineas);
+    if not HayLineasNegativasVenta(Lineas) then
+      Exit;
+    Ajustes := CalcularAjustesPromocionDevolucion(AConexion, Lineas,
+      AEmpresa, ASerie, ANumero);
+    HayAjuste := False;
+    for Ajuste in Ajustes do
+      HayAjuste := HayAjuste or (Ajuste.Importe <> 0);
+    if not HayAjuste then
+      Exit;
+
+    Cabecera := TClientDataSet.Create(nil);
+    try
+      CopiarDatosPrevisualizacion(ACabecera, Cabecera);
+      if Cabecera.IsEmpty then
+        Cabecera.Append
+      else
+        Cabecera.Edit;
+      for Campo in ACabecera.Fields do
+        if Campo.FieldKind = fkData then
+          Cabecera.FieldByName(Campo.FieldName).Value := Campo.Value;
+      Cabecera.Post;
+      EscribirFechaCabeceraVenta(Cabecera, AFecha);
+      if not SameText(Cabecera.FieldByName('CODIGO_EMP_FAC').AsString,
+        AEmpresa) then
+      begin
+        Documento := ResolverDocumentoDevolucionCajaUniDAC(AConexion,
+          ASerie, ANumero);
+        CopiarEmisorDevolucionCajaUniDAC(AConexion, Documento, Cabecera);
+      end;
+
+      NumeroLinea := 0;
+      AplicarAjustesPromocionDevolucion(Lineas, Ajustes,
+        procedure(ALinea: TDataSet)
+        begin
+          Inc(NumeroLinea);
+          ALinea.FieldByName(fserielin).AsString := CODIGO_AJUSTE_PROMOCION_TPV;
+          ALinea.FieldByName(fnrofaclin).AsString := '0';
+          ALinea.FieldByName(fnrolin).AsString := Format('%.4d', [NumeroLinea]);
+        end);
+      Totales := TFacturaTotales.Create(AConexion, ARepositorio,
+        Cabecera, Lineas);
+      try
+        Result := Totales.ProcesarFacturaCompleta and
+          not Totales.CalculoOmitido;
+        if Result then
+        begin
+          ATotal := Totales.Totales.TotalLiquido;
+          for Ajuste in Ajustes do
+            AImporte := AImporte + Ajuste.Importe;
+        end;
+      finally
+        Totales.Free;
+      end;
+    finally
+      Cabecera.Free;
+    end;
+  finally
+    Lineas.Free;
+  end;
+end;
+
+procedure ValidarAjustesPromocionDevolucion(AConexion: TUniConnection;
+  ALineas: TDataSet; const AEmpresa, ASerie, ANumero: string);
+var
+  Diferencias: TArray<TAjustePromocionDevolucion>;
+  Ajuste: TAjustePromocionDevolucion;
+  Marca: TBookmark;
+begin
+  if (ASerie = '') or (ANumero = '') then
+    Exit;
+  Diferencias := CalcularAjustesPromocionDevolucion(AConexion, ALineas,
+    AEmpresa, ASerie, ANumero);
+  Marca := ALineas.GetBookmark;
+  ALineas.DisableControls;
+  try
+    ALineas.First;
+    while not ALineas.Eof do
+    begin
+      if ALineas.FieldByName(fcodart).AsString = CODIGO_AJUSTE_PROMOCION_TPV then
+        SumarAjuste(Diferencias, ALineas.FieldByName(ftipiva).AsString,
+          ALineas.FieldByName(fporiva).AsCurrency,
+          -ALineas.FieldByName(ftotciva).AsCurrency);
+      ALineas.Next;
+    end;
+  finally
+    if ALineas.BookmarkValid(Marca) then
+      ALineas.GotoBookmark(Marca);
+    ALineas.FreeBookmark(Marca);
+    ALineas.EnableControls;
+  end;
+  for Ajuste in Diferencias do
+    if Ajuste.Importe <> 0 then
+      raise EValidacionBBDD.Create(TextoConsultoria(
+        'Ha cambiado el ajuste de promoción. Abra el cobro de nuevo.'));
+end;
 
 procedure AplicarPromocionTpv(ALineas: TDataSet;
   const ADescuentos: TArray<Currency>);

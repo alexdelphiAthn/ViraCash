@@ -656,6 +656,7 @@ type
     procedure AplicarBloqueoSubsanacion(ASubsanando: Boolean);
   protected
     procedure DoHide; override;
+    function EmpresaDocumentoPendiente: string; override;
     // F1 = alternar modo de entrada (KeyPreview de TfrmBase).
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
   public
@@ -1327,13 +1328,16 @@ end;
 procedure PrepararConsultaListadoFacturaVcl(
   AFormulario: TfrmMtoFacturasBase);
 var
-  sVista: string;
+  sVista, sEmpresa: string;
   sAviso: string;
   bEstadoCola: Boolean;
 begin
   // El adaptador usa la vista de cada descendiente para clasificar las
   // facturas y sus rectificativas. La pantalla no arma SQL.
   sVista := AFormulario.NombreVistaListado;
+  sEmpresa := '';
+  if SameText(sVista, 'vi_facturas_normales') then
+    sEmpresa := AFormulario.UbicacionSesion.Empresa;
   bEstadoCola := AFormulario.FDependenciasInyeccion.Listado.
     EstadoColaDisponible(sAviso);
   if sAviso <> '' then
@@ -1344,7 +1348,7 @@ begin
     AFormulario.FDependenciasInyeccion.Listado.PrepararListado(
       AFormulario.dmmFacturas.unqryTablaG,
       sVista,
-      bEstadoCola);
+      bEstadoCola, sEmpresa);
     // Los descendientes que precargan con filtros propios devuelven
     // False y abren ellos la lista (filtrada, con progreso) en
     // ResetForm. La base (vi_facturas) tampoco abre aqui: lo hace el
@@ -1618,7 +1622,7 @@ begin
     pcPantalla.ActivePage := tsFicha;
     pcCab.ActivePage := tsCabecera;
     btnCODIGO_EMPRESA_FACTURA.SetFocus;
-    sEmpresaDef := dmmFacturas.GetUserEmpresaDef;
+    sEmpresaDef := UbicacionSesion.Empresa;
     if (sEmpresaDef <> '') then
     begin
       dsTablaG.DataSet.FindField('CODIGO_EMP_FAC').AsString :=
@@ -2139,6 +2143,19 @@ begin
   InstalarVerificacionNif;
   ActualizarReferenciasAusentes;
 end;
+function TfrmMtoFacturasBase.EmpresaDocumentoPendiente: string;
+var
+  Empresa: TField;
+begin
+  Result := inherited EmpresaDocumentoPendiente;
+  if Assigned(dsTablaG.DataSet) and dsTablaG.DataSet.Active then
+  begin
+    Empresa := dsTablaG.DataSet.FindField(fcodemp);
+    if Assigned(Empresa) then
+      Result := Trim(Empresa.AsString);
+  end;
+end;
+
 procedure TfrmMtoFacturasBase.DoHide;
 begin
   if Assigned(FVentanaReferencias) then

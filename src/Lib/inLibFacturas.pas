@@ -37,6 +37,7 @@ const
   ftipocant = 'TIPO_CANTIDAD_ARTICULO_FACLIN';
   fimpcl = 'ESIMP_INCL_TARIFA_FACLIN';
   ftipiva = 'TIPO_IVA_ARTICULO_FACLIN';
+  CODIGO_AJUSTE_PROMOCION_TPV = '@AJUSTE_PROMO';
   fdescripcion = 'DESCRIPCION_ARTICULO_FACLIN';
   fcodtariflin = 'CODIGO_TAR_FACLIN';
   fcant = 'CANTIDAD_FACLIN';
@@ -1595,7 +1596,9 @@ begin
   ALinea.CopyToObjectLin;
   PorcentajeOrigen := _unqryLineas.FindField(CAMPO_PORCENTAJE_IVA_ORIGEN);
   if Assigned(PorcentajeOrigen) and not PorcentajeOrigen.IsNull and
-     ALinea.EsDevolucion and
+     (ALinea.EsDevolucion or
+      (_unqryLineas.FieldByName(fcodart).AsString = CODIGO_AJUSTE_PROMOCION_TPV))
+     and
      SameText(_unqryLineas.FieldByName(CAMPO_SKU_IVA_ORIGEN).AsString,
        _unqryLineas.FieldByName('CODIGO_UNIDAD_FACLIN').AsString) then
   begin

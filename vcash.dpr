@@ -386,6 +386,7 @@ uses
   inLibMsgScripter in 'src\Lib\inLibMsgScripter.pas',
   inLibMsgPaginasExtension in 'src\Lib\inLibMsgPaginasExtension.pas',
   inLibMenusScripter in 'src\Lib\inLibMenusScripter.pas',
+  inLibEditorCodigoConsultoria in 'src\Lib\inLibEditorCodigoConsultoria.pas',
   inMtoIdiomasProyecto in 'src\Forms\inMtoIdiomasProyecto.pas',
   inLibTextosProyecto in 'src\Lib\inLibTextosProyecto.pas',
   inLibIdiomaConsultoria in 'src\Lib\inLibIdiomaConsultoria.pas',

@@ -20,7 +20,7 @@ function MontarFichaTMS(Contenedor: TWinControl; Repo: TRepositorioPaginas;
   const P: TPaginaExtension; ADatos: TDataSet;
   out Ficha: TCustomForm; AMostrar: Boolean = True): TComponent;
 function AtajoAccionFicha(ASesion: TComponent; var AMensaje: TWMKey): Boolean;
-function AltoControlesFicha(AFicha: TCustomForm): Integer;
+function AltoControlesFicha(AFicha: TWinControl): Integer;
 procedure ValidarAtajoPublicacion(const APagina: TPaginaExtension;
   ARepo: TRepositorioPaginas);
 
@@ -32,17 +32,21 @@ uses
   System.Generics.Collections,
   System.UITypes, System.Math, System.Actions, Vcl.Menus, Vcl.ExtCtrls,
   Vcl.Dialogs, Vcl.ActnList, Vcl.AppEvnts, Vcl.ComCtrls,
-  cxButtons, cxDropDownEdit, cxLabel, IDEMain, fIDEEditor, atScript, atPascal,
+  cxButtons, cxDropDownEdit, cxEdit, cxGridDBTableView, cxLabel,
+  IDEMain, fIDEEditor, atScript, atScripter, atPascal,
   inMtoConsultoriaLlamadas, inMtoDisenadorPaginas, inMtoPaginaExtension,
   inMtoFrmBase, inLibMensajesVcl, inLibIdiomaConsultoria,
   inLibTextosProyecto, inMtoIdiomasProyecto, inLibFichaConsultoria,
   inMtoConsultoriaMto, inLibErroresBBDD,
   FormDesigner, inLibDisenoPantallaConsultoria, inLibPromocionConsultoria,
-  inMtoModalArticulosPromocion, inLibAyudaConsultoria;
+  inMtoModalArticulosPromocion, inLibAyudaConsultoria,
+  inMtoEditorColumnasConsultoria, inLibEditorCodigoConsultoria;
 
 {$R 'Consultoria\Plantilla\Plantilla.res'}
 
 type
+  TAccesoFichaConsultoria = class(TCustomForm);
+
   TAccionFicha = record
     Accion: TAction;
     Ejecutar: TNotifyEvent;
@@ -99,6 +103,9 @@ type
     procedure GuardarConjunto;
     function EstadoEdicion: string;
     procedure CrearMenu(Sender: TObject);
+    procedure NuevoFormulario(Sender: TObject);
+    procedure CamposDeRejilla(AVista: TcxGridDBTableView; ACampos: TStrings);
+    procedure EjecutarProyecto(Sender: TObject);
     procedure EliminarDelDiseno(Sender: TObject);
     function QuitarAccionSeleccionada: Boolean;
     procedure TeclaEliminarDelDiseno(var AMensaje: TMsg;
@@ -559,11 +566,10 @@ begin
     ShortCutFromMessage(AMensaje));
 end;
 
-function AltoControlesFicha(AFicha: TCustomForm): Integer;
+function AltoControlesFicha(AFicha: TWinControl): Integer;
 var
   oControl: TControl;
-  oPanel: TWinControl;
-  i, j: Integer;
+  i, iAltoPanel: Integer;
 begin
   Result := 0;
   for i := 0 to AFicha.ControlCount - 1 do
@@ -573,14 +579,58 @@ begin
       if SameText(oControl.Name, 'pnlCampos') and
          (oControl is TWinControl) then
       begin
-        oPanel := TWinControl(oControl);
-        for j := 0 to oPanel.ControlCount - 1 do
-          if oPanel.Controls[j].Visible then
-            Result := Max(Result, oPanel.Top + oPanel.Controls[j].Top +
-              oPanel.Controls[j].Height);
+        iAltoPanel := AltoControlesFicha(TWinControl(oControl));
+        if iAltoPanel > 0 then
+          Result := Max(Result, oControl.Top + iAltoPanel);
       end
       else
         Result := Max(Result, oControl.Top + oControl.Height);
+  end;
+end;
+
+procedure AjustarRotulosGenerados(AFicha: TCustomForm;
+  AContenedor: TWinControl);
+var
+  oEditores: TList<TControl>;
+  oColumnas: TDictionary<Integer, Integer>;
+  oEditor: TControl;
+  oComponente: TComponent;
+  oRotulo: TcxLabel;
+  i, iIzquierda: Integer;
+begin
+  oEditores := TList<TControl>.Create;
+  oColumnas := TDictionary<Integer, Integer>.Create;
+  try
+    for i := 0 to AContenedor.ControlCount - 1 do
+    begin
+      oEditor := AContenedor.Controls[i];
+      if (oEditor is TcxCustomEdit) and oEditor.Visible and
+         (oEditor.Align = alNone) and (oEditor.Anchors = [akLeft, akTop]) and
+         SameText(Copy(oEditor.Name, 1, 3), 'edt') then
+      begin
+        oComponente := AFicha.FindComponent('lbl' + Copy(oEditor.Name, 4));
+        if oComponente is TcxLabel then
+        begin
+          oRotulo := TcxLabel(oComponente);
+          if (oRotulo.Parent = AContenedor) and oRotulo.Visible and
+             (oRotulo.Left < oEditor.Left) and
+             (oRotulo.Top >= oEditor.Top) and
+             (oRotulo.Top < oEditor.Top + oEditor.Height) then
+          begin
+            oEditores.Add(oEditor);
+            if not oColumnas.TryGetValue(oEditor.Left, iIzquierda) then
+              iIzquierda := oEditor.Left;
+            oColumnas.AddOrSetValue(oEditor.Left, Max(iIzquierda,
+              oRotulo.Left + oRotulo.Width + AFicha.ScaleValue(8)));
+          end;
+        end;
+      end;
+    end;
+    for oEditor in oEditores do
+      oEditor.Left := oColumnas[oEditor.Left];
+  finally
+    oColumnas.Free;
+    oEditores.Free;
   end;
 end;
 
@@ -1327,6 +1377,10 @@ begin
   Editor := Sender as TIDEEditorForm;
   FVentanaEditor := Editor;
   ActualizarTitulo;
+  HabilitarSeleccionColumnasConsultoria(Editor, CamposDeRejilla);
+  InstalarEditorCodigoConsultoria(Editor, (Owner as TfrmBase).ParametrosApp);
+  Editor.IDEActions.acNewForm.OnExecute := NuevoFormulario;
+  Editor.IDEActions.acRun.OnExecute := EjecutarProyecto;
   oEventos := TApplicationEvents.Create(Editor);
   oEventos.OnMessage := TeclaEliminarDelDiseno;
   FEliminarOriginal := Editor.Delete1.OnClick;
@@ -1366,6 +1420,46 @@ begin
   Agregar(oAdministracion, 'Eliminar proyecto completo…', EliminarPublicacion, 1);
 
   Agregar(Editor.Project1, 'Ayuda de programación…', AyudaProgramacion);
+end;
+
+procedure TConsultoriaTMS.NuevoFormulario(Sender: TObject);
+begin
+  FProyecto.IDE.NewFormUnit(slPascal);
+end;
+
+procedure TConsultoriaTMS.CamposDeRejilla(AVista: TcxGridDBTableView;
+  ACampos: TStrings);
+var
+  oDetalle: TDetallePagina;
+  i: Integer;
+begin
+  if SameText(AVista.Name, 'cxGrdDBTabPrin') and (FPagina.Origen <> '') then
+    FRepo.Columnas(FPagina.Tipo, FPagina.Origen, ACampos)
+  else
+    for i := 0 to High(FPagina.Detalles) do
+      if SameText(AVista.Name, 'tvDetalle' + IntToStr(i + 1)) then
+      begin
+        oDetalle := FPagina.Detalles[i];
+        oDetalle.Campos := '';
+        FRepo.ColumnasDetalleDiseno(oDetalle, ACampos);
+        Break;
+      end;
+end;
+
+procedure TConsultoriaTMS.EjecutarProyecto(Sender: TObject);
+var
+  oPagina: TPaginaExtension;
+begin
+  if FPagina.EsMantenimientoCompleto and not FProyecto.Motor.Running then
+  begin
+    RecogerCodigo;
+    oPagina := FPagina;
+    LeerListaDisenada(oPagina, FProyecto.Archivos);
+    AplicarUnidades(oPagina, FProyecto.Archivos);
+    PrevisualizarMantenimientoConsultoria(Owner, FVentanaEditor, oPagina);
+  end
+  else
+    FProyecto.IDE.RunProject;
 end;
 
 procedure TConsultoriaTMS.AyudaProgramacion(Sender: TObject);
@@ -1856,6 +1950,8 @@ function MontarFichaTMS(Contenedor: TWinControl; Repo: TRepositorioPaginas;
   out Ficha: TCustomForm; AMostrar: Boolean): TComponent;
 var
   Sesion: TConsultoriaTMS;
+  oPanelCampos: TComponent;
+  iAlto: Integer;
 begin
   Result := nil;
   Ficha := nil;
@@ -1884,12 +1980,31 @@ begin
         Ficha.Parent := Contenedor;
         Ficha.Align := alClient;
         if AMostrar then
-          Ficha.Show
+        begin
+          AjustarRotulosGenerados(Ficha, Ficha);
+          oPanelCampos := Ficha.FindComponent('pnlCampos');
+          if (oPanelCampos is TPanel) and
+             (TPanel(oPanelCampos).Parent = Ficha) then
+          begin
+            AjustarRotulosGenerados(Ficha, TPanel(oPanelCampos));
+            iAlto := AltoControlesFicha(TPanel(oPanelCampos));
+            if (TPanel(oPanelCampos).Align = alClient) and
+               (iAlto > TPanel(oPanelCampos).ClientHeight) then
+            begin
+              TPanel(oPanelCampos).Align := alTop;
+              TPanel(oPanelCampos).ClientHeight := iAlto;
+            end;
+          end;
+          // Cambiar BorderStyle a bsNone desactiva el scroll de la VCL.
+          TAccesoFichaConsultoria(Ficha).AutoScroll := True;
+          Ficha.Show;
+        end
         else
           Ficha.Hide;
         Result := Sesion;
       end;
     except
+      Ficha := nil;
       Sesion.Free;
       raise;
     end;

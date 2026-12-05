@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="ca">
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
@@ -9,6 +9,7 @@
 <p class="idiomas"><a href="es.htm">Español</a> · <strong>Català</strong> · <a href="en.htm">English</a> · <a href="zh.htm">简体中文</a></p>
 <h1>Ajuda de programació · ViraCash</h1>
 <ul class="temas">
+<li><a href="#pascal-tms">Apunts de Pascal Script (TMS)</a></li>
 <li><a href="#promociones">Promocions del TPV</a></li>
 <li><a href="#ejemplos">Exemples de promocions</a></li>
 <li><a href="#registro">Registre de la fitxa</a></li>
@@ -16,6 +17,60 @@
 <li><a href="#selectores">Selectors</a></li>
 <li><a href="#idiomas">Idiomes del projecte</a></li>
 </ul>
+<h2 id="pascal-tms">Apunts de Pascal Script (TMS)</h2>
+<p>Aquesta referència recull les construccions de Pascal Script més habituals per programar una pantalla de Consultoria. Els noms dels controls, les unitats i els objectes disponibles depenen del projecte.</p>
+<h3>On va cada part</h3>
+<p>La directiva <code>{$FORM ...}</code> enllaça una unitat amb el seu formulari. Conserveu la que genera el dissenyador. A sota hi van <code>uses</code>, les declaracions <code>const</code> i <code>var</code>, i les rutines. El bloc final <code>begin ... end.</code> conté el codi principal. Un gestor com <code>cxButton1Click</code> s’executa quan premeu el botó si l’heu assignat a l’esdeveniment <code>OnClick</code>.</p>
+<p><code>Inicio</code> és la unitat d’entrada de la finestra simple. Per afegir un botó amb codi en un manteniment complet, creeu-lo i configureu l’esdeveniment a <code>Ficha</code>. La unitat <code>AntesGuardar</code> serveix per validar un registre abans de desar-lo.</p>
+<h3>Preparar valors i missatges</h3>
+<p>Una variable declarada dins d’una rutina és local. Declareu-la al <code>var</code> de la unitat si l’heu de compartir entre rutines. Feu servir <code>const</code> per a un nom o valor fix. Distingiu <code>nil</code>, que indica que no hi ha cap objecte, de <code>Null</code>, que pot ser el valor d’un camp buit.</p>
+<p>Escriviu el text entre cometes simples i dupliqueu qualsevol cometa que formi part del text. Feu servir <code>//</code> per a un comentari d’una línia. Convertiu els nombres amb <code>IntToStr</code> o <code>FloatToStr</code> abans d’afegir-los a un missatge. Per llegir text podeu fer servir <code>Trim</code>, <code>Length</code>, <code>Copy</code> i <code>Pos</code>. En una cadena, la primera posició és <code>1</code>.</p>
+<h3>Funcions reutilitzables</h3>
+<p>Un <code>procedure</code> executa una acció. Una <code>function</code> retorna un valor a través de <code>Result</code>. Escriviu la declaració abans de la crida. Habitualment els paràmetres es passen per valor. Feu servir <code>var</code> si la rutina ha de modificar la variable de qui fa la crida.</p>
+<pre><code>function EtiquetaAlbaran(Numero: Integer; Serie: string): string;
+begin
+  Result := Serie + '-' + IntToStr(Numero);
+end;
+
+begin
+  ShowMessage(EtiquetaAlbaran(42, 'ALB'));
+end.</code></pre>
+<h3>Condicions i repeticions</h3>
+<p><code>:=</code> desa un valor i <code>=</code> compara. <code>&lt;&gt;</code> significa diferent. Poseu parèntesis quan combineu comparacions amb <code>and</code> o <code>or</code>. Agrupeu les instruccions d’una branca amb <code>begin ... end</code>. Si hi ha <code>else</code>, ometeu el punt i coma immediatament anterior.</p>
+<p>Feu servir <code>case</code> quan un valor determini la branca, <code>for</code> quan conegueu l’interval i <code>while</code> quan primer calgui comprovar una condició. <code>repeat ... until</code> executa el cos almenys una vegada.</p>
+<pre><code>if (Cantidad &gt; 0) and (Serie &lt;&gt; '') then
+  ShowMessage(Serie + ': ' + IntToStr(Cantidad))
+else
+  ShowMessage('Revisa la serie y la cantidad');</code></pre>
+<h3>Llistes, arrays i objectes</h3>
+<p>Amb <code>Classes</code>, trieu <code>TStringList</code> per a textos i <code>TList</code> per a objectes sense paràmetre de tipus. La sintaxi <code>TList&lt;Integer&gt;</code> dona un error a Consultoria. Per a un conjunt de valors de mida coneguda podeu declarar, per exemple, <code>array[0..2] of Integer</code>. El primer índex d’un array o d’una llista és <code>0</code>.</p>
+<p>Accediu a les propietats i als mètodes amb un punt, com a <code>Albaranes.Count</code> i <code>Albaranes.Add(...)</code>. Comproveu <code>Assigned</code> abans d’utilitzar una referència que podria estar buida. Si el codi crea una llista, allibereu-la amb <code>try ... finally</code>. El formulari gestiona els controls que ja li pertanyen.</p>
+<p>Incloeu <code>Classes</code> al <code>uses</code> de <code>Ficha</code> i assigneu aquest exemple a <code>OnClick</code>. Recorre els dos albarans, un per un.</p>
+<pre><code>procedure cxButton1Click(Sender: TObject);
+var
+  Albaranes: TStringList;
+  I: Integer;
+begin
+  Albaranes := TStringList.Create;
+  try
+    Albaranes.Add('ALB-001');
+    Albaranes.Add('ALB-002');
+    for I := 0 to Albaranes.Count - 1 do
+      ShowMessage(Albaranes.Strings[I]);
+  finally
+    Albaranes.Free;
+  end;
+end;</code></pre>
+<h3>Llegir i validar el registre de la fitxa</h3>
+<p>A <code>AntesGuardar</code>, feu servir <code>Registro.TieneCampo</code> per comprovar que el camp estigui disponible. Feu servir <code>Registro.Texto</code> per treballar amb una cadena o <code>Registro.Campo</code> per conservar el tipus original. Si la validació falla, assigneu a <code>Error</code> el missatge que hagi de veure l’usuari.</p>
+<pre><code>begin
+  if Registro.TieneCampo('motivo') then
+    if Trim(Registro.Texto('motivo')) = '' then
+      Error := 'Indica el motivo de la llamada.';
+end.</code></pre>
+<h3>Errors i depuració</h3>
+<p>Feu servir <code>try ... except</code> per respondre a un error previst, com una conversió no vàlida. El bloc <code>except</code> pot consultar <code>LastExceptionMessage</code>. Per alliberar recursos, feu servir <code>finally</code>, que també s’executa si falla una instrucció.</p>
+<p>Per comprovar un gestor, poseu un punt d’interrupció en una instrucció executable i activeu l’esdeveniment. Quan s’aturi, reviseu els valors a <strong>Expressions</strong>. Si el botó no fa res, comproveu a l’inspector que el seu <code>OnClick</code> apunta al procediment esperat.</p>
 <h2 id="promociones">Promocions del TPV</h2>
 <p>Projecte → Promocions → Programa una promoció del TPV…</p>
 <p>Creeu o seleccioneu una Funcionalitat sense origen. L’opció obre la unitat PromocionTPV.</p>
@@ -117,6 +172,18 @@ end.</code></pre>
 
 begin
   Consultoria.Mostrar(TLista.Create(Propietario));
+end.</code></pre>
+<h3>Mostrar el nom intern del formulari</h3>
+<p>A la unitat d’entrada <code>Inicio</code> d’una finestra simple, feu servir <code>ShowMessage(Formulario.Name)</code> per veure el nom del formulari abans d’obrir-lo. El valor correspon a la propietat <code>Name</code> de l’inspector. El manteniment complet munta la seva pròpia pantalla i omet <code>Inicio</code>.</p>
+<pre><code>uses Forms, Lista;
+
+var
+  Formulario: TLista;
+
+begin
+  Formulario := TLista.Create(Propietario);
+  ShowMessage(Formulario.Name);
+  Consultoria.Mostrar(Formulario);
 end.</code></pre>
 <h2 id="mantenimientos">Accions per obrir manteniments</h2>
 <p>A <strong>Fitxa → Disseny</strong>, afegeix una <code>TAccionIrMantenimiento</code> des de la paleta o el menú de <code>TActionList</code>. Al menú contextual de l’acció, tria <strong>Ves al manteniment</strong>.</p>

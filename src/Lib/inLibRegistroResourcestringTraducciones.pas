@@ -20404,6 +20404,24 @@ begin
       SErrorApellidosPersonaFisicaFacturae);
   ARegistrar(
     'inLibMsgFacturas.' +
+    'SErrorDatosEmisorPersonaFisicaFacturae',
+    'src/Lib/inLibMsgFacturas.pas',
+    @inLibMsgFacturas.
+      SErrorDatosEmisorPersonaFisicaFacturae);
+  ARegistrar(
+    'inLibMsgFacturas.' +
+    'STituloDatosEmisorFacturae',
+    'src/Lib/inLibMsgFacturas.pas',
+    @inLibMsgFacturas.
+      STituloDatosEmisorFacturae);
+  ARegistrar(
+    'inLibMsgFacturas.' +
+    'STextoPrimerApellidoEmisorFacturae',
+    'src/Lib/inLibMsgFacturas.pas',
+    @inLibMsgFacturas.
+      STextoPrimerApellidoEmisorFacturae);
+  ARegistrar(
+    'inLibMsgFacturas.' +
     'SErrorCodigoPagoFacturaeInvalido',
     'src/Lib/inLibMsgFacturas.pas',
     @inLibMsgFacturas.
@@ -34462,6 +34480,12 @@ begin
   ARegistrar('inLibMsgComun.SPreguntaCerrarPantallaConCambios',
     'src/Lib/inLibMsgComun.pas',
     @inLibMsgComun.SPreguntaCerrarPantallaConCambios);
+  ARegistrar('inLibMsgComun.SAvisoCerrarParaCambiarEmpresa',
+    'src/Lib/inLibMsgComun.pas',
+    @inLibMsgComun.SAvisoCerrarParaCambiarEmpresa);
+  ARegistrar('inLibMsgComun.SAvisoGuardarEnEmpresaConCodigo',
+    'src/Lib/inLibMsgComun.pas',
+    @inLibMsgComun.SAvisoGuardarEnEmpresaConCodigo);
   ARegistrar('inLibMsgCompras.SCaptionSesionVariosTiposVariacion',
     'src/Lib/inLibMsgCompras.pas',
     @inLibMsgCompras.SCaptionSesionVariosTiposVariacion);

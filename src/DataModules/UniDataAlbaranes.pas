@@ -320,7 +320,7 @@ begin
   AClientes.Connection := AConexion;
   ALineas.Connection := AConexion;
   AClientes.SQL.Text :=
-    'SELECT CODIGO_CLI_ALB FROM fza_albaranes ' +
+    'SELECT CODIGO_CLI_ALB, CODIGO_EMP_ALB FROM fza_albaranes ' +
     ' WHERE NUMERO_ALB = :pNUM AND SERIE_ALB = :pSER';
   ALineas.SQL.Text :=
     'SELECT LINEA_ALBLIN FROM fza_albaranes_lineas ' +
@@ -344,10 +344,10 @@ begin
   end;
 end;
 
-function ConsultarClienteAlbaran(
+function ConsultarClienteYEmpresaAlbaran(
   AConsulta: TUniQuery;
   const ANumero, ASerie: string;
-  out ACliente: string): Boolean;
+  out ACliente, AEmpresa: string): Boolean;
 begin
   AConsulta.Close;
   AConsulta.ParamByName('pNUM').AsString := ANumero;
@@ -355,7 +355,10 @@ begin
   AConsulta.Open;
   Result := not AConsulta.Eof;
   if Result then
+  begin
     ACliente := AConsulta.FieldByName('CODIGO_CLI_ALB').AsString;
+    AEmpresa := AConsulta.FieldByName('CODIGO_EMP_ALB').AsString;
+  end;
   AConsulta.Close;
 end;
 
@@ -1789,7 +1792,13 @@ procedure TdmAlbaranes.EjecutarCrearFacturaInicio(
 var
   oProc: TUniStoredProc;
   oParams: TParams;
+  sSerieDestino: string;
 begin
+  sSerieDestino := Trim(AOpciones.Serie);
+  if sSerieDestino = '' then
+    sSerieDestino := ASerieAlbaran;
+  ValidarSerieFacturaAlbaran(ConexionEscritura, ASerieAlbaran,
+    ANumeroAlbaran, sSerieDestino);
   oProc := unstrdprcCrearFacturaInicio;
   oProc.StoredProcName := 'PRC_ALB_CREAR_FACTURA_INICIO_OPCIONES';
   oParams := oProc.Params;
@@ -1805,7 +1814,7 @@ begin
   oParams.CreateParam(ftString, 'p_SERIE_FAC', ptOutput);
   oProc.ParamByName('p_NUMERO_ALB').AsString := ANumeroAlbaran;
   oProc.ParamByName('p_SERIE_ALB').AsString := ASerieAlbaran;
-  oProc.ParamByName('p_SERIE_FAC_NUEVA').AsString := AOpciones.Serie;
+  oProc.ParamByName('p_SERIE_FAC_NUEVA').AsString := sSerieDestino;
   oProc.ParamByName('p_NUMERO_MANUAL').AsString := AOpciones.Numero;
   if AOpciones.Fecha > 0 then
     oProc.ParamByName('p_FECHA').AsDate := AOpciones.Fecha
@@ -2022,7 +2031,7 @@ function TdmAlbaranes.FacturarAlbaranesLista(
   const AOpciones: TOpcionesDocumento): TArray<string>;
 var
   i: Integer;
-  sSer, sNum, sCliActual, sCliAlb: string;
+  sSer, sNum, sCliActual, sCliAlb, sEmpresaActual, sEmpresaAlb: string;
   sNumFac, sSerFac, sNumFacActual, sSerFacActual: string;
   rOpciones: TOpcionesDocumento;
   qCli, qLin: TUniQuery;
@@ -2053,17 +2062,19 @@ begin
             BloquearAlbaranPendienteFacturacion(ConexionEscritura, sSer, sNum);
 
         sCliActual := '';
+        sEmpresaActual := '';
         sNumFacActual := '';
         sSerFacActual := '';
         for i := 0 to aListaAlbaranes.Count - 1 do
         begin
           if DescomponerReferenciaAlbaran(
                aListaAlbaranes[i], sSer, sNum) and
-             ConsultarClienteAlbaran(qCli, sNum, sSer, sCliAlb) then
+             ConsultarClienteYEmpresaAlbaran(qCli, sNum, sSer,
+               sCliAlb, sEmpresaAlb) then
           begin
             if (not bAgruparPorCliente) or
                (sNumFacActual = '') or
-               (sCliAlb <> sCliActual) then
+               (sCliAlb <> sCliActual) or (sEmpresaAlb <> sEmpresaActual) then
             begin
               rOpciones := AOpciones;
               if Trim(rOpciones.FormaPago) = '' then
@@ -2074,6 +2085,7 @@ begin
               sNumFacActual := sNumFac;
               sSerFacActual := sSerFac;
               sCliActual := sCliAlb;
+              sEmpresaActual := sEmpresaAlb;
               Result := Result + [sSerFac + '/' + sNumFac];
             end
             else

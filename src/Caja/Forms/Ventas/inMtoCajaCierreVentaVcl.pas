@@ -182,6 +182,7 @@ type
     FCanje: TValePromocional;
     FCarnet: TDatosCarnetCaja;
     FVales: TArray<TValePromocional>;
+    FReglaDescuentoPromocion: string;
     FRespaldoPromocion: TRespaldoDatosVentaCaja;
     function AdmitePromocion: Boolean;
     procedure PedirVale(Sender: TObject);
@@ -345,6 +346,7 @@ var
 
 begin
   FCarnet := Default(TDatosCarnetCaja);
+  FReglaDescuentoPromocion := '';
   if AdmitePromocion then
   begin
     oLineas := TClientDataSet(FContexto.Lineas);
@@ -402,7 +404,7 @@ begin
     if FCodigoCanje = '' then
       aDescuentos := CalcularPromocionTpv(FContexto.Conexion, oLineas,
         FContexto.CodigoEmpresa, FContexto.CodigoAlmacen,
-        FContexto.LeerFecha(), FVales);
+        FContexto.LeerFecha(), FVales, FReglaDescuentoPromocion);
     if Length(aDescuentos) > 0 then
     begin
       FRespaldoPromocion.Capturar(TClientDataSet(FContexto.Cabecera), oLineas);
@@ -431,6 +433,9 @@ begin
       FPromocionAplicada := True;
       FCarnet.Ajustes := PrepararDevolucionCarnet(FContexto.Conexion, oLineas,
         sEmpresa, sSerie, sNumero);
+      AplicarAjustesPromocionDevolucion(oLineas,
+        CalcularAjustesPromocionDevolucion(FContexto.Conexion, oLineas,
+          sEmpresa, sSerie, sNumero));
     end;
   end;
 end;
@@ -501,6 +506,8 @@ begin
   FSolicitud := TCoordinadorCierreVentaCajaVcl.ConstruirSolicitud(
     FContexto, FFormulario);
   FSolicitud.Grabacion.DatosCobro.ValesPromocion := FVales;
+  FSolicitud.Grabacion.DatosCobro.ReglaDescuentoPromocion :=
+    FReglaDescuentoPromocion;
   FSolicitud.Grabacion.DatosCobro.CanjePromocion := FCanje;
   FSolicitud.Grabacion.DatosCobro.Carnet := FCarnet;
 end;

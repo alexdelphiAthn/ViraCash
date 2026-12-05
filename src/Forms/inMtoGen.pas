@@ -198,6 +198,7 @@ type
     FVentanaSeparada: TPresentacionVentanaSeparada;
     FCambiandoContenedor: Boolean;
     FConsultandoCierre: Boolean;
+    FEmpresaDestinoCierre: string;
     FRefrescandoDatos: Boolean;
     FCamposRestringidos: TArray<string>;
     FColumnasRestringidas: TArray<TcxGridColumn>;
@@ -295,6 +296,7 @@ type
     procedure DoClose(var Action: TCloseAction); override;
     procedure Activate; override;
     function ConfirmarCierreConCambios: Integer; virtual;
+    function EmpresaDocumentoPendiente: string; virtual;
     property ConexionTrabajo: TUniConnection read GetConexionTrabajo;
     function PermitirNavegacionTeclas: Boolean; virtual;
     function HandleCreateException: Boolean; override;
@@ -333,6 +335,8 @@ type
     tsFichBut:TcxTabSheet;
     EsInstanciaBusqueda: Boolean;
     function CloseQuery: Boolean; override;
+    function CloseQueryAlCambiarEmpresa(
+      const AEmpresaDestino: string): Boolean;
     procedure ConfigurarVentanaGestionada(
       const AConfiguracion: TConfiguracionVentanaGestionada);
     procedure CambiarContenedor(ACambiando: Boolean);
@@ -737,6 +741,20 @@ begin
   end;
 end;
 
+function TfrmMtoGen.CloseQueryAlCambiarEmpresa(
+  const AEmpresaDestino: string): Boolean;
+var
+  EmpresaAnterior: string;
+begin
+  EmpresaAnterior := FEmpresaDestinoCierre;
+  FEmpresaDestinoCierre := AEmpresaDestino;
+  try
+    Result := CloseQuery;
+  finally
+    FEmpresaDestinoCierre := EmpresaAnterior;
+  end;
+end;
+
 function TfrmMtoGen.ObtenerModeloMantenimiento: IModeloMantenimiento;
 begin
   if not Assigned(FModeloMantenimiento) then
@@ -819,10 +837,26 @@ begin
     CancelarGridsFormulario(Self);
 end;
 
-function TfrmMtoGen.ConfirmarCierreConCambios: Integer;
+function TfrmMtoGen.EmpresaDocumentoPendiente: string;
 begin
-  Result := MessageDlg_fza(
-    Format(SPreguntaCerrarPantallaConCambios, [Caption]),
+  Result := '';
+end;
+
+function TfrmMtoGen.ConfirmarCierreConCambios: Integer;
+var
+  Pregunta, Aviso, Empresa: string;
+begin
+  Pregunta := Format(SPreguntaCerrarPantallaConCambios, [Caption]);
+  if FEmpresaDestinoCierre <> '' then
+  begin
+    Aviso := Format(SAvisoCerrarParaCambiarEmpresa, [FEmpresaDestinoCierre]);
+    Empresa := EmpresaDocumentoPendiente;
+    if Empresa <> '' then
+      Aviso := Aviso + sLineBreak +
+        Format(SAvisoGuardarEnEmpresaConCodigo, [Empresa]);
+    Pregunta := Aviso + sLineBreak + sLineBreak + Pregunta;
+  end;
+  Result := MessageDlg_fza(Pregunta,
     mtConfirmation, [mbYes, mbNo, mbCancel], 0);
 end;
 
@@ -3104,11 +3138,23 @@ begin
 end;
 
 procedure TfrmMtoGen.btnCancelarClick(Sender: TObject);
+var
+  Modelo: IModeloMantenimiento;
+  Recargar: Boolean;
 begin
   inherited;
+  Recargar := (tdmDataModule is TdmBase) and
+    TdmBase(tdmDataModule).DocumentoActualDesactualizado and
+    (TdmBase(tdmDataModule).ObtenerTablaPrincipal = dsTablaG.DataSet);
   // El boton pertenece a esta ficha; no depender del formulario que el
   // anfitrion considere activo despues de un clic en la barra lateral.
   CancelarGridsFormulario(Self);
+  if Recargar then
+  begin
+    Modelo := ObtenerModeloMantenimiento;
+    Modelo.Cancelar;
+    Modelo.Refrescar;
+  end;
 end;
 
 procedure TfrmMtoGen.btnCancelarMouseDown(Sender: TObject;
