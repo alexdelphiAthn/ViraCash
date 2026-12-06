@@ -76,12 +76,18 @@ uses
 
 const
   WM_REINICIAR_RESTAURACION = WM_USER + 121;
+  WM_CERRAR_PRINCIPAL = WM_USER + 122;
   // Lado, en pixeles a 96 ppp, del icono de las pestanias del marco
   // principal (el menu usa 16).
   TAMANO_ICONO_PESTANA = 32;
 
 type
   TcxPageControlPropertiesAccess = class(TcxPageControlProperties);
+  TOrigenCierre = (
+    ocSinOrigen, ocMenuSalir, ocEscape, ocAltF4, ocCierreVentana,
+    ocMensajePrincipal, ocMensajeAplicacion, ocUbicacionInvalida,
+    ocReinicioRestauracion, ocActualizacion, ocInvocarLogin, ocErrorInicio);
+
   TfrmMtoPrincipal = class(
     TfrmBase,
     IProveedorParametrosEdicion,
@@ -350,6 +356,7 @@ type
     FResultadoUltimaCopia: TResultadoCopiaSeguridad;
     FReiniciando: Boolean;
     FCierreEnCurso: Boolean;
+    FOrigenCierre: TOrigenCierre;
     FFinSesionWindows: Boolean;
     FNivelModalCierrePendiente: Integer;
     FRelanzarLoginPendiente: Boolean;
@@ -436,13 +443,24 @@ type
     procedure RelanzarLoginSiPendiente;
     function PosponerCierrePorModal: Boolean;
     function PrepararCierreAplicacion: Boolean;
+    procedure RegistrarDiagnosticoCierre(const AMensaje: string;
+      AAviso: Boolean = False);
+    procedure CerrarConOrigen(AOrigen: TOrigenCierre);
+    procedure PublicarCierreConOrigen(AOrigen: TOrigenCierre);
+    procedure WMCerrarPrincipal(var AMensaje: TMessage);
+      message WM_CERRAR_PRINCIPAL;
+    procedure WMClose(var AMensaje: TWMClose); message WM_CLOSE;
+    procedure WMSysCommand(var AMensaje: TWMSysCommand);
+      message WM_SYSCOMMAND;
+    procedure WMQueryEndSession(var AMensaje: TWMQueryEndSession);
+      message WM_QUERYENDSESSION;
     // Fin de la sesión de Windows: llega a esta ventana y a la oculta de
     // TApplication, que sin el gancho haría Halt y esperaría a los hilos.
     procedure WMEndSession(
       var Message: TWMEndSession); message WM_ENDSESSION;
     function AtenderMensajeVentanaAplicacion(
       var AMensaje: TMessage): Boolean;
-    procedure TerminarPorFinSesionWindows;
+    procedure TerminarPorFinSesionWindows(AIndicadores: LPARAM);
     procedure SolicitarCancelarOperacionEnCurso;
     procedure ApplicationEvents1Idle(Sender: TObject; var Done: Boolean);
     procedure AjustarBarraEstado;
@@ -1603,7 +1621,7 @@ begin
       MessageDlg_fza(Format(SErrorUbicacionSesionInexistenteSalir,
         [sUsuario, Inexistente.Detalle]), mtError, [mbOK], 0);
       FSalidaForzada := True;
-      PostMessage(Handle, WM_CLOSE, 0, 0);
+      PublicarCierreConOrigen(ocUbicacionInvalida);
     end;
   end;
 end;
@@ -1834,7 +1852,7 @@ begin
     ShowMessage_fza(SInfoReinicioRestauracion);
     FReiniciando := True;
     FRelanzarLoginPendiente := True;
-    Close;
+    CerrarConOrigen(ocReinicioRestauracion);
   end;
 end;
 
@@ -1972,12 +1990,28 @@ begin
 end;
 
 procedure TfrmMtoPrincipal.FormClose(Sender: TObject; var Action: TCloseAction);
+const
+  TextoOrigen: array[TOrigenCierre] of string = (
+    'llamada a Close sin origen registrado',
+    'usuario, menú Archivo > Salir',
+    'usuario, tecla Escape en el menú principal',
+    'usuario, atajo Alt+F4',
+    'WM_SYSCOMMAND/SC_CLOSE (cierre de ventana)',
+    'WM_CLOSE recibido por la ventana principal',
+    'WM_CLOSE recibido por la ventana de aplicación',
+    'ubicación de sesión no válida al arrancar',
+    'reinicio para restaurar una copia de seguridad',
+    'reinicio para instalar una actualización',
+    'usuario, invocar login',
+    'error al mostrar la ventana principal');
 var
   GestorContexto: IGestorContextoSesion;
 begin
   // Sin desmarcar hasta que acabe el proceso: un segundo FormClose durante
   // las esperas de este liberaría la composición que aún se está usando.
   FCierreEnCurso := True;
+  RegistrarDiagnosticoCierre(
+    'Origen del cierre de ViraCash: ' + TextoOrigen[FOrigenCierre]);
   if FMarcaSesion <> '' then
   begin
     RemoveProp(Handle, PChar(FMarcaSesion));
@@ -2062,7 +2096,7 @@ begin
       // los servicios de sesion que todavia conserva el modal.
       FormularioModal.Close;
       FNivelModalCierrePendiente := Application.ModalLevel;
-      PostMessage(Handle, WM_CLOSE, 0, 0);
+      PublicarCierreConOrigen(FOrigenCierre);
     end;
   end;
 end;
@@ -2181,11 +2215,106 @@ begin
   end;
 end;
 
+procedure TfrmMtoPrincipal.RegistrarDiagnosticoCierre(
+  const AMensaje: string; AAviso: Boolean);
+begin
+  if Assigned(RegistroLog) then
+  try
+    if AAviso then
+      RegistroLog.RegistrarAviso(AMensaje)
+    else
+      RegistroLog.RegistrarInformacion(AMensaje);
+  except
+    on E: EInOutError do
+      OutputDebugString(PChar(AMensaje + '. Error al escribir el log: ' +
+        E.Message));
+  end;
+end;
+
+procedure TfrmMtoPrincipal.CerrarConOrigen(AOrigen: TOrigenCierre);
+var
+  OrigenAnterior: TOrigenCierre;
+begin
+  OrigenAnterior := FOrigenCierre;
+  FOrigenCierre := AOrigen;
+  try
+    Close;
+  finally
+    FOrigenCierre := OrigenAnterior;
+  end;
+end;
+
+procedure TfrmMtoPrincipal.PublicarCierreConOrigen(AOrigen: TOrigenCierre);
+begin
+  PostMessage(Handle, WM_CERRAR_PRINCIPAL, Ord(AOrigen), 0);
+end;
+
+procedure TfrmMtoPrincipal.WMCerrarPrincipal(var AMensaje: TMessage);
+begin
+  if AMensaje.WParam <= Ord(High(TOrigenCierre)) then
+    CerrarConOrigen(TOrigenCierre(AMensaje.WParam));
+  AMensaje.Result := 0;
+end;
+
+procedure TfrmMtoPrincipal.WMClose(var AMensaje: TWMClose);
+begin
+  if FOrigenCierre = ocSinOrigen then
+    CerrarConOrigen(ocMensajePrincipal)
+  else
+    inherited;
+end;
+
+procedure TfrmMtoPrincipal.WMSysCommand(var AMensaje: TWMSysCommand);
+var
+  OrigenAnterior: TOrigenCierre;
+begin
+  if (AMensaje.CmdType and $FFF0) = SC_CLOSE then
+  begin
+    OrigenAnterior := FOrigenCierre;
+    FOrigenCierre := ocCierreVentana;
+    try
+      inherited;
+    finally
+      FOrigenCierre := OrigenAnterior;
+    end;
+  end
+  else
+    inherited;
+end;
+
+function DetalleFinSesionWindows(AIndicadores: LPARAM): string;
+var
+  Indicadores: Cardinal;
+begin
+  Indicadores := Cardinal(AIndicadores);
+  Result := ' (indicadores 0x' + IntToHex(Indicadores, 8);
+  if (Indicadores and ENDSESSION_LOGOFF) <> 0 then
+    Result := Result + ', cerrar sesión de usuario';
+  if (Indicadores and ENDSESSION_CLOSEAPP) <> 0 then
+    Result := Result + ', Windows solicita cerrar la aplicación';
+  if (Indicadores and ENDSESSION_CRITICAL) <> 0 then
+    Result := Result + ', cierre crítico';
+  Result := Result + ')';
+end;
+
+procedure TfrmMtoPrincipal.WMQueryEndSession(
+  var AMensaje: TWMQueryEndSession);
+begin
+  RegistrarDiagnosticoCierre(
+    'WM_QUERYENDSESSION recibido por la ventana principal' +
+    DetalleFinSesionWindows(TMessage(AMensaje).LParam));
+  inherited;
+end;
+
 procedure TfrmMtoPrincipal.WMEndSession(var Message: TWMEndSession);
 begin
   // EndSession = False: otro programa vetó el fin de sesión y se sigue.
   if Message.EndSession then
-    TerminarPorFinSesionWindows;
+    TerminarPorFinSesionWindows(TMessage(Message).LParam)
+  else
+    RegistrarDiagnosticoCierre(
+      'WM_ENDSESSION cancelado por Windows' +
+      DetalleFinSesionWindows(TMessage(Message).LParam));
   Message.Result := 0;
 end;
 
@@ -2193,22 +2322,36 @@ function TfrmMtoPrincipal.AtenderMensajeVentanaAplicacion(
   var AMensaje: TMessage): Boolean;
 begin
   Result := False;
-  if (AMensaje.Msg = WM_ENDSESSION) and
-     TWMEndSession(AMensaje).EndSession then
-    TerminarPorFinSesionWindows;
+  case AMensaje.Msg of
+    WM_CLOSE:
+      if Application.MainForm = Self then
+      begin
+        CerrarConOrigen(ocMensajeAplicacion);
+        Result := True;
+      end;
+    WM_QUERYENDSESSION:
+      RegistrarDiagnosticoCierre(
+        'WM_QUERYENDSESSION recibido por la ventana de aplicación' +
+        DetalleFinSesionWindows(AMensaje.LParam));
+    WM_ENDSESSION:
+      if TWMEndSession(AMensaje).EndSession then
+        TerminarPorFinSesionWindows(AMensaje.LParam);
+  end;
 end;
 
-procedure TfrmMtoPrincipal.TerminarPorFinSesionWindows;
+procedure TfrmMtoPrincipal.TerminarPorFinSesionWindows(
+  AIndicadores: LPARAM);
 var
   GestorContexto: IGestorContextoSesion;
 begin
   if not FFinSesionWindows then
   begin
     FFinSesionWindows := True;
-    if Assigned(RegistroLog) then
-      RegistroLog.RegistrarAviso(
-        'Fin de la sesión de Windows: salida inmediata, se descartan ' +
-        'los cambios sin grabar');
+    RegistrarDiagnosticoCierre(
+      'Origen del cierre de ViraCash: WM_ENDSESSION confirmado' +
+      DetalleFinSesionWindows(AIndicadores) +
+      '. Fin de la sesión de Windows: salida inmediata, se descartan ' +
+      'los cambios sin grabar', True);
     if Supports(
       ContextoSesion,
       IGestorContextoSesion,
@@ -2217,8 +2360,7 @@ begin
       GestorContexto.MarcarCierreAplicacion;
     if Assigned(FComposicion) then
       FComposicion.RegistrarCierreFiscal;
-    if Assigned(RegistroLog) then
-      RegistroLog.RegistrarInformacion('Ventana principal Cerrada');
+    RegistrarDiagnosticoCierre('Ventana principal Cerrada');
     // Ni FormClose ni Halt: esperarían a las colas y a sus peticiones
     // HTTP, y Windows mostraría ViraCash como programa que impide cerrar
     // la sesión. Las transacciones abiertas las deshace el servidor al
@@ -2229,7 +2371,7 @@ end;
 
 procedure TfrmMtoPrincipal.mnArchivoSalirClick(Sender: TObject);
 begin
-  Self.Close;
+  CerrarConOrigen(ocMenuSalir);
 end;
 
 procedure TfrmMtoPrincipal.CreateWnd;
@@ -2249,7 +2391,7 @@ end;
 procedure TfrmMtoPrincipal.FormShow(Sender: TObject);
 begin
   if FException then
-    PostMessage(Handle, wm_Close, 0, 0);
+    PublicarCierreConOrigen(ocErrorInicio);
   if not FException then
   begin
     if not SameFileName(FRutaIniSesion, GetUserFolder +
@@ -2511,7 +2653,7 @@ begin
      (FormManager.FormActivo = AFormularioActivo) then
     AFormularioActivo.Close
   else
-    Self.Close;
+    CerrarConOrigen(ocAltF4);
 end;
 
 // Ctrl+F4 -> cerrar pestaña activa o ventana flotante
@@ -2551,7 +2693,7 @@ begin
   end
   else if pcPrincipal.PageCount = 0 then
   begin
-    PostMessage(Self.Handle, WM_CLOSE, 0, 0);
+    PublicarCierreConOrigen(ocEscape);
     Result := True;
   end
   else
@@ -2860,7 +3002,7 @@ begin
   else if Resultado.RequiereSalir then
   begin
     ShowMessage_fza(SAvisoSalirTrasActualizacion);
-    Close;
+    CerrarConOrigen(ocActualizacion);
   end;
 end;
 
@@ -3173,7 +3315,7 @@ begin
   // después de que FormCloseQuery haya aprobado el cierre.
   FReiniciando := True;
   FRelanzarLoginPendiente := True;
-  Close;
+  CerrarConOrigen(ocInvocarLogin);
 end;
 
 procedure TfrmMtoPrincipal.mnuParmetrosdeEntornoClick(Sender: TObject);
