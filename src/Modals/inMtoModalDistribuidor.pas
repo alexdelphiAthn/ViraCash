@@ -72,6 +72,7 @@ type
     procedure DoShow; override;
   private
     FUsuario      : string;
+    FEmpresa      : string;
     FIdAcPivot    : Integer;
     FPosiciones   : TArrPosConjunto;
     // Snapshot inicial (almacen, posicion) -> cantidad para detectar
@@ -84,6 +85,7 @@ type
     FCodigoKit    : string;
     FKitPorPos    : TDictionary<Integer, Double>;
     FRepositorio  : IRepositorioDistribuidor;
+    FGuardarConEdicion: TProc<TProc>;
     // Tabla/campos de celdas PARAMETRIZABLES (defaults de sesiones en
     // FormCreate). ConfigurarCeldas permite reutilizar el distribuidor
     // desde otros documentos (PEDCEL / ALBCEL / tabla de pruebas) sin
@@ -123,12 +125,14 @@ type
     // Confirmado se deriva de sFicha ('S' tras Aceptar, 'N' tras Cancelar)
     // que gestiona el ancestro TfrmModalAceptCancel.
     property Confirmado: Boolean read GetConfirmado;
+    property GuardarConEdicion: TProc<TProc> read FGuardarConEdicion
+      write FGuardarConEdicion;
     // ACodigoKit <> '' activa el modo kit: columna de acciones con botones
     // "Aplicar" / "Limpiar" por almacen y boton "Aplicar kit en todos los
     // almacenes". Lo persistido sigue siendo lo de siempre: al Aceptar se
     // compara el cuadrante contra el snapshot.
     procedure Preparar(AConn: TUniConnection;
-                       const AUsuario, ASerie, ANumero: string;
+                       const AUsuario, AEmpresa, ASerie, ANumero: string;
                        ALinea, AIdAcPivot: Integer;
                        const ACodigoPrvKit: string = '';
                        const ACodigoKit: string = '';
@@ -219,6 +223,7 @@ begin
     oFormulario.Preparar(
       AParametros.Conexion,
       AParametros.Usuario,
+      AParametros.Empresa,
       AParametros.Serie,
       AParametros.Numero,
       AParametros.Linea,
@@ -286,6 +291,7 @@ end;
 function TfrmModalDistribuidor.DocumentoPersistencia:
   TDocumentoDistribuidor;
 begin
+  Result.Empresa := FEmpresa;
   Result.Serie := SerieSes;
   Result.Numero := NumeroSes;
   Result.Linea := LineaSes;
@@ -332,7 +338,7 @@ begin
 end;
 
 procedure TfrmModalDistribuidor.Preparar(AConn: TUniConnection;
-                                          const AUsuario, ASerie,
+                                          const AUsuario, AEmpresa, ASerie,
                                                 ANumero: string;
                                           ALinea, AIdAcPivot: Integer;
                                           const ACodigoPrvKit: string;
@@ -346,6 +352,7 @@ begin
     FRepositorio,
     'distribución de tallas');
   FUsuario      := AUsuario;
+  FEmpresa      := AEmpresa;
   SerieSes      := ASerie;
   NumeroSes     := ANumero;
   LineaSes      := ALinea;
@@ -461,7 +468,7 @@ var
 begin
   cdsCuadr.DisableControls;
   try
-    aAlmacenes := FRepositorio.ListarAlmacenes;
+    aAlmacenes := FRepositorio.ListarAlmacenes(FEmpresa);
     for oAlmacen in aAlmacenes do
     begin
       cdsCuadr.Append;
@@ -722,11 +729,19 @@ begin
         end;
       end;
     end;
-    FRepositorio.GuardarCambios(
-      ConfiguracionPersistencia,
-      DocumentoPersistencia,
-      FUsuario,
-      oCambios.ToArray);
+    if oCambios.Count > 0 then
+    begin
+      if Assigned(FGuardarConEdicion) then
+        FGuardarConEdicion(
+          procedure
+          begin
+            FRepositorio.GuardarCambios(ConfiguracionPersistencia,
+              DocumentoPersistencia, FUsuario, oCambios.ToArray);
+          end)
+      else
+        FRepositorio.GuardarCambios(ConfiguracionPersistencia,
+          DocumentoPersistencia, FUsuario, oCambios.ToArray);
+    end;
   finally
     FreeAndNil(oCambios);
   end;

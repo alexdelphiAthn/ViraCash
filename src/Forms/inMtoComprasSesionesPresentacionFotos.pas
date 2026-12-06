@@ -16,7 +16,7 @@ unit inMtoComprasSesionesPresentacionFotos;
 interface
 
 uses
-  System.Classes,
+  System.Classes, System.SysUtils,
   Data.DB,
   Vcl.ActnList, Vcl.Dialogs, Vcl.ExtCtrls,
   cxButtons, cxGridCustomTableView, cxGridDBTableView, cxGroupBox, cxLabel,
@@ -60,6 +60,7 @@ type
     Parametros: IParametrosAplicacion;
     Fotos: TFotosArticulos;
     Usuario: string;
+    PuedeAsignar: TFunc<Boolean>;
     procedure Validar;
   end;
 
@@ -119,7 +120,6 @@ implementation
 
 uses
   inLibMensajesVcl,
-  System.SysUtils,
   Vcl.Controls, Vcl.Forms,
   Vcl.Imaging.pngimage,
   inLibFotosNube,
@@ -556,7 +556,9 @@ var
 begin
   Seleccion := ObtenerSeleccion(False);
   Estado := EvaluarSeleccionFotoSesion(Seleccion, True);
-  if Estado = esfsSinSesion then
+  if Assigned(FEntorno.PuedeAsignar) and not FEntorno.PuedeAsignar() then
+    PublicarMensaje(SErrorGrabarAltaSesionAntesContinuar)
+  else if Estado = esfsSinSesion then
     PublicarMensaje(SErrorSesionCompraNoActiva)
   else if Estado = esfsSinLinea then
     PublicarMensaje(SErrorLineaSesionAsignarFotoNoSeleccionada)

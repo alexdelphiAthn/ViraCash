@@ -94,6 +94,7 @@ type
     FormaPago: string;
   end;
   TParametrosMaterializacionSesion = record
+    RevisionSesion: string;
     ActualizarCabecera: Boolean;
     Cabecera: TCabeceraSesionActualizada;
     Usuario: string;

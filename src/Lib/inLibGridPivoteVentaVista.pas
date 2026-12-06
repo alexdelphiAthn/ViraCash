@@ -120,7 +120,8 @@ type
 // numeración según documento: 4 dígitos ('0010'), 3 ('010') y entero.
 function MarcarPendientesFilaPivote(ADs: TDataSet;
   const ACampos: TCamposRecepcionFilaPivote;
-  const ALineas: TArray<string>): Integer;
+  const ALineas: TArray<string>;
+  const AGuardarCantidad: TProc<TDataSet, Double>): Integer;
 
 function LocalizarLineaRealPivote(ADs: TDataSet;
                                   const ACampoLinea: string;
@@ -134,7 +135,8 @@ uses
 
 function MarcarPendientesFilaPivote(ADs: TDataSet;
   const ACampos: TCamposRecepcionFilaPivote;
-  const ALineas: TArray<string>): Integer;
+  const ALineas: TArray<string>;
+  const AGuardarCantidad: TProc<TDataSet, Double>): Integer;
 var
   sLineaFoco, sLinea: string;
   rPendiente: Double;
@@ -156,13 +158,18 @@ begin
           rPendiente := PendienteBasePivoteVenta(
             ADs.FieldByName(ACampos.Pedida).AsFloat,
             ADs.FieldByName(ACampos.Recibida).AsFloat);
-          ADs.Edit;
-          try
-            ADs.FieldByName(ACampos.ARecibir).AsFloat := rPendiente;
-            ADs.Post;
-          except
-            ADs.Cancel;
-            raise;
+          if Assigned(AGuardarCantidad) then
+            AGuardarCantidad(ADs, rPendiente)
+          else
+          begin
+            ADs.Edit;
+            try
+              ADs.FieldByName(ACampos.ARecibir).AsFloat := rPendiente;
+              ADs.Post;
+            except
+              ADs.Cancel;
+              raise;
+            end;
           end;
           if rPendiente > 0 then
             Inc(Result);

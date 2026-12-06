@@ -132,6 +132,11 @@ begin
     if not Result then
       AMensaje := SErrorAlbaranCompraNoActivo;
   end;
+  if Result then
+    Result := ValidarAlmacenesRecepcion(FConexion, FSeriePedido,
+      FNumeroPedido, FAlmacen, drcPedido, AMensaje) and
+      ValidarAlmacenesRecepcion(FConexion, FSerieAlbaran, FNumeroAlbaran,
+        FAlmacen, drcAlbaran, AMensaje);
 end;
 
 function TEscrituraIncorporacionAlbaranCompra.ValidarDestino(

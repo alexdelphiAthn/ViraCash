@@ -59,7 +59,7 @@ type
     DefinirVariacionLinea: TProc<string>;
     ReiniciarCantidadesLinea: TProc<Integer>;
     RefrescarTotalesSesion: TProc;
-    RepositorioDistribuidor: IRepositorioDistribuidor;
+    ObtenerRepositorioDistribuidor: TFunc<IRepositorioDistribuidor>;
     // Opcional: catalogo de sistemas (ID_AC, NOMBRE_AC, PRIMERA, ULTIMA)
     // sin abrir, propiedad del coordinador. Sin asignar se consulta la
     // BBDD con Conexion.
@@ -1067,12 +1067,26 @@ begin
       FLineas.Post;
     Modal := TfrmModalDistribuidor.Create(
       Application,
-      FEntorno.RepositorioDistribuidor);
+      FEntorno.ObtenerRepositorioDistribuidor());
     // Evitamos el caFree heredado para poder liberar a mano sin riesgo
     // de doble liberacion.
     Modal.OnClose := nil;
+    Modal.GuardarConEdicion :=
+      procedure(AGuardar: TProc)
+      begin
+        FLineas.Edit;
+        try
+          AGuardar();
+          FLineas.Post;
+        except
+          if FLineas.State = dsEdit then
+            FLineas.Cancel;
+          raise;
+        end;
+      end;
     try
       Modal.Preparar(FEntorno.Conexion, FEntorno.Usuario,
+        FCabecera.FieldByName('CODIGO_EMP_SES').AsString,
         FCabecera.FieldByName('SERIE_SES').AsString,
         FCabecera.FieldByName('NUMERO_SES').AsString,
         iLinea, iConjunto,
@@ -1090,8 +1104,6 @@ begin
         // ORDEN CRITICO: el Refresh resetea el DataController y borra
         // los Values[] no-bound, asi que la recarga de cantidades va
         // DESPUES del Refresh.
-        if Assigned(FGestor) then
-          FGestor.RefrescarTotalesLineaActual;
         FLineas.Refresh;
         if Assigned(FGestor) then
         begin

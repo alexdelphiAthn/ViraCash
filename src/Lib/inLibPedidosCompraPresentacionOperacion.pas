@@ -33,7 +33,6 @@ type
     FCreacion: ICreacionAlbaranPedidoCompra;
     FIncorporacion: IIncorporacionAlbaranPedidoCompra;
     FUnidadTrabajo: IUnidadTrabajoRecepcionPedidoCompra;
-    FLimpiarCantidades: TProc<TParametrosRecepcionPedidoCompra>;
     function EjecutarCreacion(
       const AParametros: TParametrosRecepcionPedidoCompra;
       out AResultado: TResultadoRecepcionPedidoCompra): Boolean;
@@ -45,9 +44,7 @@ type
     constructor Create(
       const ACreacion: ICreacionAlbaranPedidoCompra;
       const AIncorporacion: IIncorporacionAlbaranPedidoCompra;
-      const AUnidadTrabajo: IUnidadTrabajoRecepcionPedidoCompra;
-      const ALimpiarCantidades:
-        TProc<TParametrosRecepcionPedidoCompra> = nil);
+      const AUnidadTrabajo: IUnidadTrabajoRecepcionPedidoCompra);
     function EjecutarRecepcionPedidoCompra(
       const AParametros: TParametrosRecepcionPedidoCompra;
       out AResultado: TResultadoRecepcionPedidoCompra): Boolean;
@@ -56,9 +53,7 @@ type
 function CrearOperacionRecepcionPedidoCompra(
   const ACreacion: ICreacionAlbaranPedidoCompra;
   const AIncorporacion: IIncorporacionAlbaranPedidoCompra;
-  const AUnidadTrabajo: IUnidadTrabajoRecepcionPedidoCompra;
-  const ALimpiarCantidades:
-    TProc<TParametrosRecepcionPedidoCompra> = nil):
+  const AUnidadTrabajo: IUnidadTrabajoRecepcionPedidoCompra):
   IRecepcionPedidoCompra;
 
 implementation
@@ -66,8 +61,7 @@ implementation
 constructor TOperacionRecepcionPedidoCompra.Create(
   const ACreacion: ICreacionAlbaranPedidoCompra;
   const AIncorporacion: IIncorporacionAlbaranPedidoCompra;
-  const AUnidadTrabajo: IUnidadTrabajoRecepcionPedidoCompra;
-  const ALimpiarCantidades: TProc<TParametrosRecepcionPedidoCompra>);
+  const AUnidadTrabajo: IUnidadTrabajoRecepcionPedidoCompra);
 begin
   inherited Create;
   if ACreacion = nil then
@@ -79,7 +73,6 @@ begin
   FCreacion := ACreacion;
   FIncorporacion := AIncorporacion;
   FUnidadTrabajo := AUnidadTrabajo;
-  FLimpiarCantidades := ALimpiarCantidades;
 end;
 
 function TOperacionRecepcionPedidoCompra.EjecutarCreacion(
@@ -156,8 +149,6 @@ begin
       Result := EjecutarIncorporacion(AParametros, AResultado)
     else
       Result := EjecutarCreacion(AParametros, AResultado);
-    if Result and Assigned(FLimpiarCantidades) then
-      FLimpiarCantidades(AParametros);
     FinalizarTransaccion(EsTransaccionPropia, Result);
   except
     if EsTransaccionPropia and FUnidadTrabajo.EstaActiva then
@@ -169,12 +160,11 @@ end;
 function CrearOperacionRecepcionPedidoCompra(
   const ACreacion: ICreacionAlbaranPedidoCompra;
   const AIncorporacion: IIncorporacionAlbaranPedidoCompra;
-  const AUnidadTrabajo: IUnidadTrabajoRecepcionPedidoCompra;
-  const ALimpiarCantidades: TProc<TParametrosRecepcionPedidoCompra>):
+  const AUnidadTrabajo: IUnidadTrabajoRecepcionPedidoCompra):
   IRecepcionPedidoCompra;
 begin
   Result := TOperacionRecepcionPedidoCompra.Create(
-    ACreacion, AIncorporacion, AUnidadTrabajo, ALimpiarCantidades);
+    ACreacion, AIncorporacion, AUnidadTrabajo);
 end;
 
 end.

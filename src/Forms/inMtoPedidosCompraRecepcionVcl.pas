@@ -60,8 +60,11 @@ type
     procedure RecibirTodo(AUsarCampoCantidades: Boolean);
     procedure LimitarVertical(
       Sender: TObject; AUsarCampoCantidades: Boolean);
-    procedure LimitarCampo(
-      Sender: TObject; AUsarCampoCantidades: Boolean);
+    procedure DescartarPreparacion;
+    procedure PublicarCampo(AColumna: TcxGridDBColumn);
+    procedure ValidarCampo(var AValor: Variant);
+    function CantidadLocal(ALineas: TDataSet): Double;
+    procedure MarcarCantidad(ALineas: TDataSet; ACantidad: Double);
     procedure CrearAlbaran(AUsarCampoCantidades: Boolean);
   end;
 
@@ -86,7 +89,8 @@ uses
   inLibTrazabilidad, inLibLotesPersistenciaIntf, inLibLotesVisualIntf,
   inLibPedidosCompraRecepcionLotes, inLibArticuloLotesVcl,
   inLibMsgTrazabilidad, UniDataLotesRepositorio,
-  UniDataPedidosCompraRecepcionLotes, inMtoModalSeleccionLote,
+  UniDataPedidosCompraRecepcionLotes, UniDataPedidosCompraAlbaranComun,
+  inMtoModalSeleccionLote,
   inMtoModalDocsCreados,
   inMtoModalSelAlmacenPedido;
 
@@ -175,6 +179,7 @@ type
     TInterfacedObject, IRecepcionPedidoCompraVcl)
   private
     FCantidades: ISeleccionCantidadesRecepcionPedidoCompra;
+    FPreparacion: TCantidadesRecepcionPedidoCompra;
     FControlador: IControladorRecepcionPedidoCompraVcl;
     FPivote: TGridPivoteCompra;
     FTotalAAlbaranar: TcxCurrencyEdit;
@@ -193,8 +198,11 @@ type
     procedure RecibirTodo(AUsarCampoCantidades: Boolean);
     procedure LimitarVertical(
       Sender: TObject; AUsarCampoCantidades: Boolean);
-    procedure LimitarCampo(
-      Sender: TObject; AUsarCampoCantidades: Boolean);
+    procedure DescartarPreparacion;
+    procedure PublicarCampo(AColumna: TcxGridDBColumn);
+    procedure ValidarCampo(var AValor: Variant);
+    function CantidadLocal(ALineas: TDataSet): Double;
+    procedure MarcarCantidad(ALineas: TDataSet; ACantidad: Double);
     procedure CrearAlbaran(AUsarCampoCantidades: Boolean);
   end;
 
@@ -222,13 +230,20 @@ function TVisualizacionRecepcionPedidoCompraVcl.Solicitar(
   const AEntrada: TEntradaPresentacionRecepcionPedidoCompra;
   out ASolicitud: TSolicitudPresentacionRecepcionPedidoCompra): Boolean;
 var
-  sFormaPago: string;
+  sFormaPago, Mensaje: string;
 begin
-  sFormaPago := '';
-  if Assigned(FCabecera.FindField('FORMA_PAGO_PEDC')) then
-    sFormaPago := FCabecera.FieldByName('FORMA_PAGO_PEDC').AsString;
-  Result := TfrmModalSelAlmacenPedido.Solicitar(Application, AEntrada,
-    sFormaPago, ASolicitud) and (Trim(ASolicitud.CodigoAlmacen) <> '');
+  Result := ValidarAlmacenesRecepcion(FConexion, AEntrada.SeriePedido,
+    AEntrada.NumeroPedido, '', drcPedido, Mensaje);
+  if Result then
+  begin
+    sFormaPago := '';
+    if Assigned(FCabecera.FindField('FORMA_PAGO_PEDC')) then
+      sFormaPago := FCabecera.FieldByName('FORMA_PAGO_PEDC').AsString;
+    Result := TfrmModalSelAlmacenPedido.Solicitar(Application, AEntrada,
+      sFormaPago, ASolicitud) and (Trim(ASolicitud.CodigoAlmacen) <> '');
+  end
+  else
+    MostrarAviso(Mensaje);
   if Result and (not ASolicitud.Incorporar) then
     PrepararNumeracionDocumento(FConexion, dnAlbaranCompra,
       AEntrada.CodigoEmpresa, ASolicitud.SerieAlbaran, AEntrada.Usuario,
@@ -436,8 +451,7 @@ function TControladorRecepcionPedidoCompraVcl.CrearEntrada(
 begin
   if FCabecera.State in dsEditModes then
     FCabecera.Post;
-  if FLineas.State in dsEditModes then
-    FLineas.Post;
+  FLineas.CheckBrowseMode;
   Result := Default(TEntradaPresentacionRecepcionPedidoCompra);
   Result.SeriePedido := FCabecera.FieldByName('SERIE_PEDC').AsString;
   Result.NumeroPedido := FCabecera.FieldByName('NUMERO_PEDC').AsString;
@@ -493,7 +507,8 @@ begin
   ConfigCantidades.Vista := AConfig.Vista;
   ConfigCantidades.ColumnaVertical := AConfig.ColumnaVertical;
   ConfigCantidades.Pivote := AConfig.Pivote;
-  FCantidades := TCantidadesRecepcionPedidoCompra.Create(ConfigCantidades);
+  FPreparacion := TCantidadesRecepcionPedidoCompra.Create(ConfigCantidades);
+  FCantidades := FPreparacion;
   ConfigControlador :=
     Default(TConfigControladorRecepcionPedidoCompraVcl);
   ConfigControlador.Conexion := AConfig.Conexion;
@@ -610,12 +625,31 @@ begin
   ActualizarTotal(AUsarCampoCantidades);
 end;
 
-procedure TRecepcionPedidoCompraVcl.LimitarCampo(
-  Sender: TObject; AUsarCampoCantidades: Boolean);
+procedure TRecepcionPedidoCompraVcl.DescartarPreparacion;
 begin
-  if Assigned(FCantidades) then
-    FCantidades.LimitarCampo(Sender);
-  ActualizarTotal(AUsarCampoCantidades);
+  FPreparacion.DescartarPreparacion;
+end;
+
+procedure TRecepcionPedidoCompraVcl.PublicarCampo(AColumna: TcxGridDBColumn);
+begin
+  FPreparacion.PublicarCampo(AColumna);
+end;
+
+procedure TRecepcionPedidoCompraVcl.ValidarCampo(var AValor: Variant);
+begin
+  FPreparacion.ValidarCampo(AValor);
+  ActualizarTotal(True);
+end;
+
+function TRecepcionPedidoCompraVcl.CantidadLocal(ALineas: TDataSet): Double;
+begin
+  Result := FPreparacion.CantidadLocal(ALineas);
+end;
+
+procedure TRecepcionPedidoCompraVcl.MarcarCantidad(ALineas: TDataSet;
+  ACantidad: Double);
+begin
+  FPreparacion.MarcarCantidad(ALineas, ACantidad);
 end;
 
 procedure TRecepcionPedidoCompraVcl.CrearAlbaran(

@@ -23,6 +23,7 @@ type
   TParametrosDistribuidorTallas = record
     Conexion: TUniConnection;
     Usuario: string;
+    Empresa: string;
     TablaCeldas: string;
     CampoSerie: string;
     CampoNumero: string;

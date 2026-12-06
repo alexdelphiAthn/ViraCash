@@ -70,7 +70,7 @@ uses
   inMtoModalIncidencias,
   inMtoModalPreciosTarifaSesion,
   inLibComprasSesionesPreciosTalla,
-  UniDataComprasSesionesTarifas,
+  UniDataComprasSesionesTarifas, UniDataComprasSesionesEstado,
   inLibMsgOpcionesDocumento,
   System.UITypes,
   System.Variants;
@@ -84,6 +84,33 @@ resourcestring
 // El entorno viaja POR VALOR a proposito: los metodos anonimos capturan
 // el parametro y una copia propia evita depender del ciclo de vida del
 // registro del llamador.
+function TieneEdicionMaterializacion(ADatos: TDataSet): Boolean;
+begin
+  Result := (ADatos.State in dsEditModes) or
+    ((ADatos is TUniQuery) and TUniQuery(ADatos).UpdatesPending);
+end;
+
+procedure RefrescarFichaMaterializacion(
+  const AEntorno: TEntornoMaterializacionCompraSesion);
+begin
+  if not TieneEdicionMaterializacion(AEntorno.Cabecera) and
+     not TieneEdicionMaterializacion(AEntorno.Lineas) and
+     not TieneEdicionMaterializacion(AEntorno.Celdas) then
+  begin
+    AEntorno.Cabecera.Refresh;
+    if AEntorno.Lineas.Active then
+      AEntorno.Lineas.Refresh;
+    if AEntorno.Celdas.Active then
+      AEntorno.Celdas.Refresh;
+    if AEntorno.Documentos.Active then
+      AEntorno.Documentos.Refresh
+    else
+      AEntorno.Documentos.Open;
+    if Assigned(AEntorno.RefrescarFotos) then
+      AEntorno.RefrescarFotos();
+  end;
+end;
+
 procedure ComponerLecturas(
   AEntorno: TEntornoMaterializacionCompraSesion;
   var ACallbacks: TCallbacksMaterializacionCompraSesion);
@@ -91,7 +118,10 @@ begin
   ACallbacks.LeerEstado :=
     function: TEstadoSesionCreacion
     begin
-      Result := LeerEstadoSesionCreacion(AEntorno.Cabecera);
+      Result := LeerEstadoActualMaterializacionSesion(AEntorno.Conexion,
+        AEntorno.Cabecera, False);
+      if EvaluarBloqueoCreacionSesion(Result) = mbcYaMaterializada then
+        RefrescarFichaMaterializacion(AEntorno);
     end;
   ACallbacks.GuardarEdicion :=
     procedure
@@ -245,13 +275,7 @@ begin
   ACallbacks.Refrescar :=
     procedure
     begin
-      AEntorno.Cabecera.Refresh;
-      if AEntorno.Documentos.Active then
-        AEntorno.Documentos.Refresh
-      else
-        AEntorno.Documentos.Open;
-      if Assigned(AEntorno.RefrescarFotos) then
-        AEntorno.RefrescarFotos();
+      RefrescarFichaMaterializacion(AEntorno);
     end;
 end;
 
@@ -312,7 +336,11 @@ begin
       const AEstado: TEstadoSesionCreacion;
       const ADefectos: TDefectosDialogoCreacion;
       out AAjustes: TAjustesCreacionElegidos): Boolean
+    var
+      Revision: string;
     begin
+      Revision := LeerRevisionMaterializacionSesion(AEntorno.Conexion,
+        AEstado.Serie, AEstado.Numero);
       Result := TfrmModalCrearAlbaranSesion.Solicitar(
         AEntorno.Propietario,
         AEntorno.FuenteAlmacenes,
@@ -321,6 +349,8 @@ begin
         AEstado,
         ADefectos,
         AAjustes);
+      if Result then
+        AAjustes.RevisionSesion := Revision;
     end;
   ACallbacks.MostrarResultado :=
     procedure(const AResultado: TResultadoMaterializacionSesion)

@@ -14,12 +14,17 @@
 unit UniDataComprasSesionesEstado;
 interface
 uses
-  Uni,
+  Data.DB, Uni,
+  inLibComprasSesionesCreacion,
   inLibComprasSesionesIntf,
   inLibComprasSesionesLecturasIntf,
   inLibComprasSesionesMaterializacionIntf,
   UniDataComprasSesiones;
 
+function LeerEstadoActualMaterializacionSesion(AConexion: TUniConnection;
+  ACabecera: TDataSet; ARefrescarCabecera: Boolean): TEstadoSesionCreacion;
+function LeerRevisionMaterializacionSesion(AConexion: TUniConnection;
+  const ASerie, ANumero: string): string;
 procedure PrepararCabeceraMaterializacion(ADM: TdmComprasSesiones;
   AConexion: TUniConnection;
   const AParametros: TParametrosMaterializacionSesion);
@@ -51,18 +56,143 @@ procedure PersistirErrorMaterializacion(
 
 implementation
 uses
-  System.SysUtils,
-  Data.DB, DBAccess,
+  System.SysUtils, System.Classes, System.Hash,
+  DBAccess, inLibErroresBBDD,
   inLibMsgCompras, inLibComprasSesionesCreacionDataSet,
-  UniDataValoresAutomaticosRepositorio,
+  UniDataValoresAutomaticosRepositorio, UniDataAlmacenesEmpresaRepositorio,
   UniDataComprasSesionesOperaciones;
+
+function LeerRevisionMaterializacionSesion(AConexion: TUniConnection;
+  const ASerie, ANumero: string): string;
+var
+  Consulta: TUniQuery;
+  Filas: TStringList;
+  Huella, Registro: TStringBuilder;
+
+  procedure IncluirTabla(const ATabla, ASufijo: string;
+    AOmitirAuditoriaModif: Boolean = False);
+  var
+    Campo: TField;
+    Valor: string;
+  begin
+    Consulta.Close;
+    Consulta.SQL.Text := Format(
+      'SELECT * FROM %s WHERE SERIE_SES%s = :s AND NUMERO_SES%s = :n',
+      [ATabla, ASufijo, ASufijo]);
+    Consulta.ParamByName('s').AsString := ASerie;
+    Consulta.ParamByName('n').AsString := ANumero;
+    Consulta.Open;
+    Filas.Clear;
+    while not Consulta.Eof do
+    begin
+      Registro.Clear;
+      for Campo in Consulta.Fields do
+        if not (AOmitirAuditoriaModif and
+          (SameText(Campo.FieldName, 'INSTANTE_MODIF') or
+           SameText(Campo.FieldName, 'USUARIO_MODIF'))) then
+        begin
+          if Campo.IsNull then
+            Registro.Append('-;')
+          else
+          begin
+            Valor := Campo.AsString;
+            Registro.Append(Length(Valor)).Append(':').Append(Valor);
+          end;
+        end;
+      Filas.Add(THashSHA2.GetHashString(Registro.ToString));
+      Consulta.Next;
+    end;
+    Huella.AppendLine(ATabla).Append(Filas.Text);
+  end;
+
+begin
+  Consulta := TUniQuery.Create(nil);
+  Filas := TStringList.Create;
+  Huella := TStringBuilder.Create;
+  Registro := TStringBuilder.Create;
+  try
+    Consulta.Connection := AConexion;
+    Filas.Sorted := True;
+    Filas.Duplicates := dupAccept;
+    IncluirTabla('fza_compras_sesiones', '', True);
+    IncluirTabla('fza_compras_sesiones_props', '_SESPROP');
+    IncluirTabla('fza_compras_sesiones_lineas', '_SESLIN');
+    IncluirTabla('fza_compras_sesiones_celdas', '_SESCEL');
+    IncluirTabla('fza_compras_sesiones_lineas_filas', '_SESFIL');
+    IncluirTabla('fza_compras_sesiones_lineas_filas_atr', '_SESFILAT');
+    IncluirTabla('fza_compras_sesiones_lineas_props', '_SESLPROP');
+    IncluirTabla('fza_compras_sesiones_lineas_skus_precios', '_SESLINSKU');
+    IncluirTabla('fza_compras_sesiones_codigos_barras', '_SESCB');
+    Result := THashSHA2.GetHashString(Huella.ToString);
+  finally
+    Registro.Free;
+    Huella.Free;
+    Filas.Free;
+    Consulta.Free;
+  end;
+end;
+
+function ConsultarEstadoMaterializacionSesion(AConexion: TUniConnection;
+  const ASerie, ANumero: string; ABloquear: Boolean;
+  out AEstado: string): Boolean;
+var
+  Consulta: TUniQuery;
+begin
+  AEstado := '';
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := AConexion;
+    Consulta.SQL.Text :=
+      'SELECT ESTADO_SES, INSTANTE_MATERIALIZA_SES, ' +
+      'NUMERO_PEDC_SES, NUMERO_ALBC_SES ' +
+      'FROM fza_compras_sesiones ' +
+      'WHERE SERIE_SES = :s AND NUMERO_SES = :n';
+    if ABloquear then
+      Consulta.SQL.Add('FOR UPDATE');
+    Consulta.ParamByName('s').AsString := ASerie;
+    Consulta.ParamByName('n').AsString := ANumero;
+    Consulta.Open;
+    Result := not Consulta.IsEmpty;
+    if Result then
+    begin
+      AEstado := Trim(Consulta.Fields[0].AsString);
+      if not Consulta.Fields[1].IsNull or
+         (Trim(Consulta.Fields[2].AsString) <> '') or
+         (Trim(Consulta.Fields[3].AsString) <> '') then
+        AEstado := 'CERRADA';
+    end;
+  finally
+    Consulta.Free;
+  end;
+end;
+
+function LeerEstadoActualMaterializacionSesion(AConexion: TUniConnection;
+  ACabecera: TDataSet; ARefrescarCabecera: Boolean): TEstadoSesionCreacion;
+var
+  Existe: Boolean;
+  Estado: string;
+begin
+  Result := LeerEstadoSesionCreacion(ACabecera);
+  if Result.HayCabecera and (ACabecera.State <> dsInsert) then
+  begin
+    Existe := ConsultarEstadoMaterializacionSesion(AConexion, Result.Serie,
+      Result.Numero, False, Estado);
+    if Existe and ARefrescarCabecera and (ACabecera.State = dsBrowse) and
+       not SameText(Result.Estado, Estado) then
+    begin
+      ACabecera.Refresh;
+      Result := LeerEstadoSesionCreacion(ACabecera);
+    end;
+    Result.HayCabecera := Existe;
+    Result.Estado := Estado;
+  end;
+end;
 
 procedure PrepararCabeceraMaterializacion(ADM: TdmComprasSesiones;
   AConexion: TUniConnection;
   const AParametros: TParametrosMaterializacionSesion);
 var
-  Consulta: TUniQuery;
-  Serie, Numero: string;
+  Serie, Numero, Estado: string;
 begin
   if not AConexion.InTransaction or
      (ADM.unqryTablaG.Connection <> AConexion) then
@@ -71,31 +201,28 @@ begin
     raise Exception.Create(SErrorSesionCompraNoActiva);
   Serie := ADM.unqryTablaG.FieldByName('SERIE_SES').AsString;
   Numero := ADM.unqryTablaG.FieldByName('NUMERO_SES').AsString;
-  Consulta := TUniQuery.Create(nil);
-  try
-    Consulta.Connection := AConexion;
-    Consulta.SQL.Text :=
-      'SELECT ESTADO_SES, INSTANTE_MATERIALIZA_SES, ' +
-      'NUMERO_PEDC_SES, NUMERO_ALBC_SES ' +
-      'FROM fza_compras_sesiones ' +
-      'WHERE SERIE_SES = :s AND NUMERO_SES = :n FOR UPDATE';
-    Consulta.ParamByName('s').AsString := Serie;
-    Consulta.ParamByName('n').AsString := Numero;
-    Consulta.Open;
-    if Consulta.IsEmpty then
-      raise Exception.Create(SErrorSesionCompraNoActiva);
-    if SameText(Consulta.Fields[0].AsString, 'CERRADA') or
-       not Consulta.Fields[1].IsNull or
-       (Trim(Consulta.Fields[2].AsString) <> '') or
-       (Trim(Consulta.Fields[3].AsString) <> '') then
-      raise ESesionCompraYaMaterializada.Create(SErrorSesionYaMaterializada);
-  finally
-    Consulta.Free;
-  end;
+  if not ConsultarEstadoMaterializacionSesion(AConexion, Serie, Numero, True,
+    Estado) then
+    raise Exception.Create(SErrorSesionCompraNoActiva);
+  if SameText(Estado, 'CERRADA') then
+    raise ESesionCompraYaMaterializada.Create(SErrorSesionYaMaterializada);
   // El bloqueo se mantiene hasta terminar los artículos y documentos.
-  // El Post de cabecera debe partir de los datos vigentes, sin la copia
-  // que pudiera quedar del tiempo que los diálogos estuvieron abiertos.
+  try
+    ADM.ComprobarCambiosConcurrentes;
+  except
+    on E: EValidacionBBDD do
+      if ADM.DocumentoActualDesactualizado then
+        raise ESesionCompraModificada.Create(
+          SErrorSesionModificadaAntesDeMaterializar)
+      else
+        raise;
+  end;
+  if (AParametros.RevisionSesion <> '') and
+     (LeerRevisionMaterializacionSesion(AConexion, Serie, Numero) <>
+       AParametros.RevisionSesion) then
+    raise ESesionCompraModificada.Create(SErrorSesionModificadaAntesDeMaterializar);
   ADM.unqryTablaG.Refresh;
+  ValidarAlmacenesDocumento(AConexion, ADM.unqryTablaG);
   if AParametros.ActualizarCabecera then
     try
       EscribirCabeceraSesionCreacion(ADM.unqryTablaG, AParametros.Cabecera);

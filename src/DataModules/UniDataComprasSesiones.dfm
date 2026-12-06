@@ -351,6 +351,7 @@
     MasterSource = dsSesionLin
     MasterFields = 'SERIE_SES_SESLIN;NUMERO_SES_SESLIN;LINEA_SESLIN'
     DetailFields = 'SERIE_SES_SESCEL;NUMERO_SES_SESCEL;LINEA_SES_SESCEL'
+    BeforePost = unqrySesionCelBeforePost
     AfterPost = unqrySesionCelAfterPost
     Left = 496
     Top = 8
@@ -834,7 +835,7 @@
       '  FROM fza_almacenes'
       ' WHERE ESACTIVO_ALM = '#39'S'#39
       '   AND COALESCE(TIPO_USO_ALM, '#39#39') NOT IN ('#39'TR'#193'NSITO'#39', '#39'TRANSITO'#39')'
-      '   AND CODIGO_EMP_ALM = :EMPRESA'
+      '   AND (CODIGO_EMP_ALM = :EMPRESA OR ESCOMPARTIDO_ALM = '#39'S'#39')'
       ' ORDER BY COALESCE(ORDEN_ALM, 2147483647), CODIGO_ALM_ALM')
     Left = 40
     Top = 392

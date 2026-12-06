@@ -29,6 +29,11 @@ type
 
 function AlmacenPerteneceEmpresa(AConexion: TUniConnection;
   const AEmpresa, AAlmacen: string): Boolean;
+function EmpresaDocumento(ACabecera: TDataSet): string;
+procedure ValidarAlmacenEmpresa(AConexion: TUniConnection;
+  const AEmpresa, AAlmacen: string);
+procedure ValidarAlmacenesDocumento(AConexion: TUniConnection;
+  ACabecera: TDataSet; ADetalle: TDataSet = nil);
 function PrimerAlmacenEmpresa(AConexion: TUniConnection;
   const AEmpresa: string): string;
 function ResolverAlmacenEmpresa(AConexion: TUniConnection;
@@ -47,12 +52,209 @@ function SqlMovimientoCustodiaDeposito(ABloquear: Boolean): string;
 
 const
   SERIE_CAMBIO_DEPOSITO = 'CAMBIODEP';
+  SQL_ALMACEN_COMPATIBLE =
+    '(CODIGO_EMP_ALM = :EMPRESA OR ESCOMPARTIDO_ALM = ''S'')';
 
 implementation
 
 uses
   System.SysUtils,
-  inLibData, inLibMsgCaja;
+  inLibData, inLibMsgCaja, inLibMsgComun, inLibErroresBBDD;
+
+type
+  TAlmacenDetalleDocumento = record
+    Sufijo, Tabla, CampoAlmacen, ClavesCabecera, ClavesDetalle: string;
+  end;
+
+const
+  SUFIJOS_DOCUMENTO: array[0..10] of string = (
+    'PRE', 'PED', 'ALB', 'FAC', 'PEDC', 'ALBC', 'FACC', 'DEVC', 'SES', 'DTR',
+    'INV');
+  ALMACENES_DETALLE: array[0..19] of TAlmacenDetalleDocumento = (
+    (Sufijo: 'PRE'; Tabla: 'fza_presupuestos_lineas';
+     CampoAlmacen: 'CODIGO_ALMACEN_PRELIN';
+     ClavesCabecera: 'SERIE_PRE;NUMERO_PRE';
+     ClavesDetalle: 'SERIE_PRE_PRELIN;NUMERO_PRE_PRELIN'),
+    (Sufijo: 'PRE'; Tabla: 'fza_presupuestos_celdas';
+     CampoAlmacen: 'CODIGO_ALM_PRECEL';
+     ClavesCabecera: 'SERIE_PRE;NUMERO_PRE';
+     ClavesDetalle: 'SERIE_PRE_PRECEL;NUMERO_PRE_PRECEL'),
+    (Sufijo: 'PED'; Tabla: 'fza_pedidos_lineas';
+     CampoAlmacen: 'CODIGO_ALMACEN_PEDLIN';
+     ClavesCabecera: 'SERIE_PED;NUMERO_PED';
+     ClavesDetalle: 'SERIE_PED_PEDLIN;NUMERO_PED_PEDLIN'),
+    (Sufijo: 'PED'; Tabla: 'fza_pedidos_celdas';
+     CampoAlmacen: 'CODIGO_ALM_PEDCEL';
+     ClavesCabecera: 'SERIE_PED;NUMERO_PED';
+     ClavesDetalle: 'SERIE_PED_PEDCEL;NUMERO_PED_PEDCEL'),
+    (Sufijo: 'ALB'; Tabla: 'fza_albaranes_lineas';
+     CampoAlmacen: 'CODIGO_ALMACEN_ALBLIN';
+     ClavesCabecera: 'SERIE_ALB;NUMERO_ALB';
+     ClavesDetalle: 'SERIE_ALB_ALBLIN;NUMERO_ALB_ALBLIN'),
+    (Sufijo: 'ALB'; Tabla: 'fza_albaranes_celdas';
+     CampoAlmacen: 'CODIGO_ALM_ALBCEL';
+     ClavesCabecera: 'SERIE_ALB;NUMERO_ALB';
+     ClavesDetalle: 'SERIE_ALB_ALBCEL;NUMERO_ALB_ALBCEL'),
+    (Sufijo: 'FAC'; Tabla: 'fza_facturas_lineas';
+     CampoAlmacen: 'CODIGO_ALM_FACLIN';
+     ClavesCabecera: 'SERIE_FAC;NUMERO_FAC';
+     ClavesDetalle: 'SERIE_FAC_FACLIN;NUMERO_FAC_FACLIN'),
+    (Sufijo: 'PEDC'; Tabla: 'fza_pedidos_compra_lineas';
+     CampoAlmacen: 'CODIGO_ALMACEN_PEDCLIN';
+     ClavesCabecera: 'SERIE_PEDC;NUMERO_PEDC';
+     ClavesDetalle: 'SERIE_PEDC_PEDCLIN;NUMERO_PEDC_PEDCLIN'),
+    (Sufijo: 'PEDC'; Tabla: 'fza_pedidos_compra_celdas';
+     CampoAlmacen: 'CODIGO_ALM_PEDCCEL';
+     ClavesCabecera: 'SERIE_PEDC;NUMERO_PEDC';
+     ClavesDetalle: 'SERIE_PEDC_PEDCCEL;NUMERO_PEDC_PEDCCEL'),
+    (Sufijo: 'ALBC'; Tabla: 'fza_albaranes_compra_lineas';
+     CampoAlmacen: 'CODIGO_ALMACEN_ALBCLIN';
+     ClavesCabecera: 'SERIE_ALBC;NUMERO_ALBC';
+     ClavesDetalle: 'SERIE_ALBC_ALBCLIN;NUMERO_ALBC_ALBCLIN'),
+    (Sufijo: 'ALBC'; Tabla: 'fza_albaranes_compra_celdas';
+     CampoAlmacen: 'CODIGO_ALM_ALBCCEL';
+     ClavesCabecera: 'SERIE_ALBC;NUMERO_ALBC';
+     ClavesDetalle: 'SERIE_ALBC_ALBCCEL;NUMERO_ALBC_ALBCCEL'),
+    (Sufijo: 'FACC'; Tabla: 'fza_facturas_compra_lineas';
+     CampoAlmacen: 'CODIGO_ALMACEN_FACCLIN';
+     ClavesCabecera: 'SERIE_FACC;NUMERO_FACC';
+     ClavesDetalle: 'SERIE_FACC_FACCLIN;NUMERO_FACC_FACCLIN'),
+    (Sufijo: 'FACC'; Tabla: 'fza_facturas_compra_celdas';
+     CampoAlmacen: 'CODIGO_ALM_FACCCEL';
+     ClavesCabecera: 'SERIE_FACC;NUMERO_FACC';
+     ClavesDetalle: 'SERIE_FACC_FACCCEL;NUMERO_FACC_FACCCEL'),
+    (Sufijo: 'DEVC'; Tabla: 'fza_devoluciones_compra_lineas';
+     CampoAlmacen: 'CODIGO_ALMACEN_DEVCLIN';
+     ClavesCabecera: 'SERIE_DEVC;NUMERO_DEVC';
+     ClavesDetalle: 'SERIE_DEVC_DEVCLIN;NUMERO_DEVC_DEVCLIN'),
+    (Sufijo: 'DEVC'; Tabla: 'fza_devoluciones_compra_celdas';
+     CampoAlmacen: 'CODIGO_ALM_DEVCCEL';
+     ClavesCabecera: 'SERIE_DEVC;NUMERO_DEVC';
+     ClavesDetalle: 'SERIE_DEVC_DEVCCEL;NUMERO_DEVC_DEVCCEL'),
+    (Sufijo: 'SES'; Tabla: 'fza_compras_sesiones_celdas';
+     CampoAlmacen: 'CODIGO_ALM_SESCEL';
+     ClavesCabecera: 'SERIE_SES;NUMERO_SES';
+     ClavesDetalle: 'SERIE_SES_SESCEL;NUMERO_SES_SESCEL'),
+    (Sufijo: 'DTR'; Tabla: 'fza_documentos_trabajo_lineas';
+     CampoAlmacen: 'CODIGO_ALM_DTL';
+     ClavesCabecera: 'ID_DTR';
+     ClavesDetalle: 'ID_DTR_DTL'),
+    (Sufijo: 'DTR'; Tabla: 'fza_documentos_trabajo_celdas';
+     CampoAlmacen: 'CODIGO_ALM_DTRCEL';
+     ClavesCabecera: 'ID_DTR';
+     ClavesDetalle: 'ID_DTR_DTRCEL'),
+    (Sufijo: 'INV'; Tabla: 'fza_inventarios_lineas';
+     CampoAlmacen: 'CODIGO_ALM_INVLIN';
+     ClavesCabecera: 'CODIGO_EMP_INV;CODIGO_ALM_INV;SERIE_INV;NUMERO_INV';
+     ClavesDetalle: 'CODIGO_EMP_INVLIN;CODIGO_ALM_INVLIN;' +
+       'SERIE_INV_INVLIN;NUMERO_INV_INVLIN'),
+    (Sufijo: 'INV'; Tabla: 'fza_inventarios_celdas';
+     CampoAlmacen: 'CODIGO_ALM_INVCEL';
+     ClavesCabecera: 'CODIGO_EMP_INV;CODIGO_ALM_INV;SERIE_INV;NUMERO_INV';
+     ClavesDetalle: 'CODIGO_EMP_INVCEL;CODIGO_ALM_INV_INVCEL;' +
+       'SERIE_INV_INVCEL;NUMERO_INV_INVCEL'));
+
+function SufijoDocumento(ACabecera: TDataSet): string;
+var
+  Sufijo: string;
+begin
+  Result := '';
+  if Assigned(ACabecera) and ACabecera.Active and not ACabecera.IsEmpty then
+    for Sufijo in SUFIJOS_DOCUMENTO do
+      if Assigned(ACabecera.FindField('CODIGO_EMP_' + Sufijo)) then
+      begin
+        Result := Sufijo;
+        Break;
+      end;
+end;
+
+function EmpresaDocumento(ACabecera: TDataSet): string;
+var
+  Sufijo: string;
+begin
+  Result := '';
+  Sufijo := SufijoDocumento(ACabecera);
+  if Sufijo <> '' then
+    Result := Trim(ACabecera.FieldByName('CODIGO_EMP_' + Sufijo).AsString);
+end;
+
+procedure ValidarAlmacenEmpresa(AConexion: TUniConnection;
+  const AEmpresa, AAlmacen: string);
+begin
+  if (Trim(AAlmacen) <> '') and
+     not AlmacenPerteneceEmpresa(AConexion, AEmpresa, AAlmacen) then
+    raise EValidacionBBDD.Create(Format(SErrorAlmacenAjenoDocumento,
+      [AAlmacen, AEmpresa]));
+end;
+
+procedure ValidarAlmacenesPersistidos(AConexion: TUniConnection;
+  ACabecera: TDataSet; const AEmpresa: string;
+  const ADefinicion: TAlmacenDetalleDocumento);
+var
+  ClavesCabecera, ClavesDetalle: TArray<string>;
+  Consulta: TUniQuery;
+  i: Integer;
+begin
+  ClavesCabecera := ADefinicion.ClavesCabecera.Split([';']);
+  ClavesDetalle := ADefinicion.ClavesDetalle.Split([';']);
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := AConexion;
+    Consulta.SQL.Add('SELECT D.' + ADefinicion.CampoAlmacen +
+      ' FROM ' + ADefinicion.Tabla + ' D WHERE');
+    for i := 0 to High(ClavesDetalle) do
+      Consulta.SQL.Add(ClavesDetalle[i] + ' = :clave' + IntToStr(i) +
+        ' AND');
+    Consulta.SQL.Add('TRIM(D.' + ADefinicion.CampoAlmacen + ') <> ' +
+      QuotedStr(''));
+    Consulta.SQL.Add('AND NOT EXISTS (SELECT 1 FROM fza_almacenes');
+    Consulta.SQL.Add('WHERE CODIGO_ALM_ALM = D.' + ADefinicion.CampoAlmacen +
+      ' AND ' + SQL_ALMACEN_COMPATIBLE + ') LIMIT 1');
+    for i := 0 to High(ClavesCabecera) do
+      Consulta.ParamByName('clave' + IntToStr(i)).Value :=
+        ACabecera.FieldByName(ClavesCabecera[i]).Value;
+    Consulta.ParamByName('EMPRESA').AsString := AEmpresa;
+    Consulta.Open;
+    if not Consulta.IsEmpty then
+      raise EValidacionBBDD.Create(Format(SErrorAlmacenAjenoDocumento,
+        [Consulta.Fields[0].AsString, AEmpresa]));
+  finally
+    Consulta.Free;
+  end;
+end;
+
+procedure ValidarAlmacenesDocumento(AConexion: TUniConnection;
+  ACabecera, ADetalle: TDataSet);
+var
+  Sufijo, Empresa: string;
+  Definicion: TAlmacenDetalleDocumento;
+  Campo: TField;
+begin
+  Sufijo := SufijoDocumento(ACabecera);
+  if Sufijo <> '' then
+  begin
+    Empresa := ACabecera.FieldByName('CODIGO_EMP_' + Sufijo).AsString;
+    if not Assigned(ADetalle) then
+    begin
+      Campo := ACabecera.FindField('CODIGO_ALM_' + Sufijo);
+      if Assigned(Campo) then
+        ValidarAlmacenEmpresa(AConexion, Empresa, Campo.AsString);
+    end;
+    for Definicion in ALMACENES_DETALLE do
+      if Definicion.Sufijo = Sufijo then
+      begin
+        if Assigned(ADetalle) then
+        begin
+          Campo := ADetalle.FindField(Definicion.CampoAlmacen);
+          if Assigned(Campo) then
+            ValidarAlmacenEmpresa(AConexion, Empresa, Campo.AsString);
+        end
+        else if ACabecera.State <> dsInsert then
+          ValidarAlmacenesPersistidos(AConexion, ACabecera, Empresa,
+            Definicion);
+      end;
+  end;
+end;
 
 function SqlMovimientoCustodiaDeposito(ABloquear: Boolean): string;
 var
@@ -108,7 +310,7 @@ begin
       oConsulta.SQL.Text :=
         'SELECT 1 ' +
         '  FROM fza_almacenes ' +
-        ' WHERE CODIGO_EMP_ALM = :EMPRESA ' +
+        ' WHERE ' + SQL_ALMACEN_COMPATIBLE +
         '   AND CODIGO_ALM_ALM = :ALMACEN ' +
         ' LIMIT 1';
       oConsulta.ParamByName('EMPRESA').AsString := Trim(AEmpresa);

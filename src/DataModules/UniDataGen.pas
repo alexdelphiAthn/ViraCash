@@ -212,7 +212,8 @@ type
     function TieneControlConcurrenciaDocumento: Boolean;
     function DocumentoActualDesactualizado: Boolean;
     procedure ComprobarCambiosConcurrentes;
-    procedure CancelarCambiosDiferidosDocumento;
+    procedure CancelarCambiosDiferidosDocumento; virtual;
+    function HayCambiosDiferidosDocumento: Boolean; virtual;
     procedure RefrescarTablaPrincipal;
     // Aviso al insertar en la tabla principal: el form suscrito activa
     // su pestania de ficha (antes el DM tocaba pcPantalla del form).
@@ -1116,6 +1117,8 @@ begin
     end;
     if Assigned(Registro.AntesGrabar) then
       Registro.AntesGrabar(ADatos);
+    if ADatos <> unqryTablaG then
+      ValidarAlmacenesDocumento(Conexion, unqryTablaG, ADatos);
   except
     if Registro.TransaccionPropia then
     begin
@@ -1408,6 +1411,11 @@ begin
   end;
 end;
 
+function TdmBase.HayCambiosDiferidosDocumento: Boolean;
+begin
+  Result := False;
+end;
+
 procedure TdmBase.CancelarCambiosDiferidosDocumento;
 var
   Detalle: TRegistrosDocumento;
@@ -1684,6 +1692,7 @@ end;
 
 procedure TdmBase.unqryTablaGBeforePost(DataSet: TDataSet);
 begin
+  ValidarAlmacenesDocumento(unqryTablaG.Connection, DataSet);
   AjustarEmpresasAlmacenesDocumento(unqryTablaG.Connection, DataSet);
   ActualizarAuditoria(DataSet);
   FRegistroLog.RegistrarEvento(
@@ -1708,6 +1717,7 @@ procedure TdmBase.GrabarCambiosDocumento;
 begin
   GrabarDatasets(Self, ObtenerTablaPrincipal);
   AplicarCambiosDiferidos;
+  ValidarAlmacenesDocumento(unqryTablaG.Connection, unqryTablaG);
 end;
 
 procedure TdmBase.AplicarCambiosDiferidos;

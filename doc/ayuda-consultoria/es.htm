@@ -49,6 +49,67 @@ begin
   end;
 end;</code></pre>
 <p>Cada clic crea una instancia de <code>TForm1</code>. <code>ShowModal</code> espera a que cierres la ventana y <code>finally</code> la libera. Para combinar los dos ejemplos en el mismo botón, pon las asignaciones de color al principio de este manejador.</p>
+<h3 id="abrir-guardar-imagen">Abrir, mostrar y guardar una imagen PNG</h3>
+<p>Coloca un <code>TcxImage</code> llamado <code>Imagen</code>, un <code>TdxOpenFileDialog</code> llamado <code>DialogoAbrir</code>, un <code>TdxSaveFileDialog</code> llamado <code>DialogoGuardar</code> y dos botones <code>TcxButton</code> llamados <code>btnAbrir</code> y <code>btnGuardar</code>.</p>
+<p>Añade <code>SysUtils</code>, <code>Graphics</code> y <code>Dialogs</code> al <code>uses</code> existente y asigna estos procedimientos a los eventos <code>OnClick</code>. En <code>DialogoGuardar.Options</code>, activa <code>ofOverwritePrompt</code> para pedir confirmación si ya existe el archivo.</p>
+<pre><code>procedure btnAbrirClick(Sender: TObject);
+begin
+  DialogoAbrir.Filter := 'PNG (*.png)|*.png';
+  if DialogoAbrir.Execute(0) then
+  begin
+    if LowerCase(ExtractFileExt(DialogoAbrir.FileName)) = '.png' then
+      Imagen.Picture.LoadFromFile(DialogoAbrir.FileName)
+    else
+      ShowMessage('Selecciona un archivo .png.');
+  end;
+end;
+
+procedure btnGuardarClick(Sender: TObject);
+begin
+  if Imagen.Picture.Graphic = nil then
+    ShowMessage('Abre primero una imagen.')
+  else
+  begin
+    DialogoGuardar.Filter := 'PNG (*.png)|*.png';
+    DialogoGuardar.DefaultExt := 'png';
+    if DialogoGuardar.Execute(0) then
+    begin
+      if LowerCase(ExtractFileExt(DialogoGuardar.FileName)) = '.png' then
+        Imagen.Picture.SaveToFile(DialogoGuardar.FileName)
+      else
+        ShowMessage('Usa la extensión .png para guardar.');
+    end;
+  end;
+end;</code></pre>
+<p>El filtro y la comprobación de la extensión limitan el ejemplo a PNG. <code>Picture.SaveToFile</code> guarda la imagen en su formato actual.</p>
+<h3 id="temporizador">Arrancar y parar un temporizador</h3>
+<p>Añade un <code>TTimer</code> llamado <code>Reloj</code>, un <code>TcxButton</code> llamado <code>btnReloj</code> con el texto «Arrancar» y un <code>TcxLabel</code> llamado <code>lblTiempo</code> con el texto «0 s». En el inspector, pon <code>Reloj.Enabled</code> a <code>False</code> y <code>Reloj.Interval</code> a <code>1000</code> milisegundos.</p>
+<p>Añade <code>ExtCtrls</code> al <code>uses</code> si hace falta. Declara <code>Segundos</code> antes de los procedimientos. En el inspector, asigna <code>btnRelojClick</code> al <code>OnClick</code> del botón y <code>RelojTimer</code> al <code>OnTimer</code> del temporizador.</p>
+<pre><code>var
+  Segundos: Integer;
+
+procedure btnRelojClick(Sender: TObject);
+begin
+  if Reloj.Enabled then
+  begin
+    Reloj.Enabled := False;
+    btnReloj.Caption := 'Arrancar';
+  end
+  else
+  begin
+    Segundos := 0;
+    lblTiempo.Caption := '0 s';
+    btnReloj.Caption := 'Parar';
+    Reloj.Enabled := True;
+  end;
+end;
+
+procedure RelojTimer(Sender: TObject);
+begin
+  Segundos := Segundos + 1;
+  lblTiempo.Caption := IntToStr(Segundos) + ' s';
+end;</code></pre>
+<p>Cada vez que arrancas, el contador vuelve a cero. Mientras el temporizador está activo, <code>OnTimer</code> incrementa el contador en cada intervalo y actualiza la etiqueta.</p>
 <h3>Preparar valores y mensajes</h3>
 <p>Una variable declarada dentro de una rutina es local. Declárala en el <code>var</code> de la unidad si necesitas compartirla entre sus rutinas. Usa <code>const</code> para un nombre o valor fijo. Distingue <code>nil</code>, que indica ausencia de objeto, de <code>Null</code>, que puede ser el valor de un campo sin rellenar.</p>
 <p>Escribe el texto entre comillas simples y duplica una comilla que forme parte del texto. Usa <code>//</code> para un comentario de una línea. Al componer un mensaje, convierte los números con <code>IntToStr</code> o <code>FloatToStr</code>. Para leer texto puedes usar <code>Trim</code>, <code>Length</code>, <code>Copy</code> y <code>Pos</code>. En una cadena, la primera posición es <code>1</code>.</p>

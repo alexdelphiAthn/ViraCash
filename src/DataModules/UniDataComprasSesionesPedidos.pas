@@ -26,18 +26,19 @@ function MaterializarPedidoSesion(
   ADM: TdmComprasSesiones;
   AConexion: TUniConnection;
   const ALecturas: TLecturasPedidosMaterializacion;
-  const AUsuario, ASerie, AAlmacen: string):
+  const AUsuario, ASerie, AAlmacen, AFiltroAlmacen: string):
   TDocumentoMaterializado;
 
 implementation
 uses
+  UniDataAlmacenesEmpresaRepositorio,
   inLibComprasImpuestos, inLibRedondeo,
   System.SysUtils,
   Data.DB, DBAccess,
   inLibMsgCompras,
   UniDataComprasSesionesArticulos, UniDataComprasSesionesColores,
   UniDataComprasSesionesDocumentosComun,
-  UniDataComprasSesionesOperaciones;
+  UniDataComprasSesionesOperaciones, UniDataPedidosCompraPendientes;
 procedure InsertarPedidoCompraCabecera(AConn: TUniConnection;
                                         ADM: TdmComprasSesiones;
                                         const ASeriePedc, ANumPedc,
@@ -230,6 +231,8 @@ begin
     sCodigoAlmCab,
     AFiltroAlmacen,
     False);
+  if Length(oLineas) = 0 then
+    raise Exception.Create(SErrorSesionSinLineas);
   for iIndice := 0 to High(oLineas) do
   begin
     sCodigoArt := oLineas[iIndice].CodigoArticulo;
@@ -511,164 +514,6 @@ begin
   end;
 end;
 
-// ---------------------------------------------------------------------------
-// Pendiente de recibir (pedido de compra, no toca movimientos)
-// ---------------------------------------------------------------------------
-// Itera fza_compras_sesiones_celdas con cantidad > 0 y crea una fila por
-// (SKU, almacen, doc) en fza_articulos_pdte_recibir. NO genera
-// movimientos en fza_movimientos_almacen: el stock fisico no cambia,
-// solo se acumula compromiso futuro. Cuando el pedido se reciba (futuro
-// flujo de albaran), tocara borrar la fila correspondiente y entonces
-// si crear el movimiento de entrada.
-//
-// ASerieSes/ANumSes son los de la sesion (para resolver lineas y celdas).
-// ASerieDoc/ANumDoc son los del pedido generado (van como SERIE_DOC_PDR /
-// NUMERO_DOC_PDR de la tabla).
-procedure InsertarPendienteRecibirSesion(
-  AQuery: TUniQuery;
-  const ACodigoSku, ACodigoAlmacen, ASerieDocumento,
-        ANumeroDocumento, ACodigoArticulo, ACodigoProveedor,
-        ACodigoEmpresa, AUsuario: string;
-  ALinea: Integer;
-  ACantidad, APrecio: Double;
-  AFechaPedido: TDateTime);
-begin
-  AQuery.SQL.Text :=
-    'INSERT IGNORE INTO fza_articulos_pdte_recibir ' +
-    '  (CODIGO_UNIDAD_PDR, CODIGO_ALM_PDR, SERIE_DOC_PDR, ' +
-    '   NUMERO_DOC_PDR, LINEA_PDR, CODIGO_ART_PDR, ' +
-    '   CODIGO_PRV_PDR, CODIGO_EMP_PDR, CANTIDAD_PDR, ' +
-    '   PRECIO_COMPRA_PDR, FECHA_PEDIDO_PDR, ' +
-    '   INSTANTE_ALTA, USUARIO_ALTA, INSTANTE_MODIF, ' +
-    '   USUARIO_MODIF) ' +
-    'VALUES (:sku, :alm, :s, :n, :l, :art, :prv, :emp, ' +
-    '        :qty, :pre, :fped, NOW(), :u, NOW(), :u) ' +
-    'ON DUPLICATE KEY UPDATE CANTIDAD_PDR = :qty, ' +
-    '  PRECIO_COMPRA_PDR = :pre, FECHA_PEDIDO_PDR = :fped, ' +
-    '  INSTANTE_MODIF = NOW(), USUARIO_MODIF = :u';
-  AQuery.ParamByName('sku').AsString := ACodigoSku;
-  AQuery.ParamByName('alm').AsString := ACodigoAlmacen;
-  AQuery.ParamByName('s').AsString := ASerieDocumento;
-  AQuery.ParamByName('n').AsString := ANumeroDocumento;
-  AQuery.ParamByName('l').AsInteger := ALinea;
-  AQuery.ParamByName('art').AsString := ACodigoArticulo;
-  AQuery.ParamByName('prv').AsString := ACodigoProveedor;
-  AQuery.ParamByName('emp').AsString := ACodigoEmpresa;
-  AQuery.ParamByName('qty').AsFloat := ACantidad;
-  AQuery.ParamByName('pre').AsFloat := APrecio;
-  AQuery.ParamByName('fped').AsDateTime := AFechaPedido;
-  AQuery.ParamByName('u').AsString := AUsuario;
-  AQuery.ExecSQL;
-end;
-
-procedure ProcesarPendienteRecibirSesion(
-  const ALecturas: TLecturasPedidosMaterializacion;
-  const APendiente: TPendienteRecibirMaterializacion;
-  AOperacion: TUniQuery;
-  const ASerieDocumento, ANumeroDocumento,
-        ACodigoProveedor, ACodigoEmpresa, AUsuario: string;
-  AFechaPedido: TDateTime);
-var
-  sCodigoArticulo: string;
-  sCodigoSku: string;
-  ValorColor: string;
-  ValorPestana: string;
-  iIdFila: Integer;
-begin
-  if APendiente.TipoLinea <> 'SERVICIO' then
-  begin
-    if APendiente.AccionDuplicado = 'REUSAR' then
-      sCodigoArticulo := APendiente.CodigoArticuloReusar
-    else
-      sCodigoArticulo := APendiente.CodigoArticuloTentativo;
-    iIdFila := APendiente.IdAvFila;
-    if (Trim(APendiente.ColorTexto) <> '') or
-       (Trim(APendiente.CodigoColor) <> '') then
-      iIdFila := ResolverIdAvColorLinea(AOperacion.Connection,
-        ALecturas.Articulos, sCodigoArticulo, APendiente.ColorTexto,
-        APendiente.CodigoColor, AUsuario, ValorColor);
-    sCodigoSku := ResolverCodigoSku(
-      ALecturas.Articulos,
-      sCodigoArticulo,
-      APendiente.IdAvPivot,
-      iIdFila,
-      ResolverIdAvPestanaLinea(AOperacion.Connection, sCodigoArticulo,
-        APendiente.PestanaTexto, AUsuario, ValorPestana));
-    if sCodigoSku = '' then
-      raise Exception.CreateFmt(SErrorSkuSesionNoEncontrado,
-        [sCodigoArticulo, APendiente.ColorTexto, APendiente.IdAvPivot]);
-    if sCodigoSku <> '' then
-      InsertarPendienteRecibirSesion(
-        AOperacion,
-        sCodigoSku,
-        APendiente.Almacen,
-        ASerieDocumento,
-        ANumeroDocumento,
-        sCodigoArticulo,
-        ACodigoProveedor,
-        ACodigoEmpresa,
-        AUsuario,
-        APendiente.Linea,
-        APendiente.Cantidad,
-        APendiente.PrecioCompra,
-        AFechaPedido);
-  end;
-end;
-
-procedure GenerarPedidoPdteRecibir(AConn: TUniConnection;
-                                    ADM: TdmComprasSesiones;
-                                    const ALecturas:
-                                    TLecturasPedidosMaterializacion;
-                                    const ASerieSes, ANumSes,
-                                          ASerieDoc, ANumDoc,
-                                          AUsuario: string);
-var
-  oPendientes: TPendientesRecibirMaterializacion;
-  qIns: TUniQuery;
-  sCodigoAlmCab: string;
-  sCodigoEmpresa: string;
-  sCodigoProveedor: string;
-  dFechaPedido: TDateTime;
-  iPendiente: Integer;
-begin
-  sCodigoAlmCab :=
-    ADM.unqryTablaG.FieldByName('CODIGO_ALM_SES').AsString;
-  if sCodigoAlmCab = '' then
-    raise Exception.Create(
-      SErrorAlmacenSesionParaPendienteRecibir);
-  sCodigoEmpresa :=
-    ADM.unqryTablaG.FieldByName('CODIGO_EMP_SES').AsString;
-  sCodigoProveedor :=
-    ADM.unqryTablaG.FieldByName('CODIGO_PRV_SES').AsString;
-  dFechaPedido := Date;
-  if not ADM.unqryTablaG.FieldByName('FECHA_SES').IsNull then
-    dFechaPedido :=
-      ADM.unqryTablaG.FieldByName('FECHA_SES').AsDateTime;
-  oPendientes := ALecturas.Pendientes.ConsultarPendientesRecibir(
-    ASerieSes,
-    ANumSes,
-    sCodigoAlmCab);
-  qIns := TUniQuery.Create(nil);
-  try
-    qIns.Connection := AConn;
-    for iPendiente := 0 to High(oPendientes) do
-    begin
-      ProcesarPendienteRecibirSesion(
-        ALecturas,
-        oPendientes[iPendiente],
-        qIns,
-        ASerieDoc,
-        ANumDoc,
-        sCodigoProveedor, sCodigoEmpresa, AUsuario,
-        dFechaPedido);
-    end;
-  finally
-    FreeAndNil(qIns);
-  end;
-end;
-
-// ---------------------------------------------------------------------------
-
 procedure RegistrarPedidoSesion(
   ADM: TdmComprasSesiones;
   AConexion: TUniConnection;
@@ -710,7 +555,7 @@ function MaterializarPedidoSesion(
   ADM: TdmComprasSesiones;
   AConexion: TUniConnection;
   const ALecturas: TLecturasPedidosMaterializacion;
-  const AUsuario, ASerie, AAlmacen: string):
+  const AUsuario, ASerie, AAlmacen, AFiltroAlmacen: string):
   TDocumentoMaterializado;
 var
   sEmpresa: string;
@@ -728,6 +573,7 @@ begin
     Result.Serie := sSerieSesion;
   sEmpresa :=
     ADM.unqryTablaG.FieldByName('CODIGO_EMP_SES').AsString;
+  ValidarAlmacenEmpresa(AConexion, sEmpresa, AAlmacen);
   Result.Numero := ReservarNumeroDocumentoSesion(
     AConexion, 'PC', sEmpresa, Result.Serie, AUsuario);
   if Result.Numero = '' then
@@ -750,7 +596,7 @@ begin
     Result.Serie,
     Result.Numero,
     AUsuario,
-    AAlmacen);
+    AFiltroAlmacen);
   AsignarIvaCabeceraPedidoCompra(
     AConexion,
     Result.Serie,
@@ -763,15 +609,8 @@ begin
     AConexion,
     Result.Serie,
     Result.Numero);
-  GenerarPedidoPdteRecibir(
-    AConexion,
-    ADM,
-    ALecturas,
-    sSerieSesion,
-    sNumeroSesion,
-    Result.Serie,
-    Result.Numero,
-    AUsuario);
+  GenerarPdteRecibirDesdePedidoInterno(AConexion, Result.Serie,
+    Result.Numero, AUsuario);
   RegistrarPedidoSesion(
     ADM,
     AConexion,

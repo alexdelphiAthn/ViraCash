@@ -26,6 +26,7 @@ type
   end;
 
   TDocumentoDistribuidor = record
+    Empresa: string;
     Serie: string;
     Numero: string;
     Linea: Integer;
@@ -63,7 +64,8 @@ type
 
   IRepositorioDistribuidor = interface
     ['{23CEED78-321B-48B6-8393-D467982423B1}']
-    function ListarAlmacenes: TAlmacenesDistribuidor;
+    function ListarAlmacenes(
+      const AEmpresa: string): TAlmacenesDistribuidor;
     function ListarCeldas(
       const AConfiguracion: TConfiguracionCeldasDistribuidor;
       const ADocumento: TDocumentoDistribuidor

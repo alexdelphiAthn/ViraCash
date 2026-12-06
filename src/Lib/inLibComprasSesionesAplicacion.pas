@@ -102,7 +102,14 @@ begin
     // Los repetidos pendientes bloquean; no se convierten en REUSAR.
     bContinuar := FOperaciones.Validar(Incidencias);
     if not bContinuar then
-      FVista.MostrarIncidencias(Incidencias);
+    begin
+      // Otro usuario pudo cerrar la sesión mientras se validaban las líneas.
+      Motivo := EvaluarBloqueoCreacionSesion(FOperaciones.LeerEstado);
+      if Motivo <> mbcNinguno then
+        FVista.MostrarBloqueo(Motivo)
+      else
+        FVista.MostrarIncidencias(Incidencias);
+    end;
   end;
   if bContinuar then
   begin

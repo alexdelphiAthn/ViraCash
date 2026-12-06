@@ -160,7 +160,7 @@ type
 implementation
 
 uses
-  dxCoreGraphics, inLibMsgArticulos;
+  dxCoreGraphics, inLibMsgArticulos, UniDataAlmacenesEmpresaRepositorio;
 
 type
   // Acceso a OnExit (protegido en TWinControl) de los editores
@@ -825,6 +825,7 @@ begin
     Parametros := Default(TParametrosDistribuidorTallas);
     Parametros.Conexion := FCfgTallas.Conexion;
     Parametros.Usuario := FCfgTallas.Usuario;
+    Parametros.Empresa := EmpresaDocumento(Master);
     Parametros.TablaCeldas := FCfgTallas.TablaCeldas;
     Parametros.CampoSerie := FCfgTallas.FieldSerieCel;
     Parametros.CampoNumero := FCfgTallas.FieldNumeroCel;

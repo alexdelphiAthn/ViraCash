@@ -19,6 +19,13 @@ uses
 type
   ERevisionAlbaranCompraObsoleta = class(EValidacionBBDD);
 
+  TDocumentoRecepcionCompra = (drcPedido, drcAlbaran);
+
+function ValidarAlmacenesRecepcion(AConexion: TUniConnection;
+  const ASerie, ANumero, AAlmacen: string;
+  ATipo: TDocumentoRecepcionCompra;
+  out AMensaje: string): Boolean;
+
 function BloquearPedidoCompra(
   AConexion: TUniConnection;
   const ASeriePedido, ANumeroPedido: string): Boolean;
@@ -54,7 +61,53 @@ uses
   inLibAlbaranesCompraMovimientos,
   UniDataAlbaranesCompraMovimientos,
   UniDataPedidosCompraPendientes,
-  UniDataPrestaShopEncolado, inLibMsgCompras;
+  UniDataPrestaShopEncolado, inLibMsgCompras,
+  UniDataAlmacenesEmpresaRepositorio;
+
+function ValidarAlmacenesRecepcion(AConexion: TUniConnection;
+  const ASerie, ANumero, AAlmacen: string;
+  ATipo: TDocumentoRecepcionCompra;
+  out AMensaje: string): Boolean;
+var
+  Documento: TUniQuery;
+begin
+  Result := False;
+  AMensaje := '';
+  Documento := TUniQuery.Create(nil);
+  try
+    Documento.Connection := AConexion;
+    if ATipo = drcPedido then
+      Documento.SQL.Text :=
+        'SELECT CODIGO_EMP_PEDC, CODIGO_ALM_PEDC, SERIE_PEDC, NUMERO_PEDC ' +
+        'FROM fza_pedidos_compra WHERE SERIE_PEDC = :s AND NUMERO_PEDC = :n'
+    else
+      Documento.SQL.Text :=
+        'SELECT CODIGO_EMP_ALBC, CODIGO_ALM_ALBC, SERIE_ALBC, NUMERO_ALBC ' +
+        'FROM fza_albaranes_compra WHERE SERIE_ALBC = :s AND NUMERO_ALBC = :n';
+    Documento.ParamByName('s').AsString := ASerie;
+    Documento.ParamByName('n').AsString := ANumero;
+    Documento.Open;
+    if Documento.IsEmpty then
+    begin
+      if ATipo = drcPedido then
+        AMensaje := SErrorPedidoCompraNoActivoCrearAlbaran
+      else
+        AMensaje := SErrorAlbaranCompraNoActivo;
+    end
+    else
+      try
+        ValidarAlmacenesDocumento(AConexion, Documento);
+        ValidarAlmacenEmpresa(AConexion, EmpresaDocumento(Documento), AAlmacen);
+        Result := True;
+      except
+        on E: EValidacionBBDD do
+          AMensaje := E.Message;
+      end;
+  finally
+    Documento.Free;
+  end;
+end;
+
 function BloquearPedidoCompra(
   AConexion: TUniConnection;
   const ASeriePedido, ANumeroPedido: string): Boolean;

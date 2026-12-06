@@ -378,7 +378,7 @@
       'FROM fza_almacenes'
       'WHERE ESACTIVO_ALM = '#39'S'#39
       '  AND COALESCE(TIPO_USO_ALM, '#39#39') NOT IN ('#39'TR'#193'NSITO'#39', '#39'TRANSITO'#39')'
-      '  AND CODIGO_EMP_ALM = :EMPRESA'
+      '  AND (CODIGO_EMP_ALM = :EMPRESA OR ESCOMPARTIDO_ALM = '#39'S'#39')'
       'ORDER BY ORDEN_ALM, CODIGO_ALM_ALM')
     Left = 370
     Top = 198

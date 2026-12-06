@@ -4,7 +4,8 @@ unit inMtoConsultoriaLlamadas;
 interface
 
 uses
-  System.Classes, System.JSON, Vcl.Graphics, Vcl.Controls, Vcl.ActnList,
+  System.Classes, System.JSON, System.Types, Vcl.Graphics, Vcl.Controls,
+  Vcl.ActnList,
   Uni, IDEMain, inLibPermisosIntf;
 
 const
@@ -32,6 +33,8 @@ type
     FIde: TIDEEngine;
     FCambios: Boolean;
     FEnDisenador: Boolean;
+    FPosicionSuelta: TPoint;
+    FHayPosicionSuelta: Boolean;
     procedure Existe(Sender: TObject; ATipo: TIDEFileType;
       ANombre: string; var AExiste: Boolean);
     procedure Leer(Sender: TObject; ATipo: TIDEFileType; ANombre: string;
@@ -47,7 +50,10 @@ type
       Imagen: Vcl.Graphics.TBitmap; var Tratado: Boolean);
     procedure RegistrarPaleta;
     procedure CrearEditor(Sender: TObject);
-    procedure PrepararAccionDiseno(Sender: TObject; AComponente: TComponent);
+    procedure CapturarPosicionSuelta(Sender: TObject; var ARecuadro: TRect);
+    procedure PrepararComponenteColocado(Sender: TObject;
+      AComponente: TComponent);
+    procedure PrepararAccionDiseno(AComponente: TComponent);
 
   public
     constructor Crear(AOwner: TComponent; const ATexto: string;
@@ -76,15 +82,17 @@ implementation
 
 uses
   Winapi.Windows, System.SysUtils, System.Rtti, System.TypInfo,
-  System.IOUtils, System.UITypes, Vcl.Dialogs, Vcl.ExtCtrls, Vcl.Forms,
+  System.IOUtils, System.Math, System.UITypes, Vcl.Dialogs, Vcl.ExtCtrls,
+  Vcl.Forms,
   cxGrid, cxButtons, cxLookAndFeels, cxLabel, cxTextEdit, cxMemo, cxCheckBox,
   cxDropDownEdit, cxCalendar, cxSpinEdit, cxCurrencyEdit, cxGroupBox, cxPC,
-  cxDBEdit, cxDBLookupComboBox,
+  cxButtonEdit, cxDBEdit, cxDBLabel, cxDBLookupComboBox, dxPanel,
+  cxImage, dxShellDialogs,
   atScript, IDEDialog, Vcl.ScripterInit, Vcl.ScriptForm, dxSkinsForm,
   ap_Classes, ap_SysUtils, ap_Controls, ap_Forms, ap_Graphics, ap_Dialogs,
   ap_ExtCtrls, ap_StdCtrls, inLibMensajesVcl, UniDataLlamadasCliente,
   inMtoLlamadasAccionesVcl, inLibMenusScripter, inLibMsgScripter,
-  inLibFichaConsultoria;
+  inLibFichaConsultoria, inLibIdiomaConsultoria;
 
 {$R 'Consultoria\Llamadas.res'}
 
@@ -180,19 +188,87 @@ begin
     raise EConvertError.Create(SFaltaInicio);
   if FEnDisenador then
   begin
-    FIde.OnComponentPlaced := PrepararAccionDiseno;
+    FIde.OnComponentPlaced := PrepararComponenteColocado;
     for i := 0 to FIde.Files.Count - 1 do
     begin
       oFormulario := FIde.Files[i].Form;
       if Assigned(oFormulario) then
         for j := 0 to oFormulario.ComponentCount - 1 do
-          PrepararAccionDiseno(Self, oFormulario.Components[j]);
+          PrepararAccionDiseno(oFormulario.Components[j]);
     end;
   end;
 end;
 
-procedure TProyectoScripter.PrepararAccionDiseno(Sender: TObject;
+procedure TProyectoScripter.CapturarPosicionSuelta(Sender: TObject;
+  var ARecuadro: TRect);
+var
+  iPosicionMensaje: DWORD;
+begin
+  // TMS usa (-1, -1) en ambos extremos al colocar automáticamente.
+  FHayPosicionSuelta := (ARecuadro.Left <> -1) or (ARecuadro.Right <> -1);
+  if FHayPosicionSuelta then
+  begin
+    iPosicionMensaje := GetMessagePos;
+    FPosicionSuelta := Point(SmallInt(LoWord(iPosicionMensaje)),
+      SmallInt(HiWord(iPosicionMensaje)));
+  end;
+end;
+
+procedure TProyectoScripter.PrepararComponenteColocado(Sender: TObject;
   AComponente: TComponent);
+var
+  oControl: TControl;
+  oPadre: TWinControl;
+  oPosicion: TPoint;
+  bUsarPosicionSuelta: Boolean;
+  iIzquierda, iSuperior, iAncho, iAlto, iMinimo, iPaso: Integer;
+begin
+  bUsarPosicionSuelta := FHayPosicionSuelta;
+  FHayPosicionSuelta := False;
+  PrepararAccionDiseno(AComponente);
+  if AComponente is TControl then
+  begin
+    oControl := TControl(AComponente);
+    oPadre := oControl.Parent;
+    if Assigned(oPadre) and (oControl.Align = alNone) and
+       (oPadre.ClientWidth > 0) and (oPadre.ClientHeight > 0) then
+    begin
+      // Un arrastre casi horizontal o vertical puede colapsar uno de los ejes.
+      iMinimo := oPadre.ScaleValue(4);
+      iAncho := oControl.Width;
+      iAlto := oControl.Height;
+      if iAncho < iMinimo then
+        iAncho := oPadre.ScaleValue(120);
+      if iAlto < iMinimo then
+        if (oControl is TcxMemo) or (oControl is TcxDBMemo) then
+          iAlto := oPadre.ScaleValue(80)
+        else
+          iAlto := oPadre.ScaleValue(24);
+
+      oPosicion := Point(oControl.Left, oControl.Top);
+      if bUsarPosicionSuelta then
+      begin
+        // El padre definitivo puede ser un panel o una pestaña anidada.
+        oPosicion := oPadre.ScreenToClient(FPosicionSuelta);
+        if FIde.Designer.SnapToGrid then
+        begin
+          iPaso := FIde.Designer.GridStep;
+          oPosicion.X := (oPosicion.X + iPaso div 2) div iPaso * iPaso;
+          oPosicion.Y := (oPosicion.Y + iPaso div 2) div iPaso * iPaso;
+        end;
+      end;
+      iAncho := Min(iAncho, oPadre.ClientWidth);
+      iAlto := Min(iAlto, oPadre.ClientHeight);
+      iIzquierda := EnsureRange(oPosicion.X, 0, oPadre.ClientWidth - iAncho);
+      iSuperior := EnsureRange(oPosicion.Y, 0, oPadre.ClientHeight - iAlto);
+      if (iIzquierda <> oControl.Left) or (iSuperior <> oControl.Top) or
+         (iAncho <> oControl.Width) or (iAlto <> oControl.Height) then
+        oControl.SetBounds(iIzquierda, iSuperior, iAncho, iAlto);
+    end;
+  end;
+end;
+
+procedure TProyectoScripter.PrepararAccionDiseno(AComponente: TComponent);
 begin
   // TMS guarda OnExecute aparte. En diseño VCL aún no ve el manejador.
   if AComponente is TAction then
@@ -212,7 +288,7 @@ end;
 procedure TProyectoScripter.IconoPaleta(Sender: TObject;
   Registro: TIDERegisteredComp; Imagen: Vcl.Graphics.TBitmap; var Tratado: Boolean);
 begin
-  if Registro.CompClass = TPanel then
+  if Registro.CompClass = TdxPanel then
   begin
     Imagen.LoadFromResourceName(HInstance, 'VC_PALETA_PANEL');
     Tratado := True;
@@ -221,41 +297,42 @@ end;
 
 procedure TProyectoScripter.RegistrarPaleta;
 
-  procedure Registrar(AClase: System.Classes.TComponentClass; const AUnidad: string = '');
+  procedure RegistrarGrupo(const ANombre: string;
+    const AClases: array of TComponentClass);
+  var
+    oClase: TComponentClass;
+    sNombre: string;
   begin
-    System.Classes.RegisterClass(AClase);
-    FIde.RegisterComponent('ViraCash', AClase, AUnidad);
+    sNombre := TextoConsultoria(ANombre);
+    for oClase in AClases do
+    begin
+      System.Classes.RegisterClass(oClase);
+      FIde.RegisterComponent(sNombre, oClase, '');
+    end;
   end;
 
 begin
   FIde.OnGetComponentImage := IconoPaleta;
-  FIde.RegisteredComps.Clear;
-  Registrar(TPanel, 'ExtCtrls');
-  Registrar(TcxLabel);
-  Registrar(TcxTextEdit);
-  Registrar(TcxMemo);
-  Registrar(TcxSpinEdit);
-  Registrar(TcxCurrencyEdit);
-  Registrar(TcxDateEdit);
-  Registrar(TcxComboBox);
-  Registrar(TcxCheckBox);
-  Registrar(TcxButton);
-  Registrar(TActionList);
-  Registrar(TAction);
-  Registrar(TAccionIrMantenimiento);
-  Registrar(TcxGrid);
-  // Contenedores y editores enlazados a datos para diseñar la ficha.
-  Registrar(TcxGroupBox);
-  Registrar(TcxPageControl);
-  Registrar(TcxTabSheet);
-  Registrar(TcxDBTextEdit);
-  Registrar(TcxDBMemo);
-  Registrar(TcxDBDateEdit);
-  Registrar(TcxDBCheckBox);
-  Registrar(TcxDBSpinEdit);
-  Registrar(TcxDBCurrencyEdit);
-  Registrar(TcxDBComboBox);
-  Registrar(TcxDBLookupComboBox);
+  System.Classes.RegisterClass(TPanel);
+  FIde.BeginRegisterComponents;
+  try
+    FIde.RegisteredComps.Clear;
+    RegistrarGrupo('DevExpress', [TcxButton, TcxLabel, TcxTextEdit, TcxMemo,
+      TcxCheckBox, TcxComboBox, TcxButtonEdit, TcxDateEdit, TcxSpinEdit,
+      TcxCurrencyEdit]);
+    RegistrarGrupo('Contenedores', [TdxPanel, TcxGroupBox, TcxPageControl,
+      TcxTabSheet]);
+    RegistrarGrupo('Rejillas', [TcxGrid]);
+    RegistrarGrupo('Editores de datos', [TcxDBLabel, TcxDBTextEdit, TcxDBMemo,
+      TcxDBCheckBox, TcxDBComboBox, TcxDBLookupComboBox, TcxDBButtonEdit,
+      TcxDBDateEdit, TcxDBSpinEdit, TcxDBCurrencyEdit]);
+    RegistrarGrupo('Imágenes y formas', [TcxImage, TShape]);
+    RegistrarGrupo('Diálogos de archivo', [TdxOpenFileDialog, TdxSaveFileDialog]);
+    RegistrarGrupo('Acciones', [TActionList, TAction, TAccionIrMantenimiento]);
+    RegistrarGrupo('Temporizadores', [TTimer]);
+  finally
+    FIde.EndRegisterComponents;
+  end;
 end;
 
 procedure TProyectoScripter.Existe(Sender: TObject; ATipo: TIDEFileType;
@@ -368,6 +445,7 @@ end;
 
 procedure TProyectoScripter.CrearEditor(Sender: TObject);
 begin
+  FIde.Designer.OnEndPlacing := CapturarPosicionSuelta;
   TMenusScripter.AlCrearEditor(Sender);
   if Assigned(FAlCrear) then
     FAlCrear(Sender);

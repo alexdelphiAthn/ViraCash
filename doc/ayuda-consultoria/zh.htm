@@ -49,6 +49,67 @@ begin
   end;
 end;</code></pre>
 <p>每次单击都会创建一个 <code>TForm1</code> 实例。<code>ShowModal</code> 会等待窗口关闭，随后 <code>finally</code> 释放该实例。如果想在同一个按钮上组合两个示例，请将颜色设置放在此事件处理程序的开头。</p>
+<h3 id="abrir-guardar-imagen">打开、显示和保存 PNG 图像</h3>
+<p>添加一个名为 <code>Imagen</code> 的 <code>TcxImage</code>、一个名为 <code>DialogoAbrir</code> 的 <code>TdxOpenFileDialog</code>、一个名为 <code>DialogoGuardar</code> 的 <code>TdxSaveFileDialog</code>，以及两个分别名为 <code>btnAbrir</code> 和 <code>btnGuardar</code> 的 <code>TcxButton</code>。</p>
+<p>在现有的 <code>uses</code> 子句中加入 <code>SysUtils</code>、<code>Graphics</code> 和 <code>Dialogs</code>，再将以下过程分别绑定到按钮的 <code>OnClick</code> 事件。在 <code>DialogoGuardar.Options</code> 中启用 <code>ofOverwritePrompt</code>，以便覆盖已有文件前提示确认。</p>
+<pre><code>procedure btnAbrirClick(Sender: TObject);
+begin
+  DialogoAbrir.Filter := 'PNG (*.png)|*.png';
+  if DialogoAbrir.Execute(0) then
+  begin
+    if LowerCase(ExtractFileExt(DialogoAbrir.FileName)) = '.png' then
+      Imagen.Picture.LoadFromFile(DialogoAbrir.FileName)
+    else
+      ShowMessage('请选择一个 .png 文件。');
+  end;
+end;
+
+procedure btnGuardarClick(Sender: TObject);
+begin
+  if Imagen.Picture.Graphic = nil then
+    ShowMessage('请先打开图像。')
+  else
+  begin
+    DialogoGuardar.Filter := 'PNG (*.png)|*.png';
+    DialogoGuardar.DefaultExt := 'png';
+    if DialogoGuardar.Execute(0) then
+    begin
+      if LowerCase(ExtractFileExt(DialogoGuardar.FileName)) = '.png' then
+        Imagen.Picture.SaveToFile(DialogoGuardar.FileName)
+      else
+        ShowMessage('请使用 .png 扩展名保存。');
+    end;
+  end;
+end;</code></pre>
+<p>此示例通过筛选器和扩展名检查仅处理 PNG。<code>Picture.SaveToFile</code> 按当前格式保存图像。</p>
+<h3 id="temporizador">启动和停止定时器</h3>
+<p>添加一个名为 <code>Reloj</code> 的 <code>TTimer</code>、一个名为 <code>btnReloj</code> 且标题为“启动”的 <code>TcxButton</code>，以及一个名为 <code>lblTiempo</code> 且标题为“0 s”的 <code>TcxLabel</code>。在属性检查器中，将 <code>Reloj.Enabled</code> 设为 <code>False</code>，将 <code>Reloj.Interval</code> 设为 <code>1000</code> 毫秒。</p>
+<p>如有需要，将 <code>ExtCtrls</code> 加入 <code>uses</code> 子句，并在过程之前声明 <code>Segundos</code>。在属性检查器中，将 <code>btnRelojClick</code> 绑定到按钮的 <code>OnClick</code> 事件，将 <code>RelojTimer</code> 绑定到定时器的 <code>OnTimer</code> 事件。</p>
+<pre><code>var
+  Segundos: Integer;
+
+procedure btnRelojClick(Sender: TObject);
+begin
+  if Reloj.Enabled then
+  begin
+    Reloj.Enabled := False;
+    btnReloj.Caption := '启动';
+  end
+  else
+  begin
+    Segundos := 0;
+    lblTiempo.Caption := '0 s';
+    btnReloj.Caption := '停止';
+    Reloj.Enabled := True;
+  end;
+end;
+
+procedure RelojTimer(Sender: TObject);
+begin
+  Segundos := Segundos + 1;
+  lblTiempo.Caption := IntToStr(Segundos) + ' s';
+end;</code></pre>
+<p>每次启动时计数器都会归零。定时器启用后，<code>OnTimer</code> 在每个时间间隔递增计数器并更新标签。</p>
 <h3>准备数据和消息</h3>
 <p>过程或函数中声明的变量是局部变量。需要让同一单元中的多个过程共享变量时，请把它放在单元的 <code>var</code> 区。固定值使用 <code>const</code>。<code>nil</code> 表示没有引用对象，<code>Null</code> 则可能表示字段没有值。</p>
 <p>字符串用单引号包围，字符串内部的单引号写成两个。单行注释以 <code>//</code> 开头。把数字放进消息时，可先用 <code>IntToStr</code> 或 <code>FloatToStr</code> 转成文本。可用 <code>Trim</code>、<code>Length</code>、<code>Copy</code> 和 <code>Pos</code> 处理文本。字符串的第一个字符位于位置 <code>1</code>。</p>

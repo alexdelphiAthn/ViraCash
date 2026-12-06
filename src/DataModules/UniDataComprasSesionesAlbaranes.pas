@@ -26,12 +26,13 @@ function MaterializarAlbaranSesion(
   ADM: TdmComprasSesiones;
   AConexion: TUniConnection;
   const ALecturas: TLecturasAlbaranesMaterializacion;
-  const AUsuario, ASerie, AAlmacen: string;
+  const AUsuario, ASerie, AAlmacen, AFiltroAlmacen: string;
   AHoraMovimiento: TDateTime):
   TDocumentoMaterializado;
 
 implementation
 uses
+  UniDataAlmacenesEmpresaRepositorio,
   inLibComprasImpuestos, inLibRedondeo,
   System.SysUtils,
   Data.DB, DBAccess,
@@ -435,6 +436,8 @@ begin
     ANumSes,
     sCodigoAlmCab,
     AFiltroAlmacen);
+  if Length(oLineas) = 0 then
+    raise Exception.Create(SErrorSesionSinLineas);
   for iIndice := 0 to High(oLineas) do
   begin
     sCodigoArt := oLineas[iIndice].CodigoArticulo;
@@ -582,7 +585,7 @@ function MaterializarAlbaranSesion(
   ADM: TdmComprasSesiones;
   AConexion: TUniConnection;
   const ALecturas: TLecturasAlbaranesMaterializacion;
-  const AUsuario, ASerie, AAlmacen: string;
+  const AUsuario, ASerie, AAlmacen, AFiltroAlmacen: string;
   AHoraMovimiento: TDateTime):
   TDocumentoMaterializado;
 var
@@ -602,6 +605,7 @@ begin
     Result.Serie := sSerieSesion;
   sEmpresa :=
     ADM.unqryTablaG.FieldByName('CODIGO_EMP_SES').AsString;
+  ValidarAlmacenEmpresa(AConexion, sEmpresa, AAlmacen);
   Result.Numero := ReservarNumeroDocumentoSesion(
     AConexion, 'AB', sEmpresa, Result.Serie, AUsuario);
   if Result.Numero = '' then
@@ -625,7 +629,7 @@ begin
     Result.Serie,
     Result.Numero,
     AUsuario,
-    AAlmacen);
+    AFiltroAlmacen);
   AsignarIvaCabeceraAlbaranCompra(
     AConexion,
     Result.Serie,

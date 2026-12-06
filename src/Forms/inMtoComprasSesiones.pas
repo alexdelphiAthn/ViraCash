@@ -545,6 +545,7 @@ type
     procedure unqrySesionLinBeforePostHook(DataSet: TDataSet);
     procedure unqrySesionLinAfterPostHook(DataSet: TDataSet);
     procedure unqrySesionLinBeforeInsertHook(DataSet: TDataSet);
+    procedure CancelarAltaSesionClick(Sender: TObject);
     procedure unqrySesionLinAfterInsertHook(DataSet: TDataSet);
     procedure EditarModeloLineaNuevaDiferido;
     procedure unqrySesionLinBeforeCancelHook(DataSet: TDataSet);
@@ -565,6 +566,8 @@ type
     function CloseQuery: Boolean; override;
     function CancelarEdicionConEscape: Boolean; override;
   protected
+    procedure NotificarGuardado; override;
+    function PermitirNavegacionTeclas: Boolean; override;
     procedure AsegurarColumnaVariacionLinea;
     procedure ConfigurarDesplazamientoFicha;
     // Interceptamos a nivel de form (KeyPreview heredado = True) para
@@ -617,7 +620,9 @@ uses
   UniDataGen,
   inMtoComprasSesionesPresentacionMaterializacion,
   UniDataComprasSesionesComposicion,
-  UniDataComprasSesionesPresentacionRepositorio;
+  UniDataComprasSesionesPresentacionRepositorio,
+  UniDataDistribuidorRepositorio, inLibDistribuidorPersistenciaIntf,
+  inLibErroresBBDD;
 
 {$R *.dfm}
 
@@ -910,7 +915,14 @@ begin
       if Dmm <> nil then
         Dmm.RefrescarTotalesSesion;
     end;
-  Entorno.RepositorioDistribuidor := FDependencias.Distribuidor;
+  Entorno.ObtenerRepositorioDistribuidor :=
+    function: IRepositorioDistribuidor
+    begin
+      if Assigned(Dmm) and Dmm.HayCambiosDiferidosDocumento then
+        Result := CrearRepositorioDistribuidorUniDAC(ConexionTrabajo)
+      else
+        Result := FDependencias.Distribuidor;
+    end;
   FTallas := TCoordinadorTallasSesion.Create(Entorno);
 end;
 
@@ -947,6 +959,11 @@ begin
   EntornoFotos.Parametros := ParametrosApp;
   EntornoFotos.Fotos := FotosArticulos;
   EntornoFotos.Usuario := IdentidadSesion.Usuario;
+  EntornoFotos.PuedeAsignar :=
+    function: Boolean
+    begin
+      Result := not Dmm.HayCambiosDiferidosDocumento;
+    end;
   FFotos := TCoordinadorFotosProvisionalesSesion.Create(
     EntornoFotos);
   FreeAndNil(FNavegacion);
@@ -1265,6 +1282,26 @@ begin
   inherited;
   inLibGridTallasInline.ActivarEnterComoTab(Self, False);
 end;
+procedure TfrmMtoComprasSesiones.CancelarAltaSesionClick(Sender: TObject);
+begin
+  inherited btnCancelarClick(Sender);
+  if Assigned(Dmm) then
+    Dmm.CancelarCambiosDiferidosDocumento;
+end;
+
+procedure TfrmMtoComprasSesiones.NotificarGuardado;
+begin
+  if Assigned(Dmm) then
+    Dmm.ConfirmarAltaSesion;
+  inherited;
+end;
+
+function TfrmMtoComprasSesiones.PermitirNavegacionTeclas: Boolean;
+begin
+  Result := inherited PermitirNavegacionTeclas and
+    (not Assigned(Dmm) or not Dmm.HayCambiosDiferidosDocumento);
+end;
+
 procedure TfrmMtoComprasSesiones.btnGrabarClick(Sender: TObject);
 begin
   LogSes('btnGrabarClick INICIO (delega al inherited)');
@@ -1355,6 +1392,8 @@ var
   sError: string;
 begin
   inherited;
+  if Assigned(Dmm) and Dmm.HayCambiosDiferidosDocumento then
+    raise EValidacionBBDD.Create(SErrorGrabarAltaSesionAntesContinuar);
   dlgImportarPedido.Filter := SFiltroDocumentoPdfPedidoSesionCompra;
   dlgImportarPedido.Options := dlgImportarPedido.Options +
     [ofPathMustExist, ofFileMustExist];
@@ -1976,8 +2015,13 @@ end;
 procedure TfrmMtoComprasSesiones.unqrySesionLinAfterPostHook(
                                                       DataSet: TDataSet);
 begin
-  Dmm.ConfirmarEdicionLineaSesion;
-  Dmm.unqrySesionLinAfterPost(DataSet);
+  try
+    Dmm.unqrySesionLinAfterPost(DataSet);
+    Dmm.ConfirmarEdicionLineaSesion;
+  except
+    Dmm.RevertirEdicionLineaSesion(DataSet);
+    raise;
+  end;
   RefrescarVisibilidadTipoIva;
   // Al cambiar de fila el dataset hace Post automatico y cxGrid repinta
   // la fila abandonada, borrando sus Values[] no-bound.
@@ -2048,10 +2092,7 @@ begin
                mtInformation, [mbOk], 0);
     Abort;
   end;
-  if Dmm.unqryTablaG.State in [dsInsert, dsEdit] then
-    Dmm.unqryTablaG.Post;
-  if Dmm.unqryTablaG.State = dsBrowse then
-    Dmm.unqryTablaG.Edit;
+  Dmm.PrepararCabeceraParaInsertarLinea;
 end;
 
 procedure TfrmMtoComprasSesiones.unqrySesionLinAfterInsertHook(
@@ -2298,6 +2339,7 @@ begin
   FTallas.CrearColumnas;
   FRotulosVariacion := RotulosVariacionPorDefecto;
   inherited;
+  btnCancelar.OnClick := CancelarAltaSesionClick;
   FPropiedadesFamilia := TPropiedadesFamiliaSesion.Create(Self,
     cxPageControl2, Dmm.unqryTablaG, Dmm.unqrySesionLin,
     IdentidadSesion.Usuario,
@@ -2612,7 +2654,9 @@ end;
 procedure TfrmMtoComprasSesiones.btnCrearClick(Sender: TObject);
 begin
   inherited;
-  if Assigned(FAplicacionMaterializacion) then
+  if Assigned(Dmm) and Dmm.HayCambiosDiferidosDocumento then
+    ShowMessage_fza(SErrorGrabarAltaSesionAntesContinuar)
+  else if Assigned(FAplicacionMaterializacion) then
     FAplicacionMaterializacion.Ejecutar;
 end;
 

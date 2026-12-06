@@ -169,19 +169,24 @@ type
     procedure ConfirmarEdicionLineaSesion;
     procedure RevertirEdicionLineaSesion(DataSet: TDataSet);
     procedure unqrySesionLinAfterDelete(DataSet: TDataSet);
+    procedure unqrySesionCelBeforePost(DataSet: TDataSet);
     procedure unqrySesionCelAfterPost(DataSet: TDataSet);
     function TrazabilidadLineaActual: TTrazabilidadAlta;
     procedure RefrescarCeldasLineaActual;
     procedure MarcarArticuloPorLotes(AActivar: Boolean);
   private
     FImportacionMasiva: Boolean;
-    FInstanteCargaSesion: TDateTime;
+    FGrabandoSesion: Boolean;
     FPermitirLineasSinCodigoArticulo: Boolean;
     FProximaLineaImportacion: Integer;
     FUltimaLineaImportacion: Integer;
     FUnidadTrabajoImportacionOcr: IUnidadTrabajoMaterializacion;
     FConexionEdicionLinea: TUniConnection;
     FTransaccionPropiaEdicionLinea: Boolean;
+    FConexionAltaSesion: TUniConnection;
+    FConexionNumeracionAlta: TUniConnection;
+    FAltaSesionPosteada: Boolean;
+    FAntesDesplazarAltaAnterior: TDataSetNotifyEvent;
     FTallajeDefectoActual: Integer;
                         // Sistema de tallas (ID_AC) que se propone a la
                         // siguiente linea NUEVA de la sesion. Arranca en 0
@@ -196,6 +201,12 @@ type
     FGeneracionesCodigoArticulo: TDictionary<string,
       TGeneracionCodigoArticuloSesion>;
     function ConexionDatos: TUniConnection;
+    function ConexionNumeracion: TUniConnection;
+    function ReservarContadorFamilia(const AFamilia: string;
+      out ACodigo: string): Boolean;
+    procedure AntesDesplazarAltaSesion(DataSet: TDataSet);
+    procedure RevertirAltaSesion;
+    procedure FinalizarAltaSesion;
     procedure LogSes(const ATexto: string);
     procedure ConfigurarSqlCabecera;
     function SqlLecturaCabecera: string;
@@ -211,6 +222,7 @@ type
     procedure NormalizarClasificacionLineaSesion;
     procedure MarcarDuplicadoLineaSesion;
     procedure PersistirTotalesSesion;
+    procedure ExigirSesionEditable;
     function FormulaCodigoArticuloSesion: string;
     procedure CargarValoresFormulaCodigoArticulo(
       out AValores: TValoresFormulaCodigoArticuloSesion);
@@ -278,7 +290,11 @@ type
                                  out AExiste: Boolean;
                                  out ADescripcion: string);
     procedure RefrescarTotalesSesion;
-    function  DetectarConflictoConcurrencia: Boolean;
+    procedure GrabarCambiosDocumento; override;
+    procedure PrepararCabeceraParaInsertarLinea;
+    procedure ConfirmarAltaSesion;
+    procedure CancelarCambiosDiferidosDocumento; override;
+    function HayCambiosDiferidosDocumento: Boolean; override;
     procedure AplicarKitAFila(const AIdKit: string;
                               const ALineaID: Integer;
                               const AIdFila: Integer);
@@ -315,7 +331,8 @@ uses
   inLibData, UniDataAlmacenesEmpresaRepositorio,
   inLibMsgCompras, inLibErroresBBDD,
   UniDataComprasSesionesPresentacionRepositorio,
-  UniDataComprasSesionesUnidadTrabajo, UniDataFamilias, UniDataInformeDocumento;
+  UniDataComprasSesionesUnidadTrabajo, UniDataFamilias, UniDataInformeDocumento,
+  inLibConexionesIntf;
 
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
@@ -325,6 +342,11 @@ const
   fdescripcionblanco = 'ESDESCRIPCION_BLANCO_SES';
 
 resourcestring
+  SErrorResolverAltaSesion =
+    'Graba o cancela la sesión nueva antes de cambiar de registro.';
+  SErrorTransaccionAltaSesion =
+    'Se ha perdido la transacción de la sesión nueva. Cancela el alta ' +
+    'para volver a empezar.';
   SErrorImportacionOcrConUnidadTrabajoActiva =
     'La importación OCR ya tiene una unidad de trabajo activa';
   SErrorImportacionOcrSinUnidadTrabajoActiva =
@@ -335,6 +357,121 @@ begin
   Result := unqryTablaG.Connection;
   if not Assigned(Result) then
     Result := ConexionPrincipal;
+end;
+
+function TdmComprasSesiones.ConexionNumeracion: TUniConnection;
+begin
+  Result := ConexionDatos;
+  if Assigned(FConexionAltaSesion) then
+  begin
+    // Reservar el número en una transacción corta evita bloquear la serie
+    // mientras se introducen las líneas de la sesión.
+    if not Assigned(FConexionNumeracionAlta) then
+      FConexionNumeracionAlta := CrearConexionTrabajo(Self, uctMantenimiento);
+    Result := FConexionNumeracionAlta;
+  end;
+end;
+
+function TdmComprasSesiones.ReservarContadorFamilia(const AFamilia: string;
+  out ACodigo: string): Boolean;
+var
+  Conexion: TUniConnection;
+  ReservaSeparada: Boolean;
+begin
+  Conexion := ConexionNumeracion;
+  ReservaSeparada := Assigned(FConexionAltaSesion);
+  if ReservaSeparada then
+    Conexion.StartTransaction;
+  try
+    Result := ResolverCodigoFamiliaConexion(Conexion, AFamilia,
+      IdentidadSesion.Usuario, ACodigo);
+    if ReservaSeparada then
+      Conexion.Commit;
+  except
+    if ReservaSeparada and Conexion.InTransaction then
+      Conexion.Rollback;
+    raise;
+  end;
+end;
+
+procedure TdmComprasSesiones.AntesDesplazarAltaSesion(DataSet: TDataSet);
+begin
+  if FAltaSesionPosteada and not FGrabandoSesion then
+    raise EValidacionBBDD.Create(SErrorResolverAltaSesion);
+  if Assigned(FAntesDesplazarAltaAnterior) then
+    FAntesDesplazarAltaAnterior(DataSet);
+end;
+
+function TdmComprasSesiones.HayCambiosDiferidosDocumento: Boolean;
+begin
+  Result := Assigned(FConexionAltaSesion);
+end;
+
+procedure TdmComprasSesiones.PrepararCabeceraParaInsertarLinea;
+begin
+  ExigirSesionEditable;
+  if unqryTablaG.State = dsInsert then
+  begin
+    if not ConexionDatos.InTransaction then
+    begin
+      ConexionDatos.StartTransaction;
+      FConexionAltaSesion := ConexionDatos;
+      FAntesDesplazarAltaAnterior := unqryTablaG.BeforeScroll;
+      unqryTablaG.BeforeScroll := AntesDesplazarAltaSesion;
+    end;
+    try
+      unqryTablaG.Post;
+      FAltaSesionPosteada := Assigned(FConexionAltaSesion);
+    except
+      RevertirAltaSesion;
+      raise;
+    end;
+  end
+  else if unqryTablaG.State = dsEdit then
+    unqryTablaG.Post;
+  if unqryTablaG.State = dsBrowse then
+    unqryTablaG.Edit;
+end;
+
+procedure TdmComprasSesiones.ConfirmarAltaSesion;
+begin
+  if Assigned(FConexionAltaSesion) then
+  begin
+    if not FConexionAltaSesion.InTransaction then
+      raise EValidacionBBDD.Create(SErrorTransaccionAltaSesion);
+    FConexionAltaSesion.Commit;
+    FinalizarAltaSesion;
+  end;
+end;
+
+procedure TdmComprasSesiones.RevertirAltaSesion;
+begin
+  if Assigned(FConexionAltaSesion) then
+  begin
+    if FConexionAltaSesion.InTransaction then
+      FConexionAltaSesion.Rollback;
+    FConexionEdicionLinea := nil;
+    FinalizarAltaSesion;
+  end;
+end;
+
+procedure TdmComprasSesiones.FinalizarAltaSesion;
+begin
+  FConexionAltaSesion := nil;
+  FAltaSesionPosteada := False;
+  unqryTablaG.BeforeScroll := FAntesDesplazarAltaAnterior;
+  FAntesDesplazarAltaAnterior := nil;
+  FreeAndNil(FConexionNumeracionAlta);
+end;
+
+procedure TdmComprasSesiones.CancelarCambiosDiferidosDocumento;
+begin
+  inherited;
+  if Assigned(FConexionAltaSesion) then
+  begin
+    RevertirAltaSesion;
+    RefrescarTablaPrincipal;
+  end;
 end;
 
 procedure TdmComprasSesiones.IniciarUnidadTrabajoImportacionOcr;
@@ -404,6 +541,7 @@ end;
 
 destructor TdmComprasSesiones.Destroy;
 begin
+  RevertirAltaSesion;
   FreeAndNil(FGeneracionesCodigoArticulo);
   inherited;
 end;
@@ -535,8 +673,7 @@ begin
   begin
     if UsaFamilia then
     begin
-      if ResolverCodigoFamiliaConexion(ConexionDatos, AValores.CodFamilia,
-        IdentidadSesion.Usuario, sCodigoFamiliaContador) then
+      if ReservarContadorFamilia(AValores.CodFamilia, sCodigoFamiliaContador) then
         AValores.ContadorFamilia := Copy(sCodigoFamiliaContador,
           Length(AValores.CodFamilia) + 1, MaxInt)
       else
@@ -544,7 +681,7 @@ begin
           SErrorFamiliaSesionSinContador, [AValores.CodFamilia]);
     end;
     if UsaArticulo then
-      AValores.CodArt := ObtenerSiguienteContador(ConexionDatos, 'AR',
+      AValores.CodArt := ObtenerSiguienteContador(ConexionNumeracion, 'AR',
         IdentidadSesion.Usuario);
   end;
 end;
@@ -1151,6 +1288,8 @@ begin
   FGeneracionesCodigoArticulo :=
     TDictionary<string, TGeneracionCodigoArticuloSesion>.Create;
   ConfigurarSqlCabecera;
+  ConfigurarCabeceraDocumento('fza_compras_sesiones', 'SERIE_SES;NUMERO_SES',
+    True);
   ConfigurarLecturasCabecera;
   ConectarConsultas;
   ConfigurarConsultaKitsProveedor;
@@ -1289,6 +1428,7 @@ var
   sSerie, sEmpresa, sNumero : string;
   oFldDist                  : TField;
 begin
+  ExigirSesionEditable;
   AjustarCamposDerivadosCabecera;
   inherited;
   // Validaciones de datos del usuario: EValidacionBBDD para que el gestor
@@ -1342,7 +1482,6 @@ begin
                                     [sEmpresa, sSerie]));
   end;
   RefrescarTotalesSesion;
-  PersistirTotalesSesion;
   unqryTablaG.FieldByName('USUARIO_MODIF').AsString  := IdentidadSesion.Usuario;
   unqryTablaG.FieldByName('INSTANTE_MODIF').AsDateTime := Now;
 end;
@@ -1592,13 +1731,14 @@ procedure TdmComprasSesiones.unqrySesionLinBeforePost(DataSet: TDataSet);
 var
   LineaRepetida: Integer;
 begin
+  ExigirSesionEditable;
   inherited;
   CalcularPrecioNetoCompra(0,
     DataSet.FieldByName('PORCENTAJE_DTO_SESLIN').AsFloat);
   PrepararLineaSesionParaPost(DataSet);
   NormalizarClasificacionLineaSesion;
   MarcarDuplicadoLineaSesion;
-  LineaRepetida := BuscarColorRepetidoSesion(ConexionPrincipal,
+  LineaRepetida := BuscarColorRepetidoSesion(ConexionDatos,
     unqryTablaG.FieldByName('SERIE_SES').AsString,
     unqryTablaG.FieldByName('NUMERO_SES').AsString, DataSet);
   if LineaRepetida > 0 then
@@ -1617,6 +1757,7 @@ var
 begin
   // Las celdas se escriben antes del Post de la línea. El Cancel del
   // dataset también tiene que revertir esas escrituras y sus totales.
+  ExigirSesionEditable;
   Conexion := TUniQuery(DataSet).Connection;
   FTransaccionPropiaEdicionLinea := not Conexion.InTransaction;
   if FTransaccionPropiaEdicionLinea then
@@ -1624,11 +1765,18 @@ begin
   else
     Conexion.ExecSQL('SAVEPOINT sesion_compra_linea', []);
   FConexionEdicionLinea := Conexion;
+  try
+    ExigirSesionEditable;
+    ComprobarCabeceraDocumento(Conexion);
+  except
+    RevertirEdicionLineaSesion(DataSet);
+    raise;
+  end;
 end;
 
 procedure TdmComprasSesiones.ConfirmarEdicionLineaSesion;
 begin
-  if Assigned(FConexionEdicionLinea) then
+  if Assigned(FConexionEdicionLinea) and not FGrabandoSesion then
   begin
     try
       if FTransaccionPropiaEdicionLinea then
@@ -1790,6 +1938,11 @@ begin
   end;
 end;
 
+procedure TdmComprasSesiones.unqrySesionCelBeforePost(DataSet: TDataSet);
+begin
+  ValidarAlmacenesDocumento(ConexionDatos, unqryTablaG, DataSet);
+end;
+
 procedure TdmComprasSesiones.unqrySesionCelAfterPost(DataSet: TDataSet);
 begin
   inherited;
@@ -1869,7 +2022,7 @@ begin
   // PRC_GET_NEXT_CONT('ES') -- mismo patron que UniDataEmpresas.
   q := TUniQuery.Create(nil);
   try
-    q.Connection := ConexionDatos;
+    q.Connection := ConexionNumeracion;
     q.SQL.Text :=
       'SELECT COUNT(*) AS N FROM vi_empresas_series ' +
       ' WHERE TIPO_DOC_EMPSER = ''SE'' ' +
@@ -1883,7 +2036,7 @@ begin
       q.Close;
       // PK de la nueva fila: contador 'ES' (mismo que pantalla Empresas)
       sCodigoSer := ObtenerSiguienteContador(
-        ConexionDatos,
+        q.Connection,
         'ES',
         IdentidadSesion.Usuario);
       if Trim(sCodigoSer) = '' then
@@ -1910,6 +2063,7 @@ end;
 procedure TdmComprasSesiones.GetCodigoAutoSesion;
 var
   sSerie, sEmpresa : string;
+  ConexionAnterior: TUniConnection;
 begin
   // Usa PRC_GET_NEXT_CONT_FACT_SERIE (el mismo que facturas/inventarios)
   // para obtener el siguiente numero por (TIPO_DOC, EMPRESA, SERIE).
@@ -1921,26 +2075,32 @@ begin
   sEmpresa := Trim(unqryTablaG.FieldByName('CODIGO_EMP_SES').AsString);
   if (sSerie <> '') and (sEmpresa <> '') then
   begin
-  unstrdprcGetContadorSesion.Params.Clear;
-  unstrdprcGetContadorSesion.Params.CreateParam(
-    ftString, 'pserie', ptInput);
-  unstrdprcGetContadorSesion.Params.CreateParam(
-    ftString, 'pTipoDoc', ptInput);
-  unstrdprcGetContadorSesion.Params.CreateParam(
-    ftString, 'pEMPRESA_CONTADOR', ptInput);
-  unstrdprcGetContadorSesion.Params.CreateParam(
-    ftString, 'pUSUARIOMODIF', ptInput);
-  unstrdprcGetContadorSesion.Params.CreateParam(
-    ftString, 'pcont', ptOutput);
-  unstrdprcGetContadorSesion.ParamByName('pserie').AsString := sSerie;
-  unstrdprcGetContadorSesion.ParamByName('pTipoDoc').AsString := 'SE';
-  unstrdprcGetContadorSesion.ParamByName(
-    'pEMPRESA_CONTADOR').AsString := sEmpresa;
-  unstrdprcGetContadorSesion.ParamByName('pUSUARIOMODIF').AsString :=
-    IdentidadSesion.Usuario;
-  unstrdprcGetContadorSesion.ExecProc;
-  unqryTablaG.FieldByName('NUMERO_SES').AsString :=
-    unstrdprcGetContadorSesion.ParamByName('pcont').AsString;
+    ConexionAnterior := unstrdprcGetContadorSesion.Connection;
+    unstrdprcGetContadorSesion.Connection := ConexionNumeracion;
+    try
+      unstrdprcGetContadorSesion.Params.Clear;
+      unstrdprcGetContadorSesion.Params.CreateParam(
+        ftString, 'pserie', ptInput);
+      unstrdprcGetContadorSesion.Params.CreateParam(
+        ftString, 'pTipoDoc', ptInput);
+      unstrdprcGetContadorSesion.Params.CreateParam(
+        ftString, 'pEMPRESA_CONTADOR', ptInput);
+      unstrdprcGetContadorSesion.Params.CreateParam(
+        ftString, 'pUSUARIOMODIF', ptInput);
+      unstrdprcGetContadorSesion.Params.CreateParam(
+        ftString, 'pcont', ptOutput);
+      unstrdprcGetContadorSesion.ParamByName('pserie').AsString := sSerie;
+      unstrdprcGetContadorSesion.ParamByName('pTipoDoc').AsString := 'SE';
+      unstrdprcGetContadorSesion.ParamByName(
+        'pEMPRESA_CONTADOR').AsString := sEmpresa;
+      unstrdprcGetContadorSesion.ParamByName('pUSUARIOMODIF').AsString :=
+        IdentidadSesion.Usuario;
+      unstrdprcGetContadorSesion.ExecProc;
+      unqryTablaG.FieldByName('NUMERO_SES').AsString :=
+        unstrdprcGetContadorSesion.ParamByName('pcont').AsString;
+    finally
+      unstrdprcGetContadorSesion.Connection := ConexionAnterior;
+    end;
   end;
 end;
 
@@ -1983,7 +2143,8 @@ begin
     LogSes('RefrescarTotalesSesion: aplazado, línea en edición')
   else if Assigned(unqryTablaG) and unqryTablaG.Active and
      Assigned(unqrySesionLin) and unqrySesionLin.Active and
-     (not unqryTablaG.IsEmpty) then
+     (not unqryTablaG.IsEmpty) and
+     not SameText(unqryTablaG.FieldByName('ESTADO_SES').AsString, 'CERRADA') then
   begin
     EstadoInicial := unqryTablaG.State;
     sCampoTipoIvaLinea := '';
@@ -1995,14 +2156,16 @@ begin
       CrearLecturasImpuestos(ConexionDatos), unqryTablaG,
       unqrySesionLin, 'SES', 'TOTAL_LINEA_SESLIN',
       sCampoTipoIvaLinea, 'PORCENTAJE_IVA_SESLIN');
-    if EstadoInicial <> dsInsert then
-      PersistirTotalesSesion;
     if EstadoInicial = dsBrowse then
     begin
+      PersistirTotalesSesion;
       if unqryTablaG.State = dsEdit then
       begin
         unqryTablaG.Cancel;
-        unqryTablaG.Refresh;
+        if FAltaSesionPosteada then
+          unqryTablaG.RefreshRecord
+        else
+          unqryTablaG.Refresh;
       end;
     end;
   end;
@@ -2031,28 +2194,36 @@ var
   oCampo  : TField;
   sCampo  : string;
   sSql    : string;
-  iCampos : Integer;
+  sCambios: string;
+  sValor  : string;
 begin
   if (unqryTablaG.State <> dsInsert) and
      (Trim(unqryTablaG.FieldByName('SERIE_SES').AsString) <> '') and
      (Trim(unqryTablaG.FieldByName('NUMERO_SES').AsString) <> '') then
   begin
     sSql := 'UPDATE fza_compras_sesiones SET ';
-    iCampos := 0;
+    sCambios := '';
     for sCampo in CAMPOS_TOTALES do
     begin
       if unqryTablaG.FindField(sCampo) <> nil then
       begin
-        if iCampos > 0 then
-          sSql := sSql + ', ';
-        sSql := sSql + '`' + sCampo + '` = :' + sCampo;
-        Inc(iCampos);
+        sValor := ':' + sCampo;
+        // Comparar los importes con la escala almacenada en la cabecera.
+        if sCampo <> 'CODIGO_IVA_SES' then
+          sValor := 'CAST(' + sValor + ' AS DECIMAL(19,6))';
+        if sCambios <> '' then
+          sCambios := sCambios + ' OR ';
+        sSql := sSql + '`' + sCampo + '` = ' + sValor + ', ';
+        sCambios := sCambios + 'NOT (`' + sCampo + '` <=> ' + sValor + ')';
       end;
     end;
-    if iCampos > 0 then
+    if sCambios <> '' then
     begin
       sSql := sSql +
-        ' WHERE `SERIE_SES` = :SERIE AND `NUMERO_SES` = :NUMERO';
+        'INSTANTE_MODIF = NOW(), USUARIO_MODIF = :USUARIO ' +
+        'WHERE `SERIE_SES` = :SERIE AND `NUMERO_SES` = :NUMERO ' +
+        'AND ESTADO_SES <> ''CERRADA'' AND INSTANTE_MATERIALIZA_SES IS NULL ' +
+        'AND (' + sCambios + ')';
       q := TUniQuery.Create(nil);
       try
         q.Connection := ConexionDatos;
@@ -2067,6 +2238,7 @@ begin
           unqryTablaG.FieldByName('SERIE_SES').AsString;
         q.ParamByName('NUMERO').AsString :=
           unqryTablaG.FieldByName('NUMERO_SES').AsString;
+        q.ParamByName('USUARIO').AsString := IdentidadSesion.Usuario;
         q.ExecSQL;
       finally
         FreeAndNil(q);
@@ -2075,32 +2247,40 @@ begin
   end;
 end;
 
-function TdmComprasSesiones.DetectarConflictoConcurrencia: Boolean;
-var
-  uxTmp: TUniQuery;
-  dt   : TDateTime;
+procedure TdmComprasSesiones.ExigirSesionEditable;
 begin
-  // Compara INSTANTE_MODIF actual del registro en BBDD contra el cargado.
-  Result := False;
-  uxTmp  := TUniQuery.Create(nil);
+  if Assigned(FConexionAltaSesion) and not FConexionAltaSesion.InTransaction then
+    raise EValidacionBBDD.Create(SErrorTransaccionAltaSesion);
+  if unqryTablaG.Active and not unqryTablaG.IsEmpty and
+     SameText(unqryTablaG.FieldByName('ESTADO_SES').AsString, 'CERRADA') then
+    raise EValidacionBBDD.Create(SErrorSesionYaMaterializada);
+end;
+
+procedure TdmComprasSesiones.GrabarCambiosDocumento;
+begin
+  ExigirSesionEditable;
+  if Assigned(FConexionAltaSesion) then
+    FConexionAltaSesion.ExecSQL('SAVEPOINT grabar_alta_sesion', []);
+  FGrabandoSesion := True;
   try
-    uxTmp.Connection := ConexionDatos;
-    uxTmp.SQL.Text :=
-      'SELECT INSTANTE_MODIF FROM fza_compras_sesiones ' +
-      'WHERE SERIE_SES = :s AND NUMERO_SES = :n';
-    uxTmp.ParamByName('s').AsString :=
-      unqryTablaG.FieldByName('SERIE_SES').AsString;
-    uxTmp.ParamByName('n').AsString :=
-      unqryTablaG.FieldByName('NUMERO_SES').AsString;
-    uxTmp.Open;
-    if not uxTmp.IsEmpty then
-    begin
-      dt := uxTmp.FieldByName('INSTANTE_MODIF').AsDateTime;
-      Result := (dt > FInstanteCargaSesion);
+    try
+      inherited;
+    except
+      if Assigned(FConexionAltaSesion) and FConexionAltaSesion.InTransaction then
+      begin
+        FConexionAltaSesion.ExecSQL(
+          'ROLLBACK TO SAVEPOINT grabar_alta_sesion', []);
+        FConexionAltaSesion.ExecSQL('RELEASE SAVEPOINT grabar_alta_sesion', []);
+      end;
+      RevertirEdicionLineaSesion(unqrySesionLin);
+      raise;
     end;
   finally
-    FreeAndNil(uxTmp);
+    FGrabandoSesion := False;
   end;
+  if Assigned(FConexionAltaSesion) then
+    FConexionAltaSesion.ExecSQL('RELEASE SAVEPOINT grabar_alta_sesion', []);
+  ConfirmarEdicionLineaSesion;
 end;
 
 procedure TdmComprasSesiones.AplicarKitAFila(const AIdKit: string;

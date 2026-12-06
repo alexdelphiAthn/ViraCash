@@ -48,13 +48,7 @@ begin
   FOperacion := CrearOperacionRecepcionPedidoCompra(
     CrearCreacionAlbaranPedidoCompraUniDAC(AConexion),
     CrearIncorporacionAlbaranPedidoCompraUniDAC(AConexion),
-    CrearUnidadTrabajoRecepcionPedidoCompraUniDAC(AConexion),
-    procedure(Parametros: TParametrosRecepcionPedidoCompra)
-    begin
-      LimpiarCantidadesRecepcionPedidoCompraUniDAC(
-        AConexion, Parametros.SeriePedido, Parametros.NumeroPedido,
-        Parametros.CodigoAlmacen);
-    end);
+    CrearUnidadTrabajoRecepcionPedidoCompraUniDAC(AConexion));
 end;
 
 function TRecepcionPedidoCompraUniDAC.EjecutarRecepcionPedidoCompra(

@@ -87,7 +87,9 @@ begin
   begin
     oModulo := FObtenerModulo();
     if Assigned(oModulo) then
-      Result := CheckOpenDatasets(oModulo, True);
+      Result := CheckOpenDatasets(oModulo, True) or
+        ((oModulo is TdmBase) and
+         TdmBase(oModulo).HayCambiosDiferidosDocumento);
   end;
 end;
 

@@ -742,6 +742,9 @@ begin
     if not BloquearPedidoCompra(AConn, ASeriePedc, ANumPedc) then
       AMensaje := MotivoPedidoCompraNoBloqueado(
         AConn, ASeriePedc, ANumPedc)
+    else if not ValidarAlmacenesRecepcion(AConn, ASeriePedc, ANumPedc,
+      ACodigoAlm, drcPedido, AMensaje) then
+      Result := False
     // FZ-ISSUE-434: nada entra en stock sin su lote, serie o caducidad.
     else if not ValidarLotesRecepcionPedidoCompraUniDAC(AConn, ASeriePedc,
       ANumPedc, ACodigoAlm, ACeldas, AMensaje) then

@@ -786,7 +786,7 @@
     (Original: 'Constants'; Espanol: 'Constantes'; Catalan: 'Constants'; Ingles: 'Constants'; Chino: '常量'),
     (Original: 'Variables'; Espanol: 'Variables'; Catalan: 'Variables'; Ingles: 'Variables'; Chino: '变量')
   );
-  TextosConsultoria: array[0..505] of TTextoIdioma = (
+  TextosConsultoria: array[0..512] of TTextoIdioma = (
     (Original: 'Restaure el control obligatorio «%s» en Pantalla.';
      Espanol: 'Restaure el control obligatorio «%s» en Pantalla.';
      Catalan: 'Restaureu el control obligatori «%s» a Pantalla.';
@@ -2173,6 +2173,27 @@
     (Original: 'Datos'; Espanol: 'Datos';
      Catalan: 'Dades'; Ingles: 'Data';
      Chino: '数据'),
+    (Original: 'Contenedores'; Espanol: 'Contenedores';
+     Catalan: 'Contenidors'; Ingles: 'Containers';
+     Chino: '容器'),
+    (Original: 'Rejillas'; Espanol: 'Rejillas';
+     Catalan: 'Graelles'; Ingles: 'Grids';
+     Chino: '数据网格'),
+    (Original: 'Editores de datos'; Espanol: 'Editores de datos';
+     Catalan: 'Editors de dades'; Ingles: 'Data editors';
+     Chino: '数据编辑控件'),
+    (Original: 'Imágenes y formas'; Espanol: 'Imágenes y formas';
+     Catalan: 'Imatges i formes'; Ingles: 'Images and shapes';
+     Chino: '图像和形状'),
+    (Original: 'Diálogos de archivo'; Espanol: 'Diálogos de archivo';
+     Catalan: 'Diàlegs de fitxer'; Ingles: 'File dialogs';
+     Chino: '文件对话框'),
+    (Original: 'Acciones'; Espanol: 'Acciones';
+     Catalan: 'Accions'; Ingles: 'Actions';
+     Chino: '操作'),
+    (Original: 'Temporizadores'; Espanol: 'Temporizadores';
+     Catalan: 'Temporitzadors'; Ingles: 'Timers';
+     Chino: '计时器'),
     (Original: 'Calculado'; Espanol: 'Calculado';
      Catalan: 'Calculat'; Ingles: 'Calculated';
      Chino: '计算字段'),

@@ -22,7 +22,7 @@ unit inLibGridPivoteVenta;
 interface
 
 uses
-  System.Classes, System.Generics.Collections, Data.DB, Uni,
+  System.Classes, System.SysUtils, System.Generics.Collections, Data.DB, Uni,
   inLibColumnasSkuIntf, inLibPivoteVentaCalculo,
   inLibPivoteVentaComposicionIntf, inLibPivoteVentaIntf,
   inLibUnidadesMedida;
@@ -96,6 +96,8 @@ type
     FieldCantidadPedida   : string;
     FieldCantidadEntregada: string;
     FieldCantidadAAlbaranar: string;
+    LeerCantidadServicio: TFunc<TDataSet, Double>;
+    GuardarCantidadServicio: TProc<TDataSet, Double>;
     FieldPrecioBase       : string;
     CampoPorcentajeDto    : string; // Opcional.
     FieldAlmacen          : string;
@@ -149,7 +151,7 @@ implementation
 
 uses
   inLibMensajesVcl,
-  Winapi.Windows, System.StrUtils, System.SysUtils, System.Variants,
+  Winapi.Windows, System.StrUtils, System.Variants,
   System.UITypes,
   Vcl.Dialogs,
   inLibArticulosAtributosIntf,
@@ -199,6 +201,8 @@ type
     function CampoFloat(ADs: TDataSet; const ACampo: string): Double;
     procedure PonerTexto(ADs: TDataSet; const ACampo,
                          AValor: string);
+    function CantidadServicio(ADs: TDataSet): Double;
+    procedure GrabarCantidadServicio(ADs: TDataSet; ACantidad: Double);
     procedure PonerFloat(ADs: TDataSet; const ACampo: string;
                          AValor: Double);
     procedure PrepararLineaSku(ADs: TDataSet;
@@ -424,6 +428,28 @@ begin
   end;
 end;
 
+function TGridPivoteVenta.CantidadServicio(ADs: TDataSet): Double;
+begin
+  if Assigned(FCfg.LeerCantidadServicio) then
+    Result := FCfg.LeerCantidadServicio(ADs)
+  else
+    Result := CampoFloat(ADs, FCfg.FieldCantidadAAlbaranar);
+end;
+
+procedure TGridPivoteVenta.GrabarCantidadServicio(ADs: TDataSet;
+  ACantidad: Double);
+begin
+  if Assigned(FCfg.GuardarCantidadServicio) then
+    FCfg.GuardarCantidadServicio(ADs, ACantidad)
+  else
+  begin
+    if not (ADs.State in dsEditModes) then
+      ADs.Edit;
+    PonerFloat(ADs, FCfg.FieldCantidadAAlbaranar, ACantidad);
+    ADs.Post;
+  end;
+end;
+
 procedure TGridPivoteVenta.PonerFloat(ADs: TDataSet;
   const ACampo: string; AValor: Double);
 var
@@ -575,8 +601,7 @@ begin
             CampoFloat(oDs, FCfg.FieldCantidadPedida);
           oDatos.Entregada :=
             CampoFloat(oDs, FCfg.FieldCantidadEntregada);
-          oDatos.AAlbaranar :=
-            CampoFloat(oDs, FCfg.FieldCantidadAAlbaranar);
+          oDatos.AAlbaranar := CantidadServicio(oDs);
           oDatos.Almacen := CampoTexto(oDs, FCfg.FieldAlmacen);
           if FModelo.RegistrarLinea(oDatos, iLineaRepr,
                                     bGrupoNuevo) then
@@ -759,7 +784,7 @@ begin
        ADs.Locate(FCfg.FieldLinea, sLinea, []) and
        (CampoFloat(ADs, FCfg.FieldCantidadPedida) = 0) and
        (CampoFloat(ADs, FCfg.FieldCantidadEntregada) = 0) and
-       (CampoFloat(ADs, FCfg.FieldCantidadAAlbaranar) = 0) then
+       (CantidadServicio(ADs) = 0) then
       ADs.Delete;
 end;
 
@@ -883,10 +908,7 @@ begin
           MessageBeep(MB_ICONWARNING);
         AValor := rPendBase;
       end;
-      if not (ADs.State in dsEditModes) then
-        ADs.Edit;
-      PonerFloat(ADs, FCfg.FieldCantidadAAlbaranar, AValor);
-      ADs.Post;
+      GrabarCantidadServicio(ADs, AValor);
     end
     else
     begin
@@ -899,11 +921,7 @@ begin
         MessageBeep(MB_ICONWARNING);
         AValor := rPendBase;
       end;
-      if not (ADs.State in dsEditModes) then
-        ADs.Edit;
-      PonerFloat(ADs, FCfg.FieldCantidadAAlbaranar,
-                 rPendBase - AValor);
-      ADs.Post;
+      GrabarCantidadServicio(ADs, rPendBase - AValor);
     end;
   end;
 end;
@@ -1058,7 +1076,8 @@ begin
   PonerGuardando(True);
   FPresentacion.RecargaSuspendida := True;
   try
-    Result := MarcarPendientesFilaPivote(CdsLineas, oCampos, aLineas);
+    Result := MarcarPendientesFilaPivote(CdsLineas, oCampos, aLineas,
+      FCfg.GuardarCantidadServicio);
   finally
     FPresentacion.RecargaSuspendida := False;
     PonerGuardando(False);
@@ -1076,7 +1095,8 @@ var
 begin
   oDs := CdsLineas;
   if (oDs <> nil) and oDs.Active and
-     (oDs.FindField(FCfg.FieldCantidadAAlbaranar) <> nil) then
+     (Assigned(FCfg.GuardarCantidadServicio) or
+      (oDs.FindField(FCfg.FieldCantidadAAlbaranar) <> nil)) then
   begin
     Result := 0;
     if oDs.State in dsEditModes then
@@ -1092,10 +1112,7 @@ begin
         rPedida := CampoFloat(oDs, FCfg.FieldCantidadPedida);
         rEntregada := CampoFloat(oDs, FCfg.FieldCantidadEntregada);
         rPend := PendienteBasePivoteVenta(rPedida, rEntregada);
-        if not (oDs.State in dsEditModes) then
-          oDs.Edit;
-        PonerFloat(oDs, FCfg.FieldCantidadAAlbaranar, rPend);
-        oDs.Post;
+        GrabarCantidadServicio(oDs, rPend);
         if rPend > 0 then
           Inc(Result);
         oDs.Next;
@@ -1133,7 +1150,8 @@ begin
   FModelo.LimpiarAAlbaranarEnCache;
   oDs := CdsLineas;
   if (oDs <> nil) and oDs.Active and
-     (oDs.FindField(FCfg.FieldCantidadAAlbaranar) <> nil) then
+     (Assigned(FCfg.GuardarCantidadServicio) or
+      (oDs.FindField(FCfg.FieldCantidadAAlbaranar) <> nil)) then
   begin
     if oDs.State in dsEditModes then
       oDs.Post;
@@ -1145,13 +1163,8 @@ begin
       oDs.First;
       while not oDs.Eof do
       begin
-        if CampoFloat(oDs, FCfg.FieldCantidadAAlbaranar) <> 0 then
-        begin
-          if not (oDs.State in dsEditModes) then
-            oDs.Edit;
-          PonerFloat(oDs, FCfg.FieldCantidadAAlbaranar, 0);
-          oDs.Post;
-        end;
+        if CantidadServicio(oDs) <> 0 then
+          GrabarCantidadServicio(oDs, 0);
         oDs.Next;
       end;
       oDs.Filtered := bFiltrado;

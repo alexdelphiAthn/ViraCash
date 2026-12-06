@@ -141,6 +141,8 @@ resourcestring
     'No es posible marcar dos grupos de IVA como Grupo de IVA por Defecto';
   SErrorContextoSesionPerfilesNoConfigurado =
     'No se ha configurado el contexto de sesión.';
+  SErrorAlmacenAjenoDocumento =
+    'El almacén %s no pertenece a la empresa %s ni es compartido.';
   SErrorEmpresaSinAlmacenActivo =
     'La empresa %s no tiene ningún almacén activo disponible.';
   SErrorAlmacenDepositosEmpresaNoEncontrado =

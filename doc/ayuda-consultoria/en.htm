@@ -49,6 +49,67 @@ begin
   end;
 end;</code></pre>
 <p>Each click creates an instance of <code>TForm1</code>. <code>ShowModal</code> waits for you to close the window and <code>finally</code> frees it. To combine both examples on one button, put the color assignments at the start of this handler.</p>
+<h3 id="abrir-guardar-imagen">Opening, displaying, and saving a PNG image</h3>
+<p>Add a <code>TcxImage</code> named <code>Imagen</code>, a <code>TdxOpenFileDialog</code> named <code>DialogoAbrir</code>, a <code>TdxSaveFileDialog</code> named <code>DialogoGuardar</code>, and two <code>TcxButton</code> controls named <code>btnAbrir</code> and <code>btnGuardar</code>.</p>
+<p>Add <code>SysUtils</code>, <code>Graphics</code>, and <code>Dialogs</code> to the existing <code>uses</code> clause and assign these procedures to the buttons’ <code>OnClick</code> events. In <code>DialogoGuardar.Options</code>, enable <code>ofOverwritePrompt</code> to ask before replacing an existing file.</p>
+<pre><code>procedure btnAbrirClick(Sender: TObject);
+begin
+  DialogoAbrir.Filter := 'PNG (*.png)|*.png';
+  if DialogoAbrir.Execute(0) then
+  begin
+    if LowerCase(ExtractFileExt(DialogoAbrir.FileName)) = '.png' then
+      Imagen.Picture.LoadFromFile(DialogoAbrir.FileName)
+    else
+      ShowMessage('Select a .png file.');
+  end;
+end;
+
+procedure btnGuardarClick(Sender: TObject);
+begin
+  if Imagen.Picture.Graphic = nil then
+    ShowMessage('Open an image first.')
+  else
+  begin
+    DialogoGuardar.Filter := 'PNG (*.png)|*.png';
+    DialogoGuardar.DefaultExt := 'png';
+    if DialogoGuardar.Execute(0) then
+    begin
+      if LowerCase(ExtractFileExt(DialogoGuardar.FileName)) = '.png' then
+        Imagen.Picture.SaveToFile(DialogoGuardar.FileName)
+      else
+        ShowMessage('Use the .png extension to save the image.');
+    end;
+  end;
+end;</code></pre>
+<p>The filter and extension check limit the example to PNG. <code>Picture.SaveToFile</code> saves the image in its current format.</p>
+<h3 id="temporizador">Starting and stopping a timer</h3>
+<p>Add a <code>TTimer</code> named <code>Reloj</code>, a <code>TcxButton</code> named <code>btnReloj</code> with the caption “Start”, and a <code>TcxLabel</code> named <code>lblTiempo</code> with the caption “0 s”. In the inspector, set <code>Reloj.Enabled</code> to <code>False</code> and <code>Reloj.Interval</code> to <code>1000</code> milliseconds.</p>
+<p>Add <code>ExtCtrls</code> to the <code>uses</code> clause if needed. Declare <code>Segundos</code> before the procedures. In the inspector, assign <code>btnRelojClick</code> to the button’s <code>OnClick</code> and <code>RelojTimer</code> to the timer’s <code>OnTimer</code>.</p>
+<pre><code>var
+  Segundos: Integer;
+
+procedure btnRelojClick(Sender: TObject);
+begin
+  if Reloj.Enabled then
+  begin
+    Reloj.Enabled := False;
+    btnReloj.Caption := 'Start';
+  end
+  else
+  begin
+    Segundos := 0;
+    lblTiempo.Caption := '0 s';
+    btnReloj.Caption := 'Stop';
+    Reloj.Enabled := True;
+  end;
+end;
+
+procedure RelojTimer(Sender: TObject);
+begin
+  Segundos := Segundos + 1;
+  lblTiempo.Caption := IntToStr(Segundos) + ' s';
+end;</code></pre>
+<p>The counter resets to zero each time you start the timer. While the timer is enabled, <code>OnTimer</code> increments the counter at each interval and updates the label.</p>
 <h3>Preparing values and messages</h3>
 <p>A variable declared inside a routine is local. Put it in the unit’s <code>var</code> section if the routines need to share it. Use <code>const</code> for a fixed value. <code>nil</code> means an object reference is empty, while <code>Null</code> can be the value of an empty field.</p>
 <p>Put text in single quotes and double any quote that belongs to the text itself. Start a single-line comment with <code>//</code>. Convert numbers with <code>IntToStr</code> or <code>FloatToStr</code> before adding them to a message. Use <code>Trim</code>, <code>Length</code>, <code>Copy</code> or <code>Pos</code> to read and process text. The first position in a string is <code>1</code>.</p>

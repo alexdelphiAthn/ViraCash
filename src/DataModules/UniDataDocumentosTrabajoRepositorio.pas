@@ -30,7 +30,8 @@ uses
   inLibAlbaranesVentaPresentacionMovimientos,
   UniDataAlbaranesVentaMovimientos,
   UniDataAlbaranesCompraMovimientos,
-  UniDataDevolucionesCompraMovimientos;
+  UniDataDevolucionesCompraMovimientos,
+  UniDataAlmacenesEmpresaRepositorio;
 
 const
   SQL_DESTINOS_COMPARTIR =
@@ -812,6 +813,7 @@ var
   Consulta: TUniQuery;
 begin
   Result := 0;
+  ValidarAlmacenEmpresa(FConexion, AEmpresa, AAlmacen);
   Consulta := NuevaConsulta;
   try
     Consulta.SQL.Text :=
@@ -901,6 +903,15 @@ var
 begin
   Consulta := NuevaConsulta;
   try
+    Consulta.SQL.Text :=
+      'SELECT CODIGO_EMP_DTR FROM fza_documentos_trabajo WHERE ID_DTR = :ID';
+    Consulta.ParamByName('ID').AsLargeInt := AIdDocumento;
+    Consulta.Open;
+    if Consulta.IsEmpty then
+      raise EValidacionBBDD.Create(SErrorCabeceraDocumentoTrabajoSinGrabar);
+    ValidarAlmacenEmpresa(FConexion,
+      Consulta.FieldByName('CODIGO_EMP_DTR').AsString, ALinea.CodigoAlmacen);
+    Consulta.Close;
     Consulta.SQL.Text :=
       'INSERT INTO fza_documentos_trabajo_lineas ' +
       '  (ID_DTR_DTL, LINEA_DTL, CODIGO_ART_DTL, CODIGO_UNIDAD_DTL, ' +
@@ -1044,6 +1055,13 @@ begin
             SErrorCargaDocumentoOrigenIncompleta,
             [LineasEsperadas, Result.LineasInsertadas]);
         end;
+        Consulta.SQL.Text :=
+          'SELECT ID_DTR, CODIGO_EMP_DTR, CODIGO_ALM_DTR ' +
+          'FROM fza_documentos_trabajo WHERE ID_DTR = :ID';
+        Consulta.ParamByName('ID').AsLargeInt := AIdDocumento;
+        Consulta.Open;
+        ValidarAlmacenesDocumento(FConexion, Consulta);
+        Consulta.Close;
       end;
       if TransaccionPropia and FConexion.InTransaction then
       begin
@@ -1656,6 +1674,7 @@ begin
     if TransaccionPropia then
       FConexion.StartTransaction;
     try
+      ValidarAlmacenEmpresa(FConexion, ADestino.Empresa, ADestino.Almacen);
       Consulta.SQL.Text := SQL_CREAR_ALBARAN;
       AsignarFechaFormaPago(Consulta, ADestino);
       Consulta.ParamByName('NUMERO').AsString := ADestino.Numero;
@@ -1706,6 +1725,7 @@ begin
     if TransaccionPropia then
       FConexion.StartTransaction;
     try
+      ValidarAlmacenEmpresa(FConexion, ADestino.Empresa, ADestino.Almacen);
       Consulta.SQL.Text := SQL_CREAR_FACTURA_VENTA;
       AsignarFechaFormaPago(Consulta, ADestino);
       Consulta.ParamByName('MUEVE').AsString := 'N';
@@ -1763,6 +1783,7 @@ begin
     if TransaccionPropia then
       FConexion.StartTransaction;
     try
+      ValidarAlmacenEmpresa(FConexion, ADestino.Empresa, ADestino.Almacen);
       Consulta.SQL.Text := SQL_CREAR_PEDIDO_COMPRA;
       AsignarFechaFormaPago(Consulta, ADestino);
       Consulta.ParamByName('NUMERO').AsString := ADestino.Numero;
@@ -1821,6 +1842,7 @@ begin
     if TransaccionPropia then
       FConexion.StartTransaction;
     try
+      ValidarAlmacenEmpresa(FConexion, ADestino.Empresa, ADestino.Almacen);
       Consulta.SQL.Text := SQL_CREAR_ALBARAN_COMPRA;
       AsignarFechaFormaPago(Consulta, ADestino);
       Consulta.ParamByName('NUMERO').AsString := ADestino.Numero;
@@ -1876,6 +1898,7 @@ begin
     if TransaccionPropia then
       FConexion.StartTransaction;
     try
+      ValidarAlmacenEmpresa(FConexion, ADestino.Empresa, ADestino.Almacen);
       Consulta.SQL.Text := SQL_CREAR_DEVOLUCION_COMPRA;
       AsignarFechaFormaPago(Consulta, ADestino);
       Consulta.ParamByName('NUMERO').AsString := ADestino.Numero;
@@ -1931,6 +1954,7 @@ begin
     if TransaccionPropia then
       FConexion.StartTransaction;
     try
+      ValidarAlmacenEmpresa(FConexion, ADestino.Empresa, ADestino.Almacen);
       Consulta.SQL.Text := SQL_CREAR_INVENTARIO;
       AsignarFechaFormaPago(Consulta, ADestino);
       Consulta.ParamByName('EMP').AsString := ADestino.Empresa;

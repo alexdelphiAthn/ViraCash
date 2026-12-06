@@ -102,7 +102,7 @@ const
     'SELECT CODIGO_ALM_ALM AS CODIGO, ' +
     '       NOMBRE_ALM_ALM AS NOMBRE ' +
     '  FROM fza_almacenes ' +
-    ' WHERE CODIGO_EMP_ALM = :EMP ' +
+    ' WHERE (CODIGO_EMP_ALM = :EMP OR ESCOMPARTIDO_ALM = ''S'') ' +
     '   AND IFNULL(ESACTIVO_ALM, ''S'') = ''S'' ' +
     SQL_ORDEN_ALMACENES;
   SQL_LISTAR_FORMAS_PAGO =

@@ -148,16 +148,21 @@ procedure TMaterializadorComprasSesiones.MaterializarDocumentos(
   const AAlmacen, ASeriePedido, ASerieAlbaran: string;
   var AResultado: TResultadoMaterializacionSesion;
   out APedido, AAlbaran: TDocumentoMaterializado);
+var
+  FiltroAlmacen: string;
 begin
+  FiltroAlmacen := '';
+  if AParametros.UnDocumentoPorAlmacen then
+    FiltroAlmacen := AAlmacen;
   APedido := Default(TDocumentoMaterializado);
   AAlbaran := Default(TDocumentoMaterializado);
   if AConfiguracion.GeneraPedido then
     APedido := FPersistencia.MaterializarPedido(
-      AParametros.Usuario, ASeriePedido, AAlmacen);
+      AParametros.Usuario, ASeriePedido, AAlmacen, FiltroAlmacen);
   try
     if AConfiguracion.GeneraAlbaran then
       AAlbaran := FPersistencia.MaterializarAlbaran(
-        AParametros.Usuario, ASerieAlbaran, AAlmacen,
+        AParametros.Usuario, ASerieAlbaran, AAlmacen, FiltroAlmacen,
         HoraMovimientoMaterializacion(AParametros));
   except
     if AConfiguracion.GeneraPedido then
@@ -214,10 +219,11 @@ begin
   oPedido := Default(TDocumentoMaterializado);
   oAlbaran := Default(TDocumentoMaterializado);
   aAlmacenes := FPersistencia.ConsultarAlmacenes;
-  AArticulosMaterializados := Length(aAlmacenes) > 0;
-  if AArticulosMaterializados then
-    FPersistencia.MaterializarArticulos(AParametros.Usuario,
-      AParametros.OpcionesTarifa);
+  if Length(aAlmacenes) = 0 then
+    raise Exception.Create(SErrorSesionSinLineas);
+  AArticulosMaterializados := True;
+  FPersistencia.MaterializarArticulos(AParametros.Usuario,
+    AParametros.OpcionesTarifa);
   for iAlmacen := 0 to High(aAlmacenes) do
   begin
     sAlmacen := aAlmacenes[iAlmacen];
@@ -241,11 +247,7 @@ begin
       oPedido,
       oAlbaran);
   end;
-  if Length(aAlmacenes) > 0 then
-    FPersistencia.CerrarSesion(
-      oPedido,
-      oAlbaran,
-      AParametros.Usuario);
+  FPersistencia.CerrarSesion(oPedido, oAlbaran, AParametros.Usuario);
 end;
 
 function TMaterializadorComprasSesiones.AlmacenesSinSeriePropia(
@@ -317,6 +319,11 @@ begin
     FUnidadTrabajo.Confirmar;
     Result := True;
   except
+    on E: ESesionCompraModificada do
+    begin
+      FUnidadTrabajo.Revertir;
+      AResultado.MensajeError := E.Message;
+    end;
     on E: ESesionCompraYaMaterializada do
     begin
       FUnidadTrabajo.Revertir;

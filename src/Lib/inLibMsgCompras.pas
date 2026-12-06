@@ -406,6 +406,8 @@ resourcestring
   SErrorAlmacenSesionFaltante =
     'ESGENERA_ALBARAN=S pero no hay CODIGO_ALM_SES (Almacén).';
   SErrorSesionSinLineas = 'La sesión no tiene líneas.';
+  SErrorSesionModificadaAntesDeMaterializar =
+    'La sesión ha cambiado. Revise sus datos y vuelva a abrir la materialización.';
   STipoIncidenciaDuplicadoInterno = 'DUP_INTRA';
   SErrorCodigoDuplicadoInternoSesion =
     'Código %s repetido dentro de la sesión (primera vez en línea %d). ' +
@@ -558,6 +560,8 @@ resourcestring
   SPreguntaBorrarPropiedadPlantillaCompra =
     '¿Borrar la propiedad?';
   SPreguntaBorrarKitPlantillaCompra = '¿Borrar el kit?';
+  SErrorGrabarAltaSesionAntesContinuar =
+    'Graba la sesión nueva antes de continuar con esta operación.';
   SErrorCabeceraSesionAntesLineas =
     'Crea y graba la cabecera de la sesión antes de añadir líneas.';
   SErrorSesionSinDocumentosCreados =

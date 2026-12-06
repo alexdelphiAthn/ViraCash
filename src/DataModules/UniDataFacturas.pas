@@ -829,6 +829,7 @@ begin
     GuardarCambiosPendientesFactura(ConexionEscritura, unqryTablaG,
       unqryLinFac, unqryRecibos);
     AplicarCambiosDiferidos;
+    ValidarAlmacenesDocumento(ConexionEscritura, unqryTablaG);
   finally
     FGuardandoFactura := False;
   end;

@@ -286,6 +286,7 @@ type
     FBusquedaProveedores: IBusquedaProveedoresComprasPantalla;
     FBusquedasArticulos: IBusquedasCompraPersistencia;
     FRecepcionVcl: IRecepcionPedidoCompraVcl;
+    FPedidoPreparacion: string;
   private
     FAfterPostLineasOriginal: TDataSetNotifyEvent;
     // Guarda contra la reentrancia que provoca PersistirPreferenciaPivote:
@@ -398,7 +399,9 @@ type
                                   ACompleto: Boolean);
     procedure PivoteVentaCrearLineaSku(const ACodigoSku: string);
     procedure PivoteVentaBandaCambiada(ABanda: TBandaPivoteVenta);
-    procedure ARecibirCampoEditValueChanged(Sender: TObject);
+    procedure ARecibirCampoValidate(Sender: TObject; var DisplayValue: Variant;
+      var ErrorText: TCaption; var Error: Boolean);
+    procedure DescartarRecepcionClick(Sender: TObject);
     procedure AvisarCantidadRecepcionLimitada(ASolicitada, APendiente: Double);
   protected
     procedure PrepararAltaRegistro; override;
@@ -763,6 +766,8 @@ begin
   ConfigRecepcion.BestFit := BestFitConSwatch;
   ConfigRecepcion.CancelarPendiente := CancelarPendientePedido;
   FRecepcionVcl := CrearRecepcionPedidoCompraVcl(ConfigRecepcion);
+  FPedidoPreparacion := PedidoClaveActual;
+  btnCancelar.OnClick := DescartarRecepcionClick;
   // Pintado del swatch de color en la columna no-bound: delegamos en el
   // controlador de pivote.
   if Assigned(FPivote) then
@@ -903,7 +908,10 @@ begin
   if PedidoCancelado then
     curCabCANTIDAD_A_ALBARANAR_PEDC.EditValue := 0
   else if Assigned(FRecepcionVcl) then
+  begin
+    FRecepcionVcl.PublicarCampo(colLineaPedcARecibir);
     FRecepcionVcl.ActualizarTotal(FColsModoConstruido);
+  end;
   AplicarFormatoCantidadesCabecera;
 end;
 
@@ -1251,7 +1259,10 @@ begin
     RefrescarCantidadAAlbaranar;
   end
   else if Assigned(FRecepcionVcl) then
+  begin
     FRecepcionVcl.RecibirFilaEntera(FColsModoConstruido);
+    RefrescarCantidadAAlbaranar;
+  end;
 end;
 
 // Rellena de una sola pasada TODO el pedido con las cantidades
@@ -1263,7 +1274,12 @@ procedure TfrmMtoPedidosCompra.btnRecibirTodoClick(Sender: TObject);
 begin
   inherited;
   if not PedidoCancelado and Assigned(FRecepcionVcl) then
+  begin
     FRecepcionVcl.RecibirTodo(FColsModoConstruido);
+    if Assigned(FAccionesPivote) then
+      FAccionesPivote.RecargarYPublicar;
+    RefrescarCantidadAAlbaranar;
+  end;
 end;
 
 function TfrmMtoPedidosCompra.PedidoCancelado: Boolean;
@@ -1299,6 +1315,8 @@ begin
     dsTablaG.DataSet.FieldByName('NUMERO_PEDC').AsString,
     IdentidadSesion.Usuario);
   dmmPedidosCompra.unqryTablaG.Refresh;
+  if PedidoCancelado and Assigned(FRecepcionVcl) then
+    FRecepcionVcl.DescartarPreparacion;
   dmmPedidosCompra.unqryPedidosCompraLineas.Close;
   dmmPedidosCompra.unqryPedidosCompraLineas.Open;
   if Supports(FModoEntrada, IPivoteVentaAlbaranar, oPivote) then
@@ -1363,7 +1381,20 @@ end;
 // libreria; aqui solo orquestamos el toggle desde la cabecera.
 procedure TfrmMtoPedidosCompra.dsTablaGDataChangeHook(Sender: TObject;
                                                      Field: TField);
+var
+  Pedido: string;
 begin
+  if (Field = nil) and Assigned(FRecepcionVcl) and
+     Assigned(dsTablaG.DataSet) and dsTablaG.DataSet.Active and
+     not dsTablaG.DataSet.IsEmpty then
+  begin
+    Pedido := PedidoClaveActual;
+    if FPedidoPreparacion <> Pedido then
+    begin
+      FRecepcionVcl.DescartarPreparacion;
+      FPedidoPreparacion := Pedido;
+    end;
+  end;
   btnCancelarPendiente.Enabled := PuedeCancelarPendiente;
   btnRecibirTodo.Enabled := not PedidoCancelado;
   btnRecibirFilaEntera.Enabled := btnRecibirTodo.Enabled;
@@ -2144,12 +2175,12 @@ var
 begin
   inherited;
   if Assigned(FRecepcionVcl) then
-    FRecepcionVcl.CrearAlbaran(FColsModoConstruido);
+  begin
+    tvLineasPedido.Controller.EditingController.HideEdit(True);
+    if not tvLineasPedido.Controller.EditingController.IsEditing then
+      FRecepcionVcl.CrearAlbaran(FColsModoConstruido);
+  end;
   RefrescarCantidadAAlbaranar;
-  // La recepcion refresca las lineas (A recibir a cero en el servidor),
-  // pero las bandas del pivote son una cache propia: sin recargarla
-  // seguian mostrando lo ya recibido (FZ-ISSUE-210). Si se cancela, las
-  // lineas conservan su A recibir y la recarga no cambia nada.
   if Supports(FModoEntrada, IPivoteVentaAlbaranar, oPivote) then
     oPivote.RecargarYPublicar;
 end;
@@ -2187,10 +2218,10 @@ begin
   dmmPedidosCompra.IniciarReorganizacionLineas;
   try
   FAccionesPivote := nil;
+  colLineaPedcARecibir := nil;
   PrepararReconstruccionModoDocumento(tvLineasPedido, ds,
     FModoEntrada, FTallaColumns, FAtribColumns, FColColorPivot);
   FColColorProveedorPivot := nil;
-  colLineaPedcARecibir := nil;
   // Solo el DESGLOSE liga columnas a ATTRn: desempaquetar SKU->ATTR
   // (columnas reales _PEDCLIN; idempotente por linea). SKU y tallas
   // derivan del propio SKU: sin posts al navegar.
@@ -2231,7 +2262,17 @@ begin
     // Compra sobre las bandas del pivote de venta: Pedido /
     // A recibir (banda de servicio) / Pendiente.
     CfgPV.FieldCantidadEntregada := 'CANTIDAD_RECIBIDA_PEDCLIN';
-    CfgPV.FieldCantidadAAlbaranar := 'CANTIDAD_A_RECIBIR_PEDCLIN';
+    CfgPV.LeerCantidadServicio :=
+      function(ALineas: TDataSet): Double
+      begin
+        Result := FRecepcionVcl.CantidadLocal(ALineas);
+      end;
+    CfgPV.GuardarCantidadServicio :=
+      procedure(ALineas: TDataSet; ACantidad: Double)
+      begin
+        FRecepcionVcl.MarcarCantidad(ALineas, ACantidad);
+        FRecepcionVcl.ActualizarTotal(True);
+      end;
     CfgPV.BandaUnica := False;
     CfgPV.TextoBandaAAlbaranar := SCaptionColumnaPedidoARecibir;
     CfgPV.OnPendienteCancelado := PedidoCancelado;
@@ -2352,7 +2393,8 @@ begin
   Rotular('DESCRIPCION_ARTICULO_PEDCLIN', SCaptionColumnaPedidoDescripcion);
   Rotular('CANTIDAD_PEDCLIN', SCaptionColumnaPedidoPedida);
   Rotular('CANTIDAD_RECIBIDA_PEDCLIN', SCaptionColumnaPedidoRecibida);
-  Rotular('CANTIDAD_A_RECIBIR_PEDCLIN', SCaptionColumnaPedidoARecibir);
+  if Assigned(colLineaPedcARecibir) then
+    colLineaPedcARecibir.Caption := SCaptionColumnaPedidoARecibir;
   Rotular('PRECIO_COMPRA_SIVA_ARTICULO_PEDCLIN',
     SCaptionColumnaPedidoPrecioCompra);
   Rotular('PORCENTAJE_DTO_PEDCLIN', SCaptionDescuentoLineaCompra);
@@ -2395,16 +2437,17 @@ begin
       75, False);
     ColARecibir := CrearColumnaHostDocumento(
       tvLineasPedido, SCaptionColumnaPedidoARecibir,
-      'CANTIDAD_A_RECIBIR_PEDCLIN', 80, True);
+      '', 80, True);
+    ColARecibir.DataBinding.ValueType := 'Float';
+    colLineaPedcARecibir := ColARecibir;
     ColARecibir.PropertiesClass := TcxCurrencyEditProperties;
-    TcxCurrencyEditProperties(ColARecibir.Properties).
-      OnEditValueChanged := ARecibirCampoEditValueChanged;
     ColTipoCantidad := CrearColumnaHostDocumento(
       tvLineasPedido, '', 'TIPO_CANTIDAD_ARTICULO_PEDCLIN',
       90, False);
     VincularCantidadGrid(ColPedida, ColTipoCantidad, UnidadesMedida);
     VincularCantidadGrid(ColRecibida, ColTipoCantidad, UnidadesMedida);
-    VincularCantidadGrid(ColARecibir, ColTipoCantidad, UnidadesMedida);
+    VincularCantidadGrid(ColARecibir, ColTipoCantidad, UnidadesMedida,
+      True, ARecibirCampoValidate);
     VincularCantidadesGrid(FTallaColumns, ColTipoCantidad, UnidadesMedida);
   end
   else
@@ -2526,9 +2569,6 @@ begin
   ActualizarCaptionModoLineas;
 end;
 
-// Clamp del "A recibir" (campo CANTIDAD_A_RECIBIR_PEDCLIN) en los
-// modos SKU/Desglose: el maximo es el pendiente de la linea. En el
-// modo tallas el clamp lo hace el propio pivote sobre su banda.
 procedure TfrmMtoPedidosCompra.AvisarCantidadRecepcionLimitada(
   ASolicitada, APendiente: Double);
 var
@@ -2539,11 +2579,21 @@ begin
     [FormatFloat('0.###', ASolicitada), Pendiente, Pendiente]));
 end;
 
-procedure TfrmMtoPedidosCompra.ARecibirCampoEditValueChanged(
-  Sender: TObject);
+procedure TfrmMtoPedidosCompra.ARecibirCampoValidate(Sender: TObject;
+  var DisplayValue: Variant; var ErrorText: TCaption; var Error: Boolean);
 begin
+  if not Error and Assigned(FRecepcionVcl) then
+    FRecepcionVcl.ValidarCampo(DisplayValue);
+end;
+
+procedure TfrmMtoPedidosCompra.DescartarRecepcionClick(Sender: TObject);
+begin
+  inherited btnCancelarClick(Sender);
   if Assigned(FRecepcionVcl) then
-    FRecepcionVcl.LimitarCampo(Sender, FColsModoConstruido);
+    FRecepcionVcl.DescartarPreparacion;
+  if Assigned(FAccionesPivote) then
+    FAccionesPivote.RecargarYPublicar;
+  RefrescarCantidadAAlbaranar;
 end;
 
 

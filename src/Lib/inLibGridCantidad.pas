@@ -19,7 +19,7 @@ unit inLibGridCantidad;
 interface
 
 uses
-  cxGridDBTableView, inLibUnidadesMedida;
+  cxGridDBTableView, cxEdit, inLibUnidadesMedida;
 
 // Vincula una columna de cantidad a su columna de unidad de medida: la celda
 // mostrara los decimales que correspondan a la unidad de esa fila y el editor
@@ -29,7 +29,8 @@ uses
 // Tipo ya dice «Pedido - m»). Llamarla otra vez sobre la misma columna
 // reconfigura el formateador existente en lugar de encadenar otro.
 procedure VincularCantidadGrid(AColCantidad, AColUnidad: TcxGridDBColumn;
-  AUnidades: TUnidadesMedida; AMostrarUnidad: Boolean = True);
+  AUnidades: TUnidadesMedida; AMostrarUnidad: Boolean = True;
+  AAlValidar: TcxEditValidateEvent = nil);
 
 // Expresion regular de una cantidad con como maximo ADecimales decimales
 // (separador regional): '-?\d*(,\d{0,2})?'. Con 0, solo enteros.
@@ -53,7 +54,7 @@ implementation
 
 uses
   System.Classes, System.SysUtils, System.Variants, System.Math, Data.DB,
-  Vcl.Controls, Vcl.ExtCtrls, cxEdit, cxGridCustomTableView,
+  Vcl.Controls, Vcl.ExtCtrls, cxGridCustomTableView,
   cxGridTableView, cxSpinEdit, cxMaskEdit,
   inLibMsgArticulos, inLibTipoCantidad, inLibRedondeo,
   inLibSeparadorDecimalTeclado;
@@ -100,6 +101,7 @@ type
     // redondea; las de la columna pueden ser las compartidas por defecto.
     FPropiedadesEdicion: TcxCustomEditProperties;
     FValidarAnterior: TcxEditValidateEvent;
+    FAlValidar: TcxEditValidateEvent;
     function UnidadFilaEnFoco: string;
     procedure GetDisplayText(Sender: TcxCustomGridTableItem;
       ARecord: TcxCustomGridRecord; var AText: string);
@@ -402,10 +404,13 @@ begin
       ErrorText := Format(SErrorCantidadDecimalesUnidad,
         [Info.Codigo, Info.Decimales]);
   end;
+  if (not Error) and Assigned(FAlValidar) then
+    FAlValidar(Sender, DisplayValue, ErrorText, Error);
 end;
 
 procedure VincularCantidadGrid(AColCantidad, AColUnidad: TcxGridDBColumn;
-  AUnidades: TUnidadesMedida; AMostrarUnidad: Boolean);
+  AUnidades: TUnidadesMedida; AMostrarUnidad: Boolean;
+  AAlValidar: TcxEditValidateEvent);
 var
   i: Integer;
   oFmt: TFormatoCantidadGrid;
@@ -437,6 +442,7 @@ begin
     end;
     oFmt.FColUnidad := AColUnidad;
     oFmt.FUnidades := AUnidades;
+    oFmt.FAlValidar := AAlValidar;
   end;
   if (AColUnidad <> nil) and not AMostrarUnidad then
   begin

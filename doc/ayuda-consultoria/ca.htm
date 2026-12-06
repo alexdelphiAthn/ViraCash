@@ -49,6 +49,67 @@ begin
   end;
 end;</code></pre>
 <p>Cada clic crea una instància de <code>TForm1</code>. <code>ShowModal</code> espera que tanqueu la finestra i <code>finally</code> l’allibera. Per combinar els dos exemples en un mateix botó, poseu les assignacions de color al principi d’aquest gestor.</p>
+<h3 id="abrir-guardar-imagen">Obrir, mostrar i desar una imatge PNG</h3>
+<p>Col·loca un <code>TcxImage</code> anomenat <code>Imagen</code>, un <code>TdxOpenFileDialog</code> anomenat <code>DialogoAbrir</code>, un <code>TdxSaveFileDialog</code> anomenat <code>DialogoGuardar</code> i dos botons <code>TcxButton</code> anomenats <code>btnAbrir</code> i <code>btnGuardar</code>.</p>
+<p>Afegeix <code>SysUtils</code>, <code>Graphics</code> i <code>Dialogs</code> al <code>uses</code> existent i assigna aquests procediments als esdeveniments <code>OnClick</code>. A <code>DialogoGuardar.Options</code>, activa <code>ofOverwritePrompt</code> per demanar confirmació si el fitxer ja existeix.</p>
+<pre><code>procedure btnAbrirClick(Sender: TObject);
+begin
+  DialogoAbrir.Filter := 'PNG (*.png)|*.png';
+  if DialogoAbrir.Execute(0) then
+  begin
+    if LowerCase(ExtractFileExt(DialogoAbrir.FileName)) = '.png' then
+      Imagen.Picture.LoadFromFile(DialogoAbrir.FileName)
+    else
+      ShowMessage('Selecciona un fitxer .png.');
+  end;
+end;
+
+procedure btnGuardarClick(Sender: TObject);
+begin
+  if Imagen.Picture.Graphic = nil then
+    ShowMessage('Obre primer una imatge.')
+  else
+  begin
+    DialogoGuardar.Filter := 'PNG (*.png)|*.png';
+    DialogoGuardar.DefaultExt := 'png';
+    if DialogoGuardar.Execute(0) then
+    begin
+      if LowerCase(ExtractFileExt(DialogoGuardar.FileName)) = '.png' then
+        Imagen.Picture.SaveToFile(DialogoGuardar.FileName)
+      else
+        ShowMessage('Fes servir l’extensió .png per desar.');
+    end;
+  end;
+end;</code></pre>
+<p>El filtre i la comprovació de l’extensió limiten l’exemple a PNG. <code>Picture.SaveToFile</code> desa la imatge en el format actual.</p>
+<h3 id="temporizador">Engegar i aturar un temporitzador</h3>
+<p>Afegeix un <code>TTimer</code> anomenat <code>Reloj</code>, un <code>TcxButton</code> anomenat <code>btnReloj</code> amb el text «Engegar» i un <code>TcxLabel</code> anomenat <code>lblTiempo</code> amb el text «0 s». A l’inspector, posa <code>Reloj.Enabled</code> a <code>False</code> i <code>Reloj.Interval</code> a <code>1000</code> mil·lisegons.</p>
+<p>Afegeix <code>ExtCtrls</code> al <code>uses</code> si cal. Declara <code>Segundos</code> abans dels procediments. A l’inspector, assigna <code>btnRelojClick</code> a l’<code>OnClick</code> del botó i <code>RelojTimer</code> a l’<code>OnTimer</code> del temporitzador.</p>
+<pre><code>var
+  Segundos: Integer;
+
+procedure btnRelojClick(Sender: TObject);
+begin
+  if Reloj.Enabled then
+  begin
+    Reloj.Enabled := False;
+    btnReloj.Caption := 'Engegar';
+  end
+  else
+  begin
+    Segundos := 0;
+    lblTiempo.Caption := '0 s';
+    btnReloj.Caption := 'Aturar';
+    Reloj.Enabled := True;
+  end;
+end;
+
+procedure RelojTimer(Sender: TObject);
+begin
+  Segundos := Segundos + 1;
+  lblTiempo.Caption := IntToStr(Segundos) + ' s';
+end;</code></pre>
+<p>Cada vegada que l’engegues, el comptador torna a zero. Mentre el temporitzador és actiu, <code>OnTimer</code> incrementa el comptador a cada interval i actualitza l’etiqueta.</p>
 <h3>Preparar valors i missatges</h3>
 <p>Una variable declarada dins d’una rutina és local. Declareu-la al <code>var</code> de la unitat si l’heu de compartir entre rutines. Feu servir <code>const</code> per a un nom o valor fix. Distingiu <code>nil</code>, que indica que no hi ha cap objecte, de <code>Null</code>, que pot ser el valor d’un camp buit.</p>
 <p>Escriviu el text entre cometes simples i dupliqueu qualsevol cometa que formi part del text. Feu servir <code>//</code> per a un comentari d’una línia. Convertiu els nombres amb <code>IntToStr</code> o <code>FloatToStr</code> abans d’afegir-los a un missatge. Per llegir text podeu fer servir <code>Trim</code>, <code>Length</code>, <code>Copy</code> i <code>Pos</code>. En una cadena, la primera posició és <code>1</code>.</p>

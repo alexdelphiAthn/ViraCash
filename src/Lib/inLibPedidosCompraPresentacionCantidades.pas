@@ -16,7 +16,7 @@ unit inLibPedidosCompraPresentacionCantidades;
 interface
 
 uses
-  Data.DB,
+  Data.DB, System.Generics.Collections,
   cxEdit,
   cxGridDBTableView,
   inLibGridPivoteCompra,
@@ -38,8 +38,10 @@ type
     FVista: TcxGridDBTableView;
     FColumnaVertical: TcxGridDBColumn;
     FPivote: TGridPivoteCompra;
+    FPreparacion: TDictionary<string, TCeldaARecibir>;
+    function ClaveLinea(ALineas: TDataSet): string;
     function TieneLineas: Boolean;
-    function AlmacenEfectivoActual: string;
+    function AlmacenEfectivo(ALineas: TDataSet): string;
     function ValorVertical(AIndiceRegistro: Integer): Double;
     function PendienteActual: Double;
     function TotalCampo: Double;
@@ -57,6 +59,12 @@ type
   public
     constructor Create(
       const AConfig: TConfigCantidadesRecepcionPedidoCompra);
+    destructor Destroy; override;
+    function CantidadLocal(ALineas: TDataSet): Double;
+    procedure MarcarCantidad(ALineas: TDataSet; ACantidad: Double);
+    procedure DescartarPreparacion;
+    procedure PublicarCampo(AColumna: TcxGridDBColumn);
+    procedure ValidarCampo(var AValor: Variant);
     function PrimerAlmacen(AUsarCampo: Boolean): string;
     function Recoger(
       const ACodigoAlmacen: string;
@@ -67,7 +75,6 @@ type
     function Total(AUsarCampo: Boolean): Double;
     function RellenarTodo(AUsarCampo: Boolean): Integer;
     function RellenarFila(AUsarCampo: Boolean): Integer;
-    procedure LimitarCampo(Sender: TObject);
     procedure LimitarVertical(Sender: TObject);
   end;
 
@@ -77,7 +84,6 @@ uses
   Winapi.Windows,
   System.SysUtils,
   System.Variants,
-  System.Generics.Collections,
   inLibGridPivoteCompraTipos,
   inLibMsgCompras,
   inLibMensajesVcl;
@@ -119,6 +125,87 @@ begin
   FVista := AConfig.Vista;
   FColumnaVertical := AConfig.ColumnaVertical;
   FPivote := AConfig.Pivote;
+  FPreparacion := TDictionary<string, TCeldaARecibir>.Create;
+end;
+
+destructor TCantidadesRecepcionPedidoCompra.Destroy;
+begin
+  FPreparacion.Free;
+  inherited;
+end;
+
+function TCantidadesRecepcionPedidoCompra.ClaveLinea(
+  ALineas: TDataSet): string;
+begin
+  Result := Trim(ALineas.FieldByName('LINEA_PEDCLIN').AsString);
+end;
+
+function TCantidadesRecepcionPedidoCompra.CantidadLocal(
+  ALineas: TDataSet): Double;
+var
+  Celda: TCeldaARecibir;
+begin
+  Result := 0;
+  if FPreparacion.TryGetValue(ClaveLinea(ALineas), Celda) and
+     SameText(Celda.CodigoSku,
+       ALineas.FieldByName('CODIGO_UNIDAD_PEDCLIN').AsString) and
+     SameText(Celda.CodigoAlmacen, AlmacenEfectivo(ALineas)) then
+    Result := Celda.Cantidad;
+end;
+
+procedure TCantidadesRecepcionPedidoCompra.DescartarPreparacion;
+begin
+  FPreparacion.Clear;
+end;
+
+procedure TCantidadesRecepcionPedidoCompra.PublicarCampo(
+  AColumna: TcxGridDBColumn);
+var
+  ColumnaLinea: TcxGridDBColumn;
+  Indice: Integer;
+  Celda: TCeldaARecibir;
+  Valor: Variant;
+begin
+  ColumnaLinea := FVista.GetColumnByFieldName('LINEA_PEDCLIN');
+  if Assigned(AColumna) and Assigned(ColumnaLinea) and TieneLineas and
+     not FVista.Controller.EditingController.IsEditing then
+  begin
+    FVista.DataController.BeginUpdate;
+    try
+      for Indice := 0 to FVista.DataController.RecordCount - 1 do
+      begin
+        Valor := Null;
+        if FPreparacion.TryGetValue(Trim(VarToStr(
+          FVista.DataController.Values[Indice, ColumnaLinea.Index])), Celda) then
+          Valor := Celda.Cantidad;
+        if not VarSameValue(
+          FVista.DataController.Values[Indice, AColumna.Index], Valor) then
+          FVista.DataController.Values[Indice, AColumna.Index] := Valor;
+      end;
+    finally
+      FVista.DataController.EndUpdate;
+    end;
+  end;
+end;
+
+procedure TCantidadesRecepcionPedidoCompra.ValidarCampo(var AValor: Variant);
+var
+  Cantidad, Pendiente: Double;
+begin
+  if TieneLineas and (FLineas.State <> dsInsert) then
+  begin
+    Cantidad := NumeroVariante(AValor);
+    Pendiente := PendienteActual;
+    if Cantidad > Pendiente then
+    begin
+      AvisarARecibirLimitado(Cantidad, Pendiente);
+      Cantidad := Pendiente;
+    end;
+    if Cantidad < 0 then
+      Cantidad := 0;
+    MarcarCantidad(FLineas, Cantidad);
+    AValor := Cantidad;
+  end;
 end;
 
 function TCantidadesRecepcionPedidoCompra.TieneLineas: Boolean;
@@ -126,10 +213,11 @@ begin
   Result := FLineas.Active and not FLineas.IsEmpty;
 end;
 
-function TCantidadesRecepcionPedidoCompra.AlmacenEfectivoActual: string;
+function TCantidadesRecepcionPedidoCompra.AlmacenEfectivo(
+  ALineas: TDataSet): string;
 begin
   Result := Trim(
-    FLineas.FieldByName('CODIGO_ALMACEN_PEDCLIN').AsString);
+    ALineas.FieldByName('CODIGO_ALMACEN_PEDCLIN').AsString);
   if Result = '' then
     Result := FCabecera.FieldByName('CODIGO_ALM_PEDC').AsString;
 end;
@@ -153,29 +241,11 @@ end;
 
 function TCantidadesRecepcionPedidoCompra.TotalCampo: Double;
 var
-  Marca: TBookmark;
+  Celda: TCeldaARecibir;
 begin
   Result := 0;
-  if TieneLineas and not (FLineas.State in dsEditModes) and
-     (FLineas.FindField('CANTIDAD_A_RECIBIR_PEDCLIN') <> nil) then
-  begin
-    Marca := FLineas.GetBookmark;
-    FLineas.DisableControls;
-    try
-      FLineas.First;
-      while not FLineas.Eof do
-      begin
-        Result := Result + FLineas.FieldByName(
-          'CANTIDAD_A_RECIBIR_PEDCLIN').AsFloat;
-        FLineas.Next;
-      end;
-    finally
-      if FLineas.BookmarkValid(Marca) then
-        FLineas.GotoBookmark(Marca);
-      FLineas.FreeBookmark(Marca);
-      FLineas.EnableControls;
-    end;
-  end;
+  for Celda in FPreparacion.Values do
+    Result := Result + Celda.Cantidad;
 end;
 
 function TCantidadesRecepcionPedidoCompra.TotalVertical: Double;
@@ -224,23 +294,25 @@ end;
 function TCantidadesRecepcionPedidoCompra.PrimerAlmacenCampo: string;
 var
   Marca: TBookmark;
+  Filtrado: Boolean;
 begin
   Result := '';
-  if TieneLineas and
-     (FLineas.FindField('CANTIDAD_A_RECIBIR_PEDCLIN') <> nil) then
+  if TieneLineas then
   begin
     Marca := FLineas.GetBookmark;
+    Filtrado := FLineas.Filtered;
     FLineas.DisableControls;
     try
+      FLineas.Filtered := False;
       FLineas.First;
       while (Result = '') and not FLineas.Eof do
       begin
-        if FLineas.FieldByName(
-          'CANTIDAD_A_RECIBIR_PEDCLIN').AsFloat > 0 then
-          Result := AlmacenEfectivoActual;
+        if CantidadLocal(FLineas) > 0 then
+          Result := AlmacenEfectivo(FLineas);
         FLineas.Next;
       end;
     finally
+      FLineas.Filtered := Filtrado;
       if FLineas.BookmarkValid(Marca) then
         FLineas.GotoBookmark(Marca);
       FLineas.FreeBookmark(Marca);
@@ -265,7 +337,7 @@ begin
       while (Result = '') and not FLineas.Eof do
       begin
         if ValorVertical(Indice) > 0 then
-          Result := AlmacenEfectivoActual;
+          Result := AlmacenEfectivo(FLineas);
         Inc(Indice);
         FLineas.Next;
       end;
@@ -304,28 +376,45 @@ begin
   Result.Cantidad := ACantidad;
 end;
 
+procedure TCantidadesRecepcionPedidoCompra.MarcarCantidad(
+  ALineas: TDataSet; ACantidad: Double);
+var
+  Clave: string;
+begin
+  Clave := ClaveLinea(ALineas);
+  if (Clave <> '') and (ALineas.State <> dsInsert) then
+  begin
+    if ACantidad > 0 then
+      FPreparacion.AddOrSetValue(Clave, CrearCeldaRecepcion(
+        ALineas, AlmacenEfectivo(ALineas), ACantidad))
+    else
+      FPreparacion.Remove(Clave);
+  end;
+end;
+
 function TCantidadesRecepcionPedidoCompra.RecogerCampo(
   const ACodigoAlmacen: string): TArray<TCeldaARecibir>;
 var
   Celdas: TList<TCeldaARecibir>;
   Marca: TBookmark;
+  Filtrado: Boolean;
   Cantidad: Double;
   Almacen: string;
 begin
   Result := nil;
-  if TieneLineas and
-     (FLineas.FindField('CANTIDAD_A_RECIBIR_PEDCLIN') <> nil) then
+  if TieneLineas then
   begin
     Celdas := TList<TCeldaARecibir>.Create;
     Marca := FLineas.GetBookmark;
+    Filtrado := FLineas.Filtered;
     FLineas.DisableControls;
     try
+      FLineas.Filtered := False;
       FLineas.First;
       while not FLineas.Eof do
       begin
-        Cantidad := FLineas.FieldByName(
-          'CANTIDAD_A_RECIBIR_PEDCLIN').AsFloat;
-        Almacen := AlmacenEfectivoActual;
+        Cantidad := CantidadLocal(FLineas);
+        Almacen := AlmacenEfectivo(FLineas);
         if (Cantidad > 0) and SameText(
           Almacen, ACodigoAlmacen) then
           Celdas.Add(CrearCeldaRecepcion(
@@ -334,6 +423,7 @@ begin
       end;
       Result := Celdas.ToArray;
     finally
+      FLineas.Filtered := Filtrado;
       if FLineas.BookmarkValid(Marca) then
         FLineas.GotoBookmark(Marca);
       FLineas.FreeBookmark(Marca);
@@ -364,7 +454,7 @@ begin
       while not FLineas.Eof do
       begin
         Cantidad := ValorVertical(Indice);
-        Almacen := AlmacenEfectivoActual;
+        Almacen := AlmacenEfectivo(FLineas);
         if (Cantidad > 0) and SameText(
           Almacen, ACodigoAlmacen) then
           Celdas.Add(CrearCeldaRecepcion(
@@ -398,11 +488,12 @@ end;
 
 procedure TCantidadesRecepcionPedidoCompra.LimpiarCampo(
   const ACodigoAlmacen: string);
+var
+  Preparada: TPair<string, TCeldaARecibir>;
 begin
-  // La recepción ya limpió el almacén en su transacción. Solo releer;
-  // Edit/Post volvería a escribir después de confirmar el documento.
-  if FLineas.Active and (FLineas.State = dsBrowse) then
-    FLineas.Refresh;
+  for Preparada in FPreparacion.ToArray do
+    if SameText(Preparada.Value.CodigoAlmacen, ACodigoAlmacen) then
+      FPreparacion.Remove(Preparada.Key);
 end;
 
 procedure TCantidadesRecepcionPedidoCompra.LimpiarVertical;
@@ -438,34 +529,29 @@ end;
 function TCantidadesRecepcionPedidoCompra.RellenarCampo: Integer;
 var
   Marca: TBookmark;
+  Filtrado: Boolean;
   Pendiente: Double;
 begin
   Result := 0;
-  if TieneLineas and
-     (FLineas.FindField('CANTIDAD_A_RECIBIR_PEDCLIN') <> nil) then
+  if TieneLineas then
   begin
-    if FLineas.State in dsEditModes then
-      FLineas.Post;
+    FLineas.CheckBrowseMode;
     Marca := FLineas.GetBookmark;
+    Filtrado := FLineas.Filtered;
     FLineas.DisableControls;
     try
+      FLineas.Filtered := False;
       FLineas.First;
       while not FLineas.Eof do
       begin
         Pendiente := PendienteActual;
-        if FLineas.FieldByName(
-          'CANTIDAD_A_RECIBIR_PEDCLIN').AsFloat <> Pendiente then
-        begin
-          FLineas.Edit;
-          FLineas.FieldByName(
-            'CANTIDAD_A_RECIBIR_PEDCLIN').AsFloat := Pendiente;
-          FLineas.Post;
-        end;
+        MarcarCantidad(FLineas, Pendiente);
         if Pendiente > 0 then
           Inc(Result);
         FLineas.Next;
       end;
     finally
+      FLineas.Filtered := Filtrado;
       if FLineas.BookmarkValid(Marca) then
         FLineas.GotoBookmark(Marca);
       FLineas.FreeBookmark(Marca);
@@ -523,16 +609,10 @@ begin
   Result := 0;
   if TieneLineas then
   begin
-    if FLineas.State in dsEditModes then
-      FLineas.Post;
+    FLineas.CheckBrowseMode;
     rPendiente := PendienteActual;
     if AUsarCampo then
-    begin
-      FLineas.Edit;
-      FLineas.FieldByName('CANTIDAD_A_RECIBIR_PEDCLIN').AsFloat :=
-        rPendiente;
-      FLineas.Post;
-    end
+      MarcarCantidad(FLineas, rPendiente)
     else if Assigned(FColumnaVertical) then
     begin
       iRegistro := FVista.DataController.FocusedRecordIndex;
@@ -558,26 +638,6 @@ begin
   end
   else
     Result := RellenarVertical;
-end;
-
-procedure TCantidadesRecepcionPedidoCompra.LimitarCampo(
-  Sender: TObject);
-var
-  Editor: TcxCustomEdit;
-  Cantidad: Double;
-  Pendiente: Double;
-begin
-  if (Sender is TcxCustomEdit) and TieneLineas then
-  begin
-    Editor := TcxCustomEdit(Sender);
-    Cantidad := NumeroVariante(Editor.EditValue);
-    Pendiente := PendienteActual;
-    if Cantidad > Pendiente then
-    begin
-      Editor.EditValue := Pendiente;
-      AvisarARecibirLimitado(Cantidad, Pendiente);
-    end;
-  end;
 end;
 
 procedure TCantidadesRecepcionPedidoCompra.LimitarVertical(

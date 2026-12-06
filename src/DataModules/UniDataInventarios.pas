@@ -1582,6 +1582,7 @@ begin
     raise Exception.Create(SErrorFechaHoraRecuentoInventarioNoIndicada);
   ValidarClavesLinea(DataSet);
   DescartarLineaSinArticulo(DataSet);
+  ValidarAlmacenesDocumento(unqryTablaG.Connection, unqryTablaG, DataSet);
   CompletarUnidadLinea(DataSet);
   sCodigoArticulo := DataSet.FieldByName(
     'CODIGO_ART_INVLIN').AsString;

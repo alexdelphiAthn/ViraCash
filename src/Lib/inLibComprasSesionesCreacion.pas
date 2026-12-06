@@ -68,6 +68,7 @@ type
 
   // Lo que el usuario confirmo en el dialogo.
   TAjustesCreacionElegidos = record
+    RevisionSesion: string;
     SerieAlbaran: string;
     SeriePedido: string;
     Almacen: string;
@@ -205,6 +206,7 @@ function ComponerParametrosMaterializacion(
   TParametrosMaterializacionSesion;
 begin
   Result := Default(TParametrosMaterializacionSesion);
+  Result.RevisionSesion := AElegidos.RevisionSesion;
   Result.ActualizarCabecera := True;
   Result.Cabecera := ComponerCabeceraActualizada(AElegidos);
   Result.Usuario := AUsuario;

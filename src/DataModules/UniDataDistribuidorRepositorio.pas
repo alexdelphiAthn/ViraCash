@@ -22,14 +22,15 @@ function CrearRepositorioDistribuidorUniDAC(
 implementation
 
 uses
-  System.SysUtils;
+  System.SysUtils, UniDataAlmacenesEmpresaRepositorio;
 
 const
   SQL_LISTAR_ALMACENES =
     'SELECT CODIGO_ALM_ALM, NOMBRE_ALM_ALM ' +
     'FROM fza_almacenes WHERE ESACTIVO_ALM = ''S'' ' +
-    'AND TIPO_USO_ALM IN (''ESTANDAR'', ''ESTANDARD'') ' +
-    'ORDER BY CODIGO_ALM_ALM';
+    'AND (TIPO_USO_ALM IN (''ESTANDAR'', ''ESTANDARD'') OR ' +
+    '     (TIPO_USO_ALM = ''TALLER'' AND ESCOMPARTIDO_ALM = ''S'')) ' +
+    'AND ' + SQL_ALMACEN_COMPATIBLE + ' ORDER BY CODIGO_ALM_ALM';
   SQL_LISTAR_VALORES_KIT =
     'SELECT VALOR_DESTINO_PRVKITD, CANTIDAD_PRVKITD ' +
     'FROM fza_proveedores_kits_det ' +
@@ -44,7 +45,8 @@ type
     FConexion: TUniConnection;
   public
     constructor Create(AConexion: TUniConnection);
-    function ListarAlmacenes: TAlmacenesDistribuidor;
+    function ListarAlmacenes(
+      const AEmpresa: string): TAlmacenesDistribuidor;
     function ListarCeldas(
       const AConfiguracion: TConfiguracionCeldasDistribuidor;
       const ADocumento: TDocumentoDistribuidor
@@ -67,8 +69,8 @@ begin
   FConexion := AConexion;
 end;
 
-function TRepositorioDistribuidorUniDAC.ListarAlmacenes:
-  TAlmacenesDistribuidor;
+function TRepositorioDistribuidorUniDAC.ListarAlmacenes(
+  const AEmpresa: string): TAlmacenesDistribuidor;
 var
   iAlmacen: Integer;
   oConsulta: TUniQuery;
@@ -78,6 +80,7 @@ begin
   try
     oConsulta.Connection := FConexion;
     oConsulta.SQL.Text := SQL_LISTAR_ALMACENES;
+    oConsulta.ParamByName('EMPRESA').AsString := AEmpresa;
     oConsulta.Open;
     while not oConsulta.Eof do
     begin
@@ -173,6 +176,11 @@ var
   oCambio: TCambioCeldaDistribuidor;
   oConsulta: TUniQuery;
 begin
+  for oCambio in ACambios do
+    if oCambio.Cantidad > 0 then
+      ValidarAlmacenEmpresa(FConexion, ADocumento.Empresa,
+        oCambio.CodigoAlmacen);
+
   oConsulta := TUniQuery.Create(nil);
   try
     oConsulta.Connection := FConexion;

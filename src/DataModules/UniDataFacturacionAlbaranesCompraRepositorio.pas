@@ -22,7 +22,8 @@ function CrearRepositorioFacturacionAlbaranesCompraUniDAC(
 implementation
 
 uses
-  System.SysUtils, Data.DB, DBAccess, UniDataProveedoresTexto;
+  System.SysUtils, Data.DB, DBAccess, UniDataProveedoresTexto,
+  UniDataPedidosCompraAlbaranComun, inLibErroresBBDD;
 
 const
   SQL_ALBARANES_PENDIENTES =
@@ -293,7 +294,12 @@ function TRepositorioFacturacionAlbaranesCompraUniDAC.FacturarAlbaran(
   const ASerieAlbaran, ANumeroAlbaran, ASerieFactura,
   ANumeroFactura, AUsuario: string
 ): TResultadoFacturacionAlbaranCompra;
+var
+  Mensaje: string;
 begin
+  if not ValidarAlmacenesRecepcion(FProcedimiento.Connection, ASerieAlbaran,
+    ANumeroAlbaran, '', drcAlbaran, Mensaje) then
+    raise EValidacionBBDD.Create(Mensaje);
   FProcedimiento.ParamByName('p_SERIE_ALB').AsString := ASerieAlbaran;
   FProcedimiento.ParamByName('p_NUMERO_ALB').AsString := ANumeroAlbaran;
   FProcedimiento.ParamByName('p_SERIE_FAC').AsString := ASerieFactura;
@@ -316,8 +322,12 @@ function TRepositorioFacturacionAlbaranesCompraUniDAC.
 ): TResultadoFacturacionAlbaranCompra;
 var
   oProc: TUniStoredProc;
+  Mensaje: string;
 begin
   oProc := FProcedimientoOpciones;
+  if not ValidarAlmacenesRecepcion(oProc.Connection, ASerieAlbaran,
+    ANumeroAlbaran, AOpciones.Almacen, drcAlbaran, Mensaje) then
+    raise EValidacionBBDD.Create(Mensaje);
   oProc.ParamByName('p_SERIE_ALB').AsString := ASerieAlbaran;
   oProc.ParamByName('p_NUMERO_ALB').AsString := ANumeroAlbaran;
   oProc.ParamByName('p_SERIE_FAC').AsString := ASerieFactura;

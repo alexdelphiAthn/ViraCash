@@ -58,12 +58,12 @@ type
       const AUsuario: string;
       const AOpcionesTarifa: TOpcionesTarifaSesion);
     function MaterializarPedido(
-      const AUsuario, ASerie, AAlmacen: string):
+      const AUsuario, ASerie, AAlmacen, AFiltroAlmacen: string):
       TDocumentoMaterializado;
     // AHoraMovimiento: hora del movimiento de stock elegida en el
     // diálogo; negativa = la hora actual.
     function MaterializarAlbaran(
-      const AUsuario, ASerie, AAlmacen: string;
+      const AUsuario, ASerie, AAlmacen, AFiltroAlmacen: string;
       AHoraMovimiento: TDateTime):
       TDocumentoMaterializado;
     procedure CerrarSesion(
@@ -177,7 +177,7 @@ begin
 end;
 function TPersistenciaMaterializacionComprasSesiones.
   MaterializarPedido(
-    const AUsuario, ASerie, AAlmacen: string):
+    const AUsuario, ASerie, AAlmacen, AFiltroAlmacen: string):
     TDocumentoMaterializado;
 begin
   Result := MaterializarPedidoSesion(
@@ -186,11 +186,12 @@ begin
     FLecturas.Pedidos,
     AUsuario,
     ASerie,
-    AAlmacen);
+    AAlmacen,
+    AFiltroAlmacen);
 end;
 function TPersistenciaMaterializacionComprasSesiones.
   MaterializarAlbaran(
-    const AUsuario, ASerie, AAlmacen: string;
+    const AUsuario, ASerie, AAlmacen, AFiltroAlmacen: string;
     AHoraMovimiento: TDateTime):
     TDocumentoMaterializado;
 begin
@@ -201,6 +202,7 @@ begin
     AUsuario,
     ASerie,
     AAlmacen,
+    AFiltroAlmacen,
     AHoraMovimiento);
 end;
 procedure TPersistenciaMaterializacionComprasSesiones.
