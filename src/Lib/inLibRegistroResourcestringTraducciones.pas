@@ -9886,6 +9886,10 @@ begin
     @inLibMsgArticulos.
       SErrorAplicarInventarioNoAbierto);
   ARegistrar(
+    'inLibMsgArticulos.SAvisoInventarioAplicadoOtroPuesto',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SAvisoInventarioAplicadoOtroPuesto);
+  ARegistrar(
     'inLibMsgArticulos.' +
     'SErrorAplicarInventarioSinLineas',
     'src/Lib/inLibMsgArticulos.pas',

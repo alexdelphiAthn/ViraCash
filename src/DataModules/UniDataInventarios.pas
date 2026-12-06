@@ -23,9 +23,11 @@ uses
   Uni, Datasnap.DBClient, Datasnap.Provider,
   UniDataGen, Vcl.Controls, System.UITypes, System.Generics.Collections,
   inLibInventariosRevalorizacion, inLibInventariosAplicacionIntf,
-  inLibTrazabilidad;
+  inLibTrazabilidad, inLibErroresBBDD;
 
 type
+  EInventarioNoAbierto = class(EValidacionBBDD);
+
   // Cabecera (heredado de TdmBase)
   TdmInventarios = class(TdmBase)
 
@@ -376,6 +378,8 @@ type
     // Conexion por la que salen la transaccion, los bloqueos y las
     // lecturas de la operacion: la misma que usan los datasets.
     function ConexionEscritura: TUniConnection;
+    function ConsultarEstadoInventario(ABloquear: Boolean): string;
+    procedure ValidarEstadoAplicacion;
     procedure EjecutarSPActualizarTeorico;
     function ProponerCosteSobrantesSinPmp: Integer;
   end;
@@ -383,6 +387,7 @@ type
 implementation
 
 uses
+  UniDataReposicionAutomatica,
   inLibLineaSku, UniDataArticulosAtributosRepositorio,
   System.Diagnostics,   // TStopwatch para instrumentacion de rendimiento
   System.StrUtils,      // IfThen(Boolean, string, string) para snapshot
@@ -395,7 +400,7 @@ uses
   inLibPrestaShopColaSenal,
   inLibInventariosEntradaDataSet,
   inLibInventariosPresentacion,  // AtributosDesdeSkuInventario
-  inLibMsgArticulos, UniDataInventariosBusquedas, inLibErroresBBDD,
+  inLibMsgArticulos, UniDataInventariosBusquedas,
   inLibInventarioRecuentoLote,
   inLibRecuentoSkuNormalizacion,
   UniDataResolutorSkuRecuento,
@@ -657,7 +662,7 @@ procedure TdmInventarios.DataModuleCreate(Sender: TObject);
 begin
   inherited;
   ConfigurarCabeceraDocumento('fza_inventarios',
-    'CODIGO_EMP_INV;CODIGO_ALM_INV;SERIE_INV;NUMERO_INV');
+    'CODIGO_EMP_INV;CODIGO_ALM_INV;SERIE_INV;NUMERO_INV', True);
   ConfigurarDetalleDocumento(cdsLineas, 'fza_inventarios_lineas',
     'CODIGO_EMP_INVLIN;CODIGO_ALM_INVLIN;SERIE_INV_INVLIN;' +
     'NUMERO_INV_INVLIN;LINEA_INVLIN');
@@ -1135,9 +1140,11 @@ begin
       end;
       if iNuevaLinea <= FMaximaLineaPersistida then
         iNuevaLinea := FMaximaLineaPersistida + 1;
+      // Numerar una línea no cambia los datos de la cabecera.
       qry.SQL.Text :=
         'UPDATE fza_inventarios ' +
-        '   SET CONTADOR_LINEAS_INV = :NUEVO ' +
+        '   SET CONTADOR_LINEAS_INV = :NUEVO, ' +
+        '       INSTANTE_MODIF = INSTANTE_MODIF ' +
         ' WHERE CODIGO_EMP_INV = :EMPRESA ' +
         '   AND CODIGO_ALM_INV = :ALMACEN ' +
         '   AND SERIE_INV = :SERIE ' +
@@ -1163,21 +1170,10 @@ begin
   end;
 end;
 
-// FZ-ISSUE-423: la línea nace con la fecha y hora de la cabecera (se puede
-// cambiar en cada línea, columna «Hora recuento»); nunca en el futuro.
+// FZ-ISSUE-1403: el recuento se fecha al registrar la línea.
 function TdmInventarios.FechaRecuentoPorDefecto: TDateTime;
-var
-  CampoFecha: TField;
 begin
   Result := Now;
-  if (unqryTablaG <> nil) and unqryTablaG.Active and
-     (not unqryTablaG.IsEmpty) then
-  begin
-    CampoFecha := unqryTablaG.FindField('FECHA_INV');
-    if (CampoFecha <> nil) and (not CampoFecha.IsNull) and
-       (CampoFecha.AsDateTime < Result) then
-      Result := CampoFecha.AsDateTime;
-  end;
 end;
 
 // FZ-ISSUE-423: las líneas que llevaban la fecha de la cabecera la siguen
@@ -1337,7 +1333,7 @@ begin
   DataSet.FieldByName('CODIGO_ALM_INVLIN').AsString := FCodigoAlmacen;
   DataSet.FieldByName('SERIE_INV_INVLIN').AsString  := FSerie;
   DataSet.FieldByName('NUMERO_INV_INVLIN').AsString := FNumero;
-  DataSet.FieldByName('LINEA_INVLIN').AsString      := GenerarSiguienteLinea;
+  DataSet.FieldByName('LINEA_INVLIN').AsString      := '0000';
   AsegurarIdPivoteLineaInventario(DataSet);
   DataSet.FieldByName('CODIGO_ART_INVLIN').AsString    := '';
   DataSet.FieldByName('CODIGO_UNIDAD_INVLIN').AsString := '';
@@ -1601,28 +1597,45 @@ procedure TdmInventarios.ReconstruirSkuLinea(
   ADataSet: TDataSet;
   const ACodigoArticulo: string);
 var
-  sSku: string;
-  sValor: string;
-  iAtributo: Integer;
-  iNumeroAtributos: Integer;
+  Sku: string;
+  ValoresLinea, ValoresCatalogo: TArray<string>;
+  I, NumeroAtributos, PrimerHueco: Integer;
+  CoincideCatalogo: Boolean;
 begin
-  iNumeroAtributos := ADataSet.FieldByName(
+  NumeroAtributos := ADataSet.FieldByName(
     'NUM_ATRIBUTOS_REQ_INV_LINEA').AsInteger;
-  if iNumeroAtributos > 0 then
+  if NumeroAtributos > 0 then
   begin
-    sSku := ACodigoArticulo;
-    for iAtributo := 1 to iNumeroAtributos do
+    Sku := ACodigoArticulo;
+    PrimerHueco := 0;
+    SetLength(ValoresLinea, NumeroAtributos);
+    for I := 0 to High(ValoresLinea) do
     begin
-      sValor := Trim(ADataSet.FieldByName('ATTR' +
-        IntToStr(iAtributo) + '_VALOR').AsString);
-      if sValor = '' then
-        raise Exception.CreateFmt(SErrorAtributoLineaInventarioObligatorio,
-          [ADataSet.FieldByName('LINEA_INVLIN').AsString,
-           ACodigoArticulo, iNumeroAtributos, iAtributo]);
-      sSku := sSku + '/' + sValor;
+      ValoresLinea[I] := Trim(ADataSet.FieldByName('ATTR' +
+        IntToStr(I + 1) + '_VALOR').AsString);
+      if ValoresLinea[I] <> '' then
+        Sku := Sku + '/' + ValoresLinea[I]
+      else if PrimerHueco = 0 then
+        PrimerHueco := I + 1;
     end;
-    if ADataSet.FieldByName('CODIGO_UNIDAD_INVLIN').AsString <> sSku then
-      ADataSet.FieldByName('CODIGO_UNIDAD_INVLIN').AsString := sSku;
+    if PrimerHueco > 0 then
+    begin
+      ValoresCatalogo := AtributosSkuPorColumna(ACodigoArticulo, Sku,
+        TRepositorioArticulosAtributos.Create(ConexionEscritura));
+      CoincideCatalogo := Length(ValoresCatalogo) = Length(ValoresLinea);
+      I := 0;
+      while CoincideCatalogo and (I < Length(ValoresLinea)) do
+      begin
+        CoincideCatalogo := SameText(ValoresLinea[I], ValoresCatalogo[I]);
+        Inc(I);
+      end;
+      if not CoincideCatalogo then
+        raise EValidacionBBDD.CreateFmt(SErrorAtributoLineaInventarioObligatorio,
+          [ADataSet.FieldByName('LINEA_INVLIN').AsString,
+           ACodigoArticulo, NumeroAtributos, PrimerHueco]);
+    end;
+    if ADataSet.FieldByName('CODIGO_UNIDAD_INVLIN').AsString <> Sku then
+      ADataSet.FieldByName('CODIGO_UNIDAD_INVLIN').AsString := Sku;
   end;
 end;
 
@@ -1670,7 +1683,11 @@ begin
     ReconstruirSkuLinea(DataSet, sCodigoArticulo);
     ValidarOCrearSkuLinea(DataSet, sCodigoArticulo);
   end;
+  if (DataSet.State = dsInsert) and
+     (StrToIntDef(DataSet.FieldByName('LINEA_INVLIN').AsString, 0) = 0) then
+    DataSet.FieldByName('LINEA_INVLIN').AsString := GenerarSiguienteLinea;
 end;
+
 procedure TdmInventarios.cdsLineasAfterPost(DataSet: TDataSet);
 begin
   FLineaEnEdicion := False;
@@ -1930,10 +1947,9 @@ begin
   end;
 end;
 
-procedure TdmInventarios.BloquearInventarioParaRevalorizacion;
+function TdmInventarios.ConsultarEstadoInventario(ABloquear: Boolean): string;
 var
   oConsulta: TUniQuery;
-  sEstado: string;
 begin
   oConsulta := TUniQuery.Create(nil);
   try
@@ -1944,20 +1960,29 @@ begin
       ' WHERE CODIGO_EMP_INV = :EMPRESA ' +
       '   AND CODIGO_ALM_INV = :ALMACEN ' +
       '   AND SERIE_INV = :SERIE ' +
-      '   AND NUMERO_INV = :NUMERO ' +
-      ' FOR UPDATE';
+      '   AND NUMERO_INV = :NUMERO';
+    if ABloquear then
+      oConsulta.SQL.Add(' FOR UPDATE');
     oConsulta.ParamByName('EMPRESA').AsString := FCodigoEmpresa;
     oConsulta.ParamByName('ALMACEN').AsString := FCodigoAlmacen;
     oConsulta.ParamByName('SERIE').AsString := FSerie;
     oConsulta.ParamByName('NUMERO').AsString := FNumero;
     oConsulta.Open;
-    if oConsulta.IsEmpty then
-      raise Exception.Create(SErrorInventarioNoAbiertoEditar);
-    sEstado := oConsulta.FieldByName('ESTADO_INV').AsString;
-    if sEstado <> 'ABIERTO' then
-      raise Exception.Create(SErrorInventarioNoAbiertoEditar);
+    Result := oConsulta.FieldByName('ESTADO_INV').AsString;
+  finally
+    FreeAndNil(oConsulta);
+  end;
+end;
 
-    oConsulta.Close;
+procedure TdmInventarios.BloquearInventarioParaRevalorizacion;
+var
+  oConsulta: TUniQuery;
+begin
+  if ConsultarEstadoInventario(True) <> 'ABIERTO' then
+    raise Exception.Create(SErrorInventarioNoAbiertoEditar);
+  oConsulta := TUniQuery.Create(nil);
+  try
+    oConsulta.Connection := ConexionEscritura;
     oConsulta.SQL.Text :=
       'SELECT LINEA_INVLIN ' +
       '  FROM fza_inventarios_lineas ' +
@@ -2417,10 +2442,20 @@ begin
   unqryTablaG.Refresh;
 end;
 
+procedure TdmInventarios.ValidarEstadoAplicacion;
+var
+  Estado: string;
+begin
+  Estado := ConsultarEstadoInventario(False);
+  if Estado = 'APLICADO' then
+    raise EInventarioNoAbierto.Create(SAvisoInventarioAplicadoOtroPuesto);
+  if Estado <> 'ABIERTO' then
+    raise EInventarioNoAbierto.Create(SErrorAplicarInventarioNoAbierto);
+end;
+
 procedure TdmInventarios.PreAplicarValidaciones;
 begin
-  if GetEstadoInventario <> 'ABIERTO' then
-    raise Exception.Create(SErrorAplicarInventarioNoAbierto);
+  ValidarEstadoAplicacion;
 
   // Post defensivo + ApplyUpdates: vuelca cambios pendientes del cdsLineas
   // (buffer cliente) a BBDD via el provider. Debe correr en main thread
@@ -2458,9 +2493,11 @@ begin
       'WHERE I.CODIGO_EMP_INV = :EMPRESA ' +
       'AND I.CODIGO_ALM_INV = :ALMACEN ' +
       'AND I.SERIE_INV = :SERIE AND I.NUMERO_INV = :NUMERO ' +
+      'AND I.ESTADO_INV = ''ABIERTO'' ' +
       'AND IFNULL(I.ESSOLONEGATIVOS_INV, ''N'') <> ''S'' ' +
       'AND M.ESACTIVO_MOV = ''S'' ' +
-      'AND M.FECHA_MOV > IFNULL(L.FECHA_RECUENTO_INVLIN, I.FECHA_INV) ' +
+      'AND (M.FECHA_MOV > IFNULL(L.FECHA_RECUENTO_INVLIN, I.FECHA_INV) ' +
+      'OR M.INSTANTE_ALTA > IFNULL(L.FECHA_RECUENTO_INVLIN, I.FECHA_INV)) ' +
       'LIMIT 1';
     Consulta.ParamByName('EMPRESA').AsString := FCodigoEmpresa;
     Consulta.ParamByName('ALMACEN').AsString := FCodigoAlmacen;
@@ -2498,7 +2535,15 @@ begin
     begin
       if ObtenerMensajeValidacionBBDD(E.ErrorCode, E.Message,
         MensajeValidacion) then
+      begin
+        // Compatibilidad con el SIGNAL de las BBDD instaladas.
+        if SameText(MensajeValidacion, 'El inventario no esta ABIERTO') then
+        begin
+          ValidarEstadoAplicacion;
+          raise EInventarioNoAbierto.Create(SErrorAplicarInventarioNoAbierto);
+        end;
         raise EValidacionBBDD.Create(MensajeValidacion);
+      end;
       raise;
     end;
   end;
@@ -2510,9 +2555,9 @@ procedure TdmInventarios.RefrescarTrasAplicar;
 begin
   // Recarga de queries vinculadas a grids (tvLineas, tvMovsRegul) y la
   // lista principal. Debe correr en main thread.
+  unqryTablaG.Refresh;
   CargarLineasInventario;
   CargarMovimientosRegularizacion;
-  unqryTablaG.Refresh;
 end;
 
 procedure TdmInventarios.AplicarInventario;
@@ -2536,13 +2581,13 @@ begin
   msExecProc := swTramo.ElapsedMilliseconds;
 
   swTramo := TStopwatch.StartNew;
+  unqryTablaG.Refresh;
+  msRefresh := swTramo.ElapsedMilliseconds;
+
+  swTramo := TStopwatch.StartNew;
   CargarLineasInventario;
   CargarMovimientosRegularizacion;
   msRecargas := swTramo.ElapsedMilliseconds;
-
-  swTramo := TStopwatch.StartNew;
-  unqryTablaG.Refresh;
-  msRefresh := swTramo.ElapsedMilliseconds;
 
   RegistroLog.RegistrarInformacion(Format(
     '[PERF:Aplicar] total=%d ms | ApplyUpdates=%d | ExecProc=%d | ' +
@@ -2875,7 +2920,8 @@ begin
       and (not EsSkuCompletoInventario(
         cdsLineas.FieldByName('CODIGO_UNIDAD_INVLIN').AsString,
         cdsLineas.FieldByName('NUM_ATRIBUTOS_REQ_INV_LINEA').AsInteger,
-        cdsLineas.FieldByName('CODIGO_ART_INVLIN').AsString)) then
+        cdsLineas.FieldByName('CODIGO_ART_INVLIN').AsString,
+        TRepositorioArticulosAtributos.Create(ConexionEscritura))) then
       cdsLineas.Cancel
     else
       cdsLineas.Post;
@@ -3496,30 +3542,16 @@ end;
 function TdmInventarios.ConsultarCostePartidaInventario(
   const ASku, ALote: string; out ACoste: Currency): Boolean;
 var
-  Consulta: TUniQuery;
+  Conexion: TUniConnection;
 begin
-  Result := False;
   ACoste := 0;
+  Result := False;
   if ALote <> '' then
   begin
-    Consulta := TUniQuery.Create(nil);
-    try
-      Consulta.Connection := ConexionEscritura;
-      Consulta.SQL.Text :=
-        'SELECT FNC_FZA_REPOSICION_COSTE_LOTE(:ALMACEN, :SKU, :LOTE) ' +
-        'FROM fza_articulos_lotes ' +
-        'WHERE CODIGO_UNIDAD_LOT = :SKU AND LOTE_LOT = :LOTE ' +
-        'AND ESREPOSICION_LOT = ''S''';
-      Consulta.ParamByName('ALMACEN').AsString := FCodigoAlmacen;
-      Consulta.ParamByName('SKU').AsString := ASku;
-      Consulta.ParamByName('LOTE').AsString := ALote;
-      Consulta.Open;
-      Result := not Consulta.IsEmpty;
-      if Result then
-        ACoste := Consulta.Fields[0].AsCurrency;
-    finally
-      Consulta.Free;
-    end;
+    Conexion := ConexionEscritura;
+    Result := EsPartidaReposicion(Conexion, ASku, ALote);
+    if Result then
+      LeerCosteReposicion(Conexion, FCodigoAlmacen, ASku, ALote, False, ACoste);
   end;
 end;
 

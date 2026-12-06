@@ -333,6 +333,9 @@ uses
   inLibCredencialesConexionWindows in
     'src\Lib\inLibCredencialesConexionWindows.pas',
   inLibConexionPerfilIni in 'src\Lib\inLibConexionPerfilIni.pas',
+  inLibApiSsh2 in 'src\3rdpartyComp\LibSSH2\inLibApiSsh2.pas',
+  inLibTunelMySqlSsh in 'src\3rdpartyComp\LibSSH2\inLibTunelMySqlSsh.pas',
+  inMtoModalTunelSsh in 'src\Modals\inMtoModalTunelSsh.pas' {frmModalTunelSsh},
   inLibConexionesIntf in 'src\Lib\inLibConexionesIntf.pas',
   inLibConexionesUniDAC in 'src\Lib\inLibConexionesUniDAC.pas',
   inLibErroresBBDD in 'src\Lib\inLibErroresBBDD.pas',
@@ -1680,6 +1683,11 @@ uses
 {$R *.res}
 {$R fondo.res}
 {$R IconosMenu.res}
+{$IFDEF WIN64}
+{$R 'build\ssh\Win64\ViraCashSsh.res'}
+{$ELSE}
+{$R 'build\ssh\Win32\ViraCashSsh.res'}
+{$ENDIF}
 
 function CrearContextoSesionInicial(
   const AFabricaConexiones: IFabricaConexionesUniDAC;

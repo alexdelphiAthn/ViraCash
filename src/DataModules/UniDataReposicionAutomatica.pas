@@ -50,6 +50,9 @@ var
 const
   LONGITUD_MAXIMA_LOTE_REPOSICION = 50;
 
+function LeerCosteReposicion(AConexion: TUniConnection;
+  const AAlmacen, ASku, ALote: string; ACosteSalida: Boolean;
+  out ACoste: Currency): Boolean;
 function EsPartidaReposicion(AConexion: TUniConnection;
   const ASku, ALote: string): Boolean;
 function EmpresaReposicionActiva(AConexion: TUniConnection;
@@ -73,6 +76,32 @@ uses
   System.SysUtils, System.Variants, UniDataCodigosBarrasLote,
   UniDataAppParamRepositorio, inLibAppParamPersistenciaIntf,
   inLibMsgTrazabilidad, inLibErroresBBDD;
+
+function LeerCosteReposicion(AConexion: TUniConnection;
+  const AAlmacen, ASku, ALote: string; ACosteSalida: Boolean;
+  out ACoste: Currency): Boolean;
+var
+  Procedimiento: TUniStoredProc;
+begin
+  Procedimiento := TUniStoredProc.Create(nil);
+  try
+    Procedimiento.Connection := AConexion;
+    if ACosteSalida then
+      Procedimiento.StoredProcName := 'PRC_FZA_COSTE_SALIDA'
+    else
+      Procedimiento.StoredProcName := 'PRC_FZA_REPOSICION_COSTE_LOTE';
+    Procedimiento.Params.CreateParam(ftString, 'p_ALMACEN', ptInput).AsString :=
+      AAlmacen;
+    Procedimiento.Params.CreateParam(ftString, 'p_SKU', ptInput).AsString := ASku;
+    Procedimiento.Params.CreateParam(ftString, 'p_LOTE', ptInput).AsString := ALote;
+    Procedimiento.Params.CreateParam(ftFMTBcd, 'p_RESULTADO', ptOutput);
+    Procedimiento.ExecProc;
+    Result := not Procedimiento.ParamByName('p_RESULTADO').IsNull;
+    ACoste := Procedimiento.ParamByName('p_RESULTADO').AsCurrency;
+  finally
+    Procedimiento.Free;
+  end;
+end;
 
 function EsPartidaReposicion(AConexion: TUniConnection;
   const ASku, ALote: string): Boolean;
@@ -235,21 +264,23 @@ end;
 function LoteReposicionOcupado(AConexion: TUniConnection;
   const ATipo, ASerie, ANumero, ALote: string): Boolean;
 var
-  oConsulta: TUniQuery;
+  Procedimiento: TUniStoredProc;
 begin
-  oConsulta := TUniQuery.Create(nil);
+  Procedimiento := TUniStoredProc.Create(nil);
   try
-    oConsulta.Connection := AConexion;
-    oConsulta.SQL.Text := 'SELECT FNC_FZA_REPOSICION_LOTE_OCUPADO(' +
-      ':LOTE, :TIPO, :SERIE, :NUMERO) AS OCUPADO';
-    oConsulta.ParamByName('LOTE').AsString := Trim(ALote);
-    oConsulta.ParamByName('TIPO').AsString := ATipo;
-    oConsulta.ParamByName('SERIE').AsString := ASerie;
-    oConsulta.ParamByName('NUMERO').AsString := ANumero;
-    oConsulta.Open;
-    Result := oConsulta.FieldByName('OCUPADO').AsString = 'S';
+    Procedimiento.Connection := AConexion;
+    Procedimiento.StoredProcName := 'PRC_FZA_REPOSICION_LOTE_OCUPADO';
+    Procedimiento.Params.CreateParam(ftString, 'p_LOTE', ptInput).AsString :=
+      Trim(ALote);
+    Procedimiento.Params.CreateParam(ftString, 'p_TIPO', ptInput).AsString := ATipo;
+    Procedimiento.Params.CreateParam(ftString, 'p_SERIE', ptInput).AsString := ASerie;
+    Procedimiento.Params.CreateParam(ftString, 'p_NUMERO', ptInput).AsString :=
+      ANumero;
+    Procedimiento.Params.CreateParam(ftString, 'p_RESULTADO', ptOutput);
+    Procedimiento.ExecProc;
+    Result := Procedimiento.ParamByName('p_RESULTADO').AsString = 'S';
   finally
-    FreeAndNil(oConsulta);
+    Procedimiento.Free;
   end;
 end;
 

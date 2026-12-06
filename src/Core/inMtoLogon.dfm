@@ -1,4 +1,4 @@
-object frmLogon: TfrmLogon
+﻿object frmLogon: TfrmLogon
   Left = 0
   Top = 0
   BorderIcons = [biMinimize]
@@ -277,6 +277,15 @@ object frmLogon: TfrmLogon
       Caption = '&Restaurar Copia'
       TabOrder = 8
       OnClick = btnRecoverClick
+    end
+    object btnTunelSsh: TcxButton
+      Left = 24
+      Top = 327
+      Width = 144
+      Height = 28
+      Caption = 'Túnel SSH...'
+      TabOrder = 15
+      OnClick = btnTunelSshClick
     end
   end
   object JvEnterAsTab1: TJvEnterAsTab

@@ -18,7 +18,7 @@ unit inLibInventariosPresentacion;
 interface
 
 uses
-  inLibColumnasSkuIntf,
+  inLibArticulosAtributosIntf, inLibColumnasSkuIntf,
   inLibInventariosAplicacionIntf,
   inLibInventariosPresentacionIntf;
 
@@ -52,7 +52,8 @@ function AnchoColumnaAtributoInventario(
 // porque el propio codigo puede llevar '/' ('2354/A-158').
 function EsSkuCompletoInventario(
   const ASku: string; ANumeroAtributosRequeridos: Integer;
-  const ACodigoArticulo: string = ''): Boolean;
+  const ACodigoArticulo: string = '';
+  const ALookup: IArticulosAtributosLookup = nil): Boolean;
 // Valores de atributo que lleva un SKU: lo que sigue al codigo de
 // articulo y su separador ('2354/A-158/375/40' con articulo '2354/A-158'
 // da ['375', '40']). Trocear el SKU entero por '/' partia los codigos de
@@ -92,7 +93,7 @@ implementation
 uses
   System.SysUtils,
   System.StrUtils,
-  inLibMsgArticulos,
+  inLibMsgArticulos, inLibLineaSku,
   inLibRedondeo;
 
 type
@@ -220,7 +221,8 @@ end;
 
 function EsSkuCompletoInventario(
   const ASku: string; ANumeroAtributosRequeridos: Integer;
-  const ACodigoArticulo: string): Boolean;
+  const ACodigoArticulo: string;
+  const ALookup: IArticulosAtributosLookup): Boolean;
 var
   sTramo: string;
   iSeparadores: Integer;
@@ -229,7 +231,8 @@ begin
   if TramoAtributosSkuInventario(ACodigoArticulo, ASku, sTramo) then
     iSeparadores := 1 + ContarSeparadoresSku(sTramo);
   Result := (ANumeroAtributosRequeridos > 0) and
-            (iSeparadores = ANumeroAtributosRequeridos);
+    ((iSeparadores = ANumeroAtributosRequeridos) or
+     (Length(AtributosSkuPorColumna(ACodigoArticulo, ASku, ALookup)) > 0));
 end;
 
 function AtributosDesdeSkuInventario(

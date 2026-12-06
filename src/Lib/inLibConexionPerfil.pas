@@ -105,6 +105,8 @@ function CrearPerfilConexionPredeterminado(
 begin
   Result.Motor := AMotor;
   Result.Servidor := 'localhost';
+  Result.Ssh := Default(TPerfilTunelSsh);
+  Result.Ssh.Puerto := 22;
   Result.BaseDatos := '';
   Result.Usuario := '';
   Result.SSL := sslPreferido;
@@ -328,6 +330,20 @@ begin
     Result := ValidarPoolPerfilConexion(APerfil, AMotivo);
   if Result then
     Result := ValidarSslPerfilConexion(APerfil, AMotivo);
+  if Result and APerfil.Ssh.Habilitado then
+  begin
+    if APerfil.Motor <> mbMariaDB then
+      AMotivo := 'El túnel SSH está disponible para MySQL y MariaDB.'
+    else if (Trim(APerfil.Ssh.Servidor) = '') or
+            (Trim(APerfil.Ssh.Usuario) = '') then
+      AMotivo := 'El túnel SSH requiere hostssh y userssh.'
+    else if (APerfil.Ssh.Puerto < 1) or (APerfil.Ssh.Puerto > 65535) then
+      AMotivo := 'El puerto SSH debe estar entre 1 y 65535.'
+    else if not APerfil.Ssh.Huella.StartsWith('SHA256:') or
+            (Length(APerfil.Ssh.Huella) <> 50) then
+      AMotivo := 'Indica la huella SHA256 confirmada del servidor SSH.';
+    Result := AMotivo = '';
+  end;
 end;
 
 function DescribirPerfilConexion(

@@ -172,6 +172,7 @@ type
     procedure actEditarRegistroExecute(Sender: TObject);
     procedure actGrabarRegistroExecute(Sender: TObject);
     procedure actGrabarRegistroUpdate(Sender: TObject);
+    procedure actGrabarConCambiosUpdate(Sender: TObject);
     procedure actFotoArticuloExecute(Sender: TObject);
     procedure actConsultaStockExecute(Sender: TObject);
     procedure actAvanzarBloqueExecute(Sender: TObject);
@@ -2912,6 +2913,14 @@ end;
 procedure TfrmMtoGen.actGrabarRegistroUpdate(Sender: TObject);
 begin
   TAction(Sender).Enabled := ControladorMantenimiento.PuedeGrabar;
+end;
+
+procedure TfrmMtoGen.actGrabarConCambiosUpdate(Sender: TObject);
+begin
+  if DataSetTieneCambiosPendientes(dsTablaG.DataSet) then
+    actGrabarRegistroUpdate(Sender)
+  else
+    TAction(Sender).Enabled := False;
 end;
 
 procedure TfrmMtoGen.actGrabarRegistroExecute(Sender: TObject);

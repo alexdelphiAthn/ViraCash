@@ -304,6 +304,10 @@
     StyleElements = [seFont, seClient, seBorder]
     inherited pButtonGen: TPanel
       StyleElements = [seFont, seClient, seBorder]
+      inherited btnGrabar: TcxButton
+        Action = actGrabarRegistro
+        Caption = '&Grabar'
+      end
     end
     inherited pButtonBDStat: TPanel
       StyleElements = [seFont, seClient, seBorder]
@@ -337,6 +341,10 @@
     DataSet = dmMovimientosAlmacen.unqryTablaG
   end
   inherited alMtoGen: TActionList
+    inherited actGrabarRegistro: TAction
+      Enabled = False
+      OnUpdate = actGrabarConCambiosUpdate
+    end
     object Action1: TAction
       Caption = 'Ir a Art'#237'culo'
       ShortCut = 16466

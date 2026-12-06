@@ -242,6 +242,8 @@ SLeyendaAvisosBalance =
     'Solo se puede recalcular un inventario en estado ABIERTO';
   SErrorAplicarInventarioNoAbierto =
     'Solo se puede aplicar un inventario en estado ABIERTO';
+  SAvisoInventarioAplicadoOtroPuesto =
+    'Otro puesto ya ha regularizado este inventario.';
   SErrorAplicarInventarioSinLineas =
     'No se puede aplicar un inventario sin líneas. Añade al menos una línea ' +
     'con diferencia de cantidad o de coste antes de regularizar.';

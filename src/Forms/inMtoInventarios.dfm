@@ -301,11 +301,11 @@ inherited frmMtoInventarios: TfrmMtoInventarios
                   Height = 30
                   Caption = '+ A'#241'adir l'#237'nea'
                   TabOrder = 0
-                  Visible = False
+                  Enabled = False
                   OnClick = btnAnadirLineaClick
                 end
                 object btnAnadirSkusArt: TcxButton
-                  Left = 7
+                  Left = 143
                   Top = 11
                   Width = 170
                   Height = 30
@@ -319,7 +319,7 @@ inherited frmMtoInventarios: TfrmMtoInventarios
                   OnClick = btnAnadirSkusArtClick
                 end
                 object btnRecalcularDetalle: TcxButton
-                  Left = 183
+                  Left = 319
                   Top = 11
                   Width = 200
                   Height = 30
@@ -328,7 +328,7 @@ inherited frmMtoInventarios: TfrmMtoInventarios
                   OnClick = btnRecalcularDetalleClick
                 end
                 object btnCargarExcel: TcxButton
-                  Left = 389
+                  Left = 525
                   Top = 11
                   Width = 130
                   Height = 30
@@ -337,7 +337,7 @@ inherited frmMtoInventarios: TfrmMtoInventarios
                   OnClick = btnCargarExcelClick
                 end
                 object btnExportarInv: TcxButton
-                  Left = 525
+                  Left = 661
                   Top = 11
                   Width = 140
                   Height = 30
@@ -346,7 +346,7 @@ inherited frmMtoInventarios: TfrmMtoInventarios
                   OnClick = btnExportarInvClick
                 end
                 object btnIraArticulo: TcxButton
-                  Left = 671
+                  Left = 807
                   Top = 11
                   Width = 130
                   Height = 30
@@ -355,7 +355,7 @@ inherited frmMtoInventarios: TfrmMtoInventarios
                   OnClick = btnIraArticuloClick
                 end
                 object btnImportarInventario: TcxButton
-                  Left = 807
+                  Left = 943
                   Top = 11
                   Width = 160
                   Height = 30

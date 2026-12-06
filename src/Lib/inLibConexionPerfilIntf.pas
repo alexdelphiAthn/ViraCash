@@ -35,6 +35,13 @@ type
     TiempoEsperaSeg: Integer;
     TiempoVidaSeg: Integer;
   end;
+  TPerfilTunelSsh = record
+    Habilitado: Boolean;
+    Servidor: string;
+    Puerto: Integer;
+    Usuario: string;
+    Huella: string;
+  end;
   TPerfilConexion = record
     Id: string;
     Motor: TMotorBBDD;
@@ -50,6 +57,7 @@ type
     RutaCertificadoCA: string;
     RutaCertificadoCliente: string;
     RutaClavePrivada: string;
+    Ssh: TPerfilTunelSsh;
   end;
   TCapacidadesMotorBBDD = record
     Motor: TMotorBBDD;

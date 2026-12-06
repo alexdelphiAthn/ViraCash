@@ -119,7 +119,6 @@ type
     procedure DataModuleCreate(Sender: TObject);
   private
     FConexion: TUniConnection;
-    FConsultaCosteLote: TUniQuery;
     FModo: TModoTraspaso;
     FContextoSesion: IContextoSesionAplicacion;
     // Propuesta de traspaso (Distribuir entre tiendas) que este traspaso
@@ -511,6 +510,7 @@ implementation
 {$R *.dfm}
 
 uses
+  UniDataReposicionAutomatica,
   inLibMsgTrazabilidad,
   UniDataMovimientosLote,
   inLibMsgCaja,
@@ -683,7 +683,6 @@ destructor TdmTraspaso.Destroy;
 begin
   FreeAndNil(FLotesLineas);
   FreeAndNil(FConsultaUnidad);
-  FreeAndNil(FConsultaCosteLote);
   FreeAndNil(FUnidadesArticulo);
   inherited;
 end;
@@ -914,42 +913,20 @@ end;
 // lotes (DesglosarLineaLotes), que se graban con FCargandoLineas.
 procedure TdmTraspaso.AjustarCostePartidaReposicion;
 var
-  sLote, sSku, sAlmacen: string;
-  oCoste: TField;
+  Lote, Sku, Almacen: string;
+  Coste: Currency;
 begin
-  sLote := Trim(cdsLineas.FieldByName('LOTE').AsString);
-  sSku := Trim(cdsLineas.FieldByName('CODIGO_UNIDAD').AsString);
-  sAlmacen := Trim(cdsCabecera.FieldByName('CODIGO_ALM_ORIGEN').AsString);
-  if (sLote = '') or (sSku = '') or (sAlmacen = '') or
-     not Assigned(FConexion) then
-    Exit;
-  if FConsultaCosteLote = nil then
-  begin
-    FConsultaCosteLote := TUniQuery.Create(nil);
-    FConsultaCosteLote.Connection := FConexion;
-    FConsultaCosteLote.SQL.Text :=
-      'SELECT FNC_FZA_REPOSICION_COSTE_LOTE(:ALMACEN, :SKU, :LOTE) AS COSTE ' +
-      '  FROM fza_articulos_lotes L ' +
-      ' WHERE L.CODIGO_UNIDAD_LOT = :SKU AND L.LOTE_LOT = :LOTE ' +
-      '   AND L.ESREPOSICION_LOT = ''S''';
-  end;
-  FConsultaCosteLote.Close;
-  FConsultaCosteLote.ParamByName('ALMACEN').AsString := sAlmacen;
-  FConsultaCosteLote.ParamByName('SKU').AsString := sSku;
-  FConsultaCosteLote.ParamByName('LOTE').AsString := sLote;
-  FConsultaCosteLote.Open;
-  try
-    oCoste := FConsultaCosteLote.FieldByName('COSTE');
-    if (not FConsultaCosteLote.IsEmpty) and (not oCoste.IsNull) and
-       (oCoste.AsFloat > 0) then
+  Lote := Trim(cdsLineas.FieldByName('LOTE').AsString);
+  Sku := Trim(cdsLineas.FieldByName('CODIGO_UNIDAD').AsString);
+  Almacen := Trim(cdsCabecera.FieldByName('CODIGO_ALM_ORIGEN').AsString);
+  if (Lote <> '') and (Sku <> '') and (Almacen <> '') and Assigned(FConexion) then
+    if LeerCosteReposicion(FConexion, Almacen, Sku, Lote, True, Coste) and
+      (Coste > 0) then
     begin
-      cdsLineas.FieldByName('PRECIO_COSTE').AsCurrency := oCoste.AsCurrency;
+      cdsLineas.FieldByName('PRECIO_COSTE').AsCurrency := Coste;
       cdsLineas.FieldByName('TOTAL').AsCurrency :=
-        cdsLineas.FieldByName('CANTIDAD').AsFloat * oCoste.AsCurrency;
+        cdsLineas.FieldByName('CANTIDAD').AsFloat * Coste;
     end;
-  finally
-    FConsultaCosteLote.Close;
-  end;
 end;
 
 procedure TdmTraspaso.ValidarCantidadLineaActual;
@@ -1966,21 +1943,24 @@ begin
   // cantidad; si no hay stock pero hay PMP guardado, se toma ese (MAX).
   // FZ-ISSUE-1059: con partidas de reposición (Modo Yeti), el coste de la
   // que se propondría (la más antigua con existencias), no la media.
-  qryAux.SQL.Text :=
-    'SELECT COALESCE(FNC_FZA_COSTE_SALIDA(:ALM, :SKU, ''''),' +
-    '       CASE WHEN SUM(CANTIDAD_STK) > 0' +
-    '            THEN SUM(PRECIO_MEDIO_STK * CANTIDAD_STK)' +
-    '                 / SUM(CANTIDAD_STK)' +
-    '            ELSE MAX(PRECIO_MEDIO_STK) END) AS PMP ' +
-    '  FROM fza_articulos_stockactual ' +
-    ' WHERE CODIGO_ALM_STK = :ALM AND CODIGO_UNIDAD_STK = :SKU';
-  qryAux.ParamByName('ALM').AsString := AAlmacen;
-  qryAux.ParamByName('SKU').AsString := ASku;
-  qryAux.Open;
-  try
-    Result := qryAux.FieldByName('PMP').AsCurrency;
-  finally
-    qryAux.Close;
+  if not LeerCosteReposicion(FConexion, AAlmacen, ASku,
+    '', True, Result) then
+  begin
+    qryAux.SQL.Text :=
+      'SELECT CASE WHEN SUM(CANTIDAD_STK) > 0' +
+      '            THEN SUM(PRECIO_MEDIO_STK * CANTIDAD_STK)' +
+      '                 / SUM(CANTIDAD_STK)' +
+      '            ELSE MAX(PRECIO_MEDIO_STK) END AS PMP ' +
+      '  FROM fza_articulos_stockactual ' +
+      ' WHERE CODIGO_ALM_STK = :ALM AND CODIGO_UNIDAD_STK = :SKU';
+    qryAux.ParamByName('ALM').AsString := AAlmacen;
+    qryAux.ParamByName('SKU').AsString := ASku;
+    qryAux.Open;
+    try
+      Result := qryAux.FieldByName('PMP').AsCurrency;
+    finally
+      qryAux.Close;
+    end;
   end;
 end;
 

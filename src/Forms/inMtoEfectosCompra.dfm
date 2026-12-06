@@ -134,7 +134,7 @@ inherited frmMtoEfectosCompra: TfrmMtoEfectosCompra
   inherited alMtoGen: TActionList
     inherited actGrabarRegistro: TAction
       Enabled = False
-      OnUpdate = actGrabarEfectoUpdate
+      OnUpdate = actGrabarConCambiosUpdate
     end
   end
   inherited dsTablaG: TDataSource

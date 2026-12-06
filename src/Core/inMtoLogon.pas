@@ -70,6 +70,7 @@ type
     lblUserBBDD: TcxLabel;
     lblPassBBDD: TcxLabel;
     edtHostName: TcxTextEdit;
+    btnTunelSsh: TcxButton;
     edtPortBD: TcxTextEdit;
     edtNomBD: TcxTextEdit;
     edtUserBD: TcxTextEdit;
@@ -94,6 +95,7 @@ type
     procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
     procedure btnConfClick(Sender: TObject);
     procedure btnPerfilesClick(Sender: TObject);
+    procedure btnTunelSshClick(Sender: TObject);
     procedure btnTestClick(Sender: TObject);
     procedure btnSubirScriptClick(Sender: TObject);
     procedure btnCopiaSeguridadClick(Sender: TObject);
@@ -256,6 +258,8 @@ uses
       inLibDir,
       inLibPerfilesArranque,
       inMtoModalPerfilArranque,
+      inMtoModalTunelSsh,
+      UniDataConexionFabrica,
 
       Backup.Engine,
       Backup.Types,
@@ -581,6 +585,28 @@ begin
   edtNomBD.Text := oPerfil.BaseDatos;
   edtUserBD.Text := oPerfil.Usuario;
   edtPassBD.Text := '';
+  btnTunelSsh.Visible := oPerfil.Motor = mbMariaDB;
+  btnTunelSsh.Enabled := Supports(FFabricaConexiones, IConfiguracionTunelSsh);
+end;
+
+procedure TfrmLogon.btnTunelSshClick(Sender: TObject);
+var
+  oConfiguracion: IConfiguracionTunelSsh;
+  oTunel: TPerfilTunelSsh;
+  sClave: string;
+begin
+  if Supports(FFabricaConexiones, IConfiguracionTunelSsh, oConfiguracion) then
+  begin
+    oTunel := FFabricaConexiones.Perfil.Ssh;
+    if TfrmModalTunelSsh.Ejecutar(Self, oTunel, sClave,
+      oConfiguracion.TieneCredencialSsh) then
+    begin
+      DescartarConfiguracionConexionPendiente;
+      oConfiguracion.ActualizarTunelSsh(oTunel, sClave);
+      if FConexionLogon.Connected then
+        FConexionLogon.Disconnect;
+    end;
+  end;
 end;
 
 function TfrmLogon.CrearPerfilConexionFormulario(
@@ -598,8 +624,11 @@ function TfrmLogon.ConexionCoincideConPerfil(
 begin
   Result := Assigned(FConexionLogon) and
     FConexionLogon.Connected and
-    SameText(FConexionLogon.Server, APerfil.Servidor) and
-    (FConexionLogon.Port = APerfil.Puerto) and
+    ((APerfil.Ssh.Habilitado and
+      ConexionUsaDestinoTunelSsh(FConexionLogon, APerfil)) or
+     (not APerfil.Ssh.Habilitado and
+      SameText(FConexionLogon.Server, APerfil.Servidor) and
+      (FConexionLogon.Port = APerfil.Puerto))) and
     SameText(FConexionLogon.Database, APerfil.BaseDatos) and
     SameText(FConexionLogon.Username, APerfil.Usuario);
 end;
@@ -1188,6 +1217,7 @@ begin
   btnSubirScript.Enabled := False;
   btnCopiaSeguridad.Enabled := False;
   btnRecover.Enabled := False;
+  btnTunelSsh.Enabled := False;
   edtUser.Enabled := False;
   edtPass.Enabled := False;
   chkRememberUser.Enabled := False;
@@ -1212,6 +1242,7 @@ begin
   btnSubirScript.Enabled := True;
   btnCopiaSeguridad.Enabled := True;
   btnRecover.Enabled := True;
+  btnTunelSsh.Enabled := Supports(FFabricaConexiones, IConfiguracionTunelSsh);
   edtUser.Enabled := True;
   edtPass.Enabled := True;
   chkRememberUser.Enabled := True;

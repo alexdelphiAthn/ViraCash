@@ -17,6 +17,8 @@ unit UniDataConexionFabrica;
 interface
 
 uses
+  Uni,
+  inLibConexionPerfilIntf,
   inLibConexionPerfilIni,
   inLibConexionesIntf;
 
@@ -25,36 +27,47 @@ function CrearFabricaConexionesUniDAC(
   const ARutaIni: string = ''): IFabricaConexionesUniDAC;
 function CrearFabricaConexionesAplicacionUniDAC(
   const ADirectorioConfiguracion: string): IFabricaConexionesUniDAC;
+function ConexionUsaDestinoTunelSsh(AConexion: TUniConnection;
+  const APerfil: TPerfilConexion): Boolean;
 
 implementation
 
 uses
   System.Classes,
+  System.SyncObjs,
   System.SysUtils,
   MySQLUniProvider,
   PostgreSQLUniProvider,
-  Uni,
   inLibConexionPerfil,
-  inLibConexionPerfilIntf,
   inLibDialectoSqlIntf,
   inLibDialectosSql,
   inLibErroresBBDD,
   inLibMsgConexion,
   inLibMsgConfiguracion,
   inLibMsgSql,
+  inLibTunelMySqlSsh,
   UniDataReconexionAcotada;
 
 type
+  TComponenteTunelConexion = class(TComponent)
+  public
+    Tunel: ITunelMySqlSsh;
+    Perfil: TPerfilConexion;
+  end;
+
   TFabricaConexionesUniDAC = class(
     TInterfacedObject,
     IFabricaConexionesUniDAC,
-    IEstadoCredencialConexion)
+    IEstadoCredencialConexion, IConfiguracionTunelSsh)
   private
     FConfiguracion: TConfiguracionConexionResuelta;
     FDialectoSql: IDialectoSql;
     FProveedorMariaDB: TMySQLUniProvider;
     FProveedorPostgreSQL: TPostgreSQLUniProvider;
     FRutaIni: string;
+    FControlTunel: TCriticalSection;
+    FTunel: ITunelMySqlSsh;
+    FPerfilTunel: TPerfilConexion;
     function GetPerfil: TPerfilConexion;
     function GetCapacidades: TCapacidadesMotorBBDD;
     function GetDialectoSql: IDialectoSql;
@@ -67,6 +80,8 @@ type
       const APerfil: TPerfilConexion);
     procedure AplicarOpcionesPostgreSQL(
       AConexion: TUniConnection;
+      const APerfil: TPerfilConexion);
+    procedure AplicarTunelSsh(AConexion: TUniConnection;
       const APerfil: TPerfilConexion);
   public
     constructor Create(
@@ -100,7 +115,36 @@ type
       AIncluirDetalle: Boolean): string;
     function EtiquetaMotor: string;
     function TieneCredencial: Boolean;
+    procedure ActualizarTunelSsh(const APerfil: TPerfilTunelSsh;
+      const ACredencial: string);
+    function TieneCredencialSsh: Boolean;
   end;
+
+const
+  NOMBRE_COMPONENTE_TUNEL = 'TunelMySqlSsh';
+  SERVIDOR_LOCAL_TUNEL = '127.0.0.1';
+
+function MismoDestinoTunel(const A, B: TPerfilConexion): Boolean;
+begin
+  Result := A.Ssh.Habilitado and B.Ssh.Habilitado and
+    SameText(A.Servidor, B.Servidor) and (A.Puerto = B.Puerto) and
+    SameText(A.Ssh.Servidor, B.Ssh.Servidor) and
+    (A.Ssh.Puerto = B.Ssh.Puerto) and (A.Ssh.Usuario = B.Ssh.Usuario) and
+    (A.Ssh.Huella = B.Ssh.Huella);
+end;
+
+function ConexionUsaDestinoTunelSsh(AConexion: TUniConnection;
+  const APerfil: TPerfilConexion): Boolean;
+var
+  oComponente: TComponenteTunelConexion;
+begin
+  oComponente := AConexion.FindComponent(NOMBRE_COMPONENTE_TUNEL)
+    as TComponenteTunelConexion;
+  Result := Assigned(oComponente) and
+    MismoDestinoTunel(oComponente.Perfil, APerfil) and
+    SameText(AConexion.Server, SERVIDOR_LOCAL_TUNEL) and
+    (AConexion.Port = oComponente.Tunel.PuertoLocal);
+end;
 
 procedure AsignarOpcion(
   AConexion: TUniConnection;
@@ -144,6 +188,7 @@ begin
   inherited Create;
   ValidarPerfilParaAdaptador(AConfiguracion.Perfil);
   FConfiguracion := AConfiguracion;
+  FControlTunel := TCriticalSection.Create;
   FDialectoSql := CrearDialectoSql(FConfiguracion.Perfil.Motor);
   FRutaIni := ARutaIni;
   FProveedorMariaDB := TMySQLUniProvider.Create(nil);
@@ -153,6 +198,9 @@ end;
 destructor TFabricaConexionesUniDAC.Destroy;
 begin
   FConfiguracion.Credencial := '';
+  FConfiguracion.CredencialSsh := '';
+  FTunel := nil;
+  FControlTunel.Free;
   FDialectoSql := nil;
   FProveedorPostgreSQL.Free;
   FProveedorMariaDB.Free;
@@ -268,6 +316,52 @@ begin
       APerfil.RutaClavePrivada);
 end;
 
+procedure TFabricaConexionesUniDAC.AplicarTunelSsh(AConexion: TUniConnection;
+  const APerfil: TPerfilConexion);
+var
+  oComponente: TComponenteTunelConexion;
+  oTunel: ITunelMySqlSsh;
+  iTiempoMs: Integer;
+begin
+  oComponente := AConexion.FindComponent(NOMBRE_COMPONENTE_TUNEL)
+    as TComponenteTunelConexion;
+  if APerfil.Ssh.Habilitado then
+  begin
+    FControlTunel.Enter;
+    try
+      if FConfiguracion.CredencialSsh = '' then
+        raise EArgumentException.Create('Falta la contraseña SSH.');
+      if not Assigned(FTunel) or not MismoDestinoTunel(FPerfilTunel, APerfil)
+        or not FTunel.Disponible then
+      begin
+        if APerfil.TimeoutConexionSeg > MaxInt div 1000 then
+          iTiempoMs := MaxInt
+        else
+          iTiempoMs := APerfil.TimeoutConexionSeg * 1000;
+        FTunel := AbrirTunelMySqlSsh(APerfil.Ssh.Servidor, APerfil.Ssh.Usuario,
+          FConfiguracion.CredencialSsh, APerfil.Ssh.Huella,
+          APerfil.Servidor, APerfil.Ssh.Puerto, APerfil.Puerto, iTiempoMs);
+        FPerfilTunel := APerfil;
+      end;
+      oTunel := FTunel;
+    finally
+      FControlTunel.Leave;
+    end;
+    if not Assigned(oComponente) then
+    begin
+      oComponente := TComponenteTunelConexion.Create(AConexion);
+      oComponente.Name := NOMBRE_COMPONENTE_TUNEL;
+    end;
+    oComponente.Tunel := oTunel;
+    oComponente.Perfil := APerfil;
+    AConexion.Server := SERVIDOR_LOCAL_TUNEL;
+    AConexion.Port := oTunel.PuertoLocal;
+    AsignarOpcion(AConexion, 'MySQL.Protocol', 'mpSSL');
+  end
+  else
+    oComponente.Free;
+end;
+
 procedure TFabricaConexionesUniDAC.ConfigurarConexionTemporal(
   AConexion: TUniConnection;
   const APerfil: TPerfilConexion;
@@ -296,6 +390,7 @@ begin
     mbPostgreSQL:
       AplicarOpcionesPostgreSQL(AConexion, APerfil);
   end;
+  AplicarTunelSsh(AConexion, APerfil);
 end;
 
 procedure TFabricaConexionesUniDAC.ConfigurarConexion(
@@ -490,6 +585,37 @@ end;
 function TFabricaConexionesUniDAC.TieneCredencial: Boolean;
 begin
   Result := FConfiguracion.Credencial <> '';
+end;
+
+procedure TFabricaConexionesUniDAC.ActualizarTunelSsh(
+  const APerfil: TPerfilTunelSsh; const ACredencial: string);
+var
+  oPerfil: TPerfilConexion;
+  sClave: string;
+begin
+  FControlTunel.Enter;
+  try
+    oPerfil := FConfiguracion.Perfil;
+    oPerfil.Ssh := APerfil;
+    ValidarPerfilParaAdaptador(oPerfil);
+    sClave := FConfiguracion.CredencialSsh;
+    if ACredencial <> '' then
+      sClave := ACredencial;
+    if APerfil.Habilitado and (sClave = '') then
+      raise EArgumentException.Create('Falta la contraseña SSH.');
+    if (sClave <> FConfiguracion.CredencialSsh) or
+       not MismoDestinoTunel(FConfiguracion.Perfil, oPerfil) then
+      FTunel := nil;
+    FConfiguracion.Perfil.Ssh := APerfil;
+    FConfiguracion.CredencialSsh := sClave;
+  finally
+    FControlTunel.Leave;
+  end;
+end;
+
+function TFabricaConexionesUniDAC.TieneCredencialSsh: Boolean;
+begin
+  Result := FConfiguracion.CredencialSsh <> '';
 end;
 
 function CrearFabricaConexionesUniDAC(

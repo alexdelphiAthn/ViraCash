@@ -75,6 +75,13 @@ type
     function TieneCredencial: Boolean;
   end;
 
+  IConfiguracionTunelSsh = interface
+    ['{62AF76C2-09FE-42AE-8D44-17C55A79CB22}']
+    procedure ActualizarTunelSsh(const APerfil: TPerfilTunelSsh;
+      const ACredencial: string);
+    function TieneCredencialSsh: Boolean;
+  end;
+
   IServicioConexiones = interface
     ['{BB7D3E06-AD0C-4C73-B7A1-D8E19EE1D994}']
     function GetConexionPrincipal: TUniConnection;

@@ -60,6 +60,7 @@ type
 implementation
 
 uses
+  UniDataReposicionAutomatica,
   System.SysUtils, System.Generics.Collections, Data.DB,
   System.Generics.Defaults,
   inLibMovimientosAlmacenAplicacion, UniDataMovimientosAlmacenRepositorio,
@@ -251,14 +252,13 @@ function TRepositorioAjusteDepositos.CosteTraslado(
   const ADeposito: TDepositoAjustable; const AOrigen: string): Currency;
 var
   Consulta: TUniQuery;
+  CostePartida: Currency;
 begin
   Consulta := TUniQuery.Create(nil);
   try
     Consulta.Connection := FConexion;
     Consulta.SQL.Text :=
-      'SELECT CANTIDAD_STK, COALESCE(FNC_FZA_COSTE_SALIDA(' +
-      '  CODIGO_ALM_STK, CODIGO_UNIDAD_STK, LOTE_STK), ' +
-      '  PRECIO_MEDIO_STK, 0) AS COSTE ' +
+      'SELECT CANTIDAD_STK, COALESCE(PRECIO_MEDIO_STK, 0) AS COSTE ' +
       'FROM fza_articulos_stockactual WHERE CODIGO_ALM_STK = :ALMACEN ' +
       '  AND CODIGO_UNIDAD_STK = :SKU AND LOTE_STK = :LOTE FOR UPDATE';
     Consulta.ParamByName('ALMACEN').AsString := AOrigen;
@@ -273,6 +273,9 @@ begin
   finally
     Consulta.Free;
   end;
+  if LeerCosteReposicion(FConexion, AOrigen, ADeposito.Sku, ADeposito.Lote,
+    True, CostePartida) then
+    Result := CostePartida;
 end;
 
 procedure TRepositorioAjusteDepositos.AuditarDeposito(

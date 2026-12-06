@@ -317,7 +317,7 @@ type
     function ClaveInventarioActual: TClaveInventario;
     function ElegirRecuentoLibreApp: Int64;
     // Recarga de grids tras aplicar el inventario en background.
-    procedure RefrescarTrasAplicarInventario;
+    procedure RefrescarTrasAplicarInventario(const AMensaje: string);
     // Muestra (o cambia de fase) la ventana de espera del inventario.
     procedure MostrarEsperaInventario(const AFase: string);
     procedure OcultarEsperaInventario;
@@ -1073,11 +1073,14 @@ procedure TfrmMtoInventarios.ActualizarEstadoUI;
 begin
   // Con el inventario APLICADO o CANCELADO el grid es solo lectura.
   HabilitarEdicionLineas(PuedeEditar);
+  if Assigned(btnAplicar) then
+    btnAplicar.Enabled := PuedeEditar;
   actRevalorizarPmp.Enabled :=
     PuedeEditar and (pcDetail.ActivePage = tsDetalle);
 end;
 procedure TfrmMtoInventarios.HabilitarEdicionLineas(Habilitado: Boolean);
 begin
+  btnAnadirLinea.Enabled := Habilitado;
   btnImportarInventario.Enabled := Habilitado;
   // Si está APLICADO o CANCELADO, el grid de líneas es solo lectura
   tvLineas.OptionsData.Editing  := Habilitado;
@@ -1424,6 +1427,7 @@ function TfrmMtoInventarios.ContextoEscrituraAtributo:
   TEscrituraAtributoInventario;
 begin
   Result.Lineas := dmmInventarios.cdsLineas;
+  Result.Lookup := FDependencias.Articulos.Atributos;
   Result.GenerarSku :=
     function(const ACodigoArticulo: string): string
     begin
@@ -2073,7 +2077,8 @@ begin
   FEsperaInventario := nil;
 end;
 
-procedure TfrmMtoInventarios.RefrescarTrasAplicarInventario;
+procedure TfrmMtoInventarios.RefrescarTrasAplicarInventario(
+  const AMensaje: string);
 begin
   // La ventana de espera sigue mientras se recargan los grids y se retira
   // antes de mostrar el resultado.
@@ -2084,8 +2089,10 @@ begin
     finally
       OcultarEsperaInventario;
     end;
-    ShowMessage_fza(SInfoInventarioAplicado);
-    pcDetail.ActivePage := tsMovsRegul;
+    ActualizarEstadoUI;
+    if EstadoActual = 'APLICADO' then
+      pcDetail.ActivePage := tsMovsRegul;
+    ShowMessage_fza(AMensaje);
   except
     on E: Exception do
       ShowMessage_fza(Format(SErrorRefrescarInventarioAplicado,
@@ -2102,10 +2109,11 @@ end;
 
 procedure TfrmMtoInventarios.btnAplicarClick(Sender: TObject);
 var
-  bAplicable: Boolean;
+  bAplicable, bRefrescar: Boolean;
   AvisoValidacion: string;
   iSinCoste: Integer;
 begin
+  bRefrescar := False;
   AvisoValidacion := '';
   // El regularizar se parte en tres tramos: (1) validacion aqui, en el
   // hilo principal porque toca el grid de lineas; (2) SP en background,
@@ -2141,6 +2149,11 @@ begin
             mtWarning, [mbYes, mbNo], 0) = mrYes;
       end;
     except
+      on E: EInventarioNoAbierto do
+      begin
+        bAplicable := False;
+        RefrescarTrasAplicarInventario(E.Message);
+      end;
       on E: Exception do
       begin
         bAplicable := False;
@@ -2161,12 +2174,17 @@ begin
             dmmInventarios.EjecutarSPAplicar;
           except
             on E: EValidacionBBDD do
+            begin
               AvisoValidacion := E.Message;
+              bRefrescar := E is EInventarioNoAbierto;
+            end;
           end;
         end,
         procedure(ErrMsg: string)
         begin
-          if AvisoValidacion <> '' then
+          if bRefrescar then
+            RefrescarTrasAplicarInventario(AvisoValidacion)
+          else if AvisoValidacion <> '' then
           begin
             OcultarEsperaInventario;
             ShowMessage_fza(AvisoValidacion);
@@ -2177,7 +2195,7 @@ begin
             ShowMessage_fza(Format(SErrorAplicacionInventario, [ErrMsg]));
           end
           else
-            RefrescarTrasAplicarInventario;
+            RefrescarTrasAplicarInventario(SInfoInventarioAplicado);
         end);
     except
       OcultarEsperaInventario;

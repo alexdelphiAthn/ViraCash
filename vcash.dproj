@@ -141,7 +141,7 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <VerInfo_Release>25</VerInfo_Release>
         <VerInfo_Build>0</VerInfo_Build>
         <VerInfo_PreRelease>true</VerInfo_PreRelease>
-        <VerInfo_Keys>CompanyName=Alejandro Laorden Hidalgo;FileDescription=ViraCash;FileVersion=1.0.25.0;InternalName=ViraCash;LegalCopyright=All Rights Reserved;LegalTrademarks=ViraCash;OriginalFilename=vcash.exe;ProgramID=com.embarcadero.$(MSBuildProjectName);ProductName=ViraCash;ProductVersion=1.0.25.0;Comments=1.0.25.202612060829.beta</VerInfo_Keys>
+        <VerInfo_Keys>CompanyName=Alejandro Laorden Hidalgo;FileDescription=ViraCash;FileVersion=1.0.25.0;InternalName=ViraCash;LegalCopyright=All Rights Reserved;LegalTrademarks=ViraCash;OriginalFilename=vcash.exe;ProgramID=com.embarcadero.$(MSBuildProjectName);ProductName=ViraCash;ProductVersion=1.0.25.0;Comments=1.0.25.202612062101.beta</VerInfo_Keys>
         <AppEnableRuntimeThemes>false</AppEnableRuntimeThemes>
     </PropertyGroup>
     <PropertyGroup Condition="'$(Cfg_2)'!=''">
@@ -161,7 +161,7 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <VerInfo_Build>0</VerInfo_Build>
         <VerInfo_Special>true</VerInfo_Special>
         <VerInfo_Private>true</VerInfo_Private>
-        <VerInfo_Keys>CompanyName=ViraCash;FileDescription=ViraCash;FileVersion=1.0.25.0;InternalName=ViraCash;LegalCopyright=All Rights Reserved;LegalTrademarks=ViraCash;OriginalFilename=vcash.exe;ProductName=ViraCash;ProductVersion=1.0.25.0;Comments=1.0.25.202612060829.beta</VerInfo_Keys>
+        <VerInfo_Keys>CompanyName=ViraCash;FileDescription=ViraCash;FileVersion=1.0.25.0;InternalName=ViraCash;LegalCopyright=All Rights Reserved;LegalTrademarks=ViraCash;OriginalFilename=vcash.exe;ProductName=ViraCash;ProductVersion=1.0.25.0;Comments=1.0.25.202612062101.beta</VerInfo_Keys>
         <DCC_MapFile>3</DCC_MapFile>
         <DCC_GenerateStackFrames>true</DCC_GenerateStackFrames>
     </PropertyGroup>
@@ -174,7 +174,7 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <VerInfo_MinorVer>0</VerInfo_MinorVer>
         <VerInfo_Release>25</VerInfo_Release>
         <VerInfo_Build>0</VerInfo_Build>
-        <VerInfo_Keys>CompanyName=ViraCash;FileDescription=ViraCash;FileVersion=1.0.25.0;InternalName=ViraCash;LegalCopyright=All Rights Reserved;LegalTrademarks=ViraCash;OriginalFilename=vcash.exe;ProductName=ViraCash;ProductVersion=1.0.25.0;Comments=1.0.25.202612060829.beta</VerInfo_Keys>
+        <VerInfo_Keys>CompanyName=ViraCash;FileDescription=ViraCash;FileVersion=1.0.25.0;InternalName=ViraCash;LegalCopyright=All Rights Reserved;LegalTrademarks=ViraCash;OriginalFilename=vcash.exe;ProductName=ViraCash;ProductVersion=1.0.25.0;Comments=1.0.25.202612062101.beta</VerInfo_Keys>
         <VerInfo_Special>true</VerInfo_Special>
         <VerInfo_Private>true</VerInfo_Private>
         <UWP_DelphiLogo44>icon-verde-48.png</UWP_DelphiLogo44>
@@ -423,6 +423,11 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <DCCReference Include="src\Lib\inLibDialectosSql.pas"/>
         <DCCReference Include="src\Lib\inLibCredencialesConexionWindows.pas"/>
         <DCCReference Include="src\Lib\inLibConexionPerfilIni.pas"/>
+        <DCCReference Include="src\3rdpartyComp\LibSSH2\inLibApiSsh2.pas"/>
+        <DCCReference Include="src\3rdpartyComp\LibSSH2\inLibTunelMySqlSsh.pas"/>
+        <DCCReference Include="src\Modals\inMtoModalTunelSsh.pas">
+            <Form>frmModalTunelSsh</Form>
+        </DCCReference>
         <DCCReference Include="src\Lib\inLibConexionesIntf.pas"/>
         <DCCReference Include="src\Lib\inLibConexionesUniDAC.pas"/>
         <DCCReference Include="src\Lib\inLibErroresBBDD.pas"/>
@@ -3364,6 +3369,12 @@ $(PreBuildEvent)]]></PreBuildEvent>
             <OrigenWebView2>$(MSBuildProjectDirectory)\src\3rdpartyComp\WebView2</OrigenWebView2>
         </PropertyGroup>
         <Copy SourceFiles="$(OrigenWebView2)\Microsoft.WebView2.LICENSE.txt" DestinationFolder="$(DCC_ExeOutput)" SkipUnchangedFiles="true"/>
+    </Target>
+    <Target Name="PrepararRuntimeSsh" BeforeTargets="_PasCoreCompile"
+            Condition="'$(Platform)'=='Win32' Or '$(Platform)'=='Win64'"
+            Inputs="$(MSBuildProjectDirectory)\src\3rdpartyComp\LibSSH2\PreparaRuntimeSsh.ps1"
+            Outputs="$(MSBuildProjectDirectory)\build\ssh\$(Platform)\ViraCashSsh.res">
+        <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\src\3rdpartyComp\LibSSH2\PreparaRuntimeSsh.ps1&quot; -Plataforma $(Platform) -Salida &quot;$(MSBuildProjectDirectory)\build\ssh\$(Platform)&quot; -CompiladorRecursos &quot;$(BDS)\bin\brcc32.exe&quot;"/>
     </Target>
     <PropertyGroup Condition="'$(Config)'=='Debug' And '$(Platform)'=='Win32'">
         <PreBuildEvent>python -I &quot;$(MSBuildProjectDirectory)\eng\huella\regenerar_huella.py&quot; --solo-recurso</PreBuildEvent>

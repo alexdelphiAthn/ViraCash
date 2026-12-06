@@ -391,6 +391,7 @@ implementation
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
 uses
+  UniDataReposicionAutomatica,
   UniDataReparacionesVentaTpv, inLibReparaciones, inLibRedondeo,
   inLibFormatoDocumento, UniDataFormatoDocumentoRepositorio,
   System.Variants, inLibTotalMaximoLinea, UniDataTotalMaximoLinea,
@@ -3648,34 +3649,36 @@ begin
   // Sin existencias, stockactual puede tener PMP cero. El último
   // movimiento activo conserva el PMP, incluso si su coste real es cero.
   // Sin historial retenido se respeta el PMP guardado en stockactual.
-  Qry := TUniQuery.Create(nil);
-  try
-    Qry.Connection := FDataModule.FConexion;
-    // FZ-ISSUE-1059: una partida de reposición (Modo Yeti) sale a su coste;
-    // sin lote, al de la que se propondría. Si no hay partidas, el PMP.
-    Qry.SQL.Text :=
-      'SELECT COALESCE(FNC_FZA_COSTE_SALIDA(:ALM, :SKU, :LOTE),' +
-      '       CASE WHEN SUM(CANTIDAD_STK) > 0' +
-      '            THEN SUM(PRECIO_MEDIO_STK * CANTIDAD_STK)' +
-      '                 / SUM(CANTIDAD_STK)' +
-      '            ELSE COALESCE((' +
-      '              SELECT PRECIO_MEDIO_MOV' +
-      '                FROM fza_movimientos_almacen' +
-      '               WHERE CODIGO_ALM_MOV = :ALM' +
-      '                 AND CODIGO_UNIDAD_MOV = :SKU' +
-      '                 AND ESACTIVO_MOV = ''S''' +
-      '               ORDER BY FECHA_MOV DESC, INSTANTE_ALTA DESC,' +
-      '                        NUMERO_MOV DESC LIMIT 1),' +
-      '              MAX(PRECIO_MEDIO_STK), 0) END) AS PMP ' +
-      '  FROM fza_articulos_stockactual ' +
-      ' WHERE CODIGO_ALM_STK = :ALM AND CODIGO_UNIDAD_STK = :SKU';
-    Qry.ParamByName('ALM').AsString := AAlmacen;
-    Qry.ParamByName('SKU').AsString := ASku;
-    Qry.ParamByName('LOTE').AsString := Trim(ALote);
-    Qry.Open;
-    Result := Qry.FieldByName('PMP').AsCurrency;
-  finally
-    FreeAndNil(Qry);
+  if not LeerCosteReposicion(FDataModule.FConexion, AAlmacen, ASku,
+    Trim(ALote), True, Result) then
+  begin
+    Qry := TUniQuery.Create(nil);
+    try
+      Qry.Connection := FDataModule.FConexion;
+      // FZ-ISSUE-1059: una partida de reposición (Modo Yeti) sale a su coste;
+      // sin lote, al de la que se propondría. Si no hay partidas, el PMP.
+      Qry.SQL.Text :=
+        'SELECT CASE WHEN SUM(CANTIDAD_STK) > 0' +
+        '            THEN SUM(PRECIO_MEDIO_STK * CANTIDAD_STK)' +
+        '                 / SUM(CANTIDAD_STK)' +
+        '            ELSE COALESCE((' +
+        '              SELECT PRECIO_MEDIO_MOV' +
+        '                FROM fza_movimientos_almacen' +
+        '               WHERE CODIGO_ALM_MOV = :ALM' +
+        '                 AND CODIGO_UNIDAD_MOV = :SKU' +
+        '                 AND ESACTIVO_MOV = ''S''' +
+        '               ORDER BY FECHA_MOV DESC, INSTANTE_ALTA DESC,' +
+        '                        NUMERO_MOV DESC LIMIT 1),' +
+        '              MAX(PRECIO_MEDIO_STK), 0) END AS PMP ' +
+        '  FROM fza_articulos_stockactual ' +
+        ' WHERE CODIGO_ALM_STK = :ALM AND CODIGO_UNIDAD_STK = :SKU';
+      Qry.ParamByName('ALM').AsString := AAlmacen;
+      Qry.ParamByName('SKU').AsString := ASku;
+      Qry.Open;
+      Result := Qry.FieldByName('PMP').AsCurrency;
+    finally
+      FreeAndNil(Qry);
+    end;
   end;
 end;
 

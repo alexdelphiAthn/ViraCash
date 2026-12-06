@@ -27,6 +27,7 @@ type
     ReferenciaCredencial: string;
     ReferenciaCredencialAnterior: string;
     Credencial: string;
+    CredencialSsh: string;
     ProcedeDeFormatoLegado: Boolean;
   end;
 
@@ -208,6 +209,20 @@ begin
       Result.Perfil.Esquema);
     Result.Perfil.Usuario := oIni.ReadString(
       'ConnData', 'User', 'root');
+    Result.Perfil.Ssh.Habilitado := LeerBooleano(
+      oIni, 'ConnData', 'ssh', False);
+    Result.Perfil.Ssh.Servidor := Trim(oIni.ReadString(
+      'ConnData', 'hostssh', ''));
+    Result.Perfil.Ssh.Puerto := LeerEntero(oIni, 'ConnData', 'portssh', 22);
+    Result.Perfil.Ssh.Usuario := Trim(oIni.ReadString(
+      'ConnData', 'userssh', ''));
+    Result.Perfil.Ssh.Huella := Trim(oIni.ReadString(
+      'ConnData', 'huellassh', ''));
+    sClaveLegada := Trim(oIni.ReadString('ConnData', 'passh', ''));
+    if sClaveLegada <> '' then
+      Result.CredencialSsh := DescifrarAES(sClaveLegada);
+    if Result.Perfil.Ssh.Habilitado and (Result.CredencialSsh = '') then
+      raise EConvertError.Create('Falta una contraseña SSH cifrada válida.');
     sSSL := oIni.ReadString(
       'ConnData', 'SSLMode', 'desactivado');
     if not IntentarParsearModoSSLConexion(sSSL, eSSL) then
@@ -304,6 +319,9 @@ begin
   if not ValidarPerfilConexion(AConfiguracion.Perfil, sMotivo) then
     raise EArgumentException.Create(
       Format(SErrorPerfilConexionNoValido, [sMotivo]));
+  if AConfiguracion.Perfil.Ssh.Habilitado and
+     (AConfiguracion.CredencialSsh = '') then
+    raise EArgumentException.Create('Falta la contraseña SSH.');
   ValidarReferenciaCredencial(AConfiguracion.ReferenciaCredencial);
   NormalizarFormatoIni(ARutaIni);
   oIni := TIniFile.Create(ARutaIni);
@@ -364,6 +382,21 @@ begin
       'ConnData',
       'CredentialRef',
       AConfiguracion.ReferenciaCredencial);
+    if AConfiguracion.CredencialSsh <> '' then
+    begin
+      oIni.WriteString('ConnData', 'passh',
+        CifrarAES(AConfiguracion.CredencialSsh));
+      if oIni.ReadString('ConnData', 'passh', '') = '' then
+        raise EInOutError.Create(SErrorGuardarCredencialIni);
+    end
+    else
+      oIni.DeleteKey('ConnData', 'passh');
+    oIni.WriteString('ConnData', 'hostssh', AConfiguracion.Perfil.Ssh.Servidor);
+    oIni.WriteInteger('ConnData', 'portssh', AConfiguracion.Perfil.Ssh.Puerto);
+    oIni.WriteString('ConnData', 'userssh', AConfiguracion.Perfil.Ssh.Usuario);
+    oIni.WriteString('ConnData', 'huellassh', AConfiguracion.Perfil.Ssh.Huella);
+    oIni.WriteString('ConnData', 'ssh',
+      LowerCase(BoolToStr(AConfiguracion.Perfil.Ssh.Habilitado, True)));
     // Una credencial vacía no se cifra: al releerla daría un
     // texto vacío y el perfil quedaría ilegible.
     if AConfiguracion.Credencial <> '' then

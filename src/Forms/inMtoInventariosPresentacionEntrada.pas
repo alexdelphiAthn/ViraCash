@@ -34,6 +34,7 @@ type
   // Dependencias minimas para reconstruir el SKU de la linea activa.
   TEscrituraAtributoInventario = record
     Lineas: TDataSet;
+    Lookup: IArticulosAtributosLookup;
     GenerarSku: TGenerarSkuInventario;
     RellenarStock: TRellenarStockInventario;
   end;
@@ -110,7 +111,8 @@ begin
     if EsSkuCompletoInventario(sSku,
          AContexto.Lineas.FieldByName(
            CAMPO_NUM_ATRIBUTOS_LINEA).AsInteger,
-         AContexto.Lineas.FieldByName(CAMPO_ARTICULO_LINEA).AsString) and
+         AContexto.Lineas.FieldByName(CAMPO_ARTICULO_LINEA).AsString,
+         AContexto.Lookup) and
        Assigned(AContexto.RellenarStock) then
       AContexto.RellenarStock(sSku);
   end;
