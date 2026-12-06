@@ -246,7 +246,7 @@ type
   protected
     property RefrescandoDatos: Boolean read FRefrescandoDatos;
     procedure Loaded; override;
-    procedure RecuperarDocumentoEliminado;
+    procedure RecuperarDocumentoEliminado(const AAviso: string = '');
     procedure PrepararAltaRegistro; virtual;
     // Para pantallas cuyo artículo / SKU depende de la pestaña activa:
     // el visor Ctrl+F vuelve a preguntarlo si sigue a este Mto.
@@ -698,10 +698,11 @@ begin
   end;
 end;
 
-procedure TfrmMtoGen.RecuperarDocumentoEliminado;
+procedure TfrmMtoGen.RecuperarDocumentoEliminado(const AAviso: string);
 var
   Modelo: IModeloMantenimiento;
   EstabaRefrescando: Boolean;
+  Aviso: string;
 begin
   EstabaRefrescando := FRefrescandoDatos;
   FRefrescandoDatos := True;
@@ -713,8 +714,10 @@ begin
     if Assigned(tsLista) and tsLista.TabVisible then
       pcPantalla.ActivePage := tsLista;
     actGrabarRegistro.Update;
-    MessageDlg_fza(Self, SAvisoDocumentoEliminadoCambiosDescartados,
-      mtWarning, [mbOK], 0);
+    Aviso := AAviso;
+    if Aviso = '' then
+      Aviso := SAvisoDocumentoEliminadoCambiosDescartados;
+    MessageDlg_fza(Self, Aviso, mtWarning, [mbOK], 0);
   finally
     FRefrescandoDatos := EstabaRefrescando;
   end;
@@ -834,7 +837,8 @@ function TfrmMtoGen.ConfirmarDescarteParaRefrescar: Boolean;
 begin
   Result := MessageDlg_fza(SPreguntaDescartarCambiosParaRefrescar,
     mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes;
-  if Result then
+  if Result and not ((tdmDataModule is TdmBase) and
+    TdmBase(tdmDataModule).HayCambiosDiferidosDocumento) then
     CancelarGridsFormulario(Self);
 end;
 

@@ -786,7 +786,7 @@
     (Original: 'Constants'; Espanol: 'Constantes'; Catalan: 'Constants'; Ingles: 'Constants'; Chino: '常量'),
     (Original: 'Variables'; Espanol: 'Variables'; Catalan: 'Variables'; Ingles: 'Variables'; Chino: '变量')
   );
-  TextosConsultoria: array[0..512] of TTextoIdioma = (
+  TextosConsultoria: array[0..528] of TTextoIdioma = (
     (Original: 'Restaure el control obligatorio «%s» en Pantalla.';
      Espanol: 'Restaure el control obligatorio «%s» en Pantalla.';
      Catalan: 'Restaureu el control obligatori «%s» a Pantalla.';
@@ -2194,6 +2194,49 @@
     (Original: 'Temporizadores'; Espanol: 'Temporizadores';
      Catalan: 'Temporitzadors'; Ingles: 'Timers';
      Chino: '计时器'),
+    (Original: 'Personalizar Excel'; Espanol: 'Personalizar Excel';
+     Catalan: 'Personalitzar Excel'; Ingles: 'Customize Excel';
+     Chino: '自定义 Excel'),
+    (Original: 'Ayuda'; Espanol: 'Ayuda';
+     Catalan: 'Ajuda'; Ingles: 'Help'; Chino: '帮助'),
+    (Original: 'Aplicar y guardar'; Espanol: 'Aplicar y guardar';
+     Catalan: 'Aplica i desa'; Ingles: 'Apply and save';
+     Chino: '应用并保存'),
+    (Original: 'Plantilla'; Espanol: 'Plantilla';
+     Catalan: 'Plantilla'; Ingles: 'Template'; Chino: '模板'),
+    (Original: 'Editar plantilla…'; Espanol: 'Editar plantilla…';
+     Catalan: 'Edita la plantilla…'; Ingles: 'Edit template…';
+     Chino: '编辑模板…'),
+    (Original: 'Usar esta plantilla'; Espanol: 'Usar esta plantilla';
+     Catalan: 'Fes servir aquesta plantilla'; Ingles: 'Use this template';
+     Chino: '使用此模板'),
+    (Original: 'Al generar'; Espanol: 'Al generar';
+     Catalan: 'En generar'; Ingles: 'On generation'; Chino: '生成时'),
+    (Original: 'Macro manual'; Espanol: 'Macro manual';
+     Catalan: 'Macro manual'; Ingles: 'Manual macro'; Chino: '手动宏'),
+    (Original: 'Ejecutar macro'; Espanol: 'Ejecutar macro';
+     Catalan: 'Executa la macro'; Ingles: 'Run macro'; Chino: '运行宏'),
+    (Original: 'Guardar Excel'; Espanol: 'Guardar Excel';
+     Catalan: 'Desa Excel'; Ingles: 'Save Excel'; Chino: '保存 Excel'),
+    (Original: 'Original'; Espanol: 'Original';
+     Catalan: 'Original'; Ingles: 'Original'; Chino: '原始报表'),
+    (Original: 'Vista previa'; Espanol: 'Vista previa';
+     Catalan: 'Vista prèvia'; Ingles: 'Preview'; Chino: '预览'),
+    (Original: 'Probar (F9)'; Espanol: 'Probar (F9)';
+     Catalan: 'Prova (F9)'; Ingles: 'Test (F9)'; Chino: '测试 (F9)'),
+    (Original: 'Pulsa Probar para ver los cambios sin guardarlos.';
+     Espanol: 'Pulsa Probar para ver los cambios sin guardarlos.';
+     Catalan: 'Prem Prova per veure els canvis sense desar-los.';
+     Ingles: 'Click Test to preview your changes before saving.';
+     Chino: '单击“测试”可在保存前预览更改。'),
+    (Original: 'Vista previa actualizada. Los cambios siguen sin guardar.';
+     Espanol: 'Vista previa actualizada. Los cambios siguen sin guardar.';
+     Catalan: 'Vista prèvia actualitzada. Els canvis encara no s’han desat.';
+     Ingles: 'Preview updated. Changes are still unsaved.';
+     Chino: '预览已更新，更改尚未保存。'),
+    (Original: '%s, línea %d: %s'; Espanol: '%s, línea %d: %s';
+     Catalan: '%s, línia %d: %s'; Ingles: '%s, line %d: %s';
+     Chino: '%s，第 %d 行：%s'),
     (Original: 'Calculado'; Espanol: 'Calculado';
      Catalan: 'Calculat'; Ingles: 'Calculated';
      Chino: '计算字段'),

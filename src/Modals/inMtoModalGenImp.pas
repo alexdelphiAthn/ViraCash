@@ -48,7 +48,7 @@ uses
   frLanguageSpanish, frxSmartMemo, inLibImpresionPersistenciaIntf,
   inLibVentanaEspera, cxCheckBox, inLibCorreoTickets,
   inLibCorreoDocumentoIntf, inLibResumenSeleccionesInforme,
-  System.Diagnostics, dxSpreadSheet;
+  System.Diagnostics, dxSpreadSheet, inMtoPreviewExcel;
 
 const
   WM_INICIAR_ENVIO_CORREO_DOCUMENTO = WM_APP + $462;
@@ -210,6 +210,8 @@ type
     procedure IniciarEspera(const AFase: string);
     procedure btnExcelNativoClick(Sender: TObject);
     procedure ConstruirExcelNativo(AControl: TdxSpreadSheet); virtual;
+    procedure ConfigurarExcelPersonalizable(AVisor: TfrmMtoPreviewExcel);
+      virtual;
     // Por defecto, propone el título del informe y la fecha de emisión.
     function NombreExportacionPorDefecto(const AExtension: string):
       string; virtual;
@@ -329,7 +331,7 @@ uses
   inLibFormatoCantidadesInforme,
   inLibVentasPantallaIntf, inLibCorreoDocumentoVcl,
   UniDataVentasPantallaComposicion, UniDataCorreoDocumento,
-  inLibResumenSeleccionesFrx, inMtoPreviewExcel;
+  inLibResumenSeleccionesFrx;
 
 {$R *.dfm}
 
@@ -1232,6 +1234,10 @@ begin
   raise ENotImplemented.Create(ClassName + '.ConstruirExcelNativo');
 end;
 
+procedure TfrmPrint.ConfigurarExcelPersonalizable(AVisor: TfrmMtoPreviewExcel);
+begin
+end;
+
 procedure TfrmPrint.btnExcelNativoClick(Sender: TObject);
 var
   oPreview: TfrmMtoPreviewExcel;
@@ -1259,6 +1265,7 @@ begin
     oPreview.dxSpreadSheet1.ActiveSheetIndex := 0;
     TerminarEspera;
     Screen.Cursor := oCursor;
+    ConfigurarExcelPersonalizable(oPreview);
     oPreview.ShowModal;
   finally
     TerminarEspera;

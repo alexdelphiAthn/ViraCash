@@ -6,7 +6,7 @@ interface
 uses
   System.Classes, Datasnap.DBClient, cxGridDBTableView, dxSpreadSheet,
   dxPSCore,
-  inLibInformeTabular, inMtoModalGenImp;
+  inLibInformeTabular, inMtoModalGenImp, inMtoPreviewExcel;
 
 type
   TfrmPrintConsultoria = class(TfrmPrint)
@@ -15,6 +15,7 @@ type
     FEnlaceDX: TBasedxReportLink;
     FDatos: TClientDataSet;
     FColumnas: TColumnasInformeTabular;
+    FIdConsultoria: string;
     FPuedeExportar: Boolean;
     procedure VistaPreviaDX(Sender: TObject);
     procedure ImprimirDX(Sender: TObject);
@@ -23,6 +24,8 @@ type
       APuedeDisenar, AUsaFastReport, APuedeExportar: Boolean);
   protected
     procedure ConstruirExcelNativo(AControl: TdxSpreadSheet); override;
+    procedure ConfigurarExcelPersonalizable(AVisor: TfrmMtoPreviewExcel);
+      override;
   public
     procedure AfterReportLoaded; override;
     class procedure Abrir(AVista: TcxGridDBTableView; const ATitulo,
@@ -39,7 +42,7 @@ uses
   System.SysUtils, System.Math, System.Hash, System.Variants,
   Winapi.Windows, Data.DB, Vcl.Forms, Vcl.Controls, Vcl.Menus, cxLabel,
   cxLookupEdit, frxClass, frxDBSet, inMtoFrmBase, inLibInformeTabularExcel,
-  inLibMsgScripter, dxPScxGridLnk, dxPrintUtils;
+  inLibMsgScripter, dxPScxGridLnk, dxPrintUtils, inLibPersonalizarExcel;
 
 function EnlaceImpresionDX(AImpresora: TdxComponentPrinter;
   AVista: TcxGridDBTableView): TdxGridReportLink;
@@ -119,6 +122,7 @@ begin
   if AVista.VisibleColumnCount = 0 then
     raise EArgumentException.Create(SMarqueCampo);
   Caption := ATitulo;
+  FIdConsultoria := AIdentificador;
   // Los formatos de cada elemento tienen la misma clave al volver a abrirlo.
   Name := 'frmCons' + Copy(THashSHA2.GetHashString(AIdentificador), 1, 24);
   MostrarDisenosGuardados := AUsaFastReport and (AIdentificador <> '');
@@ -251,6 +255,14 @@ end;
 procedure TfrmPrintConsultoria.ConstruirExcelNativo(AControl: TdxSpreadSheet);
 begin
   ExportarInformeTabularExcel(AControl, FDatos, Caption, FColumnas, nil);
+end;
+
+procedure TfrmPrintConsultoria.ConfigurarExcelPersonalizable(
+  AVisor: TfrmMtoPreviewExcel);
+begin
+  if FIdConsultoria <> '' then
+    AVisor.HabilitarPersonalizacion('Consultoria/' + FIdConsultoria,
+      [FuenteExcel('Datos', FDatos, FColumnas)]);
 end;
 
 end.

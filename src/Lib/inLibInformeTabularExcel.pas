@@ -18,6 +18,10 @@ procedure ExportarInformeTabularExcel(AControl: TdxSpreadSheet;
   const AColumnas: TColumnasInformeTabular;
   const AResumen: TArray<string>; ATotalGeneral: Boolean = False);
 
+procedure VolcarCamposInformeExcel(AControl: TdxSpreadSheet; ADatos: TDataSet;
+  const AHoja: string; const AColumnas: TColumnasInformeTabular;
+  ASoloActual: Boolean);
+
 procedure AnadirHojaInformeTabularExcel(AControl: TdxSpreadSheet;
   ADatos: TDataSet; const ANombre: string;
   const AColumnas: TColumnasInformeTabular;
@@ -124,7 +128,8 @@ end;
 
 procedure EscribirDatos(const AServicios: TServiciosHojaCalculo;
   ADatos: TDataSet; const AColumnas: TColumnasInformeTabular;
-  AFilaTitulos: Integer);
+  AFilaTitulos: Integer; AConservarDiseno: Boolean = False;
+  ASoloActual: Boolean = False);
 var
   iColumna, iFila: Integer;
   sEtiqueta: string;
@@ -135,21 +140,25 @@ begin
   begin
     AServicios.Escritor.Escribir(AFilaTitulos, iColumna,
       AColumnas[iColumna].Titulo);
-    if AColumnas[iColumna].Numerica or
-      (AColumnas[iColumna].Campo = 'FECHA') or
-      (AColumnas[iColumna].Campo = 'FECHA_ANT') then
-      AServicios.Formateador.Alinear(AFilaTitulos, iColumna, acDerecha);
-    AServicios.Formateador.Negrita(AFilaTitulos, iColumna);
-    AServicios.Formateador.FondoCelda(AFilaTitulos, iColumna, $00EEEEEE);
-    AServicios.Formateador.AnchoColumna(iColumna,
-      Round(100 * AColumnas[iColumna].Peso + 40));
+    if not AConservarDiseno then
+    begin
+      if AColumnas[iColumna].Numerica or
+        (AColumnas[iColumna].Campo = 'FECHA') or
+        (AColumnas[iColumna].Campo = 'FECHA_ANT') then
+        AServicios.Formateador.Alinear(AFilaTitulos, iColumna, acDerecha);
+      AServicios.Formateador.Negrita(AFilaTitulos, iColumna);
+      AServicios.Formateador.FondoCelda(AFilaTitulos, iColumna, $00EEEEEE);
+      AServicios.Formateador.AnchoColumna(iColumna,
+        Round(100 * AColumnas[iColumna].Peso + 40));
+    end;
   end;
   oMarca := ADatos.Bookmark;
   ADatos.DisableControls;
   try
-    ADatos.First;
+    if not ASoloActual then
+      ADatos.First;
     iFila := AFilaTitulos + 1;
-    while not ADatos.Eof do
+    while (not ADatos.Eof) or (ASoloActual and not ADatos.IsEmpty) do
     begin
       sEtiqueta := ADatos.FieldByName(AColumnas[0].Campo).AsString;
       bTotal := (sEtiqueta = SInformeTotal) or
@@ -159,19 +168,44 @@ begin
         EscribirValor(AServicios, iFila, iColumna,
           ADatos.FieldByName(AColumnas[iColumna].Campo),
           AColumnas[iColumna]);
-        if bTotal then
+        if bTotal and not AConservarDiseno then
         begin
           AServicios.Formateador.Negrita(iFila, iColumna);
           AServicios.Formateador.FondoCelda(iFila, iColumna, $00F7EBDD);
         end;
       end;
+      if ASoloActual then
+        Break;
       Inc(iFila);
       ADatos.Next;
     end;
   finally
-    if ADatos.BookmarkValid(oMarca) then
+    if not ASoloActual and ADatos.BookmarkValid(oMarca) then
       ADatos.Bookmark := oMarca;
     ADatos.EnableControls;
+  end;
+end;
+
+procedure VolcarCamposInformeExcel(AControl: TdxSpreadSheet; ADatos: TDataSet;
+  const AHoja: string; const AColumnas: TColumnasInformeTabular;
+  ASoloActual: Boolean);
+var
+  oHoja: TdxSpreadSheetCustomView;
+  oServicios: TServiciosHojaCalculo;
+  bConservarDiseno: Boolean;
+begin
+  oHoja := AControl.GetSheetByName(AHoja);
+  bConservarDiseno := Assigned(oHoja);
+  if oHoja = nil then
+    oHoja := AControl.AddSheet(AHoja, TdxSpreadSheetTableView);
+  oServicios := CrearServiciosHojaCalculoDevExTabla(
+    oHoja as TdxSpreadSheetTableView);
+  oServicios.Escritor.IniciarLote;
+  try
+    EscribirDatos(oServicios, ADatos, AColumnas, 0,
+      bConservarDiseno, ASoloActual);
+  finally
+    oServicios.Escritor.FinalizarLote;
   end;
 end;
 

@@ -541,6 +541,8 @@ uses
   inLibComparativaVentasInforme in 'src\Lib\inLibComparativaVentasInforme.pas',
   inLibInformeTabular in 'src\Lib\inLibInformeTabular.pas',
   inLibInformeTabularExcel in 'src\Lib\inLibInformeTabularExcel.pas',
+  inLibPersonalizarExcel in 'src\Lib\inLibPersonalizarExcel.pas',
+  inMtoPersonalizarExcel in 'src\Core\inMtoPersonalizarExcel.pas',
   inLibMsgInformesCliente in 'src\Lib\inLibMsgInformesCliente.pas',
   inLibBalanceResumenInforme in 'src\Lib\inLibBalanceResumenInforme.pas',
   UniDataBalanceComplementos in

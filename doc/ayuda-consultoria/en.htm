@@ -10,6 +10,7 @@
 <h1>Programming help · ViraCash</h1>
 <ul class="temas">
 <li><a href="#pascal-tms">Pascal Script notes (TMS)</a></li>
+<li><a href="#personalizar-excel">Customize Excel</a></li>
 <li><a href="#promociones">POS promotions</a></li>
 <li><a href="#ejemplos">Promotion examples</a></li>
 <li><a href="#registro">Form record</a></li>
@@ -159,6 +160,49 @@ end.</code></pre>
 <h3>Errors and debugging</h3>
 <p>Use <code>try ... except</code> to handle an expected error, such as a failed conversion. The <code>except</code> block can read <code>LastExceptionMessage</code>. Use <code>finally</code> for cleanup. It also runs when a statement fails.</p>
 <p>To check a handler, put a breakpoint on an executable statement and trigger the event. When execution pauses, inspect the values in <strong>Expressions</strong>. If a button does nothing, check in the inspector that its <code>OnClick</code> points to the intended routine.</p>
+<h2 id="personalizar-excel">Customize Excel</h2>
+<p>In a Consulting report or a wholesale sales invoice, open <strong>Print → Excel → Customize Excel</strong>. This example uses invoice lines. Consulting reports put the selected fields on the <code>Datos</code> sheet.</p>
+<h3 id="probar-excel">Test your changes before saving</h3>
+<p>The panel on the right shows the <strong>Original</strong> workbook and the <strong>Preview</strong>. Change fields, the template, or code on the left and click <strong>Test (F9)</strong>. You can repeat the test without saving. When <strong>Manual macro</strong> is the active tab, the test runs that macro after generating the workbook. If Pascal reports an error, the editor opens the corresponding tab and highlights the line.</p>
+<h3>Set up the Lineas sheet</h3>
+<p>Under <strong>Fields</strong>, select only the following three fields from <code>Lineas</code> and put them in order using <strong>Move up</strong> and <strong>Move down</strong>. Row 1 contains the headings and the first invoice line appears in row 2.</p>
+<ul>
+<li>A · Description (<code>DESCRIPCION_ARTICULO_FACLIN</code>)</li>
+<li>B · Quantity (<code>CANTIDAD_FACLIN</code>)</li>
+<li>C · Price before VAT (<code>PRECIO_VENTA_SIVA_ARTICULO_FACLIN</code>)</li>
+</ul>
+<h3 id="celda-calculada">Enter a formula in a cell</h3>
+<p>To try it without code, click <strong>Apply and save</strong>. On the <code>Lineas</code> sheet, select D2, type <code>=B2*C2</code> and press Enter. With quantity 2 and price 15, the result is 30. Click <strong>Save Excel</strong> to keep the edit in the exported file.</p>
+<h3>Save a formula in the template</h3>
+<p>To reuse the first line’s formula, open <strong>Template → Edit template</strong>. If the template has no sheet named <code>Lineas</code>, add one with the <strong>+</strong> tab and give it that name. Leave it empty for the report to fill. On the <code>Resumen</code> sheet, enter <code>=Lineas!B2*Lineas!C2</code> in A1. Click <strong>Use this template</strong> and <strong>Apply and save</strong>. When the workbook is generated, ViraCash fills <code>Lineas</code> with the active invoice and the formula on <code>Resumen</code> uses those values.</p>
+<h3>Fill the calculated column with Pascal</h3>
+<p>To calculate the amount for every line, paste the complete block into <strong>On generation</strong> and click <strong>Apply and save</strong>. <code>Excel.Formula(2, 4, '=B2*C2')</code> writes the formula in D2. Pascal indices start at 1 and the argument order is row, column, formula. Start with an empty column D.</p>
+<pre><code>var
+  Fila, Ultima: Integer;
+begin
+  Excel.UsarHoja('Lineas');
+  Ultima := Excel.UltimaFila;
+  Excel.Escribir(1, 4, 'Calculated amount');
+  for Fila := 2 to Ultima do
+  begin
+    Excel.Formula(Fila, 4, '=B' + IntToStr(Fila) + '*C' + IntToStr(Fila));
+    Excel.Formato(Fila, 4, '#,##0.00');
+  end;
+end.</code></pre>
+<h3>Create a total with a manual macro</h3>
+<p>After applying the previous example, paste this second block into <strong>Manual macro</strong>, click <strong>Apply and save</strong>, and then click <strong>Run macro</strong> in the viewer. The macro sums column D through the last row of <code>Lineas</code> and puts the result in B2 of <code>Resumen</code>.</p>
+<pre><code>var
+  Ultima: Integer;
+begin
+  Excel.UsarHoja('Lineas');
+  Ultima := Excel.UltimaFila;
+  Excel.NuevaHoja('Resumen');
+  Excel.Escribir(2, 1, 'Calculated total');
+  if Ultima >= 2 then
+    Excel.Formula(2, 2, '=SUM(Lineas!D2:D' + IntToStr(Ultima) + ')')
+  else
+    Excel.Escribir(2, 2, 0);
+end.</code></pre>
 <h2 id="promociones">POS promotions</h2>
 <p>Project → Promotions → Program POS promotion…</p>
 <p>Create or select a Functionality with no data source. This option opens the PromocionTPV unit.</p>

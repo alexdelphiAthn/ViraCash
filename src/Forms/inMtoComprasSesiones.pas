@@ -546,6 +546,7 @@ type
     procedure unqrySesionLinAfterPostHook(DataSet: TDataSet);
     procedure unqrySesionLinBeforeInsertHook(DataSet: TDataSet);
     procedure CancelarAltaSesionClick(Sender: TObject);
+    procedure DescartarPropiedadesAltaSesion(Sender: TObject);
     procedure unqrySesionLinAfterInsertHook(DataSet: TDataSet);
     procedure EditarModeloLineaNuevaDiferido;
     procedure unqrySesionLinBeforeCancelHook(DataSet: TDataSet);
@@ -614,7 +615,7 @@ uses
   inLibArchivosPedidoSesion,
   inLibComprasSesionesIntf,
   inLibComprasSesionesReglas,
-  inLibDatasets,
+  inLibDatasets, inLibDevExp,
   inLibEnterComoTabDesplegables,
   inLibMtoGenAplicacionIntf,
   UniDataGen,
@@ -1284,15 +1285,37 @@ begin
 end;
 procedure TfrmMtoComprasSesiones.CancelarAltaSesionClick(Sender: TObject);
 begin
-  inherited btnCancelarClick(Sender);
-  if Assigned(Dmm) then
+  if Assigned(Dmm) and Dmm.HayCambiosDiferidosDocumento then
+  begin
     Dmm.CancelarCambiosDiferidosDocumento;
+    if tsLista.TabVisible then
+      pcPantalla.ActivePage := tsLista;
+    actGrabarRegistro.Update;
+  end
+  else
+  begin
+    inherited btnCancelarClick(Sender);
+    if Assigned(Dmm) then
+      Dmm.CancelarCambiosDiferidosDocumento;
+  end;
+end;
+
+procedure TfrmMtoComprasSesiones.DescartarPropiedadesAltaSesion(
+  Sender: TObject);
+begin
+  CancelarGridsFormulario(Self, True);
+  if Assigned(FPropiedadesFamilia) then
+    FPropiedadesFamilia.DescartarBorrador;
 end;
 
 procedure TfrmMtoComprasSesiones.NotificarGuardado;
 begin
-  if Assigned(Dmm) then
+  if Assigned(Dmm) and Dmm.HayCambiosDiferidosDocumento then
+  begin
+    if Assigned(FPropiedadesFamilia) then
+      FPropiedadesFamilia.GuardarBorrador;
     Dmm.ConfirmarAltaSesion;
+  end;
   inherited;
 end;
 
@@ -1550,6 +1573,7 @@ begin
   if tdmDataModule <> nil then
   begin
     Dmm := tdmDataModule as TdmComprasSesiones;
+    Dmm.OnDescartarAltaSesion := DescartarPropiedadesAltaSesion;
     if Assigned(ParametrosApp) then
       Dmm.ActivacionTrazabilidad :=
         TActivacionTrazabilidad.Leer(ParametrosApp);

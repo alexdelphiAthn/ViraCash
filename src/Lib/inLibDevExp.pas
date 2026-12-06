@@ -42,7 +42,8 @@ uses
   procedure GrabarGrids(frmMto: TComponent);
   function CheckOpenGrids(frmMto: TComponent):Boolean;
   procedure CancelarGrids(ApcPrincipal:TcxPageControl);
-  procedure CancelarGridsFormulario(AFormulario: TComponent);
+  procedure CancelarGridsFormulario(AFormulario: TComponent;
+    ASoloEditores: Boolean = False);
   procedure SetCaseTcxTextProperty(oControl: TComponent;
                                    AsCase: TEditCharCase);
 //  procedure SaveColumnsStateActiveWindow;
@@ -1421,7 +1422,8 @@ begin
   end;
 end;
 
-procedure CancelarGridsFormulario(AFormulario: TComponent);
+procedure CancelarGridsFormulario(AFormulario: TComponent;
+  ASoloEditores: Boolean);
 var
   i: Integer;
   iPasada: Integer;
@@ -1452,7 +1454,7 @@ begin
           // grabarse.
           if oVista.Controller.EditingController.IsEditing then
             oVista.Controller.EditingController.HideEdit(False);
-          if (oControlador.DataSource <> nil) and
+          if not ASoloEditores and (oControlador.DataSource <> nil) and
              (oControlador.DataSet <> nil) and
              (oControlador.DataSet.State in [dsInsert, dsEdit]) then
           begin

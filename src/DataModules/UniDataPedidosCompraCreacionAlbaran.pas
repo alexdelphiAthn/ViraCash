@@ -42,7 +42,8 @@ uses
   System.SysUtils, System.Classes, System.Generics.Collections,
   Data.DB, DBAccess, inLibMsgCompras, inLibRedondeo,
   UniDataPedidosCompraAlbaranComun, UniDataPedidosCompraPendientes,
-  UniDataPedidosCompraRecepcionLotes, inLibPrestaShopColaSenal;
+  UniDataPedidosCompraRecepcionLotes, inLibPrestaShopColaSenal,
+  inLibErroresBBDD;
 
 resourcestring
   SErrorNumeroAlbaranCompraExistente =
@@ -448,7 +449,7 @@ begin
     '   AND P.NUMERO_PEDC = L.NUMERO_PEDC_PEDCLIN ' +
     ' WHERE L.SERIE_PEDC_PEDCLIN = :s ' +
     '   AND L.NUMERO_PEDC_PEDCLIN = :n ' +
-    '   AND L.LINEA_PEDCLIN = :l';
+    '   AND L.LINEA_PEDCLIN = :l FOR UPDATE';
 end;
 
 function CargarLineaPedidoRecepcion(
@@ -462,29 +463,6 @@ begin
   AQuery.ParamByName('l').AsString := ALineaPedido;
   AQuery.Open;
   Result := not AQuery.Eof;
-end;
-
-function CalcularCantidadRecepcion(
-  AQuery: TUniQuery;
-  APendientePorLinea: TDictionary<string, Double>;
-  const ACelda: TCeldaARecibir): Double;
-var
-  Pendiente: Double;
-begin
-  if not APendientePorLinea.TryGetValue(
-    ACelda.LineaPedido, Pendiente) then
-  begin
-    Pendiente :=
-      AQuery.FieldByName('CANTIDAD_PEDCLIN').AsFloat -
-      AQuery.FieldByName('CANTIDAD_RECIBIDA_PEDCLIN').AsFloat;
-    if Pendiente < 0 then
-      Pendiente := 0;
-  end;
-  Result := ACelda.Cantidad;
-  if Result > Pendiente then
-    Result := Pendiente;
-  APendientePorLinea.AddOrSetValue(
-    ACelda.LineaPedido, Pendiente - Result);
 end;
 
 procedure PrepararInsercionLineaAlbaranPedido(
@@ -649,9 +627,7 @@ function ProcesarCeldasRecepcionPedido(
 var
   QueryOrigen: TUniQuery;
   QueryDestino: TUniQuery;
-  PendientePorLinea: TDictionary<string, Double>;
   Celda: TCeldaARecibir;
-  Cantidad: Double;
   NumeroLineaAlbaran: Integer;
   LineaAlbaran: string;
 begin
@@ -659,7 +635,6 @@ begin
   NumeroLineaAlbaran := 0;
   QueryOrigen := TUniQuery.Create(nil);
   QueryDestino := TUniQuery.Create(nil);
-  PendientePorLinea := TDictionary<string, Double>.Create;
   try
     QueryOrigen.Connection := AConexion;
     QueryDestino.Connection := AConexion;
@@ -667,33 +642,28 @@ begin
     for Celda in ACeldas do
     begin
       if SameText(Celda.CodigoAlmacen, ACodigoAlmacen) and
-         (Celda.Cantidad > 0) and
-         CargarLineaPedidoRecepcion(
-           QueryOrigen, ASeriePedido, ANumeroPedido,
-           Celda.LineaPedido) then
+         (Celda.Cantidad > 0) then
       begin
-        Cantidad := CalcularCantidadRecepcion(
-          QueryOrigen, PendientePorLinea, Celda);
-        if Cantidad > 0 then
-        begin
-          Inc(NumeroLineaAlbaran, 10);
-          LineaAlbaran := Format('%.4d', [NumeroLineaAlbaran]);
-          InsertarLineaAlbaranPedido(
-            QueryDestino, QueryOrigen, ASeriePedido,
-            ANumeroPedido, ASerieAlbaran, ANumeroAlbaran,
-            LineaAlbaran, Celda.LineaPedido, Celda.CodigoSku,
-            ACodigoAlmacen, AUsuario, Cantidad, Celda);
-          ActualizarCantidadRecibidaPedido(
-            QueryDestino, ASeriePedido, ANumeroPedido,
-            Celda.LineaPedido, AUsuario, Cantidad);
-          Inc(Result);
-        end;
+        if not CargarLineaPedidoRecepcion(QueryOrigen, ASeriePedido,
+          ANumeroPedido, Celda.LineaPedido) then
+          raise EValidacionBBDD.CreateFmt(
+            SErrorPedidoCompraLineaCambioRecepcion, [Celda.LineaPedido]);
+        Inc(NumeroLineaAlbaran, 10);
+        LineaAlbaran := Format('%.4d', [NumeroLineaAlbaran]);
+        InsertarLineaAlbaranPedido(
+          QueryDestino, QueryOrigen, ASeriePedido,
+          ANumeroPedido, ASerieAlbaran, ANumeroAlbaran,
+          LineaAlbaran, Celda.LineaPedido, Celda.CodigoSku,
+          ACodigoAlmacen, AUsuario, Celda.Cantidad, Celda);
+        ActualizarCantidadRecibidaPedido(
+          QueryDestino, ASeriePedido, ANumeroPedido,
+          Celda.LineaPedido, AUsuario, Celda.Cantidad);
+        Inc(Result);
       end;
     end;
   finally
     FreeAndNil(QueryOrigen);
     FreeAndNil(QueryDestino);
-    FreeAndNil(PendientePorLinea);
   end;
 end;
 
@@ -742,41 +712,42 @@ begin
     if not BloquearPedidoCompra(AConn, ASeriePedc, ANumPedc) then
       AMensaje := MotivoPedidoCompraNoBloqueado(
         AConn, ASeriePedc, ANumPedc)
-    else if not ValidarAlmacenesRecepcion(AConn, ASeriePedc, ANumPedc,
+    else if ValidarAlmacenesRecepcion(AConn, ASeriePedc, ANumPedc,
       ACodigoAlm, drcPedido, AMensaje) then
-      Result := False
-    // FZ-ISSUE-434: nada entra en stock sin su lote, serie o caducidad.
-    else if not ValidarLotesRecepcionPedidoCompraUniDAC(AConn, ASeriePedc,
-      ANumPedc, ACodigoAlm, ACeldas, AMensaje) then
-      Result := False
-    else if ResolverNumeroAlbaranCompra(
-      AConn, ASeriePedc, ANumPedc, ASerieAlbc, AUsuario,
-      ANuevo, ANumAlbc, AMensaje) then
     begin
-      CrearCabeceraAlbaranPedido(
-        AConn, ASeriePedc, ANumPedc, ACodigoAlm,
-        ASerieAlbc, ANumAlbc, ARefPrv, AUsuario,
-        AFechaRecepcion, AIdPvTemporada);
-      AplicarFormaPagoAlbaranCompra(AConn, ASerieAlbc, ANumAlbc,
-        ANuevo.FormaPago);
-      iLineasCreadas := ProcesarCeldasRecepcionPedido(
-        AConn, ASeriePedc, ANumPedc, ACodigoAlm,
-        ASerieAlbc, ANumAlbc, AUsuario, ACeldas);
-      if iLineasCreadas = 0 then
+      ValidarCantidadesRecepcionPedidoCompra(AConn, ASeriePedc, ANumPedc,
+        ACodigoAlm, ACeldas);
+      // FZ-ISSUE-434: nada entra en stock sin su lote, serie o caducidad.
+      if ValidarLotesRecepcionPedidoCompraUniDAC(AConn, ASeriePedc, ANumPedc,
+        ACodigoAlm, ACeldas, AMensaje) and
+        ResolverNumeroAlbaranCompra(AConn, ASeriePedc, ANumPedc, ASerieAlbc,
+          AUsuario, ANuevo, ANumAlbc, AMensaje) then
       begin
-        AMensaje := SErrorCrearLineasAlbaranCompra;
-        BorrarCabeceraAlbaranCompra(
-          AConn, ASerieAlbc, ANumAlbc);
-      end
-      else
-      begin
-        FinalizarAlbaranCreado(
-          AConn, ASeriePedc, ANumPedc, ASerieAlbc,
-          ANumAlbc, AUsuario, AIdPvTemporada);
-        AMensaje := Format(
-          SInfoAlbaranCompraCreado,
-          [ASerieAlbc, ANumAlbc, iLineasCreadas]);
-        Result := True;
+        CrearCabeceraAlbaranPedido(
+          AConn, ASeriePedc, ANumPedc, ACodigoAlm,
+          ASerieAlbc, ANumAlbc, ARefPrv, AUsuario,
+          AFechaRecepcion, AIdPvTemporada);
+        AplicarFormaPagoAlbaranCompra(AConn, ASerieAlbc, ANumAlbc,
+          ANuevo.FormaPago);
+        iLineasCreadas := ProcesarCeldasRecepcionPedido(
+          AConn, ASeriePedc, ANumPedc, ACodigoAlm,
+          ASerieAlbc, ANumAlbc, AUsuario, ACeldas);
+        if iLineasCreadas = 0 then
+        begin
+          AMensaje := SErrorCrearLineasAlbaranCompra;
+          BorrarCabeceraAlbaranCompra(
+            AConn, ASerieAlbc, ANumAlbc);
+        end
+        else
+        begin
+          FinalizarAlbaranCreado(
+            AConn, ASeriePedc, ANumPedc, ASerieAlbc,
+            ANumAlbc, AUsuario, AIdPvTemporada);
+          AMensaje := Format(
+            SInfoAlbaranCompraCreado,
+            [ASerieAlbc, ANumAlbc, iLineasCreadas]);
+          Result := True;
+        end;
       end;
     end;
   end;

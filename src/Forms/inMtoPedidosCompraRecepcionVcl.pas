@@ -17,7 +17,7 @@ unit inMtoPedidosCompraRecepcionVcl;
 interface
 
 uses
-  System.Classes,
+  System.Classes, System.SysUtils,
   Data.DB, Uni, inLibLogIntf,
   cxCurrencyEdit,
   cxGridCustomTableView,
@@ -46,6 +46,7 @@ type
     TotalAAlbaranar: TcxCurrencyEdit;
     BestFit: TAccionRecepcionPedidoCompraVcl;
     CancelarPendiente: TAccionRecepcionPedidoCompraVcl;
+    AlPedidoEliminado: TProc<string>;
   end;
 
   IRecepcionPedidoCompraVcl = interface
@@ -76,13 +77,12 @@ implementation
 
 uses
   inLibTipoCantidad, inLibMensajesVcl,
-  System.SysUtils,
   System.UITypes,
   System.Variants,
   Vcl.Dialogs,
   Vcl.Forms,
   Vcl.Graphics,
-  inLibMsgCompras, UniDataNumeracionDocumentos,
+  inLibMsgCompras, inLibErroresBBDD, UniDataNumeracionDocumentos,
   inLibPedidosCompraPresentacionCantidades,
   inLibPedidosCompraPresentacionRecepcion,
   inLibShowMto,
@@ -112,6 +112,7 @@ type
     Recepcion: IRecepcionPedidoCompra;
     Cantidades: ISeleccionCantidadesRecepcionPedidoCompra;
     CancelarPendiente: TAccionRecepcionPedidoCompraVcl;
+    AlPedidoEliminado: TProc<string>;
   end;
 
   TVisualizacionRecepcionPedidoCompraVcl = class(
@@ -120,6 +121,7 @@ type
     FConexion: TUniConnection;
     FRegistroLog: IRegistroLog;
     FCancelarPendiente: TAccionRecepcionPedidoCompraVcl;
+    FAlPedidoEliminado: TProc<string>;
     FCabecera: TDataSet;
     FLineas: TDataSet;
     FAlbaranes: TDataSet;
@@ -137,6 +139,8 @@ type
       out ASolicitud: TSolicitudPresentacionRecepcionPedidoCompra):
       Boolean;
     procedure MostrarAviso(const AMensaje: string);
+    procedure PedidoEliminado(const AMensaje: string);
+    function ConfirmarRecepcionReducida(const AMensaje: string): Boolean;
     procedure MostrarError(const AMensaje: string);
     procedure PresentarRecepcion(
       const AEntrada: TEntradaPresentacionRecepcionPedidoCompra;
@@ -165,6 +169,8 @@ type
     FUsuario: string;
     FConsultas: IConsultasPedidoCompraPantalla;
     FFlujo: TFlujoPresentacionRecepcionPedidoCompra;
+    FConexion: TUniConnection;
+    FVisualizacion: IVisualizacionRecepcionPedidoCompra;
     function CrearEntrada(
       AUsarCampoCantidades: Boolean):
       TEntradaPresentacionRecepcionPedidoCompra;
@@ -220,6 +226,7 @@ begin
   FConexion := AConfig.Conexion;
   FRegistroLog := AConfig.RegistroLog;
   FCancelarPendiente := AConfig.CancelarPendiente;
+  FAlPedidoEliminado := AConfig.AlPedidoEliminado;
   FCabecera := AConfig.Cabecera;
   FLineas := AConfig.Lineas;
   FAlbaranes := AConfig.Albaranes;
@@ -259,6 +266,26 @@ procedure TVisualizacionRecepcionPedidoCompraVcl.MostrarAviso(
   const AMensaje: string);
 begin
   MessageDlg_fza(AMensaje, mtWarning, [mbOk], 0);
+end;
+
+procedure TVisualizacionRecepcionPedidoCompraVcl.PedidoEliminado(
+  const AMensaje: string);
+begin
+  if Assigned(FAlPedidoEliminado) then
+    FAlPedidoEliminado(AMensaje)
+  else
+  begin
+    RefrescarDatos;
+    MostrarAviso(AMensaje);
+  end;
+end;
+
+function TVisualizacionRecepcionPedidoCompraVcl.ConfirmarRecepcionReducida(
+  const AMensaje: string): Boolean;
+begin
+  Result := MessageDlg_fza(AMensaje + sLineBreak + sLineBreak +
+    SConfirmarRecepcionPedidoCompraReducida, mtConfirmation,
+    [mbYes, mbCancel], 0, mbCancel) = mrYes;
 end;
 
 procedure TVisualizacionRecepcionPedidoCompraVcl.MostrarError(
@@ -422,19 +449,18 @@ end;
 
 constructor TControladorRecepcionPedidoCompraVcl.Create(
   const AConfig: TConfigControladorRecepcionPedidoCompraVcl);
-var
-  Visualizacion: IVisualizacionRecepcionPedidoCompra;
 begin
   inherited Create;
+  FConexion := AConfig.Conexion;
   FCabecera := AConfig.Cabecera;
   FLineas := AConfig.Lineas;
   FUsuario := AConfig.Usuario;
   FConsultas := AConfig.Consultas;
-  Visualizacion := TVisualizacionRecepcionPedidoCompraVcl.Create(AConfig);
+  FVisualizacion := TVisualizacionRecepcionPedidoCompraVcl.Create(AConfig);
   FFlujo := TFlujoPresentacionRecepcionPedidoCompra.Create(
     AConfig.Recepcion,
     AConfig.Cantidades,
-    Visualizacion,
+    FVisualizacion,
     CrearCompletadoLotesRecepcionVcl(AConfig));
 end;
 
@@ -473,18 +499,30 @@ procedure TControladorRecepcionPedidoCompraVcl.Ejecutar(
   AUsarCampoCantidades: Boolean);
 var
   Entrada: TEntradaPresentacionRecepcionPedidoCompra;
+  Serie, Numero, Mensaje: string;
 begin
   if FCabecera.IsEmpty then
-    ShowMessage_fza(SErrorPedidoCompraNoActivoCrearAlbaran)
-  // FZ-ISSUE-1133: sin cantidades pendientes no se abre el diálogo.
-  else if not FConsultas.TienePendienteRecibir(
-            FCabecera.FieldByName('SERIE_PEDC').AsString,
-            FCabecera.FieldByName('NUMERO_PEDC').AsString) then
-    ShowMessage_fza(SErrorPedidoCompraSinPendienteCrearAlbaran)
-  else
   begin
+    ShowMessage_fza(SErrorPedidoCompraNoActivoCrearAlbaran);
+    Exit;
+  end;
+  try
+    Serie := FCabecera.FieldByName('SERIE_PEDC').AsString;
+    Numero := FCabecera.FieldByName('NUMERO_PEDC').AsString;
+    // FZ-ISSUE-1133: sin cantidades pendientes no se abre el diálogo.
+    if not FConsultas.TienePendienteRecibir(Serie, Numero) then
+    begin
+      if ValidarAlmacenesRecepcion(FConexion, Serie, Numero, '',
+        drcPedido, Mensaje) then
+        Mensaje := SErrorPedidoCompraSinPendienteCrearAlbaran;
+      ShowMessage_fza(Mensaje);
+      Exit;
+    end;
     Entrada := CrearEntrada(AUsarCampoCantidades);
     FFlujo.Ejecutar(Entrada);
+  except
+    on E: EDocumentoEliminadoBBDD do
+      FVisualizacion.PedidoEliminado(E.Message);
   end;
 end;
 
@@ -522,6 +560,7 @@ begin
   ConfigControlador.Recepcion := AConfig.Recepcion;
   ConfigControlador.Cantidades := FCantidades;
   ConfigControlador.CancelarPendiente := AConfig.CancelarPendiente;
+  ConfigControlador.AlPedidoEliminado := AConfig.AlPedidoEliminado;
   FControlador := TControladorRecepcionPedidoCompraVcl.Create(
     ConfigControlador);
 end;

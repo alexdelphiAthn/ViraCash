@@ -14,7 +14,7 @@
 unit UniDataPedidosCompraAlbaranComun;
 interface
 uses
-  Uni, inLibErroresBBDD;
+  Uni, inLibErroresBBDD, inLibGridPivoteCompraTipos;
 
 type
   ERevisionAlbaranCompraObsoleta = class(EValidacionBBDD);
@@ -25,6 +25,10 @@ function ValidarAlmacenesRecepcion(AConexion: TUniConnection;
   const ASerie, ANumero, AAlmacen: string;
   ATipo: TDocumentoRecepcionCompra;
   out AMensaje: string): Boolean;
+
+procedure ValidarCantidadesRecepcionPedidoCompra(AConexion: TUniConnection;
+  const ASerie, ANumero, AAlmacen: string;
+  const ACeldas: TArray<TCeldaARecibir>);
 
 function BloquearPedidoCompra(
   AConexion: TUniConnection;
@@ -57,7 +61,8 @@ procedure RegenerarMovimientosYCerrarAlbaranCompra(
     AUsuario: string; AIdPvTemporada: Integer);
 implementation
 uses
-  System.SysUtils, Data.DB, DBAccess,
+  System.SysUtils, System.Classes, System.Math, System.Generics.Collections,
+  Data.DB, DBAccess, inLibPedidosCompraRecepcionIntf,
   inLibAlbaranesCompraMovimientos,
   UniDataAlbaranesCompraMovimientos,
   UniDataPedidosCompraPendientes,
@@ -89,6 +94,10 @@ begin
     Documento.Open;
     if Documento.IsEmpty then
     begin
+      if (ATipo = drcPedido) and (Trim(ASerie) <> '') and
+         (Trim(ANumero) <> '') then
+        raise EDocumentoEliminadoBBDD.CreateFmt(
+          SAvisoPedidoCompraEliminadoRecepcion, [ASerie, ANumero]);
       if ATipo = drcPedido then
         AMensaje := SErrorPedidoCompraNoActivoCrearAlbaran
       else
@@ -105,6 +114,117 @@ begin
       end;
   finally
     Documento.Free;
+  end;
+end;
+
+procedure ValidarCantidadesRecepcionPedidoCompra(AConexion: TUniConnection;
+  const ASerie, ANumero, AAlmacen: string;
+  const ACeldas: TArray<TCeldaARecibir>);
+type
+  TPendienteLinea = record
+    Sku, Variante: string;
+    Restante: Double;
+  end;
+  TResumenLinea = record
+    Linea, Talla: string;
+    Marcada, Disponible: Double;
+  end;
+var
+  Consulta: TUniQuery;
+  Pendientes: TDictionary<string, TPendienteLinea>;
+  Resumenes: TDictionary<string, TResumenLinea>;
+  Disponibles: TList<TCeldaARecibir>;
+  Avisos: TStringList;
+  Celda, Disponible: TCeldaARecibir;
+  Pendiente: TPendienteLinea;
+  Resumen: TResumenLinea;
+  Clave, ClaveResumen: string;
+begin
+  Consulta := TUniQuery.Create(nil);
+  Pendientes := TDictionary<string, TPendienteLinea>.Create;
+  Resumenes := TDictionary<string, TResumenLinea>.Create;
+  Disponibles := TList<TCeldaARecibir>.Create;
+  Avisos := TStringList.Create;
+  try
+    // Leer el pendiente actual y mantener las líneas bloqueadas hasta
+    // grabar la recepción o devolver el cambio al usuario.
+    Consulta.Connection := AConexion;
+    Consulta.SQL.Text :=
+      'SELECT L.LINEA_PEDCLIN, L.CODIGO_UNIDAD_PEDCLIN, ' +
+      'L.DESCRIPCION_VARIACION_PEDCLIN, ' +
+      'GREATEST(0, L.CANTIDAD_PEDCLIN - ' +
+      'COALESCE(L.CANTIDAD_RECIBIDA_PEDCLIN, 0)) AS PENDIENTE ' +
+      'FROM fza_pedidos_compra_lineas L ' +
+      'JOIN fza_pedidos_compra P ON P.SERIE_PEDC = L.SERIE_PEDC_PEDCLIN ' +
+      'AND P.NUMERO_PEDC = L.NUMERO_PEDC_PEDCLIN ' +
+      'WHERE L.SERIE_PEDC_PEDCLIN = :s AND L.NUMERO_PEDC_PEDCLIN = :n ' +
+      'AND COALESCE(NULLIF(L.CODIGO_ALMACEN_PEDCLIN, ''''), ' +
+      'P.CODIGO_ALM_PEDC) = :alm FOR UPDATE';
+    Consulta.ParamByName('s').AsString := ASerie;
+    Consulta.ParamByName('n').AsString := ANumero;
+    Consulta.ParamByName('alm').AsString := AAlmacen;
+    Consulta.Open;
+    while not Consulta.Eof do
+    begin
+      Pendiente.Sku := Consulta.Fields[1].AsString;
+      Pendiente.Variante := Trim(Consulta.Fields[2].AsString);
+      Pendiente.Restante := Consulta.Fields[3].AsFloat;
+      Pendientes.Add(UpperCase(Consulta.Fields[0].AsString), Pendiente);
+      Consulta.Next;
+    end;
+
+    for Celda in ACeldas do
+      if SameText(Celda.CodigoAlmacen, AAlmacen) and (Celda.Cantidad > 0) then
+      begin
+        Clave := UpperCase(Celda.LineaPedido);
+        Disponible := Celda;
+        Disponible.Cantidad := 0;
+        if Pendientes.TryGetValue(Clave, Pendiente) and
+           SameText(Pendiente.Sku, Celda.CodigoSku) then
+        begin
+          Disponible.Cantidad := Min(Celda.Cantidad, Pendiente.Restante);
+          if SameValue(Disponible.Cantidad, Celda.Cantidad, 1E-7) then
+            Disponible.Cantidad := Celda.Cantidad;
+          Pendiente.Restante := Max(0, SimpleRoundTo(
+            Pendiente.Restante - Disponible.Cantidad, -6));
+          Pendientes[Clave] := Pendiente;
+        end
+        else
+          Pendiente.Variante := '';
+        if Disponible.Cantidad > 0 then
+          Disponibles.Add(Disponible);
+
+        ClaveResumen := Clave + '|' + UpperCase(Celda.CodigoSku);
+        if not Resumenes.TryGetValue(ClaveResumen, Resumen) then
+        begin
+          Resumen := Default(TResumenLinea);
+          Resumen.Linea := Celda.LineaPedido;
+          Resumen.Talla := Celda.CodigoSku;
+          if Pendiente.Variante <> '' then
+            Resumen.Talla := Pendiente.Variante + ' / ' + Celda.CodigoSku;
+        end;
+        Resumen.Marcada := Resumen.Marcada + Celda.Cantidad;
+        Resumen.Disponible := Resumen.Disponible + Disponible.Cantidad;
+        Resumenes.AddOrSetValue(ClaveResumen, Resumen);
+      end;
+
+    Avisos.Sorted := True;
+    for Resumen in Resumenes.Values do
+      if not SameValue(Resumen.Marcada, Resumen.Disponible, 1E-7) then
+        Avisos.Add(Format(SDetallePedidoCompraReducidoRecepcion,
+          [Resumen.Linea, Resumen.Talla,
+           FormatFloat('0.######', Resumen.Marcada),
+           FormatFloat('0.######', Resumen.Disponible)]));
+    if Avisos.Count > 0 then
+      raise ERecepcionPedidoCompraReducida.Create(
+        Format(SAvisoPedidoCompraReducidoRecepcion, [ASerie, ANumero]) +
+        sLineBreak + sLineBreak + TrimRight(Avisos.Text), Disponibles.ToArray);
+  finally
+    Avisos.Free;
+    Disponibles.Free;
+    Resumenes.Free;
+    Pendientes.Free;
+    Consulta.Free;
   end;
 end;
 
@@ -145,7 +265,7 @@ begin
     Consulta.SQL.Text :=
       'SELECT IFNULL(ESTADO_PEDC, '''') AS ESTADO ' +
       '  FROM fza_pedidos_compra ' +
-      ' WHERE SERIE_PEDC = :s AND NUMERO_PEDC = :n';
+      ' WHERE SERIE_PEDC = :s AND NUMERO_PEDC = :n FOR UPDATE';
     Consulta.ParamByName('s').AsString := ASeriePedido;
     Consulta.ParamByName('n').AsString := ANumeroPedido;
     Consulta.Open;
@@ -154,7 +274,10 @@ begin
       sEstado := UpperCase(Trim(Consulta.FieldByName('ESTADO').AsString));
       if (sEstado = 'RECIBIDO') or (sEstado = 'FACTURADO') then
         Result := SErrorPedidoCompraSinPendienteCrearAlbaran;
-    end;
+    end
+    else if (Trim(ASeriePedido) <> '') and (Trim(ANumeroPedido) <> '') then
+      raise EDocumentoEliminadoBBDD.CreateFmt(
+        SAvisoPedidoCompraEliminadoRecepcion, [ASeriePedido, ANumeroPedido]);
   finally
     FreeAndNil(Consulta);
   end;

@@ -14,8 +14,17 @@
 unit inLibPedidosCompraRecepcionIntf;
 interface
 uses
-  inLibGridPivoteCompraTipos;
+  inLibGridPivoteCompraTipos, inLibErroresBBDD;
 type
+  ERecepcionPedidoCompraReducida = class(EValidacionBBDD)
+  private
+    FCeldasDisponibles: TArray<TCeldaARecibir>;
+  public
+    constructor Create(const AMensaje: string;
+      const ACeldasDisponibles: TArray<TCeldaARecibir>);
+    property CeldasDisponibles: TArray<TCeldaARecibir> read FCeldasDisponibles;
+  end;
+
   // Datos del albarán nuevo elegidos en el diálogo común: número vacío =
   // contador; forma de pago vacía = la del pedido.
   TDatosAlbaranCompraNuevo = record
@@ -53,4 +62,12 @@ type
       out AResultado: TResultadoRecepcionPedidoCompra): Boolean;
   end;
 implementation
+
+constructor ERecepcionPedidoCompraReducida.Create(const AMensaje: string;
+  const ACeldasDisponibles: TArray<TCeldaARecibir>);
+begin
+  inherited Create(AMensaje);
+  FCeldasDisponibles := ACeldasDisponibles;
+end;
+
 end.

@@ -10,6 +10,7 @@
 <h1>Ayuda de programación · ViraCash</h1>
 <ul class="temas">
 <li><a href="#pascal-tms">Apuntes de Pascal Script (TMS)</a></li>
+<li><a href="#personalizar-excel">Personalizar Excel</a></li>
 <li><a href="#promociones">Promociones del TPV</a></li>
 <li><a href="#ejemplos">Ejemplos de promociones</a></li>
 <li><a href="#registro">Registro de la ficha</a></li>
@@ -159,6 +160,49 @@ end.</code></pre>
 <h3>Errores y depuración</h3>
 <p>Usa <code>try ... except</code> para responder a un error previsto, como una conversión inválida. El bloque <code>except</code> puede consultar <code>LastExceptionMessage</code>. Para liberar recursos, usa <code>finally</code>, que se ejecuta también cuando falla una instrucción.</p>
 <p>Para comprobar un manejador, coloca un punto de ruptura en una instrucción ejecutable y activa el evento. Al detenerse, revisa los valores en <strong>Expresiones</strong>. Si el botón no hace nada, comprueba en el inspector si su <code>OnClick</code> apunta al procedimiento esperado.</p>
+<h2 id="personalizar-excel">Personalizar Excel</h2>
+<p>En un informe de Consultoría o en una factura de Venta Mayor, abre <strong>Imprimir → Excel → Personalizar Excel</strong>. El ejemplo usa las líneas de una factura. En Consultoría, los campos seleccionados se vuelcan a la hoja <code>Datos</code>.</p>
+<h3 id="probar-excel">Prueba los cambios antes de guardarlos</h3>
+<p>El panel de la derecha muestra el libro <strong>Original</strong> y la <strong>Vista previa</strong>. Cambia campos, plantilla o código a la izquierda y pulsa <strong>Probar (F9)</strong>. Puedes repetir la prueba sin guardar. Si estás en <strong>Macro manual</strong>, se prueba esa macro después de generar la hoja. Si Pascal da error, el editor abre la pestaña correspondiente y señala la línea.</p>
+<h3>Preparar la hoja Lineas</h3>
+<p>En <strong>Campos</strong>, marca únicamente los tres campos siguientes de <code>Lineas</code> y ordénalos con <strong>Subir</strong> y <strong>Bajar</strong>. La fila 1 contiene los títulos y la primera línea de factura aparece en la fila 2.</p>
+<ul>
+<li>A · Descripción (<code>DESCRIPCION_ARTICULO_FACLIN</code>)</li>
+<li>B · Cantidad (<code>CANTIDAD_FACLIN</code>)</li>
+<li>C · Precio sin IVA (<code>PRECIO_VENTA_SIVA_ARTICULO_FACLIN</code>)</li>
+</ul>
+<h3 id="celda-calculada">Escribir una fórmula en una celda</h3>
+<p>Para probar sin código, pulsa <strong>Aplicar y guardar</strong>. En la hoja <code>Lineas</code>, selecciona D2, escribe <code>=B2*C2</code> y pulsa Intro. Con cantidad 2 y precio 15, el resultado es 30. Esta edición se guarda en el archivo si pulsas <strong>Guardar Excel</strong>.</p>
+<h3>Guardar una fórmula en la plantilla</h3>
+<p>Para reutilizar la fórmula de la primera línea, entra en <strong>Plantilla → Editar plantilla</strong>. Si la plantilla aún no tiene una hoja llamada <code>Lineas</code>, créala con la pestaña <strong>+</strong> y ponle ese nombre. Déjala vacía para que el informe la rellene. En la hoja <code>Resumen</code>, escribe <code>=Lineas!B2*Lineas!C2</code> en A1. Pulsa <strong>Usar esta plantilla</strong> y <strong>Aplicar y guardar</strong>. Al generar el Excel, ViraCash rellenará <code>Lineas</code> con la factura activa y la fórmula de <code>Resumen</code> tomará esos valores.</p>
+<h3>Rellenar la columna calculada con Pascal</h3>
+<p>Para calcular el importe de todas las líneas, pega el bloque completo en <strong>Al generar</strong> y pulsa <strong>Aplicar y guardar</strong>. <code>Excel.Formula(2, 4, '=B2*C2')</code> escribe la fórmula en D2. En Pascal, los índices empiezan en 1 y el orden es fila, columna y fórmula. Empieza con la columna D libre.</p>
+<pre><code>var
+  Fila, Ultima: Integer;
+begin
+  Excel.UsarHoja('Lineas');
+  Ultima := Excel.UltimaFila;
+  Excel.Escribir(1, 4, 'Importe calculado');
+  for Fila := 2 to Ultima do
+  begin
+    Excel.Formula(Fila, 4, '=B' + IntToStr(Fila) + '*C' + IntToStr(Fila));
+    Excel.Formato(Fila, 4, '#,##0.00');
+  end;
+end.</code></pre>
+<h3>Crear un total con una macro manual</h3>
+<p>Después de aplicar el ejemplo anterior, pega este segundo bloque en <strong>Macro manual</strong>, pulsa <strong>Aplicar y guardar</strong> y, en el visor, pulsa <strong>Ejecutar macro</strong>. La macro suma la columna D hasta la última fila de <code>Lineas</code> y deja el resultado en B2 de <code>Resumen</code>.</p>
+<pre><code>var
+  Ultima: Integer;
+begin
+  Excel.UsarHoja('Lineas');
+  Ultima := Excel.UltimaFila;
+  Excel.NuevaHoja('Resumen');
+  Excel.Escribir(2, 1, 'Total calculado');
+  if Ultima >= 2 then
+    Excel.Formula(2, 2, '=SUM(Lineas!D2:D' + IntToStr(Ultima) + ')')
+  else
+    Excel.Escribir(2, 2, 0);
+end.</code></pre>
 <h2 id="promociones">Promociones del TPV</h2>
 <p>Proyecto → Promociones → Programar promoción del TPV…</p>
 <p>Crea o selecciona una Funcionalidad sin origen. La opción abre la unidad PromocionTPV.</p>

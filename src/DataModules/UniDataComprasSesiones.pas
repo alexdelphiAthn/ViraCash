@@ -187,6 +187,7 @@ type
     FConexionNumeracionAlta: TUniConnection;
     FAltaSesionPosteada: Boolean;
     FAntesDesplazarAltaAnterior: TDataSetNotifyEvent;
+    FOnDescartarAltaSesion: TNotifyEvent;
     FTallajeDefectoActual: Integer;
                         // Sistema de tallas (ID_AC) que se propone a la
                         // siguiente linea NUEVA de la sesion. Arranca en 0
@@ -294,6 +295,8 @@ type
     procedure PrepararCabeceraParaInsertarLinea;
     procedure ConfirmarAltaSesion;
     procedure CancelarCambiosDiferidosDocumento; override;
+    property OnDescartarAltaSesion: TNotifyEvent
+      read FOnDescartarAltaSesion write FOnDescartarAltaSesion;
     function HayCambiosDiferidosDocumento: Boolean; override;
     procedure AplicarKitAFila(const AIdKit: string;
                               const ALineaID: Integer;
@@ -328,7 +331,7 @@ uses
   inLibContadorLineas,
   UniDataContadorLineasRepositorio,
   inLibComprasImpuestos, UniDataImpuestosRepositorio,
-  inLibData, UniDataAlmacenesEmpresaRepositorio,
+  inLibData, inLibDatasets, UniDataAlmacenesEmpresaRepositorio,
   inLibMsgCompras, inLibErroresBBDD,
   UniDataComprasSesionesPresentacionRepositorio,
   UniDataComprasSesionesUnidadTrabajo, UniDataFamilias, UniDataInformeDocumento,
@@ -466,12 +469,27 @@ end;
 
 procedure TdmComprasSesiones.CancelarCambiosDiferidosDocumento;
 begin
-  inherited;
   if Assigned(FConexionAltaSesion) then
   begin
-    RevertirAltaSesion;
-    RefrescarTablaPrincipal;
-  end;
+    // Al cancelar, el grid recorre la cabecera para releer sus filas.
+    // Mantenerlo desconectado de los cambios hasta completar el descarte.
+    unqryTablaG.DisableControls;
+    try
+      try
+        if Assigned(FOnDescartarAltaSesion) then
+          FOnDescartarAltaSesion(Self);
+        CancelarDatasets(Self, unqryTablaG);
+        inherited;
+      finally
+        RevertirAltaSesion;
+      end;
+      RefrescarTablaPrincipal;
+    finally
+      unqryTablaG.EnableControls;
+    end;
+  end
+  else
+    inherited;
 end;
 
 procedure TdmComprasSesiones.IniciarUnidadTrabajoImportacionOcr;

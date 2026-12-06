@@ -10,6 +10,7 @@
 <h1>编程帮助 · ViraCash</h1>
 <ul class="temas">
 <li><a href="#pascal-tms">Pascal Script 笔记（TMS）</a></li>
+<li><a href="#personalizar-excel">自定义 Excel</a></li>
 <li><a href="#promociones">收银促销</a></li>
 <li><a href="#ejemplos">促销示例</a></li>
 <li><a href="#registro">表单记录</a></li>
@@ -159,6 +160,49 @@ end.</code></pre>
 <h3>错误处理与调试</h3>
 <p>用 <code>try ... except</code> 处理可预见的错误，例如数值转换失败。可以在 <code>except</code> 中读取 <code>LastExceptionMessage</code>。释放资源用 <code>finally</code>，即使出现错误也会执行。</p>
 <p>要检查事件过程，请在可执行的语句上设置断点，再触发事件。暂停后，在<strong>表达式</strong>中查看变量值。如果按钮没有反应，请在属性检查器里检查 <code>OnClick</code> 是否指向预期的过程。</p>
+<h2 id="personalizar-excel">自定义 Excel</h2>
+<p>在咨询报表或批发销售发票中，打开 <strong>打印 → Excel → 自定义 Excel</strong>。此示例使用发票明细。咨询报表将选定字段写入 <code>Datos</code> 工作表。</p>
+<h3 id="probar-excel">保存前测试更改</h3>
+<p>右侧面板显示<strong>原始报表</strong>和<strong>预览</strong>。在左侧修改字段、模板或代码，然后单击<strong>测试 (F9)</strong>。无需保存即可重复测试。如果当前在<strong>手动宏</strong>标签页，测试会先生成工作簿，再运行该宏。若 Pascal 报错，编辑器会切换到相关标签页并标出行号。</p>
+<h3>准备 Lineas 工作表</h3>
+<p>在 <strong>字段</strong> 中，仅选中 <code>Lineas</code> 的以下三个字段，并使用 <strong>上移</strong> 和 <strong>下移</strong> 排序。第 1 行是标题，第一条发票明细位于第 2 行。</p>
+<ul>
+<li>A · 描述 (<code>DESCRIPCION_ARTICULO_FACLIN</code>)</li>
+<li>B · 数量 (<code>CANTIDAD_FACLIN</code>)</li>
+<li>C · 不含增值税的单价 (<code>PRECIO_VENTA_SIVA_ARTICULO_FACLIN</code>)</li>
+</ul>
+<h3 id="celda-calculada">在单元格中输入公式</h3>
+<p>要直接输入公式，请单击 <strong>应用并保存</strong>。在 <code>Lineas</code> 工作表中选择 D2，输入 <code>=B2*C2</code> 后按 Enter。数量为 2、单价为 15 时，结果为 30。单击 <strong>保存 Excel</strong> 将修改保存到导出的文件。</p>
+<h3>在模板中保存公式</h3>
+<p>要重复使用首行公式，打开 <strong>模板 → 编辑模板</strong>。如果模板中没有名为 <code>Lineas</code> 的工作表，请用 <strong>+</strong> 标签新建并命名，留空供报表填充。在 <code>Resumen</code> 工作表的 A1 中输入 <code>=Lineas!B2*Lineas!C2</code>，再依次单击 <strong>使用此模板</strong> 和 <strong>应用并保存</strong>。生成 Excel 时，ViraCash 将当前发票写入 <code>Lineas</code>，而 <code>Resumen</code> 中的公式读取这些值。</p>
+<h3>使用 Pascal 填充计算列</h3>
+<p>要计算所有明细的金额，请将完整代码块粘贴到 <strong>生成时</strong>，然后单击 <strong>应用并保存</strong>。<code>Excel.Formula(2, 4, '=B2*C2')</code> 将公式写入 D2。Pascal 索引从 1 开始，参数依次为行、列、公式。请先留空 D 列。</p>
+<pre><code>var
+  Fila, Ultima: Integer;
+begin
+  Excel.UsarHoja('Lineas');
+  Ultima := Excel.UltimaFila;
+  Excel.Escribir(1, 4, '计算金额');
+  for Fila := 2 to Ultima do
+  begin
+    Excel.Formula(Fila, 4, '=B' + IntToStr(Fila) + '*C' + IntToStr(Fila));
+    Excel.Formato(Fila, 4, '#,##0.00');
+  end;
+end.</code></pre>
+<h3>使用手动宏计算总计</h3>
+<p>应用上个示例后，将第二段代码粘贴到 <strong>手动宏</strong>，单击 <strong>应用并保存</strong>，然后在查看器中单击 <strong>运行宏</strong>。宏将 <code>Lineas</code> 的 D 列求和至最后一行，并将结果写入 <code>Resumen</code> 的 B2。</p>
+<pre><code>var
+  Ultima: Integer;
+begin
+  Excel.UsarHoja('Lineas');
+  Ultima := Excel.UltimaFila;
+  Excel.NuevaHoja('Resumen');
+  Excel.Escribir(2, 1, '计算总计');
+  if Ultima >= 2 then
+    Excel.Formula(2, 2, '=SUM(Lineas!D2:D' + IntToStr(Ultima) + ')')
+  else
+    Excel.Escribir(2, 2, 0);
+end.</code></pre>
 <h2 id="promociones">收银促销</h2>
 <p>项目 → 促销 → 编写收银促销…</p>
 <p>创建或选择无数据源的功能。此选项会打开 PromocionTPV 单元。</p>

@@ -784,6 +784,17 @@ resourcestring
     'Empresas ahora?';
   SErrorPedidoCompraNoActivo =
     'No hay pedido de compra activo.';
+  SAvisoPedidoCompraEliminadoRecepcion =
+    'Otro puesto ha borrado el pedido de compra %s/%s.';
+  SAvisoPedidoCompraReducidoRecepcion =
+    'El pendiente del pedido %s/%s ha cambiado. Revisa las tallas afectadas.';
+  SDetallePedidoCompraReducidoRecepcion =
+    'Línea %s (%s): marcadas %s, disponibles %s.';
+  SConfirmarRecepcionPedidoCompraReducida =
+    '¿Recibir solo las cantidades disponibles? Puedes registrar el exceso ' +
+    'en un albarán de compra aparte o cancelar esta recepción.';
+  SErrorPedidoCompraLineaCambioRecepcion =
+    'La línea %s del pedido ha cambiado. Vuelve a preparar la recepción.';
   SErrorPedidoCompraNoActivoCrearAlbaran =
     'No hay un pedido seleccionado.';
   // FZ-ISSUE-1133: pedido existente sin nada que recibir.

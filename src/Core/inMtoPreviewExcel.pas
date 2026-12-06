@@ -33,7 +33,7 @@ uses
   JvComponentBase, JvEnterTab, cxClasses, cxLocalization, dxShellDialogs,
   dxSpreadSheetFormulaBar, dxSpreadSheetFunctionsStatistical,
   dxSpreadSheetFunctionsMath, System.Actions, Vcl.ActnList,
-  inLibPreviewExcel;
+  inLibPreviewExcel, inLibPersonalizarExcel;
 
 type
   TfrmMtoPreviewExcel = class(TfrmBase)
@@ -41,6 +41,8 @@ type
     Panel1: TPanel;
     btnGuardar: TcxButton;
     btnCerrar: TcxButton;
+    btnPersonalizar: TcxButton;
+    btnEjecutarMacro: TcxButton;
     DialogoGuardar: TdxSaveFileDialog;
     dxSpreadSheetFormulaBar1: TdxSpreadSheetFormulaBar;
     ActionList1: TActionList;
@@ -50,12 +52,22 @@ type
     procedure actSalirExecute(Sender: TObject);
     procedure FormCreate(Sender: TObject);
     procedure FormShow(Sender: TObject);
+    procedure PersonalizarClick(Sender: TObject);
+    procedure EjecutarMacroClick(Sender: TObject);
   private
+    FInformeExcel: string;
+    FUsuarioExcel: string;
+    FFuentesExcel: TFuentesExcelPersonalizado;
+    FOriginalExcel: TMemoryStream;
+    FPersonalizacionExcel: TPersonalizacionExcel;
+    procedure AplicarPersonalizacion(const AConfig: TPersonalizacionExcel);
     procedure MaximizarVentana;
     procedure WmMaximizarPreviewExcel(var Msg: TMessage);
       message WM_USER + 120;
   public
-    { Public declarations }
+    destructor Destroy; override;
+    procedure HabilitarPersonalizacion(const AInforme: string;
+      const AFuentes: TFuentesExcelPersonalizado);
   end;
 
 function CrearProveedorPreviewExcelMto: IProveedorPreviewExcel;
@@ -63,7 +75,8 @@ function CrearProveedorPreviewExcelMto: IProveedorPreviewExcel;
 implementation
 
 uses
-  inLibFormatoExcel, inLibMsgComun;
+  inLibFormatoExcel, inLibMsgComun, inMtoPersonalizarExcel,
+  inLibIdiomaConsultoria, inLibMensajesVcl;
 
 type
   TSesionPreviewExcelMto = class(TSesionPreviewExcel)
@@ -187,9 +200,72 @@ begin
   inherited;
 end;
 
+destructor TfrmMtoPreviewExcel.Destroy;
+begin
+  FOriginalExcel.Free;
+  inherited;
+end;
+
+procedure TfrmMtoPreviewExcel.HabilitarPersonalizacion(const AInforme: string;
+  const AFuentes: TFuentesExcelPersonalizado);
+begin
+  if Assigned(ContextoSesion) then
+    FUsuarioExcel := IdentidadSesion.Usuario;
+  if (AInforme <> '') and (FUsuarioExcel <> '') then
+  begin
+    FInformeExcel := AInforme;
+    FFuentesExcel := Copy(AFuentes);
+    FreeAndNil(FOriginalExcel);
+    FOriginalExcel := TMemoryStream.Create;
+    try
+      dxSpreadSheet1.SaveToStream(FOriginalExcel);
+      btnPersonalizar.Visible := True;
+      FPersonalizacionExcel := LeerPersonalizacionExcel(
+        FUsuarioExcel, FInformeExcel);
+      if FPersonalizacionExcel.Activa then
+        GenerarExcelPersonalizado(dxSpreadSheet1, FOriginalExcel,
+          FFuentesExcel, FPersonalizacionExcel);
+      btnEjecutarMacro.Visible := Trim(FPersonalizacionExcel.Macro) <> '';
+    except
+      on E: Exception do
+        ShowMessage_fza(TextoConsultoria(
+          'No se pudo aplicar la personalización de Excel.') + sLineBreak +
+          E.Message);
+    end;
+  end;
+end;
+
+procedure TfrmMtoPreviewExcel.PersonalizarClick(Sender: TObject);
+begin
+  EditarPersonalizacionExcel(Self, FOriginalExcel, dxSpreadSheet1,
+    FFuentesExcel, FPersonalizacionExcel, AplicarPersonalizacion);
+end;
+
+procedure TfrmMtoPreviewExcel.AplicarPersonalizacion(
+  const AConfig: TPersonalizacionExcel);
+begin
+  GenerarExcelPersonalizado(dxSpreadSheet1, FOriginalExcel, FFuentesExcel,
+    AConfig,
+    procedure
+    begin
+      GuardarPersonalizacionExcel(FUsuarioExcel, FInformeExcel, AConfig);
+    end);
+  FPersonalizacionExcel := AConfig;
+  btnEjecutarMacro.Visible := Trim(AConfig.Macro) <> '';
+end;
+
+procedure TfrmMtoPreviewExcel.EjecutarMacroClick(Sender: TObject);
+begin
+  EjecutarMacroExcel(dxSpreadSheet1, FPersonalizacionExcel.Macro);
+end;
+
 procedure TfrmMtoPreviewExcel.FormShow(Sender: TObject);
 begin
   inherited;
+  if btnGuardar.Caption = 'Guardar Excel' then
+    btnGuardar.Caption := TextoConsultoria('Guardar Excel');
+  btnPersonalizar.Caption := TextoConsultoria('Personalizar Excel');
+  btnEjecutarMacro.Caption := TextoConsultoria('Ejecutar macro');
   PostMessage(Handle, WM_USER + 120, 0, 0);
 end;
 

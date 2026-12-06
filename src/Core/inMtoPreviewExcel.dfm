@@ -64,6 +64,26 @@
       TabOrder = 1
       OnClick = btnCerrarClick
     end
+    object btnPersonalizar: TcxButton
+      Left = 441
+      Top = 3
+      Width = 176
+      Height = 34
+      Caption = 'Personalizar Excel'
+      TabOrder = 2
+      Visible = False
+      OnClick = PersonalizarClick
+    end
+    object btnEjecutarMacro: TcxButton
+      Left = 625
+      Top = 3
+      Width = 151
+      Height = 34
+      Caption = 'Ejecutar macro'
+      TabOrder = 3
+      Visible = False
+      OnClick = EjecutarMacroClick
+    end
   end
   object dxSpreadSheetFormulaBar1: TdxSpreadSheetFormulaBar [2]
     Left = 0

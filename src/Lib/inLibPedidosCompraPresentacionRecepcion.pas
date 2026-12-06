@@ -64,6 +64,8 @@ type
       out ASolicitud: TSolicitudPresentacionRecepcionPedidoCompra):
       Boolean;
     procedure MostrarAviso(const AMensaje: string);
+    procedure PedidoEliminado(const AMensaje: string);
+    function ConfirmarRecepcionReducida(const AMensaje: string): Boolean;
     procedure MostrarError(const AMensaje: string);
     procedure PresentarRecepcion(
       const AEntrada: TEntradaPresentacionRecepcionPedidoCompra;
@@ -98,7 +100,7 @@ type
 implementation
 
 uses
-  System.SysUtils;
+  System.SysUtils, inLibErroresBBDD, inLibPedidosCompraRecepcionIntf;
 
 resourcestring
   SAvisoRecepcionSinCantidadesMarcadas =
@@ -155,40 +157,46 @@ procedure TFlujoPresentacionRecepcionPedidoCompra.EjecutarSolicitud(
 var
   Parametros: TParametrosRecepcionPedidoCompra;
   Resultado: TResultadoRecepcionPedidoCompra;
+  Reintentar: Boolean;
 begin
-  try
-    Parametros := CrearParametros(AEntrada, ASolicitud);
-    if Length(Parametros.Celdas) = 0 then
-    begin
-      FVisualizacion.MostrarAviso(
-        SAvisoRecepcionAlmacenSinCantidadesMarcadas);
-      Exit;
-    end;
-    // Cancelar la petición de lotes deja el pedido como estaba.
-    if (FLotes = nil) or FLotes.Completar(Parametros) then
-    begin
+  Parametros := CrearParametros(AEntrada, ASolicitud);
+  if Length(Parametros.Celdas) = 0 then
+  begin
+    FVisualizacion.MostrarAviso(SAvisoRecepcionAlmacenSinCantidadesMarcadas);
+    Exit;
+  end;
+  if Assigned(FLotes) and not FLotes.Completar(Parametros) then
+    Exit;
+
+  repeat
+    Reintentar := False;
+    try
       if FRecepcion.EjecutarRecepcionPedidoCompra(
         Parametros, Resultado) then
       begin
         FCantidades.Limpiar(
           ASolicitud.CodigoAlmacen,
           AEntrada.UsarCampoCantidades);
-        // FZ-ISSUE-930: tras limpiar el almacén recibido, lo que sigue
-        // marcado pertenece a otros almacenes y no ha entrado.
+        // FZ-ISSUE-930: conserva lo marcado en los otros almacenes.
         Resultado.CantidadMarcadaOtrosAlmacenes :=
           FCantidades.Total(AEntrada.UsarCampoCantidades);
         Resultado.AlmacenMarcadoSiguiente :=
           FCantidades.PrimerAlmacen(AEntrada.UsarCampoCantidades);
-        FVisualizacion.PresentarRecepcion(
-          AEntrada, ASolicitud, Resultado);
+        FVisualizacion.PresentarRecepcion(AEntrada, ASolicitud, Resultado);
       end
       else
         FVisualizacion.MostrarAviso(Resultado.Mensaje);
+    except
+      on E: ERecepcionPedidoCompraReducida do
+        if Length(E.CeldasDisponibles) = 0 then
+          FVisualizacion.MostrarAviso(E.Message)
+        else if FVisualizacion.ConfirmarRecepcionReducida(E.Message) then
+        begin
+          Parametros.Celdas := E.CeldasDisponibles;
+          Reintentar := True;
+        end;
     end;
-  except
-    on E: Exception do
-      FVisualizacion.MostrarError(E.Message);
-  end;
+  until not Reintentar;
 end;
 
 procedure TFlujoPresentacionRecepcionPedidoCompra.Ejecutar(
@@ -197,19 +205,26 @@ var
   EntradaDialogo: TEntradaPresentacionRecepcionPedidoCompra;
   Solicitud: TSolicitudPresentacionRecepcionPedidoCompra;
 begin
-  if FCantidades.Total(AEntrada.UsarCampoCantidades) <= 0 then
-  begin
-    FVisualizacion.MostrarAviso(SAvisoRecepcionSinCantidadesMarcadas);
-    Exit;
+  try
+    if FCantidades.Total(AEntrada.UsarCampoCantidades) <= 0 then
+    begin
+      FVisualizacion.MostrarAviso(SAvisoRecepcionSinCantidadesMarcadas);
+      Exit;
+    end;
+    EntradaDialogo := AEntrada;
+    EntradaDialogo.AlmacenSugerido := FCantidades.PrimerAlmacen(
+      AEntrada.UsarCampoCantidades);
+    if Trim(EntradaDialogo.AlmacenSugerido) = '' then
+      EntradaDialogo.AlmacenSugerido := AEntrada.AlmacenAlternativo;
+    Solicitud := Default(TSolicitudPresentacionRecepcionPedidoCompra);
+    if FVisualizacion.Solicitar(EntradaDialogo, Solicitud) then
+      EjecutarSolicitud(EntradaDialogo, Solicitud);
+  except
+    on E: EDocumentoEliminadoBBDD do
+      FVisualizacion.PedidoEliminado(E.Message);
+    on E: Exception do
+      FVisualizacion.MostrarError(E.Message);
   end;
-  EntradaDialogo := AEntrada;
-  EntradaDialogo.AlmacenSugerido := FCantidades.PrimerAlmacen(
-    AEntrada.UsarCampoCantidades);
-  if Trim(EntradaDialogo.AlmacenSugerido) = '' then
-    EntradaDialogo.AlmacenSugerido := AEntrada.AlmacenAlternativo;
-  Solicitud := Default(TSolicitudPresentacionRecepcionPedidoCompra);
-  if FVisualizacion.Solicitar(EntradaDialogo, Solicitud) then
-    EjecutarSolicitud(EntradaDialogo, Solicitud);
 end;
 
 end.

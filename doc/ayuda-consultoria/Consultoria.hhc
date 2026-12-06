@@ -12,6 +12,11 @@
 </object>
 
 <li><object type="text/sitemap">
+<param name="Name" value="Personalizar Excel">
+<param name="Local" value="es.htm#personalizar-excel">
+</object>
+
+<li><object type="text/sitemap">
 <param name="Name" value="Promociones del TPV">
 <param name="Local" value="es.htm#promociones">
 </object>
@@ -51,6 +56,11 @@
 <li><object type="text/sitemap">
 <param name="Name" value="Apunts de Pascal Script (TMS)">
 <param name="Local" value="ca.htm#pascal-tms">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Personalitzar Excel">
+<param name="Local" value="ca.htm#personalizar-excel">
 </object>
 
 <li><object type="text/sitemap">
@@ -96,6 +106,11 @@
 </object>
 
 <li><object type="text/sitemap">
+<param name="Name" value="Customize Excel">
+<param name="Local" value="en.htm#personalizar-excel">
+</object>
+
+<li><object type="text/sitemap">
 <param name="Name" value="POS promotions">
 <param name="Local" value="en.htm#promociones">
 </object>
@@ -135,6 +150,11 @@
 <li><object type="text/sitemap">
 <param name="Name" value="Apuntes de Pascal Script (TMS)">
 <param name="Local" value="zh.htm#pascal-tms">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="&#33258;&#23450;&#20041; Excel">
+<param name="Local" value="zh.htm#personalizar-excel">
 </object>
 
 <li><object type="text/sitemap">

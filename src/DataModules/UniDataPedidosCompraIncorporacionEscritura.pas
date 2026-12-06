@@ -67,12 +67,11 @@ implementation
 
 uses
   System.SysUtils,
-  System.Generics.Collections,
   Data.DB,
   inLibMsgCompras,
   UniDataPedidosCompraAlbaranComun,
   UniDataPedidosCompraRecepcionLotes,
-  inLibPrestaShopColaSenal;
+  inLibPrestaShopColaSenal, inLibErroresBBDD;
 
 function TEscrituraIncorporacionAlbaranCompra.MaxLineaAlbaranCompra(
   AConn: TUniConnection;
@@ -257,7 +256,7 @@ begin
     'AND P.NUMERO_PEDC = L.NUMERO_PEDC_PEDCLIN ' +
     'WHERE L.SERIE_PEDC_PEDCLIN = :SERIE ' +
     'AND L.NUMERO_PEDC_PEDCLIN = :NUMERO ' +
-    'AND L.LINEA_PEDCLIN = :LINEA';
+    'AND L.LINEA_PEDCLIN = :LINEA FOR UPDATE';
 end;
 
 procedure TEscrituraIncorporacionAlbaranCompra.ConfigurarInsercion(
@@ -486,9 +485,6 @@ var
   oCelda: TCeldaARecibir;
   oEscritura: TUniQuery;
   oOrigen: TUniQuery;
-  dCantidad: Double;
-  dPendiente: Double;
-  oPendientes: TDictionary<string, Double>;
   sLineaAlbaran: string;
 begin
   Result := False;
@@ -498,84 +494,63 @@ begin
     if EsTransaccionPropia then
       FConexion.StartTransaction;
     try
-      if BloquearOrigenYDestino(AMensaje) and
-         ValidarLotesRecepcionPedidoCompraUniDAC(FConexion, FSeriePedido,
-           FNumeroPedido, FAlmacen, ACeldas, AMensaje) then
+      if BloquearOrigenYDestino(AMensaje) then
       begin
-        iInsertadas := 0;
-        iLineaAlbaran := MaxLineaAlbaranCompra(
-          FConexion, FSerieAlbaran, FNumeroAlbaran);
-        oOrigen := nil;
-        oEscritura := nil;
-        oPendientes := nil;
-        try
-          oOrigen := TUniQuery.Create(nil);
-          oEscritura := TUniQuery.Create(nil);
-          oPendientes := TDictionary<string, Double>.Create;
-          oOrigen.Connection := FConexion;
-          oEscritura.Connection := FConexion;
-          ConfigurarOrigenLinea(oOrigen);
-          for oCelda in ACeldas do
-          begin
-            EsProcesable := SameText(oCelda.CodigoAlmacen, FAlmacen) and
-              (oCelda.Cantidad > 0);
-            if EsProcesable then
+        ValidarCantidadesRecepcionPedidoCompra(FConexion, FSeriePedido,
+          FNumeroPedido, FAlmacen, ACeldas);
+        if ValidarLotesRecepcionPedidoCompraUniDAC(FConexion, FSeriePedido,
+          FNumeroPedido, FAlmacen, ACeldas, AMensaje) then
+        begin
+          iInsertadas := 0;
+          iLineaAlbaran := MaxLineaAlbaranCompra(
+            FConexion, FSerieAlbaran, FNumeroAlbaran);
+          oOrigen := nil;
+          oEscritura := nil;
+          try
+            oOrigen := TUniQuery.Create(nil);
+            oEscritura := TUniQuery.Create(nil);
+            oOrigen.Connection := FConexion;
+            oEscritura.Connection := FConexion;
+            ConfigurarOrigenLinea(oOrigen);
+            for oCelda in ACeldas do
             begin
-              oOrigen.Close;
-              oOrigen.ParamByName('SERIE').AsString := FSeriePedido;
-              oOrigen.ParamByName('NUMERO').AsString := FNumeroPedido;
-              oOrigen.ParamByName('LINEA').AsString := oCelda.LineaPedido;
-              oOrigen.Open;
-              if not oOrigen.Eof then
+              EsProcesable := SameText(oCelda.CodigoAlmacen, FAlmacen) and
+                (oCelda.Cantidad > 0);
+              if EsProcesable then
               begin
-                if not oPendientes.TryGetValue(
-                  oCelda.LineaPedido, dPendiente) then
-                begin
-                  dPendiente :=
-                    oOrigen.FieldByName('CANTIDAD_PEDCLIN').AsFloat -
-                    oOrigen.FieldByName(
-                      'CANTIDAD_RECIBIDA_PEDCLIN').AsFloat;
-                  if dPendiente < 0 then
-                    dPendiente := 0;
-                end;
-                dCantidad := oCelda.Cantidad;
-                if dCantidad > dPendiente then
-                  dCantidad := dPendiente;
-                oPendientes.AddOrSetValue(
-                  oCelda.LineaPedido, dPendiente - dCantidad);
-                if dCantidad > 0 then
-                begin
-                  Inc(iLineaAlbaran, 10);
-                  sLineaAlbaran := Format('%.4d', [iLineaAlbaran]);
-                  InsertarLinea(
-                    oOrigen,
-                    oEscritura,
-                    sLineaAlbaran,
-                    oCelda.LineaPedido,
-                    oCelda.CodigoSku,
-                    dCantidad,
-                    oCelda);
-                  ActualizarCantidadRecibida(
-                    oEscritura, oCelda.LineaPedido, dCantidad);
-                  Inc(iInsertadas);
-                end;
+                oOrigen.Close;
+                oOrigen.ParamByName('SERIE').AsString := FSeriePedido;
+                oOrigen.ParamByName('NUMERO').AsString := FNumeroPedido;
+                oOrigen.ParamByName('LINEA').AsString := oCelda.LineaPedido;
+                oOrigen.Open;
+                if oOrigen.Eof then
+                  raise EValidacionBBDD.CreateFmt(
+                    SErrorPedidoCompraLineaCambioRecepcion,
+                    [oCelda.LineaPedido]);
+                Inc(iLineaAlbaran, 10);
+                sLineaAlbaran := Format('%.4d', [iLineaAlbaran]);
+                InsertarLinea(oOrigen, oEscritura, sLineaAlbaran,
+                  oCelda.LineaPedido, oCelda.CodigoSku, oCelda.Cantidad,
+                  oCelda);
+                ActualizarCantidadRecibida(oEscritura, oCelda.LineaPedido,
+                  oCelda.Cantidad);
+                Inc(iInsertadas);
               end;
             end;
+          finally
+            FreeAndNil(oEscritura);
+            FreeAndNil(oOrigen);
           end;
-        finally
-          FreeAndNil(oPendientes);
-          FreeAndNil(oEscritura);
-          FreeAndNil(oOrigen);
-        end;
-        if iInsertadas = 0 then
-          AMensaje := SErrorIncorporarLineasAlbaranCompra
-        else
-        begin
-          CerrarAlbaran;
-          AMensaje := Format(
-            SInfoLineasIncorporadasAlbaranCompraConCantidad,
-            [FSerieAlbaran, FNumeroAlbaran, iInsertadas]);
-          Result := True;
+          if iInsertadas = 0 then
+            AMensaje := SErrorIncorporarLineasAlbaranCompra
+          else
+          begin
+            CerrarAlbaran;
+            AMensaje := Format(
+              SInfoLineasIncorporadasAlbaranCompraConCantidad,
+              [FSerieAlbaran, FNumeroAlbaran, iInsertadas]);
+            Result := True;
+          end;
         end;
       end;
       if EsTransaccionPropia then

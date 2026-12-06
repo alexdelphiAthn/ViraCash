@@ -120,9 +120,17 @@ var
   Modulo: TDataModule;
 begin
   Modulo := FObtenerModulo();
-  CancelarDatasets(Modulo, FOrigen.DataSet);
-  if Modulo is TdmBase then
-    TdmBase(Modulo).CancelarCambiosDiferidosDocumento;
+  // El módulo que mantiene un alta provisional coordina también sus
+  // datasets para evitar que las vistas relean datos a medio descartar.
+  if (Modulo is TdmBase) and
+     TdmBase(Modulo).HayCambiosDiferidosDocumento then
+    TdmBase(Modulo).CancelarCambiosDiferidosDocumento
+  else
+  begin
+    CancelarDatasets(Modulo, FOrigen.DataSet);
+    if Modulo is TdmBase then
+      TdmBase(Modulo).CancelarCambiosDiferidosDocumento;
+  end;
 end;
 
 end.

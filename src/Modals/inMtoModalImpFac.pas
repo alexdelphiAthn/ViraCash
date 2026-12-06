@@ -164,7 +164,7 @@ uses
   inLibCorreoTickets, inLibCorreoDocumentoVcl, inLibInformeDocumento,
   UniDataTicketFacturaImpresion, UniDataFacturasConfiguracion,
   inLibTrazabilidad, inLibMsgTrazabilidad, inLibTicketLotes,
-  inLibCajaDatosFactura;
+  inLibCajaDatosFactura, inLibPersonalizarExcel, inLibInformeTabular;
 
 {$R TicketCaja.res}
 
@@ -547,6 +547,27 @@ begin
     finally
       Screen.Cursor := crDefault;
     end;
+    fPreview.HabilitarPersonalizacion('VentaMayor/Factura',
+      [FuenteExcel('Factura', dmFac.unqryTablaG,
+        [ColumnaInforme('SERIE_FAC', STextoSerieFacturas, 1),
+         ColumnaInforme('NUMERO_FAC', STextoNumeroFacturas2, 1),
+         ColumnaInforme('FECHA_FAC', STextoFechaFacturas3, 1),
+         ColumnaInforme('RAZON_SOCIAL_EMPRESA_FAC', STextoEmpresaFacturas2, 3),
+         ColumnaInforme('RAZON_SOCIAL_CLIENTE_FAC', 'Cliente', 3),
+         ColumnaInforme('NIF_CLIENTE_FAC', STextoNifTerceroFacturas, 2),
+         ColumnaInforme('FORMA_PAGO_FAC', STextoFormaDePagoFacturas2, 2),
+         ColumnaInforme('TOTAL_LIQUIDO_FAC', STextoTotalFacturas, 1, '%n')],
+        True),
+       FuenteExcel('Lineas', dmFac.unqryLinFac,
+        [ColumnaInforme('DESCRIPCION_ARTICULO_FACLIN',
+           STextoDescripcionFacturas, 3),
+         ColumnaInforme('CANTIDAD_FACLIN',
+           STextoCantidadFacturas, 1, '%g'),
+         ColumnaInforme('PRECIO_VENTA_SIVA_ARTICULO_FACLIN',
+           STextoPrecioFacturas, 1, '%n'),
+         ColumnaInforme('PORCENTAJE_IVA_FACLIN',
+           STextoIvaFacturas2, 1, '%n'),
+         ColumnaInforme('TOTAL_FACLIN', STextoTotalFacturas, 1, '%n')])]);
     fPreview.ShowModal;
   finally
     FreeAndNil(fPreview);

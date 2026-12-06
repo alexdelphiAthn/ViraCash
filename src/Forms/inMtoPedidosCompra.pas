@@ -765,6 +765,12 @@ begin
   ConfigRecepcion.TotalAAlbaranar := curCabCANTIDAD_A_ALBARANAR_PEDC;
   ConfigRecepcion.BestFit := BestFitConSwatch;
   ConfigRecepcion.CancelarPendiente := CancelarPendientePedido;
+  ConfigRecepcion.AlPedidoEliminado :=
+    procedure(AMensaje: string)
+    begin
+      FRecepcionVcl.DescartarPreparacion;
+      RecuperarDocumentoEliminado(AMensaje);
+    end;
   FRecepcionVcl := CrearRecepcionPedidoCompraVcl(ConfigRecepcion);
   FPedidoPreparacion := PedidoClaveActual;
   btnCancelar.OnClick := DescartarRecepcionClick;

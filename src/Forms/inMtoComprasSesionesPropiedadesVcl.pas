@@ -42,6 +42,7 @@ type
     procedure Actualizar;
     procedure AplicarTraduccion;
     procedure GuardarBorrador;
+    procedure DescartarBorrador;
     procedure Abrir;
     property Pagina: TcxTabSheet read FPagina;
   end;
@@ -179,6 +180,14 @@ procedure TPropiedadesFamiliaSesion.GuardarBorrador;
 begin
   if (FGestor <> nil) and FScroll.Enabled then
     FGestor.GuardarPropiedades(False);
+end;
+
+procedure TPropiedadesFamiliaSesion.DescartarBorrador;
+begin
+  FreeAndNil(FGestor);
+  FClave := '#';
+  FScroll.Enabled := False;
+  FBoton.Enabled := False;
 end;
 
 procedure TPropiedadesFamiliaSesion.AlTemporizador(Sender: TObject);
