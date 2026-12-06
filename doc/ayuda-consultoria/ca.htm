@@ -162,6 +162,7 @@ end.</code></pre>
 <p>Per comprovar un gestor, poseu un punt d’interrupció en una instrucció executable i activeu l’esdeveniment. Quan s’aturi, reviseu els valors a <strong>Expressions</strong>. Si el botó no fa res, comproveu a l’inspector que el seu <code>OnClick</code> apunta al procediment esperat.</p>
 <h2 id="personalizar-excel">Personalitzar Excel</h2>
 <p>En un informe de Consultoria o en una factura de Venda Major, obre <strong>Imprimir → Excel → Personalitzar Excel</strong>. L’exemple utilitza les línies d’una factura. A Consultoria, els camps seleccionats es bolquen al full <code>Datos</code>.</p>
+<p>Per desar el disseny com a format reutilitzable, prem <strong>Aplica i desa</strong>, posa-hi un nom i tria <strong>Usuari</strong>, <strong>Grup</strong> o <strong>Tots</strong>. L’abast <strong>Tots</strong> requereix permisos d’administració. En prémer <strong>Excel</strong> des d’Imprimir, el selector apareix si tens algun format disponible. Pots triar un format, esborrar-lo o tornar a l’original. Per canviar de format, tanca el visor i torna a prémer <strong>Excel</strong>. <strong>Desa Excel</strong> desa el llibre actual com a fitxer.</p>
 <h3 id="probar-excel">Prova els canvis abans de desar-los</h3>
 <p>El tauler de la dreta mostra el llibre <strong>Original</strong> i la <strong>Vista prèvia</strong>. Canvia els camps, la plantilla o el codi a l’esquerra i prem <strong>Prova (F9)</strong>. Pots repetir la prova sense desar. Si ets a <strong>Macro manual</strong>, la macro es prova després de generar el full. Si hi ha un error de Pascal, l’editor obre la pestanya corresponent i assenyala la línia.</p>
 <h3>Preparar el full Lineas</h3>
@@ -203,6 +204,67 @@ begin
   else
     Excel.Escribir(2, 2, 0);
 end.</code></pre>
+<h3 id="redisenar-excel">Crear una portada amb les dades d’una factura</h3>
+<p>Prova cada exemple per separat. Deixa <strong>Plantilla</strong> sense seleccionar per partir dels fulls generats amb els camps que marquis.</p>
+<p>A <strong>Camps</strong>, deixa només <code>NUMERO_FAC</code> i <code>TOTAL_LIQUIDO_FAC</code> de <code>Factura</code>, en aquest ordre. Substitueix el codi d’<strong>En generar</strong> per aquest bloc i prem <strong>Prova (F9)</strong>. Obre <code>Presentacion</code> a la previsualització. Veuràs un títol que ocupa tres columnes i dues cel·les amb el número i el total del full <code>Factura</code>.</p>
+<pre id="codigo-redisenar-factura"><code>begin
+  Excel.NuevaHoja('Presentacion');
+  Excel.Ancho(1, 180);
+  Excel.Ancho(2, 130);
+  Excel.Ancho(3, 60);
+
+  Excel.Combinar(1, 1, 1, 3);
+  Excel.Escribir(1, 1, 'Resum de la factura');
+  Excel.TamanoFuente(1, 1, 18);
+  Excel.Negrita(1, 1, True);
+  Excel.Fondo(1, 1, $00F2E6D9);
+  Excel.Alinear(1, 1, 'centro');
+
+  Excel.Escribir(3, 1, 'Número de factura');
+  Excel.Formula(3, 2, '=Factura!A2');
+  Excel.Escribir(4, 1, 'Total a pagar');
+  Excel.Formula(4, 2, '=Factura!B2');
+  Excel.Formato(4, 2, '#,##0.00');
+  Excel.Negrita(4, 2, True);
+end.</code></pre>
+<h3>Redissenyar el full de dades d’una consulta</h3>
+<p>En un informe de Consultoria, deixa dos camps de la vista a <strong>Camps</strong>, primer un text descriptiu i després un import numèric. Substitueix el codi d’<strong>En generar</strong> per aquest bloc i prem <strong>Prova (F9)</strong>. A <code>Datos</code> veuràs capçaleres noves, files amb fons altern i una fórmula de total al final. Amb imports de 30 i 20, el total és 50. Si la consulta és buida, el total és 0.</p>
+<pre id="codigo-redisenar-datos"><code>var
+  Fila, Ultima, FilaTotal: Integer;
+begin
+  Excel.UsarHoja('Datos');
+  Ultima := Excel.UltimaFila;
+  Excel.Ancho(1, 240);
+  Excel.Ancho(2, 110);
+  Excel.Escribir(1, 1, 'Concepte');
+  Excel.Escribir(1, 2, 'Import');
+  Excel.Negrita(1, 1, True);
+  Excel.Negrita(1, 2, True);
+  Excel.Fondo(1, 1, $00F2E6D9);
+  Excel.Fondo(1, 2, $00F2E6D9);
+
+  for Fila := 2 to Ultima do
+  begin
+    Excel.Formato(Fila, 2, '#,##0.00');
+    Excel.Alinear(Fila, 2, 'derecha');
+    if Fila mod 2 = 0 then
+    begin
+      Excel.Fondo(Fila, 1, $00F7F2ED);
+      Excel.Fondo(Fila, 2, $00F7F2ED);
+    end;
+  end;
+
+  FilaTotal := Ultima + 1;
+  Excel.Escribir(FilaTotal, 1, 'Total');
+  if Ultima &gt;= 2 then
+    Excel.Formula(FilaTotal, 2, '=SUM(B2:B' + IntToStr(Ultima) + ')')
+  else
+    Excel.Escribir(FilaTotal, 2, 0);
+  Excel.Formato(FilaTotal, 2, '#,##0.00');
+  Excel.Negrita(FilaTotal, 1, True);
+  Excel.Negrita(FilaTotal, 2, True);
+end.</code></pre>
+<p>Quan la previsualització tingui el disseny que vols, prem <strong>Aplica i desa</strong> per reutilitzar-lo.</p>
 <h2 id="promociones">Promocions del TPV</h2>
 <p>Projecte → Promocions → Programa una promoció del TPV…</p>
 <p>Creeu o seleccioneu una Funcionalitat sense origen. L’opció obre la unitat PromocionTPV.</p>

@@ -134,10 +134,12 @@ type
     function SolicitarConfirmacion(const AMensaje: string): Boolean;
     procedure EjecutarContadorDocumento(AProcedimiento: TUniStoredProc);
     procedure ConfigurarCabeceraDocumento(const ATabla, AClaves: string;
-      AReleerTrasGrabar: Boolean = False);
+      AReleerTrasGrabar: Boolean = False;
+      AProtegerInsercion: Boolean = False);
     procedure ConfigurarDetalleDocumento(ADatos: TDataSet;
       const ATabla, AClaves: string; AProtegerInsercion: Boolean = False);
     procedure ComprobarCabeceraDocumento(AConexion: TUniConnection);
+    function GrabaCabeceraEnTransaccionExterna: Boolean;
     procedure RechazarDocumentoModificado;
     procedure ComprobarValoresRegistroDocumento(ALocal, AServidor: TDataSet;
       AUsarOriginal, AComparar: Boolean);
@@ -1038,12 +1040,13 @@ begin
 end;
 
 procedure TdmBase.ConfigurarCabeceraDocumento(const ATabla, AClaves: string;
-  AReleerTrasGrabar: Boolean);
+  AReleerTrasGrabar, AProtegerInsercion: Boolean);
 begin
   FCabeceraDocumento.Datos := unqryTablaG;
   FCabeceraDocumento.Tabla := ATabla;
   FCabeceraDocumento.Claves := AClaves.Split([';']);
   FCabeceraDocumento.ReleerTrasGrabar := AReleerTrasGrabar;
+  FCabeceraDocumento.ProtegerInsercion := AProtegerInsercion;
 end;
 
 procedure TdmBase.ConfigurarDetalleDocumento(ADatos: TDataSet;
@@ -1051,6 +1054,7 @@ procedure TdmBase.ConfigurarDetalleDocumento(ADatos: TDataSet;
 var
   Detalle: TRegistrosDocumento;
 begin
+  Detalle := Default(TRegistrosDocumento);
   Detalle.Datos := ADatos;
   Detalle.Tabla := ATabla;
   Detalle.Claves := AClaves.Split([';']);
@@ -1276,6 +1280,12 @@ procedure TdmBase.RechazarDocumentoModificado;
 begin
   FClaveDocumentoDesactualizado := ClaveDocumentoActual;
   raise EValidacionBBDD.Create(SAvisoDocumentoModificado);
+end;
+
+function TdmBase.GrabaCabeceraEnTransaccionExterna: Boolean;
+begin
+  Result := unqryTablaG.Connection.InTransaction and
+    not FCabeceraDocumento.TransaccionPropia;
 end;
 
 procedure TdmBase.ComprobarCabeceraDocumento(AConexion: TUniConnection);

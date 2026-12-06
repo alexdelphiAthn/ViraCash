@@ -115,6 +115,7 @@ SLeyendaAvisosBalance =
     'que eliminar.';
   SErrorProveedorPrincipalArticulo =
     '%s ya tiene un proveedor principal asociado a este artículo.';
+  SCaptionAtributoVacio = '(Vacío)';
   SErrorNombreArticuloVacio =
     'Introduzca el nombre del artículo antes de grabar.';
   SErrorSimboloNombreArticulo =

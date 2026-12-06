@@ -97,6 +97,12 @@ inherited frmMtoEfectosCompra: TfrmMtoEfectosCompra
     end
   end
   inherited pButtonRightBar: TPanel
+    inherited pButtonGen: TPanel
+      inherited btnGrabar: TcxButton
+        Action = actGrabarRegistro
+        Caption = '&Grabar'
+      end
+    end
     object btnRegistrarPago: TcxButton
       Left = 0
       Top = 200
@@ -123,6 +129,12 @@ inherited frmMtoEfectosCompra: TfrmMtoEfectosCompra
       Caption = 'Editar vencimiento'
       TabOrder = 4
       OnClick = btnEditarVencimientoClick
+    end
+  end
+  inherited alMtoGen: TActionList
+    inherited actGrabarRegistro: TAction
+      Enabled = False
+      OnUpdate = actGrabarEfectoUpdate
     end
   end
   inherited dsTablaG: TDataSource

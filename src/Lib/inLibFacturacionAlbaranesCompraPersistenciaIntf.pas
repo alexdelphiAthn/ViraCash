@@ -33,6 +33,7 @@ type
     Procesado: Boolean;
     SerieFactura: string;
     NumeroFactura: string;
+    EsBorrador: Boolean;
   end;
 
   IRepositorioFacturacionAlbaranesCompra = interface

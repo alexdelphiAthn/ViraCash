@@ -262,7 +262,7 @@ procedure TfrmPrintConsultoria.ConfigurarExcelPersonalizable(
 begin
   if FIdConsultoria <> '' then
     AVisor.HabilitarPersonalizacion('Consultoria/' + FIdConsultoria,
-      [FuenteExcel('Datos', FDatos, FColumnas)]);
+      [FuenteExcelDesdeDatos('Datos', FDatos, FColumnas)]);
 end;
 
 end.

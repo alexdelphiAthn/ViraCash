@@ -25,7 +25,8 @@ uses
   inLibCajaVentaIntf,
   inLibCajaStockPersistenciaIntf,
   inLibFacturasPersistenciaIntf, inLibVentasWsColaIntf,
-  inLibLogIntf, inLibFormatoDocumentoLecturasIntf;
+  inLibLogIntf, inLibFormatoDocumentoLecturasIntf,
+  inLibArticulosAtributosIntf;
 
 function CrearServiciosOperacionCaja(
   const AParametrosCaja: IParametrosCaja;
@@ -38,7 +39,8 @@ function CrearServiciosOperacionCaja(
   const ARepositorioVentasWs: IAltaVentasWsCola;
   const ARegistroLog: IRegistroLog;
   const AFormatoDocumentos: IFormatoDocumentoLecturas = nil;
-  AMascaraCantidadSku: TMascaraCantidadSkuCaja = nil
+  AMascaraCantidadSku: TMascaraCantidadSkuCaja = nil;
+  const AAtributos: IArticulosAtributosLookup = nil
 ): TContextoDependenciasOperacionCaja;
 
 implementation
@@ -60,13 +62,14 @@ function CrearServiciosOperacionCaja(
   const ARepositorioVentasWs: IAltaVentasWsCola;
   const ARegistroLog: IRegistroLog;
   const AFormatoDocumentos: IFormatoDocumentoLecturas;
-  AMascaraCantidadSku: TMascaraCantidadSkuCaja
+  AMascaraCantidadSku: TMascaraCantidadSkuCaja;
+  const AAtributos: IArticulosAtributosLookup
 ): TContextoDependenciasOperacionCaja;
 begin
   Result.RepositorioConsultas := ARepositorioConsultas;
   Result.ServicioRectificacion :=
     TServicioRectificacionCaja.Create(
-      Result.RepositorioConsultas);
+      Result.RepositorioConsultas, AAtributos);
   Result.PoliticaStock :=
     TPoliticaStockVenta.Create(
       ACajaStockPersistencia, AParametrosCaja, AMascaraCantidadSku);

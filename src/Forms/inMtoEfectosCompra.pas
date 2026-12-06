@@ -48,6 +48,7 @@ type
     btnRegistrarPago: TcxButton;
     btnFusionarEfectos: TcxButton;
     btnEditarVencimiento: TcxButton;
+    procedure actGrabarEfectoUpdate(Sender: TObject);
     procedure btnEditarVencimientoClick(Sender: TObject);
     procedure btnRegistrarPagoClick(Sender: TObject);
     procedure btnFusionarEfectosClick(Sender: TObject);
@@ -67,7 +68,8 @@ uses
   inLibMensajesVcl, inLibPermisosIntf, inMtoFacturasCompraPagosVcl,
   inLibWin, inMtoModalRegistrarPago, inLibFiltroUsuario,
   inLibMsgCompras, inLibMsgComun, inLibFusionEfectos,
-  UniDataFusionEfectos, inMtoFusionEfectosVcl;
+  UniDataFusionEfectos, inMtoFusionEfectosVcl, Vcl.ActnList,
+  inLibDatasets;
 
 function CrearContextoFusionEfectosCompraVcl(
   AFormulario: TfrmMtoEfectosCompra): TContextoFusionEfectosVcl;
@@ -117,6 +119,14 @@ begin
     'CODIGO_EMP_EFEC',
     '',
     '');
+end;
+
+procedure TfrmMtoEfectosCompra.actGrabarEfectoUpdate(Sender: TObject);
+begin
+  if DataSetTieneCambiosPendientes(dsTablaG.DataSet) then
+    actGrabarRegistroUpdate(Sender)
+  else
+    TAction(Sender).Enabled := False;
 end;
 
 procedure TfrmMtoEfectosCompra.btnRegistrarPagoClick(Sender: TObject);

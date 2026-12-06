@@ -6,24 +6,6 @@
     Connection = dmConn.conUni
     UpdatingTable = 'fza_devoluciones_compra'
     KeyFields = 'NUMERO_DEVC;SERIE_DEVC'
-    SQL.Strings = (
-      'SELECT D.*,'
-      '       COALESCE(R.TOTAL_PRENDAS_DEVC, 0) AS TOTAL_PRENDAS_DEVC'
-      '  FROM fza_devoluciones_compra D'
-      '  LEFT JOIN ('
-      '    SELECT L.SERIE_DEVC_DEVCLIN, L.NUMERO_DEVC_DEVCLIN,'
-      '           SUM(CASE WHEN COALESCE(U.DECIMALES_UNIMED, 0) = 0'
-      '                    THEN COALESCE(L.TOTAL_UNIDADES_DEVCLIN,'
-      '                                  L.CANTIDAD_DEVCLIN, 0)'
-      '                    ELSE 0 END) AS TOTAL_PRENDAS_DEVC'
-      '      FROM fza_devoluciones_compra_lineas L'
-      '      LEFT JOIN fza_unidades_medida U'
-      '        ON U.CODIGO_UNIMED = L.TIPO_CANTIDAD_ARTICULO_DEVCLIN'
-      '     GROUP BY L.SERIE_DEVC_DEVCLIN, L.NUMERO_DEVC_DEVCLIN'
-      '  ) R'
-      '    ON R.SERIE_DEVC_DEVCLIN = D.SERIE_DEVC'
-      '   AND R.NUMERO_DEVC_DEVCLIN = D.NUMERO_DEVC'
-      ' ORDER BY D.INSTANTE_MOVIMIENTO_DEVC DESC, D.NUMERO_DEVC DESC')
     AfterInsert = unqryTablaGAfterInsert
     BeforePost = unqryTablaGBeforePost
     AfterPost = unqryTablaGAfterPost

@@ -72,13 +72,16 @@ resourcestring
 procedure TfrmMtoModalGenImpEle.btnDeleteFormatoClick(Sender: TObject);
 begin
   inherited;
-  sElegido := lstFormatos.Items[lstFormatos.ItemIndex];
-  if Assigned(FEliminador) then
-    FEliminador.EliminarFormatoImpresion(sElegido, Self)
-  else
-    raise EInvalidCast.Create(
-      SErrorEliminarFormatoImpresionNoPermitido);
-  sFicha := 'D';
+  if lstFormatos.ItemIndex >= 0 then
+  begin
+    sElegido := lstFormatos.Items[lstFormatos.ItemIndex];
+    if Assigned(FEliminador) then
+      FEliminador.EliminarFormatoImpresion(sElegido, Self)
+    else
+      raise EInvalidCast.Create(
+        SErrorEliminarFormatoImpresionNoPermitido);
+    sFicha := 'D';
+  end;
 end;
 
 constructor TfrmMtoModalGenImpEle.Create(
@@ -101,11 +104,13 @@ end;
 procedure TfrmMtoModalGenImpEle.btnSelectFormatoClick(Sender: TObject);
 begin
   inherited;
-  sElegido := lstFormatos.Items[lstFormatos.ItemIndex];
-  sFicha := 'S';
-  bPredeterminado := chkPredeterminado.Checked;
-  ModalResult := mrOk;
-//  PostMessage(Handle, WM_CLOSE, 0, 0);
+  if lstFormatos.ItemIndex >= 0 then
+  begin
+    sElegido := lstFormatos.Items[lstFormatos.ItemIndex];
+    sFicha := 'S';
+    bPredeterminado := chkPredeterminado.Checked;
+    ModalResult := mrOk;
+  end;
 end;
 
 procedure TfrmMtoModalGenImpEle.btnUsarOriginalClick(Sender: TObject);

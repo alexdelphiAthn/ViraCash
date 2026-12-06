@@ -57,12 +57,13 @@ type
   TAccionCodigoCaja = procedure(const ACodigo: string) of object;
 
 // Devuelve el orden del primer atributo obligatorio sin valor (0 si no hay).
-function PrimerAtributoPendienteLineaCaja(ALineas: TDataSet): Integer;
+function PrimerAtributoPendienteLineaCaja(ALineas: TDataSet;
+  const ALookup: IArticulosAtributosLookup = nil): Integer;
 
 // Revisa la edición actual y todas las filas antes del cobro. Si falta un
 // atributo deja situada su línea; si están completas conserva la posición.
 function LocalizarLineaConAtributosPendientesCaja(
-  ALineas: TDataSet): Integer;
+  ALineas: TDataSet; const ALookup: IArticulosAtributosLookup = nil): Integer;
 
 // Cierra la linea pendiente: la insercion sin articulo se cancela; la
 // que tiene articulo, y cualquier edicion, se graban.
@@ -192,6 +193,7 @@ function PrepararArticuloLineaVenta(
 implementation
 
 uses
+  inLibLineaSku,
   System.SysUtils, System.Classes,
   inLibCajaVentaCliente, inLibFacturas, inLibMsgCaja;
 
@@ -309,9 +311,11 @@ begin
   end;
 end;
 
-function PrimerAtributoPendienteLineaCaja(ALineas: TDataSet): Integer;
+function PrimerAtributoPendienteLineaCaja(ALineas: TDataSet;
+  const ALookup: IArticulosAtributosLookup): Integer;
 var
   Campo: TField;
+  Articulo: string;
   Requeridos, I: Integer;
 begin
   Result := 0;
@@ -320,6 +324,7 @@ begin
     Campo := ALineas.FindField('CODIGO_ART_FACLIN');
     if Assigned(Campo) and (Trim(Campo.AsString) <> '') then
     begin
+      Articulo := Campo.AsString;
       Requeridos := 0;
       Campo := ALineas.FindField('NUM_ATRIBUTOS_REQ_FACTURA_LINEA');
       if Assigned(Campo) then
@@ -333,16 +338,24 @@ begin
             Result := I;
         end;
       end;
+      if (Result > 0) and Assigned(ALookup) then
+      begin
+        Campo := ALineas.FindField('CODIGO_UNIDAD_FACLIN');
+        if Assigned(Campo) and
+           (Length(AtributosSkuPorColumna(Articulo, Campo.AsString,
+             ALookup)) > 0) then
+          Result := 0;
+      end;
     end;
   end;
 end;
 
 function LocalizarLineaConAtributosPendientesCaja(
-  ALineas: TDataSet): Integer;
+  ALineas: TDataSet; const ALookup: IArticulosAtributosLookup): Integer;
 var
   Marcador: TBookmark;
 begin
-  Result := PrimerAtributoPendienteLineaCaja(ALineas);
+  Result := PrimerAtributoPendienteLineaCaja(ALineas, ALookup);
   if (Result = 0) and Assigned(ALineas) and ALineas.Active then
   begin
     CerrarLineaPendiente(ALineas);
@@ -354,7 +367,7 @@ begin
         ALineas.First;
         while not ALineas.Eof and (Result = 0) do
         begin
-          Result := PrimerAtributoPendienteLineaCaja(ALineas);
+          Result := PrimerAtributoPendienteLineaCaja(ALineas, ALookup);
           if Result = 0 then
             ALineas.Next;
         end;
@@ -986,23 +999,29 @@ procedure RellenarAtributosLineaDesdeSku(
   const ASku: string;
   const ALookup: IArticulosAtributosLookup);
 var
-  Valores: TArray<TArticuloAtributoValor>;
-  V: TArticuloAtributoValor;
+  Valores: TArray<string>;
   i: Integer;
+  HayCambios: Boolean;
 begin
   if (Trim(ASku) <> '') and Assigned(ALookup) then
   begin
-    Valores := ALookup.ObtenerAtributosDeSku(ASku);
+    Valores := AtributosSkuPorColumna(
+      ALineas.FieldByName('CODIGO_ART_FACLIN').AsString, ASku, ALookup);
     if Length(Valores) > 0 then
     begin
-      if not (ALineas.State in [dsEdit, dsInsert]) then
-        ALineas.Edit;
-      for V in Valores do
+      SetLength(Valores, 5);
+      HayCambios := False;
+      for i := 1 to 5 do
+        if ALineas.FieldByName('ATTR' + IntToStr(i) + '_VALOR').AsString <>
+           Valores[i - 1] then
+          HayCambios := True;
+      if HayCambios then
       begin
-        i := V.Orden;
-        if (i >= 1) and (i <= 5) then
-          ALineas.FieldByName(
-            'ATTR' + IntToStr(i) + '_VALOR').AsString := V.Valor;
+        if not (ALineas.State in [dsEdit, dsInsert]) then
+          ALineas.Edit;
+        for i := 1 to 5 do
+          ALineas.FieldByName('ATTR' + IntToStr(i) + '_VALOR').AsString :=
+            Valores[i - 1];
       end;
     end;
   end;

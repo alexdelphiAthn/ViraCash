@@ -103,6 +103,8 @@ type
   public
     destructor Destroy; override;
     procedure ValidarCabeceraDevolucion;
+    procedure AgregarLineaDesdeAlbaran(AOrigen: TDataSet; ACantidad: Double;
+      const APrepararCabecera: TProc);
     procedure ConfigurarLotesLineas(
       const AConfig: TConfiguracionLotesLineas);
     // Documento actual para el lote de las líneas (tipo DC).
@@ -155,6 +157,7 @@ type
 implementation
 
 uses
+  UniDataArticulosAtributosRepositorio,
   UniDataProveedoresTexto,
   UniDataCodigosBarrasLote,
   inLibLineaSku,
@@ -173,7 +176,8 @@ uses
   inLibMsgCompras, inLibDocumento, inLibDocumentoIntf,
   UniDataDatosProveedorDocumento, UniDataInformeDocumento,
   UniDataDevolucionesCompraRepositorio, inLibFiltroUsuario,
-  UniDataReposicionAutomatica, inLibPrestaShopColaSenal;
+  UniDataReposicionAutomatica, inLibPrestaShopColaSenal,
+  UniDataNumeracionDocumentos;
 
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
@@ -194,11 +198,29 @@ begin
     Result := ConexionPrincipal;
 end;
 
+const
+  SQL_CABECERA_DEVOLUCION =
+    'SELECT D.*, COALESCE(R.TOTAL_PRENDAS_DEVC, 0) AS TOTAL_PRENDAS_DEVC ' +
+    'FROM fza_devoluciones_compra D ' +
+    'LEFT JOIN (SELECT L.SERIE_DEVC_DEVCLIN, L.NUMERO_DEVC_DEVCLIN, ' +
+    'SUM(CASE WHEN COALESCE(U.DECIMALES_UNIMED, 0) = 0 ' +
+    'THEN COALESCE(L.TOTAL_UNIDADES_DEVCLIN, L.CANTIDAD_DEVCLIN, 0) ' +
+    'ELSE 0 END) AS TOTAL_PRENDAS_DEVC ' +
+    'FROM fza_devoluciones_compra_lineas L LEFT JOIN fza_unidades_medida U ' +
+    'ON U.CODIGO_UNIMED = L.TIPO_CANTIDAD_ARTICULO_DEVCLIN ' +
+    'GROUP BY L.SERIE_DEVC_DEVCLIN, L.NUMERO_DEVC_DEVCLIN) R ' +
+    'ON R.SERIE_DEVC_DEVCLIN = D.SERIE_DEVC ' +
+    'AND R.NUMERO_DEVC_DEVCLIN = D.NUMERO_DEVC';
+
 procedure TdmDevolucionesCompra.DataModuleCreate(Sender: TObject);
 begin
   inherited;
+  unqryTablaG.SQL.Text := SQL_CABECERA_DEVOLUCION +
+    ' ORDER BY D.INSTANTE_MOVIMIENTO_DEVC DESC, D.NUMERO_DEVC DESC';
+  unqryTablaG.SQLRefresh.Text := SQL_CABECERA_DEVOLUCION +
+    ' WHERE D.SERIE_DEVC = :SERIE_DEVC AND D.NUMERO_DEVC = :NUMERO_DEVC';
   ConfigurarCabeceraDocumento('fza_devoluciones_compra',
-    'SERIE_DEVC;NUMERO_DEVC');
+    'SERIE_DEVC;NUMERO_DEVC', True);
   ConfigurarDetalleDocumento(unqryDevolucionesCompraLineas,
     'fza_devoluciones_compra_lineas',
     'SERIE_DEVC_DEVCLIN;NUMERO_DEVC_DEVCLIN;LINEA_DEVCLIN');
@@ -971,6 +993,69 @@ begin
     UnidadesMedida);
 end;
 
+procedure TdmDevolucionesCompra.AgregarLineaDesdeAlbaran(
+  AOrigen: TDataSet; ACantidad: Double; const APrepararCabecera: TProc);
+var
+  Conexion: TUniConnection;
+  Lineas: TUniQuery;
+  Ediciones: TEdicionesDataSetsPendientes;
+  Correcto: Boolean;
+  GrabarLinea, RestaurarAlta: TProc;
+begin
+  Lineas := unqryDevolucionesCompraLineas;
+  GrabarLinea :=
+    procedure
+    begin
+      APrepararCabecera();
+      Lineas.Append;
+      try
+        CopiarOrigenRecepcionDevolucion(AOrigen, Lineas);
+        Lineas.FieldByName('CANTIDAD_DEVCLIN').AsFloat := ACantidad;
+        Lineas.Post;
+      except
+        if Lineas.State in dsEditModes then
+          Lineas.Cancel;
+        raise;
+      end;
+    end;
+  Conexion := ConexionEscritura;
+  if (unqryTablaG.State = dsInsert) and not Conexion.InTransaction then
+  begin
+    Ediciones := CapturarEdicionesDataSets(Self);
+    RestaurarAlta :=
+      procedure
+      begin
+        RestaurarEdicionesDataSets(Ediciones);
+        Lineas.Close;
+        Lineas.Open;
+      end;
+    try
+      Correcto := EjecutarConRecuperacionNumeracion(Conexion,
+        procedure
+        begin
+          Conexion.StartTransaction;
+          try
+            GrabarLinea();
+            Conexion.Commit;
+          except
+            if Conexion.InTransaction then
+              Conexion.Rollback;
+            raise;
+          end;
+        end,
+        RestaurarAlta);
+    except
+      RestaurarAlta();
+      raise;
+    end;
+    if not Correcto then
+      Abort;
+    SolicitarProcesadoPrestaShop;
+  end
+  else
+    GrabarLinea();
+end;
+
 function TdmDevolucionesCompra.DevolverStockCompleto(
   const APersistencia: IPersistenciaStockDevolucionCompra;
   AModo: TModoStockDevolucionCompra; const AArticulo, ALote: string;
@@ -1349,7 +1434,8 @@ begin
     // Evita recálculos fiscales y movimientos durante los Post descriptivos.
     FDesempaquetandoAtributos := True;
     try
-      DesempaquetarAtributosLineasSku(unqryDevolucionesCompraLineas, 'DEVCLIN');
+      DesempaquetarAtributosLineasSku(unqryDevolucionesCompraLineas, 'DEVCLIN',
+        TRepositorioArticulosAtributos.Create(unqryDevolucionesCompraLineas.Connection));
     finally
       FDesempaquetandoAtributos := False;
     end;

@@ -17,7 +17,7 @@ interface
 
 uses
   System.Generics.Collections,
-  Data.DB, inLibCajaTipos, inLibCajaVentaIntf;
+  Data.DB, inLibCajaTipos, inLibCajaVentaIntf, inLibArticulosAtributosIntf;
 
 type
   TServicioRectificacionCaja = class(
@@ -25,6 +25,7 @@ type
     IServicioRectificacionCaja)
   private
     FRepositorio: IRepositorioConsultasCaja;
+    FAtributos: IArticulosAtributosLookup;
     procedure ResolverDocumentoOrigen(var ASerie, ANumero: string);
     procedure CopiarTipoFacturaCompleta(AOrigen, ADestino: TDataSet);
     procedure CopiarRetencionOrigen(AOrigen, ADestino: TDataSet);
@@ -56,7 +57,8 @@ type
       ACabecera, ALineas: TDataSet): Currency;
   public
     constructor Create(
-      const ARepositorio: IRepositorioConsultasCaja);
+      const ARepositorio: IRepositorioConsultasCaja;
+      const AAtributos: IArticulosAtributosLookup = nil);
     procedure CargarDevolucion(
       const ASerie, ANumero: string;
       ACabecera, ALineas: TDataSet);
@@ -84,6 +86,7 @@ procedure ConservarLineasDevolucionCaja(ALineas: TDataSet;
 implementation
 
 uses
+  inLibLineaSku,
   inLibFormatoDocumento, inLibFormatoDocumentoLecturasIntf,
   System.SysUtils, System.StrUtils, inLibMsgCaja, inLibErroresBBDD,
   inLibMsgReparaciones, inLibFacturas, inLibCajaVentaOperacion;
@@ -133,10 +136,12 @@ begin
 end;
 
 constructor TServicioRectificacionCaja.Create(
-  const ARepositorio: IRepositorioConsultasCaja);
+  const ARepositorio: IRepositorioConsultasCaja;
+  const AAtributos: IArticulosAtributosLookup);
 begin
   inherited Create;
   FRepositorio := ARepositorio;
+  FAtributos := AAtributos;
 end;
 
 procedure TServicioRectificacionCaja.CopiarCliente(
@@ -181,8 +186,8 @@ end;
 procedure TServicioRectificacionCaja.CopiarAtributos(
   AOrigen, ADestino: TDataSet);
 var
-  Partes: TArray<string>;
-  Campo: TField;
+  Partes, ValoresSku: TArray<string>;
+  Campo, Articulo: TField;
   Indice, NumeroAtributos: Integer;
   Nombre: string;
 begin
@@ -190,8 +195,15 @@ begin
   // El SKU permite recuperar el desglose de tickets antiguos.
   Partes := nil;
   Campo := AOrigen.FindField('CODIGO_UNIDAD_FACLIN');
+  Articulo := AOrigen.FindField('CODIGO_ART_FACLIN');
   if Assigned(Campo) then
-    Partes := Campo.AsString.Split(['/']);
+  begin
+    if Assigned(Articulo) then
+      ValoresSku := AtributosSkuPorColumna(Articulo.AsString,
+        Campo.AsString, FAtributos);
+    if Length(ValoresSku) = 0 then
+      Partes := Campo.AsString.Split(['/']);
+  end;
   NumeroAtributos := 0;
   Campo := AOrigen.FindField('NUM_ATRIBUTOS_FACLIN');
   if Assigned(Campo) then
@@ -204,7 +216,9 @@ begin
     Campo := ADestino.FindField(Nombre + '_VALOR');
     if Assigned(Campo) then
     begin
-      if (Trim(Campo.AsString) = '') and (Indice < Length(Partes)) then
+      if Indice <= Length(ValoresSku) then
+        Campo.AsString := ValoresSku[Indice - 1]
+      else if (Trim(Campo.AsString) = '') and (Indice < Length(Partes)) then
         Campo.AsString := Partes[Indice];
       if (Trim(Campo.AsString) <> '') and (Indice > NumeroAtributos) then
         NumeroAtributos := Indice;

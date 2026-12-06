@@ -27,6 +27,7 @@ unit inMtoPedidosCompra;
 interface
 
 uses
+  System.Generics.Collections,
   inLibRegistroPantallas, inLibPivoteVentaCalculo,
   Windows, Messages, SysUtils, Variants, Classes, Graphics, Controls,
   Forms, Dialogs, Uni, System.Types,
@@ -280,6 +281,7 @@ type
     FAplicacionArticuloCompra: IAplicacionArticuloCompra;
     FValidadorArticulos: IArticulosValidador;
     FLookupAtributos: IArticulosAtributosLookup;
+    FAtributosSku: TDictionary<string, TArray<string>>;
     FRecepcionPedido: IRecepcionPedidoCompra;
     FConsultasPedido: IConsultasPedidoCompraPantalla;
     FBusquedaEmpresas: IBusquedaEmpresasComprasPantalla;
@@ -430,6 +432,7 @@ function CrearPedidosCompraInyectada(
 implementation
 
 uses
+  inLibLineaSku,
   inLibComboProveedorDocumentoVcl,
   inLibErroresBBDD,
   UniDataEjesVariacion,
@@ -851,6 +854,7 @@ begin
   FRecepcionVcl := nil;
   FAplicacionArticuloCompra := nil;
   FValidadorArticulos := nil;
+  FreeAndNil(FAtributosSku);
   FLookupAtributos := nil;
   FRecepcionPedido := nil;
   FConsultasPedido := nil;
@@ -981,21 +985,36 @@ procedure TfrmMtoPedidosCompra.AtribGetDataText(
   Sender: TcxCustomGridTableItem; ARecordIndex: Integer;
   var AText: string);
 var
-  colSku: TcxGridDBColumn;
+  ColSku, ColArticulo: TcxGridDBColumn;
+  Sku, Articulo: string;
   Partes: TArray<string>;
-  iOrden: Integer;
+  Orden: Integer;
 begin
   AText := '';
-  // Tag negativo -(1..5): posicion del atributo en el SKU
-  // ART/VAL1/VAL2... (Partes[0] es el articulo).
-  iOrden := -Sender.Tag;
-  colSku := tvLineasPedido.GetColumnByFieldName('CODIGO_UNIDAD_PEDCLIN');
-  if (colSku <> nil) and (iOrden >= 1) and (ARecordIndex >= 0) then
+  Orden := -Sender.Tag;
+  ColSku := tvLineasPedido.GetColumnByFieldName('CODIGO_UNIDAD_PEDCLIN');
+  ColArticulo := tvLineasPedido.GetColumnByFieldName('CODIGO_ART_PEDCLIN');
+  if Assigned(ColSku) and Assigned(ColArticulo) and (Orden >= 1) and
+     (ARecordIndex >= 0) and
+     (ARecordIndex < tvLineasPedido.DataController.RecordCount) then
   begin
-    Partes := VarToStr(tvLineasPedido.DataController.GetValue(
-                ARecordIndex, colSku.Index)).Split(['/']);
-    if iOrden <= High(Partes) then
-      AText := Partes[iOrden];
+    Sku := VarToStr(tvLineasPedido.DataController.GetValue(
+      ARecordIndex, ColSku.Index));
+    if FAtributosSku = nil then
+      FAtributosSku := TDictionary<string, TArray<string>>.Create;
+    if not FAtributosSku.TryGetValue(Sku, Partes) then
+    begin
+      Articulo := VarToStr(tvLineasPedido.DataController.GetValue(
+        ARecordIndex, ColArticulo.Index));
+      Partes := ValoresLegiblesLineaSku(Articulo, Sku, FLookupAtributos);
+      FAtributosSku.Add(Sku, Partes);
+    end;
+    if Orden <= Length(Partes) then
+    begin
+      AText := Partes[Orden - 1];
+      if AText = '' then
+        AText := SCaptionAtributoVacio;
+    end;
   end;
 end;
 

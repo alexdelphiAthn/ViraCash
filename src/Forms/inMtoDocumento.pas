@@ -244,7 +244,7 @@ begin
 end;
 
 // Hay algo sin grabar en las lineas: una linea en edicion, una en
-// insercion con articulo o texto tecleado en la celda.
+// inserción con artículo o un editor de celda abierto.
 function TfrmMtoDocumento.HayLineaPendiente(ALineas: TDataSet): Boolean;
 var
   oEdicion: TcxGridEditingController;
@@ -256,8 +256,7 @@ begin
   if (not Result) and Assigned(FVistaLineasDocumento) then
   begin
     oEdicion := FVistaLineasDocumento.Controller.EditingController;
-    Result := oEdicion.IsEditing and Assigned(oEdicion.Edit) and
-      (oEdicion.Edit.EditModified or oEdicion.Edit.ModifiedAfterEnter);
+    Result := oEdicion.IsEditing;
   end;
 end;
 
@@ -303,12 +302,24 @@ begin
         '%s: se descarta la linea sin grabar (estado %d).',
         [ClassName, Ord(oLineas.State)]));
     if Assigned(FVistaLineasDocumento) then
-    begin
-      oEdicion := FVistaLineasDocumento.Controller.EditingController;
-      if oEdicion.IsEditing then
-        oEdicion.HideEdit(False);
+      FVistaLineasDocumento.BeginUpdate;
+    oLineas.DisableControls;
+    try
+      if Assigned(FVistaLineasDocumento) then
+      begin
+        oEdicion := FVistaLineasDocumento.Controller.EditingController;
+        if oEdicion.IsEditing then
+          oEdicion.HideEdit(False);
+      end;
+      DescartarLineaAlCancelar(oLineas);
+    finally
+      try
+        oLineas.EnableControls;
+      finally
+        if Assigned(FVistaLineasDocumento) then
+          FVistaLineasDocumento.EndUpdate;
+      end;
     end;
-    DescartarLineaAlCancelar(oLineas);
     ResincronizarVistaLineas(oLineas);
   end;
 end;

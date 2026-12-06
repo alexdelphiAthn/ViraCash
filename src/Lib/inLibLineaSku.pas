@@ -23,6 +23,11 @@ uses
 function ValoresLegiblesLineaSku(const AArticulo, ASku: string;
   const ALookup: IArticulosAtributosLookup): TArray<string>;
 
+// Devuelve una posición por columna del artículo, aunque el SKU omita
+// algún atributo. Sin una asignación de catálogo devuelve nil.
+function AtributosSkuPorColumna(const AArticulo, ASku: string;
+  const ALookup: IArticulosAtributosLookup): TArray<string>;
+
 procedure SincronizarCamposLineaSku(
   ADataSet: TDataSet;
   const ACampos: TCamposColumnasSku;
@@ -32,12 +37,17 @@ procedure SincronizarCamposLineaSku(
 // Actualiza solo las líneas cuyos atributos difieren del SKU.
 // El llamador controla permisos de edición y efectos de los eventos Post.
 procedure DesempaquetarAtributosLineasSku(
-  ADataSet: TDataSet; const ASufijo: string);
+  ADataSet: TDataSet; const ASufijo: string;
+  const ALookup: IArticulosAtributosLookup = nil);
 
 implementation
 
 uses
   System.StrUtils, System.SysUtils;
+
+function ColocarAtributosSku(
+  const AAtributos: TArray<TArticuloAtributo>;
+  const AValores: TArray<TArticuloAtributoValor>): TArray<string>; forward;
 
 function ValoresLegiblesLineaSku(const AArticulo, ASku: string;
   const ALookup: IArticulosAtributosLookup): TArray<string>;
@@ -51,11 +61,59 @@ begin
     aValores := ALookup.ObtenerAtributosDeSku(ASku);
   if Length(aValores) > 0 then
   begin
+    if (AArticulo <> '') and not SameText(AArticulo, ASku) then
+      Result := ColocarAtributosSku(ALookup.ObtenerAtributos(AArticulo),
+        aValores);
+    if Length(Result) > 0 then
+      Exit;
     for rValor in aValores do
       Result := Result + [rValor.Valor];
   end
   else if (AArticulo <> '') and StartsText(AArticulo + '/', ASku) then
     Result := Copy(ASku, Length(AArticulo) + 2, MaxInt).Split(['/']);
+end;
+
+function ColocarAtributosSku(
+  const AAtributos: TArray<TArticuloAtributo>;
+  const AValores: TArray<TArticuloAtributoValor>): TArray<string>;
+var
+  Valor: TArticuloAtributoValor;
+  Columna: Integer;
+begin
+  Result := nil;
+  if (Length(AAtributos) > 0) and (Length(AValores) > 0) then
+  begin
+    SetLength(Result, Length(AAtributos));
+    for Valor in AValores do
+    begin
+      Columna := 0;
+      while (Columna < Length(AAtributos)) and
+        (((Valor.IdAtributo <> '') and
+          not SameText(AAtributos[Columna].IdAtributo, Valor.IdAtributo)) or
+         ((Valor.IdAtributo = '') and
+          (AAtributos[Columna].OrdenAtributo <> Valor.Orden))) do
+        Inc(Columna);
+      if (Columna = Length(AAtributos)) or (Result[Columna] <> '') then
+        Exit(nil);
+      Result[Columna] := Valor.Valor;
+    end;
+  end;
+end;
+
+function AtributosSkuPorColumna(const AArticulo, ASku: string;
+  const ALookup: IArticulosAtributosLookup): TArray<string>;
+var
+  Valores: TArray<TArticuloAtributoValor>;
+begin
+  Result := nil;
+  if Assigned(ALookup) and (AArticulo <> '') and (ASku <> '') and
+     not SameText(AArticulo, ASku) then
+  begin
+    Valores := ALookup.ObtenerAtributosDeSku(ASku);
+    if Length(Valores) > 0 then
+      Result := ColocarAtributosSku(ALookup.ObtenerAtributos(AArticulo),
+        Valores);
+  end;
 end;
 
 procedure PonerTexto(ADataSet: TDataSet; const ACampo,
@@ -101,13 +159,19 @@ begin
     sSku := Trim(ACodigoSku);
     PonerTexto(ADataSet, ACampos.CodigoArt, sArticulo);
     PonerTexto(ADataSet, ACampos.CodigoUnidad, sSku);
-    aPartes := ValoresLegiblesLineaSku(sArticulo, sSku, ALookup);
-    iNumeroAtributos := Length(aPartes);
-    if iNumeroAtributos > 5 then
-      iNumeroAtributos := 5;
     aAtributos := nil;
     if Assigned(ALookup) and (sArticulo <> '') then
       aAtributos := ALookup.ObtenerAtributos(sArticulo);
+    aPartes := nil;
+    if Assigned(ALookup) and (Length(aAtributos) > 0) and (sSku <> '') and
+       not SameText(sArticulo, sSku) then
+      aPartes := ColocarAtributosSku(aAtributos,
+        ALookup.ObtenerAtributosDeSku(sSku));
+    if Length(aPartes) = 0 then
+      aPartes := ValoresLegiblesLineaSku(sArticulo, sSku, ALookup);
+    iNumeroAtributos := Length(aPartes);
+    if iNumeroAtributos > 5 then
+      iNumeroAtributos := 5;
     PonerEntero(ADataSet, ACampos.NumAtributos, iNumeroAtributos);
     for i := 1 to 5 do
     begin
@@ -124,7 +188,8 @@ begin
 end;
 
 procedure DesempaquetarAtributosLineasSku(
-  ADataSet: TDataSet; const ASufijo: string);
+  ADataSet: TDataSet; const ASufijo: string;
+  const ALookup: IArticulosAtributosLookup);
 var
   aPartes: TArray<string>;
   oMarcador: TBookmark;
@@ -146,15 +211,24 @@ begin
       while not ADataSet.Eof do
       begin
         sSku := ADataSet.FieldByName('CODIGO_UNIDAD_' + ASufijo).AsString;
-        aPartes := sSku.Split(['/']);
-        if Length(aPartes) > 1 then
+        aPartes := nil;
+        if Assigned(ALookup) then
+          aPartes := AtributosSkuPorColumna(
+            ADataSet.FieldByName('CODIGO_ART_' + ASufijo).AsString,
+            sSku, ALookup);
+        if Length(aPartes) = 0 then
+        begin
+          aPartes := sSku.Split(['/']);
+          aPartes := Copy(aPartes, 1, Length(aPartes) - 1);
+        end;
+        if Length(aPartes) > 0 then
         begin
           bCambia := ADataSet.FieldByName(sCampoNumero).AsInteger <>
-            Length(aPartes) - 1;
+            Length(aPartes);
           for i := 1 to 5 do
           begin
-            if i < Length(aPartes) then
-              sEsperado := aPartes[i]
+            if i <= Length(aPartes) then
+              sEsperado := aPartes[i - 1]
             else
               sEsperado := '';
             aValores[i] := sEsperado;
@@ -166,7 +240,7 @@ begin
           begin
             ADataSet.Edit;
             ADataSet.FieldByName(sCampoNumero).AsInteger :=
-              Length(aPartes) - 1;
+              Length(aPartes);
             for i := 1 to 5 do
               ADataSet.FieldByName(aCamposValor[i]).AsString := aValores[i];
             ADataSet.Post;

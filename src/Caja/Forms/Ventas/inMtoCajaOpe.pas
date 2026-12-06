@@ -298,6 +298,8 @@ type
     function ConsolidarSiExiste(const ASku: string;
       const ALote: string = ''): Boolean;
     procedure ConstruirColumnasDinamicas;
+    procedure MostrarAtributoVacio(Sender: TcxCustomGridTableItem;
+      ARecord: TcxCustomGridRecord; var AText: string);
     procedure PoblarAtributosLineasDeposito;
     procedure MostrarColumnasCuentaCliente(AActivar: Boolean);
     procedure ComprobarFocoRegistro(Sender: TcxCustomGridTableView;
@@ -1612,7 +1614,17 @@ begin
 end;
 
 destructor TEditorLineasCajaVcl.Destroy;
+var
+  Columna: TcxGridDBColumn;
+  I: Integer;
 begin
+  if Assigned(tvLineasOpe) then
+    for I := 1 to 5 do
+    begin
+      Columna := ObtenerColumnaPorTag(I);
+      if Assigned(Columna) then
+        Columna.OnGetDisplayText := nil;
+    end;
   FTecladoLinea.Procesador := nil;
   FTecladoLinea.Rejilla := nil;
   FreeAndNil(FSelectorAtributos);
@@ -3222,7 +3234,8 @@ begin
       Sku := DatosCaja.cdsLineas.FieldByName(
         'CODIGO_UNIDAD_FACLIN').AsString;
       ActualizarColumnasDinamicas(Articulo);
-      if SkuLineaCajaCompleto(Articulo, Sku, FNumAtributosActual) then
+      if SkuLineaCajaCompleto(Articulo, Sku, FNumAtributosActual,
+        FAtributosArticulos) then
         RellenarAtributosDesdeSku(Sku);
       GridRecalc(
         ConexionPrincipal, FRepositorioFacturas, nil,
@@ -3468,6 +3481,33 @@ begin
   end;
 end;
 
+procedure TEditorLineasCajaVcl.MostrarAtributoVacio(
+  Sender: TcxCustomGridTableItem; ARecord: TcxCustomGridRecord;
+  var AText: string);
+var
+  ColSku, ColNumero: TcxGridDBColumn;
+  Sku: string;
+begin
+  if (AText = '') and Assigned(ARecord) and ARecord.IsData and
+     (ARecord.RecordIndex >= 0) and
+     (ARecord.RecordIndex < tvLineasOpe.DataController.RecordCount) and
+     (DatosCaja.cdsLineas.State = dsBrowse) then
+  begin
+    ColSku := tvLineasOpe.GetColumnByFieldName('CODIGO_UNIDAD_FACLIN');
+    ColNumero := tvLineasOpe.GetColumnByFieldName(
+      'NUM_ATRIBUTOS_REQ_FACTURA_LINEA');
+    if Assigned(ColSku) and Assigned(ColNumero) and
+       (Sender.Tag <= StrToIntDef(VarToStr(ARecord.Values[ColNumero.Index]),
+         0)) then
+    begin
+      Sku := VarToStr(ARecord.Values[ColSku.Index]);
+      if (Sku <> '') and not SameText(Sku,
+        VarToStr(ARecord.Values[tvArticulo.Index])) then
+        AText := SCaptionAtributoVacio;
+    end;
+  end;
+end;
+
 procedure TEditorLineasCajaVcl.ConstruirColumnasDinamicas;
 var
   I: Integer;
@@ -3475,6 +3515,19 @@ var
   MaxAtributos: Integer;
   IndiceBase: Integer;
   Propiedades: TcxComboBoxProperties;
+  procedure AsegurarCampoOculto(const ACampo: string);
+  var
+    Oculta: TcxGridDBColumn;
+  begin
+    if not Assigned(tvLineasOpe.GetColumnByFieldName(ACampo)) then
+    begin
+      Oculta := tvLineasOpe.CreateColumn;
+      Oculta.DataBinding.FieldName := ACampo;
+      Oculta.Visible := False;
+      Oculta.VisibleForCustomization := False;
+      Oculta.Options.Editing := False;
+    end;
+  end;
 begin
   MaxAtributos := 5;
   IndiceBase := tvArticulo.Index;
@@ -3485,6 +3538,7 @@ begin
       Columna := tvLineasOpe.CreateColumn;
       Columna.Name := 'tvAtributoDyn' + IntToStr(I);
       Columna.Tag := I;
+      Columna.OnGetDisplayText := MostrarAtributoVacio;
       Columna.DataBinding.FieldName :=
         'ATTR' + IntToStr(I) + '_VALOR';
       Columna.Caption := '-';
@@ -3516,6 +3570,8 @@ begin
       FSelectorAtributos.ConfigurarBotonSwatch(Propiedades);
       Columna.Index := IndiceBase + I;
     end;
+    AsegurarCampoOculto('CODIGO_UNIDAD_FACLIN');
+    AsegurarCampoOculto('NUM_ATRIBUTOS_REQ_FACTURA_LINEA');
   finally
     tvLineasOpe.EndUpdate;
   end;
@@ -3659,7 +3715,8 @@ begin
      not FActualizandoDepositos and
      (ARecord <> Sender.Controller.FocusedRecord) then
   begin
-    Pendiente := PrimerAtributoPendienteLineaCaja(DatosCaja.cdsLineas);
+    Pendiente := PrimerAtributoPendienteLineaCaja(DatosCaja.cdsLineas,
+      FAtributosArticulos);
     if Pendiente > 0 then
     begin
       AAllow := False;
@@ -3778,9 +3835,7 @@ begin
         'CODIGO_UNIDAD_FACLIN').AsString;
       if sCodPadre <> '' then
         ActualizarColumnasDinamicas(sCodPadre);
-      if (Pos('/', sSku) > 0) and
-         (Trim(DatosCaja.cdsLineas.FieldByName(
-           'ATTR1_VALOR').AsString) = '') then
+      if Pos('/', sSku) > 0 then
         RellenarAtributosDesdeSku(sSku);
       if Trim(sSku) <> '' then
         ConsultarStock(sSku)

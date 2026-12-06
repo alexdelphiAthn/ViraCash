@@ -25,6 +25,7 @@ type
 
   TArticuloAtributoValor = record
     IdValor: Integer;
+    IdAtributo: string;
     Valor: string;
     Descripcion: string;
     Orden: Integer;

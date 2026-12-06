@@ -2480,7 +2480,7 @@ end;
 
 procedure TfrmMtoDevolucionesCompra.btnDesdeAlbaranClick(Sender: TObject);
 var
-  Cabecera, Lineas, Origen: TDataSet;
+  Cabecera, Origen: TDataSet;
   Empresa, Proveedor, Almacen, ErrorCarga: string;
   ConexionOrigen: TUniConnection;
   ServicioConexiones: IServicioConexiones;
@@ -2552,23 +2552,13 @@ begin
           SolicitarCantidadOrigenRecepcion(Origen.FieldByName('SKU').AsString,
             Origen.FieldByName('PENDIENTES').AsFloat, Cantidad) then
         begin
-          AsegurarCabeceraPersistidaParaLineas;
-          if Assigned(FPivote) and FPivote.Activo then
-            btnTallasHorizontalClick(Sender);
-          FModoEntradaSel := mcsSku;
-          ConstruirModoEntrada;
-          Lineas := dmmDevolucionesCompra.unqryDevolucionesCompraLineas;
-          Lineas.Append;
           try
-            try
-              CopiarOrigenRecepcionDevolucion(Origen, Lineas);
-              Lineas.FieldByName('CANTIDAD_DEVCLIN').AsFloat := Cantidad;
-              Lineas.Post;
-            except
-              if Lineas.State in dsEditModes then
-                Lineas.Cancel;
-              raise;
-            end;
+            dmmDevolucionesCompra.AgregarLineaDesdeAlbaran(Origen, Cantidad,
+              AsegurarCabeceraPersistidaParaLineas);
+            if Assigned(FPivote) and FPivote.Activo then
+              btnTallasHorizontalClick(Sender);
+            FModoEntradaSel := mcsSku;
+            ConstruirModoEntrada;
             pcDevolucion.ActivePage := tsLineasDevolucion;
           except
             on E: EValidacionBBDD do

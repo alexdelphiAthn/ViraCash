@@ -86,7 +86,7 @@ type
     FSerieRecepcionSinConfirmar: string;
     FEmpresaSerieAlta: string;
     FNumeroRecepcionSinConfirmar: string;
-    FPostEsAltaRecepcion: Boolean;
+    FPostEsAltaSinConfirmar: Boolean;
     FDescartandoAltaVacia: Boolean;
     // >0 mientras el modo de entrada expande/consolida lineas en bloque
     // (una linea por SKU): totales y movimientos se posponen a
@@ -193,6 +193,7 @@ type
 implementation
 
 uses
+  UniDataArticulosAtributosRepositorio,
   UniDataComprasSesionesVinculos,
   UniDataProveedoresTexto,
   UniDataReparacionesProteccion,
@@ -395,7 +396,8 @@ end;
 procedure TdmAlbaranesCompra.DataModuleCreate(Sender: TObject);
 begin
   inherited;
-  ConfigurarCabeceraDocumento('fza_albaranes_compra', 'SERIE_ALBC;NUMERO_ALBC');
+  ConfigurarCabeceraDocumento('fza_albaranes_compra',
+    'SERIE_ALBC;NUMERO_ALBC', True);
   ConfigurarDetalleDocumento(unqryAlbaranesCompraLineas,
     'fza_albaranes_compra_lineas',
     'SERIE_ALBC_ALBCLIN;NUMERO_ALBC_ALBCLIN;LINEA_ALBCLIN');
@@ -777,15 +779,16 @@ begin
       DataSet.FieldByName('ESTADO_ALBC').AsString := 'CERRADO';
     IniciarEscrituraRecepcion(DataSet);
   end;
-  FPostEsAltaRecepcion := DataSet.State = dsInsert;
+  FPostEsAltaSinConfirmar := (DataSet.State = dsInsert) and
+    not GrabaCabeceraEnTransaccionExterna;
 end;
 
 procedure TdmAlbaranesCompra.unqryTablaGAfterPost(DataSet: TDataSet);
 var
   EsAlta: Boolean;
 begin
-  EsAlta := FPostEsAltaRecepcion;
-  FPostEsAltaRecepcion := False;
+  EsAlta := FPostEsAltaSinConfirmar;
+  FPostEsAltaSinConfirmar := False;
   try
     inherited;
     if FEscrituraRecepcion <> nil then
@@ -795,7 +798,7 @@ begin
     ConfirmarEscrituraRecepcion(DataSet);
     // La cabecera de un alta manual puede persistirse al añadir una línea.
     // Solo esa alta puede quedar pendiente de confirmación en la ficha.
-    if EsAlta and not ConexionEscritura.InTransaction then
+    if EsAlta then
     begin
       FSerieRecepcionSinConfirmar := DataSet.FieldByName('SERIE_ALBC').AsString;
       FNumeroRecepcionSinConfirmar :=
@@ -1698,7 +1701,8 @@ begin
     // Evita recálculos fiscales y movimientos durante los Post descriptivos.
     FDesempaquetandoAtributos := True;
     try
-      DesempaquetarAtributosLineasSku(unqryAlbaranesCompraLineas, 'ALBCLIN');
+      DesempaquetarAtributosLineasSku(unqryAlbaranesCompraLineas, 'ALBCLIN',
+        TRepositorioArticulosAtributos.Create(unqryAlbaranesCompraLineas.Connection));
     finally
       FDesempaquetandoAtributos := False;
     end;

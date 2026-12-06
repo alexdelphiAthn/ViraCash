@@ -187,6 +187,46 @@
                 TabOrder = 30
                 OnClick = btnCerrarBorradorClick
               end
+              object lblFacturaRectificada: TcxLabel
+                Left = 588
+                Top = 12
+                Caption = 'Factura rectificada (Serie / N'#250'mero)'
+                TabOrder = 19
+                Transparent = True
+                Visible = False
+              end
+              object txtSerieFacturaRectificada: TcxDBTextEdit
+                Left = 588
+                Top = 32
+                DataBinding.DataField = 'SERIE_FACC_RECTIFICADA_FACC'
+                DataBinding.DataSource = dsTablaG
+                Properties.ReadOnly = True
+                TabOrder = 20
+                TabStop = False
+                Visible = False
+                Width = 94
+              end
+              object txtNumeroFacturaRectificada: TcxDBTextEdit
+                Left = 690
+                Top = 32
+                DataBinding.DataField = 'NUMERO_FACC_RECTIFICADA_FACC'
+                DataBinding.DataSource = dsTablaG
+                Properties.ReadOnly = True
+                TabOrder = 21
+                TabStop = False
+                Visible = False
+                Width = 84
+              end
+              object btnIrFacturaRectificada: TcxButton
+                Left = 782
+                Top = 30
+                Width = 138
+                Height = 26
+                Caption = 'Abrir factura origen'
+                TabOrder = 22
+                Visible = False
+                OnClick = btnIrFacturaRectificadaClick
+              end
               object lblCodigoEmpresa: TcxLabel
                 Left = 8
                 Top = 72

@@ -5,6 +5,8 @@ interface
 uses
   Uni, inLibInformeFacturaPersistenciaIntf;
 
+procedure AbrirCabeceraInformeFactura(AConsulta: TUniQuery;
+  const ASerie, ANumero: string);
 function CrearPreparadorInformeFacturaUniDAC(
   AConsultaFactura: TUniQuery;
   AConsultaLineas: TUniQuery): IPreparadorInformeFactura;
@@ -130,6 +132,18 @@ begin
     'FROM vi_facturas_print f ' + SQL_JOIN_CLIENTE_IMPRESION;
 end;
 
+procedure AbrirCabeceraInformeFactura(AConsulta: TUniQuery;
+  const ASerie, ANumero: string);
+begin
+  AConsulta.Close;
+  AConsulta.Params.Clear;
+  AConsulta.SQL.Text := SQLCabeceraFactura +
+    'WHERE NUMERO_FAC = :numfac AND SERIE_FAC = :serie';
+  AConsulta.Params.ParamByName('numfac').Value := ANumero;
+  AConsulta.Params.ParamByName('serie').Value := ASerie;
+  AConsulta.Open;
+end;
+
 function SQLJoinOperacionCaja: string;
 begin
   Result :=
@@ -165,14 +179,8 @@ procedure TPreparadorInformeFacturaUniDAC.PrepararActual(
 var
   EsTicket: Boolean;
 begin
-  FConsultaFactura.Close;
-  FConsultaFactura.Params.Clear;
-  FConsultaFactura.SQL.Text :=
-    SQLCabeceraFactura +
-    'WHERE NUMERO_FAC = :numfac AND SERIE_FAC = :serie';
-  FConsultaFactura.Params.ParamByName('numfac').Value := ACriterios.Numero;
-  FConsultaFactura.Params.ParamByName('serie').Value := ACriterios.Serie;
-  FConsultaFactura.Open;
+  AbrirCabeceraInformeFactura(FConsultaFactura, ACriterios.Serie,
+    ACriterios.Numero);
   EsTicket := ACriterios.EsFormatoTicket or
     (FConsultaFactura.FieldByName('ES_TICKET_FACTURA').AsString = 'S');
   FConsultaLineas.Close;

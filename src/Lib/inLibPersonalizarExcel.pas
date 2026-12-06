@@ -43,11 +43,19 @@ type
 function FuenteExcel(const AHoja: string; ADatos: TDataSet;
   const AColumnas: TColumnasInformeTabular;
   ASoloActual: Boolean = False): TFuenteExcelPersonalizado;
+function FuenteExcelDesdeDatos(const AHoja: string; ADatos: TDataSet;
+  const APreferidas: TColumnasInformeTabular = nil;
+  ASoloActual: Boolean = False): TFuenteExcelPersonalizado;
 function ClaveCampoExcel(const AHoja, ACampo: string): string;
 function LeerPersonalizacionExcel(const AUsuario, AInforme: string):
   TPersonalizacionExcel;
-procedure GuardarPersonalizacionExcel(const AUsuario, AInforme: string;
-  const AConfig: TPersonalizacionExcel);
+procedure EliminarPersonalizacionExcelLocal(const AUsuario, AInforme: string);
+function ExistePersonalizacionExcelLocal(const AUsuario, AInforme: string):
+  Boolean;
+function SerializarPersonalizacionExcel(
+  const AConfig: TPersonalizacionExcel): string;
+function DeserializarPersonalizacionExcel(const AJson: string):
+  TPersonalizacionExcel;
 procedure CopiarLibro(AOrigen, ADestino: TdxSpreadSheet);
 procedure GenerarExcelPersonalizado(ADestino: TdxSpreadSheet;
   AOriginal: TStream; const AFuentes: TFuentesExcelPersonalizado;
@@ -58,7 +66,7 @@ procedure EjecutarMacroExcel(ADestino: TdxSpreadSheet; const ACodigo: string);
 implementation
 
 uses
-  Winapi.Windows, System.JSON, System.NetEncoding, System.Variants,
+  System.JSON, System.NetEncoding, System.Variants,
   System.Hash, System.IOUtils, System.Rtti, System.TypInfo,
   atScript, atPascal, Vcl.ScripterInit, dxSpreadSheetCore, dxHashUtils,
   inLibHojaCalculoIntf, inLibHojaCalculoDevEx, inLibInformeTabularExcel;
@@ -135,6 +143,75 @@ begin
         Result.Columnas := Result.Columnas + [oColumna];
 end;
 
+function ColumnaDesdeCampo(ACampo: TField): TColumnaInformeTabular;
+begin
+  Result := ColumnaInforme(ACampo.FieldName, ACampo.DisplayLabel, 1);
+  case ACampo.DataType of
+    ftSmallint, ftInteger, ftWord, ftAutoInc, ftLargeint, ftLongWord,
+    ftShortint, ftByte:
+      begin
+        Result.Numerica := True;
+        Result.Formato := '%g';
+      end;
+    Data.DB.ftSingle, ftFloat, Data.DB.ftExtended, ftCurrency, ftBCD, ftFMTBcd:
+      begin
+        Result.Numerica := True;
+        Result.Formato := '%n';
+      end;
+    ftDate: Result.FormatoExcel := 'dd/mm/yyyy';
+    ftTime: Result.FormatoExcel := 'hh:mm:ss';
+    ftDateTime, ftTimeStamp: Result.FormatoExcel := 'dd/mm/yyyy hh:mm:ss';
+    ftBoolean: Result.FormatoExcel := 'General';
+  end;
+end;
+
+function FuenteExcelDesdeDatos(const AHoja: string; ADatos: TDataSet;
+  const APreferidas: TColumnasInformeTabular;
+  ASoloActual: Boolean): TFuenteExcelPersonalizado;
+const
+  TiposExportables = [ftString, ftWideString, ftFixedChar, ftFixedWideChar,
+    ftMemo, ftWideMemo, ftSmallint, ftInteger, ftWord, ftAutoInc, ftLargeint,
+    ftLongWord, ftShortint, ftByte, Data.DB.ftSingle, ftFloat,
+    Data.DB.ftExtended, ftCurrency, ftBCD, ftFMTBcd, ftBoolean, ftDate, ftTime,
+    ftDateTime, ftTimeStamp, ftGuid];
+var
+  oCampo: TField;
+  oPreferida, oColumna: TColumnaInformeTabular;
+  oIncluidos: TStringList;
+begin
+  Result := FuenteExcel(AHoja, ADatos, nil, ASoloActual);
+  if Assigned(ADatos) and ADatos.Active then
+  begin
+    oIncluidos := TStringList.Create;
+    try
+      oIncluidos.Sorted := True;
+      for oPreferida in APreferidas do
+      begin
+        oCampo := ADatos.FindField(oPreferida.Campo);
+        if Assigned(oCampo) and (oCampo.DataType in TiposExportables) and
+           (oIncluidos.IndexOf(oCampo.FieldName) < 0) then
+        begin
+          oColumna := ColumnaDesdeCampo(oCampo);
+          oColumna.Titulo := oPreferida.Titulo;
+          oColumna.Peso := oPreferida.Peso;
+          if oPreferida.Formato <> '' then
+            oColumna.Formato := oPreferida.Formato;
+          if oPreferida.FormatoExcel <> '' then
+            oColumna.FormatoExcel := oPreferida.FormatoExcel;
+          Result.Columnas := Result.Columnas + [oColumna];
+          oIncluidos.Add(oCampo.FieldName);
+        end;
+      end;
+      for oCampo in ADatos.Fields do
+        if (oCampo.DataType in TiposExportables) and
+           (oIncluidos.IndexOf(oCampo.FieldName) < 0) then
+          Result.Columnas := Result.Columnas + [ColumnaDesdeCampo(oCampo)];
+    finally
+      oIncluidos.Free;
+    end;
+  end;
+end;
+
 function ClaveCampoExcel(const AHoja, ACampo: string): string;
 begin
   Result := AHoja + '.' + ACampo;
@@ -154,46 +231,58 @@ end;
 function LeerPersonalizacionExcel(const AUsuario, AInforme: string):
   TPersonalizacionExcel;
 var
-  sRuta, sPlantilla: string;
-  oDocumento: TJSONValue;
+  sRuta: string;
+begin
+  Result := Default(TPersonalizacionExcel);
+  sRuta := RutaPersonalizacion(AUsuario, AInforme);
+  if TFile.Exists(sRuta) then
+    Result := DeserializarPersonalizacionExcel(
+      TFile.ReadAllText(sRuta, TEncoding.UTF8));
+end;
+
+function ExistePersonalizacionExcelLocal(const AUsuario, AInforme: string):
+  Boolean;
+begin
+  Result := TFile.Exists(RutaPersonalizacion(AUsuario, AInforme));
+end;
+
+procedure EliminarPersonalizacionExcelLocal(const AUsuario, AInforme: string);
+begin
+  TFile.Delete(RutaPersonalizacion(AUsuario, AInforme));
+end;
+
+function DeserializarPersonalizacionExcel(const AJson: string):
+  TPersonalizacionExcel;
+var
   oRaiz: TJSONObject;
   oCampos: TJSONArray;
   oCampo: TJSONValue;
 begin
   Result := Default(TPersonalizacionExcel);
-  sRuta := RutaPersonalizacion(AUsuario, AInforme);
-  if TFile.Exists(sRuta) then
-  begin
-    oDocumento := TJSONObject.ParseJSONValue(
-      TFile.ReadAllText(sRuta, TEncoding.UTF8), False, True);
-    try
-      oRaiz := oDocumento as TJSONObject;
-      oCampos := oRaiz.GetValue<TJSONArray>('campos');
-      for oCampo in oCampos do
-        Result.Campos := Result.Campos + [oCampo.Value];
-      Result.NombrePlantilla := oRaiz.GetValue<string>('nombre');
-      Result.ConservarOriginal :=
-        oRaiz.GetValue<Boolean>('conservarOriginal', False);
-      sPlantilla := oRaiz.GetValue<string>('plantilla');
-      Result.Plantilla := TNetEncoding.Base64.DecodeStringToBytes(sPlantilla);
-      Result.AlGenerar := oRaiz.GetValue<string>('alGenerar');
-      Result.Macro := oRaiz.GetValue<string>('macro');
-    finally
-      oDocumento.Free;
-    end;
+  oRaiz := TJSONObject.ParseJSONValue(AJson, False, True) as TJSONObject;
+  try
+    oCampos := oRaiz.GetValue<TJSONArray>('campos');
+    for oCampo in oCampos do
+      Result.Campos := Result.Campos + [oCampo.Value];
+    Result.NombrePlantilla := oRaiz.GetValue<string>('nombre');
+    Result.ConservarOriginal :=
+      oRaiz.GetValue<Boolean>('conservarOriginal', False);
+    Result.Plantilla := TNetEncoding.Base64.DecodeStringToBytes(
+      oRaiz.GetValue<string>('plantilla'));
+    Result.AlGenerar := oRaiz.GetValue<string>('alGenerar');
+    Result.Macro := oRaiz.GetValue<string>('macro');
+  finally
+    oRaiz.Free;
   end;
 end;
 
-procedure GuardarPersonalizacionExcel(const AUsuario, AInforme: string;
-  const AConfig: TPersonalizacionExcel);
+function SerializarPersonalizacionExcel(
+  const AConfig: TPersonalizacionExcel): string;
 var
-  sRuta, sTemporal, sCampo: string;
+  sCampo: string;
   oRaiz: TJSONObject;
   oCampos: TJSONArray;
 begin
-  sRuta := RutaPersonalizacion(AUsuario, AInforme);
-  ForceDirectories(ExtractFileDir(sRuta));
-  sTemporal := sRuta + TGUID.NewGuid.ToString + '.tmp';
   oRaiz := TJSONObject.Create;
   try
     oCampos := TJSONArray.Create;
@@ -207,13 +296,8 @@ begin
       TNetEncoding.Base64.EncodeBytesToString(AConfig.Plantilla));
     oRaiz.AddPair('alGenerar', AConfig.AlGenerar);
     oRaiz.AddPair('macro', AConfig.Macro);
-    TFile.WriteAllText(sTemporal, oRaiz.ToJSON, TEncoding.UTF8);
-    if not MoveFileEx(PChar(sTemporal), PChar(sRuta),
-      MOVEFILE_REPLACE_EXISTING or MOVEFILE_WRITE_THROUGH) then
-      RaiseLastOSError;
+    Result := oRaiz.ToJSON;
   finally
-    if TFile.Exists(sTemporal) then
-      TFile.Delete(sTemporal);
     oRaiz.Free;
   end;
 end;

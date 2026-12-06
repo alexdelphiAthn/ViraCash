@@ -70,6 +70,7 @@ function SeleccionarValorAtributoInventario(
 implementation
 
 uses
+  inLibLineaSku,
   System.SysUtils,
   System.Types,
   System.Generics.Collections,
@@ -158,20 +159,20 @@ procedure RellenarAtributosDesdeSkuInventario(
   const ALookup: IArticulosAtributosLookup;
   ALineas: TDataSet; const ACodigoSku: string);
 var
-  Valores: TArray<TArticuloAtributoValor>;
-  Valor: TArticuloAtributoValor;
+  Valores: TArray<string>;
+  Columna: Integer;
 begin
   if Assigned(ALookup) and (ACodigoSku <> '') and (ALineas <> nil) and
      (ALineas.State in [dsEdit, dsInsert]) then
   begin
-    // Los valores se mapean por ORDEN_VISUAL_ATRIBUTO (= ORDEN_VA).
-    Valores := ALookup.ObtenerAtributosDeSku(ACodigoSku);
-    for Valor in Valores do
+    Valores := ValoresLegiblesLineaSku(
+      ALineas.FieldByName(CAMPO_ARTICULO_LINEA).AsString, ACodigoSku, ALookup);
+    if Length(Valores) > 0 then
     begin
-      if (Valor.Orden >= 1) and
-         (Valor.Orden <= MAX_ATRIBUTOS_INVENTARIO) then
-        ALineas.FieldByName(
-          CampoValorAtributo(Valor.Orden)).AsString := Valor.Valor;
+      SetLength(Valores, MAX_ATRIBUTOS_INVENTARIO);
+      for Columna := 1 to MAX_ATRIBUTOS_INVENTARIO do
+        ALineas.FieldByName(CampoValorAtributo(Columna)).AsString :=
+          Valores[Columna - 1];
     end;
   end;
 end;

@@ -41,6 +41,7 @@ type
     procedure FormCreate(Sender: TObject);
   private
     FDescripcionSeleccionada: Boolean;
+    FConservarIndicePermiso: Boolean;
     procedure SeleccionarDescripcion;
   protected
     procedure DoShow; override;
@@ -48,6 +49,8 @@ type
   public
     { Public declarations }
     sFicha:string;
+    property ConservarIndicePermiso: Boolean read FConservarIndicePermiso
+      write FConservarIndicePermiso;
   end;
 
 function CrearSolicitudPermisoLayoutMto: ISolicitudPermisoLayout;
@@ -109,7 +112,8 @@ begin
   inherited;
   // El desplegable muestra «Todos» traducido; quien llama lee
   // cbbPermisos.Text y debe recibir el valor almacenado (oAll).
-  if SameText(Trim(cbbPermisos.Text), SPermisoFormatoTodos) then
+  if not FConservarIndicePermiso and
+    SameText(Trim(cbbPermisos.Text), SPermisoFormatoTodos) then
     cbbPermisos.Text := oAll;
   sFicha := 'S';
 //  PostMessage(Handle, WM_CLOSE, 0, 0);

@@ -330,6 +330,7 @@ public
 implementation
 
 uses
+  UniDataArticulosAtributosRepositorio,
   UniDataPropiedadesLineasDocumento,
   inLibTicketLotes,
   inLibLineaSku,
@@ -1635,7 +1636,8 @@ begin
     if bReadOnlyLineas then
       unqryLinFac.ReadOnly := False;
     try
-      DesempaquetarAtributosLineasSku(unqryLinFac, 'FACLIN');
+      DesempaquetarAtributosLineasSku(unqryLinFac, 'FACLIN',
+        TRepositorioArticulosAtributos.Create(unqryLinFac.Connection));
     finally
       unqryLinFac.ReadOnly := bReadOnlyLineas;
       FDesempaquetandoAtributos := False;

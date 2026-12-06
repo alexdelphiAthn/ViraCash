@@ -202,7 +202,7 @@ begin
         Linea := FLineas.LeerLineaActual;
         if Linea.Articulo <> '' then
         begin
-          Partes := TModeloTallas.PartesDeSku(Linea.Articulo, Linea.Sku);
+          Partes := FModelo.ValoresDeSku(Linea.Articulo, Linea.Sku);
           // Silencioso: sin paleta durante la conversion masiva.
           Atributos := FModelo.CalcularAtributosLinea(Linea.Articulo,
                                                       Partes, True);

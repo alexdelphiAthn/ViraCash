@@ -48,6 +48,7 @@ function CrearDependenciasOperacionCajaVclUniDAC(
 implementation
 
 uses
+  UniDataArticulosAtributosRepositorio,
   UniDataFormatoDocumentoRepositorio,
   System.SysUtils,
   inLibCajaOpeComposicion,
@@ -126,7 +127,9 @@ begin
     PersistenciaFacturas.Pdf,
     CrearRepositorioVentasWsColaUniDAC(AConexion),
     ARegistroLog, CrearFormatoDocumentoLecturas(AConexion),
-    ADatosCaja.MascaraCantidadSku);
+    ADatosCaja.MascaraCantidadSku,
+    TRepositorioArticulosAtributos.Create(AConexion, CatalogoSql,
+      AIncidenciasSql));
 end;
 
 end.

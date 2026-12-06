@@ -248,6 +248,9 @@ resourcestring
   SAvisoCerrarCompraSinEfectos =
     'Este documento se cerrará sin vencimientos. Después de cerrarlo, ' +
     'pulsa Generar efectos en la pestaña Efectos para registrarlos.';
+  SAvisoCerrarCompraSinRecibos =
+    'Este documento se cerrará sin vencimientos. Después de cerrarlo, ' +
+    'pulsa «%s» en la pestaña «%s» para registrarlos.';
   SPreguntaCerrarFacturaCompra =
     '¿Cerrar la factura? Quedará como definitiva para pagos y libros.';
   SPreguntaReabrirFacturaCompra =
@@ -260,6 +263,12 @@ resourcestring
   // FZ-ISSUE-751: la cabecera de un documento cerrado es de solo lectura.
   SErrorFacturaCompraCerradaModificada =
     'El documento está cerrado. Pulse «Reabrir» para modificarlo.';
+  SErrorFacturaCompraDuplicadoTransaccion =
+    'No se pudo comprobar el duplicado dentro del guardado de la factura.';
+  SErrorFacturaCompraEmisorNoExiste =
+    'El emisor %s de la factura ya no existe.';
+  SAvisoFacturaCompraYaRegistrada =
+    'La referencia %s ya está registrada en la factura %s/%s.';
   // FZ-ISSUE-168: factura del proveedor ya registrada.
   SPreguntaFacturaCompraDocExternoRepetido =
     'La factura %s del proveedor %s ya está registrada como %s/%s ' +
@@ -1026,7 +1035,11 @@ resourcestring
   STituloBuscarEmpresaFacturarAlbaranes = 'Buscar empresa';
   STituloBuscarProveedorFacturarAlbaranes = 'Buscar proveedor';
   SAlbaranCompraFacturado = '%s/%s: facturado en %s/%s.';
-  SAlbaranCompraOmitido = '%s/%s: no procesado por el servidor.';
+  SAlbaranCompraOmitido = '%s/%s: omitido.';
+  SAlbaranCompraOmitidoEnBorrador =
+    '%s/%s: omitido, ya está en el borrador %s/%s.';
+  SAlbaranCompraOmitidoEnFactura =
+    '%s/%s: omitido, ya está en la factura %s/%s.';
   SAlbaranCompraFallido = '%s/%s: error: %s';
   SAlbaranCompraPendiente =
     '%s/%s: pendiente; lote detenido tras el error.';

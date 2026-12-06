@@ -8105,6 +8105,12 @@ begin
   ARegistrar('inLibMsgCompras.SAlbaranCompraOmitido',
     'src/Lib/inLibMsgCompras.pas',
     @inLibMsgCompras.SAlbaranCompraOmitido);
+  ARegistrar('inLibMsgCompras.SAlbaranCompraOmitidoEnBorrador',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SAlbaranCompraOmitidoEnBorrador);
+  ARegistrar('inLibMsgCompras.SAlbaranCompraOmitidoEnFactura',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SAlbaranCompraOmitidoEnFactura);
   ARegistrar('inLibMsgCompras.SAlbaranCompraFallido',
     'src/Lib/inLibMsgCompras.pas',
     @inLibMsgCompras.SAlbaranCompraFallido);
@@ -9669,6 +9675,8 @@ begin
     'src/Lib/inLibMsgArticulos.pas',
     @inLibMsgArticulos.
       SErrorProveedorPrincipalArticulo);
+  ARegistrar('inLibMsgArticulos.SCaptionAtributoVacio',
+    'src/Lib/inLibMsgArticulos.pas', @inLibMsgArticulos.SCaptionAtributoVacio);
   ARegistrar(
     'inLibMsgArticulos.SErrorNombreArticuloVacio',
     'src/Lib/inLibMsgArticulos.pas',
@@ -14938,6 +14946,15 @@ begin
     'src/Lib/inLibMsgCompras.pas',
     @inLibMsgCompras.
       SErrorCerrarFacturaCompraSinLineas);
+  ARegistrar('inLibMsgCompras.SErrorFacturaCompraDuplicadoTransaccion',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SErrorFacturaCompraDuplicadoTransaccion);
+  ARegistrar('inLibMsgCompras.SErrorFacturaCompraEmisorNoExiste',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SErrorFacturaCompraEmisorNoExiste);
+  ARegistrar('inLibMsgCompras.SAvisoFacturaCompraYaRegistrada',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SAvisoFacturaCompraYaRegistrada);
   ARegistrar(
     'inLibMsgCompras.' +
     'SPreguntaFacturaCompraDocExternoRepetido',
@@ -34855,6 +34872,8 @@ begin
     'SAvisoCerrarCompraSinEfectos',
     'src/Lib/inLibMsgCompras.pas',
     @inLibMsgCompras.SAvisoCerrarCompraSinEfectos);
+  ARegistrar('inLibMsgCompras.SAvisoCerrarCompraSinRecibos',
+    'src/Lib/inLibMsgCompras.pas', @inLibMsgCompras.SAvisoCerrarCompraSinRecibos);
   ARegistrar(
     'inLibMsgCompras.' +
     'SPreguntaCerrarFacturaCompra',

@@ -88,6 +88,8 @@ type
     FCds: TDataSet;
     FCampos: TCamposGridArt;
     FColArticulo: TcxGridDBColumn;
+    FColUnidad: TcxGridDBColumn;
+    FAtributosSkuConsulta: TDictionary<string, TArray<string>>;
     FColNumeroAtributos: TcxGridDBColumn;
     FColAtributo: array[1..5] of TcxGridDBColumn;
     // Nombre del atributo de cada columna; el Caption va traducido.
@@ -182,6 +184,10 @@ type
     procedure CrearColumnaArticulo;
     procedure CrearColumnaNumeroAtributos;
     procedure CrearColumnaUnidadOculta;
+    function ConsultaAtributosSku: Boolean;
+    function AtributosSkuConsulta(ARegistro: Integer): TArray<string>;
+    procedure MostrarAtributoSku(Sender: TcxCustomGridTableItem;
+      ARecord: TcxCustomGridRecord; var AText: string);
     procedure CrearColumnasAtributo;
     function EscalarAncho(AAncho: Integer): Integer;
     procedure AjustarAnchoColumnaAtributo(AColumna: TcxGridDBColumn;
@@ -250,6 +256,7 @@ type
     // Tras elegir un atributo, si quedan atributos sin rellenar enfoca el
     // siguiente y abre su selector (no deja pasar a la siguiente fila con el
     // SKU a medias). Devuelve True si quedaba alguno pendiente.
+    function AtributoPendiente(AOrden: Integer): Boolean;
     function AvanzarSiguienteAtributo: Boolean;
     // True si la linea actual aun tiene color/talla por elegir (NUM_ATRIBUTOS
     // > 0 y algun ATTRn_VALOR vacio).
@@ -332,6 +339,7 @@ type
 implementation
 
 uses
+  Datasnap.DBClient,
   cxGeometry, dxDPIAwareUtils,
   inLibMensajesVcl,
   inLibMsgArticulos,
@@ -472,6 +480,7 @@ begin
   FView := AView;
   FCds := ACds;
   FCampos := ACampos;
+  FAtributosSkuConsulta := TDictionary<string, TArray<string>>.Create;
   FValidador := AValidador;
   if not Assigned(FValidador) then
     raise Exception.Create(SErrorValidadorArticulosNoInyectado);
@@ -517,6 +526,7 @@ destructor TGridArticulosLineas.Destroy;
 begin
   Desmontar;
   FreeAndNil(FGlifoSwatch);
+  FreeAndNil(FAtributosSkuConsulta);
   FreeAndNil(FTimerVisibilidad);
   FreeAndNil(FTimerAvanceArticulo);
   FreeAndNil(FTimerEnterAsTab);
@@ -678,7 +688,7 @@ begin
   if FUsarCombosAtributos and (Orden >= 1) and (Orden <= 5) and
      Assigned(FCds) and FCds.Active and not FCds.IsEmpty and
      (Trim(FCds.FieldByName(FCampos.CodigoArt).AsString) <> '') and
-     (Trim(FCds.FieldByName(FCampos.AttrValor[Orden]).AsString) = '') then
+     AtributoPendiente(Orden) then
   begin
     FOrdenPopupPend := Orden;
     FTimerPopup.Enabled := False;
@@ -886,6 +896,7 @@ begin
     if Assigned(FColAtributo[iAtributo]) then
     begin
       FColAtributo[iAtributo].OnCustomDrawCell := nil;
+      FColAtributo[iAtributo].OnGetDisplayText := nil;
       if FColAtributo[iAtributo].Properties is
          TcxButtonEditProperties then
         TcxButtonEditProperties(
@@ -921,6 +932,7 @@ begin
   RestaurarEventosDataSet;
   FreeAndNil(FBusqueda);
   FColArticulo := nil;
+  FColUnidad := nil;
   FColNumeroAtributos := nil;
   for iAtributo := Low(FColAtributo) to High(FColAtributo) do
     FColAtributo[iAtributo] := nil;
@@ -934,8 +946,15 @@ end;
 procedure TGridArticulosLineas.RefrescarVisibilidadAtributos(
   AMinimoAtributos: Integer);
 var
-  i: Integer;
+  i, NumeroAtributos: Integer;
 begin
+  if ConsultaAtributosSku then
+    for i := 0 to FView.DataController.RecordCount - 1 do
+    begin
+      NumeroAtributos := Length(AtributosSkuConsulta(i));
+      if NumeroAtributos > AMinimoAtributos then
+        AMinimoAtributos := NumeroAtributos;
+    end;
   SincronizarVisibilidadAtributosGrid(
     FView,
     FColNumeroAtributos,
@@ -1466,8 +1485,7 @@ begin
     iOrden := 1;
     while (iOrden <= iTotal) and (iOrden <= 5) and not Result do
     begin
-      Result := Trim(FCds.FieldByName(
-        FCampos.AttrValor[iOrden]).AsString) = '';
+      Result := AtributoPendiente(iOrden);
       Inc(iOrden);
     end;
     if not Result and (iTotal <= 0) then
@@ -1655,8 +1673,7 @@ begin
     iTotal := FCds.FieldByName(FCampos.NumAtributos).AsInteger;
   while (iOrden <= iTotal) and not bPendiente do
   begin
-    bPendiente := Trim(FCds.FieldByName(
-      FCampos.AttrValor[iOrden]).AsString) = '';
+    bPendiente := AtributoPendiente(iOrden);
     Inc(iOrden);
   end;
   if bPendiente then
@@ -1693,10 +1710,65 @@ begin
   begin
     oColumna := FView.CreateColumn;
     oColumna.Name := 'colUnidadDyn';
+    FColUnidad := oColumna;
     oColumna.DataBinding.FieldName := FCampos.CodigoUnidad;
     oColumna.Visible := False;
     oColumna.VisibleForCustomization := False;
     oColumna.Options.Editing := False;
+  end;
+end;
+
+function TGridArticulosLineas.ConsultaAtributosSku: Boolean;
+begin
+  Result := Assigned(FAtributosSkuConsulta) and Assigned(FView) and
+    Assigned(FColArticulo) and Assigned(FColUnidad) and
+    (not FView.OptionsData.Editing) and not (FCds is TClientDataSet);
+end;
+
+function TGridArticulosLineas.AtributosSkuConsulta(
+  ARegistro: Integer): TArray<string>;
+var
+  Sku, Articulo: string;
+begin
+  Sku := Trim(VarToStr(FView.DataController.Values[ARegistro,
+    FColUnidad.Index]));
+  if not FAtributosSkuConsulta.TryGetValue(Sku, Result) then
+  begin
+    Articulo := Trim(VarToStr(FView.DataController.Values[ARegistro,
+      FColArticulo.Index]));
+    Result := AtributosSkuPorColumna(Articulo, Sku, FLookup);
+    FAtributosSkuConsulta.Add(Sku, Result);
+  end;
+end;
+
+procedure TGridArticulosLineas.MostrarAtributoSku(
+  Sender: TcxCustomGridTableItem; ARecord: TcxCustomGridRecord;
+  var AText: string);
+var
+  Valores: TArray<string>;
+  Columna, NumeroAtributos: Integer;
+begin
+  if Assigned(ARecord) and ARecord.IsData and (ARecord.RecordIndex >= 0) and
+     (ARecord.RecordIndex < FView.DataController.RecordCount) and
+     Assigned(FColArticulo) and Assigned(FColUnidad) then
+  begin
+    Columna := Sender.Tag - 1;
+    if ConsultaAtributosSku then
+    begin
+      Valores := AtributosSkuConsulta(ARecord.RecordIndex);
+      if (Columna >= 0) and (Columna < Length(Valores)) then
+        AText := Valores[Columna];
+    end;
+    NumeroAtributos := Length(Valores);
+    if (NumeroAtributos = 0) and Assigned(FColNumeroAtributos) then
+      NumeroAtributos := StrToIntDef(
+        VarToStr(ARecord.Values[FColNumeroAtributos.Index]), 0);
+    if (AText = '') and (FCds.State = dsBrowse) and
+       (Sender.Tag <= NumeroAtributos) and
+       (VarToStr(ARecord.Values[FColUnidad.Index]) <> '') and
+       not SameText(VarToStr(ARecord.Values[FColUnidad.Index]),
+                    VarToStr(ARecord.Values[FColArticulo.Index])) then
+      AText := SCaptionAtributoVacio;
   end;
 end;
 
@@ -1757,6 +1829,7 @@ begin
     end;
     // Pinta el cuadradito de color en la celda (como caja/inventario).
     Col.OnCustomDrawCell := AtributoCustomDrawCell;
+    Col.OnGetDisplayText := MostrarAtributoSku;
     FColAtributo[i] := Col;
   end;
 end;
@@ -1872,7 +1945,8 @@ begin
             FGlifoSwatch.MostrarBoton(
               Col.Properties,
               EsAtributoConPaleta(FConn, Atribs[i - 1].NombreAtributo));
-          Col.Options.Editing := True;
+          Col.Options.Editing := not FUsarCombosAtributos or
+            (Length(FOpcionesAtributo[i]) > 0);
           if CdsEditando then
             FCds.FieldByName(FCampos.AttrNombre[i]).AsString :=
               Atribs[i - 1].NombreAtributo;
@@ -1923,7 +1997,7 @@ begin
           if Length(FOpcionesAtributo[i]) = 1 then
             FCds.FieldByName(FCampos.AttrValor[i]).AsString :=
               FOpcionesAtributo[i][0]
-          else
+          else if Length(FOpcionesAtributo[i]) > 1 then
             bTodos := False;
         end
         else
@@ -1932,7 +2006,7 @@ begin
           if Length(Avs) = 1 then
             FCds.FieldByName(FCampos.AttrValor[i]).AsString :=
               Avs[0].Valor
-          else
+          else if Length(Avs) > 1 then
             bTodos := False;
         end;
       end;
@@ -1940,10 +2014,13 @@ begin
     if bTodos then
     begin
       sSku := GenerarSku;
-      FCds.FieldByName(FCampos.CodigoUnidad).AsString := sSku;
-      if Assigned(FOnResuelto) then
-        FOnResuelto(ACodArt, sSku,
-          FCds.FieldByName(FCampos.Descripcion).AsString, True);
+      if Length(AtributosSkuPorColumna(ACodArt, sSku, FLookup)) > 0 then
+      begin
+        FCds.FieldByName(FCampos.CodigoUnidad).AsString := sSku;
+        if Assigned(FOnResuelto) then
+          FOnResuelto(ACodArt, sSku,
+            FCds.FieldByName(FCampos.Descripcion).AsString, True);
+      end;
     end;
   end;
 end;
@@ -2100,7 +2177,8 @@ begin
   // Completo cuando el SKU lleva tantos '/' como atributos requeridos.
   n := FCds.FieldByName(FCampos.NumAtributos).AsInteger;
   bCompleto := (n > 0) and
-    (Length(sSku) - Length(StringReplace(sSku, '/', '', [rfReplaceAll])) >= n);
+    ((Length(sSku) - Length(StringReplace(sSku, '/', '', [rfReplaceAll])) >= n)
+     or (Length(AtributosSkuPorColumna(sCodArt, sSku, FLookup)) > 0));
   if Assigned(FOnResuelto) then
     FOnResuelto(sCodArt, sSku, sDesc, bCompleto);
 end;
@@ -2307,6 +2385,17 @@ begin
   end;
 end;
 
+function TGridArticulosLineas.AtributoPendiente(AOrden: Integer): Boolean;
+begin
+  Result := (AOrden >= 1) and (AOrden <= 5) and
+    (Trim(FCds.FieldByName(FCampos.AttrValor[AOrden]).AsString) = '');
+  if Result then
+  begin
+    CargarOpcionesCombo(AOrden, FCds.FieldByName(FCampos.CodigoArt).AsString);
+    Result := Length(FOpcionesAtributo[AOrden]) > 0;
+  end;
+end;
+
 function TGridArticulosLineas.AvanzarSiguienteAtributo: Boolean;
 var
   i, n: Integer;
@@ -2318,7 +2407,7 @@ begin
     n := FCds.FieldByName(FCampos.NumAtributos).AsInteger;
     for i := 1 to n do
     begin
-      if Trim(FCds.FieldByName(FCampos.AttrValor[i]).AsString) = '' then
+      if AtributoPendiente(i) then
       begin
         Col := ColumnaPorTag(i);
         if Col <> nil then

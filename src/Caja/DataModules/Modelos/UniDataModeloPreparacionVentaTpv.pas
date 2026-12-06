@@ -18,13 +18,14 @@ interface
 
 uses
   System.SysUtils, Data.DB, Datasnap.DBClient,
-  inLibTpvMvcIntf;
+  inLibTpvMvcIntf, inLibArticulosAtributosIntf;
 
 type
   TModeloPreparacionVentaTpv = class(TInterfacedObject,
     IModeloPreparacionVentaTpv)
   private
     FLineas: TDataSet;
+    FAtributos: IArticulosAtributosLookup;
     FApartadas: TClientDataSet;
     FValidarStock: TProc;
     FValidarLotes: TProc;
@@ -36,7 +37,8 @@ type
     constructor Create(ALineas: TDataSet;
       const AValidarStock, AValidarLotes: TProc;
       const AReintentarStock: TFunc<string, Boolean> = nil;
-      const AAntesDeRestaurar: TProc = nil);
+      const AAntesDeRestaurar: TProc = nil;
+      const AAtributos: IArticulosAtributosLookup = nil);
     destructor Destroy; override;
     function LocalizarAtributoPendiente: Integer;
     function ApartarDepositos: Boolean;
@@ -52,12 +54,14 @@ uses
 constructor TModeloPreparacionVentaTpv.Create(ALineas: TDataSet;
   const AValidarStock, AValidarLotes: TProc;
   const AReintentarStock: TFunc<string, Boolean>;
-  const AAntesDeRestaurar: TProc);
+  const AAntesDeRestaurar: TProc;
+  const AAtributos: IArticulosAtributosLookup);
 begin
   inherited Create;
   if ALineas = nil then
     raise EArgumentNilException.Create('ALineas');
   FLineas := ALineas;
+  FAtributos := AAtributos;
   FValidarStock := AValidarStock;
   FValidarLotes := AValidarLotes;
   FReintentarStock := AReintentarStock;
@@ -73,7 +77,7 @@ end;
 
 function TModeloPreparacionVentaTpv.LocalizarAtributoPendiente: Integer;
 begin
-  Result := LocalizarLineaConAtributosPendientesCaja(FLineas);
+  Result := LocalizarLineaConAtributosPendientesCaja(FLineas, FAtributos);
 end;
 
 function TModeloPreparacionVentaTpv.ApartarDepositos: Boolean;

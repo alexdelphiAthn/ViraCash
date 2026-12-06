@@ -458,8 +458,18 @@ begin
           else
           begin
             Inc(nSkip);
-            Detalle.Add(Format(SAlbaranCompraOmitido,
-              [ASeries[i], ANumeros[i]]));
+            if (Resultado.SerieFactura = '') or
+               (Resultado.NumeroFactura = '') then
+              Detalle.Add(Format(SAlbaranCompraOmitido,
+                [ASeries[i], ANumeros[i]]))
+            else if Resultado.EsBorrador then
+              Detalle.Add(Format(SAlbaranCompraOmitidoEnBorrador,
+                [ASeries[i], ANumeros[i],
+                 Resultado.SerieFactura, Resultado.NumeroFactura]))
+            else
+              Detalle.Add(Format(SAlbaranCompraOmitidoEnFactura,
+                [ASeries[i], ANumeros[i],
+                 Resultado.SerieFactura, Resultado.NumeroFactura]));
           end;
         except
           on E: Exception do

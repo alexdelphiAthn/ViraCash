@@ -155,7 +155,7 @@ const
     'ORDER BY ORDEN_MOSTRAR_FA, p.NOMBRE_PROP_PROP';
   SQL_ATRIBUTOS_SKU =
     'SELECT av.ID_AV, av.AV, av.DESCRIPCION_AV, av.ORDEN_AV, ' +
-    'av.ESACTIVO_AV, va.ORDEN_VA FROM fza_atributos_sku sa ' +
+    'av.ESACTIVO_AV, va.ORDEN_VA, av.ID_VA_AV FROM fza_atributos_sku sa ' +
     'JOIN fza_atributos_valores av ON av.ID_AV = sa.ID_AV_SA ' +
     'LEFT JOIN fza_articulos_skus sk ' +
     'ON sk.CODIGO_UNIDAD_SKU = sa.CODIGO_UNIDAD_SKU_SA ' +
@@ -517,6 +517,8 @@ begin
       V.IdValor     := q.FieldByName('ID_AV').AsInteger;
       V.Valor       := q.FieldByName('AV').AsString;
       V.Descripcion := q.FieldByName('DESCRIPCION_AV').AsString;
+      if Assigned(q.FindField('ID_VA_AV')) then
+        V.IdAtributo := q.FieldByName('ID_VA_AV').AsString;
       V.Orden       := q.FieldByName('ORDEN_VA').AsInteger;
       V.EsActivo    := q.FieldByName('ESACTIVO_AV').AsString = 'S';
       Lst.Add(V);

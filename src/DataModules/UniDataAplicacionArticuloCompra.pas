@@ -39,7 +39,8 @@ implementation
 
 uses
   System.SysUtils, inLibComprasImpuestos, inLibMsgCompras,
-  UniDataImpuestosRepositorio, UniDataArticulosValidadorRepositorio;
+  UniDataImpuestosRepositorio, UniDataArticulosValidadorRepositorio,
+  UniDataArticulosAtributosRepositorio, inLibColumnasSkuIntf, inLibLineaSku;
 
 // FZ-ISSUE-939: el histórico del SKU (fza_articulos_skus_costes) no guarda
 // el proveedor. Solo vale para el proveedor del documento si el artículo no
@@ -543,7 +544,7 @@ begin
   Result := Assigned(FLineas) and FLineas.Active;
   if Result then
   begin
-    if FLineas.IsEmpty then
+    if FLineas.IsEmpty and not (FLineas.State in dsEditModes) then
       FLineas.Append;
     if not (FLineas.State in dsEditModes) then
       FLineas.Edit;
@@ -569,10 +570,30 @@ end;
 procedure TPuertoLineaArticuloCompraUniDAC.AplicarLinea(
   const AConfiguracion: TConfiguracionCamposArticuloCompra;
   const ALinea: TLineaArticuloCompra);
+var
+  Campos: TCamposColumnasSku;
+  I: Integer;
 begin
-  PonerString(AConfiguracion.CampoCodigoArticulo,
-              ALinea.CodigoArticulo);
-  PonerString(AConfiguracion.CampoCodigoSku, ALinea.CodigoSku);
+  if ALinea.CodigoSku <> '' then
+  begin
+    Campos.CodigoArt := AConfiguracion.CampoCodigoArticulo;
+    Campos.CodigoUnidad := AConfiguracion.CampoCodigoSku;
+    Campos.NumAtributos := 'NUM_ATRIBUTOS_' + AConfiguracion.SufijoLinea;
+    for I := 1 to 5 do
+    begin
+      Campos.AttrValor[I] := Format('ATTR%d_VALOR_%s',
+        [I, AConfiguracion.SufijoLinea]);
+      Campos.AttrNombre[I] := Format('ATTR%d_NOMBRE_%s',
+        [I, AConfiguracion.SufijoLinea]);
+    end;
+    SincronizarCamposLineaSku(FLineas, Campos, ALinea.CodigoArticulo,
+      ALinea.CodigoSku, TRepositorioArticulosAtributos.Create(FConexion));
+  end
+  else
+  begin
+    PonerString(AConfiguracion.CampoCodigoArticulo, ALinea.CodigoArticulo);
+    PonerString(AConfiguracion.CampoCodigoSku, ALinea.CodigoSku);
+  end;
   PonerString(AConfiguracion.CampoReferenciaProveedor,
               ALinea.ReferenciaProveedor);
   PonerString(AConfiguracion.CampoCodigoFamilia,

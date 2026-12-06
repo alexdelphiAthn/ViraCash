@@ -33,10 +33,11 @@ uses
   JvComponentBase, JvEnterTab, cxClasses, cxLocalization, dxShellDialogs,
   dxSpreadSheetFormulaBar, dxSpreadSheetFunctionsStatistical,
   dxSpreadSheetFunctionsMath, System.Actions, Vcl.ActnList,
-  inLibPreviewExcel, inLibPersonalizarExcel;
+  inLibPreviewExcel, inLibPersonalizarExcel, inLibImpresionPersistenciaIntf,
+  inMtoModalGenImpEle;
 
 type
-  TfrmMtoPreviewExcel = class(TfrmBase)
+  TfrmMtoPreviewExcel = class(TfrmBase, IEliminadorFormatoImpresion)
     dxSpreadSheet1: TdxSpreadSheet;
     Panel1: TPanel;
     btnGuardar: TcxButton;
@@ -56,16 +57,30 @@ type
     procedure EjecutarMacroClick(Sender: TObject);
   private
     FInformeExcel: string;
-    FUsuarioExcel: string;
+    FContextoFormatos: TContextoFormatosImpresion;
+    FRepositorioFormatos: IRepositorioFormatosImpresion;
+    FFormatosExcel: TFormatosImpresion;
+    FFormatoActual: TFormatoImpresion;
     FFuentesExcel: TFuentesExcelPersonalizado;
     FOriginalExcel: TMemoryStream;
     FPersonalizacionExcel: TPersonalizacionExcel;
-    procedure AplicarPersonalizacion(const AConfig: TPersonalizacionExcel);
+    function AplicarPersonalizacion(const AConfig: TPersonalizacionExcel):
+      Boolean;
+    function ContextoDelAmbito(const AAmbito: string):
+      TContextoFormatosImpresion;
+    function PuedeModificarFormato(const AAmbito: string): Boolean;
+    procedure CargarFormatos;
+    procedure ActualizarSelector(ASelector: TfrmMtoModalGenImpEle);
+    function SeleccionarFormato: Boolean;
+    function UsarFormato(const AFormato: TFormatoImpresion): Boolean;
+    procedure EliminarFormatoImpresion(const ANombre: string;
+      ASelector: TObject);
     procedure MaximizarVentana;
     procedure WmMaximizarPreviewExcel(var Msg: TMessage);
       message WM_USER + 120;
   public
     destructor Destroy; override;
+    function ShowModal: Integer; override;
     procedure HabilitarPersonalizacion(const AInforme: string;
       const AFuentes: TFuentesExcelPersonalizado);
   end;
@@ -76,7 +91,8 @@ implementation
 
 uses
   inLibFormatoExcel, inLibMsgComun, inMtoPersonalizarExcel,
-  inLibIdiomaConsultoria, inLibMensajesVcl;
+  inLibIdiomaConsultoria, inLibMensajesVcl, inLibGlobalVar, System.Hash,
+  cxDropDownEdit, inMtoModalGenImpSave, UniDataImpresionRepositorio;
 
 type
   TSesionPreviewExcelMto = class(TSesionPreviewExcel)
@@ -209,29 +225,201 @@ end;
 procedure TfrmMtoPreviewExcel.HabilitarPersonalizacion(const AInforme: string;
   const AFuentes: TFuentesExcelPersonalizado);
 begin
-  if Assigned(ContextoSesion) then
-    FUsuarioExcel := IdentidadSesion.Usuario;
-  if (AInforme <> '') and (FUsuarioExcel <> '') then
+  if Assigned(ContextoSesion) and Assigned(ConexionPrincipal) and
+    (AInforme <> '') and (IdentidadSesion.Usuario <> '') then
   begin
     FInformeExcel := AInforme;
+    FContextoFormatos.Informe := 'FormatoExcel/' +
+      THashSHA2.GetHashString(AInforme);
+    FContextoFormatos.Usuario := IdentidadSesion.Usuario;
+    FContextoFormatos.Grupo := IdentidadSesion.Grupo;
+    FContextoFormatos.Todos := oAll;
+    FRepositorioFormatos :=
+      CrearServiciosPersistenciaImpresionUniDAC(ConexionPrincipal).Formatos;
     FFuentesExcel := Copy(AFuentes);
     FreeAndNil(FOriginalExcel);
     FOriginalExcel := TMemoryStream.Create;
-    try
-      dxSpreadSheet1.SaveToStream(FOriginalExcel);
-      btnPersonalizar.Visible := True;
-      FPersonalizacionExcel := LeerPersonalizacionExcel(
-        FUsuarioExcel, FInformeExcel);
-      if FPersonalizacionExcel.Activa then
-        GenerarExcelPersonalizado(dxSpreadSheet1, FOriginalExcel,
-          FFuentesExcel, FPersonalizacionExcel);
-      btnEjecutarMacro.Visible := Trim(FPersonalizacionExcel.Macro) <> '';
-    except
-      on E: Exception do
-        ShowMessage_fza(TextoConsultoria(
-          'No se pudo aplicar la personalización de Excel.') + sLineBreak +
-          E.Message);
+    dxSpreadSheet1.SaveToStream(FOriginalExcel);
+    btnPersonalizar.Visible := True;
+  end;
+end;
+
+function TfrmMtoPreviewExcel.ContextoDelAmbito(const AAmbito: string):
+  TContextoFormatosImpresion;
+begin
+  Result := FContextoFormatos;
+  Result.Usuario := AAmbito;
+  Result.Grupo := AAmbito;
+  Result.Todos := AAmbito;
+end;
+
+function TfrmMtoPreviewExcel.PuedeModificarFormato(
+  const AAmbito: string): Boolean;
+begin
+  Result := (AAmbito = '') or
+    (AAmbito = FContextoFormatos.Usuario) or
+    ((AAmbito <> oAll) and (AAmbito = FContextoFormatos.Grupo)) or
+    ((AAmbito = oAll) and (IdentidadSesion.GrupoRaiz = 'S'));
+end;
+
+procedure TfrmMtoPreviewExcel.CargarFormatos;
+var
+  oLocal: TFormatoImpresion;
+begin
+  FFormatosExcel := FRepositorioFormatos.Listar(FContextoFormatos);
+  if ExistePersonalizacionExcelLocal(FContextoFormatos.Usuario,
+    FInformeExcel) then
+  begin
+    oLocal := Default(TFormatoImpresion);
+    oLocal.Descripcion := TextoConsultoria('Personalización local');
+    FFormatosExcel := [oLocal] + FFormatosExcel;
+  end;
+end;
+
+procedure TfrmMtoPreviewExcel.ActualizarSelector(
+  ASelector: TfrmMtoModalGenImpEle);
+var
+  sAmbito: string;
+  i, iSeleccion: Integer;
+begin
+  iSeleccion := -1;
+  ASelector.lstFormatos.Items.BeginUpdate;
+  try
+    ASelector.lstFormatos.Clear;
+    for i := 0 to High(FFormatosExcel) do
+    begin
+      sAmbito := FFormatosExcel[i].Propietario;
+      if sAmbito <> '' then
+      begin
+        if sAmbito = oAll then
+          sAmbito := SPermisoFormatoTodos
+        else if sAmbito = FContextoFormatos.Usuario then
+          sAmbito := TextoConsultoria('Usuario') + ' · ' + sAmbito
+        else
+          sAmbito := TextoConsultoria('Grupo') + ' · ' + sAmbito;
+        sAmbito := ' (' + sAmbito + ')';
+      end;
+      ASelector.lstFormatos.Items.Add(FFormatosExcel[i].Descripcion + sAmbito);
+      if (FFormatoActual.Descripcion = FFormatosExcel[i].Descripcion) and
+        (FFormatoActual.Propietario = FFormatosExcel[i].Propietario) then
+        iSeleccion := i;
     end;
+  finally
+    ASelector.lstFormatos.Items.EndUpdate;
+  end;
+  if (iSeleccion < 0) and (Length(FFormatosExcel) > 0) then
+    iSeleccion := 0;
+  ASelector.lstFormatos.ItemIndex := iSeleccion;
+  ASelector.btnSelectFormato.Enabled := iSeleccion >= 0;
+  ASelector.btnDeleteFormato.Enabled := iSeleccion >= 0;
+end;
+
+function TfrmMtoPreviewExcel.ShowModal: Integer;
+begin
+  if not Assigned(FRepositorioFormatos) or SeleccionarFormato then
+    Result := inherited ShowModal
+  else
+    Result := mrCancel;
+end;
+
+function TfrmMtoPreviewExcel.SeleccionarFormato: Boolean;
+var
+  oSelector: TfrmMtoModalGenImpEle;
+begin
+  CargarFormatos;
+  Result := Length(FFormatosExcel) = 0;
+  if not Result then
+  begin
+    oSelector := TfrmMtoModalGenImpEle.Create(Self, Self);
+    try
+      oSelector.PopupParent := PopupParent;
+      oSelector.Caption := TextoConsultoria('Formatos de Excel');
+      oSelector.chkPredeterminado.Visible := False;
+      ActualizarSelector(oSelector);
+      if oSelector.ShowModal = mrOk then
+      begin
+        if oSelector.sFicha = 'O' then
+          Result := UsarFormato(Default(TFormatoImpresion))
+        else if (oSelector.sFicha = 'S') and
+          (oSelector.lstFormatos.ItemIndex >= 0) then
+          Result := UsarFormato(FFormatosExcel[oSelector.lstFormatos.ItemIndex]);
+      end;
+    finally
+      oSelector.Free;
+    end;
+  end;
+end;
+
+function TfrmMtoPreviewExcel.UsarFormato(const AFormato: TFormatoImpresion):
+  Boolean;
+var
+  oConfig: TPersonalizacionExcel;
+  oDatos: TStringStream;
+begin
+  Result := False;
+  try
+    oConfig := Default(TPersonalizacionExcel);
+    if AFormato.Propietario <> '' then
+    begin
+      oDatos := TStringStream.Create('', TEncoding.UTF8);
+      try
+        if not FRepositorioFormatos.Leer(
+          ContextoDelAmbito(AFormato.Propietario), AFormato.Descripcion,
+          oDatos) then
+          raise EInvalidOperation.Create(TextoConsultoria(
+            'El formato de Excel ya no está disponible.'));
+        oConfig := DeserializarPersonalizacionExcel(oDatos.DataString);
+      finally
+        oDatos.Free;
+      end;
+    end
+    else if AFormato.Descripcion <> '' then
+      oConfig := LeerPersonalizacionExcel(FContextoFormatos.Usuario,
+        FInformeExcel);
+
+    if oConfig.Activa then
+      GenerarExcelPersonalizado(dxSpreadSheet1, FOriginalExcel,
+        FFuentesExcel, oConfig)
+    else
+    begin
+      FOriginalExcel.Position := 0;
+      dxSpreadSheet1.LoadFromStream(FOriginalExcel);
+    end;
+    FFormatoActual := AFormato;
+    FPersonalizacionExcel := oConfig;
+    btnEjecutarMacro.Visible := Trim(oConfig.Macro) <> '';
+    Result := True;
+  except
+    on E: Exception do
+      ShowMessage_fza(TextoConsultoria(
+        'No se pudo aplicar la personalización de Excel.') + sLineBreak +
+        E.Message);
+  end;
+end;
+
+procedure TfrmMtoPreviewExcel.EliminarFormatoImpresion(const ANombre: string;
+  ASelector: TObject);
+var
+  oSelector: TfrmMtoModalGenImpEle;
+  oFormato: TFormatoImpresion;
+begin
+  oSelector := ASelector as TfrmMtoModalGenImpEle;
+  oFormato := FFormatosExcel[oSelector.lstFormatos.ItemIndex];
+  if not PuedeModificarFormato(oFormato.Propietario) then
+    ShowMessageFmt_fza(SErrorPrivilegiosBorrarFormato, [oFormato.Propietario])
+  else if MessageDlg_fza(SPreguntaBorrarFormato, mtCustom,
+    [mbYes, mbNo], 0) = mrYes then
+  begin
+    if oFormato.Propietario = '' then
+      EliminarPersonalizacionExcelLocal(FContextoFormatos.Usuario, FInformeExcel)
+    else
+      FRepositorioFormatos.EliminarEnAmbito(FContextoFormatos.Informe,
+        oFormato.Descripcion, oFormato.Propietario);
+    if (oFormato.Descripcion = FFormatoActual.Descripcion) and
+      (oFormato.Propietario = FFormatoActual.Propietario) then
+      UsarFormato(Default(TFormatoImpresion));
+    CargarFormatos;
+    ActualizarSelector(oSelector);
   end;
 end;
 
@@ -241,17 +429,89 @@ begin
     FFuentesExcel, FPersonalizacionExcel, AplicarPersonalizacion);
 end;
 
-procedure TfrmMtoPreviewExcel.AplicarPersonalizacion(
-  const AConfig: TPersonalizacionExcel);
+function TfrmMtoPreviewExcel.AplicarPersonalizacion(
+  const AConfig: TPersonalizacionExcel): Boolean;
+var
+  oDialogo: TfrmModalGenImpSave;
+  oSolicitud: TSolicitudGuardarFormato;
+  oAmbitos: TArray<string>;
+  oDatos: TStringStream;
+  iAmbito: Integer;
 begin
-  GenerarExcelPersonalizado(dxSpreadSheet1, FOriginalExcel, FFuentesExcel,
-    AConfig,
-    procedure
+  Result := False;
+  oSolicitud := Default(TSolicitudGuardarFormato);
+  oSolicitud.Contexto := FContextoFormatos;
+  oDialogo := TfrmModalGenImpSave.Create(Self);
+  try
+    oDialogo.Caption := TextoConsultoria('Guardar formato de Excel');
+    oDialogo.edtNombreOrigen.Text := FInformeExcel;
+    if FFormatoActual.Propietario <> '' then
+      oDialogo.edtDescripcion.Text := FFormatoActual.Descripcion;
+    oDialogo.edtDescripcion.Properties.MaxLength := 200;
+    oDialogo.cbbPermisos.Properties.DropDownListStyle := lsFixedList;
+    oDialogo.cbbPermisos.Properties.Items.Clear;
+    oDialogo.cbbPermisos.Properties.Items.Add(TextoConsultoria('Usuario'));
+    oAmbitos := [FContextoFormatos.Usuario];
+    if (FContextoFormatos.Grupo <> '') and (FContextoFormatos.Grupo <> oAll) and
+      (FContextoFormatos.Grupo <> FContextoFormatos.Usuario) then
     begin
-      GuardarPersonalizacionExcel(FUsuarioExcel, FInformeExcel, AConfig);
-    end);
-  FPersonalizacionExcel := AConfig;
-  btnEjecutarMacro.Visible := Trim(AConfig.Macro) <> '';
+      oDialogo.cbbPermisos.Properties.Items.Add(TextoConsultoria('Grupo'));
+      oAmbitos := oAmbitos + [FContextoFormatos.Grupo];
+    end;
+    if IdentidadSesion.GrupoRaiz = 'S' then
+    begin
+      oDialogo.cbbPermisos.Properties.Items.Add(SPermisoFormatoTodos);
+      oAmbitos := oAmbitos + [oAll];
+    end;
+    oDialogo.cbbPermisos.ItemIndex := 0;
+    for iAmbito := 0 to High(oAmbitos) do
+      if oAmbitos[iAmbito] = FFormatoActual.Propietario then
+        oDialogo.cbbPermisos.ItemIndex := iAmbito;
+    oDialogo.ConservarIndicePermiso := True;
+    oDialogo.ShowModal;
+    if oDialogo.sFicha = 'S' then
+    begin
+      oSolicitud.Descripcion := Trim(oDialogo.edtDescripcion.Text);
+      oSolicitud.UsuarioGrupo := oAmbitos[oDialogo.cbbPermisos.ItemIndex];
+    end;
+  finally
+    oDialogo.Free;
+  end;
+
+  if oSolicitud.UsuarioGrupo <> '' then
+  begin
+    if (oSolicitud.Descripcion = '') or
+      SameText(oSolicitud.Descripcion, 'Original') or
+      SameText(oSolicitud.Descripcion, TextoConsultoria('Original')) then
+      raise EArgumentException.Create(TextoConsultoria(
+        'Escribe un nombre para el formato distinto de Original.'));
+    oSolicitud.Subclave := THashSHA2.GetHashString(
+      UpperCase(oSolicitud.Descripcion));
+    oSolicitud.Insertar := not FRepositorioFormatos.Existe(
+      ContextoDelAmbito(oSolicitud.UsuarioGrupo), oSolicitud.Descripcion);
+    if oSolicitud.Insertar or
+      (MessageDlg_fza(SPreguntaReemplazarInforme, mtCustom,
+        [mbYes, mbNo], 0) = mrYes) then
+    begin
+      oDatos := TStringStream.Create(
+        SerializarPersonalizacionExcel(AConfig), TEncoding.UTF8);
+      try
+        GenerarExcelPersonalizado(dxSpreadSheet1, FOriginalExcel,
+          FFuentesExcel, AConfig,
+          procedure
+          begin
+            FRepositorioFormatos.Guardar(oSolicitud, oDatos);
+          end);
+      finally
+        oDatos.Free;
+      end;
+      FFormatoActual.Descripcion := oSolicitud.Descripcion;
+      FFormatoActual.Propietario := oSolicitud.UsuarioGrupo;
+      FPersonalizacionExcel := AConfig;
+      btnEjecutarMacro.Visible := Trim(AConfig.Macro) <> '';
+      Result := True;
+    end;
+  end;
 end;
 
 procedure TfrmMtoPreviewExcel.EjecutarMacroClick(Sender: TObject);

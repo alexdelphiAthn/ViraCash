@@ -113,6 +113,10 @@ type
     procedure CancelarLineaVaciaDiferida;
     procedure AsignarNumeroLineaFacturaCompra(DataSet: TDataSet);
     function ObtenerSkusFacturaCsv(const ASerie, ANumero: string): string;
+    procedure BloquearEmisorParaComprobarDuplicado(const AEmisor: TField);
+    function BuscarDuplicadoEnConexion(AConexion: TUniConnection;
+      const ACampoEmisor, AProveedor, ADocumento, ASerie, ANumero: string;
+      out AExistente: TFacturaCompraRepetida): Boolean;
     procedure ComprobarDocumentoExternoRepetido(DataSet: TDataSet);
     procedure LineasDataChangeTotal(Sender: TObject; Field: TField);
     procedure GrabarTotalesCabeceraTrasLinea;
@@ -215,6 +219,7 @@ type
 implementation
 
 uses
+  UniDataArticulosAtributosRepositorio,
   UniDataProveedoresTexto,
   UniDataReposicionAutomatica, UniDataCodigosBarrasLote,
   inLibLineaSku,
@@ -233,7 +238,7 @@ uses
   inLibComprasDirectas, UniDataComprasDirectasFiscal, inLibErroresBBDD,
   inLibRedondeo, inLibVerifactu, inLibTrazabilidad,
   UniDataFacturasCompraMovimientos, UniDataPedidosCompraPendientes,
-  UniDataInformeDocumento;
+  UniDataInformeDocumento, inLibConexionesIntf;
 
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
@@ -257,7 +262,8 @@ end;
 procedure TdmFacturasCompra.DataModuleCreate(Sender: TObject);
 begin
   inherited;
-  ConfigurarCabeceraDocumento('fza_facturas_compra', 'SERIE_FACC;NUMERO_FACC');
+  ConfigurarCabeceraDocumento('fza_facturas_compra',
+    'SERIE_FACC;NUMERO_FACC', True, True);
   ConfigurarDetalleDocumento(unqryFacturasCompraLineas,
     'fza_facturas_compra_lineas',
     'SERIE_FACC_FACCLIN;NUMERO_FACC_FACCLIN;LINEA_FACCLIN');
@@ -807,6 +813,8 @@ begin
   inherited;
   if DataSet.State = dsInsert then
   begin
+    if DataSet.FieldByName('TIPO_FACC').IsNull then
+      DataSet.FieldByName('TIPO_FACC').AsString := 'NORMAL';
     DataSet.FieldByName('ESREPOSICION_AUTO_FACC').AsString := 'N';
     if EmpresaReposicionActiva(ConexionEscritura,
         DataSet.FieldByName('CODIGO_EMP_FACC').AsString) then
@@ -934,6 +942,16 @@ const
 function TdmFacturasCompra.BuscarFacturaCompraRepetida(
   const AProveedor, ADocumento, ASerieExcluida, ANumeroExcluido: string;
   out AExistente: TFacturaCompraRepetida): Boolean;
+begin
+  Result := BuscarDuplicadoEnConexion(ConexionEscritura,
+    CampoEmisorCompra(unqryTablaG), AProveedor, ADocumento,
+    ASerieExcluida, ANumeroExcluido, AExistente);
+end;
+
+function TdmFacturasCompra.BuscarDuplicadoEnConexion(
+  AConexion: TUniConnection;
+  const ACampoEmisor, AProveedor, ADocumento, ASerie, ANumero: string;
+  out AExistente: TFacturaCompraRepetida): Boolean;
 var
   qChk: TUniQuery;
 begin
@@ -943,7 +961,7 @@ begin
     Exit;
   qChk := TUniQuery.Create(nil);
   try
-    qChk.Connection := ConexionEscritura;
+    qChk.Connection := AConexion;
     // Sin distinguir mayúsculas, espacios ni separadores (- / . _):
     // «FV-2026 / 77» = «fv2026/77».
     // Documento: DOC_EXTERNO_FACC o, vacío, REF_PROVEEDOR_FACC. El filtro
@@ -951,7 +969,7 @@ begin
     qChk.SQL.Text :=
       'SELECT SERIE_FACC, NUMERO_FACC, FECHA_FACC ' +
       '  FROM fza_facturas_compra ' +
-      ' WHERE ' + CampoEmisorCompra(unqryTablaG) + ' = :prv ' +
+      ' WHERE ' + ACampoEmisor + ' = :prv ' +
       '   AND ' + SQL_NORMALIZAR_DOCUMENTO_INI +
       '       COALESCE(NULLIF(TRIM(DOC_EXTERNO_FACC), ''''), ' +
       '                REF_PROVEEDOR_FACC)' + SQL_NORMALIZAR_DOCUMENTO_FIN +
@@ -962,8 +980,8 @@ begin
       ' LIMIT 1';
     qChk.ParamByName('prv').AsString := AProveedor;
     qChk.ParamByName('doc').AsString := ADocumento;
-    qChk.ParamByName('serie').AsString := ASerieExcluida;
-    qChk.ParamByName('numero').AsString := ANumeroExcluido;
+    qChk.ParamByName('serie').AsString := ASerie;
+    qChk.ParamByName('numero').AsString := ANumero;
     qChk.Open;
     Result := not qChk.IsEmpty;
     if Result then
@@ -977,10 +995,8 @@ begin
   end;
 end;
 
-// FZ-ISSUE-168: solo cuando la factura es nueva o cambian el proveedor o el
-// documento, para no preguntar en cada grabación posterior. El documento del
-// proveedor es DOC_EXTERNO_FACC o, si está vacío, REF_PROVEEDOR_FACC (lo que
-// se teclea en «Ref. proveedor»); mismo criterio que UniDataDocsProveedorSql.
+// El documento del emisor es DOC_EXTERNO_FACC o, si está vacío,
+// REF_PROVEEDOR_FACC (lo que se teclea en «Ref. proveedor»).
 function DocumentoProveedorFactura(ADoc, ARef: TField): string;
 begin
   Result := '';
@@ -999,32 +1015,77 @@ begin
     Result := Trim(VarToStr(ARef.OldValue));
 end;
 
+procedure TdmFacturasCompra.BloquearEmisorParaComprobarDuplicado(
+  const AEmisor: TField);
+var
+  Consulta: TUniQuery;
+begin
+  if not ConexionEscritura.InTransaction then
+    raise EValidacionBBDD.Create(SErrorFacturaCompraDuplicadoTransaccion);
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := ConexionEscritura;
+    // La fila del emisor serializa las referencias hasta COMMIT o ROLLBACK.
+    if SameText(AEmisor.FieldName, 'CODIGO_CLI_FACC') then
+      Consulta.SQL.Text := 'SELECT CODIGO_CLI_CLI FROM fza_clientes ' +
+        'WHERE CODIGO_CLI_CLI = :CODIGO FOR UPDATE'
+    else
+      Consulta.SQL.Text := 'SELECT CODIGO_PRV_PRV FROM fza_proveedores ' +
+        'WHERE CODIGO_PRV_PRV = :CODIGO FOR UPDATE';
+    Consulta.ParamByName('CODIGO').AsString := AEmisor.AsString;
+    Consulta.Open;
+    if Consulta.IsEmpty then
+      raise EValidacionBBDD.CreateFmt(SErrorFacturaCompraEmisorNoExiste,
+        [AEmisor.AsString]);
+  finally
+    Consulta.Free;
+  end;
+end;
+
 procedure TdmFacturasCompra.ComprobarDocumentoExternoRepetido(
   DataSet: TDataSet);
 var
-  fPrv, fDoc, fRef: TField;
-  sDocumento: string;
+  fPrv, fDoc, fRef, fEstado: TField;
+  sDocumento, sSerie, sNumero: string;
   oExistente: TFacturaCompraRepetida;
   eDecision: TDecisionFacturaCompraRepetida;
+  ConexionLectura: TUniConnection;
+  Duplicado, CierraBorrador: Boolean;
 begin
-  if not Assigned(OnFacturaRepetida) then
-    Exit;
   fPrv := DataSet.FindField(CampoEmisorCompra(DataSet));
   fDoc := DataSet.FindField('DOC_EXTERNO_FACC');
   fRef := DataSet.FindField('REF_PROVEEDOR_FACC');
   sDocumento := DocumentoProveedorFactura(fDoc, fRef);
-  if (fPrv = nil) or (sDocumento = '') then
+  if (fPrv = nil) or (Trim(fPrv.AsString) = '') or
+     (Trim(fPrv.AsString) = '0') or (sDocumento = '') then
     Exit;
-  if (DataSet.State = dsEdit) and
+  fEstado := DataSet.FieldByName('ESTADO_FACC');
+  CierraBorrador := (DataSet.State = dsEdit) and
+    SameText(Trim(VarToStr(fEstado.OldValue)), 'ABIERTA') and
+    SameText(Trim(fEstado.AsString), 'CERRADA');
+  if (DataSet.State = dsEdit) and not CierraBorrador and
      (VarToStr(fPrv.OldValue) = fPrv.AsString) and
      (DocumentoProveedorAnterior(fDoc, fRef) = sDocumento) then
     Exit;
-  if not BuscarFacturaCompraRepetida(fPrv.AsString, sDocumento,
-    DataSet.FieldByName('SERIE_FACC').AsString,
-    DataSet.FieldByName('NUMERO_FACC').AsString, oExistente) then
+
+  BloquearEmisorParaComprobarDuplicado(fPrv);
+  sSerie := DataSet.FieldByName('SERIE_FACC').AsString;
+  sNumero := DataSet.FieldByName('NUMERO_FACC').AsString;
+  // La consulta de escritura puede tener un snapshot anterior al bloqueo.
+  // Una conexión nueva ve la confirmación del puesto que tenía el emisor
+  // y evita pedir bloqueos sobre sus facturas.
+  ConexionLectura := CrearConexionTrabajo(nil, uctMantenimiento);
+  try
+    Duplicado := BuscarDuplicadoEnConexion(ConexionLectura, fPrv.FieldName,
+      fPrv.AsString, sDocumento, sSerie, sNumero, oExistente);
+  finally
+    ConexionLectura.Free;
+  end;
+  if not Duplicado then
     Exit;
-  // Un Post posterior sin cambio de proveedor/documento ya se excluye
-  // arriba. Un Grabar cancelado o fallido debe preguntar de nuevo.
+  if not Assigned(OnFacturaRepetida) then
+    raise EValidacionBBDD.CreateFmt(SAvisoFacturaCompraYaRegistrada,
+      [sDocumento, oExistente.Serie, oExistente.Numero]);
   eDecision := OnFacturaRepetida(sDocumento, fPrv.AsString, oExistente);
   case eDecision of
     dfrAbrirExistente:
@@ -1866,7 +1927,8 @@ begin
     // Evita recálculos fiscales y movimientos durante los Post descriptivos.
     FDesempaquetandoAtributos := True;
     try
-      DesempaquetarAtributosLineasSku(unqryFacturasCompraLineas, 'FACCLIN');
+      DesempaquetarAtributosLineasSku(unqryFacturasCompraLineas, 'FACCLIN',
+        TRepositorioArticulosAtributos.Create(unqryFacturasCompraLineas.Connection));
     finally
       FDesempaquetandoAtributos := False;
     end;

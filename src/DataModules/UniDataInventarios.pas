@@ -135,6 +135,7 @@ type
     // True mientras Midas, al calcular los fkInternalCalc de cada registro
     // (State = dsInternalCalc), debe rellenar ATTR1..5/NUM desde el SKU.
     FCalcularAtributosAlLeer: Boolean;
+    FAtributosSkuInventario: TDictionary<string, TArray<string>>;
     // True entre Edit/Insert y Post/Cancel: Midas recalcula los
     // fkInternalCalc al cambiar cualquier campo de datos y no debe pisar
     // los atributos que el usuario esta tecleando.
@@ -178,6 +179,7 @@ type
     // Reabre cdsLineas desde unqryLineas (ya abierto: sin SQL) para que
     // Midas vuelva a calcular los fkInternalCalc de cada registro.
     procedure RecargarCdsLineas;
+    procedure CargarAtributosSkuInventario;
     procedure CalcularAtributosLinea(ADataSet: TDataSet);
     procedure RellenarAtributosLineaDesdeSku(ADataSet: TDataSet);
     // Quita Required=True de todos los persistent fields de cdsLineas. La
@@ -381,6 +383,7 @@ type
 implementation
 
 uses
+  inLibLineaSku, UniDataArticulosAtributosRepositorio,
   System.Diagnostics,   // TStopwatch para instrumentacion de rendimiento
   System.StrUtils,      // IfThen(Boolean, string, string) para snapshot
   System.Variants,      // VarToStr de OldValue
@@ -513,6 +516,8 @@ begin
   end;
   FLineaEnEdicion := False;
   FMaximaLineaConsultada := False;
+  if FCalcularAtributosAlLeer then
+    CargarAtributosSkuInventario;
   cdsLineas.Open;
   ForzarRequiredFalseEnCdsLineas;
   if (iRecNo > 0) and (iRecNo <= cdsLineas.RecordCount) then
@@ -540,14 +545,87 @@ begin
     RellenarAtributosLineaDesdeSku(ADataSet);
 end;
 
+procedure TdmInventarios.CargarAtributosSkuInventario;
+var
+  Consulta: TUniQuery;
+  Sku: string;
+  Valores: TArray<string>;
+  Columna, NumeroAtributos: Integer;
+begin
+  if FAtributosSkuInventario = nil then
+    FAtributosSkuInventario := TDictionary<string, TArray<string>>.Create;
+  FAtributosSkuInventario.Clear;
+  Consulta := TUniQuery.Create(nil);
+  try
+    // Resolver las posiciones en bloque. CalcFields puede ejecutarse
+    // varias veces sobre cada una de las líneas de un inventario grande.
+    Consulta.Connection := unqryLineas.Connection;
+    Consulta.SQL.Text :=
+      'SELECT S.SKU, AV.AV, ' +
+      '(SELECT COUNT(*) FROM fza_variaciones_atributos V ' +
+      ' WHERE V.ID_VAR_VA = VA.ID_VAR_VA AND ( ' +
+      ' COALESCE(V.ORDEN_VA, 0) < COALESCE(VA.ORDEN_VA, 0) OR ' +
+      ' (COALESCE(V.ORDEN_VA, 0) = COALESCE(VA.ORDEN_VA, 0) AND ' +
+      ' V.ID_ATB_VA <= VA.ID_ATB_VA))) AS COLUMNA, ' +
+      '(SELECT COUNT(*) FROM fza_variaciones_atributos V ' +
+      ' WHERE V.ID_VAR_VA = VA.ID_VAR_VA) AS N_ATRIBUTOS ' +
+      'FROM (SELECT DISTINCT CODIGO_UNIDAD_INVLIN AS SKU ' +
+      '      FROM fza_inventarios_lineas ' +
+      '      WHERE CODIGO_EMP_INVLIN = :EMPRESA ' +
+      '      AND CODIGO_ALM_INVLIN = :ALMACEN ' +
+      '      AND SERIE_INV_INVLIN = :SERIE ' +
+      '      AND NUMERO_INV_INVLIN = :NUMERO) S ' +
+      'JOIN fza_articulos_skus SK ON SK.CODIGO_UNIDAD_SKU = S.SKU ' +
+      'JOIN fza_atributos_sku A ON A.CODIGO_UNIDAD_SKU_SA = S.SKU ' +
+      'JOIN fza_atributos_valores AV ON AV.ID_AV = A.ID_AV_SA ' +
+      'JOIN fza_variaciones_atributos VA ' +
+      'ON VA.ID_VAR_VA = SK.CODIGO_VAR_SKU AND VA.ID_ATB_VA = AV.ID_VA_AV';
+    Consulta.ParamByName('EMPRESA').AsString := FCodigoEmpresa;
+    Consulta.ParamByName('ALMACEN').AsString := FCodigoAlmacen;
+    Consulta.ParamByName('SERIE').AsString := FSerie;
+    Consulta.ParamByName('NUMERO').AsString := FNumero;
+    Consulta.Open;
+    while not Consulta.Eof do
+    begin
+      Sku := Consulta.Fields[0].AsString;
+      Columna := Consulta.Fields[2].AsInteger;
+      if (Columna >= 1) and (Columna <= 5) then
+      begin
+        if not FAtributosSkuInventario.TryGetValue(Sku, Valores) then
+          Valores := nil;
+        NumeroAtributos := Consulta.Fields[3].AsInteger;
+        if NumeroAtributos > 5 then
+          NumeroAtributos := 5;
+        if Length(Valores) < NumeroAtributos then
+          SetLength(Valores, NumeroAtributos);
+        Valores[Columna - 1] := Consulta.Fields[1].AsString;
+        FAtributosSkuInventario.AddOrSetValue(Sku, Valores);
+      end;
+      Consulta.Next;
+    end;
+  finally
+    Consulta.Free;
+  end;
+end;
+
 procedure TdmInventarios.RellenarAtributosLineaDesdeSku(ADataSet: TDataSet);
 var
   Partes: TArray<string>;
+  Sku: string;
   i: Integer;
 begin
-  Partes := AtributosDesdeSkuInventario(
-    ADataSet.FieldByName('CODIGO_ART_INVLIN').AsString,
-    ADataSet.FieldByName('CODIGO_UNIDAD_INVLIN').AsString);
+  Sku := ADataSet.FieldByName('CODIGO_UNIDAD_INVLIN').AsString;
+  if not Assigned(FAtributosSkuInventario) or
+     not FAtributosSkuInventario.TryGetValue(Sku, Partes) then
+  begin
+    if ADataSet.State in dsEditModes then
+      Partes := AtributosSkuPorColumna(
+        ADataSet.FieldByName('CODIGO_ART_INVLIN').AsString, Sku,
+        TRepositorioArticulosAtributos.Create(unqryLineas.Connection));
+    if Length(Partes) = 0 then
+      Partes := AtributosDesdeSkuInventario(
+        ADataSet.FieldByName('CODIGO_ART_INVLIN').AsString, Sku);
+  end;
   if Length(Partes) > 0 then
   begin
     ADataSet.FieldByName('NUM_ATRIBUTOS_REQ_INV_LINEA').AsInteger :=
@@ -1312,6 +1390,7 @@ end;
 destructor TdmInventarios.Destroy;
 begin
   FreeAndNil(FUnidadesArticulo);
+  FreeAndNil(FAtributosSkuInventario);
   inherited;
 end;
 

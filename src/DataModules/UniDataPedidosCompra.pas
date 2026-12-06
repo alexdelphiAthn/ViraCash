@@ -170,6 +170,7 @@ type
 implementation
 
 uses
+  UniDataArticulosAtributosRepositorio,
   UniDataComprasSesionesVinculos,
   UniDataProveedoresTexto,
   inLibLineaSku,
@@ -391,7 +392,8 @@ end;
 procedure TdmPedidosCompra.DataModuleCreate(Sender: TObject);
 begin
   inherited;
-  ConfigurarCabeceraDocumento('fza_pedidos_compra', 'SERIE_PEDC;NUMERO_PEDC');
+  ConfigurarCabeceraDocumento('fza_pedidos_compra',
+    'SERIE_PEDC;NUMERO_PEDC', True);
   ConfigurarDetalleDocumento(unqryPedidosCompraLineas,
     'fza_pedidos_compra_lineas',
     'SERIE_PEDC_PEDCLIN;NUMERO_PEDC_PEDCLIN;LINEA_PEDCLIN');
@@ -1652,7 +1654,8 @@ begin
     // Evita recálculos fiscales y movimientos durante los Post descriptivos.
     FDesempaquetandoAtributos := True;
     try
-      DesempaquetarAtributosLineasSku(unqryPedidosCompraLineas, 'PEDCLIN');
+      DesempaquetarAtributosLineasSku(unqryPedidosCompraLineas, 'PEDCLIN',
+        TRepositorioArticulosAtributos.Create(unqryPedidosCompraLineas.Connection));
     finally
       FDesempaquetandoAtributos := False;
     end;

@@ -177,6 +177,7 @@ type
 implementation
 
 uses
+  UniDataArticulosAtributosRepositorio,
   UniDataReposicionAutomatica,
   UniDataReparacionesProteccion,
   UniDataPropiedadesLineasDocumento,
@@ -1136,7 +1137,8 @@ begin
     // Evita recálculos fiscales y movimientos durante los Post descriptivos.
     FDesempaquetandoAtributos := True;
     try
-      DesempaquetarAtributosLineasSku(unqryAlbaranesLineas, 'ALBLIN');
+      DesempaquetarAtributosLineasSku(unqryAlbaranesLineas, 'ALBLIN',
+        TRepositorioArticulosAtributos.Create(unqryAlbaranesLineas.Connection));
     finally
       FDesempaquetandoAtributos := False;
     end;

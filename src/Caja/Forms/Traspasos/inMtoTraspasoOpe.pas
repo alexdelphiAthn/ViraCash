@@ -490,6 +490,7 @@ implementation
 {$R *.dfm}
 
 uses
+  inLibLineaSku,
   UniDataReposicionAutomatica,
   inLibMensajesVcl, inMtoModalImpHojaRutaTransito,
   inLibMsgCaja, inLibMsgComun, inLibMsgFacturas, inLibTraspasoSolicitudAtencion,
@@ -1596,6 +1597,7 @@ procedure TfrmMtoOpeTraspaso.AgregarLineaExterna(
 var
   iAtributo: Integer;
   sAlmacenOrigen: string;
+  ValoresSku: TArray<string>;
 begin
   // Solo se suma a una línea del mismo lote (o sin lote las dos).
   if (Trim(ALinea.CodigoSku) <> '') and
@@ -1635,6 +1637,19 @@ begin
       FDatos.cdsLineas.FieldByName(
         Format('ATTR%d_NOMBRE', [iAtributo])).AsString :=
         ALinea.NombresAtributos[iAtributo];
+    end;
+    ValoresSku := AtributosSkuPorColumna(ALinea.CodigoArticulo,
+      ALinea.CodigoSku, FLookupAtributosArticulos);
+    if Length(ValoresSku) > 0 then
+    begin
+      if Length(ValoresSku) > 5 then
+        SetLength(ValoresSku, 5);
+      FDatos.cdsLineas.FieldByName('NUM_ATRIBUTOS').AsInteger :=
+        Length(ValoresSku);
+      SetLength(ValoresSku, 5);
+      for iAtributo := 1 to 5 do
+        FDatos.cdsLineas.FieldByName(Format('ATTR%d_VALOR', [iAtributo])).
+          AsString := ValoresSku[iAtributo - 1];
     end;
     FDatos.cdsLineas.FieldByName('CANTIDAD').AsFloat := ALinea.Cantidad;
     FDatos.cdsLineas.FieldByName('LOTE').AsString := Trim(ALinea.Lote);

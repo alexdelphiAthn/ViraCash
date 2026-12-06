@@ -786,7 +786,7 @@
     (Original: 'Constants'; Espanol: 'Constantes'; Catalan: 'Constants'; Ingles: 'Constants'; Chino: '常量'),
     (Original: 'Variables'; Espanol: 'Variables'; Catalan: 'Variables'; Ingles: 'Variables'; Chino: '变量')
   );
-  TextosConsultoria: array[0..528] of TTextoIdioma = (
+  TextosConsultoria: array[0..536] of TTextoIdioma = (
     (Original: 'Restaure el control obligatorio «%s» en Pantalla.';
      Espanol: 'Restaure el control obligatorio «%s» en Pantalla.';
      Catalan: 'Restaureu el control obligatori «%s» a Pantalla.';
@@ -2053,6 +2053,10 @@
     (Original: 'Desmarcar elemento seleccionado'; Espanol: 'Desmarcar elemento seleccionado';
      Catalan: 'Desmarca l’element seleccionat'; Ingles: 'Deselect current item';
      Chino: '取消选择当前项'),
+    (Original: 'Buscar por nombre de campo';
+     Espanol: 'Buscar por nombre de campo';
+     Catalan: 'Cerca pel nom del camp';
+     Ingles: 'Search by field name'; Chino: '按字段名搜索'),
     (Original: 'Campos'; Espanol: 'Campos';
      Catalan: 'Camps'; Ingles: 'Fields';
      Chino: '字段'),
@@ -2194,6 +2198,30 @@
     (Original: 'Temporizadores'; Espanol: 'Temporizadores';
      Catalan: 'Temporitzadors'; Ingles: 'Timers';
      Chino: '计时器'),
+    (Original: 'Formatos de Excel'; Espanol: 'Formatos de Excel';
+     Catalan: 'Formats d''Excel'; Ingles: 'Excel layouts';
+     Chino: 'Excel 格式'),
+    (Original: 'Guardar formato de Excel';
+     Espanol: 'Guardar formato de Excel';
+     Catalan: 'Desa el format d''Excel'; Ingles: 'Save Excel layout';
+     Chino: '保存 Excel 格式'),
+    (Original: 'Personalización local'; Espanol: 'Personalización local';
+     Catalan: 'Personalització local'; Ingles: 'Local customization';
+     Chino: '本地自定义'),
+    (Original: 'Usuario'; Espanol: 'Usuario'; Catalan: 'Usuari';
+     Ingles: 'User'; Chino: '用户'),
+    (Original: 'Grupo'; Espanol: 'Grupo'; Catalan: 'Grup';
+     Ingles: 'Group'; Chino: '组'),
+    (Original: 'El formato de Excel ya no está disponible.';
+     Espanol: 'El formato de Excel ya no está disponible.';
+     Catalan: 'El format d''Excel ja no està disponible.';
+     Ingles: 'The Excel layout is no longer available.';
+     Chino: '此 Excel 格式已不可用。'),
+    (Original: 'Escribe un nombre para el formato distinto de Original.';
+     Espanol: 'Escribe un nombre para el formato distinto de Original.';
+     Catalan: 'Escriu un nom per al format diferent d''Original.';
+     Ingles: 'Enter a layout name other than Original.';
+     Chino: '请输入原始格式以外的名称。'),
     (Original: 'Personalizar Excel'; Espanol: 'Personalizar Excel';
      Catalan: 'Personalitzar Excel'; Ingles: 'Customize Excel';
      Chino: '自定义 Excel'),

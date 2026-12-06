@@ -150,6 +150,7 @@ implementation
 
 uses
   Datasnap.DBClient, UniDataModeloPreparacionVentaTpv,
+  UniDataArticulosAtributosRepositorio,
   UniDataPromocionConsultoriaTpv,
   inLibTpvMvcIntf, inLibControladorVentaTpv,
   UniDataReparacionesVentaTpv, inLibMsgReparaciones,
@@ -578,7 +579,7 @@ begin
     procedure
     begin
       RestaurarPromocion;
-    end);
+    end, TRepositorioArticulosAtributos.Create(FContexto.Conexion));
   oInteraccion.EnfocarAtributo := EnfocarAtributo;
   oInteraccion.PrepararCobro := PrepararCobro;
   oInteraccion.AplicarCobro := AplicarCobro;

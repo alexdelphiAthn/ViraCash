@@ -60,6 +60,8 @@ type
     ): string;
     procedure Eliminar(
       const AInforme, ADescripcion: string);
+    procedure EliminarEnAmbito(const AInforme, ADescripcion,
+      AAmbito: string);
     procedure Consolidar(
       const AInforme, AFormato, AUsuario, AContenidoInforme: string);
   end;
@@ -306,6 +308,27 @@ begin
     oConsulta.Execute;
   finally
     FreeAndNil(oConsulta);
+  end;
+end;
+
+procedure TRepositorioImpresionUniDAC.EliminarEnAmbito(
+  const AInforme, ADescripcion, AAmbito: string);
+var
+  oConsulta: TUniQuery;
+begin
+  oConsulta := TUniQuery.Create(nil);
+  try
+    oConsulta.Connection := FConexion;
+    oConsulta.SQL.Text :=
+      'DELETE FROM fza_usuarios_perfiles ' +
+      ' WHERE KEY_USUPER = :INFORME AND VALUE_USUPER = :DESCRIPCION ' +
+      '   AND USUARIO_GRUPO_USUPER = :AMBITO';
+    oConsulta.ParamByName('INFORME').AsString := AInforme;
+    oConsulta.ParamByName('DESCRIPCION').AsString := ADescripcion;
+    oConsulta.ParamByName('AMBITO').AsString := AAmbito;
+    oConsulta.Execute;
+  finally
+    oConsulta.Free;
   end;
 end;
 

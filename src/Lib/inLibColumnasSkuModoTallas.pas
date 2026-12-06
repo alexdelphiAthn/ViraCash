@@ -461,7 +461,7 @@ begin
     begin
       // Si la entrada trajo un SKU cerrado (barras / SKU completo), sus
       // valores mandan: color de la linea y talla de la celda.
-      Partes := TModeloTallas.PartesDeSku(Resolucion.CodigoArticulo,
+      Partes := FModelo.ValoresDeSku(Resolucion.CodigoArticulo,
                                           Resolucion.CodigoSku);
       Atributos := FModelo.CalcularAtributosLinea(
         Resolucion.CodigoArticulo, Partes, False);

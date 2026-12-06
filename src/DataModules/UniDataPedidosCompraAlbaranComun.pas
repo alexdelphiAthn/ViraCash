@@ -315,7 +315,9 @@ begin
   try
     Consulta.Connection := AConexion;
     Consulta.SQL.Text :=
-      'UPDATE fza_albaranes_compra SET REVISION_ALBC = REVISION_ALBC + 1 ' +
+      'UPDATE fza_albaranes_compra ' +
+      'SET REVISION_ALBC = REVISION_ALBC + 1, ' +
+      '    INSTANTE_MODIF = INSTANTE_MODIF ' +
       'WHERE SERIE_ALBC = :SERIE AND NUMERO_ALBC = :NUMERO ' +
       'AND REVISION_ALBC = :REVISION';
     Consulta.ParamByName('SERIE').AsString := ASerie;

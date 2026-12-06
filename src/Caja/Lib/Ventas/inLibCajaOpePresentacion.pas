@@ -23,7 +23,7 @@ unit inLibCajaOpePresentacion;
 interface
 
 uses
-  Data.DB,
+  Data.DB, inLibArticulosAtributosIntf,
   inLibCajaOpePresentacionIntf;
 
 // Adaptador de la línea de venta sobre su dataset. No conoce la rejilla
@@ -45,8 +45,8 @@ function AtributosResueltosSkuCaja(const ASku: string): Integer;
 // El SKU ya no es el artículo padre y lleva todos los atributos que la
 // línea exige: la venta puede cerrarse.
 function SkuLineaCajaCompleto(
-  const AArticulo, ASku: string;
-  ANumAtributos: Integer): Boolean;
+  const AArticulo, ASku: string; ANumAtributos: Integer;
+  const ALookup: IArticulosAtributosLookup = nil): Boolean;
 
 // Tras elegir un valor, el SKU queda cerrado y admite recálculo de
 // precio de tarifa.
@@ -73,6 +73,7 @@ function PorcentajeDtoCajaFueraDeRango(const ATexto: string): Boolean;
 implementation
 
 uses
+  inLibLineaSku,
   System.SysUtils,
   inLibCajaVentaOperacion,
   inLibMsgCaja;
@@ -387,8 +388,8 @@ begin
 end;
 
 function SkuLineaCajaCompleto(
-  const AArticulo, ASku: string;
-  ANumAtributos: Integer): Boolean;
+  const AArticulo, ASku: string; ANumAtributos: Integer;
+  const ALookup: IArticulosAtributosLookup): Boolean;
 var
   sArticulo: string;
   sSku: string;
@@ -397,7 +398,8 @@ begin
   sSku := Trim(ASku);
   Result := (sArticulo <> '') and
             (sSku <> sArticulo) and
-            SkuLineaCajaAdmitePrecio(sSku, ANumAtributos);
+            (SkuLineaCajaAdmitePrecio(sSku, ANumAtributos) or
+             (Length(AtributosSkuPorColumna(sArticulo, sSku, ALookup)) > 0));
 end;
 
 function SkuLineaCajaAdmitePrecio(

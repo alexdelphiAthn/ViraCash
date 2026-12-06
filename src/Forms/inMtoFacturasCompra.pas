@@ -89,6 +89,10 @@ type
     lblEstadoFactura: TcxLabel;
     txtESTADO_FACC:   TcxDBTextEdit;
     btnCerrarBorrador: TcxButton;
+    lblFacturaRectificada: TcxLabel;
+    txtSerieFacturaRectificada: TcxDBTextEdit;
+    txtNumeroFacturaRectificada: TcxDBTextEdit;
+    btnIrFacturaRectificada: TcxButton;
     lblCodigoEmpresa: TcxLabel;
     btnCODIGO_EMP_FACC: TcxDBButtonEdit;
     lblCodigoProveedor: TcxLabel;
@@ -199,6 +203,7 @@ type
                                       Shift: TShiftState);
     procedure btnGenerarEfectosClick(Sender: TObject);
     procedure btnCerrarBorradorClick(Sender: TObject);
+    procedure btnIrFacturaRectificadaClick(Sender: TObject);
     procedure btnEditarVencimientoClick(Sender: TObject);
     procedure btnRegistrarPagoClick(Sender: TObject);
   private
@@ -255,6 +260,7 @@ type
     procedure dsTablaGDataChangeHook(Sender: TObject; Field: TField);
     function FacturaCerrada: Boolean;
     procedure ActualizarBotonEstadoFactura;
+    procedure ActualizarFacturaRectificada;
     function PreguntaCambioEstadoFactura(ACerrar: Boolean): string;
     // Pinta lblProveedorNombreFacc con el nombre comercial del proveedor
     // (razon social entre parentesis si difiere). Ver UniDataFacturasCompra
@@ -313,6 +319,7 @@ type
       const AExistente: TFacturaCompraRepetida): TDecisionFacturaCompraRepetida;
   protected
     FRepositorioSeleccionBanco: IRepositorioSeleccionBancoEmpresa;
+    function LineasCancelables: TDataSet; override;
     // F1 = ciclar el modo de entrada (KeyPreview de TfrmBase),
     // mismo atajo que albaranes y pedidos de compra.
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
@@ -574,6 +581,7 @@ begin
   // de pivote recarga y republica. cxGrid pierde los Values[] no-bound al
   // cambiar el record activo.
   dsTablaG.OnDataChange := dsTablaGDataChangeHook;
+  ActualizarFacturaRectificada;
   // Pintar el rotulo del proveedor de la factura enfocada al abrir el form.
   ActualizarLabelProveedor;
   ActualizarLabelPrendas;
@@ -684,7 +692,7 @@ begin
          Format(SPreguntaFacturaCompraDocExternoRepetido,
            [ADocumento, NombreProveedor, AExistente.Serie, AExistente.Numero,
             DateToStr(AExistente.Fecha)]),
-         mtWarning, [mbYes, mbNo, mbCancel], 0) of
+         mtWarning, [mbYes, mbNo, mbCancel], 0, mbCancel) of
     mrYes:
       Result := dfrRegistrar;
     mrNo:
@@ -1040,6 +1048,10 @@ begin
     ActualizarLabelPrendas;
   if (Field = nil) or SameText(Field.FieldName, 'ESTADO_FACC') then
     ActualizarBotonEstadoFactura;
+  if (Field = nil) or SameText(Field.FieldName, 'TIPO_FACC') or
+     SameText(Field.FieldName, 'SERIE_FACC_RECTIFICADA_FACC') or
+     SameText(Field.FieldName, 'NUMERO_FACC_RECTIFICADA_FACC') then
+    ActualizarFacturaRectificada;
   if Assigned(dmmFacturasCompra) then
   begin
     ReconstruirModoEntradaEnAltaDocumento(
@@ -1108,6 +1120,13 @@ begin
   end
   else
     lblProveedorNombreFacc.Caption := '';
+end;
+
+function TfrmMtoFacturasCompra.LineasCancelables: TDataSet;
+begin
+  Result := nil;
+  if Assigned(dmmFacturasCompra) then
+    Result := dmmFacturasCompra.unqryFacturasCompraLineas;
 end;
 
 procedure TfrmMtoFacturasCompra.ActualizarLabelPrendas;
@@ -1879,6 +1898,25 @@ end;
 
 // Un solo botón: «Cerrar borrador» en las abiertas, «Reabrir» en las
 // cerradas (FZ-ISSUE-733).
+procedure TfrmMtoFacturasCompra.ActualizarFacturaRectificada;
+var
+  HayOrigen: Boolean;
+begin
+  HayOrigen := SameText(CodigoMtoDataSet(dsTablaG.DataSet, 'TIPO_FACC'),
+    'RECTIFICATIVA') and (ClaveMtoDataSet(dsTablaG.DataSet,
+    'SERIE_FACC_RECTIFICADA_FACC', 'NUMERO_FACC_RECTIFICADA_FACC') <> '');
+  lblFacturaRectificada.Visible := HayOrigen;
+  txtSerieFacturaRectificada.Visible := HayOrigen;
+  txtNumeroFacturaRectificada.Visible := HayOrigen;
+  btnIrFacturaRectificada.Visible := HayOrigen;
+end;
+
+procedure TfrmMtoFacturasCompra.btnIrFacturaRectificadaClick(Sender: TObject);
+begin
+  ShowMtoDocumentoDataSet(Self.Owner, 'FacturasCompra', dsTablaG.DataSet,
+    'SERIE_FACC_RECTIFICADA_FACC', 'NUMERO_FACC_RECTIFICADA_FACC', '');
+end;
+
 procedure TfrmMtoFacturasCompra.ActualizarBotonEstadoFactura;
 begin
   if Assigned(btnCerrarBorrador) then
@@ -1896,6 +1934,7 @@ function TfrmMtoFacturasCompra.PreguntaCambioEstadoFactura(
   ACerrar: Boolean): string;
 var
   bRecibo: Boolean;
+  Aviso: string;
 begin
   bRecibo := SameText(Trim(dsTablaG.DataSet.FieldByName(
     'MODALIDAD_FACC').AsString), 'REAGP');
@@ -1908,7 +1947,13 @@ begin
   else
     Result := SPreguntaReabrirFacturaCompra;
   if ACerrar and dmmFacturasCompra.FacturaActualSinEfectos then
-    Result := SAvisoCerrarCompraSinEfectos + sLineBreak + sLineBreak + Result;
+  begin
+    Aviso := SAvisoCerrarCompraSinEfectos;
+    if EsPantallaCompraDirecta then
+      Aviso := Format(SAvisoCerrarCompraSinRecibos,
+        [StripHotkey(btnGenerarEfectos.Caption), StripHotkey(tsEfectos.Caption)]);
+    Result := Aviso + sLineBreak + sLineBreak + Result;
+  end;
 end;
 
 procedure TfrmMtoFacturasCompra.btnCerrarBorradorClick(Sender: TObject);

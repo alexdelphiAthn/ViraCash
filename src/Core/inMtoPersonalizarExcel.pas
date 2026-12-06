@@ -7,8 +7,8 @@ uses
   inLibPersonalizarExcel;
 
 type
-  TAplicarPersonalizacionExcel = procedure(
-    const AConfig: TPersonalizacionExcel) of object;
+  TAplicarPersonalizacionExcel = function(
+    const AConfig: TPersonalizacionExcel): Boolean of object;
 
 procedure EditarPersonalizacionExcel(AOwner: TComponent;
   AOriginal: TStream; AActual: TdxSpreadSheet;
@@ -20,16 +20,25 @@ implementation
 
 uses
   Winapi.Windows, System.SysUtils, System.Math, System.StrUtils, System.IOUtils,
-  Vcl.ExtCtrls, Vcl.Dialogs, Vcl.Graphics, cxButtons, cxLabel, cxPC,
-  cxCheckListBox, cxCheckBox, dxShellDialogs, SynEdit, SynEditTypes,
+  System.Generics.Collections,
+  Vcl.ExtCtrls, Vcl.Dialogs, Vcl.Graphics, cxButtons, cxLabel, cxPC, cxEdit,
+  cxButtonEdit, cxCheckListBox, cxCheckBox, dxShellDialogs, SynEdit, SynEditTypes,
   SynHighlighterPas, dxSpreadSheetCore, inMtoFrmBase, inMtoPreviewExcel,
   inLibInformeTabular, inLibIdiomaConsultoria, inLibAyudaConsultoria;
 
 type
+  TCampoDisenoExcel = record
+    Clave: string;
+    Nombre: string;
+    Rotulo: string;
+    Marcado: Boolean;
+  end;
+
   TfrmPersonalizarExcel = class(TfrmBase)
   private
     FCampos: TcxCheckListBox;
-    FClaves: TArray<string>;
+    FBusquedaCampos: TcxButtonEdit;
+    FCatalogo: TList<TCampoDisenoExcel>;
     FConservarOriginal: TcxCheckBox;
     FPlantilla: TcxLabel;
     FAlGenerar: TSynEdit;
@@ -54,6 +63,11 @@ type
     procedure MostrarError(AError: Exception);
     procedure ColorearError(Sender: TObject; ALinea: Integer;
       var AEspecial: Boolean; var ATexto, AFondo: TColor);
+    procedure PrepararCampos(APestana: TcxTabSheet);
+    procedure FiltrarCampos(Sender: TObject);
+    procedure LimpiarBusquedaCampos(Sender: TObject; AButtonIndex: Integer);
+    procedure ActualizarMarcasCampos;
+    procedure MostrarCampos(ASeleccion: Integer = -1);
     procedure MoverCampo(Sender: TObject);
     procedure ImportarPlantilla(Sender: TObject);
     procedure DisenarPlantilla(Sender: TObject);
@@ -61,6 +75,7 @@ type
     procedure MostrarPlantilla;
     procedure RecogerConfiguracion;
   public
+    destructor Destroy; override;
     procedure Preparar(AOriginal: TStream; AActual: TdxSpreadSheet;
       const AFuentes: TFuentesExcelPersonalizado;
       const AConfig: TPersonalizacionExcel);
@@ -141,11 +156,6 @@ var
   oLibroOriginal: TdxSpreadSheet;
   oCampos, oHoja, oReferencia: TcxTabSheet;
   oBoton: TcxButton;
-  oFuente: TFuenteExcelPersonalizado;
-  oColumna: TColumnaInformeTabular;
-  oElemento: TcxCheckListBoxItem;
-  sClave: string;
-  i, iSeleccionados: Integer;
 begin
   FOriginal := AOriginal;
   FFuentes := AFuentes;
@@ -236,43 +246,7 @@ begin
   oReferencia := AgregarPestana(FPestanasDiseno, 'Referencia Pascal');
   FPestanasDiseno.ActivePage := oCampos;
 
-  AgregarNota(oCampos,
-    'Marca los campos que quieres volcar a las hojas de datos. ' +
-    'Los encabezados se escriben en la primera fila.');
-  oBarra := TPanel.Create(Self);
-  oBarra.Parent := oCampos;
-  oBarra.Align := alBottom;
-  oBarra.BevelOuter := bvNone;
-  oBarra.Height := 44;
-  oBoton := AgregarBoton(oBarra, 'Subir', 8, 88);
-  oBoton.Tag := -1;
-  oBoton.OnClick := MoverCampo;
-  oBoton := AgregarBoton(oBarra, 'Bajar', 104, 88);
-  oBoton.Tag := 1;
-  oBoton.OnClick := MoverCampo;
-  FCampos := TcxCheckListBox.Create(Self);
-  FCampos.Parent := oCampos;
-  FCampos.Align := alClient;
-  for oFuente in AFuentes do
-    for oColumna in oFuente.Columnas do
-    begin
-      sClave := ClaveCampoExcel(oFuente.Hoja, oColumna.Campo);
-      FClaves := FClaves + [sClave];
-      oElemento := FCampos.Items.Add;
-      oElemento.Text := oFuente.Hoja + ' · ' + oColumna.Titulo +
-        ' (' + oColumna.Campo + ')';
-      oElemento.Checked := MatchText(sClave, AConfig.Campos);
-      oElemento.Tag := High(FClaves);
-    end;
-  iSeleccionados := 0;
-  for sClave in AConfig.Campos do
-    for i := iSeleccionados to FCampos.Items.Count - 1 do
-      if SameText(sClave, FClaves[FCampos.Items[i].Tag]) then
-      begin
-        FCampos.Items[i].Index := iSeleccionados;
-        Inc(iSeleccionados);
-        Break;
-      end;
+  PrepararCampos(oCampos);
 
   AgregarNota(oHoja,
     'Crea o edita una plantilla con DevExpress, o importa un archivo .xlsx. ' +
@@ -327,6 +301,133 @@ begin
     'Excel.InsertarImagen(fila, columna, ruta, ancho, alto)');
 end;
 
+destructor TfrmPersonalizarExcel.Destroy;
+begin
+  FCatalogo.Free;
+  inherited;
+end;
+
+procedure TfrmPersonalizarExcel.PrepararCampos(APestana: TcxTabSheet);
+var
+  oBarra: TPanel;
+  oBoton: TcxButton;
+  oFuente: TFuenteExcelPersonalizado;
+  oColumna: TColumnaInformeTabular;
+  oCampo: TCampoDisenoExcel;
+  sClave: string;
+  i, iSeleccionados: Integer;
+begin
+  AgregarNota(APestana,
+    'Marca los campos que quieres volcar a las hojas de datos. ' +
+    'Los encabezados se escriben en la primera fila.');
+  FBusquedaCampos := TcxButtonEdit.Create(Self);
+  FBusquedaCampos.Parent := APestana;
+  FBusquedaCampos.Top := 57;
+  FBusquedaCampos.Align := alTop;
+  FBusquedaCampos.TextHint :=
+    TextoConsultoria('Buscar por nombre de campo');
+  FBusquedaCampos.Properties.Buttons[0].Kind := bkText;
+  FBusquedaCampos.Properties.Buttons[0].Caption := '×';
+  FBusquedaCampos.Properties.OnButtonClick := LimpiarBusquedaCampos;
+
+  oBarra := TPanel.Create(Self);
+  oBarra.Parent := APestana;
+  oBarra.Align := alBottom;
+  oBarra.BevelOuter := bvNone;
+  oBarra.Height := 44;
+  oBoton := AgregarBoton(oBarra, 'Subir', 8, 88);
+  oBoton.Tag := -1;
+  oBoton.OnClick := MoverCampo;
+  oBoton := AgregarBoton(oBarra, 'Bajar', 104, 88);
+  oBoton.Tag := 1;
+  oBoton.OnClick := MoverCampo;
+  FCampos := TcxCheckListBox.Create(Self);
+  FCampos.EditValueFormat := cvfStatesString;
+  FCampos.Parent := APestana;
+  FCampos.Align := alClient;
+  FCatalogo := TList<TCampoDisenoExcel>.Create;
+  for oFuente in FFuentes do
+    for oColumna in oFuente.Columnas do
+    begin
+      oCampo.Clave := ClaveCampoExcel(oFuente.Hoja, oColumna.Campo);
+      oCampo.Nombre := oColumna.Campo;
+      oCampo.Rotulo := oFuente.Hoja + ' · ' + oColumna.Titulo +
+        ' (' + oColumna.Campo + ')';
+      oCampo.Marcado := MatchText(oCampo.Clave, FConfig.Campos);
+      FCatalogo.Add(oCampo);
+    end;
+  iSeleccionados := 0;
+  for sClave in FConfig.Campos do
+    for i := iSeleccionados to FCatalogo.Count - 1 do
+      if SameText(sClave, FCatalogo[i].Clave) then
+      begin
+        FCatalogo.Move(i, iSeleccionados);
+        Inc(iSeleccionados);
+        Break;
+      end;
+  MostrarCampos;
+  FBusquedaCampos.Properties.OnChange := FiltrarCampos;
+end;
+
+procedure TfrmPersonalizarExcel.ActualizarMarcasCampos;
+var
+  oElemento: TcxCheckListBoxItem;
+  oCampo: TCampoDisenoExcel;
+  i: Integer;
+begin
+  for i := 0 to FCampos.Items.Count - 1 do
+  begin
+    oElemento := FCampos.Items[i];
+    oCampo := FCatalogo[oElemento.Tag];
+    oCampo.Marcado := oElemento.Checked;
+    FCatalogo[oElemento.Tag] := oCampo;
+  end;
+end;
+
+procedure TfrmPersonalizarExcel.MostrarCampos(ASeleccion: Integer);
+var
+  oCampo: TCampoDisenoExcel;
+  oElemento: TcxCheckListBoxItem;
+  sBusqueda: string;
+  i, iItem: Integer;
+begin
+  sBusqueda := Trim(FBusquedaCampos.Text);
+  iItem := -1;
+  FCampos.Items.BeginUpdate;
+  try
+    FCampos.Items.Clear;
+    for i := 0 to FCatalogo.Count - 1 do
+    begin
+      oCampo := FCatalogo[i];
+      if (sBusqueda = '') or ContainsText(oCampo.Nombre, sBusqueda) then
+      begin
+        oElemento := FCampos.Items.Add;
+        oElemento.Text := oCampo.Rotulo;
+        oElemento.Checked := oCampo.Marcado;
+        oElemento.Tag := i;
+        if i = ASeleccion then
+          iItem := oElemento.Index;
+      end;
+    end;
+  finally
+    FCampos.Items.EndUpdate;
+  end;
+  FCampos.ItemIndex := iItem;
+end;
+
+procedure TfrmPersonalizarExcel.FiltrarCampos(Sender: TObject);
+begin
+  ActualizarMarcasCampos;
+  MostrarCampos;
+end;
+
+procedure TfrmPersonalizarExcel.LimpiarBusquedaCampos(Sender: TObject;
+  AButtonIndex: Integer);
+begin
+  FBusquedaCampos.Clear;
+  FBusquedaCampos.SetFocus;
+end;
+
 procedure TfrmPersonalizarExcel.MoverCampo(Sender: TObject);
 var
   iOrigen, iDestino: Integer;
@@ -336,8 +437,11 @@ begin
   if (iOrigen >= 0) and (iDestino >= 0) and
      (iDestino < FCampos.Items.Count) then
   begin
-    FCampos.Items[iOrigen].Index := iDestino;
-    FCampos.ItemIndex := iDestino;
+    ActualizarMarcasCampos;
+    iOrigen := FCampos.Items[iOrigen].Tag;
+    iDestino := FCampos.Items[iDestino].Tag;
+    FCatalogo.Exchange(iOrigen, iDestino);
+    MostrarCampos(iDestino);
   end;
 end;
 
@@ -422,12 +526,13 @@ end;
 
 procedure TfrmPersonalizarExcel.RecogerConfiguracion;
 var
-  i: Integer;
+  oCampo: TCampoDisenoExcel;
 begin
+  ActualizarMarcasCampos;
   FConfig.Campos := nil;
-  for i := 0 to FCampos.Items.Count - 1 do
-    if FCampos.Items[i].Checked then
-      FConfig.Campos := FConfig.Campos + [FClaves[FCampos.Items[i].Tag]];
+  for oCampo in FCatalogo do
+    if oCampo.Marcado then
+      FConfig.Campos := FConfig.Campos + [oCampo.Clave];
   FConfig.ConservarOriginal := FConservarOriginal.Checked;
   FConfig.AlGenerar := FAlGenerar.Lines.Text;
   FConfig.Macro := FMacro.Lines.Text;
@@ -438,8 +543,8 @@ begin
   LimpiarError;
   RecogerConfiguracion;
   try
-    FAlAplicar(FConfig);
-    ModalResult := mrOk;
+    if FAlAplicar(FConfig) then
+      ModalResult := mrOk;
   except
     on E: Exception do
       MostrarError(E);

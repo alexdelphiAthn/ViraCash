@@ -46,8 +46,8 @@ type
       const ATalla: string): string; static;
     // Trocea un SKU cerrado ART/VAL1/VAL2 en sus valores; nil si el SKU
     // no pertenece al articulo o no tiene variacion.
-    class function PartesDeSku(const AArt,
-      ASku: string): TArray<string>; static;
+    class function PartesDeSku(const AArt, ASku: string): TArray<string>; static;
+    function ValoresDeSku(const AArt, ASku: string): TArray<string>;
     // Último atributo de la lista ordenada del tipo de variación.
     class function EsAtributoTalla(
       const AAtributos: TArray<TArticuloAtributo>;
@@ -100,7 +100,7 @@ type
 implementation
 
 uses
-  inLibMsgArticulos;
+  inLibMsgArticulos, inLibLineaSku;
 
 constructor TModeloTallas.Create(
   const ALookup: IArticulosAtributosLookup;
@@ -148,9 +148,12 @@ end;
 class function TModeloTallas.PartesDeSku(const AArt,
   ASku: string): TArray<string>;
 begin
-  Result := nil;
-  if (ASku <> '') and StartsText(AArt + '/', ASku) then
-    Result := Copy(ASku, Length(AArt) + 2, MaxInt).Split(['/']);
+  Result := ValoresLegiblesLineaSku(AArt, ASku, nil);
+end;
+
+function TModeloTallas.ValoresDeSku(const AArt, ASku: string): TArray<string>;
+begin
+  Result := ValoresLegiblesLineaSku(AArt, ASku, FLookup);
 end;
 
 class function TModeloTallas.EsAtributoTalla(
@@ -266,7 +269,7 @@ var
 begin
   Result := '';
   // Prioridad 1: el valor vino en el SKU leido.
-  if (AIndice <= High(APartes)) and (Trim(APartes[AIndice]) <> '') then
+  if AIndice <= High(APartes) then
     Result := Trim(APartes[AIndice])
   else
   begin

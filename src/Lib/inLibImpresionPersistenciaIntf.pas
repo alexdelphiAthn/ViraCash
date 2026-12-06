@@ -61,6 +61,8 @@ type
     ): string;
     procedure Eliminar(
       const AInforme, ADescripcion: string);
+    procedure EliminarEnAmbito(const AInforme, ADescripcion,
+      AAmbito: string);
   end;
 
   IRepositorioGuiasFormatoImpresion = interface

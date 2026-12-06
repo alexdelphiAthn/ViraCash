@@ -23,6 +23,7 @@ uses
   system.StrUtils, inLibFaseCobro, Windows,
   inLibCajaDatosFactura, inLibCajaTipos, inLibContextoSesionIntf,
   inLibParametrosIntf, inLibTicketsCajaIntf, inLibPreviewTicket,
+  inLibArticulosAtributosIntf,
   inLibMovimientosAlmacenAplicacion, inLibLogIntf, inLibUnidadesMedida;
 
 function TotalSinIvaAnticipoCaja(AImporte, AIva: Currency): Currency;
@@ -133,6 +134,7 @@ type
     procedure cdsLineasAfterDelete(DataSet: TDataSet);
   private
     FConexion: TUniConnection;
+    FAtributos: IArticulosAtributosLookup;
     FParametrosApp: IParametrosAplicacion;
     FParametrosCaja: IParametrosCaja;
     FUnidadesMedida: TUnidadesMedida;
@@ -397,7 +399,8 @@ uses
      UniDataFaseCobroRepositorio,
      UniDataAlmacenesEmpresaRepositorio,
      inLibDevExp,
-     inLibCajaOpePresentacion, inLibCajaVentaOperacion,
+     inLibCajaOpePresentacion, inLibCajaVentaOperacion, inLibLineaSku,
+     UniDataArticulosAtributosRepositorio,
      inLibTrazabilidad, UniDataMovimientosLote, inLibCajaParam,
      UniDataLotesRepositorio, inLibLotesPersistenciaIntf,
      UniDataCajaConsultasRepositorio, UniDataUbicacionSesion,
@@ -629,6 +632,7 @@ begin
   if not Assigned(AParametrosCaja) then
     raise Exception.Create(SErrorParametrosModuloCajaNoConfigurados);
   FConexion := AConexion;
+  FAtributos := TRepositorioArticulosAtributos.Create(FConexion);
   FParametrosApp := AParametrosApp;
   FParametrosCaja := AParametrosCaja;
   FPreviewTicket := APreviewTicket;
@@ -4103,7 +4107,7 @@ var
 begin
   if not DataSet.ControlsDisabled then
   begin
-    Pendiente := PrimerAtributoPendienteLineaCaja(DataSet);
+    Pendiente := PrimerAtributoPendienteLineaCaja(DataSet, FAtributos);
     if Pendiente > 0 then
     begin
       if Assigned(FOnAtributoPendiente) then
@@ -4116,7 +4120,7 @@ end;
 procedure TdmCajaOpe.cdsLineasBeforePost(DataSet: TDataSet);
 var
   Requeridos, Resueltos, Pendiente: Integer;
-  sAviso: string;
+  sAviso, Sku: string;
 begin
   if DataSet.FieldByName('DESCRIPCION_ARTICULO_FACLIN').AsString = '' then
     Abort;
@@ -4126,11 +4130,14 @@ begin
     Pendiente := PrimerAtributoPendienteLineaCaja(DataSet);
     Requeridos :=
       DataSet.FieldByName('NUM_ATRIBUTOS_REQ_FACTURA_LINEA').AsInteger;
-    Resueltos := AtributosResueltosSkuCaja(Trim(
-      DataSet.FieldByName('CODIGO_UNIDAD_FACLIN').AsString));
+    Sku := Trim(DataSet.FieldByName('CODIGO_UNIDAD_FACLIN').AsString);
+    Resueltos := AtributosResueltosSkuCaja(Sku);
     if (Pendiente = 0) and (Resueltos < Requeridos) then
       Pendiente := Resueltos + 1;
-    if Pendiente > 0 then
+    if (Pendiente > 0) and
+       (Length(AtributosSkuPorColumna(
+         DataSet.FieldByName('CODIGO_ART_FACLIN').AsString, Sku,
+         FAtributos)) = 0) then
     begin
       if Assigned(FOnAtributoPendiente) then
         FOnAtributoPendiente(Pendiente);

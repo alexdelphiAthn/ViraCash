@@ -283,6 +283,7 @@ type
     // (razon social entre parentesis si difiere). Ver UniDataAlbaranesCompra
     // .unqryPrvDataAlbc (lookup completo de fza_proveedores).
     procedure ActualizarLabelProveedor;
+    procedure ActualizarFacturaDestino;
     procedure unqryLineasAfterPostHook(DataSet: TDataSet);
     procedure unqryLineasAfterOpenHook(DataSet: TDataSet);
     procedure TallaEditValueChangedHook(Sender: TObject);
@@ -659,8 +660,9 @@ begin
   // de pivote recarga y republica. cxGrid pierde los Values[] no-bound al
   // cambiar el record activo.
   dsTablaG.OnDataChange := dsTablaGDataChangeHook;
-  // Pintar el rotulo del proveedor del albaran enfocado al abrir el form.
+  // Pintar los datos del albarán enfocado al abrir el formulario.
   ActualizarLabelProveedor;
+  ActualizarFacturaDestino;
   // AfterPost del detail: cxGrid borra los Values[] no-bound al repintar.
   // Republicamos via el controlador y conservamos la logica original del
   // DM (CalcularTotalesAlbaranCompra).
@@ -1365,6 +1367,9 @@ begin
   // o al cambiar CODIGO_PRV_ALBC tecleado directamente en el ButtonEdit.
   if (Field = nil) or SameText(Field.FieldName, 'CODIGO_PRV_ALBC') then
     ActualizarLabelProveedor;
+  if (Field = nil) or SameText(Field.FieldName, 'NUMERO_FAC_ALBC') or
+     SameText(Field.FieldName, 'SERIE_FAC_ALBC') then
+    ActualizarFacturaDestino;
   if (Field = nil) and Assigned(dmmAlbaranesCompra) and
      dmmAlbaranesCompra.unqryTablaG.Active and
      (not dmmAlbaranesCompra.unqryTablaG.IsEmpty) then
@@ -2129,6 +2134,19 @@ begin
       dmmAlbaranesCompra.unqryTablaG,
       'SERIE_PED_ALBC', 'NUMERO_PED_ALBC',
       SAvisoAlbaranCompraSinPedido);
+end;
+
+procedure TfrmMtoAlbaranesCompra.ActualizarFacturaDestino;
+var
+  HayDestino: Boolean;
+begin
+  HayDestino := ClaveMtoDataSet(dsTablaG.DataSet,
+    'SERIE_FAC_ALBC', 'NUMERO_FAC_ALBC') <> '';
+  lblFacturaDestino.Visible := HayDestino;
+  txtNUMERO_FAC_ALBC.Visible := HayDestino;
+  txtSERIE_FAC_ALBC.Visible := HayDestino;
+  btnIrFacturaCreada.Visible := HayDestino;
+  actIrFacturaCreada.Enabled := HayDestino;
 end;
 
 procedure TfrmMtoAlbaranesCompra.actIrFacturaCreadaExecute(Sender: TObject);

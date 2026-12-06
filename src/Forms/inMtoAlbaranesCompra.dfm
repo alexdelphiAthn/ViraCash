@@ -271,7 +271,7 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
               object lblFacturaDestino: TcxLabel
                 Left = 640
                 Top = 12
-                Caption = 'Factura creada (N'#250'mero / Serie)'
+                Caption = 'Borrador o factura (N'#250'mero / Serie)'
                 TabOrder = 21
                 Transparent = True
                 Visible = False

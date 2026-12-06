@@ -103,6 +103,7 @@ implementation
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
 uses
+  UniDataArticulosAtributosRepositorio,
   UniDataTarifasPrecioSql, UniDataProveedoresTexto,
   inLibLineaSku,
   System.Generics.Collections, System.Variants,
@@ -1387,7 +1388,8 @@ begin
     if PuedeEditarDocumentoActual then
     begin
       try
-        DesempaquetarAtributosLineasSku(unqryLineas, 'DTL');
+        DesempaquetarAtributosLineasSku(unqryLineas, 'DTL',
+          TRepositorioArticulosAtributos.Create(unqryLineas.Connection));
       except
         on E: EDatabaseError do
         begin

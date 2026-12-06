@@ -112,6 +112,7 @@ procedure ProponerFormaPagoPresupuesto(ACliente, APresupuesto: TDataSet);
 implementation
 
 uses
+  UniDataArticulosAtributosRepositorio,
   UniDataReposicionAutomatica,
   UniDataPropiedadesLineasDocumento,
   UniDataSeriesEmpresaRepositorio, inLibLineaSku,
@@ -691,7 +692,8 @@ begin
     // Evita recálculos fiscales y movimientos durante los Post descriptivos.
     FDesempaquetandoAtributos := True;
     try
-      DesempaquetarAtributosLineasSku(unqryAlbaranesLineas, 'PRELIN');
+      DesempaquetarAtributosLineasSku(unqryAlbaranesLineas, 'PRELIN',
+        TRepositorioArticulosAtributos.Create(unqryAlbaranesLineas.Connection));
     finally
       FDesempaquetandoAtributos := False;
     end;

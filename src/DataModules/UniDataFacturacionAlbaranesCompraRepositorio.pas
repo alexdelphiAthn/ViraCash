@@ -74,6 +74,9 @@ type
     procedure DefinirParametrosProcedimiento;
     procedure DefinirParametrosProcedimientoOpciones;
     function NuevaConsulta: TUniQuery;
+    function LeerResultadoFacturacion(AProcedimiento: TUniStoredProc;
+      const ASerieAlbaran, ANumeroAlbaran: string):
+      TResultadoFacturacionAlbaranCompra;
     function AbrirConsulta(
       const ASql: string): IConsultaFacturacionAlbaranesCompra;
   public
@@ -290,6 +293,50 @@ begin
   end;
 end;
 
+function TRepositorioFacturacionAlbaranesCompraUniDAC.
+  LeerResultadoFacturacion(AProcedimiento: TUniStoredProc;
+  const ASerieAlbaran, ANumeroAlbaran: string):
+  TResultadoFacturacionAlbaranCompra;
+var
+  Consulta: TUniQuery;
+begin
+  Result := Default(TResultadoFacturacionAlbaranCompra);
+  Result.Procesado := AProcedimiento.ParamByName('p_RESULTADO').AsInteger = 1;
+  if Result.Procesado then
+  begin
+    Result.SerieFactura :=
+      AProcedimiento.ParamByName('p_SERIE_FAC_OUT').AsString;
+    Result.NumeroFactura :=
+      AProcedimiento.ParamByName('p_NUMERO_FAC_OUT').AsString;
+  end
+  else
+  begin
+    // El procedimiento puede omitir el albarán si otro puesto acaba de
+    // facturarlo. Leer el vínculo persistido, sin cambiar el destino del lote.
+    Consulta := NuevaConsulta;
+    try
+      Consulta.SQL.Text :=
+        'SELECT F.SERIE_FACC, F.NUMERO_FACC, F.ESTADO_FACC ' +
+        'FROM fza_albaranes_compra A JOIN fza_facturas_compra F ' +
+        'ON F.SERIE_FACC = A.SERIE_FAC_ALBC ' +
+        'AND F.NUMERO_FACC = A.NUMERO_FAC_ALBC ' +
+        'AND F.CODIGO_EMP_FACC = A.CODIGO_EMP_ALBC ' +
+        'WHERE A.SERIE_ALBC = :SERIE AND A.NUMERO_ALBC = :NUMERO';
+      Consulta.ParamByName('SERIE').AsString := ASerieAlbaran;
+      Consulta.ParamByName('NUMERO').AsString := ANumeroAlbaran;
+      Consulta.Open;
+      if not Consulta.IsEmpty then
+      begin
+        Result.SerieFactura := Trim(Consulta.Fields[0].AsString);
+        Result.NumeroFactura := Trim(Consulta.Fields[1].AsString);
+        Result.EsBorrador := SameText(Consulta.Fields[2].AsString, 'ABIERTA');
+      end;
+    finally
+      Consulta.Free;
+    end;
+  end;
+end;
+
 function TRepositorioFacturacionAlbaranesCompraUniDAC.FacturarAlbaran(
   const ASerieAlbaran, ANumeroAlbaran, ASerieFactura,
   ANumeroFactura, AUsuario: string
@@ -306,12 +353,8 @@ begin
   FProcedimiento.ParamByName('p_NUMERO_FAC').AsString := ANumeroFactura;
   FProcedimiento.ParamByName('p_USUARIO').AsString := AUsuario;
   FProcedimiento.ExecProc;
-  Result.Procesado :=
-    FProcedimiento.ParamByName('p_RESULTADO').AsInteger = 1;
-  Result.SerieFactura :=
-    FProcedimiento.ParamByName('p_SERIE_FAC_OUT').AsString;
-  Result.NumeroFactura :=
-    FProcedimiento.ParamByName('p_NUMERO_FAC_OUT').AsString;
+  Result := LeerResultadoFacturacion(FProcedimiento,
+    ASerieAlbaran, ANumeroAlbaran);
 end;
 
 function TRepositorioFacturacionAlbaranesCompraUniDAC.
@@ -339,9 +382,7 @@ begin
   oProc.ParamByName('p_ALMACEN').AsString := AOpciones.Almacen;
   oProc.ParamByName('p_USUARIO').AsString := AUsuario;
   oProc.ExecProc;
-  Result.Procesado := oProc.ParamByName('p_RESULTADO').AsInteger = 1;
-  Result.SerieFactura := oProc.ParamByName('p_SERIE_FAC_OUT').AsString;
-  Result.NumeroFactura := oProc.ParamByName('p_NUMERO_FAC_OUT').AsString;
+  Result := LeerResultadoFacturacion(oProc, ASerieAlbaran, ANumeroAlbaran);
 end;
 
 function TRepositorioFacturacionAlbaranesCompraUniDAC.

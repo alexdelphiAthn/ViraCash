@@ -525,6 +525,41 @@ begin
   end;
 end;
 
+function RotulosCamposExcelFactura: TColumnasInformeTabular;
+const
+  SufijosIva: array[0..3] of string = ('N', 'R', 'S', 'E');
+  NombresIva: array[0..3] of string =
+    ('normal', 'reducido', 'superreducido', 'exento');
+var
+  i: Integer;
+  sTipo, sNombre: string;
+begin
+  Result :=
+    [ColumnaInforme('SERIE_FAC', STextoSerieFacturas, 1),
+     ColumnaInforme('NUMERO_FAC', STextoNumeroFacturas2, 1),
+     ColumnaInforme('FECHA_FAC', STextoFechaFacturas3, 1),
+     ColumnaInforme('RAZON_SOCIAL_EMPRESA_FAC', STextoEmpresaFacturas2, 3),
+     ColumnaInforme('RAZON_SOCIAL_CLIENTE_FAC', 'Cliente', 3),
+     ColumnaInforme('NIF_CLIENTE_FAC', STextoNifTerceroFacturas, 2),
+     ColumnaInforme('FORMA_PAGO_FAC', STextoFormaDePagoFacturas2, 2),
+     ColumnaInforme('TOTAL_LIQUIDO_FAC', STextoTotalFacturas, 1),
+     ColumnaInforme('TOTAL_BASES_FAC', 'Total base imponible', 2),
+     ColumnaInforme('TOTAL_IMPUESTOS_FAC', 'Total impuestos', 2),
+     ColumnaInforme('PORCENTAJE_RETENCION_FAC', 'IRPF %', 1),
+     ColumnaInforme('TOTAL_RETENCION_FAC', 'Importe de retención IRPF', 2)];
+  for i := Low(SufijosIva) to High(SufijosIva) do
+  begin
+    sTipo := SufijosIva[i] + '_FAC';
+    sNombre := NombresIva[i];
+    Result := Result +
+      [ColumnaInforme('TOTAL_BASEI_IVA' + sTipo, 'Base IVA ' + sNombre, 2),
+       ColumnaInforme('PORCENTAJE_IVA' + sTipo, '% IVA ' + sNombre, 1),
+       ColumnaInforme('TOTAL_IVA' + sTipo, 'Cuota IVA ' + sNombre, 2),
+       ColumnaInforme('PORCENTAJE_RE' + sTipo, '% recargo IVA ' + sNombre, 1),
+       ColumnaInforme('TOTAL_RE' + sTipo, 'Cuota recargo IVA ' + sNombre, 2)];
+  end;
+end;
+
 procedure TfrmPrintFac.btnExcelClick(Sender: TObject);
 var
   fPreview: TfrmMtoPreviewExcel;
@@ -544,30 +579,25 @@ begin
         fPreview.dxSpreadSheet1,
         dmFac.unqryTablaG,
         dmFac.unqryLinFac);
+      AbrirCabeceraInformeFactura(dmFac.unqryFacPrint,
+        dmFac.unqryTablaG.FieldByName('SERIE_FAC').AsString,
+        dmFac.unqryTablaG.FieldByName('NUMERO_FAC').AsString);
     finally
       Screen.Cursor := crDefault;
     end;
     fPreview.HabilitarPersonalizacion('VentaMayor/Factura',
-      [FuenteExcel('Factura', dmFac.unqryTablaG,
-        [ColumnaInforme('SERIE_FAC', STextoSerieFacturas, 1),
-         ColumnaInforme('NUMERO_FAC', STextoNumeroFacturas2, 1),
-         ColumnaInforme('FECHA_FAC', STextoFechaFacturas3, 1),
-         ColumnaInforme('RAZON_SOCIAL_EMPRESA_FAC', STextoEmpresaFacturas2, 3),
-         ColumnaInforme('RAZON_SOCIAL_CLIENTE_FAC', 'Cliente', 3),
-         ColumnaInforme('NIF_CLIENTE_FAC', STextoNifTerceroFacturas, 2),
-         ColumnaInforme('FORMA_PAGO_FAC', STextoFormaDePagoFacturas2, 2),
-         ColumnaInforme('TOTAL_LIQUIDO_FAC', STextoTotalFacturas, 1, '%n')],
-        True),
-       FuenteExcel('Lineas', dmFac.unqryLinFac,
+      [FuenteExcelDesdeDatos('Factura', dmFac.unqryFacPrint,
+        RotulosCamposExcelFactura, True),
+       FuenteExcelDesdeDatos('Lineas', dmFac.unqryLinFac,
         [ColumnaInforme('DESCRIPCION_ARTICULO_FACLIN',
            STextoDescripcionFacturas, 3),
          ColumnaInforme('CANTIDAD_FACLIN',
-           STextoCantidadFacturas, 1, '%g'),
+           STextoCantidadFacturas, 1),
          ColumnaInforme('PRECIO_VENTA_SIVA_ARTICULO_FACLIN',
-           STextoPrecioFacturas, 1, '%n'),
+           STextoPrecioFacturas, 1),
          ColumnaInforme('PORCENTAJE_IVA_FACLIN',
-           STextoIvaFacturas2, 1, '%n'),
-         ColumnaInforme('TOTAL_FACLIN', STextoTotalFacturas, 1, '%n')])]);
+           STextoIvaFacturas2, 1),
+         ColumnaInforme('TOTAL_FACLIN', STextoTotalFacturas, 1)])]);
     fPreview.ShowModal;
   finally
     FreeAndNil(fPreview);

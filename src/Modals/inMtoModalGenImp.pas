@@ -48,7 +48,7 @@ uses
   frLanguageSpanish, frxSmartMemo, inLibImpresionPersistenciaIntf,
   inLibVentanaEspera, cxCheckBox, inLibCorreoTickets,
   inLibCorreoDocumentoIntf, inLibResumenSeleccionesInforme,
-  System.Diagnostics, dxSpreadSheet, inMtoPreviewExcel;
+  System.Diagnostics, dxSpreadSheet, inMtoPreviewExcel, inLibPersonalizarExcel;
 
 const
   WM_INICIAR_ENVIO_CORREO_DOCUMENTO = WM_APP + $462;
@@ -315,6 +315,8 @@ type
 procedure RebindReportDataSetsByDataModule(Report: TfrxReport;
                                            DM: TDataModule);
 procedure AjustarFormatoHorizontalTallas(AInforme: TfrxReport);
+function FuentesExcelDesdeInformes(const AInformes: array of TfrxReport):
+  TFuentesExcelPersonalizado;
 
 implementation
 
@@ -1234,8 +1236,81 @@ begin
   raise ENotImplemented.Create(ClassName + '.ConstruirExcelNativo');
 end;
 
+function FuentesExcelDesdeInformes(const AInformes: array of TfrxReport):
+  TFuentesExcelPersonalizado;
+var
+  aFuentes: TFuentesExcelPersonalizado;
+  oNombres: TStringList;
+  oInforme: TfrxReport;
+
+  procedure RecogerFuentes(AInforme: TfrxReport);
+  const
+    CaracteresNoValidos = ['[', ']', ':', '*', '/', '\', '?', ''''];
+  var
+    i, j, iSufijo: Integer;
+    oConjunto: TfrxDataSet;
+    oDatos: TDataSet;
+    oFuente: TFuenteExcelPersonalizado;
+    sBase, sNombre: string;
+    bRepetida: Boolean;
+  begin
+    for i := 0 to AInforme.DataSets.Count - 1 do
+    begin
+      oConjunto := AInforme.DataSets[i].DataSet;
+      if oConjunto is TfrxDBDataset then
+      begin
+        oDatos := TfrxDBDataset(oConjunto).GetDataSet;
+        if Assigned(oDatos) and oDatos.Active then
+        begin
+          bRepetida := False;
+          for oFuente in aFuentes do
+            bRepetida := bRepetida or (oFuente.Datos = oDatos);
+          if not bRepetida then
+          begin
+            sBase := Trim(oConjunto.UserName);
+            if sBase = '' then
+              sBase := oConjunto.Name;
+            if sBase = '' then
+              sBase := 'Datos';
+            for j := 1 to Length(sBase) do
+              if CharInSet(sBase[j], CaracteresNoValidos) then
+                sBase[j] := '_';
+            sNombre := Copy(sBase, 1, 31);
+            iSufijo := 1;
+            while oNombres.IndexOf(sNombre) >= 0 do
+            begin
+              Inc(iSufijo);
+              sNombre := Copy(sBase, 1, 24) + '_' + IntToStr(iSufijo);
+            end;
+            oFuente := FuenteExcelDesdeDatos(sNombre, oDatos);
+            if Length(oFuente.Columnas) > 0 then
+            begin
+              aFuentes := aFuentes + [oFuente];
+              oNombres.Add(sNombre);
+            end;
+          end;
+        end;
+      end;
+    end;
+  end;
+
+begin
+  aFuentes := nil;
+  oNombres := TStringList.Create;
+  try
+    for oInforme in AInformes do
+      if Assigned(oInforme) then
+        RecogerFuentes(oInforme);
+    Result := aFuentes;
+  finally
+    oNombres.Free;
+  end;
+end;
+
 procedure TfrmPrint.ConfigurarExcelPersonalizable(AVisor: TfrmMtoPreviewExcel);
 begin
+  AVisor.HabilitarPersonalizacion('Informes/' + ClassName + '/' + Name,
+    FuentesExcelDesdeInformes([frxReportOrigen, frxrprt1]));
 end;
 
 procedure TfrmPrint.btnExcelNativoClick(Sender: TObject);

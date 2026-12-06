@@ -697,11 +697,12 @@ begin
       FContexto.DatosCaja.cdsLineas.FieldByName(
         'CODIGO_UNIDAD_FACLIN').AsString,
       FContexto.DatosCaja.cdsLineas.FieldByName(
-        'NUM_ATRIBUTOS_REQ_FACTURA_LINEA').AsInteger);
-  if Pendiente > 0 then
-    AvanzarAtributo(Pendiente)
-  else if SkuCompleto then
-    FinalizarUltimoAtributo;
+        'NUM_ATRIBUTOS_REQ_FACTURA_LINEA').AsInteger,
+      FContexto.AtributosArticulos);
+  if SkuCompleto then
+    FinalizarUltimoAtributo
+  else if Pendiente > 0 then
+    AvanzarAtributo(Pendiente);
 end;
 
 procedure TSelectorAtributosEditorLineasCajaVcl.AvanzarAtributo(
