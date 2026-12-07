@@ -52,11 +52,18 @@ type
   TCampoFormatoTicket = (cfSinNombre, cfLineas, cfColumnas, cfDocumento,
     cfEmpresa, cfDireccion, cfLocalidad, cfNif, cfTelefono, cfOperacion,
     cfFechaCaja, cfCliente, cfTotal, cfPago, cfCambio, cfIva, cfDespedida);
+  TEstiloFormatoTicket = record
+    Fuente: TFuenteTermica;
+    Alineacion: TAlineacion;
+    Tamano: Byte;
+    Negrita, Subrayado, Inverso: Boolean;
+  end;
   TLineaFormatoTicket = record
     Inicio, Fin, Ancho, InicioModulo: Integer;
     Tipo: TTipoTicketTexto;
     PaginaPromocion: string;
     Campo: TCampoFormatoTicket;
+    Estilo: TEstiloFormatoTicket;
     Texto, Izquierda, Derecha: string;
   end;
   TTicketTermico = class
@@ -70,6 +77,7 @@ type
     FModulosTexto: TArray<TMarcaTicketTexto>;
     FArticulosFormato: TList<TArticuloFormatoTicket>;
     FLineasFormato: TList<TLineaFormatoTicket>;
+    FEstiloFormato: TEstiloFormatoTicket;
     FPosicionesVenta: TPosicionesVentaTicket;
     FFinCabeceraArticulos, FFinPieTexto: Integer;
     procedure EmitirCorte(AParcial: Boolean);
@@ -93,6 +101,7 @@ type
     procedure TamanoDoble(AAncho, AAlto: Boolean);
     procedure Tamano(AAncho, AAlto: Integer);
     procedure Inverso(AActivar: Boolean);
+    procedure RestaurarEstilo(const AEstilo: TEstiloFormatoTicket);
     procedure MarcarTexto(ATipo: TTipoTicketTexto; AEsCabecera: Boolean;
       const APaginaPromocion: string = '');
     function MarcasTexto: TArray<TMarcaTicketTexto>;
@@ -251,6 +260,7 @@ end;
 procedure TTicketTermico.Inicializar;
 begin
   FComandos.Append(CMD_INICIALIZAR);
+  FEstiloFormato := Default(TEstiloFormatoTicket);
   ConfigurarEspanol;
   MarcarTexto(FTipoTexto, True);
 end;
@@ -284,16 +294,19 @@ begin
 end;
 procedure TTicketTermico.SeleccionarFuente(AFuente: TFuenteTermica);
 begin
+  FEstiloFormato.Fuente := AFuente;
   FComandos.Append(ObtenerComandoFuente(AFuente));
 end;
 
 procedure TTicketTermico.Alinear(AAlineacion: TAlineacion);
 begin
+  FEstiloFormato.Alineacion := AAlineacion;
   FComandos.Append(ObtenerComandoAlineacion(AAlineacion));
 end;
 
 procedure TTicketTermico.Negrita(AActivar: Boolean);
 begin
+  FEstiloFormato.Negrita := AActivar;
   if AActivar then
     FComandos.Append(CMD_NEGRITA_ON)
   else
@@ -302,6 +315,7 @@ end;
 
 procedure TTicketTermico.Subrayado(AActivar: Boolean);
 begin
+  FEstiloFormato.Subrayado := AActivar;
   if AActivar then
     FComandos.Append(CMD_SUBRAYADO_ON)
   else
@@ -316,17 +330,30 @@ begin
     Valor := Valor or $20;
   if AAlto then
     Valor := Valor or $10;
+  FEstiloFormato.Tamano := Valor;
   FComandos.Append(GS + '!' + Chr(Valor));
 end;
 
 procedure TTicketTermico.Tamano(AAncho, AAlto: Integer);
 begin
+  FEstiloFormato.Tamano := ((AAncho - 1) shl 4) or (AAlto - 1);
   FComandos.Append(GS + '!' + Chr(((AAncho - 1) shl 4) or (AAlto - 1)));
 end;
 
 procedure TTicketTermico.Inverso(AActivar: Boolean);
 begin
+  FEstiloFormato.Inverso := AActivar;
   FComandos.Append(GS + 'B' + Chr(Ord(AActivar)));
+end;
+
+procedure TTicketTermico.RestaurarEstilo(const AEstilo: TEstiloFormatoTicket);
+begin
+  SeleccionarFuente(AEstilo.Fuente);
+  Alinear(AEstilo.Alineacion);
+  Tamano((AEstilo.Tamano shr 4) + 1, (AEstilo.Tamano and $0F) + 1);
+  Negrita(AEstilo.Negrita);
+  Subrayado(AEstilo.Subrayado);
+  Inverso(AEstilo.Inverso);
 end;
 
 procedure TTicketTermico.MarcarTexto(ATipo: TTipoTicketTexto;
@@ -419,6 +446,7 @@ begin
     rLinea.PaginaPromocion :=
       FModulosTexto[High(FModulosTexto)].PaginaPromocion;
     rLinea.Campo := ACampo;
+    rLinea.Estilo := FEstiloFormato;
     rLinea.Texto := ATexto;
     rLinea.Izquierda := AIzquierda;
     rLinea.Derecha := ADerecha;
