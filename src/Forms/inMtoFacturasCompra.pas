@@ -1868,21 +1868,25 @@ begin
     btnGenerarEfectos.Enabled := False;
     try
       GenerarEfectosFacturaCompraVcl(
-      Self,
-      dsTablaG.DataSet,
-      FRepositorioSeleccionBanco,
-      function(const ACodigoProveedor: string): string
-      begin
-        Result := dmmFacturasCompra.GetBancoDefectoProveedor(
-          ACodigoProveedor);
-      end,
-      function(
-        const ACodigoBancoEmpresa, AIban: string): Integer
-      begin
-        Result := dmmFacturasCompra.GenerarEfectos(
-          ACodigoBancoEmpresa,
-          AIban);
-      end);
+        Self,
+        dsTablaG.DataSet,
+        FRepositorioSeleccionBanco,
+        function: Boolean
+        begin
+          Result := dmmFacturasCompra.TieneTipoEfectoPagoActivo;
+        end,
+        function(const ACodigoProveedor: string): string
+        begin
+          Result := dmmFacturasCompra.GetBancoDefectoProveedor(
+            ACodigoProveedor);
+        end,
+        function(
+          const ACodigoBancoEmpresa, AIban: string): Integer
+        begin
+          Result := dmmFacturasCompra.GenerarEfectos(
+            ACodigoBancoEmpresa,
+            AIban);
+        end);
     finally
       btnGenerarEfectos.Enabled := True;
     end;

@@ -155,7 +155,7 @@ implementation
 {$R *.dfm}
 
 uses
-  inLibMensajesVcl,
+  System.Types, inLibMensajesVcl,
   inMtoPreviewExcel, inLibFacturaExcel, inLibVerifactu,
   inLibFormatoDocumento, inLibVentasWsCola, inLibFacturaPdfBlob,
   inLibDir, inLibFacturasPersistenciaIntf,
@@ -564,10 +564,14 @@ procedure TfrmPrintFac.btnExcelClick(Sender: TObject);
 var
   fPreview: TfrmMtoPreviewExcel;
   NombreSugerido: string;
+  oOrigen: TExpresionesOrigenExcel;
+  oFactura, oLineas: TFuenteExcelPersonalizado;
 begin
   Screen.Cursor := crHourGlass;
   fPreview := TfrmMtoPreviewExcel.Create(Self);
+  oOrigen := nil;
   try
+    oOrigen := TExpresionesOrigenExcel.Create;
     fPreview.PopupParent := Self;
     NombreSugerido := ObtenerNombreFactura(dmFac.unqryTablaG);
     fPreview.DialogoGuardar.InitialDir :=
@@ -578,17 +582,27 @@ begin
         ParametrosApp, RegistroLog, ConexionPrincipal,
         fPreview.dxSpreadSheet1,
         dmFac.unqryTablaG,
-        dmFac.unqryLinFac);
+        dmFac.unqryLinFac,
+        procedure(AFila, AColumna: Integer; AExpresion: string)
+        begin
+          oOrigen.AddOrSetValue(Point(AColumna, AFila), AExpresion);
+        end);
       AbrirCabeceraInformeFactura(dmFac.unqryFacPrint,
         dmFac.unqryTablaG.FieldByName('SERIE_FAC').AsString,
         dmFac.unqryTablaG.FieldByName('NUMERO_FAC').AsString);
     finally
       Screen.Cursor := crDefault;
     end;
-    fPreview.HabilitarPersonalizacion('VentaMayor/Factura',
-      [FuenteExcelDesdeDatos('Factura', dmFac.unqryFacPrint,
-        RotulosCamposExcelFactura, True),
-       FuenteExcelDesdeDatos('Lineas', dmFac.unqryLinFac,
+    oFactura := FuenteExcelDesdeDatos('Factura', dmFac.unqryFacPrint,
+      RotulosCamposExcelFactura, True);
+    oFactura.DatosOrigen := dmFac.unqryTablaG;
+    oFactura.HojaDestino := 1;
+    oFactura.ExpresionesOrigen := oOrigen;
+    oFactura.PrimeraFilaDetalle := PrimeraFilaDetalleFacturaExcel;
+    oFactura.GenerarDetalle := GenerarDetalleFacturaExcel;
+    oFactura.DescripcionOrigen := 'cabecera en vi_facturas, con campos de ' +
+      'impresión en vi_facturas_print.';
+    oLineas := FuenteExcelDesdeDatos('Lineas', dmFac.unqryLinFac,
         [ColumnaInforme('DESCRIPCION_ARTICULO_FACLIN',
            STextoDescripcionFacturas, 3),
          ColumnaInforme('CANTIDAD_FACLIN',
@@ -597,10 +611,15 @@ begin
            STextoPrecioFacturas, 1),
          ColumnaInforme('PORCENTAJE_IVA_FACLIN',
            STextoIvaFacturas2, 1),
-         ColumnaInforme('TOTAL_FACLIN', STextoTotalFacturas, 1)])]);
+         ColumnaInforme('TOTAL_FACLIN', STextoTotalFacturas, 1)]);
+    oLineas.DescripcionOrigen := 'vi_facturas_lineas, por serie y número ' +
+      'de factura, ordenadas por LINEA_FACLIN.';
+    fPreview.HabilitarPersonalizacion('VentaMayor/Factura',
+      [oFactura, oLineas], 'VentaMayor');
     fPreview.ShowModal;
   finally
-    FreeAndNil(fPreview);
+    fPreview.Free;
+    oOrigen.Free;
   end;
 end;
 

@@ -23,7 +23,7 @@ type
     procedure AplicarVista(AVista: TcxGridDBTableView; APPI: Integer);
     procedure AplicarPestana(APestana: TcxTabSheet; AObligatoria: Boolean);
     procedure AplicarBoton(ABoton: TcxButton; AObligatorio: Boolean);
-    function TieneBotonesLaterales: Boolean;
+    function RequiereFormularioDeScript: Boolean;
     class function BotonesLaterales(AFormulario: TCustomForm):
       TArray<TcxButton>; static;
     function AltoDetalle(APPI: Integer): Integer;
@@ -802,9 +802,10 @@ begin
     end;
 end;
 
-function TDisenoPantallaConsultoria.TieneBotonesLaterales: Boolean;
+function TDisenoPantallaConsultoria.RequiereFormularioDeScript: Boolean;
 begin
-  Result := Length(BotonesLaterales(FFormulario)) > 0;
+  Result := (FFormulario.SaveEvents.Values['Self.OnCreate'] <> '') or
+    (Length(BotonesLaterales(FFormulario)) > 0);
 end;
 
 initialization

@@ -166,6 +166,7 @@ type
     // columnas reales ATTR1..5_VALOR_FACCLIN + NUM_ATRIBUTOS_FACCLIN
     // (idempotente por comparacion, mismo criterio que albaranes compra).
     procedure DesempaquetarAtributosLineas;
+    function TieneTipoEfectoPagoActivo: Boolean;
     // Genera los efectos de pago de la factura activa segun su forma de pago
     // (PRC_EFEC_GENERAR_DESDE_FACTURA) y refresca la rejilla. Devuelve nº de
     // efectos generados, 0 si nada, -1 sin factura activa / error. Si se pasa
@@ -483,6 +484,29 @@ begin
     qStamp.ExecSQL;
   finally
     FreeAndNil(qStamp);
+  end;
+end;
+
+function TdmFacturasCompra.TieneTipoEfectoPagoActivo: Boolean;
+var
+  Consulta: TUniQuery;
+begin
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := ConexionEscritura;
+    Consulta.SQL.Text :=
+      'SELECT 1 FROM fza_formas_pago FP ' +
+      'JOIN fza_tipos_efecto TE ON TE.CODIGO_TEFE = CASE ' +
+      'WHEN FP.ESCONTADO_FORMA_PAGO_FP = ''S'' THEN ''CONTADO'' ' +
+      'ELSE NULLIF(TRIM(FP.CODIGO_TEFE_FP), '''') END ' +
+      'AND TE.ESACTIVO_TEFE = ''S'' ' +
+      'WHERE FP.CODIGO_FP_FP = :FORMA_PAGO';
+    Consulta.ParamByName('FORMA_PAGO').AsString :=
+      unqryTablaG.FieldByName('FORMA_PAGO_FACC').AsString;
+    Consulta.Open;
+    Result := not Consulta.IsEmpty;
+  finally
+    FreeAndNil(Consulta);
   end;
 end;
 

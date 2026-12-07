@@ -20,7 +20,7 @@ uses
   System.Classes, Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs,
   Vcl.ExtCtrls, Vcl.StdCtrls, System.Math, DelphiZXingQRCode, inLibFTicket,
   inLibPerfilesUsuarioIntf, inLibParametrosIntf,
-  inLibPreviewTicket, inLibImpresionPersistenciaIntf;
+  inLibPreviewTicket, inLibImpresionPersistenciaIntf, inLibContextoSesionIntf;
 type
   TFormVisualizador = class(TForm)
     ScrollBox1: TScrollBox;
@@ -99,6 +99,7 @@ type
     FRutaPDFReal: string;
     procedure ExportarAPDF(const Comandos: string; const RutaArchivo: string);
     procedure CargarYMostrar(const Comandos: string);
+    procedure RenderizarTicket(const AComandos: string);
     procedure GuardarPNG(const ARuta: string);
     procedure ImprimirEnImpresora;
     // Sin servicio de correo el boton de email no se muestra.
@@ -116,7 +117,8 @@ function CrearPreviewTicketMto(
   const AEnvioCorreo: IEnvioCorreoTicket = nil;
   const APerfiles: ILectorPerfilesUsuario = nil;
   const AParametrosCaja: IParametrosCaja = nil;
-  const AFormatos: TFunc<IRepositorioFormatosImpresion> = nil): IPreviewTicket;
+  const AFormatos: TFunc<IRepositorioFormatosImpresion> = nil;
+  const AContextoSesion: IContextoSesionAplicacion = nil): IPreviewTicket;
 
 implementation
 
@@ -138,17 +140,28 @@ resourcestring
     'Ticket_%s';
 
 type
-  TPreviewTicketMto = class(TInterfacedObject, IPreviewTicket)
+  TPreviewTicketMto = class(TInterfacedObject, IPreviewTicket,
+    IOrigenMuestraTicketCaja)
   private
     FEnvioCorreo: IEnvioCorreoTicket;
     FPerfiles: ILectorPerfilesUsuario;
     FParametrosCaja: IParametrosCaja;
     FFormatos: TFunc<IRepositorioFormatosImpresion>;
+    FContextoSesion: IContextoSesionAplicacion;
+    FUsuarioMuestras: string;
+    FUbicacionMuestras: TUbicacionSesion;
+    FMuestras: array[TTipoTicketTexto] of TMuestraTicketCaja;
+    function ActualizarContextoMuestras: Boolean;
+    procedure RegistrarMuestra(ATicket: TTicketTermico;
+      const AComandos: string);
   public
     constructor Create(const AEnvioCorreo: IEnvioCorreoTicket;
       const APerfiles: ILectorPerfilesUsuario;
       const AParametrosCaja: IParametrosCaja;
-      const AFormatos: TFunc<IRepositorioFormatosImpresion>);
+      const AFormatos: TFunc<IRepositorioFormatosImpresion>;
+      const AContextoSesion: IContextoSesionAplicacion);
+    function ObtenerMuestra(ATipo: TTipoTicketTexto; const APagina: string;
+      out AMuestra: TMuestraTicketCaja): Boolean;
     procedure Ejecutar(ATicket: TTicketTermico;
                        const AComandos, ARutaPDF,
                              ANombreImpresora: string;
@@ -178,23 +191,96 @@ function CrearPreviewTicketMto(
   const AEnvioCorreo: IEnvioCorreoTicket;
   const APerfiles: ILectorPerfilesUsuario;
   const AParametrosCaja: IParametrosCaja;
-  const AFormatos: TFunc<IRepositorioFormatosImpresion>): IPreviewTicket;
+  const AFormatos: TFunc<IRepositorioFormatosImpresion>;
+  const AContextoSesion: IContextoSesionAplicacion): IPreviewTicket;
 begin
   Result := TPreviewTicketMto.Create(AEnvioCorreo, APerfiles, AParametrosCaja,
-    AFormatos);
+    AFormatos, AContextoSesion);
 end;
 
 constructor TPreviewTicketMto.Create(
   const AEnvioCorreo: IEnvioCorreoTicket;
   const APerfiles: ILectorPerfilesUsuario;
   const AParametrosCaja: IParametrosCaja;
-  const AFormatos: TFunc<IRepositorioFormatosImpresion>);
+  const AFormatos: TFunc<IRepositorioFormatosImpresion>;
+  const AContextoSesion: IContextoSesionAplicacion);
 begin
   inherited Create;
   FEnvioCorreo := AEnvioCorreo;
   FPerfiles := APerfiles;
   FParametrosCaja := AParametrosCaja;
   FFormatos := AFormatos;
+  FContextoSesion := AContextoSesion;
+end;
+
+function TPreviewTicketMto.ActualizarContextoMuestras: Boolean;
+var
+  rUbicacion: TUbicacionSesion;
+  sUsuario: string;
+  eTipo: TTipoTicketTexto;
+begin
+  Result := Assigned(FContextoSesion);
+  if Result then
+  begin
+    sUsuario := FContextoSesion.Identidad.Usuario;
+    rUbicacion := FContextoSesion.Ubicacion;
+    if (sUsuario <> FUsuarioMuestras) or
+       (rUbicacion.Empresa <> FUbicacionMuestras.Empresa) or
+       (rUbicacion.Almacen <> FUbicacionMuestras.Almacen) or
+       (rUbicacion.Caja <> FUbicacionMuestras.Caja) then
+    begin
+      for eTipo := Low(TTipoTicketTexto) to High(TTipoTicketTexto) do
+        FMuestras[eTipo] := Default(TMuestraTicketCaja);
+      FUsuarioMuestras := sUsuario;
+      FUbicacionMuestras := rUbicacion;
+    end;
+    Result := (sUsuario <> '') and (rUbicacion.Empresa <> '');
+  end;
+end;
+
+procedure TPreviewTicketMto.RegistrarMuestra(ATicket: TTicketTermico;
+  const AComandos: string);
+var
+  rMuestra: TMuestraTicketCaja;
+  rMarca: TMarcaTicketTexto;
+begin
+  if Assigned(ATicket) and (AComandos <> '') then
+  begin
+    System.TMonitor.Enter(Self);
+    try
+      if ActualizarContextoMuestras then
+      begin
+        rMuestra.Comandos := AComandos;
+        rMuestra.Datos := CapturarDatosDisenoTicketTexto(ATicket);
+        for rMarca in rMuestra.Datos.Marcas do
+          FMuestras[rMarca.Tipo] := rMuestra;
+      end;
+    finally
+      System.TMonitor.Exit(Self);
+    end;
+  end;
+end;
+
+function TPreviewTicketMto.ObtenerMuestra(ATipo: TTipoTicketTexto;
+  const APagina: string; out AMuestra: TMuestraTicketCaja): Boolean;
+var
+  rMarca: TMarcaTicketTexto;
+begin
+  Result := False;
+  System.TMonitor.Enter(Self);
+  try
+    if ActualizarContextoMuestras then
+      for rMarca in FMuestras[ATipo].Datos.Marcas do
+        if (rMarca.Tipo = ATipo) and
+           ((APagina = '') or (rMarca.PaginaPromocion = APagina)) then
+        begin
+          AMuestra := FMuestras[ATipo];
+          Result := True;
+          Break;
+        end;
+  finally
+    System.TMonitor.Exit(Self);
+  end;
 end;
 
 procedure TPreviewTicketMto.Ejecutar(
@@ -204,6 +290,8 @@ var
   sComandos, sGrupo, sComandosInforme: string;
   bFastReport: Boolean;
 begin
+  if not ASoloPDF then
+    RegistrarMuestra(ATicket, AComandos);
   sComandos := AComandos;
   sGrupo := '';
   bFastReport := False;
@@ -753,12 +841,17 @@ end;
 
 procedure TFormVisualizador.CargarYMostrar(const Comandos: string);
 begin
-  FComandos := Comandos;
+  RenderizarTicket(Comandos);
+  AjustarVentanaAContenido;
+end;
+
+procedure TFormVisualizador.RenderizarTicket(const AComandos: string);
+begin
+  FComandos := AComandos;
   InicializarPapel(ALTO_PAPEL_INICIAL);
   ReiniciarEstadoTicket;
-  ProcesarComandosESCPOS(Comandos);
+  ProcesarComandosESCPOS(AComandos);
   RecortarPapel(FCurrentY + MARGEN_PAPEL_FINAL);
-  AjustarVentanaAContenido;
 end;
 
 function TFormVisualizador.LeerByteComando(

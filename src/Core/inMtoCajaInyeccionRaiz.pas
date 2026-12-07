@@ -422,13 +422,23 @@ var
   rDependencias: TDependenciasReimpresionCaja;
   rEntorno: TEntornoReimpresionCaja;
   rReimpresion: TOperacionReimpresionCaja;
+  oProveedor: IProveedorPreviewTicket;
+  oOrigen: IOrigenMuestraTicketCaja;
+  oCaptura: ICapturaMuestraTicketCaja;
+  rMuestra: TMuestraTicketCaja;
 begin
   rUbicacion := FComposicion.ContextoSesion.Ubicacion;
-  Result := BuscarOperacionMuestraTicket(
-    FComposicion.Conexiones.GetConexionPrincipal, rUbicacion.Empresa,
-    rUbicacion.Almacen, rUbicacion.Caja, ATipo, rOperacion, APaginaPromocion);
+  Result := Supports(APreview, ICapturaMuestraTicketCaja, oCaptura) and
+    Supports(FOwnerRaiz, IProveedorPreviewTicket, oProveedor) and
+    Supports(oProveedor.PreviewTicket, IOrigenMuestraTicketCaja, oOrigen) and
+    oOrigen.ObtenerMuestra(ATipo, APaginaPromocion, rMuestra);
   if Result then
+    oCaptura.CapturarMuestra(rMuestra)
+  else if BuscarOperacionMuestraTicket(
+    FComposicion.Conexiones.GetConexionPrincipal, rUbicacion.Empresa,
+    rUbicacion.Almacen, rUbicacion.Caja, ATipo, rOperacion, APaginaPromocion) then
   begin
+    Result := True;
     rDependencias := CrearDependenciasReimpresion(ACaja);
     if ATipo in [ttVenta, ttDevolucion, ttValeSaldo, ttValePromocional] then
       ImprimirTicketDesdeBD(FComposicion.ParametrosApp, APreview,
@@ -488,8 +498,7 @@ begin
     oRepositorio.Free;
   end;
   MostrarInformesPersonalizadosTickets(FOwnerRaiz as TWinControl,
-    FComposicion.ServiciosPerfiles, Caja.Configuracion.CrearRepositorioAppParam,
-    FComposicion.ParametrosCaja,
+    FComposicion.ServiciosPerfiles, FComposicion.ParametrosCaja,
     CrearServiciosPersistenciaImpresionUniDAC(
       FComposicion.Conexiones.GetConexionPrincipal).Formatos,
     procedure

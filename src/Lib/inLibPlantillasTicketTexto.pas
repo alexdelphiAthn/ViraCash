@@ -21,11 +21,26 @@ type
     Id, Codigo, Nombre: string;
   end;
 
+  TReglaContenidoTicket = record
+    Concepto: Boolean;
+    Rotulo, Formato: string;
+  end;
+
   TDisenoTicketTexto = record
     Cabecera, Pie, Articulo: string;
     CabeceraArticulos, PieVenta: string;
-    Separado: Boolean;
+    Separado, TieneContenido: Boolean;
     Secciones: array[TSeccionVentaTicket] of string;
+    Contenido: array[TCampoFormatoTicket] of string;
+    ReglasContenido: TArray<TReglaContenidoTicket>;
+  end;
+
+  TDatosDisenoTicketTexto = record
+    Marcas: TArray<TMarcaTicketTexto>;
+    Articulos: TArray<TArticuloFormatoTicket>;
+    Lineas: TArray<TLineaFormatoTicket>;
+    Secciones: TPosicionesVentaTicket;
+    FinCabeceraArticulos, FinPieTexto: Integer;
   end;
 
 function CompilarDisenoTicketTexto(ATipo: TTipoTicketTexto;
@@ -33,13 +48,20 @@ function CompilarDisenoTicketTexto(ATipo: TTipoTicketTexto;
   out AError: string): Boolean;
 function TieneDetalleArticuloTicket(ATipo: TTipoTicketTexto): Boolean;
 function EjemploDisenoTicketTexto(ATipo: TTipoTicketTexto): string;
+function CapturarDatosDisenoTicketTexto(
+  ATicket: TTicketTermico): TDatosDisenoTicketTexto;
 function RenderizarDisenoTicketTexto(ATicket: TTicketTermico;
   const AComandos: string; const ADiseno: TDisenoTicketTexto;
   ATipo: TTipoTicketTexto = ttSinPlantilla;
-  const APaginaPromocion: string = ''): string;
+  const APaginaPromocion: string = ''): string; overload;
+function RenderizarDisenoTicketTexto(const ADatos: TDatosDisenoTicketTexto;
+  const AComandos: string; const ADiseno: TDisenoTicketTexto;
+  ATipo: TTipoTicketTexto; const APaginaPromocion: string): string; overload;
 function PerfilGrupoTicket(const AGrupo: string): string;
 function MotorTicketHeredado(const ATipo, AImpresora, AFormato: string): string;
 function PlantillaTicketTextoOriginal(ATipo: TTipoTicketTexto): string;
+function DesglosarPlantillaTicketTexto(ATipo: TTipoTicketTexto;
+  const ATexto: string): string;
 function NombreTicketTexto(ATipo: TTipoTicketTexto): string;
 function LineasDetalleMuestraTicket(ATipo: TTipoTicketTexto): TArray<string>;
 function ComandosMuestraTicketTexto(ATipo: TTipoTicketTexto;
@@ -78,6 +100,17 @@ const
   cBloquesVenta: array[TSeccionVentaTicket] of string = (
     'BLOQUE CABECERA', 'BLOQUE ARTICULOS', 'BLOQUE COBRO', 'BLOQUE VALES',
     'BLOQUE IVA', 'BLOQUE PIE', '');
+  cCamposContenido: array[TCampoFormatoTicket] of string = (
+    '', 'LINEAS', 'COLUMNAS', 'DOCUMENTO', 'EMPRESA', 'DIRECCION',
+    'LOCALIDAD', 'NIF', 'TELEFONO', 'OPERACION', 'FECHA_CAJA', 'CLIENTE',
+    'TOTAL', 'PAGO', 'CAMBIO', 'IVA', 'DESPEDIDA');
+  cContenidoColumnas = 'COLUMNAS [IZQUIERDA] | [DERECHA] | [ANCHO]';
+  cContenidoLinea = 'LINEA [TEXTO]';
+  cInicioContenido = 'CONTENIDO ';
+  cFinContenido = 'FIN CONTENIDO';
+  cSelectorConcepto = 'CONCEPTO ';
+  cSelectorTexto = 'TEXTO ';
+  cMaximoDisenoTicket = 8000;
   cNombres: array[TTipoTicketTexto] of string = (
     '', 'Venta', 'Devolución', 'Ticket regalo', 'Entrada de cambio',
     'Gasto de caja', 'Retirada de caja',
@@ -187,12 +220,13 @@ begin
     oTicket.MarcarSeccion(svCabecera);
     oTicket.Alinear(alCentro);
     oTicket.Negrita(True);
-    oTicket.EscribirLinea('EMPRESA DEMO');
+    oTicket.EscribirLinea('EMPRESA DEMO', cfEmpresa);
     oTicket.EscribirLinea(NombreTicketTexto(ATipo));
     oTicket.Negrita(False);
     oTicket.Alinear(alIzquierda);
-    oTicket.EscribirLinea('Sucursal DEMO · Caja 01');
-    oTicket.EscribirLinea('Documento DEMO-000123');
+    oTicket.TextoColumnas('12/01/2026 10:30', 'Sucursal DEMO · Caja 01',
+      N_CHAR_LIN, cfFechaCaja);
+    oTicket.EscribirLinea('Documento DEMO-000123', cfDocumento);
     oTicket.LineaSeparadora;
     oTicket.MarcarSeccion(svArticulos);
     case ATipo of
@@ -217,20 +251,22 @@ begin
           oTicket.MarcarSeccion(svCobro);
           if ATipo = ttVenta then
           begin
-            oTicket.TextoColumnas('Total', '29,70 €');
-            oTicket.TextoColumnas('Tarjeta', '20,00 €');
-            oTicket.TextoColumnas('Efectivo', '9,70 €');
+            oTicket.TextoColumnas('Total', '29,70 €', N_CHAR_LIN, cfTotal);
+            oTicket.TextoColumnas('Tarjeta', '20,00 €', N_CHAR_LIN, cfPago);
+            oTicket.TextoColumnas('Efectivo', '9,70 €', N_CHAR_LIN, cfPago);
           end
           else if ATipo = ttDevolucion then
-            oTicket.TextoColumnas('Devuelto en efectivo', '24,20 €');
+            oTicket.TextoColumnas('Devuelto en efectivo', '24,20 €',
+              N_CHAR_LIN, cfTotal);
           oTicket.MarcarSeccion(svVales);
           oTicket.MarcarSeccion(svImpuestos);
           if ATipo = ttVenta then
-            oTicket.TextoColumnas('IVA incluido', '4,70 €')
+            oTicket.TextoColumnas('IVA incluido', '4,70 €', N_CHAR_LIN, cfIva)
           else if ATipo = ttDevolucion then
-            oTicket.TextoColumnas('IVA de la devolución', '-4,20 €');
+            oTicket.TextoColumnas('IVA de la devolución', '-4,20 €',
+              N_CHAR_LIN, cfIva);
           oTicket.MarcarSeccion(svPie);
-          oTicket.EscribirLinea('Gracias por su visita');
+          oTicket.EscribirLinea('Gracias por su visita', cfDespedida);
           oTicket.MarcarFinPieTexto;
         end;
       ttSolicitud, ttReposicion, ttTraspaso, ttPerdidaTransito:
@@ -251,7 +287,7 @@ begin
     oTicket.MarcarSeccion(svFin);
     oTicket.AvanzarYCortarPapel(4);
     Result := RenderizarDisenoTicketTexto(oTicket,
-      oTicket.ObtenerComandos, ADiseno);
+      oTicket.ObtenerComandos, ADiseno, ATipo, APaginaPromocion);
   finally
     oTicket.Free;
   end;
@@ -289,6 +325,87 @@ begin
       '; El pie incluye las líneas de la empresa.'
   else
     Result := Result + cPlantillaTicketTextoBase;
+  Result := DesglosarPlantillaTicketTexto(ATipo, Result);
+end;
+
+function LineasArticuloOriginal(ATipo: TTipoTicketTexto): string;
+begin
+  if ATipo in [ttVenta, ttDevolucion] then
+    Result := 'COLUMNAS [CODIGO_CANTIDAD] | [IMPORTE]' + sLineBreak +
+      'LINEA [DESCRIPCION]'
+  else if ATipo = ttRegalo then
+    Result := 'LINEA [CODIGO_CANTIDAD]' + sLineBreak + 'LINEA [DESCRIPCION]'
+  else
+    Result := 'COLUMNAS [CODIGO] · [DESCRIPCION] | [CANTIDAD]';
+end;
+
+function LineaContenidoOriginal(ACampo: TCampoFormatoTicket): string;
+begin
+  if ACampo in [cfColumnas, cfOperacion, cfFechaCaja, cfTotal, cfPago,
+    cfCambio, cfIva] then
+    Result := cContenidoColumnas
+  else
+    Result := cContenidoLinea;
+end;
+
+function DesglosarPlantillaTicketTexto(ATipo: TTipoTicketTexto;
+  const ATexto: string): string;
+var
+  oLineas: TStringList;
+  sLinea, sDetalle: string;
+  i, iDatos: Integer;
+  eCampo: TCampoFormatoTicket;
+  bArticulo, bDetallada: Boolean;
+
+  procedure AgregarCampo(ACampo: TCampoFormatoTicket);
+  begin
+    sDetalle := sDetalle + cInicioContenido + cCamposContenido[ACampo] +
+      sLineBreak + '  ' + LineaContenidoOriginal(ACampo) + sLineBreak +
+      cFinContenido + sLineBreak + sLineBreak;
+  end;
+
+begin
+  Result := ATexto;
+  iDatos := -1;
+  bArticulo := False;
+  bDetallada := False;
+  sDetalle := '';
+  oLineas := TStringList.Create;
+  try
+    oLineas.Text := ATexto;
+    for i := 0 to oLineas.Count - 1 do
+    begin
+      sLinea := Trim(oLineas[i]);
+      if SameText(sLinea, cPlantillaTicketTextoBase) then
+        iDatos := i;
+      bArticulo := bArticulo or SameText(sLinea, 'ARTICULO');
+      bDetallada := bDetallada or StartsText(cInicioContenido, sLinea);
+    end;
+    if not bDetallada then
+    begin
+      if ATipo in [ttVenta, ttDevolucion, ttRegalo] then
+        for eCampo := cfDocumento to cfDespedida do
+          if not ((ATipo = ttRegalo) and
+            (eCampo in [cfCliente, cfTotal, cfPago, cfCambio, cfIva])) then
+            AgregarCampo(eCampo);
+      AgregarCampo(cfLineas);
+      AgregarCampo(cfColumnas);
+      if TieneDetalleArticuloTicket(ATipo) and not bArticulo then
+        sDetalle := sDetalle + 'ARTICULO' + sLineBreak +
+          LineasArticuloOriginal(ATipo) + sLineBreak + 'FIN ARTICULO' +
+          sLineBreak + sLineBreak;
+      if iDatos >= 0 then
+      begin
+        oLineas[iDatos] := TrimRight(sDetalle);
+        Result := TrimRight(oLineas.Text);
+      end
+      else if Trim(ATexto) <> '' then
+        Result := TrimRight(ATexto) + sLineBreak + sLineBreak +
+          TrimRight(sDetalle);
+    end;
+  finally
+    oLineas.Free;
+  end;
 end;
 
 function NombreTicketTexto(ATipo: TTipoTicketTexto): string;
@@ -414,29 +531,24 @@ end;
 
 function EjemploDisenoTicketTexto(ATipo: TTipoTicketTexto): string;
 begin
-  if ATipo in [ttVenta, ttDevolucion, ttRegalo] then
+  Result := PlantillaTicketTextoOriginal(ATipo);
+  if TieneDetalleArticuloTicket(ATipo) then
   begin
-    Result := 'BLOQUE CABECERA' + sLineBreak +
-    'BLOQUE ARTICULOS' + sLineBreak +
-    'BLOQUE COBRO' + sLineBreak +
-    'BLOQUE VALES' + sLineBreak +
-    'BLOQUE IVA' + sLineBreak +
-    'BLOQUE PIE' + sLineBreak;
+    if ATipo in [ttVenta, ttDevolucion] then
+      Result := StringReplace(Result, LineasArticuloOriginal(ATipo),
+        'LINEA [DESCRIPCION]' + sLineBreak +
+        'COLUMNAS [CODIGO] x [CANTIDAD] | [IMPORTE]', [])
+    else
+      Result := StringReplace(Result, LineasArticuloOriginal(ATipo),
+        'LINEA [DESCRIPCION]' + sLineBreak +
+        'LINEA [CODIGO] x [CANTIDAD]', []);
   end
   else
-    Result := cPlantillaTicketTextoBase + sLineBreak;
-  Result := Result + sLineBreak + 'ARTICULO' + sLineBreak +
-    'LINEA [DESCRIPCION]' + sLineBreak;
-  if not (ATipo in [ttVenta, ttDevolucion]) then
-    Result := Result + 'LINEA [CODIGO] x [CANTIDAD]'
-  else
-    Result := Result + 'COLUMNAS [CODIGO] x [CANTIDAD] | [IMPORTE]';
+    Result := 'LINEA ViraCash DEMO' + sLineBreak + Result + sLineBreak +
+      'LINEA Documento de ejemplo';
   if ATipo = ttReposicion then
-    Result := Result + sLineBreak + 'LINEA Existencias: [STOCK_ORIGEN]';
-  Result := Result + sLineBreak + 'FIN ARTICULO';
-  if ATipo in [ttVenta, ttDevolucion, ttRegalo] then
-    Result := Result + sLineBreak +
-      '; BLOQUE PIE mantiene el pie de la empresa.';
+    Result := StringReplace(Result, 'FIN ARTICULO',
+      'LINEA Existencias: [STOCK_ORIGEN]' + sLineBreak + 'FIN ARTICULO', []);
 end;
 
 function CampoArticulo(const AArticulo: TArticuloFormatoTicket;
@@ -444,7 +556,10 @@ function CampoArticulo(const AArticulo: TArticuloFormatoTicket;
 var
   i: Integer;
 begin
-  if ACampo = 'CODIGO' then
+  if ACampo = 'CODIGO_CANTIDAD' then
+    Result := ColumnaArticuloTicket(AArticulo.Codigo, AArticulo.Cantidad,
+      AArticulo.Importe)
+  else if ACampo = 'CODIGO' then
     Result := AArticulo.Codigo
   else if ACampo = 'DESCRIPCION' then
     Result := AArticulo.Descripcion
@@ -482,8 +597,9 @@ begin
       Break;
     sTexto := sTexto + Copy(ATexto, iOrigen, iInicio - iOrigen);
     sCampo := UpperCase(Copy(ATexto, iInicio + 1, iFin - iInicio - 1));
-    if MatchText(sCampo, ['CODIGO', 'DESCRIPCION', 'CANTIDAD', 'IMPORTE',
-      'NETO', 'PRECIO', 'STOCK_ORIGEN', 'STOCK_DESTINO']) then
+    if MatchText(sCampo, ['CODIGO', 'CODIGO_CANTIDAD', 'DESCRIPCION',
+      'CANTIDAD', 'IMPORTE', 'NETO', 'PRECIO', 'STOCK_ORIGEN',
+      'STOCK_DESTINO']) then
       sTexto := sTexto + CampoArticulo(AArticulo, sCampo)
     else
       sTexto := sTexto + Copy(ATexto, iInicio, iFin - iInicio + 1);
@@ -493,6 +609,111 @@ begin
   sTexto := sTexto + Copy(ATexto, iOrigen, MaxInt);
   Result := CompilarPlantillaTicketTexto(cPlantillaTicketTextoBase +
     sLineBreak + sTexto, sIgnorado, AComandos, AError);
+end;
+
+function SustituirCamposLinea(const AFormato: string;
+  const ALinea: TLineaFormatoTicket): string;
+var
+  i, iFin, iOrigen: Integer;
+  sCampo, sValor: string;
+  j: Integer;
+begin
+  Result := '';
+  iOrigen := 1;
+  i := Pos('[', AFormato);
+  while i > 0 do
+  begin
+    iFin := Pos(']', AFormato, i + 1);
+    if iFin = 0 then
+      Break;
+    Result := Result + Copy(AFormato, iOrigen, i - iOrigen);
+    sCampo := UpperCase(Copy(AFormato, i + 1, iFin - i - 1));
+    if sCampo = 'TEXTO' then
+      sValor := ALinea.Texto
+    else if sCampo = 'IZQUIERDA' then
+      sValor := ALinea.Izquierda
+    else if sCampo = 'DERECHA' then
+      sValor := ALinea.Derecha
+    else if sCampo = 'ANCHO' then
+      sValor := IntToStr(ALinea.Ancho)
+    else
+      sValor := Copy(AFormato, i, iFin - i + 1);
+    for j := 1 to Length(sValor) do
+      if sValor[j].IsControl or (sValor[j] = '|') then
+        sValor[j] := ' ';
+    Result := Result + sValor;
+    iOrigen := iFin + 1;
+    i := Pos('[', AFormato, iOrigen);
+  end;
+  Result := Result + Copy(AFormato, iOrigen, MaxInt);
+end;
+
+function CompilarContenidoTicket(const AFormato: string;
+  const ALinea: TLineaFormatoTicket; out AComandos: string): Boolean;
+var
+  oTicket: TTicketTermico;
+  sOrden, sComando, sValor: string;
+  aColumnas: TArray<string>;
+  i, iAncho: Integer;
+  bPendiente: Boolean;
+  c: Char;
+begin
+  Result := True;
+  AComandos := '';
+  if not SameText(Trim(AFormato), 'OMITIR') then
+  begin
+    oTicket := TTicketTermico.Create('');
+    try
+      bPendiente := False;
+      for sOrden in AFormato.Split([#10]) do
+      begin
+        sComando := Trim(StringReplace(sOrden, #9, ' ', [rfReplaceAll]));
+        if (sComando = '') or (sComando[1] = ';') then
+          Continue;
+        for c in sComando do
+          if c.IsControl then
+            Result := False;
+        if not Result then
+          Break;
+        i := Pos(' ', sComando);
+        if i = 0 then
+          i := Length(sComando) + 1;
+        sValor := SustituirCamposLinea(Trim(Copy(sComando, i + 1, MaxInt)),
+          ALinea);
+        sComando := UpperCase(Copy(sComando, 1, i - 1));
+        if sComando = 'COLUMNAS' then
+        begin
+          aColumnas := sValor.Split(['|']);
+          iAncho := N_CHAR_LIN;
+          Result := (Length(aColumnas) = 2) or
+            ((Length(aColumnas) = 3) and
+             TryStrToInt(Trim(aColumnas[2]), iAncho) and
+             (iAncho in [1..255]));
+          if Result then
+          begin
+            oTicket.TextoColumnas(Trim(aColumnas[0]), Trim(aColumnas[1]),
+              iAncho);
+            bPendiente := False;
+          end;
+        end
+        else
+          Result := MatchText(sComando, ['LINEA', 'TEXTO', 'SALTAR',
+            'SEPARADOR']) and CompilarComandoEscPos(oTicket, sComando,
+            sValor, bPendiente);
+        if not Result then
+          Break;
+      end;
+      if Result then
+      begin
+        if bPendiente then
+          oTicket.EscribirLinea('');
+        AComandos := oTicket.ObtenerComandos;
+        Result := AComandos <> '';
+      end;
+    finally
+      oTicket.Free;
+    end;
+  end;
 end;
 
 function CompilarDisenoTicketTexto(ATipo: TTipoTicketTexto;
@@ -506,15 +727,43 @@ var
   eEditable, eBloque: TBloqueEditableTicket;
   aEditables: array[TBloqueEditableTicket] of string;
   aUsados: set of TBloqueEditableTicket;
-  bEncontrado: Boolean;
+  aContenidoUsado: set of TCampoFormatoTicket;
+  eCampo, eContenido: TCampoFormatoTicket;
+  iAnclaContenido, iRegla: Integer;
+  bEncontrado, bDatos: Boolean;
   rEjemplo: TArticuloFormatoTicket;
+  rRegla, rExistente: TReglaContenidoTicket;
+
+  procedure ValidarContenido(const AFormato, ANombre: string);
+  var
+    rEjemploLinea: TLineaFormatoTicket;
+    sComandos: string;
+  begin
+    rEjemploLinea := Default(TLineaFormatoTicket);
+    rEjemploLinea.Texto := 'Ejemplo';
+    rEjemploLinea.Izquierda := 'Concepto';
+    rEjemploLinea.Derecha := '10,00 €';
+    rEjemploLinea.Ancho := N_CHAR_LIN;
+    if CompilarContenidoTicket(AFormato, rEjemploLinea, sComandos) then
+      ADiseno.TieneContenido := True
+    else
+      AError := 'Revisa CONTENIDO ' + ANombre +
+        '. Usa LINEA, COLUMNAS, TEXTO, SALTAR, SEPARADOR u OMITIR.';
+  end;
+
 begin
   ADiseno := Default(TDisenoTicketTexto);
   AError := '';
-  if Length(ATexto) > 4000 then
-    AError := 'La plantilla puede tener hasta 4000 caracteres.';
+  if Length(ATexto) > cMaximoDisenoTicket then
+    AError := Format('La plantilla puede tener hasta %d caracteres.',
+      [cMaximoDisenoTicket]);
   eEditable := beNinguno;
   aUsados := [];
+  aContenidoUsado := [];
+  eContenido := cfSinNombre;
+  iAnclaContenido := 0;
+  iRegla := -1;
+  bDatos := False;
   eActual := svCabecera;
   oLineas := TStringList.Create;
   try
@@ -522,13 +771,65 @@ begin
     for sLinea in oLineas do
     begin
       sClave := UpperCase(Trim(sLinea));
-      if eEditable <> beNinguno then
+      if iRegla >= 0 then
+      begin
+        if sClave = cFinContenido then
+          iRegla := -1
+        else
+          ADiseno.ReglasContenido[iRegla].Formato :=
+            ADiseno.ReglasContenido[iRegla].Formato + sLinea + sLineBreak;
+      end
+      else if eContenido <> cfSinNombre then
+      begin
+        if sClave = cFinContenido then
+          eContenido := cfSinNombre
+        else
+          ADiseno.Contenido[eContenido] :=
+            ADiseno.Contenido[eContenido] + sLinea + sLineBreak;
+      end
+      else if eEditable <> beNinguno then
       begin
         if sClave = 'FIN ' + cBloquesEditables[eEditable] then
           eEditable := beNinguno
         else
           aEditables[eEditable] :=
             aEditables[eEditable] + sLinea + sLineBreak;
+      end
+      else if StartsStr(cInicioContenido, sClave) then
+      begin
+        sClave := Trim(Copy(sClave, Length(cInicioContenido) + 1, MaxInt));
+        if iAnclaContenido = 0 then
+          iAnclaContenido := Length(aSegmentos[svCabecera]) + 1;
+        if StartsStr(cSelectorConcepto, sClave) or
+          StartsStr(cSelectorTexto, sClave) then
+        begin
+          rRegla := Default(TReglaContenidoTicket);
+          rRegla.Concepto := StartsStr(cSelectorConcepto, sClave);
+          rRegla.Rotulo := Trim(Copy(sClave, Pos(' ', sClave) + 1, MaxInt));
+          for rExistente in ADiseno.ReglasContenido do
+            if (rExistente.Concepto = rRegla.Concepto) and
+               (rExistente.Rotulo = rRegla.Rotulo) then
+              AError := 'El contenido ' + sClave + ' solo puede aparecer ' +
+                'una vez.';
+          ADiseno.ReglasContenido := ADiseno.ReglasContenido + [rRegla];
+          iRegla := High(ADiseno.ReglasContenido);
+        end
+        else
+        begin
+          for eCampo := cfLineas to High(TCampoFormatoTicket) do
+            if sClave = cCamposContenido[eCampo] then
+            begin
+              eContenido := eCampo;
+              Break;
+            end;
+          if eContenido = cfSinNombre then
+            AError := 'Campo de contenido desconocido: ' + sClave
+          else if eContenido in aContenidoUsado then
+            AError := 'El contenido ' + sClave + ' solo puede aparecer ' +
+              'una vez.'
+          else
+            Include(aContenidoUsado, eContenido);
+        end;
       end
       else
       begin
@@ -560,7 +861,10 @@ begin
             Break;
           end;
         if not bEncontrado then
+        begin
+          bDatos := bDatos or (sClave = cPlantillaTicketTextoBase);
           aSegmentos[eActual] := aSegmentos[eActual] + sLinea + sLineBreak;
+        end;
       end;
       if AError <> '' then
         Break;
@@ -568,6 +872,14 @@ begin
   finally
     oLineas.Free;
   end;
+  if (AError = '') and (eContenido <> cfSinNombre) then
+    AError := 'Falta FIN CONTENIDO para ' + cCamposContenido[eContenido] + '.';
+  if (AError = '') and (iRegla >= 0) then
+    AError := 'Falta FIN CONTENIDO para el rótulo seleccionado.';
+  if (AError = '') and not ADiseno.Separado and not bDatos and
+    (iAnclaContenido > 0) then
+    Insert(cPlantillaTicketTextoBase + sLineBreak, aSegmentos[svCabecera],
+      iAnclaContenido);
   if (AError = '') and (eEditable <> beNinguno) then
     AError := 'Falta FIN ' + cBloquesEditables[eEditable] + '.';
   if (AError = '') and
@@ -579,7 +891,20 @@ begin
     AError := 'Este tipo de ticket no tiene una plantilla de artículos.';
   if (AError = '') and ADiseno.Separado and (eActual <> svFin) then
     AError := 'Incluye CABECERA, ARTICULOS, COBRO, VALES, IVA y PIE.';
-  if (AError = '') and (beArticulo in aUsados) then
+  for eCampo := cfLineas to High(TCampoFormatoTicket) do
+    if (AError = '') and (eCampo in aContenidoUsado) then
+    begin
+      sBase := Trim(ADiseno.Contenido[eCampo]);
+      if sBase = LineaContenidoOriginal(eCampo) then
+        ADiseno.Contenido[eCampo] := ''
+      else
+        ValidarContenido(sBase, cCamposContenido[eCampo]);
+    end;
+  for rRegla in ADiseno.ReglasContenido do
+    if AError = '' then
+      ValidarContenido(rRegla.Formato, rRegla.Rotulo);
+  if (AError = '') and (beArticulo in aUsados) and
+    (Trim(aEditables[beArticulo]) <> LineasArticuloOriginal(ATipo)) then
   begin
     ADiseno.Articulo := aEditables[beArticulo];
     if Trim(ADiseno.Articulo) = '' then
@@ -630,11 +955,12 @@ begin
 end;
 
 procedure AgregarEdicion(AEdiciones: TList<TEdicionTicketTexto>;
-  AInicio, AFin: Integer; const AComandos: string);
+  AInicio, AFin: Integer; const AComandos: string;
+  APermitirVacio: Boolean = False);
 var
   rEdicion: TEdicionTicketTexto;
 begin
-  if AComandos <> '' then
+  if (AComandos <> '') or APermitirVacio then
   begin
     rEdicion.Inicio := AInicio;
     rEdicion.Fin := AFin;
@@ -644,7 +970,18 @@ begin
   end;
 end;
 
-procedure AgregarDiseno(ATicket: TTicketTermico;
+function CapturarDatosDisenoTicketTexto(
+  ATicket: TTicketTermico): TDatosDisenoTicketTexto;
+begin
+  Result.Marcas := ATicket.MarcasTexto;
+  Result.Articulos := ATicket.ArticulosFormato;
+  Result.Lineas := ATicket.LineasFormato;
+  Result.Secciones := ATicket.SeccionesVenta;
+  Result.FinCabeceraArticulos := ATicket.FinCabeceraArticulos;
+  Result.FinPieTexto := ATicket.FinPieTexto;
+end;
+
+procedure AgregarDiseno(const ADatos: TDatosDisenoTicketTexto;
   const ADiseno: TDisenoTicketTexto;
   AEdiciones: TList<TEdicionTicketTexto>);
 var
@@ -653,21 +990,57 @@ var
   rArticulo: TArticuloFormatoTicket;
   sComandos, sError: string;
 begin
-  aPosiciones := ATicket.SeccionesVenta;
+  aPosiciones := ADatos.Secciones;
   if ADiseno.Separado and (aPosiciones[svFin] > 0) then
     for eSeccion := Low(TSeccionVentaTicket) to High(TSeccionVentaTicket) do
       AgregarEdicion(AEdiciones, aPosiciones[eSeccion],
         aPosiciones[eSeccion], ADiseno.Secciones[eSeccion]);
-  if ATicket.FinCabeceraArticulos > aPosiciones[svArticulos] then
+  if ADatos.FinCabeceraArticulos > aPosiciones[svArticulos] then
     AgregarEdicion(AEdiciones, aPosiciones[svArticulos],
-      ATicket.FinCabeceraArticulos, ADiseno.CabeceraArticulos);
-  if ATicket.FinPieTexto > aPosiciones[svPie] then
+      ADatos.FinCabeceraArticulos, ADiseno.CabeceraArticulos);
+  if ADatos.FinPieTexto > aPosiciones[svPie] then
     AgregarEdicion(AEdiciones, aPosiciones[svPie],
-      ATicket.FinPieTexto, ADiseno.PieVenta);
+      ADatos.FinPieTexto, ADiseno.PieVenta);
   if ADiseno.Articulo <> '' then
-    for rArticulo in ATicket.ArticulosFormato do
+    for rArticulo in ADatos.Articulos do
       if CompilarArticulo(ADiseno.Articulo, rArticulo, sComandos, sError) then
         AgregarEdicion(AEdiciones, rArticulo.Inicio, rArticulo.Fin, sComandos);
+end;
+
+procedure AgregarContenido(const ADatos: TDatosDisenoTicketTexto;
+  const ADiseno: TDisenoTicketTexto; const AMarca: TMarcaTicketTexto;
+  AEdiciones: TList<TEdicionTicketTexto>);
+var
+  rLinea: TLineaFormatoTicket;
+  rRegla: TReglaContenidoTicket;
+  sFormato, sComandos: string;
+begin
+  if ADiseno.TieneContenido then
+    for rLinea in ADatos.Lineas do
+      if (rLinea.InicioModulo = AMarca.Posicion) and
+         (rLinea.Tipo = AMarca.Tipo) and
+         (rLinea.PaginaPromocion = AMarca.PaginaPromocion) then
+      begin
+        sFormato := ADiseno.Contenido[rLinea.Campo];
+        for rRegla in ADiseno.ReglasContenido do
+          if (rRegla.Concepto and (rLinea.Ancho > 0) and
+              SameText(Trim(rLinea.Izquierda), rRegla.Rotulo)) or
+             (not rRegla.Concepto and (rLinea.Ancho = 0) and
+              SameText(Trim(rLinea.Texto), rRegla.Rotulo)) then
+          begin
+            sFormato := rRegla.Formato;
+            Break;
+          end;
+        if sFormato = '' then
+          if rLinea.Ancho > 0 then
+            sFormato := ADiseno.Contenido[cfColumnas]
+          else
+            sFormato := ADiseno.Contenido[cfLineas];
+        if (sFormato <> '') and
+          CompilarContenidoTicket(sFormato, rLinea, sComandos) then
+          AgregarEdicion(AEdiciones, rLinea.Inicio, rLinea.Fin,
+            sComandos, True);
+      end;
 end;
 
 function ComponerEdiciones(const AComandos: string;
@@ -684,6 +1057,8 @@ begin
       function(const A, B: TEdicionTicketTexto): Integer
       begin
         Result := A.Inicio - B.Inicio;
+        if Result = 0 then
+          Result := Ord(A.Inicio <> A.Fin) - Ord(B.Inicio <> B.Fin);
         if Result = 0 then
           Result := A.Orden - B.Orden;
       end));
@@ -709,13 +1084,21 @@ end;
 function RenderizarDisenoTicketTexto(ATicket: TTicketTermico;
   const AComandos: string; const ADiseno: TDisenoTicketTexto;
   ATipo: TTipoTicketTexto; const APaginaPromocion: string): string;
+begin
+  Result := RenderizarDisenoTicketTexto(CapturarDatosDisenoTicketTexto(ATicket),
+    AComandos, ADiseno, ATipo, APaginaPromocion);
+end;
+
+function RenderizarDisenoTicketTexto(const ADatos: TDatosDisenoTicketTexto;
+  const AComandos: string; const ADiseno: TDisenoTicketTexto;
+  ATipo: TTipoTicketTexto; const APaginaPromocion: string): string;
 var
   oEdiciones: TList<TEdicionTicketTexto>;
   rMarca: TMarcaTicketTexto;
 begin
   oEdiciones := TList<TEdicionTicketTexto>.Create;
   try
-    for rMarca in ATicket.MarcasTexto do
+    for rMarca in ADatos.Marcas do
       if ((ATipo = ttSinPlantilla) or (rMarca.Tipo = ATipo)) and
          ((APaginaPromocion = '') or (rMarca.PaginaPromocion = APaginaPromocion)) then
       begin
@@ -726,7 +1109,14 @@ begin
           AgregarEdicion(oEdiciones, rMarca.Posicion, rMarca.Posicion,
             ADiseno.Pie);
       end;
-    AgregarDiseno(ATicket, ADiseno, oEdiciones);
+    AgregarDiseno(ADatos, ADiseno, oEdiciones);
+    if ADiseno.TieneContenido then
+      for rMarca in ADatos.Marcas do
+        if rMarca.EsCabecera and
+          ((ATipo = ttSinPlantilla) or (rMarca.Tipo = ATipo)) and
+          ((APaginaPromocion = '') or
+           (rMarca.PaginaPromocion = APaginaPromocion)) then
+          AgregarContenido(ADatos, ADiseno, rMarca, oEdiciones);
     Result := ComponerEdiciones(AComandos, oEdiciones);
   finally
     oEdiciones.Free;
@@ -739,17 +1129,31 @@ function CargarPlantillaTicketTexto(const ALectura: ILectorPerfilesUsuario;
 var
   oPerfil: TProfileDicc;
   rValor: TDictValue;
+  bEncontrada: Boolean;
 begin
   Result := PlantillaTicketTextoOriginal(ATipo);
   oPerfil := nil;
   try
-    if ALectura.CargarPerfilFormulario(APerfilPlantilla,
+    bEncontrada := ALectura.CargarPerfilFormulario(APerfilPlantilla,
       AUsuario, AGrupo, oPerfil) and Assigned(oPerfil) and
       (oPerfil.TryGetValue(ClaveTicketTexto(ATipo, APaginaPromocion), rValor)
-       or oPerfil.TryGetValue(ClaveTicketTexto(ATipo), rValor)) then
+       or oPerfil.TryGetValue(ClaveTicketTexto(ATipo), rValor));
+    if bEncontrada then
       Result := rValor.sValueText;
   finally
     oPerfil.Free;
+  end;
+  if not bEncontrada and StartsText('EdicionTicket/', APerfilPlantilla) then
+  begin
+    oPerfil := nil;
+    try
+      if ALectura.CargarPerfilFormulario(cPerfilPlantillasTicketTexto,
+        oPerfil) and Assigned(oPerfil) and
+        oPerfil.TryGetValue(ClaveTicketTexto(ATipo), rValor) then
+        Result := rValor.sValueText;
+    finally
+      oPerfil.Free;
+    end;
   end;
 end;
 
@@ -765,7 +1169,7 @@ type
 var
   oPerfil, oPerfilGrupo: TProfileDicc;
   oEdiciones: TList<TEdicionTicketTexto>;
-  aMarcas: TArray<TMarcaTicketTexto>;
+  rDatos: TDatosDisenoTicketTexto;
   rMarca: TMarcaTicketTexto;
   rValor: TDictValue;
   aFragmentos: TFragmentosTicket;
@@ -775,8 +1179,8 @@ begin
   Result := AComandos;
   if Assigned(ATicket) and Assigned(ALectura) then
   begin
-    aMarcas := ATicket.MarcasTexto;
-    if Length(aMarcas) > 0 then
+    rDatos := CapturarDatosDisenoTicketTexto(ATicket);
+    if Length(rDatos.Marcas) > 0 then
     begin
       oPerfil := nil;
       oPerfilGrupo := nil;
@@ -788,7 +1192,7 @@ begin
         if Assigned(oPerfil) or Assigned(oPerfilGrupo) then
         begin
           aFragmentos := Default(TFragmentosTicket);
-          for rMarca in aMarcas do
+          for rMarca in rDatos.Marcas do
           begin
             if not aFragmentos[rMarca.Tipo].Consultado then
             begin
@@ -801,7 +1205,7 @@ begin
                 CompilarDisenoTicketTexto(rMarca.Tipo, rValor.sValueText,
                   aFragmentos[rMarca.Tipo].Diseno, sError);
               if TieneDetalleArticuloTicket(rMarca.Tipo) then
-                AgregarDiseno(ATicket, aFragmentos[rMarca.Tipo].Diseno,
+                AgregarDiseno(rDatos, aFragmentos[rMarca.Tipo].Diseno,
                   oEdiciones);
             end;
             rDiseno := aFragmentos[rMarca.Tipo].Diseno;
@@ -812,7 +1216,10 @@ begin
                 rDiseno, sError) then
                 rDiseno := aFragmentos[rMarca.Tipo].Diseno;
             if rMarca.EsCabecera then
-              sFragmento := rDiseno.Cabecera
+            begin
+              sFragmento := rDiseno.Cabecera;
+              AgregarContenido(rDatos, rDiseno, rMarca, oEdiciones);
+            end
             else
               sFragmento := rDiseno.Pie;
             AgregarEdicion(oEdiciones, rMarca.Posicion, rMarca.Posicion,

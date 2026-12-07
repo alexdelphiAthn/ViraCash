@@ -17,19 +17,25 @@ unit inLibFacturaExcel;
 interface
 
 uses
-  Uni, DB, dxSpreadSheet, inLibParametrosIntf, inLibLogIntf;
+  System.Classes, System.SysUtils, Uni, DB, dxSpreadSheet, inLibParametrosIntf,
+  inLibLogIntf;
+
+const
+  PrimeraFilaDetalleFacturaExcel = 13;
+
+procedure GenerarDetalleFacturaExcel(ACodigo: TStrings; ANombre: string);
 
 procedure ExportarFacturaADevExpress(
   const AParametrosApp: IParametrosAplicacion;
   const ARegistroLog: IRegistroLog;
   AConexion: TUniConnection;
-  ASheetControl: TdxSpreadSheet; const QMaster, QLineas: TDataSet);
-
+  ASheetControl: TdxSpreadSheet; const QMaster, QLineas: TDataSet;
+  ARegistrarOrigen: TProc<Integer, Integer, string> = nil);
 
 implementation
 
 uses
-  System.SysUtils, System.Classes, Vcl.Graphics, cxGraphics,
+  Vcl.Graphics, cxGraphics,
   inLibMsgFacturas,
   dxSpreadSheetCore, dxSpreadSheetTypes, dxSpreadSheetGraphics,
   dxCoreGraphics, dxShellDialogs, dxSpreadSheetStyles,
@@ -58,9 +64,17 @@ type
     FHoja: TdxSpreadSheetTableView;
     FFila: Integer;
     FDocumento: string;
+    FRegistrarOrigen: TProc<Integer, Integer, string>;
+    FRegistroLinea: Integer;
     FImpuestosIncluidos: Boolean;
     FTieneRecargo: Boolean;
     function CampoTexto(const ANombre: string): string;
+    function ExpresionFactura(const ACampo: string;
+      AComoTexto: Boolean = True): string;
+    procedure RegistrarOrigen(AFila, AColumna: Integer;
+      const AExpresion: string);
+    procedure RegistrarOrigenLinea(AColumna: Integer; const ACampo: string;
+      AComoTexto: Boolean = False);
     function CampoNumero(const ANombre: string): Double;
     function TituloFactura: string;
     function PuedeIncrustarQR: Boolean;
@@ -79,7 +93,8 @@ type
     procedure PintarImpuesto(const ATipoLetra: string;
       APctIVA, APctRE: Double; const ARangoTipos, ARangoBases: string);
     procedure PintarImpuestoSiProcede(const ACampoBase, ACampoPorcentaje,
-      ATipoLetra, ARangoTipos, ARangoBases: string; APctRE: Double);
+      ACampoRecargo, ATipoLetra, ARangoTipos, ARangoBases: string;
+      APctRE: Double);
     procedure CargarRecargos(out APctN, APctR, APctS, APctE: Double);
     procedure EscribirTablaImpuestos(AFilaInicial, AFilaFinal: Integer;
       out AFilaInicioTabla, AFilaFinTabla: Integer);
@@ -90,7 +105,8 @@ type
     constructor Create(const AParametrosApp: IParametrosAplicacion;
       const ARegistroLog: IRegistroLog;
       AConexion: TUniConnection; AControl: TdxSpreadSheet;
-      const AMaster, ALineas: TDataSet);
+      const AMaster, ALineas: TDataSet;
+      ARegistrarOrigen: TProc<Integer, Integer, string>);
     procedure Ejecutar;
   end;
 
@@ -98,7 +114,8 @@ constructor TExportadorFacturaDevExpress.Create(
   const AParametrosApp: IParametrosAplicacion;
   const ARegistroLog: IRegistroLog;
   AConexion: TUniConnection;
-  AControl: TdxSpreadSheet; const AMaster, ALineas: TDataSet);
+  AControl: TdxSpreadSheet; const AMaster, ALineas: TDataSet;
+  ARegistrarOrigen: TProc<Integer, Integer, string>);
 begin
   inherited Create;
   FParametrosApp := AParametrosApp;
@@ -107,12 +124,43 @@ begin
   FControl := AControl;
   FMaster := AMaster;
   FLineas := ALineas;
+  FRegistrarOrigen := ARegistrarOrigen;
 end;
 
 function TExportadorFacturaDevExpress.CampoTexto(
   const ANombre: string): string;
 begin
   Result := FMaster.FieldByName(ANombre).AsString;
+end;
+
+function TExportadorFacturaDevExpress.ExpresionFactura(const ACampo: string;
+  AComoTexto: Boolean): string;
+begin
+  if AComoTexto then
+    Result := 'Excel.TextoCampoOrigen('
+  else
+    Result := 'Excel.CampoOrigen(';
+  Result := Result + '''Factura'', ' + QuotedStr(ACampo) + ', 1)';
+end;
+
+procedure TExportadorFacturaDevExpress.RegistrarOrigen(AFila, AColumna: Integer;
+  const AExpresion: string);
+begin
+  if Assigned(FRegistrarOrigen) then
+    FRegistrarOrigen(AFila, AColumna, AExpresion);
+end;
+
+procedure TExportadorFacturaDevExpress.RegistrarOrigenLinea(AColumna: Integer;
+  const ACampo: string; AComoTexto: Boolean);
+var
+  sMetodo: string;
+begin
+  if AComoTexto then
+    sMetodo := 'TextoCampoOrigen'
+  else
+    sMetodo := 'CampoOrigen';
+  RegistrarOrigen(FFila, AColumna, Format('Excel.%s(''Lineas'', %s, %d)',
+    [sMetodo, QuotedStr(ACampo), FRegistroLinea]));
 end;
 
 function TExportadorFacturaDevExpress.CampoNumero(
@@ -240,9 +288,17 @@ begin
   W(FHoja, 8, AColumna, CampoTexto(ACampoCodigoPostal) + ' ' +
     CampoTexto(ACampoPoblacion));
   Merge(FHoja, 8, AColumna, AAncho, 1);
+  RegistrarOrigen(5, AColumna, ExpresionFactura(ACampoRazonSocial));
+  RegistrarOrigen(6, AColumna, QuotedStr(STextoNifFacturas) + ' + ' +
+    ExpresionFactura(ACampoNif));
+  RegistrarOrigen(7, AColumna, ExpresionFactura(ACampoDireccion));
+  RegistrarOrigen(8, AColumna, ExpresionFactura(ACampoCodigoPostal) +
+    ' + '' '' + ' + ExpresionFactura(ACampoPoblacion));
 end;
 
 procedure TExportadorFacturaDevExpress.EscribirCabecera;
+var
+  sCampoFormato: string;
 begin
   ConfigurarNombreHoja;
   W(FHoja, 1, COL_DESC, TituloFactura, True);
@@ -251,6 +307,14 @@ begin
   W(FHoja, 1, COL_TOTAL, STextoFechaFacturas2 + CampoTexto('FECHA_FAC'),
     False, ssahRight);
   W(FHoja, 2, COL_TOTAL, STextoNumeroFacturas + FDocumento, True, ssahRight);
+  RegistrarOrigen(1, COL_TOTAL, QuotedStr(STextoFechaFacturas2) + ' + ' +
+    ExpresionFactura('FECHA_FAC'));
+  sCampoFormato := '';
+  if Assigned(FMaster.FindField('FORMATO_DOCUMENTO_EMP')) then
+    sCampoFormato := 'FORMATO_DOCUMENTO_EMP';
+  RegistrarOrigen(2, COL_TOTAL, QuotedStr(STextoNumeroFacturas) +
+    ' + Excel.DocumentoOrigen(''Factura'', ''SERIE_FAC'', ''NUMERO_FAC'', ' +
+    QuotedStr(sCampoFormato) + ', 1)');
   EscribirInterviniente(COL_DESC, 3, 'EMISOR',
     'RAZON_SOCIAL_EMPRESA_FAC', 'NIF_EMPRESA_FAC',
     'DIRECCION1_EMPRESA_FAC', 'CODIGO_POSTAL_EMPRESA_FAC',
@@ -265,7 +329,7 @@ procedure TExportadorFacturaDevExpress.EscribirCabeceraLineas;
 var
   iColumna: Integer;
 begin
-  FFila := 11;
+  FFila := PrimeraFilaDetalleFacturaExcel - 2;
   W(FHoja, FFila, COL_DESC, STextoDescripcionFacturas, True);
   W(FHoja, FFila, COL_CANT, STextoCantidadFacturas, True, ssahRight);
   W(FHoja, FFila, COL_PRECIO, STextoPrecioFacturas, True, ssahRight);
@@ -282,6 +346,7 @@ var
   Celda: TdxSpreadSheetCell;
 begin
   Inc(FFila);
+  Inc(FRegistroLinea);
   Celda := FHoja.CreateCell(FFila, COL_DESC);
   Celda.AsString := FLineas.FieldByName(
     'DESCRIPCION_ARTICULO_FACLIN').AsString;
@@ -312,12 +377,18 @@ begin
   W(FHoja, FFila, COL_TIPO_L,
     FLineas.FieldByName('TIPO_IVA_ARTICULO_FACLIN').AsString,
     False, ssahCenter);
+  RegistrarOrigenLinea(COL_DESC, 'DESCRIPCION_ARTICULO_FACLIN', True);
+  RegistrarOrigenLinea(COL_CANT, 'CANTIDAD_FACLIN');
+  RegistrarOrigenLinea(COL_PRECIO, 'PRECIO_VENTA_SIVA_ARTICULO_FACLIN');
+  RegistrarOrigenLinea(COL_PIVA, 'PORCENTAJE_IVA_FACLIN');
+  RegistrarOrigenLinea(COL_TIPO_L, 'TIPO_IVA_ARTICULO_FACLIN', True);
 end;
 
 procedure TExportadorFacturaDevExpress.EscribirLineas(
   out AFilaInicial, AFilaFinal: Integer);
 begin
   EscribirCabeceraLineas;
+  FRegistroLinea := 0;
   AFilaInicial := FFila + 1;
   FLineas.DisableControls;
   try
@@ -390,12 +461,17 @@ begin
 end;
 
 procedure TExportadorFacturaDevExpress.PintarImpuestoSiProcede(
-  const ACampoBase, ACampoPorcentaje, ATipoLetra, ARangoTipos,
+  const ACampoBase, ACampoPorcentaje, ACampoRecargo, ATipoLetra, ARangoTipos,
   ARangoBases: string; APctRE: Double);
 begin
   if CampoNumero(ACampoBase) > 0 then
+  begin
     PintarImpuesto(ATipoLetra, CampoNumero(ACampoPorcentaje),
       APctRE, ARangoTipos, ARangoBases);
+    RegistrarOrigen(FFila, COL_CANT, ExpresionFactura(ACampoPorcentaje, False));
+    if APctRE > 0 then
+      RegistrarOrigen(FFila, COL_PIVA, ExpresionFactura(ACampoRecargo, False));
+  end;
 end;
 
 procedure TExportadorFacturaDevExpress.CargarRecargos(
@@ -423,18 +499,24 @@ var
 begin
   Inc(FFila, 3);
   AFilaInicioTabla := FFila;
+  if AFilaFinal < AFilaInicial then
+    AFilaFinal := AFilaInicial;
   sRangoBases := Rango(AFilaInicial, AFilaFinal, COL_BASEI);
   sRangoTipos := Rango(AFilaInicial, AFilaFinal, COL_TIPO_L);
   EscribirCabeceraImpuestos;
   CargarRecargos(dPctN, dPctR, dPctS, dPctE);
   PintarImpuestoSiProcede('TOTAL_BASEI_IVAN_FAC',
-    'PORCENTAJE_IVAN_FAC', 'N', sRangoTipos, sRangoBases, dPctN);
+    'PORCENTAJE_IVAN_FAC', 'PORCENTAJE_REN_FAC', 'N', sRangoTipos,
+    sRangoBases, dPctN);
   PintarImpuestoSiProcede('TOTAL_BASEI_IVAR_FAC',
-    'PORCENTAJE_IVAR_FAC', 'R', sRangoTipos, sRangoBases, dPctR);
+    'PORCENTAJE_IVAR_FAC', 'PORCENTAJE_RER_FAC', 'R', sRangoTipos,
+    sRangoBases, dPctR);
   PintarImpuestoSiProcede('TOTAL_BASEI_IVAS_FAC',
-    'PORCENTAJE_IVAS_FAC', 'S', sRangoTipos, sRangoBases, dPctS);
+    'PORCENTAJE_IVAS_FAC', 'PORCENTAJE_RES_FAC', 'S', sRangoTipos,
+    sRangoBases, dPctS);
   PintarImpuestoSiProcede('TOTAL_BASEI_IVAE_FAC',
-    'PORCENTAJE_IVAE_FAC', 'E', sRangoTipos, sRangoBases, dPctE);
+    'PORCENTAJE_IVAE_FAC', 'PORCENTAJE_REE_FAC', 'E', sRangoTipos,
+    sRangoBases, dPctE);
   AFilaFinTabla := FFila;
 end;
 
@@ -448,8 +530,11 @@ begin
   Inc(FFila, 2);
   W(FHoja, FFila, COL_PIVA, STextoTotalBaseImponibleFacturas, True, ssahRight);
   Celda := FHoja.CreateCell(FFila, COL_TOTAL);
-  Celda.SetText('=SUM(' + GetRef(AFilaInicioTabla + 1, COL_DESC) + ':' +
-    GetRef(AFilaFinTabla, COL_DESC) + ')', True);
+  if AFilaFinTabla > AFilaInicioTabla then
+    Celda.SetText('=SUM(' + GetRef(AFilaInicioTabla + 1, COL_DESC) + ':' +
+      GetRef(AFilaFinTabla, COL_DESC) + ')', True)
+  else
+    Celda.AsFloat := 0;
   Celda.Style.DataFormat.FormatCode := '#,##0.00" €"';
   Celda.Style.AlignHorz := ssahRight;
   sRefTotalBase := GetRef(FFila, COL_TOTAL);
@@ -457,10 +542,13 @@ begin
   W(FHoja, FFila, COL_PIVA, STextoTotalImpuestosIvaReFacturas,
     True, ssahRight);
   Celda := FHoja.CreateCell(FFila, COL_TOTAL);
-  Celda.SetText('=SUM(' + GetRef(AFilaInicioTabla + 1, COL_PRECIO) + ':' +
-    GetRef(AFilaFinTabla, COL_PRECIO) + ')+' +
-    'SUM(' + GetRef(AFilaInicioTabla + 1, COL_TOTAL) + ':' +
-    GetRef(AFilaFinTabla, COL_TOTAL) + ')', True);
+  if AFilaFinTabla > AFilaInicioTabla then
+    Celda.SetText('=SUM(' + GetRef(AFilaInicioTabla + 1, COL_PRECIO) + ':' +
+      GetRef(AFilaFinTabla, COL_PRECIO) + ')+' +
+      'SUM(' + GetRef(AFilaInicioTabla + 1, COL_TOTAL) + ':' +
+      GetRef(AFilaFinTabla, COL_TOTAL) + ')', True)
+  else
+    Celda.AsFloat := 0;
   Celda.Style.DataFormat.FormatCode := '#,##0.00" €"';
   Celda.Style.AlignHorz := ssahRight;
   sRefImpuestos := GetRef(FFila, COL_TOTAL);
@@ -469,6 +557,8 @@ begin
   begin
     Inc(FFila);
     W(FHoja, FFila, COL_BASEI, CampoNumero('PORCENTAJE_RETENCION_FAC'));
+    RegistrarOrigen(FFila, COL_BASEI,
+      ExpresionFactura('PORCENTAJE_RETENCION_FAC', False));
     WFormula(FHoja, FFila, COL_PIVA, '="Retención IRPF ("&' +
       GetRef(FFila, COL_BASEI) + '&"%):"');
     Celda := FHoja.CreateCell(FFila, COL_TOTAL);
@@ -503,6 +593,7 @@ begin
   Celda.Style.AlignVert := ssavCenter;
   Celda := FHoja.CreateCell(FFila, COL_CANT);
   Celda.AsString := CampoTexto('FORMA_PAGO_FAC');
+  RegistrarOrigen(FFila, COL_CANT, ExpresionFactura('FORMA_PAGO_FAC'));
   Celda.Style.AlignVert := ssavCenter;
   Celda.Style.AlignHorz := ssahLeft;
   Celda.Style.WordWrap := False;
@@ -516,8 +607,172 @@ begin
   FHoja.Columns[COL_PRECIO].Size := 80;
   FHoja.Columns[COL_PIVA].Size := 180;
   FHoja.Columns[COL_TOTAL].Size := 110;
+  if not Assigned(FHoja.Columns[COL_BASEI]) then
+    FHoja.Columns.CreateItem(COL_BASEI);
+  if not Assigned(FHoja.Columns[COL_TIPO_L]) then
+    FHoja.Columns.CreateItem(COL_TIPO_L);
   FHoja.Columns[COL_BASEI].Visible := False;
   FHoja.Columns[COL_TIPO_L].Visible := False;
+end;
+
+procedure GenerarDetalleFacturaExcel(ACodigo: TStrings; ANombre: string);
+const
+  FormatoEuros = '#,##0.00" €"';
+  FormatoPorcentaje = '0.##"%"';
+  TiposIVA: array[0..3] of string = ('N', 'R', 'S', 'E');
+var
+  sTipo: string;
+  iColumna: Integer;
+
+  procedure EscribirRotulo(const AFila: string; AColumna: Integer;
+    const ATexto: string);
+  begin
+    ACodigo.Add(Format('  Excel.Escribir(%s, %d, %s);',
+      [AFila, AColumna, QuotedStr(ATexto)]));
+  end;
+
+  procedure EscribirImporte(const ACampo: string; ANegrita: Boolean);
+  begin
+    ACodigo.Add('  Excel.Escribir(Fila, 5, Importe(' + QuotedStr(ACampo) + '));');
+    ACodigo.Add('  Excel.Formato(Fila, 5, ' + QuotedStr(FormatoEuros) + ');');
+    ACodigo.Add('  Excel.AlinearHorizontal(Fila, 5, ''derecha'');');
+    if ANegrita then
+      ACodigo.Add('  Excel.Negrita(Fila, 5, True);');
+  end;
+
+begin
+  ACodigo.Add('function Importe(Campo: string): Double;');
+  ACodigo.Add('begin');
+  ACodigo.Add('  Result := 0;');
+  ACodigo.Add('  if Excel.TextoCampoOrigen(''Factura'', Campo, 1) <> '''' then');
+  ACodigo.Add('    Result := Excel.CampoOrigen(''Factura'', Campo, 1);');
+  ACodigo.Add('end;');
+  ACodigo.Add('');
+  ACodigo.Add('function EscribirImpuesto(Fila: Integer; Tipo: string;');
+  ACodigo.Add('  Recargo: Boolean): Integer;');
+  ACodigo.Add('var');
+  ACodigo.Add('  Base, Cuota, CuotaRecargo: Double;');
+  ACodigo.Add('begin');
+  ACodigo.Add('  Result := Fila;');
+  ACodigo.Add('  Base := Importe(''TOTAL_BASEI_IVA'' + Tipo + ''_FAC'');');
+  ACodigo.Add('  Cuota := Importe(''TOTAL_IVA'' + Tipo + ''_FAC'');');
+  ACodigo.Add('  CuotaRecargo := Importe(''TOTAL_RE'' + Tipo + ''_FAC'');');
+  ACodigo.Add('  if (Base <> 0) or (Cuota <> 0) or (CuotaRecargo <> 0) then');
+  ACodigo.Add('  begin');
+  ACodigo.Add('    Excel.Escribir(Fila, 1, Base);');
+  ACodigo.Add('    Excel.Escribir(Fila, 2,');
+  ACodigo.Add('      Importe(''PORCENTAJE_IVA'' + Tipo + ''_FAC''));');
+  ACodigo.Add('    Excel.Escribir(Fila, 3, Cuota);');
+  ACodigo.Add('    Excel.Formato(Fila, 1, ' + QuotedStr(FormatoEuros) + ');');
+  ACodigo.Add('    Excel.Formato(Fila, 2, ' +
+    QuotedStr(FormatoPorcentaje) + ');');
+  ACodigo.Add('    Excel.Formato(Fila, 3, ' + QuotedStr(FormatoEuros) + ');');
+  ACodigo.Add('    if Recargo then');
+  ACodigo.Add('    begin');
+  ACodigo.Add('      Excel.Escribir(Fila, 4,');
+  ACodigo.Add('        Importe(''PORCENTAJE_RE'' + Tipo + ''_FAC''));');
+  ACodigo.Add('      Excel.Escribir(Fila, 5, CuotaRecargo);');
+  ACodigo.Add('      Excel.Formato(Fila, 4, ' +
+    QuotedStr(FormatoPorcentaje) + ');');
+  ACodigo.Add('      Excel.Formato(Fila, 5, ' +
+    QuotedStr(FormatoEuros) + ');');
+  ACodigo.Add('    end;');
+  ACodigo.Add('    Result := Fila + 1;');
+  ACodigo.Add('  end;');
+  ACodigo.Add('end;');
+  ACodigo.Add('');
+  ACodigo.Add('procedure ' + ANombre + ';');
+  ACodigo.Add('var');
+  ACodigo.Add('  Registro, TotalLineas, Fila: Integer;');
+  ACodigo.Add('  NumeroFila: string;');
+  ACodigo.Add('  Recargo, ImpuestosIncluidos: Boolean;');
+  ACodigo.Add('begin');
+  ACodigo.Add('  Recargo := Excel.TextoCampoOrigen(''Factura'',');
+  ACodigo.Add('    ''ESIVA_RECARGO_CLIENTE_FAC'', 1) = ''S'';');
+  ACodigo.Add('  ImpuestosIncluidos := Excel.TextoCampoOrigen(''Factura'',');
+  ACodigo.Add('    ''ESIMP_INCL_TARIFA_CLIENTE_FAC'', 1) = ''S'';');
+  ACodigo.Add('  Registro := 1;');
+  ACodigo.Add('  TotalLineas := Excel.NumeroRegistrosOrigen(''Lineas'');');
+  ACodigo.Add('  Fila := ' + IntToStr(PrimeraFilaDetalleFacturaExcel) + ';');
+  ACodigo.Add('  while Registro <= TotalLineas do');
+  ACodigo.Add('  begin');
+  ACodigo.Add('    Excel.Escribir(Fila, 1, Excel.TextoCampoOrigen(''Lineas'',');
+  ACodigo.Add('      ''DESCRIPCION_ARTICULO_FACLIN'', Registro));');
+  ACodigo.Add('    Excel.Escribir(Fila, 2, Excel.CampoOrigen(''Lineas'',');
+  ACodigo.Add('      ''CANTIDAD_FACLIN'', Registro));');
+  ACodigo.Add('    Excel.Escribir(Fila, 3, Excel.CampoOrigen(''Lineas'',');
+  ACodigo.Add('      ''PRECIO_VENTA_SIVA_ARTICULO_FACLIN'', Registro));');
+  ACodigo.Add('    Excel.Escribir(Fila, 4, Excel.CampoOrigen(''Lineas'',');
+  ACodigo.Add('      ''PORCENTAJE_IVA_FACLIN'', Registro));');
+  ACodigo.Add('    NumeroFila := IntToStr(Fila);');
+  ACodigo.Add('    Excel.Formula(Fila, 5, ''=B'' + NumeroFila + ''*C'' + NumeroFila);');
+  ACodigo.Add('    if ImpuestosIncluidos then');
+  ACodigo.Add('      Excel.Formula(Fila, 6, ''=E'' + NumeroFila +');
+  ACodigo.Add('        ''/(1+D'' + NumeroFila + ''/100)'')');
+  ACodigo.Add('    else');
+  ACodigo.Add('      Excel.Formula(Fila, 6, ''=E'' + NumeroFila);');
+  ACodigo.Add('    Excel.Escribir(Fila, 7, Excel.TextoCampoOrigen(''Lineas'',');
+  ACodigo.Add('      ''TIPO_IVA_ARTICULO_FACLIN'', Registro));');
+  ACodigo.Add('    Excel.AjustarTexto(Fila, 1, True);');
+  ACodigo.Add('    Excel.Formato(Fila, 4, ' +
+    QuotedStr(FormatoPorcentaje) + ');');
+  ACodigo.Add('    Excel.Formato(Fila, 5, ' + QuotedStr(FormatoEuros) + ');');
+  ACodigo.Add('    Fila := Fila + 1;');
+  ACodigo.Add('    Registro := Registro + 1;');
+  ACodigo.Add('  end;');
+
+  ACodigo.Add('');
+  ACodigo.Add('  Fila := Fila + 2;');
+  EscribirRotulo('Fila', 1, STextoBaseImponibleFacturas);
+  EscribirRotulo('Fila', 2, STextoTipoIvaFacturas);
+  EscribirRotulo('Fila', 3, STextoCuotaIvaFacturas);
+  ACodigo.Add('  if Recargo then');
+  ACodigo.Add('  begin');
+  EscribirRotulo('Fila', 4, STextoReFacturas);
+  EscribirRotulo('Fila', 5, STextoTotalReFacturas);
+  ACodigo.Add('  end;');
+  for iColumna := 1 to 5 do
+  begin
+    ACodigo.Add(Format('  Excel.Negrita(Fila, %d, True);', [iColumna]));
+    ACodigo.Add(Format('  Excel.BordeInferior(Fila, %d, %d);',
+      [iColumna, Ord(sscbsThin)]));
+  end;
+  ACodigo.Add('  Fila := Fila + 1;');
+  for sTipo in TiposIVA do
+    ACodigo.Add('  Fila := EscribirImpuesto(Fila, ' + QuotedStr(sTipo) +
+      ', Recargo);');
+  ACodigo.Add('');
+  ACodigo.Add('  Fila := Fila + 1;');
+  EscribirRotulo('Fila', 4, STextoTotalBaseImponibleFacturas);
+  ACodigo.Add('  Excel.Negrita(Fila, 4, True);');
+  EscribirImporte('TOTAL_BASES_FAC', False);
+  ACodigo.Add('  Fila := Fila + 1;');
+  EscribirRotulo('Fila', 4, STextoTotalImpuestosIvaReFacturas);
+  ACodigo.Add('  Excel.Negrita(Fila, 4, True);');
+  EscribirImporte('TOTAL_IMPUESTOS_FAC', False);
+  ACodigo.Add('  Fila := Fila + 1;');
+  ACodigo.Add('  if Importe(''TOTAL_RETENCION_FAC'') <> 0 then');
+  ACodigo.Add('  begin');
+  ACodigo.Add('    Excel.Escribir(Fila, 4, ' +
+    QuotedStr(STextoRetencionFacturas + ' IRPF (') + ' +');
+  ACodigo.Add('      Excel.TextoCampoOrigen(''Factura'',');
+  ACodigo.Add('        ''PORCENTAJE_RETENCION_FAC'', 1) + ''%):'');');
+  ACodigo.Add('    Excel.Escribir(Fila, 5, -Importe(''TOTAL_RETENCION_FAC''));');
+  ACodigo.Add('    Excel.Formato(Fila, 5, ' + QuotedStr(FormatoEuros) + ');');
+  ACodigo.Add('    Excel.ColorTexto(Fila, 5, clRed);');
+  ACodigo.Add('    Fila := Fila + 1;');
+  ACodigo.Add('  end;');
+  EscribirRotulo('Fila', 4, STextoTotalAPagarFacturas);
+  ACodigo.Add('  Excel.Negrita(Fila, 4, True);');
+  EscribirImporte('TOTAL_LIQUIDO_FAC', True);
+  ACodigo.Add('  Excel.TamanoFuente(Fila, 5, 14);');
+  ACodigo.Add('  Fila := Fila + 2;');
+  EscribirRotulo('Fila', 1, STextoFormaDePagoFacturas);
+  ACodigo.Add('  Excel.Negrita(Fila, 1, True);');
+  ACodigo.Add('  Excel.Escribir(Fila, 2,');
+  ACodigo.Add('    Excel.TextoCampoOrigen(''Factura'', ''FORMA_PAGO_FAC'', 1));');
+  ACodigo.Add('  Excel.Combinar(Fila, 2, 1, 4);');
+  ACodigo.Add('end;');
 end;
 
 procedure TExportadorFacturaDevExpress.Ejecutar;
@@ -549,7 +804,8 @@ procedure ExportarFacturaADevExpress(
   const AParametrosApp: IParametrosAplicacion;
   const ARegistroLog: IRegistroLog;
   AConexion: TUniConnection;
-  ASheetControl: TdxSpreadSheet; const QMaster, QLineas: TDataSet);
+  ASheetControl: TdxSpreadSheet; const QMaster, QLineas: TDataSet;
+  ARegistrarOrigen: TProc<Integer, Integer, string>);
 var
   oExportador: TExportadorFacturaDevExpress;
 begin
@@ -559,7 +815,8 @@ begin
     AConexion,
     ASheetControl,
     QMaster,
-    QLineas);
+    QLineas,
+    ARegistrarOrigen);
   try
     oExportador.Ejecutar;
   finally

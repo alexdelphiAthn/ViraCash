@@ -156,6 +156,7 @@ type
     procedure sbBestFitClick(Sender: TObject);
     procedure sbGrabarGridClick(Sender: TObject);
     procedure edtBusqGlobalPropertiesChange(Sender: TObject);
+    procedure pcPantallaChange(Sender: TObject);
     procedure tmrBusqGlobalTimer(Sender: TObject);
     procedure tsFichaShow(Sender: TObject);
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
@@ -3125,6 +3126,14 @@ procedure TfrmMtoGen.ResetForm;
 begin
   if ((pcPantalla.ActivePage <> tsLista) and (tsLista.TabVisible = true)) then
     pcPantalla.ActivePage := tsLista;
+end;
+
+procedure TfrmMtoGen.pcPantallaChange(Sender: TObject);
+begin
+  // Al volver de la ficha, conservar el filtro y preparar su reemplazo.
+  if Assigned(tsLista) and (pcPantalla.ActivePage = tsLista) and
+     Assigned(edtBusqGlobal) and (edtBusqGlobal.Text <> '') then
+    edtBusqGlobal.SelectAll;
 end;
 
 procedure TfrmMtoGen.edtBusqGlobalPropertiesChange(Sender: TObject);

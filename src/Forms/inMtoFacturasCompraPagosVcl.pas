@@ -8,7 +8,7 @@ unit inMtoFacturasCompraPagosVcl;
 interface
 
 uses
-  System.Classes, Data.DB,
+  System.Classes, System.SysUtils, Data.DB,
   inLibSeleccionBancoEmpresaPersistenciaIntf, UniDataFacturasCompra,
   UniDataEfectosCompra;
 
@@ -29,6 +29,7 @@ procedure GenerarEfectosFacturaCompraVcl(
   AOwner: TComponent;
   ACabecera: TDataSet;
   const ARepositorio: IRepositorioSeleccionBancoEmpresa;
+  const ATieneTipoEfectoActivo: TFunc<Boolean>;
   const AObtenerBancoDefecto: TObtenerBancoDefectoProveedor;
   const AGenerarEfectos: TGenerarEfectosCompra);
 procedure RegistrarPagoFacturaCompraVcl(
@@ -46,7 +47,7 @@ implementation
 
 uses
   inLibMensajesVcl, UniDataComprasAgricultores,
-  System.SysUtils, Vcl.Controls, Vcl.Forms, Vcl.Dialogs,
+  Vcl.Controls, Vcl.Forms, Vcl.Dialogs,
   System.DateUtils, inLibErroresBBDD, inLibMsgCompras,
   inMtoModalRegistrarPago, inMtoModalSeleccionarBanco, inMtoModalImpRecFac;
 
@@ -55,6 +56,7 @@ procedure GenerarEfectosFacturaCompraVcl(
   AOwner: TComponent;
   ACabecera: TDataSet;
   const ARepositorio: IRepositorioSeleccionBancoEmpresa;
+  const ATieneTipoEfectoActivo: TFunc<Boolean>;
   const AObtenerBancoDefecto: TObtenerBancoDefectoProveedor;
   const AGenerarEfectos: TGenerarEfectosCompra);
 var
@@ -68,6 +70,8 @@ begin
      not SameText(ACabecera.FieldByName('ESTADO_FACC').AsString,
        'CERRADA') then
     ShowMessage_fza(SAvisoGenerarEfectosFacturaAbierta)
+  else if Assigned(ACabecera) and not ATieneTipoEfectoActivo() then
+    ShowMessage_fza(SAvisoTipoEfectoPagoActivo)
   else if Assigned(ACabecera) then
   begin
     Empresa := ACabecera.FieldByName('CODIGO_EMP_FACC').AsString;

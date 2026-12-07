@@ -17,7 +17,7 @@ unit inLibPreviewTicket;
 interface
 
 uses
-  System.Classes, System.SysUtils, inLibFTicket;
+  System.Classes, System.SysUtils, inLibFTicket, inLibPlantillasTicketTexto;
 
 type
   // Envio por correo del ticket que se esta previsualizando. AExportarPdf
@@ -39,6 +39,22 @@ type
     ['{6688736E-FA46-4B5D-8D9D-051114636743}']
     function GetPreviewTicket: IPreviewTicket;
     property PreviewTicket: IPreviewTicket read GetPreviewTicket;
+  end;
+
+  TMuestraTicketCaja = record
+    Comandos: string;
+    Datos: TDatosDisenoTicketTexto;
+  end;
+
+  IOrigenMuestraTicketCaja = interface
+    ['{25012310-D115-4ABB-84EB-01FB4F30790F}']
+    function ObtenerMuestra(ATipo: TTipoTicketTexto; const APagina: string;
+      out AMuestra: TMuestraTicketCaja): Boolean;
+  end;
+
+  ICapturaMuestraTicketCaja = interface
+    ['{95208186-3412-4E88-B477-3FC0AC2546CE}']
+    procedure CapturarMuestra(const AMuestra: TMuestraTicketCaja);
   end;
 
 procedure ImprimirOPrevisualizarTicket(const APreview: IPreviewTicket;

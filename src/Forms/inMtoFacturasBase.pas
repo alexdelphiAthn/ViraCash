@@ -1838,7 +1838,7 @@ end;
 
 procedure TfrmMtoFacturasBase.GuardarPendienteAntesDeImprimir;
 begin
-  if Assigned(dmmFacturas) then
+  if Assigned(dmmFacturas) and dmmFacturas.PermiteEditarFactura then
   begin
     try
       GuardarCambiosFactura;

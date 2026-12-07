@@ -161,110 +161,39 @@ end.</code></pre>
 <p>Usa <code>try ... except</code> para responder a un error previsto, como una conversión inválida. El bloque <code>except</code> puede consultar <code>LastExceptionMessage</code>. Para liberar recursos, usa <code>finally</code>, que se ejecuta también cuando falla una instrucción.</p>
 <p>Para comprobar un manejador, coloca un punto de ruptura en una instrucción ejecutable y activa el evento. Al detenerse, revisa los valores en <strong>Expresiones</strong>. Si el botón no hace nada, comprueba en el inspector si su <code>OnClick</code> apunta al procedimiento esperado.</p>
 <h2 id="personalizar-excel">Personalizar Excel</h2>
-<p>En un informe de Consultoría o en una factura de Venta Mayor, abre <strong>Imprimir → Excel → Personalizar Excel</strong>. El ejemplo usa las líneas de una factura. En Consultoría, los campos seleccionados se vuelcan a la hoja <code>Datos</code>.</p>
-<p>Para guardar el diseño como formato reutilizable, pulsa <strong>Aplicar y guardar</strong>, dale un nombre y elige <strong>Usuario</strong>, <strong>Grupo</strong> o <strong>Todos</strong>. El alcance <strong>Todos</strong> requiere permisos de administración. Al pulsar <strong>Excel</strong> desde Imprimir, el selector aparece si tienes algún formato disponible. Puedes elegir un formato, borrarlo o pulsar <strong>Usar original</strong>. Para cambiar de formato, cierra el visor y vuelve a pulsar <strong>Excel</strong>. <strong>Guardar Excel</strong> guarda el libro actual como archivo.</p>
+<p>En un informe de Consultoría o una factura de Venta Mayor, abre Imprimir → Excel → Personalizar Excel.</p>
+<p>Para guardar el diseño como formato reutilizable, pulsa <strong>Guardar</strong>, dale un nombre y elige <strong>Usuario</strong>, <strong>Grupo</strong> o <strong>Todos</strong>. El alcance <strong>Todos</strong> requiere permisos de administración. Al pulsar <strong>Excel</strong> desde Imprimir, el selector aparece si tienes algún formato disponible. Puedes elegir un formato, borrarlo o pulsar <strong>Usar original</strong>. Para cambiar de formato, cierra el visor y vuelve a pulsar <strong>Excel</strong>. <strong>Guardar Excel</strong> guarda el libro actual como archivo.</p>
 <h3 id="probar-excel">Prueba los cambios antes de guardarlos</h3>
-<p>El panel de la derecha muestra el libro <strong>Original</strong> y la <strong>Vista previa</strong>. Cambia campos, plantilla o código a la izquierda y pulsa <strong>Probar (F9)</strong>. Puedes repetir la prueba sin guardar. Si estás en <strong>Macro manual</strong>, se prueba esa macro después de generar la hoja. Si Pascal da error, el editor abre la pestaña correspondiente y señala la línea.</p>
-<h3>Preparar la hoja Lineas</h3>
-<p>En <strong>Campos</strong>, marca únicamente los tres campos siguientes de <code>Lineas</code> y ordénalos con <strong>Subir</strong> y <strong>Bajar</strong>. La fila 1 contiene los títulos y la primera línea de factura aparece en la fila 2.</p>
-<ul>
-<li>A · Descripción (<code>DESCRIPCION_ARTICULO_FACLIN</code>)</li>
-<li>B · Cantidad (<code>CANTIDAD_FACLIN</code>)</li>
-<li>C · Precio sin IVA (<code>PRECIO_VENTA_SIVA_ARTICULO_FACLIN</code>)</li>
-</ul>
-<h3 id="celda-calculada">Escribir una fórmula en una celda</h3>
-<p>Para probar sin código, pulsa <strong>Aplicar y guardar</strong>. En la hoja <code>Lineas</code>, selecciona D2, escribe <code>=B2*C2</code> y pulsa Intro. Con cantidad 2 y precio 15, el resultado es 30. Esta edición se guarda en el archivo si pulsas <strong>Guardar Excel</strong>.</p>
-<h3>Guardar una fórmula en la plantilla</h3>
-<p>Para reutilizar la fórmula de la primera línea, entra en <strong>Plantilla → Editar plantilla</strong>. Si la plantilla aún no tiene una hoja llamada <code>Lineas</code>, créala con la pestaña <strong>+</strong> y ponle ese nombre. Déjala vacía para que el informe la rellene. En la hoja <code>Resumen</code>, escribe <code>=Lineas!B2*Lineas!C2</code> en A1. Pulsa <strong>Usar esta plantilla</strong> y <strong>Aplicar y guardar</strong>. Al generar el Excel, ViraCash rellenará <code>Lineas</code> con la factura activa y la fórmula de <code>Resumen</code> tomará esos valores.</p>
-<h3>Rellenar la columna calculada con Pascal</h3>
-<p>Para calcular el importe de todas las líneas, pega el bloque completo en <strong>Al generar</strong> y pulsa <strong>Aplicar y guardar</strong>. <code>Excel.Formula(2, 4, '=B2*C2')</code> escribe la fórmula en D2. En Pascal, los índices empiezan en 1 y el orden es fila, columna y fórmula. Empieza con la columna D libre.</p>
-<pre><code>var
-  Fila, Ultima: Integer;
-begin
-  Excel.UsarHoja('Lineas');
-  Ultima := Excel.UltimaFila;
-  Excel.Escribir(1, 4, 'Importe calculado');
-  for Fila := 2 to Ultima do
-  begin
-    Excel.Formula(Fila, 4, '=B' + IntToStr(Fila) + '*C' + IntToStr(Fila));
-    Excel.Formato(Fila, 4, '#,##0.00');
-  end;
-end.</code></pre>
-<h3>Crear un total con una macro manual</h3>
-<p>Después de aplicar el ejemplo anterior, pega este segundo bloque en <strong>Macro manual</strong>, pulsa <strong>Aplicar y guardar</strong> y, en el visor, pulsa <strong>Ejecutar macro</strong>. La macro suma la columna D hasta la última fila de <code>Lineas</code> y deja el resultado en B2 de <code>Resumen</code>.</p>
-<pre><code>var
-  Ultima: Integer;
-begin
-  Excel.UsarHoja('Lineas');
-  Ultima := Excel.UltimaFila;
-  Excel.NuevaHoja('Resumen');
-  Excel.Escribir(2, 1, 'Total calculado');
-  if Ultima >= 2 then
-    Excel.Formula(2, 2, '=SUM(Lineas!D2:D' + IntToStr(Ultima) + ')')
-  else
-    Excel.Escribir(2, 2, 0);
-end.</code></pre>
+<p>Pulsa <strong>Previsualizar (F9)</strong> para abrir la vista previa y <strong>Ver Original</strong> para consultar el libro del informe. Cierra cualquiera de las vistas para volver al editor. Si Pascal da error, el editor señala la línea.</p>
+<p>Pulsa <strong>Depurar</strong> para pausar al inicio. Marca un punto de interrupción desde el margen o con <strong>F5</strong>. Usa <strong>F7</strong> para entrar, <strong>F8</strong> para avanzar y <strong>F9</strong> para continuar. <strong>Detener</strong> cancela la ejecución.</p>
+<p>Abre Campos y busca por el nombre del campo de la vista. Haz doble clic para insertar en Código una expresión como <code>Excel.CampoOrigen('Lineas', 'CANTIDAD_FACLIN', 1)</code>. El último argumento indica el registro de la fuente y empieza en 1. En Factura, el registro 1 es la cabecera. En Lineas, el registro 1 es la primera línea de la factura.</p>
+<p><code>Excel.NumeroRegistrosOrigen('Lineas')</code> devuelve cuántas líneas tiene la factura. El código generado guarda ese valor, recorre los registros con <code>while</code> y sitúa los subtotales de IVA, el IRPF y el total a pagar después de la última línea. Los importes fiscales se leen de la vista de factura.</p>
+<h3 id="celda-calculada">Calcular una celda</h3>
+<p>Selecciona todo en Código, pulsa Insertar junto al ejemplo completo de Referencia Pascal y prueba el resultado con Previsualizar. Crea la hoja Prueba, escribe 2 y 15 en B2 y C2 y muestra 30 en D2.</p>
 <h3 id="redisenar-excel">Crear una portada con los datos de una factura</h3>
-<p>Prueba cada ejemplo por separado. Deja <strong>Plantilla</strong> sin seleccionar para partir de las hojas generadas con los campos que marques.</p>
-<p>En <strong>Campos</strong>, deja solo <code>NUMERO_FAC</code> y <code>TOTAL_LIQUIDO_FAC</code> de <code>Factura</code>, en ese orden. Sustituye el código de <strong>Al generar</strong> por este bloque y pulsa <strong>Probar (F9)</strong>. Abre la hoja <code>Presentacion</code> en la vista previa. Verás un título que ocupa tres columnas y dos celdas que toman el número y el total de la hoja <code>Factura</code>.</p>
+<p>Pega el siguiente script en Código y pulsa Previsualizar para ver la hoja Presentacion. La portada toma el número y el total de la factura abierta.</p>
 <pre id="codigo-redisenar-factura"><code>begin
   Excel.NuevaHoja('Presentacion');
-  Excel.Ancho(1, 180);
-  Excel.Ancho(2, 130);
-  Excel.Ancho(3, 60);
+  Excel.AnchoColumna('A', 180);
+  Excel.AnchoColumna('B', 130);
+  Excel.CombinarEn('A1', 1, 2);
+  Excel.EscribirEn('A1', 'Resumen de factura');
+  Excel.TamanoFuenteEn('A1', 18);
+  Excel.NegritaEn('A1', True);
 
-  Excel.Combinar(1, 1, 1, 3);
-  Excel.Escribir(1, 1, 'Resumen de factura');
-  Excel.TamanoFuente(1, 1, 18);
-  Excel.Negrita(1, 1, True);
-  Excel.Fondo(1, 1, $00F2E6D9);
-  Excel.Alinear(1, 1, 'centro');
-
-  Excel.Escribir(3, 1, 'Número de factura');
-  Excel.Formula(3, 2, '=Factura!A2');
-  Excel.Escribir(4, 1, 'Total a pagar');
-  Excel.Formula(4, 2, '=Factura!B2');
-  Excel.Formato(4, 2, '#,##0.00');
-  Excel.Negrita(4, 2, True);
+  Excel.EscribirEn('A3', 'Número de factura');
+  Excel.EscribirEn('B3', Excel.TextoCampoOrigen('Factura', 'NUMERO_FAC', 1));
+  Excel.EscribirEn('A4', 'Total a pagar');
+  Excel.EscribirEn('B4', Excel.CampoOrigen('Factura', 'TOTAL_LIQUIDO_FAC', 1));
+  Excel.FormatoEn('B4', '#,##0.00');
 end.</code></pre>
-<h3>Rediseñar la hoja de datos de una consulta</h3>
-<p>En un informe de Consultoría, deja dos campos de la vista en <strong>Campos</strong>, primero un texto descriptivo y después un importe numérico. Sustituye el código de <strong>Al generar</strong> por este bloque y pulsa <strong>Probar (F9)</strong>. En <code>Datos</code> verás títulos nuevos, líneas con fondo alterno y una fórmula de total al final. Con importes de 30 y 20, el total es 50. Si la consulta está vacía, el total es 0.</p>
-<pre id="codigo-redisenar-datos"><code>var
-  Fila, Ultima, FilaTotal: Integer;
-begin
-  Excel.UsarHoja('Datos');
-  Ultima := Excel.UltimaFila;
-  Excel.Ancho(1, 240);
-  Excel.Ancho(2, 110);
-  Excel.Escribir(1, 1, 'Concepto');
-  Excel.Escribir(1, 2, 'Importe');
-  Excel.Negrita(1, 1, True);
-  Excel.Negrita(1, 2, True);
-  Excel.Fondo(1, 1, $00F2E6D9);
-  Excel.Fondo(1, 2, $00F2E6D9);
-
-  for Fila := 2 to Ultima do
-  begin
-    Excel.Formato(Fila, 2, '#,##0.00');
-    Excel.Alinear(Fila, 2, 'derecha');
-    if Fila mod 2 = 0 then
-    begin
-      Excel.Fondo(Fila, 1, $00F7F2ED);
-      Excel.Fondo(Fila, 2, $00F7F2ED);
-    end;
-  end;
-
-  FilaTotal := Ultima + 1;
-  Excel.Escribir(FilaTotal, 1, 'Total');
-  if Ultima &gt;= 2 then
-    Excel.Formula(FilaTotal, 2, '=SUM(B2:B' + IntToStr(Ultima) + ')')
-  else
-    Excel.Escribir(FilaTotal, 2, 0);
-  Excel.Formato(FilaTotal, 2, '#,##0.00');
-  Excel.Negrita(FilaTotal, 1, True);
-  Excel.Negrita(FilaTotal, 2, True);
+<h3>Leer un campo de un informe de Consultoría</h3>
+<p>La fuente Datos contiene los registros del informe. Sustituye NOMBRE_DEL_CAMPO por el nombre que aparece en Campos. El ejemplo escribe el valor del primer registro en A1 de una hoja nueva.</p>
+<pre id="codigo-redisenar-datos"><code>begin
+  Excel.NuevaHoja('Resumen');
+  Excel.EscribirEn('A1', Excel.CampoOrigen('Datos', 'NOMBRE_DEL_CAMPO', 1));
 end.</code></pre>
-<p>Cuando la vista previa tenga el diseño que quieres, pulsa <strong>Aplicar y guardar</strong> para reutilizarlo.</p>
+<p>Pulsa Guardar para reutilizar el diseño.</p>
 <h2 id="promociones">Promociones del TPV</h2>
 <p>Proyecto → Promociones → Programar promoción del TPV…</p>
 <p>Crea o selecciona una Funcionalidad sin origen. La opción abre la unidad PromocionTPV.</p>

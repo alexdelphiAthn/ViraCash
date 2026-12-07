@@ -36528,6 +36528,8 @@ begin
   ARegistrar('inLibMsgCompras.SAvisoPagoEfectoNegativo',
     'src/Lib/inLibMsgCompras.pas',
     @inLibMsgCompras.SAvisoPagoEfectoNegativo);
+  ARegistrar('inLibMsgCompras.SAvisoTipoEfectoPagoActivo',
+    'src/Lib/inLibMsgCompras.pas', @inLibMsgCompras.SAvisoTipoEfectoPagoActivo);
   ARegistrar('inLibMsgCompras.SAvisoGenerarEfectosFacturaAbierta',
     'src/Lib/inLibMsgCompras.pas',
     @inLibMsgCompras.SAvisoGenerarEfectosFacturaAbierta);

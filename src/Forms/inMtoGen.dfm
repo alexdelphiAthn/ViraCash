@@ -35,6 +35,7 @@
       TabOrder = 0
       Properties.ActivePage = tsFicha
       Properties.CustomButtons.Buttons = <>
+      OnChange = pcPantallaChange
       OnPageChanging = pcPantallaPageChanging
       ClientRectBottom = 514
       ClientRectLeft = 4

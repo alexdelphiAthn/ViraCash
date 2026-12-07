@@ -23,6 +23,9 @@ function ColumnaALetras(ACol: Integer): string;
 // Referencia A1 de una celda (base 0). AAbsoluta antepone '$'.
 function ReferenciaCelda(AFila, ACol: Integer;
                          AAbsoluta: Boolean = False): string;
+// Lee una referencia A1 de una celda. Devuelve fila y columna en base 1.
+function LeerReferenciaA1(const AReferencia: string;
+  out AFila, AColumna: Integer): Boolean;
 // Separador de argumentos de fórmula según el locale (coma decimal -> ';').
 function SeparadorFormula: string;
 
@@ -50,6 +53,36 @@ begin
     Result := '$' + sColumna + '$' + IntToStr(AFila + 1)
   else
     Result := sColumna + IntToStr(AFila + 1);
+end;
+
+function LeerReferenciaA1(const AReferencia: string;
+  out AFila, AColumna: Integer): Boolean;
+var
+  sReferencia: string;
+  i, iInicioFila: Integer;
+begin
+  AFila := 0;
+  AColumna := 0;
+  sReferencia := UpperCase(Trim(AReferencia));
+  i := 1;
+  if (i <= Length(sReferencia)) and (sReferencia[i] = '$') then
+    Inc(i);
+  while (i <= Length(sReferencia)) and (AColumna <= 16384) and
+    CharInSet(sReferencia[i], ['A'..'Z']) do
+  begin
+    AColumna := AColumna * 26 + Ord(sReferencia[i]) - Ord('A') + 1;
+    Inc(i);
+  end;
+  if (i <= Length(sReferencia)) and (sReferencia[i] = '$') then
+    Inc(i);
+  iInicioFila := i;
+  while (i <= Length(sReferencia)) and
+    CharInSet(sReferencia[i], ['0'..'9']) do
+    Inc(i);
+  Result := (AColumna >= 1) and (AColumna <= 16384) and
+    (i > iInicioFila) and (i > Length(sReferencia)) and
+    TryStrToInt(Copy(sReferencia, iInicioFila, i - iInicioFila), AFila) and
+    (AFila >= 1) and (AFila <= 1048576);
 end;
 
 function SeparadorFormula: string;

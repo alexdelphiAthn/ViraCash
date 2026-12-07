@@ -248,9 +248,9 @@ begin
     FDisenoPantalla.AplicarBoton(FindComponent('btnSalir') as TcxButton,
       True);
     FDisenoPantalla.AplicarBoton(FBotonImprimir, False);
-    if FDisenoPantalla.TieneBotonesLaterales then
+    if FDisenoPantalla.RequiereFormularioDeScript then
       try
-        MontarBotonesPantallaTMS(pButtonRightBar, FDatos.Repositorio,
+        MontarPantallaTMS(pButtonRightBar, FDatos.Repositorio,
           FPagina, dsTablaG.DataSet, FOrigenDepuracion);
       except
         on E: Exception do
@@ -258,7 +258,7 @@ begin
           if FVistaPrevia then
             raise;
           RegistroLog.RegistrarError(
-            '[Botones de Pantalla] ' + Name + ': ' + E.Message);
+            '[Script de Pantalla] ' + Name + ': ' + E.Message);
         end;
       end;
   end;

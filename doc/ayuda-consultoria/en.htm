@@ -161,110 +161,39 @@ end.</code></pre>
 <p>Use <code>try ... except</code> to handle an expected error, such as a failed conversion. The <code>except</code> block can read <code>LastExceptionMessage</code>. Use <code>finally</code> for cleanup. It also runs when a statement fails.</p>
 <p>To check a handler, put a breakpoint on an executable statement and trigger the event. When execution pauses, inspect the values in <strong>Expressions</strong>. If a button does nothing, check in the inspector that its <code>OnClick</code> points to the intended routine.</p>
 <h2 id="personalizar-excel">Customize Excel</h2>
-<p>In a Consulting report or a wholesale sales invoice, open <strong>Print → Excel → Customize Excel</strong>. This example uses invoice lines. Consulting reports put the selected fields on the <code>Datos</code> sheet.</p>
-<p>To save the layout for reuse, click <strong>Apply and save</strong>, give it a name and choose <strong>User</strong>, <strong>Group</strong>, or <strong>Everyone</strong>. The <strong>Everyone</strong> scope requires administrator permissions. When you click <strong>Excel</strong> from Print, the selector opens if layouts are available. You can select or delete a layout, or open the original workbook. To switch layouts, close the viewer and click <strong>Excel</strong> again. <strong>Save Excel</strong> saves the current workbook as a file.</p>
+<p>In a Consulting report or wholesale sales invoice, open Print → Excel → Customize Excel.</p>
+<p>To save the layout for reuse, click <strong>Save</strong>, give it a name and choose <strong>User</strong>, <strong>Group</strong>, or <strong>Everyone</strong>. The <strong>Everyone</strong> scope requires administrator permissions. When you click <strong>Excel</strong> from Print, the selector opens if layouts are available. You can select or delete a layout, or open the original workbook. To switch layouts, close the viewer and click <strong>Excel</strong> again. <strong>Save Excel</strong> saves the current workbook as a file.</p>
 <h3 id="probar-excel">Test your changes before saving</h3>
-<p>The panel on the right shows the <strong>Original</strong> workbook and the <strong>Preview</strong>. Change fields, the template, or code on the left and click <strong>Test (F9)</strong>. You can repeat the test without saving. When <strong>Manual macro</strong> is the active tab, the test runs that macro after generating the workbook. If Pascal reports an error, the editor opens the corresponding tab and highlights the line.</p>
-<h3>Set up the Lineas sheet</h3>
-<p>Under <strong>Fields</strong>, select only the following three fields from <code>Lineas</code> and put them in order using <strong>Move up</strong> and <strong>Move down</strong>. Row 1 contains the headings and the first invoice line appears in row 2.</p>
-<ul>
-<li>A · Description (<code>DESCRIPCION_ARTICULO_FACLIN</code>)</li>
-<li>B · Quantity (<code>CANTIDAD_FACLIN</code>)</li>
-<li>C · Price before VAT (<code>PRECIO_VENTA_SIVA_ARTICULO_FACLIN</code>)</li>
-</ul>
-<h3 id="celda-calculada">Enter a formula in a cell</h3>
-<p>To try it without code, click <strong>Apply and save</strong>. On the <code>Lineas</code> sheet, select D2, type <code>=B2*C2</code> and press Enter. With quantity 2 and price 15, the result is 30. Click <strong>Save Excel</strong> to keep the edit in the exported file.</p>
-<h3>Save a formula in the template</h3>
-<p>To reuse the first line’s formula, open <strong>Template → Edit template</strong>. If the template has no sheet named <code>Lineas</code>, add one with the <strong>+</strong> tab and give it that name. Leave it empty for the report to fill. On the <code>Resumen</code> sheet, enter <code>=Lineas!B2*Lineas!C2</code> in A1. Click <strong>Use this template</strong> and <strong>Apply and save</strong>. When the workbook is generated, ViraCash fills <code>Lineas</code> with the active invoice and the formula on <code>Resumen</code> uses those values.</p>
-<h3>Fill the calculated column with Pascal</h3>
-<p>To calculate the amount for every line, paste the complete block into <strong>On generation</strong> and click <strong>Apply and save</strong>. <code>Excel.Formula(2, 4, '=B2*C2')</code> writes the formula in D2. Pascal indices start at 1 and the argument order is row, column, formula. Start with an empty column D.</p>
-<pre><code>var
-  Fila, Ultima: Integer;
-begin
-  Excel.UsarHoja('Lineas');
-  Ultima := Excel.UltimaFila;
-  Excel.Escribir(1, 4, 'Calculated amount');
-  for Fila := 2 to Ultima do
-  begin
-    Excel.Formula(Fila, 4, '=B' + IntToStr(Fila) + '*C' + IntToStr(Fila));
-    Excel.Formato(Fila, 4, '#,##0.00');
-  end;
-end.</code></pre>
-<h3>Create a total with a manual macro</h3>
-<p>After applying the previous example, paste this second block into <strong>Manual macro</strong>, click <strong>Apply and save</strong>, and then click <strong>Run macro</strong> in the viewer. The macro sums column D through the last row of <code>Lineas</code> and puts the result in B2 of <code>Resumen</code>.</p>
-<pre><code>var
-  Ultima: Integer;
-begin
-  Excel.UsarHoja('Lineas');
-  Ultima := Excel.UltimaFila;
-  Excel.NuevaHoja('Resumen');
-  Excel.Escribir(2, 1, 'Calculated total');
-  if Ultima >= 2 then
-    Excel.Formula(2, 2, '=SUM(Lineas!D2:D' + IntToStr(Ultima) + ')')
-  else
-    Excel.Escribir(2, 2, 0);
-end.</code></pre>
+<p>Click <strong>Preview (F9)</strong> to preview the script and <strong>View original</strong> to see the report workbook. Close either view to return to the editor. If Pascal reports an error, the editor highlights the line.</p>
+<p>Click <strong>Debug</strong> to pause at the start. Click the gutter or press <strong>F5</strong> to set a breakpoint. Use <strong>F7</strong> to step into, <strong>F8</strong> to step over and <strong>F9</strong> to continue. <strong>Stop</strong> cancels the run.</p>
+<p>Open Fields and search by the field name in the view. Double-click to insert an expression into Code, such as <code>Excel.CampoOrigen('Lineas', 'CANTIDAD_FACLIN', 1)</code>. The last argument is the record number within that source, starting at 1. In Factura, record 1 is the invoice header. In Lineas, it is the first invoice line.</p>
+<p><code>Excel.NumeroRegistrosOrigen('Lineas')</code> returns the number of invoice lines. The generated script stores that value, loops through the records with <code>while</code>, and places the VAT breakdown, withholding, and amount due after the last line. Tax amounts come from the invoice view.</p>
+<h3 id="celda-calculada">Calculate a cell</h3>
+<p>Select all in Code, click Insert next to the complete example in Pascal Reference, then click Preview. It creates the Prueba sheet, writes 2 and 15 in B2 and C2, and shows 30 in D2.</p>
 <h3 id="redisenar-excel">Create a cover sheet with invoice data</h3>
-<p>Test each example separately. Leave <strong>Template</strong> unset to start with the sheets generated from your selected fields.</p>
-<p>In <strong>Fields</strong>, keep only <code>NUMERO_FAC</code> and <code>TOTAL_LIQUIDO_FAC</code> from <code>Factura</code>, in that order. Replace the code in <strong>On generation</strong> with this block and click <strong>Test (F9)</strong>. Open <code>Presentacion</code> in the preview to see a title spanning three columns and two cells linked to the invoice number and total in <code>Factura</code>.</p>
+<p>Paste the script below into Code and click Preview to see the Presentacion sheet. It reads the number and total from the open invoice.</p>
 <pre id="codigo-redisenar-factura"><code>begin
   Excel.NuevaHoja('Presentacion');
-  Excel.Ancho(1, 180);
-  Excel.Ancho(2, 130);
-  Excel.Ancho(3, 60);
+  Excel.AnchoColumna('A', 180);
+  Excel.AnchoColumna('B', 130);
+  Excel.CombinarEn('A1', 1, 2);
+  Excel.EscribirEn('A1', 'Invoice summary');
+  Excel.TamanoFuenteEn('A1', 18);
+  Excel.NegritaEn('A1', True);
 
-  Excel.Combinar(1, 1, 1, 3);
-  Excel.Escribir(1, 1, 'Invoice summary');
-  Excel.TamanoFuente(1, 1, 18);
-  Excel.Negrita(1, 1, True);
-  Excel.Fondo(1, 1, $00F2E6D9);
-  Excel.Alinear(1, 1, 'centro');
-
-  Excel.Escribir(3, 1, 'Invoice number');
-  Excel.Formula(3, 2, '=Factura!A2');
-  Excel.Escribir(4, 1, 'Total due');
-  Excel.Formula(4, 2, '=Factura!B2');
-  Excel.Formato(4, 2, '#,##0.00');
-  Excel.Negrita(4, 2, True);
+  Excel.EscribirEn('A3', 'Invoice number');
+  Excel.EscribirEn('B3', Excel.TextoCampoOrigen('Factura', 'NUMERO_FAC', 1));
+  Excel.EscribirEn('A4', 'Total due');
+  Excel.EscribirEn('B4', Excel.CampoOrigen('Factura', 'TOTAL_LIQUIDO_FAC', 1));
+  Excel.FormatoEn('B4', '#,##0.00');
 end.</code></pre>
-<h3>Redesign a query's data sheet</h3>
-<p>In a Consultancy report, keep two view fields in <strong>Fields</strong>, with a description first and a numeric amount second. Replace the code in <strong>On generation</strong> with this block and click <strong>Test (F9)</strong>. The <code>Datos</code> sheet shows new headings, alternating row backgrounds and a total formula after the data. Amounts of 30 and 20 give a total of 50. An empty query gives 0.</p>
-<pre id="codigo-redisenar-datos"><code>var
-  Fila, Ultima, FilaTotal: Integer;
-begin
-  Excel.UsarHoja('Datos');
-  Ultima := Excel.UltimaFila;
-  Excel.Ancho(1, 240);
-  Excel.Ancho(2, 110);
-  Excel.Escribir(1, 1, 'Description');
-  Excel.Escribir(1, 2, 'Amount');
-  Excel.Negrita(1, 1, True);
-  Excel.Negrita(1, 2, True);
-  Excel.Fondo(1, 1, $00F2E6D9);
-  Excel.Fondo(1, 2, $00F2E6D9);
-
-  for Fila := 2 to Ultima do
-  begin
-    Excel.Formato(Fila, 2, '#,##0.00');
-    Excel.Alinear(Fila, 2, 'derecha');
-    if Fila mod 2 = 0 then
-    begin
-      Excel.Fondo(Fila, 1, $00F7F2ED);
-      Excel.Fondo(Fila, 2, $00F7F2ED);
-    end;
-  end;
-
-  FilaTotal := Ultima + 1;
-  Excel.Escribir(FilaTotal, 1, 'Total');
-  if Ultima &gt;= 2 then
-    Excel.Formula(FilaTotal, 2, '=SUM(B2:B' + IntToStr(Ultima) + ')')
-  else
-    Excel.Escribir(FilaTotal, 2, 0);
-  Excel.Formato(FilaTotal, 2, '#,##0.00');
-  Excel.Negrita(FilaTotal, 1, True);
-  Excel.Negrita(FilaTotal, 2, True);
+<h3>Read a field from a Consulting report</h3>
+<p>The Datos source contains the report records. Replace NOMBRE_DEL_CAMPO with the name shown in Fields. The example writes the value from the first record to A1 on a new sheet.</p>
+<pre id="codigo-redisenar-datos"><code>begin
+  Excel.NuevaHoja('Resumen');
+  Excel.EscribirEn('A1', Excel.CampoOrigen('Datos', 'NOMBRE_DEL_CAMPO', 1));
 end.</code></pre>
-<p>When the preview looks right, click <strong>Apply and save</strong> to reuse the layout.</p>
+<p>Click Save to reuse the layout.</p>
 <h2 id="promociones">POS promotions</h2>
 <p>Project → Promotions → Program POS promotion…</p>
 <p>Create or select a Functionality with no data source. This option opens the PromocionTPV unit.</p>

@@ -49,6 +49,16 @@ type
     EsCabecera: Boolean;
     PaginaPromocion: string;
   end;
+  TCampoFormatoTicket = (cfSinNombre, cfLineas, cfColumnas, cfDocumento,
+    cfEmpresa, cfDireccion, cfLocalidad, cfNif, cfTelefono, cfOperacion,
+    cfFechaCaja, cfCliente, cfTotal, cfPago, cfCambio, cfIva, cfDespedida);
+  TLineaFormatoTicket = record
+    Inicio, Fin, Ancho, InicioModulo: Integer;
+    Tipo: TTipoTicketTexto;
+    PaginaPromocion: string;
+    Campo: TCampoFormatoTicket;
+    Texto, Izquierda, Derecha: string;
+  end;
   TTicketTermico = class
   private
     FComandos: TStringBuilder;
@@ -57,13 +67,17 @@ type
     FMensajeValePromocional: string;
     FTipoTexto: TTipoTicketTexto;
     FMarcasTexto: TArray<TMarcaTicketTexto>;
+    FModulosTexto: TArray<TMarcaTicketTexto>;
     FArticulosFormato: TList<TArticuloFormatoTicket>;
+    FLineasFormato: TList<TLineaFormatoTicket>;
     FPosicionesVenta: TPosicionesVentaTicket;
     FFinCabeceraArticulos, FFinPieTexto: Integer;
     procedure EmitirCorte(AParcial: Boolean);
     procedure EscribirTextoAjustado(const ATexto: string);
     function ObtenerComandoFuente(AFuente: TFuenteTermica): string;
     function ObtenerComandoAlineacion(AAlineacion: TAlineacion): string;
+    procedure RegistrarLinea(AInicio, AAncho: Integer;
+      ACampo: TCampoFormatoTicket; const ATexto, AIzquierda, ADerecha: string);
   public
     constructor Create(const ANombreImpresora: string;
       const AParametrosCaja: IParametrosCaja = nil;
@@ -93,7 +107,9 @@ type
       const AStockOrigen: string = ''; const AStockDestino: string = '');
     function ArticulosFormato: TArray<TArticuloFormatoTicket>;
     property SeccionesVenta: TPosicionesVentaTicket read FPosicionesVenta;
-    procedure EscribirLinea(const ATexto: string);
+    procedure EscribirLinea(const ATexto: string;
+      ACampo: TCampoFormatoTicket = cfSinNombre);
+    function LineasFormato: TArray<TLineaFormatoTicket>;
     procedure EscribirCarnetCliente(const AResumen: TResumenCarnetTicket);
     procedure EscribirValePromocionalAnulado(const ACodigo: string);
     procedure EscribirValePromocional(const ACodigo, AFamilia,
@@ -115,7 +131,8 @@ type
 
     procedure TextoColumnas(const AIzq,
                             ADer: string;
-                            AAncho: Integer=N_CHAR_LIN);
+                            AAncho: Integer=N_CHAR_LIN;
+                            ACampo: TCampoFormatoTicket = cfSinNombre);
     procedure Imprimir;
     procedure Limpiar;
     procedure ImprimirQRNativo(const ATexto: string;
@@ -226,6 +243,7 @@ end;
 destructor TTicketTermico.Destroy;
 begin
   FreeAndNil(FArticulosFormato);
+  FreeAndNil(FLineasFormato);
   FreeAndNil(FComandos);
   inherited;
 end;
@@ -323,6 +341,11 @@ begin
     rMarca.EsCabecera := AEsCabecera;
     rMarca.PaginaPromocion := APaginaPromocion;
     FMarcasTexto := FMarcasTexto + [rMarca];
+    if AEsCabecera then
+      FModulosTexto := FModulosTexto + [rMarca]
+    else if (Length(FModulosTexto) > 0) and
+      (FModulosTexto[High(FModulosTexto)].Tipo = ATipo) then
+      SetLength(FModulosTexto, Length(FModulosTexto) - 1);
   end;
 end;
 
@@ -379,9 +402,45 @@ begin
     Result := FArticulosFormato.ToArray;
 end;
 
-procedure TTicketTermico.EscribirLinea(const ATexto: string);
+procedure TTicketTermico.RegistrarLinea(AInicio, AAncho: Integer;
+  ACampo: TCampoFormatoTicket; const ATexto, AIzquierda, ADerecha: string);
+var
+  rLinea: TLineaFormatoTicket;
 begin
+  if Length(FModulosTexto) > 0 then
+  begin
+    if not Assigned(FLineasFormato) then
+      FLineasFormato := TList<TLineaFormatoTicket>.Create;
+    rLinea.Inicio := AInicio;
+    rLinea.Fin := PosicionTexto;
+    rLinea.Ancho := AAncho;
+    rLinea.InicioModulo := FModulosTexto[High(FModulosTexto)].Posicion;
+    rLinea.Tipo := FModulosTexto[High(FModulosTexto)].Tipo;
+    rLinea.PaginaPromocion :=
+      FModulosTexto[High(FModulosTexto)].PaginaPromocion;
+    rLinea.Campo := ACampo;
+    rLinea.Texto := ATexto;
+    rLinea.Izquierda := AIzquierda;
+    rLinea.Derecha := ADerecha;
+    FLineasFormato.Add(rLinea);
+  end;
+end;
+
+function TTicketTermico.LineasFormato: TArray<TLineaFormatoTicket>;
+begin
+  Result := nil;
+  if Assigned(FLineasFormato) then
+    Result := FLineasFormato.ToArray;
+end;
+
+procedure TTicketTermico.EscribirLinea(const ATexto: string;
+  ACampo: TCampoFormatoTicket);
+var
+  iInicio: Integer;
+begin
+  iInicio := PosicionTexto;
   FComandos.Append(ATexto + #13#10);
+  RegistrarLinea(iInicio, 0, ACampo, ATexto, '', '');
 end;
 
 procedure TTicketTermico.EscribirTextoAjustado(const ATexto: string);
@@ -564,15 +623,20 @@ end;
 
 procedure TTicketTermico.TextoColumnas(const AIzq,
                                        ADer: string;
-                                       AAncho: Integer = N_CHAR_LIN);
+                                       AAncho: Integer;
+                                       ACampo: TCampoFormatoTicket);
 var
-  Espacios: Integer;
+  Espacios, iInicio: Integer;
+  sTexto: string;
 begin
   Espacios := AAncho - AnchoColumnasTextoTicket(AIzq) -
     AnchoColumnasTextoTicket(ADer);
   if Espacios < 1 then
     Espacios := 1;
-  EscribirLinea(AIzq + StringOfChar(' ', Espacios) + ADer);
+  sTexto := AIzq + StringOfChar(' ', Espacios) + ADer;
+  iInicio := PosicionTexto;
+  FComandos.Append(sTexto + #13#10);
+  RegistrarLinea(iInicio, AAncho, ACampo, sTexto, AIzq, ADer);
 end;
 
 procedure TTicketTermico.ImprimirImagen(ABitmap: Vcl.Graphics.TBitmap;
@@ -733,11 +797,14 @@ procedure TTicketTermico.Limpiar;
 begin
   FComandos.Clear;
   FMarcasTexto := nil;
+  FModulosTexto := nil;
   FPosicionesVenta := Default(TPosicionesVentaTicket);
   FFinCabeceraArticulos := 0;
   FFinPieTexto := 0;
   if Assigned(FArticulosFormato) then
     FArticulosFormato.Clear;
+  if Assigned(FLineasFormato) then
+    FLineasFormato.Clear;
 end;
 
 procedure GuardarDepuracionEscPos(const ADatos: string);

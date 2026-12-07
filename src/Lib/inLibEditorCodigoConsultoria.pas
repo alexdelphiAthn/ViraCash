@@ -51,6 +51,7 @@ type
   TEditorCodigoConsultoria = class(TComponent, IEditoresEstiloPascal)
   private
     FEditor: TIDEEditorForm;
+    FIDE: TIDEEngine;
     FMemo: TIDEMemo;
     FMotor: TIDEScripter;
     FEditores: TDictionary<TIDEProjectFile, TSynEdit>;
@@ -61,6 +62,7 @@ type
     FLineaActiva: Integer;
     FAlCambiarArchivo, FAlCambiarVista, FAlCambiarTexto: TNotifyEvent;
     FAlDetenerse: TNotifyEvent;
+    FAlMostrarCodigo: TIDEShowSourceEditorEvent;
     FAlCambiarEjecucion: TRunningChangeEvent;
     FAlDeshacer, FAlRehacer, FAlSeleccionarTodo: TNotifyEvent;
     FAlActualizarDeshacer, FAlActualizarRehacer, FAlAlternarPunto: TNotifyEvent;
@@ -74,6 +76,7 @@ type
     procedure GuardarCursor;
     procedure CambiarArchivo(Sender: TObject);
     procedure CambiarVista(Sender: TObject);
+    procedure MostrarCodigo(Sender: TObject; Columna, Fila: Integer);
     procedure CambiarEjecucion(Sender: TObject; AEjecutando: Boolean);
     procedure Detenerse(Sender: TObject);
     procedure CambiarTextoTMS(Sender: TObject);
@@ -163,6 +166,8 @@ var
 begin
   inherited Create(AEditor);
   FEditor := AEditor;
+  FIDE := AEditor.Engine;
+  FIDE.FreeNotification(Self);
   FMemo := AEditor.IDEMemo1;
   FAjustes := TAjustesEditorConsultoria.Leer(AParametros);
   FMemo.TabSize := FAjustes.Tabulacion;
@@ -174,6 +179,8 @@ begin
   FAlCambiarVista := AEditor.Engine.OnViewModeChanged;
   AEditor.Engine.OnActiveFileChanged := CambiarArchivo;
   AEditor.Engine.OnViewModeChanged := CambiarVista;
+  FAlMostrarCodigo := FIDE.OnShowSourceEditor;
+  FIDE.OnShowSourceEditor := MostrarCodigo;
   FAlCambiarEjecucion := AEditor.Engine.OnRunningChanged;
   AEditor.Engine.OnRunningChanged := CambiarEjecucion;
   FMotor := AEditor.Engine.Scripter;
@@ -200,6 +207,8 @@ end;
 destructor TEditorCodigoConsultoria.Destroy;
 begin
   FSincronizando := True;
+  if Assigned(FIDE) and (TMethod(FIDE.OnShowSourceEditor).Data = Self) then
+    FIDE.OnShowSourceEditor := FAlMostrarCodigo;
   if Assigned(FMemo) then
     FMemo.OnChange := FAlCambiarTexto;
   if Assigned(FMotor) then
@@ -228,7 +237,9 @@ begin
     if AComponent = FMotor then
       FMotor := nil
     else if AComponent = FMemo then
-      FMemo := nil;
+      FMemo := nil
+    else if AComponent = FIDE then
+      FIDE := nil;
     if AComponent = FCodigo then
       FCodigo := nil;
     if Assigned(FEditores) and (AComponent is TSynEdit) then
@@ -467,6 +478,31 @@ begin
   if Assigned(FAlCambiarVista) then
     FAlCambiarVista(Sender);
   ActualizarVista;
+end;
+
+procedure TEditorCodigoConsultoria.MostrarCodigo(Sender: TObject;
+  Columna, Fila: Integer);
+var
+  oArchivo: TIDEProjectFile;
+begin
+  if Assigned(FAlMostrarCodigo) then
+    FAlMostrarCodigo(Sender, Columna, Fila)
+  else
+  begin
+    oArchivo := FIDE.ActiveFile;
+    if Assigned(oArchivo) then
+      oArchivo.ViewMode := vmUnit;
+  end;
+
+  // TMS pide el salto sobre su memo. El editor visible es SynEdit.
+  if Assigned(FMemo) and (Columna >= 0) and (Fila >= 0) then
+  begin
+    FMemo.SetCursor(Columna, Fila);
+    ActualizarTexto;
+    ActualizarCursor;
+  end;
+  if EnCodigo and FCodigo.CanFocus then
+    FCodigo.SetFocus;
 end;
 
 procedure TEditorCodigoConsultoria.CambiarEjecucion(Sender: TObject;

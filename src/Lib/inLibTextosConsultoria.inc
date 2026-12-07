@@ -786,7 +786,7 @@
     (Original: 'Constants'; Espanol: 'Constantes'; Catalan: 'Constants'; Ingles: 'Constants'; Chino: '常量'),
     (Original: 'Variables'; Espanol: 'Variables'; Catalan: 'Variables'; Ingles: 'Variables'; Chino: '变量')
   );
-  TextosConsultoria: array[0..536] of TTextoIdioma = (
+  TextosConsultoria: array[0..606] of TTextoIdioma = (
     (Original: 'Restaure el control obligatorio «%s» en Pantalla.';
      Espanol: 'Restaure el control obligatorio «%s» en Pantalla.';
      Catalan: 'Restaureu el control obligatori «%s» a Pantalla.';
@@ -2250,6 +2250,274 @@
      Catalan: 'Original'; Ingles: 'Original'; Chino: '原始报表'),
     (Original: 'Vista previa'; Espanol: 'Vista previa';
      Catalan: 'Vista prèvia'; Ingles: 'Preview'; Chino: '预览'),
+    (Original: 'Selecciona todo en Código antes de insertar este ejemplo. ' +
+       'Al pulsar Previsualizar, D2 de la hoja Prueba dará 30.';
+     Espanol: 'Selecciona todo en Código antes de insertar este ejemplo. ' +
+       'Al pulsar Previsualizar, D2 de la hoja Prueba dará 30.';
+     Catalan: 'Selecciona tot el codi abans d’inserir aquest exemple. ' +
+       'Prem Previsualitza per veure 30 a D2 del full Prueba.';
+     Ingles: 'Select all in Code before inserting this example. ' +
+       'Click Preview to see 30 in D2 on the Prueba sheet.';
+     Chino: '插入示例前，请在代码选项卡中全选。点击预览后，Prueba 工作表中的 D2 将显示 30。'),
+    (Original: 'Activa la hoja Datos para las instrucciones siguientes.';
+     Espanol: 'Activa la hoja Datos para las instrucciones siguientes.';
+     Catalan: 'Activa el full Datos per a les instruccions següents.';
+     Ingles: 'Selects the Datos sheet for the following instructions.';
+     Chino: '激活 Datos 工作表，供后续指令使用。'),
+    (Original: 'Crea la hoja Resumen o la activa si ya existe.';
+     Espanol: 'Crea la hoja Resumen o la activa si ya existe.';
+     Catalan: 'Crea el full Resumen o el selecciona si ja existeix.';
+     Ingles: 'Creates the Resumen sheet or selects it if it already exists.';
+     Chino: '创建 Resumen 工作表，若已存在则激活它。'),
+    (Original: 'Devuelve el número de la última fila usada.';
+     Espanol: 'Devuelve el número de la última fila usada.';
+     Catalan: 'Retorna el número de la darrera fila utilitzada.';
+     Ingles: 'Returns the number of the last used row.';
+     Chino: '返回最后一个已用行的行号。'),
+    (Original: 'Devuelve el número de la última columna usada. A vale 1.';
+     Espanol: 'Devuelve el número de la última columna usada. A vale 1.';
+     Catalan: 'Retorna el número de la darrera columna utilitzada. A val 1.';
+     Ingles: 'Returns the number of the last used column. A is 1.';
+     Chino: '返回最后一个已用列的列号。A 列为 1。'),
+    (Original: 'Lee el valor de B14 en la hoja activa.';
+     Espanol: 'Lee el valor de B14 en la hoja activa.';
+     Catalan: 'Llegeix el valor de B14 al full actiu.';
+     Ingles: 'Reads the value of B14 on the active sheet.';
+     Chino: '读取当前工作表中 B14 的值。'),
+    (Original: 'Escribe el número 2 en B14.';
+     Espanol: 'Escribe el número 2 en B14.';
+     Catalan: 'Escriu el número 2 a B14.';
+     Ingles: 'Writes the number 2 to B14.';
+     Chino: '将数字 2 写入 B14。'),
+    (Original: 'Devuelve la cantidad del primer registro de la fuente Lineas.';
+     Espanol: 'Devuelve la cantidad del primer registro de la fuente Lineas.';
+     Catalan: 'Retorna la quantitat del primer registre de la font Lineas.';
+     Ingles: 'Returns the quantity from the first record in the Lineas source.';
+     Chino: '返回 Lineas 数据源中第一条记录的数量。'),
+    (Original: 'Lee el número de factura como texto y conserva los ceros iniciales.';
+     Espanol: 'Lee el número de factura como texto y conserva los ceros iniciales.';
+     Catalan: 'Llegeix el número de factura com a text i conserva els zeros inicials.';
+     Ingles: 'Reads the invoice number as text and preserves leading zeros.';
+     Chino: '以文本读取发票编号，保留前导零。'),
+    (Original: 'Pone en E14 una fórmula que multiplica B14 por C14.';
+     Espanol: 'Pone en E14 una fórmula que multiplica B14 por C14.';
+     Catalan: 'Posa a E14 una fórmula que multiplica B14 per C14.';
+     Ingles: 'Adds a formula to E14 that multiplies B14 by C14.';
+     Chino: '在 E14 写入将 B14 与 C14 相乘的公式。'),
+    (Original: 'Muestra E14 en euros con dos decimales y conserva su valor.';
+     Espanol: 'Muestra E14 en euros con dos decimales y conserva su valor.';
+     Catalan: 'Mostra E14 en euros amb dos decimals i en conserva el valor.';
+     Ingles: 'Displays E14 in euros to two decimal places and keeps its value.';
+     Chino: '将 E14 显示为两位小数的欧元金额，并保留其值。'),
+    (Original: 'Aplica negrita a A2. Usa False para quitarla.';
+     Espanol: 'Aplica negrita a A2. Usa False para quitarla.';
+     Catalan: 'Aplica negreta a A2. Fes servir False per treure-la.';
+     Ingles: 'Makes A2 bold. Use False to remove bold.';
+     Chino: '将 A2 设为粗体。使用 False 可取消粗体。'),
+    (Original: 'Fija el tamaño de letra de A2 en 18 puntos.';
+     Espanol: 'Fija el tamaño de letra de A2 en 18 puntos.';
+     Catalan: 'Fixa la mida de lletra d’A2 en 18 punts.';
+     Ingles: 'Sets the font size of A2 to 18 points.';
+     Chino: '将 A2 的字号设为 18 磅。'),
+    (Original: 'Pone en rojo el texto de E14. También admite $000000FF.';
+     Espanol: 'Pone en rojo el texto de E14. También admite $000000FF.';
+     Catalan: 'Posa en vermell el text d’E14. També admet $000000FF.';
+     Ingles: 'Sets the text in E14 to red. Also accepts $000000FF.';
+     Chino: '将 E14 的文字设为红色。也可使用 $000000FF。'),
+    (Original: 'Pone el fondo de A2 en azul. También admite $00FF0000.';
+     Espanol: 'Pone el fondo de A2 en azul. También admite $00FF0000.';
+     Catalan: 'Posa el fons d’A2 en blau. També admet $00FF0000.';
+     Ingles: 'Sets the background of A2 to blue. Also accepts $00FF0000.';
+     Chino: '将 A2 的背景设为蓝色。也可使用 $00FF0000。'),
+    (Original: 'Alinea E14 a la derecha y centra el contenido en vertical.';
+     Espanol: 'Alinea E14 a la derecha y centra el contenido en vertical.';
+     Catalan: 'Alinea E14 a la dreta i centra el contingut verticalment.';
+     Ingles: 'Aligns E14 to the right and centers its contents vertically.';
+     Chino: '将 E14 设为右对齐、垂直居中。'),
+    (Original: 'Centra A2 en horizontal y conserva su alineación vertical.';
+     Espanol: 'Centra A2 en horizontal y conserva su alineación vertical.';
+     Catalan: 'Centra A2 horitzontalment i en conserva l’alineació vertical.';
+     Ingles: 'Centers A2 horizontally and keeps its vertical alignment.';
+     Chino: '将 A2 水平居中，保留原有的垂直对齐方式。'),
+    (Original: 'Permite que el texto de A14 ocupe varias líneas dentro de la celda.';
+     Espanol: 'Permite que el texto de A14 ocupe varias líneas dentro de la celda.';
+     Catalan: 'Permet que el text d’A14 ocupi diverses línies dins la cel·la.';
+     Ingles: 'Allows the text in A14 to wrap onto multiple lines within the cell.';
+     Chino: '允许 A14 的文本在单元格中自动换行。'),
+    (Original: 'Aplica un borde inferior fino a A12. El 6 indica el estilo.';
+     Espanol: 'Aplica un borde inferior fino a A12. El 6 indica el estilo.';
+     Catalan: 'Aplica una vora inferior fina a A12. El 6 indica l’estil.';
+     Ingles: 'Adds a thin bottom border to A12. The 6 selects the border style.';
+     Chino: '给 A12 添加细下边框，6 表示边框样式。'),
+    (Original: 'Combina una fila y tres columnas desde A6, es decir, A6:C6.';
+     Espanol: 'Combina una fila y tres columnas desde A6, es decir, A6:C6.';
+     Catalan: 'Combina una fila i tres columnes des d’A6, és a dir, A6:C6.';
+     Ingles: 'Merges one row and three columns starting at A6, giving A6:C6.';
+     Chino: '从 A6 开始合并一行三列，即 A6:C6。'),
+    (Original: 'Fija el ancho de la columna A en 280 píxeles.';
+     Espanol: 'Fija el ancho de la columna A en 280 píxeles.';
+     Catalan: 'Fixa l’amplada de la columna A en 280 píxels.';
+     Ingles: 'Sets the width of column A to 280 pixels.';
+     Chino: '将 A 列的宽度设为 280 像素。'),
+    (Original: 'Oculta la columna F. Usa True para mostrarla.';
+     Espanol: 'Oculta la columna F. Usa True para mostrarla.';
+     Catalan: 'Amaga la columna F. Fes servir True per mostrar-la.';
+     Ingles: 'Hides column F. Use True to show it.';
+     Chino: '隐藏 F 列。使用 True 可显示该列。'),
+    (Original: 'Fija la altura de la fila 2 en 30 píxeles.';
+     Espanol: 'Fija la altura de la fila 2 en 30 píxeles.';
+     Catalan: 'Fixa l’alçada de la fila 2 en 30 píxels.';
+     Ingles: 'Sets the height of row 2 to 30 pixels.';
+     Chino: '将第 2 行的高度设为 30 像素。'),
+    (Original: 'Inserta una imagen desde un archivo, anclada en A2.';
+     Espanol: 'Inserta una imagen desde un archivo, anclada en A2.';
+     Catalan: 'Insereix una imatge des d’un fitxer, ancorada a A2.';
+     Ingles: 'Inserts an image from a file and anchors it at A2.';
+     Chino: '从文件插入图片，并将其锚定在 A2。'),
+    (Original: 'Doble clic para insertar el campo en Código.';
+     Espanol: 'Doble clic para insertar el campo en Código.';
+     Catalan: 'Fes doble clic per inserir el camp a Codi.';
+     Ingles: 'Double-click to insert the field into Code.';
+     Chino: '双击将字段插入代码。'),
+
+    (Original: 'La línea no es ejecutable.'; Espanol: 'La línea no es ejecutable.';
+     Catalan: 'La línia no és executable.'; Ingles: 'This line is not executable.';
+     Chino: '此行不可执行。'),
+    (Original: 'No existe el campo %s en %s.'; Espanol: 'No existe el campo %s en %s.';
+     Catalan: 'No hi ha el camp %s a %s.'; Ingles: 'Field %s does not exist in %s.';
+     Chino: '字段 %s 在 %s 中不存在。'),
+    (Original: 'No existe el registro %d en %s.'; Espanol: 'No existe el registro %d en %s.';
+     Catalan: 'No hi ha el registre %d a %s.'; Ingles: 'Record %d does not exist in %s.';
+     Chino: '记录 %d 在 %s 中不存在。'),
+    (Original: 'Rango fuera de la hoja.'; Espanol: 'Rango fuera de la hoja.';
+     Catalan: 'Interval fora del full.'; Ingles: 'Range is outside the worksheet.';
+     Chino: '范围超出工作表。'),
+    (Original: 'Usa izquierda, centro o derecha.'; Espanol: 'Usa izquierda, centro o derecha.';
+     Catalan: 'Fes servir izquierda, centro o derecha.'; Ingles: 'Use izquierda, centro, or derecha.';
+     Chino: '请使用 izquierda、centro 或 derecha。'),
+    (Original: 'Estilo de borde desconocido.'; Espanol: 'Estilo de borde desconocido.';
+     Catalan: 'Estil de vora desconegut.'; Ingles: 'Unknown border style.';
+     Chino: '未知的边框样式。'),
+    (Original: 'La macro superó el límite de ejecución.'; Espanol: 'La macro superó el límite de ejecución.';
+     Catalan: 'La macro ha superat el límit d’execució.'; Ingles: 'The macro exceeded the execution limit.';
+     Chino: '宏超出了执行限制。'),
+    (Original: 'No existe la hoja %s.'; Espanol: 'No existe la hoja %s.';
+     Catalan: 'No hi ha el full %s.'; Ingles: 'Worksheet %s does not exist.';
+     Chino: '工作表 %s 不存在。'),
+    (Original: 'Celda fuera de la hoja.'; Espanol: 'Celda fuera de la hoja.';
+     Catalan: 'Cel·la fora del full.'; Ingles: 'Cell is outside the worksheet.';
+     Chino: '单元格超出工作表。'),
+    (Original: 'Coordenadas de Excel no válidas: %s. Indica una celda como B14.'; Espanol: 'Coordenadas de Excel no válidas: %s. Indica una celda como B14.';
+     Catalan: 'Coordenades d’Excel no vàlides: %s. Indica una cel·la com ara B14.'; Ingles: 'Invalid Excel reference: %s. Enter a cell such as B14.';
+     Chino: 'Excel 单元格引用无效：%s。请输入类似 B14 的引用。'),
+    (Original: 'Columna de Excel no válida: %s. Indica una columna como A o AB.'; Espanol: 'Columna de Excel no válida: %s. Indica una columna como A o AB.';
+     Catalan: 'Columna d’Excel no vàlida: %s. Indica una columna com ara A o AB.'; Ingles: 'Invalid Excel column: %s. Enter a column such as A or AB.';
+     Chino: 'Excel 列引用无效：%s。请输入类似 A 或 AB 的列。'),
+    (Original: 'Selecciona al menos un campo disponible para generar el libro.'; Espanol: 'Selecciona al menos un campo disponible para generar el libro.';
+     Catalan: 'Selecciona com a mínim un camp disponible per generar el llibre.'; Ingles: 'Select at least one available field to generate the workbook.';
+     Chino: '请至少选择一个可用字段以生成工作簿。'),
+    (Original: 'Los valores se toman del informe que se está abriendo.'; Espanol: 'Los valores se toman del informe que se está abriendo.';
+     Catalan: 'Els valors es prenen de l’informe que s’està obrint.'; Ingles: 'Values come from the report being opened.';
+     Chino: '值取自正在打开的报表。'),
+    (Original: 'Si cambia la estructura de una hoja, se conserva la de origen.'; Espanol: 'Si cambia la estructura de una hoja, se conserva la de origen.';
+     Catalan: 'Si canvia l’estructura d’un full, es conserva el full d’origen.'; Ingles: 'If a worksheet’s structure changes, the original is kept.';
+     Chino: '如果工作表结构发生变化，则保留原始工作表。'),
+    (Original: 'Hoja %d'; Espanol: 'Hoja %d';
+     Catalan: 'Full %d'; Ingles: 'Worksheet %d';
+     Chino: '工作表 %d'),
+    (Original: 'Datos de la ejecución actual (fila, columna, cantidad).'; Espanol: 'Datos de la ejecución actual (fila, columna, cantidad).';
+     Catalan: 'Dades de l’execució actual (fila, columna, quantitat).'; Ingles: 'Data from the current run (row, column, count).';
+     Chino: '本次运行的数据（行、列、数量）。'),
+    (Original: 'Puedes escribir un título con Excel.EscribirEn.'; Espanol: 'Puedes escribir un título con Excel.EscribirEn.';
+     Catalan: 'Pots escriure un títol amb Excel.EscribirEn.'; Ingles: 'Use Excel.EscribirEn to write a title.';
+     Chino: '可以使用 Excel.EscribirEn 写入标题。'),
+    (Original: 'Fórmulas'; Espanol: 'Fórmulas';
+     Catalan: 'Fórmules'; Ingles: 'Formulas';
+     Chino: '公式'),
+    (Original: 'Columnas, filas y combinaciones'; Espanol: 'Columnas, filas y combinaciones';
+     Catalan: 'Columnes, files i combinacions'; Ingles: 'Columns, rows, and merged cells';
+     Chino: '列、行和合并单元格'),
+    (Original: 'Formatos de celda'; Espanol: 'Formatos de celda';
+     Catalan: 'Formats de cel·la'; Ingles: 'Cell formatting';
+     Chino: '单元格格式'),
+    (Original: 'cabecera en vi_facturas, con campos de impresión en vi_facturas_print.'; Espanol: 'cabecera en vi_facturas, con campos de impresión en vi_facturas_print.';
+     Catalan: 'capçalera a vi_facturas, amb camps d’impressió a vi_facturas_print.'; Ingles: 'header from vi_facturas, with print fields from vi_facturas_print.';
+     Chino: '表头来自 vi_facturas，打印字段来自 vi_facturas_print。'),
+    (Original: 'vi_facturas_lineas, por serie y número de factura, ordenadas por LINEA_FACLIN.'; Espanol: 'vi_facturas_lineas, por serie y número de factura, ordenadas por LINEA_FACLIN.';
+     Catalan: 'vi_facturas_lineas, per sèrie i número de factura, ordenades per LINEA_FACLIN.'; Ingles: 'vi_facturas_lineas, by invoice series and number, ordered by LINEA_FACLIN.';
+     Chino: 'vi_facturas_lineas，按发票系列和编号筛选，并按 LINEA_FACLIN 排序。'),
+    (Original: 'Previsualización Excel'; Espanol: 'Previsualización Excel';
+     Catalan: 'Previsualització d’Excel'; Ingles: 'Excel preview';
+     Chino: 'Excel 预览'),
+    (Original: 'Cerrar (ESC)'; Espanol: 'Cerrar (ESC)';
+     Catalan: 'Tanca (ESC)'; Ingles: 'Close (ESC)';
+     Chino: '关闭 (ESC)'),
+    (Original: 'Usar &Original'; Espanol: 'Usar &Original';
+     Catalan: 'Fes servir l’&original'; Ingles: 'Use &original';
+     Chino: '使用原始格式(&O)'),
+    (Original: 'Usar &Formato Elegido'; Espanol: 'Usar &Formato Elegido';
+     Catalan: 'Fes servir el &format seleccionat'; Ingles: 'Use selected &format';
+     Chino: '使用选定格式(&F)'),
+    (Original: '&Borrar Formato Elegido'; Espanol: '&Borrar Formato Elegido';
+     Catalan: '&Suprimeix el format seleccionat'; Ingles: '&Delete selected format';
+     Chino: '删除选定格式(&D)'),
+    (Original: '&Volver'; Espanol: '&Volver';
+     Catalan: '&Torna'; Ingles: '&Back';
+     Chino: '返回(&B)'),
+    (Original: 'Nombre origen'; Espanol: 'Nombre origen';
+     Catalan: 'Nom d’origen'; Ingles: 'Source name';
+     Chino: '来源名称'),
+    (Original: 'Nombre del objeto'; Espanol: 'Nombre del objeto';
+     Catalan: 'Nom de l’objecte'; Ingles: 'Object name';
+     Chino: '对象名称'),
+    (Original: 'Permiso'; Espanol: 'Permiso';
+     Catalan: 'Permís'; Ingles: 'Access';
+     Chino: '访问范围'),
+    (Original: '&Guardar'; Espanol: '&Guardar';
+     Catalan: '&Desa'; Ingles: '&Save';
+     Chino: '保存(&S)'),
+    (Original: '&Cancelar'; Espanol: '&Cancelar';
+     Catalan: '&Cancel·la'; Ingles: '&Cancel';
+     Chino: '取消(&C)'),
+    (Original: 'No se pudo aplicar la personalización de Excel.';
+     Espanol: 'No se pudo aplicar la personalización de Excel.';
+     Catalan: 'No s’ha pogut aplicar la personalització d’Excel.';
+     Ingles: 'Could not apply the Excel customization.';
+     Chino: '无法应用 Excel 自定义设置。'),
+    (Original: 'No está disponible la fuente de Excel %s.';
+     Espanol: 'No está disponible la fuente de Excel %s.';
+     Catalan: 'L’origen de dades d’Excel %s no està disponible.';
+     Ingles: 'Excel data source %s is unavailable.';
+     Chino: 'Excel 数据源 %s 不可用。'),
+    (Original: 'Devuelve cuántos registros hay en la fuente Lineas. ' +
+       'Úsalo como límite del bucle.';
+     Espanol: 'Devuelve cuántos registros hay en la fuente Lineas. ' +
+       'Úsalo como límite del bucle.';
+     Catalan: 'Retorna el nombre de registres de l’origen Lineas. ' +
+       'Fes-lo servir com a límit del bucle.';
+     Ingles: 'Returns the number of records in the Lineas source. ' +
+       'Use it as the loop limit.';
+     Chino: '返回 Lineas 数据源中的记录数。可将其用作循环上限。'),
+    (Original: 'Previsualizar'; Espanol: 'Previsualizar';
+     Catalan: 'Previsualitza'; Ingles: 'Preview'; Chino: '预览'),
+    (Original: 'Ver Original'; Espanol: 'Ver Original';
+     Catalan: 'Veure original'; Ingles: 'View original'; Chino: '查看原始报表'),
+    (Original: 'Depurar'; Espanol: 'Depurar';
+     Catalan: 'Depura'; Ingles: 'Debug'; Chino: '调试'),
+    (Original: 'Entrar (F7)'; Espanol: 'Entrar (F7)';
+     Catalan: 'Entra (F7)'; Ingles: 'Step into (F7)'; Chino: '单步进入 (F7)'),
+    (Original: 'Paso (F8)'; Espanol: 'Paso (F8)';
+     Catalan: 'Pas (F8)'; Ingles: 'Step over (F8)'; Chino: '单步跳过 (F8)'),
+    (Original: 'Continuar (F9)'; Espanol: 'Continuar (F9)';
+     Catalan: 'Continua (F9)'; Ingles: 'Continue (F9)'; Chino: '继续 (F9)'),
+    (Original: 'Detener'; Espanol: 'Detener';
+     Catalan: 'Atura'; Ingles: 'Stop'; Chino: '停止'),
+    (Original: 'Depuración detenida.'; Espanol: 'Depuración detenida.';
+     Catalan: 'Depuració aturada.'; Ingles: 'Debugging stopped.';
+     Chino: '调试已停止。'),
+    (Original: 'Depuración en la línea %d'; Espanol: 'Depuración en la línea %d';
+     Catalan: 'Depuració a la línia %d'; Ingles: 'Paused at line %d';
+     Chino: '在第 %d 行暂停'),
     (Original: 'Probar (F9)'; Espanol: 'Probar (F9)';
      Catalan: 'Prova (F9)'; Ingles: 'Test (F9)'; Chino: '测试 (F9)'),
     (Original: 'Pulsa Probar para ver los cambios sin guardarlos.';

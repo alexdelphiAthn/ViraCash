@@ -161,110 +161,39 @@ end.</code></pre>
 <p>用 <code>try ... except</code> 处理可预见的错误，例如数值转换失败。可以在 <code>except</code> 中读取 <code>LastExceptionMessage</code>。释放资源用 <code>finally</code>，即使出现错误也会执行。</p>
 <p>要检查事件过程，请在可执行的语句上设置断点，再触发事件。暂停后，在<strong>表达式</strong>中查看变量值。如果按钮没有反应，请在属性检查器里检查 <code>OnClick</code> 是否指向预期的过程。</p>
 <h2 id="personalizar-excel">自定义 Excel</h2>
-<p>在咨询报表或批发销售发票中，打开 <strong>打印 → Excel → 自定义 Excel</strong>。此示例使用发票明细。咨询报表将选定字段写入 <code>Datos</code> 工作表。</p>
-<p>如需将设计保存为可复用的格式，请点击<strong>应用并保存</strong>，输入名称，再选择<strong>用户</strong>、<strong>组</strong>或<strong>所有人</strong>。<strong>所有人</strong>范围需要管理员权限。如果有可用的格式，在打印界面点击 <strong>Excel</strong> 时将打开选择对话框。你可以选用或删除格式，也可以打开原始工作簿。要切换格式，请关闭查看器，然后再次点击 <strong>Excel</strong>。点击<strong>保存 Excel</strong>可将当前工作簿保存为文件。</p>
+<p>在咨询报表或批发销售发票中，打开打印 → Excel → 自定义 Excel。</p>
+<p>如需将设计保存为可复用的格式，请点击<strong>保存</strong>，输入名称，再选择<strong>用户</strong>、<strong>组</strong>或<strong>所有人</strong>。<strong>所有人</strong>范围需要管理员权限。如果有可用的格式，在打印界面点击 <strong>Excel</strong> 时将打开选择对话框。你可以选用或删除格式，也可以打开原始工作簿。要切换格式，请关闭查看器，然后再次点击 <strong>Excel</strong>。点击<strong>保存 Excel</strong>可将当前工作簿保存为文件。</p>
 <h3 id="probar-excel">保存前测试更改</h3>
-<p>右侧面板显示<strong>原始报表</strong>和<strong>预览</strong>。在左侧修改字段、模板或代码，然后单击<strong>测试 (F9)</strong>。无需保存即可重复测试。如果当前在<strong>手动宏</strong>标签页，测试会先生成工作簿，再运行该宏。若 Pascal 报错，编辑器会切换到相关标签页并标出行号。</p>
-<h3>准备 Lineas 工作表</h3>
-<p>在 <strong>字段</strong> 中，仅选中 <code>Lineas</code> 的以下三个字段，并使用 <strong>上移</strong> 和 <strong>下移</strong> 排序。第 1 行是标题，第一条发票明细位于第 2 行。</p>
-<ul>
-<li>A · 描述 (<code>DESCRIPCION_ARTICULO_FACLIN</code>)</li>
-<li>B · 数量 (<code>CANTIDAD_FACLIN</code>)</li>
-<li>C · 不含增值税的单价 (<code>PRECIO_VENTA_SIVA_ARTICULO_FACLIN</code>)</li>
-</ul>
-<h3 id="celda-calculada">在单元格中输入公式</h3>
-<p>要直接输入公式，请单击 <strong>应用并保存</strong>。在 <code>Lineas</code> 工作表中选择 D2，输入 <code>=B2*C2</code> 后按 Enter。数量为 2、单价为 15 时，结果为 30。单击 <strong>保存 Excel</strong> 将修改保存到导出的文件。</p>
-<h3>在模板中保存公式</h3>
-<p>要重复使用首行公式，打开 <strong>模板 → 编辑模板</strong>。如果模板中没有名为 <code>Lineas</code> 的工作表，请用 <strong>+</strong> 标签新建并命名，留空供报表填充。在 <code>Resumen</code> 工作表的 A1 中输入 <code>=Lineas!B2*Lineas!C2</code>，再依次单击 <strong>使用此模板</strong> 和 <strong>应用并保存</strong>。生成 Excel 时，ViraCash 将当前发票写入 <code>Lineas</code>，而 <code>Resumen</code> 中的公式读取这些值。</p>
-<h3>使用 Pascal 填充计算列</h3>
-<p>要计算所有明细的金额，请将完整代码块粘贴到 <strong>生成时</strong>，然后单击 <strong>应用并保存</strong>。<code>Excel.Formula(2, 4, '=B2*C2')</code> 将公式写入 D2。Pascal 索引从 1 开始，参数依次为行、列、公式。请先留空 D 列。</p>
-<pre><code>var
-  Fila, Ultima: Integer;
-begin
-  Excel.UsarHoja('Lineas');
-  Ultima := Excel.UltimaFila;
-  Excel.Escribir(1, 4, '计算金额');
-  for Fila := 2 to Ultima do
-  begin
-    Excel.Formula(Fila, 4, '=B' + IntToStr(Fila) + '*C' + IntToStr(Fila));
-    Excel.Formato(Fila, 4, '#,##0.00');
-  end;
-end.</code></pre>
-<h3>使用手动宏计算总计</h3>
-<p>应用上个示例后，将第二段代码粘贴到 <strong>手动宏</strong>，单击 <strong>应用并保存</strong>，然后在查看器中单击 <strong>运行宏</strong>。宏将 <code>Lineas</code> 的 D 列求和至最后一行，并将结果写入 <code>Resumen</code> 的 B2。</p>
-<pre><code>var
-  Ultima: Integer;
-begin
-  Excel.UsarHoja('Lineas');
-  Ultima := Excel.UltimaFila;
-  Excel.NuevaHoja('Resumen');
-  Excel.Escribir(2, 1, '计算总计');
-  if Ultima >= 2 then
-    Excel.Formula(2, 2, '=SUM(Lineas!D2:D' + IntToStr(Ultima) + ')')
-  else
-    Excel.Escribir(2, 2, 0);
-end.</code></pre>
+<p>点击<strong>预览 (F9)</strong>预览结果，点击<strong>查看原始报表</strong>查看原始工作簿。关闭预览窗口即可返回编辑器。Pascal 报错时，编辑器会标出行号。</p>
+<p>点击<strong>调试</strong>在脚本开始处暂停。点击行号旁的边栏或按 <strong>F5</strong> 设置断点。按 <strong>F7</strong> 单步进入，按 <strong>F8</strong> 单步跳过，按 <strong>F9</strong> 继续运行。点击<strong>停止</strong>取消执行。</p>
+<p>打开字段选项卡，按视图字段名搜索。双击即可在代码选项卡中插入表达式，例如 <code>Excel.CampoOrigen('Lineas', 'CANTIDAD_FACLIN', 1)</code>. 最后一个参数是数据源中的记录序号，从 1 开始。Factura 的第 1 条记录是发票表头，Lineas 的第 1 条记录是第一行发票明细。</p>
+<p><code>Excel.NumeroRegistrosOrigen('Lineas')</code> 返回发票明细行数。生成的脚本保存该值，用 <code>while</code> 遍历记录，并在最后一行之后写入增值税小计、预扣税和应付总额。税额来自发票视图。</p>
+<h3 id="celda-calculada">计算单元格</h3>
+<p>在代码选项卡中全选，点击 Pascal 参考的完整示例旁的插入，再点击预览。示例创建 Prueba 工作表，在 B2 和 C2 中写入 2 和 15，并在 D2 中显示 30。</p>
 <h3 id="redisenar-excel">创建发票汇总封面</h3>
-<p>请分别测试每个示例。请勿指定<strong>模板</strong>，以便从所选字段生成的工作表开始。</p>
-<p>在<strong>字段</strong>中，仅保留 <code>Factura</code> 的 <code>NUMERO_FAC</code> 和 <code>TOTAL_LIQUIDO_FAC</code>，并按此顺序排列。将以下代码完整替换到<strong>生成时</strong>选项卡，点击<strong>测试 (F9)</strong>。在预览中打开 <code>Presentacion</code>，即可看到横跨三列的标题，以及从 <code>Factura</code> 读取发票编号和总额的两个单元格。</p>
+<p>将下面的脚本粘贴到代码选项卡并点击预览，查看 Presentacion 工作表。封面读取当前发票的编号和总额。</p>
 <pre id="codigo-redisenar-factura"><code>begin
   Excel.NuevaHoja('Presentacion');
-  Excel.Ancho(1, 180);
-  Excel.Ancho(2, 130);
-  Excel.Ancho(3, 60);
+  Excel.AnchoColumna('A', 180);
+  Excel.AnchoColumna('B', 130);
+  Excel.CombinarEn('A1', 1, 2);
+  Excel.EscribirEn('A1', '发票汇总');
+  Excel.TamanoFuenteEn('A1', 18);
+  Excel.NegritaEn('A1', True);
 
-  Excel.Combinar(1, 1, 1, 3);
-  Excel.Escribir(1, 1, '发票汇总');
-  Excel.TamanoFuente(1, 1, 18);
-  Excel.Negrita(1, 1, True);
-  Excel.Fondo(1, 1, $00F2E6D9);
-  Excel.Alinear(1, 1, 'centro');
-
-  Excel.Escribir(3, 1, '发票编号');
-  Excel.Formula(3, 2, '=Factura!A2');
-  Excel.Escribir(4, 1, '应付总额');
-  Excel.Formula(4, 2, '=Factura!B2');
-  Excel.Formato(4, 2, '#,##0.00');
-  Excel.Negrita(4, 2, True);
+  Excel.EscribirEn('A3', '发票编号');
+  Excel.EscribirEn('B3', Excel.TextoCampoOrigen('Factura', 'NUMERO_FAC', 1));
+  Excel.EscribirEn('A4', '应付总额');
+  Excel.EscribirEn('B4', Excel.CampoOrigen('Factura', 'TOTAL_LIQUIDO_FAC', 1));
+  Excel.FormatoEn('B4', '#,##0.00');
 end.</code></pre>
-<h3>重新设计查询的数据工作表</h3>
-<p>在咨询报表的<strong>字段</strong>中保留两个视图字段，第一列为描述文本，第二列为数值金额。将以下代码完整替换到<strong>生成时</strong>选项卡，点击<strong>测试 (F9)</strong>。<code>Datos</code> 表会显示新列标题、交替行底色以及末尾的合计公式。如果两笔金额分别为 30 和 20，合计为 50。查询无记录时，合计为 0。</p>
-<pre id="codigo-redisenar-datos"><code>var
-  Fila, Ultima, FilaTotal: Integer;
-begin
-  Excel.UsarHoja('Datos');
-  Ultima := Excel.UltimaFila;
-  Excel.Ancho(1, 240);
-  Excel.Ancho(2, 110);
-  Excel.Escribir(1, 1, '项目');
-  Excel.Escribir(1, 2, '金额');
-  Excel.Negrita(1, 1, True);
-  Excel.Negrita(1, 2, True);
-  Excel.Fondo(1, 1, $00F2E6D9);
-  Excel.Fondo(1, 2, $00F2E6D9);
-
-  for Fila := 2 to Ultima do
-  begin
-    Excel.Formato(Fila, 2, '#,##0.00');
-    Excel.Alinear(Fila, 2, 'derecha');
-    if Fila mod 2 = 0 then
-    begin
-      Excel.Fondo(Fila, 1, $00F7F2ED);
-      Excel.Fondo(Fila, 2, $00F7F2ED);
-    end;
-  end;
-
-  FilaTotal := Ultima + 1;
-  Excel.Escribir(FilaTotal, 1, '合计');
-  if Ultima &gt;= 2 then
-    Excel.Formula(FilaTotal, 2, '=SUM(B2:B' + IntToStr(Ultima) + ')')
-  else
-    Excel.Escribir(FilaTotal, 2, 0);
-  Excel.Formato(FilaTotal, 2, '#,##0.00');
-  Excel.Negrita(FilaTotal, 1, True);
-  Excel.Negrita(FilaTotal, 2, True);
+<h3>读取咨询报表中的字段</h3>
+<p>Datos 数据源包含报表记录。将 NOMBRE_DEL_CAMPO 替换为字段选项卡中显示的名称。示例将首条记录的值写入新工作表的 A1。</p>
+<pre id="codigo-redisenar-datos"><code>begin
+  Excel.NuevaHoja('Resumen');
+  Excel.EscribirEn('A1', Excel.CampoOrigen('Datos', 'NOMBRE_DEL_CAMPO', 1));
 end.</code></pre>
-<p>预览符合预期后，点击<strong>应用并保存</strong>，以便复用设计。</p>
+<p>点击保存以复用设计。</p>
 <h2 id="promociones">收银促销</h2>
 <p>项目 → 促销 → 编写收银促销…</p>
 <p>创建或选择无数据源的功能。此选项会打开 PromocionTPV 单元。</p>

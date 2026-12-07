@@ -319,33 +319,34 @@ begin
   FTicket.Negrita(True);
   if FSinPrecios then
     FTicket.EscribirLinea(
-      Format(STicketRegaloNumero, [FDocumento]))
+      Format(STicketRegaloNumero, [FDocumento]), cfDocumento)
   else
     FTicket.EscribirLinea(
-      FormatearTituloFacturaCaja(FCabecera.TipoFactura, FDocumento));
+      FormatearTituloFacturaCaja(FCabecera.TipoFactura, FDocumento),
+      cfDocumento);
   FTicket.Negrita(False);
   EscribirReferenciaRectificacion;
   FTicket.SaltarLineas(1);
   FTicket.Alinear(alCentro);
-  FTicket.EscribirLinea(FCabecera.RazonSocialEmp);
-  FTicket.EscribirLinea(FCabecera.Direccion1Emp);
+  FTicket.EscribirLinea(FCabecera.RazonSocialEmp, cfEmpresa);
+  FTicket.EscribirLinea(FCabecera.Direccion1Emp, cfDireccion);
   FTicket.EscribirLinea(
-    FCabecera.CPostalEmp + ' ' + FCabecera.PoblacionEmp);
+    FCabecera.CPostalEmp + ' ' + FCabecera.PoblacionEmp, cfLocalidad);
   FTicket.EscribirLinea(
-    Format(STicketCifNif, [FCabecera.NifEmp]));
+    Format(STicketCifNif, [FCabecera.NifEmp]), cfNif);
   if Trim(FCabecera.MovilEmp) <> '' then
     FTicket.EscribirLinea(
-      Format(STicketTelefono, [FCabecera.MovilEmp]));
+      Format(STicketTelefono, [FCabecera.MovilEmp]), cfTelefono);
   FTicket.SaltarLineas(1);
   FTicket.Alinear(alIzquierda);
   FTicket.TextoColumnas(
-    STicketEtiquetaOperacionNumero, FNumeroGenerado);
+    STicketEtiquetaOperacionNumero, FNumeroGenerado, N_CHAR_LIN, cfOperacion);
   FTicket.SaltarLineas(1);
   FTicket.TextoColumnas(
     FormatDateTime('dd/mm/yyyy hh:nn', FFechaOperacion),
     Format(STicketFormatoTienda,
       [LPad(FCodigoEmpresa, 3), LPad(FCodigoAlmacen, 3),
-       LPad(FCodigoCaja, 2)]));
+       LPad(FCodigoCaja, 2)]), N_CHAR_LIN, cfFechaCaja);
   if not FSinPrecios then
   begin
     DatosFactura := FDatosCobro.TotalesFactura.Cabecera;
@@ -359,7 +360,7 @@ begin
         Cliente := ClienteGuardado;
     end;
     for Linea in LineasClienteTicket(Cliente, N_CHAR_LIN) do
-      FTicket.EscribirLinea(Linea);
+      FTicket.EscribirLinea(Linea, cfCliente);
   end;
 end;
 
@@ -484,7 +485,7 @@ begin
       Format('-%.2f', [FDatosCobro.ImporteValeRecogido]) + ' €');
   FTicket.TextoColumnas(
     STicketACobrar,
-    Format('%.2f', [FCabecera.TotalLiquido]) + ' €');
+    Format('%.2f', [FCabecera.TotalLiquido]) + ' €', N_CHAR_LIN, cfTotal);
   FTicket.Negrita(False);
 end;
 
@@ -513,7 +514,8 @@ begin
     if Abs(dImporte) > 0.001 then
     begin
       FTicket.TextoColumnas(
-        UpperCase(sFormaPago), Format('%.2f', [dImporte]) + ' €');
+        UpperCase(sFormaPago), Format('%.2f', [dImporte]) + ' €',
+        N_CHAR_LIN, cfPago);
       // FZ-ISSUE-933: la referencia (bono, vale...) justifica el pago.
       // En un vale canjeado la descripción ya es su código: no repetirla.
       if (sReferencia <> '') and
@@ -525,7 +527,7 @@ begin
   end;
   if FDatosCobro.ImporteCambio > 0 then
     FTicket.TextoColumnas(STicketCambioEfectivo,
-      Format('%.2f', [FDatosCobro.ImporteCambio]) + ' €');
+      Format('%.2f', [FDatosCobro.ImporteCambio]) + ' €', N_CHAR_LIN, cfCambio);
   FTicket.Negrita(False);
 end;
 
@@ -632,7 +634,7 @@ begin
   FTicket.EscribirLinea(Format(STicketLeAtendio, [sVendedor]));
   if not FSinPrecios then
     FTicket.EscribirLinea(STicketIvaIncluido);
-  FTicket.EscribirLinea(STicketGraciasVisita);
+  FTicket.EscribirLinea(STicketGraciasVisita, cfDespedida);
   FTicket.MarcarFinPieTexto;
   EscribirPieTicketCaja(FLecturasTicket, FTicket, FCodigoEmpresa);
   EscribirCodigoBarras;

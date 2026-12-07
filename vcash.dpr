@@ -1942,7 +1942,7 @@ begin
         begin
           Result := CrearServiciosPersistenciaImpresionUniDAC(
             Principal.ConexionPrincipal).Formatos;
-        end),
+        end, Principal.ContextoSesion),
       CrearProveedorPreviewExcelMto);
     if EsModoComandoImprimirFacturas then
     begin

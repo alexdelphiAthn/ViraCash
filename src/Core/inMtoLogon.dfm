@@ -1,11 +1,11 @@
-﻿object frmLogon: TfrmLogon
+object frmLogon: TfrmLogon
   Left = 0
   Top = 0
   BorderIcons = [biMinimize]
   BorderStyle = bsSingle
   Caption = 'Login ViraCash'
-  ClientHeight = 422
-  ClientWidth = 702
+  ClientHeight = 414
+  ClientWidth = 700
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
@@ -22,12 +22,12 @@
   object pnlMain: TPanel
     Left = 0
     Top = 0
-    Width = 702
-    Height = 422
+    Width = 700
+    Height = 414
     Align = alClient
     TabOrder = 0
-    ExplicitWidth = 706
-    ExplicitHeight = 438
+    ExplicitWidth = 702
+    ExplicitHeight = 422
     object pnlLogin: TPanel
       Left = 14
       Top = 24
@@ -208,29 +208,29 @@
     object edtHostName: TcxTextEdit
       Left = 24
       Top = 54
-      OnMouseUp = EditorConexionMouseUp
       TabOrder = 0
+      OnMouseUp = EditorConexionMouseUp
       Width = 234
     end
     object edtPortBD: TcxTextEdit
       Left = 264
       Top = 54
-      OnMouseUp = EditorConexionMouseUp
       TabOrder = 1
+      OnMouseUp = EditorConexionMouseUp
       Width = 72
     end
     object edtNomBD: TcxTextEdit
       Left = 24
       Top = 109
-      OnMouseUp = EditorConexionMouseUp
       TabOrder = 2
+      OnMouseUp = EditorConexionMouseUp
       Width = 312
     end
     object edtUserBD: TcxTextEdit
       Left = 24
       Top = 164
-      OnMouseUp = EditorConexionMouseUp
       TabOrder = 3
+      OnMouseUp = EditorConexionMouseUp
       Width = 312
     end
     object edtPassBD: TcxTextEdit
@@ -238,8 +238,8 @@
       Top = 219
       Properties.EchoMode = eemPassword
       Properties.PasswordChar = '*'
-      OnMouseUp = EditorConexionMouseUp
       TabOrder = 4
+      OnMouseUp = EditorConexionMouseUp
       Width = 312
     end
     object btnTest: TcxButton
@@ -283,7 +283,7 @@
       Top = 327
       Width = 144
       Height = 28
-      Caption = 'Túnel SSH...'
+      Caption = 'T'#250'nel SSH...'
       TabOrder = 15
       OnClick = btnTunelSshClick
     end

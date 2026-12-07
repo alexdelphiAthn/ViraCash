@@ -3,13 +3,12 @@
 interface
 
 uses
-  System.SysUtils, Vcl.Controls, inLibAppParamPersistenciaIntf,
+  System.SysUtils, Vcl.Controls,
   inLibParametrosIntf, inLibPerfilesUsuarioIntf, inMtoEditorTicketTexto,
   inLibPlantillasTicketTexto, inLibImpresionPersistenciaIntf;
 
 procedure MostrarInformesPersonalizadosTickets(AOwner: TWinControl;
   const APerfiles: TServiciosPerfilesUsuario;
-  const ARepositorio: IRepositorioAppParam;
   const AParametros: IParametrosCaja;
   const AFormatos: IRepositorioFormatosImpresion;
   const ADisenarFastReport: TProc;
@@ -21,7 +20,7 @@ implementation
 uses
   System.Classes, System.Character, System.UITypes, Vcl.Forms, Vcl.StdCtrls,
   Vcl.Dialogs, Vcl.ExtCtrls, cxButtons, cxDropDownEdit, cxTextEdit, inLibFTicket,
-  inLibCajaParam, inLibRetiradaLotesIntf, inLibTicketImagenFR,
+  inLibCajaParam, inLibTicketImagenFR,
   inLibMensajesVcl, inMtoFrmBase;
 
 type
@@ -41,12 +40,11 @@ type
   TInformesPersonalizadosTickets = class(TForm)
   private
     FPerfiles: TServiciosPerfilesUsuario;
-    FRepositorio: IRepositorioAppParam;
     FParametros: IParametrosCaja;
     FFormatos: IRepositorioFormatosImpresion;
     FDisenarFastReport: TProc;
     FVistaOriginal: TVistaPreviaOriginalTicket;
-    FGrupo, FFastReport, FRetirada: TcxComboBox;
+    FGrupo: TcxComboBox;
     FPromociones: TArray<TTicketPromocionDiseno>;
     FTituloVale, FMensajeVale: string;
     function Grupo: string;
@@ -58,7 +56,6 @@ type
     procedure CargarOriginales(Sender: TObject);
     procedure EditarTexto(Sender: TObject);
     procedure EditarFastReport(Sender: TObject);
-    procedure ListarFastReport;
     procedure Etiqueta(const ATexto: string; AY: Integer);
     procedure Boton(const ATexto: string; AX, AY, AAncho: Integer;
       AEvento: TNotifyEvent; ACerrar: Boolean = False);
@@ -66,7 +63,6 @@ type
   public
     constructor Create(AOwner: TWinControl;
       const APerfiles: TServiciosPerfilesUsuario;
-      const ARepositorio: IRepositorioAppParam;
       const AParametros: IParametrosCaja;
       const AFormatos: IRepositorioFormatosImpresion;
       const ADisenarFastReport: TProc;
@@ -187,7 +183,6 @@ end;
 
 constructor TInformesPersonalizadosTickets.Create(AOwner: TWinControl;
   const APerfiles: TServiciosPerfilesUsuario;
-  const ARepositorio: IRepositorioAppParam;
   const AParametros: IParametrosCaja;
   const AFormatos: IRepositorioFormatosImpresion;
   const ADisenarFastReport: TProc;
@@ -199,7 +194,6 @@ var
 begin
   inherited CreateNew(AOwner);
   FPerfiles := APerfiles;
-  FRepositorio := ARepositorio;
   FParametros := AParametros;
   FFormatos := AFormatos;
   FDisenarFastReport := ADisenarFastReport;
@@ -209,7 +203,7 @@ begin
   Position := poOwnerFormCenter;
   BorderStyle := bsDialog;
   ClientWidth := ScaleValue(690);
-  ClientHeight := ScaleValue(220);
+  ClientHeight := ScaleValue(140);
 
   Etiqueta('Grupo de edición', 23);
   FGrupo := TcxComboBox.Create(Self);
@@ -217,26 +211,11 @@ begin
   FGrupo.SetBounds(ScaleValue(235), ScaleValue(18), ScaleValue(432),
     ScaleValue(27));
   FGrupo.Properties.MaxLength := 60;
-  FGrupo.Properties.OnChange := CargarGrupo;
-  Etiqueta('Formato FastReport de ventas', 63);
-  FFastReport := TcxComboBox.Create(Self);
-  FFastReport.Parent := Self;
-  FFastReport.SetBounds(ScaleValue(235), ScaleValue(58), ScaleValue(432),
-    ScaleValue(27));
-  FFastReport.Properties.DropDownListStyle := lsFixedList;
-  ListarFastReport;
-  Etiqueta('Formato de retirada de lotes', 103);
-  FRetirada := TcxComboBox.Create(Self);
-  FRetirada.Parent := Self;
-  FRetirada.SetBounds(ScaleValue(235), ScaleValue(98), ScaleValue(432),
-    ScaleValue(27));
-  FRetirada.Properties.DropDownListStyle := lsFixedList;
-  FRetirada.Properties.Items.AddStrings(['', 'TEXTO42', 'TEXTO32']);
-  Boton('Guardar grupo', 16, 145, 145, GuardarGrupo);
-  Boton('Cargar originales de texto', 169, 145, 205, CargarOriginales);
-  Boton('Editar plantillas de texto', 16, 182, 170, EditarTexto);
-  Boton('Diseñar en FastReport', 194, 182, 174, EditarFastReport);
-  Boton('Cerrar', 557, 182, 110, nil, True);
+  Boton('Guardar grupo', 16, 65, 145, GuardarGrupo);
+  Boton('Cargar originales de texto', 169, 65, 205, CargarOriginales);
+  Boton('Editar plantillas de texto', 16, 102, 170, EditarTexto);
+  Boton('Diseñar en FastReport', 194, 102, 174, EditarFastReport);
+  Boton('Cerrar', 557, 102, 110, nil, True);
 
   FGrupo.Properties.Items.Add(cGrupoEdicionTicketActual);
   oCatalogo := nil;
@@ -253,6 +232,7 @@ begin
   if Assigned(FParametros) then
     FGrupo.Text := FParametros.GetString(cParametroGrupoEdicionTicket,
       cGrupoEdicionTicketActual);
+  FGrupo.Properties.OnChange := CargarGrupo;
   CargarGrupo(nil);
 end;
 
@@ -278,19 +258,6 @@ begin
     ShowMessage_fza('Guarda el grupo antes de editar sus formatos.');
 end;
 
-procedure TInformesPersonalizadosTickets.ListarFastReport;
-var
-  sFormato, sAnterior: string;
-begin
-  sAnterior := FFastReport.Text;
-  FFastReport.Properties.Items.Clear;
-  FFastReport.Properties.Items.Add('');
-  for sFormato in FRepositorio.ListarFormatosInforme(
-    'frmPrintFac', cPrefijoFormatoTicket) do
-    FFastReport.Properties.Items.Add(sFormato);
-  FFastReport.ItemIndex := FFastReport.Properties.Items.IndexOf(sAnterior);
-end;
-
 procedure TInformesPersonalizadosTickets.CargarGrupo(Sender: TObject);
 var
   oPerfil: TProfileDicc;
@@ -303,21 +270,14 @@ var
       Result := rValor.sValue;
   end;
 begin
-  if Assigned(FRetirada) then
-  begin
-    oPerfil := nil;
-    try
-      if GrupoGuardado then
-        FPerfiles.Lectura.CargarPerfilFormulario(Perfil, '', '', oPerfil);
-      FFastReport.ItemIndex := FFastReport.Properties.Items.IndexOf(
-        Valor(cParametroFormatoTicket));
-      FRetirada.ItemIndex := FRetirada.Properties.Items.IndexOf(
-        Valor(PARAMETRO_FORMATO_RETIRADA_LOTES));
-      FTituloVale := Valor(cParametroTituloValePromocional);
-      FMensajeVale := Valor(cParametroMensajeValePromocional);
-    finally
-      oPerfil.Free;
-    end;
+  oPerfil := nil;
+  try
+    if GrupoGuardado then
+      FPerfiles.Lectura.CargarPerfilFormulario(Perfil, '', '', oPerfil);
+    FTituloVale := Valor(cParametroTituloValePromocional);
+    FMensajeVale := Valor(cParametroMensajeValePromocional);
+  finally
+    oPerfil.Free;
   end;
 end;
 
@@ -349,8 +309,6 @@ begin
         sNombre, '1');
       FGrupo.Properties.Items.Add(sNombre);
     end;
-    GrabarAjuste(cParametroFormatoTicket, FFastReport.Text);
-    GrabarAjuste(PARAMETRO_FORMATO_RETIRADA_LOTES, FRetirada.Text);
     ShowMessage_fza('Grupo guardado.');
   end
   else
@@ -417,10 +375,7 @@ begin
 
   if (iAccion = mrOk) and (iSeleccion = Ord(ttVenta) - 1) and
      Assigned(FDisenarFastReport) then
-  begin
-    FDisenarFastReport();
-    ListarFastReport;
-  end
+    FDisenarFastReport()
   else if (iAccion in [mrOk, mrRetry]) and
      (iSeleccion > Ord(ttVenta) - 1) and EditarGrupoGuardado then
   begin
@@ -484,7 +439,6 @@ end;
 
 procedure MostrarInformesPersonalizadosTickets(AOwner: TWinControl;
   const APerfiles: TServiciosPerfilesUsuario;
-  const ARepositorio: IRepositorioAppParam;
   const AParametros: IParametrosCaja;
   const AFormatos: IRepositorioFormatosImpresion;
   const ADisenarFastReport: TProc;
@@ -494,7 +448,7 @@ var
   oPantalla: TInformesPersonalizadosTickets;
 begin
   oPantalla := TInformesPersonalizadosTickets.Create(AOwner, APerfiles,
-    ARepositorio, AParametros, AFormatos, ADisenarFastReport, AVistaOriginal,
+    AParametros, AFormatos, ADisenarFastReport, AVistaOriginal,
     APromociones);
   try
     oPantalla.ShowModal;

@@ -225,6 +225,8 @@ resourcestring
   SAvisoPagoEfectoNegativo =
     'Para aplicar un abono, selecciónelo junto con un efecto positivo ' +
     'del mismo proveedor y pulse Fusionar / compensar.';
+  SAvisoTipoEfectoPagoActivo =
+    'Configure un tipo de efecto activo en la forma de pago.';
   SAvisoGenerarEfectosFacturaAbierta =
     'Cierre la factura o el abono antes de generar sus efectos.';
   SErrorFusionarEfectosCompraEstado =

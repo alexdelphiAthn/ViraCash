@@ -19,60 +19,78 @@ procedure EditarPersonalizacionExcel(AOwner: TComponent;
 implementation
 
 uses
-  Winapi.Windows, System.SysUtils, System.Math, System.StrUtils, System.IOUtils,
-  System.Generics.Collections,
-  Vcl.ExtCtrls, Vcl.Dialogs, Vcl.Graphics, cxButtons, cxLabel, cxPC, cxEdit,
-  cxButtonEdit, cxCheckListBox, cxCheckBox, dxShellDialogs, SynEdit, SynEditTypes,
-  SynHighlighterPas, dxSpreadSheetCore, inMtoFrmBase, inMtoPreviewExcel,
-  inLibInformeTabular, inLibIdiomaConsultoria, inLibAyudaConsultoria;
+  Winapi.Windows, Winapi.D2D1, System.SysUtils, System.Math, System.StrUtils,
+  System.Generics.Collections, Vcl.ExtCtrls, Vcl.Graphics,
+  cxButtons, cxLabel, cxPC, cxEdit, cxButtonEdit, cxListBox,
+  SynEdit, SynEditTypes, SynEditHighlighter, SynHighlighterPas,
+  SynCompletionProposal, SynEditMiscClasses, SynDWrite, atPascal,
+  inMtoFrmBase, inLibEditorCodigoSkin, inLibInformeTabular,
+  inLibIdiomaConsultoria, inLibAyudaConsultoria;
 
 type
-  TCampoDisenoExcel = record
-    Clave: string;
-    Nombre: string;
-    Rotulo: string;
-    Marcado: Boolean;
-  end;
-
-  TfrmPersonalizarExcel = class(TfrmBase)
+  TfrmPersonalizarExcel = class(TfrmBase, IEditoresEstiloPascal)
   private
-    FCampos: TcxCheckListBox;
+    FCampos: TcxListBox;
     FBusquedaCampos: TcxButtonEdit;
-    FCatalogo: TList<TCampoDisenoExcel>;
-    FConservarOriginal: TcxCheckBox;
-    FPlantilla: TcxLabel;
+    FReferenciasCampos: TStringList;
     FAlGenerar: TSynEdit;
-    FMacro: TSynEdit;
     FPestanasDiseno: TcxPageControl;
     FPestanaGenerar: TcxTabSheet;
-    FPestanaMacro: TcxTabSheet;
-    FVistaPrevia: TdxSpreadSheet;
+    FBarraPrincipal: TPanel;
+    FBarraDepuracion: TPanel;
+    FPrevisualizarDepuracion: TcxButton;
+    FLibroDepuracion: TdxSpreadSheet;
+    FMotorDepuracion: TatPascalScripter;
+    FPuntos: TList<Integer>;
+    FDetenido: Boolean;
+    FLineaEjecucion: Integer;
+    FUltimaLinea: Integer;
     FOriginal: TStream;
     FFuentes: TFuentesExcelPersonalizado;
     FEstado: TcxLabel;
-    FEditorError: TSynEdit;
     FLineaError: Integer;
     FConfig: TPersonalizacionExcel;
     FAlAplicar: TAplicarPersonalizacionExcel;
     procedure AplicarClick(Sender: TObject);
     procedure AyudaClick(Sender: TObject);
     procedure ProbarClick(Sender: TObject);
+    procedure OriginalClick(Sender: TObject);
+    procedure MostrarLibro(const ATitulo: string;
+      ACargar: TProc<TdxSpreadSheet>);
+    procedure GenerarVistaPrevia(ADepurar: Boolean);
+    procedure DepurarClick(Sender: TObject);
+    procedure ConfigurarDepuracion(AMotor: TatPascalScripter;
+      ALibro: TdxSpreadSheet);
+    procedure PrevisualizarDepuracionClick(Sender: TObject);
+    procedure AtenderPausa(Sender: TObject);
+    procedure RevisarPunto(Sender: TObject);
+    procedure MostrarPausa(Sender: TObject);
+    procedure AccionDepuracion(Sender: TObject);
+    procedure DepurarTecla(ATecla: Word);
+    procedure AlternarPunto(ALinea: Integer);
+    procedure PulsarMargen(Sender: TObject; ABoton: TMouseButton;
+      AX, AY, ALinea: Integer; AMarca: TSynEditMark);
+    procedure EditarCodigo(Sender: TObject);
+    procedure CompletarExcel(ATipo: SynCompletionType; Sender: TObject;
+      var ATexto: string; var AX, AY: Integer; var AMostrar: Boolean);
+    procedure ConsultarCierre(Sender: TObject; var APuedeCerrar: Boolean);
     procedure TeclaDiseno(Sender: TObject; var ATecla: Word;
       AModificadores: TShiftState);
     procedure LimpiarError;
     procedure MostrarError(AError: Exception);
+    procedure PintarMargenDepuracion(ADestino: ID2D1RenderTarget;
+      ARect: TRect; const APrimeraFila, AUltimaFila: Integer;
+      var APintarPredeterminado: Boolean);
     procedure ColorearError(Sender: TObject; ALinea: Integer;
       var AEspecial: Boolean; var ATexto, AFondo: TColor);
     procedure PrepararCampos(APestana: TcxTabSheet);
+    procedure PrepararReferencia(APestana: TcxTabSheet);
+    procedure InsertarReferencia(Sender: TObject);
+    procedure InsertarEnCodigo(const ATexto: string);
     procedure FiltrarCampos(Sender: TObject);
     procedure LimpiarBusquedaCampos(Sender: TObject; AButtonIndex: Integer);
-    procedure ActualizarMarcasCampos;
-    procedure MostrarCampos(ASeleccion: Integer = -1);
-    procedure MoverCampo(Sender: TObject);
-    procedure ImportarPlantilla(Sender: TObject);
-    procedure DisenarPlantilla(Sender: TObject);
-    procedure QuitarPlantilla(Sender: TObject);
-    procedure MostrarPlantilla;
+    procedure MostrarCampos;
+    procedure InsertarCampo(Sender: TObject);
     procedure RecogerConfiguracion;
   public
     destructor Destroy; override;
@@ -111,30 +129,24 @@ begin
   Result.Caption := TextoConsultoria(ARotulo);
 end;
 
-function AgregarEditor(APadre: TWinControl; const ACodigo: string): TSynEdit;
+function AgregarEditor(AOwner: TComponent; APadre: TWinControl;
+  const ACodigo: string): TSynEdit;
 begin
-  Result := TSynEdit.Create(APadre);
+  Result := TSynEdit.Create(AOwner);
   Result.Parent := APadre;
   Result.Align := alClient;
   Result.Font.Name := 'Consolas';
-  Result.Font.Size := 11;
+  Result.Font.Size := 14;
+  Result.Gutter.Font.Name := 'Consolas';
+  Result.Gutter.Font.Size := 11;
   Result.Gutter.ShowLineNumbers := True;
   Result.Gutter.AutoSize := True;
   Result.Highlighter := TSynPasSyn.Create(Result);
   Result.Lines.Text := ACodigo;
 end;
 
-function AgregarVisor(APadre: TWinControl;
-  const ATitulo: string): TdxSpreadSheet;
-var
-  oTitulo: TcxLabel;
+function AgregarVisor(APadre: TWinControl): TdxSpreadSheet;
 begin
-  oTitulo := TcxLabel.Create(APadre);
-  oTitulo.Parent := APadre;
-  oTitulo.Align := alTop;
-  oTitulo.Caption := TextoConsultoria(ATitulo);
-  oTitulo.Style.Font.Style := [fsBold];
-
   Result := TdxSpreadSheet.Create(APadre);
   Result.Parent := APadre;
   Result.Align := alClient;
@@ -151,10 +163,9 @@ procedure TfrmPersonalizarExcel.Preparar(AOriginal: TStream;
   const AFuentes: TFuentesExcelPersonalizado;
   const AConfig: TPersonalizacionExcel);
 var
-  oBarra, oDiseno, oVisores, oPanelOriginal, oPanelPrevia: TPanel;
-  oSeparador: TSplitter;
-  oLibroOriginal: TdxSpreadSheet;
-  oCampos, oHoja, oReferencia: TcxTabSheet;
+  oCampos, oReferencia: TcxTabSheet;
+  oPropuesta: TSynCompletionProposal;
+  oBanda: TSynGutterBand;
   oBoton: TcxButton;
 begin
   FOriginal := AOriginal;
@@ -174,152 +185,276 @@ begin
   WindowState := wsMaximized;
   KeyPreview := True;
   OnKeyDown := TeclaDiseno;
+  OnCloseQuery := ConsultarCierre;
+  FPuntos := TList<Integer>.Create;
 
-  oBarra := TPanel.Create(Self);
-  oBarra.Parent := Self;
-  oBarra.Align := alBottom;
-  oBarra.BevelOuter := bvNone;
-  oBarra.Height := 44;
-  AgregarBoton(oBarra, 'Probar (F9)', 8, 130).OnClick := ProbarClick;
-  oBoton := AgregarBoton(oBarra, 'Aplicar y guardar', 146, 160);
-  oBoton.OnClick := AplicarClick;
-  oBoton := AgregarBoton(oBarra, 'Cancelar', 314, 105);
+  FBarraPrincipal := TPanel.Create(Self);
+  FBarraPrincipal.Parent := Self;
+  FBarraPrincipal.Align := alTop;
+  FBarraPrincipal.BevelOuter := bvNone;
+  FBarraPrincipal.Height := 44;
+  oBoton := AgregarBoton(FBarraPrincipal, 'Previsualizar', 8, 128);
+  oBoton.OnClick := ProbarClick;
+  oBoton.Hint := TextoConsultoria('Previsualizar') + ' (F9)';
+  oBoton.ShowHint := True;
+  AgregarBoton(FBarraPrincipal, 'Guardar', 144, 104).OnClick := AplicarClick;
+  AgregarBoton(FBarraPrincipal, 'Ver Original', 256, 126).OnClick :=
+    OriginalClick;
+  AgregarBoton(FBarraPrincipal, 'Depurar', 390, 111).OnClick := DepurarClick;
+  AgregarBoton(FBarraPrincipal, 'Ayuda', 509, 90).OnClick := AyudaClick;
+  oBoton := AgregarBoton(FBarraPrincipal, 'Cerrar', 607, 95);
   oBoton.ModalResult := mrCancel;
   oBoton.Cancel := True;
-  AgregarBoton(oBarra, 'Ayuda', 427, 105).OnClick := AyudaClick;
+
+  FBarraDepuracion := TPanel.Create(Self);
+  FBarraDepuracion.Parent := Self;
+  FBarraDepuracion.Top := FBarraPrincipal.Height;
+  FBarraDepuracion.Align := alTop;
+  FBarraDepuracion.BevelOuter := bvNone;
+  FBarraDepuracion.Height := 44;
+  FBarraDepuracion.Visible := False;
+  oBoton := AgregarBoton(FBarraDepuracion, 'Entrar (F7)', 8, 126);
+  oBoton.Tag := VK_F7;
+  oBoton.OnClick := AccionDepuracion;
+  oBoton := AgregarBoton(FBarraDepuracion, 'Paso (F8)', 142, 126);
+  oBoton.Tag := VK_F8;
+  oBoton.OnClick := AccionDepuracion;
+  oBoton := AgregarBoton(FBarraDepuracion, 'Continuar (F9)', 276, 150);
+  oBoton.Tag := VK_F9;
+  oBoton.OnClick := AccionDepuracion;
+  oBoton := AgregarBoton(FBarraDepuracion, 'Detener', 434, 104);
+  oBoton.Tag := VK_ESCAPE;
+  oBoton.OnClick := AccionDepuracion;
+  FPrevisualizarDepuracion := AgregarBoton(FBarraDepuracion,
+    'Previsualizar', 546, 128);
+  FPrevisualizarDepuracion.Enabled := False;
+  FPrevisualizarDepuracion.OnClick := PrevisualizarDepuracionClick;
 
   FEstado := TcxLabel.Create(Self);
   FEstado.Parent := Self;
-  FEstado.Top := oBarra.Top - 40;
   FEstado.Align := alBottom;
   FEstado.AutoSize := False;
-  FEstado.Height := 40;
+  FEstado.Height := 38;
   FEstado.ShowHint := True;
   FEstado.Properties.WordWrap := True;
-  FEstado.Caption := TextoConsultoria(
-    'Pulsa Probar para ver los cambios sin guardarlos.');
 
-  oDiseno := TPanel.Create(Self);
-  oDiseno.Parent := Self;
-  oDiseno.Align := alLeft;
-  oDiseno.Width := 550;
-  oDiseno.Constraints.MinWidth := 530;
-  oDiseno.BevelOuter := bvNone;
-  oSeparador := TSplitter.Create(Self);
-  oSeparador.Parent := Self;
-  oSeparador.Left := oDiseno.Width;
-  oSeparador.Align := alLeft;
-  oSeparador.MinSize := 275;
-
-  oVisores := TPanel.Create(Self);
-  oVisores.Parent := Self;
-  oVisores.Align := alClient;
-  oVisores.BevelOuter := bvNone;
-  oPanelOriginal := TPanel.Create(oVisores);
-  oPanelOriginal.Parent := oVisores;
-  oPanelOriginal.Align := alTop;
-  oPanelOriginal.Height := 280;
-  oPanelOriginal.BevelOuter := bvNone;
-  oLibroOriginal := AgregarVisor(oPanelOriginal, 'Original');
-  FOriginal.Position := 0;
-  oLibroOriginal.LoadFromStream(FOriginal);
-
-  oSeparador := TSplitter.Create(oVisores);
-  oSeparador.Parent := oVisores;
-  oSeparador.Top := oPanelOriginal.Height;
-  oSeparador.Align := alTop;
-  oSeparador.MinSize := 120;
-  oPanelPrevia := TPanel.Create(oVisores);
-  oPanelPrevia.Parent := oVisores;
-  oPanelPrevia.Align := alClient;
-  oPanelPrevia.BevelOuter := bvNone;
-  FVistaPrevia := AgregarVisor(oPanelPrevia, 'Vista previa');
-  CopiarLibro(AActual, FVistaPrevia);
+  if (Trim(FConfig.AlGenerar) = '') and (Trim(FConfig.Macro) = '') then
+  begin
+    if not FConfig.Activa then
+    begin
+      FConfig.ConservarOriginal := True;
+      FConfig.AlGenerar := ScriptBaseExcel(AActual, FFuentes);
+    end
+    else
+      FConfig.AlGenerar := ScriptBaseExcel(AActual);
+  end;
 
   FPestanasDiseno := TcxPageControl.Create(Self);
-  FPestanasDiseno.Parent := oDiseno;
+  FPestanasDiseno.Parent := Self;
   FPestanasDiseno.Align := alClient;
+  FPestanaGenerar := AgregarPestana(FPestanasDiseno, 'Código');
   oCampos := AgregarPestana(FPestanasDiseno, 'Campos');
-  oHoja := AgregarPestana(FPestanasDiseno, 'Plantilla');
-  FPestanaGenerar := AgregarPestana(FPestanasDiseno, 'Al generar');
-  FPestanaMacro := AgregarPestana(FPestanasDiseno, 'Macro manual');
   oReferencia := AgregarPestana(FPestanasDiseno, 'Referencia Pascal');
-  FPestanasDiseno.ActivePage := oCampos;
-
   PrepararCampos(oCampos);
 
-  AgregarNota(oHoja,
-    'Crea o edita una plantilla con DevExpress, o importa un archivo .xlsx. ' +
-    'Deja libre la zona de datos de cada hoja indicada en Campos.');
-  oBarra := TPanel.Create(Self);
-  oBarra.Parent := oHoja;
-  oBarra.Align := alTop;
-  oBarra.BevelOuter := bvNone;
-  oBarra.Height := 44;
-  AgregarBoton(oBarra, 'Importar plantilla…', 8, 165).OnClick :=
-    ImportarPlantilla;
-  AgregarBoton(oBarra, 'Editar plantilla…', 182, 165).OnClick :=
-    DisenarPlantilla;
-  AgregarBoton(oBarra, 'Quitar plantilla', 355, 165).OnClick :=
-    QuitarPlantilla;
-  FPlantilla := TcxLabel.Create(Self);
-  FPlantilla.Parent := oHoja;
-  FPlantilla.Align := alTop;
-  FConservarOriginal := TcxCheckBox.Create(Self);
-  FConservarOriginal.Parent := oHoja;
-  FConservarOriginal.Align := alTop;
-  FConservarOriginal.Caption := TextoConsultoria(
-    'Conservar el libro estándar al añadir campos sin plantilla');
-  FConservarOriginal.Checked := AConfig.ConservarOriginal;
-  MostrarPlantilla;
-
-  AgregarNota(FPestanaGenerar,
-    'Pascal Script. Se ejecuta al cargar el informe. ' +
-    'Puede dejarse vacío. Los índices de fila y columna empiezan en 1.');
-  FAlGenerar := AgregarEditor(FPestanaGenerar, AConfig.AlGenerar);
+  FAlGenerar := AgregarEditor(Self, FPestanaGenerar, FConfig.AlGenerar);
+  oBanda := FAlGenerar.Gutter.Bands.Add as TSynGutterBand;
+  oBanda.Kind := gbkCustom;
+  oBanda.Width := 26;
+  oBanda.Visible := True;
+  oBanda.Index := FAlGenerar.Gutter.Band[gbkLineNumbers].Index;
+  oBanda.OnPaintLines := PintarMargenDepuracion;
   FAlGenerar.OnSpecialLineColors := ColorearError;
-  AgregarNota(FPestanaMacro,
-    'Pascal Script. Se ejecuta desde el botón Ejecutar macro del visor. ' +
-    'Ejemplo: begin Excel.Escribir(1, 1, ''Resumen''); end.');
-  FMacro := AgregarEditor(FPestanaMacro, AConfig.Macro);
-  FMacro.OnSpecialLineColors := ColorearError;
-  AgregarNota(oReferencia,
-    'Excel.UsarHoja(nombre) · Excel.NuevaHoja(nombre) · Excel.UltimaFila' +
-    sLineBreak +
-    'Excel.Leer(fila, columna) · Excel.Escribir(fila, columna, valor)');
-  AgregarNota(oReferencia,
-    'Excel.Formula(fila, columna, texto) · ' +
-    'Excel.Formato(fila, columna, código)' + sLineBreak +
-    'Excel.Combinar(fila, columna, filas, columnas) · ' +
-    'Excel.Ancho(columna, píxeles)');
-  AgregarNota(oReferencia,
-    'Excel.Negrita(fila, columna, True) · Excel.Fondo(fila, columna, color)' +
-    sLineBreak + 'Las filas y columnas se numeran desde 1.');
-  AgregarNota(oReferencia,
-    'Excel.TamanoFuente(fila, columna, puntos) · Excel.UltimaColumna' +
-    sLineBreak + 'Excel.Alinear(fila, columna, ''centro'') · ' +
-    'Excel.InsertarImagen(fila, columna, ruta, ancho, alto)');
+  FAlGenerar.OnGutterClick := PulsarMargen;
+  FAlGenerar.OnChange := EditarCodigo;
+  oPropuesta := TSynCompletionProposal.Create(FAlGenerar);
+  oPropuesta.Options := [scoLimitToMatchedText, scoUseInsertList,
+    scoUseBuiltInTimer, scoCompleteWithTab, scoCompleteWithEnter];
+  oPropuesta.TimerInterval := 200;
+  oPropuesta.Width := ScaleValue(480);
+  oPropuesta.OnExecute := CompletarExcel;
+  CargarMiembrosExcel(oPropuesta.ItemList, oPropuesta.InsertList);
+  oPropuesta.Editor := FAlGenerar;
+
+  PrepararReferencia(oReferencia);
+  FPestanasDiseno.ActivePage := FPestanaGenerar;
+  ActiveControl := FAlGenerar;
 end;
 
 destructor TfrmPersonalizarExcel.Destroy;
 begin
-  FCatalogo.Free;
+  FPuntos.Free;
+  FReferenciasCampos.Free;
   inherited;
 end;
 
-procedure TfrmPersonalizarExcel.PrepararCampos(APestana: TcxTabSheet);
+procedure TfrmPersonalizarExcel.CompletarExcel(ATipo: SynCompletionType;
+  Sender: TObject; var ATexto: string; var AX, AY: Integer;
+  var AMostrar: Boolean);
 var
-  oBarra: TPanel;
-  oBoton: TcxButton;
-  oFuente: TFuenteExcelPersonalizado;
-  oColumna: TColumnaInformeTabular;
-  oCampo: TCampoDisenoExcel;
-  sClave: string;
-  i, iSeleccionados: Integer;
+  iPunto, iInicio, iTipo, iInicioToken: Integer;
+  sLinea, sToken: string;
+  oAtributo: TSynHighlighterAttributes;
 begin
-  AgregarNota(APestana,
-    'Marca los campos que quieres volcar a las hojas de datos. ' +
-    'Los encabezados se escriben en la primera fila.');
+  iPunto := FAlGenerar.CaretX - Length(ATexto) - 1;
+  iInicio := iPunto - Length(ObjetoExcelPascal);
+  sLinea := FAlGenerar.LineText;
+  AMostrar := not FAlGenerar.ReadOnly and (iInicio > 0) and
+    (iPunto <= Length(sLinea)) and (sLinea[iPunto] = '.') and
+    FAlGenerar.GetHighlighterAttriAtRowColEx(
+      BufferCoord(iInicio, FAlGenerar.CaretY), sToken, iTipo, iInicioToken,
+      oAtributo) and
+    (oAtributo = TSynPasSyn(FAlGenerar.Highlighter).IdentifierAttri) and
+    SameText(sToken, ObjetoExcelPascal);
+end;
+
+procedure TfrmPersonalizarExcel.PrepararReferencia(APestana: TcxTabSheet);
+const
+  MargenTexto = 8;
+  Ejemplos: array[0..24] of record
+    Codigo: string;
+    Descripcion: string;
+  end = (
+    (Codigo: 'begin' + sLineBreak +
+       '  Excel.NuevaHoja(''Prueba'');' + sLineBreak +
+       '  Excel.EscribirEn(''B2'', 2);' + sLineBreak +
+       '  Excel.EscribirEn(''C2'', 15);' + sLineBreak +
+       '  Excel.FormulaEn(''D2'', ''=B2*C2'');' + sLineBreak +
+       'end.';
+     Descripcion: 'Selecciona todo en Código antes de insertar este ejemplo. ' +
+       'Al pulsar Previsualizar, D2 de la hoja Prueba dará 30.'),
+    (Codigo: 'Excel.UsarHoja(''Datos'');';
+     Descripcion: 'Activa la hoja Datos para las instrucciones siguientes.'),
+    (Codigo: 'Excel.NuevaHoja(''Resumen'');';
+     Descripcion: 'Crea la hoja Resumen o la activa si ya existe.'),
+    (Codigo: 'Excel.UltimaFila;';
+     Descripcion: 'Devuelve el número de la última fila usada.'),
+    (Codigo: 'Excel.UltimaColumna;';
+     Descripcion: 'Devuelve el número de la última columna usada. A vale 1.'),
+    (Codigo: 'Excel.LeerEn(''B14'');';
+     Descripcion: 'Lee el valor de B14 en la hoja activa.'),
+    (Codigo: 'Excel.EscribirEn(Coordenadas(''B14''), 2);';
+     Descripcion: 'Escribe el número 2 en B14.'),
+    (Codigo: 'Excel.NumeroRegistrosOrigen(''Lineas'');';
+     Descripcion: 'Devuelve cuántos registros hay en la fuente Lineas. ' +
+       'Úsalo como límite del bucle.'),
+    (Codigo: 'Excel.CampoOrigen(''Lineas'', ''CANTIDAD_FACLIN'', 1);';
+     Descripcion: 'Devuelve la cantidad del primer registro de la fuente Lineas.'),
+    (Codigo: 'Excel.TextoCampoOrigen(''Factura'', ''NUMERO_FAC'', 1);';
+     Descripcion: 'Lee el número de factura como texto y conserva los ceros iniciales.'),
+    (Codigo: 'Excel.FormulaEn(''E14'', ''=B14*C14'');';
+     Descripcion: 'Pone en E14 una fórmula que multiplica B14 por C14.'),
+    (Codigo: 'Excel.FormatoEn(''E14'', ''#,##0.00" €"'');';
+     Descripcion: 'Muestra E14 en euros con dos decimales y conserva su valor.'),
+    (Codigo: 'Excel.NegritaEn(''A2'', True);';
+     Descripcion: 'Aplica negrita a A2. Usa False para quitarla.'),
+    (Codigo: 'Excel.TamanoFuenteEn(''A2'', 18);';
+     Descripcion: 'Fija el tamaño de letra de A2 en 18 puntos.'),
+    (Codigo: 'Excel.ColorTextoEn(''E14'', clRed);';
+     Descripcion: 'Pone en rojo el texto de E14. También admite $000000FF.'),
+    (Codigo: 'Excel.FondoEn(''A2'', clBlue);';
+     Descripcion: 'Pone el fondo de A2 en azul. También admite $00FF0000.'),
+    (Codigo: 'Excel.AlinearEn(''E14'', ''derecha'');';
+     Descripcion: 'Alinea E14 a la derecha y centra el contenido en vertical.'),
+    (Codigo: 'Excel.AlinearHorizontalEn(''A2'', ''centro'');';
+     Descripcion: 'Centra A2 en horizontal y conserva su alineación vertical.'),
+    (Codigo: 'Excel.AjustarTextoEn(''A14'', True);';
+     Descripcion: 'Permite que el texto de A14 ocupe varias líneas dentro de la celda.'),
+    (Codigo: 'Excel.BordeInferiorEn(''A12'', 6);';
+     Descripcion: 'Aplica un borde inferior fino a A12. El 6 indica el estilo.'),
+    (Codigo: 'Excel.CombinarEn(''A6'', 1, 3);';
+     Descripcion: 'Combina una fila y tres columnas desde A6, es decir, A6:C6.'),
+    (Codigo: 'Excel.AnchoColumna(''A'', 280);';
+     Descripcion: 'Fija el ancho de la columna A en 280 píxeles.'),
+    (Codigo: 'Excel.ColumnaVisibleEn(''F'', False);';
+     Descripcion: 'Oculta la columna F. Usa True para mostrarla.'),
+    (Codigo: 'Excel.Alto(2, 30);';
+     Descripcion: 'Fija la altura de la fila 2 en 30 píxeles.'),
+    (Codigo: 'Excel.InsertarImagenEn(''A2'', ''imagen.png'', 120, 80);';
+     Descripcion: 'Inserta una imagen desde un archivo, anclada en A2.'));
+var
+  oLista: TScrollBox;
+  oFila: TPanel;
+  oBoton: TcxButton;
+  oCodigo, oDescripcion: TcxLabel;
+  oLienzo: TControlCanvas;
+  oLineas: TStringList;
+  i, iAltoCodigo, iAltoDescripcion, iTop: Integer;
+begin
+  oLista := TScrollBox.Create(Self);
+  oLista.Parent := APestana;
+  oLista.Align := alClient;
+  oLista.BorderStyle := bsNone;
+  oLienzo := TControlCanvas.Create;
+  oLineas := TStringList.Create;
+  oLista.DisableAlign;
+  try
+    oLienzo.Control := oLista;
+    iTop := 0;
+    for i := Low(Ejemplos) to High(Ejemplos) do
+    begin
+      oFila := TPanel.Create(oLista);
+      oFila.Parent := oLista;
+      oFila.Top := iTop;
+      oFila.Align := alTop;
+      oFila.BevelOuter := bvNone;
+      oBoton := AgregarBoton(oFila, 'Insertar', 8, 92);
+      oBoton.Top := 13;
+      oBoton.Height := 28;
+      oBoton.Hint := Ejemplos[i].Codigo;
+      oBoton.OnClick := InsertarReferencia;
+      oCodigo := TcxLabel.Create(oFila);
+      oCodigo.Parent := oFila;
+      oCodigo.AutoSize := False;
+      oCodigo.Properties.WordWrap := True;
+      oCodigo.Style.Font.Name := 'Consolas';
+      oCodigo.Style.Font.Size := 11;
+      oCodigo.Caption := Ejemplos[i].Codigo;
+      oLienzo.Font.Assign(oCodigo.Style.Font);
+      oLineas.Text := oCodigo.Caption;
+      iAltoCodigo := oLineas.Count * (oLienzo.TextHeight('Ag') + 2) +
+        MargenTexto;
+      oCodigo.SetBounds(116, 5, Max(1, oFila.ClientWidth - 128), iAltoCodigo);
+      oCodigo.Anchors := [akLeft, akTop, akRight];
+      oDescripcion := TcxLabel.Create(oFila);
+      oDescripcion.Parent := oFila;
+      oDescripcion.AutoSize := False;
+      oDescripcion.Properties.WordWrap := True;
+      oDescripcion.Caption := TextoConsultoria(Ejemplos[i].Descripcion);
+      oLienzo.Font.Assign(oDescripcion.Style.Font);
+      iAltoDescripcion := 2 * oLienzo.TextHeight('Ag') + MargenTexto;
+      oDescripcion.SetBounds(116, oCodigo.Top + oCodigo.Height,
+        Max(1, oFila.ClientWidth - 128), iAltoDescripcion);
+      oDescripcion.Anchors := [akLeft, akTop, akRight];
+      oFila.Height := oDescripcion.Top + oDescripcion.Height;
+      Inc(iTop, oFila.Height);
+    end;
+  finally
+    oLista.EnableAlign;
+    oLineas.Free;
+    oLienzo.Free;
+  end;
+end;
+
+procedure TfrmPersonalizarExcel.InsertarReferencia(Sender: TObject);
+begin
+  InsertarEnCodigo(TcxButton(Sender).Hint);
+end;
+
+procedure TfrmPersonalizarExcel.InsertarEnCodigo(const ATexto: string);
+begin
+  if not FAlGenerar.ReadOnly then
+  begin
+    FPestanasDiseno.ActivePage := FPestanaGenerar;
+    FAlGenerar.SelText := ATexto;
+    FAlGenerar.SetFocus;
+    FAlGenerar.EnsureCursorPosVisible;
+  end;
+end;
+
+procedure TfrmPersonalizarExcel.PrepararCampos(APestana: TcxTabSheet);
+begin
+  AgregarNota(APestana, 'Doble clic para insertar el campo en Código.');
   FBusquedaCampos := TcxButtonEdit.Create(Self);
   FBusquedaCampos.Parent := APestana;
   FBusquedaCampos.Top := 57;
@@ -330,94 +465,42 @@ begin
   FBusquedaCampos.Properties.Buttons[0].Caption := '×';
   FBusquedaCampos.Properties.OnButtonClick := LimpiarBusquedaCampos;
 
-  oBarra := TPanel.Create(Self);
-  oBarra.Parent := APestana;
-  oBarra.Align := alBottom;
-  oBarra.BevelOuter := bvNone;
-  oBarra.Height := 44;
-  oBoton := AgregarBoton(oBarra, 'Subir', 8, 88);
-  oBoton.Tag := -1;
-  oBoton.OnClick := MoverCampo;
-  oBoton := AgregarBoton(oBarra, 'Bajar', 104, 88);
-  oBoton.Tag := 1;
-  oBoton.OnClick := MoverCampo;
-  FCampos := TcxCheckListBox.Create(Self);
-  FCampos.EditValueFormat := cvfStatesString;
+  FCampos := TcxListBox.Create(Self);
   FCampos.Parent := APestana;
   FCampos.Align := alClient;
-  FCatalogo := TList<TCampoDisenoExcel>.Create;
-  for oFuente in FFuentes do
-    for oColumna in oFuente.Columnas do
-    begin
-      oCampo.Clave := ClaveCampoExcel(oFuente.Hoja, oColumna.Campo);
-      oCampo.Nombre := oColumna.Campo;
-      oCampo.Rotulo := oFuente.Hoja + ' · ' + oColumna.Titulo +
-        ' (' + oColumna.Campo + ')';
-      oCampo.Marcado := MatchText(oCampo.Clave, FConfig.Campos);
-      FCatalogo.Add(oCampo);
-    end;
-  iSeleccionados := 0;
-  for sClave in FConfig.Campos do
-    for i := iSeleccionados to FCatalogo.Count - 1 do
-      if SameText(sClave, FCatalogo[i].Clave) then
-      begin
-        FCatalogo.Move(i, iSeleccionados);
-        Inc(iSeleccionados);
-        Break;
-      end;
+  FCampos.OnDblClick := InsertarCampo;
+  FReferenciasCampos := TStringList.Create;
   MostrarCampos;
   FBusquedaCampos.Properties.OnChange := FiltrarCampos;
 end;
 
-procedure TfrmPersonalizarExcel.ActualizarMarcasCampos;
+procedure TfrmPersonalizarExcel.MostrarCampos;
 var
-  oElemento: TcxCheckListBoxItem;
-  oCampo: TCampoDisenoExcel;
-  i: Integer;
-begin
-  for i := 0 to FCampos.Items.Count - 1 do
-  begin
-    oElemento := FCampos.Items[i];
-    oCampo := FCatalogo[oElemento.Tag];
-    oCampo.Marcado := oElemento.Checked;
-    FCatalogo[oElemento.Tag] := oCampo;
-  end;
-end;
-
-procedure TfrmPersonalizarExcel.MostrarCampos(ASeleccion: Integer);
-var
-  oCampo: TCampoDisenoExcel;
-  oElemento: TcxCheckListBoxItem;
+  oFuente: TFuenteExcelPersonalizado;
+  oColumna: TColumnaInformeTabular;
   sBusqueda: string;
-  i, iItem: Integer;
 begin
   sBusqueda := Trim(FBusquedaCampos.Text);
-  iItem := -1;
   FCampos.Items.BeginUpdate;
   try
     FCampos.Items.Clear;
-    for i := 0 to FCatalogo.Count - 1 do
-    begin
-      oCampo := FCatalogo[i];
-      if (sBusqueda = '') or ContainsText(oCampo.Nombre, sBusqueda) then
-      begin
-        oElemento := FCampos.Items.Add;
-        oElemento.Text := oCampo.Rotulo;
-        oElemento.Checked := oCampo.Marcado;
-        oElemento.Tag := i;
-        if i = ASeleccion then
-          iItem := oElemento.Index;
-      end;
-    end;
+    FReferenciasCampos.Clear;
+    for oFuente in FFuentes do
+      for oColumna in oFuente.Columnas do
+        if (sBusqueda = '') or ContainsText(oColumna.Campo, sBusqueda) then
+        begin
+          FCampos.Items.Add(oFuente.Hoja + ' · ' + oColumna.Titulo +
+            ' (' + oColumna.Campo + ')');
+          FReferenciasCampos.Add('Excel.CampoOrigen(' + QuotedStr(oFuente.Hoja) +
+            ', ' + QuotedStr(oColumna.Campo) + ', 1)');
+        end;
   finally
     FCampos.Items.EndUpdate;
   end;
-  FCampos.ItemIndex := iItem;
 end;
 
 procedure TfrmPersonalizarExcel.FiltrarCampos(Sender: TObject);
 begin
-  ActualizarMarcasCampos;
   MostrarCampos;
 end;
 
@@ -428,114 +511,19 @@ begin
   FBusquedaCampos.SetFocus;
 end;
 
-procedure TfrmPersonalizarExcel.MoverCampo(Sender: TObject);
+procedure TfrmPersonalizarExcel.InsertarCampo(Sender: TObject);
 var
-  iOrigen, iDestino: Integer;
+  iCampo: Integer;
 begin
-  iOrigen := FCampos.ItemIndex;
-  iDestino := iOrigen + TcxButton(Sender).Tag;
-  if (iOrigen >= 0) and (iDestino >= 0) and
-     (iDestino < FCampos.Items.Count) then
-  begin
-    ActualizarMarcasCampos;
-    iOrigen := FCampos.Items[iOrigen].Tag;
-    iDestino := FCampos.Items[iDestino].Tag;
-    FCatalogo.Exchange(iOrigen, iDestino);
-    MostrarCampos(iDestino);
-  end;
-end;
-
-procedure TfrmPersonalizarExcel.MostrarPlantilla;
-begin
-  if FConfig.NombrePlantilla = '' then
-    FPlantilla.Caption := TextoConsultoria('Libro estándar del informe')
-  else
-    FPlantilla.Caption := FConfig.NombrePlantilla;
-end;
-
-procedure TfrmPersonalizarExcel.ImportarPlantilla(Sender: TObject);
-var
-  oDialogo: TdxOpenFileDialog;
-begin
-  oDialogo := TdxOpenFileDialog.Create(Self);
-  try
-    oDialogo.ForceFileSystem := True;
-    oDialogo.Filter := 'Excel (*.xlsx)|*.xlsx';
-    oDialogo.Options := oDialogo.Options + [ofFileMustExist];
-    if oDialogo.Execute(Handle) then
-    begin
-      FConfig.Plantilla := TFile.ReadAllBytes(oDialogo.FileName);
-      FConfig.NombrePlantilla := ExtractFileName(oDialogo.FileName);
-      MostrarPlantilla;
-    end;
-  finally
-    oDialogo.Free;
-  end;
-end;
-
-procedure TfrmPersonalizarExcel.DisenarPlantilla(Sender: TObject);
-var
-  oVisor: TfrmMtoPreviewExcel;
-  oFlujo: TBytesStream;
-begin
-  oVisor := TfrmMtoPreviewExcel.Create(Self);
-  try
-    oVisor.PopupParent := Self;
-    oVisor.Caption := TextoConsultoria('Plantilla Excel');
-    oVisor.btnGuardar.OnClick := nil;
-    oVisor.btnGuardar.ModalResult := mrOk;
-    oVisor.btnGuardar.Caption := TextoConsultoria('Usar esta plantilla');
-    if Length(FConfig.Plantilla) = 0 then
-    begin
-      oVisor.dxSpreadSheet1.ClearAll;
-      oVisor.dxSpreadSheet1.AddSheet('Resumen', TdxSpreadSheetTableView);
-    end
-    else
-    begin
-      oFlujo := TBytesStream.Create(FConfig.Plantilla);
-      try
-        oVisor.dxSpreadSheet1.LoadFromStream(oFlujo);
-      finally
-        oFlujo.Free;
-      end;
-    end;
-    if oVisor.ShowModal = mrOk then
-    begin
-      oFlujo := TBytesStream.Create;
-      try
-        oVisor.dxSpreadSheet1.SaveToStream(oFlujo);
-        FConfig.Plantilla := Copy(oFlujo.Bytes, 0, oFlujo.Size);
-        if FConfig.NombrePlantilla = '' then
-          FConfig.NombrePlantilla := TextoConsultoria('Diseño propio');
-        MostrarPlantilla;
-      finally
-        oFlujo.Free;
-      end;
-    end;
-  finally
-    oVisor.Free;
-  end;
-end;
-
-procedure TfrmPersonalizarExcel.QuitarPlantilla(Sender: TObject);
-begin
-  FConfig.Plantilla := nil;
-  FConfig.NombrePlantilla := '';
-  MostrarPlantilla;
+  iCampo := FCampos.InnerListBox.ItemAtPos(
+    FCampos.InnerListBox.ScreenToClient(Mouse.CursorPos), True);
+  if (iCampo >= 0) and (iCampo < FReferenciasCampos.Count) then
+    InsertarEnCodigo(FReferenciasCampos[iCampo]);
 end;
 
 procedure TfrmPersonalizarExcel.RecogerConfiguracion;
-var
-  oCampo: TCampoDisenoExcel;
 begin
-  ActualizarMarcasCampos;
-  FConfig.Campos := nil;
-  for oCampo in FCatalogo do
-    if oCampo.Marcado then
-      FConfig.Campos := FConfig.Campos + [oCampo.Clave];
-  FConfig.ConservarOriginal := FConservarOriginal.Checked;
   FConfig.AlGenerar := FAlGenerar.Lines.Text;
-  FConfig.Macro := FMacro.Lines.Text;
 end;
 
 procedure TfrmPersonalizarExcel.AplicarClick(Sender: TObject);
@@ -551,42 +539,279 @@ begin
   end;
 end;
 
-procedure TfrmPersonalizarExcel.ProbarClick(Sender: TObject);
+procedure TfrmPersonalizarExcel.MostrarLibro(const ATitulo: string;
+  ACargar: TProc<TdxSpreadSheet>);
 var
-  oModo: TModoExcelPersonalizado;
+  oVentana: TForm;
+  oBarra: TPanel;
+  oBoton: TcxButton;
+  oLibro: TdxSpreadSheet;
+begin
+  oVentana := TForm.CreateNew(Self);
+  try
+    oVentana.Caption := TextoConsultoria(ATitulo);
+    oVentana.PopupMode := pmExplicit;
+    oVentana.PopupParent := Self;
+    oVentana.Position := poOwnerFormCenter;
+    oVentana.WindowState := wsMaximized;
+    oBarra := TPanel.Create(oVentana);
+    oBarra.Parent := oVentana;
+    oBarra.Align := alTop;
+    oBarra.Height := 44;
+    oBarra.BevelOuter := bvNone;
+    oBoton := AgregarBoton(oBarra, 'Cerrar', 8, 100);
+    oBoton.ModalResult := mrCancel;
+    oBoton.Cancel := True;
+    oLibro := AgregarVisor(oVentana);
+    ACargar(oLibro);
+    oVentana.ShowModal;
+  finally
+    oVentana.Free;
+  end;
+end;
+
+procedure TfrmPersonalizarExcel.OriginalClick(Sender: TObject);
+begin
+  MostrarLibro('Original',
+    procedure(ALibro: TdxSpreadSheet)
+    begin
+      FOriginal.Position := 0;
+      ALibro.LoadFromStream(FOriginal);
+    end);
+end;
+
+procedure TfrmPersonalizarExcel.ProbarClick(Sender: TObject);
+begin
+  GenerarVistaPrevia(False);
+end;
+
+procedure TfrmPersonalizarExcel.DepurarClick(Sender: TObject);
+begin
+  if Trim(FAlGenerar.Text) <> '' then
+    GenerarVistaPrevia(True);
+end;
+
+procedure TfrmPersonalizarExcel.GenerarVistaPrevia(ADepurar: Boolean);
+var
+  Configurar: TProc<TatPascalScripter, TdxSpreadSheet>;
+  Revisar: TNotifyEvent;
 begin
   LimpiarError;
   RecogerConfiguracion;
-  oModo := mepProbar;
-  if FPestanasDiseno.ActivePage = FPestanaMacro then
-    oModo := mepProbarMacro;
+  FDetenido := False;
+  Configurar := nil;
+  Revisar := nil;
+  if ADepurar then
+  begin
+    Configurar := ConfigurarDepuracion;
+    Revisar := RevisarPunto;
+    FPestanasDiseno.ActivePage := FPestanaGenerar;
+    FAlGenerar.SetFocus;
+  end;
   try
-    GenerarExcelPersonalizado(FVistaPrevia, FOriginal, FFuentes,
-      FConfig, nil, oModo);
-    FEstado.Caption := TextoConsultoria(
-      'Vista previa actualizada. Los cambios siguen sin guardar.');
+    MostrarLibro('Vista previa',
+      procedure(ALibro: TdxSpreadSheet)
+      begin
+        try
+          GenerarExcelPersonalizado(ALibro, FOriginal, FFuentes, FConfig,
+            procedure
+            begin
+              if FDetenido then
+                Abort;
+            end, mepProbar, Configurar, Revisar);
+        finally
+          FMotorDepuracion := nil;
+          FLibroDepuracion := nil;
+          FPrevisualizarDepuracion.Enabled := False;
+          FLineaEjecucion := 0;
+          FAlGenerar.ReadOnly := False;
+          FAlGenerar.Invalidate;
+          FBarraDepuracion.Visible := False;
+          FBarraPrincipal.Enabled := True;
+        end;
+        FEstado.Caption := TextoConsultoria(
+          'Vista previa actualizada. Los cambios siguen sin guardar.');
+      end);
   except
     on E: Exception do
-      MostrarError(E);
+      if FDetenido then
+        FEstado.Caption := TextoConsultoria('Depuración detenida.')
+      else
+        MostrarError(E);
   end;
+end;
+
+procedure TfrmPersonalizarExcel.PrevisualizarDepuracionClick(Sender: TObject);
+begin
+  if Assigned(FLibroDepuracion) and Assigned(FMotorDepuracion) and
+    FMotorDepuracion.Paused then
+    try
+      MostrarLibro('Vista previa',
+        procedure(ALibro: TdxSpreadSheet)
+        begin
+          CopiarLibro(FLibroDepuracion, ALibro);
+        end);
+    except
+      on E: Exception do
+        MostrarError(E);
+    end;
+end;
+
+procedure TfrmPersonalizarExcel.ConfigurarDepuracion(AMotor: TatPascalScripter;
+  ALibro: TdxSpreadSheet);
+begin
+  FUltimaLinea := 0;
+  FMotorDepuracion := AMotor;
+  FLibroDepuracion := ALibro;
+  FMotorDepuracion.OnDebugHook := AtenderPausa;
+  FMotorDepuracion.OnSingleDebugHook := MostrarPausa;
+  FBarraPrincipal.Enabled := False;
+  FBarraDepuracion.Visible := True;
+  FAlGenerar.ReadOnly := True;
+  FMotorDepuracion.Paused := True;
+end;
+
+procedure TfrmPersonalizarExcel.AtenderPausa(Sender: TObject);
+begin
+  if not Application.Terminated then
+    Application.HandleMessage;
+  if FDetenido or Application.Terminated then
+  begin
+    FDetenido := True;
+    Abort;
+  end;
+end;
+
+procedure TfrmPersonalizarExcel.RevisarPunto(Sender: TObject);
+var
+  iLinea: Integer;
+begin
+  iLinea := FMotorDepuracion.DebugExecutionLine;
+  if iLinea <> FUltimaLinea then
+  begin
+    FUltimaLinea := iLinea;
+    // Pausar antes de la instrucción y conservar el código compilado intacto.
+    if FPuntos.IndexOf(iLinea) >= 0 then
+    begin
+      FMotorDepuracion.Paused := True;
+      while FMotorDepuracion.Paused do
+        AtenderPausa(Sender);
+    end;
+  end;
+end;
+
+procedure TfrmPersonalizarExcel.MostrarPausa(Sender: TObject);
+begin
+  FPrevisualizarDepuracion.Enabled := FMotorDepuracion.Paused;
+  FLineaEjecucion := 0;
+  if FMotorDepuracion.Paused then
+  begin
+    FLineaEjecucion := FMotorDepuracion.DebugExecutionLine;
+    FUltimaLinea := FLineaEjecucion;
+    if (FLineaEjecucion >= 1) and
+      (FLineaEjecucion <= FAlGenerar.Lines.Count) then
+    begin
+      FPestanasDiseno.ActivePage := FPestanaGenerar;
+      FAlGenerar.CaretXY := BufferCoord(1, FLineaEjecucion);
+      FAlGenerar.EnsureCursorPosVisible;
+      FEstado.Caption := Format(TextoConsultoria('Depuración en la línea %d'),
+        [FLineaEjecucion]);
+    end;
+  end;
+  FAlGenerar.Invalidate;
+end;
+
+procedure TfrmPersonalizarExcel.AccionDepuracion(Sender: TObject);
+begin
+  DepurarTecla(TcxButton(Sender).Tag);
+end;
+
+procedure TfrmPersonalizarExcel.DepurarTecla(ATecla: Word);
+begin
+  if Assigned(FMotorDepuracion) then
+    case ATecla of
+      VK_F7: FMotorDepuracion.DebugTraceIntoLine;
+      VK_F8: FMotorDepuracion.DebugStepOverLine;
+      VK_F9: FMotorDepuracion.Paused := False;
+      VK_ESCAPE: FDetenido := True;
+    end;
+end;
+
+procedure TfrmPersonalizarExcel.AlternarPunto(ALinea: Integer);
+begin
+  if (ALinea >= 1) and (ALinea <= FAlGenerar.Lines.Count) then
+  begin
+    if Assigned(FMotorDepuracion) and
+      (FMotorDepuracion.InstructionByLine(ALinea) = nil) then
+      FEstado.Caption := TextoConsultoria('La línea no es ejecutable.')
+    else
+    begin
+      if FPuntos.IndexOf(ALinea) < 0 then
+        FPuntos.Add(ALinea)
+      else
+        FPuntos.Remove(ALinea);
+      FAlGenerar.Invalidate;
+    end;
+  end;
+end;
+
+procedure TfrmPersonalizarExcel.PulsarMargen(Sender: TObject;
+  ABoton: TMouseButton; AX, AY, ALinea: Integer; AMarca: TSynEditMark);
+begin
+  if ABoton = mbLeft then
+    AlternarPunto(ALinea);
+end;
+
+procedure TfrmPersonalizarExcel.EditarCodigo(Sender: TObject);
+begin
+  if FPuntos.Count > 0 then
+  begin
+    FPuntos.Clear;
+    FAlGenerar.Invalidate;
+  end;
+  if FLineaError > 0 then
+    LimpiarError;
+end;
+
+procedure TfrmPersonalizarExcel.ConsultarCierre(Sender: TObject;
+  var APuedeCerrar: Boolean);
+begin
+  APuedeCerrar := not Assigned(FMotorDepuracion);
+  if not APuedeCerrar then
+    DepurarTecla(VK_ESCAPE);
 end;
 
 procedure TfrmPersonalizarExcel.TeclaDiseno(Sender: TObject; var ATecla: Word;
   AModificadores: TShiftState);
 begin
-  if (ATecla = VK_F9) and (AModificadores = []) then
-  begin
-    ATecla := 0;
-    ProbarClick(Sender);
-  end;
+  if AModificadores = [] then
+    if (ATecla = VK_F5) and (FPestanasDiseno.ActivePage = FPestanaGenerar) then
+    begin
+      ATecla := 0;
+      AlternarPunto(FAlGenerar.CaretY);
+    end
+    else if Assigned(FMotorDepuracion) and
+      (ATecla in [VK_F7, VK_F8, VK_F9, VK_ESCAPE]) then
+    begin
+      DepurarTecla(ATecla);
+      ATecla := 0;
+    end
+    else if ATecla = VK_F9 then
+    begin
+      ATecla := 0;
+      ProbarClick(Sender);
+    end
+    else if ATecla in [VK_F7, VK_F8] then
+    begin
+      ATecla := 0;
+      DepurarClick(Sender);
+    end;
 end;
 
 procedure TfrmPersonalizarExcel.LimpiarError;
 begin
   FLineaError := 0;
-  if Assigned(FEditorError) then
-    FEditorError.Invalidate;
-  FEditorError := nil;
+  FAlGenerar.Invalidate;
   FEstado.Hint := '';
   FEstado.Caption := '';
   FEstado.Style.TextColor := clWindowText;
@@ -595,7 +820,6 @@ end;
 procedure TfrmPersonalizarExcel.MostrarError(AError: Exception);
 var
   oError: EErrorPascalExcel;
-  oPestana: TcxTabSheet;
   iColumna: Integer;
 begin
   FEstado.Style.TextColor := clMaroon;
@@ -603,42 +827,97 @@ begin
   if AError is EErrorPascalExcel then
   begin
     oError := EErrorPascalExcel(AError);
-    if oError.Tipo = tseMacro then
+    if oError.Tipo = tseAlGenerar then
     begin
-      FEditorError := FMacro;
-      oPestana := FPestanaMacro;
-    end
-    else
-    begin
-      FEditorError := FAlGenerar;
-      oPestana := FPestanaGenerar;
+      FPestanasDiseno.ActivePage := FPestanaGenerar;
+      if (oError.Linea > 0) and (FAlGenerar.Lines.Count > 0) then
+      begin
+        FLineaError := Min(oError.Linea, FAlGenerar.Lines.Count);
+        iColumna := EnsureRange(oError.Columna, 1,
+          Length(FAlGenerar.Lines[FLineaError - 1]) + 1);
+        FAlGenerar.CaretXY := BufferCoord(iColumna, FLineaError);
+        FAlGenerar.EnsureCursorPosVisible;
+        FAlGenerar.Invalidate;
+        FEstado.Caption := Format(TextoConsultoria('%s, línea %d: %s'),
+          [FPestanaGenerar.Caption, oError.Linea, AError.Message]);
+      end;
+      if FAlGenerar.CanFocus then
+        FAlGenerar.SetFocus;
     end;
-    FPestanasDiseno.ActivePage := oPestana;
-    if (oError.Linea > 0) and (FEditorError.Lines.Count > 0) then
-    begin
-      FLineaError := Min(oError.Linea, FEditorError.Lines.Count);
-      iColumna := EnsureRange(oError.Columna, 1,
-        Length(FEditorError.Lines[FLineaError - 1]) + 1);
-      FEditorError.CaretXY := BufferCoord(iColumna, FLineaError);
-      FEditorError.EnsureCursorPosVisible;
-      FEditorError.Invalidate;
-      FEstado.Caption := Format(TextoConsultoria('%s, línea %d: %s'),
-        [oPestana.Caption, oError.Linea, AError.Message]);
-    end;
-    if FEditorError.CanFocus then
-      FEditorError.SetFocus;
   end;
   FEstado.Hint := FEstado.Caption;
+end;
+
+procedure TfrmPersonalizarExcel.PintarMargenDepuracion(
+  ADestino: ID2D1RenderTarget; ARect: TRect;
+  const APrimeraFila, AUltimaFila: Integer;
+  var APintarPredeterminado: Boolean);
+var
+  iLinea, iFila: Integer;
+  cCentro, cInicio, cPunta, cAltura: Single;
+  oCirculo: TD2D1Ellipse;
+  oPincel, oPincelPunto: ID2D1SolidColorBrush;
+begin
+  APintarPredeterminado := False;
+  oCirculo.Point.X := ARect.Left + ARect.Width * 0.22;
+  oCirculo.RadiusX := Min(ARect.Width * 0.15, FAlGenerar.LineHeight * 0.22);
+  oCirculo.RadiusY := oCirculo.RadiusX;
+  for iLinea in FPuntos do
+    if (iLinea > 0) and (iLinea <= FAlGenerar.Lines.Count) then
+    begin
+      iFila := FAlGenerar.LineToRow(iLinea);
+      if (iFila >= APrimeraFila) and (iFila <= AUltimaFila) then
+      begin
+        if not Assigned(oPincelPunto) then
+          oPincelPunto := TSynDWrite.SolidBrush(AsegurarContraste(clRed,
+            FAlGenerar.Gutter.Color, 4.5));
+        oCirculo.Point.Y := (iFila - FAlGenerar.TopLine + 0.5) *
+          FAlGenerar.LineHeight;
+        ADestino.FillEllipse(oCirculo, oPincelPunto);
+      end;
+    end;
+
+  if (FLineaEjecucion > 0) and (FLineaEjecucion <= FAlGenerar.Lines.Count) then
+  begin
+    iFila := FAlGenerar.LineToRow(FLineaEjecucion);
+    if (iFila >= APrimeraFila) and (iFila <= AUltimaFila) then
+    begin
+      cCentro := (iFila - FAlGenerar.TopLine + 0.5) * FAlGenerar.LineHeight;
+      cInicio := ARect.Left + ARect.Width * 0.48;
+      cPunta := ARect.Left + ARect.Width * 0.92;
+      cAltura := (cPunta - cInicio) / 2;
+      oPincel := TSynDWrite.SolidBrush(AsegurarContraste(clGreen,
+        FAlGenerar.Gutter.Color, 4.5));
+      ADestino.DrawLine(D2D1PointF(cInicio, cCentro),
+        D2D1PointF(cPunta, cCentro), oPincel, 2);
+      ADestino.DrawLine(D2D1PointF(cPunta - cAltura, cCentro - cAltura),
+        D2D1PointF(cPunta, cCentro), oPincel, 2);
+      ADestino.DrawLine(D2D1PointF(cPunta - cAltura, cCentro + cAltura),
+        D2D1PointF(cPunta, cCentro), oPincel, 2);
+    end;
+  end;
 end;
 
 procedure TfrmPersonalizarExcel.ColorearError(Sender: TObject; ALinea: Integer;
   var AEspecial: Boolean; var ATexto, AFondo: TColor);
 begin
-  if (Sender = FEditorError) and (ALinea = FLineaError) then
+  if ALinea = FLineaEjecucion then
+  begin
+    AEspecial := True;
+    ATexto := clBlack;
+    AFondo := RGB(137, 219, 167);
+  end
+  else if ALinea = FLineaError then
   begin
     AEspecial := True;
     ATexto := clBlack;
     AFondo := RGB(255, 215, 215);
+  end
+  else if FPuntos.IndexOf(ALinea) >= 0 then
+  begin
+    AEspecial := True;
+    ATexto := clWhite;
+    AFondo := clMaroon;
   end;
 end;
 

@@ -20,7 +20,7 @@ function MontarFichaTMS(Contenedor: TWinControl; Repo: TRepositorioPaginas;
   const P: TPaginaExtension; ADatos: TDataSet;
   out Ficha: TCustomForm; AMostrar: Boolean = True;
   AOrigenDepuracion: TIDEEngine = nil): TComponent;
-procedure MontarBotonesPantallaTMS(Contenedor: TWinControl;
+procedure MontarPantallaTMS(Contenedor: TWinControl;
   Repo: TRepositorioPaginas; const P: TPaginaExtension; ADatos: TDataSet;
   AOrigenDepuracion: TIDEEngine = nil);
 function AtajoAccionFicha(ASesion: TComponent; var AMensaje: TWMKey): Boolean;
@@ -79,7 +79,7 @@ type
     FVentanasBloqueadas: TTaskWindowList;
     FVentanaAnterior: HWND;
     FDepuracionVisible: Boolean;
-    FEliminarOriginal: TNotifyEvent;
+    FEliminarOriginal, FAlCambiarArchivo: TNotifyEvent;
     FContenedor: TWinControl;
     FFormulario: TCustomForm;
     FPropietario: TComponent;
@@ -111,6 +111,7 @@ type
     procedure AbrirUnidadPantalla;
     procedure AbrirFichaDisenada(Sender: TObject);
     procedure ActualizarPestanasMantenimiento;
+    procedure CambiarArchivo(Sender: TObject);
     procedure ActivarEntrada(Proyecto: TProyectoScripter; const P: TPaginaExtension);
     procedure GuardarConjunto;
     function EstadoEdicion: string;
@@ -813,13 +814,25 @@ begin
   if bCompleto <> FModoPestanasCompleto then
   begin
     FModoPestanasCompleto := bCompleto;
-    for sUnidad in TArray<string>.Create('Lista', 'Ficha') do
+    for sUnidad in TArray<string>.Create('Inicio', 'Lista', 'Ficha') do
     begin
       oArchivo := FProyecto.IDE.Files.FindByUnitName(sUnidad);
       if Assigned(oArchivo) then
         oArchivo.Visible := not bCompleto;
     end;
   end;
+end;
+
+procedure TConsultoriaTMS.CambiarArchivo(Sender: TObject);
+var
+  oArchivo: TIDEProjectFile;
+begin
+  if Assigned(FAlCambiarArchivo) then
+    FAlCambiarArchivo(Sender);
+  oArchivo := FProyecto.IDE.ActiveFile;
+  if FPagina.EsMantenimientoCompleto and Assigned(oArchivo) and
+    SameText(oArchivo.UnitName, 'Inicio') then
+    oArchivo.Visible := False;
 end;
 
 procedure TConsultoriaTMS.AbrirMotor(Editar: Boolean);
@@ -1432,6 +1445,8 @@ begin
   Editor := Sender as TIDEEditorForm;
   FVentanaEditor := Editor;
   ActualizarTitulo;
+  FAlCambiarArchivo := Editor.Engine.OnActiveFileChanged;
+  Editor.Engine.OnActiveFileChanged := CambiarArchivo;
   HabilitarSeleccionColumnasConsultoria(Editor, CamposDeRejilla);
   InstalarEditorCodigoConsultoria(Editor, (Owner as TfrmBase).ParametrosApp);
   Editor.IDEActions.acNewForm.OnExecute := NuevoFormulario;
@@ -1521,10 +1536,7 @@ begin
   if FPagina.EsMantenimientoCompleto and not FProyecto.Motor.Running then
   begin
     RecogerCodigo;
-    if FProyecto.IDE.MainUnit.Script.Breaks.Count > 0 then
-      FProyecto.IDE.RunProject
-    else
-      MostrarVistaPrevia;
+    MostrarVistaPrevia;
   end
   else
     FProyecto.IDE.RunProject;
@@ -1533,8 +1545,8 @@ end;
 procedure TConsultoriaTMS.EjecutarPaso(Sender: TObject);
 begin
   if FPagina.EsMantenimientoCompleto and not FProyecto.Motor.Running then
-    RecogerCodigo;
-  if Sender = FVentanaEditor.IDEActions.acTraceInto then
+    EjecutarProyecto(Sender)
+  else if Sender = FVentanaEditor.IDEActions.acTraceInto then
     FProyecto.IDE.DebugTraceInto
   else if Sender = FVentanaEditor.IDEActions.acStepOver then
     FProyecto.IDE.DebugStepOver
@@ -2246,7 +2258,7 @@ begin
   end;
 end;
 
-procedure MontarBotonesPantallaTMS(Contenedor: TWinControl;
+procedure MontarPantallaTMS(Contenedor: TWinControl;
   Repo: TRepositorioPaginas; const P: TPaginaExtension; ADatos: TDataSet;
   AOrigenDepuracion: TIDEEngine);
 var
