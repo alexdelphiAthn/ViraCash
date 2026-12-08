@@ -314,6 +314,7 @@ begin
   AddSuf('fza_proveedores',                     'PRV');
   AddSuf('fza_proveedores_familias',            'PF');
   AddSuf('fza_proveedores_familias_conjuntos',  'PFC');
+  AddSuf('fza_proveedores_pesajes',             'PES');
   AddSuf('fza_recibos',                         'REC');
   AddSuf('fza_remesas_compra',                  'REMC');
   AddSuf('fza_remesas_venta',                   'REMV');
