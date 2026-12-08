@@ -168,6 +168,24 @@ end.</code></pre>
 <p>Prem <strong>Depura</strong> per aturar-te al principi. Marca un punt d’interrupció al marge o amb <strong>F5</strong>. Fes servir <strong>F7</strong> per entrar, <strong>F8</strong> per avançar i <strong>F9</strong> per continuar. <strong>Atura</strong> cancel·la l’execució.</p>
 <p>Obre Camps i cerca pel nom del camp de la vista. Fes doble clic per inserir a Codi una expressió com <code>Excel.CampoOrigen('Lineas', 'CANTIDAD_FACLIN', 1)</code>. El darrer argument indica el registre de la font i comença per 1. A Factura, el registre 1 és la capçalera. A Lineas, és la primera línia de la factura.</p>
 <p><code>Excel.NumeroRegistrosOrigen('Lineas')</code> retorna el nombre de línies de la factura. El codi generat desa aquest valor, recorre els registres amb <code>while</code> i col·loca els subtotals d’IVA, la retenció i el total a pagar després de l’última línia. Els imports fiscals provenen de la vista de factura.</p>
+<h3 id="enlaces-excel">Enllaçar taules i vistes des d’Excel</h3>
+<p>A <strong>Imprimeix → Excel → Personalitza Excel</strong>, obre <strong>Codi</strong>. Escriu <code>Excel.</code> per veure les funcions o consulta <strong>Referència Pascal</strong>. L’enllaç és de només lectura i requereix el permís de disseny de Consultoria.</p>
+<ul>
+<li><code>Excel.EnlazarRegistro(Origen, CampoClave, Clave)</code>. Cerca un registre de la taula o vista per la seva clau.</li>
+<li><code>Excel.EnlazarRegistroFiltrado(Origen, CampoClave, Clave, CampoFiltro, Filtro)</code>. Cerca un registre per la seva clau i exigeix que el camp del filtre tingui el valor indicat.</li>
+<li><code>Excel.CampoEnlazado(Registro, Campo)</code>. Llegeix un camp del registre obtingut sense executar una altra consulta. Pots cridar la funció per a cada camp que necessitis.</li>
+</ul>
+<p>Si no hi ha cap coincidència, l’enllaç retorna <code>Null</code> i els camps es mostren com a cel·les buides. Si hi ha diverses coincidències, ajusta la clau o el filtre per obtenir un sol registre.</p>
+<p>Per afegir el nom i el codi del proveïdor principal de cada article d’un inventari, declara <code>Proveedor: Variant</code> a <code>EscribirArticulo(Fila, Registro)</code> i afegeix aquest bloc al cos del procediment. A <code>EscribirTitulosListado</code>, posa <strong>Proveïdor</strong> a N i <strong>Codi del proveïdor</strong> a P. Canvia les columnes si ja estan ocupades.</p>
+<pre><code>Proveedor := Excel.EnlazarRegistroFiltrado(
+  'vi_articulos_proveedores', 'CODIGO_ART_ART',
+  Excel.TextoCampoOrigen('Lineas', 'CODIGO_ART_INVLIN', Registro),
+  'ESPROVEEDORPRINCIPAL', 'S');
+
+Excel.EscribirValor(Fila, 14,
+  Excel.CampoEnlazado(Proveedor, 'RAZON_SOCIAL_PRV'));
+Excel.EscribirValor(Fila, 16,
+  Excel.CampoEnlazado(Proveedor, 'CODIGO_PRV_PRV'));</code></pre>
 <h3 id="celda-calculada">Calcular una cel·la</h3>
 <p>Selecciona tot el codi, prem Insereix al costat de l’exemple complet de Referència Pascal i prova el resultat amb Previsualitza. Crea el full Prueba, escriu 2 i 15 a B2 i C2 i mostra 30 a D2.</p>
 <h3 id="redisenar-excel">Crear una portada amb les dades d’una factura</h3>

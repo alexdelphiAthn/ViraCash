@@ -105,6 +105,7 @@ uses
   inMtoModalImpOperacionesVenta,
   inMtoCajaFormatosTicket, inLibGenerarTicketBD,
   inLibTicketsCajaIntf, UniDataTicketsCajaRepositorio,
+  inLibTraspasoTicket, UniDataTraspasoTicketRepositorio,
   UniDataCajaSubsanacionRepositorio, UniDataPaginasExtension,
   inLibPlantillasTicketTexto, UniDataImpresionRepositorio,
   UniDataMeteorologiaCaja, inLibMeteorologiaCajaHttp, inLibViraCashApi;
@@ -426,6 +427,7 @@ var
   oOrigen: IOrigenMuestraTicketCaja;
   oCaptura: ICapturaMuestraTicketCaja;
   rMuestra: TMuestraTicketCaja;
+  sSerie, sNumero: string;
 begin
   rUbicacion := FComposicion.ContextoSesion.Ubicacion;
   Result := Supports(APreview, ICapturaMuestraTicketCaja, oCaptura) and
@@ -434,6 +436,15 @@ begin
     oOrigen.ObtenerMuestra(ATipo, APaginaPromocion, rMuestra);
   if Result then
     oCaptura.CapturarMuestra(rMuestra)
+  else if ATipo in [ttSolicitud, ttReposicion] then
+  begin
+    Result := BuscarSolicitudMuestraTicket(
+      FComposicion.Conexiones.GetConexionPrincipal, rUbicacion.Empresa,
+      rUbicacion.Almacen, ATipo = ttReposicion, sSerie, sNumero);
+    if Result then
+      TTraspasoTicket.ImprimirSolicitud(APreview,
+        ACaja.Tickets.CrearRepositorioTraspasoTicket, sNumero, sSerie);
+  end
   else if BuscarOperacionMuestraTicket(
     FComposicion.Conexiones.GetConexionPrincipal, rUbicacion.Empresa,
     rUbicacion.Almacen, rUbicacion.Caja, ATipo, rOperacion, APaginaPromocion) then

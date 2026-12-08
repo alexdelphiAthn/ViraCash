@@ -97,7 +97,8 @@ implementation
 {$R *.dfm}
 
 uses
-  inMtoModalCajDef, inMtoPreviewExcel, inLibOperacionesCajaExcel;
+  inMtoModalCajDef, inMtoPreviewExcel, inLibOperacionesCajaExcel,
+  inLibPersonalizarExcel;
 
 resourcestring
   SFormatoNombreArchivoOperacionesCaja = 'Operaciones_caja_%s_%s_%s_%s';
@@ -157,6 +158,10 @@ begin
         finally
           Screen.Cursor := crDefault;
         end;
+        oPreview.HabilitarPersonalizacion(IdentificadorExcelInforme,
+          [FuenteExcelDesdeDatos('Operaciones', FResultado.DataSet),
+           FuenteExcelDesdeDatos('TotalesOperaciones',
+             FResultadoTotales.DataSet)], '', ScriptBaseOperacionesCajaExcel);
         oPreview.ShowModal;
       finally
         FreeAndNil(oPreview);

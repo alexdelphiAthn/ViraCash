@@ -419,7 +419,7 @@ begin
         STextoTelefonoReparaciones + FHoja.Tienda.Telefono,
         'Proveedor: ' + FHoja.Proveedor,
         'Fecha: ' + FormatDateTime('dd/mm/yyyy', FHoja.Fecha),
-        STextoLiquidacionReparaciones + IntToStr(FHoja.Liquidacion)], True);
+        STextoLiquidacionReparaciones + IntToStr(FHoja.Liquidacion)], True, True);
   finally
     oDatos.Free;
   end;

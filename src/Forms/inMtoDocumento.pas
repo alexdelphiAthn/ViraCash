@@ -94,7 +94,6 @@ type
       TConfiguracionDocumento;
     procedure AsignarVistaLineasDocumento(
       AVista: TcxGridDBTableView);
-    procedure ActualizarVisibilidadPropiedadesArticulo(Sender: TObject = nil);
     procedure RestaurarListaNormalCompras(
       ARol: TRolAperturaMantenimiento); virtual;
     property ConfiguracionDocumento: TConfiguracionDocumento
@@ -121,7 +120,7 @@ implementation
 uses
   inLibMensajesVcl,
   System.SysUtils, System.Classes, Winapi.Windows, Vcl.Controls, Vcl.Dialogs,
-  Vcl.Forms, System.UITypes, System.Variants, inLibErroresBBDD,
+  Vcl.Forms, System.UITypes, inLibErroresBBDD,
   cxEdit, cxGridCustomTableView, cxGridDBDataDefinitions, cxGrid,
   cxLookAndFeels, inLibColumnasDocumento, inLibDocumento, inLibDatasets,
   inLibFiltroUsuario, inLibMsgCompras, inLibMsgComun,
@@ -174,9 +173,6 @@ end;
 procedure TfrmMtoDocumento.AsignarVistaLineasDocumento(
   AVista: TcxGridDBTableView);
 begin
-  if Assigned(FVistaLineasDocumento) then
-    FVistaLineasDocumento.DataController.RemoveDataChangedListener(Self,
-      ActualizarVisibilidadPropiedadesArticulo);
   FVistaLineasDocumento := AVista;
   // FZ-ISSUE-1096: el proyecto deja ScrollbarMode = sbmDefault y, con el
   // ajuste de Windows que oculta las barras (por defecto en Windows 11),
@@ -185,33 +181,6 @@ begin
   // fuera de la vista sin forma visible de llegar a ellas.
   if Assigned(AVista) and (AVista.Control is TcxGrid) then
     TcxGrid(AVista.Control).LookAndFeel.ScrollbarMode := sbmClassic;
-  if Assigned(AVista) and (FConfiguracionDocumento.Sentido = sdVenta) then
-    AVista.DataController.AddDataChangedListener(Self,
-      ActualizarVisibilidadPropiedadesArticulo);
-end;
-
-procedure TfrmMtoDocumento.ActualizarVisibilidadPropiedadesArticulo(
-  Sender: TObject);
-var
-  Datos: TcxGridDBDataController;
-  Columna: TcxGridDBColumn;
-  Registro: Integer;
-  HayPropiedades: Boolean;
-begin
-  Columna := FVistaLineasDocumento.GetColumnByFieldName('PROPIEDADES_ARTICULO');
-  if Assigned(Columna) then
-  begin
-    Datos := FVistaLineasDocumento.DataController;
-    HayPropiedades := False;
-    // Leer todas las líneas sin mover el cursor ni confirmar una edición.
-    for Registro := 0 to Datos.RecordCount - 1 do
-      if Trim(VarToStr(Datos.Values[Registro, Columna.Index])) <> '' then
-      begin
-        HayPropiedades := True;
-        Break;
-      end;
-    Columna.Visible := HayPropiedades;
-  end;
 end;
 
 function TfrmMtoDocumento.ConfiguracionPersistenciaDocumento(

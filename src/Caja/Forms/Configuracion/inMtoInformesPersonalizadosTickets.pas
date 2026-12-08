@@ -53,7 +53,6 @@ type
     function EditarGrupoGuardado: Boolean;
     procedure CargarGrupo(Sender: TObject);
     procedure GuardarGrupo(Sender: TObject);
-    procedure CargarOriginales(Sender: TObject);
     procedure EditarTexto(Sender: TObject);
     procedure EditarFastReport(Sender: TObject);
     procedure Etiqueta(const ATexto: string; AY: Integer);
@@ -203,7 +202,7 @@ begin
   Position := poOwnerFormCenter;
   BorderStyle := bsDialog;
   ClientWidth := ScaleValue(690);
-  ClientHeight := ScaleValue(140);
+  ClientHeight := ScaleValue(103);
 
   Etiqueta('Grupo de edición', 23);
   FGrupo := TcxComboBox.Create(Self);
@@ -212,10 +211,9 @@ begin
     ScaleValue(27));
   FGrupo.Properties.MaxLength := 60;
   Boton('Guardar grupo', 16, 65, 145, GuardarGrupo);
-  Boton('Cargar originales de texto', 169, 65, 205, CargarOriginales);
-  Boton('Editar plantillas de texto', 16, 102, 170, EditarTexto);
-  Boton('Diseñar en FastReport', 194, 102, 174, EditarFastReport);
-  Boton('Cerrar', 557, 102, 110, nil, True);
+  Boton('Editar plantillas de texto', 169, 65, 170, EditarTexto);
+  Boton('Diseñar en FastReport', 347, 65, 174, EditarFastReport);
+  Boton('Cerrar', 557, 65, 110, nil, True);
 
   FGrupo.Properties.Items.Add(cGrupoEdicionTicketActual);
   oCatalogo := nil;
@@ -313,32 +311,6 @@ begin
   end
   else
     ShowMessage_fza('Indica un nombre de grupo de hasta 60 caracteres.');
-end;
-
-procedure TInformesPersonalizadosTickets.CargarOriginales(Sender: TObject);
-var
-  oPerfil: TProfileDicc;
-  eTipo: TTipoTicketTexto;
-  sClave, sPerfil: string;
-begin
-  if EditarGrupoGuardado then
-  begin
-    sPerfil := Perfil;
-    oPerfil := nil;
-    try
-      FPerfiles.Lectura.CargarPerfilFormulario(sPerfil, '', '', oPerfil);
-      for eTipo := Succ(Low(TTipoTicketTexto)) to High(TTipoTicketTexto) do
-      begin
-        sClave := ClaveTicketTexto(eTipo);
-        if not Assigned(oPerfil) or not oPerfil.ContainsKey(sClave) then
-          FPerfiles.Escritura.GrabarPerfil(PERFIL_TODOS, sPerfil,
-            sClave, '', PlantillaTicketTextoOriginal(eTipo));
-      end;
-    finally
-      oPerfil.Free;
-    end;
-    ShowMessage_fza('Formatos de texto originales cargados.');
-  end;
 end;
 
 procedure TInformesPersonalizadosTickets.EditarTexto(Sender: TObject);

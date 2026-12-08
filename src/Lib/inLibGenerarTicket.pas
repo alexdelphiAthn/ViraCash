@@ -127,32 +127,11 @@ procedure EscribirPieTicketCaja(
                                 ILecturasImpresionTicket;
                                 ATicket: TTicketTermico;
                                 const ACodigoEmpresa: string);
-var
-  i: Integer;
-  Lineas: TArray<string>;
-  sLinea: string;
-  EsHaEscrito: Boolean;
 begin
-  EsHaEscrito := False;
   if (ATicket <> nil) and (Trim(ACodigoEmpresa) <> '') and
      (ALecturasTicket <> nil) then
-  begin
-    Lineas := ALecturasTicket.ListarPieCaja(ACodigoEmpresa);
-    for i := 0 to High(Lineas) do
-    begin
-      sLinea := Copy(Trim(Lineas[i]), 1, N_CHAR_LIN);
-      if sLinea <> '' then
-      begin
-        if not EsHaEscrito then
-        begin
-          ATicket.SaltarLineas(1);
-          ATicket.Alinear(alCentro);
-          EsHaEscrito := True;
-        end;
-        ATicket.EscribirLinea(sLinea);
-      end;
-    end;
-  end;
+    ATicket.EscribirLineasPieEmpresa(
+      ALecturasTicket.ListarPieCaja(ACodigoEmpresa));
 end;
 
 // Cruza el codigo de empleado (CODIGO_CAJERO_FAC) con su diminutivo de
@@ -476,9 +455,9 @@ begin
      (FDatosCobro.ImporteDescuentoGlobal <> 0) then
   begin
     FTicket.TextoColumnas(STicketBrutoVenta,
-      Format('%.2f', [cBruto]) + ' €');
+      Format('%.2f', [cBruto]) + ' €', N_CHAR_LIN, cfTotalBruto);
     FTicket.TextoColumnas(STicketDescuento,
-      Format('%.2f', [-cDescuento]) + ' €');
+      Format('%.2f', [-cDescuento]) + ' €', N_CHAR_LIN, cfDescuento);
   end;
   if FDatosCobro.ImporteValeRecogido > 0 then
     FTicket.TextoColumnas(STicketValeRecogido,
@@ -631,7 +610,7 @@ begin
     FLecturasTicket,
     FDatosCobro.TotalesFactura.Cabecera.FieldByName(
       'CODIGO_CAJERO_FAC').AsString);
-  FTicket.EscribirLinea(Format(STicketLeAtendio, [sVendedor]));
+  FTicket.EscribirEmpleado(sVendedor);
   if not FSinPrecios then
     FTicket.EscribirLinea(STicketIvaIncluido);
   FTicket.EscribirLinea(STicketGraciasVisita, cfDespedida);

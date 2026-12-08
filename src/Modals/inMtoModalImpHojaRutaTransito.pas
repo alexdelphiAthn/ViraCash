@@ -748,7 +748,7 @@ begin
      ColumnaInforme('LOTE', STextoLoteComun, 1),
      ColumnaInforme('DESCRIPCION', STextoDescripcionComun, 3),
      ColumnaInforme('UNIDADES', STextoUnidadesComun, 1, '%g')],
-    Selecciones);
+    Selecciones, False, True);
   AnadirResumenInformeTabularExcel(AControl, FDatos,
     'Totales por carga',
     [ColumnaInforme('TRANSITO', STextoTransitoComun, 1),
@@ -760,7 +760,7 @@ begin
      ColumnaInforme('DOCUMENTO', STextoDocumentoComun, 1),
      ColumnaInforme('OPERACION', STextoOperacionComun, 1),
      ColumnaInforme('UNIDADES', STextoUnidadesComun, 1, '%g')],
-    '', True, Selecciones);
+    '', True, nil, True);
 end;
 
 end.

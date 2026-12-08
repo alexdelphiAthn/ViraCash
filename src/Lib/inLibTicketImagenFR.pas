@@ -43,7 +43,6 @@ function ConvertirModeloTicketFastReport(
 function ComponerTicketDesdeInforme(AInforme: TfrxReport;
   ATicket: TTicketTermico; AAbrirCajon: Boolean = True;
   const ACodigoBarras: string = '';
-  const ALineasCliente: TArray<string> = nil;
   const AEscribirAnexos: TProc<TTicketTermico> = nil): Boolean;
 
 function ContextoValePromocionalFastReport(const AGrupo: string):
@@ -762,17 +761,13 @@ end;
 
 function ComponerTicketDesdeInforme(AInforme: TfrxReport;
   ATicket: TTicketTermico; AAbrirCajon: Boolean;
-  const ACodigoBarras: string; const ALineasCliente: TArray<string>;
+  const ACodigoBarras: string;
   const AEscribirAnexos: TProc<TTicketTermico>): Boolean;
-var
-  Linea: string;
 begin
   Result := (AInforme <> nil) and (AInforme.PreviewPages.Count > 0);
   if not Result then
     Exit;
   AnexarPaginasFastReport(AInforme, ATicket);
-  for Linea in ALineasCliente do
-    ATicket.EscribirLinea(Linea);
   if Trim(ACodigoBarras) <> '' then
   begin
     ATicket.SaltarLineas(1);

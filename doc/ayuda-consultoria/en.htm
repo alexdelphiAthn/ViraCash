@@ -168,6 +168,24 @@ end.</code></pre>
 <p>Click <strong>Debug</strong> to pause at the start. Click the gutter or press <strong>F5</strong> to set a breakpoint. Use <strong>F7</strong> to step into, <strong>F8</strong> to step over and <strong>F9</strong> to continue. <strong>Stop</strong> cancels the run.</p>
 <p>Open Fields and search by the field name in the view. Double-click to insert an expression into Code, such as <code>Excel.CampoOrigen('Lineas', 'CANTIDAD_FACLIN', 1)</code>. The last argument is the record number within that source, starting at 1. In Factura, record 1 is the invoice header. In Lineas, it is the first invoice line.</p>
 <p><code>Excel.NumeroRegistrosOrigen('Lineas')</code> returns the number of invoice lines. The generated script stores that value, loops through the records with <code>while</code>, and places the VAT breakdown, withholding, and amount due after the last line. Tax amounts come from the invoice view.</p>
+<h3 id="enlaces-excel">Look up tables and views from Excel</h3>
+<p>Open <strong>Code</strong> under <strong>Print → Excel → Customize Excel</strong>. Type <code>Excel.</code> to see the functions or open <strong>Pascal Reference</strong>. Lookups are read-only and require the Consultancy design permission.</p>
+<ul>
+<li><code>Excel.EnlazarRegistro(Origen, CampoClave, Clave)</code>. Finds one record in the table or view by its key.</li>
+<li><code>Excel.EnlazarRegistroFiltrado(Origen, CampoClave, Clave, CampoFiltro, Filtro)</code>. Finds one record by its key and requires the filter field to match the supplied value.</li>
+<li><code>Excel.CampoEnlazado(Registro, Campo)</code>. Reads a field from the retrieved record without running another query. Call it for each field you need.</li>
+</ul>
+<p>If there is no match, the lookup returns <code>Null</code> and the fields appear as empty cells. If there are multiple matches, adjust the key or filter to select a single record.</p>
+<p>To add the primary supplier’s name and code for each inventory item, declare <code>Proveedor: Variant</code> in <code>EscribirArticulo(Fila, Registro)</code> and add this block to the body of the procedure. In <code>EscribirTitulosListado</code>, put <strong>Supplier</strong> in N and <strong>Supplier code</strong> in P. Choose other columns if those are already in use.</p>
+<pre><code>Proveedor := Excel.EnlazarRegistroFiltrado(
+  'vi_articulos_proveedores', 'CODIGO_ART_ART',
+  Excel.TextoCampoOrigen('Lineas', 'CODIGO_ART_INVLIN', Registro),
+  'ESPROVEEDORPRINCIPAL', 'S');
+
+Excel.EscribirValor(Fila, 14,
+  Excel.CampoEnlazado(Proveedor, 'RAZON_SOCIAL_PRV'));
+Excel.EscribirValor(Fila, 16,
+  Excel.CampoEnlazado(Proveedor, 'CODIGO_PRV_PRV'));</code></pre>
 <h3 id="celda-calculada">Calculate a cell</h3>
 <p>Select all in Code, click Insert next to the complete example in Pascal Reference, then click Preview. It creates the Prueba sheet, writes 2 and 15 in B2 and C2, and shows 30 in D2.</p>
 <h3 id="redisenar-excel">Create a cover sheet with invoice data</h3>

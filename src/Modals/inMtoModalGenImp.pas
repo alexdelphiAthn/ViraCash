@@ -54,7 +54,8 @@ const
   WM_INICIAR_ENVIO_CORREO_DOCUMENTO = WM_APP + $462;
 
 type
-  TfrmPrint = class(TfrmBase, IEliminadorFormatoImpresion)
+  TfrmPrint = class(TfrmBase, IEliminadorFormatoImpresion,
+    IConfiguradorExcelInforme)
     pnl1: TPanel;
     btnPDF: TcxButton;
     btnImprimir: TcxButton;
@@ -212,6 +213,8 @@ type
     procedure ConstruirExcelNativo(AControl: TdxSpreadSheet); virtual;
     procedure ConfigurarExcelPersonalizable(AVisor: TfrmMtoPreviewExcel);
       virtual;
+    function CargarExcelPreparado(AControl: TdxSpreadSheet): Boolean;
+    function IdentificadorExcelInforme(const AVariante: string = ''): string;
     // Por defecto, propone el título del informe y la fecha de emisión.
     function NombreExportacionPorDefecto(const AExtension: string):
       string; virtual;
@@ -1307,9 +1310,17 @@ begin
   end;
 end;
 
+function TfrmPrint.IdentificadorExcelInforme(
+  const AVariante: string): string;
+begin
+  Result := 'Informes/' + ClassName + '/' + Name;
+  if AVariante <> '' then
+    Result := Result + '/' + AVariante;
+end;
+
 procedure TfrmPrint.ConfigurarExcelPersonalizable(AVisor: TfrmMtoPreviewExcel);
 begin
-  AVisor.HabilitarPersonalizacion('Informes/' + ClassName + '/' + Name,
+  AVisor.HabilitarPersonalizacion(IdentificadorExcelInforme,
     FuentesExcelDesdeInformes([frxReportOrigen, frxrprt1]));
 end;
 
@@ -1340,7 +1351,6 @@ begin
     oPreview.dxSpreadSheet1.ActiveSheetIndex := 0;
     TerminarEspera;
     Screen.Cursor := oCursor;
-    ConfigurarExcelPersonalizable(oPreview);
     oPreview.ShowModal;
   finally
     TerminarEspera;
@@ -1349,16 +1359,71 @@ begin
   end;
 end;
 
+function TfrmPrint.CargarExcelPreparado(AControl: TdxSpreadSheet): Boolean;
+var
+  oFlujo: TMemoryStream;
+  oFlujoAnterior: TStream;
+  sNombreAnterior: string;
+  bDialogo, bProgreso, bAbrir: Boolean;
+begin
+  oFlujo := TMemoryStream.Create;
+  try
+    oFlujoAnterior := frxlsxprtExcel.Stream;
+    sNombreAnterior := frxlsxprtExcel.FileName;
+    bDialogo := frxlsxprtExcel.ShowDialog;
+    bProgreso := frxlsxprtExcel.ShowProgress;
+    bAbrir := frxlsxprtExcel.OpenAfterExport;
+    try
+      frxlsxprtExcel.Stream := oFlujo;
+      frxlsxprtExcel.FileName := '';
+      frxlsxprtExcel.ShowDialog := False;
+      frxlsxprtExcel.ShowProgress := False;
+      frxlsxprtExcel.OpenAfterExport := False;
+      Result := frxrprt1.Export(frxlsxprtExcel) and (oFlujo.Size > 0);
+    finally
+      frxlsxprtExcel.Stream := oFlujoAnterior;
+      frxlsxprtExcel.FileName := sNombreAnterior;
+      frxlsxprtExcel.ShowDialog := bDialogo;
+      frxlsxprtExcel.ShowProgress := bProgreso;
+      frxlsxprtExcel.OpenAfterExport := bAbrir;
+    end;
+    if Result then
+    begin
+      oFlujo.Position := 0;
+      AControl.LoadFromStream(oFlujo);
+    end;
+  finally
+    oFlujo.Free;
+  end;
+end;
+
 procedure TfrmPrint.btnExcelClick(Sender: TObject);
+var
+  oPreview: TfrmMtoPreviewExcel;
 begin
   inherited;
   try
     if PrepararInformeConEspera(False) then
     begin
-      frxlsxprtExcel.DefaultPath := ParametrosApp.GetPath('appDirExcel');
-      if Trim(frxlsxprtExcel.FileName) = '' then
-        frxlsxprtExcel.FileName := NombreExportacionPorDefecto('.xlsx');
-      frxrprt1.Export(frxlsxprtExcel);
+      oPreview := TfrmMtoPreviewExcel.Create(Self);
+      try
+        oPreview.PopupParent := Self;
+        oPreview.DialogoGuardar.InitialDir :=
+          ParametrosApp.GetPath('appDirExcel');
+        oPreview.DialogoGuardar.FileName := ExtractFileName(
+          Trim(frxlsxprtExcel.FileName));
+        if oPreview.DialogoGuardar.FileName = '' then
+          oPreview.DialogoGuardar.FileName :=
+            NombreExportacionPorDefecto('.xlsx');
+        IniciarEspera(SCaptionEsperaGenerandoHojaCalculo);
+        if CargarExcelPreparado(oPreview.dxSpreadSheet1) then
+        begin
+          TerminarEspera;
+          oPreview.ShowModal;
+        end;
+      finally
+        oPreview.Free;
+      end;
     end;
   finally
     QuitarResumenSeleccionesInforme(frxrprt1);

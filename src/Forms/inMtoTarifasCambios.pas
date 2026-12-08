@@ -291,6 +291,7 @@ type
 implementation
 
 uses
+  inLibPersonalizarExcel,
   dxSpreadSheet,
   inLibMensajesVcl, inLibShowMto, inLibHojaCalculoDevEx, inMtoPreviewExcel,
   inMtoModalCargarSesionTarifa, inLibMsgArticulos, inLibMsgFacturas,
@@ -2194,6 +2195,10 @@ begin
       ExportarSesionTarifaExcel(fPreview.dxSpreadSheet1,
         dsTablaG.DataSet, dmmTarifasCambios.unqryLineas);
       Screen.Cursor := crDefault;
+      fPreview.HabilitarPersonalizacion('Informes/SesionTarifas',
+        [FuenteExcelDesdeDatos('Cabecera', dsTablaG.DataSet, nil, True),
+         FuenteExcelDesdeDatos('Lineas', dmmTarifasCambios.unqryLineas)],
+        Caption, ScriptBaseSesionTarifaExcel(dmmTarifasCambios.unqryLineas));
       fPreview.ShowModal;
     finally
       Screen.Cursor := crDefault;

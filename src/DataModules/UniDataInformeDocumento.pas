@@ -48,7 +48,7 @@ function SqlImpresionHorizontalSesion(AGuias: Boolean): string;
 implementation
 
 uses
-  System.SysUtils, Data.DB, UniDataPropiedadesLineasDocumento,
+  System.SysUtils, Data.DB,
   inLibPivoteVentaCalculo;
 
 const
@@ -628,8 +628,8 @@ end;
 procedure TDatosInformeDocumento.ConfigurarLineas(
   const AConfig: TConfiguracionDocumento);
 var
-  sSufijo, sPrecio, sVariante, sTallas, sDetalle, sPropiedades: string;
-  sDescuento, sModelo, sOrden, sTalla, sEsTalla: string;
+  sSufijo, sPrecio, sVariante, sTallas, sDetalle: string;
+  sDescuento, sModelo, sOrden, sTalla, sEsTalla, sProveedor: string;
 begin
   sSufijo := '_' + AConfig.PrefijoLineas;
   sModelo := 'L.CODIGO_ART' + sSufijo;
@@ -663,10 +663,15 @@ begin
       '1 + COALESCE(PORCENTAJE_IVA_PRELIN, 0) / 100 ELSE 1 END), ' +
       sPrecio + ') AS PRECIO_ANTES_DTO, ';
   sVariante := VarianteLinea(AConfig);
-  sPropiedades := 'NULL';
+  sProveedor := '';
   if AConfig.Sentido = sdVenta then
-    sPropiedades := SqlPropiedadesLinea('L.CODIGO_ART' + sSufijo,
-      'L.CODIGO_UNIDAD' + sSufijo, AConfig.TipoDocumento = tdPresupuesto);
+    sProveedor := '(SELECT P.RAZON_SOCIAL_PRV ' +
+      'FROM fza_articulos_proveedores AP ' +
+      'JOIN fza_proveedores P ON P.CODIGO_PRV_PRV = AP.CODIGO_PRV_AP ' +
+      'WHERE AP.CODIGO_ART_AP = L.CODIGO_ART' + sSufijo +
+      ' AND AP.ESPROVEEDORPRINCIPAL_AP = ''S'' ' +
+      'ORDER BY AP.FECHA_VALIDEZ_AP DESC, AP.CODIGO_PRV_AP LIMIT 1) ' +
+      'AS PROVEEDOR, ';
   // Desglose por talla solo si la linea lleva varias; con una, la talla
   // es la del SKU y el desglose repetiria (o contradiria) la variante.
   sTallas := '(CASE WHEN ' + VariasTallas(AConfig) +
@@ -677,14 +682,13 @@ begin
   sDetalle := 'CONCAT_WS(' + SALTO_SQL + ', COALESCE(' +
     SinVacio('DESCRIPCION_ARTICULO' + sSufijo) + ', CODIGO_ART' +
     sSufijo + ', ''''), ' + SinVacio('CONCAT_WS('' · '', ' +
-    SinVacio(sVariante) + ', ' + SinVacio(sTallas) + ')') + ', ' +
-    sPropiedades + ')';
+    SinVacio(sVariante) + ', ' + SinVacio(sTallas) + ')') + ')';
   FLineas.SQL.Text :=
     'SELECT LINEA' + sSufijo + ' AS LINEA, CODIGO_ART' + sSufijo +
     ' AS ARTICULO, CODIGO_UNIDAD' + sSufijo + ' AS SKU, ' +
     'CODIGO_ART' + sSufijo + ' AS CODIGO_ART, ' +
     'CODIGO_UNIDAD' + sSufijo + ' AS CODIGO_UNIDAD, ' +
-    sModelo + ' AS MODELO, ' +
+    sModelo + ' AS MODELO, ' + sProveedor +
     'DESCRIPCION_ARTICULO' + sSufijo + ' AS DESCRIPCION, ' +
     sVariante + ' AS VARIACION, ' + sTallas + ' AS TALLAS, ' +
     sDetalle + ' AS DETALLE, ' +

@@ -11,12 +11,14 @@ unit inLibInformeTabularExcel;
 interface
 
 uses
-  Data.DB, dxSpreadSheet, inLibInformeTabular;
+  Data.DB, dxSpreadSheet, inLibInformeTabular, inLibHojaCalculoDevEx,
+  inLibUnidadesMedida;
 
 procedure ExportarInformeTabularExcel(AControl: TdxSpreadSheet;
   ADatos: TDataSet; const ATitulo: string;
   const AColumnas: TColumnasInformeTabular;
-  const AResumen: TArray<string>; ATotalGeneral: Boolean = False);
+  const AResumen: TArray<string>; ATotalGeneral: Boolean = False;
+  AUnaHoja: Boolean = False; AMarcarArticulos: Boolean = False);
 
 procedure VolcarCamposInformeExcel(AControl: TdxSpreadSheet; ADatos: TDataSet;
   const AHoja: string; const AColumnas: TColumnasInformeTabular;
@@ -27,7 +29,10 @@ procedure AnadirHojaInformeTabularExcel(AControl: TdxSpreadSheet;
   const AColumnas: TColumnasInformeTabular;
   ATotalGeneral: Boolean = False;
   const ATituloCabecera: string = '';
-  const AResumenCabecera: TArray<string> = nil);
+  const AResumenCabecera: TArray<string> = nil; AUnaHoja: Boolean = False;
+  AMarcarArticulos: Boolean = False;
+  ASeccion: TSeccionDocumentoExcel = sdeSinMarcar;
+  AUnidades: TUnidadesMedida = nil; ARegistrarListado: Boolean = False);
 
 // Las columnas de texto agrupan; solo se suman las columnas numéricas.
 // ACampoIncluir permite excluir filas del resumen sin filtrar el detalle.
@@ -35,7 +40,7 @@ procedure AnadirResumenInformeTabularExcel(AControl: TdxSpreadSheet;
   ADatos: TDataSet; const ANombre: string;
   const AColumnas: TColumnasInformeTabular;
   const ACampoIncluir: string = ''; ATotalGeneral: Boolean = True;
-  const AResumenCabecera: TArray<string> = nil);
+  const AResumenCabecera: TArray<string> = nil; AUnaHoja: Boolean = False);
 
 procedure AnadirSeleccionInformeExcel(AControl: TdxSpreadSheet;
   const ATitulo: string; const AResumen: TArray<string>);
@@ -43,23 +48,36 @@ procedure AnadirSeleccionInformeExcel(AControl: TdxSpreadSheet;
 implementation
 
 uses
-  System.SysUtils, System.Variants, System.Generics.Collections,
+  System.SysUtils, System.Variants, System.Generics.Collections, System.Math,
   Datasnap.DBClient, dxSpreadSheetCore,
   inLibHojaCalculoIntf,
-  inLibHojaCalculoDevEx, inLibMsgInformesCliente, inLibResumenSeleccionesHoja;
+  inLibMsgInformesCliente, inLibResumenSeleccionesHoja;
 
 procedure EscribirValor(const AServicios: TServiciosHojaCalculo;
   AFila, AColumna: Integer; ACampo: TField;
-  const ADefinicion: TColumnaInformeTabular);
+  const ADefinicion: TColumnaInformeTabular; AUnidades: TUnidadesMedida);
 var
   oFecha: TDateTime;
   oFormato: TFormatSettings;
+  oUnidad: TField;
+  sUnidad: string;
 begin
   if not ACampo.IsNull then
   begin
     // Mantener las fechas nativas como numeros Excel con formato de fecha,
     // con independencia del nombre o del idioma del campo.
-    if ADefinicion.FormatoExcel <> '' then
+    if ADefinicion.CampoUnidadExcel <> '' then
+    begin
+      sUnidad := '';
+      oUnidad := ACampo.DataSet.FindField(ADefinicion.CampoUnidadExcel);
+      if Assigned(oUnidad) then
+        sUnidad := oUnidad.AsString;
+      AServicios.Escritor.Escribir(AFila, AColumna, ACampo.AsFloat);
+      AServicios.Formateador.Alinear(AFila, AColumna, acDerecha);
+      AServicios.Formateador.AplicarFormato(AFila, AColumna,
+        MascaraCantidadExcel(AUnidades, sUnidad));
+    end
+    else if ADefinicion.FormatoExcel <> '' then
     begin
       case ACampo.DataType of
         ftDate, ftTime, ftDateTime, ftTimeStamp:
@@ -68,7 +86,13 @@ begin
         ftBoolean:
           AServicios.Escritor.Escribir(AFila, AColumna, ACampo.AsBoolean);
       else
-        AServicios.Escritor.Escribir(AFila, AColumna, ACampo.AsString);
+        if ADefinicion.Numerica then
+        begin
+          AServicios.Escritor.Escribir(AFila, AColumna, ACampo.AsFloat);
+          AServicios.Formateador.Alinear(AFila, AColumna, acDerecha);
+        end
+        else
+          AServicios.Escritor.Escribir(AFila, AColumna, ACampo.AsString);
       end;
       AServicios.Formateador.AplicarFormato(AFila, AColumna,
         ADefinicion.FormatoExcel);
@@ -112,24 +136,25 @@ end;
 
 function EscribirCabeceraDatos(const AServicios: TServiciosHojaCalculo;
   const ATitulo: string; const AResumen: TArray<string>;
-  ANumColumnas: Integer): Integer;
+  ANumColumnas, AFilaInicial: Integer; AUnaHoja: Boolean): Integer;
 begin
-  Result := 0;
-  if (ATitulo <> '') and (Length(AResumen) > 0) then
+  Result := AFilaInicial;
+  if (ATitulo <> '') and (AUnaHoja or (Length(AResumen) > 0)) then
   begin
     if ANumColumnas > 1 then
-      AServicios.Escritor.Combinar(0, 0, 1, ANumColumnas);
-    AServicios.Escritor.Escribir(0, 0, ATitulo);
-    AServicios.Formateador.Negrita(0, 0);
+      AServicios.Escritor.Combinar(AFilaInicial, 0, 1, ANumColumnas);
+    AServicios.Escritor.Escribir(AFilaInicial, 0, ATitulo);
+    AServicios.Formateador.Negrita(AFilaInicial, 0);
     Result := EscribirResumenSeleccionesHoja(AServicios.Escritor,
-      AServicios.Formateador, 2, 0, AResumen, ANumColumnas);
+      AServicios.Formateador, AFilaInicial + 2, 0, AResumen, ANumColumnas);
   end;
 end;
 
-procedure EscribirDatos(const AServicios: TServiciosHojaCalculo;
+function EscribirDatos(const AServicios: TServiciosHojaCalculo;
   ADatos: TDataSet; const AColumnas: TColumnasInformeTabular;
   AFilaTitulos: Integer; AConservarDiseno: Boolean = False;
-  ASoloActual: Boolean = False);
+  ASoloActual: Boolean = False; AAjustarAncho: Boolean = True;
+  AUnidades: TUnidadesMedida = nil): Integer;
 var
   iColumna, iFila: Integer;
   sEtiqueta: string;
@@ -148,8 +173,9 @@ begin
         AServicios.Formateador.Alinear(AFilaTitulos, iColumna, acDerecha);
       AServicios.Formateador.Negrita(AFilaTitulos, iColumna);
       AServicios.Formateador.FondoCelda(AFilaTitulos, iColumna, $00EEEEEE);
-      AServicios.Formateador.AnchoColumna(iColumna,
-        Round(100 * AColumnas[iColumna].Peso + 40));
+      if AAjustarAncho then
+        AServicios.Formateador.AnchoColumna(iColumna,
+          Round(100 * AColumnas[iColumna].Peso + 40));
     end;
   end;
   oMarca := ADatos.Bookmark;
@@ -167,16 +193,16 @@ begin
       begin
         EscribirValor(AServicios, iFila, iColumna,
           ADatos.FieldByName(AColumnas[iColumna].Campo),
-          AColumnas[iColumna]);
+          AColumnas[iColumna], AUnidades);
         if bTotal and not AConservarDiseno then
         begin
           AServicios.Formateador.Negrita(iFila, iColumna);
           AServicios.Formateador.FondoCelda(iFila, iColumna, $00F7EBDD);
         end;
       end;
+      Inc(iFila);
       if ASoloActual then
         Break;
-      Inc(iFila);
       ADatos.Next;
     end;
   finally
@@ -184,6 +210,7 @@ begin
       ADatos.Bookmark := oMarca;
     ADatos.EnableControls;
   end;
+  Result := iFila;
 end;
 
 procedure VolcarCamposInformeExcel(AControl: TdxSpreadSheet; ADatos: TDataSet;
@@ -214,24 +241,68 @@ procedure AnadirHojaInformeTabularExcel(AControl: TdxSpreadSheet;
   const AColumnas: TColumnasInformeTabular;
   ATotalGeneral: Boolean;
   const ATituloCabecera: string;
-  const AResumenCabecera: TArray<string>);
+  const AResumenCabecera: TArray<string>; AUnaHoja: Boolean;
+  AMarcarArticulos: Boolean; ASeccion: TSeccionDocumentoExcel;
+  AUnidades: TUnidadesMedida; ARegistrarListado: Boolean);
 var
   oHoja: TdxSpreadSheetTableView;
   oServicios: TServiciosHojaCalculo;
-  iFila, iFilaTitulos, iColumna, iIndice: Integer;
-  sColumna: string;
+  iFila, iFilaInicial, iFilaTitulos, iColumna, iIndice: Integer;
+  sColumna, sTitulo: string;
 begin
-  oHoja := AControl.AddSheet(ANombre,
-    TdxSpreadSheetTableView) as TdxSpreadSheetTableView;
+  iFilaInicial := 0;
+  sTitulo := ATituloCabecera;
+  if AUnaHoja and (AControl.SheetCount > 0) then
+  begin
+    oHoja := AControl.Sheets[0] as TdxSpreadSheetTableView;
+    iFilaInicial := oHoja.Dimensions.Bottom + 2;
+  end
+  else
+    oHoja := AControl.AddSheet(ANombre,
+      TdxSpreadSheetTableView) as TdxSpreadSheetTableView;
+  if AUnaHoja and (sTitulo = '') then
+    sTitulo := ANombre;
   oServicios := CrearServiciosHojaCalculoDevExTabla(oHoja);
   oServicios.Escritor.IniciarLote;
   try
-    iFilaTitulos := EscribirCabeceraDatos(oServicios, ATituloCabecera,
-      AResumenCabecera, Length(AColumnas));
-    EscribirDatos(oServicios, ADatos, AColumnas, iFilaTitulos);
+    iFilaTitulos := EscribirCabeceraDatos(oServicios, sTitulo,
+      AResumenCabecera, Length(AColumnas), iFilaInicial, AUnaHoja);
+    iFila := EscribirDatos(oServicios, ADatos, AColumnas, iFilaTitulos,
+      False, False, not AUnaHoja, AUnidades);
+    if AMarcarArticulos then
+    begin
+      MarcarSeccionDocumentoExcel(oHoja, sdeTitulosLineas,
+        iFilaInicial, iFilaTitulos);
+      MarcarFilasArticulosExcel(oHoja, iFilaTitulos + 1, iFila - 1);
+    end;
+    if ARegistrarListado and (Length(AColumnas) > 0) then
+    begin
+      MarcarSeccionDocumentoExcel(oHoja, sdeTitulosListado,
+        iFilaTitulos, iFilaTitulos);
+      MarcarSeccionDocumentoExcel(oHoja, sdeDetalleListado,
+        iFilaTitulos + 1, iFila - 1);
+    end;
+    case ASeccion of
+      sdeDatosCabecera:
+        MarcarSeccionDocumentoExcel(oHoja, ASeccion,
+          iFilaTitulos + 1, iFila - 1);
+      sdeImpuestos:
+        MarcarSeccionDocumentoExcel(oHoja, sdeDatosImpuestos,
+          iFilaTitulos + 1, iFila - 1);
+      sdeTotales:
+        MarcarSeccionDocumentoExcel(oHoja, sdeDatosTotales,
+          iFilaTitulos + 1, iFila - 1);
+    end;
+    if ASeccion <> sdeDatosCabecera then
+      MarcarSeccionDocumentoExcel(oHoja, ASeccion, iFilaInicial, iFila - 1);
+    if AUnaHoja then
+      for iColumna := 0 to High(AColumnas) do
+        oServicios.Formateador.AnchoColumna(iColumna,
+          Max(oHoja.Columns[iColumna].Size,
+            Round(100 * AColumnas[iColumna].Peso + 40)));
     if ATotalGeneral then
     begin
-      iFila := iFilaTitulos + ADatos.RecordCount + 1;
+      MarcarSeccionDocumentoExcel(oHoja, sdeSubtotal, iFila, iFila);
       oServicios.Escritor.Escribir(iFila, 0, SInformeTotalGeneral);
       for iColumna := 0 to High(AColumnas) do
       begin
@@ -270,7 +341,7 @@ procedure AnadirResumenInformeTabularExcel(AControl: TdxSpreadSheet;
   ADatos: TDataSet; const ANombre: string;
   const AColumnas: TColumnasInformeTabular;
   const ACampoIncluir: string; ATotalGeneral: Boolean;
-  const AResumenCabecera: TArray<string>);
+  const AResumenCabecera: TArray<string>; AUnaHoja: Boolean);
 var
   oIndice: TDictionary<string, Integer>;
   oFilas: TList<TArray<Variant>>;
@@ -343,7 +414,7 @@ begin
       oResumen.Post;
     end;
     AnadirHojaInformeTabularExcel(AControl, oResumen, ANombre,
-      AColumnas, ATotalGeneral, ANombre, AResumenCabecera);
+      AColumnas, ATotalGeneral, ANombre, AResumenCabecera, AUnaHoja);
   finally
     oResumen.Free;
     oFilas.Free;
@@ -372,12 +443,17 @@ end;
 procedure ExportarInformeTabularExcel(AControl: TdxSpreadSheet;
   ADatos: TDataSet; const ATitulo: string;
   const AColumnas: TColumnasInformeTabular;
-  const AResumen: TArray<string>; ATotalGeneral: Boolean);
+  const AResumen: TArray<string>; ATotalGeneral, AUnaHoja,
+  AMarcarArticulos: Boolean);
 begin
   AControl.ClearAll;
   AnadirHojaInformeTabularExcel(AControl, ADatos, SInformeHojaDatos,
-    AColumnas, ATotalGeneral, ATitulo, AResumen);
-  AnadirSeleccionInformeExcel(AControl, ATitulo, AResumen);
+    AColumnas, ATotalGeneral, ATitulo, AResumen, AUnaHoja, AMarcarArticulos,
+    sdeSinMarcar, nil, True);
+  if AUnaHoja then
+    AControl.ActiveSheetIndex := 0
+  else
+    AnadirSeleccionInformeExcel(AControl, ATitulo, AResumen);
 end;
 
 end.

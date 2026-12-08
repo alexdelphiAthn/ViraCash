@@ -14,7 +14,7 @@ function CrearPreparadorInformeFacturaUniDAC(
 implementation
 
 uses
-  Data.DB, UniDataPropiedadesLineasDocumento, UniDataTicketFacturaImpresion,
+  Data.DB, UniDataTicketFacturaImpresion,
   UniDataGenerarTicketRepositorio;
 
 type
@@ -54,8 +54,6 @@ begin
     'CONCAT_WS(CHAR(13,10), ' +
     'NULLIF(TRIM(L.DESCRIPCION_ARTICULO_FACLIN), ''''), ' +
     'NULLIF(TRIM(L.CODIGO_UNIDAD_FACLIN), ''''), ' +
-    SqlPropiedadesLinea('L.CODIGO_ART_FACLIN',
-      'L.CODIGO_UNIDAD_FACLIN') + ', ' +
     'CASE WHEN :ETIQUETA_LOTE <> '''' ' +
     'AND TRIM(IFNULL(L.LOTE_FACLIN, '''')) <> '''' ' +
     'AND (:ES_TICKET OR NOT EXISTS(SELECT 1 FROM fza_articulos_lotes P ' +

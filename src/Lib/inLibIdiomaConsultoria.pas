@@ -6,6 +6,7 @@ uses
   System.Classes;
 
 function TextoConsultoria(const Original: string): string;
+function TextoEditorTicket(const Original: string): string;
 function TextoMedidaCatalogo(const Original: string): string;
 procedure TraducirDatosPublicacion(Ventana: TComponent);
 procedure LocalizarEditorTMS(Editor: TComponent);
@@ -24,6 +25,7 @@ type
 
 const
 {$I inLibTextosConsultoria.inc}
+{$I inLibTextosEditorTicket.inc}
 
 function ElegirTexto(const Servicio: IServicioTraducciones;
   const Prefijo: string; const Texto: TTextoIdioma): string;
@@ -51,6 +53,20 @@ begin
     begin
       Result := ElegirTexto(ResolverServicioTraducciones(nil),
         'Consultoria.', TextosConsultoria[I]);
+      Break;
+    end;
+end;
+
+function TextoEditorTicket(const Original: string): string;
+var
+  I: Integer;
+begin
+  Result := Original;
+  for I := Low(TextosEditorTicket) to High(TextosEditorTicket) do
+    if SameText(TextosEditorTicket[I].Original, Original) then
+    begin
+      Result := ElegirTexto(ResolverServicioTraducciones(nil),
+        'EditorTicket.', TextosEditorTicket[I]);
       Break;
     end;
 end;

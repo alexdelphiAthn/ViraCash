@@ -114,7 +114,7 @@ implementation
 
 uses
   inLibMensajesVcl,
-  System.Diagnostics, System.Threading, inLibDevExp, inLibFotos,
+  System.Diagnostics, System.Threading, inLibFotos, inMtoPreviewExcel,
   inLibVentanaEspera,
   inLibDocumentosTrabajoPresentacion,
   inMtoFotoArticulo,
@@ -644,7 +644,8 @@ end;
 procedure TfrmModalListadoVentas.btnExcelClick(Sender: TObject);
 begin
   if Assigned(FDatos) and FDatos.Active then
-    ExportarExcel(ParametrosApp, cxgrdVentas, 'Listado_ventas');
+    MostrarExcelDeRejilla(Self, cxgrdVentas, 'Informes/ListadoVentas',
+      'Listado_ventas', FDatos);
 end;
 
 procedure TfrmModalListadoVentas.btnSalirClick(Sender: TObject);

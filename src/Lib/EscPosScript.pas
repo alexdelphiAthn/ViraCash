@@ -47,7 +47,7 @@ type
   end;
 
 const
-  cComandosEscPos: array[0..12] of TComandoEscPos = (
+  cComandosEscPos: array[0..14] of TComandoEscPos = (
     (Nombre: 'LINEA'; Ejemplo: 'LINEA Gracias por su visita'),
     (Nombre: 'TEXTO'; Ejemplo: 'TEXTO Referencia '),
     (Nombre: 'ALINEAR'; Ejemplo: 'ALINEAR CENTRO'),
@@ -59,6 +59,10 @@ const
     (Nombre: 'SALTAR'; Ejemplo: 'SALTAR 2'),
     (Nombre: 'SEPARADOR'; Ejemplo: 'SEPARADOR ='),
     (Nombre: 'COLUMNAS'; Ejemplo: 'COLUMNAS Caja 01 | Copia | 32'),
+    (Nombre: 'COLUMNAS_ARTICULO';
+      Ejemplo: 'COLUMNAS_ARTICULO [CODIGO] | [CANTIDAD] | [IMPORTE]'),
+    (Nombre: 'COLUMNAS_FIJAS';
+      Ejemplo: 'COLUMNAS_FIJAS [CODIGO] | [CANTIDAD] | [STOCK_ORIGEN] | 41 7 6'),
     (Nombre: 'QR'; Ejemplo: 'QR DEMO-CAJA-01 | 4 | M'),
     (Nombre: 'EAN13'; Ejemplo: 'EAN13 5901234123457')
   );
@@ -110,9 +114,9 @@ end;
 function CompilarComandoEscPos(ATicket: TTicketTermico; const AComando,
   AValor: string; var APendiente: Boolean): Boolean;
 var
-  sOpcion: string;
-  Partes: TArray<string>;
-  iAncho, iAlto: Integer;
+  sOpcion, sCantidad, sImporte, sColumna: string;
+  Partes, Anchuras: TArray<string>;
+  iAncho, iAlto, iTercera: Integer;
   bActivar: Boolean;
   cSeparador, cDigito: Char;
 begin
@@ -206,6 +210,49 @@ begin
     begin
       ATicket.TextoColumnas(Trim(Partes[0]), Trim(Partes[1]), iAncho);
       APendiente := False;
+    end;
+  end
+  else if AComando = 'COLUMNAS_ARTICULO' then
+  begin
+    Partes := AValor.Split(['|']);
+    Result := Length(Partes) in [2, 3];
+    if Result then
+    begin
+      sCantidad := Trim(Partes[1]);
+      iAncho := Pos(' ', sCantidad);
+      if iAncho = 0 then
+        iAncho := Length(sCantidad) + 1;
+      if iAncho < 5 then
+        sCantidad := StringOfChar(' ', 5 - iAncho) + sCantidad;
+      sImporte := '';
+      if Length(Partes) = 3 then
+        sImporte := Trim(Partes[2]);
+      sColumna := ColumnaArticuloTicket(Trim(Partes[0]), sCantidad, sImporte);
+      if Length(Partes) = 3 then
+        ATicket.TextoColumnas(sColumna, sImporte)
+      else
+        ATicket.EscribirLinea(sColumna);
+      APendiente := False;
+    end;
+  end
+  else if AComando = 'COLUMNAS_FIJAS' then
+  begin
+    Partes := AValor.Split(['|']);
+    Result := Length(Partes) = 4;
+    if Result then
+    begin
+      Anchuras := Partes[3].Split([' '], TStringSplitOptions.ExcludeEmpty);
+      Result := (Length(Anchuras) = 3) and
+        TryStrToInt(Anchuras[0], iAncho) and (iAncho in [1..255]) and
+        TryStrToInt(Anchuras[1], iAlto) and (iAlto in [1..255]) and
+        TryStrToInt(Anchuras[2], iTercera) and (iTercera in [1..255]);
+      if Result then
+      begin
+        ATicket.EscribirLinea(Format('%-*s %*s %*s',
+          [iAncho, Copy(Trim(Partes[0]), 1, iAncho),
+           iAlto, Trim(Partes[1]), iTercera, Trim(Partes[2])]));
+        APendiente := False;
+      end;
     end;
   end
   else if AComando = 'QR' then

@@ -27,7 +27,8 @@ uses
   dxSpreadSheet, dxSpreadSheetCore, cxGraphics, Vcl.Graphics,
   dxSpreadSheetTypes, dxSpreadSheetGraphics, dxCoreGraphics,
   dxSpreadSheetStyles, dxHashUtils,
-  inLibDevExcel, inLibExportacionCompraModelo;
+  inLibDevExcel, inLibExportacionCompraModelo, inLibHojaCalculoDevEx,
+  inLibUnidadesMedida;
 
 const
   MAX_TALLAS = MAX_TALLAS_EXPORTACION_COMPRA;
@@ -63,6 +64,7 @@ type
     FieldRefPrv: string;
     // Lineas: si True muestra columna Pr. Venta
     MostrarPrecioVenta: Boolean;
+    UnidadesMedida: TUnidadesMedida;
   end;
 
 procedure ExportarDocCompraHorizontal(
@@ -77,13 +79,17 @@ procedure ExportarDocCompraVertical(
   const QMaster, QLineas: TDataSet;
   const ACfg: TDocCompraCabCfg);
 
+function ScriptBaseDocumentoCompraExcel(AHorizontal,
+  AMostrarPrecioVenta: Boolean): string;
+
 function ResumenCantidadesCompra(ALineas: TDataSet): string;
 
 implementation
 
 uses
   inLibMsgCompras, inLibMsgFacturas,
-  System.Classes, System.Generics.Collections, inLibFormatoDocumento;
+  System.Classes, System.Generics.Collections, inLibFormatoDocumento,
+  inLibPersonalizarExcel;
 
 function ResumenCantidadesCompra(ALineas: TDataSet): string;
 var
@@ -275,7 +281,7 @@ procedure PintarTotalesFiscalesCompra(Sheet: TdxSpreadSheetTableView;
   const ADataSet: TDataSet; var ARow: Integer; AColInicio: Integer);
 var
   sSufijo: string;
-  iColFin, iFilaInicio: Integer;
+  iColFin, iFilaInicio, iFilaInicioTotales: Integer;
   bTieneRe, bTieneRetencion: Boolean;
   bTieneDtoComercial, bTieneDtoFinanciero: Boolean;
 begin
@@ -319,7 +325,9 @@ begin
       'IVAS', 'RES', ARow, AColInicio, bTieneRe);
     PintarLineaFiscalCompra(Sheet, ADataSet, sSufijo, 'Exento',
       'IVAE', 'REE', ARow, AColInicio, bTieneRe);
+    MarcarSeccionDocumentoExcel(Sheet, sdeImpuestos, iFilaInicio, ARow);
     Inc(ARow);
+    iFilaInicioTotales := ARow;
     if bTieneDtoComercial then
     begin
       W(Sheet, ARow, AColInicio, STextoTotalBrutoCompras, True);
@@ -398,6 +406,7 @@ begin
       CampoFloat(ADataSet, 'TOTAL_LIQUIDO_' + sSufijo), True, ssahRight);
     Sheet.Cells[ARow, AColInicio + 3].Style.DataFormat.FormatCode := FMT_EUR;
     Sheet.Cells[ARow, AColInicio + 3].Style.Font.Size := 13;
+    MarcarSeccionDocumentoExcel(Sheet, sdeTotales, iFilaInicioTotales, ARow);
     PintarCuadro(Sheet, iFilaInicio, AColInicio, ARow, iColFin, sscbsThin);
   end;
 end;
@@ -617,7 +626,7 @@ end;
 
 procedure PintarFilaCompraHorizontal(Sheet: TdxSpreadSheetTableView;
   const QLineas: TDataSet; const AColumnas: TColumnasCompraHorizontal;
-  ANumTallas, AFila: Integer);
+  ANumTallas, AFila: Integer; const AFormatoCantidad: string);
 var
   iTalla: Integer;
   rValor: Double;
@@ -655,14 +664,14 @@ begin
         W(Sheet, AFila, AColumnas.PrimeraTalla + iTalla - 1,
           rValor, False, ssahCenter);
         Sheet.Cells[AFila, AColumnas.PrimeraTalla + iTalla - 1]
-          .Style.DataFormat.FormatCode := '0';
+          .Style.DataFormat.FormatCode := AFormatoCantidad;
       end;
     end;
   end;
   rValor := QLineas.FieldByName('TOTAL_UNIDADES').AsFloat;
   W(Sheet, AFila, AColumnas.Unidades, rValor, False, ssahRight);
   Sheet.Cells[AFila,
-    AColumnas.Unidades].Style.DataFormat.FormatCode := '0';
+    AColumnas.Unidades].Style.DataFormat.FormatCode := AFormatoCantidad;
   rValor := QLineas.FieldByName('TOTAL_LINEA').AsFloat;
   W(Sheet, AFila, AColumnas.Importe, rValor, False, ssahRight);
   Sheet.Cells[AFila,
@@ -671,8 +680,12 @@ end;
 
 procedure PintarLineasCompraHorizontal(Sheet: TdxSpreadSheetTableView;
   const QLineas: TDataSet; const AColumnas: TColumnasCompraHorizontal;
-  ANumTallas: Integer; var AFila: Integer);
+  ANumTallas: Integer; var AFila: Integer; AUnidades: TUnidadesMedida;
+  out AFormatoTotal: string);
+var
+  sFormato: string;
 begin
+  AFormatoTotal := '#,##0';
   if (QLineas <> nil) and QLineas.Active and (not QLineas.IsEmpty) then
   begin
     QLineas.DisableControls;
@@ -680,8 +693,12 @@ begin
       QLineas.First;
       while not QLineas.Eof do
       begin
+        sFormato := MascaraCantidadExcel(AUnidades,
+          CampoTextoPrimero(QLineas, ['TIPO_CANTIDAD']));
+        if Length(sFormato) > Length(AFormatoTotal) then
+          AFormatoTotal := sFormato;
         PintarFilaCompraHorizontal(
-          Sheet, QLineas, AColumnas, ANumTallas, AFila);
+          Sheet, QLineas, AColumnas, ANumTallas, AFila, sFormato);
         Inc(AFila);
         QLineas.Next;
       end;
@@ -693,7 +710,8 @@ end;
 
 procedure PintarTotalesCompraHorizontal(Sheet: TdxSpreadSheetTableView;
   const AColumnas: TColumnasCompraHorizontal; ANumTallas: Integer;
-  AFilaInicio, AFilaFin: Integer; var AFila: Integer);
+  AFilaInicio, AFilaFin: Integer; var AFila: Integer;
+  const AFormatoCantidad: string);
 var
   iColumna: Integer;
   iTalla: Integer;
@@ -707,12 +725,13 @@ begin
       iColumna := AColumnas.PrimeraTalla + iTalla - 1;
       WFormula(Sheet, AFila, iColumna,
         '=SUM(' + GetRef(AFilaInicio, iColumna) + ':' +
-        GetRef(AFilaFin, iColumna) + ')', '0');
+        GetRef(AFilaFin, iColumna) + ')', AFormatoCantidad);
       Sheet.Cells[AFila, iColumna].Style.Font.Style := [fsBold];
     end;
+    MarcarSeccionDocumentoExcel(Sheet, sdeSubtotal, AFila, AFila);
     WFormula(Sheet, AFila, AColumnas.Unidades,
       '=SUM(' + GetRef(AFilaInicio, AColumnas.Unidades) + ':' +
-      GetRef(AFilaFin, AColumnas.Unidades) + ')', '0');
+      GetRef(AFilaFin, AColumnas.Unidades) + ')', AFormatoCantidad);
     Sheet.Cells[AFila, AColumnas.Unidades].Style.Font.Style := [fsBold];
     WFormula(Sheet, AFila, AColumnas.Importe,
       '=SUM(' + GetRef(AFilaInicio, AColumnas.Importe) + ':' +
@@ -761,6 +780,7 @@ var
   iNumTallas: Integer;
   iFilaInicioLineas: Integer;
   iFilaFinLineas: Integer;
+  sFormatoCantidad: string;
 begin
   ASheetControl.ClearAll;
   iNumTallas := NormalizarNumeroTallasCompra(
@@ -778,13 +798,16 @@ begin
       Sheet, QGuias, oColumnas, iNumTallas, iRow);
     PintarCabeceraLineasHorizontal(
       Sheet, oColumnas, iNumTallas, iRow);
+    MarcarSeccionDocumentoExcel(Sheet, sdeTitulosLineas, iRow, iRow);
     Inc(iRow);
     iFilaInicioLineas := iRow;
     PintarLineasCompraHorizontal(
-      Sheet, QLineas, oColumnas, iNumTallas, iRow);
+      Sheet, QLineas, oColumnas, iNumTallas, iRow, ACfg.UnidadesMedida,
+      sFormatoCantidad);
     iFilaFinLineas := iRow - 1;
+    MarcarFilasArticulosExcel(Sheet, iFilaInicioLineas, iFilaFinLineas);
     PintarTotalesCompraHorizontal(Sheet, oColumnas, iNumTallas,
-      iFilaInicioLineas, iFilaFinLineas, iRow);
+      iFilaInicioLineas, iFilaFinLineas, iRow, sFormatoCantidad);
     PintarTotalesFiscalesCompra(
       Sheet, QMaster, iRow, oColumnas.Articulo);
     ConfigurarAnchosCompraHorizontal(Sheet, oColumnas, iNumTallas);
@@ -832,34 +855,39 @@ begin
 end;
 
 procedure PintarFilaCompraVertical(Sheet: TdxSpreadSheetTableView;
-  const QLineas: TDataSet; AFila: Integer);
+  const QLineas: TDataSet; AFila: Integer; const AFormatoCantidad: string);
 var
   rValor: Double;
 begin
   W(Sheet, AFila, V_COL_LINEA,
-    CampoTextoPrimero(QLineas, ['LINEA_ALBCLIN', 'LINEA_DEVCLIN']),
+    CampoTextoPrimero(QLineas,
+      ['LINEA_ALBCLIN', 'LINEA_DEVCLIN', 'LINEA_FACCLIN']),
     False, ssahCenter);
   W(Sheet, AFila, V_COL_ART,
     CampoTextoPrimero(QLineas,
-      ['CODIGO_ART_ALBCLIN', 'CODIGO_ART_DEVCLIN']));
+      ['CODIGO_ART_ALBCLIN', 'CODIGO_ART_DEVCLIN',
+       'CODIGO_ART_FACCLIN']));
   W(Sheet, AFila, V_COL_SKU,
     CampoTextoPrimero(QLineas,
-      ['CODIGO_UNIDAD_ALBCLIN', 'CODIGO_UNIDAD_DEVCLIN']));
+      ['CODIGO_UNIDAD_ALBCLIN', 'CODIGO_UNIDAD_DEVCLIN',
+       'CODIGO_UNIDAD_FACCLIN']));
   W(Sheet, AFila, V_COL_REF,
     CampoTextoPrimero(QLineas,
-      ['REF_PRV_ALBCLIN', 'REF_PRV_DEVCLIN']));
+      ['REF_PRV_ALBCLIN', 'REF_PRV_DEVCLIN',
+       'REF_PRV_FACCLIN']));
   W(Sheet, AFila, V_COL_DESC,
     CampoTextoPrimero(QLineas,
       ['DESCRIPCION_ARTICULO_ALBCLIN',
-       'DESCRIPCION_ARTICULO_DEVCLIN']));
+       'DESCRIPCION_ARTICULO_DEVCLIN', 'DESCRIPCION_ARTICULO_FACCLIN']));
   rValor := CampoFloatPrimero(QLineas,
-    ['CANTIDAD_ALBCLIN', 'CANTIDAD_DEVCLIN']);
+    ['CANTIDAD_ALBCLIN', 'CANTIDAD_DEVCLIN', 'CANTIDAD_FACCLIN']);
   W(Sheet, AFila, V_COL_CANT, rValor, False, ssahRight);
   Sheet.Cells[AFila,
-    V_COL_CANT].Style.DataFormat.FormatCode := '#,##0.##';
+    V_COL_CANT].Style.DataFormat.FormatCode := AFormatoCantidad;
   rValor := CampoFloatPrimero(QLineas,
     ['PRECIO_COMPRA_SIVA_ARTICULO_ALBCLIN',
-     'PRECIO_COMPRA_SIVA_ARTICULO_DEVCLIN']);
+     'PRECIO_COMPRA_SIVA_ARTICULO_DEVCLIN',
+     'PRECIO_COMPRA_SIVA_ARTICULO_FACCLIN']);
   W(Sheet, AFila, V_COL_PREC, rValor, False, ssahRight);
   Sheet.Cells[AFila, V_COL_PREC].Style.DataFormat.FormatCode := FMT_EUR;
   WFormula(Sheet, AFila, V_COL_TOTAL,
@@ -868,8 +896,12 @@ begin
 end;
 
 procedure PintarLineasCompraVertical(Sheet: TdxSpreadSheetTableView;
-  const QLineas: TDataSet; var AFila: Integer);
+  const QLineas: TDataSet; var AFila: Integer; AUnidades: TUnidadesMedida;
+  out AFormatoTotal: string);
+var
+  sFormato: string;
 begin
+  AFormatoTotal := '#,##0';
   if (QLineas <> nil) and QLineas.Active and (not QLineas.IsEmpty) then
   begin
     QLineas.DisableControls;
@@ -877,7 +909,12 @@ begin
       QLineas.First;
       while not QLineas.Eof do
       begin
-        PintarFilaCompraVertical(Sheet, QLineas, AFila);
+        sFormato := MascaraCantidadExcel(AUnidades,
+          CampoTextoPrimero(QLineas, ['TIPO_CANTIDAD_ARTICULO_ALBCLIN',
+            'TIPO_CANTIDAD_ARTICULO_DEVCLIN', 'TIPO_CANTIDAD_ARTICULO_FACCLIN']));
+        if Length(sFormato) > Length(AFormatoTotal) then
+          AFormatoTotal := sFormato;
+        PintarFilaCompraVertical(Sheet, QLineas, AFila, sFormato);
         Inc(AFila);
         QLineas.Next;
       end;
@@ -889,12 +926,13 @@ end;
 
 procedure PintarTotalesCompraVertical(Sheet: TdxSpreadSheetTableView;
   const QMaster: TDataSet; AFilaInicio, AFilaFin: Integer;
-  var AFila: Integer);
+  var AFila: Integer; const AFormatoCantidad: string);
 begin
   if AFilaFin >= AFilaInicio then
   begin
     Inc(AFila);
     W(Sheet, AFila, V_COL_PREC, STextoTotalBaseCompras, True, ssahRight);
+    MarcarSeccionDocumentoExcel(Sheet, sdeSubtotal, AFila, AFila);
     WFormula(Sheet, AFila, V_COL_TOTAL,
       '=SUM(' + GetRef(AFilaInicio, V_COL_TOTAL) + ':' +
       GetRef(AFilaFin, V_COL_TOTAL) + ')', FMT_EUR);
@@ -902,7 +940,7 @@ begin
     W(Sheet, AFila, V_COL_DESC, STextoTotalUdsCompras, True, ssahRight);
     WFormula(Sheet, AFila, V_COL_CANT,
       '=SUM(' + GetRef(AFilaInicio, V_COL_CANT) + ':' +
-      GetRef(AFilaFin, V_COL_CANT) + ')', '0');
+      GetRef(AFilaFin, V_COL_CANT) + ')', AFormatoCantidad);
     Sheet.Cells[AFila, V_COL_CANT].Style.Font.Style := [fsBold];
     PintarTotalesFiscalesCompra(Sheet, QMaster, AFila, V_COL_LINEA);
   end;
@@ -930,6 +968,7 @@ var
   iRow: Integer;
   iFilaInicioLineas: Integer;
   iFilaFinLineas: Integer;
+  sFormatoCantidad: string;
 begin
   ASheetControl.ClearAll;
   Sheet := ASheetControl.AddSheet(ACfg.Titulo,
@@ -940,16 +979,298 @@ begin
       AConexion, Sheet, QMaster, ACfg, V_COL_TOTAL, iRow);
     Inc(iRow, 2);
     PintarCabeceraLineasVertical(Sheet, iRow);
+    MarcarSeccionDocumentoExcel(Sheet, sdeTitulosLineas, iRow, iRow);
     Inc(iRow);
     iFilaInicioLineas := iRow;
-    PintarLineasCompraVertical(Sheet, QLineas, iRow);
+    PintarLineasCompraVertical(Sheet, QLineas, iRow, ACfg.UnidadesMedida,
+      sFormatoCantidad);
     iFilaFinLineas := iRow - 1;
+    MarcarFilasArticulosExcel(Sheet, iFilaInicioLineas, iFilaFinLineas);
     PintarTotalesCompraVertical(
-      Sheet, QMaster, iFilaInicioLineas, iFilaFinLineas, iRow);
+      Sheet, QMaster, iFilaInicioLineas, iFilaFinLineas, iRow, sFormatoCantidad);
     ConfigurarAnchosCompraVertical(Sheet);
   finally
     Sheet.EndUpdate;
   end;
+end;
+
+function ScriptBaseDocumentoCompraExcel(AHorizontal,
+  AMostrarPrecioVenta: Boolean): string;
+const
+  LineasCompra = '''
+    procedure EscribirLineas;
+    var
+      Fila, Titulo, Primera, Ultima: Integer;
+    begin
+      Primera := Excel.PrimeraFilaSeccionOrigen('TitulosLineas');
+      Titulo := Excel.UltimaFilaSeccionOrigen('TitulosLineas');
+      if Primera > 0 then
+      begin
+        for Fila := Primera to Titulo - 1 do
+          EscribirFila(Fila);
+        EscribirTitulosListado(Titulo);
+      end;
+      Primera := Excel.PrimeraFilaArticulos;
+      Ultima := Excel.UltimaFilaArticulos;
+      if Primera > 0 then
+        for Fila := Primera to Ultima do
+          EscribirArticulo(Fila, Fila - Primera + 1);
+    end;
+    ''';
+
+  CabeceraCompra = '''
+    procedure EscribirCabecera;
+    var
+      Fila, ColumnaDocumento, TituloLineas: Integer;
+    begin
+      TituloLineas := Excel.UltimaFilaSeccionOrigen('TitulosLineas');
+      ColumnaDocumento := Excel.ColumnaCeldaOrigen(TituloLineas,
+        Excel.CantidadCeldasOrigen(TituloLineas)) - 3;
+      if ColumnaDocumento < 11 then
+        ColumnaDocumento := 11;
+      Excel.EscribirValor(2, 1, Excel.DatoOrigen(2, 1)); // Título
+      Excel.AlinearHorizontal(2, 1, 'izquierda');
+      for Fila := 4 to 9 do
+      begin
+        Excel.EscribirValor(Fila, 1, Excel.DatoOrigen(Fila, 1)); // Destino
+        Excel.EscribirValor(Fila, 6, Excel.DatoOrigen(Fila, 6)); // Proveedor
+        Excel.EscribirValor(Fila, ColumnaDocumento,
+          Excel.DatoOrigen(Fila, ColumnaDocumento)); // Número, fecha y estado
+        Excel.AlinearHorizontal(Fila, 1, 'izquierda');
+        Excel.AlinearHorizontal(Fila, 6, 'izquierda');
+        Excel.AlinearHorizontal(Fila, ColumnaDocumento, 'izquierda');
+      end;
+      for Fila := 10 to Excel.UltimaFilaOrigen do
+        if Excel.EsFilaCabeceraOrigen(Fila) then
+          EscribirFila(Fila);
+    end;
+    ''';
+
+  DetalleVertical = '''
+    procedure EscribirArticulo(Fila, Registro: Integer);
+    var
+      NumeroFila: string;
+    begin
+      Excel.EscribirValor(Fila, 1, Excel.DatoOrigen(Fila, 1)); // Línea
+      Excel.EscribirValor(Fila, 2, Excel.DatoOrigen(Fila, 2)); // Artículo
+      Excel.EscribirValor(Fila, 3, Excel.DatoOrigen(Fila, 3)); // SKU
+      Excel.EscribirValor(Fila, 4, Excel.DatoOrigen(Fila, 4)); // Ref. proveedor
+      Excel.EscribirValor(Fila, 5, Excel.DatoOrigen(Fila, 5)); // Descripción
+      Excel.EscribirValor(Fila, 6, Excel.DatoOrigen(Fila, 6)); // Cantidad
+      Excel.EscribirValor(Fila, 7, Excel.DatoOrigen(Fila, 7)); // Precio sin IVA
+      NumeroFila := IntToStr(Fila);
+      Excel.Formula(Fila, 8, '=F' + NumeroFila + '*G' + NumeroFila);
+      Excel.AlinearHorizontal(Fila, 1, 'centro');
+      Excel.AlinearHorizontal(Fila, 2, 'izquierda');
+      Excel.AlinearHorizontal(Fila, 3, 'izquierda');
+      Excel.AlinearHorizontal(Fila, 4, 'izquierda');
+      Excel.AlinearHorizontal(Fila, 5, 'izquierda');
+      Excel.AlinearHorizontal(Fila, 6, 'derecha');
+      Excel.AlinearHorizontal(Fila, 7, 'derecha');
+      Excel.AlinearHorizontal(Fila, 8, 'derecha');
+      Excel.Formato(Fila, 6, Excel.FormatoOrigen(Fila, 6));
+      Excel.Formato(Fila, 7, '#,##0.00" €"');
+      Excel.Formato(Fila, 8, '#,##0.00" €"');
+    end;
+    ''';
+
+  DetalleHorizontal = '''
+    procedure EscribirArticulo(Fila, Registro: Integer);
+    var
+      Columna, PrimeraTalla, ColumnaImporte, TituloLineas: Integer;
+    begin
+      Excel.EscribirValor(Fila, 1, Excel.DatoOrigen(Fila, 1)); // Artículo
+      Excel.EscribirValor(Fila, 2, Excel.DatoOrigen(Fila, 2)); // Ref. proveedor
+      Excel.EscribirValor(Fila, 3, Excel.DatoOrigen(Fila, 3)); // Descripción
+      Excel.EscribirValor(Fila, 4, Excel.DatoOrigen(Fila, 4)); // Color
+      Excel.EscribirValor(Fila, 5, Excel.DatoOrigen(Fila, 5)); // Sistema
+      Excel.EscribirValor(Fila, 6, Excel.DatoOrigen(Fila, 6)); // Precio compra
+      Excel.AlinearHorizontal(Fila, 1, 'izquierda');
+      Excel.AlinearHorizontal(Fila, 2, 'izquierda');
+      Excel.AlinearHorizontal(Fila, 3, 'izquierda');
+      Excel.AlinearHorizontal(Fila, 4, 'izquierda');
+      Excel.AlinearHorizontal(Fila, 5, 'centro');
+      Excel.AlinearHorizontal(Fila, 6, 'derecha');
+      Excel.Formato(Fila, 6, '#,##0.00" €"');
+      %PRECIO_VENTA%
+      PrimeraTalla := %PRIMERA_TALLA%;
+      TituloLineas := Excel.UltimaFilaSeccionOrigen('TitulosLineas');
+      ColumnaImporte := Excel.ColumnaCeldaOrigen(TituloLineas,
+        Excel.CantidadCeldasOrigen(TituloLineas));
+      for Columna := PrimeraTalla to ColumnaImporte - 2 do
+      begin
+        Excel.EscribirValor(Fila, Columna, Excel.DatoOrigen(Fila, Columna));
+        Excel.AlinearHorizontal(Fila, Columna, 'centro');
+        Excel.Formato(Fila, Columna, Excel.FormatoOrigen(Fila, Columna));
+      end;
+      Columna := ColumnaImporte - 1; // Unidades totales
+      Excel.EscribirValor(Fila, Columna, Excel.DatoOrigen(Fila, Columna));
+      Excel.EscribirValor(Fila, ColumnaImporte,
+        Excel.DatoOrigen(Fila, ColumnaImporte));
+      Excel.AlinearHorizontal(Fila, Columna, 'derecha');
+      Excel.Formato(Fila, Columna, Excel.FormatoOrigen(Fila, Columna));
+      Excel.AlinearHorizontal(Fila, ColumnaImporte, 'derecha');
+      Excel.Formato(Fila, ColumnaImporte, '#,##0.00" €"');
+    end;
+    ''';
+  ImpuestosCompra = '''
+    procedure EscribirImpuestos;
+    var
+      Fila, Primera: Integer;
+    begin
+      Primera := Excel.PrimeraFilaSeccionOrigen('Impuestos');
+      if Primera > 0 then
+        for Fila := Primera to Excel.UltimaFilaSeccionOrigen('Impuestos') do
+        begin
+          Excel.EscribirValor(Fila, 1, Excel.DatoOrigen(Fila, 1)); // Tipo
+          Excel.EscribirValor(Fila, 2, Excel.DatoOrigen(Fila, 2)); // Base
+          Excel.EscribirValor(Fila, 3, Excel.DatoOrigen(Fila, 3)); // % IVA
+          Excel.EscribirValor(Fila, 4, Excel.DatoOrigen(Fila, 4)); // Cuota IVA
+          Excel.EscribirValor(Fila, 5, Excel.DatoOrigen(Fila, 5)); // % RE
+          Excel.EscribirValor(Fila, 6, Excel.DatoOrigen(Fila, 6)); // Cuota RE
+          Excel.AlinearHorizontal(Fila, 1, 'izquierda');
+          Excel.AlinearHorizontal(Fila, 2, 'derecha');
+          Excel.AlinearHorizontal(Fila, 3, 'derecha');
+          Excel.AlinearHorizontal(Fila, 4, 'derecha');
+          Excel.AlinearHorizontal(Fila, 5, 'derecha');
+          Excel.AlinearHorizontal(Fila, 6, 'derecha');
+          Excel.Formato(Fila, 2, '#,##0.00" €"');
+          Excel.Formato(Fila, 3, '0.##"%"');
+          Excel.Formato(Fila, 4, '#,##0.00" €"');
+          Excel.Formato(Fila, 5, '0.##"%"');
+          Excel.Formato(Fila, 6, '#,##0.00" €"');
+        end;
+    end;
+    ''';
+
+  TotalesCompra = '''
+    procedure EscribirTotales;
+    var
+      Fila, Columna, Primera, Ultima, Titulo, Importe: Integer;
+    begin
+      Fila := Excel.PrimeraFilaSeccionOrigen('Subtotal');
+      if Fila > 0 then
+      begin
+        Primera := Excel.PrimeraFilaArticulos;
+        Ultima := Excel.UltimaFilaArticulos;
+        Titulo := Excel.UltimaFilaSeccionOrigen('TitulosLineas');
+        Importe := Excel.ColumnaCeldaOrigen(Titulo,
+          Excel.CantidadCeldasOrigen(Titulo));
+        Excel.EscribirValor(Fila, 5, Excel.DatoOrigen(Fila, 5));
+        %SUBTOTAL%
+        Excel.AlinearHorizontal(Fila, Importe, 'derecha');
+        Excel.Formato(Fila, Importe, '#,##0.00" €"');
+      end;
+      Primera := Excel.PrimeraFilaSeccionOrigen('Totales');
+      if Primera > 0 then
+        for Fila := Primera to Excel.UltimaFilaSeccionOrigen('Totales') do
+        begin
+          // Bases, descuentos, retención y total de la factura.
+          Excel.EscribirValor(Fila, 1, Excel.DatoOrigen(Fila, 1));
+          Excel.EscribirValor(Fila, 2, Excel.DatoOrigen(Fila, 2));
+          Excel.EscribirValor(Fila, 3, Excel.DatoOrigen(Fila, 3));
+          Excel.EscribirValor(Fila, 4, Excel.DatoOrigen(Fila, 4));
+          Excel.AlinearHorizontal(Fila, 1, 'izquierda');
+          Excel.AlinearHorizontal(Fila, 2, 'derecha');
+          Excel.AlinearHorizontal(Fila, 3, 'derecha');
+          Excel.AlinearHorizontal(Fila, 4, 'derecha');
+          Excel.Formato(Fila, 2, '#,##0.00" €"');
+          Excel.Formato(Fila, 4, '#,##0.00" €"');
+        end;
+    end;
+    ''';
+
+  SubtotalHorizontal = '''
+    for Columna := %PRIMERA_TALLA% to Importe do
+    begin
+      Excel.Formula(Fila, Columna, '=SUM(' +
+        Excel.Referencia(Primera, Columna) + ':' +
+        Excel.Referencia(Ultima, Columna) + ')');
+      Excel.Formato(Fila, Columna, Excel.FormatoOrigen(Fila, Columna));
+    end;
+    ''';
+
+  SubtotalVertical = '''
+    Excel.EscribirValor(Fila, 7, Excel.DatoOrigen(Fila, 7)); // Total base
+    Excel.Formula(Fila, 6, '=SUM(F' + IntToStr(Primera) +
+      ':F' + IntToStr(Ultima) + ')');
+    Excel.Formato(Fila, 6, Excel.FormatoOrigen(Fila, 6));
+    Excel.Formula(Fila, Importe, '=SUM(H' + IntToStr(Primera) +
+      ':H' + IntToStr(Ultima) + ')');
+    ''';
+
+var
+  oProcedimientos: TProcedimientosScriptExcel;
+  iPrimeraTalla: Integer;
+  sPrecioVenta, sTitulos: string;
+
+  procedure Titulo(const AColumna, AEtiqueta: string);
+  begin
+    sTitulos := sTitulos + '  Excel.EscribirValor(Fila, ' + AColumna +
+      ', ' + QuotedStr(AEtiqueta) + ');' + sLineBreak;
+  end;
+
+begin
+  oProcedimientos.Cabecera := CabeceraCompra;
+  oProcedimientos.Impuestos := ImpuestosCompra;
+  sTitulos := 'procedure EscribirTitulosListado(Fila: Integer);' +
+    sLineBreak + 'var' + sLineBreak + '  Columna, Ultima: Integer;' +
+    sLineBreak + 'begin' + sLineBreak +
+    '  Ultima := Excel.ColumnaCeldaOrigen(Fila,' + sLineBreak +
+    '    Excel.CantidadCeldasOrigen(Fila));' + sLineBreak;
+  if AHorizontal then
+  begin
+    Titulo('1', STextoCodArtCompras);
+    Titulo('2', STextoRefPrvCompras2);
+    Titulo('3', STextoDescripcionCompras);
+    Titulo('4', STextoColorCompras);
+    Titulo('5', STextoSisCompras);
+    Titulo('6', 'Pr. Compra');
+    iPrimeraTalla := 7;
+    sPrecioVenta := '';
+    if AMostrarPrecioVenta then
+    begin
+      Titulo('7', 'Pr. Venta');
+      Inc(iPrimeraTalla);
+      sPrecioVenta :=
+        'Excel.EscribirValor(Fila, 7, Excel.DatoOrigen(Fila, 7));' +
+        sLineBreak + '  Excel.AlinearHorizontal(Fila, 7, ''derecha'');' +
+        sLineBreak + '  Excel.Formato(Fila, 7, ''#,##0.00" €"'');';
+    end;
+    sTitulos := sTitulos + '  // Las tallas dependen del documento abierto.' +
+      sLineBreak + '  for Columna := ' + IntToStr(iPrimeraTalla) +
+      ' to Ultima - 2 do' + sLineBreak +
+      '    Excel.EscribirValor(Fila, Columna, Excel.DatoOrigen(Fila, Columna));'
+      + sLineBreak;
+    Titulo('Ultima - 1', STextoUdsCompras);
+    Titulo('Ultima', STextoImporteCompras);
+    oProcedimientos.Articulo := StringReplace(DetalleHorizontal,
+      '%PRECIO_VENTA%', sPrecioVenta, []);
+    oProcedimientos.Articulo := StringReplace(oProcedimientos.Articulo,
+      '%PRIMERA_TALLA%', IntToStr(iPrimeraTalla), []);
+    oProcedimientos.Totales := StringReplace(TotalesCompra, '%SUBTOTAL%',
+      StringReplace(SubtotalHorizontal, '%PRIMERA_TALLA%',
+        IntToStr(iPrimeraTalla), []), []);
+  end
+  else
+  begin
+    Titulo('1', STextoLineaCompras);
+    Titulo('2', STextoArticuloCompras);
+    Titulo('3', STextoSkuCompras);
+    Titulo('4', STextoRefPrvCompras2);
+    Titulo('5', STextoDescripcionCompras);
+    Titulo('6', STextoCantCompras);
+    Titulo('7', STextoPrecioCompras);
+    Titulo('8', STextoTotalCompras);
+    oProcedimientos.Articulo := DetalleVertical;
+    oProcedimientos.Totales := StringReplace(TotalesCompra, '%SUBTOTAL%',
+      SubtotalVertical, []);
+  end;
+  oProcedimientos.Lineas := sTitulos +
+    '  for Columna := 1 to Ultima do' + sLineBreak +
+    '    FormatearTitulo(Fila, Columna, Columna);' + sLineBreak +
+    'end;' + sLineBreak + sLineBreak + LineasCompra;
+  Result := ScriptBaseExcel(oProcedimientos);
 end;
 
 end.

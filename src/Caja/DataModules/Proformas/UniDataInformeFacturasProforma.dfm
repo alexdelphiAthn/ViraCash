@@ -29,12 +29,13 @@
   end
   object unqryLineas: TUniQuery
     SQL.Strings = (
-      'SELECT L.*,'
+      'SELECT L.*, A.TIPO_CANTIDAD_ART AS UNIDAD_EXCEL,'
       '  CASE WHEN L.TIPO_VINCULO_PROCLIN = '#39'AJUSTE'#39
       '    THEN '#39'AJUSTE POSTERIOR'#39
       '    ELSE '#39'VENTA'#39
       '  END AS DESCRIPCION_VINCULO_PROCLIN'
       'FROM fza_proformas_caja_lineas L'
+      'LEFT JOIN fza_articulos A ON A.CODIGO_ART_ART = L.CODIGO_ART_PROCLIN'
       'WHERE L.ID_PROCAJ_PROCLIN = :id_proforma'
       'ORDER BY L.FECHA_OPERACION_PROCLIN,'
       '  L.ID_OPCAJA_PROCLIN, L.LINEA_PROCLIN')

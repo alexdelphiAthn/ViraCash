@@ -17,6 +17,11 @@
 </object>
 
 <li><object type="text/sitemap">
+<param name="Name" value="Enlazar tablas y vistas desde Excel">
+<param name="Local" value="es.htm#enlaces-excel">
+</object>
+
+<li><object type="text/sitemap">
 <param name="Name" value="Promociones del TPV">
 <param name="Local" value="es.htm#promociones">
 </object>
@@ -61,6 +66,11 @@
 <li><object type="text/sitemap">
 <param name="Name" value="Personalitzar Excel">
 <param name="Local" value="ca.htm#personalizar-excel">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Enllaçar taules i vistes des d’Excel">
+<param name="Local" value="ca.htm#enlaces-excel">
 </object>
 
 <li><object type="text/sitemap">
@@ -111,6 +121,11 @@
 </object>
 
 <li><object type="text/sitemap">
+<param name="Name" value="Look up tables and views from Excel">
+<param name="Local" value="en.htm#enlaces-excel">
+</object>
+
+<li><object type="text/sitemap">
 <param name="Name" value="POS promotions">
 <param name="Local" value="en.htm#promociones">
 </object>
@@ -155,6 +170,11 @@
 <li><object type="text/sitemap">
 <param name="Name" value="&#33258;&#23450;&#20041; Excel">
 <param name="Local" value="zh.htm#personalizar-excel">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="&#20174; Excel &#26597;&#35810;&#34920;&#21644;&#35270;&#22270;">
+<param name="Local" value="zh.htm#enlaces-excel">
 </object>
 
 <li><object type="text/sitemap">

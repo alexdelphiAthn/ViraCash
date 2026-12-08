@@ -26,7 +26,7 @@ uses
   dxSpreadSheet, dxSpreadSheetCore, cxGraphics, Vcl.Graphics,
   dxSpreadSheetTypes, dxSpreadSheetGraphics, dxCoreGraphics,
   dxSpreadSheetStyles, dxHashUtils,
-  inLibDevExcel, inLibHojaCalculoIntf,
+  inLibDevExcel, inLibHojaCalculoIntf, inLibInformeTabular,
   inLibInventariosAplicacionIntf;
 
 type
@@ -62,6 +62,7 @@ type
 procedure ExportarInventarioExcel(
   ASheetControl: TdxSpreadSheet;
   const QMaster, QLineas: TDataSet);
+function ColumnasInventarioExcel: TColumnasInformeTabular;
 
 // Lee la hoja a traves del lector (ILectorHojaCalculo). Busca las columnas
 // SKU, Cantidad y PMP Nuevo en las primeras filas. Si no encuentra cabecera,
@@ -86,6 +87,7 @@ procedure ImportarInventarioDesdeSheet(
 implementation
 
 uses
+  inLibHojaCalculoDevEx,
   System.DateUtils,
   System.Math,
   System.Variants,
@@ -166,33 +168,42 @@ begin
   end;
 end;
 
-procedure EscribirTitulosInventario(
-  AHoja: TdxSpreadSheetTableView;
+function ColumnasInventarioExcel: TColumnasInformeTabular;
+begin
+  Result := [
+    ColumnaInforme('LINEA_INVLIN', SCaptionLineaExcelInventario, 1),
+    ColumnaInforme('CODIGO_ART_INVLIN', SCaptionArticuloExcelInventario, 1),
+    ColumnaInforme('CODIGO_UNIDAD_INVLIN', STextoSkuArticulos, 1),
+    ColumnaInforme('DESCRIPCION_ARTICULO_INVLIN',
+      SCaptionDescripcionColExcelInventario, 1),
+    ColumnaInforme('LOTE_INVLIN', SCaptionLoteExcelInventario, 1),
+    ColumnaInforme('FECHA_CADUCIDAD_INVLIN', SCaptionCaducidadExcelInventario, 1),
+    ColumnaInforme('CANTIDAD_TEORICA_INVLIN', SCaptionTeoricasExcelInventario, 1),
+    ColumnaInforme('CANTIDAD_FISICA_INVLIN', SCaptionFisicasExcelInventario, 1),
+    ColumnaInforme('', SCaptionDiferenciaExcelInventario, 1),
+    ColumnaInforme('PRECIO_MEDIO_INVLIN', SCaptionPmpActualExcelInventario, 1),
+    ColumnaInforme('PRECIO_MEDIO_NUEVO_INVLIN', SCaptionPmpNuevoExcelInventario, 1),
+    ColumnaInforme('TOTAL_COSTE_DIFERENCIA_INVLIN',
+      SCaptionCosteExcelInventario, 1),
+    ColumnaInforme(ID_COLUMNA_FECHA_RECUENTO,
+      SCaptionFechaRecuentoExcelInventario, 1)];
+end;
+
+procedure EscribirTitulosInventario(AHoja: TdxSpreadSheetTableView;
   var AFila: Integer);
 var
+  aColumnas: TColumnasInformeTabular;
   iColumna: Integer;
+  eAlineacion: TdxSpreadSheetDataAlignHorz;
 begin
   Inc(AFila, 2);
-  W(AHoja, AFila, COL_LINEA, SCaptionLineaExcelInventario, True, ssahCenter);
-  W(AHoja, AFila, COL_ART, SCaptionArticuloExcelInventario, True, ssahCenter);
-  W(AHoja, AFila, COL_SKU, STextoSkuArticulos, True, ssahCenter);
-  W(AHoja, AFila, COL_DESC, SCaptionDescripcionColExcelInventario, True,
-    ssahCenter);
-  W(AHoja, AFila, COL_LOTE, SCaptionLoteExcelInventario, True, ssahCenter);
-  W(AHoja, AFila, COL_CADUC, SCaptionCaducidadExcelInventario, True,
-    ssahCenter);
-  W(AHoja, AFila, COL_TEOR, SCaptionTeoricasExcelInventario, True, ssahRight);
-  W(AHoja, AFila, COL_FISIC, SCaptionFisicasExcelInventario, True, ssahRight);
-  W(AHoja, AFila, COL_DIF, SCaptionDiferenciaExcelInventario, True, ssahRight);
-  W(AHoja, AFila, COL_PMP, SCaptionPmpActualExcelInventario, True, ssahRight);
-  W(AHoja, AFila, COL_PMPN, SCaptionPmpNuevoExcelInventario, True, ssahRight);
-  W(AHoja, AFila, COL_COSTE, SCaptionCosteExcelInventario, True, ssahRight);
-  W(AHoja, AFila, COL_FECHA_RECUENTO,
-    SCaptionFechaRecuentoExcelInventario,
-    True,
-    ssahCenter);
+  aColumnas := ColumnasInventarioExcel;
   for iColumna := 0 to COL_MAX do
   begin
+    eAlineacion := ssahCenter;
+    if (iColumna >= COL_TEOR) and (iColumna <= COL_COSTE) then
+      eAlineacion := ssahRight;
+    W(AHoja, AFila, iColumna, aColumnas[iColumna].Titulo, True, eAlineacion);
     if AHoja.Cells[AFila, iColumna] <> nil then
     begin
       AHoja.Cells[AFila, iColumna].Style.Font.Color := clWhite;
@@ -297,6 +308,7 @@ begin
   if AFilaFinal >= AFilaInicial then
   begin
     Inc(AFila);
+    MarcarSeccionDocumentoExcel(AHoja, sdeTotales, AFila, AFila);
     W(AHoja, AFila, COL_DESC, SCaptionTotalesExcelInventario, True, ssahRight);
     WFormula(AHoja, AFila, COL_TEOR,
       '=SUM(' + GetRef(AFilaInicial, COL_TEOR) + ':' +
@@ -358,12 +370,16 @@ begin
   try
     EscribirCabeceraInventario(oHoja, QMaster, iFila);
     EscribirTitulosInventario(oHoja, iFila);
+    MarcarSeccionDocumentoExcel(oHoja, sdeTitulosListado, iFila, iFila);
     EscribirLineasInventario(
       oHoja,
       QLineas,
       iFila,
       iFilaInicial,
       iFilaFinal);
+    MarcarFilasArticulosExcel(oHoja, iFilaInicial, iFilaFinal);
+    MarcarSeccionDocumentoExcel(oHoja, sdeDetalleListado,
+      iFilaInicial, iFilaFinal);
     EscribirTotalesInventario(
       oHoja,
       iFila,

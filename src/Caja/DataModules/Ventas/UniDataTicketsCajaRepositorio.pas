@@ -1311,9 +1311,7 @@ function TRepositorioTicketsCaja.ListarPieTicket(
 var
   i: Integer;
   sEmpresa: string;
-  sLinea: string;
   oDefinicion: TDefinicionSql;
-  oLista: TList<string>;
   oQuery: TUniQuery;
 begin
   SetLength(Result, 0);
@@ -1333,32 +1331,19 @@ begin
       oQuery);
     if oQuery.FieldByName('N').AsInteger = 4 then
     begin
-      oLista := TList<string>.Create;
-      try
-        FreeAndNil(oQuery);
-        oQuery := AbrirConsulta(
-          15,
-          procedure(AConsulta: TUniQuery)
-          begin
-            AConsulta.ParamByName('EMP').AsString := sEmpresa;
-          end);
-        if not oQuery.IsEmpty then
+      FreeAndNil(oQuery);
+      oQuery := AbrirConsulta(
+        15,
+        procedure(AConsulta: TUniQuery)
         begin
-          i := 1;
-          while i <= 4 do
-          begin
-            sLinea := Trim(
-              oQuery.FieldByName(
-                'TEXTO_PIE_TICKET_CAJA_' +
-                IntToStr(i) + '_EMP').AsString);
-            if sLinea <> '' then
-              oLista.Add(sLinea);
-            Inc(i);
-          end;
-        end;
-        Result := oLista.ToArray;
-      finally
-        FreeAndNil(oLista);
+          AConsulta.ParamByName('EMP').AsString := sEmpresa;
+        end);
+      if not oQuery.IsEmpty then
+      begin
+        SetLength(Result, 4);
+        for i := 1 to Length(Result) do
+          Result[i - 1] := Trim(oQuery.FieldByName(
+            'TEXTO_PIE_TICKET_CAJA_' + IntToStr(i) + '_EMP').AsString);
       end;
     end;
   finally

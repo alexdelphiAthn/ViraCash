@@ -24,7 +24,7 @@ const
   PARAMETRO_USAR_ALMACENES_TRANSITO = 'vgerUsarAlmacenesTransito';
   // Ticket de caja con formato FastReport (impreso como imagen): el
   // parámetro guarda el nombre de un formato de factura (frmPrintFac) que
-  // empieza por cPrefijoFormatoTicket. Vacío = ticket ESC/POS de texto.
+  // empieza por cPrefijoFormatoTicket. Con FASTREPORTS, vacío usa el original.
   cParametroFormatoTicket = 'vgerFormatoTicket';
   cPrefijoFormatoTicket = 'Ticket';
   // Sin marcar, la fase de cobro oculta el botón, las cajas y las
@@ -441,7 +441,7 @@ begin
   RegistrarParametro('Impresión',
                      cParametroFormatoTicket,
                      'Formato FastReport del ticket, impreso como imagen ' +
-                     '(vacío = ticket de texto)',
+                     '(vacío = formato original en modo FASTREPORTS)',
                      tpString,
                      '');
 end;

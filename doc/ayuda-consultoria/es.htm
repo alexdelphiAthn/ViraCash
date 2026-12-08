@@ -168,6 +168,24 @@ end.</code></pre>
 <p>Pulsa <strong>Depurar</strong> para pausar al inicio. Marca un punto de interrupción desde el margen o con <strong>F5</strong>. Usa <strong>F7</strong> para entrar, <strong>F8</strong> para avanzar y <strong>F9</strong> para continuar. <strong>Detener</strong> cancela la ejecución.</p>
 <p>Abre Campos y busca por el nombre del campo de la vista. Haz doble clic para insertar en Código una expresión como <code>Excel.CampoOrigen('Lineas', 'CANTIDAD_FACLIN', 1)</code>. El último argumento indica el registro de la fuente y empieza en 1. En Factura, el registro 1 es la cabecera. En Lineas, el registro 1 es la primera línea de la factura.</p>
 <p><code>Excel.NumeroRegistrosOrigen('Lineas')</code> devuelve cuántas líneas tiene la factura. El código generado guarda ese valor, recorre los registros con <code>while</code> y sitúa los subtotales de IVA, el IRPF y el total a pagar después de la última línea. Los importes fiscales se leen de la vista de factura.</p>
+<h3 id="enlaces-excel">Enlazar tablas y vistas desde Excel</h3>
+<p>En <strong>Imprimir → Excel → Personalizar Excel</strong>, abre <strong>Código</strong>. Escribe <code>Excel.</code> para ver las funciones o consulta <strong>Referencia Pascal</strong>. El enlace es de solo lectura y requiere el permiso de diseño de Consultoría.</p>
+<ul>
+<li><code>Excel.EnlazarRegistro(Origen, CampoClave, Clave)</code>. Busca un registro de la tabla o vista por su clave.</li>
+<li><code>Excel.EnlazarRegistroFiltrado(Origen, CampoClave, Clave, CampoFiltro, Filtro)</code>. Busca un registro por su clave y exige que el campo del filtro tenga el valor indicado.</li>
+<li><code>Excel.CampoEnlazado(Registro, Campo)</code>. Lee un campo del registro obtenido sin ejecutar otra consulta. Puedes llamar a esta función una vez por cada campo que necesites.</li>
+</ul>
+<p>Si no hay coincidencia, el enlace devuelve <code>Null</code> y los campos se muestran como celdas vacías. Si hay varias coincidencias, ajusta la clave o el filtro para obtener un solo registro.</p>
+<p>Para añadir el nombre y el código del proveedor principal de cada artículo de un inventario, declara <code>Proveedor: Variant</code> en <code>EscribirArticulo(Fila, Registro)</code> y añade este bloque al cuerpo del procedimiento. En <code>EscribirTitulosListado</code>, pon <strong>Proveedor</strong> en N y <strong>Código proveedor</strong> en P. Cambia las columnas si ya están ocupadas.</p>
+<pre><code>Proveedor := Excel.EnlazarRegistroFiltrado(
+  'vi_articulos_proveedores', 'CODIGO_ART_ART',
+  Excel.TextoCampoOrigen('Lineas', 'CODIGO_ART_INVLIN', Registro),
+  'ESPROVEEDORPRINCIPAL', 'S');
+
+Excel.EscribirValor(Fila, 14,
+  Excel.CampoEnlazado(Proveedor, 'RAZON_SOCIAL_PRV'));
+Excel.EscribirValor(Fila, 16,
+  Excel.CampoEnlazado(Proveedor, 'CODIGO_PRV_PRV'));</code></pre>
 <h3 id="celda-calculada">Calcular una celda</h3>
 <p>Selecciona todo en Código, pulsa Insertar junto al ejemplo completo de Referencia Pascal y prueba el resultado con Previsualizar. Crea la hoja Prueba, escribe 2 y 15 en B2 y C2 y muestra 30 en D2.</p>
 <h3 id="redisenar-excel">Crear una portada con los datos de una factura</h3>

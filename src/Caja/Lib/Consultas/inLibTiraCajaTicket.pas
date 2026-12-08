@@ -146,7 +146,7 @@ uses
   dxSpreadSheet, dxSpreadSheetCore, dxSpreadSheetGraphics,
   dxSpreadSheetTypes, dxSpreadSheetStyles, dxHashUtils,
   inLibDir, inLibFormatoDocumento, inLibVerifactu,
-  inLibDevExcel,
+  inLibDevExcel, inLibHojaCalculoDevEx,
   inLibMsgTickets, inLibMsgCaja;
 
 type
@@ -1596,6 +1596,7 @@ begin
       FHoja.BeginUpdate;
       try
         EscribirCabecera;
+        MarcarSeccionDocumentoExcel(FHoja, sdeTitulosListado, 5, 5);
         ProcesarOperaciones;
       finally
         FHoja.EndUpdate;
@@ -1605,6 +1606,7 @@ begin
       FPreview.AsignarNombreArchivo(
         Format(SFormatoNombreArchivoTiraCajaExcel,
           [FormatDateTime('yyyy_mm_dd_hh_nn_ss', Now)]));
+      FPreview.AsignarInforme('Informes/TiraCaja');
       FPreview.Mostrar;
     end;
   finally

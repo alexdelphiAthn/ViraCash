@@ -145,7 +145,6 @@ type
       const AEnviarCorreo: TEnviarCorreoFactura);
     function ObtenerNombreFactura(ADataSet: TDataSet): string;
     procedure AplicarSkuDescripcionReport(AReport: TfrxReport);
-    function LineasClienteFueraDelFormato(AAnchoLinea: Integer): TArray<string>;
   public
     dmFac: TdmFacturas;
   end;
@@ -564,14 +563,11 @@ procedure TfrmPrintFac.btnExcelClick(Sender: TObject);
 var
   fPreview: TfrmMtoPreviewExcel;
   NombreSugerido: string;
-  oOrigen: TExpresionesOrigenExcel;
   oFactura, oLineas: TFuenteExcelPersonalizado;
 begin
   Screen.Cursor := crHourGlass;
   fPreview := TfrmMtoPreviewExcel.Create(Self);
-  oOrigen := nil;
   try
-    oOrigen := TExpresionesOrigenExcel.Create;
     fPreview.PopupParent := Self;
     NombreSugerido := ObtenerNombreFactura(dmFac.unqryTablaG);
     fPreview.DialogoGuardar.InitialDir :=
@@ -582,11 +578,7 @@ begin
         ParametrosApp, RegistroLog, ConexionPrincipal,
         fPreview.dxSpreadSheet1,
         dmFac.unqryTablaG,
-        dmFac.unqryLinFac,
-        procedure(AFila, AColumna: Integer; AExpresion: string)
-        begin
-          oOrigen.AddOrSetValue(Point(AColumna, AFila), AExpresion);
-        end);
+        dmFac.unqryLinFac, UnidadesMedida);
       AbrirCabeceraInformeFactura(dmFac.unqryFacPrint,
         dmFac.unqryTablaG.FieldByName('SERIE_FAC').AsString,
         dmFac.unqryTablaG.FieldByName('NUMERO_FAC').AsString);
@@ -596,10 +588,6 @@ begin
     oFactura := FuenteExcelDesdeDatos('Factura', dmFac.unqryFacPrint,
       RotulosCamposExcelFactura, True);
     oFactura.DatosOrigen := dmFac.unqryTablaG;
-    oFactura.HojaDestino := 1;
-    oFactura.ExpresionesOrigen := oOrigen;
-    oFactura.PrimeraFilaDetalle := PrimeraFilaDetalleFacturaExcel;
-    oFactura.GenerarDetalle := GenerarDetalleFacturaExcel;
     oFactura.DescripcionOrigen := 'cabecera en vi_facturas, con campos de ' +
       'impresión en vi_facturas_print.';
     oLineas := FuenteExcelDesdeDatos('Lineas', dmFac.unqryLinFac,
@@ -615,11 +603,10 @@ begin
     oLineas.DescripcionOrigen := 'vi_facturas_lineas, por serie y número ' +
       'de factura, ordenadas por LINEA_FACLIN.';
     fPreview.HabilitarPersonalizacion('VentaMayor/Factura',
-      [oFactura, oLineas], 'VentaMayor');
+      [oFactura, oLineas], 'VentaMayor', ScriptBaseFacturaExcel);
     fPreview.ShowModal;
   finally
     fPreview.Free;
-    oOrigen.Free;
   end;
 end;
 
@@ -748,39 +735,6 @@ begin
       end;
     end;
   end;
-end;
-
-function TfrmPrintFac.LineasClienteFueraDelFormato(
-  AAnchoLinea: Integer): TArray<string>;
-var
-  Objetos: TList;
-  I: Integer;
-  Memo: TfrxMemoView;
-  Campo: TCampoClienteImpresion;
-  Campos: TCamposClienteImpresion;
-  Nombre, Texto: string;
-begin
-  Campos := [];
-  Objetos := frxrprt1.AllObjects;
-  for I := 0 to Objetos.Count - 1 do
-    if TObject(Objetos[I]) is TfrxMemoView then
-    begin
-      Memo := TfrxMemoView(Objetos[I]);
-      if Memo.Visible then
-      begin
-        Texto := Memo.Text;
-        for Campo := Low(Campo) to High(Campo) do
-        begin
-          Nombre := CAMPOS_CLIENTE_IMPRESION[Campo] + '_IMP';
-          if ((Memo.DataSet = dmFac.fxdsPrintFac) and
-              SameText(Memo.DataField, Nombre)) or
-             (Pos('Facturas."' + Nombre + '"', Texto) > 0) then
-            Include(Campos, Campo);
-        end;
-      end;
-    end;
-  Result := LineasClienteTicket(LeerClienteImpresion(dmFac.unqryFacPrint,
-    '_IMP'), AAnchoLinea, Campos);
 end;
 
 // Una factura simplificada sin cliente no imprime la caja del receptor

@@ -37,12 +37,7 @@ type
   TTraspasoTicket = class
   private
     type
-      TFormatoReposicion = record
-        AnchoArticulo: Integer;
-        AnchoPedido: Integer;
-        AnchoStockOrigen: Integer;
-        Fuente: TFuenteTermica;
-      end;
+      TFormatoReposicion = TFormatoColumnasReposicion;
     class function CrearFormatoReposicion(
       const ALineas: TArray<TLineaSolicitudTraspasoTicket>):
       TFormatoReposicion;
@@ -103,8 +98,12 @@ type
       const APreview: IPreviewTicket;
       ATicket: TTicketTermico;
       const ASerie, ANumero, AImpresora: string;
-      AEsReposicion, ADuplicado: Boolean; AFecha: TDateTime);
+      AEsReposicion, ADuplicado: Boolean);
   public
+    class procedure ComponerSolicitud(ATicket: TTicketTermico;
+      const ACabecera: TSolicitudTraspasoTicket;
+      const ALineas: TArray<TLineaSolicitudTraspasoTicket>;
+      const ASerie, ANumero: string; ADuplicado: Boolean = False);
     // Imprime/previsualiza el ticket de una solicitud de traspaso ya grabada.
     class procedure ImprimirSolicitud(
                                       const APreview: IPreviewTicket;
@@ -383,6 +382,7 @@ begin
     FormatFloat('0.###', ALinea.CantidadPedida), '', '', '',
     FormatFloat('0.###', ALinea.StockOrigen),
     FormatFloat('0.###', ALinea.StockDestino));
+  ATicket.AsignarFormatoReposicion(AFormato);
 end;
 
 class procedure TTraspasoTicket.ImprimirLineaSku(ATicket: TTicketTermico;
@@ -417,9 +417,11 @@ begin
     '', '', '', TextoCantidadTicketTraspaso(AOrigen, AUnidad),
     TextoCantidadTicketTraspaso(ADestino, AUnidad));
   ATicket.TextoColumnas(AEtiqOrigen,
-    TextoCantidadTicketTraspaso(AOrigen, AUnidad));
+    TextoCantidadTicketTraspaso(AOrigen, AUnidad), N_CHAR_LIN,
+    cfStockOrigenSolicitud);
   ATicket.TextoColumnas(AEtiqDestino,
-    TextoCantidadTicketTraspaso(ADestino, AUnidad));
+    TextoCantidadTicketTraspaso(ADestino, AUnidad), N_CHAR_LIN,
+    cfStockDestinoSolicitud);
 end;
 
 class procedure TTraspasoTicket.ImprimirLoteSerie(ATicket: TTicketTermico;
@@ -473,6 +475,7 @@ var
   sVentasDesde, sVentasHasta: string;
 begin
   ATicket.Inicializar;
+  ATicket.MarcarSeccion(svCabecera);
   ATicket.ConfigurarEspanol;
   ATicket.Alinear(alCentro);
   ATicket.Negrita(True);
@@ -480,7 +483,7 @@ begin
     ATicket.EscribirLinea(STicketReposicionAutomatica)
   else
     ATicket.EscribirLinea(STicketSolicitudTraspaso);
-  ATicket.EscribirLinea(ASerie + '/' + ANumero);
+  ATicket.EscribirLinea(ASerie + '/' + ANumero, cfDocumento);
   ATicket.Negrita(False);
   if ADuplicado then
   begin
@@ -542,6 +545,7 @@ begin
     ATicket.EscribirLinea(STicketArticulos);
     ATicket.LineaSeparadora('-');
   end;
+  ATicket.MarcarFinCabeceraArticulos;
   if AEsReposicion then
     sEtiquetaUnidades := STicketAPedir
   else
@@ -567,7 +571,8 @@ begin
       if sClaveProveedor <> sClaveProveedorAnterior then
       begin
         if iLinea > 0 then
-          ATicket.LineaSeparadora('-');
+          ATicket.EscribirLinea(StringOfChar('-', N_CHAR_LIN),
+            cfSeparadorProveedor);
         if sProveedor = '' then
           sProveedor := STicketSinProveedor;
         sRotuloProveedor := STicketProveedor + ' ' + sProveedor;
@@ -577,7 +582,8 @@ begin
             1,
             N_CHAR_LIN);
         ATicket.Negrita(True);
-        ATicket.EscribirLinea(sRotuloProveedor);
+        ATicket.EscribirLinea(sRotuloProveedor, cfProveedorReposicion,
+          Copy(sProveedor, 1, N_CHAR_LIN - Length(STicketProveedor) - 1));
         ATicket.Negrita(False);
         sClaveProveedorAnterior := sClaveProveedor;
       end;
@@ -604,19 +610,38 @@ begin
   end;
 end;
 
+class procedure TTraspasoTicket.ComponerSolicitud(ATicket: TTicketTermico;
+  const ACabecera: TSolicitudTraspasoTicket;
+  const ALineas: TArray<TLineaSolicitudTraspasoTicket>;
+  const ASerie, ANumero: string; ADuplicado: Boolean);
+var
+  bEsReposicion: Boolean;
+begin
+  bEsReposicion := SameText(Trim(ACabecera.Tipo), 'AUTO');
+  ImprimirCabeceraSolicitud(ATicket, ACabecera, ASerie, ANumero,
+    bEsReposicion, ADuplicado);
+  ATicket.MarcarSeccion(svArticulos);
+  ImprimirLineasSolicitud(ATicket, ALineas, bEsReposicion);
+  ATicket.MarcarSeccion(svCobro);
+  ATicket.MarcarSeccion(svVales);
+  ATicket.MarcarSeccion(svImpuestos);
+  ATicket.MarcarSeccion(svPie);
+  ATicket.LineaSeparadora('-');
+  ATicket.Alinear(alCentro);
+  ATicket.EscribirLinea(FormatDateTime('dd/mm/yyyy hh:nn:ss', ACabecera.Fecha));
+  ATicket.SaltarLineas(2);
+  ATicket.MarcarSeccion(svFin);
+  ATicket.CortarPapel;
+end;
+
 class procedure TTraspasoTicket.CerrarSolicitud(
   const APreview: IPreviewTicket;
   ATicket: TTicketTermico;
   const ASerie, ANumero, AImpresora: string;
-  AEsReposicion, ADuplicado: Boolean; AFecha: TDateTime);
+  AEsReposicion, ADuplicado: Boolean);
 var
   ComandosESC, RutaPDF, sPrefijoPDF: string;
 begin
-  ATicket.LineaSeparadora('-');
-  ATicket.Alinear(alCentro);
-  ATicket.EscribirLinea(FormatDateTime('dd/mm/yyyy hh:nn:ss', AFecha));
-  ATicket.SaltarLineas(2);
-  ATicket.CortarPapel;
   // Vista previa (DEBUG) o impresion real
   ComandosESC := ATicket.ObtenerComandos;
   if AEsReposicion then
@@ -668,13 +693,6 @@ begin
       else
         Ticket := TTicketTermico.Create(sImpresora, nil, ttSolicitud);
       try
-        ImprimirCabeceraSolicitud(
-          Ticket,
-          Cabecera,
-          ASerie,
-          ANumero,
-          bEsReposicion,
-          ADuplicado);
         // Lineas: por SKU, descripcion del articulo (denormalizada en la
         // propia linea, igual que en los movimientos), cantidad pedida y
         // stock disponible en origen y destino.
@@ -683,7 +701,8 @@ begin
           ASerie,
           Cabecera.Origen,
           Cabecera.Destino);
-        ImprimirLineasSolicitud(Ticket, Lineas, bEsReposicion);
+        ComponerSolicitud(Ticket, Cabecera, Lineas, ASerie, ANumero,
+          ADuplicado);
         CerrarSolicitud(
           APreview,
           Ticket,
@@ -691,8 +710,7 @@ begin
           ANumero,
           sImpresora,
           bEsReposicion,
-          ADuplicado,
-          Cabecera.Fecha);
+          ADuplicado);
       finally
         FreeAndNil(Ticket);
       end;

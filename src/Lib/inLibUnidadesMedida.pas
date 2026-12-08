@@ -92,10 +92,22 @@ type
       read GetUnidadesMedida;
   end;
 
+function MascaraCantidadExcel(AUnidades: TUnidadesMedida;
+  const ACodigo: string): string;
+
 implementation
 
 uses
   inLibRegistroLogNulo;
+
+function MascaraCantidadExcel(AUnidades: TUnidadesMedida;
+  const ACodigo: string): string;
+begin
+  if Assigned(AUnidades) and AUnidades.Existe(ACodigo) then
+    Result := '#,##' + AUnidades.Mascara(ACodigo)
+  else
+    Result := '#,##0.######';
+end;
 
 { TUnidadesMedida }
 

@@ -84,6 +84,8 @@ type
       const APermisos: IPermisosAplicacion; const AUsuario: string;
       AOwner: TComponent = nil); reintroduce;
     function PuedeDisenar: Boolean;
+    function BuscarValorEnOrigen(const AOrigen, ACampoClave, ACampoResultado,
+      ACampoFiltro: string; const AClave, AFiltro: Variant): Variant;
     function Puede(const ANombre, AAccion: string): Boolean;
     function PuedeEjecutarAccion(const APagina: TPaginaExtension;
       const AAccion: string): Boolean;
@@ -838,6 +840,63 @@ end;
 function Ident(const S: string): string;
 begin
   Result := #96 + StringReplace(S, #96, #96#96, [rfReplaceAll]) + #96;
+end;
+
+function TRepositorioPaginas.BuscarValorEnOrigen(
+  const AOrigen, ACampoClave, ACampoResultado, ACampoFiltro: string;
+  const AClave, AFiltro: Variant): Variant;
+var
+  oConsulta: TUniQuery;
+  sSql, sSeleccion: string;
+  iCampo: Integer;
+begin
+  if not PuedeDisenar then
+    raise EValidacionBBDD.Create(SFaltaPermisoDiseno);
+  if (Trim(AOrigen) = '') or (Trim(ACampoClave) = '') then
+    raise EArgumentException.Create(TextoConsultoria(
+      'Indica la tabla o vista y el campo clave.'));
+  if ACampoResultado = '' then
+    sSeleccion := '*'
+  else
+    sSeleccion := Ident(ACampoResultado);
+  sSql := 'SELECT ' + sSeleccion + ' FROM ' + Ident(AOrigen) +
+    ' WHERE ' + Ident(ACampoClave) + ' = :clave';
+  if ACampoFiltro <> '' then
+    if VarIsNull(AFiltro) or VarIsEmpty(AFiltro) then
+      sSql := sSql + ' AND ' + Ident(ACampoFiltro) + ' IS NULL'
+    else
+      sSql := sSql + ' AND ' + Ident(ACampoFiltro) + ' = :filtro';
+  oConsulta := Consulta(sSql + ' LIMIT 2');
+  try
+    oConsulta.ReadOnly := True;
+    oConsulta.ParamByName('clave').Value := AClave;
+    if (ACampoFiltro <> '') and not (VarIsNull(AFiltro) or VarIsEmpty(AFiltro))
+    then
+      oConsulta.ParamByName('filtro').Value := AFiltro;
+    oConsulta.Open;
+    Result := Null;
+    if not oConsulta.Eof then
+    begin
+      if ACampoResultado = '' then
+      begin
+        Result := VarArrayCreate([0, oConsulta.FieldCount * 2 - 1], varVariant);
+        for iCampo := 0 to oConsulta.FieldCount - 1 do
+        begin
+          Result[iCampo * 2] := oConsulta.Fields[iCampo].FieldName;
+          Result[iCampo * 2 + 1] := oConsulta.Fields[iCampo].Value;
+        end;
+      end
+      else
+        Result := oConsulta.Fields[0].Value;
+      oConsulta.Next;
+      if not oConsulta.Eof then
+        raise EValidacionBBDD.CreateFmt(TextoConsultoria(
+          'El enlace con %s devuelve varias filas para la clave %s. ' +
+          'Usa una clave única o añade un filtro.'), [AOrigen, VarToStr(AClave)]);
+    end;
+  finally
+    oConsulta.Free;
+  end;
 end;
 
 function TRepositorioPaginas.Opciones(Propietario: TComponent;

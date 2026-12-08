@@ -271,6 +271,7 @@ function CrearDocumentosTrabajoCompraInyectada(
 implementation
 
 uses
+  inLibPersonalizarExcel,
   inLibMsgFacturas,
   inLibMensajesVcl, UniDataDocumentosTrabajoRepositorio,
   inLibListasRegalos, inLibMsgListasRegalos,
@@ -1150,6 +1151,11 @@ begin
           finally
             Screen.Cursor := crDefault;
           end;
+          fPreview.HabilitarPersonalizacion('Informes/DocumentoTrabajo',
+            [FuenteExcelDesdeDatos('Cabecera', dsCabecera, nil, True),
+             FuenteExcelDesdeDatos('Lineas', dmmDocumentosTrabajo.unqryLineas,
+               ColumnasDocumentoTrabajoExcel)],
+            Caption);
           fPreview.ShowModal;
         finally
           FreeAndNil(fPreview);

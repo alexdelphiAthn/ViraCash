@@ -44,7 +44,7 @@ uses
   inLibCajaFotosOperacionGridVcl,
   inLibFotosMiniaturasGridVcl,
   inLibPermisosIntf, inLibCajaPantallaInyeccion,
-  inLibReimpresionOperacionCaja;
+  inLibReimpresionOperacionCaja, inLibPersonalizarExcel;
 
 type
   TfrmMtoCajaOperacionesHist = class(TfrmMtoGen)
@@ -229,8 +229,10 @@ type
     procedure ExportarVistaExcel(ASheetControl: TdxSpreadSheet;
                                  const AHoja,
                                        ATitulo: string;
-                                 AVista: TcxGridDBTableView);
-    procedure ExportarOperacionExcel(ASheetControl: TdxSpreadSheet);
+                                 AVista: TcxGridDBTableView;
+                                 var AFuentes: TFuentesExcelPersonalizado);
+    procedure ExportarOperacionExcel(ASheetControl: TdxSpreadSheet;
+      var AFuentes: TFuentesExcelPersonalizado);
   public
     constructor Create(
       AOwner: TComponent;
@@ -251,11 +253,12 @@ type
 implementation
 
 uses
+  inLibInformeTabular,
   System.StrUtils,
   inLibMensajesVcl,
   inLibWin, inLibUser, inLibShowMto,
   inMtoModalGenImpSave, inMtoModalImpOperaciones, inMtoPreviewExcel,
-  inLibDevExcel, inLibFotos, inLibFiltroUsuario,
+  inLibDevExcel, inLibFotos, inLibFiltroUsuario, inLibHojaCalculoDevEx,
   dxSpreadSheetGraphics, inLibMsgCaja, inLibMsgComun, inLibMsgFacturas,
   inMtoCajaFormatosTicket;
 
@@ -1200,6 +1203,7 @@ procedure TfrmMtoCajaOperacionesHist.actExportarOperacionExcelExecute(
 var
   fPreview: TfrmMtoPreviewExcel;
   sNombre: string;
+  aFuentes: TFuentesExcelPersonalizado;
 begin
   inherited;
   if not PuedeExportar then
@@ -1226,10 +1230,15 @@ begin
            ValorCampoPrincipal('CODIGO_CAJA_OPCAJA'),
            ValorCampoPrincipal('NUMERO_OPERACION_OPCAJA')]);
         fPreview.DialogoGuardar.FileName := sNombre;
-        ExportarOperacionExcel(fPreview.dxSpreadSheet1);
+        aFuentes := [FuenteExcelDesdeDatos('Cabecera', dsTablaG.DataSet,
+          nil, True)];
+        ExportarOperacionExcel(fPreview.dxSpreadSheet1, aFuentes);
       finally
         Screen.Cursor := crDefault;
       end;
+      fPreview.HabilitarPersonalizacion('Informes/DetalleOperacionCaja',
+        aFuentes,
+        Caption);
       fPreview.ShowModal;
     finally
       FreeAndNil(fPreview);
@@ -1377,7 +1386,7 @@ procedure TfrmMtoCajaOperacionesHist.ExportarVistaExcel(
   ASheetControl: TdxSpreadSheet;
   const AHoja,
         ATitulo: string;
-  AVista: TcxGridDBTableView);
+  AVista: TcxGridDBTableView; var AFuentes: TFuentesExcelPersonalizado);
 var
   Sheet: TdxSpreadSheetTableView;
   ds: TDataSet;
@@ -1385,6 +1394,8 @@ var
   Campo: TField;
   Col: TcxGridDBColumn;
   aColumnas: TArray<TcxGridDBColumn>;
+  aCampos: TColumnasInformeTabular;
+  oFuente: TFuenteExcelPersonalizado;
   iCol, iRow, iFilaCabecera: Integer;
 begin
   if VistaTieneDatos(AVista) then
@@ -1413,10 +1424,20 @@ begin
       for iCol := 0 to High(aColumnas) do
       begin
         Col := aColumnas[iCol];
+        aCampos := aCampos + [ColumnaInforme(Col.DataBinding.FieldName,
+          Col.Caption, 1)];
         W(Sheet, iRow, iCol, Col.Caption, True, ssahCenter);
         Sheet.Cells[iRow, iCol].Style.Brush.BackgroundColor := clSilver;
         if Col.Width > 0 then
           Sheet.Columns[iCol].Size := Col.Width;
+      end;
+      if Length(aColumnas) > 0 then
+      begin
+        MarcarSeccionDocumentoExcel(Sheet, sdeTitulosListado,
+          iFilaCabecera, iFilaCabecera);
+        oFuente := FuenteExcelDesdeDatos(Sheet.Caption, ds, aCampos);
+        oFuente.HojaExportada := Sheet.Caption;
+        AFuentes := AFuentes + [oFuente];
       end;
       Inc(iRow);
       ds.DisableControls;
@@ -1450,6 +1471,9 @@ begin
                      iRow - 1,
                      High(aColumnas),
                      sscbsThin);
+        if Length(aColumnas) > 0 then
+          MarcarSeccionDocumentoExcel(Sheet, sdeDetalleListado,
+            iFilaCabecera + 1, iRow - 1);
       finally
         Sheet.EndUpdate;
       end;
@@ -1457,42 +1481,42 @@ begin
 end;
 
 procedure TfrmMtoCajaOperacionesHist.ExportarOperacionExcel(
-  ASheetControl: TdxSpreadSheet);
+  ASheetControl: TdxSpreadSheet; var AFuentes: TFuentesExcelPersonalizado);
 begin
   ASheetControl.ClearAll;
   ExportarResumenExcel(ASheetControl);
   ExportarVistaExcel(ASheetControl,
                      SNombreHojaDetalleOperacionCaja,
                      STituloDetalleOperacionCaja,
-                     FtvDetalleOperacion);
+                     FtvDetalleOperacion, AFuentes);
   ExportarVistaExcel(ASheetControl,
                      SNombreHojaPagosOperacionCaja,
                      STituloPagosOperacionCaja,
-                     FtvDetallePagos);
+                     FtvDetallePagos, AFuentes);
   ExportarVistaExcel(ASheetControl,
                      SNombreHojaValesOperacionCaja,
                      STituloValesOperacionCaja,
-                     FtvDetalleVales);
+                     FtvDetalleVales, AFuentes);
   ExportarVistaExcel(ASheetControl,
                      SNombreHojaMovimientosOperacionCaja,
                      STituloMovimientosOperacionCaja,
-                     FtvDetalleMovimientos);
+                     FtvDetalleMovimientos, AFuentes);
   ExportarVistaExcel(ASheetControl,
                      SNombreHojaClienteOperacionCaja,
                      STituloClienteOperacionCaja,
-                     FtvDetalleCliente);
+                     FtvDetalleCliente, AFuentes);
   ExportarVistaExcel(ASheetControl,
                      SNombreHojaDepositosOperacionCaja,
                      STituloDepositosOperacionCaja,
-                     FtvDetalleDepositos);
+                     FtvDetalleDepositos, AFuentes);
   ExportarVistaExcel(ASheetControl,
                      SNombreHojaBorradorOperacionCaja,
                      STituloBorradorOperacionCaja,
-                     FtvDetalleFacturaCab);
+                     FtvDetalleFacturaCab, AFuentes);
   ExportarVistaExcel(ASheetControl,
                      SNombreHojaLineasBorradorOperacionCaja,
                      STituloLineasBorradorOperacionCaja,
-                     FtvDetalleFacturaLin);
+                     FtvDetalleFacturaLin, AFuentes);
 end;
 
 function TfrmMtoCajaOperacionesHist.CrearVistaEnContenedor(

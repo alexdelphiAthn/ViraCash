@@ -1318,7 +1318,6 @@ begin
     FColsModoConstruido := True;
     MontarColumnasModoEntrada(oPlan);
     AplicarPresentacionModoEntrada(oConfiguracion);
-    ActualizarVisibilidadPropiedadesArticulo;
   end;
 end;
 

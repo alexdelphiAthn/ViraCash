@@ -168,6 +168,24 @@ end.</code></pre>
 <p>点击<strong>调试</strong>在脚本开始处暂停。点击行号旁的边栏或按 <strong>F5</strong> 设置断点。按 <strong>F7</strong> 单步进入，按 <strong>F8</strong> 单步跳过，按 <strong>F9</strong> 继续运行。点击<strong>停止</strong>取消执行。</p>
 <p>打开字段选项卡，按视图字段名搜索。双击即可在代码选项卡中插入表达式，例如 <code>Excel.CampoOrigen('Lineas', 'CANTIDAD_FACLIN', 1)</code>. 最后一个参数是数据源中的记录序号，从 1 开始。Factura 的第 1 条记录是发票表头，Lineas 的第 1 条记录是第一行发票明细。</p>
 <p><code>Excel.NumeroRegistrosOrigen('Lineas')</code> 返回发票明细行数。生成的脚本保存该值，用 <code>while</code> 遍历记录，并在最后一行之后写入增值税小计、预扣税和应付总额。税额来自发票视图。</p>
+<h3 id="enlaces-excel">从 Excel 查询表和视图</h3>
+<p>在 <strong>打印 → Excel → 自定义 Excel</strong> 中打开<strong>代码</strong>。输入 <code>Excel.</code> 查看函数列表，也可打开 <strong>Pascal 参考</strong>。查询为只读操作，需要咨询模块的设计权限。</p>
+<ul>
+<li><code>Excel.EnlazarRegistro(Origen, CampoClave, Clave)</code>. 按键值从表或视图中查找一条记录。</li>
+<li><code>Excel.EnlazarRegistroFiltrado(Origen, CampoClave, Clave, CampoFiltro, Filtro)</code>. 按键值查找一条记录，并要求筛选字段等于指定值。</li>
+<li><code>Excel.CampoEnlazado(Registro, Campo)</code>. 读取已找到记录中的字段，无需再次查询。每个需要的字段都可以调用一次。</li>
+</ul>
+<p>如果没有匹配项，查询返回 <code>Null</code>，相应的单元格显示为空白。如果存在多个匹配项，请调整键值或筛选条件，使其只匹配一条记录。</p>
+<p>要为每条盘点明细添加主供应商名称和代码，请在 <code>EscribirArticulo(Fila, Registro)</code> 中声明 <code>Proveedor: Variant</code>，然后将以下代码加入过程体。在 <code>EscribirTitulosListado</code> 中为 N 列添加<strong>供应商</strong>标题，为 P 列添加<strong>供应商代码</strong>标题。如果这些列已被使用，请选择其他列。</p>
+<pre><code>Proveedor := Excel.EnlazarRegistroFiltrado(
+  'vi_articulos_proveedores', 'CODIGO_ART_ART',
+  Excel.TextoCampoOrigen('Lineas', 'CODIGO_ART_INVLIN', Registro),
+  'ESPROVEEDORPRINCIPAL', 'S');
+
+Excel.EscribirValor(Fila, 14,
+  Excel.CampoEnlazado(Proveedor, 'RAZON_SOCIAL_PRV'));
+Excel.EscribirValor(Fila, 16,
+  Excel.CampoEnlazado(Proveedor, 'CODIGO_PRV_PRV'));</code></pre>
 <h3 id="celda-calculada">计算单元格</h3>
 <p>在代码选项卡中全选，点击 Pascal 参考的完整示例旁的插入，再点击预览。示例创建 Prueba 工作表，在 B2 和 C2 中写入 2 和 15，并在 D2 中显示 30。</p>
 <h3 id="redisenar-excel">创建发票汇总封面</h3>

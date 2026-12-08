@@ -259,7 +259,8 @@ uses
   inLibMsgGarantias, inLibMsgReparaciones, inLibReparacionesIntf,
   inMtoModalReparacion, inLibErroresBBDD, inLibTrazabilidad,
   inMtoModalImpReparacion,
-  inLibDevExp, inLibGarantiasResguardo, inLibDatasets, inLibDir, frxClass,
+  inLibDevExp, inMtoPreviewExcel,
+  inLibGarantiasResguardo, inLibDatasets, inLibDir, frxClass,
   inLibCajaVentanasIntf;
 
 {$R *.dfm}
@@ -1691,9 +1692,9 @@ end;
 procedure TfrmMtoGarantiasReclamaciones.btnExcelClick(Sender: TObject);
 begin
   if PuedeExportar then
-    ExportarExcel(ParametrosApp, cxGrdPrincipal,
-      Format(SNombreArchivoGarantias,
-        [FormatDateTime('yyyymmdd', Date)]), False);
+    MostrarExcelDeRejilla(Self, cxGrdPrincipal, 'Informes/Garantias',
+      Format(SNombreArchivoGarantias, [FormatDateTime('yyyymmdd', Date)]),
+      dsTablaG.DataSet, False);
 end;
 
 // ---------------------------------------------------------------------------

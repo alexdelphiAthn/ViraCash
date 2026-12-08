@@ -238,7 +238,7 @@ begin
      ColumnaInforme('TOTAL_RETENCION_DOC', STextoRetencionIrpfCompras,
        1, '%n'),
      ColumnaInforme('TOTAL_LIQUIDO_DOC', STextoTotalLiquidoCompras2, 1, '%n')],
-    Selecciones);
+    Selecciones, False, True);
   AnadirResumenInformeTabularExcel(AControl, FResultadoDocumentos.DataSet,
     STextoTotalesPorTipoYProveedorCompras,
     [ColumnaInforme('TIPO_DOC_NOMBRE', STextoTipoDeDocumentoCompras, 1),
@@ -251,7 +251,7 @@ begin
      ColumnaInforme('TOTAL_RETENCION_DOC', STextoRetencionIrpfCompras,
        1, '%n'),
      ColumnaInforme('TOTAL_LIQUIDO_DOC', STextoTotalLiquidoCompras2, 1, '%n')],
-    '', False, Selecciones);
+    '', False, nil, True);
   AnadirResumenInformeTabularExcel(AControl, FResultadoDocumentos.DataSet,
     STextoComprasNetasCompras,
     [ColumnaInforme('TIPO_DOC_NOMBRE', STextoTipoDeDocumentoCompras, 1),
@@ -264,7 +264,7 @@ begin
      ColumnaInforme('TOTAL_RETENCION_DOC', STextoRetencionIrpfCompras,
        1, '%n'),
      ColumnaInforme('TOTAL_LIQUIDO_DOC', STextoTotalLiquidoCompras2, 1, '%n')],
-    'COMPRA_NETA_DOC', True, Selecciones);
+    'COMPRA_NETA_DOC', True, nil, True);
 end;
 
 end.

@@ -68,6 +68,8 @@ type
     class procedure PintarCuadroDx(const ATabla: TdxSpreadSheetTableView;
       AF1, AC1, AF2, AC2: Integer;
       ADxEstilo: TdxSpreadSheetCellBorderStyle); static;
+    class function InsertarImagenEnRangoDx(const ATabla: TdxSpreadSheetTableView;
+      const AInicio, AFin: TPoint; const ARuta: string): Boolean; static;
     // IEscritorHojaCalculo
     procedure NuevaHoja(const ANombre: string);
     procedure IniciarLote;
@@ -122,14 +124,73 @@ function CrearServiciosHojaCalculoDevExTabla(
 function CrearLectorDevEx(
   const AControl: TdxSpreadSheet): ILectorHojaCalculo;
 
+type
+  TSeccionDocumentoExcel = (sdeSinMarcar, sdeTitulosLineas, sdeArticulos,
+    sdeImpuestos, sdeSubtotal, sdeTotales, sdeDatosCabecera,
+    sdeDatosImpuestos, sdeDatosTotales, sdeTitulosListado, sdeDetalleListado);
+
+procedure MarcarSeccionDocumentoExcel(AHoja: TdxSpreadSheetTableView;
+  ASeccion: TSeccionDocumentoExcel; APrimera, AUltima: Integer);
+function RangoSeccionDocumentoExcel(AHoja: TdxSpreadSheetTableView;
+  ASeccion: TSeccionDocumentoExcel): TRect;
+procedure MarcarFilasArticulosExcel(AHoja: TdxSpreadSheetTableView;
+  APrimera, AUltima: Integer);
+function RangoFilasArticulosExcel(AHoja: TdxSpreadSheetTableView): TRect;
+
 implementation
 
 uses
-  System.Math, dxSpreadSheetContainers, dxGDIPlusClasses, inLibMsgComun;
+  System.Math, dxSpreadSheetContainers, dxGDIPlusClasses, inLibMsgComun,
+  inLibHojaCalculoUtil;
 
 const
+  NombresSeccionesExcel: array[TSeccionDocumentoExcel] of string = (
+    '', '_ViraCashTitulosLineas', '_ViraCashArticulos', '_ViraCashImpuestos',
+    '_ViraCashSubtotal', '_ViraCashTotales', '_ViraCashDatosCabecera',
+    '_ViraCashDatosImpuestos', '_ViraCashDatosTotales',
+    '_ViraCashTitulosListado', '_ViraCashDetalleListado');
   // Margen vertical de la fila alrededor de una imagen incrustada.
   MARGEN_FILA_IMAGEN = 4;
+
+procedure MarcarSeccionDocumentoExcel(AHoja: TdxSpreadSheetTableView;
+  ASeccion: TSeccionDocumentoExcel; APrimera, AUltima: Integer);
+begin
+  if (ASeccion <> sdeSinMarcar) and (AUltima >= APrimera) then
+    AHoja.SpreadSheet.DefinedNames.AddOrSet(NombresSeccionesExcel[ASeccion],
+      QuotedStr(AHoja.Caption) + '!' +
+      ReferenciaCelda(APrimera, 0, True) + ':' +
+      ReferenciaCelda(AUltima, 0, True), AHoja);
+end;
+
+function RangoSeccionDocumentoExcel(AHoja: TdxSpreadSheetTableView;
+  ASeccion: TSeccionDocumentoExcel): TRect;
+var
+  oNombre: TdxSpreadSheetDefinedName;
+  oHojaRango: TdxSpreadSheetCustomView;
+begin
+  Result := Rect(0, -1, 0, -1);
+  if Assigned(AHoja) and (ASeccion <> sdeSinMarcar) then
+  begin
+    oNombre := AHoja.SpreadSheet.DefinedNames.GetItemByName(
+      NombresSeccionesExcel[ASeccion], AHoja);
+    if Assigned(oNombre) and oNombre.IsCellReference(Result, oHojaRango) and
+      (oHojaRango = AHoja) then
+      Result := Rect(0, Result.Top, 0, Result.Bottom)
+    else
+      Result := Rect(0, -1, 0, -1);
+  end;
+end;
+
+procedure MarcarFilasArticulosExcel(AHoja: TdxSpreadSheetTableView;
+  APrimera, AUltima: Integer);
+begin
+  MarcarSeccionDocumentoExcel(AHoja, sdeArticulos, APrimera, AUltima);
+end;
+
+function RangoFilasArticulosExcel(AHoja: TdxSpreadSheetTableView): TRect;
+begin
+  Result := RangoSeccionDocumentoExcel(AHoja, sdeArticulos);
+end;
 
 class procedure TEscritorHojaCalculoDevEx.MezclarDx(
   const ATabla: TdxSpreadSheetTableView;
@@ -484,6 +545,73 @@ begin
     raise EHojaCalculo.Create(
       SErrorGuardarHojaCalculoControlObligatorio);
   FControl.SaveToFile(ARuta);
+end;
+
+class function TEscritorHojaCalculoDevEx.InsertarImagenEnRangoDx(
+  const ATabla: TdxSpreadSheetTableView; const AInicio, AFin: TPoint;
+  const ARuta: string): Boolean;
+var
+  rRango, rFoto, rCelda: TRect;
+  iAncho, iAlto, iFilaInicio, iColInicio, iFilaFin, iColFin: Integer;
+  dEscala: Double;
+  oTabla: IdxSpreadSheetTableView;
+  oImagen: TdxSmartImage;
+  oFoto: TdxSpreadSheetPictureContainer;
+begin
+  Result := False;
+  if (ARuta <> '') and FileExists(ARuta) and
+    Supports(ATabla, IdxSpreadSheetTableView, oTabla) then
+  begin
+    rRango.TopLeft := oTabla.GetAbsoluteCellBounds(
+      AInicio.Y, AInicio.X, False).TopLeft;
+    rRango.BottomRight := oTabla.GetAbsoluteCellBounds(
+      AFin.Y, AFin.X, False).BottomRight;
+    if not rRango.IsEmpty then
+    begin
+      oImagen := TdxSmartImage.Create;
+      try
+        oImagen.LoadFromFile(ARuta);
+        if (oImagen.Width > 0) and (oImagen.Height > 0) then
+        begin
+          dEscala := Min(rRango.Width / oImagen.Width,
+            rRango.Height / oImagen.Height);
+          iAncho := Max(1, Round(oImagen.Width * dEscala));
+          iAlto := Max(1, Round(oImagen.Height * dEscala));
+          rFoto.Left := rRango.Left + (rRango.Width - iAncho) div 2;
+          rFoto.Top := rRango.Top + (rRango.Height - iAlto) div 2;
+          rFoto.Right := rFoto.Left + iAncho;
+          rFoto.Bottom := rFoto.Top + iAlto;
+          // Buscamos el último píxel interior para anclar al rango inclusive.
+          if oTabla.GetCellAtAbsolutePoint(rFoto.TopLeft,
+            iFilaInicio, iColInicio) and oTabla.GetCellAtAbsolutePoint(
+            Point(rFoto.Right - 1, rFoto.Bottom - 1), iFilaFin, iColFin) then
+          begin
+            oFoto := ATabla.Containers.Add(TdxSpreadSheetPictureContainer)
+              as TdxSpreadSheetPictureContainer;
+            oFoto.BeginUpdate;
+            try
+              oFoto.Picture.Image := oImagen;
+              oFoto.RelativeResize := True;
+              oFoto.AnchorType := catTwoCell;
+              oFoto.AnchorPoint1.Cell :=
+                ATabla.CreateCell(iFilaInicio, iColInicio);
+              rCelda := oFoto.AnchorPoint1.Cell.GetAbsoluteBounds;
+              oFoto.AnchorPoint1.Offset := rFoto.TopLeft - rCelda.TopLeft;
+              oFoto.AnchorPoint2.Cell := ATabla.CreateCell(iFilaFin, iColFin);
+              oFoto.AnchorPoint2.FixedToCell := False;
+              rCelda := oFoto.AnchorPoint2.Cell.GetAbsoluteBounds;
+              oFoto.AnchorPoint2.Offset := rFoto.BottomRight - rCelda.TopLeft;
+            finally
+              oFoto.EndUpdate;
+            end;
+            Result := True;
+          end;
+        end;
+      finally
+        oImagen.Free;
+      end;
+    end;
+  end;
 end;
 
 function TEscritorHojaCalculoDevEx.InsertarImagen(AFila, ACol: Integer;

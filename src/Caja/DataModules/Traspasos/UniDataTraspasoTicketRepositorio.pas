@@ -57,11 +57,59 @@ type
       TCargaTransitoTicket;
   end;
 
+function BuscarSolicitudMuestraTicket(AConexion: TUniConnection;
+  const AEmpresa, AAlmacen: string; AReposicion: Boolean;
+  out ASerie, ANumero: string): Boolean;
+
 implementation
 
 uses
   inLibCatalogoSqlEjecucion,
   UniDataCatalogoSqlValidacion;
+
+function BuscarSolicitudMuestraTicket(AConexion: TUniConnection;
+  const AEmpresa, AAlmacen: string; AReposicion: Boolean;
+  out ASerie, ANumero: string): Boolean;
+var
+  oConsulta: TUniQuery;
+begin
+  ASerie := '';
+  ANumero := '';
+  Result := False;
+  if AEmpresa <> '' then
+  begin
+    oConsulta := TUniQuery.Create(nil);
+    try
+      oConsulta.Connection := AConexion;
+      oConsulta.SQL.Text :=
+        'SELECT S.SERIE_TRSOL, S.NUMERO_TRSOL' +
+        ' FROM fza_traspasos_solicitudes S' +
+        ' WHERE ((S.CODIGO_EMP_TRSOL = :EMP AND' +
+        ' (:ALM = '''' OR S.CODIGO_ALM_DESTINO_TRSOL = :ALM)) OR' +
+        ' (S.CODIGO_EMP_CONTRA_TRSOL = :EMP AND' +
+        ' (:ALM = '''' OR S.CODIGO_ALM_ORIGEN_TRSOL = :ALM)))' +
+        ' AND (UPPER(TRIM(COALESCE(S.TIPO_TRSOL, ''MANUAL'')))' +
+        ' = ''AUTO'') = :REPOSICION' +
+        ' AND EXISTS (SELECT 1 FROM fza_traspasos_solicitudes_lineas L' +
+        ' WHERE L.SERIE_TRSOL_TRSOLLIN = S.SERIE_TRSOL' +
+        ' AND L.NUMERO_TRSOL_TRSOLLIN = S.NUMERO_TRSOL)' +
+        ' ORDER BY S.FECHA_TRSOL DESC, S.NUMERO_TRSOL DESC,' +
+        ' S.SERIE_TRSOL DESC LIMIT 1';
+      oConsulta.ParamByName('EMP').AsString := AEmpresa;
+      oConsulta.ParamByName('ALM').AsString := AAlmacen;
+      oConsulta.ParamByName('REPOSICION').AsInteger := Ord(AReposicion);
+      oConsulta.Open;
+      if not oConsulta.IsEmpty then
+      begin
+        ASerie := oConsulta.Fields[0].AsString;
+        ANumero := oConsulta.Fields[1].AsString;
+        Result := (ASerie <> '') and (ANumero <> '');
+      end;
+    finally
+      oConsulta.Free;
+    end;
+  end;
+end;
 
 const
   SQL_SOLICITUD =

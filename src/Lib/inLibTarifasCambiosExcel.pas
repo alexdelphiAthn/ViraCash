@@ -45,6 +45,7 @@ type
 procedure ExportarSesionTarifaExcel(
   ASheetControl: TdxSpreadSheet;
   const ACabecera, ALineas: TDataSet);
+function ScriptBaseSesionTarifaExcel(const ALineas: TDataSet): string;
 
 // Si hay incidencias, ALineas queda vacia (no se importa nada a medias) y
 // AIncidencias recoge un texto por valor incorrecto.
@@ -58,7 +59,8 @@ implementation
 
 uses
   System.Math, System.Variants, System.StrUtils,
-  inLibDevExcel, inLibMsgArticulos;
+  inLibDevExcel, inLibMsgArticulos, inLibHojaCalculoDevEx,
+  inLibPersonalizarExcel;
 
 const
   FMT_EUR = '#,##0.00" '#$20AC'"';
@@ -73,6 +75,10 @@ const
   TITULO_ARTICULO = 'Articulo';
   TITULO_SKU = 'SKU';
   TITULO_DESCRIPCION = 'Descripcion';
+  CAMPO_APLICAR = 'ESAPLICAR_TARCLIN';
+  CAMPO_ARTICULO = 'CODIGO_ART_TARCLIN';
+  CAMPO_SKU = 'CODIGO_UNIDAD_SKU_TARCLIN';
+  CAMPO_DESCRIPCION = 'DESCRIPCION_ART';
   TITULOS_IMPORTE: array[TImporteSesionTarifa] of string = (
     'P. origen', 'Coste', 'Salida actual', 'Final actual', 'Dto actual',
     '% dto actual', 'Salida nueva', 'Final nuevo', 'Dto nuevo',
@@ -158,12 +164,12 @@ var
   iColumna: Integer;
 begin
   W(AHoja, AFila, COL_APLICAR,
-    ALineas.FieldByName('ESAPLICAR_TARCLIN').AsString, False, ssahCenter);
+    ALineas.FieldByName(CAMPO_APLICAR).AsString, False, ssahCenter);
   W(AHoja, AFila, COL_ARTICULO,
-    ALineas.FieldByName('CODIGO_ART_TARCLIN').AsString);
+    ALineas.FieldByName(CAMPO_ARTICULO).AsString);
   W(AHoja, AFila, COL_SKU,
-    ALineas.FieldByName('CODIGO_UNIDAD_SKU_TARCLIN').AsString);
-  Campo := ALineas.FindField('DESCRIPCION_ART');
+    ALineas.FieldByName(CAMPO_SKU).AsString);
+  Campo := ALineas.FindField(CAMPO_DESCRIPCION);
   if Assigned(Campo) then
     W(AHoja, AFila, COL_DESCRIPCION, Campo.AsString);
   // El formato se pone tambien en las celdas vacias: es donde se escriben
@@ -202,7 +208,8 @@ procedure ExportarSesionTarifaExcel(
   const ACabecera, ALineas: TDataSet);
 var
   oHoja: TdxSpreadSheetTableView;
-  iFila: Integer;
+  iFila, iTitulo: Integer;
+  oMarca: TBookmark;
 begin
   ASheetControl.ClearAll;
   oHoja := ASheetControl.AddSheet(
@@ -212,8 +219,11 @@ begin
   try
     EscribirCabeceraSesion(oHoja, ACabecera, iFila);
     EscribirTitulosSesion(oHoja, iFila);
+    iTitulo := iFila;
+    MarcarSeccionDocumentoExcel(oHoja, sdeTitulosLineas, iTitulo, iTitulo);
     if ALineas.Active then
     begin
+      oMarca := ALineas.Bookmark;
       ALineas.DisableControls;
       try
         ALineas.First;
@@ -224,12 +234,149 @@ begin
           ALineas.Next;
         end;
       finally
-        ALineas.EnableControls;
+        try
+          if ALineas.BookmarkValid(oMarca) then
+            ALineas.Bookmark := oMarca;
+        finally
+          ALineas.EnableControls;
+        end;
       end;
     end;
+    MarcarFilasArticulosExcel(oHoja, iTitulo + 1, iFila);
     AjustarAnchosSesion(oHoja);
   finally
     oHoja.EndUpdate;
+  end;
+end;
+
+function ScriptBaseSesionTarifaExcel(const ALineas: TDataSet): string;
+const
+  EscribirLineas = '''
+    procedure EscribirLineas;
+    var
+      Titulo, Primera, Ultima, Fila: Integer;
+    begin
+      Titulo := Excel.PrimeraFilaSeccionOrigen('TitulosLineas');
+      if Titulo > 0 then
+      begin
+        EscribirTitulosListado(Titulo);
+        Primera := Excel.PrimeraFilaArticulos;
+        Ultima := Excel.UltimaFilaArticulos;
+        if Primera > 0 then
+          for Fila := Primera to Ultima do
+            EscribirArticulo(Fila, Fila - Primera + 1);
+      end;
+    end;
+    ''';
+  EscribirImporte = '''
+    procedure EscribirImporte(Fila, Columna, Registro: Integer;
+      Campo, Formato: string; CeroSiVacio: Boolean);
+    var
+      Valor: Variant;
+    begin
+      Valor := Excel.CampoOrigen('Lineas', Campo, Registro);
+      if VarIsNull(Valor) and CeroSiVacio then
+        Valor := 0;
+      Excel.EscribirValor(Fila, Columna, Valor);
+      Excel.AlinearHorizontal(Fila, Columna, 'derecha');
+      Excel.Formato(Fila, Columna, Formato);
+    end;
+    ''';
+var
+  oProcedimientos: TProcedimientosScriptExcel;
+  oTitulos, oDetalle: TStringBuilder;
+  aImportes: array[0..Ord(High(TImporteSesionTarifa))] of TImporteSesionTarifa;
+  eImporte: TImporteSesionTarifa;
+  sColumna, sFormato, sCero: string;
+
+  procedure Titulo(AColumna: Integer; const AEtiqueta: string);
+  var
+    sNumero: string;
+  begin
+    sNumero := IntToStr(AColumna + 1);
+    oTitulos.AppendLine('  Excel.EscribirValor(Fila, ' + sNumero + ', ' +
+      QuotedStr(AEtiqueta) + ');');
+    oTitulos.AppendLine('  FormatearTitulo(Fila, ' + sNumero + ', ' +
+      sNumero + ');');
+  end;
+
+  procedure DetalleTexto(AColumna: Integer; const ACampo: string);
+  begin
+    oDetalle.AppendLine('  Excel.EscribirValor(Fila, ' +
+      IntToStr(AColumna + 1) + ',');
+    oDetalle.AppendLine('    Excel.TextoCampoOrigen(''Lineas'', ' +
+      QuotedStr(ACampo) + ', Registro));');
+  end;
+
+begin
+  oProcedimientos.Cabecera :=
+    'procedure EscribirCabecera;' + sLineBreak +
+    'begin' + sLineBreak +
+    '  Excel.EscribirEn(''A2'', ' + QuotedStr(STituloExcelSesionTarifa) +
+      ');' + sLineBreak +
+    '  Excel.TamanoFuenteEn(''A2'', 16);' + sLineBreak +
+    '  Excel.EscribirEn(''A4'', ' + QuotedStr(SCaptionSesionExcelSesionTarifa) +
+      ');' + sLineBreak +
+    '  Excel.EscribirEn(''B4'', Excel.TextoCampoOrigen(''Cabecera'', ' +
+      '''CODIGO_TARC'', 1));' + sLineBreak +
+    '  Excel.EscribirEn(''C4'', Excel.TextoCampoOrigen(''Cabecera'', ' +
+      '''NOMBRE_TARC'', 1));' + sLineBreak +
+    '  Excel.EscribirEn(''A5'', ' +
+      QuotedStr(SCaptionTarifaOrigenExcelSesionTarifa) + ');' + sLineBreak +
+    '  Excel.EscribirEn(''B5'', Excel.TextoCampoOrigen(''Cabecera'', ' +
+      '''CODIGO_TAR_ORIGEN_TARC'', 1));' + sLineBreak +
+    '  Excel.EscribirEn(''D5'', ' +
+      QuotedStr(SCaptionTarifaDestinoExcelSesionTarifa) + ');' + sLineBreak +
+    '  Excel.EscribirEn(''E5'', Excel.TextoCampoOrigen(''Cabecera'', ' +
+      '''CODIGO_TAR_DESTINO_TARC'', 1));' + sLineBreak +
+    '  Excel.EscribirEn(''A6'', ' +
+      QuotedStr(SCaptionEstadoExcelSesionTarifa) + ');' + sLineBreak +
+    '  Excel.EscribirEn(''B6'', Excel.TextoCampoOrigen(''Cabecera'', ' +
+      '''ESTADO_TARC'', 1));' + sLineBreak +
+    'end;';
+  oTitulos := TStringBuilder.Create;
+  try
+    oDetalle := TStringBuilder.Create;
+    try
+      oTitulos.AppendLine('procedure EscribirTitulosListado(Fila: Integer);');
+      oTitulos.AppendLine('begin');
+      oDetalle.AppendLine(
+        'procedure EscribirArticulo(Fila, Registro: Integer);');
+      oDetalle.AppendLine('begin');
+      Titulo(COL_APLICAR, TITULO_APLICAR);
+      Titulo(COL_ARTICULO, TITULO_ARTICULO);
+      Titulo(COL_SKU, TITULO_SKU);
+      Titulo(COL_DESCRIPCION, TITULO_DESCRIPCION);
+      DetalleTexto(COL_APLICAR, CAMPO_APLICAR);
+      DetalleTexto(COL_ARTICULO, CAMPO_ARTICULO);
+      DetalleTexto(COL_SKU, CAMPO_SKU);
+      if Assigned(ALineas.FindField(CAMPO_DESCRIPCION)) then
+        DetalleTexto(COL_DESCRIPCION, CAMPO_DESCRIPCION);
+      for eImporte := Low(TImporteSesionTarifa) to High(TImporteSesionTarifa) do
+        aImportes[POSICION_IMPORTE[eImporte]] := eImporte;
+      for eImporte in aImportes do
+      begin
+        Titulo(ColumnaImporte(eImporte), TITULOS_IMPORTE[eImporte]);
+        sColumna := IntToStr(ColumnaImporte(eImporte) + 1);
+        sFormato := FMT_EUR;
+        if ES_PORCENTAJE[eImporte] then
+          sFormato := FMT_PORC;
+        sCero := BoolToStr(eImporte in [istDtoActual, istPorcDtoActual], True);
+        oDetalle.AppendLine('  EscribirImporte(Fila, ' + sColumna +
+          ', Registro, ' + QuotedStr(CAMPOS_IMPORTE[eImporte]) + ',');
+        oDetalle.AppendLine('    ' + QuotedStr(sFormato) + ', ' + sCero + ');');
+      end;
+      oTitulos.AppendLine('end;');
+      oDetalle.Append('end;');
+      oProcedimientos.Articulo := oTitulos.ToString + sLineBreak +
+        EscribirImporte + sLineBreak + sLineBreak + oDetalle.ToString;
+      oProcedimientos.Lineas := EscribirLineas;
+      Result := ScriptBaseExcel(oProcedimientos);
+    finally
+      oDetalle.Free;
+    end;
+  finally
+    oTitulos.Free;
   end;
 end;
 

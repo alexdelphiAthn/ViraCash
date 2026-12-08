@@ -4,27 +4,36 @@ interface
 
 uses
   System.Classes, System.SysUtils, System.Types, System.Generics.Collections,
-  Data.DB, dxSpreadSheet, atPascal, inLibInformeTabular;
+  Data.DB, dxSpreadSheet, atPascal, inLibInformeTabular, inLibFotosTipos;
 
 const
   ObjetoExcelPascal = 'Excel';
 
 type
-  TExpresionesOrigenExcel = TDictionary<TPoint, string>;
-
   TFuenteExcelPersonalizado = record
     Hoja: string;
     Datos: TDataSet;
     Columnas: TColumnasInformeTabular;
+    ColumnasExportadas: TColumnasInformeTabular;
+    HojaExportada: string;
     SoloActual: Boolean;
     DatosOrigen: TDataSet;
-    HojaDestino: Integer;
-    ExpresionesOrigen: TExpresionesOrigenExcel;
     DescripcionOrigen: string;
-    PrimeraFilaDetalle: Integer;
-    GenerarDetalle: TProc<TStrings, string>;
   end;
   TFuentesExcelPersonalizado = TArray<TFuenteExcelPersonalizado>;
+
+  // Sin campo de resultado, devuelve pares nombre/valor en un array Variant.
+  TBuscadorEnlaceExcel = reference to function(
+    const AOrigen, ACampoClave, ACampoResultado, ACampoFiltro: string;
+    const AClave, AFiltro: Variant): Variant;
+
+  TProcedimientosScriptExcel = record
+    Cabecera: string;
+    Articulo: string;
+    Lineas: string;
+    Impuestos: string;
+    Totales: string;
+  end;
 
   TModoExcelPersonalizado = (mepAplicar, mepProbar, mepProbarMacro);
   TTipoScriptExcel = (tseAlGenerar, tseMacro);
@@ -68,8 +77,18 @@ function SerializarPersonalizacionExcel(
   const AConfig: TPersonalizacionExcel): string;
 function DeserializarPersonalizacionExcel(const AJson: string):
   TPersonalizacionExcel;
-function ScriptBaseExcel(ALibro: TdxSpreadSheet;
+function ScriptBaseExcel: string; overload;
+function ScriptBaseExcel(const AProcedimientos: TProcedimientosScriptExcel):
+  string; overload;
+function ScriptBaseDocumentoTabularExcel(const ACabecera, ALineas,
+  AImpuestos, ATotales: TColumnasInformeTabular;
+  const ACabeceraOrigen: string = 'Cabecera';
+  const ALineasOrigen: string = 'Lineas';
+  AIncluirEjemploProveedor: Boolean = False): string;
+function ScriptBaseListadoExcel(ALibro: TdxSpreadSheet;
   const AFuentes: TFuentesExcelPersonalizado = nil): string;
+function ComentarioFuentesExcel(const AFuentes: TFuentesExcelPersonalizado):
+  string;
 procedure CopiarLibro(AOrigen, ADestino: TdxSpreadSheet);
 procedure CargarMiembrosExcel(AFirmas, ANombres: TStrings);
 procedure GenerarExcelPersonalizado(ADestino: TdxSpreadSheet;
@@ -77,9 +96,13 @@ procedure GenerarExcelPersonalizado(ADestino: TdxSpreadSheet;
   const AConfig: TPersonalizacionExcel; AAntesDeMostrar: TProc = nil;
   AModo: TModoExcelPersonalizado = mepAplicar;
   AConfigurarDepuracion: TProc<TatPascalScripter, TdxSpreadSheet> = nil;
-  AAlEjecutarInstruccion: TNotifyEvent = nil);
+  AAlEjecutarInstruccion: TNotifyEvent = nil;
+  AFotos: TProveedorFotosPresentacion = nil;
+  const ABuscador: TBuscadorEnlaceExcel = nil);
 procedure EjecutarMacroExcel(ADestino: TdxSpreadSheet; const ACodigo: string;
-  const AFuentes: TFuentesExcelPersonalizado = nil);
+  const AFuentes: TFuentesExcelPersonalizado = nil;
+  AFotos: TProveedorFotosPresentacion = nil;
+  const ABuscador: TBuscadorEnlaceExcel = nil);
 
 implementation
 
@@ -88,19 +111,51 @@ uses
   System.Hash, System.IOUtils, System.Rtti, System.TypInfo,
   Vcl.Graphics, cxGraphics, dxSpreadSheetStyles,
   dxSpreadSheetGraphics, dxSpreadSheetTypes, dxSpreadSheetCoreFormulas,
+  dxSpreadSheetClasses, dxSpreadSheetCoreStyles,
   atScript, Vcl.ScripterInit, dxSpreadSheetCore, dxHashUtils,
   inLibHojaCalculoIntf, inLibHojaCalculoDevEx, inLibInformeTabularExcel,
   inLibFormatoDocumento, inLibHojaCalculoUtil, inLibIdiomaConsultoria;
 
 {$M+}
 type
+  TAccesoCeldaExcel = class(TdxSpreadSheetCell);
+  TAccesoHojaExcel = class(TdxSpreadSheetTableView);
+
+  TCeldaOrigenExcel = class
+  private
+    FTipo: TdxSpreadSheetCellDataType;
+    FColumna: Integer;
+    FValor: Variant;
+    FTexto: TdxSpreadSheetSharedString;
+    FTextoConFormato: Boolean;
+    FFormula: string;
+    FFormato: string;
+    FAlineacion: TdxSpreadSheetDataAlignHorz;
+    FFondo, FColorTexto, FBordeSuperior, FBordeInferior: Integer;
+    FNegrita: Boolean;
+    FError: TdxSpreadSheetFormulaErrorCode;
+  public
+    constructor Create(ACelda: TdxSpreadSheetCell);
+    destructor Destroy; override;
+    procedure CopiarEn(AHoja: TdxSpreadSheetTableView; AFila: Integer);
+  end;
+
   TExcelScript = class
   private
     FLibro: TdxSpreadSheet;
     FMotor: TatPascalScripter;
     FFuentes: TFuentesExcelPersonalizado;
+    FFotos: TProveedorFotosPresentacion;
+    FBuscador: TBuscadorEnlaceExcel;
+    FEnlaces: TDictionary<string, Variant>;
     FColumnasOrigen: TObjectDictionary<string, TList<Variant>>;
     FDatosOrigen: TDictionary<TPoint, Variant>;
+    FFormatosOrigen: TDictionary<TPoint, string>;
+    FFilasOrigen: TObjectDictionary<Integer, TObjectList<TCeldaOrigenExcel>>;
+    FHojaOrigen: TdxSpreadSheetTableView;
+    FUltimaFilaOrigen: Integer;
+    FUltimaColumnaOrigen: Integer;
+    FRangosSecciones: array[TSeccionDocumentoExcel] of TRect;
     FHoja: TdxSpreadSheetTableView;
     FServicios: TServiciosHojaCalculo;
     FInstrucciones: Integer;
@@ -117,13 +172,37 @@ type
       ALinea, AColumna: Integer; var AMostrar: Boolean);
     function Celda(AFila, AColumna: Integer): TdxSpreadSheetCell;
     procedure GuardarDatosOrigen;
+    procedure CopiarSeccionOrigen(ASeccion: TSeccionDocumentoExcel);
+    function SeccionFilaOrigen(AFila: Integer): TSeccionDocumentoExcel;
+    function RangoSeccionOrigen(const ASeccion: string): TRect;
+    function BuscarCeldaOrigen(AFila, APosicion: Integer): TCeldaOrigenExcel;
+    function BuscarColumnaOrigen(AFila, AColumna: Integer): TCeldaOrigenExcel;
+    procedure LeerArticuloOrigen(const AFuente: TFuenteExcelPersonalizado;
+      ARegistro: Integer; out AArticulo, ASku: string);
+    function InsertarFoto300(const AArticulo, ASku, AInicio, AFin: string):
+      Boolean;
     function LeerCampoOrigen(const AFuente, ACampo: string;
       ARegistro: Integer; AComoTexto: Boolean): Variant;
+    function BuscarOrigen(const AOrigen, ACampoClave: string;
+      AClave: Variant; const ACampoResultado, ACampoFiltro: string;
+      AFiltro: Variant): Variant;
   public
     constructor Create(ALibro: TdxSpreadSheet;
-      const AFuentes: TFuentesExcelPersonalizado);
+      const AFuentes: TFuentesExcelPersonalizado;
+      AFotos: TProveedorFotosPresentacion;
+      const ABuscador: TBuscadorEnlaceExcel = nil);
     destructor Destroy; override;
   published
+    function BuscarEn(const AOrigen, ACampoClave: string; AClave: Variant;
+      const ACampoResultado: string): Variant;
+    function BuscarEnFiltrado(const AOrigen, ACampoClave: string;
+      AClave: Variant; const ACampoResultado, ACampoFiltro: string;
+      AFiltro: Variant): Variant;
+    function EnlazarRegistro(const AOrigen, ACampoClave: string;
+      AClave: Variant): Variant;
+    function EnlazarRegistroFiltrado(const AOrigen, ACampoClave: string;
+      AClave: Variant; const ACampoFiltro: string; AFiltro: Variant): Variant;
+    function CampoEnlazado(ARegistro: Variant; const ACampo: string): Variant;
     function NumeroRegistrosOrigen(const AFuente: string): Integer;
     function CampoOrigen(const AFuente, ACampo: string;
       ARegistro: Integer): Variant;
@@ -135,7 +214,29 @@ type
     function ReconstruirHojaDinamica(AIndice, APrimeraFilaDetalle: Integer):
       Boolean;
     procedure CopiarDatosOrigen(AFila, AColumna, ACantidad: Integer);
+    procedure PrepararReconstruccion;
+    function UltimaFilaOrigen: Integer;
+    function UltimaColumnaOrigen: Integer;
+    function EsFilaCabeceraOrigen(AFila: Integer): Boolean;
+    function EsFilaTitulosOrigen(AFila: Integer): Boolean;
+    function PrimeraFilaSeccionOrigen(const ASeccion: string): Integer;
+    function UltimaFilaSeccionOrigen(const ASeccion: string): Integer;
+    function CantidadCeldasOrigen(AFila: Integer): Integer;
+    function ColumnaCeldaOrigen(AFila, APosicion: Integer): Integer;
+    function FormulaCeldaOrigen(AFila, APosicion: Integer): string;
+    function ValorCeldaOrigen(AFila, APosicion: Integer): Variant;
+    function RestaurarCeldaEspecialOrigen(AFila, APosicion: Integer): Boolean;
+    procedure EscribirValor(AFila, AColumna: Integer; AValor: Variant);
+    procedure CopiarCabeceraOrigen;
+    procedure CopiarTitulosLineasOrigen;
+    procedure CopiarFilaOrigen(AFila: Integer);
+    procedure CopiarImpuestosOrigen;
+    procedure CopiarTotalesOrigen;
     function DatoOrigen(AFila, AColumna: Integer): Variant;
+    function FormatoOrigen(AFila, AColumna: Integer): string;
+    function EstiloOrigen(AFila, AColumna: Integer;
+      const AAtributo: string): Variant;
+    function RestaurarCeldaEspecialEnOrigen(AFila, AColumna: Integer): Boolean;
     procedure Alto(AFila, APixeles: Integer);
     procedure AlinearHorizontal(AFila, AColumna: Integer;
       const APosicion: string);
@@ -143,10 +244,15 @@ type
     procedure ColorTexto(AFila, AColumna, AColor: Integer);
     procedure AjustarTexto(AFila, AColumna: Integer; AActivar: Boolean);
     procedure BordeInferior(AFila, AColumna, AEstilo: Integer);
+    procedure BordeSuperior(AFila, AColumna, AEstilo: Integer);
     procedure UsarHoja(const ANombre: string);
+    function NumeroHojas: Integer;
     function UsarHojaPorIndice(AIndice: Integer): Boolean;
+    function PrimeraFilaArticulos: Integer;
+    function UltimaFilaArticulos: Integer;
     procedure NuevaHoja(const ANombre: string);
     function Leer(AFila, AColumna: Integer): Variant;
+    function Referencia(AFila, AColumna: Integer): string;
     function LeerEn(const AReferencia: string): Variant;
     procedure Escribir(AFila, AColumna: Integer; AValor: Variant);
     procedure EscribirEn(const AReferencia: string; AValor: Variant);
@@ -185,6 +291,9 @@ type
     procedure ColumnaVisibleEn(const AColumna: string; AVisible: Boolean);
     function InsertarImagenEn(const AReferencia, ARuta: string;
       AAncho, AAlto: Integer): Boolean;
+    function IncluirFoto300(const AInicio, AFin: string): Boolean;
+    function IncluirFoto300De(const AFuente: string; ARegistro: Integer;
+      const AInicio, AFin: string): Boolean;
     function UltimaFila: Integer;
     function UltimaColumna: Integer;
   end;
@@ -218,6 +327,7 @@ begin
   Result.Hoja := AHoja;
   Result.Datos := ADatos;
   Result.SoloActual := ASoloActual;
+  Result.ColumnasExportadas := Copy(AColumnas);
   Result.Columnas := nil;
   if Assigned(ADatos) and ADatos.Active then
     for oColumna in AColumnas do
@@ -262,6 +372,7 @@ var
   oIncluidos: TStringList;
 begin
   Result := FuenteExcel(AHoja, ADatos, nil, ASoloActual);
+  Result.ColumnasExportadas := Copy(APreferidas);
   if Assigned(ADatos) and ADatos.Active then
   begin
     oIncluidos := TStringList.Create;
@@ -385,11 +496,15 @@ begin
 end;
 
 constructor TExcelScript.Create(ALibro: TdxSpreadSheet;
-  const AFuentes: TFuentesExcelPersonalizado);
+  const AFuentes: TFuentesExcelPersonalizado;
+  AFotos: TProveedorFotosPresentacion;
+  const ABuscador: TBuscadorEnlaceExcel);
 begin
   inherited Create;
   FLibro := ALibro;
   FFuentes := AFuentes;
+  FFotos := AFotos;
+  FBuscador := ABuscador;
   FColumnasOrigen := TObjectDictionary<string, TList<Variant>>.Create(
     [doOwnsValues]);
   FInstrucciones := LimiteInstruccionesExcel;
@@ -400,7 +515,55 @@ destructor TExcelScript.Destroy;
 begin
   FColumnasOrigen.Free;
   FDatosOrigen.Free;
+  FFormatosOrigen.Free;
+  FEnlaces.Free;
+  FFilasOrigen.Free;
   inherited;
+end;
+
+procedure TExcelScript.LeerArticuloOrigen(
+  const AFuente: TFuenteExcelPersonalizado; ARegistro: Integer;
+  out AArticulo, ASku: string);
+
+  procedure Leer(ADatos: TDataSet);
+  var
+    oMarca: TBookmark;
+  begin
+    if Assigned(ADatos) and ADatos.Active and not ADatos.IsEmpty then
+      if AFuente.SoloActual or ADatos.IsUniDirectional then
+      begin
+        if ARegistro = 1 then
+          FFotos.LeerArtSkuDeDataSet(ADatos, AArticulo, ASku);
+      end
+      else if ADatos.State = dsBrowse then
+      begin
+        oMarca := ADatos.Bookmark;
+        ADatos.DisableControls;
+        try
+          ADatos.First;
+          if (ADatos.MoveBy(ARegistro - 1) = ARegistro - 1) and
+            not ADatos.Eof then
+            FFotos.LeerArtSkuDeDataSet(ADatos, AArticulo, ASku);
+        finally
+          try
+            if ADatos.BookmarkValid(oMarca) then
+              ADatos.Bookmark := oMarca;
+          finally
+            ADatos.EnableControls;
+          end;
+        end;
+      end;
+  end;
+
+begin
+  AArticulo := '';
+  ASku := '';
+  if Assigned(FFotos) and (ARegistro >= 1) then
+  begin
+    Leer(AFuente.DatosOrigen);
+    if (AArticulo = '') and (AFuente.Datos <> AFuente.DatosOrigen) then
+      Leer(AFuente.Datos);
+  end;
 end;
 
 function TExcelScript.LeerCampoOrigen(const AFuente, ACampo: string;
@@ -471,6 +634,95 @@ begin
     raise EArgumentOutOfRangeException.CreateFmt(
       TextoConsultoria('No existe el registro %d en %s.'), [ARegistro, AFuente]);
   Result := oValores[ARegistro - 1];
+end;
+
+function TExcelScript.BuscarEn(const AOrigen, ACampoClave: string;
+  AClave: Variant; const ACampoResultado: string): Variant;
+begin
+  Result := BuscarEnFiltrado(AOrigen, ACampoClave, AClave, ACampoResultado,
+    '', Null);
+end;
+
+function TExcelScript.BuscarEnFiltrado(const AOrigen, ACampoClave: string;
+  AClave: Variant; const ACampoResultado, ACampoFiltro: string;
+  AFiltro: Variant): Variant;
+begin
+  if Trim(ACampoResultado) = '' then
+    raise EArgumentException.Create(TextoConsultoria(
+      'Indica el campo que quieres leer.'));
+  Result := BuscarOrigen(AOrigen, ACampoClave, AClave, ACampoResultado,
+    ACampoFiltro, AFiltro);
+end;
+
+function TExcelScript.EnlazarRegistro(const AOrigen, ACampoClave: string;
+  AClave: Variant): Variant;
+begin
+  Result := EnlazarRegistroFiltrado(AOrigen, ACampoClave, AClave, '', Null);
+end;
+
+function TExcelScript.EnlazarRegistroFiltrado(const AOrigen,
+  ACampoClave: string; AClave: Variant; const ACampoFiltro: string;
+  AFiltro: Variant): Variant;
+begin
+  Result := BuscarOrigen(AOrigen, ACampoClave, AClave, '', ACampoFiltro,
+    AFiltro);
+end;
+
+function TExcelScript.CampoEnlazado(ARegistro: Variant;
+  const ACampo: string): Variant;
+var
+  iCampo, iUltimo: Integer;
+begin
+  Result := Null;
+  if not (VarIsNull(ARegistro) or VarIsEmpty(ARegistro)) then
+  begin
+    if not VarIsArray(ARegistro) or (VarArrayDimCount(ARegistro) <> 1) then
+      raise EArgumentException.Create(TextoConsultoria(
+        'Usa un registro devuelto por EnlazarRegistro.'));
+    iCampo := VarArrayLowBound(ARegistro, 1);
+    iUltimo := VarArrayHighBound(ARegistro, 1);
+    while (iCampo < iUltimo) and
+      not SameText(VarToStr(ARegistro[iCampo]), ACampo) do
+      Inc(iCampo, 2);
+    if iCampo >= iUltimo then
+      raise EArgumentException.CreateFmt(TextoConsultoria(
+        'El campo %s no existe en el registro enlazado.'), [ACampo]);
+    Result := ARegistro[iCampo + 1];
+  end;
+end;
+
+function TExcelScript.BuscarOrigen(const AOrigen, ACampoClave: string;
+  AClave: Variant; const ACampoResultado, ACampoFiltro: string;
+  AFiltro: Variant): Variant;
+var
+  bGuardar: Boolean;
+  sCache, sParte: string;
+begin
+  if not Assigned(FBuscador) then
+    raise EInvalidOperation.Create(TextoConsultoria(
+      'La consulta de otras tablas o vistas no está disponible.'));
+  Result := Null;
+  if not (VarIsNull(AClave) or VarIsEmpty(AClave)) then
+  begin
+    // Las claves de texto pueden repetirse en muchas filas del informe.
+    bGuardar := VarIsStr(AClave) and ((ACampoFiltro = '') or VarIsStr(AFiltro));
+    if bGuardar then
+    begin
+      if not Assigned(FEnlaces) then
+        FEnlaces := TDictionary<string, Variant>.Create;
+      sCache := '';
+      for sParte in TArray<string>.Create(AOrigen, ACampoClave,
+        ACampoResultado, ACampoFiltro, VarToStr(AClave), VarToStr(AFiltro)) do
+        sCache := sCache + IntToStr(Length(sParte)) + ':' + sParte;
+    end;
+    if not bGuardar or not FEnlaces.TryGetValue(sCache, Result) then
+    begin
+      Result := FBuscador(AOrigen, ACampoClave, ACampoResultado, ACampoFiltro,
+        AClave, AFiltro);
+      if bGuardar then
+        FEnlaces.Add(sCache, Result);
+    end;
+  end;
 end;
 
 function TExcelScript.NumeroRegistrosOrigen(const AFuente: string): Integer;
@@ -580,6 +832,300 @@ begin
     Result := '=' + Result;
 end;
 
+constructor TCeldaOrigenExcel.Create(ACelda: TdxSpreadSheetCell);
+begin
+  inherited Create;
+  FColumna := ACelda.ColumnIndex;
+  FTipo := ACelda.DataType;
+  FFormato := ACelda.Style.DataFormat.FormatCode;
+  FAlineacion := ACelda.Style.AlignHorz;
+  FFondo := Integer(ACelda.Style.Brush.BackgroundColor);
+  FColorTexto := ACelda.Style.Font.Color;
+  FNegrita := fsBold in ACelda.Style.Font.Style;
+  FBordeSuperior := Ord(ACelda.Style.Borders[bTop].Style);
+  FBordeInferior := Ord(ACelda.Style.Borders[bBottom].Style);
+  case FTipo of
+    cdtString:
+      begin
+        FValor := ACelda.AsString;
+        FTexto := ACelda.AsSharedString;
+        FTextoConFormato := TAccesoCeldaExcel(ACelda).IsValueFormattedString;
+        FTexto.AddRef;
+      end;
+    cdtFormula:
+      FFormula := TextoFormulaExcel(ACelda);
+    cdtError:
+      FError := ACelda.AsError;
+    cdtFloat:
+      FValor := ACelda.AsFloat;
+  else
+    FValor := ACelda.AsVariant;
+  end;
+end;
+
+destructor TCeldaOrigenExcel.Destroy;
+begin
+  if Assigned(FTexto) then
+    FTexto.Release;
+  inherited;
+end;
+
+procedure TCeldaOrigenExcel.CopiarEn(AHoja: TdxSpreadSheetTableView;
+  AFila: Integer);
+var
+  oCelda: TdxSpreadSheetCell;
+begin
+  oCelda := AHoja.CreateCell(AFila, FColumna);
+  case FTipo of
+    cdtString:
+      oCelda.AsSharedString := FTexto;
+    cdtFormula:
+      oCelda.SetText(FFormula, True);
+    cdtError:
+      oCelda.AsError := FError;
+  else
+    oCelda.AsVariant := FValor;
+  end;
+end;
+
+procedure TExcelScript.PrepararReconstruccion;
+var
+  eSeccion: TSeccionDocumentoExcel;
+begin
+  if Assigned(FHoja) then
+  begin
+    FreeAndNil(FFilasOrigen);
+    FHojaOrigen := FHoja;
+    FUltimaFilaOrigen := FHoja.Dimensions.Bottom + 1;
+    FUltimaColumnaOrigen := FHoja.Dimensions.Right + 1;
+    FFilasOrigen :=
+      TObjectDictionary<Integer, TObjectList<TCeldaOrigenExcel>>.Create(
+        [doOwnsValues]);
+    for eSeccion := sdeTitulosLineas to High(TSeccionDocumentoExcel) do
+      FRangosSecciones[eSeccion] := RangoSeccionDocumentoExcel(FHoja,
+        eSeccion);
+    FHoja.BeginUpdate;
+    try
+      RecorrerCeldasExcel(FHoja,
+        procedure(ACelda: TdxSpreadSheetCell)
+        var
+          oFila: TObjectList<TCeldaOrigenExcel>;
+          rFormula: TRect;
+        begin
+          if not ACelda.IsEmpty and
+            (TAccesoCeldaExcel(ACelda).IsPartOfArrayFormula(rFormula) =
+              afpNone) then
+          begin
+            if not FFilasOrigen.TryGetValue(ACelda.RowIndex, oFila) then
+            begin
+              oFila := TObjectList<TCeldaOrigenExcel>.Create;
+              FFilasOrigen.Add(ACelda.RowIndex, oFila);
+            end;
+            oFila.Add(TCeldaOrigenExcel.Create(ACelda));
+            ACelda.Clear;
+          end;
+        end);
+    finally
+      FHoja.EndUpdate;
+    end;
+  end;
+end;
+
+function TExcelScript.SeccionFilaOrigen(
+  AFila: Integer): TSeccionDocumentoExcel;
+var
+  eSeccion: TSeccionDocumentoExcel;
+  rSeccion: TRect;
+begin
+  Result := sdeSinMarcar;
+  for eSeccion := sdeTitulosLineas to sdeTotales do
+  begin
+    rSeccion := FRangosSecciones[eSeccion];
+    if (AFila >= rSeccion.Top) and (AFila <= rSeccion.Bottom) then
+      Exit(eSeccion);
+  end;
+end;
+
+function TExcelScript.UltimaFilaOrigen: Integer;
+begin
+  Result := FUltimaFilaOrigen;
+end;
+
+function TExcelScript.UltimaColumnaOrigen: Integer;
+begin
+  Result := FUltimaColumnaOrigen;
+end;
+
+function TExcelScript.EsFilaCabeceraOrigen(AFila: Integer): Boolean;
+begin
+  Result := Assigned(FFilasOrigen) and (FHoja = FHojaOrigen) and
+    FFilasOrigen.ContainsKey(AFila - 1) and
+    (SeccionFilaOrigen(AFila - 1) = sdeSinMarcar);
+end;
+
+function TExcelScript.EsFilaTitulosOrigen(AFila: Integer): Boolean;
+begin
+  Result := (AFila > 0) and
+    ((AFila = UltimaFilaSeccionOrigen('TitulosListado')) or
+     (AFila = UltimaFilaSeccionOrigen('TitulosLineas')));
+end;
+
+function TExcelScript.RangoSeccionOrigen(const ASeccion: string): TRect;
+begin
+  if not Assigned(FFilasOrigen) or (FHoja <> FHojaOrigen) then
+    Result := Rect(0, -1, 0, -1)
+  else if SameText(ASeccion, 'TitulosLineas') then
+    Result := FRangosSecciones[sdeTitulosLineas]
+  else if SameText(ASeccion, 'Impuestos') then
+    Result := FRangosSecciones[sdeImpuestos]
+  else if SameText(ASeccion, 'Subtotal') then
+    Result := FRangosSecciones[sdeSubtotal]
+  else if SameText(ASeccion, 'Totales') then
+    Result := FRangosSecciones[sdeTotales]
+  else if SameText(ASeccion, 'DatosCabecera') then
+    Result := FRangosSecciones[sdeDatosCabecera]
+  else if SameText(ASeccion, 'DatosImpuestos') then
+    Result := FRangosSecciones[sdeDatosImpuestos]
+  else if SameText(ASeccion, 'DatosTotales') then
+    Result := FRangosSecciones[sdeDatosTotales]
+  else if SameText(ASeccion, 'TitulosListado') then
+    Result := FRangosSecciones[sdeTitulosListado]
+  else if SameText(ASeccion, 'DetalleListado') then
+    Result := FRangosSecciones[sdeDetalleListado]
+  else
+    raise EArgumentException.CreateFmt(
+      TextoConsultoria('No existe la sección %s.'), [ASeccion]);
+end;
+
+function TExcelScript.PrimeraFilaSeccionOrigen(const ASeccion: string): Integer;
+begin
+  Result := RangoSeccionOrigen(ASeccion).Top + 1;
+end;
+
+function TExcelScript.UltimaFilaSeccionOrigen(const ASeccion: string): Integer;
+begin
+  Result := RangoSeccionOrigen(ASeccion).Bottom + 1;
+end;
+
+function TExcelScript.CantidadCeldasOrigen(AFila: Integer): Integer;
+var
+  oFila: TObjectList<TCeldaOrigenExcel>;
+begin
+  Result := 0;
+  if Assigned(FFilasOrigen) and (FHoja = FHojaOrigen) and
+    FFilasOrigen.TryGetValue(AFila - 1, oFila) then
+    Result := oFila.Count;
+end;
+
+function TExcelScript.BuscarCeldaOrigen(
+  AFila, APosicion: Integer): TCeldaOrigenExcel;
+var
+  oFila: TObjectList<TCeldaOrigenExcel>;
+begin
+  if not Assigned(FFilasOrigen) or (FHoja <> FHojaOrigen) or
+    not FFilasOrigen.TryGetValue(AFila - 1, oFila) or
+    (APosicion < 1) or (APosicion > oFila.Count) then
+    raise EArgumentOutOfRangeException.Create(
+      TextoConsultoria('La celda no existe en la fila de origen.'));
+  Result := oFila[APosicion - 1];
+end;
+
+function TExcelScript.ColumnaCeldaOrigen(AFila, APosicion: Integer): Integer;
+begin
+  Result := BuscarCeldaOrigen(AFila, APosicion).FColumna + 1;
+end;
+
+function TExcelScript.FormulaCeldaOrigen(AFila, APosicion: Integer): string;
+begin
+  Result := BuscarCeldaOrigen(AFila, APosicion).FFormula;
+end;
+
+function TExcelScript.ValorCeldaOrigen(AFila, APosicion: Integer): Variant;
+begin
+  Result := BuscarCeldaOrigen(AFila, APosicion).FValor;
+end;
+
+function TExcelScript.RestaurarCeldaEspecialOrigen(
+  AFila, APosicion: Integer): Boolean;
+var
+  oCelda: TCeldaOrigenExcel;
+begin
+  oCelda := BuscarCeldaOrigen(AFila, APosicion);
+  Result := (oCelda.FTipo = cdtError) or oCelda.FTextoConFormato;
+  if Result then
+    oCelda.CopiarEn(FHoja, AFila - 1);
+end;
+
+procedure TExcelScript.EscribirValor(AFila, AColumna: Integer; AValor: Variant);
+var
+  oCelda: TdxSpreadSheetCell;
+begin
+  oCelda := Celda(AFila, AColumna);
+  if not Assigned(oCelda) then
+    oCelda := FHoja.CreateCell(AFila - 1, AColumna - 1);
+  if VarIsStr(AValor) then
+    oCelda.AsSharedString := TAccesoHojaExcel(FHoja).StringTable.Add(
+      VarToStr(AValor))
+  else
+    oCelda.AsVariant := AValor;
+end;
+
+procedure TExcelScript.CopiarFilaOrigen(AFila: Integer);
+var
+  oFila: TObjectList<TCeldaOrigenExcel>;
+  oCelda: TCeldaOrigenExcel;
+begin
+  if Assigned(FFilasOrigen) and (FHoja = FHojaOrigen) and
+    (AFila > 0) and FFilasOrigen.TryGetValue(AFila - 1, oFila) then
+  begin
+    FHoja.BeginUpdate;
+    try
+      for oCelda in oFila do
+        oCelda.CopiarEn(FHoja, AFila - 1);
+    finally
+      FHoja.EndUpdate;
+    end;
+  end;
+end;
+
+procedure TExcelScript.CopiarSeccionOrigen(ASeccion: TSeccionDocumentoExcel);
+var
+  iFila: Integer;
+begin
+  if Assigned(FFilasOrigen) and (FHoja = FHojaOrigen) then
+  begin
+    FHoja.BeginUpdate;
+    try
+      for iFila in FFilasOrigen.Keys do
+        if SeccionFilaOrigen(iFila) = ASeccion then
+          CopiarFilaOrigen(iFila + 1);
+    finally
+      FHoja.EndUpdate;
+    end;
+  end;
+end;
+
+procedure TExcelScript.CopiarCabeceraOrigen;
+begin
+  CopiarSeccionOrigen(sdeSinMarcar);
+end;
+
+procedure TExcelScript.CopiarTitulosLineasOrigen;
+begin
+  CopiarSeccionOrigen(sdeTitulosLineas);
+end;
+
+procedure TExcelScript.CopiarImpuestosOrigen;
+begin
+  CopiarSeccionOrigen(sdeImpuestos);
+end;
+
+procedure TExcelScript.CopiarTotalesOrigen;
+begin
+  CopiarSeccionOrigen(sdeSubtotal);
+  CopiarSeccionOrigen(sdeTotales);
+end;
+
 function HuellaDisenoExcel(AHoja: TdxSpreadSheetTableView): string;
 var
   oPartes: TStringBuilder;
@@ -619,12 +1165,17 @@ end;
 procedure TExcelScript.GuardarDatosOrigen;
 begin
   FDatosOrigen := TDictionary<TPoint, Variant>.Create;
+  FFormatosOrigen := TDictionary<TPoint, string>.Create;
   RecorrerCeldasExcel(FHoja,
     procedure(ACelda: TdxSpreadSheetCell)
     begin
       if not ACelda.IsFormula and ACelda.HasValue then
+      begin
         FDatosOrigen.Add(Point(ACelda.ColumnIndex, ACelda.RowIndex),
           ACelda.AsVariant);
+        FFormatosOrigen.Add(Point(ACelda.ColumnIndex, ACelda.RowIndex),
+          ACelda.Style.DataFormat.FormatCode);
+      end;
     end);
   FHoja.ClearCells(FHoja.Dimensions, [ccoValues]);
   FHoja.MergedCells.Clear;
@@ -634,6 +1185,7 @@ function TExcelScript.ReconstruirHoja(AIndice: Integer;
   const AHuella: string): Boolean;
 begin
   FreeAndNil(FDatosOrigen);
+  FreeAndNil(FFormatosOrigen);
   Result := UsarHojaPorIndice(AIndice) and
     SameText(HuellaDisenoExcel(FHoja), AHuella);
   if Result then
@@ -647,6 +1199,7 @@ var
   oFila: TdxSpreadSheetTableItem;
 begin
   FreeAndNil(FDatosOrigen);
+  FreeAndNil(FFormatosOrigen);
   Result := UsarHojaPorIndice(AIndice);
   if Result then
   begin
@@ -680,11 +1233,93 @@ begin
         FHoja.CreateCell(AFila - 1, iColumna).AsVariant := vDato;
 end;
 
-function TExcelScript.DatoOrigen(AFila, AColumna: Integer): Variant;
+function TExcelScript.BuscarColumnaOrigen(
+  AFila, AColumna: Integer): TCeldaOrigenExcel;
+var
+  oFila: TObjectList<TCeldaOrigenExcel>;
+  oCelda: TCeldaOrigenExcel;
 begin
-  if not Assigned(FDatosOrigen) or
-    not FDatosOrigen.TryGetValue(Point(AColumna - 1, AFila - 1), Result) then
-    Result := Null;
+  Result := nil;
+  if Assigned(FFilasOrigen) and (FHoja = FHojaOrigen) and
+    FFilasOrigen.TryGetValue(AFila - 1, oFila) then
+    for oCelda in oFila do
+      if oCelda.FColumna = AColumna - 1 then
+        Exit(oCelda);
+end;
+
+function TExcelScript.DatoOrigen(AFila, AColumna: Integer): Variant;
+var
+  oCelda: TCeldaOrigenExcel;
+begin
+  Result := Null;
+  oCelda := BuscarColumnaOrigen(AFila, AColumna);
+  if Assigned(oCelda) then
+    Result := oCelda.FValor
+  else if Assigned(FDatosOrigen) then
+    if not FDatosOrigen.TryGetValue(Point(AColumna - 1, AFila - 1), Result) then
+      Result := Null;
+end;
+
+function TExcelScript.FormatoOrigen(AFila, AColumna: Integer): string;
+var
+  oCelda: TCeldaOrigenExcel;
+begin
+  Result := '#,##0.######';
+  oCelda := BuscarColumnaOrigen(AFila, AColumna);
+  if Assigned(oCelda) then
+  begin
+    if oCelda.FFormato <> '' then
+      Result := oCelda.FFormato;
+  end
+  else if Assigned(FFormatosOrigen) then
+    if not FFormatosOrigen.TryGetValue(Point(AColumna - 1, AFila - 1),
+      Result) or (Result = '') then
+      Result := '#,##0.######';
+end;
+
+function TExcelScript.EstiloOrigen(AFila, AColumna: Integer;
+  const AAtributo: string): Variant;
+var
+  oCelda: TCeldaOrigenExcel;
+begin
+  Result := Null;
+  oCelda := BuscarColumnaOrigen(AFila, AColumna);
+  if Assigned(oCelda) then
+  begin
+    if SameText(AAtributo, 'fondo') then
+      Result := oCelda.FFondo
+    else if SameText(AAtributo, 'colorTexto') then
+      Result := oCelda.FColorTexto
+    else if SameText(AAtributo, 'negrita') then
+      Result := oCelda.FNegrita
+    else if SameText(AAtributo, 'bordeSuperior') then
+      Result := oCelda.FBordeSuperior
+    else if SameText(AAtributo, 'bordeInferior') then
+      Result := oCelda.FBordeInferior
+    else if SameText(AAtributo, 'alineacion') then
+      case oCelda.FAlineacion of
+        ssahLeft: Result := 'izquierda';
+        ssahCenter: Result := 'centro';
+        ssahRight: Result := 'derecha';
+      else
+        Result := '';
+      end
+    else
+      raise EArgumentException.CreateFmt(TextoConsultoria(
+        'El atributo de formato %s no existe.'), [AAtributo]);
+  end;
+end;
+
+function TExcelScript.RestaurarCeldaEspecialEnOrigen(
+  AFila, AColumna: Integer): Boolean;
+var
+  oCelda: TCeldaOrigenExcel;
+begin
+  oCelda := BuscarColumnaOrigen(AFila, AColumna);
+  Result := Assigned(oCelda) and ((oCelda.FTipo in [cdtFormula, cdtError]) or
+    oCelda.FTextoConFormato);
+  if Result then
+    oCelda.CopiarEn(FHoja, AFila - 1);
 end;
 
 procedure TExcelScript.Alto(AFila, APixeles: Integer);
@@ -699,6 +1334,7 @@ procedure TExcelScript.AlinearHorizontal(AFila, AColumna: Integer;
   const APosicion: string);
 var
   oAlineacion: TdxSpreadSheetDataAlignHorz;
+  oCelda: TCeldaOrigenExcel;
 begin
   Celda(AFila, AColumna);
   if SameText(APosicion, 'izquierda') then
@@ -707,6 +1343,13 @@ begin
     oAlineacion := ssahCenter
   else if SameText(APosicion, 'derecha') then
     oAlineacion := ssahRight
+  else if SameText(APosicion, 'origen') then
+  begin
+    oCelda := BuscarColumnaOrigen(AFila, AColumna);
+    if not Assigned(oCelda) then
+      Exit;
+    oAlineacion := oCelda.FAlineacion;
+  end
   else
     raise EArgumentException.Create(TextoConsultoria('Usa izquierda, centro o derecha.'));
   FHoja.CreateCell(AFila - 1, AColumna - 1).Style.AlignHorz := oAlineacion;
@@ -743,6 +1386,17 @@ begin
     TdxSpreadSheetCellBorderStyle(AEstilo);
 end;
 
+procedure TExcelScript.BordeSuperior(AFila, AColumna, AEstilo: Integer);
+begin
+  Celda(AFila, AColumna);
+  if (AEstilo < Ord(Low(TdxSpreadSheetCellBorderStyle))) or
+    (AEstilo > Ord(High(TdxSpreadSheetCellBorderStyle))) then
+    raise EArgumentOutOfRangeException.Create(TextoConsultoria(
+      'Estilo de borde desconocido.'));
+  FHoja.CreateCell(AFila - 1, AColumna - 1).Style.Borders[bTop].Style :=
+    TdxSpreadSheetCellBorderStyle(AEstilo);
+end;
+
 procedure TExcelScript.ComprobarLimite(Sender: TObject);
 begin
   Dec(FInstrucciones);
@@ -775,6 +1429,21 @@ begin
   if not (oHoja is TdxSpreadSheetTableView) then
     raise EArgumentException.CreateFmt(TextoConsultoria('No existe la hoja %s.'), [ANombre]);
   Seleccionar(TdxSpreadSheetTableView(oHoja));
+end;
+
+function TExcelScript.NumeroHojas: Integer;
+begin
+  Result := FLibro.SheetCount;
+end;
+
+function TExcelScript.PrimeraFilaArticulos: Integer;
+begin
+  Result := RangoFilasArticulosExcel(FHoja).Top + 1;
+end;
+
+function TExcelScript.UltimaFilaArticulos: Integer;
+begin
+  Result := RangoFilasArticulosExcel(FHoja).Bottom + 1;
 end;
 
 function TExcelScript.UsarHojaPorIndice(AIndice: Integer): Boolean;
@@ -835,6 +1504,12 @@ var
 begin
   InterpretarCoordenadas(AMotor.GetInputArgAsWideString(0), iFila, iColumna);
   AMotor.ReturnOutputArg(ReferenciaCelda(iFila - 1, iColumna - 1));
+end;
+
+function TExcelScript.Referencia(AFila, AColumna: Integer): string;
+begin
+  Celda(AFila, AColumna);
+  Result := ReferenciaCelda(AFila - 1, AColumna - 1);
 end;
 
 function TExcelScript.LeerEn(const AReferencia: string): Variant;
@@ -982,6 +1657,60 @@ var
 begin
   InterpretarCoordenadas(AReferencia, iFila, iColumna);
   Result := InsertarImagen(iFila, iColumna, ARuta, AAncho, AAlto);
+end;
+
+function TExcelScript.InsertarFoto300(
+  const AArticulo, ASku, AInicio, AFin: string): Boolean;
+var
+  pInicio, pFin: TPoint;
+  oInfo: TFotoInfo;
+begin
+  InterpretarCoordenadas(AInicio, pInicio.Y, pInicio.X);
+  InterpretarCoordenadas(AFin, pFin.Y, pFin.X);
+  if (pInicio.X > pFin.X) or (pInicio.Y > pFin.Y) then
+    raise EArgumentOutOfRangeException.Create(
+      TextoConsultoria('Rango fuera de la hoja.'));
+  Result := False;
+  if Assigned(FFotos) and (AArticulo <> '') then
+  begin
+    oInfo := FFotos.Resolver(AArticulo, ASku);
+    Result := TEscritorHojaCalculoDevEx.InsertarImagenEnRangoDx(FHoja,
+      Point(pInicio.X - 1, pInicio.Y - 1), Point(pFin.X - 1, pFin.Y - 1),
+      FFotos.RutaFoto(oInfo, frPx300));
+  end;
+end;
+
+function TExcelScript.IncluirFoto300(const AInicio, AFin: string): Boolean;
+var
+  oFuente: TFuenteExcelPersonalizado;
+  sArticulo, sSku: string;
+begin
+  sArticulo := '';
+  sSku := '';
+  for oFuente in FFuentes do
+  begin
+    LeerArticuloOrigen(oFuente, 1, sArticulo, sSku);
+    if sArticulo <> '' then
+      Break;
+  end;
+  Result := InsertarFoto300(sArticulo, sSku, AInicio, AFin);
+end;
+
+function TExcelScript.IncluirFoto300De(const AFuente: string;
+  ARegistro: Integer; const AInicio, AFin: string): Boolean;
+var
+  oFuente: TFuenteExcelPersonalizado;
+  sArticulo, sSku: string;
+begin
+  sArticulo := '';
+  sSku := '';
+  for oFuente in FFuentes do
+    if SameText(oFuente.Hoja, AFuente) then
+    begin
+      LeerArticuloOrigen(oFuente, ARegistro, sArticulo, sSku);
+      Break;
+    end;
+  Result := InsertarFoto300(sArticulo, sSku, AInicio, AFin);
 end;
 
 function TExcelScript.Leer(AFila, AColumna: Integer): Variant;
@@ -1149,15 +1878,18 @@ end;
 procedure ProcesarScript(ALibro: TdxSpreadSheet; const ACodigo: string;
   ATipo: TTipoScriptExcel; AEjecutar: Boolean;
   const AFuentes: TFuentesExcelPersonalizado;
+  AFotos: TProveedorFotosPresentacion;
   AConfigurarDepuracion: TProc<TatPascalScripter, TdxSpreadSheet> = nil;
-  AAlEjecutarInstruccion: TNotifyEvent = nil);
+  AAlEjecutarInstruccion: TNotifyEvent = nil;
+  const ABuscador: TBuscadorEnlaceExcel = nil);
 var
   oMotor: TatPascalScripter;
   oExcel: TExcelScript;
+  bActualizarAlFinal: Boolean;
 begin
   if Trim(ACodigo) <> '' then
   begin
-    oExcel := TExcelScript.Create(ALibro, AFuentes);
+    oExcel := TExcelScript.Create(ALibro, AFuentes, AFotos, ABuscador);
     try
       oExcel.FAlEjecutarInstruccion := AAlEjecutarInstruccion;
       oMotor := TatPascalScripter.Create(nil);
@@ -1178,7 +1910,17 @@ begin
             oMotor.OnExecHook := oExcel.ComprobarLimite;
             if Assigned(AConfigurarDepuracion) then
               AConfigurarDepuracion(oMotor, ALibro);
-            oMotor.Execute;
+            bActualizarAlFinal := (ATipo = tseAlGenerar) and
+              not Assigned(AConfigurarDepuracion) and
+              not Assigned(AAlEjecutarInstruccion);
+            if bActualizarAlFinal then
+              ALibro.BeginUpdate;
+            try
+              oMotor.Execute;
+            finally
+              if bActualizarAlFinal then
+                ALibro.EndUpdate;
+            end;
           end;
         except
           on E: Exception do
@@ -1204,225 +1946,527 @@ begin
   end;
 end;
 
-function CodigoColorExcel(AColor: TColor): string;
+function ScriptBaseExcel: string;
+const
+  FormatoTitulos = '''
+    procedure FormatearTitulo(Fila, Columna, ColumnaModelo: Integer);
+    var
+      Fondo: Variant;
+      Alineacion: string;
+    begin
+      // Cambia aquí el formato de los títulos o toma otra columna como modelo.
+      Fondo := Excel.EstiloOrigen(Fila, ColumnaModelo, 'fondo');
+      if not VarIsNull(Fondo) then
+      begin
+        Excel.Fondo(Fila, Columna, Fondo);
+        Excel.ColorTexto(Fila, Columna,
+          Excel.EstiloOrigen(Fila, ColumnaModelo, 'colorTexto'));
+        Excel.Negrita(Fila, Columna,
+          Excel.EstiloOrigen(Fila, ColumnaModelo, 'negrita'));
+        Alineacion := Excel.EstiloOrigen(Fila, ColumnaModelo, 'alineacion');
+        if Alineacion <> '' then
+          Excel.AlinearHorizontal(Fila, Columna, Alineacion);
+        Excel.BordeSuperior(Fila, Columna,
+          Excel.EstiloOrigen(Fila, ColumnaModelo, 'bordeSuperior'));
+        Excel.BordeInferior(Fila, Columna,
+          Excel.EstiloOrigen(Fila, ColumnaModelo, 'bordeInferior'));
+      end;
+    end;
+    ''';
 begin
-  if not ColorToIdent(AColor, Result) then
-    Result := '$' + IntToHex(Cardinal(AColor), 8);
+  Result :=
+    'var' + sLineBreak +
+    '  Hoja: Integer;' + sLineBreak +
+    sLineBreak +
+    FormatoTitulos + sLineBreak + sLineBreak +
+    'procedure EscribirFila(Fila: Integer);' + sLineBreak +
+    'var' + sLineBreak +
+    '  Posicion, Columna: Integer;' + sLineBreak +
+    '  Formula: string;' + sLineBreak +
+    '  Valor: Variant;' + sLineBreak +
+    '  EsTitulo: Boolean;' + sLineBreak +
+    'begin' + sLineBreak +
+    '  EsTitulo := Excel.EsFilaTitulosOrigen(Fila);' + sLineBreak +
+    '  // Las columnas de cada fila se toman del documento abierto.' +
+      sLineBreak +
+    '  for Posicion := 1 to Excel.CantidadCeldasOrigen(Fila) do' +
+      sLineBreak +
+    '  begin' + sLineBreak +
+    '    Columna := Excel.ColumnaCeldaOrigen(Fila, Posicion);' + sLineBreak +
+    '    Formula := Excel.FormulaCeldaOrigen(Fila, Posicion);' + sLineBreak +
+    '    if Formula <> '''' then' + sLineBreak +
+    '      Excel.Formula(Fila, Columna, Formula)' + sLineBreak +
+    '    else if not Excel.RestaurarCeldaEspecialOrigen(Fila, Posicion) then' +
+      sLineBreak +
+    '    begin' + sLineBreak +
+    '      Valor := Excel.ValorCeldaOrigen(Fila, Posicion);' + sLineBreak +
+    '      // Cambia el valor antes de escribirlo. Ejemplo para la columna B.' +
+      sLineBreak +
+    '      // if Columna = 2 then Valor := ''Texto nuevo'';' + sLineBreak +
+    '      Excel.EscribirValor(Fila, Columna, Valor);' + sLineBreak +
+    '    end;' + sLineBreak +
+    '    if EsTitulo then FormatearTitulo(Fila, Columna, Columna);' +
+      sLineBreak +
+    '    // Cambia la alineación o el formato de una columna concreta.' +
+      sLineBreak +
+    '    // if Columna = 2 then' + sLineBreak +
+    '    //   Excel.AlinearHorizontal(Fila, Columna, ''izquierda'');' +
+      sLineBreak +
+    '    // if Columna = 9 then Excel.Formato(Fila, Columna, ''#,##0.00" €"'');' +
+      sLineBreak +
+    '  end;' + sLineBreak +
+    '  // Añade una celda al final de la fila. Sustituye 10 por tu columna.' +
+      sLineBreak +
+    '  // Excel.EscribirValor(Fila, 10, ''Texto adicional'');' + sLineBreak +
+    'end;' + sLineBreak +
+    sLineBreak +
+    'procedure EscribirCabecera;' + sLineBreak +
+    'var' + sLineBreak +
+    '  Fila: Integer;' + sLineBreak +
+    'begin' + sLineBreak +
+    '  for Fila := 1 to Excel.UltimaFilaOrigen do' + sLineBreak +
+    '    if Excel.EsFilaCabeceraOrigen(Fila) then' + sLineBreak +
+    '      EscribirFila(Fila);' + sLineBreak +
+    '  // Excel.Escribir(1, 1, ''Mi documento'');' + sLineBreak +
+    'end;' + sLineBreak +
+    sLineBreak +
+    'procedure EscribirArticulo(Fila, Registro: Integer);' + sLineBreak +
+    'begin' + sLineBreak +
+    '  EscribirFila(Fila);' + sLineBreak +
+    '  // Ejemplo de formato para la primera columna de cada artículo.' +
+      sLineBreak +
+    '  // Excel.Negrita(Fila, 1, True);' + sLineBreak +
+    '  // Ejemplo de proveedor principal para las líneas de un pedido de venta:' +
+      sLineBreak +
+    '  // Excel.Escribir(Fila, Excel.UltimaColumnaOrigen + 1,' + sLineBreak +
+    '  //   Excel.TextoCampoOrigen(''Lineas'', ''PROVEEDOR'', Registro));' +
+      sLineBreak +
+    'end;' + sLineBreak +
+    sLineBreak +
+    'procedure EscribirLineas;' + sLineBreak +
+    'var' + sLineBreak +
+    '  Fila, Primera, Ultima, Titulo: Integer;' + sLineBreak +
+    'begin' + sLineBreak +
+    '  Primera := Excel.PrimeraFilaSeccionOrigen(''TitulosLineas'');' +
+      sLineBreak +
+    '  Titulo := Excel.UltimaFilaSeccionOrigen(''TitulosLineas'');' +
+      sLineBreak +
+    '  if Primera > 0 then' + sLineBreak +
+    '    for Fila := Primera to Titulo do' + sLineBreak +
+    '      EscribirFila(Fila);' + sLineBreak +
+    '  // Si añades el proveedor, activa también su título:' + sLineBreak +
+    '  // Excel.Escribir(Titulo, Excel.UltimaColumnaOrigen + 1, ''Proveedor'');' +
+      sLineBreak +
+    '  Primera := Excel.PrimeraFilaArticulos;' + sLineBreak +
+    '  Ultima := Excel.UltimaFilaArticulos;' + sLineBreak +
+    '  if Primera > 0 then' + sLineBreak +
+    '    for Fila := Primera to Ultima do' + sLineBreak +
+    '      EscribirArticulo(Fila, Fila - Primera + 1);' + sLineBreak +
+    'end;' + sLineBreak +
+    sLineBreak +
+    'procedure EscribirImpuestos;' + sLineBreak +
+    'var' + sLineBreak +
+    '  Fila, Primera: Integer;' + sLineBreak +
+    'begin' + sLineBreak +
+    '  Primera := Excel.PrimeraFilaSeccionOrigen(''Impuestos'');' +
+      sLineBreak +
+    '  if Primera > 0 then' + sLineBreak +
+    '    for Fila := Primera to Excel.UltimaFilaSeccionOrigen(''Impuestos'') do' +
+      sLineBreak +
+    '      EscribirFila(Fila);' + sLineBreak +
+    'end;' + sLineBreak +
+    sLineBreak +
+    'procedure EscribirTotales;' + sLineBreak +
+    'var' + sLineBreak +
+    '  Fila, Primera: Integer;' + sLineBreak +
+    'begin' + sLineBreak +
+    '  Primera := Excel.PrimeraFilaSeccionOrigen(''Subtotal'');' +
+      sLineBreak +
+    '  if Primera > 0 then' + sLineBreak +
+    '    for Fila := Primera to Excel.UltimaFilaSeccionOrigen(''Subtotal'') do' +
+      sLineBreak +
+    '      EscribirFila(Fila);' + sLineBreak +
+    '  Primera := Excel.PrimeraFilaSeccionOrigen(''Totales'');' +
+      sLineBreak +
+    '  if Primera > 0 then' + sLineBreak +
+    '    for Fila := Primera to Excel.UltimaFilaSeccionOrigen(''Totales'') do' +
+      sLineBreak +
+    '      EscribirFila(Fila);' + sLineBreak +
+    'end;' + sLineBreak +
+    sLineBreak +
+    'begin' + sLineBreak +
+    '  for Hoja := 1 to Excel.NumeroHojas do' + sLineBreak +
+    '    if Excel.UsarHojaPorIndice(Hoja) then' + sLineBreak +
+    '    begin' + sLineBreak +
+    '      // Guarda los datos de origen y deja listo el diseño de la hoja.' +
+      sLineBreak +
+    '      Excel.PrepararReconstruccion;' + sLineBreak +
+    '      EscribirCabecera;' + sLineBreak +
+    '      EscribirLineas;' + sLineBreak +
+    '      EscribirImpuestos;' + sLineBreak +
+    '      EscribirTotales;' + sLineBreak +
+    '    end;' + sLineBreak +
+    '  Excel.UsarHojaPorIndice(1);' + sLineBreak +
+    'end.' + sLineBreak;
 end;
 
-procedure EscribirEstiloExcel(ACodigo: TStrings; ACelda: TdxSpreadSheetCell);
-var
-  sCelda, sFormato, sAlineacion: string;
-  oEstilo: TdxSpreadSheetCellStyle;
-begin
-  oEstilo := ACelda.Style;
-  if not oEstilo.IsDefault then
+function ScriptBaseExcel(const AProcedimientos: TProcedimientosScriptExcel):
+  string;
+
+  procedure Sustituir(const AInicio, AFin, AProcedimiento: string);
+  var
+    iInicio, iFin: Integer;
   begin
-    sCelda := QuotedStr(ReferenciaCelda(ACelda.RowIndex, ACelda.ColumnIndex));
-    sFormato := oEstilo.DataFormat.FormatCode;
-    if (sFormato <> '') and not SameText(sFormato, 'General') then
-      ACodigo.Add('    Excel.FormatoEn(' + sCelda + ', ' +
-        QuotedStr(sFormato) + ');');
-    if fsBold in oEstilo.Font.Style then
-      ACodigo.Add('    Excel.NegritaEn(' + sCelda + ', True);');
-    if oEstilo.Font.Size <> 11 then
-      ACodigo.Add(Format('    Excel.TamanoFuenteEn(%s, %d);',
-        [sCelda, oEstilo.Font.Size]));
-    if (oEstilo.Font.Color <> clDefault) and
-      (oEstilo.Font.Color <> clWindowText) and
-      (oEstilo.Font.Color <> clBlack) then
-      ACodigo.Add(Format('    Excel.ColorTextoEn(%s, %s);',
-        [sCelda, CodigoColorExcel(oEstilo.Font.Color)]));
-    if (oEstilo.Brush.BackgroundColor <> 0) and
-      (oEstilo.Brush.BackgroundColor <> clDefault) then
-      ACodigo.Add(Format('    Excel.FondoEn(%s, %s);',
-        [sCelda, CodigoColorExcel(oEstilo.Brush.BackgroundColor)]));
-    sAlineacion := '';
-    case oEstilo.AlignHorz of
-      ssahLeft: sAlineacion := 'izquierda';
-      ssahCenter: sAlineacion := 'centro';
-      ssahRight: sAlineacion := 'derecha';
+    if AProcedimiento <> '' then
+    begin
+      iInicio := Pos(AInicio, Result);
+      iFin := Pos(AFin, Result, iInicio + Length(AInicio));
+      Delete(Result, iInicio, iFin - iInicio);
+      Insert(AProcedimiento + sLineBreak + sLineBreak, Result, iInicio);
     end;
-    if sAlineacion <> '' then
-      ACodigo.Add('    Excel.AlinearHorizontalEn(' + sCelda + ', ' +
-        QuotedStr(sAlineacion) + ');');
-    if oEstilo.WordWrap then
-      ACodigo.Add('    Excel.AjustarTextoEn(' + sCelda + ', True);');
-    if not (oEstilo.Borders[bBottom].Style in [sscbsDefault, sscbsNone]) then
-      ACodigo.Add(Format('    Excel.BordeInferiorEn(%s, %d);',
-        [sCelda, Ord(oEstilo.Borders[bBottom].Style)]));
+  end;
+
+begin
+  Result := ScriptBaseExcel;
+  Sustituir('procedure EscribirCabecera;', 'procedure EscribirArticulo(',
+    AProcedimientos.Cabecera);
+  Sustituir('procedure EscribirArticulo(', 'procedure EscribirLineas;',
+    AProcedimientos.Articulo);
+  Sustituir('procedure EscribirLineas;', 'procedure EscribirImpuestos;',
+    AProcedimientos.Lineas);
+  Sustituir('procedure EscribirImpuestos;', 'procedure EscribirTotales;',
+    AProcedimientos.Impuestos);
+  Sustituir('procedure EscribirTotales;',
+    'begin' + sLineBreak + '  for Hoja', AProcedimientos.Totales);
+end;
+
+function CodigoCamposDocumentoExcel(const AFuente, ARegistro: string;
+  const AColumnas: TColumnasInformeTabular; const ASangria: string): string;
+var
+  oColumna: TColumnaInformeTabular;
+  iColumna: Integer;
+  sNumeroColumna, sMetodo, sFormato, sAlineacion: string;
+begin
+  Result := '';
+  for iColumna := 0 to High(AColumnas) do
+  begin
+    oColumna := AColumnas[iColumna];
+    sNumeroColumna := IntToStr(iColumna + 1);
+    sMetodo := 'CampoOrigen';
+    sAlineacion := 'derecha';
+    if not oColumna.Numerica and not oColumna.Campo.StartsWith('FECHA') then
+    begin
+      sMetodo := 'TextoCampoOrigen';
+      sAlineacion := 'izquierda';
+    end;
+    Result := Result + ASangria + 'Excel.EscribirValor(Fila, ' +
+      sNumeroColumna + ',' + sLineBreak + ASangria + '  Excel.' + sMetodo +
+      '(' + QuotedStr(AFuente) + ', ' + QuotedStr(oColumna.Campo) +
+      ', ' + ARegistro + '));' + sLineBreak;
+    Result := Result + ASangria + 'Excel.AlinearHorizontal(Fila, ' +
+      sNumeroColumna + ', ' + QuotedStr(sAlineacion) + ');' + sLineBreak;
+    sFormato := oColumna.FormatoExcel;
+    if (sFormato = '') and oColumna.Numerica then
+    begin
+      sFormato := '#,##0.00';
+      if oColumna.Formato = '%g' then
+        sFormato := 'General';
+    end;
+    if oColumna.CampoUnidadExcel <> '' then
+      Result := Result + ASangria + 'Excel.Formato(Fila, ' + sNumeroColumna +
+        ', Excel.FormatoOrigen(Fila, ' + sNumeroColumna + '));' + sLineBreak
+    else if sFormato <> '' then
+      Result := Result + ASangria + 'Excel.Formato(Fila, ' + sNumeroColumna +
+        ', ' + QuotedStr(sFormato) + ');' + sLineBreak;
   end;
 end;
 
-procedure EscribirCopiaDatosExcel(ACodigo: TStrings;
-  AHoja: TdxSpreadSheetTableView;
-  AExpresiones: TExpresionesOrigenExcel; ATopeFila: Integer);
+function CodigoSeccionDocumentoExcel(const ASeccion, AFuente: string;
+  const AColumnas: TColumnasInformeTabular): string;
 var
-  iFila, iPrimeraColumna, iUltimaColumna: Integer;
-  EscribirRango: TProc;
+  sSeccion, sDatos: string;
 begin
-  EscribirRango :=
-    procedure
-    begin
-      if iFila >= 0 then
-        ACodigo.Add(Format('    Excel.CopiarDatosOrigen(%d, %d, %d);',
-          [iFila + 1, iPrimeraColumna + 1,
-           iUltimaColumna - iPrimeraColumna + 1]));
-    end;
-  iFila := -1;
-  iPrimeraColumna := -1;
-  iUltimaColumna := -1;
-  RecorrerCeldasExcel(AHoja,
-    procedure(ACelda: TdxSpreadSheetCell)
-    var
-      sExpresion: string;
-    begin
-      if Assigned(AExpresiones) and AExpresiones.TryGetValue(
-        Point(ACelda.ColumnIndex, ACelda.RowIndex), sExpresion) then
-      begin
-        EscribirRango;
-        iFila := -1;
-        ACodigo.Add(Format('    Excel.EscribirEn(Coordenadas(%s),',
-          [QuotedStr(ReferenciaCelda(ACelda.RowIndex, ACelda.ColumnIndex))]));
-        ACodigo.Add('      ' + sExpresion + ');');
-      end
-      else if ACelda.HasValue and not ACelda.IsFormula then
-      begin
-        if (ACelda.RowIndex <> iFila) or
-          (ACelda.ColumnIndex <> iUltimaColumna + 1) then
-        begin
-          EscribirRango;
-          iFila := ACelda.RowIndex;
-          iPrimeraColumna := ACelda.ColumnIndex;
-        end;
-        iUltimaColumna := ACelda.ColumnIndex;
-      end;
-    end, ATopeFila);
-  EscribirRango;
+  sSeccion := QuotedStr(ASeccion);
+  sDatos := QuotedStr('Datos' + ASeccion);
+  Result :=
+    'procedure Escribir' + ASeccion + ';' + sLineBreak +
+    'var' + sLineBreak +
+    '  Fila, Primera, Registro: Integer;' + sLineBreak +
+    'begin' + sLineBreak +
+    '  Primera := Excel.PrimeraFilaSeccionOrigen(' + sSeccion + ');' +
+      sLineBreak +
+    '  if Primera > 0 then' + sLineBreak +
+    '    for Fila := Primera to Excel.UltimaFilaSeccionOrigen(' +
+      sSeccion + ') do' + sLineBreak +
+    '      if (Excel.PrimeraFilaSeccionOrigen(' + sDatos + ') = 0) or' +
+      sLineBreak +
+    '        (Fila < Excel.PrimeraFilaSeccionOrigen(' + sDatos + ')) then' +
+      sLineBreak +
+    '        EscribirFila(Fila);' + sLineBreak +
+    '  Primera := Excel.PrimeraFilaSeccionOrigen(' + sDatos + ');' +
+      sLineBreak +
+    '  if Primera > 0 then' + sLineBreak +
+    '    for Registro := 1 to Excel.NumeroRegistrosOrigen(' +
+      QuotedStr(AFuente) + ') do' + sLineBreak +
+    '    begin' + sLineBreak +
+    '      Fila := Primera + Registro - 1;' + sLineBreak +
+    CodigoCamposDocumentoExcel(AFuente, 'Registro', AColumnas, '      ') +
+    '    end;' + sLineBreak +
+    'end;';
 end;
 
-function ScriptBaseExcel(ALibro: TdxSpreadSheet;
-  const AFuentes: TFuentesExcelPersonalizado): string;
+function ScriptBaseDocumentoTabularExcel(const ACabecera, ALineas,
+  AImpuestos, ATotales: TColumnasInformeTabular;
+  const ACabeceraOrigen, ALineasOrigen: string;
+  AIncluirEjemploProveedor: Boolean): string;
 var
-  oCodigo: TStringList;
-  oHoja: TdxSpreadSheetTableView;
-  oItem: TdxSpreadSheetTableItem;
-  oCombinada: TdxSpreadSheetMergedCell;
-  r: TRect;
-  iHoja, iTopeFila: Integer;
-  oFuente, oDiseno: TFuenteExcelPersonalizado;
-  sDetalle: string;
+  oProcedimientos: TProcedimientosScriptExcel;
+  iColumna: Integer;
+  sColumna, sTitulos: string;
 begin
-  oCodigo := TStringList.Create;
+  oProcedimientos.Cabecera :=
+    'procedure EscribirCabecera;' + sLineBreak +
+    'var' + sLineBreak +
+    '  Fila, Datos: Integer;' + sLineBreak +
+    'begin' + sLineBreak +
+    '  Datos := Excel.PrimeraFilaSeccionOrigen(''DatosCabecera'');' +
+      sLineBreak +
+    '  for Fila := 1 to Excel.UltimaFilaOrigen do' + sLineBreak +
+    '    if Excel.EsFilaCabeceraOrigen(Fila) and (Fila <> Datos) then' +
+      sLineBreak +
+    '      EscribirFila(Fila);' + sLineBreak +
+    '  if Datos > 0 then' + sLineBreak +
+    '  begin' + sLineBreak +
+    '    Fila := Datos;' + sLineBreak +
+    CodigoCamposDocumentoExcel(ACabeceraOrigen, '1', ACabecera, '    ') +
+    '  end;' + sLineBreak +
+    'end;';
+  oProcedimientos.Articulo :=
+    'procedure EscribirArticulo(Fila, Registro: Integer);' + sLineBreak +
+    'begin' + sLineBreak +
+    CodigoCamposDocumentoExcel(ALineasOrigen, 'Registro', ALineas, '  ');
+  if AIncluirEjemploProveedor then
+    oProcedimientos.Articulo := oProcedimientos.Articulo +
+    '  // Excel.Escribir(Fila, Excel.UltimaColumnaOrigen + 1,' + sLineBreak +
+    '  //   Excel.TextoCampoOrigen(''Lineas'', ''PROVEEDOR'', Registro));' +
+      sLineBreak;
+  oProcedimientos.Articulo := oProcedimientos.Articulo + 'end;';
+  if Length(AImpuestos) > 0 then
+    oProcedimientos.Impuestos := CodigoSeccionDocumentoExcel('Impuestos',
+      'Impuestos', AImpuestos);
+  if Length(ATotales) > 0 then
+    oProcedimientos.Totales := CodigoSeccionDocumentoExcel('Totales',
+      ACabeceraOrigen, ATotales);
+  if Length(ALineas) > 0 then
+  begin
+    sTitulos := 'procedure EscribirTitulosListado(Fila: Integer);' +
+      sLineBreak + 'begin' + sLineBreak;
+    for iColumna := 0 to High(ALineas) do
+    begin
+      sColumna := IntToStr(iColumna + 1);
+      sTitulos := sTitulos + '  Excel.EscribirValor(Fila, ' + sColumna +
+        ', ' + QuotedStr(ALineas[iColumna].Titulo) + ');' + sLineBreak +
+        '  FormatearTitulo(Fila, ' + sColumna + ', ' + sColumna + ');' +
+        sLineBreak;
+    end;
+    oProcedimientos.Articulo := sTitulos + 'end;' + sLineBreak + sLineBreak +
+      oProcedimientos.Articulo;
+  end;
+  Result := ScriptBaseExcel(oProcedimientos);
+  if Length(ALineas) > 0 then
+    Result := StringReplace(Result,
+      '  if Primera > 0 then' + sLineBreak +
+      '    for Fila := Primera to Titulo do' + sLineBreak +
+      '      EscribirFila(Fila);',
+      '  if Primera > 0 then' + sLineBreak + '  begin' + sLineBreak +
+      '    for Fila := Primera to Titulo - 1 do' + sLineBreak +
+      '      EscribirFila(Fila);' + sLineBreak +
+      '    EscribirTitulosListado(Titulo);' + sLineBreak + '  end;', []);
+end;
+
+function ComentarioFuentesExcel(const AFuentes: TFuentesExcelPersonalizado):
+  string;
+var
+  oFuente: TFuenteExcelPersonalizado;
+  oColumna: TColumnaInformeTabular;
+  oTexto: TStringBuilder;
+begin
+  oTexto := TStringBuilder.Create;
   try
     for oFuente in AFuentes do
-      if Assigned(oFuente.GenerarDetalle) then
+      if Length(oFuente.Columnas) > 0 then
       begin
-        oFuente.GenerarDetalle(oCodigo,
-          'EscribirDetalleHoja' + IntToStr(oFuente.HojaDestino));
-        oCodigo.Add('');
+        oTexto.AppendLine('// Campos disponibles en ' + oFuente.Hoja + ':');
+        for oColumna in oFuente.Columnas do
+          oTexto.AppendLine('//   ' + oColumna.Campo);
+        oTexto.AppendLine;
       end;
-    oCodigo.Add('begin');
-    oCodigo.Add('  // ' + TextoConsultoria('Los valores se toman del informe que se está abriendo.'));
-    for oFuente in AFuentes do
-      if oFuente.DescripcionOrigen <> '' then
-        oCodigo.Add('  // ' + oFuente.Hoja + ': ' +
-          TextoConsultoria(oFuente.DescripcionOrigen));
-    for iHoja := 0 to ALibro.SheetCount - 1 do
-      if ALibro.Sheets[iHoja] is TdxSpreadSheetTableView then
-      begin
-        oHoja := TdxSpreadSheetTableView(ALibro.Sheets[iHoja]);
-        oCodigo.Add('');
-        oCodigo.Add(Format('  // ' + TextoConsultoria('Hoja %d'), [iHoja + 1]));
-        oDiseno := Default(TFuenteExcelPersonalizado);
-        for oFuente in AFuentes do
-          if (oFuente.HojaDestino = iHoja + 1) and
-            (Assigned(oFuente.ExpresionesOrigen) or
-             Assigned(oFuente.GenerarDetalle)) then
-          begin
-            oDiseno := oFuente;
-            Break;
-          end;
-        iTopeFila := MaxInt;
-        sDetalle := '';
-        if Assigned(oDiseno.GenerarDetalle) then
-        begin
-          iTopeFila := oDiseno.PrimeraFilaDetalle - 1;
-          sDetalle := 'EscribirDetalleHoja' + IntToStr(iHoja + 1);
-          oCodigo.Add(Format('  if Excel.ReconstruirHojaDinamica(%d, %d) then',
-            [iHoja + 1, oDiseno.PrimeraFilaDetalle]));
-        end
-        else
-        begin
-          oCodigo.Add('  // ' + TextoConsultoria(
-            'Si cambia la estructura de una hoja, se conserva la de origen.'));
-          oCodigo.Add(Format('  if Excel.ReconstruirHoja(%d,', [iHoja + 1]));
-          oCodigo.Add('    ' + QuotedStr(HuellaDisenoExcel(oHoja)) + ') then');
-        end;
-        oCodigo.Add('  begin');
-        oCodigo.Add('    // ' + TextoConsultoria(
-          'Datos de la ejecución actual (fila, columna, cantidad).'));
-        oCodigo.Add('    // ' + TextoConsultoria(
-          'Puedes escribir un título con Excel.EscribirEn.'));
-        EscribirCopiaDatosExcel(oCodigo, oHoja, oDiseno.ExpresionesOrigen,
-          iTopeFila);
-        oCodigo.Add('');
-        oCodigo.Add('    // ' + TextoConsultoria('Fórmulas'));
-        RecorrerCeldasExcel(oHoja,
-          procedure(ACelda: TdxSpreadSheetCell)
-          begin
-            if ACelda.IsFormula then
-              oCodigo.Add(Format('    Excel.FormulaEn(%s, %s);',
-                [QuotedStr(ReferenciaCelda(ACelda.RowIndex, ACelda.ColumnIndex)),
-                 QuotedStr(TextoFormulaExcel(ACelda))]));
-          end, iTopeFila);
-        oCodigo.Add('');
-        oCodigo.Add('    // ' + TextoConsultoria('Columnas, filas y combinaciones'));
-        oItem := oHoja.Columns.First;
-        while Assigned(oItem) do
-        begin
-          if not oItem.Visible then
-            oCodigo.Add(Format('    Excel.ColumnaVisibleEn(%s, False);',
-              [QuotedStr(ColumnaALetras(oItem.Index))]))
-          else if not oItem.DefaultSize then
-            oCodigo.Add(Format('    Excel.AnchoColumna(%s, %d);',
-              [QuotedStr(ColumnaALetras(oItem.Index)), oItem.Size]));
-          oItem := oItem.Next;
-        end;
-        oItem := oHoja.Rows.First;
-        while Assigned(oItem) and (oItem.Index < iTopeFila) do
-        begin
-          if oItem.Visible and not oItem.DefaultSize then
-            oCodigo.Add(Format('    Excel.Alto(%d, %d);',
-              [oItem.Index + 1, oItem.Size]));
-          oItem := oItem.Next;
-        end;
-        oCombinada := oHoja.MergedCells.First;
-        while Assigned(oCombinada) do
-        begin
-          r := oCombinada.Area;
-          if r.Bottom < iTopeFila then
-            oCodigo.Add(Format('    Excel.CombinarEn(%s, %d, %d);',
-              [QuotedStr(ReferenciaCelda(r.Top, r.Left)), r.Bottom - r.Top + 1,
-               r.Right - r.Left + 1]));
-          oCombinada := oCombinada.Next;
-        end;
-        oCodigo.Add('');
-        oCodigo.Add('    // ' + TextoConsultoria('Formatos de celda'));
-        RecorrerCeldasExcel(oHoja,
-          procedure(ACelda: TdxSpreadSheetCell)
-          begin
-            EscribirEstiloExcel(oCodigo, ACelda);
-          end, iTopeFila);
-        if sDetalle <> '' then
-          oCodigo.Add('    ' + sDetalle + ';');
-        oCodigo.Add('  end;');
-      end;
-    oCodigo.Add('  Excel.UsarHojaPorIndice(1);');
-    oCodigo.Add('end.');
-    Result := oCodigo.Text;
+    Result := oTexto.ToString;
   finally
-    oCodigo.Free;
+    oTexto.Free;
+  end;
+end;
+
+function ScriptBaseListadoExcel(ALibro: TdxSpreadSheet;
+  const AFuentes: TFuentesExcelPersonalizado): string;
+const
+  CabeceraListado = '''
+    procedure EscribirCabecera;
+    var
+      Fila, Titulo, Primera, Ultima: Integer;
+    begin
+      Titulo := Excel.PrimeraFilaSeccionOrigen('TitulosListado');
+      Primera := Excel.PrimeraFilaSeccionOrigen('DetalleListado');
+      Ultima := Excel.UltimaFilaSeccionOrigen('DetalleListado');
+      for Fila := 1 to Excel.UltimaFilaOrigen do
+        if Excel.EsFilaCabeceraOrigen(Fila) and (Fila <> Titulo) and
+          ((Fila < Primera) or (Fila > Ultima)) then
+          EscribirFila(Fila);
+    end;
+    ''';
+
+  DetalleListado = '''
+    procedure EscribirLineas;
+    var
+      Fila, Titulo, Primera, Ultima: Integer;
+    begin
+      Titulo := Excel.PrimeraFilaSeccionOrigen('TitulosListado');
+      if Titulo > 0 then
+      begin
+        EscribirTitulosListado(Titulo);
+        Primera := Excel.PrimeraFilaSeccionOrigen('DetalleListado');
+        Ultima := Excel.UltimaFilaSeccionOrigen('DetalleListado');
+      end
+      else
+      begin
+        Primera := Excel.PrimeraFilaSeccionOrigen('TitulosLineas');
+        Ultima := Excel.UltimaFilaSeccionOrigen('TitulosLineas');
+        if Primera > 0 then
+          for Fila := Primera to Ultima do
+            EscribirFila(Fila);
+        Primera := Excel.PrimeraFilaArticulos;
+        Ultima := Excel.UltimaFilaArticulos;
+      end;
+      if Primera > 0 then
+        for Fila := Primera to Ultima do
+          EscribirArticulo(Fila, Fila - Primera + 1);
+    end;
+    ''';
+var
+  oHoja: TdxSpreadSheetTableView;
+  oCelda: TdxSpreadSheetCell;
+  rTitulo: TRect;
+  iHoja: Integer;
+  sTitulo, sColumna, sCondicion, sLectura: string;
+  oTitulos, oDetalle: TStringBuilder;
+  oProcedimientos: TProcedimientosScriptExcel;
+
+  function LecturaAlternativa(const AEtiqueta: string; AColumna: Integer):
+    string;
+  var
+    oFuente: TFuenteExcelPersonalizado;
+    oColumna: TColumnaInformeTabular;
+  begin
+    Result := '';
+    for oFuente in AFuentes do
+      if not oFuente.SoloActual and
+        ((oFuente.HojaExportada = '') or
+          SameText(oFuente.HojaExportada, oHoja.Caption)) and
+        (AColumna < Length(oFuente.ColumnasExportadas)) then
+      begin
+        oColumna := oFuente.ColumnasExportadas[AColumna];
+        if (oColumna.Campo <> '') and SameText(oColumna.Titulo, AEtiqueta) and
+          Assigned(oFuente.Datos) and
+          Assigned(oFuente.Datos.FindField(oColumna.Campo)) then
+        begin
+          if Result <> '' then
+            Exit('');
+          Result := 'Excel.CampoOrigen(' + QuotedStr(oFuente.Hoja) + ', ' +
+            QuotedStr(oColumna.Campo) + ', Registro)';
+        end;
+      end;
+  end;
+begin
+  Result := '';
+  oTitulos := TStringBuilder.Create;
+  try
+    oDetalle := TStringBuilder.Create;
+    try
+      for iHoja := 0 to ALibro.SheetCount - 1 do
+        if ALibro.Sheets[iHoja] is TdxSpreadSheetTableView then
+        begin
+          oHoja := TdxSpreadSheetTableView(ALibro.Sheets[iHoja]);
+          rTitulo := RangoSeccionDocumentoExcel(oHoja, sdeTitulosListado);
+          if rTitulo.Top >= 0 then
+          begin
+            sCondicion := '  if Hoja = ' + IntToStr(iHoja + 1) + ' then';
+            oTitulos.AppendLine(sCondicion).AppendLine('  begin');
+            if oDetalle.Length > 0 then
+              oDetalle.AppendLine('  else');
+            oDetalle.AppendLine(sCondicion).AppendLine('  begin');
+            oCelda :=
+              TdxSpreadSheetTableRow(oHoja.Rows[rTitulo.Top]).FirstCell;
+            while Assigned(oCelda) do
+            begin
+              if not oCelda.IsEmpty then
+              begin
+                sColumna := IntToStr(oCelda.ColumnIndex + 1);
+                sTitulo := StringReplace(oCelda.AsString, #13, ' ',
+                  [rfReplaceAll]);
+                sTitulo := StringReplace(sTitulo, #10, ' ', [rfReplaceAll]);
+                sLectura := LecturaAlternativa(sTitulo, oCelda.ColumnIndex);
+                if (sLectura <> '') and (RangoSeccionDocumentoExcel(
+                  oHoja, sdeDetalleListado).Top < 0) then
+                  oTitulos.AppendLine('    // Campo: ' + sLectura);
+                oTitulos.AppendLine('    Excel.EscribirValor(Fila, ' +
+                  sColumna + ', ' + QuotedStr(sTitulo) + ');');
+                oTitulos.AppendLine('    FormatearTitulo(Fila, ' +
+                  sColumna + ', ' + sColumna + ');');
+                oDetalle.AppendLine('    // ' + sTitulo);
+                if sLectura <> '' then
+                  oDetalle.AppendLine('    // Campo: ' + sLectura);
+                oDetalle.AppendLine(
+                  '    if not Excel.RestaurarCeldaEspecialEnOrigen(Fila, ' +
+                  sColumna + ') then');
+                oDetalle.AppendLine('      Excel.EscribirValor(Fila, ' +
+                  sColumna + ', Excel.DatoOrigen(Fila, ' + sColumna + '));');
+                oDetalle.AppendLine('    Excel.AlinearHorizontal(Fila, ' +
+                  sColumna + ', ''origen'');');
+                oDetalle.AppendLine('    Excel.Formato(Fila, ' + sColumna +
+                  ', Excel.FormatoOrigen(Fila, ' + sColumna + '));');
+                oDetalle.AppendLine;
+              end;
+              oCelda := oCelda.Next;
+            end;
+            oTitulos.AppendLine('    // Ejemplo: aplica el formato de la ' +
+              'columna A a un título nuevo.');
+            oTitulos.AppendLine('    // FormatearTitulo(Fila, ' +
+              'Excel.UltimaColumnaOrigen + 1, 1);');
+            oTitulos.AppendLine('  end;');
+            oDetalle.AppendLine('  end');
+          end;
+        end;
+      if oDetalle.Length > 0 then
+      begin
+        oProcedimientos.Cabecera := CabeceraListado;
+        oProcedimientos.Articulo :=
+          'procedure EscribirTitulosListado(Fila: Integer);' + sLineBreak +
+          'begin' + sLineBreak + oTitulos.ToString + 'end;' + sLineBreak +
+          sLineBreak + 'procedure EscribirArticulo(Fila, Registro: Integer);' +
+          sLineBreak + 'begin' + sLineBreak + oDetalle.ToString +
+          '  else' + sLineBreak + '    EscribirFila(Fila);' + sLineBreak +
+          '  // Para añadir otra columna, escribe su dato aquí y su título' +
+          sLineBreak + '  // en EscribirTitulosListado.' + sLineBreak +
+          '  // Excel.EscribirValor(Fila, Excel.UltimaColumnaOrigen + 1,' +
+          sLineBreak + '  //   ''Mi dato'');' + sLineBreak + 'end;';
+        oProcedimientos.Lineas := DetalleListado;
+        Result := ScriptBaseExcel(oProcedimientos);
+      end;
+    finally
+      oDetalle.Free;
+    end;
+  finally
+    oTitulos.Free;
   end;
 end;
 
@@ -1446,7 +2490,9 @@ procedure GenerarExcelPersonalizado(ADestino: TdxSpreadSheet;
   const AConfig: TPersonalizacionExcel; AAntesDeMostrar: TProc;
   AModo: TModoExcelPersonalizado;
   AConfigurarDepuracion: TProc<TatPascalScripter, TdxSpreadSheet>;
-  AAlEjecutarInstruccion: TNotifyEvent);
+  AAlEjecutarInstruccion: TNotifyEvent;
+  AFotos: TProveedorFotosPresentacion;
+  const ABuscador: TBuscadorEnlaceExcel);
 var
   oLibro: TdxSpreadSheet;
   oPlantilla: TBytesStream;
@@ -1490,11 +2536,12 @@ begin
         TextoConsultoria('Selecciona al menos un campo disponible para generar el libro.'));
     oLibro.ActiveSheetIndex := 0;
     if AModo = mepAplicar then
-      ProcesarScript(oLibro, AConfig.Macro, tseMacro, False, AFuentes);
-    ProcesarScript(oLibro, AConfig.AlGenerar, tseAlGenerar, True, AFuentes,
-      AConfigurarDepuracion, AAlEjecutarInstruccion);
+      ProcesarScript(oLibro, AConfig.Macro, tseMacro, False, AFuentes, AFotos);
+    ProcesarScript(oLibro, AConfig.AlGenerar, tseAlGenerar, True, AFuentes, AFotos,
+      AConfigurarDepuracion, AAlEjecutarInstruccion, ABuscador);
     if AModo = mepProbarMacro then
-      ProcesarScript(oLibro, AConfig.Macro, tseMacro, True, AFuentes);
+      ProcesarScript(oLibro, AConfig.Macro, tseMacro, True, AFuentes, AFotos,
+        nil, nil, ABuscador);
     if Assigned(AAntesDeMostrar) then
       AAntesDeMostrar;
     CopiarLibro(oLibro, ADestino);
@@ -1504,14 +2551,17 @@ begin
 end;
 
 procedure EjecutarMacroExcel(ADestino: TdxSpreadSheet; const ACodigo: string;
-  const AFuentes: TFuentesExcelPersonalizado);
+  const AFuentes: TFuentesExcelPersonalizado;
+  AFotos: TProveedorFotosPresentacion;
+  const ABuscador: TBuscadorEnlaceExcel);
 var
   oLibro: TdxSpreadSheet;
 begin
   oLibro := TdxSpreadSheet.Create(nil);
   try
     CopiarLibro(ADestino, oLibro);
-    ProcesarScript(oLibro, ACodigo, tseMacro, True, AFuentes);
+    ProcesarScript(oLibro, ACodigo, tseMacro, True, AFuentes, AFotos,
+      nil, nil, ABuscador);
     CopiarLibro(oLibro, ADestino);
   finally
     oLibro.Free;

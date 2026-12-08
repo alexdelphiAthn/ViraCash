@@ -11,10 +11,12 @@ type
     const AConfig: TPersonalizacionExcel): Boolean of object;
 
 procedure EditarPersonalizacionExcel(AOwner: TComponent;
-  AOriginal: TStream; AActual: TdxSpreadSheet;
+  AOriginal: TStream;
   const AFuentes: TFuentesExcelPersonalizado;
   const AConfig: TPersonalizacionExcel;
-  AAlAplicar: TAplicarPersonalizacionExcel);
+  AAlAplicar: TAplicarPersonalizacionExcel;
+  const AScriptBase: string = '';
+  const ABuscador: TBuscadorEnlaceExcel = nil);
 
 implementation
 
@@ -50,9 +52,12 @@ type
     FEstado: TcxLabel;
     FLineaError: Integer;
     FConfig: TPersonalizacionExcel;
+    FDetalleGenerico: Boolean;
+    FBuscador: TBuscadorEnlaceExcel;
     FAlAplicar: TAplicarPersonalizacionExcel;
     procedure AplicarClick(Sender: TObject);
     procedure AyudaClick(Sender: TObject);
+    procedure IrAlDetalleClick(Sender: TObject);
     procedure ProbarClick(Sender: TObject);
     procedure OriginalClick(Sender: TObject);
     procedure MostrarLibro(const ATitulo: string;
@@ -94,9 +99,9 @@ type
     procedure RecogerConfiguracion;
   public
     destructor Destroy; override;
-    procedure Preparar(AOriginal: TStream; AActual: TdxSpreadSheet;
+    procedure Preparar(AOriginal: TStream;
       const AFuentes: TFuentesExcelPersonalizado;
-      const AConfig: TPersonalizacionExcel);
+      const AConfig: TPersonalizacionExcel; const AScriptBase: string);
   end;
 
 function AgregarBoton(APadre: TWinControl; const ARotulo: string;
@@ -159,9 +164,8 @@ begin
 end;
 
 procedure TfrmPersonalizarExcel.Preparar(AOriginal: TStream;
-  AActual: TdxSpreadSheet;
   const AFuentes: TFuentesExcelPersonalizado;
-  const AConfig: TPersonalizacionExcel);
+  const AConfig: TPersonalizacionExcel; const AScriptBase: string);
 var
   oCampos, oReferencia: TcxTabSheet;
   oPropuesta: TSynCompletionProposal;
@@ -205,6 +209,8 @@ begin
   oBoton := AgregarBoton(FBarraPrincipal, 'Cerrar', 607, 95);
   oBoton.ModalResult := mrCancel;
   oBoton.Cancel := True;
+  AgregarBoton(FBarraPrincipal, 'Ir al detalle', 710, 126).OnClick :=
+    IrAlDetalleClick;
 
   FBarraDepuracion := TPanel.Create(Self);
   FBarraDepuracion.Parent := Self;
@@ -238,15 +244,16 @@ begin
   FEstado.ShowHint := True;
   FEstado.Properties.WordWrap := True;
 
+  FDetalleGenerico := AScriptBase = '';
   if (Trim(FConfig.AlGenerar) = '') and (Trim(FConfig.Macro) = '') then
   begin
     if not FConfig.Activa then
-    begin
       FConfig.ConservarOriginal := True;
-      FConfig.AlGenerar := ScriptBaseExcel(AActual, FFuentes);
-    end
+    if AScriptBase = '' then
+      FConfig.AlGenerar := ComentarioFuentesExcel(AFuentes) + ScriptBaseExcel
     else
-      FConfig.AlGenerar := ScriptBaseExcel(AActual);
+      FConfig.AlGenerar := AScriptBase + sLineBreak + sLineBreak +
+        ComentarioFuentesExcel(AFuentes);
   end;
 
   FPestanasDiseno := TcxPageControl.Create(Self);
@@ -311,7 +318,7 @@ end;
 procedure TfrmPersonalizarExcel.PrepararReferencia(APestana: TcxTabSheet);
 const
   MargenTexto = 8;
-  Ejemplos: array[0..24] of record
+  Ejemplos: array[0..32] of record
     Codigo: string;
     Descripcion: string;
   end = (
@@ -342,6 +349,43 @@ const
      Descripcion: 'Devuelve la cantidad del primer registro de la fuente Lineas.'),
     (Codigo: 'Excel.TextoCampoOrigen(''Factura'', ''NUMERO_FAC'', 1);';
      Descripcion: 'Lee el número de factura como texto y conserva los ceros iniciales.'),
+    (Codigo: 'Excel.BuscarEn(''fza_proveedores'', ''CODIGO_PRV_PRV'',' +
+       sLineBreak + '  Codigo, ''RAZON_SOCIAL_PRV'');';
+     Descripcion: 'Lee un campo de una tabla o vista buscando por clave. ' +
+       'Devuelve Null si no hay coincidencia.'),
+    (Codigo: 'Excel.EscribirValor(Fila, 14, Excel.BuscarEnFiltrado(' +
+       sLineBreak + '  ''vi_articulos_proveedores'', ''CODIGO_ART_ART'',' +
+       sLineBreak + '  Excel.TextoCampoOrigen(''Lineas'',' +
+       ' ''CODIGO_ART_INVLIN'', Registro),' + sLineBreak +
+       '  ''RAZON_SOCIAL_PRV'', ''ESPROVEEDORPRINCIPAL'', ''S''));';
+     Descripcion: 'En el detalle de inventario, escribe en N el proveedor ' +
+       'principal del artículo de la fila.'),
+    (Codigo: 'Proveedor := Excel.EnlazarRegistro(' + sLineBreak +
+       '  ''fza_proveedores'', ''CODIGO_PRV_PRV'', Codigo);';
+     Descripcion: 'Enlaza un registro por su clave. Declara Proveedor como ' +
+       'Variant y usa CampoEnlazado para leer sus campos.'),
+    (Codigo: 'Excel.EscribirValor(Fila, 14,' + sLineBreak +
+       '  Excel.CampoEnlazado(Proveedor, ''RAZON_SOCIAL_PRV''));';
+     Descripcion: 'Lee un campo de un registro ya enlazado sin hacer otra ' +
+       'consulta. Devuelve Null si no hubo coincidencia.'),
+    (Codigo: 'Proveedor := Excel.EnlazarRegistroFiltrado(' + sLineBreak +
+       '  ''vi_articulos_proveedores'', ''CODIGO_ART_ART'',' + sLineBreak +
+       '  Excel.TextoCampoOrigen(''Lineas'', ''CODIGO_ART_INVLIN'', Registro),' +
+       sLineBreak + '  ''ESPROVEEDORPRINCIPAL'', ''S'');' + sLineBreak +
+       'Excel.EscribirValor(Fila, 16,' + sLineBreak +
+       '  Excel.CampoEnlazado(Proveedor, ''CODIGO_PRV_PRV''));' + sLineBreak +
+       'Excel.EscribirValor(Fila, 14,' + sLineBreak +
+       '  Excel.CampoEnlazado(Proveedor, ''RAZON_SOCIAL_PRV''));';
+     Descripcion: 'Declara Proveedor como Variant en EscribirArticulo. ' +
+       'Enlaza una vez y lee el código y el nombre del mismo proveedor. ' +
+       'Usa EnlazarRegistro si basta con la clave.'),
+    (Codigo: 'Excel.EscribirValor(Fila, 15, Excel.BuscarEn(' +
+       sLineBreak + '  ''vi_articulos'', ''CODIGO_ART_ART'',' +
+       sLineBreak + '  Excel.TextoCampoOrigen(''Lineas'',' +
+       ' ''CODIGO_ART_INVLIN'', Registro),' + sLineBreak +
+       '  ''DESCRIPCION_FAM''));';
+     Descripcion: 'En el detalle de inventario, escribe en O la familia ' +
+       'del artículo de la fila.'),
     (Codigo: 'Excel.FormulaEn(''E14'', ''=B14*C14'');';
      Descripcion: 'Pone en E14 una fórmula que multiplica B14 por C14.'),
     (Codigo: 'Excel.FormatoEn(''E14'', ''#,##0.00" €"'');';
@@ -371,7 +415,11 @@ const
     (Codigo: 'Excel.Alto(2, 30);';
      Descripcion: 'Fija la altura de la fila 2 en 30 píxeles.'),
     (Codigo: 'Excel.InsertarImagenEn(''A2'', ''imagen.png'', 120, 80);';
-     Descripcion: 'Inserta una imagen desde un archivo, anclada en A2.'));
+     Descripcion: 'Inserta una imagen desde un archivo, anclada en A2.'),
+    (Codigo: 'Excel.IncluirFoto300(''A1'', ''B2'');';
+     Descripcion: 'Ajusta la foto de 300 px del artículo al rango indicado.'),
+    (Codigo: 'Excel.IncluirFoto300De(''Lineas'', 2, ''A1'', ''B2'');';
+     Descripcion: 'Ajusta la foto del artículo del registro indicado.'));
 var
   oLista: TScrollBox;
   oFila: TPanel;
@@ -570,6 +618,42 @@ begin
   end;
 end;
 
+procedure TfrmPersonalizarExcel.IrAlDetalleClick(Sender: TObject);
+const
+  RutinasDetalle: array[0..5] of string = (
+    'procedure EscribirOperacion(', 'procedure EscribirArticulo(',
+    'procedure EscribirLineasImpuestosYTotales;', 'procedure EscribirDetalle',
+    'procedure EscribirLineas;', 'procedure EscribirFila(');
+var
+  iLinea, iPosicion, iRutina, iPreferencia, iElegida: Integer;
+  sLinea: string;
+begin
+  FPestanasDiseno.ActivePage := FPestanaGenerar;
+  iElegida := High(RutinasDetalle) + 1;
+  iPosicion := 1;
+  for iLinea := 0 to FAlGenerar.Lines.Count - 1 do
+  begin
+    sLinea := Trim(FAlGenerar.Lines[iLinea]);
+    for iRutina := 0 to High(RutinasDetalle) do
+      if StartsText(RutinasDetalle[iRutina], sLinea) then
+      begin
+        iPreferencia := iRutina;
+        if FDetalleGenerico and (iPreferencia = High(RutinasDetalle)) then
+          iPreferencia := -1;
+        if iPreferencia < iElegida then
+        begin
+          iElegida := iPreferencia;
+          iPosicion := iLinea + 1;
+        end;
+        Break;
+      end;
+  end;
+  FAlGenerar.CaretXY := BufferCoord(1, iPosicion);
+  FAlGenerar.TopLine := iPosicion;
+  if FAlGenerar.CanFocus then
+    FAlGenerar.SetFocus;
+end;
+
 procedure TfrmPersonalizarExcel.OriginalClick(Sender: TObject);
 begin
   MostrarLibro('Original',
@@ -618,7 +702,7 @@ begin
             begin
               if FDetenido then
                 Abort;
-            end, mepProbar, Configurar, Revisar);
+            end, mepProbar, Configurar, Revisar, FotosArticulos, FBuscador);
         finally
           FMotorDepuracion := nil;
           FLibroDepuracion := nil;
@@ -927,17 +1011,19 @@ begin
 end;
 
 procedure EditarPersonalizacionExcel(AOwner: TComponent;
-  AOriginal: TStream; AActual: TdxSpreadSheet;
+  AOriginal: TStream;
   const AFuentes: TFuentesExcelPersonalizado;
   const AConfig: TPersonalizacionExcel;
-  AAlAplicar: TAplicarPersonalizacionExcel);
+  AAlAplicar: TAplicarPersonalizacionExcel;
+  const AScriptBase: string; const ABuscador: TBuscadorEnlaceExcel);
 var
   oVentana: TfrmPersonalizarExcel;
 begin
   oVentana := TfrmPersonalizarExcel.CreateNew(AOwner);
   try
     oVentana.FAlAplicar := AAlAplicar;
-    oVentana.Preparar(AOriginal, AActual, AFuentes, AConfig);
+    oVentana.FBuscador := ABuscador;
+    oVentana.Preparar(AOriginal, AFuentes, AConfig, AScriptBase);
     oVentana.ShowModal;
   finally
     oVentana.Free;

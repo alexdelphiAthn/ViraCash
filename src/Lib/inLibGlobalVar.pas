@@ -17,7 +17,7 @@ interface
 
 const
   oAppName = 'ViraCash';
-  oVersion = '1.0.25.202612062101.beta';
+  oVersion = '1.0.25.202612080644.beta';
   oAll = 'Todos';
 
 implementation

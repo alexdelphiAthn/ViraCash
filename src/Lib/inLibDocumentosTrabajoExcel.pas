@@ -23,12 +23,13 @@ uses
   dxSpreadSheet, dxSpreadSheetCore, dxSpreadSheetTypes,
   dxSpreadSheetContainers, dxSpreadSheetGraphics, dxSpreadSheetStyles,
   dxCoreGraphics, dxHashUtils, dxGDIPlusClasses, dxSmartImage,
-  inLibDevExcel, inLibFotos;
+  inLibDevExcel, inLibFotos, inLibHojaCalculoDevEx, inLibInformeTabular;
 
 procedure ExportarDocumentoTrabajoExcel(
   ASheetControl: TdxSpreadSheet;
   const QCabecera, QLineas: TDataSet;
   AFotos: TFotosArticulos);
+function ColumnasDocumentoTrabajoExcel: TColumnasInformeTabular;
 
 implementation
 
@@ -241,35 +242,41 @@ begin
   Inc(FFila, 2);
 end;
 
+function ColumnasDocumentoTrabajoExcel: TColumnasInformeTabular;
+begin
+  Result := [
+    ColumnaInforme('', Format('Foto %d x %d', [cTamanoFoto, cTamanoFoto]), 1),
+    ColumnaInforme(flineaDtl, STextoLineaFacturas, 1),
+    ColumnaInforme(fcodArtDtl, STextoArticuloFacturas, 1),
+    ColumnaInforme(fcodUnidadDtl, STextoSkuFacturas, 1),
+    ColumnaInforme(fcodAlmDtl, STextoAlmacenFacturas, 1),
+    ColumnaInforme(fdescripcionArtDtl, STextoDescripcionArticuloFacturas, 1),
+    ColumnaInforme(frefProveedor, STextoModeloFacturas, 1),
+    ColumnaInforme('', STextoFamiliaFacturas, 1),
+    ColumnaInforme('', STextoProveedorFacturas, 1),
+    ColumnaInforme(ftemporada, STextoTemporadaFacturas, 1),
+    ColumnaInforme('', STextoTarifaFacturas, 1),
+    ColumnaInforme(fprecioTarifa, STextoPrecioTarifaFacturas, 1),
+    ColumnaInforme(fdescripcionUnidadDtl, STextoDescripcionUnidadFacturas, 1),
+    ColumnaInforme(fcantidadStockDtl, STextoStockFacturas, 1),
+    ColumnaInforme(fcantidadDtl, STextoCantidadFacturas, 1),
+    ColumnaInforme(forigenDtl, STextoOrigenFacturas, 1),
+    ColumnaInforme(finstanteStockDtl, STextoInstanteStockFacturas, 1)];
+end;
+
 procedure TExportadorDocumentoTrabajo.EscribirCabeceraLineas;
 var
+  aColumnas: TColumnasInformeTabular;
   iColumna: Integer;
+  eAlineacion: TdxSpreadSheetDataAlignHorz;
 begin
-  W(FHoja, FFila, COL_FOTO,
-    Format('Foto %d x %d', [cTamanoFoto, cTamanoFoto]),
-    True, ssahCenter);
-  W(FHoja, FFila, COL_LINEA, STextoLineaFacturas, True, ssahCenter);
-  W(FHoja, FFila, COL_ARTICULO, STextoArticuloFacturas, True, ssahCenter);
-  W(FHoja, FFila, COL_SKU, STextoSkuFacturas, True, ssahCenter);
-  W(FHoja, FFila, COL_ALMACEN, STextoAlmacenFacturas, True, ssahCenter);
-  W(FHoja, FFila, COL_DESCRIPCION_ART, STextoDescripcionArticuloFacturas,
-    True, ssahCenter);
-  W(FHoja, FFila, COL_MODELO, STextoModeloFacturas, True, ssahCenter);
-  W(FHoja, FFila, COL_FAMILIA, STextoFamiliaFacturas, True, ssahCenter);
-  W(FHoja, FFila, COL_PROVEEDOR, STextoProveedorFacturas, True, ssahCenter);
-  W(FHoja, FFila, COL_TEMPORADA, STextoTemporadaFacturas, True, ssahCenter);
-  W(FHoja, FFila, COL_TARIFA, STextoTarifaFacturas, True, ssahCenter);
-  W(FHoja, FFila, COL_PRECIO_TARIFA, STextoPrecioTarifaFacturas, True,
-    ssahRight);
-  W(FHoja, FFila, COL_DESCRIPCION_SKU, STextoDescripcionUnidadFacturas,
-    True, ssahCenter);
-  W(FHoja, FFila, COL_STOCK, STextoStockFacturas, True, ssahRight);
-  W(FHoja, FFila, COL_CANTIDAD, STextoCantidadFacturas, True, ssahRight);
-  W(FHoja, FFila, COL_ORIGEN, STextoOrigenFacturas, True, ssahCenter);
-  W(FHoja, FFila, COL_INSTANTE_STOCK, STextoInstanteStockFacturas,
-    True, ssahCenter);
+  aColumnas := ColumnasDocumentoTrabajoExcel;
   for iColumna := 0 to COL_MAX do
   begin
+    eAlineacion := ssahCenter;
+    if iColumna in [COL_PRECIO_TARIFA, COL_STOCK, COL_CANTIDAD] then
+      eAlineacion := ssahRight;
+    W(FHoja, FFila, iColumna, aColumnas[iColumna].Titulo, True, eAlineacion);
     FHoja.Cells[FFila, iColumna].Style.Font.Color := clWhite;
     FHoja.Cells[FFila, iColumna].Style.Brush.BackgroundColor :=
       cColorCabecera;
@@ -375,6 +382,8 @@ begin
 end;
 
 procedure TExportadorDocumentoTrabajo.Ejecutar;
+var
+  iPrimeraFila: Integer;
 begin
   FControl.ClearAll;
   FHoja := FControl.AddSheet(STextoDocumentoDeTrabajoFacturas2,
@@ -384,8 +393,13 @@ begin
   try
     EscribirCabeceraDocumento;
     EscribirCabeceraLineas;
+    MarcarSeccionDocumentoExcel(FHoja, sdeTitulosListado, FFila, FFila);
     Inc(FFila);
+    iPrimeraFila := FFila;
     ProcesarLineas;
+    MarcarFilasArticulosExcel(FHoja, iPrimeraFila, FFila - 1);
+    MarcarSeccionDocumentoExcel(FHoja, sdeDetalleListado,
+      iPrimeraFila, FFila - 1);
     ConfigurarAnchos;
   finally
     FHoja.EndUpdate;

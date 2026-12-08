@@ -22,11 +22,18 @@ type
     Numerica: Boolean;
     Formato: string;
     FormatoExcel: string;
+    CampoUnidadExcel: string;
   end;
   TColumnasInformeTabular = TArray<TColumnaInformeTabular>;
 
+const
+  FormatoEuroExcel = '#,##0.00" '#$20AC'"';
+  FormatoPorcentajePuntosExcel = '0.00"%"';
+
 function ColumnaInforme(const ACampo, ATitulo: string; APeso: Double;
-  const AFormato: string = ''): TColumnaInformeTabular;
+  const AFormato: string = ''; const AFormatoExcel: string = '';
+  const ACampoUnidadExcel: string = ''):
+  TColumnaInformeTabular;
 procedure CrearInformeTabular(AInforme: TfrxReport; ADatos: TfrxDBDataset;
   const ATitulo: string; const AColumnas: TColumnasInformeTabular;
   AVertical: Boolean = False; AUnidadPesoEnPixeles: Double = 0);
@@ -40,14 +47,16 @@ uses
   frBaseGraphicsTypes;
 
 function ColumnaInforme(const ACampo, ATitulo: string; APeso: Double;
-  const AFormato: string): TColumnaInformeTabular;
+  const AFormato, AFormatoExcel, ACampoUnidadExcel: string):
+  TColumnaInformeTabular;
 begin
   Result.Campo := ACampo;
   Result.Titulo := ATitulo;
   Result.Peso := APeso;
   Result.Numerica := AFormato <> '';
   Result.Formato := AFormato;
-  Result.FormatoExcel := '';
+  Result.FormatoExcel := AFormatoExcel;
+  Result.CampoUnidadExcel := ACampoUnidadExcel;
 end;
 
 function CrearMemo(ABanda: TfrxBand; const ANombre, ATexto: string;

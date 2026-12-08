@@ -113,6 +113,8 @@ begin
        ((sMotor = '') and not
         SameText(FParametrosCaja.GetString('vgerTipoImpresion'), 'EDITOR')) then
       Result := Trim(FParametrosCaja.GetString(cParametroFormatoTicket, ''));
+    if (Result = '') and SameText(sMotor, cMotorTicketFastReports) then
+      Result := 'Predeterminado';
   end;
 end;
 
@@ -182,7 +184,6 @@ begin
           Ticket.Inicializar;
           if not ComponerTicketDesdeInforme(
             Formulario.frxrprt1, Ticket, True, sCodigoBarras,
-            Formulario.LineasClienteFueraDelFormato(N_CHAR_LIN),
             procedure(ATicket: TTicketTermico)
             var
               oVale: TValePromocional;

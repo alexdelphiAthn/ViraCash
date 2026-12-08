@@ -25,6 +25,7 @@ type
     function HojaCalculo: TdxSpreadSheet; virtual; abstract;
     procedure AsignarPopupParent(APadre: TCustomForm); virtual; abstract;
     procedure AsignarNombreArchivo(const ANombre: string); virtual; abstract;
+    procedure AsignarInforme(const AIdentificador: string); virtual;
     procedure Mostrar; virtual; abstract;
   end;
 
@@ -40,5 +41,9 @@ type
   end;
 
 implementation
+
+procedure TSesionPreviewExcel.AsignarInforme(const AIdentificador: string);
+begin
+end;
 
 end.

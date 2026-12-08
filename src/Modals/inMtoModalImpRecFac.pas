@@ -285,13 +285,13 @@ begin
      ColumnaInforme('FECHA_VENCIMIENTO_RECIBO_REC', STextoVencimientoFacturas,
        1),
      ColumnaInforme('EUROS_RECIBO_REC', STextoImporteFacturas, 1, '%n')],
-    Selecciones);
+    Selecciones, False, True);
   AnadirResumenInformeTabularExcel(AControl, oDatos,
     STextoTotalesPorTerceroFacturas,
     [ColumnaInforme('CODIGO_CLI_REC', STextoCodigoTerceroFacturas, 1),
      ColumnaInforme('RAZON_SOCIAL_CLI_REC', STextoNombreTerceroFacturas, 3),
      ColumnaInforme('EUROS_RECIBO_REC', STextoImporteFacturas, 1, '%n')],
-    '', True, Selecciones);
+    '', True, nil, True);
 end;
 
 end.

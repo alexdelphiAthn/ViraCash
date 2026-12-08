@@ -34,7 +34,8 @@ uses
   dxSpreadSheetFormulaBar, dxSpreadSheetFunctionsStatistical,
   dxSpreadSheetFunctionsMath, System.Actions, Vcl.ActnList,
   inLibPreviewExcel, inLibPersonalizarExcel, inLibImpresionPersistenciaIntf,
-  inMtoModalGenImpEle;
+  inMtoModalGenImpEle, cxGrid, Data.DB,
+  UniDataPaginasExtension;
 
 type
   TfrmMtoPreviewExcel = class(TfrmBase, IEliminadorFormatoImpresion)
@@ -60,11 +61,14 @@ type
     FOrigenNombreFormato: string;
     FContextoFormatos: TContextoFormatosImpresion;
     FRepositorioFormatos: IRepositorioFormatosImpresion;
+    FRepositorioEnlaces: TRepositorioPaginas;
     FFormatosExcel: TFormatosImpresion;
     FFormatoActual: TFormatoImpresion;
     FFuentesExcel: TFuentesExcelPersonalizado;
     FOriginalExcel: TMemoryStream;
     FPersonalizacionExcel: TPersonalizacionExcel;
+    FScriptBaseExcel: string;
+    function BuscadorEnlacesExcel: TBuscadorEnlaceExcel;
     function AplicarPersonalizacion(const AConfig: TPersonalizacionExcel):
       Boolean;
     function ContextoDelAmbito(const AAmbito: string):
@@ -83,10 +87,20 @@ type
     function ShowModal: Integer; override;
     procedure HabilitarPersonalizacion(const AInforme: string;
       const AFuentes: TFuentesExcelPersonalizado;
-      const AOrigenNombreFormato: string = '');
+      const AOrigenNombreFormato: string = '';
+      const AScriptBase: string = '');
+    property ScriptBaseExcelInforme: string write FScriptBaseExcel;
+  end;
+
+  IConfiguradorExcelInforme = interface
+    ['{DF00B120-BB14-4E4C-99EB-B2AFA5D378DA}']
+    procedure ConfigurarExcelPersonalizable(AVisor: TfrmMtoPreviewExcel);
   end;
 
 function CrearProveedorPreviewExcelMto: IProveedorPreviewExcel;
+procedure MostrarExcelDeRejilla(AOwner: TfrmBase; ARejilla: TcxGrid;
+  const AInforme, ANombreArchivo: string;
+  ADatos: TDataSet; AFormatoNativo: Boolean = True);
 
 implementation
 
@@ -94,7 +108,9 @@ uses
   inLibFormatoExcel, inLibMsgComun, inMtoPersonalizarExcel,
   inLibIdiomaConsultoria, inLibMensajesVcl, inLibGlobalVar, System.Hash,
   System.Character, cxDropDownEdit, inMtoModalGenImpSave,
-  UniDataImpresionRepositorio, inLibPosicionFormulario;
+  UniDataImpresionRepositorio, inLibPosicionFormulario, cxGridExportLink,
+  cxGridCustomTableView, inLibDevExp, inLibInformeTabular,
+  inLibHojaCalculoDevEx;
 
 type
   TSesionPreviewExcelMto = class(TSesionPreviewExcel)
@@ -106,6 +122,7 @@ type
     function HojaCalculo: TdxSpreadSheet; override;
     procedure AsignarPopupParent(APadre: TCustomForm); override;
     procedure AsignarNombreArchivo(const ANombre: string); override;
+    procedure AsignarInforme(const AIdentificador: string); override;
     procedure Mostrar; override;
   end;
 
@@ -145,6 +162,11 @@ procedure TSesionPreviewExcelMto.AsignarNombreArchivo(
   const ANombre: string);
 begin
   FFormulario.DialogoGuardar.FileName := ANombre;
+end;
+
+procedure TSesionPreviewExcelMto.AsignarInforme(const AIdentificador: string);
+begin
+  FFormulario.HabilitarPersonalizacion(AIdentificador, nil);
 end;
 
 procedure TSesionPreviewExcelMto.Mostrar;
@@ -206,6 +228,9 @@ begin
       Format(SCaptionFiltroArchivo, [sExt]);
     oTipoFichero.FileMask := '*.' + sExt;
     oDialogo.FileName := DialogoGuardar.FileName;
+    if SameText(ExtractFileExt(oDialogo.FileName), '.xlsx') or
+       SameText(ExtractFileExt(oDialogo.FileName), '.xls') then
+      oDialogo.FileName := ChangeFileExt(oDialogo.FileName, '.' + sExt);
     if oDialogo.Execute(Self.Handle) then
       dxSpreadSheet1.SaveToFile(oDialogo.FileName);
   finally
@@ -226,7 +251,7 @@ end;
 
 procedure TfrmMtoPreviewExcel.HabilitarPersonalizacion(const AInforme: string;
   const AFuentes: TFuentesExcelPersonalizado;
-  const AOrigenNombreFormato: string);
+  const AOrigenNombreFormato, AScriptBase: string);
 begin
   if Assigned(ContextoSesion) and Assigned(ConexionPrincipal) and
     (AInforme <> '') and (IdentidadSesion.Usuario <> '') then
@@ -243,7 +268,14 @@ begin
     FContextoFormatos.Todos := oAll;
     FRepositorioFormatos :=
       CrearServiciosPersistenciaImpresionUniDAC(ConexionPrincipal).Formatos;
+    if not Assigned(FRepositorioEnlaces) then
+      FRepositorioEnlaces := TRepositorioPaginas.Create(ConexionPrincipal,
+        Permisos, IdentidadSesion.Usuario, Self);
     FFuentesExcel := Copy(AFuentes);
+    if AScriptBase <> '' then
+      FScriptBaseExcel := AScriptBase
+    else if FScriptBaseExcel = '' then
+      FScriptBaseExcel := ScriptBaseListadoExcel(dxSpreadSheet1, FFuentesExcel);
     FreeAndNil(FOriginalExcel);
     FOriginalExcel := TMemoryStream.Create;
     dxSpreadSheet1.SaveToStream(FOriginalExcel);
@@ -350,11 +382,94 @@ begin
 end;
 
 function TfrmMtoPreviewExcel.ShowModal: Integer;
+var
+  oInforme: IConfiguradorExcelInforme;
 begin
+  if (FInformeExcel = '') and Supports(Owner, IConfiguradorExcelInforme,
+    oInforme) then
+    oInforme.ConfigurarExcelPersonalizable(Self);
   if not Assigned(FRepositorioFormatos) or SeleccionarFormato then
     Result := inherited ShowModal
   else
     Result := mrCancel;
+end;
+
+procedure MostrarExcelDeRejilla(AOwner: TfrmBase; ARejilla: TcxGrid;
+  const AInforme, ANombreArchivo: string;
+  ADatos: TDataSet; AFormatoNativo: Boolean);
+var
+  oVisor: TfrmMtoPreviewExcel;
+  oFlujo: TMemoryStream;
+  oVista: TcxCustomGridTableView;
+  oColumna: TcxCustomGridTableItem;
+  aColumnas: TColumnasInformeTabular;
+  sCampo: string;
+  i: Integer;
+
+  procedure MarcarTitulosRejilla(AHoja: TdxSpreadSheetTableView);
+  var
+    oCelda: TdxSpreadSheetCell;
+    iFila, iColumna: Integer;
+  begin
+    if Assigned(AHoja) and (Length(aColumnas) > 0) then
+    begin
+      iFila := AHoja.Dimensions.Top;
+      while (iFila >= 0) and (iFila <= AHoja.Dimensions.Bottom) do
+      begin
+        iColumna := 0;
+        while iColumna < Length(aColumnas) do
+        begin
+          oCelda := AHoja.Cells[iFila, iColumna];
+          if not Assigned(oCelda) or oCelda.IsEmpty or
+            not SameText(oCelda.AsString, aColumnas[iColumna].Titulo) then
+            Break;
+          Inc(iColumna);
+        end;
+        if iColumna = Length(aColumnas) then
+        begin
+          MarcarSeccionDocumentoExcel(AHoja, sdeTitulosListado, iFila, iFila);
+          Break;
+        end;
+        Inc(iFila);
+      end;
+    end;
+  end;
+
+begin
+  aColumnas := nil;
+  if ARejilla.FocusedView is TcxCustomGridTableView then
+  begin
+    oVista := TcxCustomGridTableView(ARejilla.FocusedView);
+    for i := 0 to oVista.ItemCount - 1 do
+    begin
+      oColumna := oVista.Items[i];
+      if oColumna.ActuallyVisible then
+      begin
+        sCampo := GetItemFieldName(oColumna);
+        if sCampo <> '' then
+          aColumnas := aColumnas + [ColumnaInforme(sCampo, oColumna.Caption, 1)];
+      end;
+    end;
+  end;
+  oVisor := TfrmMtoPreviewExcel.Create(AOwner);
+  try
+    oVisor.PopupParent := AOwner;
+    oVisor.DialogoGuardar.FileName := ANombreArchivo;
+    oFlujo := TMemoryStream.Create;
+    try
+      ExportGridToXLSXStream(oFlujo, ARejilla, True, True, AFormatoNativo);
+      oFlujo.Position := 0;
+      oVisor.dxSpreadSheet1.LoadFromStream(oFlujo);
+    finally
+      oFlujo.Free;
+    end;
+    MarcarTitulosRejilla(oVisor.dxSpreadSheet1.ActiveSheetAsTable);
+    oVisor.HabilitarPersonalizacion(AInforme,
+      [FuenteExcel('Datos', ADatos, aColumnas)], AOwner.Caption);
+    oVisor.ShowModal;
+  finally
+    oVisor.Free;
+  end;
 end;
 
 function TfrmMtoPreviewExcel.SeleccionarFormato: Boolean;
@@ -418,7 +533,8 @@ begin
 
     if oConfig.Activa then
       GenerarExcelPersonalizado(dxSpreadSheet1, FOriginalExcel,
-        FFuentesExcel, oConfig)
+        FFuentesExcel, oConfig, nil, mepAplicar, nil, nil, FotosArticulos,
+        BuscadorEnlacesExcel())
     else
     begin
       FOriginalExcel.Position := 0;
@@ -462,10 +578,18 @@ begin
   end;
 end;
 
+function TfrmMtoPreviewExcel.BuscadorEnlacesExcel: TBuscadorEnlaceExcel;
+begin
+  Result := nil;
+  if Assigned(FRepositorioEnlaces) then
+    Result := FRepositorioEnlaces.BuscarValorEnOrigen;
+end;
+
 procedure TfrmMtoPreviewExcel.PersonalizarClick(Sender: TObject);
 begin
-  EditarPersonalizacionExcel(Self, FOriginalExcel, dxSpreadSheet1,
-    FFuentesExcel, FPersonalizacionExcel, AplicarPersonalizacion);
+  EditarPersonalizacionExcel(Self, FOriginalExcel,
+    FFuentesExcel, FPersonalizacionExcel, AplicarPersonalizacion,
+    FScriptBaseExcel, BuscadorEnlacesExcel());
 end;
 
 function TfrmMtoPreviewExcel.AplicarPersonalizacion(
@@ -547,7 +671,7 @@ begin
           procedure
           begin
             FRepositorioFormatos.Guardar(oSolicitud, oDatos);
-          end);
+          end, mepAplicar, nil, nil, FotosArticulos, BuscadorEnlacesExcel());
       finally
         oDatos.Free;
       end;
@@ -563,7 +687,7 @@ end;
 procedure TfrmMtoPreviewExcel.EjecutarMacroClick(Sender: TObject);
 begin
   EjecutarMacroExcel(dxSpreadSheet1, FPersonalizacionExcel.Macro,
-    FFuentesExcel);
+    FFuentesExcel, FotosArticulos, BuscadorEnlacesExcel());
 end;
 
 procedure TfrmMtoPreviewExcel.FormShow(Sender: TObject);

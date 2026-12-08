@@ -123,19 +123,22 @@ begin
   for rTramo in ATramos do
   begin
     ATicket.TextoColumnas(EtiquetaBaseTramoIva(rTramo.Tipo),
-      TextoImporte(rTramo.Importes.Base), N_CHAR_LIN, cfIva);
+      TextoImporte(rTramo.Importes.Base), N_CHAR_LIN, cfBaseImponible);
     // El exento no lleva cuota: solo su base.
     if (rTramo.Tipo <> titExento) or
        (Abs(rTramo.Importes.Cuota) > IMPORTE_DESPRECIABLE) then
       ATicket.TextoColumnas(
         Format(STicketTotalIvaFormato, [rTramo.Importes.Porcentaje]),
-        TextoImporte(rTramo.Importes.Cuota), N_CHAR_LIN, cfIva);
+        TextoImporte(rTramo.Importes.Cuota), N_CHAR_LIN, cfCuotaIva,
+        FormatFloat('0.##', rTramo.Importes.Porcentaje));
     // FZ-ISSUE-375: factura completa a un cliente en recargo.
     if Abs(rTramo.Importes.Recargo) > IMPORTE_DESPRECIABLE then
       ATicket.TextoColumnas(
         Format(STicketTotalRecargoFormato,
           [FormatFloat('0.##', rTramo.Importes.PorcentajeRecargo)]),
-        TextoImporte(rTramo.Importes.Recargo), N_CHAR_LIN, cfIva);
+        TextoImporte(rTramo.Importes.Recargo), N_CHAR_LIN,
+        cfRecargoEquivalencia,
+        FormatFloat('0.##', rTramo.Importes.PorcentajeRecargo));
   end;
 end;
 

@@ -1063,7 +1063,6 @@ begin
   // Orden normal del documento: la LINEA delante del bloque de
   // articulo que creo el modo (las columnas del host nacen detras).
   ColLinea.Index := 0;
-  ActualizarVisibilidadPropiedadesArticulo;
 end;
 
 procedure TfrmMtoAlbaranes.MostrarColumnasAtributoGlobalesAlb;

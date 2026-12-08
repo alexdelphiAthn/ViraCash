@@ -974,7 +974,6 @@ begin
     DesactivarEnterAsTabTemporal, SalirEdicionModoEntrada,
     FModoEntradaSel, [], '');
   CrearColumnasHostAlbaran;
-  ActualizarVisibilidadPropiedadesArticulo;
   tvLineasAlbaran.OptionsBehavior.GoToNextCellOnEnter := True;
   tvLineasAlbaran.OptionsBehavior.FocusCellOnTab := True;
   tvLineasAlbaran.OptionsBehavior.FocusCellOnCycle := True;

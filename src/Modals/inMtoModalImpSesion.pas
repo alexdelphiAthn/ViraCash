@@ -103,6 +103,7 @@ begin
   cfg.FieldEstado    := 'ESTADO_SES';
   cfg.FieldRefPrv    := 'REF_PRV_SES';
   cfg.MostrarPrecioVenta := True;
+  cfg.UnidadesMedida := UnidadesMedida;
   Screen.Cursor := crHourGlass;
   fPreview := TfrmMtoPreviewExcel.Create(Self);
   try
@@ -121,6 +122,8 @@ begin
     finally
       Screen.Cursor := crDefault;
     end;
+    fPreview.ScriptBaseExcelInforme := ScriptBaseDocumentoCompraExcel(
+      True, cfg.MostrarPrecioVenta);
     fPreview.ShowModal;
   finally
     FreeAndNil(fPreview);

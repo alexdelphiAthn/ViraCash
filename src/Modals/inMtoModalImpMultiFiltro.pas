@@ -209,6 +209,7 @@ implementation
 {$R *.dfm}
 
 uses
+  inLibPersonalizarExcel,
   System.DateUtils, inLibMsgComun, UniDataInformeMultiFiltroRepositorio,
   inLibMenuIconos, inMtoPreviewExcel, inLibInformeTabularExcel;
 
@@ -238,6 +239,8 @@ begin
     ExportarInformeTabularExcel(oPreview.dxSpreadSheet1, ADatos,
       ATitulo, AColumnas, LineasResumenSelecciones);
     TerminarEspera;
+    oPreview.HabilitarPersonalizacion(IdentificadorExcelInforme(ANombreArchivo),
+      [FuenteExcelDesdeDatos('Datos', ADatos, AColumnas)], ATitulo);
     oPreview.ShowModal;
   finally
     TerminarEspera;

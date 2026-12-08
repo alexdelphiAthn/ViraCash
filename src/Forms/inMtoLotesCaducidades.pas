@@ -96,7 +96,7 @@ uses
   inLibMensajesVcl,
   inLibMsgLotesConsultas,
   inLibTrazabilidad,
-  inLibDevExp,
+  inMtoPreviewExcel,
   inMtoModalImpCaducidades, inLibPermisosIntf,
   inMtoModalRetiradaLotes, inMtoModalHistoricoLote,
   UniDataLotesRepositorio, UniDataReposicionAutomatica,
@@ -412,8 +412,9 @@ var
 begin
   sNombre := SNombreArchivoLotes;
   if PuedeExportar then
-    ExportarExcel(ParametrosApp, cxGrdPrincipal,
-      Format(sNombre, [FormatDateTime('yyyymmdd', Date)]));
+    MostrarExcelDeRejilla(Self, cxGrdPrincipal, 'Informes/LotesCaducidades',
+      Format(sNombre, [FormatDateTime('yyyymmdd', Date)]),
+      dsTablaG.DataSet);
 end;
 
 // Pares título / valor de los filtros para el resumen del informe.

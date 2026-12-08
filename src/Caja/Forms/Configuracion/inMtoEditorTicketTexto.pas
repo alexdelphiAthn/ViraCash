@@ -28,7 +28,7 @@ uses
   Winapi.Windows, System.Classes, System.Math, System.SysUtils, System.UITypes,
   Vcl.Forms, Vcl.Graphics, Vcl.StdCtrls, Vcl.ComCtrls,
   Vcl.ExtCtrls, Vcl.Dialogs, cxButtons, cxMemo, cxDropDownEdit, cxPC,
-  EscPosScript, inLibMensajesVcl,
+  EscPosScript, inLibMensajesVcl, inLibIdiomaConsultoria,
   inMtoPreviewTicket;
 
 type
@@ -44,8 +44,6 @@ type
       const AComandos, ARutaPDF, ANombreImpresora: string; ASoloPDF: Boolean);
     procedure CapturarMuestra(const AMuestra: TMuestraTicketCaja);
   end;
-
-  TModoVistaTicket = (mvEdicion, mvOriginal, mvDemo);
 
   TEditorTicketTexto = class(TForm)
   private
@@ -69,17 +67,16 @@ type
     FImagen: TImage;
     FVisualizador: TFormVisualizador;
     FTemporizador: TTimer;
-    FModoVista: TModoVistaTicket;
-    FOrigenConsultado: Boolean;
     FComandosCaja, FErrorCaja: string;
     FDatosCaja: TDatosDisenoTicketTexto;
-    FPlantillaBase: string;
+    FPlantillaBase, FPlantillaGrabada: string;
     FLineasCodigo: TLineasCodigoTicket;
     FTextoCargado: string;
     FTipoCargado: Integer;
+    FOriginalPendiente: Boolean;
     function PaginaPromocion: string;
     function Tipo: TTipoTicketTexto;
-    procedure Cargar(Sender: TObject);
+    procedure CargarGrabado(Sender: TObject);
     procedure CargarCodigo(const APlantilla: string);
     procedure PrepararCampos;
     procedure InsertarCampo(Sender: TObject);
@@ -87,10 +84,6 @@ type
     procedure ComprobarCierre(Sender: TObject; var ASePuedeCerrar: Boolean);
     function ConfirmarDescartar: Boolean;
     procedure Guardar(Sender: TObject);
-    procedure Heredar(Sender: TObject);
-    procedure VistaPreviaDemo(Sender: TObject);
-    procedure VistaPrevia(Sender: TObject);
-    procedure VerOriginal(Sender: TObject);
     procedure CargarOriginal(Sender: TObject);
     procedure CrearPanelVista;
     procedure MostrarEditor(Sender: TObject);
@@ -182,13 +175,14 @@ constructor TEditorTicketTexto.Create(AOwner: TWinControl;
   const AVistaOriginal: TVistaPreviaOriginalTicket;
   const APromociones: TArray<TTicketPromocionDiseno>);
 var
-  oPanel, oVista: TPanel;
+  oPanel: TPanel;
   oPestanaCampos, oPestanaFunciones: TcxTabSheet;
   oAyuda: TLabel;
   oItem: TListItem;
   rComando: TComandoEscPos;
   eTipo: TTipoTicketTexto;
   rPromo: TTicketPromocionDiseno;
+  sAmbito: string;
 begin
   inherited CreateNew(AOwner);
   FLectura := ALectura;
@@ -199,10 +193,11 @@ begin
   FPerfilPlantilla := APerfilPlantilla;
   FVistaOriginal := AVistaOriginal;
   FPromociones := APromociones;
-  Caption := 'Plantillas de ticket de texto · ' + AAmbito;
+  sAmbito := AAmbito;
   if APerfilPlantilla <> cPerfilPlantillasTicketTexto then
-    Caption := 'Plantillas de ticket de texto · ' +
-      Copy(APerfilPlantilla, Pos('/', APerfilPlantilla) + 1, MaxInt);
+    sAmbito := Copy(APerfilPlantilla, Pos('/', APerfilPlantilla) + 1, MaxInt);
+  Caption := TextoEditorTicket('Plantillas de ticket de texto') + ' · ' +
+    sAmbito;
   Position := poOwnerFormCenter;
   BorderIcons := [biSystemMenu, biMaximize];
   ClientWidth := Min(ScaleValue(1160), Monitor.WorkareaRect.Width -
@@ -217,26 +212,13 @@ begin
   FSelector.Align := alTop;
   FSelector.Properties.DropDownListStyle := lsFixedList;
   for eTipo := Succ(Low(TTipoTicketTexto)) to High(TTipoTicketTexto) do
-    FSelector.Properties.Items.Add(NombreTicketTexto(eTipo));
+    FSelector.Properties.Items.Add(TextoEditorTicket(NombreTicketTexto(eTipo)));
   for rPromo in FPromociones do
     FSelector.Properties.Items.Add(rPromo.Codigo + ' · ' + rPromo.Nombre);
   FSelector.ItemIndex := 0;
   FTipoCargado := -1;
-  FSelector.Properties.OnChange := Cargar;
+  FSelector.Properties.OnChange := CargarGrabado;
   OnCloseQuery := ComprobarCierre;
-
-  if Assigned(FVistaOriginal) then
-  begin
-    oVista := TPanel.Create(Self);
-    oVista.Parent := Self;
-    oVista.Align := alTop;
-    oVista.Height := ScaleValue(43);
-    oVista.BevelOuter := bvNone;
-    Boton(oVista, 'Vista previa con ticket real', VistaPrevia, 208, True);
-    Boton(oVista, 'Ver original de Caja', VerOriginal, 177, True);
-    Boton(oVista, 'Cargar formato original', CargarOriginal, 182,
-      APuedeGuardar);
-  end;
 
   oPanel := TPanel.Create(Self);
   oPanel.Parent := Self;
@@ -244,9 +226,9 @@ begin
   oPanel.Height := ScaleValue(49);
   oPanel.BevelOuter := bvNone;
   Boton(oPanel, 'Cerrar', nil, 90, True, True);
-  Boton(oPanel, 'Heredar formato', Heredar, 137, APuedeGuardar);
   Boton(oPanel, 'Guardar', Guardar, 94, APuedeGuardar);
-  Boton(oPanel, 'Vista previa DEMO', VistaPreviaDemo, 155, True);
+  Boton(oPanel, 'Cargar ticket original', CargarOriginal, 178, True);
+  Boton(oPanel, 'Cargar ticket grabado', CargarGrabado, 178, True);
 
   oAyuda := TLabel.Create(Self);
   oAyuda.Parent := Self;
@@ -254,9 +236,9 @@ begin
   oAyuda.AutoSize := False;
   oAyuda.Height := ScaleValue(42);
   oAyuda.WordWrap := True;
-  oAyuda.Caption :=
+  oAyuda.Caption := TextoEditorTicket(
     'Retoca el código del ticket y conserva la referencia al final de la ' +
-    'línea. Los campos entre corchetes toman sus valores de Caja.';
+    'línea. Los campos entre corchetes toman sus valores de Caja.');
 
   CrearPanelVista;
   FPestanas := TcxPageControl.Create(Self);
@@ -264,13 +246,13 @@ begin
   FPestanas.Align := alClient;
   FPestanaCodigo := TcxTabSheet.Create(Self);
   FPestanaCodigo.PageControl := FPestanas;
-  FPestanaCodigo.Caption := 'Código';
+  FPestanaCodigo.Caption := TextoEditorTicket('Código');
   oPestanaCampos := TcxTabSheet.Create(Self);
   oPestanaCampos.PageControl := FPestanas;
-  oPestanaCampos.Caption := 'Campos';
+  oPestanaCampos.Caption := TextoEditorTicket('Campos');
   oPestanaFunciones := TcxTabSheet.Create(Self);
   oPestanaFunciones.PageControl := FPestanas;
-  oPestanaFunciones.Caption := 'Funciones';
+  oPestanaFunciones.Caption := TextoEditorTicket('Funciones');
   FPestanas.ActivePage := FPestanaCodigo;
 
   FCampos := TListView.Create(Self);
@@ -279,11 +261,12 @@ begin
   FCampos.ViewStyle := vsReport;
   FCampos.ReadOnly := True;
   FCampos.RowSelect := True;
-  FCampos.Columns.Add.Caption := 'Campo';
+  FCampos.Columns.Add.Caption := TextoEditorTicket('Campo');
   FCampos.Columns[0].Width := ScaleValue(155);
-  FCampos.Columns.Add.Caption := 'Valor';
+  FCampos.Columns.Add.Caption := TextoEditorTicket('Valor');
   FCampos.Columns[1].Width := ScaleValue(365);
-  FCampos.Hint := 'Doble clic para insertar el campo en el código';
+  FCampos.Hint := TextoEditorTicket(
+    'Doble clic para insertar el campo en el código');
   FCampos.ShowHint := True;
   FCampos.OnDblClick := InsertarCampo;
 
@@ -293,17 +276,18 @@ begin
   FComandos.ViewStyle := vsReport;
   FComandos.ReadOnly := True;
   FComandos.RowSelect := True;
-  FComandos.Columns.Add.Caption := 'Función';
+  FComandos.Columns.Add.Caption := TextoEditorTicket('Función');
   FComandos.Columns[0].Width := ScaleValue(155);
-  FComandos.Columns.Add.Caption := 'Ejemplo';
+  FComandos.Columns.Add.Caption := TextoEditorTicket('Ejemplo');
   FComandos.Columns[1].Width := ScaleValue(365);
-  FComandos.Hint := 'Doble clic para insertar el ejemplo en el código';
+  FComandos.Hint := TextoEditorTicket(
+    'Doble clic para insertar el ejemplo en el código');
   FComandos.ShowHint := True;
   for rComando in cComandosEscPos do
   begin
     oItem := FComandos.Items.Add;
     oItem.Caption := rComando.Nombre;
-    oItem.SubItems.Add(rComando.Ejemplo);
+    oItem.SubItems.Add(TextoEditorTicket(rComando.Ejemplo));
   end;
   FComandos.OnDblClick := InsertarComando;
 
@@ -314,7 +298,7 @@ begin
   FMemo.Properties.WordWrap := False;
   FMemo.Properties.ScrollBars := ssBoth;
   FMemo.Properties.ReadOnly := not APuedeGuardar;
-  Cargar(nil);
+  CargarGrabado(nil);
   FMemo.Properties.OnChange := ProgramarVista;
   ActiveControl := FMemo;
   OnShow := MostrarEditor;
@@ -370,7 +354,7 @@ var
   begin
     oItem := FCampos.Items.Add;
     oItem.Caption := '[' + ACampo + ']';
-    oItem.SubItems.Add(ADescripcion);
+    oItem.SubItems.Add(TextoEditorTicket(ADescripcion));
   end;
 
   procedure AgregarPresente(const ACampo, ADescripcion: string);
@@ -390,14 +374,32 @@ begin
     AgregarPresente('NIF', 'NIF que figura en el ticket');
     AgregarPresente('TELEFONO', 'Teléfono que figura en el ticket');
     AgregarPresente('CLIENTE', 'Línea de identificación del cliente');
+    AgregarPresente('EMPLEADO', 'Empleado que atendió la operación');
+    AgregarPresente('PIE_EMPRESA_1', 'Línea 1 del pie de empresa');
+    AgregarPresente('PIE_EMPRESA_2', 'Línea 2 del pie de empresa');
+    AgregarPresente('PIE_EMPRESA_3', 'Línea 3 del pie de empresa');
+    AgregarPresente('PIE_EMPRESA_4', 'Línea 4 del pie de empresa');
+    AgregarPresente('TEXTO_LEGAL_EMPRESA', 'Texto legal de la empresa');
     AgregarPresente('NUMERO_OPERACION', 'Número de operación de Caja');
     AgregarPresente('FECHA', 'Fecha y hora de la operación');
     AgregarPresente('CAJA', 'Empresa, tienda y número de caja');
+    AgregarPresente('PROVEEDOR', 'Proveedor del grupo de reposición');
+    AgregarPresente('TOTAL_BRUTO', 'Total antes del descuento');
+    AgregarPresente('DESCUENTO', 'Importe del descuento de la operación');
     AgregarPresente('TOTAL', 'Importe total de la operación');
     AgregarPresente('FORMA_PAGO', 'Nombre de la forma de pago');
     AgregarPresente('IMPORTE_PAGO', 'Importe de la forma de pago');
     AgregarPresente('CAMBIO', 'Importe devuelto como cambio');
-    AgregarPresente('CONCEPTO_IVA', 'Base, tipo de IVA o recargo');
+    AgregarPresente('CONCEPTO_BASE_IVA', 'Rótulo de la base del tramo');
+    AgregarPresente('BASE_IMPONIBLE', 'Base imponible del tramo');
+    AgregarPresente('CONCEPTO_IVA', 'Rótulo del IVA con su porcentaje');
+    AgregarPresente('CUOTA_IVA', 'Cuota de IVA del tramo');
+    if Pos('[CUOTA_IVA]', FMemo.Text) <> 0 then
+      Agregar('TIPO_IVA', 'Porcentaje de IVA del tramo');
+    AgregarPresente('CONCEPTO_RECARGO', 'Rótulo del recargo de equivalencia');
+    AgregarPresente('RECARGO_EQUIVALENCIA', 'Importe del recargo del tramo');
+    if Pos('[RECARGO_EQUIVALENCIA]', FMemo.Text) <> 0 then
+      Agregar('TIPO_RECARGO', 'Porcentaje de recargo del tramo');
     AgregarPresente('IMPORTE_IVA', 'Importe del concepto tributario');
     bArticulos := False;
     for rLinea in FLineasCodigo do
@@ -406,6 +408,8 @@ begin
     begin
       Agregar('CODIGO', 'Código del artículo');
       Agregar('DESCRIPCION', 'Descripción del artículo');
+      if Tipo in [ttVenta, ttDevolucion, ttRegalo, ttSolicitud] then
+        Agregar('DESCRIPCION_CORTA', 'Descripción que cabe en una línea');
       Agregar('CANTIDAD', 'Cantidad y unidad del artículo');
       if Tipo in [ttVenta, ttDevolucion] then
       begin
@@ -418,6 +422,11 @@ begin
       begin
         Agregar('STOCK_ORIGEN', 'Existencias en el origen');
         Agregar('STOCK_DESTINO', 'Existencias en el destino');
+      end;
+      if Tipo = ttReposicion then
+      begin
+        Agregar('FUENTE_REPOSICION', 'Fuente de la tabla de reposición');
+        Agregar('ANCHOS_REPOSICION', 'Anchuras de artículo, pedido y stock');
       end;
     end;
     Agregar('TEXTO', 'Texto actual de la línea');
@@ -439,7 +448,7 @@ begin
   oBoton.Align := alRight;
   oBoton.AlignWithMargins := True;
   oBoton.Width := ScaleValue(AAncho);
-  oBoton.Caption := ATitulo;
+  oBoton.Caption := TextoEditorTicket(ATitulo);
   oBoton.Enabled := AHabilitado;
   oBoton.OnClick := AEvento;
   if ACerrar then
@@ -467,39 +476,38 @@ begin
     Result := FPromociones[i].Id;
 end;
 
-procedure TEditorTicketTexto.Cargar(Sender: TObject);
+procedure TEditorTicketTexto.CargarGrabado(Sender: TObject);
 begin
-  if (FTipoCargado = FSelector.ItemIndex) or ConfirmarDescartar then
+  if ConfirmarDescartar then
   begin
+    FPlantillaGrabada := CargarPlantillaTicketTexto(FLectura, Tipo, FUsuario,
+      FGrupo, FPerfilPlantilla, PaginaPromocion);
+    CargarTicketCaja;
+    CargarCodigo(FPlantillaGrabada);
     FTipoCargado := FSelector.ItemIndex;
-    FModoVista := mvEdicion;
-    FOrigenConsultado := False;
-    FComandosCaja := '';
-    FErrorCaja := '';
-    FDatosCaja := Default(TDatosDisenoTicketTexto);
-    CargarCodigo(CargarPlantillaTicketTexto(FLectura, Tipo, FUsuario, FGrupo,
-      FPerfilPlantilla, PaginaPromocion));
     FTextoCargado := FMemo.Text;
+    FOriginalPendiente := False;
     FImagen.Picture.Assign(nil);
     FDesplazamiento.VertScrollBar.Position := 0;
     if Showing then
       ActualizarVista(nil);
   end
-  else
+  else if FSelector.ItemIndex <> FTipoCargado then
   begin
     FSelector.Properties.OnChange := nil;
     FSelector.ItemIndex := FTipoCargado;
-    FSelector.Properties.OnChange := Cargar;
+    FSelector.Properties.OnChange := CargarGrabado;
   end;
 end;
 
 function TEditorTicketTexto.ConfirmarDescartar: Boolean;
 begin
   Result := FMemo.Properties.ReadOnly or
-    (Trim(AdjustLineBreaks(FMemo.Text)) =
-       Trim(AdjustLineBreaks(FTextoCargado)));
+    (not FOriginalPendiente and (Trim(AdjustLineBreaks(FMemo.Text)) =
+      Trim(AdjustLineBreaks(FTextoCargado))));
   if not Result then
-    Result := MessageDlg_fza('¿Descartar los cambios sin guardar?',
+    Result := MessageDlg_fza(TextoEditorTicket(
+      '¿Descartar los cambios sin guardar?'),
       mtConfirmation, [mbYes, mbNo], 0) = mrYes;
 end;
 
@@ -515,8 +523,6 @@ var
   sComandos: string;
 begin
   FPlantillaBase := APlantilla;
-  if not FOrigenConsultado then
-    CargarTicketCaja;
   if FComandosCaja <> '' then
     rDatos := FDatosCaja
   else
@@ -524,6 +530,11 @@ begin
   FMemo.Text := AdjustLineBreaks(GenerarCodigoTicketTexto(Tipo,
     PaginaPromocion, rDatos, FPlantillaBase, FLineasCodigo));
   PrepararCampos;
+  FPestanas.ActivePage := FPestanaCodigo;
+  FMemo.SelStart := 0;
+  FMemo.SelLength := 0;
+  if Showing and FMemo.CanFocus then
+    FMemo.SetFocus;
 end;
 
 function TEditorTicketTexto.CompilarCodigo(out APlantilla: string;
@@ -543,51 +554,29 @@ begin
   begin
     FEscritura.GrabarPerfil(FAmbito, FPerfilPlantilla,
       ClaveTicketTexto(Tipo, PaginaPromocion), '', sPlantilla);
+    FPlantillaGrabada := sPlantilla;
     FTextoCargado := FMemo.Text;
-    ShowMessage_fza('Plantilla guardada.');
+    FOriginalPendiente := False;
+    ShowMessage_fza(TextoEditorTicket('Plantilla guardada.'));
   end
   else
   begin
     MessageDlg_fza(sError, mtWarning, [mbOK], 0);
+    FPestanas.ActivePage := FPestanaCodigo;
     FMemo.SetFocus;
-  end;
-end;
-
-procedure TEditorTicketTexto.Heredar(Sender: TObject);
-begin
-  if MessageDlg_fza('¿Quitar la plantilla del tipo y perfil seleccionados?',
-    mtConfirmation, [mbYes, mbNo], 0) = mrYes then
-  begin
-    FEscritura.EliminarPerfil(FAmbito, FPerfilPlantilla,
-      ClaveTicketTexto(Tipo, PaginaPromocion));
-    FTextoCargado := FMemo.Text;
-    Cargar(nil);
   end;
 end;
 
 procedure TEditorTicketTexto.CargarOriginal(Sender: TObject);
 begin
   if ConfirmarDescartar then
+  begin
     CargarCodigo(PlantillaTicketTextoOriginal(Tipo));
-end;
-
-procedure TEditorTicketTexto.VerOriginal(Sender: TObject);
-begin
-  FModoVista := mvOriginal;
-  ActualizarVista(nil);
-end;
-
-procedure TEditorTicketTexto.VistaPrevia(Sender: TObject);
-begin
-  FModoVista := mvEdicion;
-  FOrigenConsultado := False;
-  ActualizarVista(nil);
-end;
-
-procedure TEditorTicketTexto.VistaPreviaDemo(Sender: TObject);
-begin
-  FModoVista := mvDemo;
-  ActualizarVista(nil);
+    FOriginalPendiente := Trim(AdjustLineBreaks(FPlantillaBase)) <>
+      Trim(AdjustLineBreaks(FPlantillaGrabada));
+    FDesplazamiento.VertScrollBar.Position := 0;
+    ActualizarVista(nil);
+  end;
 end;
 
 procedure TEditorTicketTexto.CrearPanelVista;
@@ -657,10 +646,8 @@ end;
 
 procedure TEditorTicketTexto.ProgramarVista(Sender: TObject);
 begin
-  if FModoVista = mvOriginal then
-    FModoVista := mvEdicion;
   FTemporizador.Enabled := False;
-  FEstadoVista.Caption := 'Interpretando los cambios…';
+  FEstadoVista.Caption := TextoEditorTicket('Interpretando los cambios…');
   FErrorVista.Visible := False;
   FTemporizador.Enabled := True;
 end;
@@ -670,9 +657,9 @@ var
   oCaptura: TCapturaTicketEditor;
   oPreview: IPreviewTicket;
 begin
-  FOrigenConsultado := True;
   FComandosCaja := '';
   FErrorCaja := '';
+  FDatosCaja := Default(TDatosDisenoTicketTexto);
   if Assigned(FVistaOriginal) then
   begin
     oCaptura := TCapturaTicketEditor.Create;
@@ -697,36 +684,25 @@ var
   rDiseno: TDisenoTicketTexto;
   sComandos, sEstado, sPlantilla: string;
 begin
-  rDiseno := Default(TDisenoTicketTexto);
-  AError := '';
-  Result := (FModoVista = mvOriginal) or
-    CompilarCodigo(sPlantilla, rDiseno, AError);
+  Result := CompilarCodigo(sPlantilla, rDiseno, AError);
   if Result then
   begin
-    if (FModoVista <> mvDemo) and not FOrigenConsultado then
-      CargarTicketCaja;
-    if (FModoVista <> mvDemo) and (FComandosCaja <> '') then
+    if FComandosCaja <> '' then
     begin
-      if FModoVista = mvOriginal then
-      begin
-        sEstado := 'Original de Caja · operación real';
-        sComandos := FComandosCaja;
-      end
-      else
-      begin
-        sEstado := 'Vista previa · operación real de Caja';
-        sComandos := RenderizarDisenoTicketTexto(FDatosCaja, FComandosCaja,
-          rDiseno, Tipo, PaginaPromocion);
-      end;
+      sEstado := TextoEditorTicket('Vista previa · operación real de Caja');
+      sComandos := RenderizarDisenoTicketTexto(FDatosCaja, FComandosCaja,
+        rDiseno, Tipo, PaginaPromocion);
     end
     else
     begin
-      sEstado := 'Vista previa DEMO';
-      if Assigned(FVistaOriginal) and (FModoVista <> mvDemo) then
+      sEstado := TextoEditorTicket('Vista previa DEMO');
+      if Assigned(FVistaOriginal) then
         if FErrorCaja <> '' then
-          AError := 'No se pudo leer el ticket de Caja. ' + FErrorCaja
+          AError := TextoEditorTicket('No se pudo leer el ticket de Caja.') +
+            ' ' + FErrorCaja
         else
-          sEstado := sEstado + ' · sin ticket de Caja disponible';
+          sEstado := sEstado + ' · ' +
+            TextoEditorTicket('sin ticket de Caja disponible');
       sComandos := ComandosMuestraTicketTexto(Tipo, PaginaPromocion, rDiseno);
     end;
     if not Assigned(FVisualizador) then
@@ -754,7 +730,7 @@ begin
     end;
   end;
   if not bCorrecta then
-    FEstadoVista.Caption := '¡ERROR!';
+    FEstadoVista.Caption := TextoEditorTicket('¡ERROR!');
   FErrorVista.Caption := sError;
   FErrorVista.Hint := sError;
   FErrorVista.ShowHint := sError <> '';

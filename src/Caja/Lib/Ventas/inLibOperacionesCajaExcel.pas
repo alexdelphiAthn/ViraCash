@@ -29,6 +29,8 @@ type
     FechaHasta: TDateTime;
   end;
 
+function ScriptBaseOperacionesCajaExcel: string;
+
 procedure ExportarOperacionesCajaExcel(
   AControl: TdxSpreadSheet;
   const ADatos: TDataSet;
@@ -44,7 +46,7 @@ uses
   dxSpreadSheetGraphics, dxCoreGraphics, dxHashUtils,
   inLibDevExcel,
   inLibHojaCalculoIntf, inLibHojaCalculoDevEx,
-  inLibResumenSeleccionesHoja;
+  inLibResumenSeleccionesHoja, inLibPersonalizarExcel;
 
 const
   COL_OPERACION = 0;
@@ -283,6 +285,7 @@ procedure TExportadorOperacionesCajaExcel.ProcesarDatos;
 begin
   FNumOperaciones := 0;
   FTotal := 0;
+  MarcarSeccionDocumentoExcel(FHoja, sdeTitulosLineas, FFila, FFila);
   EscribirCabeceraColumnas;
   FFilaPrimerDato := FFila;
   if Assigned(FDatos) and FDatos.Active and not FDatos.IsEmpty then
@@ -301,6 +304,8 @@ begin
     end;
     PintarCuadro(FHoja, FFilaPrimerDato, 0, FFila - 1, COL_MAXIMA,
       sscbsThin);
+    MarcarFilasArticulosExcel(FHoja, FFilaPrimerDato, FFila - 1);
+    MarcarSeccionDocumentoExcel(FHoja, sdeTotales, FFila, FFila);
     EscribirTotales;
   end
   else
@@ -341,6 +346,146 @@ begin
   finally
     FreeAndNil(oExportador);
   end;
+end;
+
+function ScriptBaseOperacionesCajaExcel: string;
+const
+  CabeceraOperaciones = '''
+    procedure EscribirCabecera;
+    var
+      Fila: Integer;
+    begin
+      Excel.EscribirEn('A2', 'OPERACIONES DE CAJA');
+      Excel.EscribirEn('A3', 'Periodo:');
+      Excel.EscribirEn('B3', Excel.DatoOrigen(3, 2));
+      Excel.EscribirEn('C3', 'a');
+      Excel.EscribirEn('D3', Excel.DatoOrigen(3, 4));
+      Excel.FormatoEn('B3', 'dd/mm/yyyy');
+      Excel.FormatoEn('D3', 'dd/mm/yyyy');
+      Excel.EscribirEn('A4', 'Empresa / almacén / caja:');
+      Excel.EscribirEn('C4', Excel.DatoOrigen(4, 3));
+      for Fila := 5 to Excel.UltimaFilaOrigen do
+        if Excel.EsFilaCabeceraOrigen(Fila) then
+          EscribirFila(Fila); // Selección aplicada o aviso sin operaciones.
+
+      // Anchos de las columnas en píxeles.
+      Excel.AnchoColumna('A', 95);  // Operación
+      Excel.AnchoColumna('B', 120); // Fecha
+      Excel.AnchoColumna('C', 50);  // Tipo
+      Excel.AnchoColumna('D', 80);  // Empleado
+      Excel.AnchoColumna('E', 90);  // Cliente
+      Excel.AnchoColumna('F', 80);  // Serie
+      Excel.AnchoColumna('G', 80);  // Factura
+      Excel.AnchoColumna('H', 360); // Concepto
+      Excel.AnchoColumna('I', 110); // Importe
+    end;
+    ''';
+
+  DetalleOperacion = '''
+    procedure EscribirOperacion(Fila, Registro: Integer);
+    var
+      Importe: Double;
+    begin
+      Excel.EscribirValor(Fila, 1,
+        Excel.TextoCampoOrigen('Operaciones',
+          'NUMERO_OPERACION_OPCAJA', Registro));
+      Excel.AlinearHorizontal(Fila, 1, 'izquierda');
+      Excel.EscribirValor(Fila, 2,
+        Excel.CampoOrigen('Operaciones', 'FECHA_OPERACION_OPCAJA', Registro));
+      Excel.AlinearHorizontal(Fila, 2, 'centro');
+      Excel.Formato(Fila, 2, 'dd/mm/yyyy hh:mm');
+      Excel.EscribirValor(Fila, 3,
+        Excel.TextoCampoOrigen('Operaciones', 'TIPO_OPERACION_OPCAJA',
+          Registro));
+      Excel.AlinearHorizontal(Fila, 3, 'centro');
+      Excel.EscribirValor(Fila, 4,
+        Excel.TextoCampoOrigen('Operaciones', 'CODIGO_EMPLEADO_OPCAJA',
+          Registro));
+      Excel.AlinearHorizontal(Fila, 4, 'izquierda');
+      Excel.EscribirValor(Fila, 5,
+        Excel.TextoCampoOrigen('Operaciones', 'CODIGO_CLI_OPCAJA', Registro));
+      Excel.AlinearHorizontal(Fila, 5, 'izquierda');
+      Excel.EscribirValor(Fila, 6,
+        Excel.TextoCampoOrigen('Operaciones', 'SERIE_FAC_OPCAJA', Registro));
+      Excel.AlinearHorizontal(Fila, 6, 'izquierda');
+      Excel.EscribirValor(Fila, 7,
+        Excel.TextoCampoOrigen('Operaciones', 'NUMERO_FAC_INF', Registro));
+      Excel.AlinearHorizontal(Fila, 7, 'izquierda');
+      Excel.EscribirValor(Fila, 8, Excel.TextoCampoOrigen('Operaciones',
+        'CONCEPTO_GASTO_INGRESO_OPCAJA', Registro));
+      Excel.AlinearHorizontal(Fila, 8, 'izquierda');
+      Importe := 0;
+      if Excel.TextoCampoOrigen('Operaciones', 'IMPORTE_TOTAL_OPCAJA',
+        Registro) <> '' then
+        Importe := Excel.CampoOrigen('Operaciones', 'IMPORTE_TOTAL_OPCAJA',
+          Registro);
+      Excel.EscribirValor(Fila, 9, Importe);
+      Excel.AlinearHorizontal(Fila, 9, 'derecha');
+      Excel.Formato(Fila, 9, '#,##0.00" €";-#,##0.00" €"');
+
+      // Ejemplo: añade una columna J. Activa también su título más abajo.
+      // Excel.EscribirValor(Fila, 10, 'Mi dato');
+    end;
+    ''';
+
+  LineasOperaciones = '''
+    procedure EscribirOperaciones;
+    var
+      Fila, Titulo, Primera, Ultima, Columna: Integer;
+    begin
+      Titulo := Excel.PrimeraFilaSeccionOrigen('TitulosLineas');
+      if Titulo > 0 then
+      begin
+        Excel.EscribirValor(Titulo, 1, 'Operación');
+        Excel.EscribirValor(Titulo, 2, 'Fecha');
+        Excel.EscribirValor(Titulo, 3, 'Tipo');
+        Excel.EscribirValor(Titulo, 4, 'Empleado');
+        Excel.EscribirValor(Titulo, 5, 'Cliente');
+        Excel.EscribirValor(Titulo, 6, 'Serie');
+        Excel.EscribirValor(Titulo, 7, 'Factura');
+        Excel.EscribirValor(Titulo, 8, 'Concepto');
+        Excel.EscribirValor(Titulo, 9, 'Importe');
+        for Columna := 1 to 9 do
+          FormatearTitulo(Titulo, Columna, Columna);
+        // Excel.EscribirValor(Titulo, 10, 'Mi columna');
+        // FormatearTitulo(Titulo, 10, 8);
+      end;
+      Primera := Excel.PrimeraFilaArticulos;
+      Ultima := Excel.UltimaFilaArticulos;
+      if Primera > 0 then
+        for Fila := Primera to Ultima do
+          EscribirOperacion(Fila, Fila - Primera + 1);
+    end;
+    ''';
+
+  TotalesOperaciones = '''
+    procedure EscribirTotales;
+    var
+      Fila, Primera, Ultima: Integer;
+    begin
+      Fila := Excel.PrimeraFilaSeccionOrigen('Totales');
+      Primera := Excel.PrimeraFilaArticulos;
+      Ultima := Excel.UltimaFilaArticulos;
+      if (Fila > 0) and (Primera > 0) then
+      begin
+        Excel.EscribirValor(Fila, 1,
+          'TOTAL (' + IntToStr(Ultima - Primera + 1) + ' operaciones)');
+        Excel.Formula(Fila, 9, '=SUM(I' + IntToStr(Primera) +
+          ':I' + IntToStr(Ultima) + ')');
+        Excel.AlinearHorizontal(Fila, 9, 'derecha');
+        Excel.Formato(Fila, 9, '#,##0.00" €";-#,##0.00" €"');
+      end;
+    end;
+    ''';
+var
+  oProcedimientos: TProcedimientosScriptExcel;
+begin
+  oProcedimientos.Cabecera := CabeceraOperaciones;
+  oProcedimientos.Articulo := DetalleOperacion;
+  oProcedimientos.Lineas := LineasOperaciones;
+  oProcedimientos.Totales := TotalesOperaciones;
+  Result := StringReplace(ScriptBaseExcel(oProcedimientos),
+    '      EscribirLineas;', '      EscribirOperaciones;', []);
 end;
 
 end.

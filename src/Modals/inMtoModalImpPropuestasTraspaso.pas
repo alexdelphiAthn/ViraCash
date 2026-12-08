@@ -256,14 +256,14 @@ begin
      ColumnaInforme('COLOR', STextoColorDistribucionTiendas, 1),
      ColumnaInforme('TALLAS', STextoTallasDistribucionTiendas, 3),
      ColumnaInforme('UNIDADES', STextoUnidadesDistribucionTiendas, 1, '%g')],
-    Selecciones);
+    Selecciones, False, True, True);
   AnadirResumenInformeTabularExcel(AControl, cdsLineas,
     STextoTotalesPorPropuestaDistribucionTiendas,
     [ColumnaInforme('NUMERO', STextoPropuestaDistribucionTiendas, 1),
      ColumnaInforme('ORIGEN', STextoOrigenDistribucionTiendas, 2),
      ColumnaInforme('DESTINO', STextoDestinoDistribucionTiendas, 2),
      ColumnaInforme('UNIDADES', STextoUnidadesDistribucionTiendas, 1, '%g')],
-    '', True, Selecciones);
+    '', True, nil, True);
 end;
 
 end.

@@ -224,6 +224,7 @@ const
 implementation
 
 uses
+  inLibPersonalizarExcel,
   inLibMensajesVcl,
   inLibFacturasProforma, inMtoModalImpFacturasProforma,
   inMtoModalOpcionesDocumento, inLibMsgOpcionesDocumento,
@@ -967,6 +968,7 @@ procedure TfrmMtoFacturasProforma.btnConciliacionClick(Sender: TObject);
 var
   Solicitud: TSolicitudFacturacionCaja;
   Datos: TDataSet;
+  aColumnas: TColumnasInformeTabular;
   Vista: TfrmMtoPreviewExcel;
 begin
   Solicitud := PrepararSolicitud;
@@ -989,8 +991,7 @@ begin
         try
           Vista.Caption := SCaptionConciliacionEfectivoCaja;
           Vista.DialogoGuardar.FileName := 'Conciliacion_efectivo.xlsx';
-          ExportarInformeTabularExcel(Vista.dxSpreadSheet1, Datos,
-            SCaptionConciliacionEfectivoCaja, [
+          aColumnas := [
               ColumnaInforme('FECHA', 'Fecha', 1.4, 'dd/mm/yyyy hh:mm'),
               ColumnaInforme('EMPRESA_EMISORA', 'Empresa emisora', 1),
               ColumnaInforme('ALMACEN_EMISOR', 'Almacén emisor', 1),
@@ -1004,7 +1005,9 @@ begin
               ColumnaInforme('NUMERO_FAC', 'Nº rectificativa', 1.2),
               ColumnaInforme('FASE_FAC', 'Fase', 1.2),
               ColumnaInforme('EFECTIVO', 'Efectivo (EUR)', 1.1, '#,##0.00'),
-              ColumnaInforme('CONCEPTO', 'Concepto', 3)],
+              ColumnaInforme('CONCEPTO', 'Concepto', 3)];
+          ExportarInformeTabularExcel(Vista.dxSpreadSheet1, Datos,
+            SCaptionConciliacionEfectivoCaja, aColumnas,
             [Format(SConciliacionCabeceraPeriodo,
                [FormatDateTime('dd/mm/yyyy', Solicitud.FechaDesde),
                 FormatDateTime('dd/mm/yyyy', Solicitud.FechaHasta)]),
@@ -1012,6 +1015,8 @@ begin
                [Solicitud.CodigoEmpresaOrigen,
                 Solicitud.CodigoEmpresaDestino]),
              SConciliacionCajaSoloConsulta]);
+          Vista.HabilitarPersonalizacion('Informes/ConciliacionEfectivoCaja',
+            [FuenteExcelDesdeDatos('Datos', Datos, aColumnas)], Vista.Caption);
           Vista.ShowModal;
         finally
           Vista.Free;

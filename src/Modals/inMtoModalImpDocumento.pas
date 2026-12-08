@@ -15,7 +15,8 @@ uses
   dxSpreadSheet,
   inLibMsgPresupuestos,
   System.Classes, Data.DB, frxClass,
-  inMtoModalGenImp, inLibDocumentoIntf, UniDataInformeDocumento,
+  inMtoModalGenImp, inMtoPreviewExcel, inLibInformeTabular,
+  inLibDocumentoIntf, UniDataInformeDocumento,
   inLibResumenSeleccionesInforme;
 
 type
@@ -27,6 +28,8 @@ type
     FNumero: string;
     FHorizontal: Boolean;
     procedure CrearInforme;
+    procedure ColumnasDocumentoExcel(out ACabecera, ALineas, AImpuestos,
+      ATotales: TColumnasInformeTabular);
   protected
     procedure DoShow; override;
     procedure ConstruirExcelNativo(AControl: TdxSpreadSheet); override;
@@ -34,6 +37,8 @@ type
     procedure DescribirSelecciones(
       AResumen: TResumenSeleccionesInforme); override;
   public
+    procedure ConfigurarExcelPersonalizable(AVisor: TfrmMtoPreviewExcel);
+      override;
     procedure preparar_consulta; override;
     procedure AfterReportLoaded; override;
     class procedure Ejecutar(AOwner: TComponent;
@@ -50,7 +55,7 @@ implementation
 uses
   frxDBSet,
   inLibMsgFacturas,
-  inLibInformeTabular, inLibInformeTabularExcel,
+  inLibPersonalizarExcel, inLibInformeTabularExcel, inLibHojaCalculoDevEx,
   System.SysUtils, Vcl.Forms, inLibInformeDocumento,
   inLibDocumento, inLibCorreoTickets, inMtoModalImpFac;
 
@@ -255,33 +260,10 @@ begin
   end;
 end;
 
-procedure TfrmPrintDocumento.ConstruirExcelNativo(
-  AControl: TdxSpreadSheet);
-var
-  aColumnas: TColumnasInformeTabular;
+procedure TfrmPrintDocumento.ColumnasDocumentoExcel(out ACabecera, ALineas,
+  AImpuestos, ATotales: TColumnasInformeTabular);
 begin
-  aColumnas :=
-    [ColumnaInforme('LINEA', STextoLineaFacturas, 1, '%g'),
-     ColumnaInforme('ARTICULO', STextoArticuloFacturas, 1),
-     ColumnaInforme('SKU', STextoSkuFacturas, 1),
-     ColumnaInforme('DESCRIPCION', STextoDescripcionFacturas, 3),
-     ColumnaInforme('VARIACION', STextoVariacionFacturas, 1),
-     ColumnaInforme('TALLAS', STextoTallasFacturas, 3),
-     ColumnaInforme('DETALLE', STextoDetalleFacturas, 3),
-     ColumnaInforme('UNIDAD', STextoUnidadFacturas, 1),
-     ColumnaInforme('CANTIDAD', STextoCantidadFacturas, 1, '%g'),
-     ColumnaInforme('PRECIO', STextoPrecioFacturas, 1, '%n'),
-     ColumnaInforme('IVA', STextoIvaFacturas2, 1, '%n'),
-     ColumnaInforme('TOTAL', STextoTotalFacturas, 1, '%n')];
-  if FConfiguracion.TipoDocumento = tdPresupuesto then
-    aColumnas := aColumnas + [
-      ColumnaInforme('PRECIO_ANTES_DTO', STextoPrecioAntesDelDescuentoFacturas,
-        2, '%n'),
-      ColumnaInforme('PORCENTAJE_DTO', STextoDescuentoFacturas, 1, '%n')];
-  ExportarInformeTabularExcel(AControl, FDatos.Lineas.DataSet,
-    Caption, aColumnas, LineasResumenSelecciones);
-  AnadirHojaInformeTabularExcel(AControl, FDatos.Cabecera.DataSet,
-    'Cabecera',
+  ACabecera :=
     [ColumnaInforme('SERIE', STextoSerieFacturas, 1),
      ColumnaInforme('NUMERO', STextoNumeroFacturas2, 1),
      ColumnaInforme('FECHA', STextoFechaFacturas3, 1),
@@ -293,20 +275,92 @@ begin
      ColumnaInforme('BLOQUE_TERCERO', STextoDireccionTerceroFacturas, 3),
      ColumnaInforme('FORMA_PAGO_DESCRIPCION', STextoFormaDePagoFacturas2, 2),
      ColumnaInforme('VALIDEZ', STextoValidezFacturas, 2),
-     ColumnaInforme('BASES', STextoBaseImponibleFacturas2, 1, '%n'),
-     ColumnaInforme('TOTAL_IVA', STextoIvaFacturas3, 1, '%n'),
-     ColumnaInforme('RECARGO', STextoRecargoFacturas, 1, '%n'),
-     ColumnaInforme('RETENCION', STextoRetencionFacturas, 1, '%n'),
-     ColumnaInforme('TOTAL', STextoTotalFacturas, 1, '%n'),
-     ColumnaInforme('NOTAS', STextoNotasFacturas, 4)]);
-  AnadirHojaInformeTabularExcel(AControl, FDatos.Impuestos.DataSet,
-    'Impuestos',
+     ColumnaInforme('NOTAS', STextoNotasFacturas, 4)];
+  ALineas :=
+    [ColumnaInforme('LINEA', STextoLineaFacturas, 1, '%g'),
+     ColumnaInforme('ARTICULO', STextoArticuloFacturas, 1),
+     ColumnaInforme('SKU', STextoSkuFacturas, 1),
+     ColumnaInforme('DESCRIPCION', STextoDescripcionFacturas, 3),
+     ColumnaInforme('VARIACION', STextoVariacionFacturas, 1),
+     ColumnaInforme('TALLAS', STextoTallasFacturas, 3),
+     ColumnaInforme('DETALLE', STextoDetalleFacturas, 3),
+     ColumnaInforme('UNIDAD', STextoUnidadFacturas, 1),
+     ColumnaInforme('CANTIDAD', STextoCantidadFacturas, 1, '%g', '',
+        'UNIDAD'),
+     ColumnaInforme('PRECIO', STextoPrecioFacturas, 1, '%n',
+        FormatoEuroExcel),
+     ColumnaInforme('IVA', STextoIvaFacturas2, 1, '%n',
+        FormatoPorcentajePuntosExcel),
+     ColumnaInforme('TOTAL', STextoTotalFacturas, 1, '%n',
+        FormatoEuroExcel)];
+  if FConfiguracion.TipoDocumento = tdPresupuesto then
+    ALineas := ALineas + [
+      ColumnaInforme('PRECIO_ANTES_DTO', STextoPrecioAntesDelDescuentoFacturas,
+        2, '%n',
+        FormatoEuroExcel),
+      ColumnaInforme('PORCENTAJE_DTO', STextoDescuentoFacturas, 1, '%n',
+        FormatoPorcentajePuntosExcel)];
+  AImpuestos :=
     [ColumnaInforme('NOMBRE', STextoTipoDeIvaFacturas, 1),
-     ColumnaInforme('PORCENTAJE', STextoIvaFacturas2, 1, '%n'),
-     ColumnaInforme('BASE', STextoBaseImponibleFacturas2, 1, '%n'),
-     ColumnaInforme('CUOTA', STextoCuotaIvaFacturas, 1, '%n'),
-     ColumnaInforme('PORCENTAJE_RE', STextoRecargoFacturas2, 1, '%n'),
-     ColumnaInforme('CUOTA_RE', STextoCuotaRecargoFacturas, 1, '%n')]);
+     ColumnaInforme('PORCENTAJE', STextoIvaFacturas2, 1, '%n',
+        FormatoPorcentajePuntosExcel),
+     ColumnaInforme('BASE', STextoBaseImponibleFacturas2, 1, '%n',
+        FormatoEuroExcel),
+     ColumnaInforme('CUOTA', STextoCuotaIvaFacturas, 1, '%n',
+        FormatoEuroExcel),
+     ColumnaInforme('PORCENTAJE_RE', STextoRecargoFacturas2, 1, '%n',
+        FormatoPorcentajePuntosExcel),
+     ColumnaInforme('CUOTA_RE', STextoCuotaRecargoFacturas, 1, '%n',
+        FormatoEuroExcel)];
+  ATotales :=
+    [ColumnaInforme('BASES', STextoBaseImponibleFacturas2, 1, '%n',
+        FormatoEuroExcel),
+     ColumnaInforme('TOTAL_IVA', STextoIvaFacturas3, 1, '%n',
+        FormatoEuroExcel),
+     ColumnaInforme('RECARGO', STextoRecargoFacturas, 1, '%n',
+        FormatoEuroExcel),
+     ColumnaInforme('RETENCION', STextoRetencionFacturas, 1, '%n',
+        FormatoEuroExcel),
+     ColumnaInforme('TOTAL', STextoTotalFacturas, 1, '%n',
+        FormatoEuroExcel)];
+end;
+
+procedure TfrmPrintDocumento.ConfigurarExcelPersonalizable(
+  AVisor: TfrmMtoPreviewExcel);
+var
+  aCabecera, aLineas, aImpuestos, aTotales: TColumnasInformeTabular;
+  aFuentes: TFuentesExcelPersonalizado;
+begin
+  ColumnasDocumentoExcel(aCabecera, aLineas, aImpuestos, aTotales);
+  aFuentes := [
+    FuenteExcelDesdeDatos('Cabecera', FDatos.Cabecera.DataSet, aCabecera),
+    FuenteExcelDesdeDatos('Lineas', FDatos.Lineas.DataSet, aLineas),
+    FuenteExcelDesdeDatos('Impuestos', FDatos.Impuestos.DataSet, aImpuestos)];
+  if FHorizontal then
+    aFuentes := aFuentes + [FuenteExcelDesdeDatos('LineasHorizontales',
+      FDatos.LineasHorizontales.DataSet)];
+  AVisor.HabilitarPersonalizacion(IdentificadorExcelInforme, aFuentes, '',
+    ScriptBaseDocumentoTabularExcel(aCabecera, aLineas, aImpuestos, aTotales,
+      'Cabecera', 'Lineas', FConfiguracion.Sentido = sdVenta));
+end;
+
+procedure TfrmPrintDocumento.ConstruirExcelNativo(
+  AControl: TdxSpreadSheet);
+var
+  aCabecera, aLineas, aImpuestos, aTotales: TColumnasInformeTabular;
+begin
+  ColumnasDocumentoExcel(aCabecera, aLineas, aImpuestos, aTotales);
+  AControl.ClearAll;
+  AnadirHojaInformeTabularExcel(AControl, FDatos.Cabecera.DataSet,
+    'Cabecera', aCabecera, False, Caption, LineasResumenSelecciones,
+    True, False, sdeDatosCabecera);
+  AnadirHojaInformeTabularExcel(AControl, FDatos.Lineas.DataSet,
+    'Líneas', aLineas, False, '', nil, True, True, sdeSinMarcar,
+    UnidadesMedida);
+  AnadirHojaInformeTabularExcel(AControl, FDatos.Impuestos.DataSet,
+    'Impuestos', aImpuestos, False, '', nil, True, False, sdeImpuestos);
+  AnadirHojaInformeTabularExcel(AControl, FDatos.Cabecera.DataSet,
+    STextoTotalFacturas, aTotales, False, '', nil, True, False, sdeTotales);
 end;
 
 end.

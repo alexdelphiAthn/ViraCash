@@ -100,6 +100,7 @@ begin
     cfg.FieldEstado    := 'ESTADO_FACC';
     cfg.FieldRefPrv    := 'REF_PROVEEDOR_FACC';
     cfg.MostrarPrecioVenta := False;
+    cfg.UnidadesMedida := UnidadesMedida;
     AdaptarExcelCompraDirecta(dmFacc.unqryCabFaccPrint, cfg);
     Screen.Cursor := crHourGlass;
     try
@@ -116,6 +117,8 @@ begin
           dmFacc.unqryLinFaccSkuPrint,
           cfg);
         Screen.Cursor := crDefault;
+        fPreview.ScriptBaseExcelInforme := ScriptBaseDocumentoCompraExcel(
+          False, False);
         fPreview.ShowModal;
       finally
         FreeAndNil(fPreview);

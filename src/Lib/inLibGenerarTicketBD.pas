@@ -76,34 +76,6 @@ begin
     Result := StringOfChar(APadChar, ALength - iLongitudActual) + AValue;
 end;
 
-procedure EscribirPieTicket(
-  ATicket: TTicketTermico;
-  const ALineas: TArray<string>);
-var
-  bHaEscrito: Boolean;
-  i: Integer;
-  sLinea: string;
-begin
-  bHaEscrito := False;
-  if ATicket <> nil then
-  begin
-    for i := 0 to High(ALineas) do
-    begin
-      sLinea := Copy(Trim(ALineas[i]), 1, 42);
-      if sLinea <> '' then
-      begin
-        if not bHaEscrito then
-        begin
-          ATicket.SaltarLineas(1);
-          ATicket.Alinear(alCentro);
-          bHaEscrito := True;
-        end;
-        ATicket.EscribirLinea(sLinea);
-      end;
-    end;
-  end;
-end;
-
 type
   TGeneradorResguardoDeposito = class
   private
@@ -443,8 +415,7 @@ begin
   FTicket.EscribirLinea(STicketConformeCliente);
   FTicket.SaltarLineas(4);
   FTicket.LineaSeparadora('_');
-  EscribirPieTicket(
-    FTicket,
+  FTicket.EscribirLineasPieEmpresa(
     FRepositorio.ListarPieTicket(FContexto.Empresa));
   FTicket.CortarPapel;
 end;
@@ -755,9 +726,9 @@ begin
     if Abs(cDescuento) > 0.005 then
     begin
       FTicket.TextoColumnas(STicketBrutoVenta,
-        FormatFloat('#,##0.00', cBruto) + ' €');
+        FormatFloat('#,##0.00', cBruto) + ' €', N_CHAR_LIN, cfTotalBruto);
       FTicket.TextoColumnas(STicketDescuento,
-        FormatFloat('#,##0.00', -cDescuento) + ' €');
+        FormatFloat('#,##0.00', -cDescuento) + ' €', N_CHAR_LIN, cfDescuento);
     end;
     FTicket.TextoColumnas(
       STicketACobrar,
@@ -873,18 +844,16 @@ procedure TGeneradorTicketVenta.EscribirPie;
 begin
   FTicket.SaltarLineas(2);
   FTicket.Alinear(alCentro);
-  FTicket.EscribirLinea(
-    Format(STicketLeAtendio, [FCabecera.DiminutivoVendedor]));
+  FTicket.EscribirEmpleado(FCabecera.DiminutivoVendedor);
   FTicket.EscribirLinea(STicketIvaIncluido);
   FTicket.EscribirLinea(STicketGraciasVisita, cfDespedida);
   FTicket.MarcarFinPieTexto;
   if Trim(FCabecera.TextoLegalEmpresa) <> '' then
   begin
     FTicket.SaltarLineas(1);
-    FTicket.EscribirLinea(FCabecera.TextoLegalEmpresa);
+    FTicket.EscribirLinea(FCabecera.TextoLegalEmpresa, cfTextoLegalEmpresa);
   end;
-  EscribirPieTicket(
-    FTicket,
+  FTicket.EscribirLineasPieEmpresa(
     FConfiguracion.Repositorio.ListarPieTicket(
       FConfiguracion.CodigoEmpresa));
 end;

@@ -21,7 +21,8 @@ uses
   Winapi.Windows, Winapi.Messages, System.SysUtils, System.Classes,
   System.Variants, Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs,
   Vcl.Menus, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.ComCtrls, Data.DB,
-  inMtoModalGenImp, inLibResumenSeleccionesInforme, cxGraphics,
+  inMtoModalGenImp, inMtoPreviewExcel, inLibInformeTabular,
+  inLibResumenSeleccionesInforme, cxGraphics,
   cxLookAndFeels, cxLookAndFeelPainters,
   cxButtons, cxControls, cxContainer, cxEdit, cxLabel, cxStyles,
   cxClasses, cxLocalization, dxCore, dxSkinsForm, JvComponentBase,
@@ -41,6 +42,8 @@ type
     FDataModule: TdmInformeFacturasProforma;
     FIdProforma: Int64;
     procedure ConfigurarNombrePdf;
+    procedure ColumnasDocumentoExcel(out ACabecera, ALineas, AImpuestos,
+      ATotales: TColumnasInformeTabular);
   protected
     procedure DoShow; override;
     procedure ConstruirExcelNativo(AControl: TdxSpreadSheet); override;
@@ -49,6 +52,8 @@ type
     procedure DescribirSelecciones(
       AResumen: TResumenSeleccionesInforme); override;
   public
+    procedure ConfigurarExcelPersonalizable(AVisor: TfrmMtoPreviewExcel);
+      override;
     class procedure Mostrar(
       AOwner: TComponent;
       AIdProforma: Int64); static;
@@ -60,7 +65,7 @@ implementation
 
 uses
   inLibMsgCaja,
-  inLibInformeTabular, inLibInformeTabularExcel;
+  inLibPersonalizarExcel, inLibInformeTabularExcel, inLibHojaCalculoDevEx;
 
 {$R *.dfm}
 
@@ -174,32 +179,69 @@ begin
   end;
 end;
 
-procedure TfrmPrintFacturasProforma.ConstruirExcelNativo(
-  AControl: TdxSpreadSheet);
+procedure TfrmPrintFacturasProforma.ColumnasDocumentoExcel(out ACabecera,
+  ALineas, AImpuestos, ATotales: TColumnasInformeTabular);
 begin
-  ExportarInformeTabularExcel(AControl, dsLineasProforma.DataSet,
-    Caption,
+  ACabecera :=
+    [ColumnaInforme('SERIE_PROCAJ', STextoSerieCaja, 1),
+     ColumnaInforme('NUMERO_PROCAJ', STextoNumeroCaja, 1),
+     ColumnaInforme('RAZON_SOCIAL_EMPRESA_PROCAJ', STextoEmpresaCaja, 3),
+     ColumnaInforme('NIF_EMPRESA_PROCAJ', STextoNifEmpresaCaja, 1),
+     ColumnaInforme('RAZON_SOCIAL_CLIENTE_PROCAJ', STextoClienteCaja, 3)];
+  ALineas :=
     [ColumnaInforme('DESCRIPCION_VINCULO_PROCLIN', STextoVinculoCaja, 2),
      ColumnaInforme('NUMERO_OPERACION_PROCLIN', STextoOperacionCaja, 1),
      ColumnaInforme('FECHA_OPERACION_PROCLIN', STextoFechaCaja, 1),
      ColumnaInforme('CODIGO_ART_PROCLIN', STextoArticuloCaja, 1),
      ColumnaInforme('CODIGO_UNIDAD_PROCLIN', STextoSkuCaja, 1),
      ColumnaInforme('DESCRIPCION_ARTICULO_PROCLIN', STextoDescripcionCaja, 3),
-     ColumnaInforme('CANTIDAD_PROCLIN', STextoCantidadCaja, 1, '%g'),
-     ColumnaInforme('PRECIO_SIVA_PROCLIN', STextoPrecioSinIvaCaja, 1, '%n'),
-     ColumnaInforme('PORCENTAJE_IVA_PROCLIN', STextoIvaCaja, 1, '%n'),
-     ColumnaInforme('TOTAL_PROCLIN', STextoTotalCaja, 1, '%n')],
-    LineasResumenSelecciones);
+     ColumnaInforme('CANTIDAD_PROCLIN', STextoCantidadCaja, 1, '%g', '',
+        'UNIDAD_EXCEL'),
+     ColumnaInforme('PRECIO_SIVA_PROCLIN', STextoPrecioSinIvaCaja, 1, '%n',
+        FormatoEuroExcel),
+     ColumnaInforme('PORCENTAJE_IVA_PROCLIN', STextoIvaCaja, 1, '%n',
+        FormatoPorcentajePuntosExcel),
+     ColumnaInforme('TOTAL_PROCLIN', STextoTotalCaja, 1, '%n',
+        FormatoEuroExcel)];
+  AImpuestos := nil;
+  ATotales :=
+    [ColumnaInforme('TOTAL_BASE_PROCAJ', STextoBaseImponibleCaja, 1, '%n',
+        FormatoEuroExcel),
+     ColumnaInforme('TOTAL_IMPUESTOS_PROCAJ', STextoImpuestosCaja, 1, '%n',
+        FormatoEuroExcel),
+     ColumnaInforme('TOTAL_PROCAJ', STextoTotalCaja, 1, '%n',
+        FormatoEuroExcel)];
+end;
+
+procedure TfrmPrintFacturasProforma.ConfigurarExcelPersonalizable(
+  AVisor: TfrmMtoPreviewExcel);
+var
+  aCabecera, aLineas, aImpuestos, aTotales: TColumnasInformeTabular;
+begin
+  ColumnasDocumentoExcel(aCabecera, aLineas, aImpuestos, aTotales);
+  AVisor.HabilitarPersonalizacion(IdentificadorExcelInforme,
+    [FuenteExcelDesdeDatos('Proforma', dsProforma.DataSet, aCabecera),
+     FuenteExcelDesdeDatos('LineasProforma', dsLineasProforma.DataSet,
+       aLineas)], '',
+    ScriptBaseDocumentoTabularExcel(aCabecera, aLineas, aImpuestos, aTotales,
+      'Proforma', 'LineasProforma', False));
+end;
+
+procedure TfrmPrintFacturasProforma.ConstruirExcelNativo(
+  AControl: TdxSpreadSheet);
+var
+  aCabecera, aLineas, aImpuestos, aTotales: TColumnasInformeTabular;
+begin
+  ColumnasDocumentoExcel(aCabecera, aLineas, aImpuestos, aTotales);
+  AControl.ClearAll;
   AnadirHojaInformeTabularExcel(AControl, dsProforma.DataSet,
-    'Cabecera',
-    [ColumnaInforme('SERIE_PROCAJ', STextoSerieCaja, 1),
-     ColumnaInforme('NUMERO_PROCAJ', STextoNumeroCaja, 1),
-     ColumnaInforme('RAZON_SOCIAL_EMPRESA_PROCAJ', STextoEmpresaCaja, 3),
-     ColumnaInforme('NIF_EMPRESA_PROCAJ', STextoNifEmpresaCaja, 1),
-     ColumnaInforme('RAZON_SOCIAL_CLIENTE_PROCAJ', STextoClienteCaja, 3),
-     ColumnaInforme('TOTAL_BASE_PROCAJ', STextoBaseImponibleCaja, 1, '%n'),
-     ColumnaInforme('TOTAL_IMPUESTOS_PROCAJ', STextoImpuestosCaja, 1, '%n'),
-     ColumnaInforme('TOTAL_PROCAJ', STextoTotalCaja, 1, '%n')]);
+    'Cabecera', aCabecera, False, Caption, LineasResumenSelecciones,
+    True, False, sdeDatosCabecera);
+  AnadirHojaInformeTabularExcel(AControl, dsLineasProforma.DataSet,
+    'Líneas', aLineas, False, '', nil, True, True, sdeSinMarcar,
+    UnidadesMedida);
+  AnadirHojaInformeTabularExcel(AControl, dsProforma.DataSet,
+    STextoTotalCaja, aTotales, False, '', nil, True, False, sdeTotales);
 end;
 
 end.

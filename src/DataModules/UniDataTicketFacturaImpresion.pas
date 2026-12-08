@@ -238,12 +238,15 @@ begin
     'TOTAL_LIQUIDO_FAC', 'TOTAL_BASES_FAC', 'TOTAL_IMPUESTOS_FAC',
     'TOTAL_BASEI_IVAN_FAC', 'PORCENTAJE_IVAN_FAC', 'TOTAL_IVAN_FAC',
     'TOTAL_BASEI_IVAR_FAC', 'PORCENTAJE_IVAR_FAC', 'TOTAL_IVAR_FAC',
-    'FORMA_PAGO_IMPRESION'],
+    'FORMA_PAGO_IMPRESION', 'CODIGO_CLI_FAC', 'RAZON_SOCIAL_CLIENTE_IMP',
+    'NIF_CLIENTE_IMP', 'DIRECCION1_CLIENTE_IMP', 'CODIGO_POSTAL_CLIENTE_IMP',
+    'POBLACION_CLIENTE_IMP', 'PROVINCIA_CLIENTE_IMP'],
     ['DEMO', '000001', 'DEMO/000001', dFecha,
     dFecha + EncodeTime(10, 30, 0, 0), 'SIMPLIFICADA', 'SIN_VERIFACTU',
     'S', 'S', 'EMPRESA DEMO', 'B00000000', 'Calle de Ejemplo, 12',
     '28001', 'Madrid', 29.70, 25.00, 4.70, 20.00, 21, 4.20,
-    5.00, 10, 0.50, 'Tarjeta, efectivo']);
+    5.00, 10, 0.50, 'Tarjeta, efectivo', '1', 'CLIENTE DEMO',
+    '00000000T', 'Calle de Muestra, 5', '49001', 'Zamora', 'Zamora']);
 
   AgregarRegistroMuestra(oLineasMuestra, cCamposLinea,
     ['DEMO', '000001', 1, 'Cuaderno A5', 'Cuaderno A5', 'DEMO-01',

@@ -38,10 +38,15 @@ type
   TSeccionVentaTicket = (svCabecera, svArticulos, svCobro, svVales,
     svImpuestos, svPie, svFin);
   TPosicionesVentaTicket = array[TSeccionVentaTicket] of Integer;
+  TFormatoColumnasReposicion = record
+    AnchoArticulo, AnchoPedido, AnchoStockOrigen: Integer;
+    Fuente: TFuenteTermica;
+  end;
   TArticuloFormatoTicket = record
     Inicio, Fin: Integer;
     Codigo, Descripcion, Cantidad, Importe, Neto, Precio: string;
     StockOrigen, StockDestino: string;
+    FormatoReposicion: TFormatoColumnasReposicion;
   end;
   TMarcaTicketTexto = record
     Tipo: TTipoTicketTexto;
@@ -51,7 +56,11 @@ type
   end;
   TCampoFormatoTicket = (cfSinNombre, cfLineas, cfColumnas, cfDocumento,
     cfEmpresa, cfDireccion, cfLocalidad, cfNif, cfTelefono, cfOperacion,
-    cfFechaCaja, cfCliente, cfTotal, cfPago, cfCambio, cfIva, cfDespedida);
+    cfFechaCaja, cfCliente, cfTotal, cfPago, cfCambio, cfIva, cfDespedida,
+    cfEmpleado, cfPieEmpresa1, cfPieEmpresa2, cfPieEmpresa3, cfPieEmpresa4,
+    cfTextoLegalEmpresa, cfBaseImponible, cfCuotaIva, cfRecargoEquivalencia,
+    cfTotalBruto, cfDescuento, cfProveedorReposicion, cfSeparadorProveedor,
+    cfStockOrigenSolicitud, cfStockDestinoSolicitud);
   TEstiloFormatoTicket = record
     Fuente: TFuenteTermica;
     Alineacion: TAlineacion;
@@ -64,7 +73,7 @@ type
     PaginaPromocion: string;
     Campo: TCampoFormatoTicket;
     Estilo: TEstiloFormatoTicket;
-    Texto, Izquierda, Derecha: string;
+    Texto, Izquierda, Derecha, Valor: string;
   end;
   TTicketTermico = class
   private
@@ -85,7 +94,8 @@ type
     function ObtenerComandoFuente(AFuente: TFuenteTermica): string;
     function ObtenerComandoAlineacion(AAlineacion: TAlineacion): string;
     procedure RegistrarLinea(AInicio, AAncho: Integer;
-      ACampo: TCampoFormatoTicket; const ATexto, AIzquierda, ADerecha: string);
+      ACampo: TCampoFormatoTicket; const ATexto, AIzquierda, ADerecha,
+      AValor: string);
   public
     constructor Create(const ANombreImpresora: string;
       const AParametrosCaja: IParametrosCaja = nil;
@@ -115,9 +125,12 @@ type
       ADescripcion, ACantidad, AImporte, ANeto, APrecio: string;
       const AStockOrigen: string = ''; const AStockDestino: string = '');
     function ArticulosFormato: TArray<TArticuloFormatoTicket>;
+    procedure AsignarFormatoReposicion(const AFormato: TFormatoColumnasReposicion);
     property SeccionesVenta: TPosicionesVentaTicket read FPosicionesVenta;
     procedure EscribirLinea(const ATexto: string;
-      ACampo: TCampoFormatoTicket = cfSinNombre);
+      ACampo: TCampoFormatoTicket = cfSinNombre; const AValor: string = '');
+    procedure EscribirEmpleado(const AEmpleado: string);
+    procedure EscribirLineasPieEmpresa(const ALineas: TArray<string>);
     function LineasFormato: TArray<TLineaFormatoTicket>;
     procedure EscribirCarnetCliente(const AResumen: TResumenCarnetTicket);
     procedure EscribirValePromocionalAnulado(const ACodigo: string);
@@ -141,7 +154,8 @@ type
     procedure TextoColumnas(const AIzq,
                             ADer: string;
                             AAncho: Integer=N_CHAR_LIN;
-                            ACampo: TCampoFormatoTicket = cfSinNombre);
+                            ACampo: TCampoFormatoTicket = cfSinNombre;
+                            const AValor: string = '');
     procedure Imprimir;
     procedure Limpiar;
     procedure ImprimirQRNativo(const ATexto: string;
@@ -407,6 +421,7 @@ procedure TTicketTermico.RegistrarArticulo(AInicio: Integer;
 var
   rArticulo: TArticuloFormatoTicket;
 begin
+  rArticulo := Default(TArticuloFormatoTicket);
   if FArticulosFormato = nil then
     FArticulosFormato := TList<TArticuloFormatoTicket>.Create;
   rArticulo.Inicio := AInicio;
@@ -422,6 +437,18 @@ begin
   FArticulosFormato.Add(rArticulo);
 end;
 
+procedure TTicketTermico.AsignarFormatoReposicion(
+  const AFormato: TFormatoColumnasReposicion);
+var
+  rArticulo: TArticuloFormatoTicket;
+  i: Integer;
+begin
+  i := FArticulosFormato.Count - 1;
+  rArticulo := FArticulosFormato[i];
+  rArticulo.FormatoReposicion := AFormato;
+  FArticulosFormato[i] := rArticulo;
+end;
+
 function TTicketTermico.ArticulosFormato: TArray<TArticuloFormatoTicket>;
 begin
   Result := nil;
@@ -430,7 +457,8 @@ begin
 end;
 
 procedure TTicketTermico.RegistrarLinea(AInicio, AAncho: Integer;
-  ACampo: TCampoFormatoTicket; const ATexto, AIzquierda, ADerecha: string);
+  ACampo: TCampoFormatoTicket; const ATexto, AIzquierda, ADerecha,
+  AValor: string);
 var
   rLinea: TLineaFormatoTicket;
 begin
@@ -450,6 +478,7 @@ begin
     rLinea.Texto := ATexto;
     rLinea.Izquierda := AIzquierda;
     rLinea.Derecha := ADerecha;
+    rLinea.Valor := AValor;
     FLineasFormato.Add(rLinea);
   end;
 end;
@@ -462,13 +491,52 @@ begin
 end;
 
 procedure TTicketTermico.EscribirLinea(const ATexto: string;
-  ACampo: TCampoFormatoTicket);
+  ACampo: TCampoFormatoTicket; const AValor: string);
 var
   iInicio: Integer;
 begin
   iInicio := PosicionTexto;
   FComandos.Append(ATexto + #13#10);
-  RegistrarLinea(iInicio, 0, ACampo, ATexto, '', '');
+  RegistrarLinea(iInicio, 0, ACampo, ATexto, '', '', AValor);
+end;
+
+procedure TTicketTermico.EscribirEmpleado(const AEmpleado: string);
+var
+  iInicio: Integer;
+  sTexto: string;
+begin
+  iInicio := PosicionTexto;
+  sTexto := Format(STicketLeAtendio, [AEmpleado]);
+  FComandos.Append(sTexto + #13#10);
+  RegistrarLinea(iInicio, 0, cfEmpleado, sTexto, '', '', AEmpleado);
+end;
+
+procedure TTicketTermico.EscribirLineasPieEmpresa(
+  const ALineas: TArray<string>);
+var
+  i: Integer;
+  sLinea: string;
+  eCampo: TCampoFormatoTicket;
+  bPrimera: Boolean;
+begin
+  bPrimera := True;
+  for i := 0 to High(ALineas) do
+  begin
+    sLinea := Copy(Trim(ALineas[i]), 1, N_CHAR_LIN);
+    if sLinea <> '' then
+    begin
+      if bPrimera then
+      begin
+        SaltarLineas(1);
+        Alinear(alCentro);
+        bPrimera := False;
+      end;
+      eCampo := cfSinNombre;
+      if i <= Ord(cfPieEmpresa4) - Ord(cfPieEmpresa1) then
+        eCampo := TCampoFormatoTicket(Ord(cfPieEmpresa1) + i);
+      EscribirLinea(sLinea, eCampo);
+    end;
+  end;
 end;
 
 procedure TTicketTermico.EscribirTextoAjustado(const ATexto: string);
@@ -652,7 +720,8 @@ end;
 procedure TTicketTermico.TextoColumnas(const AIzq,
                                        ADer: string;
                                        AAncho: Integer;
-                                       ACampo: TCampoFormatoTicket);
+                                       ACampo: TCampoFormatoTicket;
+                                       const AValor: string);
 var
   Espacios, iInicio: Integer;
   sTexto: string;
@@ -664,7 +733,7 @@ begin
   sTexto := AIzq + StringOfChar(' ', Espacios) + ADer;
   iInicio := PosicionTexto;
   FComandos.Append(sTexto + #13#10);
-  RegistrarLinea(iInicio, AAncho, ACampo, sTexto, AIzq, ADer);
+  RegistrarLinea(iInicio, AAncho, ACampo, sTexto, AIzq, ADer, AValor);
 end;
 
 procedure TTicketTermico.ImprimirImagen(ABitmap: Vcl.Graphics.TBitmap;

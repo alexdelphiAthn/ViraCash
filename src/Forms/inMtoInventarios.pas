@@ -377,6 +377,7 @@ type
 implementation
 
 uses
+  inLibPersonalizarExcel,
   System.DateUtils, UniDataReposicionAutomatica,
   inLibMensajesVcl,
   inLibErroresBBDD,
@@ -2397,6 +2398,12 @@ begin
         ExportarInventarioExcel(fPreview.dxSpreadSheet1,
           dmmInventarios.unqryTablaG, dmmInventarios.cdsLineas);
         Screen.Cursor := crDefault;
+        fPreview.HabilitarPersonalizacion('Informes/Inventario',
+          [FuenteExcelDesdeDatos('Cabecera', dmmInventarios.unqryTablaG,
+             nil, True),
+           FuenteExcelDesdeDatos('Lineas', dmmInventarios.cdsLineas,
+             ColumnasInventarioExcel)],
+          Caption);
         fPreview.ShowModal;
       finally
         FreeAndNil(fPreview);
