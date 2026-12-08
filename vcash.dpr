@@ -392,6 +392,7 @@ uses
   inLibEditorCodigoConsultoria in 'src\Lib\inLibEditorCodigoConsultoria.pas',
   inMtoIdiomasProyecto in 'src\Forms\inMtoIdiomasProyecto.pas',
   inLibTextosProyecto in 'src\Lib\inLibTextosProyecto.pas',
+  inLibEnlacesConsultoria in 'src\Lib\inLibEnlacesConsultoria.pas',
   inLibIdiomaConsultoria in 'src\Lib\inLibIdiomaConsultoria.pas',
   inLibAyudaConsultoria in 'src\Lib\inLibAyudaConsultoria.pas',
   inMtoLlamadasAccionesVcl in 'src\Forms\inMtoLlamadasAccionesVcl.pas',

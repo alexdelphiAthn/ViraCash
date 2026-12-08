@@ -786,7 +786,7 @@
     (Original: 'Constants'; Espanol: 'Constantes'; Catalan: 'Constants'; Ingles: 'Constants'; Chino: '常量'),
     (Original: 'Variables'; Espanol: 'Variables'; Catalan: 'Variables'; Ingles: 'Variables'; Chino: '变量')
   );
-  TextosConsultoria: array[0..606] of TTextoIdioma = (
+  TextosConsultoria: array[0..607] of TTextoIdioma = (
     (Original: 'Restaure el control obligatorio «%s» en Pantalla.';
      Espanol: 'Restaure el control obligatorio «%s» en Pantalla.';
      Catalan: 'Restaureu el control obligatori «%s» a Pantalla.';
@@ -2748,6 +2748,11 @@
      Catalan: 'Ajuda de programació…';
      Ingles: 'Programming help…';
      Chino: '编程帮助…'),
+    (Original: 'Enlazar tablas y vistas…';
+     Espanol: 'Enlazar tablas y vistas…';
+     Catalan: 'Enllaçar taules i vistes…';
+     Ingles: 'Link tables and views…';
+     Chino: '关联表和视图…'),
     (Original: 'Falta Consultoria.chm en la carpeta de ViraCash.';
      Espanol: 'Falta Consultoria.chm en la carpeta de ViraCash.';
      Catalan: 'Falta Consultoria.chm a la carpeta de ViraCash.';

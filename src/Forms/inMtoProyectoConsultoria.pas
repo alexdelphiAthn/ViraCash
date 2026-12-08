@@ -45,7 +45,7 @@ uses
   FormDesigner, inLibDisenoPantallaConsultoria, inLibPromocionConsultoria,
   inMtoModalArticulosPromocion, inLibAyudaConsultoria,
   inMtoEditorColumnasConsultoria, inLibEditorCodigoConsultoria,
-  inLibMenusScripter;
+  inLibMenusScripter, inLibEnlacesConsultoria;
 
 {$R 'Consultoria\Plantilla\Plantilla.res'}
 
@@ -106,6 +106,7 @@ type
     procedure DisenarPantalla(Sender: TObject);
     procedure ProgramarPromocion(Sender: TObject);
     procedure AyudaProgramacion(Sender: TObject);
+    procedure AyudaEnlaces(Sender: TObject);
     procedure AsignarArticulosPromocion(Sender: TObject);
     procedure ActualizarDisenoPantalla(AOrdenLista: Boolean);
     procedure AbrirUnidadPantalla;
@@ -737,7 +738,8 @@ begin
   end;
 end;
 
-procedure AplicarUnidades(var P: TPaginaExtension; Archivos: TJSONObject);
+procedure AplicarUnidades(var P: TPaginaExtension; Archivos: TJSONObject;
+  ARepo: TRepositorioPaginas);
 var
   Config: TConfiguracionPagina;
   Motor: TatPascalScripter;
@@ -753,6 +755,7 @@ begin
     Motor.DefineClassByRTTI(TConfiguracionPagina,'',[mvPublished]);
     Motor.AddObject('Consultoria',Config);
     TTextosProyecto.Crear(Motor, Archivos);
+    TEnlacesConsultoria.Crear(Motor, ARepo.BuscarValorEnOrigen);
     Motor.SourceCode.Text := CodigoUnidad(Archivos,P.Selectores);
     if Trim(Motor.SourceCode.Text) <> '' then
     begin
@@ -842,6 +845,7 @@ begin
   FProyecto := TProyectoScripter.Crear(Self,FPagina.Proyecto,Self,Editar,
     'Pagina.ssproj','Consultoria');
   TTextosProyecto.Crear(FProyecto.Motor, FProyecto.Archivos);
+  TEnlacesConsultoria.Crear(FProyecto.Motor, FRepo.BuscarValorEnOrigen);
   FPropietario := TComponent.Create(nil);
   FProyecto.Motor.AddObject('Propietario',FPropietario);
   FProyecto.Motor.DefineClassByRTTI(TPromocionConsultoria, '', [mvPublished]);
@@ -946,7 +950,7 @@ begin
   begin
     P.Version := 0;
     P.Proyecto := FProyecto.Archivos.ToJSON;
-    AplicarUnidades(P,FProyecto.Archivos);
+    AplicarUnidades(P, FProyecto.Archivos, FRepo);
   end;
   if FEditor and (P.Origen = '') then
   begin
@@ -1236,17 +1240,18 @@ begin
       'Pagina.ssproj','Consultoria');
     try
       TTextosProyecto.Crear(Proyecto.Motor, Proyecto.Archivos);
+      TEnlacesConsultoria.Crear(Proyecto.Motor, FRepo.BuscarValorEnOrigen);
       Proyecto.Motor.AddObject('Propietario',Self);
       RegistrarRegistro(Proyecto);
       ActivarEntrada(Proyecto,P);
       Proyecto.IDE.CompileProject;
-      AplicarUnidades(P,Proyecto.Archivos);
+      AplicarUnidades(P, Proyecto.Archivos, FRepo);
     finally
       Proyecto.Free;
     end;
   end;
   if not P.SoloOrigen and not P.EsPromocionTpv then
-    ComprobarScript(P.Script);
+    ComprobarScript(P.Script, FRepo);
   ValidarAtajoPublicacion(P, FRepo);
   FRepo.Validar(P);
 end;
@@ -1494,6 +1499,7 @@ begin
   Agregar(oAdministracion, 'Eliminar proyecto completo…', EliminarPublicacion, 1);
 
   Agregar(Editor.Project1, 'Ayuda de programación…', AyudaProgramacion);
+  Agregar(Editor.Project1, 'Enlazar tablas y vistas…', AyudaEnlaces);
 end;
 
 procedure TConsultoriaTMS.NuevoFormulario(Sender: TObject);
@@ -1526,7 +1532,7 @@ var
 begin
   oPagina := FPagina;
   LeerListaDisenada(oPagina, FProyecto.Archivos);
-  AplicarUnidades(oPagina, FProyecto.Archivos);
+  AplicarUnidades(oPagina, FProyecto.Archivos, FRepo);
   PrevisualizarMantenimientoConsultoria(Owner, FVentanaEditor, oPagina,
     FProyecto.IDE);
 end;
@@ -1570,6 +1576,12 @@ begin
   else
     sTema := '';
   AbrirAyudaConsultoria(FVentanaEditor.Handle, FVentanaEditor, sTema);
+end;
+
+procedure TConsultoriaTMS.AyudaEnlaces(Sender: TObject);
+begin
+  AbrirAyudaConsultoria(FVentanaEditor.Handle, FVentanaEditor,
+    'enlaces-consultoria');
 end;
 
 procedure TConsultoriaTMS.AsignarArticulosPromocion(Sender: TObject);
@@ -1734,7 +1746,7 @@ begin
   oPagina := FPagina;
   sErrorSelector := '';
   try
-    AplicarUnidades(oPagina, FProyecto.Archivos);
+    AplicarUnidades(oPagina, FProyecto.Archivos, FRepo);
   except
     on E: Exception do
       sErrorSelector := E.Message;

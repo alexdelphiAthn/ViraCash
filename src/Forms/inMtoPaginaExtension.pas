@@ -92,10 +92,10 @@ type
     destructor Destroy; override;
   end;
 
-procedure ComprobarScript(const Codigo: string);
+procedure ComprobarScript(const Codigo: string; ARepo: TRepositorioPaginas);
 // Ejecuta la unidad «antes de guardar» sobre el registro en edición.
 procedure ProcesarScript(const Codigo: string; Datos: TDataSet;
-  const Bloqueado: string; const Proyecto: string);
+  const Bloqueado, Proyecto: string; ARepo: TRepositorioPaginas);
 procedure ConfigurarSelector(Propiedades: TcxLookupComboBoxProperties;
   Origen: TDataSource; const Etiqueta: string);
 // Conecta con AOrigen los editores de datos colocados en el diseño de la
@@ -111,7 +111,8 @@ procedure RetirarPestanas(PC: TcxPageControl);
 implementation
 
 uses
-  inLibIdiomaConsultoria, inLibTextosProyecto, System.JSON, System.StrUtils,
+  inLibIdiomaConsultoria, inLibTextosProyecto, inLibEnlacesConsultoria,
+  System.JSON, System.StrUtils,
   System.Variants, System.Rtti, System.TypInfo, System.UITypes, Vcl.Dialogs,
   inMtoModalImpConsultoria, cxGridLevel, cxDBEdit, cxTextEdit, cxCalendar, cxMemo,
   cxDropDownEdit, dxFilterPopupWindow, cxGridCustomTableView,
@@ -149,7 +150,7 @@ begin
 end;
 
 procedure ProcesarScript(const Codigo: string; Datos: TDataSet;
-  const Bloqueado: string; const Proyecto: string);
+  const Bloqueado, Proyecto: string; ARepo: TRepositorioPaginas);
 var
   Motor: TatPascalScripter;
   Registro: TRegistroExtension;
@@ -165,6 +166,7 @@ begin
       if Proyecto <> '' then
         Archivos := TJSONObject.ParseJSONValue(Proyecto) as TJSONObject;
       TTextosProyecto.Crear(Motor, Archivos);
+      TEnlacesConsultoria.Crear(Motor, ARepo.BuscarValorEnOrigen);
       Motor.LibOptions.UseScriptFiles := False;
       Motor.DefineClassByRTTI(TRegistroExtension, '', [mvPublished]);
       Motor.AddObject('Registro',Registro);
@@ -186,9 +188,9 @@ begin
   end;
 end;
 
-procedure ComprobarScript(const Codigo: string);
+procedure ComprobarScript(const Codigo: string; ARepo: TRepositorioPaginas);
 begin
-  ProcesarScript(Codigo,nil,'','');
+  ProcesarScript(Codigo, nil, '', '', ARepo);
 end;
 
 function Boton(Padre: TWinControl; const Texto: string; X: Integer;
@@ -517,7 +519,7 @@ begin
     if not VarSameValue(DataSet.FieldByName(Enlace).Value,FClave) then
       raise EDatabaseError.Create(TextoConsultoria('Ha cambiado el enlace al registro principal.'));
   end;
-  ProcesarScript(FPagina.Script,DataSet,Enlace,FPagina.Proyecto);
+  ProcesarScript(FPagina.Script, DataSet, Enlace, FPagina.Proyecto, FRepo);
   for R in FPagina.Referencias do
   begin
     Campo := DataSet.FieldByName(R.Campo);

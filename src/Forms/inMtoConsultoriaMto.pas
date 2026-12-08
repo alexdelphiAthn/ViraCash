@@ -726,7 +726,8 @@ end;
 
 procedure TfrmMtoConsultoria.ValidarRegistro(ADatos: TDataSet);
 begin
-  ProcesarScript(FPagina.Script, ADatos, '', FPagina.Proyecto);
+  ProcesarScript(FPagina.Script, ADatos, '', FPagina.Proyecto,
+    FDatos.Repositorio);
 end;
 
 procedure TfrmMtoConsultoria.NotificarAspectoGuardado;

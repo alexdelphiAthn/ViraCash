@@ -10,10 +10,12 @@
 <h1>Ayuda de programación · ViraCash</h1>
 <ul class="temas">
 <li><a href="#pascal-tms">Apuntes de Pascal Script (TMS)</a></li>
+<li><a href="#leer-fila-activa">Leer un campo de la fila activa</a></li>
 <li><a href="#personalizar-excel">Personalizar Excel</a></li>
 <li><a href="#promociones">Promociones del TPV</a></li>
 <li><a href="#ejemplos">Ejemplos de promociones</a></li>
 <li><a href="#registro">Registro de la ficha</a></li>
+<li><a href="#enlaces-consultoria">Enlazar tablas y vistas desde Consultoría</a></li>
 <li><a href="#mantenimientos">Acciones para abrir mantenimientos</a></li>
 <li><a href="#selectores">Selectores</a></li>
 <li><a href="#idiomas">Idiomas del proyecto</a></li>
@@ -50,6 +52,29 @@ begin
   end;
 end;</code></pre>
 <p>Cada clic crea una instancia de <code>TForm1</code>. <code>ShowModal</code> espera a que cierres la ventana y <code>finally</code> la libera. Para combinar los dos ejemplos en el mismo botón, pon las asignaciones de color al principio de este manejador.</p>
+<h3 id="leer-fila-activa">Leer un campo de la fila activa</h3>
+<p>En un mantenimiento completo, <code>Registro</code> da acceso a la fila activa de la rejilla. Este ejemplo lee la serie del albarán y la muestra en <code>cxLabel2</code> del formulario auxiliar.</p>
+<p>Añade <code>Forms</code>, <code>Dialogs</code> y <code>uForm1</code> al <code>uses</code> de <code>Pantalla</code>. Asigna el procedimiento al <code>OnClick</code> de <code>cxButton1</code> y comprueba que <code>TForm1</code> contiene la etiqueta <code>cxLabel2</code>.</p>
+<pre><code>procedure cxButton1Click(Sender: TObject);
+var
+  Serie: string;
+  Ventana: TForm1;
+begin
+  if Registro.TieneCampo('SERIE_ALB') then
+  begin
+    Serie := Registro.Texto('SERIE_ALB');
+    Ventana := TForm1.Create(Propietario);
+    try
+      Ventana.cxLabel2.Caption := Serie;
+      Ventana.ShowModal;
+    finally
+      Ventana.Free;
+    end;
+  end
+  else
+    ShowMessage('El campo SERIE_ALB no está disponible.');
+end;</code></pre>
+<p>En la vista previa, selecciona una fila y pulsa el botón. Si seleccionas otra fila antes de volver a pulsarlo, verás la serie de esa fila.</p>
 <h3 id="abrir-guardar-imagen">Abrir, mostrar y guardar una imagen PNG</h3>
 <p>Coloca un <code>TcxImage</code> llamado <code>Imagen</code>, un <code>TdxOpenFileDialog</code> llamado <code>DialogoAbrir</code>, un <code>TdxSaveFileDialog</code> llamado <code>DialogoGuardar</code> y dos botones <code>TcxButton</code> llamados <code>btnAbrir</code> y <code>btnGuardar</code>.</p>
 <p>Añade <code>SysUtils</code>, <code>Graphics</code> y <code>Dialogs</code> al <code>uses</code> existente y asigna estos procedimientos a los eventos <code>OnClick</code>. En <code>DialogoGuardar.Options</code>, activa <code>ofOverwritePrompt</code> para pedir confirmación si ya existe el archivo.</p>
@@ -326,6 +351,20 @@ begin
   ShowMessage(Formulario.Name);
   Consultoria.Mostrar(Formulario);
 end.</code></pre>
+<h2 id="enlaces-consultoria">Enlazar tablas y vistas desde Consultoría</h2>
+<p>Usa <code>Enlaces</code> en los formularios del proyecto y en las unidades <code>AntesGuardar</code> y <code>Selectores</code>. La consulta lee la base activa y requiere el permiso de diseño de Consultoría.</p>
+<p><code>EnlazarRegistro</code> busca por clave. <code>EnlazarRegistroFiltrado</code> añade una condición de igualdad. Guarda el resultado en una variable <code>Variant</code> y usa <code>CampoEnlazado</code> para leer varios campos con una sola consulta.</p>
+<p>Este ejemplo lee el proveedor principal del artículo que se está editando en <code>AntesGuardar</code>. Usa el nombre del campo de artículo que tenga tu origen.</p>
+<pre><code>var
+  Proveedor, RazonSocial, CodigoProveedor: Variant;
+begin
+  Proveedor := Enlaces.EnlazarRegistroFiltrado(
+    'vi_articulos_proveedores', 'CODIGO_ART_ART',
+    Registro.Campo('CODIGO_ART_INVLIN'), 'ESPROVEEDORPRINCIPAL', 'S');
+  RazonSocial := Enlaces.CampoEnlazado(Proveedor, 'RAZON_SOCIAL_PRV');
+  CodigoProveedor := Enlaces.CampoEnlazado(Proveedor, 'CODIGO_PRV_PRV');
+end.</code></pre>
+<p>Si solo necesitas un campo, usa <code>Enlaces.BuscarEn(Origen, CampoClave, Clave, CampoResultado)</code> o <code>Enlaces.BuscarEnFiltrado(Origen, CampoClave, Clave, CampoResultado, CampoFiltro, Filtro)</code>. Si no hay coincidencia, el resultado es <code>Null</code>. Si hay varias, el script recibe un error para que completes la clave o el filtro.</p>
 <h2 id="mantenimientos">Acciones para abrir mantenimientos</h2>
 <p>En <strong>Ficha → Diseño</strong>, añade una <code>TAccionIrMantenimiento</code> desde la paleta o el menú de <code>TActionList</code>. En el menú contextual de la acción, elige <strong>Ir a mantenimiento</strong>.</p>
 <p>Elige el destino y el campo de la fila que contiene la clave. Para pedidos, presupuestos, albaranes y facturas, selecciona el número como clave y la serie en su campo. Con <strong>Sin clave</strong> se abre la pantalla directamente.</p>

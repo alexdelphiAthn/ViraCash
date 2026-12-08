@@ -10,10 +10,12 @@
 <h1>Programming help · ViraCash</h1>
 <ul class="temas">
 <li><a href="#pascal-tms">Pascal Script notes (TMS)</a></li>
+<li><a href="#leer-fila-activa">Read a field from the current row</a></li>
 <li><a href="#personalizar-excel">Customize Excel</a></li>
 <li><a href="#promociones">POS promotions</a></li>
 <li><a href="#ejemplos">Promotion examples</a></li>
 <li><a href="#registro">Form record</a></li>
+<li><a href="#enlaces-consultoria">Link tables and views from Consulting</a></li>
 <li><a href="#mantenimientos">Actions that open maintenance screens</a></li>
 <li><a href="#selectores">Selectors</a></li>
 <li><a href="#idiomas">Project languages</a></li>
@@ -50,6 +52,29 @@ begin
   end;
 end;</code></pre>
 <p>Each click creates an instance of <code>TForm1</code>. <code>ShowModal</code> waits for you to close the window and <code>finally</code> frees it. To combine both examples on one button, put the color assignments at the start of this handler.</p>
+<h3 id="leer-fila-activa">Read a field from the current row</h3>
+<p>In a full maintenance screen, <code>Registro</code> gives you access to the current grid row. This example reads the delivery note series and displays it in <code>cxLabel2</code> on a second form.</p>
+<p>Add <code>Forms</code>, <code>Dialogs</code>, and <code>uForm1</code> to the <code>uses</code> clause in <code>Pantalla</code>. Assign the procedure to the <code>OnClick</code> event of <code>cxButton1</code> and check that <code>TForm1</code> contains the <code>cxLabel2</code> label.</p>
+<pre><code>procedure cxButton1Click(Sender: TObject);
+var
+  Serie: string;
+  Ventana: TForm1;
+begin
+  if Registro.TieneCampo('SERIE_ALB') then
+  begin
+    Serie := Registro.Texto('SERIE_ALB');
+    Ventana := TForm1.Create(Propietario);
+    try
+      Ventana.cxLabel2.Caption := Serie;
+      Ventana.ShowModal;
+    finally
+      Ventana.Free;
+    end;
+  end
+  else
+    ShowMessage('The SERIE_ALB field is unavailable.');
+end;</code></pre>
+<p>In the preview, select a row and click the button. Select another row before clicking again to see its series.</p>
 <h3 id="abrir-guardar-imagen">Opening, displaying, and saving a PNG image</h3>
 <p>Add a <code>TcxImage</code> named <code>Imagen</code>, a <code>TdxOpenFileDialog</code> named <code>DialogoAbrir</code>, a <code>TdxSaveFileDialog</code> named <code>DialogoGuardar</code>, and two <code>TcxButton</code> controls named <code>btnAbrir</code> and <code>btnGuardar</code>.</p>
 <p>Add <code>SysUtils</code>, <code>Graphics</code>, and <code>Dialogs</code> to the existing <code>uses</code> clause and assign these procedures to the buttons’ <code>OnClick</code> events. In <code>DialogoGuardar.Options</code>, enable <code>ofOverwritePrompt</code> to ask before replacing an existing file.</p>
@@ -326,6 +351,20 @@ begin
   ShowMessage(Formulario.Name);
   Consultoria.Mostrar(Formulario);
 end.</code></pre>
+<h2 id="enlaces-consultoria">Link tables and views from Consulting</h2>
+<p>Use <code>Enlaces</code> in project forms and in the <code>AntesGuardar</code> and <code>Selectores</code> units. The lookup reads the active database and requires the Consulting design permission.</p>
+<p><code>EnlazarRegistro</code> looks up a record by key. <code>EnlazarRegistroFiltrado</code> adds an equality condition. Store the result in a <code>Variant</code> and use <code>CampoEnlazado</code> to read several fields with a single query.</p>
+<p>This <code>AntesGuardar</code> example reads the primary supplier for the item being edited. Use the item field name from your data source.</p>
+<pre><code>var
+  Proveedor, RazonSocial, CodigoProveedor: Variant;
+begin
+  Proveedor := Enlaces.EnlazarRegistroFiltrado(
+    'vi_articulos_proveedores', 'CODIGO_ART_ART',
+    Registro.Campo('CODIGO_ART_INVLIN'), 'ESPROVEEDORPRINCIPAL', 'S');
+  RazonSocial := Enlaces.CampoEnlazado(Proveedor, 'RAZON_SOCIAL_PRV');
+  CodigoProveedor := Enlaces.CampoEnlazado(Proveedor, 'CODIGO_PRV_PRV');
+end.</code></pre>
+<p>If you only need one field, use <code>Enlaces.BuscarEn(Origen, CampoClave, Clave, CampoResultado)</code> or <code>Enlaces.BuscarEnFiltrado(Origen, CampoClave, Clave, CampoResultado, CampoFiltro, Filtro)</code>. The result is <code>Null</code> if there is no match. Multiple matches raise an error so you can refine the key or filter.</p>
 <h2 id="mantenimientos">Actions that open maintenance screens</h2>
 <p>In <strong>Form → Design</strong>, add a <code>TAccionIrMantenimiento</code> from the palette or the <code>TActionList</code> menu. In the action’s context menu, choose <strong>Go to maintenance screen</strong>.</p>
 <p>Choose the destination and the row field containing the key. For orders, quotations, delivery notes and invoices, select the document number as the key and the series in its field. Choose <strong>No key</strong> to open the screen directly.</p>

@@ -483,6 +483,7 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <DCCReference Include="src\Lib\inLibEditorCodigoConsultoria.pas"/>
         <DCCReference Include="src\Forms\inMtoIdiomasProyecto.pas"/>
         <DCCReference Include="src\Lib\inLibTextosProyecto.pas"/>
+        <DCCReference Include="src\Lib\inLibEnlacesConsultoria.pas"/>
         <DCCReference Include="src\Lib\inLibIdiomaConsultoria.pas"/>
         <DCCReference Include="src\Lib\inLibAyudaConsultoria.pas"/>
         <DCCReference Include="src\Forms\inMtoLlamadasAccionesVcl.pas"/>

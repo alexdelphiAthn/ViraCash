@@ -10,10 +10,12 @@
 <h1>Ajuda de programació · ViraCash</h1>
 <ul class="temas">
 <li><a href="#pascal-tms">Apunts de Pascal Script (TMS)</a></li>
+<li><a href="#leer-fila-activa">Llegir un camp de la fila activa</a></li>
 <li><a href="#personalizar-excel">Personalitzar Excel</a></li>
 <li><a href="#promociones">Promocions del TPV</a></li>
 <li><a href="#ejemplos">Exemples de promocions</a></li>
 <li><a href="#registro">Registre de la fitxa</a></li>
+<li><a href="#enlaces-consultoria">Enllaçar taules i vistes des de Consultoria</a></li>
 <li><a href="#mantenimientos">Accions per obrir manteniments</a></li>
 <li><a href="#selectores">Selectors</a></li>
 <li><a href="#idiomas">Idiomes del projecte</a></li>
@@ -50,6 +52,29 @@ begin
   end;
 end;</code></pre>
 <p>Cada clic crea una instància de <code>TForm1</code>. <code>ShowModal</code> espera que tanqueu la finestra i <code>finally</code> l’allibera. Per combinar els dos exemples en un mateix botó, poseu les assignacions de color al principi d’aquest gestor.</p>
+<h3 id="leer-fila-activa">Llegir un camp de la fila activa</h3>
+<p>En un manteniment complet, <code>Registro</code> dona accés a la fila activa de la graella. Aquest exemple llegeix la sèrie de l’albarà i la mostra a <code>cxLabel2</code> del formulari auxiliar.</p>
+<p>Afegeix <code>Forms</code>, <code>Dialogs</code> i <code>uForm1</code> al <code>uses</code> de <code>Pantalla</code>. Assigna el procediment a l’<code>OnClick</code> de <code>cxButton1</code> i comprova que <code>TForm1</code> conté l’etiqueta <code>cxLabel2</code>.</p>
+<pre><code>procedure cxButton1Click(Sender: TObject);
+var
+  Serie: string;
+  Ventana: TForm1;
+begin
+  if Registro.TieneCampo('SERIE_ALB') then
+  begin
+    Serie := Registro.Texto('SERIE_ALB');
+    Ventana := TForm1.Create(Propietario);
+    try
+      Ventana.cxLabel2.Caption := Serie;
+      Ventana.ShowModal;
+    finally
+      Ventana.Free;
+    end;
+  end
+  else
+    ShowMessage('El camp SERIE_ALB no està disponible.');
+end;</code></pre>
+<p>A la vista prèvia, selecciona una fila i prem el botó. Si selecciones una altra fila abans de tornar-lo a prémer, en veuràs la sèrie.</p>
 <h3 id="abrir-guardar-imagen">Obrir, mostrar i desar una imatge PNG</h3>
 <p>Col·loca un <code>TcxImage</code> anomenat <code>Imagen</code>, un <code>TdxOpenFileDialog</code> anomenat <code>DialogoAbrir</code>, un <code>TdxSaveFileDialog</code> anomenat <code>DialogoGuardar</code> i dos botons <code>TcxButton</code> anomenats <code>btnAbrir</code> i <code>btnGuardar</code>.</p>
 <p>Afegeix <code>SysUtils</code>, <code>Graphics</code> i <code>Dialogs</code> al <code>uses</code> existent i assigna aquests procediments als esdeveniments <code>OnClick</code>. A <code>DialogoGuardar.Options</code>, activa <code>ofOverwritePrompt</code> per demanar confirmació si el fitxer ja existeix.</p>
@@ -326,6 +351,20 @@ begin
   ShowMessage(Formulario.Name);
   Consultoria.Mostrar(Formulario);
 end.</code></pre>
+<h2 id="enlaces-consultoria">Enllaçar taules i vistes des de Consultoria</h2>
+<p>Fes servir <code>Enlaces</code> als formularis del projecte i a les unitats <code>AntesGuardar</code> i <code>Selectores</code>. La consulta llegeix la base de dades activa i requereix el permís de disseny de Consultoria.</p>
+<p><code>EnlazarRegistro</code> cerca per clau. <code>EnlazarRegistroFiltrado</code> hi afegeix una condició d’igualtat. Desa el resultat en una variable <code>Variant</code> i fes servir <code>CampoEnlazado</code> per llegir diversos camps amb una sola consulta.</p>
+<p>Aquest exemple llegeix el proveïdor principal de l’article que s’està editant a <code>AntesGuardar</code>. Fes servir el nom del camp d’article del teu origen.</p>
+<pre><code>var
+  Proveedor, RazonSocial, CodigoProveedor: Variant;
+begin
+  Proveedor := Enlaces.EnlazarRegistroFiltrado(
+    'vi_articulos_proveedores', 'CODIGO_ART_ART',
+    Registro.Campo('CODIGO_ART_INVLIN'), 'ESPROVEEDORPRINCIPAL', 'S');
+  RazonSocial := Enlaces.CampoEnlazado(Proveedor, 'RAZON_SOCIAL_PRV');
+  CodigoProveedor := Enlaces.CampoEnlazado(Proveedor, 'CODIGO_PRV_PRV');
+end.</code></pre>
+<p>Si només necessites un camp, fes servir <code>Enlaces.BuscarEn(Origen, CampoClave, Clave, CampoResultado)</code> o <code>Enlaces.BuscarEnFiltrado(Origen, CampoClave, Clave, CampoResultado, CampoFiltro, Filtro)</code>. Si no hi ha cap coincidència, el resultat és <code>Null</code>. Si n’hi ha més d’una, l’script rep un error perquè completis la clau o el filtre.</p>
 <h2 id="mantenimientos">Accions per obrir manteniments</h2>
 <p>A <strong>Fitxa → Disseny</strong>, afegeix una <code>TAccionIrMantenimiento</code> des de la paleta o el menú de <code>TActionList</code>. Al menú contextual de l’acció, tria <strong>Ves al manteniment</strong>.</p>
 <p>Tria la destinació i el camp de la fila que conté la clau. Per a comandes, pressupostos, albarans i factures, selecciona el número com a clau i la sèrie al camp corresponent. Amb <strong>Sense clau</strong> s’obre directament la pantalla.</p>

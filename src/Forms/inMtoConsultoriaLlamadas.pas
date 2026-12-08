@@ -87,7 +87,7 @@ uses
   cxGrid, cxButtons, cxLookAndFeels, cxLabel, cxTextEdit, cxMemo, cxCheckBox,
   cxDropDownEdit, cxCalendar, cxSpinEdit, cxCurrencyEdit, cxGroupBox, cxPC,
   cxButtonEdit, cxDBEdit, cxDBLabel, cxDBLookupComboBox, dxPanel,
-  cxImage, dxShellDialogs,
+  cxImage, cxListBox, dxShellDialogs,
   atScript, IDEDialog, Vcl.ScripterInit, Vcl.ScriptForm, dxSkinsForm,
   ap_Classes, ap_SysUtils, ap_Controls, ap_Forms, ap_Graphics, ap_Dialogs,
   ap_ExtCtrls, ap_StdCtrls, inLibMensajesVcl, UniDataLlamadasCliente,
@@ -174,6 +174,7 @@ begin
   FMotor := TIDEScripter.Create(Self);
   FMotor.LibOptions.UseScriptFiles := False;
   FMotor.AddEnumeration(TypeInfo(TcxLookAndFeelKind));
+  FMotor.DefineClassByRTTI(TcxListBox, '', [mvPublic, mvPublished]);
   FMotor.DefineClassByRTTI(AAcciones.ClassType, '', [mvPublished]);
   FMotor.AddObject(AObjeto, AAcciones);
   FIde := TIDEEngine.Create(Self);
@@ -318,8 +319,8 @@ begin
   try
     FIde.RegisteredComps.Clear;
     RegistrarGrupo('DevExpress', [TcxButton, TcxLabel, TcxTextEdit, TcxMemo,
-      TcxCheckBox, TcxComboBox, TcxButtonEdit, TcxDateEdit, TcxSpinEdit,
-      TcxCurrencyEdit]);
+      TcxCheckBox, TcxComboBox, TcxListBox, TcxButtonEdit, TcxDateEdit,
+      TcxSpinEdit, TcxCurrencyEdit]);
     RegistrarGrupo('Contenedores', [TdxPanel, TcxGroupBox, TcxPageControl,
       TcxTabSheet]);
     RegistrarGrupo('Rejillas', [TcxGrid]);

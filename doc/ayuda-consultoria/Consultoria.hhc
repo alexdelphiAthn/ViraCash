@@ -12,6 +12,11 @@
 </object>
 
 <li><object type="text/sitemap">
+<param name="Name" value="Leer un campo de la fila activa">
+<param name="Local" value="es.htm#leer-fila-activa">
+</object>
+
+<li><object type="text/sitemap">
 <param name="Name" value="Personalizar Excel">
 <param name="Local" value="es.htm#personalizar-excel">
 </object>
@@ -34,6 +39,11 @@
 <li><object type="text/sitemap">
 <param name="Name" value="Registro de la ficha">
 <param name="Local" value="es.htm#registro">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Enlazar tablas y vistas desde Consultoría">
+<param name="Local" value="es.htm#enlaces-consultoria">
 </object>
 
 <li><object type="text/sitemap">
@@ -64,6 +74,11 @@
 </object>
 
 <li><object type="text/sitemap">
+<param name="Name" value="Llegir un camp de la fila activa">
+<param name="Local" value="ca.htm#leer-fila-activa">
+</object>
+
+<li><object type="text/sitemap">
 <param name="Name" value="Personalitzar Excel">
 <param name="Local" value="ca.htm#personalizar-excel">
 </object>
@@ -86,6 +101,11 @@
 <li><object type="text/sitemap">
 <param name="Name" value="Registre de la fitxa">
 <param name="Local" value="ca.htm#registro">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Enllaçar taules i vistes des de Consultoria">
+<param name="Local" value="ca.htm#enlaces-consultoria">
 </object>
 
 <li><object type="text/sitemap">
@@ -116,6 +136,11 @@
 </object>
 
 <li><object type="text/sitemap">
+<param name="Name" value="Read a field from the current row">
+<param name="Local" value="en.htm#leer-fila-activa">
+</object>
+
+<li><object type="text/sitemap">
 <param name="Name" value="Customize Excel">
 <param name="Local" value="en.htm#personalizar-excel">
 </object>
@@ -138,6 +163,11 @@
 <li><object type="text/sitemap">
 <param name="Name" value="Form record">
 <param name="Local" value="en.htm#registro">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Link tables and views from Consulting">
+<param name="Local" value="en.htm#enlaces-consultoria">
 </object>
 
 <li><object type="text/sitemap">
@@ -168,6 +198,11 @@
 </object>
 
 <li><object type="text/sitemap">
+<param name="Name" value="读取当前行的字段">
+<param name="Local" value="zh.htm#leer-fila-activa">
+</object>
+
+<li><object type="text/sitemap">
 <param name="Name" value="&#33258;&#23450;&#20041; Excel">
 <param name="Local" value="zh.htm#personalizar-excel">
 </object>
@@ -190,6 +225,11 @@
 <li><object type="text/sitemap">
 <param name="Name" value="Registro de la ficha">
 <param name="Local" value="zh.htm#registro">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="在咨询模块中关联表和视图">
+<param name="Local" value="zh.htm#enlaces-consultoria">
 </object>
 
 <li><object type="text/sitemap">

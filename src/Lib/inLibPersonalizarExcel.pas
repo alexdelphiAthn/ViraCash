@@ -114,7 +114,8 @@ uses
   dxSpreadSheetClasses, dxSpreadSheetCoreStyles,
   atScript, Vcl.ScripterInit, dxSpreadSheetCore, dxHashUtils,
   inLibHojaCalculoIntf, inLibHojaCalculoDevEx, inLibInformeTabularExcel,
-  inLibFormatoDocumento, inLibHojaCalculoUtil, inLibIdiomaConsultoria;
+  inLibFormatoDocumento, inLibHojaCalculoUtil, inLibIdiomaConsultoria,
+  inLibEnlacesConsultoria;
 
 {$M+}
 type
@@ -670,25 +671,8 @@ end;
 
 function TExcelScript.CampoEnlazado(ARegistro: Variant;
   const ACampo: string): Variant;
-var
-  iCampo, iUltimo: Integer;
 begin
-  Result := Null;
-  if not (VarIsNull(ARegistro) or VarIsEmpty(ARegistro)) then
-  begin
-    if not VarIsArray(ARegistro) or (VarArrayDimCount(ARegistro) <> 1) then
-      raise EArgumentException.Create(TextoConsultoria(
-        'Usa un registro devuelto por EnlazarRegistro.'));
-    iCampo := VarArrayLowBound(ARegistro, 1);
-    iUltimo := VarArrayHighBound(ARegistro, 1);
-    while (iCampo < iUltimo) and
-      not SameText(VarToStr(ARegistro[iCampo]), ACampo) do
-      Inc(iCampo, 2);
-    if iCampo >= iUltimo then
-      raise EArgumentException.CreateFmt(TextoConsultoria(
-        'El campo %s no existe en el registro enlazado.'), [ACampo]);
-    Result := ARegistro[iCampo + 1];
-  end;
+  Result := LeerCampoEnlazado(ARegistro, ACampo);
 end;
 
 function TExcelScript.BuscarOrigen(const AOrigen, ACampoClave: string;
