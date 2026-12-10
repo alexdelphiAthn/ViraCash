@@ -25,6 +25,7 @@ type
     FPersistencia: ICajaStockPersistencia;
     FParametrosCaja: IParametrosCaja;
     FMascaraCantidadSku: TMascaraCantidadSkuCaja;
+    function AvisoStockConfigurado: string;
     procedure CompletarMensaje(
       const ACodigoSku, AMensajeStock: string;
       var AResultado: TResultadoPoliticaStockVenta);
@@ -57,6 +58,16 @@ begin
   FPersistencia := APersistencia;
   FParametrosCaja := AParametrosCaja;
   FMascaraCantidadSku := AMascaraCantidadSku;
+end;
+
+function TPoliticaStockVenta.AvisoStockConfigurado: string;
+const
+  AVISO_ESTANDAR = 'Artículo sin stock. Compruebe stock en almacén';
+begin
+  Result := Trim(FParametrosCaja.GetString('vgerAvisoStockWarning', ''));
+  if SameText(Result, AVISO_ESTANDAR) or
+     SameText(Result, AVISO_ESTANDAR + '.') then
+    Result := SErrorArticuloVentaCajaSinStock;
 end;
 
 procedure TPoliticaStockVenta.CompletarMensaje(
@@ -108,8 +119,7 @@ begin
     end;
     Entrada.BloquearSinStock :=
       FParametrosCaja.GetBool('vgerChkStockOnly', False);
-    sMensajeStock := Trim(
-      FParametrosCaja.GetString('vgerAvisoStockWarning', ''));
+    sMensajeStock := AvisoStockConfigurado;
     Entrada.VerificarStock :=
       (Entrada.BloquearSinStock or (sMensajeStock <> '')) and
       not FPersistencia.SkuSinControlStock(sCodigoSku);
@@ -152,7 +162,7 @@ begin
   Result.Mensaje := '';
   sCodigoSku := Trim(ACodigoSku);
   bBloquear := FParametrosCaja.GetBool('vgerChkStockOnly', False);
-  sAviso := Trim(FParametrosCaja.GetString('vgerAvisoStockWarning', ''));
+  sAviso := AvisoStockConfigurado;
   if (sCodigoSku <> '') and (ACantidad > 0) and
      (bBloquear or (sAviso <> '')) and
      not FPersistencia.SkuSinControlStock(sCodigoSku) then

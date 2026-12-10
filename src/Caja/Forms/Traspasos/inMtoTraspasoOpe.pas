@@ -42,7 +42,7 @@ uses
   inLibTraspasoTicketIntf, inLibCajaPantallaInyeccion,
   inLibColumnasSkuIntf, inLibColumnasSkuModoSku,
   inLibDistribucionTiendasIntf, inLibInventarioNube,
-  inLibPestanasEjeVcl;
+  inLibPestanasEjeVcl, inLibContextoSesionIntf;
 
 const
   WM_REVISAR_ENTER_AS_TAB_TRASPASO = WM_APP + 109;
@@ -62,7 +62,7 @@ type
     Unidades: Double;
   end;
 
-  TfrmMtoOpeTraspaso = class(TfrmBase, ITraspasoCaja)
+  TfrmMtoOpeTraspaso = class(TfrmBase, ITraspasoCaja, IContextoOperacionCaja)
     pnlModos: TPanel;
     btnModoTraspaso: TcxButton;
     btnModoReposicion: TcxButton;
@@ -473,6 +473,8 @@ type
       const ADependencias: TDependenciasTraspasoCaja); reintroduce;
       overload;
     function FormularioTraspaso: TCustomForm;
+    function UbicacionOperacionCaja: TUbicacionSesion;
+    function PerteneceCaja(const AEmpresa, AAlmacen, ACaja: string): Boolean;
     procedure PrepararValores(AModo: TModoTraspaso; const AEmpresa, AAlmacen,
                                ACaja: string; AFecha: TDateTime);
     procedure PrepararCargaExterna(
@@ -1589,6 +1591,18 @@ end;
 function TfrmMtoOpeTraspaso.FormularioTraspaso: TCustomForm;
 begin
   Result := Self;
+end;
+
+function TfrmMtoOpeTraspaso.UbicacionOperacionCaja: TUbicacionSesion;
+begin
+  Result := TUbicacionSesion.Crear(FEmpresa, FAlmacen, FCaja);
+end;
+
+function TfrmMtoOpeTraspaso.PerteneceCaja(const AEmpresa, AAlmacen,
+  ACaja: string): Boolean;
+begin
+  Result := SameText(FEmpresa, AEmpresa) and
+    SameText(FAlmacen, AAlmacen) and SameText(FCaja, ACaja);
 end;
 
 procedure TfrmMtoOpeTraspaso.AgregarLineaExterna(

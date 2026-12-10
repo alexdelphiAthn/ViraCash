@@ -16,6 +16,7 @@ inherited frmMtoInventarios: TfrmMtoInventarios
     inherited pcPantalla: TcxPageControl
       Width = 1140
       Height = 680
+      OnChange = pcPantallaChange
       ExplicitWidth = 1140
       ExplicitHeight = 680
       ClientRectBottom = 676

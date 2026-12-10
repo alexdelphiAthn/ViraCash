@@ -33,7 +33,7 @@ uses
   cxGridDBTableView, cxGrid, cxPC, Vcl.ExtCtrls, UniDataCajaFormasPago,
   cxCheckBox, cxSpinEdit, cxBlobEdit, dxScrollbarAnnotations, dxCore,
   cxRadioGroup, Vcl.AppEvnts, JvComponentBase, JvEnterTab, dxShellDialogs,
-  cxSplitter, cxMaskEdit, cxDBEdit;
+  cxSplitter, cxMaskEdit, cxDBEdit, cxDropDownEdit;
 
 type
   TfrmMtoCajaFormasPago = class(TfrmMtoGen)
@@ -64,6 +64,8 @@ type
     lblOrdenVisual: TcxLabel;
     spnORDEN_VISUAL_FORMA_PAGO_CFP: TcxDBSpinEdit;
     chkESACTIVO_FORMA_PAGO_CFP: TcxDBCheckBox;
+    lblAtajoCobro: TcxLabel;
+    cmbAtajoCobro: TcxDBComboBox;
     pnlButtonFicha: TPanel;
     pcDetail: TcxPageControl;
     tsComportamiento: TcxTabSheet;
@@ -105,17 +107,23 @@ type
 implementation
 
 uses
-  inLibWin;
+  inLibWin, inLibCajaTipos;
 
 {$R *.dfm}
 
 procedure ForceReferenceToClass(C: TClass); begin end;
 
 procedure TfrmMtoCajaFormasPago.CrearTablaPrincipal;
+var
+  Tecla: string;
 begin
   inherited;
   dmmCajaFormasPago := tdmDataModule as TdmCajaFormasPago;
   pkFieldName := 'CODIGO_FP_CFP';
+  cmbAtajoCobro.Properties.Items.Clear;
+  cmbAtajoCobro.Properties.Items.Add('');
+  for Tecla in ATAJOS_FORMAS_PAGO do
+    cmbAtajoCobro.Properties.Items.Add(Tecla);
 end;
 
 procedure TfrmMtoCajaFormasPago.ResetForm;

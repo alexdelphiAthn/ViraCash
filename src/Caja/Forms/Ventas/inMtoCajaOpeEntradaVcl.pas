@@ -50,6 +50,7 @@ type
     RellenarAtributos: TAccionCodigoEntradaCajaOpeVcl;
     CambiarResolviendo: TAccionEstadoEntradaCajaVcl;
     CambiarProcesando: TAccionEstadoEntradaCajaVcl;
+    ConfirmarLectura: TAccionEntradaCajaVcl;
     AsegurarLinea: TAccionEntradaCajaVcl;
     ActualizarTotal: TActualizarTotalFacturaEvent;
     // F-LOTEC-015: nil con los interruptores apagados.
@@ -213,6 +214,7 @@ begin
   AOperaciones.PrepararSiguiente :=
     procedure
     begin
+      AContexto.ConfirmarLectura();
       AContexto.AsegurarLinea();
       AContexto.VistaLineas.Controller.EditingController.ShowEdit;
     end;

@@ -27,6 +27,9 @@ type
     // Antes del cobro: consulta de nuevo las ventas nuevas del ticket.
     function ComprobarTicket(
       ALineas: TDataSet): TResultadoPoliticaStockVenta;
+    // Los avisos de una lectura solo cuentan si el cajero la acepta.
+    procedure IniciarLectura;
+    procedure FinalizarLectura(AAceptada: Boolean);
     // Ticket nuevo: lo comprobado en el anterior ya no cuenta.
     procedure Reiniciar;
     // FZ-ISSUE-1102: unidades que la operación repone antes de vender
@@ -70,6 +73,9 @@ type
     FComprobado: TDictionary<string, Double>;
     FAvisado: TDictionary<string, Double>;
     FCompensadas: TDictionary<string, Double>;
+    FEnLectura: Boolean;
+    FClaveAvisoLectura: string;
+    FTotalAvisoLectura: Double;
     function Compensadas(const ACodigoSku: string): Double;
     function UnidadesOtrasLineas(ALineas: TDataSet;
       const ACodigoSku: string; AExcluir: TDataSet): Double;
@@ -86,6 +92,8 @@ type
       ALinea: TDataSet): TResultadoPoliticaStockVenta;
     function ComprobarTicket(
       ALineas: TDataSet): TResultadoPoliticaStockVenta;
+    procedure IniciarLectura;
+    procedure FinalizarLectura(AAceptada: Boolean);
     procedure Reiniciar;
     procedure CompensarUnidades(const ACodigoSku: string;
       ACantidad: Double);
@@ -120,6 +128,25 @@ begin
   FreeAndNil(FAvisado);
   FreeAndNil(FComprobado);
   inherited;
+end;
+
+procedure TVigilanteStockVentaCaja.IniciarLectura;
+begin
+  FEnLectura := True;
+  FClaveAvisoLectura := '';
+  FTotalAvisoLectura := 0;
+end;
+
+procedure TVigilanteStockVentaCaja.FinalizarLectura(AAceptada: Boolean);
+begin
+  if AAceptada and (FClaveAvisoLectura <> '') then
+  begin
+    FComprobado.AddOrSetValue(FClaveAvisoLectura, FTotalAvisoLectura);
+    FAvisado.AddOrSetValue(FClaveAvisoLectura, FTotalAvisoLectura);
+  end;
+  FEnLectura := False;
+  FClaveAvisoLectura := '';
+  FTotalAvisoLectura := 0;
 end;
 
 procedure TVigilanteStockVentaCaja.Reiniciar;
@@ -197,15 +224,25 @@ begin
   sClave := UpperCase(FObtenerAlmacen()) + #9 + UpperCase(ACodigoSku);
   if not FComprobado.TryGetValue(sClave, dComprobado) then
     dComprobado := 0;
+  if FEnLectura and (FClaveAvisoLectura = sClave) then
+    dComprobado := FTotalAvisoLectura;
   if ATotal > dComprobado + TOLERANCIA_CANTIDAD then
   begin
     Result := FPolitica().ValidarCantidad(ACodigoSku, FObtenerAlmacen(),
       ATotal);
     if Result.Permitida then
     begin
-      FComprobado.AddOrSetValue(sClave, ATotal);
-      if Result.Mensaje <> '' then
-        FAvisado.AddOrSetValue(sClave, ATotal);
+      if FEnLectura and (Result.Mensaje <> '') then
+      begin
+        FClaveAvisoLectura := sClave;
+        FTotalAvisoLectura := ATotal;
+      end
+      else
+      begin
+        FComprobado.AddOrSetValue(sClave, ATotal);
+        if Result.Mensaje <> '' then
+          FAvisado.AddOrSetValue(sClave, ATotal);
+      end;
     end;
   end;
 end;

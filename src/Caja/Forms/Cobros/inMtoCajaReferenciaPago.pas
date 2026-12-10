@@ -83,7 +83,7 @@ type
     FFormaPagoInfo: TFormaPagoInfo;
     FImporteOriginal: Double;
     FDatosResultado: TDatosReferencia;
-    FRellenarDesdeEuros: Boolean;  // True cuando viene de F3
+    FRellenarDesdeEuros: Boolean;  // True al rellenar desde el pendiente
     FPendienteEuros: Currency;     // Importe en euros a cubrir
     // Evita tratar como edición del usuario el importe que pone el código.
     FActualizandoImporte: Boolean;

@@ -199,6 +199,7 @@ type
       ADataSet: TDataSet;
       const ACodigoArticulo: string);
     procedure ValidarSkusRecuentoMovil(ALista: TStringList);
+    procedure CalcularDiferenciasLinea(ADataSet: TDataSet);
     procedure CargarSkuDesdeLista(
       const ASku: string;
       ACantidad: Currency;
@@ -1472,12 +1473,7 @@ begin
         dFisica := dTeorica;
       oLinea.FieldByName('CANTIDAD_TEORICA_INVLIN').AsCurrency := dTeorica;
       oLinea.FieldByName('CANTIDAD_FISICA_INVLIN').AsCurrency := dFisica;
-      oLinea.FieldByName('CANTIDAD_DIFERENCIA_INVLIN').AsCurrency :=
-        DiferenciaUnidadesInventario(dFisica, dTeorica);
-      oLinea.FieldByName('TOTAL_COSTE_DIFERENCIA_INVLIN').AsCurrency :=
-        DiferenciaCosteInventario(dFisica, dTeorica,
-          oLinea.FieldByName('PRECIO_MEDIO_NUEVO_INVLIN').AsCurrency,
-          oLinea.FieldByName('PRECIO_MEDIO_INVLIN').AsCurrency);
+      CalcularDiferenciasLinea(oLinea);
     end;
   end;
 end;
@@ -3586,12 +3582,21 @@ begin
     Fisica := Teorica;
   cdsLineas.FieldByName('CANTIDAD_TEORICA_INVLIN').AsCurrency := Teorica;
   cdsLineas.FieldByName('CANTIDAD_FISICA_INVLIN').AsCurrency := Fisica;
-  cdsLineas.FieldByName('CANTIDAD_DIFERENCIA_INVLIN').AsCurrency :=
+  CalcularDiferenciasLinea(cdsLineas);
+end;
+
+procedure TdmInventarios.CalcularDiferenciasLinea(ADataSet: TDataSet);
+var
+  Fisica, Teorica: Currency;
+begin
+  Fisica := ADataSet.FieldByName('CANTIDAD_FISICA_INVLIN').AsCurrency;
+  Teorica := ADataSet.FieldByName('CANTIDAD_TEORICA_INVLIN').AsCurrency;
+  ADataSet.FieldByName('CANTIDAD_DIFERENCIA_INVLIN').AsCurrency :=
     DiferenciaUnidadesInventario(Fisica, Teorica);
-  cdsLineas.FieldByName('TOTAL_COSTE_DIFERENCIA_INVLIN').AsCurrency :=
+  ADataSet.FieldByName('TOTAL_COSTE_DIFERENCIA_INVLIN').AsCurrency :=
     DiferenciaCosteInventario(Fisica, Teorica,
-      cdsLineas.FieldByName('PRECIO_MEDIO_NUEVO_INVLIN').AsCurrency,
-      cdsLineas.FieldByName('PRECIO_MEDIO_INVLIN').AsCurrency);
+      ADataSet.FieldByName('PRECIO_MEDIO_NUEVO_INVLIN').AsCurrency,
+      ADataSet.FieldByName('PRECIO_MEDIO_INVLIN').AsCurrency);
 end;
 
 procedure TdmInventarios.CargarSkuDesdeLista(
@@ -3646,6 +3651,7 @@ begin
       if (Lote <> '') and (AFechaCaducidad > 0) then
         cdsLineas.FieldByName(
           'FECHA_CADUCIDAD_INVLIN').AsDateTime := AFechaCaducidad;
+      CalcularDiferenciasLinea(cdsLineas);
       cdsLineas.Post;
     end
     else
@@ -3680,6 +3686,7 @@ begin
           'FECHA_RECUENTO_INVLIN').AsDateTime := AFechaRecuento
       else
         AsegurarFechaRecuentoLinea;
+      CalcularDiferenciasLinea(cdsLineas);
       cdsLineas.Post;
     end;
   end;

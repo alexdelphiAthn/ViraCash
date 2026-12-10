@@ -97,6 +97,7 @@ type
     txtCambio: TcxCurrencyEdit;
     cxgrdFormasPago: TcxGrid;
     dbtvFormasPago: TcxGridDBTableView;
+    dbmAtajoCobro: TcxGridDBColumn;
     dbmImporte: TcxGridDBColumn;
     btnSinTicket: TcxButton;
     btnF11: TcxButton;
@@ -112,8 +113,6 @@ type
     btnF6: TcxButton;
     btnMasDatos: TcxButton;
     btnF2: TcxButton;
-    btnBuscarT: TcxButton;
-    btnF3: TcxButton;
     btnAtras: TcxButton;
     btnValePromocional: TcxButton;
     btnESC: TcxButton;
@@ -140,7 +139,6 @@ type
     dbtvFormasPagoESDIVISA_FORMA_PAGO_CFP: TcxGridDBColumn;
     dbtvFormasPagoESCRIPTO_FORMA_PAGO_CFP: TcxGridDBColumn;
     dbtvFormasPagoESIMPORTE_DIVISA: TcxGridDBColumn;
-    actRellenar: TAction;
     actBuscarVale: TAction;
     actSinTicket: TAction;
     actConTicket: TAction;
@@ -177,9 +175,6 @@ type
       Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
     procedure dbtvFormasPagoEditChanged(Sender: TcxCustomGridTableView;
       AItem: TcxCustomGridTableItem);
-    procedure btnBuscarTClick(Sender: TObject);
-    procedure btnF3Click(Sender: TObject);
-    procedure actRellenarExecute(Sender: TObject);
     procedure btnBuscarValeClick(Sender: TObject);
     procedure btnF6Click(Sender: TObject);
     procedure dbtvFormasPagoEditing(Sender: TcxCustomGridTableView;
@@ -237,6 +232,7 @@ type
     // Parámetro vgerUsarValesCobro: sin vales se ocultan su botón y su
     // panel, y la rejilla de formas de pago ocupa el hueco.
     FUsarVales: Boolean;
+    FAtajosCobro: TArray<string>;
     FTopRejillaConVales: Integer;
     FAltoRejillaConVales: Integer;
     // Tarjetas que sustituyen en pantalla a pnlCuenta y pnlCambioVales
@@ -290,7 +286,8 @@ type
     procedure ConfigurarModoDevolucion;
     procedure ConfigurarModoCobroNormal;
     procedure RellenarPendienteEnFormaActual;
-    procedure EscribirImporteEnFormaActual(AImporte: Double);
+    procedure EscribirImporteEnFormaActual(AImporte: Double;
+      ADesdeAtajo: Boolean = False);
     procedure AnularImporteEnFormaActual;
     procedure MemTablePagosAfterPost(DataSet: TDataSet);
     procedure FMemTablePagosBeforePost(DataSet: TDataSet);
@@ -298,6 +295,7 @@ type
     procedure DibujarIconoEmail;
     function GetEnviarEmail: Boolean;
   public
+    function IsShortCut(var Message: TWMKey): Boolean; override;
     constructor Create(
       AOwner: TComponent;
       const ADependencias: TDependenciasFaseCobro); reintroduce;
@@ -1157,8 +1155,7 @@ var
   iFila, iVisibles, iPaso, iAlto, iMargen: Integer;
 begin
   Botones := [btnSinTicket, btnConTicket, btnSinPrecios, btnDeposito,
-    btnFactura, btnBuscarVale, btnValePromocional, btnMasDatos, btnBuscarT,
-    btnAtras];
+    btnFactura, btnBuscarVale, btnValePromocional, btnMasDatos, btnAtras];
   iVisibles := 0;
   for Boton in Botones do
     if Boton.Visible then
@@ -1251,9 +1248,9 @@ begin
 
   Botones := TArray<TcxButton>.Create(btnSinTicket, btnConTicket,
     btnSinPrecios, btnDeposito, btnFactura, btnBuscarVale, btnMasDatos,
-    btnBuscarT, btnAtras);
+    btnAtras);
   Teclas := TArray<TcxButton>.Create(btnF11, btnF12, btnF10, btnF7, btnF8,
-    btnF6, btnF2, btnF3, btnESC);
+    btnF6, btnF2, btnESC);
   for I := 0 to High(Botones) do
   begin
     Teclas[I].Visible := False;
@@ -1377,10 +1374,14 @@ var
   Resultado: IResultadoConsultaFaseCobro;
   oFormasPago: TDataSet;
   iCampo: Integer;
-  oCampoDestino: TField;
+  oCampoDestino, oCampoAtajo: TField;
+  Tecla: string;
 begin
+  FAtajosCobro := nil;
   Resultado := FRepositorioPersistencia.ConsultarFormasPago;
   oFormasPago := Resultado.DataSet;
+  oCampoAtajo := oFormasPago.FindField('ATAJO_COBRO_CFP');
+  dbmAtajoCobro.Visible := Assigned(oCampoAtajo);
   if FMemTablePagos.Active then
   begin
     FMemTablePagos.Close;
@@ -1403,6 +1404,12 @@ begin
     oFormasPago.First;
     while not oFormasPago.Eof do
     begin
+      if Assigned(oCampoAtajo) then
+      begin
+        Tecla := oCampoAtajo.AsString;
+        if MatchStr(Tecla, ATAJOS_FORMAS_PAGO) then
+          FAtajosCobro := FAtajosCobro + [Tecla];
+      end;
       FMemTablePagos.Append;
       for iCampo := 0 to oFormasPago.FieldCount - 1 do
       begin
@@ -1430,24 +1437,38 @@ begin
     FMemTablePagos.EnableControls;
   end;
 end;
+
+function TfrmMtoCajaFaseCobro.IsShortCut(var Message: TWMKey): Boolean;
+var
+  Tecla: string;
+begin
+  Result := inherited IsShortCut(Message);
+  if not Result and (Message.CharCode in [VK_F1..VK_F12]) and
+     (ShortCutFromMessage(Message) = Message.CharCode) then
+  begin
+    Tecla := 'F' + IntToStr(Message.CharCode - VK_F1 + 1);
+    Result := MatchStr(Tecla, FAtajosCobro);
+    if Result and (Message.KeyData and $40000000 = 0) and
+       ConfirmarEditoresCobro and
+       FMemTablePagos.Locate('ATAJO_COBRO_CFP', Tecla, []) and
+       not SameText(FMemTablePagos.FieldByName('CODIGO_FP_CFP').AsString,
+         'VALE') then
+      RellenarPendienteEnFormaActual;
+  end;
+end;
+
 procedure TfrmMtoCajaFaseCobro.RellenarPendienteEnFormaActual;
 var
   Pendiente: Currency;
 begin
-  if ConfirmarEditoresDescuento and
-     FMemTablePagos.Active and not FMemTablePagos.IsEmpty then
+  Pendiente := FDatosCobro.ImportePendiente;
+  if Pendiente > 0 then
   begin
     if FDatosCobro.EsDevolucionEconomica then
-      Pendiente := FDatosCobro.ImporteDevolucionPendiente
-    else
-      Pendiente := FDatosCobro.ImportePendiente;
-    if Pendiente > 0.01 then
-    begin
-      if FDatosCobro.EsDevolucionEconomica then
-        EscribirImporteEnFormaActual(-Pendiente)
-      else
-        EscribirImporteEnFormaActual(Pendiente);
-    end;
+      Pendiente := -Pendiente;
+    Pendiente := Pendiente +
+      FMemTablePagos.FieldByName('IMPORTE_ENTREGADO').AsCurrency;
+    EscribirImporteEnFormaActual(Pendiente, True);
   end;
 end;
 
@@ -1567,7 +1588,8 @@ begin
     AAllow := False;
 end;
 
-procedure TfrmMtoCajaFaseCobro.EscribirImporteEnFormaActual(AImporte: Double);
+procedure TfrmMtoCajaFaseCobro.EscribirImporteEnFormaActual(
+  AImporte: Double; ADesdeAtajo: Boolean);
 var
   fp: TFormaPagoInfo;
   dr: TDatosReferencia;
@@ -1589,12 +1611,17 @@ begin
   dr.Pendiente := FDatosCobro.ImportePendiente;
   if EsDivisa or EsCripto or fp.RequiereReferencia then
   begin
-    FMemTablePagos.Edit;
-    FMemTablePagos.FieldByName('IMPORTE_ENTREGADO').AsFloat := AImporte;
-    FMemTablePagos.Post;
-    if TfrmCajaReferenciaPago.Ejecutar(fp, Abs(AImporte), dr) then
+    if not ADesdeAtajo then
     begin
       FMemTablePagos.Edit;
+      FMemTablePagos.FieldByName('IMPORTE_ENTREGADO').AsFloat := AImporte;
+      FMemTablePagos.Post;
+    end;
+    if TfrmCajaReferenciaPago.Ejecutar(fp, Abs(AImporte), dr,
+      ADesdeAtajo) then
+    begin
+      FMemTablePagos.Edit;
+      FMemTablePagos.FieldByName('IMPORTE_ENTREGADO').AsFloat := AImporte;
       FMemTablePagos.FieldByName('REFERENCIA').AsString       := dr.Referencia;
       FMemTablePagos.FieldByName('RED_BLOCKCHAIN').AsString   :=
                                                             dr.RedBlockchain;
@@ -1610,7 +1637,7 @@ begin
       end;
       FMemTablePagos.Post;
     end
-    else
+    else if not ADesdeAtajo then
     begin
       FMemTablePagos.Edit;
       FMemTablePagos.FieldByName('REFERENCIA').AsString       := '';
@@ -1779,8 +1806,6 @@ begin
        and not EsTotal0;
   end;
   btnF6.Enabled := btnBuscarVale.Enabled;
-  btnBuscarT.Enabled := (txtPendienteCobro.Value > 0.01) and not EsTotal0;
-  btnF3.Enabled      := btnBuscarT.Enabled;
   btnF12.Enabled := btnConTicket.Enabled;
   btnF11.Enabled := btnSinTicket.Enabled;
   btnF10.Enabled := btnSinPrecios.Enabled;
@@ -1962,12 +1987,6 @@ begin
   btnAtrasClick(Sender);
 end;
 
-procedure TfrmMtoCajaFaseCobro.btnF3Click(Sender: TObject);
-begin
-  inherited;
-  RellenarPendienteEnFormaActual;
-end;
-
 procedure TfrmMtoCajaFaseCobro.btnF6Click(Sender: TObject);
 begin
   inherited;
@@ -2079,12 +2098,6 @@ begin
   ModalResult := mrCancel;
 end;
 
-procedure TfrmMtoCajaFaseCobro.btnBuscarTClick(Sender: TObject);
-begin
-  inherited;
-  RellenarPendienteEnFormaActual;
-end;
-
 procedure TfrmMtoCajaFaseCobro.btnBuscarValeClick(Sender: TObject);
 var
   ValeSeleccionado: TValeSeleccionado;
@@ -2161,12 +2174,6 @@ begin
     if dbtvFormasPago.Controller.SelectedRecordCount > 0 then
       dbtvFormasPago.Controller.FocusedColumn := dbmImporte;
   end;
-end;
-
-procedure TfrmMtoCajaFaseCobro.actRellenarExecute(Sender: TObject);
-begin
-  inherited;
-  RellenarPendienteEnFormaActual;
 end;
 
 procedure TfrmMtoCajaFaseCobro.actBuscarValeExecute(Sender: TObject);

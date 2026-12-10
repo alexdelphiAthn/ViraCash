@@ -242,6 +242,8 @@ type
     // Aborta (raise) si un traspaso directo pide mas unidades de las que hay
     // en el almacen origen. Las solicitudes usan el mismo detalle como aviso.
     procedure ValidarStockOrigen(const AAlmacenOrigen: string);
+    procedure BloquearStockTraspaso(
+      const AContexto: TContextoGrabacionTraspaso);
     function AvisoStockOrigenEnFecha(const AAlmacenOrigen: string;
       AFecha: TDateTime): string;
     function ObtenerStockEnFecha(const ASku, ALote, AAlmacen: string;
@@ -510,6 +512,7 @@ implementation
 {$R *.dfm}
 
 uses
+  CRAccess,
   UniDataReposicionAutomatica,
   inLibMsgTrazabilidad,
   UniDataMovimientosLote,
@@ -2417,14 +2420,52 @@ begin
   end;
 end;
 
+procedure TdmTraspaso.BloquearStockTraspaso(
+  const AContexto: TContextoGrabacionTraspaso);
+var
+  lstClaves: TStringList;
+  sClave, sSku: string;
+  iSeparador: Integer;
+begin
+  lstClaves := TStringList.Create;
+  try
+    lstClaves.Sorted := True;
+    lstClaves.Duplicates := dupIgnore;
+    cdsLineas.First;
+    while not cdsLineas.Eof do
+    begin
+      sSku := Trim(cdsLineas.FieldByName('CODIGO_UNIDAD').AsString);
+      if (sSku <> '') and (cdsLineas.FieldByName('CANTIDAD').AsFloat > 0) then
+      begin
+        lstClaves.Add(AContexto.AlmacenOrigen + #9 + sSku);
+        lstClaves.Add(AContexto.AlmacenDestino + #9 + sSku);
+      end;
+      cdsLineas.Next;
+    end;
+    // El motor de movimientos usa el mismo bloqueo de almacén y SKU.
+    // Ordenar origen y destino juntos evita cruzarlos entre traspasos.
+    qryAux.SQL.Text := 'CALL PRC_FZA_STOCK_BLOQUEAR_CLAVE(:ALM, :SKU, :USR)';
+    qryAux.ParamByName('USR').AsString := AContexto.Usuario;
+    for sClave in lstClaves do
+    begin
+      iSeparador := Pos(#9, sClave);
+      qryAux.ParamByName('ALM').AsString := Copy(sClave, 1, iSeparador - 1);
+      qryAux.ParamByName('SKU').AsString :=
+        Copy(sClave, iSeparador + 1, MaxInt);
+      qryAux.ExecSQL;
+    end;
+  finally
+    lstClaves.Free;
+  end;
+end;
+
 function TdmTraspaso.EjecutarGrabacionTraspaso(
   var AContexto: TContextoGrabacionTraspaso;
   const ANumSolicitud, ASerieSolicitud: string;
   out ANumOperacion: string): Boolean;
 var
   oConsulta: TUniQuery;
-  cTotal: Currency;
-  sAviso: string;
+  Contexto: TContextoGrabacionTraspaso;
 begin
   oConsulta := TUniQuery.Create(nil);
   try
@@ -2435,27 +2476,45 @@ begin
     AContexto.NumeroDocumento := SiguienteNumeroDocumento(
       AContexto.SerieDocumento, AContexto.TipoDocumento,
       AContexto.Empresa, AContexto.Usuario);
-    FConexion.StartTransaction;
-    try
-      if Trim(ANumSolicitud) <> '' then
-        ExigirSolicitudPendiente(ANumSolicitud, ASerieSolicitud,
-          AContexto.AlmacenOrigen, AContexto.AlmacenDestino);
-      // Tambien al atender: no consumir entradas de fechas futuras.
-      sAviso := AvisoStockOrigenEnFecha(AContexto.AlmacenOrigen,
-        FechaCajaConHora(AContexto.FechaOperacion));
-      if sAviso <> '' then
-        raise EValidacionTraspaso.Create(sAviso);
-      cTotal := GrabarLineasTraspaso(oConsulta, AContexto);
-      RegistrarOperacionTraspaso(oConsulta, AContexto, cTotal,
-        ANumSolicitud, ASerieSolicitud);
-      FConexion.Commit;
-      FUltimoDocumentoGrabado := AContexto;
+    Contexto := AContexto;
+    // Un conflicto de instantánea o interbloqueo obliga a releer stock
+    // en una transacción nueva antes de decidir si se puede traspasar.
+    Result := EjecutarConReintentoBloqueoBBDD(
+      procedure
+      var
+        cTotal: Currency;
+        sAviso: string;
+      begin
+        // Los saldos deben incluir lo confirmado por el puesto anterior.
+        FConexion.StartTransaction(ilReadCommitted);
+        try
+          if Trim(ANumSolicitud) <> '' then
+            ExigirSolicitudPendiente(ANumSolicitud, ASerieSolicitud,
+              Contexto.AlmacenOrigen, Contexto.AlmacenDestino);
+          BloquearStockTraspaso(Contexto);
+          // Otro puesto puede haber grabado con una hora de caja posterior.
+          if Trim(ANumSolicitud) = '' then
+            ValidarStockOrigen(Contexto.AlmacenOrigen);
+          // Tambien al atender: no consumir entradas de fechas futuras.
+          sAviso := AvisoStockOrigenEnFecha(Contexto.AlmacenOrigen,
+            FechaCajaConHora(Contexto.FechaOperacion));
+          if sAviso <> '' then
+            raise EValidacionTraspaso.Create(sAviso);
+          cTotal := GrabarLineasTraspaso(oConsulta, Contexto);
+          RegistrarOperacionTraspaso(oConsulta, Contexto, cTotal,
+            ANumSolicitud, ASerieSolicitud);
+          FConexion.Commit;
+        except
+          if FConexion.InTransaction then
+            FConexion.Rollback;
+          raise;
+        end;
+      end, nil);
+    if Result then
+    begin
+      FUltimoDocumentoGrabado := Contexto;
       FDestinoFinalTransito := '';
       SolicitarProcesadoPrestaShop;
-      Result := True;
-    except
-      FConexion.Rollback;
-      raise;
     end;
   finally
     FreeAndNil(oConsulta);

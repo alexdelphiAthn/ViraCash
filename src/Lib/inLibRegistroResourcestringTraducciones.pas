@@ -12733,6 +12733,21 @@ begin
       SErrorDescripcionFormaPagoCajaObligatoria);
   ARegistrar(
     'inLibMsgCaja.' +
+    'SErrorAtajoFormaPagoCajaNoValido',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SErrorAtajoFormaPagoCajaNoValido);
+  ARegistrar(
+    'inLibMsgCaja.' +
+    'SErrorAtajoFormaPagoCajaDuplicado',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SErrorAtajoFormaPagoCajaDuplicado);
+  ARegistrar(
+    'inLibMsgCaja.' +
+    'SErrorAtajoValeCajaNoPermitido',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SErrorAtajoValeCajaNoPermitido);
+  ARegistrar(
+    'inLibMsgCaja.' +
     'SErrorParametrosAplicacionCajaNoConfigurados',
     'src/Lib/inLibMsgCaja.pas',
     @inLibMsgCaja.
@@ -13232,6 +13247,12 @@ begin
     'src/Lib/inLibMsgCaja.pas',
     @inLibMsgCaja.
       SErrorSkuVentaCajaNoActivo);
+  ARegistrar(
+    'inLibMsgCaja.' +
+    'SPreguntaAceptarLecturaSinStockCaja',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.
+      SPreguntaAceptarLecturaSinStockCaja);
   ARegistrar(
     'inLibMsgCaja.' +
     'SErrorArticuloVentaCajaSinStock',

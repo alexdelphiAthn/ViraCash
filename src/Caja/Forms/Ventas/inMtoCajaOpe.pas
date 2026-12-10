@@ -83,9 +83,9 @@ const
   // ha terminado la edición que lo provocó (el Post se hace dentro del
   // recálculo de la celda, con DisableControls y el editor abierto).
   WM_RECARGAR_LINEAS_CAJA = WM_APP + 109;
-  // FZ-ISSUE-618: el código de barras tecleado en una celda numérica se
-  // procesa como lectura cuando el editor ya ha validado la celda.
-  WM_LECTURA_CELDA_NUMERICA_CAJA = WM_APP + 110;
+  // Lector con sufijo Intro: la lectura se procesa fuera de los eventos
+  // del editor en las celdas de artículo o de importes.
+  WM_LECTURA_DIFERIDA_CAJA = WM_APP + 110;
   // Aviso de precio tomado de la tarifa por defecto: se muestra cuando la
   // línea ya está grabada, nunca dentro de la edición de la rejilla.
   WM_AVISO_TARIFA_DEFECTO_CAJA = WM_APP + 111;
@@ -168,6 +168,8 @@ type
     FSuspenderStock: Boolean;
     FCargandoOriginales: Boolean;
     FMostrarAvisoStock: TProc<string>;
+    FStockLecturaEnCurso: Boolean;
+    FAvisoStockLectura: string;
     FRepositorioArticulos: IRepositorioArticulosCaja;
     FRepositorioFacturas: IRepositorioLecturasFactura;
     FRegistroLog: IRegistroLog;
@@ -260,6 +262,8 @@ type
       AUnidadPendiente: Boolean = False): Boolean;
     procedure ComprobarStockLinea(ALinea: TDataSet);
     procedure ComprobarStockTicket;
+    procedure IniciarStockLectura;
+    procedure FinalizarStockLectura(AAceptada: Boolean);
     procedure CargarLineasOriginales(const ACarga: TProc);
     // FZ-ISSUE-1098: líneas de un ticket ya vendido entrando en la rejilla.
     property CargandoLineasOriginales: Boolean read FCargandoOriginales;
@@ -633,11 +637,15 @@ type
     procedure WMRecargarLineasCaja(var Msg: TMessage);
                                        message WM_RECARGAR_LINEAS_CAJA;
     procedure ProcesarLecturaScanner(const ACodigo: string);
+    function DiferirLecturaArticulo(const ACodigo: string): Boolean;
+    procedure IniciarConfirmacionStockLectura;
+    procedure ConfirmarStockLectura;
+    procedure FinalizarConfirmacionStockLectura(AAceptada: Boolean);
     // FZ-ISSUE-618: código de barras tecleado en una celda numérica.
     function RedirigirLecturaCeldaNumerica(Sender: TObject;
       var ADisplayValue: Variant; var AError: Boolean): Boolean;
-    procedure WMLecturaCeldaNumericaCaja(var Msg: TMessage);
-                                   message WM_LECTURA_CELDA_NUMERICA_CAJA;
+    procedure WMLecturaDiferidaCaja(var Msg: TMessage);
+                                   message WM_LECTURA_DIFERIDA_CAJA;
     procedure tvDescuentoPropertiesValidate(Sender: TObject;
       var DisplayValue: Variant; var ErrorText: TCaption; var Error: Boolean);
     procedure tvImportePropertiesValidate(Sender: TObject;
@@ -657,6 +665,8 @@ type
     // rafaga por velocidad). La mecanica vive en TLectorScanner; aqui solo
     // queda el negocio (ProcesarLecturaScanner y los flags de abajo).
     FEntrada: TEntradaOperacionCaja;
+    FPuntoGuardadoLectura: Int64;
+    FContadorLineasLectura: Integer;
     // F-LOTEC-015: lote y serie de las lecturas (nil con todo apagado).
     FLotesCaja: TTrazabilidadEntradaCaja;
     FLotesCajaRef: ITrazabilidadEntradaCaja;
@@ -1063,6 +1073,7 @@ begin
   oContexto.PermitirSku :=
     function(const ACodigoSku: string): Boolean
     begin
+      AFormulario.IniciarConfirmacionStockLectura;
       Result := AFormulario.FEditorLineas.ValidarSkuParaVenta(
         ACodigoSku, True);
     end;
@@ -1092,8 +1103,14 @@ begin
   oContexto.CambiarProcesando :=
     procedure(AEstado: Boolean)
     begin
-      AFormulario.FEntrada.ProcesandoLectura := AEstado;
+      try
+        if not AEstado then
+          AFormulario.FinalizarConfirmacionStockLectura(False);
+      finally
+        AFormulario.FEntrada.ProcesandoLectura := AEstado;
+      end;
     end;
+  oContexto.ConfirmarLectura := AFormulario.ConfirmarStockLectura;
   oContexto.AsegurarLinea :=
     procedure
     begin
@@ -1810,6 +1827,23 @@ begin
     Sender, DisplayValue, ErrorText, Error);
 end;
 
+function TfrmMtoOpeCaja.DiferirLecturaArticulo(const ACodigo: string): Boolean;
+begin
+  Result := (ACodigo <> '') and not Assigned(FSubsanacion) and
+    not FEntrada.ProcesandoLectura and Assigned(FEntrada.Aplicacion) and
+    (DatosCaja.cdsLineas.State = dsInsert) and
+    (Trim(DatosCaja.cdsLineas.FieldByName(
+      'CODIGO_ART_FACLIN').AsString) = '') and
+    FDependenciasPantalla.ValidadorArticulos.ResolverCodigoBarras(
+      ACodigo).Encontrado;
+  if Result then
+  begin
+    tmrBusq.Enabled := False;
+    FLecturaCeldaPendiente := ACodigo;
+    PostMessage(Handle, WM_LECTURA_DIFERIDA_CAJA, 0, 0);
+  end;
+end;
+
 procedure TfrmMtoOpeCaja.tvDescuentoMenosPropertiesEditValueChanged(
   Sender: TObject);
 begin
@@ -1906,8 +1940,14 @@ procedure TfrmMtoOpeCaja.cxGrid1DBTableView1EditKeyDown(
   AEdit: TcxCustomEdit; var Key: Word; Shift: TShiftState);
 begin
   if not Assigned(FSubsanacion) then
-    FEditorLineas.ProcesarTeclaEdicion(
-    Sender, AItem, AEdit, Key, Shift);
+  begin
+    if (Key = VK_RETURN) and (Shift = []) and (AItem = tvArticulo) and
+       (AEdit is TcxCustomTextEdit) and
+       DiferirLecturaArticulo(Trim(TcxCustomTextEdit(AEdit).Text)) then
+      Key := 0
+    else
+      FEditorLineas.ProcesarTeclaEdicion(Sender, AItem, AEdit, Key, Shift);
+  end;
 end;
 
 procedure TfrmMtoOpeCaja.cxGrid1DBTableView1FocusedRecordChanged(
@@ -2260,6 +2300,20 @@ begin
   VigilanteStock.Reiniciar;
 end;
 
+procedure TEditorLineasCajaVcl.IniciarStockLectura;
+begin
+  VigilanteStock.IniciarLectura;
+  FAvisoStockLectura := '';
+  FStockLecturaEnCurso := True;
+end;
+
+procedure TEditorLineasCajaVcl.FinalizarStockLectura(AAceptada: Boolean);
+begin
+  VigilanteStock.FinalizarLectura(AAceptada);
+  FStockLecturaEnCurso := False;
+  FAvisoStockLectura := '';
+end;
+
 // DisableControls también se usa al recalcular una venta interactiva:
 // no indica que la línea esté exenta de validar stock (FZ-ISSUE-765).
 procedure TEditorLineasCajaVcl.ComprobarStockLinea(ALinea: TDataSet);
@@ -2279,7 +2333,9 @@ begin
     // EValidacionBBDD: el gestor global lo presenta como aviso, sin pila.
     if not Resultado.Permitida then
       raise EStockInsuficienteCaja.Create(Resultado.Mensaje);
-    if Resultado.Mensaje <> '' then
+    if FStockLecturaEnCurso and (Resultado.Mensaje <> '') then
+      FAvisoStockLectura := Resultado.Mensaje
+    else if Resultado.Mensaje <> '' then
     begin
       sAviso := Resultado.Mensaje;
       MostrarAviso := FMostrarAvisoStock;
@@ -2378,7 +2434,13 @@ begin
       Resultado := VigilanteStock.ComprobarUnidadMas(oLineas, ASku);
   end;
   if Resultado.Mensaje <> '' then
-    FMostrarAvisoStock(Resultado.Mensaje);
+  begin
+    if FStockLecturaEnCurso and Resultado.Permitida and
+       (Resultado.Motivo = msvSinStock) then
+      FAvisoStockLectura := Resultado.Mensaje
+    else
+      FMostrarAvisoStock(Resultado.Mensaje);
+  end;
   Result := Resultado.Permitida;
 end;
 
@@ -2631,13 +2693,95 @@ begin
   end;
 end;
 
+procedure TfrmMtoOpeCaja.IniciarConfirmacionStockLectura;
+var
+  Lineas, Clon: TClientDataSet;
+begin
+  Lineas := DatosCaja.cdsLineas;
+  if (Lineas.State = dsInsert) and
+     (Trim(Lineas.FieldByName('CODIGO_ART_FACLIN').AsString) = '') then
+  begin
+    // Leer SavePoint en el clon conserva la fila vacía preparada.
+    Clon := TClientDataSet.Create(nil);
+    try
+      Clon.CloneCursor(Lineas, True);
+      FPuntoGuardadoLectura := Clon.SavePoint;
+    finally
+      Clon.Free;
+    end;
+  end
+  else
+  begin
+    // La edición anterior no forma parte del artículo escaneado.
+    if Lineas.State in dsEditModes then
+      Lineas.Post;
+    FPuntoGuardadoLectura := Lineas.SavePoint;
+  end;
+  FContadorLineasLectura := DatosCaja.cdsCabecera.FieldByName(
+    'CONTADOR_LINEAS_FAC').AsInteger;
+  FEditorLineas.IniciarStockLectura;
+end;
+
+procedure TfrmMtoOpeCaja.ConfirmarStockLectura;
+var
+  Aceptada: Boolean;
+  Lineas: TClientDataSet;
+begin
+  if FEditorLineas.FStockLecturaEnCurso then
+  begin
+    Aceptada := True;
+    if FEditorLineas.FAvisoStockLectura <> '' then
+    begin
+      Lineas := DatosCaja.cdsLineas;
+      // SavePoint pasa a modo consulta y publicaría una inserción en curso.
+      if Lineas.State in dsEditModes then
+        Lineas.Cancel;
+      Aceptada := Lineas.SavePoint <> FPuntoGuardadoLectura;
+      if Aceptada then
+      begin
+        cxgrdLineasOpe.Repaint;
+        Aceptada := MessageDlg_fza(Self, FEditorLineas.FAvisoStockLectura +
+          sLineBreak + sLineBreak + SPreguntaAceptarLecturaSinStockCaja,
+          mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes;
+      end;
+    end;
+    FinalizarConfirmacionStockLectura(Aceptada);
+  end;
+end;
+
+procedure TfrmMtoOpeCaja.FinalizarConfirmacionStockLectura(AAceptada: Boolean);
+var
+  Lineas: TClientDataSet;
+begin
+  if FEditorLineas.FStockLecturaEnCurso then
+  begin
+    FEditorLineas.FinalizarStockLectura(AAceptada);
+    if not AAceptada then
+    begin
+      Lineas := DatosCaja.cdsLineas;
+      if Lineas.State in dsEditModes then
+        Lineas.Cancel;
+      if Lineas.SavePoint <> FPuntoGuardadoLectura then
+      begin
+        Lineas.SavePoint := FPuntoGuardadoLectura;
+        if DatosCaja.cdsCabecera.State = dsBrowse then
+          DatosCaja.cdsCabecera.Edit;
+        DatosCaja.cdsCabecera.FieldByName('CONTADOR_LINEAS_FAC').AsInteger :=
+          FContadorLineasLectura;
+        RefrescarTotalOperacion;
+      end;
+    end;
+  end;
+end;
+
 procedure TfrmMtoOpeCaja.ProcesarLecturaScanner(const ACodigo: string);
 var
   vEntrada: Variant;
   sError: TCaption;
   bError: Boolean;
 begin
-  if not Assigned(FSubsanacion) and Assigned(FEntrada.Aplicacion) then
+  if not Assigned(FSubsanacion) and not FEntrada.ProcesandoLectura and
+     Assigned(FEntrada.Aplicacion) then
     if EsCodigoCarnet(ACodigo) then
     begin
       vEntrada := ACodigo;
@@ -2692,11 +2836,11 @@ begin
       ADisplayValue := '';
     AError := False;
     FLecturaCeldaPendiente := sCodigo;
-    PostMessage(Handle, WM_LECTURA_CELDA_NUMERICA_CAJA, 0, 0);
+    PostMessage(Handle, WM_LECTURA_DIFERIDA_CAJA, 0, 0);
   end;
 end;
 
-procedure TfrmMtoOpeCaja.WMLecturaCeldaNumericaCaja(var Msg: TMessage);
+procedure TfrmMtoOpeCaja.WMLecturaDiferidaCaja(var Msg: TMessage);
 var
   sCodigo: string;
 begin
@@ -3462,14 +3606,27 @@ begin
           Clon.Edit;
           Clon.FieldByName('CANTIDAD_FACLIN').AsFloat := OldQty + 1;
           dsLineas.DataSet.DisableControls;
-          Clon.Post;
-          dsLineas.DataSet.EnableControls;
+          try
+            Clon.Post;
+          finally
+            dsLineas.DataSet.EnableControls;
+          end;
           GridRecalc(
             ConexionPrincipal, FRepositorioFacturas, nil,
                      tvLineasOpe,
                      DatosCaja.cdsLineas,
                      DatosCaja.cdsCabecera,
                      ActualizarLabelTotal);
+          if FStockLecturaEnCurso and (FAvisoStockLectura <> '') then
+          begin
+            if DatosCaja.cdsLineas.State = dsInsert then
+              DatosCaja.cdsLineas.Cancel;
+            DatosCaja.cdsLineas.Locate(
+              'SERIE_FAC_FACLIN;NUMERO_FAC_FACLIN;LINEA_FACLIN',
+              VarArrayOf([Clon.FieldByName('SERIE_FAC_FACLIN').AsString,
+                Clon.FieldByName('NUMERO_FAC_FACLIN').AsString,
+                Clon.FieldByName('LINEA_FACLIN').AsString]), []);
+          end;
           Result := True;
           Break;
         end;

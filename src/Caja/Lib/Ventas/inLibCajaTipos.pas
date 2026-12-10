@@ -21,6 +21,8 @@ const
   // vendible: entran en el almacén de taras del almacén de la caja.
   MOTIVO_DEVOLUCION_DEFECTUOSO = 'Artículo defectuoso';
 
+  ATAJOS_FORMAS_PAGO: array[0..4] of string = ('F1', 'F3', 'F4', 'F5', 'F9');
+
 type
   TTipoRectificativaCaja = (
     trcNinguna,

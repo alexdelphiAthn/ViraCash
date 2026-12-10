@@ -7,6 +7,7 @@
       'ORDER BY ORDEN_VISUAL_FORMA_PAGO_CFP, CODIGO_FP_CFP')
     Active = True
     AfterInsert = unqryTablaGAfterInsert
+    BeforePost = unqryTablaGBeforePost
     Left = 16
   end
   inherited unqryPerfiles: TUniQuery

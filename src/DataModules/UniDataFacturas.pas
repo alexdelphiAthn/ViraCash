@@ -190,6 +190,7 @@ private
     // Cuerpo real del BeforePost de la cabecera. Lo invoca el wrapper
     // unqryFacBeforePost dentro de la guarda de re-entrancia.
     procedure ValidarCabeceraBeforePost(DataSet: TDataSet);
+    procedure GestionarEfectosDelBorrador(ADataSet: TDataSet);
     procedure RequerirServiciosFactura;
     procedure NotificarResultadoOperacion(
       const AResultado: TResultadoOperacionFactura);
@@ -1279,6 +1280,9 @@ end;
 
 function TdmFacturas.GenerarEfectosVenta(const ACodEmpban: string = '';
                                          const AIbanEmp: string = ''): Integer;
+var
+  Conexion: TUniConnection;
+  TransaccionPropia: Boolean;
 begin
   Result := -1;
   if (unqryTablaG <> nil) and unqryTablaG.Active and
@@ -1288,15 +1292,26 @@ begin
        (unqryLinFac.Active and
         (unqryLinFac.UpdatesPending or (unqryLinFac.State in dsEditModes))) then
       GuardarFacturaPendiente;
-    RequerirServiciosFactura;
-    Result := FServicioEfectos.Generar(
-      unqryTablaG.FieldByName('SERIE_FAC').AsString,
-      unqryTablaG.FieldByName('NUMERO_FAC').AsString,
-      IdentidadSesion.Usuario,
-      ACodEmpban,
-      AIbanEmp);
-    if Assigned(unqryEfectosVenta) then
-      RefrescarEfectosVenta;
+    Conexion := ConexionEscritura;
+    TransaccionPropia := not Conexion.InTransaction;
+    if TransaccionPropia then
+      Conexion.StartTransaction;
+    try
+      ComprobarCabeceraDocumento(Conexion);
+      Result := CrearPersistenciaFacturasUniDAC(Conexion).
+        Efectos.GenerarDesdeFactura(
+        unqryTablaG.FieldByName('SERIE_FAC').AsString,
+        unqryTablaG.FieldByName('NUMERO_FAC').AsString,
+        IdentidadSesion.Usuario, ACodEmpban, AIbanEmp);
+      if TransaccionPropia then
+        Conexion.Commit;
+      if Result > 0 then
+        unqryTablaG.RefreshRecord;
+    except
+      if TransaccionPropia and Conexion.InTransaction then
+        Conexion.Rollback;
+      raise;
+    end;
   end;
 end;
 
@@ -1405,6 +1420,7 @@ begin
   RefrescarDetalleAbierto(unqryConsolidacion);
   RefrescarDetalleAbierto(unqryErrores);
   RefrescarDetalleAbierto(unqryMovimientosFac);
+  RefrescarDetalleAbierto(unqryEfectosVenta);
 end;
 
 procedure TdmFacturas.AsegurarPagosCajaFacAbierta;
@@ -2223,6 +2239,9 @@ begin
 end;
 
 procedure TdmFacturas.unqryTablaGAfterInsert(DataSet: TDataSet);
+var
+  RevisionEfectos: TField;
+
   function FieldByName(const Nombre: string): TField;
   begin
     Result := unqryTablaG.FieldByName(Nombre);
@@ -2234,6 +2253,10 @@ procedure TdmFacturas.unqryTablaGAfterInsert(DataSet: TDataSet);
 begin
   inherited;
     AplicarValoresPorDefecto(ConexionEscritura, unqryTablaG, 'fza_facturas');
+    // UniDAC valida este campo antes del INSERT, donde la base aplica el 0.
+    RevisionEfectos := FindField('REVISION_EFECTOS_FAC');
+    if Assigned(RevisionEfectos) then
+      RevisionEfectos.AsLargeInt := 0;
 //    FieldByName('NUMERO_FAC').AsString := '0';
 //    FieldByName('CODIGO_CLI_FAC').AsString := '0';
 //    FieldByName('CODIGO_EMP_FAC').AsString := '0';
@@ -2414,6 +2437,7 @@ begin
     try
       ValidarCabeceraSubsanacion(DataSet);
       ValidarCabeceraBeforePost(DataSet);
+      GestionarEfectosDelBorrador(DataSet);
       AnotarCambioVendedor(DataSet);
     except
       on E: EValidacionFactura do
@@ -2437,6 +2461,70 @@ begin
     end;
   finally
     FValidandoPost := False;
+  end;
+end;
+
+procedure TdmFacturas.GestionarEfectosDelBorrador(ADataSet: TDataSet);
+resourcestring
+  SAvisoEfectosBorradorProtegidos =
+    'No se puede cambiar el cobro del borrador mientras tenga efectos ' +
+    'que no se pueden reemplazar. Revisa la pestaña Efectos.';
+  SPreguntaRetirarEfectosBorrador =
+    'Este cambio deja obsoletos los efectos de cobro pendientes. ' +
+    'Si guardas, se retirarán. Puedes volver a generarlos desde la ' +
+    'pestaña Efectos. ¿Quieres guardar el cambio?';
+const
+  FILTRO_EFECTOS = ' WHERE SERIE_FAC_EFV = :SERIE ' +
+    'AND NUMERO_FAC_EFV = :NUMERO';
+var
+  Consulta: TUniQuery;
+  Serie, Numero: string;
+  Cantidad, Protegidos: Integer;
+begin
+  if (ADataSet.State = dsEdit) and
+     SameText(VarToStr(ADataSet.FieldByName('FASE_FAC').OldValue),
+       'BORRADOR') and
+     (CampoDatosModificado(ADataSet.FieldByName('FORMA_PAGO_FAC')) or
+      CampoDatosModificado(ADataSet.FieldByName('TOTAL_LIQUIDO_FAC')) or
+      CampoDatosModificado(ADataSet.FieldByName('FECHA_FAC')) or
+      CampoDatosModificado(ADataSet.FieldByName('CODIGO_CLI_FAC'))) then
+  begin
+    // El guardado ya tiene bloqueada la cabecera. La generación de
+    // efectos toma ese mismo bloqueo antes de modificar los vencimientos.
+    Serie := VarToStr(ADataSet.FieldByName('SERIE_FAC').OldValue);
+    Numero := VarToStr(ADataSet.FieldByName('NUMERO_FAC').OldValue);
+    Consulta := TUniQuery.Create(nil);
+    try
+      Consulta.Connection := ConexionEscritura;
+      Consulta.SQL.Text := 'SELECT COUNT(*) AS CANTIDAD, ' +
+        'COALESCE(SUM(CASE WHEN COALESCE(ESTADO_EFV, '''') <> ''PENDIENTE''' +
+        ' OR COALESCE(IMPORTE_COBRADO_EFV, 0) <> 0 ' +
+        ' OR COALESCE(ESCONCILIADO_EFV, ''N'') = ''S'' ' +
+        ' OR COALESCE(SERIE_REMV_EFV, '''') <> '''' ' +
+        ' OR COALESCE(NUMERO_REMV_EFV, '''') <> '''' ' +
+        ' OR COALESCE(SERIE_FAC_CONCILIACION_EFV, '''') <> '''' ' +
+        ' THEN 1 ELSE 0 END), 0) AS PROTEGIDOS FROM fza_efectos_venta' +
+        FILTRO_EFECTOS + ' FOR UPDATE';
+      Consulta.ParamByName('SERIE').AsString := Serie;
+      Consulta.ParamByName('NUMERO').AsString := Numero;
+      Consulta.Open;
+      Cantidad := Consulta.FieldByName('CANTIDAD').AsInteger;
+      Protegidos := Consulta.FieldByName('PROTEGIDOS').AsInteger;
+      Consulta.Close;
+      if Protegidos > 0 then
+        raise EValidacionBBDD.Create(SAvisoEfectosBorradorProtegidos);
+      if Cantidad > 0 then
+      begin
+        if not SolicitarConfirmacion(SPreguntaRetirarEfectosBorrador) then
+          Abort;
+        Consulta.SQL.Text := 'DELETE FROM fza_efectos_venta' + FILTRO_EFECTOS;
+        Consulta.ParamByName('SERIE').AsString := Serie;
+        Consulta.ParamByName('NUMERO').AsString := Numero;
+        Consulta.ExecSQL;
+      end;
+    finally
+      Consulta.Free;
+    end;
   end;
 end;
 

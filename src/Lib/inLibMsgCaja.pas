@@ -131,6 +131,12 @@ resourcestring
     'El Código de la Forma de Pago es obligatorio';
   SErrorDescripcionFormaPagoCajaObligatoria =
     'La Descripción de la Forma de Pago es obligatoria';
+  SErrorAtajoFormaPagoCajaNoValido =
+    'Seleccione una tecla disponible o deje el atajo vacío.';
+  SErrorAtajoFormaPagoCajaDuplicado =
+    'La tecla %s ya está asignada a la forma de pago «%s».';
+  SErrorAtajoValeCajaNoPermitido =
+    'Los vales se introducen mediante Buscar vale (F6). Deje vacío el atajo.';
   SErrorParametrosAplicacionCajaNoConfigurados =
     'No se han configurado los parámetros de aplicación.';
   SErrorParametrosModuloCajaNoConfigurados =
@@ -362,6 +368,8 @@ resourcestring
     'El SKU "%s" no existe en fza_articulos_skus. No se puede vender.';
   SErrorSkuVentaCajaNoActivo =
     'El SKU "%s" no está activo. No se puede vender.';
+  SPreguntaAceptarLecturaSinStockCaja =
+    '¿Desea añadir este artículo a la venta?';
   SErrorArticuloVentaCajaSinStock =
     'Artículo sin stock. Compruebe stock en almacén.';
   SErrorVendedorCajaNoAsignado =

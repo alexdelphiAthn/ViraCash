@@ -218,6 +218,7 @@ type
     procedure btnExportarInvClick(Sender: TObject);
     procedure btnEnviarRecuentoClick(Sender: TObject);
     procedure btnRecogerRecuentoClick(Sender: TObject);
+    procedure pcPantallaChange(Sender: TObject);
 
     // Cargas masivas
     procedure btnCargarPorFamiliaClick(Sender: TObject);
@@ -378,7 +379,7 @@ implementation
 
 uses
   inLibPersonalizarExcel,
-  System.DateUtils, UniDataReposicionAutomatica,
+  System.DateUtils, Datasnap.DBClient, UniDataReposicionAutomatica,
   inLibMensajesVcl,
   inLibErroresBBDD,
   inLibWin,
@@ -958,6 +959,29 @@ begin
         ShowMessage_fza(Format(SErrorGrabarLineasInventarioCambioPestana,
           [E.Message]));
       end;
+    end;
+  end;
+end;
+
+procedure TfrmMtoInventarios.pcPantallaChange(Sender: TObject);
+var
+  Cabecera: TUniQuery;
+  Lineas: TClientDataSet;
+begin
+  inherited pcPantallaChange(Sender);
+  if (pcPantalla.ActivePage = tsFicha) and Assigned(dmmInventarios) then
+  begin
+    Cabecera := dmmInventarios.unqryTablaG;
+    Lineas := dmmInventarios.cdsLineas;
+    if (Cabecera.State = dsBrowse) and not Cabecera.IsEmpty and
+       (not Lineas.Active or
+        ((Lineas.State = dsBrowse) and (Lineas.ChangeCount = 0))) then
+    begin
+      Cabecera.RefreshRecord;
+      CargarLineasYRefrescar;
+      if pcDetail.ActivePage = tsMovsRegul then
+        dmmInventarios.CargarMovimientosRegularizacion;
+      ActualizarEstadoUI;
     end;
   end;
 end;

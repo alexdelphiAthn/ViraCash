@@ -106,7 +106,6 @@ var
   Configuracion: TConfiguracionCobrosFactura;
   Cobros: TDataSet;
   SeleccionBanco: TSeleccionBancoResult;
-  Solicitud: TSolicitudGeneracionCobrosFactura;
   sCliente: string;
   sEmpresa: string;
   sMensaje: string;
@@ -115,7 +114,9 @@ var
 begin
   if HayCabecera(AContexto) then
   begin
-    if AContexto.Cabecera.State in [dsEdit, dsInsert] then
+    if AContexto.EsVentaMayor then
+      AContexto.DataModule.GuardarFacturaPendiente
+    else if AContexto.Cabecera.State in [dsEdit, dsInsert] then
       AContexto.Cabecera.Post;
     if AContexto.EsVentaMayor then
     begin
@@ -160,15 +161,8 @@ begin
       end
       else if AContexto.EsVentaMayor then
       begin
-        Solicitud := Default(TSolicitudGeneracionCobrosFactura);
-        Solicitud.Serie := AContexto.Cabecera.FieldByName(
-          'SERIE_FAC').AsString;
-        Solicitud.Numero := AContexto.Cabecera.FieldByName(
-          'NUMERO_FAC').AsString;
-        Solicitud.Usuario := AContexto.Usuario;
-        Solicitud.CodigoBanco := SeleccionBanco.CodigoEmpban;
-        Solicitud.Iban := SeleccionBanco.Iban;
-        iResultado := AContexto.Aplicacion.Generar(Solicitud);
+        iResultado := AContexto.DataModule.GenerarEfectosVenta(
+          SeleccionBanco.CodigoEmpban, SeleccionBanco.Iban);
         if Assigned(AContexto.RefrescarEfectos) then
           AContexto.RefrescarEfectos();
         MostrarResultadoGeneracion(iResultado);

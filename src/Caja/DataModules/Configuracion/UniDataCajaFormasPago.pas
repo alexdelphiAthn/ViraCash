@@ -26,7 +26,7 @@ type
     procedure unqryTablaGAfterInsert(DataSet: TDataSet);
     procedure unqryTablaGBeforePost(DataSet: TDataSet);
   private
-    { Private declarations }
+    procedure ValidarAtajoCobro(DataSet: TDataSet);
   public
     { Public declarations }
   end;
@@ -36,7 +36,7 @@ implementation
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
 uses
-  inLibMsgCaja;
+  System.StrUtils, cxEdit, inLibMsgCaja, inLibCajaTipos;
 
 {$R *.dfm}
 
@@ -67,6 +67,44 @@ begin
   if Trim(unqryTablaG.FindField(
     'DESCRIPCION_FORMA_PAGO_CFP').AsString) = '' then
     raise ERangeError.Create(SErrorDescripcionFormaPagoCajaObligatoria);
+  ValidarAtajoCobro(DataSet);
+end;
+
+procedure TdmCajaFormasPago.ValidarAtajoCobro(DataSet: TDataSet);
+var
+  CampoAtajo: TField;
+  Atajo, Codigo: string;
+  Consulta: TUniQuery;
+begin
+  CampoAtajo := DataSet.FieldByName('ATAJO_COBRO_CFP');
+  Atajo := UpperCase(Trim(CampoAtajo.AsString));
+  if Atajo = '' then
+    CampoAtajo.Clear
+  else
+  begin
+    if not MatchStr(Atajo, ATAJOS_FORMAS_PAGO) then
+      raise EcxEditValidationError.Create(SErrorAtajoFormaPagoCajaNoValido);
+    Codigo := DataSet.FieldByName('CODIGO_FP_CFP').AsString;
+    if SameText(Codigo, 'VALE') then
+      raise EcxEditValidationError.Create(SErrorAtajoValeCajaNoPermitido);
+    Consulta := TUniQuery.Create(nil);
+    try
+      Consulta.Connection := unqryTablaG.Connection;
+      Consulta.SQL.Text :=
+        'SELECT DESCRIPCION_FORMA_PAGO_CFP FROM fza_caja_formas_pago ' +
+        'WHERE ATAJO_COBRO_CFP = :Atajo AND CODIGO_FP_CFP <> :Codigo';
+      Consulta.ParamByName('Atajo').AsString := Atajo;
+      Consulta.ParamByName('Codigo').AsString := Codigo;
+      Consulta.Open;
+      if not Consulta.IsEmpty then
+        raise EcxEditValidationError.CreateFmt(
+          SErrorAtajoFormaPagoCajaDuplicado,
+          [Atajo, Consulta.Fields[0].AsString]);
+      CampoAtajo.AsString := Atajo;
+    finally
+      Consulta.Free;
+    end;
+  end;
 end;
 
 initialization

@@ -357,6 +357,14 @@
               Styles.Header = styCobroLine
               Width = 334
             end
+            object dbmAtajoCobro: TcxGridDBColumn
+              Caption = 'Atajo'
+              DataBinding.FieldName = 'ATAJO_COBRO_CFP'
+              HeaderAlignmentHorz = taCenter
+              Options.Editing = False
+              Options.Focusing = False
+              Width = 75
+            end
             object dbmImporte: TcxGridDBColumn
               Caption = 'Importe Entregado'
               DataBinding.FieldName = 'IMPORTE_ENTREGADO'
@@ -819,53 +827,6 @@
           Font.Style = [fsBold, fsUnderline]
           Font.Quality = fqClearTypeNatural
           ParentFont = False
-        end
-        object btnBuscarT: TcxButton
-          Left = 89
-          Top = 348
-          Width = 155
-          Height = 51
-          Caption = 'Rellenar'
-          Colors.Default = clBtnFace
-          Colors.Normal = clBtnFace
-          Colors.Hot = clSilver
-          Enabled = False
-          LookAndFeel.Kind = lfUltraFlat
-          LookAndFeel.NativeStyle = False
-          OptionsImage.Margin = 10
-          TabOrder = 14
-          Font.Charset = DEFAULT_CHARSET
-          Font.Color = clWindowText
-          Font.Height = -23
-          Font.Name = 'Source Sans 3'
-          Font.Pitch = fpFixed
-          Font.Style = [fsBold]
-          Font.Quality = fqClearTypeNatural
-          ParentFont = False
-          OnClick = btnBuscarTClick
-        end
-        object btnF3: TcxButton
-          Left = 18
-          Top = 348
-          Width = 74
-          Height = 51
-          Caption = 'F3'
-          Colors.Default = clBtnFace
-          Colors.Normal = clBtnFace
-          Colors.Hot = clBtnFace
-          Enabled = False
-          LookAndFeel.Kind = lfUltraFlat
-          LookAndFeel.NativeStyle = False
-          TabOrder = 15
-          Font.Charset = DEFAULT_CHARSET
-          Font.Color = clNavy
-          Font.Height = -23
-          Font.Name = 'Source Sans 3'
-          Font.Pitch = fpFixed
-          Font.Style = [fsBold, fsUnderline]
-          Font.Quality = fqClearTypeNatural
-          ParentFont = False
-          OnClick = btnF3Click
         end
         object btnAtras: TcxButton
           Left = 89
@@ -1839,11 +1800,6 @@
       Caption = 'Salir'
       ShortCut = 27
       OnExecute = actSalirExecute
-    end
-    object actRellenar: TAction
-      Caption = 'Rellenar'
-      ShortCut = 114
-      OnExecute = actRellenarExecute
     end
     object actBuscarVale: TAction
       Caption = 'BuscarVale'

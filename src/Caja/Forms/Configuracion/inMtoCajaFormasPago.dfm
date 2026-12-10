@@ -201,6 +201,23 @@
               TabOrder = 6
               Width = 110
             end
+            object lblAtajoCobro: TcxLabel
+              Left = 260
+              Top = 80
+              Caption = 'Atajo de cobro'
+              FocusControl = cmbAtajoCobro
+              TabOrder = 7
+              Transparent = True
+            end
+            object cmbAtajoCobro: TcxDBComboBox
+              Left = 420
+              Top = 77
+              DataBinding.DataField = 'ATAJO_COBRO_CFP'
+              DataBinding.DataSource = dsTablaG
+              Properties.DropDownListStyle = lsFixedList
+              TabOrder = 8
+              Width = 90
+            end
           end
         end
         object splSplitterFicha: TcxSplitter
