@@ -45,6 +45,7 @@ type
     btnCerrar: TcxButton;
     btnPersonalizar: TcxButton;
     btnEjecutarMacro: TcxButton;
+    btnFormatos: TcxButton;
     DialogoGuardar: TdxSaveFileDialog;
     dxSpreadSheetFormulaBar1: TdxSpreadSheetFormulaBar;
     ActionList1: TActionList;
@@ -56,6 +57,15 @@ type
     procedure FormShow(Sender: TObject);
     procedure PersonalizarClick(Sender: TObject);
     procedure EjecutarMacroClick(Sender: TObject);
+    procedure FormatosClick(Sender: TObject);
+  private type
+    TProteccionHojaExcel = record
+      Hoja: TdxSpreadSheetTableView;
+      Protegida: Boolean;
+      FormatearCeldas: Boolean;
+      RedimensionarColumnas: Boolean;
+      RedimensionarFilas: Boolean;
+    end;
   private
     FInformeExcel: string;
     FOrigenNombreFormato: string;
@@ -68,6 +78,15 @@ type
     FOriginalExcel: TMemoryStream;
     FPersonalizacionExcel: TPersonalizacionExcel;
     FScriptBaseExcel: string;
+    FProteccionAplicada: Boolean;
+    FProteccionOriginal: Boolean;
+    FEstructuraEditableOriginal: Boolean;
+    FProteccionHojas: TArray<TProteccionHojaExcel>;
+    function MantenimientoOrigen: IAutorizacionExcelMto;
+    function PuedeGenerarExcel: Boolean;
+    function PuedeEditarExcel: Boolean;
+    procedure AplicarPermisosExcel;
+    procedure RestaurarProteccionExcel;
     function BuscadorEnlacesExcel: TBuscadorEnlaceExcel;
     function AplicarPersonalizacion(const AConfig: TPersonalizacionExcel):
       Boolean;
@@ -206,6 +225,8 @@ var
   oTipoFichero: TFileTypeItem;
 begin
   inherited;
+  if not PuedeGenerarExcel then
+    Abort;
   sFormato := VALOR_FORMATO_DEFECTO;
   if Assigned(ParametrosApp) then
     sFormato := ParametrosApp.GetString(CLAVE_FORMATO_EXCEL,
@@ -231,8 +252,15 @@ begin
     if SameText(ExtractFileExt(oDialogo.FileName), '.xlsx') or
        SameText(ExtractFileExt(oDialogo.FileName), '.xls') then
       oDialogo.FileName := ChangeFileExt(oDialogo.FileName, '.' + sExt);
-    if oDialogo.Execute(Self.Handle) then
-      dxSpreadSheet1.SaveToFile(oDialogo.FileName);
+    if oDialogo.Execute(Self.Handle) and PuedeGenerarExcel then
+    begin
+      RestaurarProteccionExcel;
+      try
+        dxSpreadSheet1.SaveToFile(oDialogo.FileName);
+      finally
+        AplicarPermisosExcel;
+      end;
+    end;
   finally
     FreeAndNil(oDialogo);
   end;
@@ -279,7 +307,7 @@ begin
     FreeAndNil(FOriginalExcel);
     FOriginalExcel := TMemoryStream.Create;
     dxSpreadSheet1.SaveToStream(FOriginalExcel);
-    btnPersonalizar.Visible := True;
+    btnPersonalizar.Visible := PuedeEditarExcel;
   end;
 end;
 
@@ -295,10 +323,10 @@ end;
 function TfrmMtoPreviewExcel.PuedeModificarFormato(
   const AAmbito: string): Boolean;
 begin
-  Result := (AAmbito = '') or
+  Result := PuedeEditarExcel and ((AAmbito = '') or
     (AAmbito = FContextoFormatos.Usuario) or
     ((AAmbito <> oAll) and (AAmbito = FContextoFormatos.Grupo)) or
-    ((AAmbito = oAll) and (IdentidadSesion.GrupoRaiz = 'S'));
+    ((AAmbito = oAll) and (IdentidadSesion.GrupoRaiz = 'S')));
 end;
 
 function TfrmMtoPreviewExcel.SugerirNombreFormato: string;
@@ -378,20 +406,132 @@ begin
     iSeleccion := 0;
   ASelector.lstFormatos.ItemIndex := iSeleccion;
   ASelector.btnSelectFormato.Enabled := iSeleccion >= 0;
-  ASelector.btnDeleteFormato.Enabled := iSeleccion >= 0;
+    ASelector.btnDeleteFormato.Enabled := (iSeleccion >= 0) and
+      PuedeModificarFormato(FFormatosExcel[iSeleccion].Propietario);
+end;
+
+function TfrmMtoPreviewExcel.MantenimientoOrigen: IAutorizacionExcelMto;
+
+  function Buscar(AComponente: TComponent): IAutorizacionExcelMto;
+  begin
+    Result := nil;
+    while Assigned(AComponente) and
+      not Supports(AComponente, IAutorizacionExcelMto, Result) do
+      AComponente := AComponente.Owner;
+  end;
+
+begin
+  Result := Buscar(Owner);
+  if not Assigned(Result) then
+    Result := Buscar(PopupParent);
+end;
+
+function TfrmMtoPreviewExcel.PuedeGenerarExcel: Boolean;
+var
+  oMantenimiento: IAutorizacionExcelMto;
+begin
+  oMantenimiento := MantenimientoOrigen;
+  Result := not Assigned(oMantenimiento) or oMantenimiento.PuedeExportar;
+end;
+
+function TfrmMtoPreviewExcel.PuedeEditarExcel: Boolean;
+var
+  oMantenimiento: IAutorizacionExcelMto;
+begin
+  oMantenimiento := MantenimientoOrigen;
+  Result := not Assigned(oMantenimiento) or oMantenimiento.PuedeEditarExcel;
+end;
+
+procedure TfrmMtoPreviewExcel.RestaurarProteccionExcel;
+var
+  oEstado: TProteccionHojaExcel;
+begin
+  if FProteccionAplicada then
+  begin
+    FProteccionAplicada := False;
+    dxSpreadSheet1.OptionsProtection.AllowChangeStructure :=
+      FEstructuraEditableOriginal;
+    dxSpreadSheet1.OptionsProtection.Protected := FProteccionOriginal;
+    for oEstado in FProteccionHojas do
+    begin
+      oEstado.Hoja.OptionsProtection.AllowFormatCells :=
+        oEstado.FormatearCeldas;
+      oEstado.Hoja.OptionsProtection.AllowResizeColumns :=
+        oEstado.RedimensionarColumnas;
+      oEstado.Hoja.OptionsProtection.AllowResizeRows :=
+        oEstado.RedimensionarFilas;
+      oEstado.Hoja.OptionsProtection.Protected := oEstado.Protegida;
+    end;
+    FProteccionHojas := nil;
+  end;
+end;
+
+procedure TfrmMtoPreviewExcel.AplicarPermisosExcel;
+var
+  bEditar: Boolean;
+  iHoja: Integer;
+  oEstado: TProteccionHojaExcel;
+begin
+  bEditar := PuedeEditarExcel;
+  if not bEditar and not FProteccionAplicada then
+  begin
+    FProteccionOriginal := dxSpreadSheet1.OptionsProtection.Protected;
+    FEstructuraEditableOriginal :=
+      dxSpreadSheet1.OptionsProtection.AllowChangeStructure;
+    dxSpreadSheet1.OptionsBehavior.Protected := True;
+    FProteccionAplicada := True;
+    for iHoja := 0 to dxSpreadSheet1.SheetCount - 1 do
+      if dxSpreadSheet1.Sheets[iHoja] is TdxSpreadSheetTableView then
+      begin
+        oEstado.Hoja := TdxSpreadSheetTableView(dxSpreadSheet1.Sheets[iHoja]);
+        oEstado.Protegida := oEstado.Hoja.OptionsProtection.Protected;
+        oEstado.FormatearCeldas :=
+          oEstado.Hoja.OptionsProtection.AllowFormatCells;
+        oEstado.RedimensionarColumnas :=
+          oEstado.Hoja.OptionsProtection.AllowResizeColumns;
+        oEstado.RedimensionarFilas :=
+          oEstado.Hoja.OptionsProtection.AllowResizeRows;
+        FProteccionHojas := FProteccionHojas + [oEstado];
+        oEstado.Hoja.OptionsProtection.AllowFormatCells := False;
+        oEstado.Hoja.OptionsProtection.AllowResizeColumns := False;
+        oEstado.Hoja.OptionsProtection.AllowResizeRows := False;
+        oEstado.Hoja.OptionsProtection.Protected := True;
+      end;
+  end
+  else if bEditar then
+    RestaurarProteccionExcel;
+  dxSpreadSheet1.OptionsBehavior.Editing := bEditar;
+  dxSpreadSheet1.OptionsBehavior.Formatting := bEditar;
+  btnPersonalizar.Visible := bEditar and Assigned(FOriginalExcel);
+  btnEjecutarMacro.Visible := bEditar and
+    (Trim(FPersonalizacionExcel.Macro) <> '');
 end;
 
 function TfrmMtoPreviewExcel.ShowModal: Integer;
 var
   oInforme: IConfiguradorExcelInforme;
+  oMantenimiento: IAutorizacionExcelMto;
 begin
+  Result := mrCancel;
+  if not PuedeGenerarExcel then
+    Exit;
+  oMantenimiento := MantenimientoOrigen;
   if (FInformeExcel = '') and Supports(Owner, IConfiguradorExcelInforme,
     oInforme) then
     oInforme.ConfigurarExcelPersonalizable(Self);
-  if not Assigned(FRepositorioFormatos) or SeleccionarFormato then
-    Result := inherited ShowModal
-  else
-    Result := mrCancel;
+  if Assigned(oMantenimiento) then
+  begin
+    if (FInformeExcel = '') and Assigned(Owner) then
+      HabilitarPersonalizacion(oMantenimiento.ClaveExportacionExcel + '/' +
+        Owner.ClassName, nil, Caption);
+    if Assigned(FRepositorioFormatos) then
+      CargarFormatos;
+    btnFormatos.Visible := Length(FFormatosExcel) > 0;
+    AplicarPermisosExcel;
+    Result := inherited ShowModal;
+  end
+  else if not Assigned(FRepositorioFormatos) or SeleccionarFormato then
+    Result := inherited ShowModal;
 end;
 
 procedure MostrarExcelDeRejilla(AOwner: TfrmBase; ARejilla: TcxGrid;
@@ -482,11 +622,15 @@ begin
   begin
     oSelector := TfrmMtoModalGenImpEle.Create(Self, Self);
     try
-      oSelector.PopupParent := PopupParent;
+      if Showing then
+        oSelector.PopupParent := Self
+      else
+        oSelector.PopupParent := PopupParent;
       oSelector.Caption := TextoConsultoria('Formatos de Excel');
       oSelector.btnUsarOriginal.Caption := TextoConsultoria('Usar &Original');
       oSelector.btnSelectFormato.Caption := TextoConsultoria('Usar &Formato Elegido');
       oSelector.btnDeleteFormato.Caption := TextoConsultoria('&Borrar Formato Elegido');
+      oSelector.btnDeleteFormato.Visible := PuedeEditarExcel;
       oSelector.btnSalir.Caption := TextoConsultoria('&Volver');
       oSelector.chkPredeterminado.Visible := False;
       ActualizarSelector(oSelector);
@@ -531,6 +675,7 @@ begin
       oConfig := LeerPersonalizacionExcel(FContextoFormatos.Usuario,
         FInformeExcel);
 
+    RestaurarProteccionExcel;
     if oConfig.Activa then
       GenerarExcelPersonalizado(dxSpreadSheet1, FOriginalExcel,
         FFuentesExcel, oConfig, nil, mepAplicar, nil, nil, FotosArticulos,
@@ -542,7 +687,6 @@ begin
     end;
     FFormatoActual := AFormato;
     FPersonalizacionExcel := oConfig;
-    btnEjecutarMacro.Visible := Trim(oConfig.Macro) <> '';
     Result := True;
   except
     on E: Exception do
@@ -550,6 +694,7 @@ begin
         'No se pudo aplicar la personalización de Excel.') + sLineBreak +
         E.Message);
   end;
+  AplicarPermisosExcel;
 end;
 
 procedure TfrmMtoPreviewExcel.EliminarFormatoImpresion(const ANombre: string;
@@ -587,9 +732,10 @@ end;
 
 procedure TfrmMtoPreviewExcel.PersonalizarClick(Sender: TObject);
 begin
-  EditarPersonalizacionExcel(Self, FOriginalExcel,
-    FFuentesExcel, FPersonalizacionExcel, AplicarPersonalizacion,
-    FScriptBaseExcel, BuscadorEnlacesExcel());
+  if Assigned(FOriginalExcel) and PuedeEditarExcel then
+    EditarPersonalizacionExcel(Self, FOriginalExcel,
+      FFuentesExcel, FPersonalizacionExcel, AplicarPersonalizacion,
+      FScriptBaseExcel, BuscadorEnlacesExcel());
 end;
 
 function TfrmMtoPreviewExcel.AplicarPersonalizacion(
@@ -602,6 +748,8 @@ var
   iAmbito: Integer;
 begin
   Result := False;
+  if not PuedeEditarExcel then
+    Exit;
   oSolicitud := Default(TSolicitudGuardarFormato);
   oSolicitud.Contexto := FContextoFormatos;
   oDialogo := TfrmModalGenImpSave.Create(Self);
@@ -648,7 +796,7 @@ begin
     oDialogo.Free;
   end;
 
-  if oSolicitud.UsuarioGrupo <> '' then
+  if (oSolicitud.UsuarioGrupo <> '') and PuedeEditarExcel then
   begin
     if (oSolicitud.Descripcion = '') or
       SameText(oSolicitud.Descripcion, 'Original') or
@@ -670,6 +818,8 @@ begin
           FFuentesExcel, AConfig,
           procedure
           begin
+            if not PuedeEditarExcel then
+              Abort;
             FRepositorioFormatos.Guardar(oSolicitud, oDatos);
           end, mepAplicar, nil, nil, FotosArticulos, BuscadorEnlacesExcel());
       finally
@@ -678,7 +828,8 @@ begin
       FFormatoActual.Descripcion := oSolicitud.Descripcion;
       FFormatoActual.Propietario := oSolicitud.UsuarioGrupo;
       FPersonalizacionExcel := AConfig;
-      btnEjecutarMacro.Visible := Trim(AConfig.Macro) <> '';
+      btnFormatos.Visible := Assigned(MantenimientoOrigen());
+      AplicarPermisosExcel;
       Result := True;
     end;
   end;
@@ -686,8 +837,18 @@ end;
 
 procedure TfrmMtoPreviewExcel.EjecutarMacroClick(Sender: TObject);
 begin
-  EjecutarMacroExcel(dxSpreadSheet1, FPersonalizacionExcel.Macro,
-    FFuentesExcel, FotosArticulos, BuscadorEnlacesExcel());
+  if PuedeEditarExcel then
+    EjecutarMacroExcel(dxSpreadSheet1, FPersonalizacionExcel.Macro,
+      FFuentesExcel, FotosArticulos, BuscadorEnlacesExcel());
+end;
+
+procedure TfrmMtoPreviewExcel.FormatosClick(Sender: TObject);
+begin
+  if Assigned(FRepositorioFormatos) and PuedeGenerarExcel then
+  begin
+    SeleccionarFormato;
+    btnFormatos.Visible := Length(FFormatosExcel) > 0;
+  end;
 end;
 
 procedure TfrmMtoPreviewExcel.FormShow(Sender: TObject);
@@ -700,6 +861,7 @@ begin
     btnGuardar.Caption := TextoConsultoria('Guardar Excel');
   btnPersonalizar.Caption := TextoConsultoria('Personalizar Excel');
   btnEjecutarMacro.Caption := TextoConsultoria('Ejecutar macro');
+  btnFormatos.Caption := TextoConsultoria('Formatos de Excel');
   AjustarAlAreaDeTrabajo;
 end;
 

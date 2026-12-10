@@ -603,8 +603,8 @@ end;
 procedure TfrmMtoClientes.btnExportarClick(Sender: TObject);
 begin
   if PuedeAccionMto(apmExcel) then
-    ExportarExcel(
-      ParametrosApp,
+    ExportarRejillaExcel(
+      
       cxgrdClientesFacturas,
       'Historico_Borradores_Cliente_' +
       dsTablaG.Dataset.FieldByName('CODIGO_CLI_CLI').AsString);
@@ -833,8 +833,8 @@ procedure TfrmMtoClientes.cxButton4Click(Sender: TObject);
 begin
   inherited;
   if PuedeAccionMto(apmExcel) then
-    ExportarExcel(
-      ParametrosApp,
+    ExportarRejillaExcel(
+      
       cxgrdPrestamosCliente,
       'Historico_Prestamos_Cliente_' +
       dsTablaG.Dataset.FieldByName('CODIGO_CLI_CLI').AsString);

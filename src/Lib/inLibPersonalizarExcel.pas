@@ -1930,8 +1930,47 @@ begin
   end;
 end;
 
-function ScriptBaseExcel: string;
 const
+  CodigoImpuestosOrigen =
+    'procedure EscribirImpuestos;' + sLineBreak +
+    'var' + sLineBreak +
+    '  Fila, Primera: Integer;' + sLineBreak +
+    'begin' + sLineBreak +
+    '  Primera := Excel.PrimeraFilaSeccionOrigen(''Impuestos'');' +
+      sLineBreak +
+    '  if Primera > 0 then' + sLineBreak +
+    '    for Fila := Primera to Excel.UltimaFilaSeccionOrigen(''Impuestos'') do' +
+      sLineBreak +
+    '      EscribirFila(Fila);' + sLineBreak +
+    'end;' + sLineBreak;
+  CodigoTotalesOrigen =
+    'procedure EscribirTotales;' + sLineBreak +
+    'var' + sLineBreak +
+    '  Fila, Primera: Integer;' + sLineBreak +
+    'begin' + sLineBreak +
+    '  Primera := Excel.PrimeraFilaSeccionOrigen(''Subtotal'');' +
+      sLineBreak +
+    '  if Primera > 0 then' + sLineBreak +
+    '    for Fila := Primera to Excel.UltimaFilaSeccionOrigen(''Subtotal'') do' +
+      sLineBreak +
+    '      EscribirFila(Fila);' + sLineBreak +
+    '  Primera := Excel.PrimeraFilaSeccionOrigen(''Totales'');' +
+      sLineBreak +
+    '  if Primera > 0 then' + sLineBreak +
+    '    for Fila := Primera to Excel.UltimaFilaSeccionOrigen(''Totales'') do' +
+      sLineBreak +
+    '      EscribirFila(Fila);' + sLineBreak +
+    'end;' + sLineBreak;
+
+function ScriptBaseExcel: string;
+begin
+  Result := ScriptBaseExcel(Default(TProcedimientosScriptExcel));
+end;
+
+function ScriptBaseExcel(const AProcedimientos: TProcedimientosScriptExcel):
+  string;
+const
+  InicioPrincipal = 'begin' + sLineBreak + '  for Hoja';
   FormatoTitulos = '''
     procedure FormatearTitulo(Fila, Columna, ColumnaModelo: Integer);
     var
@@ -1957,7 +1996,36 @@ const
       end;
     end;
     ''';
+var
+  sSecciones, sLlamadas: string;
+
+  procedure Sustituir(const AInicio, AFin, AProcedimiento: string);
+  var
+    iInicio, iFin: Integer;
+  begin
+    if AProcedimiento <> '' then
+    begin
+      iInicio := Pos(AInicio, Result);
+      iFin := Pos(AFin, Result, iInicio + Length(AInicio));
+      Delete(Result, iInicio, iFin - iInicio);
+      Insert(AProcedimiento + sLineBreak + sLineBreak, Result, iInicio);
+    end;
+  end;
+
 begin
+  sSecciones := '';
+  sLlamadas := '';
+  if AProcedimientos.Impuestos <> '' then
+  begin
+    sSecciones := AProcedimientos.Impuestos + sLineBreak + sLineBreak;
+    sLlamadas := '      EscribirImpuestos;' + sLineBreak;
+  end;
+  if AProcedimientos.Totales <> '' then
+  begin
+    sSecciones := sSecciones + AProcedimientos.Totales + sLineBreak +
+      sLineBreak;
+    sLlamadas := sLlamadas + '      EscribirTotales;' + sLineBreak;
+  end;
   Result :=
     'var' + sLineBreak +
     '  Hoja: Integer;' + sLineBreak +
@@ -2048,38 +2116,7 @@ begin
     '      EscribirArticulo(Fila, Fila - Primera + 1);' + sLineBreak +
     'end;' + sLineBreak +
     sLineBreak +
-    'procedure EscribirImpuestos;' + sLineBreak +
-    'var' + sLineBreak +
-    '  Fila, Primera: Integer;' + sLineBreak +
-    'begin' + sLineBreak +
-    '  Primera := Excel.PrimeraFilaSeccionOrigen(''Impuestos'');' +
-      sLineBreak +
-    '  if Primera > 0 then' + sLineBreak +
-    '    for Fila := Primera to Excel.UltimaFilaSeccionOrigen(''Impuestos'') do' +
-      sLineBreak +
-    '      EscribirFila(Fila);' + sLineBreak +
-    'end;' + sLineBreak +
-    sLineBreak +
-    'procedure EscribirTotales;' + sLineBreak +
-    'var' + sLineBreak +
-    '  Fila, Primera: Integer;' + sLineBreak +
-    'begin' + sLineBreak +
-    '  Primera := Excel.PrimeraFilaSeccionOrigen(''Subtotal'');' +
-      sLineBreak +
-    '  if Primera > 0 then' + sLineBreak +
-    '    for Fila := Primera to Excel.UltimaFilaSeccionOrigen(''Subtotal'') do' +
-      sLineBreak +
-    '      EscribirFila(Fila);' + sLineBreak +
-    '  Primera := Excel.PrimeraFilaSeccionOrigen(''Totales'');' +
-      sLineBreak +
-    '  if Primera > 0 then' + sLineBreak +
-    '    for Fila := Primera to Excel.UltimaFilaSeccionOrigen(''Totales'') do' +
-      sLineBreak +
-    '      EscribirFila(Fila);' + sLineBreak +
-    'end;' + sLineBreak +
-    sLineBreak +
-    'begin' + sLineBreak +
-    '  for Hoja := 1 to Excel.NumeroHojas do' + sLineBreak +
+    InicioPrincipal + ' := 1 to Excel.NumeroHojas do' + sLineBreak +
     '    if Excel.UsarHojaPorIndice(Hoja) then' + sLineBreak +
     '    begin' + sLineBreak +
     '      // Guarda los datos de origen y deja listo el diseño de la hoja.' +
@@ -2087,41 +2124,17 @@ begin
     '      Excel.PrepararReconstruccion;' + sLineBreak +
     '      EscribirCabecera;' + sLineBreak +
     '      EscribirLineas;' + sLineBreak +
-    '      EscribirImpuestos;' + sLineBreak +
-    '      EscribirTotales;' + sLineBreak +
+    sLlamadas +
     '    end;' + sLineBreak +
     '  Excel.UsarHojaPorIndice(1);' + sLineBreak +
     'end.' + sLineBreak;
-end;
-
-function ScriptBaseExcel(const AProcedimientos: TProcedimientosScriptExcel):
-  string;
-
-  procedure Sustituir(const AInicio, AFin, AProcedimiento: string);
-  var
-    iInicio, iFin: Integer;
-  begin
-    if AProcedimiento <> '' then
-    begin
-      iInicio := Pos(AInicio, Result);
-      iFin := Pos(AFin, Result, iInicio + Length(AInicio));
-      Delete(Result, iInicio, iFin - iInicio);
-      Insert(AProcedimiento + sLineBreak + sLineBreak, Result, iInicio);
-    end;
-  end;
-
-begin
-  Result := ScriptBaseExcel;
   Sustituir('procedure EscribirCabecera;', 'procedure EscribirArticulo(',
     AProcedimientos.Cabecera);
   Sustituir('procedure EscribirArticulo(', 'procedure EscribirLineas;',
     AProcedimientos.Articulo);
-  Sustituir('procedure EscribirLineas;', 'procedure EscribirImpuestos;',
+  Sustituir('procedure EscribirLineas;', InicioPrincipal,
     AProcedimientos.Lineas);
-  Sustituir('procedure EscribirImpuestos;', 'procedure EscribirTotales;',
-    AProcedimientos.Impuestos);
-  Sustituir('procedure EscribirTotales;',
-    'begin' + sLineBreak + '  for Hoja', AProcedimientos.Totales);
+  Insert(sSecciones, Result, Pos(InicioPrincipal, Result));
 end;
 
 function CodigoCamposDocumentoExcel(const AFuente, ARegistro: string;
@@ -2380,6 +2393,11 @@ begin
         if ALibro.Sheets[iHoja] is TdxSpreadSheetTableView then
         begin
           oHoja := TdxSpreadSheetTableView(ALibro.Sheets[iHoja]);
+          if RangoSeccionDocumentoExcel(oHoja, sdeImpuestos).Top >= 0 then
+            oProcedimientos.Impuestos := CodigoImpuestosOrigen;
+          if (RangoSeccionDocumentoExcel(oHoja, sdeSubtotal).Top >= 0) or
+            (RangoSeccionDocumentoExcel(oHoja, sdeTotales).Top >= 0) then
+            oProcedimientos.Totales := CodigoTotalesOrigen;
           rTitulo := RangoSeccionDocumentoExcel(oHoja, sdeTitulosListado);
           if rTitulo.Top >= 0 then
           begin
@@ -2444,8 +2462,10 @@ begin
           '  // Excel.EscribirValor(Fila, Excel.UltimaColumnaOrigen + 1,' +
           sLineBreak + '  //   ''Mi dato'');' + sLineBreak + 'end;';
         oProcedimientos.Lineas := DetalleListado;
-        Result := ScriptBaseExcel(oProcedimientos);
       end;
+      if (oDetalle.Length > 0) or (oProcedimientos.Impuestos <> '') or
+        (oProcedimientos.Totales <> '') then
+        Result := ScriptBaseExcel(oProcedimientos);
     finally
       oDetalle.Free;
     end;

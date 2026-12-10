@@ -20,6 +20,13 @@ uses
   System.Classes, Vcl.Forms, dxSpreadSheet;
 
 type
+  IAutorizacionExcelMto = interface
+    ['{9E90F8E8-A21D-4F24-A1A3-B2E572BC9609}']
+    function PuedeExportar: Boolean;
+    function PuedeEditarExcel: Boolean;
+    function ClaveExportacionExcel: string;
+  end;
+
   TSesionPreviewExcel = class
   public
     function HojaCalculo: TdxSpreadSheet; virtual; abstract;

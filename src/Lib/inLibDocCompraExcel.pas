@@ -80,7 +80,7 @@ procedure ExportarDocCompraVertical(
   const ACfg: TDocCompraCabCfg);
 
 function ScriptBaseDocumentoCompraExcel(AHorizontal,
-  AMostrarPrecioVenta: Boolean): string;
+  AMostrarPrecioVenta: Boolean; const ACabecera: TDataSet): string;
 
 function ResumenCantidadesCompra(ALineas: TDataSet): string;
 
@@ -995,7 +995,7 @@ begin
 end;
 
 function ScriptBaseDocumentoCompraExcel(AHorizontal,
-  AMostrarPrecioVenta: Boolean): string;
+  AMostrarPrecioVenta: Boolean; const ACabecera: TDataSet): string;
 const
   LineasCompra = '''
     procedure EscribirLineas;
@@ -1212,7 +1212,8 @@ var
 
 begin
   oProcedimientos.Cabecera := CabeceraCompra;
-  oProcedimientos.Impuestos := ImpuestosCompra;
+  if SufijoFiscalCompra(ACabecera) <> '' then
+    oProcedimientos.Impuestos := ImpuestosCompra;
   sTitulos := 'procedure EscribirTitulosListado(Fila: Integer);' +
     sLineBreak + 'var' + sLineBreak + '  Columna, Ultima: Integer;' +
     sLineBreak + 'begin' + sLineBreak +

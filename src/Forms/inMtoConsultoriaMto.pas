@@ -207,6 +207,8 @@ begin
         Result := bEditable and FDatos.Puede('borrar');
       apmExcel:
         Result := PermisoSecundario('excel');
+      apmEditarExcel:
+        Result := inherited PuedeAccionMto(AAccion);
       apmImprimir:
         Result := PermisoSecundario('imprimir');
     end;

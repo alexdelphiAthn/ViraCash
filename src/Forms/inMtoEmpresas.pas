@@ -473,8 +473,8 @@ procedure TfrmMtoEmpresas.btnExportarExcelClick(Sender: TObject);
 begin
   if not PuedeExportar then
     Abort;
-  ExportarExcel(
-    ParametrosApp,
+  ExportarRejillaExcel(
+    
     cxgrdEmpresasFacturas,
     'Historico_Borradores_Empresa_' +
     dsTablaG.Dataset.FieldByName('CODIGO_EMP_EMP').AsString);

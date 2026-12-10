@@ -1308,13 +1308,13 @@ end;
 procedure TfrmMtoGeneradorProcesos.btnExportarExcelClick(Sender: TObject);
 begin
   if PuedeExportar then
-    ExportarExcel(ParametrosApp, cxVista, 'Listado');
+    ExportarRejillaExcel(cxVista, 'Listado');
 end;
 
 procedure TfrmMtoGeneradorProcesos.btnExportarExcelMetaClick(Sender: TObject);
 begin
   if PuedeExportar then
-    ExportarExcel(ParametrosApp, cxgrdMetadatos1, 'Metadatos');
+    ExportarRejillaExcel(cxgrdMetadatos1, 'Metadatos');
 end;
 
 procedure TfrmMtoGeneradorProcesos.btnVerDatosClick(Sender: TObject);

@@ -84,6 +84,16 @@
       Visible = False
       OnClick = EjecutarMacroClick
     end
+    object btnFormatos: TcxButton
+      Left = 784
+      Top = 3
+      Width = 176
+      Height = 34
+      Caption = 'Formatos de Excel'
+      TabOrder = 4
+      Visible = False
+      OnClick = FormatosClick
+    end
   end
   object dxSpreadSheetFormulaBar1: TdxSpreadSheetFormulaBar [2]
     Left = 0

@@ -118,7 +118,7 @@ begin
       Screen.Cursor := crDefault;
     end;
     fPreview.ScriptBaseExcelInforme := ScriptBaseDocumentoCompraExcel(
-      True, cfg.MostrarPrecioVenta);
+      True, cfg.MostrarPrecioVenta, dmDevc.unqryCabDevcPrint);
     fPreview.ShowModal;
   finally
     FreeAndNil(fPreview);

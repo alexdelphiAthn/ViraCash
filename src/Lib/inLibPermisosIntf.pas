@@ -39,7 +39,8 @@ type
     apmModificar,
     apmBorrar,
     apmExcel,
-    apmImprimir
+    apmImprimir,
+    apmEditarExcel
   );
 
   TIdentidadPermisos = record
@@ -219,7 +220,8 @@ const
     'modificar',
     'borrar',
     'excel',
-    'imprimir'
+    'imprimir',
+    'editarexcel'
   );
 begin
   Result := Trim(ACall) + '.' + SUFIJOS[AAccion];
@@ -269,7 +271,8 @@ begin
      EsCodigoPermisoAccionConsultoria(ACodigo) or
      SameText(ACodigo, PERMISO_PEDIDO_COMPRA_CANCELAR_PENDIENTE) then
     Result := paExigirConcesion
-  else if SameText(ACodigo, PERMISO_CAJA_CAMBIAR_HORA) then
+  else if SameText(ACodigo, PERMISO_CAJA_CAMBIAR_HORA) or
+    EndsText(CodigoPermisoMto('', apmEditarExcel), Trim(ACodigo)) then
     Result := paDenegar
   else
     Result := paPermitir;

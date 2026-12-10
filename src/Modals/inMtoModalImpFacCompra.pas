@@ -120,7 +120,7 @@ begin
           cfg);
         Screen.Cursor := crDefault;
         fPreview.ScriptBaseExcelInforme := ScriptBaseDocumentoCompraExcel(
-          True, cfg.MostrarPrecioVenta);
+          True, cfg.MostrarPrecioVenta, dmFacc.unqryCabFaccPrint);
         fPreview.ShowModal;
       finally
         FreeAndNil(fPreview);

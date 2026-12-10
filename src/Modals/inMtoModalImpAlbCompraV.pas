@@ -115,7 +115,7 @@ begin
       Screen.Cursor := crDefault;
     end;
     fPreview.ScriptBaseExcelInforme := ScriptBaseDocumentoCompraExcel(
-      False, False);
+      False, False, dmAlbc.unqryCabAlbcPrint);
     fPreview.ShowModal;
   finally
     FreeAndNil(fPreview);

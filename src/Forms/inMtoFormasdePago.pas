@@ -317,7 +317,7 @@ begin
   inherited;
   if not PuedeExportar then
     Abort;
-  ExportarExcel(ParametrosApp, cxgrdFacturas,
+  ExportarRejillaExcel(cxgrdFacturas,
                 'Historico_Formas_de_pago' +
                 dsTablaG.Dataset.FieldByName(
                   'DESCRIPCION_FORMA_PAGO_FP').AsString);

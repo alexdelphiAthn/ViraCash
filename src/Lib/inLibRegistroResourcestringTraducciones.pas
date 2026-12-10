@@ -19966,6 +19966,12 @@ begin
       SAccionExportarExcelPermisos);
   ARegistrar(
     'inLibMsgConfiguracion.' +
+    'SAccionEditarExcelPermisos',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SAccionEditarExcelPermisos);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
     'SAccionVerPeticionPermisos',
     'src/Lib/inLibMsgConfiguracion.pas',
     @inLibMsgConfiguracion.

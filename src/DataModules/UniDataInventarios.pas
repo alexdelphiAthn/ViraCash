@@ -237,6 +237,8 @@ type
     // el aplicar (FZ-ISSUE-015).
     procedure cdsLineasAfterApplyUpdates(Sender: TObject;
       var OwnerData: OleVariant);
+    procedure udspLineasAfterUpdateRecord(Sender: TObject; SourceDS: TDataSet;
+      DeltaDS: TCustomClientDataSet; UpdateKind: TUpdateKind);
     procedure ActualizarTotalesCabecera;
     procedure RefrescarTotalesCabeceraActiva;
   public
@@ -624,13 +626,14 @@ begin
   if not Assigned(FAtributosSkuInventario) or
      not FAtributosSkuInventario.TryGetValue(Sku, Partes) then
   begin
-    if ADataSet.State in dsEditModes then
-      Partes := AtributosSkuPorColumna(
-        ADataSet.FieldByName('CODIGO_ART_INVLIN').AsString, Sku,
-        TRepositorioArticulosAtributos.Create(unqryLineas.Connection));
+    Partes := AtributosSkuPorColumna(
+      ADataSet.FieldByName('CODIGO_ART_INVLIN').AsString, Sku,
+      TRepositorioArticulosAtributos.Create(unqryLineas.Connection));
     if Length(Partes) = 0 then
       Partes := AtributosDesdeSkuInventario(
-        ADataSet.FieldByName('CODIGO_ART_INVLIN').AsString, Sku);
+        ADataSet.FieldByName('CODIGO_ART_INVLIN').AsString, Sku)
+    else if Assigned(FAtributosSkuInventario) then
+      FAtributosSkuInventario.AddOrSetValue(Sku, Partes);
   end;
   if Length(Partes) > 0 then
   begin
@@ -740,6 +743,8 @@ begin
   // rechazara cualquier INSERT NULL con un error 1048 que UniDataConn
   // ya traduce a "Hay campos obligatorios sin rellenar".
   ForzarRequiredFalseEnCdsLineas;
+  udspLineas.Options := udspLineas.Options + [poPropogateChanges];
+  udspLineas.AfterUpdateRecord := udspLineasAfterUpdateRecord;
   cdsLineas.AfterApplyUpdates := cdsLineasAfterApplyUpdates;
 
   FUsuario := IdentidadSesion.Usuario;
@@ -1745,6 +1750,58 @@ begin
   // Persistir la eliminacion en BBDD (mismo patron que AfterPost).
   if cdsLineas.ChangeCount > 0 then
     AplicarLineasPendientes;
+end;
+
+procedure TdmInventarios.udspLineasAfterUpdateRecord(Sender: TObject;
+  SourceDS: TDataSet; DeltaDS: TCustomClientDataSet; UpdateKind: TUpdateKind);
+var
+  Consulta: TUniQuery;
+  CampoServidor, CampoDelta: TField;
+
+  function ValorAplicado(Campo: TField): Variant;
+  begin
+    Result := Campo.NewValue;
+    if VarIsEmpty(Result) then
+      Result := Campo.OldValue;
+  end;
+
+  procedure AsignarClave(const Parametro, NombreCampo: string);
+  begin
+    Consulta.ParamByName(Parametro).Value :=
+      ValorAplicado(DeltaDS.FieldByName(NombreCampo));
+  end;
+
+begin
+  if UpdateKind in [ukInsert, ukModify] then
+  begin
+    // El servidor puede cambiar la auditoría y normalizar los valores.
+    // Devolverlos en el delta conserva la base de la próxima edición.
+    Consulta := TUniQuery.Create(nil);
+    try
+      Consulta.Connection := TUniQuery(SourceDS).Connection;
+      Consulta.SQL.Text := 'SELECT * FROM fza_inventarios_lineas ' +
+        'WHERE CODIGO_EMP_INVLIN = :EMPRESA AND CODIGO_ALM_INVLIN = :ALMACEN ' +
+        'AND SERIE_INV_INVLIN = :SERIE AND NUMERO_INV_INVLIN = :NUMERO ' +
+        'AND LINEA_INVLIN = :LINEA';
+      AsignarClave('EMPRESA', 'CODIGO_EMP_INVLIN');
+      AsignarClave('ALMACEN', 'CODIGO_ALM_INVLIN');
+      AsignarClave('SERIE', 'SERIE_INV_INVLIN');
+      AsignarClave('NUMERO', 'NUMERO_INV_INVLIN');
+      AsignarClave('LINEA', 'LINEA_INVLIN');
+      Consulta.Open;
+      if Consulta.IsEmpty then
+        RechazarDocumentoModificado;
+      for CampoServidor in Consulta.Fields do
+      begin
+        CampoDelta := DeltaDS.FindField(CampoServidor.FieldName);
+        if Assigned(CampoDelta) and (CampoDelta.FieldKind = fkData) and
+           not VarSameValue(ValorAplicado(CampoDelta), CampoServidor.Value) then
+          CampoDelta.NewValue := CampoServidor.Value;
+      end;
+    finally
+      Consulta.Free;
+    end;
+  end;
 end;
 
 procedure TdmInventarios.cdsLineasAfterApplyUpdates(Sender: TObject;

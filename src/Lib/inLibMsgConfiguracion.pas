@@ -570,7 +570,9 @@ resourcestring
   SAccionConsultarPermisos =
     'Consultar / buscar';
   SAccionExportarExcelPermisos =
-    'Exportar a Excel';
+    'Generar Excel';
+  SAccionEditarExcelPermisos =
+    'Editar Excel';
   SAccionVerPeticionPermisos =
     'Ver petición / respuesta';
   SAccionAltaPermisos =

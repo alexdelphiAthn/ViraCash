@@ -162,7 +162,6 @@ type
       const AEmpresa, AAlmacen: string; AIdRecuento: Int64): string;
     procedure ExigirRecuentoAppNoGrabado(QryTrx: TUniQuery;
       const AContexto: TContextoGrabacionTraspaso);
-    function ObtenerStockLote(const ASku, ALote, AAlmacen: string): Double;
     procedure RegistrarCargaTransito(QryTrx: TUniQuery;
       const AContexto: TContextoGrabacionTraspaso);
     function AlmacenCaja: string;
@@ -244,10 +243,14 @@ type
     procedure ValidarStockOrigen(const AAlmacenOrigen: string);
     procedure BloquearStockTraspaso(
       const AContexto: TContextoGrabacionTraspaso);
+    procedure ExigirStockParaGrabarTraspaso(
+      const AContexto: TContextoGrabacionTraspaso; ATraspasoDirecto: Boolean);
+    procedure AvisarConflictoGrabacionTraspaso(
+      const AContexto: TContextoGrabacionTraspaso; ATraspasoDirecto: Boolean);
     function AvisoStockOrigenEnFecha(const AAlmacenOrigen: string;
       AFecha: TDateTime): string;
-    function ObtenerStockEnFecha(const ASku, ALote, AAlmacen: string;
-      AFecha: TDateTime): Double;
+    function ConsultarSaldosTraspaso(const AAlmacen: string;
+      AFecha: TDateTime; AClaves: TStrings): TArray<Double>;
     // Serie del documento de traspaso (fza_empresas_series + fallback) y su
     // siguiente número (PRC_GET_NEXT_CONT_FACT_SERIE, como la factura).
     function ObtenerSerieDocumento(const AEmpresa, AAlmacen, ACaja,
@@ -540,6 +543,9 @@ resourcestring
   SErrorNumeroTraspasoOcupado =
     'No hay número libre en la serie %s para el traspaso %s: ' +
     'revise su contador.';
+  SAvisoTraspasoOcupado =
+    'No se ha grabado el traspaso porque coincide con otra operación. ' +
+    'Vuelva a intentar la grabación.';
 
 constructor TdmTraspaso.Create(
   AOwner: TComponent;
@@ -1669,29 +1675,85 @@ begin
   Result := AvisoStockOrigenEnFecha(AAlmacenOrigen, 0);
 end;
 
-function TdmTraspaso.ObtenerStockEnFecha(
-  const ASku, ALote, AAlmacen: string; AFecha: TDateTime): Double;
+const
+  MAX_CLAVES_POR_CONSULTA_TRASPASO = 128;
+
+function TdmTraspaso.ConsultarSaldosTraspaso(const AAlmacen: string;
+  AFecha: TDateTime; AClaves: TStrings): TArray<Double>;
+const
+  SQL_ACTUAL = 'SELECT P.POSICION, COALESCE(SUM(S.CANTIDAD_STK), 0) AS STK ' +
+    'FROM (%s) P LEFT JOIN fza_articulos_stockactual S ' +
+    'ON S.CODIGO_ALM_STK = :ALM AND S.CODIGO_UNIDAD_STK = P.SKU ' +
+    'AND (P.LOTE = '''' OR S.LOTE_STK = P.LOTE) GROUP BY P.POSICION';
+  SQL_EN_FECHA = 'SELECT P.POSICION, COALESCE(SUM(CASE ' +
+    'WHEN M.TIPO_MOV = ''E'' THEN M.CANTIDAD_MOV ' +
+    'ELSE -M.CANTIDAD_MOV END), 0) AS STK ' +
+    'FROM (%s) P LEFT JOIN fza_movimientos_almacen M ' +
+    'ON M.CODIGO_ALM_MOV = :ALM AND M.CODIGO_UNIDAD_MOV = P.SKU ' +
+    'AND M.ESACTIVO_MOV = ''S'' ' +
+    'AND (M.FECHA_MOV IS NULL OR M.FECHA_MOV <= :FECHA) ' +
+    'AND (P.LOTE = '''' OR M.LOTE_MOV = P.LOTE) GROUP BY P.POSICION';
+  SQL_CLAVE = 'SELECT %0:d AS POSICION, ' +
+    'CAST(:SKU%0:d AS CHAR CHARACTER SET utf8mb4) ' +
+    'COLLATE utf8mb4_spanish_ci AS SKU, ' +
+    'CAST(:LOTE%0:d AS CHAR CHARACTER SET utf8mb4) ' +
+    'COLLATE utf8mb4_spanish_ci AS LOTE';
+var
+  Consulta: TStringBuilder;
+  i, Inicio, Fin, Separador: Integer;
+  Clave, Sku, Lote: string;
 begin
-  // No incluir existencias de entradas posteriores a la fecha de caja.
-  qryAux.SQL.Text :=
-    'SELECT COALESCE(SUM(CASE WHEN TIPO_MOV = ''E'' ' +
-    ' THEN CANTIDAD_MOV ELSE -CANTIDAD_MOV END), 0) AS STK ' +
-    ' FROM fza_movimientos_almacen ' +
-    ' WHERE CODIGO_ALM_MOV = :ALM AND CODIGO_UNIDAD_MOV = :SKU ' +
-    ' AND ESACTIVO_MOV = ''S'' ' +
-    ' AND (FECHA_MOV IS NULL OR FECHA_MOV <= :FECHA)';
-  if ALote <> '' then
-    qryAux.SQL.Add(' AND COALESCE(LOTE_MOV, '''') = :LOTE');
-  qryAux.ParamByName('ALM').AsString := AAlmacen;
-  qryAux.ParamByName('SKU').AsString := ASku;
-  qryAux.ParamByName('FECHA').AsDateTime := AFecha;
-  if ALote <> '' then
-    qryAux.ParamByName('LOTE').AsString := ALote;
-  qryAux.Open;
+  SetLength(Result, AClaves.Count);
+  Consulta := TStringBuilder.Create;
   try
-    Result := qryAux.FieldByName('STK').AsFloat;
+    Inicio := 0;
+    while Inicio < AClaves.Count do
+    begin
+      Fin := Min(Inicio + MAX_CLAVES_POR_CONSULTA_TRASPASO, AClaves.Count);
+      Consulta.Clear;
+      for i := Inicio to Fin - 1 do
+      begin
+        if i > Inicio then
+          Consulta.Append(' UNION ALL ');
+        Consulta.Append(Format(SQL_CLAVE, [i]));
+      end;
+      if AFecha > 0 then
+      begin
+        qryAux.SQL.Text := Format(SQL_EN_FECHA, [Consulta.ToString]);
+        qryAux.ParamByName('FECHA').AsDateTime := AFecha;
+      end
+      else
+        qryAux.SQL.Text := Format(SQL_ACTUAL, [Consulta.ToString]);
+      qryAux.ParamByName('ALM').AsString := AAlmacen;
+      for i := Inicio to Fin - 1 do
+      begin
+        Clave := AClaves[i];
+        Separador := Pos(#9, Clave);
+        Sku := Clave;
+        Lote := '';
+        if Separador > 0 then
+        begin
+          Sku := Copy(Clave, 1, Separador - 1);
+          Lote := Copy(Clave, Separador + 1, MaxInt);
+        end;
+        qryAux.ParamByName('SKU' + IntToStr(i)).AsString := Sku;
+        qryAux.ParamByName('LOTE' + IntToStr(i)).AsString := Lote;
+      end;
+      qryAux.Open;
+      try
+        while not qryAux.Eof do
+        begin
+          i := qryAux.FieldByName('POSICION').AsInteger;
+          Result[i] := qryAux.FieldByName('STK').AsFloat;
+          qryAux.Next;
+        end;
+      finally
+        qryAux.Close;
+      end;
+      Inicio := Fin;
+    end;
   finally
-    qryAux.Close;
+    Consulta.Free;
   end;
 end;
 
@@ -1702,7 +1764,8 @@ var
   lstClaves: TStringList;
   sClave, sSku, sLote, sFalta: string;
   dCant, dStock: Double;
-  iSeparador: Integer;
+  i, iSeparador: Integer;
+  Saldos: TArray<Double>;
 
   procedure Acumular(const AClave: string; ACantidad: Double);
   var
@@ -1739,34 +1802,26 @@ begin
       end;
       cdsLineas.Next;
     end;
-    for sClave in lstClaves do
+    Saldos := ConsultarSaldosTraspaso(AAlmacenOrigen, AFecha, lstClaves);
+    for i := 0 to lstClaves.Count - 1 do
     begin
+      sClave := lstClaves[i];
       dCant := dicCantidades[sClave];
+      dStock := Saldos[i];
       iSeparador := Pos(#9, sClave);
-      if iSeparador = 0 then
-      begin
-        if AFecha > 0 then
-          dStock := ObtenerStockEnFecha(sClave, '', AAlmacenOrigen, AFecha)
-        else
-          dStock := ObtenerStock(sClave, AAlmacenOrigen);
-        if dCant > dStock then
+      if dCant > dStock then
+        if iSeparador = 0 then
           sFalta := sFalta + Format(SDetalleStockTraspasoInsuficiente,
             [sClave, FormatFloat('0.###', dCant),
-             FormatFloat('0.###', dStock)]);
-      end
-      else
-      begin
-        sSku := Copy(sClave, 1, iSeparador - 1);
-        sLote := Copy(sClave, iSeparador + 1, MaxInt);
-        if AFecha > 0 then
-          dStock := ObtenerStockEnFecha(sSku, sLote, AAlmacenOrigen, AFecha)
+             FormatFloat('0.###', dStock)])
         else
-          dStock := ObtenerStockLote(sSku, sLote, AAlmacenOrigen);
-        if dCant > dStock then
+        begin
+          sSku := Copy(sClave, 1, iSeparador - 1);
+          sLote := Copy(sClave, iSeparador + 1, MaxInt);
           sFalta := sFalta + Format(SDetalleStockLoteTraspasoInsuficiente,
             [sSku, sLote, FormatFloat('0.###', dCant),
              FormatFloat('0.###', dStock)]) + sLineBreak;
-      end;
+        end;
     end;
   finally
     FreeAndNil(lstClaves);
@@ -1976,25 +2031,6 @@ begin
     ' WHERE CODIGO_ALM_STK = :ALM AND CODIGO_UNIDAD_STK = :SKU';
   qryAux.ParamByName('ALM').AsString := AAlmacen;
   qryAux.ParamByName('SKU').AsString := ASku;
-  qryAux.Open;
-  try
-    Result := qryAux.FieldByName('STK').AsFloat;
-  finally
-    qryAux.Close;
-  end;
-end;
-
-function TdmTraspaso.ObtenerStockLote(
-  const ASku, ALote, AAlmacen: string): Double;
-begin
-  qryAux.SQL.Text :=
-    'SELECT COALESCE(SUM(CANTIDAD_STK),0) AS STK ' +
-    '  FROM fza_articulos_stockactual ' +
-    ' WHERE CODIGO_ALM_STK = :ALM AND CODIGO_UNIDAD_STK = :SKU ' +
-    '   AND LOTE_STK = :LOTE';
-  qryAux.ParamByName('ALM').AsString := AAlmacen;
-  qryAux.ParamByName('SKU').AsString := ASku;
-  qryAux.ParamByName('LOTE').AsString := ALote;
   qryAux.Open;
   try
     Result := qryAux.FieldByName('STK').AsFloat;
@@ -2235,22 +2271,23 @@ begin
         AContexto.AlmacenOrigen, AContexto.Caja, AContexto.AlmacenDestino,
         'S', sSku, dCantidad, cCoste, AContexto.Usuario,
         AContexto.AlmacenOrigen, AContexto.NumeroOperacion, '', sArticulo,
-        AContexto.FechaOperacion, sLote, dtCaducidad)];
+        0, sLote, dtCaducidad)];
       InsertarMovimientoAlmacen(QryTrx, AContexto.TipoDocumento,
         AContexto.SerieDocumento, AContexto.NumeroDocumento, sLinea,
         AContexto.EmpresaDestino, AContexto.AlmacenDestino,
         AContexto.Caja, AContexto.AlmacenOrigen, 'E', sSku, dCantidad,
         cCoste, AContexto.Usuario, AContexto.AlmacenOrigen,
         AContexto.NumeroOperacion, '', sArticulo,
-        AContexto.FechaOperacion, sLote, dtCaducidad);
+        0, sLote, dtCaducidad);
     end;
     cdsLineas.Next;
   end;
   if iLinea = 0 then
     raise EValidacionTraspaso.Create(SErrorLineasTraspasoNoDisponibles);
-  EncolarORecalcularMovimientosDocumento(FConexion,
-    AContexto.TipoDocumento, AContexto.SerieDocumento,
-    AContexto.NumeroDocumento, 'TRASPASO_CAJA', AContexto.Usuario);
+  FecharYEncolarMovimientosDocumento(FConexion, AContexto.TipoDocumento,
+    AContexto.SerieDocumento, AContexto.NumeroDocumento,
+    FechaCajaConHora(AContexto.FechaOperacion), 'TRASPASO_CAJA',
+    AContexto.Usuario);
   // Coste de las salidas tras el recálculo (PMP del origen).
   Result := TotalCosteMovimientos(QryTrx, aSalidas);
 end;
@@ -2422,12 +2459,20 @@ end;
 
 procedure TdmTraspaso.BloquearStockTraspaso(
   const AContexto: TContextoGrabacionTraspaso);
+const
+  SQL_BLOQUEOS = 'INSERT INTO fza_stock_bloqueos ' +
+    '(CODIGO_ALM_STKBLQ, CODIGO_UNIDAD_STKBLQ, INSTANTE_ALTA, USUARIO_ALTA) ' +
+    'VALUES %s ON DUPLICATE KEY UPDATE ' +
+    'CODIGO_ALM_STKBLQ = VALUES(CODIGO_ALM_STKBLQ)';
+  SQL_CLAVE = '(NULLIF(TRIM(:ALM%0:d), ''''), :SKU%0:d, NOW(), :USUARIO)';
 var
   lstClaves: TStringList;
   sClave, sSku: string;
-  iSeparador: Integer;
+  Consulta: TStringBuilder;
+  i, Inicio, Fin, iSeparador: Integer;
 begin
   lstClaves := TStringList.Create;
+  Consulta := TStringBuilder.Create;
   try
     lstClaves.Sorted := True;
     lstClaves.Duplicates := dupIgnore;
@@ -2442,21 +2487,75 @@ begin
       end;
       cdsLineas.Next;
     end;
-    // El motor de movimientos usa el mismo bloqueo de almacén y SKU.
-    // Ordenar origen y destino juntos evita cruzarlos entre traspasos.
-    qryAux.SQL.Text := 'CALL PRC_FZA_STOCK_BLOQUEAR_CLAVE(:ALM, :SKU, :USR)';
-    qryAux.ParamByName('USR').AsString := AContexto.Usuario;
-    for sClave in lstClaves do
+    // Las mismas filas que bloquea PRC_FZA_STOCK_BLOQUEAR_CLAVE.
+    // Mantener el orden de almacén y SKU entre los traspasos.
+    Inicio := 0;
+    while Inicio < lstClaves.Count do
     begin
-      iSeparador := Pos(#9, sClave);
-      qryAux.ParamByName('ALM').AsString := Copy(sClave, 1, iSeparador - 1);
-      qryAux.ParamByName('SKU').AsString :=
-        Copy(sClave, iSeparador + 1, MaxInt);
+      Fin := Min(Inicio + MAX_CLAVES_POR_CONSULTA_TRASPASO, lstClaves.Count);
+      Consulta.Clear;
+      for i := Inicio to Fin - 1 do
+      begin
+        if i > Inicio then
+          Consulta.Append(', ');
+        Consulta.Append(Format(SQL_CLAVE, [i]));
+      end;
+      qryAux.SQL.Text := Format(SQL_BLOQUEOS, [Consulta.ToString]);
+      qryAux.ParamByName('USUARIO').AsString := Copy(
+        IfThen(Trim(AContexto.Usuario) = '', 'SISTEMA',
+          Trim(AContexto.Usuario)), 1, 50);
+      for i := Inicio to Fin - 1 do
+      begin
+        sClave := lstClaves[i];
+        iSeparador := Pos(#9, sClave);
+        qryAux.ParamByName('ALM' + IntToStr(i)).AsString :=
+          Copy(sClave, 1, iSeparador - 1);
+        qryAux.ParamByName('SKU' + IntToStr(i)).AsString :=
+          Copy(sClave, iSeparador + 1, MaxInt);
+      end;
       qryAux.ExecSQL;
+      Inicio := Fin;
     end;
   finally
+    Consulta.Free;
     lstClaves.Free;
   end;
+end;
+
+procedure TdmTraspaso.ExigirStockParaGrabarTraspaso(
+  const AContexto: TContextoGrabacionTraspaso; ATraspasoDirecto: Boolean);
+var
+  Aviso: string;
+begin
+  BloquearStockTraspaso(AContexto);
+  // Otro puesto puede haber grabado con una hora de caja posterior.
+  if ATraspasoDirecto then
+    ValidarStockOrigen(AContexto.AlmacenOrigen);
+  // También al atender: no consumir entradas posteriores a la fecha de caja.
+  Aviso := AvisoStockOrigenEnFecha(AContexto.AlmacenOrigen,
+    FechaCajaConHora(AContexto.FechaOperacion));
+  if Aviso <> '' then
+    raise EValidacionTraspaso.Create(Aviso);
+end;
+
+procedure TdmTraspaso.AvisarConflictoGrabacionTraspaso(
+  const AContexto: TContextoGrabacionTraspaso; ATraspasoDirecto: Boolean);
+begin
+  // La grabación anterior ya se ha revertido. Esperar al ganador antes de
+  // distinguir un saldo insuficiente de una contención aún activa.
+  try
+    FConexion.StartTransaction(ilReadCommitted);
+    try
+      ExigirStockParaGrabarTraspaso(AContexto, ATraspasoDirecto);
+    finally
+      if FConexion.InTransaction then
+        FConexion.Rollback;
+    end;
+  except
+    on E: EBloqueoBBDDTemporal do
+      raise EValidacionTraspaso.Create(SAvisoTraspasoOcupado);
+  end;
+  raise EValidacionTraspaso.Create(SAvisoTraspasoOcupado);
 end;
 
 function TdmTraspaso.EjecutarGrabacionTraspaso(
@@ -2466,52 +2565,51 @@ function TdmTraspaso.EjecutarGrabacionTraspaso(
 var
   oConsulta: TUniQuery;
   Contexto: TContextoGrabacionTraspaso;
+  TraspasoDirecto: Boolean;
 begin
+  Result := False;
   oConsulta := TUniQuery.Create(nil);
   try
     oConsulta.Connection := FConexion;
-    AContexto.NumeroOperacion := SiguienteOpCaja(AContexto.Empresa,
-      AContexto.AlmacenOrigen, AContexto.Caja, AContexto.Usuario);
-    ANumOperacion := AContexto.NumeroOperacion;
-    AContexto.NumeroDocumento := SiguienteNumeroDocumento(
-      AContexto.SerieDocumento, AContexto.TipoDocumento,
-      AContexto.Empresa, AContexto.Usuario);
     Contexto := AContexto;
-    // Un conflicto de instantánea o interbloqueo obliga a releer stock
-    // en una transacción nueva antes de decidir si se puede traspasar.
-    Result := EjecutarConReintentoBloqueoBBDD(
-      procedure
-      var
-        cTotal: Currency;
-        sAviso: string;
-      begin
-        // Los saldos deben incluir lo confirmado por el puesto anterior.
-        FConexion.StartTransaction(ilReadCommitted);
-        try
-          if Trim(ANumSolicitud) <> '' then
-            ExigirSolicitudPendiente(ANumSolicitud, ASerieSolicitud,
-              Contexto.AlmacenOrigen, Contexto.AlmacenDestino);
-          BloquearStockTraspaso(Contexto);
-          // Otro puesto puede haber grabado con una hora de caja posterior.
-          if Trim(ANumSolicitud) = '' then
-            ValidarStockOrigen(Contexto.AlmacenOrigen);
-          // Tambien al atender: no consumir entradas de fechas futuras.
-          sAviso := AvisoStockOrigenEnFecha(Contexto.AlmacenOrigen,
-            FechaCajaConHora(Contexto.FechaOperacion));
-          if sAviso <> '' then
-            raise EValidacionTraspaso.Create(sAviso);
-          cTotal := GrabarLineasTraspaso(oConsulta, Contexto);
-          RegistrarOperacionTraspaso(oConsulta, Contexto, cTotal,
-            ANumSolicitud, ASerieSolicitud);
-          FConexion.Commit;
-        except
-          if FConexion.InTransaction then
-            FConexion.Rollback;
-          raise;
-        end;
-      end, nil);
+    TraspasoDirecto := Trim(ANumSolicitud) = '';
+    try
+      Result := EjecutarConReintentoBloqueoBBDD(
+        procedure
+        var
+          Total: Currency;
+        begin
+          FConexion.StartTransaction(ilReadCommitted);
+          try
+            // Como en ventas, tomar el contador de caja antes del stock.
+            // Los números se confirman junto con el traspaso.
+            Contexto.NumeroOperacion := SiguienteOpCaja(Contexto.Empresa,
+              Contexto.AlmacenOrigen, Contexto.Caja, Contexto.Usuario);
+            Contexto.NumeroDocumento := SiguienteNumeroDocumento(
+              Contexto.SerieDocumento, Contexto.TipoDocumento,
+              Contexto.Empresa, Contexto.Usuario);
+            if not TraspasoDirecto then
+              ExigirSolicitudPendiente(ANumSolicitud, ASerieSolicitud,
+                Contexto.AlmacenOrigen, Contexto.AlmacenDestino);
+            ExigirStockParaGrabarTraspaso(Contexto, TraspasoDirecto);
+            Total := GrabarLineasTraspaso(oConsulta, Contexto);
+            RegistrarOperacionTraspaso(oConsulta, Contexto, Total,
+              ANumSolicitud, ASerieSolicitud);
+            FConexion.Commit;
+          except
+            if FConexion.InTransaction then
+              FConexion.Rollback;
+            raise;
+          end;
+        end, nil);
+    except
+      on E: EBloqueoBBDDTemporal do
+        AvisarConflictoGrabacionTraspaso(Contexto, TraspasoDirecto);
+    end;
     if Result then
     begin
+      AContexto := Contexto;
+      ANumOperacion := Contexto.NumeroOperacion;
       FUltimoDocumentoGrabado := Contexto;
       FDestinoFinalTransito := '';
       SolicitarProcesadoPrestaShop;
@@ -3735,23 +3833,34 @@ function TdmTraspaso.GrabarTraspaso(const AAlmacenDestino: string;
                                     const ASerieSolicitud: string): Boolean;
 var
   oContexto: TContextoGrabacionTraspaso;
+  Posicion: TBookmark;
 begin
   ActualizarHoraOperacion;
-  LimpiarLineasIncompletas;
-  if cdsLineas.IsEmpty then
-    raise EValidacionTraspaso.Create(SErrorLineasTraspasoNoDisponibles);
-  if Trim(AAlmacenDestino) = '' then
-    raise EValidacionTraspaso.Create(
-      SErrorAlmacenDestinoTraspasoNoSeleccionado);
-  ValidarLotesLineas;
-  oContexto := CrearContextoGrabacionTraspaso(AAlmacenDestino);
-  // Al atender una solicitud el stock insuficiente es solo una advertencia
-  // de la pantalla. El traspaso directo conserva el bloqueo para evitar
-  // negativos involuntarios.
-  if Trim(ANumSolicitud) = '' then
-    ValidarStockOrigen(oContexto.AlmacenOrigen);
-  Result := EjecutarGrabacionTraspaso(oContexto, ANumSolicitud,
-    ASerieSolicitud, ANumOperacion);
+  Posicion := cdsLineas.GetBookmark;
+  cdsLineas.DisableControls;
+  try
+    LimpiarLineasIncompletas;
+    if cdsLineas.IsEmpty then
+      raise EValidacionTraspaso.Create(SErrorLineasTraspasoNoDisponibles);
+    if Trim(AAlmacenDestino) = '' then
+      raise EValidacionTraspaso.Create(
+        SErrorAlmacenDestinoTraspasoNoSeleccionado);
+    ValidarLotesLineas;
+    oContexto := CrearContextoGrabacionTraspaso(AAlmacenDestino);
+    // Atender una solicitud permite servir con la advertencia de la ficha.
+    if Trim(ANumSolicitud) = '' then
+      ValidarStockOrigen(oContexto.AlmacenOrigen);
+    Result := EjecutarGrabacionTraspaso(oContexto, ANumSolicitud,
+      ASerieSolicitud, ANumOperacion);
+  finally
+    try
+      if cdsLineas.BookmarkValid(Posicion) then
+        cdsLineas.GotoBookmark(Posicion);
+    finally
+      cdsLineas.FreeBookmark(Posicion);
+      cdsLineas.EnableControls;
+    end;
+  end;
 end;
 
 procedure TdmTraspaso.ExigirSolicitudPendiente(const ANumero, ASerie,

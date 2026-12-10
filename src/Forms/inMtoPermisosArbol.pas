@@ -83,6 +83,9 @@ type
     procedure ConstruirArbol;
     procedure AgregarNodosMenu(AParent: TcxTreeListNode; AItem: TMenuItem;
                                AWinf: TfzaWinF);
+    procedure AgregarExcelSinMenu(ARegistro: TfzaWinF);
+    procedure AnadirPermisosExcel(AParent: TcxTreeListNode;
+      const ACall: string);
     procedure AgregarCategorias;
     procedure AgregarConsultoria;
     procedure AnadirAccionesPantalla(AParent: TcxTreeListNode;
@@ -304,7 +307,7 @@ begin
       begin
         NuevoNodo(oNodo, SAccionAltaPermisos, sBase + '.insertar');
         NuevoNodo(oNodo, SAccionBorrarPermisos, sBase + '.borrar');
-        NuevoNodo(oNodo, SAccionExportarExcelPermisos, sBase + '.excel');
+        AnadirPermisosExcel(oNodo, sBase);
         NuevoNodo(oNodo, SAccionImprimirPermisos, sBase + '.imprimir');
         for oAccion in AccionesDisenadas(oPagina.Proyecto) do
           NuevoNodo(oNodo, Format(TextoConsultoria('Ejecutar %s'),
@@ -348,6 +351,38 @@ begin
   end;
 end;
 
+procedure TfrmMtoPermisosArbol.AnadirPermisosExcel(AParent: TcxTreeListNode;
+  const ACall: string);
+begin
+  NuevoNodo(AParent, SAccionExportarExcelPermisos,
+    CodigoPermisoMto(ACall, apmExcel));
+  NuevoNodo(AParent, SAccionEditarExcelPermisos,
+    CodigoPermisoMto(ACall, apmEditarExcel));
+end;
+
+procedure TfrmMtoPermisosArbol.AgregarExcelSinMenu(ARegistro: TfzaWinF);
+var
+  oRaiz, oNodo: TcxTreeListNode;
+  oPantalla: TfzaForm;
+  iPantalla: Integer;
+begin
+  oRaiz := nil;
+  if Assigned(ARegistro) then
+    for iPantalla := 0 to ARegistro.Count - 1 do
+    begin
+      oPantalla := ARegistro.Item(iPantalla);
+      if (oPantalla.Call <> '') and not FColocados.ContainsKey(
+        CodigoPermisoMto(oPantalla.Call, apmExcel)) and
+        EsPantallaMto(oPantalla.UnitForm) then
+      begin
+        if not Assigned(oRaiz) then
+          oRaiz := NuevoNodo(nil, TextoConsultoria('Otros mantenimientos'), '');
+        oNodo := NuevoNodo(oRaiz, oPantalla.Caption, '');
+        AnadirPermisosExcel(oNodo, oPantalla.Call);
+      end;
+    end;
+end;
+
 procedure TfrmMtoPermisosArbol.AnadirAccionesPantalla(
   AParent: TcxTreeListNode; const ACall: string);
 begin
@@ -355,7 +390,7 @@ begin
      SameText(ACall, 'VentasWsCola') then
   begin
     NuevoNodo(AParent, SAccionConsultarPermisos, ACall + '.consultar');
-    NuevoNodo(AParent, SAccionExportarExcelPermisos, ACall + '.excel');
+    AnadirPermisosExcel(AParent, ACall);
     NuevoNodo(
       AParent,
       SAccionVerPeticionPermisos,
@@ -367,7 +402,7 @@ begin
     NuevoNodo(AParent, SAccionAltaPermisos, ACall + '.insertar');
     NuevoNodo(AParent, SAccionModificarPermisos, ACall + '.modificar');
     NuevoNodo(AParent, SAccionBorrarPermisos, ACall + '.borrar');
-    NuevoNodo(AParent, SAccionExportarExcelPermisos, ACall + '.excel');
+    AnadirPermisosExcel(AParent, ACall);
     NuevoNodo(AParent, SAccionImprimirPermisos, ACall + '.imprimir');
     if SameText(ACall, 'Articulos') then
       NuevoNodo(
@@ -438,6 +473,7 @@ begin
       for i := 0 to oMenu.Items.Count - 1 do
         AgregarNodosMenu(nil, oMenu.Items[i], oRegistro);
     AgregarConsultoria;
+    AgregarExcelSinMenu(oRegistro);
     AgregarCategorias;
   finally
     FtlPermisos.EndUpdate;

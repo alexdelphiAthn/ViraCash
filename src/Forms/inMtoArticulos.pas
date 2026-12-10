@@ -1222,7 +1222,7 @@ begin
   inherited;
   if not PuedeExportar then
     Abort;
-  ExportarExcel(ParametrosApp, cxgrdProveedores,
+  ExportarRejillaExcel(cxgrdProveedores,
                 'Historico_Proveedores_Artículo_' +
                 dsTablaG.Dataset.FieldByName('CODIGO_ART_ART').AsString);
 end;
@@ -1232,7 +1232,7 @@ begin
   inherited;
   if not PuedeExportar then
     Abort;
-  ExportarExcel(ParametrosApp, cxGrdTarifas,
+  ExportarRejillaExcel(cxGrdTarifas,
                 'Historico_Tarifas_Artículo_' +
                 dsTablaG.Dataset.FieldByName('CODIGO_ART_ART').AsString);
 end;
@@ -1450,7 +1450,7 @@ begin
   inherited;
   if not PuedeExportar then
     Abort;
-  ExportarExcel(ParametrosApp, cxgrdStock, 'Stock_Artículo_' +
+  ExportarRejillaExcel(cxgrdStock, 'Stock_Artículo_' +
                 dsTablaG.Dataset.FieldByName('CODIGO_ART_ART').AsString);
 end;
 
@@ -2455,7 +2455,7 @@ begin
   inherited;
   if not PuedeExportar then
     Abort;
-  ExportarExcel(ParametrosApp, cxGrdMovimientos,
+  ExportarRejillaExcel(cxGrdMovimientos,
                 'Movimientos_Artículo_' +
                 dsTablaG.Dataset.FieldByName('CODIGO_ART_ART').AsString);
 end;

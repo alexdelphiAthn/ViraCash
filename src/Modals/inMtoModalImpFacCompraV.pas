@@ -118,7 +118,7 @@ begin
           cfg);
         Screen.Cursor := crDefault;
         fPreview.ScriptBaseExcelInforme := ScriptBaseDocumentoCompraExcel(
-          False, False);
+          False, False, dmFacc.unqryCabFaccPrint);
         fPreview.ShowModal;
       finally
         FreeAndNil(fPreview);

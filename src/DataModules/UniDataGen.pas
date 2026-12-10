@@ -297,7 +297,7 @@ implementation
 
 uses
   Vcl.Forms, System.Variants, System.DateUtils, System.StrUtils,
-  Datasnap.DBClient, CRAccess,
+  Datasnap.DBClient, Datasnap.Provider, CRAccess,
   UniDataAlmacenesEmpresaRepositorio, inLibErroresBBDD,
   inLibMsgComun, inLibRegistroLogNulo,
   inLibDatasets, inLibFiltroUsuario, inLibMtoGenAplicacion,
@@ -1400,20 +1400,23 @@ end;
 procedure TdmBase.ComprobarCambiosDiferidosDocumento(ADatos: TDataSet);
 var
   DetalleOriginal: TRegistrosDocumento;
-  Cambios: TClientDataSet;
+  Cambios: TPacketDataSet;
 begin
   ComprobarRegistroDocumento(FCabeceraDocumento,
     unqryTablaG.State = dsEdit, False);
   DetalleOriginal := BuscarRegistroDocumento(ADatos)^;
-  Cambios := TClientDataSet.Create(nil);
+  Cambios := TPacketDataSet.Create(nil);
   try
-    Cambios.CloneCursor(TClientDataSet(ADatos), True);
-    Cambios.StatusFilter := [usModified, usDeleted];
+    // Leer el mismo paquete que ApplyUpdates. El cursor compartido puede
+    // exponer registros vacíos del índice de cambios tras varios guardados.
+    Cambios.Data := TClientDataSet(ADatos).Delta;
     DetalleOriginal.Datos := Cambios;
     Cambios.First;
     while not Cambios.Eof do
     begin
-      ComprobarRegistroDocumento(DetalleOriginal, True);
+      Cambios.InitAltRecBuffers;
+      if Cambios.UpdateStatus in [usModified, usDeleted] then
+        ComprobarRegistroDocumento(DetalleOriginal, True);
       Cambios.Next;
     end;
   finally

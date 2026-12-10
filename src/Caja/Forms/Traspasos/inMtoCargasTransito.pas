@@ -541,7 +541,7 @@ end;
 procedure TfrmMtoCargasTransito.btnExcelIncidenciasClick(Sender: TObject);
 begin
   if PuedeExportar then
-    ExportarExcel(ParametrosApp, grdIncidencias,
+    ExportarRejillaExcel(grdIncidencias,
       Format(SNombreArchivoIncidenciasTransito,
         [FormatDateTime('yyyymmdd', Date)]));
 end;

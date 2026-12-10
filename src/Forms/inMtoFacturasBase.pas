@@ -1684,7 +1684,7 @@ begin
   inherited;
   if not PuedeExportar then
     Abort;
-  ExportarExcel(ParametrosApp, cxGrdLineasFactura, 'Lineas_Borrador_' +
+  ExportarRejillaExcel(cxGrdLineasFactura, 'Lineas_Borrador_' +
                 dsTablaG.Dataset.FieldByName(fseriefac).AsString +
                 '_' +
                 dsTablaG.Dataset.FieldByName(fnrofac).AsString);
@@ -1813,8 +1813,8 @@ begin
   if not PuedeExportar then
     Abort;
   Configuracion := CrearConfiguracionCobrosFactura(TipoFacturaFiltro);
-  ExportarExcel(
-    ParametrosApp,
+  ExportarRejillaExcel(
+    
     cxgrdRecibos,
     Configuracion.PrefijoExportacion +
       dsTablaG.Dataset.FieldByName(fseriefac).AsString + '_' +

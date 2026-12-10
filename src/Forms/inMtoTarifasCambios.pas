@@ -1394,7 +1394,7 @@ procedure TfrmMtoTarifasCambios.btnExportarStockArticuloClick(
 begin
   if PuedeExportar and Assigned(FDatosStockArticulo) and
     FDatosStockArticulo.unqryStockArticulos.Active then
-    ExportarExcel(ParametrosApp, cxgrdStockArticulo,
+    ExportarRejillaExcel(cxgrdStockArticulo,
       'Stock_' + FArticuloStockCargado);
 end;
 

@@ -30,6 +30,7 @@ uses
   cxGridTableView, cxGridDBTableView, cxGridDBDataDefinitions, cxGrid, dxmdaset,
   cxTextEdit, dxBevel, cxImage,
   inLibDevExp, cxGridExportLink, inLibUser, System.UITypes, System.Types,
+  inLibPreviewExcel,
   inLibPerfilesUsuarioIntf, inLibAnfitrionMtoIntf, Uni, inLibDir,
   inLibDatasets,
   Data.DBCommon, inLibWin,
@@ -66,7 +67,7 @@ type
   TAccesoBotonCancelar = class(TcxButton);
   THackWinControl = class(TWinControl);
   TfrmMtoGen = class(TfrmBase, IMantenimientoEmbebido,
-    IVentanaSeparable)
+    IVentanaSeparable, IAutorizacionExcelMto)
     pButtonPage: TPanel;
     pButtonRightBar: TPanel;
     pButtonBDStat: TPanel;
@@ -354,7 +355,8 @@ type
     procedure ResetForm;  virtual;
     procedure AplicarPermisosPantalla;
     function PuedeImprimir: Boolean;
-    function PuedeExportar: Boolean;
+    procedure ExportarRejillaExcel(ARejilla: TcxGrid;
+      const ANombreArchivo: string; AFormatoNativo: Boolean = True);
     procedure AbrirPerfiles(bTabVisible:Boolean);
     procedure CargarPerfilesParticulares; virtual;
     procedure RecogerPerfilesParticulares(var oList: TPerfilList;
@@ -384,6 +386,9 @@ type
     function SqlRestriccionUsuario: string; virtual;
   public
     destructor Destroy; override;
+    function PuedeExportar: Boolean;
+    function PuedeEditarExcel: Boolean;
+    function ClaveExportacionExcel: string;
   end;
 
 implementation
@@ -409,7 +414,7 @@ uses
      System.Diagnostics,    // TStopwatch para cronometrar carga inicial
      System.TypInfo, inLibDiag,
   inLibMsgComun, inLibMsgConfiguracion, inLibMenuIconos,
-  inLibExcepcionesAplicacionIntf;
+  inLibExcepcionesAplicacionIntf, inMtoPreviewExcel;
 
 function TfrmMtoGen.GetConexionTrabajo: TUniConnection;
 begin
@@ -1143,6 +1148,8 @@ var
   sCall: string;
 begin
   sCall := CallPantalla;
+  if (sCall = '') and (AAccion = apmEditarExcel) then
+    sCall := ClassName;
   if sCall = '' then
     Result := True
   else
@@ -1472,6 +1479,21 @@ end;
 function TfrmMtoGen.PuedeExportar: Boolean;
 begin
   Result := PuedeAccionMto(apmExcel);
+end;
+
+function TfrmMtoGen.PuedeEditarExcel: Boolean;
+begin
+  Result := PuedeExportar and PuedeAccionMto(apmEditarExcel);
+end;
+
+function TfrmMtoGen.ClaveExportacionExcel: string;
+var
+  sPantalla: string;
+begin
+  sPantalla := CallPantalla;
+  if sPantalla = '' then
+    sPantalla := ClassName;
+  Result := 'Mantenimientos/' + sPantalla;
 end;
 
 procedure TfrmMtoGen.BloquearTabPorOcupado(Bloquear: Boolean);
@@ -3221,8 +3243,22 @@ end;
 
 procedure TfrmMtoGen.sbExportExcelClick(Sender: TObject);
 begin
-  if PuedeExportar then
-    ExportarExcel(ParametrosApp, cxGrdPrincipal, 'Listado');
+  ExportarRejillaExcel(cxGrdPrincipal, 'Listado');
+end;
+
+procedure TfrmMtoGen.ExportarRejillaExcel(ARejilla: TcxGrid;
+  const ANombreArchivo: string; AFormatoNativo: Boolean);
+var
+  sRejilla: string;
+begin
+  if Assigned(ARejilla) and PuedeExportar then
+  begin
+    sRejilla := ARejilla.Name;
+    if sRejilla = '' then
+      sRejilla := ANombreArchivo;
+    MostrarExcelDeRejilla(Self, ARejilla, ClaveExportacionExcel + '/' +
+      sRejilla, ANombreArchivo, nil, AFormatoNativo);
+  end;
 end;
 
 procedure TfrmMtoGen.SeleccionGuiasAceptada(ACampos, AVisibles: TStrings);

@@ -3941,7 +3941,7 @@ procedure TfrmMtoOpeTraspaso.ExportarIncidenciasTransitoClick(
   Sender: TObject);
 begin
   if Assigned(FRejillaIncidenciasTransito) then
-    ExportarExcel(ParametrosApp, FRejillaIncidenciasTransito,
+    ExportarRejillaExcel(FRejillaIncidenciasTransito,
       Format(SNombreArchivoIncidenciasTransito,
         [FormatDateTime('yyyymmdd', Date)]));
 end;

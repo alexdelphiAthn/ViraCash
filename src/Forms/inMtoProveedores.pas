@@ -470,7 +470,7 @@ begin
   inherited;
   if not PuedeExportar then
     Abort;
-  ExportarExcel(ParametrosApp, cxgrdLinFac,
+  ExportarRejillaExcel(cxgrdLinFac,
                 'Ventas de artículos por proveedor_' +
                      dsTablaG.DataSet.FieldByName('CODIGO_PRV_PRV').AsString);
 end;
