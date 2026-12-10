@@ -74,6 +74,7 @@ type
     FVersionHuella: Integer;
     FModelo: string;
     FGenerado: string;
+    FScripts: TArray<string>;
     FHuellas: THuellasEsquema;
     FElementos: TElementosHuella;
     FCodigo: TDictionary<string, TElementosHuella>;
@@ -93,6 +94,7 @@ type
     property VersionHuella: Integer read FVersionHuella;
     property Modelo: string read FModelo;
     property Generado: string read FGenerado;
+    property Scripts: TArray<string> read FScripts;
   end;
 
   TComprobacionIntegridad = record
@@ -488,6 +490,8 @@ procedure TEsquemaIdeal.LeerJson(const AJson: string);
 var
   oRaiz: TJSONValue;
   oDatos, oHuellas, oElementos, oCodigo, oMotor: TJSONObject;
+  oScripts: TJSONValue;
+  oScript: TJSONValue;
   oPar: TJSONPair;
   eApartado: TApartadoHuella;
 begin
@@ -499,6 +503,10 @@ begin
     FVersionHuella := oDatos.GetValue<Integer>('version_huella');
     FModelo := oDatos.GetValue<string>('modelo');
     FGenerado := oDatos.GetValue<string>('generado');
+    oScripts := oDatos.GetValue('scripts');
+    if oScripts is TJSONArray then
+      for oScript in TJSONArray(oScripts) do
+        FScripts := FScripts + [oScript.Value];
     oHuellas := ObjetoJson(oDatos, 'huellas');
     FHuellas.Global := oHuellas.GetValue<string>('GLOBAL');
     oElementos := ObjetoJson(oDatos, 'elementos');

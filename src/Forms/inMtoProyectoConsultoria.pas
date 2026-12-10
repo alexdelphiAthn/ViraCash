@@ -1805,7 +1805,8 @@ begin
   end;
 end;
 
-procedure CargarEjemploClientes(out Elementos: TArray<TPaginaExtension>);
+procedure CargarPlantillaProyecto(const Recurso: string;
+  out Elementos: TArray<TPaginaExtension>);
 var
   Ejemplo, Archivos: TJSONObject;
   Par: TJSONPair;
@@ -1813,7 +1814,7 @@ var
   Proyecto: string;
   i: Integer;
 begin
-  Ejemplo := TJSONObject.ParseJSONValue(TextoPlantilla('CONS_CLIENTES'))
+  Ejemplo := TJSONObject.ParseJSONValue(TextoPlantilla(Recurso))
     as TJSONObject;
   try
     Archivos := TJSONObject.ParseJSONValue(Plantilla(False)) as TJSONObject;
@@ -1862,6 +1863,7 @@ var
   Borrador, Ayuda: TPaginaExtension;
   Estado, RotuloAbrir, RotuloCancelar: string;
   Grupos: TStringList;
+  InicioBorradores: Integer;
   i, Margen, Hueco, AnchoAbrir, AnchoCancelar, AnchoBotones: Integer;
 begin
   Paginas := Repo.Borradores;
@@ -1891,6 +1893,9 @@ begin
     Lista.Properties.Items.Add(TextoConsultoria('Nueva consultoría'));
     Lista.Properties.Items.Add(TextoConsultoria('Plantilla de aprendizaje · lista, ficha y selector'));
     Lista.Properties.Items.Add(TextoConsultoria('Plantilla de Clientes · llamadas y medidas'));
+    Lista.Properties.Items.Add(TextoConsultoria(
+      'Plantilla de canales de venta · monitor de cola'));
+    InicioBorradores := Lista.Properties.Items.Count;
     for Borrador in Paginas do
     begin
       Estado := Borrador.Grupo;
@@ -1919,14 +1924,17 @@ begin
     Cancelar.ModalResult := mrCancel;
     Result := F.ShowModal = mrOk;
     if Result then
-      if Lista.ItemIndex = 2 then
+      if Lista.ItemIndex in [2, 3] then
       begin
-        CargarEjemploClientes(Elementos);
+        if Lista.ItemIndex = 2 then
+          CargarPlantillaProyecto('CONS_CLIENTES', Elementos)
+        else
+          CargarPlantillaProyecto('CONS_CANALES', Elementos);
         P := Elementos[0];
       end
-      else if Lista.ItemIndex > 2 then
+      else if Lista.ItemIndex >= InicioBorradores then
       begin
-        Estado := Grupos[Lista.ItemIndex-3];
+        Estado := Grupos[Lista.ItemIndex - InicioBorradores];
         for i := 0 to High(Paginas) do
           if SameText(Paginas[i].Grupo,Estado) or
             ((Paginas[i].Grupo='') and SameText(Paginas[i].Nombre,Estado)) then

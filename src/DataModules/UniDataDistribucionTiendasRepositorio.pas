@@ -38,6 +38,7 @@ function SqlUnidadesDocumentoDistribucion: string;
 function SqlAlmacenesDistribucion: string;
 function SqlStocksDistribucion(ANumeroSkus: Integer): string;
 function SqlAsignacionesDistribucion: string;
+function SqlFaltaStockPropuesta: string;
 function SqlFirmaPropuestasResueltas: string;
 function SqlRechazarPropuestaTraspaso: string;
 function SqlGuardarPrioridadAlmacen: string;
@@ -62,7 +63,8 @@ implementation
 uses
   System.Generics.Collections, Data.DB,
   inLibMsgDistribucionTiendas, System.Math,
-  inLibDocumentosTrabajo, UniDataDocumentosTrabajoRepositorio;
+  inLibDocumentosTrabajo, inLibDocumentosTrabajoEstados,
+  UniDataDocumentosTrabajoRepositorio;
 
 const
   TOLERANCIA_CANTIDAD = 0.000001;
@@ -478,6 +480,20 @@ begin
     ' WHERE ALM.CODIGO_ALM_ALM = :ALMACEN';
 end;
 
+function SqlFaltaStockPropuesta: string;
+begin
+  Result :=
+    '(P.ESTADO_TRPRO IN (''PENDIENTE'', ''TRASLADADO PARCIAL'') ' +
+    'AND EXISTS (SELECT 1 FROM fza_traspasos_propuestas_lineas LP ' +
+    '  WHERE LP.ID_TRPRO_TRPROLIN = P.ID_TRPRO ' +
+    '  AND GREATEST(LP.CANTIDAD_TRPROLIN - ' +
+    '               LP.CANTIDAD_TRASPASADA_TRPROLIN, 0) > ' +
+    '     GREATEST(0, COALESCE((SELECT SUM(S.CANTIDAD_STK) ' +
+    '        FROM fza_articulos_stockactual S ' +
+    '        WHERE S.CODIGO_ALM_STK = P.CODIGO_ALM_ORIGEN_TRPRO ' +
+    '          AND S.CODIGO_UNIDAD_STK = LP.CODIGO_UNIDAD_TRPROLIN), 0))))';
+end;
+
 function SqlCabecerasPropuestasTraspaso(const AFiltro: string): string;
 begin
   Result :=
@@ -494,7 +510,8 @@ begin
     '       COALESCE(P.NUMERO_OPERACION_TRPRO, '''') ' +
     '         AS NUMERO_OPERACION_TRPRO, ' +
     '       COALESCE(P.MOTIVO_RECHAZO_TRPRO, '''') ' +
-    '         AS MOTIVO_RECHAZO_TRPRO ' +
+    '         AS MOTIVO_RECHAZO_TRPRO, ' +
+            SqlFaltaStockPropuesta + ' AS FALTA_STOCK ' +
     '  FROM fza_traspasos_propuestas P ' +
     '  LEFT JOIN fza_documentos_trabajo DTR ' +
     '    ON DTR.ID_DTR = P.ID_DTR_TRPRO ' +
@@ -902,6 +919,7 @@ begin
         oConsulta.FieldByName('NUMERO_OPERACION_TRPRO').AsString;
       Propuesta.MotivoRechazo :=
         oConsulta.FieldByName('MOTIVO_RECHAZO_TRPRO').AsString;
+      Propuesta.FaltaStock := oConsulta.FieldByName('FALTA_STOCK').AsInteger <> 0;
       Lista.Add(Propuesta);
       oConsulta.Next;
     end;
@@ -1092,6 +1110,16 @@ begin
     if bTransaccionPropia then
       FConexion.StartTransaction;
     try
+      // Confirmación, edición y reparto toman primero la misma cabecera.
+      oConsulta.SQL.Text := 'SELECT ESTADO_DTR FROM fza_documentos_trabajo ' +
+        'WHERE ID_DTR = :ID FOR UPDATE';
+      oConsulta.ParamByName('ID').AsLargeInt := AIdDocumento;
+      oConsulta.Open;
+      if oConsulta.IsEmpty or
+         EsDocumentoTrabajoArchivado(oConsulta.Fields[0].AsString) then
+        raise EDistribucionTiendasDesactualizada.Create(
+          SErrorDistribucionTiendasDesactualizada);
+      oConsulta.Close;
       SincronizarPropuestas(
         oConsulta, AIdDocumento, AFirmaResueltas, AAsignaciones, AUsuario);
       if bTransaccionPropia then

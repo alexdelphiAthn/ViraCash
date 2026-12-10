@@ -51,6 +51,7 @@ type
     FIdDtr: Int64;
     FAlmacen: string;
     FTitulo: string;
+    FSkusConfirmados: TArray<string>;
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
     function ValidarAntesDePrevisualizar(out AMensaje: string): Boolean;
       override;
@@ -60,6 +61,8 @@ type
     function TextoExcluirYaCargados: string; override;
     procedure ConfigurarPreviewExtra; override;
     function TextoResumenPreview(ANumeroRegistros: Integer): string; override;
+    function ContarPendientesPreview(out ATextoSinPendientes: string):
+      Integer; override;
     function EjecutarInsercion(out ANumInsertados: Integer;
                                out ACodigos: TArray<string>): Boolean;
       override;
@@ -90,6 +93,9 @@ uses
   inLibMensajesVcl,
   inLibCargaMasivaArticulosReglas, inLibUser, inLibMsgArticulos,
   inLibMsgComun, inLibMsgVentas;
+
+resourcestring
+  SInfoSinSkusVisibles = 'El filtro no deja ningún SKU visible para cargar.';
 
 class function TfrmModalAddBlockDocumentoTrabajo.Ejecutar(
   AOwner: TComponent;
@@ -309,6 +315,34 @@ begin
     [IntToStr(ANumeroRegistros)]);
 end;
 
+function TfrmModalAddBlockDocumentoTrabajo.ContarPendientesPreview(
+  out ATextoSinPendientes: string): Integer;
+var
+  Fila, Registro, Visibles: Integer;
+  Sku: string;
+begin
+  Result := 0;
+  Visibles := tvPreview.DataController.FilteredRecordCount;
+  ATextoSinPendientes := SInfoArticulosYaCargadosAddBlock;
+  if Visibles = 0 then
+    ATextoSinPendientes := SInfoSinSkusVisibles;
+  SetLength(FSkusConfirmados, Visibles);
+  for Fila := 0 to Visibles - 1 do
+  begin
+    Registro := tvPreview.DataController.FilteredRecordIndex[Fila];
+    Sku := VarToStr(tvPreview.DataController.Values[
+      Registro, colPrevCodigo.Index]);
+    if (Sku <> '') and
+       (VarToStr(tvPreview.DataController.Values[
+          Registro, colPrevYaCargado.Index]) <> 'S') then
+    begin
+      FSkusConfirmados[Result] := Sku;
+      Inc(Result);
+    end;
+  end;
+  SetLength(FSkusConfirmados, Result);
+end;
+
 function TfrmModalAddBlockDocumentoTrabajo.EjecutarInsercion(
   out ANumInsertados: Integer;
   out ACodigos: TArray<string>): Boolean;
@@ -320,13 +354,14 @@ begin
   ANumInsertados := 0;
   SetLength(ACodigos, 0);
   if Assigned(DatosPreview) and DatosPreview.Active and
-     (DatosPreview.RecordCount > 0) then
+     (Length(FSkusConfirmados) > 0) then
   begin
     oParametros.IdDocumento := FIdDtr;
     oParametros.CodigosAlmacen := RecogerCodigosAlmacenesSeleccionados;
     oParametros.ReservaStockOrigen := spnReservaStockOrigen.Value;
     oParametros.MaximoServirPorSku := spnMaximoServirPorSku.Value;
     oParametros.Usuario := IdentidadSesion.Usuario;
+    oParametros.SkusConfirmados := FSkusConfirmados;
     try
       oResultado := InsercionesCargaMasiva.InsertarDocumentoTrabajo(
         ConsultaPreview,

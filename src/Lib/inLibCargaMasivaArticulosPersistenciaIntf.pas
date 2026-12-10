@@ -108,6 +108,7 @@ type
   TParametrosInsercionDocumentoTrabajo = record
     IdDocumento: Int64;
     CodigosAlmacen: TArray<string>;
+    SkusConfirmados: TArray<string>;
     ReservaStockOrigen: Double;
     MaximoServirPorSku: Double;
     Usuario: string;

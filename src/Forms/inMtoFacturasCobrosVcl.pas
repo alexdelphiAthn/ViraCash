@@ -341,7 +341,7 @@ begin
     sEfectos := AContexto.EfectosSeleccionados;
     if sEfectos = '' then
       sEfectos := AContexto.Efectos.FieldByName('NUMERO_EFV').AsString;
-    Formulario := TfrmPrintRecFac.Create(Application);
+    Formulario := TfrmPrintRecFac.Create(AContexto.PropietarioVisual);
     try
       Formulario.dmFac := AContexto.DataModule;
       Formulario.edtNroFac.Text := AContexto.Cabecera.FieldByName(
@@ -368,7 +368,7 @@ begin
     ImprimirReciboEfectos(AContexto)
   else
   begin
-    Formulario := TfrmPrintRecFac.Create(Application);
+    Formulario := TfrmPrintRecFac.Create(AContexto.PropietarioVisual);
     try
       Formulario.dmFac := AContexto.DataModule;
       Formulario.edtNroFac.Text := AContexto.Cabecera.FieldByName(

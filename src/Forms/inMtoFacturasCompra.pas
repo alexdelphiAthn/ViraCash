@@ -904,7 +904,7 @@ begin
                  'SERIE_FACC').AsString;
     sNumero := dmmFacturasCompra.unqryTablaG.FieldByName(
                  'NUMERO_FACC').AsString;
-    form := TfrmPrintFacCompra.Create(Application);
+    form := TfrmPrintFacCompra.Create(Self);
     try
       form.dmFacc         := dmmFacturasCompra;
       form.edtSerie.Text  := sSerie;
@@ -942,7 +942,7 @@ begin
                  'SERIE_FACC').AsString;
     sNumero := dmmFacturasCompra.unqryTablaG.FieldByName(
                  'NUMERO_FACC').AsString;
-    form := TfrmPrintFacCompraV.Create(Application);
+    form := TfrmPrintFacCompraV.Create(Self);
     try
       form.dmFacc         := dmmFacturasCompra;
       form.edtSerie.Text  := sSerie;

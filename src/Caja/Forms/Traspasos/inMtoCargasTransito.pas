@@ -543,7 +543,7 @@ begin
   if PuedeExportar then
     ExportarRejillaExcel(grdIncidencias,
       Format(SNombreArchivoIncidenciasTransito,
-        [FormatDateTime('yyyymmdd', Date)]));
+        [FormatDateTime('yyyymmdd', Date)]), True, 'Incidencias');
 end;
 
 function TfrmMtoCargasTransito.IncidenciasSeleccionadas: TArray<Int64>;

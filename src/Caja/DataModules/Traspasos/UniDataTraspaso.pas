@@ -296,6 +296,8 @@ type
     procedure MarcarPropuestaConfirmada(
       QryTrx: TUniQuery;
       const AContexto: TContextoGrabacionTraspaso);
+    function RepartoPropuestaVigente(Consulta: TUniQuery;
+      const AContexto: TContextoGrabacionTraspaso): Boolean;
     procedure AnotarLineasPropuestaTraspasadas(QryTrx: TUniQuery);
     function CrearContextoGrabacionTraspaso(
       const AAlmacenDestino: string): TContextoGrabacionTraspaso;
@@ -546,6 +548,12 @@ resourcestring
   SAvisoTraspasoOcupado =
     'No se ha grabado el traspaso porque coincide con otra operación. ' +
     'Vuelva a intentar la grabación.';
+  SAvisoDocumentoPropuestaModificado =
+    'El documento de trabajo ha cambiado. Revise el reparto antes de ' +
+    'confirmar la propuesta.';
+  SAvisoPropuestaDesfasadaCerrada =
+    'El documento de trabajo ha cambiado. Se ha cerrado la parte pendiente ' +
+    'de la propuesta y se ha liberado su reserva. Revise el reparto.';
 
 constructor TdmTraspaso.Create(
   AOwner: TComponent;
@@ -770,6 +778,7 @@ begin
   if Assigned(AConfig.Lectura) then
   begin
     rConfig := AConfig;
+  rConfig.PermitirLoteEnSalida := True;
     rConfig.DesglosarLinea :=
       procedure(ALinea: TDataSet;
         const AAsignaciones: TArray<TAsignacionLote>)
@@ -1684,7 +1693,8 @@ const
   SQL_ACTUAL = 'SELECT P.POSICION, COALESCE(SUM(S.CANTIDAD_STK), 0) AS STK ' +
     'FROM (%s) P LEFT JOIN fza_articulos_stockactual S ' +
     'ON S.CODIGO_ALM_STK = :ALM AND S.CODIGO_UNIDAD_STK = P.SKU ' +
-    'AND (P.LOTE = '''' OR S.LOTE_STK = P.LOTE) GROUP BY P.POSICION';
+    'AND (P.POR_LOTE = 0 OR COALESCE(S.LOTE_STK, '''') = P.LOTE) ' +
+    'GROUP BY P.POSICION';
   SQL_EN_FECHA = 'SELECT P.POSICION, COALESCE(SUM(CASE ' +
     'WHEN M.TIPO_MOV = ''E'' THEN M.CANTIDAD_MOV ' +
     'ELSE -M.CANTIDAD_MOV END), 0) AS STK ' +
@@ -1692,12 +1702,13 @@ const
     'ON M.CODIGO_ALM_MOV = :ALM AND M.CODIGO_UNIDAD_MOV = P.SKU ' +
     'AND M.ESACTIVO_MOV = ''S'' ' +
     'AND (M.FECHA_MOV IS NULL OR M.FECHA_MOV <= :FECHA) ' +
-    'AND (P.LOTE = '''' OR M.LOTE_MOV = P.LOTE) GROUP BY P.POSICION';
+    'AND (P.POR_LOTE = 0 OR COALESCE(M.LOTE_MOV, '''') = P.LOTE) ' +
+    'GROUP BY P.POSICION';
   SQL_CLAVE = 'SELECT %0:d AS POSICION, ' +
     'CAST(:SKU%0:d AS CHAR CHARACTER SET utf8mb4) ' +
     'COLLATE utf8mb4_spanish_ci AS SKU, ' +
     'CAST(:LOTE%0:d AS CHAR CHARACTER SET utf8mb4) ' +
-    'COLLATE utf8mb4_spanish_ci AS LOTE';
+    'COLLATE utf8mb4_spanish_ci AS LOTE, :POR_LOTE%0:d AS POR_LOTE';
 var
   Consulta: TStringBuilder;
   i, Inicio, Fin, Separador: Integer;
@@ -1738,6 +1749,8 @@ begin
         end;
         qryAux.ParamByName('SKU' + IntToStr(i)).AsString := Sku;
         qryAux.ParamByName('LOTE' + IntToStr(i)).AsString := Lote;
+        qryAux.ParamByName('POR_LOTE' + IntToStr(i)).AsInteger :=
+          Ord(Separador > 0);
       end;
       qryAux.Open;
       try
@@ -1797,8 +1810,7 @@ begin
       if (sSku <> '') and ((AFecha = 0) or (dCant > 0)) then
       begin
         Acumular(sSku, dCant);
-        if sLote <> '' then
-          Acumular(sSku + #9 + sLote, dCant);
+        Acumular(sSku + #9 + sLote, dCant);
       end;
       cdsLineas.Next;
     end;
@@ -1818,6 +1830,8 @@ begin
         begin
           sSku := Copy(sClave, 1, iSeparador - 1);
           sLote := Copy(sClave, iSeparador + 1, MaxInt);
+          if sLote = '' then
+            sLote := SCaptionSinLote;
           sFalta := sFalta + Format(SDetalleStockLoteTraspasoInsuficiente,
             [sSku, sLote, FormatFloat('0.###', dCant),
              FormatFloat('0.###', dStock)]) + sLineBreak;
@@ -2125,7 +2139,9 @@ begin
     uspMov.ParamByName('p_CODARTICULO').AsString := ACodArticulo;
     // F-LOTEC-017: la serie o el lote viajan con su número y caducidad.
     uspMovLote := TUniStoredProc.Create(nil);
-    EjecutarMovimientoConLote(uspMov, uspMovLote, ALote, AFechaCaducidad);
+    // Los movimientos deben usar el mismo lote que se comprobó en origen.
+    EjecutarMovimientoConLote(uspMov, uspMovLote, ALote, AFechaCaducidad,
+      Trim(ALote) <> '');
     if AFechaMovimiento > 0 then
     begin
       QryFecha := TUniQuery.Create(nil);
@@ -2363,6 +2379,82 @@ end;
 // cerró, o el destino elegido no es el suyo, no cuadra ninguna fila y
 // la excepción deshace el traspaso entero. Una trasladada en parte se
 // puede volver a traspasar hasta que se dé por trasladada.
+function TdmTraspaso.RepartoPropuestaVigente(Consulta: TUniQuery;
+  const AContexto: TContextoGrabacionTraspaso): Boolean;
+var
+  IdDocumento: Int64;
+  AlmacenDocumento, Estado: string;
+begin
+  // Tomar primero la cabecera, igual que el guardado de sus líneas.
+  Consulta.SQL.Text :=
+    'SELECT ID_DTR, ESTADO_DTR, CODIGO_ALM_DTR ' +
+    'FROM fza_documentos_trabajo WHERE ID_DTR = (' +
+    '  SELECT ID_DTR_TRPRO FROM fza_traspasos_propuestas ' +
+    '  WHERE ID_TRPRO = :PROPUESTA) FOR UPDATE';
+  Consulta.ParamByName('PROPUESTA').AsLargeInt := FIdPropuesta;
+  Consulta.Open;
+  try
+    Estado := Consulta.FieldByName('ESTADO_DTR').AsString;
+    if Consulta.IsEmpty or
+       not (EsDocumentoTrabajoCreado(Estado) or
+            EsDocumentoTrabajoEnviado(Estado)) then
+      raise EValidacionTraspaso.Create(SAvisoDocumentoPropuestaModificado);
+    IdDocumento := Consulta.FieldByName('ID_DTR').AsLargeInt;
+    AlmacenDocumento := Consulta.FieldByName('CODIGO_ALM_DTR').AsString;
+  finally
+    Consulta.Close;
+  end;
+  Consulta.SQL.Text :=
+    'SELECT ID_TRPRO FROM fza_traspasos_propuestas ' +
+    'WHERE ID_TRPRO = :PROPUESTA AND ID_DTR_TRPRO = :DOC ' +
+    'AND ESTADO_TRPRO IN (:PENDIENTE, :PARCIAL) ' +
+    'AND CODIGO_ALM_ORIGEN_TRPRO = :ORIGEN ' +
+    'AND CODIGO_ALM_DESTINO_TRPRO = :DESTINO FOR UPDATE';
+  Consulta.ParamByName('PROPUESTA').AsLargeInt := FIdPropuesta;
+  Consulta.ParamByName('DOC').AsLargeInt := IdDocumento;
+  Consulta.ParamByName('PENDIENTE').AsString :=
+    ESTADO_PROPUESTA_TRASPASO_PENDIENTE;
+  Consulta.ParamByName('PARCIAL').AsString :=
+    ESTADO_PROPUESTA_TRASPASO_TRASLADADO_PARCIAL;
+  Consulta.ParamByName('ORIGEN').AsString := AContexto.AlmacenOrigen;
+  Consulta.ParamByName('DESTINO').AsString := AContexto.AlmacenDestino;
+  Consulta.Open;
+  try
+    if Consulta.IsEmpty then
+      raise EValidacionTraspaso.CreateFmt(SErrorPropuestaTraspasoNoPendiente,
+        [FIdPropuesta, AContexto.AlmacenOrigen, AContexto.AlmacenDestino]);
+  finally
+    Consulta.Close;
+  end;
+
+  // Revalidar cada SKU propuesto contra las cantidades vigentes del origen.
+  // Las demás propuestas del mismo origen también consumen asignación.
+  Consulta.SQL.Text :=
+    'SELECT 1 FROM fza_traspasos_propuestas_lineas L ' +
+    'WHERE L.ID_TRPRO_TRPROLIN = :PROPUESTA ' +
+    'AND L.CANTIDAD_TRPROLIN > 0 AND (' +
+    '  SELECT COALESCE(SUM(R.CONFIRMADA + R.PENDIENTE), 0) ' +
+    '  FROM (' + SqlAsignacionesDistribucion + ') R ' +
+    '  WHERE R.ORIGEN = :ORIGEN ' +
+    '    AND R.CODIGO_UNIDAD = L.CODIGO_UNIDAD_TRPROLIN ' +
+    ') > (' +
+    '  SELECT COALESCE(SUM(D.CANTIDAD_DTL), 0) ' +
+    '  FROM fza_documentos_trabajo_lineas D WHERE D.ID_DTR_DTL = :ID_DTR ' +
+    '    AND D.CODIGO_UNIDAD_DTL = L.CODIGO_UNIDAD_TRPROLIN ' +
+    '    AND COALESCE(NULLIF(D.CODIGO_ALM_DTL, ''''), :ALM_DOC) = :ORIGEN ' +
+    ') LIMIT 1';
+  Consulta.ParamByName('PROPUESTA').AsLargeInt := FIdPropuesta;
+  Consulta.ParamByName('ID_DTR').AsLargeInt := IdDocumento;
+  Consulta.ParamByName('ORIGEN').AsString := AContexto.AlmacenOrigen;
+  Consulta.ParamByName('ALM_DOC').AsString := AlmacenDocumento;
+  Consulta.Open;
+  try
+    Result := Consulta.IsEmpty;
+  finally
+    Consulta.Close;
+  end;
+end;
+
 procedure TdmTraspaso.MarcarPropuestaConfirmada(
   QryTrx: TUniQuery;
   const AContexto: TContextoGrabacionTraspaso);
@@ -2566,6 +2658,7 @@ var
   oConsulta: TUniQuery;
   Contexto: TContextoGrabacionTraspaso;
   TraspasoDirecto: Boolean;
+  PropuestaDesfasada: Boolean;
 begin
   Result := False;
   oConsulta := TUniQuery.Create(nil);
@@ -2573,6 +2666,7 @@ begin
     oConsulta.Connection := FConexion;
     Contexto := AContexto;
     TraspasoDirecto := Trim(ANumSolicitud) = '';
+    PropuestaDesfasada := False;
     try
       Result := EjecutarConReintentoBloqueoBBDD(
         procedure
@@ -2581,20 +2675,32 @@ begin
         begin
           FConexion.StartTransaction(ilReadCommitted);
           try
-            // Como en ventas, tomar el contador de caja antes del stock.
-            // Los números se confirman junto con el traspaso.
-            Contexto.NumeroOperacion := SiguienteOpCaja(Contexto.Empresa,
-              Contexto.AlmacenOrigen, Contexto.Caja, Contexto.Usuario);
-            Contexto.NumeroDocumento := SiguienteNumeroDocumento(
-              Contexto.SerieDocumento, Contexto.TipoDocumento,
-              Contexto.Empresa, Contexto.Usuario);
-            if not TraspasoDirecto then
-              ExigirSolicitudPendiente(ANumSolicitud, ASerieSolicitud,
-                Contexto.AlmacenOrigen, Contexto.AlmacenDestino);
-            ExigirStockParaGrabarTraspaso(Contexto, TraspasoDirecto);
-            Total := GrabarLineasTraspaso(oConsulta, Contexto);
-            RegistrarOperacionTraspaso(oConsulta, Contexto, Total,
-              ANumSolicitud, ASerieSolicitud);
+            PropuestaDesfasada := (FIdPropuesta > 0) and
+              not RepartoPropuestaVigente(oConsulta, Contexto);
+            if PropuestaDesfasada then
+            begin
+              if not CrearRepositorioPropuestas.RechazarPropuesta(
+                  FIdPropuesta, SAvisoPropuestaDesfasadaCerrada,
+                  Contexto.Usuario) then
+                raise EValidacionTraspaso.Create(
+                  SAvisoDocumentoPropuestaModificado);
+            end
+            else
+            begin
+              // Como en ventas, tomar el contador de caja antes del stock.
+              Contexto.NumeroOperacion := SiguienteOpCaja(Contexto.Empresa,
+                Contexto.AlmacenOrigen, Contexto.Caja, Contexto.Usuario);
+              Contexto.NumeroDocumento := SiguienteNumeroDocumento(
+                Contexto.SerieDocumento, Contexto.TipoDocumento,
+                Contexto.Empresa, Contexto.Usuario);
+              if not TraspasoDirecto then
+                ExigirSolicitudPendiente(ANumSolicitud, ASerieSolicitud,
+                  Contexto.AlmacenOrigen, Contexto.AlmacenDestino);
+              ExigirStockParaGrabarTraspaso(Contexto, TraspasoDirecto);
+              Total := GrabarLineasTraspaso(oConsulta, Contexto);
+              RegistrarOperacionTraspaso(oConsulta, Contexto, Total,
+                ANumSolicitud, ASerieSolicitud);
+            end;
             FConexion.Commit;
           except
             if FConexion.InTransaction then
@@ -2608,6 +2714,8 @@ begin
     end;
     if Result then
     begin
+      if PropuestaDesfasada then
+        raise EValidacionTraspaso.Create(SAvisoPropuestaDesfasadaCerrada);
       AContexto := Contexto;
       ANumOperacion := Contexto.NumeroOperacion;
       FUltimoDocumentoGrabado := Contexto;

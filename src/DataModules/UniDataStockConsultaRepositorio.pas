@@ -846,8 +846,9 @@ begin
     // La vista da un pendiente por SKU y almacén, no por lote.
     Result := CSelSku +
       '       STK.CODIGO_ALM_STK AS ALM, ' +
-      '       SUM(STK.CANTIDAD_STK) - ' +
-      '         MAX(COALESCE(V.CANTIDAD_PTE_TRASPASAR, 0)) AS CANTIDAD, ' +
+      '       GREATEST(LEAST(0, SUM(STK.CANTIDAD_STK)), ' +
+      '         SUM(STK.CANTIDAD_STK) - ' +
+      '         MAX(COALESCE(V.CANTIDAD_PTE_TRASPASAR, 0))) AS CANTIDAD, ' +
       '       ' + sEstado + ' AS ESTADO_NUM ' +
       '  FROM fza_articulos_skus SKU ' +
       '  JOIN fza_articulos_stockactual STK ' +
@@ -1291,19 +1292,25 @@ begin
 end;
 
 function ColumnasPendientesStockPestanas: string;
+var
+  Existencias, PendienteTraspasar: string;
 begin
+  Existencias := Format(
+    'SUM(CASE WHEN B.ESTADO_NUM = %d THEN B.CANTIDAD ELSE 0 END)',
+    [Ord(esExistencias)]);
+  PendienteTraspasar := Format(
+    'SUM(CASE WHEN B.ESTADO_NUM = %d THEN B.CANTIDAD ELSE 0 END)',
+    [Ord(esPdteTraspasar)]);
   Result := Format(
-      ', SUM(CASE WHEN B.ESTADO_NUM = %d THEN B.CANTIDAD ELSE 0 END) ' +
-      'AS `Pte. traspasar`, ' +
+      ', %s AS `Pte. traspasar`, ' +
       'SUM(CASE WHEN B.ESTADO_NUM = %d THEN B.CANTIDAD ELSE 0 END) ' +
       'AS `Pte. recibir trasp.`, ' +
       'SUM(CASE WHEN B.ESTADO_NUM = %d THEN B.CANTIDAD ELSE 0 END) ' +
       'AS `Pte. recibir compra`, ' +
-      'SUM(CASE WHEN B.ESTADO_NUM = %d THEN B.CANTIDAD ' +
-      'WHEN B.ESTADO_NUM = %d THEN -B.CANTIDAD ELSE 0 END) ' +
-      'AS Disponible, ALM.CODIGO_ALM_ALM AS CODIGO_ALM_STOCK',
-      [Ord(esPdteTraspasar), Ord(esPdteRecTraspaso),
-       Ord(esPdteRecibir), Ord(esExistencias), Ord(esPdteTraspasar)]);
+      'GREATEST(LEAST(0, %s), %s - %s) AS Disponible, ' +
+      'ALM.CODIGO_ALM_ALM AS CODIGO_ALM_STOCK',
+      [PendienteTraspasar, Ord(esPdteRecTraspaso), Ord(esPdteRecibir),
+       Existencias, Existencias, PendienteTraspasar]);
 end;
 
 function SqlDetalleStockConPestanas(

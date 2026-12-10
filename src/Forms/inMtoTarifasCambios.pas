@@ -1395,7 +1395,7 @@ begin
   if PuedeExportar and Assigned(FDatosStockArticulo) and
     FDatosStockArticulo.unqryStockArticulos.Active then
     ExportarRejillaExcel(cxgrdStockArticulo,
-      'Stock_' + FArticuloStockCargado);
+      'Stock_' + FArticuloStockCargado, True, 'StockArticulo');
 end;
 
 procedure TfrmMtoTarifasCambios.CrearColumnasTarifasArticulo;
@@ -2464,7 +2464,7 @@ begin
         DmArt := TdmArticulos.Create(nil);
         try
           FEtiquetasDmArt := DmArt;
-          Formulario := TfrmPrintEtiqArt.Create(Application);
+          Formulario := TfrmPrintEtiqArt.Create(Self);
           try
             Formulario.DM := DmArt;
             Formulario.Caption := STituloEtiquetasSesionTarifa;

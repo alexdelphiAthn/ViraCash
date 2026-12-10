@@ -234,6 +234,7 @@ type
     procedure CopiarImpuestosOrigen;
     procedure CopiarTotalesOrigen;
     function DatoOrigen(AFila, AColumna: Integer): Variant;
+    function DatoListadoOrigen(AFila: Integer; const ACampo: string): Variant;
     function FormatoOrigen(AFila, AColumna: Integer): string;
     function EstiloOrigen(AFila, AColumna: Integer;
       const AAtributo: string): Variant;
@@ -1242,6 +1243,42 @@ begin
   else if Assigned(FDatosOrigen) then
     if not FDatosOrigen.TryGetValue(Point(AColumna - 1, AFila - 1), Result) then
       Result := Null;
+end;
+
+function IndiceCampoListado(const AFuente: TFuenteExcelPersonalizado;
+  const ACampo: string): Integer;
+var
+  i: Integer;
+begin
+  Result := -1;
+  if ACampo <> '' then
+    for i := 0 to High(AFuente.ColumnasExportadas) do
+      if SameText(AFuente.ColumnasExportadas[i].Campo, ACampo) then
+      begin
+        Result := i;
+        Break;
+      end;
+end;
+
+function TExcelScript.DatoListadoOrigen(AFila: Integer;
+  const ACampo: string): Variant;
+var
+  oFuente: TFuenteExcelPersonalizado;
+  iColumna: Integer;
+begin
+  Result := Null;
+  if Assigned(FHojaOrigen) and (FHoja = FHojaOrigen) then
+    for oFuente in FFuentes do
+      if (oFuente.HojaExportada <> '') and
+        SameText(oFuente.HojaExportada, FHojaOrigen.Caption) then
+      begin
+        iColumna := IndiceCampoListado(oFuente, ACampo);
+        if iColumna >= 0 then
+        begin
+          Result := DatoOrigen(AFila, iColumna + 1);
+          Break;
+        end;
+      end;
 end;
 
 function TExcelScript.FormatoOrigen(AFila, AColumna: Integer): string;
@@ -2291,7 +2328,7 @@ begin
   oTexto := TStringBuilder.Create;
   try
     for oFuente in AFuentes do
-      if Length(oFuente.Columnas) > 0 then
+      if (oFuente.HojaExportada = '') and (Length(oFuente.Columnas) > 0) then
       begin
         oTexto.AppendLine('// Campos disponibles en ' + oFuente.Hoja + ':');
         for oColumna in oFuente.Columnas do
@@ -2354,9 +2391,29 @@ var
   oCelda: TdxSpreadSheetCell;
   rTitulo: TRect;
   iHoja: Integer;
-  sTitulo, sColumna, sCondicion, sLectura: string;
+  sTitulo, sColumna, sCondicion, sLectura, sDato: string;
   oTitulos, oDetalle: TStringBuilder;
   oProcedimientos: TProcedimientosScriptExcel;
+
+  function LecturaDeRejilla(AColumna: Integer): string;
+  var
+    oFuente: TFuenteExcelPersonalizado;
+    sCampo: string;
+  begin
+    Result := 'Excel.DatoOrigen(Fila, ' + IntToStr(AColumna + 1) + ')';
+    for oFuente in AFuentes do
+      if (oFuente.HojaExportada <> '') and
+        SameText(oFuente.HojaExportada, oHoja.Caption) and
+        (AColumna < Length(oFuente.ColumnasExportadas)) then
+      begin
+        sCampo := oFuente.ColumnasExportadas[AColumna].Campo;
+        if IndiceCampoListado(oFuente, sCampo) = AColumna then
+        begin
+          Result := 'Excel.DatoListadoOrigen(Fila, ' + QuotedStr(sCampo) + ')';
+          Break;
+        end;
+      end;
+  end;
 
   function LecturaAlternativa(const AEtiqueta: string; AColumna: Integer):
     string;
@@ -2366,9 +2423,7 @@ var
   begin
     Result := '';
     for oFuente in AFuentes do
-      if not oFuente.SoloActual and
-        ((oFuente.HojaExportada = '') or
-          SameText(oFuente.HojaExportada, oHoja.Caption)) and
+      if not oFuente.SoloActual and (oFuente.HojaExportada = '') and
         (AColumna < Length(oFuente.ColumnasExportadas)) then
       begin
         oColumna := oFuente.ColumnasExportadas[AColumna];
@@ -2417,6 +2472,7 @@ begin
                   [rfReplaceAll]);
                 sTitulo := StringReplace(sTitulo, #10, ' ', [rfReplaceAll]);
                 sLectura := LecturaAlternativa(sTitulo, oCelda.ColumnIndex);
+                sDato := LecturaDeRejilla(oCelda.ColumnIndex);
                 if (sLectura <> '') and (RangoSeccionDocumentoExcel(
                   oHoja, sdeDetalleListado).Top < 0) then
                   oTitulos.AppendLine('    // Campo: ' + sLectura);
@@ -2431,7 +2487,7 @@ begin
                   '    if not Excel.RestaurarCeldaEspecialEnOrigen(Fila, ' +
                   sColumna + ') then');
                 oDetalle.AppendLine('      Excel.EscribirValor(Fila, ' +
-                  sColumna + ', Excel.DatoOrigen(Fila, ' + sColumna + '));');
+                  sColumna + ', ' + sDato + ');');
                 oDetalle.AppendLine('    Excel.AlinearHorizontal(Fila, ' +
                   sColumna + ', ''origen'');');
                 oDetalle.AppendLine('    Excel.Formato(Fila, ' + sColumna +

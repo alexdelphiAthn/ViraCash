@@ -474,7 +474,6 @@ begin
   if not PuedeExportar then
     Abort;
   ExportarRejillaExcel(
-    
     cxgrdEmpresasFacturas,
     'Historico_Borradores_Empresa_' +
     dsTablaG.Dataset.FieldByName('CODIGO_EMP_EMP').AsString);

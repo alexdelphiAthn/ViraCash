@@ -164,7 +164,43 @@ uses
   inLibActualizacionInstalacion,
   inLibActualizacionPrecedencia,
   inLibActualizacionVersion,
+  inLibHuellaEsquema,
+  inLibHuellaEsquemaRecurso,
   inLibMsgIntegraciones;
+
+resourcestring
+  SAvisoPublicacionConEsquemaAnterior =
+    'La versión publicada %s contiene un esquema anterior al de este ' +
+    'ejecutable. Espere una publicación que incluya la actualización ' +
+    'de inventarios.';
+
+function PublicacionConEsquemaAnterior(
+  const AManifiesto: TManifiestoActualizacion): Boolean;
+const
+  cRecuento = '20261206_issue1403_movimientos_recuento_inventario.sql';
+  cRegularizacion = '20261210_issues1420_1421_regularizacion_inventario.sql';
+  cAvisoSerie = '20261210_issues1422_aviso_serie_inventario.sql';
+var
+  Ideal: TEsquemaIdeal;
+  Script: TScriptActualizacion;
+  Nombre: string;
+begin
+  Result := False;
+  if AManifiesto.BuscarScript(cRecuento, Script) then
+  begin
+    Ideal := CargarEsquemaIdeal;
+    try
+      if Assigned(Ideal) then
+        for Nombre in Ideal.Scripts do
+          if (SameText(Nombre, cRegularizacion) or
+              SameText(Nombre, cAvisoSerie)) and
+             not AManifiesto.BuscarScript(Nombre, Script) then
+            Result := True;
+    finally
+      Ideal.Free;
+    end;
+  end;
+end;
 
 { TInteraccionActualizacion }
 
@@ -1200,6 +1236,9 @@ begin
   Result.Version := Manifiesto.Version;
   if not Manifiesto.Ok then
     Result.Mensaje := Manifiesto.Mensaje
+  else if PublicacionConEsquemaAnterior(Manifiesto) then
+    Result.Mensaje := Format(SAvisoPublicacionConEsquemaAnterior,
+      [Manifiesto.Version])
   else if not Manifiesto.HayVersion then
     Result.Mensaje := SInfoSinVersionesPublicadas
   else if not Manifiesto.ComparacionDisponible then
@@ -1670,6 +1709,9 @@ begin
   Result.Version := Manifiesto.Version;
   if not Manifiesto.Ok then
     Result.Mensaje := Manifiesto.Mensaje
+  else if PublicacionConEsquemaAnterior(Manifiesto) then
+    Result.Mensaje := Format(SAvisoPublicacionConEsquemaAnterior,
+      [Manifiesto.Version])
   else
     case CaminoComprobacionActualizacion(
            Manifiesto.HayVersion,

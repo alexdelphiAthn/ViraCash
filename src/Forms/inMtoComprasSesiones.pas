@@ -564,6 +564,7 @@ type
     procedure WMReordenarLineasSesion(var AMensaje: TMessage);
       message WM_REORDENAR_LINEAS_SESION;
   public
+    function GuardarParaBloqueo: Boolean; override;
     function CloseQuery: Boolean; override;
     function CancelarEdicionConEscape: Boolean; override;
   protected
@@ -2466,6 +2467,13 @@ begin
   end;
 end;
 
+function TfrmMtoComprasSesiones.GuardarParaBloqueo: Boolean;
+begin
+  Result := inherited GuardarParaBloqueo;
+  if Result and Assigned(FPropiedadesFamilia) then
+    FPropiedadesFamilia.GuardarBorrador;
+end;
+
 function TfrmMtoComprasSesiones.CloseQuery: Boolean;
 begin
   Result := inherited CloseQuery;
@@ -2759,7 +2767,7 @@ begin
       Dmm.unqrySesionLin.Post;
     sSerie := Dmm.unqryTablaG.FieldByName('SERIE_SES').AsString;
     sNumero := Dmm.unqryTablaG.FieldByName('NUMERO_SES').AsString;
-    form := TfrmPrintSesion.Create(Application);
+    form := TfrmPrintSesion.Create(Self);
     try
       form.dmSesion := Dmm;
       form.edtSerie.Text := sSerie;

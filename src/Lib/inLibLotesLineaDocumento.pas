@@ -90,6 +90,7 @@ type
     // reposición no admite más unidades de las que le quedan: el resto se
     // pide a las siguientes partidas.
     UnidadesOtrasLineas: TUnidadesOtrasLineasEvent;
+    PermitirLoteEnSalida: Boolean;
   end;
 
   TLotesLineasDocumento = class
@@ -726,6 +727,10 @@ begin
   begin
     rTrazabilidad := FConfig.Lectura.Leer(sArticulo);
     sLote := NormalizarLote(TextoCampo(ALinea, FConfig.Campos.Lote));
+    if FConfig.PermitirLoteEnSalida and FConfig.Activacion.Lotes and
+       (rTrazabilidad.Modo = mtNinguna) and (sLote <> '') and
+       (SentidoLinea(ALinea) = sllSalida) then
+      rTrazabilidad.Modo := mtLote;
     if (sLote = '') and TomarLecturaReposicion(
         TextoCampo(ALinea, FConfig.Campos.Sku), FConfig.Repositorio,
         sLote) then
@@ -913,6 +918,15 @@ begin
   then
   begin
     rTrazabilidad := FConfig.Lectura.Leer(sArticulo);
+    if FConfig.PermitirLoteEnSalida and FConfig.Activacion.Lotes and
+       (rTrazabilidad.Modo = mtNinguna) and
+       (SentidoLinea(ALinea) = sllSalida) and
+       (Length(FConfig.Repositorio.Disponibles(
+         TextoCampo(ALinea, FConfig.Campos.Sku),
+         ADocumento.CodigoAlmacen)) > 0) and
+       not RequierePartidaReposicion(TextoCampo(ALinea, FConfig.Campos.Sku),
+         ADocumento.CodigoAlmacen) then
+      rTrazabilidad.Modo := mtLote;
     oModo := FConfig.Activacion.ModoEfectivo(rTrazabilidad.Modo);
     if (oModo = mtNinguna) and (SentidoLinea(ALinea) = sllSalida) and
        RequierePartidaReposicion(TextoCampo(ALinea, FConfig.Campos.Sku),

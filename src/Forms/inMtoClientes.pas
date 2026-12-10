@@ -588,7 +588,7 @@ begin
   inherited;
   if PuedeImprimir then
   begin
-    formulario := TfrmPrintCliEti.Create(Application);
+    formulario := TfrmPrintCliEti.Create(Self);
     try
       formulario.Preparar(FDmmClientes);
       formulario.edtCodCli.Text :=
@@ -604,7 +604,6 @@ procedure TfrmMtoClientes.btnExportarClick(Sender: TObject);
 begin
   if PuedeAccionMto(apmExcel) then
     ExportarRejillaExcel(
-      
       cxgrdClientesFacturas,
       'Historico_Borradores_Cliente_' +
       dsTablaG.Dataset.FieldByName('CODIGO_CLI_CLI').AsString);
@@ -834,7 +833,6 @@ begin
   inherited;
   if PuedeAccionMto(apmExcel) then
     ExportarRejillaExcel(
-      
       cxgrdPrestamosCliente,
       'Historico_Prestamos_Cliente_' +
       dsTablaG.Dataset.FieldByName('CODIGO_CLI_CLI').AsString);

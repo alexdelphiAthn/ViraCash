@@ -1814,7 +1814,6 @@ begin
     Abort;
   Configuracion := CrearConfiguracionCobrosFactura(TipoFacturaFiltro);
   ExportarRejillaExcel(
-    
     cxgrdRecibos,
     Configuracion.PrefijoExportacion +
       dsTablaG.Dataset.FieldByName(fseriefac).AsString + '_' +

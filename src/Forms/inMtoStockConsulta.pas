@@ -241,6 +241,8 @@ uses
 {$R *.dfm}
 
 resourcestring
+  SAyudaPropiedadesStock =
+    'Puede revisar estos valores en las propiedades de la ficha del artículo.';
   STituloBuscarArticulosStock = 'Búsqueda de Artículos';
   SCaptionCodigoBusquedaStock = 'Código';
   SCaptionDescripcionBusquedaStock = 'Descripción';
@@ -519,14 +521,9 @@ begin
   btnArt.OnKeyDown := btnArtKeyDown;
   btnArt.OnExit := btnArtExit;
   jvntrstb1.OnHandleEnter := OmitirTabEnArticulo;
-  // Letrero de aviso: oculto por defecto, rojo y en negrita para que "cante"
-  // las propiedades propias del color (color/SKU) al pincharlo.
-  lblLetreroTemp.Transparent      := False;
-  lblLetreroTemp.Style.Color      := $003C3CD8;  // rojo (BGR)
-  lblLetreroTemp.Style.TextColor  := clWhite;
-  lblLetreroTemp.Style.Font.Style := [fsBold];
-  lblLetreroTemp.Style.Font.Color := clWhite;
-  lblLetreroTemp.Visible          := False;
+  lblLetreroTemp.Transparent := True;
+  lblLetreroTemp.ShowHint := True;
+  lblLetreroTemp.Visible := False;
   CrearMenuStock;
   FFotos := TPresentadorFotosRelacionadasStock.Create(
     Self, pcVistas, pnlDer, grdStock,
@@ -1145,6 +1142,8 @@ begin
     begin
       lblLetreroTemp.Caption := LetreroPropiedadesColorStock(
         sColor, FPropsPorColor.TextoDe(sColor));
+      lblLetreroTemp.Hint := lblLetreroTemp.Caption + sLineBreak +
+        SAyudaPropiedadesStock;
       lblLetreroTemp.Visible := True;
     end
     else

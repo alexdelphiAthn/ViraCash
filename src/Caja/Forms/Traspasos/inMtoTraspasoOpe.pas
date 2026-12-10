@@ -3941,7 +3941,7 @@ procedure TfrmMtoOpeTraspaso.ExportarIncidenciasTransitoClick(
   Sender: TObject);
 begin
   if Assigned(FRejillaIncidenciasTransito) then
-    ExportarRejillaExcel(FRejillaIncidenciasTransito,
+    ExportarExcel(ParametrosApp, FRejillaIncidenciasTransito,
       Format(SNombreArchivoIncidenciasTransito,
         [FormatDateTime('yyyymmdd', Date)]));
 end;
@@ -5079,6 +5079,7 @@ var
 begin
   if EmpleadoValido then
   begin
+    ConfirmarLineaDocumento(FView);
     // Origen y empleado se capturan ya (la cabecera los tiene); el ticket se
     // imprime ANTES de AplicarModo, que reinicia el cds.
     sOrigen := FDatos.cdsCabecera.FieldByName('CODIGO_ALM_ORIGEN').AsString;

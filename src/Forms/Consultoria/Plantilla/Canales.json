@@ -1,0 +1,333 @@
+{
+  "idiomas": {},
+  "archivos": {},
+  "elementos": [
+    {
+      "nombre": "Cola de canales de venta",
+      "clase": "Listado",
+      "tipo": "Vista",
+      "origen": "vu_marketplaces_cola",
+      "presentacion": "Mantenimiento",
+      "campos": "TRABAJO,CONEXION,OPERACION,CLAVE,ESTADO,INTENTOS,LIMITE,MOTIVO,PROXIMO,VENCIMIENTO,VERSION,VERSION_EN_ENVIO",
+      "rotulosLista": "TRABAJO=Trabajo\nCONEXION=Conexión\nOPERACION=Operación\nCLAVE=Artículo, SKU o pedido\nESTADO=Estado\nINTENTOS=Intentos\nLIMITE=Máx. intentos\nMOTIVO=Motivo\nPROXIMO=Próximo intento (UTC)\nVENCIMIENTO=Vence la reclamación (UTC)\nVERSION=Versión\nVERSION_EN_ENVIO=Versión reclamada",
+      "anchosLista": "CLAVE=220\nMOTIVO=230\nPROXIMO=170\nVENCIMIENTO=190",
+      "entrada": "Inicio",
+      "evento": "",
+      "selectores": "",
+      "antesGuardar": "",
+      "menu": true,
+      "mantenimiento": "",
+      "maestro": "",
+      "detalle": ""
+    },
+    {
+      "nombre": "Conexiones de canales de venta",
+      "clase": "Pantalla",
+      "tipo": "Tabla",
+      "origen": "fzu_marketplaces_conexiones",
+      "presentacion": "Mantenimiento",
+      "campos": "ID_MPCON,NOMBRE_MPCON,CANAL_MPCON,CODIGO_EMP_MPCON,CODIGO_ALM_MPCON,CODIGO_TAR_MPCON,ESACTIVA_MPCON,CLIENTE_MPCON,SERIE_MPCON,MONEDA_MPCON,IDIOMA_MPCON,PEDIDOS_DESDE_MPCON,SKU_PORTES_MPCON",
+      "rotulosLista": "ID_MPCON=Conexión\nNOMBRE_MPCON=Nombre\nCANAL_MPCON=Canal\nCODIGO_EMP_MPCON=Empresa\nCODIGO_ALM_MPCON=Almacén\nCODIGO_TAR_MPCON=Tarifa\nESACTIVA_MPCON=Activa (S/N)\nCLIENTE_MPCON=Cliente para pedidos\nSERIE_MPCON=Serie de pedidos\nMONEDA_MPCON=Moneda\nIDIOMA_MPCON=Idioma principal\nPEDIDOS_DESDE_MPCON=Pedidos desde (ISO con zona)\nSKU_PORTES_MPCON=SKU de portes",
+      "anchosLista": "",
+      "entrada": "Inicio",
+      "evento": "",
+      "selectores": "",
+      "antesGuardar": "",
+      "menu": true,
+      "mantenimiento": "",
+      "maestro": "",
+      "detalle": "",
+      "rotulosFicha": "ID_MPCON=Conexión\nNOMBRE_MPCON=Nombre\nCANAL_MPCON=Canal\nCODIGO_EMP_MPCON=Empresa\nCODIGO_ALM_MPCON=Almacén\nCODIGO_TAR_MPCON=Tarifa\nESACTIVA_MPCON=Activa (S/N)\nCLIENTE_MPCON=Cliente para pedidos\nSERIE_MPCON=Serie de pedidos\nMONEDA_MPCON=Moneda\nIDIOMA_MPCON=Idioma principal\nPEDIDOS_DESDE_MPCON=Pedidos desde (ISO con zona)\nSKU_PORTES_MPCON=SKU de portes",
+      "referencias": []
+    },
+    {
+      "nombre": "Artículos por canal de venta",
+      "clase": "Pantalla",
+      "tipo": "Tabla",
+      "origen": "fzu_marketplaces_seleccion",
+      "presentacion": "Mantenimiento",
+      "campos": "ID_MPSEL,ID_MPCON_MPSEL,CODIGO_ART_MPSEL",
+      "rotulosLista": "ID_MPSEL=Selección\nID_MPCON_MPSEL=Conexión\nCODIGO_ART_MPSEL=Artículo",
+      "anchosLista": "",
+      "entrada": "Inicio",
+      "evento": "",
+      "selectores": "",
+      "antesGuardar": "",
+      "menu": true,
+      "mantenimiento": "",
+      "maestro": "",
+      "detalle": "",
+      "rotulosFicha": "ID_MPSEL=Selección\nID_MPCON_MPSEL=Conexión\nCODIGO_ART_MPSEL=Artículo",
+      "referencias": [
+        {
+          "campo": "ID_MPCON_MPSEL",
+          "origen": "fzu_marketplaces_conexiones",
+          "clave": "ID_MPCON",
+          "texto": "NOMBRE_MPCON",
+          "busqueda": true
+        },
+        {
+          "campo": "CODIGO_ART_MPSEL",
+          "origen": "fza_articulos",
+          "clave": "CODIGO_ART_ART",
+          "texto": "DESCRIPCION_ART",
+          "busqueda": true
+        }
+      ],
+      "detalles": [
+        {
+          "titulo": "Descripciones y traducciones",
+          "origen": "fzu_marketplaces_textos",
+          "clave": "ID_MPSEL",
+          "enlace": "ID_MPSEL_MPTXT",
+          "campos": "IDIOMA_MPTXT,TITULO_MPTXT,DESCRIPCION_MPTXT"
+        },
+        {
+          "titulo": "Fotos para enviar",
+          "origen": "fzu_marketplaces_fotos",
+          "clave": "ID_MPSEL",
+          "enlace": "ID_MPSEL_MPFOT",
+          "campos": "ENVIAR_MPFOT,NOMBRE_MPFOT,SKU_MPFOT,ORDEN_MPFOT,URL_MPFOT"
+        },
+        {
+          "titulo": "Datos de publicación y paquete",
+          "origen": "fzu_marketplaces_publicacion",
+          "clave": "ID_MPSEL",
+          "enlace": "ID_MPSEL_MPPUB",
+          "campos": "EXTERNO_MPPUB,PESO_MPPUB,LARGO_MPPUB,ALTO_MPPUB,ANCHO_MPPUB,ATRIBUTOS_MPPUB"
+        }
+      ]
+    },
+    {
+      "nombre": "Configurar Shopify",
+      "clase": "Pantalla",
+      "tipo": "Tabla",
+      "origen": "fzu_marketplaces_shopify",
+      "presentacion": "Mantenimiento",
+      "campos": "ID_MPSH,ID_MPCON_MPSH,UBICACION_MPSH,PUBLICACION_MPSH,TIENDA_MPSH",
+      "rotulosLista": "ID_MPSH=Registro\nID_MPCON_MPSH=Conexión\nUBICACION_MPSH=Ubicación (GID)\nPUBLICACION_MPSH=Publicación (GID)\nTIENDA_MPSH=Tienda (sin .myshopify.com)",
+      "anchosLista": "",
+      "entrada": "Inicio",
+      "evento": "",
+      "selectores": "",
+      "antesGuardar": "",
+      "menu": true,
+      "mantenimiento": "",
+      "maestro": "",
+      "detalle": "",
+      "rotulosFicha": "ID_MPSH=Registro\nID_MPCON_MPSH=Conexión\nUBICACION_MPSH=Ubicación (GID)\nPUBLICACION_MPSH=Publicación (GID)\nTIENDA_MPSH=Tienda (sin .myshopify.com)",
+      "referencias": [
+        {
+          "campo": "ID_MPCON_MPSH",
+          "origen": "vu_marketplaces_cuentas_shopify",
+          "clave": "ID_MPCON",
+          "texto": "NOMBRE_MPCON",
+          "busqueda": true
+        }
+      ]
+    },
+    {
+      "nombre": "Configurar Amazon",
+      "clase": "Pantalla",
+      "tipo": "Tabla",
+      "origen": "fzu_marketplaces_amazon",
+      "presentacion": "Mantenimiento",
+      "campos": "ID_MPAZ,ID_MPCON_MPAZ,VENDEDOR_MPAZ,MERCADO_MPAZ,TIPO_PRODUCTO_MPAZ,REGION_MPAZ,CLIENT_ID_MPAZ",
+      "rotulosLista": "ID_MPAZ=Registro\nID_MPCON_MPAZ=Conexión\nVENDEDOR_MPAZ=ID de vendedor\nMERCADO_MPAZ=Marketplace\nTIPO_PRODUCTO_MPAZ=Tipo de producto por defecto\nREGION_MPAZ=Región (eu, na, fe)\nCLIENT_ID_MPAZ=ID de aplicación LWA",
+      "anchosLista": "",
+      "entrada": "Inicio",
+      "evento": "",
+      "selectores": "",
+      "antesGuardar": "",
+      "menu": true,
+      "mantenimiento": "",
+      "maestro": "",
+      "detalle": "",
+      "rotulosFicha": "ID_MPAZ=Registro\nID_MPCON_MPAZ=Conexión\nVENDEDOR_MPAZ=ID de vendedor\nMERCADO_MPAZ=Marketplace\nTIPO_PRODUCTO_MPAZ=Tipo de producto por defecto\nREGION_MPAZ=Región (eu, na, fe)\nCLIENT_ID_MPAZ=ID de aplicación LWA",
+      "referencias": [
+        {
+          "campo": "ID_MPCON_MPAZ",
+          "origen": "vu_marketplaces_cuentas_amazon",
+          "clave": "ID_MPCON",
+          "texto": "NOMBRE_MPCON",
+          "busqueda": true
+        }
+      ]
+    },
+    {
+      "nombre": "Configurar AliExpress",
+      "clase": "Pantalla",
+      "tipo": "Tabla",
+      "origen": "fzu_marketplaces_aliexpress",
+      "presentacion": "Mantenimiento",
+      "campos": "ID_MPAE,ID_MPCON_MPAE,FLETE_MPAE,SERVICIO_MPAE,PREPARACION_MPAE,DEDUCCION_MPAE,APP_KEY_MPAE",
+      "rotulosLista": "ID_MPAE=Registro\nID_MPCON_MPAE=Conexión\nFLETE_MPAE=Plantilla de transporte\nSERVICIO_MPAE=Política de servicio\nPREPARACION_MPAE=Días de preparación\nDEDUCCION_MPAE=Regla de descuento de stock\nAPP_KEY_MPAE=Clave pública de aplicación",
+      "anchosLista": "",
+      "entrada": "Inicio",
+      "evento": "",
+      "selectores": "",
+      "antesGuardar": "",
+      "menu": true,
+      "mantenimiento": "",
+      "maestro": "",
+      "detalle": "",
+      "rotulosFicha": "ID_MPAE=Registro\nID_MPCON_MPAE=Conexión\nFLETE_MPAE=Plantilla de transporte\nSERVICIO_MPAE=Política de servicio\nPREPARACION_MPAE=Días de preparación\nDEDUCCION_MPAE=Regla de descuento de stock\nAPP_KEY_MPAE=Clave pública de aplicación",
+      "referencias": [
+        {
+          "campo": "ID_MPCON_MPAE",
+          "origen": "vu_marketplaces_cuentas_aliexpress",
+          "clave": "ID_MPCON",
+          "texto": "NOMBRE_MPCON",
+          "busqueda": true
+        }
+      ]
+    },
+    {
+      "nombre": "Catálogo de destinos del canal",
+      "clase": "Pantalla",
+      "tipo": "Tabla",
+      "origen": "fzu_marketplaces_destinos",
+      "presentacion": "Mantenimiento",
+      "campos": "ID_MPDES,ID_MPCON_MPDES,TIPO_MPDES,CODIGO_MPDES,NOMBRE_MPDES",
+      "rotulosLista": "ID_MPDES=Registro\nID_MPCON_MPDES=Conexión\nTIPO_MPDES=Tipo de destino\nCODIGO_MPDES=Código del canal\nNOMBRE_MPDES=Nombre en el canal",
+      "anchosLista": "",
+      "entrada": "Inicio",
+      "evento": "",
+      "selectores": "",
+      "antesGuardar": "",
+      "menu": true,
+      "mantenimiento": "",
+      "maestro": "",
+      "detalle": "",
+      "rotulosFicha": "ID_MPDES=Registro\nID_MPCON_MPDES=Conexión\nTIPO_MPDES=Tipo de destino\nCODIGO_MPDES=Código del canal\nNOMBRE_MPDES=Nombre en el canal",
+      "referencias": [
+        {
+          "campo": "ID_MPCON_MPDES",
+          "origen": "fzu_marketplaces_conexiones",
+          "clave": "ID_MPCON",
+          "texto": "NOMBRE_MPCON",
+          "busqueda": true
+        },
+        {
+          "campo": "TIPO_MPDES",
+          "origen": "vu_marketplaces_clases_destino",
+          "clave": "CODIGO",
+          "texto": "NOMBRE",
+          "busqueda": true
+        }
+      ]
+    },
+    {
+      "nombre": "Equivalencias de categorías",
+      "clase": "Pantalla",
+      "tipo": "Tabla",
+      "origen": "fzu_marketplaces_categorias",
+      "presentacion": "Mantenimiento",
+      "campos": "ID_MPCAT,CODIGO_FAM_MPCAT,ID_MPDES_MPCAT",
+      "rotulosLista": "ID_MPCAT=Registro\nCODIGO_FAM_MPCAT=Familia ViraCash\nID_MPDES_MPCAT=Categoría de destino",
+      "anchosLista": "",
+      "entrada": "Inicio",
+      "evento": "",
+      "selectores": "",
+      "antesGuardar": "",
+      "menu": true,
+      "mantenimiento": "",
+      "maestro": "",
+      "detalle": "",
+      "rotulosFicha": "ID_MPCAT=Registro\nCODIGO_FAM_MPCAT=Familia ViraCash\nID_MPDES_MPCAT=Categoría de destino",
+      "referencias": [
+        {
+          "campo": "CODIGO_FAM_MPCAT",
+          "origen": "fza_articulos_familias",
+          "clave": "CODIGO_FAM_FAM",
+          "texto": "NOMBRE_FAM_FAM",
+          "busqueda": true
+        },
+        {
+          "campo": "ID_MPDES_MPCAT",
+          "origen": "vu_marketplaces_destinos_categoria",
+          "clave": "ID_MPDES",
+          "texto": "ROTULO",
+          "busqueda": true
+        }
+      ]
+    },
+    {
+      "nombre": "Equivalencias de características",
+      "clase": "Pantalla",
+      "tipo": "Tabla",
+      "origen": "fzu_marketplaces_caracteristicas",
+      "presentacion": "Mantenimiento",
+      "campos": "ID_MPCAR,CODIGO_PROP_MPCAR,ID_MPDES_MPCAR",
+      "rotulosLista": "ID_MPCAR=Registro\nCODIGO_PROP_MPCAR=Característica ViraCash\nID_MPDES_MPCAR=Característica de destino",
+      "anchosLista": "",
+      "entrada": "Inicio",
+      "evento": "",
+      "selectores": "",
+      "antesGuardar": "",
+      "menu": true,
+      "mantenimiento": "",
+      "maestro": "",
+      "detalle": "",
+      "rotulosFicha": "ID_MPCAR=Registro\nCODIGO_PROP_MPCAR=Característica ViraCash\nID_MPDES_MPCAR=Característica de destino",
+      "referencias": [
+        {
+          "campo": "CODIGO_PROP_MPCAR",
+          "origen": "fza_propiedades",
+          "clave": "CODIGO_PROP_ARTPROP",
+          "texto": "NOMBRE_PROP_PROP",
+          "busqueda": true
+        },
+        {
+          "campo": "ID_MPDES_MPCAR",
+          "origen": "vu_marketplaces_destinos_caracteristica",
+          "clave": "ID_MPDES",
+          "texto": "ROTULO",
+          "busqueda": true
+        }
+      ]
+    },
+    {
+      "nombre": "Equivalencias de IVA",
+      "clase": "Pantalla",
+      "tipo": "Tabla",
+      "origen": "fzu_marketplaces_iva",
+      "presentacion": "Mantenimiento",
+      "campos": "ID_MPIVA,ID_MPCON_MPIVA,SKU_MPIVA,PORCENTAJE_MPIVA,TIPO_MPIVA",
+      "rotulosLista": "ID_MPIVA=Registro\nID_MPCON_MPIVA=Conexión\nSKU_MPIVA=SKU\nPORCENTAJE_MPIVA=IVA del canal (%)\nTIPO_MPIVA=Tipo de IVA ViraCash",
+      "anchosLista": "",
+      "entrada": "Inicio",
+      "evento": "",
+      "selectores": "",
+      "antesGuardar": "",
+      "menu": true,
+      "mantenimiento": "",
+      "maestro": "",
+      "detalle": "",
+      "rotulosFicha": "ID_MPIVA=Registro\nID_MPCON_MPIVA=Conexión\nSKU_MPIVA=SKU\nPORCENTAJE_MPIVA=IVA del canal (%)\nTIPO_MPIVA=Tipo de IVA ViraCash",
+      "referencias": [
+        {
+          "campo": "ID_MPCON_MPIVA",
+          "origen": "fzu_marketplaces_conexiones",
+          "clave": "ID_MPCON",
+          "texto": "NOMBRE_MPCON",
+          "busqueda": true
+        },
+        {
+          "campo": "SKU_MPIVA",
+          "origen": "vu_marketplaces_unidades",
+          "clave": "SKU",
+          "texto": "SKU",
+          "busqueda": true
+        },
+        {
+          "campo": "TIPO_MPIVA",
+          "origen": "vu_marketplaces_tipos_iva",
+          "clave": "CODIGO",
+          "texto": "NOMBRE",
+          "busqueda": true
+        }
+      ]
+    }
+  ]
+}

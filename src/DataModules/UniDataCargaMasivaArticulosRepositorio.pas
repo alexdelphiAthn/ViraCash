@@ -1896,6 +1896,7 @@ var
   oCodigos: TList<string>;
   oDatos: TDataSet;
   oInsercion: TUniQuery;
+  oSkusConfirmados: TStringList;
   sArticulo: string;
   sSku: string;
 begin
@@ -1905,42 +1906,51 @@ begin
   oDatos := AConsulta.DataSet;
   iLineaActual := ProximaLineaDocumento(AParametros.IdDocumento);
   oCodigos := TList<string>.Create;
-  oInsercion := CrearConsulta(SQL_INSERTAR_LINEA_DOCUMENTO);
+  oInsercion := nil;
+  oSkusConfirmados := nil;
   try
+    oInsercion := CrearConsulta(SQL_INSERTAR_LINEA_DOCUMENTO);
+    oSkusConfirmados := TStringList.Create;
+    oSkusConfirmados.CaseSensitive := True;
+    oSkusConfirmados.Sorted := True;
+    oSkusConfirmados.AddStrings(AParametros.SkusConfirmados);
     oDatos.DisableControls;
-    FConexion.StartTransaction;
     try
-      oDatos.First;
-      while not oDatos.Eof do
-      begin
-        if oDatos.FieldByName('YA_CARGADO').AsString <> 'S' then
+      FConexion.StartTransaction;
+      try
+        oDatos.First;
+        while not oDatos.Eof do
         begin
-          sArticulo := oDatos.FieldByName('CODIGO_ART_ART').AsString;
           sSku := oDatos.FieldByName('CODIGO_UNIDAD_SKU').AsString;
-          iAntes := Result.NumeroLineas;
-          InsertarSkuDocumento(
-            oInsercion,
-            sArticulo,
-            sSku,
-            AParametros,
-            iLineaActual,
-            Result.NumeroLineas);
-          if Result.NumeroLineas > iAntes then
+          if (oSkusConfirmados.IndexOf(sSku) >= 0) and
+             (oDatos.FieldByName('YA_CARGADO').AsString <> 'S') then
           begin
-            oCodigos.Add(sSku);
+            sArticulo := oDatos.FieldByName('CODIGO_ART_ART').AsString;
+            iAntes := Result.NumeroLineas;
+            InsertarSkuDocumento(
+              oInsercion,
+              sArticulo,
+              sSku,
+              AParametros,
+              iLineaActual,
+              Result.NumeroLineas);
+            if Result.NumeroLineas > iAntes then
+              oCodigos.Add(sSku);
           end;
+          oDatos.Next;
         end;
-        oDatos.Next;
+        FConexion.Commit;
+        Result.NumeroArticulos := oCodigos.Count;
+        Result.CodigosArticulo := oCodigos.ToArray;
+      except
+        FConexion.Rollback;
+        raise;
       end;
-      FConexion.Commit;
-      Result.NumeroArticulos := oCodigos.Count;
-      Result.CodigosArticulo := oCodigos.ToArray;
-    except
-      FConexion.Rollback;
-      raise;
+    finally
+      oDatos.EnableControls;
     end;
   finally
-    oDatos.EnableControls;
+    FreeAndNil(oSkusConfirmados);
     FreeAndNil(oInsercion);
     FreeAndNil(oCodigos);
   end;

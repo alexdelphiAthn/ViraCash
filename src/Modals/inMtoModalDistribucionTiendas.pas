@@ -482,7 +482,7 @@ begin
   CrearColumna(tvPropuestas, SCaptionColOrigenPropuesta, 240, False);
   CrearColumna(tvPropuestas, SCaptionColDestinoPropuesta, 240, False);
   CrearColumna(tvPropuestas, SCaptionColUnidadesPropuesta, 100, True);
-  CrearColumna(tvPropuestas, SCaptionColEstadoPropuesta, 130, False);
+  CrearColumna(tvPropuestas, SCaptionColEstadoPropuesta, 220, False);
   CrearColumna(tvPropuestas, SCaptionColTraspasoPropuesta, 190, False);
   CrearColumna(tvPropuestas, SCaptionColMotivoPropuesta, 260, False);
 end;

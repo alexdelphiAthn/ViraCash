@@ -986,7 +986,7 @@ begin
         'SERIE_ALBC').AsString;
       sNumero := dmmAlbaranesCompra.unqryTablaG.FieldByName(
         'NUMERO_ALBC').AsString;
-      form := TfrmPrintAlbCompra.Create(Application);
+      form := TfrmPrintAlbCompra.Create(Self);
       try
         form.dmAlbc := dmmAlbaranesCompra;
         form.edtSerie.Text := sSerie;
@@ -1025,7 +1025,7 @@ begin
         'SERIE_ALBC').AsString;
       sNumero := dmmAlbaranesCompra.unqryTablaG.FieldByName(
         'NUMERO_ALBC').AsString;
-      form := TfrmPrintAlbCompraV.Create(Application);
+      form := TfrmPrintAlbCompraV.Create(Self);
       try
         form.dmAlbc := dmmAlbaranesCompra;
         form.edtSerie.Text := sSerie;
@@ -1138,7 +1138,7 @@ begin
   // desde el modal / CrearDataSetEtiquetasArt.
       dmArt := TdmArticulos.Create(nil);
     try
-      form := TfrmPrintEtiqAlb.Create(Application);
+      form := TfrmPrintEtiqAlb.Create(Self);
       try
         form.DMArt := dmArt;
         form.DMAlbc := dmmAlbaranesCompra;

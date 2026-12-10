@@ -635,7 +635,7 @@ begin
     end,
     procedure
     begin
-      dmmInventarios.IniciarImportacionLineas;
+      dmmInventarios.IniciarImportacionLineas(True);
     end,
     procedure
     begin

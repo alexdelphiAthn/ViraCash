@@ -2176,7 +2176,7 @@ begin
         'NUMERO_PEDC').AsString;
       dmArt := TdmArticulos.Create(nil);
       try
-        form := TfrmPrintEtiqPed.Create(Application);
+        form := TfrmPrintEtiqPed.Create(Self);
         try
           form.DMArt := dmArt;
           form.DMPedc := dmmPedidosCompra;

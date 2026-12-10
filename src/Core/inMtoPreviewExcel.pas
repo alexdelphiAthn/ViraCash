@@ -128,7 +128,7 @@ uses
   inLibIdiomaConsultoria, inLibMensajesVcl, inLibGlobalVar, System.Hash,
   System.Character, cxDropDownEdit, inMtoModalGenImpSave,
   UniDataImpresionRepositorio, inLibPosicionFormulario, cxGridExportLink,
-  cxGridCustomTableView, inLibDevExp, inLibInformeTabular,
+  cxGridCustomTableView, cxGridDBDataDefinitions, inLibDevExp, inLibInformeTabular,
   inLibHojaCalculoDevEx;
 
 type
@@ -411,19 +411,8 @@ begin
 end;
 
 function TfrmMtoPreviewExcel.MantenimientoOrigen: IAutorizacionExcelMto;
-
-  function Buscar(AComponente: TComponent): IAutorizacionExcelMto;
-  begin
-    Result := nil;
-    while Assigned(AComponente) and
-      not Supports(AComponente, IAutorizacionExcelMto, Result) do
-      AComponente := AComponente.Owner;
-  end;
-
 begin
-  Result := Buscar(Owner);
-  if not Assigned(Result) then
-    Result := Buscar(PopupParent);
+  Result := AutorizacionExcelOrigen(Self);
 end;
 
 function TfrmMtoPreviewExcel.PuedeGenerarExcel: Boolean;
@@ -542,8 +531,10 @@ var
   oFlujo: TMemoryStream;
   oVista: TcxCustomGridTableView;
   oColumna: TcxCustomGridTableItem;
+  oControlador: TcxGridDBDataController;
   aColumnas: TColumnasInformeTabular;
-  sCampo: string;
+  oMantenimiento: IAutorizacionExcelMto;
+  oFuente: TFuenteExcelPersonalizado;
   i: Integer;
 
   procedure MarcarTitulosRejilla(AHoja: TdxSpreadSheetTableView);
@@ -568,6 +559,9 @@ var
         if iColumna = Length(aColumnas) then
         begin
           MarcarSeccionDocumentoExcel(AHoja, sdeTitulosListado, iFila, iFila);
+          MarcarSeccionDocumentoExcel(AHoja, sdeDetalleListado,
+            iFila + 1, AHoja.Dimensions.Bottom);
+          oFuente.HojaExportada := AHoja.Caption;
           Break;
         end;
         Inc(iFila);
@@ -576,19 +570,25 @@ var
   end;
 
 begin
+  oMantenimiento := AutorizacionExcelOrigen(AOwner);
+  if Assigned(oMantenimiento) and not oMantenimiento.PuedeExportar then
+    Exit;
   aColumnas := nil;
   if ARejilla.FocusedView is TcxCustomGridTableView then
   begin
     oVista := TcxCustomGridTableView(ARejilla.FocusedView);
-    for i := 0 to oVista.ItemCount - 1 do
+    if not Assigned(ADatos) then
     begin
-      oColumna := oVista.Items[i];
+      oControlador := GetDBDataController(oVista);
+      if Assigned(oControlador) and Assigned(oControlador.DataSource) then
+        ADatos := oControlador.DataSource.DataSet;
+    end;
+    for i := 0 to oVista.VisibleItemCount - 1 do
+    begin
+      oColumna := oVista.VisibleItems[i];
       if oColumna.ActuallyVisible then
-      begin
-        sCampo := GetItemFieldName(oColumna);
-        if sCampo <> '' then
-          aColumnas := aColumnas + [ColumnaInforme(sCampo, oColumna.Caption, 1)];
-      end;
+        aColumnas := aColumnas + [ColumnaInforme(GetItemFieldName(oColumna),
+          oColumna.Caption, 1)];
     end;
   end;
   oVisor := TfrmMtoPreviewExcel.Create(AOwner);
@@ -603,9 +603,12 @@ begin
     finally
       oFlujo.Free;
     end;
+    oFuente := FuenteExcel('Datos', ADatos, aColumnas);
     MarcarTitulosRejilla(oVisor.dxSpreadSheet1.ActiveSheetAsTable);
+    if oFuente.HojaExportada <> '' then
+      oFuente.Columnas := Copy(aColumnas);
     oVisor.HabilitarPersonalizacion(AInforme,
-      [FuenteExcel('Datos', ADatos, aColumnas)], AOwner.Caption);
+      [oFuente], AOwner.Caption);
     oVisor.ShowModal;
   finally
     oVisor.Free;

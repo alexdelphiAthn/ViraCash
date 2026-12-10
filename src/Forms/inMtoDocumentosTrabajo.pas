@@ -192,6 +192,7 @@ type
     FCargaOrigen: ICargaOrigenDocumentosTrabajo;
   private
     procedure ConfigurarLectorDocumento;
+    procedure ConfirmarBorradoInmediatoLinea(DataSet: TDataSet);
     procedure ConstruirModoEntrada;
     procedure CrearColumnasHostDTR;
     procedure MostrarColumnasAtributoGlobalesDTR;
@@ -202,6 +203,7 @@ type
     procedure CMParentVisibleChanged(var Msg: TMessage);
       message CM_PARENTVISIBLECHANGED;
     procedure GridLineasEnterDTR(Sender: TObject);
+    procedure InsertarDocumentoOLinea(Sender: TObject);
     procedure GridLineasExitDTR(Sender: TObject);
     procedure SalirEdicionModoEntrada(Sender: TObject);
     procedure WMRevisarEnterAsTabDTR(var Msg: TMessage);
@@ -386,10 +388,15 @@ begin
     dsTablaG.DataSet := dmmDocumentosTrabajo.unqryTablaG;
     dsTablaG.OnDataChange := dsTablaGDataChangeDTR;
     dsTablaG.OnStateChange := dsTablaGStateChangeDTR;
+    actInsertarRegistro.OnExecute := InsertarDocumentoOLinea;
     actInsertarRegistro.OnUpdate := actNavDocumentoTrabajoUpdate;
     actEditarRegistro.OnUpdate := actNavDocumentoTrabajoUpdate;
     actEliminarRegistro.OnUpdate := actEliminarDocumentoTrabajoUpdate;
     tvLineasDTR.DataController.DataSource := dmmDocumentosTrabajo.dsLineas;
+    tvLineasDTR.OptionsData.DeletingConfirmation := False;
+    tvLineasDTR.Navigator.Buttons.ConfirmDelete := False;
+    dmmDocumentosTrabajo.unqryLineas.BeforeDelete :=
+      ConfirmarBorradoInmediatoLinea;
     tvCompartidosDTR.DataController.DataSource :=
       dmmDocumentosTrabajo.dsCompartidos;
     FreeAndNil(FFotoArticuloActivoDTR);
@@ -410,6 +417,20 @@ begin
   btnListadoDTR.Visible := PuedeExportar;
   if FLectorDocumento = nil then
     ConfigurarLectorDocumento;
+end;
+
+resourcestring
+  SPreguntaBorradoInmediatoLinea =
+    'La línea se borrará inmediatamente y el cambio será definitivo. ' +
+    '¿Borrar la línea?';
+
+procedure TfrmMtoDocumentosTrabajo.ConfirmarBorradoInmediatoLinea(
+  DataSet: TDataSet);
+begin
+  dmmDocumentosTrabajo.unqryLineasBeforeDelete(DataSet);
+  if MessageDlg_fza(SPreguntaBorradoInmediatoLinea,
+    mtConfirmation, [mbYes, mbNo], 0, mbNo) <> mrYes then
+    Abort;
 end;
 
 destructor TfrmMtoDocumentosTrabajo.Destroy;
@@ -475,6 +496,22 @@ begin
      (dmmDocumentosTrabajo <> nil) and
      dmmDocumentosTrabajo.PuedeEditarDocumentoActual then
     FModoEntrada.MostrarEditor;
+end;
+
+procedure TfrmMtoDocumentosTrabajo.InsertarDocumentoOLinea(Sender: TObject);
+var
+  ControlActivo: TWinControl;
+begin
+  ControlActivo := Screen.ActiveControl;
+  if Assigned(ControlActivo) and
+     ((ControlActivo = cxgrdLineasDTR) or
+      cxgrdLineasDTR.ContainsControl(ControlActivo)) then
+  begin
+    if tvLineasDTR.OptionsData.Inserting then
+      tvLineasDTR.DataController.Insert;
+  end
+  else
+    actInsertarRegistroExecute(Sender);
 end;
 
 procedure TfrmMtoDocumentosTrabajo.GridLineasExitDTR(Sender: TObject);
@@ -1339,7 +1376,7 @@ begin
           'TITULO_DTR').AsString;
         dmArt := TdmArticulos.Create(nil);
         try
-          formulario := TfrmPrintEtiqArt.Create(Application);
+          formulario := TfrmPrintEtiqArt.Create(Self);
           try
             formulario.DM := dmArt;
             formulario.Caption := STituloImpresionEtiquetasDTR;

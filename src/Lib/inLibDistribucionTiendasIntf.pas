@@ -125,6 +125,7 @@ type
     NumeroDocumento: string;
     NumeroOperacion: string;
     MotivoRechazo: string;
+    FaltaStock: Boolean;
     Lineas: TLineasPropuestaTraspaso;
     function EstaPendiente: Boolean;
     function EstaTrasladada: Boolean;

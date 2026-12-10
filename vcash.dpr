@@ -489,6 +489,7 @@ uses
   inMtoModalWizardEditar in 'src\Modals\inMtoModalWizardEditar.pas' {frmModalWizardEditar},
   inMtoModalGenPass in 'src\Modals\inMtoModalGenPass.pas' {frmModalGenPass},
   inMtoModalContrasenaCopia in 'src\Modals\inMtoModalContrasenaCopia.pas',
+  inMtoModalBloqueoSesion in 'src\Modals\inMtoModalBloqueoSesion.pas',
   inMtoModalErrorAplicacion in 'src\Modals\inMtoModalErrorAplicacion.pas',
   inMtoModalProcesosAuxiliaresBBDD in 'src\Modals\inMtoModalProcesosAuxiliaresBBDD.pas' {frmModalProcesosAuxiliaresBBDD},
   inMtoModalCambioArticuloColor in 'src\Modals\inMtoModalCambioArticuloColor.pas' {frmModalCambioArticuloColor},
@@ -1696,13 +1697,15 @@ function CrearContextoSesionInicial(
   AForzarCredenciales: Boolean;
   const ARutaRestauracionAdministrativa, ARutaIni: string;
   out AContextoSesion: IContextoSesionAplicacion;
-  out AResultadoLicencia: TResultadoLicenciaAplicacion): Boolean;
+  out AResultadoLicencia: TResultadoLicenciaAplicacion;
+  out AAccesoAutomatico: Boolean): Boolean;
 var
   frmLogon: TfrmLogon;
   AutoLoginCorrecto: Boolean;
   ResultadoInicioSesion: TResultadoInicioSesion;
 begin
   Result := False;
+  AAccesoAutomatico := False;
   AContextoSesion := nil;
   AResultadoLicencia :=
     TResultadoLicenciaAplicacion.CrearNoComprobada;
@@ -1736,6 +1739,7 @@ begin
         // principal o activar servicios que trabajan contra la base.
         if frmLogon.ValidarIntegridadArranque then
         begin
+          AAccesoAutomatico := AutoLoginCorrecto;
           AResultadoLicencia := frmLogon.ResultadoLicencia;
           AContextoSesion := TContextoSesionAplicacion.Create(
             ResultadoInicioSesion.Identidad,
@@ -1767,6 +1771,7 @@ begin
   var GestorContextoCierre: IGestorContextoSesion;
   var Principal: TfrmMtoPrincipal;
   var RutaIniSesion: string;
+  var AccesoAutomatico: Boolean;
   var RegistroLogAplicacion: IRegistroLog;
   var RutaRestauracionAdministrativa: string;
   var ResultadoLicenciaInicial: TResultadoLicenciaAplicacion;
@@ -1910,7 +1915,7 @@ begin
       EsModoComandoImprimirFacturas,
       RutaRestauracionAdministrativa, RutaIniSesion,
       ContextoSesionInicial,
-      ResultadoLicenciaInicial) then
+      ResultadoLicenciaInicial, AccesoAutomatico) then
     begin
     // Fuente global para toda la aplicacion
     Application.DefaultFont.Name   := NombreFuenteInterfaz;
@@ -1925,7 +1930,7 @@ begin
     Principal.InicializarAplicacion(
       FabricaConexiones,
       ContextoSesionInicial,
-      ResultadoLicenciaInicial, RutaIniSesion);
+      ResultadoLicenciaInicial, RutaIniSesion, AccesoAutomatico);
     Principal.AsignarServiciosVisuales(
       CrearBusquedaVisualMto,
       CrearDistribuidorTallasVisualMto(

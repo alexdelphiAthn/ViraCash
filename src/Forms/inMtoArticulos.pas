@@ -1471,7 +1471,7 @@ begin
     ShowMessage_fza(SErrorArticuloNoSeleccionadoImprimirEtiquetas)
   else
   begin
-    formulario := TfrmPrintEtiqArt.Create(Application);
+    formulario := TfrmPrintEtiqArt.Create(Self);
     try
       formulario.DM := dmmArticulos;
       formulario.edtCodArt.Text := dsTablaG.Dataset.FieldByName(

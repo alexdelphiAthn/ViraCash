@@ -71,7 +71,8 @@ type
       out AIncidencias: TStringList;
       out AMensaje: string): Boolean;
     function CompletarFechasRecuento(
-      var ALineas: TLineasImportacionInventario): Boolean;
+      var ALineas: TLineasImportacionInventario;
+      AEsExcel: Boolean): Boolean;
     function ValidarIdentidadesLineas(
       const ALineas: TLineasImportacionInventario;
       AIncidencias: TStrings): Boolean;
@@ -103,6 +104,9 @@ type
 implementation
 
 uses
+  DBAccess,
+  inLibErroresBBDD,
+  inLibMsgComun,
   inLibMensajesVcl,
   dxSpreadSheet,
   inLibHojaCalculoDevEx,
@@ -264,11 +268,19 @@ begin
 end;
 
 function TImportadorRecuentoInventarioVcl.CompletarFechasRecuento(
-  var ALineas: TLineasImportacionInventario): Boolean;
+  var ALineas: TLineasImportacionInventario;
+  AEsExcel: Boolean): Boolean;
 begin
-  Result := CompletarFechasRecuentoInventario(
-    ALineas,
-    FSolicitarFechaRecuento);
+  if AEsExcel then
+    Result := CompletarFechasRecuentoInventario(
+      ALineas, FSolicitarFechaRecuento)
+  else
+    Result := CompletarFechasRecuentoInventario(ALineas,
+      function(out AFechaRecuento: TDateTime): Boolean
+      begin
+        AFechaRecuento := Now;
+        Result := True;
+      end);
 end;
 
 function TImportadorRecuentoInventarioVcl.ValidarIdentidadesLineas(
@@ -475,10 +487,27 @@ begin
             Lineas := ConsolidarLineasSinIdentidadInventario(Lineas);
             Importar := ValidarIdentidadesLineas(Lineas, Incidencias);
           end;
-          if EsExcel and Importar then
-            Importar := CompletarFechasRecuento(Lineas);
           if Importar then
-            ImportarLineas(Lineas, Mensaje)
+            Importar := CompletarFechasRecuento(Lineas, EsExcel);
+          if Importar then
+          begin
+            try
+              ImportarLineas(Lineas, Mensaje);
+            except
+              on E: EBloqueoBBDDTemporal do
+              begin
+                if E.Codigo = 1020 then
+                  raise EValidacionBBDD.Create(SAvisoDocumentoModificado);
+                raise;
+              end;
+              on E: EDAError do
+              begin
+                if E.ErrorCode = 1020 then
+                  raise EValidacionBBDD.Create(SAvisoDocumentoModificado);
+                raise;
+              end;
+            end;
+          end
           else if (Incidencias <> nil) and
                   (Incidencias.Count > 0) then
             TfrmMtoModalScriptLog.MostrarTexto(

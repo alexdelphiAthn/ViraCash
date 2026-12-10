@@ -47,7 +47,7 @@ type
 function ValorPropiedadColorStock(
   const ATipoValor, AValorLista, AValorLibre: string): string;
 function EntradaPropiedadColorStock(
-  const ANombre, AValor, ANivel: string): string;
+  const ANombre, AValor, ANivel, AValorArticulo: string): string;
 function LetreroPropiedadesColorStock(
   const AColor, ATexto: string): string;
 
@@ -55,7 +55,13 @@ implementation
 
 uses
   inLibMsgArticulos,
-  System.StrUtils, System.SysUtils;
+  System.SysUtils;
+
+resourcestring
+  SPropiedadPorColor = '%s por color: %s';
+  SPropiedadPorSku = '%s por SKU: %s';
+  SValorDelArticulo = ' (artículo: %s)';
+  SArticuloSinValor = ' (sin valor general en el artículo)';
 
 const
   SEPARADOR_PROPIEDADES_COLOR = '   ·   ';
@@ -81,16 +87,22 @@ begin
 end;
 
 function EntradaPropiedadColorStock(
-  const ANombre, AValor, ANivel: string): string;
+  const ANombre, AValor, ANivel, AValorArticulo: string): string;
 begin
-  Result := Format('%s: %s (%s)',
-    [ANombre, AValor, IfThen(SameText(ANivel, 'SKU'), 'SKU', 'color')]);
+  if SameText(ANivel, 'SKU') then
+    Result := Format(SPropiedadPorSku, [ANombre, AValor])
+  else
+    Result := Format(SPropiedadPorColor, [ANombre, AValor]);
+  if AValorArticulo <> '' then
+    Result := Result + Format(SValorDelArticulo, [AValorArticulo])
+  else
+    Result := Result + SArticuloSinValor;
 end;
 
 function LetreroPropiedadesColorStock(
   const AColor, ATexto: string): string;
 begin
-  Result := Format('  %s →   %s', [AColor, ATexto]);
+  Result := AColor + SEPARADOR_PROPIEDADES_COLOR + ATexto;
 end;
 
 constructor TPropiedadesPorColorStock.Create;
@@ -132,7 +144,7 @@ begin
   if (sValor <> '') and (not SameText(sValor, sValorArticulo)) then
   begin
     sEntrada := EntradaPropiedadColorStock(
-      APropiedad.Nombre, sValor, APropiedad.Nivel);
+      APropiedad.Nombre, sValor, APropiedad.Nivel, sValorArticulo);
     if FTextos.TryGetValue(APropiedad.Color, sAcumulado) then
     begin
       if Pos(sEntrada, sAcumulado) = 0 then

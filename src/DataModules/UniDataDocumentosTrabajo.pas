@@ -33,6 +33,7 @@ type
     procedure unqryTablaGAfterInsert(DataSet: TDataSet);
     procedure unqryTablaGBeforePost(DataSet: TDataSet);
     procedure unqryLineasAfterInsert(DataSet: TDataSet);
+    procedure unqryLineasBeforeInsert(DataSet: TDataSet);
     procedure unqryLineasBeforeEdit(DataSet: TDataSet);
     procedure unqryLineasBeforeDelete(DataSet: TDataSet);
     procedure unqryLineasBeforePost(DataSet: TDataSet);
@@ -48,6 +49,7 @@ type
     procedure ConfigurarSqlCabecera;
     procedure ConfigurarQueryCompartidos;
     function SqlSelectLineas: string;
+    procedure CompletarOrigenLineaManual(Datos: TDataSet);
     procedure ExpandirEtiquetasPorCantidadDoc(ADmArt: TObject;
                                               AIdDtr: Int64;
                                               const AAlmacenesCsv: string);
@@ -108,7 +110,7 @@ uses
   inLibLineaSku,
   System.Generics.Collections, System.Variants,
   UniDataArticulos, inLibDocumentosTrabajoEstados,
-  inLibMsgArticulos, inLibMsgVentas;
+  inLibMsgArticulos, inLibMsgVentas, inLibErroresBBDD;
 
 {$R *.dfm}
 
@@ -127,9 +129,9 @@ begin
   dsLineas.DataSet := unqryLineas;
   dsCompartidos.DataSet := unqryCompartidos;
   ConfigurarQueries;
-  ConfigurarCabeceraDocumento('fza_documentos_trabajo', 'ID_DTR');
+  ConfigurarCabeceraDocumento('fza_documentos_trabajo', 'ID_DTR', True);
   ConfigurarDetalleDocumento(unqryLineas,
-    'fza_documentos_trabajo_lineas', 'ID_DTL');
+    'fza_documentos_trabajo_lineas', 'ID_DTL', True);
   ConfigurarDetalleDocumento(unqryCompartidos,
     'fza_documentos_trabajo_compartidos', 'ID_DTC');
 end;
@@ -410,6 +412,8 @@ begin
     '   AND l.ID_DTR_DTL = :Old_ID_DTR_DTL';
   unqryLineas.SQLRefresh.Text := SqlSelectLineas +
     ' WHERE l.ID_DTL = :ID_DTL';
+  unqryLineas.RefreshOptions := unqryLineas.RefreshOptions +
+    [roAfterInsert, roAfterUpdate];
   unqryLineas.SQLLock.Text :=
     'SELECT l.* ' +
     '  FROM fza_documentos_trabajo_lineas l ' +
@@ -420,7 +424,7 @@ begin
     ' WHERE l.ID_DTL = :Old_ID_DTL ' +
     '   AND l.ID_DTR_DTL = :Old_ID_DTR_DTL ' +
     ' FOR UPDATE';
-  unqryLineas.BeforeInsert := unqryLineasBeforeEdit;
+  unqryLineas.BeforeInsert := unqryLineasBeforeInsert;
   unqryLineas.BeforeEdit := unqryLineasBeforeEdit;
   unqryLineas.AfterInsert := unqryLineasAfterInsert;
   unqryLineas.BeforeDelete := unqryLineasBeforeDelete;
@@ -1266,7 +1270,8 @@ begin
   end;
   if Trim(DataSet.FieldByName('TITULO_DTR').AsString) = '' then
   begin
-    raise ERangeError.Create(SErrorTituloDocumentoTrabajoObligatorio);
+    raise ECampoObligatorioBBDD.Create('TITULO_DTR',
+      SErrorTituloDocumentoTrabajoObligatorio);
   end;
   sEstado := NormalizarEstadoDocumentoTrabajo(
     DataSet.FieldByName('ESTADO_DTR').AsString);
@@ -1326,10 +1331,22 @@ begin
   DataSet.FieldByName('LINEA_DTL').AsString := SiguienteLinea;
   // El default SQL no se aplica antes de validar los campos requeridos.
   DataSet.FieldByName('LOTE_DTL').AsString := '';
+  DataSet.FieldByName('NUM_ATRIBUTOS_DTL').AsInteger := 0;
+  DataSet.FieldByName('ID_AC_PIVOT_DTL').AsInteger := 0;
   DataSet.FieldByName('CANTIDAD_STOCK_DTL').AsFloat := 0;
   DataSet.FieldByName('CANTIDAD_DTL').AsFloat := 0;
   DataSet.FieldByName('INSTANTE_STOCK_DTL').AsDateTime := Now;
   DataSet.FieldByName('ORIGEN_DTL').AsString := 'MANUAL';
+end;
+
+procedure TdmDocumentosTrabajo.unqryLineasBeforeInsert(DataSet: TDataSet);
+begin
+  unqryLineasBeforeEdit(DataSet);
+  // El detalle necesita el ID generado al grabar su cabecera.
+  if unqryTablaG.State = dsInsert then
+    unqryTablaG.Post;
+  if unqryTablaG.FieldByName('ID_DTR').IsNull then
+    raise ERangeError.Create(SErrorCabeceraDocumentoTrabajoSinGrabar);
 end;
 
 procedure TdmDocumentosTrabajo.unqryLineasBeforeEdit(DataSet: TDataSet);
@@ -1345,6 +1362,65 @@ begin
   if not PuedeEditarDocumentoActual then
   begin
     raise ERangeError.Create(SErrorModificarDocumentoTrabajoNoPermitido);
+  end;
+end;
+
+resourcestring
+  SErrorOrigenLineaManualDTR =
+    'Indica el almacén del documento para poder guardar la línea manual.';
+  SErrorSkuYaEnOrigenDTR =
+    'El SKU %s ya figura en el almacén %s para el mismo lote. ' +
+    'Modifica la cantidad de la línea existente.';
+
+procedure TdmDocumentosTrabajo.CompletarOrigenLineaManual(Datos: TDataSet);
+var
+  Consulta: TUniQuery;
+  Almacen, AlmacenDocumento, Lote, Sku: string;
+begin
+  AlmacenDocumento := unqryTablaG.FieldByName('CODIGO_ALM_DTR').AsString;
+  Almacen := Trim(Datos.FieldByName('CODIGO_ALM_DTL').AsString);
+  Sku := Datos.FieldByName('CODIGO_UNIDAD_DTL').AsString;
+  Lote := Trim(Datos.FieldByName('LOTE_DTL').AsString);
+  if Almacen = '' then
+    Almacen := Trim(AlmacenDocumento);
+  if Almacen = '' then
+    raise EValidacionBBDD.Create(SErrorOrigenLineaManualDTR);
+  if (Datos.State = dsInsert) or
+     (Almacen <> VarToStr(Datos.FieldByName('CODIGO_ALM_DTL').OldValue)) or
+     (Sku <> VarToStr(Datos.FieldByName('CODIGO_UNIDAD_DTL').OldValue)) or
+     (Lote <> Trim(VarToStr(Datos.FieldByName('LOTE_DTL').OldValue))) then
+  begin
+    Consulta := TUniQuery.Create(nil);
+    try
+      Consulta.Connection := unqryLineas.Connection;
+      Consulta.SQL.Text :=
+        'SELECT EXISTS (SELECT 1 FROM fza_documentos_trabajo_lineas ' +
+        ' WHERE ID_DTR_DTL = :DOC AND ID_DTL <> :LINEA ' +
+        ' AND CODIGO_UNIDAD_DTL = :SKU AND LOTE_DTL = :LOTE ' +
+        ' AND COALESCE(NULLIF(CODIGO_ALM_DTL, ''''), :ALM_DOC) = :ALM) ' +
+        ' AS EXISTE, (SELECT COALESCE(SUM(CANTIDAD_STK), 0) ' +
+        ' FROM fza_articulos_stockactual WHERE CODIGO_ALM_STK = :ALM ' +
+        ' AND CODIGO_UNIDAD_STK = :SKU ' +
+        ' AND (:LOTE = '''' OR LOTE_STK = :LOTE)) AS STOCK';
+      Consulta.ParamByName('DOC').AsLargeInt :=
+        Datos.FieldByName('ID_DTR_DTL').AsLargeInt;
+      Consulta.ParamByName('LINEA').AsLargeInt :=
+        Datos.FieldByName('ID_DTL').AsLargeInt;
+      Consulta.ParamByName('ALM_DOC').AsString := AlmacenDocumento;
+      Consulta.ParamByName('ALM').AsString := Almacen;
+      Consulta.ParamByName('SKU').AsString := Sku;
+      Consulta.ParamByName('LOTE').AsString := Lote;
+      Consulta.Open;
+      if Consulta.FieldByName('EXISTE').AsInteger <> 0 then
+        raise EValidacionBBDD.CreateFmt(SErrorSkuYaEnOrigenDTR,
+          [Sku, Almacen]);
+      Datos.FieldByName('CODIGO_ALM_DTL').AsString := Almacen;
+      Datos.FieldByName('CANTIDAD_STOCK_DTL').AsFloat :=
+        Consulta.FieldByName('STOCK').AsFloat;
+      Datos.FieldByName('INSTANTE_STOCK_DTL').AsDateTime := Now;
+    finally
+      Consulta.Free;
+    end;
   end;
 end;
 
@@ -1370,6 +1446,8 @@ begin
   begin
     raise ERangeError.Create(SErrorSkuLineaDocumentoTrabajoObligatorio);
   end;
+  if SameText(DataSet.FieldByName('ORIGEN_DTL').AsString, 'MANUAL') then
+    CompletarOrigenLineaManual(DataSet);
   if DataSet.FieldByName('INSTANTE_STOCK_DTL').IsNull then
   begin
     DataSet.FieldByName('INSTANTE_STOCK_DTL').AsDateTime := Now;

@@ -507,8 +507,16 @@
           OnClick = MenuGenericoClick
         end
       end
+      object mnuCerrarSesion: TMenuItem
+        Caption = 'Cerrar sesión'
+        OnClick = mnuCerrarSesionClick
+      end
+      object mnuBloquearSesion: TMenuItem
+        Caption = 'Bloquear sesión'
+        OnClick = mnuBloquearSesionClick
+      end
       object mnuInvocarLogin: TMenuItem
-        Caption = 'Invocar login'
+        Caption = 'Cambiar de usuario'
         ShortCut = 24652
         OnClick = mnuInvocarLoginClick
       end

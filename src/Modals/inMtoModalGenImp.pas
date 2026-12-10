@@ -210,6 +210,7 @@ type
     // descendientes la usan en sus propios flujos (p. ej. Excel).
     procedure IniciarEspera(const AFase: string);
     procedure btnExcelNativoClick(Sender: TObject);
+    function PermiteGenerarExcel: Boolean;
     procedure ConstruirExcelNativo(AControl: TdxSpreadSheet); virtual;
     procedure ConfigurarExcelPersonalizable(AVisor: TfrmMtoPreviewExcel);
       virtual;
@@ -336,7 +337,7 @@ uses
   inLibFormatoCantidadesInforme,
   inLibVentasPantallaIntf, inLibCorreoDocumentoVcl,
   UniDataVentasPantallaComposicion, UniDataCorreoDocumento,
-  inLibResumenSeleccionesFrx;
+  inLibResumenSeleccionesFrx, inLibPreviewExcel;
 
 {$R *.dfm}
 
@@ -379,6 +380,16 @@ procedure TfrmPrint.DoShow;
 begin
   PrepararCasillaCorreoDocumento;
   inherited;
+  if not PermiteGenerarExcel then
+    btnExcel.Visible := False;
+end;
+
+function TfrmPrint.PermiteGenerarExcel: Boolean;
+var
+  oMantenimiento: IAutorizacionExcelMto;
+begin
+  oMantenimiento := AutorizacionExcelOrigen(Self);
+  Result := not Assigned(oMantenimiento) or oMantenimiento.PuedeExportar;
 end;
 
 procedure TfrmPrint.PrepararCasillaCorreoDocumento;
@@ -1329,6 +1340,8 @@ var
   oPreview: TfrmMtoPreviewExcel;
   oCursor: TCursor;
 begin
+  if not PermiteGenerarExcel then
+    Exit;
   oPreview := nil;
   oCursor := Screen.Cursor;
   try
@@ -1402,6 +1415,8 @@ var
   oPreview: TfrmMtoPreviewExcel;
 begin
   inherited;
+  if not PermiteGenerarExcel then
+    Exit;
   try
     if PrepararInformeConEspera(False) then
     begin

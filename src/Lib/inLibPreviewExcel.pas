@@ -47,7 +47,34 @@ type
       read GetProveedorPreviewExcel;
   end;
 
+function AutorizacionExcelOrigen(AComponente: TComponent):
+  IAutorizacionExcelMto;
+
 implementation
+
+uses
+  System.SysUtils;
+
+function AutorizacionExcelOrigen(AComponente: TComponent):
+  IAutorizacionExcelMto;
+
+  function Buscar(APropietario: TComponent): IAutorizacionExcelMto;
+  begin
+    Result := nil;
+    while Assigned(APropietario) and
+      not Supports(APropietario, IAutorizacionExcelMto, Result) do
+      APropietario := APropietario.Owner;
+  end;
+
+begin
+  Result := Buscar(AComponente);
+  while not Assigned(Result) and Assigned(AComponente) do
+  begin
+    if AComponente is TCustomForm then
+      Result := Buscar(TCustomForm(AComponente).PopupParent);
+    AComponente := AComponente.Owner;
+  end;
+end;
 
 procedure TSesionPreviewExcel.AsignarInforme(const AIdentificador: string);
 begin

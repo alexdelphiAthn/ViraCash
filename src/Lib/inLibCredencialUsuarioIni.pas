@@ -18,12 +18,14 @@ interface
 
 type
   TOpcionesEntrada = record
+    ExigirClave: Boolean;
     RecordarUsuario: Boolean;
     ArranqueAutomatico: Boolean;
     RecordarContrasena: Boolean;
     Usuario: string;
   end;
 
+procedure ExigirClaveAlEntrar(const ARutaIni: string; AExigir: Boolean);
 function LeerOpcionesEntrada(const ARutaIni: string): TOpcionesEntrada;
 procedure GuardarOpcionesEntrada(const ARutaIni, AUsuario: string;
   ARecordar, AAutomatica, ACambioUsuario, ACambioArranque: Boolean);
@@ -40,7 +42,7 @@ implementation
 uses
   inLibConfiguracionIni,
   inLibMsgComun,
-  System.IniFiles,
+  System.Hash, System.IniFiles,
   System.SysUtils,
   inLibCifrado,
   inLibProteccionCredenciales;
@@ -59,6 +61,7 @@ resourcestring
 
 const
   SECCION_USUARIO = 'UserInfo';
+  CLAVE_ARRANQUE_CONFIRMADO = 'ArranqueConfirmado';
   CLAVE_CONTRASENA_LEGADA = 'PasswordEn';
   CLAVE_CONTRASENA_PROTEGIDA = 'PasswordDpapi';
 
@@ -71,6 +74,34 @@ begin
   end;
 end;
 
+// Autorizar un perfil no autoriza sus copias ni otra cuenta o conexión.
+function IdentificadorArranque(AIni: TIniFile; const AUsuario: string): string;
+const
+  CAMPOS: array[0..9] of string = ('Motor', 'HostName', 'Puerto', 'Database',
+    'Schema', 'User', 'ssh', 'hostssh', 'portssh', 'userssh');
+var
+  Campo, Texto: string;
+begin
+  Texto := LowerCase(ExpandFileName(AIni.FileName)) + #0 + Trim(AUsuario);
+  for Campo in CAMPOS do
+    Texto := Texto + #0 + Trim(AIni.ReadString('ConnData', Campo, ''));
+  Result := THashSHA2.GetHashString(Texto);
+end;
+
+procedure ExigirClaveAlEntrar(const ARutaIni: string; AExigir: Boolean);
+var
+  Ini: TIniFile;
+begin
+  ComprobarRutaIni(ARutaIni);
+  Ini := TIniFile.Create(ARutaIni);
+  try
+    Ini.WriteBool(SECCION_USUARIO, 'ExigirClave', AExigir);
+    Ini.UpdateFile;
+  finally
+    Ini.Free;
+  end;
+end;
+
 function LeerOpcionesEntrada(const ARutaIni: string): TOpcionesEntrada;
 var
   oIni: TIniFile;
@@ -78,15 +109,19 @@ begin
   NormalizarFormatoIni(ARutaIni);
   oIni := TIniFile.Create(ARutaIni);
   try
+    Result.ExigirClave := oIni.ReadBool(SECCION_USUARIO, 'ExigirClave', False);
     Result.RecordarUsuario := SameText(oIni.ReadString(SECCION_USUARIO,
       'RememberUser', 'No'), 'Yes');
-    Result.ArranqueAutomatico := SameText(oIni.ReadString(SECCION_USUARIO,
-      'AutoLogin', 'No'), 'Yes');
     Result.RecordarContrasena := SameText(oIni.ReadString(SECCION_USUARIO,
       'RememberPassword', 'No'), 'Yes');
     Result.Usuario := '';
     if Result.RecordarUsuario then
       Result.Usuario := oIni.ReadString(SECCION_USUARIO, 'NomUser', '');
+    Result.ArranqueAutomatico := (Trim(Result.Usuario) <> '') and
+      Result.RecordarContrasena and SameText(oIni.ReadString(SECCION_USUARIO,
+        'AutoLogin', 'No'), 'Yes') and
+      (oIni.ReadString(SECCION_USUARIO, CLAVE_ARRANQUE_CONFIRMADO, '') =
+       IdentificadorArranque(oIni, Result.Usuario));
   finally
     oIni.Free;
   end;
@@ -96,6 +131,8 @@ procedure GuardarOpcionesEntrada(const ARutaIni, AUsuario: string;
   ARecordar, AAutomatica, ACambioUsuario, ACambioArranque: Boolean);
 var
   oIni: TIniFile;
+  Confirmacion: string;
+  Autorizar: Boolean;
 
   procedure GuardarOpcion(const AClave: string; AMarcada, ACambiada: Boolean);
   begin
@@ -110,12 +147,24 @@ begin
   try
     // Una opción heredada puede haberse desactivado con el diálogo abierto.
     GuardarOpcion('RememberUser', ARecordar, ACambioUsuario);
-    GuardarOpcion('AutoLogin', AAutomatica, ACambioArranque);
     if ARecordar and SameText(oIni.ReadString(SECCION_USUARIO,
       'RememberUser', 'No'), 'Yes') then
       oIni.WriteString(SECCION_USUARIO, 'NomUser', AUsuario)
     else
       oIni.DeleteKey(SECCION_USUARIO, 'NomUser');
+    Confirmacion := IdentificadorArranque(oIni, AUsuario);
+    Autorizar := AAutomatica and (Trim(AUsuario) <> '') and
+      (oIni.ReadString(SECCION_USUARIO, 'NomUser', '') = AUsuario) and
+      SameText(oIni.ReadString(SECCION_USUARIO, 'RememberPassword', 'No'),
+        'Yes') and (ACambioArranque or
+      (oIni.ReadString(SECCION_USUARIO, CLAVE_ARRANQUE_CONFIRMADO, '') =
+       Confirmacion));
+    if Autorizar and ACambioArranque then
+      oIni.WriteString(SECCION_USUARIO, CLAVE_ARRANQUE_CONFIRMADO,
+        Confirmacion)
+    else if not Autorizar then
+      oIni.DeleteKey(SECCION_USUARIO, CLAVE_ARRANQUE_CONFIRMADO);
+    GuardarOpcion('AutoLogin', Autorizar, ACambioArranque);
   finally
     oIni.Free;
   end;

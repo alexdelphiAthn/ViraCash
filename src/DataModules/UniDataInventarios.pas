@@ -289,7 +289,8 @@ type
     procedure CompletarUnidadesNoLeidas;
     function ImportarArticulosInventario(
       const AOrigen: TClaveInventario): Integer;
-    procedure IniciarImportacionLineas;
+    procedure IniciarImportacionLineas(
+      AComprobarDocumento: Boolean = False);
     procedure MarcarRecuentoRecogido(const AClave: TClaveInventario);
     procedure ConfirmarImportacionLineas;
     procedure CancelarImportacionLineas;
@@ -1687,6 +1688,8 @@ begin
   if (DataSet.State = dsInsert) and
      (StrToIntDef(DataSet.FieldByName('LINEA_INVLIN').AsString, 0) = 0) then
     DataSet.FieldByName('LINEA_INVLIN').AsString := GenerarSiguienteLinea;
+  if DataSet.State = dsEdit then
+    DataSet.FieldByName('USUARIO_MODIF').AsString := FUsuario;
 end;
 
 procedure TdmInventarios.cdsLineasAfterPost(DataSet: TDataSet);
@@ -1846,7 +1849,9 @@ begin
         '            AND l.CODIGO_ALM_INVLIN = i.CODIGO_ALM_INV' +
         sLineBreak +
         '            AND l.SERIE_INV_INVLIN  = i.SERIE_INV' + sLineBreak +
-        '            AND l.NUMERO_INV_INVLIN = i.NUMERO_INV)' +
+        '            AND l.NUMERO_INV_INVLIN = i.NUMERO_INV),' +
+        sLineBreak +
+        '       i.USUARIO_MODIF = :USUARIO' +
         sLineBreak +
         ' WHERE i.CODIGO_EMP_INV = :EMPRESA' + sLineBreak +
         '   AND i.CODIGO_ALM_INV = :ALMACEN' + sLineBreak +
@@ -1856,6 +1861,7 @@ begin
       qry.ParamByName('ALMACEN').AsString := FCodigoAlmacen;
       qry.ParamByName('SERIE').AsString := FSerie;
       qry.ParamByName('NUMERO').AsString := FNumero;
+      qry.ParamByName('USUARIO').AsString := FUsuario;
       qry.Execute;
     finally
       FreeAndNil(qry);
@@ -3393,16 +3399,31 @@ begin
   end;
 end;
 
-procedure TdmInventarios.IniciarImportacionLineas;
+procedure TdmInventarios.IniciarImportacionLineas(
+  AComprobarDocumento: Boolean);
+var
+  Conexion: TUniConnection;
+  TransaccionPropia: Boolean;
 begin
   if FAplicacionLineasDiferida then
     raise EInvalidOpException.Create(
       SErrorImportacionInventarioYaIniciada);
-  FTransaccionImportacionLineas :=
-    not ConexionEscritura.InTransaction;
-  if FTransaccionImportacionLineas then
-    ConexionEscritura.StartTransaction;
-  FAplicacionLineasDiferida := True;
+  Conexion := ConexionEscritura;
+  TransaccionPropia := not Conexion.InTransaction;
+  try
+    if TransaccionPropia then
+      Conexion.StartTransaction;
+    // El fichero conserva la versión que vio el usuario. Bloquear la
+    // cabecera antes de leer o editar líneas evita una instantánea obsoleta.
+    if AComprobarDocumento then
+      ComprobarCambiosConcurrentes;
+    FTransaccionImportacionLineas := TransaccionPropia;
+    FAplicacionLineasDiferida := True;
+  except
+    if TransaccionPropia and Conexion.InTransaction then
+      Conexion.Rollback;
+    raise;
+  end;
 end;
 
 procedure TdmInventarios.MarcarRecuentoRecogido(

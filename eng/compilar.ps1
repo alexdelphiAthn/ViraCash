@@ -4,6 +4,7 @@ param(
   [ValidateSet('Win32', 'Win64', 'Ambas')]
   [string]$Plataforma = 'Ambas',
   [string]$CarpetaSalida = '',
+  [switch]$BuildQA,
   [switch]$SoloValidar,
   [switch]$SinHuella
 )
@@ -207,6 +208,51 @@ if (-not $SinHuella) {
   }
 }
 
+# El Publicador mantiene la versión de distribución. Las entregas de QA
+# reservan un minuto por build y comparten el sello entre arquitecturas.
+if ($BuildQA) {
+  $fuente = [IO.File]::ReadAllText((Join-Path $raiz 'src\Lib\inLibGlobalVar.pas'))
+  $patron = "oVersion = '([0-9.]+\.)([0-9]{12})(\.[a-zA-Z0-9]+)'"
+  if ($fuente -notmatch $patron) { throw 'Formato de versión no reconocido.' }
+  $prefijo = $Matches[1]
+  $sufijo = $Matches[3]
+  $ultimo = $Matches[2]
+  $sellos = Join-Path $raiz 'build\sellos-qa'
+  [void][IO.Directory]::CreateDirectory($sellos)
+  foreach ($carpeta in [IO.Directory]::EnumerateDirectories($sellos)) {
+    $nombre = [IO.Path]::GetFileName($carpeta)
+    if ($nombre -match '^[0-9]{12}$' -and $nombre -gt $ultimo) {
+      $ultimo = $nombre
+    }
+  }
+  $formato = 'yyyyMMddHHmm'
+  $minuto = [datetime]::ParseExact($ultimo, $formato, $null).AddMinutes(1)
+  $ahora = Get-Date
+  if ($ahora -gt $minuto) { $minuto = $ahora }
+  while ($true) {
+    $sello = $minuto.ToString($formato)
+    $versionQA = $prefijo + $sello + $sufijo
+    $includeQA = Join-Path $sellos $sello
+    [void][IO.Directory]::CreateDirectory($includeQA)
+    $fichero = Join-Path $includeQA 'VersionBuildQA.inc'
+    try {
+      $reserva = [IO.File]::Open($fichero, 'CreateNew', 'Write', 'None')
+    }
+    catch [IO.IOException] {
+      if (-not [IO.File]::Exists($fichero)) { throw }
+      $minuto = $minuto.AddMinutes(1)
+      continue
+    }
+    try {
+      $literal = [Text.Encoding]::ASCII.GetBytes("'$versionQA'")
+      $reserva.Write($literal, 0, $literal.Length)
+    }
+    finally { $reserva.Dispose() }
+    break
+  }
+  Write-Output "Versión QA: $versionQA"
+}
+
 foreach ($destino in $plataformas) {
   $salidaDcu = Join-Path $raizSalida "dcu\$destino\$Configuracion"
   $salidaExe = Join-Path $raizSalida "bin\$destino\$Configuracion"
@@ -224,6 +270,10 @@ foreach ($destino in $plataformas) {
     '/nologo',
     '/verbosity:minimal'
   )
+  if ($BuildQA) {
+    $argumentos += '/p:ViraCashVersionQA=' + $versionQA
+    $argumentos += '/p:ViraCashIncludeQA="' + $includeQA + '"'
+  }
   $orden = 'call "' + $rsvars + '" && "' + $msbuild + '" ' +
     ($argumentos -join ' ')
   & $env:ComSpec /d /s /c $orden

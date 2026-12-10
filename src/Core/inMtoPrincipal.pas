@@ -86,7 +86,8 @@ type
   TOrigenCierre = (
     ocSinOrigen, ocMenuSalir, ocEscape, ocAltF4, ocCierreVentana,
     ocMensajePrincipal, ocMensajeAplicacion, ocUbicacionInvalida,
-    ocReinicioRestauracion, ocActualizacion, ocInvocarLogin, ocErrorInicio);
+    ocReinicioRestauracion, ocActualizacion, ocInvocarLogin, ocCerrarSesion,
+    ocErrorInicio);
 
   TfrmMtoPrincipal = class(
     TfrmBase,
@@ -106,6 +107,8 @@ type
     mnuCaja: TMenuItem;
     mnuMenuCaja, mnuValeCarnetCaja: TMenuItem;
     mnuAlmacenes: TMenuItem;
+    mnuCerrarSesion: TMenuItem;
+    mnuBloquearSesion: TMenuItem;
     mnuInvocarLogin: TMenuItem;
     mnuCajaParam: TMenuItem;
     mnuInformesPersonalizadosTickets: TMenuItem;
@@ -173,6 +176,8 @@ type
     vilMenu: TVirtualImageList;
     vilPestanas: TVirtualImageList;
     procedure mnuMenuCajaClick(Sender: TObject);
+    procedure mnuCerrarSesionClick(Sender: TObject);
+    procedure mnuBloquearSesionClick(Sender: TObject);
     procedure mnuInvocarLoginClick(Sender: TObject);
     procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
     procedure mnuCajaParamClick(Sender: TObject);
@@ -356,11 +361,13 @@ type
     FResultadoUltimaCopia: TResultadoCopiaSeguridad;
     FReiniciando: Boolean;
     FCierreEnCurso: Boolean;
+    FSesionBloqueada: Boolean;
     FOrigenCierre: TOrigenCierre;
     FFinSesionWindows: Boolean;
     FNivelModalCierrePendiente: Integer;
     FRelanzarLoginPendiente: Boolean;
     FRutaIniSesion: string;
+    FAccesoAutomatico: Boolean;
     FMarcaSesion: string;
     FRutaRestauracionPendiente: string;
     FFalloCargaPermisosAvisado: Boolean;
@@ -498,7 +505,7 @@ type
       const AFabricaConexiones: IFabricaConexionesUniDAC;
       const AContextoSesion: IContextoSesionAplicacion;
       const AResultadoLicencia: TResultadoLicenciaAplicacion;
-      const ARutaIni: string);
+      const ARutaIni: string; AAccesoAutomatico: Boolean = False);
     procedure FormResize(Sender: TObject);
     procedure MostrarOperacion;
     procedure ActualizarProgreso(
@@ -521,6 +528,8 @@ function EjecutarAtajoApertura(AMenu: TMainMenu;
 implementation
 
 uses
+  inMtoModalBloqueoSesion, inLibCredencialUsuarioIni,
+  UniDataLogonRepositorio, inLibLogonAplicacion, inLibLogonAplicacionIntf,
   inLibIdiomaConsultoria, inLibAyudaConsultoria, inMtoModalCarnetCliente,
   inLibPerfilesArranque,
   UniDataReposicionAutomatica,
@@ -619,6 +628,7 @@ const
   URL_FORO_SOPORTE = 'https://foro.veryverifactu.com/';
 
 resourcestring
+  SAccesoAutomaticoSesion = 'Acceso automático';
   SErrorAbrirCarpetaLog =
     'No se pudo abrir la carpeta de registros "%s". Código: %d.';
   SErrorPantallaNoHeredaFrmBase =
@@ -1023,6 +1033,8 @@ begin
     FComposicion.DmConn.conUni.Database + ')';
   if AIdentidad.EsAdministrador then
     sDistintivo := ' ✪';
+  if FAccesoAutomatico then
+    sDistintivo := sDistintivo + ' · ' + SAccesoAutomaticoSesion;
   jvStatusBar1.Panels[2].Text := AIdentidad.Usuario + ' (' +
     AIdentidad.Grupo + ') ' + sDistintivo;
   ActualizarUbicacionBarraEstado(AUbicacion);
@@ -1074,8 +1086,9 @@ procedure TfrmMtoPrincipal.InicializarAplicacion(
   const AFabricaConexiones: IFabricaConexionesUniDAC;
   const AContextoSesion: IContextoSesionAplicacion;
   const AResultadoLicencia: TResultadoLicenciaAplicacion;
-  const ARutaIni: string);
+  const ARutaIni: string; AAccesoAutomatico: Boolean);
 begin
+  FAccesoAutomatico := AAccesoAutomatico;
   FRutaIniSesion := ARutaIni;
   FFabricaConexiones := AFabricaConexiones;
   CrearCasoUsoArranqueAplicacion(
@@ -2002,7 +2015,8 @@ const
     'ubicación de sesión no válida al arrancar',
     'reinicio para restaurar una copia de seguridad',
     'reinicio para instalar una actualización',
-    'usuario, invocar login',
+    'usuario, cambiar de usuario',
+    'usuario, cerrar sesión',
     'error al mostrar la ventana principal');
 var
   GestorContexto: IGestorContextoSesion;
@@ -2120,9 +2134,10 @@ begin
     Result := False;
     SolicitarCancelarOperacionEnCurso;
   end
-  // Cierre por reinicio de sesión ('Invocar login'): omite sólo la pregunta
+  // Cierre por reinicio de sesión ('Cambiar de usuario'): omite sólo la pregunta
   // general. La protección de una fila PrestaShop activa se aplica después.
-  else if FReiniciando or CierreConfirmado or FSalidaForzada then
+  else if FReiniciando or CierreConfirmado or FSalidaForzada or
+    (FOrigenCierre = ocCerrarSesion) then
     Result := True
   else
   begin
@@ -2203,12 +2218,14 @@ begin
   // Los diálogos del cierre y las esperas a los hilos (TThread.WaitFor)
   // atienden mensajes: otra petición de cierre que llegue mientras se
   // decide o se ejecuta uno (varios clics en cerrar) se descarta.
-  CanClose := not FCierreEnCurso;
+  CanClose := not (FCierreEnCurso or FSesionBloqueada);
   if CanClose then
   begin
     FCierreEnCurso := True;
     try
       CanClose := PrepararCierreAplicacion;
+      if CanClose and (FOrigenCierre = ocCerrarSesion) then
+        ExigirClaveAlEntrar(FRutaIniSesion, True);
     finally
       FCierreEnCurso := False;
     end;
@@ -2432,6 +2449,8 @@ var
   oVentana: TForm;
   oTecla: TWMKey;
 begin
+  if FSesionBloqueada then
+    Exit;
   oControlActivo := Screen.ActiveControl;
   Handled := Assigned(FormManager) and
     FormManager.ProcesarArrastre(Msg);
@@ -2731,6 +2750,8 @@ var
   FormularioPestana: TCustomForm;
   bEsFlotante: Boolean;
 begin
+  if FSesionBloqueada then
+    Exit(False);
   Result := DespacharBorradoContextual(Message.CharCode,
     KeyDataToShiftState(Message.KeyData));
   FormularioActivo := Screen.ActiveForm;
@@ -3305,6 +3326,53 @@ begin
   inherited;
   if Formasdepago2.Visible then
     ShowMto(Self, 'FormasdePago');
+end;
+
+procedure TfrmMtoPrincipal.mnuCerrarSesionClick(Sender: TObject);
+begin
+  CerrarConOrigen(ocCerrarSesion);
+end;
+
+procedure TfrmMtoPrincipal.mnuBloquearSesionClick(Sender: TObject);
+var
+  Dialogo: TfrmModalBloqueoSesion;
+begin
+  if FSesionBloqueada or FCierreEnCurso then
+    Exit;
+  if Assigned(FormManager) and not FormManager.PrepararCierre(
+    function(Formulario: TForm): Boolean
+    begin
+      Result := not (Formulario is TfrmMtoGen) or
+        TfrmMtoGen(Formulario).GuardarParaBloqueo;
+    end) then
+  begin
+    ShowMessage_fza('Hay cambios pendientes de guardar.');
+    Exit;
+  end;
+  Dialogo := TfrmModalBloqueoSesion.Create(Self);
+  try
+    Dialogo.Preparar(IdentidadSesion.Usuario,
+      function(Clave: string): TResultadoAutenticacionLogon
+      var
+        Repositorio: IRepositorioLogon;
+        Conexion: TUniConnection;
+      begin
+        CrearRepositorioLogonUniDAC(FFabricaConexiones, Repositorio, Conexion);
+        FFabricaConexiones.Conectar(Conexion);
+        Result := CrearAplicacionLogon(Repositorio).Autenticar(
+          IdentidadSesion.Usuario, Clave);
+      end);
+    ExigirClaveAlEntrar(FRutaIniSesion, True);
+    FSesionBloqueada := True;
+    try
+      if Dialogo.ShowModal = mrOk then
+        ExigirClaveAlEntrar(FRutaIniSesion, False);
+    finally
+      FSesionBloqueada := False;
+    end;
+  finally
+    Dialogo.Free;
+  end;
 end;
 
 procedure TfrmMtoPrincipal.mnuInvocarLoginClick(Sender: TObject);

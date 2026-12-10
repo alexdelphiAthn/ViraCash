@@ -48,6 +48,7 @@ implementation
 
 uses
   inLibDocumentosTrabajoEstados,
+  UniDataDistribucionTiendasRepositorio,
   UniDataDistribucionTiendasComposicion;
 
 {$R *.dfm}
@@ -88,6 +89,8 @@ begin
     '         AS USUARIO_RESOLUCION_TRPRO, ' +
     '       COALESCE(P.MOTIVO_RECHAZO_TRPRO, '''') ' +
     '         AS MOTIVO_RECHAZO_TRPRO, ' +
+    '       CASE WHEN ' + SqlFaltaStockPropuesta +
+    '         THEN ''S'' ELSE '''' END AS FALTA_STOCK, ' +
     '       P.USUARIO_ALTA ' +
     '  FROM fza_traspasos_propuestas P ' +
     '  LEFT JOIN fza_documentos_trabajo DTR ' +

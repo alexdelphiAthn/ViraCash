@@ -786,7 +786,7 @@
     (Original: 'Constants'; Espanol: 'Constantes'; Catalan: 'Constants'; Ingles: 'Constants'; Chino: '常量'),
     (Original: 'Variables'; Espanol: 'Variables'; Catalan: 'Variables'; Ingles: 'Variables'; Chino: '变量')
   );
-  TextosConsultoria: array[0..607] of TTextoIdioma = (
+  TextosConsultoria: array[0..611] of TTextoIdioma = (
     (Original: 'Restaure el control obligatorio «%s» en Pantalla.';
      Espanol: 'Restaure el control obligatorio «%s» en Pantalla.';
      Catalan: 'Restaureu el control obligatori «%s» a Pantalla.';
@@ -1233,6 +1233,21 @@
     (Original: 'Plantilla de aprendizaje · lista, ficha y selector'; Espanol: 'Plantilla de aprendizaje · lista, ficha y selector';
      Catalan: 'Plantilla d’aprenentatge · llista, fitxa i selector'; Ingles: 'Learning template · list, form and lookup';
      Chino: '学习模板 · 列表、表单和选择器'),
+    (Original: 'Plantilla de canales de venta · monitor de cola';
+     Espanol: 'Plantilla de canales de venta · monitor de cola';
+     Catalan: 'Plantilla de canals de venda · monitor de cua';
+     Ingles: 'Sales channels template · queue monitor';
+     Chino: '销售渠道模板 · 队列监视器'),
+    (Original: 'Conexiones de canales de venta';
+     Espanol: 'Conexiones de canales de venta';
+     Catalan: 'Connexions de canals de venda'; Ingles: 'Sales channel connections';
+     Chino: '销售渠道连接'),
+    (Original: 'Artículos por canal de venta'; Espanol: 'Artículos por canal de venta';
+     Catalan: 'Articles per canal de venda'; Ingles: 'Items by sales channel';
+     Chino: '销售渠道商品'),
+    (Original: 'Cola de canales de venta'; Espanol: 'Cola de canales de venta';
+     Catalan: 'Cua dels canals de venda'; Ingles: 'Sales channel queue';
+     Chino: '销售渠道队列'),
     (Original: 'Plantilla de Clientes · llamadas y medidas'; Espanol: 'Plantilla de Clientes · llamadas y medidas';
      Catalan: 'Plantilla de clients · trucades i mides'; Ingles: 'Customer template · calls and measurements';
      Chino: '客户模板 · 通话与尺寸'),

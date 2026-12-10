@@ -19,8 +19,9 @@ unit inMtoConsultoriaMto;
 interface
 
 uses
-  Vcl.Menus,
-  System.Classes, System.SysUtils, System.Variants, Data.DB, Winapi.Messages,
+  Vcl.Menus, Vcl.ActnList,
+  System.Actions, System.Classes, System.SysUtils, System.Variants,
+  Data.DB, Winapi.Messages,
   Vcl.Controls, Vcl.Forms, cxButtons, cxPC, cxScrollBox, IDEMain, inMtoGen,
   inLibPermisosIntf, inLibDisenoPantallaConsultoria,
   UniDataPaginasExtension, UniDataMtoConsultoria, inMtoPaginaExtension;
@@ -58,6 +59,9 @@ type
     procedure CrearFicha;
     procedure CrearFichaAutomatica;
     procedure CrearBotonImprimir;
+    procedure CrearBotonReintentar;
+    procedure ActualizarReintentar(Sender: TObject);
+    procedure ReintentarSeleccion(Sender: TObject);
     function CrearEditor(ACampo: TField): TWinControl;
     procedure ImprimirListado(Sender: TObject);
     procedure ValidarRegistro(ADatos: TDataSet);
@@ -205,9 +209,7 @@ begin
         Result := bEditable and FDatos.Puede('insertar');
       apmBorrar:
         Result := bEditable and FDatos.Puede('borrar');
-      apmExcel:
-        Result := PermisoSecundario('excel');
-      apmEditarExcel:
+      apmExcel, apmEditarExcel:
         Result := inherited PuedeAccionMto(AAccion);
       apmImprimir:
         Result := PermisoSecundario('imprimir');
@@ -239,6 +241,9 @@ begin
   btnGrabar.Action := actGrabarRegistro;
   btnGrabar.Caption := sRotuloGrabar;
   CrearBotonImprimir;
+  if not FVistaPrevia and SameText(FPagina.Origen, 'vu_marketplaces_cola')
+    and FDatos.Puede('editar') then
+    CrearBotonReintentar;
   if Assigned(FDisenoPantalla) then
   begin
     FDisenoPantalla.AplicarVista(cxGrdDBTabPrin, CurrentPPI);
@@ -716,6 +721,41 @@ begin
   FBotonImprimir.Caption := TextoConsultoria('Imprimir');
   FBotonImprimir.OnClick := ImprimirListado;
   FBotonImprimir.Visible := PuedeImprimir;
+end;
+
+procedure TfrmMtoConsultoria.CrearBotonReintentar;
+var
+  Accion: TAction;
+  Boton: TcxButton;
+begin
+  Accion := TAction.Create(Self);
+  Accion.ActionList := actRefrescar.ActionList;
+  Accion.Caption := TextoConsultoria('Reintentar trabajo');
+  Accion.OnExecute := ReintentarSeleccion;
+  Accion.OnUpdate := ActualizarReintentar;
+  Boton := TcxButton.Create(Self);
+  Boton.Parent := pButtonRightBar;
+  Boton.SetBounds(FBotonImprimir.Left, FBotonImprimir.Top +
+    FBotonImprimir.Height + ScaleValue(6), FBotonImprimir.Width,
+    FBotonImprimir.Height);
+  Boton.Action := Accion;
+end;
+
+procedure TfrmMtoConsultoria.ActualizarReintentar(Sender: TObject);
+begin
+  TAction(Sender).Enabled := Assigned(FDatos) and
+    FDatos.PuedeReintentarTrabajo;
+end;
+
+procedure TfrmMtoConsultoria.ReintentarSeleccion(Sender: TObject);
+var
+  Aceptado: Boolean;
+begin
+  Aceptado := FDatos.ReintentarTrabajo;
+  actRefrescarExecute(Self);
+  if not Aceptado then
+    ShowMessage_fza(Self, TextoConsultoria(
+      'El trabajo seleccionado ya no está en error.'));
 end;
 
 procedure TfrmMtoConsultoria.ImprimirListado(Sender: TObject);

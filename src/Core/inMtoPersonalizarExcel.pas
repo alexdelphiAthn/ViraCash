@@ -535,12 +535,19 @@ begin
     FReferenciasCampos.Clear;
     for oFuente in FFuentes do
       for oColumna in oFuente.Columnas do
-        if (sBusqueda = '') or ContainsText(oColumna.Campo, sBusqueda) then
+        if (oColumna.Campo <> '') and ((sBusqueda = '') or
+          ContainsText(oColumna.Campo, sBusqueda) or
+          ContainsText(oColumna.Titulo, sBusqueda)) then
         begin
           FCampos.Items.Add(oFuente.Hoja + ' · ' + oColumna.Titulo +
             ' (' + oColumna.Campo + ')');
-          FReferenciasCampos.Add('Excel.CampoOrigen(' + QuotedStr(oFuente.Hoja) +
-            ', ' + QuotedStr(oColumna.Campo) + ', 1)');
+          if oFuente.HojaExportada <> '' then
+            FReferenciasCampos.Add('Excel.DatoListadoOrigen(Fila, ' +
+              QuotedStr(oColumna.Campo) + ')')
+          else
+            FReferenciasCampos.Add('Excel.CampoOrigen(' +
+              QuotedStr(oFuente.Hoja) + ', ' + QuotedStr(oColumna.Campo) +
+              ', 1)');
         end;
   finally
     FCampos.Items.EndUpdate;

@@ -93,6 +93,8 @@ begin
     Result := STextoEstadoPropuestaTrasladadaParcial
   else
     Result := STextoEstadoPropuestaNoAceptada;
+  if APropuesta.FaltaStock then
+    Result := Result + ' · ' + SCaptionColFaltaStockPropuesta;
 end;
 
 function TextoTraspasoPropuesta(

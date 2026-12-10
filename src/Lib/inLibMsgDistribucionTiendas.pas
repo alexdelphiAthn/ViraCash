@@ -132,6 +132,7 @@ resourcestring
   SCaptionColDestinoPropuesta = 'Destino';
   SCaptionColUnidadesPropuesta = 'Unidades';
   SCaptionColEstadoPropuesta = 'Estado';
+  SCaptionColFaltaStockPropuesta = 'Falta stock';
   SCaptionColTraspasoPropuesta = 'Traspaso';
   SCaptionColOperacionPropuesta = 'Operación';
   SCaptionColMotivoPropuesta = 'Motivo';

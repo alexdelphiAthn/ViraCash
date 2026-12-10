@@ -1,9 +1,9 @@
 """Mantiene al día la huella del esquema que ViraCash lleva embebida.
 
 HuellaEsquema.json/.res (comprobación de integridad al arrancar) tiene que
-incluir todo script de esquema de DESARROLLOS EN CURSO; si no, la aplicación
-rechaza las bases que ya lo tienen aplicado. Lo llama eng\\compilar.ps1
-antes de compilar.
+incluir todo script del esquema esencial de DESARROLLOS EN CURSO. De lo
+contrario, la aplicación rechaza las bases que ya tienen el script aplicado.
+Lo llama eng\\compilar.ps1 antes de compilar.
 
 Funcionamiento:
 - Candidatos: scripts AAAAMMDD_*.sql de la carpeta oficial, sin _rollback,
@@ -72,9 +72,30 @@ PATRON_INDICE = re.compile(
     r'EXISTS\s+)?[`\'"]?[A-Za-z0-9_]+[`\'"]?\s+ON\s+[`\'"]?([A-Za-z0-9_]+)',
     re.IGNORECASE)
 PREFIJOS_IGNORADOS = ('bak_', 'tmp_', 'fzu_')
-EJEMPLOS_CONSULTORIA = {
+TABLAS_CONSULTORIA = {
     'demo_consultoria_expositores', 'demo_consultoria_llamadas',
-    'demo_consultoria_llamadas_pendientes',
+    'demo_consultoria_llamadas_pendientes', 'fza_proveedores_pesajes',
+    'fzu_marketplaces_cola', 'vu_marketplaces_cola',
+    'fzu_marketplaces_conexiones', 'fzu_marketplaces_seleccion',
+    'fzu_marketplaces_lecturas',
+    'fzu_marketplaces_textos', 'fzu_marketplaces_fotos',
+    'fzu_marketplaces_pedidos', 'fzu_marketplaces_cursor',
+    'fzu_marketplaces_shopify', 'fzu_marketplaces_amazon', 'fzu_marketplaces_aliexpress',
+    'fzu_marketplaces_destinos', 'vu_marketplaces_destinos', 'fzu_marketplaces_categorias',
+    'fzu_marketplaces_caracteristicas', 'fzu_marketplaces_iva', 'vu_marketplaces_tipos_iva',
+    'fzu_marketplaces_publicacion',
+    'vu_marketplaces_destinos_categoria', 'vu_marketplaces_destinos_caracteristica',
+    'vu_marketplaces_cuentas_shopify', 'vu_marketplaces_cuentas_amazon',
+    'vu_marketplaces_cuentas_aliexpress', 'vu_marketplaces_clases_destino',
+    'vu_marketplaces_unidades',
+}
+SCRIPTS_CONSULTORIA = {
+    '20261208_proveedores_pesajes.sql',
+    '20261210_consultoria_marketplaces_cola.sql',
+    '20261210_consultoria_marketplaces_monitor.sql',
+    '20261210_consultoria_marketplaces_catalogo.sql',
+    '20261210_consultoria_marketplaces_intercambio.sql',
+    '20261210_consultoria_marketplaces_configuracion.sql',
 }
 ELEMENTOS_OPCIONALES = {
     'ESTRUCTURA': {'fza_clientes_medidas.codigo_empl_clmed'},
@@ -113,15 +134,20 @@ def recalcular(huella):
         codigo['huella'] = sha256(canonico(codigo['elementos']))
 
 
-def quitar_objetos_opcionales(huella):
+def quitar_opcionales(huella):
     cambios = []
     for apartado, elementos in huella['elementos'].items():
         for clave in elementos.copy():
             tabla = re.split(r'[.:]', clave.removeprefix('view '), maxsplit=1)[0]
-            if (tabla in EJEMPLOS_CONSULTORIA
+            if (tabla in TABLAS_CONSULTORIA
                     or clave in ELEMENTOS_OPCIONALES.get(apartado, ())):
                 del elementos[clave]
                 cambios.append(apartado + ' ' + clave)
+    for indice, nombre in reversed(list(enumerate(huella['scripts']))):
+        if nombre.lower() in SCRIPTS_CONSULTORIA:
+            del huella['scripts'][indice]
+            del huella['sha256_scripts'][indice]
+            cambios.append('SCRIPT ' + nombre)
     return cambios
 
 
@@ -155,7 +181,7 @@ def es_script_esquema(ruta):
         for coincidencia in patron.finditer(texto):
             nombre = coincidencia.group(1).lower()
             if (nombre != 'fza_clientes_llamadas'
-                    and nombre not in EJEMPLOS_CONSULTORIA
+                    and nombre not in TABLAS_CONSULTORIA
                     and not nombre.startswith(PREFIJOS_IGNORADOS)):
                 return True
     return False
@@ -166,6 +192,7 @@ def candidatos(carpeta):
     for nombre in sorted(os.listdir(carpeta)):
         ruta = os.path.join(carpeta, nombre)
         if (PATRON_FECHA.match(nombre) and '_rollback' not in nombre.lower()
+                and nombre.lower() not in SCRIPTS_CONSULTORIA
                 and os.path.isfile(ruta) and es_script_esquema(ruta)):
             resultado.append(nombre)
     return resultado
@@ -236,6 +263,7 @@ def main():
     if not coherente(base):
         error(opciones.json + ' no es coherente (huellas y elementos no '
               'coinciden): no se toca.')
+    opcionales = quitar_opcionales(base)
     incluidos = dict(zip(base['scripts'], base['sha256_scripts']))
     if not os.path.isfile(SCRIPTS_EN_MODELO):
         error('falta ' + SCRIPTS_EN_MODELO)
@@ -266,7 +294,6 @@ def main():
         print('Huella del esquema: HuellaEsquema.res no correspondía a '
               'HuellaEsquema.json; rehecho.')
         res_al_dia = True
-    opcionales = quitar_objetos_opcionales(base)
     if opcionales and (opciones.comprobar or opciones.solo_recurso):
         print('Huella del esquema: objetos opcionales aún incluidos.')
         if opciones.comprobar:
@@ -309,7 +336,7 @@ def main():
     finally:
         shutil.rmtree(temporal, ignore_errors=True)
     cambios = opcionales + aplicar_diferencia(base, control, nuevo)
-    cambios.extend(quitar_objetos_opcionales(base))
+    cambios.extend(quitar_opcionales(base))
     for nombre in pendientes:
         huella_script = sha256_fichero(os.path.join(opciones.carpeta,
                                                     nombre))

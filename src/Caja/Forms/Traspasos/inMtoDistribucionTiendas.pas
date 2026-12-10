@@ -206,6 +206,7 @@ begin
     CrearColumna('INSTANTE_PROPUESTA_TRPRO', SCaptionColFechaPropuesta,
       140);
     CrearColumna(CAMPO_ESTADO, SCaptionColEstadoPropuesta, 170);
+    CrearColumna('FALTA_STOCK', SCaptionColFaltaStockPropuesta, 100);
     CrearColumna(CAMPO_ORIGEN, SCaptionColOrigenPropuesta, 210);
     CrearColumna(CAMPO_DESTINO, SCaptionColDestinoPropuesta, 210);
     CrearColumna(CAMPO_UNIDADES, SCaptionColUnidadesPropuesta, 90);

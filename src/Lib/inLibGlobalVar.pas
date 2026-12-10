@@ -17,7 +17,11 @@ interface
 
 const
   oAppName = 'ViraCash';
-  oVersion = '1.0.25.202612080644.beta';
+  {$IFDEF VIRACASH_BUILD_QA}
+  oVersion = {$I VersionBuildQA.inc};
+  {$ELSE}
+  oVersion = '1.0.25.202612101956.beta';
+  {$ENDIF}
   oAll = 'Todos';
 
 implementation

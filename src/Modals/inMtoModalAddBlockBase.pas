@@ -227,6 +227,8 @@ type
 
     // Resumen que se muestra sobre el grid de previsualizacion.
     function TextoResumenPreview(ANumeroRegistros: Integer): string; virtual;
+    function ContarPendientesPreview(out ATextoSinPendientes: string):
+      Integer; virtual;
 
     // INSERCION REAL — el corazon especifico de cada hijo
     function  EjecutarInsercion(out ANumInsertados: Integer;
@@ -1055,12 +1057,33 @@ begin
   end;
 end;
 
+function TfrmModalAddBlockBase.ContarPendientesPreview(
+  out ATextoSinPendientes: string): Integer;
+begin
+  Result := 0;
+  ATextoSinPendientes := SInfoArticulosYaCargadosAddBlock;
+  FDatosPreview.DisableControls;
+  try
+    FDatosPreview.First;
+    while not FDatosPreview.Eof do
+    begin
+      if FDatosPreview.FieldByName('YA_CARGADO').AsString <> 'S' then
+        Inc(Result);
+      FDatosPreview.Next;
+    end;
+    FDatosPreview.First;
+  finally
+    FDatosPreview.EnableControls;
+  end;
+end;
+
 procedure TfrmModalAddBlockBase.btnAceptarClick(Sender: TObject);
 var
   numIns     : Integer;
   codigos    : TArray<string>;
   pendientes : Integer;
   bContinuar : Boolean;
+  sSinPendientes: string;
 begin
   btnAceptar.ModalResult := mrNone;
   bContinuar := True;
@@ -1078,23 +1101,10 @@ begin
   end;
   if bContinuar then
   begin
-    pendientes := 0;
-    FDatosPreview.DisableControls;
-    try
-      FDatosPreview.First;
-      while not FDatosPreview.Eof do
-      begin
-        if FDatosPreview.FieldByName('YA_CARGADO').AsString <> 'S' then
-          Inc(pendientes);
-        FDatosPreview.Next;
-      end;
-      FDatosPreview.First;
-    finally
-      FDatosPreview.EnableControls;
-    end;
+    pendientes := ContarPendientesPreview(sSinPendientes);
     if pendientes = 0 then
     begin
-      ShowMessage_fza(SInfoArticulosYaCargadosAddBlock);
+      ShowMessage_fza(sSinPendientes);
       bContinuar := False;
     end;
   end;

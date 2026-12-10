@@ -89,6 +89,8 @@ type
     function SoloLectura: Boolean;
     function Puede(const AAccion: string): Boolean;
     function PuedeDisenar: Boolean;
+    function PuedeReintentarTrabajo: Boolean;
+    function ReintentarTrabajo: Boolean;
     property Pagina: TPaginaExtension read FPagina;
     property Repositorio: TRepositorioPaginas read FRepo;
     property OnValidarRegistro: TValidarRegistroPagina
@@ -501,6 +503,40 @@ end;
 function TdmMtoConsultoria.PuedeDisenar: Boolean;
 begin
   Result := Assigned(FRepo) and FRepo.PuedeDisenar;
+end;
+
+function TdmMtoConsultoria.PuedeReintentarTrabajo: Boolean;
+begin
+  Result := SameText(FPagina.Origen, 'vu_marketplaces_cola') and
+    unqryTablaG.Active and not unqryTablaG.IsEmpty and
+    Assigned(unqryTablaG.FindField('ESTADO')) and
+    Assigned(unqryTablaG.FindField('TRABAJO')) and
+    Assigned(unqryTablaG.FindField('CONEXION')) and
+    SameText(unqryTablaG.FieldByName('ESTADO').AsString, 'ERROR') and
+    Puede('editar');
+end;
+
+function TdmMtoConsultoria.ReintentarTrabajo: Boolean;
+var
+  Q: TUniQuery;
+begin
+  Result := False;
+  if PuedeReintentarTrabajo then
+  begin
+    Q := TUniQuery.Create(nil);
+    try
+      Q.Connection := unqryTablaG.Connection;
+      Q.SQL.Text := 'CALL PRU_MARKETPLACES_REINTENTAR(:conexion,:trabajo)';
+      Q.ParamByName('conexion').AsLargeInt :=
+        unqryTablaG.FieldByName('CONEXION').AsLargeInt;
+      Q.ParamByName('trabajo').AsLargeInt :=
+        unqryTablaG.FieldByName('TRABAJO').AsLargeInt;
+      Q.Open;
+      Result := Q.FieldByName('ACEPTADO').AsInteger = 1;
+    finally
+      Q.Free;
+    end;
+  end;
 end;
 
 procedure TdmMtoConsultoria.ComprobarReferencias(DataSet: TDataSet);

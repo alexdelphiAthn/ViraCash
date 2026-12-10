@@ -339,6 +339,7 @@ type
     tsFichBut:TcxTabSheet;
     EsInstanciaBusqueda: Boolean;
     function CloseQuery: Boolean; override;
+    function GuardarParaBloqueo: Boolean; virtual;
     function CloseQueryAlCambiarEmpresa(
       const AEmpresaDestino: string): Boolean;
     procedure ConfigurarVentanaGestionada(
@@ -356,7 +357,8 @@ type
     procedure AplicarPermisosPantalla;
     function PuedeImprimir: Boolean;
     procedure ExportarRejillaExcel(ARejilla: TcxGrid;
-      const ANombreArchivo: string; AFormatoNativo: Boolean = True);
+      const ANombreArchivo: string; AFormatoNativo: Boolean = True;
+      const AClaveRejilla: string = '');
     procedure AbrirPerfiles(bTabVisible:Boolean);
     procedure CargarPerfilesParticulares; virtual;
     procedure RecogerPerfilesParticulares(var oList: TPerfilList;
@@ -750,6 +752,23 @@ begin
       FConsultandoCierre := False;
     end;
   end;
+end;
+
+function TfrmMtoGen.GuardarParaBloqueo: Boolean;
+var
+  i: Integer;
+  Editor: TcxGridEditingController;
+begin
+  for i := 0 to ComponentCount - 1 do
+    if Components[i] is TcxGridDBTableView then
+    begin
+      Editor := TcxGridDBTableView(Components[i]).Controller.EditingController;
+      if Editor.IsEditing then
+        Editor.HideEdit(True);
+    end;
+  if HayEdicionesPendientes then
+    btnGrabar.Click;
+  Result := not (HayEdicionesPendientes or HayEditorGridModificado);
 end;
 
 function TfrmMtoGen.CloseQueryAlCambiarEmpresa(
@@ -3247,15 +3266,18 @@ begin
 end;
 
 procedure TfrmMtoGen.ExportarRejillaExcel(ARejilla: TcxGrid;
-  const ANombreArchivo: string; AFormatoNativo: Boolean);
+  const ANombreArchivo: string; AFormatoNativo: Boolean;
+  const AClaveRejilla: string);
 var
   sRejilla: string;
 begin
   if Assigned(ARejilla) and PuedeExportar then
   begin
-    sRejilla := ARejilla.Name;
+    sRejilla := AClaveRejilla;
     if sRejilla = '' then
-      sRejilla := ANombreArchivo;
+      sRejilla := ARejilla.Name;
+    if sRejilla = '' then
+      sRejilla := 'Rejilla';
     MostrarExcelDeRejilla(Self, ARejilla, ClaveExportacionExcel + '/' +
       sRejilla, ANombreArchivo, nil, AFormatoNativo);
   end;

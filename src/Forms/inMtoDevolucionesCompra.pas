@@ -1320,7 +1320,7 @@ begin
         'SERIE_DEVC').AsString;
       sNumero := dmmDevolucionesCompra.unqryTablaG.FieldByName(
         'NUMERO_DEVC').AsString;
-      form := TfrmPrintDevCompra.Create(Application);
+      form := TfrmPrintDevCompra.Create(Self);
       try
         form.dmDevc := dmmDevolucionesCompra;
         form.edtSerie.Text := sSerie;
@@ -1359,7 +1359,7 @@ begin
         'SERIE_DEVC').AsString;
       sNumero := dmmDevolucionesCompra.unqryTablaG.FieldByName(
         'NUMERO_DEVC').AsString;
-      form := TfrmPrintDevCompraV.Create(Application);
+      form := TfrmPrintDevCompraV.Create(Self);
       try
         form.dmDevc := dmmDevolucionesCompra;
         form.edtSerie.Text := sSerie;
@@ -1407,7 +1407,7 @@ begin
   // desde el modal / CrearDataSetEtiquetasArt.
       dmArt := TdmArticulos.Create(nil);
     try
-      form := TfrmPrintEtiqDev.Create(Application);
+      form := TfrmPrintEtiqDev.Create(Self);
       try
         form.DMArt := dmArt;
         form.DMDevc := dmmDevolucionesCompra;

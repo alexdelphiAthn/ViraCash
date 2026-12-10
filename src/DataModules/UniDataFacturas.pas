@@ -851,6 +851,9 @@ procedure TdmFacturas.ConfirmarCambiosDiferidos;
 begin
   if unqryLinFac.Active then
     unqryLinFac.CommitUpdates;
+  // La retirada de efectos mantiene la misma clave de factura.
+  if Assigned(unqryEfectosVenta) and unqryEfectosVenta.Active then
+    RefrescarEfectosVenta;
 end;
 
 procedure TdmFacturas.RestaurarCambiosDiferidos;

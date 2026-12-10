@@ -106,8 +106,10 @@ type
       Shift: TShiftState; X, Y: Integer);
   private
     FRutaIni: string;
+    FExigirClave: Boolean;
     FCambioRecordarUsuario: Boolean;
     FCambioArranqueAutomatico: Boolean;
+    FArranqueAutomaticoInicial: Boolean;
     FRegistroLogArranque: IRegistroLog;
     FEditorUltimoClic: TObject;
     FClicsEditor: Integer;
@@ -169,7 +171,7 @@ type
       APrepararGuardado: Boolean);
     procedure ConfirmarConfiguracionConexionVerificada;
     procedure DescartarConfiguracionConexionPendiente;
-    procedure SetIniValues;
+    procedure SetIniValues(AAccesoValidado: Boolean);
     procedure BloquearPantallaOperacion;
     procedure DesbloquearPantallaOperacion;
     procedure RecolocarBarraProgreso;
@@ -311,6 +313,11 @@ end;
 {$R *.dfm}
 
 resourcestring
+  SAvisoOpcionesArranqueAutomatico =
+    'Para activar «Arranque sin login», marque «Recordar Usuario» y ' +
+    '«Recordar Contraseña».';
+  SErrorConfirmarArranqueAutomatico =
+    'No se ha podido guardar el arranque automático en este perfil.';
   SNombreArchivoCopiaSeguridadLogon =
     'copiaseguridad%s';
   SEncabezadoRestauracionCopiaSeguridadLogon =
@@ -938,7 +945,7 @@ begin
           la credencial recordada para no dejar la contraseña anterior si el
           usuario cierra el login manual que pueda mostrarse a continuación. }
         try
-          SetIniValues;
+          SetIniValues(False);
         except
           on E: Exception do
           begin
@@ -1784,7 +1791,7 @@ begin
   begin
     SolicitarCancelarOperacionEnCurso;
   end
-  // FZ-ISSUE-1024: tras 'Invocar login', Salir (o Esc) cierra ViraCash;
+  // FZ-ISSUE-1024: tras 'Cambiar de usuario', Salir (o Esc) cierra ViraCash;
   // se confirma antes para no salir por un Esc involuntario.
   else if (not FindCmdLineSwitch('relogin', True)) or
     (MessageDlg_fza(SPreguntaSalirAplicacion, mtConfirmation,
@@ -1800,7 +1807,13 @@ var
   Resultado: TResultadoAutenticacionLogon;
 begin
   InvalidarResultadoInicioSesion;
-  if not LicenciaAplicacionPreparada then
+  if chkAuto.Checked and
+     not (chkRememberUser.Checked and chkRememberPassword.Checked) then
+  begin
+    ShowMessage_fza(SAvisoOpcionesArranqueAutomatico);
+    ModalResult := mrNone;
+  end
+  else if not LicenciaAplicacionPreparada then
   begin
     if FCerrarAplicacion then
     begin
@@ -1850,7 +1863,9 @@ begin
         begin
           ProcesarLicenciaAplicacion(Resultado.Empresa);
           try
-            SetIniValues;
+            SetIniValues(True);
+            if FExigirClave then
+              ExigirClaveAlEntrar(FRutaIni, False);
           except
             on E: Exception do
             begin
@@ -1929,7 +1944,7 @@ end;
 
 // FZ-ISSUE-1024: TfrmBase.KeyDown cierra los modales con Esc (mrCancel)
 // antes de llegar a OnKeyDown, así que la tecla Esc cerraba ViraCash tras
-// 'Invocar login' sin la confirmación de Salir. Aquí Esc va a FormKeyDown:
+// 'Cambiar de usuario' sin la confirmación de Salir. Aquí Esc va a FormKeyDown:
 // confirma la salida o cancela la operación larga en curso.
 procedure TfrmLogon.KeyDown(var Key: Word; Shift: TShiftState);
 begin
@@ -1960,8 +1975,9 @@ begin
   end;
 end;
 
-procedure TfrmLogon.SetIniValues;
+procedure TfrmLogon.SetIniValues(AAccesoValidado: Boolean);
 var
+  bConfirmarArranque: Boolean;
   bCredencialEliminada: Boolean;
   sErrorEliminarCredencial: string;
   sRutaIni: string;
@@ -2046,8 +2062,13 @@ begin
     end;
   end;
 
+  // Al aceptar cuenta el valor final, también si el editor no emitió OnChange.
+  bConfirmarArranque := AAccesoValidado and chkAuto.Checked and
+    (not FArranqueAutomaticoInicial or FCambioArranqueAutomatico);
   GuardarOpcionesEntrada(sRutaIni, edtUser.Text, chkRememberUser.Checked,
-    chkAuto.Checked, FCambioRecordarUsuario, FCambioArranqueAutomatico);
+    chkAuto.Checked, FCambioRecordarUsuario, bConfirmarArranque);
+  if bConfirmarArranque and not LeerOpcionesEntrada(sRutaIni).ArranqueAutomatico then
+    raise EInOutError.Create(SErrorConfirmarArranqueAutomatico);
   FCambioRecordarUsuario := False;
   FCambioArranqueAutomatico := False;
 end;
@@ -2067,12 +2088,14 @@ var
 begin
   sRutaIni := FRutaIni;
   oOpciones := LeerOpcionesEntrada(sRutaIni);
-  chkAuto.Checked := oOpciones.ArranqueAutomatico;
+  FExigirClave := oOpciones.ExigirClave;
+  FArranqueAutomaticoInicial := oOpciones.ArranqueAutomatico;
+  chkAuto.Checked := FArranqueAutomaticoInicial;
   chkRememberUser.Checked := oOpciones.RecordarUsuario;
   chkRememberPassword.Checked := oOpciones.RecordarContrasena;
   edtUser.Text := oOpciones.Usuario;
   edtPass.Text := '';
-  if chkRememberPassword.Checked then
+  if chkRememberPassword.Checked and not FExigirClave then
   begin
     try
       edtPass.Text := CargarContrasenaUsuarioRecordada(sRutaIni);
@@ -2099,10 +2122,10 @@ end;
 
 function TfrmLogon.IsInitializeAuto: Boolean;
 begin
-  // El conmutador /relogin (reinicio desde 'Invocar login' del menu
+  // El conmutador /relogin (reinicio desde 'Cambiar de usuario' del menu
   // principal) ignora el auto-login para forzar la reidentificacion
   // manual, sin alterar la configuracion guardada del auto-login.
-  if FindCmdLineSwitch('relogin', True) then
+  if FExigirClave or FindCmdLineSwitch('relogin', True) then
     Result := False
   else
     Result := chkAuto.Checked and
