@@ -87,7 +87,7 @@ type
     ocSinOrigen, ocMenuSalir, ocEscape, ocAltF4, ocCierreVentana,
     ocMensajePrincipal, ocMensajeAplicacion, ocUbicacionInvalida,
     ocReinicioRestauracion, ocActualizacion, ocInvocarLogin, ocCerrarSesion,
-    ocErrorInicio);
+    ocErrorInicio, ocSalidaDesdeBloqueo);
 
   TfrmMtoPrincipal = class(
     TfrmBase,
@@ -362,6 +362,7 @@ type
     FReiniciando: Boolean;
     FCierreEnCurso: Boolean;
     FSesionBloqueada: Boolean;
+    FSalidaDesdeBloqueo: Boolean;
     FOrigenCierre: TOrigenCierre;
     FFinSesionWindows: Boolean;
     FNivelModalCierrePendiente: Integer;
@@ -2017,7 +2018,8 @@ const
     'reinicio para instalar una actualización',
     'usuario, cambiar de usuario',
     'usuario, cerrar sesión',
-    'error al mostrar la ventana principal');
+    'error al mostrar la ventana principal',
+    'usuario, ventana de bloqueo > Salir de ViraCash');
 var
   GestorContexto: IGestorContextoSesion;
 begin
@@ -2218,7 +2220,8 @@ begin
   // Los diálogos del cierre y las esperas a los hilos (TThread.WaitFor)
   // atienden mensajes: otra petición de cierre que llegue mientras se
   // decide o se ejecuta uno (varios clics en cerrar) se descarta.
-  CanClose := not (FCierreEnCurso or FSesionBloqueada);
+  CanClose := not FCierreEnCurso and
+    (not FSesionBloqueada or FSalidaDesdeBloqueo);
   if CanClose then
   begin
     FCierreEnCurso := True;
@@ -3352,6 +3355,7 @@ begin
   Dialogo := TfrmModalBloqueoSesion.Create(Self);
   try
     Dialogo.Preparar(IdentidadSesion.Usuario,
+      ChangeFileExt(ExtractFileName(FRutaIniSesion), ''),
       function(Clave: string): TResultadoAutenticacionLogon
       var
         Repositorio: IRepositorioLogon;
@@ -3365,8 +3369,25 @@ begin
     ExigirClaveAlEntrar(FRutaIniSesion, True);
     FSesionBloqueada := True;
     try
-      if Dialogo.ShowModal = mrOk then
-        ExigirClaveAlEntrar(FRutaIniSesion, False);
+      repeat
+        case Dialogo.ShowModal of
+          mrOk:
+          begin
+            ExigirClaveAlEntrar(FRutaIniSesion, False);
+            Break;
+          end;
+          mrClose:
+          begin
+            // Si el cierre se cancela, las ventanas siguen ocultas.
+            FSalidaDesdeBloqueo := True;
+            try
+              CerrarConOrigen(ocSalidaDesdeBloqueo);
+            finally
+              FSalidaDesdeBloqueo := False;
+            end;
+          end;
+        end;
+      until FCierreEnCurso or Application.Terminated;
     finally
       FSesionBloqueada := False;
     end;

@@ -109,6 +109,16 @@ object frmLogon: TfrmLogon
         OnClick = btnSalirClick
       end
     end
+    object lblReautenticacion: TcxLabel
+      Left = 15
+      Top = 180
+      AutoSize = False
+      Properties.WordWrap = True
+      Transparent = True
+      Visible = False
+      Height = 36
+      Width = 328
+    end
     object chkAuto: TcxCheckBox
       Left = 15
       Top = 186

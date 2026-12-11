@@ -33,6 +33,15 @@
     AutoSize = False
     Properties.WordWrap = True
   end
+  object btnSalir: TcxButton
+    Left = 24
+    Top = 158
+    Width = 150
+    Height = 32
+    Caption = 'Salir de ViraCash'
+    OnClick = btnSalirClick
+    TabOrder = 2
+  end
   object btnDesbloquear: TcxButton
     Left = 216
     Top = 158
@@ -40,6 +49,7 @@
     Height = 32
     Caption = 'Desbloquear'
     Default = True
+    TabOrder = 1
     OnClick = btnDesbloquearClick
   end
 end

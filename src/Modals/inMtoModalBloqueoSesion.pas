@@ -15,15 +15,17 @@ type
     edtClave: TcxTextEdit;
     lblEstado: TcxLabel;
     btnDesbloquear: TcxButton;
+    btnSalir: TcxButton;
     procedure FormShow(Sender: TObject);
     procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
     procedure btnDesbloquearClick(Sender: TObject);
+    procedure btnSalirClick(Sender: TObject);
   private
     FAutenticar: TFunc<string, TResultadoAutenticacionLogon>;
     FAutenticado: Boolean;
     FVentanasOcultas: TList<HWND>;
   public
-    procedure Preparar(const AUsuario: string;
+    procedure Preparar(const AUsuario, APerfil: string;
       const AAutenticar: TFunc<string, TResultadoAutenticacionLogon>);
     destructor Destroy; override;
   end;
@@ -33,12 +35,17 @@ implementation
 {$R *.dfm}
 
 uses
-  System.UITypes;
+  System.UITypes, inLibGlobalVar;
 
-procedure TfrmModalBloqueoSesion.Preparar(const AUsuario: string;
+resourcestring
+  STituloDesbloquearSesion = 'Desbloquear %s - %s';
+
+procedure TfrmModalBloqueoSesion.Preparar(
+  const AUsuario, APerfil: string;
   const AAutenticar: TFunc<string, TResultadoAutenticacionLogon>);
 begin
   FAutenticar := AAutenticar;
+  Caption := Format(STituloDesbloquearSesion, [oAppName, APerfil]);
   lblUsuario.Caption := AUsuario;
   FVentanasOcultas := TList<HWND>.Create;
 end;
@@ -80,10 +87,15 @@ begin
     edtClave.SetFocus;
 end;
 
+procedure TfrmModalBloqueoSesion.btnSalirClick(Sender: TObject);
+begin
+  ModalResult := mrClose;
+end;
+
 procedure TfrmModalBloqueoSesion.FormCloseQuery(Sender: TObject;
   var CanClose: Boolean);
 begin
-  CanClose := FAutenticado;
+  CanClose := FAutenticado or (ModalResult = mrClose);
 end;
 
 destructor TfrmModalBloqueoSesion.Destroy;

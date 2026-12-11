@@ -20,7 +20,7 @@ const
   {$IFDEF VIRACASH_BUILD_QA}
   oVersion = {$I VersionBuildQA.inc};
   {$ELSE}
-  oVersion = '1.0.25.202612101956.beta';
+  oVersion = '1.0.25.202612110456.beta';
   {$ENDIF}
   oAll = 'Todos';
 

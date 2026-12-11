@@ -60,6 +60,7 @@ type
     chkRememberPassword: TcxCheckBox;
     chkRememberUser: TCheckBox;
     chkAuto: TcxCheckBox;
+    lblReautenticacion: TcxLabel;
     pnlBBDD: TPanel;
     pnlLogin: TPanel;
     pnlButtons: TPanel;
@@ -313,6 +314,8 @@ end;
 {$R *.dfm}
 
 resourcestring
+  SAvisoReautenticacion =
+    'La sesión se cerró o quedó bloqueada. Introduzca su contraseña.';
   SAvisoOpcionesArranqueAutomatico =
     'Para activar «Arranque sin login», marque «Recordar Usuario» y ' +
     '«Recordar Contraseña».';
@@ -2095,6 +2098,13 @@ begin
   chkRememberPassword.Checked := oOpciones.RecordarContrasena;
   edtUser.Text := oOpciones.Usuario;
   edtPass.Text := '';
+  // Durante la reautenticación se suspenden estas preferencias de acceso.
+  chkAuto.Visible := not FExigirClave;
+  chkRememberPassword.Visible := not FExigirClave;
+  lblReautenticacion.Caption := SAvisoReautenticacion;
+  lblReautenticacion.Visible := FExigirClave;
+  if FExigirClave and (Trim(edtUser.Text) <> '') then
+    ActiveControl := edtPass;
   if chkRememberPassword.Checked and not FExigirClave then
   begin
     try
