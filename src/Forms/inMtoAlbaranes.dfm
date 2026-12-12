@@ -1181,7 +1181,7 @@
                   AutoSize = False
                   Left = 16
                   Top = 300
-                  Caption = 'N'#186' de prendas'
+                  Caption = 'Cantidad total'
                   TabOrder = 13
                   Transparent = True
                 end

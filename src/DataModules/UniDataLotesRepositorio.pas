@@ -41,7 +41,7 @@ uses
   Data.DB, inLibMsgTrazabilidad, UniDataProveedoresTexto;
 
 const
-  PROC_ASEGURAR = 'PRC_FZA_LOTES_ASEGURAR';
+  PROC_ALTA_MANUAL = 'PRC_FZA_LOTES_ALTA_MANUAL';
   PROC_VALIDAR_SALIDA = 'PRC_FZA_LOTES_VALIDAR_SALIDA';
   SQL_DISPONIBLES = 'CALL PRC_FZA_LOTES_DISPONIBLES(:SKU, :ALMACEN)';
   SQL_HISTORICO = 'CALL PRC_FZA_LOTES_HISTORICO(:SKU, :LOTE)';
@@ -74,7 +74,7 @@ const
     'ORDER BY CODIGO_UNIDAD_SKU';
 
   RESULTADO_CREADO = 'CREADO';
-  RESULTADO_ACTUALIZADO = 'ACTUALIZADO';
+  RESULTADO_EXISTENTE = 'EXISTENTE';
   RESULTADO_SERIE_OTRO_ARTICULO = 'SERIE_OTRO_ARTICULO';
   RESULTADO_SERIE_EN_STOCK = 'SERIE_EN_STOCK';
   RESULTADO_OK = 'OK';
@@ -94,9 +94,9 @@ type
     constructor Create(AConexion: TUniConnection);
     function BuscarLote(const ACodigoSku, ALote: string;
       out ACatalogo: TLoteCatalogo): Boolean;
-    function Asegurar(
+    function DarDeAlta(
       const ALote: TLoteCatalogo;
-      const AUsuario: string): TResultadoAsegurarLote;
+      const AUsuario: string): TResultadoAltaLote;
     function Disponibles(
       const ACodigoSku, ACodigoAlmacen: string): TLotesDisponibles;
     function ValidarSalida(
@@ -155,17 +155,17 @@ begin
                                     [AProcedimiento, ACodigo]);
 end;
 
-function ResultadoAsegurar(const ACodigo: string): TResultadoAsegurarLote;
+function ResultadoAltaManual(const ACodigo: string): TResultadoAltaLote;
 begin
   Result := ralCreado;
-  if ACodigo = RESULTADO_ACTUALIZADO then
-    Result := ralActualizado
+  if ACodigo = RESULTADO_EXISTENTE then
+    Result := ralExistente
   else if ACodigo = RESULTADO_SERIE_OTRO_ARTICULO then
     Result := ralSerieEnOtroArticulo
   else if ACodigo = RESULTADO_SERIE_EN_STOCK then
     Result := ralSerieYaEnStock
   else if ACodigo <> RESULTADO_CREADO then
-    ErrorResultado(PROC_ASEGURAR, ACodigo);
+    ErrorResultado(PROC_ALTA_MANUAL, ACodigo);
 end;
 
 function ResultadoSalida(const ACodigo: string): TResultadoSalidaLote;
@@ -265,24 +265,19 @@ begin
   Result.SQL.Text := ASql;
 end;
 
-function TRepositorioLotesUniDAC.Asegurar(
+function TRepositorioLotesUniDAC.DarDeAlta(
   const ALote: TLoteCatalogo;
-  const AUsuario: string): TResultadoAsegurarLote;
+  const AUsuario: string): TResultadoAltaLote;
 var
   oProcedimiento: TUniStoredProc;
 begin
-  oProcedimiento := CrearProcedimiento(PROC_ASEGURAR);
+  oProcedimiento := CrearProcedimiento(PROC_ALTA_MANUAL);
   try
     oProcedimiento.Params.CreateParam(ftString, 'p_CODIGO_UNIDAD', ptInput);
     oProcedimiento.Params.CreateParam(ftString, 'p_LOTE', ptInput);
     oProcedimiento.Params.CreateParam(ftString, 'p_TIPO_LOT', ptInput);
     oProcedimiento.Params.CreateParam(ftDate, 'p_FECHA_CADUCIDAD', ptInput);
     oProcedimiento.Params.CreateParam(ftDate, 'p_FECHA_ENTRADA', ptInput);
-    oProcedimiento.Params.CreateParam(ftString, 'p_CODIGO_PRV', ptInput);
-    oProcedimiento.Params.CreateParam(ftString, 'p_TIPO_DOC', ptInput);
-    oProcedimiento.Params.CreateParam(ftString, 'p_SERIE_DOC', ptInput);
-    oProcedimiento.Params.CreateParam(ftString, 'p_NUMERO_DOC', ptInput);
-    oProcedimiento.Params.CreateParam(ftString, 'p_COMPROBAR_STOCK', ptInput);
     oProcedimiento.Params.CreateParam(ftString, 'p_USUARIO', ptInput);
     oProcedimiento.Params.CreateParam(ftString, 'p_RESULTADO', ptOutput);
     oProcedimiento.ParamByName('p_CODIGO_UNIDAD').AsString := ALote.CodigoSku;
@@ -295,18 +290,9 @@ begin
                ALote.FechaCaducidad);
     PonerFecha(oProcedimiento.ParamByName('p_FECHA_ENTRADA'),
                ALote.FechaEntrada);
-    PonerTexto(oProcedimiento.ParamByName('p_CODIGO_PRV'),
-               ALote.CodigoProveedor);
-    PonerTexto(oProcedimiento.ParamByName('p_TIPO_DOC'),
-               ALote.TipoDocumentoOrigen);
-    PonerTexto(oProcedimiento.ParamByName('p_SERIE_DOC'),
-               ALote.SerieDocumentoOrigen);
-    PonerTexto(oProcedimiento.ParamByName('p_NUMERO_DOC'),
-               ALote.NumeroDocumentoOrigen);
-    oProcedimiento.ParamByName('p_COMPROBAR_STOCK').AsString := VALOR_SI;
     oProcedimiento.ParamByName('p_USUARIO').AsString := AUsuario;
     oProcedimiento.ExecProc;
-    Result := ResultadoAsegurar(
+    Result := ResultadoAltaManual(
       oProcedimiento.ParamByName('p_RESULTADO').AsString);
   finally
     FreeAndNil(oProcedimiento);

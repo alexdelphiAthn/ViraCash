@@ -3293,11 +3293,17 @@ end;
 procedure TfrmMtoPrincipal.FacturarAlbaranes1Click(Sender: TObject);
 var
   Serie, Numero: string;
+  Reagp: Boolean;
 begin
   inherited;
   if FacturarAlbaranes1.Visible and
-     FacturarAlbaranesCompra(Serie, Numero) then
-    ShowMto(Self, 'FacturasCompra', Serie + ',' + Numero);
+     FacturarAlbaranesCompra(Serie, Numero, Reagp) then
+  begin
+    if Reagp then
+      ShowMto(Self, 'ComprasDirectasTerceros', Serie + ',' + Numero)
+    else
+      ShowMto(Self, 'FacturasCompra', Serie + ',' + Numero);
+  end;
 end;
 
 procedure TfrmMtoPrincipal.mnuFacturacionSimplificadosClick(Sender: TObject);

@@ -192,6 +192,7 @@ type
       const ASerie, ANumero, ANombreDocumento, AEmail: string;
       const ADatos: TDatosCorreoDocumento;
       const ANombreAdjunto: string = '');
+    property InformeEsPersonalizado: Boolean read FInformeEsPersonalizado;
     property MostrarDisenosGuardados: Boolean read FMostrarDisenosGuardados
       write FMostrarDisenosGuardados;
     procedure PrepararSelectorFormato(
@@ -337,7 +338,7 @@ uses
   inLibFormatoCantidadesInforme,
   inLibVentasPantallaIntf, inLibCorreoDocumentoVcl,
   UniDataVentasPantallaComposicion, UniDataCorreoDocumento,
-  inLibResumenSeleccionesFrx, inLibPreviewExcel;
+  inLibResumenSeleccionesFrx, inLibPreviewExcel, inLibMsgCompras;
 
 {$R *.dfm}
 
@@ -507,8 +508,14 @@ begin
       0)
   else
   begin
-    sNombre := NombreDocumentoCorreoTraducido(
-      ATipo, oDatos.NombreDocumento, Traducciones);
+    if oDatos.EsReciboAgricola then
+    begin
+      oDatos.NombreDocumento := SNombreCorreoReciboAgricola;
+      sNombre := oDatos.NombreDocumento;
+    end
+    else
+      sNombre := NombreDocumentoCorreoTraducido(
+        ATipo, oDatos.NombreDocumento, Traducciones);
     // Mismo comienzo que el botón PDF: el usuario elige el formato y
     // después escribe el destinatario (no se toma del cliente).
     AvisarAntesDeConsulta;
@@ -1862,7 +1869,12 @@ begin
     // ShowReport las descartaría y volvería a construir el informe
     // dentro de la vista preliminar.
     if PrepararInformeConEspera(True) then
+    begin
+      // El informe y sus datasets viven en el diálogo de impresión.
+      frxrprt1.PreviewOptions.Modal := True;
+      frxrprt1.PreviewOptions.MDIChild := False;
       frxrprt1.ShowPreparedReport;
+    end;
   finally
     QuitarResumenSeleccionesInforme(frxrprt1);
     CerrarGuiasRuntime;

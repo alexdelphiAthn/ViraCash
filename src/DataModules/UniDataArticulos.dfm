@@ -757,7 +757,9 @@
     DetailFields = 'CODIGO_ART_SKU'
     AfterOpen = unqryVariacionesArticulosAfterOpen
     OnNewRecord = unqryVariacionesArticulosNewRecord
+    BeforeInsert = unqryVariacionesArticulosBeforeInsert
     BeforePost = unqryVariacionesArticulosBeforePost
+    OnPostError = unqryVariacionesArticulosPostError
     BeforeDelete = unqryVariacionesArticulosBeforeDelete
     Left = 144
     Top = 216

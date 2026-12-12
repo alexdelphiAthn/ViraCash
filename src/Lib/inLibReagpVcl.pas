@@ -50,8 +50,7 @@ const
 
 function ReagpEnUso(const AParametros: IParametrosAplicacion): Boolean;
 begin
-  // Sin parámetros (pruebas, pantallas sueltas) no se oculta nada.
-  Result := (not Assigned(AParametros)) or
+  Result := Assigned(AParametros) and
     AParametros.GetBool(PARAMETRO_USAR_REAGP, False);
 end;
 

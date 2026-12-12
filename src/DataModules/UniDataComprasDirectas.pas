@@ -17,6 +17,8 @@ procedure CargarSeriesModalidadCompra(AConexion: TUniConnection;
   AElementos: TStrings; const AProveedor: string = '');
 procedure ProponerSerieCompraDirecta(AConexion: TUniConnection;
   ACabecera: TDataSet; const AUsuario: string);
+function AsegurarSerieReciboAgricola(AConexion: TUniConnection;
+  const AEmpresa, AUsuario: string): string;
 procedure ValidarCompraDirecta(AConexion: TUniConnection;
   ACabecera: TDataSet; const AEmpresaLocal: string;
   const AParametros: IParametrosAplicacion);
@@ -177,9 +179,38 @@ begin
   end;
 end;
 
+function AsegurarSerieReciboAgricola(AConexion: TUniConnection;
+  const AEmpresa, AUsuario: string): string;
+var
+  Series: TStringList;
+  Repositorio: IRepositorioSeriesEmpresa;
+begin
+  Series := TStringList.Create;
+  try
+    CargarSeriesModalidadCompra(AConexion, AEmpresa, mcdReagp, Series);
+    if Series.Count = 0 then
+    begin
+      Result := SerieCompraDirectaDefecto(AEmpresa, '', mcdReagp);
+      Repositorio := CrearRepositorioSeriesEmpresaUniDAC(AConexion);
+      if Repositorio.EmpresaQueUsaSerie(AEmpresa, Result, '') <> '' then
+        raise EValidacionBBDD.CreateFmt(SSerieCompraCompartida, [Result]);
+      Repositorio.CrearSerieSiFalta(AEmpresa, '', '', Result, 'FP',
+        SubtipoCompra(mcdReagp), AUsuario);
+      CargarSeriesModalidadCompra(AConexion, AEmpresa, mcdReagp, Series);
+    end;
+    if Series.Count = 0 then
+      raise EValidacionBBDD.CreateFmt(SSerieCompraDirectaInvalida,
+        [SubtipoCompra(mcdReagp)]);
+    Result := Series[0];
+    AsegurarContadorSerieCompra(AConexion, AEmpresa, Result, AUsuario);
+  finally
+    Series.Free;
+  end;
+end;
+
 procedure ValidarIdentidadNumerada(ACabecera: TDataSet);
 var
-  sCampo: string;
+  sCampo, Anterior, Actual: string;
   oCampo: TField;
 begin
   if (ACabecera.State = dsEdit) and
@@ -189,7 +220,15 @@ begin
       fserie, fnumero, 'CODIGO_PRV_FACC', 'CODIGO_CLI_FACC') do
     begin
       oCampo := ACabecera.FieldByName(sCampo);
-      if VarToStr(oCampo.OldValue) <> oCampo.AsString then
+      Anterior := VarToStr(oCampo.OldValue);
+      Actual := oCampo.AsString;
+      // Los borradores REAGP antiguos con agricultor se creaban con
+      // proveedor 0. La ficha limpia ese marcador al copiar al agricultor.
+      if (sCampo = 'CODIGO_PRV_FACC') and
+         (CampoEmisorCompra(ACabecera) = 'CODIGO_CLI_FACC') and
+         (Anterior = '0') and (Actual = '') then
+        Anterior := '';
+      if Anterior <> Actual then
         raise EValidacionBBDD.Create(SModalidadNumerada);
     end;
 end;
@@ -374,6 +413,10 @@ begin
     if ModalidadCompra(ACabecera.FieldByName(fmodalidad).AsString) =
        mcdReagp then
     begin
+      ACabecera.FieldByName('TOTAL_RETENCION_FACC').AsCurrency :=
+        CalcularRetencionAgricola(
+          ACabecera.FieldByName('TOTAL_BASES_FACC').AsCurrency, dImporte,
+          ACabecera.FieldByName('PORCENTAJE_RETENCION_FACC').AsCurrency);
       ACabecera.FieldByName('TOTAL_FACC').AsCurrency :=
         ACabecera.FieldByName('TOTAL_BASES_FACC').AsCurrency + dImporte;
       ACabecera.FieldByName('TOTAL_LIQUIDO_FACC').AsCurrency :=

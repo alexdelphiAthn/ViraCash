@@ -173,7 +173,7 @@ uses
   inLibData, UniDataAlmacenesEmpresaRepositorio,
   inLibArticulosValidadorIntf,
   UniDataArticulosValidadorRepositorio,
-  inLibMsgCompras, inLibDocumento, inLibDocumentoIntf,
+  inLibMsgCompras, inLibErroresBBDD, inLibDocumento, inLibDocumentoIntf,
   UniDataDatosProveedorDocumento, UniDataInformeDocumento,
   UniDataDevolucionesCompraRepositorio, inLibFiltroUsuario,
   UniDataReposicionAutomatica, inLibPrestaShopColaSenal,
@@ -366,7 +366,7 @@ end;
 
 procedure TdmDevolucionesCompra.unqryTablaGAfterInsert(DataSet: TDataSet);
 var
-  sSerie: string;
+  sSerie, TipoContador: string;
   function FieldByName(const ANombre: string): TField;
   begin
     Result := unqryTablaG.FieldByName(ANombre);
@@ -382,19 +382,18 @@ begin
     // FZ-ISSUE-1003: con el almacen de la sesion (el de salida que se
     // propone abajo), como el albaran de compra; sin el se proponia la
     // primera serie DC de la empresa, aunque fuera de otra tienda.
-    sSerie := ObtenerSerieDefecto(
-      ConexionEscritura,
-      UbicacionSesion.Empresa,
-      CrearConfiguracionDocumento(
-        tdDevolucion, sdCompra).TipoContador,
-      UbicacionSesion.Almacen);
-    if FindField('SERIE_DEVC') <> nil then
-    begin
-      if sSerie <> '' then
-        FieldByName('SERIE_DEVC').AsString := sSerie
-      else
-        FieldByName('SERIE_DEVC').AsString := 'C1';
-    end;
+  TipoContador := CrearConfiguracionDocumento(tdDevolucion, sdCompra)
+    .TipoContador;
+  sSerie := ObtenerSerieDefectoConContador(ConexionEscritura,
+    UbicacionSesion.Empresa, TipoContador,
+    UbicacionSesion.Almacen);
+  if (sSerie = '') or (sSerie = '-') then
+    sSerie := ObtenerSerieDefecto(ConexionEscritura, UbicacionSesion.Empresa,
+      TipoContador, UbicacionSesion.Almacen);
+  if sSerie = '-' then
+    sSerie := '';
+  if FindField('SERIE_DEVC') <> nil then
+    FieldByName('SERIE_DEVC').AsString := sSerie;
     FieldByName('INSTANTE_MOVIMIENTO_DEVC').AsDateTime := Now;
     FieldByName('FECHA_DEVC').AsDateTime :=
       Trunc(FieldByName('INSTANTE_MOVIMIENTO_DEVC').AsDateTime);
@@ -922,8 +921,11 @@ end;
 procedure TdmDevolucionesCompra.GetCodigoAutoDevolucionCompra;
 var
   iNumero: Int64;
-  sNumero: string;
+  sNumero, Serie: string;
 begin
+  Serie := Trim(unqryTablaG.FieldByName('SERIE_DEVC').AsString);
+  if (Serie = '') or (Serie = '-') then
+    raise EValidacionBBDD.Create(SErrorSerieDevolucionCompraNoIndicada);
   AsegurarContadoresEmpresa(ConexionEscritura,
     unqryTablaG.FieldByName('CODIGO_EMP_DEVC').AsString,
     IdentidadSesion.Usuario);
@@ -947,7 +949,13 @@ begin
   unstrdprcGetContadorDevc.ParamByName(
     'pEMPRESA_CONTADOR').AsString :=
     unqryTablaG.FieldByName('CODIGO_EMP_DEVC').AsString;
-  EjecutarContadorDocumento(unstrdprcGetContadorDevc);
+  try
+    EjecutarContadorDocumento(unstrdprcGetContadorDevc);
+  except
+    on E: EAbort do
+      raise EValidacionBBDD.CreateFmt(SErrorContadorDevolucionCompra,
+        [Serie, unqryTablaG.FieldByName('CODIGO_EMP_DEVC').AsString]);
+  end;
   sNumero := Trim(
     unstrdprcGetContadorDevc.ParamByName('pcont').AsString);
   if (sNumero = '') or (not TryStrToInt64(sNumero, iNumero)) or
@@ -1007,6 +1015,8 @@ begin
     procedure
     begin
       APrepararCabecera();
+      if Lineas.State = dsInsert then
+        Lineas.Cancel;
       Lineas.Append;
       try
         CopiarOrigenRecepcionDevolucion(AOrigen, Lineas);
@@ -1027,7 +1037,8 @@ begin
       begin
         RestaurarEdicionesDataSets(Ediciones);
         Lineas.Close;
-        Lineas.Open;
+        if unqryTablaG.State = dsBrowse then
+          Lineas.Open;
       end;
     try
       Correcto := EjecutarConRecuperacionNumeracion(Conexion,
@@ -1049,7 +1060,9 @@ begin
       raise;
     end;
     if not Correcto then
-      Abort;
+      raise EValidacionBBDD.CreateFmt(SErrorContadorDevolucionCompra,
+        [unqryTablaG.FieldByName('SERIE_DEVC').AsString,
+         unqryTablaG.FieldByName('CODIGO_EMP_DEVC').AsString]);
     SolicitarProcesadoPrestaShop;
   end
   else

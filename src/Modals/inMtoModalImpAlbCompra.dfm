@@ -62,6 +62,13 @@
       '  BandaTrazabilidad.Visible :='
       '    LoteEspecifico or (<LineasAlbaran."FECHA_CADUCIDAD"> > 0);'
       'end;'
+      'procedure TotalesCompraAntesDeImprimir(Sender: TfrxComponent);'
+      'var Reagp: Boolean;'
+      'begin'
+      '  Reagp := <Albaran."MODALIDAD_ALBC"> = '#39'REAGP'#39';'
+      '  MemoTotalesFiscales.Visible := not Reagp;'
+      '  MemoTotalesAgrarios.Visible := Reagp;'
+      'end;'
       'begin'
       'end.')
     Left = 8
@@ -214,7 +221,8 @@
           Font.Style = []
           Frame.Typ = []
           Memo.UTF8W = (
-            'PROVEEDOR')
+            '[IIF(<Albaran."MODALIDAD_ALBC"> = '#39'REAGP'#39', '#39'AGRICULTOR'#39', '+
+              #39'PROVEEDOR'#39')]')
           ParentFont = False
         end
         object MemoPrvRazon: TfrxMemoView
@@ -232,7 +240,7 @@
           Font.Style = [fsBold]
           Frame.Typ = []
           Memo.UTF8W = (
-            '[Albaran."RAZON_SOCIAL_PRV"]')
+            '[Albaran."RAZON_SOCIAL_DOC"]')
           ParentFont = False
         end
         object MemoPrvDir: TfrxMemoView
@@ -250,7 +258,7 @@
           Font.Style = []
           Frame.Typ = []
           Memo.UTF8W = (
-            '[Albaran."DIRECCION1_PRV"]')
+            '[Albaran."DIRECCION1_DOC"]')
           ParentFont = False
         end
         object MemoPrvCpPob: TfrxMemoView
@@ -268,9 +276,9 @@
           Font.Style = []
           Frame.Typ = []
           Memo.UTF8W = (
-            '[Albaran."CODIGO_POSTAL_PRV"] [Albaran."POBLACION_PRV"][IIF(' +
-              '<Albaran."PROVINCIA_PRV"> <> '#39#39', '#39' ('#39' + <Albaran."PROVINCIA_' +
-              'PRV"> + '#39')'#39', '#39#39')]')
+            '[Albaran."CODIGO_POSTAL_DOC"] [Albaran."POBLACION_DOC"][IIF(' +
+              '<Albaran."PROVINCIA_DOC"> <> '#39#39', '#39' ('#39' + <Albaran."PROVINCIA_' +
+              'DOC"> + '#39')'#39', '#39#39')]')
           ParentFont = False
         end
         object MemoPrvCif: TfrxMemoView
@@ -288,9 +296,10 @@
           Font.Style = []
           Frame.Typ = []
           Memo.UTF8W = (
-            '[IIF(<Albaran."CIF_PRV"> <> '#39#39', '#39'CIF: '#39' + <Albaran."CIF_PRV"' +
-              '> + '#39'   '#39', '#39#39')][IIF(<Albaran."TELEFONO1_PRV"> <> '#39#39', '#39'Tel: '#39 +
-              ' + <Albaran."TELEFONO1_PRV">, '#39#39')]')
+            '[IIF(<Albaran."CIF_DOC"> <> '#39#39', IIF(<Albaran."MODALIDAD_ALBC"> = '#39'REAGP'#39', '#39'NIF: '#39', '#39'CIF: '#39')' +
+              ' + <Albaran."CIF_DOC"' +
+              '> + '#39'   '#39', '#39#39')][IIF(<Albaran."TELEFONO1_DOC"> <> '#39#39', '#39'Tel: '#39 +
+              ' + <Albaran."TELEFONO1_DOC">, '#39#39')]')
           ParentFont = False
         end
         object MemoSesLbl: TfrxMemoView
@@ -1771,6 +1780,7 @@
         Height = 120.944960000000000000
         Top = 381.732530000000000000
         Width = 1046.929810000000000000
+        OnBeforePrint = 'TotalesCompraAntesDeImprimir'
         object MemoTotalesFiscales: TfrxMemoView
           AllowVectorExport = True
           Left = 0.000000000000000000
@@ -1825,6 +1835,35 @@
               'ON_ALBC">), '#39#39')]'
             'TOTAL LIQUIDO [FormatFloat('#39'#,##0.00'#39', <Albaran."TOTAL_LIQUI' +
               'DO_ALBC">)] EUR')
+          ParentFont = False
+        end
+        object MemoTotalesAgrarios: TfrxMemoView
+          AllowVectorExport = True
+          Left = 0.000000000000000000
+          Top = 7.559060000000000000
+          Width = 1046.929500000000000000
+          Height = 105.826840000000000000
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = clBlack
+          Font.Height = -10
+          Font.Name = 'Courier New'
+          Font.Style = []
+          Frame.Typ = [ftTop, ftBottom]
+          Visible = False
+          Memo.UTF8W = (
+            'Base de compensación [FormatFloat('#39'#,##0.00'#39',' +
+              ' <Albaran."TOTAL_BASES_ALBC">)] EUR'
+            'Compensación REAGP [FormatFloat('#39'0.##'#39',' +
+              ' <Albaran."PORCENTAJE_COMPENSACION_ALBC">)]%  ' +
+              '[FormatFloat('#39'#,##0.00'#39',' +
+              ' <Albaran."TOTAL_COMPENSACION_ALBC">)] EUR'
+            '[IIF(<Albaran."TOTAL_RETENCION_ALBC"> <> 0, ' +
+              #39'Retencion IRPF '#39' + FormatFloat('#39'0.##'#39', ' +
+              '<Albaran."PORCENTAJE_RETENCION_ALBC">) + '#39'% -'#39' + ' +
+              'FormatFloat('#39'#,##0.00'#39', <Albaran."TOTAL_RETENCION_ALBC">), ' +
+              #39#39')]'
+            'TOTAL LIQUIDO [FormatFloat('#39'#,##0.00'#39',' +
+              ' <Albaran."TOTAL_LIQUIDO_ALBC">)] EUR')
           ParentFont = False
         end
       end

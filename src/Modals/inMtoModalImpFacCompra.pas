@@ -166,6 +166,7 @@ begin
     AplicarResumenCantidadesCompra(frxrprt1, dmFacc.unqryLinFaccPrint);
     AdaptarInformeCompraDirecta(frxrprt1, dmFacc.unqryCabFaccPrint);
     AplicarFormaPagoInformeCompra(frxrprt1, dmFacc.unqryCabFaccPrint);
+    AplicarReferenciaInformeCompra(frxrprt1, dmFacc.unqryCabFaccPrint);
   end;
 end;
 

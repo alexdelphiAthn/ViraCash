@@ -22,6 +22,8 @@ function CrearAplicacionGuardadoArticulo(
   const AOperaciones: IOperacionesGuardadoArticulo):
   IAplicacionGuardadoArticulo;
 
+function AvisoSimboloNombreArticulo(const ANombre: string;
+  const APerfiles: ILectorPerfilesUsuario): string;
 procedure ValidarDatosBasicosArticulo(const ANombre, AFamilia: string;
   const APerfiles: ILectorPerfilesUsuario;
   AExigirFamilia: Boolean = True);
@@ -43,19 +45,29 @@ type
     function Ejecutar: TResultadoGuardadoArticulo;
   end;
 
+function AvisoSimboloNombreArticulo(const ANombre: string;
+  const APerfiles: ILectorPerfilesUsuario): string;
+var
+  Simbolo: string;
+begin
+  Result := '';
+  Simbolo := PrimerSimboloProhibido(ANombre, APerfiles, ',/()');
+  if Simbolo <> '' then
+    Result := Format(SErrorSimboloNombreArticulo, [Simbolo]);
+end;
+
 procedure ValidarDatosBasicosArticulo(const ANombre, AFamilia: string;
   const APerfiles: ILectorPerfilesUsuario;
   AExigirFamilia: Boolean);
 var
-  Simbolo: string;
+  Aviso: string;
 begin
   if Trim(ANombre) = '' then
     raise EValidacionDatosArticulo.Create(cvaNombre,
       SErrorNombreArticuloVacio);
-  Simbolo := PrimerSimboloProhibido(ANombre, APerfiles, ',/()');
-  if Simbolo <> '' then
-    raise EValidacionDatosArticulo.Create(cvaNombre,
-      Format(SErrorSimboloNombreArticulo, [Simbolo]));
+  Aviso := AvisoSimboloNombreArticulo(ANombre, APerfiles);
+  if Aviso <> '' then
+    raise EValidacionDatosArticulo.Create(cvaNombre, Aviso);
   if AExigirFamilia and (Trim(AFamilia) = '') then
     raise EValidacionDatosArticulo.Create(cvaFamilia,
       SErrorFamiliaArticuloObligatoria);

@@ -118,7 +118,7 @@ const
     '        OR FECHA_HASTA_EMPSER >= CURDATE()) ';
   // Sin subtipo pedido valen las series normales y las que no lo indican.
   SQL_SUBTIPO_SERIE =
-    '   AND ((:SUB = '''' ' +
+    '   AND (((:SUB = '''' OR (:TIP = ''FP'' AND :SUB = ''NORMAL'')) ' +
     '         AND IFNULL(SUBTIPO_EMPSER, '''') IN ('''', ''NORMAL'')) ' +
     '        OR SUBTIPO_EMPSER = :SUB) ';
   // Los contadores no tienen subtipo: con un subtipo pedido (p. ej.
@@ -144,6 +144,7 @@ const
     // Las facturas normales con subtipo explícito solo usan series
     // vigentes configuradas en la empresa, aunque haya otros contadores.
     '           AND NOT (:TIP = ''FC'' AND :SUB = ''NORMAL'') ' +
+    '           AND NOT (:TIP = ''FP'' AND :SUB IN (''NORMAL'', ''REAGP'')) ' +
     // Un contador de simplificadas no puede colarse como serie normal.
     '           AND NOT EXISTS (SELECT 1 FROM vi_empresas_series X ' +
     '             WHERE X.CODIGO_EMP_EMPSER = :EMP ' +
@@ -318,7 +319,16 @@ begin
     oConsulta := CrearConsulta(SQL_LISTAR_SERIES +
       ' AND (:TIP <> ''FC'' OR NOT EXISTS (' +
       SQLSeriesEnOtraEmpresa('SERIES.SERIE', ':EMP', ':TIP', '''-''') +
-      '))' + SQL_ORDEN_SERIES);
+      ')) AND (NOT (:TIP = ''FP'' AND :SUB IN (''NORMAL'', ''REAGP'')) ' +
+      'OR (SERIES.SERIE <> ''-'' AND NOT EXISTS (SELECT 1 ' +
+      'FROM fza_facturas_compra F WHERE F.SERIE_FACC = SERIES.SERIE ' +
+      'AND (F.CODIGO_EMP_FACC <> :EMP OR COALESCE(F.MODALIDAD_FACC, ' +
+      '''ORDINARIA'') <> CASE WHEN :SUB = ''REAGP'' THEN ''REAGP'' ' +
+      'ELSE ''ORDINARIA'' END)) AND NOT EXISTS (SELECT 1 ' +
+      'FROM vi_empresas_series X WHERE X.EMPSER = SERIES.SERIE ' +
+      'AND X.TIPO_DOC_EMPSER = ''FP'' AND (X.CODIGO_EMP_EMPSER <> :EMP ' +
+      'OR COALESCE(NULLIF(X.SUBTIPO_EMPSER, ''''), ''NORMAL'') <> :SUB))))' +
+      SQL_ORDEN_SERIES);
     try
       oConsulta.ParamByName('EMP').AsString := AEmpresa;
       oConsulta.ParamByName('TIP').AsString := ATipo;

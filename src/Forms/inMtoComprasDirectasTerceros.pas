@@ -11,7 +11,7 @@ interface
 
 uses
   System.Classes, Vcl.Forms, Data.DB, cxPC, cxCheckBox, cxDBEdit,
-  cxCalendar, cxScrollBox, cxGridDBTableView,
+  cxCalendar, cxScrollBox, cxGridDBTableView, cxDBLookupComboBox,
   inMtoFacturasCompra, inLibPermisosIntf,
   UniDataComprasPantallaComposicion;
 
@@ -20,8 +20,8 @@ type
   private
     FComponer: TComponerFacturaCompraPantalla;
     FTratamientoAgricola: TcxDBCheckBox;
-    FPorcentajeCompensacion: TcxDBCurrencyEdit;
     FTotalCompensacion: TcxDBCurrencyEdit;
+    FCanalAgrario: TcxDBLookupComboBox;
     FAcuerdo: TcxDBCheckBox;
     FRepresentacion: TcxDBCheckBox;
     FFechaContable: TcxDBDateEdit;
@@ -179,8 +179,7 @@ begin
   FTratamientoAgricola.Properties.ValueUnchecked := 'AUTOFAC';
   FTratamientoAgricola.Properties.OnEditValueChanged :=
     CambiarTratamientoAgricola;
-  FTratamientoAgricola.Visible := Assigned(ParametrosApp) and
-    ParametrosApp.GetBool(PARAMETRO_USAR_REAGP, False);
+  FTratamientoAgricola.Visible := ReagpEnUso(ParametrosApp);
   FAcuerdo := TcxDBCheckBox.Create(Self);
   FAcuerdo.Name := 'chkAcuerdoAutofactura';
   FAcuerdo.Parent := FContenedorFiscal;
@@ -191,23 +190,30 @@ begin
   FAcuerdo.DataBinding.DataField := 'ESACUERDO_AUTOFAC_FACC';
   FAcuerdo.Properties.ValueChecked := 'S';
   FAcuerdo.Properties.ValueUnchecked := 'N';
-  CrearControlesCompensacion;
+  if FTratamientoAgricola.Visible then
+    CrearControlesCompensacion;
 end;
 
 procedure TfrmMtoComprasDirectasTerceros.CrearControlesCompensacion;
+var
+  Canales: TDataSource;
 begin
-  CrearRotulo(Self, FContenedorFiscal, SPorcentajeCompensacion, 96).
-    Visible := FTratamientoAgricola.Visible;
-  FPorcentajeCompensacion := TcxDBCurrencyEdit.Create(Self);
-  FPorcentajeCompensacion.Name := 'txtPorcentajeCompensacion';
-  FPorcentajeCompensacion.Parent := FContenedorFiscal;
-  FPorcentajeCompensacion.SetBounds(270, 96, 130, 26);
-  FPorcentajeCompensacion.DataBinding.DataSource := dsTablaG;
-  FPorcentajeCompensacion.DataBinding.DataField :=
-    'PORCENTAJE_COMPENSACION_FACC';
-  FPorcentajeCompensacion.Properties.DisplayFormat := '0.00';
-  CrearRotulo(Self, FContenedorFiscal, STotalCompensacion, 136).
-    Visible := FTratamientoAgricola.Visible;
+  CrearRotulo(Self, FContenedorFiscal, SCanalIvaAgrario, 96);
+  Canales := TDataSource.Create(Self);
+  Canales.DataSet := ConsultarCanalesAgrarios(
+    dmmFacturasCompra.unqryTablaG.Connection, Self);
+  FCanalAgrario := TcxDBLookupComboBox.Create(Self);
+  FCanalAgrario.Name := 'cbbCanalIvaAgrario';
+  FCanalAgrario.Parent := FContenedorFiscal;
+  FCanalAgrario.SetBounds(270, 96, 320, 26);
+  FCanalAgrario.DataBinding.DataSource := dsTablaG;
+  FCanalAgrario.DataBinding.DataField := 'CODIGO_IVA_FACC';
+  FCanalAgrario.Properties.ListSource := Canales;
+  FCanalAgrario.Properties.KeyFieldNames := 'CODIGO_IVA';
+  FCanalAgrario.Properties.ListColumns.Add.FieldName :=
+    'DESCRIPCION_IVA_IVAGRP';
+  FCanalAgrario.Properties.ListOptions.ShowHeader := False;
+  CrearRotulo(Self, FContenedorFiscal, STotalCompensacion, 136);
   FTotalCompensacion := TcxDBCurrencyEdit.Create(Self);
   FTotalCompensacion.Name := 'txtTotalCompensacion';
   FTotalCompensacion.Parent := FContenedorFiscal;
@@ -215,8 +221,6 @@ begin
   FTotalCompensacion.DataBinding.DataSource := dsTablaG;
   FTotalCompensacion.DataBinding.DataField := 'TOTAL_COMPENSACION_FACC';
   FTotalCompensacion.Properties.ReadOnly := True;
-  FPorcentajeCompensacion.Visible := FTratamientoAgricola.Visible;
-  FTotalCompensacion.Visible := FTratamientoAgricola.Visible;
 end;
 
 procedure TfrmMtoComprasDirectasTerceros.CrearControlesEnvioFiscal;
@@ -408,7 +412,7 @@ end;
 procedure TfrmMtoComprasDirectasTerceros.CambiarTratamientoAgricola(
   Sender: TObject);
 begin
-  if Assigned(dmmFacturasCompra) and
+  if ReagpEnUso(ParametrosApp) and Assigned(dmmFacturasCompra) and
      (not FActualizandoTratamiento) and
      (dmmFacturasCompra.unqryTablaG.State in dsEditModes) then
   begin

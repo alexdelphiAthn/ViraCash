@@ -26,7 +26,7 @@ implementation
 
 uses
   System.SysUtils, Data.DB, inLibIBAN, inLibMsgCompras,
-  inLibDocumentoFiscal, inLibSepaRemesasCompra;
+  inLibDocumentoFiscal, inLibSepaRemesasCompra, UniDataComprasAgricultores;
 
 type
   TSepaRemesasCompraLecturas = class(
@@ -44,18 +44,21 @@ type
     procedure CargarBanco(var ARemesa: TRemesaSepaCompraValidada;
       const ACodigoEmpresa: string);
     procedure CargarCabecera(var ARemesa: TRemesaSepaCompraValidada;
-      const ASerie, ANumero: string; out ACodigoEmpresa: string);
+      const ASerie, ANumero, AIbanPropuesto: string;
+      out ACodigoEmpresa: string);
     procedure CargarEfectos(var ARemesa: TRemesaSepaCompraValidada;
       const ASerie, ANumero: string);
     procedure CargarIbanBeneficiario(var ARemesa: TRemesaSepaCompraValidada;
-      var AEfecto: TEfectoSepaCompraValidado; AConsulta: TDataSet);
+      var AEfecto: TEfectoSepaCompraValidado; AConsulta: TDataSet;
+      AAgricultorCliente: Boolean);
   public
     constructor Create(AConexion: TUniConnection);
     function LeerFicheroGenerado(const ASerie,
       ANumero: string): TFicheroSepaRemesaCompra;
     function CargarRemesaValidada(const ASerie, ANumero: string;
       AFormato: TFormatoSepaTransferencia;
-      AInstante: TDateTime): TRemesaSepaCompraValidada;
+      AInstante: TDateTime; const AIbanPropuesto: string):
+      TRemesaSepaCompraValidada;
   end;
 
 function CrearSepaRemesasCompraLecturas(
@@ -127,6 +130,10 @@ var
 begin
   sDocumento := LeerTexto(AEfecto, 'DOC_EXTERNO_EFEC');
   if sDocumento = '' then
+    sDocumento := LeerTexto(AEfecto, 'DOC_EXTERNO_FACC');
+  if sDocumento = '' then
+    sDocumento := LeerTexto(AEfecto, 'REF_PROVEEDOR_FACC');
+  if sDocumento = '' then
     sDocumento := LeerTexto(AEfecto, 'REFERENCIA_DOCUMENTO_EFEC');
   if sDocumento = '' then
     sDocumento := LeerTexto(AEfecto, 'SERIE_FACC_EFEC') + '/' +
@@ -166,7 +173,7 @@ end;
 
 procedure TSepaRemesasCompraLecturas.CargarCabecera(
   var ARemesa: TRemesaSepaCompraValidada;
-  const ASerie, ANumero: string; out ACodigoEmpresa: string);
+  const ASerie, ANumero, AIbanPropuesto: string; out ACodigoEmpresa: string);
 var
   oConsulta: TUniQuery;
   sNif: string;
@@ -190,10 +197,13 @@ begin
     ARemesa.NombreEmpresa := LeerTexto(oConsulta, 'RAZON_SOCIAL_EMP');
     if ARemesa.NombreEmpresa = '' then
       ARemesa.NombreEmpresa := ACodigoEmpresa;
-    if LeerTexto(oConsulta, 'IBAN_REMC') = '' then
+    ARemesa.IbanEmpresa := LeerTexto(oConsulta, 'IBAN_REMC');
+    if AIbanPropuesto <> '' then
+      ARemesa.IbanEmpresa := AIbanPropuesto;
+    if ARemesa.IbanEmpresa = '' then
       raise Exception.Create(SErrorRemesaCompraSepaSinBancoPago);
     ARemesa.IbanEmpresa := NormalizarIban(
-      LeerTexto(oConsulta, 'IBAN_REMC'), STextoBancoPagoRemesaSepa);
+      ARemesa.IbanEmpresa, STextoBancoPagoRemesaSepa);
     ARemesa.FechaEjecucion := LeerFecha(oConsulta, 'FECHA_CARGO_REMC');
     // Identificador del ordenante del cuaderno 34: NIF + sufijo 000.
     sNif := LimpiarDocumentoFiscal(LeerTexto(oConsulta, 'NIF_EMP'));
@@ -214,8 +224,8 @@ begin
   oConsulta := CrearConsulta;
   try
     oConsulta.SQL.Text :=
-      'SELECT COALESCE(NULLIF(eb.BIC_EMPBAN, ''''), ' +
-      '                NULLIF(b.BIC_BAN, ''''), '''') AS BIC ' +
+      'SELECT COALESCE(NULLIF(TRIM(eb.BIC_EMPBAN), ''''), ' +
+      '                NULLIF(TRIM(b.BIC_BAN), ''''), '''') AS BIC ' +
       '  FROM fza_empresas_bancos eb ' +
       '  LEFT JOIN fza_bancos b ' +
       '    ON b.CODIGO_BAN = eb.CODIGO_BAN_EMPBAN ' +
@@ -238,21 +248,32 @@ end;
 // está vacío, el de la ficha; si ambos existen y difieren, se avisa.
 procedure TSepaRemesasCompraLecturas.CargarIbanBeneficiario(
   var ARemesa: TRemesaSepaCompraValidada;
-  var AEfecto: TEfectoSepaCompraValidado; AConsulta: TDataSet);
+  var AEfecto: TEfectoSepaCompraValidado; AConsulta: TDataSet;
+  AAgricultorCliente: Boolean);
 var
   sIbanEfecto: string;
-  sIbanFicha: string;
+  sIbanFicha, sAviso: string;
 begin
   sIbanEfecto := UpperCase(TIBAN.FormatearElectronico(
     LeerTexto(AConsulta, 'IBAN_EFEC')));
-  sIbanFicha := UpperCase(TIBAN.FormatearElectronico(
-    LeerTexto(AConsulta, 'IBAN_PRV')));
+  sAviso := SAvisoRemesaCompraSepaIbanDistinto;
+  if AAgricultorCliente then
+  begin
+    sIbanFicha := LeerTexto(AConsulta, 'IBAN_CLI');
+    sAviso := SAvisoRemesaCompraSepaIbanAgricultorDistinto;
+  end
+  else
+    sIbanFicha := LeerTexto(AConsulta, 'IBAN_PRV');
+  sIbanFicha := UpperCase(TIBAN.FormatearElectronico(sIbanFicha));
+  if AAgricultorCliente and (sIbanEfecto = '') and (sIbanFicha = '') then
+    raise Exception.CreateFmt(SErrorRemesaCompraSepaSinIbanAgricultor,
+      [AEfecto.NombreBeneficiario]);
   if sIbanEfecto <> '' then
   begin
     AEfecto.IbanBeneficiario := NormalizarIban(sIbanEfecto,
       AEfecto.NombreBeneficiario);
     if (sIbanFicha <> '') and (sIbanFicha <> sIbanEfecto) then
-      AnadirAviso(ARemesa, Format(SAvisoRemesaCompraSepaIbanDistinto,
+      AnadirAviso(ARemesa, Format(sAviso,
         [AEfecto.NombreBeneficiario, AEfecto.IdPago, sIbanEfecto,
          sIbanFicha]));
   end
@@ -268,6 +289,7 @@ var
   iIndice: Integer;
   oConsulta: TUniQuery;
   rEfecto: TEfectoSepaCompraValidado;
+  bAgricultorCliente: Boolean;
 begin
   oConsulta := CrearConsulta;
   try
@@ -276,10 +298,22 @@ begin
       '       COALESCE(NULLIF(e.RAZON_SOCIAL_PRV_EFEC, ''''), ' +
       '         NULLIF(prv.RAZON_SOCIAL_PRV, ''''), prv.NOMBRE_PRV, ' +
       '         e.CODIGO_PRV_EFEC) AS NOMBRE_PRV, ' +
-      '       e.IBAN_EFEC, prv.IBAN_PRV, ' +
+      '       COALESCE(NULLIF(e.RAZON_SOCIAL_PRV_EFEC, ''''), ' +
+      '         NULLIF(f.RAZON_SOCIAL_PRV_FACC, ''''), ' +
+      '         NULLIF(cli.RAZON_SOCIAL_CLI, ''''), ' +
+      '         f.CODIGO_CLI_FACC) AS NOMBRE_AGRICULTOR, ' +
+      '       f.MODALIDAD_FACC, f.CODIGO_CLI_FACC, f.NUMERO_FACC, ' +
+      '       f.DOC_EXTERNO_FACC, f.REF_PROVEEDOR_FACC, ' +
+      '       e.IBAN_EFEC, prv.IBAN_PRV, cli.IBAN_CLI, ' +
       '       COALESCE(e.IMPORTE_PENDIENTE_EFEC, 0) AS IMPORTE, ' +
       '       e.DOC_EXTERNO_EFEC, e.REFERENCIA_DOCUMENTO_EFEC ' +
       '  FROM fza_efectos_compra e ' +
+      '  LEFT JOIN fza_facturas_compra f ' +
+      '    ON f.SERIE_FACC = e.SERIE_FACC_EFEC ' +
+      '   AND f.NUMERO_FACC = e.NUMERO_FACC_EFEC ' +
+      '  LEFT JOIN fza_clientes cli ' +
+      '    ON cli.CODIGO_CLI_CLI = f.CODIGO_CLI_FACC ' +
+      '   AND f.MODALIDAD_FACC = ''REAGP'' ' +
       '  LEFT JOIN fza_proveedores prv ' +
       '    ON prv.CODIGO_PRV_PRV = e.CODIGO_PRV_EFEC ' +
       ' WHERE e.SERIE_REMC_EFEC = :SERIE ' +
@@ -297,11 +331,15 @@ begin
         LeerTexto(oConsulta, 'SERIE_FACC_EFEC'),
         LeerTexto(oConsulta, 'NUMERO_FACC_EFEC'),
         oConsulta.FieldByName('NUMERO_EFEC').AsInteger);
-      rEfecto.NombreBeneficiario := LeerTexto(oConsulta, 'NOMBRE_PRV');
+      bAgricultorCliente := CampoEmisorCompra(oConsulta) = 'CODIGO_CLI_FACC';
+      if bAgricultorCliente then
+        rEfecto.NombreBeneficiario := LeerTexto(oConsulta, 'NOMBRE_AGRICULTOR')
+      else
+        rEfecto.NombreBeneficiario := LeerTexto(oConsulta, 'NOMBRE_PRV');
       if rEfecto.NombreBeneficiario = '' then
         raise Exception.CreateFmt(SErrorRemesaCompraSepaSinBeneficiario,
           [rEfecto.IdPago]);
-      CargarIbanBeneficiario(ARemesa, rEfecto, oConsulta);
+      CargarIbanBeneficiario(ARemesa, rEfecto, oConsulta, bAgricultorCliente);
       rEfecto.Importe := oConsulta.FieldByName('IMPORTE').AsCurrency;
       rEfecto.Concepto := CrearConcepto(oConsulta);
       iIndice := Length(ARemesa.Efectos);
@@ -318,7 +356,8 @@ end;
 
 function TSepaRemesasCompraLecturas.CargarRemesaValidada(
   const ASerie, ANumero: string; AFormato: TFormatoSepaTransferencia;
-  AInstante: TDateTime): TRemesaSepaCompraValidada;
+  AInstante: TDateTime; const AIbanPropuesto: string):
+  TRemesaSepaCompraValidada;
 var
   rFichero: TFicheroSepaRemesaCompra;
   sCodigoEmpresa: string;
@@ -332,8 +371,13 @@ begin
   Result.Formato := AFormato;
   Result.Instante := AInstante;
   Result.DesfaseUtcMinutos := DesfaseUtcLocalMinutos(AInstante);
-  CargarCabecera(Result, ASerie, ANumero, sCodigoEmpresa);
+  CargarCabecera(Result, ASerie, ANumero, AIbanPropuesto, sCodigoEmpresa);
+  if (Result.FechaEjecucion > 0) and
+     (DayOfWeek(Result.FechaEjecucion) in [1, 7]) then
+    AnadirAviso(Result, SAvisoRemesaCompraFinSemana);
   CargarBanco(Result, sCodigoEmpresa);
+  if Result.BicEmpresa = '' then
+    AnadirAviso(Result, SAvisoRemesaCompraSinBic);
   CargarEfectos(Result, ASerie, ANumero);
 end;
 

@@ -772,7 +772,7 @@
                   TabOrder = 18
                   Width = 91
                 end
-                object lblTotalesTotalPrendas: TcxLabel
+                object lblCantidadTotalTitulo: TcxLabel
                   Properties.Alignment.Vert = taVCenter
                   Properties.Alignment.Horz = taRightJustify
                   Width = 206
@@ -780,11 +780,11 @@
                   AutoSize = False
                   Left = 16
                   Top = 300
-                  Caption = 'N'#186' de prendas'
+                  Caption = 'Cantidad total'
                   TabOrder = 19
                   Transparent = True
                 end
-                object lblTotalPrendasFacc: TcxLabel
+                object lblCantidadTotalFacc: TcxLabel
                   Properties.Alignment.Vert = taVCenter
                   Properties.Alignment.Horz = taRightJustify
                   Left = 230
@@ -1212,6 +1212,7 @@
             end
             object tsEfectos: TcxTabSheet
               Caption = '&4_Efectos'
+              OnShow = tsEfectosShow
               object pnlEfectosTop: TPanel
                 Left = 0
                 Top = 0
@@ -1226,6 +1227,7 @@
                   Width = 160
                   Height = 26
                   Caption = 'Generar efectos'
+                  Enabled = False
                   TabOrder = 0
                   OnClick = btnGenerarEfectosClick
                 end
@@ -1310,6 +1312,49 @@
                 object lvlEfectos: TcxGridLevel
                   GridView = tvEfectos
                 end
+              end
+            end
+            object tsAdjuntos: TcxTabSheet
+              Caption = 'Adjuntos'
+              OnShow = tsAdjuntosShow
+              object pnlAdjuntos: TPanel
+                Left = 0
+                Top = 0
+                Width = 929
+                Height = 42
+                Align = alTop
+                BevelOuter = bvNone
+                TabOrder = 0
+                object btnAdjuntar: TcxButton
+                  Left = 8
+                  Top = 8
+                  Width = 105
+                  Height = 26
+                  Caption = 'Adjuntar...'
+                  Enabled = False
+                  TabOrder = 0
+                  OnClick = btnAdjuntarClick
+                end
+                object btnAbrirAdjunto: TcxButton
+                  Left = 121
+                  Top = 8
+                  Width = 105
+                  Height = 26
+                  Caption = 'Abrir'
+                  Enabled = False
+                  TabOrder = 1
+                  OnClick = btnAbrirAdjuntoClick
+                end
+              end
+              object lstAdjuntos: TcxListBox
+                Left = 0
+                Top = 42
+                Width = 929
+                Height = 305
+                Align = alClient
+                TabOrder = 1
+                OnClick = lstAdjuntosClick
+                OnDblClick = btnAbrirAdjuntoClick
               end
             end
           end

@@ -9653,6 +9653,12 @@ begin
       SErrorCodigoSkuCodigoBarrasObligatorio);
   ARegistrar(
     'inLibMsgArticulos.' +
+    'SErrorGuardarArticuloAntesDeCodigoBarras',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.
+      SErrorGuardarArticuloAntesDeCodigoBarras);
+  ARegistrar(
+    'inLibMsgArticulos.' +
     'SErrorCampoCodigoBarrasAusente',
     'src/Lib/inLibMsgArticulos.pas',
     @inLibMsgArticulos.
@@ -32397,6 +32403,10 @@ begin
     'src/Lib/inLibMsgCaja.pas',
     @inLibMsgCaja.STituloTarifasCaja);
   ARegistrar(
+    'inLibMsgCaja.SAvisoTarifaCajaSinIva',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SAvisoTarifaCajaSinIva);
+  ARegistrar(
     'inLibMsgCaja.SAvisoTarifaCajaInexistente',
     'src/Lib/inLibMsgCaja.pas',
     @inLibMsgCaja.SAvisoTarifaCajaInexistente);
@@ -35114,6 +35124,12 @@ begin
       SErrorRemesaCompraSepaSinIbanBeneficiario);
   ARegistrar(
     'inLibMsgCompras.' +
+    'SErrorRemesaCompraSepaSinIbanAgricultor',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.
+      SErrorRemesaCompraSepaSinIbanAgricultor);
+  ARegistrar(
+    'inLibMsgCompras.' +
     'SErrorRemesaCompraSepaIbanNoValido',
     'src/Lib/inLibMsgCompras.pas',
     @inLibMsgCompras.
@@ -35138,10 +35154,28 @@ begin
       STextoConceptoTransferenciaRemesaCompra);
   ARegistrar(
     'inLibMsgCompras.' +
+    'SAvisoRemesaCompraFinSemana',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.
+      SAvisoRemesaCompraFinSemana);
+  ARegistrar(
+    'inLibMsgCompras.' +
+    'SAvisoRemesaCompraSinBic',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.
+      SAvisoRemesaCompraSinBic);
+  ARegistrar(
+    'inLibMsgCompras.' +
     'SAvisoRemesaCompraSepaIbanDistinto',
     'src/Lib/inLibMsgCompras.pas',
     @inLibMsgCompras.
       SAvisoRemesaCompraSepaIbanDistinto);
+  ARegistrar(
+    'inLibMsgCompras.' +
+    'SAvisoRemesaCompraSepaIbanAgricultorDistinto',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.
+      SAvisoRemesaCompraSepaIbanAgricultorDistinto);
   ARegistrar(
     'inLibMsgCompras.' +
     'SPreguntaRemesaCompraSepaAvisos',

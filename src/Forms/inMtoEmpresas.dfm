@@ -1491,6 +1491,11 @@
                       DataBinding.FieldName = 'IBAN_EMPBAN'
                       Width = 210
                     end
+                    object tvBancosBIC_EMPBAN: TcxGridDBColumn
+                      Caption = 'BIC'
+                      DataBinding.FieldName = 'BIC_EMPBAN'
+                      Width = 100
+                    end
                     object tvBancosNOMBRE_BAN: TcxGridDBColumn
                       Caption = 'Banco'
                       DataBinding.FieldName = 'NOMBRE_BAN_VIEW_EMPBAN'

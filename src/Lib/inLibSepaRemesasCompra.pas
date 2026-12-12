@@ -41,6 +41,7 @@ type
     IdOrdenante: string;
     IbanEmpresa: string;
     BicEmpresa: string;
+    CodigoBancoPropuesto: string;
     FechaEjecucion: TDateTime;
     Efectos: TArray<TEfectoSepaCompraValidado>;
     Avisos: TArray<string>;

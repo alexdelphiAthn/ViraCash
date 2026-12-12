@@ -168,14 +168,12 @@
       Left = 554
       Top = 30
       Properties.AutoSelect = False
-      Properties.ValidateOnEnter = True
       Properties.Buttons = <
         item
           Default = True
           Kind = bkEllipsis
         end>
       Properties.OnButtonClick = btnCodigoClientePropertiesButtonClick
-      Properties.OnValidate = btnCodigoClientePropertiesValidate
       TabOrder = 8
       OnExit = btnCodigoClienteExit
       Width = 121

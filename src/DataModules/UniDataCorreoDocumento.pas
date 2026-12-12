@@ -76,19 +76,23 @@ function SqlDatosCorreoDocumento(ATipo: TTipoDocumentoCorreo;
   out ATipoContador, ATabla: string): string;
 var
   oConfiguracion: TConfiguracionDocumento;
-  sSufijo: string;
+  sSufijo, sReciboAgricola: string;
 begin
   oConfiguracion := ConfiguracionDocumentoCorreo(ATipo);
   sSufijo := oConfiguracion.PrefijoCabecera;
   ATipoContador := oConfiguracion.TipoContador;
   ATabla := oConfiguracion.TablaCabecera;
+  sReciboAgricola := '0';
+  if ATipo = tdcFacturaCompra then
+    sReciboAgricola := 'COALESCE(D.MODALIDAD_FACC = ''REAGP'', 0)';
   // El código del contador se cruza también con la tabla de origen: un
   // código reutilizado por otro maestro no debe dar nombre al documento.
   Result :=
     'SELECT D.RAZON_SOCIAL_EMPRESA_' + sSufijo + ' AS NOMBRE_EMPRESA,' +
     '       D.EMAIL_EMPRESA_' + sSufijo + ' AS EMAIL_EMPRESA,' +
     '       TD.DESCRIPCION_TIPO_DOCUMENTO_TD AS NOMBRE_DOCUMENTO,' +
-    '       E.FORMATO_DOCUMENTO_EMP' +
+    '       E.FORMATO_DOCUMENTO_EMP, ' +
+      sReciboAgricola + ' AS ES_RECIBO_AGRICOLA' +
     '  FROM ' + ATabla + ' D' +
     '  LEFT JOIN fza_empresas E' +
     '    ON E.CODIGO_EMP_EMP = D.CODIGO_EMP_' + sSufijo +
@@ -139,6 +143,8 @@ begin
         oConsulta.FieldByName('FORMATO_DOCUMENTO_EMP').AsString;
       Result.NombreDocumento := Trim(
         oConsulta.FieldByName('NOMBRE_DOCUMENTO').AsString);
+      Result.EsReciboAgricola :=
+        oConsulta.FieldByName('ES_RECIBO_AGRICOLA').AsInteger <> 0;
       Result.NombreEmpresa := Trim(
         oConsulta.FieldByName('NOMBRE_EMPRESA').AsString);
       Result.EmailEmpresa := Trim(

@@ -48,9 +48,16 @@ type
     Numero: string;
   end;
 
+  TEfectoOmitidoRemesa = record
+    Efecto: TEfectoParaRemesar;
+    Serie: string;
+    Numero: string;
+  end;
+
   TResultadoCargaEfectosRemesa = record
     Procesados: Integer;
     Omitidos: Integer;
+    DetalleOmitidos: TArray<TEfectoOmitidoRemesa>;
   end;
 
   IRepositorioCargaEfectosRemesa = interface
@@ -71,7 +78,7 @@ type
       const ASerieRemesa, ANumeroRemesa: string;
       const AEfectos: TEfectosParaRemesar;
       const AUsuario: string): TResultadoCargaEfectosRemesa;
-    // Crea la remesa y le carga los efectos en una sola transacción.
+    // Solo confirma la creación si se incorpora al menos un efecto.
     function CrearRemesaConEfectos(
       ATipo: TTipoCargaEfectosRemesa;
       const AEmpresa: string;

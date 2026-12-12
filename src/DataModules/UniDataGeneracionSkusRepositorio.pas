@@ -140,7 +140,7 @@ const
     '(CODIGO_UNIDAD_SKU, CODIGO_ART_SKU, CODIGO_VAR_SKU, ' +
     'ESACTIVO_SKU, INSTANTE_ALTA, USUARIO_ALTA, USUARIO_MODIF) ' +
     'VALUES (:cod, :art, :var, ''S'', CURRENT_TIMESTAMP, ' +
-    '''SISTEMA'', ''SISTEMA'')';
+    ':usuario, :usuario)';
   SQL_GUARDAR_ATRIBUTO_SKU =
     'INSERT IGNORE INTO fza_atributos_sku ' +
     '(CODIGO_UNIDAD_SKU_SA, ID_AV_SA, INSTANTE_ALTA, USUARIO_ALTA, ' +
@@ -193,7 +193,8 @@ type
       const ACodigoArticulo: string;
       const ATipoVariacion: string);
     function InsertarSku(
-      const ACodigoSku, ACodigoArticulo, ATipoVariacion: string): Boolean;
+      const ACodigoSku, ACodigoArticulo, ATipoVariacion,
+      AUsuario: string): Boolean;
   public
     constructor Create(AConexion: TUniConnection);
     function PrepararDatos(
@@ -228,7 +229,7 @@ type
     function ObtenerCodigosSku(
       const ACodigoArticulo: string): TArray<string>;
     function GuardarSku(
-      const ACodigoSku, ACodigoArticulo, ATipoVariacion: string;
+      const ACodigoSku, ACodigoArticulo, ATipoVariacion, AUsuario: string;
       const AIdsValores: TArray<Integer>): Boolean;
     procedure GuardarOrdenAtributo(
       const ACodigoArticulo: string;
@@ -533,7 +534,7 @@ begin
 end;
 
 function TRepositorioGeneracionSkusUniDAC.InsertarSku(
-  const ACodigoSku, ACodigoArticulo, ATipoVariacion: string): Boolean;
+  const ACodigoSku, ACodigoArticulo, ATipoVariacion, AUsuario: string): Boolean;
 var
   oAlta: TUniQuery;
 begin
@@ -544,6 +545,7 @@ begin
     oAlta.ParamByName('cod').AsString := ACodigoSku;
     oAlta.ParamByName('art').AsString := ACodigoArticulo;
     oAlta.ParamByName('var').AsString := ATipoVariacion;
+    oAlta.ParamByName('usuario').AsString := AUsuario;
     oAlta.Execute;
     Result := oAlta.RowsAffected > 0;
   finally
@@ -552,7 +554,7 @@ begin
 end;
 
 function TRepositorioGeneracionSkusUniDAC.GuardarSku(
-  const ACodigoSku, ACodigoArticulo, ATipoVariacion: string;
+  const ACodigoSku, ACodigoArticulo, ATipoVariacion, AUsuario: string;
   const AIdsValores: TArray<Integer>): Boolean;
 var
   iIdValor: Integer;
@@ -566,7 +568,8 @@ begin
   if bTransaccionPropia then
     FConexion.StartTransaction;
   try
-    Result := InsertarSku(ACodigoSku, ACodigoArticulo, ATipoVariacion);
+    Result := InsertarSku(ACodigoSku, ACodigoArticulo, ATipoVariacion,
+      AUsuario);
     if Result then
     begin
       for iIdValor in AIdsValores do

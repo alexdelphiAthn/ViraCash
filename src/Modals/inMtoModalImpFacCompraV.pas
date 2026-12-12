@@ -145,7 +145,8 @@ begin
   if dmFacc <> nil then
   begin
     dmFacc.PrepararPrintSku(edtSerie.Text, edtNumero.Text);
-    AdaptarInformeCompraDirecta(frxrprt1, dmFacc.unqryCabFaccPrint);
+    AdaptarInformeCompraDirecta(frxrprt1, dmFacc.unqryCabFaccPrint,
+      not InformeEsPersonalizado);
   end;
 end;
 
@@ -155,8 +156,10 @@ begin
   if dmFacc <> nil then
   begin
     RebindReportDataSetsByDataModule(frxrprt1, dmFacc);
-    AdaptarInformeCompraDirecta(frxrprt1, dmFacc.unqryCabFaccPrint);
+    AdaptarInformeCompraDirecta(frxrprt1, dmFacc.unqryCabFaccPrint,
+      not InformeEsPersonalizado);
     AplicarFormaPagoInformeCompra(frxrprt1, dmFacc.unqryCabFaccPrint);
+    AplicarReferenciaInformeCompra(frxrprt1, dmFacc.unqryCabFaccPrint);
   end;
 end;
 

@@ -23,6 +23,7 @@
       ClientRectBottom = 667
       ClientRectRight = 1073
       inherited tsLista: TcxTabSheet
+        OnShow = tsListaShow
         ExplicitLeft = 4
         ExplicitTop = 28
         ExplicitWidth = 1069
@@ -237,6 +238,9 @@
               Top = 54
               DataBinding.DataField = 'DESCRIPCION_ART'
               DataBinding.DataSource = dsTablaG
+              ParentShowHint = False
+              Properties.ValidationOptions = [evoRaiseException, evoShowErrorIcon]
+              Properties.OnValidate = txtDescripcionArticuloValidate
               TabOrder = 4
               Width = 597
             end

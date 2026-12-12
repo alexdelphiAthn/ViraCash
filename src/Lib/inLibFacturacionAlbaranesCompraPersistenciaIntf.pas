@@ -39,13 +39,14 @@ type
   IRepositorioFacturacionAlbaranesCompra = interface
     ['{19174795-0A71-4A72-915A-85BF1CB7D971}']
     function ConsultarAlbaranesPendientes(
-      const AEmpresa, AProveedor: string
+      const AEmpresa, AProveedor: string; AReagp: Boolean
     ): IConsultaFacturacionAlbaranesCompra;
     function ConsultarEmpresas: IConsultaFacturacionAlbaranesCompra;
-    function ConsultarProveedores: IConsultaFacturacionAlbaranesCompra;
-    function BuscarNombreProveedor(const AProveedor: string): string;
+    function ConsultarProveedores(AReagp: Boolean): IConsultaFacturacionAlbaranesCompra;
+    function BuscarNombreProveedor(const AProveedor: string;
+      AReagp: Boolean): string;
     function ListarFacturasAbiertas(
-      const AEmpresa, AProveedor: string): TFacturasCompraAbiertas;
+      const AEmpresa, AProveedor: string; AReagp: Boolean): TFacturasCompraAbiertas;
     function FacturarAlbaran(
       const ASerieAlbaran, ANumeroAlbaran, ASerieFactura,
       ANumeroFactura, AUsuario: string
@@ -58,7 +59,8 @@ type
       ANumeroFactura: string; const AOpciones: TOpcionesDocumento;
       const AUsuario: string
     ): TResultadoFacturacionAlbaranCompra;
-    function BuscarFormaPagoProveedor(const AProveedor: string): string;
+    function BuscarFormaPagoProveedor(const AProveedor: string;
+      AReagp: Boolean): string;
   end;
 
 implementation

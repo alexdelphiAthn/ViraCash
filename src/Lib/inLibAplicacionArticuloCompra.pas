@@ -133,6 +133,8 @@ begin
   Result.DescripcionArticulo := ADatos.DescripcionArticulo;
   Result.TipoCantidad := ADatos.TipoCantidad;
   Result.TipoIva := ADatos.TipoIVA;
+  if AEntrada.EsRecepcionAgricola then
+    Result.TipoIva := 'E';
   Result.CodigoAlmacen := AEntrada.CodigoAlmacen;
   Result.AsignarAlmacen := AEntrada.CodigoAlmacen <> '';
   Result.IdConjuntoPivote := AIdConjuntoPivote;
@@ -208,8 +210,9 @@ begin
   sEntrada := Trim(AEntrada.CodigoIntroducido);
   if (sEntrada <> '') and (not FAplicando) then
   begin
-    if (Trim(AEntrada.CodigoProveedor) = '') or
-       (Trim(AEntrada.CodigoProveedor) = '0') then
+    if not AEntrada.EsRecepcionAgricola and
+       ((Trim(AEntrada.CodigoProveedor) = '') or
+        (Trim(AEntrada.CodigoProveedor) = '0')) then
       Result.Mensaje := SErrorProveedorNoSeleccionadoBuscarArticulos
     else
     begin
@@ -235,11 +238,14 @@ begin
                   AEntrada.CodigoProveedor);
               iIdConjuntoPivote := FRepositorio.BuscarConjuntoPivote(
                 oDatos.CodigoArticulo);
-              sModeloProveedor := FRepositorio.BuscarModeloProveedor(
-                oDatos.CodigoArticulo,
-                AEntrada.CodigoProveedor);
-              if sModeloProveedor = '' then
-                sModeloProveedor := oDatos.UltimoCoste.RefProveedor;
+              sModeloProveedor := '';
+              if not AEntrada.EsRecepcionAgricola then
+              begin
+                sModeloProveedor := FRepositorio.BuscarModeloProveedor(
+                  oDatos.CodigoArticulo, AEntrada.CodigoProveedor);
+                if sModeloProveedor = '' then
+                  sModeloProveedor := oDatos.UltimoCoste.RefProveedor;
+              end;
               oLinea := CrearLinea(
                 AEntrada,
                 oConfiguracion,

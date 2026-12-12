@@ -27,6 +27,9 @@ function SerieCompraDirectaDefecto(const AEmpresa, AProveedor: string;
   AModalidad: TModalidadCompraDirecta): string;
 function CalcularCompensacionAgricola(ABase, APorcentaje: Currency): Currency;
 
+function CalcularRetencionAgricola(ABase, ACompensacion,
+  APorcentaje: Currency): Currency;
+
 implementation
 
 uses
@@ -91,6 +94,12 @@ begin
   if (APorcentaje < 0) or (APorcentaje > 100) then
     raise EArgumentException.Create(SCompensacionAgricolaInvalida);
   Result := RedondearACentimos(ABase * APorcentaje / 100);
+end;
+
+function CalcularRetencionAgricola(ABase, ACompensacion,
+  APorcentaje: Currency): Currency;
+begin
+  Result := RedondearACentimos((ABase + ACompensacion) * APorcentaje / 100);
 end;
 
 end.

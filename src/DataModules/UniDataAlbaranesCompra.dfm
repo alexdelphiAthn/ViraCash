@@ -30,6 +30,7 @@
       ' ORDER BY LINEA_ALBCLIN')
     MasterFields = 'NUMERO_ALBC;SERIE_ALBC'
     DetailFields = 'NUMERO_ALBC_ALBCLIN;SERIE_ALBC_ALBCLIN'
+    AfterOpen = unqryAlbaranesCompraLineasAfterOpen
     AfterInsert = unqryAlbaranesCompraLineasAfterInsert
     BeforePost = unqryAlbaranesCompraLineasBeforePost
     AfterPost = unqryAlbaranesCompraLineasAfterPost
@@ -98,6 +99,29 @@
     DataSet = unqryMovimientosProveedor
     Left = 520
     Top = 200
+  end
+  object unqryAgricultoresAlbc: TUniQuery
+    Left = 392
+    Top = 192
+  end
+  object dsAgricultoresAlbc: TDataSource
+    DataSet = unqryAgricultoresAlbc
+    Left = 392
+    Top = 248
+  end
+  object unqryCanalesIvaAlbc: TUniQuery
+    SQL.Strings = (
+      'SELECT I.CODIGO_IVA, G.DESCRIPCION_IVA_IVAGRP'
+      'FROM fza_ivas I JOIN vi_ivas_grupos G ON G.IVA_IVAGRP = I.IVA_IVAGRP'
+      'WHERE COALESCE(G.ESIVAAGRICOLA_IVA_IVAGRP, ''N'') <> ''S'''
+      'ORDER BY G.DESCRIPCION_IVA_IVAGRP, I.CODIGO_IVA')
+    Left = 320
+    Top = 192
+  end
+  object dsCanalesIvaAlbc: TDataSource
+    DataSet = unqryCanalesIvaAlbc
+    Left = 320
+    Top = 248
   end
   object unqryEmpDataAlbc: TUniQuery
     Connection = dmConn.conUni
@@ -184,6 +208,22 @@
     Connection = dmConn.conUni
     SQL.Strings = (
       'SELECT V.*,'
+      '       A.MODALIDAD_ALBC, A.PORCENTAJE_COMPENSACION_ALBC,'
+      '       A.TOTAL_COMPENSACION_ALBC,'
+      '       CASE WHEN A.MODALIDAD_ALBC = '#39'REAGP'#39' THEN'
+      '         A.RAZON_SOCIAL_PRV_ALBC ELSE V.RAZON_SOCIAL_PRV END AS RAZON_SOCIAL_DOC,'
+      '       CASE WHEN A.MODALIDAD_ALBC = '#39'REAGP'#39' THEN'
+      '         A.DIRECCION1_PRV_ALBC ELSE V.DIRECCION1_PRV END AS DIRECCION1_DOC,'
+      '       CASE WHEN A.MODALIDAD_ALBC = '#39'REAGP'#39' THEN'
+      '         A.CODIGO_POSTAL_PRV_ALBC ELSE V.CODIGO_POSTAL_PRV END AS CODIGO_POSTAL_DOC,'
+      '       CASE WHEN A.MODALIDAD_ALBC = '#39'REAGP'#39' THEN'
+      '         A.POBLACION_PRV_ALBC ELSE V.POBLACION_PRV END AS POBLACION_DOC,'
+      '       CASE WHEN A.MODALIDAD_ALBC = '#39'REAGP'#39' THEN'
+      '         A.PROVINCIA_PRV_ALBC ELSE V.PROVINCIA_PRV END AS PROVINCIA_DOC,'
+      '       CASE WHEN A.MODALIDAD_ALBC = '#39'REAGP'#39' THEN'
+      '         A.NIF_PRV_ALBC ELSE V.CIF_PRV END AS CIF_DOC,'
+      '       CASE WHEN A.MODALIDAD_ALBC = '#39'REAGP'#39' THEN'
+      '         A.MOVIL_PRV_ALBC ELSE V.TELEFONO1_PRV END AS TELEFONO1_DOC,'
       '       COALESCE(NULLIF(TRIM(P.DESCRIPCION_FORMA_PAGO_FP), '#39#39'),'
       '         A.FORMA_PAGO_ALBC) AS FORMA_PAGO_IMPRESION,'
       '       COALESCE(TRIM(A.LOTE_REPOSICION_ALBC), '#39#39') AS LOTE_REPOSICION_ALBC,'

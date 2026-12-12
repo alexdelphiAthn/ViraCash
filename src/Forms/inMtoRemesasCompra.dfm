@@ -293,13 +293,13 @@
             Transparent = True
           end
           object cbbBancoPagoRemesa: TcxLookupComboBox
-            Left = 108
+            Left = 8
             Top = 152
             Properties.DropDownListStyle = lsFixedList
             Properties.KeyFieldNames = 'CODIGO_EMPBAN'
             Properties.ListFieldNames = 'BANCO_VIEW_EMPBAN'
             TabOrder = 25
-            Width = 396
+            Width = 496
           end
           object lblObservaciones: TcxLabel
             Left = 516
@@ -327,109 +327,150 @@
           Align = alClient
           BevelOuter = bvNone
           TabOrder = 1
-          object pnlEfectosTitulo: TPanel
-            Left = 0
-            Top = 0
-            Width = 943
-            Height = 32
-            Align = alTop
-            BevelOuter = bvNone
-            TabOrder = 0
-            object lblEfectosRemesa: TcxLabel
-              Left = 8
-              Top = 6
-              Caption = 'Efectos asignados a la remesa'
-              TabOrder = 0
-              Transparent = True
-            end
-          end
-          object cxgrdEfectosRemesa: TcxGrid
-            Left = 0
-            Top = 32
-            Width = 943
-            Height = 274
+          object pcDetalleRemesa: TcxPageControl
             Align = alClient
-            TabOrder = 1
-            object tvEfectosRemesa: TcxGridDBTableView
-              OptionsData.Deleting = False
-              OptionsData.Editing = False
-              OptionsData.Inserting = False
-              OptionsView.GroupByBox = False
-              OptionsView.Indicator = True
-              object tvEfectosRemesaNUMERO_FACC_EFEC: TcxGridDBColumn
-                Caption = 'Factura'
-                DataBinding.FieldName = 'NUMERO_FACC_EFEC'
-                Width = 90
-              end
-              object tvEfectosRemesaSERIE_FACC_EFEC: TcxGridDBColumn
-                Caption = 'Serie'
-                DataBinding.FieldName = 'SERIE_FACC_EFEC'
-                Width = 70
-              end
-              object tvEfectosRemesaNUMERO_EFEC: TcxGridDBColumn
-                Caption = 'Efecto'
-                DataBinding.FieldName = 'NUMERO_EFEC'
-                Width = 60
-              end
-              object tvEfectosRemesaPROVEEDOR_VIEW_EFEC: TcxGridDBColumn
-                Caption = 'Proveedor'
-                DataBinding.FieldName = 'PROVEEDOR_VIEW_EFEC'
-                Width = 190
-              end
-              object tvEfectosRemesaDESCRIPCION_TEFE_VIEW_EFEC: TcxGridDBColumn
-                Caption = 'Tipo'
-                DataBinding.FieldName = 'DESCRIPCION_TEFE_VIEW_EFEC'
-                Width = 110
-              end
-              object tvEfectosRemesaFECHA_VENCIMIENTO_EFEC: TcxGridDBColumn
-                Caption = 'Vencimiento'
-                DataBinding.FieldName = 'FECHA_VENCIMIENTO_EFEC'
-                Width = 100
-              end
-              object tvEfectosRemesaIMPORTE_EFEC: TcxGridDBColumn
-                Caption = 'Importe'
-                DataBinding.FieldName = 'IMPORTE_EFEC'
-                PropertiesClassName = 'TcxCurrencyEditProperties'
-                Properties.DisplayFormat = '#,##0.00 '#8364
-                Width = 100
-              end
-              object tvEfectosRemesaIMPORTE_PAGADO_EFEC: TcxGridDBColumn
-                Caption = 'Pagado'
-                DataBinding.FieldName = 'IMPORTE_PAGADO_EFEC'
-                PropertiesClassName = 'TcxCurrencyEditProperties'
-                Properties.DisplayFormat = '#,##0.00 '#8364
-                Width = 100
-              end
-              object tvEfectosRemesaIMPORTE_PENDIENTE_EFEC: TcxGridDBColumn
-                Caption = 'Pendiente'
-                DataBinding.FieldName = 'IMPORTE_PENDIENTE_EFEC'
-                PropertiesClassName = 'TcxCurrencyEditProperties'
-                Properties.DisplayFormat = '#,##0.00 '#8364
-                Width = 100
-              end
-              object tvEfectosRemesaESTADO_EFEC: TcxGridDBColumn
-                Caption = 'Estado'
-                DataBinding.FieldName = 'ESTADO_EFEC'
-                Width = 100
-              end
-              object tvEfectosRemesaREFERENCIA_DOCUMENTO_EFEC: TcxGridDBColumn
-                Caption = 'Ref. doc.'
-                DataBinding.FieldName = 'REFERENCIA_DOCUMENTO_EFEC'
-                Width = 130
-              end
-              object tvEfectosRemesaFECHA_PAGO_EFEC: TcxGridDBColumn
-                Caption = 'F. pago'
-                DataBinding.FieldName = 'FECHA_PAGO_EFEC'
-                Width = 100
-              end
-              object tvEfectosRemesaDOC_EXTERNO_EFEC: TcxGridDBColumn
-                Caption = 'Doc. proveedor'
-                DataBinding.FieldName = 'DOC_EXTERNO_EFEC'
-                Width = 120
+            TabOrder = 0
+            Properties.ActivePage = tsEfectosRemesa
+            object tsEfectosRemesa: TcxTabSheet
+              Caption = 'Efectos asignados'
+              object cxgrdEfectosRemesa: TcxGrid
+                Left = 0
+                Top = 0
+                Width = 943
+                Height = 274
+                Align = alClient
+                TabOrder = 1
+                object tvEfectosRemesa: TcxGridDBTableView
+                  OptionsData.Deleting = False
+                  OptionsData.Editing = False
+                  OptionsData.Inserting = False
+                  OptionsView.GroupByBox = False
+                  OptionsView.Indicator = True
+                  object tvEfectosRemesaNUMERO_FACC_EFEC: TcxGridDBColumn
+                    Caption = 'Factura'
+                    DataBinding.FieldName = 'NUMERO_FACC_EFEC'
+                    Width = 90
+                  end
+                  object tvEfectosRemesaSERIE_FACC_EFEC: TcxGridDBColumn
+                    Caption = 'Serie'
+                    DataBinding.FieldName = 'SERIE_FACC_EFEC'
+                    Width = 70
+                  end
+                  object tvEfectosRemesaNUMERO_EFEC: TcxGridDBColumn
+                    Caption = 'Efecto'
+                    DataBinding.FieldName = 'NUMERO_EFEC'
+                    Width = 60
+                  end
+                  object tvEfectosRemesaPROVEEDOR_VIEW_EFEC: TcxGridDBColumn
+                    Caption = 'Proveedor'
+                    DataBinding.FieldName = 'PROVEEDOR_VIEW_EFEC'
+                    Width = 190
+                  end
+                  object tvEfectosRemesaDESCRIPCION_TEFE_VIEW_EFEC: TcxGridDBColumn
+                    Caption = 'Tipo'
+                    DataBinding.FieldName = 'DESCRIPCION_TEFE_VIEW_EFEC'
+                    Width = 110
+                  end
+                  object tvEfectosRemesaFECHA_VENCIMIENTO_EFEC: TcxGridDBColumn
+                    Caption = 'Vencimiento'
+                    DataBinding.FieldName = 'FECHA_VENCIMIENTO_EFEC'
+                    Width = 100
+                  end
+                  object tvEfectosRemesaIMPORTE_EFEC: TcxGridDBColumn
+                    Caption = 'Importe'
+                    DataBinding.FieldName = 'IMPORTE_EFEC'
+                    PropertiesClassName = 'TcxCurrencyEditProperties'
+                    Properties.DisplayFormat = '#,##0.00 '#8364
+                    Width = 100
+                  end
+                  object tvEfectosRemesaIMPORTE_PAGADO_EFEC: TcxGridDBColumn
+                    Caption = 'Pagado'
+                    DataBinding.FieldName = 'IMPORTE_PAGADO_EFEC'
+                    PropertiesClassName = 'TcxCurrencyEditProperties'
+                    Properties.DisplayFormat = '#,##0.00 '#8364
+                    Width = 100
+                  end
+                  object tvEfectosRemesaIMPORTE_PENDIENTE_EFEC: TcxGridDBColumn
+                    Caption = 'Pendiente'
+                    DataBinding.FieldName = 'IMPORTE_PENDIENTE_EFEC'
+                    PropertiesClassName = 'TcxCurrencyEditProperties'
+                    Properties.DisplayFormat = '#,##0.00 '#8364
+                    Width = 100
+                  end
+                  object tvEfectosRemesaESTADO_EFEC: TcxGridDBColumn
+                    Caption = 'Estado'
+                    DataBinding.FieldName = 'ESTADO_EFEC'
+                    Width = 100
+                  end
+                  object tvEfectosRemesaREFERENCIA_DOCUMENTO_EFEC: TcxGridDBColumn
+                    Caption = 'Ref. doc.'
+                    DataBinding.FieldName = 'REFERENCIA_DOCUMENTO_EFEC'
+                    Width = 130
+                  end
+                  object tvEfectosRemesaFECHA_PAGO_EFEC: TcxGridDBColumn
+                    Caption = 'F. pago'
+                    DataBinding.FieldName = 'FECHA_PAGO_EFEC'
+                    Width = 100
+                  end
+                  object tvEfectosRemesaDOC_EXTERNO_EFEC: TcxGridDBColumn
+                    Caption = 'Doc. proveedor'
+                    DataBinding.FieldName = 'DOC_EXTERNO_EFEC'
+                    Width = 120
+                  end
+                end
+                object lvlEfectosRemesa: TcxGridLevel
+                  GridView = tvEfectosRemesa
+                end
               end
             end
-            object lvlEfectosRemesa: TcxGridLevel
-              GridView = tvEfectosRemesa
+            object tsRechazosRemesa: TcxTabSheet
+              Caption = 'Rechazos bancarios'
+              OnShow = tsRechazosRemesaShow
+              object cxgrdRechazosRemesa: TcxGrid
+                Align = alClient
+                TabOrder = 0
+                object tvRechazosRemesa: TcxGridDBTableView
+                  OptionsData.Deleting = False
+                  OptionsData.Editing = False
+                  OptionsData.Inserting = False
+                  OptionsView.GroupByBox = False
+                  object colRechazosFecha: TcxGridDBColumn
+                    Caption = 'Fecha y hora'
+                    DataBinding.FieldName = 'INSTANTE_ALTA'
+                    Width = 150
+                  end
+                  object colRechazosSerie: TcxGridDBColumn
+                    Caption = 'Serie'
+                    DataBinding.FieldName = 'SERIE_FACC_EFEC'
+                    Width = 80
+                  end
+                  object colRechazosDocumento: TcxGridDBColumn
+                    Caption = 'Documento'
+                    DataBinding.FieldName = 'NUMERO_FACC_EFEC'
+                    Width = 110
+                  end
+                  object colRechazosEfecto: TcxGridDBColumn
+                    Caption = 'Efecto'
+                    DataBinding.FieldName = 'NUMERO_EFEC'
+                    Width = 70
+                  end
+                  object colRechazosImporte: TcxGridDBColumn
+                    Caption = 'Importe rechazado'
+                    DataBinding.FieldName = 'IMPORTE_RECHAZADO'
+                    PropertiesClassName = 'TcxCurrencyEditProperties'
+                    Properties.DisplayFormat = '#,##0.00 '#8364
+                    Width = 140
+                  end
+                  object colRechazosMensaje: TcxGridDBColumn
+                    Caption = 'Identificador SEPA'
+                    DataBinding.FieldName = 'ID_MENSAJE_SEPA_REMC'
+                    Width = 230
+                  end
+                end
+                object lvlRechazosRemesa: TcxGridLevel
+                  GridView = tvRechazosRemesa
+                end
+              end
             end
           end
         end

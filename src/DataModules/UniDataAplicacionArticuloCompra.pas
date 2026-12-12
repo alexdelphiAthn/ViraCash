@@ -244,6 +244,11 @@ begin
   Result.CodigoProveedor := CampoString(
     ACabecera,
     oConfiguracion.CampoProveedorCabecera);
+  Result.EsRecepcionAgricola := SameText(
+    CampoString(ACabecera, 'MODALIDAD_' + oConfiguracion.SufijoCabecera),
+    'REAGP');
+  if Result.EsRecepcionAgricola then
+    Result.CodigoProveedor := '';
   Result.CodigoAlmacen := CampoString(
     ACabecera,
     oConfiguracion.CampoAlmacenCabecera);

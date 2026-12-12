@@ -35,6 +35,7 @@
       Properties.CharCase = ecUpperCase
       Properties.MaxLength = 8
       Properties.OnButtonClick = btnEmpresaPropertiesButtonClick
+      Properties.OnChange = FiltroPropertiesChange
       TabOrder = 0
       Width = 90
     end
@@ -55,7 +56,9 @@
       Properties.CharCase = ecUpperCase
       Properties.MaxLength = 20
       Properties.OnButtonClick = btnProveedorPropertiesButtonClick
+      Properties.OnChange = FiltroPropertiesChange
       TabOrder = 1
+      OnExit = btnProveedorExit
       Width = 140
     end
     object btnCargar: TcxButton
@@ -66,6 +69,13 @@
       Caption = 'Cargar'
       TabOrder = 2
       OnClick = btnCargarClick
+    end
+    object chkFacturarReagp: TcxCheckBox
+      Left = 558
+      Top = 14
+      Caption = 'Recibo REAGP'
+      Properties.OnEditValueChanged = chkFacturarReagpPropertiesChange
+      Width = 152
     end
     object lblNombrePrv: TcxLabel
       Left = 16

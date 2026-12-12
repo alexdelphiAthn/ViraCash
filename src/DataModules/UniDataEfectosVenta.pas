@@ -66,6 +66,8 @@ type
     function RegistrarCobro(const ASerie, ANumero: string; ANumEfec: Integer;
       AFecha: TDateTime; AImporte: Double;
       const ATipo, AReferencia: string): Integer;
+    function DescribirCobroRechazado(const ASerie, ANumero: string;
+      ANumEfecto: Integer): string;
     // Agrupa varios efectos pendientes en uno unico. Los origenes quedan en
     // estado CONCILIADO y referenciados al efecto resumen.
     function FusionarEfectosPendientes(const AClaves: TClavesEfectoVenta;
@@ -465,6 +467,48 @@ begin
   begin
     unqryTablaG.Close;
     unqryTablaG.Open;
+  end;
+end;
+
+function TdmEfectosVenta.DescribirCobroRechazado(
+  const ASerie, ANumero: string; ANumEfecto: Integer): string;
+var
+  Consulta: TUniQuery;
+begin
+  Result := SInfoCobroEfectoNoDisponible;
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := ConexionPrincipal;
+    Consulta.SQL.Text :=
+      'SELECT E.ESTADO_EFV, ' +
+      ' COALESCE(E.IMPORTE_PENDIENTE_EFV, E.IMPORTE_EFV, 0) AS PENDIENTE, ' +
+      ' R.NUMERO_EFV AS EFECTO_RESTO, R.IMPORTE_PENDIENTE_EFV AS RESTO ' +
+      ' FROM fza_efectos_venta E LEFT JOIN fza_efectos_venta R ' +
+      ' ON R.SERIE_FAC_EFV = E.SERIE_FAC_EFV ' +
+      ' AND R.NUMERO_FAC_EFV = E.NUMERO_FAC_EFV ' +
+      ' AND R.NUMERO_EFV_ORIGEN_EFV = ' +
+      '     COALESCE(E.NUMERO_EFV_ORIGEN_EFV, E.NUMERO_EFV) ' +
+      ' AND R.NUMERO_EFV <> E.NUMERO_EFV ' +
+      ' AND R.ESTADO_EFV IN (''PENDIENTE'', ''PARCIAL'', ''REMESADO'') ' +
+      ' AND ABS(R.IMPORTE_PENDIENTE_EFV) > 0 ' +
+      ' WHERE E.SERIE_FAC_EFV = :SERIE AND E.NUMERO_FAC_EFV = :NUMERO ' +
+      ' AND E.NUMERO_EFV = :EFECTO ORDER BY R.NUMERO_EFV DESC LIMIT 1';
+    Consulta.ParamByName('SERIE').AsString := ASerie;
+    Consulta.ParamByName('NUMERO').AsString := ANumero;
+    Consulta.ParamByName('EFECTO').AsInteger := ANumEfecto;
+    Consulta.Open;
+    if not Consulta.IsEmpty then
+    begin
+      Result := Format(SInfoCobroEstadoActual,
+        [Consulta.FieldByName('ESTADO_EFV').AsString,
+         Consulta.FieldByName('PENDIENTE').AsCurrency]);
+      if not Consulta.FieldByName('EFECTO_RESTO').IsNull then
+        Result := Result + sLineBreak + Format(SInfoCobroEfectoDesdoblado,
+          [Consulta.FieldByName('EFECTO_RESTO').AsInteger,
+           Consulta.FieldByName('RESTO').AsCurrency]);
+    end;
+  finally
+    Consulta.Free;
   end;
 end;
 

@@ -23,6 +23,7 @@ type
   TDatosCorreoDocumento = record
     FormatoDocumento: string;
     Encontrado: Boolean;
+    EsReciboAgricola: Boolean;
     // Descripción de fza_tipos_documentos; vacía si el tipo no está dado
     // de alta para la tabla del documento.
     NombreDocumento: string;

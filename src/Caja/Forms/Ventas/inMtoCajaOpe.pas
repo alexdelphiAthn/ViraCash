@@ -445,8 +445,6 @@ type
     procedure btnF5Click(Sender: TObject);
     procedure btnCodigoEmpleadoPropertiesValidate(Sender: TObject;
       var DisplayValue: Variant; var ErrorText: TCaption; var Error: Boolean);
-    procedure btnCodigoClientePropertiesValidate(Sender: TObject;
-      var DisplayValue: Variant; var ErrorText: TCaption; var Error: Boolean);
     procedure FormShow(Sender: TObject);
     procedure FormKeyPress(Sender: TObject; var Key: Char);
     procedure cxGrid1Enter(Sender: TObject);
@@ -573,6 +571,9 @@ type
     procedure MarcarVentaAppGrabada;
     procedure AplicarEstiloCaja;
     procedure AplicarTarifaCaja(const ASolicitada: string);
+    function ConfirmarCodigoCliente(const ACodigo: string): Boolean;
+    function CodigoClienteAsignado: string;
+    function CodigoClientePendiente: Boolean;
     procedure MostrarModoCuentaCliente(AActivar: Boolean);
     procedure SalirModoCuentaCliente;
     function EsRegistroHistorico(ARecord: TcxCustomGridRecord): Boolean;
@@ -1244,6 +1245,7 @@ begin
   Result.VistaLineas := AFormulario.tvLineasOpe;
   Result.BotonEmpleado := AFormulario.btnCodigoEmpleado;
   Result.BotonCliente := AFormulario.btnCodigoCliente;
+  Result.ConfirmarCliente := AFormulario.ConfirmarCodigoCliente;
   Result.ParametrosCaja := AFormulario.ParametrosCaja;
   Result.RepositorioConsultas :=
     AFormulario.FDependencias.RepositorioConsultas;
@@ -2145,10 +2147,7 @@ var
 begin
   sCliente := Trim(ACliente);
   if (sCliente <> '') and (sCliente <> '0') then
-  begin
-    btnCodigoCliente.Text := sCliente;
-    btnCodigoCliente.ValidateEdit(False);
-  end;
+    ConfirmarCodigoCliente(sCliente);
   if Trim(btnCodigoEmpleado.Text) = '' then
     btnCodigoEmpleadoPropertiesButtonClick(btnCodigoEmpleado, 0);
 end;
@@ -2775,28 +2774,11 @@ begin
 end;
 
 procedure TfrmMtoOpeCaja.ProcesarLecturaScanner(const ACodigo: string);
-var
-  vEntrada: Variant;
-  sError: TCaption;
-  bError: Boolean;
 begin
   if not Assigned(FSubsanacion) and not FEntrada.ProcesandoLectura and
      Assigned(FEntrada.Aplicacion) then
     if EsCodigoCarnet(ACodigo) then
-    begin
-      vEntrada := ACodigo;
-      sError := '';
-      bError := False;
-      btnCodigoClientePropertiesValidate(btnCodigoCliente, vEntrada,
-        sError, bError);
-      if bError then
-        ShowMessage_fza(sError)
-      else
-      begin
-        btnCodigoCliente.Text := VarToStr(vEntrada);
-        btnCodigoCliente.EditModified := False;
-      end;
-    end
+      ConfirmarCodigoCliente(ACodigo)
     else
       FEntrada.Aplicacion.Procesar(ACodigo);
 end;
@@ -4674,142 +4656,128 @@ begin
     ActualizarLabelTotal);
 end;
 
-procedure TfrmMtoOpeCaja.btnCodigoClienteExit(Sender: TObject);
+function TfrmMtoOpeCaja.CodigoClienteAsignado: string;
 begin
-  if Assigned(DatosCaja) and DatosCaja.cdsCabecera.Active and
-     not DatosCaja.cdsCabecera.IsEmpty then
-    ValidarCodigoClienteCajaVcl(btnCodigoCliente,
-      DatosCaja.cdsCabecera.FieldByName('CODIGO_CLI_FAC').AsString);
+  Result := Trim(DatosCaja.cdsCabecera.FieldByName('CODIGO_CLI_FAC').AsString);
+  if Result = '0' then
+    Result := '';
 end;
 
-procedure TfrmMtoOpeCaja.btnCodigoClientePropertiesValidate(Sender: TObject;
-  var DisplayValue: Variant; var ErrorText: TCaption; var Error: Boolean);
+function TfrmMtoOpeCaja.CodigoClientePendiente: Boolean;
+begin
+  Result := not FValidandoCliente and not FEntrada.ProcesandoLectura and
+    Assigned(DatosCaja) and DatosCaja.cdsCabecera.Active and
+    not DatosCaja.cdsCabecera.IsEmpty and
+    not SameText(Trim(btnCodigoCliente.Text), CodigoClienteAsignado);
+end;
+
+procedure TfrmMtoOpeCaja.btnCodigoClienteExit(Sender: TObject);
+begin
+  if CodigoClientePendiente then
+    ConfirmarCodigoCliente(btnCodigoCliente.Text);
+end;
+
+function TfrmMtoOpeCaja.ConfirmarCodigoCliente(const ACodigo: string): Boolean;
 var
-  sNomCliente: string;
-  sCodigo, sClienteCarnet: string;
+  sCodigo, sClienteCarnet, sError: string;
   Totales: TFacturaTotales;
   Cliente: TClienteCaja;
 begin
-  // Durante un escaneo no validamos el cliente: el foco se mueve a la rejilla
-  // y el campo pudo quedar con la rafaga; lo da por bueno y no molesta.
-  if FEntrada.ProcesandoLectura then
-    Error := False
-  else if not FValidandoCliente then
-  begin
-    FValidandoCliente := True;
-    try
-      sCodigo := Trim(VarToStr(DisplayValue));
-      sClienteCarnet := '';
-      if EsCodigoCarnet(sCodigo) then
-      begin
-        sClienteCarnet := BuscarClienteCarnet(ConexionPrincipal, sCodigo);
-        if sClienteCarnet = '' then
-        begin
-          Error := True;
-          ErrorText := 'El carnet no está asociado a un cliente activo.';
-          Exit;
-        end;
-        sCodigo := sClienteCarnet;
-      end;
-      // 1. Limpieza de los depositos del cliente anterior. La regla y
-      //    las escrituras de cabecera viven en inLibCajaVentaCliente;
-      //    aqui quedan el grid, las etiquetas y el recalculo.
-      LimpiarLineasDeposito(DatosCaja.cdsLineas);
-      // La cuenta del cliente anterior (F2) se cierra: sin boton Ver
-      // historico ni marca de cobro hasta volver a pulsar F2.
-      SalirModoCuentaCliente;
-      // 2. Busqueda y asignacion del nuevo cliente.
-      if not SameText(sCodigo, FClienteCarnet) then
-        FClienteCarnet := '';
-      if Trim(sCodigo) = '' then
-      begin
-        lblNombreCliente.Caption := SCaptionVentaContado;
-        AplicarTarifaCaja(DatosCaja.GetTarifaDefault);
-        EscribirCabeceraVentaContado(DatosCaja.cdsCabecera,
-          DatosCaja.cdsCabecera.FieldByName(
-            'TARIFA_ARTICULO_CLIENTE_FAC').AsString);
-        lblTarifa.Caption := DatosCaja.cdsCabecera.FieldByName(
-          'TARIFA_ARTICULO_CLIENTE_FAC').AsString;
-        Error := False;
-      end
+  Result := False;
+  if FValidandoCliente or FEntrada.ProcesandoLectura then
+    Exit;
+  FValidandoCliente := True;
+  try
+    sCodigo := Trim(ACodigo);
+    sClienteCarnet := '';
+    sError := '';
+    if EsCodigoCarnet(sCodigo) then
+    begin
+      sClienteCarnet := BuscarClienteCarnet(ConexionPrincipal, sCodigo);
+      if sClienteCarnet = '' then
+        sError := 'El carnet no está asociado a un cliente activo.'
       else
-      begin
-        sNomCliente := '';
-        if FDependencias.RepositorioConsultas.ObtenerCliente(
-             sCodigo,
-             Cliente) then
-        begin
-          sNomCliente := Cliente.RazonSocial;
-          DisplayValue := Cliente.Codigo;
-          AplicarTarifaCaja(DatosCaja.TarifaInicialCliente(
-            Cliente.TarifaArticulo));
-          Cliente.TarifaArticulo := DatosCaja.cdsCabecera.FieldByName(
-            'TARIFA_ARTICULO_CLIENTE_FAC').AsString;
-          EscribirCabeceraClienteVenta(DatosCaja.cdsCabecera, Cliente);
-          lblTarifa.Caption :=
-            Cliente.TarifaArticulo;
-          // Cliente con depositos: solo se cargan solos con el
-          // parametro de autocarga activo.
-          // El cliente de Varios no tiene cuenta: sus apartados se
-          // completan por F4 con el ticket.
-          if (Cliente.EsClienteVarios <> 'S') and
-             DebeCargarDepositosCliente(
-               Cliente.EsPermiteDeuda,
-               ParametrosCaja.GetBool(
-                 'vgerAutoLoadDepositos',
-                 False)) then
-          begin
-            tvLineasOpe.BeginUpdate;
-            FEditorLineas.ActualizandoDepositos := True;
-            try
-              DatosCaja.CargarDepositosCliente(
-                sCodigo);
-            finally
-              tvLineasOpe.EndUpdate;
-              FEditorLineas.ActualizandoDepositos := False;
-            end;
-          end;
-        end;
-        if sNomCliente = '' then
-        begin
-          Error := True;
-          ErrorText := SErrorCodigoClienteCajaNoExiste;
-        end
-        else
-        begin
-          Error := False;
-          lblNombreCliente.Caption := sNomCliente;
-          if sClienteCarnet <> '' then
-            FClienteCarnet := sClienteCarnet;
-          ErrorText := '';
-        end;
-      end;
-      // 3. Proteccion contra dataset vacio y recalculo final.
-      if DatosCaja.cdsLineas.Active then
-      begin
-        tvLineasOpe.DataController.UpdateItems(False);
-        // 2º Ponemos el foco en la línea nueva
-        FEditorLineas.AsegurarLineaNueva;
-        // 3º Como paso final absoluto, pisamos la etiqueta leyendo la
-        // memoria contable
-        Totales := TFacturaTotales.Create(
-          ConexionPrincipal,
-          FLecturas.RepositorioFacturas,
-          DatosCaja.cdsCabecera,
-          DatosCaja.cdsLineas,
-          nil,
-          RegistroLog);
-        try
-          Totales.ProcesarFacturaCompleta;
-          if not Totales.CalculoOmitido then
-            ActualizarLabelTotal(nil, Totales.Totales.TotalLiquido);
-        finally
-          FreeAndNil(Totales);
-        end;
-      end;
-    finally
-      FValidandoCliente := False;
+        sCodigo := sClienteCarnet;
     end;
+    if (sError = '') and (sCodigo <> '') and
+       not FDependencias.RepositorioConsultas.ObtenerCliente(sCodigo, Cliente)
+    then
+      sError := SErrorCodigoClienteCajaNoExiste;
+    if sError <> '' then
+    begin
+      btnCodigoCliente.Text := CodigoClienteAsignado;
+      btnCodigoCliente.EditModified := False;
+      ShowMessage_fza(sError);
+      Exit;
+    end;
+
+    LimpiarLineasDeposito(DatosCaja.cdsLineas);
+    SalirModoCuentaCliente;
+    if not SameText(sCodigo, FClienteCarnet) then
+      FClienteCarnet := '';
+    if sCodigo = '' then
+    begin
+      lblNombreCliente.Caption := SCaptionVentaContado;
+      AplicarTarifaCaja(DatosCaja.GetTarifaDefault);
+      EscribirCabeceraVentaContado(DatosCaja.cdsCabecera,
+        DatosCaja.cdsCabecera.FieldByName(
+          'TARIFA_ARTICULO_CLIENTE_FAC').AsString);
+    end
+    else
+    begin
+      AplicarTarifaCaja(DatosCaja.TarifaInicialCliente(Cliente.TarifaArticulo));
+      Cliente.TarifaArticulo := DatosCaja.cdsCabecera.FieldByName(
+        'TARIFA_ARTICULO_CLIENTE_FAC').AsString;
+      EscribirCabeceraClienteVenta(DatosCaja.cdsCabecera, Cliente);
+      lblNombreCliente.Caption := Cliente.RazonSocial;
+      if sClienteCarnet <> '' then
+        FClienteCarnet := sClienteCarnet;
+      // El cliente de Varios no tiene cuenta. Sus apartados se completan
+      // por F4 con el ticket.
+      if (Cliente.EsClienteVarios <> 'S') and
+         DebeCargarDepositosCliente(Cliente.EsPermiteDeuda,
+           ParametrosCaja.GetBool('vgerAutoLoadDepositos', False)) then
+      begin
+        tvLineasOpe.BeginUpdate;
+        FEditorLineas.ActualizandoDepositos := True;
+        try
+          DatosCaja.CargarDepositosCliente(sCodigo);
+        finally
+          tvLineasOpe.EndUpdate;
+          FEditorLineas.ActualizandoDepositos := False;
+        end;
+      end;
+    end;
+    btnCodigoCliente.Text := CodigoClienteAsignado;
+    btnCodigoCliente.EditModified := False;
+    lblTarifa.Caption := DatosCaja.cdsCabecera
+      .FieldByName('TARIFA_ARTICULO_CLIENTE_FAC').AsString;
+    // 3. Proteccion contra dataset vacio y recalculo final.
+    if DatosCaja.cdsLineas.Active then
+    begin
+      tvLineasOpe.DataController.UpdateItems(False);
+      // 2º Ponemos el foco en la línea nueva
+      FEditorLineas.AsegurarLineaNueva;
+      // 3º Como paso final absoluto, pisamos la etiqueta leyendo la
+      // memoria contable
+      Totales := TFacturaTotales.Create(
+        ConexionPrincipal,
+        FLecturas.RepositorioFacturas,
+        DatosCaja.cdsCabecera,
+        DatosCaja.cdsLineas,
+        nil,
+        RegistroLog);
+      try
+        Totales.ProcesarFacturaCompleta;
+        if not Totales.CalculoOmitido then
+          ActualizarLabelTotal(nil, Totales.Totales.TotalLiquido);
+      finally
+        FreeAndNil(Totales);
+      end;
+    end;
+    Result := True;
+  finally
+    FValidandoCliente := False;
   end;
 end;
 
@@ -6081,6 +6049,16 @@ begin
   begin
     Handled := True;
     actEliminarLinea.Execute;
+  end
+  else if (Msg.CharCode in [VK_TAB, VK_RETURN]) and
+     (KeyDataToShiftState(Msg.KeyData) = []) and
+     ((ActiveControl = btnCodigoCliente) or
+      btnCodigoCliente.ContainsControl(ActiveControl)) and
+     Assigned(FEntrada.Lector) and not FEntrada.Lector.LeyendoTrama and
+     CodigoClientePendiente then
+  begin
+    Handled := True;
+    ConfirmarCodigoCliente(btnCodigoCliente.Text);
   end;
 end;
 

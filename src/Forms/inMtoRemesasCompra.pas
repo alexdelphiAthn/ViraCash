@@ -76,8 +76,18 @@ type
     lblObservaciones: TcxLabel;
     memOBSERVACIONES_REMC: TcxDBMemo;
     pnlFichaDetalle: TPanel;
-    pnlEfectosTitulo: TPanel;
-    lblEfectosRemesa: TcxLabel;
+    pcDetalleRemesa: TcxPageControl;
+    tsEfectosRemesa: TcxTabSheet;
+    tsRechazosRemesa: TcxTabSheet;
+    cxgrdRechazosRemesa: TcxGrid;
+    tvRechazosRemesa: TcxGridDBTableView;
+    lvlRechazosRemesa: TcxGridLevel;
+    colRechazosMensaje: TcxGridDBColumn;
+    colRechazosImporte: TcxGridDBColumn;
+    colRechazosEfecto: TcxGridDBColumn;
+    colRechazosDocumento: TcxGridDBColumn;
+    colRechazosSerie: TcxGridDBColumn;
+    colRechazosFecha: TcxGridDBColumn;
     cxgrdEfectosRemesa: TcxGrid;
     tvEfectosRemesa: TcxGridDBTableView;
     tvEfectosRemesaNUMERO_FACC_EFEC: TcxGridDBColumn;
@@ -104,6 +114,7 @@ type
     dbcGrdDBTabPrinTOTAL_PENDIENTE_REMC: TcxGridDBColumn;
     btnGenerarSepa: TcxButton;
     btnReabrirRemesa: TcxButton;
+    procedure tsRechazosRemesaShow(Sender: TObject);
     procedure btnAnadirEfectoClick(Sender: TObject);
     procedure btnQuitarEfectoClick(Sender: TObject);
     procedure btnPagarEfectoClick(Sender: TObject);
@@ -115,6 +126,7 @@ type
   private
     FRepositorioCargaEfectos: IRepositorioCargaEfectosRemesa;
     procedure ActualizarBancoPago;
+    procedure actCrearRemesaExecute(Sender: TObject);
     procedure actEliminarRemesaExecute(Sender: TObject);
     procedure dsTablaGDataChangeHook(Sender: TObject; Field: TField);
     procedure nvNavegadorButtonsButtonClick(Sender: TObject;
@@ -182,6 +194,8 @@ begin
   dmmRemesasCompra := tdmDataModule as TdmRemesasCompra;
   tvEfectosRemesa.DataController.DataSource :=
     dmmRemesasCompra.dsEfectosRemesa;
+  tvRechazosRemesa.DataController.DataSource :=
+    dmmRemesasCompra.dsRechazosRemesa;
   dmmRemesasCompra.unqryEfectosRemesa.MasterSource := dsTablaG;
   dmmRemesasCompra.unqryBancosEmpresa.MasterSource := dsTablaG;
   cbbBancoPagoRemesa.Properties.ListSource :=
@@ -191,9 +205,18 @@ begin
   dsTablaG.OnDataChange := dsTablaGDataChangeHook;
   // La tabla principal es la vista vi_remesas_compra (JOIN, solo lectura): el
   // DELETE estandar del dataset falla, asi que el borrado se hace a mano.
+  actInsertarRegistro.Caption := SCaptionCrearRemesa;
+  actInsertarRegistro.OnExecute := actCrearRemesaExecute;
   actEliminarRegistro.OnExecute := actEliminarRemesaExecute;
+  nvNavegador.Buttons.Insert.Hint := SCaptionCrearRemesa;
   nvNavegador.Buttons.OnButtonClick := nvNavegadorButtonsButtonClick;
   pkFieldName := 'NUMERO_REMC;SERIE_REMC';
+end;
+
+procedure TfrmMtoRemesasCompra.tsRechazosRemesaShow(Sender: TObject);
+begin
+  if Assigned(dmmRemesasCompra) then
+    dmmRemesasCompra.AbrirRechazos;
 end;
 
 procedure TfrmMtoRemesasCompra.ResetForm;
@@ -215,10 +238,41 @@ begin
               .AsString) <> '');
 end;
 
+procedure TfrmMtoRemesasCompra.actCrearRemesaExecute(Sender: TObject);
+var
+  Formulario: TfrmModalCargarEfectosRemesa;
+begin
+  if Assigned(dmmRemesasCompra) and PuedeAccionMto(apmInsertar) then
+  begin
+    Formulario := TfrmModalCargarEfectosRemesa.CrearParaCompra(
+      Self, FRepositorioCargaEfectos);
+    try
+      Formulario.PrepararNuevaRemesa(UbicacionSesion.Empresa);
+      if Formulario.ShowModal = mrOk then
+      begin
+        dmmRemesasCompra.RefrescarDatos;
+        if dmmRemesasCompra.unqryTablaG.Locate('SERIE_REMC;NUMERO_REMC',
+          VarArrayOf([Formulario.RemesaSerie, Formulario.RemesaNumero]), []) then
+        begin
+          ActualizarBancoPago;
+          pcPantalla.ActivePage := tsFicha;
+        end;
+      end;
+    finally
+      Formulario.Free;
+    end;
+  end;
+end;
+
 procedure TfrmMtoRemesasCompra.nvNavegadorButtonsButtonClick(Sender: TObject;
   AButtonIndex: Integer; var ADone: Boolean);
 begin
-  if AButtonIndex = NBDI_DELETE then
+  if AButtonIndex = NBDI_INSERT then
+  begin
+    ADone := True;
+    actCrearRemesaExecute(Sender);
+  end
+  else if AButtonIndex = NBDI_DELETE then
   begin
     ADone := True;
     EliminarRemesaActual;
@@ -257,6 +311,10 @@ procedure TfrmMtoRemesasCompra.ActualizarBancoPago;
 var
   sIban: string;
 begin
+  if Assigned(dmmRemesasCompra) and dmmRemesasCompra.AdmiteRechazoEfecto then
+    btnQuitarEfecto.Caption := SCaptionRechazarEfectoRemesaCompra
+  else
+    btnQuitarEfecto.Caption := SCaptionQuitarEfectoRemesaCompra;
   cbbBancoPagoRemesa.EditValue := Null;
   if Assigned(dmmRemesasCompra) and dmmRemesasCompra.unqryBancosEmpresa.Active
      and RemesaSeleccionada then
@@ -272,9 +330,11 @@ begin
             (not dmmRemesasCompra.unqryBancosEmpresa.IsEmpty) then
     begin
       dmmRemesasCompra.unqryBancosEmpresa.First;
-      cbbBancoPagoRemesa.EditValue :=
-        dmmRemesasCompra.unqryBancosEmpresa.FieldByName('CODIGO_EMPBAN')
-          .AsString;
+      if SameText(dmmRemesasCompra.unqryBancosEmpresa.FieldByName(
+        'ESDEFECTO_PAGO_EMPBAN').AsString, 'S') then
+        cbbBancoPagoRemesa.EditValue :=
+          dmmRemesasCompra.unqryBancosEmpresa.FieldByName(
+            'CODIGO_EMPBAN').AsString;
     end;
   end;
 end;
@@ -328,6 +388,19 @@ begin
     ShowMessage_fza(SErrorEfectosRemesaCompraNoCargados)
   else if dmmRemesasCompra.unqryEfectosRemesa.IsEmpty then
     ShowMessage_fza(SErrorEfectoRemesaCompraNoSeleccionado)
+  else if dmmRemesasCompra.AdmiteRechazoEfecto then
+  begin
+    if PuedeAccionMto(apmModificar) and (MessageDlg_fza(
+      SPreguntaRechazarEfectoRemesaCompra, mtConfirmation,
+      [mbYes, mbNo], 0) = mrYes) then
+    begin
+      if dmmRemesasCompra.RechazarEfectoActual then
+        ShowMessage_fza(SInfoEfectoRemesaCompraRechazado)
+      else
+        ShowMessage_fza(SErrorRechazarEfectoRemesaCompra);
+      ActualizarBancoPago;
+    end;
+  end
   else if dmmRemesasCompra.RemesaTieneCargo then
     ShowMessage_fza(SErrorQuitarEfectosRemesaCompraConCargo)
   else if dmmRemesasCompra.RemesaGenerada then
@@ -463,7 +536,10 @@ begin
     ShowMessage_fza(SErrorRemesaCompraGenerada)
   else
   begin
-    sFecha := FormatDateTime('dd/mm/yyyy', Date);
+    dFecha := Date;
+    while DayOfWeek(dFecha) in [1, 7] do
+      dFecha := dFecha + 1;
+    sFecha := FormatDateTime('dd/mm/yyyy', dFecha);
     if not dmmRemesasCompra.unqryTablaG.FieldByName('FECHA_CARGO_REMC')
        .IsNull then
       sFecha := FormatDateTime('dd/mm/yyyy',
@@ -569,7 +645,8 @@ begin
   if ConfirmarRegeneracionSepa(rFichero) and
      ElegirFormatoSepa(rFichero, eFormato) then
   begin
-    rRemesa := dmmRemesasCompra.PrepararRemesaSepa(eFormato);
+    rRemesa := dmmRemesasCompra.PrepararRemesaSepa(eFormato,
+      VarToStr(cbbBancoPagoRemesa.EditValue));
     if ConfirmarAvisosSepa(rRemesa) and ElegirArchivoSepa(sArchivo) then
     begin
       Screen.Cursor := crHourGlass;
@@ -591,8 +668,6 @@ begin
   inherited;
   if not RemesaSeleccionada then
     ShowMessage_fza(SErrorRemesaCompraNoSeleccionada)
-  else if not BancoRemesaAsignado then
-    ShowMessage_fza(SErrorRemesaCompraSepaSinBancoPago)
   else if dmmRemesasCompra.PendienteRemesa <= 0.0001 then
     ShowMessage_fza(SErrorRemesaCompraSinImportePendiente)
   else

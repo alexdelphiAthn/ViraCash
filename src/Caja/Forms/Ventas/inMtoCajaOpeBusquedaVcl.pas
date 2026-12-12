@@ -42,6 +42,7 @@ type
     VistaLineas: TcxGridDBTableView;
     BotonEmpleado: TcxButtonEdit;
     BotonCliente: TcxButtonEdit;
+    ConfirmarCliente: TConsultaCodigoBusquedaCajaVcl;
     ParametrosCaja: IParametrosCaja;
     RepositorioConsultas: IRepositorioConsultasCaja;
     AbrirAtributo: TAccionControlBusquedaCajaVcl;
@@ -55,8 +56,6 @@ type
     procedure Validar;
   end;
 
-procedure ValidarCodigoClienteCajaVcl(
-  AEditor: TcxButtonEdit; const ACodigoAsignado: string);
 procedure BuscarClienteCajaVcl(
   const AContexto: TContextoBusquedaCajaVcl);
 procedure BuscarEmpleadoCajaVcl(
@@ -134,6 +133,8 @@ begin
     raise EArgumentNilException.Create('BotonEmpleado');
   if not Assigned(BotonCliente) then
     raise EArgumentNilException.Create('BotonCliente');
+  if not Assigned(ConfirmarCliente) then
+    raise EArgumentNilException.Create('ConfirmarCliente');
   if not Assigned(RepositorioConsultas) then
     raise EArgumentNilException.Create('RepositorioConsultas');
 end;
@@ -145,18 +146,6 @@ begin
   Result := AControlActivo = AControl;
   if not Result and Assigned(AControlActivo) then
     Result := AControlActivo.Parent = AControl;
-end;
-
-procedure ValidarCodigoClienteCajaVcl(
-  AEditor: TcxButtonEdit; const ACodigoAsignado: string);
-begin
-  // El control puede haber perdido EditModified al confirmar el texto.
-  // La cabecera indica si el cliente ya paso por la validacion completa.
-  if Trim(AEditor.Text) <> Trim(ACodigoAsignado) then
-  begin
-    AEditor.ValidateEdit(True);
-    AEditor.EditModified := False;
-  end;
 end;
 
 procedure BuscarClienteCajaVcl(
@@ -174,13 +163,9 @@ begin
     oFormulario.dsTablaG.DataSet := oConsulta.DataSet;
     oFormulario.ProcesarPerfiles;
     oFormulario.ShowModal;
-    if oFormulario.sFicha = 'S' then
-    begin
-      AContexto.BotonCliente.Text :=
-        oConsulta.DataSet.FieldByName('Código').AsString;
-      if AContexto.BotonCliente.ValidateEdit(True) then
-        AContexto.Rejilla.SetFocus;
-    end;
+    if (oFormulario.sFicha = 'S') and AContexto.ConfirmarCliente(
+      oConsulta.DataSet.FieldByName('Código').AsString) then
+      AContexto.Rejilla.SetFocus;
   finally
     FreeAndNil(oFormulario);
   end;

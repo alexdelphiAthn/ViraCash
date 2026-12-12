@@ -173,16 +173,12 @@ var
   NewTab: TcxTabSheet;
   oRegistro: TRegistroVentanaGestionada;
   oPrincipal: TCustomForm;
-  bRedibujar: Boolean;
 begin
   if AClave <> '' then
     FClaves.AddOrSetValue(AClave, AForm);
   FContratos.AddOrSetValue(AForm, AMantenimiento);
   if Assigned(AObtenerTitulo) then
     FTitulos.AddOrSetValue(AForm, AObtenerTitulo);
-  bRedibujar := FPageControl.Visible;
-  if bRedibujar then
-    SendMessage(FPageControl.Handle, WM_SETREDRAW, WPARAM(False), 0);
   try
     NewTab := TcxTabSheet.Create(FPageControl);
     NewTab.Caption := ATitle + ' ';
@@ -229,12 +225,6 @@ begin
     if ASelect and not oRegistro.Separada then
       FPageControl.ActivePage := NewTab;
   finally
-    if bRedibujar then
-    begin
-      SendMessage(FPageControl.Handle, WM_SETREDRAW, WPARAM(True), 0);
-      RedrawWindow(FPageControl.Handle, nil, 0,
-        RDW_ERASE or RDW_FRAME or RDW_INVALIDATE or RDW_ALLCHILDREN);
-    end;
     AForm.Visible := True;
     AForm.Show;
   end;
@@ -411,78 +401,72 @@ var
 begin
   if (AForm <> nil) and (PPointer(AForm)^ <> nil) then
   begin
-    try
-      if csDestroying in AForm.ComponentState then
-        FForms.Remove(AForm)
-      else
+    if csDestroying in AForm.ComponentState then
+      FForms.Remove(AForm)
+    else
+    begin
+      bInterceptar := False;
+      if (not AForzar) and
+         FContratos.TryGetValue(AForm, oMantenimiento) then
+        bInterceptar := oMantenimiento.InterceptarCierre;
+      if not AForzar and not bInterceptar then
+        bInterceptar := not AForm.CloseQuery;
+      if not bInterceptar then
       begin
-        bInterceptar := False;
-        if (not AForzar) and
-           FContratos.TryGetValue(AForm, oMantenimiento) then
-          bInterceptar := oMantenimiento.InterceptarCierre;
-        if not AForzar and not bInterceptar then
-          bInterceptar := not AForm.CloseQuery;
-        if not bInterceptar then
+        oAnterior := nil;
+        bVolverAnterior := not ALiberarAhora and
+          (Screen.ActiveForm = AForm) and
+          FVentanas.TryGetValue(AForm, oRegistro) and
+          oRegistro.Separada;
+        if bVolverAnterior then
         begin
-          oAnterior := nil;
-          bVolverAnterior := not ALiberarAhora and
-            (Screen.ActiveForm = AForm) and
-            FVentanas.TryGetValue(AForm, oRegistro) and
-            oRegistro.Separada;
-          if bVolverAnterior then
-          begin
-            // El mismo orden circular que Ctrl+Tab, sin depender de Windows.
-            aVentanas := VentanasAbiertas;
-            iIndice := Length(aVentanas) - 1;
-            while (iIndice >= 0) and (aVentanas[iIndice] <> AForm) do
-              Dec(iIndice);
-            if (iIndice >= 0) and (Length(aVentanas) > 1) then
-              oAnterior := aVentanas[
-                (iIndice + Length(aVentanas) - 1) mod Length(aVentanas)];
-          end;
-          SendMessage(FPageControl.Handle, WM_SETREDRAW, WPARAM(False), 0);
-          SendMessage(AForm.Handle, WM_SETREDRAW, WPARAM(False), 0);
-          AForm.Hide;
-          ParentTab := AForm.Parent;
-          if FVentanas.TryGetValue(AForm, oRegistro) then
-            ParentTab := oRegistro.Pestana;
-          FForms.Remove(AForm);
-          QuitarClave(AForm);
-          FContratos.Remove(AForm);
-          FTitulos.Remove(AForm);
-          FVentanas.Remove(AForm);
-          AForm.Parent := nil;
-          if ALiberarAhora then
-            FreeAndNil(AForm)
+          // El mismo orden circular que Ctrl+Tab, sin depender de Windows.
+          aVentanas := VentanasAbiertas;
+          iIndice := Length(aVentanas) - 1;
+          while (iIndice >= 0) and (aVentanas[iIndice] <> AForm) do
+            Dec(iIndice);
+          if (iIndice >= 0) and (Length(aVentanas) > 1) then
+            oAnterior := aVentanas[
+              (iIndice + Length(aVentanas) - 1) mod Length(aVentanas)];
+        end;
+        // Hide repinta lo que deja al descubierto y respeta la visibilidad
+        // del control de pestanas, incluso con el marco compacto.
+        AForm.Hide;
+        ParentTab := AForm.Parent;
+        if FVentanas.TryGetValue(AForm, oRegistro) then
+          ParentTab := oRegistro.Pestana;
+        FForms.Remove(AForm);
+        QuitarClave(AForm);
+        FContratos.Remove(AForm);
+        FTitulos.Remove(AForm);
+        FVentanas.Remove(AForm);
+        AForm.Parent := nil;
+        if ALiberarAhora then
+          FreeAndNil(AForm)
+        else
+          AForm.Release;
+        if (ParentTab <> nil) and (ParentTab is TcxTabSheet) and
+           not (csDestroying in ParentTab.ComponentState) then
+          FreeAndNil(ParentTab);
+        if bVolverAnterior then
+        begin
+          if Assigned(oAnterior) then
+            ActivarFormulario(oAnterior)
           else
-            AForm.Release;
-          if (ParentTab <> nil) and (ParentTab is TcxTabSheet) and
-             not (csDestroying in ParentTab.ComponentState) then
-            FreeAndNil(ParentTab);
-          if bVolverAnterior then
           begin
-            if Assigned(oAnterior) then
-              ActivarFormulario(oAnterior)
-            else
+            oPrincipal := GetParentForm(FPageControl);
+            if Assigned(oPrincipal) then
             begin
-              oPrincipal := GetParentForm(FPageControl);
-              if Assigned(oPrincipal) then
-              begin
-                if oPrincipal.WindowState = wsMinimized then
-                  oPrincipal.WindowState := wsNormal;
-                oPrincipal.Show;
-                oPrincipal.BringToFront;
-                if oPrincipal.CanFocus then
-                  oPrincipal.SetFocus;
-              end;
+              if oPrincipal.WindowState = wsMinimized then
+                oPrincipal.WindowState := wsNormal;
+              oPrincipal.Show;
+              oPrincipal.BringToFront;
+              if oPrincipal.CanFocus then
+                oPrincipal.SetFocus;
             end;
           end;
         end;
       end;
-    finally
-      SendMessage(FPageControl.Handle, WM_SETREDRAW, WPARAM(True), 0);
-      RedrawWindow(FPageControl.Handle, nil, 0,
-        RDW_ERASE or RDW_FRAME or RDW_INVALIDATE or RDW_ALLCHILDREN);
     end;
   end;
 end;

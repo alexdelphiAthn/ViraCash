@@ -96,4 +96,38 @@
     Left = 312
     Top = 88
   end
+  object unqryRechazosRemesa: TUniQuery
+    Connection = dmConn.conUni
+    SQL.Strings = (
+      'SELECT SERIE_REMC, NUMERO_REMC, INSTANTE_ALTA,'
+      '       SERIE_FACC_EFEC, NUMERO_FACC_EFEC, NUMERO_EFEC,'
+      '       IMPORTE_RECHAZADO, ID_MENSAJE_SEPA_REMC'
+      '  FROM fza_remesas_compra_rechazos'
+      ' WHERE SERIE_REMC = :SERIE_REMC AND NUMERO_REMC = :NUMERO_REMC'
+      ' ORDER BY INSTANTE_ALTA DESC, SERIE_FACC_EFEC, NUMERO_FACC_EFEC,'
+      '          NUMERO_EFEC, ID_MENSAJE_SEPA_REMC')
+    ReadOnly = True
+    MasterFields = 'SERIE_REMC;NUMERO_REMC'
+    DetailFields = 'SERIE_REMC;NUMERO_REMC'
+    Left = 184
+    Top = 144
+    ParamData = <
+      item
+        DataType = ftWideString
+        Name = 'SERIE_REMC'
+        ParamType = ptInput
+        Value = nil
+      end
+      item
+        DataType = ftWideString
+        Name = 'NUMERO_REMC'
+        ParamType = ptInput
+        Value = nil
+      end>
+  end
+  object dsRechazosRemesa: TDataSource
+    DataSet = unqryRechazosRemesa
+    Left = 248
+    Top = 144
+  end
 end

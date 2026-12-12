@@ -323,14 +323,33 @@ function TRepositorioCargaEfectosRemesaUniDAC.CargarEfectos(
 var
   Config: TConfigPersistenciaRemesa;
   Efecto: TEfectoParaRemesar;
+  Omitido: TEfectoOmitidoRemesa;
   Procedimiento: TUniStoredProc;
+  Consulta: TUniQuery;
 begin
-  Result.Procesados := 0;
-  Result.Omitidos := 0;
+  Result := Default(TResultadoCargaEfectosRemesa);
   Config := ConfigPersistencia(ATipo);
   Procedimiento := TUniStoredProc.Create(nil);
   try
     Procedimiento.Connection := FConexion;
+    Consulta := TUniQuery.Create(Procedimiento);
+    Consulta.Connection := FConexion;
+    // Mantener el orden de bloqueo de cobros: remesa antes que efecto.
+    Consulta.SQL.Text :=
+      'SELECT NUMERO_' + Config.SufijoRemesa + ' FROM ' +
+      Config.TablaRemesas + ' WHERE SERIE_' + Config.SufijoRemesa +
+      ' = :SERIE AND NUMERO_' + Config.SufijoRemesa + ' = :NUMERO FOR UPDATE';
+    Consulta.ParamByName('SERIE').AsString := ASerieRemesa;
+    Consulta.ParamByName('NUMERO').AsString := ANumeroRemesa;
+    Consulta.Open;
+    Consulta.Close;
+    Consulta.SQL.Text :=
+      'SELECT SERIE_' + Config.SufijoRemesa + '_' + Config.SufijoEfecto +
+      ' AS SERIE, NUMERO_' + Config.SufijoRemesa + '_' + Config.SufijoEfecto +
+      ' AS NUMERO FROM ' + Config.TablaEfectos +
+      ' WHERE ' + Config.CampoSerieFactura + ' = :SERIE_FAC AND ' +
+      Config.CampoNumeroFactura + ' = :NUMERO_FAC AND NUMERO_' +
+      Config.SufijoEfecto + ' = :EFECTO FOR UPDATE';
     Procedimiento.StoredProcName := Config.ProcedimientoAnyadir;
     Procedimiento.Params.Clear;
     Procedimiento.Params.CreateParam(ftString, 'p_SERIE_REM', ptInput);
@@ -352,11 +371,26 @@ begin
       Procedimiento.ParamByName(
         Config.ParametroNumeroEfecto).AsInteger := Efecto.NumeroEfecto;
       Procedimiento.ParamByName('p_USUARIO').AsString := AUsuario;
-      Procedimiento.ExecProc;
-      if Procedimiento.ParamByName('p_RESULTADO').AsInteger = 1 then
+      // Lectura actual bajo bloqueo: la remesa de otro puesto puede haber
+      // cambiado desde que se cargó la lista, o tras iniciar la transacción.
+      Consulta.ParamByName('SERIE_FAC').AsString := Efecto.SerieFactura;
+      Consulta.ParamByName('NUMERO_FAC').AsString := Efecto.NumeroFactura;
+      Consulta.ParamByName('EFECTO').AsInteger := Efecto.NumeroEfecto;
+      Consulta.Open;
+      Omitido.Efecto := Efecto;
+      Omitido.Serie := Consulta.FieldByName('SERIE').AsString;
+      Omitido.Numero := Consulta.FieldByName('NUMERO').AsString;
+      Consulta.Close;
+      if Omitido.Numero = '' then
+        Procedimiento.ExecProc;
+      if (Omitido.Numero = '') and
+         (Procedimiento.ParamByName('p_RESULTADO').AsInteger = 1) then
         Inc(Result.Procesados)
       else
+      begin
         Inc(Result.Omitidos);
+        Result.DetalleOmitidos := Result.DetalleOmitidos + [Omitido];
+      end;
     end;
   finally
     FreeAndNil(Procedimiento);
@@ -395,25 +429,58 @@ function TRepositorioCargaEfectosRemesaUniDAC.CrearRemesaConEfectos(
   const AEfectos: TEfectosParaRemesar;
   const AUsuario: string;
   out ACreacion: TResultadoCreacionRemesa): TResultadoCargaEfectosRemesa;
+const
+  PUNTO_CARGA_REMESA = 'CARGA_REMESA_NUEVA';
 var
-  bTransaccionPropia: Boolean;
+  TransaccionPropia: Boolean;
+
+  procedure DeshacerCreacion;
+  begin
+    if TransaccionPropia then
+      FConexion.Rollback
+    else
+    begin
+      FConexion.ExecSQL('ROLLBACK TO SAVEPOINT ' + PUNTO_CARGA_REMESA);
+      FConexion.ExecSQL('RELEASE SAVEPOINT ' + PUNTO_CARGA_REMESA);
+    end;
+  end;
+
 begin
-  Result.Procesados := 0;
-  Result.Omitidos := 0;
-  bTransaccionPropia := not FConexion.InTransaction;
-  if bTransaccionPropia then
-    FConexion.StartTransaction;
+  Result := Default(TResultadoCargaEfectosRemesa);
+  TransaccionPropia := not FConexion.InTransaction;
+  if TransaccionPropia then
+    FConexion.StartTransaction
+  else
+    FConexion.ExecSQL('SAVEPOINT ' + PUNTO_CARGA_REMESA);
   try
     ACreacion := CrearRemesa(ATipo, AEmpresa, AUsuario);
     if ACreacion.Creada then
       Result := CargarEfectos(
         ATipo, ACreacion.Serie, ACreacion.Numero, AEfectos, AUsuario);
-    if bTransaccionPropia then
-      FConexion.Commit;
+    if Result.Procesados = 0 then
+    begin
+      DeshacerCreacion;
+      ACreacion := Default(TResultadoCreacionRemesa);
+    end
+    else if TransaccionPropia then
+      FConexion.Commit
+    else
+      FConexion.ExecSQL('RELEASE SAVEPOINT ' + PUNTO_CARGA_REMESA);
   except
-    if bTransaccionPropia and FConexion.InTransaction then
-      FConexion.Rollback;
-    raise;
+    on E: EDAError do
+    begin
+      // InnoDB revierte toda la transacción al elegirla como víctima.
+      if FConexion.InTransaction and
+         (TransaccionPropia or (E.ErrorCode <> 1213)) then
+        DeshacerCreacion;
+      raise;
+    end;
+    else
+    begin
+      if FConexion.InTransaction then
+        DeshacerCreacion;
+      raise;
+    end;
   end;
 end;
 

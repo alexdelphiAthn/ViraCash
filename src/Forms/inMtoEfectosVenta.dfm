@@ -72,6 +72,21 @@
               DataBinding.FieldName = 'FECHA_COBRO_EFV'
               Width = 100
             end
+            object dbcGrdDBTabPrinTIPO_COBRO_EFV: TcxGridDBColumn
+              Caption = 'Medio de cobro'
+              DataBinding.FieldName = 'TIPO_COBRO_EFV'
+              Width = 120
+            end
+            object dbcGrdDBTabPrinREFERENCIA_COBRO_EFV: TcxGridDBColumn
+              Caption = 'Ref. cobro'
+              DataBinding.FieldName = 'REFERENCIA_COBRO_EFV'
+              Width = 130
+            end
+            object dbcGrdDBTabPrinUSUARIO_COBRO_EFV: TcxGridDBColumn
+              Caption = 'Usuario de cobro'
+              DataBinding.FieldName = 'USUARIO_COBRO_EFV'
+              Width = 135
+            end
             object dbcGrdDBTabPrinNUMERO_REMV_EFV: TcxGridDBColumn
               Caption = 'Remesa'
               DataBinding.FieldName = 'NUMERO_REMV_EFV'

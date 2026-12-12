@@ -254,6 +254,28 @@
                 TabOrder = 3
                 Width = 106
               end
+              object chkVencimientoDesdeEntrega: TcxDBCheckBox
+                Left = 320
+                Top = 87
+                Caption = 'Compras: calcular plazos desde la entrega'
+                DataBinding.DataField = 'ESVTO_DESDE_ENTREGA_FP'
+                DataBinding.DataSource = dsTablaG
+                Properties.ValueChecked = 'S'
+                Properties.ValueUnchecked = 'N'
+                TabOrder = 11
+                Transparent = True
+              end
+              object chkEvitarFinSemana: TcxDBCheckBox
+                Left = 320
+                Top = 123
+                Caption = 'Compras: evitar fines de semana'
+                DataBinding.DataField = 'ESEVITAR_FIN_SEMANA_FP'
+                DataBinding.DataSource = dsTablaG
+                Properties.ValueChecked = 'S'
+                Properties.ValueUnchecked = 'N'
+                TabOrder = 12
+                Transparent = True
+              end
               object lblPctAdelanto: TcxLabel
                 Left = 79
                 Top = 135

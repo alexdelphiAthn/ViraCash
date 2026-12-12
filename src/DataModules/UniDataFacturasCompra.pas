@@ -27,6 +27,16 @@ uses
   UniDataGen, UniDataArticulos, inLibUser, inLibLotesLineaDocumento;
 
 type
+  TAdjuntoFacturaCompra = record
+    Id: string;
+    Nombre: string;
+  end;
+
+const
+  FILTRO_ADJUNTOS_COMPRA = 'PDF e imágenes|*.pdf;*.png;*.jpg;*.jpeg;' +
+    '*.tif;*.tiff;*.bmp';
+
+type
   // FZ-ISSUE-168: otra factura del mismo proveedor con el mismo documento.
   TFacturaCompraRepetida = record
     Serie: string;
@@ -120,6 +130,7 @@ type
     procedure ComprobarDocumentoExternoRepetido(DataSet: TDataSet);
     procedure LineasDataChangeTotal(Sender: TObject; Field: TField);
     procedure GrabarTotalesCabeceraTrasLinea;
+    procedure ValidarIdentidadFacturaCompra(ADataSet: TDataSet);
     procedure ExigirFacturaCompraAbiertaParaCambios(DataSet: TDataSet);
   public
     // FZ-ISSUE-168: la pantalla pregunta si la factura del proveedor ya
@@ -155,13 +166,17 @@ type
     // estar en edición. Las validaciones del cierre están en BeforePost
     // (FZ-ISSUE-733).
     function FacturaActualSinEfectos: Boolean;
+    function FacturaActualTieneNifImpresion: Boolean;
+    function FacturaActualTieneEfectosBloqueados: Boolean;
     procedure CambiarEstadoFactura(ACerrar: Boolean);
+    function FacturaGuardadaParaAdjuntos: Boolean;
+    function ListarAdjuntos: TArray<TAdjuntoFacturaCompra>;
+    procedure ArchivarAdjunto(const ARuta: string);
+    procedure LeerAdjunto(const AId: string; ADestino: TStream);
     // FZ-ISSUE-752: movimientos FP de la factura enfocada, abiertos.
     function FuenteMovimientosFactura: TDataSource;
     procedure RefrescarMovimientosFactura;
-    // Numero total de prendas (suma CANTIDAD_FACCLIN de todas las lineas).
-    // Se muestra en la pestana Totales; no se persiste en BBDD.
-    function TotalPrendasFactura: Double;
+    function CantidadTotalFactura: Double;
     // Contrato ColumnSKUcxGrid: desglosa el SKU ART/COLOR/TALLA en las
     // columnas reales ATTR1..5_VALOR_FACCLIN + NUM_ATRIBUTOS_FACCLIN
     // (idempotente por comparacion, mismo criterio que albaranes compra).
@@ -215,6 +230,8 @@ type
     procedure CompletarDatosBancariosEfectos(
       const ASerie, ANumero, ACodEmpban, AIbanEmp: string);
     function ConexionEscritura: TUniConnection;
+    procedure AsignarClaveAdjunto(AConsulta: TUniQuery);
+    procedure BloquearFacturaParaAdjuntos(const ASerie, ANumero: string);
   end;
 
 implementation
@@ -239,11 +256,19 @@ uses
   inLibComprasDirectas, UniDataComprasDirectasFiscal, inLibErroresBBDD,
   inLibRedondeo, inLibVerifactu, inLibTrazabilidad,
   UniDataFacturasCompraMovimientos, UniDataPedidosCompraPendientes,
-  UniDataInformeDocumento, inLibConexionesIntf;
+  UniDataInformeDocumento, inLibConexionesIntf, inLibFiltroUsuario,
+  System.StrUtils;
 
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
 {$R *.dfm}
+
+resourcestring
+  SAdjuntoCompraFormato = 'Selecciona un PDF o una imagen PNG, JPG, TIFF o BMP.';
+  SAdjuntoCompraTamano = 'El archivo debe tener contenido y un máximo de 10 MB.';
+  SAdjuntoCompraGuarda = 'Guarda el documento antes de adjuntar archivos.';
+  SAdjuntoCompraNoExiste = 'El archivo ya no está disponible en este documento.';
+  SAdjuntoCompraBorrado = 'El documento tiene archivos adjuntos y no se puede borrar.';
 
 function TdmFacturasCompra.ConexionEscritura: TUniConnection;
 begin
@@ -277,6 +302,9 @@ begin
     'DELETE FROM fza_facturas_compra ' + sLineBreak +
     'WHERE NUMERO_FACC = :Old_NUMERO_FACC ' + sLineBreak +
     '  AND SERIE_FACC = :Old_SERIE_FACC';
+  // La consulta de cabecera incluye alias que no existen en la tabla base.
+  unqryTablaG.SQLRefresh.Text := InyectarFiltroSql(unqryTablaG.SQL.Text,
+    ' AND F.SERIE_FACC = :SERIE_FACC AND F.NUMERO_FACC = :NUMERO_FACC');
   unqryFacturasCompraLineas.Connection := ConexionPrincipal;
   unqryEmpDataFacc.Connection           := ConexionPrincipal;
   unqryPrvDataFacc.Connection           := ConexionPrincipal;
@@ -821,7 +849,7 @@ end;
 
 procedure TdmFacturasCompra.unqryTablaGBeforePost(DataSet: TDataSet);
 var
-  fEstado: TField;
+  fCompensacion, fEstado: TField;
   oContador: TField;
   sEstadoNuevo, sEstadoAnterior: string;
   qChk: TUniQuery;
@@ -847,9 +875,24 @@ begin
   ExigirCompraSinRegistroFiscal(ConexionEscritura,
     DataSet.FieldByName('SERIE_FACC').AsString,
     DataSet.FieldByName('NUMERO_FACC').AsString);
+  ValidarIdentidadFacturaCompra(DataSet);
   ExigirFacturaCompraAbiertaParaCambios(DataSet);
-  if FEsCompraDirecta then
+  if EsReciboAgricola(DataSet) then
+  begin
+    fCompensacion := DataSet.FieldByName('PORCENTAJE_COMPENSACION_FACC');
+    if (DataSet.State = dsInsert) or
+       (VarToStr(DataSet.FieldByName('MODALIDAD_FACC').OldValue) <> 'REAGP') or
+       (VarToStr(fCompensacion.OldValue) = '') then
+      CargarCompensacionDelCanalAgricola(ConexionEscritura, DataSet, 'FACC')
+    else
+    begin
+      if DataSet.FieldByName('CODIGO_IVA_FACC').AsString <>
+         VarToStr(DataSet.FieldByName('CODIGO_IVA_FACC').OldValue) then
+        raise EValidacionBBDD.Create(SCanalAgricolaReciboGuardado);
+      fCompensacion.Value := fCompensacion.OldValue;
+    end;
     ValidarCompensacionCompraDirecta(DataSet);
+  end;
   // Antes de numerar: si se cancela no se consume el contador.
   ComprobarDocumentoExternoRepetido(DataSet);
   if (DataSet.FindField('ESPIVOTE_HORIZONTAL_FACC') <> nil) and
@@ -1131,6 +1174,62 @@ end;
 // FZ-ISSUE-752: el cambio de estado y los movimientos de stock van en la
 // misma transacción; si los movimientos fallan, la factura sigue como
 // estaba.
+function TdmFacturasCompra.FacturaActualTieneNifImpresion: Boolean;
+var
+  Consulta: TUniQuery;
+begin
+  if ModalidadCompra(unqryTablaG.FieldByName('MODALIDAD_FACC').AsString) <>
+     mcdOrdinaria then
+    Result := Trim(unqryTablaG.FieldByName('NIF_PRV_FACC').AsString) <> ''
+  else
+  begin
+    Consulta := TUniQuery.Create(nil);
+    try
+      Consulta.Connection := ConexionEscritura;
+      Consulta.SQL.Text := 'SELECT CIF_PRV FROM vi_facturas_compra_cab_print ' +
+        'WHERE SERIE_FACC = :SERIE AND NUMERO_FACC = :NUMERO';
+      Consulta.ParamByName('SERIE').AsString :=
+        unqryTablaG.FieldByName('SERIE_FACC').AsString;
+      Consulta.ParamByName('NUMERO').AsString :=
+        unqryTablaG.FieldByName('NUMERO_FACC').AsString;
+      Consulta.Open;
+      Result := Trim(Consulta.FieldByName('CIF_PRV').AsString) <> '';
+    finally
+      Consulta.Free;
+    end;
+  end;
+end;
+
+function TdmFacturasCompra.FacturaActualTieneEfectosBloqueados: Boolean;
+var
+  Consulta: TUniQuery;
+begin
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := ConexionEscritura;
+    // Aplicar la misma condición que PRC_EFEC_GENERAR_DESDE_FACTURA.
+    Consulta.SQL.Text :=
+      'SELECT 1 FROM fza_efectos_compra E ' +
+      'WHERE E.SERIE_FACC_EFEC = :SERIE AND E.NUMERO_FACC_EFEC = :NUMERO ' +
+      'AND (E.ESTADO_EFEC IN (''PAGADO'', ''REMESADO'', ''CONCILIADO'') ' +
+      'OR E.IMPORTE_PAGADO_EFEC > 0 OR E.ESCONCILIADO_EFEC = ''S'' ' +
+      'OR E.SERIE_REMC_EFEC IS NOT NULL ' +
+      'OR E.SERIE_FACC_CONCILIACION_EFEC IS NOT NULL ' +
+      'OR EXISTS (SELECT 1 FROM fza_efectos_compra C ' +
+      'WHERE C.SERIE_FACC_CONCILIACION_EFEC = E.SERIE_FACC_EFEC ' +
+      'AND C.NUMERO_FACC_CONCILIACION_EFEC = E.NUMERO_FACC_EFEC ' +
+      'AND C.TIPO_PAGO_EFEC = ''COMPENSACION'')) LIMIT 1';
+    Consulta.ParamByName('SERIE').AsString :=
+      unqryTablaG.FieldByName('SERIE_FACC').AsString;
+    Consulta.ParamByName('NUMERO').AsString :=
+      unqryTablaG.FieldByName('NUMERO_FACC').AsString;
+    Consulta.Open;
+    Result := not Consulta.IsEmpty;
+  finally
+    Consulta.Free;
+  end;
+end;
+
 function TdmFacturasCompra.FacturaActualSinEfectos: Boolean;
 var
   Consulta: TUniQuery;
@@ -1186,6 +1285,156 @@ begin
     raise;
   end;
   RefrescarMovimientosFactura;
+end;
+
+function TdmFacturasCompra.FacturaGuardadaParaAdjuntos: Boolean;
+begin
+  Result := (unqryTablaG.State = dsBrowse) and not unqryTablaG.IsEmpty and
+    (unqryTablaG.FieldByName('SERIE_FACC').AsString <> '') and
+    (unqryTablaG.FieldByName('NUMERO_FACC').AsString <> '') and
+    (unqryTablaG.FieldByName('NUMERO_FACC').AsString <> '0');
+end;
+
+procedure TdmFacturasCompra.AsignarClaveAdjunto(AConsulta: TUniQuery);
+begin
+  AConsulta.ParamByName('SERIE').AsString :=
+    unqryTablaG.FieldByName('SERIE_FACC').AsString;
+  AConsulta.ParamByName('NUMERO').AsString :=
+    unqryTablaG.FieldByName('NUMERO_FACC').AsString;
+end;
+
+procedure TdmFacturasCompra.BloquearFacturaParaAdjuntos(
+  const ASerie, ANumero: string);
+var
+  Consulta: TUniQuery;
+begin
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := ConexionEscritura;
+    Consulta.SQL.Text := 'SELECT NUMERO_FACC FROM fza_facturas_compra ' +
+      'WHERE SERIE_FACC = :SERIE AND NUMERO_FACC = :NUMERO FOR UPDATE';
+    Consulta.ParamByName('SERIE').AsString := ASerie;
+    Consulta.ParamByName('NUMERO').AsString := ANumero;
+    Consulta.Open;
+    if Consulta.IsEmpty then
+      raise EValidacionBBDD.Create(SAdjuntoCompraGuarda);
+  finally
+    Consulta.Free;
+  end;
+end;
+
+function TdmFacturasCompra.ListarAdjuntos: TArray<TAdjuntoFacturaCompra>;
+var
+  Consulta: TUniQuery;
+  Adjuntos: TList<TAdjuntoFacturaCompra>;
+  Adjunto: TAdjuntoFacturaCompra;
+begin
+  Result := nil;
+  if FacturaGuardadaParaAdjuntos then
+  begin
+    Adjuntos := TList<TAdjuntoFacturaCompra>.Create;
+    try
+      Consulta := TUniQuery.Create(nil);
+      try
+        Consulta.Connection := ConexionEscritura;
+        Consulta.SQL.Text := 'SELECT ID_FACCADJ, NOMBRE_FACCADJ ' +
+          'FROM fza_facturas_compra_adjuntos WHERE SERIE_FACC_FACCADJ = :SERIE ' +
+          'AND NUMERO_FACC_FACCADJ = :NUMERO ' +
+          'ORDER BY INSTANTE_ALTA, NOMBRE_FACCADJ, ID_FACCADJ';
+        AsignarClaveAdjunto(Consulta);
+        Consulta.Open;
+        while not Consulta.Eof do
+        begin
+          Adjunto.Id := Consulta.FieldByName('ID_FACCADJ').AsString;
+          Adjunto.Nombre := Consulta.FieldByName('NOMBRE_FACCADJ').AsString;
+          Adjuntos.Add(Adjunto);
+          Consulta.Next;
+        end;
+        Result := Adjuntos.ToArray;
+      finally
+        Consulta.Free;
+      end;
+    finally
+      Adjuntos.Free;
+    end;
+  end;
+end;
+
+procedure TdmFacturasCompra.ArchivarAdjunto(const ARuta: string);
+var
+  Archivo: TFileStream;
+  Consulta: TUniQuery;
+  Conexion: TUniConnection;
+  TransaccionPropia: Boolean;
+begin
+  if not FacturaGuardadaParaAdjuntos then
+    raise EValidacionBBDD.Create(SAdjuntoCompraGuarda);
+  if not MatchText(ExtractFileExt(ARuta),
+    ['.pdf', '.png', '.jpg', '.jpeg', '.tif', '.tiff', '.bmp']) then
+    raise EValidacionBBDD.Create(SAdjuntoCompraFormato);
+  Archivo := TFileStream.Create(ARuta, fmOpenRead or fmShareDenyWrite);
+  try
+    if (Archivo.Size <= 0) or (Archivo.Size > 10 * 1024 * 1024) then
+      raise EValidacionBBDD.Create(SAdjuntoCompraTamano);
+    Conexion := ConexionEscritura;
+    TransaccionPropia := not Conexion.InTransaction;
+    if TransaccionPropia then
+      Conexion.StartTransaction;
+    try
+      BloquearFacturaParaAdjuntos(
+        unqryTablaG.FieldByName('SERIE_FACC').AsString,
+        unqryTablaG.FieldByName('NUMERO_FACC').AsString);
+      Consulta := TUniQuery.Create(nil);
+      try
+        Consulta.Connection := Conexion;
+        Consulta.SQL.Text := 'INSERT INTO fza_facturas_compra_adjuntos ' +
+          '(ID_FACCADJ, SERIE_FACC_FACCADJ, NUMERO_FACC_FACCADJ, ' +
+          'NOMBRE_FACCADJ, CONTENIDO_FACCADJ, USUARIO_ALTA, USUARIO_MODIF) ' +
+          'VALUES (:ID, :SERIE, :NUMERO, :NOMBRE, :CONTENIDO, :ALTA, :MODIF)';
+        AsignarClaveAdjunto(Consulta);
+        Consulta.ParamByName('ID').AsString := TGUID.NewGuid.ToString;
+        Consulta.ParamByName('NOMBRE').AsString := ExtractFileName(ARuta);
+        Consulta.ParamByName('CONTENIDO').LoadFromStream(Archivo, ftBlob);
+        Consulta.ParamByName('ALTA').AsString := IdentidadSesion.Usuario;
+        Consulta.ParamByName('MODIF').AsString := IdentidadSesion.Usuario;
+        Consulta.ExecSQL;
+      finally
+        Consulta.Free;
+      end;
+      if TransaccionPropia then
+        Conexion.Commit;
+    except
+      if TransaccionPropia and Conexion.InTransaction then
+        Conexion.Rollback;
+      raise;
+    end;
+  finally
+    Archivo.Free;
+  end;
+end;
+
+procedure TdmFacturasCompra.LeerAdjunto(const AId: string; ADestino: TStream);
+var
+  Consulta: TUniQuery;
+begin
+  if not FacturaGuardadaParaAdjuntos then
+    raise EValidacionBBDD.Create(SAdjuntoCompraGuarda);
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := ConexionEscritura;
+    Consulta.SQL.Text := 'SELECT CONTENIDO_FACCADJ ' +
+      'FROM fza_facturas_compra_adjuntos WHERE ID_FACCADJ = :ID ' +
+      'AND SERIE_FACC_FACCADJ = :SERIE AND NUMERO_FACC_FACCADJ = :NUMERO';
+    AsignarClaveAdjunto(Consulta);
+    Consulta.ParamByName('ID').AsString := AId;
+    Consulta.Open;
+    if Consulta.IsEmpty then
+      raise EValidacionBBDD.Create(SAdjuntoCompraNoExiste);
+    TBlobField(Consulta.FieldByName('CONTENIDO_FACCADJ')).SaveToStream(
+      ADestino);
+  finally
+    Consulta.Free;
+  end;
 end;
 
 function TdmFacturasCompra.MueveStockAlCerrar(DataSet: TDataSet): Boolean;
@@ -1304,6 +1553,15 @@ begin
       end;
       IniciarBorradoTransaccional;
       try
+        BloquearFacturaParaAdjuntos(sSerie, sNumero);
+        q.SQL.Text := 'SELECT ID_FACCADJ FROM fza_facturas_compra_adjuntos ' +
+          'WHERE SERIE_FACC_FACCADJ = :s AND NUMERO_FACC_FACCADJ = :n ' +
+          'LIMIT 1 FOR UPDATE';
+        AsignarDocumento;
+        q.Open;
+        if not q.IsEmpty then
+          raise EValidacionBBDD.Create(SAdjuntoCompraBorrado);
+        q.Close;
         // FZ-ISSUE-752: la mercancía de una compra directa sale con ella.
         if FacturaCompraTieneMovimientos(ConexionEscritura, sSerie,
              sNumero) then
@@ -1612,6 +1870,41 @@ end;
 // FZ-ISSUE-751: una factura o recibo CERRADO es definitivo; solo cabe
 // «Reabrir». Los totales y la auditoría no cuentan como cambio: se
 // recalculan solos.
+procedure TdmFacturasCompra.ValidarIdentidadFacturaCompra(
+  ADataSet: TDataSet);
+var
+  Serie, Numero: TField;
+  Consulta: TUniQuery;
+begin
+  if ADataSet.State = dsEdit then
+  begin
+    Serie := ADataSet.FieldByName('SERIE_FACC');
+    Numero := ADataSet.FieldByName('NUMERO_FACC');
+    if (VarToStr(Serie.OldValue) <> Serie.AsString) or
+       (VarToStr(Numero.OldValue) <> Numero.AsString) then
+    begin
+      Consulta := TUniQuery.Create(nil);
+      try
+        Consulta.Connection := ConexionEscritura;
+        Consulta.SQL.Text :=
+          'SELECT 1 WHERE EXISTS (SELECT 1 FROM fza_facturas_compra_lineas ' +
+          'WHERE SERIE_FACC_FACCLIN = :SERIE AND NUMERO_FACC_FACCLIN = :NUM) ' +
+          'OR EXISTS (SELECT 1 FROM fza_albaranes_compra ' +
+          'WHERE SERIE_FAC_ALBC = :SERIE AND NUMERO_FAC_ALBC = :NUM) ' +
+          'OR EXISTS (SELECT 1 FROM fza_efectos_compra ' +
+          'WHERE SERIE_FACC_EFEC = :SERIE AND NUMERO_FACC_EFEC = :NUM)';
+        Consulta.ParamByName('SERIE').AsString := VarToStr(Serie.OldValue);
+        Consulta.ParamByName('NUM').AsString := VarToStr(Numero.OldValue);
+        Consulta.Open;
+        if not Consulta.IsEmpty then
+          raise EValidacionBBDD.Create(SIdentidadFacturaCompraConDetalle);
+      finally
+        Consulta.Free;
+      end;
+    end;
+  end;
+end;
+
 procedure TdmFacturasCompra.ExigirFacturaCompraAbiertaParaCambios(
   DataSet: TDataSet);
 var
@@ -1790,10 +2083,30 @@ begin
   end;
 end;
 
-function TdmFacturasCompra.TotalPrendasFactura: Double;
+function TdmFacturasCompra.CantidadTotalFactura: Double;
+var
+  Consulta: TUniQuery;
 begin
-  Result := TotalPrendasLineasCompra(unqryFacturasCompraLineas,
-    'TIPO_IVA_ARTICULO_FACCLIN', '', UnidadesMedida);
+  Result := 0;
+  if unqryTablaG.Active and not unqryTablaG.IsEmpty and
+     (unqryTablaG.State <> dsInsert) then
+  begin
+    Consulta := TUniQuery.Create(nil);
+    try
+      Consulta.Connection := ConexionEscritura;
+      Consulta.SQL.Text := 'SELECT COALESCE(SUM(CANTIDAD_FACCLIN), 0) ' +
+        'FROM fza_facturas_compra_lineas ' +
+        'WHERE SERIE_FACC_FACCLIN = :SERIE AND NUMERO_FACC_FACCLIN = :NUMERO';
+      Consulta.ParamByName('SERIE').AsString :=
+        unqryTablaG.FieldByName('SERIE_FACC').AsString;
+      Consulta.ParamByName('NUMERO').AsString :=
+        unqryTablaG.FieldByName('NUMERO_FACC').AsString;
+      Consulta.Open;
+      Result := Consulta.Fields[0].AsFloat;
+    finally
+      Consulta.Free;
+    end;
+  end;
 end;
 
 procedure TdmFacturasCompra.PrepararPrint(const ASerie, ANumero: string);
@@ -1932,6 +2245,9 @@ begin
   unqryLinFaccSkuPrint.Close;
   unqryLinFaccSkuPrint.ParamByName('SERIE_FACC').AsString  := ASerie;
   unqryLinFaccSkuPrint.ParamByName('NUMERO_FACC').AsString := ANumero;
+  unqryLinFaccSkuPrint.ParamByName('ES_REAGP').AsInteger := Ord(
+    ModalidadCompra(unqryCabFaccPrint.FieldByName('MODALIDAD_FACC').AsString)
+      = mcdReagp);
   unqryLinFaccSkuPrint.Open;
 end;
 

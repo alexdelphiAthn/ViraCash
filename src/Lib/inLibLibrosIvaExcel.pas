@@ -492,6 +492,9 @@ begin
   EscribirTexto(FFila, RCOL_EMPRESA, Texto(FResumen, 'EMPRESA'));
   if FResumenPorDocumento then
     W(FHoja, FFila, RCOL_LIBRO, Texto(FResumen, 'TIPO_DOC'))
+  else if Assigned(FResumen.FindField('ESREAGP')) and
+          (Numero(FResumen, 'ESREAGP') = 1) then
+    W(FHoja, FFila, RCOL_LIBRO, 'REAGP')
   else
     W(FHoja, FFila, RCOL_LIBRO, NombreLibroIva(Texto(FResumen, 'LIBRO')));
   EscribirPorcentaje(FFila, RCOL_PORC_IVA, Numero(FResumen, 'PORC_IVA'));

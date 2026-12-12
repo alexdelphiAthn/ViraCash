@@ -45,6 +45,9 @@ type
     dbcGrdDBTabPrinREFERENCIA_DOCUMENTO_EFV: TcxGridDBColumn;
     dbcGrdDBTabPrinFECHA_COBRO_EFV: TcxGridDBColumn;
     dbcGrdDBTabPrinNUMERO_REMV_EFV: TcxGridDBColumn;
+    dbcGrdDBTabPrinTIPO_COBRO_EFV: TcxGridDBColumn;
+    dbcGrdDBTabPrinREFERENCIA_COBRO_EFV: TcxGridDBColumn;
+    dbcGrdDBTabPrinUSUARIO_COBRO_EFV: TcxGridDBColumn;
     btnRegistrarCobro: TcxButton;
     btnFusionarEfectos: TcxButton;
     procedure btnRegistrarCobroClick(Sender: TObject);
@@ -122,12 +125,15 @@ var
   q: TDataSet;
   iEfe, iRes: Integer;
   fPend: Double;
+  sSerie, sNumero: string;
 begin
   inherited;
   if Assigned(dmmEfectosVenta) and dmmEfectosVenta.unqryTablaG.Active and
      (not dmmEfectosVenta.unqryTablaG.IsEmpty) then
   begin
     q     := dmmEfectosVenta.unqryTablaG;
+    sSerie := q.FieldByName('SERIE_FAC_EFV').AsString;
+    sNumero := q.FieldByName('NUMERO_FAC_EFV').AsString;
     iEfe  := q.FieldByName('NUMERO_EFV').AsInteger;
     fPend := q.FieldByName('IMPORTE_PENDIENTE_EFV').AsFloat;
     frm := TfrmModalRegistrarPago.Create(nil);
@@ -140,9 +146,7 @@ begin
       if frm.ShowModal = mrOk then
       begin
         iRes := dmmEfectosVenta.RegistrarCobro(
-          q.FieldByName('SERIE_FAC_EFV').AsString,
-          q.FieldByName('NUMERO_FAC_EFV').AsString,
-          iEfe, frm.Fecha, frm.Importe, frm.Tipo, frm.Referencia);
+          sSerie, sNumero, iEfe, frm.Fecha, frm.Importe, frm.Tipo, frm.Referencia);
         if iRes > 0 then
         begin
           if fPend < 0 then
@@ -151,7 +155,8 @@ begin
             ShowMessage_fza(SInfoEfectoConciliado);
         end
         else
-          ShowMessage_fza(SErrorConciliarEfecto);
+          ShowMessage_fza(dmmEfectosVenta.DescribirCobroRechazado(
+            sSerie, sNumero, iEfe));
       end;
     finally
       frm.Free;

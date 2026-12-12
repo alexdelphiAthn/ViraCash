@@ -86,7 +86,7 @@ type
     // True si el SKU no existía y se ha creado con sus atributos. Un SKU
     // que ya existía no se toca y devuelve False.
     function GuardarSku(
-      const ACodigoSku, ACodigoArticulo, ATipoVariacion: string;
+      const ACodigoSku, ACodigoArticulo, ATipoVariacion, AUsuario: string;
       const AIdsValores: TArray<Integer>): Boolean;
     procedure GuardarOrdenAtributo(
       const ACodigoArticulo: string;

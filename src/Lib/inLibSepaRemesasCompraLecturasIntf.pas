@@ -25,7 +25,7 @@ type
       ANumero: string): TFicheroSepaRemesaCompra;
     function CargarRemesaValidada(const ASerie, ANumero: string;
       AFormato: TFormatoSepaTransferencia;
-      AInstante: TDateTime): TRemesaSepaCompraValidada;
+      AInstante: TDateTime; const AIbanPropuesto: string = ''): TRemesaSepaCompraValidada;
   end;
 
 implementation

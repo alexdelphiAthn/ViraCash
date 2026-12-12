@@ -26,7 +26,8 @@ procedure MostrarListadoEfectosPago(AOwner: TComponent);
 procedure MostrarListadoEfectosCobro(AOwner: TComponent);
 procedure MostrarListadoLibrosIva(AOwner: TComponent;
   ASoloExpedidas: Boolean = False);
-function FacturarAlbaranesCompra(out ASerie, ANumero: string): Boolean;
+function FacturarAlbaranesCompra(out ASerie, ANumero: string;
+  out AReagp: Boolean): Boolean;
 function FacturarSimplificadosPeriodo(AOwner: TComponent;
   out ASerie, ANumero: string): Boolean;
 procedure MostrarProcesosAuxiliares(
@@ -163,12 +164,14 @@ begin
   end;
 end;
 
-function FacturarAlbaranesCompra(out ASerie, ANumero: string): Boolean;
+function FacturarAlbaranesCompra(out ASerie, ANumero: string;
+  out AReagp: Boolean): Boolean;
 var
   Formulario: TfrmModalFacturarAlbaranes;
 begin
   ASerie := '';
   ANumero := '';
+  AReagp := False;
   Formulario := TfrmModalFacturarAlbaranes.Create(nil);
   try
     Result := Formulario.ShowModal = mrOk;
@@ -176,6 +179,7 @@ begin
     begin
       ASerie := Formulario.FacturaSerie;
       ANumero := Formulario.FacturaNumero;
+      AReagp := Formulario.EsReagp;
     end;
   finally
     FreeAndNil(Formulario);

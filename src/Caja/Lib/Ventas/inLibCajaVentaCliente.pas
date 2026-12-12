@@ -14,7 +14,7 @@
 {    contado, volcado del cliente a la cabecera y decision de autocarga        }
 {    de depositos.                                                             }
 {                                                                              }
-{    Sale de TfrmMtoOpeCaja.btnCodigoClientePropertiesValidate, donde          }
+{    Sale de TfrmMtoOpeCaja, donde          }
 {    vivia mezclado con el grid y las etiquetas. No conoce formularios,        }
 {    DevExpress ni UniDAC: trabaja sobre TDataSet y records de                 }
 {    inLibCajaVentaIntf, y se prueba con un TClientDataSet en memoria          }
@@ -29,7 +29,7 @@ uses
   inLibArticulosResolverIntf,
   inLibCajaVentaIntf;
 
-// Una tarifa de cliente sin IVA se ignora y conserva la tarifa actual.
+// Caja avisa si la tarifa solicitada no incluye IVA y conserva la actual.
 function ResolverTarifaVentaCaja(ATarifas: TDataSet;
   const ASolicitada, AActual, ADefecto: string;
   out AAviso: string): string;
@@ -114,8 +114,9 @@ begin
     if not TarifaCajaDisponible(ATarifas, Result) then
       raise EInvalidOp.Create(SErrorTarifaCajaNoDisponible);
     if Inexistente then
-      AAviso := Format(SAvisoTarifaCajaInexistente,
-        [ASolicitada, Result]);
+      AAviso := Format(SAvisoTarifaCajaInexistente, [ASolicitada, Result])
+    else if Trim(ASolicitada) <> '' then
+      AAviso := Format(SAvisoTarifaCajaSinIva, [ASolicitada, Result]);
   end;
 end;
 

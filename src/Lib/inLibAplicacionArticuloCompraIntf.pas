@@ -58,6 +58,7 @@ type
   TEntradaAplicacionArticuloCompra = record
     CodigoIntroducido: string;
     CodigoProveedor: string;
+    EsRecepcionAgricola: Boolean;
     CodigoAlmacen: string;
     PreferenciaPivoteHorizontal: string;
     Fecha: TDateTime;

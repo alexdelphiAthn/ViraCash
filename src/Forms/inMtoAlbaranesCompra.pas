@@ -26,7 +26,7 @@ interface
 uses
   inLibRegistroPantallas, inLibPivoteVentaCalculo,
   Windows, Messages, SysUtils, Variants, Classes, Graphics, Controls,
-  Forms, Dialogs, Uni, System.Types,
+  Forms, Dialogs, Uni, System.Types, Datasnap.DBClient,
   inMtoDocumento, dxSkinsCore, dxSkinBlue, dxSkinsForm,
   cxClasses, cxPropertiesStore, cxGraphics, cxControls, cxLookAndFeels,
   cxLookAndFeelPainters, cxContainer, cxEdit, cxLabel, cxScrollBox, cxTextEdit,
@@ -65,6 +65,8 @@ type
     pnlTopFicha:         TPanel;
     lblRecepcionBloqueada: TcxLabel;
     splSplitterFicha:    TcxSplitter;
+    dsImportes: TDataSource;
+    importesPrevios: TClientDataSet;
     pcCab:               TcxPageControl;
     tsCabecera:          TcxTabSheet;
     pnlBodyFicha:        TPanel;
@@ -138,6 +140,13 @@ type
     curTotalesTOTAL_DTO_FINANCIERO_ALBC: TcxDBCurrencyEdit;
     lblTotalesFormaPago: TcxLabel;
     cbbTotalesFORMA_PAGO_ALBC: TcxDBLookupComboBox;
+    lblCanalIvaAlbc: TcxLabel;
+    cbbCanalIvaAlbc: TcxDBLookupComboBox;
+    cbbCanalAgrarioAlbc: TcxDBLookupComboBox;
+    chkReagpAlbc: TcxCheckBox;
+    cbbAgricultorAlbc: TcxDBLookupComboBox;
+    lblCompensacionAlbc: TcxLabel;
+    curCompensacionAlbc: TcxDBCurrencyEdit;
     grpDesgloseImpuestos: TcxGroupBox;
     shpSeparador1: TShape;
     shpSeparador2: TShape;
@@ -163,8 +172,8 @@ type
     actIrFacturaCreada: TAction;
     actIrProveedor: TAction;
     btnIrFacturaCreada: TcxButton;
-    lblTotalesTotalPrendas: TcxLabel;
-    curTotalesTOTAL_PRENDAS_ALBC: TcxDBCurrencyEdit;
+    lblCantidadTotal: TcxLabel;
+    txtCantidadTotal: TcxDBTextEdit;
     pnlBotonesAcciones: TPanel;
     btnAnadirLinea: TcxButton;
     btnSalir: TcxButton;
@@ -172,12 +181,14 @@ type
 
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
+    procedure ActualizarImportesVisibles(Sender: TObject);
+    procedure chkReagpAlbcChange(Sender: TObject);
     procedure pcAlbaranChange(Sender: TObject);
     procedure btnNuevoClick(Sender: TObject);
     procedure btnGrabarClick(Sender: TObject);
     procedure btnCancelarRecepcionClick(Sender: TObject);
     procedure tsFichaAlbaranShow(Sender: TObject);
-    procedure btnSalirRecepcionClick(Sender: TObject);
+    function PermitirSalidaRecepcion: Boolean;
     procedure btnImprimirHClick(Sender: TObject);
     procedure btnImprimirVClick(Sender: TObject);
     procedure btnPegatinasClick(Sender: TObject);
@@ -260,6 +271,7 @@ type
     FEdicionModo: TcxGridEditingEvent;
     FAlbaranModoActual: string;
     FClaveBloqueoRecepcion: string;
+    FSincronizandoReagp: Boolean;
     FCancelarRecepcionPulsado: Boolean;
     FCancelarRecepcionPendiente: Boolean;
     // El alta en curso ya reconstruyo la vista de tallas (FZ-ISSUE-035).
@@ -361,6 +373,7 @@ function CrearAlbaranesCompraInyectada(
 implementation
 
 uses
+  UniDataComprasAgricultores,
   UniDataReposicionAutomatica,
   inLibComboProveedorDocumentoVcl,
   UniDataEjesVariacion,
@@ -378,7 +391,7 @@ uses
   UniDataGen, inLibGestorGuardianBorradoMto,
   inLibBusquedasCompra,
   inLibValidacionDocumento, UniDataValidacionDocumentoRepositorio,
-  inLibPresentacionDocumento,
+  inLibPresentacionDocumento, inLibReagpVcl,
   inLibComprasImpuestos, UniDataImpuestosRepositorio,
   inLibAtributosPaleta,
   inLibMsgArticulos, inLibMsgCompras,
@@ -465,15 +478,29 @@ end;
 function TfrmMtoAlbaranesCompra.BuscarArticuloAlbaranCompra: string;
 var
   sPrv: string;
+  Datos: TDataSet;
 begin
   Result := '';
   if PuedeIntroducirArticuloAlbaranCompra then
   begin
     sPrv := Trim(dmmAlbaranesCompra.unqryTablaG.
                    FieldByName('CODIGO_PRV_ALBC').AsString);
-    Result := BuscarArticuloProveedorCompra(
-      FBusquedasArticulos, BusquedaVisual, sPrv,
-      STituloBuscarArticulosAlbaranCompra, 'frmMtoDevcArtSearch', Self);
+    if dmmAlbaranesCompra.EsAlbaranReagp then
+    begin
+      Datos := ConsultarArticulosAgricultor(ConexionPrincipal);
+      try
+        if BusquedaVisual.EjecutarBusquedaDataSet(
+          STituloBuscarArticulosAlbaranCompra, Datos,
+          'frmMtoReciboAgricolaArtSearch', Self) then
+          Result := Datos.FieldByName('CODIGO_ART_ART').AsString;
+      finally
+        Datos.Free;
+      end;
+    end
+    else
+      Result := BuscarArticuloProveedorCompra(
+        FBusquedasArticulos, BusquedaVisual, sPrv,
+        STituloBuscarArticulosAlbaranCompra, 'frmMtoDevcArtSearch', Self);
   end;
 end;
 
@@ -487,13 +514,20 @@ begin
      dmmAlbaranesCompra.unqryTablaG.Active then
     sPrv := Trim(dmmAlbaranesCompra.unqryTablaG.
       FieldByName('CODIGO_PRV_ALBC').AsString);
+  if Assigned(dmmAlbaranesCompra) and dmmAlbaranesCompra.EsAlbaranReagp then
+    sPrv := Trim(dmmAlbaranesCompra.unqryTablaG.
+      FieldByName('CODIGO_CLI_ALBC').AsString);
   Result := not lblRecepcionBloqueada.Visible;
   if Result then
   begin
     Result := (sPrv <> '') and (sPrv <> '0');
     if not Result then
-      MessageDlg_fza(SErrorProveedorNoSeleccionadoBuscarArticulos,
-        mtInformation, [mbOk], 0);
+    begin
+      if Assigned(dmmAlbaranesCompra) and dmmAlbaranesCompra.EsAlbaranReagp then
+        ShowMessage_fza(SClienteAgricultorObligatorio)
+      else
+        ShowMessage_fza(SErrorProveedorNoSeleccionadoBuscarArticulos);
+    end;
   end;
 end;
 
@@ -631,6 +665,11 @@ end;
 
 procedure TfrmMtoAlbaranesCompra.FormCreate(Sender: TObject);
 begin
+  if not ReagpEnUso(ParametrosApp) then
+  begin
+    tvLineasAlbaran.GetColumnByFieldName('PESO_BRUTO_ALBCLIN').Free;
+    tvLineasAlbaran.GetColumnByFieldName('TARA_ALBCLIN').Free;
+  end;
   // Columnas no-bound de tallas y atributos ANTES del inherited.
   CrearColumnasTallas;
   CrearColumnasAtributos;
@@ -652,7 +691,6 @@ begin
   btnCancelar.OnClick := btnCancelarRecepcionClick;
   btnCancelar.OnMouseDown := CancelarRecepcionMouseDown;
   btnCancelar.OnMouseUp := CancelarRecepcionMouseUp;
-  btnSalir.OnClick := btnSalirRecepcionClick;
   InicializarGestorYPivote;
   if Assigned(FPivote) then
     FColColorPivot.OnCustomDrawCell := FPivote.CustomDrawColorCell;
@@ -660,6 +698,9 @@ begin
   // de pivote recarga y republica. cxGrid pierde los Values[] no-bound al
   // cambiar el record activo.
   dsTablaG.OnDataChange := dsTablaGDataChangeHook;
+  dmmAlbaranesCompra.dsAlbaranesCompraLineas.OnStateChange :=
+    ActualizarImportesVisibles;
+  ActualizarImportesVisibles(Self);
   // Pintar los datos del albarán enfocado al abrir el formulario.
   ActualizarLabelProveedor;
   ActualizarFacturaDestino;
@@ -737,11 +778,32 @@ begin
     dmmAlbaranesCompra.DesempaquetarAtributosLineas;
 end;
 
+procedure TfrmMtoAlbaranesCompra.ActualizarImportesVisibles(Sender: TObject);
+begin
+  if Assigned(dmmAlbaranesCompra) and Assigned(dsImportes) and
+     not (csDestroying in ComponentState) then
+  begin
+    if (pcAlbaran.ActivePage = tsTotales) and
+       dmmAlbaranesCompra.EsAlbaranReagp and
+       (dmmAlbaranesCompra.unqryAlbaranesCompraLineas.State in dsEditModes)
+    then
+    begin
+      dmmAlbaranesCompra.PrevisualizarTotales(importesPrevios);
+      dsImportes.DataSet := importesPrevios;
+    end
+    else
+      dsImportes.DataSet := dsTablaG.DataSet;
+  end;
+end;
+
 procedure TfrmMtoAlbaranesCompra.pcAlbaranChange(Sender: TObject);
 begin
   if Assigned(dmmAlbaranesCompra) then
+  begin
     dmmAlbaranesCompra.EstablecerMovimientosProveedorVisible(
       pcAlbaran.ActivePage = tsProveedor);
+    ActualizarImportesVisibles(Self);
+  end;
 end;
 
 procedure TfrmMtoAlbaranesCompra.CrearTablaPrincipal;
@@ -763,6 +825,12 @@ begin
     dmmAlbaranesCompra.dsMovimientosProveedor;
   cbbTotalesFORMA_PAGO_ALBC.Properties.ListSource :=
     dmmAlbaranesCompra.dsFormasPago;
+  cbbCanalIvaAlbc.Properties.ListSource :=
+    dmmAlbaranesCompra.dsCanalesIvaAlbc;
+  cbbCanalAgrarioAlbc.Properties.ListSource :=
+    dmmAlbaranesCompra.dsCanalesAgrariosAlbc;
+  cbbAgricultorAlbc.Properties.ListSource :=
+    dmmAlbaranesCompra.dsAgricultoresAlbc;
   cbbCODIGO_ALM_ALBC.Properties.ListSource :=
     dmmAlbaranesCompra.dsAlmacenesAlbc;
   cbbTemporadaAlbc.Properties.ListSource :=
@@ -1291,10 +1359,12 @@ begin
   end;
 end;
 
-procedure TfrmMtoAlbaranesCompra.btnSalirRecepcionClick(Sender: TObject);
+function TfrmMtoAlbaranesCompra.PermitirSalidaRecepcion: Boolean;
 begin
-  if ResolverRecepcionPendiente then
-    inherited btnSalirClick(Sender);
+  Result := True;
+  if Assigned(dmmAlbaranesCompra) and
+     CheckOpenDatasets(dmmAlbaranesCompra) then
+    Result := ResolverRecepcionPendiente;
 end;
 
 function TfrmMtoAlbaranesCompra.InterceptarCierre: Boolean;
@@ -1306,14 +1376,14 @@ begin
     if CloseQuery then
       Result := inherited InterceptarCierre;
   end
-  else if ResolverRecepcionPendiente then
+  else if PermitirSalidaRecepcion then
     Result := inherited InterceptarCierre;
 end;
 
 function TfrmMtoAlbaranesCompra.CloseQuery: Boolean;
 begin
   Result := False;
-  if ResolverRecepcionPendiente then
+  if PermitirSalidaRecepcion then
   begin
     Result := inherited CloseQuery;
     if Result and Assigned(dmmAlbaranesCompra) then
@@ -1333,7 +1403,7 @@ begin
   if not Result then
   begin
     Result := True;
-    if ResolverRecepcionPendiente then
+    if PermitirSalidaRecepcion then
       Result := inherited CancelarEdicionConEscape;
   end;
 end;
@@ -1363,9 +1433,14 @@ end;
 procedure TfrmMtoAlbaranesCompra.dsTablaGDataChangeHook(Sender: TObject;
                                                        Field: TField);
 begin
+  if (pcAlbaran.ActivePage = tsTotales) and
+     ((Field = nil) or Field.FieldName.StartsWith('PORCENTAJE_')) then
+    ActualizarImportesVisibles(Self);
   // Refrescar el rotulo del proveedor al navegar entre albaranes (Field=nil)
   // o al cambiar CODIGO_PRV_ALBC tecleado directamente en el ButtonEdit.
-  if (Field = nil) or SameText(Field.FieldName, 'CODIGO_PRV_ALBC') then
+  if (Field = nil) or SameText(Field.FieldName, 'CODIGO_PRV_ALBC') or
+     SameText(Field.FieldName, 'MODALIDAD_ALBC') or
+     SameText(Field.FieldName, 'CODIGO_CLI_ALBC') then
     ActualizarLabelProveedor;
   if (Field = nil) or SameText(Field.FieldName, 'NUMERO_FAC_ALBC') or
      SameText(Field.FieldName, 'SERIE_FAC_ALBC') then
@@ -1406,13 +1481,78 @@ begin
       Trim(dsTablaG.DataSet.FieldByName('NUMERO_ALBC').AsString);
 end;
 
-procedure TfrmMtoAlbaranesCompra.ActualizarLabelProveedor;
+procedure TfrmMtoAlbaranesCompra.chkReagpAlbcChange(Sender: TObject);
+var
+  Cabecera: TDataSet;
+  ReagpSolicitado: Boolean;
 begin
-  if Assigned(dmmAlbaranesCompra) then
+  if not FSincronizandoReagp and Assigned(dmmAlbaranesCompra) then
+  begin
+    Cabecera := dmmAlbaranesCompra.unqryTablaG;
+    ReagpSolicitado := chkReagpAlbc.Checked;
+    if Cabecera.Active and
+       (ReagpSolicitado <> dmmAlbaranesCompra.EsAlbaranReagp) then
+    begin
+      if dmmAlbaranesCompra.AlbaranTieneLineas then
+      begin
+        ActualizarLabelProveedor;
+        ShowMessage_fza(SRegimenAlbaranConLineas);
+      end
+      else
+        try
+          if not (Cabecera.State in dsEditModes) then
+            Cabecera.Edit;
+          if ReagpSolicitado then
+            Cabecera.FieldByName('MODALIDAD_ALBC').AsString := 'REAGP'
+          else
+            Cabecera.FieldByName('MODALIDAD_ALBC').AsString := 'ORDINARIA';
+        finally
+          ActualizarLabelProveedor;
+        end;
+    end;
+  end;
+end;
+
+procedure TfrmMtoAlbaranesCompra.ActualizarLabelProveedor;
+var
+  Reagp, ReagpHabilitado: Boolean;
+begin
+  Reagp := Assigned(dmmAlbaranesCompra) and dmmAlbaranesCompra.EsAlbaranReagp;
+  ReagpHabilitado := ReagpEnUso(ParametrosApp);
+  FSincronizandoReagp := True;
+  try
+    chkReagpAlbc.Checked := Reagp;
+    chkReagpAlbc.Visible := ReagpHabilitado;
+    chkReagpAlbc.Properties.ReadOnly := not Assigned(dsTablaG.DataSet) or
+      not dsTablaG.DataSet.Active or not dsTablaG.DataSet.CanModify or
+      not dsTablaG.AutoEdit;
+  finally
+    FSincronizandoReagp := False;
+  end;
+  cbbAgricultorAlbc.Visible := Reagp;
+  cbbAgricultorAlbc.Properties.ReadOnly := not ReagpHabilitado;
+  cbbCODIGO_PRV_ALBC.Visible := not Reagp;
+  cbbCanalIvaAlbc.Visible := not Reagp;
+  cbbCanalAgrarioAlbc.Visible := Reagp;
+  cbbCanalAgrarioAlbc.Properties.ReadOnly := not ReagpHabilitado;
+  lblCompensacionAlbc.Visible := Reagp;
+  curCompensacionAlbc.Visible := Reagp;
+  grpDesgloseImpuestos.Visible := not Reagp;
+  lblTotalImpuestos.Visible := not Reagp;
+  curTOTAL_IMPUESTOS_ALBC.Visible := not Reagp;
+  if Reagp then
+  begin
+    lblCodigoProveedor.Caption := 'Agricultor';
+    lblProveedorNombreAlbc.Caption := '';
+  end
+  else if Assigned(dmmAlbaranesCompra) then
+  begin
+    lblCodigoProveedor.Caption := 'Proveedor';
     lblProveedorNombreAlbc.Caption := TextoProveedorDocumento(
       dmmAlbaranesCompra.unqryTablaG,
       dmmAlbaranesCompra.unqryPrvDataAlbc,
-      'CODIGO_PRV_ALBC')
+      'CODIGO_PRV_ALBC');
+  end
   else
     lblProveedorNombreAlbc.Caption := '';
 end;
@@ -1483,6 +1623,11 @@ begin
   else if Assigned(FPivote) then
     FPivote.EditingCeldaTalla(Sender, AItem, AAllow);
   AAllow := AAllow and not lblRecepcionBloqueada.Visible;
+  if AAllow and (AItem is TcxGridDBColumn) and
+     SameText(TcxGridDBColumn(AItem).DataBinding.FieldName,
+       'CANTIDAD_ALBCLIN') and Assigned(dmmAlbaranesCompra) then
+    AAllow := dmmAlbaranesCompra.unqryAlbaranesCompraLineas.
+      FieldByName('PESO_BRUTO_ALBCLIN').IsNull;
 end;
 
 // Apaga TJvEnterAsTab al entrar al grid para que Enter navegue de
@@ -1697,6 +1842,13 @@ var
 begin
   Columnas := CrearColumnasHostDocumentoCompra(
     tvLineasAlbaran, FModoEntradaSel, 'ALBCLIN');
+  if Assigned(Columnas.ColCantidad) and ReagpEnUso(ParametrosApp) then
+  begin
+    CrearColumnaHostDocumento(tvLineasAlbaran, SCaptionPesoBrutoCompra,
+      'PESO_BRUTO_ALBCLIN', 88, True).Index := Columnas.ColCantidad.Index;
+    CrearColumnaHostDocumento(tvLineasAlbaran, SCaptionTaraCompra,
+      'TARA_ALBCLIN', 68, True).Index := Columnas.ColCantidad.Index;
+  end;
   ConvertirColumnaAlmacenEnLista(Columnas.ColAlmacen,
     dmmAlbaranesCompra.dsAlmacenesAlbc);
   VincularCantidadesHostDocumentoCompra(Columnas, FTallaColumns,
@@ -2150,14 +2302,21 @@ begin
 end;
 
 procedure TfrmMtoAlbaranesCompra.actIrFacturaCreadaExecute(Sender: TObject);
+var
+  Pantalla: string;
 begin
   inherited;
   if (dmmAlbaranesCompra <> nil) and
      (not dmmAlbaranesCompra.unqryTablaG.IsEmpty) then
-    ShowMtoDocumentoDataSet(Self.Owner, 'FacturasCompra',
+  begin
+    Pantalla := 'FacturasCompra';
+    if dmmAlbaranesCompra.EsAlbaranReagp then
+      Pantalla := 'ComprasDirectasTerceros';
+    ShowMtoDocumentoDataSet(Self.Owner, Pantalla,
       dmmAlbaranesCompra.unqryTablaG,
       'SERIE_FAC_ALBC', 'NUMERO_FAC_ALBC',
       SAvisoAlbaranCompraSinFactura);
+  end;
 end;
 
 procedure TfrmMtoAlbaranesCompra.btnAnadirLineaClick(Sender: TObject);

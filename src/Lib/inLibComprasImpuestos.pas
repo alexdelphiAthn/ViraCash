@@ -105,8 +105,8 @@ function DocumentoCompraSinIva(ACabecera: TDataSet;
 begin
   Result := (UpperCase(Trim(CampoString(ACabecera,
     'ESIVA_EXENTO_INTRACOMUNITARIO_' + ASufijoCabecera))) = 'S') or
-    ((ASufijoCabecera = 'FACC') and
-     SameText(CampoString(ACabecera, 'MODALIDAD_FACC'), 'REAGP'));
+    SameText(CampoString(ACabecera,
+      'MODALIDAD_' + ASufijoCabecera), 'REAGP');
 end;
 
 
@@ -409,6 +409,18 @@ begin
   end;
 end;
 
+function TieneIvaDeOrigen(ALinea: TDataSet;
+  const ASufijoLinea: string): Boolean;
+begin
+  Result := ((ASufijoLinea = 'DEVCLIN') and
+    (CampoString(ALinea, 'SERIE_ALBC_DEVCLIN') <> '')) or
+    ((ASufijoLinea = 'FACCLIN') and
+    (CampoString(ALinea, 'SERIE_DEVC_FACCLIN') <> ''));
+  if Result then
+    Result := not ALinea.FieldByName(
+      'PORCENTAJE_IVA_' + ASufijoLinea).IsNull;
+end;
+
 procedure PrepararLineaFiscalCompra(
   const ALecturas: ILecturasImpuestos;
   ACabecera, ALinea: TDataSet; const ASufijoCabecera, ASufijoLinea,
@@ -423,17 +435,20 @@ begin
     sArticulo := CampoString(ALinea, 'CODIGO_ART_' + ASufijoLinea);
     sTipoIva := NormalizarTipoIva(CampoString(ALinea, sCampoTipo));
     if DocumentoCompraSinIva(ACabecera, ASufijoCabecera) then
-      sTipoIva := 'E'
+    begin
+      sTipoIva := 'E';
+      rPorIva := 0;
+    end
+    else if TieneIvaDeOrigen(ALinea, ASufijoLinea) then
+      rPorIva := CampoFloat(ALinea, 'PORCENTAJE_IVA_' + ASufijoLinea)
     else
     begin
       sTipoArt := ObtenerTipoIvaArticulo(ALecturas, sArticulo);
       if sTipoArt <> '' then
         sTipoIva := sTipoArt;
+      rPorIva := PorcentajeIvaDocumentoCompra(ALecturas, ACabecera,
+        ASufijoCabecera, sTipoIva);
     end;
-    // No editar la cabecera desde el BeforePost de la linea: UniDAC
-    // fuerza CheckBrowseMode del detalle y reentra en este mismo Post.
-    rPorIva := PorcentajeIvaDocumentoCompra(ALecturas, ACabecera,
-      ASufijoCabecera, sTipoIva);
     rCantidad := CampoFloat(ALinea, 'CANTIDAD_' + ASufijoLinea);
     rPrecioSiva := CampoFloat(ALinea,
       'PRECIO_COMPRA_SIVA_ARTICULO_' + ASufijoLinea);
@@ -551,7 +566,7 @@ var
   sArticulo, sSufijoLinea, sTipoArt, sTipoIva, sTipoLinea: string;
   bAplicaRe: Boolean;
   bExento: Boolean;
-  bFiltroActivo: Boolean;
+  bFiltroActivo, bIvaDeOrigen: Boolean;
 begin
   SincronizarRecargoComprasEmpresa(ALecturas, ACabecera, ASufijoCabecera);
   if Assigned(ACabecera) and Assigned(ALineas) and ALineas.Active then
@@ -610,9 +625,10 @@ begin
           sTipoLinea := CampoString(ACabecera,
             'TIPO_IVA_' + ASufijoCabecera);
         sTipoIva := NormalizarTipoIva(sTipoLinea);
+        bIvaDeOrigen := TieneIvaDeOrigen(ALineas, sSufijoLinea);
         if bExento then
           sTipoIva := 'E'
-        else if sSufijoLinea <> '' then
+        else if (sSufijoLinea <> '') and not bIvaDeOrigen then
         begin
           sArticulo := CampoString(ALineas, 'CODIGO_ART_' + sSufijoLinea);
           sTipoArt := ObtenerTipoIvaArticulo(ALecturas, sArticulo);
@@ -624,7 +640,7 @@ begin
         rPorIva := CampoFloat(ALineas, ACampoPorcentajeIvaLinea);
         if bExento then
           rPorIva := 0
-        else if rPorIva = 0 then
+        else if (rPorIva = 0) and not bIvaDeOrigen then
           rPorIva := PorcentajeIvaCabecera(ACabecera, ASufijoCabecera,
             sTipoIva);
         iIndice := IndiceTipoIva(sTipoIva);

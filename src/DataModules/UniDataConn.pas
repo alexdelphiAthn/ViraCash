@@ -160,6 +160,10 @@ begin
      EsConexionPerdidaBBDD(E.ErrorCode) then
     raise EConexionPerdidaBBDD.Create(
       FFabrica.FormatearError(E.ErrorCode, E.Message, False));
+  if (FFabrica.Perfil.Motor = mbMariaDB) and (E.ErrorCode = 1062) and
+     (Pos('UQ_CB_CODIGO_BARRAS_CB', UpperCase(E.Message)) > 0) then
+    raise EClaveDuplicadaBBDD.Create(
+      FFabrica.FormatearError(E.ErrorCode, E.Message, bIncluirDetalle));
   raise EErrorBBDD.Create(
     FFabrica.FormatearError(
       E.ErrorCode, E.Message, bIncluirDetalle));

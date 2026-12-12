@@ -202,10 +202,10 @@ begin
     rLote.FechaCaducidad := AFechaCaducidad;
     rLote.FechaEntrada := AHoy;
     rLote.EsActivo := True;
-    case ARepositorio.Asegurar(rLote, AUsuario) of
+    case ARepositorio.DarDeAlta(rLote, AUsuario) of
       ralCreado:
         Inc(Result.Creados);
-      ralActualizado:
+      ralExistente:
         Inc(Result.Existentes);
       ralSerieEnOtroArticulo:
         Result.Errores := Result.Errores +

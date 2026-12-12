@@ -12,7 +12,7 @@
 {    - Repercutido: fza_facturas (normales, simplificadas y rectificativas)   }
 {      sin borradores, canceladas, anuladas ni facturas sustituidas.          }
 {      Las ventas sin fase solo entran con pSINFASE = 'S' (SIF sin activar).  }
-{    - Soportado: fza_facturas_compra grabadas salvo las canceladas.          }
+{    - Soportado: compras grabadas y compensaciones REAGP satisfechas.        }
 {    Parámetros: pDESDE, pHASTA, pEMP (CSV de empresas), pLIB (CSV de         }
 {    libros REP/SOP) y pSINFASE (S/N); los CSV vacíos no filtran.             }
 {******************************************************************************}
@@ -161,7 +161,59 @@ begin
     '  AND C.FECHA_FACC <= :pHASTA ' +
     '  AND (:pEMP = '''' OR FIND_IN_SET(C.CODIGO_EMP_FACC, :pEMP)) ' +
     '  AND (:pLIB = '''' OR FIND_IN_SET(''SOP'', :pLIB)) ' +
-    '  AND COALESCE(C.ESTADO_FACC, '''') <> ''CANCELADA'' ';
+    '  AND COALESCE(C.ESTADO_FACC, '''') <> ''CANCELADA'' ' +
+    '  AND COALESCE(C.MODALIDAD_FACC, '''') <> ''REAGP'' ';
+end;
+
+function SqlSoportadoReagp: string;
+const
+  PagosRecibo =
+    'SELECT SERIE_FACC_EFECPAG AS SERIE, NUMERO_FACC_EFECPAG AS NUMERO, ' +
+    'FECHA_EFECPAG AS FECHA, IMPORTE_EFECPAG AS IMPORTE ' +
+    'FROM fza_efectos_compra_pagos WHERE FECHA_EFECPAG <= :pHASTA ' +
+    'AND COALESCE(IMPORTE_EFECPAG, 0) <> 0 ' +
+    'UNION ALL ' +
+    // Pagos de efectos anteriores a la tabla de movimientos de pago.
+    'SELECT E.SERIE_FACC_EFEC, E.NUMERO_FACC_EFEC, E.FECHA_PAGO_EFEC, ' +
+    'E.IMPORTE_PAGADO_EFEC FROM fza_efectos_compra E ' +
+    'WHERE E.FECHA_PAGO_EFEC <= :pHASTA AND E.IMPORTE_PAGADO_EFEC > 0 ' +
+    'AND COALESCE(E.ESTADO_EFEC, '''') NOT IN (''ANULADO'', ''DEVUELTO'') ' +
+    'AND NOT EXISTS (SELECT 1 FROM fza_efectos_compra_pagos P ' +
+    'WHERE P.SERIE_FACC_EFECPAG = E.SERIE_FACC_EFEC ' +
+    'AND P.NUMERO_FACC_EFECPAG = E.NUMERO_FACC_EFEC ' +
+    'AND P.NUMERO_EFEC_EFECPAG = E.NUMERO_EFEC)';
+  ProporcionPagada =
+    'LEAST(GREATEST(A.ACUMULADO, 0), C.TOTAL_LIQUIDO_FACC) / ' +
+    'NULLIF(C.TOTAL_LIQUIDO_FACC, 0)';
+  ProporcionAnterior =
+    'LEAST(GREATEST(A.ACUMULADO - A.IMPORTE, 0), C.TOTAL_LIQUIDO_FACC) / ' +
+    'NULLIF(C.TOTAL_LIQUIDO_FACC, 0)';
+begin
+  // Calcular la diferencia acumulada para que los pagos parciales
+  // cuadren al céntimo incluso cuando caen en períodos distintos.
+  Result :=
+    'SELECT C.CODIGO_EMP_FACC, COALESCE(E.RAZON_SOCIAL_EMP, ''''), ' +
+    '  ''SOP'', A.FECHA, C.SERIE_FACC, C.NUMERO_FACC, ''REAGP'', ' +
+    '  COALESCE(C.NIF_PRV_FACC, ''''), COALESCE(C.RAZON_SOCIAL_PRV_FACC, ''''), ' +
+    '  CONCAT(C.SERIE_FACC, ''/'', C.NUMERO_FACC), 5, ''REAGP'', ' +
+    '  C.PORCENTAJE_COMPENSACION_FACC, ' +
+    '  ROUND(C.TOTAL_BASES_FACC * (' + ProporcionPagada + '), 2) - ' +
+    '  ROUND(C.TOTAL_BASES_FACC * (' + ProporcionAnterior + '), 2), ' +
+    '  ROUND(C.TOTAL_COMPENSACION_FACC * (' + ProporcionPagada + '), 2) - ' +
+    '  ROUND(C.TOTAL_COMPENSACION_FACC * (' + ProporcionAnterior + '), 2), ' +
+    '  0, 0, 0 FROM fza_facturas_compra C ' +
+    'JOIN (SELECT D.SERIE, D.NUMERO, D.FECHA, D.IMPORTE, ' +
+    '  SUM(D.IMPORTE) OVER (PARTITION BY D.SERIE, D.NUMERO ORDER BY D.FECHA ' +
+    '  ROWS UNBOUNDED PRECEDING) AS ACUMULADO ' +
+    '  FROM (SELECT P.SERIE, P.NUMERO, P.FECHA, SUM(P.IMPORTE) AS IMPORTE ' +
+    '    FROM (' + PagosRecibo + ') P GROUP BY P.SERIE, P.NUMERO, P.FECHA) D ' +
+    ') A ON A.SERIE = C.SERIE_FACC AND A.NUMERO = C.NUMERO_FACC ' +
+    'LEFT JOIN fza_empresas E ON E.CODIGO_EMP_EMP = C.CODIGO_EMP_FACC ' +
+    'WHERE A.FECHA >= :pDESDE AND A.FECHA <= :pHASTA ' +
+    '  AND (:pEMP = '''' OR FIND_IN_SET(C.CODIGO_EMP_FACC, :pEMP)) ' +
+    '  AND (:pLIB = '''' OR FIND_IN_SET(''SOP'', :pLIB)) ' +
+    '  AND C.MODALIDAD_FACC = ''REAGP'' AND C.ESTADO_FACC = ''CERRADA'' ' +
+    '  AND C.TOTAL_COMPENSACION_FACC > 0 AND C.TOTAL_LIQUIDO_FACC > 0 ';
 end;
 
 // Filas con importe de ambos libros; el porcentaje de recargo solo se
@@ -173,7 +225,8 @@ var
 begin
   sLibros := SqlRepercutido;
   if not ASoloExpedidas then
-    sLibros := sLibros + ' UNION ALL ' + SqlSoportado(AIncluirInversion);
+    sLibros := sLibros + ' UNION ALL ' + SqlSoportado(AIncluirInversion) +
+      ' UNION ALL ' + SqlSoportadoReagp;
   Result :=
     'SELECT D.EMPRESA, D.RAZON_SOCIAL_EMPRESA, D.LIBRO, D.FECHA, ' +
     '  D.SERIE, D.NUMERO, D.TIPO_DOC, D.NIF, D.NOMBRE, D.DOC_EXTERNO, ' +
@@ -216,12 +269,14 @@ begin
     sTipo := ', L.TIPO_DOC';
   Result :=
     'SELECT L.EMPRESA, L.LIBRO, L.PORC_IVA, L.PORC_RE' + sTipo + ', ' +
+    '  (L.TIPO_IVA = ''REAGP'') AS ESREAGP, ' +
     '  COUNT(DISTINCT CONCAT(L.SERIE, ''/'', L.NUMERO)) AS DOCUMENTOS, ' +
     '  SUM(L.BASE) AS BASE, SUM(L.CUOTA_IVA) AS CUOTA_IVA, ' +
     '  SUM(L.CUOTA_RE) AS CUOTA_RE, ' +
     '  SUM(L.BASE + L.CUOTA_IVA + L.CUOTA_RE) AS TOTAL ' +
     'FROM (' + SqlTramos(False, AgruparTipo) + ') L ' +
-    'GROUP BY L.EMPRESA, L.LIBRO, L.PORC_IVA, L.PORC_RE' + sTipo + ' ' +
+    'GROUP BY L.EMPRESA, L.LIBRO, L.PORC_IVA, L.PORC_RE, ESREAGP' +
+    sTipo + ' ' +
     'ORDER BY L.EMPRESA, L.LIBRO' + sTipo +
     ', L.PORC_IVA DESC, L.PORC_RE DESC';
 end;

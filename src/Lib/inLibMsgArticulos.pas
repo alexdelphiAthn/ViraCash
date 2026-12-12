@@ -107,6 +107,9 @@ SLeyendaAvisosBalance =
   SErrorCodigoSkuCodigoBarrasObligatorio =
     'Indique el código de SKU al añadir un nuevo código de barras. Para ' +
     'crear un SKU nuevo use la pestaña SKUs.';
+  SErrorGuardarArticuloAntesDeCodigoBarras =
+    'Grabe el artículo antes de añadir un código de barras. ' +
+    'El SKU se crea al grabar el artículo sin variaciones.';
   SErrorCampoCodigoBarrasAusente =
     'Falta el campo CODIGO_BARRAS_CB.';
   SErrorCodigoSkuObligatorio = 'Indique el código del SKU.';
@@ -119,8 +122,9 @@ SLeyendaAvisosBalance =
   SErrorNombreArticuloVacio =
     'Introduzca el nombre del artículo antes de grabar.';
   SErrorSimboloNombreArticulo =
-    'El carácter «%s» no se admite en el nombre del artículo. ' +
-    'Corrija el nombre antes de grabar.';
+    'El carácter «%s» no se admite en el nombre del artículo.';
+  SPreguntaGrabarArticuloAntesDePrecios =
+    'Hay que grabar el artículo antes de añadir precios. ¿Grabar ahora?';
   SErrorFamiliaArticuloObligatoria =
     'Seleccione una familia para el artículo antes de grabar.';
   SErrorDescripcionArticulo =

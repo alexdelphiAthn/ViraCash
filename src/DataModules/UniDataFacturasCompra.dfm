@@ -427,14 +427,35 @@
   object unqryLinFaccSkuPrint: TUniQuery
     Connection = dmConn.conUni
     SQL.Strings = (
-      'SELECT L.*'
+      'SELECT L.*,'
+      '       CASE WHEN NULLIF(L.NUMERO_ALBC_FACCLIN, '''') IS NOT NULL THEN'
+      '         COALESCE(CONCAT(CHAR(13,10 USING utf8mb4), ''Alb. '','
+      '         CONCAT_WS(''/'', NULLIF(L.SERIE_ALBC_FACCLIN, ''''),'
+      '           NULLIF(L.NUMERO_ALBC_FACCLIN, '''')),'
+      '         COALESCE(DATE_FORMAT(A.FECHA_ALBC, '' %d/%m/%Y''), ''''),'
+      '         CASE WHEN :ES_REAGP = 0 AND ROW_NUMBER() OVER (PARTITION BY'
+      '           L.SERIE_ALBC_FACCLIN, L.NUMERO_ALBC_FACCLIN'
+      '           ORDER BY L.LINEA_FACCLIN) = 1 THEN'
+      '           CONCAT(CHAR(13,10 USING utf8mb4), ''Base entrega '', FORMAT('
+      '             SUM(L.TOTAL_FACCLIN) OVER (PARTITION BY'
+      '               L.SERIE_ALBC_FACCLIN, L.NUMERO_ALBC_FACCLIN),'
+      '             2, ''es_ES'')) ELSE '''' END), '''')'
+      '       ELSE '''' END AS TRAZABILIDAD_ENTREGA_FACCLIN'
       '  FROM fza_facturas_compra_lineas L'
+      '  LEFT JOIN fza_albaranes_compra A'
+      '    ON A.SERIE_ALBC = L.SERIE_ALBC_FACCLIN'
+      '   AND A.NUMERO_ALBC = L.NUMERO_ALBC_FACCLIN'
       ' WHERE L.SERIE_FACC_FACCLIN = :SERIE_FACC'
       '   AND L.NUMERO_FACC_FACCLIN = :NUMERO_FACC'
       ' ORDER BY L.LINEA_FACCLIN')
     Left = 648
     Top = 24
     ParamData = <
+      item
+        DataType = ftInteger
+        Name = 'ES_REAGP'
+        Value = nil
+      end
       item
         DataType = ftUnknown
         Name = 'SERIE_FACC'

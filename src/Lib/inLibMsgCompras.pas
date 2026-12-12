@@ -193,6 +193,8 @@ resourcestring
   STituloOrigenRecepcion = 'Líneas recibidas del proveedor';
   SPreguntaCantidadOrigenRecepcion =
     'Cantidad que desea devolver de %s (pendiente: %g):';
+  SErrorSerieDevolucionCompraNoIndicada =
+    'Seleccione una serie de devoluciones de compra de la empresa.';
   SErrorContadorDevolucionCompra =
     'No se pudo obtener un número de devolución de compra válido. Revise ' +
     'el contador DC de la serie %s y empresa %s.';
@@ -730,6 +732,8 @@ resourcestring
     '¿Grabar de todas formas?';
   SErrorFacturaCompraNoInicializada =
     'No está inicializada la factura de compra.';
+  SAvisoImpresionCompraSinNif =
+    'El documento se imprimirá sin NIF del proveedor o emisor.';
   SErrorFacturaCompraElegirProveedorNoSeleccionada =
     'Crea o selecciona una factura de compra antes de elegir el proveedor.';
   SInfoGeneracionEfectosPagoCancelada =
@@ -737,8 +741,8 @@ resourcestring
   SInfoEfectosPagoGenerados =
     'Generados %d efecto(s) de pago.';
   SAvisoEfectosPagoNoGenerados =
-    'No se generaron efectos. Revisa que el borrador tenga forma de pago y ' +
-    'total, y que no tenga ya efectos pagados o remesados.';
+    'No se pueden generar efectos para este documento porque ya tiene ' +
+    'efectos con pagos, conciliados o remesados.';
   SErrorGenerarEfectosPagoSinBorrador =
     'No hay borrador activo (o hubo un error al generar).';
   SErrorEfectoCompraNoSeleccionado =
@@ -833,6 +837,15 @@ resourcestring
     'No hay efectos cargados.';
   SErrorEfectoRemesaCompraNoSeleccionado =
     'Selecciona un efecto de la remesa.';
+  SCaptionQuitarEfectoRemesaCompra = 'Quitar efecto';
+  SCaptionRechazarEfectoRemesaCompra = 'Registrar rechazo';
+  SPreguntaRechazarEfectoRemesaCompra =
+    '¿Registrar el rechazo bancario del efecto seleccionado? ' +
+    'Volverá a quedar pendiente para otra remesa.';
+  SInfoEfectoRemesaCompraRechazado =
+    'Rechazo registrado. El efecto queda pendiente para otra remesa.';
+  SErrorRechazarEfectoRemesaCompra =
+    'Solo se pueden rechazar efectos sin pagos de una remesa SEPA generada.';
   SErrorQuitarEfectosRemesaCompraConCargo =
     'No se pueden quitar efectos de una remesa con cargo realizado.';
   SPreguntaQuitarEfectoRemesaCompra =
@@ -879,15 +892,24 @@ resourcestring
     'El pago %s no tiene nombre de proveedor.';
   SErrorRemesaCompraSepaSinIbanBeneficiario =
     '%s no tiene IBAN ni en el efecto ni en la ficha del proveedor.';
+  SErrorRemesaCompraSepaSinIbanAgricultor =
+    '%s no tiene IBAN ni en el efecto ni en la ficha del cliente agricultor.';
   SErrorRemesaCompraSepaIbanNoValido =
     'El IBAN de %s no es válido: %s.';
   SErrorRemesaCompraSepaSinArchivo =
     'No se ha indicado el archivo de salida.';
   STextoBancoPagoRemesaSepa = 'la cuenta de cargo de la remesa';
   STextoConceptoTransferenciaRemesaCompra = 'Factura %s, efecto %d';
+  SAvisoRemesaCompraFinSemana =
+    'La fecha de cargo cae en fin de semana.';
+  SAvisoRemesaCompraSinBic =
+    'El banco de pago no tiene BIC. Puede indicarlo en Empresas > Bancos.';
   SAvisoRemesaCompraSepaIbanDistinto =
     '%s (pago %s): se usará el IBAN del efecto %s, pero la ficha del ' +
     'proveedor tiene %s.';
+  SAvisoRemesaCompraSepaIbanAgricultorDistinto =
+    '%s (pago %s): se usará el IBAN del efecto %s, pero la ficha del ' +
+    'cliente agricultor tiene %s.';
   SPreguntaRemesaCompraSepaAvisos =
     'Revise estos datos antes de continuar:%s%s%s¿Generar el fichero ' +
     'con ellos?';
@@ -1250,12 +1272,15 @@ resourcestring
     'como colaborador social), o que el proveedor emita su propia factura.';
   // Modalidades y textos legales (inLibComprasDirectas):
   SModalidadCompraDesconocida = 'Modalidad de compra desconocida: %s.';
+  SRegimenAlbaranConLineas =
+    'El régimen del albarán debe elegirse antes de añadir líneas.';
   SCompensacionAgricolaInvalida =
     'El porcentaje de compensación debe estar entre 0 y 100.';
   STextoAutofactura = 'Facturación por el destinatario';
   STextoReciboAgricola =
     'Recibo de compensación del régimen especial de agricultura, ' +
-    'ganadería y pesca. Firma del proveedor: ____________________';
+    'ganadería y pesca. Firma del productor: ____________________';
+  SNombreCorreoReciboAgricola = 'recibo de compensación REAGP';
   // FZ-ISSUE-925: abono de una devolucion a proveedor.
   SCaptionGenerarAbonoDevolucionCompra =
     'Generar abono';
@@ -1419,6 +1444,48 @@ resourcestring
     'Compras netas';
   STextoMargen100Compras =
     'Margen >= 100';
+
+resourcestring
+  SCaptionPesoBrutoCompra = 'Peso bruto';
+  SCaptionTaraCompra = 'Tara';
+  SErrorTaraSinPesoBruto = 'Indica el peso bruto para registrar la tara.';
+  SErrorPesosAlbaranInvalidos =
+    'El peso bruto debe ser positivo y la tara debe ser menor que el bruto.';
+
+resourcestring
+  SAlbaranesCompraPeriodosDistintos =
+    'Los albaranes de compra corresponden a trimestres de IVA distintos. ' +
+    'Selecciona los del mismo trimestre para cada borrador.';
+  SAlbaranCompraOtroPeriodoQueBorrador =
+    'El borrador ya contiene albaranes de otro trimestre de IVA. Crea un borrador ' +
+    'separado para esta entrega.';
+  SAlbaranReagpSinCanalAgrario =
+    'Asigna un canal de IVA agrario al albarán REAGP antes de facturarlo.';
+  SAlbaranOrdinarioCanalAgrario =
+    'El albarán es ordinario y tiene un canal de IVA agrario. ' +
+    'Corrige el canal y vuelve a grabar el albarán antes de facturarlo.';
+  SErrorCanalIvaAlbaranOrdinario =
+    'Seleccione un canal de IVA de régimen general para el albarán.';
+  SBorradorReagpSinCanalAgrario =
+    'El borrador REAGP debe conservar el canal de IVA agrario del albarán.';
+  SSinSerieFacturacionAlbaranesCompra =
+    'No hay una serie de factura de compra válida para esta empresa ' +
+    'y modalidad. Configúrala en Empresas > Series antes de crear el borrador.';
+  SIdentidadFacturaCompraConDetalle =
+    'No se puede cambiar la serie ni el número de una compra que ya ' +
+    'tiene líneas, albaranes o efectos vinculados.';
+
+resourcestring
+  SCanalAgricolaNoVigente =
+    'No hay un canal de IVA agrario vigente en la fecha del documento.';
+  SSeleccioneCanalAgricola =
+    'Selecciona el canal de IVA agrario correspondiente a esta entrega.';
+  SCanalAgricolaReciboGuardado =
+    'El canal de IVA agrario de un recibo ya guardado no se puede cambiar.';
+  SCanalIvaAgrario = 'Canal de IVA agrario';
+  SPorcentajeCanalAgricolaInvalido =
+    'El porcentaje normal del canal de IVA agrario debe ser mayor que cero ' +
+    'y no puede superar el 100 %.';
 
 implementation
 

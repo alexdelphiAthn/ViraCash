@@ -56,7 +56,7 @@ type
 implementation
 
 uses
-  UniDataPrestaShopEncolado;
+  UniDataPrestaShopEncolado, inLibRedondeo;
 
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
@@ -170,8 +170,14 @@ procedure TdmTarifas.unqryArticulosTarifasBeforePost(
   DataSet: TDataSet);
 var
   sTarifaAnterior: string;
+  Precio, PrecioFinal: Currency;
 begin
   inherited unqryTablaGBeforePost(DataSet);
+  Precio := DataSet.FieldByName('PRECIO_SALIDA_ARTTAR').AsCurrency;
+  PrecioFinal := RedondearACentimos(Precio * (1 -
+    DataSet.FieldByName('PORCENTAJE_DTO_ARTTAR').AsFloat / 100));
+  DataSet.FieldByName('PRECIO_FINAL_ARTTAR').AsCurrency := PrecioFinal;
+  DataSet.FieldByName('PRECIO_DTO_ARTTAR').AsCurrency := Precio - PrecioFinal;
   GetCodigoAutoFamilia;
   FArticuloTarifaAnteriorPrestaShop := '';
   FEncolarArticuloTarifaPrestaShop := False;

@@ -46,6 +46,20 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
               DataBinding.FieldName = 'NUMERO_ALBC'
               Width = 90
             end
+            object dbcGrdAlbcESTADO_ALBC: TcxGridDBColumn
+              Caption = 'Estado'
+              DataBinding.FieldName = 'ESTADO_ALBC'
+              Options.Editing = False
+              Options.Filtering = True
+              Width = 104
+            end
+            object dbcGrdAlbcFACTURA_VINCULADA_ALBC: TcxGridDBColumn
+              Caption = 'Factura vinculada'
+              DataBinding.FieldName = 'FACTURA_VINCULADA_ALBC'
+              Options.Editing = False
+              Options.Filtering = True
+              Width = 140
+            end
             object dbcGrdAlbcINSTANTEMOVIMIENTO_ALBC: TcxGridDBColumn
               Caption = 'Fecha y hora stock'
               DataBinding.FieldName = 'INSTANTE_MOVIMIENTO_ALBC'
@@ -79,9 +93,9 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
               DataBinding.FieldName = 'RAZON_SOCIAL_PRV_ALBC'
               Width = 220
             end
-            object dbcGrdAlbcTOTAL_PRENDAS_ALBC: TcxGridDBColumn
-              Caption = 'Prendas'
-              DataBinding.FieldName = 'TOTAL_PRENDAS_ALBC'
+            object dbcGrdAlbcTOTAL_CANTIDAD_ALBC: TcxGridDBColumn
+              Caption = 'Cantidad total'
+              DataBinding.FieldName = 'TOTAL_CANTIDAD_ALBC'
               Width = 90
             end
             object dbcGrdAlbcTOTAL_LINEAS_ALBC: TcxGridDBColumn
@@ -357,6 +371,28 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
                 OnKeyUp = cbbCODIGO_PRV_ALBCKeyUp
                 Width = 200
               end
+              object cbbAgricultorAlbc: TcxDBLookupComboBox
+                Left = 168
+                Top = 100
+                DataBinding.DataField = 'CODIGO_CLI_ALBC'
+                DataBinding.DataSource = dsTablaG
+                Properties.KeyFieldNames = 'CODIGO_PRV_PRV'
+                Properties.ListColumns = <
+                  item
+                    FieldName = 'RAZON_SOCIAL_PRV'
+                  end>
+                Properties.ListOptions.ShowHeader = False
+                Visible = False
+                Width = 200
+              end
+              object chkReagpAlbc: TcxCheckBox
+                Left = 656
+                Top = 125
+                Caption = 'Régimen agrario (REAGP)'
+                Properties.OnEditValueChanged = chkReagpAlbcChange
+                Visible = False
+                Width = 220
+              end
               object lblRefProveedor: TcxLabel
                 Left = 378
                 Top = 80
@@ -430,23 +466,22 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
                 TabOrder = 17
                 Transparent = True
               end
-              object lblTotalesTotalPrendas: TcxLabel
+              object lblCantidadTotal: TcxLabel
                 Left = 568
                 Top = 12
-                Caption = 'N'#186' de prendas'
+                Caption = 'Cantidad total'
                 TabOrder = 26
                 Transparent = True
               end
-              object curTotalesTOTAL_PRENDAS_ALBC: TcxDBCurrencyEdit
+              object txtCantidadTotal: TcxDBTextEdit
                 Left = 568
                 Top = 32
-                DataBinding.DataField = 'TOTAL_PRENDAS_ALBC'
+                DataBinding.DataField = 'TOTAL_CANTIDAD_ALBC'
                 DataBinding.DataSource = dsTablaG
-                Properties.DecimalPlaces = 0
-                Properties.DisplayFormat = '#,##0'
+                Properties.Alignment.Horz = taRightJustify
                 Properties.ReadOnly = True
                 TabOrder = 27
-                Width = 60
+                Width = 84
               end
             end
           end
@@ -589,6 +624,16 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
                     DataBinding.FieldName = 'DESCRIPCION_ARTICULO_ALBCLIN'
                     Width = 240
                   end
+                  object colLineaAlbcPesoBruto: TcxGridDBColumn
+                    Caption = 'Peso bruto'
+                    DataBinding.FieldName = 'PESO_BRUTO_ALBCLIN'
+                    Width = 84
+                  end
+                  object colLineaAlbcTara: TcxGridDBColumn
+                    Caption = 'Tara'
+                    DataBinding.FieldName = 'TARA_ALBCLIN'
+                    Width = 68
+                  end
                   object colLineaAlbcCANTIDAD: TcxGridDBColumn
                     Caption = 'Cantidad'
                     DataBinding.FieldName = 'CANTIDAD_ALBCLIN'
@@ -604,6 +649,7 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
                   object colLineaAlbcPORCENTAJE_IVA: TcxGridDBColumn
                     Caption = '% IVA'
                     DataBinding.FieldName = 'PORCENTAJE_IVA_ALBCLIN'
+                    Options.Editing = False
                     Width = 70
                   end
                   object colLineaAlbcTOTAL: TcxGridDBColumn
@@ -731,7 +777,7 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
                   Left = 230
                   Top = 18
                   DataBinding.DataField = 'TOTAL_BASES_ALBC'
-                  DataBinding.DataSource = dsTablaG
+                  DataBinding.DataSource = dsImportes
                   Properties.DisplayFormat = '#,##0.00 '#8364
                   Properties.DecimalPlaces = 2
                   Properties.ReadOnly = True
@@ -754,7 +800,7 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
                   Left = 230
                   Top = 50
                   DataBinding.DataField = 'TOTAL_IMPUESTOS_ALBC'
-                  DataBinding.DataSource = dsTablaG
+                  DataBinding.DataSource = dsImportes
                   Properties.DecimalPlaces = 2
                   Properties.DisplayFormat = '#,##0.00 '#8364
                   Properties.ReadOnly = True
@@ -801,7 +847,7 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
                   Left = 230
                   Top = 114
                   DataBinding.DataField = 'TOTAL_RETENCION_ALBC'
-                  DataBinding.DataSource = dsTablaG
+                  DataBinding.DataSource = dsImportes
                   Properties.DisplayFormat = '#,##0.00 '#8364
                   Properties.ReadOnly = True
                   TabOrder = 7
@@ -823,7 +869,7 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
                   Left = 230
                   Top = 146
                   DataBinding.DataField = 'TOTAL_LIQUIDO_ALBC'
-                  DataBinding.DataSource = dsTablaG
+                  DataBinding.DataSource = dsImportes
                   Properties.DisplayFormat = '#,##0.00 '#8364
                   Properties.ReadOnly = True
                   Properties.UseThousandSeparator = True
@@ -908,7 +954,7 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
                   Left = 272
                   Top = 240
                   DataBinding.DataField = 'TOTAL_DTO_COMERCIAL_ALBC'
-                  DataBinding.DataSource = dsTablaG
+                  DataBinding.DataSource = dsImportes
                   Properties.DisplayFormat = '#,##0.00 '#8364
                   Properties.ReadOnly = True
                   TabOrder = 15
@@ -942,11 +988,66 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
                   Left = 272
                   Top = 270
                   DataBinding.DataField = 'TOTAL_DTO_FINANCIERO_ALBC'
-                  DataBinding.DataSource = dsTablaG
+                  DataBinding.DataSource = dsImportes
                   Properties.DisplayFormat = '#,##0.00 '#8364
                   Properties.ReadOnly = True
                   TabOrder = 18
                   Width = 91
+                end
+                object lblCanalIvaAlbc: TcxLabel
+                  Left = 75
+                  Top = 305
+                  Width = 104
+                  Height = 24
+                  AutoSize = False
+                  Caption = 'Canal de IVA'
+                  Properties.Alignment.Horz = taRightJustify
+                  Properties.Alignment.Vert = taVCenter
+                  Transparent = True
+                end
+                object cbbCanalIvaAlbc: TcxDBLookupComboBox
+                  Left = 185
+                  Top = 305
+                  DataBinding.DataField = 'CODIGO_IVA_ALBC'
+                  DataBinding.DataSource = dsTablaG
+                  Properties.KeyFieldNames = 'CODIGO_IVA'
+                  Properties.ListColumns = <
+                    item
+                      FieldName = 'DESCRIPCION_IVA_IVAGRP'
+                    end>
+                  Properties.ListOptions.ShowHeader = False
+                  Width = 178
+                end
+                object cbbCanalAgrarioAlbc: TcxDBLookupComboBox
+                  Left = 185
+                  Top = 305
+                  DataBinding.DataField = 'CODIGO_IVA_ALBC'
+                  DataBinding.DataSource = dsTablaG
+                  Properties.ImmediatePost = True
+                  Properties.KeyFieldNames = 'CODIGO_IVA'
+                  Properties.ListColumns = <
+                    item
+                      FieldName = 'DESCRIPCION_IVA_IVAGRP'
+                    end>
+                  Properties.ListOptions.ShowHeader = False
+                  Visible = False
+                  Width = 178
+                end
+                object lblCompensacionAlbc: TcxLabel
+                  Left = 390
+                  Top = 16
+                  Caption = 'Compensación REAGP'
+                  Transparent = True
+                  Visible = False
+                end
+                object curCompensacionAlbc: TcxDBCurrencyEdit
+                  Left = 555
+                  Top = 16
+                  DataBinding.DataField = 'TOTAL_COMPENSACION_ALBC'
+                  DataBinding.DataSource = dsImportes
+                  Properties.ReadOnly = True
+                  Visible = False
+                  Width = 95
                 end
                 object grpDesgloseImpuestos: TcxGroupBox
                   Left = 384
@@ -1065,7 +1166,7 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
                     Left = 145
                     Top = 80
                     DataBinding.DataField = 'TOTAL_BASEI_IVAN_ALBC'
-                    DataBinding.DataSource = dsTablaG
+                    DataBinding.DataSource = dsImportes
                     Properties.DisplayFormat = '#,##0.00 '#8364
                     Properties.ReadOnly = True
                     Style.BorderStyle = ebsNone
@@ -1091,7 +1192,7 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
                     Left = 296
                     Top = 80
                     DataBinding.DataField = 'TOTAL_IVAN_ALBC'
-                    DataBinding.DataSource = dsTablaG
+                    DataBinding.DataSource = dsImportes
                     Properties.DisplayFormat = '#,##0.00 '#8364
                     Properties.ReadOnly = True
                     Style.BorderStyle = ebsNone
@@ -1117,7 +1218,7 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
                     Left = 442
                     Top = 80
                     DataBinding.DataField = 'TOTAL_REN_ALBC'
-                    DataBinding.DataSource = dsTablaG
+                    DataBinding.DataSource = dsImportes
                     Properties.DisplayFormat = '#,##0.00 '#8364
                     Properties.ReadOnly = True
                     Style.BorderStyle = ebsNone
@@ -1139,7 +1240,7 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
                     Left = 145
                     Top = 128
                     DataBinding.DataField = 'TOTAL_BASEI_IVAR_ALBC'
-                    DataBinding.DataSource = dsTablaG
+                    DataBinding.DataSource = dsImportes
                     Properties.DisplayFormat = '#,##0.00 '#8364
                     Properties.ReadOnly = True
                     Style.BorderStyle = ebsNone
@@ -1165,7 +1266,7 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
                     Left = 296
                     Top = 128
                     DataBinding.DataField = 'TOTAL_IVAR_ALBC'
-                    DataBinding.DataSource = dsTablaG
+                    DataBinding.DataSource = dsImportes
                     Properties.DisplayFormat = '#,##0.00 '#8364
                     Properties.ReadOnly = True
                     Style.BorderStyle = ebsNone
@@ -1191,7 +1292,7 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
                     Left = 442
                     Top = 128
                     DataBinding.DataField = 'TOTAL_RER_ALBC'
-                    DataBinding.DataSource = dsTablaG
+                    DataBinding.DataSource = dsImportes
                     Properties.DisplayFormat = '#,##0.00 '#8364
                     Properties.ReadOnly = True
                     Style.BorderStyle = ebsNone
@@ -1213,7 +1314,7 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
                     Left = 145
                     Top = 176
                     DataBinding.DataField = 'TOTAL_BASEI_IVAS_ALBC'
-                    DataBinding.DataSource = dsTablaG
+                    DataBinding.DataSource = dsImportes
                     Properties.DisplayFormat = '#,##0.00 '#8364
                     Properties.ReadOnly = True
                     Style.BorderStyle = ebsNone
@@ -1239,7 +1340,7 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
                     Left = 296
                     Top = 176
                     DataBinding.DataField = 'TOTAL_IVAS_ALBC'
-                    DataBinding.DataSource = dsTablaG
+                    DataBinding.DataSource = dsImportes
                     Properties.DisplayFormat = '#,##0.00 '#8364
                     Properties.ReadOnly = True
                     Style.BorderStyle = ebsNone
@@ -1265,7 +1366,7 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
                     Left = 442
                     Top = 176
                     DataBinding.DataField = 'TOTAL_RES_ALBC'
-                    DataBinding.DataSource = dsTablaG
+                    DataBinding.DataSource = dsImportes
                     Properties.DisplayFormat = '#,##0.00 '#8364
                     Properties.ReadOnly = True
                     Style.BorderStyle = ebsNone
@@ -1287,7 +1388,7 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
                     Left = 145
                     Top = 224
                     DataBinding.DataField = 'TOTAL_BASEI_IVAE_ALBC'
-                    DataBinding.DataSource = dsTablaG
+                    DataBinding.DataSource = dsImportes
                     Properties.DisplayFormat = '#,##0.00 '#8364
                     Properties.ReadOnly = True
                     Style.BorderStyle = ebsNone
@@ -1313,7 +1414,7 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
                     Left = 296
                     Top = 224
                     DataBinding.DataField = 'TOTAL_IVAE_ALBC'
-                    DataBinding.DataSource = dsTablaG
+                    DataBinding.DataSource = dsImportes
                     Properties.DisplayFormat = '#,##0.00 '#8364
                     Properties.ReadOnly = True
                     Style.BorderStyle = ebsNone
@@ -1339,7 +1440,7 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
                     Left = 442
                     Top = 224
                     DataBinding.DataField = 'TOTAL_REE_ALBC'
-                    DataBinding.DataSource = dsTablaG
+                    DataBinding.DataSource = dsImportes
                     Properties.DisplayFormat = '#,##0.00 '#8364
                     Properties.ReadOnly = True
                     Style.BorderStyle = ebsNone
@@ -1383,7 +1484,7 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
             Left = 16
             Top = 32
             DataBinding.DataField = 'TOTAL_BASES_ALBC'
-            DataBinding.DataSource = dsTablaG
+            DataBinding.DataSource = dsImportes
             Properties.DisplayFormat = '#,##0.00 '#8364
             Properties.ReadOnly = True
             TabOrder = 1
@@ -1400,7 +1501,7 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
             Left = 176
             Top = 32
             DataBinding.DataField = 'TOTAL_IMPUESTOS_ALBC'
-            DataBinding.DataSource = dsTablaG
+            DataBinding.DataSource = dsImportes
             Properties.DisplayFormat = '#,##0.00 '#8364
             Properties.ReadOnly = True
             TabOrder = 3
@@ -1417,7 +1518,7 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
             Left = 336
             Top = 32
             DataBinding.DataField = 'TOTAL_LIQUIDO_ALBC'
-            DataBinding.DataSource = dsTablaG
+            DataBinding.DataSource = dsImportes
             Properties.DisplayFormat = '#,##0.00 '#8364
             Properties.ReadOnly = True
             TabOrder = 5
@@ -1526,6 +1627,15 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
   end
   inherited pmFiltros: TPopupMenu
     Left = 552
+  end
+  object dsImportes: TDataSource
+    AutoEdit = False
+    Left = 568
+    Top = 440
+  end
+  object importesPrevios: TClientDataSet
+    Left = 600
+    Top = 440
   end
   object ActionList1: TActionList
     Left = 656

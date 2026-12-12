@@ -961,7 +961,7 @@ begin
   if APrefijoLinea = 'ALBCLIN' then
     CrearColumnaDescuentoCompra(AVista, APrefijoLinea);
   CrearColumnaHostDocumento(AVista, SCaptionColumnaPedidoPorcentajeIva,
-    'PORCENTAJE_IVA_' + APrefijoLinea, 70, True);
+    'PORCENTAJE_IVA_' + APrefijoLinea, 70, APrefijoLinea <> 'ALBCLIN');
   if AModo = mcsTallasHorPed then
     Result.ColTotalUds := CrearColumnaHostDocumento(AVista,
       SCaptionColumnaCompraTotalUnidades,

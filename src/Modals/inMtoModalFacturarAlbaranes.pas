@@ -31,7 +31,7 @@ uses
   cxTextEdit, cxButtonEdit, cxMaskEdit, cxDropDownEdit, cxRadioGroup, cxStyles,
   cxCustomData, cxFilter, cxData, cxDataStorage, cxDBData, cxGridLevel,
   cxGridCustomView, cxGridCustomTableView, cxGridTableView,
-  cxGridDBTableView, cxGrid,
+  cxGridDBTableView, cxGrid, cxCheckBox,
   inLibFacturacionAlbaranesCompraPersistenciaIntf,
   inLibOpcionesDocumentoIntf;
 
@@ -43,6 +43,7 @@ type
     lblProveedor:    TcxLabel;
     btnProveedor:    TcxButtonEdit;
     btnCargar:       TcxButton;
+    chkFacturarReagp: TcxCheckBox;
     lblNombrePrv:    TcxLabel;
     rgModo:          TcxRadioGroup;
     lblFacExistente: TcxLabel;
@@ -63,6 +64,9 @@ type
     procedure FormDestroy(Sender: TObject);
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure btnCargarClick(Sender: TObject);
+    procedure FiltroPropertiesChange(Sender: TObject);
+    procedure btnProveedorExit(Sender: TObject);
+    procedure chkFacturarReagpPropertiesChange(Sender: TObject);
     procedure btnEmpresaPropertiesButtonClick(Sender: TObject;
                                               AButtonIndex: Integer);
     procedure btnProveedorPropertiesButtonClick(Sender: TObject;
@@ -80,9 +84,12 @@ type
     FFacSerie: string;
     FFacNumero: string;
     procedure ActualizarModo;
+    procedure LimpiarResultados;
+    function ObtenerEsReagp: Boolean;
     procedure CargarProveedorNombre(const APrv: string);
     procedure CargarFacturasAbiertas(const AEmp, APrv: string);
     procedure RecogerAlbaranes(ASeries, ANumeros: TStringList);
+    function AlbaranesDelMismoTrimestre(ASeries, ANumeros: TStrings): Boolean;
     function  ResolverFacturaExistente(out ASerie, ANumero: string): Boolean;
     function  ProponerOpcionesBorrador(
       const ASerieAlbaran, ANumeroAlbaran: string): TOpcionesDocumento;
@@ -96,6 +103,7 @@ type
   public
     // Prefija empresa y proveedor (p.ej. desde la cabecera del Mto llamante).
     procedure SetContexto(const AEmpresa, AProveedor: string);
+    property EsReagp: Boolean read ObtenerEsReagp;
     property Confirmado:    Boolean read FConfirmado;
     property FacturaSerie:  string  read FFacSerie;
     property FacturaNumero: string  read FFacNumero;
@@ -104,14 +112,15 @@ type
 implementation
 
 uses
-  inLibMensajesVcl,
+  System.DateUtils, inLibMensajesVcl,
   inLibUser, inLibGenBusq, inLibFormatoDocumento,
   UniDataFormatoDocumentoRepositorio,
   inLibMsgFacturas, inLibMsgVentas, inLibMsgCompras,
   inLibVentasPantallaIntf,
   UniDataVentasPantallaComposicion,
   inMtoModalOpcionesDocumento, inLibMsgOpcionesDocumento,
-  UniDataOpcionesDocumentoRepositorio;
+  UniDataOpcionesDocumentoRepositorio, UniDataComprasDirectas, inLibReagpVcl,
+  inLibLibrosIva;
 
 {$R *.dfm}
 
@@ -136,6 +145,7 @@ begin
   FRepositorio := oContexto.Repositorio;
   FDsAlb := TDataSource.Create(Self);
   tvAlb.DataController.DataSource := FDsAlb;
+  chkFacturarReagp.Visible := ReagpEnUso(ParametrosApp);
   rgModo.ItemIndex := 0;
   ActualizarModo;
 end;
@@ -167,6 +177,11 @@ begin
       Key := 0;
       btnProveedorPropertiesButtonClick(btnProveedor, 0);
     end;
+  end
+  else if (Key = VK_RETURN) and btnProveedor.Focused then
+  begin
+    Key := 0;
+    btnCargarClick(btnCargar);
   end;
 end;
 
@@ -175,6 +190,7 @@ procedure TfrmModalFacturarAlbaranes.SetContexto(const AEmpresa,
 begin
   btnEmpresa.Text   := AEmpresa;
   btnProveedor.Text := AProveedor;
+  btnProveedorExit(btnProveedor);
 end;
 
 procedure TfrmModalFacturarAlbaranes.ActualizarModo;
@@ -197,7 +213,7 @@ procedure TfrmModalFacturarAlbaranes.CargarProveedorNombre(const APrv: string);
 begin
   lblNombrePrv.Caption := '';
   if APrv <> '' then
-    lblNombrePrv.Caption := FRepositorio.BuscarNombreProveedor(APrv);
+    lblNombrePrv.Caption := FRepositorio.BuscarNombreProveedor(APrv, EsReagp);
 end;
 
 procedure TfrmModalFacturarAlbaranes.CargarFacturasAbiertas(const AEmp,
@@ -210,7 +226,7 @@ begin
   FFacNumeros.Clear;
   cbbFacExistente.Properties.Items.Clear;
   cbbFacExistente.ItemIndex := -1;
-  Facturas := FRepositorio.ListarFacturasAbiertas(AEmp, APrv);
+  Facturas := FRepositorio.ListarFacturasAbiertas(AEmp, APrv, EsReagp);
   for Factura in Facturas do
   begin
     // Listas paralelas: el ItemIndex del combo indexa serie/numero reales.
@@ -221,6 +237,49 @@ begin
         ConexionPrincipal).LeerFormatoEmpresa(AEmp), Factura.Serie,
         Factura.Numero) + '   (' +
       FormatDateTime('dd/mm/yyyy', Factura.Fecha) + ')');
+  end;
+end;
+
+function TfrmModalFacturarAlbaranes.ObtenerEsReagp: Boolean;
+begin
+  Result := ReagpEnUso(ParametrosApp) and chkFacturarReagp.Checked;
+end;
+
+procedure TfrmModalFacturarAlbaranes.chkFacturarReagpPropertiesChange(
+  Sender: TObject);
+begin
+  if EsReagp then
+    lblProveedor.Caption := 'Agricultor'
+  else
+    lblProveedor.Caption := 'Proveedor';
+  btnProveedor.Clear;
+  lblNombrePrv.Caption := '';
+  LimpiarResultados;
+end;
+
+procedure TfrmModalFacturarAlbaranes.FiltroPropertiesChange(Sender: TObject);
+begin
+  if Sender = btnProveedor then
+    lblNombrePrv.Caption := '';
+  LimpiarResultados;
+end;
+
+procedure TfrmModalFacturarAlbaranes.btnProveedorExit(Sender: TObject);
+begin
+  if Assigned(FRepositorio) then
+    CargarProveedorNombre(Trim(btnProveedor.Text));
+end;
+
+procedure TfrmModalFacturarAlbaranes.LimpiarResultados;
+begin
+  if Assigned(FDsAlb) then
+  begin
+    FDsAlb.DataSet := nil;
+    FConsultaAlbaranes := nil;
+    FFacSeries.Clear;
+    FFacNumeros.Clear;
+    cbbFacExistente.Properties.Items.Clear;
+    cbbFacExistente.ItemIndex := -1;
   end;
 end;
 
@@ -236,14 +295,18 @@ begin
   else
   begin
     CargarProveedorNombre(sPrv);
-    FDsAlb.DataSet := nil;
-    FConsultaAlbaranes := FRepositorio.ConsultarAlbaranesPendientes(
-      sEmp,
-      sPrv);
-    FDsAlb.DataSet := FConsultaAlbaranes.DataSet;
-    CargarFacturasAbiertas(sEmp, sPrv);
-    if FConsultaAlbaranes.DataSet.IsEmpty then
-      ShowMessage_fza(SInfoAlbaranesPendientesProveedorNoEncontrados);
+    LimpiarResultados;
+    if EsReagp and (lblNombrePrv.Caption = '') then
+      ShowMessage_fza(SClienteAgricultorObligatorio)
+    else
+    begin
+      FConsultaAlbaranes := FRepositorio.ConsultarAlbaranesPendientes(
+        sEmp, sPrv, EsReagp);
+      FDsAlb.DataSet := FConsultaAlbaranes.DataSet;
+      CargarFacturasAbiertas(sEmp, sPrv);
+      if FConsultaAlbaranes.DataSet.IsEmpty then
+        ShowMessage_fza(SInfoAlbaranesPendientesProveedorNoEncontrados);
+    end;
   end;
 end;
 
@@ -271,18 +334,25 @@ procedure TfrmModalFacturarAlbaranes.btnProveedorPropertiesButtonClick(
 var
   Consulta: IConsultaFacturacionAlbaranesCompra;
   Datos: TDataSet;
-  sVal: string;
+  Titulo, Perfil: string;
 begin
   inherited;
-  Consulta := FRepositorio.ConsultarProveedores;
+  Consulta := FRepositorio.ConsultarProveedores(EsReagp);
   Datos := Consulta.DataSet;
-  if BusquedaVisual.EjecutarBusquedaDataSet(
-       STituloBuscarProveedorFacturarAlbaranes,
-       Datos, 'srchPrvFacAlb', Self) then
+  if EsReagp then
   begin
-    sVal := Datos.FieldByName('CODIGO_PRV_PRV').AsString;
-    btnProveedor.Text := sVal;
-    CargarProveedorNombre(sVal);
+    Titulo := STituloBuscarAgricultores;
+    Perfil := 'srchAgricultorFacAlb';
+  end
+  else
+  begin
+    Titulo := STituloBuscarProveedorFacturarAlbaranes;
+    Perfil := 'srchPrvFacAlb';
+  end;
+  if BusquedaVisual.EjecutarBusquedaDataSet(Titulo, Datos, Perfil, Self) then
+  begin
+    btnProveedor.Text := Datos.FieldByName('CODIGO_PRV_PRV').AsString;
+    btnProveedorExit(btnProveedor);
   end;
 end;
 
@@ -355,7 +425,10 @@ begin
   Result.Empresa := Trim(btnEmpresa.Text);
   Result.Tipo := TIPO_DOC_FACTURA_COMPRA;
   Result.Fecha := Date;
-  Result.MueveStock := True;
+  Result.MueveStock := False;
+  if EsReagp then
+    Result.Serie := AsegurarSerieReciboAgricola(ConexionPrincipal,
+      Result.Empresa, IdentidadSesion.Usuario);
   vDatos := FConsultaAlbaranes.DataSet.Lookup('SERIE_ALBC;NUMERO_ALBC',
     VarArrayOf([ASerieAlbaran, ANumeroAlbaran]),
     'CODIGO_ALM_ALBC;FORMA_PAGO_ALBC');
@@ -366,7 +439,7 @@ begin
   end;
   if Result.FormaPago = '' then
     Result.FormaPago := FRepositorio.BuscarFormaPagoProveedor(
-      Trim(btnProveedor.Text));
+      Trim(btnProveedor.Text), EsReagp);
 end;
 
 function TfrmModalFacturarAlbaranes.SolicitarOpcionesBorrador(
@@ -375,12 +448,20 @@ function TfrmModalFacturarAlbaranes.SolicitarOpcionesBorrador(
 var
   oConfig: TConfiguracionOpcionesDocumento;
   oTipo: TTipoOpcionesDocumento;
+  Lector: ILectorOpcionesDocumento;
 begin
   oTipo := Default(TTipoOpcionesDocumento);
   oTipo.Codigo := TIPO_DOC_FACTURA_COMPRA;
+  oTipo.Subtipo := 'NORMAL';
   oTipo.Nombre := SNombreFacturaCompraOpcionesDocumento;
   oConfig := Default(TConfiguracionOpcionesDocumento);
   oConfig.Titulo := STituloBorradorFacturaCompraOpcionesDocumento;
+  if EsReagp then
+  begin
+    oTipo.Subtipo := 'REAGP';
+    oTipo.Nombre := 'Recibo REAGP';
+    oConfig.Titulo := 'Borrador de recibo REAGP';
+  end;
   oConfig.Tipos := [oTipo];
   oConfig.Propuesta := ProponerOpcionesBorrador(ASerieAlbaran,
     ANumeroAlbaran);
@@ -389,9 +470,14 @@ begin
     codFecha, codFormaPago];
   oConfig.Fijos := [codEmpresa];
   oConfig.PermiteNumeroManual := True;
-  Result := TfrmModalOpcionesDocumento.Solicitar(Self,
-    CrearLectorOpcionesDocumentoUniDAC(ConexionPrincipal), oConfig,
-    AOpciones);
+  Lector := CrearLectorOpcionesDocumentoUniDAC(ConexionPrincipal);
+  Result := Length(Lector.ListarSeries(oConfig.Propuesta.Empresa,
+    oTipo.Codigo, oTipo.Subtipo)) > 0;
+  if Result then
+    Result := TfrmModalOpcionesDocumento.Solicitar(Self, Lector, oConfig,
+      AOpciones)
+  else
+    ShowMessage_fza(SSinSerieFacturacionAlbaranesCompra);
 end;
 
 // En modo «incorporar» (ItemIndex = 1) hace falta una factura destino
@@ -491,10 +577,9 @@ begin
       [nOk, nSkip, nFallidos, nPendientes]);
     if FConfirmado then
       sResumen := sResumen + sLineBreak +
-        Format(SBorradorResultadoAlbaranesCompra,
-          [sSerieAcum, sNumAcum]) + sLineBreak +
-        // FZ-ISSUE-632: el n.º de factura del proveedor no se deduce del
-        // albarán; el usuario lo completa antes de cerrar el borrador.
+        Format(SBorradorResultadoAlbaranesCompra, [sSerieAcum, sNumAcum]);
+    if FConfirmado and not EsReagp then
+      sResumen := sResumen + sLineBreak +
         SAvisoNumeroProveedorBorradorAlbaranesCompra;
     ShowMessage_fza(sResumen + sLineBreak +
       sLineBreak + Detalle.Text);
@@ -502,6 +587,37 @@ begin
       ModalResult := mrOk;
   finally
     FreeAndNil(Detalle);
+  end;
+end;
+
+function TfrmModalFacturarAlbaranes.AlbaranesDelMismoTrimestre(
+  ASeries, ANumeros: TStrings): Boolean;
+var
+  Indice: Integer;
+  Datos: TDataSet;
+  Fecha: Variant;
+  FechaEntrega: TDateTime;
+  Periodo, PrimerPeriodo: Integer;
+begin
+  Result := True;
+  PrimerPeriodo := 0;
+  Datos := FConsultaAlbaranes.DataSet;
+  for Indice := 0 to ASeries.Count - 1 do
+  begin
+    Fecha := Datos.Lookup('SERIE_ALBC;NUMERO_ALBC',
+      VarArrayOf([ASeries[Indice], ANumeros[Indice]]), 'FECHA_ALBC');
+    if VarIsNull(Fecha) or VarIsEmpty(Fecha) then
+      Result := False
+    else
+    begin
+      FechaEntrega := VarToDateTime(Fecha);
+      Periodo := YearOf(FechaEntrega) * 4 +
+        PeriodoDeFechaLibrosIva(FechaEntrega, True);
+      if Indice = 0 then
+        PrimerPeriodo := Periodo
+      else if Periodo <> PrimerPeriodo then
+        Result := False;
+    end;
   end;
 end;
 
@@ -516,9 +632,14 @@ begin
   lNumeros := TStringList.Create;
   try
     RecogerAlbaranes(lSeries, lNumeros);
-    if (lSeries.Count > 0) and
-       PrepararDestino(lSeries, lNumeros, sSerie, sNumero, oOpciones) then
-      FacturarAlbaranes(lSeries, lNumeros, sSerie, sNumero, oOpciones);
+    if lSeries.Count > 0 then
+    begin
+      if not AlbaranesDelMismoTrimestre(lSeries, lNumeros) then
+        ShowMessage_fza(SAlbaranesCompraPeriodosDistintos)
+      else if PrepararDestino(lSeries, lNumeros, sSerie, sNumero, oOpciones)
+      then
+        FacturarAlbaranes(lSeries, lNumeros, sSerie, sNumero, oOpciones);
+    end;
   finally
     FreeAndNil(lSeries);
     FreeAndNil(lNumeros);

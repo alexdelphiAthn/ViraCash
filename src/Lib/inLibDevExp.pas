@@ -38,7 +38,9 @@ uses
     inLibFacturas, inLibFacturasLecturasIntf;
   procedure BusqAllGrid(var AdbTvGen: TcxGridDBTableView;
                         AsDatoBusq: String;
-                        ASoloVisibles: Boolean = False);
+                        ASoloVisibles: Boolean = False;
+                        AColumnaExacta: TcxGridDBColumn = nil;
+                        const AValorExacto: string = '');
   procedure GrabarGrids(frmMto: TComponent);
   function CheckOpenGrids(frmMto: TComponent):Boolean;
   procedure CancelarGrids(ApcPrincipal:TcxPageControl);
@@ -1228,7 +1230,8 @@ begin
 end;
 
 procedure BusqAllGrid(var AdbTvGen: TcxGridDBTableView; AsDatoBusq: String;
-  ASoloVisibles: Boolean);
+  ASoloVisibles: Boolean; AColumnaExacta: TcxGridDBColumn;
+  const AValorExacto: string);
 const
   CMaxLongitudBusquedaGlobal = 128;
 var
@@ -1260,6 +1263,9 @@ begin
         oFiltro.Root.Clear;
         oFiltro.Root.BoolOperatorKind := fboAnd;
         oListaBusqueda := oFiltro.Root.AddItemList(fboOr);
+        if Assigned(AColumnaExacta) and (AValorExacto <> '') then
+          oListaBusqueda.AddItem(AColumnaExacta, foEqual,
+            AValorExacto, AValorExacto);
           for i := 0 to AdbTvGen.ColumnCount - 1 do
           begin
             if (not ASoloVisibles or AdbTvGen.Columns[i].Visible) and

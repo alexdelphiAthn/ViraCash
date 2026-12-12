@@ -226,6 +226,7 @@ type
     lvBancos: TcxGridLevel;
     tvBancosNOMBRE_EMPBAN: TcxGridDBColumn;
     tvBancosIBAN_EMPBAN: TcxGridDBColumn;
+    tvBancosBIC_EMPBAN: TcxGridDBColumn;
     tvBancosNOMBRE_BAN: TcxGridDBColumn;
     tvBancosESDEFECTO_COBRO_EMPBAN: TcxGridDBColumn;
     tvBancosESDEFECTO_PAGO_EMPBAN: TcxGridDBColumn;

@@ -26,7 +26,8 @@ function TextoProveedorDocumento(
   const ACampoCodigoProveedor: string): string;
 function TextoTotalPrendasDocumento(
   ACabecera: TDataSet;
-  AObtenerTotal: TObtenerTotalDocumento): string;
+  AObtenerTotal: TObtenerTotalDocumento;
+  const AFormato: string = '#,##0'): string;
 
 // Los controles se reciben como pares porcentaje/importe tras los títulos.
 procedure MostrarRecargoDocumento(ADatos: TDataSet;
@@ -79,12 +80,12 @@ end;
 
 function TextoTotalPrendasDocumento(
   ACabecera: TDataSet;
-  AObtenerTotal: TObtenerTotalDocumento): string;
+  AObtenerTotal: TObtenerTotalDocumento; const AFormato: string): string;
 begin
   Result := '0';
   if Assigned(ACabecera) and ACabecera.Active and
      (not ACabecera.IsEmpty) and Assigned(AObtenerTotal) then
-    Result := FormatFloat('#,##0', AObtenerTotal);
+    Result := FormatFloat(AFormato, AObtenerTotal);
 end;
 
 procedure MostrarRecargoDocumento(ADatos: TDataSet;

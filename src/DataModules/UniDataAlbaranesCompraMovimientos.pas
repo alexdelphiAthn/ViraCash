@@ -196,7 +196,8 @@ end;
 // El almacén de línea o celda siempre tiene prioridad.
 procedure LeerCabeceraAlbaran(AConn: TUniConnection;
                               const ASerieAlbc, ANumAlbc: string;
-                              out ACodigoEmp, ACodigoAlmCab: string;
+                              out ACodigoEmp, ACodigoAlmCab,
+                                AModalidad: string;
                               out AInstanteMovimiento: TDateTime);
 var
   q: TUniQuery;
@@ -208,7 +209,7 @@ begin
   try
     q.Connection := AConn;
     q.SQL.Text :=
-      'SELECT CODIGO_EMP_ALBC, CODIGO_ALM_ALBC, ' +
+      'SELECT CODIGO_EMP_ALBC, CODIGO_ALM_ALBC, MODALIDAD_ALBC, ' +
       '       COALESCE(INSTANTE_MOVIMIENTO_ALBC, ' +
       '                CAST(FECHA_ALBC AS datetime), NOW()) ' +
       '         AS INSTANTE_MOVIMIENTO ' +
@@ -222,6 +223,7 @@ begin
         [ASerieAlbc, ANumAlbc]);
     ACodigoEmp    := q.FieldByName('CODIGO_EMP_ALBC').AsString;
     ACodigoAlmCab := q.FieldByName('CODIGO_ALM_ALBC').AsString;
+    AModalidad := q.FieldByName('MODALIDAD_ALBC').AsString;
     AInstanteMovimiento :=
       q.FieldByName('INSTANTE_MOVIMIENTO').AsDateTime;
   finally
@@ -459,13 +461,13 @@ var
   spIns: TUniStoredProc;
   spInsLote: TUniStoredProc;
   sCodigoEmp, sCodigoAlmCab, sCodigoAlm, sCodigoSku, sCodigoArt,
-  sNumeroMov, sLinea, sTipoMov: string;
+  sNumeroMov, sLinea, sTipoMov, Modalidad: string;
   dtInstanteMovimiento: TDateTime;
   iCount, iServicios: Integer;
   rCantidad, rPrecio, rTotal: Double;
 begin
   LeerCabeceraAlbaran(AConn, ASerieAlbc, ANumAlbc, sCodigoEmp, sCodigoAlmCab,
-                      dtInstanteMovimiento);
+    Modalidad, dtInstanteMovimiento);
   // Sanidad: bloquear doble generacion. Si ya hay movs del albaran, no
   // generamos otra vez. La reversion debe llamarse explicita antes.
   qChk := TUniQuery.Create(nil);
@@ -568,8 +570,9 @@ begin
       raise Exception.CreateFmt(
         SErrorAlbaranCompraSinCantidadParaMovimientos,
         [ASerieAlbc, ANumAlbc]);
-    ActualizarArticulosProveedorDesdeAlbaranCompra(AConn, ASerieAlbc,
-      ANumAlbc, AUsuario);
+    if Modalidad <> 'REAGP' then
+      ActualizarArticulosProveedorDesdeAlbaranCompra(AConn, ASerieAlbc,
+        ANumAlbc, AUsuario);
     ActualizarCostesSkuDesdeAlbaranCompra(AConn, ASerieAlbc, ANumAlbc,
       AUsuario);
     if iCount > 0 then

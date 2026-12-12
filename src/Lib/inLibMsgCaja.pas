@@ -104,6 +104,9 @@ resourcestring
   STituloTarifasCaja = 'Tarifas de caja (IVA incluido)';
   SAvisoTarifaCajaInexistente =
     'La tarifa "%s" no existe o está inactiva. Se aplica "%s".';
+  SAvisoTarifaCajaSinIva =
+    'La tarifa "%s" no se puede usar en caja porque no incluye IVA. ' +
+    'Se mantiene la tarifa "%s".';
   SErrorTarifaCajaNoDisponible =
     'Configure una tarifa de caja activa con IVA incluido.';
   SErrorPrecioTarifaCajaNoDisponible =

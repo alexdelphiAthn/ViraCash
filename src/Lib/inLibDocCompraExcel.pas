@@ -91,6 +91,9 @@ uses
   System.Classes, System.Generics.Collections, inLibFormatoDocumento,
   inLibPersonalizarExcel;
 
+resourcestring
+  SCompensacionAgrariaCompras = 'Compensación REAGP';
+
 function ResumenCantidadesCompra(ALineas: TDataSet): string;
 var
   Totales: TDictionary<string, Double>;
@@ -282,13 +285,15 @@ procedure PintarTotalesFiscalesCompra(Sheet: TdxSpreadSheetTableView;
 var
   sSufijo: string;
   iColFin, iFilaInicio, iFilaInicioTotales: Integer;
-  bTieneRe, bTieneRetencion: Boolean;
+  bReagp, bTieneRe, bTieneRetencion: Boolean;
   bTieneDtoComercial, bTieneDtoFinanciero: Boolean;
 begin
   sSufijo := SufijoFiscalCompra(ADataSet);
   if sSufijo <> '' then
   begin
-    bTieneRe := TieneRecargoFiscal(ADataSet, sSufijo);
+    bReagp := (sSufijo = 'ALBC') and SameText(
+      CampoTextoPrimero(ADataSet, ['MODALIDAD_ALBC']), 'REAGP');
+    bTieneRe := not bReagp and TieneRecargoFiscal(ADataSet, sSufijo);
     bTieneRetencion :=
       Abs(CampoFloat(ADataSet, 'TOTAL_RETENCION_' + sSufijo)) > 0.001;
     bTieneDtoComercial :=
@@ -304,29 +309,32 @@ begin
       iColFin := AColInicio + 5;
     Inc(ARow, 2);
     iFilaInicio := ARow;
-    W(Sheet, ARow, AColInicio, STextoDesgloseIvaReCompras, True);
-    Merge(Sheet, ARow, AColInicio, iColFin - AColInicio + 1, 1);
-    Inc(ARow);
-    W(Sheet, ARow, AColInicio, STextoTipoCompras, True);
-    W(Sheet, ARow, AColInicio + 1, STextoBaseCompras, True, ssahRight);
-    W(Sheet, ARow, AColInicio + 2, STextoIvaCompras, True, ssahRight);
-    W(Sheet, ARow, AColInicio + 3, STextoIvaCompras2, True, ssahRight);
-    if bTieneRe then
+    if not bReagp then
     begin
-      W(Sheet, ARow, AColInicio + 4, STextoReCompras, True, ssahRight);
-      W(Sheet, ARow, AColInicio + 5, STextoReCompras2, True, ssahRight);
+      W(Sheet, ARow, AColInicio, STextoDesgloseIvaReCompras, True);
+      Merge(Sheet, ARow, AColInicio, iColFin - AColInicio + 1, 1);
+      Inc(ARow);
+      W(Sheet, ARow, AColInicio, STextoTipoCompras, True);
+      W(Sheet, ARow, AColInicio + 1, STextoBaseCompras, True, ssahRight);
+      W(Sheet, ARow, AColInicio + 2, STextoIvaCompras, True, ssahRight);
+      W(Sheet, ARow, AColInicio + 3, STextoIvaCompras2, True, ssahRight);
+      if bTieneRe then
+      begin
+        W(Sheet, ARow, AColInicio + 4, STextoReCompras, True, ssahRight);
+        W(Sheet, ARow, AColInicio + 5, STextoReCompras2, True, ssahRight);
+      end;
+      PintarLineaFiscalCompra(Sheet, ADataSet, sSufijo, 'Normal',
+        'IVAN', 'REN', ARow, AColInicio, bTieneRe);
+      PintarLineaFiscalCompra(Sheet, ADataSet, sSufijo, 'Reducido',
+        'IVAR', 'RER', ARow, AColInicio, bTieneRe);
+      PintarLineaFiscalCompra(Sheet, ADataSet, sSufijo,
+        STextoSuperReducidoCompras,
+        'IVAS', 'RES', ARow, AColInicio, bTieneRe);
+      PintarLineaFiscalCompra(Sheet, ADataSet, sSufijo, 'Exento',
+        'IVAE', 'REE', ARow, AColInicio, bTieneRe);
+      MarcarSeccionDocumentoExcel(Sheet, sdeImpuestos, iFilaInicio, ARow);
+      Inc(ARow);
     end;
-    PintarLineaFiscalCompra(Sheet, ADataSet, sSufijo, 'Normal',
-      'IVAN', 'REN', ARow, AColInicio, bTieneRe);
-    PintarLineaFiscalCompra(Sheet, ADataSet, sSufijo, 'Reducido',
-      'IVAR', 'RER', ARow, AColInicio, bTieneRe);
-    PintarLineaFiscalCompra(Sheet, ADataSet, sSufijo,
-      STextoSuperReducidoCompras,
-      'IVAS', 'RES', ARow, AColInicio, bTieneRe);
-    PintarLineaFiscalCompra(Sheet, ADataSet, sSufijo, 'Exento',
-      'IVAE', 'REE', ARow, AColInicio, bTieneRe);
-    MarcarSeccionDocumentoExcel(Sheet, sdeImpuestos, iFilaInicio, ARow);
-    Inc(ARow);
     iFilaInicioTotales := ARow;
     if bTieneDtoComercial then
     begin
@@ -360,9 +368,23 @@ begin
     W(Sheet, ARow, AColInicio + 1,
       CampoFloat(ADataSet, 'TOTAL_BASES_' + sSufijo), True, ssahRight);
     Sheet.Cells[ARow, AColInicio + 1].Style.DataFormat.FormatCode := FMT_EUR;
-    W(Sheet, ARow, AColInicio + 2, STextoImpuestosCompras, True, ssahRight);
-    W(Sheet, ARow, AColInicio + 3,
-      CampoFloat(ADataSet, 'TOTAL_IMPUESTOS_' + sSufijo), True, ssahRight);
+    if bReagp then
+    begin
+      Inc(ARow);
+      W(Sheet, ARow, AColInicio, SCompensacionAgrariaCompras, True);
+      W(Sheet, ARow, AColInicio + 2,
+        CampoFloat(ADataSet, 'PORCENTAJE_COMPENSACION_ALBC'), False, ssahRight);
+      Sheet.Cells[ARow, AColInicio + 2].Style.DataFormat.FormatCode :=
+        '0.##"%"';
+      W(Sheet, ARow, AColInicio + 3,
+        CampoFloat(ADataSet, 'TOTAL_COMPENSACION_ALBC'), True, ssahRight);
+    end
+    else
+    begin
+      W(Sheet, ARow, AColInicio + 2, STextoImpuestosCompras, True, ssahRight);
+      W(Sheet, ARow, AColInicio + 3,
+        CampoFloat(ADataSet, 'TOTAL_IMPUESTOS_' + sSufijo), True, ssahRight);
+    end;
     Sheet.Cells[ARow, AColInicio + 3].Style.DataFormat.FormatCode := FMT_EUR;
     if bTieneRetencion then
     begin

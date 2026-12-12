@@ -80,6 +80,7 @@ type
     procedure ActualizarRotulos;
     procedure Configurar(ATipo: TTipoCargaEfectosRemesa);
     procedure CargarRemesasAbiertas(const AEmp: string);
+    procedure CargarEfectosPendientes(const AEmp: string);
   public
     class procedure RotularModo(ATipo: TTipoCargaEfectosRemesa;
       AModo: TcxRadioGroup; AExistente: TcxLabel); static;
@@ -337,10 +338,24 @@ begin
   ActualizarModo;
 end;
 
+procedure TfrmModalCargarEfectosRemesa.CargarEfectosPendientes(
+  const AEmp: string);
+var
+  Hasta: TDateTime;
+begin
+  if VarIsNull(dteHasta.EditValue) or VarIsEmpty(dteHasta.EditValue) then
+    Hasta := EncodeDate(2999, 12, 31)
+  else
+    Hasta := dteHasta.Date;
+  FDsEfe.DataSet := nil;
+  FConsultaEfectos := FRepositorio.ConsultarEfectosPendientes(
+    FTipoRemesa, AEmp, Hasta);
+  FDsEfe.DataSet := FConsultaEfectos.DataSet;
+end;
+
 procedure TfrmModalCargarEfectosRemesa.btnBuscarClick(Sender: TObject);
 var
   sEmp: string;
-  dHasta: TDateTime;
 begin
   inherited;
   sEmp := Trim(btnEmpresa.Text);
@@ -348,17 +363,7 @@ begin
     ShowMessage_fza(SErrorEmpresaEfectosRemesaNoIndicada)
   else
   begin
-    // Sin fecha "hasta" -> tope lejano (todos los pendientes).
-    if VarIsNull(dteHasta.EditValue) or VarIsEmpty(dteHasta.EditValue) then
-      dHasta := EncodeDate(2999, 12, 31)
-    else
-      dHasta := dteHasta.Date;
-    FDsEfe.DataSet := nil;
-    FConsultaEfectos := FRepositorio.ConsultarEfectosPendientes(
-      FTipoRemesa,
-      sEmp,
-      dHasta);
-    FDsEfe.DataSet := FConsultaEfectos.DataSet;
+    CargarEfectosPendientes(sEmp);
     CargarRemesasAbiertas(sEmp);
     if FConsultaEfectos.DataSet.IsEmpty then
       ShowMessage_fza(SInfoEfectosPendientesRemesaNoEncontrados);
@@ -372,7 +377,8 @@ var
   Creacion: TResultadoCreacionRemesa;
   i, ri, nSel: Integer;
   sSerieRem, sNumRem: string;
-  sTextoOmitidos: string;
+  sTextoOmitidos, sAviso: string;
+  Omitido: TEfectoOmitidoRemesa;
   bSeguir: Boolean;
   bRemesaNueva: Boolean;
 begin
@@ -441,19 +447,33 @@ begin
     FRemSerie   := sSerieRem;
     FRemNumero  := sNumRem;
     FConfirmado := Resultado.Procesados > 0;
-    // Sin remesa nueva no hay nada que informar (como antes de cargar).
     if (not bRemesaNueva) or Creacion.Creada then
     begin
       if FTipoRemesa = tcerCompra then
         sTextoOmitidos := STextoEfectosPagadosRemesa
       else
         sTextoOmitidos := STextoEfectosCobradosRemesa;
-      ShowMessage_fza(Format(SInfoEfectosCargadosRemesa,
+      sAviso := Format(SInfoEfectosCargadosRemesa,
         [Resultado.Procesados, sSerieRem, sNumRem, sTextoOmitidos,
-         Resultado.Omitidos]));
-    end;
+         Resultado.Omitidos]);
+    end
+    else if Resultado.Omitidos > 0 then
+      sAviso := Format(SInfoRemesaNoCreadaSinEfectos, [Resultado.Omitidos]);
+    for Omitido in Resultado.DetalleOmitidos do
+      if Omitido.Numero <> '' then
+        sAviso := sAviso + sLineBreak + Format(SInfoEfectoOmitidoConRemesa,
+          [Omitido.Efecto.SerieFactura, Omitido.Efecto.NumeroFactura,
+           Omitido.Efecto.NumeroEfecto, Omitido.Serie, Omitido.Numero])
+      else
+        sAviso := sAviso + sLineBreak + Format(SInfoEfectoOmitidoSinRemesa,
+          [Omitido.Efecto.SerieFactura, Omitido.Efecto.NumeroFactura,
+           Omitido.Efecto.NumeroEfecto]);
+    if sAviso <> '' then
+      ShowMessage_fza(sAviso);
     if FConfirmado then
-      ModalResult := mrOk;
+      ModalResult := mrOk
+    else if Resultado.Omitidos > 0 then
+      CargarEfectosPendientes(Trim(btnEmpresa.Text));
   end;
 end;
 

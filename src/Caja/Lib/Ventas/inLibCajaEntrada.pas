@@ -147,6 +147,8 @@ begin
   begin
     FOperaciones.Iniciar;
     try
+      // Descartar el texto del lector antes de cambiar el foco al vendedor.
+      FVista.PrepararLectura;
       if not FOperaciones.VendedorAsignado then
       begin
         FVista.MostrarError(SErrorVendedorCajaNoAsignado);
@@ -154,7 +156,6 @@ begin
       end
       else
       begin
-        FVista.PrepararLectura;
         Resolucion := ResolverEntrada(ACodigo, sCodigoAplicar);
         sSku := Resolucion.CodigoSku;
         if not Resolucion.Encontrado then

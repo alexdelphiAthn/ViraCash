@@ -77,6 +77,8 @@ type
     spnN_PLAZOS_FORMA_PAGO_FP: TcxDBSpinEdit;
     lblDiasEntrePlazos: TcxLabel;
     spnN_DIAS_ENTRE_PLAZOS_FORMA_PAGO_FP: TcxDBSpinEdit;
+    chkVencimientoDesdeEntrega: TcxDBCheckBox;
+    chkEvitarFinSemana: TcxDBCheckBox;
     lblPctAdelanto: TcxLabel;
     spnPORCENTAJE_ANTICIPO_FORMA_PAGO_FP: TcxDBSpinEdit;
     pnlFactura: TPanel;

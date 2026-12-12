@@ -434,8 +434,12 @@ type
     procedure btnBuscarClick(Sender: TObject);
     procedure dsTablaGStateChange(Sender: TObject);
     procedure txtCODIGO_ARTICULOExit(Sender: TObject);
+    procedure txtDescripcionArticuloValidate(Sender: TObject;
+      var DisplayValue: TcxEditValue; var ErrorText: TCaption;
+      var Error: Boolean);
     procedure FormShow(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
+    procedure tsListaShow(Sender: TObject);
     procedure cxDBCheckBox1PropertiesEditValueChanged(Sender: TObject);
     procedure cxDBComboBox1PropertiesEditValueChanged(Sender: TObject);
     procedure cbbFamiliaPropertiesEditValueChanged(Sender: TObject);
@@ -591,6 +595,9 @@ type
     procedure AvisarCodigoBarrasRepetido(
       const AExistente: TCodigoBarrasRepetido);
     procedure AvisarCodigoBarrasGs1(const ACodigo: string);
+  protected
+    procedure AplicarBusquedaLista(const ABusqueda: string); override;
+    function PrepararFichaDesdeListaFiltrada: Boolean; override;
   public
     constructor Create(
       AOwner: TComponent;
@@ -671,7 +678,7 @@ uses
   inMtoArticulosNavegacionFacturasVcl,
   inLibMenuColumnasRejillaVcl,
   System.Diagnostics,   // TStopwatch
-  inLibMsgArticulos, inLibMsgComun, inLibErroresBBDD;
+  inLibMsgArticulos, inLibMsgComun, inLibErroresBBDD, inLibArticulosGuardado;
 
 {$R *.dfm}
 
@@ -920,8 +927,20 @@ end;
 procedure TfrmMtoArticulos.PestanaActivada;
 begin
   inherited;
+  RefrescarListaSinCambios;
   if Assigned(dmmArticulos) and dmmArticulos.unqryVariaciones.Active then
     dmmArticulos.unqryVariaciones.Refresh;
+  if Assigned(dmmArticulos) and (pcDetail.ActivePage = tsTarifas) and
+     (dmmArticulos.unqryTarifasArticulos.State = dsBrowse) then
+  begin
+    dmmArticulos.unqryTarifasArticulos.Refresh;
+    ActualizarVisibilidadColumnaSku;
+  end;
+end;
+
+procedure TfrmMtoArticulos.tsListaShow(Sender: TObject);
+begin
+  RefrescarListaSinCambios;
 end;
 
 procedure TfrmMtoArticulos.TipoVariacionEditValueChanged(Sender: TObject);
@@ -1110,12 +1129,31 @@ begin
 end;
 
 procedure TfrmMtoArticulos.btnAddSKUClick(Sender: TObject);
+var
+  Datos: TDataSet;
+  Codigo: string;
 begin
   inherited;
-  if dmmArticulos.unqryTablaG.State in [dsInsert, dsEdit] then
-    dmmArticulos.GuardarArticulo;
-  FPresTarifas.AltaMasivaPrecios(Self,
-    dmmArticulos.unqryTablaG.FieldByName('CODIGO_ART_ART').AsString);
+  Datos := dmmArticulos.unqryTablaG;
+  if (Datos.State in [dsInsert, dsEdit]) and btnGrabar.Enabled and
+     (MessageDlg_fza(Self, SPreguntaGrabarArticuloAntesDePrecios,
+       mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes) then
+    btnGrabar.Click;
+  if (Datos.State = dsBrowse) and not Datos.IsEmpty then
+  begin
+    Codigo := Datos.FieldByName('CODIGO_ART_ART').AsString;
+    if Codigo <> '' then
+      FPresTarifas.AltaMasivaPrecios(Self, Codigo);
+  end;
+end;
+
+procedure TfrmMtoArticulos.txtDescripcionArticuloValidate(Sender: TObject;
+  var DisplayValue: TcxEditValue; var ErrorText: TCaption;
+  var Error: Boolean);
+begin
+  ErrorText := AvisoSimboloNombreArticulo(VarToStr(DisplayValue),
+    PerfilesLectura);
+  Error := ErrorText <> '';
 end;
 
 procedure TfrmMtoArticulos.tvTarifasCellDblClick(
@@ -1367,6 +1405,12 @@ begin
   bReintentar := False;
   if dmmArticulos.unqryTablaG.State in [dsInsert, dsEdit] then
   begin
+    if not txtDESCRIPCION_ARTICULO.ValidateEdit then
+    begin
+      if txtDESCRIPCION_ARTICULO.CanFocus then
+        txtDESCRIPCION_ARTICULO.SetFocus;
+      Abort;
+    end;
     chkEnWeb.PostEditValue;
     txtCODIGO_ARTICULO.PostEditValue;
     txtDESCRIPCION_ARTICULO.PostEditValue;
@@ -2000,6 +2044,10 @@ begin
   InicializarPestanyaPropiedades;
   InicializarPestanyaVariaciones;
   InicializarPresentadores;
+  txtDESCRIPCION_ARTICULO.Hint := AvisoSimboloNombreArticulo('-',
+    PerfilesLectura);
+  txtDESCRIPCION_ARTICULO.ShowHint :=
+    txtDESCRIPCION_ARTICULO.Hint <> '';
   InicializarGuardadoArticuloVcl(Self);
   // Filtros de carga (estado, stock, temporadas): poblar la lista de
   // temporadas, leer las preferencias guardadas por usuario y aplicar
@@ -2644,6 +2692,57 @@ end;
 // FZ-ISSUE-172: el DM aborta el Post de la fila; aquí solo se avisa y, si
 // se pide, se abre el artículo que ya tiene el código (fuera del evento del
 // dataset).
+procedure TfrmMtoArticulos.AplicarBusquedaLista(const ABusqueda: string);
+var
+  oExistente: TCodigoBarrasRepetido;
+begin
+  if Assigned(dmmArticulos) and
+     dmmArticulos.BuscarCodigoBarrasRepetido(ABusqueda, 0, oExistente) then
+    BusqAllGrid(cxGrdDBTabPrin, ABusqueda, BuscarSoloColumnasVisibles,
+      cxgrdbclmnGrdDBTabPrinCODIGO_ARTICULO, oExistente.Articulo)
+  else
+    inherited;
+end;
+
+function TfrmMtoArticulos.PrepararFichaDesdeListaFiltrada: Boolean;
+var
+  Controlador: TcxDBDataController;
+  Datos: TDataSet;
+  Fila, Registro: Integer;
+  Codigo: string;
+begin
+  Controlador := cxGrdDBTabPrin.DataController;
+  Datos := Controlador.DataSet;
+  Result := Assigned(Datos) and (Datos.State in dsEditModes);
+  if Assigned(Datos) and (Datos.State = dsBrowse) and
+     (Controlador.FilteredRecordCount > 0) then
+  begin
+    Registro := -1;
+    Fila := Controlador.FocusedRowIndex;
+    if (Fila >= 0) and (Fila < Controlador.RowCount) and
+       (Controlador.GetRowInfo(Fila).DataRowIndex >= 0) then
+      Registro := Controlador.GetRowInfo(Fila).RecordIndex;
+
+    Fila := 0;
+    while (Registro < 0) and (Fila < Controlador.RowCount) do
+    begin
+      if Controlador.GetRowInfo(Fila).DataRowIndex >= 0 then
+        Registro := Controlador.GetRowInfo(Fila).RecordIndex;
+      Inc(Fila);
+    end;
+    if Registro < 0 then
+      Registro := Controlador.FilteredRecordIndex[0];
+
+    Codigo := VarToStr(Controlador.Values[Registro,
+      cxgrdbclmnGrdDBTabPrinCODIGO_ARTICULO.Index]);
+    Result := (Codigo <> '') and
+      (Datos.FieldByName('CODIGO_ART_ART').AsString = Codigo);
+    if not Result and (Codigo <> '') and
+       not HayEdicionesPendientes and not HayEditorGridModificado then
+      Result := Datos.Locate('CODIGO_ART_ART', Codigo, []);
+  end;
+end;
+
 procedure TfrmMtoArticulos.AvisarCodigoBarrasRepetido(
   const AExistente: TCodigoBarrasRepetido);
 var

@@ -1197,7 +1197,7 @@ procedure TfrmMtoAlbaranes.ActualizarLabelPrendas;
 begin
   if Assigned(dmmAlbaranes) then
     lblTotalPrendasAlb.Caption := TextoTotalPrendasDocumento(
-      dmmAlbaranes.unqryTablaG, dmmAlbaranes.TotalPrendasAlbaran)
+      dmmAlbaranes.unqryTablaG, dmmAlbaranes.TotalPrendasAlbaran, '#,##0.######')
   else
     lblTotalPrendasAlb.Caption := '0';
 end;

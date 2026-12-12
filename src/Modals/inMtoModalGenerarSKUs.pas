@@ -922,6 +922,7 @@ begin
          oSku.Codigo,
          FCodigoArticulo,
          FTipoVariacion,
+         IdentidadSesion.Usuario,
          oSku.IdsValores) then
     begin
       // Se acumulan: un intento anterior interrumpido también creó SKU.

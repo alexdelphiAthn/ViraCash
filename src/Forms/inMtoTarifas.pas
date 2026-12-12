@@ -172,6 +172,8 @@ type
     FOnDataChangeTablaGAnterior: TDataChangeEvent;
     procedure CrearBotonSesionesCambios;
     procedure EditarDescuentoArticulo(Sender: TObject);
+    procedure EditarPrecioTarifa(Sender: TcxCustomGridTableView;
+      AItem: TcxCustomGridTableItem; var AAllow: Boolean);
     procedure DobleClickArticulo(Sender: TObject);
     procedure btnSesionesCambiosClick(Sender: TObject);
     procedure CrearControlesCondicionDto;
@@ -191,6 +193,7 @@ type
       Sender: TObject; Field: TField);
   public
     dmmTarifas: TdmTarifas;
+    procedure PestanaActivada; override;
     constructor Create(
       AOwner: TComponent;
       const AContexto: TContextoAutorizacionPantalla;
@@ -338,6 +341,8 @@ begin
   FormatearColumnaMonetaria(tvArticulosPRECIOSALIDA_TARIFA);
   FormatearColumnaMonetaria(tvArticulosPRECIO_DTO_TARIFA);
   FormatearColumnaMonetaria(tvArticulosPRECIOFINAL_TARIFA);
+  tvArticulos.OptionsData.Editing := PuedeAccionMto(apmModificar);
+  tvArticulos.OnEditing := EditarPrecioTarifa;
   tvArticulos.OptionsData.Deleting := PuedeAccionMto(apmBorrar);
   tvArticulos.Navigator.Buttons.Delete.Enabled := True;
   lblInstanteAlta.Caption := SCaptionInstanteAltaServidor;
@@ -386,6 +391,21 @@ begin
   if tvArticulos.Controller.FocusedColumn = tvArticulosPORCEN_DTO_TARIFA
   then
     EditarDescuentoArticulo(Sender);
+end;
+
+procedure TfrmMtoTarifas.PestanaActivada;
+begin
+  inherited;
+  if Assigned(dmmTarifas) and (pcPestana.ActivePage = tsArticulos) and
+     (dmmTarifas.unqryArticulosTarifas.State = dsBrowse) then
+    dmmTarifas.unqryArticulosTarifas.Refresh;
+end;
+
+procedure TfrmMtoTarifas.EditarPrecioTarifa(Sender: TcxCustomGridTableView;
+  AItem: TcxCustomGridTableItem; var AAllow: Boolean);
+begin
+  AAllow := AAllow and (AItem = tvArticulosPRECIOSALIDA_TARIFA) and
+    PuedeAccionMto(apmModificar);
 end;
 
 procedure TfrmMtoTarifas.EditarDescuentoArticulo(Sender: TObject);

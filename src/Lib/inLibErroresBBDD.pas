@@ -17,10 +17,12 @@ unit inLibErroresBBDD;
 interface
 
 uses
-  System.SysUtils;
+  System.SysUtils, Data.DB;
 
 type
   EErrorBBDD = class(Exception);
+  // Permite que el dataset gestione el rechazo en OnPostError.
+  EClaveDuplicadaBBDD = class(EDatabaseError);
   ELimiteConexionesBBDD = class(EErrorBBDD);
   EConexionMantenimientoBBDD = class(EErrorBBDD)
   private

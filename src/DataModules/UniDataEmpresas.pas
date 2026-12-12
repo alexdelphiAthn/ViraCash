@@ -344,7 +344,10 @@ begin
        (unqryTablaG.State = dsEdit) ) then
     unqryTablaG.Post;
   sIban := Trim(FindField('IBAN_EMPBAN').AsString);
-    // El IBAN es opcional, pero si viene se valida y se descompone.
+  if (sIban = '') and
+     SameText(FindField('ESACTIVO_EMPBAN').AsString, 'S') and
+     SameText(FindField('ESDEFECTO_PAGO_EMPBAN').AsString, 'S') then
+    raise ERangeError.Create(SInfoCuentaEmpresaSinIban);
     if (sIban <> '') then
     begin
       stErr := TStringList.Create;

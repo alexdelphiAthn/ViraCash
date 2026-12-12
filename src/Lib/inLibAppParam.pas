@@ -520,9 +520,7 @@ begin
     tpString, '');
 
   // --- Impuestos ---
-  // Apagado, las pantallas no enseñan las casillas ni las columnas del
-  // régimen especial de agricultura, ganadería y pesca (inLibReagpVcl).
-  // Solo oculta: los datos y los cálculos no cambian.
+  // Activa la gestión del régimen agrícola y la entrada de pesos de compra.
   RegistrarParametro('Impuestos', 'appUsarReagp',
     'Usar el régimen especial de agricultura, ganadería y pesca (REAGP)',
     tpBoolean, 'False');

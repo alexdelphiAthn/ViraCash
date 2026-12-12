@@ -53,7 +53,7 @@ uses
   UniDataComprasPantallaComposicion,
   inLibSeleccionBancoEmpresaPersistenciaIntf,
   UniDataFacturasCompra, cxBlobEdit, dxShellDialogs, System.Actions,
-  Vcl.ActnList, cxSplitter, inLibDocumento, inLibDocumentoIntf;
+  Vcl.ActnList, cxSplitter, cxListBox, inLibDocumento, inLibDocumentoIntf;
 
 const
   CANT_TALLAS_MAX = MAX_TALLAS_HORIZONTAL;
@@ -107,6 +107,11 @@ type
     lblFormaPago: TcxLabel;
     cbbFORMA_PAGO_FACC: TcxDBLookupComboBox;
     tsEfectos: TcxTabSheet;
+    tsAdjuntos: TcxTabSheet;
+    pnlAdjuntos: TPanel;
+    btnAdjuntar: TcxButton;
+    btnAbrirAdjunto: TcxButton;
+    lstAdjuntos: TcxListBox;
     pnlEfectosTop: TPanel;
     btnGenerarEfectos: TcxButton;
     btnRegistrarPago: TcxButton;
@@ -138,8 +143,8 @@ type
     lblTotalesDtoFinanciero: TcxLabel;
     spnTotalesPORCENTAJE_DTO_FINANCIERO_FACC: TcxDBSpinEdit;
     curTotalesTOTAL_DTO_FINANCIERO_FACC: TcxDBCurrencyEdit;
-    lblTotalesTotalPrendas: TcxLabel;
-    lblTotalPrendasFacc: TcxLabel;
+    lblCantidadTotalTitulo: TcxLabel;
+    lblCantidadTotalFacc: TcxLabel;
     lblTotalesFormaPago: TcxLabel;
     cbbTotalesFORMA_PAGO_FACC: TcxDBLookupComboBox;
     grpDesgloseImpuestos: TcxGroupBox;
@@ -166,6 +171,10 @@ type
 
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
+    procedure tsAdjuntosShow(Sender: TObject);
+    procedure btnAdjuntarClick(Sender: TObject);
+    procedure btnAbrirAdjuntoClick(Sender: TObject);
+    procedure lstAdjuntosClick(Sender: TObject);
     procedure btnNuevoClick(Sender: TObject);
     procedure btnGrabarClick(Sender: TObject);
     procedure btnAnadirLineaClick(Sender: TObject);
@@ -202,11 +211,14 @@ type
     procedure cbbCODIGO_PRV_FACCKeyUp(Sender: TObject; var Key: Word;
                                       Shift: TShiftState);
     procedure btnGenerarEfectosClick(Sender: TObject);
+    procedure tsEfectosShow(Sender: TObject);
     procedure btnCerrarBorradorClick(Sender: TObject);
     procedure btnIrFacturaRectificadaClick(Sender: TObject);
     procedure btnEditarVencimientoClick(Sender: TObject);
     procedure btnRegistrarPagoClick(Sender: TObject);
   private
+    FAdjuntos: TArray<TAdjuntoFacturaCompra>;
+    FTemporalesAdjuntos: TStrings;
     FActualizandoEmisor: Boolean;
     FGestorTallas    : TGestorGridTallas;
     FPivote          : TGridPivoteCompra;
@@ -246,6 +258,9 @@ type
     // AfterPost del módulo de datos (lotes de la línea y totales): el
     // hook lo encadena, como en albaranes y devoluciones de compra.
     FAfterPostLineasOriginal: TDataSetNotifyEvent;
+    FImpresionVerticalAbierta: Boolean;
+    FGenerandoEfectos: Boolean;
+    procedure CargarAdjuntos;
     procedure ConfigurarLectorDocumento;
     // F-LOTEC-013: lote de las líneas (solo con interruptores).
     procedure ConfigurarTrazabilidadCompra;
@@ -260,6 +275,7 @@ type
     procedure dsTablaGDataChangeHook(Sender: TObject; Field: TField);
     function FacturaCerrada: Boolean;
     procedure ActualizarBotonEstadoFactura;
+    procedure ActualizarBotonGenerarEfectos;
     procedure ActualizarFacturaRectificada;
     function PreguntaCambioEstadoFactura(ACerrar: Boolean): string;
     // Pinta lblProveedorNombreFacc con el nombre comercial del proveedor
@@ -267,10 +283,7 @@ type
     // .unqryPrvDataFacc (lookup completo de fza_proveedores).
     procedure ActualizarLabelProveedor;
     procedure ActualizarSelectorEmisor;
-    // Pinta lblTotalPrendasFacc con el total de prendas (suma de
-    // CANTIDAD_FACCLIN de todas las lineas). Calculado en Delphi, no
-    // persiste en BBDD.
-    procedure ActualizarLabelPrendas;
+    procedure ActualizarCantidadTotal(DataSet: TDataSet = nil);
     procedure unqryLineasAfterPostHook(DataSet: TDataSet);
     procedure TallaEditValueChangedHook(Sender: TObject);
     procedure TallaValidateHook(Sender: TObject; var DisplayValue: Variant;
@@ -325,6 +338,7 @@ type
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
   public
     dmmFacturasCompra: TdmFacturasCompra;
+    function CloseQuery: Boolean; override;
     procedure AplicarEtiquetas; override;
     function SqlRestriccionUsuario: string; override;
     function EsPantallaCompraDirecta: Boolean; virtual;
@@ -343,7 +357,7 @@ uses
   inLibComboProveedorDocumentoVcl,
   UniDataEjesVariacion,
   inLibMensajesVcl, inLibCorreoTickets,
-  System.StrUtils,
+  System.StrUtils, System.IOUtils, Winapi.ShellAPI,
   inLibTrazabilidad, inLibLotesPersistenciaIntf,
   inLibAsignacionLoteLectura, inLibLotesLineaDocumento,
   inLibTrazabilidadDocumento, UniDataLotesRepositorio,
@@ -376,6 +390,8 @@ uses
 {$R *.dfm}
 
 resourcestring
+  SAdjuntoCompraSinVisor = 'No se pudo abrir la copia del archivo.';
+
   STituloBuscarArticulosFacturaCompra = 'Búsqueda de artículos';
   STituloBuscarSkusFacturaCompra = 'SKUs del artículo %s';
   STituloBuscarProveedoresFacturaCompra = 'Búsqueda de proveedores';
@@ -581,10 +597,11 @@ begin
   // de pivote recarga y republica. cxGrid pierde los Values[] no-bound al
   // cambiar el record activo.
   dsTablaG.OnDataChange := dsTablaGDataChangeHook;
+  btnImprimirH.Visible := not EsReciboAgricola(dsTablaG.DataSet);
   ActualizarFacturaRectificada;
   // Pintar el rotulo del proveedor de la factura enfocada al abrir el form.
   ActualizarLabelProveedor;
-  ActualizarLabelPrendas;
+  ActualizarCantidadTotal;
   // AfterPost del detail: cxGrid borra los Values[] no-bound al repintar.
   // Republicamos via el controlador y conservamos la logica original del
   // DM: F-LOTEC-013, las series o lotes de más de la línea (copia de la
@@ -593,6 +610,8 @@ begin
     dmmFacturasCompra.unqryFacturasCompraLineas.AfterPost;
   dmmFacturasCompra.unqryFacturasCompraLineas.AfterPost :=
                                              unqryLineasAfterPostHook;
+  dmmFacturasCompra.unqryFacturasCompraLineas.AfterDelete :=
+    ActualizarCantidadTotal;
   FMostrarAtributos := False;
   RefrescarVisibilidadTallas;
   RefrescarVisibilidadAtributos;
@@ -715,7 +734,15 @@ begin
 end;
 
 procedure TfrmMtoFacturasCompra.FormDestroy(Sender: TObject);
+var
+  Ruta: string;
 begin
+  if Assigned(FTemporalesAdjuntos) then
+  begin
+    for Ruta in FTemporalesAdjuntos do
+      System.SysUtils.DeleteFile(Ruta);
+    FreeAndNil(FTemporalesAdjuntos);
+  end;
   FreeAndNil(FLectorDocumento);
   FAplicacionArticuloCompra := nil;
   FValidadorArticulos := nil;
@@ -893,6 +920,8 @@ begin
     ShowMessage_fza(SErrorFacturaCompraSinImpresionActiva)
   else if dmmFacturasCompra.unqryTablaG.IsEmpty then
     ShowMessage_fza(SErrorFacturaCompraSinImpresionActiva)
+  else if EsReciboAgricola(dmmFacturasCompra.unqryTablaG) then
+    btnImprimirVClick(Sender)
   else
   begin
     if dmmFacturasCompra.unqryTablaG.State in [dsEdit, dsInsert] then
@@ -900,6 +929,8 @@ begin
     if dmmFacturasCompra.unqryFacturasCompraLineas.State in
        [dsEdit, dsInsert] then
       dmmFacturasCompra.unqryFacturasCompraLineas.Post;
+    if not dmmFacturasCompra.FacturaActualTieneNifImpresion then
+      ShowMessage_fza(SAvisoImpresionCompraSinNif);
     sSerie  := dmmFacturasCompra.unqryTablaG.FieldByName(
                  'SERIE_FACC').AsString;
     sNumero := dmmFacturasCompra.unqryTablaG.FieldByName(
@@ -916,6 +947,11 @@ begin
       FreeAndNil(form);
     end;
   end;
+end;
+
+function TfrmMtoFacturasCompra.CloseQuery: Boolean;
+begin
+  Result := not FImpresionVerticalAbierta and inherited CloseQuery;
 end;
 
 procedure TfrmMtoFacturasCompra.btnImprimirVClick(Sender: TObject);
@@ -938,12 +974,17 @@ begin
     if dmmFacturasCompra.unqryFacturasCompraLineas.State in
        [dsEdit, dsInsert] then
       dmmFacturasCompra.unqryFacturasCompraLineas.Post;
+    if not dmmFacturasCompra.FacturaActualTieneNifImpresion then
+      ShowMessage_fza(SAvisoImpresionCompraSinNif);
     sSerie  := dmmFacturasCompra.unqryTablaG.FieldByName(
                  'SERIE_FACC').AsString;
     sNumero := dmmFacturasCompra.unqryTablaG.FieldByName(
                  'NUMERO_FACC').AsString;
     form := TfrmPrintFacCompraV.Create(Self);
+    FImpresionVerticalAbierta := True;
     try
+      form.PopupMode := pmExplicit;
+      form.PopupParent := Self;
       form.dmFacc         := dmmFacturasCompra;
       form.edtSerie.Text  := sSerie;
       form.edtNumero.Text := sNumero;
@@ -951,7 +992,11 @@ begin
         tdcFacturaCompra, sSerie, sNumero);
       form.ShowModal;
     finally
-      FreeAndNil(form);
+      try
+        FreeAndNil(form);
+      finally
+        FImpresionVerticalAbierta := False;
+      end;
     end;
   end;
 end;
@@ -1022,8 +1067,13 @@ end;
 procedure TfrmMtoFacturasCompra.dsTablaGDataChangeHook(Sender: TObject;
                                                        Field: TField);
 begin
+  if (Field = nil) and (pcFactura.ActivePage = tsAdjuntos) then
+    CargarAdjuntos;
   if (Field = nil) or SameText(Field.FieldName, 'MODALIDAD_FACC') then
+  begin
+    btnImprimirH.Visible := not EsReciboAgricola(dsTablaG.DataSet);
     ActualizarSelectorEmisor;
+  end;
   if ((Field = nil) or SameText(Field.FieldName, 'CODIGO_EMP_FACC')) and
      Assigned(dmmFacturasCompra) and
      dmmFacturasCompra.unqryTablaG.Active and
@@ -1042,12 +1092,14 @@ begin
       SameText(Field.FieldName, 'CODIGO_CLI_FACC')) and
      Assigned(dmmFacturasCompra) then
     dmmFacturasCompra.ProponerSerieAlElegirProveedor;
-  // Al navegar entre facturas hay que recalcular el total de prendas: las
-  // lineas cargadas son las de la factura recien enfocada.
   if Field = nil then
-    ActualizarLabelPrendas;
+    ActualizarCantidadTotal;
   if (Field = nil) or SameText(Field.FieldName, 'ESTADO_FACC') then
+  begin
     ActualizarBotonEstadoFactura;
+    if pcFactura.ActivePage = tsEfectos then
+      ActualizarBotonGenerarEfectos;
+  end;
   if (Field = nil) or SameText(Field.FieldName, 'TIPO_FACC') or
      SameText(Field.FieldName, 'SERIE_FACC_RECTIFICADA_FACC') or
      SameText(Field.FieldName, 'NUMERO_FACC_RECTIFICADA_FACC') then
@@ -1063,6 +1115,99 @@ begin
       dsTablaG, FColsModoConstruido, FModoEntradaSel, True,
       ConstruirModoEntrada,
       dmmFacturasCompra.DesempaquetarAtributosLineas);
+  end;
+end;
+
+procedure TfrmMtoFacturasCompra.CargarAdjuntos;
+var
+  Adjunto: TAdjuntoFacturaCompra;
+begin
+  FAdjuntos := nil;
+  btnAdjuntar.Enabled := Assigned(dmmFacturasCompra) and
+    dmmFacturasCompra.FacturaGuardadaParaAdjuntos and
+    PuedeAccionMto(apmModificar);
+  if Assigned(dmmFacturasCompra) then
+    FAdjuntos := dmmFacturasCompra.ListarAdjuntos;
+  lstAdjuntos.Items.BeginUpdate;
+  try
+    lstAdjuntos.Clear;
+    for Adjunto in FAdjuntos do
+      lstAdjuntos.Items.Add(Adjunto.Nombre);
+  finally
+    lstAdjuntos.Items.EndUpdate;
+  end;
+  lstAdjuntosClick(lstAdjuntos);
+end;
+
+procedure TfrmMtoFacturasCompra.tsAdjuntosShow(Sender: TObject);
+begin
+  CargarAdjuntos;
+end;
+
+procedure TfrmMtoFacturasCompra.lstAdjuntosClick(Sender: TObject);
+begin
+  btnAbrirAdjunto.Enabled := lstAdjuntos.ItemIndex >= 0;
+end;
+
+procedure TfrmMtoFacturasCompra.btnAdjuntarClick(Sender: TObject);
+var
+  Dialogo: TOpenDialog;
+  Ruta: string;
+begin
+  if Assigned(dmmFacturasCompra) and PuedeAccionMto(apmModificar) and
+     dmmFacturasCompra.FacturaGuardadaParaAdjuntos then
+  begin
+    Dialogo := TOpenDialog.Create(nil);
+    try
+      Dialogo.Filter := FILTRO_ADJUNTOS_COMPRA;
+      Dialogo.Options := Dialogo.Options +
+        [ofAllowMultiSelect, ofFileMustExist, ofNoChangeDir];
+      if Dialogo.Execute(Handle) then
+        try
+          for Ruta in Dialogo.Files do
+            dmmFacturasCompra.ArchivarAdjunto(Ruta);
+        finally
+          CargarAdjuntos;
+        end;
+    finally
+      Dialogo.Free;
+    end;
+  end;
+end;
+
+procedure TfrmMtoFacturasCompra.btnAbrirAdjuntoClick(Sender: TObject);
+var
+  Indice: Integer;
+  Extension, Ruta: string;
+  Archivo: TFileStream;
+begin
+  Indice := lstAdjuntos.ItemIndex;
+  if Assigned(dmmFacturasCompra) and (Indice >= 0) and
+     (Indice < Length(FAdjuntos)) then
+  begin
+    Extension := ExtractFileExt(FAdjuntos[Indice].Nombre);
+    if not MatchText(Extension,
+      ['.pdf', '.png', '.jpg', '.jpeg', '.tif', '.tiff', '.bmp']) then
+      raise EValidacionBBDD.Create(SAdjuntoCompraSinVisor);
+    Ruta := TPath.Combine(TPath.GetTempPath,
+      'ViraCash_' + TGUID.NewGuid.ToString + Extension);
+    try
+      Archivo := TFileStream.Create(Ruta, fmCreate);
+      try
+        dmmFacturasCompra.LeerAdjunto(FAdjuntos[Indice].Id, Archivo);
+      finally
+        Archivo.Free;
+      end;
+      if NativeInt(ShellExecute(Handle, 'open', PChar(Ruta),
+        nil, nil, SW_SHOWNORMAL)) <= 32 then
+        raise EValidacionBBDD.Create(SAdjuntoCompraSinVisor);
+      if not Assigned(FTemporalesAdjuntos) then
+        FTemporalesAdjuntos := TStringList.Create;
+      FTemporalesAdjuntos.Add(Ruta);
+    except
+      System.SysUtils.DeleteFile(Ruta);
+      raise;
+    end;
   end;
 end;
 
@@ -1129,14 +1274,13 @@ begin
     Result := dmmFacturasCompra.unqryFacturasCompraLineas;
 end;
 
-procedure TfrmMtoFacturasCompra.ActualizarLabelPrendas;
+procedure TfrmMtoFacturasCompra.ActualizarCantidadTotal(DataSet: TDataSet);
 begin
   if Assigned(dmmFacturasCompra) then
-    lblTotalPrendasFacc.Caption := TextoTotalPrendasDocumento(
-      dmmFacturasCompra.unqryTablaG,
-      dmmFacturasCompra.TotalPrendasFactura)
+    lblCantidadTotalFacc.Caption :=
+      FormatFloat('#,##0.######', dmmFacturasCompra.CantidadTotalFactura)
   else
-    lblTotalPrendasFacc.Caption := '0';
+    lblCantidadTotalFacc.Caption := '0';
 end;
 
 // Hook AfterPost del detail: encadena la logica original del DM
@@ -1147,7 +1291,7 @@ begin
     FAfterPostLineasOriginal(DataSet)
   else if Assigned(dmmFacturasCompra) then
     dmmFacturasCompra.CalcularTotalesFacturaCompra;
-  ActualizarLabelPrendas;
+  ActualizarCantidadTotal;
   if Assigned(FPivote) and FPivote.Activo then
     FPivote.RecargarYRepublicar;
 end;
@@ -1860,35 +2004,59 @@ begin
   end;
 end;
 
+procedure TfrmMtoFacturasCompra.tsEfectosShow(Sender: TObject);
+begin
+  ActualizarBotonGenerarEfectos;
+end;
+
+procedure TfrmMtoFacturasCompra.ActualizarBotonGenerarEfectos;
+begin
+  if Assigned(btnGenerarEfectos) then
+    btnGenerarEfectos.Enabled := not FGenerandoEfectos and
+      Assigned(dmmFacturasCompra) and FacturaCerrada and
+      dmmFacturasCompra.FacturaActualSinEfectos;
+end;
+
 procedure TfrmMtoFacturasCompra.btnGenerarEfectosClick(Sender: TObject);
 begin
   inherited;
-  if Assigned(dmmFacturasCompra) and btnGenerarEfectos.Enabled then
+  if btnGenerarEfectos.Enabled and Assigned(dmmFacturasCompra) and
+     FacturaCerrada then
   begin
-    btnGenerarEfectos.Enabled := False;
-    try
-      GenerarEfectosFacturaCompraVcl(
-        Self,
-        dsTablaG.DataSet,
-        FRepositorioSeleccionBanco,
-        function: Boolean
-        begin
-          Result := dmmFacturasCompra.TieneTipoEfectoPagoActivo;
-        end,
-        function(const ACodigoProveedor: string): string
-        begin
-          Result := dmmFacturasCompra.GetBancoDefectoProveedor(
-            ACodigoProveedor);
-        end,
-        function(
-          const ACodigoBancoEmpresa, AIban: string): Integer
-        begin
-          Result := dmmFacturasCompra.GenerarEfectos(
-            ACodigoBancoEmpresa,
-            AIban);
-        end);
-    finally
-      btnGenerarEfectos.Enabled := True;
+    if not dmmFacturasCompra.FacturaActualSinEfectos then
+    begin
+      btnGenerarEfectos.Enabled := False;
+      ShowMessage_fza(SAvisoEfectosPagoNoGenerados);
+    end
+    else
+    begin
+      FGenerandoEfectos := True;
+      btnGenerarEfectos.Enabled := False;
+      try
+        GenerarEfectosFacturaCompraVcl(
+          Self,
+          dsTablaG.DataSet,
+          FRepositorioSeleccionBanco,
+          function: Boolean
+          begin
+            Result := dmmFacturasCompra.TieneTipoEfectoPagoActivo;
+          end,
+          function(const ACodigoProveedor: string): string
+          begin
+            Result := dmmFacturasCompra.GetBancoDefectoProveedor(
+              ACodigoProveedor);
+          end,
+          function(
+            const ACodigoBancoEmpresa, AIban: string): Integer
+          begin
+            Result := dmmFacturasCompra.GenerarEfectos(
+              ACodigoBancoEmpresa,
+              AIban);
+          end);
+      finally
+        FGenerandoEfectos := False;
+        ActualizarBotonGenerarEfectos;
+      end;
     end;
   end;
 end;
@@ -2023,6 +2191,7 @@ begin
     end,
     SInfoEfectoConciliado,
     SErrorConciliarEfecto);
+  ActualizarBotonGenerarEfectos;
 end;
 
 procedure TfrmMtoFacturasCompra.btnAnadirLineaClick(Sender: TObject);

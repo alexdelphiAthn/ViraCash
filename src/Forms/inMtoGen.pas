@@ -203,14 +203,13 @@ type
     FConsultandoCierre: Boolean;
     FEmpresaDestinoCierre: string;
     FRefrescandoDatos: Boolean;
+    FActivandoFichaDesdeDM: Boolean;
     FCamposRestringidos: TArray<string>;
     FColumnasRestringidas: TArray<TcxGridColumn>;
     function ObtenerModeloMantenimiento: IModeloMantenimiento;
     function ControladorMantenimiento: TControladorMantenimiento;
     function DecidirCierreMantenimiento: TDecisionCierreMantenimiento;
     procedure GuardarAlCerrarMantenimiento;
-    function HayEdicionesPendientes: Boolean;
-    function HayEditorGridModificado: Boolean;
     function ConfirmarDescarteParaRefrescar: Boolean;
     procedure InicializarMantenimiento;
     procedure AjustarBarraLateral;
@@ -251,6 +250,10 @@ type
     procedure Loaded; override;
     procedure RecuperarDocumentoEliminado(const AAviso: string = '');
     procedure PrepararAltaRegistro; virtual;
+    procedure AplicarBusquedaLista(const ABusqueda: string); virtual;
+    function PrepararFichaDesdeListaFiltrada: Boolean; virtual;
+    function HayEdicionesPendientes: Boolean;
+    function HayEditorGridModificado: Boolean;
     // Para pantallas cuyo artículo / SKU depende de la pestaña activa:
     // el visor Ctrl+F vuelve a preguntarlo si sigue a este Mto.
     procedure RefrescarFotoArticulo;
@@ -298,6 +301,7 @@ type
     procedure DoShow; override;
     procedure DoClose(var Action: TCloseAction); override;
     procedure Activate; override;
+    procedure RefrescarListaSinCambios;
     function ConfirmarCierreConCambios: Integer; virtual;
     function EmpresaDocumentoPendiente: string; virtual;
     property ConexionTrabajo: TUniConnection read GetConexionTrabajo;
@@ -1322,8 +1326,13 @@ procedure TfrmMtoGen.ActivarFichaDesdeDM(Sender: TObject);
 begin
   if tsFicha.TabVisible then
   begin
-    pcPantalla.ActivePage := tsFicha;
-    EnfocarPrimerControlFicha;
+    FActivandoFichaDesdeDM := True;
+    try
+      pcPantalla.ActivePage := tsFicha;
+      EnfocarPrimerControlFicha;
+    finally
+      FActivandoFichaDesdeDM := False;
+    end;
   end;
 end;
 
@@ -1809,7 +1818,6 @@ procedure TfrmMtoGen.FormClose(Sender: TObject; var Action: TCloseAction);
 begin
   tmrBusqGlobal.Enabled := False;
   inherited;
-  SendMessage(Self.Handle, WM_SETREDRAW, WPARAM(False), 0);
   // Si la pantalla flotante de fotos estaba enganchada a DataSources
   // de este Mto (vinculados con Ctrl+F), la desenganchamos antes
   // de que sus DataSources se liberen con el data module. Asi no
@@ -2917,6 +2925,17 @@ begin
   end;
 end;
 
+procedure TfrmMtoGen.RefrescarListaSinCambios;
+begin
+  if not (csDestroying in ComponentState) and
+     not FRefrescandoDatos and not EsInstanciaBusqueda and
+     (pcPantalla.ActivePage = tsLista) and
+     Assigned(dsTablaG.DataSet) and (dsTablaG.DataSet.State = dsBrowse) and
+     not dsTablaG.DataSet.ControlsDisabled and
+     not HayEdicionesPendientes and not HayEditorGridModificado then
+    actRefrescarExecute(Self);
+end;
+
 // Mueve el foco del grid principal un bloque de filas respetando la
 // ordenacion visual del grid via FocusedRowIndex (igual que Ctrl+Inicio /
 // Ctrl+Fin). Clampa a [0, ultima fila] para no salirse del dataset.
@@ -3065,6 +3084,16 @@ begin
        (not NewPage.Enabled) and
        (NewPage.Name = 'tsFicha')) then
     AllowChange := False;
+  if AllowChange and (NewPage = tsFicha) and
+     (pcPantalla.ActivePage = tsLista) and
+     not FActivandoFichaDesdeDM and not EsInstanciaBusqueda and
+     FiltroGridActivo then
+    AllowChange := PrepararFichaDesdeListaFiltrada;
+end;
+
+function TfrmMtoGen.PrepararFichaDesdeListaFiltrada: Boolean;
+begin
+  Result := True;
 end;
 
 procedure TfrmMtoGen.ProcesarPerfiles;
@@ -3185,6 +3214,11 @@ begin
     tmrBusqGlobal.Enabled := True;
 end;
 
+procedure TfrmMtoGen.AplicarBusquedaLista(const ABusqueda: string);
+begin
+  BusqAllGrid(cxGrdDBTabPrin, ABusqueda, BuscarSoloColumnasVisibles);
+end;
+
 procedure TfrmMtoGen.tmrBusqGlobalTimer(Sender: TObject);
 begin
   inherited;
@@ -3200,8 +3234,7 @@ begin
       tmrBusqGlobal.Enabled := True
     else if cxGrdDBTabPrin.DataController.DataSet.Active then
     begin
-      BusqAllGrid(cxGrdDBTabPrin, edtBusqGlobal.Text,
-        BuscarSoloColumnasVisibles);
+      AplicarBusquedaLista(edtBusqGlobal.Text);
       if (pcPantalla.ActivePage <> tsLista) and tsLista.TabVisible then
         pcPantalla.ActivePage := tsLista;
     end;

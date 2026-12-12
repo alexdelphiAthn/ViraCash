@@ -379,7 +379,8 @@
                     end
                     object cxgrdbclmnArticulosPRECIOFINAL: TcxGridDBColumn
                       Caption = 'Precio Salida'
-                      DataBinding.FieldName = 'PRECIOFINAL'
+                      DataBinding.FieldName = 'PRECIO_SALIDA_ARTTAR'
+                      Visible = False
                     end
                     object cxgrdbclmnArticulosINSTANTEALTA: TcxGridDBColumn
                       DataBinding.FieldName = 'INSTANTE_ALTA'
@@ -404,8 +405,11 @@
                       Width = 131
                     end
                     object tvArticulosCODIGO_UNIDAD_TARIFA: TcxGridDBColumn
+                      Caption = 'SKU'
                       DataBinding.FieldName = 'CODIGO_UNIDAD_ARTTAR'
-                      Visible = False
+                      PropertiesClassName = 'TcxTextEditProperties'
+                      Properties.ReadOnly = True
+                      Width = 145
                     end
                     object tvArticulosCODIGO_TARIFA: TcxGridDBColumn
                       DataBinding.FieldName = 'CODIGO_TAR_ARTTAR'

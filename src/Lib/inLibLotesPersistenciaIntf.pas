@@ -38,9 +38,9 @@ type
     IdTemporada: Integer;
   end;
 
-  TResultadoAsegurarLote = (
+  TResultadoAltaLote = (
     ralCreado,
-    ralActualizado,
+    ralExistente,
     // La serie ya existe en otro SKU (las series son únicas en la base).
     ralSerieEnOtroArticulo,
     // La serie ya tiene existencias: no puede volver a entrar.
@@ -140,11 +140,10 @@ type
 
   IRepositorioLotes = interface
     ['{C590EE4B-75D2-496B-95AB-0E2703EFF1F2}']
-    // Alta o actualización del catálogo en una entrada (compra,
-    // inventario, traspaso recibido).
-    function Asegurar(
+    // Alta manual. Si el lote ya existe, conserva la ficha del catálogo.
+    function DarDeAlta(
       const ALote: TLoteCatalogo;
-      const AUsuario: string): TResultadoAsegurarLote;
+      const AUsuario: string): TResultadoAltaLote;
     // Catálogo por SKU y lote, incluso sin existencias.
     function BuscarLote(const ACodigoSku, ALote: string;
       out ACatalogo: TLoteCatalogo): Boolean;

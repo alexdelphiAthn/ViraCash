@@ -26,6 +26,8 @@ type
     dsEfectosRemesa: TDataSource;
     unqryBancosEmpresa: TUniQuery;
     dsBancosEmpresa: TDataSource;
+    unqryRechazosRemesa: TUniQuery;
+    dsRechazosRemesa: TDataSource;
     procedure DataModuleCreate(Sender: TObject);
   private
     function IniciarTransaccionRemesa: Boolean;
@@ -48,13 +50,17 @@ type
     // El form empuja su dsTablaG; el DM ya no usa GetOwnerForm.
     procedure AsignarMaestroCabecera(ADataSource: TDataSource); override;
     procedure AbrirDetalles; override;
+    procedure AbrirRechazos;
     procedure RefrescarDatos;
     function ActualizarFechaCargo(AFecha: TDateTime): Boolean;
-    function AsignarBancoRemesa(const ACodigoEmpban: string): Boolean;
+    function AsignarBancoRemesa(const ACodigoEmpban: string;
+      const AIbanSepa: string = ''): Boolean;
     function CargoRealizadoRemesa: Double;
     function EliminarRemesa: Boolean;
     function PendienteRemesa: Double;
     function QuitarEfectoActual: Boolean;
+    function AdmiteRechazoEfecto: Boolean;
+    function RechazarEfectoActual: Boolean;
     function RegistrarPagoEfectoActual(AFecha: TDateTime; AImporte: Double;
       const ATipo, AReferencia: string): Integer;
     function RegistrarPagoRemesa(AFecha: TDateTime; AImporte: Double;
@@ -64,8 +70,8 @@ type
     function GenerarOrdenSepa(const ARemesa: TRemesaSepaCompraValidada;
       const AArchivo: string): TResultadoSepaRemesaCompra;
     function LeerFicheroSepa: TFicheroSepaRemesaCompra;
-    function PrepararRemesaSepa(
-      AFormato: TFormatoSepaTransferencia): TRemesaSepaCompraValidada;
+    function PrepararRemesaSepa(AFormato: TFormatoSepaTransferencia;
+      const ACodigoBanco: string = ''): TRemesaSepaCompraValidada;
     function ReabrirRemesa: Boolean;
     function RemesaGenerada: Boolean;
   end;
@@ -73,7 +79,8 @@ type
 implementation
 
 uses
-  inLibMsgCompras, UniDataSepaRemesasCompraRepositorio;
+  inLibIBAN, inLibMsgComun, inLibMsgCompras, inLibMsgVentas,
+  UniDataSepaRemesasCompraRepositorio;
 
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
@@ -87,6 +94,7 @@ begin
   unqryTablaG.Connection := ConexionPrincipal;
   unqryEfectosRemesa.Connection := ConexionPrincipal;
   unqryBancosEmpresa.Connection := ConexionPrincipal;
+  unqryRechazosRemesa.Connection := ConexionPrincipal;
 end;
 
 procedure TdmRemesasCompra.AsignarMaestroCabecera(
@@ -95,6 +103,7 @@ begin
   inherited;
   unqryEfectosRemesa.MasterSource := ADataSource;
   unqryBancosEmpresa.MasterSource := ADataSource;
+  unqryRechazosRemesa.MasterSource := ADataSource;
 end;
 
 procedure TdmRemesasCompra.AbrirDetalles;
@@ -104,6 +113,12 @@ begin
     unqryBancosEmpresa.Open;
   if not unqryEfectosRemesa.Active then
     unqryEfectosRemesa.Open;
+end;
+
+procedure TdmRemesasCompra.AbrirRechazos;
+begin
+  if unqryTablaG.Active and not unqryRechazosRemesa.Active then
+    unqryRechazosRemesa.Open;
 end;
 
 procedure TdmRemesasCompra.RefrescarDatos;
@@ -135,6 +150,11 @@ begin
   begin
     unqryEfectosRemesa.Close;
     unqryEfectosRemesa.Open;
+  end;
+  if unqryRechazosRemesa.Active then
+  begin
+    unqryRechazosRemesa.Close;
+    AbrirRechazos;
   end;
 end;
 
@@ -515,6 +535,99 @@ begin
   end;
 end;
 
+function TdmRemesasCompra.AdmiteRechazoEfecto: Boolean;
+var
+  Estado: string;
+begin
+  Result := False;
+  if unqryTablaG.Active and not unqryTablaG.IsEmpty then
+  begin
+    Estado := unqryTablaG.FieldByName('ESTADO_REMC').AsString;
+    Result := SameText(Estado, 'GENERADA') or SameText(Estado, 'PARCIAL');
+  end;
+end;
+
+function TdmRemesasCompra.RechazarEfectoActual: Boolean;
+const
+  FILTRO_EFECTO =
+    ' WHERE E.SERIE_FACC_EFEC = :serie_fac ' +
+    ' AND E.NUMERO_FACC_EFEC = :numero_fac AND E.NUMERO_EFEC = :efecto ' +
+    ' AND E.SERIE_REMC_EFEC = :serie_rem AND E.NUMERO_REMC_EFEC = :num_rem ' +
+    ' AND E.ESTADO_EFEC = ''REMESADO'' ' +
+    ' AND COALESCE(E.IMPORTE_PAGADO_EFEC, 0) = 0 ' +
+    ' AND E.IMPORTE_PENDIENTE_EFEC > 0';
+var
+  Consulta: TUniQuery;
+  SerieRemesa, NumeroRemesa: string;
+  TransaccionPropia: Boolean;
+
+  procedure AsignarEfecto;
+  begin
+    Consulta.ParamByName('serie_fac').AsString :=
+      unqryEfectosRemesa.FieldByName('SERIE_FACC_EFEC').AsString;
+    Consulta.ParamByName('numero_fac').AsString :=
+      unqryEfectosRemesa.FieldByName('NUMERO_FACC_EFEC').AsString;
+    Consulta.ParamByName('efecto').AsInteger :=
+      unqryEfectosRemesa.FieldByName('NUMERO_EFEC').AsInteger;
+    Consulta.ParamByName('serie_rem').AsString := SerieRemesa;
+    Consulta.ParamByName('num_rem').AsString := NumeroRemesa;
+  end;
+
+begin
+  Result := False;
+  if AdmiteRechazoEfecto and unqryEfectosRemesa.Active and
+     not unqryEfectosRemesa.IsEmpty then
+  begin
+    SerieRemesa := unqryTablaG.FieldByName('SERIE_REMC').AsString;
+    NumeroRemesa := unqryTablaG.FieldByName('NUMERO_REMC').AsString;
+    Consulta := TUniQuery.Create(nil);
+    try
+      Consulta.Connection := ConexionPrincipal;
+      TransaccionPropia := IniciarTransaccionRemesa;
+      try
+        Consulta.SQL.Text := 'INSERT INTO fza_remesas_compra_rechazos (' +
+          'SERIE_REMC, NUMERO_REMC, ID_MENSAJE_SEPA_REMC, SERIE_FACC_EFEC, ' +
+          'NUMERO_FACC_EFEC, NUMERO_EFEC, IMPORTE_RECHAZADO, ' +
+          'USUARIO_ALTA, USUARIO_MODIF) ' +
+          'SELECT R.SERIE_REMC, R.NUMERO_REMC, R.ID_MENSAJE_SEPA_REMC, ' +
+          'E.SERIE_FACC_EFEC, E.NUMERO_FACC_EFEC, E.NUMERO_EFEC, ' +
+          'E.IMPORTE_PENDIENTE_EFEC, :usuario, :usuario ' +
+          'FROM fza_efectos_compra E JOIN fza_remesas_compra R ' +
+          'ON R.SERIE_REMC = E.SERIE_REMC_EFEC ' +
+          'AND R.NUMERO_REMC = E.NUMERO_REMC_EFEC ' + FILTRO_EFECTO +
+          ' AND R.ESTADO_REMC IN (''GENERADA'', ''PARCIAL'') ' +
+          ' AND NULLIF(R.ID_MENSAJE_SEPA_REMC, '''') IS NOT NULL FOR UPDATE';
+        AsignarEfecto;
+        Consulta.ParamByName('usuario').AsString := IdentidadSesion.Usuario;
+        Consulta.ExecSQL;
+        Result := Consulta.RowsAffected = 1;
+        if Result then
+        begin
+          Consulta.SQL.Text := 'UPDATE fza_efectos_compra E ' +
+            'SET E.SERIE_REMC_EFEC = NULL, E.NUMERO_REMC_EFEC = NULL, ' +
+            'E.ESTADO_EFEC = ''PENDIENTE'', E.USUARIO_MODIF = :usuario, ' +
+            'E.INSTANTE_MODIF = NOW() ' + FILTRO_EFECTO;
+          AsignarEfecto;
+          Consulta.ParamByName('usuario').AsString := IdentidadSesion.Usuario;
+          Consulta.ExecSQL;
+          if Consulta.RowsAffected <> 1 then
+            raise EInvalidOp.Create(SErrorRechazarEfectoRemesaCompra);
+          RecalcularRemesa(SerieRemesa, NumeroRemesa);
+          ActualizarEstadoRemesa(SerieRemesa, NumeroRemesa, 0);
+        end;
+        ConfirmarTransaccionRemesa(TransaccionPropia);
+      except
+        RevertirTransaccionRemesa(TransaccionPropia);
+        raise;
+      end;
+    finally
+      Consulta.Free;
+    end;
+    if Result then
+      RefrescarDatos;
+  end;
+end;
+
 function TdmRemesasCompra.QuitarEfectoActual: Boolean;
 var
   bTransaccionPropia: Boolean;
@@ -594,67 +707,99 @@ begin
 end;
 
 function TdmRemesasCompra.AsignarBancoRemesa(
-  const ACodigoEmpban: string): Boolean;
+  const ACodigoEmpban, AIbanSepa: string): Boolean;
 var
   q: TUniQuery;
+  TransaccionPropia: Boolean;
   sSerieRem: string;
   sNumeroRem: string;
 begin
   Result := False;
-  if unqryTablaG.Active and (not unqryTablaG.IsEmpty) and
-     unqryBancosEmpresa.Active and
+  if (ACodigoEmpban <> '') and unqryTablaG.Active and
+     not unqryTablaG.IsEmpty and unqryBancosEmpresa.Active and
      unqryBancosEmpresa.Locate('CODIGO_EMPBAN', ACodigoEmpban, []) then
   begin
+    if Trim(unqryBancosEmpresa.FieldByName('IBAN_EMPBAN').AsString) = '' then
+      raise Exception.Create(SInfoCuentaEmpresaSinIban);
     sSerieRem := unqryTablaG.FieldByName('SERIE_REMC').AsString;
     sNumeroRem := unqryTablaG.FieldByName('NUMERO_REMC').AsString;
     q := TUniQuery.Create(nil);
     try
       q.Connection := ConexionPrincipal;
-      q.SQL.Text :=
-        'UPDATE fza_remesas_compra ' +
-        '   SET ENTIDAD_REMC = :entidad, ' +
-        '       OFICINA_REMC = :oficina, ' +
-        '       DIGITO_CONTROL_REMC = :dc, ' +
-        '       CUENTA_REMC = :cuenta, ' +
-        '       IBAN_REMC = :iban, ' +
-        '       INSTANTE_MODIF = NOW(), ' +
-        '       USUARIO_MODIF = :usuario ' +
-        ' WHERE SERIE_REMC = :serie ' +
-        '   AND NUMERO_REMC = :numero';
-      q.ParamByName('entidad').AsString :=
-        unqryBancosEmpresa.FieldByName('ENTIDAD_EMPBAN').AsString;
-      q.ParamByName('oficina').AsString :=
-        unqryBancosEmpresa.FieldByName('OFICINA_EMPBAN').AsString;
-      q.ParamByName('dc').AsString :=
-        unqryBancosEmpresa.FieldByName('DIGITO_CONTROL_EMPBAN').AsString;
-      q.ParamByName('cuenta').AsString :=
-        unqryBancosEmpresa.FieldByName('CUENTA_EMPBAN').AsString;
-      q.ParamByName('iban').AsString :=
-        unqryBancosEmpresa.FieldByName('IBAN_EMPBAN').AsString;
-      q.ParamByName('usuario').AsString := IdentidadSesion.Usuario;
-      q.ParamByName('serie').AsString := sSerieRem;
-      q.ParamByName('numero').AsString := sNumeroRem;
-      q.ExecSQL;
-      q.SQL.Text :=
-        'UPDATE fza_efectos_compra ' +
-        '   SET CODIGO_EMPBAN_EFEC = :codigo, ' +
-        '       IBAN_EMP_EFEC = :iban, ' +
-        '       INSTANTE_MODIF = NOW(), ' +
-        '       USUARIO_MODIF = :usuario ' +
-        ' WHERE SERIE_REMC_EFEC = :serie ' +
-        '   AND NUMERO_REMC_EFEC = :numero';
-      q.ParamByName('codigo').AsString := ACodigoEmpban;
-      q.ParamByName('iban').AsString :=
-        unqryBancosEmpresa.FieldByName('IBAN_EMPBAN').AsString;
-      q.ParamByName('usuario').AsString := IdentidadSesion.Usuario;
-      q.ParamByName('serie').AsString := sSerieRem;
-      q.ParamByName('numero').AsString := sNumeroRem;
-      q.ExecSQL;
+      TransaccionPropia := IniciarTransaccionRemesa;
+      try
+        q.SQL.Text :=
+          'SELECT r.ESTADO_REMC, r.IBAN_REMC, b.IBAN_EMPBAN ' +
+          'FROM fza_remesas_compra r JOIN fza_empresas_bancos b ' +
+          'ON b.CODIGO_EMP_EMPBAN = r.CODIGO_EMP_REMC ' +
+          'WHERE r.SERIE_REMC = :serie AND r.NUMERO_REMC = :numero ' +
+          'AND b.CODIGO_EMPBAN = :codigo ' +
+          'AND COALESCE(b.ESACTIVO_EMPBAN, ''S'') = ''S'' FOR UPDATE';
+        q.ParamByName('codigo').AsString := ACodigoEmpban;
+        q.ParamByName('serie').AsString := sSerieRem;
+        q.ParamByName('numero').AsString := sNumeroRem;
+        q.Open;
+        if q.IsEmpty or SameText(q.FieldByName('ESTADO_REMC').AsString,
+          CEstadoRemesaCompraGenerada) or
+          not SameText(q.FieldByName('IBAN_REMC').AsString,
+            unqryTablaG.FieldByName('IBAN_REMC').AsString) or
+          not SameText(q.FieldByName('IBAN_EMPBAN').AsString,
+            unqryBancosEmpresa.FieldByName('IBAN_EMPBAN').AsString) or
+          ((AIbanSepa <> '') and not SameText(AIbanSepa,
+            TIBAN.FormatearElectronico(q.FieldByName('IBAN_EMPBAN').AsString)))
+        then
+          raise Exception.Create(SErrorAsignarBancoPagoRemesa);
+        q.Close;
+        q.SQL.Text :=
+          'UPDATE fza_remesas_compra ' +
+          '   SET ENTIDAD_REMC = :entidad, ' +
+          '       OFICINA_REMC = :oficina, ' +
+          '       DIGITO_CONTROL_REMC = :dc, ' +
+          '       CUENTA_REMC = :cuenta, ' +
+          '       IBAN_REMC = :iban, ' +
+          '       INSTANTE_MODIF = NOW(), ' +
+          '       USUARIO_MODIF = :usuario ' +
+          ' WHERE SERIE_REMC = :serie ' +
+          '   AND NUMERO_REMC = :numero';
+        q.ParamByName('entidad').AsString :=
+          unqryBancosEmpresa.FieldByName('ENTIDAD_EMPBAN').AsString;
+        q.ParamByName('oficina').AsString :=
+          unqryBancosEmpresa.FieldByName('OFICINA_EMPBAN').AsString;
+        q.ParamByName('dc').AsString :=
+          unqryBancosEmpresa.FieldByName('DIGITO_CONTROL_EMPBAN').AsString;
+        q.ParamByName('cuenta').AsString :=
+          unqryBancosEmpresa.FieldByName('CUENTA_EMPBAN').AsString;
+        q.ParamByName('iban').AsString :=
+          unqryBancosEmpresa.FieldByName('IBAN_EMPBAN').AsString;
+        q.ParamByName('usuario').AsString := IdentidadSesion.Usuario;
+        q.ParamByName('serie').AsString := sSerieRem;
+        q.ParamByName('numero').AsString := sNumeroRem;
+        q.ExecSQL;
+        q.SQL.Text :=
+          'UPDATE fza_efectos_compra ' +
+          '   SET CODIGO_EMPBAN_EFEC = :codigo, ' +
+          '       IBAN_EMP_EFEC = :iban, ' +
+          '       INSTANTE_MODIF = NOW(), ' +
+          '       USUARIO_MODIF = :usuario ' +
+          ' WHERE SERIE_REMC_EFEC = :serie ' +
+          '   AND NUMERO_REMC_EFEC = :numero';
+        q.ParamByName('codigo').AsString := ACodigoEmpban;
+        q.ParamByName('iban').AsString :=
+          unqryBancosEmpresa.FieldByName('IBAN_EMPBAN').AsString;
+        q.ParamByName('usuario').AsString := IdentidadSesion.Usuario;
+        q.ParamByName('serie').AsString := sSerieRem;
+        q.ParamByName('numero').AsString := sNumeroRem;
+        q.ExecSQL;
+        ConfirmarTransaccionRemesa(TransaccionPropia);
+      except
+        RevertirTransaccionRemesa(TransaccionPropia);
+        raise;
+      end;
       Result := True;
     finally
       FreeAndNil(q);
     end;
-    if Result then
+    if Result and (AIbanSepa = '') then
       RefrescarDatos;
   end;
 end;
@@ -706,15 +851,33 @@ end;
 // Lee y valida la remesa sin escribir nada: la UI puede mostrar avisos
 // y el usuario cancelar sin que quede rastro en la base.
 function TdmRemesasCompra.PrepararRemesaSepa(
-  AFormato: TFormatoSepaTransferencia): TRemesaSepaCompraValidada;
+  AFormato: TFormatoSepaTransferencia; const ACodigoBanco: string):
+  TRemesaSepaCompraValidada;
+var
+  IbanPropuesto: string;
 begin
   if not (unqryTablaG.Active and (not unqryTablaG.IsEmpty)) then
     raise Exception.Create(SErrorRemesaCompraNoSeleccionada);
+  IbanPropuesto := '';
+  if (ACodigoBanco <> '') and not RemesaGenerada then
+  begin
+    if not unqryBancosEmpresa.Locate('CODIGO_EMPBAN', ACodigoBanco, []) then
+      raise Exception.Create(SErrorAsignarBancoPagoRemesa);
+    IbanPropuesto := Trim(unqryBancosEmpresa.FieldByName(
+      'IBAN_EMPBAN').AsString);
+    if IbanPropuesto = '' then
+      raise Exception.Create(SInfoCuentaEmpresaSinIban);
+    if SameText(IbanPropuesto, unqryTablaG.FieldByName('IBAN_REMC').AsString)
+    then
+      IbanPropuesto := '';
+  end;
   Result := CrearSepaRemesasCompraLecturas(ConexionPrincipal).
     CargarRemesaValidada(
       unqryTablaG.FieldByName('SERIE_REMC').AsString,
       unqryTablaG.FieldByName('NUMERO_REMC').AsString,
-      AFormato, Now);
+      AFormato, Now, IbanPropuesto);
+  if IbanPropuesto <> '' then
+    Result.CodigoBancoPropuesto := ACodigoBanco;
   ValidarRemesaSepaCompra(Result, Date);
 end;
 
@@ -772,6 +935,7 @@ function TdmRemesasCompra.GenerarOrdenSepa(
 var
   sNumeroRem: string;
   sSerieRem: string;
+  TransaccionPropia: Boolean;
 begin
   if not (unqryTablaG.Active and (not unqryTablaG.IsEmpty)) then
     raise Exception.Create(SErrorRemesaCompraNoSeleccionada);
@@ -779,7 +943,18 @@ begin
   sNumeroRem := unqryTablaG.FieldByName('NUMERO_REMC').AsString;
   Result := GenerarSepaRemesaCompra(ARemesa, AArchivo);
   try
-    RegistrarFicheroSepa(ARemesa, sSerieRem, sNumeroRem, Result.Archivo);
+    TransaccionPropia := IniciarTransaccionRemesa;
+    try
+      if (ARemesa.CodigoBancoPropuesto <> '') and
+         not AsignarBancoRemesa(ARemesa.CodigoBancoPropuesto,
+           ARemesa.IbanEmpresa) then
+        raise Exception.Create(SErrorAsignarBancoPagoRemesa);
+      RegistrarFicheroSepa(ARemesa, sSerieRem, sNumeroRem, Result.Archivo);
+      ConfirmarTransaccionRemesa(TransaccionPropia);
+    except
+      RevertirTransaccionRemesa(TransaccionPropia);
+      raise;
+    end;
   except
     System.SysUtils.DeleteFile(Result.Archivo);
     raise;

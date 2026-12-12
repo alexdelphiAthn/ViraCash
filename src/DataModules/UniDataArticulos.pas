@@ -111,6 +111,9 @@ type
     procedure unqryTarifasArticulosAfterDelete(DataSet: TDataSet);
     procedure unqryStockArticulosAfterScroll(DataSet: TDataSet);
     procedure unqryVariacionesArticulosBeforePost(DataSet: TDataSet);
+    procedure unqryVariacionesArticulosPostError(DataSet: TDataSet;
+      E: EDatabaseError; var Accion: TDataAction);
+    procedure unqryVariacionesArticulosBeforeInsert(DataSet: TDataSet);
     procedure unqryVariacionesArticulosNewRecord(DataSet: TDataSet);
     procedure unqryVariacionesArticulosAfterOpen(DataSet: TDataSet);
     procedure unqryVariacionesArticulosBeforeDelete(DataSet: TDataSet);
@@ -249,6 +252,11 @@ type
     procedure PrepararCambioTipoVariacion;
     procedure LimpiarColeccionesArticulo(const ACodigoArticulo: string);
     procedure ProponerTrazabilidadAlta;
+    function BuscarCodigoBarras(const ACodigoBarras: string;
+      AIdExcluido: Integer; ALecturaActual: Boolean;
+      out AExistente: TCodigoBarrasRepetido): Boolean;
+    procedure RechazarCodigoBarrasRepetido(
+      const AExistente: TCodigoBarrasRepetido);
   public
     // FZ-ISSUE-172.
     OnCodigoBarrasRepetido: TAvisarCodigoBarrasRepetido;
@@ -793,12 +801,50 @@ end;
 
 procedure TdmArticulos.unqryVariacionesArticulosNewRecord(
   DataSet: TDataSet);
+var
+  sArticulo: string;
+  sSku: string;
+  Consulta: TUniQuery;
 begin
   DataSet.FieldByName('TIPO_CODIGO_CB').AsString := 'EAN13';
   DataSet.FieldByName('ESPRINCIPAL_CB').AsString := 'N';
-  if unqrySkus.Active and not unqrySkus.IsEmpty then
-    DataSet.FieldByName('CODIGO_UNIDAD_SKU').AsString :=
-      unqrySkus.FieldByName('CODIGO_UNIDAD_SKU').AsString;
+  sArticulo := unqryTablaG.FieldByName('CODIGO_ART_ART').AsString;
+  sSku := '';
+  if unqrySkus.Active and not unqrySkus.IsEmpty and
+     SameText(unqrySkus.FieldByName('CODIGO_ART_SKU').AsString, sArticulo) then
+    sSku := unqrySkus.FieldByName('CODIGO_UNIDAD_SKU').AsString
+  else if SameText(unqryTablaG.FieldByName('ESVARIACION_ART').AsString,
+    'N') then
+  begin
+    // El SKU recién creado al grabar puede faltar todavía en la rejilla.
+    Consulta := TUniQuery.Create(nil);
+    try
+      Consulta.Connection := unqryVariacionesArticulos.Connection;
+      Consulta.SQL.Text :=
+        'SELECT CODIGO_UNIDAD_SKU FROM fza_articulos_skus ' +
+        'WHERE CODIGO_ART_SKU = :ART LIMIT 2';
+      Consulta.ParamByName('ART').AsString := sArticulo;
+      Consulta.Open;
+      if not Consulta.IsEmpty then
+      begin
+        sSku := Consulta.Fields[0].AsString;
+        Consulta.Next;
+        if not Consulta.Eof then
+          sSku := '';
+      end;
+    finally
+      Consulta.Free;
+    end;
+  end;
+  if sSku <> '' then
+    DataSet.FieldByName('CODIGO_UNIDAD_SKU').AsString := sSku;
+end;
+
+procedure TdmArticulos.unqryVariacionesArticulosBeforeInsert(DataSet: TDataSet);
+begin
+  if not unqryTablaG.Active or unqryTablaG.IsEmpty or
+     (unqryTablaG.State = dsInsert) then
+    raise EValidacionBBDD.Create(SErrorGuardarArticuloAntesDeCodigoBarras);
 end;
 
 procedure TdmArticulos.unqryVariacionesArticulosBeforePost(DataSet: TDataSet);
@@ -852,14 +898,7 @@ begin
       iId := fldId.AsInteger;
     var oExistente: TCodigoBarrasRepetido;
     if BuscarCodigoBarrasRepetido(fldCB.AsString, iId, oExistente) then
-    begin
-      if not Assigned(OnCodigoBarrasRepetido) then
-        raise ECodigoBarrasRepetido.CreateFmt(SErrorCodigoBarrasRepetido,
-          [oExistente.CodigoBarras, oExistente.Sku, oExistente.Articulo,
-           oExistente.Descripcion]);
-      OnCodigoBarrasRepetido(oExistente);
-      Abort;
-    end;
+      RechazarCodigoBarrasRepetido(oExistente);
     // FZ-ISSUE-307: los GTIN de GS1 han de solicitarse; los internos que
     // genera ViraCash (21...) no avisan
     if Assigned(OnCodigoBarrasGs1) and EsCodigoGs1Asignado(fldCB.AsString) then
@@ -886,6 +925,31 @@ begin
         ActualizarSkuActivo(sSku, fldAct.AsString);
     end;
   end;
+end;
+
+procedure TdmArticulos.unqryVariacionesArticulosPostError(
+  DataSet: TDataSet; E: EDatabaseError; var Accion: TDataAction);
+var
+  oExistente: TCodigoBarrasRepetido;
+begin
+  if (E is EClaveDuplicadaBBDD) or
+     ((E is EDAError) and (EDAError(E).ErrorCode = 1062)) then
+    // Tras un conflicto, consultar la fila ganadora incluso si la
+    // transacción ya tenía una instantánea anterior a su inserción.
+    if BuscarCodigoBarras(DataSet.FieldByName('CODIGO_BARRAS_CB').AsString,
+      DataSet.FieldByName('ID_CB').AsInteger, True, oExistente) then
+      RechazarCodigoBarrasRepetido(oExistente);
+end;
+
+procedure TdmArticulos.RechazarCodigoBarrasRepetido(
+  const AExistente: TCodigoBarrasRepetido);
+begin
+  if not Assigned(OnCodigoBarrasRepetido) then
+    raise ECodigoBarrasRepetido.CreateFmt(SErrorCodigoBarrasRepetido,
+      [AExistente.CodigoBarras, AExistente.Sku, AExistente.Articulo,
+       AExistente.Descripcion]);
+  OnCodigoBarrasRepetido(AExistente);
+  Abort;
 end;
 
 procedure TdmArticulos.unqrySkusBeforePost(DataSet: TDataSet);
@@ -1911,6 +1975,13 @@ end;
 function TdmArticulos.BuscarCodigoBarrasRepetido(
   const ACodigoBarras: string; AIdExcluido: Integer;
   out AExistente: TCodigoBarrasRepetido): Boolean;
+begin
+  Result := BuscarCodigoBarras(ACodigoBarras, AIdExcluido, False, AExistente);
+end;
+
+function TdmArticulos.BuscarCodigoBarras(const ACodigoBarras: string;
+  AIdExcluido: Integer; ALecturaActual: Boolean;
+  out AExistente: TCodigoBarrasRepetido): Boolean;
 var
   Consulta: TUniQuery;
 begin
@@ -1932,6 +2003,8 @@ begin
       ' WHERE CB.CODIGO_BARRAS_CB = :CODIGO_BARRAS ' +
       '   AND CB.ID_CB <> :ID_CB ' +
       ' LIMIT 1';
+    if ALecturaActual then
+      Consulta.SQL.Add('LOCK IN SHARE MODE');
     Consulta.ParamByName('CODIGO_BARRAS').AsString := Trim(ACodigoBarras);
     Consulta.ParamByName('ID_CB').AsInteger := AIdExcluido;
     Consulta.Open;

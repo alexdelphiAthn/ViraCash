@@ -119,7 +119,7 @@
           Font.Style = [fsBold]
           Frame.Typ = []
           Memo.UTF8W = (
-            '[Factura."NOMBRE_ALM_FACC"]')
+            '[Factura."RAZON_SOCIAL_EMPRESA_FACC"]')
           ParentFont = False
         end
         object MemoEmpDirV: TfrxMemoView
@@ -590,7 +590,7 @@
           HAlign = haLeft
           VAlign = vaCenter
           StretchMode = smActualHeight
-          Memo.UTF8W = ('[LineasFacturaSku."DESCRIPCION_ARTICULO_FACCLIN"][IIF(<LineasFacturaSku."LOTE_FACCLIN"> <> '''', '' Lote: '' + <LineasFacturaSku."LOTE_FACCLIN">, '''')][IIF(<LineasFacturaSku."FECHA_CADUCIDAD_FACCLIN"> > 0, '' Cad.: '' + FormatDateTime(''dd/mm/yyyy'', <LineasFacturaSku."FECHA_CADUCIDAD_FACCLIN">), '''')]')
+          Memo.UTF8W = ('[LineasFacturaSku."DESCRIPCION_ARTICULO_FACCLIN"][IIF(<LineasFacturaSku."LOTE_FACCLIN"> <> '''', '' Lote: '' + <LineasFacturaSku."LOTE_FACCLIN">, '''')][IIF(<LineasFacturaSku."FECHA_CADUCIDAD_FACCLIN"> > 0, '' Cad.: '' + FormatDateTime(''dd/mm/yyyy'', <LineasFacturaSku."FECHA_CADUCIDAD_FACCLIN">), '''')][LineasFacturaSku."TRAZABILIDAD_ENTREGA_FACCLIN"]')
           ParentFont = False
         end
         object LinCantV: TfrxMemoView

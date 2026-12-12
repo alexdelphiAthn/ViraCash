@@ -586,6 +586,19 @@ resourcestring
   SInfoEfectosCargadosRemesa =
     'Cargados %d efecto(s) en la remesa %s / %s.' + sLineBreak +
     'Omitidos (ya remesados o %s): %d.';
+  SInfoRemesaNoCreadaSinEfectos =
+    'No se ha creado la remesa porque no se pudo cargar ningún efecto. ' +
+    'Omitidos: %d.';
+  SInfoCobroEfectoNoDisponible =
+    'El efecto ya no figura en la cartera de cobros.';
+  SInfoCobroEstadoActual =
+    'El efecto figura como %s. Pendiente actual: %.2f €.';
+  SInfoCobroEfectoDesdoblado =
+    'El efecto se desdobló. El efecto %d tiene %.2f € pendientes.';
+  SInfoEfectoOmitidoConRemesa =
+    'Efecto %s/%s n.º %d: ya está en la remesa %s / %s.';
+  SInfoEfectoOmitidoSinRemesa =
+    'Efecto %s/%s n.º %d: ya no está disponible para remesar.';
   SErrorSerieAlbaranSesionNoIndicada =
     'Indica la serie del albarán.';
   SErrorSeriePedidoSesionNoIndicada =
