@@ -31,6 +31,7 @@ procedure ValidarAtajoPublicacion(const APagina: TPaginaExtension;
 implementation
 
 uses
+  inLibColeccionesScripter,
   Winapi.Windows, System.SysUtils, System.JSON, System.Rtti,
   System.TypInfo,
   System.Generics.Collections,
@@ -747,7 +748,7 @@ var
 begin
   P.Script := CodigoUnidad(Archivos,P.AntesGuardar);
   Config := TConfiguracionPagina.Create;
-  Motor := TatPascalScripter.Create(nil);
+  Motor := TMotorPascalViraCash.Create(nil);
   Config.Campos := TStringList.Create;
   try
     Config.Campos.CommaText := P.Campos;

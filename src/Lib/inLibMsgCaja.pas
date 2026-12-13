@@ -1201,6 +1201,8 @@ resourcestring
     'Tipo de factura de caja desconocido';
   STextoFaltaElDataModuleDeCajaCaja =
     'Falta el data module de caja.';
+  SAvisoTpvSinSerieSimplificada =
+    'Caja sin serie de ticket';
   STextoNoHayUnaSerieDeFacturaDisponibleCaja =
     'No hay una serie de factura disponible para esta empresa, ' +
     'almacén y caja. Configúrela en Archivo > Empresas > Series ' +

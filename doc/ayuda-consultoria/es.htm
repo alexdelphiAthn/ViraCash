@@ -156,6 +156,72 @@ end.</code></pre>
   ShowMessage(Serie + ': ' + IntToStr(Cantidad))
 else
   ShowMessage('Revisa la serie y la cantidad');</code></pre>
+<h3 id="colecciones">Listas y diccionarios con Colecciones</h3>
+<p>Añade <code>Colecciones</code> a la cláusula <code>uses</code> de la unidad. Este ejemplo devuelve 11. Después de ordenar, <code>Unidades.Elemento(0)</code> vale 3.</p>
+<pre><code>uses Colecciones;
+
+var
+  Unidades: TLista&lt;Integer&gt;;
+begin
+  Unidades := TLista&lt;Integer&gt;.Create;
+  try
+    Unidades.Agregar(8);
+    Unidades.Agregar(3);
+    Unidades.Ordenar;
+    Result := SumarEnteros(Unidades.ComoArray);
+  finally
+    Unidades.Free;
+  end;
+end.</code></pre>
+<p>Usa <code>TLista&lt;Integer&gt;</code> para enteros de 32 bits y <code>TLista&lt;string&gt;</code> para cadenas. Ambas ofrecen <code>Cantidad</code>, <code>Agregar(valor)</code>, <code>Elemento(indice)</code>, <code>Asignar(indice, valor)</code>, <code>Eliminar(indice)</code>, <code>Contiene(valor)</code>, <code>Ordenar</code>, <code>Vaciar</code> y <code>ComoArray</code>. Los índices empiezan en cero. <code>ComoArray</code> devuelve una copia.</p>
+<p>También puedes usar <code>Int64</code>, <code>Double</code> y <code>Boolean</code>. En formularios se admiten los componentes de la paleta. Al escribir un punto tras <code>TLista&lt;TcxButton&gt;</code> aparece <code>Create</code>. Tras <code>Botones.</code> verás los miembros de la lista y tras <code>Botones.Elemento(0).</code> los del botón. La lista guarda referencias. Crear la lista no dibuja botones y liberarla no los destruye. Para mostrar un botón, créalo y asígnale <code>Parent</code>. Las listas de componentes no ofrecen <code>Ordenar</code> ni <code>ComoArray</code>.</p>
+<p><code>SumarEnteros([8, 3])</code> devuelve un entero de 64 bits. <code>OrdenarEnteros</code> y <code>OrdenarTextos</code> devuelven una copia ordenada de un array de una dimensión.</p>
+<p>Con <code>TDiccionarioTexto.Create</code>, las claves distinguen mayúsculas y minúsculas. <code>Asignar(clave, valor)</code> añade o sustituye un valor de tipo <code>Variant</code>. Comprueba <code>Contiene(clave)</code> antes de leer <code>Valor(clave)</code>. También admite <code>Cantidad</code>, <code>Eliminar(clave)</code> y <code>Vaciar</code>. Libera el diccionario con <code>Free</code> en el bloque <code>finally</code>.</p>
+<h3>Diccionarios y arrays genéricos</h3>
+<p>El ejemplo devuelve 3. Elige el tipo de la clave, el valor y los elementos del array entre <code>Integer, Int64, Double, Boolean, string</code>.</p>
+<pre><code>uses Colecciones;
+
+var
+  Stock: TDictionary&lt;string, Integer&gt;;
+  Unidades: TArray&lt;Integer&gt;;
+begin
+  Stock := TDictionary&lt;string, Integer&gt;.Create;
+  try
+    Stock.Add('A', 8);
+    Stock['B'] := 3;
+    Unidades := TArray&lt;Integer&gt;.Create(Stock['A'], Stock['B']);
+    TArray&lt;Integer&gt;.Sort(Unidades);
+    Result := Unidades[0];
+  finally
+    Stock.Free;
+  end;
+end.</code></pre>
+<p>Usa <code>Stock.TryGetValue(Clave, Valor)</code> para leer una clave que podría faltar. <code>Keys, Values</code> devuelven copias que puedes asignar a un array. Libera el diccionario con <code>Free</code>. El array se libera automáticamente.</p>
+<p><code>TArray&lt;Integer&gt;.Create(8)</code> crea un array de un elemento con valor 8. <code>Length(Unidades)</code> indica su longitud. <code>TArray&lt;Integer&gt;.Sort(Unidades)</code> ordena el array y <code>TArray&lt;Integer&gt;.IndexOf(Unidades, 8)</code> devuelve el índice desde cero o −1 si el valor no existe.</p>
+<h3>Referencias a objetos</h3>
+<p>Las listas, los valores del diccionario y los elementos del array admiten <code>TObject, TComponent, TStringList</code> y los componentes de la paleta. Las claves siguen siendo de tipo simple. En el evento de creación del formulario, con el formulario como <code>Sender</code>, puedes usar este procedimiento.</p>
+<pre><code>uses Classes, Controls, Forms, Colecciones;
+
+procedure AlCrear(Sender: TObject);
+var
+  PorNombre: TDictionary&lt;string, TcxButton&gt;;
+  Botones: TArray&lt;TcxButton&gt;;
+  Boton: TcxButton;
+begin
+  PorNombre := TDictionary&lt;string, TcxButton&gt;.Create;
+  try
+    Boton := TcxButton.Create(Sender);
+    Boton.Parent := Sender;
+    PorNombre.Add('aceptar', Boton);
+    PorNombre['aceptar'].Caption := 'Aceptar';
+    Botones := TArray&lt;TcxButton&gt;.Create(Boton);
+    Botones[0].Left := 16;
+    Botones[0].Top := 16;
+  finally
+    PorNombre.Free;
+  end;
+end;</code></pre>
+<p>El formulario es el propietario del botón. Liberar una colección conserva sus objetos. Cuando se destruye un componente, la lista lo retira y el diccionario elimina las claves que lo referencian. Los arrays conservan las referencias. Mantén vivos los objetos que uses en arrays y los que no sean componentes. El array de objetos admite <code>Create, IndexOf</code> y comprueba el tipo al crearse.</p>
 <h3>Listas, arrays y objetos</h3>
 <p>Con <code>Classes</code>, elige <code>TStringList</code> para textos y <code>TList</code> para objetos sin parámetro de tipo. La sintaxis <code>TList&lt;Integer&gt;</code> da error en Consultoría. Para un grupo de valores de tamaño conocido puedes declarar, por ejemplo, <code>array[0..2] of Integer</code>. El primer índice de un array o una lista es <code>0</code>.</p>
 <p>Accede a las propiedades y métodos con un punto, como en <code>Albaranes.Count</code> y <code>Albaranes.Add(...)</code>. Comprueba <code>Assigned</code> antes de usar una referencia que podría estar vacía. Si tu código crea una lista, usa <code>try ... finally</code> para liberarla. Los controles que ya pertenecen al formulario los gestiona el formulario.</p>

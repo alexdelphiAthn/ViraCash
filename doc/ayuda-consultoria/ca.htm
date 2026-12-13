@@ -156,6 +156,72 @@ end.</code></pre>
   ShowMessage(Serie + ': ' + IntToStr(Cantidad))
 else
   ShowMessage('Revisa la serie y la cantidad');</code></pre>
+<h3 id="colecciones">Llistes i diccionaris amb Colecciones</h3>
+<p>Afegiu <code>Colecciones</code> a la clàusula <code>uses</code> de la unitat. Aquest exemple retorna 11. Després d’ordenar, <code>Unidades.Elemento(0)</code> val 3.</p>
+<pre><code>uses Colecciones;
+
+var
+  Unidades: TLista&lt;Integer&gt;;
+begin
+  Unidades := TLista&lt;Integer&gt;.Create;
+  try
+    Unidades.Agregar(8);
+    Unidades.Agregar(3);
+    Unidades.Ordenar;
+    Result := SumarEnteros(Unidades.ComoArray);
+  finally
+    Unidades.Free;
+  end;
+end.</code></pre>
+<p>Feu servir <code>TLista&lt;Integer&gt;</code> per a enters de 32 bits i <code>TLista&lt;string&gt;</code> per a cadenes. Totes dues ofereixen <code>Cantidad</code>, <code>Agregar(valor)</code>, <code>Elemento(indice)</code>, <code>Asignar(indice, valor)</code>, <code>Eliminar(indice)</code>, <code>Contiene(valor)</code>, <code>Ordenar</code>, <code>Vaciar</code> i <code>ComoArray</code>. Els índexs comencen a zero. <code>ComoArray</code> retorna una còpia.</p>
+<p>També pots fer servir <code>Int64</code>, <code>Double</code> i <code>Boolean</code>. Als formularis pots usar els components de la paleta. En escriure un punt després de <code>TLista&lt;TcxButton&gt;</code> apareix <code>Create</code>. Després de <code>Botones.</code> veuràs els membres de la llista i després de <code>Botones.Elemento(0).</code> els del botó. La llista desa referències. Crear la llista no dibuixa botons i alliberar-la no els destrueix. Per mostrar un botó, crea’l i assigna-li <code>Parent</code>. Les llistes de components no ofereixen <code>Ordenar</code> ni <code>ComoArray</code>.</p>
+<p><code>SumarEnteros([8, 3])</code> retorna un enter de 64 bits. <code>OrdenarEnteros</code> i <code>OrdenarTextos</code> retornen una còpia ordenada d’un array d’una dimensió.</p>
+<p>Amb <code>TDiccionarioTexto.Create</code>, les claus distingeixen majúscules i minúscules. <code>Asignar(clave, valor)</code> afegeix o substitueix un valor de tipus <code>Variant</code>. Comproveu <code>Contiene(clave)</code> abans de llegir <code>Valor(clave)</code>. També admet <code>Cantidad</code>, <code>Eliminar(clave)</code> i <code>Vaciar</code>. Allibereu el diccionari amb <code>Free</code> al bloc <code>finally</code>.</p>
+<h3>Diccionaris i matrius genèrics</h3>
+<p>L’exemple retorna 3. Tria el tipus de la clau, el valor i els elements de la matriu entre <code>Integer, Int64, Double, Boolean, string</code>.</p>
+<pre><code>uses Colecciones;
+
+var
+  Stock: TDictionary&lt;string, Integer&gt;;
+  Unidades: TArray&lt;Integer&gt;;
+begin
+  Stock := TDictionary&lt;string, Integer&gt;.Create;
+  try
+    Stock.Add('A', 8);
+    Stock['B'] := 3;
+    Unidades := TArray&lt;Integer&gt;.Create(Stock['A'], Stock['B']);
+    TArray&lt;Integer&gt;.Sort(Unidades);
+    Result := Unidades[0];
+  finally
+    Stock.Free;
+  end;
+end.</code></pre>
+<p>Fes servir <code>Stock.TryGetValue(Clave, Valor)</code> per llegir una clau que podria faltar. <code>Keys, Values</code> retornen còpies que pots assignar a una matriu. Allibera el diccionari amb <code>Free</code>. La matriu s’allibera automàticament.</p>
+<p><code>TArray&lt;Integer&gt;.Create(8)</code> crea una matriu d’un element amb valor 8. <code>Length(Unidades)</code> indica la longitud. <code>TArray&lt;Integer&gt;.Sort(Unidades)</code> ordena la matriu i <code>TArray&lt;Integer&gt;.IndexOf(Unidades, 8)</code> retorna l’índex des de zero o −1 si no troba el valor.</p>
+<h3>Referències a objectes</h3>
+<p>Les llistes, els valors del diccionari i els elements de la matriu admeten <code>TObject, TComponent, TStringList</code> i els components de la paleta. Les claus continuen sent de tipus simple. Pots usar aquest procediment en crear el formulari, amb el formulari com a <code>Sender</code>.</p>
+<pre><code>uses Classes, Controls, Forms, Colecciones;
+
+procedure AlCrear(Sender: TObject);
+var
+  PorNombre: TDictionary&lt;string, TcxButton&gt;;
+  Botones: TArray&lt;TcxButton&gt;;
+  Boton: TcxButton;
+begin
+  PorNombre := TDictionary&lt;string, TcxButton&gt;.Create;
+  try
+    Boton := TcxButton.Create(Sender);
+    Boton.Parent := Sender;
+    PorNombre.Add('aceptar', Boton);
+    PorNombre['aceptar'].Caption := 'Aceptar';
+    Botones := TArray&lt;TcxButton&gt;.Create(Boton);
+    Botones[0].Left := 16;
+    Botones[0].Top := 16;
+  finally
+    PorNombre.Free;
+  end;
+end;</code></pre>
+<p>El formulari és el propietari del botó. Alliberar la col·lecció conserva els objectes. Quan es destrueix un component, la llista el retira i el diccionari elimina les claus que hi fan referència. Les matrius conserven les referències. Mantén vius els objectes de les matrius i els que no siguin components. La matriu d’objectes admet <code>Create, IndexOf</code> i comprova el tipus en crear-se.</p>
 <h3>Llistes, arrays i objectes</h3>
 <p>Amb <code>Classes</code>, trieu <code>TStringList</code> per a textos i <code>TList</code> per a objectes sense paràmetre de tipus. La sintaxi <code>TList&lt;Integer&gt;</code> dona un error a Consultoria. Per a un conjunt de valors de mida coneguda podeu declarar, per exemple, <code>array[0..2] of Integer</code>. El primer índex d’un array o d’una llista és <code>0</code>.</p>
 <p>Accediu a les propietats i als mètodes amb un punt, com a <code>Albaranes.Count</code> i <code>Albaranes.Add(...)</code>. Comproveu <code>Assigned</code> abans d’utilitzar una referència que podria estar buida. Si el codi crea una llista, allibereu-la amb <code>try ... finally</code>. El formulari gestiona els controls que ja li pertanyen.</p>

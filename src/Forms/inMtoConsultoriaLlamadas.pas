@@ -81,6 +81,7 @@ function IntegrarHistorial(AContenedor: TWinControl; AConexion: TUniConnection;
 implementation
 
 uses
+  inLibColeccionesScripter,
   Winapi.Windows, System.SysUtils, System.Rtti, System.TypInfo,
   System.IOUtils, System.Math, System.UITypes, Vcl.Dialogs, Vcl.ExtCtrls,
   Vcl.Forms,
@@ -171,7 +172,7 @@ begin
     FArchivos := TJSONObject.ParseJSONValue(ATexto) as TJSONObject;
   if FArchivos = nil then
     raise EConvertError.Create(SProyectoIlegible);
-  FMotor := TIDEScripter.Create(Self);
+  FMotor := TMotorIDEViraCash.Create(Self);
   FMotor.LibOptions.UseScriptFiles := False;
   FMotor.AddEnumeration(TypeInfo(TcxLookAndFeelKind));
   FMotor.DefineClassByRTTI(TcxListBox, '', [mvPublic, mvPublished]);

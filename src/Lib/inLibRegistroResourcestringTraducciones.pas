@@ -36684,6 +36684,8 @@ begin
     'src/Lib/inLibMsgCaja.pas',
     @inLibMsgCaja.
       STextoFaltaElDataModuleDeCajaCaja);
+  ARegistrar('inLibMsgCaja.SAvisoTpvSinSerieSimplificada',
+    'src/Lib/inLibMsgCaja.pas', @inLibMsgCaja.SAvisoTpvSinSerieSimplificada);
   ARegistrar('inLibMsgCaja.' +
     'STextoNoHayUnaSerieDeFacturaDisponibleCaja',
     'src/Lib/inLibMsgCaja.pas',

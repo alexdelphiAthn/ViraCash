@@ -156,6 +156,72 @@ end.</code></pre>
   ShowMessage(Serie + ': ' + IntToStr(Cantidad))
 else
   ShowMessage('Revisa la serie y la cantidad');</code></pre>
+<h3 id="colecciones">Lists and dictionaries with Colecciones</h3>
+<p>Add <code>Colecciones</code> to the unit’s <code>uses</code> clause. This example returns 11. After sorting, <code>Unidades.Elemento(0)</code> is 3.</p>
+<pre><code>uses Colecciones;
+
+var
+  Unidades: TLista&lt;Integer&gt;;
+begin
+  Unidades := TLista&lt;Integer&gt;.Create;
+  try
+    Unidades.Agregar(8);
+    Unidades.Agregar(3);
+    Unidades.Ordenar;
+    Result := SumarEnteros(Unidades.ComoArray);
+  finally
+    Unidades.Free;
+  end;
+end.</code></pre>
+<p>Use <code>TLista&lt;Integer&gt;</code> for 32-bit integers and <code>TLista&lt;string&gt;</code> for strings. Both support <code>Cantidad</code>, <code>Agregar(valor)</code>, <code>Elemento(indice)</code>, <code>Asignar(indice, valor)</code>, <code>Eliminar(indice)</code>, <code>Contiene(valor)</code>, <code>Ordenar</code>, <code>Vaciar</code> and <code>ComoArray</code>. Indexes start at zero. <code>ComoArray</code> returns a copy.</p>
+<p>You can also use <code>Int64</code>, <code>Double</code> and <code>Boolean</code>. Forms support component types from the palette. Type a dot after <code>TLista&lt;TcxButton&gt;</code> to see <code>Create</code>. Type <code>Botones.</code> to see list members or <code>Botones.Elemento(0).</code> to see button members. The list stores references. Creating or freeing the list does not create or destroy buttons. To display a button, create it and set its <code>Parent</code>. Component lists do not support <code>Ordenar</code> or <code>ComoArray</code>.</p>
+<p><code>SumarEnteros([8, 3])</code> returns a 64-bit integer. <code>OrdenarEnteros</code> and <code>OrdenarTextos</code> return a sorted copy of a one-dimensional array.</p>
+<p>Create a dictionary with <code>TDiccionarioTexto.Create</code>. Keys are case-sensitive. <code>Asignar(clave, valor)</code> adds or replaces a <code>Variant</code> value. Check <code>Contiene(clave)</code> before reading <code>Valor(clave)</code>. The dictionary also supports <code>Cantidad</code>, <code>Eliminar(clave)</code> and <code>Vaciar</code>. Call <code>Free</code> in the <code>finally</code> block.</p>
+<h3>Generic dictionaries and arrays</h3>
+<p>The example returns 3. Choose each key, value and array element type from <code>Integer, Int64, Double, Boolean, string</code>.</p>
+<pre><code>uses Colecciones;
+
+var
+  Stock: TDictionary&lt;string, Integer&gt;;
+  Unidades: TArray&lt;Integer&gt;;
+begin
+  Stock := TDictionary&lt;string, Integer&gt;.Create;
+  try
+    Stock.Add('A', 8);
+    Stock['B'] := 3;
+    Unidades := TArray&lt;Integer&gt;.Create(Stock['A'], Stock['B']);
+    TArray&lt;Integer&gt;.Sort(Unidades);
+    Result := Unidades[0];
+  finally
+    Stock.Free;
+  end;
+end.</code></pre>
+<p>Use <code>Stock.TryGetValue(Clave, Valor)</code> to read a key that may be missing. <code>Keys, Values</code> return snapshots you can assign to arrays. Release the dictionary with <code>Free</code>. The array is managed automatically.</p>
+<p><code>TArray&lt;Integer&gt;.Create(8)</code> creates a one-element array containing 8. <code>Length(Unidades)</code> gives its length. <code>TArray&lt;Integer&gt;.Sort(Unidades)</code> sorts it in place and <code>TArray&lt;Integer&gt;.IndexOf(Unidades, 8)</code> returns a zero-based index or −1 if the value is absent.</p>
+<h3>Object references</h3>
+<p>Lists, dictionary values and array elements support <code>TObject, TComponent, TStringList</code> and components from the palette. Keys are scalar. Use this handler when creating a form, with the form as <code>Sender</code>.</p>
+<pre><code>uses Classes, Controls, Forms, Colecciones;
+
+procedure AlCrear(Sender: TObject);
+var
+  PorNombre: TDictionary&lt;string, TcxButton&gt;;
+  Botones: TArray&lt;TcxButton&gt;;
+  Boton: TcxButton;
+begin
+  PorNombre := TDictionary&lt;string, TcxButton&gt;.Create;
+  try
+    Boton := TcxButton.Create(Sender);
+    Boton.Parent := Sender;
+    PorNombre.Add('aceptar', Boton);
+    PorNombre['aceptar'].Caption := 'Aceptar';
+    Botones := TArray&lt;TcxButton&gt;.Create(Boton);
+    Botones[0].Left := 16;
+    Botones[0].Top := 16;
+  finally
+    PorNombre.Free;
+  end;
+end;</code></pre>
+<p>The form owns the button. Freeing a collection leaves its objects alive. When a component is destroyed the list drops it and the dictionary removes all keys pointing to it. Arrays retain their references. Keep array elements and non-component objects alive while in use. Object arrays support <code>Create, IndexOf</code> and check the element type at creation.</p>
 <h3>Lists, arrays and objects</h3>
 <p>With <code>Classes</code>, use <code>TStringList</code> for text and <code>TList</code> for objects without a type parameter. <code>TList&lt;Integer&gt;</code> produces an error in Consulting. For a known number of values, you can declare an array such as <code>array[0..2] of Integer</code>. The first index of an array or list is <code>0</code>.</p>
 <p>Use a dot to access properties and methods, as in <code>Albaranes.Count</code> and <code>Albaranes.Add(...)</code>. Check <code>Assigned</code> before using a reference that may be empty. Use <code>try ... finally</code> to free a list your code creates. The form manages its own controls.</p>

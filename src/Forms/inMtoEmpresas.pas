@@ -572,6 +572,7 @@ begin
   begin
     Editor := tvSeries.Controller.EditingController.Edit;
     Result := (dmmEmpresas.unqrySeries.State in dsEditModes) or
+      tvSeries.Controller.EditingController.IsEditing or
       (Assigned(Editor) and Editor.EditModified);
     if Result then
     begin
@@ -580,6 +581,9 @@ begin
       if dmmEmpresas.unqrySeries.State in dsEditModes then
         dmmEmpresas.unqrySeries.Cancel;
     end;
+    // Si aún hay cambios en la ficha, se resuelven desde Grabar o Cancelar.
+    Result := Result or (dmmEmpresas.unqryTablaG.State in dsEditModes) or
+      HayEdicionesPendientes;
   end;
   if not Result then
     Result := inherited CancelarEdicionConEscape;

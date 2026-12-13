@@ -38,6 +38,7 @@
           ExplicitWidth = 941
           ExplicitHeight = 645
           inherited cxGrdDBTabPrin: TcxGridDBTableView
+            OptionsData.Editing = False
             object cxgrdbclmnGrdDBTabPrinCODIGO_EMPRESA: TcxGridDBColumn
               Caption = 'C'#243'digo'
               DataBinding.FieldName = 'CODIGO_EMP_EMP'

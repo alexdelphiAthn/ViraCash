@@ -211,7 +211,7 @@
         'DESCRIPCIONES_AMP_FAC`, `ESFECHADEENTREGA_FAC`, `XML_FAC`, `INST' +
         'ANTE_MODIF`, `INSTANTE_ALTA`, `USUARIO_ALTA`, `USUARIO_MODIF`, `' +
         'CODIGO_CAJERO_FAC`, `CODIGO_ALM_FAC`, `CODIGO_CAJA_FAC`, `NUMERO' +
-        '_OPERACION_FAC` FROM `fza_facturas`'
+        '_OPERACION_FAC`, `TIPO_OPER_VFACTU_FAC` FROM `fza_facturas`'
       'WHERE'
       
         '  `NUMERO_FAC` = :`Old_NUMERO_FAC` AND `SERIE_FAC` = :`Old_SERIE' +

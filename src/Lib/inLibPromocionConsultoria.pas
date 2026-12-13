@@ -68,6 +68,7 @@ procedure ProcesarPromocionConsultoria(const AProyecto: string;
 implementation
 
 uses
+  inLibColeccionesScripter,
   System.SysUtils, System.JSON, System.Math, System.Generics.Collections,
   System.Generics.Defaults, System.TypInfo, atScript, atPascal,
   Vcl.ScripterInit,
@@ -349,7 +350,7 @@ begin
     if not (oCodigo is TJSONString) or (Trim(oCodigo.Value) = '') then
       raise EValidacionBBDD.Create(TextoConsultoria(
         'Falta la unidad PromocionTPV en el proyecto.'));
-    oMotor := TatPascalScripter.Create(nil);
+    oMotor := TMotorPascalViraCash.Create(nil);
     try
       oMotor.LibOptions.UseScriptFiles := False;
       oMotor.DefineClassByRTTI(TPromocionConsultoria, '', [mvPublished]);

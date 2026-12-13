@@ -17,7 +17,8 @@ uses
   Vcl.ActnList, Vcl.AppEvnts, Vcl.Controls, Vcl.Graphics,
   atScript, IDEMain, SynEdit, SynEditTypes, SynHighlighterPas,
   SynEditMiscClasses, SynDWrite, SynCompletionProposal,
-  inLibAppParam, inLibEditorCodigoSkin, inLibFuenteInterfaz;
+  inLibColeccionesScripter, inLibAppParam,
+  inLibEditorCodigoSkin, inLibFuenteInterfaz;
 
 type
   TMemoConsultoria = class(TIDEMemo);
@@ -306,6 +307,7 @@ begin
   TCodigoSynEdit(Result).FPropuesta := oPropuesta;
   oPropuesta.Options := [scoLimitToMatchedText, scoUseInsertList,
     scoUseBuiltInTimer, scoCompleteWithTab, scoCompleteWithEnter];
+  oPropuesta.TriggerChars := '.';
   oPropuesta.TimerInterval := 200;
   oPropuesta.OnExecute := CompletarCodigo;
   oPropuesta.Editor := Result;
@@ -316,10 +318,9 @@ procedure TEditorCodigoConsultoria.CompletarCodigo(ATipo: SynCompletionType;
   var AMostrar: Boolean);
 var
   oPropuesta: TSynCompletionProposal;
-  oConsulta: TScripterCodeInsight;
   oLista: TStringList;
   sEntrada, sNombre: string;
-  i, iSugerida: Integer;
+  i: Integer;
 begin
   AMostrar := False;
   if EnCodigo and not FCodigo.ReadOnly and not FMotor.Running and
@@ -328,31 +329,25 @@ begin
     oPropuesta := TSynCompletionProposal(Sender);
     oPropuesta.ItemList.Clear;
     oPropuesta.InsertList.Clear;
-    oConsulta := TScripterCodeInsight.Create(FArchivo.Script,
-      FCodigo.Lines.Text);
+    oLista := SugerenciasScripter(FArchivo.Script, FCodigo.Lines.Text,
+      FCodigo.RowColToCharIndex(FCodigo.CaretXY) + 1);
     try
-      oLista := oConsulta.CreateCodeCompletionList(
-        FCodigo.RowColToCharIndex(FCodigo.CaretXY) + 1, iSugerida);
-      try
-        for sEntrada in oLista do
+      for sEntrada in oLista do
+      begin
+        sNombre := TrimLeft(sEntrada);
+        i := 1;
+        while (i <= Length(sNombre)) and
+          (sNombre[i].IsLetterOrDigit or (sNombre[i] = '_')) do
+          Inc(i);
+        if i > 1 then
         begin
-          sNombre := TrimLeft(sEntrada);
-          i := 1;
-          while (i <= Length(sNombre)) and
-            (sNombre[i].IsLetterOrDigit or (sNombre[i] = '_')) do
-            Inc(i);
-          if i > 1 then
-          begin
-            oPropuesta.ItemList.Add(sEntrada);
-            oPropuesta.InsertList.Add(Copy(sNombre, 1, i - 1));
-          end;
+          oPropuesta.ItemList.Add(sEntrada);
+          oPropuesta.InsertList.Add(Copy(sNombre, 1, i - 1));
         end;
-        AMostrar := oPropuesta.ItemList.Count > 0;
-      finally
-        oLista.Free;
       end;
+      AMostrar := oPropuesta.ItemList.Count > 0;
     finally
-      oConsulta.Free;
+      oLista.Free;
     end;
   end;
 end;

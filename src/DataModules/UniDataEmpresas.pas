@@ -42,7 +42,6 @@ type
     procedure unqryTablaGAfterInsert(DataSet: TDataSet);
     procedure unqryTablaGAfterPost(DataSet: TDataSet);
     procedure unqryTablaGBeforeInsert(DataSet: TDataSet);
-    procedure unqryTablaGBeforeEdit(DataSet: TDataSet);
     procedure DataModuleCreate(Sender: TObject);
     procedure unqryTablaGBeforePost(DataSet: TDataSet);
     procedure unqryRetencionesAfterInsert(DataSet: TDataSet);
@@ -754,7 +753,6 @@ begin
   unqryPaises.Connection                 := ConexionPrincipal;
   unqryTablaG.AfterPost                  := unqryTablaGAfterPost;
   unqryTablaG.BeforeInsert               := unqryTablaGBeforeInsert;
-  unqryTablaG.BeforeEdit                 := unqryTablaGBeforeEdit;
   unqryTablaG.OnDeleteError := ErrorBorradoTransaccional;
   FClientesTraspasos := TUniQuery.Create(Self);
   FClientesTraspasos.Connection := ConexionPrincipal;
@@ -961,15 +959,6 @@ begin
   end;
 end;
 
-procedure TdmEmpresas.unqryTablaGBeforeEdit(DataSet: TDataSet);
-begin
-  inherited;
-  if not ConfirmarCambioCriticoEmpresa(SAccionEditarEmpresa) then
-  begin
-    Abort;
-  end;
-end;
-
 procedure TdmEmpresas.unqryTablaGBeforeInsert(DataSet: TDataSet);
 begin
   inherited;
@@ -1027,6 +1016,9 @@ var
     Result := unqryTablaG.FindField(ANombre);
   end;
 begin
+  if (DataSet.State = dsEdit) and DataSet.Modified and
+     not ConfirmarCambioCriticoEmpresa(SAccionEditarEmpresa) then
+    Abort;
   inherited;
   FEncolarPrecioPrestaShop := False;
   FRecargoCambiado := False;

@@ -143,7 +143,6 @@
     Options.SetFieldsReadOnly = False
     AfterInsert = unqryTablaGAfterInsert
     BeforeInsert = unqryTablaGBeforeInsert
-    BeforeEdit = unqryTablaGBeforeEdit
     BeforeDelete = unqryTablaGBeforeDelete
     AfterDelete = unqryTablaGAfterDelete
   end

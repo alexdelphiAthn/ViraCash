@@ -181,11 +181,6 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <UWP_DelphiLogo150>icon-verde-128.png</UWP_DelphiLogo150>
         <DCC_MapFile>3</DCC_MapFile>
     </PropertyGroup>
-    <PropertyGroup Condition="'$(ViraCashVersionQA)'!=''">
-        <DCC_Define>VIRACASH_BUILD_QA;$(DCC_Define)</DCC_Define>
-        <DCC_UnitSearchPath>$(ViraCashIncludeQA);$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
-        <VerInfo_Keys>$([System.Text.RegularExpressions.Regex]::Replace('$(VerInfo_Keys)', 'Comments=[^;]*', 'Comments=$(ViraCashVersionQA)'))</VerInfo_Keys>
-    </PropertyGroup>
     <ItemGroup>
         <DelphiCompile Include="$(MainSource)">
             <MainSource>MainSource</MainSource>
@@ -485,6 +480,7 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <DCCReference Include="src\Lib\inLibMsgScripter.pas"/>
         <DCCReference Include="src\Lib\inLibMsgPaginasExtension.pas"/>
         <DCCReference Include="src\Lib\inLibMenusScripter.pas"/>
+        <DCCReference Include="src\Lib\inLibColeccionesScripter.pas"/>
         <DCCReference Include="src\Lib\inLibEditorCodigoConsultoria.pas"/>
         <DCCReference Include="src\Forms\inMtoIdiomasProyecto.pas"/>
         <DCCReference Include="src\Lib\inLibTextosProyecto.pas"/>
@@ -3377,10 +3373,7 @@ $(PreBuildEvent)]]></PreBuildEvent>
         </PropertyGroup>
         <Copy SourceFiles="$(OrigenWebView2)\Microsoft.WebView2.LICENSE.txt" DestinationFolder="$(DCC_ExeOutput)" SkipUnchangedFiles="true"/>
     </Target>
-    <Target Name="PrepararRuntimeSsh" BeforeTargets="_PasCoreCompile"
-            Condition="'$(Platform)'=='Win32' Or '$(Platform)'=='Win64'"
-            Inputs="$(MSBuildProjectDirectory)\src\3rdpartyComp\LibSSH2\PreparaRuntimeSsh.ps1"
-            Outputs="$(MSBuildProjectDirectory)\build\ssh\$(Platform)\ViraCashSsh.res">
+    <Target Name="PrepararRuntimeSsh" BeforeTargets="_PasCoreCompile" Condition="'$(Platform)'=='Win32' Or '$(Platform)'=='Win64'" Inputs="$(MSBuildProjectDirectory)\src\3rdpartyComp\LibSSH2\PreparaRuntimeSsh.ps1" Outputs="$(MSBuildProjectDirectory)\build\ssh\$(Platform)\ViraCashSsh.res">
         <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\src\3rdpartyComp\LibSSH2\PreparaRuntimeSsh.ps1&quot; -Plataforma $(Platform) -Salida &quot;$(MSBuildProjectDirectory)\build\ssh\$(Platform)&quot; -CompiladorRecursos &quot;$(BDS)\bin\brcc32.exe&quot;"/>
     </Target>
     <PropertyGroup Condition="'$(Config)'=='Debug' And '$(Platform)'=='Win32'">

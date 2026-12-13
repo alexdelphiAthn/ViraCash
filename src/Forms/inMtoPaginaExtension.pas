@@ -111,6 +111,7 @@ procedure RetirarPestanas(PC: TcxPageControl);
 implementation
 
 uses
+  inLibColeccionesScripter,
   inLibIdiomaConsultoria, inLibTextosProyecto, inLibEnlacesConsultoria,
   System.JSON, System.StrUtils,
   System.Variants, System.Rtti, System.TypInfo, System.UITypes, Vcl.Dialogs,
@@ -159,7 +160,7 @@ var
 begin
   if Trim(Codigo) <> '' then
   begin
-    Motor := TatPascalScripter.Create(nil);
+    Motor := TMotorPascalViraCash.Create(nil);
     Archivos := nil;
     Registro := TRegistroExtension.Crear(nil, Datos, Bloqueado);
     try

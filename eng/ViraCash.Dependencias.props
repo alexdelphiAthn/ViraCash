@@ -1,6 +1,6 @@
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
     <PropertyGroup>
-        <VIRACASH_TMSSCRIPTER_ROOT Condition="'$(VIRACASH_TMSSCRIPTER_ROOT)'==''">C:\DISCO_DURO\TMSScripter</VIRACASH_TMSSCRIPTER_ROOT>
+        <VIRACASH_TMSSCRIPTER_ROOT Condition="'$(VIRACASH_TMSSCRIPTER_ROOT)'==''">C:\DISCO_DURO\TMSScripter-9.0</VIRACASH_TMSSCRIPTER_ROOT>
         <!-- TMS Scripter se enlaza desde sus DCU ya compilados (con sus DFM y
              RES); sus fuentes no entran en la compilación de ViraCash. -->
         <ViraCashTms>$(VIRACASH_TMSSCRIPTER_ROOT)\packages\d13\$(Platform)\Release</ViraCashTms>

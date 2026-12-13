@@ -231,6 +231,7 @@ public
     procedure CopiarEmpresaaFactura(DataSet:TDataSet);
     procedure CopiarClienteaFactura(DataSet:TDataSet);
     procedure CompletarClienteBorrador;
+    function ObtenerOperacionExentaPropuesta(AFactura: TDataSet): string;
     function PermiteEditarFactura: Boolean;
     procedure ComprobarVersionParaConsolidar(const ASerie, ANumero: string);
     procedure CopiarArticuloaLinea(DataSet:TDataSet);
@@ -2532,6 +2533,12 @@ begin
   end;
 end;
 
+function TdmFacturas.ObtenerOperacionExentaPropuesta(
+  AFactura: TDataSet): string;
+begin
+  Result := OperacionExentaPropuestaFactura(ConexionEscritura, AFactura);
+end;
+
 procedure TdmFacturas.ValidarCabeceraBeforePost(DataSet: TDataSet);
 var
   bValidar: Boolean;
@@ -2548,6 +2555,8 @@ begin
       CrearConfiguracionDocumento(tdFactura, sdVenta).TipoContador);
   ValidarIdentidadCabeceraFactura(Datos);
   bValidar := EsCabeceraFacturaValidable(Datos);
+  if (Datos.Fase = '') or SameText(Datos.Fase, 'BORRADOR') then
+    ProponerOperacionExentaBorrador(ConexionEscritura, DataSet);
   if bValidar then
     ValidarOperacionVfactu;
   // La subsanación conserva la fecha de expedición: no se reordena la

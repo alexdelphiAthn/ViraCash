@@ -130,6 +130,7 @@ type
     cxgrdbclmnGrdDBTabPrinFORMA_PAGO_FACTURA: TcxGridDBColumn;
     mmodbComentarios: TcxDBMemo;
     lblTipoOperVerifactu: TcxLabel;
+    lblPropuestaOperacionFiscal: TcxLabel;
     cbbTipoOperVerifactu: TcxDBLookupComboBox;
     scrOtros: TcxScrollBox;
     tsRecibos: TcxTabSheet;
@@ -633,6 +634,7 @@ type
     procedure SalirEdicionModoEntrada(Sender: TObject);
     procedure WMRevisarEnterAsTabFactura(var Msg: TMessage);
       message WM_REVISAR_ENTER_AS_TAB_FACTURA;
+    procedure ActualizarPropuestaOperacionFiscal;
     procedure ActualizarDesgloseRecargo;
     procedure dsTablaGDataChange(Sender: TObject; Field: TField);
     // Graba el borrador pendiente antes de sacar la copia impresa.
@@ -2707,6 +2709,7 @@ end;
 procedure TfrmMtoFacturasBase.dsTablaGStateChange(Sender: TObject);
 begin
   inherited;
+  ActualizarPropuestaOperacionFiscal;
   if Assigned(FPresentadorCabecera) then
   begin
     FPresentadorCabecera.AplicarEstadoDatos;
@@ -2724,12 +2727,44 @@ begin
      spnPORCENTAJE_REE_FAC, curTOTAL_REE_FAC]);
 end;
 
+procedure TfrmMtoFacturasBase.ActualizarPropuestaOperacionFiscal;
+var
+  Factura, Catalogo: TDataSet;
+  Codigo, Descripcion: string;
+begin
+  if not Assigned(lblPropuestaOperacionFiscal) then
+    Exit;
+  Descripcion := '';
+  Factura := dsTablaG.DataSet;
+  if Assigned(dmmFacturas) and Assigned(Factura) and
+     (Factura.State = dsBrowse) and not Factura.IsEmpty and
+     (pcDetail.ActivePage = tsTotales) and
+     SameText(Factura.FieldByName('FASE_FAC').AsString, 'BORRADOR') and
+     Assigned(cbbTipoOperVerifactu.Properties.ListSource) then
+  begin
+    Catalogo := cbbTipoOperVerifactu.Properties.ListSource.DataSet;
+    if Assigned(Catalogo) and Catalogo.Active then
+    begin
+      Codigo := dmmFacturas.ObtenerOperacionExentaPropuesta(Factura);
+      if Codigo <> '' then
+        Descripcion := VarToStr(Catalogo.Lookup(
+          'CODIGO_VFO', Codigo, 'DESCRIPCION_VFO'));
+    end;
+  end;
+  lblPropuestaOperacionFiscal.Caption := Descripcion;
+  lblPropuestaOperacionFiscal.Hint := Descripcion;
+  lblPropuestaOperacionFiscal.Visible := Descripcion <> '';
+  cbbTipoOperVerifactu.Visible := Descripcion = '';
+end;
+
 procedure TfrmMtoFacturasBase.dsTablaGDataChange(Sender: TObject;
                                                  Field: TField);
 var
   Situacion: TSituacionModoEntradaFactura;
 begin
   ActualizarDesgloseRecargo;
+  if Field = nil then
+    ActualizarPropuestaOperacionFiscal;
   if Assigned(FPresentadorCabecera) then
     FPresentadorCabecera.RefrescarAlmacenes(Field);
   // Field = nil: cambio de registro (scroll) o refresco completo.
@@ -3321,6 +3356,7 @@ end;
 
 procedure TfrmMtoFacturasBase.PcDetailChange(Sender: TObject);
 begin
+  ActualizarPropuestaOperacionFiscal;
   if Assigned(dmmFacturas) then
   begin
     ActivarDetalleFacturaVcl(

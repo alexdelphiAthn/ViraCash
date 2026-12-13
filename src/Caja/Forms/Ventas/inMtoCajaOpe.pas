@@ -583,6 +583,7 @@ type
       AColumna: TcxGridDBColumn): Double;
     procedure ColocarTarjetaTotal;
     procedure ConfigurarModoSubsanacion;
+    procedure AvisarSiFaltaSerieSimplificada;
     procedure MostrarAvisoSubsanacion(const ARotulo, ADetalle: string);
     function ConfirmarSalidaSubsanacion: Boolean;
     function ConfirmarSalida: Boolean;
@@ -779,7 +780,8 @@ uses
   inLibGenerarTicketBD, inLibCajaEstiloVcl,
   inLibTrazabilidad, UniDataLotesRepositorio, inMtoModalSeleccionLote,
   inLibTrazabilidadDocumento, inLibVariacionesRotulos,
-  UniDataPromocionConsultoriaTpv;
+  UniDataPromocionConsultoriaTpv, inLibFaseCobroPersistenciaIntf,
+  UniDataFaseCobroRepositorio;
 
 type
   TColumnaLoteCajaAcceso = class(TcxGridDBColumn);
@@ -2170,6 +2172,7 @@ begin
   FFecha         := AFecha;
   FPresentacion.ReiniciarReloj;
   lblTipoRectificativa.Caption := '';
+  lblTipoRectificativa.ShowHint := False;
   lblTipoRectificativa.Visible := False;
 
   if Assigned(DatosCaja) then
@@ -2259,6 +2262,7 @@ begin
   btnCodigoCliente.EditValue := '';
   RestablecerPieOperacion;
   FPresentacion.ActualizarReloj;
+  AvisarSiFaltaSerieSimplificada;
   if Self.Visible then
     FPresentacion.ActualizarFoco;
 end;
@@ -6150,6 +6154,30 @@ begin
     MostrarConsultaStockCaja(DatosCaja.cdsLineas)
   else
     MostrarConsultaStockCaja(nil);
+end;
+
+procedure TfrmMtoOpeCaja.AvisarSiFaltaSerieSimplificada;
+var
+  Solicitud: TSolicitudSeriesFaseCobro;
+  Repositorio: IRepositorioFaseCobro;
+begin
+  if (FCodigoEmpresa <> '') and (FCodigoCaja <> '') and
+     (FFecha <> 0) and Assigned(ConexionPrincipal) then
+  begin
+    Solicitud.CodigoEmpresa := FCodigoEmpresa;
+    Solicitud.CodigoAlmacen := FCodigoAlmacen;
+    Solicitud.CodigoCaja := FCodigoCaja;
+    Solicitud.Fecha := FFecha;
+    Solicitud.Subtipo := 'SIMPLIFICADA';
+    Repositorio := CrearRepositorioFaseCobroUniDAC(ConexionPrincipal);
+    if Length(Repositorio.ListarSeries(Solicitud)) = 0 then
+    begin
+      lblTipoRectificativa.Caption := SAvisoTpvSinSerieSimplificada;
+      lblTipoRectificativa.Hint := STextoNoHayUnaSerieDeFacturaDisponibleCaja;
+      lblTipoRectificativa.ShowHint := True;
+      lblTipoRectificativa.Visible := True;
+    end;
+  end;
 end;
 
 procedure TfrmMtoOpeCaja.FormShow(Sender: TObject);

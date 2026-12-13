@@ -1966,6 +1966,17 @@ inherited frmMtoFacturasBase: TfrmMtoFacturasBase
                     TabOrder = 32
                     Width = 270
                   end
+                  object lblPropuestaOperacionFiscal: TcxLabel
+                    Left = 318
+                    Top = 294
+                    AutoSize = False
+                    ParentShowHint = False
+                    ShowHint = True
+                    TabOrder = 33
+                    Visible = False
+                    Height = 22
+                    Width = 270
+                  end
                 end
               end
             end

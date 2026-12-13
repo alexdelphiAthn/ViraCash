@@ -36,6 +36,8 @@ function AbonoConCarteraResuelta(AConexion: TUniConnection;
 
 function SQLOperacionExentaPropuesta(const ACodigoPais, AExento,
   AIntracomunitario: string): string;
+function OperacionExentaPropuestaFactura(AConexion: TUniConnection;
+  AFactura: TDataSet): string;
 procedure ProponerOperacionExentaBorrador(AConexion: TUniConnection;
   AFactura: TDataSet);
 procedure GrabarOperacionExentaPropuesta(AConexion: TUniConnection;
@@ -1169,15 +1171,14 @@ begin
     'p.CODIGO_PAI_PAI LIMIT 1) END';
 end;
 
-procedure ProponerOperacionExentaBorrador(AConexion: TUniConnection;
-  AFactura: TDataSet);
+function OperacionExentaPropuestaFactura(AConexion: TUniConnection;
+  AFactura: TDataSet): string;
 var
-  Operacion: TField;
   Consulta: TUniQuery;
 begin
-  Operacion := AFactura.FieldByName('TIPO_OPER_VFACTU_FAC');
+  Result := '';
   if (AFactura.FieldByName('ESIVA_EXENTO_CLIENTE_FAC').AsString = 'S') and
-     (Trim(Operacion.AsString) = '') then
+     (Trim(AFactura.FieldByName('TIPO_OPER_VFACTU_FAC').AsString) = '') then
   begin
     Consulta := TUniQuery.Create(nil);
     try
@@ -1192,11 +1193,21 @@ begin
         AFactura.FieldByName('ESINTRACOMUNITARIO_CLIENTE_FAC').AsString;
       Consulta.Open;
       if not Consulta.IsEmpty then
-        Operacion.AsString := Consulta.Fields[0].AsString;
+        Result := Consulta.Fields[0].AsString;
     finally
       Consulta.Free;
     end;
   end;
+end;
+
+procedure ProponerOperacionExentaBorrador(AConexion: TUniConnection;
+  AFactura: TDataSet);
+var
+  Operacion: string;
+begin
+  Operacion := OperacionExentaPropuestaFactura(AConexion, AFactura);
+  if Operacion <> '' then
+    AFactura.FieldByName('TIPO_OPER_VFACTU_FAC').AsString := Operacion;
 end;
 
 procedure GrabarOperacionExentaPropuesta(AConexion: TUniConnection;

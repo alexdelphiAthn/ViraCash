@@ -156,6 +156,72 @@ end.</code></pre>
   ShowMessage(Serie + ': ' + IntToStr(Cantidad))
 else
   ShowMessage('Revisa la serie y la cantidad');</code></pre>
+<h3 id="colecciones">使用 Colecciones 操作列表和字典</h3>
+<p>在单元的 <code>uses</code> 子句中加入 <code>Colecciones</code>。此示例返回 11。排序后，<code>Unidades.Elemento(0)</code> 的值为 3。</p>
+<pre><code>uses Colecciones;
+
+var
+  Unidades: TLista&lt;Integer&gt;;
+begin
+  Unidades := TLista&lt;Integer&gt;.Create;
+  try
+    Unidades.Agregar(8);
+    Unidades.Agregar(3);
+    Unidades.Ordenar;
+    Result := SumarEnteros(Unidades.ComoArray);
+  finally
+    Unidades.Free;
+  end;
+end.</code></pre>
+<p>使用 <code>TLista&lt;Integer&gt;</code> 存储 32 位整数，使用 <code>TLista&lt;string&gt;</code> 存储字符串。两者都支持 <code>Cantidad</code>、<code>Agregar(valor)</code>、<code>Elemento(indice)</code>、<code>Asignar(indice, valor)</code>、<code>Eliminar(indice)</code>、<code>Contiene(valor)</code>、<code>Ordenar</code>、<code>Vaciar</code> 和 <code>ComoArray</code>。索引从零开始。<code>ComoArray</code> 返回副本。</p>
+<p>也可使用 <code>Int64</code>、<code>Double</code> 和 <code>Boolean</code>。窗体支持组件面板中的类型。在 <code>TLista&lt;TcxButton&gt;</code> 后输入点号即可看到 <code>Create</code>。输入 <code>Botones.</code> 查看列表成员，输入 <code>Botones.Elemento(0).</code> 查看按钮成员。列表只保存引用，创建或释放列表不会创建或销毁按钮。要显示按钮，请创建按钮并设置其 <code>Parent</code>。组件列表不支持 <code>Ordenar</code> 和 <code>ComoArray</code>。</p>
+<p><code>SumarEnteros([8, 3])</code> 返回 64 位整数。<code>OrdenarEnteros</code> 和 <code>OrdenarTextos</code> 返回一维数组排序后的副本。</p>
+<p>使用 <code>TDiccionarioTexto.Create</code> 创建字典。键区分大小写。<code>Asignar(clave, valor)</code> 添加或替换 <code>Variant</code> 类型的值。读取 <code>Valor(clave)</code> 前先用 <code>Contiene(clave)</code> 检查键是否存在。字典还支持 <code>Cantidad</code>、<code>Eliminar(clave)</code> 和 <code>Vaciar</code>。请在 <code>finally</code> 块中调用 <code>Free</code> 释放字典。</p>
+<h3>泛型字典和数组</h3>
+<p>以下示例返回 3。键、值和数组元素的类型均可从 <code>Integer, Int64, Double, Boolean, string</code> 中选择。</p>
+<pre><code>uses Colecciones;
+
+var
+  Stock: TDictionary&lt;string, Integer&gt;;
+  Unidades: TArray&lt;Integer&gt;;
+begin
+  Stock := TDictionary&lt;string, Integer&gt;.Create;
+  try
+    Stock.Add('A', 8);
+    Stock['B'] := 3;
+    Unidades := TArray&lt;Integer&gt;.Create(Stock['A'], Stock['B']);
+    TArray&lt;Integer&gt;.Sort(Unidades);
+    Result := Unidades[0];
+  finally
+    Stock.Free;
+  end;
+end.</code></pre>
+<p>使用 <code>Stock.TryGetValue(Clave, Valor)</code> 读取可能不存在的键。<code>Keys, Values</code> 返回可赋给数组的副本。用 <code>Free</code> 释放字典。数组会自动释放。</p>
+<p><code>TArray&lt;Integer&gt;.Create(8)</code> 创建一个只含数值 8 的数组。<code>Length(Unidades)</code> 返回数组长度。<code>TArray&lt;Integer&gt;.Sort(Unidades)</code> 对数组进行原地排序，<code>TArray&lt;Integer&gt;.IndexOf(Unidades, 8)</code> 返回从零开始的索引，找不到值时返回 −1。</p>
+<h3>对象引用</h3>
+<p>列表、字典值和数组元素支持 <code>TObject, TComponent, TStringList</code> 以及组件面板中的类型。键仍为标量类型。在窗体创建事件中使用以下过程，<code>Sender</code> 应为窗体本身。</p>
+<pre><code>uses Classes, Controls, Forms, Colecciones;
+
+procedure AlCrear(Sender: TObject);
+var
+  PorNombre: TDictionary&lt;string, TcxButton&gt;;
+  Botones: TArray&lt;TcxButton&gt;;
+  Boton: TcxButton;
+begin
+  PorNombre := TDictionary&lt;string, TcxButton&gt;.Create;
+  try
+    Boton := TcxButton.Create(Sender);
+    Boton.Parent := Sender;
+    PorNombre.Add('aceptar', Boton);
+    PorNombre['aceptar'].Caption := 'Aceptar';
+    Botones := TArray&lt;TcxButton&gt;.Create(Boton);
+    Botones[0].Left := 16;
+    Botones[0].Top := 16;
+  finally
+    PorNombre.Free;
+  end;
+end;</code></pre>
+<p>窗体拥有按钮。释放集合不会销毁对象。组件销毁时，列表会移除该组件，字典会删除引用它的所有键。数组会保留引用。请确保使用期间数组中的对象及非组件对象仍然有效。对象数组支持 <code>Create, IndexOf</code>，在创建时检查元素类型。</p>
 <h3>列表、数组和对象</h3>
 <p>引用 <code>Classes</code> 后，可以用 <code>TStringList</code> 存文本，用无类型参数的 <code>TList</code> 存对象。咨询模块不支持 <code>TList&lt;Integer&gt;</code> 语法。已知值的数量时，可以声明如 <code>array[0..2] of Integer</code> 的数组。数组和列表的第一个索引是 <code>0</code>。</p>
 <p>用点号访问属性和方法，如 <code>Albaranes.Count</code> 和 <code>Albaranes.Add(...)</code>。引用可能为空时，先用 <code>Assigned</code> 检查。代码创建的列表用 <code>try ... finally</code> 释放。表单自带的控件由表单管理。</p>

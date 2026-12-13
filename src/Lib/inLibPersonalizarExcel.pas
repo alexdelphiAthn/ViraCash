@@ -107,6 +107,7 @@ procedure EjecutarMacroExcel(ADestino: TdxSpreadSheet; const ACodigo: string;
 implementation
 
 uses
+  inLibColeccionesScripter,
   System.JSON, System.NetEncoding, System.Variants,
   System.Hash, System.IOUtils, System.Rtti, System.TypInfo,
   Vcl.Graphics, cxGraphics, dxSpreadSheetStyles,
@@ -1859,7 +1860,7 @@ var
   sNombre: string;
   i, iSugerido: Integer;
 begin
-  oMotor := TatPascalScripter.Create(nil);
+  oMotor := TMotorPascalViraCash.Create(nil);
   try
     RegistrarTipoExcel(oMotor);
     oMotor.DefineProp(ObjetoExcelPascal, atScript.tkClass, nil, nil,
@@ -1913,7 +1914,7 @@ begin
     oExcel := TExcelScript.Create(ALibro, AFuentes, AFotos, ABuscador);
     try
       oExcel.FAlEjecutarInstruccion := AAlEjecutarInstruccion;
-      oMotor := TatPascalScripter.Create(nil);
+      oMotor := TMotorPascalViraCash.Create(nil);
       try
         try
           RegistrarTipoExcel(oMotor);
