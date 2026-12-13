@@ -54,6 +54,7 @@ type
     function ExisteSerieOtraEmpresa(
       const ASerie, AEmpresa, ATipoDocumento: string): Boolean;
     function EsPaisUE(const ACodigoPais: string): Boolean;
+    function CodigoPaisISO2(const ACodigoPais: string): string;
     function ObtenerOperacionFiscal(
       const ACodigo: string;
       out AOperacion: TOperacionFiscalFactura): Boolean;
@@ -76,7 +77,8 @@ implementation
 uses
   Data.DB,
   inLibCatalogoSqlEjecucion,
-  UniDataCatalogoSqlValidacion;
+  UniDataCatalogoSqlValidacion,
+  UniDataVerificacionNifRepositorio;
 
 const
 
@@ -461,6 +463,12 @@ begin
     end,
     FIncidenciasSql);
   Result := bExiste;
+end;
+
+function TRepositorioFacturas.CodigoPaisISO2(
+  const ACodigoPais: string): string;
+begin
+  Result := LeerCodigoAlpha2PaisVerificacion(FConexion, ACodigoPais);
 end;
 
 function TRepositorioFacturas.EsPaisUE(

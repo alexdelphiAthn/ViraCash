@@ -1930,7 +1930,7 @@ inherited frmMtoFacturasBase: TfrmMtoFacturasBase
                   end
                   object chkESVENTA_ACTIVO_FIJO_FACTURA: TcxDBCheckBox
                     Left = 16
-                    Top = 310
+                    Top = 320
                     Caption = 'Venta de Activo Fijo --Maquinaria, Aperos-- (S'#243'lo REAGP)'
                     DataBinding.DataField = 'ESVENTA_ACTIVO_FIJO_FAC'
                     DataBinding.DataSource = dsTablaG
@@ -1939,6 +1939,32 @@ inherited frmMtoFacturasBase: TfrmMtoFacturasBase
                     Style.TransparentBorder = False
                     TabOrder = 30
                     Transparent = True
+                  end
+                  object lblTipoOperVerifactu: TcxLabel
+                    Left = 318
+                    Top = 275
+                    Caption = 'Operaci'#243'n fiscal / exenci'#243'n'
+                    TabOrder = 31
+                    Transparent = True
+                  end
+                  object cbbTipoOperVerifactu: TcxDBLookupComboBox
+                    Left = 318
+                    Top = 294
+                    DataBinding.DataField = 'TIPO_OPER_VFACTU_FAC'
+                    DataBinding.DataSource = dsTablaG
+                    Properties.KeyFieldNames = 'CODIGO_VFO'
+                    Properties.ListColumns = <
+                      item
+                        Caption = 'Operaci'#243'n'
+                        FieldName = 'DESCRIPCION_VFO'
+                      end>
+                    Properties.ListOptions.CaseInsensitive = True
+                    Properties.ListOptions.ShowHeader = False
+                    Hint = 'Revise la calificaci'#243'n fiscal antes de emitir la factura.'
+                    ParentShowHint = False
+                    ShowHint = True
+                    TabOrder = 32
+                    Width = 270
                   end
                 end
               end
@@ -2227,45 +2253,6 @@ inherited frmMtoFacturasBase: TfrmMtoFacturasBase
                   Properties.ScrollBars = ssVertical
                   TabOrder = 1
                   Height = 149
-                  Width = 733
-                end
-                object lblTipoOperVerifactu: TcxLabel
-                  Left = 32
-                  Top = 250
-                  Caption = 'Operaci'#243'n (Verifactu)'
-                  TabOrder = 3
-                  Transparent = True
-                end
-                object cbbTipoOperVerifactu: TcxDBLookupComboBox
-                  Left = 200
-                  Top = 247
-                  DataBinding.DataField = 'TIPO_OPER_VFACTU_FAC'
-                  DataBinding.DataSource = dsTablaG
-                  Properties.KeyFieldNames = 'CODIGO_VFO'
-                  Properties.ListColumns = <
-                    item
-                      Caption = 'Operaci'#243'n'
-                      FieldName = 'DESCRIPCION_VFO'
-                    end>
-                  Properties.ListOptions.CaseInsensitive = True
-                  Properties.ListOptions.ShowHeader = False
-                  TabOrder = 4
-                  Width = 300
-                end
-                object lblTipoOperVerifactuAyuda: TcxLabel
-                  Left = 32
-                  Top = 276
-                  AutoSize = False
-                  Caption =
-                    'Calificaci'#243'n de la operaci'#243'n para Verifactu. D'#233'jelo vac'#237'o para v' +
-                    'entas interiores normales (la exportaci'#243'n se asigna sola si el c' +
-                    'liente no es de la UE). Para clientes de la UE elija servicio, e' +
-                    'ntrega de bienes o ISP. Los tipos se gestionan en la tabla fza_v' +
-                    'erifactu_operaciones.'
-                  Properties.WordWrap = True
-                  TabOrder = 5
-                  Transparent = True
-                  Height = 100
                   Width = 733
                 end
                 object pnlUserInstantBottom: TcxGroupBox

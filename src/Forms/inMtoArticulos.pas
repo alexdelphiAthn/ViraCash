@@ -173,7 +173,7 @@ type
     cxgrdbclmnTarifasUSUARIOMODIF: TcxGridDBColumn;
     cxgrdbclmnTarifasNOMBRE_TARIFA: TcxGridDBColumn;
     lblTextoLegal11: TcxLabel;
-    cxdbspndtORDEN_CLIENTE: TcxDBSpinEdit;
+    txtOrdenArticulo: TcxDBTextEdit;
     btnNuevoArticulo: TcxButton;
     ActionListArticulos: TActionList;
     actEmpresas: TAction;
@@ -1415,6 +1415,7 @@ begin
     txtCODIGO_ARTICULO.PostEditValue;
     txtDESCRIPCION_ARTICULO.PostEditValue;
     cbbFamilia.PostEditValue;
+    txtOrdenArticulo.PostEditValue;
   end;
   try
     FGuardandoBasicos := True;

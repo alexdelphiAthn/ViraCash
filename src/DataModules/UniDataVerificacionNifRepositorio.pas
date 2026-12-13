@@ -127,10 +127,12 @@ begin
     Qry := TUniQuery.Create(nil);
     try
       Qry.Connection := FConexion;
+      // El resultado se audita con su propia fecha de verificación.
       Qry.SQL.Text :=
         'UPDATE fza_clientes ' +
         '   SET RESULTADO_VERIFICACION_NIF_CLI = :RESULTADO, ' +
-        '       INSTANTE_VERIFICACION_NIF_CLI = NOW() ' +
+        '       INSTANTE_VERIFICACION_NIF_CLI = NOW(), ' +
+        '       INSTANTE_MODIF = INSTANTE_MODIF ' +
         ' WHERE CODIGO_CLI_CLI = :CLIENTE';
       Qry.ParamByName('RESULTADO').AsString := Copy(AResultado, 1, 60);
       Qry.ParamByName('CLIENTE').AsString := ACodigoCliente;

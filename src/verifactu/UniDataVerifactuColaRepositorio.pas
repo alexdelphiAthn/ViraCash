@@ -83,15 +83,15 @@ type
       const AUsuario, ASerieOriginal, ANumeroOriginal,
       ASerieRect, ANumeroRect, ATipoRectificativa: string;
       ABorrarMovimientosOriginales: Boolean);
-    procedure VincularRectificativa(
+    function VincularRectificativa(
       const AParametrosApp: IParametrosAplicacion;
       const AParametrosCaja: IParametrosCaja;
       const AServicioEmision: IServicioEmisionFiscal;
-      const ASolicitud: TSolicitudVinculoRectificativa);
-    procedure CompletarRectificativa(
+      const ASolicitud: TSolicitudVinculoRectificativa): Currency;
+    function CompletarRectificativa(
       const AParametrosApp: IParametrosAplicacion;
       const AParametrosCaja: IParametrosCaja;
-      const AUsuario, ASerieRect, ANumeroRect: string);
+      const AUsuario, ASerieRect, ANumeroRect: string): Currency;
     procedure DesvincularRectificativa(
       const AUsuario, ASerieRect, ANumeroRect: string);
     procedure RegistrarRelacionFactura(
@@ -415,25 +415,25 @@ begin
     ATipoRectificativa,
     ABorrarMovimientosOriginales);
 end;
-procedure TServicioVerifactuColaUniDAC.VincularRectificativa(
+function TServicioVerifactuColaUniDAC.VincularRectificativa(
   const AParametrosApp: IParametrosAplicacion;
   const AParametrosCaja: IParametrosCaja;
   const AServicioEmision: IServicioEmisionFiscal;
-  const ASolicitud: TSolicitudVinculoRectificativa);
+  const ASolicitud: TSolicitudVinculoRectificativa): Currency;
 begin
-  TOperacionesVerifactuColaUniDAC.VincularRectificativa(
+  Result := TOperacionesVerifactuColaUniDAC.VincularRectificativa(
     AParametrosApp,
     AParametrosCaja,
     FConexion,
     AServicioEmision,
     ASolicitud);
 end;
-procedure TServicioVerifactuColaUniDAC.CompletarRectificativa(
+function TServicioVerifactuColaUniDAC.CompletarRectificativa(
   const AParametrosApp: IParametrosAplicacion;
   const AParametrosCaja: IParametrosCaja;
-  const AUsuario, ASerieRect, ANumeroRect: string);
+  const AUsuario, ASerieRect, ANumeroRect: string): Currency;
 begin
-  TOperacionesVerifactuColaUniDAC.CompletarRectificativa(
+  Result := TOperacionesVerifactuColaUniDAC.CompletarRectificativa(
     AParametrosApp,
     AParametrosCaja,
     FConexion,

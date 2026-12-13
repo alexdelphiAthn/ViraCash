@@ -160,9 +160,9 @@ begin
         ASerie,
         ANumero,
         AUsuario, FComprobarVersion);
+      FVista.ArchivarFactura(ASerie, ANumero);
       FVista.RefrescarFactura;
       FVista.RefrescarMovimientos;
-      FVista.ArchivarFactura(ASerie, ANumero);
       if Resultado.MensajeRecibida = '' then
         FVista.MostrarInformacion(Resultado.MensajeFiscal)
       else

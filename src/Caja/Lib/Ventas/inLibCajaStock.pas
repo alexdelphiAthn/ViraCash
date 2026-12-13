@@ -42,10 +42,20 @@ type
       ACantidad: Double): TResultadoPoliticaStockVenta;
   end;
 
+function ExigirArticuloExistenteCaja(
+  const AParametros: IParametrosCaja): Boolean;
+
 implementation
 
 uses
   System.SysUtils, inLibMsgCaja, inLibMsgArticulos;
+
+function ExigirArticuloExistenteCaja(
+  const AParametros: IParametrosCaja): Boolean;
+begin
+  Result := not Assigned(AParametros) or
+    AParametros.GetBool('vgerChkExistOnly', True);
+end;
 
 constructor TPoliticaStockVenta.Create(
   const APersistencia: ICajaStockPersistencia;
@@ -110,7 +120,7 @@ begin
   if sCodigoSku <> '' then
   begin
     Entrada.VerificarExistencia :=
-      FParametrosCaja.GetBool('vgerChkExistOnly', True);
+      ExigirArticuloExistenteCaja(FParametrosCaja);
     if Entrada.VerificarExistencia then
     begin
       EstadoSku := FPersistencia.ObtenerEstadoSku(sCodigoSku);

@@ -56,17 +56,17 @@ type
       ASerieRect, ANumeroRect: string;
       const ATipoRectificativa: string = 'I';
       ABorrarMovimientosOriginales: Boolean = False); static;
-    class procedure VincularRectificativa(
+    class function VincularRectificativa(
       const AParametrosApp: IParametrosAplicacion;
       const AParametrosCaja: IParametrosCaja;
       const AServicioCola: IServicioVerifactuCola;
       const AServicioEmision: IServicioEmisionFiscal;
-      const ASolicitud: TSolicitudVinculoRectificativa); static;
-    class procedure CompletarRectificativa(
+      const ASolicitud: TSolicitudVinculoRectificativa): Currency; static;
+    class function CompletarRectificativa(
       const AParametrosApp: IParametrosAplicacion;
       const AParametrosCaja: IParametrosCaja;
       const AServicioCola: IServicioVerifactuCola;
-      const AUsuario, ASerieRect, ANumeroRect: string); static;
+      const AUsuario, ASerieRect, ANumeroRect: string): Currency; static;
     class procedure DesvincularRectificativa(
       const AServicioCola: IServicioVerifactuCola;
       const AUsuario, ASerieRect, ANumeroRect: string); static;
@@ -179,29 +179,29 @@ begin
     ABorrarMovimientosOriginales);
 end;
 
-class procedure TVerifactuCola.VincularRectificativa(
+class function TVerifactuCola.VincularRectificativa(
   const AParametrosApp: IParametrosAplicacion;
   const AParametrosCaja: IParametrosCaja;
   const AServicioCola: IServicioVerifactuCola;
   const AServicioEmision: IServicioEmisionFiscal;
-  const ASolicitud: TSolicitudVinculoRectificativa);
+  const ASolicitud: TSolicitudVinculoRectificativa): Currency;
 begin
   ExigirServicioCola(AServicioCola);
-  AServicioCola.VincularRectificativa(
+  Result := AServicioCola.VincularRectificativa(
     AParametrosApp,
     AParametrosCaja,
     AServicioEmision,
     ASolicitud);
 end;
 
-class procedure TVerifactuCola.CompletarRectificativa(
+class function TVerifactuCola.CompletarRectificativa(
   const AParametrosApp: IParametrosAplicacion;
   const AParametrosCaja: IParametrosCaja;
   const AServicioCola: IServicioVerifactuCola;
-  const AUsuario, ASerieRect, ANumeroRect: string);
+  const AUsuario, ASerieRect, ANumeroRect: string): Currency;
 begin
   ExigirServicioCola(AServicioCola);
-  AServicioCola.CompletarRectificativa(
+  Result := AServicioCola.CompletarRectificativa(
     AParametrosApp,
     AParametrosCaja,
     AUsuario,

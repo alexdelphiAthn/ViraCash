@@ -105,11 +105,10 @@ type
   end;
 
   TInteraccionSalidaTpv = record
-    CerrarSubsanacion: TFunc<Boolean>;
+    ConfirmarSubsanacion: TFunc<Boolean>;
     Mostrar: TProc;
     ConfirmarAbandono: TFunc<Boolean>;
     CancelarEdicion: TProc;
-    Cerrar: TProc;
   end;
 
 implementation

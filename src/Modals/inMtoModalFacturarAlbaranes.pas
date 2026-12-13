@@ -89,7 +89,6 @@ type
     procedure CargarProveedorNombre(const APrv: string);
     procedure CargarFacturasAbiertas(const AEmp, APrv: string);
     procedure RecogerAlbaranes(ASeries, ANumeros: TStringList);
-    function AlbaranesDelMismoTrimestre(ASeries, ANumeros: TStrings): Boolean;
     function  ResolverFacturaExistente(out ASerie, ANumero: string): Boolean;
     function  ProponerOpcionesBorrador(
       const ASerieAlbaran, ANumeroAlbaran: string): TOpcionesDocumento;
@@ -112,15 +111,14 @@ type
 implementation
 
 uses
-  System.DateUtils, inLibMensajesVcl,
+  inLibMensajesVcl,
   inLibUser, inLibGenBusq, inLibFormatoDocumento,
   UniDataFormatoDocumentoRepositorio,
   inLibMsgFacturas, inLibMsgVentas, inLibMsgCompras,
   inLibVentasPantallaIntf,
   UniDataVentasPantallaComposicion,
   inMtoModalOpcionesDocumento, inLibMsgOpcionesDocumento,
-  UniDataOpcionesDocumentoRepositorio, UniDataComprasDirectas, inLibReagpVcl,
-  inLibLibrosIva;
+  UniDataOpcionesDocumentoRepositorio, UniDataComprasDirectas, inLibReagpVcl;
 
 {$R *.dfm}
 
@@ -361,7 +359,18 @@ procedure TfrmModalFacturarAlbaranes.RecogerAlbaranes(ASeries,
 var
   Datos: TDataSet;
   i, ri: Integer;
+  FaltaFecha: Boolean;
+
+  procedure Agregar(const ASerie, ANumero, AFecha: Variant);
+  begin
+    ASeries.Add(VarToStr(ASerie));
+    ANumeros.Add(VarToStr(ANumero));
+    if VarIsNull(AFecha) or VarIsEmpty(AFecha) then
+      FaltaFecha := True;
+  end;
+
 begin
+  FaltaFecha := False;
   ASeries.Clear;
   ANumeros.Clear;
   // Con seleccion en la rejilla (Ctrl/Mayus+clic): solo esos albaranes.
@@ -370,9 +379,9 @@ begin
     for i := 0 to tvAlb.Controller.SelectedRecordCount - 1 do
     begin
       ri := tvAlb.Controller.SelectedRecords[i].RecordIndex;
-      ASeries.Add(VarToStr(tvAlb.DataController.Values[ri, colAlbSerie.Index]));
-      ANumeros.Add(VarToStr(tvAlb.DataController.Values[ri,
-                                                     colAlbNumero.Index]));
+      Agregar(tvAlb.DataController.Values[ri, colAlbSerie.Index],
+        tvAlb.DataController.Values[ri, colAlbNumero.Index],
+        tvAlb.DataController.Values[ri, colAlbFecha.Index]);
     end;
   end
   // Sin seleccion: ofrecer facturar TODOS los albaranes listados.
@@ -389,14 +398,21 @@ begin
         Datos.First;
         while not Datos.Eof do
         begin
-          ASeries.Add(Datos.FieldByName('SERIE_ALBC').AsString);
-          ANumeros.Add(Datos.FieldByName('NUMERO_ALBC').AsString);
+          Agregar(Datos.FieldByName('SERIE_ALBC').Value,
+            Datos.FieldByName('NUMERO_ALBC').Value,
+            Datos.FieldByName('FECHA_ALBC').Value);
           Datos.Next;
         end;
       finally
         Datos.EnableControls;
       end;
     end;
+  end;
+  if FaltaFecha then
+  begin
+    ASeries.Clear;
+    ANumeros.Clear;
+    ShowMessage_fza(SAlbaranCompraSinFecha);
   end;
 end;
 
@@ -590,37 +606,6 @@ begin
   end;
 end;
 
-function TfrmModalFacturarAlbaranes.AlbaranesDelMismoTrimestre(
-  ASeries, ANumeros: TStrings): Boolean;
-var
-  Indice: Integer;
-  Datos: TDataSet;
-  Fecha: Variant;
-  FechaEntrega: TDateTime;
-  Periodo, PrimerPeriodo: Integer;
-begin
-  Result := True;
-  PrimerPeriodo := 0;
-  Datos := FConsultaAlbaranes.DataSet;
-  for Indice := 0 to ASeries.Count - 1 do
-  begin
-    Fecha := Datos.Lookup('SERIE_ALBC;NUMERO_ALBC',
-      VarArrayOf([ASeries[Indice], ANumeros[Indice]]), 'FECHA_ALBC');
-    if VarIsNull(Fecha) or VarIsEmpty(Fecha) then
-      Result := False
-    else
-    begin
-      FechaEntrega := VarToDateTime(Fecha);
-      Periodo := YearOf(FechaEntrega) * 4 +
-        PeriodoDeFechaLibrosIva(FechaEntrega, True);
-      if Indice = 0 then
-        PrimerPeriodo := Periodo
-      else if Periodo <> PrimerPeriodo then
-        Result := False;
-    end;
-  end;
-end;
-
 procedure TfrmModalFacturarAlbaranes.btnFacturarClick(Sender: TObject);
 var
   lSeries, lNumeros: TStringList;
@@ -632,14 +617,9 @@ begin
   lNumeros := TStringList.Create;
   try
     RecogerAlbaranes(lSeries, lNumeros);
-    if lSeries.Count > 0 then
-    begin
-      if not AlbaranesDelMismoTrimestre(lSeries, lNumeros) then
-        ShowMessage_fza(SAlbaranesCompraPeriodosDistintos)
-      else if PrepararDestino(lSeries, lNumeros, sSerie, sNumero, oOpciones)
-      then
-        FacturarAlbaranes(lSeries, lNumeros, sSerie, sNumero, oOpciones);
-    end;
+    if (lSeries.Count > 0) and
+      PrepararDestino(lSeries, lNumeros, sSerie, sNumero, oOpciones) then
+      FacturarAlbaranes(lSeries, lNumeros, sSerie, sNumero, oOpciones);
   finally
     FreeAndNil(lSeries);
     FreeAndNil(lNumeros);

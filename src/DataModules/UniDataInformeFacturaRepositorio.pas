@@ -14,6 +14,7 @@ function CrearPreparadorInformeFacturaUniDAC(
 implementation
 
 uses
+  UniDataFacturasOperaciones,
   Data.DB, UniDataTicketFacturaImpresion,
   UniDataGenerarTicketRepositorio;
 
@@ -126,8 +127,30 @@ begin
     'AND R.NUMERO_FAC = f.NUMERO_FAC ' +
     'AND R.TIPO_FACTURA_VERIFACTU_FAC = ''R5'')) ' +
     'THEN ''S'' ELSE ''N'' END AS ES_TICKET_FACTURA, ' +
+    'CASE WHEN C.TIPO_IDENTIFICACION_CLI IN (''02'',''03'',''04'',''05'',''06'',''07'') ' +
+    'AND NULLIF(TRIM(f.NIF_CLIENTE_FAC), '''') = TRIM(C.NIF_CLI) ' +
+    'AND TRIM(f.CODIGO_PAI_CLIENTE_FAC) = TRIM(C.CODIGO_PAI_CLI) ' +
+    'THEN CASE C.TIPO_IDENTIFICACION_CLI ' +
+    'WHEN ''02'' THEN ''NIF-IVA:'' WHEN ''03'' THEN ''Pasaporte:'' ' +
+    'WHEN ''04'' THEN ''Doc. país de residencia:'' ' +
+    'WHEN ''05'' THEN ''Certificado de residencia:'' ' +
+    'ELSE ''Identificación:'' END ELSE ''NIF:'' END ' +
+    'AS ROTULO_IDENTIFICACION_IMP, ' +
+    'CONCAT_WS(CHAR(13,10), NULLIF(TRIM(f.TEXTO_LEGAL_CLIENTE_FAC), ''''), ' +
+    'CASE WHEN ABS(COALESCE(f.TOTAL_BASEI_IVAE_FAC, 0)) > 0 THEN ' +
+    'CASE VFO.OPERACION_EXENTA_VFO ' +
+    'WHEN ''E2'' THEN ''Exportación exenta de IVA (art. 21 LIVA).'' ' +
+    'WHEN ''E5'' THEN ''Entrega intracomunitaria exenta de IVA ' +
+    '(art. 25 LIVA).'' ' +
+    'ELSE CASE WHEN f.ESIVA_EXENTO_CLIENTE_FAC = ''S'' THEN ' +
+    '''Operación exenta de IVA.'' END END END) AS TEXTO_LEGAL_CLIENTE_IMP, ' +
     SQL_CAMPOS_CLIENTE_IMPRESION +
-    'FROM vi_facturas_print f ' + SQL_JOIN_CLIENTE_IMPRESION;
+    'FROM vi_facturas_print f ' + SQL_JOIN_CLIENTE_IMPRESION +
+    'LEFT JOIN fza_verifactu_operaciones VFO ON VFO.CODIGO_VFO = ' +
+    'COALESCE(NULLIF(TRIM(f.TIPO_OPER_VFACTU_FAC), ''''), ' +
+    SQLOperacionExentaPropuesta('f.CODIGO_PAI_CLIENTE_FAC',
+      'f.ESIVA_EXENTO_CLIENTE_FAC', 'f.ESINTRACOMUNITARIO_CLIENTE_FAC') +
+    ') ';
 end;
 
 procedure AbrirCabeceraInformeFactura(AConsulta: TUniQuery;

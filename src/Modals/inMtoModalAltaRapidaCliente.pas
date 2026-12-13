@@ -18,7 +18,7 @@ interface
 uses
   System.Classes, Vcl.Controls, Vcl.Forms, Vcl.ExtCtrls,
   cxControls, cxContainer, cxEdit, cxTextEdit, cxMaskEdit,
-  cxDropDownEdit, cxCheckBox, cxLabel, cxButtons,
+  cxDropDownEdit, cxLabel, cxButtons, cxImageComboBox,
   inMtoFrmBase, inLibClientesPersistenciaIntf, inLibVerificacionNifIntf;
 
 type
@@ -44,31 +44,36 @@ type
     edtProvincia: TcxTextEdit;
     lblPais: TcxLabel;
     cbbPais: TcxComboBox;
-    chkComprobarNif: TcxCheckBox;
+    lblTipoIdentificacion: TcxLabel;
+    cbbTipoIdentificacion: TcxImageComboBox;
     pnlBotones: TPanel;
     btnGuardar: TcxButton;
     btnCancelar: TcxButton;
     procedure btnValidarAeatClick(Sender: TObject);
     procedure btnGuardarClick(Sender: TObject);
+    procedure PaisCambiado(Sender: TObject);
   private
     FResultado: TResultadoAltaRapidaCliente;
     FServicio: IAltaRapidaClientes;
     FVerificacion: IServicioVerificacionNif;
     FEmpresa: string;
+    FUrlVies: string;
     FPaises: TArray<TPaisAltaRapidaCliente>;
     procedure Configurar;
     function LeerDatos: TDatosAltaRapidaCliente;
+    function PaisSeleccionado: TPaisAltaRapidaCliente;
   public
     class function Ejecutar(AOwner: TComponent;
       const AServicio: IAltaRapidaClientes;
       const AVerificacion: IServicioVerificacionNif;
-      const AEmpresa: string): TResultadoAltaRapidaCliente;
+      const AEmpresa, AUrlVies: string): TResultadoAltaRapidaCliente;
   end;
 
 implementation
 
 uses
-  System.SysUtils, inLibClientesAltaRapida, inLibDocumentoFiscal,
+  System.SysUtils, System.Variants, inLibClientesAltaRapida,
+  inLibDocumentoFiscal, inLibVerificacionNifRoi,
   inLibMsgVentas, inLibMsgComun, inLibMensajesVcl,
   inLibMsgVerificacionNif, inMtoVerificacionNifVcl;
 
@@ -77,7 +82,7 @@ uses
 class function TfrmModalAltaRapidaCliente.Ejecutar(AOwner: TComponent;
   const AServicio: IAltaRapidaClientes;
       const AVerificacion: IServicioVerificacionNif;
-      const AEmpresa: string): TResultadoAltaRapidaCliente;
+      const AEmpresa, AUrlVies: string): TResultadoAltaRapidaCliente;
 var
   oFormulario: TfrmModalAltaRapidaCliente;
 begin
@@ -86,6 +91,7 @@ begin
     oFormulario.FServicio := AServicio;
     oFormulario.FEmpresa := AEmpresa;
     oFormulario.FVerificacion := AVerificacion;
+    oFormulario.FUrlVies := AUrlVies;
     oFormulario.Configurar;
     oFormulario.ShowModal;
     Result := oFormulario.FResultado;
@@ -108,8 +114,6 @@ begin
   lblPoblacion.Caption := SCaptionPoblacionAltaRapida;
   lblProvincia.Caption := SCaptionProvinciaAltaRapida;
   lblPais.Caption := SCaptionPaisAltaRapida;
-  chkComprobarNif.Caption := SCaptionComprobarNifAltaRapida;
-  chkComprobarNif.Checked := True;
   btnGuardar.Caption := SCaptionGuardarAltaRapidaCliente;
   btnCancelar.Caption := SCaptionCancelarEsc;
   btnGuardar.Enabled := PuedeAltaRapidaCliente(Permisos);
@@ -120,23 +124,66 @@ begin
     if PaisEsEspana(FPaises[i].Codigo, FPaises[i].Nombre) then
       cbbPais.ItemIndex := i;
   end;
+  cbbPais.Properties.OnChange := PaisCambiado;
+  PaisCambiado(nil);
+end;
+
+function TfrmModalAltaRapidaCliente.PaisSeleccionado: TPaisAltaRapidaCliente;
+begin
+  Result := Default(TPaisAltaRapidaCliente);
+  if (cbbPais.ItemIndex >= 0) and
+     (cbbPais.ItemIndex < Length(FPaises)) then
+    Result := FPaises[cbbPais.ItemIndex];
+end;
+
+procedure TfrmModalAltaRapidaCliente.PaisCambiado(Sender: TObject);
+var
+  Pais: TPaisAltaRapidaCliente;
+  Nacional: Boolean;
+begin
+  Pais := PaisSeleccionado;
+  Nacional := PaisEsEspana(Pais.Codigo, Pais.Nombre);
+  btnValidarAeat.Enabled := Nacional or Pais.EsUE;
+  lblTipoIdentificacion.Enabled := not Nacional;
+  cbbTipoIdentificacion.Enabled := not Nacional;
+  if Pais.EsUE and not Nacional then
+  begin
+    btnValidarAeat.Caption := 'VIES';
+    btnValidarAeat.Hint := SHintBotonVerificarRoi;
+  end
+  else
+  begin
+    btnValidarAeat.Caption := SValidarAeatAltaRapida;
+    btnValidarAeat.Hint := SHintBotonVerificarNif;
+  end;
 end;
 
 procedure TfrmModalAltaRapidaCliente.btnValidarAeatClick(Sender: TObject);
 var
   Solicitud: TSolicitudVerificacionNif;
   sNombre: string;
+  Pais: TPaisAltaRapidaCliente;
 begin
-  Solicitud := Default(TSolicitudVerificacionNif);
-  Solicitud.CodigoEmpresa := FEmpresa;
-  Solicitud.Nif := Trim(edtNif.Text);
-  Solicitud.Nombre := Trim(edtRazonSocial.Text);
-  if ConsultarRazonSocialAeat(Self,
-    function: TResultadoVerificacionNif
-    begin
-      Result := FVerificacion.Verificar(Solicitud);
-    end, True, sNombre) then
-    edtRazonSocial.Text := sNombre;
+  Pais := PaisSeleccionado;
+  if Pais.EsUE and not PaisEsEspana(Pais.Codigo, Pais.Nombre) then
+    ConsultarNifViesVcl(
+      function: TResultadoVerificacionRoi
+      begin
+        Result := VerificarNifRoi(edtNif.Text, Pais.ISO2, FUrlVies);
+      end)
+  else if PaisEsEspana(Pais.Codigo, Pais.Nombre) then
+  begin
+    Solicitud := Default(TSolicitudVerificacionNif);
+    Solicitud.CodigoEmpresa := FEmpresa;
+    Solicitud.Nif := Trim(edtNif.Text);
+    Solicitud.Nombre := Trim(edtRazonSocial.Text);
+    if ConsultarRazonSocialAeat(Self,
+      function: TResultadoVerificacionNif
+      begin
+        Result := FVerificacion.Verificar(Solicitud);
+      end, True, sNombre) then
+      edtRazonSocial.Text := sNombre;
+  end;
 end;
 
 function TfrmModalAltaRapidaCliente.LeerDatos: TDatosAltaRapidaCliente;
@@ -148,10 +195,10 @@ begin
   Result.CodigoPostal := Trim(edtCodigoPostal.Text);
   Result.Poblacion := Trim(edtPoblacion.Text);
   Result.Provincia := Trim(edtProvincia.Text);
-  if (cbbPais.ItemIndex >= 0) and
-     (cbbPais.ItemIndex < Length(FPaises)) then
-    Result.Pais := FPaises[cbbPais.ItemIndex];
-  Result.ComprobarNif := chkComprobarNif.Checked;
+  Result.Pais := PaisSeleccionado;
+  if cbbTipoIdentificacion.Enabled then
+    Result.TipoIdentificacion := VarToStr(cbbTipoIdentificacion.EditValue);
+  Result.ComprobarNif := True;
 end;
 
 procedure TfrmModalAltaRapidaCliente.btnGuardarClick(Sender: TObject);

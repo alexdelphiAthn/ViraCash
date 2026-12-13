@@ -18,6 +18,7 @@ interface
 uses
   Winapi.Messages,
   System.Classes,
+  System.Types,
   Vcl.Controls,
   Vcl.Forms,
   Vcl.ExtCtrls,
@@ -46,7 +47,12 @@ type
     FWindowProcPagina: TWndMethod;
     FModoSDI: Boolean;
     FCompacta: Boolean;
-    FAjustandoAncho: Boolean;
+    FAjustandoTamano: Boolean;
+    FAnchoCompacto: Integer;
+    FAnchoBarraEstado: Integer;
+    FAltoBarraEstado: Integer;
+    FEstadoNormal: TWindowState;
+    FLimitesNormales: TRect;
     FBordeNormal: TFormBorderStyle;
     FIconosBordeNormal: TBorderIcons;
     FMarcaOscura: Boolean;
@@ -80,7 +86,7 @@ type
     procedure CentrarFondo;
     procedure ActualizarFondo;
     procedure ConfigurarModoVentanas(const AModo: string);
-    procedure AjustarAnchoCompacto(AAnchoBarra: Integer);
+    procedure AjustarTamanoPrincipal(AAnchoBarra, AAltoBarra: Integer);
     property Compacta: Boolean read FCompacta;
     procedure CerrarSplash(AMinimoMs: Integer);
     procedure AplicarTitulo(
@@ -95,7 +101,6 @@ uses
   Winapi.Windows,
   System.SysUtils,
   System.Math,
-  System.Types,
   Vcl.Graphics,
   Vcl.Imaging.pngimage,
   cxGraphics,
@@ -461,81 +466,119 @@ end;
 
 procedure TPresentacionInicioPrincipal.ActualizarPrincipalCompacta;
 var
-  oPrincipal: TForm;
-  oArea: TRect;
-  bCompactar: Boolean;
+  Principal: TForm;
+  Area: TRect;
+  Compactar: Boolean;
 begin
-  if (FModoSDI or FCompacta) and (FOwner is TForm) then
+  Compactar := FModoSDI and (FPagina.PageCount = 0);
+  if (FCompacta <> Compactar) and (FOwner is TForm) then
   begin
-    bCompactar := FModoSDI and (FPagina.PageCount = 0);
-    if FCompacta <> bCompactar then
-    begin
-      // Cambiar solo al entrar/salir: respetar minimizar y mover la barra.
-      FCompacta := bCompactar;
-      oPrincipal := TForm(FOwner);
-      FPagina.Visible := not FCompacta;
-      if FCompacta then
+    FCompacta := Compactar;
+    Principal := TForm(FOwner);
+    FAjustandoTamano := True;
+    try
+      FPagina.Visible := not Compactar;
+      if Compactar then
       begin
-        FBordeNormal := oPrincipal.BorderStyle;
-        FIconosBordeNormal := oPrincipal.BorderIcons;
-        oPrincipal.WindowState := wsNormal;
-        oPrincipal.BorderStyle := bsSingle;
-        oPrincipal.BorderIcons := oPrincipal.BorderIcons - [biMaximize];
-        FijarPosicionFormulario(oPrincipal, poDesigned);
-        oArea := oPrincipal.Monitor.WorkareaRect;
-        oPrincipal.ClientHeight := MulDiv(32, oPrincipal.PixelsPerInch, 96);
-        if oPrincipal.Width > oArea.Width then
-          oPrincipal.Width := oArea.Width;
-        oPrincipal.Left := oArea.Left +
-          (oArea.Width - oPrincipal.Width) div 2;
-        oPrincipal.Top := oArea.Top;
+        FBordeNormal := Principal.BorderStyle;
+        FIconosBordeNormal := Principal.BorderIcons;
+        FEstadoNormal := Principal.WindowState;
+        if FEstadoNormal = wsNormal then
+          FLimitesNormales := Principal.BoundsRect;
+        Principal.Constraints.MinWidth := 0;
+        Principal.Constraints.MinHeight := 0;
+        Principal.BorderStyle := bsSingle;
+        Principal.BorderIcons := Principal.BorderIcons - [biMaximize];
+        if Principal.WindowState <> wsMinimized then
+          Principal.WindowState := wsNormal;
+        FAnchoCompacto := 0;
+        FijarPosicionFormulario(Principal, poDesigned);
+        Area := Principal.Monitor.WorkareaRect;
+        Principal.Top := Area.Top;
       end
       else
       begin
-        oPrincipal.BorderStyle := FBordeNormal;
-        oPrincipal.BorderIcons := FIconosBordeNormal;
-        // Dockar sigue disponible: recuperar espacio para la pestaña.
-        oPrincipal.WindowState := wsMaximized;
+        Principal.Constraints.MaxWidth := 0;
+        Principal.Constraints.MaxHeight := 0;
+        Principal.Constraints.MinWidth := 0;
+        Principal.Constraints.MinHeight := 0;
+        Principal.BorderStyle := FBordeNormal;
+        Principal.BorderIcons := FIconosBordeNormal;
+        if Principal.WindowState <> wsMinimized then
+        begin
+          Principal.WindowState := FEstadoNormal;
+          if FEstadoNormal = wsNormal then
+            Principal.BoundsRect := FLimitesNormales;
+        end;
       end;
+    finally
+      FAjustandoTamano := False;
     end;
+    AjustarTamanoPrincipal(FAnchoBarraEstado, FAltoBarraEstado);
   end;
 end;
 
-procedure TPresentacionInicioPrincipal.AjustarAnchoCompacto(
-  AAnchoBarra: Integer);
+procedure TPresentacionInicioPrincipal.AjustarTamanoPrincipal(
+  AAnchoBarra, AAltoBarra: Integer);
 var
-  oPrincipal: TForm;
-  oArea, oItem: TRect;
-  hMenuPrincipal: HMENU;
-  iItem, iAnchoMenu, iAncho: Integer;
+  Principal: TForm;
+  Area, Item: TRect;
+  MenuPrincipal: HMENU;
+  Indice, AnchoMenu, Ancho, Alto: Integer;
 begin
-  if FCompacta and not FAjustandoAncho and (AAnchoBarra > 0) and
-     (FOwner is TForm) then
+  if AAnchoBarra > 0 then
+    FAnchoBarraEstado := AAnchoBarra;
+  if AAltoBarra > 0 then
+    FAltoBarraEstado := AAltoBarra;
+  if not FAjustandoTamano and (FAnchoBarraEstado > 0) and
+     (FAltoBarraEstado > 0) and (FOwner is TForm) then
   begin
-    oPrincipal := TForm(FOwner);
-    if oPrincipal.HandleAllocated and (oPrincipal.WindowState = wsNormal) then
+    Principal := TForm(FOwner);
+    if Principal.HandleAllocated and (Principal.WindowState <> wsMinimized) then
     begin
-      hMenuPrincipal := GetMenu(oPrincipal.Handle);
-      iAnchoMenu := 0;
-      for iItem := 0 to GetMenuItemCount(hMenuPrincipal) - 1 do
-        if GetMenuItemRect(oPrincipal.Handle, hMenuPrincipal, iItem, oItem) then
-          Inc(iAnchoMenu, oItem.Width);
-      if iAnchoMenu = 0 then
-        iAnchoMenu := oPrincipal.ScaleValue(740);
-      oArea := oPrincipal.Monitor.WorkareaRect;
-      iAncho := Min(oArea.Width, Max(AAnchoBarra,
-        iAnchoMenu + oPrincipal.ScaleValue(16)) +
-        oPrincipal.Width - oPrincipal.ClientWidth);
-      if iAncho <> oPrincipal.Width then
-      begin
-        FAjustandoAncho := True;
-        try
-          oPrincipal.Width := iAncho;
-          oPrincipal.Left := EnsureRange(oPrincipal.Left, oArea.Left,
-            oArea.Right - oPrincipal.Width);
-        finally
-          FAjustandoAncho := False;
+      MenuPrincipal := GetMenu(Principal.Handle);
+      AnchoMenu := 0;
+      for Indice := 0 to GetMenuItemCount(MenuPrincipal) - 1 do
+        if GetMenuItemRect(Principal.Handle, MenuPrincipal, Indice, Item) then
+          Inc(AnchoMenu, Item.Width);
+      if (AnchoMenu = 0) and Assigned(Principal.Menu) then
+        AnchoMenu := Principal.ScaleValue(740);
+      Area := Principal.Monitor.WorkareaRect;
+      Ancho := Min(Area.Width, Max(FAnchoBarraEstado,
+        AnchoMenu + Principal.ScaleValue(16)) +
+        Principal.Width - Principal.ClientWidth);
+      Alto := FAltoBarraEstado + Principal.Height - Principal.ClientHeight;
+      FAjustandoTamano := True;
+      try
+        if FCompacta then
+        begin
+          Ancho := Min(Area.Width, Max(FAnchoCompacto, Ancho));
+          if (Principal.Constraints.MaxWidth <> Ancho) or
+             (Principal.Constraints.MaxHeight <> Alto) then
+          begin
+            Principal.Constraints.MaxWidth := 0;
+            Principal.Constraints.MaxHeight := 0;
+            Principal.Constraints.MinWidth := 0;
+            Principal.Constraints.MinHeight := 0;
+            Principal.SetBounds(
+              EnsureRange(Principal.Left, Area.Left, Area.Right - Ancho),
+              EnsureRange(Principal.Top, Area.Top, Area.Bottom - Alto),
+              Ancho, Alto);
+            Principal.Constraints.MinWidth := Ancho;
+            Principal.Constraints.MinHeight := Alto;
+            Principal.Constraints.MaxWidth := Ancho;
+            Principal.Constraints.MaxHeight := Alto;
+          end;
+          FAnchoCompacto := Ancho;
+        end
+        else
+        begin
+          Principal.Constraints.MinWidth := Ancho;
+          Principal.Constraints.MinHeight :=
+            Min(Area.Height, Alto + Principal.ScaleValue(64));
         end;
+      finally
+        FAjustandoTamano := False;
       end;
     end;
   end;

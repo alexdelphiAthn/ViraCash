@@ -19,6 +19,8 @@ uses
   System.SysUtils;
 
 type
+  ERemesaVentaNoEditable = class(Exception);
+
   TResultadoSepaRemesaVenta = record
     Archivo: string;
     NumCobros: Integer;
@@ -67,14 +69,30 @@ type
 function GenerarSepaRemesaVenta(
   const ARemesa: TRemesaSepaVentaValidada;
   const AArchivo: string): TResultadoSepaRemesaVenta;
+function RemesaVentaEditable(const AEstado, AArchivo: string): Boolean;
+procedure ValidarFechaCargoSepaVenta(AFecha, AInstanteLocal: TDateTime);
 function CalcularCodigoAcreedorSepaEspanol(const ANif: string): string;
 function CodigoAcreedorSepaValido(const AValor: string): Boolean;
 
 implementation
 
 uses
-  inLibDocumentoFiscal, inLibMsgVentas,
+  System.DateUtils, inLibDocumentoFiscal, inLibMsgVentas,
   uDJMSepa1914XML;
+
+function RemesaVentaEditable(const AEstado, AArchivo: string): Boolean;
+begin
+  Result := (Trim(AArchivo) = '') and
+    (SameText(AEstado, 'ABIERTA') or SameText(AEstado, 'CERRADA'));
+end;
+
+procedure ValidarFechaCargoSepaVenta(AFecha, AInstanteLocal: TDateTime);
+begin
+  if AFecha <= 0 then
+    raise Exception.Create(SErrorRemesaSinFechaCobro);
+  if DateOf(AFecha) < DateOf(AInstanteLocal) then
+    raise Exception.Create(SErrorFechaCargoSepaPasada);
+end;
 
 function SoloAlfanumerico(const AValor: string): string;
 var
@@ -179,10 +197,13 @@ function GenerarSepaRemesaVenta(
 var
   bFicheroAbierto: Boolean;
   iIndice: Integer;
+  InstanteLocal: TDateTime;
   oSepa: TDJMNorma1914XML;
   sArchivo: string;
   sCarpeta: string;
 begin
+  InstanteLocal := Now;
+  ValidarFechaCargoSepaVenta(ARemesa.FechaCargo, InstanteLocal);
   Result.Archivo := Trim(AArchivo);
   Result.NumCobros := 0;
   Result.Total := 0;
@@ -194,7 +215,8 @@ begin
     ForceDirectories(sCarpeta);
   oSepa := TDJMNorma1914XML.Create;
   try
-    oSepa.SetInfoPresentador(Now, ARemesa.NombreEmpresa,
+    oSepa.SetInfoPresentador(
+      TTimeZone.Local.ToUniversalTime(InstanteLocal), ARemesa.NombreEmpresa,
       ARemesa.CodigoAcreedor, ARemesa.FechaCargo);
     oSepa.SetTipoSecuencia(ARemesa.TipoSecuencia);
     oSepa.AddOrdenante(ARemesa.IdOrdenante, ARemesa.NombreEmpresa,

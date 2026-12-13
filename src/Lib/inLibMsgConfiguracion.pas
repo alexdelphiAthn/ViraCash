@@ -280,6 +280,10 @@ resourcestring
     'Se va a restaurar la siguiente copia:' + sLineBreak + sLineBreak +
     '%s' + sLineBreak + sLineBreak +
     'La base de datos actual será reemplazada. ¿Desea continuar?';
+  SErrorCambiarNifTransaccionActiva =
+    'Termine la operación en curso antes de cambiar el NIF de la empresa.';
+  SAvisoGuardarNifFueraDelCierre =
+    'Guarde el cambio de NIF desde la ficha de Empresa para volver a iniciar sesión.';
   SErrorRelanzarViraCash =
     'No se pudo reiniciar ViraCash (código %d).' + sLineBreak +
     'Abra la aplicación de nuevo para continuar.';
@@ -429,6 +433,10 @@ resourcestring
   SErrorUsuarioNuevoSinContrasena =
     'El usuario %s no tiene contraseña. Póngasela con ' +
     '«Cambiar Contraseña» antes de grabarlo.';
+  SErrorUsuarioUbicacionDefecto =
+    'Revise la empresa, el almacén y la caja por defecto antes de grabar.' +
+    sLineBreak + '%s' + sLineBreak +
+    'Elija un almacén de la empresa y deje la caja vacía si no usa el TPV.';
   SErrorConexionPrincipalTrabajoNoDisponible =
     'No hay conexión principal para crear una conexión de trabajo.';
   SErrorOperacionCanceladaUsuario =
@@ -486,6 +494,9 @@ resourcestring
     'No tienes permiso para insertar registros en esta pantalla.';
   SErrorPermisoModificarRegistro =
     'No tienes permiso para modificar registros en esta pantalla.';
+  SUsuarioAdministradorSegunGrupo = 'Administrador según grupo';
+  SHintUsuarioAdministradorSegunGrupo =
+    'Campo de solo lectura. Se actualiza al cambiar el grupo del usuario.';
   SErrorPermisoGuardarRegistro =
     'No tienes permiso para guardar este registro.';
   SErrorPermisoBorrarRegistro =

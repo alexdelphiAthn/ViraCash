@@ -96,8 +96,8 @@ type
     procedure ValidarSaldoAntesDeEmitir(const ASerie, ANumero: string);
     // Cierra el vínculo de una rectificativa creada sin emitir cuando se
     // consolida: la original pasa a RECTIFICADA.
-    procedure CompletarEmision(
-      const ASerie, ANumero, AUsuario: string);
+    function CompletarEmision(
+      const ASerie, ANumero, AUsuario: string): string;
   end;
 
 implementation

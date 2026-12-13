@@ -33,7 +33,7 @@ uses
   dxGDIPlusClasses, cxImage, cxCustomListBox, cxCheckListBox, cxDBCheckListBox,
   cxCheckBox, cxMemo, inLibDevExp, cxBlobEdit, ClipBrd, cxLookupEdit,
   cxDBLookupEdit, cxDBLookupComboBox, dxScrollbarAnnotations, dxCore,
-  cxSpinEdit,
+  cxSpinEdit, cxImageComboBox,
   cxRadioGroup, cxGridExportLink,  System.UITypes, System.Actions, Vcl.ActnList,
   Vcl.PlatformDefaultStyleActnCtrls, cxSplitter,
   cxDBExtLookupComboBox, cxGroupBox, dxSkinBasic, dxSkinBlack, dxSkinBlue,
@@ -296,6 +296,8 @@ type
     btnImprimirEtiqueta: TcxButton;
     txtNOMBRE_PAIS_CLIENTE: TcxDBTextEdit;
     cbbPaises: TcxDBLookupComboBox;
+    lblTipoIdentificacion: TcxLabel;
+    cbbTipoIdentificacion: TcxDBImageComboBox;
     lblExtra1: TcxLabel;
     curTOTAL_LIMITE_CREDITO_CLI: TcxDBCurrencyEdit;
     chkESPERMITE_DEUDA_CLI: TcxDBCheckBox;
@@ -436,7 +438,6 @@ type
     procedure dsTablaGStateChange(Sender: TObject);
     procedure btnValidarClick(Sender: TObject);
     procedure blbEtiquetaClick(Sender: TObject);
-    procedure txtNOMBRE_PAIS_CLIENTEPropertiesChange(Sender: TObject);
     procedure btnIrAArticuloPresClick(Sender: TObject);
     procedure cxButton4Click(Sender: TObject);
     // Carga perezosa de sub-pestañas detail (Historia, Prestamos).
@@ -479,7 +480,7 @@ uses
   inLibMsgVentas,
   inLibPermisosIntf,
   inLibVentasPantallaIntf,
-  inLibVerificacionNifAeat,
+  inLibVerificacionNifAeat, inLibVerificacionNifRoi,
   inMtoVerificacionNifVcl,
   UniDataDestinoFacturaRepositorio,
   UniDataVentasPantallaComposicion;
@@ -801,6 +802,14 @@ begin
     Contexto.Conexion := ConexionPrincipal;
     Contexto.Url := ParametrosApp.GetString('appVerificacionNifUrl',
       cUrlVerificacionNifAeat);
+    Contexto.CampoPais := 'CODIGO_PAI_CLI';
+    Contexto.UrlRoi := ParametrosApp.GetString('appVerificacionRoiUrl',
+      cUrlVerificacionNifRoi);
+    Contexto.UsarVies :=
+      function: Boolean
+      begin
+        Result := FDmmClientes.ClienteUsaVies;
+      end;
     FVerificacionNif := InstalarVerificacionNifVcl(Self, Contexto);
   end;
 end;
@@ -884,17 +893,6 @@ end;
 function TfrmMtoClientes.DescripcionHijos: string;
 begin
   Result := 'borradores y albaranes del cliente';
-end;
-
-procedure TfrmMtoClientes.txtNOMBRE_PAIS_CLIENTEPropertiesChange(
-  Sender: TObject);
-begin
-  inherited;
-  if (dsTablaG.State = dsInsert) or (dsTablaG.State = dsEdit) then
-  begin
-    dsTablaG.DataSet.FieldByName('NOMBRE_PAI_CLI').AsString :=
-                        FDmmClientes.unqryPaises.FieldByName('NOMBRE').AsString;
-  end;
 end;
 
 initialization

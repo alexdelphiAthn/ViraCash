@@ -308,6 +308,7 @@ type
     function PermitirNavegacionTeclas: Boolean; virtual;
     function HandleCreateException: Boolean; override;
     procedure BloquearTabPorOcupado(Bloquear: Boolean);
+    function PuedeAccionMtoVigente(AAccion: TAccionPermisoMto): Boolean;
     function PuedeAccionMto(AAccion: TAccionPermisoMto): Boolean; virtual;
     function DebeAjustarBotonLateral(ABoton: TcxButton): Boolean; virtual;
     // CALL de la pantalla en fza_winforms. Un mantenimiento que no se
@@ -1165,6 +1166,13 @@ begin
   Result := nil;
 end;
 
+function TfrmMtoGen.PuedeAccionMtoVigente(
+  AAccion: TAccionPermisoMto): Boolean;
+begin
+  ActualizarPermisosAplicacion(Permisos);
+  Result := PuedeAccionMto(AAccion);
+end;
+
 function TfrmMtoGen.PuedeAccionMto(
   AAccion: TAccionPermisoMto): Boolean;
 var
@@ -1890,7 +1898,7 @@ begin
     VincularFotoArticulo, MostrarStockArticulo);
   FGuardianBorrado := TGestorGuardianBorradoMto.Create(
     dsTablaG, nvNavegador, cxGrdDBTabPrin,
-    PuedeAccionMto, NombreCampoESACTIVO,
+    PuedeAccionMtoVigente, NombreCampoESACTIVO,
     ContarHijosActivos, DescripcionHijos, TextoConfirmacionBorrado);
   FGestorGuias := TGestorGuiasGridMto.Create(
     Self, cxgrdPrincipal, cxGrdDBTabPrin,
@@ -2973,7 +2981,9 @@ end;
 
 procedure TfrmMtoGen.actGrabarRegistroUpdate(Sender: TObject);
 begin
-  TAction(Sender).Enabled := ControladorMantenimiento.PuedeGrabar;
+  // Si el permiso se revocó durante la edición, el guardián debe
+  // informar al pulsar Grabar y conservar la edición sin escribir.
+  TAction(Sender).Enabled := ControladorMantenimiento.PuedeGrabar(False);
 end;
 
 procedure TfrmMtoGen.actGrabarConCambiosUpdate(Sender: TObject);
@@ -2986,7 +2996,7 @@ end;
 
 procedure TfrmMtoGen.actGrabarRegistroExecute(Sender: TObject);
 begin
-  if ControladorMantenimiento.PuedeGrabar then
+  if ControladorMantenimiento.PuedeGrabar(False) then
     btnGrabarClick(Sender);
 end;
 

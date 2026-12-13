@@ -39,7 +39,7 @@ type
     class procedure ConfirmarCobro(ATipo: TTipoImpresionVenta;
       AEsSubsanacion: Boolean;
       const AInteraccion: TInteraccionConfirmacionCobroTpv); static;
-    class function IntentarSalir(const AEstado: TEstadoSalidaTpv;
+    class function ConfirmarSalida(const AEstado: TEstadoSalidaTpv;
       const AInteraccion: TInteraccionSalidaTpv): Boolean; static;
   end;
 
@@ -229,33 +229,27 @@ begin
   end;
 end;
 
-class function TControladorVentaTpv.IntentarSalir(
+class function TControladorVentaTpv.ConfirmarSalida(
   const AEstado: TEstadoSalidaTpv;
   const AInteraccion: TInteraccionSalidaTpv): Boolean;
 begin
-  if not Assigned(AInteraccion.CerrarSubsanacion) or
+  if not Assigned(AInteraccion.ConfirmarSubsanacion) or
      not Assigned(AInteraccion.Mostrar) or
      not Assigned(AInteraccion.ConfirmarAbandono) or
-     not Assigned(AInteraccion.CancelarEdicion) or
-     not Assigned(AInteraccion.Cerrar) then
+     not Assigned(AInteraccion.CancelarEdicion) then
     raise EArgumentException.Create(STextoInteraccionDeSalidaIncompletaCaja);
   Result := True;
   if not AEstado.EnDestruccion then
   begin
     if AEstado.EsSubsanacion then
-      Result := AInteraccion.CerrarSubsanacion()
-    else
+      Result := AInteraccion.ConfirmarSubsanacion()
+    else if AEstado.HayLineas then
     begin
-      if AEstado.HayLineas then
-      begin
-        Result := AInteraccion.ConfirmarAbandono();
-        if Result then
-          AInteraccion.CancelarEdicion()
-        else if not AEstado.EsVisible then
-          AInteraccion.Mostrar();
-      end;
+      Result := AInteraccion.ConfirmarAbandono();
       if Result then
-        AInteraccion.Cerrar();
+        AInteraccion.CancelarEdicion()
+      else if not AEstado.EsVisible then
+        AInteraccion.Mostrar();
     end;
   end;
 end;

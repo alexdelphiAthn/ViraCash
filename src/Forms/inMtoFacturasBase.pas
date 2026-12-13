@@ -131,7 +131,6 @@ type
     mmodbComentarios: TcxDBMemo;
     lblTipoOperVerifactu: TcxLabel;
     cbbTipoOperVerifactu: TcxDBLookupComboBox;
-    lblTipoOperVerifactuAyuda: TcxLabel;
     scrOtros: TcxScrollBox;
     tsRecibos: TcxTabSheet;
     pnlTopFicha: TPanel;
@@ -681,7 +680,7 @@ uses
   inLibComboPais,
   inLibCalculadoraVcl,
   inLibWin,
-  inLibMsgComun, inLibMsgFacturas,
+  UniDataFacturasOperaciones, inLibMsgComun, inLibMsgFacturas,
   inLibMsgVentas,
   inLibImpuestosComun,
   inLibGenBusq,
@@ -3288,12 +3287,8 @@ begin
     sSerie := oFactura.FieldByName('SERIE_FAC').AsString;
     sNumero := oFactura.FieldByName('NUMERO_FAC').AsString;
   end;
-  // Intracomunitaria: el NIF-IVA tiene que figurar en VIES (ROI).
-  if (not (FVerificacionNif is TVerificacionNifVcl)) or
-     TVerificacionNifVcl(FVerificacionNif).
-       ComprobarRoiAntesDeConsolidar then
-    TCoordinadorConsolidacionFacturaVcl.Ejecutar(
-      CrearContextoConsolidacionFacturaVcl(Self));
+  TCoordinadorConsolidacionFacturaVcl.Ejecutar(
+    CrearContextoConsolidacionFacturaVcl(Self));
   if bAvisar and oFactura.Active and not oFactura.IsEmpty and
      SameText(oFactura.FieldByName('SERIE_FAC').AsString, sSerie) and
      SameText(oFactura.FieldByName('NUMERO_FAC').AsString, sNumero) and
@@ -3302,7 +3297,10 @@ begin
      (oFactura.FieldByName('TOTAL_LIQUIDO_FAC').AsCurrency <> 0) then
   begin
     dmmFacturas.RefrescarEfectosVenta;
-    if dmmFacturas.unqryEfectosVenta.IsEmpty then
+    if dmmFacturas.unqryEfectosVenta.IsEmpty and
+       (not SameText(oFactura.FieldByName('TIPO_FAC').AsString,
+         'RECTIFICATIVA') or not AbonoConCarteraResuelta(
+           ConexionPrincipal, sSerie, sNumero)) then
       ShowMessage_fza(SAvisoFacturaConsolidadaSinEfectos);
   end;
 end;

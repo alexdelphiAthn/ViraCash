@@ -40,7 +40,8 @@ const
   fNombrePais = 'NOMBRE_PAI_CLI';
   SQL_CLIENTE_VACIO =
     'SELECT CODIGO_CLI_CLI, ESACTIVO_CLI, ORDEN_CLI, ' +
-    'RAZON_SOCIAL_CLI, NIF_CLI, DIRECCION1_CLI, DIRECCION2_CLI, ' +
+    'RAZON_SOCIAL_CLI, NIF_CLI, TIPO_IDENTIFICACION_CLI, ' +
+    'DIRECCION1_CLI, DIRECCION2_CLI, ' +
     'CODIGO_POSTAL_CLI, POBLACION_CLI, PROVINCIA_CLI, ' +
     'CODIGO_PAI_CLI, NOMBRE_PAI_CLI, ESIVA_RECARGO_CLI, ' +
     'ESRETENCIONES_CLI, ESIVA_EXENTO_CLI, ESINTRACOMUNITARIO_CLI, ' +
@@ -88,13 +89,16 @@ begin
     try
       oConsulta.Connection := FConexion;
       oConsulta.SQL.Text :=
-        'SELECT CODIGO_PAI_PAI, NOMBRE_SPA_PAI ' +
+        'SELECT CODIGO_PAI_PAI, NOMBRE_SPA_PAI, ' +
+        'COD_ALPHA2_PAI, ESMIEMBRO_UE_PAI ' +
         'FROM fza_paises ORDER BY ORDEN_PAI, NOMBRE_SPA_PAI';
       oConsulta.Open;
       while not oConsulta.Eof do
       begin
         oPais.Codigo := oConsulta.FieldByName('CODIGO_PAI_PAI').AsString;
         oPais.Nombre := oConsulta.FieldByName('NOMBRE_SPA_PAI').AsString;
+        oPais.ISO2 := oConsulta.FieldByName('COD_ALPHA2_PAI').AsString;
+        oPais.EsUE := oConsulta.FieldByName('ESMIEMBRO_UE_PAI').AsString = 'S';
         oPaises.Add(oPais);
         oConsulta.Next;
       end;
@@ -140,6 +144,11 @@ begin
     sNif := LimpiarDocumentoFiscal(sNif);
   AConsulta.FieldByName(fRazonSocial).AsString := Trim(ADatos.RazonSocial);
   AConsulta.FieldByName(fNif).AsString := sNif;
+  if sNif <> '' then
+    AConsulta.FieldByName('TIPO_IDENTIFICACION_CLI').AsString :=
+      ProponerTipoIdentificacionCliente(sNif, ADatos.Pais.Codigo,
+        ADatos.Pais.Nombre, ADatos.Pais.ISO2, ADatos.TipoIdentificacion,
+        ADatos.Pais.EsUE);
   AConsulta.FieldByName(fDireccion).AsString := Trim(ADatos.Direccion);
   AConsulta.FieldByName(fCodigoPostal).AsString := Trim(ADatos.CodigoPostal);
   AConsulta.FieldByName(fPoblacion).AsString := Trim(ADatos.Poblacion);

@@ -66,6 +66,7 @@ type
     procedure MarcarCierreAplicacion;
     procedure EstablecerIdentidad(const AIdentidad: TIdentidadSesion);
     procedure CambiarUbicacion(const AUbicacion: TUbicacionSesion);
+    procedure ActualizarGrupo(const AGrupo, AGrupoRaiz: string);
   end;
 
   IProveedorContextoSesion = interface

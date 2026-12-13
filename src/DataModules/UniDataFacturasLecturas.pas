@@ -29,12 +29,13 @@ uses
 type
   TRepositorioLecturasFacturaUniDAC = class(
     TInterfacedObject,
-    IRepositorioLecturasFactura)
+    IRepositorioLecturasFactura, ILecturaTipoIvaArticuloFactura)
   private
     FConexion: TUniConnection;
     function NuevaConsulta: TUniQuery;
   public
     constructor Create(AConexion: TUniConnection);
+    function TipoIvaArticulo(const ACodigoArticulo: string): string;
     function ArticuloDebeMostrarSku(
       const ACodigoArticulo: string): Boolean;
     function ContarLineas(
@@ -65,6 +66,23 @@ function TRepositorioLecturasFacturaUniDAC.NuevaConsulta: TUniQuery;
 begin
   Result := TUniQuery.Create(nil);
   Result.Connection := FConexion;
+end;
+
+function TRepositorioLecturasFacturaUniDAC.TipoIvaArticulo(
+  const ACodigoArticulo: string): string;
+var
+  Consulta: TUniQuery;
+begin
+  Consulta := NuevaConsulta;
+  try
+    Consulta.SQL.Text := 'SELECT TIPO_IVA_ART FROM fza_articulos ' +
+      'WHERE CODIGO_ART_ART = :CODIGO';
+    Consulta.ParamByName('CODIGO').AsString := ACodigoArticulo;
+    Consulta.Open;
+    Result := Consulta.FieldByName('TIPO_IVA_ART').AsString;
+  finally
+    Consulta.Free;
+  end;
 end;
 
 function TRepositorioLecturasFacturaUniDAC.ArticuloDebeMostrarSku(

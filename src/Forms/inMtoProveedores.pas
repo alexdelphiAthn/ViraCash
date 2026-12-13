@@ -247,6 +247,8 @@ type
     FBotonesDocumentos: array[TDocumentoCompraProveedor] of TcxButton;
     FFacturasOrdinarias: Boolean;
     FComprasDirectas: Boolean;
+    FVerificacionNif: TComponent;
+    procedure InstalarVerificacionNif;
     function PuedeConsultarDocumento(const APantalla: string): Boolean;
     function CrearVistaDocumentos(AContenedor: TWinControl; AAlineacion: TAlign;
       AFuente: TDataSource): TcxGridDBTableView;
@@ -277,6 +279,8 @@ uses
   inLibShowMto,
   inLibFotos,
   inLibMsgCompras,
+  inLibVerificacionNifAeat, inLibVerificacionNifRoi,
+  inMtoVerificacionNifVcl,
   UniDataDestinoFacturaRepositorio, inLibUnitForm, inLibComprasDirectas,
   inLibFormatoMonetario;
 
@@ -754,6 +758,39 @@ begin
     FMiniaturaFoto := TMiniaturaFotoMto.Create(Self, pButtonRightBar,
       pButtonBDStat, FotosArticulos, ResolverArtSkuActivo,
       DataSourcesParaFoto, actFotoArticulo);
+  InstalarVerificacionNif;
+end;
+
+procedure TfrmMtoProveedores.InstalarVerificacionNif;
+var
+  Contexto: TContextoVerificacionNifVcl;
+begin
+  if not Assigned(FVerificacionNif) then
+  begin
+    Contexto := Default(TContextoVerificacionNifVcl);
+    Contexto.EditorNif := cxdbtxtdtNIF;
+    Contexto.DataSource := dsTablaG;
+    Contexto.CampoNif := 'NIF_PRV';
+    Contexto.CampoNombre := 'RAZON_SOCIAL_PRV';
+    Contexto.EmpresaDefecto :=
+      function: string
+      begin
+        Result := UbicacionSesion.Empresa;
+      end;
+    Contexto.Conexion := ConexionPrincipal;
+    Contexto.Url := ParametrosApp.GetString('appVerificacionNifUrl',
+      cUrlVerificacionNifAeat);
+    Contexto.CampoPais := 'CODIGO_PAI_PRV';
+    Contexto.UrlRoi := ParametrosApp.GetString('appVerificacionRoiUrl',
+      cUrlVerificacionNifRoi);
+    Contexto.FuentePaises := FDmmProveedores.dsPaises;
+    Contexto.UsarVies :=
+      function: Boolean
+      begin
+        Result := FDmmProveedores.ProveedorUsaVies;
+      end;
+    FVerificacionNif := InstalarVerificacionNifVcl(Self, Contexto);
+  end;
 end;
 
 procedure TfrmMtoProveedores.ActualizarFotoProveedor(Sender: TObject);

@@ -317,7 +317,7 @@
             DataBinding.DataField = 'NIF_PRV'
             DataBinding.DataSource = dsTablaG
             TabOrder = 6
-            Width = 149
+            Width = 211
           end
           object cxdbtxtdtMOVIL_CLIENTE: TcxDBTextEdit
             Left = 414
@@ -1184,7 +1184,7 @@
                   Margins.Top = 4
                   Margins.Right = 4
                   Margins.Bottom = 4
-                  DataBinding.DataField = 'USUARIO_ALTA'
+                  DataBinding.DataField = 'USUARIO_MODIF'
                   DataBinding.DataSource = dsTablaG
                   Properties.ReadOnly = True
                   TabOrder = 4

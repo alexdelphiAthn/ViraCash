@@ -21,7 +21,7 @@ interface
 uses
   Classes, Forms, Menus, Controls, Data.DB, System.SysUtils,
   Vcl.Dialogs, cxPC, inLibUnitForm, inLibFormManager,
-  inLibDestinoFacturaPersistenciaIntf;
+  inLibDestinoFacturaPersistenciaIntf, inLibPermisosIntf;
 
 type
   // Lo que ShowMto necesita del formulario principal. TfrmMtoPrincipal
@@ -192,6 +192,10 @@ type
 function ResolverPantallaAccesible(
   const AContexto: TContextoAperturaPantalla;
   const ACall: string): Boolean;
+var
+  Proveedor: IProveedorPermisosAplicacion;
+  Permisos: IPermisosAplicacion;
+  Codigo: string;
 begin
   Result := Assigned(AContexto.Pantalla);
   if not Result then
@@ -213,6 +217,20 @@ begin
       SErrorPermisoAbrirPantalla,
       [AContexto.Pantalla.Caption]);
     Result := False;
+  end
+  else if Supports(AContexto.Anfitrion, IProveedorPermisosAplicacion,
+    Proveedor) then
+  begin
+    Permisos := Proveedor.Permisos;
+    ActualizarPermisosAplicacion(Permisos);
+    Codigo := AContexto.Pantalla.PermisoMenu;
+    if Codigo = '' then
+      Codigo := 'menu.' + AContexto.Pantalla.Call;
+    Result := Assigned(Permisos) and
+      Permisos.TienePermiso(Codigo, PermisoAusenteCodigo(Codigo));
+    if not Result then
+      ShowMessageFmt_fza(SErrorPermisoAbrirPantalla,
+        [AContexto.Pantalla.Caption]);
   end;
 end;
 

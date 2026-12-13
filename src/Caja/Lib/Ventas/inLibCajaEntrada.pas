@@ -17,20 +17,21 @@ interface
 
 uses
   inLibArticulosValidadorIntf,
-  inLibCajaEntradaIntf;
+  inLibCajaEntradaIntf, inLibParametrosIntf;
 
 function CrearAplicacionEntradaCaja(
   const AValidador: IArticulosValidador;
   const AOperaciones: IOperacionesEntradaCaja;
   const AVista: IVistaEntradaCaja;
-  const ATrazabilidad: ITrazabilidadEntradaCaja = nil
+  const ATrazabilidad: ITrazabilidadEntradaCaja = nil;
+  const AParametros: IParametrosCaja = nil
 ): IAplicacionEntradaCaja;
 
 implementation
 
 uses
   System.SysUtils,
-  inLibTrazabilidad,
+  inLibTrazabilidad, inLibCajaStock,
   inLibMsgCaja;
 
 type
@@ -42,6 +43,7 @@ type
     FValidador: IArticulosValidador;
     FVista: IVistaEntradaCaja;
     FTrazabilidad: ITrazabilidadEntradaCaja;
+    FParametros: IParametrosCaja;
     procedure AplicarSinLote(const ACodigoAplicar, ASku,
       AArticulo: string);
     procedure AplicarConLotes(const ACodigoAplicar, ASku,
@@ -51,7 +53,8 @@ type
       const AValidador: IArticulosValidador;
       const AOperaciones: IOperacionesEntradaCaja;
       const AVista: IVistaEntradaCaja;
-      const ATrazabilidad: ITrazabilidadEntradaCaja);
+      const ATrazabilidad: ITrazabilidadEntradaCaja;
+      const AParametros: IParametrosCaja);
     function ResolverEntrada(const ACodigo: string;
       out ACodigoAplicar: string): TArtResolucionEntrada;
     procedure Procesar(const ACodigo: string);
@@ -61,7 +64,8 @@ constructor TAplicacionEntradaCaja.Create(
   const AValidador: IArticulosValidador;
   const AOperaciones: IOperacionesEntradaCaja;
   const AVista: IVistaEntradaCaja;
-  const ATrazabilidad: ITrazabilidadEntradaCaja);
+  const ATrazabilidad: ITrazabilidadEntradaCaja;
+  const AParametros: IParametrosCaja);
 begin
   if not Assigned(AValidador) then
     raise EArgumentNilException.Create('AValidador');
@@ -74,6 +78,7 @@ begin
   FOperaciones := AOperaciones;
   FVista := AVista;
   FTrazabilidad := ATrazabilidad;
+  FParametros := AParametros;
 end;
 
 procedure TAplicacionEntradaCaja.AplicarSinLote(const ACodigoAplicar, ASku,
@@ -164,6 +169,10 @@ begin
             SErrorCodigoBarrasVentaCajaNoEncontrado,
             [ACodigo]));
         end
+        else if not Resolucion.EsActivoArticulo and
+          ExigirArticuloExistenteCaja(FParametros) then
+          FVista.MostrarError(Format(SErrorArticuloCajaInactivo,
+            [Resolucion.CodigoArticulo]))
         else if Resolucion.RequiereSku and (Trim(sSku) = '') then
         begin
           FVista.MostrarError(Format(
@@ -198,14 +207,15 @@ function CrearAplicacionEntradaCaja(
   const AValidador: IArticulosValidador;
   const AOperaciones: IOperacionesEntradaCaja;
   const AVista: IVistaEntradaCaja;
-  const ATrazabilidad: ITrazabilidadEntradaCaja
+  const ATrazabilidad: ITrazabilidadEntradaCaja;
+  const AParametros: IParametrosCaja
 ): IAplicacionEntradaCaja;
 begin
   Result := TAplicacionEntradaCaja.Create(
     AValidador,
     AOperaciones,
     AVista,
-    ATrazabilidad);
+    ATrazabilidad, AParametros);
 end;
 
 end.

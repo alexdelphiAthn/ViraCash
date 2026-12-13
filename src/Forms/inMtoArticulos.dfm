@@ -2550,7 +2550,7 @@
                   Margins.Top = 4
                   Margins.Right = 4
                   Margins.Bottom = 4
-                  DataBinding.DataField = 'USUARIO_ALTA'
+                  DataBinding.DataField = 'USUARIO_MODIF'
                   DataBinding.DataSource = dsTablaG
                   Properties.ReadOnly = True
                   TabOrder = 4
@@ -2579,7 +2579,7 @@
                 TabOrder = 2
                 Transparent = True
               end
-              object cxdbspndtORDEN_CLIENTE: TcxDBSpinEdit
+              object txtOrdenArticulo: TcxDBTextEdit
                 Left = 537
                 Top = 106
                 DataBinding.DataField = 'ORDEN_ART'

@@ -78,12 +78,13 @@ type
       overload;
     procedure CrearTablaPrincipal; override;
     procedure ResetForm; override;
+    procedure AplicarTraduccionActual; override;
   end;
 
 implementation
 
 uses
-  inLibWin, inMtoModalGenPass, inMtoModalCajDef;
+  inLibWin, inMtoModalGenPass, inMtoModalCajDef, inLibMsgConfiguracion;
 
 {$R *.dfm}
 
@@ -100,6 +101,15 @@ begin
     raise EArgumentNilException.Create('ARepositorio');
   FRepositorioCajasDefecto := ARepositorio;
   inherited Create(AOwner, AContexto);
+end;
+
+procedure TfrmMtoUsuarios.AplicarTraduccionActual;
+begin
+  inherited;
+  cxgrdbclmnGrdDBTabPrinESGRUPOADMINISTRADOR_GRUPO.Caption :=
+    SUsuarioAdministradorSegunGrupo;
+  cxgrdbclmnGrdDBTabPrinESGRUPOADMINISTRADOR_GRUPO.HeaderHint :=
+    SHintUsuarioAdministradorSegunGrupo;
 end;
 
 procedure TfrmMtoUsuarios.btnSetPassClick(Sender: TObject);

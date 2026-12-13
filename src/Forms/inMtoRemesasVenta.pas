@@ -145,7 +145,7 @@ uses
   inLibWin,
   inMtoModalCargarEfectosRemesa,
   inMtoModalSepaRemesaVenta, inLibSepaRemesasVenta,
-  inLibMsgVentas;
+  inLibMsgVentas, inLibMsgFacturas;
 
 {$R *.dfm}
 
@@ -201,6 +201,7 @@ begin
   nvNavegador.Buttons.Insert.Hint := SCaptionCrearRemesa;
   nvNavegador.Buttons.OnButtonClick := nvNavegadorButtonsButtonClick;
   pkFieldName := 'NUMERO_REMV;SERIE_REMV';
+  ActualizarBancoCobro;
 end;
 
 procedure TfrmMtoRemesasVenta.ResetForm;
@@ -277,6 +278,8 @@ begin
     ShowMessage_fza(SErrorRemesaVentaNoSeleccionada)
   else if dmmRemesasVenta.RemesaTieneCobro then
     ShowMessage_fza(SErrorEliminarRemesaVentaConCobro)
+  else if not dmmRemesasVenta.Editable then
+    ShowMessage_fza(SErrorRemesaVentaNoEditable)
   else if MessageDlg_fza(SPreguntaEliminarRemesaVenta,
           mtConfirmation, [mbYes, mbNo], 0) = mrYes then
   begin
@@ -301,7 +304,17 @@ end;
 procedure TfrmMtoRemesasVenta.ActualizarBancoCobro;
 var
   sIban: string;
+  bEditable: Boolean;
 begin
+  bEditable := RemesaSeleccionada and dmmRemesasVenta.Editable;
+  btnAnadirEfecto.Enabled := not RemesaSeleccionada or bEditable;
+  btnQuitarEfecto.Enabled := bEditable;
+  btnAsignarBanco.Enabled := bEditable;
+  btnFechaCobro.Enabled := bEditable;
+  btnGenerarSepa.Enabled := bEditable;
+  cbbBancoCobroRemesa.Enabled := bEditable;
+  dteFECHA_CARGO_REMV.Enabled := bEditable;
+  nvNavegador.Buttons.Delete.Enabled := bEditable;
   cbbBancoCobroRemesa.EditValue := Null;
   if Assigned(dmmRemesasVenta) and dmmRemesasVenta.unqryBancosEmpresa.Active
      and RemesaSeleccionada then
@@ -365,14 +378,26 @@ begin
     ShowMessage_fza(SErrorEfectoRemesaVentaNoSeleccionado)
   else if dmmRemesasVenta.RemesaTieneCobro then
     ShowMessage_fza(SErrorQuitarEfectosRemesaVentaConCobro)
-  else if MessageDlg_fza(SPreguntaQuitarEfectoRemesaVenta,
-          mtConfirmation, [mbYes, mbNo], 0) = mrYes then
+  else
   begin
-    if dmmRemesasVenta.QuitarEfectoActual then
-      ShowMessage_fza(SInfoEfectoRemesaVentaQuitado)
-    else
-      ShowMessage_fza(SErrorQuitarEfectoRemesaVenta);
-    ActualizarBancoCobro;
+    try
+      dmmRemesasVenta.ComprobarEditable;
+      if MessageDlg_fza(SPreguntaQuitarEfectoRemesaVenta,
+        mtConfirmation, [mbYes, mbNo], 0) = mrYes then
+      begin
+        if dmmRemesasVenta.QuitarEfectoActual then
+          ShowMessage_fza(SInfoEfectoRemesaVentaQuitado)
+        else
+          ShowMessage_fza(SErrorQuitarEfectoRemesaVenta);
+        ActualizarBancoCobro;
+      end;
+    except
+      on E: ERemesaVentaNoEditable do
+      begin
+        dmmRemesasVenta.RefrescarDatos;
+        ShowMessage_fza(E.Message);
+      end;
+    end;
   end;
 end;
 
@@ -411,6 +436,8 @@ begin
             frm.Importe, frm.Tipo, frm.Referencia);
           if iRes > 0 then
             ShowMessage_fza(SInfoEfectoRemesaVentaConciliado)
+          else if iRes = -3 then
+            ShowMessage_fza(SAvisoAbonoTotalCobroBloqueado)
           else
             ShowMessage_fza(SErrorConciliarEfectoRemesaVenta);
           ActualizarBancoCobro;
@@ -528,7 +555,9 @@ begin
     begin
       if TryStrToDate(sFecha, dFecha) then
       begin
-        if dmmRemesasVenta.ActualizarFechaCobro(dFecha) then
+        if dFecha < Date then
+          ShowMessage_fza(SErrorFechaCargoSepaPasada)
+        else if dmmRemesasVenta.ActualizarFechaCobro(dFecha) then
         begin
           if AInformar then
             ShowMessage_fza(SInfoFechaCobroRemesaActualizada);
@@ -549,18 +578,26 @@ var
   bSeguir: Boolean;
   dlg: TSaveDialog;
   iCobros: Integer;
+  FechaCargo: TField;
   rDatosSepa: TDatosSepaRemesaVenta;
   sNombre: string;
 begin
   inherited;
+  if RemesaSeleccionada then
+    dmmRemesasVenta.RefrescarDatos;
   if not RemesaSeleccionada then
     ShowMessage_fza(SErrorRemesaVentaNoSeleccionada)
+  else if not dmmRemesasVenta.Editable then
+    ShowMessage_fza(SErrorRemesaVentaNoEditable)
   else if not BancoRemesaAsignado then
     ShowMessage_fza(SErrorBancoCobroRemesaNoAsignado)
   else
   begin
     bSeguir := True;
-    if dmmRemesasVenta.unqryTablaG.FieldByName('FECHA_CARGO_REMV').IsNull then
+    FechaCargo := dmmRemesasVenta.unqryTablaG.FieldByName('FECHA_CARGO_REMV');
+    if not FechaCargo.IsNull and (FechaCargo.AsDateTime < Date) then
+      ShowMessage_fza(SErrorFechaCargoSepaPasada);
+    if FechaCargo.IsNull or (FechaCargo.AsDateTime < Date) then
       bSeguir := PedirFechaCobroRemesa(False);
     if bSeguir then
     begin
@@ -572,7 +609,6 @@ begin
           dmmRemesasVenta.CargarDatosSepa(rDatosSepa);
           if TfrmModalSepaRemesaVenta.Ejecutar(rDatosSepa) then
           begin
-            dmmRemesasVenta.GuardarDatosSepa(rDatosSepa);
             sNombre := Format(SNombreArchivoOrdenSepaRemesaVenta,
               [dmmRemesasVenta.unqryTablaG.FieldByName(
                  'SERIE_REMV').AsString,
@@ -581,13 +617,15 @@ begin
             dlg := TSaveDialog.Create(nil);
             try
               dlg.DefaultExt := 'xml';
+              dlg.Options := dlg.Options + [ofOverwritePrompt, ofPathMustExist];
               dlg.Filter := SFiltroArchivoOrdenSepa;
               dlg.FileName := LimpiarNombreArchivo(sNombre) + '.xml';
               if dlg.Execute then
               begin
                 Screen.Cursor := crHourGlass;
                 try
-                  iCobros := dmmRemesasVenta.GenerarOrdenSepa(dlg.FileName);
+                  iCobros := dmmRemesasVenta.GenerarOrdenSepa(rDatosSepa,
+                    dlg.FileName);
                 finally
                   Screen.Cursor := crDefault;
                 end;
@@ -606,6 +644,7 @@ begin
               Screen.Cursor := crDefault;
             ShowMessage_fza(Format(SErrorGenerarOrdenSepaRemesaVenta,
                                [E.Message]));
+            dmmRemesasVenta.RefrescarDatos;
           end;
         end;
       end;

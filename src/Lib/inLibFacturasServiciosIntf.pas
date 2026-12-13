@@ -120,6 +120,7 @@ type
     function ExisteSerieOtraEmpresa(
       const ASerie, AEmpresa, ATipoDocumento: string): Boolean;
     function EsPaisUE(const ACodigoPais: string): Boolean;
+    function CodigoPaisISO2(const ACodigoPais: string): string;
     function ObtenerOperacionFiscal(
       const ACodigo: string;
       out AOperacion: TOperacionFiscalFactura): Boolean;

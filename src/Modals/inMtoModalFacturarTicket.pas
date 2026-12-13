@@ -108,7 +108,7 @@ uses
   UniDataVentasPantallaComposicion,
   inLibClientesAltaRapida, inMtoModalAltaRapidaCliente,
   UniDataClientesAltaRapida, UniDataVerificacionNifRepositorio,
-  inLibVerificacionNifAeat,
+  inLibVerificacionNifAeat, inLibVerificacionNifRoi,
   inMtoModalOpcionesDocumento, UniDataOpcionesDocumentoRepositorio,
   inLibFacturasProformaIntf;
 
@@ -833,7 +833,8 @@ begin
     CrearAltaRapidaClientesUniDAC(ConexionPrincipal),
     CrearServicioVerificacionNifAeat(ConexionPrincipal,
       ParametrosApp.GetString('appVerificacionNifUrl', cUrlVerificacionNifAeat)),
-    AEmpresa);
+    AEmpresa, ParametrosApp.GetString('appVerificacionRoiUrl',
+      cUrlVerificacionNifRoi));
   Result := oResultado.Aceptado;
   if Result then
   begin
@@ -852,24 +853,11 @@ begin
   ADescripcion := oCliente.RazonSocial;
 end;
 
-// La factura normal necesita cliente con razón social y, en España, un
-// documento fiscal válido.
 function TfrmModalFacturarTicket.ComprobarClienteFacturaNormal(
   const AOpciones: TOpcionesDocumento; out AMensaje: string): Boolean;
-var
-  oCliente: TClienteFacturacionTicket;
 begin
-  AMensaje := '';
-  oCliente := FServicioFacturacion.ConsultarCliente(
-    AOpciones.Adicional(CLAVE_CLIENTE));
-  if not oCliente.Existe then
-    AMensaje := SErrorClienteFacturarTicketNoExiste
-  else if Trim(oCliente.RazonSocial) = '' then
-    AMensaje := SErrorRazonSocialFacturarTicketObligatoria
-  else if PaisEsEspana(oCliente.CodigoPais, oCliente.NombrePais) and
-          (not DocumentoFiscalValido(oCliente.Nif)) then
-    AMensaje := SErrorDocumentoFiscalFacturarTicketNoValido +
-      MensajeDocumentoFiscalInvalido(oCliente.Nif);
+  AMensaje := ErrorClienteFacturarTicket(FServicioFacturacion.ConsultarCliente(
+    AOpciones.Adicional(CLAVE_CLIENTE)));
   Result := AMensaje = '';
 end;
 

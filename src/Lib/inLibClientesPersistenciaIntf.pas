@@ -16,11 +16,14 @@ type
   TPaisAltaRapidaCliente = record
     Codigo: string;
     Nombre: string;
+    ISO2: string;
+    EsUE: Boolean;
   end;
 
   TDatosAltaRapidaCliente = record
     RazonSocial: string;
     Nif: string;
+    TipoIdentificacion: string;
     Direccion: string;
     CodigoPostal: string;
     Poblacion: string;

@@ -29,6 +29,7 @@ type
 
   TTramosPrecioTarifa = class
   private type
+    TFilasPorFecha = TDictionary<TDate, Integer>;
     TTramoPendiente = record
       Origen: Integer;
       Desde: TDate;
@@ -44,15 +45,16 @@ type
     function NuevaConsulta(const ASql: string): TUniQuery;
     function SiguienteLibre(ADesde: TDate): TDate;
     function SiguienteFijo(ADesde: TDate; out AInicio: TDate): Boolean;
-    function Insertar(ADesde: TDate; ATieneHasta: Boolean; AHasta: TDate;
+    function GrabarTramo(ADesde: TDate; ATieneHasta: Boolean; AHasta: TDate;
       AOrigen: Integer; AConPrecios: Boolean;
-      const APrecios: TPreciosTramoTarifa): Integer;
+      const APrecios: TPreciosTramoTarifa; AFila: Integer = 0): Integer;
     function EscribirBase(ADesde: TDate; ATieneHasta: Boolean;
       AHasta: TDate; AOrigen: Integer; AConPrecios: Boolean;
-      const APrecios: TPreciosTramoTarifa): Integer;
+      const APrecios: TPreciosTramoTarifa;
+      ARetiradas: TFilasPorFecha = nil): Integer;
     procedure ApartarBase(ADesde: TDate; ATieneHasta: Boolean;
       AHasta: TDate; APendientes: TList<TTramoPendiente>;
-      out AOrigenEnInicio: Integer);
+      out AOrigenEnInicio: Integer; ARetiradas: TFilasPorFecha = nil);
     procedure EscribirPendientes(APendientes: TList<TTramoPendiente>);
     procedure ComprobarSolape(ADesde, AHasta: TDate);
     function CambiaPrecio(ADesde: TDate; ATieneHasta: Boolean; AHasta: TDate;
@@ -166,15 +168,24 @@ begin
   end;
 end;
 
-// Inserta una fila del precio base. Con AOrigen copia sus columnas (coste,
+// Graba una fila del precio base. Con AOrigen copia sus columnas (coste,
 // margen, ajustes...); con AConPrecios pone los precios de la sesión.
-function TTramosPrecioTarifa.Insertar(ADesde: TDate; ATieneHasta: Boolean;
+function TTramosPrecioTarifa.GrabarTramo(ADesde: TDate; ATieneHasta: Boolean;
   AHasta: TDate; AOrigen: Integer; AConPrecios: Boolean;
-  const APrecios: TPreciosTramoTarifa): Integer;
+  const APrecios: TPreciosTramoTarifa; AFila: Integer): Integer;
 var
   qry: TUniQuery;
 begin
-  if AOrigen <> 0 then
+  if AFila <> 0 then
+  begin
+    qry := NuevaConsulta(
+      'UPDATE fza_articulos_tarifas SET ESACTIVO_ARTTAR = ''S'', ' +
+      'FECHA_HASTA_ARTTAR = :HASTA, ESTRAMO_ARTTAR = :TRAMO, ' +
+      'USUARIO_MODIF = :USUARIO, INSTANTE_MODIF = NOW() ' +
+      'WHERE CODIGO_UNICO_ARTTAR = :ORIGEN');
+    qry.ParamByName('ORIGEN').AsInteger := AFila;
+  end
+  else if AOrigen <> 0 then
   begin
     qry := NuevaConsulta(
       'INSERT INTO fza_articulos_tarifas (' + SQL_COLUMNAS_COPIA +
@@ -198,7 +209,8 @@ begin
     qry.ParamByName('T').AsString := FTarifa;
   end;
   try
-    qry.ParamByName('DESDE').AsDate := ADesde;
+    if AFila = 0 then
+      qry.ParamByName('DESDE').AsDate := ADesde;
     qry.ParamByName('HASTA').DataType := ftDate;
     if ATieneHasta then
       qry.ParamByName('HASTA').AsDate := AHasta
@@ -211,9 +223,14 @@ begin
       qry.ParamByName('TRAMO').AsString := 'N';
     qry.ParamByName('USUARIO').AsString := FUsuario;
     qry.Execute;
-    qry.SQL.Text := 'SELECT LAST_INSERT_ID() AS ID';
-    qry.Open;
-    Result := qry.FieldByName('ID').AsInteger;
+    if AFila <> 0 then
+      Result := AFila
+    else
+    begin
+      qry.SQL.Text := 'SELECT LAST_INSERT_ID() AS ID';
+      qry.Open;
+      Result := qry.FieldByName('ID').AsInteger;
+    end;
   finally
     qry.Free;
   end;
@@ -240,37 +257,35 @@ end;
 // entre precios fijos. Devuelve el primer tramo escrito (0 si ninguno).
 function TTramosPrecioTarifa.EscribirBase(ADesde: TDate;
   ATieneHasta: Boolean; AHasta: TDate; AOrigen: Integer;
-  AConPrecios: Boolean; const APrecios: TPreciosTramoTarifa): Integer;
+  AConPrecios: Boolean; const APrecios: TPreciosTramoTarifa;
+  ARetiradas: TFilasPorFecha): Integer;
 var
   Actual: TDate;
   InicioFijo: TDate;
+  FinTramo: TDate;
   Id: Integer;
-  Fin: Boolean;
+  Fila: Integer;
+  HayFijo: Boolean;
 begin
   Result := 0;
   Actual := SiguienteLibre(ADesde);
-  Fin := False;
-  while not Fin do
+  while (not ATieneHasta) or (Actual <= AHasta) do
   begin
-    if ATieneHasta and (Actual > AHasta) then
-      Fin := True
-    else if SiguienteFijo(Actual, InicioFijo) and
-      ((not ATieneHasta) or (InicioFijo <= AHasta)) then
-    begin
-      Id := Insertar(Actual, True, InicioFijo - 1, AOrigen, AConPrecios,
-        APrecios);
-      if Result = 0 then
-        Result := Id;
-      Actual := SiguienteLibre(InicioFijo);
-    end
-    else
-    begin
-      Id := Insertar(Actual, ATieneHasta, AHasta, AOrigen, AConPrecios,
-        APrecios);
-      if Result = 0 then
-        Result := Id;
-      Fin := True;
-    end;
+    HayFijo := SiguienteFijo(Actual, InicioFijo) and
+      ((not ATieneHasta) or (InicioFijo <= AHasta));
+    FinTramo := AHasta;
+    if HayFijo then
+      FinTramo := InicioFijo - 1;
+    Fila := 0;
+    if Assigned(ARetiradas) then
+      ARetiradas.TryGetValue(Actual, Fila);
+    Id := GrabarTramo(Actual, HayFijo or ATieneHasta, FinTramo, AOrigen,
+      AConPrecios, APrecios, Fila);
+    if Result = 0 then
+      Result := Id;
+    if not HayFijo then
+      Break;
+    Actual := SiguienteLibre(InicioFijo);
   end;
 end;
 
@@ -280,7 +295,8 @@ end;
 // vigente en ADesde (para copiar sus columnas), o 0.
 procedure TTramosPrecioTarifa.ApartarBase(ADesde: TDate;
   ATieneHasta: Boolean; AHasta: TDate;
-  APendientes: TList<TTramoPendiente>; out AOrigenEnInicio: Integer);
+  APendientes: TList<TTramoPendiente>; out AOrigenEnInicio: Integer;
+  ARetiradas: TFilasPorFecha);
 var
   qry: TUniQuery;
   qryCambio: TUniQuery;
@@ -298,7 +314,7 @@ begin
     SQL_CLAVE + SQL_BASE +
     'AND (T.FECHA_HASTA_ARTTAR IS NULL OR T.FECHA_HASTA_ARTTAR >= :DESDE) ' +
     'AND (:SIN_FIN = 1 OR ' + SQL_DESDE + ' <= :HASTA) ' +
-    'ORDER BY ' + SQL_DESDE + ', T.CODIGO_UNICO_ARTTAR');
+    'ORDER BY ' + SQL_DESDE + ', T.CODIGO_UNICO_ARTTAR FOR UPDATE');
   qryCambio := NuevaConsulta('');
   try
     qry.ParamByName('DESDE').AsDate := ADesde;
@@ -348,8 +364,11 @@ begin
       end
       else
       begin
-        // Queda entera dentro: el precio nuevo la sustituye. Se desactiva
-        // en lugar de borrarla para conservar el histórico.
+        // Solo una fila retirada en esta aplicación puede reutilizarse
+        // para la misma fecha. Las que ya eran históricas se conservan.
+        if Assigned(ARetiradas) then
+          ARetiradas.TryAdd(qry.FieldByName(
+            'FECHA_DESDE_ARTTAR').AsDateTime, Id);
         if AOrigenEnInicio = 0 then
           AOrigenEnInicio := Id;
         qryCambio.SQL.Text :=
@@ -498,8 +517,8 @@ begin
         qry.Open;
         if qry.IsEmpty then
         begin
-          Result := Insertar(ADesde, True, AHasta, 0, True, APrecios);
-          // Insertar marca como tramo lo cerrado; un periodo es fijo.
+          Result := GrabarTramo(ADesde, True, AHasta, 0, True, APrecios);
+          // GrabarTramo marca como tramo lo cerrado; un periodo es fijo.
           qry.Close;
           qry.SQL.Text :=
             'UPDATE fza_articulos_tarifas SET ESTRAMO_ARTTAR = ''N'' ' +
@@ -542,17 +561,22 @@ function TTramosPrecioTarifa.AplicarBase(ADesde: TDate; ATieneHasta: Boolean;
 var
   Pendientes: TList<TTramoPendiente>;
   OrigenBase: Integer;
+  Retiradas: TFilasPorFecha;
 begin
   Result := 0;
   if CambiaPrecio(ADesde, ATieneHasta, AHasta, False, APrecios) then
   begin
     Pendientes := TList<TTramoPendiente>.Create;
+    Retiradas := nil;
     try
-      ApartarBase(ADesde, ATieneHasta, AHasta, Pendientes, OrigenBase);
+      Retiradas := TFilasPorFecha.Create;
+      ApartarBase(ADesde, ATieneHasta, AHasta, Pendientes, OrigenBase,
+        Retiradas);
       Result := EscribirBase(ADesde, ATieneHasta, AHasta, OrigenBase, True,
-        APrecios);
+        APrecios, Retiradas);
       EscribirPendientes(Pendientes);
     finally
+      Retiradas.Free;
       Pendientes.Free;
     end;
   end;

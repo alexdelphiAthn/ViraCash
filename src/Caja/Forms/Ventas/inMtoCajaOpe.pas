@@ -554,6 +554,7 @@ type
     FPresentacion: TVentanaOperacionCajaVcl;
     FSubsanacion: TModoSubsanacionCajaVcl;
     FCierreSolicitado: Boolean;
+    FConfirmandoCierre: Boolean;
     FBusquedaArticuloVacioPendiente: Boolean;
     FOperacionSubsanacion: TOperacionSubsanacionCaja;
     FServicioSubsanacion: IServicioSubsanacionCaja;
@@ -583,7 +584,8 @@ type
     procedure ColocarTarjetaTotal;
     procedure ConfigurarModoSubsanacion;
     procedure MostrarAvisoSubsanacion(const ARotulo, ADetalle: string);
-    function CerrarSubsanacion: Boolean;
+    function ConfirmarSalidaSubsanacion: Boolean;
+    function ConfirmarSalida: Boolean;
     procedure ActualizarTotalSubsanacion;
     procedure GuardarSubsanacion;
     function ConfirmarSubsanacion(out AImprimirTicket: Boolean): Boolean;
@@ -724,7 +726,8 @@ type
     procedure CargarSubsanacion(
       const AOperacion: TOperacionSubsanacionCaja;
       const AServicio: IServicioSubsanacionCaja);
-    function IntentarCerrar:Boolean;
+    function CloseQuery: Boolean; override;
+    function IntentarCerrar: Boolean;
     // True si no hay venta a medias (sin líneas pendientes)
     function OperacionVacia: Boolean;
     function TieneTrabajoPendiente: Boolean;
@@ -1069,6 +1072,7 @@ begin
   oContexto.Conexion := AFormulario.ConexionPrincipal;
   oContexto.RepositorioFacturas :=
     AFormulario.FLecturas.RepositorioFacturas;
+  oContexto.ParametrosCaja := AFormulario.ParametrosCaja;
   oContexto.ValidadorArticulos :=
     AFormulario.FDependenciasPantalla.ValidadorArticulos;
   oContexto.PermitirSku :=
@@ -2202,7 +2206,7 @@ begin
     // vuelva a cargar la cuenta del cliente con F2.
     MostrarModoCuentaCliente(False);
     lblNombreCliente.Caption := '';
-    btnCodigoCliente.Text := '';
+    btnCodigoCliente.EditValue := '';
     // 3. Aplicar valores base.
     DatosCaja.cdsCabecera.FieldByName('FECHA_FAC').AsDateTime := FFecha;
     AplicarValoresPorDefecto(
@@ -2252,7 +2256,7 @@ begin
   if Assigned(FEditorLineas) then
     FEditorLineas.ReiniciarStockComprobado;
   lblNombreCliente.Caption := SCaptionVentaContado;
-  btnCodigoCliente.Text := '';
+  btnCodigoCliente.EditValue := '';
   RestablecerPieOperacion;
   FPresentacion.ActualizarReloj;
   if Self.Visible then
@@ -3346,7 +3350,8 @@ begin
       FValidadorArticulos,
       FResolverArticulos,
       ConsultarStock,
-      RecalcularPrecioDesdeSku, APedirCantidad, ACantidadInicial);
+      RecalcularPrecioDesdeSku, APedirCantidad, ACantidadInicial,
+      ParametrosCaja);
     Result := Resultado.Preparado;
     FMotivoRechazoArticulo := Resultado.MotivoRechazo;
     FConservoImportesUltimaPreparacion :=
@@ -4045,22 +4050,7 @@ procedure TEditorLineasCajaVcl.ProcesarTeclaRejilla(Sender: TObject;
 begin
   if (AKey = VK_ESCAPE) then
   begin
-    // FZ-ISSUE-786: el contenido se mira antes de cancelar la línea en
-    // alta (como actSalir). Antes se cancelaba primero y una venta cuya
-    // única línea seguía en alta se cerraba sin preguntar.
-    if VentaCajaSinContenido(DatosCaja.cdsLineas) then
-    begin
-      if DatosCaja.cdsLineas.State = dsInsert then
-        DatosCaja.cdsLineas.Cancel;
-      FCerrarFormulario();
-    end
-    else if MessageDlg_fza(SPreguntaCancelarVentaCaja,
-                           mtConfirmation, [mbYes, mbNo], 0) = mrYes then
-    begin
-      if DatosCaja.cdsLineas.State in [dsEdit, dsInsert] then
-        DatosCaja.cdsLineas.Cancel;
-      FCerrarFormulario();
-    end;
+    FCerrarFormulario();
     AKey := 0;
   end;
   if (AKey = VK_UP) and (DatosCaja.cdsLineas.State = dsInsert) then
@@ -4281,7 +4271,7 @@ begin
     Cliente.TarifaArticulo := DatosCaja.cdsCabecera.FieldByName(
       'TARIFA_ARTICULO_CLIENTE_FAC').AsString;
     EscribirCabeceraClienteVenta(DatosCaja.cdsCabecera, Cliente);
-    btnCodigoCliente.Text := ACodigoCliente;
+    btnCodigoCliente.EditValue := CodigoClienteAsignado;
     btnCodigoCliente.EditModified := False;
     lblNombreCliente.Caption := Cliente.RazonSocial;
     lblTarifa.Caption := Cliente.TarifaArticulo;
@@ -4463,22 +4453,7 @@ end;
 
 procedure TfrmMtoOpeCaja.actSalirExecute(Sender: TObject);
 begin
-  if Assigned(FSubsanacion) then
-    CerrarSubsanacion
-  else if not VentaCajaSinContenido(DatosCaja.cdsLineas) then
-  begin
-    if MessageDlg_fza(SPreguntaBorrarVentaCaja,
-                  mtConfirmation, [mbYes, mbNo], 0) = mrYes then
-    begin
-      if DatosCaja.cdsLineas.State in [dsEdit, dsInsert] then
-         DatosCaja.cdsLineas.Cancel;
-      Close;
-    end;
-  end
-  else
-  begin
-    Close;
-  end;
+  Close;
 end;
 
 procedure TEditorLineasCajaVcl.ActualizarColumnasDinamicas(
@@ -4699,14 +4674,16 @@ begin
       else
         sCodigo := sClienteCarnet;
     end;
-    if (sError = '') and (sCodigo <> '') and
-       not FDependencias.RepositorioConsultas.ObtenerCliente(sCodigo, Cliente)
-    then
-      sError := SErrorCodigoClienteCajaNoExiste;
+    if (sError = '') and (sCodigo <> '') then
+    begin
+      if not FDependencias.RepositorioConsultas.ObtenerCliente(
+        sCodigo, Cliente) then
+        sError := SErrorCodigoClienteCajaNoExiste
+      else if Cliente.Inactivo then
+        sError := SErrorClienteCajaInactivo;
+    end;
     if sError <> '' then
     begin
-      btnCodigoCliente.Text := CodigoClienteAsignado;
-      btnCodigoCliente.EditModified := False;
       ShowMessage_fza(sError);
       Exit;
     end;
@@ -4748,8 +4725,6 @@ begin
         end;
       end;
     end;
-    btnCodigoCliente.Text := CodigoClienteAsignado;
-    btnCodigoCliente.EditModified := False;
     lblTarifa.Caption := DatosCaja.cdsCabecera
       .FieldByName('TARIFA_ARTICULO_CLIENTE_FAC').AsString;
     // 3. Proteccion contra dataset vacio y recalculo final.
@@ -4777,7 +4752,12 @@ begin
     end;
     Result := True;
   finally
-    FValidandoCliente := False;
+    try
+      btnCodigoCliente.EditValue := CodigoClienteAsignado;
+      btnCodigoCliente.EditModified := False;
+    finally
+      FValidandoCliente := False;
+    end;
   end;
 end;
 
@@ -5255,17 +5235,13 @@ begin
   lblInstrucciones.Visible := True;
 end;
 
-function TfrmMtoOpeCaja.CerrarSubsanacion: Boolean;
+function TfrmMtoOpeCaja.ConfirmarSalidaSubsanacion: Boolean;
 begin
   Result := FSubsanacion.Guardada or
-    (MessageDlg_fza(SSubsanacionDescartar,
-      mtConfirmation, [mbYes, mbNo], 0) = mrYes);
-  if Result then
-  begin
-    if DatosCaja.cdsLineas.State in dsEditModes then
-      DatosCaja.cdsLineas.Cancel;
-    Close;
-  end;
+    (MessageDlg_fza(Self, SSubsanacionDescartar,
+      mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes);
+  if Result and (DatosCaja.cdsLineas.State in dsEditModes) then
+    DatosCaja.cdsLineas.Cancel;
 end;
 
 procedure TfrmMtoOpeCaja.ActualizarTotalSubsanacion;
@@ -5375,8 +5351,7 @@ begin
   lblTipoRectificativa.Visible := True;
   // El servicio ya copió el cliente de la factura. Reflejar su cabecera
   // evita buscarlo de nuevo o cargar su cuenta sobre las líneas copiadas.
-  btnCodigoCliente.Text :=
-    DatosCaja.cdsCabecera.FieldByName('CODIGO_CLI_FAC').AsString;
+  btnCodigoCliente.EditValue := CodigoClienteAsignado;
   btnCodigoCliente.EditModified := False;
   if Trim(btnCodigoCliente.Text) <> '' then
     lblNombreCliente.Caption := DatosCaja.cdsCabecera.FieldByName(
@@ -6222,7 +6197,28 @@ begin
   end;
 end;
 
+function TfrmMtoOpeCaja.CloseQuery: Boolean;
+begin
+  Result := not FConfirmandoCierre and inherited CloseQuery;
+  if Result then
+  begin
+    FConfirmandoCierre := True;
+    try
+      Result := ConfirmarSalida;
+    finally
+      FConfirmandoCierre := False;
+    end;
+  end;
+end;
+
 function TfrmMtoOpeCaja.IntentarCerrar: Boolean;
+begin
+  if not FCierreSolicitado and not (csDestroying in ComponentState) then
+    Close;
+  Result := FCierreSolicitado or (csDestroying in ComponentState);
+end;
+
+function TfrmMtoOpeCaja.ConfirmarSalida: Boolean;
 var
   oEstado: TEstadoSalidaTpv;
   oInteraccion: TInteraccionSalidaTpv;
@@ -6234,9 +6230,9 @@ begin
   oEstado.EsVisible := Visible;
   if not oEstado.EsSubsanacion and not oEstado.EnDestruccion then
   begin
-    oEstado.HayLineas := not VentaCajaSinContenido(DatosCaja.cdsLineas);
+    oEstado.HayLineas := TieneTrabajoPendiente;
   end;
-  oInteraccion.CerrarSubsanacion := CerrarSubsanacion;
+  oInteraccion.ConfirmarSubsanacion := ConfirmarSalidaSubsanacion;
   oInteraccion.Mostrar :=
     procedure
     begin
@@ -6265,8 +6261,7 @@ begin
       if DatosCaja.cdsLineas.State in dsEditModes then
         DatosCaja.cdsLineas.Cancel;
     end;
-  oInteraccion.Cerrar := Close;
-  Result := TControladorVentaTpv.IntentarSalir(oEstado, oInteraccion);
+  Result := TControladorVentaTpv.ConfirmarSalida(oEstado, oInteraccion);
 end;
 
 function TEditorLineasCajaVcl.ObtenerColumnaPorTag(

@@ -31,6 +31,7 @@ type
     Datos: TDataSet;
     Tabla: string;
     Claves: TArray<string>;
+    CamposNoComparados: TArray<string>;
     AntesGrabar: TDataSetNotifyEvent;
     DespuesGrabar: TDataSetNotifyEvent;
     ErrorGrabar: TDataSetErrorEvent;
@@ -135,14 +136,16 @@ type
     procedure EjecutarContadorDocumento(AProcedimiento: TUniStoredProc);
     procedure ConfigurarCabeceraDocumento(const ATabla, AClaves: string;
       AReleerTrasGrabar: Boolean = False;
-      AProtegerInsercion: Boolean = False);
+      AProtegerInsercion: Boolean = False;
+      const ACamposNoComparados: TArray<string> = nil);
     procedure ConfigurarDetalleDocumento(ADatos: TDataSet;
       const ATabla, AClaves: string; AProtegerInsercion: Boolean = False);
     procedure ComprobarCabeceraDocumento(AConexion: TUniConnection);
     function GrabaCabeceraEnTransaccionExterna: Boolean;
     procedure RechazarDocumentoModificado;
     procedure ComprobarValoresRegistroDocumento(ALocal, AServidor: TDataSet;
-      AUsarOriginal, AComparar: Boolean);
+      AUsarOriginal, AComparar: Boolean;
+      const ACamposNoComparados: TArray<string> = nil);
     procedure ComprobarCambiosDiferidosDocumento(ADatos: TDataSet);
     procedure RefrescarDetallesNoEnlazados; virtual;
     // FZ-ISSUE-255: pide confirmación al grabar una línea cuyo total sube
@@ -1040,11 +1043,13 @@ begin
 end;
 
 procedure TdmBase.ConfigurarCabeceraDocumento(const ATabla, AClaves: string;
-  AReleerTrasGrabar, AProtegerInsercion: Boolean);
+  AReleerTrasGrabar, AProtegerInsercion: Boolean;
+  const ACamposNoComparados: TArray<string>);
 begin
   FCabeceraDocumento.Datos := unqryTablaG;
   FCabeceraDocumento.Tabla := ATabla;
   FCabeceraDocumento.Claves := AClaves.Split([';']);
+  FCabeceraDocumento.CamposNoComparados := ACamposNoComparados;
   FCabeceraDocumento.ReleerTrasGrabar := AReleerTrasGrabar;
   FCabeceraDocumento.ProtegerInsercion := AProtegerInsercion;
 end;
@@ -1230,7 +1235,7 @@ begin
       RechazarDocumentoModificado;
     end;
     ComprobarValoresRegistroDocumento(ARegistro.Datos, Consulta,
-      AUsarOriginal, AComparar);
+      AUsarOriginal, AComparar, ARegistro.CamposNoComparados);
   finally
     Consulta.Free;
   end;
@@ -1295,7 +1300,8 @@ begin
 end;
 
 procedure TdmBase.ComprobarValoresRegistroDocumento(ALocal, AServidor: TDataSet;
-  AUsarOriginal, AComparar: Boolean);
+  AUsarOriginal, AComparar: Boolean;
+  const ACamposNoComparados: TArray<string>);
 var
   Campo, CampoLeido: TField;
   Original, Actual: Variant;
@@ -1308,6 +1314,7 @@ begin
         StartsText('FASE_', Campo.FieldName) or
         StartsText('ESCONSOLIDADA_', Campo.FieldName)) and
        not StartsText('CONTADOR_LINEAS_', Campo.FieldName) and
+       not MatchText(Campo.FieldName, ACamposNoComparados) and
        not (Campo.DataType in [ftBytes, ftVarBytes, ftBlob, ftGraphic]) then
     begin
       if AUsarOriginal then

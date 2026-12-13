@@ -32,6 +32,8 @@ type
     function ResolverDataModulePantalla(
       const AUnidadClase: string): string;
     procedure CancelarEdicionesPantallas;
+    procedure PrepararLoginPorCambioNif(AMantenimiento: TObject);
+    procedure SolicitarLoginPorCambioNif;
     procedure VincularFotoMantenimiento(AMantenimiento: TObject);
     function CrearCopiaPreviaScriptSoporte: Boolean;
     // Como la anterior, pero devuelve dónde quedó la copia para poder

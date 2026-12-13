@@ -411,6 +411,8 @@ resourcestring
   SPreguntaEliminarOperacionCajaPendiente =
     'La Operación %d tiene artículos pendientes.' + sLineBreak +
     '¿Desea ELIMINARLA y cerrar?';
+  SErrorArticuloCajaInactivo =
+    'El artículo %s está inactivo y no se puede añadir a la venta.';
   SErrorArticuloCajaNoEncontradoDescatalogado =
     'ARTÍCULO NO ENCONTRADO O DESCATALOGADO';
   SErrorCantidadArticuloDepositoCajaNoValida =
@@ -418,6 +420,8 @@ resourcestring
     'cantidad.';
   SErrorPorcentajeDtoCajaFueraDeRango =
     'El porcentaje de descuento debe estar entre 0 y 100.';
+  SErrorClienteCajaInactivo =
+    'El cliente está inactivo y no se puede asignar a la venta.';
   SErrorCodigoClienteCajaNoExiste =
     'El código de cliente no existe.';
   SErrorEmpleadoCajaNoEncontrado =

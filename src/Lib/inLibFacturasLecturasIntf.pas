@@ -41,5 +41,10 @@ type
       const ACodigoEmpresa: string): TDataSet;
   end;
 
+  ILecturaTipoIvaArticuloFactura = interface
+    ['{E79B5690-7F02-447F-B3D2-4F47F0AC671C}']
+    function TipoIvaArticulo(const ACodigoArticulo: string): string;
+  end;
+
 implementation
 end.

@@ -318,7 +318,8 @@ const
     'ORDER BY (CONCAT(''%'', CODIGO_EMPL, ''%'') = :TOKEN) DESC, ' +
     'CODIGO_EMPL ASC LIMIT 1';
   SQL_OBTENER_CLIENTE =
-    'SELECT RAZON_SOCIAL_CLI, NIF_CLI, MOVIL_CLI, EMAIL_CLI, ' +
+    'SELECT ESACTIVO_CLI, RAZON_SOCIAL_CLI, NIF_CLI, MOVIL_CLI, ' +
+    'EMAIL_CLI, ' +
     'DIRECCION1_CLI, DIRECCION2_CLI, POBLACION_CLI, ' +
     'PROVINCIA_CLI, CODIGO_POSTAL_CLI, CODIGO_PAI_CLI, ' +
     'NOMBRE_PAI_CLI, ESIVA_RECARGO_CLI, ' +
@@ -880,6 +881,17 @@ begin
           'ESPERMITE_DEUDA_CLI').AsString;
       ACliente.EsClienteVarios :=
         oConsulta.FieldByName('ESVARIOS_CLI').AsString;
+      // Los perfiles de consulta anteriores pueden omitir el estado.
+      if oConsulta.FindField('ESACTIVO_CLI') = nil then
+      begin
+        oConsulta.Close;
+        oConsulta.SQL.Text := 'SELECT ESACTIVO_CLI FROM fza_clientes ' +
+          'WHERE CODIGO_CLI_CLI = :CODIGO';
+        oConsulta.ParamByName('CODIGO').AsString := ACodigo;
+        oConsulta.Open;
+      end;
+      ACliente.Inactivo := not SameText(
+        oConsulta.FieldByName('ESACTIVO_CLI').AsString, 'S');
     end;
   finally
     FreeAndNil(oConsulta);

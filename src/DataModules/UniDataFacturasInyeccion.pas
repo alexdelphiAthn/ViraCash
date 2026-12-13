@@ -181,6 +181,8 @@ procedure ComponerOperacionesFacturasUniDAC(
 var
   oCola: IServicioVerifactuCola;
   oMovimientos: IServicioMovimientosFactura;
+  Conexion: TUniConnection;
+  Bancos: IRepositorioSeleccionBancoEmpresa;
 begin
   ADependencias.Persistencia := CrearPersistenciaFacturasUniDAC(
     AContexto.Conexion);
@@ -216,6 +218,8 @@ begin
     oCola);
   // FZ-ISSUE-322: el mismo validador fiscal que la grabación de la
   // cabecera, para no emitir una factura sin IVA que lleva cuota.
+  Conexion := AContexto.Conexion;
+  Bancos := AContexto.SeleccionBanco;
   ADependencias.Consolidacion := CrearCasoUsoConsolidacionFactura(
     ADependencias.Persistencia.UnidadTrabajo,
     ADependencias.Persistencia.Consolidacion,
@@ -223,7 +227,12 @@ begin
     oMovimientos,
     ADependencias.Rectificativa,
     ADependencias.ServiciosDataModule.ValidadorFiscal,
-    CrearServicioFacturaRecibidaInternaUniDAC(AContexto.Conexion));
+    CrearServicioFacturaRecibidaInternaUniDAC(AContexto.Conexion),
+    function(const ASerie, ANumero, AUsuario: string): Integer
+    begin
+      Result := GenerarVencimientosAlConsolidar(Conexion,
+        ASerie, ANumero, AUsuario, Bancos);
+    end);
   ADependencias.ServiciosDataModule.CrearBorrado :=
     function(AConexion: TCustomConnection): IServicioBorradoFactura
     var

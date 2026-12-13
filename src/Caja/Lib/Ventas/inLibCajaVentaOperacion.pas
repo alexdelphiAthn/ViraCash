@@ -26,7 +26,7 @@ uses
   Data.DB, Datasnap.DBClient,
   inLibArticulosAtributosIntf,
   inLibArticulosResolverIntf,
-  inLibArticulosValidadorIntf;
+  inLibArticulosValidadorIntf, inLibParametrosIntf;
 
 type
   // Serie, tipo y fecha del documento que nace al cerrar la venta.
@@ -187,13 +187,13 @@ function PrepararArticuloLineaVenta(
   const AResolver: IArticulosResolver;
   AConsultarStock, ARecalcularPrecio: TAccionCodigoCaja;
   ASolicitarCantidad: TSolicitarCantidadCaja = nil;
-  ACantidadInicial: Double = 1):
+  ACantidadInicial: Double = 1; const AParametros: IParametrosCaja = nil):
   TResultadoPreparacionArticuloVenta;
 
 implementation
 
 uses
-  inLibLineaSku,
+  inLibLineaSku, inLibCajaStock,
   System.SysUtils, System.Classes,
   inLibCajaVentaCliente, inLibFacturas, inLibMsgCaja;
 
@@ -1055,7 +1055,7 @@ function PrepararArticuloLineaVenta(
   const AResolver: IArticulosResolver;
   AConsultarStock, ARecalcularPrecio: TAccionCodigoCaja;
   ASolicitarCantidad: TSolicitarCantidadCaja;
-  ACantidadInicial: Double):
+  ACantidadInicial: Double; const AParametros: IParametrosCaja):
   TResultadoPreparacionArticuloVenta;
 var
   Resolucion: TArtResolucionEntrada;
@@ -1088,7 +1088,12 @@ begin
     end
     else
       Resolucion := AValidador.Resolver(sCodigoLimpio);
-    if Resolucion.Encontrado then
+    if Resolucion.Encontrado and not Resolucion.EsActivoArticulo and
+       not AActualizandoDepositos and
+       ExigirArticuloExistenteCaja(AParametros) then
+      Result.MotivoRechazo := Format(SErrorArticuloCajaInactivo,
+        [Resolucion.CodigoArticulo])
+    else if Resolucion.Encontrado then
     begin
       Result.IdentificadoPorCodigoBarras :=
         Resolucion.Tipo = atcCodigoBarras;

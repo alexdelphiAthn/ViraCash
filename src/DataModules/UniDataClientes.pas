@@ -66,6 +66,7 @@ type
     procedure AsignarMaestroCabecera(ADataSource: TDataSource); override;
     procedure AbrirDetalles; override;
     procedure AsegurarHistoriaFacturacionAbierta;
+    function ClienteUsaVies: Boolean;
     procedure AsegurarDepositosAbierta;
   end;
 
@@ -132,6 +133,9 @@ end;
 procedure TdmClientes.DataModuleCreate(Sender: TObject);
 begin
   inherited;
+  ConfigurarCabeceraDocumento('fza_clientes', 'CODIGO_CLI_CLI', True,
+    False, ['RESULTADO_VERIFICACION_NIF_CLI',
+      'INSTANTE_VERIFICACION_NIF_CLI']);
   // Solo asignaciones de Connection y MasterSource. Los .Open se han
   // movido a AbrirDetalles (callback main thread con overlay visible)
   // para no congelar la UI durante la creacion del data module.
@@ -176,6 +180,21 @@ begin
   AbrirConsultaConTiempo(
     unqryTarifas, TAG, 'unqryTarifas', RegistroLog);
   RegistroLog.RegistrarRendimiento(TAG, 'TOTAL', sw.ElapsedMilliseconds);
+end;
+
+function TdmClientes.ClienteUsaVies: Boolean;
+var
+  Pais: Variant;
+begin
+  Result := False;
+  if unqryTablaG.Active and not unqryTablaG.IsEmpty and unqryPaises.Active then
+  begin
+    Pais := unqryPaises.Lookup('CODIGO',
+      unqryTablaG.FieldByName('CODIGO_PAI_CLI').AsString,
+      'COD_ALPHA2_PAI;ESMIEMBRO_UE_PAI');
+    Result := VarIsArray(Pais) and (VarToStr(Pais[0]) <> 'ES') and
+      (VarToStr(Pais[1]) = 'S');
+  end;
 end;
 
 procedure TdmClientes.AsegurarHistoriaFacturacionAbierta;
@@ -294,6 +313,7 @@ var
   Qry: TUniQuery;
   bCamposDir3Disponibles: Boolean;
   bCamposPersonaDisponibles: Boolean;
+  CampoTipoIdentificacion: TField;
   sCliente: string;
 begin
   sCliente := Trim(ADataSet.FieldByName('CODIGO_CLI_CLI').AsString);
@@ -304,7 +324,9 @@ begin
   bCamposPersonaDisponibles :=
     (ADataSet.FindField('NOMBRE_PERSONA_CLIENTE_CLI') <> nil) and
     (ADataSet.FindField('APELLIDOS_PERSONA_CLIENTE_CLI') <> nil);
-  if (bCamposDir3Disponibles or bCamposPersonaDisponibles) and
+  CampoTipoIdentificacion := ADataSet.FindField('TIPO_IDENTIFICACION_CLI');
+  if (bCamposDir3Disponibles or bCamposPersonaDisponibles or
+      Assigned(CampoTipoIdentificacion)) and
      (sCliente <> '') then
   begin
     Qry := TUniQuery.Create(nil);
@@ -341,6 +363,15 @@ begin
           ADataSet.FieldByName('NOMBRE_PERSONA_CLIENTE_CLI'));
         AsignarTextoONulo(Qry.ParamByName('APELLIDOS_PERSONA'),
           ADataSet.FieldByName('APELLIDOS_PERSONA_CLIENTE_CLI'));
+        Qry.ParamByName('CLIENTE').AsString := sCliente;
+        Qry.ExecSQL;
+      end;
+      if Assigned(CampoTipoIdentificacion) then
+      begin
+        Qry.SQL.Text := 'UPDATE fza_clientes ' +
+          'SET TIPO_IDENTIFICACION_CLI = NULLIF(:TIPO, '''') ' +
+          'WHERE CODIGO_CLI_CLI = :CLIENTE';
+        AsignarTextoONulo(Qry.ParamByName('TIPO'), CampoTipoIdentificacion);
         Qry.ParamByName('CLIENTE').AsString := sCliente;
         Qry.ExecSQL;
       end;
@@ -405,7 +436,9 @@ procedure TdmClientes.unqryTablaGBeforePost(DataSet: TDataSet);
 var
   ConsultaTarifa: TUniQuery;
   Tarifa: string;
-  sErrorNif: string;
+  sErrorNif, CodigoPais, TipoIdentificacion: string;
+  Pais: Variant;
+  CampoTipo: TField;
 begin
   // FZ-ISSUE-859: validar antes de auditar o reservar la numeracion.
   // El alta completamente vacia conserva su cancelacion habitual.
@@ -418,10 +451,39 @@ begin
   end;
   if Trim(DataSet.FieldByName('RAZON_SOCIAL_CLI').AsString) <> '' then
   begin
-    sErrorNif := ErrorNifCliente(
-      DataSet.FieldByName('NIF_CLI').AsString,
-      DataSet.FieldByName('CODIGO_PAI_CLI').AsString,
-      DataSet.FieldByName('NOMBRE_PAI_CLI').AsString);
+    CodigoPais := DataSet.FieldByName('CODIGO_PAI_CLI').AsString;
+    if not unqryPaises.Active then
+      unqryPaises.Open;
+    Pais := unqryPaises.Lookup('CODIGO', CodigoPais,
+      'NOMBRE;COD_ALPHA2_PAI;ESMIEMBRO_UE_PAI');
+    CampoTipo := DataSet.FindField('TIPO_IDENTIFICACION_CLI');
+    TipoIdentificacion := '';
+    if Assigned(CampoTipo) then
+      TipoIdentificacion := CampoTipo.AsString;
+    if VarIsArray(Pais) then
+    begin
+      DataSet.FieldByName('NOMBRE_PAI_CLI').AsString := VarToStr(Pais[0]);
+      sErrorNif := ErrorNifCliente(DataSet.FieldByName('NIF_CLI').AsString,
+        CodigoPais, VarToStr(Pais[0]), VarToStr(Pais[1]),
+        (TipoIdentificacion = '02') or
+        (DataSet.FieldByName('ESINTRACOMUNITARIO_CLI').AsString = 'S') or
+        ((VarToStr(Pais[2]) = 'S') and (TipoIdentificacion = '') and
+         (Trim(DataSet.FieldByName('NIF_CLI').AsString) <> '')));
+      if (sErrorNif = '') and Assigned(CampoTipo) then
+      begin
+        TipoIdentificacion := ProponerTipoIdentificacionCliente(
+          DataSet.FieldByName('NIF_CLI').AsString, CodigoPais,
+          VarToStr(Pais[0]), VarToStr(Pais[1]), TipoIdentificacion,
+          SameText(VarToStr(Pais[2]), 'S'));
+        if TipoIdentificacion = '' then
+          CampoTipo.Clear
+        else
+          CampoTipo.AsString := TipoIdentificacion;
+      end;
+    end
+    else
+      sErrorNif := ErrorNifCliente(DataSet.FieldByName('NIF_CLI').AsString,
+        CodigoPais, '', '', False);
     if sErrorNif <> '' then
     begin
       DataSet.FieldByName('NIF_CLI').FocusControl;

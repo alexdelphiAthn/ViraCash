@@ -76,6 +76,11 @@ type
     property Disponible: Boolean read GetDisponible;
   end;
 
+  IActualizacionPermisosAplicacion = interface
+    ['{F2927E18-ED0A-43A5-80BB-747469E75404}']
+    procedure Actualizar;
+  end;
+
   TContextoAutorizacionPantalla = record
   private
     FPermisos: IPermisosAplicacion;
@@ -150,6 +155,7 @@ const
     'GeneradorProcesos'
   );
 
+procedure ActualizarPermisosAplicacion(const APermisos: IPermisosAplicacion);
 function CodigoPermisoMto(const ACall: string;
                            AAccion: TAccionPermisoMto): string;
 function EsPermisoAdministracion(const ACodigo: string): Boolean;
@@ -173,6 +179,14 @@ implementation
 
 uses
   System.SysUtils, System.Hash, System.StrUtils;
+
+procedure ActualizarPermisosAplicacion(const APermisos: IPermisosAplicacion);
+var
+  Actualizacion: IActualizacionPermisosAplicacion;
+begin
+  if Supports(APermisos, IActualizacionPermisosAplicacion, Actualizacion) then
+    Actualizacion.Actualizar;
+end;
 
 function CodigoPermisoAccionConsultoria(
   const APagina, AAccion: string): string;

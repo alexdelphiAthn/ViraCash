@@ -21,6 +21,9 @@ uses
 function CrearSepaRemesasVentaLecturas(
   AConexion: TUniConnection): ISepaRemesasVentaLecturas;
 
+function LeerRemesaVentaEditable(AConexion: TUniConnection;
+  const ASerie, ANumero: string; ABloquear: Boolean): string;
+
 implementation
 
 uses
@@ -58,6 +61,33 @@ begin
   Result := nil;
   if Assigned(AConexion) then
     Result := TSepaRemesasVentaLecturas.Create(AConexion);
+end;
+
+function LeerRemesaVentaEditable(AConexion: TUniConnection;
+  const ASerie, ANumero: string; ABloquear: Boolean): string;
+var
+  Consulta: TUniQuery;
+begin
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := AConexion;
+    Consulta.SQL.Text :=
+      'SELECT ESTADO_REMV, ARCHIVO_REMV, IBAN_REMV FROM fza_remesas_venta ' +
+      'WHERE SERIE_REMV = :SERIE AND NUMERO_REMV = :NUMERO';
+    if ABloquear then
+      Consulta.SQL.Add('FOR UPDATE');
+    Consulta.ParamByName('SERIE').AsString := ASerie;
+    Consulta.ParamByName('NUMERO').AsString := ANumero;
+    Consulta.Open;
+    if Consulta.IsEmpty then
+      raise Exception.Create(SErrorRemesaVentaNoEncontrada);
+    if not RemesaVentaEditable(Consulta.FieldByName('ESTADO_REMV').AsString,
+      Consulta.FieldByName('ARCHIVO_REMV').AsString) then
+      raise ERemesaVentaNoEditable.Create(SErrorRemesaVentaNoEditable);
+    Result := Consulta.FieldByName('IBAN_REMV').AsString;
+  finally
+    Consulta.Free;
+  end;
 end;
 
 constructor TSepaRemesasVentaLecturas.Create(AConexion: TUniConnection);

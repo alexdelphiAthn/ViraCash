@@ -38,7 +38,9 @@
       'SELECT *  '
       'FROM vi_usuarios'
       '')
+    BeforePost = unqryTablaGBeforePost
     AfterInsert = unqryTablaGAfterInsert
+    AfterPost = unqryTablaGAfterPost
     Left = 24
   end
   object unqryGrupos: TUniQuery

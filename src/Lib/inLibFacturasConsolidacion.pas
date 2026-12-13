@@ -20,6 +20,10 @@ uses
   inLibFacturasServiciosIntf, inLibEmisionFiscalIntf,
   inLibFacturasPersistenciaIntf, inLibFacturasRectificativaIntf;
 
+type
+  TGenerarVencimientosFactura = reference to function(
+    const ASerie, ANumero, AUsuario: string): Integer;
+
 // ARectificativa cierra el vínculo de las rectificativas creadas sin
 // emitir (la original pasa a RECTIFICADA al consolidar).
 function CrearCasoUsoConsolidacionFactura(
@@ -29,7 +33,8 @@ function CrearCasoUsoConsolidacionFactura(
   const AServicioMovimientos: IServicioMovimientosFactura;
   const ARectificativa: IServicioRectificativaFactura = nil;
   const AValidadorFiscal: IValidadorFiscalFactura = nil;
-  const AFacturaRecibida: IServicioFacturaRecibidaInterna = nil
+  const AFacturaRecibida: IServicioFacturaRecibidaInterna = nil;
+  AGenerarVencimientos: TGenerarVencimientosFactura = nil
 ): ICasoUsoConsolidacionFactura;
 
 implementation
@@ -52,6 +57,7 @@ type
     FRectificativa: IServicioRectificativaFactura;
     FValidadorFiscal: IValidadorFiscalFactura;
     FFacturaRecibida: IServicioFacturaRecibidaInterna;
+    FGenerarVencimientos: TGenerarVencimientosFactura;
     function RegistrarRecibida(
       const ASerie, ANumero, AUsuario: string): string;
     function EvaluarFiscal(
@@ -73,7 +79,8 @@ type
       const AServicioMovimientos: IServicioMovimientosFactura;
       const ARectificativa: IServicioRectificativaFactura;
       const AValidadorFiscal: IValidadorFiscalFactura;
-      const AFacturaRecibida: IServicioFacturaRecibidaInterna);
+      const AFacturaRecibida: IServicioFacturaRecibidaInterna;
+      AGenerarVencimientos: TGenerarVencimientosFactura);
     function Validar(
       const ASerie, ANumero: string
     ): TResultadoOperacionFactura;
@@ -90,10 +97,12 @@ constructor TCasoUsoConsolidacionFactura.Create(
   const AServicioMovimientos: IServicioMovimientosFactura;
   const ARectificativa: IServicioRectificativaFactura;
   const AValidadorFiscal: IValidadorFiscalFactura;
-  const AFacturaRecibida: IServicioFacturaRecibidaInterna);
+  const AFacturaRecibida: IServicioFacturaRecibidaInterna;
+  AGenerarVencimientos: TGenerarVencimientosFactura);
 begin
   inherited Create;
   FFacturaRecibida := AFacturaRecibida;
+  FGenerarVencimientos := AGenerarVencimientos;
   if not Assigned(AUnidadTrabajo) then
     raise EArgumentNilException.Create('AUnidadTrabajo');
   if not Assigned(ARepositorio) then
@@ -225,6 +234,7 @@ var
   Resultado: TResultadoConsolidacionFactura;
   SolicitudFiscal: TSolicitudEmisionFiscal;
   SolicitudMovimientos: TSolicitudMovimientosFactura;
+  AvisoCartera: string;
 begin
   Resultado := Default(TResultadoConsolidacionFactura);
   FUnidadTrabajo.Ejecutar(
@@ -258,7 +268,13 @@ begin
       // pierde sus movimientos antes de que se generen los nuevos.
       if Assigned(FRectificativa) and
          SameText(Datos.TipoFactura, 'RECTIFICATIVA') then
-        FRectificativa.CompletarEmision(ASerie, ANumero, AUsuario);
+      begin
+        AvisoCartera := FRectificativa.CompletarEmision(
+          ASerie, ANumero, AUsuario);
+        if AvisoCartera <> '' then
+          Resultado.MensajeFiscal := Resultado.MensajeFiscal +
+            sLineBreak + sLineBreak + AvisoCartera;
+      end;
       if FacturaDebeGenerarMovimientos(
            Datos.TipoFactura,
            Datos.MueveStock) then
@@ -274,6 +290,14 @@ begin
     end);
   if Resultado.MovimientosGenerados > 0 then
     SolicitarProcesadoPrestaShop;
+  if Assigned(FGenerarVencimientos) then
+  try
+    FGenerarVencimientos(ASerie, ANumero, AUsuario);
+  except
+    on E: Exception do
+      Resultado.MensajeFiscal := Resultado.MensajeFiscal + sLineBreak +
+        Format(SAvisoErrorVencimientosAlConsolidar, [E.Message]);
+  end;
   Resultado.MensajeRecibida := RegistrarRecibida(ASerie, ANumero, AUsuario);
   Result := Resultado;
 end;
@@ -301,7 +325,8 @@ function CrearCasoUsoConsolidacionFactura(
   const AServicioMovimientos: IServicioMovimientosFactura;
   const ARectificativa: IServicioRectificativaFactura;
   const AValidadorFiscal: IValidadorFiscalFactura;
-  const AFacturaRecibida: IServicioFacturaRecibidaInterna
+  const AFacturaRecibida: IServicioFacturaRecibidaInterna;
+  AGenerarVencimientos: TGenerarVencimientosFactura
 ): ICasoUsoConsolidacionFactura;
 begin
   Result := TCasoUsoConsolidacionFactura.Create(
@@ -311,7 +336,7 @@ begin
     AServicioMovimientos,
     ARectificativa,
     AValidadorFiscal,
-    AFacturaRecibida);
+    AFacturaRecibida, AGenerarVencimientos);
 end;
 
 end.

@@ -21,7 +21,8 @@ function CrearRepositorioCargaEfectosRemesaUniDAC(
 implementation
 
 uses
-  System.SysUtils, Data.DB, DBAccess;
+  System.SysUtils, Data.DB, DBAccess,
+  UniDataSepaRemesasVentaRepositorio;
 
 const
   SQL_EMPRESAS =
@@ -335,14 +336,19 @@ begin
     Consulta := TUniQuery.Create(Procedimiento);
     Consulta.Connection := FConexion;
     // Mantener el orden de bloqueo de cobros: remesa antes que efecto.
-    Consulta.SQL.Text :=
-      'SELECT NUMERO_' + Config.SufijoRemesa + ' FROM ' +
-      Config.TablaRemesas + ' WHERE SERIE_' + Config.SufijoRemesa +
-      ' = :SERIE AND NUMERO_' + Config.SufijoRemesa + ' = :NUMERO FOR UPDATE';
-    Consulta.ParamByName('SERIE').AsString := ASerieRemesa;
-    Consulta.ParamByName('NUMERO').AsString := ANumeroRemesa;
-    Consulta.Open;
-    Consulta.Close;
+    if ATipo = tcerVenta then
+      LeerRemesaVentaEditable(FConexion, ASerieRemesa, ANumeroRemesa, True)
+    else
+    begin
+      Consulta.SQL.Text :=
+        'SELECT NUMERO_' + Config.SufijoRemesa + ' FROM ' +
+        Config.TablaRemesas + ' WHERE SERIE_' + Config.SufijoRemesa +
+        ' = :SERIE AND NUMERO_' + Config.SufijoRemesa + ' = :NUMERO FOR UPDATE';
+      Consulta.ParamByName('SERIE').AsString := ASerieRemesa;
+      Consulta.ParamByName('NUMERO').AsString := ANumeroRemesa;
+      Consulta.Open;
+      Consulta.Close;
+    end;
     Consulta.SQL.Text :=
       'SELECT SERIE_' + Config.SufijoRemesa + '_' + Config.SufijoEfecto +
       ' AS SERIE, NUMERO_' + Config.SufijoRemesa + '_' + Config.SufijoEfecto +

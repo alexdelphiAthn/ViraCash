@@ -24,10 +24,7 @@ uses
 
 type
   TdmContadores = class(TdmBase)
-  private
-    { Private declarations }
-  public
-    { Public declarations }
+    procedure DataModuleCreate(Sender: TObject);
   end;
 
 implementation
@@ -37,6 +34,13 @@ implementation
 {$R *.dfm}
 
 procedure ForceReferenceToClass(C: TClass); begin end;
+
+procedure TdmContadores.DataModuleCreate(Sender: TObject);
+begin
+  inherited;
+  ConfigurarCabeceraDocumento('fza_contadores',
+    'TIPO_DOC_CON;EMPRESA_CON;SERIE_CON', True);
+end;
 
 initialization
   RegistrarDataModule(TdmContadores);

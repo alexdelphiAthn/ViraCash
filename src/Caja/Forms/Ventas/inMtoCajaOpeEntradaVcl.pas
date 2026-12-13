@@ -22,7 +22,7 @@ uses
   Uni,
   cxGridDBTableView,
   inLibArticulosValidadorIntf,
-  inLibCajaEntradaIntf,
+  inLibCajaEntradaIntf, inLibParametrosIntf,
   inLibFacturas,
   inLibFacturasLecturasIntf,
   inMtoCajaEntradaVcl;
@@ -44,6 +44,7 @@ type
     Conexion: TUniConnection;
     RepositorioFacturas: IRepositorioLecturasFactura;
     ValidadorArticulos: IArticulosValidador;
+    ParametrosCaja: IParametrosCaja;
     PermitirSku: TConsultaSkuEntradaCajaVcl;
     ConsolidarSku: TConsultaSkuEntradaCajaVcl;
     RellenarArticulo: TConsultaCodigoEntradaCajaOpeVcl;
@@ -241,7 +242,7 @@ begin
     AContexto.ValidadorArticulos,
     oPuertoOperaciones,
     oVista,
-    AContexto.Trazabilidad);
+    AContexto.Trazabilidad, AContexto.ParametrosCaja);
 end;
 
 end.

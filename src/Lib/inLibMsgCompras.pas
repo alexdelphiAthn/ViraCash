@@ -1453,12 +1453,8 @@ resourcestring
     'El peso bruto debe ser positivo y la tara debe ser menor que el bruto.';
 
 resourcestring
-  SAlbaranesCompraPeriodosDistintos =
-    'Los albaranes de compra corresponden a trimestres de IVA distintos. ' +
-    'Selecciona los del mismo trimestre para cada borrador.';
-  SAlbaranCompraOtroPeriodoQueBorrador =
-    'El borrador ya contiene albaranes de otro trimestre de IVA. Crea un borrador ' +
-    'separado para esta entrega.';
+  SAlbaranCompraSinFecha =
+    'Indica la fecha de cada albarán de compra antes de facturar el lote.';
   SAlbaranReagpSinCanalAgrario =
     'Asigna un canal de IVA agrario al albarán REAGP antes de facturarlo.';
   SAlbaranOrdinarioCanalAgrario =

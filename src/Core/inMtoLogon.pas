@@ -1150,8 +1150,6 @@ begin
         FResultadoLicencia.Mensaje :=
           Format(SFormatoMensajeCopiaDemo, [sMensaje]);
         RegistroLog.RegistrarAviso('Aplicación en modo DEMO. ' + sMensaje);
-
-        ShowMessage_fza(Format(SModoDemo, [LIMITE_FACTURAS_DEMO_DIA]));
       end;
     except
       on E: Exception do
@@ -1163,7 +1161,6 @@ begin
         RegistroLog.RegistrarError('Error validando licencia: ' + E.Message);
         RegistroLog.RegistrarAviso('Aplicación en modo DEMO por error ' +
                                 'validando licencia.');
-        ShowMessage_fza(Format(SModoDemo, [LIMITE_FACTURAS_DEMO_DIA]));
       end;
     end;
   end;

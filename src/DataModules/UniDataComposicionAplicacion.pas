@@ -210,6 +210,7 @@ uses
   UniDataConfigCamposRepositorio,
   UniDataUnidadesMedidaRepositorio,
   UniDataRegistroPantallasRepositorio,
+  UniDataPermisosRepositorio,
   UniDataRepositoriosConfiguracionAplicacionPantalla,
   UniDataRepositoriosOperacionesAplicacionPantalla,
   UniDataRepositoriosPantalla,
@@ -682,7 +683,6 @@ end;
 
 function TComposicionAplicacion.PrecargarCachesSerie: string;
 var
-  IdentidadSesion: TIdentidadSesion;
   swTotal: TStopwatch;
 begin
   Result := '';
@@ -694,19 +694,7 @@ begin
     FDmConn.conUni);
   FInformesGuias.Precargar;
   FConfigCamposCarga.Precargar;
-  IdentidadSesion := FContextoSesion.Identidad;
-  try
-    FPermisos := CargarPermisosAplicacionPantalla(
-      FDmConn.conUni,
-      IdentidadSesion);
-  except
-    on E: Exception do
-    begin
-      FPermisos := CrearPermisosNoDisponiblesPantalla(
-        IdentidadSesion);
-      Result := E.ClassName + ': ' + E.Message;
-    end;
-  end;
+  FPermisos := CrearPermisosSesion(FDmConn.conUni, FContextoSesion, Result);
   FRegistroLog.RegistrarInformacion(
     Format(
       'PrecargaSerie: total=%d ms',

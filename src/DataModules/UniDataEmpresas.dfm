@@ -719,7 +719,7 @@
     DetailFields = 'CODIGO_EMP_EMPBAN'
     RefreshOptions = [roAfterInsert, roAfterUpdate]
     BeforeInsert = unqryRetencionesBeforeInsert
-    AfterInsert = unqryBancosAfterInsert
+    OnNewRecord = unqryBancosNewRecord
     BeforePost = unqryBancosBeforePost
     Left = 360
     Top = 24

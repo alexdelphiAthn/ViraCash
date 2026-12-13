@@ -67,7 +67,8 @@ implementation
 uses
   inLibMensajesVcl,
   inLibWin, inMtoModalRegistrarPago, inLibFiltroUsuario,
-  inLibMsgComun, inLibMsgVentas, inLibFusionEfectos,
+  inLibMsgComun, inLibMsgVentas, inLibMsgFacturas, inLibFusionEfectos,
+  UniDataFacturasOperaciones,
   UniDataFusionEfectos, inMtoFusionEfectosVcl;
 
 function CrearContextoFusionEfectosVentaVcl(
@@ -136,30 +137,41 @@ begin
     sNumero := q.FieldByName('NUMERO_FAC_EFV').AsString;
     iEfe  := q.FieldByName('NUMERO_EFV').AsInteger;
     fPend := q.FieldByName('IMPORTE_PENDIENTE_EFV').AsFloat;
-    frm := TfrmModalRegistrarPago.Create(nil);
-    try
-      frm.SetDatos(
-        Format(STituloRegistrarCobroEfectoVenta, [iEfe, fPend]),
-        Abs(fPend));
-      if fPend < 0 then
-        frm.Caption := STituloDevolucionCliente;
-      if frm.ShowModal = mrOk then
-      begin
-        iRes := dmmEfectosVenta.RegistrarCobro(
-          sSerie, sNumero, iEfe, frm.Fecha, frm.Importe, frm.Tipo, frm.Referencia);
-        if iRes > 0 then
+    if EfectosGestionadosPorAbono(ConexionPrincipal, sSerie, sNumero,
+       False) then
+      ShowMessage_fza(SAvisoAbonoTotalCobroBloqueado)
+    else if (Abs(fPend) <= 0.0001) or
+       SameText(q.FieldByName('ESTADO_EFV').AsString, 'ANULADO') then
+      ShowMessage_fza(SErrorEfectoSinImportePendiente)
+    else
+    begin
+      frm := TfrmModalRegistrarPago.Create(nil);
+      try
+        frm.SetDatos(
+          Format(STituloRegistrarCobroEfectoVenta, [iEfe, fPend]),
+          Abs(fPend));
+        if fPend < 0 then
+          frm.Caption := STituloDevolucionCliente;
+        if frm.ShowModal = mrOk then
         begin
-          if fPend < 0 then
-            ShowMessage_fza(SInfoDevolucionClienteRegistrada)
+          iRes := dmmEfectosVenta.RegistrarCobro(
+            sSerie, sNumero, iEfe, frm.Fecha, frm.Importe, frm.Tipo, frm.Referencia);
+          if iRes > 0 then
+          begin
+            if fPend < 0 then
+              ShowMessage_fza(SInfoDevolucionClienteRegistrada)
+            else
+              ShowMessage_fza(SInfoEfectoConciliado);
+          end
+          else if iRes = -3 then
+            ShowMessage_fza(SAvisoAbonoTotalCobroBloqueado)
           else
-            ShowMessage_fza(SInfoEfectoConciliado);
-        end
-        else
-          ShowMessage_fza(dmmEfectosVenta.DescribirCobroRechazado(
-            sSerie, sNumero, iEfe));
+            ShowMessage_fza(dmmEfectosVenta.DescribirCobroRechazado(
+              sSerie, sNumero, iEfe));
+        end;
+      finally
+        frm.Free;
       end;
-    finally
-      frm.Free;
     end;
   end
   else

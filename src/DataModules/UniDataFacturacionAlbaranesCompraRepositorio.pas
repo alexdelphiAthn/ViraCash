@@ -22,9 +22,9 @@ function CrearRepositorioFacturacionAlbaranesCompraUniDAC(
 implementation
 
 uses
-  System.SysUtils, System.DateUtils, Data.DB, DBAccess, UniDataProveedoresTexto,
+  System.SysUtils, Data.DB, DBAccess, UniDataProveedoresTexto,
   UniDataPedidosCompraAlbaranComun, inLibErroresBBDD,
-  UniDataComprasAgricultores, inLibMsgCompras, inLibLibrosIva;
+  UniDataComprasAgricultores, inLibMsgCompras;
 
 const
   SQL_ALBARANES_PENDIENTES =
@@ -53,8 +53,11 @@ const
     'FROM fza_facturas_compra WHERE CODIGO_EMP_FACC = :EMP ' +
     'AND MODALIDAD_FACC = :MODALIDAD AND ' +
     'CASE WHEN MODALIDAD_FACC = ''REAGP'' THEN CODIGO_CLI_FACC ' +
-    'ELSE CODIGO_PRV_FACC END = :PRV AND COALESCE(ESTADO_FACC, '''') ' +
-    'IN (''ABIERTA'', ''CERRADA'') ' +
+    'ELSE CODIGO_PRV_FACC END = :PRV AND ESTADO_FACC = ''ABIERTA'' ' +
+    'AND (MODALIDAD_FACC <> ''REAGP'' OR EXISTS (' +
+    'SELECT 1 FROM fza_empresas_series WHERE CODIGO_EMP_EMPSER = ' +
+    'CODIGO_EMP_FACC AND EMPSER = SERIE_FACC AND TIPO_DOC_EMPSER = ''FP'' ' +
+    'AND SUBTIPO_EMPSER = ''REAGP'')) ' +
     'ORDER BY FECHA_FACC DESC, NUMERO_FACC DESC';
 
 type
@@ -80,11 +83,10 @@ type
     procedure DefinirParametrosProcedimientoOpciones;
     function NuevaConsulta: TUniQuery;
     function ValidarOrigenFacturacion(
-      const ASerieAlbaran, ANumeroAlbaran, ASerieFactura,
-      ANumeroFactura: string): string;
+      const ASerieAlbaran, ANumeroAlbaran: string): string;
     function EjecutarFacturacion(AProcedimiento: TUniStoredProc;
-      const ASerieAlbaran, ANumeroAlbaran, ASerieFactura, ANumeroFactura,
-      AAlmacen: string): TResultadoFacturacionAlbaranCompra;
+      const ASerieAlbaran, ANumeroAlbaran, AAlmacen: string
+    ): TResultadoFacturacionAlbaranCompra;
     procedure ValidarCanalAgrarioDestino(
       const ADestino: TResultadoFacturacionAlbaranCompra;
       const ACanal: string);
@@ -379,15 +381,13 @@ begin
   FProcedimiento.ParamByName('p_NUMERO_FAC').AsString := ANumeroFactura;
   FProcedimiento.ParamByName('p_USUARIO').AsString := AUsuario;
   Result := EjecutarFacturacion(FProcedimiento, ASerieAlbaran,
-    ANumeroAlbaran, ASerieFactura, ANumeroFactura, '');
+    ANumeroAlbaran, '');
 end;
 
 function TRepositorioFacturacionAlbaranesCompraUniDAC.
-  ValidarOrigenFacturacion(const ASerieAlbaran, ANumeroAlbaran, ASerieFactura,
-  ANumeroFactura: string): string;
+  ValidarOrigenFacturacion(const ASerieAlbaran, ANumeroAlbaran: string): string;
 var
   Consulta: TUniQuery;
-  Fecha: TDateTime;
   Canal: string;
   Reagp, CanalAgrario: Boolean;
 begin
@@ -403,7 +403,8 @@ begin
     Consulta.Open;
     if not Consulta.IsEmpty then
     begin
-      Fecha := Consulta.FieldByName('FECHA_ALBC').AsDateTime;
+      if Consulta.FieldByName('FECHA_ALBC').IsNull then
+        raise EValidacionBBDD.Create(SAlbaranCompraSinFecha);
       Canal := Consulta.FieldByName('CODIGO_IVA_ALBC').AsString;
       Reagp := SameText(Consulta.FieldByName('MODALIDAD_ALBC').AsString, 'REAGP');
       Consulta.Close;
@@ -419,32 +420,6 @@ begin
         raise EValidacionBBDD.Create(SAlbaranOrdinarioCanalAgrario);
       if Reagp then
         Result := Canal;
-      if ANumeroFactura <> '' then
-      begin
-        Consulta.Close;
-        // Mismo orden de bloqueo que al incorporar la entrega.
-        Consulta.SQL.Text := 'SELECT NUMERO_FACC FROM fza_facturas_compra ' +
-          'WHERE SERIE_FACC = :SERIE AND NUMERO_FACC = :NUMERO FOR UPDATE';
-        Consulta.ParamByName('SERIE').AsString := ASerieFactura;
-        Consulta.ParamByName('NUMERO').AsString := ANumeroFactura;
-        Consulta.Open;
-        Consulta.Close;
-        Consulta.SQL.Text := 'SELECT 1 FROM fza_albaranes_compra ' +
-          'WHERE SERIE_FAC_ALBC = :SERIE AND NUMERO_FAC_ALBC = :NUMERO ' +
-          'AND NOT (YEAR(FECHA_ALBC) * 4 + QUARTER(FECHA_ALBC) ' +
-          '<=> :PERIODO) LIMIT 1 FOR UPDATE';
-        Consulta.ParamByName('SERIE').AsString := ASerieFactura;
-        Consulta.ParamByName('NUMERO').AsString := ANumeroFactura;
-        Consulta.ParamByName('PERIODO').DataType := ftInteger;
-        if Fecha <> 0 then
-          Consulta.ParamByName('PERIODO').AsInteger := YearOf(Fecha) * 4 +
-            PeriodoDeFechaLibrosIva(Fecha, True)
-        else
-          Consulta.ParamByName('PERIODO').Clear;
-        Consulta.Open;
-        if not Consulta.IsEmpty then
-          raise EValidacionBBDD.Create(SAlbaranCompraOtroPeriodoQueBorrador);
-      end;
     end;
   finally
     Consulta.Free;
@@ -475,7 +450,7 @@ end;
 
 function TRepositorioFacturacionAlbaranesCompraUniDAC.EjecutarFacturacion(
   AProcedimiento: TUniStoredProc; const ASerieAlbaran, ANumeroAlbaran,
-  ASerieFactura, ANumeroFactura, AAlmacen: string):
+  AAlmacen: string):
   TResultadoFacturacionAlbaranCompra;
 var
   Mensaje, CanalAgrario: string;
@@ -486,7 +461,7 @@ begin
     FConexion.StartTransaction;
   try
     CanalAgrario := ValidarOrigenFacturacion(ASerieAlbaran,
-      ANumeroAlbaran, ASerieFactura, ANumeroFactura);
+      ANumeroAlbaran);
     if not ValidarAlmacenesRecepcion(FConexion, ASerieAlbaran,
       ANumeroAlbaran, AAlmacen, drcAlbaran, Mensaje) then
       raise EValidacionBBDD.Create(Mensaje);
@@ -525,7 +500,7 @@ begin
   oProc.ParamByName('p_ALMACEN').AsString := AOpciones.Almacen;
   oProc.ParamByName('p_USUARIO').AsString := AUsuario;
   Result := EjecutarFacturacion(oProc, ASerieAlbaran, ANumeroAlbaran,
-    ASerieFactura, ANumeroFactura, AOpciones.Almacen);
+    AOpciones.Almacen);
 end;
 
 function TRepositorioFacturacionAlbaranesCompraUniDAC.

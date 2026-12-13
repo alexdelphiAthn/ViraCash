@@ -576,7 +576,6 @@ inherited frmMtoClientes: TfrmMtoClientes
                     DataBinding.DataField = 'CODIGO_PAI_CLI'
                     DataBinding.DataSource = dsTablaG
                     Enabled = False
-                    Properties.OnChange = txtNOMBRE_PAIS_CLIENTEPropertiesChange
                     TabOrder = 12
                     Width = 48
                   end
@@ -605,7 +604,7 @@ inherited frmMtoClientes: TfrmMtoClientes
                   Anchors = [akTop, akRight]
                   Caption = 'Tratamiento Fiscal'
                   TabOrder = 1
-                  Height = 265
+                  Height = 290
                   Width = 321
                   object chkREGIMENAGRICOLA: TcxDBCheckBox
                     Left = 6
@@ -692,6 +691,49 @@ inherited frmMtoClientes: TfrmMtoClientes
                     TabOrder = 4
                     Transparent = True
                     OnMouseDown = CasillaFiscalMouseDown
+                  end
+                  object lblTipoIdentificacion: TcxLabel
+                    Left = 6
+                    Top = 224
+                    Caption = 'Tipo de identificaci'#243'n'
+                    TabOrder = 5
+                  end
+                  object cbbTipoIdentificacion: TcxDBImageComboBox
+                    Left = 6
+                    Top = 247
+                    DataBinding.DataField = 'TIPO_IDENTIFICACION_CLI'
+                    DataBinding.DataSource = dsTablaG
+                    Properties.Items = <
+                      item
+                        Description = 'Sin especificar'
+                        Value = ''
+                      end
+                      item
+                        Description = '02 - NIF-IVA'
+                        Value = '02'
+                      end
+                      item
+                        Description = '03 - Pasaporte'
+                        Value = '03'
+                      end
+                      item
+                        Description = '04 - Documento oficial de residencia'
+                        Value = '04'
+                      end
+                      item
+                        Description = '05 - Certificado de residencia'
+                        Value = '05'
+                      end
+                      item
+                        Description = '06 - Otro documento'
+                        Value = '06'
+                      end
+                      item
+                        Description = '07 - No censado'
+                        Value = '07'
+                      end>
+                    TabOrder = 6
+                    Width = 307
                   end
                 end
               end

@@ -54,6 +54,7 @@ type
     procedure CambiarUbicacion(
       const AUbicacion: TUbicacionSesion
     ); virtual;
+    procedure ActualizarGrupo(const AGrupo, AGrupoRaiz: string);
     function ObtenerFechaCaja: TDateTime;
     procedure EstablecerFechaCaja(AFecha: TDateTime);
   end;
@@ -175,6 +176,18 @@ begin
   try
     FIdentidad := AIdentidad;
     FDesfaseFechaCaja := 0;
+  finally
+    FBloqueo.Release;
+  end;
+end;
+
+procedure TContextoSesionAplicacion.ActualizarGrupo(
+  const AGrupo, AGrupoRaiz: string);
+begin
+  FBloqueo.Acquire;
+  try
+    FIdentidad.Grupo := AGrupo;
+    FIdentidad.GrupoRaiz := AGrupoRaiz;
   finally
     FBloqueo.Release;
   end;

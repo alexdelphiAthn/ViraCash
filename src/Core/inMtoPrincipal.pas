@@ -215,6 +215,8 @@ type
     function ResolverDataModulePantalla(
       const AUnidadClase: string): string;
     procedure CancelarEdicionesPantallas;
+    procedure PrepararLoginPorCambioNif(AMantenimiento: TObject);
+    procedure SolicitarLoginPorCambioNif;
     procedure VincularFotoMantenimiento(AMantenimiento: TObject);
     function CrearCopiaPreviaScriptSoporte: Boolean;
     function CrearCopiaPreviaActualizacion(
@@ -372,6 +374,8 @@ type
     FMarcaSesion: string;
     FRutaRestauracionPendiente: string;
     FFalloCargaPermisosAvisado: Boolean;
+    FIdentidadBarra: TIdentidadSesion;
+    FMenusOcultosPorPermisos: TDictionary<TMenuItem, Boolean>;
     FGestorExcepciones: IGestorExcepcionesAplicacion;
     FFabricaConexiones: IFabricaConexionesUniDAC;
     FComposicion: TComposicionAplicacion;
@@ -430,7 +434,8 @@ type
     procedure AplicarInterruptorListasRegalos;
     procedure MostrarAvisoCaducidadesLotes;
     function ComprobarUbicacionSesionArranque: Boolean;
-    function PuedeAbrirMenu(AItem: TMenuItem): Boolean;
+    function PuedeAbrirMenu(AItem: TMenuItem;
+      AConsultarVigencia: Boolean = True): Boolean;
     procedure AvisarFalloCargaPermisos(const ADetalle: string);
     procedure ConfigurarTiposDestinoCopia;
     function SolicitarDestinoCopia(
@@ -492,6 +497,8 @@ type
     function AtenderAtajoMenuPrincipal(var Message: TWMKey): Boolean;
   protected
     procedure CreateWnd; override;
+    procedure Notification(AComponent: TComponent;
+      Operation: TOperation); override;
     procedure DestroyWnd; override;
   public
     { Public declarations }
@@ -752,12 +759,11 @@ procedure TfrmMtoPrincipal.AjustarBarraEstado;
 begin
   JvStatusBar1.SizeGrip := not (
     Assigned(FPresentacionInicio) and FPresentacionInicio.Compacta);
+  if Assigned(FPresentacionInicio) then
+    FPresentacionInicio.AjustarTamanoPrincipal(
+      AnchoNecesarioBarraEstado(JvStatusBar1), JvStatusBar1.Height);
   if not JvStatusBar1.SizeGrip then
-  begin
-    FPresentacionInicio.AjustarAnchoCompacto(
-      AnchoNecesarioBarraEstado(JvStatusBar1));
-    AjustarPanelesBarraEstado(JvStatusBar1, [], [], True);
-  end
+    AjustarPanelesBarraEstado(JvStatusBar1, [], [0, 1, 2], True)
   else
     AjustarPanelesBarraEstado(
       JvStatusBar1, [100, 300, 300, 150], [0, 1, 2], True);
@@ -1028,6 +1034,7 @@ procedure TfrmMtoPrincipal.ActualizarEstadoSesion(
 var
   sDistintivo: string;
 begin
+  FIdentidadBarra := AIdentidad;
   sDistintivo := '';
   jvStatusBar1.Panels[1].Text := FComposicion.DmConn.conUni.Server + ':' +
     IntToStr(FComposicion.DmConn.conUni.Port) + ' (' +
@@ -1116,7 +1123,17 @@ end;
 procedure TfrmMtoPrincipal.PresentarAplicacion(
   const AIdentidad: TIdentidadSesion;
   const AUbicacion: TUbicacionSesion);
+var
+  AvisoDemo: TStatusPanel;
 begin
+  if ParametrosApp.Licencia.Comprobada and
+     EstadoLicenciaEsDemo(ParametrosApp.Licencia.Estado) then
+  begin
+    AvisoDemo := JvStatusBar1.Panels.Add;
+    // Dejar el panel del reloj al final.
+    AvisoDemo.Index := JvStatusBar1.Panels.Count - 2;
+    AvisoDemo.Text := Format(SModoDemo, [LIMITE_FACTURAS_DEMO_DIA]);
+  end;
   ActualizarEstadoSesion(AIdentidad, AUbicacion);
   ConfigurarPresentacionPrincipal;
 end;
@@ -1224,46 +1241,62 @@ begin
   end;
 end;
 
+procedure TfrmMtoPrincipal.Notification(AComponent: TComponent;
+  Operation: TOperation);
+begin
+  if Assigned(FMenusOcultosPorPermisos) and (Operation = opRemove) and
+     (AComponent is TMenuItem) then
+    FMenusOcultosPorPermisos.Remove(TMenuItem(AComponent));
+  inherited;
+end;
+
 procedure TfrmMtoPrincipal.AplicarPermisosMenu;
 var
-  i: Integer;
+  Indice: Integer;
+
   function ProcesarItem(AItem: TMenuItem): Boolean;
   var
-    j: Integer;
-    bHayHijoVisible: Boolean;
+    Hijo: Integer;
+    Permitido, Habilitado: Boolean;
   begin
-    if AItem.Caption = '-' then
-      Result := False
-    else if AItem.Count > 0 then
+    Permitido := False;
+    if AItem.Caption <> '-' then
     begin
-      bHayHijoVisible := False;
-      for j := 0 to AItem.Count - 1 do
-        if ProcesarItem(AItem.Items[j]) then
-          bHayHijoVisible := True;
-      if not bHayHijoVisible then
+      if AItem.Count = 0 then
+        Permitido := PuedeAbrirMenu(AItem, False)
+      else
+        for Hijo := 0 to AItem.Count - 1 do
+          if ProcesarItem(AItem.Items[Hijo]) then
+            Permitido := True;
+      if Permitido then
       begin
+        if FMenusOcultosPorPermisos.TryGetValue(AItem, Habilitado) then
+        begin
+          FMenusOcultosPorPermisos.Remove(AItem);
+          AItem.RemoveFreeNotification(Self);
+          AItem.Visible := True;
+          AItem.Enabled := Habilitado;
+        end;
+      end
+      else if AItem.Visible and not FMenusOcultosPorPermisos.ContainsKey(AItem) then
+      begin
+        FMenusOcultosPorPermisos.Add(AItem, AItem.Enabled);
+        AItem.FreeNotification(Self);
         AItem.Visible := False;
         AItem.Enabled := False;
       end;
-      Result := AItem.Visible;
-    end
-    else
-    begin
-      if not PuedeAbrirMenu(AItem) then
-      begin
-        AItem.Visible := False;
-        AItem.Enabled := False;
-        RegistroLog.RegistrarInformacion(Format(
-          'Permiso %s denegado: menú oculto',
-          [FComposicion.RegistroPantallas.CodigoMenu(AItem)]));
-      end;
-      Result := AItem.Visible;
     end;
+    Result := Permitido and AItem.Visible;
   end;
+
 begin
   if Assigned(Permisos) and (Menu <> nil) then
-    for i := 0 to Menu.Items.Count - 1 do
-      ProcesarItem(Menu.Items[i]);
+  begin
+    if FMenusOcultosPorPermisos = nil then
+      FMenusOcultosPorPermisos := TDictionary<TMenuItem, Boolean>.Create;
+    for Indice := 0 to Menu.Items.Count - 1 do
+      ProcesarItem(Menu.Items[Indice]);
+  end;
 end;
 
 procedure TfrmMtoPrincipal.AyudaConsultoriaClick(Sender: TObject);
@@ -1642,10 +1675,13 @@ end;
 
 // Las pantallas de administración (PERMISOS_ADMINISTRACION) exigen una
 // concesión del usuario o de su grupo; el resto se permite si no hay regla.
-function TfrmMtoPrincipal.PuedeAbrirMenu(AItem: TMenuItem): Boolean;
+function TfrmMtoPrincipal.PuedeAbrirMenu(AItem: TMenuItem;
+  AConsultarVigencia: Boolean): Boolean;
 var
   sCodigo: string;
 begin
+  if AConsultarVigencia then
+    ActualizarPermisosAplicacion(Permisos);
   if AItem = mnuInformesPersonalizadosTickets then
     Result := IdentidadSesion.GrupoRaiz = 'S'
   else
@@ -1911,6 +1947,7 @@ begin
   FCoordinadorOperaciones := nil;
   FGestorExcepciones := nil;
   FreeAndNil(FPresentacionInicio);
+  FreeAndNil(FMenusOcultosPorPermisos);
   FreeAndNil(FIndicadoresColas);
   FreeAndNil(FProgresoBarraTareas);
   FreeAndNil(FComposicion);
@@ -2271,7 +2308,7 @@ end;
 
 procedure TfrmMtoPrincipal.WMCerrarPrincipal(var AMensaje: TMessage);
 begin
-  if AMensaje.WParam <= Ord(High(TOrigenCierre)) then
+  if AMensaje.WParam <= WPARAM(Ord(High(TOrigenCierre))) then
     CerrarConOrigen(TOrigenCierre(AMensaje.WParam));
   AMensaje.Result := 0;
 end;
@@ -2288,7 +2325,11 @@ procedure TfrmMtoPrincipal.WMSysCommand(var AMensaje: TWMSysCommand);
 var
   OrigenAnterior: TOrigenCierre;
 begin
-  if (AMensaje.CmdType and $FFF0) = SC_CLOSE then
+  if Assigned(FPresentacionInicio) and FPresentacionInicio.Compacta and
+     (((AMensaje.CmdType and $FFF0) = SC_MAXIMIZE) or
+      ((AMensaje.CmdType and $FFF0) = SC_SIZE)) then
+    AMensaje.Result := 0
+  else if (AMensaje.CmdType and $FFF0) = SC_CLOSE then
   begin
     OrigenAnterior := FOrigenCierre;
     FOrigenCierre := ocCierreVentana;
@@ -2813,6 +2854,7 @@ procedure TfrmMtoPrincipal.mnuEjecutarScriptClick(Sender: TObject);
 var
   oPreparacion: TPreparacionRestauracionCopiasVcl;
 begin
+  ActualizarPermisosAplicacion(Permisos);
   if Assigned(FCoordinadorOperaciones) and
      FCoordinadorOperaciones.EnCurso then
   begin
@@ -2850,7 +2892,24 @@ var
   bConectado        : Boolean;
   sTexto            : string;
   oPanelFecha       : TStatusPanel;
+  IdentidadVigente  : TIdentidadSesion;
 begin
+  if Assigned(Permisos) and not ContextoSesion.CerrandoAplicacion then
+  begin
+    ActualizarPermisosAplicacion(Permisos);
+    IdentidadVigente := ContextoSesion.Identidad;
+    if Permisos.Disponible and
+      ((IdentidadVigente.Grupo <> FIdentidadBarra.Grupo) or
+       (IdentidadVigente.GrupoRaiz <> FIdentidadBarra.GrupoRaiz)) then
+    begin
+      ActualizarEstadoSesion(IdentidadVigente, ContextoSesion.Ubicacion);
+      mnuEjecutarScript.Visible := IdentidadVigente.EsAdministrador;
+      mnuEjecutarScript.Enabled := IdentidadVigente.EsAdministrador;
+      ActualizarVisibilidadActualizaciones;
+    end;
+    if Permisos.Disponible then
+      AplicarPermisosMenu;
+  end;
   bConectado := False;
   ADateStr := DateToStr(Now);
   ATimeStr := FormatDateTime('hh:mm', Now);
@@ -3402,6 +3461,35 @@ begin
   end;
 end;
 
+procedure TfrmMtoPrincipal.PrepararLoginPorCambioNif(AMantenimiento: TObject);
+begin
+  if FCierreEnCurso then
+    raise EValidacionBBDD.Create(SAvisoGuardarNifFueraDelCierre);
+  if Assigned(FCoordinadorOperaciones) and FCoordinadorOperaciones.EnCurso then
+    raise EValidacionBBDD.Create(SErrorCambiarNifTransaccionActiva);
+  if HayOperacionesCajaPendientes then
+    raise EValidacionBBDD.Create(SAvisoVentasPendientesAlCambiarUsuario);
+  if Assigned(FormManager) and not FormManager.PrepararCierre(
+    function(AFormulario: TForm): Boolean
+    begin
+      Result := (AFormulario = AMantenimiento) or AFormulario.CloseQuery;
+    end) then
+    Abort;
+  if Assigned(FComposicion) and not FComposicion.PrepararCierrePrestaShop(
+    function: TDecisionCierrePrestaShop
+    begin
+      Result := ConsultarDecisionCierrePrestaShop;
+    end) then
+    Abort;
+end;
+
+procedure TfrmMtoPrincipal.SolicitarLoginPorCambioNif;
+begin
+  FReiniciando := True;
+  FRelanzarLoginPendiente := True;
+  PublicarCierreConOrigen(ocInvocarLogin);
+end;
+
 procedure TfrmMtoPrincipal.mnuInvocarLoginClick(Sender: TObject);
 begin
   // Cerrar sesion: relanza ViraCash con el conmutador /relogin (que ignora el
@@ -3585,12 +3673,7 @@ var
   iForm: Integer;
 begin
   if WindowState = wsMinimized then
-  begin
-    if Assigned(FormManager) and FormManager.ModoSDI then
-      WindowState := wsNormal
-    else
-      WindowState := wsMaximized;
-  end;
+    ShowWindow(Handle, SW_RESTORE);
   for iForm := 0 to Screen.FormCount - 1 do
   begin
     if (Screen.Forms[iForm].ClassName = 'TfrmMtoMenuCaja') and

@@ -112,8 +112,8 @@ type
       const ASolicitud: TSolicitudRectificativaFactura
     ): TResultadoRectificativaFactura;
     procedure ValidarSaldoAntesDeEmitir(const ASerie, ANumero: string);
-    procedure CompletarEmision(
-      const ASerie, ANumero, AUsuario: string);
+    function CompletarEmision(
+      const ASerie, ANumero, AUsuario: string): string;
   end;
 
 function NuevoTipoFacturaVerifactu(
@@ -380,6 +380,13 @@ begin
       [ASolicitud.Serie, ANumero]);
 end;
 
+function AvisoDevolucionAbono(AImporte: Currency): string;
+begin
+  Result := '';
+  if AImporte > 0 then
+    Result := Format(SAvisoAbonoTotalDevolucion, [AImporte]);
+end;
+
 function TServicioRectificativaFactura.Crear(
   const ASolicitud: TSolicitudRectificativaFactura
 ): TResultadoRectificativaFactura;
@@ -387,6 +394,7 @@ var
   oDatos: TDatosOrigenRectificativa;
   oValidacion: TResultadoOperacionFactura;
   sNumero: string;
+  ImporteDevolucion: Currency;
 begin
   Result := Default(TResultadoRectificativaFactura);
 
@@ -395,6 +403,7 @@ begin
   // medias con el número FC consumido (FZ-ISSUE-148). Los SP y la cola
   // solo abren transacción propia si no hay una abierta (FZ-ISSUE-143).
   sNumero := '';
+  ImporteDevolucion := 0;
   FUnidadTrabajo.Ejecutar(
     procedure
     begin
@@ -412,7 +421,7 @@ begin
         FUsuario,
         oDatos.CodigoEmpresa);
       if OperacionRectificativaEsFiscal(ASolicitud.Operacion) then
-        FCola.VincularRectificativa(
+        ImporteDevolucion := FCola.VincularRectificativa(
           FParametrosApp,
           FParametrosCaja,
           FEmision,
@@ -425,6 +434,9 @@ begin
   Result.Emitida := ASolicitud.EmitirAlCrear;
   Result.Mensaje := MensajeResultado(
     ASolicitud, sNumero, oDatos.FormatoDocumento);
+  if ImporteDevolucion > 0 then
+    Result.Mensaje := Result.Mensaje + sLineBreak + sLineBreak +
+      AvisoDevolucionAbono(ImporteDevolucion);
 end;
 
 procedure TServicioRectificativaFactura.ValidarSaldoAntesDeEmitir(
@@ -433,15 +445,15 @@ begin
   FRepositorio.ValidarSaldoAntesDeEmitir(ASerie, ANumero);
 end;
 
-procedure TServicioRectificativaFactura.CompletarEmision(
-  const ASerie, ANumero, AUsuario: string);
+function TServicioRectificativaFactura.CompletarEmision(
+  const ASerie, ANumero, AUsuario: string): string;
 begin
-  FCola.CompletarRectificativa(
+  Result := AvisoDevolucionAbono(FCola.CompletarRectificativa(
     FParametrosApp,
     FParametrosCaja,
     AUsuario,
     ASerie,
-    ANumero);
+    ANumero));
 end;
 
 function CrearServicioRectificativaFactura(

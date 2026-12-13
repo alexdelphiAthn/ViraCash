@@ -68,7 +68,7 @@ type
 implementation
 
 uses
-  inLibMensajesVcl,
+  inLibMensajesVcl, UniDataFacturasOperaciones,
   Windows, System.SysUtils, Vcl.Controls, Vcl.Forms, Vcl.Dialogs,
   inMtoModalRegistrarPago, inMtoModalSeleccionarBanco,
   inMtoModalImpRecFac,
@@ -90,7 +90,9 @@ end;
 class procedure TCoordinadorCobrosFacturaVcl.MostrarResultadoGeneracion(
   AResultado: Integer);
 begin
-  if AResultado = -2 then
+  if AResultado = -3 then
+    ShowMessage_fza(SAvisoAbonoTotalCarteraResuelta)
+  else if AResultado = -2 then
     ShowMessage_fza(SAvisoAbonoVentaNoEmitido)
   else if AResultado > 0 then
     ShowMessage_fza(Format(SInfoEfectosCobroGenerados, [AResultado]))
@@ -112,7 +114,12 @@ var
   sPreferido: string;
   iResultado: Integer;
 begin
-  if HayCabecera(AContexto) then
+  if HayCabecera(AContexto) and AContexto.EsVentaMayor and
+     EfectosGestionadosPorAbono(AContexto.Conexion,
+       AContexto.Cabecera.FieldByName('SERIE_FAC').AsString,
+       AContexto.Cabecera.FieldByName('NUMERO_FAC').AsString, True) then
+    ShowMessage_fza(SAvisoAbonoTotalCarteraResuelta)
+  else if HayCabecera(AContexto) then
   begin
     if AContexto.EsVentaMayor then
       AContexto.DataModule.GuardarFacturaPendiente
@@ -188,7 +195,7 @@ var
   Formulario: TfrmModalRegistrarPago;
   Solicitud: TSolicitudRegistroCobroFactura;
   fPendiente: Double;
-  iEfecto: Integer;
+  iEfecto, iResultado: Integer;
 begin
   if AContexto.EsVentaMayor then
   begin
@@ -202,7 +209,12 @@ begin
         'NUMERO_EFV').AsInteger;
       fPendiente := AContexto.Efectos.FieldByName(
         'IMPORTE_PENDIENTE_EFV').AsFloat;
-      if Abs(fPendiente) <= 0.0001 then
+      if HayCabecera(AContexto) and EfectosGestionadosPorAbono(
+        AContexto.Conexion, AContexto.Cabecera.FieldByName('SERIE_FAC').AsString,
+        AContexto.Cabecera.FieldByName('NUMERO_FAC').AsString, False) then
+        ShowMessage_fza(SAvisoAbonoTotalCobroBloqueado)
+      else if (Abs(fPendiente) <= 0.0001) or SameText(
+        AContexto.Efectos.FieldByName('ESTADO_EFV').AsString, 'ANULADO') then
       begin
         ShowMessage_fza(SErrorEfectoSinImportePendiente);
       end
@@ -235,13 +247,16 @@ begin
             Solicitud.Importe := Formulario.Importe;
             Solicitud.Tipo := Formulario.Tipo;
             Solicitud.Referencia := Formulario.Referencia;
-            if AContexto.Aplicacion.Registrar(Solicitud) > 0 then
+            iResultado := AContexto.Aplicacion.Registrar(Solicitud);
+            if iResultado > 0 then
             begin
               if fPendiente < 0 then
                 ShowMessage_fza(SInfoDevolucionClienteRegistrada)
               else
                 ShowMessage_fza(SInfoEfectoConciliado);
             end
+            else if iResultado = -3 then
+              ShowMessage_fza(SAvisoAbonoTotalCobroBloqueado)
             else
               ShowMessage_fza(SErrorConciliarEfecto);
             if Assigned(AContexto.RefrescarEfectos) then

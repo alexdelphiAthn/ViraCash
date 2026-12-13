@@ -52,16 +52,22 @@ type
     procedure unqrySeriesAfterPost(DataSet: TDataSet);
     procedure unqrySeriesAfterInsert(DataSet: TDataSet);
     procedure unqryBancosBeforePost(DataSet: TDataSet);
-    procedure unqryBancosAfterInsert(DataSet: TDataSet);
+    procedure unqryBancosNewRecord(DataSet: TDataSet);
     procedure unqryTablaGAfterDelete(DataSet: TDataSet);
     procedure unqryTablaGBeforeDelete(DataSet: TDataSet);
   private
     FEncolarPrecioPrestaShop: Boolean;
+    FCambioNifPendiente: Boolean;
+    FGrabandoFicha: Boolean;
+    FAlValidarCambioNif: TNotifyEvent;
+    FAlGuardarCambioNif: TNotifyEvent;
     // FZ-ISSUE-354: la casilla de recargo cambió en esta edición.
     FRecargoCambiado: Boolean;
     // Clientes a los que se pueden emitir las facturas internas TA/TV.
     FClientesTraspasos: TUniQuery;
     FDsClientesTraspasos: TDataSource;
+    procedure AplicarCambiosTrasGrabar(DataSet: TDataSet;
+      AConexion: TUniConnection);
     procedure AsegurarClienteTraspasosEnAlta(DataSet: TDataSet);
     procedure GrabarClienteTraspasos(
       DataSet: TDataSet;
@@ -83,6 +89,14 @@ type
     procedure ValidarSerieOtraEmpresa;
     { Private declarations }
   public
+    function NifCambiadoEnEdicion: Boolean;
+    procedure GrabarCambiosDocumento; override;
+    procedure ConfirmarCambiosDiferidos; override;
+    procedure RestaurarCambiosDiferidos; override;
+    property AlValidarCambioNif: TNotifyEvent
+      read FAlValidarCambioNif write FAlValidarCambioNif;
+    property AlGuardarCambioNif: TNotifyEvent
+      read FAlGuardarCambioNif write FAlGuardarCambioNif;
     procedure GetCodigoAutoEmpresa;
     procedure GetCodigoAutoRetencion;
     procedure GetCodigoAutoSerie;
@@ -113,10 +127,11 @@ uses
   UniDataValoresAutomaticosRepositorio,
   System.Diagnostics,
   UniDataAperturaConsultas,
-  inLibFormatoDocumento, inLibIBAN, inLibMsgComun,
+  inLibFormatoDocumento, inLibDocumentoFiscal, inLibIBAN, inLibMsgComun,
   inLibMsgFacturas, UniDataPrestaShopEncolado,
   inLibClienteTraspasosEmpresa, UniDataClienteTraspasosEmpresaRepositorio,
-  UniDataSeriesEmpresaRepositorio, inLibErroresBBDD, inLibMsgConfiguracion;
+  UniDataSeriesEmpresaRepositorio, inLibErroresBBDD, inLibMsgConfiguracion,
+  inLibLicenciaAplicacion;
 
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
@@ -320,7 +335,7 @@ begin
 
 end;
 
-procedure TdmEmpresas.unqryBancosAfterInsert(DataSet: TDataSet);
+procedure TdmEmpresas.unqryBancosNewRecord(DataSet: TDataSet);
 begin
   inherited;
   // Codigo a 0 -> lo asigna el contador 'EB' en el BeforePost.
@@ -334,42 +349,44 @@ procedure TdmEmpresas.unqryBancosBeforePost(DataSet: TDataSet);
 var
   sIban, sCCC, sBanco, sDC, sCuenta: string;
   stErr: TStringList;
-  function FindField(const ANombre: string): TField;
-  begin
-    Result := unqryBancos.FindField(ANombre);
-  end;
 begin
   inherited;
-  if ( (unqryTablaG.State = dsInsert) or
-       (unqryTablaG.State = dsEdit) ) then
-    unqryTablaG.Post;
-  sIban := Trim(FindField('IBAN_EMPBAN').AsString);
+  sIban := Trim(DataSet.FieldByName('IBAN_EMPBAN').AsString);
   if (sIban = '') and
-     SameText(FindField('ESACTIVO_EMPBAN').AsString, 'S') and
-     SameText(FindField('ESDEFECTO_PAGO_EMPBAN').AsString, 'S') then
-    raise ERangeError.Create(SInfoCuentaEmpresaSinIban);
-    if (sIban <> '') then
-    begin
-      stErr := TStringList.Create;
-      try
-        if (not TIBAN.ValidarIBAN(sIban, stErr)) then
-          raise ERangeError.CreateFmt(SErrorIbanEmpresa, [stErr.Text]);
-      finally
-        FreeAndNil(stErr);
-      end;
-      sIban := TIBAN.FormatearElectronico(sIban);
-      FindField('IBAN_EMPBAN').AsString := sIban;
-      // Descomposicion del CCC espanol: entidad(4) + oficina(4) + DC + cuenta.
-      sCCC := TIBAN.ExtraerCCC(sIban);
-      if (TIBAN.DescomponerCCC(sCCC, sBanco, sDC, sCuenta)) then
-      begin
-        FindField('ENTIDAD_EMPBAN').AsString        := Copy(sBanco, 1, 4);
-        FindField('OFICINA_EMPBAN').AsString        := Copy(sBanco, 5, 4);
-        FindField('DIGITO_CONTROL_EMPBAN').AsString := sDC;
-        FindField('CUENTA_EMPBAN').AsString         := sCuenta;
-        FindField('CODIGO_BAN_EMPBAN').AsString     := Copy(sBanco, 1, 4);
-      end;
+     SameText(DataSet.FieldByName('ESACTIVO_EMPBAN').AsString, 'S') and
+     ((DataSet.State = dsInsert) or
+      SameText(DataSet.FieldByName('ESDEFECTO_PAGO_EMPBAN').AsString,
+        'S')) then
+  begin
+    NotificarAdvertencia(SInfoCuentaEmpresaSinIban);
+    Abort;
   end;
+  if sIban <> '' then
+  begin
+    stErr := TStringList.Create;
+    try
+      if not TIBAN.ValidarIBAN(sIban, stErr) then
+      begin
+        NotificarAdvertencia(Format(SErrorIbanEmpresa, [Trim(stErr.Text)]));
+        Abort;
+      end;
+    finally
+      stErr.Free;
+    end;
+    sIban := TIBAN.FormatearElectronico(sIban);
+    DataSet.FieldByName('IBAN_EMPBAN').AsString := sIban;
+    sCCC := TIBAN.ExtraerCCC(sIban);
+    if TIBAN.DescomponerCCC(sCCC, sBanco, sDC, sCuenta) then
+    begin
+      DataSet.FieldByName('ENTIDAD_EMPBAN').AsString := Copy(sBanco, 1, 4);
+      DataSet.FieldByName('OFICINA_EMPBAN').AsString := Copy(sBanco, 5, 4);
+      DataSet.FieldByName('DIGITO_CONTROL_EMPBAN').AsString := sDC;
+      DataSet.FieldByName('CUENTA_EMPBAN').AsString := sCuenta;
+      DataSet.FieldByName('CODIGO_BAN_EMPBAN').AsString := Copy(sBanco, 1, 4);
+    end;
+  end;
+  if unqryTablaG.State in dsEditModes then
+    unqryTablaG.Post;
   ActualizarAuditoria(DataSet);
   GetCodigoAutoBanco;
 end;
@@ -482,6 +499,22 @@ end;
 
 procedure TdmEmpresas.unqryTablaGAfterPost(DataSet: TDataSet);
 var
+  Conexion: TUniConnection;
+begin
+  Conexion := TUniQuery(DataSet).Connection;
+  try
+    AplicarCambiosTrasGrabar(DataSet, Conexion);
+  finally
+    // En autocommit el Post ya se ha confirmado, incluso si falla un
+    // ajuste auxiliar. El guardado transaccional notifica tras su commit.
+    if not Conexion.InTransaction then
+      ConfirmarCambiosDiferidos;
+  end;
+end;
+
+procedure TdmEmpresas.AplicarCambiosTrasGrabar(DataSet: TDataSet;
+  AConexion: TUniConnection);
+var
   oCampoFormato: TField;
   oCampoPie1: TField;
   oCampoPie2: TField;
@@ -489,15 +522,9 @@ var
   oCampoPie4: TField;
   sCodigo: string;
   sFormato: string;
-  oConexion: TUniConnection;
   unqryPie: TUniQuery;
   unqryFormato: TUniQuery;
 begin
-  // Usar la conexion del Post evita bloquear la misma fila que la
-  // conexion principal.
-  oConexion := ConexionPrincipal;
-  if DataSet is TUniQuery then
-    oConexion := TUniQuery(DataSet).Connection;
   oCampoFormato := DataSet.FindField('FORMATO_DOCUMENTO_EMP');
   if oCampoFormato <> nil then
   begin
@@ -507,7 +534,7 @@ begin
       sFormato := FORMATO_DOCUMENTO_DEFECTO;
     unqryFormato := TUniQuery.Create(nil);
     try
-      unqryFormato.Connection := oConexion;
+      unqryFormato.Connection := AConexion;
       unqryFormato.SQL.Text :=
         'UPDATE fza_empresas ' +
         '   SET FORMATO_DOCUMENTO_EMP = :FORMATO ' +
@@ -531,7 +558,7 @@ begin
     sCodigo := DataSet.FieldByName('CODIGO_EMP_EMP').AsString;
     unqryPie := TUniQuery.Create(nil);
     try
-      unqryPie.Connection := oConexion;
+      unqryPie.Connection := AConexion;
       unqryPie.SQL.Text :=
         'UPDATE fza_empresas ' +
         '   SET TEXTO_PIE_TICKET_CAJA_1_EMP = :PIE1, ' +
@@ -553,15 +580,15 @@ begin
       FreeAndNil(unqryPie);
     end;
   end;
-  GrabarClienteTraspasos(DataSet, oConexion);
-  AsegurarContadorCompraEmpresa(oConexion,
+  GrabarClienteTraspasos(DataSet, AConexion);
+  AsegurarContadorCompraEmpresa(AConexion,
     DataSet.FieldByName('CODIGO_EMP_EMP').AsString, IdentidadSesion.Usuario);
-  GrabarTotalMaximoLinea(DataSet, oConexion);
-  SincronizarRecargoClienteTraspasos(DataSet, oConexion);
+  GrabarTotalMaximoLinea(DataSet, AConexion);
+  SincronizarRecargoClienteTraspasos(DataSet, AConexion);
   try
     if FEncolarPrecioPrestaShop then
       EncolarTodosWebPrestaShop(
-        oConexion,
+        AConexion,
         True,
         False,
         IdentidadSesion.Usuario);
@@ -952,6 +979,43 @@ begin
   end;
 end;
 
+function TdmEmpresas.NifCambiadoEnEdicion: Boolean;
+var
+  Nif: TField;
+begin
+  Nif := unqryTablaG.FindField('NIF_EMP');
+  Result := (unqryTablaG.State = dsEdit) and Assigned(Nif) and
+    (NormalizarNifLicencia(VarToStr(Nif.OldValue)) <>
+     NormalizarNifLicencia(Nif.AsString));
+end;
+
+procedure TdmEmpresas.GrabarCambiosDocumento;
+begin
+  FGrabandoFicha := True;
+  try
+    inherited;
+  finally
+    FGrabandoFicha := False;
+  end;
+end;
+
+procedure TdmEmpresas.ConfirmarCambiosDiferidos;
+begin
+  inherited;
+  if FCambioNifPendiente then
+  begin
+    FCambioNifPendiente := False;
+    if Assigned(FAlGuardarCambioNif) then
+      FAlGuardarCambioNif(Self);
+  end;
+end;
+
+procedure TdmEmpresas.RestaurarCambiosDiferidos;
+begin
+  FCambioNifPendiente := False;
+  inherited;
+end;
+
 procedure TdmEmpresas.unqryTablaGBeforePost(DataSet: TDataSet);
 var
   bError:Boolean;
@@ -966,6 +1030,7 @@ begin
   inherited;
   FEncolarPrecioPrestaShop := False;
   FRecargoCambiado := False;
+  FCambioNifPendiente := False;
   FindField('RAZON_SOCIAL_EMP').AsString :=
     Trim(FindField('RAZON_SOCIAL_EMP').AsString);
   // Validar antes de grabar detalles también en altas (FZ-ISSUE-845).
@@ -974,6 +1039,21 @@ begin
     FindField('RAZON_SOCIAL_EMP').FocusControl;
     raise ECampoObligatorioBBDD.Create('RAZON_SOCIAL_EMP',
       Format(SErrorBBDDCampoObligatorio, [SEtiquetaRazonSocialEmpresa]));
+  end;
+  if PaisEsEspana(FindField('CODIGO_PAI_EMP').AsString,
+      FindField('NOMBRE_PAI_EMP').AsString) and
+     not DocumentoFiscalValido(FindField('NIF_EMP').AsString) then
+  begin
+    FindField('NIF_EMP').FocusControl;
+    raise EValidacionBBDD.CreateFmt(SErrorNifEmpresaFactura,
+      [MensajeDocumentoFiscalInvalido(FindField('NIF_EMP').AsString)]);
+  end;
+  FCambioNifPendiente := NifCambiadoEnEdicion;
+  if FCambioNifPendiente and Assigned(FAlValidarCambioNif) then
+  begin
+    if unqryTablaG.Connection.InTransaction and not FGrabandoFicha then
+      raise EValidacionBBDD.Create(SErrorCambiarNifTransaccionActiva);
+    FAlValidarCambioNif(Self);
   end;
   bError := False;
   if ((unqryRetenciones.State = dsInsert) or

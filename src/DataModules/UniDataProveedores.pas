@@ -77,6 +77,7 @@ type
     procedure AsignarMaestroCabecera(ADataSource: TDataSource); override;
     procedure GetCodigoAutoProveedor;
     procedure ValidarIbanProveedor;
+    function ProveedorUsaVies: Boolean;
     procedure ActualizarIvaExentoIntracomunitarioPorPais(
       const APais: string);
     // Override: ya no abre nada en el flujo inicial. Las dos queries
@@ -107,7 +108,7 @@ uses
   inLibDocumentoFiscal, inLibErroresBBDD, inLibIBAN,
   UniDataValoresAutomaticosRepositorio, System.Diagnostics,
   UniDataAperturaConsultas, inLibFiltroUsuario, UniDataComprasDirectas,
-  inLibMsgCompras;
+  inLibMsgCompras, System.Variants;
 
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
@@ -123,6 +124,7 @@ var
   Tipo: TDocumentoCompraProveedor;
 begin
   inherited;
+  ConfigurarCabeceraDocumento('fza_proveedores', 'CODIGO_PRV_PRV');
   // Solo Connection. Los .Open se han movido a AbrirDetalles.
   unqryArticulos.Connection := ConexionPrincipal;
   unqryLinFacturasArticulos.Connection := ConexionPrincipal;
@@ -285,6 +287,23 @@ begin
   AbrirConsultaConTiempo(
     unqryPaises, TAG, 'unqryPaises', RegistroLog);
   RegistroLog.RegistrarRendimiento(TAG, 'TOTAL', sw.ElapsedMilliseconds);
+end;
+
+function TdmProveedores.ProveedorUsaVies: Boolean;
+var
+  Pais: Variant;
+begin
+  Result := False;
+  if unqryTablaG.Active and not unqryTablaG.IsEmpty and
+    unqryPaises.Active then
+  begin
+    Pais := unqryPaises.Lookup('CODIGO',
+      unqryTablaG.FieldByName('CODIGO_PAI_PRV').AsString,
+      'COD_ALPHA2_PAI;ESMIEMBRO_UE_PAI');
+    if VarIsArray(Pais) then
+      Result := (VarToStr(Pais[0]) <> 'ES') and
+        (VarToStr(Pais[1]) = 'S');
+  end;
 end;
 
 procedure TdmProveedores.AsegurarArticulosAbierta;

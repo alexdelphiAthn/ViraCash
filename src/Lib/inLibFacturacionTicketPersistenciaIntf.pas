@@ -30,6 +30,11 @@ type
     Nif: string;
     CodigoPais: string;
     NombrePais: string;
+    ISO2: string;
+    EsUE: Boolean;
+    EsIntracomunitario: Boolean;
+    EsExento: Boolean;
+    TipoIdentificacion: string;
     FormaPago: string;
   end;
 

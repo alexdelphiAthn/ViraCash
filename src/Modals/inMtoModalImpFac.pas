@@ -112,6 +112,7 @@ type
       out AReferencias: TReferenciasComandoFactura): Boolean;
     procedure AjustarSujetosFactura(ABanda: TfrxBand);
     procedure AplicarClienteImpresion(AInforme: TfrxReport);
+    procedure AplicarRotulosFiscales(AInforme: TfrxReport);
     procedure AplicarFormaPagoReport(AReport: TfrxReport);
     procedure PrepararConsultaFactura(AEsFormatoTicket,
       AImprimirLotesTicket: Boolean);
@@ -641,6 +642,7 @@ begin
   AplicarSkuDescripcionReport(frxrprt1);
   AplicarFormaPagoReport(frxrprt1);
   AplicarClienteImpresion(frxrprt1);
+  AplicarRotulosFiscales(frxrprt1);
   AjustarFormatoBasesFactura(frxrprt1);
   // El QR debe estar en la banda de datos para aparecer en la página
   // preparada por FastReport, incluso con un formato guardado antiguo.
@@ -696,6 +698,39 @@ begin
       oCampo := dmFac.unqryLinFacPrint.FindField('ESFACTURA_TA_CAJA');
       if oCampo <> nil then
         Component.Visible := SameText(oCampo.AsString, 'S');
+    end;
+  end;
+end;
+
+procedure TfrmPrintFac.AplicarRotulosFiscales(AInforme: TfrxReport);
+var
+  Objeto: TObject;
+  Memo: TfrxMemoView;
+  Objetos: TList;
+  Texto: string;
+  Indice: Integer;
+begin
+  if (dmFac <> nil) and dmFac.unqryFacPrint.Active and
+     Assigned(dmFac.unqryFacPrint.FindField('TEXTO_LEGAL_CLIENTE_IMP')) then
+  begin
+    AInforme.ScriptText.Text := StringReplace(AInforme.ScriptText.Text,
+      '"TEXTO_LEGAL_CLIENTE_FAC"', '"TEXTO_LEGAL_CLIENTE_IMP"',
+      [rfReplaceAll, rfIgnoreCase]);
+    Objetos := AInforme.AllObjects;
+    for Indice := 0 to Objetos.Count - 1 do
+    begin
+      Objeto := TObject(Objetos[Indice]);
+      if Objeto is TfrxMemoView then
+      begin
+        Memo := TfrxMemoView(Objeto);
+        Texto := StringReplace(Memo.Text, '"TEXTO_LEGAL_CLIENTE_FAC"',
+          '"TEXTO_LEGAL_CLIENTE_IMP"', [rfReplaceAll, rfIgnoreCase]);
+        if (Pos('"NIF_CLIENTE_FAC"', Texto) > 0) or
+           (Pos('"NIF_CLIENTE_IMP"', Texto) > 0) then
+          Texto := StringReplace(Texto, 'NIF:',
+            '[Facturas."ROTULO_IDENTIFICACION_IMP"]', [rfIgnoreCase]);
+        Memo.Text := Texto;
+      end;
     end;
   end;
 end;

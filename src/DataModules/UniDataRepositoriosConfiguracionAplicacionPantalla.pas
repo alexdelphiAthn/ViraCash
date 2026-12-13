@@ -60,21 +60,15 @@ function CrearFiltrosAplicacionPantalla(
   AOwner: TComponent): TComposicionFiltrosAplicacionPantalla;
 function CrearInformesGuiasAplicacionPantalla(
   AConexion: TUniConnection): IInformesGuiasCache;
-function CargarPermisosAplicacionPantalla(
-  AConexion: TUniConnection;
-  const AIdentidad: TIdentidadSesion): IPermisosAplicacion;
-function CrearPermisosNoDisponiblesPantalla(
-  const AIdentidad: TIdentidadSesion): IPermisosAplicacion;
-
 implementation
 
 uses
-  inLibAppParam, inLibCajaParam, inLibPermisos,
+  inLibAppParam, inLibCajaParam,
   inLibTraducciones,
   UniDataArticulosValidadorRepositorio,
   UniDataCatalogoSqlAplicacion, UniDataFiltros,
   UniDataFotosRepositorio, UniDataInformesGuiasRepositorio,
-  UniDataPerfiles, UniDataPermisosRepositorio,
+  UniDataPerfiles,
   UniDataTraduccionesRepositorio;
 
 function CrearPerfilesAplicacionPantalla(
@@ -177,31 +171,6 @@ function CrearInformesGuiasAplicacionPantalla(
 begin
   Result := TInformesGuiasCache.Create(
     TLectorInformesGuiasUniDAC.Create(AConexion));
-end;
-
-function CrearIdentidadPermisos(
-  const AIdentidad: TIdentidadSesion): TIdentidadPermisos;
-begin
-  Result := TIdentidadPermisos.Crear(
-    AIdentidad.Usuario,
-    AIdentidad.Grupo,
-    AIdentidad.EsAdministrador);
-end;
-
-function CargarPermisosAplicacionPantalla(
-  AConexion: TUniConnection;
-  const AIdentidad: TIdentidadSesion): IPermisosAplicacion;
-begin
-  Result := UniDataPermisosRepositorio.TCargadorPermisosUniDAC.Cargar(
-    AConexion,
-    CrearIdentidadPermisos(AIdentidad));
-end;
-
-function CrearPermisosNoDisponiblesPantalla(
-  const AIdentidad: TIdentidadSesion): IPermisosAplicacion;
-begin
-  Result := TPermisosAplicacion.CrearNoDisponible(
-    CrearIdentidadPermisos(AIdentidad));
 end;
 
 end.

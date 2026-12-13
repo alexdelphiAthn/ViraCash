@@ -66,6 +66,7 @@ function ComprobarLicenciaAplicacion(
   out AMensaje, ACodigoEsperado, ACodigoGuardado: string;
   const ANifEmpresa: string = ''; AComprobarEmpresa: Boolean = False): Boolean;
 function HayConmutadorRegistroLicencia: Boolean;
+function NormalizarNifLicencia(const ANif: string): string;
 function EstadoLicenciaEsDemo(AEstado: TEstadoLicenciaAplicacion): Boolean;
 function ContarFacturasDemoDia(
                                const ARepositorio:

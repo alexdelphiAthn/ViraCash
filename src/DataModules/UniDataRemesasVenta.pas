@@ -42,6 +42,7 @@ type
       ANumEfec: Integer; AFecha: TDateTime; AImporte: Double;
       const ATipo, AReferencia, AEntidad: string): Integer;
     procedure RecalcularRemesa(const ASerie, ANumero: string);
+    function GuardarDatosSepa(const ADatos: TDatosSepaRemesaVenta): Boolean;
   public
     // El form empuja su dsTablaG; el DM ya no usa GetOwnerForm.
     procedure AsignarMaestroCabecera(ADataSource: TDataSource); override;
@@ -52,9 +53,10 @@ type
     function CobroRealizadoRemesa: Double;
     function EliminarRemesa: Boolean;
     procedure CargarDatosSepa(var ADatos: TDatosSepaRemesaVenta);
-    function GenerarOrdenSepa(const AArchivo: string): Integer;
-    function GuardarDatosSepa(
-      const ADatos: TDatosSepaRemesaVenta): Boolean;
+    function GenerarOrdenSepa(const ADatos: TDatosSepaRemesaVenta;
+      const AArchivo: string): Integer;
+    function Editable: Boolean;
+    procedure ComprobarEditable;
     function PendienteRemesa: Double;
     function QuitarEfectoActual: Boolean;
     function RegistrarCobroEfectoActual(AFecha: TDateTime; AImporte: Double;
@@ -67,7 +69,8 @@ type
 implementation
 
 uses
-  inLibMsgVentas, UniDataSepaRemesasVentaRepositorio;
+  Winapi.Windows, System.IOUtils, inLibMsgVentas,
+  UniDataSepaRemesasVentaRepositorio;
 
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
@@ -486,6 +489,7 @@ begin
     ds := unqryEfectosRemesa;
     sSerieRem := unqryTablaG.FieldByName('SERIE_REMV').AsString;
     sNumeroRem := unqryTablaG.FieldByName('NUMERO_REMV').AsString;
+    LeerRemesaVentaEditable(ConexionPrincipal, sSerieRem, sNumeroRem, True);
     q := TUniQuery.Create(nil);
     try
       q.Connection := ConexionPrincipal;
@@ -562,6 +566,8 @@ begin
       try
         if bTxOwned then
           ConexionPrincipal.StartTransaction;
+        LeerRemesaVentaEditable(ConexionPrincipal, sSerieRem, sNumeroRem,
+          True);
         // 1. Desvincular los efectos de la remesa y restaurar su estado.
         q.SQL.Text :=
           'UPDATE fza_efectos_venta ' +
@@ -608,6 +614,7 @@ function TdmRemesasVenta.AsignarBancoRemesa(
   const ACodigoEmpban: string): Boolean;
 var
   q: TUniQuery;
+  TransaccionPropia: Boolean;
   sSerieRem: string;
   sNumeroRem: string;
 begin
@@ -621,47 +628,56 @@ begin
     q := TUniQuery.Create(nil);
     try
       q.Connection := ConexionPrincipal;
-      q.SQL.Text :=
-        'UPDATE fza_remesas_venta ' +
-        '   SET ENTIDAD_REMV = :entidad, ' +
-        '       OFICINA_REMV = :oficina, ' +
-        '       DIGITO_CONTROL_REMV = :dc, ' +
-        '       CUENTA_REMV = :cuenta, ' +
-        '       IBAN_REMV = :iban, ' +
-        '       INSTANTE_MODIF = NOW(), ' +
-        '       USUARIO_MODIF = :usuario ' +
-        ' WHERE SERIE_REMV = :serie ' +
-        '   AND NUMERO_REMV = :numero';
-      q.ParamByName('entidad').AsString :=
-        unqryBancosEmpresa.FieldByName('ENTIDAD_EMPBAN').AsString;
-      q.ParamByName('oficina').AsString :=
-        unqryBancosEmpresa.FieldByName('OFICINA_EMPBAN').AsString;
-      q.ParamByName('dc').AsString :=
-        unqryBancosEmpresa.FieldByName('DIGITO_CONTROL_EMPBAN').AsString;
-      q.ParamByName('cuenta').AsString :=
-        unqryBancosEmpresa.FieldByName('CUENTA_EMPBAN').AsString;
-      q.ParamByName('iban').AsString :=
-        unqryBancosEmpresa.FieldByName('IBAN_EMPBAN').AsString;
-      q.ParamByName('usuario').AsString := IdentidadSesion.Usuario;
-      q.ParamByName('serie').AsString := sSerieRem;
-      q.ParamByName('numero').AsString := sNumeroRem;
-      q.ExecSQL;
-      q.SQL.Text :=
-        'UPDATE fza_efectos_venta ' +
-        '   SET CODIGO_EMPBAN_EFV = :codigo, ' +
-        '       IBAN_EMP_EFV = :iban, ' +
-        '       INSTANTE_MODIF = NOW(), ' +
-        '       USUARIO_MODIF = :usuario ' +
-        ' WHERE SERIE_REMV_EFV = :serie ' +
-        '   AND NUMERO_REMV_EFV = :numero';
-      q.ParamByName('codigo').AsString := ACodigoEmpban;
-      q.ParamByName('iban').AsString :=
-        unqryBancosEmpresa.FieldByName('IBAN_EMPBAN').AsString;
-      q.ParamByName('usuario').AsString := IdentidadSesion.Usuario;
-      q.ParamByName('serie').AsString := sSerieRem;
-      q.ParamByName('numero').AsString := sNumeroRem;
-      q.ExecSQL;
-      Result := True;
+      TransaccionPropia := IniciarTransaccionRemesa;
+      try
+        LeerRemesaVentaEditable(ConexionPrincipal, sSerieRem, sNumeroRem,
+          True);
+        q.SQL.Text :=
+          'UPDATE fza_remesas_venta ' +
+          '   SET ENTIDAD_REMV = :entidad, ' +
+          '       OFICINA_REMV = :oficina, ' +
+          '       DIGITO_CONTROL_REMV = :dc, ' +
+          '       CUENTA_REMV = :cuenta, ' +
+          '       IBAN_REMV = :iban, ' +
+          '       INSTANTE_MODIF = NOW(), ' +
+          '       USUARIO_MODIF = :usuario ' +
+          ' WHERE SERIE_REMV = :serie ' +
+          '   AND NUMERO_REMV = :numero';
+        q.ParamByName('entidad').AsString :=
+          unqryBancosEmpresa.FieldByName('ENTIDAD_EMPBAN').AsString;
+        q.ParamByName('oficina').AsString :=
+          unqryBancosEmpresa.FieldByName('OFICINA_EMPBAN').AsString;
+        q.ParamByName('dc').AsString :=
+          unqryBancosEmpresa.FieldByName('DIGITO_CONTROL_EMPBAN').AsString;
+        q.ParamByName('cuenta').AsString :=
+          unqryBancosEmpresa.FieldByName('CUENTA_EMPBAN').AsString;
+        q.ParamByName('iban').AsString :=
+          unqryBancosEmpresa.FieldByName('IBAN_EMPBAN').AsString;
+        q.ParamByName('usuario').AsString := IdentidadSesion.Usuario;
+        q.ParamByName('serie').AsString := sSerieRem;
+        q.ParamByName('numero').AsString := sNumeroRem;
+        q.ExecSQL;
+        q.SQL.Text :=
+          'UPDATE fza_efectos_venta ' +
+          '   SET CODIGO_EMPBAN_EFV = :codigo, ' +
+          '       IBAN_EMP_EFV = :iban, ' +
+          '       INSTANTE_MODIF = NOW(), ' +
+          '       USUARIO_MODIF = :usuario ' +
+          ' WHERE SERIE_REMV_EFV = :serie ' +
+          '   AND NUMERO_REMV_EFV = :numero';
+        q.ParamByName('codigo').AsString := ACodigoEmpban;
+        q.ParamByName('iban').AsString :=
+          unqryBancosEmpresa.FieldByName('IBAN_EMPBAN').AsString;
+        q.ParamByName('usuario').AsString := IdentidadSesion.Usuario;
+        q.ParamByName('serie').AsString := sSerieRem;
+        q.ParamByName('numero').AsString := sNumeroRem;
+        q.ExecSQL;
+        Result := True;
+        ConfirmarTransaccionRemesa(TransaccionPropia);
+      except
+        RevertirTransaccionRemesa(TransaccionPropia);
+        raise;
+      end;
     finally
       FreeAndNil(q);
     end;
@@ -687,7 +703,9 @@ begin
         '       INSTANTE_MODIF = NOW(), ' +
         '       USUARIO_MODIF = :usuario ' +
         ' WHERE SERIE_REMV = :serie ' +
-        '   AND NUMERO_REMV = :numero';
+        '   AND NUMERO_REMV = :numero ' +
+        '   AND ESTADO_REMV IN (''ABIERTA'', ''CERRADA'') ' +
+        '   AND TRIM(COALESCE(ARCHIVO_REMV, '''')) = ''''';
       q.ParamByName('fecha').AsDateTime := AFecha;
       q.ParamByName('usuario').AsString := IdentidadSesion.Usuario;
       q.ParamByName('serie').AsString :=
@@ -704,6 +722,22 @@ begin
   end;
 end;
 
+function TdmRemesasVenta.Editable: Boolean;
+begin
+  Result := unqryTablaG.Active and not unqryTablaG.IsEmpty and
+    RemesaVentaEditable(unqryTablaG.FieldByName('ESTADO_REMV').AsString,
+      unqryTablaG.FieldByName('ARCHIVO_REMV').AsString);
+end;
+
+procedure TdmRemesasVenta.ComprobarEditable;
+begin
+  if not unqryTablaG.Active or unqryTablaG.IsEmpty then
+    raise Exception.Create(SErrorRemesaVentaNoSeleccionada);
+  LeerRemesaVentaEditable(ConexionPrincipal,
+    unqryTablaG.FieldByName('SERIE_REMV').AsString,
+    unqryTablaG.FieldByName('NUMERO_REMV').AsString, False);
+end;
+
 procedure TdmRemesasVenta.CargarDatosSepa(var ADatos: TDatosSepaRemesaVenta);
 var
   dFechaRemesa: TDateTime;
@@ -715,8 +749,7 @@ begin
   ADatos.CodigoAcreedor := '';
   ADatos.TipoSecuencia := 'RCUR';
   SetLength(ADatos.Clientes, 0);
-  if not (unqryTablaG.Active and (not unqryTablaG.IsEmpty)) then
-    raise Exception.Create(SErrorRemesaVentaNoSeleccionada);
+  ComprobarEditable;
   q := TUniQuery.Create(nil);
   try
     q.Connection := ConexionPrincipal;
@@ -891,48 +924,78 @@ begin
   end;
 end;
 
-function TdmRemesasVenta.GenerarOrdenSepa(const AArchivo: string): Integer;
+function TdmRemesasVenta.GenerarOrdenSepa(
+  const ADatos: TDatosSepaRemesaVenta; const AArchivo: string): Integer;
 var
   q: TUniQuery;
-  rSepa: TResultadoSepaRemesaVenta;
-  sNumeroRem: string;
-  sSerieRem: string;
+  Sepa: TResultadoSepaRemesaVenta;
+  Remesa: TRemesaSepaVentaValidada;
+  Archivo, Temporal, Serie, Numero, Iban: string;
+  Sufijo: TGUID;
+  Confirmando: Boolean;
 begin
-  Result := 0;
-  if unqryTablaG.Active and (not unqryTablaG.IsEmpty) then
-  begin
-    sSerieRem := unqryTablaG.FieldByName('SERIE_REMV').AsString;
-    sNumeroRem := unqryTablaG.FieldByName('NUMERO_REMV').AsString;
-    rSepa := GenerarSepaRemesaVenta(
-      CrearSepaRemesasVentaLecturas(ConexionPrincipal).
-        CargarRemesaValidada(sSerieRem, sNumeroRem),
-      AArchivo);
+  if not unqryTablaG.Active or unqryTablaG.IsEmpty then
+    raise Exception.Create(SErrorRemesaVentaNoSeleccionada);
+  if ConexionPrincipal.InTransaction then
+    raise Exception.Create(SErrorSepaRemesaVentaTransaccionActiva);
+  if Trim(AArchivo) = '' then
+    raise Exception.Create(SErrorArchivoSalidaSepaNoIndicado);
+  Archivo := ExpandFileName(AArchivo);
+  if FileExists(Archivo) then
+    raise Exception.Create(SErrorArchivoSepaYaExiste);
+  Serie := unqryTablaG.FieldByName('SERIE_REMV').AsString;
+  Numero := unqryTablaG.FieldByName('NUMERO_REMV').AsString;
+  CreateGUID(Sufijo);
+  Temporal := TPath.Combine(ExtractFilePath(Archivo),
+    '.sepa-' + GUIDToString(Sufijo) + '.pendiente');
+  Confirmando := False;
+  ConexionPrincipal.StartTransaction;
+  try
+    Iban := LeerRemesaVentaEditable(ConexionPrincipal, Serie, Numero, True);
+    if not SameText(Iban, unqryTablaG.FieldByName('IBAN_REMV').AsString) then
+      raise Exception.Create(SErrorBancoSepaVentaCambiado);
+    GuardarDatosSepa(ADatos);
+    Remesa := CrearSepaRemesasVentaLecturas(ConexionPrincipal).
+      CargarRemesaValidada(Serie, Numero);
+    Sepa := GenerarSepaRemesaVenta(Remesa, Temporal);
     q := TUniQuery.Create(nil);
     try
       q.Connection := ConexionPrincipal;
       q.SQL.Text :=
         'UPDATE fza_remesas_venta ' +
-        '   SET ARCHIVO_REMV = :archivo, ' +
-        '       NORMA_REMV = ''19.14'', ' +
-        '       ESTADO_REMV = CASE ' +
-        '         WHEN COALESCE(ESTADO_REMV, '''') IN ' +
-        '              (''ABIERTA'', ''CERRADA'') THEN ''ENVIADA'' ' +
-        '         ELSE ESTADO_REMV END, ' +
-        '       INSTANTE_MODIF = NOW(), ' +
+        '   SET ARCHIVO_REMV = :archivo, NORMA_REMV = ''19.14'', ' +
+        '       ESTADO_REMV = ''ENVIADA'', INSTANTE_MODIF = NOW(), ' +
         '       USUARIO_MODIF = :usuario ' +
-        ' WHERE SERIE_REMV = :serie ' +
-        '   AND NUMERO_REMV = :numero';
-      q.ParamByName('archivo').AsString := rSepa.Archivo;
+        ' WHERE SERIE_REMV = :serie AND NUMERO_REMV = :numero';
+      q.ParamByName('archivo').AsString := Archivo;
       q.ParamByName('usuario').AsString := IdentidadSesion.Usuario;
-      q.ParamByName('serie').AsString := sSerieRem;
-      q.ParamByName('numero').AsString := sNumeroRem;
+      q.ParamByName('serie').AsString := Serie;
+      q.ParamByName('numero').AsString := Numero;
       q.ExecSQL;
     finally
-      FreeAndNil(q);
+      q.Free;
     end;
-    Result := rSepa.NumCobros;
-    RefrescarDatos;
+    // Publicar un XML utilizable sólo cuando la BD haya confirmado.
+    Confirmando := True;
+    ConexionPrincipal.Commit;
+  except
+    on E: Exception do
+    begin
+      if ConexionPrincipal.InTransaction then
+        ConexionPrincipal.Rollback;
+      if Confirmando then
+        raise Exception.CreateFmt(SErrorConfirmarArchivoSepaVenta,
+          [Temporal, E.Message]);
+      if FileExists(Temporal) then
+        System.SysUtils.DeleteFile(Temporal);
+      raise;
+    end;
   end;
+  if not MoveFile(PChar(Temporal), PChar(Archivo)) then
+    raise Exception.CreateFmt(SErrorPublicarArchivoSepaVenta,
+      [Temporal, SysErrorMessage(GetLastError)]);
+  Result := Sepa.NumCobros;
+  RefrescarDatos;
 end;
 
 initialization

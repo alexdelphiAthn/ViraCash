@@ -40,6 +40,9 @@ type
     // Facturas: con el campo a 'S' el botón «AEAT» se cambia por «ROI»
     // (VIES) y consolidar exige el NIF-IVA válido. '' = sin ROI.
     CampoIntracomunitario: string;
+    UsarVies: TFunc<Boolean>;
+    // Si el lookup de paises se abre despues de la cabecera.
+    FuentePaises: TDataSource;
     // Código de fza_paises del cliente: prefijo VIES si el NIF no lo
     // lleva.
     CampoPais: string;
@@ -52,6 +55,7 @@ type
     FBoton: TcxButton;
     FBotonRoi: TcxButton;
     FEnlace: TDataLink;
+    FEnlacePaises: TDataLink;
     procedure CrearBoton;
     procedure CrearBotonRoi;
     procedure ActualizarBotones;
@@ -72,12 +76,13 @@ type
     // Antes de consolidar una factura intracomunitaria: True si el
     // NIF-IVA es válido en VIES, o si VIES no responde y el usuario
     // decide seguir. Sin CampoIntracomunitario o sin marcar, True.
-    function ComprobarRoiAntesDeConsolidar: Boolean;
   end;
 
 function ConsultarRazonSocialAeat(AOwner: TComponent;
   const AConsultar: TFunc<TResultadoVerificacionNif>;
   APermitirUsarNombre: Boolean; out ANombreElegido: string): Boolean;
+
+procedure ConsultarNifViesVcl(const AConsultar: TFunc<TResultadoVerificacionRoi>);
 
 // El componente es propiedad de AOwner (la ficha) y se libera con ella.
 function InstalarVerificacionNifVcl(
@@ -103,17 +108,21 @@ type
   TEnlaceVerificacionNif = class(TDataLink)
   private
     FAlCambiar: TProc;
+    FObservarRegistro: Boolean;
   protected
     procedure ActiveChanged; override;
     procedure RecordChanged(Field: TField); override;
   public
-    constructor Create(const AAlCambiar: TProc);
+    constructor Create(const AAlCambiar: TProc;
+      AObservarRegistro: Boolean);
   end;
 
-constructor TEnlaceVerificacionNif.Create(const AAlCambiar: TProc);
+constructor TEnlaceVerificacionNif.Create(const AAlCambiar: TProc;
+  AObservarRegistro: Boolean);
 begin
   inherited Create;
   FAlCambiar := AAlCambiar;
+  FObservarRegistro := AObservarRegistro;
 end;
 
 procedure TEnlaceVerificacionNif.ActiveChanged;
@@ -125,7 +134,8 @@ end;
 procedure TEnlaceVerificacionNif.RecordChanged(Field: TField);
 begin
   inherited;
-  FAlCambiar();
+  if FObservarRegistro then
+    FAlCambiar();
 end;
 
 constructor TVerificacionNifVcl.Create(
@@ -139,11 +149,18 @@ begin
   inherited Create(AOwner);
   FContexto := AContexto;
   CrearBoton;
-  if FContexto.CampoIntracomunitario <> '' then
+  if Assigned(FContexto.UsarVies) or
+     (FContexto.CampoIntracomunitario <> '') then
   begin
     CrearBotonRoi;
-    FEnlace := TEnlaceVerificacionNif.Create(ActualizarBotones);
+    FEnlace := TEnlaceVerificacionNif.Create(ActualizarBotones, True);
     FEnlace.DataSource := FContexto.DataSource;
+    if Assigned(FContexto.FuentePaises) then
+    begin
+      FEnlacePaises := TEnlaceVerificacionNif.Create(ActualizarBotones,
+        False);
+      FEnlacePaises.DataSource := FContexto.FuentePaises;
+    end;
     ActualizarBotones;
   end;
 end;
@@ -151,6 +168,7 @@ end;
 destructor TVerificacionNifVcl.Destroy;
 begin
   // Antes que los botones: el enlace los toca al soltar el DataSource.
+  FreeAndNil(FEnlacePaises);
   FreeAndNil(FEnlace);
   inherited;
 end;
@@ -162,7 +180,10 @@ begin
   FBotonRoi.Parent := FBoton.Parent;
   FBotonRoi.BoundsRect := FBoton.BoundsRect;
   FBotonRoi.Anchors := FBoton.Anchors;
-  FBotonRoi.Caption := SCaptionBotonVerificarRoi;
+  if Assigned(FContexto.UsarVies) then
+    FBotonRoi.Caption := 'VIES'
+  else
+    FBotonRoi.Caption := SCaptionBotonVerificarRoi;
   FBotonRoi.Hint := SHintBotonVerificarRoi;
   FBotonRoi.ShowHint := True;
   FBotonRoi.TabStop := False;
@@ -172,8 +193,11 @@ end;
 
 function TVerificacionNifVcl.EsIntracomunitaria: Boolean;
 begin
-  Result := (FContexto.CampoIntracomunitario <> '') and
-    SameText(ValorCampo(FContexto.CampoIntracomunitario), 'S');
+  if Assigned(FContexto.UsarVies) then
+    Result := FContexto.UsarVies()
+  else
+    Result := (FContexto.CampoIntracomunitario <> '') and
+      SameText(ValorCampo(FContexto.CampoIntracomunitario), 'S');
 end;
 
 procedure TVerificacionNifVcl.ActualizarBotones;
@@ -373,12 +397,12 @@ begin
   end;
 end;
 
-procedure TVerificacionNifVcl.BotonRoiClick(Sender: TObject);
+procedure ConsultarNifViesVcl(const AConsultar: TFunc<TResultadoVerificacionRoi>);
 var
   Resultado: TResultadoVerificacionRoi;
 begin
   try
-    Resultado := ConsultarRoi;
+    Resultado := AConsultar();
     if Resultado.Estado = evrValido then
       MessageDlg_fza(MensajeResultadoRoi(Resultado), mtInformation,
         [mbOK], 0)
@@ -394,35 +418,13 @@ begin
   end;
 end;
 
-function TVerificacionNifVcl.ComprobarRoiAntesDeConsolidar: Boolean;
-var
-  Resultado: TResultadoVerificacionRoi;
-  sNif: string;
+procedure TVerificacionNifVcl.BotonRoiClick(Sender: TObject);
 begin
-  Result := not EsIntracomunitaria;
-  if not Result then
-  try
-    Resultado := ConsultarRoi;
-    sNif := Resultado.CodigoPais + Resultado.NumeroIva;
-    case Resultado.Estado of
-      evrValido:
-        Result := True;
-      evrNoValido:
-        MessageDlg_fza(Format(SConsolidarRoiNoValido, [sNif]), mtError,
-          [mbOK], 0);
-    else
-      Result := MessageDlg_fza(
-        Format(SConsolidarRoiNoDisponible, [sNif, Resultado.Detalle]),
-        mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes;
-    end;
-  except
-    // Sin NIF o país fuera de la UE: no se consolida.
-    on E: EVerificacionNif do
-      MessageDlg_fza(E.Message, mtWarning, [mbOK], 0);
-    on E: Exception do
-      MessageDlg_fza(Format(SErrorVerificacionNifFallo, [E.Message]),
-        mtError, [mbOK], 0);
-  end;
+  ConsultarNifViesVcl(
+    function: TResultadoVerificacionRoi
+    begin
+      Result := ConsultarRoi;
+    end);
 end;
 
 function InstalarVerificacionNifVcl(

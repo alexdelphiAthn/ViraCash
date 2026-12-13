@@ -31,13 +31,13 @@
               Width = 197
             end
             object cxgrdbclmnGrdDBTabPrinESGRUPOADMINISTRADOR_GRUPO: TcxGridDBColumn
-              Caption = 'Es Administrador'
+              Caption = 'Administrador seg'#250'n grupo'
               DataBinding.FieldName = 'ESGRUPOADMINISTRADOR_USUGRP'
               PropertiesClassName = 'TcxCheckBoxProperties'
               Properties.ReadOnly = True
               Properties.ValueChecked = 'S'
               Properties.ValueUnchecked = 'N'
-              Width = 167
+              Width = 205
             end
             object cxGrdDBTabPrinEMPRESADEF_USUARIO: TcxGridDBColumn
               Caption = 'Empresa por defecto en documentos'

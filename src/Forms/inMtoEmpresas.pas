@@ -361,6 +361,9 @@ type
     procedure NotificarGuardado; override;
   private
     FRepositorioSeriesEmpresa: IRepositorioSeriesEmpresa;
+    FLoginSolicitadoPorNif: Boolean;
+    procedure ValidarCambioNif(Sender: TObject);
+    procedure ReabrirLoginTrasCambioNif(Sender: TObject);
     procedure GrabarSerieEnEdicion;
     procedure IncorporarCertificados;
     function SerieLibreEnOtrasEmpresas(
@@ -379,6 +382,7 @@ uses
   inLibBotonesDetalle,
   inLibEnterComoTabDesplegables,
   inLibMensajesVcl,
+  inLibErroresBBDD, inLibMsgConfiguracion,
   inLibComboPais,
   inLibWin,
   inLibUser,
@@ -542,10 +546,11 @@ end;
 
 procedure TfrmMtoEmpresas.NotificarGuardado;
 begin
-  if pcPestana.ActivePage = tsSeries then
+  if FLoginSolicitadoPorNif or (pcPestana.ActivePage = tsSeries) then
     lblEditMode.Caption := SCaptionEstadoGuardado
   else
     inherited NotificarGuardado;
+  FLoginSolicitadoPorNif := False;
 end;
 
 procedure TfrmMtoEmpresas.GrabarSerieEnEdicion;
@@ -598,7 +603,10 @@ begin
   if ((dmmEmpresas.unqryBancos.State = dsInsert) or
       (dmmEmpresas.unqryBancos.State = dsEdit)) then
     dmmEmpresas.unqryBancos.Post;
-  dmmEmpresas.unqryBancos.Insert;
+  if tvBancos.Site.CanFocus then
+    tvBancos.Site.SetFocus;
+  tvBancos.Controller.FocusedColumn := tvBancosNOMBRE_EMPBAN;
+  tvBancos.DataController.Append;
 end;
 
 // Crea una serie tokenizada para todos los tipos de documento conocidos.
@@ -916,6 +924,11 @@ procedure TfrmMtoEmpresas.CrearTablaPrincipal;
 begin
   inherited;
   dmmEmpresas := tdmDataModule as TdmEmpresas;
+  if Assigned(FAnfitrionMto) then
+  begin
+    dmmEmpresas.AlValidarCambioNif := ValidarCambioNif;
+    dmmEmpresas.AlGuardarCambioNif := ReabrirLoginTrasCambioNif;
+  end;
   tvRetenciones.DataController.DataSource := dmmEmpresas.dsRetenciones;
   // Otros, la menos usada, va la última.
   tsOtros.PageIndex := pcPestana.PageCount - 1;
@@ -1097,9 +1110,23 @@ begin
   end;
 end;
 
+procedure TfrmMtoEmpresas.ValidarCambioNif(Sender: TObject);
+begin
+  FAnfitrionMto.PrepararLoginPorCambioNif(Self);
+end;
+
+procedure TfrmMtoEmpresas.ReabrirLoginTrasCambioNif(Sender: TObject);
+begin
+  FLoginSolicitadoPorNif := True;
+  FAnfitrionMto.SolicitarLoginPorCambioNif;
+end;
+
 procedure TfrmMtoEmpresas.PrepararGuardado;
 begin
   inherited;
+  if Assigned(FAnfitrionMto) and dmmEmpresas.NifCambiadoEnEdicion and
+     ConexionTrabajo.InTransaction then
+    raise EValidacionBBDD.Create(SErrorCambiarNifTransaccionActiva);
   // Confirmar el detalle antes de que el Post del maestro lo refresque.
   GrabarSerieEnEdicion;
   if dmmEmpresas.unqryBancos.State in dsEditModes then

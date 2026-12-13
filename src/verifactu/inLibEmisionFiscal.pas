@@ -220,6 +220,9 @@ begin
       if sMensaje <> '' then
         raise EValidacionBBDD.Create(sMensaje);
     end;
+    if SameText(oSolicitud.TipoOperacion, 'ALTA') then
+      GrabarOperacionExentaPropuesta(Conexion,
+        oSolicitud.Serie, oSolicitud.Numero);
     Ejecutar(oSolicitud);
     if oSolicitud.RegistrarEvento then
       RegistrarEvento(oSolicitud);

@@ -20,6 +20,18 @@ function EsCampoValorDocumento(const ACampo: string): Boolean;
 function TextoValorDocumento(const ACampo, AValor: string): string;
 
 resourcestring
+  SAvisoErrorVencimientosAlConsolidar =
+    'No se pudieron generar los vencimientos. Revise la forma de pago ' +
+    'y vuelva a intentarlo en Efectos. %s';
+  SAvisoAbonoTotalDevolucion =
+    'La factura original tiene cobros por %.2f EUR. Se ha creado un efecto ' +
+    'de devolución pendiente por ese importe.';
+  SAvisoAbonoTotalCobroBloqueado =
+    'La factura está abonada en su totalidad. No se puede conciliar este ' +
+    'cobro.';
+  SAvisoAbonoTotalCarteraResuelta =
+    'Los efectos de esta factura se gestionan con el abono total. ' +
+    'No se pueden volver a generar los vencimientos.';
   SEstadoDocumentoFacturada = 'Facturada';
   SProformaDesde =
     'Desde';

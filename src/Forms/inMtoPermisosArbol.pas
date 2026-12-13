@@ -677,7 +677,7 @@ end;
 // falta Permisos.modificar, que exige concesión expresa (FZ-ISSUE-028).
 function TfrmMtoPermisosArbol.PuedeEditarPermisos: Boolean;
 begin
-  Result := PuedeAccionMto(apmModificar);
+  Result := PuedeAccionMtoVigente(apmModificar);
   if not Result then
     ShowMessage_fza(SErrorPermisoModificarRegistro);
 end;

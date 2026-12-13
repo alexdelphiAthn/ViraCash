@@ -222,7 +222,7 @@
     Connection = dmConn.conUni
     SQL.Strings = (
       'SELECT CODIGO_PAI_PAI AS CODIGO, NOMBRE_SPA_PAI AS NOMBRE'
-      ', COD_ALPHA2_PAI'
+      ', COD_ALPHA2_PAI, ESMIEMBRO_UE_PAI'
       'FROM fza_paises ORDER BY ORDEN_PAI, NOMBRE_SPA_PAI')
     ReadOnly = True
     Left = 32

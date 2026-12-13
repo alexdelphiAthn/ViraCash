@@ -1486,7 +1486,7 @@ begin
   // BBDD, p.ej. el SKU 'BOLSO-PIEL'). Idempotente: NOT EXISTS + INSERT IGNORE.
   qry := TUniQuery.Create(nil);
   try
-    qry.Connection := ConexionPrincipal;
+    qry.Connection := unqryTablaG.Connection;
     qry.SQL.Text :=
       'INSERT IGNORE INTO fza_articulos_skus ' +
       '  (CODIGO_UNIDAD_SKU, CODIGO_ART_SKU, CODIGO_VAR_SKU, ESACTIVO_SKU, ' +
@@ -1540,6 +1540,7 @@ end;
 procedure TdmArticulos.DataModuleCreate(Sender: TObject);
 begin
   inherited;
+  ConfigurarCabeceraDocumento('fza_articulos', 'CODIGO_ART_ART', True);
   FAntesAbrirServicio := unqryTablaG.BeforeOpen;
   FDespuesAbrirServicio := unqryTablaG.AfterOpen;
   unqryTablaG.BeforeOpen := AbrirMarcaReparacion;
@@ -1841,14 +1842,6 @@ begin
       on E: EFormulaCodigoArticuloSesion do
         raise EValidacionBBDD.Create(E.Message);
     end;
-  end;
-  if unqryTablaG.FindField('ORDEN_ART').AsString = '0' then
-  begin
-      unqryTablaG.FindField('ORDEN_ART').AsString :=
-                          ObtenerSiguienteContador(
-                                                   ConexionPrincipal,
-                                                   'AO',
-                                                   IdentidadSesion.Usuario);
   end;
 end;
 
@@ -2623,6 +2616,7 @@ begin
       ' WHERE CODIGO_ART_ARTTAR = :CODIGO_ART_ART' +
       '   AND CODIGO_TAR_ARTTAR = :CODIGO_TAR_ARTTAR' +
       '   AND COALESCE(CODIGO_UNIDAD_ARTTAR, '''') = :CODIGO_UNIDAD' +
+      '   AND ESACTIVO_ARTTAR = ''S''' +
       '   AND CODIGO_UNICO_ARTTAR <> :PK';
     Consulta.ParamByName('CODIGO_ART_ART').AsString :=
       unqryTablaG.FieldByName('CODIGO_ART_ART').AsString;
@@ -2749,7 +2743,8 @@ begin
   ValidarCompraTarifa;
   Clave := PrepararClaveTarifa;
   AplicarEstadoTarifaPorPrecio;
-  ValidarPeriodoTarifa(Clave);
+  if SameText(DataSet.FieldByName('ESACTIVO_ARTTAR').AsString, 'S') then
+    ValidarPeriodoTarifa(Clave);
   SanearDescuentoTarifa;
   if unqryTarifasArticulos.State in [dsInsert, dsEdit] then
     ActualizarAuditoria(DataSet);

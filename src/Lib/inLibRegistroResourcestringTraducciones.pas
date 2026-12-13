@@ -5602,6 +5602,22 @@ procedure EnumerarResourcestringsColumnasFacturaOctubre15(
   const ARegistrar: TRegistrarResourcestringTraduccion);
 begin
   ARegistrar(
+    'inLibMsgFacturas.SAvisoErrorVencimientosAlConsolidar',
+    'src/Lib/inLibMsgFacturas.pas',
+    @inLibMsgFacturas.SAvisoErrorVencimientosAlConsolidar);
+  ARegistrar(
+    'inLibMsgFacturas.SAvisoAbonoTotalDevolucion',
+    'src/Lib/inLibMsgFacturas.pas',
+    @inLibMsgFacturas.SAvisoAbonoTotalDevolucion);
+  ARegistrar(
+    'inLibMsgFacturas.SAvisoAbonoTotalCobroBloqueado',
+    'src/Lib/inLibMsgFacturas.pas',
+    @inLibMsgFacturas.SAvisoAbonoTotalCobroBloqueado);
+  ARegistrar(
+    'inLibMsgFacturas.SAvisoAbonoTotalCarteraResuelta',
+    'src/Lib/inLibMsgFacturas.pas',
+    @inLibMsgFacturas.SAvisoAbonoTotalCarteraResuelta);
+  ARegistrar(
     'inLibMsgFacturas.' +
     'SCaptionColumnaFacturaNumero',
     'src/Lib/inLibMsgFacturas.pas',
@@ -13357,6 +13373,12 @@ begin
       SPreguntaEliminarOperacionCajaPendiente);
   ARegistrar(
     'inLibMsgCaja.' +
+    'SErrorArticuloCajaInactivo',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.
+      SErrorArticuloCajaInactivo);
+  ARegistrar(
+    'inLibMsgCaja.' +
     'SErrorArticuloCajaNoEncontradoDescatalogado',
     'src/Lib/inLibMsgCaja.pas',
     @inLibMsgCaja.
@@ -13373,6 +13395,12 @@ begin
     'src/Lib/inLibMsgCaja.pas',
     @inLibMsgCaja.
       SErrorPorcentajeDtoCajaFueraDeRango);
+  ARegistrar(
+    'inLibMsgCaja.' +
+    'SErrorClienteCajaInactivo',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.
+      SErrorClienteCajaInactivo);
   ARegistrar(
     'inLibMsgCaja.' +
     'SErrorCodigoClienteCajaNoExiste',
@@ -19550,6 +19578,10 @@ begin
     'src/Lib/inLibMsgConfiguracion.pas',
     @inLibMsgConfiguracion.
       SErrorUsuarioNuevoSinContrasena);
+  ARegistrar(
+    'inLibMsgConfiguracion.SErrorUsuarioUbicacionDefecto',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.SErrorUsuarioUbicacionDefecto);
   ARegistrar(
     'inLibMsgConfiguracion.' +
     'SErrorConexionPrincipalTrabajoNoDisponible',

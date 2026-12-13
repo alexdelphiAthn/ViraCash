@@ -35,9 +35,13 @@ uses
   UniDataFacturasOperaciones, UniDataFacturasRecalculoTotales,
   UniDataAlmacenesEmpresaRepositorio,
   UniDataValoresAutomaticosRepositorio, UniDataFaseCobroRepositorio,
-  inLibFacturasProformaIntf, UniDataRectificativasSql;
+  inLibFacturasProformaIntf, UniDataRectificativasSql,
+  inLibClientesAltaRapida, inLibErroresBBDD;
 
 resourcestring
+  SErrorTicketConIvaClienteExento =
+    'El ticket %s/%s ya se emitió con IVA. No se puede canjear por ' +
+    'una factura exenta con el mismo importe. Revise la venta original.';
   SErrorNumeroFacturaTicketExistente =
     'Ya existe la factura %s/%s.';
 
@@ -90,10 +94,15 @@ const
     'ORDER BY RAZON_SOCIAL_CLI';
   SQL_CONSULTAR_CLIENTE =
     'SELECT C.RAZON_SOCIAL_CLI, C.NIF_CLI, C.CODIGO_PAI_CLI, ' +
-    'C.NOMBRE_PAI_CLI, P.CODIGO_FP_FP AS FORMA_PAGO ' +
+    'COALESCE(PA.NOMBRE_SPA_PAI, C.NOMBRE_PAI_CLI) AS NOMBRE_PAI_CLI, ' +
+    'PA.COD_ALPHA2_PAI, PA.ESMIEMBRO_UE_PAI, ' +
+    'C.ESINTRACOMUNITARIO_CLI, C.TIPO_IDENTIFICACION_CLI, ' +
+    'C.ESIVA_EXENTO_CLI, ' +
+    'P.CODIGO_FP_FP AS FORMA_PAGO ' +
     'FROM fza_clientes C LEFT JOIN fza_formas_pago P ' +
     'ON P.CODIGO_FP_FP = C.CODIGO_FP_CLI ' +
     'AND COALESCE(P.ESACTIVO_FORMA_PAGO_FP, ''S'') = ''S'' ' +
+    'LEFT JOIN fza_paises PA ON PA.CODIGO_PAI_PAI = C.CODIGO_PAI_CLI ' +
     'WHERE C.CODIGO_CLI_CLI = :CLIENTE';
   SQL_INSERTAR_CABECERA =
     'INSERT INTO fza_facturas ' +
@@ -487,11 +496,12 @@ type
       const ATicket: TTicketFacturacion);
     procedure ValidarTicketPeriodo(AConsulta: TUniQuery;
       const ASolicitud: TSolicitudFacturacionTicket;
-      const ATicket: TTicketFacturacion);
-    procedure BloquearTickets(const ASolicitud: TSolicitudFacturacionTicket);
+      const ATicket: TTicketFacturacion; AClienteExento: Boolean);
+    procedure BloquearTickets(const ASolicitud: TSolicitudFacturacionTicket;
+      AClienteExento: Boolean);
     procedure ComprobarEsquemaPeriodo;
     procedure BloquearTicketIndividual(
-      const ASolicitud: TSolicitudFacturacionTicket);
+      const ASolicitud: TSolicitudFacturacionTicket; AClienteExento: Boolean);
     procedure AcumularImportesTicket(AConsulta: TUniQuery;
       const ASolicitud: TSolicitudFacturacionTicket; const ANumero: string);
     procedure InsertarRotuloTicket(AConsulta: TUniQuery;
@@ -631,6 +641,14 @@ begin
         oConsulta.FieldByName('CODIGO_PAI_CLI').AsString;
       Result.NombrePais :=
         oConsulta.FieldByName('NOMBRE_PAI_CLI').AsString;
+      Result.ISO2 := oConsulta.FieldByName('COD_ALPHA2_PAI').AsString;
+      Result.EsUE := oConsulta.FieldByName('ESMIEMBRO_UE_PAI').AsString = 'S';
+      Result.EsIntracomunitario :=
+        oConsulta.FieldByName('ESINTRACOMUNITARIO_CLI').AsString = 'S';
+      Result.EsExento :=
+        oConsulta.FieldByName('ESIVA_EXENTO_CLI').AsString = 'S';
+      Result.TipoIdentificacion :=
+        oConsulta.FieldByName('TIPO_IDENTIFICACION_CLI').AsString;
       Result.FormaPago := oConsulta.FieldByName('FORMA_PAGO').AsString;
     end;
   finally
@@ -895,8 +913,17 @@ begin
   end;
 end;
 
+procedure ValidarIvaTicketConCliente(ATicket: TDataSet;
+  const ASerie, ANumero: string; AClienteExento: Boolean);
+begin
+  if AClienteExento and
+     (Abs(ATicket.FieldByName('TOTAL_IMPUESTOS_FAC').AsCurrency) > 0) then
+    raise EValidacionBBDD.CreateFmt(SErrorTicketConIvaClienteExento,
+      [ASerie, ANumero]);
+end;
+
 procedure TServicioFacturacionTicketUniDAC.BloquearTicketIndividual(
-  const ASolicitud: TSolicitudFacturacionTicket);
+  const ASolicitud: TSolicitudFacturacionTicket; AClienteExento: Boolean);
 var
   oConsulta: TUniQuery;
 begin
@@ -909,7 +936,7 @@ begin
     oConsulta.ParamByName('NUMERO').AsString := ASolicitud.NumeroTicket;
     oConsulta.Open;
     oConsulta.Close;
-    oConsulta.SQL.Text := 'SELECT t.SERIE_FAC FROM fza_facturas t ' +
+    oConsulta.SQL.Text := 'SELECT t.TOTAL_IMPUESTOS_FAC FROM fza_facturas t ' +
       'WHERE t.SERIE_FAC = :SERIE AND t.NUMERO_FAC = :NUMERO ' +
       'AND t.CODIGO_EMP_FAC = :EMPRESA ' + SQLOrigenCanjeIndividual +
       'FOR UPDATE';
@@ -920,6 +947,8 @@ begin
     if oConsulta.IsEmpty then
       raise EValidacionFactura.Create(SErrorOrigenCanjeNoDisponible,
         cvfSerie);
+    ValidarIvaTicketConCliente(oConsulta, ASolicitud.SerieTicket,
+      ASolicitud.NumeroTicket, AClienteExento);
   finally
     FreeAndNil(oConsulta);
   end;
@@ -937,7 +966,8 @@ begin
   AConsulta.Open;
   AConsulta.Close;
   AConsulta.SQL.Text := 'SELECT ' + CAMPOS_COMPATIBILIDAD_TICKETS +
-    ', t.FECHA_FAC, t.TOTAL_LIQUIDO_FAC, t.INSTANTE_MODIF ' +
+    ', t.FECHA_FAC, t.TOTAL_LIQUIDO_FAC, t.TOTAL_IMPUESTOS_FAC, ' +
+    't.INSTANTE_MODIF ' +
     'FROM fza_facturas t ' +
     'WHERE t.SERIE_FAC = :SERIE AND t.NUMERO_FAC = :NUMERO ' +
     'AND t.CODIGO_EMP_FAC = :EMPRESA ' +
@@ -953,7 +983,7 @@ end;
 
 procedure TServicioFacturacionTicketUniDAC.ValidarTicketPeriodo(
   AConsulta: TUniQuery; const ASolicitud: TSolicitudFacturacionTicket;
-  const ATicket: TTicketFacturacion);
+  const ATicket: TTicketFacturacion; AClienteExento: Boolean);
 var
   sError: string;
 begin
@@ -976,10 +1006,12 @@ begin
       ASolicitud.Fecha, ATicket.Fecha);
   if sError <> '' then
     raise Exception.Create(sError);
+  ValidarIvaTicketConCliente(AConsulta, ATicket.Serie, ATicket.Numero,
+    AClienteExento);
 end;
 
 procedure TServicioFacturacionTicketUniDAC.BloquearTickets(
-  const ASolicitud: TSolicitudFacturacionTicket);
+  const ASolicitud: TSolicitudFacturacionTicket; AClienteExento: Boolean);
 var
   oConsulta: TUniQuery;
   oCampos, oValores, oClaves: TStringList;
@@ -1007,7 +1039,7 @@ begin
           [oTicket.Serie, oTicket.Numero]);
       oClaves.Add(oTicket.Serie + #9 + oTicket.Numero);
       CargarTicketPeriodo(oConsulta, ASolicitud, oTicket);
-      ValidarTicketPeriodo(oConsulta, ASolicitud, oTicket);
+      ValidarTicketPeriodo(oConsulta, ASolicitud, oTicket, AClienteExento);
       for sCampo in oCampos do
       begin
         if oClaves.Count = 1 then
@@ -1304,6 +1336,7 @@ end;
 function TServicioFacturacionTicketUniDAC.CrearFactura(
   const ASolicitud: TSolicitudFacturacionTicket): string;
 var
+  Cliente: TClienteFacturacionTicket;
   oConsulta: TUniQuery;
   oSolicitudEmision: TSolicitudEmisionFiscal;
   sErrorFecha: string;
@@ -1322,14 +1355,18 @@ begin
     sErrorFecha := SFacturacionSimplificadosFechaInvalida;
   if sErrorFecha <> '' then
     raise Exception.Create(sErrorFecha);
+  Cliente := ConsultarCliente(ASolicitud.Cliente);
+  sErrorFecha := ErrorClienteFacturarTicket(Cliente);
+  if sErrorFecha <> '' then
+    raise EValidacionBBDD.Create(sErrorFecha);
   FConexion.StartTransaction;
   oConsulta := TUniQuery.Create(nil);
   try
     try
       if Length(ASolicitud.Tickets) > 0 then
-        BloquearTickets(ASolicitud)
+        BloquearTickets(ASolicitud, Cliente.EsExento)
       else
-        BloquearTicketIndividual(ASolicitud);
+        BloquearTicketIndividual(ASolicitud, Cliente.EsExento);
       Result := ObtenerNumero(ASolicitud);
       oConsulta.Connection := FConexion;
       if Length(ASolicitud.Tickets) > 0 then
@@ -1713,6 +1750,10 @@ var
   sMensaje: string;
 begin
   ValidarFechasPrestamos(ASolicitud);
+  sMensaje := ErrorClienteFacturarTicket(
+    ConsultarCliente(ASolicitud.Cliente));
+  if sMensaje <> '' then
+    raise EValidacionBBDD.Create(sMensaje);
   FConexion.StartTransaction;
   oConsulta := TUniQuery.Create(nil);
   try

@@ -72,18 +72,18 @@ type
     // Marca la rectificativa, la enlaza con la original y, si la
     // solicitud lo pide, emite su alta fiscal. EncolarRectificativa
     // equivale a vincular con EmitirAhora.
-    procedure VincularRectificativa(
+    function VincularRectificativa(
       const AParametrosApp: IParametrosAplicacion;
       const AParametrosCaja: IParametrosCaja;
       const AServicioEmision: IServicioEmisionFiscal;
-      const ASolicitud: TSolicitudVinculoRectificativa);
+      const ASolicitud: TSolicitudVinculoRectificativa): Currency;
     // Al consolidar una rectificativa vinculada sin emitir: la original
     // pasa a RECTIFICADA y, en sustitución con reemplazo, pierde sus
     // movimientos. Comparte la transacción del llamador.
-    procedure CompletarRectificativa(
+    function CompletarRectificativa(
       const AParametrosApp: IParametrosAplicacion;
       const AParametrosCaja: IParametrosCaja;
-      const AUsuario, ASerieRect, ANumeroRect: string);
+      const AUsuario, ASerieRect, ANumeroRect: string): Currency;
     // Al borrar un borrador rectificativo: retira la relación y devuelve
     // la original a su fase. Comparte la transacción del llamador.
     procedure DesvincularRectificativa(

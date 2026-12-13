@@ -20,7 +20,8 @@ uses
   Data.DB,
   inLibFormatoDocumentoLecturasIntf,
   inLibFacturasValidacionCabecera,
-  Uni, inLibFacturasPersistenciaIntf;
+  Uni, inLibFacturasPersistenciaIntf,
+  inLibSeleccionBancoEmpresaPersistenciaIntf;
 
 function CargarDatosValidacionCabeceraFactura(AConexion: TUniConnection;
   AFactura: TDataSet): TDatosValidacionCabeceraFactura;
@@ -30,6 +31,22 @@ function CrearPersistenciaFacturasUniDAC(
   AConexion: TUniConnection;
   ARestaurarMovimientos: Boolean = False): TPersistenciaFacturas;
 
+function AbonoConCarteraResuelta(AConexion: TUniConnection;
+  const ASerie, ANumero: string): Boolean;
+
+function SQLOperacionExentaPropuesta(const ACodigoPais, AExento,
+  AIntracomunitario: string): string;
+procedure ProponerOperacionExentaBorrador(AConexion: TUniConnection;
+  AFactura: TDataSet);
+procedure GrabarOperacionExentaPropuesta(AConexion: TUniConnection;
+  const ASerie, ANumero: string);
+
+function EfectosGestionadosPorAbono(AConexion: TUniConnection;
+  const ASerie, ANumero: string; AIncluirAbono: Boolean): Boolean;
+function GenerarVencimientosAlConsolidar(AConexion: TUniConnection;
+  const ASerie, ANumero, AUsuario: string;
+  const ABancos: IRepositorioSeleccionBancoEmpresa): Integer;
+
 implementation
 
 uses
@@ -37,7 +54,7 @@ uses
   inLibFacturasValidacionDatos,
   inLibFormatoDocumento,
   UniDataFormatoDocumentoRepositorio,
-  System.SysUtils, System.Hash, System.IOUtils,
+  System.SysUtils, System.Hash, System.IOUtils, System.Classes, inLibIBAN,
   UniDataMovimientosAlmacenRecalculo, UniDataMovimientosLote;
 
 type
@@ -750,6 +767,7 @@ begin
       ' WHERE SERIE_FAC_EFV = :serie ' +
       '   AND NUMERO_FAC_EFV = :numero ' +
       '   AND NUMERO_EFV = :efecto ' +
+      '   AND NOT FN_EFV_ES_ABONO_TOTAL(:serie, :numero, NULL, NULL) ' +
       '   AND ((:estado = ''DEVUELTO'' ' +
       '         AND COALESCE(ESTADO_EFV, '''') IN ' +
       '           (''PENDIENTE'', ''REMESADO'', ''COBRADO'', ' +
@@ -1116,6 +1134,195 @@ begin
   Result.Efectos := oAdaptador;
   Result.Movimientos := oAdaptador;
   Result.Pdf := oAdaptador;
+end;
+
+function AbonoConCarteraResuelta(AConexion: TUniConnection;
+  const ASerie, ANumero: string): Boolean;
+var
+  Consulta: TUniQuery;
+begin
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := AConexion;
+    Consulta.SQL.Text := 'SELECT FN_EFV_CARTERA_ABONO(:SERIE, :NUMERO)';
+    Consulta.ParamByName('SERIE').AsString := ASerie;
+    Consulta.ParamByName('NUMERO').AsString := ANumero;
+    Consulta.Open;
+    Result := Consulta.Fields[0].AsInteger <> 0;
+  finally
+    Consulta.Free;
+  end;
+end;
+
+function SQLOperacionExentaPropuesta(const ACodigoPais, AExento,
+  AIntracomunitario: string): string;
+begin
+  Result := 'CASE WHEN ' + AExento + ' = ''S'' THEN (' +
+    'SELECT CASE WHEN p.ESMIEMBRO_UE_PAI = ''S'' AND ' +
+    AIntracomunitario + ' = ''S'' THEN ''ENTREGA_INTRA'' ' +
+    'WHEN p.ESMIEMBRO_UE_PAI = ''N'' THEN ''EXPORT'' END ' +
+    'FROM fza_paises p WHERE p.COD_ALPHA2_PAI <> ''ES'' ' +
+    'AND p.CODIGO_PAI_PAI <> ''724'' ' +
+    'AND (p.CODIGO_PAI_PAI = TRIM(' + ACodigoPais + ') ' +
+    'OR p.COD_ALPHA2_PAI = UPPER(TRIM(' + ACodigoPais + '))) ' +
+    'ORDER BY (p.CODIGO_PAI_PAI = TRIM(' + ACodigoPais + ')) DESC, ' +
+    'p.CODIGO_PAI_PAI LIMIT 1) END';
+end;
+
+procedure ProponerOperacionExentaBorrador(AConexion: TUniConnection;
+  AFactura: TDataSet);
+var
+  Operacion: TField;
+  Consulta: TUniQuery;
+begin
+  Operacion := AFactura.FieldByName('TIPO_OPER_VFACTU_FAC');
+  if (AFactura.FieldByName('ESIVA_EXENTO_CLIENTE_FAC').AsString = 'S') and
+     (Trim(Operacion.AsString) = '') then
+  begin
+    Consulta := TUniQuery.Create(nil);
+    try
+      Consulta.Connection := AConexion;
+      Consulta.SQL.Text := 'SELECT v.CODIGO_VFO ' +
+        'FROM fza_verifactu_operaciones v WHERE v.ESACTIVO_VFO = ''S'' ' +
+        'AND v.CODIGO_VFO = ' +
+        SQLOperacionExentaPropuesta(':PAIS', '''S''', ':INTRA');
+      Consulta.ParamByName('PAIS').AsString :=
+        AFactura.FieldByName('CODIGO_PAI_CLIENTE_FAC').AsString;
+      Consulta.ParamByName('INTRA').AsString :=
+        AFactura.FieldByName('ESINTRACOMUNITARIO_CLIENTE_FAC').AsString;
+      Consulta.Open;
+      if not Consulta.IsEmpty then
+        Operacion.AsString := Consulta.Fields[0].AsString;
+    finally
+      Consulta.Free;
+    end;
+  end;
+end;
+
+procedure GrabarOperacionExentaPropuesta(AConexion: TUniConnection;
+  const ASerie, ANumero: string);
+var
+  Consulta: TUniQuery;
+begin
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := AConexion;
+    Consulta.SQL.Text := 'UPDATE fza_facturas f ' +
+      'JOIN fza_verifactu_operaciones v ON v.CODIGO_VFO = ' +
+      SQLOperacionExentaPropuesta('f.CODIGO_PAI_CLIENTE_FAC',
+        'f.ESIVA_EXENTO_CLIENTE_FAC', 'f.ESINTRACOMUNITARIO_CLIENTE_FAC') +
+      ' AND v.ESACTIVO_VFO = ''S'' ' +
+      'SET f.TIPO_OPER_VFACTU_FAC = v.CODIGO_VFO ' +
+      'WHERE f.SERIE_FAC = :SERIE AND f.NUMERO_FAC = :NUMERO ' +
+      'AND COALESCE(TRIM(f.TIPO_OPER_VFACTU_FAC), '''') = '''' ' +
+      'AND COALESCE(f.ESCONSOLIDADA_FAC, ''N'') = ''N'' ' +
+      'AND COALESCE(f.TOTAL_IMPUESTOS_FAC, 0) = 0';
+    Consulta.ParamByName('SERIE').AsString := ASerie;
+    Consulta.ParamByName('NUMERO').AsString := ANumero;
+    Consulta.ExecSQL;
+  finally
+    Consulta.Free;
+  end;
+end;
+
+function EfectosGestionadosPorAbono(AConexion: TUniConnection;
+  const ASerie, ANumero: string; AIncluirAbono: Boolean): Boolean;
+var
+  Consulta: TUniQuery;
+begin
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := AConexion;
+    Consulta.SQL.Text := 'SELECT FN_EFV_ES_ABONO_TOTAL(:SERIE, :NUMERO, ' +
+      'NULL, NULL) OR (:INCLUIR AND FN_EFV_CARTERA_ABONO(:SERIE, :NUMERO))';
+    Consulta.ParamByName('SERIE').AsString := ASerie;
+    Consulta.ParamByName('NUMERO').AsString := ANumero;
+    Consulta.ParamByName('INCLUIR').AsInteger := Ord(AIncluirAbono);
+    Consulta.Open;
+    Result := Consulta.Fields[0].AsInteger <> 0;
+  finally
+    Consulta.Free;
+  end;
+end;
+
+function GenerarVencimientosAlConsolidar(AConexion: TUniConnection;
+  const ASerie, ANumero, AUsuario: string;
+  const ABancos: IRepositorioSeleccionBancoEmpresa): Integer;
+var
+  Persistencia: TPersistenciaFacturas;
+  Consulta: TUniQuery;
+  Cuentas: IConsultaBancosEmpresa;
+  Bancos: TDataSet;
+  ErroresIban: TStringList;
+  Empresa, Cliente, Preferido, CodigoBanco, Iban: string;
+  Generados: Integer;
+begin
+  Generados := 0;
+  Persistencia := CrearPersistenciaFacturasUniDAC(AConexion);
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := AConexion;
+    Persistencia.UnidadTrabajo.Ejecutar(
+      procedure
+      begin
+        Consulta.SQL.Text := 'SELECT f.CODIGO_EMP_FAC, f.CODIGO_CLI_FAC ' +
+          'FROM fza_facturas f JOIN fza_formas_pago p ' +
+          'ON p.CODIGO_FP_FP = f.FORMA_PAGO_FAC ' +
+          'WHERE f.SERIE_FAC = :SERIE AND f.NUMERO_FAC = :NUMERO ' +
+          'AND f.ESCONSOLIDADA_FAC = ''S'' AND f.TIPO_FAC = ''NORMAL'' ' +
+          'AND f.TOTAL_LIQUIDO_FAC > 0 ' +
+          'AND COALESCE(p.ESACTIVO_FORMA_PAGO_FP, ''S'') = ''S'' ' +
+          'AND COALESCE(p.ESCONTADO_FORMA_PAGO_FP, ''N'') <> ''S'' ' +
+          'AND COALESCE(p.N_PLAZOS_FORMA_PAGO_FP, 0) > 0 ' +
+          'FOR UPDATE';
+        Consulta.ParamByName('SERIE').AsString := ASerie;
+        Consulta.ParamByName('NUMERO').AsString := ANumero;
+        Consulta.Open;
+        if not Consulta.IsEmpty then
+        begin
+          Empresa := Consulta.Fields[0].AsString;
+          Cliente := Consulta.Fields[1].AsString;
+          Consulta.Close;
+          Consulta.SQL.Text := 'SELECT NUMERO_EFV FROM fza_efectos_venta ' +
+            'WHERE SERIE_FAC_EFV = :SERIE AND NUMERO_FAC_EFV = :NUMERO ' +
+            'LIMIT 1 FOR UPDATE';
+          Consulta.ParamByName('SERIE').AsString := ASerie;
+          Consulta.ParamByName('NUMERO').AsString := ANumero;
+          Consulta.Open;
+          if Consulta.IsEmpty then
+          begin
+            Consulta.Close;
+            Preferido := Persistencia.Efectos.BancoDefectoCliente(Cliente);
+            Cuentas := ABancos.ConsultarCuentas(Empresa, ubeCobro);
+            Bancos := Cuentas.DataSet;
+            if not Bancos.IsEmpty then
+            begin
+              Bancos.First;
+              if Bancos.Locate('CODIGO_EMPBAN', Preferido, []) or
+                 (Bancos.RecordCount = 1) or
+                 (Bancos.FieldByName('ESDEFECTO_COBRO_EMPBAN').AsString = 'S') then
+              begin
+                Iban := Trim(Bancos.FieldByName('IBAN_EMPBAN').AsString);
+                ErroresIban := TStringList.Create;
+                try
+                  if TIBAN.ValidarIBAN(Iban, ErroresIban) then
+                    CodigoBanco := Bancos.FieldByName('CODIGO_EMPBAN').AsString
+                  else
+                    Iban := '';
+                finally
+                  ErroresIban.Free;
+                end;
+              end;
+            end;
+            Generados := Persistencia.Efectos.GenerarDesdeFactura(
+              ASerie, ANumero, AUsuario, CodigoBanco, Iban);
+          end;
+        end;
+      end);
+    Result := Generados;
+  finally
+    Consulta.Free;
+  end;
 end;
 
 end.

@@ -936,6 +936,7 @@ var
   Resultado: TResultadoCopiaClienteFactura;
 begin
   Resultado := CopiarClienteSeleccionadoFactura(DataSet, unqryTablaG);
+  ProponerOperacionExentaBorrador(ConexionEscritura, unqryTablaG);
   if Resultado.RequiereFormaPagoDefecto then
   begin
     unqryTablaG.FieldByName('FORMA_PAGO_FAC').AsString :=

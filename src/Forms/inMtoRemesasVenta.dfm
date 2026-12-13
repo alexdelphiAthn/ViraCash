@@ -294,13 +294,13 @@
             Transparent = True
           end
           object cbbBancoCobroRemesa: TcxLookupComboBox
-            Left = 108
+            Left = 8
             Top = 152
             Properties.DropDownListStyle = lsFixedList
             Properties.KeyFieldNames = 'CODIGO_EMPBAN'
             Properties.ListFieldNames = 'BANCO_VIEW_EMPBAN'
             TabOrder = 25
-            Width = 396
+            Width = 496
           end
           object lblObservaciones: TcxLabel
             Left = 516

@@ -29,8 +29,10 @@ type
     dsEmpresas: TDataSource;
     procedure unqryTablaGBeforePost(DataSet: TDataSet);
     procedure unqryTablaGAfterInsert(DataSet: TDataSet);
+    procedure unqryTablaGAfterPost(DataSet: TDataSet);
     procedure DataModuleCreate(Sender: TObject);
   private
+    procedure ValidarUbicacionDefecto(ADataSet: TDataSet);
     function UsuarioEsGrupo(sUsuario:string):boolean;
   public
     // El form empuja su dsTablaG; el DM ya no usa GetOwnerForm.
@@ -43,7 +45,8 @@ type
 implementation
 
 uses
-  System.Variants, inLibCadenas, inLibMsgConfiguracion;
+  System.Variants, inLibCadenas, inLibMsgConfiguracion,
+  inLibContextoSesionIntf, UniDataUbicacionSesion;
 
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
@@ -131,6 +134,45 @@ begin
     fld.AsString := 'S';
 end;
 
+procedure TdmUsuarios.unqryTablaGAfterPost(DataSet: TDataSet);
+begin
+  // La consulta de refresco relee las columnas derivadas de vi_usuarios.
+  unqryTablaG.RefreshRecord;
+end;
+
+procedure TdmUsuarios.ValidarUbicacionDefecto(ADataSet: TDataSet);
+var
+  Empresa, Almacen, Caja: TField;
+  Ubicacion: TUbicacionSesion;
+  Inexistente: TUbicacionSesionInexistente;
+
+  function CambioUbicacion(ACampo: TField): Boolean;
+  begin
+    Result := not SameText(Trim(ACampo.AsString),
+      Trim(VarToStr(ACampo.OldValue)));
+  end;
+
+begin
+  Empresa := ADataSet.FieldByName('EMPRESA_DEFECTO_USU');
+  Almacen := ADataSet.FieldByName('ALMACEN_DEFECTO_USU');
+  Caja := ADataSet.FieldByName('CAJA_DEFECTO_USU');
+  if (ADataSet.State = dsInsert) or CambioUbicacion(Empresa) or
+     CambioUbicacion(Almacen) or CambioUbicacion(Caja) then
+  begin
+    Ubicacion := TUbicacionSesion.Crear(Trim(Empresa.AsString),
+      Trim(Almacen.AsString), Trim(Caja.AsString));
+    Inexistente := ComprobarUbicacionSesion(unqryTablaG.Connection, Ubicacion);
+    if (Ubicacion.Almacen = '') and (Ubicacion.Caja <> '') then
+      Inexistente.Caja := True;
+    if Inexistente.Alguna then
+    begin
+      NotificarError(Format(SErrorUsuarioUbicacionDefecto,
+        [Inexistente.Detalle]));
+      Abort;
+    end;
+  end;
+end;
+
 procedure TdmUsuarios.unqryTablaGBeforePost(DataSet: TDataSet);
 var
   sUsuario:string;
@@ -175,7 +217,10 @@ begin
   if bError then
     Abort;
   if DataSet = unqryTablaG then
+  begin
+    ValidarUbicacionDefecto(DataSet);
     ActualizarRazonSocialEmpresa;
+  end;
 end;
 
 initialization

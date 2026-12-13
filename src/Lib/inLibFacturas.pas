@@ -279,6 +279,9 @@ type
     _LineaenEdicion:TLinFac;
     _lineasMotorFiscal: TLineasMotorFiscalVenta;
     FIVAUsado: array[TTipoIVA] of Boolean;
+    FPorcentajesTarifaExenta: TPorcentajesImpuestos;
+    FPorcentajesTarifaExentaLeidos: Boolean;
+    FAplicarTarifaExenta: Boolean;
     FPorcentajeIVAUsado: array[TTipoIVA] of Currency;
     FRepositorioLecturas: IRepositorioLecturasFactura;
     FRegistroLog: IRegistroLog;
@@ -294,6 +297,7 @@ type
     procedure LeerPorcentajesDesdeFactura;
     procedure AplicarReglas;
     procedure PrepararLineaCalculada(ALinea: TLinFac);
+    procedure AplicarTarifaExenta(ALinea: TLinFac);
     procedure RecorrerYCalcularLineasConClientDataSet;
     procedure AcumularTotalesPorTipoIVA(
       ALinea: TLinFac; AIndice: Integer);
@@ -1345,6 +1349,13 @@ begin
       // Leer configuración de la factura
       LeerDatosFactura;
       RestablecerPorcentajesZonaSiAnulados;
+      FAplicarTarifaExenta := (_configuracion.IVAExento or
+        _configuracion.EsIntracomunitario) and
+        not _configuracion.EsRegimenAgricolaEmpresa and
+        ((not Assigned(_unqryFac.FindField('ESCONSOLIDADA_FAC'))) or
+         (_unqryFac.FieldByName('ESCONSOLIDADA_FAC').AsString <> 'S'));
+      FPorcentajesTarifaExenta := _porcentajes;
+      FPorcentajesTarifaExentaLeidos := False;
       // Aplicar reglas de negocio
       AplicarReglas;
       // Validar configuración
@@ -1589,6 +1600,69 @@ begin
   end;
 end;
 
+procedure TFacturaTotales.AplicarTarifaExenta(ALinea: TLinFac);
+var
+  TipoIva: string;
+  LecturaArticulos: ILecturaTipoIvaArticuloFactura;
+  Configuracion: TDataSet;
+  Porcentaje: Currency;
+  Factor: Double;
+begin
+  if FAplicarTarifaExenta and SameText(ALinea._sImpcl, 'S') and
+     (_unqryLineas.FieldByName(fcodart).AsString <> '') then
+  begin
+    TipoIva := ALinea.TipoIva;
+    if not MatchText(TipoIva, ['N', 'R', 'S']) and
+       Supports(RepositorioLecturas, ILecturaTipoIvaArticuloFactura,
+         LecturaArticulos) then
+      TipoIva := LecturaArticulos.TipoIvaArticulo(
+        _unqryLineas.FieldByName(fcodart).AsString);
+    if not FPorcentajesTarifaExentaLeidos then
+    begin
+      if (_grupoZonaIVA <> '') and
+         (FPorcentajesTarifaExenta.IVANormal = 0) and
+         (FPorcentajesTarifaExenta.IVAReducido = 0) and
+         (FPorcentajesTarifaExenta.IVASuperReducido = 0) then
+      begin
+        Configuracion := RepositorioLecturas.BuscarConfiguracionIva(
+          _grupoZonaIVA, _fechaFactura);
+        try
+          if not Configuracion.IsEmpty then
+          begin
+            FPorcentajesTarifaExenta.IVANormal := Configuracion.FieldByName(
+              'PORCENTAJE_NORMAL_IVA').AsCurrency;
+            FPorcentajesTarifaExenta.IVAReducido := Configuracion.FieldByName(
+              'PORCENTAJE_REDUCIDO_IVA').AsCurrency;
+            FPorcentajesTarifaExenta.IVASuperReducido :=
+              Configuracion.FieldByName('PORCENTAJE_SUPERREDUCIDO_IVA')
+                .AsCurrency;
+          end;
+        finally
+          Configuracion.Free;
+        end;
+      end;
+      FPorcentajesTarifaExentaLeidos := True;
+    end;
+    case IndexStr(TipoIva, ['N', 'R', 'S']) of
+      0: Porcentaje := FPorcentajesTarifaExenta.IVANormal;
+      1: Porcentaje := FPorcentajesTarifaExenta.IVAReducido;
+      2: Porcentaje := FPorcentajesTarifaExenta.IVASuperReducido;
+    else
+      Porcentaje := 0;
+    end;
+    if Porcentaje > 0 then
+    begin
+      Factor := 1 + Porcentaje / 100;
+      ALinea._dPrecioSal := ALinea._dPrecioSal / Factor;
+      ALinea._dDto := ALinea._dDto / Factor;
+      ALinea._dPreSiva := ALinea._dPreCiva / Factor;
+      // Guardar el precio de esta línea en base neta: al recalcular no hay
+      // que volver a quitarle el impuesto incluido en la tarifa original.
+      ALinea._sImpcl := 'N';
+    end;
+  end;
+end;
+
 procedure TFacturaTotales.PrepararLineaCalculada(ALinea: TLinFac);
 var
   PorcentajeOrigen: TField;
@@ -1609,7 +1683,10 @@ begin
   else
   begin
     if _configuracion.IVAExento then
+    begin
+      AplicarTarifaExenta(ALinea);
       ALinea.TipoIva := 'E';
+    end;
     ALinea.PorIva := ObtenerPorcentajePorTipo(ALinea.TipoIva);
   end;
   ALinea.CalcularLinea;

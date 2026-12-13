@@ -31,7 +31,7 @@ type
     function PuedeEditar: Boolean;
     function PuedeEliminar: Boolean;
     function PuedeRefrescar: Boolean;
-    function PuedeGrabar: Boolean;
+    function PuedeGrabar(AComprobarPermiso: Boolean = True): Boolean;
     procedure Editar;
     procedure Eliminar;
     procedure Refrescar;
@@ -88,19 +88,20 @@ begin
     [mmConsulta, mmAlta, mmModificacion];
 end;
 
-function TControladorMantenimiento.PuedeGrabar: Boolean;
+function TControladorMantenimiento.PuedeGrabar(
+  AComprobarPermiso: Boolean): Boolean;
 begin
   Result := False;
   case FModelo.ConsultarEstado.Modo of
     mmAlta:
-      Result := FInteraccion.PermitirAccion(apmInsertar);
+      Result := not AComprobarPermiso or FInteraccion.PermitirAccion(apmInsertar);
     mmModificacion:
-      Result := FInteraccion.PermitirAccion(apmModificar);
+      Result := not AComprobarPermiso or FInteraccion.PermitirAccion(apmModificar);
     mmConsulta:
       Result := (FModelo.HayCambiosPendientes or
         (Assigned(FInteraccion.HayEdicionVisual) and
          FInteraccion.HayEdicionVisual())) and
-        FInteraccion.PermitirAccion(apmModificar);
+        (not AComprobarPermiso or FInteraccion.PermitirAccion(apmModificar));
   end;
 end;
 

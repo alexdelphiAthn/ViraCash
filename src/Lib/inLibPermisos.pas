@@ -115,7 +115,7 @@ begin
   Result.Codigo := Trim(ACodigo);
   Result.Permitido := False;
   Result.Origen := opNoDisponible;
-  if FIdentidad.EsAdministrador then
+  if FDisponible and FIdentidad.EsAdministrador then
   begin
     Result.Permitido := True;
     Result.Origen := opAdministrador;

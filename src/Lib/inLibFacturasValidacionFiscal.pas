@@ -42,7 +42,7 @@ function EsValidacionFiscalAplazable(ACampo: TCampoValidacionFac;
 implementation
 
 uses
-  System.SysUtils, inLibMsgFacturas, inLibMsgVentas;
+  System.SysUtils, inLibMsgFacturas, inLibMsgVentas, inLibClientesAltaRapida;
 
 function EsValidacionFiscalAplazable(ACampo: TCampoValidacionFac;
   AGrabacionPorLineas: Boolean): Boolean;
@@ -63,7 +63,7 @@ var
   Operacion: TOperacionFiscalFactura;
   TipoOperacion: string;
   CodigoPais: string;
-  NifCliente: string;
+  NifCliente, ErrorNif: string;
   EsMiembroUE: Boolean;
   EsExtranjero: Boolean;
 begin
@@ -127,6 +127,13 @@ begin
         SErrorNifIvaClienteExtranjero,
         [CodigoPais]),
       cvfNifCliente);
+  end;
+  if EsExtranjero and SameText(Operacion.Ambito, 'UE') then
+  begin
+    ErrorNif := ErrorNifCliente(NifCliente, CodigoPais, '',
+      FRepositorio.CodigoPaisISO2(CodigoPais), True);
+    if ErrorNif <> '' then
+      raise EValidacionFactura.Create(ErrorNif, cvfNifCliente);
   end;
 end;
 

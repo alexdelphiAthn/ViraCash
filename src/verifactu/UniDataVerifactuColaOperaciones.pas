@@ -48,20 +48,20 @@ type
     // Enlace general: tipo I/S, tipo VERI*FACTU (R1..R5), motivo y
     // tratamiento de movimientos. Con EmitirAhora encola el alta en el
     // acto; sin él deja el borrador para revisarlo y consolidarlo.
-    class procedure VincularRectificativa(
+    class function VincularRectificativa(
       const AParametrosApp: IParametrosAplicacion;
       const AParametrosCaja: IParametrosCaja;
       AConn: TUniConnection;
       const AServicioEmision: IServicioEmisionFiscal;
-      const ASolicitud: TSolicitudVinculoRectificativa); static;
+      const ASolicitud: TSolicitudVinculoRectificativa): Currency; static;
     // Cierra el vínculo cuando se consolida una rectificativa creada sin
     // emitir: la original pasa a RECTIFICADA y, si la sustitutiva
     // reemplaza sus movimientos, los retira. Transacción del llamador.
-    class procedure CompletarRectificativa(
+    class function CompletarRectificativa(
       const AParametrosApp: IParametrosAplicacion;
       const AParametrosCaja: IParametrosCaja;
       AConn: TUniConnection;
-      const AUsuario, ASerieRect, ANumeroRect: string); static;
+      const AUsuario, ASerieRect, ANumeroRect: string): Currency; static;
     // Al borrar un borrador rectificativo: retira la relación y, si la
     // original apuntaba a él, le devuelve su fase de registro.
     class procedure DesvincularRectificativa(
@@ -900,18 +900,50 @@ begin
   end;
 end;
 
-class procedure TOperacionesVerifactuColaUniDAC.VincularRectificativa(
+function CuadrarCarteraAbonoTotal(AConexion: TUniConnection;
+  const ASerieOriginal, ANumeroOriginal, ASerieAbono, ANumeroAbono,
+  AUsuario: string): Currency;
+var
+  Procedimiento: TUniStoredProc;
+begin
+  Procedimiento := TUniStoredProc.Create(nil);
+  try
+    Procedimiento.Connection := AConexion;
+    Procedimiento.StoredProcName := 'PRC_EFV_CUADRAR_ABONO_TOTAL';
+    Procedimiento.PrepareSQL;
+    Procedimiento.ParamByName('p_serie_original').AsString := ASerieOriginal;
+    Procedimiento.ParamByName('p_numero_original').AsString := ANumeroOriginal;
+    Procedimiento.ParamByName('p_serie_abono').AsString := ASerieAbono;
+    Procedimiento.ParamByName('p_numero_abono').AsString := ANumeroAbono;
+    Procedimiento.ParamByName('p_usuario').AsString := AUsuario;
+    try
+      Procedimiento.ExecProc;
+      Result := Procedimiento.ParamByName('p_devolucion').AsCurrency;
+    except
+      on E: EUniError do
+        if E.ErrorCode = 1644 then
+          raise EValidacionBBDD.Create(E.Message)
+        else
+          raise;
+    end;
+  finally
+    Procedimiento.Free;
+  end;
+end;
+
+class function TOperacionesVerifactuColaUniDAC.VincularRectificativa(
   const AParametrosApp: IParametrosAplicacion;
   const AParametrosCaja: IParametrosCaja;
   AConn: TUniConnection;
   const AServicioEmision: IServicioEmisionFiscal;
-  const ASolicitud: TSolicitudVinculoRectificativa);
+  const ASolicitud: TSolicitudVinculoRectificativa): Currency;
 var
   Qry: TUniQuery;
   oSolicitud: TSolicitudVinculoRectificativa;
   oEmision: TSolicitudEmisionFiscal;
   bTransaccionPropia: Boolean;
 begin
+  Result := 0;
   if ASolicitud.EmitirAhora and (not Assigned(AServicioEmision)) then
     raise EArgumentNilException.Create('AServicioEmision');
   oSolicitud := NormalizarSolicitudVinculo(AConn, ASolicitud);
@@ -976,6 +1008,10 @@ begin
           oSolicitud.Usuario,
           oSolicitud.DescripcionEvento);
         AServicioEmision.Emitir(oEmision);
+        if oSolicitud.TipoRectificativa = 'I' then
+          Result := CuadrarCarteraAbonoTotal(AConn, oSolicitud.SerieOriginal,
+            oSolicitud.NumeroOriginal, oSolicitud.SerieRectificativa,
+            oSolicitud.NumeroRectificativa, oSolicitud.Usuario);
         if oSolicitud.TipoRectificativa = 'S' then
           RetirarVentaSustituida(AParametrosCaja, Qry, oSolicitud.Usuario,
             oSolicitud.SerieOriginal, oSolicitud.NumeroOriginal);
@@ -1017,11 +1053,11 @@ begin
   VincularRectificativa(AParametrosApp, AParametrosCaja, AConn,
     AServicioEmision, oSolicitud);
 end;
-class procedure TOperacionesVerifactuColaUniDAC.CompletarRectificativa(
+class function TOperacionesVerifactuColaUniDAC.CompletarRectificativa(
   const AParametrosApp: IParametrosAplicacion;
   const AParametrosCaja: IParametrosCaja;
   AConn: TUniConnection;
-  const AUsuario, ASerieRect, ANumeroRect: string);
+  const AUsuario, ASerieRect, ANumeroRect: string): Currency;
 var
   Qry: TUniQuery;
   sSerieOriginal: string;
@@ -1030,6 +1066,7 @@ var
   sFaseOriginal: string;
   bReemplazarMovimientos: Boolean;
 begin
+  Result := 0;
   Qry := TUniQuery.Create(nil);
   try
     Qry.Connection := AConn;
@@ -1074,6 +1111,10 @@ begin
       if not EsFaseFacturaAnulada(sFaseOriginal) then
         EnlazarOriginalConRectificativa(Qry, AUsuario,
           sSerieOriginal, sNumeroOriginal, ASerieRect, ANumeroRect);
+      if (sTipoRectificativa = 'I') and
+         not EsFaseFacturaAnulada(sFaseOriginal) then
+        Result := CuadrarCarteraAbonoTotal(AConn, sSerieOriginal,
+          sNumeroOriginal, ASerieRect, ANumeroRect, AUsuario);
       if sTipoRectificativa = 'S' then
       begin
         // La sustitutiva que reemplaza los movimientos retira los de la

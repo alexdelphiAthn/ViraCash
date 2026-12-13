@@ -192,8 +192,8 @@ resourcestring
     'La operación "%s" es exportación fuera de la UE, pero el cliente es ' +
     'comunitario o nacional. Corrija el tipo o el país del cliente.';
   SErrorNifIvaClienteExtranjero =
-    'El cliente es extranjero (país %s) y Verifactu exige su NIF-IVA. ' +
-    'Indique el NIF del cliente.';
+    'Indique el identificador fiscal del cliente extranjero (país %s) ' +
+    'para guardar la factura.';
   SErrorRazonSocialClienteBorrador =
     'Debe escribir la razón social del cliente del borrador';
   SErrorPaisClienteEmpresaBorrador =
@@ -220,6 +220,23 @@ resourcestring
     'El cliente %s no existe. Seleccione un cliente válido antes de guardar ' +
     'el pedido.';
   SErrorRemesaVentaNoSeleccionada = 'Selecciona una remesa.';
+  SErrorRemesaVentaNoEditable =
+    'La remesa ya tiene una orden SEPA o su estado impide modificarla. ' +
+    'Si necesita el XML, utilice el fichero original.';
+  SErrorFechaCargoSepaPasada =
+    'La fecha de cargo debe ser hoy o posterior. Indique una nueva fecha.';
+  SErrorArchivoSepaYaExiste =
+    'Ya existe un fichero con ese nombre. Elija otro nombre o carpeta.';
+  SErrorSepaRemesaVentaTransaccionActiva =
+    'Termine la operación en curso antes de generar la orden SEPA.';
+  SErrorConfirmarArchivoSepaVenta =
+    'No se pudo confirmar la emisión. Compruebe el estado de la remesa ' +
+    'antes de continuar. Fichero provisional: %s. Detalle: %s';
+  SErrorPublicarArchivoSepaVenta =
+    'La orden ha quedado registrada, pero el fichero no se pudo colocar ' +
+    'en el destino. Recupere el XML desde %s. Detalle: %s';
+  SErrorBancoSepaVentaCambiado =
+    'La cuenta de la remesa ha cambiado. Actualice la ficha y vuelva a intentarlo.';
   SErrorRemesaVentaNoEncontrada =
     'No se encuentra la remesa de venta.';
   SErrorRemesaVentaSinEfectosPendientes =

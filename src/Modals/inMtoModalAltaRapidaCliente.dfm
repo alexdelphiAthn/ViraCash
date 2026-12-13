@@ -113,13 +113,47 @@
     TabOrder = 7
     Width = 376
   end
-  object chkComprobarNif: TcxCheckBox
+  object lblTipoIdentificacion: TcxLabel
+    Left = 24
+    Top = 307
+    Caption = 'Tipo de identificaci'#243'n'
+    TabOrder = 17
+    Transparent = True
+  end
+  object cbbTipoIdentificacion: TcxImageComboBox
     Left = 160
     Top = 304
-    Caption = 'Comprobar NIF'
-    State = cbsChecked
-    TabOrder = 8
-    Width = 240
+    Properties.Items = <
+      item
+        Description = 'Sin especificar'
+        Value = ''
+      end
+      item
+        Description = '02 - NIF-IVA'
+        Value = '02'
+      end
+      item
+        Description = '03 - Pasaporte'
+        Value = '03'
+      end
+      item
+        Description = '04 - Documento oficial de residencia'
+        Value = '04'
+      end
+      item
+        Description = '05 - Certificado de residencia'
+        Value = '05'
+      end
+      item
+        Description = '06 - Otro documento'
+        Value = '06'
+      end
+      item
+        Description = '07 - No censado'
+        Value = '07'
+      end>
+    TabOrder = 18
+    Width = 376
   end
   object pnlBotones: TPanel
     Left = 0

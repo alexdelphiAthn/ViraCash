@@ -59,6 +59,7 @@ type
   end;
   TNombresAtributosCaja = TArray<string>;
   TClienteCaja = record
+    Inactivo: Boolean;
     Codigo: string;
     RazonSocial: string;
     Nif: string;
