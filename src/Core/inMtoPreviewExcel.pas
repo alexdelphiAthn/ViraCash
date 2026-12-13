@@ -47,7 +47,6 @@ type
     btnEjecutarMacro: TcxButton;
     btnFormatos: TcxButton;
     DialogoGuardar: TdxSaveFileDialog;
-    dxSpreadSheetFormulaBar1: TdxSpreadSheetFormulaBar;
     ActionList1: TActionList;
     actSalir: TAction;
     procedure btnGuardarClick(Sender: TObject);
@@ -67,6 +66,7 @@ type
       RedimensionarFilas: Boolean;
     end;
   private
+    FBarraConsulta: TdxSpreadSheetFormulaBar;
     FInformeExcel: string;
     FOrigenNombreFormato: string;
     FContextoFormatos: TContextoFormatosImpresion;
@@ -269,6 +269,7 @@ end;
 procedure TfrmMtoPreviewExcel.FormCreate(Sender: TObject);
 begin
   inherited;
+  FBarraConsulta := AgregarBarraConsultaExcel(dxSpreadSheet1);
 end;
 
 destructor TfrmMtoPreviewExcel.Destroy;
@@ -491,6 +492,7 @@ begin
     RestaurarProteccionExcel;
   dxSpreadSheet1.OptionsBehavior.Editing := bEditar;
   dxSpreadSheet1.OptionsBehavior.Formatting := bEditar;
+  FBarraConsulta.FullRefresh;
   btnPersonalizar.Visible := bEditar and Assigned(FOriginalExcel);
   btnEjecutarMacro.Visible := bEditar and
     (Trim(FPersonalizacionExcel.Macro) <> '');

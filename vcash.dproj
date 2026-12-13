@@ -481,6 +481,7 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <DCCReference Include="src\Lib\inLibMsgPaginasExtension.pas"/>
         <DCCReference Include="src\Lib\inLibMenusScripter.pas"/>
         <DCCReference Include="src\Lib\inLibColeccionesScripter.pas"/>
+        <DCCReference Include="src\Lib\inLibVariablesScripter.pas"/>
         <DCCReference Include="src\Lib\inLibEditorCodigoConsultoria.pas"/>
         <DCCReference Include="src\Forms\inMtoIdiomasProyecto.pas"/>
         <DCCReference Include="src\Lib\inLibTextosProyecto.pas"/>

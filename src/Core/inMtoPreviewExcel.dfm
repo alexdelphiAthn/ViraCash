@@ -10,9 +10,9 @@
   TextHeight = 19
   object dxSpreadSheet1: TdxSpreadSheet [0]
     Left = 0
-    Top = 68
+    Top = 41
     Width = 970
-    Height = 495
+    Height = 522
     Align = alClient
     OptionsView.PrintAreas = True
     Data = {
@@ -94,15 +94,6 @@
       Visible = False
       OnClick = FormatosClick
     end
-  end
-  object dxSpreadSheetFormulaBar1: TdxSpreadSheetFormulaBar [2]
-    Left = 0
-    Top = 41
-    Width = 970
-    Height = 27
-    Align = alTop
-    SpreadSheet = dxSpreadSheet1
-    TabOrder = 2
   end
   inherited Localizer1: TcxLocalizer
     Active = False

@@ -16,19 +16,34 @@ type
     procedure BeforeCompile; override;
   end;
 
+function ResumenColeccion(AVariable: TatVariableInfo;
+  AReferencia: NativeUInt): string;
 function SugerenciasScripter(AUnidad: TatScript; const ACodigo: string;
   APosicion: Integer): TStringList;
+procedure CargarSugerenciasScripter(AUnidad: TatScript; const ACodigo: string;
+  APosicion: Integer; AFirmas, ANombres: TStrings);
 
 implementation
 
 uses
-  System.SysUtils, System.Variants, System.Generics.Collections, System.Rtti,
-  System.RegularExpressions;
+  System.Math, System.SysUtils, System.Variants, System.Generics.Collections,
+  System.Rtti, System.RegularExpressions, System.Character;
 
 type
-  TListaScript<T> = class
+  TBibliotecaColecciones = class;
+
+  TColeccionScript = class
+  private
+    FBiblioteca: TBibliotecaColecciones;
+    function Resumen: string; virtual; abstract;
+  public
+    destructor Destroy; override;
+  end;
+
+  TListaScript<T> = class(TColeccionScript)
   private
     FValores: TList<T>;
+    function Resumen: string; override;
     function ObtenerCantidad: Integer;
   public
     constructor Create;
@@ -54,11 +69,12 @@ type
       Operation: TOperation); override;
   end;
 
-  TListaReferencias = class
+  TListaReferencias = class(TColeccionScript)
   private
     FObservador: TObservadorReferencias;
     FTipo: TClass;
     FValores: TList<TObject>;
+    function Resumen: string; override;
     function ObtenerCantidad: Integer;
     procedure QuitarComponente(AComponente: TComponent);
     class function Nueva(ATipo: TClass): TListaReferencias;
@@ -72,13 +88,14 @@ type
     property Cantidad: Integer read ObtenerCantidad;
   end;
 
-  TDiccionarioScript<TClave, TValor> = class
+  TDiccionarioScript<TClave, TValor> = class(TColeccionScript)
   private
     FValores: TDictionary<TClave, TValor>;
     FTipoObjeto: TClass;
     FObservador: TObservadorReferencias;
     procedure QuitarComponente(AComponente: TComponent);
     procedure ComprobarValor(AValor: TValor);
+    function Resumen: string; override;
     function ObtenerCantidad: Integer;
     function Leer(AClave: TClave): TValor;
     function ObtenerClaves: Variant;
@@ -123,6 +140,11 @@ type
 
   TBibliotecaColecciones = class(TatScripterLibrary)
   private
+    FVivas: TDictionary<NativeUInt, TColeccionScript>;
+    procedure Entregar(AMotor: TatVirtualMachine;
+      AColeccion: TColeccionScript);
+    procedure CrearListaSimple<T>(AMotor: TatVirtualMachine);
+    procedure CrearDiccionario<TClave, TValor>(AMotor: TatVirtualMachine);
     procedure RegistrarDiccionario<TClave, TValor>(
       const AClave, AValor: string);
     procedure BuscarValor<TClave, TValor>(AMotor: TatVirtualMachine);
@@ -144,11 +166,151 @@ type
   protected
     procedure Init; override;
   public
+    destructor Destroy; override;
     class function LibraryName: string; override;
   end;
 
 const
   PrefijoLista = 'TLista_';
+
+destructor TColeccionScript.Destroy;
+begin
+  if Assigned(FBiblioteca) then
+    FBiblioteca.FVivas.Remove(NativeUInt(Self));
+  inherited;
+end;
+
+destructor TBibliotecaColecciones.Destroy;
+var
+  oColeccion: TColeccionScript;
+begin
+  if Assigned(FVivas) then
+  begin
+    for oColeccion in FVivas.Values do
+      oColeccion.FBiblioteca := nil;
+    FVivas.Free;
+  end;
+  inherited;
+end;
+
+procedure TBibliotecaColecciones.Entregar(AMotor: TatVirtualMachine;
+  AColeccion: TColeccionScript);
+begin
+  try
+    if not Assigned(FVivas) then
+      FVivas := TDictionary<NativeUInt, TColeccionScript>.Create;
+    FVivas.Add(NativeUInt(AColeccion), AColeccion);
+    AColeccion.FBiblioteca := Self;
+    AMotor.ReturnOutputArg(ObjectToVar(AColeccion));
+  except
+    AColeccion.Free;
+    raise;
+  end;
+end;
+
+function ResumenColeccion(AVariable: TatVariableInfo;
+  AReferencia: NativeUInt): string;
+var
+  oBiblioteca: TBibliotecaColecciones;
+  oColeccion: TColeccionScript;
+begin
+  Result := '';
+  oBiblioteca := TBibliotecaColecciones(
+    AVariable.ScriptInfo.Script.Scripter.FindLibraryByClass(
+      TBibliotecaColecciones));
+  // Solo consultar instancias vivas de esta biblioteca y del tipo declarado.
+  if Assigned(oBiblioteca) and Assigned(oBiblioteca.FVivas) and
+    oBiblioteca.FVivas.TryGetValue(AReferencia, oColeccion) and
+    (oColeccion.ClassType = AVariable.DeclaredClass.ClassRef) then
+    Result := oColeccion.Resumen;
+end;
+
+function MostrarDato(const ADato: TValue): string;
+begin
+  if ADato.IsObject then
+  begin
+    if ADato.AsObject <> nil then
+      Result := '$' + IntToHex(NativeUInt(ADato.AsObject), SizeOf(Pointer) * 2)
+    else
+      Result := 'nil';
+  end
+  else
+  begin
+    Result := ADato.ToString;
+    if Length(Result) > 60 then
+      Result := Copy(Result, 1, 59) + '…';
+    if ADato.IsType<string> then
+      Result := QuotedStr(Result.Replace(#13, '\r').Replace(#10, '\n'));
+  end;
+end;
+
+function FinalResumen(const ATexto: string; ACantidad: Integer): string;
+begin
+  Result := ATexto;
+  if ACantidad > 8 then
+    Result := Result + ', …';
+  Result := Result + '] (' + IntToStr(ACantidad) + ')';
+end;
+
+function TListaScript<T>.Resumen: string;
+var
+  i: Integer;
+begin
+  Result := '[';
+  for i := 0 to Min(7, FValores.Count - 1) do
+  begin
+    if i > 0 then
+      Result := Result + ', ';
+    Result := Result + MostrarDato(TValue.From<T>(FValores[i]));
+  end;
+  Result := FinalResumen(Result, FValores.Count);
+end;
+
+function TListaReferencias.Resumen: string;
+var
+  i: Integer;
+begin
+  Result := '[';
+  for i := 0 to Min(7, FValores.Count - 1) do
+  begin
+    if i > 0 then
+      Result := Result + ', ';
+    Result := Result + MostrarDato(TValue.From<TObject>(FValores[i]));
+  end;
+  Result := FinalResumen(Result, FValores.Count);
+end;
+
+function TDiccionarioScript<TClave, TValor>.Resumen: string;
+var
+  oPar: TPair<TClave, TValor>;
+  i: Integer;
+begin
+  Result := '[';
+  i := 0;
+  for oPar in FValores do
+  begin
+    if i > 0 then
+      Result := Result + ', ';
+    Result := Result + MostrarDato(TValue.From<TClave>(oPar.Key)) + ' → ' +
+      MostrarDato(TValue.From<TValor>(oPar.Value));
+    Inc(i);
+    if i = 8 then
+      Break;
+  end;
+  Result := FinalResumen(Result, FValores.Count);
+end;
+
+procedure TBibliotecaColecciones.CrearListaSimple<T>(
+  AMotor: TatVirtualMachine);
+begin
+  Entregar(AMotor, TListaScript<T>.Create);
+end;
+
+procedure TBibliotecaColecciones.CrearDiccionario<TClave, TValor>(
+  AMotor: TatVirtualMachine);
+begin
+  Entregar(AMotor, TDiccionarioScript<TClave, TValor>.Create);
+end;
 
 function NombreLista(const ATipo: string): string;
 begin
@@ -286,6 +448,38 @@ begin
         end;
       end;
     end;
+  end;
+end;
+
+procedure CargarSugerenciasScripter(AUnidad: TatScript; const ACodigo: string;
+  APosicion: Integer; AFirmas, ANombres: TStrings);
+var
+  oLista: TStringList;
+  sEntrada, sNombre: string;
+  i: Integer;
+begin
+  AFirmas.Clear;
+  ANombres.Clear;
+  oLista := SugerenciasScripter(AUnidad, ACodigo, APosicion);
+  try
+    for sEntrada in oLista do
+    begin
+      // Mostrar la firma, pero insertar solo el identificador.
+      sNombre := TrimLeft(sEntrada);
+      i := 1;
+      while (i <= Length(sNombre)) and
+        (sNombre[i].IsLetterOrDigit or (sNombre[i] = '_')) do
+      begin
+        Inc(i);
+      end;
+      if i > 1 then
+      begin
+        AFirmas.Add(sEntrada);
+        ANombres.Add(Copy(sNombre, 1, i - 1));
+      end;
+    end;
+  finally
+    oLista.Free;
   end;
 end;
 
@@ -472,8 +666,7 @@ end;
 
 procedure TBibliotecaColecciones.CrearLista(AMotor: TatVirtualMachine);
 begin
-  AMotor.ReturnOutputArg(ObjectToVar(
-    TListaReferencias.Nueva(TipoObjeto(AMotor))));
+  Entregar(AMotor, TListaReferencias.Nueva(TipoObjeto(AMotor)));
 end;
 
 procedure TBibliotecaColecciones.CrearDiccionarioObjetos<TClave>(
@@ -488,11 +681,11 @@ begin
     oDatos.FTipoObjeto := oTipo;
     oDatos.FObservador := TObservadorReferencias.Create(nil);
     oDatos.FObservador.FAlLiberar := oDatos.QuitarComponente;
-    AMotor.ReturnOutputArg(ObjectToVar(oDatos));
   except
     oDatos.Free;
     raise;
   end;
+  Entregar(AMotor, oDatos);
 end;
 
 function ExportarObjetos(const AValores: TArray<TObject>): Variant;
@@ -797,7 +990,11 @@ begin
       'Clave: ' + AClave + '; Valor: ' + AValor);
     oClase.MethodByName('ContainsValue').UpdateParameterHints(
       'Valor: ' + AValor);
-  end;
+  end
+  else
+    oClase.DefineMethod('Create', 0, tkClass,
+      TDiccionarioScript<TClave, TValor>, CrearDiccionario<TClave, TValor>,
+      True);
   // La salida puede venir sin inicializar. No se convierte antes de buscar.
   oClase.DefineMethod('TryGetValue', 2, tkEnumeration, nil,
     BuscarValor<TClave, TValor>, False, 0,
@@ -848,7 +1045,9 @@ procedure TBibliotecaColecciones.RegistrarTipos<T>(const ATipo: string);
 var
   oArray: TatClass;
 begin
-  Scripter.DefineClassByRTTI(TListaScript<T>, NombreLista(ATipo));
+  Scripter.DefineClassByRTTI(TListaScript<T>, NombreLista(ATipo))
+    .DefineMethod('Create', 0, tkClass, TListaScript<T>, CrearListaSimple<T>,
+      True);
   RegistrarDiccionario<T, Integer>(ATipo, 'Integer');
   RegistrarDiccionario<T, Int64>(ATipo, 'Int64');
   RegistrarDiccionario<T, string>(ATipo, 'string');

@@ -5,6 +5,12 @@ interface
 uses
   System.Classes;
 
+type
+  TTextoFuncionExcel = record
+    Funcion, Nombre, Descripcion: string;
+  end;
+
+function TextoFuncionExcel(const AFuncion: string): TTextoFuncionExcel;
 function TextoConsultoria(const Original: string): string;
 function TextoEditorTicket(const Original: string): string;
 function TextoMedidaCatalogo(const Original: string): string;
@@ -26,6 +32,32 @@ type
 const
 {$I inLibTextosConsultoria.inc}
 {$I inLibTextosEditorTicket.inc}
+{$I inLibTextosFuncionesExcel.inc}
+
+function TextoFuncionExcel(const AFuncion: string): TTextoFuncionExcel;
+var
+  iInicio, iFin, iCentro, iOrden: Integer;
+begin
+  Result.Funcion := AFuncion;
+  Result.Nombre := AFuncion;
+  Result.Descripcion := '';
+  iInicio := Low(FuncionesExcel);
+  iFin := High(FuncionesExcel);
+  while iInicio <= iFin do
+  begin
+    iCentro := (iInicio + iFin) div 2;
+    iOrden := CompareStr(AFuncion, FuncionesExcel[iCentro].Funcion);
+    if iOrden = 0 then
+    begin
+      Result := FuncionesExcel[iCentro];
+      Break;
+    end
+    else if iOrden < 0 then
+      iFin := iCentro - 1
+    else
+      iInicio := iCentro + 1;
+  end;
+end;
 
 function ElegirTexto(const Servicio: IServicioTraducciones;
   const Prefijo: string; const Texto: TTextoIdioma): string;

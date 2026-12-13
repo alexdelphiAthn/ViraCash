@@ -90,7 +90,8 @@ function ScriptBaseListadoExcel(ALibro: TdxSpreadSheet;
 function ComentarioFuentesExcel(const AFuentes: TFuentesExcelPersonalizado):
   string;
 procedure CopiarLibro(AOrigen, ADestino: TdxSpreadSheet);
-procedure CargarMiembrosExcel(AFirmas, ANombres: TStrings);
+function PrepararSugerenciasExcel(AOwner: TComponent;
+  AFirmas, ANombres: TStrings): TatPascalScripter;
 procedure GenerarExcelPersonalizado(ADestino: TdxSpreadSheet;
   AOriginal: TStream; const AFuentes: TFuentesExcelPersonalizado;
   const AConfig: TPersonalizacionExcel; AAntesDeMostrar: TProc = nil;
@@ -1848,7 +1849,8 @@ begin
   AMotor.DefineClassByRTTI(TExcelScript, '', [mvPublished]);
 end;
 
-procedure CargarMiembrosExcel(AFirmas, ANombres: TStrings);
+function PrepararSugerenciasExcel(AOwner: TComponent;
+  AFirmas, ANombres: TStrings): TatPascalScripter;
 const
   Expresion = ObjetoExcelPascal + '.';
   Codigo = 'begin' + sLineBreak + '  ' + Expresion + sLineBreak + 'end.';
@@ -1860,7 +1862,7 @@ var
   sNombre: string;
   i, iSugerido: Integer;
 begin
-  oMotor := TMotorPascalViraCash.Create(nil);
+  oMotor := TMotorPascalViraCash.Create(AOwner);
   try
     RegistrarTipoExcel(oMotor);
     oMotor.DefineProp(ObjetoExcelPascal, atScript.tkClass, nil, nil,
@@ -1892,8 +1894,10 @@ begin
     finally
       oConsulta.Free;
     end;
-  finally
+    Result := oMotor;
+  except
     oMotor.Free;
+    raise;
   end;
 end;
 

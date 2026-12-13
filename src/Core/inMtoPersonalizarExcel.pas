@@ -4,11 +4,15 @@ interface
 
 uses
   System.Classes, Vcl.Forms, Vcl.Controls, dxSpreadSheet,
+  dxSpreadSheetFormulaBar,
   inLibPersonalizarExcel;
 
 type
   TAplicarPersonalizacionExcel = function(
     const AConfig: TPersonalizacionExcel): Boolean of object;
+
+function AgregarBarraConsultaExcel(ALibro: TdxSpreadSheet):
+  TdxSpreadSheetFormulaBar;
 
 procedure EditarPersonalizacionExcel(AOwner: TComponent;
   AOriginal: TStream;
@@ -26,22 +30,54 @@ uses
   cxButtons, cxLabel, cxPC, cxEdit, cxButtonEdit, cxListBox,
   SynEdit, SynEditTypes, SynEditHighlighter, SynHighlighterPas,
   SynCompletionProposal, SynEditMiscClasses, SynDWrite, atPascal,
+  dxSpreadSheetCore, dxSpreadSheetFunctions, cxDropDownEdit, cxTextEdit,
+  dxSpreadSheetFormulasHelpers, dxSpreadSheetInsertFunctionDialog,
+  inLibTraducciones, inLibTraduccionesIntf,
+  inLibHojaCalculoDevEx, inLibColeccionesScripter,
+  inLibVariablesScripter,
   inMtoFrmBase, inLibEditorCodigoSkin, inLibInformeTabular,
   inLibIdiomaConsultoria, inLibAyudaConsultoria;
 
 type
+  TAccesoCatalogoExcel = class(TdxSpreadSheetInsertFunctionDialogForm);
+
+  TBarraConsultaExcel = class(TdxSpreadSheetFormulaBar)
+  private
+    FResumen: TcxLabel;
+    FAutosuma: TcxButton;
+    FTextoResumen: string;
+    FCatalogo: TdxSpreadSheetInsertFunctionDialogForm;
+    procedure MostrarFuncion(Sender: TObject);
+    procedure TeclaFuncion(Sender: TObject; var ATecla: Word;
+      AEstado: TShiftState);
+    procedure FiltrarFunciones(Sender: TObject);
+    procedure PrepararCatalogo;
+    procedure AutosumaClick(Sender: TObject);
+    function SoloLectura: Boolean;
+  protected
+    procedure UpdateEditValue; override;
+    procedure UpdateInnerControlsState; override;
+    procedure HandlerFocusChanged(Sender: TObject); override;
+    procedure DoExecuteInsertFunctionDialog; override;
+  public
+    procedure Preparar(ALibro: TdxSpreadSheet);
+  end;
+
   TfrmPersonalizarExcel = class(TfrmBase, IEditoresEstiloPascal)
   private
     FCampos: TcxListBox;
     FBusquedaCampos: TcxButtonEdit;
     FReferenciasCampos: TStringList;
     FAlGenerar: TSynEdit;
+    FMotorSugerencias: TatPascalScripter;
+    FFirmasExcel, FNombresExcel: TStringList;
     FPestanasDiseno: TcxPageControl;
     FPestanaGenerar: TcxTabSheet;
     FBarraPrincipal: TPanel;
     FBarraDepuracion: TPanel;
     FPrevisualizarDepuracion: TcxButton;
     FLibroDepuracion: TdxSpreadSheet;
+    FVariables: TVentanaVariablesScripter;
     FMotorDepuracion: TatPascalScripter;
     FPuntos: TList<Integer>;
     FDetenido: Boolean;
@@ -148,6 +184,267 @@ begin
   Result.Gutter.AutoSize := True;
   Result.Highlighter := TSynPasSyn.Create(Result);
   Result.Lines.Text := ACodigo;
+end;
+
+function AgregarBarraConsultaExcel(ALibro: TdxSpreadSheet):
+  TdxSpreadSheetFormulaBar;
+var
+  oBarra: TBarraConsultaExcel;
+begin
+  oBarra := TBarraConsultaExcel.Create(ALibro.Parent);
+  oBarra.Preparar(ALibro);
+  Result := oBarra;
+end;
+
+procedure TBarraConsultaExcel.Preparar(ALibro: TdxSpreadSheet);
+var
+  oPanel: TPanel;
+
+  function CrearBoton(const ATitulo: string; AAncho: Integer;
+    AAccion: TNotifyEvent): TcxButton;
+  begin
+    Result := TcxButton.Create(oPanel);
+    Result.Parent := oPanel;
+    Result.Left := oPanel.Width;
+    Result.Align := alLeft;
+    Result.AlignWithMargins := True;
+    Result.Width := oPanel.ScaleValue(AAncho);
+    Result.Caption := ATitulo;
+    Result.OnClick := AAccion;
+  end;
+
+begin
+  Parent := ALibro.Parent;
+  oPanel := TPanel.Create(Self);
+  oPanel.Parent := Parent;
+  oPanel.BevelOuter := bvNone;
+  oPanel.Height := oPanel.ScaleValue(38);
+  oPanel.Top := Parent.ClientHeight;
+  oPanel.Align := alTop;
+  FAutosuma := CrearBoton('Σ  ' + TextoConsultoria('Autosuma'), 128,
+    AutosumaClick);
+  FAutosuma.Hint := TextoConsultoria('Sumar toda la columna activa');
+  FAutosuma.ShowHint := True;
+  FResumen := TcxLabel.Create(oPanel);
+  FResumen.Parent := oPanel;
+  FResumen.AutoSize := False;
+  FResumen.Align := alClient;
+  FResumen.AlignWithMargins := True;
+  FResumen.Properties.Alignment.Vert := taVCenter;
+  FResumen.Properties.ShowAccelChar := False;
+  FResumen.ShowHint := True;
+  FTextoResumen := TextoConsultoria(
+    'Suma: %s     Promedio: %s     Números: %d');
+  Top := Parent.ClientHeight;
+  Align := alTop;
+  SpreadSheet := ALibro;
+  ButtonBox.Properties.Buttons[2].Hint := TextoConsultoria(
+    'Insertar función');
+end;
+
+procedure TBarraConsultaExcel.UpdateEditValue;
+const
+  Formato = '#,##0.00####';
+var
+  rDatos: TResumenCeldasExcel;
+  sPromedio: string;
+begin
+  inherited;
+  if Assigned(FResumen) and not (csDestroying in ComponentState) then
+  begin
+    FAutosuma.Enabled := Assigned(ActiveSheet) and not IsContainerFocused;
+    rDatos := Default(TResumenCeldasExcel);
+    if FAutosuma.Enabled then
+      rDatos := ResumenSeleccionExcel(ActiveSheet);
+    sPromedio := '—';
+    if rDatos.Numeros > 0 then
+      sPromedio := FormatFloat(Formato, rDatos.Suma / rDatos.Numeros);
+    FResumen.Caption := Format(FTextoResumen, [
+      FormatFloat(Formato, rDatos.Suma), sPromedio, rDatos.Numeros]);
+    FResumen.Hint := FResumen.Caption;
+  end;
+end;
+
+function TBarraConsultaExcel.SoloLectura: Boolean;
+begin
+  Result := not Assigned(ActiveSheet) or
+    not SpreadSheet.OptionsBehavior.Editing or
+    ActiveSheet.OptionsProtection.Protected;
+end;
+
+procedure TBarraConsultaExcel.UpdateInnerControlsState;
+begin
+  inherited;
+  NameBox.Properties.ReadOnly := SoloLectura;
+  if SoloLectura then
+    FormulaEdit.Properties.ReadOnly := True;
+end;
+
+procedure TBarraConsultaExcel.HandlerFocusChanged(Sender: TObject);
+begin
+  // Permitir seleccionar y copiar la fórmula sin abrir el editor de celda.
+  if (Sender <> FormulaEdit) or not SoloLectura then
+    inherited;
+end;
+
+procedure TBarraConsultaExcel.MostrarFuncion(Sender: TObject);
+var
+  oFuncion: TdxSpreadSheetFunctionInfo;
+  rTexto: TTextoFuncionExcel;
+  sFirma: string;
+begin
+  oFuncion := FCatalogo.lbFunctions.ItemObject as TdxSpreadSheetFunctionInfo;
+  if Assigned(oFuncion) then
+  begin
+    rTexto := TextoFuncionExcel(oFuncion.Name);
+    sFirma := oFuncion.ToString;
+    sFirma := rTexto.Nombre + Copy(sFirma, Length(oFuncion.Name) + 1);
+    sFirma := ReplaceText(sFirma, 'value', 'valor');
+    sFirma := ReplaceText(sFirma, 'array', 'matriz');
+    FCatalogo.lliFunctionDefinition.Caption := sFirma;
+    FCatalogo.lliFunctionDescription.Caption := rTexto.Descripcion;
+  end
+  else
+  begin
+    FCatalogo.lliFunctionDefinition.Caption := '';
+    FCatalogo.lliFunctionDescription.Caption := 'Sin resultados';
+  end;
+end;
+
+procedure TBarraConsultaExcel.TeclaFuncion(Sender: TObject;
+  var ATecla: Word; AEstado: TShiftState);
+begin
+  if FCatalogo.lbFunctions.Items.Count > 0 then
+  begin
+    FCatalogo.teSearchBoxKeyDown(Sender, ATecla, AEstado);
+    if ATecla in [VK_UP, VK_DOWN] then
+      MostrarFuncion(Sender);
+  end;
+end;
+
+procedure TBarraConsultaExcel.FiltrarFunciones(Sender: TObject);
+var
+  oLista: TcxListBox;
+  oFuncion, oExacta: TdxSpreadSheetFunctionInfo;
+  eCategoria: TdxSpreadSheetFunctionType;
+  i: Integer;
+  rTexto: TTextoFuncionExcel;
+  sFiltro: string;
+begin
+  oLista := FCatalogo.lbFunctions;
+  sFiltro := Trim(FCatalogo.teSearchBox.Text);
+  FCatalogo.teSearchBox.Properties.Buttons[0].Visible := sFiltro = '';
+  FCatalogo.teSearchBox.Properties.Buttons[1].Visible := sFiltro <> '';
+  eCategoria := TdxSpreadSheetFunctionType(FCatalogo.cbCategory.ItemObject);
+  oExacta := nil;
+  oLista.Items.BeginUpdate;
+  try
+    oLista.Clear;
+    for i := 0 to dxSpreadSheetFunctionsRepository.Count - 1 do
+    begin
+      oFuncion := dxSpreadSheetFunctionsRepository.Items[i];
+      if oFuncion.IsValid and ((eCategoria = ftCommon) or
+        (oFuncion.TypeID = eCategoria)) then
+      begin
+        rTexto := TextoFuncionExcel(oFuncion.Name);
+        if (sFiltro = '') or ContainsText(rTexto.Nombre, sFiltro) or
+          ContainsText(oFuncion.Name, sFiltro) or
+          ContainsText(rTexto.Descripcion, sFiltro) then
+        begin
+          if SameText(rTexto.Nombre, sFiltro) or
+            (not Assigned(oExacta) and SameText(oFuncion.Name, sFiltro)) then
+            oExacta := oFuncion;
+          oLista.AddItem(rTexto.Nombre, oFuncion);
+        end;
+      end;
+    end;
+  finally
+    oLista.Items.EndUpdate;
+  end;
+  FCatalogo.btnOk.Enabled := oLista.Items.Count > 0;
+  if Assigned(oExacta) then
+    oLista.ItemObject := oExacta
+  else if FCatalogo.btnOk.Enabled then
+    oLista.ItemIndex := 0;
+  MostrarFuncion(nil);
+end;
+
+procedure TBarraConsultaExcel.PrepararCatalogo;
+const
+  Categorias: array[TdxSpreadSheetFunctionType] of string = (
+    'Todas', 'Compatibilidad', 'Fecha y hora', 'Matemáticas', 'Financieras',
+    'Información', 'Búsqueda y referencia', 'Lógicas', 'Estadísticas',
+    'Texto', 'Cubo', 'Base de datos', 'Ingeniería');
+var
+  oIdioma: IServicioTraducciones;
+  oItems: TStrings;
+  i: Integer;
+begin
+  TAccesoCatalogoExcel(FCatalogo).Initialize(SpreadSheet);
+  FCatalogo.Caption := TextoConsultoria('Insertar función');
+  FCatalogo.btnCancel.Caption := TextoConsultoria('Cancelar');
+  FCatalogo.btnOk.Caption := TextoConsultoria('Insertar');
+  if SoloLectura or IsContainerFocused then
+  begin
+    FCatalogo.Caption := TextoConsultoria('Fórmulas');
+    FCatalogo.dxLayoutItem1.Visible := False;
+    FCatalogo.btnCancel.Caption := TextoConsultoria('Cerrar');
+  end;
+  oIdioma := ResolverServicioTraducciones(Self);
+  if not Assigned(oIdioma) or SameText(oIdioma.Idioma, IDIOMA_ESPANOL) then
+  begin
+    FCatalogo.liCategory.Caption := 'Categoría';
+    FCatalogo.liSearchBox.Caption := 'Buscar función';
+    FCatalogo.teSearchBox.TextHint := 'SUMA, PROMEDIO, CONTAR…';
+    oItems := FCatalogo.cbCategory.Properties.Items;
+    for i := 0 to oItems.Count - 1 do
+      oItems[i] := Categorias[TdxSpreadSheetFunctionType(oItems.Objects[i])];
+    FCatalogo.cbCategory.ItemIndex := 0;
+    FCatalogo.lbFunctions.Sorted := True;
+    FCatalogo.lbFunctions.OnClick := MostrarFuncion;
+    FCatalogo.cbCategory.Properties.OnChange := FiltrarFunciones;
+    FCatalogo.teSearchBox.Properties.OnChange := FiltrarFunciones;
+    FCatalogo.teSearchBox.OnKeyDown := TeclaFuncion;
+    FiltrarFunciones(nil);
+  end;
+  FCatalogo.ActiveControl := FCatalogo.teSearchBox;
+end;
+
+procedure TBarraConsultaExcel.DoExecuteInsertFunctionDialog;
+var
+  oFuncion: TdxSpreadSheetFunctionInfo;
+  bEditando: Boolean;
+begin
+  bEditando := IsEditing;
+  FCatalogo := dxSpreadSheetInsertFunctionDialogClass.Create(
+    GetParentForm(Self));
+  try
+    PrepararCatalogo;
+    if (FCatalogo.ShowModal = mrOk) and not SoloLectura and
+      not IsContainerFocused and Assigned(FCatalogo.lbFunctions.ItemObject)
+    then
+    begin
+      oFuncion := TdxSpreadSheetFunctionInfo(FCatalogo.lbFunctions.ItemObject);
+      FormulaEdit.SetFocus;
+      // Empezar una fórmula en el editor sin concatenar el valor anterior.
+      // Si ya se editaba una fórmula se conserva el punto de inserción.
+      if not bEditando and (FormulaEdit.Text <> '') then
+        FormulaEdit.Text := '';
+      TdxModifyFormulasHelper.Insert(oFuncion.Name, FormulaEdit);
+    end;
+  finally
+    FreeAndNil(FCatalogo);
+  end;
+end;
+
+procedure TBarraConsultaExcel.AutosumaClick(Sender: TObject);
+begin
+  if Assigned(ActiveSheet) and not IsContainerFocused then
+  begin
+    SetFocusToSpreadSheet;
+    if not ActiveSheet.IsEditing then
+      AutosumaColumnaExcel(ActiveSheet);
+  end;
 end;
 
 function AgregarVisor(APadre: TWinControl): TdxSpreadSheet;
@@ -265,6 +562,8 @@ begin
   PrepararCampos(oCampos);
 
   FAlGenerar := AgregarEditor(Self, FPestanaGenerar, FConfig.AlGenerar);
+  FVariables := TVentanaVariablesScripter.Crear(Self, Self, DepurarTecla);
+  FAlGenerar.OnProcessCommand := FVariables.IntentarEditar;
   oBanda := FAlGenerar.Gutter.Bands.Add as TSynGutterBand;
   oBanda.Kind := gbkCustom;
   oBanda.Width := 26;
@@ -277,10 +576,14 @@ begin
   oPropuesta := TSynCompletionProposal.Create(FAlGenerar);
   oPropuesta.Options := [scoLimitToMatchedText, scoUseInsertList,
     scoUseBuiltInTimer, scoCompleteWithTab, scoCompleteWithEnter];
+  oPropuesta.TriggerChars := '.';
   oPropuesta.TimerInterval := 200;
   oPropuesta.Width := ScaleValue(480);
   oPropuesta.OnExecute := CompletarExcel;
-  CargarMiembrosExcel(oPropuesta.ItemList, oPropuesta.InsertList);
+  FFirmasExcel := TStringList.Create;
+  FNombresExcel := TStringList.Create;
+  FMotorSugerencias := PrepararSugerenciasExcel(FAlGenerar,
+    FFirmasExcel, FNombresExcel);
   oPropuesta.Editor := FAlGenerar;
 
   PrepararReferencia(oReferencia);
@@ -290,6 +593,8 @@ end;
 
 destructor TfrmPersonalizarExcel.Destroy;
 begin
+  FFirmasExcel.Free;
+  FNombresExcel.Free;
   FPuntos.Free;
   FReferenciasCampos.Free;
   inherited;
@@ -299,20 +604,42 @@ procedure TfrmPersonalizarExcel.CompletarExcel(ATipo: SynCompletionType;
   Sender: TObject; var ATexto: string; var AX, AY: Integer;
   var AMostrar: Boolean);
 var
-  iPunto, iInicio, iTipo, iInicioToken: Integer;
-  sLinea, sToken: string;
+  oPropuesta: TSynCompletionProposal;
+  iPunto, iInicio, iTipo, iInicioToken, iPosicion: Integer;
+  sLinea, sToken, sCodigo: string;
   oAtributo: TSynHighlighterAttributes;
 begin
+  AMostrar := False;
+  oPropuesta := TSynCompletionProposal(Sender);
   iPunto := FAlGenerar.CaretX - Length(ATexto) - 1;
-  iInicio := iPunto - Length(ObjetoExcelPascal);
   sLinea := FAlGenerar.LineText;
-  AMostrar := not FAlGenerar.ReadOnly and (iInicio > 0) and
+  if not FAlGenerar.ReadOnly and (iPunto > 1) and
     (iPunto <= Length(sLinea)) and (sLinea[iPunto] = '.') and
     FAlGenerar.GetHighlighterAttriAtRowColEx(
+      BufferCoord(iPunto, FAlGenerar.CaretY), sToken, iTipo, iInicioToken,
+      oAtributo) and (sToken = '.') and
+    (oAtributo = TSynPasSyn(FAlGenerar.Highlighter).SymbolAttri) then
+  begin
+    iInicio := iPunto - Length(ObjetoExcelPascal);
+    if (iInicio > 0) and FAlGenerar.GetHighlighterAttriAtRowColEx(
       BufferCoord(iInicio, FAlGenerar.CaretY), sToken, iTipo, iInicioToken,
-      oAtributo) and
-    (oAtributo = TSynPasSyn(FAlGenerar.Highlighter).IdentifierAttri) and
-    SameText(sToken, ObjetoExcelPascal);
+      oAtributo) and SameText(sToken, ObjetoExcelPascal) then
+    begin
+      oPropuesta.ItemList.Assign(FFirmasExcel);
+      oPropuesta.InsertList.Assign(FNombresExcel);
+    end
+    else
+    begin
+      // SynEdit filtra por el prefijo escrito al pulsar Ctrl+Espacio.
+      sCodigo := FAlGenerar.Lines.Text;
+      iPosicion := FAlGenerar.RowColToCharIndex(
+        BufferCoord(iPunto + 1, FAlGenerar.CaretY)) + 1;
+      Delete(sCodigo, iPosicion, Length(ATexto));
+      CargarSugerenciasScripter(FMotorSugerencias.CurrentScript, sCodigo,
+        iPosicion, oPropuesta.ItemList, oPropuesta.InsertList);
+    end;
+    AMostrar := oPropuesta.ItemList.Count > 0;
+  end;
 end;
 
 procedure TfrmPersonalizarExcel.PrepararReferencia(APestana: TcxTabSheet);
@@ -601,6 +928,7 @@ var
   oBarra: TPanel;
   oBoton: TcxButton;
   oLibro: TdxSpreadSheet;
+  iHoja: Integer;
 begin
   oVentana := TForm.CreateNew(Self);
   try
@@ -619,6 +947,14 @@ begin
     oBoton.Cancel := True;
     oLibro := AgregarVisor(oVentana);
     ACargar(oLibro);
+    // Proteger también frente a reemplazos mediante el atajo de la hoja.
+    oLibro.OptionsBehavior.Protected := True;
+    for iHoja := 0 to oLibro.SheetCount - 1 do
+      if oLibro.Sheets[iHoja] is TdxSpreadSheetTableView then
+        TdxSpreadSheetTableView(oLibro.Sheets[iHoja]).
+          OptionsProtection.Protected := True;
+    AgregarBarraConsultaExcel(oLibro);
+    oVentana.ActiveControl := oLibro;
     oVentana.ShowModal;
   finally
     oVentana.Free;
@@ -711,6 +1047,7 @@ begin
                 Abort;
             end, mepProbar, Configurar, Revisar, FotosArticulos, FBuscador);
         finally
+          FVariables.Finalizar;
           FMotorDepuracion := nil;
           FLibroDepuracion := nil;
           FPrevisualizarDepuracion.Enabled := False;
@@ -793,6 +1130,7 @@ end;
 
 procedure TfrmPersonalizarExcel.MostrarPausa(Sender: TObject);
 begin
+  FVariables.Actualizar(FMotorDepuracion);
   FPrevisualizarDepuracion.Enabled := FMotorDepuracion.Paused;
   FLineaEjecucion := 0;
   if FMotorDepuracion.Paused then

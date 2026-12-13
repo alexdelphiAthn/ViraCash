@@ -786,7 +786,7 @@
     (Original: 'Constants'; Espanol: 'Constantes'; Catalan: 'Constants'; Ingles: 'Constants'; Chino: '常量'),
     (Original: 'Variables'; Espanol: 'Variables'; Catalan: 'Variables'; Ingles: 'Variables'; Chino: '变量')
   );
-  TextosConsultoria: array[0..611] of TTextoIdioma = (
+  TextosConsultoria: array[0..624] of TTextoIdioma = (
     (Original: 'Restaure el control obligatorio «%s» en Pantalla.';
      Espanol: 'Restaure el control obligatorio «%s» en Pantalla.';
      Catalan: 'Restaureu el control obligatori «%s» a Pantalla.';
@@ -2446,6 +2446,20 @@
     (Original: 'Puedes escribir un título con Excel.EscribirEn.'; Espanol: 'Puedes escribir un título con Excel.EscribirEn.';
      Catalan: 'Pots escriure un títol amb Excel.EscribirEn.'; Ingles: 'Use Excel.EscribirEn to write a title.';
      Chino: '可以使用 Excel.EscribirEn 写入标题。'),
+    (Original: 'Autosuma'; Espanol: 'Autosuma';
+     Catalan: 'Suma automàtica'; Ingles: 'AutoSum'; Chino: '自动求和'),
+    (Original: 'Sumar toda la columna activa';
+     Espanol: 'Sumar toda la columna activa';
+     Catalan: 'Sumar tota la columna activa';
+     Ingles: 'Sum the entire active column'; Chino: '对当前整列求和'),
+    (Original: 'Insertar función'; Espanol: 'Insertar función';
+     Catalan: 'Insereix una funció'; Ingles: 'Insert Function';
+     Chino: '插入函数'),
+    (Original: 'Suma: %s     Promedio: %s     Números: %d';
+     Espanol: 'Suma: %s     Promedio: %s     Números: %d';
+     Catalan: 'Suma: %s     Mitjana: %s     Nombres: %d';
+     Ingles: 'Sum: %s     Average: %s     Numbers: %d';
+     Chino: '求和: %s     平均值: %s     数值个数: %d'),
     (Original: 'Fórmulas'; Espanol: 'Fórmulas';
      Catalan: 'Fórmules'; Ingles: 'Formulas';
      Chino: '公式'),
@@ -2777,7 +2791,30 @@
      Espanol: 'Windows no ha podido abrir la ayuda de Consultoría.';
      Catalan: 'El Windows no ha pogut obrir l''ajuda de Consultoria.';
      Ingles: 'Windows could not open the Consulting help file.';
-     Chino: 'Windows 无法打开咨询模块的帮助文件。')
+     Chino: 'Windows 无法打开咨询模块的帮助文件。'),
+    (Original: 'Variables'; Espanol: 'Variables';
+     Catalan: 'Variables'; Ingles: 'Variables'; Chino: '变量'),
+    (Original: 'Parámetro'; Espanol: 'Parámetro';
+     Catalan: 'Paràmetre'; Ingles: 'Parameter'; Chino: '参数'),
+    (Original: 'Local'; Espanol: 'Local';
+     Catalan: 'Local'; Ingles: 'Local'; Chino: '局部'),
+    (Original: 'Global'; Espanol: 'Global';
+     Catalan: 'Global'; Ingles: 'Global'; Chino: '全局'),
+    (Original: 'Tipo'; Espanol: 'Tipo';
+     Catalan: 'Tipus'; Ingles: 'Type'; Chino: '类型'),
+    (Original: 'Ámbito de variable'; Espanol: 'Ámbito';
+     Catalan: 'Àmbit'; Ingles: 'Scope'; Chino: '作用域'),
+    (Original: 'Línea %d'; Espanol: 'Línea %d';
+     Catalan: 'Línia %d'; Ingles: 'Line %d'; Chino: '第 %d 行'),
+    (Original: '¿Detener la depuración para editar y recompilar?';
+     Espanol: '¿Detener la depuración para editar y recompilar?';
+     Catalan: 'Vols aturar la depuració per editar?';
+     Ingles: 'Stop debugging to edit?'; Chino: '停止调试以编辑代码吗？'),
+    (Original: 'La próxima ejecución empezará desde el principio.';
+     Espanol: 'La próxima ejecución empezará desde el principio.';
+     Catalan: 'La propera execució recompilarà el codi i començarà de nou.';
+     Ingles: 'The next run will recompile the code and start over.';
+     Chino: '下次运行时将重新编译代码并从头开始。')
   );
   MedidasCatalogo: array[0..11] of TTextoIdioma = (
     (Original: 'Hombros'; Espanol: 'Hombros';

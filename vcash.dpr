@@ -390,6 +390,7 @@ uses
   inLibMsgPaginasExtension in 'src\Lib\inLibMsgPaginasExtension.pas',
   inLibMenusScripter in 'src\Lib\inLibMenusScripter.pas',
   inLibColeccionesScripter in 'src\Lib\inLibColeccionesScripter.pas',
+  inLibVariablesScripter in 'src\Lib\inLibVariablesScripter.pas',
   inLibEditorCodigoConsultoria in 'src\Lib\inLibEditorCodigoConsultoria.pas',
   inMtoIdiomasProyecto in 'src\Forms\inMtoIdiomasProyecto.pas',
   inLibTextosProyecto in 'src\Lib\inLibTextosProyecto.pas',

@@ -6,18 +6,18 @@ uses
   fIDEEditor, inLibParametrosIntf;
 
 procedure InstalarEditorCodigoConsultoria(AEditor: TIDEEditorForm;
-  const AParametros: IParametros = nil);
+  const AParametros: IParametros = nil; ASoloLectura: Boolean = False);
 
 implementation
 
 uses
   System.Classes, System.Generics.Collections, System.Math, System.Types,
-  System.SysUtils, System.Character,
-  Winapi.D2D1,
+  System.SysUtils,
+  Winapi.Windows, Winapi.D2D1,
   Vcl.ActnList, Vcl.AppEvnts, Vcl.Controls, Vcl.Graphics,
   atScript, IDEMain, SynEdit, SynEditTypes, SynHighlighterPas,
   SynEditMiscClasses, SynDWrite, SynCompletionProposal,
-  inLibColeccionesScripter, inLibAppParam,
+  inLibVariablesScripter, inLibColeccionesScripter, inLibAppParam,
   inLibEditorCodigoSkin, inLibFuenteInterfaz;
 
 type
@@ -55,6 +55,8 @@ type
     FIDE: TIDEEngine;
     FMemo: TIDEMemo;
     FMotor: TIDEScripter;
+    FVariables: TVentanaVariablesScripter;
+    FSoloLectura: Boolean;
     FEditores: TDictionary<TIDEProjectFile, TSynEdit>;
     FArchivo: TIDEProjectFile;
     FCodigo: TSynEdit;
@@ -80,6 +82,7 @@ type
     procedure MostrarCodigo(Sender: TObject; Columna, Fila: Integer);
     procedure CambiarEjecucion(Sender: TObject; AEjecutando: Boolean);
     procedure Detenerse(Sender: TObject);
+    procedure OrdenVariables(ATecla: Word);
     procedure CambiarTextoTMS(Sender: TObject);
     procedure CambiarTextoSynEdit(Sender: TObject);
     procedure CambiarEstadoSynEdit(Sender: TObject;
@@ -106,7 +109,8 @@ type
     procedure Notification(AComponent: TComponent;
       Operation: TOperation); override;
   public
-    constructor Crear(AEditor: TIDEEditorForm; const AParametros: IParametros);
+    constructor Crear(AEditor: TIDEEditorForm; const AParametros: IParametros;
+      ASoloLectura: Boolean);
     destructor Destroy; override;
   end;
 
@@ -161,11 +165,12 @@ begin
 end;
 
 constructor TEditorCodigoConsultoria.Crear(AEditor: TIDEEditorForm;
-  const AParametros: IParametros);
+  const AParametros: IParametros; ASoloLectura: Boolean);
 var
   oEventos: TApplicationEvents;
 begin
   inherited Create(AEditor);
+  FSoloLectura := ASoloLectura;
   FEditor := AEditor;
   FIDE := AEditor.Engine;
   FIDE.FreeNotification(Self);
@@ -187,6 +192,7 @@ begin
   FMotor := AEditor.Engine.Scripter;
   FMotor.FreeNotification(Self);
   FAlDetenerse := FMotor.OnSingleDebugHook;
+  FVariables := TVentanaVariablesScripter.Crear(Self, FEditor, OrdenVariables);
   FMotor.OnSingleDebugHook := Detenerse;
   FAlDeshacer := AEditor.IDEActions.acUndo.OnExecute;
   FAlRehacer := AEditor.IDEActions.acRedo.OnExecute;
@@ -203,6 +209,7 @@ begin
   oEventos := TApplicationEvents.Create(Self);
   oEventos.OnIdle := ActualizarDepurador;
   ActualizarVista;
+  FVariables.Actualizar(FMotor);
 end;
 
 destructor TEditorCodigoConsultoria.Destroy;
@@ -297,6 +304,8 @@ begin
   Result.Font.Size := FAjustes.TamanoFuente;
   Result.Gutter.Font.Size := Max(9, Result.Font.Size - 3);
   AplicarSkinSynEdit(Result);
+  if not FSoloLectura then
+    Result.OnProcessCommand := FVariables.IntentarEditar;
   Result.OnChange := CambiarTextoSynEdit;
   Result.OnStatusChange := CambiarEstadoSynEdit;
   Result.OnGutterClick := PulsarMargen;
@@ -318,37 +327,16 @@ procedure TEditorCodigoConsultoria.CompletarCodigo(ATipo: SynCompletionType;
   var AMostrar: Boolean);
 var
   oPropuesta: TSynCompletionProposal;
-  oLista: TStringList;
-  sEntrada, sNombre: string;
-  i: Integer;
 begin
   AMostrar := False;
   if EnCodigo and not FCodigo.ReadOnly and not FMotor.Running and
      (Sender = TCodigoSynEdit(FCodigo).FPropuesta) then
   begin
     oPropuesta := TSynCompletionProposal(Sender);
-    oPropuesta.ItemList.Clear;
-    oPropuesta.InsertList.Clear;
-    oLista := SugerenciasScripter(FArchivo.Script, FCodigo.Lines.Text,
-      FCodigo.RowColToCharIndex(FCodigo.CaretXY) + 1);
-    try
-      for sEntrada in oLista do
-      begin
-        sNombre := TrimLeft(sEntrada);
-        i := 1;
-        while (i <= Length(sNombre)) and
-          (sNombre[i].IsLetterOrDigit or (sNombre[i] = '_')) do
-          Inc(i);
-        if i > 1 then
-        begin
-          oPropuesta.ItemList.Add(sEntrada);
-          oPropuesta.InsertList.Add(Copy(sNombre, 1, i - 1));
-        end;
-      end;
-      AMostrar := oPropuesta.ItemList.Count > 0;
-    finally
-      oLista.Free;
-    end;
+    CargarSugerenciasScripter(FArchivo.Script, FCodigo.Lines.Text,
+      FCodigo.RowColToCharIndex(FCodigo.CaretXY) + 1,
+      oPropuesta.ItemList, oPropuesta.InsertList);
+    AMostrar := oPropuesta.ItemList.Count > 0;
   end;
 end;
 
@@ -505,16 +493,30 @@ procedure TEditorCodigoConsultoria.CambiarEjecucion(Sender: TObject;
 var
   bHecho: Boolean;
 begin
+  if not AEjecutando then
+    FVariables.Finalizar;
   if Assigned(FAlCambiarEjecucion) then
     FAlCambiarEjecucion(Sender, AEjecutando);
   bHecho := False;
   ActualizarDepurador(Sender, bHecho);
 end;
 
+procedure TEditorCodigoConsultoria.OrdenVariables(ATecla: Word);
+begin
+  if Assigned(FMotor) and FMotor.Running and FMotor.Paused then
+    case ATecla of
+      VK_F7: FMotor.DebugTraceIntoLine;
+      VK_F8: FMotor.DebugStepOverLine;
+      VK_F9: FEditor.IDEActions.acRun.Execute;
+      VK_ESCAPE: FIDE.DebugReset;
+    end;
+end;
+
 procedure TEditorCodigoConsultoria.Detenerse(Sender: TObject);
 var
   bHecho: Boolean;
 begin
+  FVariables.Actualizar(FMotor);
   if Assigned(FAlDetenerse) then
     FAlDetenerse(Sender);
   if Assigned(FEditor.Engine.ActiveFile) and
@@ -791,9 +793,9 @@ begin
 end;
 
 procedure InstalarEditorCodigoConsultoria(AEditor: TIDEEditorForm;
-  const AParametros: IParametros);
+  const AParametros: IParametros; ASoloLectura: Boolean);
 begin
-  TEditorCodigoConsultoria.Crear(AEditor, AParametros);
+  TEditorCodigoConsultoria.Crear(AEditor, AParametros, ASoloLectura);
 end;
 
 end.

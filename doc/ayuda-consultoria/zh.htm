@@ -251,9 +251,12 @@ end.</code></pre>
 <h3>错误处理与调试</h3>
 <p>用 <code>try ... except</code> 处理可预见的错误，例如数值转换失败。可以在 <code>except</code> 中读取 <code>LastExceptionMessage</code>。释放资源用 <code>finally</code>，即使出现错误也会执行。</p>
 <p>要检查事件过程，请在可执行的语句上设置断点，再触发事件。暂停后，在<strong>表达式</strong>中查看变量值。如果按钮没有反应，请在属性检查器里检查 <code>OnClick</code> 是否指向预期的过程。</p>
+<p id="variables-depurador">暂停执行时，<strong>变量</strong>窗口会显示当前例程的参数、局部变量和全局变量。更改的值以粗体显示。列表、字典和数组最多显示八个元素和总数。可以移动窗口、调整大小并使用 F7、F8 或 F9。在暂停时尝试编辑可编辑的代码，您可以停止调试以编辑并在下次运行时重新编译。选择“否”可保持暂停。</p>
 <h2 id="personalizar-excel">自定义 Excel</h2>
 <p>在咨询报表或批发销售发票中，打开打印 → Excel → 自定义 Excel。</p>
 <p>如需将设计保存为可复用的格式，请点击<strong>保存</strong>，输入名称，再选择<strong>用户</strong>、<strong>组</strong>或<strong>所有人</strong>。<strong>所有人</strong>范围需要管理员权限。如果有可用的格式，在打印界面点击 <strong>Excel</strong> 时将打开选择对话框。你可以选用或删除格式，也可以打开原始工作簿。要切换格式，请关闭查看器，然后再次点击 <strong>Excel</strong>。点击<strong>保存 Excel</strong>可将当前工作簿保存为文件。</p>
+<p>输入 <code>Excel.</code> 可查看属性和方法。要使用集合，请在 <code>var</code> 前添加 <code>uses Colecciones;</code>，然后声明变量，例如 <code>Columnas: TLista&lt;Integer&gt;;</code>。在 <code>begin</code> 块中输入 <code>Columnas.</code>，按 Enter 或 Tab 插入选中的名称。输入句点或前几个字母后，可按 Ctrl+空格键重新打开列表。</p>
+<p>Excel 调试器和设计器打开相同的<a href="#variables-depurador">变量窗口</a>。</p>
 <h3 id="probar-excel">保存前测试更改</h3>
 <p>点击<strong>预览 (F9)</strong>预览结果，点击<strong>查看原始报表</strong>查看原始工作簿。关闭预览窗口即可返回编辑器。Pascal 报错时，编辑器会标出行号。</p>
 <p>点击<strong>调试</strong>在脚本开始处暂停。点击行号旁的边栏或按 <strong>F5</strong> 设置断点。按 <strong>F7</strong> 单步进入，按 <strong>F8</strong> 单步跳过，按 <strong>F9</strong> 继续运行。点击<strong>停止</strong>取消执行。</p>

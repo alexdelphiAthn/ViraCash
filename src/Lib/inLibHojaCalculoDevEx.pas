@@ -125,6 +125,18 @@ function CrearLectorDevEx(
   const AControl: TdxSpreadSheet): ILectorHojaCalculo;
 
 type
+  TResumenCeldasExcel = record
+    Suma: Double;
+    Numeros: Integer;
+    PrimeraFila: Integer;
+    UltimaFila: Integer;
+  end;
+
+function ResumenSeleccionExcel(AHoja: TdxSpreadSheetTableView):
+  TResumenCeldasExcel;
+procedure AutosumaColumnaExcel(AHoja: TdxSpreadSheetTableView);
+
+type
   TSeccionDocumentoExcel = (sdeSinMarcar, sdeTitulosLineas, sdeArticulos,
     sdeImpuestos, sdeSubtotal, sdeTotales, sdeDatosCabecera,
     sdeDatosImpuestos, sdeDatosTotales, sdeTitulosListado, sdeDetalleListado);
@@ -151,6 +163,115 @@ const
     '_ViraCashTitulosListado', '_ViraCashDetalleListado');
   // Margen vertical de la fila alrededor de una imagen incrustada.
   MARGEN_FILA_IMAGEN = 4;
+
+function ResumirCeldas(AHoja: TdxSpreadSheetTableView;
+  const AArea: TRect; AFiltrarSeleccion: Boolean): TResumenCeldasExcel;
+var
+  rDatos: TResumenCeldasExcel;
+  Acumular: TdxSpreadSheetTableViewForEachCellProc;
+begin
+  rDatos := Default(TResumenCeldasExcel);
+  rDatos.UltimaFila := -1;
+  Acumular := procedure(ACelda: TdxSpreadSheetCell)
+  var
+    vValor: Variant;
+  begin
+    if Assigned(ACelda) and not ACelda.IsEmpty and
+      (not AFiltrarSeleccion or AHoja.Selection.IsCellSelected(
+        ACelda.RowIndex, ACelda.ColumnIndex)) then
+    begin
+      rDatos.UltimaFila := ACelda.RowIndex;
+      if (ACelda.DataType in [cdtInteger, cdtCurrency, cdtFloat]) or
+        (ACelda.IsFormula and (ACelda.AsFormula.ActualErrorCode = ecNone)) then
+      begin
+        vValor := ACelda.AsVariant;
+        if VarIsNumeric(vValor) then
+        begin
+          if rDatos.Numeros = 0 then
+            rDatos.PrimeraFila := ACelda.RowIndex;
+          Inc(rDatos.Numeros);
+          rDatos.Suma := rDatos.Suma + Double(vValor);
+        end;
+      end;
+    end;
+  end;
+  // Los límites de DevExpress son inclusivos. Recorrer solo celdas
+  // existentes, una vez incluso cuando se solapan selecciones con Ctrl.
+  if (AArea.Left = AArea.Right) and (AArea.Top = AArea.Bottom) then
+    Acumular(AHoja.Cells[AArea.Top, AArea.Left])
+  else
+    AHoja.ForEachCell(AArea, Acumular);
+  Result := rDatos;
+end;
+
+function ResumenSeleccionExcel(AHoja: TdxSpreadSheetTableView):
+  TResumenCeldasExcel;
+begin
+  Result := ResumirCeldas(AHoja, AHoja.Selection.Area,
+    AHoja.Selection.Count > 1);
+end;
+
+procedure AutosumaColumnaExcel(AHoja: TdxSpreadSheetTableView);
+var
+  iColumna, iDestino: Integer;
+  rDatos: TResumenCeldasExcel;
+  rArea: TRect;
+  oUltima: TdxSpreadSheetCell;
+  sFormato: string;
+
+  function FormulaHasta(AFila: Integer): string;
+  begin
+    Result := '=SUM(' + ReferenciaCelda(rDatos.PrimeraFila, iColumna) +
+      ':' + ReferenciaCelda(AFila, iColumna) + ')';
+  end;
+
+begin
+  iColumna := AHoja.Selection.FocusedColumn;
+  rArea := Rect(iColumna, 0, iColumna, dxSpreadSheetMaxRowIndex);
+  rDatos := ResumirCeldas(AHoja, rArea, False);
+  if rDatos.Numeros > 0 then
+  begin
+    // Respetar la celda elegida debajo de los datos, incluso si hay
+    // filas de separación. Desde el encabezado, sumar al pie de la columna.
+    iDestino := Max(AHoja.Selection.FocusedRow, rDatos.UltimaFila + 1);
+    oUltima := AHoja.Cells[rDatos.UltimaFila, iColumna];
+    // Una segunda pulsación debe localizar el total sin volver a sumarlo.
+    if oUltima.IsFormula and (rDatos.UltimaFila > rDatos.PrimeraFila) and
+      SameText(oUltima.AsFormula.AsText, FormulaHasta(rDatos.UltimaFila - 1))
+    then
+      iDestino := rDatos.UltimaFila
+    else if (iDestino <= dxSpreadSheetMaxRowIndex) and
+      AHoja.SpreadSheet.OptionsBehavior.Editing and
+      not AHoja.OptionsProtection.Protected and
+      not Assigned(AHoja.MergedCells.FindCell(iDestino, iColumna)) and
+      AHoja.CanModifyDataInArea(
+        Rect(iColumna, iDestino, iColumna, iDestino), cmmReplace) then
+    begin
+      sFormato := AHoja.Cells[rDatos.PrimeraFila, iColumna].
+        Style.DataFormat.FormatCode;
+      AHoja.History.BeginAction(TdxSpreadSheetHistoryAction);
+      try
+        TEscritorHojaCalculoDevEx.EscribirFormulaDx(AHoja, iDestino,
+          iColumna, FormulaHasta(iDestino - 1), sFormato);
+      finally
+        AHoja.History.EndAction;
+      end;
+    end
+    else
+      iDestino := -1;
+
+    if iDestino >= 0 then
+    begin
+      AHoja.Selection.SelectCell(iDestino, iColumna);
+      AHoja.MakeFocusedCellVisible;
+    end
+    else
+      AHoja.Selection.Add(Rect(iColumna, rDatos.PrimeraFila,
+        iColumna, rDatos.UltimaFila));
+  end
+  else
+    AHoja.Selection.SelectColumns(iColumna, iColumna);
+end;
 
 procedure MarcarSeccionDocumentoExcel(AHoja: TdxSpreadSheetTableView;
   ASeccion: TSeccionDocumentoExcel; APrimera, AUltima: Integer);

@@ -2177,9 +2177,9 @@ begin
       FVentanaDepuracion.IDEActions.acReset.OnExecute := OrdenDepuracion;
       if oAnfitrion is TfrmBase then
         InstalarEditorCodigoConsultoria(FVentanaDepuracion,
-          TfrmBase(oAnfitrion).ParametrosApp)
+          TfrmBase(oAnfitrion).ParametrosApp, True)
       else
-        InstalarEditorCodigoConsultoria(FVentanaDepuracion);
+        InstalarEditorCodigoConsultoria(FVentanaDepuracion, nil, True);
     end;
     oArchivo.ViewMode := vmUnit;
     FProyecto.IDE.ActiveFile := oArchivo;
