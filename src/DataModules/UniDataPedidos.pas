@@ -26,7 +26,7 @@ uses
   inLibPresta, frCoreClasses,
   inLibArticulosValidadorIntf,
   UniDataArticulosValidadorRepositorio,
-  inLibVentasPantallaCrearAlbaran;
+  inLibVentasPantallaCrearAlbaran, inLibLotesVisualIntf;
 
 type
   // Datos que comparten los pasos de la creacion de un albaran desde
@@ -122,7 +122,8 @@ type
                                      const AAlbExistenteNum: string;
                                      const AAlbExistenteSerie: string;
                                      const AAlbaranNuevo:
-                                       TDatosAlbaranNuevoPedido
+                                       TDatosAlbaranNuevoPedido;
+                                     const ASelectorLotes: ISelectorLotesVisual = nil
                                     ): Boolean;
 
     // Importación PrestaShop
@@ -1821,7 +1822,8 @@ function TdmPedidos.CrearAlbaranDesdePedido(out sNumeroAlb, sSerieAlb: string;
                                             const AAlbExistenteNum: string;
                                             const AAlbExistenteSerie: string;
                                             const AAlbaranNuevo:
-                                              TDatosAlbaranNuevoPedido)
+                                              TDatosAlbaranNuevoPedido;
+                                            const ASelectorLotes: ISelectorLotesVisual)
                                             : Boolean;
 var
   Contexto: TContextoCreacionAlbaranPedido;
@@ -1856,10 +1858,11 @@ begin
       if ContarLineasAlbaranPedido(ConexionEscritura, Contexto) <=
          LineasAnteriores then
         raise Exception.Create(SErrorPedidoVentaSinCantidadAlbaranar);
-      // FZ-ISSUE-336: lote o serie por FEFO antes de los totales (el fin
-      // recalcula el albarán) y salida de stock antes del commit.
+      // El stock se mueve antes de confirmar. En trufa el lote se elige
+      // expresamente; en el resto se aplica el reparto habitual.
       RepartirLotesAlbaranPedido(ConexionEscritura,
-        Contexto.SerieAlbaran, Contexto.NumeroAlbaran, sUltimaLinea);
+        Contexto.SerieAlbaran, Contexto.NumeroAlbaran, sUltimaLinea,
+        ASelectorLotes);
       EjecutarFinAlbaranPedido(unstrdprcCrearAlbaranFin, Contexto);
       CopiarDescuentosPedidoAlbaran(ConexionEscritura,
         Contexto.SerieAlbaran, Contexto.NumeroAlbaran, sUltimaLinea);

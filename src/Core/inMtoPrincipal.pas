@@ -146,6 +146,7 @@ type
     mnuGarantiasReclamaciones: TMenuItem;
     mnuListasRegalosPrestaShop: TMenuItem;
     mnuLotesCaducidades: TMenuItem;
+    mnuRecogidasMateriasPrimas: TMenuItem;
     mnuBuscarSerie: TMenuItem;
     mnuPropiedades: TMenuItem;
     mnuVariaciones: TMenuItem;
@@ -327,6 +328,7 @@ type
     procedure mnuCambioCodigoClienteClick(Sender: TObject);
     procedure mnuAjusteDepositosClick(Sender: TObject);
     procedure mnuBajasSinLoteClick(Sender: TObject);
+    procedure mnuRecogidasMateriasPrimasClick(Sender: TObject);
     procedure mnuProcesosAuxiliaresBBDDClick(Sender: TObject);
     procedure tmr1Timer(Sender: TObject);
     procedure FormCreate(Sender: TObject);
@@ -431,6 +433,8 @@ type
     procedure AplicarPermisosMenu;
     procedure AplicarInterruptoresTrazabilidad;
     procedure AplicarInterruptorTransito;
+    procedure AplicarInterruptorRecogidas;
+    function PuedeAccionRecogidas(AAccion: TAccionPermisoMto): Boolean;
     procedure AplicarInterruptorListasRegalos;
     procedure MostrarAvisoCaducidadesLotes;
     function ComprobarUbicacionSesionArranque: Boolean;
@@ -541,6 +545,7 @@ uses
   inLibIdiomaConsultoria, inLibAyudaConsultoria, inMtoModalCarnetCliente,
   inLibPerfilesArranque,
   UniDataReposicionAutomatica,
+  inLibReagpVcl, inLibControladorTrufa, inMtoTrufaRecogidas,
   inLibMensajesVcl,
   inLibMsgTrazabilidad,
   inLibTrazabilidad, inLibReparaciones, inLibMsgReparaciones,
@@ -1063,6 +1068,7 @@ procedure TfrmMtoPrincipal.ConfigurarPresentacionPrincipal;
 begin
   AplicarInterruptoresTrazabilidad;
   AplicarInterruptorTransito;
+  AplicarInterruptorRecogidas;
   AplicarInterruptorListasRegalos;
   ActualizarVisibilidadActualizaciones;
   if not ContextoSesion.Identidad.EsAdministrador then
@@ -1536,9 +1542,51 @@ begin
   mnuCargasTransito.Enabled := mnuCargasTransito.Visible;
 end;
 
+function TfrmMtoPrincipal.PuedeAccionRecogidas(
+  AAccion: TAccionPermisoMto): Boolean;
+var
+  Pantalla, Codigo: string;
+begin
+  // Conserva los permisos con los que se accedía desde Lotes y caducidades.
+  Pantalla := FComposicion.RegistroPantallas.CallRegistrado(mnuLotesCaducidades);
+  if Pantalla = '' then
+    Pantalla := 'LotesCaducidades';
+  Codigo := CodigoPermisoMto(Pantalla, AAccion);
+  Result := Assigned(Permisos) and
+    Permisos.TienePermiso(Codigo, PermisoAusenteCodigo(Codigo));
+end;
+
+procedure TfrmMtoPrincipal.AplicarInterruptorRecogidas;
+begin
+  mnuRecogidasMateriasPrimas.Visible := Assigned(FComposicion) and
+    ReagpEnUso(ParametrosApp) and PuedeAbrirMenu(mnuRecogidasMateriasPrimas,
+      False) and PuedeAbrirMenu(mnuLotesCaducidades, False) and
+    PuedeAccionRecogidas(apmConsultar);
+  mnuRecogidasMateriasPrimas.Enabled := mnuRecogidasMateriasPrimas.Visible;
+end;
+
 procedure TfrmMtoPrincipal.mnuAlmacenClick(Sender: TObject);
 begin
   AplicarInterruptorTransito;
+  AplicarInterruptorRecogidas;
+end;
+
+procedure TfrmMtoPrincipal.mnuRecogidasMateriasPrimasClick(Sender: TObject);
+var
+  P: TPermisosTrufa;
+begin
+  AplicarInterruptorRecogidas;
+  if mnuRecogidasMateriasPrimas.Enabled then
+  begin
+    P.Modificar := PuedeAccionRecogidas(apmModificar);
+    P.Imprimir := PuedeAccionRecogidas(apmImprimir);
+    P.Exportar := PuedeAccionRecogidas(apmExcel);
+    P.Costes := PuedeVerCostes(Permisos);
+    TfrmTrufaRecogidas.Abrir(Self, UbicacionSesion.Empresa,
+      IdentidadSesion.Usuario, ParametrosApp.GetString('appTemporadaDefecto'),
+      ParametrosApp.GetString(PARAMETRO_PATRON_LOTE_RECEPCION,
+        PATRON_LOTE_RECEPCION_DEFECTO), '', P);
+  end;
 end;
 
 procedure TfrmMtoPrincipal.mnuBajasSinLoteClick(Sender: TObject);

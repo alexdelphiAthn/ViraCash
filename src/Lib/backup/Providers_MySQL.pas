@@ -86,6 +86,20 @@ begin
   Result.Datos := oProveedor;
 end;
 
+procedure AbrirConsultaCopia(AConsulta: TUniQuery;
+  const AOperacion: string);
+begin
+  try
+    AConsulta.Open;
+  except
+    on E: Exception do
+    begin
+      E.Message := AOperacion + ': ' + E.Message;
+      raise;
+    end;
+  end;
+end;
+
 { TMySQLMetadataProvider }
 
 function TMySQLMetadataProvider.GetSequences: TStringList;
@@ -109,8 +123,14 @@ begin
   Query.SQL.Text := 'SELECT * FROM ' + QuoteIdentifier(TableName);
   if Filter <> '' then
     Query.SQL.Add('WHERE ' + Filter);
-  Query.Open;
-  Result := Query;
+  try
+    AbrirConsultaCopia(Query,
+      'SELECT * FROM ' + QuoteIdentifier(TableName));
+    Result := Query;
+  except
+    Query.Free;
+    raise;
+  end;
 end;
 
 function TMySQLMetadataProvider.GetRowCount(
@@ -133,7 +153,8 @@ begin
         'SELECT COUNT(*)' +
         '  FROM `' + TableName + '`' +
         ' WHERE ' + Filter;
-    Query.Open;
+    AbrirConsultaCopia(Query,
+      'Recuento de filas de ' + TableName);
     if not Query.Eof then
       Result := Query.Fields[0].AsInteger;
   finally
@@ -152,7 +173,8 @@ begin
     Query.Connection := FConn;
     Query.Connection.Database := FDBName;
     Query.SQL.Text := 'SHOW CREATE FUNCTION `' + FunctionName + '`'; //
-    Query.Open;
+    AbrirConsultaCopia(Query,
+      'SHOW CREATE FUNCTION ' + FunctionName);
     Result := Query.Fields[2].AsString; //
     Result := StripDefiner(Result); //
     DBPrefix := '`' + FDBName + '`.';
@@ -176,7 +198,8 @@ begin
                       '    WHERE ROUTINE_SCHEMA = ' + QuotedStr(FDBName) +
                       '      AND ROUTINE_TYPE = '+ QuotedStr('FUNCTION') +
                       ' ORDER BY ROUTINE_NAME';
-    Query.Open;
+    AbrirConsultaCopia(Query,
+      'Listado en INFORMATION_SCHEMA.ROUTINES (funciones)');
     while not Query.Eof do
     begin
       Result.Add(Query.FieldByName('ROUTINE_NAME').AsString);
@@ -251,7 +274,8 @@ begin
     Query.Connection := FConn;
     Query.Connection.Database := FDBName;
     Query.SQL.Text := 'SHOW CREATE PROCEDURE `' + ProcedureName + '`'; //
-    Query.Open;
+    AbrirConsultaCopia(Query,
+      'SHOW CREATE PROCEDURE ' + ProcedureName);
     Result := Query.Fields[2].AsString; //
     Result := StripDefiner(Result); //
     DBPrefix := '`' + FDBName + '`.';
@@ -275,7 +299,8 @@ begin
                       '    WHERE ROUTINE_SCHEMA = ' + QuotedStr(FDBName) +
                       '      AND ROUTINE_TYPE = '+ QuotedStr('PROCEDURE') +
                       ' ORDER BY ROUTINE_NAME';
-    Query.Open;
+    AbrirConsultaCopia(Query,
+      'Listado en INFORMATION_SCHEMA.ROUTINES (procedimientos)');
     while not Query.Eof do
     begin
       Result.Add(Query.FieldByName('ROUTINE_NAME').AsString);
@@ -312,7 +337,8 @@ begin
         ' WHERE TABLE_SCHEMA = ' + QuotedStr(FDBName) +
         '   AND TABLE_NAME = ' + QuotedStr(TableName) + ' ' +
         'ORDER BY INDEX_NAME, SEQ_IN_INDEX';
-      Query.Open;
+      AbrirConsultaCopia(Query,
+        'INFORMATION_SCHEMA.STATISTICS de ' + TableName);
       LastIndexName := '';
       while not Query.Eof do
       begin
@@ -368,7 +394,8 @@ begin
                       'WHERE TABLE_SCHEMA = ' + QuotedStr(FDBName) +
                       '  AND TABLE_TYPE = ''BASE TABLE'' ' +
                       'ORDER BY TABLE_NAME';
-    Query.Open;
+    AbrirConsultaCopia(Query,
+      'Listado en INFORMATION_SCHEMA.TABLES (tablas)');
     while (not(Query.Eof)) do
     begin
       Result.Add(Query.FieldByName('TABLE_NAME').AsString);
@@ -407,7 +434,8 @@ begin
     // Asignamos los parámetros para seguridad y robustez
     Query.ParamByName('DbName').AsString := FDBName;
     Query.ParamByName('TbName').AsString := TableName;
-    Query.Open;
+    AbrirConsultaCopia(Query,
+      'INFORMATION_SCHEMA.COLUMNS de ' + TableName);
     // 3. Iteramos por las columnas encontradas
     while not Query.Eof do
     begin
@@ -468,7 +496,8 @@ begin
     Query.Connection := FConn;
     FConn.Database := FDBName;
     Query.SQL.Text := 'SHOW CREATE TRIGGER `' + TriggerName + '`'; //
-    Query.Open;
+    AbrirConsultaCopia(Query,
+      'SHOW CREATE TRIGGER ' + TriggerName);
     Result := Query.Fields[2].AsString; //
     Result := StripDefiner(Result); //
     DBPrefix := '`' + FDBName + '`.';
@@ -500,7 +529,8 @@ begin
         '  FROM INFORMATION_SCHEMA.TRIGGERS ' +
         ' WHERE TRIGGER_SCHEMA = ' + QuotedStr(FDBName) + ' ' +
         'ORDER BY EVENT_OBJECT_TABLE, TRIGGER_NAME';
-      Query.Open;
+      AbrirConsultaCopia(Query,
+        'Listado en INFORMATION_SCHEMA.TRIGGERS');
       while not Query.Eof do
       begin
         Trigger.TriggerName := Query.FieldByName('TRIGGER_NAME').AsString;
@@ -534,7 +564,8 @@ begin
     Query.Connection := FConn;
     FConn.Database := FDBName;
     Query.SQL.Text := 'SHOW CREATE VIEW `' + ViewName + '`';
-    Query.Open;
+    AbrirConsultaCopia(Query,
+      'SHOW CREATE VIEW ' + ViewName);
     Result := Query.Fields[1].AsString;
     Result := StripDefiner(Result);
     DBPrefix := '`' + FDBName + '`.';
@@ -557,7 +588,8 @@ begin
                       '  FROM INFORMATION_SCHEMA.VIEWS ' +
                       ' WHERE TABLE_SCHEMA = ' + QuotedStr(FDBName) + ' ' +
                       'ORDER BY TABLE_NAME';
-    Query.Open;
+    AbrirConsultaCopia(Query,
+      'Listado en INFORMATION_SCHEMA.VIEWS');
     while not Query.Eof do
     begin
       Result.Add(Query.FieldByName('TABLE_NAME').AsString);

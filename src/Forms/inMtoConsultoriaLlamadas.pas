@@ -288,12 +288,42 @@ begin
 end;
 
 procedure TProyectoScripter.IconoPaleta(Sender: TObject;
-  Registro: TIDERegisteredComp; Imagen: Vcl.Graphics.TBitmap; var Tratado: Boolean);
+  Registro: TIDERegisteredComp; Imagen: Vcl.Graphics.TBitmap;
+  var Tratado: Boolean);
+var
+  sNombre: string;
+  oOriginal: Vcl.Graphics.TBitmap;
+  iMargen: Integer;
 begin
+  sNombre := UpperCase(Registro.CompClass.ClassName);
   if Registro.CompClass = TdxPanel then
+    sNombre := 'VC_PALETA_PANEL'
+  else if FindResource(HInstance, PChar(sNombre), RT_BITMAP) = 0 then
+    sNombre := 'VC_PALETA_' + sNombre;
+  Tratado := (FindResource(HInstance, PChar(sNombre), RT_BITMAP) <> 0)
+    and ((Screen.PixelsPerInch <= 96) or
+    (FindResource(HInstance, PChar(sNombre + '32'), RT_RCDATA) = 0));
+  // TMS consulta varias veces la misma imagen al recorrer los ancestros.
+  if Tratado and Imagen.Empty then
   begin
-    Imagen.LoadFromResourceName(HInstance, 'VC_PALETA_PANEL');
-    Tratado := True;
+    Imagen.LoadFromResourceName(HInstance, sNombre);
+    // La paleta de TMS 9 solo admite 32 x 32 por encima de 96 ppp.
+    // Centrar sin interpolar para conservar la mascara y el detalle.
+    if (Screen.PixelsPerInch > 96) and (Imagen.Width = 24) and
+      (Imagen.Height = 24) then
+    begin
+      oOriginal := Vcl.Graphics.TBitmap.Create;
+      try
+        oOriginal.Assign(Imagen);
+        Imagen.SetSize(32, 32);
+        Imagen.Canvas.Brush.Color := oOriginal.Canvas.Pixels[0, 23];
+        Imagen.Canvas.FillRect(Rect(0, 0, 32, 32));
+        iMargen := (Imagen.Width - oOriginal.Width) div 2;
+        Imagen.Canvas.Draw(iMargen, iMargen, oOriginal);
+      finally
+        oOriginal.Free;
+      end;
+    end;
   end;
 end;
 

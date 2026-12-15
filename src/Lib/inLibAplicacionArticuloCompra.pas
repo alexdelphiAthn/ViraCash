@@ -257,9 +257,9 @@ begin
               Result.Aplicado := True;
               Result.RequiereSku :=
                 oDatos.RequiereSku and (oDatos.CodigoSku = '');
-              Result.Mensaje := AvisoProveedorDistinto(
-                oDatos.CodigoArticulo,
-                AEntrada.CodigoProveedor);
+              if not AEntrada.OmitirAvisoProveedorOrigen then
+                Result.Mensaje := AvisoProveedorDistinto(
+                  oDatos.CodigoArticulo, AEntrada.CodigoProveedor);
               Result.IdConjuntoPivote := iIdConjuntoPivote;
               Result.AccionPivote := ResolverAccionPivote(
                 AEntrada,

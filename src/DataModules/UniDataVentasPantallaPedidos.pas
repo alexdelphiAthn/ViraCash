@@ -18,10 +18,11 @@ interface
 
 uses
   UniDataPedidos,
-  inLibVentasPantallaCrearAlbaran;
+  inLibVentasPantallaCrearAlbaran, inLibLotesVisualIntf;
 
 function CrearRepositorioCreacionAlbaranPedidoUniDAC(
-  ADataModule: TdmPedidos): IRepositorioCreacionAlbaranPedido;
+  ADataModule: TdmPedidos;
+  const ASelectorLotes: ISelectorLotesVisual): IRepositorioCreacionAlbaranPedido;
 
 implementation
 
@@ -35,20 +36,23 @@ type
     IRepositorioCreacionAlbaranPedido)
   private
     FDataModule: TdmPedidos;
+    FSelectorLotes: ISelectorLotesVisual;
   public
-    constructor Create(ADataModule: TdmPedidos);
+    constructor Create(ADataModule: TdmPedidos;
+      const ASelectorLotes: ISelectorLotesVisual);
     function Crear(
       const ASolicitud: TSolicitudCreacionAlbaranPedido):
       TResultadoCreacionAlbaranPedido;
   end;
 
 constructor TRepositorioCreacionAlbaranPedidoUniDAC.Create(
-  ADataModule: TdmPedidos);
+  ADataModule: TdmPedidos; const ASelectorLotes: ISelectorLotesVisual);
 begin
   inherited Create;
   if not Assigned(ADataModule) then
     raise EArgumentNilException.Create('ADataModule');
   FDataModule := ADataModule;
+  FSelectorLotes := ASelectorLotes;
 end;
 
 function TRepositorioCreacionAlbaranPedidoUniDAC.Crear(
@@ -76,16 +80,19 @@ begin
       ASolicitud.CodigoAlmacen,
       ASolicitud.NumeroAlbaranExistente,
       ASolicitud.SerieAlbaranExistente,
-      ASolicitud.AlbaranNuevo);
+      ASolicitud.AlbaranNuevo,
+      FSelectorLotes);
   finally
     FreeAndNil(oEntregas);
   end;
 end;
 
 function CrearRepositorioCreacionAlbaranPedidoUniDAC(
-  ADataModule: TdmPedidos): IRepositorioCreacionAlbaranPedido;
+  ADataModule: TdmPedidos;
+  const ASelectorLotes: ISelectorLotesVisual): IRepositorioCreacionAlbaranPedido;
 begin
-  Result := TRepositorioCreacionAlbaranPedidoUniDAC.Create(ADataModule);
+  Result := TRepositorioCreacionAlbaranPedidoUniDAC.Create(ADataModule,
+    ASelectorLotes);
 end;
 
 end.

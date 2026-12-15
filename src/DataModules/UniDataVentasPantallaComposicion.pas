@@ -19,6 +19,7 @@ uses
   Uni,
   inLibContextoSesionIntf,
   inLibLogIntf,
+  inLibLotesVisualIntf,
   inLibParametrosIntf,
   inLibPerfilesUsuarioIntf,
   inLibVentasPantallaInyeccion,
@@ -40,6 +41,7 @@ procedure CrearContextoVentasPantalla(
   const AParametrosCaja: IParametrosCaja;
   const AServiciosSql: TServiciosSqlVentasPantalla;
   ADataModule: TdmPedidos;
+  const ASelectorLotes: ISelectorLotesVisual;
   out AContexto: TContextoPedidosVentasPantalla); overload;
 procedure CrearContextoVentasPantalla(
   AConexion: TUniConnection;
@@ -202,6 +204,7 @@ procedure CrearContextoVentasPantalla(
   const AParametrosCaja: IParametrosCaja;
   const AServiciosSql: TServiciosSqlVentasPantalla;
   ADataModule: TdmPedidos;
+  const ASelectorLotes: ISelectorLotesVisual;
   out AContexto: TContextoPedidosVentasPantalla);
 var
   oContexto: TContextoPedidosVentasPantalla;
@@ -230,7 +233,7 @@ begin
   oContexto.EntradaArticulos :=
     CrearRepositorioEntradaAlbaranVentaUniDAC(AConexion);
   oContexto.CrearAlbaran := TCasoUsoCrearAlbaranPedido.Create(
-    CrearRepositorioCreacionAlbaranPedidoUniDAC(ADataModule));
+    CrearRepositorioCreacionAlbaranPedidoUniDAC(ADataModule, ASelectorLotes));
   AContexto := PrepararContextoVentas(oContexto);
 end;
 

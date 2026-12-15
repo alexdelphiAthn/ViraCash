@@ -57,7 +57,7 @@ type
 implementation
 
 uses
-  inMtoPreviewExcel, inLibDocCompraExcel, inLibComprasDirectasInforme;
+  inMtoPreviewExcel, inLibDocCompraExcel, inLibComprasDirectasInforme, UniDataTrufaClasificacion;
 
 {$R *.dfm}
 
@@ -97,6 +97,8 @@ begin
   cfg.FieldEstado    := 'ESTADO_ALBC';
   cfg.FieldRefPrv    := 'REF_PROVEEDOR_ALBC';
   cfg.MostrarPrecioVenta := False;
+    cfg.OcultarModeloProveedor := EmpresaTrufaEnDocumento(ConexionPrincipal,
+      dmAlbc.unqryCabAlbcPrint, 'CODIGO_EMP_ALBC');
   cfg.UnidadesMedida := UnidadesMedida;
   Screen.Cursor := crHourGlass;
   fPreview := TfrmMtoPreviewExcel.Create(Self);
@@ -117,7 +119,8 @@ begin
       Screen.Cursor := crDefault;
     end;
     fPreview.ScriptBaseExcelInforme := ScriptBaseDocumentoCompraExcel(
-      True, cfg.MostrarPrecioVenta, dmAlbc.unqryCabAlbcPrint);
+      True, cfg.MostrarPrecioVenta, dmAlbc.unqryCabAlbcPrint,
+        cfg.OcultarModeloProveedor);
     fPreview.ShowModal;
   finally
     FreeAndNil(fPreview);
@@ -144,7 +147,12 @@ end;
 procedure TfrmPrintAlbCompra.preparar_consulta;
 begin
   if dmAlbc <> nil then
+  begin
     dmAlbc.PrepararPrint(edtSerie.Text, edtNumero.Text);
+    if EmpresaTrufaEnDocumento(ConexionPrincipal,
+      dmAlbc.unqryCabAlbcPrint, 'CODIGO_EMP_ALBC') then
+      OcultarModeloProveedorInforme(frxrprt1);
+  end;
 end;
 
 procedure TfrmPrintAlbCompra.AfterReportLoaded;
@@ -154,6 +162,9 @@ begin
   if dmAlbc <> nil then
   begin
     RebindReportDataSetsByDataModule(frxrprt1, dmAlbc);
+    if EmpresaTrufaEnDocumento(ConexionPrincipal,
+      dmAlbc.unqryCabAlbcPrint, 'CODIGO_EMP_ALBC') then
+      OcultarModeloProveedorInforme(frxrprt1);
     AplicarFormaPagoInformeCompra(frxrprt1, dmAlbc.unqryCabAlbcPrint);
     AplicarResumenCantidadesCompra(frxrprt1, dmAlbc.unqryLinAlbcPrint);
   end;

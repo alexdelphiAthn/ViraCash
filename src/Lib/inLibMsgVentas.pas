@@ -550,6 +550,8 @@ resourcestring
     'Conciliados %d efecto(s).';
   SErrorConciliarRemesaVenta =
     'No se pudo conciliar la remesa.';
+  SAvisoBancoCobroSinIban =
+    'El banco seleccionado no tiene IBAN. Indíquelo en Empresas > Bancos.';
   SErrorBancoCobroNoSeleccionado =
     'Selecciona un banco de cobro.';
   SInfoBancoCobroRemesaAsignado =
@@ -782,6 +784,19 @@ resourcestring
 
   SErrorEfectoNoAdmiteAdeudoSepa =
     'La remesa contiene un efecto cuyo tipo no admite adeudos SEPA.';
+  SClienteEnvioDocumentoTrabajo = 'Cliente:';
+  SProveedorEnvioDocumentoTrabajo = 'Proveedor:';
+  SBusquedaClientesEnvioDocumentoTrabajo = 'Clientes';
+  SBusquedaProveedoresEnvioDocumentoTrabajo = 'Proveedores';
+  STituloEnviarAlbaranVentaDocumentoTrabajo =
+    'Enviar a albarán de venta';
+  STituloEnviarInventarioDocumentoTrabajo = 'Enviar a inventario';
+  STituloCompartirDocumentoTrabajo = 'Compartir Documento de Trabajo';
+  SPreguntaBorradoInmediatoLinea =
+    'La línea se borrará inmediatamente y el cambio será definitivo. ' +
+    '¿Borrar la línea?';
+  SInfoSinSkusVisibles = 'El filtro no deja ningún SKU visible para cargar.';
+  SCaptionElegirLoteVenta = 'Elegir lote';
 
 implementation
 

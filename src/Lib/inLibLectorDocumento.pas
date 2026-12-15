@@ -104,6 +104,7 @@ type
     FOnKeyPressPrevio: TKeyPressEvent;
     FOnShortCutPrevio: TShortCutEvent;
     FProcesando: Boolean;
+    FLecturaEspecial: TFunc<string, Boolean>;
     FTrazabilidad: TTrazabilidadLectorDocumento;
     procedure EngancharEventos;
     procedure SoltarEventos;
@@ -128,6 +129,8 @@ type
     // Solo la trama STX/ETX del lector cuenta como lectura (FZ-ISSUE-230):
     // sin detector por velocidad.
     procedure ProcesarLectura(const ACodigo: string);
+    property LecturaEspecial: TFunc<string, Boolean>
+      read FLecturaEspecial write FLecturaEspecial;
     // F-LOTEC-012: activa la asignacion de lote al leer.
     procedure ConfigurarTrazabilidad(
       const ATrazabilidad: TTrazabilidadLectorDocumento);
@@ -493,7 +496,8 @@ begin
       'LectorDocumento: sin lineas abiertas para "' + ACodigo + '"')
   else if not Lineas.CanModify then
     Avisar(SErrorLineasDocumentoNoEditables)
-  else
+  else if not Assigned(FLecturaEspecial) or
+          not FLecturaEspecial(ACodigo) then
   begin
     Resolucion := FContexto.Validador().Resolver(ACodigo);
     sCodigo := CodigoLineaLectura(ACodigo, Resolucion);

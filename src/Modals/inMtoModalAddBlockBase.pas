@@ -296,14 +296,6 @@ uses
   inLibUser, inLibMsgArticulos, inLibMsgComun,
   UniDataConfiguracionPantalla, inLibGridCantidad;
 
-resourcestring
-  SItemTodasPropiedadesAddBlock =
-    '(todas - ver todos los valores)';
-
-// ============================================================================
-//   API publica del hijo
-// ============================================================================
-
 constructor TfrmModalAddBlockBase.Create(
   AOwner: TComponent;
   const AServicios: TServiciosCargaMasivaArticulos);

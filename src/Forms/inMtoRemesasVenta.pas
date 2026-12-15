@@ -112,6 +112,7 @@ type
     procedure btnFechaCobroClick(Sender: TObject);
     procedure btnGenerarSepaClick(Sender: TObject);
     procedure dteFECHA_CARGO_REMVClick(Sender: TObject);
+    procedure cbbBancoCobroRemesaPropertiesInitPopup(Sender: TObject);
   private
     FRepositorioCargaEfectos: IRepositorioCargaEfectosRemesa;
     procedure ActualizarBancoCobro;
@@ -191,7 +192,6 @@ begin
   cbbBancoCobroRemesa.Properties.ListSource :=
     dmmRemesasVenta.dsBancosEmpresa;
   cbbBancoCobroRemesa.Properties.KeyFieldNames := 'CODIGO_EMPBAN';
-  cbbBancoCobroRemesa.Properties.ListFieldNames := 'BANCO_VIEW_EMPBAN';
   dsTablaG.OnDataChange := dsTablaGDataChangeHook;
   actInsertarRegistro.Caption := SCaptionCrearRemesa;
   actInsertarRegistro.OnExecute := actCrearRemesaExecute;
@@ -202,6 +202,13 @@ begin
   nvNavegador.Buttons.OnButtonClick := nvNavegadorButtonsButtonClick;
   pkFieldName := 'NUMERO_REMV;SERIE_REMV';
   ActualizarBancoCobro;
+end;
+
+procedure TfrmMtoRemesasVenta.cbbBancoCobroRemesaPropertiesInitPopup(
+  Sender: TObject);
+begin
+  cbbBancoCobroRemesa.Properties.ListColumns[0].Caption :=
+    lblBancoCobro.Caption;
 end;
 
 procedure TfrmMtoRemesasVenta.ResetForm;
@@ -512,6 +519,11 @@ begin
     sCodigo := VarToStr(cbbBancoCobroRemesa.EditValue);
     if sCodigo = '' then
       ShowMessage_fza(SErrorBancoCobroNoSeleccionado)
+    else if dmmRemesasVenta.unqryBancosEmpresa.Locate(
+      'CODIGO_EMPBAN', sCodigo, []) and
+      (Trim(dmmRemesasVenta.unqryBancosEmpresa.
+        FieldByName('IBAN_EMPBAN').AsString) = '') then
+      MessageDlg_fza(SAvisoBancoCobroSinIban, mtWarning, [mbOK], 0)
     else if dmmRemesasVenta.AsignarBancoRemesa(sCodigo) then
     begin
       ShowMessage_fza(SInfoBancoCobroRemesaAsignado);

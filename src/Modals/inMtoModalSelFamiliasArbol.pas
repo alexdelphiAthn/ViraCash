@@ -61,13 +61,7 @@ implementation
 
 uses
   Winapi.Windows, System.SysUtils, System.UITypes, Vcl.Forms,
-  inLibMsgComun;
-
-resourcestring
-  STituloSeleccionarFamilias = 'Seleccionar familias';
-  SCaptionIncluirFamilia = 'Incluir';
-  SCaptionCodigoFamilia = 'Código';
-  SCaptionQuitarSeleccionFamilias = 'Quitar selección';
+  inLibMsgComun, inLibMsgArticulos;
 
 // Medidas a 96 ppp: el DFM heredado ya viene escalado al PPI del
 // monitor, así que lo que se fija en código pasa por ScaleValue.

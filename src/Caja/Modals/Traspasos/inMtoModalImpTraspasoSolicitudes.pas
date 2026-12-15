@@ -105,13 +105,11 @@ implementation
 
 uses
   inLibFiltroUsuario, inLibTraspasoSolicitudesExcel,
-  inMtoPreviewExcel, inLibResumenSeleccionesCaja;
+  inMtoPreviewExcel, inLibResumenSeleccionesCaja, inLibMsgCaja;
 
 {$R *.dfm}
 
 resourcestring
-  SSeleccioneEstadoSolicitud =
-    'Seleccione al menos un estado para generar el listado.';
   SFormatoNombreArchivoSolicitudesTraspaso =
     'Solicitudes_traspaso_%s';
 

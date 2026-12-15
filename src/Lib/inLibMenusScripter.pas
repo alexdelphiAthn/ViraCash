@@ -22,7 +22,8 @@ uses
   Winapi.Windows, Winapi.Messages, Vcl.Controls, Vcl.ExtCtrls, System.UITypes,
   System.SysUtils, System.StrUtils, Vcl.Dialogs, Vcl.Menus, Vcl.ActnList,
   System.Classes, System.Math, Vcl.Graphics, ScrMemo, ScrMps, dIDEActions,
-  IDEMain, fWatches, inLibFuenteInterfaz,
+  Vcl.Forms, Vcl.ComCtrls, Vcl.ImgList, Winapi.CommCtrl, dxSVGImage,
+  IDEMain, fToolPalette, fWatches, inLibFuenteInterfaz,
   DesignerOptionsDialog, inLibMsgScripter, inLibIdiomaConsultoria;
 
 type
@@ -410,6 +411,174 @@ begin
   ShowMessage(TextoConsultoria('Proyecto compilado.'));
 end;
 
+procedure PrepararBarraEditor(AEditor: TIDEEditorForm);
+const
+  Azul = '#3C80CD';
+  Verde = '#2C9857';
+  Morado = '#926FBA';
+  Rojo = '#D44F41';
+  Ambar = '#D78A22';
+  Disco = 'M4 3H17L21 7V20Q21 21 20 21H4Q3 21 3 20V4Q3 3 4 3Z ' +
+    'M7 3V10H16V3Z M7 14V19H17V14Z M12 4H14V8H12Z';
+  Carpeta = 'M2 5Q2 3 4 3H10L12 5H20Q22 5 22 7V8H5L2 17Z ' +
+    'M6 10H23L20 20H3Z';
+  Mas = 'M16 13H19V16H22V19H19V22H16V19H13V16H16Z';
+var
+  oAcciones: TdmIDEActions;
+  oIconos: TImageList;
+  oPaleta: TfmToolPalette;
+  i, iLado, iBoton, iIzquierda: Integer;
+
+  procedure Dibujar(ALista: TCustomImageList; AIndice: Integer;
+    const AColor, ATrazado: string);
+  var
+    oSvg: TdxSVGImage;
+    oDatos: TStringStream;
+    oMapa: TBitmap;
+    sLado: string;
+  begin
+    sLado := IntToStr(ALista.Width);
+    oDatos := TStringStream.Create(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="' + sLado +
+      '" height="' + sLado + '" viewBox="0 0 24 24">' +
+      '<path fill="' + AColor + '" fill-rule="evenodd" d="' +
+      ATrazado + '"/></svg>', TEncoding.ASCII);
+    try
+      oSvg := TdxSVGImage.Create;
+      try
+        oSvg.LoadFromStream(oDatos);
+        if ALista.ColorDepth = cd32Bit then
+          oMapa := oSvg.GetAsBitmap
+        else
+          oMapa := TBitmap.Create;
+        try
+          if ALista.ColorDepth = cd32Bit then
+            ALista.Replace(AIndice, oMapa, nil)
+          else
+          begin
+            // Las listas antiguas de los menus usan mascara de color.
+            oMapa.SetSize(ALista.Width, ALista.Height);
+            oMapa.Canvas.Brush.Color := clMenu;
+            oMapa.Canvas.FillRect(oMapa.Canvas.ClipRect);
+            oMapa.Canvas.Draw(0, 0, oSvg);
+            ALista.ReplaceMasked(AIndice, oMapa, clMenu);
+          end;
+        finally
+          oMapa.Free;
+        end;
+      finally
+        oSvg.Free;
+      end;
+    finally
+      oDatos.Free;
+    end;
+  end;
+
+  procedure Icono(AAccion: TAction; const AColor, ATrazado: string);
+  begin
+    Dibujar(oIconos, AAccion.ImageIndex, AColor, ATrazado);
+    Dibujar(oAcciones.ImageList1, AAccion.ImageIndex, AColor, ATrazado);
+  end;
+
+  procedure Grupo(ABarra: TToolBar);
+  var
+    j, iAncho: Integer;
+  begin
+    ABarra.AutoSize := False;
+    ABarra.Wrapable := False;
+    ABarra.Images := oIconos;
+    ABarra.ButtonWidth := iBoton;
+    ABarra.ButtonHeight := iBoton;
+    iAncho := 0;
+    for j := 0 to ABarra.ButtonCount - 1 do
+    begin
+      ABarra.Buttons[j].Wrap := False;
+      Inc(iAncho, ABarra.Buttons[j].Width);
+    end;
+    ABarra.SetBounds(iIzquierda, 2, iAncho + 2, iBoton);
+    Inc(iIzquierda, ABarra.Width + 14);
+  end;
+
+begin
+  oAcciones := AEditor.IDEActions;
+  iLado := MulDiv(22, AEditor.CurrentPPI, 96);
+  iBoton := MulDiv(32, AEditor.CurrentPPI, 96);
+  oIconos := TImageList.Create(AEditor);
+  oIconos.ColorDepth := cd32Bit;
+  oIconos.SetSize(iLado, iLado);
+  // Conservar los indices de las acciones, incluidos sus atajos y menus.
+  ImageList_SetImageCount(oIconos.Handle, oAcciones.ImageList1.Count);
+  Icono(oAcciones.acNewProject, Azul,
+    'M2 5Q2 3 4 3H10L12 5H20Q22 5 22 7V11H11V20H4Q2 20 2 18Z ' +
+    Mas);
+  Icono(oAcciones.acOpenProject, Azul,
+    'M2 5Q2 3 4 3H10L12 5H20Q22 5 22 7V10H13V13H10V19H4' +
+    'Q2 19 2 17Z M16 11L23 16L16 22V18H12V15H16Z');
+  Icono(oAcciones.acSaveAll, Verde,
+    'M2 6H4V20H18V22H4Q2 22 2 20Z M6 2H18L22 6V18H6Z ' +
+    'M10 2V8H17V2Z M10 12V16H18V12Z');
+  Icono(oAcciones.acNewUnit, Azul,
+    'M4 2H14L20 8V11H11V22H4Z M13 3V9H19Z ' + Mas);
+  Icono(oAcciones.acNewForm, Azul,
+    'M2 4H22V11H19V9H5V18H11V21H2Z M5 6V7H8V6Z ' + Mas);
+  Icono(oAcciones.acOpenFile, Azul, Carpeta);
+  Icono(oAcciones.acSaveFile, Verde, Disco);
+  Icono(oAcciones.acCutClipboard, Morado,
+    'M10 8L21 19Q20 21 17 20L8 11A5 5 0 1 1 10 8Z ' +
+    'M8 7A2 2 0 1 0 4 7A2 2 0 1 0 8 7Z ' +
+    'M11 15L10 16A5 5 0 1 1 8 13L9 12Z ' +
+    'M8 17A2 2 0 1 0 4 17A2 2 0 1 0 8 17Z ' +
+    'M13 9L18 4Q20 3 22 4L15 11Z');
+  Icono(oAcciones.acCopyClipboard, Morado,
+    'M3 2H16V5H6V16H3Z M8 7H17L21 11V22H8Z M16 8V12H20Z');
+  Icono(oAcciones.acPasteClipboard, Morado,
+    'M4 4H7V8H17V4H20V22H4Z M9 2H15V6H9Z ' +
+    'M7 11H17V13H7Z M7 16H15V18H7Z');
+  Icono(oAcciones.acRun, Verde,
+    'M5 4Q5 1 8 3L21 11Q23 12 21 13L8 21Q5 23 5 20Z');
+  Icono(oAcciones.acPause, Ambar, 'M5 4H10V20H5Z M14 4H19V20H14Z');
+  Icono(oAcciones.acReset, Rojo,
+    'M6 4H18Q20 4 20 6V18Q20 20 18 20H6Q4 20 4 18V6Q4 4 6 4Z');
+  Icono(oAcciones.acTraceInto, Azul,
+    'M10 2H14V10H19L12 17L5 10H10Z M4 19H20V22H4Z');
+  Icono(oAcciones.acStepOver, Azul,
+    'M2 14C2 4 14 1 20 9L23 6V15H14L17 12C14 6 6 8 6 14Z ' +
+    'M15 19A3 3 0 1 1 9 19A3 3 0 1 1 15 19Z');
+  Icono(oAcciones.acToggleBreak, Rojo,
+    'M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12Z');
+  Icono(oAcciones.acAddWatch, Morado,
+    'M1 10Q11 -4 23 10L21 12H17A6 6 0 1 0 11 16V18Q5 17 1 10Z ' +
+    'M14 10A3 3 0 1 1 8 10A3 3 0 1 1 14 10Z ' + Mas);
+
+  AEditor.MainMenu1.Images := oAcciones.ImageList1;
+  if not Application.Icon.Empty then
+    AEditor.Icon.Assign(Application.Icon);
+  AEditor.ControlBar1.DisableAlign;
+  try
+    iIzquierda := 11;
+    AEditor.ControlBar1.RowSize := iBoton + 4;
+    Grupo(AEditor.ToolBar2);
+    Grupo(AEditor.ToolBar4);
+    Grupo(AEditor.ToolBar3);
+    Grupo(AEditor.ToolBar1);
+    TBarraScripter(AEditor.ControlBar1).ResetDockItems;
+  finally
+    AEditor.ControlBar1.EnableAlign;
+  end;
+  for i := 0 to AEditor.ComponentCount - 1 do
+    if AEditor.Components[i] is TfmToolPalette then
+    begin
+      oPaleta := TfmToolPalette(AEditor.Components[i]);
+      Dibujar(oPaleta.ToolBar1.Images, 0, Azul,
+        'M3 3H10V10H3Z M14 3H21V10H14Z M3 14H10V21H3Z ' +
+        'M14 14H21V21H14Z');
+      Dibujar(oPaleta.ToolBar1.Images, 1, Azul,
+        'M4 2L22 13H14L18 21L14 23L10 15L4 21Z');
+      Dibujar(oPaleta.ToolBar1.Images, 2, Morado,
+        'M2 4H22V6L14 14V20L10 22V14L2 6Z');
+    end;
+end;
+
 class procedure TMenusScripter.VincularAccionesEditor(AEditor: TIDEEditorForm);
 var
   oAcciones: TdmIDEActions;
@@ -445,6 +614,7 @@ begin
   oAcciones := AEditor.IDEActions;
   // Con dos editores abiertos el DFM puede enlazar a las acciones del primero.
   Vincular(AEditor);
+  PrepararBarraEditor(AEditor);
 end;
 
 class procedure TMenusScripter.AlCrearEditor(Sender: TObject);
@@ -452,6 +622,7 @@ var
   Editor: TIDEEditorForm;
 begin
   Editor := Sender as TIDEEditorForm;
+  VincularAccionesEditor(Editor);
   Traducir(Editor.File1, SArchivo);
   Traducir(Editor.Edit1, SEdicion);
   Traducir(Editor.View1, SVer);

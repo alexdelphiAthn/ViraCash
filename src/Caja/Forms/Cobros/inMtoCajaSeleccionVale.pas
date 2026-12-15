@@ -10,7 +10,7 @@
 {                                                                              }
 {  Descripción:                                                                }
 {    Busqueda y seleccion de vales pendientes de redencion.                    }
-{    Filtra por codigo y devuelve el vale al formulario de cobro.              }
+{    Filtra por vale o documento de emisión y devuelve el vale al cobro.       }
 {******************************************************************************}
 unit inMtoCajaSeleccionVale;
 
@@ -19,8 +19,8 @@ unit inMtoCajaSeleccionVale;
 
   Flujo:
   - Se carga el grid con vales de estado PENDIENTE (y no caducados).
-  - El usuario puede filtrar por código/barras escribiendo en el campo de
-    búsqueda.
+  - Permite buscar por código de vale, ubicación, operación o factura
+    de emisión.
   - Al seleccionar un vale y pulsar Aceptar (o doble clic / Enter), se devuelve
     el vale al formulario llamante mediante el record TValeSeleccionado.
   - Se admite el paso de un PIN de seguridad (CVV) como validación extra.
@@ -75,6 +75,10 @@ type
     colCodigo:      TcxGridDBColumn;
     colEmpresa:     TcxGridDBColumn;
     colAlmacenEmisor:TcxGridDBColumn;
+    colCajaEmisora: TcxGridDBColumn;
+    colOperacion: TcxGridDBColumn;
+    colSerieFactura: TcxGridDBColumn;
+    colNumeroFactura: TcxGridDBColumn;
     colEstado:      TcxGridDBColumn;
     colImporte:     TcxGridDBColumn;
     colFechaEmision:TcxGridDBColumn;
@@ -231,16 +235,28 @@ begin
 end;
 
 procedure TfrmMtoCajaSeleccionVale.ConfigurarGrid;
+var
+  iColumna, iAncho: Integer;
 begin
   colCodigo.Caption        := SCaptionColCodigoVale;
   colEmpresa.Caption       := SCaptionColEmpresaVale;
   colAlmacenEmisor.Caption := SCaptionColAlmacenEmisorVale;
+  colCajaEmisora.Caption   := SCaptionColCajaEmisoraVale;
+  colOperacion.Caption     := SCaptionColOperacionVale;
+  colSerieFactura.Caption  := SCaptionColSerieFacturaVale;
+  colNumeroFactura.Caption := SCaptionColNumeroFacturaVale;
   colEstado.Caption        := SCaptionColEstadoVale;
   colImporte.Caption       := SCaptionColImporteVale;
   colFechaEmision.Caption  := SCaptionColFechaEmisionVale;
   colCaducidad.Caption     := SCaptionColCaducidadVale;
   colObservaciones.Caption := SCaptionColObservacionesVale;
   colImporte.PropertiesClassName := 'TcxCurrencyEditProperties';
+
+  // Dejar sitio para la barra vertical sin exceder el área de trabajo.
+  iAncho := ScaleValue(24);
+  for iColumna := 0 to dbtvVales.ColumnCount - 1 do
+    Inc(iAncho, dbtvVales.Columns[iColumna].Width);
+  ClientWidth := Min(iAncho, Monitor.WorkareaRect.Width - ScaleValue(32));
 end;
 
 procedure TfrmMtoCajaSeleccionVale.CargarVales(const AFiltro: string);

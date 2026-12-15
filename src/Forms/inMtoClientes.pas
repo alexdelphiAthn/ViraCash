@@ -298,6 +298,8 @@ type
     cbbPaises: TcxDBLookupComboBox;
     lblTipoIdentificacion: TcxLabel;
     cbbTipoIdentificacion: TcxDBImageComboBox;
+    lblRetencionAgraria: TcxLabel;
+    edtRetencionAgraria: TcxDBSpinEdit;
     lblExtra1: TcxLabel;
     curTOTAL_LIMITE_CREDITO_CLI: TcxDBCurrencyEdit;
     chkESPERMITE_DEUDA_CLI: TcxDBCheckBox;
@@ -739,6 +741,9 @@ begin
     oContexto);
   FRepositorioClientes := oContexto.Repositorio;
   FDmmClientes := tdmDataModule as TdmClientes;
+  lblRetencionAgraria.Visible := Assigned(ParametrosApp) and
+    ParametrosApp.GetBool('appUsarReagp', False);
+  edtRetencionAgraria.Visible := lblRetencionAgraria.Visible;
   tvFacturacion.DataController.DataSource := FDmmClientes.dsFacturasClientes;
   tvLineasFacturacion.DataController.DataSource :=
     FDmmClientes.dsFacturasLineasClientes;

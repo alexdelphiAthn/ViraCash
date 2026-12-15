@@ -58,7 +58,7 @@ implementation
 uses
   inLibMensajesVcl,
   inMtoPreviewExcel, inLibDocCompraExcel, inLibMsgCompras,
-  inLibComprasDirectasInforme;
+  inLibComprasDirectasInforme, UniDataTrufaClasificacion;
 
 {$R *.dfm}
 
@@ -100,6 +100,8 @@ begin
     cfg.FieldEstado    := 'ESTADO_FACC';
     cfg.FieldRefPrv    := 'REF_PROVEEDOR_FACC';
     cfg.MostrarPrecioVenta := False;
+    cfg.OcultarModeloProveedor := EmpresaTrufaEnDocumento(ConexionPrincipal,
+      dmFacc.unqryCabFaccPrint, 'CODIGO_EMP_FACC');
     cfg.UnidadesMedida := UnidadesMedida;
     AdaptarExcelCompraDirecta(dmFacc.unqryCabFaccPrint, cfg);
     Screen.Cursor := crHourGlass;
@@ -118,7 +120,8 @@ begin
           cfg);
         Screen.Cursor := crDefault;
         fPreview.ScriptBaseExcelInforme := ScriptBaseDocumentoCompraExcel(
-          False, False, dmFacc.unqryCabFaccPrint);
+          False, False, dmFacc.unqryCabFaccPrint,
+        cfg.OcultarModeloProveedor);
         fPreview.ShowModal;
       finally
         FreeAndNil(fPreview);
@@ -147,6 +150,9 @@ begin
     dmFacc.PrepararPrintSku(edtSerie.Text, edtNumero.Text);
     AdaptarInformeCompraDirecta(frxrprt1, dmFacc.unqryCabFaccPrint,
       not InformeEsPersonalizado);
+    if EmpresaTrufaEnDocumento(ConexionPrincipal,
+      dmFacc.unqryCabFaccPrint, 'CODIGO_EMP_FACC') then
+      OcultarModeloProveedorInforme(frxrprt1);
   end;
 end;
 
@@ -156,6 +162,9 @@ begin
   if dmFacc <> nil then
   begin
     RebindReportDataSetsByDataModule(frxrprt1, dmFacc);
+    if EmpresaTrufaEnDocumento(ConexionPrincipal,
+      dmFacc.unqryCabFaccPrint, 'CODIGO_EMP_FACC') then
+      OcultarModeloProveedorInforme(frxrprt1);
     AdaptarInformeCompraDirecta(frxrprt1, dmFacc.unqryCabFaccPrint,
       not InformeEsPersonalizado);
     AplicarFormaPagoInformeCompra(frxrprt1, dmFacc.unqryCabFaccPrint);

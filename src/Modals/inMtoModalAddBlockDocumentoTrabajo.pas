@@ -94,9 +94,6 @@ uses
   inLibCargaMasivaArticulosReglas, inLibUser, inLibMsgArticulos,
   inLibMsgComun, inLibMsgVentas;
 
-resourcestring
-  SInfoSinSkusVisibles = 'El filtro no deja ningún SKU visible para cargar.';
-
 class function TfrmModalAddBlockDocumentoTrabajo.Ejecutar(
   AOwner: TComponent;
   AIdDtr: Int64;

@@ -26,6 +26,7 @@ type
     BaseDatos: string;
     Usuario: string;
     Contrasena: string;
+    ProtocoloMySQL: string;
     TimeoutConexionSeg: Integer;
     TimeoutComandoSeg: Integer;
   end;

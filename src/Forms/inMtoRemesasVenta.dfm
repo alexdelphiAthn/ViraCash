@@ -298,7 +298,12 @@
             Top = 152
             Properties.DropDownListStyle = lsFixedList
             Properties.KeyFieldNames = 'CODIGO_EMPBAN'
-            Properties.ListFieldNames = 'BANCO_VIEW_EMPBAN'
+            Properties.ListColumns = <
+              item
+                Caption = 'Banco cobro'
+                FieldName = 'BANCO_VIEW_EMPBAN'
+              end>
+            Properties.OnInitPopup = cbbBancoCobroRemesaPropertiesInitPopup
             TabOrder = 25
             Width = 496
           end

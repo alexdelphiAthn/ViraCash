@@ -240,18 +240,6 @@ uses
 
 {$R *.dfm}
 
-resourcestring
-  SAyudaPropiedadesStock =
-    'Puede revisar estos valores en las propiedades de la ficha del artículo.';
-  STituloBuscarArticulosStock = 'Búsqueda de Artículos';
-  SCaptionCodigoBusquedaStock = 'Código';
-  SCaptionDescripcionBusquedaStock = 'Descripción';
-  SCaptionFamiliaBusquedaStock = 'Familia';
-  SCaptionTemporadaBusquedaStock = 'Temporada';
-  SCaptionProveedorBusquedaStock = 'Proveedor';
-  SCaptionReferenciaProveedorBusquedaStock = 'Ref. proveedor';
-  SCaptionPvpBusquedaStock = 'PVP';
-
 const
   // Identificador de aplicacion propio: boton separado en la barra de
   // tareas, con el icono de la consulta, aunque la barra combine botones.

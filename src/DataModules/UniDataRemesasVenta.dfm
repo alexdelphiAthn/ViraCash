@@ -1,4 +1,4 @@
-﻿inherited dmRemesasVenta: TdmRemesasVenta
+inherited dmRemesasVenta: TdmRemesasVenta
   Height = 240
   Width = 360
   PixelsPerInch = 120
@@ -71,7 +71,11 @@
       'SELECT CODIGO_EMPBAN, CODIGO_EMP_EMPBAN, NOMBRE_EMPBAN,'
       '       IBAN_EMPBAN, ENTIDAD_EMPBAN, OFICINA_EMPBAN,'
       '       DIGITO_CONTROL_EMPBAN, CUENTA_EMPBAN,'
-      '       CONCAT(NOMBRE_EMPBAN, '' - '', IBAN_EMPBAN)'
+      '       CONCAT(COALESCE(NULLIF(TRIM(NOMBRE_EMPBAN), SPACE(0)),'
+      '          CODIGO_EMPBAN),'
+      '          CASE WHEN NULLIF(TRIM(IBAN_EMPBAN), SPACE(0)) IS NULL'
+      '               THEN '' (sin IBAN)'''
+      '               ELSE CONCAT('' - '', TRIM(IBAN_EMPBAN)) END)'
       '         AS BANCO_VIEW_EMPBAN,'
       '       ESDEFECTO_COBRO_EMPBAN, ORDEN_EMPBAN'
       '  FROM vi_empresas_bancos'

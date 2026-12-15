@@ -136,13 +136,14 @@ type
 
   // Lote con existencias en un almacén, tal como lo lista el repositorio.
   TLoteDisponible = record
-    Lote: string;
+    Lote, Agrupacion: string;
     FechaCaducidad: TDate;
     FechaEntrada: TDate;
     Cantidad: Double;
     // FZ-ISSUE-1043/1044: partida de reposición (Modo Yeti) y su orden de
     // recepción (alta de la partida). Salen por antigüedad, no por FEFO.
     EsReposicion: Boolean;
+    ExigeLoteExplicito: Boolean;
     OrdenRecepcion: TDateTime;
   end;
   TLotesDisponibles = TArray<TLoteDisponible>;
@@ -189,6 +190,7 @@ function TextoLoteTicket(const ALote: string; AFechaCaducidad: TDate;
 function EstadoCaducidad(
   AFechaCaducidad, AHoy: TDate;
   ADiasAviso: Integer): TEstadoCaducidad;
+function RequiereEleccionManual(const ALotes: TLotesDisponibles): Boolean;
 function SeleccionarFefo(
   AModo: TModoTrazabilidad;
   const ALotes: TLotesDisponibles;
@@ -710,6 +712,15 @@ begin
   end;
 end;
 
+function RequiereEleccionManual(const ALotes: TLotesDisponibles): Boolean;
+var
+  Lote: TLoteDisponible;
+begin
+  Result := False;
+  for Lote in ALotes do
+    Result := Result or Lote.ExigeLoteExplicito;
+end;
+
 function SeleccionarFefo(
   AModo: TModoTrazabilidad;
   const ALotes: TLotesDisponibles;
@@ -733,7 +744,7 @@ begin
     Result.Asignaciones := [rAsignacion];
     Result.CantidadPendiente := 0;
   end
-  else
+  else if not RequiereEleccionManual(ALotes) then
   begin
     // Se aplica al reparto la misma prioridad que en el selector.
     aOrdenados := OrdenarParaSalida(AModo, ALotes, AHoy);

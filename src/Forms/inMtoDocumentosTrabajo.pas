@@ -302,15 +302,7 @@ uses
 {$R *.dfm}
 
 resourcestring
-  SClienteEnvioDocumentoTrabajo = 'Cliente:';
-  SProveedorEnvioDocumentoTrabajo = 'Proveedor:';
-  SBusquedaClientesEnvioDocumentoTrabajo = 'Clientes';
-  SBusquedaProveedoresEnvioDocumentoTrabajo = 'Proveedores';
   SNombreArchivoDocumentoTrabajo = 'Documento_trabajo_%s_%s';
-  STituloEnviarAlbaranVentaDocumentoTrabajo =
-    'Enviar a albarán de venta';
-  STituloEnviarInventarioDocumentoTrabajo = 'Enviar a inventario';
-  STituloCompartirDocumentoTrabajo = 'Compartir Documento de Trabajo';
 
 type
   TfrmMtoDocumentosTrabajoInyectada = class(TfrmMtoDocumentosTrabajo)
@@ -418,11 +410,6 @@ begin
   if FLectorDocumento = nil then
     ConfigurarLectorDocumento;
 end;
-
-resourcestring
-  SPreguntaBorradoInmediatoLinea =
-    'La línea se borrará inmediatamente y el cambio será definitivo. ' +
-    '¿Borrar la línea?';
 
 procedure TfrmMtoDocumentosTrabajo.ConfirmarBorradoInmediatoLinea(
   DataSet: TDataSet);

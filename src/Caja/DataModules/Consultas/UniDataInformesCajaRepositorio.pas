@@ -25,7 +25,8 @@ implementation
 uses
   System.SysUtils, Data.DB,
   UniDataRectificativasSql, inLibArqueoIntf,
-  UniDataFaseCobroRepositorio, UniDataArqueoBitacora;
+  UniDataFaseCobroRepositorio, UniDataArqueoBitacora,
+  UniDataFormatoDocumentoRepositorio;
 
 const
   // Rango pedido, ya formateado, para el subtitulo de los informes A4
@@ -1483,15 +1484,30 @@ begin
     'SELECT CODIGO_VL, PIN_SEGURIDAD_VL, ESTADO_VL, ' +
     '       IMPORTE_NOMINAL_VL, FECHA_EMISION_VL, ' +
     '       FECHA_CADUCIDAD_VL, OBSERVACIONES_VL, ' +
-    '       CODIGO_EMP_EMI_VL, CODIGO_ALM_EMI_VL, CODIGO_CAJA_EMI_VL ' +
-    '  FROM fza_caja_vales ' +
+    '       CODIGO_EMP_EMI_VL, CODIGO_ALM_EMI_VL, CODIGO_CAJA_EMI_VL, ' +
+    '       NUMERO_OPERACION_EMI_VL, SERIE_FAC_EMI_VL, NUMERO_FAC_EMI_VL ' +
+    '  FROM fza_caja_vales ';
+  if AFiltro <> '' then
+    sSql := sSql +
+      ' LEFT JOIN fza_empresas ON CODIGO_EMP_EMP = CODIGO_EMP_EMI_VL ';
+  sSql := sSql +
     ' WHERE ESTADO_VL = ''PENDIENTE''' +
     // La caducidad la fija la emisora; se respeta siempre (FZ-362)
     '   AND (FECHA_CADUCIDAD_VL IS NULL ' +
     '        OR FECHA_CADUCIDAD_VL >= CURDATE())';
   if AFiltro <> '' then
   begin
-    sSql := sSql + ' AND CODIGO_VL LIKE :FILTRO';
+    // Admitir también la referencia tal como se imprime en el ticket.
+    sSql := sSql +
+      ' AND (CODIGO_VL LIKE :FILTRO ' +
+      '   OR CODIGO_EMP_EMI_VL LIKE :FILTRO ' +
+      '   OR CODIGO_ALM_EMI_VL LIKE :FILTRO ' +
+      '   OR CODIGO_CAJA_EMI_VL LIKE :FILTRO ' +
+      '   OR NUMERO_OPERACION_EMI_VL LIKE :FILTRO ' +
+      '   OR SERIE_FAC_EMI_VL LIKE :FILTRO ' +
+      '   OR NUMERO_FAC_EMI_VL LIKE :FILTRO ' +
+      '   OR ' + ExpresionSqlFormatoDocumento('FORMATO_DOCUMENTO_EMP',
+        'SERIE_FAC_EMI_VL', 'NUMERO_FAC_EMI_VL') + ' LIKE :FILTRO)';
   end;
   if APin <> '' then
   begin

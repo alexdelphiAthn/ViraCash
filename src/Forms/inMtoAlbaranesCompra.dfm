@@ -368,7 +368,7 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
                   end>
                 Properties.ListOptions.CaseInsensitive = True
                 TabOrder = 11
-                OnKeyUp = cbbCODIGO_PRV_ALBCKeyUp
+                OnKeyUp = SelectorEmisorKeyUp
                 Width = 200
               end
               object cbbAgricultorAlbc: TcxDBLookupComboBox
@@ -376,12 +376,19 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
                 Top = 100
                 DataBinding.DataField = 'CODIGO_CLI_ALBC'
                 DataBinding.DataSource = dsTablaG
+                Properties.DropDownListStyle = lsEditList
+                Properties.DropDownRows = 15
+                Properties.DropDownWidth = 480
+                Properties.IncrementalFiltering = True
+                Properties.IncrementalFilteringOptions = [ifoHighlightSearchText, ifoUseContainsOperator]
                 Properties.KeyFieldNames = 'CODIGO_PRV_PRV'
                 Properties.ListColumns = <
                   item
-                    FieldName = 'RAZON_SOCIAL_PRV'
+                    FieldName = 'PROVEEDOR_BUSQUEDA'
                   end>
+                Properties.ListOptions.CaseInsensitive = True
                 Properties.ListOptions.ShowHeader = False
+                OnKeyUp = SelectorEmisorKeyUp
                 Visible = False
                 Width = 200
               end

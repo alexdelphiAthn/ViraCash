@@ -98,9 +98,6 @@ uses
   inLibMsgArticulos,
   inLibMsgComun;
 
-resourcestring
-  SDescripcionModalGuardarPrecargaArticulos = 'Guardar precarga';
-
 const
   ALTO_CABECERA = 22;
   ALTO_CONTENIDO = 44;

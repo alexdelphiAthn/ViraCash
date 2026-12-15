@@ -1637,9 +1637,23 @@
                   Properties.ValueChecked = 'S'
                   Properties.ValueUnchecked = 'N'
                   Style.TransparentBorder = False
+                  Properties.OnEditValueChanged = ActualizarYeti
                   TabOrder = 18
                   Transparent = True
-                  Width = 680
+                  Width = 335
+                end
+                object chkTrufa: TcxDBCheckBox
+                  Left = 355
+                  Top = 316
+                  Caption = 'Operativa de recogida de materias primas'
+                  DataBinding.DataField = 'ESOPERATIVA_TRUFA_EMP'
+                  DataBinding.DataSource = dsTablaG
+                  Properties.ValueChecked = 'S'
+                  Properties.ValueUnchecked = 'N'
+                  TabOrder = 19
+                  Transparent = True
+                  Visible = False
+                  Width = 390
                 end
                 object pnlUserInstantBottom: TcxGroupBox
                   Left = 0

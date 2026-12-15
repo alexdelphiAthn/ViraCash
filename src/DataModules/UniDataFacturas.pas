@@ -739,6 +739,12 @@ begin
      SameText(unqryTablaG.FieldByName('FASE_FAC').AsString, 'BORRADOR')
   then
   begin
+    // El foco del editor puede dejar la cabecera en edición sin cambios.
+    if (unqryTablaG.State = dsEdit) and not unqryTablaG.Modified then
+      unqryTablaG.Cancel;
+    if unqryTablaG.State <> dsBrowse then
+      raise EValidacionBBDD.Create(
+        'Guarde los cambios del borrador antes de consolidarlo.');
     Consulta := TUniQuery.Create(nil);
     try
       Consulta.Connection := ConexionEscritura;
@@ -752,8 +758,8 @@ begin
       Consulta.Open;
       if not Consulta.IsEmpty then
         CompletarIdentidadClienteBorrador(Consulta, unqryTablaG);
-      if unqryTablaG.State in dsEditModes then
-        unqryTablaG.Post;
+      if DataSetTieneCambiosPendientes(unqryTablaG) then
+        GuardarFacturaPendiente;
     finally
       Consulta.Free;
     end;
@@ -1963,6 +1969,12 @@ begin
   Conexion := ConexionPrincipal;
   if not Conexion.InTransaction then
     raise EInvalidOpException.Create('ComprobarVersionParaConsolidar');
+  // La rejilla puede tener una línea de alta vacía al pulsar Consolidar
+  // desde la ficha. Cancelarla no descarta cambios de una línea real.
+  if (unqryLinFac.State = dsInsert) and
+     (Trim(unqryLinFac.FieldByName('CODIGO_ART_FACLIN').AsString) = '') and
+     (Trim(unqryLinFac.FieldByName('CODIGO_UNIDAD_FACLIN').AsString) = '') then
+    unqryLinFac.Cancel;
   if (unqryTablaG.State <> dsBrowse) or unqryTablaG.IsEmpty or
      (unqryLinFac.State <> dsBrowse) or
      not SameText(unqryTablaG.FieldByName(fseriefac).AsString, ASerie) or

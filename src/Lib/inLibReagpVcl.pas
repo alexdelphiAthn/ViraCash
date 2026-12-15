@@ -26,6 +26,24 @@ uses
 const
   PARAMETRO_USAR_REAGP = 'appUsarReagp';
 
+resourcestring
+  STituloMateriaPrimaRecogida =
+    'Yeti · Materia prima por recogida · %s';
+  SActivarRecogidaMateriasPrimas =
+    'Active la operativa de recogida de materias primas en Empresas.';
+  SPestanaRecogidaMateriaPrima =
+    'Recogida de materia prima';
+  SBotonRecogidasMateriasPrimas =
+    'Recogidas de materias primas';
+  SExpedicionMateriasPrimas =
+    'Expedición de materias primas';
+  SLeerEnvasesMateriasPrimas =
+    'Leer envases de materias primas';
+  SAjustesRecogidaMateriasPrimas =
+    'Empresa %0:s · Temporada %1:s · Patrón Yeti %2:s · ' +
+    'Cada recogida usa el lote de campo (ej. P001-20261213) · ' +
+    'Etiquetas Code 128 · Edición %3:s · Costes %4:s';
+
 // True si la instalación trabaja con el REAGP.
 function ReagpEnUso(const AParametros: IParametrosAplicacion): Boolean;
 // True si el campo solo tiene sentido con el REAGP.
@@ -33,20 +51,22 @@ function EsCampoReagp(const ACampo: string): Boolean;
 // Oculta las casillas y columnas de AFormulario ligadas a campos del REAGP
 // y las quita del selector de columnas.
 procedure OcultarControlesReagp(AFormulario: TComponent);
+function TextoPermisoRecogida(APermitido: Boolean): string;
 
 implementation
 
 uses
   System.SysUtils, cxEdit, cxDBEdit, cxGridCustomTableView,
-  cxGridTableView, cxGridDBDataDefinitions;
+  cxGridTableView, cxGridDBDataDefinitions, inLibResumenSeleccionesInforme;
 
 type
   TcxCustomEditAcceso = class(TcxCustomEdit);
 
 const
-  FRAGMENTOS_CAMPO_REAGP: array[0..3] of string = (
+  FRAGMENTOS_CAMPO_REAGP: array[0..7] of string = (
     'REGIMENESPECIALAGRICOLA', 'IVAAGRICOLA', 'IRPF_IMP_INCL',
-    'ACTIVO_FIJO');
+    'ACTIVO_FIJO', 'ESOPERATIVA_TRUFA_EMP', 'FECHA_RECOGIDA_ALBC',
+    'LOTE_CAMPO_ALBC', 'PAIS_ORIGEN_ALBC');
 
 function ReagpEnUso(const AParametros: IParametrosAplicacion): Boolean;
 begin
@@ -69,6 +89,14 @@ begin
       if Pos(sFragmento, sCampo) > 0 then
         Result := True;
   end;
+end;
+
+function TextoPermisoRecogida(APermitido: Boolean): string;
+begin
+  if APermitido then
+    Result := SResumenSeleccionesSi
+  else
+    Result := SResumenSeleccionesNo;
 end;
 
 function CampoDeEditor(AEditor: TcxCustomEdit): string;

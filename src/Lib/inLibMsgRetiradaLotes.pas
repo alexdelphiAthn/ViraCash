@@ -78,6 +78,12 @@ resourcestring
     'Puede reimprimirla desde el histórico del lote.';
   SParametroFormatoRetirada =
     'Formato del ticket de retirada: TEXTO42 (80 mm) o TEXTO32 (58 mm).';
+  SFaltaAlmacenBajaSinLote = 'Seleccione un almacén.';
+  SFaltaSkuBajaSinLote = 'Introduzca el SKU del artículo.';
+  SFechasInvalidasBajaSinLote = 'Indique un intervalo de fechas válido.';
+  SStockDisponibleBajaSinLote = 'Existencias sin lote en %s: %g';
+  SConfirmarBajaSinLote = '¿Dar de baja %g de %s en %s por %s?';
+  SBajaSinLoteRegistrada = 'Baja registrada. Movimiento %s.';
 
 implementation
 

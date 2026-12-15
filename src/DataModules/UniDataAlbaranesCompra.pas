@@ -80,6 +80,7 @@ type
     procedure unqryTablaGAfterPost(DataSet: TDataSet);
     procedure unqryTablaGBeforeDelete(DataSet: TDataSet);
     procedure PesoLineaCambiado(Sender: TField);
+    procedure ImporteLineaCambiado(Sender: TField);
     procedure unqryAlbaranesCompraLineasAfterOpen(DataSet: TDataSet);
     procedure unqryAlbaranesCompraLineasAfterInsert(DataSet: TDataSet);
     procedure unqryAlbaranesCompraLineasBeforePost(DataSet: TDataSet);
@@ -94,6 +95,7 @@ type
     FEmpresaSerieAlta: string;
     FNumeroRecepcionSinConfirmar: string;
     FPostEsAltaSinConfirmar: Boolean;
+    FDiferirRecogida: Boolean;
     FDescartandoAltaVacia: Boolean;
     // >0 mientras el modo de entrada expande/consolida lineas en bloque
     // (una linea por SKU): totales y movimientos se posponen a
@@ -109,9 +111,13 @@ type
     FRevisionEnCurso: Int64;
     FClaveRecepcionObsoleta: string;
     FActualizandoRegimen: Boolean;
+    FTiposIvaPrevisualizados: TDictionary<string, string>;
+    FReleerIvaLineas: Boolean;
+    FLoteCampoPropuesto: string;
     // F-LOTEC-013: lote o serie de las líneas (nil = sin
     // trazabilidad, como siempre).
     FLotesLineas: TLotesLineasDocumento;
+    procedure GrabarAltaConLineaPendiente;
     procedure CancelarLineaVaciaDiferida;
     procedure AsignarNumeroLineaAlbaranCompra(DataSet: TDataSet);
     procedure ConfigurarSqlCabecera;
@@ -122,7 +128,14 @@ type
     procedure GuardarTotalesTrasCambiarLineas;
     procedure CopiarEmpresaaAlbaranCompra(DataSet: TDataSet);
     procedure EmpresaAltaCambiada(Sender: TField);
+    procedure ProponerDatosRecogidaAlta(DataSet: TDataSet);
     procedure AgricultorAlbaranCambiado(Sender: TField);
+    procedure FechaRecogidaCambiada(Sender: TField);
+    procedure LoteCampoCambiado(Sender: TField);
+    procedure ProveedorAlbaranCambiado(Sender: TField);
+    procedure RestablecerPropuestaLoteCampo(DataSet: TDataSet);
+    procedure ActualizarPropuestaLoteCampo(DataSet: TDataSet);
+    function DatosLoteCampoCompletos(DataSet: TDataSet): Boolean;
     procedure CalcularImportes(ACabecera, ALineas: TDataSet);
     procedure ValidarCambioModalidad(Sender: TField);
     procedure RegimenAlbaranCambiado(Sender: TField);
@@ -131,6 +144,7 @@ type
     procedure AplicarImpuestosEmpresaAlta;
     function CanalAlbaranEsAgrario: Boolean;
     procedure RecalcularIvaLineasOrdinarias;
+    procedure ReleerIvaLineasRecalculadas;
     procedure ValidarAlmacenCabecera;
     procedure PrepararRegimenAlbaran(ADataSet: TDataSet);
     procedure ValidarEdicionRecepcion(DataSet: TDataSet);
@@ -142,7 +156,16 @@ type
     procedure CancelarEscrituraRecepcion(DataSet: TDataSet);
     procedure ErrorEscrituraRecepcion(DataSet: TDataSet; E: EDatabaseError;
       var Action: TDataAction);
+  protected
+    function CabeceraBloqueadaPorEscrituraDetalle: Boolean; override;
+    procedure DespuesConfirmarGuardadoDocumento(ADatos: TDataSet); override;
   public
+    procedure EditarCabeceraConLineaPendiente;
+    procedure CompletarLoteCampoParaLineas;
+    procedure PrepararCambiosDocumento; override;
+    procedure GrabarCambiosDocumento; override;
+    property DiferirRecogida: Boolean read FDiferirRecogida
+      write FDiferirRecogida;
     procedure LineaCircuitoBeforeDelete(DataSet: TDataSet);
     destructor Destroy; override;
     function UsaCambiosDiferidos: Boolean; override;
@@ -154,6 +177,9 @@ type
     function DocumentoLotes: TDocumentoLineaLote;
     procedure GetCodigoAutoAlbaranCompra;
     procedure PrevisualizarTotales(ADestino: TClientDataSet);
+    function IvaProveedorPendiente: Boolean;
+    function PrevisualizarIvaLinea(const AArticulo: string;
+      out APorcentaje: Double): Boolean;
     procedure CalcularTotalesAlbaranCompra;
     function EsAlbaranReagp: Boolean;
     function AlbaranTieneLineas: Boolean;
@@ -212,12 +238,14 @@ type
 implementation
 
 uses
-  inLibRedondeo, UniDataComprasAgricultores, inLibComprasDirectas,
+  System.StrUtils, inLibRedondeo, UniDataComprasAgricultores,
+  inLibComprasDirectas,
   UniDataArticulosAtributosRepositorio,
   UniDataComprasSesionesVinculos,
   UniDataProveedoresTexto,
   UniDataReparacionesProteccion,
-  UniDataReposicionAutomatica, UniDataCodigosBarrasLote,
+  UniDataTrufaClasificacion, inLibTrufaClasificacion, UniDataReposicionAutomatica,
+  UniDataCodigosBarrasLote,
   inLibLineaSku,
   inLibValoresAutomaticos, UniDataValoresAutomaticosRepositorio,
   inLibContadorLineas, inLibDatasets,
@@ -229,7 +257,7 @@ uses
   UniDataAlbaranesCompraMovimientos,
   UniDataPedidosCompraAlbaranComun, UniDataPedidosCompraPendientes,
   inLibComprasImpuestos, inLibImpuestosLecturasIntf,
-  UniDataImpuestosRepositorio,
+  UniDataImpuestosRepositorio, inLibImpuestosComun,
   inLibData, UniDataAlmacenesEmpresaRepositorio,
   inLibArticulosValidadorIntf,
   UniDataArticulosValidadorRepositorio,
@@ -260,7 +288,9 @@ end;
 procedure TdmAlbaranesCompra.ConfigurarSqlCabecera;
 const
   SQL_CABECERA =
-    'SELECT V.*, COALESCE((SELECT SUM(L.CANTIDAD_ALBCLIN) ' +
+    'SELECT V.*, T.FECHA_RECOGIDA_ALBC, T.PAIS_ORIGEN_ALBC, ' +
+    'T.LOTE_CAMPO_ALBC, T.LOTE_REPOSICION_ALBC AS LOTE_RESERVADO_RECOGIDA, ' +
+    'COALESCE((SELECT SUM(L.CANTIDAD_ALBCLIN) ' +
     'FROM fza_albaranes_compra_lineas L ' +
     'WHERE L.SERIE_ALBC_ALBCLIN = V.SERIE_ALBC ' +
     'AND L.NUMERO_ALBC_ALBCLIN = V.NUMERO_ALBC), 0) AS TOTAL_CANTIDAD_ALBC, ' +
@@ -281,8 +311,13 @@ const
     ' AS TOTAL_COMPENSACION_ALBC, ' +
     'CASE WHEN NULLIF(V.NUMERO_FAC_ALBC, '''') IS NOT NULL THEN ' +
     'CONCAT_WS(''/'', NULLIF(V.SERIE_FAC_ALBC, ''''), V.NUMERO_FAC_ALBC) ' +
-    'END AS FACTURA_VINCULADA_ALBC FROM vi_albaranes_compra V ';
-  CAMPOS_ALBC: array[0..84] of string = (
+    'END AS FACTURA_VINCULADA_ALBC FROM vi_albaranes_compra V ' +
+    'JOIN fza_albaranes_compra T ON T.SERIE_ALBC=V.SERIE_ALBC ' +
+    'AND T.NUMERO_ALBC=V.NUMERO_ALBC ';
+  CAMPOS_ALBC: array[0..87] of string = (
+    'FECHA_RECOGIDA_ALBC',
+    'PAIS_ORIGEN_ALBC',
+    'LOTE_CAMPO_ALBC',
     'NUMERO_ALBC',
     'SERIE_ALBC',
     'FECHA_ALBC',
@@ -446,7 +481,11 @@ begin
     'SERIE_ALBC_ALBCLIN;NUMERO_ALBC_ALBCLIN;LINEA_ALBCLIN');
   FRevisionesConfirmadas := TDictionary<string, Int64>.Create;
   FRevisionesPendientes := TDictionary<string, Int64>.Create;
+  FTiposIvaPrevisualizados := TDictionary<string, string>.Create;
   unqryTablaG.BeforeEdit := ValidarEdicionRecepcion;
+  unqryTablaG.AfterEdit := ActualizarPropuestaLoteCampo;
+  unqryTablaG.AfterScroll := RestablecerPropuestaLoteCampo;
+  unqryTablaG.AfterCancel := RestablecerPropuestaLoteCampo;
   unqryAlbaranesCompraLineas.BeforeEdit := ValidarEdicionRecepcion;
   unqryAlbaranesCompraLineas.BeforeInsert := ValidarEdicionRecepcion;
   unqryAlbaranesCompraLineas.BeforeDelete := LineaCircuitoBeforeDelete;
@@ -478,7 +517,10 @@ begin
   dsCanalesAgrariosAlbc.DataSet :=
     ConsultarCanalesAgrarios(ConexionPrincipal, Self);
   unqryAgricultoresAlbc.Connection := ConexionPrincipal;
-  unqryAgricultoresAlbc.SQL.Text := SQL_CLIENTES_AGRICULTORES;
+  unqryAgricultoresAlbc.SQL.Text := 'SELECT A.*, ' +
+    SqlColumnaBusquedaProveedor('A') + ' FROM (' +
+    SQL_CLIENTES_AGRICULTORES + ') A ' +
+    'ORDER BY A.RAZON_SOCIAL_PRV, A.CODIGO_PRV_PRV';
   unqryAgricultoresAlbc.Open;
   unqryAlmacenesAlbc.Connection         := ConexionPrincipal;
   unstrdprcGetContadorAlbc.Connection   := ConexionPrincipal;
@@ -620,13 +662,21 @@ begin
   TNumericField(DataSet.FieldByName('TOTAL_CANTIDAD_ALBC')).DisplayFormat :=
     '#,##0.######';
   DataSet.FieldByName('REVISION_EDICION').Visible := False;
+  DataSet.FieldByName('FECHA_RECOGIDA_ALBC').ReadOnly := False;
+  DataSet.FieldByName('FECHA_RECOGIDA_ALBC').OnChange := FechaRecogidaCambiada;
+  DataSet.FieldByName('PAIS_ORIGEN_ALBC').ReadOnly := False;
+  DataSet.FieldByName('LOTE_CAMPO_ALBC').ReadOnly := False;
+  DataSet.FieldByName('LOTE_CAMPO_ALBC').OnChange := LoteCampoCambiado;
+  DataSet.FieldByName('LOTE_RESERVADO_RECOGIDA').Visible := False;
   DataSet.FieldByName('MODALIDAD_ALBC').ReadOnly := False;
   DataSet.FieldByName('MODALIDAD_ALBC').OnValidate := ValidarCambioModalidad;
   DataSet.FieldByName('MODALIDAD_ALBC').OnChange := RegimenAlbaranCambiado;
   DataSet.FieldByName('CODIGO_IVA_ALBC').OnChange := RegimenAlbaranCambiado;
   DataSet.FieldByName('CODIGO_CLI_ALBC').ReadOnly := False;
   DataSet.FieldByName('CODIGO_CLI_ALBC').OnChange := AgricultorAlbaranCambiado;
+  DataSet.FieldByName('CODIGO_PRV_ALBC').OnChange := ProveedorAlbaranCambiado;
   DataSet.FieldByName('PORCENTAJE_COMPENSACION_ALBC').ReadOnly := False;
+  DataSet.FieldByName('PORCENTAJE_RETENCION_ALBC').ReadOnly := False;
   DataSet.FieldByName('TOTAL_COMPENSACION_ALBC').ReadOnly := False;
   DataSet.FieldByName('CODIGO_EMP_ALBC').OnChange := EmpresaAltaCambiada;
   // El instante llega en vi_albaranes_compra (garantizado por
@@ -635,6 +685,17 @@ begin
   oCampoInstante := DataSet.FindField('INSTANTE_MOVIMIENTO_ALBC');
   if oCampoInstante <> nil then
     oCampoInstante.ReadOnly := False;
+end;
+
+procedure TdmAlbaranesCompra.ProveedorAlbaranCambiado(Sender: TField);
+begin
+  if (Sender.DataSet.State in dsEditModes) and not EsAlbaranReagp then
+  begin
+    AplicarIvaExentoIntracomunitarioProveedor(
+      CrearLecturasImpuestos(ConexionEscritura), Sender.DataSet,
+      'CODIGO_PRV_ALBC', 'ESIVA_EXENTO_INTRACOMUNITARIO_ALBC');
+    CalcularTotalesAlbaranCompra;
+  end;
 end;
 
 procedure TdmAlbaranesCompra.AgricultorAlbaranCambiado(Sender: TField);
@@ -653,7 +714,84 @@ begin
       if not VarIsNull(Valor) then
         FormaPago.Value := Valor;
     end;
+    Sender.DataSet.FieldByName('PORCENTAJE_RETENCION_ALBC').Clear;
+    CargarRetencionAgrariaAlbaran(Sender.DataSet);
   end;
+  ActualizarPropuestaLoteCampo(Sender.DataSet);
+end;
+
+procedure TdmAlbaranesCompra.FechaRecogidaCambiada(Sender: TField);
+begin
+  ActualizarPropuestaLoteCampo(Sender.DataSet);
+end;
+
+procedure TdmAlbaranesCompra.LoteCampoCambiado(Sender: TField);
+begin
+  if (Sender.DataSet.State in dsEditModes) and
+     (unqryAlbaranesCompraLineas.State in dsEditModes) and
+     EndsText('/RECOGIDA', unqryAlbaranesCompraLineas.FieldByName(
+       'CODIGO_UNIDAD_ALBCLIN').AsString) then
+    unqryAlbaranesCompraLineas.FieldByName('LOTE_ALBCLIN').AsString :=
+      Sender.AsString;
+end;
+
+procedure TdmAlbaranesCompra.RestablecerPropuestaLoteCampo(DataSet: TDataSet);
+begin
+  FLoteCampoPropuesto := '';
+  if Assigned(FTiposIvaPrevisualizados) then
+    FTiposIvaPrevisualizados.Clear;
+end;
+
+function TdmAlbaranesCompra.DatosLoteCampoCompletos(DataSet: TDataSet):
+  Boolean;
+begin
+  Result := EsAlbaranReagp and
+    Assigned(ParametrosApp) and ParametrosApp.GetBool('appUsarReagp', False) and
+    (Trim(DataSet.FieldByName('CODIGO_CLI_ALBC').AsString) <> '') and
+    not DataSet.FieldByName('FECHA_RECOGIDA_ALBC').IsNull and
+    EmpresaTrufa(ConexionEscritura,
+      DataSet.FieldByName('CODIGO_EMP_ALBC').AsString);
+end;
+
+procedure TdmAlbaranesCompra.ActualizarPropuestaLoteCampo(DataSet: TDataSet);
+var
+  Lote: TField;
+  Serie, Numero, Propuesta: string;
+begin
+  if (DataSet.State in dsEditModes) and
+     (DataSet.FieldByName('LOTE_RESERVADO_RECOGIDA').AsString = '') then
+  begin
+    Lote := DataSet.FieldByName('LOTE_CAMPO_ALBC');
+    if ((Lote.AsString = '') or (Lote.AsString = FLoteCampoPropuesto)) and
+       (EsAlbaranReagp or (FLoteCampoPropuesto <> '')) and
+       not AlbaranTieneLineas then
+    begin
+      Propuesta := '';
+      if DatosLoteCampoCompletos(DataSet) then
+      begin
+        ClaveRecepcionCargada(Serie, Numero);
+        Propuesta := ProponerLoteCampoRecogida(ConexionEscritura,
+          DataSet.FieldByName('CODIGO_CLI_ALBC').AsString, Serie, Numero,
+          DataSet.FieldByName('FECHA_RECOGIDA_ALBC').AsDateTime);
+      end;
+      FLoteCampoPropuesto := Propuesta;
+      if Lote.AsString <> Propuesta then
+        if Propuesta = '' then
+          Lote.Clear
+        else
+          Lote.AsString := Propuesta;
+    end;
+  end;
+end;
+
+procedure TdmAlbaranesCompra.CompletarLoteCampoParaLineas;
+begin
+  if (unqryTablaG.State = dsBrowse) and not unqryTablaG.IsEmpty and
+     not (unqryAlbaranesCompraLineas.State in dsEditModes) and
+     (unqryTablaG.FieldByName('LOTE_CAMPO_ALBC').AsString = '') and
+     (unqryTablaG.FieldByName('LOTE_RESERVADO_RECOGIDA').AsString = '') and
+     DatosLoteCampoCompletos(unqryTablaG) then
+    unqryTablaG.Edit;
 end;
 
 procedure TdmAlbaranesCompra.EmpresaAltaCambiada(Sender: TField);
@@ -667,6 +805,26 @@ begin
     ProponerSerieAlta(Empresa,
       unqryTablaG.FieldByName('CODIGO_ALM_ALBC').AsString);
     AplicarImpuestosEmpresaAlta;
+    ProponerDatosRecogidaAlta(Sender.DataSet);
+  end;
+  ActualizarPropuestaLoteCampo(Sender.DataSet);
+end;
+
+procedure TdmAlbaranesCompra.ProponerDatosRecogidaAlta(DataSet: TDataSet);
+var
+  Fecha, Pais: TField;
+begin
+  Fecha := DataSet.FieldByName('FECHA_RECOGIDA_ALBC');
+  Pais := DataSet.FieldByName('PAIS_ORIGEN_ALBC');
+  if (Fecha.IsNull or (Trim(Pais.AsString) = '')) and
+     Assigned(ParametrosApp) and ParametrosApp.GetBool('appUsarReagp', False) and
+     EmpresaTrufa(ConexionEscritura,
+       DataSet.FieldByName('CODIGO_EMP_ALBC').AsString) then
+  begin
+    if Trim(Pais.AsString) = '' then
+      Pais.AsString := 'ES';
+    if Fecha.IsNull then
+      Fecha.AsDateTime := Date;
   end;
 end;
 
@@ -686,6 +844,8 @@ begin
     try
       if EsAlbaranReagp then
       begin
+        if CambiaModalidad then
+          Cabecera.FieldByName('PORCENTAJE_RETENCION_ALBC').Clear;
         try
           CargarCompensacionDelCanalAgricola(ConexionEscritura, Cabecera,
             'ALBC');
@@ -709,22 +869,32 @@ begin
       FActualizandoRegimen := False;
     end;
   end;
+  if CambiaModalidad then
+    ActualizarPropuestaLoteCampo(Cabecera);
 end;
 
 procedure TdmAlbaranesCompra.CargarRetencionAgrariaAlbaran(ADataSet: TDataSet);
 var
-  Empresa: string;
+  Consulta: TUniQuery;
+  Agricultor: string;
 begin
-  if ADataSet.FieldByName('PORCENTAJE_RETENCION_ALBC').IsNull then
+  Agricultor := ADataSet.FieldByName('CODIGO_CLI_ALBC').AsString;
+  if (Agricultor <> '') and
+     ADataSet.FieldByName('PORCENTAJE_RETENCION_ALBC').IsNull then
   begin
-    Empresa := ADataSet.FieldByName('CODIGO_EMP_ALBC').AsString;
-    if not unqryEmpDataAlbc.Active then
-      unqryEmpDataAlbc.Open;
-    if SameText(VarToStr(unqryEmpDataAlbc.Lookup('CODIGO_EMP_EMP',
-      Empresa, 'ESRETENCIONES_EMP')), 'S') then
-      ADataSet.FieldByName('PORCENTAJE_RETENCION_ALBC').AsCurrency :=
-        CrearLecturasImpuestos(ConexionEscritura).LeerRetencionEmpresa(
-          Empresa, ADataSet.FieldByName('FECHA_ALBC').AsDateTime);
+    Consulta := TUniQuery.Create(nil);
+    try
+      Consulta.Connection := ConexionEscritura;
+      Consulta.SQL.Text := 'SELECT RETENCION_AGRARIA_CLI FROM fza_clientes ' +
+        'WHERE CODIGO_CLI_CLI=:c';
+      Consulta.ParamByName('c').AsString := Agricultor;
+      Consulta.Open;
+      if not Consulta.IsEmpty and not Consulta.Fields[0].IsNull then
+        ADataSet.FieldByName('PORCENTAJE_RETENCION_ALBC').AsCurrency :=
+          Consulta.Fields[0].AsCurrency;
+    finally
+      Consulta.Free;
+    end;
   end;
 end;
 
@@ -800,10 +970,53 @@ begin
       Consulta.Post;
       Consulta.Next;
     end;
-    if unqryAlbaranesCompraLineas.State = dsBrowse then
-      unqryAlbaranesCompraLineas.Refresh;
+    FReleerIvaLineas := True;
   finally
     Consulta.Free;
+  end;
+end;
+
+procedure TdmAlbaranesCompra.ReleerIvaLineasRecalculadas;
+begin
+  if FReleerIvaLineas and not ConexionEscritura.InTransaction then
+  begin
+    FReleerIvaLineas := False;
+    if unqryAlbaranesCompraLineas.State = dsBrowse then
+      unqryAlbaranesCompraLineas.Refresh;
+  end;
+end;
+
+function TdmAlbaranesCompra.IvaProveedorPendiente: Boolean;
+var
+  Exento: TField;
+begin
+  Result := False;
+  if (unqryTablaG.State = dsEdit) and not EsAlbaranReagp then
+  begin
+    Exento := unqryTablaG.FieldByName('ESIVA_EXENTO_INTRACOMUNITARIO_ALBC');
+    Result := VarToStr(Exento.OldValue) <> Exento.AsString;
+  end;
+end;
+
+function TdmAlbaranesCompra.PrevisualizarIvaLinea(const AArticulo: string;
+  out APorcentaje: Double): Boolean;
+var
+  Tipo: string;
+begin
+  APorcentaje := 0;
+  Result := (AArticulo <> '') and IvaProveedorPendiente;
+  if Result and (unqryTablaG.FieldByName(
+    'ESIVA_EXENTO_INTRACOMUNITARIO_ALBC').AsString <> 'S') then
+  begin
+    if not FTiposIvaPrevisualizados.TryGetValue(AArticulo, Tipo) then
+    begin
+      Tipo := ObtenerTipoIvaArticulo(
+        CrearLecturasImpuestos(ConexionEscritura), AArticulo);
+      FTiposIvaPrevisualizados.Add(AArticulo, Tipo);
+    end;
+    Result := Tipo <> '';
+    if Result then
+      APorcentaje := PorcentajeIvaCabecera(unqryTablaG, 'ALBC', Tipo);
   end;
 end;
 
@@ -834,6 +1047,7 @@ var
   end;
 begin
   inherited;
+  FLoteCampoPropuesto := '';
   FieldByName('NUMERO_ALBC').AsString := '0';
   FieldByName('MODALIDAD_ALBC').AsString := 'ORDINARIA';
   if Assigned(ParametrosApp) then
@@ -872,6 +1086,7 @@ begin
     if FindField('ESIVA_EXENTO_INTRACOMUNITARIO_ALBC') <> nil then
       FieldByName('ESIVA_EXENTO_INTRACOMUNITARIO_ALBC').AsString := 'N';
   AplicarImpuestosEmpresaAlta;
+  ProponerDatosRecogidaAlta(DataSet);
   RefrescarAlmacenes(
     DataSet.FieldByName('CODIGO_EMP_ALBC').AsString);
 end;
@@ -982,7 +1197,7 @@ end;
 
 procedure TdmAlbaranesCompra.PrepararRegimenAlbaran(ADataSet: TDataSet);
 var
-  Modalidad, Empresa, Fecha, Canal, Porcentaje: TField;
+  Modalidad, Empresa, Fecha, Canal, Porcentaje, IvaExento: TField;
 begin
   Modalidad := ADataSet.FieldByName('MODALIDAD_ALBC');
   if Modalidad.AsString = '' then
@@ -1023,8 +1238,10 @@ begin
     ADataSet.FieldByName('PORCENTAJE_COMPENSACION_ALBC').Clear;
     ADataSet.FieldByName('TOTAL_COMPENSACION_ALBC').Clear;
     CopiarDatosProveedorDocumento(ADataSet, 'ALBC');
+    IvaExento := ADataSet.FieldByName('ESIVA_EXENTO_INTRACOMUNITARIO_ALBC');
     if (ADataSet.State = dsEdit) and
-       (VarToStr(Canal.OldValue) <> Canal.AsString) then
+       ((VarToStr(Canal.OldValue) <> Canal.AsString) or
+        (VarToStr(IvaExento.OldValue) <> IvaExento.AsString)) then
       RecalcularIvaLineasOrdinarias;
   end;
 end;
@@ -1058,6 +1275,7 @@ begin
       DataSet.FieldByName('CODIGO_EMP_ALBC').AsString) then
     AplicarImpuestosEmpresaAlta;
   PrepararRegimenAlbaran(DataSet);
+  ActualizarPropuestaLoteCampo(DataSet);
   // La factura creada desde el albarán toma este porcentaje.
   if DataSet.FieldByName('PORCENTAJE_RETENCION_ALBC').IsNull then
   begin
@@ -1303,13 +1521,13 @@ begin
   if Bruto.IsNull then
   begin
     if not Tara.IsNull then
-      raise Exception.Create(SErrorTaraSinPesoBruto);
+      raise EValidacionBBDD.Create(SErrorTaraSinPesoBruto);
   end
   else
   begin
     if (Bruto.AsFloat <= 0) or (Tara.AsFloat < 0) or
        (Tara.AsFloat >= Bruto.AsFloat) then
-      raise Exception.Create(SErrorPesosAlbaranInvalidos);
+      raise EValidacionBBDD.Create(SErrorPesosAlbaranInvalidos);
     ADataSet.FieldByName('CANTIDAD_ALBCLIN').AsFloat :=
       Bruto.AsFloat - Tara.AsFloat;
   end;
@@ -1321,9 +1539,33 @@ var
 begin
   Bruto := Sender.DataSet.FieldByName('PESO_BRUTO_ALBCLIN');
   Tara := Sender.DataSet.FieldByName('TARA_ALBCLIN');
-  if (Sender.DataSet.State in dsEditModes) and not Bruto.IsNull and
-     (Tara.AsFloat >= 0) and (Bruto.AsFloat > Tara.AsFloat) then
-    AplicarPesoNetoLinea(Sender.DataSet);
+  if (Sender.DataSet.State in dsEditModes) and
+     (not Bruto.IsNull or not Tara.IsNull) then
+    if not Bruto.IsNull and
+       (not Tara.IsNull or not EndsText('/RECOGIDA',
+        Sender.DataSet.FieldByName('CODIGO_UNIDAD_ALBCLIN').AsString)) and
+       (Tara.AsFloat >= 0) and
+       (Bruto.AsFloat > Tara.AsFloat) then
+      AplicarPesoNetoLinea(Sender.DataSet)
+    else
+      Sender.DataSet.FieldByName('CANTIDAD_ALBCLIN').AsFloat := 0;
+end;
+
+procedure TdmAlbaranesCompra.ImporteLineaCambiado(Sender: TField);
+var
+  Linea: TDataSet;
+  PrecioNeto: Double;
+begin
+  Linea := Sender.DataSet;
+  if Linea.State in dsEditModes then
+  begin
+    PrecioNeto := CalcularPrecioNetoCompra(
+      Linea.FieldByName('PRECIO_COMPRA_SIVA_ARTICULO_ALBCLIN').AsFloat,
+      Linea.FieldByName('PORCENTAJE_DTO_ALBCLIN').AsFloat);
+    Linea.FieldByName('TOTAL_ALBCLIN').AsFloat :=
+      RedondearACentimos(Linea.FieldByName('CANTIDAD_ALBCLIN').AsFloat *
+        PrecioNeto);
+  end;
 end;
 
 procedure TdmAlbaranesCompra.unqryAlbaranesCompraLineasAfterOpen(
@@ -1331,6 +1573,11 @@ procedure TdmAlbaranesCompra.unqryAlbaranesCompraLineasAfterOpen(
 begin
   DataSet.FieldByName('PESO_BRUTO_ALBCLIN').OnChange := PesoLineaCambiado;
   DataSet.FieldByName('TARA_ALBCLIN').OnChange := PesoLineaCambiado;
+  DataSet.FieldByName('CANTIDAD_ALBCLIN').OnChange := ImporteLineaCambiado;
+  DataSet.FieldByName('PORCENTAJE_DTO_ALBCLIN').OnChange :=
+    ImporteLineaCambiado;
+  DataSet.FieldByName('PRECIO_COMPRA_SIVA_ARTICULO_ALBCLIN').OnChange :=
+    ImporteLineaCambiado;
 end;
 
 procedure TdmAlbaranesCompra.unqryAlbaranesCompraLineasBeforePost(
@@ -1346,6 +1593,11 @@ var
     Result := unqryAlbaranesCompraLineas.FindField(ANombre);
   end;
 begin
+  if FDiferirRecogida and not FDesempaquetandoAtributos and
+     (((unqryTablaG.State = dsInsert) and EsAlbaranReagp) or
+      EndsText('/RECOGIDA',
+        DataSet.FieldByName('CODIGO_UNIDAD_ALBCLIN').AsString)) then
+    Abort;
   inherited;
   ExigirDocumentoOrdenEditable(ConexionEscritura,
     DataSet.FieldByName('SERIE_ALBC_ALBCLIN').AsString,
@@ -1394,6 +1646,7 @@ begin
     ExigirSkuCompletoEnDataSet(ConexionEscritura, DataSet,
       'CODIGO_ART_ALBCLIN', 'CODIGO_UNIDAD_ALBCLIN');
     AplicarPesoNetoLinea(DataSet);
+    PrepararRecogida(ConexionEscritura, unqryTablaG, DataSet);
     PrepararReposicionLinea(ConexionEscritura, unqryAlbaranesCompraLineas,
       'ALBCLIN', IdentidadSesion.Usuario, ParametrosApp);
     // F-LOTEC-013: antes de los totales (una serie deja la línea en 1).
@@ -1505,6 +1758,7 @@ end;
 
 destructor TdmAlbaranesCompra.Destroy;
 begin
+  FreeAndNil(FTiposIvaPrevisualizados);
   FreeAndNil(FRevisionesPendientes);
   FreeAndNil(FRevisionesConfirmadas);
   FreeAndNil(FLotesLineas);
@@ -1535,8 +1789,13 @@ begin
   Result.Numero := Trim(unqryTablaG.FieldByName('NUMERO_ALBC').AsString);
   Result.CodigoAlmacen :=
     Trim(unqryTablaG.FieldByName('CODIGO_ALM_ALBC').AsString);
-  Result.CodigoProveedor :=
-    Trim(unqryTablaG.FieldByName('CODIGO_PRV_ALBC').AsString);
+  if EsAlbaranReagp and
+     (unqryTablaG.FieldByName('LOTE_CAMPO_ALBC').AsString <> '') then
+    Result.CodigoProveedor :=
+      Trim(unqryTablaG.FieldByName('CODIGO_CLI_ALBC').AsString)
+  else
+    Result.CodigoProveedor :=
+      Trim(unqryTablaG.FieldByName('CODIGO_PRV_ALBC').AsString);
 end;
 
 procedure TdmAlbaranesCompra.unqryAlbaranesCompraLineasAfterPost(
@@ -1876,11 +2135,14 @@ end;
 procedure TdmAlbaranesCompra.DescartarAltaVaciaSinConfirmar;
 var
   Serie, Numero: string;
+  EsRecogida: Boolean;
 begin
   if (unqryTablaG.State = dsBrowse) and HayAltaVaciaSinConfirmar then
   begin
     Serie := FSerieRecepcionSinConfirmar;
     Numero := FNumeroRecepcionSinConfirmar;
+    EsRecogida := EmpresaTrufa(ConexionEscritura,
+      unqryTablaG.FieldByName('CODIGO_EMP_ALBC').AsString);
     FDescartandoAltaVacia := True;
     try
       unqryTablaG.Delete;
@@ -1888,8 +2150,12 @@ begin
       FDescartandoAltaVacia := False;
     end;
     ConfirmarRecepcion;
-    NotificarInformacion(Format(SInfoAltaAlbaranVaciaDescartada,
-      [Serie, Numero]));
+    if EsRecogida then
+      NotificarAdvertencia(Format(SAvisoNumeracionRecogidaDescartada,
+        [Serie, Numero]))
+    else
+      NotificarInformacion(Format(SInfoAltaAlbaranVaciaDescartada,
+        [Serie, Numero]));
   end;
 end;
 
@@ -2119,6 +2385,101 @@ begin
 end;
 
 
+procedure TdmAlbaranesCompra.EditarCabeceraConLineaPendiente;
+begin
+  if unqryTablaG.Active and (unqryTablaG.State = dsBrowse) and
+     not unqryTablaG.IsEmpty and
+     (unqryAlbaranesCompraLineas.State in dsEditModes) then
+  begin
+    // Edit comprueba el modo de navegación de las líneas enlazadas.
+    // Los datos de la recogida se corrigen sin publicar la línea pendiente.
+    unqryTablaG.DisableControls;
+    try
+      unqryTablaG.Edit;
+    finally
+      unqryTablaG.EnableControls;
+    end;
+  end;
+end;
+
+procedure TdmAlbaranesCompra.GrabarAltaConLineaPendiente;
+var
+  Edicion: TEdicionDataSetPendiente;
+  Linea: TDataSet;
+  I: Integer;
+begin
+  Linea := unqryAlbaranesCompraLineas;
+  for Edicion in CapturarEdicionesDataSets(Self) do
+    if Edicion.DataSet = Linea then
+    begin
+      Linea.Cancel;
+      unqryTablaG.Post;
+      if not Linea.Active then
+        Linea.Open;
+      Linea.Append;
+      for I := Low(Edicion.Campos) to High(Edicion.Campos) do
+        if not MatchText(Edicion.Campos[I], ['SERIE_ALBC_ALBCLIN',
+          'NUMERO_ALBC_ALBCLIN', 'LINEA_ALBCLIN']) then
+          Linea.FieldByName(Edicion.Campos[I]).Value := Edicion.Valores[I];
+    end;
+end;
+
+procedure TdmAlbaranesCompra.PrepararCambiosDocumento;
+var
+  Linea: TDataSet;
+  Lote, Serie, Numero: string;
+begin
+  inherited;
+  Linea := unqryAlbaranesCompraLineas;
+  if FDiferirRecogida and (Linea.State in dsEditModes) and
+     EndsText('/RECOGIDA', Linea.FieldByName('CODIGO_UNIDAD_ALBCLIN').AsString)
+  then
+  begin
+    // Validar con la cabecera y la línea todavía en edición, antes de
+    // publicar el alta provisional o asignar números definitivos.
+    Lote := ValidarDatosRecogida(unqryTablaG, Linea);
+    ClaveRecepcionCargada(Serie, Numero);
+    Linea.FieldByName('LOTE_ALBCLIN').AsString := Lote;
+    if LoteReposicionOcupado(ConexionEscritura, 'AC', Serie, Numero, Lote) then
+      raise EValidacionRecogida.CreateFmt(
+        'El lote %s ya pertenece a otra recepción. Indique otro lote.',
+        [Lote]);
+  end;
+end;
+
+procedure TdmAlbaranesCompra.GrabarCambiosDocumento;
+var
+  Empresa: string;
+  DiferirAntes: Boolean;
+begin
+  if EsAlbaranReagp and
+     unqryTablaG.FieldByName('PORCENTAJE_RETENCION_ALBC').IsNull then
+  begin
+    Empresa := unqryTablaG.FieldByName('CODIGO_EMP_ALBC').AsString;
+    if not unqryEmpDataAlbc.Active then
+      unqryEmpDataAlbc.Open;
+    if SameText(VarToStr(unqryEmpDataAlbc.Lookup('CODIGO_EMP_EMP',
+      Empresa, 'ESRETENCIONES_EMP')), 'S') then
+      raise EValidacionBBDD.Create('Indique el porcentaje de retención ' +
+        'agraria en Totales. Introduzca 0 si no corresponde retener.');
+  end;
+  DiferirAntes := FDiferirRecogida;
+  FDiferirRecogida := False;
+  try
+    // La línea publica los totales en AfterPost. En una edición se
+    // graba primero para que ambos Post no se reentren.
+    if (unqryTablaG.State = dsInsert) and EsAlbaranReagp and
+       (unqryAlbaranesCompraLineas.State = dsInsert) then
+      GrabarAltaConLineaPendiente
+    else if (unqryTablaG.State = dsEdit) and
+      (unqryAlbaranesCompraLineas.State in dsEditModes) then
+      unqryAlbaranesCompraLineas.Post;
+    inherited;
+  finally
+    FDiferirRecogida := DiferirAntes;
+  end;
+end;
+
 procedure TdmAlbaranesCompra.LineaCircuitoBeforeDelete(DataSet: TDataSet);
 begin
   ExigirDocumentoOrdenEditable(ConexionEscritura,
@@ -2227,6 +2588,19 @@ begin
   FClaveRecepcionObsoleta := '';
 end;
 
+function TdmAlbaranesCompra.CabeceraBloqueadaPorEscrituraDetalle: Boolean;
+var
+  Serie, Numero: string;
+begin
+  Result := False;
+  if (FEscrituraRecepcion = unqryAlbaranesCompraLineas) and
+     ConexionEscritura.InTransaction then
+  begin
+    ClaveRecepcionCargada(Serie, Numero);
+    Result := FClaveRevisionEnCurso = (Serie + #0 + Numero);
+  end;
+end;
+
 procedure TdmAlbaranesCompra.IniciarEscrituraRecepcion(DataSet: TDataSet);
 var
   Conexion: TUniConnection;
@@ -2245,6 +2619,10 @@ begin
     FEscrituraRecepcion := DataSet;
     FNivelEscrituraRecepcion := 1;
     try
+      // La reserva de lote modifica la auditoría de la cabecera en
+      // esta transacción. Comparar y bloquear antes de esa escritura.
+      if DataSet = unqryAlbaranesCompraLineas then
+        ComprobarCabeceraDocumento(Conexion);
       FRevisionEnCurso := ReservarRevisionRecepcion(Serie, Numero);
       FClaveRevisionEnCurso := Serie + #0 + Numero;
       if not BloquearAlbaranCompra(Conexion, Serie, Numero) then
@@ -2295,11 +2673,20 @@ begin
   for Revision in FRevisionesPendientes do
     FRevisionesConfirmadas.AddOrSetValue(Revision.Key, Revision.Value);
   FRevisionesPendientes.Clear;
+  ReleerIvaLineasRecalculadas;
 end;
 
 procedure TdmAlbaranesCompra.RestaurarCambiosDiferidos;
 begin
   FRevisionesPendientes.Clear;
+  ReleerIvaLineasRecalculadas;
+end;
+
+procedure TdmAlbaranesCompra.DespuesConfirmarGuardadoDocumento(
+  ADatos: TDataSet);
+begin
+  inherited;
+  ReleerIvaLineasRecalculadas;
 end;
 
 procedure TdmAlbaranesCompra.CancelarEscrituraRecepcion(DataSet: TDataSet);

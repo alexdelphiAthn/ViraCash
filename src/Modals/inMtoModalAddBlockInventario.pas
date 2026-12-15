@@ -97,31 +97,6 @@ uses
   inLibMensajesVcl,
   inLibUser, inLibMsgArticulos;
 
-resourcestring
-  SNotaCargaNegativos =
-    'Se cargarán sólo los SKU y lotes negativos del almacén del ' +
-    'inventario, con cantidad física cero para regularizar el stock.';
-  SPreviewNegativosPendiente = 'Previsualización pendiente';
-  SSkusNegativos = 'SKUs negativos';
-  // FZ-ISSUE-306: el inventario queda marcado de solo negativos; al
-  // recalcular o regularizar se toma el stock de ese momento y no se
-  // añaden los demás lotes del artículo (script 794).
-  SPreguntaConfirmarNegativos =
-    'Se van a añadir %d artículos al inventario %s/%s/%s/%s.' + sLineBreak +
-    'Sólo se cargan sus SKU y lotes negativos en este almacén, con la ' +
-    'cantidad teórica de ahora y física cero: al regularizar el ' +
-    'inventario quedan a cero.' + sLineBreak +
-    'El inventario queda como de solo negativos: no admite cargas ' +
-    'normales y no toca los demás lotes de los artículos.' + sLineBreak +
-    sLineBreak + '¿Continuar?';
-  SInfoLineasNegativos =
-    '%d líneas negativas añadidas al inventario, con su cantidad teórica ' +
-    'y su coste.' + sLineBreak +
-    'No hace falta «Recalcular teórico/PMP»: regulariza el inventario ' +
-    'para dejarlas a cero.';
-  SSkusConStock = 'SKUs c/ stock';
-
-
 class function TfrmModalAddBlockInventario.Ejecutar(
   AOwner: TComponent;
   const AEmpresa, AAlmacen, ASerie, ANro: string): TAddBlockInventarioResult;

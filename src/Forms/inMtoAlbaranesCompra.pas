@@ -39,7 +39,7 @@ uses
   cxRadioGroup, cxDBNavigator, Vcl.Buttons, System.UITypes, cxMemo,
   cxCheckBox, cxGroupBox, cxDBLabel, cxButtonEdit, cxGridBandedTableView,
   cxGridDBBandedTableView,
-  inLibGridTallasInline,
+  inLibGridTallasInline, inLibComboPais,
   inLibGridPivoteCompra,
   inLibColumnasSkuIntf, inLibLectorDocumento,
   inLibGridPivoteVenta,
@@ -59,6 +59,7 @@ const
   NOMBRE_PANTALLA_ALBARANES_COMPRA = 'frmMtoAlbaranesCompra';
   WM_REVISAR_ENTER_AS_TAB_ALBARAN_COMPRA = WM_APP + 252;
   WM_CANCELAR_RECEPCION_CON_RATON = WM_APP + 253;
+  WM_REFRESCAR_IVA_LINEAS_ALBC = WM_APP + 274;
 
 type
   TfrmMtoAlbaranesCompra = class(TfrmMtoDocumento)
@@ -219,13 +220,13 @@ type
     procedure btnCODIGO_EMP_ALBCPropertiesButtonClick(Sender: TObject;
                 AButtonIndex: Integer);
     procedure btnCODIGO_EMP_ALBCPropertiesEditValueChanged(Sender: TObject);
-    procedure cbbCODIGO_PRV_ALBCPropertiesButtonClick(Sender: TObject;
+    procedure SelectorEmisorButtonClick(Sender: TObject;
                 AButtonIndex: Integer);
     procedure cbbCODIGO_ALM_ALBCPropertiesEditValueChanged(Sender: TObject);
     procedure btnCODIGO_EMP_ALBCKeyUp(Sender: TObject; var Key: Word;
                                       Shift: TShiftState);
-    procedure cbbCODIGO_PRV_ALBCKeyUp(Sender: TObject; var Key: Word;
-                                      Shift: TShiftState);
+    procedure SelectorEmisorKeyUp(Sender: TObject; var Key: Word;
+      Shift: TShiftState);
     procedure colLineaAlbcCODIGO_ARTPropertiesButtonClick(Sender: TObject;
                 AButtonIndex: Integer);
     procedure colLineaAlbcCODIGO_ARTPropertiesValidate(Sender: TObject;
@@ -274,9 +275,33 @@ type
     FSincronizandoReagp: Boolean;
     FCancelarRecepcionPulsado: Boolean;
     FCancelarRecepcionPendiente: Boolean;
+    FMostrandoIvaPrevio: Boolean;
+    FRefrescoIvaPendiente: Boolean;
     // El alta en curso ya reconstruyo la vista de tallas (FZ-ISSUE-035).
     FAltaModoReconstruida: Boolean;
     FLectorDocumento: TLectorDocumento;
+    FTrufa: TcxTabSheet;
+    FResumenAgrupacion: TcxLabel;
+    FDatosRecogida: TPanel;
+    FPaisProducto: TComboPaisOrigen;
+    FNombrePaisProducto: TcxLabel;
+    FModoRecogida: Boolean;
+    FModoCompraAnterior: TModoColumnasSku;
+    procedure ValidarLoteCampo(Sender: TObject; var DisplayValue: Variant;
+      var ErrorText: TCaption; var Error: Boolean);
+    procedure EditarDatosRecogida(Sender: TObject);
+    procedure CrearSelectorPaisProducto;
+    procedure MostrarNombrePaisProducto(const ACodigo: string);
+    procedure ActualizarNombrePaisProducto;
+    procedure PaisProductoChange(Sender: TObject);
+    procedure PaisProductoExit(Sender: TObject);
+    procedure PaisProductoButtonClick(Sender: TObject; AButtonIndex: Integer);
+    procedure PaisProductoKeyUp(Sender: TObject; var Key: Word;
+      Shift: TShiftState);
+    procedure CrearPaginaTrufa;
+    procedure VerTrufa(Sender: TObject);
+    procedure VisibilidadTrufa;
+    procedure ActualizarAgrupacion;
     procedure ConfigurarLectorDocumento;
     // F-LOTEC-013: lote o serie de las líneas (módulo de datos
     // y lector), solo con los interruptores encendidos.
@@ -323,7 +348,11 @@ type
     procedure WMRevisarEnterAsTabAlbaranCompra(var Msg: TMessage);
       message WM_REVISAR_ENTER_AS_TAB_ALBARAN_COMPRA;
     procedure ConstruirModoEntrada;
+    procedure ActualizarVisibilidadModeloProveedor;
     procedure CrearColumnasHostAlbaranCompra;
+    procedure ConfigurarColumnaIva;
+    procedure MostrarIvaLinea(Sender: TcxCustomGridTableItem;
+      ARecord: TcxCustomGridRecord; var AText: string);
     procedure ModoEntradaResuelto(const ACodArt, ASku,
                                   ADescripcion: string;
                                   ACompleto: Boolean);
@@ -340,6 +369,8 @@ type
       Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
     procedure WMCancelarRecepcionConRaton(var Msg: TMessage);
       message WM_CANCELAR_RECEPCION_CON_RATON;
+    procedure WMRefrescarIvaLineas(var Msg: TMessage);
+      message WM_REFRESCAR_IVA_LINEAS_ALBC;
     // Color/Talla visibles con nombres globales en desglose,
     // mismo paso que pedidos de compra.
     procedure MostrarColumnasAtributoGlobalesAlbc;
@@ -347,6 +378,7 @@ type
     // F1 = ciclar el modo de entrada (KeyPreview de TfrmBase),
     // mismo atajo que pedidos/facturas de venta y pedidos de compra.
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
+    function LineasCancelables: TDataSet; override;
     function RecepcionPendiente: Boolean; virtual;
     function PreguntarCancelarRecepcion: TModalResult; virtual;
     function BorrarRecepcionPendiente: Boolean; virtual;
@@ -373,7 +405,9 @@ function CrearAlbaranesCompraInyectada(
 implementation
 
 uses
-  UniDataComprasAgricultores,
+  inMtoTrufaRecogidas, inMtoTrufaClasificacion, UniDataTrufaClasificacion,
+  inLibControladorTrufa, inLibTrufaClasificacion,
+  UniDataComprasAgricultores, UniDataPaises,
   UniDataReposicionAutomatica,
   inLibComboProveedorDocumentoVcl,
   UniDataEjesVariacion,
@@ -392,9 +426,8 @@ uses
   inLibBusquedasCompra,
   inLibValidacionDocumento, UniDataValidacionDocumentoRepositorio,
   inLibPresentacionDocumento, inLibReagpVcl,
-  inLibComprasImpuestos, UniDataImpuestosRepositorio,
   inLibAtributosPaleta,
-  inLibMsgArticulos, inLibMsgCompras,
+  inLibMsgArticulos, inLibMsgCompras, inLibEnterComoTabDesplegables,
   UniDataArticulos,
   inMtoModalImpAlbCompra,
   inMtoModalImpAlbCompraV,
@@ -569,15 +602,22 @@ begin
 end;
 
 procedure TfrmMtoAlbaranesCompra.AsegurarCabeceraPersistidaParaLineas;
+var
+  Cabecera: TDataSet;
 begin
   if not Assigned(dmmAlbaranesCompra) then
     raise Exception.Create(SErrorAlbaranCompraNoInicializado)
   else
-    AsegurarCabeceraPersistidaCompra(
-      dmmAlbaranesCompra.unqryTablaG,
-      dmmAlbaranesCompra.unqryAlbaranesCompraLineas,
-      ConfiguracionTallasDocumento,
-      nil);
+  begin
+    Cabecera := dmmAlbaranesCompra.unqryTablaG;
+    // Grabar asigna el número definitivo a la recogida y a su línea
+    // en una única transacción.
+    if not (FModoRecogida and (Cabecera.State in dsEditModes) and
+      ((Cabecera.State = dsEdit) or dmmAlbaranesCompra.EsAlbaranReagp)) then
+      AsegurarCabeceraPersistidaCompra(Cabecera,
+        dmmAlbaranesCompra.unqryAlbaranesCompraLineas,
+        ConfiguracionTallasDocumento, nil);
+  end;
 end;
 
 procedure TfrmMtoAlbaranesCompra.AplicarArticuloAlbaranCompra(
@@ -598,6 +638,8 @@ begin
       dmmAlbaranesCompra.unqryTablaG,
       tdacAlbaran,
       bPivoteActivo);
+    oEntrada.OmitirAvisoProveedorOrigen := EmpresaTrufaEnDocumento(
+      ConexionPrincipal, dsTablaG.DataSet, 'CODIGO_EMP_ALBC');
     oResultado := FAplicacionArticuloCompra.Ejecutar(
       oEntrada,
       tdacAlbaran);
@@ -663,6 +705,292 @@ begin
   end;
 end;
 
+procedure TfrmMtoAlbaranesCompra.ValidarLoteCampo(Sender: TObject;
+  var DisplayValue: Variant; var ErrorText: TCaption; var Error: Boolean);
+var
+  Valor: string;
+begin
+  Valor := VarToStr(DisplayValue);
+  Error := (Length(Valor) > 50) or (Trim(Valor) <> Valor);
+  if Error then
+    ErrorText := 'Máximo 50 caracteres, sin espacios iniciales ni finales';
+end;
+
+procedure TfrmMtoAlbaranesCompra.EditarDatosRecogida(Sender: TObject);
+begin
+  if Assigned(dmmAlbaranesCompra) and PuedeAccionMto(apmModificar) then
+    dmmAlbaranesCompra.EditarCabeceraConLineaPendiente;
+end;
+
+procedure TfrmMtoAlbaranesCompra.CrearSelectorPaisProducto;
+var
+  Paises: TDataSource;
+begin
+  FNombrePaisProducto := TcxLabel.Create(Self);
+  FNombrePaisProducto.Parent := FDatosRecogida;
+  FNombrePaisProducto.AutoSize := False;
+  FNombrePaisProducto.Properties.Alignment.Vert := taVCenter;
+  FNombrePaisProducto.Properties.ShowEndEllipsis := True;
+  FNombrePaisProducto.ShowHint := True;
+  FNombrePaisProducto.Transparent := True;
+  FNombrePaisProducto.SetBounds(ScaleValue(269), ScaleValue(23),
+    ScaleValue(99), ScaleValue(26));
+
+  Paises := TDataSource.Create(FDatosRecogida);
+  Paises.DataSet := ConsultarPaisesOrigen(ConexionPrincipal, Paises);
+  FPaisProducto := TComboPaisOrigen.Create(Self);
+  FPaisProducto.Parent := FDatosRecogida;
+  FPaisProducto.DataBinding.DataSource := dsTablaG;
+  FPaisProducto.DataBinding.DataField := 'PAIS_ORIGEN_ALBC';
+  FPaisProducto.SetBounds(ScaleValue(182), ScaleValue(23),
+    ScaleValue(82), ScaleValue(26));
+  FPaisProducto.Properties.DropDownListStyle := lsEditList;
+  FPaisProducto.Properties.DropDownRows := 15;
+  FPaisProducto.Properties.DropDownWidth := ScaleValue(330);
+  FPaisProducto.Properties.IncrementalFiltering := True;
+  FPaisProducto.Properties.IncrementalFilteringOptions :=
+    [ifoHighlightSearchText, ifoUseContainsOperator];
+  FPaisProducto.Properties.KeyFieldNames := CAMPO_CODIGO_PAIS_ORIGEN;
+  FPaisProducto.Properties.ListColumns.Add.FieldName :=
+    CAMPO_BUSQUEDA_PAIS_ORIGEN;
+  FPaisProducto.Properties.ListOptions.CaseInsensitive := True;
+  FPaisProducto.Properties.ListOptions.ShowHeader := False;
+  FPaisProducto.Properties.ListSource := Paises;
+  FPaisProducto.Properties.PostPopupValueOnTab := True;
+  ConfigurarBotonBusquedaDesplegable(FPaisProducto, PaisProductoButtonClick);
+  FPaisProducto.ActiveProperties.OnChange := PaisProductoChange;
+  FPaisProducto.ActiveProperties.OnInitPopup := DesactivarEnterAsTabTemporal;
+  FPaisProducto.ActiveProperties.OnCloseUp := RestaurarEnterAsTabTemporal;
+  FPaisProducto.OnEnter := EditarDatosRecogida;
+  FPaisProducto.OnExit := PaisProductoExit;
+  FPaisProducto.OnKeyUp := PaisProductoKeyUp;
+  ConfigurarComboBusquedaPorCodigo(FPaisProducto,
+    SErrorPaisProductoDesconocido);
+  ActualizarNombrePaisProducto;
+end;
+
+procedure TfrmMtoAlbaranesCompra.MostrarNombrePaisProducto(
+  const ACodigo: string);
+var
+  Nombre: string;
+begin
+  Nombre := '';
+  if Length(ACodigo) = 2 then
+    Nombre := VarToStr(FPaisProducto.ActiveProperties.ListSource.DataSet.
+      Lookup(CAMPO_CODIGO_PAIS_ORIGEN, UpperCase(ACodigo), 'NOMBRE'));
+  FNombrePaisProducto.Caption := Nombre;
+  FNombrePaisProducto.Hint := Nombre;
+end;
+
+procedure TfrmMtoAlbaranesCompra.ActualizarNombrePaisProducto;
+var
+  Cabecera: TDataSet;
+begin
+  if Assigned(FPaisProducto) then
+  begin
+    Cabecera := dsTablaG.DataSet;
+    if Assigned(Cabecera) and Cabecera.Active then
+      MostrarNombrePaisProducto(
+        Trim(Cabecera.FieldByName('PAIS_ORIGEN_ALBC').AsString))
+    else
+      MostrarNombrePaisProducto('');
+  end;
+end;
+
+procedure TfrmMtoAlbaranesCompra.PaisProductoChange(Sender: TObject);
+var
+  Texto: string;
+begin
+  Texto := Trim(FPaisProducto.Text);
+  if Pos(' - ', Texto) = 3 then
+    Texto := Copy(Texto, 1, 2);
+  MostrarNombrePaisProducto(Texto);
+end;
+
+procedure TfrmMtoAlbaranesCompra.PaisProductoExit(Sender: TObject);
+begin
+  RestaurarEnterAsTabTemporal(Sender);
+  ActualizarNombrePaisProducto;
+end;
+
+procedure TfrmMtoAlbaranesCompra.PaisProductoButtonClick(
+  Sender: TObject; AButtonIndex: Integer);
+var
+  Cabecera: TDataSet;
+  Pais: TField;
+  Codigo: string;
+begin
+  if (AButtonIndex = 1) and FModoRecogida then
+  begin
+    Cabecera := dsTablaG.DataSet;
+    if Assigned(Cabecera) and Cabecera.Active and
+       ((Cabecera.State = dsInsert) or not Cabecera.IsEmpty) and
+       (dsTablaG.AutoEdit or (Cabecera.State in dsEditModes)) then
+    begin
+      Pais := Cabecera.FieldByName('PAIS_ORIGEN_ALBC');
+      if Pais.CanModify and
+         BusquedaVisual.EjecutarBusqueda(ConexionPrincipal,
+           STituloBuscarPaisProducto, SQL_BUSQUEDA_PAISES_ORIGEN,
+           CAMPO_CODIGO_PAIS_ORIGEN, Codigo, 'frmMtoAlbcPaisSearch', Self) then
+      begin
+        EditarDatosRecogida(Sender);
+        if not (Cabecera.State in dsEditModes) then
+          Cabecera.Edit;
+        Pais.AsString := Codigo;
+        FPaisProducto.Reset;
+      end;
+    end;
+  end;
+end;
+
+procedure TfrmMtoAlbaranesCompra.PaisProductoKeyUp(Sender: TObject;
+  var Key: Word; Shift: TShiftState);
+begin
+  if (Key = VK_RETURN) and (ssCtrl in Shift) then
+  begin
+    Key := 0;
+    PaisProductoButtonClick(Sender, 1);
+  end;
+end;
+
+procedure TfrmMtoAlbaranesCompra.CrearPaginaTrufa;
+var
+  Boton: TcxButton;
+  Fecha: TcxDBDateEdit;
+  Lote: TcxDBTextEdit;
+  Ayuda: TcxLabel;
+
+  procedure Rotulo(const ATexto: string; X: Integer);
+  var
+    L: TcxLabel;
+  begin
+    L := TcxLabel.Create(Self);
+    L.Parent := FDatosRecogida;
+    L.Caption := ATexto;
+    L.SetBounds(ScaleValue(X), ScaleValue(2), ScaleValue(180), ScaleValue(20));
+  end;
+
+begin
+  if ReagpEnUso(ParametrosApp) then
+  begin
+    FTrufa := TcxTabSheet.Create(Self);
+    FTrufa.PageControl := pcAlbaran;
+    FTrufa.Caption := '&5_' + SPestanaRecogidaMateriaPrima;
+    FDatosRecogida := TPanel.Create(Self);
+    FDatosRecogida.Parent := tsCabecera;
+    FDatosRecogida.Align := alBottom;
+    FDatosRecogida.Height := ScaleValue(53);
+    FDatosRecogida.BevelOuter := bvNone;
+    FDatosRecogida.Visible := False;
+    Rotulo(SCaptionTrufaFechaRecogida, 16);
+    Fecha := TcxDBDateEdit.Create(Self);
+    Fecha.Parent := FDatosRecogida;
+    Fecha.Properties.InputKind := ikStandard;
+    Fecha.Properties.AutoSelect := True;
+    Fecha.Properties.SaveTime := False;
+    Fecha.DataBinding.DataSource := dsTablaG;
+    Fecha.DataBinding.DataField := 'FECHA_RECOGIDA_ALBC';
+    Fecha.OnEnter := EditarDatosRecogida;
+    Fecha.SetBounds(ScaleValue(16), ScaleValue(23), ScaleValue(145),
+      ScaleValue(26));
+    Rotulo(SCaptionTrufaPaisProducto, 182);
+    CrearSelectorPaisProducto;
+    Rotulo(SCaptionTrufaLoteCampo, 374);
+    Lote := TcxDBTextEdit.Create(Self);
+    Lote.Parent := FDatosRecogida;
+    Lote.DataBinding.DataSource := dsTablaG;
+    Lote.DataBinding.DataField := 'LOTE_CAMPO_ALBC';
+    Lote.OnEnter := EditarDatosRecogida;
+    Lote.Properties.MaxLength := 255;
+    Lote.Properties.OnValidate := ValidarLoteCampo;
+    Lote.SetBounds(ScaleValue(374), ScaleValue(23), ScaleValue(342),
+      ScaleValue(26));
+    Ayuda := TcxLabel.Create(Self);
+    Ayuda.Parent := FTrufa;
+    Ayuda.Caption := SInfoTrufaDatosCabecera;
+    Ayuda.SetBounds(ScaleValue(16), ScaleValue(14), ScaleValue(460), 24);
+    FResumenAgrupacion := TcxLabel.Create(Self);
+    FResumenAgrupacion.Parent := FTrufa;
+    FResumenAgrupacion.SetBounds(ScaleValue(16), ScaleValue(47),
+      ScaleValue(615), ScaleValue(25));
+    Boton := TcxButton.Create(Self);
+    Boton.Parent := FTrufa;
+    Boton.Caption := SCaptionTrufaRecogidasEtiquetas;
+    Boton.SetBounds(ScaleValue(16), ScaleValue(90),
+      ScaleValue(220), ScaleValue(34));
+    Boton.OnClick := VerTrufa;
+    VisibilidadTrufa;
+  end;
+end;
+
+procedure TfrmMtoAlbaranesCompra.VisibilidadTrufa;
+var
+  Activa: Boolean;
+begin
+  if Assigned(FTrufa) then
+  begin
+    Activa := ReagpEnUso(ParametrosApp) and EmpresaTrufaEnDocumento(
+      ConexionPrincipal, dsTablaG.DataSet, 'CODIGO_EMP_ALBC');
+    FTrufa.TabVisible := Activa;
+    // Visible también depende de la ventana superior; TabVisible no.
+    if FModoRecogida <> Activa then
+    begin
+      FModoRecogida := Activa;
+      if Assigned(dmmAlbaranesCompra) then
+        dmmAlbaranesCompra.DiferirRecogida := Activa;
+      FDatosRecogida.Visible := Activa;
+      if Activa then
+      begin
+        pnlTopFicha.Height := pnlTopFicha.Height + FDatosRecogida.Height;
+        FModoCompraAnterior := FModoEntradaSel;
+        FModoEntradaSel := mcsSku;
+      end
+      else
+      begin
+        pnlTopFicha.Height := pnlTopFicha.Height - FDatosRecogida.Height;
+        FModoEntradaSel := FModoCompraAnterior;
+      end;
+      if FColsModoConstruido and not FConstruyendoModo then
+        ConstruirModoEntrada;
+    end;
+  end;
+end;
+
+procedure TfrmMtoAlbaranesCompra.ActualizarAgrupacion;
+var
+  Datos: TDataSet;
+begin
+  if Assigned(FResumenAgrupacion) and FTrufa.TabVisible and
+     (pcAlbaran.ActivePage = FTrufa) then
+  begin
+    Datos := dsTablaG.DataSet;
+    FResumenAgrupacion.Caption := '';
+    if Datos.Active and not Datos.IsEmpty and (Datos.State <> dsInsert) then
+      FResumenAgrupacion.Caption := ResumenAgrupacionRecogida(
+        dmmAlbaranesCompra.unqryTablaG.Connection,
+        Datos.FieldByName('CODIGO_EMP_ALBC').AsString,
+        Datos.FieldByName('SERIE_ALBC').AsString,
+        Datos.FieldByName('NUMERO_ALBC').AsString, PuedeVerCostes(Permisos));
+  end;
+end;
+
+procedure TfrmMtoAlbaranesCompra.VerTrufa(Sender: TObject);
+var
+  P: TPermisosTrufa;
+  Cab: TDataSet;
+begin
+  Cab := dsTablaG.DataSet;
+  P.Modificar := PuedeAccionMto(apmModificar);
+  P.Imprimir := PuedeImprimir;
+  P.Exportar := PuedeAccionMto(apmExcel);
+  P.Costes := PuedeVerCostes(Permisos);
+  TfrmTrufaRecogidas.Abrir(Self,
+    Cab.FieldByName('CODIGO_EMP_ALBC').AsString, IdentidadSesion.Usuario,
+    ParametrosApp.GetString('appTemporadaDefecto'),
+    ParametrosApp.GetString(PARAMETRO_PATRON_LOTE_RECEPCION,
+      PATRON_LOTE_RECEPCION_DEFECTO), '', P);
+end;
+
 procedure TfrmMtoAlbaranesCompra.FormCreate(Sender: TObject);
 begin
   if not ReagpEnUso(ParametrosApp) then
@@ -681,14 +1009,17 @@ begin
   ConfigurarColumnaBotonDocumento(
     FColColorPivot, colLinAlbcColorPivotButtonClick);
   inherited;
-  ConfigurarBotonBusquedaDesplegable(
-    cbbCODIGO_PRV_ALBC,
-    cbbCODIGO_PRV_ALBCPropertiesButtonClick);
+  ConfigurarBotonBusquedaDesplegable(cbbCODIGO_PRV_ALBC,
+    SelectorEmisorButtonClick);
+  ConfigurarBotonBusquedaDesplegable(cbbAgricultorAlbc,
+    SelectorEmisorButtonClick);
+  cbbAgricultorAlbc.TabOrder := cbbCODIGO_PRV_ALBC.TabOrder;
   ConfigurarColumnaBusquedaDocumento(
     tvLineasAlbaran, 'CODIGO_UNIDAD_ALBCLIN',
     colLineaAlbcCODIGO_UNIDADPropertiesButtonClick,
     colLineaAlbcCODIGO_UNIDADPropertiesValidate);
   btnCancelar.OnClick := btnCancelarRecepcionClick;
+  ConfigurarColumnaIva;
   btnCancelar.OnMouseDown := CancelarRecepcionMouseDown;
   btnCancelar.OnMouseUp := CancelarRecepcionMouseUp;
   InicializarGestorYPivote;
@@ -725,6 +1056,7 @@ begin
   // preferencia ESPIVOTE de la cabecera se ignora).
   FModoEntradaSel := mcsTallasHorPed;
   FColsModoConstruido := False;
+  CrearPaginaTrufa;
   ActualizarCaptionModoLineas;
   // Primera construccion al abrir la pantalla: sin ella, hasta entrar
   // en el grid se veian las columnas del dfm (ningun modo).
@@ -803,6 +1135,7 @@ begin
     dmmAlbaranesCompra.EstablecerMovimientosProveedorVisible(
       pcAlbaran.ActivePage = tsProveedor);
     ActualizarImportesVisibles(Self);
+    ActualizarAgrupacion;
   end;
 end;
 
@@ -831,6 +1164,8 @@ begin
     dmmAlbaranesCompra.dsCanalesAgrariosAlbc;
   cbbAgricultorAlbc.Properties.ListSource :=
     dmmAlbaranesCompra.dsAgricultoresAlbc;
+  ConfigurarComboProveedorDocumento(cbbAgricultorAlbc,
+    SClienteAgricultorObligatorio);
   cbbCODIGO_ALM_ALBC.Properties.ListSource :=
     dmmAlbaranesCompra.dsAlmacenesAlbc;
   cbbTemporadaAlbc.Properties.ListSource :=
@@ -1391,6 +1726,13 @@ begin
   end;
 end;
 
+function TfrmMtoAlbaranesCompra.LineasCancelables: TDataSet;
+begin
+  Result := nil;
+  if Assigned(dmmAlbaranesCompra) then
+    Result := dmmAlbaranesCompra.unqryAlbaranesCompraLineas;
+end;
+
 function TfrmMtoAlbaranesCompra.CancelarEdicionConEscape: Boolean;
 begin
   Result := ResolverConflictoRecepcion;
@@ -1420,19 +1762,55 @@ begin
   if RegistroLog <> nil then
     RegistroLog.RegistrarInformacion('AlbaranesCompra.btnGrabarClick: INICIO');
   ComprobarPermisoGrabar;
-  if Assigned(FPivote) and FPivote.Activo and not FPivote.Expandido then
-    FPivote.PersistirCantidadesPendientes;
-  inherited;
-  if Assigned(FPivote) and FPivote.Activo then
-    FPivote.RecargarYRepublicar;
-  if not CheckOpenDatasets(dmmAlbaranesCompra) then
-    ConfirmarRecepcion;
+  try
+    if FModoRecogida then
+    begin
+      tvLineasAlbaran.Controller.EditingController.HideEdit(True);
+      if tvLineasAlbaran.Controller.EditingController.IsEditing then
+        Abort;
+      if (dmmAlbaranesCompra.unqryAlbaranesCompraLineas.State = dsInsert) and
+         (ArticuloLineaActivaAlbaranCompra = '') then
+        raise EValidacionRecogida.Create(SAvisoSkuLineaRecogida);
+    end;
+    if Assigned(FPivote) and FPivote.Activo and not FPivote.Expandido then
+      FPivote.PersistirCantidadesPendientes;
+    inherited;
+    if Assigned(FPivote) and FPivote.Activo then
+      FPivote.RecargarYRepublicar;
+    if not CheckOpenDatasets(dmmAlbaranesCompra) then
+      ConfirmarRecepcion;
+  except
+    on E: Exception do
+      if FModoRecogida and AvisarValidacionRecogida(E) then
+        Abort
+      else
+        raise;
+  end;
 end;
 
 // Actualiza la cabecera y delega el modo al navegar entre albaranes.
 procedure TfrmMtoAlbaranesCompra.dsTablaGDataChangeHook(Sender: TObject;
                                                        Field: TField);
 begin
+  if Assigned(dmmAlbaranesCompra) and HandleAllocated and
+     not FRefrescoIvaPendiente and
+     not (csDestroying in ComponentState) and
+     ((Field = nil) or SameText(Field.FieldName, 'CODIGO_PRV_ALBC') or
+      SameText(Field.FieldName, 'ESIVA_EXENTO_INTRACOMUNITARIO_ALBC')) and
+     (FMostrandoIvaPrevio or dmmAlbaranesCompra.IvaProveedorPendiente) then
+  begin
+    FRefrescoIvaPendiente := PostMessage(Handle,
+      WM_REFRESCAR_IVA_LINEAS_ALBC, 0, 0);
+  end;
+  if (Field = nil) or SameText(Field.FieldName, 'CODIGO_EMP_ALBC') then
+    ActualizarVisibilidadModeloProveedor;
+  if (Field = nil) or SameText(Field.FieldName, 'PAIS_ORIGEN_ALBC') then
+    ActualizarNombrePaisProducto;
+  if (Field = nil) or SameText(Field.FieldName, 'CODIGO_EMP_ALBC') then
+  begin
+    VisibilidadTrufa;
+    ActualizarAgrupacion;
+  end;
   if (pcAlbaran.ActivePage = tsTotales) and
      ((Field = nil) or Field.FieldName.StartsWith('PORCENTAJE_')) then
     ActualizarImportesVisibles(Self);
@@ -1542,12 +1920,12 @@ begin
   curTOTAL_IMPUESTOS_ALBC.Visible := not Reagp;
   if Reagp then
   begin
-    lblCodigoProveedor.Caption := 'Agricultor';
+    lblCodigoProveedor.Caption := SCaptionAgricultorAlbaran;
     lblProveedorNombreAlbc.Caption := '';
   end
   else if Assigned(dmmAlbaranesCompra) then
   begin
-    lblCodigoProveedor.Caption := 'Proveedor';
+    lblCodigoProveedor.Caption := STextoProveedorCompras2;
     lblProveedorNombreAlbc.Caption := TextoProveedorDocumento(
       dmmAlbaranesCompra.unqryTablaG,
       dmmAlbaranesCompra.unqryPrvDataAlbc,
@@ -1693,17 +2071,25 @@ begin
     Traducciones.Aplicar(Self);
   RotularColumnasHostDocumentoCompra(
     tvLineasAlbaran, FModoEntradaSel, 'ALBCLIN');
+  ActualizarVisibilidadModeloProveedor;
   ActualizarCaptionModoLineas;
 end;
 
 procedure TfrmMtoAlbaranesCompra.KeyDown(var Key: Word;
   Shift: TShiftState);
 begin
-  ProcesarTeclaCambioModoDocumento(
-    Key, Shift, (pcAlbaran.ActivePage = tsLineasAlbaran) and
-    (dmmAlbaranesCompra <> nil), FModoEntradaSel,
-    [mcsAuto, mcsSku, mcsTallasHorPed], tvLineasAlbaran,
-    ConstruirModoEntrada);
+  if (Key = VK_ESCAPE) and (Shift = []) and FModoRecogida and
+     Assigned(dmmAlbaranesCompra) and
+     (dmmAlbaranesCompra.unqryAlbaranesCompraLineas.State = dsInsert) and
+     not EsDesplegableAbierto(Screen.ActiveControl) and
+     CancelarEdicionConEscape then
+    Key := 0;
+  if not FModoRecogida then
+    ProcesarTeclaCambioModoDocumento(
+      Key, Shift, (pcAlbaran.ActivePage = tsLineasAlbaran) and
+      (dmmAlbaranesCompra <> nil), FModoEntradaSel,
+      [mcsAuto, mcsSku, mcsTallasHorPed], tvLineasAlbaran,
+      ConstruirModoEntrada);
   inherited;
 end;
 
@@ -1758,6 +2144,21 @@ begin
   Cfg.LookupAtributos := FLookupAtributos;
   Cfg.UsarCombosAtributos := True;
   Cfg.BuscarSoloPadresEnDesglose := True;
+  if FModoRecogida then
+  begin
+    Cfg.ConfigurarEditorSku :=
+      procedure(AVista: TcxGridDBTableView)
+      begin
+        ConfigurarColumnaBusquedaDocumento(AVista, 'CODIGO_UNIDAD_ALBCLIN',
+          colLineaAlbcCODIGO_UNIDADPropertiesButtonClick,
+          colLineaAlbcCODIGO_UNIDADPropertiesValidate);
+      end;
+    Cfg.BuscarSkuEnDocumento :=
+      procedure
+      begin
+        colLineaAlbcCODIGO_UNIDADPropertiesButtonClick(nil, 0);
+      end;
+  end;
   if FModoEntradaSel = mcsTallasHorPed then
   begin
     CfgPV := CrearConfigPivoteBandasDocumentoCompra(
@@ -1798,6 +2199,7 @@ begin
   if not bDegradarASku then
   begin
     CrearColumnasHostAlbaranCompra;
+    ActualizarVisibilidadModeloProveedor;
     FEdicionModo := tvLineasAlbaran.OnEditing;
     tvLineasAlbaran.OnEditing := tvLineasAlbaranEditing;
     AplicarBloqueoLineasRecepcion;
@@ -1836,12 +2238,22 @@ begin
         ListarNombresAtributosGlobales);
 end;
 
+procedure TfrmMtoAlbaranesCompra.ActualizarVisibilidadModeloProveedor;
+begin
+  if Assigned(tvLineasAlbaran) and Assigned(dsTablaG) and
+     Assigned(tvLineasAlbaran.GetColumnByFieldName('REF_PRV_ALBCLIN')) then
+    AplicarVisibilidadModeloProveedor(tvLineasAlbaran, 'REF_PRV_ALBCLIN',
+      EmpresaTrufaEnDocumento(ConexionPrincipal, dsTablaG.DataSet,
+        'CODIGO_EMP_ALBC'));
+end;
+
 procedure TfrmMtoAlbaranesCompra.CrearColumnasHostAlbaranCompra;
 var
   Columnas: TColumnasHostDocumentoCompra;
 begin
   Columnas := CrearColumnasHostDocumentoCompra(
     tvLineasAlbaran, FModoEntradaSel, 'ALBCLIN');
+  ConfigurarColumnaIva;
   if Assigned(Columnas.ColCantidad) and ReagpEnUso(ParametrosApp) then
   begin
     CrearColumnaHostDocumento(tvLineasAlbaran, SCaptionPesoBrutoCompra,
@@ -1856,6 +2268,65 @@ begin
   if Assigned(ParametrosApp) then
     CrearColumnasLoteDocumento(tvLineasAlbaran, 'ALBCLIN',
       ActivacionVisualReposicion(ConexionPrincipal, ParametrosApp));
+end;
+
+procedure TfrmMtoAlbaranesCompra.ConfigurarColumnaIva;
+var
+  Columna: TcxGridDBColumn;
+begin
+  Columna := tvLineasAlbaran.GetColumnByFieldName('PORCENTAJE_IVA_ALBCLIN');
+  if Assigned(Columna) then
+  begin
+    Columna.OnGetDisplayText := MostrarIvaLinea;
+    if tvLineasAlbaran.GetColumnByFieldName('CODIGO_ART_ALBCLIN') = nil then
+      CrearColumnaHostDocumento(tvLineasAlbaran, '', 'CODIGO_ART_ALBCLIN',
+        80, False).Visible := False;
+  end;
+end;
+
+procedure TfrmMtoAlbaranesCompra.WMRefrescarIvaLineas(var Msg: TMessage);
+var
+  Columna: TcxGridDBColumn;
+  Filas: TcxCustomGridRecordsViewInfo;
+  Celda: TcxGridTableDataCellViewInfo;
+  I: Integer;
+begin
+  FRefrescoIvaPendiente := False;
+  if Assigned(dmmAlbaranesCompra) and not (csDestroying in ComponentState)
+  then
+  begin
+    FMostrandoIvaPrevio := dmmAlbaranesCompra.IvaProveedorPendiente;
+    Columna := tvLineasAlbaran.GetColumnByFieldName('PORCENTAJE_IVA_ALBCLIN');
+    if Assigned(Columna) and Columna.Visible then
+    begin
+      // Cuando termina el cambio en el desplegable, recalcular también
+      // el texto de las celdas que DevExpress ya tiene en pantalla.
+      Filas := tvLineasAlbaran.ViewInfo.RecordsViewInfo;
+      for I := 0 to Filas.Count - 1 do
+      begin
+        Celda := Filas[I].GetCellViewInfoByItem(Columna);
+        if Assigned(Celda) then
+          Celda.Invalidate(True);
+      end;
+    end;
+  end;
+end;
+
+procedure TfrmMtoAlbaranesCompra.MostrarIvaLinea(
+  Sender: TcxCustomGridTableItem; ARecord: TcxCustomGridRecord;
+  var AText: string);
+var
+  Articulo: TcxGridDBColumn;
+  Porcentaje: Double;
+begin
+  if Assigned(dmmAlbaranesCompra) and (ARecord is TcxGridDataRow) and
+     dmmAlbaranesCompra.IvaProveedorPendiente then
+  begin
+    Articulo := tvLineasAlbaran.GetColumnByFieldName('CODIGO_ART_ALBCLIN');
+    if Assigned(Articulo) and dmmAlbaranesCompra.PrevisualizarIvaLinea(
+      VarToStr(ARecord.Values[Articulo.Index]), Porcentaje) then
+      AText := FormatFloat('0.##', Porcentaje);
+  end;
 end;
 
 // Lector de codigo de barras a nivel de formulario: al leer, activa la
@@ -2011,34 +2482,44 @@ begin
   AComp.Properties.PostPopupValueOnTab := True;
 end;
 
-procedure TfrmMtoAlbaranesCompra.cbbCODIGO_PRV_ALBCPropertiesButtonClick(
+procedure TfrmMtoAlbaranesCompra.SelectorEmisorButtonClick(
   Sender: TObject; AButtonIndex: Integer);
 var
-  sCodigo : string;
-  ds      : TDataSet;
+  Combo: TcxDBLookupComboBox;
+  Cabecera: TDataSet;
+  Codigo: string;
+  EsAgricultor, Encontrado: Boolean;
 begin
   inherited;
-  if (AButtonIndex >= 0) and
-     (AButtonIndex < cbbCODIGO_PRV_ALBC.Properties.Buttons.Count) and
-     (cbbCODIGO_PRV_ALBC.Properties.Buttons[
-        AButtonIndex].Kind = bkEllipsis) then
+  if (Sender is TcxDBLookupComboBox) and Assigned(dmmAlbaranesCompra) then
   begin
-    if Assigned(dmmAlbaranesCompra) then
+    Combo := TcxDBLookupComboBox(Sender);
+    Cabecera := dmmAlbaranesCompra.unqryTablaG;
+    if Combo.Visible and not Combo.Properties.ReadOnly and
+       (AButtonIndex >= 0) and
+       (AButtonIndex < Combo.Properties.Buttons.Count) and
+       (Combo.Properties.Buttons[
+        AButtonIndex].Kind = bkEllipsis) then
     begin
-      ds := dmmAlbaranesCompra.unqryTablaG;
-      if ds.IsEmpty then
+      if not Cabecera.Active or Cabecera.IsEmpty then
         MessageDlg_fza(SErrorAlbaranCompraNecesarioElegirProveedor,
-                   mtInformation, [mbOk], 0)
-      else if BuscarProveedorAlbaranCompra(sCodigo) then
+          mtInformation, [mbOk], 0)
+      else if Cabecera.FieldByName(Combo.DataBinding.DataField).CanModify and
+              (dsTablaG.AutoEdit or (Cabecera.State in dsEditModes)) then
       begin
-        if not (ds.State in [dsInsert, dsEdit]) then
-          ds.Edit;
-        ds.FieldByName('CODIGO_PRV_ALBC').AsString := sCodigo;
-        AplicarIvaExentoIntracomunitarioProveedor(
-          CrearLecturasImpuestos(ConexionPrincipal), ds,
-          'CODIGO_PRV_ALBC', 'ESIVA_EXENTO_INTRACOMUNITARIO_ALBC');
-        dmmAlbaranesCompra.CalcularTotalesAlbaranCompra;
-        ActualizarLabelProveedor;
+        EsAgricultor := Combo = cbbAgricultorAlbc;
+        if EsAgricultor then
+          Encontrado := BusquedaVisual.EjecutarBusqueda(ConexionPrincipal,
+            STituloBuscarAgricultores, SQL_CLIENTES_AGRICULTORES,
+            'CODIGO_PRV_PRV', Codigo, 'frmMtoAlbcAgricultorSearch', Self)
+        else
+          Encontrado := BuscarProveedorAlbaranCompra(Codigo);
+        if Encontrado then
+        begin
+          if not (Cabecera.State in dsEditModes) then
+            Cabecera.Edit;
+          Cabecera.FieldByName(Combo.DataBinding.DataField).AsString := Codigo;
+        end;
       end;
     end;
   end;
@@ -2107,14 +2588,14 @@ begin
   end;
 end;
 
-procedure TfrmMtoAlbaranesCompra.cbbCODIGO_PRV_ALBCKeyUp(Sender: TObject;
+procedure TfrmMtoAlbaranesCompra.SelectorEmisorKeyUp(Sender: TObject;
   var Key: Word; Shift: TShiftState);
 begin
   inherited;
   if (Key = VK_RETURN) and (ssCtrl in Shift) then
   begin
     Key := 0;
-    cbbCODIGO_PRV_ALBCPropertiesButtonClick(Sender, 1);
+    SelectorEmisorButtonClick(Sender, 1);
   end;
 end;
 
@@ -2159,7 +2640,10 @@ var
   sSku: string;
 begin
   sArt := ArticuloLineaActivaAlbaranCompra;
-  sSku := BuscarSkuAlbaranCompra(sArt);
+  if FModoRecogida and (sArt = '') then
+    sSku := BuscarArticuloAlbaranCompra
+  else
+    sSku := BuscarSkuAlbaranCompra(sArt);
   if sSku <> '' then
     AplicarArticuloAlbaranCompra(sSku);
 end;
@@ -2168,21 +2652,52 @@ procedure TfrmMtoAlbaranesCompra.colLineaAlbcCODIGO_UNIDADPropertiesValidate(
   Sender: TObject; var DisplayValue: Variant; var ErrorText: TCaption;
   var Error: Boolean);
 var
-  sCodigo: string;
+  sCodigo, SkuActual: string;
+  Resolucion: TArtResolucionEntrada;
+  Lineas: TDataSet;
 begin
   inherited;
-  if not Error then
+  if not Error and Assigned(dmmAlbaranesCompra) then
   begin
+    Lineas := dmmAlbaranesCompra.unqryAlbaranesCompraLineas;
     sCodigo := Trim(VarToStr(DisplayValue));
-    if sCodigo <> '' then
+    if FModoRecogida and (sCodigo <> '') then
+    begin
+      SkuActual := ValorTextoDataSetCompra(Lineas, 'CODIGO_UNIDAD_ALBCLIN');
+      if SameText(sCodigo, SkuActual) and
+         (ArticuloLineaActivaAlbaranCompra <> '') and
+         not Lineas.FieldByName('ATTR1_VALOR_ALBCLIN').IsNull then
+        DisplayValue := SkuActual
+      else
+      begin
+        Resolucion := FValidadorArticulos.Resolver(sCodigo);
+        Error := not Resolucion.Encontrado or Resolucion.RequiereSku;
+        if Error then
+        begin
+          ErrorText := Resolucion.Mensaje;
+          if ErrorText = '' then
+            ErrorText := Format(SAvisoArticuloRequiereSku, [sCodigo]);
+        end
+        else
+        begin
+          AplicarArticuloAlbaranCompra(sCodigo);
+          Error := not SameText(ArticuloLineaActivaAlbaranCompra,
+            Resolucion.CodigoArticulo) or
+            not SameText(ValorTextoDataSetCompra(Lineas,
+              'CODIGO_UNIDAD_ALBCLIN'), Resolucion.CodigoSku);
+          if Error then
+            ErrorText := SAvisoSkuLineaRecogida
+          else
+            DisplayValue := ValorTextoDataSetCompra(Lineas,
+              'CODIGO_UNIDAD_ALBCLIN');
+        end;
+      end;
+    end
+    else if sCodigo <> '' then
     begin
       AplicarArticuloAlbaranCompra(sCodigo);
-      if Assigned(dmmAlbaranesCompra) and
-         dmmAlbaranesCompra.unqryAlbaranesCompraLineas.Active and
-         (dmmAlbaranesCompra.unqryAlbaranesCompraLineas.
-            FindField('CODIGO_UNIDAD_ALBCLIN') <> nil) then
-        DisplayValue := dmmAlbaranesCompra.unqryAlbaranesCompraLineas.
-                          FieldByName('CODIGO_UNIDAD_ALBCLIN').AsString;
+      if Lineas.Active and Assigned(Lineas.FindField('CODIGO_UNIDAD_ALBCLIN')) then
+        DisplayValue := Lineas.FieldByName('CODIGO_UNIDAD_ALBCLIN').AsString;
     end;
   end;
 end;
@@ -2204,7 +2719,8 @@ begin
       AsegurarCabeceraPersistidaParaLineas;
       sNumero := Trim(dsCab.FieldByName('NUMERO_ALBC').AsString);
       sSerie := Trim(dsCab.FieldByName('SERIE_ALBC').AsString);
-      if (sNumero <> '') and (sNumero <> '0') and (sSerie <> '') then
+      if ((sNumero <> '') and (sNumero <> '0') and (sSerie <> '')) or
+         (FModoRecogida and (dsCab.State = dsInsert)) then
       begin
         if not dsLin.Active then
           dsLin.Open;
@@ -2322,10 +2838,19 @@ end;
 procedure TfrmMtoAlbaranesCompra.btnAnadirLineaClick(Sender: TObject);
 begin
   inherited;
-  // Graba antes la línea en edición (con lo tecleado en la celda): si no,
-  // la nueva heredaba lo que se tecleaba y la anterior se grababa con otro
-  // artículo y precio 0 (FZ-ISSUE-743).
-  ConfirmarLineaDocumento(tvLineasAlbaran);
+  if FModoRecogida and
+     dmmAlbaranesCompra.unqryAlbaranesCompraLineas.Active and
+     (dmmAlbaranesCompra.unqryAlbaranesCompraLineas.State in dsEditModes) and
+     (ArticuloLineaActivaAlbaranCompra <> '') then
+  begin
+    MessageDlg_fza('Cada albarán de recogida admite una sola línea.',
+      mtInformation, [mbOK], 0);
+    Abort;
+  end
+  else
+    ConfirmarLineaDocumento(tvLineasAlbaran);
+  if FModoRecogida then
+    dmmAlbaranesCompra.CompletarLoteCampoParaLineas;
   AsegurarCabeceraPersistidaParaLineas;
   // El OnEnter de la rejilla abre las lineas y construye el modo de
   // entrada: sin el, el alta se haria sobre las columnas del dfm.

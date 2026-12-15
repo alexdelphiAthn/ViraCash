@@ -1,8 +1,9 @@
 body { margin: 24px; max-width: 860px; color: #17252b; background: #fff;
        font: 15px/1.5 "Segoe UI", Arial, sans-serif; }
-h1, h2, h3 { line-height: 1.25; color: #134939; }
+h1, h2, h3, h4 { line-height: 1.25; color: #134939; }
 h2 { border-bottom: 1px solid #c9ded6; margin-top: 32px; padding-bottom: 6px; }
 h3 { margin-top: 22px; }
+h4 { font-size: 16px; margin: 24px 0 8px; }
 p { max-width: 74em; }
 a { color: #135c46; }
 .idiomas { margin: 0 0 12px; }

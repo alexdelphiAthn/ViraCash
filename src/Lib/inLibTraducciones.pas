@@ -954,6 +954,8 @@ begin
         AObjeto,
         ARuta,
         Propiedad);
+    if AObjeto is TcxImageComboBoxItem then
+      AplicarPropiedadObjeto(ARaiz, AObjeto, ARuta, 'Description');
     NumeroPropiedades := GetPropList(
       AObjeto.ClassInfo,
       [tkClass],

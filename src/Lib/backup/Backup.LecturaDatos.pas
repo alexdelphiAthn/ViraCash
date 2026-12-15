@@ -474,7 +474,16 @@ begin
     FEscritorLotes.EscribirClasico(
       FTransformador.CrearInsertClasico(FTieneAutoincremento));
   end;
-  FDataSet.Next;
+  try
+    FDataSet.Next;
+  except
+    on E: Exception do
+    begin
+      E.Message := Format('SELECT de %s, tras %d filas: %s',
+        [FNombreTabla, FFilas, E.Message]);
+      raise;
+    end;
+  end;
   if ((FFilas mod FFrecuenciaProgreso) = 0) or FDataSet.Eof then
   begin
     NotificarProgreso(FNombreTabla + ' (datos)', FFilas, FTotal);

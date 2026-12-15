@@ -20,7 +20,7 @@ unit inMtoModalSeleccionLote;
 interface
 
 uses
-  Winapi.Windows, Winapi.Messages, System.Classes, System.SysUtils, Vcl.Controls, Vcl.Forms,
+  Winapi.Windows, Winapi.Messages, System.Classes, System.SysUtils, System.Math, Vcl.Controls, Vcl.Forms, Vcl.StdCtrls,
   cxGraphics, cxStyles, cxCustomData, cxDataStorage, cxEdit, cxLabel,
   cxTextEdit, cxGrid,
   cxGridLevel, cxGridCustomTableView, cxGridTableView,
@@ -36,6 +36,7 @@ type
     tvLotes: TcxGridTableView;
     colElegir: TcxGridColumn;
     colLote: TcxGridColumn;
+    colAgrupacion: TcxGridColumn;
     colCaducidad: TcxGridColumn;
     colDias: TcxGridColumn;
     colEntrada: TcxGridColumn;
@@ -66,6 +67,9 @@ type
     procedure ConstruirPie;
     procedure CargarLotes;
     procedure ProponerCantidades;
+    procedure ServirAgrupacion(Sender: TObject);
+    function HayAgrupaciones: Boolean;
+    function SeleccionMezclaAgrupaciones: Boolean;
     function EsSerie: Boolean;
     function CantidadFila(AFila: Integer): Double;
     function CantidadElegida: Double;
@@ -109,7 +113,7 @@ function CrearSelectorLotesVisual(
 implementation
 
 uses
-  System.Variants, System.UITypes, Vcl.Graphics,
+  System.Variants, System.UITypes, Vcl.Graphics, Vcl.Dialogs,
   cxCheckBox, cxCurrencyEdit,
   inLibMsgTrazabilidad, inLibSeriesCodigosBarras, inMtoModalAltaSeries,
   inMtoModalHistoricoLote;
@@ -315,6 +319,8 @@ begin
 end;
 
 procedure TfrmModalSeleccionLote.ConstruirPie;
+var
+  Boton: TButton;
 begin
   lblAviso := AnadirEtiqueta(ALTO_AVISO);
   lblAviso.Align := alBottom;
@@ -322,6 +328,16 @@ begin
   lblPie := AnadirEtiqueta(ALTO_LINEA);
   lblPie.Top := lblAviso.Top - ScaleValue(ALTO_LINEA);
   lblPie.Align := alBottom;
+  if HayAgrupaciones and not FParametros.EsDevolucion then
+  begin
+    Boton := TButton.Create(Self);
+    Boton.Parent := pnlBody;
+    Boton.Align := alBottom;
+    Boton.Top := lblPie.Top - ScaleValue(30);
+    Boton.Height := ScaleValue(30);
+    Boton.Caption := 'Servir agrupación de la fila seleccionada';
+    Boton.OnClick := ServirAgrupacion;
+  end;
 end;
 
 function TfrmModalSeleccionLote.CrearColumna(
@@ -372,6 +388,8 @@ begin
     colLote := CrearColumna(SCaptionColumnaLote, TcxStringValueType,
                             ANCHO_LOTE);
   end;
+  colAgrupacion := CrearColumna('Agrupación', TcxStringValueType, ANCHO_LOTE);
+  colAgrupacion.Visible := HayAgrupaciones;
   colCaducidad := CrearColumna(SCaptionColumnaCaducidad, TcxStringValueType,
                                ANCHO_FECHA);
   colDias := CrearColumna(SCaptionColumnaDiasCaducidad, TcxIntegerValueType,
@@ -416,6 +434,7 @@ begin
     begin
       oDatos.Values[iFila, colElegir.Index] := False;
       oDatos.Values[iFila, colLote.Index] := TextoLote(FLotes[iFila].Lote);
+      oDatos.Values[iFila, colAgrupacion.Index] := FLotes[iFila].Agrupacion;
       oDatos.Values[iFila, colCaducidad.Index] :=
         TextoFecha(FLotes[iFila].FechaCaducidad);
       if FLotes[iFila].FechaCaducidad = SIN_FECHA then
@@ -439,6 +458,88 @@ begin
                         [FParametros.CodigoAlmacen]));
     btnAceptar.Enabled := False;
   end;
+end;
+
+function TfrmModalSeleccionLote.HayAgrupaciones: Boolean;
+var
+  Lote: TLoteDisponible;
+begin
+  Result := False;
+  for Lote in FLotes do
+    if Lote.Agrupacion <> '' then
+      Exit(True);
+end;
+
+function TfrmModalSeleccionLote.SeleccionMezclaAgrupaciones: Boolean;
+var
+  Grupo, Actual: string;
+  i, Elegidos: Integer;
+begin
+  Result := False;
+  Grupo := '';
+  Elegidos := 0;
+  for i := 0 to High(FLotes) do
+    if CantidadFila(i) > 0 then
+    begin
+      Inc(Elegidos);
+      Actual := FLotes[i].Agrupacion;
+      if Elegidos = 1 then
+        Grupo := Actual
+      else if (Grupo = '') or not SameText(Grupo, Actual) then
+        Exit(True);
+    end;
+end;
+
+procedure TfrmModalSeleccionLote.ServirAgrupacion(Sender: TObject);
+var
+  i, Fila: Integer;
+  Grupo: string;
+  Total, Solicitado, Acumulado, Anterior, Siguiente: Int64;
+  Pesos: TArray<Int64>;
+  Datos: TcxCustomDataController;
+begin
+  Datos := tvLotes.DataController;
+  Datos.PostEditingData;
+  Fila := tvLotes.Controller.FocusedRecordIndex;
+  if (Fila < 0) or (Fila > High(FLotes)) then
+    Exit;
+  Grupo := FLotes[Fila].Agrupacion;
+  if Grupo = '' then
+  begin
+    MostrarAviso('Seleccione una fila con agrupación');
+    Exit;
+  end;
+  SetLength(Pesos, Length(FLotes));
+  Total := 0;
+  Solicitado := Round(FParametros.Cantidad * 1000);
+  for i := 0 to High(FLotes) do
+    if SameText(FLotes[i].Agrupacion, Grupo) and
+       not EstaCaducado(FLotes[i].FechaCaducidad, FParametros.Hoy) then
+    begin
+      Pesos[i] := Max(0, Round(FLotes[i].Cantidad * 1000));
+      Inc(Total, Pesos[i]);
+    end;
+  if (Solicitado <= 0) or (Solicitado > Total) then
+  begin
+    MostrarAviso('La agrupación no tiene suficiente peso disponible');
+    Exit;
+  end;
+  Acumulado := 0;
+  Anterior := 0;
+  Datos.BeginUpdate;
+  try
+    for i := 0 to High(FLotes) do
+    begin
+      Inc(Acumulado, Pesos[i]);
+      Siguiente := Round(Acumulado / Total * Solicitado);
+      Datos.Values[i, colCantidad.Index] := (Siguiente - Anterior) / 1000;
+      Anterior := Siguiente;
+    end;
+  finally
+    Datos.EndUpdate;
+  end;
+  MostrarAviso('');
+  ActualizarPie(nil);
 end;
 
 procedure TfrmModalSeleccionLote.ProponerCantidades;
@@ -566,6 +667,12 @@ begin
       Result := False;
     end;
   end;
+  if Result and RequiereEleccionManual(FLotes) and
+     (Abs(CantidadElegida - FParametros.Cantidad) > 0.000001) then
+  begin
+    MostrarAviso('El reparto debe cubrir el peso completo de la línea.');
+    Result := False;
+  end;
   if Result and (CantidadElegida <= 0) then
   begin
     if EsSerie then
@@ -689,6 +796,14 @@ begin
   begin
     tvLotes.DataController.PostEditingData;
     Result := ValidarSeleccion;
+    if Result and RequiereEleccionManual(FLotes) and
+       SeleccionMezclaAgrupaciones then
+      Result := MessageDlg('El albarán tendrá una línea por lote. ' +
+        'Mantenga las partidas separadas e identificadas. Para juntarlas ' +
+        'en un envase, vuelva a Recogidas y use Reenvasar. Si las mezcla ' +
+        'sin registrarlo, no sabrá qué envases retirar ante una incidencia.' +
+        sLineBreak + sLineBreak + '¿Servir los lotes por separado?',
+        mtWarning, [mbYes, mbNo], 0, mbNo) = mrYes;
     if Result then
     begin
       FResultado.Aceptado := True;

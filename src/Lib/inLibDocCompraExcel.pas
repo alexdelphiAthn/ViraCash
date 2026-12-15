@@ -64,6 +64,7 @@ type
     FieldRefPrv: string;
     // Lineas: si True muestra columna Pr. Venta
     MostrarPrecioVenta: Boolean;
+    OcultarModeloProveedor: Boolean;
     UnidadesMedida: TUnidadesMedida;
   end;
 
@@ -80,7 +81,8 @@ procedure ExportarDocCompraVertical(
   const ACfg: TDocCompraCabCfg);
 
 function ScriptBaseDocumentoCompraExcel(AHorizontal,
-  AMostrarPrecioVenta: Boolean; const ACabecera: TDataSet): string;
+  AMostrarPrecioVenta: Boolean; const ACabecera: TDataSet;
+  AOcultarModeloProveedor: Boolean = False): string;
 
 function ResumenCantidadesCompra(ALineas: TDataSet): string;
 
@@ -612,13 +614,15 @@ end;
 procedure PintarCabeceraLineasHorizontal(
   Sheet: TdxSpreadSheetTableView;
   const AColumnas: TColumnasCompraHorizontal;
-  ANumTallas, AFila: Integer);
+  ANumTallas, AFila: Integer; AOcultarModeloProveedor: Boolean);
 var
   iColumna: Integer;
   iTalla: Integer;
 begin
   W(Sheet, AFila, AColumnas.Articulo, STextoCodArtCompras, True, ssahCenter);
-  W(Sheet, AFila, AColumnas.Referencia, STextoRefPrvCompras2, True, ssahCenter);
+  if not AOcultarModeloProveedor then
+    W(Sheet, AFila, AColumnas.Referencia, STextoRefPrvCompras2,
+      True, ssahCenter);
   W(Sheet, AFila, AColumnas.Descripcion, STextoDescripcionCompras, True,
     ssahCenter);
   W(Sheet, AFila, AColumnas.Color, STextoColorCompras, True, ssahCenter);
@@ -648,7 +652,8 @@ end;
 
 procedure PintarFilaCompraHorizontal(Sheet: TdxSpreadSheetTableView;
   const QLineas: TDataSet; const AColumnas: TColumnasCompraHorizontal;
-  ANumTallas, AFila: Integer; const AFormatoCantidad: string);
+  ANumTallas, AFila: Integer; const AFormatoCantidad: string;
+  AOcultarModeloProveedor: Boolean);
 var
   iTalla: Integer;
   rValor: Double;
@@ -656,8 +661,9 @@ var
 begin
   W(Sheet, AFila, AColumnas.Articulo,
     QLineas.FieldByName('CODIGO_ART').AsString);
-  W(Sheet, AFila, AColumnas.Referencia,
-    QLineas.FieldByName('REF_PRV').AsString);
+  if not AOcultarModeloProveedor then
+    W(Sheet, AFila, AColumnas.Referencia,
+      QLineas.FieldByName('REF_PRV').AsString);
   W(Sheet, AFila, AColumnas.Descripcion,
     QLineas.FieldByName('DESCRIPCION').AsString);
   W(Sheet, AFila, AColumnas.Color,
@@ -703,7 +709,7 @@ end;
 procedure PintarLineasCompraHorizontal(Sheet: TdxSpreadSheetTableView;
   const QLineas: TDataSet; const AColumnas: TColumnasCompraHorizontal;
   ANumTallas: Integer; var AFila: Integer; AUnidades: TUnidadesMedida;
-  out AFormatoTotal: string);
+  AOcultarModeloProveedor: Boolean; out AFormatoTotal: string);
 var
   sFormato: string;
 begin
@@ -720,7 +726,8 @@ begin
         if Length(sFormato) > Length(AFormatoTotal) then
           AFormatoTotal := sFormato;
         PintarFilaCompraHorizontal(
-          Sheet, QLineas, AColumnas, ANumTallas, AFila, sFormato);
+          Sheet, QLineas, AColumnas, ANumTallas, AFila, sFormato,
+          AOcultarModeloProveedor);
         Inc(AFila);
         QLineas.Next;
       end;
@@ -819,13 +826,13 @@ begin
     PintarGuiasCompraHorizontal(
       Sheet, QGuias, oColumnas, iNumTallas, iRow);
     PintarCabeceraLineasHorizontal(
-      Sheet, oColumnas, iNumTallas, iRow);
+      Sheet, oColumnas, iNumTallas, iRow, ACfg.OcultarModeloProveedor);
     MarcarSeccionDocumentoExcel(Sheet, sdeTitulosLineas, iRow, iRow);
     Inc(iRow);
     iFilaInicioLineas := iRow;
     PintarLineasCompraHorizontal(
       Sheet, QLineas, oColumnas, iNumTallas, iRow, ACfg.UnidadesMedida,
-      sFormatoCantidad);
+      ACfg.OcultarModeloProveedor, sFormatoCantidad);
     iFilaFinLineas := iRow - 1;
     MarcarFilasArticulosExcel(Sheet, iFilaInicioLineas, iFilaFinLineas);
     PintarTotalesCompraHorizontal(Sheet, oColumnas, iNumTallas,
@@ -833,6 +840,8 @@ begin
     PintarTotalesFiscalesCompra(
       Sheet, QMaster, iRow, oColumnas.Articulo);
     ConfigurarAnchosCompraHorizontal(Sheet, oColumnas, iNumTallas);
+    Sheet.Columns[oColumnas.Referencia].Visible :=
+      not ACfg.OcultarModeloProveedor;
   finally
     Sheet.EndUpdate;
   end;
@@ -851,14 +860,15 @@ const
   V_COL_TOTAL = 7;
 
 procedure PintarCabeceraLineasVertical(Sheet: TdxSpreadSheetTableView;
-  AFila: Integer);
+  AFila: Integer; AOcultarModeloProveedor: Boolean);
 var
   iColumna: Integer;
 begin
   W(Sheet, AFila, V_COL_LINEA, STextoLineaCompras, True, ssahCenter);
   W(Sheet, AFila, V_COL_ART, STextoArticuloCompras, True, ssahCenter);
   W(Sheet, AFila, V_COL_SKU, STextoSkuCompras, True, ssahCenter);
-  W(Sheet, AFila, V_COL_REF, STextoRefPrvCompras2, True, ssahCenter);
+  if not AOcultarModeloProveedor then
+    W(Sheet, AFila, V_COL_REF, STextoRefPrvCompras2, True, ssahCenter);
   W(Sheet, AFila, V_COL_DESC, STextoDescripcionCompras, True, ssahCenter);
   W(Sheet, AFila, V_COL_CANT, STextoCantCompras, True, ssahRight);
   W(Sheet, AFila, V_COL_PREC, STextoPrecioCompras, True, ssahRight);
@@ -877,7 +887,8 @@ begin
 end;
 
 procedure PintarFilaCompraVertical(Sheet: TdxSpreadSheetTableView;
-  const QLineas: TDataSet; AFila: Integer; const AFormatoCantidad: string);
+  const QLineas: TDataSet; AFila: Integer; const AFormatoCantidad: string;
+  AOcultarModeloProveedor: Boolean);
 var
   rValor: Double;
 begin
@@ -893,10 +904,9 @@ begin
     CampoTextoPrimero(QLineas,
       ['CODIGO_UNIDAD_ALBCLIN', 'CODIGO_UNIDAD_DEVCLIN',
        'CODIGO_UNIDAD_FACCLIN']));
-  W(Sheet, AFila, V_COL_REF,
-    CampoTextoPrimero(QLineas,
-      ['REF_PRV_ALBCLIN', 'REF_PRV_DEVCLIN',
-       'REF_PRV_FACCLIN']));
+  if not AOcultarModeloProveedor then
+    W(Sheet, AFila, V_COL_REF, CampoTextoPrimero(QLineas,
+      ['REF_PRV_ALBCLIN', 'REF_PRV_DEVCLIN', 'REF_PRV_FACCLIN']));
   W(Sheet, AFila, V_COL_DESC,
     CampoTextoPrimero(QLineas,
       ['DESCRIPCION_ARTICULO_ALBCLIN',
@@ -919,7 +929,7 @@ end;
 
 procedure PintarLineasCompraVertical(Sheet: TdxSpreadSheetTableView;
   const QLineas: TDataSet; var AFila: Integer; AUnidades: TUnidadesMedida;
-  out AFormatoTotal: string);
+  AOcultarModeloProveedor: Boolean; out AFormatoTotal: string);
 var
   sFormato: string;
 begin
@@ -936,7 +946,8 @@ begin
             'TIPO_CANTIDAD_ARTICULO_DEVCLIN', 'TIPO_CANTIDAD_ARTICULO_FACCLIN']));
         if Length(sFormato) > Length(AFormatoTotal) then
           AFormatoTotal := sFormato;
-        PintarFilaCompraVertical(Sheet, QLineas, AFila, sFormato);
+        PintarFilaCompraVertical(Sheet, QLineas, AFila, sFormato,
+          AOcultarModeloProveedor);
         Inc(AFila);
         QLineas.Next;
       end;
@@ -1000,24 +1011,26 @@ begin
     PintarCabeceraDoc(
       AConexion, Sheet, QMaster, ACfg, V_COL_TOTAL, iRow);
     Inc(iRow, 2);
-    PintarCabeceraLineasVertical(Sheet, iRow);
+    PintarCabeceraLineasVertical(Sheet, iRow, ACfg.OcultarModeloProveedor);
     MarcarSeccionDocumentoExcel(Sheet, sdeTitulosLineas, iRow, iRow);
     Inc(iRow);
     iFilaInicioLineas := iRow;
     PintarLineasCompraVertical(Sheet, QLineas, iRow, ACfg.UnidadesMedida,
-      sFormatoCantidad);
+      ACfg.OcultarModeloProveedor, sFormatoCantidad);
     iFilaFinLineas := iRow - 1;
     MarcarFilasArticulosExcel(Sheet, iFilaInicioLineas, iFilaFinLineas);
     PintarTotalesCompraVertical(
       Sheet, QMaster, iFilaInicioLineas, iFilaFinLineas, iRow, sFormatoCantidad);
     ConfigurarAnchosCompraVertical(Sheet);
+    Sheet.Columns[V_COL_REF].Visible := not ACfg.OcultarModeloProveedor;
   finally
     Sheet.EndUpdate;
   end;
 end;
 
 function ScriptBaseDocumentoCompraExcel(AHorizontal,
-  AMostrarPrecioVenta: Boolean; const ACabecera: TDataSet): string;
+  AMostrarPrecioVenta: Boolean; const ACabecera: TDataSet;
+  AOcultarModeloProveedor: Boolean): string;
 const
   LineasCompra = '''
     procedure EscribirLineas;
@@ -1244,7 +1257,8 @@ begin
   if AHorizontal then
   begin
     Titulo('1', STextoCodArtCompras);
-    Titulo('2', STextoRefPrvCompras2);
+    if not AOcultarModeloProveedor then
+      Titulo('2', STextoRefPrvCompras2);
     Titulo('3', STextoDescripcionCompras);
     Titulo('4', STextoColorCompras);
     Titulo('5', STextoSisCompras);
@@ -1280,7 +1294,8 @@ begin
     Titulo('1', STextoLineaCompras);
     Titulo('2', STextoArticuloCompras);
     Titulo('3', STextoSkuCompras);
-    Titulo('4', STextoRefPrvCompras2);
+    if not AOcultarModeloProveedor then
+      Titulo('4', STextoRefPrvCompras2);
     Titulo('5', STextoDescripcionCompras);
     Titulo('6', STextoCantCompras);
     Titulo('7', STextoPrecioCompras);

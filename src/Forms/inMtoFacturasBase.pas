@@ -706,6 +706,7 @@ uses
   inMtoFacturasAccionesVcl,
   // Factoria del contrato de entrada ColumnSKUcxGrid.
   inLibColumnasSku, inLibColumnasDocumento, inLibReagpVcl,
+  UniDataTrufaClasificacion,
   inLibEnterComoTabDesplegables,
   UniDataArticulosValidadorRepositorio, UniDataFacturasConfiguracion,
   UniDataGen,
@@ -2117,7 +2118,11 @@ begin
   // Contrato de entrada ColumnSKUcxGrid: Auto (desglose) por defecto;
   // F1 cicla los modos. La primera construccion se hace al abrir la
   // pantalla.
-  FModoEntradaSel := mcsAuto;
+  if ReagpEnUso(ParametrosApp) and EmpresaTrufa(ConexionPrincipal,
+    UbicacionSesion.Empresa) then
+    FModoEntradaSel := mcsSku
+  else
+    FModoEntradaSel := mcsAuto;
   FColsModoConstruido := False;
   FConstruyendoModo := False;
   if dmmFacturas.unqryLinFac.Active then

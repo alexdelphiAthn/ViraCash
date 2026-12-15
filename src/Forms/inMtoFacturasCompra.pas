@@ -315,6 +315,7 @@ type
     function PuedeActivarTallasHorizontal(var AMensaje: string): Boolean;
     procedure PersistirPreferenciaPivote;
     procedure ConstruirModoEntrada;
+    procedure ActualizarVisibilidadModeloProveedor;
     procedure CrearColumnasHostFacturaCompra;
     procedure ModoEntradaResuelto(const ACodArt, ASku,
                                   ADescripcion: string;
@@ -367,6 +368,7 @@ uses
   UniDataAplicacionArticuloCompra,
   inLibGridCantidad,
   inLibColumnasDocumento, UniDataColumnasDocumentoRepositorio,
+  UniDataTrufaClasificacion,
   UniDataGen,
   inLibBusquedasCompra,
   inLibValidacionDocumento, UniDataValidacionDocumentoRepositorio,
@@ -652,6 +654,7 @@ begin
     Traducciones.Aplicar(Self);
   RotularColumnasHostDocumentoCompra(
     tvLineasFactura, FModoEntradaSel, 'FACCLIN');
+  ActualizarVisibilidadModeloProveedor;
   ActualizarCaptionModoLineas;
 end;
 
@@ -1067,6 +1070,8 @@ end;
 procedure TfrmMtoFacturasCompra.dsTablaGDataChangeHook(Sender: TObject;
                                                        Field: TField);
 begin
+  if (Field = nil) or SameText(Field.FieldName, 'CODIGO_EMP_FACC') then
+    ActualizarVisibilidadModeloProveedor;
   if (Field = nil) and (pcFactura.ActivePage = tsAdjuntos) then
     CargarAdjuntos;
   if (Field = nil) or SameText(Field.FieldName, 'MODALIDAD_FACC') then
@@ -1488,6 +1493,7 @@ begin
   else
   begin
     CrearColumnasHostFacturaCompra;
+    ActualizarVisibilidadModeloProveedor;
     // Rotulo por modo EFECTIVO (Auto puede degradar a SKU si faltan
     // las columnas ATTR en la BBDD) y, en desglose, mostrar Color y
     // Talla con nombres globales desde el principio (patron albaranes
@@ -1509,6 +1515,15 @@ begin
     CrearColumnasDocumentoLecturas(
       dmmFacturasCompra.unqryTablaG.Connection).
         ListarNombresAtributosGlobales);
+end;
+
+procedure TfrmMtoFacturasCompra.ActualizarVisibilidadModeloProveedor;
+begin
+  if Assigned(tvLineasFactura) and Assigned(dsTablaG) and
+     Assigned(tvLineasFactura.GetColumnByFieldName('REF_PRV_FACCLIN')) then
+    AplicarVisibilidadModeloProveedor(tvLineasFactura, 'REF_PRV_FACCLIN',
+      EmpresaTrufaEnDocumento(ConexionPrincipal, dsTablaG.DataSet,
+        'CODIGO_EMP_FACC'));
 end;
 
 procedure TfrmMtoFacturasCompra.CrearColumnasHostFacturaCompra;

@@ -12,6 +12,38 @@
 </object>
 
 <li><object type="text/sitemap">
+<param name="Name" value="Estructuras gen&#233;ricas en Pascal Script">
+<param name="Local" value="es.htm#colecciones">
+</object>
+<ul>
+
+<li><object type="text/sitemap">
+<param name="Name" value="TLista &#183; Ordenar y sumar unidades">
+<param name="Local" value="es.htm#lista-generica">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="TDictionary &#183; Acumular unidades por art&#237;culo">
+<param name="Local" value="es.htm#diccionario-generico">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="TArray &#183; Buscar un precio tras ordenar">
+<param name="Local" value="es.htm#array-generico">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="TLista de objetos &#183; Crear dos botones en un formulario">
+<param name="Local" value="es.htm#botones-genericos">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Excel &#183; Contar pedidos por c&#243;digo con las tres colecciones">
+<param name="Local" value="es.htm#excel-genericos">
+</object>
+</ul>
+
+<li><object type="text/sitemap">
 <param name="Name" value="Leer un campo de la fila activa">
 <param name="Local" value="es.htm#leer-fila-activa">
 </object>
@@ -39,6 +71,26 @@
 <li><object type="text/sitemap">
 <param name="Name" value="Registro de la ficha">
 <param name="Local" value="es.htm#registro">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Ficha maestra, proveedor y fotos internas">
+<param name="Local" value="es.htm#ficha-fotos">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Servicios web y respuestas JSON">
+<param name="Local" value="es.htm#web-json">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Guardar y reutilizar credenciales">
+<param name="Local" value="es.htm#web-credenciales">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Enviar una foto original con su huella">
+<param name="Local" value="es.htm#web-foto">
 </object>
 
 <li><object type="text/sitemap">
@@ -74,6 +126,38 @@
 </object>
 
 <li><object type="text/sitemap">
+<param name="Name" value="Estructures gen&#232;riques en Pascal Script">
+<param name="Local" value="ca.htm#colecciones">
+</object>
+<ul>
+
+<li><object type="text/sitemap">
+<param name="Name" value="TLista &#183; Ordenar i sumar unitats">
+<param name="Local" value="ca.htm#lista-generica">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="TDictionary &#183; Acumular unitats per article">
+<param name="Local" value="ca.htm#diccionario-generico">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="TArray &#183; Cercar un preu despr&#233;s d&#8217;ordenar">
+<param name="Local" value="ca.htm#array-generico">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="TLista d&#8217;objectes &#183; Crear dos botons en un formulari">
+<param name="Local" value="ca.htm#botones-genericos">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Excel &#183; Comptar comandes per codi amb les tres col&#183;leccions">
+<param name="Local" value="ca.htm#excel-genericos">
+</object>
+</ul>
+
+<li><object type="text/sitemap">
 <param name="Name" value="Llegir un camp de la fila activa">
 <param name="Local" value="ca.htm#leer-fila-activa">
 </object>
@@ -101,6 +185,26 @@
 <li><object type="text/sitemap">
 <param name="Name" value="Registre de la fitxa">
 <param name="Local" value="ca.htm#registro">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Fitxa mestra, proveïdor i fotos internes">
+<param name="Local" value="ca.htm#ficha-fotos">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Serveis web i respostes JSON">
+<param name="Local" value="ca.htm#web-json">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Desar i reutilitzar credencials">
+<param name="Local" value="ca.htm#web-credenciales">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Enviar una foto original amb la seva empremta">
+<param name="Local" value="ca.htm#web-foto">
 </object>
 
 <li><object type="text/sitemap">
@@ -136,6 +240,38 @@
 </object>
 
 <li><object type="text/sitemap">
+<param name="Name" value="Generic data structures in Pascal Script">
+<param name="Local" value="en.htm#colecciones">
+</object>
+<ul>
+
+<li><object type="text/sitemap">
+<param name="Name" value="TLista &#183; Sort and add quantities">
+<param name="Local" value="en.htm#lista-generica">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="TDictionary &#183; Total quantities by item">
+<param name="Local" value="en.htm#diccionario-generico">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="TArray &#183; Find a price after sorting">
+<param name="Local" value="en.htm#array-generico">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Object lists &#183; Create two buttons on a form">
+<param name="Local" value="en.htm#botones-genericos">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Excel &#183; Count orders by code using all three collections">
+<param name="Local" value="en.htm#excel-genericos">
+</object>
+</ul>
+
+<li><object type="text/sitemap">
 <param name="Name" value="Read a field from the current row">
 <param name="Local" value="en.htm#leer-fila-activa">
 </object>
@@ -163,6 +299,26 @@
 <li><object type="text/sitemap">
 <param name="Name" value="Form record">
 <param name="Local" value="en.htm#registro">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Master record, supplier and internal photos">
+<param name="Local" value="en.htm#ficha-fotos">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Web services and JSON responses">
+<param name="Local" value="en.htm#web-json">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Save and reuse credentials">
+<param name="Local" value="en.htm#web-credenciales">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Upload an original photo with its hash">
+<param name="Local" value="en.htm#web-foto">
 </object>
 
 <li><object type="text/sitemap">
@@ -198,6 +354,38 @@
 </object>
 
 <li><object type="text/sitemap">
+<param name="Name" value="Pascal Script &#20013;&#30340;&#27867;&#22411;&#25968;&#25454;&#32467;&#26500;">
+<param name="Local" value="zh.htm#colecciones">
+</object>
+<ul>
+
+<li><object type="text/sitemap">
+<param name="Name" value="TLista &#183; &#25490;&#24207;&#24182;&#35745;&#31639;&#25968;&#37327;&#24635;&#21644;">
+<param name="Local" value="zh.htm#lista-generica">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="TDictionary &#183; &#25353;&#21830;&#21697;&#32047;&#35745;&#25968;&#37327;">
+<param name="Local" value="zh.htm#diccionario-generico">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="TArray &#183; &#25490;&#24207;&#21518;&#26597;&#25214;&#20215;&#26684;">
+<param name="Local" value="zh.htm#array-generico">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="&#23545;&#35937;&#21015;&#34920; &#183; &#22312;&#31383;&#20307;&#19978;&#21019;&#24314;&#20004;&#20010;&#25353;&#38062;">
+<param name="Local" value="zh.htm#botones-genericos">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Excel &#183; &#20351;&#29992;&#19977;&#31181;&#38598;&#21512;&#25353;&#20195;&#30721;&#32479;&#35745;&#35746;&#21333;&#25968;">
+<param name="Local" value="zh.htm#excel-genericos">
+</object>
+</ul>
+
+<li><object type="text/sitemap">
 <param name="Name" value="读取当前行的字段">
 <param name="Local" value="zh.htm#leer-fila-activa">
 </object>
@@ -225,6 +413,26 @@
 <li><object type="text/sitemap">
 <param name="Name" value="Registro de la ficha">
 <param name="Local" value="zh.htm#registro">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="主记录、供应商和内部照片">
+<param name="Local" value="zh.htm#ficha-fotos">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="Web 服务与 JSON 响应">
+<param name="Local" value="zh.htm#web-json">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="保存和复用凭据">
+<param name="Local" value="zh.htm#web-credenciales">
+</object>
+
+<li><object type="text/sitemap">
+<param name="Name" value="上传原图及其哈希值">
+<param name="Local" value="zh.htm#web-foto">
 </object>
 
 <li><object type="text/sitemap">

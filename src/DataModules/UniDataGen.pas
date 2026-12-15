@@ -141,6 +141,8 @@ type
     procedure ConfigurarDetalleDocumento(ADatos: TDataSet;
       const ATabla, AClaves: string; AProtegerInsercion: Boolean = False);
     procedure ComprobarCabeceraDocumento(AConexion: TUniConnection);
+    function CabeceraBloqueadaPorEscrituraDetalle: Boolean; virtual;
+    procedure DespuesConfirmarGuardadoDocumento(ADatos: TDataSet); virtual;
     function GrabaCabeceraEnTransaccionExterna: Boolean;
     procedure RechazarDocumentoModificado;
     procedure ComprobarValoresRegistroDocumento(ALocal, AServidor: TDataSet;
@@ -1121,7 +1123,8 @@ begin
       if ADatos <> unqryTablaG then
         ComprobarRegistroDocumento(FCabeceraDocumento,
           unqryTablaG.State = dsEdit, Registro.TransaccionPropia);
-      if Edicion then
+      if Edicion and ((ADatos <> unqryTablaG) or
+         not CabeceraBloqueadaPorEscrituraDetalle) then
         ComprobarRegistroDocumento(Registro^, True);
     end;
     if Assigned(Registro.AntesGrabar) then
@@ -1158,12 +1161,19 @@ begin
     if Registro.ReleerTrasGrabar and (ADatos.State = dsBrowse) then
       unqryTablaG.RefreshRecord;
     if TransaccionPropia then
+    begin
       Conexion.Commit;
+      DespuesConfirmarGuardadoDocumento(ADatos);
+    end;
   except
     if TransaccionPropia and Conexion.InTransaction then
       Conexion.Rollback;
     raise;
   end;
+end;
+
+procedure TdmBase.DespuesConfirmarGuardadoDocumento(ADatos: TDataSet);
+begin
 end;
 
 procedure TdmBase.ErrorGrabarDocumento(ADatos: TDataSet;
@@ -1285,6 +1295,11 @@ procedure TdmBase.RechazarDocumentoModificado;
 begin
   FClaveDocumentoDesactualizado := ClaveDocumentoActual;
   raise EValidacionBBDD.Create(SAvisoDocumentoModificado);
+end;
+
+function TdmBase.CabeceraBloqueadaPorEscrituraDetalle: Boolean;
+begin
+  Result := False;
 end;
 
 function TdmBase.GrabaCabeceraEnTransaccionExterna: Boolean;

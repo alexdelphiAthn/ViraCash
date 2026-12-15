@@ -174,6 +174,8 @@ procedure AjustarAnchosTallasPedidoCompra(
 function CrearColumnaDescuentoCompra(AVista: TcxGridDBTableView;
   const ASufijo: string): TcxGridDBColumn;
 
+procedure AplicarVisibilidadModeloProveedor(AVista: TcxGridDBTableView;
+  const ACampo: string; AOcultar: Boolean);
 function CrearColumnasHostDocumentoCompra(
   AVista: TcxGridDBTableView; AModo: TModoColumnasSku;
   const APrefijoLinea: string): TColumnasHostDocumentoCompra;
@@ -730,10 +732,14 @@ begin
            mtConfirmation, [mbYes, mbNo], 0) = mrYes then
         oPivote.BorrarGrupoActual;
     end
-    else if (ALineas.State = dsInsert) and
-            LineaDocumentoSinArticulo(ALineas) then
-      // Línea en blanco sin grabar: no hay nada que confirmar.
-      ALineas.Cancel
+    else if ALineas.State = dsInsert then
+    begin
+      // Una línea sin publicar sólo tiene un búfer local.
+      if LineaDocumentoSinArticulo(ALineas) or
+         (MessageDlg_fza(APregunta, mtConfirmation, [mbYes, mbNo],
+           0) = mrYes) then
+        ALineas.Cancel;
+    end
     else if (not ALineas.IsEmpty) and
             (MessageDlg_fza(APregunta, mtConfirmation, [mbYes, mbNo],
                0) = mrYes) then
@@ -930,6 +936,19 @@ begin
   TcxCurrencyEditProperties(Result.Properties).MinValue := 0;
   TcxCurrencyEditProperties(Result.Properties).MaxValue := 100;
   TcxCurrencyEditProperties(Result.Properties).DisplayFormat := '0.00 "%"';
+end;
+
+procedure AplicarVisibilidadModeloProveedor(AVista: TcxGridDBTableView;
+  const ACampo: string; AOcultar: Boolean);
+var
+  Columna: TcxGridDBColumn;
+begin
+  Columna := AVista.GetColumnByFieldName(ACampo);
+  if Assigned(Columna) and (Columna.VisibleForCustomization = AOcultar) then
+  begin
+    Columna.VisibleForCustomization := not AOcultar;
+    Columna.Visible := not AOcultar;
+  end;
 end;
 
 function CrearColumnasHostDocumentoCompra(

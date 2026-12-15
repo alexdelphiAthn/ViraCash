@@ -10,11 +10,16 @@
 <h1>Programming help · ViraCash</h1>
 <ul class="temas">
 <li><a href="#pascal-tms">Pascal Script notes (TMS)</a></li>
+<li><a href="#colecciones">Generic data structures in Pascal Script</a></li>
 <li><a href="#leer-fila-activa">Read a field from the current row</a></li>
 <li><a href="#personalizar-excel">Customize Excel</a></li>
 <li><a href="#promociones">POS promotions</a></li>
 <li><a href="#ejemplos">Promotion examples</a></li>
 <li><a href="#registro">Form record</a></li>
+<li><a href="#ficha-fotos">Master record, supplier and internal photos</a></li>
+<li><a href="#web-json">Web services and JSON responses</a></li>
+<li><a href="#web-credenciales">Save and reuse credentials</a></li>
+<li><a href="#web-foto">Upload an original photo with its hash</a></li>
 <li><a href="#enlaces-consultoria">Link tables and views from Consulting</a></li>
 <li><a href="#mantenimientos">Actions that open maintenance screens</a></li>
 <li><a href="#selectores">Selectors</a></li>
@@ -156,8 +161,18 @@ end.</code></pre>
   ShowMessage(Serie + ': ' + IntToStr(Cantidad))
 else
   ShowMessage('Revisa la serie y la cantidad');</code></pre>
-<h3 id="colecciones">Lists and dictionaries with Colecciones</h3>
-<p>Add <code>Colecciones</code> to the unit’s <code>uses</code> clause. This example returns 11. After sorting, <code>Unidades.Elemento(0)</code> is 3.</p>
+<h3 id="colecciones">Generic data structures in Pascal Script</h3>
+<p>Put the type between <code>&lt;</code> and <code>&gt;</code>. Place <code>uses Colecciones;</code> before the declarations. If the unit already has a <code>uses</code> clause, add <code>Colecciones</code> to it, for example <code>uses Classes, Colecciones;</code>.</p>
+<ul>
+<li>To add and read items in order, use <a href="#lista-generica"><code>TLista&lt;T&gt;</code></a>.</li>
+<li>To look up a value by key, use <a href="#diccionario-generico"><code>TDictionary&lt;TClave, TValor&gt;</code></a>.</li>
+<li>To sort values or find their positions, use <a href="#array-generico"><code>TArray&lt;T&gt;</code></a>.</li>
+</ul>
+<p><a href="#botones-genericos">Buttons in the designer</a> · <a href="#excel-genericos">Excel summary</a></p>
+<p>Each example that sets <code>Result</code> is a separate script. Press F5 on the assignment line to set a breakpoint. When execution pauses, check the <a href="#variables-depurador">Variables window</a>.</p>
+<h4 id="lista-generica">TLista · Sort and add quantities</h4>
+<p>Lists support <code>Integer</code>, <code>Int64</code>, <code>Double</code>, <code>Boolean</code> and <code>string</code>. After sorting, <code>Unidades.Elemento(0)</code> is 3. The two items add up to 11.</p>
+<p>Use <code>TLista&lt;Integer&gt;</code> for a list of integers. Type <code>Unidades.</code> to see its methods and properties. Call <code>Free</code> in <code>finally</code> to release the list even if an error occurs.</p>
 <pre><code>uses Colecciones;
 
 var
@@ -174,10 +189,48 @@ begin
   end;
 end.</code></pre>
 <p>Use <code>TLista&lt;Integer&gt;</code> for 32-bit integers and <code>TLista&lt;string&gt;</code> for strings. Both support <code>Cantidad</code>, <code>Agregar(valor)</code>, <code>Elemento(indice)</code>, <code>Asignar(indice, valor)</code>, <code>Eliminar(indice)</code>, <code>Contiene(valor)</code>, <code>Ordenar</code>, <code>Vaciar</code> and <code>ComoArray</code>. Indexes start at zero. <code>ComoArray</code> returns a copy.</p>
-<p>You can also use <code>Int64</code>, <code>Double</code> and <code>Boolean</code>. Forms support component types from the palette. Type a dot after <code>TLista&lt;TcxButton&gt;</code> to see <code>Create</code>. Type <code>Botones.</code> to see list members or <code>Botones.Elemento(0).</code> to see button members. The list stores references. Creating or freeing the list does not create or destroy buttons. To display a button, create it and set its <code>Parent</code>. Component lists do not support <code>Ordenar</code> or <code>ComoArray</code>.</p>
 <p><code>SumarEnteros([8, 3])</code> returns a 64-bit integer. <code>OrdenarEnteros</code> and <code>OrdenarTextos</code> return a sorted copy of a one-dimensional array.</p>
+<h4 id="diccionario-generico">TDictionary · Total quantities by item</h4>
+<p>On the first call for A, <code>TryGetValue</code> returns <code>False</code> and the count starts at zero. <code>AddOrSetValue</code> creates the entry or updates its value. After both calls, <code>Stock['A']</code> is 11 and <code>Stock.Count</code> is 1.</p>
+<pre><code>uses Colecciones;
+
+var
+  Stock: TDictionary&lt;string, Integer&gt;;
+
+procedure Sumar(Codigo: string; Unidades: Integer);
+var
+  Anterior: Integer;
+begin
+  if not Stock.TryGetValue(Codigo, Anterior) then
+    Anterior := 0;
+  Stock.AddOrSetValue(Codigo, Anterior + Unidades);
+end;
+
+begin
+  Stock := TDictionary&lt;string, Integer&gt;.Create;
+  try
+    Sumar('A', 8);
+    Sumar('A', 3);
+    Result := Stock['A'];
+  finally
+    Stock.Free;
+  end;
+end.</code></pre>
+<p>Use <code>Stock.TryGetValue(Clave, Valor)</code> to read a key that may be missing. <code>Keys, Values</code> return snapshots you can assign to arrays. Release the dictionary with <code>Free</code>. The array is managed automatically.</p>
 <p>Create a dictionary with <code>TDiccionarioTexto.Create</code>. Keys are case-sensitive. <code>Asignar(clave, valor)</code> adds or replaces a <code>Variant</code> value. Check <code>Contiene(clave)</code> before reading <code>Valor(clave)</code>. The dictionary also supports <code>Cantidad</code>, <code>Eliminar(clave)</code> and <code>Vaciar</code>. Call <code>Free</code> in the <code>finally</code> block.</p>
-<h3>Generic dictionaries and arrays</h3>
+<h4 id="array-generico">TArray · Find a price after sorting</h4>
+<p>After <code>Sort</code>, the prices are 3.25, 6 and 9.50. <code>IndexOf</code> returns 1 for the price 6 because the first position is 0. A missing price returns −1.</p>
+<pre><code>uses Colecciones;
+
+var
+  Precios: TArray&lt;Double&gt;;
+begin
+  Precios := TArray&lt;Double&gt;.Create(9.50, 3.25, 6.00);
+  TArray&lt;Double&gt;.Sort(Precios);
+  Result := TArray&lt;Double&gt;.IndexOf(Precios, 6.00);
+end.</code></pre>
+<p><code>TArray&lt;Integer&gt;.Create(8)</code> creates a one-element array containing 8. <code>Length(Unidades)</code> gives its length. <code>TArray&lt;Integer&gt;.Sort(Unidades)</code> sorts it in place and <code>TArray&lt;Integer&gt;.IndexOf(Unidades, 8)</code> returns a zero-based index or −1 if the value is absent.</p>
+<h4>Combine a dictionary and an array</h4>
 <p>The example returns 3. Choose each key, value and array element type from <code>Integer, Int64, Double, Boolean, string</code>.</p>
 <pre><code>uses Colecciones;
 
@@ -196,9 +249,34 @@ begin
     Stock.Free;
   end;
 end.</code></pre>
-<p>Use <code>Stock.TryGetValue(Clave, Valor)</code> to read a key that may be missing. <code>Keys, Values</code> return snapshots you can assign to arrays. Release the dictionary with <code>Free</code>. The array is managed automatically.</p>
-<p><code>TArray&lt;Integer&gt;.Create(8)</code> creates a one-element array containing 8. <code>Length(Unidades)</code> gives its length. <code>TArray&lt;Integer&gt;.Sort(Unidades)</code> sorts it in place and <code>TArray&lt;Integer&gt;.IndexOf(Unidades, 8)</code> returns a zero-based index or −1 if the value is absent.</p>
-<h3>Object references</h3>
+<h4 id="botones-genericos">Object lists · Create two buttons on a form</h4>
+<p>In the designer, keep the form directive and assign <code>AlCrear</code> to <code>OnCreate</code>. If a handler already exists, merge the variables and body into it. <code>TLista&lt;TcxButton&gt;.Create</code> creates an empty list. Each call to <code>TcxButton.Create</code> creates a button. Aceptar appears above Cancelar.</p>
+<pre><code>uses Classes, Controls, Forms, Colecciones;
+
+procedure AlCrear(Sender: TObject);
+var
+  Botones: TLista&lt;TcxButton&gt;;
+  Boton: TcxButton;
+  I: Integer;
+begin
+  Botones := TLista&lt;TcxButton&gt;.Create;
+  try
+    for I := 0 to 1 do
+    begin
+      Boton := TcxButton.Create(Sender);
+      Boton.Parent := Sender;
+      Boton.Left := 16;
+      Boton.Top := 16 + I * 36;
+      Botones.Agregar(Boton);
+    end;
+    Botones.Elemento(0).Caption := 'Aceptar';
+    Botones.Elemento(1).Caption := 'Cancelar';
+  finally
+    Botones.Free;
+  end;
+end;</code></pre>
+<p>Forms support component types from the palette. Type a dot after <code>TLista&lt;TcxButton&gt;</code> to see <code>Create</code>. Type <code>Botones.</code> to see list members or <code>Botones.Elemento(0).</code> to see button members. The list stores references. Creating or freeing the list does not create or destroy buttons. To display a button, create it and set its <code>Parent</code>. Component lists do not support <code>Ordenar</code> or <code>ComoArray</code>.</p>
+<h4>Access a button by name and position</h4>
 <p>Lists, dictionary values and array elements support <code>TObject, TComponent, TStringList</code> and components from the palette. Keys are scalar. Use this handler when creating a form, with the form as <code>Sender</code>.</p>
 <pre><code>uses Classes, Controls, Forms, Colecciones;
 
@@ -222,6 +300,52 @@ begin
   end;
 end;</code></pre>
 <p>The form owns the button. Freeing a collection leaves its objects alive. When a component is destroyed the list drops it and the dictionary removes all keys pointing to it. Arrays retain their references. Keep array elements and non-component objects alive while in use. Object arrays support <code>Create, IndexOf</code> and check the element type at creation.</p>
+<h4 id="excel-genericos">Excel · Count orders by code using all three collections</h4>
+<p>In a test copy of <strong>Customize Excel</strong>, replace the contents of <strong>Code</strong> with this script and press <strong>Preview (F9)</strong>. Use a workbook without a sheet named <code>PruebaStock</code>. If that sheet exists, <code>NuevaHoja</code> activates it and the example writes to it.</p>
+<pre><code>uses Colecciones;
+
+var
+  Pedidos: TLista&lt;string&gt;;
+  Totales: TDictionary&lt;string, Integer&gt;;
+  Codigos: TArray&lt;string&gt;;
+  Codigo: string;
+  I, Cantidad: Integer;
+begin
+  Pedidos := TLista&lt;string&gt;.Create;
+  try
+    Pedidos.Agregar('B');
+    Pedidos.Agregar('A');
+    Pedidos.Agregar('B');
+
+    Totales := TDictionary&lt;string, Integer&gt;.Create;
+    try
+      for I := 0 to Pedidos.Cantidad - 1 do
+      begin
+        Codigo := Pedidos.Elemento(I);
+        if not Totales.TryGetValue(Codigo, Cantidad) then
+          Cantidad := 0;
+        Totales.AddOrSetValue(Codigo, Cantidad + 1);
+      end;
+
+      Codigos := Totales.Keys;
+      TArray&lt;string&gt;.Sort(Codigos);
+      Excel.NuevaHoja('PruebaStock');
+      Excel.EscribirEn('A1', 'Código');
+      Excel.EscribirEn('B1', 'Cantidad');
+      for I := 0 to Length(Codigos) - 1 do
+      begin
+        Codigo := Codigos[I];
+        Excel.Escribir(I + 2, 1, Codigo);
+        Excel.Escribir(I + 2, 2, Totales[Codigo]);
+      end;
+    finally
+      Totales.Free;
+    end;
+  finally
+    Pedidos.Free;
+  end;
+end.</code></pre>
+<p>The list keeps the three orders B, A and B. The dictionary counts orders by code and the array sorts the keys. On <strong>PruebaStock</strong>, row 2 shows A and 1, and row 3 shows B and 2. Array indices start at 0 and Excel rows at 1. <code>I + 2</code> leaves the first row for headings.</p>
 <h3>Lists, arrays and objects</h3>
 <p>With <code>Classes</code>, use <code>TStringList</code> for text and <code>TList</code> for objects without a type parameter. <code>TList&lt;Integer&gt;</code> produces an error in Consulting. For a known number of values, you can declare an array such as <code>array[0..2] of Integer</code>. The first index of an array or list is <code>0</code>.</p>
 <p>Use a dot to access properties and methods, as in <code>Albaranes.Count</code> and <code>Albaranes.Add(...)</code>. Check <code>Assigned</code> before using a reference that may be empty. Use <code>try ... finally</code> to free a list your code creates. The form manages its own controls.</p>
@@ -257,6 +381,7 @@ end.</code></pre>
 <p>To save the layout for reuse, click <strong>Save</strong>, give it a name and choose <strong>User</strong>, <strong>Group</strong>, or <strong>Everyone</strong>. The <strong>Everyone</strong> scope requires administrator permissions. When you click <strong>Excel</strong> from Print, the selector opens if layouts are available. You can select or delete a layout, or open the original workbook. To switch layouts, close the viewer and click <strong>Excel</strong> again. <strong>Save Excel</strong> saves the current workbook as a file.</p>
 <p>Type <code>Excel.</code> to see its properties and methods. To use collections, add <code>uses Colecciones;</code> before <code>var</code> and declare a variable such as <code>Columnas: TLista&lt;Integer&gt;;</code>. Inside the <code>begin</code> block, type <code>Columnas.</code> and press Enter or Tab to insert the selected name. Press Ctrl+Space to reopen the list after the dot or the first few letters.</p>
 <p>The Excel debugger opens the same <a href="#variables-depurador">Variables window</a> as the designer.</p>
+<p><a href="#colecciones">See examples of generic data structures</a> · <a href="#excel-genericos">Excel · Count orders by code using all three collections</a></p>
 <h3 id="probar-excel">Test your changes before saving</h3>
 <p>Click <strong>Preview (F9)</strong> to preview the script and <strong>View original</strong> to see the report workbook. Close either view to return to the editor. If Pascal reports an error, the editor highlights the line.</p>
 <p>Click <strong>Debug</strong> to pause at the start. Click the gutter or press <strong>F5</strong> to set a breakpoint. Use <strong>F7</strong> to step into, <strong>F8</strong> to step over and <strong>F9</strong> to continue. <strong>Stop</strong> cancels the run.</p>
@@ -420,6 +545,86 @@ begin
   ShowMessage(Formulario.Name);
   Consultoria.Mostrar(Formulario);
 end.</code></pre>
+<h2 id="ficha-fotos">Master record, supplier and internal photos</h2>
+<p>Include <code>SysUtils</code> in the <code>uses</code> clause of an Items form unit. Add a <code>TcxLabel</code> named <code>lblEstado</code> and a <code>TcxImage</code> named <code>Imagen0</code>. Assign <code>VerFicha</code> to <code>OnShow</code> to display the first photo.</p>
+<pre><code>procedure VerFicha(Sender: TObject);
+var
+  Ruta: string;
+begin
+  Imagen0.Visible := False;
+  lblEstado.Caption := Consultoria.ClaveMaestra + ' ' +
+    Consultoria.TextoMaestro('DESCRIPCION_ART') + ' / ' +
+    Consultoria.ProveedorPrincipal;
+  if Consultoria.CargarFotos &gt; 0 then
+  begin
+    Ruta := Consultoria.MiniaturaFoto(0);
+    if FileExists(Ruta) then
+    begin
+      Imagen0.Picture.LoadFromFile(Ruta);
+      Imagen0.Visible := True;
+    end;
+  end;
+end;</code></pre>
+<p><code>ClaveMaestra</code> returns the host record key or an empty string outside a record tab. <code>TextoMaestro</code> reads fields included in the element. For Suppliers, use <code>TextoMaestro('NOMBRE_PRV')</code>.</p>
+<p>With master key <code>CODIGO_ART_ART</code>, <code>ProveedorPrincipal</code> returns the main supplier code, an empty string if none exists, or an error if several suppliers are marked as primary. <code>CargarFotos</code> refreshes the list and returns the count. Indexes run from zero to count minus one, with general photos first and variants next. <code>UnidadFoto(I)</code> is empty for general photos. <code>MiniaturaFoto(I)</code> falls back to the original when the preview is missing.</p>
+<h2 id="web-json">Web services and JSON responses</h2>
+<p>The <code>Web</code> object is available in project forms. Copy this procedure into a unit that uses <code>SysUtils</code> and assign <code>Consultar</code> to a button’s <code>OnClick</code> event. Use a <code>TcxLabel</code> named <code>lblEstado</code>. Replace the example domain, paths and field names with those of your service.</p>
+<pre><code>procedure Consultar(Sender: TObject);
+begin
+  Web.Conectar('https://api.example.com');
+  Web.Leer('/marcas');
+  lblEstado.Caption := IntToStr(Web.Cantidad('marcas'));
+  if Web.Cantidad('marcas') &gt; 0 then
+    lblEstado.Caption := lblEstado.Caption + ' / ' +
+      Web.Texto('marcas[0].nombre');
+end;</code></pre>
+<p><code>Conectar</code> starts a fresh session with an HTTPS origin without a path. Requests share cookies until you reconnect. <code>Leer</code> issues a GET using a path starting with a single slash. For <code>{"marcas":[{"nombre":"Sol"}]}</code>, the label shows <code>1 / Sol</code>.</p>
+<p><code>Texto</code> reads the latest response and returns an empty string for null or missing values. <code>Cantidad</code> returns zero unless the path points to an array. HTTP errors and invalid JSON raise exceptions you can handle with <code>try … except</code>.</p>
+<h2 id="web-credenciales">Save and reuse credentials</h2>
+<p>Assign <code>GuardarUsuario</code> to the save button. Use two <code>TcxTextEdit</code> controls named <code>edtUsuario</code> and <code>edtClave</code>. Set <code>Properties.EchoMode = eemPassword</code> on the second one. The example service confirms access with <code>{"estado":"ok"}</code>.</p>
+<pre><code>procedure GuardarUsuario(Sender: TObject);
+begin
+  try
+    Web.Conectar('https://api.example.com');
+    Web.Preparar;
+    Web.Campo('usuario', edtUsuario.Text);
+    Web.Campo('clave', edtClave.Text);
+    Web.Enviar('/sesion');
+    if Web.Texto('estado') = 'ok' then
+      Web.GuardarAcceso(edtUsuario.Text, edtClave.Text);
+  finally
+    edtClave.Text := '';
+  end;
+end;</code></pre>
+<p><code>GuardarAcceso</code> uses Windows Credential Manager for the current Windows account, database server and port, database, project and web origin. Once connected, <code>Web.Usuario</code> returns the saved username or an empty string. <code>Web.Credenciales('usuario', 'clave')</code> adds both fields to the request. Keep passwords out of scripts.</p>
+<p>To forget the login, connect to the same origin and call <code>Web.OlvidarAcceso</code>. This deletes the local credential and resets the session.</p>
+<h2 id="web-foto">Upload an original photo with its hash</h2>
+<p>Assign <code>EnviarFoto</code> to a button on an item record. Use <code>SysUtils</code> and <code>lblEstado</code> as in the first example. This service accepts credentials in the same POST. If yours uses a cookie, sign in before uploading and avoid calling <code>Conectar</code> again between requests.</p>
+<pre><code>procedure EnviarFoto(Sender: TObject);
+var
+  I: Integer;
+  Ruta: string;
+begin
+  Web.Conectar('https://api.example.com');
+  if (Web.Usuario &lt;&gt; '') and (Consultoria.CargarFotos &gt; 0) then
+  begin
+    I := 0;
+    Ruta := Consultoria.FotoOriginal(I);
+    if FileExists(Ruta) then
+    begin
+      Web.Preparar;
+      Web.Credenciales('usuario', 'clave');
+      Web.Campo('articulo', Consultoria.ClaveMaestra);
+      Web.Campo('variante', Consultoria.UnidadFoto(I));
+      Web.Campo('sha256', Web.HuellaArchivo(Ruta));
+      Web.Imagen('foto', Ruta);
+      Web.Enviar('/fotos');
+      lblEstado.Caption := Web.Texto('estado');
+    end;
+  end;
+end;</code></pre>
+<p>Replace <code>I := 0</code> with the selected index. <code>FotoOriginal</code> gives the path to the original. <code>HuellaArchivo</code> returns its lowercase SHA-256 hash or an empty string for a missing file. <code>Imagen</code> attaches a JPG, JPEG, PNG or WebP file at its original resolution.</p>
+<p><code>Preparar</code> starts an empty form, <code>Campo</code> adds a text field and <code>Enviar</code> submits a multipart POST and clears the request data. To upload several photos individually, repeat the block starting at <code>Preparar</code> for each selected index.</p>
 <h2 id="enlaces-consultoria">Link tables and views from Consulting</h2>
 <p>Use <code>Enlaces</code> in project forms and in the <code>AntesGuardar</code> and <code>Selectores</code> units. The lookup reads the active database and requires the Consulting design permission.</p>
 <p><code>EnlazarRegistro</code> looks up a record by key. <code>EnlazarRegistroFiltrado</code> adds an equality condition. Store the result in a <code>Variant</code> and use <code>CampoEnlazado</code> to read several fields with a single query.</p>

@@ -83,6 +83,8 @@ type
     constructor Create(AConexion: TUniConnection;
       const APermisos: IPermisosAplicacion; const AUsuario: string;
       AOwner: TComponent = nil); reintroduce;
+    function AmbitoProyecto(const AGrupo: string): string;
+    function ProveedorPrincipal(const AArticulo: string): string;
     function PuedeDisenar: Boolean;
     function BuscarValorEnOrigen(const AOrigen, ACampoClave, ACampoResultado,
       ACampoFiltro: string; const AClave, AFiltro: Variant): Variant;
@@ -491,6 +493,37 @@ begin
   Result := TUniQuery.Create(nil);
   Result.Connection := FConexion;
   Result.SQL.Text := ASql;
+end;
+
+function TRepositorioPaginas.AmbitoProyecto(const AGrupo: string): string;
+begin
+  Result := FConexion.Server + ':' + IntToStr(FConexion.Port) + '/' +
+    FConexion.Database + '/' + AGrupo;
+end;
+
+function TRepositorioPaginas.ProveedorPrincipal(
+  const AArticulo: string): string;
+var
+  oConsulta: TUniQuery;
+begin
+  Result := '';
+  oConsulta := Consulta('SELECT CODIGO_PRV_AP FROM ' +
+    'fza_articulos_proveedores WHERE CODIGO_ART_AP = :articulo ' +
+    'AND ESPROVEEDORPRINCIPAL_AP = ''S'' LIMIT 2');
+  try
+    oConsulta.ParamByName('articulo').AsString := AArticulo;
+    oConsulta.Open;
+    if not oConsulta.IsEmpty then
+    begin
+      Result := oConsulta.Fields[0].AsString;
+      oConsulta.Next;
+      if not oConsulta.Eof then
+        raise EValidacionPagina.Create(TextoConsultoria(
+          'El artículo tiene más de un proveedor principal.'));
+    end;
+  finally
+    oConsulta.Free;
+  end;
 end;
 
 function TRepositorioPaginas.PuedeDisenar: Boolean;

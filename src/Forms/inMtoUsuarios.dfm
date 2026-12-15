@@ -11,6 +11,7 @@
         ExplicitHeight = 484
         inherited cxGrdPrincipal: TcxGrid
           inherited cxGrdDBTabPrin: TcxGridDBTableView
+            OptionsBehavior.ColumnHeaderHints = True
             OptionsData.Editing = True
             object cxGrdDBTabPrinUSUARIO_USUARIO: TcxGridDBColumn
               Caption = 'Nombre de Usuario'
@@ -32,6 +33,7 @@
             end
             object cxgrdbclmnGrdDBTabPrinESGRUPOADMINISTRADOR_GRUPO: TcxGridDBColumn
               Caption = 'Administrador seg'#250'n grupo'
+              HeaderHint = 'Campo de solo lectura. Se actualiza al cambiar el grupo del usuario.'
               DataBinding.FieldName = 'ESGRUPOADMINISTRADOR_USUGRP'
               PropertiesClassName = 'TcxCheckBoxProperties'
               Properties.ReadOnly = True

@@ -57,6 +57,9 @@ resourcestring
   STituloBuscarAgricultores = 'Búsqueda de clientes agricultores';
   SClienteAgricultorObligatorio =
     'Seleccione un cliente activo con la casilla «Es agricultor» marcada.';
+  STituloBuscarPaisProducto = 'Búsqueda del país del producto';
+  SErrorPaisProductoDesconocido =
+    'No se encontró el país «%s». Seleccione un país de la lista.';
   SEmpresaDestinataria = 'Empresa destinataria';
 
   SSerieCompraDirectaInvalida =
@@ -123,6 +126,10 @@ resourcestring
   SAvisoAlbaranCompraFacturado =
     'No se puede borrar el albarán de compra: ya está facturado. Borra o ' +
     'deshaz primero la factura de compra vinculada.';
+  SAvisoSkuLineaRecogida =
+    'Indique un SKU válido en la línea de recogida o descártela con Esc.';
+  SAvisoNumeracionRecogidaDescartada =
+    'Se ha descartado el albarán vacío %s/%s. Su número no se reutilizará.';
   SInfoAltaAlbaranVaciaDescartada =
     'Se ha descartado el albarán vacío %s / %s. El número queda consumido.';
   SErrorAltaAlbaranYaNoVacia =
@@ -1482,6 +1489,11 @@ resourcestring
   SPorcentajeCanalAgricolaInvalido =
     'El porcentaje normal del canal de IVA agrario debe ser mayor que cero ' +
     'y no puede superar el 100 %.';
+  SAbrirDocumentoCompra = 'Abrir para editar';
+  SAbrirEfectoCompra = 'Abrir efecto';
+  SLineasDocumentoCompra = 'Líneas del documento';
+  SPagosDelEfecto = 'Pagos del efecto';
+  SCaptionAgricultorAlbaran = 'Agricultor';
 
 implementation
 

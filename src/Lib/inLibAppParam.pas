@@ -77,6 +77,7 @@ function CrearParametrosAplicacion(
 implementation
 
 uses
+  inLibTrufaClasificacion,
   System.SysUtils, inLibPathTokens,
   inLibBuscarImpresora, inLibMsgConfiguracion,
   inLibComprasSesionesCodigoArticulo, inLibMotorBaseDatos,

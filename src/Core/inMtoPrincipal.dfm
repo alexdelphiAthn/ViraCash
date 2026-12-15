@@ -777,6 +777,11 @@
         ShortCut = 57427
         OnClick = MenuGenericoClick
       end
+      object mnuRecogidasMateriasPrimas: TMenuItem
+        Caption = 'Recogidas de materias primas'
+        Visible = False
+        OnClick = mnuRecogidasMateriasPrimasClick
+      end
       object mnuBuscarSerie: TMenuItem
         Caption = 'Buscar serie'
         ShortCut = 57428

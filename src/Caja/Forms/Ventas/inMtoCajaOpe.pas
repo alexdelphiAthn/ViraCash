@@ -393,6 +393,7 @@ type
     lblTarifa: TcxLabel;
     lblInstrucciones: TcxLabel;
     lblTipoRectificativa: TcxLabel;
+    btnAvisoSerieSimplificada: TcxButton;
     pnlBusqueda: TPanel;
     cxgrdStock: TcxGrid;
     dbtvStock: TcxGridDBTableView;
@@ -584,6 +585,7 @@ type
     procedure ColocarTarjetaTotal;
     procedure ConfigurarModoSubsanacion;
     procedure AvisarSiFaltaSerieSimplificada;
+    procedure MostrarAyudaSerieSimplificada(Sender: TObject);
     procedure MostrarAvisoSubsanacion(const ARotulo, ADetalle: string);
     function ConfirmarSalidaSubsanacion: Boolean;
     function ConfirmarSalida: Boolean;
@@ -2172,8 +2174,11 @@ begin
   FFecha         := AFecha;
   FPresentacion.ReiniciarReloj;
   lblTipoRectificativa.Caption := '';
-  lblTipoRectificativa.ShowHint := False;
+  btnAvisoSerieSimplificada.Visible := False;
   lblTipoRectificativa.Visible := False;
+  EstilarCampoCaja(lblTipoRectificativa, 17, True);
+  lblTipoRectificativa.Style.BorderColor := TColoresCaja.Actuales.Acento;
+  lblTipoRectificativa.Style.TextColor := TColoresCaja.Actuales.Acento;
 
   if Assigned(DatosCaja) then
   begin
@@ -4397,6 +4402,7 @@ begin
           '  —  RECTIFICATIVA POR DIFERENCIAS de ' +
           FormatearReferenciaFactura(ConexionPrincipal,
             Seleccion.Serie, Seleccion.Numero);
+        btnAvisoSerieSimplificada.Visible := False;
         lblTipoRectificativa.Caption := Format(
           SCaptionRectificativaTipo, ['POR DIFERENCIAS']);
         lblTipoRectificativa.Visible := True;
@@ -5220,6 +5226,7 @@ end;
 procedure TfrmMtoOpeCaja.MostrarAvisoSubsanacion(
   const ARotulo, ADetalle: string);
 begin
+  btnAvisoSerieSimplificada.Visible := False;
   lblTipoRectificativa.Caption := ARotulo;
   lblTipoRectificativa.Style.TextColor := TColoresCaja.Actuales.Texto;
   lblTipoRectificativa.Style.Font.Color :=
@@ -5350,6 +5357,7 @@ begin
     ' de ' +
     FormatearReferenciaFactura(ConexionPrincipal,
       Resultado.Serie, Resultado.Numero);
+  btnAvisoSerieSimplificada.Visible := False;
   lblTipoRectificativa.Caption := Format(SCaptionRectificativaTipo,
     [Resultado.DescripcionTipo]);
   lblTipoRectificativa.Visible := True;
@@ -5860,6 +5868,7 @@ begin
   Estilo.EstilarRejilla(tvLineasOpe);
   Estilo.EstilarRejilla(dbtvStock);
   dbtvStock.Styles.Content := nil;
+  Estilo.EstilarBoton(btnAvisoSerieSimplificada, '', nil, 17, True);
   Estilo.EstilarBoton(btnF12, 'F12', lblCobro);
   Estilo.EstilarBoton(btnF3, 'F3', lblBuscar);
   Estilo.EstilarBoton(btnF8, 'F8', lblEliminar);
@@ -6161,6 +6170,7 @@ var
   Solicitud: TSolicitudSeriesFaseCobro;
   Repositorio: IRepositorioFaseCobro;
 begin
+  btnAvisoSerieSimplificada.Visible := False;
   if (FCodigoEmpresa <> '') and (FCodigoCaja <> '') and
      (FFecha <> 0) and Assigned(ConexionPrincipal) then
   begin
@@ -6172,12 +6182,23 @@ begin
     Repositorio := CrearRepositorioFaseCobroUniDAC(ConexionPrincipal);
     if Length(Repositorio.ListarSeries(Solicitud)) = 0 then
     begin
-      lblTipoRectificativa.Caption := SAvisoTpvSinSerieSimplificada;
-      lblTipoRectificativa.Hint := STextoNoHayUnaSerieDeFacturaDisponibleCaja;
-      lblTipoRectificativa.ShowHint := True;
-      lblTipoRectificativa.Visible := True;
+      btnAvisoSerieSimplificada.OnClick := MostrarAyudaSerieSimplificada;
+      btnAvisoSerieSimplificada.Caption := SAvisoTpvSinSerieSimplificada;
+      // La ayuda VCL ajusta el texto y su posición al monitor del cursor.
+      btnAvisoSerieSimplificada.Hint :=
+        STextoNoHayUnaSerieDeFacturaDisponibleCaja;
+      btnAvisoSerieSimplificada.Visible := not lblTipoRectificativa.Visible;
+      if btnAvisoSerieSimplificada.Visible then
+        btnAvisoSerieSimplificada.BringToFront;
     end;
   end;
+end;
+
+procedure TfrmMtoOpeCaja.MostrarAyudaSerieSimplificada(Sender: TObject);
+begin
+  Application.CancelHint;
+  MessageDlg_fza(STextoNoHayUnaSerieDeFacturaDisponibleCaja,
+    mtInformation, [mbOK], 0);
 end;
 
 procedure TfrmMtoOpeCaja.FormShow(Sender: TObject);

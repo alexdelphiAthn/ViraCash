@@ -95,6 +95,7 @@ type
     // unqryTablaG. Invocada desde TfrmMtoGen.AbrirTablaPrincipalAsync
     // en el callback main thread. OpenTables delega aqui.
     procedure AbrirDetalles; override;
+    function UsaCambiosDiferidos: Boolean; override;
 
     // Genera factura del albarán cargado en pantalla con las líneas indicadas.
     // Si aLineas es nil, se facturan todas las líneas no facturadas del
@@ -134,6 +135,7 @@ type
     // puramente descriptivo que NO debe disparar la logica fiscal ni
     // la sincronizacion de movimientos (cascada por linea al navegar).
     FDesempaquetandoAtributos: Boolean;
+    FGrabandoTotalesLinea: Boolean;
     FOnComprobarStockLinea: TComprobacionStockLineaEvent;
     FLotesLineas: TLotesLineasDocumento;
     procedure LineasAlbaranDataChange(Sender: TObject; Field: TField);
@@ -169,6 +171,9 @@ type
     // Propone la serie AV de fza_empresas_series de la empresa emisora
     // en documentos nuevos sin numerar (al cambiar la empresa en el alta)
     procedure ProponerSerieEmpresa(const AEmpresa: string);
+  protected
+    function CabeceraBloqueadaPorEscrituraDetalle: Boolean; override;
+    procedure DespuesConfirmarGuardadoDocumento(ADatos: TDataSet); override;
   public
     property OnComprobarStockLinea: TComprobacionStockLineaEvent
       read FOnComprobarStockLinea write FOnComprobarStockLinea;
@@ -376,9 +381,9 @@ end;
 procedure TdmAlbaranes.DataModuleCreate(Sender: TObject);
 begin
   inherited;
-  ConfigurarCabeceraDocumento('fza_albaranes', 'SERIE_ALB;NUMERO_ALB');
+  ConfigurarCabeceraDocumento('fza_albaranes', 'SERIE_ALB;NUMERO_ALB', True);
   ConfigurarDetalleDocumento(unqryAlbaranesLineas, 'fza_albaranes_lineas',
-    'SERIE_ALB_ALBLIN;NUMERO_ALB_ALBLIN;LINEA_ALBLIN');
+    'SERIE_ALB_ALBLIN;NUMERO_ALB_ALBLIN;LINEA_ALBLIN', True);
   unqryAlbaranesLineas.BeforeDelete := LineaCircuitoBeforeDelete;
   // FZ-ISSUE-154: el borrado de la cabecera, todo o nada.
   unqryTablaG.AfterDelete := ConfirmarBorradoTransaccional;
@@ -472,6 +477,13 @@ begin
   AbrirConsultaConTiempo(
     unqryTarifas, TAG, 'unqryTarifas', RegistroLog);
   RegistroLog.RegistrarRendimiento(TAG, 'TOTAL', sw.ElapsedMilliseconds);
+end;
+
+function TdmAlbaranes.UsaCambiosDiferidos: Boolean;
+begin
+  // El Post puede haber aplicado la fila local antes de que falle stock.
+  // El guardado común debe releer y restaurar la edición tras el rollback.
+  Result := True;
 end;
 
 procedure TdmAlbaranes.RefrescarAlmacenes(const ACodigoEmpresa: string);
@@ -1157,7 +1169,12 @@ begin
     vClave := DataSet.FieldValues[CAMPOS_CLAVE];
     if Assigned(FLotesLineas) then
       FLotesLineas.DespuesDePostLinea;
-    ProcesarLineasPosteadas;
+    FGrabandoTotalesLinea := True;
+    try
+      ProcesarLineasPosteadas;
+    finally
+      FGrabandoTotalesLinea := False;
+    end;
     // La sincronización reabre el detalle. El modo de tallas continúa
     // usando la línea grabada para añadir su celda y aplicar sus datos.
     if (DataSet.State <> dsBrowse) or
@@ -1448,6 +1465,19 @@ begin
       ConexionEscritura.Rollback;
     raise;
   end;
+end;
+
+function TdmAlbaranes.CabeceraBloqueadaPorEscrituraDetalle: Boolean;
+begin
+  // La guarda de la línea ya bloqueó la cabecera antes de que su
+  // contador actualizara la auditoría dentro de esta transacción.
+  Result := FGrabandoTotalesLinea and ConexionEscritura.InTransaction;
+end;
+
+procedure TdmAlbaranes.DespuesConfirmarGuardadoDocumento(ADatos: TDataSet);
+begin
+  if not FDesempaquetandoAtributos then
+    SolicitarProcesadoPrestaShop;
 end;
 
 procedure TdmAlbaranes.ProcesarLineasPosteadas;

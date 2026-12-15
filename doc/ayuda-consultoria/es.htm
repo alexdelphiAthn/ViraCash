@@ -10,11 +10,16 @@
 <h1>Ayuda de programación · ViraCash</h1>
 <ul class="temas">
 <li><a href="#pascal-tms">Apuntes de Pascal Script (TMS)</a></li>
+<li><a href="#colecciones">Estructuras genéricas en Pascal Script</a></li>
 <li><a href="#leer-fila-activa">Leer un campo de la fila activa</a></li>
 <li><a href="#personalizar-excel">Personalizar Excel</a></li>
 <li><a href="#promociones">Promociones del TPV</a></li>
 <li><a href="#ejemplos">Ejemplos de promociones</a></li>
 <li><a href="#registro">Registro de la ficha</a></li>
+<li><a href="#ficha-fotos">Ficha maestra, proveedor y fotos internas</a></li>
+<li><a href="#web-json">Servicios web y respuestas JSON</a></li>
+<li><a href="#web-credenciales">Guardar y reutilizar credenciales</a></li>
+<li><a href="#web-foto">Enviar una foto original con su huella</a></li>
 <li><a href="#enlaces-consultoria">Enlazar tablas y vistas desde Consultoría</a></li>
 <li><a href="#mantenimientos">Acciones para abrir mantenimientos</a></li>
 <li><a href="#selectores">Selectores</a></li>
@@ -156,8 +161,18 @@ end.</code></pre>
   ShowMessage(Serie + ': ' + IntToStr(Cantidad))
 else
   ShowMessage('Revisa la serie y la cantidad');</code></pre>
-<h3 id="colecciones">Listas y diccionarios con Colecciones</h3>
-<p>Añade <code>Colecciones</code> a la cláusula <code>uses</code> de la unidad. Este ejemplo devuelve 11. Después de ordenar, <code>Unidades.Elemento(0)</code> vale 3.</p>
+<h3 id="colecciones">Estructuras genéricas en Pascal Script</h3>
+<p>Escribe el tipo entre <code>&lt;</code> y <code>&gt;</code>. Usa <code>uses Colecciones;</code> antes de las declaraciones. Si la unidad ya tiene <code>uses</code>, añade <code>Colecciones</code> a esa misma lista, por ejemplo <code>uses Classes, Colecciones;</code>.</p>
+<ul>
+<li>Para añadir y recorrer elementos en orden, usa <a href="#lista-generica"><code>TLista&lt;T&gt;</code></a>.</li>
+<li>Para buscar un valor por clave, usa <a href="#diccionario-generico"><code>TDictionary&lt;TClave, TValor&gt;</code></a>.</li>
+<li>Para ordenar o buscar por posición, usa <a href="#array-generico"><code>TArray&lt;T&gt;</code></a>.</li>
+</ul>
+<p><a href="#botones-genericos">Botones en el diseñador</a> · <a href="#excel-genericos">Resumen en Excel</a></p>
+<p>Los ejemplos con <code>Result</code> son scripts independientes. Para ver los valores paso a paso, pulsa F5 en la línea que asigna <code>Result</code> y consulta la <a href="#variables-depurador">ventana Variables</a> al detenerte.</p>
+<h4 id="lista-generica">TLista · Ordenar y sumar unidades</h4>
+<p>La lista admite <code>Integer</code>, <code>Int64</code>, <code>Double</code>, <code>Boolean</code> y <code>string</code>. Después de ordenar, <code>Unidades.Elemento(0)</code> vale 3. La suma de los dos elementos es 11.</p>
+<p>Escribe <code>TLista&lt;Integer&gt;</code> para una lista de enteros. Al escribir <code>Unidades.</code>, el editor propone los métodos y propiedades de la lista. Usa <code>Free</code> en <code>finally</code> para liberarla aunque se produzca un error.</p>
 <pre><code>uses Colecciones;
 
 var
@@ -174,10 +189,48 @@ begin
   end;
 end.</code></pre>
 <p>Usa <code>TLista&lt;Integer&gt;</code> para enteros de 32 bits y <code>TLista&lt;string&gt;</code> para cadenas. Ambas ofrecen <code>Cantidad</code>, <code>Agregar(valor)</code>, <code>Elemento(indice)</code>, <code>Asignar(indice, valor)</code>, <code>Eliminar(indice)</code>, <code>Contiene(valor)</code>, <code>Ordenar</code>, <code>Vaciar</code> y <code>ComoArray</code>. Los índices empiezan en cero. <code>ComoArray</code> devuelve una copia.</p>
-<p>También puedes usar <code>Int64</code>, <code>Double</code> y <code>Boolean</code>. En formularios se admiten los componentes de la paleta. Al escribir un punto tras <code>TLista&lt;TcxButton&gt;</code> aparece <code>Create</code>. Tras <code>Botones.</code> verás los miembros de la lista y tras <code>Botones.Elemento(0).</code> los del botón. La lista guarda referencias. Crear la lista no dibuja botones y liberarla no los destruye. Para mostrar un botón, créalo y asígnale <code>Parent</code>. Las listas de componentes no ofrecen <code>Ordenar</code> ni <code>ComoArray</code>.</p>
 <p><code>SumarEnteros([8, 3])</code> devuelve un entero de 64 bits. <code>OrdenarEnteros</code> y <code>OrdenarTextos</code> devuelven una copia ordenada de un array de una dimensión.</p>
+<h4 id="diccionario-generico">TDictionary · Acumular unidades por artículo</h4>
+<p>Al recibir el primer movimiento de A, <code>TryGetValue</code> devuelve <code>False</code> y la cuenta empieza en cero. <code>AddOrSetValue</code> crea la entrada o actualiza su valor. Tras los dos movimientos, <code>Stock['A']</code> vale 11 y <code>Stock.Count</code> vale 1.</p>
+<pre><code>uses Colecciones;
+
+var
+  Stock: TDictionary&lt;string, Integer&gt;;
+
+procedure Sumar(Codigo: string; Unidades: Integer);
+var
+  Anterior: Integer;
+begin
+  if not Stock.TryGetValue(Codigo, Anterior) then
+    Anterior := 0;
+  Stock.AddOrSetValue(Codigo, Anterior + Unidades);
+end;
+
+begin
+  Stock := TDictionary&lt;string, Integer&gt;.Create;
+  try
+    Sumar('A', 8);
+    Sumar('A', 3);
+    Result := Stock['A'];
+  finally
+    Stock.Free;
+  end;
+end.</code></pre>
+<p>Usa <code>Stock.TryGetValue(Clave, Valor)</code> para leer una clave que podría faltar. <code>Keys, Values</code> devuelven copias que puedes asignar a un array. Libera el diccionario con <code>Free</code>. El array se libera automáticamente.</p>
 <p>Con <code>TDiccionarioTexto.Create</code>, las claves distinguen mayúsculas y minúsculas. <code>Asignar(clave, valor)</code> añade o sustituye un valor de tipo <code>Variant</code>. Comprueba <code>Contiene(clave)</code> antes de leer <code>Valor(clave)</code>. También admite <code>Cantidad</code>, <code>Eliminar(clave)</code> y <code>Vaciar</code>. Libera el diccionario con <code>Free</code> en el bloque <code>finally</code>.</p>
-<h3>Diccionarios y arrays genéricos</h3>
+<h4 id="array-generico">TArray · Buscar un precio tras ordenar</h4>
+<p>Después de <code>Sort</code>, los precios son 3,25, 6 y 9,50. <code>IndexOf</code> devuelve 1 para el precio 6 porque la primera posición es 0. Si buscas un precio que falta, devuelve −1.</p>
+<pre><code>uses Colecciones;
+
+var
+  Precios: TArray&lt;Double&gt;;
+begin
+  Precios := TArray&lt;Double&gt;.Create(9.50, 3.25, 6.00);
+  TArray&lt;Double&gt;.Sort(Precios);
+  Result := TArray&lt;Double&gt;.IndexOf(Precios, 6.00);
+end.</code></pre>
+<p><code>TArray&lt;Integer&gt;.Create(8)</code> crea un array de un elemento con valor 8. <code>Length(Unidades)</code> indica su longitud. <code>TArray&lt;Integer&gt;.Sort(Unidades)</code> ordena el array y <code>TArray&lt;Integer&gt;.IndexOf(Unidades, 8)</code> devuelve el índice desde cero o −1 si el valor no existe.</p>
+<h4>Combinar un diccionario y un array</h4>
 <p>El ejemplo devuelve 3. Elige el tipo de la clave, el valor y los elementos del array entre <code>Integer, Int64, Double, Boolean, string</code>.</p>
 <pre><code>uses Colecciones;
 
@@ -196,9 +249,34 @@ begin
     Stock.Free;
   end;
 end.</code></pre>
-<p>Usa <code>Stock.TryGetValue(Clave, Valor)</code> para leer una clave que podría faltar. <code>Keys, Values</code> devuelven copias que puedes asignar a un array. Libera el diccionario con <code>Free</code>. El array se libera automáticamente.</p>
-<p><code>TArray&lt;Integer&gt;.Create(8)</code> crea un array de un elemento con valor 8. <code>Length(Unidades)</code> indica su longitud. <code>TArray&lt;Integer&gt;.Sort(Unidades)</code> ordena el array y <code>TArray&lt;Integer&gt;.IndexOf(Unidades, 8)</code> devuelve el índice desde cero o −1 si el valor no existe.</p>
-<h3>Referencias a objetos</h3>
+<h4 id="botones-genericos">TLista de objetos · Crear dos botones en un formulario</h4>
+<p>En el diseñador, conserva la directiva del formulario y asigna <code>AlCrear</code> al evento <code>OnCreate</code>. Si ya tienes un manejador, integra las variables y el cuerpo en él. <code>TLista&lt;TcxButton&gt;.Create</code> crea la lista vacía. Cada llamada a <code>TcxButton.Create</code> crea un botón. Verás Aceptar y Cancelar uno debajo del otro.</p>
+<pre><code>uses Classes, Controls, Forms, Colecciones;
+
+procedure AlCrear(Sender: TObject);
+var
+  Botones: TLista&lt;TcxButton&gt;;
+  Boton: TcxButton;
+  I: Integer;
+begin
+  Botones := TLista&lt;TcxButton&gt;.Create;
+  try
+    for I := 0 to 1 do
+    begin
+      Boton := TcxButton.Create(Sender);
+      Boton.Parent := Sender;
+      Boton.Left := 16;
+      Boton.Top := 16 + I * 36;
+      Botones.Agregar(Boton);
+    end;
+    Botones.Elemento(0).Caption := 'Aceptar';
+    Botones.Elemento(1).Caption := 'Cancelar';
+  finally
+    Botones.Free;
+  end;
+end;</code></pre>
+<p>En formularios se admiten los componentes de la paleta. Al escribir un punto tras <code>TLista&lt;TcxButton&gt;</code> aparece <code>Create</code>. Tras <code>Botones.</code> verás los miembros de la lista y tras <code>Botones.Elemento(0).</code> los del botón. La lista guarda referencias. Crear la lista no dibuja botones y liberarla no los destruye. Para mostrar un botón, créalo y asígnale <code>Parent</code>. Las listas de componentes no ofrecen <code>Ordenar</code> ni <code>ComoArray</code>.</p>
+<h4>Acceder a un botón por nombre y por posición</h4>
 <p>Las listas, los valores del diccionario y los elementos del array admiten <code>TObject, TComponent, TStringList</code> y los componentes de la paleta. Las claves siguen siendo de tipo simple. En el evento de creación del formulario, con el formulario como <code>Sender</code>, puedes usar este procedimiento.</p>
 <pre><code>uses Classes, Controls, Forms, Colecciones;
 
@@ -222,6 +300,52 @@ begin
   end;
 end;</code></pre>
 <p>El formulario es el propietario del botón. Liberar una colección conserva sus objetos. Cuando se destruye un componente, la lista lo retira y el diccionario elimina las claves que lo referencian. Los arrays conservan las referencias. Mantén vivos los objetos que uses en arrays y los que no sean componentes. El array de objetos admite <code>Create, IndexOf</code> y comprueba el tipo al crearse.</p>
+<h4 id="excel-genericos">Excel · Contar pedidos por código con las tres colecciones</h4>
+<p>En una copia de prueba de <strong>Personalizar Excel</strong>, sustituye el contenido de <strong>Código</strong> por este script y pulsa <strong>Previsualizar (F9)</strong>. Usa un libro sin una hoja llamada <code>PruebaStock</code>. Si ya existe, <code>NuevaHoja</code> la activa y el ejemplo escribe en ella.</p>
+<pre><code>uses Colecciones;
+
+var
+  Pedidos: TLista&lt;string&gt;;
+  Totales: TDictionary&lt;string, Integer&gt;;
+  Codigos: TArray&lt;string&gt;;
+  Codigo: string;
+  I, Cantidad: Integer;
+begin
+  Pedidos := TLista&lt;string&gt;.Create;
+  try
+    Pedidos.Agregar('B');
+    Pedidos.Agregar('A');
+    Pedidos.Agregar('B');
+
+    Totales := TDictionary&lt;string, Integer&gt;.Create;
+    try
+      for I := 0 to Pedidos.Cantidad - 1 do
+      begin
+        Codigo := Pedidos.Elemento(I);
+        if not Totales.TryGetValue(Codigo, Cantidad) then
+          Cantidad := 0;
+        Totales.AddOrSetValue(Codigo, Cantidad + 1);
+      end;
+
+      Codigos := Totales.Keys;
+      TArray&lt;string&gt;.Sort(Codigos);
+      Excel.NuevaHoja('PruebaStock');
+      Excel.EscribirEn('A1', 'Código');
+      Excel.EscribirEn('B1', 'Cantidad');
+      for I := 0 to Length(Codigos) - 1 do
+      begin
+        Codigo := Codigos[I];
+        Excel.Escribir(I + 2, 1, Codigo);
+        Excel.Escribir(I + 2, 2, Totales[Codigo]);
+      end;
+    finally
+      Totales.Free;
+    end;
+  finally
+    Pedidos.Free;
+  end;
+end.</code></pre>
+<p>La lista conserva los tres pedidos B, A y B. El diccionario cuenta los pedidos por código y el array ordena las claves. En <strong>PruebaStock</strong> verás A y 1 en la fila 2, B y 2 en la fila 3. Los índices empiezan en 0 y las filas de Excel en 1. <code>I + 2</code> deja la primera fila para los títulos.</p>
 <h3>Listas, arrays y objetos</h3>
 <p>Con <code>Classes</code>, elige <code>TStringList</code> para textos y <code>TList</code> para objetos sin parámetro de tipo. La sintaxis <code>TList&lt;Integer&gt;</code> da error en Consultoría. Para un grupo de valores de tamaño conocido puedes declarar, por ejemplo, <code>array[0..2] of Integer</code>. El primer índice de un array o una lista es <code>0</code>.</p>
 <p>Accede a las propiedades y métodos con un punto, como en <code>Albaranes.Count</code> y <code>Albaranes.Add(...)</code>. Comprueba <code>Assigned</code> antes de usar una referencia que podría estar vacía. Si tu código crea una lista, usa <code>try ... finally</code> para liberarla. Los controles que ya pertenecen al formulario los gestiona el formulario.</p>
@@ -257,6 +381,7 @@ end.</code></pre>
 <p>Para guardar el diseño como formato reutilizable, pulsa <strong>Guardar</strong>, dale un nombre y elige <strong>Usuario</strong>, <strong>Grupo</strong> o <strong>Todos</strong>. El alcance <strong>Todos</strong> requiere permisos de administración. Al pulsar <strong>Excel</strong> desde Imprimir, el selector aparece si tienes algún formato disponible. Puedes elegir un formato, borrarlo o pulsar <strong>Usar original</strong>. Para cambiar de formato, cierra el visor y vuelve a pulsar <strong>Excel</strong>. <strong>Guardar Excel</strong> guarda el libro actual como archivo.</p>
 <p>Escribe <code>Excel.</code> para ver sus propiedades y métodos. Para usar colecciones, añade <code>uses Colecciones;</code> antes de <code>var</code> y declara, por ejemplo, <code>Columnas: TLista&lt;Integer&gt;;</code>. En el bloque <code>begin</code>, escribe <code>Columnas.</code> y pulsa Intro o Tab para insertar el nombre seleccionado. Con Ctrl+Espacio puedes volver a abrir la lista después del punto o de las primeras letras.</p>
 <p>Durante la depuración de Excel se abre la misma <a href="#variables-depurador">ventana de variables</a> del diseñador.</p>
+<p><a href="#colecciones">Ver los ejemplos de estructuras genéricas</a> · <a href="#excel-genericos">Excel · Contar pedidos por código con las tres colecciones</a></p>
 <h3 id="probar-excel">Prueba los cambios antes de guardarlos</h3>
 <p>Pulsa <strong>Previsualizar (F9)</strong> para abrir la vista previa y <strong>Ver Original</strong> para consultar el libro del informe. Cierra cualquiera de las vistas para volver al editor. Si Pascal da error, el editor señala la línea.</p>
 <p>Pulsa <strong>Depurar</strong> para pausar al inicio. Marca un punto de interrupción desde el margen o con <strong>F5</strong>. Usa <strong>F7</strong> para entrar, <strong>F8</strong> para avanzar y <strong>F9</strong> para continuar. <strong>Detener</strong> cancela la ejecución.</p>
@@ -420,6 +545,86 @@ begin
   ShowMessage(Formulario.Name);
   Consultoria.Mostrar(Formulario);
 end.</code></pre>
+<h2 id="ficha-fotos">Ficha maestra, proveedor y fotos internas</h2>
+<p>En la unidad de un formulario de Artículos, incluye <code>SysUtils</code> en <code>uses</code>. Añade una etiqueta <code>TcxLabel</code> llamada <code>lblEstado</code> y una imagen <code>TcxImage</code> llamada <code>Imagen0</code>. Asigna <code>VerFicha</code> al evento <code>OnShow</code> para ver la primera foto.</p>
+<pre><code>procedure VerFicha(Sender: TObject);
+var
+  Ruta: string;
+begin
+  Imagen0.Visible := False;
+  lblEstado.Caption := Consultoria.ClaveMaestra + ' ' +
+    Consultoria.TextoMaestro('DESCRIPCION_ART') + ' / ' +
+    Consultoria.ProveedorPrincipal;
+  if Consultoria.CargarFotos &gt; 0 then
+  begin
+    Ruta := Consultoria.MiniaturaFoto(0);
+    if FileExists(Ruta) then
+    begin
+      Imagen0.Picture.LoadFromFile(Ruta);
+      Imagen0.Visible := True;
+    end;
+  end;
+end;</code></pre>
+<p><code>ClaveMaestra</code> devuelve la clave de la ficha anfitriona o una cadena vacía fuera de ella. <code>TextoMaestro</code> lee los campos incluidos en el elemento. Para Proveedores, usa <code>TextoMaestro('NOMBRE_PRV')</code>.</p>
+<p>Con la clave maestra <code>CODIGO_ART_ART</code>, <code>ProveedorPrincipal</code> devuelve el código del proveedor, queda vacío si falta y genera un error si hay varios principales. <code>CargarFotos</code> actualiza la lista y devuelve el total. Los índices van de 0 al total menos uno, primero las fotos generales y después las variantes. <code>UnidadFoto(I)</code> queda vacío en las generales. <code>MiniaturaFoto(I)</code> usa el original si falta la vista previa.</p>
+<h2 id="web-json">Servicios web y respuestas JSON</h2>
+<p>El objeto <code>Web</code> está disponible en los formularios del proyecto. Copia el procedimiento en una unidad con <code>SysUtils</code> y asigna <code>Consultar</code> al <code>OnClick</code> de un botón. Usa <code>lblEstado</code> de tipo <code>TcxLabel</code>. En estos ejemplos sustituye el dominio ficticio, las rutas y los campos por los de tu servicio.</p>
+<pre><code>procedure Consultar(Sender: TObject);
+begin
+  Web.Conectar('https://api.example.com');
+  Web.Leer('/marcas');
+  lblEstado.Caption := IntToStr(Web.Cantidad('marcas'));
+  if Web.Cantidad('marcas') &gt; 0 then
+    lblEstado.Caption := lblEstado.Caption + ' / ' +
+      Web.Texto('marcas[0].nombre');
+end;</code></pre>
+<p><code>Conectar</code> inicia una sesión nueva con un origen HTTPS sin ruta. Las peticiones comparten las cookies hasta volver a conectar. <code>Leer</code> hace un GET con una ruta que comienza por una sola barra. Si la respuesta es <code>{"marcas":[{"nombre":"Sol"}]}</code>, la etiqueta muestra <code>1 / Sol</code>.</p>
+<p><code>Texto</code> lee la última respuesta y devuelve una cadena vacía para valores nulos o ausentes. <code>Cantidad</code> devuelve cero si la ruta no contiene una lista. Un error HTTP o una respuesta sin JSON válido genera una excepción. Puedes tratarla con <code>try … except</code>.</p>
+<h2 id="web-credenciales">Guardar y reutilizar credenciales</h2>
+<p>Enlaza <code>GuardarUsuario</code> al botón de guardar. Usa dos controles <code>TcxTextEdit</code>, <code>edtUsuario</code> y <code>edtClave</code>. En el segundo configura <code>Properties.EchoMode = eemPassword</code>. Aquí el servicio valida el acceso con <code>{"estado":"ok"}</code>.</p>
+<pre><code>procedure GuardarUsuario(Sender: TObject);
+begin
+  try
+    Web.Conectar('https://api.example.com');
+    Web.Preparar;
+    Web.Campo('usuario', edtUsuario.Text);
+    Web.Campo('clave', edtClave.Text);
+    Web.Enviar('/sesion');
+    if Web.Texto('estado') = 'ok' then
+      Web.GuardarAcceso(edtUsuario.Text, edtClave.Text);
+  finally
+    edtClave.Text := '';
+  end;
+end;</code></pre>
+<p><code>GuardarAcceso</code> utiliza el Administrador de credenciales de Windows para la cuenta, el servidor y puerto de la base, la base, el proyecto y el origen web. Después de conectar, <code>Web.Usuario</code> devuelve el usuario guardado o una cadena vacía. <code>Web.Credenciales('usuario', 'clave')</code> añade ambos campos al envío. No escribas la clave en el script.</p>
+<p>Para un botón de desvinculación, conecta al mismo origen y llama a <code>Web.OlvidarAcceso</code>. Elimina la credencial local y reinicia la sesión.</p>
+<h2 id="web-foto">Enviar una foto original con su huella</h2>
+<p>Asigna <code>EnviarFoto</code> a un botón de la ficha de Artículos. Usa <code>SysUtils</code> y <code>lblEstado</code> como en el primer ejemplo. Se presupone un servicio que acepta las credenciales en el propio POST. Si utiliza una cookie, inicia sesión antes de enviar y evita repetir <code>Conectar</code> entre las dos peticiones.</p>
+<pre><code>procedure EnviarFoto(Sender: TObject);
+var
+  I: Integer;
+  Ruta: string;
+begin
+  Web.Conectar('https://api.example.com');
+  if (Web.Usuario &lt;&gt; '') and (Consultoria.CargarFotos &gt; 0) then
+  begin
+    I := 0;
+    Ruta := Consultoria.FotoOriginal(I);
+    if FileExists(Ruta) then
+    begin
+      Web.Preparar;
+      Web.Credenciales('usuario', 'clave');
+      Web.Campo('articulo', Consultoria.ClaveMaestra);
+      Web.Campo('variante', Consultoria.UnidadFoto(I));
+      Web.Campo('sha256', Web.HuellaArchivo(Ruta));
+      Web.Imagen('foto', Ruta);
+      Web.Enviar('/fotos');
+      lblEstado.Caption := Web.Texto('estado');
+    end;
+  end;
+end;</code></pre>
+<p>Sustituye <code>I := 0</code> por el índice elegido. <code>FotoOriginal</code> da la ruta del original. <code>HuellaArchivo</code> devuelve su SHA-256 en minúsculas o una cadena vacía si falta el fichero. <code>Imagen</code> adjunta el JPG, JPEG, PNG o WebP sin cambiar su resolución.</p>
+<p><code>Preparar</code> inicia un formulario vacío, <code>Campo</code> agrega un valor de texto y <code>Enviar</code> hace el POST multipart y libera los datos del envío. Para enviar varias fotos individualmente, repite el bloque desde <code>Preparar</code> por cada índice seleccionado.</p>
 <h2 id="enlaces-consultoria">Enlazar tablas y vistas desde Consultoría</h2>
 <p>Usa <code>Enlaces</code> en los formularios del proyecto y en las unidades <code>AntesGuardar</code> y <code>Selectores</code>. La consulta lee la base activa y requiere el permiso de diseño de Consultoría.</p>
 <p><code>EnlazarRegistro</code> busca por clave. <code>EnlazarRegistroFiltrado</code> añade una condición de igualdad. Guarda el resultado en una variable <code>Variant</code> y usa <code>CampoEnlazado</code> para leer varios campos con una sola consulta.</p>

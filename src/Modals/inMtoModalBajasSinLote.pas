@@ -72,14 +72,6 @@ uses
 
 {$R *.dfm}
 
-resourcestring
-  SFaltaAlmacen = 'Seleccione un almacén.';
-  SFaltaSku = 'Introduzca el SKU del artículo.';
-  SFechasInvalidas = 'Indique un intervalo de fechas válido.';
-  SStockDisponible = 'Existencias sin lote en %s: %g';
-  SConfirmarBaja = '¿Dar de baja %g de %s en %s por %s?';
-  SBajaRegistrada = 'Baja registrada. Movimiento %s.';
-
 procedure TfrmModalBajasSinLote.DoCreate;
 begin
   inherited;
@@ -138,7 +130,7 @@ end;
 function TfrmModalBajasSinLote.AlmacenEntrada: string;
 begin
   if cboAlmacen.ItemIndex < 0 then
-    raise EArgumentException.Create(SFaltaAlmacen);
+    raise EArgumentException.Create(SFaltaAlmacenBajaSinLote);
   Result := FAlmacenes[cboAlmacen.ItemIndex].Codigo;
 end;
 
@@ -149,8 +141,8 @@ begin
   Almacen := AlmacenEntrada;
   Sku := Trim(edtSku.Text);
   if Sku = '' then
-    raise EArgumentException.Create(SFaltaSku);
-  lblEstado.Caption := Format(SStockDisponible,
+    raise EArgumentException.Create(SFaltaSkuBajaSinLote);
+  lblEstado.Caption := Format(SStockDisponibleBajaSinLote,
     [Almacen, FRepositorio.StockSinLote(Almacen, Sku)]);
 end;
 
@@ -179,13 +171,13 @@ begin
   if Resultado <> '' then
     raise EArgumentException.Create(Resultado);
 
-  if MessageDlg(Format(SConfirmarBaja, [Linea.Cantidad, Linea.CodigoSku,
+  if MessageDlg(Format(SConfirmarBajaSinLote, [Linea.Cantidad, Linea.CodigoSku,
       Linea.CodigoAlmacen, TextoMotivoRetirada(Orden.Motivo)]),
       mtConfirmation, [mbYes, mbNo], 0) = mrYes then
   begin
     Orden := FRepositorio.Guardar(Orden);
     edtCantidad.Text := '';
-    lblEstado.Caption := Format(SBajaRegistrada,
+    lblEstado.Caption := Format(SBajaSinLoteRegistrada,
       [Orden.Lineas[0].NumeroMovimiento]);
     if (dteDesde.Date > 0) and (dteHasta.Date >= dteDesde.Date) then
       BuscarClick(Self);
@@ -202,7 +194,7 @@ var
   Cantidad, Suma: Double;
 begin
   if (dteDesde.Date <= 0) or (dteHasta.Date < dteDesde.Date) then
-    raise EArgumentException.Create(SFechasInvalidas);
+    raise EArgumentException.Create(SFechasInvalidasBajaSinLote);
   Almacen := '';
   if cboFiltroAlmacen.ItemIndex > 0 then
     Almacen := FAlmacenes[cboFiltroAlmacen.ItemIndex - 1].Codigo;

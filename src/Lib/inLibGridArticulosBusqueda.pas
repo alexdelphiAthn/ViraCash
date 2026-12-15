@@ -128,13 +128,6 @@ const
 type
   TAccesoDropDownEdit = class(TcxCustomDropDownEdit);
 
-resourcestring
-  STituloBusquedaArticulosGrid = 'Búsqueda de artículos';
-  SColumnaDescripcionBusquedaArticulos = 'Descripción';
-  SColumnaCodigoBarrasBusquedaArticulos = 'Cód. barras';
-  SColumnaReferenciaProveedorBusquedaArticulos = 'Ref. prov.';
-  SColumnaStockBusquedaArticulos = 'Stock';
-
 constructor TBusquedaGridArticulos.Create(
   AView: TcxGridDBTableView; ADatos: TDataSet;
   const ACampoArticulo: string;

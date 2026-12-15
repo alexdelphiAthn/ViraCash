@@ -164,22 +164,28 @@ const
     'AND va.ID_ATB_VA = av.ID_VA_AV ' +
     'WHERE sa.CODIGO_UNIDAD_SKU_SA = :sku ' +
     'ORDER BY va.ORDEN_VA, av.ORDEN_AV';
+  // El orden de la variante puede tener saltos. El editor pide la columna
+  // consecutiva, que sigue el mismo orden que SQL_ATRIBUTOS_ARTICULO.
   SQL_AVS_EN_SKUS =
     'SELECT MIN(av.ID_AV) AS ID_AV, av.AV, ' +
     'MAX(av.DESCRIPCION_AV) AS DESCRIPCION_AV, ' +
     'MIN(COALESCE(aab.ORDEN_AAB, av.ORDEN_AV)) AS ORDEN_AV, ' +
     'MAX(av.ESACTIVO_AV) AS ESACTIVO_AV ' +
     'FROM fza_atributos_valores av ' +
-    'JOIN vi_atributos_nombres N ON av.ID_VA_AV = N.ID_ATRIBUTO ' +
+    'JOIN (SELECT va.ID_ATB_VA, ROW_NUMBER() OVER (' +
+    'ORDER BY COALESCE(va.ORDEN_VA, 0), va.ID_ATB_VA) AS COLUMNA ' +
+    'FROM fza_articulos a JOIN fza_variaciones_atributos va ' +
+    'ON va.ID_VAR_VA = a.TIPO_VARIACION_ART ' +
+    'WHERE a.CODIGO_ART_ART = :padre AND a.ESVARIACION_ART = ''S'') N ' +
+    'ON av.ID_VA_AV = N.ID_ATB_VA ' +
     'JOIN fza_atributos_sku REL ON av.ID_AV = REL.ID_AV_SA ' +
     'JOIN fza_articulos_skus S ' +
     'ON REL.CODIGO_UNIDAD_SKU_SA = S.CODIGO_UNIDAD_SKU ' +
-    'AND S.CODIGO_ART_SKU = N.CODIGO_ART_PADRE_ARTVIN ' +
+    'AND S.CODIGO_ART_SKU = :padre ' +
     'LEFT JOIN fza_articulos_atributos_basicos aab ' +
     'ON aab.CODIGO_ART_AAB = S.CODIGO_ART_SKU ' +
     'AND aab.ID_AV_AAB = av.ID_AV ' +
-    'WHERE N.CODIGO_ART_PADRE_ARTVIN = :padre ' +
-    'AND N.ORDEN_VISUAL_ATRIBUTO = :orden ' +
+    'WHERE N.COLUMNA = :orden ' +
     'GROUP BY av.AV ORDER BY ORDEN_AV, av.AV';
 
 function DefinicionSql(

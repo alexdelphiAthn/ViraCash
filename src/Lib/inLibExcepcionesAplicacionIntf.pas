@@ -108,7 +108,7 @@ implementation
 uses
   System.Classes,
   cxEdit,
-  inLibErroresBBDD;
+  inLibErroresBBDD, inLibTrufaClasificacion;
 
 function EsRuidoEditorInplace(
   E: Exception): Boolean;
@@ -122,7 +122,8 @@ end;
 
 function EsValidacionAplicacionEsperada(E: Exception): Boolean;
 begin
-  Result := EsValidacionEditorEsperada(E) or (E is EValidacionBBDD);
+  Result := EsValidacionEditorEsperada(E) or (E is EValidacionBBDD) or
+    (E is EValidacionRecogida);
 end;
 
 function EsValidacionEditorEsperada(

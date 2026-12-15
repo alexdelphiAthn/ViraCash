@@ -3,9 +3,41 @@
 interface
 
 uses
-  System.Classes, atScript;
+  System.Classes, System.Net.HttpClient, System.Net.Mime, System.JSON,
+  atScript;
 
 type
+  // Una sesión por motor. Las credenciales quedan vinculadas al origen
+  // y nunca se devuelven al código del proyecto.
+  TWebConsultoria = class(TComponent)
+  private
+    FCliente: THTTPClient;
+    FEnvio: TMultipartFormData;
+    FRespuesta: TJSONValue;
+    FAmbito, FOrigen: string;
+    function Referencia: string;
+    function Acceso(out AClave: string): string;
+    procedure Recibir(const ARespuesta: IHTTPResponse);
+    function Destino(const ARuta: string): string;
+  public
+    constructor Crear(AMotor: TatCustomScripter; const AAmbito: string);
+    destructor Destroy; override;
+  published
+    procedure Conectar(const AOrigen: string);
+    procedure GuardarAcceso(const AUsuario, AClave: string);
+    procedure OlvidarAcceso;
+    function Usuario: string;
+    procedure Credenciales(const ACampoUsuario, ACampoClave: string);
+    procedure Preparar;
+    procedure Campo(const ANombre, AValor: string);
+    function HuellaArchivo(const ARuta: string): string;
+    procedure Imagen(const ANombre, ARuta: string);
+    procedure Leer(const ARuta: string);
+    procedure Enviar(const ARuta: string);
+    function Texto(const ARuta: string): string;
+    function Cantidad(const ARuta: string): Integer;
+  end;
+
   TBuscadorEnlace = reference to function(
     const AOrigen, ACampoClave, ACampoResultado, ACampoFiltro: string;
     const AClave, AFiltro: Variant): Variant;
@@ -38,7 +70,10 @@ implementation
 
 uses
   System.SysUtils, System.Variants, System.Rtti, System.TypInfo,
-  inLibIdiomaConsultoria;
+  System.Net.URLClient, System.Hash, System.StrUtils,
+  inLibCredencialesConexionWindows, inLibIdiomaConsultoria;
+
+{$I inLibWebConsultoria.inc}
 
 constructor TEnlacesConsultoria.Crear(AMotor: TatCustomScripter;
   const ABuscador: TBuscadorEnlace);

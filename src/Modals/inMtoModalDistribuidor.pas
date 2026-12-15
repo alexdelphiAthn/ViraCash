@@ -159,10 +159,6 @@ uses
   UniDataConfiguracionPantalla,
   UniDataModoTallas;
 
-resourcestring
-  SCaptionAlmacenDistribuidorTallas = 'Almacen';
-  SCaptionNombreDistribuidorTallas = 'Nombre';
-
 type
   TDistribuidorTallasVisualMto = class(
     TInterfacedObject,

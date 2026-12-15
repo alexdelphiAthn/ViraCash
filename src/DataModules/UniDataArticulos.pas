@@ -338,11 +338,6 @@ const
 
 procedure ForceReferenceToClass(C: TClass); begin end;
 
-resourcestring
-  SErrorBorrarSkuArticuloWeb =
-    'No se puede borrar un SKU de un artículo En web. ' +
-    'Desmarque Activo para enviar stock cero a PrestaShop';
-
 const
   SQL_INCORPORAR_PROVEEDOR_TARIFA =
     'INSERT INTO fza_articulos_proveedores ' +

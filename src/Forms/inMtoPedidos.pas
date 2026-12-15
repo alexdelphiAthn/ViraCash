@@ -390,6 +390,7 @@ uses
   inMtoModalOpcionesDocumento, inLibMsgOpcionesDocumento,
   UniDataOpcionesDocumentoRepositorio, inLibSeleccionAlmacenPersistenciaIntf,
   inMtoModalDocsCreados, inLibGenBusq,
+  inMtoModalSeleccionLote, UniDataLotesRepositorio,
   inLibShowMto, inLibFiltroUsuario,
   inLibVentasImpuestos, UniDataImpuestosRepositorio,
   inLibValoresAutomaticos, UniDataValoresAutomaticosRepositorio,
@@ -722,6 +723,8 @@ begin
       PerfilesEscritura,
       RegistroLog),
     dmmPedidos,
+    CrearSelectorLotesVisual(Self,
+      CrearRepositorioLotesUniDAC(dmmPedidos.unqryTablaG.Connection)),
     FContextoVentas);
   ConfigurarTablaPrincipalDocumento(
     dmmPedidos, dsTablaG, tvPedidosLineas,

@@ -26,7 +26,8 @@ type
   ERepositorioLotes = class(Exception);
 
 function CrearRepositorioLotesUniDAC(
-  AConexion: TUniConnection): IRepositorioLotes;
+  AConexion: TUniConnection;
+  const AEmpresaRetiradas: string = ''): IRepositorioLotes;
 function CrearConsultaLotesArticuloUniDAC(
   AConexion: TUniConnection): IConsultaLotesArticulo;
 function CrearLecturaTrazabilidadArticuloUniDAC(
@@ -38,13 +39,37 @@ function ConsultarPartidasDevolucionUniDAC(AConexion: TUniConnection;
 implementation
 
 uses
-  Data.DB, inLibMsgTrazabilidad, UniDataProveedoresTexto;
+  System.Classes, System.Generics.Collections, Data.DB,
+  inLibDBStructurePersistenciaIntf, inLibMsgTrazabilidad,
+  UniDataDBStructureRepositorio, UniDataProveedoresTexto;
 
 const
   PROC_ALTA_MANUAL = 'PRC_FZA_LOTES_ALTA_MANUAL';
   PROC_VALIDAR_SALIDA = 'PRC_FZA_LOTES_VALIDAR_SALIDA';
   SQL_DISPONIBLES = 'CALL PRC_FZA_LOTES_DISPONIBLES(:SKU, :ALMACEN)';
   SQL_HISTORICO = 'CALL PRC_FZA_LOTES_HISTORICO(:SKU, :LOTE)';
+  SQL_MOVIMIENTOS_RETIRADA =
+    'SELECT NUMERO_MOV_LRET, NUMERO_MOV_DESTINO_LRET ' +
+    'FROM fza_lotes_retiradas ' +
+    'WHERE CODIGO_EMP_LRET = :EMP AND LOTE_LRET = :LOTE ' +
+    'AND (:SKU = '''' OR CODIGO_UNIDAD_LRET = :SKU)';
+  SQL_ORIGENES_ENTRADA =
+    'SELECT DISTINCT M.NUMERO_MOV, R.PRODUCTOR, R.NOMBRE ' +
+    'FROM fza_movimientos_almacen M ' +
+    'LEFT JOIN fza_movimientos_almacen S ON M.SERIE_DOC_MOV = ''AG'' ' +
+    'AND S.TIPO_DOC_MOV = M.TIPO_DOC_MOV AND S.SERIE_DOC_MOV = ''AG'' ' +
+    'AND S.NUMERO_DOC_MOV = M.NUMERO_DOC_MOV AND S.TIPO_MOV = ''S'' ' +
+    'AND S.CODIGO_EMP_MOV = M.CODIGO_EMP_MOV ' +
+    'AND S.CODIGO_ALM_MOV = M.CODIGO_ALM_MOV ' +
+    'AND S.CODIGO_UNIDAD_MOV = M.CODIGO_UNIDAD_MOV AND S.ESACTIVO_MOV = ''S'' ' +
+    'JOIN vi_trufa_recogidas R ON R.EMPRESA = M.CODIGO_EMP_MOV ' +
+    'AND R.ALMACEN = M.CODIGO_ALM_MOV ' +
+    'AND R.LOTE = IF(M.SERIE_DOC_MOV = ''AG'', S.LOTE_MOV, M.LOTE_MOV) ' +
+    'WHERE M.LOTE_MOV = :LOTE AND M.ESACTIVO_MOV = ''S'' ' +
+    'AND M.TIPO_DOC_MOV = ''CL'' AND M.SERIE_DOC_MOV IN (''AG'', ''CL'') ' +
+    'AND M.TIPO_MOV = ''E'' ' +
+    'AND (:SKU = '''' OR M.CODIGO_UNIDAD_MOV = :SKU) ' +
+    'ORDER BY M.NUMERO_MOV, R.PRODUCTOR, R.NOMBRE';
   SQL_BUSCAR = 'CALL PRC_FZA_LOTES_BUSCAR(:LOTE)';
   SQL_LOTES_ARTICULO =
     'SELECT l.CODIGO_UNIDAD_LOT, l.LOTE_LOT, l.TIPO_LOT, ' +
@@ -88,10 +113,16 @@ type
   TRepositorioLotesUniDAC = class(TInterfacedObject, IRepositorioLotes)
   private
     FConexion: TUniConnection;
+    FEmpresaRetiradas: string;
     function CrearProcedimiento(const ANombre: string): TUniStoredProc;
     function AbrirConsulta(const ASql: string): TUniQuery;
+    procedure MarcarMovimientosRetirada(const ACodigoSku, ALote: string;
+      var AMovimientos: TArray<TMovimientoLote>);
+    procedure CompletarOrigenesEntrada(const ACodigoSku, ALote: string;
+      var AMovimientos: TArray<TMovimientoLote>);
   public
-    constructor Create(AConexion: TUniConnection);
+    constructor Create(AConexion: TUniConnection;
+      const AEmpresaRetiradas: string);
     function BuscarLote(const ACodigoSku, ALote: string;
       out ACatalogo: TLoteCatalogo): Boolean;
     function DarDeAlta(
@@ -132,9 +163,10 @@ type
   end;
 
 function CrearRepositorioLotesUniDAC(
-  AConexion: TUniConnection): IRepositorioLotes;
+  AConexion: TUniConnection;
+  const AEmpresaRetiradas: string): IRepositorioLotes;
 begin
-  Result := TRepositorioLotesUniDAC.Create(AConexion);
+  Result := TRepositorioLotesUniDAC.Create(AConexion, AEmpresaRetiradas);
 end;
 
 function CrearLecturaTrazabilidadArticuloUniDAC(
@@ -241,12 +273,14 @@ begin
     AParam.AsString := ATexto;
 end;
 
-constructor TRepositorioLotesUniDAC.Create(AConexion: TUniConnection);
+constructor TRepositorioLotesUniDAC.Create(AConexion: TUniConnection;
+  const AEmpresaRetiradas: string);
 begin
   inherited Create;
   if AConexion = nil then
     raise EArgumentNilException.Create('AConexion');
   FConexion := AConexion;
+  FEmpresaRetiradas := AEmpresaRetiradas;
 end;
 
 function TRepositorioLotesUniDAC.CrearProcedimiento(
@@ -314,6 +348,9 @@ begin
     while not oConsulta.Eof do
     begin
       rLote.Lote := oConsulta.FieldByName('LOTE_STK').AsString;
+      rLote.Agrupacion := '';
+      if Assigned(oConsulta.FindField('AGRUPACION')) then
+        rLote.Agrupacion := oConsulta.FieldByName('AGRUPACION').AsString;
       rLote.FechaCaducidad := FechaCampo(
         oConsulta.FieldByName('FECHA_CADUCIDAD'));
       rLote.FechaEntrada := FechaCampo(
@@ -322,6 +359,8 @@ begin
       // FZ-ISSUE-1043/1044 (columnas nuevas; una base sin ellas, sin dato).
       rLote.EsReposicion := (oConsulta.FindField('ESREPOSICION_LOT') <> nil)
         and (oConsulta.FieldByName('ESREPOSICION_LOT').AsString = VALOR_SI);
+      rLote.ExigeLoteExplicito := (oConsulta.FindField('ES_TRUFA') <> nil)
+        and (oConsulta.FieldByName('ES_TRUFA').AsString = VALOR_SI);
       rLote.OrdenRecepcion := 0;
       if (oConsulta.FindField('INSTANTE_ALTA_LOT') <> nil) and
          not oConsulta.FieldByName('INSTANTE_ALTA_LOT').IsNull then
@@ -371,13 +410,50 @@ begin
   end;
 end;
 
+procedure TRepositorioLotesUniDAC.MarcarMovimientosRetirada(
+  const ACodigoSku, ALote: string;
+  var AMovimientos: TArray<TMovimientoLote>);
+var
+  Consulta: TUniQuery;
+  Numeros: TStringList;
+  Indice: Integer;
+begin
+  Numeros := TStringList.Create;
+  try
+    Numeros.Sorted := True;
+    Consulta := AbrirConsulta(SQL_MOVIMIENTOS_RETIRADA);
+    try
+      Consulta.ParamByName('EMP').AsString := FEmpresaRetiradas;
+      Consulta.ParamByName('LOTE').AsString := NormalizarLote(ALote);
+      Consulta.ParamByName('SKU').AsString := Trim(ACodigoSku);
+      Consulta.Open;
+      while not Consulta.Eof do
+      begin
+        Numeros.Add(Consulta.FieldByName('NUMERO_MOV_LRET').AsString);
+        Numeros.Add(Consulta.FieldByName('NUMERO_MOV_DESTINO_LRET').AsString);
+        Consulta.Next;
+      end;
+    finally
+      Consulta.Free;
+    end;
+    for Indice := 0 to High(AMovimientos) do
+      AMovimientos[Indice].TieneOrdenRetirada :=
+        (AMovimientos[Indice].NumeroMovimiento <> '') and
+        (Numeros.IndexOf(AMovimientos[Indice].NumeroMovimiento) >= 0);
+  finally
+    Numeros.Free;
+  end;
+end;
+
 function TRepositorioLotesUniDAC.Historico(
   const ACodigoSku, ALote: string): TArray<TMovimientoLote>;
 var
   oConsulta: TUniQuery;
   rMovimiento: TMovimientoLote;
+  HayClasificacion: Boolean;
 begin
   Result := [];
+  HayClasificacion := False;
   oConsulta := AbrirConsulta(SQL_HISTORICO);
   try
     PonerTexto(oConsulta.ParamByName('SKU'), ACodigoSku);
@@ -385,6 +461,8 @@ begin
     oConsulta.Open;
     while not oConsulta.Eof do
     begin
+      rMovimiento.TieneOrdenRetirada := False;
+      rMovimiento.OrigenEntrada := '';
       rMovimiento.NumeroMovimiento :=
         oConsulta.FieldByName('NUMERO_MOV').AsString;
       rMovimiento.Fecha := oConsulta.FieldByName('FECHA_MOV').AsDateTime;
@@ -415,11 +493,66 @@ begin
         oConsulta.FieldByName('CODIGO_PRV').AsString;
       rMovimiento.NombreProveedor :=
         oConsulta.FieldByName('NOMBRE_PRV').AsString;
+      HayClasificacion := HayClasificacion or
+        ((rMovimiento.TipoDocumento = 'CL') and
+         (rMovimiento.TipoMovimiento = 'E') and
+         ((rMovimiento.SerieDocumento = 'AG') or
+          (rMovimiento.SerieDocumento = 'CL')));
       Result := Result + [rMovimiento];
       oConsulta.Next;
     end;
   finally
     FreeAndNil(oConsulta);
+  end;
+  if (FEmpresaRetiradas <> '') and (Length(Result) > 0) then
+    MarcarMovimientosRetirada(ACodigoSku, ALote, Result);
+  if HayClasificacion then
+    CompletarOrigenesEntrada(ACodigoSku, ALote, Result);
+end;
+
+procedure TRepositorioLotesUniDAC.CompletarOrigenesEntrada(
+  const ACodigoSku, ALote: string;
+  var AMovimientos: TArray<TMovimientoLote>);
+var
+  Esquema: IRepositorioEstructuraBBDD;
+  Consulta: TUniQuery;
+  Origenes: TDictionary<string, string>;
+  Numero, Agricultor, Texto: string;
+  Indice: Integer;
+begin
+  Esquema := TRepositorioEstructuraBBDDUniDAC.Create(FConexion);
+  if Esquema.ExisteVista(FConexion.Database, 'vi_trufa_recogidas') then
+  begin
+    Origenes := TDictionary<string, string>.Create;
+    try
+      Consulta := AbrirConsulta(SQL_ORIGENES_ENTRADA);
+      try
+        Consulta.ParamByName('LOTE').AsString := NormalizarLote(ALote);
+        Consulta.ParamByName('SKU').AsString := Trim(ACodigoSku);
+        Consulta.Open;
+        while not Consulta.Eof do
+        begin
+          Numero := Consulta.FieldByName('NUMERO_MOV').AsString;
+          Agricultor := Trim(Consulta.FieldByName('PRODUCTOR').AsString +
+            ' ' + Consulta.FieldByName('NOMBRE').AsString);
+          if Agricultor <> '' then
+          begin
+            Origenes.TryGetValue(Numero, Texto);
+            if Texto <> '' then
+              Texto := Texto + ' / ';
+            Origenes.AddOrSetValue(Numero, Texto + Agricultor);
+          end;
+          Consulta.Next;
+        end;
+      finally
+        Consulta.Free;
+      end;
+      for Indice := 0 to High(AMovimientos) do
+        Origenes.TryGetValue(AMovimientos[Indice].NumeroMovimiento,
+          AMovimientos[Indice].OrigenEntrada);
+    finally
+      Origenes.Free;
+    end;
   end;
 end;
 

@@ -316,12 +316,14 @@ type
     btnGenerarInstalacionSif: TcxButton;
     chkRecargoEquivalenciaCompras: TcxDBCheckBox;
     chkESTOKENS_CALENDARIO_NATURAL_EMP: TcxDBCheckBox;
+    chkTrufa: TcxDBCheckBox;
     chkESLOTES_REPOSICION_EMP: TcxDBCheckBox;
     procedure tvBancosCellClick(Sender: TcxCustomGridTableView;
       ACellViewInfo: TcxGridTableDataCellViewInfo; AButton: TMouseButton;
       AShift: TShiftState; var AHandled: Boolean);
     procedure AlMostrarFichaEmpresa(Sender: TObject);
     procedure chkAplicaRetencionesPropertiesChange(Sender: TObject);
+    procedure ActualizarYeti(Sender: TObject);
     procedure FormCreate(Sender: TObject);
     procedure btnCargarColumnasClick(Sender: TObject);
     procedure btnNuevaEmpresaClick(Sender: TObject);
@@ -379,7 +381,7 @@ type
 implementation
 
 uses
-  inLibBotonesDetalle,
+  inLibReagpVcl, inLibBotonesDetalle,
   inLibEnterComoTabDesplegables,
   inLibMensajesVcl,
   inLibErroresBBDD, inLibMsgConfiguracion,
@@ -1016,9 +1018,17 @@ begin
             'CODIGO_CLI_FAC').AsString);
 end;
 
+procedure TfrmMtoEmpresas.ActualizarYeti(Sender: TObject);
+begin
+  if Assigned(chkTrufa) then
+    chkTrufa.Enabled := chkESLOTES_REPOSICION_EMP.Checked;
+end;
+
 procedure TfrmMtoEmpresas.FormCreate(Sender: TObject);
 begin
   inherited;
+  chkTrufa.Visible := ReagpEnUso(ParametrosApp);
+  ActualizarYeti(Self);
   ValidarDependenciaConfiguracion(
     FRepositorioSeriesEmpresa,
     'series de empresa');

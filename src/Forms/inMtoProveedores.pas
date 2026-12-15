@@ -291,12 +291,6 @@ const
     ('PedidosCompra', 'AlbaranesCompra', 'FacturasCompra', 'EfectosCompra');
   PantallaCompraDirecta = 'ComprasDirectasTerceros';
 
-resourcestring
-  SAbrirDocumentoCompra = 'Abrir para editar';
-  SAbrirEfectoCompra = 'Abrir efecto';
-  SLineasDocumentoCompra = 'Líneas del documento';
-  SPagosDelEfecto = 'Pagos del efecto';
-
 procedure TfrmMtoProveedores.CambiarModoPrecio(Sender: TObject);
 begin
   ActualizarMargenVenta(Sender);

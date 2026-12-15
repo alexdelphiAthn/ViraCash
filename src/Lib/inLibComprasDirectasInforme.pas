@@ -16,6 +16,7 @@ procedure AdaptarInformeCompraDirecta(AInforme: TfrxReport;
   ACabecera: TDataSet; AVerticalOriginal: Boolean = False);
 procedure AdaptarExcelCompraDirecta(ACabecera: TDataSet;
   var AConfiguracion: TDocCompraCabCfg);
+procedure OcultarModeloProveedorInforme(AInforme: TfrxReport);
 procedure EnlazarTrazabilidadCompra(AInforme: TfrxReport);
 procedure AplicarFormaPagoInformeCompra(AInforme: TfrxReport;
   ACabecera: TDataSet);
@@ -39,6 +40,36 @@ resourcestring
   SCompensacion = 'Compensación REAGP %s%%';
   SRetencion = 'Retención IRPF %s%%';
   STotalAPagar = 'Total a pagar';
+
+procedure OcultarModeloProveedorInforme(AInforme: TfrxReport);
+const
+  MODELO: array[0..3] of string =
+    ('HdrModelo', 'LinModelo', 'HdrRefV', 'LinRefV');
+  DESCRIPCION: array[0..3] of string =
+    ('HdrDescr', 'LinDescr', 'HdrDescV', 'LinDescV');
+var
+  i: Integer;
+  ColModelo, ColDescripcion: TfrxComponent;
+  Borde: Extended;
+begin
+  for i := Low(MODELO) to High(MODELO) do
+  begin
+    ColModelo := AInforme.FindObject(MODELO[i]);
+    if ColModelo is TfrxMemoView then
+    begin
+      TfrxMemoView(ColModelo).Visible := False;
+      ColDescripcion := AInforme.FindObject(DESCRIPCION[i]);
+      if (ColDescripcion is TfrxMemoView) and
+         (ColDescripcion.Parent = ColModelo.Parent) and
+         (ColDescripcion.Left >= ColModelo.Left + ColModelo.Width - 0.1) then
+      begin
+        Borde := ColDescripcion.Left + ColDescripcion.Width;
+        ColDescripcion.Left := ColModelo.Left;
+        ColDescripcion.Width := Borde - ColDescripcion.Left;
+      end;
+    end;
+  end;
+end;
 
 procedure EnlazarTrazabilidadCompra(AInforme: TfrxReport);
 var

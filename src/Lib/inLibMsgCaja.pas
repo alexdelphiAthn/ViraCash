@@ -844,6 +844,10 @@ resourcestring
   SCaptionColCodigoVale = 'Código Vale';
   SCaptionColEmpresaVale = 'Empresa';
   SCaptionColAlmacenEmisorVale = 'Almacén emisor';
+  SCaptionColCajaEmisoraVale = 'Caja';
+  SCaptionColOperacionVale = 'Nº operación';
+  SCaptionColSerieFacturaVale = 'Serie';
+  SCaptionColNumeroFacturaVale = 'Nº factura';
   SCaptionColEstadoVale = 'Estado';
   SCaptionColImporteVale = 'Importe';
   SCaptionColFechaEmisionVale = 'Fecha emisión';
@@ -1539,6 +1543,8 @@ resourcestring
     'Interacción de cobro incompleta';
   STextoInteraccionDeSalidaIncompletaCaja =
     'Interacción de salida incompleta';
+  SSeleccioneEstadoSolicitud =
+    'Seleccione al menos un estado para generar el listado.';
 
 implementation
 

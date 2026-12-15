@@ -50,6 +50,7 @@ type
     spnDias: TcxSpinEdit;
     cbbTipo: TcxComboBox;
     edtArticulo: TcxTextEdit;
+    procedure TrufaClick(Sender: TObject);
     procedure RetirarClick(Sender: TObject);
     procedure HistoricoClick(Sender: TObject);
     function LineaRegistro(ARegistro: TcxCustomGridRecord):
@@ -93,9 +94,10 @@ type
 implementation
 
 uses
-  inLibMensajesVcl,
+  inLibReagpVcl, UniDataTrufaClasificacion, inMtoTrufaRecogidas,
+  inLibControladorTrufa, inLibMensajesVcl,
   inLibMsgLotesConsultas,
-  inLibTrazabilidad,
+  inLibTrazabilidad, inLibFormatoMonetario,
   inMtoPreviewExcel,
   inMtoModalImpCaducidades, inLibPermisosIntf,
   inMtoModalRetiradaLotes, inMtoModalHistoricoLote,
@@ -107,7 +109,6 @@ uses
 const
   FORMATO_FECHA = 'dd/mm/yyyy';
   FORMATO_UNIDADES = '#,##0.###';
-  FORMATO_IMPORTE = '#,##0.00';
   CODIGOS_FILTRO: array[0..2] of string = (FILTRO_LOTES_PROXIMOS,
     FILTRO_LOTES_CADUCADOS, FILTRO_LOTES_TODO);
   CODIGOS_TIPO: array[0..2] of string = ('', TIPO_CATALOGO_LOTE,
@@ -198,6 +199,25 @@ begin
     HistoricoClick);
 end;
 
+procedure TfrmMtoLotesCaducidades.TrufaClick(Sender: TObject);
+var
+  P: TPermisosTrufa;
+  Origen: string;
+begin
+  Origen := '';
+  if (Sender = Self) and Assigned(cxGrdDBTabPrin.Controller.FocusedRecord) then
+    Origen := LineaRegistro(cxGrdDBTabPrin.Controller.FocusedRecord).Lote;
+  P.Modificar := PuedeAccionMto(apmModificar);
+  P.Imprimir := PuedeImprimir;
+  P.Exportar := PuedeAccionMto(apmExcel);
+  P.Costes := PuedeVerCostes(Permisos);
+  TfrmTrufaRecogidas.Abrir(Self,
+    UbicacionSesion.Empresa, IdentidadSesion.Usuario,
+    ParametrosApp.GetString('appTemporadaDefecto'),
+    ParametrosApp.GetString(PARAMETRO_PATRON_LOTE_RECEPCION,
+      PATRON_LOTE_RECEPCION_DEFECTO), Origen, P);
+end;
+
 procedure TfrmMtoLotesCaducidades.CrearFiltrosLotes;
 begin
   CrearEtiqueta(SCaptionLotesFiltro, 12, 54);
@@ -283,12 +303,12 @@ begin
   end;
   FormatoNumero(CrearColumna(v, 'CANTIDAD_STK', SCaptionColLotesCantidad,
     80), FORMATO_UNIDADES);
+  FormatearColumnaMonetaria(CrearColumna(v, 'VALOR_TOTAL_STK',
+    SCaptionColLotesValor, 110));
   FormatoFecha(CrearColumna(v, 'FECHA_ENTRADA_LOT',
     SCaptionColLotesEntrada, 90));
   CrearColumna(v, 'DIAS_DESDE_ENTRADA', SCaptionColLotesAntiguedad, 80);
   CrearColumna(v, 'NOMBRE_PRV', SCaptionColLotesProveedor, 160);
-  FormatoNumero(CrearColumna(v, 'VALOR_TOTAL_STK', SCaptionColLotesValor,
-    90), FORMATO_IMPORTE);
 end;
 
 procedure TfrmMtoLotesCaducidades.CrearTablaPrincipal;
@@ -487,20 +507,33 @@ end;
 procedure TfrmMtoLotesCaducidades.HistoricoClick(Sender: TObject);
 var
   Linea: TLineaRetiradaLote;
+  Accion: TProc;
+  EmpresaRetiradas: string;
+  Reimprimir: TProc<string>;
 begin
+  if ReagpEnUso(ParametrosApp) and
+     EmpresaTrufa(ConexionPrincipal, UbicacionSesion.Empresa) then
+    Accion := procedure
+      begin
+        TrufaClick(Self);
+      end;
   if PuedeAccionMto(apmConsultar) and
      Assigned(cxGrdDBTabPrin.Controller.FocusedRecord) then
   begin
     Linea := LineaRegistro(cxGrdDBTabPrin.Controller.FocusedRecord);
+    if PuedeImprimir then
+    begin
+      EmpresaRetiradas := UbicacionSesion.Empresa;
+      Reimprimir := procedure(AMovimiento: string)
+        begin
+          if PuedeImprimir then
+            TfrmModalRetiradaLotes.Reimprimir(Self, ConexionPrincipal,
+              EmpresaRetiradas, AMovimiento);
+        end;
+    end;
     TfrmModalHistoricoLote.Ejecutar(Self,
-      CrearRepositorioLotesUniDAC(ConexionPrincipal),
-      Linea.CodigoSku, Linea.Lote,
-      procedure(AMovimiento: string)
-      begin
-        if PuedeImprimir then
-          TfrmModalRetiradaLotes.Reimprimir(Self, ConexionPrincipal,
-            UbicacionSesion.Empresa, AMovimiento);
-      end);
+      CrearRepositorioLotesUniDAC(ConexionPrincipal, EmpresaRetiradas),
+      Linea.CodigoSku, Linea.Lote, Reimprimir, Accion);
   end;
 end;
 

@@ -200,6 +200,7 @@ resourcestring
 
   // Histórico de un lote o serie.
   STituloHistoricoLote = 'Histórico de %s';
+  SOrigenEntradaHistorico = 'Origen: %s';
   SCaptionColumnaFechaMov = 'Fecha';
   SCaptionColumnaDocumentoMov = 'Documento';
   SCaptionColumnaTipoMov = 'Tipo';

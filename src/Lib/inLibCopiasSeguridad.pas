@@ -131,7 +131,9 @@ begin
     AConexion.Password,
     ARutaFichero,
     AModo,
-    AContrasena);
+    AContrasena,
+    nil,
+    AConexion.SpecificOptions.Values['MySQL.Protocol']);
   try
     oWorker.OnProgreso := AOnProgreso;
     oWorker.OnFinalizar := AOnFinalizar;
@@ -186,7 +188,9 @@ begin
     AModo,
     AContrasena,
     AOnProgreso,
-    AError);
+    AError,
+    nil,
+    AConexion.SpecificOptions.Values['MySQL.Protocol']);
 end;
 
 function CrearWorkerCopiaProtegidaConexion(

@@ -46,7 +46,7 @@ uses
   FormDesigner, inLibDisenoPantallaConsultoria, inLibPromocionConsultoria,
   inMtoModalArticulosPromocion, inLibAyudaConsultoria,
   inMtoEditorColumnasConsultoria, inLibEditorCodigoConsultoria,
-  inLibMenusScripter, inLibEnlacesConsultoria;
+  inLibMenusScripter, inLibEnlacesConsultoria, inLibFotos, inMtoGen;
 
 {$R 'Consultoria\Plantilla\Plantilla.res'}
 
@@ -85,6 +85,7 @@ type
     FFormulario: TCustomForm;
     FPropietario: TComponent;
     FParametros: TStrings;
+    FOriginales, FUnidadesFoto, FPrevias: TArray<string>;
     FClave: Variant;
     FEnFicha, FEditor, FCambioPublicado, FRegenerar: Boolean;
     FProyectoEliminado: Boolean;
@@ -145,6 +146,13 @@ type
   public
     destructor Destroy; override;
   published
+    function ClaveMaestra: string;
+    function TextoMaestro(const ACampo: string): string;
+    function CargarFotos: Integer;
+    function FotoOriginal(AIndice: Integer): string;
+    function UnidadFoto(AIndice: Integer): string;
+    function MiniaturaFoto(AIndice: Integer): string;
+    function ProveedorPrincipal: string;
     procedure Mostrar(Ventana: TObject);
     procedure Lista(Contenedor, Ficha: TObject);
     procedure HistorialLlamadas(Contenedor: TObject);
@@ -471,6 +479,8 @@ begin
     FRegistro := TRegistroExtension.Crear(Self, FDatosAcciones);
   AMotor.Motor.DefineClassByRTTI(TRegistroExtension, '', [mvPublished]);
   AMotor.Motor.AddObject('Registro', FRegistro);
+  TWebConsultoria.Crear(AMotor.Motor,
+    FRepo.AmbitoProyecto(FPagina.Grupo));
 end;
 
 procedure TConsultoriaTMS.PrepararAcciones(AFicha: TCustomForm);
@@ -872,6 +882,111 @@ begin
   FPropietario.Free;
   FProyecto.Free;
   inherited;
+end;
+
+function TConsultoriaTMS.ClaveMaestra: string;
+begin
+  Result := '';
+  if FEnFicha then
+    Result := VarToStr(FClave);
+end;
+
+function TConsultoriaTMS.TextoMaestro(const ACampo: string): string;
+var
+  oAnfitrion: TComponent;
+  oDatos: TDataSet;
+  oCampos: TStringList;
+begin
+  Result := '';
+  oAnfitrion := Owner;
+  while Assigned(oAnfitrion) and not (oAnfitrion is TfrmMtoGen) do
+    oAnfitrion := oAnfitrion.Owner;
+  if (ClaveMaestra <> '') and (oAnfitrion is TfrmMtoGen) then
+  begin
+    oDatos := TfrmMtoGen(oAnfitrion).dsTablaG.DataSet;
+    oCampos := TStringList.Create;
+    try
+      oCampos.CommaText := FPagina.Campos;
+      if (oCampos.IndexOf(ACampo) >= 0) and
+         (oDatos.FieldByName(FPagina.Maestro).AsString = ClaveMaestra) then
+        Result := oDatos.FieldByName(ACampo).AsString;
+    finally
+      oCampos.Free;
+    end;
+  end;
+end;
+
+function TConsultoriaTMS.ProveedorPrincipal: string;
+begin
+  Result := '';
+  if SameText(FPagina.Maestro, 'CODIGO_ART_ART') and
+     (ClaveMaestra <> '') then
+    Result := FRepo.ProveedorPrincipal(ClaveMaestra);
+end;
+
+function TConsultoriaTMS.CargarFotos: Integer;
+var
+  oAnfitrion: TComponent;
+  oFotos: TFotosArticulos;
+  rFoto: TFotoInfo;
+
+  procedure Anadir(const AInfo: TFotoInfo);
+  var
+    sRuta, sPrevia: string;
+  begin
+    sRuta := oFotos.RutaFoto(AInfo, frReal);
+    sPrevia := oFotos.RutaFoto(AInfo, frPx300);
+    if not FileExists(sPrevia) then
+      sPrevia := sRuta;
+    FOriginales := FOriginales + [sRuta];
+    FPrevias := FPrevias + [sPrevia];
+    FUnidadesFoto := FUnidadesFoto + [AInfo.ClaveResuelta];
+  end;
+
+begin
+  FOriginales := nil;
+  FPrevias := nil;
+  FUnidadesFoto := nil;
+  oAnfitrion := Owner;
+  while Assigned(oAnfitrion) and not (oAnfitrion is TfrmBase) do
+    oAnfitrion := oAnfitrion.Owner;
+  if (oAnfitrion is TfrmBase) and (ClaveMaestra <> '') and
+     SameText(FPagina.Maestro, 'CODIGO_ART_ART') then
+  begin
+    oFotos := TfrmBase(oAnfitrion).FotosArticulos;
+    if Assigned(oFotos) then
+    begin
+      // ResolverColeccion devuelve la primera variante si no hay
+      // fotos generales. Las variantes se añaden una sola vez.
+      for rFoto in oFotos.ResolverColeccion(ClaveMaestra, '') do
+        if rFoto.ClaveResuelta = '' then
+          Anadir(rFoto);
+      for rFoto in oFotos.ResolverFotosVariaciones(ClaveMaestra) do
+        Anadir(rFoto);
+    end;
+  end;
+  Result := Length(FOriginales);
+end;
+
+function TConsultoriaTMS.FotoOriginal(AIndice: Integer): string;
+begin
+  Result := '';
+  if (AIndice >= 0) and (AIndice < Length(FOriginales)) then
+    Result := FOriginales[AIndice];
+end;
+
+function TConsultoriaTMS.UnidadFoto(AIndice: Integer): string;
+begin
+  Result := '';
+  if (AIndice >= 0) and (AIndice < Length(FUnidadesFoto)) then
+    Result := FUnidadesFoto[AIndice];
+end;
+
+function TConsultoriaTMS.MiniaturaFoto(AIndice: Integer): string;
+begin
+  Result := '';
+  if (AIndice >= 0) and (AIndice < Length(FPrevias)) then
+    Result := FPrevias[AIndice];
 end;
 
 procedure TConsultoriaTMS.Mostrar(Ventana: TObject);

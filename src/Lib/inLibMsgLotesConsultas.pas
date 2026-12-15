@@ -53,7 +53,7 @@ resourcestring
   SCaptionColLotesProveedor = 'Proveedor';
   SCaptionColLotesTemporadaRecepcion = 'Temporada de recepción';
   SCaptionColLotesCantidad = 'Cantidad';
-  SCaptionColLotesValor = 'Valor';
+  SCaptionColLotesValor = 'Valor a coste';
   SNombreArchivoLotes = 'lotes_caducidades_%s';
 
   // Buscar serie.

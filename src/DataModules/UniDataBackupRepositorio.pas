@@ -128,6 +128,9 @@ begin
   FConexion.Database := ABaseDatos;
   FConexion.Username := FConfiguracion.Usuario;
   FConexion.Password := FConfiguracion.Contrasena;
+  if FConfiguracion.ProtocoloMySQL <> '' then
+    FConexion.SpecificOptions.Values['MySQL.Protocol'] :=
+      FConfiguracion.ProtocoloMySQL;
   FConexion.SpecificOptions.Values['MySQL.UseUnicode'] := 'True';
   FConexion.SpecificOptions.Values['MySQL.Charset'] := 'utf8mb4';
   FConexion.SpecificOptions.Values['ConnectionTimeout'] :=

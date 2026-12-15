@@ -183,7 +183,7 @@
           Frame.Typ = [ftBottom]
           HAlign = haRight
           Memo.UTF8W = (
-            'Valor')
+            'Valor a coste')
           ParentFont = False
         end
       end
@@ -361,7 +361,7 @@
           Height = 18.000000000000000000
           DataSet = fxdsCaducidades
           DataSetName = 'Caducidades'
-          DisplayFormat.FormatStr = '%2.2n'
+          DisplayFormat.FormatStr = '%2.2n '#8364
           DisplayFormat.Kind = fkNumeric
           Font.Charset = DEFAULT_CHARSET
           Font.Color = clBlack

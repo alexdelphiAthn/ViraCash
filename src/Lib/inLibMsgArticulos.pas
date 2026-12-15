@@ -2287,6 +2287,62 @@ resourcestring
   SAvisoTipoDocumentoMovimientoNoSoportado =
     'No hay una pantalla asociada al tipo de documento "%s".';
 
+  SAyudaPropiedadesStock =
+    'Puede revisar estos valores en las propiedades de la ficha del artículo.';
+  STituloBuscarArticulosStock = 'Búsqueda de Artículos';
+  SCaptionCodigoBusquedaStock = 'Código';
+  SCaptionDescripcionBusquedaStock = 'Descripción';
+  SCaptionFamiliaBusquedaStock = 'Familia';
+  SCaptionTemporadaBusquedaStock = 'Temporada';
+  SCaptionProveedorBusquedaStock = 'Proveedor';
+  SCaptionReferenciaProveedorBusquedaStock = 'Ref. proveedor';
+  SCaptionPvpBusquedaStock = 'PVP';
+  SNotaCargaNegativos =
+    'Se cargarán sólo los SKU y lotes negativos del almacén del ' +
+    'inventario, con cantidad física cero para regularizar el stock.';
+  SPreviewNegativosPendiente = 'Previsualización pendiente';
+  SSkusNegativos = 'SKUs negativos';
+  // FZ-ISSUE-306: el inventario queda marcado de solo negativos; al
+  // recalcular o regularizar se toma el stock de ese momento y no se
+  // añaden los demás lotes del artículo (script 794).
+  SPreguntaConfirmarNegativos =
+    'Se van a añadir %d artículos al inventario %s/%s/%s/%s.' + sLineBreak +
+    'Sólo se cargan sus SKU y lotes negativos en este almacén, con la ' +
+    'cantidad teórica de ahora y física cero: al regularizar el ' +
+    'inventario quedan a cero.' + sLineBreak +
+    'El inventario queda como de solo negativos: no admite cargas ' +
+    'normales y no toca los demás lotes de los artículos.' + sLineBreak +
+    sLineBreak + '¿Continuar?';
+  SInfoLineasNegativos =
+    '%d líneas negativas añadidas al inventario, con su cantidad teórica ' +
+    'y su coste.' + sLineBreak +
+    'No hace falta «Recalcular teórico/PMP»: regulariza el inventario ' +
+    'para dejarlas a cero.';
+  SSkusConStock = 'SKUs c/ stock';
+  SCaptionAlmacenDistribuidorTallas = 'Almacen';
+  SCaptionNombreDistribuidorTallas = 'Nombre';
+  SItemTodasPropiedadesAddBlock =
+    '(todas - ver todos los valores)';
+
+// ============================================================================
+//   API publica del hijo
+// ============================================================================
+  SErrorBorrarSkuArticuloWeb =
+    'No se puede borrar un SKU de un artículo En web. ' +
+    'Desmarque Activo para enviar stock cero a PrestaShop';
+  SProveedorPrincipalAlta = 'Proveedor principal: %s. Modelo: %s';
+  STituloBuscarProveedoresArticulos =
+    'Búsqueda de Proveedores en Articulos';
+  SDescripcionModalGuardarPrecargaArticulos = 'Guardar precarga';
+  STituloBusquedaArticulosGrid = 'Búsqueda de artículos';
+  SColumnaDescripcionBusquedaArticulos = 'Descripción';
+  SColumnaCodigoBarrasBusquedaArticulos = 'Cód. barras';
+  SColumnaReferenciaProveedorBusquedaArticulos = 'Ref. prov.';
+  SColumnaStockBusquedaArticulos = 'Stock';
+  STituloSeleccionarFamilias = 'Seleccionar familias';
+  SCaptionIncluirFamilia = 'Incluir';
+  SCaptionCodigoFamilia = 'Código';
+  SCaptionQuitarSeleccionFamilias = 'Quitar selección';
 
 implementation
 

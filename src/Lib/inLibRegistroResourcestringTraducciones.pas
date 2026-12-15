@@ -17,7 +17,8 @@ uses
   inLibMsgInformesCliente,
   inLibCambiosTrabajo,
   inLibMsgMedidasCliente, inLibMsgScripter,
-  inLibMsgPaginasExtension,
+  inLibMsgPaginasExtension, inLibReagpVcl,
+  inLibTrufaClasificacion,
   inLibMsgRetiradaLotes,
   inLibMsgSubsanacionCaja,
   inLibMsgPersistenciaSubsanacionCaja,
@@ -195,6 +196,12 @@ begin
   RegistrarTextoFoto(ARegistrar,
     'SHintMostrarControlesFoto',
     @inLibMsgFotos.SHintMostrarControlesFoto);
+  RegistrarTextoFoto(ARegistrar,
+    'SHintFijarPosicionFoto',
+    @inLibMsgFotos.SHintFijarPosicionFoto);
+  RegistrarTextoFoto(ARegistrar,
+    'SHintSoltarPosicionFoto',
+    @inLibMsgFotos.SHintSoltarPosicionFoto);
   RegistrarTextoFoto(ARegistrar,
     'SHintBajarFotosServidor',
     @inLibMsgFotos.SHintBajarFotosServidor);
@@ -1326,6 +1333,11 @@ begin
     'STituloHistoricoLote',
     'src/Lib/inLibMsgTrazabilidad.pas',
     @inLibMsgTrazabilidad.STituloHistoricoLote);
+  ARegistrar(
+    'inLibMsgTrazabilidad.' +
+    'SOrigenEntradaHistorico',
+    'src/Lib/inLibMsgTrazabilidad.pas',
+    @inLibMsgTrazabilidad.SOrigenEntradaHistorico);
   ARegistrar(
     'inLibMsgTrazabilidad.' +
     'SCaptionColumnaFechaMov',
@@ -6893,6 +6905,506 @@ end;
 procedure EnumerarResourcestringsTraduccion(
   const ARegistrar: TRegistrarResourcestringTraduccion);
 begin
+  ARegistrar(
+    'inLibMsgArticulos.SAvisoStockSeleccionarAlmacen',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SAvisoStockSeleccionarAlmacen);
+  ARegistrar(
+    'inLibMsgArticulos.SCaptionCambioFinalAnterior',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SCaptionCambioFinalAnterior);
+  ARegistrar(
+    'inLibMsgArticulos.SCaptionDescomponerTarifaPorColor',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SCaptionDescomponerTarifaPorColor);
+  ARegistrar(
+    'inLibMsgArticulos.SCaptionDescomponerTarifaPorTalla',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SCaptionDescomponerTarifaPorTalla);
+  ARegistrar(
+    'inLibMsgArticulos.SCaptionEntradaStockSesion',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SCaptionEntradaStockSesion);
+  ARegistrar(
+    'inLibMsgArticulos.SCaptionSalidaStockSesion',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SCaptionSalidaStockSesion);
+  ARegistrar(
+    'inLibMsgArticulos.SCaptionStockAlmacenes',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SCaptionStockAlmacenes);
+  ARegistrar(
+    'inLibMsgArticulos.SCaptionStockDelArticulo',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SCaptionStockDelArticulo);
+  ARegistrar(
+    'inLibMsgArticulos.SCaptionTarifaArticuloActivo',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SCaptionTarifaArticuloActivo);
+  ARegistrar(
+    'inLibMsgArticulos.SCaptionTarifaArticuloDto',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SCaptionTarifaArticuloDto);
+  ARegistrar(
+    'inLibMsgArticulos.SCaptionTarifaArticuloFinal',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SCaptionTarifaArticuloFinal);
+  ARegistrar(
+    'inLibMsgArticulos.SCaptionTarifaArticuloImpuestos',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SCaptionTarifaArticuloImpuestos);
+  ARegistrar(
+    'inLibMsgArticulos.SCaptionTarifaArticuloPorcentajeDto',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SCaptionTarifaArticuloPorcentajeDto);
+  ARegistrar(
+    'inLibMsgArticulos.SCaptionTarifaArticuloSalida',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SCaptionTarifaArticuloSalida);
+  ARegistrar(
+    'inLibMsgArticulos.SCaptionTarifaFinalAnterior',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SCaptionTarifaFinalAnterior);
+  ARegistrar(
+    'inLibMsgArticulos.SCaptionTarifasDelArticulo',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SCaptionTarifasDelArticulo);
+  ARegistrar(
+    'inLibMsgArticulos.SErrorDescomponerTarifaLineaNoGeneral',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SErrorDescomponerTarifaLineaNoGeneral);
+  ARegistrar(
+    'inLibMsgArticulos.SErrorDescomponerTarifaSeleccioneLinea',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SErrorDescomponerTarifaSeleccioneLinea);
+  ARegistrar(
+    'inLibMsgArticulos.SErrorDescomponerTarifaSinColores',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SErrorDescomponerTarifaSinColores);
+  ARegistrar(
+    'inLibMsgArticulos.SErrorDescomponerTarifaSinTallas',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SErrorDescomponerTarifaSinTallas);
+  ARegistrar(
+    'inLibMsgArticulos.SInfoCalculoSinFinalAnterior',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SInfoCalculoSinFinalAnterior);
+  ARegistrar(
+    'inLibMsgArticulos.SInfoLineaTarifaSinCambios',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SInfoLineaTarifaSinCambios);
+  ARegistrar(
+    'inLibMsgArticulos.SInfoSesionTarifaSinCambios',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SInfoSesionTarifaSinCambios);
+  ARegistrar(
+    'inLibMsgCaja.SConfirmarLineasGratuitasCaja',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SConfirmarLineasGratuitasCaja);
+  ARegistrar(
+    'inLibMsgCaja.SErrorDevolucionCajaLineaSuperaPendiente',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SErrorDevolucionCajaLineaSuperaPendiente);
+  ARegistrar(
+    'inLibMsgCaja.SErrorDevolucionPorcentajesIvaCaja',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SErrorDevolucionPorcentajesIvaCaja);
+  ARegistrar(
+    'inLibMsgCaja.SErrorDevolucionSinIvaOrigenCaja',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SErrorDevolucionSinIvaOrigenCaja);
+  ARegistrar(
+    'inLibMsgCaja.SErrorDevolucionSinLineaIvaOrigenCaja',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SErrorDevolucionSinLineaIvaOrigenCaja);
+  ARegistrar(
+    'inLibMsgCaja.SErrorImporteMaximoDevolucionCaja',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SErrorImporteMaximoDevolucionCaja);
+  ARegistrar(
+    'inLibMsgCaja.SFechaHoraArqueoNoValida',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SFechaHoraArqueoNoValida);
+  ARegistrar(
+    'inLibMsgCompras.SAlbaranCompraSinFecha',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SAlbaranCompraSinFecha);
+  ARegistrar(
+    'inLibMsgCompras.SAlbaranOrdinarioCanalAgrario',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SAlbaranOrdinarioCanalAgrario);
+  ARegistrar(
+    'inLibMsgCompras.SAlbaranReagpSinCanalAgrario',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SAlbaranReagpSinCanalAgrario);
+  ARegistrar(
+    'inLibMsgCompras.SAvisoImpresionCompraSinNif',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SAvisoImpresionCompraSinNif);
+  ARegistrar(
+    'inLibMsgCompras.SAvisoNumeracionRecogidaDescartada',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SAvisoNumeracionRecogidaDescartada);
+  ARegistrar(
+    'inLibMsgCompras.SAvisoSkuLineaRecogida',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SAvisoSkuLineaRecogida);
+  ARegistrar(
+    'inLibMsgCompras.SBorradorReagpSinCanalAgrario',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SBorradorReagpSinCanalAgrario);
+  ARegistrar(
+    'inLibMsgCompras.SCanalAgricolaNoVigente',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SCanalAgricolaNoVigente);
+  ARegistrar(
+    'inLibMsgCompras.SCanalAgricolaReciboGuardado',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SCanalAgricolaReciboGuardado);
+  ARegistrar(
+    'inLibMsgCompras.SCaptionAgricultorAlbaran',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SCaptionAgricultorAlbaran);
+  ARegistrar(
+    'inLibMsgCompras.SCaptionTaraCompra',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SCaptionTaraCompra);
+  ARegistrar(
+    'inLibMsgCompras.SConfirmarRecepcionPedidoCompraReducida',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SConfirmarRecepcionPedidoCompraReducida);
+  ARegistrar(
+    'inLibMsgCompras.SDetallePedidoCompraReducidoRecepcion',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SDetallePedidoCompraReducidoRecepcion);
+  ARegistrar(
+    'inLibMsgCompras.SErrorCanalIvaAlbaranOrdinario',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SErrorCanalIvaAlbaranOrdinario);
+  ARegistrar(
+    'inLibMsgCompras.SErrorGrabarAltaSesionAntesContinuar',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SErrorGrabarAltaSesionAntesContinuar);
+  ARegistrar(
+    'inLibMsgCompras.SErrorOrigenRecepcionCabecera',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SErrorOrigenRecepcionCabecera);
+  ARegistrar(
+    'inLibMsgCompras.SErrorOrigenRecepcionCantidad',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SErrorOrigenRecepcionCantidad);
+  ARegistrar(
+    'inLibMsgCompras.SErrorOrigenRecepcionCantidadManual',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SErrorOrigenRecepcionCantidadManual);
+  ARegistrar(
+    'inLibMsgCompras.SErrorOrigenRecepcionCantidadPositiva',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SErrorOrigenRecepcionCantidadPositiva);
+  ARegistrar(
+    'inLibMsgCompras.SErrorOrigenRecepcionNoDisponible',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SErrorOrigenRecepcionNoDisponible);
+  ARegistrar(
+    'inLibMsgCompras.SErrorOrigenRecepcionPivote',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SErrorOrigenRecepcionPivote);
+  ARegistrar(
+    'inLibMsgCompras.SErrorPesosAlbaranInvalidos',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SErrorPesosAlbaranInvalidos);
+  ARegistrar(
+    'inLibMsgCompras.SErrorRechazarEfectoRemesaCompra',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SErrorRechazarEfectoRemesaCompra);
+  ARegistrar(
+    'inLibMsgCompras.SErrorSerieDevolucionCompraNoIndicada',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SErrorSerieDevolucionCompraNoIndicada);
+  ARegistrar(
+    'inLibMsgCompras.SErrorSesionModificadaAntesDeMaterializar',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SErrorSesionModificadaAntesDeMaterializar);
+  ARegistrar(
+    'inLibMsgCompras.SErrorTaraSinPesoBruto',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SErrorTaraSinPesoBruto);
+  ARegistrar(
+    'inLibMsgCompras.SIdentidadFacturaCompraConDetalle',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SIdentidadFacturaCompraConDetalle);
+  ARegistrar(
+    'inLibMsgCompras.SInfoEfectoRemesaCompraRechazado',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SInfoEfectoRemesaCompraRechazado);
+  ARegistrar(
+    'inLibMsgCompras.SNombreCorreoReciboAgricola',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SNombreCorreoReciboAgricola);
+  ARegistrar(
+    'inLibMsgCompras.SPorcentajeCanalAgricolaInvalido',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SPorcentajeCanalAgricolaInvalido);
+  ARegistrar(
+    'inLibMsgCompras.SPreguntaCantidadOrigenRecepcion',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SPreguntaCantidadOrigenRecepcion);
+  ARegistrar(
+    'inLibMsgCompras.SPreguntaRechazarEfectoRemesaCompra',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SPreguntaRechazarEfectoRemesaCompra);
+  ARegistrar(
+    'inLibMsgCompras.SRegimenAlbaranConLineas',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SRegimenAlbaranConLineas);
+  ARegistrar(
+    'inLibMsgCompras.SSeleccioneCanalAgricola',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SSeleccioneCanalAgricola);
+  ARegistrar(
+    'inLibMsgCompras.SSinSerieFacturacionAlbaranesCompra',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SSinSerieFacturacionAlbaranesCompra);
+  ARegistrar(
+    'inLibMsgComun.SErrorAlmacenAjenoDocumento',
+    'src/Lib/inLibMsgComun.pas',
+    @inLibMsgComun.SErrorAlmacenAjenoDocumento);
+  ARegistrar(
+    'inLibMsgConfiguracion.SAvisoGuardarNifFueraDelCierre',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.SAvisoGuardarNifFueraDelCierre);
+  ARegistrar(
+    'inLibMsgConfiguracion.SErrorCambiarNifTransaccionActiva',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.SErrorCambiarNifTransaccionActiva);
+  ARegistrar(
+    'inLibMsgIntegraciones.SErrorComparadorLocalNoDisponible',
+    'src/Lib/inLibMsgIntegraciones.pas',
+    @inLibMsgIntegraciones.SErrorComparadorLocalNoDisponible);
+  ARegistrar(
+    'inLibMsgIntegraciones.SErrorComparadorSinReferenciaLocal',
+    'src/Lib/inLibMsgIntegraciones.pas',
+    @inLibMsgIntegraciones.SErrorComparadorSinReferenciaLocal);
+  ARegistrar(
+    'inLibMsgIntegraciones.SErrorFirmaComparadorLocal',
+    'src/Lib/inLibMsgIntegraciones.pas',
+    @inLibMsgIntegraciones.SErrorFirmaComparadorLocal);
+  ARegistrar(
+    'inLibMsgIntegraciones.SErrorModeloLocalNoDisponible',
+    'src/Lib/inLibMsgIntegraciones.pas',
+    @inLibMsgIntegraciones.SErrorModeloLocalNoDisponible);
+  ARegistrar(
+    'inLibMsgIntegraciones.SPreguntaReemplazarReferenciaLocal',
+    'src/Lib/inLibMsgIntegraciones.pas',
+    @inLibMsgIntegraciones.SPreguntaReemplazarReferenciaLocal);
+  ARegistrar(
+    'inLibMsgIntegraciones.STituloComparacionLocal',
+    'src/Lib/inLibMsgIntegraciones.pas',
+    @inLibMsgIntegraciones.STituloComparacionLocal);
+  ARegistrar(
+    'inLibMsgIntegridadEsquema.SIntegridadBotonOperacionesAuxiliares',
+    'src/Lib/inLibMsgIntegridadEsquema.pas',
+    @inLibMsgIntegridadEsquema.SIntegridadBotonOperacionesAuxiliares);
+  ARegistrar(
+    'inLibMsgLotesConsultas.SCaptionColLotesTemporadaRecepcion',
+    'src/Lib/inLibMsgLotesConsultas.pas',
+    @inLibMsgLotesConsultas.SCaptionColLotesTemporadaRecepcion);
+  ARegistrar(
+    'inLibMsgMedidasCliente.SMedidasSeleccioneCliente',
+    'src/Lib/inLibMsgMedidasCliente.pas',
+    @inLibMsgMedidasCliente.SMedidasSeleccioneCliente);
+  ARegistrar(
+    'inLibMsgMedidasCliente.SMedidasSinMediciones',
+    'src/Lib/inLibMsgMedidasCliente.pas',
+    @inLibMsgMedidasCliente.SMedidasSinMediciones);
+  ARegistrar(
+    'inLibMsgProcesosAuxiliaresBBDD.' +
+    'SAccionCompararAplicarLocalProcesosAuxiliaresBBDD',
+    'src/Lib/inLibMsgProcesosAuxiliaresBBDD.pas',
+    @inLibMsgProcesosAuxiliaresBBDD.
+      SAccionCompararAplicarLocalProcesosAuxiliaresBBDD);
+  ARegistrar(
+    'inLibMsgProcesosAuxiliaresBBDD.' +
+    'SCaptionTablasConsultaProcesosAuxiliaresBBDD',
+    'src/Lib/inLibMsgProcesosAuxiliaresBBDD.pas',
+    @inLibMsgProcesosAuxiliaresBBDD.
+      SCaptionTablasConsultaProcesosAuxiliaresBBDD);
+  ARegistrar(
+    'inLibMsgTickets.STicketValePromocional',
+    'src/Lib/inLibMsgTickets.pas',
+    @inLibMsgTickets.STicketValePromocional);
+  ARegistrar(
+    'inLibMsgTickets.STicketValePromocionalArticulos',
+    'src/Lib/inLibMsgTickets.pas',
+    @inLibMsgTickets.STicketValePromocionalArticulos);
+  ARegistrar(
+    'inLibMsgTickets.STicketValePromocionalCodigo',
+    'src/Lib/inLibMsgTickets.pas',
+    @inLibMsgTickets.STicketValePromocionalCodigo);
+  ARegistrar(
+    'inLibMsgTickets.STicketValePromocionalFamilia',
+    'src/Lib/inLibMsgTickets.pas',
+    @inLibMsgTickets.STicketValePromocionalFamilia);
+  ARegistrar(
+    'inLibMsgVentas.SAvisoBancoCobroSinIban',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SAvisoBancoCobroSinIban);
+  ARegistrar(
+    'inLibMsgVentas.SCaptionElegirLoteVenta',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SCaptionElegirLoteVenta);
+  ARegistrar(
+    'inLibMsgVentas.SErrorArchivoSepaYaExiste',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SErrorArchivoSepaYaExiste);
+  ARegistrar(
+    'inLibMsgVentas.SErrorBancoSepaVentaCambiado',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SErrorBancoSepaVentaCambiado);
+  ARegistrar(
+    'inLibMsgVentas.SErrorConfirmarArchivoSepaVenta',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SErrorConfirmarArchivoSepaVenta);
+  ARegistrar(
+    'inLibMsgVentas.SErrorFechaCargoSepaPasada',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SErrorFechaCargoSepaPasada);
+  ARegistrar(
+    'inLibMsgVentas.SErrorPublicarArchivoSepaVenta',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SErrorPublicarArchivoSepaVenta);
+  ARegistrar(
+    'inLibMsgVentas.SErrorRemesaVentaNoEditable',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SErrorRemesaVentaNoEditable);
+  ARegistrar(
+    'inLibMsgVentas.SErrorSepaRemesaVentaTransaccionActiva',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SErrorSepaRemesaVentaTransaccionActiva);
+  ARegistrar(
+    'inLibMsgVentas.SInfoCobroEfectoDesdoblado',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SInfoCobroEfectoDesdoblado);
+  ARegistrar(
+    'inLibMsgVentas.SInfoCobroEfectoNoDisponible',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SInfoCobroEfectoNoDisponible);
+  ARegistrar(
+    'inLibMsgVentas.SInfoCobroEstadoActual',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SInfoCobroEstadoActual);
+  ARegistrar(
+    'inLibMsgVentas.SInfoEfectoOmitidoConRemesa',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SInfoEfectoOmitidoConRemesa);
+  ARegistrar(
+    'inLibMsgVentas.SInfoEfectoOmitidoSinRemesa',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SInfoEfectoOmitidoSinRemesa);
+  ARegistrar(
+    'inLibTrufaClasificacion.SCaptionTrufaAgrupacion',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SCaptionTrufaAgrupacion);
+  ARegistrar(
+    'inLibTrufaClasificacion.SCaptionTrufaAnularClasificacion',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SCaptionTrufaAnularClasificacion);
+  ARegistrar(
+    'inLibTrufaClasificacion.SCaptionTrufaCancelar',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SCaptionTrufaCancelar);
+  ARegistrar(
+    'inLibTrufaClasificacion.SCaptionTrufaCerrar',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SCaptionTrufaCerrar);
+  ARegistrar(
+    'inLibTrufaClasificacion.SCaptionTrufaClasificarLote',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SCaptionTrufaClasificarLote);
+  ARegistrar(
+    'inLibTrufaClasificacion.SCaptionTrufaConfirmar',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SCaptionTrufaConfirmar);
+  ARegistrar(
+    'inLibTrufaClasificacion.SCaptionTrufaConfirmarMezcla',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SCaptionTrufaConfirmarMezcla);
+  ARegistrar(
+    'inLibTrufaClasificacion.SCaptionTrufaCrearEnvases',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SCaptionTrufaCrearEnvases);
+  ARegistrar(
+    'inLibTrufaClasificacion.SCaptionTrufaCrearYEtiquetar',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SCaptionTrufaCrearYEtiquetar);
+  ARegistrar(
+    'inLibTrufaClasificacion.SCaptionTrufaFechaRecogida',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SCaptionTrufaFechaRecogida);
+  ARegistrar(
+    'inLibTrufaClasificacion.SCaptionTrufaFichaClasificacion',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SCaptionTrufaFichaClasificacion);
+  ARegistrar(
+    'inLibTrufaClasificacion.SCaptionTrufaGuardarBorrador',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SCaptionTrufaGuardarBorrador);
+  ARegistrar(
+    'inLibTrufaClasificacion.SCaptionTrufaLoteCampo',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SCaptionTrufaLoteCampo);
+  ARegistrar(
+    'inLibTrufaClasificacion.SCaptionTrufaLotes',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SCaptionTrufaLotes);
+  ARegistrar(
+    'inLibTrufaClasificacion.SCaptionTrufaMasAcciones',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SCaptionTrufaMasAcciones);
+  ARegistrar(
+    'inLibTrufaClasificacion.SCaptionTrufaMotivoMerma',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SCaptionTrufaMotivoMerma);
+  ARegistrar(
+    'inLibTrufaClasificacion.SCaptionTrufaPaisProducto',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SCaptionTrufaPaisProducto);
+  ARegistrar(
+    'inLibTrufaClasificacion.SCaptionTrufaRecogidasEtiquetas',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SCaptionTrufaRecogidasEtiquetas);
+  ARegistrar(
+    'inLibTrufaClasificacion.SCaptionTrufaVolverSinMezcla',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SCaptionTrufaVolverSinMezcla);
+  ARegistrar(
+    'inLibTrufaClasificacion.SInfoTrufaDatosCabecera',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SInfoTrufaDatosCabecera);
+  ARegistrar(
+    'inLibTrufaClasificacion.STituloTrufaClasificarPorPeso',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.STituloTrufaClasificarPorPeso);
+  ARegistrar(
+    'inLibTrufaClasificacion.STituloTrufaImprimirClasificacion',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.STituloTrufaImprimirClasificacion);
+  ARegistrar(
+    'inLibTrufaClasificacion.STituloTrufaImprimirVersion',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.STituloTrufaImprimirVersion);
+  ARegistrar(
+    'inLibTrufaClasificacion.STituloTrufaReenvasarAgrupacion',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.STituloTrufaReenvasarAgrupacion);
+  ARegistrar(
+    'inLibTrufaClasificacion.STituloTrufaReenvasarRecogida',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.STituloTrufaReenvasarRecogida);
+  ARegistrar(
+    'inLibTrufaClasificacion.STituloTrufaRevisarOrigenesMezcla',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.STituloTrufaRevisarOrigenesMezcla);
   ARegistrar('inLibMsgScripter.SArchivo', 'src/Lib/inLibMsgScripter.pas',
     @inLibMsgScripter.SArchivo);
   ARegistrar('inLibMsgScripter.SEdicion', 'src/Lib/inLibMsgScripter.pas',
@@ -14502,6 +15014,22 @@ begin
     'inLibMsgCaja.SCaptionColAlmacenEmisorVale',
     'src/Lib/inLibMsgCaja.pas',
     @inLibMsgCaja.SCaptionColAlmacenEmisorVale);
+  ARegistrar(
+    'inLibMsgCaja.SCaptionColCajaEmisoraVale',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SCaptionColCajaEmisoraVale);
+  ARegistrar(
+    'inLibMsgCaja.SCaptionColOperacionVale',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SCaptionColOperacionVale);
+  ARegistrar(
+    'inLibMsgCaja.SCaptionColSerieFacturaVale',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SCaptionColSerieFacturaVale);
+  ARegistrar(
+    'inLibMsgCaja.SCaptionColNumeroFacturaVale',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SCaptionColNumeroFacturaVale);
   ARegistrar(
     'inLibMsgCaja.' +
     'SCaptionColEstadoVale',
@@ -24748,6 +25276,11 @@ begin
       SInfoRemesaVentaEliminada);
   ARegistrar(
     'inLibMsgVentas.' +
+    'SInfoRemesaNoCreadaSinEfectos',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SInfoRemesaNoCreadaSinEfectos);
+  ARegistrar(
+    'inLibMsgVentas.' +
     'SErrorEliminarRemesaVenta',
     'src/Lib/inLibMsgVentas.pas',
     @inLibMsgVentas.
@@ -34805,6 +35338,12 @@ begin
   ARegistrar('inLibMsgCompras.SClienteAgricultorObligatorio',
     'src/Lib/inLibMsgCompras.pas',
     @inLibMsgCompras.SClienteAgricultorObligatorio);
+  ARegistrar('inLibMsgCompras.STituloBuscarPaisProducto',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.STituloBuscarPaisProducto);
+  ARegistrar('inLibMsgCompras.SErrorPaisProductoDesconocido',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SErrorPaisProductoDesconocido);
   ARegistrar('inLibMsgCompras.SEmpresaDestinataria',
     'src/Lib/inLibMsgCompras.pas',
     @inLibMsgCompras.SEmpresaDestinataria);
@@ -35322,6 +35861,46 @@ begin
     'src/Lib/inLibMsgCompras.pas',
     @inLibMsgCompras.
       SErrorDescuentoLineaCompra);
+  ARegistrar(
+    'inLibMsgCompras.' +
+    'STituloOrigenRecepcion',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.STituloOrigenRecepcion);
+  ARegistrar(
+    'inLibMsgCompras.' +
+    'SCaptionQuitarEfectoRemesaCompra',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SCaptionQuitarEfectoRemesaCompra);
+  ARegistrar(
+    'inLibMsgCompras.' +
+    'SCaptionRechazarEfectoRemesaCompra',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SCaptionRechazarEfectoRemesaCompra);
+  ARegistrar(
+    'inLibMsgCompras.' +
+    'SCaptionPesoBrutoCompra',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SCaptionPesoBrutoCompra);
+  ARegistrar(
+    'inLibMsgCompras.' +
+    'SCanalIvaAgrario',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SCanalIvaAgrario);
+  ARegistrar(
+    'inLibMsgCompras.' +
+    'SAvisoPedidoCompraEliminadoRecepcion',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SAvisoPedidoCompraEliminadoRecepcion);
+  ARegistrar(
+    'inLibMsgCompras.' +
+    'SAvisoPedidoCompraReducidoRecepcion',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SAvisoPedidoCompraReducidoRecepcion);
+  ARegistrar(
+    'inLibMsgCompras.' +
+    'SErrorPedidoCompraLineaCambioRecepcion',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SErrorPedidoCompraLineaCambioRecepcion);
   ARegistrar(
     'inLibMsgCompras.' +
     'SCaptionGenerarAbonoDevolucionCompra',
@@ -40240,6 +40819,26 @@ begin
   ARegistrar('inLibMsgVentas.SErrorEfectoNoAdmiteAdeudoSepa',
     'src/Lib/inLibMsgVentas.pas',
     @inLibMsgVentas.SErrorEfectoNoAdmiteAdeudoSepa);
+  ARegistrar('inLibMsgConfiguracion.SUsuarioAdministradorSegunGrupo',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.SUsuarioAdministradorSegunGrupo);
+  ARegistrar('inLibMsgConfiguracion.SHintUsuarioAdministradorSegunGrupo',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.SHintUsuarioAdministradorSegunGrupo);
+  ARegistrar('inLibReagpVcl.STituloMateriaPrimaRecogida',
+    'src/Lib/inLibReagpVcl.pas', @STituloMateriaPrimaRecogida);
+  ARegistrar('inLibReagpVcl.SActivarRecogidaMateriasPrimas',
+    'src/Lib/inLibReagpVcl.pas', @SActivarRecogidaMateriasPrimas);
+  ARegistrar('inLibReagpVcl.SPestanaRecogidaMateriaPrima',
+    'src/Lib/inLibReagpVcl.pas', @SPestanaRecogidaMateriaPrima);
+  ARegistrar('inLibReagpVcl.SBotonRecogidasMateriasPrimas',
+    'src/Lib/inLibReagpVcl.pas', @SBotonRecogidasMateriasPrimas);
+  ARegistrar('inLibReagpVcl.SExpedicionMateriasPrimas',
+    'src/Lib/inLibReagpVcl.pas', @SExpedicionMateriasPrimas);
+  ARegistrar('inLibReagpVcl.SLeerEnvasesMateriasPrimas',
+    'src/Lib/inLibReagpVcl.pas', @SLeerEnvasesMateriasPrimas);
+  ARegistrar('inLibReagpVcl.SAjustesRecogidaMateriasPrimas',
+    'src/Lib/inLibReagpVcl.pas', @SAjustesRecogidaMateriasPrimas);
   ARegistrar('inLibMsgPaginasExtension.SDefinicionIlegible',
     'src/Lib/inLibMsgPaginasExtension.pas',
     @inLibMsgPaginasExtension.SDefinicionIlegible);
@@ -40324,6 +40923,846 @@ begin
   ARegistrar('inLibMsgPaginasExtension.SFaltanParametros',
     'src/Lib/inLibMsgPaginasExtension.pas',
     @inLibMsgPaginasExtension.SFaltanParametros);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SAyudaPropiedadesStock',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SAyudaPropiedadesStock);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SCaptionAlmacenDistribuidorTallas',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SCaptionAlmacenDistribuidorTallas);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SCaptionCodigoBusquedaStock',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SCaptionCodigoBusquedaStock);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SCaptionDescripcionBusquedaStock',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SCaptionDescripcionBusquedaStock);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SCaptionFamiliaBusquedaStock',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SCaptionFamiliaBusquedaStock);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SCaptionNombreDistribuidorTallas',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SCaptionNombreDistribuidorTallas);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SCaptionProveedorBusquedaStock',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SCaptionProveedorBusquedaStock);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SCaptionPvpBusquedaStock',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SCaptionPvpBusquedaStock);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SCaptionReferenciaProveedorBusquedaStock',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SCaptionReferenciaProveedorBusquedaStock);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SCaptionTemporadaBusquedaStock',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SCaptionTemporadaBusquedaStock);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SInfoLineasNegativos',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SInfoLineasNegativos);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SItemTodasPropiedadesAddBlock',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SItemTodasPropiedadesAddBlock);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SNotaCargaNegativos',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SNotaCargaNegativos);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SPreguntaConfirmarNegativos',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SPreguntaConfirmarNegativos);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SPreviewNegativosPendiente',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SPreviewNegativosPendiente);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SSkusConStock',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SSkusConStock);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SSkusNegativos',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SSkusNegativos);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'STituloBuscarArticulosStock',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.STituloBuscarArticulosStock);
+  ARegistrar(
+    'inLibMsgCaja.' +
+    'SSeleccioneEstadoSolicitud',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SSeleccioneEstadoSolicitud);
+  ARegistrar(
+    'inLibMsgDistribucionTiendas.' +
+    'SCaptionColFaltaStockPropuesta',
+    'src/Lib/inLibMsgDistribucionTiendas.pas',
+    @inLibMsgDistribucionTiendas.SCaptionColFaltaStockPropuesta);
+  ARegistrar(
+    'inLibMsgRetiradaLotes.' +
+    'SBajaSinLoteRegistrada',
+    'src/Lib/inLibMsgRetiradaLotes.pas',
+    @inLibMsgRetiradaLotes.SBajaSinLoteRegistrada);
+  ARegistrar(
+    'inLibMsgRetiradaLotes.' +
+    'SConfirmarBajaSinLote',
+    'src/Lib/inLibMsgRetiradaLotes.pas',
+    @inLibMsgRetiradaLotes.SConfirmarBajaSinLote);
+  ARegistrar(
+    'inLibMsgRetiradaLotes.' +
+    'SFaltaAlmacenBajaSinLote',
+    'src/Lib/inLibMsgRetiradaLotes.pas',
+    @inLibMsgRetiradaLotes.SFaltaAlmacenBajaSinLote);
+  ARegistrar(
+    'inLibMsgRetiradaLotes.' +
+    'SFaltaSkuBajaSinLote',
+    'src/Lib/inLibMsgRetiradaLotes.pas',
+    @inLibMsgRetiradaLotes.SFaltaSkuBajaSinLote);
+  ARegistrar(
+    'inLibMsgRetiradaLotes.' +
+    'SFechasInvalidasBajaSinLote',
+    'src/Lib/inLibMsgRetiradaLotes.pas',
+    @inLibMsgRetiradaLotes.SFechasInvalidasBajaSinLote);
+  ARegistrar(
+    'inLibMsgRetiradaLotes.' +
+    'SStockDisponibleBajaSinLote',
+    'src/Lib/inLibMsgRetiradaLotes.pas',
+    @inLibMsgRetiradaLotes.SStockDisponibleBajaSinLote);
+  ARegistrar(
+    'inLibMsgVentas.' +
+    'SBusquedaClientesEnvioDocumentoTrabajo',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SBusquedaClientesEnvioDocumentoTrabajo);
+  ARegistrar(
+    'inLibMsgVentas.' +
+    'SBusquedaProveedoresEnvioDocumentoTrabajo',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SBusquedaProveedoresEnvioDocumentoTrabajo);
+  ARegistrar(
+    'inLibMsgVentas.' +
+    'SClienteEnvioDocumentoTrabajo',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SClienteEnvioDocumentoTrabajo);
+  ARegistrar(
+    'inLibMsgVentas.' +
+    'SInfoSinSkusVisibles',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SInfoSinSkusVisibles);
+  ARegistrar(
+    'inLibMsgVentas.' +
+    'SPreguntaBorradoInmediatoLinea',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SPreguntaBorradoInmediatoLinea);
+  ARegistrar(
+    'inLibMsgVentas.' +
+    'SProveedorEnvioDocumentoTrabajo',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SProveedorEnvioDocumentoTrabajo);
+  ARegistrar(
+    'inLibMsgVentas.' +
+    'STituloCompartirDocumentoTrabajo',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.STituloCompartirDocumentoTrabajo);
+  ARegistrar(
+    'inLibMsgVentas.' +
+    'STituloEnviarAlbaranVentaDocumentoTrabajo',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.STituloEnviarAlbaranVentaDocumentoTrabajo);
+  ARegistrar(
+    'inLibMsgVentas.' +
+    'STituloEnviarInventarioDocumentoTrabajo',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.STituloEnviarInventarioDocumentoTrabajo);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaSeleccionarFila',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaSeleccionarFila);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaSeleccionarRecogida',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaSeleccionarRecogida);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaSeleccionarRecogidas',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaSeleccionarRecogidas);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaMismaEspecieAlmacen',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaMismaEspecieAlmacen);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaSeleccionRetenida',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaSeleccionRetenida);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaVerCostes',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaVerCostes);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaFechaValida',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaFechaValida);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SInfoTrufaFiltroRecogidas',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SInfoTrufaFiltroRecogidas);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SInfoTrufaFiltroLotesDia',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SInfoTrufaFiltroLotesDia);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SInfoTrufaFiltroTrazabilidad',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SInfoTrufaFiltroTrazabilidad);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SInfoTrufaFiltroMargenes',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SInfoTrufaFiltroMargenes);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaSeleccionarEntradaCaja',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaSeleccionarEntradaCaja);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaSeleccionSinClasificacion',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaSeleccionSinClasificacion);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SPreguntaTrufaIncluirCostesOrigen',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SPreguntaTrufaIncluirCostesOrigen);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaMotivoObligatorio',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaMotivoObligatorio);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SInfoTrufaSinExpediciones',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SInfoTrufaSinExpediciones);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SInfoTrufaMotivoAgrupacion',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SInfoTrufaMotivoAgrupacion);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaSeleccionarLoteDia',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaSeleccionarLoteDia);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaSeleccionarLoteClasificado',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaSeleccionarLoteClasificado);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SAvisoTrufaEnvasesCreadosEtiquetas',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SAvisoTrufaEnvasesCreadosEtiquetas);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaBajaSoloDisponible',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaBajaSoloDisponible);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SPreguntaTrufaBajaEnvase',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SPreguntaTrufaBajaEnvase);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SAvisoTrufaSinAlmacenNiTraza',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SAvisoTrufaSinAlmacenNiTraza);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SAvisoTrufaSinTraza',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SAvisoTrufaSinTraza);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaPatronSoloAdministrador',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaPatronSoloAdministrador);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SPreguntaTrufaTokensPatron',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SPreguntaTrufaTokensPatron);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaConectarRecogidas',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaConectarRecogidas);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaConexionRecogidasPerdida',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaConexionRecogidasPerdida);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SPreguntaTrufaClasificarAgrupacion',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SPreguntaTrufaClasificarAgrupacion);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SAvisoTrufaClasificarMezcla',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SAvisoTrufaClasificarMezcla);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SAvisoTrufaPesarAntesDeMezclar',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SAvisoTrufaPesarAntesDeMezclar);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SAvisoTrufaLotesSeleccionados',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SAvisoTrufaLotesSeleccionados);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SAvisoTrufaRiesgosMezcla',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SAvisoTrufaRiesgosMezcla);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SPreguntaTrufaContinuarVariosLotes',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SPreguntaTrufaContinuarVariosLotes);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SInfoTrufaCambiosMezcla',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SInfoTrufaCambiosMezcla);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SInfoTrufaRepartoCategoriasMezcla',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SInfoTrufaRepartoCategoriasMezcla);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SInfoTrufaCosteOrigenMezcla',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SInfoTrufaCosteOrigenMezcla);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SInfoTrufaEnvasesMezcla',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SInfoTrufaEnvasesMezcla);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SInfoTrufaRiesgoRetirada',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SInfoTrufaRiesgoRetirada);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SInfoTrufaRevisionRetirada',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SInfoTrufaRevisionRetirada);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaPesoValidoCategoria',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaPesoValidoCategoria);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SInfoTrufaDiferenciaPeso',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SInfoTrufaDiferenciaPeso);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SPreguntaTrufaGuardarBorrador',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SPreguntaTrufaGuardarBorrador);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SInfoTrufaClasificacionConfirmada',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SInfoTrufaClasificacionConfirmada);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SInfoTrufaBorradorGuardado',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SInfoTrufaBorradorGuardado);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SPreguntaTrufaAnularClasificacion',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SPreguntaTrufaAnularClasificacion);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaSeleccionarPendientes',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaSeleccionarPendientes);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaTodosLotesBorrador',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaTodosLotesBorrador);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaSeleccionNoCoincide',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaSeleccionNoCoincide);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SInfoTrufaMaxEnvases',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SInfoTrufaMaxEnvases);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SInfoTrufaQuedaGranel',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SInfoTrufaQuedaGranel);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaPesoEnvaseSuperaSaldo',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaPesoEnvaseSuperaSaldo);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SInfoTrufaCapacidadEnvases',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SInfoTrufaCapacidadEnvases);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaIndicarCuantosEnvases',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaIndicarCuantosEnvases);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaIndicarPesoNetoEnvase',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaIndicarPesoNetoEnvase);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaGramoPorEnvase',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaGramoPorEnvase);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SInfoTrufaPlanDisponible',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SInfoTrufaPlanDisponible);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaAlMenosUnaUnidad',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaAlMenosUnaUnidad);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaUbicacionEnvase',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaUbicacionEnvase);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaLeerCajaOrigen',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaLeerCajaOrigen);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaCajaLeidaDistinta',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaCajaLeidaDistinta);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaPesoPositivoOrigen',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaPesoPositivoOrigen);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaSaldoCategoriasOrigenes',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaSaldoCategoriasOrigenes);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaKgPositivosTresDecimales',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaKgPositivosTresDecimales);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaRevisarKilosOrigen',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaRevisarKilosOrigen);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaPesosNoNegativos',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaPesosNoNegativos);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaConfirmarSoloBorrador',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaConfirmarSoloBorrador);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaPesoCategoriaUtil',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaPesoCategoriaUtil);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaGramosPendientes',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaGramosPendientes);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaPesoSuperaEntrada',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaPesoSuperaEntrada);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaSinPermisoEdicion',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaSinPermisoEdicion);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaBorradorSinPeso',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaBorradorSinPeso);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaCajaAjenaRecogida',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaCajaAjenaRecogida);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaDatosLoteCampo',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaDatosLoteCampo);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaIndicarBrutoTara',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaIndicarBrutoTara);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaVarianteRecogida',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaVarianteRecogida);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaTerminarEdicionAntes',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaTerminarEdicionAntes);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaAgrupacionRetenida',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaAgrupacionRetenida);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaPesoYUnidades',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaPesoYUnidades);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaSinSaldoAgrupacion',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaSinSaldoAgrupacion);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaTerminarEdicion',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaTerminarEdicion);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaIndicarPartidas',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaIndicarPartidas);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaEnvasesNoIdentificados',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaEnvasesNoIdentificados);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaRevisarPesoUnidades',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaRevisarPesoUnidades);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SInfoTrufaEnvasesLote',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SInfoTrufaEnvasesLote);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SInfoTrufaPatronEmpresa',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SInfoTrufaPatronEmpresa);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SInfoTrufaHistorial',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SInfoTrufaHistorial);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'STituloInmovilizarTrufa',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.STituloInmovilizarTrufa);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'STituloLiberarTrufa',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.STituloLiberarTrufa);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'STituloTrufaExpedicionesAfectadas',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.STituloTrufaExpedicionesAfectadas);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SInfoTrufaMermaRegistrada',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SInfoTrufaMermaRegistrada);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaPatronSinSufijo',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaPatronSinSufijo);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaUnaLineaPorAlbaran',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaUnaLineaPorAlbaran);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaAgrupacionCambiada',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaAgrupacionCambiada);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaSaldoCategoriaCambiado',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaSaldoCategoriaCambiado);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaServicioEnvaseIncompleto',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaServicioEnvaseIncompleto);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaEnvaseNoDisponible',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaEnvaseNoDisponible);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SErrorTrufaEnvaseEstadoPartida',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorTrufaEnvaseEstadoPartida);
+  ARegistrar(
+    'inLibTrufaClasificacion.' +
+    'SInfoTrufaPartidaEnAlbaran',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SInfoTrufaPartidaEnAlbaran);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SCaptionCodigoFamilia',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SCaptionCodigoFamilia);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SCaptionIncluirFamilia',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SCaptionIncluirFamilia);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SCaptionQuitarSeleccionFamilias',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SCaptionQuitarSeleccionFamilias);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SColumnaCodigoBarrasBusquedaArticulos',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SColumnaCodigoBarrasBusquedaArticulos);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SColumnaDescripcionBusquedaArticulos',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SColumnaDescripcionBusquedaArticulos);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SColumnaReferenciaProveedorBusquedaArticulos',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SColumnaReferenciaProveedorBusquedaArticulos);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SColumnaStockBusquedaArticulos',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SColumnaStockBusquedaArticulos);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SDescripcionModalGuardarPrecargaArticulos',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SDescripcionModalGuardarPrecargaArticulos);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SErrorBorrarSkuArticuloWeb',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SErrorBorrarSkuArticuloWeb);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SPreguntaGrabarArticuloAntesDePrecios',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SPreguntaGrabarArticuloAntesDePrecios);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SProveedorPrincipalAlta',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SProveedorPrincipalAlta);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'STituloBuscarProveedoresArticulos',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.STituloBuscarProveedoresArticulos);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'STituloBusquedaArticulosGrid',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.STituloBusquedaArticulosGrid);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'STituloSeleccionarFamilias',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.STituloSeleccionarFamilias);
+  ARegistrar(
+    'inLibMsgCambioArticuloColor.' +
+    'SAdvertenciaCambioColor',
+    'src/Lib/inLibMsgCambioArticuloColor.pas',
+    @inLibMsgCambioArticuloColor.SAdvertenciaCambioColor);
+  ARegistrar(
+    'inLibMsgCambioArticuloColor.' +
+    'SErrorCambioDesconocido',
+    'src/Lib/inLibMsgCambioArticuloColor.pas',
+    @inLibMsgCambioArticuloColor.SErrorCambioDesconocido);
+  ARegistrar(
+    'inLibMsgCambioArticuloColor.' +
+    'SErrorCambioInesperado',
+    'src/Lib/inLibMsgCambioArticuloColor.pas',
+    @inLibMsgCambioArticuloColor.SErrorCambioInesperado);
+  ARegistrar(
+    'inLibMsgCambioArticuloColor.' +
+    'SErrorColisionUnidadesCambio',
+    'src/Lib/inLibMsgCambioArticuloColor.pas',
+    @inLibMsgCambioArticuloColor.SErrorColisionUnidadesCambio);
+  ARegistrar(
+    'inLibMsgCambioArticuloColor.' +
+    'SErrorDatosCambioInconsistentes',
+    'src/Lib/inLibMsgCambioArticuloColor.pas',
+    @inLibMsgCambioArticuloColor.SErrorDatosCambioInconsistentes);
+  ARegistrar(
+    'inLibMsgCambioArticuloColor.' +
+    'SErrorDatosCambioInvalidos',
+    'src/Lib/inLibMsgCambioArticuloColor.pas',
+    @inLibMsgCambioArticuloColor.SErrorDatosCambioInvalidos);
+  ARegistrar(
+    'inLibMsgCambioArticuloColor.' +
+    'SErrorDestinoCambioYaExiste',
+    'src/Lib/inLibMsgCambioArticuloColor.pas',
+    @inLibMsgCambioArticuloColor.SErrorDestinoCambioYaExiste);
+  ARegistrar(
+    'inLibMsgCambioArticuloColor.' +
+    'SErrorIntegracionExternaCambio',
+    'src/Lib/inLibMsgCambioArticuloColor.pas',
+    @inLibMsgCambioArticuloColor.SErrorIntegracionExternaCambio);
+  ARegistrar(
+    'inLibMsgCambioArticuloColor.' +
+    'SErrorOrigenCambioNoExiste',
+    'src/Lib/inLibMsgCambioArticuloColor.pas',
+    @inLibMsgCambioArticuloColor.SErrorOrigenCambioNoExiste);
+  ARegistrar(
+    'inLibMsgCambioArticuloColor.' +
+    'SErrorVentasImpidenCambio',
+    'src/Lib/inLibMsgCambioArticuloColor.pas',
+    @inLibMsgCambioArticuloColor.SErrorVentasImpidenCambio);
+  ARegistrar(
+    'inLibMsgCambioArticuloColor.' +
+    'SInfoCambioCorrecto',
+    'src/Lib/inLibMsgCambioArticuloColor.pas',
+    @inLibMsgCambioArticuloColor.SInfoCambioCorrecto);
+  ARegistrar(
+    'inLibMsgCambioArticuloColor.' +
+    'SPreguntaConfirmarCambio',
+    'src/Lib/inLibMsgCambioArticuloColor.pas',
+    @inLibMsgCambioArticuloColor.SPreguntaConfirmarCambio);
+  ARegistrar(
+    'inLibMsgCambioArticuloColor.' +
+    'SPreguntaFusionarArticulo',
+    'src/Lib/inLibMsgCambioArticuloColor.pas',
+    @inLibMsgCambioArticuloColor.SPreguntaFusionarArticulo);
+  ARegistrar(
+    'inLibMsgCambioArticuloColor.' +
+    'SPreguntaFusionarColor',
+    'src/Lib/inLibMsgCambioArticuloColor.pas',
+    @inLibMsgCambioArticuloColor.SPreguntaFusionarColor);
+  ARegistrar(
+    'inLibMsgCambioArticuloColor.' +
+    'STipoArticuloCambio',
+    'src/Lib/inLibMsgCambioArticuloColor.pas',
+    @inLibMsgCambioArticuloColor.STipoArticuloCambio);
+  ARegistrar(
+    'inLibMsgCambioArticuloColor.' +
+    'STipoColorCambio',
+    'src/Lib/inLibMsgCambioArticuloColor.pas',
+    @inLibMsgCambioArticuloColor.STipoColorCambio);
+  ARegistrar(
+    'inLibMsgCompras.' +
+    'SAbrirDocumentoCompra',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SAbrirDocumentoCompra);
+  ARegistrar(
+    'inLibMsgCompras.' +
+    'SAbrirEfectoCompra',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SAbrirEfectoCompra);
+  ARegistrar(
+    'inLibMsgCompras.' +
+    'SLineasDocumentoCompra',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SLineasDocumentoCompra);
+  ARegistrar(
+    'inLibMsgCompras.' +
+    'SPagosDelEfecto',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SPagosDelEfecto);
 end;
 {$WARN SYMBOL_DEPRECATED ON}
 

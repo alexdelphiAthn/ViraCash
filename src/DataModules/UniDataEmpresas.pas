@@ -428,6 +428,7 @@ begin
     unqryTablaG.FindField('ESIVA_RECARGO_COMPRAS_EMP').AsString := 'N';
   unqryTablaG.FieldByName(
     'ESLOTES_REPOSICION_EMP').AsString := 'N';
+  unqryTablaG.FieldByName('ESOPERATIVA_TRUFA_EMP').AsString := 'N';
   unqryTablaG.FieldByName(
     'ESTOKENS_CALENDARIO_NATURAL_EMP').AsString := 'N';
 end;
@@ -1016,6 +1017,8 @@ var
     Result := unqryTablaG.FindField(ANombre);
   end;
 begin
+  if DataSet.FieldByName('ESLOTES_REPOSICION_EMP').AsString <> 'S' then
+    DataSet.FieldByName('ESOPERATIVA_TRUFA_EMP').AsString := 'N';
   if (DataSet.State = dsEdit) and DataSet.Modified and
      not ConfirmarCambioCriticoEmpresa(SAccionEditarEmpresa) then
     Abort;

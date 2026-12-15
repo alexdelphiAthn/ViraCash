@@ -252,6 +252,7 @@ uses
    UniDataTraduccionesDescargaRepositorio,
    UniDataPrestaShopEncolado, inLibResplandorBordesVcl,
    inLibMotorBaseDatos, inLibTrazabilidad, inLibReparaciones,
+   inLibTrufaClasificacion,
    inLibMsgTrazabilidad, inLibErroresBBDD,
    inLibTraduccionesFastReport,
    inLibMargenTarifa, inLibListasRegalos, inLibMsgListasRegalos;

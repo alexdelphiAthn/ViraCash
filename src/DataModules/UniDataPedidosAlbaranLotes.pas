@@ -16,7 +16,7 @@ unit UniDataPedidosAlbaranLotes;
 interface
 
 uses
-  System.Classes, Uni;
+  System.Classes, Uni, inLibLotesVisualIntf;
 
 // Última línea del albarán ('' si no tiene): lo que haya después es nuevo.
 function UltimaLineaAlbaranPedido(AConexion: TUniConnection;
@@ -27,7 +27,8 @@ function UltimaLineaAlbaranPedido(AConexion: TUniConnection;
 // suficientes o tocaría un lote caducado, lanza una excepción (el llamante
 // deshace la creación).
 procedure RepartirLotesAlbaranPedido(AConexion: TUniConnection;
-  const ASerie, ANumero, ALineaDesde: string);
+  const ASerie, ANumero, ALineaDesde: string;
+  const ASelector: ISelectorLotesVisual);
 
 // Movimientos de salida de las líneas que aún no los tienen.
 procedure GenerarMovimientosAlbaranPedido(AOwner: TComponent;
@@ -36,7 +37,7 @@ procedure GenerarMovimientosAlbaranPedido(AOwner: TComponent;
 implementation
 
 uses
-  System.SysUtils, Data.DB,
+  System.SysUtils, System.Math, System.Generics.Collections, Data.DB,
   inLibTrazabilidad, inLibLotesPersistenciaIntf, inLibPropuestaTraspasoLotes,
   inLibAsignacionLoteLectura,
   inLibMsgVentas, UniDataLotesRepositorio, UniDataAlbaranes,
@@ -198,8 +199,69 @@ begin
   AConsulta.Execute;
 end;
 
+function ElegirLotesTrufa(const ALinea: TLineaAlbaranLote;
+  const ADisponibles: TLotesDisponibles; AHoy: TDate;
+  const ASelector: ISelectorLotesVisual): TRepartoLotesPropuesta;
+const
+  TOLERANCIA = 0.000001;
+var
+  Parametros: TParametrosSeleccionLote;
+  Seleccion: TResultadoSeleccionLote;
+  Saldo: TLotesDisponibles;
+  Elegida, Validada: TAsignacionLote;
+  Pendiente: Double;
+  i: Integer;
+begin
+  if not Assigned(ASelector) then
+    raise EValidacionBBDD.CreateFmt('Para servir %s, elija los lotes de trufa',
+      [ALinea.Sku]);
+  Parametros := Default(TParametrosSeleccionLote);
+  Parametros.CodigoSku := ALinea.Sku;
+  Parametros.DescripcionArticulo := ALinea.Articulo;
+  Parametros.CodigoAlmacen := ALinea.Almacen;
+  Parametros.Modo := mtLote;
+  Parametros.Cantidad := ALinea.Cantidad;
+  Parametros.Hoy := AHoy;
+  Parametros.UsarDisponibles := True;
+  Parametros.Disponibles := ADisponibles;
+  Seleccion := ASelector.SeleccionarLotes(Parametros);
+  if not Seleccion.Aceptado then
+    Abort;
+  Result := Default(TRepartoLotesPropuesta);
+  Saldo := Copy(ADisponibles);
+  Pendiente := ALinea.Cantidad;
+  for Elegida in Seleccion.Asignaciones do
+  begin
+    for i := 0 to High(Saldo) do
+      if SameText(Saldo[i].Lote, Elegida.Lote) then
+      begin
+        if EstaCaducado(Saldo[i].FechaCaducidad, AHoy) then
+        begin
+          Result.LoteCaducado := Saldo[i].Lote;
+          Exit;
+        end;
+        if (Elegida.Cantidad <= 0) or
+           (Elegida.Cantidad > Saldo[i].Cantidad + TOLERANCIA) then
+          Break;
+        Validada := Elegida;
+        Validada.Lote := Saldo[i].Lote;
+        Validada.FechaCaducidad := Saldo[i].FechaCaducidad;
+        Validada.EsCaducado := False;
+        Saldo[i].Cantidad := 0;
+        Pendiente := Pendiente - Elegida.Cantidad;
+        Result.Asignaciones := Result.Asignaciones + [Validada];
+        Break;
+      end;
+  end;
+  Result.CantidadPendiente := Abs(Pendiente);
+  Result.Correcto := (Length(Result.Asignaciones) > 0) and
+    (Length(Result.Asignaciones) = Length(Seleccion.Asignaciones)) and
+    SameValue(Pendiente, 0, TOLERANCIA);
+end;
+
 procedure RepartirLotesAlbaranPedido(AConexion: TUniConnection;
-  const ASerie, ANumero, ALineaDesde: string);
+  const ASerie, ANumero, ALineaDesde: string;
+  const ASelector: ISelectorLotesVisual);
 var
   oLectura: ILecturaTrazabilidadArticulo;
   oRepositorio: IRepositorioLotes;
@@ -207,7 +269,12 @@ var
   oModo: TModoTrazabilidad;
   rLinea: TLineaAlbaranLote;
   rReparto: TRepartoLotesPropuesta;
-  i: Integer;
+  Disponibles: TLotesDisponibles;
+  Saldos: TDictionary<string, TLotesDisponibles>;
+  Asignacion: TAsignacionLote;
+  Clave: string;
+  Hoy: TDate;
+  i, j: Integer;
 begin
   // FZ-ISSUE-1112: en Modo Yeti no hay modo de trazabilidad activo, pero
   // un artículo con partidas de reposición en el almacén sale con su
@@ -217,7 +284,9 @@ begin
     oLectura := CrearLecturaTrazabilidadArticuloUniDAC(AConexion);
     oRepositorio := CrearRepositorioLotesUniDAC(AConexion);
     oConsulta := TUniQuery.Create(nil);
+    Saldos := TDictionary<string, TLotesDisponibles>.Create;
     try
+      Hoy := Date;
       oConsulta.Connection := AConexion;
       for rLinea in LeerLineasSinLote(AConexion, ASerie, ANumero,
                                       ALineaDesde) do
@@ -230,9 +299,14 @@ begin
           oModo := mtLote;
         if RequiereLote(oModo) then
         begin
-          rReparto := RepartirPropuestaPorLotes(oModo,
-            oRepositorio.Disponibles(rLinea.Sku, rLinea.Almacen),
-            rLinea.Cantidad, Date);
+          Clave := UpperCase(rLinea.Almacen + #9 + rLinea.Sku);
+          if not Saldos.TryGetValue(Clave, Disponibles) then
+            Disponibles := oRepositorio.Disponibles(rLinea.Sku, rLinea.Almacen);
+          if RequiereEleccionManual(Disponibles) then
+            rReparto := ElegirLotesTrufa(rLinea, Disponibles, Hoy, ASelector)
+          else
+            rReparto := RepartirPropuestaPorLotes(oModo, Disponibles,
+              rLinea.Cantidad, Hoy);
           // FZ-ISSUE-342: situaciones de negocio, no fallos: la pantalla
           // las muestra como aviso (EsValidacionAplicacionEsperada).
           if rReparto.LoteCaducado <> '' then
@@ -249,9 +323,21 @@ begin
           for i := 1 to High(rReparto.Asignaciones) do
             CopiarLineaConLote(oConsulta, ASerie, ANumero, rLinea.Linea,
               rReparto.Asignaciones[i]);
+          // La salida se escribe al final de la conversión. Hasta entonces
+          // el siguiente renglón debe ver el saldo neto del mismo pedido.
+          for Asignacion in rReparto.Asignaciones do
+            for j := 0 to High(Disponibles) do
+              if SameText(Disponibles[j].Lote, Asignacion.Lote) then
+              begin
+                Disponibles[j].Cantidad :=
+                  Disponibles[j].Cantidad - Asignacion.Cantidad;
+                Break;
+              end;
+          Saldos.AddOrSetValue(Clave, Disponibles);
         end;
       end;
     finally
+      Saldos.Free;
       FreeAndNil(oConsulta);
     end;
   end;

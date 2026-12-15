@@ -207,6 +207,19 @@
       AnchorX = 1223
       AnchorY = 45
     end
+    object btnAvisoSerieSimplificada: TcxButton
+      Left = 1108
+      Top = 6
+      Width = 229
+      Height = 77
+      Anchors = [akTop, akRight]
+      Cursor = crHandPoint
+      ParentShowHint = False
+      ShowHint = True
+      TabOrder = 10
+      Visible = False
+      WordWrap = True
+    end
   end
   object pnlCli: TPanel [1]
     Left = 0

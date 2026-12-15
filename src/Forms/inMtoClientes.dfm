@@ -735,6 +735,24 @@ inherited frmMtoClientes: TfrmMtoClientes
                     TabOrder = 6
                     Width = 307
                   end
+                  object lblRetencionAgraria: TcxLabel
+                    Left = 6
+                    Top = 48
+                    Caption = '% Retenci'#243'n en compras REAGP'
+                    TabOrder = 7
+                  end
+                  object edtRetencionAgraria: TcxDBSpinEdit
+                    Left = 224
+                    Top = 45
+                    DataBinding.DataField = 'RETENCION_AGRARIA_CLI'
+                    DataBinding.DataSource = dsTablaG
+                    Properties.AssignedValues.MinValue = True
+                    Properties.DisplayFormat = '0.00 %'
+                    Properties.EditFormat = '0.00 %'
+                    Properties.MaxValue = 100.000000000000000000
+                    TabOrder = 8
+                    Width = 86
+                  end
                 end
               end
             end

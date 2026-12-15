@@ -716,11 +716,6 @@ begin
   end;
 end;
 
-resourcestring
-  SProveedorPrincipalAlta = 'Proveedor principal: %s. Modelo: %s';
-  STituloBuscarProveedoresArticulos =
-    'Búsqueda de Proveedores en Articulos';
-
 procedure ForceReferenceToClass(C: TClass); begin end;
 
 constructor TfrmMtoArticulos.Create(
@@ -1791,15 +1786,22 @@ procedure TfrmMtoArticulos.ConstruirLotesFicha(
   const AActivacion: TActivacionTrazabilidad);
 var
   oRepositorio: IRepositorioLotes;
+  EmpresaRetiradas: string;
+  Reimprimir: TProc<string>;
 begin
-  oRepositorio := CrearRepositorioLotesUniDAC(ConexionPrincipal);
-  FLotesFicha := TPestanaLotesArticuloVcl.CreatePestana(Self, pcDetail,
-    AActivacion, CrearConsultaLotesArticuloUniDAC(ConexionPrincipal),
-    oRepositorio, CrearSelectorLotesVisual(Self, oRepositorio,
-      procedure(AMovimiento: string)
+  if PuedeImprimir then
+  begin
+    EmpresaRetiradas := UbicacionSesion.Empresa;
+    Reimprimir := procedure(AMovimiento: string)
       begin
         ReimprimirRetiradaLote(AMovimiento);
-      end),
+      end;
+  end;
+  oRepositorio := CrearRepositorioLotesUniDAC(ConexionPrincipal,
+    EmpresaRetiradas);
+  FLotesFicha := TPestanaLotesArticuloVcl.CreatePestana(Self, pcDetail,
+    AActivacion, CrearConsultaLotesArticuloUniDAC(ConexionPrincipal),
+    oRepositorio, CrearSelectorLotesVisual(Self, oRepositorio, Reimprimir),
     IdentidadSesion.Usuario,
     ParametrosApp.GetInt(PARAMETRO_CADUCIDAD_DIAS_AVISO,
                          CADUCIDAD_DIAS_AVISO_DEFECTO));

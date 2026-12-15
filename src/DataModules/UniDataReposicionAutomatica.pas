@@ -64,6 +64,8 @@ function PrepararPartidaReposicion(AConexion: TUniConnection;
   const ARecepcion: TRecepcionReposicion): string;
 function ProponerPartidaReposicion(AConexion: TUniConnection;
   const ATipo, ASerie, ANumero, ASku: string): TPropuestaReposicion;
+function LoteReposicionOcupado(AConexion: TUniConnection;
+  const ATipo, ASerie, ANumero, ALote: string): Boolean;
 procedure PrepararReposicionLinea(AConexion: TUniConnection;
   ALinea: TDataSet; const ASufijo, AUsuario: string;
   const AParametros: IParametros);

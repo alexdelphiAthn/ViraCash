@@ -18,8 +18,8 @@ interface
 
 uses
   System.Classes, System.SysUtils, Vcl.Controls, Vcl.Forms,
-  cxGraphics, cxStyles, cxCustomData, cxDataStorage, cxEdit, cxLabel,
-  cxGrid, cxGridLevel, cxGridTableView,
+  cxButtons, cxGraphics, cxStyles, cxCustomData, cxDataStorage, cxEdit,
+  cxLabel, cxGrid, cxGridLevel, cxGridCustomTableView, cxGridTableView,
   inMtoModalAceptCancel, inLibLotesPersistenciaIntf;
 
 type
@@ -31,8 +31,18 @@ type
     FLote: string;
     FReimprimir: TProc<string>;
     FMovimientos: TArray<TMovimientoLote>;
+    FTrufa: TProc;
+    FBotonRetirada: TcxButton;
+    procedure TrufaClick(Sender: TObject);
     procedure ReimprimirClick(Sender: TObject);
     procedure CrearBotonRetirada;
+    procedure MovimientoEnFocoCambiado(Sender: TcxCustomGridTableView;
+      APrevFocusedRecord, AFocusedRecord: TcxCustomGridRecord;
+      ANewItemRecordFocusingChanged: Boolean);
+    procedure ActualizarRetirada;
+    function MovimientoImprimible: string;
+    function CrearBotonPie(const ACaption: string; AAncho: Integer;
+      AEvento: TNotifyEvent): TcxButton;
     function CrearColumna(const ACaption: string;
       AValueTypeClass: TcxValueTypeClass; AAncho: Integer): TcxGridColumn;
     procedure ConstruirRejilla(const AMovimientos: TArray<TMovimientoLote>);
@@ -42,20 +52,24 @@ type
   public
     constructor CreateHistorico(AOwner: TComponent;
       const AMovimientos: TArray<TMovimientoLote>; const ALote: string);
+    destructor Destroy; override;
     class procedure Ejecutar(AOwner: TComponent;
       const ARepositorio: IRepositorioLotes;
       const ACodigoSku, ALote: string;
-      const AReimprimir: TProc<string> = nil);
+      const AReimprimir: TProc<string> = nil;
+      const ATrufa: TProc = nil);
   end;
 
 implementation
 
 uses
-  cxButtons, cxCurrencyEdit, inLibMsgRetiradaLotes, inLibTrazabilidad, inLibMsgTrazabilidad;
+  cxCurrencyEdit, inLibMsgRetiradaLotes, inLibTrazabilidad,
+  inLibMsgTrazabilidad;
 
 const
   // Medidas a 96 ppp; se aplican con ScaleValue.
   ANCHO_MODAL = 900;
+  ANCHO_MINIMO = 540;
   ALTO_MODAL = 460;
   ALTO_AVISO = 26;
   MARGEN = 8;
@@ -88,6 +102,8 @@ begin
   if AMovimiento.CodigoCliente <> '' then
     Result := Trim(AMovimiento.CodigoCliente + ' ' +
                    AMovimiento.RazonSocialCliente)
+  else if AMovimiento.OrigenEntrada <> '' then
+    Result := Format(SOrigenEntradaHistorico, [AMovimiento.OrigenEntrada])
   else
     Result := Trim(AMovimiento.CodigoProveedor + ' ' +
                    AMovimiento.NombreProveedor);
@@ -103,9 +119,14 @@ begin
   Position := poOwnerFormCenter;
   ClientWidth := ScaleValue(ANCHO_MODAL);
   ClientHeight := ScaleValue(ALTO_MODAL);
-  // Solo consulta: un único botón para cerrar.
+  Constraints.MinWidth := Width - ClientWidth + ScaleValue(ANCHO_MINIMO);
   btnAceptar.Visible := False;
   btnCancelar.Caption := SCaptionBotonCerrarHistorico;
+  btnCancelar.AlignWithMargins := True;
+  btnCancelar.Margins.SetBounds(ScaleValue(MARGEN), ScaleValue(MARGEN),
+    ScaleValue(MARGEN), ScaleValue(MARGEN));
+  btnCancelar.Width := ScaleValue(112);
+  btnCancelar.Align := alRight;
   lblAviso := TcxLabel.Create(Self);
   lblAviso.Parent := pnlBody;
   lblAviso.AlignWithMargins := True;
@@ -116,6 +137,13 @@ begin
   lblAviso.Visible := Length(AMovimientos) = 0;
   lblAviso.Caption := SAvisoHistoricoVacio;
   ConstruirRejilla(AMovimientos);
+end;
+
+destructor TfrmModalHistoricoLote.Destroy;
+begin
+  if Assigned(tvMovimientos) then
+    tvMovimientos.OnFocusedRecordChanged := nil;
+  inherited;
 end;
 
 procedure TfrmModalHistoricoLote.DoCreate;
@@ -153,6 +181,7 @@ begin
     TcxGridTableView;
   grdMovimientos.Levels.Add.GridView := tvMovimientos;
   tvMovimientos.OptionsView.GroupByBox := False;
+  tvMovimientos.OptionsBehavior.CellHints := True;
   tvMovimientos.OptionsData.Editing := False;
   tvMovimientos.OptionsData.Inserting := False;
   tvMovimientos.OptionsData.Deleting := False;
@@ -200,31 +229,75 @@ begin
   Action := caHide;
 end;
 
-procedure TfrmModalHistoricoLote.CrearBotonRetirada;
-var
-  Boton: TcxButton;
+function TfrmModalHistoricoLote.CrearBotonPie(const ACaption: string;
+  AAncho: Integer; AEvento: TNotifyEvent): TcxButton;
 begin
-  Boton := TcxButton.Create(Self);
-  Boton.Parent := pnlButton;
-  Boton.Align := alLeft;
-  Boton.Width := ScaleValue(180);
-  Boton.Caption := SBotonReimprimirRetirada;
-  Boton.OnClick := ReimprimirClick;
+  Result := TcxButton.Create(Self);
+  Result.Parent := pnlButton;
+  Result.Left := pnlButton.ClientWidth;
+  Result.AlignWithMargins := True;
+  Result.Margins.SetBounds(ScaleValue(MARGEN), ScaleValue(MARGEN),
+    0, ScaleValue(MARGEN));
+  Result.Width := ScaleValue(AAncho);
+  Result.Align := alLeft;
+  Result.Caption := ACaption;
+  Result.OnClick := AEvento;
+end;
+
+procedure TfrmModalHistoricoLote.CrearBotonRetirada;
+begin
+  FBotonRetirada := CrearBotonPie(SBotonReimprimirRetirada, 180,
+    ReimprimirClick);
+  tvMovimientos.OnFocusedRecordChanged := MovimientoEnFocoCambiado;
+  ActualizarRetirada;
+end;
+
+procedure TfrmModalHistoricoLote.MovimientoEnFocoCambiado(
+  Sender: TcxCustomGridTableView;
+  APrevFocusedRecord, AFocusedRecord: TcxCustomGridRecord;
+  ANewItemRecordFocusingChanged: Boolean);
+begin
+  ActualizarRetirada;
+end;
+
+procedure TfrmModalHistoricoLote.ActualizarRetirada;
+begin
+  FBotonRetirada.Enabled := MovimientoImprimible <> '';
+  if Length(FMovimientos) > 0 then
+  begin
+    lblAviso.Caption := SErrorRetiradaSinRegistro;
+    lblAviso.Visible := not FBotonRetirada.Enabled;
+  end;
+end;
+
+function TfrmModalHistoricoLote.MovimientoImprimible: string;
+var
+  Indice: Integer;
+begin
+  Result := '';
+  Indice := tvMovimientos.DataController.FocusedRecordIndex;
+  if (Indice >= 0) and (Indice <= High(FMovimientos)) and
+     FMovimientos[Indice].TieneOrdenRetirada then
+    Result := FMovimientos[Indice].NumeroMovimiento;
 end;
 
 procedure TfrmModalHistoricoLote.ReimprimirClick(Sender: TObject);
 var
-  Indice: Integer;
+  NumeroMovimiento: string;
 begin
-  Indice := tvMovimientos.DataController.FocusedRecordIndex;
-  if Assigned(FReimprimir) and (Indice >= 0) and
-     (Indice <= High(FMovimientos)) then
-    FReimprimir(FMovimientos[Indice].NumeroMovimiento);
+  NumeroMovimiento := MovimientoImprimible;
+  if Assigned(FReimprimir) and (NumeroMovimiento <> '') then
+    FReimprimir(NumeroMovimiento);
+end;
+
+procedure TfrmModalHistoricoLote.TrufaClick(Sender: TObject);
+begin
+  FTrufa();
 end;
 
 class procedure TfrmModalHistoricoLote.Ejecutar(AOwner: TComponent;
   const ARepositorio: IRepositorioLotes; const ACodigoSku, ALote: string;
-  const AReimprimir: TProc<string>);
+  const AReimprimir: TProc<string>; const ATrufa: TProc);
 var
   oFormulario: TfrmModalHistoricoLote;
 begin
@@ -236,6 +309,12 @@ begin
     oFormulario.FReimprimir := AReimprimir;
     if Assigned(AReimprimir) then
       oFormulario.CrearBotonRetirada;
+    if Assigned(ATrufa) then
+    begin
+      oFormulario.FTrufa := ATrufa;
+      oFormulario.CrearBotonPie('Categorías y envases', 200,
+        oFormulario.TrufaClick);
+    end;
     oFormulario.ShowModal;
   finally
     FreeAndNil(oFormulario);

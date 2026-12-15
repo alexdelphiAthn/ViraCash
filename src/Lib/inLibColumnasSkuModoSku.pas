@@ -586,7 +586,8 @@ var
 begin
   if Assigned(FConfig.ConfigurarEditorSku) then
   begin
-    if (AItem = FColSku) and (Key = VK_F3) and
+    if (AItem = FColSku) and
+       ((Key = VK_F3) or ((Key = VK_DOWN) and (Shift = [ssAlt]))) and
        Assigned(FConfig.BuscarSkuEnDocumento) then
     begin
       Key := 0;

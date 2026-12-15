@@ -1,4 +1,4 @@
-﻿inherited frmPrintAlbCompraV: TfrmPrintAlbCompraV
+inherited frmPrintAlbCompraV: TfrmPrintAlbCompraV
   Caption = 'Imprimir Albarán de Compra (Vertical)'
   ClientHeight = 220
   ClientWidth = 460
@@ -49,15 +49,57 @@
     Width = 121
   end
   inherited frxrprt1: TfrxReport
-    ReportOptions.LastChange = 46196.500000000000000000
+    EngineOptions.DoublePass = True
     ScriptText.Strings = (
-      'procedure TotalesCompraAntesDeImprimir(Sender: TfrxComponent);'
-      'var Reagp: Boolean;'
+      'procedure CabeceraCompraAntesDeImprimir(Sender: TfrxComponent);'
+      'var Recogida: Boolean;'
       'begin'
-      '  Reagp := <Albaran."MODALIDAD_ALBC"> = '#39'REAGP'#39';'
+      '  Recogida := (<Albaran."MODALIDAD_ALBC"> = ''REAGP'') and'
+      '    ((<Albaran."FECHA_RECOGIDA_DOC"> > 0) or'
+      '     (<Albaran."PAIS_ORIGEN_DOC"> <> '''') or (<Albaran."LOTE_CAMPO_' +
+        'DOC"> <> ''''));'
+      '  FondoRecogida.Visible := Recogida;'
+      '  EtiquetaRecogida.Visible := Recogida and (<Albaran."FECHA_RECOGI' +
+        'DA_DOC"> > 0);'
+      '  FechaRecogida.Visible := EtiquetaRecogida.Visible;'
+      '  EtiquetaOrigen.Visible := Recogida and (<Albaran."PAIS_ORIGEN_DO' +
+        'C"> <> '''');'
+      '  PaisOrigen.Visible := EtiquetaOrigen.Visible;'
+      '  EtiquetaLoteCampo.Visible := Recogida and (<Albaran."LOTE_CAMPO_' +
+        'DOC"> <> '''');'
+      '  LoteCampo.Visible := EtiquetaLoteCampo.Visible;'
+      '  if Recogida then'
+      '    PageHeader1.Height := 279'
+      '  else if <Albaran."REF_PROVEEDOR_ALBC"> <> '''' then'
+      '    PageHeader1.Height := 229'
+      '  else'
+      '    PageHeader1.Height := 209;'
+      'end;'
+      ''
+      'procedure TotalesCompraAntesDeImprimir(Sender: TfrxComponent);'
+      'var Reagp: Boolean; Y: Integer;'
+      'begin'
+      '  Reagp := <Albaran."MODALIDAD_ALBC"> = ''REAGP'';'
       '  MemoTotalesFiscales.Visible := not Reagp;'
-      '  MemoTotalesAgrarios.Visible :='
-      '    Reagp and (<Albaran."TOTAL_RETENCION_ALBC"> <> 0);'
+      '  MemoTotalesAgrarios.Visible := Reagp or (<Albaran."TOTAL_RETENCI' +
+        'ON_ALBC"> <> 0);'
+      '  MemoImporteRetencion.Visible := MemoTotalesAgrarios.Visible;'
+      '  MemoDescuento.Visible := <Albaran."TOTAL_DTO_FINANCIERO_ALBC_PRI' +
+        'NT"> <> 0;'
+      '  MemoImporteDescuento.Visible := MemoDescuento.Visible;'
+      '  Y := 68;'
+      '  MemoTotalesAgrarios.Top := Y;'
+      '  MemoImporteRetencion.Top := Y;'
+      '  if MemoTotalesAgrarios.Visible then Y := Y + 24;'
+      '  MemoDescuento.Top := Y;'
+      '  MemoImporteDescuento.Top := Y;'
+      '  if MemoDescuento.Visible then Y := Y + 24;'
+      '  FondoTotal.Top := Y + 9;'
+      '  EtiquetaTotal.Top := Y + 9;'
+      '  MemoTotLiqV.Top := Y + 9;'
+      '  Y := Y + 56;'
+      '  if (not Reagp) and (Y < 150) then Y := 150;'
+      '  ReportSummaryTotalesFiscales.Height := Y;'
       'end;'
       'begin'
       'end.')
@@ -76,830 +118,1267 @@
     Style = <>
     inherited Page1: TfrxReportPage
       Orientation = poPortrait
-      PaperWidth = 210.000000000000000000
-      PaperHeight = 297.000000000000000000
+      PaperWidth = 210.000000
+      PaperHeight = 297.000000
       PaperSize = 9
-      LeftMargin = 10.000000000000000000
-      RightMargin = 10.000000000000000000
-      TopMargin = 10.000000000000000000
-      BottomMargin = 10.000000000000000000
+      LeftMargin = 14.000000
+      RightMargin = 14.000000
+      TopMargin = 14.000000
+      BottomMargin = 14.000000
       Frame.Typ = []
       MirrorMode = []
       object PageHeader1: TfrxPageHeader
-        FillType = ftBrush
-        FillGap.Top = 0
-        FillGap.Left = 0
-        FillGap.Bottom = 0
-        FillGap.Right = 0
         Frame.Typ = []
-        Height = 110.000000000000000000
-        Top = 18.897650000000000000
-        Width = 718.110700000000000000
+        Top = 16.000000
+        Height = 279.000000
+        Width = 686.000000
+        OnBeforePrint = 'CabeceraCompraAntesDeImprimir'
+        object AcentoCabecera: TfrxMemoView
+          AllowVectorExport = True
+          Left = 0.000000
+          Top = 0.000000
+          Width = 686.000000
+          Height = 3.000000
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 4205588
+          Font.Height = -12
+          Font.Name = 'Segoe UI'
+          Font.Style = []
+          HAlign = haLeft
+          VAlign = vaCenter
+          GapX = 0
+          GapY = 2
+          WordWrap = False
+          ParentFont = False
+          Fill.BackColor = 4205588
+          Frame.Typ = []
+          AllowExpressions = False
+        end
         object MemoTituloV: TfrxMemoView
           AllowVectorExport = True
-          Left = 0.000000000000000000
-          Top = 0.000000000000000000
-          Width = 718.110700000000000000
-          Height = 22.677180000000000000
+          Left = 0.000000
+          Top = 13.000000
+          Width = 420.000000
+          Height = 42.000000
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clBlack
-          Font.Height = -14
-          Font.Name = 'Arial'
+          Font.Color = 4205588
+          Font.Height = -30
+          Font.Name = 'Segoe UI'
           Font.Style = [fsBold]
-          Frame.Typ = [ftBottom]
-          HAlign = haCenter
-          Memo.UTF8W = (
-            'ALBARÁN DE COMPRA')
+          HAlign = haLeft
+          VAlign = vaCenter
+          GapX = 0
+          GapY = 2
+          WordWrap = False
           ParentFont = False
-        end
-        object MemoEmpRazonV: TfrxMemoView
-          AllowVectorExport = True
-          Left = 0.000000000000000000
-          Top = 30.000000000000000000
-          Width = 350.000000000000000000
-          Height = 18.000000000000000000
-          DataSet = dmAlbaranesCompra.fxdsCabAlbc
-          DataSetName = 'Albaran'
-          Font.Charset = DEFAULT_CHARSET
-          Font.Color = clBlack
-          Font.Height = -14
-          Font.Name = 'Arial'
-          Font.Style = [fsBold]
           Frame.Typ = []
           Memo.UTF8W = (
-            '[Albaran."NOMBRE_ALM_ALBC"]')
-          ParentFont = False
-        end
-        object MemoEmpDirV: TfrxMemoView
-          AllowVectorExport = True
-          Left = 0.000000000000000000
-          Top = 48.000000000000000000
-          Width = 350.000000000000000000
-          Height = 14.000000000000000000
-          DataSet = dmAlbaranesCompra.fxdsCabAlbc
-          DataSetName = 'Albaran'
-          Font.Charset = DEFAULT_CHARSET
-          Font.Color = clBlack
-          Font.Height = -12
-          Font.Name = 'Arial'
-          Font.Style = []
-          Frame.Typ = []
-          Memo.UTF8W = (
-            '[Albaran."DIRECCION_ALM_ALBC"]')
-          ParentFont = False
-        end
-        object MemoEmpCpPobV: TfrxMemoView
-          AllowVectorExport = True
-          Left = 0.000000000000000000
-          Top = 62.000000000000000000
-          Width = 350.000000000000000000
-          Height = 14.000000000000000000
-          DataSet = dmAlbaranesCompra.fxdsCabAlbc
-          DataSetName = 'Albaran'
-          Font.Charset = DEFAULT_CHARSET
-          Font.Color = clBlack
-          Font.Height = -12
-          Font.Name = 'Arial'
-          Font.Style = []
-          Frame.Typ = []
-          Memo.UTF8W = (
-            '[Albaran."CODIGO_POSTAL_ALM_ALBC"] [Albaran."POBLACION_ALM_A' +
-              'LBC"][IIF(<Albaran."PROVINCIA_ALM_ALBC"> <> '#39#39', '#39' ('#39' + <Alba' +
-              'ran."PROVINCIA_ALM_ALBC"> + '#39')'#39', '#39#39')]')
-          ParentFont = False
-        end
-        object MemoEmpCifV: TfrxMemoView
-          AllowVectorExport = True
-          Left = 0.000000000000000000
-          Top = 76.000000000000000000
-          Width = 350.000000000000000000
-          Height = 14.000000000000000000
-          DataSet = dmAlbaranesCompra.fxdsCabAlbc
-          DataSetName = 'Albaran'
-          Font.Charset = DEFAULT_CHARSET
-          Font.Color = clBlack
-          Font.Height = -12
-          Font.Name = 'Arial'
-          Font.Style = []
-          Frame.Typ = []
-          Memo.UTF8W = (
-            '[IIF(<Albaran."TELEFONO_ALM_ALBC"> <> '#39#39', '#39'Tel: '#39' + <Albaran' +
-              '."TELEFONO_ALM_ALBC"> + '#39'   '#39', '#39#39')][IIF(<Albaran."EMAIL_ALM_' +
-              'ALBC"> <> '#39#39', '#39'Email: '#39' + <Albaran."EMAIL_ALM_ALBC">, '#39#39')]')
-          ParentFont = False
-        end
-        object MemoPrvLblV: TfrxMemoView
-          AllowVectorExport = True
-          Left = 360.000000000000000000
-          Top = 30.000000000000000000
-          Width = 358.000000000000000000
-          Height = 14.000000000000000000
-          Font.Charset = DEFAULT_CHARSET
-          Font.Color = clGray
-          Font.Height = -12
-          Font.Name = 'Arial'
-          Font.Style = []
-          Frame.Typ = []
-          Memo.UTF8W = (
-            '[IIF(<Albaran."MODALIDAD_ALBC"> = '#39'REAGP'#39', '#39'AGRICULTOR'#39', '+
-              #39'PROVEEDOR'#39')]')
-          ParentFont = False
-        end
-        object MemoPrvRazonV: TfrxMemoView
-          AllowVectorExport = True
-          Left = 360.000000000000000000
-          Top = 44.000000000000000000
-          Width = 358.000000000000000000
-          Height = 18.000000000000000000
-          DataSet = dmAlbaranesCompra.fxdsCabAlbc
-          DataSetName = 'Albaran'
-          Font.Charset = DEFAULT_CHARSET
-          Font.Color = clBlack
-          Font.Height = -14
-          Font.Name = 'Arial'
-          Font.Style = [fsBold]
-          Frame.Typ = []
-          Memo.UTF8W = (
-            '[Albaran."RAZON_SOCIAL_DOC"]')
-          ParentFont = False
-        end
-        object MemoPrvDirV: TfrxMemoView
-          AllowVectorExport = True
-          Left = 360.000000000000000000
-          Top = 62.000000000000000000
-          Width = 358.000000000000000000
-          Height = 14.000000000000000000
-          DataSet = dmAlbaranesCompra.fxdsCabAlbc
-          DataSetName = 'Albaran'
-          Font.Charset = DEFAULT_CHARSET
-          Font.Color = clBlack
-          Font.Height = -12
-          Font.Name = 'Arial'
-          Font.Style = []
-          Frame.Typ = []
-          Memo.UTF8W = (
-            '[Albaran."DIRECCION1_DOC"][IIF((<Albaran."DIRECCION1_DOC"> <' +
-              '> '#39#39') and (<Albaran."POBLACION_DOC"> <> '#39#39'), '#39', '#39', '#39#39')][Alba' +
-              'ran."POBLACION_DOC"]')
-          ParentFont = False
-        end
-        object MemoPrvCifV: TfrxMemoView
-          AllowVectorExport = True
-          Left = 360.000000000000000000
-          Top = 76.000000000000000000
-          Width = 358.000000000000000000
-          Height = 14.000000000000000000
-          DataSet = dmAlbaranesCompra.fxdsCabAlbc
-          DataSetName = 'Albaran'
-          Font.Charset = DEFAULT_CHARSET
-          Font.Color = clBlack
-          Font.Height = -12
-          Font.Name = 'Arial'
-          Font.Style = []
-          Frame.Typ = []
-          Memo.UTF8W = (
-            '[IIF(<Albaran."CIF_DOC"> <> '#39#39', IIF(<Albaran."MODALIDAD_ALBC"> = '#39'REAGP'#39', '#39'NIF: '#39', '#39'CIF: '#39')' +
-              ' + <Albaran."CIF_DOC"' +
-              '>, '#39#39')]')
-          ParentFont = False
+            'Albar'#225'n de compra')
         end
         object MemoNumeroV: TfrxMemoView
           AllowVectorExport = True
-          Left = 0.000000000000000000
-          Top = 92.000000000000000000
-          Width = 300.000000000000000000
-          Height = 18.000000000000000000
-          DataSet = dmAlbaranesCompra.fxdsCabAlbc
-          DataSetName = 'Albaran'
+          Left = 435.000000
+          Top = 14.000000
+          Width = 251.000000
+          Height = 30.000000
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clBlack
-          Font.Height = -14
-          Font.Name = 'Arial'
+          Font.Color = 4205588
+          Font.Height = -22
+          Font.Name = 'Segoe UI'
           Font.Style = [fsBold]
-          Frame.Typ = [ftLeft, ftRight, ftTop, ftBottom]
-          HAlign = haCenter
-          Memo.UTF8W = (
-            'Albarán: [Albaran."DOCUMENTO_FORMATO"]')
+          HAlign = haRight
+          VAlign = vaCenter
+          GapX = 0
+          GapY = 2
+          WordWrap = False
           ParentFont = False
+          Frame.Typ = []
+          Memo.UTF8W = (
+            '[Albaran."DOCUMENTO_FORMATO"]')
         end
         object MemoFechaV: TfrxMemoView
           AllowVectorExport = True
-          Left = 300.000000000000000000
-          Top = 92.000000000000000000
-          Width = 180.000000000000000000
-          Height = 18.000000000000000000
-          DataSet = dmAlbaranesCompra.fxdsCabAlbc
-          DataSetName = 'Albaran'
-          DisplayFormat.FormatStr = 'dd/mm/yyyy'
-          DisplayFormat.Kind = fkDateTime
+          Left = 427.000000
+          Top = 45.000000
+          Width = 259.000000
+          Height = 19.000000
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clBlack
-          Font.Height = -14
-          Font.Name = 'Arial'
+          Font.Color = 7363911
+          Font.Height = -12
+          Font.Name = 'Segoe UI'
           Font.Style = []
-          Frame.Typ = [ftLeft, ftRight, ftTop, ftBottom]
-          HAlign = haCenter
-          Memo.UTF8W = (
-            'Fecha: [Albaran."FECHA_ALBC"]')
+          HAlign = haRight
+          VAlign = vaCenter
+          GapX = 0
+          GapY = 2
+          WordWrap = False
           ParentFont = False
+          Frame.Typ = []
+          Memo.UTF8W = (
+            'Fecha  [FormatDateTime(''dd/mm/yyyy'', <Albaran."FECHA_ALBC">)]')
+        end
+        object FondoAlmacen: TfrxMemoView
+          AllowVectorExport = True
+          Left = 0.000000
+          Top = 74.000000
+          Width = 334.000000
+          Height = 131.000000
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 4205588
+          Font.Height = -12
+          Font.Name = 'Segoe UI'
+          Font.Style = []
+          HAlign = haLeft
+          VAlign = vaCenter
+          GapX = 0
+          GapY = 2
+          WordWrap = False
+          ParentFont = False
+          Fill.BackColor = 16316147
+          Frame.Typ = []
+          AllowExpressions = False
+        end
+        object FondoProveedor: TfrxMemoView
+          AllowVectorExport = True
+          Left = 352.000000
+          Top = 74.000000
+          Width = 334.000000
+          Height = 131.000000
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 4205588
+          Font.Height = -12
+          Font.Name = 'Segoe UI'
+          Font.Style = []
+          HAlign = haLeft
+          VAlign = vaCenter
+          GapX = 0
+          GapY = 2
+          WordWrap = False
+          ParentFont = False
+          Fill.BackColor = 16316147
+          Frame.Typ = []
+          AllowExpressions = False
+        end
+        object EtiquetaAlmacen: TfrxMemoView
+          AllowVectorExport = True
+          Left = 12.000000
+          Top = 81.000000
+          Width = 310.000000
+          Height = 18.000000
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 7363911
+          Font.Height = -10
+          Font.Name = 'Segoe UI'
+          Font.Style = [fsBold]
+          HAlign = haLeft
+          VAlign = vaCenter
+          GapX = 0
+          GapY = 2
+          WordWrap = False
+          ParentFont = False
+          Frame.Typ = []
+          Memo.UTF8W = (
+            'ALMAC'#201'N DESTINO')
+        end
+        object MemoPrvLblV: TfrxMemoView
+          AllowVectorExport = True
+          Left = 364.000000
+          Top = 81.000000
+          Width = 310.000000
+          Height = 18.000000
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 7363911
+          Font.Height = -10
+          Font.Name = 'Segoe UI'
+          Font.Style = [fsBold]
+          HAlign = haLeft
+          VAlign = vaCenter
+          GapX = 0
+          GapY = 2
+          WordWrap = False
+          ParentFont = False
+          Frame.Typ = []
+          Memo.UTF8W = (
+            '[IIF(<Albaran."MODALIDAD_ALBC"> = ''REAGP'', ''AGRICULTOR'', ''PROVEEDO' +
+              'R'')]')
+        end
+        object MemoEmpRazonV: TfrxMemoView
+          AllowVectorExport = True
+          Left = 12.000000
+          Top = 101.000000
+          Width = 310.000000
+          Height = 38.000000
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 4205588
+          Font.Height = -14
+          Font.Name = 'Segoe UI'
+          Font.Style = [fsBold]
+          HAlign = haLeft
+          VAlign = vaTop
+          GapX = 0
+          GapY = 2
+          WordWrap = True
+          ParentFont = False
+          Frame.Typ = []
+          Memo.UTF8W = (
+            '[Albaran."NOMBRE_ALM_ALBC"]')
+        end
+        object MemoPrvRazonV: TfrxMemoView
+          AllowVectorExport = True
+          Left = 364.000000
+          Top = 101.000000
+          Width = 310.000000
+          Height = 38.000000
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 4205588
+          Font.Height = -14
+          Font.Name = 'Segoe UI'
+          Font.Style = [fsBold]
+          HAlign = haLeft
+          VAlign = vaTop
+          GapX = 0
+          GapY = 2
+          WordWrap = True
+          ParentFont = False
+          Frame.Typ = []
+          Memo.UTF8W = (
+            '[Albaran."RAZON_SOCIAL_DOC"]')
+        end
+        object MemoEmpDirV: TfrxMemoView
+          AllowVectorExport = True
+          Left = 12.000000
+          Top = 139.000000
+          Width = 310.000000
+          Height = 31.000000
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 4205588
+          Font.Height = -11
+          Font.Name = 'Segoe UI'
+          Font.Style = []
+          HAlign = haLeft
+          VAlign = vaTop
+          GapX = 0
+          GapY = 2
+          WordWrap = True
+          ParentFont = False
+          Frame.Typ = []
+          Memo.UTF8W = (
+            '[Albaran."DIRECCION_ALM_ALBC"]')
+        end
+        object MemoPrvDirV: TfrxMemoView
+          AllowVectorExport = True
+          Left = 364.000000
+          Top = 139.000000
+          Width = 310.000000
+          Height = 31.000000
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 4205588
+          Font.Height = -11
+          Font.Name = 'Segoe UI'
+          Font.Style = []
+          HAlign = haLeft
+          VAlign = vaTop
+          GapX = 0
+          GapY = 2
+          WordWrap = True
+          ParentFont = False
+          Frame.Typ = []
+          Memo.UTF8W = (
+            '[Albaran."DIRECCION1_DOC"]')
+        end
+        object MemoEmpCpPobV: TfrxMemoView
+          AllowVectorExport = True
+          Left = 12.000000
+          Top = 170.000000
+          Width = 310.000000
+          Height = 16.000000
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 4205588
+          Font.Height = -11
+          Font.Name = 'Segoe UI'
+          Font.Style = []
+          HAlign = haLeft
+          VAlign = vaTop
+          GapX = 0
+          GapY = 2
+          WordWrap = False
+          ParentFont = False
+          Frame.Typ = []
+          Memo.UTF8W = (
+            '[Albaran."CODIGO_POSTAL_ALM_ALBC"] [Albaran."POBLACION_ALM_ALBC"]')
+        end
+        object MemoPrvPobV: TfrxMemoView
+          AllowVectorExport = True
+          Left = 364.000000
+          Top = 170.000000
+          Width = 310.000000
+          Height = 16.000000
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 4205588
+          Font.Height = -11
+          Font.Name = 'Segoe UI'
+          Font.Style = []
+          HAlign = haLeft
+          VAlign = vaTop
+          GapX = 0
+          GapY = 2
+          WordWrap = False
+          ParentFont = False
+          Frame.Typ = []
+          Memo.UTF8W = (
+            '[Albaran."CODIGO_POSTAL_DOC"] [Albaran."POBLACION_DOC"]')
+        end
+        object MemoEmpCifV: TfrxMemoView
+          AllowVectorExport = True
+          Left = 12.000000
+          Top = 186.000000
+          Width = 310.000000
+          Height = 16.000000
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 4205588
+          Font.Height = -11
+          Font.Name = 'Segoe UI'
+          Font.Style = []
+          HAlign = haLeft
+          VAlign = vaTop
+          GapX = 0
+          GapY = 2
+          WordWrap = False
+          ParentFont = False
+          Frame.Typ = []
+          Memo.UTF8W = (
+            '[IIF(<Albaran."TELEFONO_ALM_ALBC"> <> '''', ''Tel. '' + <Albaran."TELE' +
+              'FONO_ALM_ALBC">, '''')]')
+        end
+        object MemoPrvCifV: TfrxMemoView
+          AllowVectorExport = True
+          Left = 364.000000
+          Top = 186.000000
+          Width = 310.000000
+          Height = 16.000000
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 4205588
+          Font.Height = -11
+          Font.Name = 'Segoe UI'
+          Font.Style = []
+          HAlign = haLeft
+          VAlign = vaTop
+          GapX = 0
+          GapY = 2
+          WordWrap = False
+          ParentFont = False
+          Frame.Typ = []
+          Memo.UTF8W = (
+            '[IIF(<Albaran."CIF_DOC"> <> '''', ''NIF '' + <Albaran."CIF_DOC">, '''')]')
         end
         object MemoRefPrvV: TfrxMemoView
           AllowVectorExport = True
-          Left = 480.000000000000000000
-          Top = 92.000000000000000000
-          Width = 238.000000000000000000
-          Height = 18.000000000000000000
-          DataSet = dmAlbaranesCompra.fxdsCabAlbc
-          DataSetName = 'Albaran'
+          Left = 0.000000
+          Top = 209.000000
+          Width = 686.000000
+          Height = 17.000000
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clBlack
-          Font.Height = -14
-          Font.Name = 'Arial'
+          Font.Color = 7363911
+          Font.Height = -11
+          Font.Name = 'Segoe UI'
           Font.Style = []
-          Frame.Typ = [ftLeft, ftRight, ftTop, ftBottom]
-          HAlign = haCenter
-          Memo.UTF8W = (
-            'Ref. prov.: [Albaran."REF_PROVEEDOR_ALBC"]')
+          HAlign = haLeft
+          VAlign = vaCenter
+          GapX = 0
+          GapY = 2
+          WordWrap = False
           ParentFont = False
+          Frame.Typ = []
+          Memo.UTF8W = (
+            '[IIF(<Albaran."REF_PROVEEDOR_ALBC"> <> '''', ''Referencia del proveed' +
+              'or  '' + <Albaran."REF_PROVEEDOR_ALBC">, '''')]')
+        end
+        object FondoRecogida: TfrxMemoView
+          AllowVectorExport = True
+          Left = 0.000000
+          Top = 230.000000
+          Width = 686.000000
+          Height = 42.000000
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 4205588
+          Font.Height = -12
+          Font.Name = 'Segoe UI'
+          Font.Style = []
+          HAlign = haLeft
+          VAlign = vaCenter
+          GapX = 0
+          GapY = 2
+          WordWrap = False
+          ParentFont = False
+          Fill.BackColor = 16316147
+          Frame.Typ = [ftTop]
+          Frame.Color = 14669515
+          AllowExpressions = False
+        end
+        object EtiquetaRecogida: TfrxMemoView
+          AllowVectorExport = True
+          Left = 12.000000
+          Top = 232.000000
+          Width = 155.000000
+          Height = 16.000000
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 7363911
+          Font.Height = -10
+          Font.Name = 'Segoe UI'
+          Font.Style = [fsBold]
+          HAlign = haLeft
+          VAlign = vaCenter
+          GapX = 0
+          GapY = 2
+          WordWrap = False
+          ParentFont = False
+          Frame.Typ = []
+          Memo.UTF8W = (
+            'FECHA DE RECOGIDA')
+        end
+        object FechaRecogida: TfrxMemoView
+          AllowVectorExport = True
+          Left = 12.000000
+          Top = 250.000000
+          Width = 155.000000
+          Height = 18.000000
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 4205588
+          Font.Height = -12
+          Font.Name = 'Segoe UI'
+          Font.Style = [fsBold]
+          HAlign = haLeft
+          VAlign = vaCenter
+          GapX = 0
+          GapY = 2
+          WordWrap = False
+          ParentFont = False
+          Frame.Typ = []
+          Memo.UTF8W = (
+            '[IIF(<Albaran."FECHA_RECOGIDA_DOC"> > 0, FormatDateTime(''dd/mm/yyy' +
+              'y'', <Albaran."FECHA_RECOGIDA_DOC">), '''')]')
+        end
+        object EtiquetaOrigen: TfrxMemoView
+          AllowVectorExport = True
+          Left = 176.000000
+          Top = 232.000000
+          Width = 150.000000
+          Height = 16.000000
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 7363911
+          Font.Height = -10
+          Font.Name = 'Segoe UI'
+          Font.Style = [fsBold]
+          HAlign = haLeft
+          VAlign = vaCenter
+          GapX = 0
+          GapY = 2
+          WordWrap = False
+          ParentFont = False
+          Frame.Typ = []
+          Memo.UTF8W = (
+            'PA'#205'S DEL PRODUCTO')
+        end
+        object PaisOrigen: TfrxMemoView
+          AllowVectorExport = True
+          Left = 176.000000
+          Top = 250.000000
+          Width = 150.000000
+          Height = 18.000000
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 4205588
+          Font.Height = -12
+          Font.Name = 'Segoe UI'
+          Font.Style = [fsBold]
+          HAlign = haLeft
+          VAlign = vaCenter
+          GapX = 0
+          GapY = 2
+          WordWrap = False
+          ParentFont = False
+          Frame.Typ = []
+          Memo.UTF8W = (
+            '[Albaran."PAIS_ORIGEN_DOC"]')
+        end
+        object EtiquetaLoteCampo: TfrxMemoView
+          AllowVectorExport = True
+          Left = 335.000000
+          Top = 232.000000
+          Width = 339.000000
+          Height = 16.000000
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 7363911
+          Font.Height = -10
+          Font.Name = 'Segoe UI'
+          Font.Style = [fsBold]
+          HAlign = haLeft
+          VAlign = vaCenter
+          GapX = 0
+          GapY = 2
+          WordWrap = False
+          ParentFont = False
+          Frame.Typ = []
+          Memo.UTF8W = (
+            'LOTE DE CAMPO')
+        end
+        object LoteCampo: TfrxMemoView
+          AllowVectorExport = True
+          Left = 335.000000
+          Top = 250.000000
+          Width = 339.000000
+          Height = 18.000000
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 4205588
+          Font.Height = -12
+          Font.Name = 'Segoe UI'
+          Font.Style = [fsBold]
+          HAlign = haLeft
+          VAlign = vaCenter
+          GapX = 0
+          GapY = 2
+          WordWrap = False
+          ParentFont = False
+          Frame.Typ = []
+          Memo.UTF8W = (
+            '[Albaran."LOTE_CAMPO_DOC"]')
         end
       end
       object HeaderLineasV: TfrxHeader
-        FillType = ftBrush
-        FillGap.Top = 0
-        FillGap.Left = 0
-        FillGap.Bottom = 0
-        FillGap.Right = 0
         Frame.Typ = []
-        Height = 20.000000000000000000
-        Top = 140.000000000000000000
-        Width = 718.110700000000000000
+        Top = 313.000000
+        Height = 28.000000
+        Width = 686.000000
         ReprintOnNewPage = True
         object HdrLineaV: TfrxMemoView
           AllowVectorExport = True
-          Left = 0.000000000000000000
-          Top = 0.000000000000000000
-          Width = 40.000000000000000000
-          Height = 20.000000000000000000
+          Left = 0.000000
+          Top = 0.000000
+          Width = 38.000000
+          Height = 28.000000
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clWhite
+          Font.Color = 4205588
           Font.Height = -11
-          Font.Name = 'Arial'
+          Font.Name = 'Segoe UI'
           Font.Style = [fsBold]
-          Fill.BackColor = 6710886
-          Frame.Typ = [ftLeft, ftRight, ftTop, ftBottom]
           HAlign = haCenter
           VAlign = vaCenter
-          Memo.UTF8W = (
-            'Línea')
-          ParentFont = False
+          GapX = 6
+          GapY = 2
           WordWrap = False
+          ParentFont = False
+          Fill.BackColor = 16052200
+          Frame.Typ = [ftBottom]
+          Frame.Color = 14669515
+          Memo.UTF8W = (
+            'L'#237'nea')
         end
         object HdrArtV: TfrxMemoView
           AllowVectorExport = True
-          Left = 40.000000000000000000
-          Top = 0.000000000000000000
-          Width = 116.000000000000000000
-          Height = 20.000000000000000000
+          Left = 38.000000
+          Top = 0.000000
+          Width = 67.000000
+          Height = 28.000000
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clWhite
+          Font.Color = 4205588
           Font.Height = -11
-          Font.Name = 'Arial'
+          Font.Name = 'Segoe UI'
           Font.Style = [fsBold]
-          Fill.BackColor = 6710886
-          Frame.Typ = [ftLeft, ftRight, ftTop, ftBottom]
-          HAlign = haCenter
+          HAlign = haLeft
           VAlign = vaCenter
-          Memo.UTF8W = ('Artículo')
-          ParentFont = False
+          GapX = 6
+          GapY = 2
           WordWrap = False
+          ParentFont = False
+          Fill.BackColor = 16052200
+          Frame.Typ = [ftBottom]
+          Frame.Color = 14669515
+          Memo.UTF8W = (
+            'Art'#237'culo')
         end
         object HdrSkuV: TfrxMemoView
           AllowVectorExport = True
-          Left = 156.000000000000000000
-          Top = 0.000000000000000000
-          Width = 196.000000000000000000
-          Height = 20.000000000000000000
+          Left = 105.000000
+          Top = 0.000000
+          Width = 112.000000
+          Height = 28.000000
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clWhite
+          Font.Color = 4205588
           Font.Height = -11
-          Font.Name = 'Arial'
+          Font.Name = 'Segoe UI'
           Font.Style = [fsBold]
-          Fill.BackColor = 6710886
-          Frame.Typ = [ftLeft, ftRight, ftTop, ftBottom]
-          HAlign = haCenter
+          HAlign = haLeft
           VAlign = vaCenter
-          Memo.UTF8W = ('SKU')
-          ParentFont = False
+          GapX = 6
+          GapY = 2
           WordWrap = False
+          ParentFont = False
+          Fill.BackColor = 16052200
+          Frame.Typ = [ftBottom]
+          Frame.Color = 14669515
+          Memo.UTF8W = (
+            'SKU')
         end
         object HdrRefV: TfrxMemoView
           AllowVectorExport = True
-          Left = 352.000000000000000000
-          Top = 0.000000000000000000
-          Width = 66.000000000000000000
-          Height = 20.000000000000000000
+          Left = 217.000000
+          Top = 0.000000
+          Width = 68.000000
+          Height = 28.000000
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clWhite
+          Font.Color = 4205588
           Font.Height = -11
-          Font.Name = 'Arial'
+          Font.Name = 'Segoe UI'
           Font.Style = [fsBold]
-          Fill.BackColor = 6710886
-          Frame.Typ = [ftLeft, ftRight, ftTop, ftBottom]
-          HAlign = haCenter
+          HAlign = haLeft
           VAlign = vaCenter
-          Memo.UTF8W = ('Ref. prov.')
-          ParentFont = False
+          GapX = 6
+          GapY = 2
           WordWrap = False
+          ParentFont = False
+          Fill.BackColor = 16052200
+          Frame.Typ = [ftBottom]
+          Frame.Color = 14669515
+          Memo.UTF8W = (
+            'Ref. prov.')
         end
         object HdrDescV: TfrxMemoView
           AllowVectorExport = True
-          Left = 418.000000000000000000
-          Top = 0.000000000000000000
-          Width = 132.000000000000000000
-          Height = 20.000000000000000000
+          Left = 285.000000
+          Top = 0.000000
+          Width = 180.000000
+          Height = 28.000000
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clWhite
+          Font.Color = 4205588
           Font.Height = -11
-          Font.Name = 'Arial'
+          Font.Name = 'Segoe UI'
           Font.Style = [fsBold]
-          Fill.BackColor = 6710886
-          Frame.Typ = [ftLeft, ftRight, ftTop, ftBottom]
-          HAlign = haCenter
+          HAlign = haLeft
           VAlign = vaCenter
-          Memo.UTF8W = ('Descripción')
-          ParentFont = False
+          GapX = 6
+          GapY = 2
           WordWrap = False
+          ParentFont = False
+          Fill.BackColor = 16052200
+          Frame.Typ = [ftBottom]
+          Frame.Color = 14669515
+          Memo.UTF8W = (
+            'Descripci'#243'n')
         end
         object HdrCantV: TfrxMemoView
           AllowVectorExport = True
-          Left = 550.000000000000000000
-          Top = 0.000000000000000000
-          Width = 40.000000000000000000
-          Height = 20.000000000000000000
+          Left = 465.000000
+          Top = 0.000000
+          Width = 68.000000
+          Height = 28.000000
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clWhite
+          Font.Color = 4205588
           Font.Height = -11
-          Font.Name = 'Arial'
+          Font.Name = 'Segoe UI'
           Font.Style = [fsBold]
-          Fill.BackColor = 6710886
-          Frame.Typ = [ftLeft, ftRight, ftTop, ftBottom]
-          HAlign = haCenter
+          HAlign = haRight
           VAlign = vaCenter
-          Memo.UTF8W = ('Cant.')
-          ParentFont = False
+          GapX = 6
+          GapY = 2
           WordWrap = False
+          ParentFont = False
+          Fill.BackColor = 16052200
+          Frame.Typ = [ftBottom]
+          Frame.Color = 14669515
+          Memo.UTF8W = (
+            'Cantidad')
         end
         object HdrPrecV: TfrxMemoView
           AllowVectorExport = True
-          Left = 590.000000000000000000
-          Top = 0.000000000000000000
-          Width = 58.000000000000000000
-          Height = 20.000000000000000000
+          Left = 533.000000
+          Top = 0.000000
+          Width = 70.000000
+          Height = 28.000000
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clWhite
+          Font.Color = 4205588
           Font.Height = -11
-          Font.Name = 'Arial'
+          Font.Name = 'Segoe UI'
           Font.Style = [fsBold]
-          Fill.BackColor = 6710886
-          Frame.Typ = [ftLeft, ftRight, ftTop, ftBottom]
-          HAlign = haCenter
+          HAlign = haRight
           VAlign = vaCenter
-          Memo.UTF8W = ('Precio')
-          ParentFont = False
+          GapX = 6
+          GapY = 2
           WordWrap = False
+          ParentFont = False
+          Fill.BackColor = 16052200
+          Frame.Typ = [ftBottom]
+          Frame.Color = 14669515
+          Memo.UTF8W = (
+            'Precio ('#8364')')
         end
         object HdrTotV: TfrxMemoView
           AllowVectorExport = True
-          Left = 648.000000000000000000
-          Top = 0.000000000000000000
-          Width = 70.110700000000000000
-          Height = 20.000000000000000000
+          Left = 603.000000
+          Top = 0.000000
+          Width = 83.000000
+          Height = 28.000000
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clWhite
+          Font.Color = 4205588
           Font.Height = -11
-          Font.Name = 'Arial'
+          Font.Name = 'Segoe UI'
           Font.Style = [fsBold]
-          Fill.BackColor = 6710886
-          Frame.Typ = [ftLeft, ftRight, ftTop, ftBottom]
-          HAlign = haCenter
+          HAlign = haRight
           VAlign = vaCenter
-          Memo.UTF8W = ('Total')
-          ParentFont = False
+          GapX = 6
+          GapY = 2
           WordWrap = False
+          ParentFont = False
+          Fill.BackColor = 16052200
+          Frame.Typ = [ftBottom]
+          Frame.Color = 14669515
+          Memo.UTF8W = (
+            'Importe ('#8364')')
         end
       end
       object DataBandLineasV: TfrxMasterData
-        FillType = ftBrush
-        FillGap.Top = 0
-        FillGap.Left = 0
-        FillGap.Bottom = 0
-        FillGap.Right = 0
-        Frame.Typ = []
-        Height = 16.000000000000000000
-        Top = 180.000000000000000000
-        Width = 718.110700000000000000
+        Frame.Typ = [ftBottom]
+        Frame.Color = 14669515
+        Top = 361.000000
+        Height = 31.000000
+        Width = 686.000000
         DataSet = dmAlbaranesCompra.fxdsLinAlbcSku
         DataSetName = 'LineasAlbaranSku'
         RowCount = 0
         Stretched = True
         object LinLineaV: TfrxMemoView
           AllowVectorExport = True
-          Left = 0.000000000000000000
-          Top = 0.000000000000000000
-          Width = 40.000000000000000000
-          Height = 16.000000000000000000
-          DataSet = dmAlbaranesCompra.fxdsLinAlbcSku
-          DataSetName = 'LineasAlbaranSku'
+          Left = 0.000000
+          Top = 0.000000
+          Width = 38.000000
+          Height = 31.000000
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clBlack
+          Font.Color = 4205588
           Font.Height = -11
-          Font.Name = 'Arial'
+          Font.Name = 'Segoe UI'
           Font.Style = []
-          Frame.Typ = [ftLeft, ftRight, ftTop, ftBottom]
           HAlign = haCenter
-          VAlign = vaCenter
-          StretchMode = smMaxHeight
-          Memo.UTF8W = ('[LineasAlbaranSku."LINEA_ALBCLIN"]')
-          ParentFont = False
+          VAlign = vaTop
+          GapX = 6
+          GapY = 7
           WordWrap = False
+          ParentFont = False
+          Frame.Typ = []
+          StretchMode = smMaxHeight
+          Memo.UTF8W = (
+            '[LineasAlbaranSku."LINEA_ALBCLIN"]')
         end
         object LinArtV: TfrxMemoView
           AllowVectorExport = True
-          Left = 40.000000000000000000
-          Top = 0.000000000000000000
-          Width = 116.000000000000000000
-          Height = 16.000000000000000000
-          DataSet = dmAlbaranesCompra.fxdsLinAlbcSku
-          DataSetName = 'LineasAlbaranSku'
+          Left = 38.000000
+          Top = 0.000000
+          Width = 67.000000
+          Height = 31.000000
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clBlack
+          Font.Color = 4205588
           Font.Height = -11
-          Font.Name = 'Arial'
+          Font.Name = 'Segoe UI'
           Font.Style = []
-          Frame.Typ = [ftLeft, ftRight, ftTop, ftBottom]
           HAlign = haLeft
-          VAlign = vaCenter
-          StretchMode = smMaxHeight
-          Memo.UTF8W = ('[LineasAlbaranSku."CODIGO_ART_ALBCLIN"]')
+          VAlign = vaTop
+          GapX = 6
+          GapY = 7
+          WordWrap = True
           ParentFont = False
+          Frame.Typ = []
+          StretchMode = smActualHeight
+          Memo.UTF8W = (
+            '[LineasAlbaranSku."CODIGO_ART_ALBCLIN"]')
         end
         object LinSkuV: TfrxMemoView
           AllowVectorExport = True
-          Left = 156.000000000000000000
-          Top = 0.000000000000000000
-          Width = 196.000000000000000000
-          Height = 16.000000000000000000
-          DataSet = dmAlbaranesCompra.fxdsLinAlbcSku
-          DataSetName = 'LineasAlbaranSku'
+          Left = 105.000000
+          Top = 0.000000
+          Width = 112.000000
+          Height = 31.000000
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clBlack
+          Font.Color = 4205588
           Font.Height = -11
-          Font.Name = 'Arial'
+          Font.Name = 'Segoe UI'
           Font.Style = []
-          Frame.Typ = [ftLeft, ftRight, ftTop, ftBottom]
           HAlign = haLeft
-          VAlign = vaCenter
-          StretchMode = smMaxHeight
-          Memo.UTF8W = ('[LineasAlbaranSku."CODIGO_UNIDAD_ALBCLIN"]')
+          VAlign = vaTop
+          GapX = 6
+          GapY = 7
+          WordWrap = True
           ParentFont = False
+          Frame.Typ = []
+          StretchMode = smActualHeight
+          Memo.UTF8W = (
+            '[LineasAlbaranSku."CODIGO_UNIDAD_ALBCLIN"]')
         end
         object LinRefV: TfrxMemoView
           AllowVectorExport = True
-          Left = 352.000000000000000000
-          Top = 0.000000000000000000
-          Width = 66.000000000000000000
-          Height = 16.000000000000000000
-          DataSet = dmAlbaranesCompra.fxdsLinAlbcSku
-          DataSetName = 'LineasAlbaranSku'
+          Left = 217.000000
+          Top = 0.000000
+          Width = 68.000000
+          Height = 31.000000
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clBlack
+          Font.Color = 4205588
           Font.Height = -11
-          Font.Name = 'Arial'
+          Font.Name = 'Segoe UI'
           Font.Style = []
-          Frame.Typ = [ftLeft, ftRight, ftTop, ftBottom]
           HAlign = haLeft
-          VAlign = vaCenter
-          StretchMode = smMaxHeight
-          Memo.UTF8W = ('[LineasAlbaranSku."REF_PRV_ALBCLIN"]')
+          VAlign = vaTop
+          GapX = 6
+          GapY = 7
+          WordWrap = True
           ParentFont = False
+          Frame.Typ = []
+          StretchMode = smActualHeight
+          Memo.UTF8W = (
+            '[LineasAlbaranSku."REF_PRV_ALBCLIN"]')
         end
         object LinDescV: TfrxMemoView
           AllowVectorExport = True
-          Left = 418.000000000000000000
-          Top = 0.000000000000000000
-          Width = 132.000000000000000000
-          Height = 16.000000000000000000
-          DataSet = dmAlbaranesCompra.fxdsLinAlbcSku
-          DataSetName = 'LineasAlbaranSku'
+          Left = 285.000000
+          Top = 0.000000
+          Width = 180.000000
+          Height = 31.000000
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clBlack
+          Font.Color = 4205588
           Font.Height = -11
-          Font.Name = 'Arial'
+          Font.Name = 'Segoe UI'
           Font.Style = []
-          Frame.Typ = [ftLeft, ftRight, ftTop, ftBottom]
           HAlign = haLeft
-          VAlign = vaCenter
-          StretchMode = smActualHeight
-          Memo.UTF8W = ('[LineasAlbaranSku."DESCRIPCION_ARTICULO_ALBCLIN"][IIF(<LineasAlbaranSku."LOTE_ALBCLIN"> <> '''', '' Lote: '' + <LineasAlbaranSku."LOTE_ALBCLIN">, '''')][IIF(<LineasAlbaranSku."FECHA_CADUCIDAD_ALBCLIN"> > 0, '' Cad.: '' + FormatDateTime(''dd/mm/yyyy'', <LineasAlbaranSku."FECHA_CADUCIDAD_ALBCLIN">), '''')]')
+          VAlign = vaTop
+          GapX = 6
+          GapY = 7
+          WordWrap = True
           ParentFont = False
+          Frame.Typ = []
+          StretchMode = smActualHeight
+          Memo.UTF8W = (
+            '[LineasAlbaranSku."DESCRIPCION_ARTICULO_ALBCLIN"][IIF((<LineasAlba' +
+              'ranSku."LOTE_ALBCLIN"> <> '''') and ((<Albaran."MODALIDAD_ALBC"> <> ' +
+              '''REAGP'') or (<LineasAlbaranSku."LOTE_ALBCLIN"> <> <Albaran."LOTE_C' +
+              'AMPO_DOC">)), Chr(13) + Chr(10) + ''Lote  '' + <LineasAlbaranSku."LO' +
+              'TE_ALBCLIN">, '''')][IIF(<LineasAlbaranSku."FECHA_CADUCIDAD_ALBCLIN"' +
+              '> > 0, Chr(13) + Chr(10) + ''Caducidad  '' + FormatDateTime(''dd/mm/y' +
+              'yyy'', <LineasAlbaranSku."FECHA_CADUCIDAD_ALBCLIN">), '''')]')
         end
         object LinCantV: TfrxMemoView
           AllowVectorExport = True
-          Left = 550.000000000000000000
-          Top = 0.000000000000000000
-          Width = 40.000000000000000000
-          Height = 16.000000000000000000
-          DataSet = dmAlbaranesCompra.fxdsLinAlbcSku
-          DataSetName = 'LineasAlbaranSku'
-          DisplayFormat.FormatStr = '#,##0.##'
-          DisplayFormat.Kind = fkNumeric
+          Left = 465.000000
+          Top = 0.000000
+          Width = 68.000000
+          Height = 31.000000
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clBlack
+          Font.Color = 4205588
           Font.Height = -11
-          Font.Name = 'Arial'
+          Font.Name = 'Segoe UI'
           Font.Style = []
-          Frame.Typ = [ftLeft, ftRight, ftTop, ftBottom]
           HAlign = haRight
-          VAlign = vaCenter
-          StretchMode = smMaxHeight
-          Memo.UTF8W = (
-            '[FormatFloat('#39'0.######'#39', <LineasAlbaranSku."CANTIDAD_ALBCLIN">)]')
+          VAlign = vaTop
+          GapX = 6
+          GapY = 7
+          WordWrap = True
           ParentFont = False
-          WordWrap = False
+          Frame.Typ = []
+          StretchMode = smActualHeight
+          Memo.UTF8W = (
+            '[FormatFloat(''0.######'', <LineasAlbaranSku."CANTIDAD_ALBCLIN">)] [' +
+              'LineasAlbaranSku."TIPO_CANTIDAD_ARTICULO_ALBCLIN"]')
         end
         object LinPrecV: TfrxMemoView
           AllowVectorExport = True
-          Left = 590.000000000000000000
-          Top = 0.000000000000000000
-          Width = 58.000000000000000000
-          Height = 16.000000000000000000
-          DataSet = dmAlbaranesCompra.fxdsLinAlbcSku
-          DataSetName = 'LineasAlbaranSku'
-          DisplayFormat.FormatStr = '#,##0.00'
-          DisplayFormat.Kind = fkNumeric
+          Left = 533.000000
+          Top = 0.000000
+          Width = 70.000000
+          Height = 31.000000
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clBlack
+          Font.Color = 4205588
           Font.Height = -11
-          Font.Name = 'Arial'
+          Font.Name = 'Segoe UI'
           Font.Style = []
-          Frame.Typ = [ftLeft, ftRight, ftTop, ftBottom]
           HAlign = haRight
-          VAlign = vaCenter
-          StretchMode = smMaxHeight
-          Memo.UTF8W = ('[LineasAlbaranSku."PRECIO_COMPRA_SIVA_ARTICULO_ALBCLIN"]')
-          ParentFont = False
+          VAlign = vaTop
+          GapX = 6
+          GapY = 7
           WordWrap = False
+          ParentFont = False
+          Frame.Typ = []
+          StretchMode = smMaxHeight
+          Memo.UTF8W = (
+            '[FormatFloat(''#,##0.00'', <LineasAlbaranSku."PRECIO_COMPRA_SIVA_ART' +
+              'ICULO_ALBCLIN">)]')
         end
         object LinTotV: TfrxMemoView
           AllowVectorExport = True
-          Left = 648.000000000000000000
-          Top = 0.000000000000000000
-          Width = 70.110700000000000000
-          Height = 16.000000000000000000
-          DataSet = dmAlbaranesCompra.fxdsLinAlbcSku
-          DataSetName = 'LineasAlbaranSku'
-          DisplayFormat.FormatStr = '#,##0.00'
-          DisplayFormat.Kind = fkNumeric
+          Left = 603.000000
+          Top = 0.000000
+          Width = 83.000000
+          Height = 31.000000
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clBlack
+          Font.Color = 4205588
           Font.Height = -11
-          Font.Name = 'Arial'
-          Font.Style = []
-          Frame.Typ = [ftLeft, ftRight, ftTop, ftBottom]
+          Font.Name = 'Segoe UI'
+          Font.Style = [fsBold]
           HAlign = haRight
-          VAlign = vaCenter
-          StretchMode = smMaxHeight
-          Memo.UTF8W = ('[LineasAlbaranSku."TOTAL_ALBCLIN"]')
-          ParentFont = False
+          VAlign = vaTop
+          GapX = 6
+          GapY = 7
           WordWrap = False
+          ParentFont = False
+          Frame.Typ = []
+          StretchMode = smMaxHeight
+          Memo.UTF8W = (
+            '[FormatFloat(''#,##0.00'', <LineasAlbaranSku."TOTAL_ALBCLIN">)]')
         end
       end
       object ReportSummaryTotalesFiscales: TfrxReportSummary
-        FillType = ftBrush
-        FillGap.Top = 0
-        FillGap.Left = 0
-        FillGap.Bottom = 0
-        FillGap.Right = 0
         Frame.Typ = []
-        Height = 134.000000000000000000
-        Top = 1010.000000000000000000
-        Width = 718.110700000000000000
+        Top = 400.000000
+        Height = 162.000000
+        Width = 686.000000
         OnBeforePrint = 'TotalesCompraAntesDeImprimir'
+        object MemoFormaPagoDocumento: TfrxMemoView
+          AllowVectorExport = True
+          Left = 0.000000
+          Top = 16.000000
+          Width = 318.000000
+          Height = 32.000000
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 4205588
+          Font.Height = -12
+          Font.Name = 'Segoe UI'
+          Font.Style = [fsBold]
+          HAlign = haLeft
+          VAlign = vaCenter
+          GapX = 8
+          GapY = 2
+          WordWrap = True
+          ParentFont = False
+          Fill.BackColor = 16316147
+          Frame.Typ = []
+          AllowExpressions = False
+        end
         object MemoTotalesFiscales: TfrxMemoView
           AllowVectorExport = True
-          Left = 0.000000000000000000
-          Top = 6.000000000000000000
-          Width = 450.000000000000000000
-          Height = 120.000000000000000000
+          Left = 0.000000
+          Top = 52.000000
+          Width = 318.000000
+          Height = 98.000000
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clBlack
-          Font.Height = -9
-          Font.Name = 'Courier New'
+          Font.Color = 7363911
+          Font.Height = -10
+          Font.Name = 'Segoe UI'
           Font.Style = []
-          Frame.Typ = [ftTop, ftBottom]
-          Memo.UTF8W = (
-            'DESGLOSE IVA / RE[IIF((<Albaran."PORCENTAJE_IVAN_ALBC"> <> 0' +
-              ') or (<Albaran."TOTAL_BASEI_IVAN_ALBC"> <> 0), Chr(13) + Chr' +
-              '(10) + '#39'Normal       Base '#39' + FormatFloat('#39'#,##0.00'#39', <Albar' +
-              'an."TOTAL_BASEI_IVAN_ALBC">) + '#39'  IVA '#39' + FormatFloat('#39'0.##'#39 +
-              ', <Albaran."PORCENTAJE_IVAN_ALBC">) + '#39'% '#39' + FormatFloat('#39'#,' +
-              '##0.00'#39', <Albaran."TOTAL_IVAN_ALBC">) + IIF(<Albaran."TOTAL_' +
-              'REN_ALBC"> <> 0, '#39'  RE '#39' + FormatFloat('#39'0.##'#39', <Albaran."POR' +
-              'CENTAJE_REN_ALBC">) + '#39'% '#39' + FormatFloat('#39'#,##0.00'#39', <Albara' +
-              'n."TOTAL_REN_ALBC">), '#39#39'), '#39#39')][IIF((<Albaran."PORCENTAJE_IV' +
-              'AR_ALBC"> <> 0) or (<Albaran."TOTAL_BASEI_IVAR_ALBC"> <> 0),' +
-              ' Chr(13) + Chr(10) + '#39'Reducido     Base '#39' + FormatFloat('#39'#,#' +
-              '#0.00'#39', <Albaran."TOTAL_BASEI_IVAR_ALBC">) + '#39'  IVA '#39' + Form' +
-              'atFloat('#39'0.##'#39', <Albaran."PORCENTAJE_IVAR_ALBC">) + '#39'% '#39' + F' +
-              'ormatFloat('#39'#,##0.00'#39', <Albaran."TOTAL_IVAR_ALBC">) + IIF(<A' +
-              'lbaran."TOTAL_RER_ALBC"> <> 0, '#39'  RE '#39' + FormatFloat('#39'0.##'#39',' +
-              ' <Albaran."PORCENTAJE_RER_ALBC">) + '#39'% '#39' + FormatFloat('#39'#,##' +
-              '0.00'#39', <Albaran."TOTAL_RER_ALBC">), '#39#39'), '#39#39')][IIF((<Albaran.' +
-              '"PORCENTAJE_IVAS_ALBC"> <> 0) or (<Albaran."TOTAL_BASEI_IVAS' +
-              '_ALBC"> <> 0), Chr(13) + Chr(10) + '#39'Super red.   Base '#39' + Fo' +
-              'rmatFloat('#39'#,##0.00'#39', <Albaran."TOTAL_BASEI_IVAS_ALBC">) + '#39 +
-              '  IVA '#39' + FormatFloat('#39'0.##'#39', <Albaran."PORCENTAJE_IVAS_ALBC' +
-              '">) + '#39'% '#39' + FormatFloat('#39'#,##0.00'#39', <Albaran."TOTAL_IVAS_AL' +
-              'BC">) + IIF(<Albaran."TOTAL_RES_ALBC"> <> 0, '#39'  RE '#39' + Forma' +
-              'tFloat('#39'0.##'#39', <Albaran."PORCENTAJE_RES_ALBC">) + '#39'% '#39' + For' +
-              'matFloat('#39'#,##0.00'#39', <Albaran."TOTAL_RES_ALBC">), '#39#39'), '#39#39')]'
-            'Exento       Base [FormatFloat('#39'#,##0.00'#39', <Albaran."TOTAL_B' +
-              'ASEI_IVAE_ALBC">)]  IVA [FormatFloat('#39'0.##'#39', <Albaran."PORCE' +
-              'NTAJE_IVAE_ALBC">)]% [FormatFloat('#39'#,##0.00'#39', <Albaran."TOTA' +
-              'L_IVAE_ALBC">)][IIF(<Albaran."TOTAL_REE_ALBC"> <> 0, '#39'  RE '#39 +
-              ' + FormatFloat('#39'0.##'#39', <Albaran."PORCENTAJE_REE_ALBC">) + '#39'%' +
-              ' '#39' + FormatFloat('#39'#,##0.00'#39', <Albaran."TOTAL_REE_ALBC">), '#39#39 +
-              ')]'
-            'Base total [FormatFloat('#39'#,##0.00'#39', <Albaran."TOTAL_BASES_AL' +
-              'BC">)]   Impuestos [FormatFloat('#39'#,##0.00'#39', <Albaran."TOTAL_' +
-              'IMPUESTOS_ALBC">)]'
-            '[IIF(<Albaran."TOTAL_RETENCION_ALBC"> <> 0, '#39'Retencion IRPF ' +
-              #39' + FormatFloat('#39'0.##'#39', <Albaran."PORCENTAJE_RETENCION_ALBC"' +
-              '>) + '#39'% -'#39' + FormatFloat('#39'#,##0.00'#39', <Albaran."TOTAL_RETENCI' +
-              'ON_ALBC">), '#39#39')]'
-            'TOTAL LIQUIDO [FormatFloat('#39'#,##0.00'#39', <Albaran."TOTAL_LIQUI' +
-              'DO_ALBC">)] EUR')
+          HAlign = haLeft
+          VAlign = vaTop
+          GapX = 0
+          GapY = 2
+          WordWrap = True
           ParentFont = False
-        end
-        object MemoTotalesAgrarios: TfrxMemoView
-          AllowVectorExport = True
-          Left = 0.000000000000000000
-          Top = 6.000000000000000000
-          Width = 450.000000000000000000
-          Height = 24.000000000000000000
-          Font.Charset = DEFAULT_CHARSET
-          Font.Color = clBlack
-          Font.Height = -9
-          Font.Name = 'Courier New'
-          Font.Style = []
           Frame.Typ = []
-          Visible = False
           Memo.UTF8W = (
-            '[IIF(<Albaran."TOTAL_RETENCION_ALBC"> <> 0, ' +
-              #39'Retencion IRPF '#39' + FormatFloat('#39'0.##'#39', ' +
-              '<Albaran."PORCENTAJE_RETENCION_ALBC">) + '#39'% -'#39' + ' +
-              'FormatFloat('#39'#,##0.00'#39', <Albaran."TOTAL_RETENCION_ALBC">), ' +
-              #39#39')]')
-          ParentFont = False
+            'DESGLOSE DE IVA Y RECARGO[IIF((<Albaran."TOTAL_BASEI_IVAN_ALBC"> <' +
+              '> 0) or (<Albaran."TOTAL_IVAN_ALBC"> <> 0) or (<Albaran."TOTAL_REN' +
+              '_ALBC"> <> 0), Chr(13) + Chr(10) + ''General '' + FormatFloat(''0.##''' +
+              ', <Albaran."PORCENTAJE_IVAN_ALBC">) + '' %   Base '' + FormatFloat(''' +
+              '#,##0.00'', <Albaran."TOTAL_BASEI_IVAN_ALBC">) + '' '#8364'   IVA '' + Form' +
+              'atFloat(''#,##0.00'', <Albaran."TOTAL_IVAN_ALBC">) + '' '#8364''' + IIF(<Alb' +
+              'aran."TOTAL_REN_ALBC"> <> 0, ''   RE '' + FormatFloat(''0.##'', <Albar' +
+              'an."PORCENTAJE_REN_ALBC">) + '' %  '' + FormatFloat(''#,##0.00'', <Alb' +
+              'aran."TOTAL_REN_ALBC">) + '' '#8364''', ''''), '''')][IIF((<Albaran."TOTAL_BAS' +
+              'EI_IVAR_ALBC"> <> 0) or (<Albaran."TOTAL_IVAR_ALBC"> <> 0) or (<Al' +
+              'baran."TOTAL_RER_ALBC"> <> 0), Chr(13) + Chr(10) + ''Reducido '' + F' +
+              'ormatFloat(''0.##'', <Albaran."PORCENTAJE_IVAR_ALBC">) + '' %   Base ' +
+              ''' + FormatFloat(''#,##0.00'', <Albaran."TOTAL_BASEI_IVAR_ALBC">) + ''' +
+              ' '#8364'   IVA '' + FormatFloat(''#,##0.00'', <Albaran."TOTAL_IVAR_ALBC">) ' +
+              '+ '' '#8364''' + IIF(<Albaran."TOTAL_RER_ALBC"> <> 0, ''   RE '' + FormatFlo' +
+              'at(''0.##'', <Albaran."PORCENTAJE_RER_ALBC">) + '' %  '' + FormatFloat' +
+              '(''#,##0.00'', <Albaran."TOTAL_RER_ALBC">) + '' '#8364''', ''''), '''')][IIF((<A' +
+              'lbaran."TOTAL_BASEI_IVAS_ALBC"> <> 0) or (<Albaran."TOTAL_IVAS_ALB' +
+              'C"> <> 0) or (<Albaran."TOTAL_RES_ALBC"> <> 0), Chr(13) + Chr(10) ' +
+              '+ ''Superreducido '' + FormatFloat(''0.##'', <Albaran."PORCENTAJE_IVAS' +
+              '_ALBC">) + '' %   Base '' + FormatFloat(''#,##0.00'', <Albaran."TOTAL_' +
+              'BASEI_IVAS_ALBC">) + '' '#8364'   IVA '' + FormatFloat(''#,##0.00'', <Albara' +
+              'n."TOTAL_IVAS_ALBC">) + '' '#8364''' + IIF(<Albaran."TOTAL_RES_ALBC"> <> 0' +
+              ', ''   RE '' + FormatFloat(''0.##'', <Albaran."PORCENTAJE_RES_ALBC">) ' +
+              '+ '' %  '' + FormatFloat(''#,##0.00'', <Albaran."TOTAL_RES_ALBC">) + ''' +
+              ' '#8364''', ''''), '''')][IIF((<Albaran."TOTAL_BASEI_IVAE_ALBC"> <> 0) or (<A' +
+              'lbaran."TOTAL_IVAE_ALBC"> <> 0) or (<Albaran."TOTAL_REE_ALBC"> <> ' +
+              '0), Chr(13) + Chr(10) + ''Exento '' + FormatFloat(''0.##'', <Albaran."' +
+              'PORCENTAJE_IVAE_ALBC">) + '' %   Base '' + FormatFloat(''#,##0.00'', <' +
+              'Albaran."TOTAL_BASEI_IVAE_ALBC">) + '' '#8364'   IVA '' + FormatFloat(''#,#' +
+              '#0.00'', <Albaran."TOTAL_IVAE_ALBC">) + '' '#8364''' + IIF(<Albaran."TOTAL_' +
+              'REE_ALBC"> <> 0, ''   RE '' + FormatFloat(''0.##'', <Albaran."PORCENTA' +
+              'JE_REE_ALBC">) + '' %  '' + FormatFloat(''#,##0.00'', <Albaran."TOTAL_' +
+              'REE_ALBC">) + '' '#8364''', ''''), '''')]')
         end
         object MemoTotBaseLblV: TfrxMemoView
           AllowVectorExport = True
-          Left = 470.000000000000000000
-          Top = 6.000000000000000000
-          Width = 120.000000000000000000
-          Height = 18.000000000000000000
+          Left = 349.000000
+          Top = 20.000000
+          Width = 222.000000
+          Height = 24.000000
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clBlack
+          Font.Color = 4205588
           Font.Height = -12
-          Font.Name = 'Arial'
+          Font.Name = 'Segoe UI'
           Font.Style = []
-          Frame.Typ = []
+          HAlign = haLeft
           VAlign = vaCenter
-          Memo.UTF8W = (
-            'Total bases:')
-          ParentFont = False
+          GapX = 0
+          GapY = 2
           WordWrap = False
+          ParentFont = False
+          Frame.Typ = []
+          Memo.UTF8W = (
+            'Base imponible')
         end
         object MemoTotBaseV: TfrxMemoView
           AllowVectorExport = True
-          Left = 590.000000000000000000
-          Top = 6.000000000000000000
-          Width = 128.110700000000000000
-          Height = 18.000000000000000000
-          DataSet = dmAlbaranesCompra.fxdsCabAlbc
-          DataSetName = 'Albaran'
-          DisplayFormat.FormatStr = '#,##0.00'
-          DisplayFormat.Kind = fkNumeric
+          Left = 571.000000
+          Top = 20.000000
+          Width = 115.000000
+          Height = 24.000000
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clBlack
+          Font.Color = 4205588
           Font.Height = -12
-          Font.Name = 'Arial'
+          Font.Name = 'Segoe UI'
           Font.Style = []
-          Frame.Typ = []
           HAlign = haRight
           VAlign = vaCenter
-          Memo.UTF8W = (
-            '[Albaran."TOTAL_BASES_ALBC"]')
-          ParentFont = False
+          GapX = 0
+          GapY = 2
           WordWrap = False
+          ParentFont = False
+          Frame.Typ = []
+          Memo.UTF8W = (
+            '[FormatFloat(''#,##0.00'', <Albaran."TOTAL_BASES_ALBC">)] '#8364)
         end
         object MemoTotIvaLblV: TfrxMemoView
           AllowVectorExport = True
-          Left = 404.000000000000000000
-          Top = 26.000000000000000000
-          Width = 186.000000000000000000
-          Height = 18.000000000000000000
+          Left = 349.000000
+          Top = 44.000000
+          Width = 222.000000
+          Height = 24.000000
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clBlack
+          Font.Color = 4205588
           Font.Height = -12
-          Font.Name = 'Arial'
+          Font.Name = 'Segoe UI'
           Font.Style = []
-          Frame.Typ = []
-          HAlign = haRight
+          HAlign = haLeft
           VAlign = vaCenter
-          Memo.UTF8W = (
-            '[IIF(<Albaran."MODALIDAD_ALBC"> = '#39'REAGP'#39',' +
-              ' '#39'Compensación REAGP '#39' + FormatFloat('#39'0.##'#39',' +
-              ' <Albaran."PORCENTAJE_COMPENSACION_ALBC">) + '#39'%:'#39',' +
-              ' '#39'Total IVA:'#39')]')
-          ParentFont = False
+          GapX = 0
+          GapY = 2
           WordWrap = False
+          ParentFont = False
+          Frame.Typ = []
+          Memo.UTF8W = (
+            '[IIF(<Albaran."MODALIDAD_ALBC"> = ''REAGP'', ''Compensaci'#243'n REAGP  '' ' +
+              '+ FormatFloat(''0.##'', <Albaran."PORCENTAJE_COMPENSACION_ALBC">) + ' +
+              ''' %'', ''Total impuestos'')]')
         end
         object MemoTotIvaV: TfrxMemoView
           AllowVectorExport = True
-          Left = 590.000000000000000000
-          Top = 26.000000000000000000
-          Width = 128.110700000000000000
-          Height = 18.000000000000000000
-          DataSet = dmAlbaranesCompra.fxdsCabAlbc
-          DataSetName = 'Albaran'
-          DisplayFormat.FormatStr = '#,##0.00'
-          DisplayFormat.Kind = fkNumeric
+          Left = 571.000000
+          Top = 44.000000
+          Width = 115.000000
+          Height = 24.000000
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clBlack
+          Font.Color = 4205588
           Font.Height = -12
-          Font.Name = 'Arial'
+          Font.Name = 'Segoe UI'
           Font.Style = []
-          Frame.Typ = []
           HAlign = haRight
           VAlign = vaCenter
-          Memo.UTF8W = (
-            '[IIF(<Albaran."MODALIDAD_ALBC"> = '#39'REAGP'#39',' +
-              ' <Albaran."TOTAL_COMPENSACION_ALBC">,' +
-              ' <Albaran."TOTAL_IMPUESTOS_ALBC">)]')
-          ParentFont = False
+          GapX = 0
+          GapY = 2
           WordWrap = False
+          ParentFont = False
+          Frame.Typ = []
+          Memo.UTF8W = (
+            '[FormatFloat(''#,##0.00'', IIF(<Albaran."MODALIDAD_ALBC"> = ''REAGP'',' +
+              ' <Albaran."TOTAL_COMPENSACION_ALBC">, <Albaran."TOTAL_IMPUESTOS_AL' +
+              'BC">))] '#8364)
+        end
+        object MemoTotalesAgrarios: TfrxMemoView
+          AllowVectorExport = True
+          Left = 349.000000
+          Top = 68.000000
+          Width = 222.000000
+          Height = 24.000000
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 4205588
+          Font.Height = -12
+          Font.Name = 'Segoe UI'
+          Font.Style = [fsBold]
+          HAlign = haLeft
+          VAlign = vaCenter
+          GapX = 6
+          GapY = 2
+          WordWrap = False
+          ParentFont = False
+          Fill.BackColor = 16316147
+          Frame.Typ = []
+          Memo.UTF8W = (
+            'Retenci'#243'n IRPF  [FormatFloat(''0.##'', <Albaran."PORCENTAJE_RETENCIO' +
+              'N_ALBC">)] %')
+        end
+        object MemoImporteRetencion: TfrxMemoView
+          AllowVectorExport = True
+          Left = 571.000000
+          Top = 68.000000
+          Width = 115.000000
+          Height = 24.000000
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 4205588
+          Font.Height = -12
+          Font.Name = 'Segoe UI'
+          Font.Style = [fsBold]
+          HAlign = haRight
+          VAlign = vaCenter
+          GapX = 6
+          GapY = 2
+          WordWrap = False
+          ParentFont = False
+          Fill.BackColor = 16316147
+          Frame.Typ = []
+          Memo.UTF8W = (
+            '[FormatFloat(''#,##0.00'', -<Albaran."TOTAL_RETENCION_ALBC">)] '#8364)
+        end
+        object MemoDescuento: TfrxMemoView
+          AllowVectorExport = True
+          Left = 349.000000
+          Top = 92.000000
+          Width = 222.000000
+          Height = 24.000000
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 4205588
+          Font.Height = -12
+          Font.Name = 'Segoe UI'
+          Font.Style = []
+          HAlign = haLeft
+          VAlign = vaCenter
+          GapX = 0
+          GapY = 2
+          WordWrap = False
+          ParentFont = False
+          Frame.Typ = []
+          Visible = False
+          Memo.UTF8W = (
+            'Descuento financiero')
+        end
+        object MemoImporteDescuento: TfrxMemoView
+          AllowVectorExport = True
+          Left = 571.000000
+          Top = 92.000000
+          Width = 115.000000
+          Height = 24.000000
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 4205588
+          Font.Height = -12
+          Font.Name = 'Segoe UI'
+          Font.Style = []
+          HAlign = haRight
+          VAlign = vaCenter
+          GapX = 0
+          GapY = 2
+          WordWrap = False
+          ParentFont = False
+          Frame.Typ = []
+          Visible = False
+          Memo.UTF8W = (
+            '[FormatFloat(''#,##0.00'', -<Albaran."TOTAL_DTO_FINANCIERO_ALBC_PRIN' +
+              'T">)] '#8364)
+        end
+        object FondoTotal: TfrxMemoView
+          AllowVectorExport = True
+          Left = 349.000000
+          Top = 101.000000
+          Width = 337.000000
+          Height = 38.000000
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 4205588
+          Font.Height = -12
+          Font.Name = 'Segoe UI'
+          Font.Style = []
+          HAlign = haLeft
+          VAlign = vaCenter
+          GapX = 0
+          GapY = 2
+          WordWrap = False
+          ParentFont = False
+          Fill.BackColor = 16052200
+          Frame.Typ = [ftTop]
+          Frame.Color = 14669515
+          AllowExpressions = False
+        end
+        object EtiquetaTotal: TfrxMemoView
+          AllowVectorExport = True
+          Left = 361.000000
+          Top = 101.000000
+          Width = 142.000000
+          Height = 38.000000
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = 4205588
+          Font.Height = -12
+          Font.Name = 'Segoe UI'
+          Font.Style = [fsBold]
+          HAlign = haLeft
+          VAlign = vaCenter
+          GapX = 0
+          GapY = 2
+          WordWrap = False
+          ParentFont = False
+          Frame.Typ = []
+          Memo.UTF8W = (
+            'TOTAL A PAGAR')
         end
         object MemoTotLiqV: TfrxMemoView
           AllowVectorExport = True
-          Left = 470.000000000000000000
-          Top = 50.000000000000000000
-          Width = 248.110700000000000000
-          Height = 26.000000000000000000
-          DataSet = dmAlbaranesCompra.fxdsCabAlbc
-          DataSetName = 'Albaran'
-          DisplayFormat.FormatStr = '#,##0.00'
-          DisplayFormat.Kind = fkNumeric
+          Left = 503.000000
+          Top = 101.000000
+          Width = 173.000000
+          Height = 38.000000
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clBlack
-          Font.Height = -14
-          Font.Name = 'Arial'
+          Font.Color = 4205588
+          Font.Height = -23
+          Font.Name = 'Segoe UI'
           Font.Style = [fsBold]
-          Frame.Typ = [ftLeft, ftRight, ftTop, ftBottom]
           HAlign = haRight
           VAlign = vaCenter
-          Memo.UTF8W = (
-            'TOTAL: [Albaran."TOTAL_LIQUIDO_ALBC"] '#8364)
-          ParentFont = False
+          GapX = 0
+          GapY = 2
           WordWrap = False
+          ParentFont = False
+          Frame.Typ = []
+          Memo.UTF8W = (
+            '[FormatFloat(''#,##0.00'', <Albaran."TOTAL_LIQUIDO_ALBC">)] '#8364)
         end
       end
       object PageFooter1: TfrxPageFooter
-        FillType = ftBrush
-        FillGap.Top = 0
-        FillGap.Left = 0
-        FillGap.Bottom = 0
-        FillGap.Right = 0
         Frame.Typ = []
-        Height = 22.000000000000000000
-        Top = 1148.000000000000000000
-        Width = 718.110700000000000000
+        Top = 1100.000000
+        Height = 23.000000
+        Width = 686.000000
         object MemoPaginaV: TfrxMemoView
           AllowVectorExport = True
-          Left = 0.000000000000000000
-          Top = 4.000000000000000000
-          Width = 300.000000000000000000
-          Height = 16.000000000000000000
+          Left = 0.000000
+          Top = 2.000000
+          Width = 686.000000
+          Height = 21.000000
           Font.Charset = DEFAULT_CHARSET
-          Font.Color = clBlack
-          Font.Height = -11
-          Font.Name = 'Arial'
+          Font.Color = 7363911
+          Font.Height = -10
+          Font.Name = 'Segoe UI'
           Font.Style = []
-          Frame.Typ = []
-          Memo.UTF8W = (
-            'Pág. [Page#] / [TotalPages#] - [Date]')
-          ParentFont = False
+          HAlign = haRight
+          VAlign = vaCenter
+          GapX = 0
+          GapY = 2
           WordWrap = False
+          ParentFont = False
+          Frame.Typ = [ftTop]
+          Frame.Color = 14669515
+          Memo.UTF8W = (
+            'P'#225'gina [Page#] de [TotalPages#]')
         end
       end
     end

@@ -22,7 +22,7 @@ implementation
 
 uses
   System.SysUtils, frResources, frLanguageCatalon, frLanguageEnglish,
-  frLanguageSpanish, frLanguageChinese;
+  frLanguageSpanish, frLanguageChinese, frLanguageItalian;
 
 function CodigoBaseIdioma(const AIdioma: string): string;
 var
@@ -47,7 +47,9 @@ begin
   else if CodigoIdioma = 'en' then
     Result := 'English'
   else if CodigoIdioma = 'zh' then
-    Result := 'Chinese';
+    Result := 'Chinese'
+  else if CodigoIdioma = 'it' then
+    Result := 'Italian';
 end;
 
 procedure AplicarIdiomaFastReport(const AIdioma: string);

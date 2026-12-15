@@ -64,6 +64,8 @@ type
 
   // Movimiento de almacén de un lote o serie (PRC_FZA_LOTES_HISTORICO).
   TMovimientoLote = record
+    TieneOrdenRetirada: Boolean;
+    OrigenEntrada: string;
     NumeroMovimiento: string;
     Fecha: TDateTime;
     TipoDocumento: string;

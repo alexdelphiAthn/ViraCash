@@ -24,7 +24,10 @@ interface
 uses
   cxDBLookupComboBox;
 
-procedure ConfigurarComboProveedorDocumento(ACombo: TcxDBLookupComboBox);
+procedure ConfigurarComboProveedorDocumento(ACombo: TcxDBLookupComboBox;
+  const AMensajeCodigoInvalido: string = '');
+procedure ConfigurarComboBusquedaPorCodigo(ACombo: TcxDBLookupComboBox;
+  const AMensajeCodigoInvalido: string);
 
 implementation
 
@@ -39,6 +42,7 @@ type
     FAlSalir: TNotifyEvent;
     FAlCerrar: TNotifyEvent;
     FAlValidar: TcxEditValidateEvent;
+    FMensajeCodigoInvalido: string;
     procedure MostrarInicio;
     function ListaProveedores: TDataSet;
     function CampoLista: string;
@@ -48,35 +52,38 @@ type
       var ADisplayValue: TcxEditValue; var AErrorText: TCaption;
       var AError: Boolean);
   public
-    constructor Create(ACombo: TcxDBLookupComboBox); reintroduce;
+    constructor Create(ACombo: TcxDBLookupComboBox;
+      const AMensajeCodigoInvalido: string); reintroduce;
   end;
 
-constructor TAjusteComboProveedor.Create(ACombo: TcxDBLookupComboBox);
+constructor TAjusteComboProveedor.Create(ACombo: TcxDBLookupComboBox;
+  const AMensajeCodigoInvalido: string);
 begin
   inherited Create(ACombo);
   FCombo := ACombo;
+  FMensajeCodigoInvalido := AMensajeCodigoInvalido;
   FAlSalir := ACombo.OnExit;
-  FAlCerrar := ACombo.Properties.OnCloseUp;
-  FAlValidar := ACombo.Properties.OnValidate;
+  FAlCerrar := ACombo.ActiveProperties.OnCloseUp;
+  FAlValidar := ACombo.ActiveProperties.OnValidate;
   ACombo.OnExit := ComboExit;
-  ACombo.Properties.OnCloseUp := ComboCloseUp;
-  ACombo.Properties.OnValidate := ComboValidate;
+  ACombo.ActiveProperties.OnCloseUp := ComboCloseUp;
+  ACombo.ActiveProperties.OnValidate := ComboValidate;
 end;
 
 function TAjusteComboProveedor.ListaProveedores: TDataSet;
 begin
   Result := nil;
-  if (FCombo.Properties.ListSource <> nil) and
-     (FCombo.Properties.ListSource.DataSet <> nil) and
-     FCombo.Properties.ListSource.DataSet.Active then
-    Result := FCombo.Properties.ListSource.DataSet;
+  if (FCombo.ActiveProperties.ListSource <> nil) and
+     (FCombo.ActiveProperties.ListSource.DataSet <> nil) and
+     FCombo.ActiveProperties.ListSource.DataSet.Active then
+    Result := FCombo.ActiveProperties.ListSource.DataSet;
 end;
 
 function TAjusteComboProveedor.CampoLista: string;
 begin
   Result := '';
-  if FCombo.Properties.ListColumns.Count > 0 then
-    Result := FCombo.Properties.ListColumns[0].FieldName;
+  if FCombo.ActiveProperties.ListColumns.Count > 0 then
+    Result := FCombo.ActiveProperties.ListColumns[0].FieldName;
 end;
 
 // Texto vacio o igual a un "codigo - nombre" de la lista: lo resuelve el
@@ -94,7 +101,7 @@ begin
   sTexto := Trim(VarToStr(ADisplayValue));
   oLista := ListaProveedores;
   sCampo := CampoLista;
-  sClave := FCombo.Properties.KeyFieldNames;
+  sClave := FCombo.ActiveProperties.KeyFieldNames;
   if (sTexto <> '') and (oLista <> nil) and
      (oLista.FindField(sCampo) <> nil) and
      (oLista.FindField(sClave) <> nil) and
@@ -105,7 +112,10 @@ begin
     else
     begin
       AError := True;
-      AErrorText := Format(SErrorProveedorTecleadoNoExiste, [sTexto]);
+      if FMensajeCodigoInvalido <> '' then
+        AErrorText := Format(FMensajeCodigoInvalido, [sTexto])
+      else
+        AErrorText := Format(SErrorProveedorTecleadoNoExiste, [sTexto]);
     end;
   end;
   if Assigned(FAlValidar) then
@@ -144,7 +154,14 @@ begin
   MostrarInicio;
 end;
 
-procedure ConfigurarComboProveedorDocumento(ACombo: TcxDBLookupComboBox);
+procedure ConfigurarComboProveedorDocumento(ACombo: TcxDBLookupComboBox;
+  const AMensajeCodigoInvalido: string);
+begin
+  ConfigurarComboBusquedaPorCodigo(ACombo, AMensajeCodigoInvalido);
+end;
+
+procedure ConfigurarComboBusquedaPorCodigo(ACombo: TcxDBLookupComboBox;
+  const AMensajeCodigoInvalido: string);
 var
   iComponente: Integer;
   bConfigurado: Boolean;
@@ -156,7 +173,7 @@ begin
     bConfigurado := bConfigurado or
       (ACombo.Components[iComponente] is TAjusteComboProveedor);
   if not bConfigurado then
-    TAjusteComboProveedor.Create(ACombo);
+    TAjusteComboProveedor.Create(ACombo, AMensajeCodigoInvalido);
 end;
 
 end.

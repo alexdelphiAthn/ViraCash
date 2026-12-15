@@ -29,28 +29,30 @@
       Left = 0
       Top = 0
       Width = 958
-      Height = 60
+      Height = 76
       Align = alTop
       BevelOuter = bvNone
       TabOrder = 0
       ExplicitWidth = 962
       object lblBuscar: TcxLabel
         Left = 8
-        Top = 20
-        Caption = 'Buscar vale:'
+        Top = 5
+        Caption =
+          'Buscar por vale, empresa, almac'#233'n, caja, operaci'#243'n, ' +
+          'serie o factura'
         TabOrder = 2
         Transparent = True
       end
       object edtBuscar: TcxTextEdit
-        Left = 117
-        Top = 16
+        Left = 8
+        Top = 34
         TabOrder = 0
         OnKeyDown = edtBuscarPropertiesKeyDown
-        Width = 233
+        Width = 342
       end
       object btnBuscar: TcxButton
         Left = 356
-        Top = 15
+        Top = 29
         Width = 142
         Height = 39
         Caption = 'Buscar [Enter]'
@@ -59,7 +61,7 @@
       end
       object cxLabel1: TcxLabel
         Left = 512
-        Top = 17
+        Top = 37
         Caption = 'El Vale no se canjea hasta que confirme la operaci'#243'n.'
         TabOrder = 3
         Transparent = True
@@ -67,9 +69,9 @@
     end
     object cxgrdVales: TcxGrid
       Left = 0
-      Top = 60
+      Top = 76
       Width = 958
-      Height = 401
+      Height = 385
       Align = alClient
       TabOrder = 1
       ExplicitWidth = 952
@@ -86,7 +88,7 @@
           Caption = 'C'#243'digo Vale'
           DataBinding.FieldName = 'CODIGO_VL'
           Options.Editing = False
-          Width = 170
+          Width = 200
         end
         object colEmpresa: TcxGridDBColumn
           Caption = 'Empresa'
@@ -98,13 +100,31 @@
           Caption = 'Almac'#233'n emisor'
           DataBinding.FieldName = 'CODIGO_ALM_EMI_VL'
           Options.Editing = False
-          Width = 110
+          Width = 130
         end
-        object colEstado: TcxGridDBColumn
-          Caption = 'Estado'
-          DataBinding.FieldName = 'ESTADO_VL'
+        object colCajaEmisora: TcxGridDBColumn
+          Caption = 'Caja'
+          DataBinding.FieldName = 'CODIGO_CAJA_EMI_VL'
           Options.Editing = False
-          Width = 90
+          Width = 65
+        end
+        object colOperacion: TcxGridDBColumn
+          Caption = 'N'#186' operaci'#243'n'
+          DataBinding.FieldName = 'NUMERO_OPERACION_EMI_VL'
+          Options.Editing = False
+          Width = 120
+        end
+        object colSerieFactura: TcxGridDBColumn
+          Caption = 'Serie'
+          DataBinding.FieldName = 'SERIE_FAC_EMI_VL'
+          Options.Editing = False
+          Width = 100
+        end
+        object colNumeroFactura: TcxGridDBColumn
+          Caption = 'N'#186' factura'
+          DataBinding.FieldName = 'NUMERO_FAC_EMI_VL'
+          Options.Editing = False
+          Width = 115
         end
         object colImporte: TcxGridDBColumn
           Caption = 'Importe'
@@ -125,6 +145,12 @@
           DataBinding.FieldName = 'FECHA_CADUCIDAD_VL'
           Options.Editing = False
           Width = 110
+        end
+        object colEstado: TcxGridDBColumn
+          Caption = 'Estado'
+          DataBinding.FieldName = 'ESTADO_VL'
+          Options.Editing = False
+          Width = 90
         end
         object colObservaciones: TcxGridDBColumn
           Caption = 'Observaciones'
@@ -151,6 +177,7 @@
         Top = 14
         Width = 137
         Height = 32
+        Anchors = [akTop, akRight]
         Caption = 'Aceptar (F12)'
         Default = True
         TabOrder = 0
@@ -161,6 +188,7 @@
         Top = 14
         Width = 151
         Height = 32
+        Anchors = [akTop, akRight]
         Cancel = True
         Caption = 'Cancelar (ESC)'
         TabOrder = 1

@@ -63,6 +63,7 @@ type
       Etiqueta: TcxLabel;
       AltoFuente: Integer;
       Activo: Boolean;
+      Aviso: Boolean;
     end;
   private
     FBotones: TDictionary<TcxButton, TDatosBoton>;
@@ -82,7 +83,8 @@ type
     /// en "(TECLA)", la tecla se toma de ahí. Con AEtiqueta, el título es su
     /// Caption (y la etiqueta se oculta).
     procedure EstilarBoton(ABoton: TcxButton; const ATecla: string = '';
-      AEtiqueta: TcxLabel = nil; AAltoFuente: Integer = 16);
+      AEtiqueta: TcxLabel = nil; AAltoFuente: Integer = 16;
+      AAviso: Boolean = False);
     /// Marca el botón como seleccionado (p. ej. el modo activo), con el
     /// mismo aspecto que la tarjeta seleccionada del menú.
     procedure MarcarBoton(ABoton: TcxButton; AActivo: Boolean);
@@ -607,7 +609,7 @@ begin
 end;
 
 procedure TEstiloCaja.EstilarBoton(ABoton: TcxButton; const ATecla: string;
-  AEtiqueta: TcxLabel; AAltoFuente: Integer);
+  AEtiqueta: TcxLabel; AAltoFuente: Integer; AAviso: Boolean);
 var
   Datos: TDatosBoton;
 begin
@@ -615,6 +617,7 @@ begin
   Datos.Etiqueta := AEtiqueta;
   Datos.AltoFuente := AAltoFuente;
   Datos.Activo := False;
+  Datos.Aviso := AAviso;
   if Assigned(AEtiqueta) then
     AEtiqueta.Visible := False;
   FBotones.AddOrSetValue(ABoton, Datos);
@@ -697,6 +700,19 @@ begin
     cTecla := Colores.Tarjeta;
     cBordeTecla := Colores.BordeTecla;
     cTextoTecla := Colores.TextoTecla;
+  end;
+
+  // El aviso conserva su contraste con cualquier skin de caja.
+  if Datos.Aviso and oBoton.Enabled then
+  begin
+    cTexto := clWhite;
+    cBorde := $00161672;
+    case AViewInfo.State of
+      cxbsPressed: cFondo := $00181888;
+      cxbsHot: cFondo := $002828B8;
+    else
+      cFondo := $002020A8;
+    end;
   end;
 
   cxDrawTransparentControlBackground(oBoton, oCanvas, rBoton);

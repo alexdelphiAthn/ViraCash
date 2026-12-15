@@ -283,6 +283,15 @@ foreach ($destino in $plataformas) {
       "(código $LASTEXITCODE).")
     exit $LASTEXITCODE
   }
+  if ($BuildQA) {
+    $binario = Join-Path $salidaExe 'vcash.exe'
+    $ascii = [Text.Encoding]::ASCII
+    $selloEmbebido = $ascii.GetString([Text.Encoding]::Unicode.GetBytes($versionQA))
+    if (-not $ascii.GetString([IO.File]::ReadAllBytes($binario)).Contains($selloEmbebido)) {
+      throw "El ejecutable $destino no contiene el sello QA $versionQA."
+    }
+    Write-Output "Sello comprobado en el ejecutable $destino."
+  }
   Write-Output "Compilación correcta: $Configuracion $destino."
 }
 

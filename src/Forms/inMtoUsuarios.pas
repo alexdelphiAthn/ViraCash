@@ -108,6 +108,7 @@ begin
   inherited;
   cxgrdbclmnGrdDBTabPrinESGRUPOADMINISTRADOR_GRUPO.Caption :=
     SUsuarioAdministradorSegunGrupo;
+  cxGrdDBTabPrin.OptionsBehavior.ColumnHeaderHints := True;
   cxgrdbclmnGrdDBTabPrinESGRUPOADMINISTRADOR_GRUPO.HeaderHint :=
     SHintUsuarioAdministradorSegunGrupo;
 end;

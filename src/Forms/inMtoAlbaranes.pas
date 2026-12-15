@@ -276,6 +276,17 @@ type
     FColsModoConstruido: Boolean;
     FContextoVentas: TContextoAlbaranesVentasPantalla;
     FLectorDocumento: TLectorDocumento;
+    FEnvases: TcxButton;
+    FBotonElegirLote: TcxButton;
+    FReleerTrasRechazo: Boolean;
+    procedure LeerEnvases(Sender: TObject);
+    procedure ExigirAlbaranListoParaLeerEnvases;
+    procedure ElegirLoteVenta;
+    procedure PulsarElegirLoteVenta(Sender: TObject);
+    function DevolucionTrufaPendienteDeLote(ALinea: TDataSet): Boolean;
+    procedure CancelarTrasGrabarAlbaran(Sender: TObject);
+    procedure ServirEnvases(const ATexto: string);
+    procedure ActualizarEnvases;
     procedure GrabarAlbaranExecute(Sender: TObject);
     procedure ConfigurarLectorDocumento;
     procedure ConfigurarTrazabilidadVenta;
@@ -353,12 +364,14 @@ type
     destructor Destroy; override;
     procedure AplicarEtiquetas; override;
     procedure CrearTablaPrincipal; override;
+    procedure PestanaActivada; override;
   end;
 
 implementation
 
 uses
-  UniDataReposicionAutomatica,
+  UniDataTrufaClasificacion, inLibReagpVcl, UniDataReposicionAutomatica,
+  inLibErroresBBDD,
   inMtoModalImpDocumento,
   inLibMensajesVcl,
   inLibDevExp,
@@ -708,6 +721,17 @@ begin
       Result := FModoEntrada;
     end,
     RegistroLog);
+  if Assigned(FLectorDocumento) then
+    FLectorDocumento.LecturaEspecial :=
+      function(Codigo: string): Boolean
+      begin
+        Result := Assigned(FEnvases) and FEnvases.Visible and
+          (Length(Codigo) = 27) and
+          (Codigo.StartsWith('EV-') or Codigo.StartsWith('MX-') or
+           Codigo.StartsWith('GX-'));
+        if Result then
+          ServirEnvases(Codigo);
+      end;
 end;
 
 procedure TfrmMtoAlbaranes.ConfigurarTrazabilidadVenta;
@@ -976,14 +1000,28 @@ procedure TfrmMtoAlbaranes.CrearColumnasHostAlbaran;
 var
   ColCant, ColTipo, ColLinea, ColLote, ColCad: TcxGridDBColumn;
   ColPrecioSinIva, ColPrecioConIva, ColTotal: TcxGridDBColumn;
-  ColImpIncl: TcxGridDBColumn;
+  ColImpIncl, ColSku: TcxGridDBColumn;
   bHayTrazables: Boolean;
   ds: TDataSet;
   Bm: TBookmark;
   PropiedadesCheck: TcxCheckBoxProperties;
+  ActivacionLotes: TActivacionTrazabilidad;
 begin
   // Columnas propias del albaran tras el ClearItems del contrato.
   ColLinea := Col(SCaptionColumnaPedidoLinea, 'LINEA_ALBLIN', 60, False);
+  if (FModoEntradaSel = mcsAuto) and ReagpEnUso(ParametrosApp) and
+     EmpresaTrufaEnDocumento(ConexionPrincipal, dsTablaG.DataSet,
+       'CODIGO_EMP_ALB') then
+  begin
+    ColSku := tvLineasAlbaran.GetColumnByFieldName('CODIGO_UNIDAD_ALBLIN');
+    if not Assigned(ColSku) then
+      ColSku := Col('SKU', 'CODIGO_UNIDAD_ALBLIN', 180, False);
+    ColSku.Caption := 'SKU';
+    ColSku.Width := ScaleValue(180);
+    ColSku.Options.Editing := False;
+    ColSku.Visible := True;
+    ColSku.VisibleForCustomization := True;
+  end;
   Col(SCaptionColumnaPedidoDescripcion,
     'DESCRIPCION_ARTICULO_ALBLIN', 220, False);
   Col(SCaptionPropiedadesArticuloDocumento,
@@ -1054,15 +1092,111 @@ begin
   ColCad.Visible := bHayTrazables;
   // F-LOTEC-016: con los interruptores, siempre visibles y con botón.
   if Assigned(ParametrosApp) then
+  begin
+    ActivacionLotes := ActivacionVisualReposicion(ConexionPrincipal,
+      ParametrosApp);
+    if ReagpEnUso(ParametrosApp) and EmpresaTrufaEnDocumento(
+      ConexionPrincipal, dsTablaG.DataSet, 'CODIGO_EMP_ALB') then
+    begin
+      ActivacionLotes.LotesSoloReposicion := not ActivacionLotes.Lotes;
+      ActivacionLotes.Lotes := True;
+    end;
     CrearColumnasLoteDocumento(tvLineasAlbaran, 'ALBLIN',
-      ActivacionVisualReposicion(ConexionPrincipal, ParametrosApp),
+      ActivacionLotes,
       procedure
       begin
-        dmmAlbaranes.ElegirLoteLinea;
+        ElegirLoteVenta;
       end);
+  end;
   // Orden normal del documento: la LINEA delante del bloque de
   // articulo que creo el modo (las columnas del host nacen detras).
   ColLinea.Index := 0;
+end;
+
+procedure TfrmMtoAlbaranes.ElegirLoteVenta;
+var
+  Cabecera, Linea: TDataSet;
+  Datos: TDatosTrufa;
+  Consulta: TUniQuery;
+  Sku: string;
+  MostrarSelectorHabitual: Boolean;
+begin
+  Cabecera := dmmAlbaranes.unqryTablaG;
+  Linea := dmmAlbaranes.unqryAlbaranesLineas;
+  MostrarSelectorHabitual := True;
+  if ReagpEnUso(ParametrosApp) and Linea.Active and not Linea.IsEmpty then
+  begin
+    Sku := Linea.FieldByName('CODIGO_UNIDAD_ALBLIN').AsString;
+    Datos := TDatosTrufa.Create(ConexionPrincipal,
+      Cabecera.FieldByName('CODIGO_EMP_ALB').AsString, IdentidadSesion.Usuario);
+    try
+      if Datos.EsSkuTrufa(Sku) and
+         (Linea.FieldByName('CANTIDAD_ALBLIN').AsFloat < 0) then
+      begin
+        MostrarSelectorHabitual := False;
+        Consulta := TUniQuery.Create(nil);
+        try
+          Datos.AbrirVentasParaDevolucion(Consulta,
+            Cabecera.FieldByName('CODIGO_CLI_ALB').AsString, Sku);
+          if Consulta.IsEmpty then
+            MessageDlg_fza('Este cliente no tiene lotes vendidos de este SKU.',
+              mtWarning, [mbOK], 0)
+          else if BusquedaVisual.EjecutarBusquedaDataSet(
+            'Lotes vendidos a este cliente', Consulta,
+            'frmMtoAlbLoteDevolucion', Self) then
+          begin
+            if not (Linea.State in dsEditModes) then
+              Linea.Edit;
+            Linea.FieldByName('LOTE_ALBLIN').AsString :=
+              Consulta.FieldByName('LOTE').AsString;
+          end;
+        finally
+          Consulta.Free;
+        end;
+      end
+      else if Datos.EsSkuTrufa(Sku) and not Datos.HayLotesParaVenta(Sku,
+        Cabecera.FieldByName('CODIGO_ALM_ALB').AsString) then
+      begin
+        MostrarSelectorHabitual := False;
+        MessageDlg_fza('Este artículo no tiene partidas disponibles ' +
+          'para la venta en este almacén.', mtWarning, [mbOK], 0);
+      end;
+    finally
+      Datos.Free;
+    end;
+  end;
+  if MostrarSelectorHabitual then
+    dmmAlbaranes.ElegirLoteLinea;
+end;
+
+procedure TfrmMtoAlbaranes.PulsarElegirLoteVenta(Sender: TObject);
+begin
+  LimpiarAvisoLineaRechazada;
+  tvLineasAlbaran.Controller.EditingController.HideEdit(True);
+  ElegirLoteVenta;
+end;
+
+function TfrmMtoAlbaranes.DevolucionTrufaPendienteDeLote(
+  ALinea: TDataSet): Boolean;
+var
+  Datos: TDatosTrufa;
+begin
+  Result := False;
+  if Assigned(FBotonElegirLote) and FBotonElegirLote.Visible and
+     (ALinea.State in dsEditModes) and
+     (ALinea.FieldByName('CANTIDAD_ALBLIN').AsFloat < 0) and
+     (Trim(ALinea.FieldByName('LOTE_ALBLIN').AsString) = '') then
+  begin
+    Datos := TDatosTrufa.Create(ConexionPrincipal,
+      dsTablaG.DataSet.FieldByName('CODIGO_EMP_ALB').AsString,
+      IdentidadSesion.Usuario);
+    try
+      Result := Datos.EsSkuTrufa(
+        ALinea.FieldByName('CODIGO_UNIDAD_ALBLIN').AsString);
+    finally
+      Datos.Free;
+    end;
+  end;
 end;
 
 procedure TfrmMtoAlbaranes.MostrarColumnasAtributoGlobalesAlb;
@@ -1102,7 +1236,10 @@ begin
         not bCancelando);
     if bCancelando then
       DescartarLineaAlCancelar(dmmAlbaranes.unqryAlbaranesLineas)
-    else
+    // Antes de elegir el origen, un Post puede dejar en la rejilla una
+    // devolución que la base de datos ha deshecho.
+    else if (Screen.ActiveControl <> FBotonElegirLote) and
+      not DevolucionTrufaPendienteDeLote(dmmAlbaranes.unqryAlbaranesLineas) then
       CerrarLineaAlSalirSinAviso(dmmAlbaranes.unqryAlbaranesLineas,
         ['CODIGO_ART_ALBLIN', 'CODIGO_UNIDAD_ALBLIN']);
   end;
@@ -1275,6 +1412,8 @@ end;
 procedure TfrmMtoAlbaranes.dsTablaGDataChangeHook(Sender: TObject;
                                                    Field: TField);
 begin
+  if (Field = nil) or SameText(Field.FieldName, 'CODIGO_EMP_ALB') then
+    ActualizarEnvases;
   ActualizarDesgloseRecargo;
   if (Field = nil) and Assigned(dmmAlbaranes) and
      dmmAlbaranes.unqryTablaG.Active and
@@ -1302,12 +1441,181 @@ begin
     ActualizarColumnasOpcionalesLinea;
 end;
 
+procedure TfrmMtoAlbaranes.ActualizarEnvases;
+begin
+  if Assigned(FEnvases) then
+    FEnvases.Visible := ReagpEnUso(ParametrosApp) and
+      Assigned(dsTablaG.DataSet) and dsTablaG.DataSet.Active and
+      EmpresaTrufa(ConexionPrincipal,
+        dsTablaG.DataSet.FieldByName('CODIGO_EMP_ALB').AsString);
+  if Assigned(FBotonElegirLote) and Assigned(FEnvases) then
+    FBotonElegirLote.Visible := FEnvases.Visible;
+end;
+
+procedure TfrmMtoAlbaranes.LeerEnvases(Sender: TObject);
+var
+  Texto: string;
+begin
+  try
+    ExigirAlbaranListoParaLeerEnvases;
+    Texto := '';
+    if InputQuery(SExpedicionMateriasPrimas,
+      'Lea el envase o indique varios separados por espacios', Texto) then
+      ServirEnvases(Texto);
+  except
+    on E: EValidacionBBDD do
+      MessageDlg_fza(Self, E.Message, mtWarning, [mbOK], 0);
+  end;
+end;
+
+procedure TfrmMtoAlbaranes.ExigirAlbaranListoParaLeerEnvases;
+var
+  Cabecera, Lineas: TDataSet;
+begin
+  Cabecera := dsTablaG.DataSet;
+  Lineas := dmmAlbaranes.unqryAlbaranesLineas;
+  if Cabecera.IsEmpty or (Cabecera.State in dsEditModes) or
+     dmmAlbaranes.unqryTablaG.Connection.InTransaction then
+    raise EValidacionBBDD.Create('Grabe el albarán antes de leer envases');
+  if (Lineas.State = dsInsert) and not LineaDocumentoConArticulo(Lineas,
+    ['CODIGO_ART_ALBLIN', 'CODIGO_UNIDAD_ALBLIN']) then
+    Lineas.Cancel;
+  if Lineas.State in dsEditModes then
+    raise EValidacionBBDD.Create('Termine la edición antes de leer envases');
+end;
+
+procedure TfrmMtoAlbaranes.ServirEnvases(const ATexto: string);
+var
+  Cab, Lin: TDataSet;
+  Conexion: TUniConnection;
+  Datos: TDatosTrufa;
+  Parte: TEnvaseTrufa;
+  Partes: TArray<TEnvaseTrufa>;
+  Id, Mensaje: string;
+  Leidos: TDictionary<string, Byte>;
+  EscrituraIniciada: Boolean;
+  Lecturas: TArray<string>;
+  Articulo: TResultadoArticuloAlbaranVenta;
+  FechaTarifa: TDateTime;
+begin
+  ComprobarPermisoGrabar;
+  Lecturas := UpperCase(ATexto).Split([' ', #9, #10, #13],
+    TStringSplitOptions.ExcludeEmpty);
+  if Length(Lecturas) > 0 then
+  try
+    Leidos := TDictionary<string, Byte>.Create;
+    try
+      for Id in Lecturas do
+        if not Leidos.TryAdd(Id, 0) then
+          raise EValidacionBBDD.CreateFmt('Envase repetido: %s', [Id]);
+    finally
+      Leidos.Free;
+    end;
+    ExigirAlbaranListoParaLeerEnvases;
+    Cab := dsTablaG.DataSet;
+    Lin := dmmAlbaranes.unqryAlbaranesLineas;
+    Conexion := dmmAlbaranes.unqryTablaG.Connection as TUniConnection;
+    Datos := TDatosTrufa.Create(Conexion,
+      Cab.FieldByName('CODIGO_EMP_ALB').AsString, IdentidadSesion.Usuario);
+    try
+      for Id in Lecturas do
+        Datos.Envases(Id);
+      if UpperCase(ATexto).Contains('MX-') and
+         (MessageDlg('La lectura incluye un envase mixto. Se servirán todos ' +
+           'sus orígenes juntos, con una línea por lote. Si un origen se ' +
+           've afectado, revise el envase entero. Compruebe que el cliente ' +
+           'admite varios orígenes.' + sLineBreak + sLineBreak +
+           '¿Añadir la lectura al albarán?', mtWarning, [mbYes, mbNo], 0,
+           mbNo) <> mrYes) then
+        Abort;
+      Lin.DisableControls;
+      try
+      EscrituraIniciada := False;
+      Conexion.StartTransaction;
+      try
+        // Validar el conjunto completo antes de insertar la primera línea.
+        for Id in Lecturas do
+          Partes := Partes + Datos.Envases(Id);
+        for Parte in Partes do
+          if Parte.Almacen <> Cab.FieldByName('CODIGO_ALM_ALB').AsString then
+            raise EValidacionBBDD.CreateFmt('El envase %s pertenece a otro almacén',
+              [Parte.Id]);
+        dmmAlbaranes.ComprobarCambiosConcurrentes;
+        for Parte in Partes do
+        begin
+          Articulo := ResolverAplicacionArticuloAlbaran(Parte.Sku);
+          if not Articulo.Preparado then
+            raise EValidacionBBDD.Create(Articulo.Mensaje);
+          FechaTarifa := Cab.FieldByName('FECHA_ALB').AsDateTime;
+          Articulo.Precio := FContextoVentas.ResolverArticulos.ResolverPrecio(
+            Articulo.Datos.CodigoArticulo, Parte.Sku, Articulo.CodigoTarifa,
+            FechaTarifa);
+          Articulo.Datos.RequiereSku := False;
+          EscrituraIniciada := True;
+          Lin.Append;
+          AplicarDatosArticuloLinea(Lin, Articulo);
+          AplicarPrecioArticuloLinea(Lin, Articulo);
+          Lin.FieldByName('CODIGO_UNIDAD_ALBLIN').AsString := Parte.Sku;
+          Lin.FieldByName('LOTE_ALBLIN').AsString := Parte.Lote;
+          Lin.FieldByName('CANTIDAD_ALBLIN').AsFloat := Parte.Neto;
+          Lin.FieldByName('ID_ENVASE_ALBLIN').AsString := Parte.Id;
+          Lin.Post;
+        end;
+        for Id in Lecturas do
+          Datos.VerificarEntrega(Id, Cab.FieldByName('SERIE_ALB').AsString,
+            Cab.FieldByName('NUMERO_ALB').AsString);
+        Conexion.Commit;
+      except
+        if Conexion.InTransaction then
+          Conexion.Rollback;
+        if EscrituraIniciada then
+        begin
+          Lin.Cancel;
+          Cab.Cancel;
+          dmmAlbaranes.RefrescarTablaPrincipal;
+        end;
+        raise;
+      end;
+      finally
+        Lin.EnableControls;
+      end;
+    finally
+      Datos.Free;
+    end;
+  except
+    on E: EUniError do
+      if ObtenerMensajeValidacionBBDD(E.ErrorCode, E.Message, Mensaje) then
+        MessageDlg_fza(Self, Mensaje, mtWarning, [mbOK], 0)
+      else
+        raise;
+    on E: EValidacionBBDD do
+      MessageDlg_fza(Self, E.Message, mtWarning, [mbOK], 0);
+  end;
+end;
+
 procedure TfrmMtoAlbaranes.FormCreate(Sender: TObject);
 var
   colFact: TcxGridDBColumn;
   stFact: TcxStyle;
 begin
   inherited;
+  btnCancelar.OnClick := CancelarTrasGrabarAlbaran;
+  if ReagpEnUso(ParametrosApp) then
+  begin
+    FEnvases := TcxButton.Create(Self);
+    FEnvases.Parent := tsLineasAlbaran;
+    FEnvases.Align := alTop;
+    FEnvases.Height := ScaleValue(32);
+    FEnvases.Caption := SLeerEnvasesMateriasPrimas;
+    FEnvases.OnClick := LeerEnvases;
+    FBotonElegirLote := TcxButton.Create(Self);
+    FBotonElegirLote.Parent := pnlBotonesAcciones;
+    FBotonElegirLote.SetBounds(ScaleValue(830), ScaleValue(6),
+      ScaleValue(104), ScaleValue(28));
+    FBotonElegirLote.Caption := SCaptionElegirLoteVenta;
+    FBotonElegirLote.OnClick := PulsarElegirLoteVenta;
+    ActualizarEnvases;
+  end;
   actGrabarRegistro.OnExecute := GrabarAlbaranExecute;
   // Contrato de entrada ColumnSKUcxGrid: Auto por defecto (resuelve a
   // desglose); F1 cicla los modos con las lineas a la vista.
@@ -1353,11 +1661,20 @@ procedure TfrmMtoAlbaranes.btnGrabarClick(Sender: TObject);
 var
   sLineasCero: string;
   sLineasSinSku: string;
+  Linea: TDataSet;
 begin
   LimpiarAvisoLineaRechazada;
+  FReleerTrasRechazo := True;
+  Linea := dmmAlbaranes.unqryAlbaranesLineas;
   // F12 no cambia el foco: aceptar primero la celda activa, como al
   // pulsar Grabar, antes de validar y guardar todos los datasets.
   tvLineasAlbaran.Controller.EditingController.HideEdit(True);
+  if DevolucionTrufaPendienteDeLote(Linea) then
+  begin
+    ElegirLoteVenta;
+    if Trim(Linea.FieldByName('LOTE_ALBLIN').AsString) = '' then
+      Abort;
+  end;
   // Aviso: lineas con articulo y cantidad 0 (FZ-ISSUE-206). Solo en
   // Desglose y SKU: en tallas una celda vacia es una cantidad 0 normal.
   sLineasCero := '';
@@ -1379,6 +1696,19 @@ begin
                   mtWarning, [mbYes, mbNo], 0) = mrYes)) then
   begin
     inherited;
+    FReleerTrasRechazo := False;
+  end;
+end;
+
+procedure TfrmMtoAlbaranes.CancelarTrasGrabarAlbaran(Sender: TObject);
+begin
+  btnCancelarClick(Sender);
+  if FReleerTrasRechazo and Assigned(dmmAlbaranes) and
+     dmmAlbaranes.unqryTablaG.Active and
+     (dmmAlbaranes.unqryTablaG.State = dsBrowse) then
+  begin
+    dmmAlbaranes.RefrescarTablaPrincipal;
+    FReleerTrasRechazo := False;
   end;
 end;
 
@@ -1950,6 +2280,13 @@ begin
     else
       ShowMessage_fza(SAvisoAlbaranSinBorrador);
   end;
+end;
+
+procedure TfrmMtoAlbaranes.PestanaActivada;
+begin
+  inherited;
+  if Assigned(dmmAlbaranes) and dmmAlbaranes.unqryFacturas.Active then
+    dmmAlbaranes.unqryFacturas.Refresh;
 end;
 
 procedure TfrmMtoAlbaranes.DescuentosDocumentoCambiados(Sender: TObject);

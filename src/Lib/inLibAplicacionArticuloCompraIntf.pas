@@ -59,6 +59,7 @@ type
     CodigoIntroducido: string;
     CodigoProveedor: string;
     EsRecepcionAgricola: Boolean;
+    OmitirAvisoProveedorOrigen: Boolean;
     CodigoAlmacen: string;
     PreferenciaPivoteHorizontal: string;
     Fecha: TDateTime;

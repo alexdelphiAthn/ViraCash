@@ -38,6 +38,7 @@ type
     FDatabase: string;
     FUser: string;
     FPassword: string;
+    FProtocoloMySQL: string;
     FRutaFichero: string;
     FModo: TModoProteccionCopia;
     FPassEncriptar: string;
@@ -68,7 +69,8 @@ type
       AModo: TModoProteccionCopia;
       const APassEncriptar: string;
       const AFabricaPersistencia:
-        IFabricaPersistenciaBackup = nil);
+        IFabricaPersistenciaBackup = nil;
+      const AProtocoloMySQL: string = '');
     property OnProgreso: TWorkerProgresoEvent
       read FOnProgreso write FOnProgreso;
     property OnFinalizar: TWorkerFinalizarEvent
@@ -137,7 +139,8 @@ function CrearCopiaSeguridadBD(
   AOnProgreso: TWorkerProgresoEvent;
   out AError: string;
   const AFabricaPersistencia:
-    IFabricaPersistenciaBackup = nil): TResultadoCopiaSeguridad;
+    IFabricaPersistenciaBackup = nil;
+  const AProtocoloMySQL: string = ''): TResultadoCopiaSeguridad;
 function EsScriptCopiaSeguridadCompleto(
   const ARutaScript: string): Boolean;
 
@@ -460,22 +463,20 @@ function CrearCopiaSeguridadBD(
   const APassEncriptar: string;
   AOnProgreso: TWorkerProgresoEvent;
   out AError: string;
-  const AFabricaPersistencia: IFabricaPersistenciaBackup):
-  TResultadoCopiaSeguridad;
+  const AFabricaPersistencia: IFabricaPersistenciaBackup;
+  const AProtocoloMySQL: string): TResultadoCopiaSeguridad;
 var
   oFabrica: IFabricaPersistenciaBackup;
   oPersistencia: IPersistenciaCopiaBackup;
+  rConfiguracion: TConfiguracionConexionBackup;
 begin
   AError := '';
   oFabrica := ResolverFabricaPersistencia(AFabricaPersistencia);
   try
-    oPersistencia := oFabrica.CrearCopia(
-      CrearConfiguracionConexion(
-        AHost,
-        APort,
-        ADatabase,
-        AUser,
-        APassword));
+    rConfiguracion := CrearConfiguracionConexion(
+      AHost, APort, ADatabase, AUser, APassword);
+    rConfiguracion.ProtocoloMySQL := AProtocoloMySQL;
+    oPersistencia := oFabrica.CrearCopia(rConfiguracion);
     oPersistencia.Preparar;
     GenerarCopia(
       oPersistencia,
@@ -508,7 +509,8 @@ constructor TBackupWorker.Create(
   const ARutaFichero: string;
   AModo: TModoProteccionCopia;
   const APassEncriptar: string;
-  const AFabricaPersistencia: IFabricaPersistenciaBackup);
+  const AFabricaPersistencia: IFabricaPersistenciaBackup;
+  const AProtocoloMySQL: string);
 begin
   inherited Create(True);
   FreeOnTerminate := True;
@@ -520,6 +522,7 @@ begin
   FRutaFichero := ARutaFichero;
   FModo := AModo;
   FPassEncriptar := APassEncriptar;
+  FProtocoloMySQL := AProtocoloMySQL;
   FFabricaPersistencia := AFabricaPersistencia;
   FResultado := rcsFallida;
 end;
@@ -576,7 +579,8 @@ begin
       FPassEncriptar,
       EngineProgress,
       FError,
-      FFabricaPersistencia);
+      FFabricaPersistencia,
+      FProtocoloMySQL);
   finally
     Synchronize(SyncFinalizar);
   end;

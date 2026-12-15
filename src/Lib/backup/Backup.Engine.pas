@@ -1325,7 +1325,8 @@ end;
 procedure TDBBackupEngine.GenerateBackup;
 begin
   FFilasProcesadas := 0;
-  if FOptions.WithData then
+  FFilasGlobalTotal := 0;
+  if FOptions.WithData and Assigned(FOnProgress) then
     ContarFilasTotal;
   FWriter.AddComment('FZAM_COPIA_SEGURIDAD_SQL');
   FWriter.AddComment('========================================');

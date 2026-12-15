@@ -58,7 +58,7 @@ type
 implementation
 
 uses
-  inLibMsgComun,
+  inLibFormatoMonetario, inLibMsgComun, inLibMsgLotesConsultas,
   inLibInformeTabular, inLibInformeTabularExcel;
 
 {$R *.dfm}
@@ -155,7 +155,8 @@ begin
       ColumnaInforme('DIAS_PARA_CADUCAR', STextoDiasParaCaducarComun, 1, '%g')];
   aColumnas := aColumnas + [
     ColumnaInforme('CANTIDAD_STK', STextoCantidadComun, 1, '%g'),
-    ColumnaInforme('VALOR_TOTAL_STK', STextoValorTotalComun, 1, '%n')];
+    ColumnaInforme('VALOR_TOTAL_STK', SCaptionColLotesValor, 1,
+      '%n', FORMATO_MONEDA_EURO)];
   ExportarInformeTabularExcel(AControl, dsCaducidadesPrint.DataSet,
     Caption, aColumnas, Selecciones);
   AnadirResumenInformeTabularExcel(AControl, dsCaducidadesPrint.DataSet,
@@ -163,7 +164,8 @@ begin
     [ColumnaInforme('CODIGO_ALM_STK', STextoAlmacenComun, 1),
      ColumnaInforme('NOMBRE_ALM_ALM', STextoNombreAlmacenComun, 2),
      ColumnaInforme('CANTIDAD_STK', STextoCantidadComun, 1, '%g'),
-     ColumnaInforme('VALOR_TOTAL_STK', STextoValorTotalComun, 1, '%n')],
+     ColumnaInforme('VALOR_TOTAL_STK', SCaptionColLotesValor, 1,
+       '%n', FORMATO_MONEDA_EURO)],
     '', True, Selecciones);
 end;
 
