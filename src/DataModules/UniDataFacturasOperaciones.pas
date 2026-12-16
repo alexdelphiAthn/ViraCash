@@ -744,50 +744,28 @@ function TPersistenciaFacturasUniDAC.CambiarEstado(
   ANumeroEfecto: Integer;
   const AEstado: string): Boolean;
 var
-  Qry: TUniQuery;
+  Procedimiento: TUniStoredProc;
 begin
-  Qry := NuevaConsulta;
+  Procedimiento := TUniStoredProc.Create(nil);
   try
-    Qry.SQL.Text :=
-      'UPDATE fza_efectos_venta ' +
-      '   SET ESTADO_EFV = :estado, ' +
-      '       IMPORTE_COBRADO_EFV = CASE ' +
-      '         WHEN :estado = ''DEVUELTO'' THEN 0 ' +
-      '         ELSE IMPORTE_COBRADO_EFV END, ' +
-      '       IMPORTE_PENDIENTE_EFV = CASE ' +
-      '         WHEN :estado = ''DEVUELTO'' THEN IMPORTE_EFV ' +
-      '         ELSE IMPORTE_PENDIENTE_EFV END, ' +
-      '       ESCONCILIADO_EFV = CASE ' +
-      '         WHEN :estado = ''DEVUELTO'' THEN ''N'' ' +
-      '         ELSE ESCONCILIADO_EFV END, ' +
-      '       FECHA_COBRO_EFV = CASE ' +
-      '         WHEN :estado = ''PENDIENTE'' THEN NULL ' +
-      '         WHEN :estado = ''DEVUELTO'' THEN NULL ' +
-      '         ELSE FECHA_COBRO_EFV END, ' +
-      '       INSTANTE_MODIF = NOW(), ' +
-      '       USUARIO_MODIF = :usuario ' +
-      ' WHERE SERIE_FAC_EFV = :serie ' +
-      '   AND NUMERO_FAC_EFV = :numero ' +
-      '   AND NUMERO_EFV = :efecto ' +
-      '   AND NOT FN_EFV_ES_ABONO_TOTAL(:serie, :numero, NULL, NULL) ' +
-      '   AND ((:estado = ''DEVUELTO'' ' +
-      '         AND COALESCE(ESTADO_EFV, '''') IN ' +
-      '           (''PENDIENTE'', ''REMESADO'', ''COBRADO'', ' +
-      '            ''CONCILIADO'', ''DEVUELTO'') ' +
-      '         AND COALESCE(SERIE_FAC_CONCILIACION_EFV, '''') = '''') ' +
-      '     OR (:estado = ''PENDIENTE'' ' +
-      '         AND ABS(COALESCE(IMPORTE_COBRADO_EFV, 0)) <= 0.0001 ' +
-      '         AND COALESCE(ESCONCILIADO_EFV, ''N'') <> ''S'' ' +
-      '         AND COALESCE(ESTADO_EFV, '''') <> ''ANULADO''))';
-    Qry.ParamByName('estado').AsString := AEstado;
-    Qry.ParamByName('usuario').AsString := AUsuario;
-    Qry.ParamByName('serie').AsString := ASerie;
-    Qry.ParamByName('numero').AsString := ANumero;
-    Qry.ParamByName('efecto').AsInteger := ANumeroEfecto;
-    Qry.ExecSQL;
-    Result := Qry.RowsAffected > 0;
+    Procedimiento.Connection := FConexion;
+    Procedimiento.StoredProcName := 'PRC_EFV_CAMBIAR_ESTADO';
+    Procedimiento.Params.Clear;
+    Procedimiento.Params.CreateParam(ftString, 'p_serie', ptInput);
+    Procedimiento.Params.CreateParam(ftString, 'p_numero', ptInput);
+    Procedimiento.Params.CreateParam(ftInteger, 'p_efecto', ptInput);
+    Procedimiento.Params.CreateParam(ftString, 'p_estado', ptInput);
+    Procedimiento.Params.CreateParam(ftString, 'p_usuario', ptInput);
+    Procedimiento.Params.CreateParam(ftInteger, 'p_resultado', ptOutput);
+    Procedimiento.ParamByName('p_serie').AsString := ASerie;
+    Procedimiento.ParamByName('p_numero').AsString := ANumero;
+    Procedimiento.ParamByName('p_efecto').AsInteger := ANumeroEfecto;
+    Procedimiento.ParamByName('p_estado').AsString := AEstado;
+    Procedimiento.ParamByName('p_usuario').AsString := AUsuario;
+    Procedimiento.ExecProc;
+    Result := Procedimiento.ParamByName('p_resultado').AsInteger > 0;
   finally
-    FreeAndNil(Qry);
+    Procedimiento.Free;
   end;
 end;
 
@@ -1138,22 +1116,49 @@ begin
   Result.Pdf := oAdaptador;
 end;
 
+function ComprobarAbonoTotal(AConexion: TUniConnection;
+  const ASerie, ANumero: string; AExigirCartera: Boolean): Boolean;
+var
+  Procedimiento: TUniStoredProc;
+begin
+  Procedimiento := TUniStoredProc.Create(nil);
+  try
+    Procedimiento.Connection := AConexion;
+    Procedimiento.StoredProcName := 'PRC_EFV_COMPROBAR_ABONO_TOTAL';
+    Procedimiento.Params.Clear;
+    Procedimiento.Params.CreateParam(ftString, 'p_serie_original', ptInput);
+    Procedimiento.Params.CreateParam(ftString, 'p_numero_original', ptInput);
+    Procedimiento.Params.CreateParam(ftString, 'p_serie_abono', ptInput);
+    Procedimiento.Params.CreateParam(ftString, 'p_numero_abono', ptInput);
+    Procedimiento.Params.CreateParam(ftSmallint, 'p_exigir_cartera', ptInput);
+    Procedimiento.Params.CreateParam(ftInteger, 'p_resultado', ptOutput);
+    Procedimiento.ParamByName('p_exigir_cartera').AsInteger :=
+      Ord(AExigirCartera);
+    if AExigirCartera then
+    begin
+      Procedimiento.ParamByName('p_serie_original').Clear;
+      Procedimiento.ParamByName('p_numero_original').Clear;
+      Procedimiento.ParamByName('p_serie_abono').AsString := ASerie;
+      Procedimiento.ParamByName('p_numero_abono').AsString := ANumero;
+    end
+    else
+    begin
+      Procedimiento.ParamByName('p_serie_original').AsString := ASerie;
+      Procedimiento.ParamByName('p_numero_original').AsString := ANumero;
+      Procedimiento.ParamByName('p_serie_abono').Clear;
+      Procedimiento.ParamByName('p_numero_abono').Clear;
+    end;
+    Procedimiento.ExecProc;
+    Result := Procedimiento.ParamByName('p_resultado').AsInteger <> 0;
+  finally
+    Procedimiento.Free;
+  end;
+end;
+
 function AbonoConCarteraResuelta(AConexion: TUniConnection;
   const ASerie, ANumero: string): Boolean;
-var
-  Consulta: TUniQuery;
 begin
-  Consulta := TUniQuery.Create(nil);
-  try
-    Consulta.Connection := AConexion;
-    Consulta.SQL.Text := 'SELECT FN_EFV_CARTERA_ABONO(:SERIE, :NUMERO)';
-    Consulta.ParamByName('SERIE').AsString := ASerie;
-    Consulta.ParamByName('NUMERO').AsString := ANumero;
-    Consulta.Open;
-    Result := Consulta.Fields[0].AsInteger <> 0;
-  finally
-    Consulta.Free;
-  end;
+  Result := ComprobarAbonoTotal(AConexion, ASerie, ANumero, True);
 end;
 
 function SQLOperacionExentaPropuesta(const ACodigoPais, AExento,
@@ -1238,22 +1243,10 @@ end;
 
 function EfectosGestionadosPorAbono(AConexion: TUniConnection;
   const ASerie, ANumero: string; AIncluirAbono: Boolean): Boolean;
-var
-  Consulta: TUniQuery;
 begin
-  Consulta := TUniQuery.Create(nil);
-  try
-    Consulta.Connection := AConexion;
-    Consulta.SQL.Text := 'SELECT FN_EFV_ES_ABONO_TOTAL(:SERIE, :NUMERO, ' +
-      'NULL, NULL) OR (:INCLUIR AND FN_EFV_CARTERA_ABONO(:SERIE, :NUMERO))';
-    Consulta.ParamByName('SERIE').AsString := ASerie;
-    Consulta.ParamByName('NUMERO').AsString := ANumero;
-    Consulta.ParamByName('INCLUIR').AsInteger := Ord(AIncluirAbono);
-    Consulta.Open;
-    Result := Consulta.Fields[0].AsInteger <> 0;
-  finally
-    Consulta.Free;
-  end;
+  Result := ComprobarAbonoTotal(AConexion, ASerie, ANumero, False);
+  if not Result and AIncluirAbono then
+    Result := AbonoConCarteraResuelta(AConexion, ASerie, ANumero);
 end;
 
 function GenerarVencimientosAlConsolidar(AConexion: TUniConnection;

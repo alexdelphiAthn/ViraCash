@@ -117,7 +117,7 @@ function CrearTraduccionesAplicacionPantalla(
   const AParametrosApp: IParametrosAplicacion): IServicioTraducciones;
 begin
   Result := TServicioTraducciones.Create(
-    TLectorCatalogoTraduccionesUniDAC.Create(AConexiones),
+    TLectorCatalogoTraduccionesUniDAC.Create(AConexiones, ARegistroLog),
     ARegistroLog,
     AParametrosApp.GetString('appIdioma', IDIOMA_ESPANOL));
 end;

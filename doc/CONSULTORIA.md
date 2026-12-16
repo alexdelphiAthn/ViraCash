@@ -4,9 +4,9 @@ Revisión del 28 de noviembre de 2026 sobre ViraCash `876c765` y ViraCash_web `7
 
 ## Ayuda de programación
 
-La opción **Consultoría → Ayuda de programación…** abre el CHM local. En el
-diseñador también está en **Proyecto → Ayuda de programación…**. Las páginas
-están en español, catalán, inglés y chino simplificado.
+En el diseñador de consultoría, **Proyecto → Ayuda de programación…** abre
+el CHM local. Las páginas están en español, catalán, inglés y chino
+simplificado.
 
 La ayuda se edita en [ayuda-consultoria](ayuda-consultoria/). Para regenerarla,
 ejecuta `chmcmd Consultoria.hhp` desde esa carpeta. El proyecto Delphi copia
@@ -15,7 +15,7 @@ independiente.
 
 ## Del diseñador a la ficha de Clientes
 
-1. **Consultoría ▸ Diseñador de consultoría…** abre la biblioteca. Se puede partir de **Nueva consultoría**, de una plantilla o de un borrador guardado en la base conectada. Un proyecto agrupa elementos con nombre propio. Los tipos disponibles son pantalla, listado, modal, análisis, funcionalidad y origen de datos.
+1. **Consultoría ▸ Diseñador de consultoría…** abre la biblioteca. Se puede partir de **Nueva consultoría**, de una plantilla o de un borrador guardado en la base conectada. Al elegir **Nueva consultoría**, el diseñador abre **Datos y publicación…** para configurar el primer elemento. Si cancelas, el diseñador sigue abierto. Un proyecto agrupa elementos con nombre propio. Los tipos disponibles son pantalla, listado, modal, análisis, funcionalidad y origen de datos.
 2. En **Proyecto ▸ Datos y publicación…** se eligen el origen, los campos, su orden, el ancho y los rótulos independientes de la lista y de la ficha. El origen puede ser una tabla o vista accesible de la base actual, o un procedimiento declarado de lectura con parámetros de entrada. La edición de filas requiere una pantalla sobre tabla con clave primaria y el permiso correspondiente. Las vistas y los procedimientos se consultan en modo lectura.
 3. Cada elemento elige una unidad de entrada. La plantilla llama a `Consultoria.Mostrar(TLista.Create(Propietario))`. En el menú abre una ventana y en la ficha monta el formulario dentro de la pestaña. Para un destino en Clientes se selecciona el mantenimiento y se indica qué campo del detalle coincide con la clave maestra. Clientes es un destino registrado y puede elegirse con su ficha cerrada.
 4. **Guardar borrador** permite cerrar y volver a abrir el proyecto. **Publicar elemento…** entrega sólo el seleccionado. **Publicar proyecto completo…** presenta el conjunto para confirmarlo. El usuario final ejecuta la versión publicada sin recompilar ViraCash. Despublicar retira el acceso y conserva borradores, tablas y registros. Publicar un origen activa el uso de un objeto que ya existe en la base.
@@ -55,7 +55,20 @@ La **Plantilla de Clientes** ofrece *Llamadas de clientes* y *Catálogo de medid
 
 Los textos de la interfaz pasan por [inLibIdiomaConsultoria.pas](../src/Lib/inLibIdiomaConsultoria.pas) y el [catálogo integrado](../src/Lib/inLibTextosConsultoria.inc). Una fila de `fza_traducciones` puede prevalecer sobre el texto integrado. Para los dos avisos de permiso de diseño se alinearon las traducciones en [el SQL de idiomas](../../ViraCash_web/DESARROLLOS%20EN%20CURSO/20261127_consultoria_idiomas_textos.sql) y [el de mensajes de páginas](../../ViraCash_web/DESARROLLOS%20EN%20CURSO/20261127_consultoria_paginas_mensajes_textos.sql). El segundo corrige la redacción anterior cuando coincide exactamente. La prueba previa cubrió base nueva, base con la redacción antigua y fila personalizada.
 
-Cada proyecto tiene además su propio `idiomas.json`, editable en **Proyecto ▸ Diseño ▸ Editor de idiomas…**. En script se usa `Idiomas.Texto('clave', 'Texto de respaldo')`. La búsqueda prueba idioma activo, español de la fila y texto de respaldo. El ejemplo [ValidarMagnitud.psc](../src/Forms/Consultoria/Plantilla/ValidarMagnitud.psc) permite probarlo provocando un máximo inferior al mínimo.
+En el diseñador, **Proyecto ▸ Diseño ▸ Editor de idiomas…** trabaja con el
+proyecto abierto. Elige el idioma de destino para ver los textos pendientes.
+La rejilla reúne rótulos, mensajes literales y claves de `Idiomas.Texto`.
+Las sugerencias se basan en coincidencias exactas del español. Tienen
+prioridad las traducciones del proyecto. Si hay varias traducciones
+distintas del mismo texto en la misma fuente, la celda se deja en blanco.
+
+**Mostrar también los traducidos** permite revisar los textos ya guardados.
+**Aceptar** incorpora la columna de destino, incluidas las sugerencias
+visibles que se hayan conservado, al `idiomas.json` del proyecto.
+**Cancelar** descarta la edición de idiomas. Usa **Proyecto ▸ Guardar
+borrador** para guardar en la base y publica cuando corresponda.
+
+En script se usa `Idiomas.Texto('clave', 'Texto de respaldo')`. La búsqueda prueba idioma activo, español de la fila y texto de respaldo. El ejemplo [ValidarMagnitud.psc](../src/Forms/Consultoria/Plantilla/ValidarMagnitud.psc) permite probarlo provocando un máximo inferior al mínimo.
 
 **Tema pendiente de decisión.** El editor de código ya aplica el aspecto Pascal clásico, con fondo azul marino, comentarios y numeración gris plata, fuente de 14 puntos y guía en la columna 80. [inLibFuenteInterfaz.pas](../src/Lib/inLibFuenteInterfaz.pas) elige la fuente. Para añadir temas elegibles, el punto de partida es `ColoresDelEditor` y `AplicarSintaxisPascal`. El formulario de script en modo diseño se excluye expresamente del skin DevExpress porque ambos intervienen en su procedimiento de ventana. Si se amplía el tema a toda la ventana, probar los cambios entre código y diseño y el cierre del IDE.
 

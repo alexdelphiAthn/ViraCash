@@ -23,7 +23,7 @@ uses
   System.SysUtils, System.StrUtils, Vcl.Dialogs, Vcl.Menus, Vcl.ActnList,
   System.Classes, System.Math, Vcl.Graphics, ScrMemo, ScrMps, dIDEActions,
   Vcl.Forms, Vcl.ComCtrls, Vcl.ImgList, Winapi.CommCtrl, dxSVGImage,
-  IDEMain, fToolPalette, fWatches, inLibFuenteInterfaz,
+  Vcl.CategoryButtons, IDEMain, fToolPalette, fWatches, inLibFuenteInterfaz,
   DesignerOptionsDialog, inLibMsgScripter, inLibIdiomaConsultoria;
 
 type
@@ -504,7 +504,13 @@ begin
   iLado := MulDiv(22, AEditor.CurrentPPI, 96);
   iBoton := MulDiv(32, AEditor.CurrentPPI, 96);
   oIconos := TImageList.Create(AEditor);
-  oIconos.ColorDepth := cd32Bit;
+  // Los controles comunes v6 usan el canal alfa del SVG. La barra
+  // clásica necesita una máscara para que el fondo sea transparente.
+  if GetComCtlVersion >= ComCtlVersionIE6 then
+    oIconos.ColorDepth := cd32Bit
+  else
+    oIconos.ColorDepth := cd24Bit;
+  oIconos.Masked := True;
   oIconos.SetSize(iLado, iLado);
   // Conservar los indices de las acciones, incluidos sus atajos y menus.
   ImageList_SetImageCount(oIconos.Handle, oAcciones.ImageList1.Count);
@@ -569,6 +575,14 @@ begin
     if AEditor.Components[i] is TfmToolPalette then
     begin
       oPaleta := TfmToolPalette(AEditor.Components[i]);
+      // Sin estilos, la VCL dibuja el signo +/- con el ancho y alto
+      // de toda la paleta. La flecha respeta el área del encabezado.
+      oPaleta.FPaletteButtons.ButtonOptions :=
+        oPaleta.FPaletteButtons.ButtonOptions - [boUsePlusMinus];
+      if Assigned(oPaleta.FPaletteButtons.Images) then
+        oPaleta.FPaletteButtons.ButtonHeight := Max(
+          oPaleta.FPaletteButtons.ButtonHeight,
+          oPaleta.FPaletteButtons.Images.Height + oPaleta.ScaleValue(4));
       Dibujar(oPaleta.ToolBar1.Images, 0, Azul,
         'M3 3H10V10H3Z M14 3H21V10H14Z M3 14H10V21H3Z ' +
         'M14 14H21V21H14Z');
@@ -687,6 +701,7 @@ begin
   LocalizarEditorTMS(Editor);
   TPieEditor.Crear(Editor);
   AdoptarMarcoDiseno(Editor.IDEFormDesignControl1);
+  Editor.FLeftPanel.Width := Editor.ScaleValue(320);
   Editor.WindowState := TWindowState.wsMaximized;
   Editor.IDEActions.acUndo.OnUpdate := ActualizarHistorial;
   Editor.IDEActions.acRedo.OnUpdate := ActualizarHistorial;

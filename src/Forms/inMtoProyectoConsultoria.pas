@@ -9,7 +9,7 @@ uses
   UniDataPaginasExtension;
 
 function EditarConsultoriaTMS(AOwner: TComponent;
-  Repo: TRepositorioPaginas; AbrirIdiomas: Boolean = False): Boolean;
+  Repo: TRepositorioPaginas): Boolean;
 function MontarConsultoriaTMS(Contenedor: TWinControl; Repo: TRepositorioPaginas;
   const P: TPaginaExtension; EnFicha: Boolean; const Clave: Variant;
   Parametros: TStrings): TComponent;
@@ -42,6 +42,7 @@ uses
   inMtoConsultoriaLlamadas, inMtoDisenadorPaginas, inMtoPaginaExtension,
   inMtoFrmBase, inLibMensajesVcl, inLibIdiomaConsultoria,
   inLibTextosProyecto, inMtoIdiomasProyecto, inLibFichaConsultoria,
+  inLibLiteralesProyecto,
   inMtoConsultoriaMto, inLibErroresBBDD,
   FormDesigner, inLibDisenoPantallaConsultoria, inLibPromocionConsultoria,
   inMtoModalArticulosPromocion, inLibAyudaConsultoria,
@@ -89,6 +90,7 @@ type
     FClave: Variant;
     FEnFicha, FEditor, FCambioPublicado, FRegenerar: Boolean;
     FProyectoEliminado: Boolean;
+    FMostrarDatosAlAbrir: Boolean;
     FUltimoGuardado, FGrupo: string;
     FElementos: TArray<TPaginaExtension>;
     FIndice, FVersionProyecto: Integer;
@@ -119,6 +121,7 @@ type
     procedure GuardarConjunto;
     function EstadoEdicion: string;
     procedure CrearMenu(Sender: TObject);
+    procedure MostrarDatosIniciales(Sender: TObject);
     procedure NuevoFormulario(Sender: TObject);
     procedure CamposDeRejilla(AVista: TcxGridDBTableView; ACampos: TStrings);
     procedure EjecutarProyecto(Sender: TObject);
@@ -1136,6 +1139,12 @@ begin
   end;
 end;
 
+procedure TConsultoriaTMS.MostrarDatosIniciales(Sender: TObject);
+begin
+  FVentanaEditor.OnActivate := nil;
+  ConfigurarElemento;
+end;
+
 procedure TConsultoriaTMS.Datos(Sender: TObject);
 var
   oAnterior: TPaginaExtension;
@@ -1153,8 +1162,19 @@ begin
 end;
 
 procedure TConsultoriaTMS.IdiomasProyecto(Sender: TObject);
+var
+  Paginas: TArray<TPaginaExtension>;
 begin
-  EditarIdiomasProyecto(FVentanaEditor, FProyecto.Archivos);
+  RecogerCodigo;
+  Paginas := Copy(FElementos);
+  if Length(Paginas) > 0 then
+    Paginas[FIndice] := FPagina
+  else
+    Paginas := [FPagina];
+  Paginas[0].Grupo := FGrupo;
+  if EditarIdiomasProyecto(FVentanaEditor, FProyecto.Archivos,
+    FRepo.LeerTraducciones, Paginas) then
+    FPagina.Proyecto := FProyecto.Archivos.ToJSON;
 end;
 
 procedure TConsultoriaTMS.RecogerCodigo;
@@ -1616,6 +1636,11 @@ begin
 
   Agregar(Editor.Project1, 'Ayuda de programación…', AyudaProgramacion);
   Agregar(Editor.Project1, 'Enlazar tablas y vistas…', AyudaEnlaces);
+  if FMostrarDatosAlAbrir then
+  begin
+    FMostrarDatosAlAbrir := False;
+    Editor.OnActivate := MostrarDatosIniciales;
+  end;
 end;
 
 procedure TConsultoriaTMS.NuevoFormulario(Sender: TObject);
@@ -2086,7 +2111,7 @@ begin
 end;
 
 function EditarConsultoriaTMS(AOwner: TComponent;
-  Repo: TRepositorioPaginas; AbrirIdiomas: Boolean): Boolean;
+  Repo: TRepositorioPaginas): Boolean;
 var
   Sesion: TConsultoriaTMS;
   P: TPaginaExtension;
@@ -2096,7 +2121,7 @@ begin
   Result := False;
   if not Repo.PuedeDisenar then
     raise EInvalidOpException.Create(TextoConsultoria('Falta el permiso de diseño.'));
-  if ElegirProyecto(AOwner,Repo,P,Elementos) then
+  if ElegirProyecto(AOwner, Repo, P, Elementos) then
   begin
     Sesion := TConsultoriaTMS.Create(AOwner);
     try
@@ -2105,17 +2130,14 @@ begin
         P.Proyecto := Plantilla(False);
       Sesion.FPagina := P;
       Sesion.FElementos := Elementos;
+      // Solo «Nueva consultoría» empieza sin elementos.
+      Sesion.FMostrarDatosAlAbrir := Length(Elementos) = 0;
       Sesion.FGrupo := P.Grupo;
       Sesion.FVersionProyecto := Repo.VersionProyecto(P.Grupo);
       Sesion.FUltimoGuardado := Sesion.EstadoEdicion;
       repeat
         Reabrir := False;
         Sesion.AbrirMotor(True);
-        if AbrirIdiomas then
-        begin
-          EditarIdiomasProyecto(AOwner, Sesion.FProyecto.Archivos);
-          AbrirIdiomas := False;
-        end;
         Sesion.FProyecto.Ejecutar(True);
         Sesion.FVentanaEditor := nil;
         Sesion.FPagina.Proyecto := Sesion.FProyecto.Archivos.ToJSON;

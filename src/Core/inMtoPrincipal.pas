@@ -100,8 +100,7 @@ type
     IPresentacionOperacionesAplicacion,
     IPasosArranqueAplicacion
   )
-    mnuConsultoria, mnuEditorPaginas, mnuIdiomasProyecto: TMenuItem;
-    mnuAyudaConsultoria, mnuSepConsultoria: TMenuItem;
+    mnuConsultoria, mnuEditorPaginas, mnuSepConsultoria: TMenuItem;
     mnuCarnetConsultoria, mnuReglaCarnet, mnuAsociarCarnet,
       mnuEmitirValeCarnet: TMenuItem;
     mnuCaja: TMenuItem;
@@ -318,7 +317,6 @@ type
     // ~45 OnClick identicos. Pantalla nueva = fila en fza_winforms +
     // OnClick del item = MenuGenericoClick (sin handler nuevo).
     procedure MenuConsultoriaClick(Sender: TObject);
-    procedure AyudaConsultoriaClick(Sender: TObject);
     procedure CarnetConsultoriaClick(Sender: TObject);
     procedure EditorPaginasClick(Sender: TObject);
     procedure PaginaPublicadaClick(Sender: TObject);
@@ -451,7 +449,7 @@ type
     procedure EjecutarPantallaActualizacion(
       AModo: TModoPantallaActualizacion);
     procedure ComprobarIntegridadEjecutables;
-    procedure OfrecerScriptsPendientesActualizacion;
+    procedure RevisarScriptsPendientesActualizacion;
     procedure RestaurarCopiaPreviaActualizacion(
       const ARutaCopia: string);
     procedure PrepararReinicioRestauracion;
@@ -542,7 +540,8 @@ implementation
 uses
   inMtoModalBloqueoSesion, inLibCredencialUsuarioIni,
   UniDataLogonRepositorio, inLibLogonAplicacion, inLibLogonAplicacionIntf,
-  inLibIdiomaConsultoria, inLibAyudaConsultoria, inMtoModalCarnetCliente,
+  inLibTextosProyecto, inLibIdiomaConsultoria,
+  inMtoModalCarnetCliente,
   inLibPerfilesArranque,
   UniDataReposicionAutomatica,
   inLibReagpVcl, inLibControladorTrufa, inMtoTrufaRecogidas,
@@ -1154,7 +1153,7 @@ begin
   MostrarAvisoCaducidadCertificados(ConexionPrincipal, RegistroLog);
   MostrarAvisoCaducidadesLotes;
   ComprobarIntegridadEjecutables;
-  OfrecerScriptsPendientesActualizacion;
+  RevisarScriptsPendientesActualizacion;
   FComposicion.FinalizarArranqueFiscal;
 end;
 
@@ -1305,11 +1304,6 @@ begin
   end;
 end;
 
-procedure TfrmMtoPrincipal.AyudaConsultoriaClick(Sender: TObject);
-begin
-  AbrirAyudaConsultoria(Handle, Self);
-end;
-
 procedure TfrmMtoPrincipal.CarnetConsultoriaClick(Sender: TObject);
 begin
   if Sender = mnuValeCarnetCaja then
@@ -1333,8 +1327,8 @@ end;
 
 procedure TfrmMtoPrincipal.MenuConsultoriaClick(Sender: TObject);
 const
-  // Herramientas, ayuda y separador; el resto son publicaciones.
-  ITEMS_FIJOS_CONSULTORIA = 5;
+  // Diseñador, carnet de cliente y separador.
+  ITEMS_FIJOS_CONSULTORIA = 3;
 var
   R: TRepositorioPaginas;
   P: TPaginaExtension;
@@ -1397,12 +1391,6 @@ begin
     mnuEditorPaginas.Caption := TextoConsultoria('Diseñador de consultoría') + '…';
     mnuEditorPaginas.Visible := R.PuedeDisenar;
     mnuEditorPaginas.Enabled := mnuEditorPaginas.Visible;
-    mnuIdiomasProyecto.Caption := TextoConsultoria('Editor de idiomas…');
-    mnuIdiomasProyecto.Visible := mnuEditorPaginas.Visible;
-    mnuIdiomasProyecto.Enabled := mnuEditorPaginas.Enabled;
-    mnuAyudaConsultoria.Caption := TextoConsultoria('Ayuda de programación…');
-    mnuAyudaConsultoria.Visible := mnuEditorPaginas.Visible;
-    mnuAyudaConsultoria.Enabled := mnuEditorPaginas.Enabled;
     mnuCarnetConsultoria.Visible := mnuEditorPaginas.Visible;
     mnuCarnetConsultoria.Enabled := mnuEditorPaginas.Enabled;
     Paginas := R.Publicaciones;
@@ -1428,7 +1416,8 @@ begin
         if P.TieneConfiguracionMenu then
         begin
           Padre := PadrePantalla(P);
-          Item.Caption := StringReplace(P.RotuloPantalla, '&', '&&',
+          Item.Caption := StringReplace(
+            RotuloProyecto(P.Proyecto, P.RotuloPantalla), '&', '&&',
             [rfReplaceAll]);
           if P.IconoPantalla <> '' then
             try
@@ -1470,9 +1459,11 @@ begin
           end;
         end
         else if P.Grupo = '' then
-          Item.Caption := StringReplace(P.Nombre, '&', '&&', [rfReplaceAll])
+          Item.Caption := StringReplace(RotuloProyecto(P.Proyecto, P.Nombre),
+            '&', '&&', [rfReplaceAll])
         else
-          Item.Caption := StringReplace(P.Grupo + ' · ' + P.Nombre,'&','&&',[rfReplaceAll]);
+          Item.Caption := StringReplace(P.Grupo + ' · ' +
+            RotuloProyecto(P.Proyecto, P.Nombre), '&', '&&', [rfReplaceAll]);
         i := Padre.Count;
         if P.TieneConfiguracionMenu and (P.PosicionMenu > 0) and
            (P.PosicionMenu <= i) then
@@ -1492,7 +1483,7 @@ end;
 
 procedure TfrmMtoPrincipal.EditorPaginasClick(Sender: TObject);
 begin
-  if EditarPaginasExtension(Self, Sender = mnuIdiomasProyecto) then
+  if EditarPaginasExtension(Self) then
     MenuConsultoriaClick(nil);
 end;
 
@@ -3150,7 +3141,7 @@ begin
   end;
 end;
 
-procedure TfrmMtoPrincipal.OfrecerScriptsPendientesActualizacion;
+procedure TfrmMtoPrincipal.RevisarScriptsPendientesActualizacion;
 var
   Estado: TEstadoActualizacion;
   sError: string;
@@ -3161,17 +3152,14 @@ begin
     if not RevalidarScriptsPendientesActualizacion(ConexionPrincipal,
       Estado, sError) then
       RegistroLog.RegistrarAviso(sError);
+    // El estado de la publicación puede corresponder a otro modelo.
+    // La integridad del arranque ya se contrastó con el ejecutable.
     if Estado.Existe and Estado.HayScriptsPendientes and
-       Estado.CorrespondeABase(ConexionPrincipal.Server,
-         ConexionPrincipal.Port, ConexionPrincipal.Database) and
-       (MessageDlg_fza(
-          Format(
-            SPreguntaAplicarScriptsPendientesArranque,
-            [Length(Estado.Pendientes)]),
-          mtWarning,
-          [mbYes, mbNo],
-          0) = mrYes) then
-      EjecutarPantallaActualizacion(mpaAplicarPendientes);
+      Estado.CorrespondeABase(ConexionPrincipal.Server,
+        ConexionPrincipal.Port, ConexionPrincipal.Database) then
+      RegistroLog.RegistrarInformacion(Format(
+        'Actualización %s con %d scripts pendientes de revisión.',
+        [Estado.VersionDestino, Length(Estado.Pendientes)]));
   end;
 end;
 

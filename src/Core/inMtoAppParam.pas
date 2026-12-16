@@ -769,6 +769,7 @@ begin
   Strings.Add(IDIOMA_INGLES);
   Strings.Add(IDIOMA_CATALAN);
   Strings.Add(IDIOMA_CHINO_SIMPLIFICADO);
+  Strings.Add(IDIOMA_ITALIANO);
   arrIdiomas := FRepositorioPersistencia.ListarIdiomas;
   for sIdioma in arrIdiomas do
   begin
@@ -789,7 +790,8 @@ begin
   Result :=
     SameText(AIdioma, IDIOMA_INGLES) or
     SameText(AIdioma, IDIOMA_CATALAN) or
-    SameText(AIdioma, IDIOMA_CHINO_SIMPLIFICADO);
+    SameText(AIdioma, IDIOMA_CHINO_SIMPLIFICADO) or
+    SameText(AIdioma, IDIOMA_ITALIANO);
 end;
 
 function TfrmMtoAppParam.ValorParametroInspector(

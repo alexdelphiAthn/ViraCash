@@ -26,6 +26,7 @@ type
     Atajo: Word;
   end;
 
+function LiteralDfm(const ATexto: string): string;
 function AccionesDisenadas(const AProyecto: string): TArray<TAccionDisenada>;
 
 // Devuelve el texto del formulario con los campos que faltaban. ATipos

@@ -786,7 +786,7 @@
     (Original: 'Constants'; Espanol: 'Constantes'; Catalan: 'Constants'; Ingles: 'Constants'; Chino: '常量'),
     (Original: 'Variables'; Espanol: 'Variables'; Catalan: 'Variables'; Ingles: 'Variables'; Chino: '变量')
   );
-  TextosConsultoria: array[0..624] of TTextoIdioma = (
+  TextosConsultoria: array[0..635] of TTextoIdioma = (
     (Original: 'Restaure el control obligatorio «%s» en Pantalla.';
      Espanol: 'Restaure el control obligatorio «%s» en Pantalla.';
      Catalan: 'Restaureu el control obligatori «%s» a Pantalla.';
@@ -1128,6 +1128,15 @@
     (Original: 'Añadir como pestaña del mantenimiento'; Espanol: 'Añadir como pestaña del mantenimiento';
      Catalan: 'Afegeix com a pestanya del manteniment'; Ingles: 'Add as a maintenance tab';
      Chino: '添加为维护界面的选项卡'),
+    (Original: 'Para añadir una pestaña, abra primero el mantenimiento y ' +
+       'déjelo abierto al entrar en Consultoría.';
+     Espanol: 'Para añadir una pestaña, abra primero el mantenimiento y ' +
+       'déjelo abierto al entrar en Consultoría.';
+     Catalan: 'Per afegir una pestanya, obriu primer el manteniment i ' +
+       'deixeu-lo obert en entrar a Consultoria.';
+     Ingles: 'To add a tab, open the maintenance screen first and keep it ' +
+       'open when you enter Consultancy.';
+     Chino: '要添加选项卡，请先打开维护界面，并在进入实施设计时保持该界面打开。'),
     (Original: 'Clave principal'; Espanol: 'Clave principal';
      Catalan: 'Clau principal'; Ingles: 'Primary key';
      Chino: '主键'),
@@ -1435,6 +1444,46 @@
     (Original: 'Clave'; Espanol: 'Clave';
      Catalan: 'Clau'; Ingles: 'Key';
      Chino: '文本键'),
+    (Original: 'Idioma de destino';
+     Espanol: 'Idioma de destino';
+     Catalan: 'Idioma de destinació';
+     Ingles: 'Target language'; Chino: '目标语言'),
+    (Original: 'Pendientes al abrir (%d)';
+     Espanol: 'Pendientes al abrir (%d)';
+     Catalan: 'Pendents en obrir (%d)';
+     Ingles: 'Pending on opening (%d)'; Chino: '打开时待翻译 (%d)'),
+    (Original: 'Mostrar también los traducidos';
+     Espanol: 'Mostrar también los traducidos';
+     Catalan: 'Mostra també els traduïts';
+     Ingles: 'Include translated texts'; Chino: '同时显示已翻译内容'),
+    (Original: 'Pendiente';
+     Espanol: 'Pendiente';
+     Catalan: 'Pendent';
+     Ingles: 'Pending'; Chino: '待翻译'),
+    (Original: 'Traducido';
+     Espanol: 'Traducido';
+     Catalan: 'Traduït';
+     Ingles: 'Translated'; Chino: '已翻译'),
+    (Original: 'Sugerencia';
+     Espanol: 'Sugerencia';
+     Catalan: 'Suggeriment';
+     Ingles: 'Suggestion'; Chino: '建议'),
+    (Original: 'En revisión';
+     Espanol: 'En revisión';
+     Catalan: 'En revisió';
+     Ingles: 'In review'; Chino: '审核中'),
+    (Original: 'Estado';
+     Espanol: 'Estado';
+     Catalan: 'Estat';
+     Ingles: 'Status'; Chino: '状态'),
+    (Original: 'Italiano';
+     Espanol: 'Italiano';
+     Catalan: 'Italià';
+     Ingles: 'Italian'; Chino: '意大利语'),
+    (Original: 'Proyecto ilegible.';
+     Espanol: 'Proyecto ilegible.';
+     Catalan: 'Projecte il·legible.';
+     Ingles: 'Cannot read the project.'; Chino: '无法读取项目。'),
     (Original: 'Añadir texto'; Espanol: 'Añadir texto';
      Catalan: 'Afegeix text'; Ingles: 'Add text';
      Chino: '添加文本'),

@@ -23,6 +23,7 @@ const
   IDIOMA_INGLES = 'en-GB';
   IDIOMA_CATALAN = 'ca-ES';
   IDIOMA_CHINO_SIMPLIFICADO = 'zh-CN';
+  IDIOMA_ITALIANO = 'it-IT';
   IDIOMA_PSEUDO = 'qps-ploc';
 
 type

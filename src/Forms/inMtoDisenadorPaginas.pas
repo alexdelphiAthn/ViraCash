@@ -54,8 +54,7 @@ type
       Boolean; static;
   end;
 
-function EditarPaginasExtension(Anfitrion: TfrmBase;
-  AbrirIdiomas: Boolean = False): Boolean;
+function EditarPaginasExtension(Anfitrion: TfrmBase): Boolean;
 procedure ActualizarPestanasExtension(AFormulario: TfrmBase);
 
 implementation
@@ -758,8 +757,7 @@ begin
   ModalResult := mrOk;
 end;
 
-function EditarPaginasExtension(Anfitrion: TfrmBase;
-  AbrirIdiomas: Boolean): Boolean;
+function EditarPaginasExtension(Anfitrion: TfrmBase): Boolean;
 var
   Repo: TRepositorioPaginas;
   i: Integer;
@@ -767,7 +765,7 @@ begin
   Repo := TRepositorioPaginas.Create(Anfitrion.ConexionPrincipal,
     Anfitrion.Permisos,Anfitrion.IdentidadSesion.Usuario);
   try
-    Result := EditarConsultoriaTMS(Anfitrion, Repo, AbrirIdiomas);
+    Result := EditarConsultoriaTMS(Anfitrion, Repo);
     if Result then
       for i := 0 to Screen.FormCount-1 do
         if Screen.Forms[i] is TfrmMtoGen then

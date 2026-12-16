@@ -965,14 +965,6 @@
         ShortCut = 16498
         OnClick = EditorPaginasClick
       end
-      object mnuIdiomasProyecto: TMenuItem
-        Caption = 'Editor de idiomas…'
-        OnClick = EditorPaginasClick
-      end
-      object mnuAyudaConsultoria: TMenuItem
-        Caption = 'Ayuda de programaci'#243'n'#8230
-        OnClick = AyudaConsultoriaClick
-      end
       object mnuCarnetConsultoria: TMenuItem
         Caption = 'Carnet de cliente'
         object mnuReglaCarnet: TMenuItem

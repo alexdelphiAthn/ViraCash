@@ -484,6 +484,7 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <DCCReference Include="src\Lib\inLibVariablesScripter.pas"/>
         <DCCReference Include="src\Lib\inLibEditorCodigoConsultoria.pas"/>
         <DCCReference Include="src\Forms\inMtoIdiomasProyecto.pas"/>
+        <DCCReference Include="src\Lib\inLibLiteralesProyecto.pas"/>
         <DCCReference Include="src\Lib\inLibTextosProyecto.pas"/>
         <DCCReference Include="src\Lib\inLibEnlacesConsultoria.pas"/>
         <DCCReference Include="src\Lib\inLibIdiomaConsultoria.pas"/>
@@ -2166,6 +2167,7 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <DCCReference Include="src\Lib\inLibSepaRemesasCompraLecturasIntf.pas"/>
         <DCCReference Include="src\Lib\inLibTraduccionesDescargaPersistenciaIntf.pas"/>
         <DCCReference Include="src\Lib\inLibTraduccionesPersistenciaIntf.pas"/>
+        <DCCReference Include="src\Lib\inLibCacheCatalogoTraducciones.pas"/>
         <DCCReference Include="src\Lib\inLibUnidadesMedidaPersistenciaIntf.pas"/>
         <DCCReference Include="src\Lib\inLibValidacionDocumentoLecturasIntf.pas"/>
         <DCCReference Include="src\Lib\inLibValoresAutomaticosPersistenciaIntf.pas"/>

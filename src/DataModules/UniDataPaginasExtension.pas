@@ -5,7 +5,8 @@ interface
 
 uses
   System.Classes, System.SysUtils, System.Variants, Data.DB, Uni,
-  inLibPermisosIntf, inLibCargaMasivaArticulosPersistenciaIntf;
+  inLibPermisosIntf, inLibCargaMasivaArticulosPersistenciaIntf,
+  inLibLiteralesProyecto;
 
 type
   EValidacionPagina = class(EArgumentException);
@@ -104,6 +105,8 @@ type
     procedure TemporadasPromocion(ADestino: TStrings);
     function Activas: TArray<TPaginaExtension>;
     function Borradores: TArray<TPaginaExtension>;
+    procedure LeerTraducciones(const AIdioma, AGrupo: string;
+      AMemoria: TMemoriaTraduccion);
     procedure GuardarBorrador(var Pagina: TPaginaExtension);
     procedure CambiarPublicacion(var Paginas: TArray<TPaginaExtension>;
       Activar: Boolean);
@@ -161,7 +164,7 @@ uses
   inLibPromocionConsultoria, UniDataCargaMasivaArticulosRepositorio,
   System.JSON, System.StrUtils, System.Hash, Vcl.Menus, DBAccess,
   inLibMsgPaginasExtension, inLibIdiomaConsultoria, inLibErroresBBDD,
-  inLibRegistroPantallas;
+  inLibRegistroPantallas, inLibTraduccionesIntf;
 
 const
   Prefijo = 'Pagina/';
@@ -665,6 +668,53 @@ begin
   if not PuedeDisenar then
     raise EInvalidOpException.Create(SFaltaPermisoDiseno);
   Result := Listar(False,False);
+end;
+
+procedure TRepositorioPaginas.LeerTraducciones(const AIdioma, AGrupo: string;
+  AMemoria: TMemoriaTraduccion);
+var
+  Q: TUniQuery;
+  P: TPaginaExtension;
+  Otros: TJSONValue;
+  Vistos: TStringList;
+begin
+  if not PuedeDisenar then
+    raise EInvalidOpException.Create(SFaltaPermisoDiseno);
+  Q := Consulta('SELECT B.TEXTO_TRAD, T.TEXTO_TRAD AS DESTINO ' +
+    'FROM fza_traducciones B JOIN fza_traducciones T ' +
+    'ON T.CLAVE_TRAD = B.CLAVE_TRAD ' +
+    'WHERE B.IDIOMA_TRAD = :base AND T.IDIOMA_TRAD = :destino ' +
+    'AND B.ESACTIVO_TRAD = ''S'' AND T.ESACTIVO_TRAD = ''S''');
+  try
+    Q.ParamByName('base').AsString := IDIOMA_ESPANOL;
+    Q.ParamByName('destino').AsString := AIdioma;
+    Q.Open;
+    while not Q.Eof do
+    begin
+      AMemoria.Incorporar(Q.Fields[0].AsString, Q.Fields[1].AsString);
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+  Vistos := TStringList.Create;
+  try
+    for P in Borradores do
+      if (P.Proyecto <> '') and not SameText(P.Grupo, AGrupo) and
+        (Vistos.IndexOf(P.Grupo) < 0) then
+      begin
+        Vistos.Add(P.Grupo);
+        Otros := TJSONObject.ParseJSONValue(P.Proyecto);
+        try
+          if Otros is TJSONObject then
+            AMemoria.Leer(CatalogoProyecto(TJSONObject(Otros)), AIdioma);
+        finally
+          Otros.Free;
+        end;
+      end;
+  finally
+    Vistos.Free;
+  end;
 end;
 
 function TRepositorioPaginas.Borradores: TArray<TPaginaExtension>;

@@ -16,13 +16,71 @@ type
     function Texto(const Clave, Predeterminado: string): string;
   end;
 
-const
-  ClaveIdiomasProyecto = 'idiomas.json';
+function IdiomaProyecto: string;
+function RotuloProyecto(const AProyecto, ATexto: string): string;
+procedure TraducirRotulos(const AProyecto: string; ARotulos: TStrings);
 
 implementation
 
 uses
-  System.TypInfo, System.Rtti, inLibTraduccionesIntf, inLibTraducciones;
+  System.TypInfo, System.Rtti, System.SysUtils, inLibTraduccionesIntf,
+  inLibTraducciones, inLibLiteralesProyecto;
+
+function IdiomaProyecto: string;
+var
+  Servicio: IServicioTraducciones;
+begin
+  Servicio := ResolverServicioTraducciones(nil);
+  Result := IDIOMA_ESPANOL;
+  if Assigned(Servicio) then
+    Result := Servicio.Idioma;
+end;
+
+function RotuloProyecto(const AProyecto, ATexto: string): string;
+var
+  Archivos: TJSONValue;
+  Idioma: string;
+begin
+  Result := ATexto;
+  Idioma := IdiomaProyecto;
+  if (Idioma <> IDIOMA_ESPANOL) and AProyecto.Contains(PrefijoLiteral) then
+  begin
+    Archivos := TJSONObject.ParseJSONValue(AProyecto);
+    try
+      if Archivos is TJSONObject then
+        Result := TraducirLiteral(CatalogoProyecto(TJSONObject(Archivos)),
+          ATexto, Idioma);
+    finally
+      Archivos.Free;
+    end;
+  end;
+end;
+
+procedure TraducirRotulos(const AProyecto: string; ARotulos: TStrings);
+var
+  Archivos: TJSONValue;
+  Catalogo: TJSONObject;
+  Idioma: string;
+  I: Integer;
+begin
+  Idioma := IdiomaProyecto;
+  if (Idioma <> IDIOMA_ESPANOL) and AProyecto.Contains(PrefijoLiteral) then
+  begin
+    Archivos := TJSONObject.ParseJSONValue(AProyecto);
+    try
+      if Archivos is TJSONObject then
+      begin
+        Catalogo := CatalogoProyecto(TJSONObject(Archivos));
+        for I := 0 to ARotulos.Count - 1 do
+          if ARotulos.Names[I] <> '' then
+            ARotulos.ValueFromIndex[I] := TraducirLiteral(Catalogo,
+              ARotulos.ValueFromIndex[I], Idioma);
+      end;
+    finally
+      Archivos.Free;
+    end;
+  end;
+end;
 
 constructor TTextosProyecto.Crear(Motor: TatCustomScripter;
   Archivos: TJSONObject);
@@ -44,24 +102,20 @@ end;
 
 function TTextosProyecto.Texto(const Clave, Predeterminado: string): string;
 var
-  Catalogo, Fila: TJSONValue;
+  Catalogo: TJSONObject;
+  Fila: TJSONValue;
   Valor: string;
 begin
   Result := Predeterminado;
-  if Assigned(FArchivos) then
+  Catalogo := CatalogoProyecto(FArchivos);
+  if Assigned(Catalogo) then
   begin
-    Catalogo := FArchivos.GetValue(ClaveIdiomasProyecto);
-    if Catalogo is TJSONObject then
-    begin
-      Fila := TJSONObject(Catalogo).GetValue(Clave);
-      if Fila is TJSONObject then
-      begin
-        Valor := TJSONObject(Fila).GetValue<string>(Idioma, '');
-        if Valor = '' then
-          Valor := TJSONObject(Fila).GetValue<string>(IDIOMA_ESPANOL, '');
-        if Valor <> '' then Result := Valor;
-      end;
-    end;
+    Fila := Catalogo.GetValue(Clave);
+    Valor := TextoFila(Fila, Idioma);
+    if Valor = '' then
+      Valor := TextoFila(Fila, IDIOMA_ESPANOL);
+    if Valor <> '' then
+      Result := Valor;
   end;
 end;
 

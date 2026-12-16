@@ -93,7 +93,8 @@ uses
   ap_Classes, ap_SysUtils, ap_Controls, ap_Forms, ap_Graphics, ap_Dialogs,
   ap_ExtCtrls, ap_StdCtrls, inLibMensajesVcl, UniDataLlamadasCliente,
   inMtoLlamadasAccionesVcl, inLibMenusScripter, inLibMsgScripter,
-  inLibFichaConsultoria, inLibIdiomaConsultoria;
+  inLibFichaConsultoria, inLibIdiomaConsultoria, inLibLiteralesProyecto,
+  inLibTextosProyecto;
 
 {$R 'Consultoria\Llamadas.res'}
 
@@ -383,6 +384,10 @@ begin
   if not (oArchivo is TJSONString) then
     raise EConvertError.CreateFmt(SFaltaArchivo, [ANombre]);
   ATexto := oArchivo.Value;
+  if not FEnDisenador and SameText(FNombreProyecto, 'Pagina.ssproj') and
+    (ATipo in [iftScript, iftForm]) then
+    ATexto := ProcesarLiterales(CatalogoProyecto(FArchivos), ANombre,
+      ATexto, IdiomaProyecto);
   // Los formularios guardados antes de corregir la plantilla traen la
   // posición como propiedad real y el diseñador los centraba.
   if ATipo = iftForm then

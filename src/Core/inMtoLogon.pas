@@ -365,7 +365,7 @@ begin
     Caption := FTituloBase;
   AsignarTraducciones(
     TServicioTraducciones.Create(
-      TLectorCatalogoTraduccionesUniDAC.Create(FConexionLogon),
+      TLectorCatalogoTraduccionesUniDAC.Create(FConexionLogon, RegistroLog),
       RegistroLog,
       ObtenerIdiomaConfigurado(
         TLectorIdiomaConfiguradoUniDAC.Create(FConexionLogon),

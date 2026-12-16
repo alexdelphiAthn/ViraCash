@@ -266,7 +266,8 @@ function TfrmModalActualizacion.DecidirScripts(
 var
   sPregunta: string;
 begin
-  TfrmModalMensajeTexto.Mostrar(Self, TextoScriptsFaltantes(AFaltantes));
+  if not FAlArrancar then
+    TfrmModalMensajeTexto.Mostrar(Self, TextoScriptsFaltantes(AFaltantes));
   // Sin versión nueva no hay que salir del programa al terminar, así que
   // no se advierte de ello.
   if AHayVersionNueva then
@@ -292,7 +293,8 @@ function TfrmModalActualizacion.DecidirModo(
 var
   sSalir: string;
 begin
-  TfrmModalMensajeTexto.Mostrar(Self, TextoScriptsFaltantes(AFaltantes));
+  if not FAlArrancar then
+    TfrmModalMensajeTexto.Mostrar(Self, TextoScriptsFaltantes(AFaltantes));
   sSalir := '';
   if AHayVersionNueva then
     sSalir := SAvisoSalirTrasScripts;

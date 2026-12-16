@@ -113,6 +113,7 @@ implementation
 uses
   inLibColeccionesScripter,
   inLibIdiomaConsultoria, inLibTextosProyecto, inLibEnlacesConsultoria,
+  inLibLiteralesProyecto,
   System.JSON, System.StrUtils,
   System.Variants, System.Rtti, System.TypInfo, System.UITypes, Vcl.Dialogs,
   inMtoModalImpConsultoria, cxGridLevel, cxDBEdit, cxTextEdit, cxCalendar, cxMemo,
@@ -173,7 +174,8 @@ begin
       Motor.AddObject('Registro',Registro);
       Error := '';
       Motor.AddVariable('Error',Error);
-      Motor.SourceCode.Text := Codigo;
+      Motor.SourceCode.Text := ProcesarLiterales(CatalogoProyecto(Archivos),
+        'AntesGuardar.psc', Codigo, IdiomaProyecto);
       Motor.Compile;
       if Assigned(Datos) then
       begin
@@ -268,10 +270,15 @@ constructor TSelectoresPagina.Crear(AOwner: TComponent;
 var
   R: TReferenciaPagina;
   oOrigen: TDataSource;
+  I: Integer;
 begin
   inherited Create(AOwner);
   FRepo := ARepo;
   FPagina := APagina;
+  FPagina.Referencias := Copy(APagina.Referencias);
+  for I := 0 to High(FPagina.Referencias) do
+    FPagina.Referencias[I].Etiqueta := RotuloProyecto(APagina.Proyecto,
+      APagina.Referencias[I].Etiqueta);
   FCampos := TStringList.Create;
   FCampos.CaseSensitive := False;
   for R in FPagina.Referencias do
@@ -484,6 +491,7 @@ begin
     FVista.ClearItems;
     Nombres.CommaText := FPagina.Campos;
     Rotulos.Text := FPagina.RotulosLista;
+    TraducirRotulos(FPagina.Proyecto, Rotulos);
     Anchos.Text := FPagina.AnchosLista;
     for F in Q.Fields do
       if (FPagina.Tipo = Procedimiento) or (Nombres.IndexOf(F.FieldName)>=0) then
@@ -580,6 +588,7 @@ begin
   Rotulos := TStringList.Create;
   try
     Rotulos.Text := FPagina.RotulosFicha;
+    TraducirRotulos(FPagina.Proyecto, Rotulos);
     Contenedor := Ventana;
     if Assigned(FFormularioFicha) then
     begin
@@ -589,7 +598,7 @@ begin
     end
     else
     begin
-      Ventana.Caption := FPagina.Nombre;
+      Ventana.Caption := RotuloProyecto(FPagina.Proyecto, FPagina.Nombre);
       TfrmBase(Ventana).Position := poOwnerFormCenter;
       Ventana.ClientWidth := ScaleValue(600);
       Ventana.ClientHeight := ScaleValue(440);
@@ -725,7 +734,8 @@ begin
       begin
         Valor := '';
         if Aceptado then
-          Aceptado := InputQuery(P.Nombre,Campo,Valor);
+          Aceptado := InputQuery(RotuloProyecto(P.Proyecto, P.Nombre),
+            Campo, Valor);
         Valores.Add(Valor);
       end;
     end;
@@ -733,7 +743,7 @@ begin
     begin
       Ventana := TfrmVentanaPagina.Create(AOwner);
       try
-        Ventana.Caption := P.Nombre;
+        Ventana.Caption := RotuloProyecto(P.Proyecto, P.Nombre);
         Ventana.Position := poOwnerFormCenter;
         Ventana.Width := Ventana.ScaleValue(900);
         Ventana.Height := Ventana.ScaleValue(540);
@@ -899,7 +909,8 @@ begin
   try
     Tab.Repo := Repo;
     Tab.Pagina := P;
-    Tab.Vincular(PC, DS, P.Maestro, P.Nombre, TextoConsultoria('Seleccione un registro guardado.'));
+    Tab.Vincular(PC, DS, P.Maestro, RotuloProyecto(P.Proyecto, P.Nombre),
+      TextoConsultoria('Seleccione un registro guardado.'));
   except
     Tab.Free;
     raise;

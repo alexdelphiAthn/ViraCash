@@ -254,23 +254,33 @@
         Properties.DropDownListStyle = lsFixedList
         Properties.OnChange = ElegirDestino
       end
+      object lblNotaMantenimiento: TcxLabel
+        Left = 16
+        Top = 140
+        AutoSize = False
+        Caption = 'Para añadir una pestaña, abra primero el mantenimiento y ' +
+          'déjelo abierto al entrar en Consultoría.'
+        Properties.WordWrap = True
+        Width = 710
+        Height = 40
+      end
       object lblMaestro: TcxLabel
         Left = 16
-        Top = 154
+        Top = 182
         Width = 690
         Height = 21
         Caption = 'Clave principal'
       end
       object lblEnlace: TcxLabel
         Left = 16
-        Top = 202
+        Top = 209
         Width = 690
         Height = 21
         Caption = 'Campo del origen que coincide con la clave principal'
       end
       object cmbEnlace: TcxComboBox
         Left = 16
-        Top = 232
+        Top = 235
         Width = 440
         Height = 27
         Properties.DropDownListStyle = lsFixedList

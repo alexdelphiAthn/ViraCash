@@ -114,7 +114,7 @@ uses
   inMtoProyectoConsultoria, inMtoModalImpConsultoria, inLibErroresBBDD,
   inLibRegistroPantallas, inLibUnitForm, inLibFichaConsultoria,
   UniDataDestinoFacturaRepositorio, inMtoConsultoriaLlamadas,
-  inLibMenuIconos;
+  inLibMenuIconos, inLibTextosProyecto;
 
 const
   PREFIJO_PERMISO = 'consultoria.';
@@ -157,7 +157,7 @@ begin
     Name := 'frmVistaPreviaConsultoria'
   else
     Name := PREFIJO_NOMBRE + Copy(THashSHA2.GetHashString(FPagina.Id), 1, 24);
-  Caption := FPagina.RotuloPantalla;
+  Caption := RotuloProyecto(FPagina.Proyecto, FPagina.RotuloPantalla);
 end;
 
 function TfrmMtoConsultoria.ClavePerfilAspecto: string;
@@ -313,6 +313,7 @@ begin
   try
     oNombres.CommaText := FPagina.Campos;
     oRotulos.Text := FPagina.RotulosLista;
+    TraducirRotulos(FPagina.Proyecto, oRotulos);
     oAnchos.Text := FPagina.AnchosLista;
     if Length(FPagina.Referencias) > 0 then
       FSelectores := TSelectoresPagina.Crear(Self, FDatos.Repositorio,
@@ -474,7 +475,8 @@ begin
     else
       // El número delante da el atajo Alt+1, Alt+2… a cada pestaña.
       oPadre := PestanaDetalle(Format('&%d %s',
-        [i + 1, FPagina.Detalles[i].Titulo]), i);
+        [i + 1, RotuloProyecto(FPagina.Proyecto,
+          FPagina.Detalles[i].Titulo)]), i);
     CrearRejillaDetalle(oPadre, i, oPublicadas);
   end;
   AplicarPerfilAControlesTardios;
@@ -556,6 +558,7 @@ begin
     if oNombres.Count = 0 then
       oLineas.GetFieldNames(oNombres);
     oRotulos.Text := oEstilo.RotulosLista;
+    TraducirRotulos(oEstilo.Proyecto, oRotulos);
     oAnchos.Text := oEstilo.AnchosLista;
     for sCampo in oNombres do
     begin
@@ -644,6 +647,7 @@ begin
   oRotulos := TStringList.Create;
   try
     oRotulos.Text := FPagina.RotulosFicha;
+    TraducirRotulos(FPagina.Proyecto, oRotulos);
     iY := MARGEN;
     for i := 0 to cxGrdDBTabPrin.ColumnCount - 1 do
     begin
@@ -835,7 +839,7 @@ begin
     TContextoAutorizacionPantalla.Crear((AOwner as TfrmBase).Permisos),
     APagina, True, AOrigenDepuracion);
   try
-    sTitulo := APagina.RotuloPantalla;
+    sTitulo := RotuloProyecto(APagina.Proyecto, APagina.RotuloPantalla);
     if sTitulo = '' then
       sTitulo := APagina.Origen;
     oPantalla.Caption := Format(TextoConsultoria('Vista previa de %s'),
@@ -913,7 +917,7 @@ begin
     else
     begin
       oAnfitrion.PrepararAperturaPantalla;
-      sTitulo := APagina.RotuloPantalla;
+      sTitulo := RotuloProyecto(APagina.Proyecto, APagina.RotuloPantalla);
       iIcono := -1;
       if APagina.TienePantallaPropia then
       begin
