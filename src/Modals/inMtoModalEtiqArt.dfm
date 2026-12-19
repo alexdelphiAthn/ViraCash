@@ -59,6 +59,24 @@
       TabOrder = 6
       Transparent = True
     end
+    object lblCopiasLote: TcxLabel
+      Left = 12
+      Top = 44
+      TabOrder = 9
+      Transparent = True
+      Visible = False
+    end
+    object spnCopiasLote: TcxSpinEdit
+      Left = 156
+      Top = 40
+      Properties.MinValue = 1.000000000000000000
+      Properties.MaxValue = 2147483647.000000000000000000
+      Properties.ValueType = vtInt
+      TabOrder = 10
+      Value = 1
+      Visible = False
+      Width = 96
+    end
     object cbbTarifa: TcxComboBox
       Left = 156
       Top = 72

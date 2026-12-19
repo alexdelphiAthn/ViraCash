@@ -28,6 +28,12 @@ resourcestring
     'ver el reparto actualizado; los cambios sin guardar se perderán.';
   SErrorSkuDistribucionFueraDocumento =
     'La unidad %s ya no está en el documento de trabajo.';
+  SErrorDistribucionSuperaRecepcion =
+    'El reparto de %s en el almacén %s supera lo recibido en el albarán.';
+  SErrorDistribucionRecepcionSinAltasManuales =
+    'La distribución de un albarán sólo admite unidades de esa recepción.';
+  SErrorTraspasoSuperaLoteRecepcion =
+    'No quedan suficientes unidades de %s, lote %s, en esta recepción.';
   SErrorPropuestaTraspasoNoPendiente =
     'La propuesta de traspaso %d ya no está pendiente o no corresponde ' +
     'al origen %s y al destino %s.';
@@ -68,6 +74,9 @@ resourcestring
   STextoFilaPorRepartirDistribucion = 'Por repartir del documento';
   SAvisoDistribucionSinUnidades =
     'El origen fijado no tiene esa talla: se han asignado %s.';
+  SAvisoDistribucionLimiteRecepcion =
+    'El albarán no tiene más unidades disponibles de esa talla. ' +
+    'Se han asignado %s.';
   SAvisoDistribucionSinExistencias =
     'No hay más existencias en el origen (%s; mínimo en origen %s): se ' +
     'han asignado %s.';
@@ -133,7 +142,7 @@ resourcestring
   SCaptionColUnidadesPropuesta = 'Unidades';
   SCaptionColEstadoPropuesta = 'Estado';
   SCaptionColFaltaStockPropuesta = 'Falta stock';
-  SCaptionColTraspasoPropuesta = 'Traspaso';
+  SCaptionColTraspasoPropuesta = 'Traspasos';
   SCaptionColOperacionPropuesta = 'Operación';
   SCaptionColMotivoPropuesta = 'Motivo';
   SCaptionColResolucionPropuesta = 'Resuelta';

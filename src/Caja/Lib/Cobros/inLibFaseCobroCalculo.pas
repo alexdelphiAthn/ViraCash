@@ -111,6 +111,8 @@ type
       const ALineas: TArray<TLineaCobroParcial>;
       ADineroEntregado: Currency): Currency; static;
   public
+    class function SaldoDepositoPendiente(
+      const ALinea: TLineaCobroParcial): Currency; static;
     class function ImporteDevolucionAplicable(ATotal: Currency;
       const AOrigenDeposito: string): Currency; static;
     class procedure Transformar(
@@ -311,6 +313,14 @@ begin
   Result := (ALinea.VieneDeDeposito = 'S') and
     (ALinea.AccionDeposito = 'COBRAR') and
     (ALinea.Total > 0);
+end;
+
+class function TCalculadorCobroParcial.SaldoDepositoPendiente(
+  const ALinea: TLineaCobroParcial): Currency;
+begin
+  Result := 0;
+  if EsDepositoPendiente(ALinea) and (Trim(ALinea.IdDeposito) <> '') then
+    Result := Max(0, ALinea.Total - ALinea.AnticipoPrevio);
 end;
 
 class function TCalculadorCobroParcial.EsPrendaNueva(

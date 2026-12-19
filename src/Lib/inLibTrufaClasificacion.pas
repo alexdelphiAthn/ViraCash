@@ -220,6 +220,9 @@ resourcestring
     'Indique fecha, país y lote de campo válido';
   SErrorTrufaIndicarBrutoTara =
     'Indique el peso bruto y la tara en kg';
+  SErrorRecogidasDesactivadas =
+    'Active las recogidas de materias primas en Trazabilidad y el REAGP ' +
+    'en Impuestos.';
   SErrorTrufaVarianteRecogida =
     'Reciba la especie en la variante RECOGIDA';
   SErrorTrufaTerminarEdicionAntes =

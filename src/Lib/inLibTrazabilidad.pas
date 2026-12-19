@@ -26,6 +26,7 @@ const
   // Interruptores de aplicación (categoría «Trazabilidad», False).
   PARAMETRO_TRAZABILIDAD_LOTES = 'appTrazabilidadLotes';
   PARAMETRO_TRAZABILIDAD_SERIES = 'appTrazabilidadSeries';
+  PARAMETRO_RECOGIDAS = 'appRecogidasMateriasPrimas';
   PARAMETRO_GARANTIAS = 'appGarantias';
   // Parámetros que solo se muestran con su interruptor encendido.
   PARAMETRO_GENERAR_CODIGO_LOTE = 'appGenerarCodigoBarrasLote';
@@ -76,6 +77,7 @@ type
     function ParametroVisible(const ANombre: string): Boolean;
   end;
 
+function RecogidasEnUso(const AParametros: IParametros): Boolean;
 function GeneracionCodigosLoteActiva(
   const AParametros: IParametros): Boolean;
 function PatronLoteRecepcionValido(const APatron: string): Boolean;
@@ -307,6 +309,13 @@ begin
     if bFaltaDato then
       Result := '';
   end;
+end;
+
+function RecogidasEnUso(const AParametros: IParametros): Boolean;
+begin
+  Result := Assigned(AParametros) and
+    AParametros.GetBool(PARAMETRO_RECOGIDAS, False) and
+    AParametros.GetBool('appUsarReagp', False);
 end;
 
 function GeneracionCodigosLoteActiva(

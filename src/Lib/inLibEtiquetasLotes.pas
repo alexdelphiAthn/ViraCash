@@ -50,9 +50,7 @@ type
 // «S/N 3569…».
 function TextoLoteEtiqueta(const ALote: TLoteEtiqueta): string;
 
-// Lote o serie de la pestaña «Lotes / Series» de la ficha: una etiqueta
-// por unidad entera en stock de esa fila (una si es serie o si no llega a
-// una unidad), con su caducidad.
+// Reimpresión desde la ficha: una copia inicial con los datos del lote.
 function LoteEtiquetaDeArticulo(const ALote: TLoteArticulo): TLoteEtiqueta;
 
 // Como ExpandirEtiquetasPorCantidades, pero cada lote de ALotes saca sus
@@ -109,8 +107,6 @@ begin
   Result.Temporada := ALote.Temporada;
   Result.NombreProveedor := ALote.NombreProveedor;
   Result.Copias := 1;
-  if (ALote.Modo <> mtSerie) and (ALote.Stock >= 1) then
-    Result.Copias := Trunc(ALote.Stock);
 end;
 
 function LeerFila(ADataSet: TDataSet): TFilaEtiqueta;

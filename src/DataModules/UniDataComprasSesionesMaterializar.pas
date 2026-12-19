@@ -64,7 +64,7 @@ type
     // diálogo; negativa = la hora actual.
     function MaterializarAlbaran(
       const AUsuario, ASerie, AAlmacen, AFiltroAlmacen: string;
-      AHoraMovimiento: TDateTime):
+      AHoraMovimiento: TDateTime; const APedido: TDocumentoMaterializado):
       TDocumentoMaterializado;
     procedure CerrarSesion(
       const APedido, AAlbaran: TDocumentoMaterializado;
@@ -192,7 +192,7 @@ end;
 function TPersistenciaMaterializacionComprasSesiones.
   MaterializarAlbaran(
     const AUsuario, ASerie, AAlmacen, AFiltroAlmacen: string;
-    AHoraMovimiento: TDateTime):
+    AHoraMovimiento: TDateTime; const APedido: TDocumentoMaterializado):
     TDocumentoMaterializado;
 begin
   Result := MaterializarAlbaranSesion(
@@ -203,7 +203,8 @@ begin
     ASerie,
     AAlmacen,
     AFiltroAlmacen,
-    AHoraMovimiento);
+    AHoraMovimiento,
+    APedido);
 end;
 procedure TPersistenciaMaterializacionComprasSesiones.
   CerrarSesion(

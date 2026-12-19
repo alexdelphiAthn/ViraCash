@@ -602,8 +602,12 @@ resourcestring
     'Elige un kit del proveedor en el desplegable.';
   SPreguntaBorrarLineaSesionCompra =
     '¿Borrar la línea seleccionada?';
+  SPreguntaDescartarEdicionLineaSesionCompra =
+    '¿Descartar los cambios pendientes de esta línea?';
   SErrorSesionYaMaterializada =
     'La sesión ya está cerrada. No se puede materializar dos veces.';
+  SErrorLineasPedidoYAlbaranSesion =
+    'Las líneas del pedido y del albarán de la sesión no coinciden.';
   // Un documento por almacén: almacenes sin serie propia (una línea por
   // almacén y documento: almacén, documento y serie que usará).
   SAvisoAlmacenesSinSeriePropia =

@@ -58,6 +58,11 @@ type
     function InterceptarCierre: Boolean;
   end;
 
+  IReaperturaMantenimiento = interface
+    ['{072E90C7-1644-4760-820D-FA7DBB840263}']
+    function PrepararReapertura: Boolean;
+  end;
+
   // Mantenimiento genérico abierto por inLibShowMto.
   IMantenimientoEmbebido = interface(IVentanaEmbebida)
     ['{DAA11BD0-4933-4F32-B1F9-B567B2CBC200}']

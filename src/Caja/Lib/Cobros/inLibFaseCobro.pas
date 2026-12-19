@@ -157,6 +157,7 @@ type
     procedure LimpiarPagosCubiertosPorVales(
       var AEntrada: TEntradaTotalesCobro);
     procedure InicializarTotalesPorDefecto;
+    function DeudaDepositosEnCobro: Currency;
     function ValidarDeuda: TResultadoValidacion;
     function ValidarApartado(
       AImporteCuenta: Currency): TResultadoValidacion;
@@ -596,7 +597,8 @@ begin
     Result := ValidarApartado(AImporte)
   else if FDatosCliente.LimiteCredito > 0 then
   begin
-    NuevaDeuda := FDatosCliente.DeudaActual + AImporte;
+    NuevaDeuda := Max(0, FDatosCliente.DeudaActual - DeudaDepositosEnCobro) +
+      AImporte;
     if NuevaDeuda > FDatosCliente.LimiteCredito then
     begin
       Result := TResultadoValidacion.Error(
@@ -609,6 +611,51 @@ begin
   begin
     FImporteDejarCuenta := AImporte;
     Recalcular;
+  end;
+end;
+
+function TDatosFaseCobro.DeudaDepositosEnCobro: Currency;
+var
+  Lineas: TDataSet;
+  Marcador: TBookmark;
+  Id, Origen, Accion, Total, Anticipo: TField;
+  Linea: TLineaCobroParcial;
+begin
+  Result := 0;
+  if Assigned(FTotalesFactura) then
+  begin
+    Lineas := FTotalesFactura.Lineas;
+    Id := Lineas.FindField('ID_DEPOSITO_DEP');
+    Origen := Lineas.FindField('VIENE_DE_DEPOSITO');
+    Accion := Lineas.FindField('ACCION_DEPOSITO');
+    Total := Lineas.FindField('TOTAL_FACLIN');
+    Anticipo := Lineas.FindField('ANTICIPO_PREVIO');
+    if Assigned(Id) and Assigned(Origen) and Assigned(Accion) and
+       Assigned(Total) and Assigned(Anticipo) then
+    begin
+      Lineas.DisableControls;
+      Marcador := Lineas.GetBookmark;
+      try
+        Linea := Default(TLineaCobroParcial);
+        Lineas.First;
+        while not Lineas.Eof do
+        begin
+          Linea.IdDeposito := Id.AsString;
+          Linea.VieneDeDeposito := Origen.AsString;
+          Linea.AccionDeposito := Accion.AsString;
+          Linea.Total := Total.AsCurrency;
+          Linea.AnticipoPrevio := Anticipo.AsCurrency;
+          Result := Result +
+            TCalculadorCobroParcial.SaldoDepositoPendiente(Linea);
+          Lineas.Next;
+        end;
+      finally
+        if Lineas.BookmarkValid(Marcador) then
+          Lineas.GotoBookmark(Marcador);
+        Lineas.FreeBookmark(Marcador);
+        Lineas.EnableControls;
+      end;
+    end;
   end;
 end;
 

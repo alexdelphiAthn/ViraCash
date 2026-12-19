@@ -244,7 +244,8 @@ uses
   UniDataComprasSesionesVinculos,
   UniDataProveedoresTexto,
   UniDataReparacionesProteccion,
-  UniDataTrufaClasificacion, inLibTrufaClasificacion, UniDataReposicionAutomatica,
+  inLibTrazabilidad, UniDataTrufaClasificacion, inLibTrufaClasificacion,
+  UniDataReposicionAutomatica,
   UniDataCodigosBarrasLote,
   inLibLineaSku,
   inLibValoresAutomaticos, UniDataValoresAutomaticosRepositorio,
@@ -745,8 +746,7 @@ end;
 function TdmAlbaranesCompra.DatosLoteCampoCompletos(DataSet: TDataSet):
   Boolean;
 begin
-  Result := EsAlbaranReagp and
-    Assigned(ParametrosApp) and ParametrosApp.GetBool('appUsarReagp', False) and
+  Result := EsAlbaranReagp and RecogidasEnUso(ParametrosApp) and
     (Trim(DataSet.FieldByName('CODIGO_CLI_ALBC').AsString) <> '') and
     not DataSet.FieldByName('FECHA_RECOGIDA_ALBC').IsNull and
     EmpresaTrufa(ConexionEscritura,
@@ -817,8 +817,7 @@ begin
   Fecha := DataSet.FieldByName('FECHA_RECOGIDA_ALBC');
   Pais := DataSet.FieldByName('PAIS_ORIGEN_ALBC');
   if (Fecha.IsNull or (Trim(Pais.AsString) = '')) and
-     Assigned(ParametrosApp) and ParametrosApp.GetBool('appUsarReagp', False) and
-     EmpresaTrufa(ConexionEscritura,
+     RecogidasEnUso(ParametrosApp) and EmpresaTrufa(ConexionEscritura,
        DataSet.FieldByName('CODIGO_EMP_ALBC').AsString) then
   begin
     if Trim(Pais.AsString) = '' then
@@ -1646,7 +1645,8 @@ begin
     ExigirSkuCompletoEnDataSet(ConexionEscritura, DataSet,
       'CODIGO_ART_ALBCLIN', 'CODIGO_UNIDAD_ALBCLIN');
     AplicarPesoNetoLinea(DataSet);
-    PrepararRecogida(ConexionEscritura, unqryTablaG, DataSet);
+    PrepararRecogida(ConexionEscritura, unqryTablaG, DataSet,
+      RecogidasEnUso(ParametrosApp));
     PrepararReposicionLinea(ConexionEscritura, unqryAlbaranesCompraLineas,
       'ALBCLIN', IdentidadSesion.Usuario, ParametrosApp);
     // F-LOTEC-013: antes de los totales (una serie deja la línea en 1).
@@ -2141,8 +2141,9 @@ begin
   begin
     Serie := FSerieRecepcionSinConfirmar;
     Numero := FNumeroRecepcionSinConfirmar;
-    EsRecogida := EmpresaTrufa(ConexionEscritura,
-      unqryTablaG.FieldByName('CODIGO_EMP_ALBC').AsString);
+    EsRecogida := RecogidasEnUso(ParametrosApp) and
+      EmpresaTrufa(ConexionEscritura,
+        unqryTablaG.FieldByName('CODIGO_EMP_ALBC').AsString);
     FDescartandoAltaVacia := True;
     try
       unqryTablaG.Delete;

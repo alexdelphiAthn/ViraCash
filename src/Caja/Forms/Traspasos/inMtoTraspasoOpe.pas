@@ -224,6 +224,13 @@ type
     procedure CrearColumnasTraspaso;
     // FZ-ISSUE-324: Uds, stocks y pedidas con los decimales de la unidad
     procedure VincularCantidadesTraspaso;
+    procedure ValidarCantidadTraspaso(Sender: TObject;
+      var DisplayValue: Variant; var ErrorText: TCaption; var Error: Boolean);
+    procedure ValidarLoteTraspaso(Sender: TObject; var DisplayValue: Variant;
+      var ErrorText: TCaption; var Error: Boolean);
+    function ResolverLoteParaLinea(const AEntrada: string): string;
+    function LeerLoteSolicitud(const ACodigo: string): Boolean;
+    procedure ElegirLoteTraspaso;
     procedure AplicarFormatoUnidadStock(const ACodigo: string);
     procedure CrearColumnaSeparacionDerecha(
       AVista: TcxGridDBTableView);
@@ -504,6 +511,7 @@ uses
   inLibPosicionFormulario,
   inLibMsgDistribucionTiendas, inMtoModalSeleccionPropuestaTraspaso,
   inLibAsignacionLoteLectura, inLibLotesLineaDocumento,
+  inLibLecturaGs1Pendiente,
   inLibTrazabilidadDocumento, inLibTrazabilidadDocumentoUniDAC,
   inLibMsgTrazabilidad, inLibTraspasoRecuentoApp,
   inLibRecuentoSkuNormalizacion;
@@ -915,8 +923,110 @@ begin
     oUnidad.Options.Editing := False;
     oUnidad.Visible := False;
   end;
-  VincularCantidadesGrid([FColUds, FView.GetColumnByFieldName('STOCK_ORIGEN'),
+  VincularCantidadGrid(FColUds, oUnidad, UnidadesMedida, False,
+    ValidarCantidadTraspaso);
+  VincularCantidadesGrid([FView.GetColumnByFieldName('STOCK_ORIGEN'),
     FColStockDestino, FColPedidas], oUnidad, UnidadesMedida, False);
+end;
+
+procedure TfrmMtoOpeTraspaso.ValidarCantidadTraspaso(Sender: TObject;
+  var DisplayValue: Variant; var ErrorText: TCaption; var Error: Boolean);
+var
+  Cantidad: Double;
+begin
+  if (Trim(FDatos.cdsLineas.FieldByName('LOTE').AsString) <> '') and
+     TryStrToFloat(Trim(VarToStr(DisplayValue)), Cantidad) then
+  begin
+    try
+      FDatos.ValidarCantidadLineaActual(Cantidad);
+    except
+      on E: EValidacionTraspaso do
+      begin
+        Error := True;
+        ErrorText := E.Message;
+      end;
+    end;
+  end;
+end;
+
+function TfrmMtoOpeTraspaso.ResolverLoteParaLinea(
+  const AEntrada: string): string;
+var
+  Resolucion: TArtResolucionEntrada;
+  Sku: string;
+begin
+  Result := NormalizarLote(AEntrada);
+  if (Result <> '') and Assigned(FValidadorArticulos) then
+  begin
+    Resolucion := FValidadorArticulos.ResolverCodigoBarras(AEntrada);
+    if Resolucion.TraeLote then
+    begin
+      DescartarLecturaGs1;
+      Sku := FDatos.cdsLineas.FieldByName('CODIGO_UNIDAD').AsString;
+      if not SameText(Sku, Resolucion.CodigoSku) then
+        raise EValidacionTraspaso.CreateFmt(SErrorLoteLeidoInexistente,
+          [AEntrada, Sku]);
+      if Resolucion.Serie <> '' then
+        Result := NormalizarLote(Resolucion.Serie)
+      else
+        Result := NormalizarLote(Resolucion.Lote);
+    end;
+  end;
+  FDatos.ValidarLoteIntroducido(Result);
+end;
+
+procedure TfrmMtoOpeTraspaso.ValidarLoteTraspaso(Sender: TObject;
+  var DisplayValue: Variant; var ErrorText: TCaption; var Error: Boolean);
+var
+  Lote: string;
+begin
+  try
+    Lote := ResolverLoteParaLinea(VarToStr(DisplayValue));
+    if (FDatos.cdsLineas.State in dsEditModes) and
+       not SameText(Lote, FDatos.cdsLineas.FieldByName('LOTE').AsString) then
+      FDatos.cdsLineas.FieldByName('FECHA_CADUCIDAD').Clear;
+    DisplayValue := Lote;
+  except
+    on E: EValidacionTraspaso do
+    begin
+      Error := True;
+      ErrorText := E.Message;
+    end;
+  end;
+end;
+
+function TfrmMtoOpeTraspaso.LeerLoteSolicitud(const ACodigo: string): Boolean;
+var
+  Lote: string;
+begin
+  Result := FModo = mtAtender;
+  if Result then
+  begin
+    try
+      Lote := ResolverLoteParaLinea(ACodigo);
+      FView.Controller.EditingController.HideEdit(False);
+      FDatos.cdsLineas.Edit;
+      if not SameText(Lote, FDatos.cdsLineas.FieldByName('LOTE').AsString) then
+        FDatos.cdsLineas.FieldByName('FECHA_CADUCIDAD').Clear;
+      FDatos.cdsLineas.FieldByName('LOTE').AsString := Lote;
+      FDatos.cdsLineas.Post;
+    except
+      on E: EValidacionTraspaso do
+        ShowMessage_fza(E.Message);
+    end;
+    ActualizarTotal;
+  end;
+end;
+
+procedure TfrmMtoOpeTraspaso.ElegirLoteTraspaso;
+begin
+  try
+    FDatos.ElegirLoteLinea;
+  except
+    on E: EValidacionTraspaso do
+      ShowMessage_fza(E.Message);
+  end;
+  ActualizarTotal;
 end;
 
 procedure TfrmMtoOpeTraspaso.CrearColumnaSeparacionDerecha(
@@ -952,6 +1062,7 @@ end;
 procedure TfrmMtoOpeTraspaso.ConstruirGrid;
 var
   Campos: TCamposGridArt;
+  ColumnaLote: TcxGridDBColumn;
 begin
   // Los dos modos comparten el cds. Solo se reconstruye la presentacion:
   // desglose = Articulo/Color/Talla; SKU = una columna con el codigo completo.
@@ -965,11 +1076,14 @@ begin
   CrearColumnasTraspaso;
   VincularCantidadesTraspaso;
   // F-LOTEC-017: Lote / Serie (con botón al modal) y F. caducidad.
-  CrearColumnasLoteDocumento(FView, '', FActivacionLotes,
-    procedure
-    begin
-      FDatos.ElegirLoteLinea;
-    end);
+  CrearColumnasLoteDocumento(FView, '', FActivacionLotes, ElegirLoteTraspaso);
+  ColumnaLote := FView.GetColumnByFieldName('LOTE');
+  if Assigned(ColumnaLote) then
+  begin
+    ColumnaLote.Properties.OnValidate := ValidarLoteTraspaso;
+    if FModo = mtAtender then
+      ColumnaLote.Options.ShowEditButtons := isebAlways;
+  end;
   ConfigurarGridSegunModo;
   CrearColumnaSeparacionDerecha(FView);
 end;
@@ -1109,12 +1223,16 @@ begin
          SameText(Copy(sCampo, 6, 6), '_VALOR'));
     end;
   end;
-  // F-LOTEC-017: el lote solo cuenta en lo que sale ahora del origen.
+  // La solicitud muestra la partida leída junto a la línea pedida.
   for i := 0 to FView.ColumnCount - 1 do
   begin
     sCampo := FView.Columns[i].DataBinding.FieldName;
     if SameText(sCampo, 'LOTE') or SameText(sCampo, 'FECHA_CADUCIDAD') then
-      FView.Columns[i].Visible := FModo in [mtTraspaso, mtAtender];
+    begin
+      FView.Columns[i].Visible := FModo in [mtTraspaso, mtAtender, mtSolicitar];
+      if FModo = mtSolicitar then
+        FView.Columns[i].Options.Editing := False;
+    end;
   end;
   if Assigned(FColPedidas) then
     FColPedidas.Visible := FModo = mtAtender;
@@ -1190,9 +1308,19 @@ function TfrmMtoOpeTraspaso.ResolverEntradaModo(
 begin
   Result := False;
   if Assigned(FModoSku) then
-    Result := FModoSku.ResolverLectura(AEntrada)
+  begin
+    if FModo = mtSolicitar then
+      Result := FModoSku.ResolverEntrada(AEntrada)
+    else
+      Result := FModoSku.ResolverLectura(AEntrada);
+  end
   else if Assigned(FGridCtrl) then
-    Result := FGridCtrl.ResolverLectura(AEntrada);
+  begin
+    if FModo = mtSolicitar then
+      Result := FGridCtrl.ResolverEntrada(AEntrada)
+    else
+      Result := FGridCtrl.ResolverLectura(AEntrada);
+  end;
 end;
 
 procedure TfrmMtoOpeTraspaso.MostrarEditorModo;
@@ -1457,6 +1585,9 @@ procedure TfrmMtoOpeTraspaso.NavDataChange(Sender: TObject; Field: TField);
 begin
   if FModo = mtReposicion then
     btnF8.Enabled := PuedeBorrarLinea;
+  if Assigned(Field) and SameText(Field.FieldName, 'LOTE') and
+     (FModo = mtAtender) and (FDatos.cdsLineas.State in dsEditModes) then
+    FDatos.ActualizarDatosLoteLinea;
   // Solo al cambiar de registro (Field = nil), no en cada cambio de columna.
   if (Field = nil) and not FCargandoVentasReposicion then
     ActualizarStockYFoto;
@@ -1465,6 +1596,7 @@ begin
   // nil cubre tambien Esc (Cancel), borrados y vaciados (FZ-ISSUE-013).
   if (Field = nil) or
      SameText(Field.FieldName, 'CANTIDAD') or
+     SameText(Field.FieldName, 'LOTE') or
      SameText(Field.FieldName, 'PRECIO_COSTE') then
     ActualizarTotal;
 end;
@@ -2231,8 +2363,12 @@ begin
   Contexto.PuedeLeer :=
     function: Boolean
     begin
-      Result := ModoPermiteCargaManual and Assigned(FDatos) and
-        Assigned(FDatos.cdsLineas) and FDatos.cdsLineas.Active;
+      Result := Assigned(FDatos) and Assigned(FDatos.cdsLineas) and
+        FDatos.cdsLineas.Active and
+        (ModoPermiteCargaManual or ((FModo = mtAtender) and
+          (FGrid.Focused or ((Screen.ActiveControl <> nil) and
+            FGrid.ContainsControl(Screen.ActiveControl))) and
+          (Trim(FDatos.cdsLineas.FieldByName('CODIGO_UNIDAD').AsString) <> '')));
     end;
   Contexto.Lineas :=
     function: TDataSet
@@ -2270,12 +2406,19 @@ begin
     end;
   Contexto.RegistroLog := RegistroLog;
   FLectorDocumento := TLectorDocumento.Create(Contexto);
+  FLectorDocumento.LecturaEspecial :=
+    function(ACodigo: string): Boolean
+    begin
+      Result := LeerLoteSolicitud(ACodigo);
+    end;
   ConfigurarTrazabilidadTraspaso;
 end;
 
 procedure TfrmMtoOpeTraspaso.ConfigurarTrazabilidadTraspaso;
 var
   rDocumento: TDocumentoTrazabilidad;
+  Trazabilidad: TTrazabilidadLectorDocumento;
+  AsignarSalida: TAsignarLoteLectura;
 begin
   // La serie o el lote salen del almacén de origen (traspaso y atender).
   rDocumento := DocumentoTrazabilidadUniDAC(Self, ConexionPrincipal,
@@ -2323,8 +2466,22 @@ begin
       end;
     FDatos.ConfigurarLotesLineas(
       ConfiguracionLotesLineasDocumento(rDocumento));
-    FLectorDocumento.ConfigurarTrazabilidad(
-      TrazabilidadLectorDocumento(rDocumento));
+    Trazabilidad := TrazabilidadLectorDocumento(rDocumento);
+    AsignarSalida := Trazabilidad.AsignarLote;
+    Trazabilidad.AsignarLote :=
+      function(const AResolucion: TArtResolucionEntrada;
+        out AAsignaciones: TArray<TAsignacionLote>): Boolean
+      begin
+        if FModo = mtSolicitar then
+        begin
+          // La solicitud conserva lo leído y permite pedir sin fijar lote.
+          AAsignaciones := nil;
+          Result := True;
+        end
+        else
+          Result := AsignarSalida(AResolucion, AAsignaciones);
+      end;
+    FLectorDocumento.ConfigurarTrazabilidad(Trazabilidad);
     // Las columnas se crearon antes de saber los interruptores.
     ConstruirGrid;
   end;
@@ -2345,7 +2502,8 @@ begin
   // otra (mismo comportamiento que caja). Clon para no mover el cursor visible.
   Result := False;
   // F-LOTEC-017: cada lote o serie va en su línea.
-  if (Trim(ASku) <> '') and not ArticuloConLote(
+  if (Trim(ASku) <> '') and (LoteLecturaPendiente(ASku) = '') and
+     not ArticuloConLote(
        FDatos.cdsLineas.FieldByName('CODIGO_ART').AsString) then
   begin
     Clon := TClientDataSet.Create(nil);
@@ -4109,8 +4267,15 @@ procedure TfrmMtoOpeTraspaso.cboDestinoPropertiesChange(Sender: TObject);
 begin
   if FModo = mtReposicion then
     InvalidarVentasReposicion
-  else if FModo = mtSolicitar then
+  else if (FModo = mtSolicitar) and FDatos.cdsCabecera.Active and
+          not FDatos.cdsCabecera.IsEmpty then
+  begin
+    FDatos.cdsCabecera.Edit;
+    FDatos.cdsCabecera.FieldByName('CODIGO_ALM_DESTINO').AsString :=
+      DestinoSeleccionado;
+    FDatos.cdsCabecera.Post;
     RecalcularStockOrigenLineas;
+  end;
 end;
 
 function TfrmMtoOpeTraspaso.AlmacenStockLineas: string;
@@ -4410,6 +4575,11 @@ begin
     begin
       AVista.Columns[iColumna].Caption := SCaptionColSku;
       AVista.Columns[iColumna].Width := 145;
+    end
+    else if SameText(sCampo, 'LOTE_TRSOLLIN') then
+    begin
+      AVista.Columns[iColumna].Caption := SCaptionColumnaLoteSerie;
+      AVista.Columns[iColumna].Width := 130;
     end
     else if SameText(sCampo, 'DESCRIPCION_ART') then
     begin

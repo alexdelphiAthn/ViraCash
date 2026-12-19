@@ -136,6 +136,12 @@ resourcestring
     'Crear artículos y albarán / pedido';
   SNombrePedidoCompraOpcionesDocumento =
     'Pedido de compra';
+  SNombrePedidoYAlbaranCompraOpcionesDocumento =
+    'Pedido y albarán de compra';
+  SCaptionSeriePedidoCompraOpcionesDocumento =
+    'Serie del pedido:';
+  SPreguntaMaterializarSesionCompra =
+    '¿Crear los artículos y los documentos seleccionados?';
   SCaptionTarifaOpcionesDocumento =
     'Tarifa de venta:';
   SCaptionUnDocumentoPorAlmacenOpcionesDocumento =

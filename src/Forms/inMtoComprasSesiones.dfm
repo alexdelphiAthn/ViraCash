@@ -190,7 +190,14 @@
                     PropertiesClassName = 'TcxTextEditProperties'
                     Properties.CharCase = ecUpperCase
                     Properties.OnEditValueChanged = dbcLinFamiliaPropertiesEditValueChanged
+                    OnGetDisplayText = dbcLinFamiliaGetDisplayText
                     Width = 110
+                  end
+                  object dbcLinFamiliaArticulo: TcxGridDBColumn
+                    DataBinding.FieldName = 'COD_FAM_ARTICULO'
+                    Visible = False
+                    VisibleForCustomization = False
+                    Options.Editing = False
                   end
                   object dbcLinCodArt: TcxGridDBColumn
                     Caption = 'C'#243'd. art'#237'culo'

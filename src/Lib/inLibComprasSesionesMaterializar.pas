@@ -163,7 +163,7 @@ begin
     if AConfiguracion.GeneraAlbaran then
       AAlbaran := FPersistencia.MaterializarAlbaran(
         AParametros.Usuario, ASerieAlbaran, AAlmacen, FiltroAlmacen,
-        HoraMovimientoMaterializacion(AParametros));
+        HoraMovimientoMaterializacion(AParametros), APedido);
   except
     if AConfiguracion.GeneraPedido then
       AgregarDocumentoMaterializado(AResultado, APedido);

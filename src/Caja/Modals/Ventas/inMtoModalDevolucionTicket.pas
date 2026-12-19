@@ -119,7 +119,7 @@ implementation
 uses
   inLibFormatoDocumento, UniDataFormatoDocumentoRepositorio,
   inLibMensajesVcl,
-  inLibMsgCaja;
+  inLibMsgCaja, inLibCajaRectificacion;
 
 procedure ForceReferenceToClass(C: TClass); begin end;
 
@@ -295,6 +295,9 @@ end;
 
 procedure TfrmModalDevolucionTicket.MostrarResultadoVigente(
   ADataSet: TDataSet);
+var
+  Lineas: IResultadoConsultaCaja;
+  Formato: string;
 begin
   if (ADataSet = nil) or ADataSet.IsEmpty then
     AvisarNoEncontrado
@@ -322,9 +325,10 @@ begin
       ADataSet.FieldByName('CODIGO_CAJA_FAC').AsString;
     FSeleccion.NumeroOperacion :=
       ADataSet.FieldByName('NUMERO_OPERACION_FAC').AsString;
+    Formato := CrearFormatoDocumentoLecturas(ConexionPrincipal)
+      .LeerFormatoEmpresa(FSeleccion.Empresa);
     lblResultado.Caption := FormatearMensajeDocumentos(
-      CrearFormatoDocumentoLecturas(ConexionPrincipal)
-      .LeerFormatoEmpresa(FSeleccion.Empresa),
+      Formato,
       SInfoTicketDevolucionCajaLocalizado,
       [FSeleccion.Serie,
       FSeleccion.Numero,
@@ -334,11 +338,21 @@ begin
       FormatFloat(
         '#,##0.00',
         ADataSet.FieldByName('TOTAL_LIQUIDO_FAC').AsCurrency)]);
-    actAceptar.Enabled := True;
-    // Un apartado del cliente de Varios se carga sin pasar por F12
+    // Un apartado del cliente de Varios se carga sin pasar por F12.
     if Assigned(FEsApartado) and
        FEsApartado(FSeleccion.Serie, FSeleccion.Numero) then
-      ModalResult := mrOk;
+      ModalResult := mrOk
+    else
+    begin
+      Lineas := FRepositorio.ConsultarLineasFactura(
+        FSeleccion.Serie, FSeleccion.Numero);
+      FSeleccion.Encontrado := QuedaAlgoPorDevolver(Lineas.DataSet);
+      actAceptar.Enabled := FSeleccion.Encontrado;
+      if not FSeleccion.Encontrado then
+        lblResultado.Caption := FormatearMensajeDocumentos(Formato,
+          SErrorDevolucionCajaSinPendiente,
+          [FSeleccion.Serie, FSeleccion.Numero]);
+    end;
   end;
 end;
 

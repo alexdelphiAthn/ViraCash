@@ -446,6 +446,13 @@ begin
     sSerieAlmacen := FLector.ObtenerSerieAlmacen(
       CodigoElegido(FEmpresas, cbbEmpresa), oTipo.TipoContador,
       oTipo.Subtipo, CodigoElegido(FAlmacenes, cbbAlmacen));
+    if SameText(oTipo.TipoContador, 'PC') then
+    begin
+      Ejercicio := YearOf(dteFecha.Date);
+      Disponibles := SeriesPedidoDelEjercicio(Disponibles, Ejercicio);
+      if not MatchText(sSerieAlmacen, Disponibles) then
+        sSerieAlmacen := '';
+    end;
     if MatchText(oTipo.TipoContador, ['AB', 'FP']) then
     begin
       Ejercicio := YearOf(dteFecha.Date);
@@ -728,7 +735,7 @@ var
   Tipo: TTipoOpcionesDocumento;
 begin
   if not FCargando and (FEjercicioPropuesto <> 0) and TipoElegido(Tipo) and
-     MatchText(Tipo.TipoContador, ['AB', 'FP']) and
+     MatchText(Tipo.TipoContador, ['AB', 'FP', 'PC']) and
      (dteFecha.Date > 0) and (YearOf(dteFecha.Date) <> FEjercicioPropuesto) and
      SameText(cbbSerie.Text, FUltimaSeriePropuesta) then
     ProponerSerie;

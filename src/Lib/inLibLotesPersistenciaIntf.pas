@@ -104,6 +104,7 @@ type
     FechaCaducidad: TDate;
     FechaEntrada: TDate;
     EsActivo: Boolean;
+    EsReposicion: Boolean;
     CodigoAlmacen: string;
     CodigoProveedor: string;
     NombreProveedor: string;

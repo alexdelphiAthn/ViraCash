@@ -74,7 +74,8 @@ function ProponerLoteCampoRecogida(AConexion: TUniConnection;
 function ResumenAgrupacionRecogida(AConexion: TUniConnection;
   const AEmpresa, ASerie, ANumero: string; AVerCostes: Boolean): string;
 function ValidarDatosRecogida(ACab, ALin: TDataSet): string;
-procedure PrepararRecogida(AConexion: TUniConnection; ACab, ALin: TDataSet);
+procedure PrepararRecogida(AConexion: TUniConnection; ACab, ALin: TDataSet;
+  ARecogidasActivas: Boolean);
 
 implementation
 
@@ -267,7 +268,8 @@ begin
     raise EValidacionRecogida.Create(SErrorPesosAlbaranInvalidos);
 end;
 
-procedure PrepararRecogida(AConexion: TUniConnection; ACab, ALin: TDataSet);
+procedure PrepararRecogida(AConexion: TUniConnection; ACab, ALin: TDataSet;
+  ARecogidasActivas: Boolean);
 var
   Q: TUniQuery;
   Lote, Sku, Empresa, Categoria, LineaOriginal: string;
@@ -309,6 +311,8 @@ begin
       begin
         if Categoria <> 'RECOGIDA' then
           raise EValidacionRecogida.Create(SErrorTrufaVarianteRecogida);
+        if not ARecogidasActivas then
+          raise EValidacionRecogida.Create(SErrorRecogidasDesactivadas);
         Lote := ValidarDatosRecogida(ACab, ALin);
         ALin.FieldByName('CANTIDAD_ALBCLIN').AsFloat :=
           Gramos(ALin.FieldByName('CANTIDAD_ALBCLIN').AsFloat) / 1000;

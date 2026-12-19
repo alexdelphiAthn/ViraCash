@@ -22,6 +22,10 @@ begin
     'Tarifa periódica automática (código, vacío: no usar)',
     'src/Caja/Lib/Configuracion/inLibCajaParam.pas');
   ARegistrar(
+    'inMtoCajaParam.Parametros.vgerMostrarCarnetCliente.Descripcion',
+    'Mostrar opciones del carnet de cliente',
+    'src/Caja/Lib/Configuracion/inLibCajaParam.pas');
+  ARegistrar(
     'inMtoCajaParam.Parametros.vgerUsarAlmacenesTransito.Descripcion',
     'Usar almacenes de tránsito',
     'src/Caja/Lib/Configuracion/inLibCajaParam.pas');
@@ -444,6 +448,10 @@ begin
   ARegistrar(
     'inMtoAppParam.Parametros.appGarantias.Descripcion',
     'Activar garantías y reclamaciones por número de serie',
+    'src/Lib/inLibAppParam.pas');
+  ARegistrar(
+    'inMtoAppParam.Parametros.appRecogidasMateriasPrimas.Descripcion',
+    'Activar recogidas de materias primas (requiere REAGP)',
     'src/Lib/inLibAppParam.pas');
   ARegistrar(
     'inMtoAppParam.Parametros.appReparaciones.Descripcion',

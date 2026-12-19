@@ -86,6 +86,7 @@ type
   TDocumentoDistribucion = record
     IdDocumento: Int64;
     Titulo: string;
+    LimitarARecepcion: Boolean;
     Unidades: TUnidadesDocumentoDistribucion;
     Almacenes: TAlmacenesDistribucion;
     Asignaciones: TAsignacionesDistribucion;
@@ -100,6 +101,7 @@ type
     CodigoArticulo: string;
     DescripcionArticulo: string;
     CodigoSku: string;
+    Lote: string;
     Color: string;
     Talla: string;
     OrdenTalla: Integer;
@@ -109,6 +111,13 @@ type
     function CantidadPorTraspasar: Double;
   end;
   TLineasPropuestaTraspaso = TArray<TLineaPropuestaTraspaso>;
+
+  TDocumentoTraspasoPropuesta = record
+    Tipo: string;
+    Serie: string;
+    Numero: string;
+  end;
+  TDocumentosTraspasoPropuesta = TArray<TDocumentoTraspasoPropuesta>;
 
   TPropuestaTraspaso = record
     IdPropuesta: Int64;
@@ -127,6 +136,7 @@ type
     MotivoRechazo: string;
     FaltaStock: Boolean;
     Lineas: TLineasPropuestaTraspaso;
+    Traspasos: TDocumentosTraspasoPropuesta;
     function EstaPendiente: Boolean;
     function EstaTrasladada: Boolean;
     function EstaTrasladadaParcial: Boolean;

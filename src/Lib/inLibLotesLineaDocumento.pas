@@ -565,6 +565,7 @@ begin
   begin
     rContexto.AsignarFefo := False;
     rContexto.ExigirSerieEnVenta := True;
+    rContexto.LoteInicial := TextoCampo(ALinea, FConfig.Campos.Lote);
   end;
   rDecision := DecidirLoteLectura(rResolucion,
     rContexto, FConfig.Repositorio,
@@ -938,6 +939,7 @@ begin
     FPendientes := [];
     if RequiereLote(oModo) then
     begin
+      rTrazabilidad.Modo := oModo;
       // FZ-ISSUE-1064: el botón «…» se pulsa con la línea ya grabada; se
       // edita aquí y, si se cancela el selector, la línea no cambia.
       bEditada := not (ALinea.State in dsEditModes);

@@ -141,7 +141,7 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <VerInfo_Release>25</VerInfo_Release>
         <VerInfo_Build>0</VerInfo_Build>
         <VerInfo_PreRelease>true</VerInfo_PreRelease>
-        <VerInfo_Keys>CompanyName=Alejandro Laorden Hidalgo;FileDescription=ViraCash;FileVersion=1.0.25.0;InternalName=ViraCash;LegalCopyright=All Rights Reserved;LegalTrademarks=ViraCash;OriginalFilename=vcash.exe;ProgramID=com.embarcadero.$(MSBuildProjectName);ProductName=ViraCash;ProductVersion=1.0.25.0;Comments=1.0.25.202612150421.beta</VerInfo_Keys>
+        <VerInfo_Keys>CompanyName=Alejandro Laorden Hidalgo;FileDescription=ViraCash;FileVersion=1.0.25.0;InternalName=ViraCash;LegalCopyright=All Rights Reserved;LegalTrademarks=ViraCash;OriginalFilename=vcash.exe;ProgramID=com.embarcadero.$(MSBuildProjectName);ProductName=ViraCash;ProductVersion=1.0.25.0;Comments=1.0.25.202612190549.beta</VerInfo_Keys>
         <AppEnableRuntimeThemes>false</AppEnableRuntimeThemes>
     </PropertyGroup>
     <PropertyGroup Condition="'$(Cfg_2)'!=''">
@@ -161,7 +161,7 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <VerInfo_Build>0</VerInfo_Build>
         <VerInfo_Special>true</VerInfo_Special>
         <VerInfo_Private>true</VerInfo_Private>
-        <VerInfo_Keys>CompanyName=ViraCash;FileDescription=ViraCash;FileVersion=1.0.25.0;InternalName=ViraCash;LegalCopyright=All Rights Reserved;LegalTrademarks=ViraCash;OriginalFilename=vcash.exe;ProductName=ViraCash;ProductVersion=1.0.25.0;Comments=1.0.25.202612150421.beta</VerInfo_Keys>
+        <VerInfo_Keys>CompanyName=ViraCash;FileDescription=ViraCash;FileVersion=1.0.25.0;InternalName=ViraCash;LegalCopyright=All Rights Reserved;LegalTrademarks=ViraCash;OriginalFilename=vcash.exe;ProductName=ViraCash;ProductVersion=1.0.25.0;Comments=1.0.25.202612190549.beta</VerInfo_Keys>
         <DCC_MapFile>3</DCC_MapFile>
         <DCC_GenerateStackFrames>true</DCC_GenerateStackFrames>
     </PropertyGroup>
@@ -174,7 +174,7 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <VerInfo_MinorVer>0</VerInfo_MinorVer>
         <VerInfo_Release>25</VerInfo_Release>
         <VerInfo_Build>0</VerInfo_Build>
-        <VerInfo_Keys>CompanyName=ViraCash;FileDescription=ViraCash;FileVersion=1.0.25.0;InternalName=ViraCash;LegalCopyright=All Rights Reserved;LegalTrademarks=ViraCash;OriginalFilename=vcash.exe;ProductName=ViraCash;ProductVersion=1.0.25.0;Comments=1.0.25.202612150421.beta</VerInfo_Keys>
+        <VerInfo_Keys>CompanyName=ViraCash;FileDescription=ViraCash;FileVersion=1.0.25.0;InternalName=ViraCash;LegalCopyright=All Rights Reserved;LegalTrademarks=ViraCash;OriginalFilename=vcash.exe;ProductName=ViraCash;ProductVersion=1.0.25.0;Comments=1.0.25.202612190549.beta</VerInfo_Keys>
         <VerInfo_Special>true</VerInfo_Special>
         <VerInfo_Private>true</VerInfo_Private>
         <UWP_DelphiLogo44>icon-verde-48.png</UWP_DelphiLogo44>
@@ -1452,6 +1452,15 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <DCCReference Include="src\DataModules\UniDataPrestaShopEncolado.pas"/>
         <DCCReference Include="src\DataModules\UniDataAtributosSkuEnlace.pas"/>
         <DCCReference Include="src\Lib\inLibPrestaShopCola.pas"/>
+        <DCCReference Include="src\Lib\inLibCanalesHilo.pas"/>
+        <DCCReference Include="src\Lib\inLibCanalesApi.pas"/>
+        <DCCReference Include="src\Lib\inLibCanalShopify.pas"/>
+        <DCCReference Include="src\Lib\inLibCanalAmazon.pas"/>
+        <DCCReference Include="src\Lib\inLibCanalAliExpress.pas"/>
+        <DCCReference Include="src\DataModules\UniDataCanalesBase.pas"/>
+        <DCCReference Include="src\DataModules\UniDataCanalesCatalogo.pas"/>
+        <DCCReference Include="src\DataModules\UniDataCanalesPedidos.pas"/>
+        <DCCReference Include="src\DataModules\UniDataCanales.pas"/>
         <DCCReference Include="src\Lib\inLibXades.pas"/>
         <DCCReference Include="src\Lib\inLibDocumentoFiscal.pas"/>
         <DCCReference Include="src\Lib\inLibRelojFiscal.pas"/>

@@ -27,6 +27,7 @@ const
   // empieza por cPrefijoFormatoTicket. Con FASTREPORTS, vacío usa el original.
   cParametroFormatoTicket = 'vgerFormatoTicket';
   cPrefijoFormatoTicket = 'Ticket';
+  PARAMETRO_MOSTRAR_CARNET_CLIENTE = 'vgerMostrarCarnetCliente';
   // Sin marcar, la fase de cobro oculta el botón, las cajas y las
   // etiquetas de vales (tiendas que no los usan).
   PARAMETRO_USAR_VALES_COBRO = 'vgerUsarValesCobro';
@@ -267,6 +268,11 @@ begin
   RegistrarParametro('Configuración de Caja',
                      PARAMETRO_USAR_ALMACENES_TRANSITO,
                      'Usar almacenes de tránsito',
+                     tpBoolean,
+                     'False');
+  RegistrarParametro('Configuración de Caja',
+                     PARAMETRO_MOSTRAR_CARNET_CLIENTE,
+                     'Mostrar opciones del carnet de cliente',
                      tpBoolean,
                      'False');
   RegistrarParametro('Configuración de Caja',

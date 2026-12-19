@@ -730,7 +730,7 @@ begin
       FServiciosParametrosApp.Lectura,
       FServiciosParametrosCaja.Lectura,
       FRegistroLog);
-  FProcesosSegundoPlano.Iniciar;
+  FProcesosSegundoPlano.Iniciar(FFabricaConexiones.Perfil);
 end;
 
 function TComposicionAplicacion.PrepararCierrePrestaShop(

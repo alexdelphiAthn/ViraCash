@@ -68,7 +68,8 @@ type
     mapSkuDesconocido,
     // El almacén no tiene número de prioridad o no es una tienda (taras,
     // depósito, tránsito): desde la distribución no recibe traspasos.
-    mapNoRecibeTraspasos
+    mapNoRecibeTraspasos,
+    mapLimiteRecepcion
   );
 
   TResultadoAsignacion = record
@@ -123,6 +124,7 @@ type
     FAsignaciones: TList<TAsignacionDistribucion>;
     FIndiceAsignacion: TDictionary<string, Integer>;
     FOpciones: TOpcionesOrigenDistribucion;
+    FLimitarARecepcion: Boolean;
     FModificado: Boolean;
     FUnidadesRecortadasAlCargar: Double;
     // Estado de un reparto automático: lo que lleva cada tienda de cada
@@ -155,6 +157,7 @@ type
     function ExistenciasLibresEnOrigen(
       const AOrigen, ASku: string): Double;
     function HayOrigenAdmitido(const ASku: string): Boolean;
+    function HayCantidadDeRecepcion(const ASku: string): Boolean;
     function ExcesoEnOrigen(const AOrigen, ASku: string): Double;
     function DestinoConMasPendiente(const AOrigen, ASku: string): string;
     function RecortarPendientesExcedidos: Double;
@@ -328,6 +331,7 @@ begin
   FAsignadoArticuloReparto := TDictionary<string, Double>.Create;
   FUltimoDestinoReparto := -1;
   FOpciones := Default(TOpcionesOrigenDistribucion);
+  FLimitarARecepcion := ADocumento.LimitarARecepcion;
   CargarAlmacenes(ADocumento.Almacenes);
   CargarUnidades(ADocumento.Unidades);
   CargarAsignaciones(ADocumento.Asignaciones);
@@ -801,16 +805,16 @@ begin
     Max(FOpciones.MinimoEnOrigen, 0);
 end;
 
-// Lo que un origen puede dar: sus existencias, descontado lo que ya sale y
-// el mínimo en origen. No se limita a lo recibido: con dos en el origen
-// pueden ir una a cada tienda aunque el documento trajera una. Con cero o
-// negativo no hay nada.
+// Los albaranes sólo reparten su propia recepción. En los demás
+// documentos se pueden usar las existencias adicionales del origen.
 function TDistribucionTiendas.DisponibleEnOrigen(
   const AOrigen, ASku: string): Double;
 begin
   Result := 0;
   if EsOrigen(AOrigen, ASku) then
     Result := ExistenciasLibresEnOrigen(AOrigen, ASku);
+  if FLimitarARecepcion then
+    Result := Min(Result, RestanteDocumentoEnOrigen(AOrigen, ASku));
   if Result < 0 then
     Result := 0;
 end;
@@ -851,6 +855,21 @@ begin
         Result := True;
     end;
   end;
+end;
+
+function TDistribucionTiendas.HayCantidadDeRecepcion(
+  const ASku: string): Boolean;
+var
+  Origenes: TList<string>;
+  Origen: string;
+begin
+  Result := False;
+  if FOrigenesSku.TryGetValue(Normalizar(ASku), Origenes) then
+    for Origen in Origenes do
+      if ((FOpciones.AlmacenFijado = '') or
+          SameText(Origen, FOpciones.AlmacenFijado)) and
+         EsPositiva(RestanteDocumentoEnOrigen(Origen, ASku)) then
+        Result := True;
 end;
 
 // El origen del que se descuenta: el fijado o, si no hay, el que más
@@ -987,10 +1006,12 @@ begin
       if dTomado < (dDeseada - dActual) -
          TOLERANCIA_UNIDADES_DISTRIBUCION then
       begin
-        if HayOrigenAdmitido(ASku) then
-          Result.Motivo := mapSinExistencias
+        if not HayOrigenAdmitido(ASku) then
+          Result.Motivo := mapSinUnidades
+        else if FLimitarARecepcion and not HayCantidadDeRecepcion(ASku) then
+          Result.Motivo := mapLimiteRecepcion
         else
-          Result.Motivo := mapSinUnidades;
+          Result.Motivo := mapSinExistencias;
       end;
     end
     else if dDeseada < dActual - TOLERANCIA_UNIDADES_DISTRIBUCION then
@@ -1118,6 +1139,9 @@ function TDistribucionTiendas.ExcesoEnOrigen(
   const AOrigen, ASku: string): Double;
 begin
   Result := -StockProyectado(AOrigen, ASku);
+  if FLimitarARecepcion then
+    Result := Max(Result,
+      -FRestanteOrigen[ClaveAlmacenSku(AOrigen, ASku)]);
   if Result < 0 then
     Result := 0;
 end;

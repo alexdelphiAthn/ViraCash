@@ -52,6 +52,8 @@ type
     cxlblArticulo: TcxLabel;
     edtCodArt: TcxTextEdit;
     chkSoloEsteArt: TcxCheckBox;
+    lblCopiasLote: TcxLabel;
+    spnCopiasLote: TcxSpinEdit;
     procedure FormCreate(Sender: TObject);
     procedure FormShow(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
@@ -116,6 +118,7 @@ uses
   inLibInformeTabularExcel,
   inLibMensajesVcl,
   inLibMsgArticulos,
+  inLibMsgLotesConsultas,
   inLibEtiquetasImpresion;
 
 resourcestring
@@ -326,6 +329,8 @@ procedure TfrmPrintEtiqArt.ValidarSeleccionEtiquetas;
 begin
   if ObtenerCodigoTarifa = '' then
     raise EArgumentException.Create(SErrorTarifaEtiquetasNoSeleccionada);
+  if spnCopiasLote.Visible then
+    spnCopiasLote.PostEditValue;
 end;
 
 procedure TfrmPrintEtiqArt.AvisarAntesDeConsulta;
@@ -445,8 +450,10 @@ type
   TEtiquetasLotesSeleccion = class
   private
     FLotes: TLotesEtiquetas;
+    FEditorCopias: TcxSpinEdit;
   public
     constructor Create(const ALotes: TLotesEtiquetas);
+    procedure ConfigurarCopias(AEditor: TcxSpinEdit; AEtiqueta: TcxLabel);
     procedure CargarAlmacenes(ALV: TcxListView);
     procedure CrearDataSet(ADmArt: TObject;
       const ACodTarifa, AAlmacenesCsv: string; AFecha: TDateTime);
@@ -456,7 +463,20 @@ constructor TEtiquetasLotesSeleccion.Create(
   const ALotes: TLotesEtiquetas);
 begin
   inherited Create;
-  FLotes := ALotes;
+  FLotes := Copy(ALotes);
+end;
+
+procedure TEtiquetasLotesSeleccion.ConfigurarCopias(
+  AEditor: TcxSpinEdit; AEtiqueta: TcxLabel);
+begin
+  if (Length(FLotes) = 1) and not SameText(FLotes[0].TipoLote, 'S') then
+  begin
+    FEditorCopias := AEditor;
+    FEditorCopias.Value := FLotes[0].Copias;
+    FEditorCopias.Visible := True;
+    AEtiqueta.Caption := SCaptionCopiasEtiquetaLote;
+    AEtiqueta.Visible := True;
+  end;
 end;
 
 // Los almacenes no filtran: las copias son las de cada lote.
@@ -474,6 +494,8 @@ var
 begin
   if ADmArt is TdmArticulos then
   begin
+    if Assigned(FEditorCopias) then
+      FLotes[0].Copias := Round(FEditorCopias.Value);
     oCantidades := TCantidadesEtiquetas.Create;
     try
       TdmArticulos(ADmArt).PrepararCodigosEtiquetasLotes(FLotes);
@@ -509,6 +531,8 @@ begin
         oFormulario.DM := oDmArt;
         oFormulario.Caption := ATitulo;
         oFormulario.TextoOrigenExterno := AOrigen;
+        oOrigen.ConfigurarCopias(oFormulario.spnCopiasLote,
+          oFormulario.lblCopiasLote);
         oFormulario.CargarAlmacenesExterno := oOrigen.CargarAlmacenes;
         oFormulario.CrearDataSetExterno := oOrigen.CrearDataSet;
         oFormulario.ShowModal;

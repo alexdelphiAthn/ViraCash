@@ -151,13 +151,12 @@ type
     procedure DesglosarLineaLotes(ALinea: TDataSet;
       const AAsignaciones: TArray<TAsignacionLote>);
     procedure cdsLineasBeforePost(DataSet: TDataSet);
-    procedure AjustarCostePartidaReposicion;
-    procedure ValidarCantidadLineaActual;
     procedure cdsLineasAfterPost(DataSet: TDataSet);
     procedure ValidarLotesLineas;
     procedure ExigirSolicitudPendiente(const ANumero, ASerie,
       AOrigen, ADestino: string);
-    function CargarSolicitudSinLotes(const ANumero, ASerie: string): Boolean;
+    function CargarSolicitudSinSelector(
+      const ANumero, ASerie: string): Boolean;
     function OperacionRecuentoAppEn(AConsulta: TUniQuery;
       const AEmpresa, AAlmacen: string; AIdRecuento: Int64): string;
     procedure ExigirRecuentoAppNoGrabado(QryTrx: TUniQuery;
@@ -298,6 +297,8 @@ type
       const AContexto: TContextoGrabacionTraspaso);
     function RepartoPropuestaVigente(Consulta: TUniQuery;
       const AContexto: TContextoGrabacionTraspaso): Boolean;
+    procedure ExigirLotesDeRecepcion(Consulta: TUniQuery;
+      AIdDocumento: Int64; const AOrigen: string);
     procedure AnotarLineasPropuestaTraspasadas(QryTrx: TUniQuery);
     function CrearContextoGrabacionTraspaso(
       const AAlmacenDestino: string): TContextoGrabacionTraspaso;
@@ -332,6 +333,8 @@ type
     function DocumentoLotes: TDocumentoLineaLote;
     // Botón de la columna Lote: vuelve a elegir el de la línea actual.
     procedure ElegirLoteLinea;
+    procedure ValidarLoteIntroducido(const ALote: string);
+    procedure ActualizarDatosLoteLinea;
     // FZ-ISSUE-1067: la línea en edición es una salida de Modo Yeti que aún
     // no tiene partida (su coste es provisional y no cuenta en el pie).
     function LineaActualPendientePartida: Boolean;
@@ -375,8 +378,10 @@ type
     function CrearRepositorioPropuestas: IRepositorioDistribucionTiendas;
     // Última referencia de documento grabada (tipo, serie y número).
     function UltimoDocumentoGrabado: TContextoGrabacionTraspaso;
+    procedure ValidarCantidadLineaActual(ACantidad: Double);
     function ObtenerCosteMedio(const ASku, AAlmacen: string): Currency;
-    function ObtenerStock(const ASku, AAlmacen: string): Double;
+    function ObtenerStock(const ASku, AAlmacen: string;
+      const ALote: string = ''): Double;
     // FZ-ISSUE-324: unidad (TIPO_CANTIDAD_ART), sus decimales y si es de
     // la magnitud UNIDAD; desconocida si el artículo o la unidad no existen
     function UnidadArticulo(
@@ -518,7 +523,7 @@ implementation
 
 uses
   CRAccess,
-  UniDataReposicionAutomatica,
+  UniDataReposicionAutomatica, inLibLecturaGs1Pendiente,
   inLibMsgTrazabilidad,
   UniDataMovimientosLote,
   inLibMsgCaja,
@@ -899,29 +904,46 @@ begin
   // El número del traspaso se asigna al grabar: aún no lo hay.
   Result := Default(TDocumentoLineaLote);
   Result.TipoDocumento := 'TR';
-  Result.CodigoAlmacen :=
-    Trim(cdsCabecera.FieldByName('CODIGO_ALM_ORIGEN').AsString);
+  Result.CodigoAlmacen := Trim(cdsCabecera.FieldByName(
+    'CODIGO_ALM_ORIGEN').AsString);
+  if FModo = mtSolicitar then
+    Result.CodigoAlmacen := Trim(cdsCabecera.FieldByName(
+      'CODIGO_ALM_DESTINO').AsString);
 end;
 
 function TdmTraspaso.LotesLineasActivos: Boolean;
 begin
-  // Solo lo que sale del origen ahora: el traspaso directo y atender una
-  // solicitud. Pedir (solicitud, reposición) va sin lote.
+  // Solo los movimientos de salida pasan por el selector automático.
   Result := Assigned(FLotesLineas) and (FModo in [mtTraspaso, mtAtender]);
 end;
 
 procedure TdmTraspaso.cdsLineasBeforePost(DataSet: TDataSet);
+var
+  Sku: string;
+  Lectura: TLecturaGs1Pendiente;
 begin
-  if Trim(cdsLineas.FieldByName('CODIGO_UNIDAD').AsString) = '' then
-    cdsLineas.FieldByName('CANTIDAD').AsFloat := 1;
+  Sku := Trim(DataSet.FieldByName('CODIGO_UNIDAD').AsString);
+  if Sku = '' then
+    DataSet.FieldByName('CANTIDAD').AsFloat := 1
+  else if (FModo = mtSolicitar) and
+     TomarLecturaGs1(Sku, Lectura) and
+     (Trim(DataSet.FieldByName('LOTE').AsString) = '') then
+  begin
+    if Lectura.Serie <> '' then
+      DataSet.FieldByName('LOTE').AsString := Lectura.Serie
+    else
+      DataSet.FieldByName('LOTE').AsString := Lectura.Lote;
+    if Lectura.FechaCaducidad <> SIN_FECHA then
+      DataSet.FieldByName('FECHA_CADUCIDAD').AsDateTime := Lectura.FechaCaducidad;
+  end;
   if not FCargandoLineas then
-    ValidarCantidadLineaActual;
+    ValidarCantidadLineaActual(cdsLineas.FieldByName('CANTIDAD').AsFloat);
   CompletarUnidadLinea;
   if LotesLineasActivos and not FCargandoLineas and
      ((FModo <> mtAtender) or
       (cdsLineas.FieldByName('CANTIDAD').AsFloat > 0)) then
     FLotesLineas.AntesDePostLinea(cdsLineas, DocumentoLotes);
-  AjustarCostePartidaReposicion;
+  ActualizarDatosLoteLinea;
 end;
 
 // FZ-ISSUE-1058: en Modo Yeti no hay precio medio; una línea con una partida
@@ -929,41 +951,48 @@ end;
 // origen (el mismo con que se graba el movimiento, FZ-ISSUE-1046). Va al
 // final del BeforePost para cubrir también las líneas del reparto entre
 // lotes (DesglosarLineaLotes), que se graban con FCargandoLineas.
-procedure TdmTraspaso.AjustarCostePartidaReposicion;
+procedure TdmTraspaso.ActualizarDatosLoteLinea;
 var
   Lote, Sku, Almacen: string;
   Coste: Currency;
 begin
   Lote := Trim(cdsLineas.FieldByName('LOTE').AsString);
   Sku := Trim(cdsLineas.FieldByName('CODIGO_UNIDAD').AsString);
-  Almacen := Trim(cdsCabecera.FieldByName('CODIGO_ALM_ORIGEN').AsString);
+  Almacen := DocumentoLotes.CodigoAlmacen;
   if (Lote <> '') and (Sku <> '') and (Almacen <> '') and Assigned(FConexion) then
-    if LeerCosteReposicion(FConexion, Almacen, Sku, Lote, True, Coste) and
-      (Coste > 0) then
-    begin
+  begin
+    cdsLineas.FieldByName('STOCK_ORIGEN').AsFloat :=
+      ObtenerStock(Sku, Almacen, Lote);
+    if LeerCosteReposicion(FConexion, Almacen, Sku, Lote, True, Coste) then
       cdsLineas.FieldByName('PRECIO_COSTE').AsCurrency := Coste;
-      cdsLineas.FieldByName('TOTAL').AsCurrency :=
-        cdsLineas.FieldByName('CANTIDAD').AsFloat * Coste;
-    end;
+    cdsLineas.FieldByName('TOTAL').AsCurrency :=
+      cdsLineas.FieldByName('CANTIDAD').AsFloat *
+      cdsLineas.FieldByName('PRECIO_COSTE').AsCurrency;
+  end;
 end;
 
-procedure TdmTraspaso.ValidarCantidadLineaActual;
+procedure TdmTraspaso.ValidarCantidadLineaActual(ACantidad: Double);
 const
   TOLERANCIA_CANTIDAD_LINEA = 0.0000005;
 var
-  sSku: string;
-  rCantidad, rStock: Double;
+  sSku, Lote, Almacen: string;
+  rStock: Double;
 begin
   sSku := Trim(cdsLineas.FieldByName('CODIGO_UNIDAD').AsString);
+  Lote := Trim(cdsLineas.FieldByName('LOTE').AsString);
+  Almacen := DocumentoLotes.CodigoAlmacen;
   if (FModo in [mtTraspaso, mtAtender]) and (sSku <> '') and
-     not cdsLineas.FieldByName('STOCK_ORIGEN').IsNull then
+     (Almacen <> '') and ((Lote <> '') or
+     not cdsLineas.FieldByName('STOCK_ORIGEN').IsNull) then
   begin
-    rCantidad := cdsLineas.FieldByName('CANTIDAD').AsFloat;
     rStock := cdsLineas.FieldByName('STOCK_ORIGEN').AsFloat;
-    if (rCantidad > 0) and
-       (rCantidad - rStock > TOLERANCIA_CANTIDAD_LINEA) then
+    if Lote <> '' then
+      rStock := Max(0, ObtenerStock(sSku, Almacen, Lote) -
+        UnidadesOtrasLineas(sSku, Lote));
+    if (ACantidad > 0) and
+       (ACantidad - rStock > TOLERANCIA_CANTIDAD_LINEA) then
       raise EValidacionTraspaso.CreateFmt(SErrorCantidadLineaStockTraspaso,
-        [sSku, FormatFloat('0.######', rCantidad),
+        [sSku, FormatFloat('0.######', ACantidad),
          FormatFloat('0.######', rStock)]);
   end;
 end;
@@ -981,7 +1010,7 @@ var
   sSku: string;
 begin
   Result := False;
-  if LotesLineasActivos and cdsLineas.Active and
+  if (FModo = mtTraspaso) and LotesLineasActivos and cdsLineas.Active and
      (cdsLineas.State in dsEditModes) and
      (Trim(cdsLineas.FieldByName('LOTE').AsString) = '') then
   begin
@@ -1005,6 +1034,29 @@ procedure TdmTraspaso.ElegirLoteLinea;
 begin
   if LotesLineasActivos and cdsLineas.Active and not cdsLineas.IsEmpty then
     FLotesLineas.ElegirLote(cdsLineas, DocumentoLotes);
+end;
+
+procedure TdmTraspaso.ValidarLoteIntroducido(const ALote: string);
+var
+  Sku, Almacen: string;
+  Catalogo: TLoteCatalogo;
+  Disponible: Double;
+begin
+  Sku := Trim(cdsLineas.FieldByName('CODIGO_UNIDAD').AsString);
+  Almacen := DocumentoLotes.CodigoAlmacen;
+  if (Sku <> '') and (ALote <> '') and LotesLineasActivos then
+  begin
+    if not FLotesLineas.Configuracion.Repositorio.BuscarLote(
+      Sku, ALote, Catalogo) then
+      raise EValidacionTraspaso.CreateFmt(SErrorLoteLeidoInexistente,
+        [ALote, Sku]);
+    Disponible := Max(0, ObtenerStock(Sku, Almacen, ALote) -
+      UnidadesOtrasLineas(Sku, ALote));
+    if (Disponible <= 0.0000005) or
+       (cdsLineas.FieldByName('CANTIDAD').AsFloat - Disponible > 0.0000005) then
+      raise EValidacionTraspaso.CreateFmt(SAvisoLoteSinStockSuficiente,
+        [ALote, FormatFloat('0.######', Disponible)]);
+  end;
 end;
 
 function TdmTraspaso.EnvolverLecturaTrazabilidad(
@@ -1810,7 +1862,9 @@ begin
       if (sSku <> '') and ((AFecha = 0) or (dCant > 0)) then
       begin
         Acumular(sSku, dCant);
-        Acumular(sSku + #9 + sLote, dCant);
+        // Una solicitud sin partida indicada deja elegir al servir.
+        if (FModo <> mtSolicitar) or (AFecha <> 0) or (sLote <> '') then
+          Acumular(sSku + #9 + sLote, dCant);
       end;
       cdsLineas.Next;
     end;
@@ -1869,16 +1923,19 @@ begin
   ACodigo := '';
   ANombre := '';
   qryAux.SQL.Text :=
-    'SELECT CODIGO_EMPL, DIMINUTIVO_TICKET_EMPL FROM fza_empleados' +
-    ' WHERE (CODIGO_EMPL = :BUS OR DIMINUTIVO_TICKET_EMPL = :BUS)' +
-    '   AND ESACTIVO_EMPL = ''S'' LIMIT 1';
+    'SELECT CODIGO_EMPL, COALESCE(NULLIF(TRIM(NOMBRE_EMPL), ''''), ' +
+    'NULLIF(TRIM(DIMINUTIVO_TICKET_EMPL), ''''), CODIGO_EMPL) AS NOMBRE ' +
+    'FROM fza_empleados ' +
+    'WHERE (CODIGO_EMPL = :BUS OR DIMINUTIVO_TICKET_EMPL = :BUS ' +
+    'OR NOMBRE_EMPL = :BUS) AND ESACTIVO_EMPL = ''S'' ' +
+    'ORDER BY (CODIGO_EMPL = :BUS) DESC, CODIGO_EMPL LIMIT 1';
   qryAux.ParamByName('BUS').AsString := ABusqueda;
   qryAux.Open;
   try
     if not qryAux.IsEmpty then
     begin
       ACodigo := qryAux.FieldByName('CODIGO_EMPL').AsString;
-      ANombre := qryAux.FieldByName('DIMINUTIVO_TICKET_EMPL').AsString;
+      ANombre := qryAux.FieldByName('NOMBRE').AsString;
       Result := True;
     end;
   finally
@@ -2036,15 +2093,17 @@ begin
   end;
 end;
 
-function TdmTraspaso.ObtenerStock(const ASku, AAlmacen: string): Double;
+function TdmTraspaso.ObtenerStock(const ASku, AAlmacen, ALote: string): Double;
 begin
-  // Suma de todos los lotes del SKU en el almacen.
+  // Sin lote indicado se suman todas las existencias del SKU.
   qryAux.SQL.Text :=
     'SELECT COALESCE(SUM(CANTIDAD_STK),0) AS STK ' +
     '  FROM fza_articulos_stockactual ' +
-    ' WHERE CODIGO_ALM_STK = :ALM AND CODIGO_UNIDAD_STK = :SKU';
+    ' WHERE CODIGO_ALM_STK = :ALM AND CODIGO_UNIDAD_STK = :SKU ' +
+    ' AND (:LOTE = '''' OR LOTE_STK = :LOTE)';
   qryAux.ParamByName('ALM').AsString := AAlmacen;
   qryAux.ParamByName('SKU').AsString := ASku;
+  qryAux.ParamByName('LOTE').AsString := ALote;
   qryAux.Open;
   try
     Result := qryAux.FieldByName('STK').AsFloat;
@@ -2452,6 +2511,42 @@ begin
     Result := Consulta.IsEmpty;
   finally
     Consulta.Close;
+  end;
+  if Result and EsDistribucionAlbaranCompra(Consulta, IdDocumento) then
+    ExigirLotesDeRecepcion(Consulta, IdDocumento, AContexto.AlmacenOrigen);
+end;
+
+procedure TdmTraspaso.ExigirLotesDeRecepcion(Consulta: TUniQuery;
+  AIdDocumento: Int64; const AOrigen: string);
+var
+  Cantidades: TDictionary<string, Double>;
+  Clave, Sku, Lote: string;
+  Cantidad, Acumulada: Double;
+begin
+  Cantidades := TDictionary<string, Double>.Create;
+  try
+    cdsLineas.First;
+    while not cdsLineas.Eof do
+    begin
+      Sku := Trim(cdsLineas.FieldByName('CODIGO_UNIDAD').AsString);
+      Lote := Trim(cdsLineas.FieldByName('LOTE').AsString);
+      Cantidad := cdsLineas.FieldByName('CANTIDAD').AsFloat;
+      if (Sku <> '') and (Cantidad > 0) then
+      begin
+        Clave := UpperCase(Sku) + #9 + UpperCase(Lote);
+        if not Cantidades.TryGetValue(Clave, Acumulada) then
+          Acumulada := 0;
+        Acumulada := Acumulada + Cantidad;
+        Cantidades.AddOrSetValue(Clave, Acumulada);
+        if Acumulada > CupoLoteRecepcionDistribucion(
+             Consulta, AIdDocumento, AOrigen, Sku, Lote) + 0.000001 then
+          raise EValidacionTraspaso.CreateFmt(SErrorTraspasoSuperaLoteRecepcion,
+            [Sku, Lote]);
+      end;
+      cdsLineas.Next;
+    end;
+  finally
+    Cantidades.Free;
   end;
 end;
 
@@ -4279,9 +4374,9 @@ begin
             '  CODIGO_ART_TRSOLLIN, CODIGO_UNIDAD_TRSOLLIN,' +
             '  DESCRIPCION_ARTICULO_TRSOLLIN, CANTIDAD_PEDIDA_TRSOLLIN,' +
             '  CANTIDAD_SERVIDA_TRSOLLIN, ESATENDIDA_TRSOLLIN,' +
-            '  USUARIO_ALTA, USUARIO_MODIF, INSTANTE_ALTA) ' +
+            '  LOTE_TRSOLLIN, USUARIO_ALTA, USUARIO_MODIF, INSTANTE_ALTA) ' +
             'VALUES (:NUM, :SER, :LIN, :ART, :SKU, :DESC, :CANT, 0, ''N'',' +
-            '  :USU, :USU, NOW())';
+            '  NULLIF(:LOTE, ''''), :USU, :USU, NOW())';
           QryTrx.ParamByName('NUM').AsString := ANumero;
           QryTrx.ParamByName('SER').AsString := ASerie;
           QryTrx.ParamByName('LIN').AsString := sLinea;
@@ -4293,6 +4388,8 @@ begin
             cdsLineas.FieldByName('DESCRIPCION').AsString;
           QryTrx.ParamByName('CANT').AsFloat :=
             cdsLineas.FieldByName('CANTIDAD').AsFloat;
+          QryTrx.ParamByName('LOTE').AsString :=
+            Trim(cdsLineas.FieldByName('LOTE').AsString);
           QryTrx.ParamByName('USU').AsString := sUsuario;
           QryTrx.Execute;
         end;
@@ -4451,6 +4548,7 @@ begin
       '       L.LINEA_TRSOLLIN,' +
       '       L.CODIGO_ART_TRSOLLIN,' +
       '       L.CODIGO_UNIDAD_TRSOLLIN,' +
+      '       L.LOTE_TRSOLLIN,' +
       '       COALESCE(NULLIF(TRIM(' +
       '         L.DESCRIPCION_ARTICULO_TRSOLLIN), ''''),' +
       '         A.DESCRIPCION_ART, '''') AS DESCRIPCION_ART,' +
@@ -4552,20 +4650,21 @@ function TdmTraspaso.CargarSolicitud(const ANumero, ASerie: string): Boolean;
 var
   bCargando: Boolean;
 begin
-  // F-LOTEC-017: las líneas de la solicitud no preguntan el lote al
-  // cargarse; se elige con el botón de la columna y se exige al grabar.
+  // Carga el lote pedido. Las líneas antiguas sin lote se pueden atender
+  // eligiendo la partida desde la rejilla, sin abrir el selector al cargar.
   bCargando := FCargandoLineas;
   FCargandoLineas := True;
   try
-    Result := CargarSolicitudSinLotes(ANumero, ASerie);
+    Result := CargarSolicitudSinSelector(ANumero, ASerie);
   finally
     FCargandoLineas := bCargando;
   end;
 end;
 
-function TdmTraspaso.CargarSolicitudSinLotes(const ANumero,
+function TdmTraspaso.CargarSolicitudSinSelector(const ANumero,
   ASerie: string): Boolean;
 var
+  ConsultaLineas: TUniQuery;
   bExiste: Boolean;
   sPropio, sSkuActivo, sSkuSolicitado, sSolicitante: string;
 begin
@@ -4602,72 +4701,59 @@ begin
     cdsCabecera.FieldByName('NUMERO_SOL').AsString := ANumero;
     cdsCabecera.FieldByName('SERIE_SOL').AsString := ASerie;
     cdsCabecera.Post;
-    // Pase 1: volcar SKU/uds pendientes (qryAux ocupado, sin coste todavía).
-    qryAux.SQL.Text :=
-      'SELECT LINEA_TRSOLLIN, CODIGO_ART_TRSOLLIN,' +
-      '       CODIGO_UNIDAD_TRSOLLIN,' +
-      '       DESCRIPCION_ARTICULO_TRSOLLIN,' +
-      '       (CANTIDAD_PEDIDA_TRSOLLIN -' +
-      '        CANTIDAD_SERVIDA_TRSOLLIN) AS PENDIENTE' +
-      '  FROM fza_traspasos_solicitudes_lineas' +
-      ' WHERE NUMERO_TRSOL_TRSOLLIN = :NUM' +
-      '   AND SERIE_TRSOL_TRSOLLIN = :SER' +
-      '   AND (CANTIDAD_PEDIDA_TRSOLLIN -' +
-      '        CANTIDAD_SERVIDA_TRSOLLIN) > 0' +
-      ' ORDER BY LINEA_TRSOLLIN';
-    qryAux.ParamByName('NUM').AsString := ANumero;
-    qryAux.ParamByName('SER').AsString := ASerie;
-    qryAux.Open;
+    // BeforePost también puede consultar el stock del lote de cada línea.
+    ConsultaLineas := TUniQuery.Create(nil);
     try
-      while not qryAux.Eof do
+      ConsultaLineas.Connection := FConexion;
+      ConsultaLineas.SQL.Text :=
+        'SELECT LINEA_TRSOLLIN, CODIGO_ART_TRSOLLIN, LOTE_TRSOLLIN,' +
+        '       CODIGO_UNIDAD_TRSOLLIN, DESCRIPCION_ARTICULO_TRSOLLIN,' +
+        '       (CANTIDAD_PEDIDA_TRSOLLIN -' +
+        '        CANTIDAD_SERVIDA_TRSOLLIN) AS PENDIENTE' +
+        '  FROM fza_traspasos_solicitudes_lineas' +
+        ' WHERE NUMERO_TRSOL_TRSOLLIN = :NUM' +
+        '   AND SERIE_TRSOL_TRSOLLIN = :SER' +
+        '   AND (CANTIDAD_PEDIDA_TRSOLLIN -' +
+        '        CANTIDAD_SERVIDA_TRSOLLIN) > 0' +
+        ' ORDER BY LINEA_TRSOLLIN';
+      ConsultaLineas.ParamByName('NUM').AsString := ANumero;
+      ConsultaLineas.ParamByName('SER').AsString := ASerie;
+      ConsultaLineas.Open;
+      while not ConsultaLineas.Eof do
       begin
         cdsLineas.Append;
         cdsLineas.FieldByName('LINEA').AsString :=
-          qryAux.FieldByName('LINEA_TRSOLLIN').AsString;
+          ConsultaLineas.FieldByName('LINEA_TRSOLLIN').AsString;
         cdsLineas.FieldByName('CODIGO_ART').AsString :=
-          qryAux.FieldByName('CODIGO_ART_TRSOLLIN').AsString;
-        cdsLineas.FieldByName('CODIGO_UNIDAD').AsString :=
-          qryAux.FieldByName('CODIGO_UNIDAD_TRSOLLIN').AsString;
-        DesempaquetarAtributosLinea(
-          qryAux.FieldByName('CODIGO_UNIDAD_TRSOLLIN').AsString);
-        cdsLineas.FieldByName('DESCRIPCION').AsString :=
-          qryAux.FieldByName('DESCRIPCION_ARTICULO_TRSOLLIN').AsString;
-        cdsLineas.FieldByName('CANTIDAD').AsFloat :=
-          qryAux.FieldByName('PENDIENTE').AsFloat;
-        // Lo pendiente es lo que se ofrece servir; el que atiende baja CANTIDAD
-        // (o la deja en 0 para denegar, indicando MOTIVO).
-        cdsLineas.FieldByName('CANTIDAD_PEDIDA').AsFloat :=
-          qryAux.FieldByName('PENDIENTE').AsFloat;
-        cdsLineas.FieldByName('MOTIVO').AsString := '';
-        cdsLineas.Post;
-        qryAux.Next;
-      end;
-    finally
-      qryAux.Close;
-    end;
-    // Pase 2: rellenar coste y stock del almacén que sirve (el propio).
-    cdsLineas.First;
-    while not cdsLineas.Eof do
-    begin
-      cdsLineas.Edit;
-      sSkuSolicitado := cdsLineas.FieldByName('CODIGO_UNIDAD').AsString;
-      sSkuActivo := ResolverSkuSolicitudActivo(
-        cdsLineas.FieldByName('CODIGO_ART').AsString, sSkuSolicitado);
-      if (sSkuActivo <> '') and not SameText(sSkuActivo, sSkuSolicitado) then
-      begin
+          ConsultaLineas.FieldByName('CODIGO_ART_TRSOLLIN').AsString;
+        sSkuSolicitado := ConsultaLineas.FieldByName(
+          'CODIGO_UNIDAD_TRSOLLIN').AsString;
+        sSkuActivo := ResolverSkuSolicitudActivo(
+          cdsLineas.FieldByName('CODIGO_ART').AsString, sSkuSolicitado);
+        if sSkuActivo = '' then
+          sSkuActivo := sSkuSolicitado;
         cdsLineas.FieldByName('CODIGO_UNIDAD').AsString := sSkuActivo;
         DesempaquetarAtributosLinea(sSkuActivo);
+        cdsLineas.FieldByName('DESCRIPCION').AsString :=
+          ConsultaLineas.FieldByName('DESCRIPCION_ARTICULO_TRSOLLIN').AsString;
+        cdsLineas.FieldByName('CANTIDAD').AsFloat :=
+          ConsultaLineas.FieldByName('PENDIENTE').AsFloat;
+        cdsLineas.FieldByName('CANTIDAD_PEDIDA').AsFloat :=
+          ConsultaLineas.FieldByName('PENDIENTE').AsFloat;
+        cdsLineas.FieldByName('PRECIO_COSTE').AsCurrency :=
+          ObtenerCosteMedio(sSkuActivo, sPropio);
+        cdsLineas.FieldByName('STOCK_ORIGEN').AsFloat :=
+          ObtenerStock(sSkuActivo, sPropio);
+        cdsLineas.FieldByName('TOTAL').AsCurrency :=
+          cdsLineas.FieldByName('CANTIDAD').AsFloat *
+          cdsLineas.FieldByName('PRECIO_COSTE').AsCurrency;
+        cdsLineas.FieldByName('LOTE').AsString :=
+          ConsultaLineas.FieldByName('LOTE_TRSOLLIN').AsString;
+        cdsLineas.Post;
+        ConsultaLineas.Next;
       end;
-      cdsLineas.FieldByName('PRECIO_COSTE').AsCurrency :=
-        ObtenerCosteMedio(cdsLineas.FieldByName('CODIGO_UNIDAD').AsString,
-                          sPropio);
-      cdsLineas.FieldByName('STOCK_ORIGEN').AsFloat :=
-        ObtenerStock(cdsLineas.FieldByName('CODIGO_UNIDAD').AsString, sPropio);
-      cdsLineas.FieldByName('TOTAL').AsCurrency :=
-        cdsLineas.FieldByName('CANTIDAD').AsFloat *
-        cdsLineas.FieldByName('PRECIO_COSTE').AsCurrency;
-      cdsLineas.Post;
-      cdsLineas.Next;
+    finally
+      ConsultaLineas.Free;
     end;
   end;
 end;

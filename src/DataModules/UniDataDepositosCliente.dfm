@@ -44,6 +44,7 @@
       'ORDER BY FECHA_CREACION_DEP DESC'
       '')
     Active = False
+    BeforeOpen = unqryTablaGBeforeOpen
     Left = 24
   end
 end

@@ -219,6 +219,7 @@ type
     procedure AjustarCamposDerivadosCabecera;
     procedure ValidarCambioProveedorFormulaCodigo;
     procedure CalcularTotalesLineaActual;
+    function EsLineaNuevaVacia(DataSet: TDataSet): Boolean;
     procedure PrepararLineaSesionParaPost(DataSet: TDataSet);
     procedure NormalizarClasificacionLineaSesion;
     procedure MarcarDuplicadoLineaSesion;
@@ -291,6 +292,7 @@ type
                                  out AExiste: Boolean;
                                  out ADescripcion: string);
     procedure RefrescarTotalesSesion;
+    procedure PrepararCambiosDocumento; override;
     procedure GrabarCambiosDocumento; override;
     procedure PrepararCabeceraParaInsertarLinea;
     procedure ConfirmarAltaSesion;
@@ -326,6 +328,7 @@ uses
   UniDataCodigosBarrasSesion,
   System.Variants,
   inLibValoresAutomaticos, UniDataValoresAutomaticosRepositorio,
+  UniDataAppParamRepositorio,
   inLibCodigosSinBarra,
   inLibComprasSesionesReglas,
   inLibContadorLineas,
@@ -399,7 +402,10 @@ end;
 
 procedure TdmComprasSesiones.AntesDesplazarAltaSesion(DataSet: TDataSet);
 begin
-  if FAltaSesionPosteada and not FGrabandoSesion then
+  // cxGrid recorre y restaura la cabecera con los controles desactivados
+  // al reconstruir su búfer después del Post.
+  if FAltaSesionPosteada and not FGrabandoSesion and
+     not DataSet.ControlsDisabled then
     raise EValidacionBBDD.Create(SErrorResolverAltaSesion);
   if Assigned(FAntesDesplazarAltaAnterior) then
     FAntesDesplazarAltaAnterior(DataSet);
@@ -1423,13 +1429,9 @@ begin
     // última sesión y el proveedor puede cambiarlo al elegirlo. Grabar
     // exige uno (FZ-ISSUE-420).
     FieldByName('CODIGO_VAR_SES').AsString := VariacionInicialSesion;
-    // Temporada por defecto: el parámetro almacena el nombre visible
-    // (ej. 'PRIM-VER 2026'); buscamos su ID numérico en el lookup
-    var sTemp := ParametrosApp.GetString('appTemporadaDefecto');
-    if (sTemp <> '') and unqryTemporadas.Active
-       and unqryTemporadas.Locate('PV', sTemp, []) then
-      FieldByName('ID_PV_TEMPORADA_SES').AsInteger :=
-        unqryTemporadas.FieldByName('ID_PV_ARTPROP').AsInteger;
+    AplicarTemporadaDefecto(DataSet, unqryTemporadas, 'ID_PV_TEMPORADA_SES',
+      LeerTemporadaDefectoUniDAC(ConexionPrincipal,
+        IdentidadSesion.Usuario, IdentidadSesion.Grupo));
     // Tarifa sugerida desde parámetros de caja.
     if ParametrosCaja.TarifaDefecto <> '' then
       FieldByName('CODIGO_TAR_SES').AsString :=
@@ -1596,12 +1598,24 @@ begin
     FieldByName('ID_AC_PIVOT_SESLIN').AsInteger := FTallajeDefectoActual;
 end;
 
+function TdmComprasSesiones.EsLineaNuevaVacia(
+  DataSet: TDataSet): Boolean;
+begin
+  Result := not FPermitirLineasSinCodigoArticulo and
+    (DataSet.State = dsInsert) and
+    (Trim(DataSet.FieldByName('CODIGO_ART_TENTATIVO_SESLIN').AsString) = '') and
+    (Trim(DataSet.FieldByName('CODIGO_FAM_SESLIN').AsString) = '') and
+    (Trim(DataSet.FieldByName('REF_PRV_SESLIN').AsString) = '') and
+    (Trim(DataSet.FieldByName('DESCRIPCION_SESLIN').AsString) = '') and
+    (Trim(DataSet.FieldByName('COLOR_TEXTO_SESLIN').AsString) = '') and
+    (DataSet.FieldByName('PRECIO_COMPRA_SESLIN').AsFloat = 0) and
+    (DataSet.FieldByName('TOTAL_UNIDADES_SESLIN').AsFloat = 0);
+end;
+
 // Lo primero al confirmar una linea: dejar el SKU sin barras y
 // descartar el hueco nuevo que el usuario no llego a rellenar.
 procedure TdmComprasSesiones.PrepararLineaSesionParaPost(
   DataSet: TDataSet);
-var
-  bLineaVacia: Boolean;
 begin
   LogSes(Format(
     'DM.unqrySesionLinBeforePost: state=%d, LINEA=%d, COD_TENT=%s, FAM=%s',
@@ -1618,17 +1632,7 @@ begin
   // Solo se descarta el placeholder nuevo completamente vacio. Las lineas
   // importadas pueden no tener codigo hasta que el usuario asigne familia;
   // deben poder postearse y navegarse sin que Cancel + Abort bloquee el grid.
-  bLineaVacia :=
-    (Trim(unqrySesionLin.FieldByName(
-      'CODIGO_ART_TENTATIVO_SESLIN').AsString) = '') and
-    (Trim(unqrySesionLin.FieldByName('CODIGO_FAM_SESLIN').AsString) = '') and
-    (Trim(unqrySesionLin.FieldByName('REF_PRV_SESLIN').AsString) = '') and
-    (Trim(unqrySesionLin.FieldByName('DESCRIPCION_SESLIN').AsString) = '') and
-    (Trim(unqrySesionLin.FieldByName('COLOR_TEXTO_SESLIN').AsString) = '') and
-    (unqrySesionLin.FieldByName('PRECIO_COMPRA_SESLIN').AsFloat = 0) and
-    (unqrySesionLin.FieldByName('TOTAL_UNIDADES_SESLIN').AsFloat = 0);
-  if (not FPermitirLineasSinCodigoArticulo) and
-     (unqrySesionLin.State = dsInsert) and bLineaVacia then
+  if EsLineaNuevaVacia(DataSet) then
   begin
     LogSes('  linea sin articulo, Cancel diferido + Abort');
     TThread.ForceQueue(nil,
@@ -2272,6 +2276,13 @@ begin
   if unqryTablaG.Active and not unqryTablaG.IsEmpty and
      SameText(unqryTablaG.FieldByName('ESTADO_SES').AsString, 'CERRADA') then
     raise EValidacionBBDD.Create(SErrorSesionYaMaterializada);
+end;
+
+procedure TdmComprasSesiones.PrepararCambiosDocumento;
+begin
+  inherited;
+  if EsLineaNuevaVacia(unqrySesionLin) then
+    unqrySesionLin.Cancel;
 end;
 
 procedure TdmComprasSesiones.GrabarCambiosDocumento;

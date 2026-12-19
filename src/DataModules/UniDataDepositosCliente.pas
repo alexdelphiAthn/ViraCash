@@ -19,16 +19,15 @@ interface
 uses
   inLibRegistroPantallas,
   System.SysUtils, System.Classes, UniDataGen, Data.DB, MemDS, DBAccess, Uni,
-  inLibUser, UniDataConn;
+  inLibUser, UniDataConn, inLibContextoSesionIntf;
 
 type
   TdmDepositosCliente = class(TdmBase)
+    procedure unqryTablaGBeforeOpen(DataSet: TDataSet);
   private
-    { Private declarations }
-  protected
-    procedure DoCreate; override;
+    FUbicacionConsulta: TUbicacionSesion;
   public
-    { Public declarations }
+    function ConsultaEnUbicacionActual: Boolean;
   end;
 
 implementation
@@ -37,16 +36,37 @@ implementation
 
 {$R *.dfm}
 
-procedure TdmDepositosCliente.DoCreate;
+procedure TdmDepositosCliente.unqryTablaGBeforeOpen(DataSet: TDataSet);
+var
+  Ubicacion: TUbicacionSesion;
+
+  procedure AsignarParametro(const ANombre, AValor: string);
+  var
+    Parametro: TDAParam;
+  begin
+    Parametro := unqryTablaG.Params.FindParam(ANombre);
+    if Assigned(Parametro) then
+      Parametro.AsString := AValor;
+  end;
+
 begin
-  inherited;
-  unqryTablaG.Close;
-  unqryTablaG.ParamByName('EMPRESA').AsString :=
-    UbicacionSesion.Empresa;
-  unqryTablaG.ParamByName('ALMACEN').AsString :=
-    UbicacionSesion.Almacen;
-  unqryTablaG.ParamByName('CAJA').AsString :=
-    UbicacionSesion.Caja;
+  // El perfil y la búsqueda por clave pueden reconstruir el SQL del listado.
+  Ubicacion := UbicacionSesion;
+  AsignarParametro('EMPRESA', Ubicacion.Empresa);
+  AsignarParametro('ALMACEN', Ubicacion.Almacen);
+  AsignarParametro('CAJA', Ubicacion.Caja);
+  FUbicacionConsulta := Ubicacion;
+end;
+
+function TdmDepositosCliente.ConsultaEnUbicacionActual: Boolean;
+var
+  Ubicacion: TUbicacionSesion;
+begin
+  Ubicacion := UbicacionSesion;
+  Result := unqryTablaG.Active and
+    SameText(FUbicacionConsulta.Empresa, Ubicacion.Empresa) and
+    SameText(FUbicacionConsulta.Almacen, Ubicacion.Almacen) and
+    SameText(FUbicacionConsulta.Caja, Ubicacion.Caja);
 end;
 
 procedure ForceReferenceToClass(C: TClass); begin end;

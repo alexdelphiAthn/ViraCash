@@ -25,16 +25,22 @@ type
   // Las propuestas del documento cambiaron (alguien confirmó una) desde que
   // se cargó la distribución: hay que recargar antes de guardar.
   EDistribucionTiendasDesactualizada = class(Exception);
+  EDistribucionTiendasFueraRecepcion = class(Exception);
 
 function CrearRepositorioDistribucionTiendasUniDAC(
   AConexion: TUniConnection): IRepositorioDistribucionTiendas;
+function EsDistribucionAlbaranCompra(AConsulta: TUniQuery;
+  AIdDocumento: Int64): Boolean;
+function CupoLoteRecepcionDistribucion(AConsulta: TUniQuery;
+  AIdDocumento: Int64; const AOrigen, ASku, ALote: string): Double;
 
 procedure AgregarSkuManualDistribucion(AConexion: TUniConnection;
   AIdDocumento: Int64; const AEmpresa, AAlmacen, ASku: string;
   ACantidad: Double; const AUsuario: string);
 
 // SQL expuesto para las pruebas de contrato e integración.
-function SqlUnidadesDocumentoDistribucion: string;
+function SqlUnidadesDocumentoDistribucion(
+  ALimitarARecepcion: Boolean = False): string;
 function SqlAlmacenesDistribucion: string;
 function SqlStocksDistribucion(ANumeroSkus: Integer): string;
 function SqlAsignacionesDistribucion: string;
@@ -44,6 +50,7 @@ function SqlRechazarPropuestaTraspaso: string;
 function SqlGuardarPrioridadAlmacen: string;
 function SqlCabecerasPropuestasTraspaso(const AFiltro: string): string;
 function SqlLineasPropuestasTraspaso(const AFiltro: string): string;
+function SqlTraspasosDePropuestas(const AFiltro: string): string;
 function SqlInsertarPropuestaTraspaso: string;
 function SqlInsertarLineaPropuestaTraspaso: string;
 function SqlBorrarLineasPropuestasPendientes: string;
@@ -77,11 +84,15 @@ type
   private
     FConexion: TUniConnection;
     function NuevaConsulta: TUniQuery;
+    procedure LeerTraspasosDePropuestas(AConsulta: TUniQuery;
+      const AFiltro, AParametro: string; const AValor: Variant;
+      var APropuestas: TPropuestasTraspaso);
     function LeerTitulo(
       AConsulta: TUniQuery; AIdDocumento: Int64): string;
     function LeerUnidades(
       AConsulta: TUniQuery;
-      AIdDocumento: Int64): TUnidadesDocumentoDistribucion;
+      AIdDocumento: Int64; ALimitarARecepcion: Boolean):
+      TUnidadesDocumentoDistribucion;
     function LeerAlmacenes(
       AConsulta: TUniQuery;
       AIdDocumento: Int64): TAlmacenesDistribucion;
@@ -152,6 +163,62 @@ type
       const AUsuario: string);
   end;
 
+function EsDistribucionAlbaranCompra(AConsulta: TUniQuery;
+  AIdDocumento: Int64): Boolean;
+begin
+  AConsulta.Close;
+  AConsulta.SQL.Text := 'SELECT 1 FROM fza_documentos_trabajo_lineas ' +
+    'WHERE ID_DTR_DTL = :ID_DTR AND TIPO_DOCUMENTO_ORIGEN_DTL = :TIPO LIMIT 1';
+  AConsulta.ParamByName('ID_DTR').AsLargeInt := AIdDocumento;
+  AConsulta.ParamByName('TIPO').AsString := TIPO_DOCUMENTO_ORIGEN_ALBARAN_COMPRA;
+  AConsulta.Open;
+  Result := not AConsulta.IsEmpty;
+  AConsulta.Close;
+end;
+
+function CupoLoteRecepcionDistribucion(AConsulta: TUniQuery;
+  AIdDocumento: Int64; const AOrigen, ASku, ALote: string): Double;
+begin
+  AConsulta.Close;
+  // El movimiento de entrada conserva la partida efectiva incluso
+  // cuando el lote de reposición se asignó automáticamente al cerrar.
+  AConsulta.SQL.Text :=
+    'SELECT GREATEST(0, COALESCE((SELECT SUM(E.CANTIDAD_MOV) ' +
+    ' FROM fza_movimientos_almacen E ' +
+    ' WHERE E.TIPO_DOC_MOV = ''AC'' AND E.TIPO_MOV = ''E'' ' +
+    '   AND E.ESACTIVO_MOV = ''S'' AND E.CODIGO_ALM_MOV = :ORIGEN ' +
+    '   AND E.CODIGO_UNIDAD_MOV = :SKU AND COALESCE(E.LOTE_MOV,'''')=:LOTE ' +
+    '   AND EXISTS (SELECT 1 FROM fza_documentos_trabajo_lineas D ' +
+    '     WHERE D.ID_DTR_DTL = :ID_DTR ' +
+    '       AND D.TIPO_DOCUMENTO_ORIGEN_DTL = :TIPO ' +
+    '       AND D.CODIGO_EMP_ORIGEN_DTL = E.CODIGO_EMP_MOV ' +
+    '       AND D.SERIE_DOCUMENTO_ORIGEN_DTL = E.SERIE_DOC_MOV ' +
+    '       AND D.NUMERO_DOCUMENTO_ORIGEN_DTL = E.NUMERO_DOC_MOV)), 0) ' +
+    ' - COALESCE((SELECT SUM(S.CANTIDAD_MOV) ' +
+    ' FROM fza_traspasos_propuestas P ' +
+    ' JOIN fza_caja_operaciones O ON O.SERIE_REF_ORIGEN_OPCAJA = :REF ' +
+    '  AND O.NUMERO_REF_ORIGEN_OPCAJA = CAST(P.ID_TRPRO AS CHAR) ' +
+    '  AND O.CODIGO_ALM_OPCAJA = :ORIGEN ' +
+    ' JOIN fza_movimientos_almacen S ON S.TIPO_DOC_MOV=O.TIPO_OPERACION_OPCAJA ' +
+    '  AND S.SERIE_DOC_MOV = O.SERIE_FAC_OPCAJA ' +
+    '  AND S.NUMERO_DOC_MOV = O.NUMERO_FAC_OPCAJA ' +
+    '  AND S.CODIGO_EMP_MOV = O.CODIGO_EMP_OPCAJA ' +
+    '  AND S.CODIGO_ALM_MOV = O.CODIGO_ALM_OPCAJA ' +
+    ' WHERE P.ID_DTR_TRPRO = :ID_DTR AND S.TIPO_MOV = ''S'' ' +
+    '   AND S.ESACTIVO_MOV = ''S'' ' +
+    '   AND S.CODIGO_UNIDAD_MOV = :SKU AND COALESCE(S.LOTE_MOV,'''')=:LOTE ' +
+    ' ), 0)) AS CUPO';
+  AConsulta.ParamByName('ID_DTR').AsLargeInt := AIdDocumento;
+  AConsulta.ParamByName('ORIGEN').AsString := AOrigen;
+  AConsulta.ParamByName('SKU').AsString := ASku;
+  AConsulta.ParamByName('LOTE').AsString := ALote;
+  AConsulta.ParamByName('TIPO').AsString := TIPO_DOCUMENTO_ORIGEN_ALBARAN_COMPRA;
+  AConsulta.ParamByName('REF').AsString := SERIE_REFERENCIA_PROPUESTA_TRASPASO;
+  AConsulta.Open;
+  Result := AConsulta.Fields[0].AsFloat;
+  AConsulta.Close;
+end;
+
 procedure AgregarSkuManualDistribucion(AConexion: TUniConnection;
   AIdDocumento: Int64; const AEmpresa, AAlmacen, ASku: string;
   ACantidad: Double; const AUsuario: string);
@@ -184,6 +251,9 @@ begin
         raise EArgumentException.Create(
           STextoElDocumentoDebeEstarCreadoDistribucionTiendas);
       Consulta.Close;
+      if EsDistribucionAlbaranCompra(Consulta, AIdDocumento) then
+        raise EArgumentException.Create(
+          SErrorDistribucionRecepcionSinAltasManuales);
       Consulta.SQL.Text := 'SELECT SK.CODIGO_ART_SKU, A.DESCRIPCION_ART, ' +
         '(SELECT COALESCE(SUM(S.CANTIDAD_STK),0) ' +
         ' FROM fza_articulos_stockactual S WHERE S.CODIGO_UNIDAD_STK=:SKU ' +
@@ -299,8 +369,15 @@ end;
 // Una fila por almacén y SKU. El almacén de la línea manda; si no lo
 // lleva, el de la cabecera del documento. Las líneas sin SKU cerrado o sin
 // unidades no se pueden repartir.
-function SqlUnidadesDocumentoDistribucion: string;
+function SqlUnidadesDocumentoDistribucion(
+  ALimitarARecepcion: Boolean): string;
+var
+  FiltroRecepcion: string;
 begin
+  FiltroRecepcion := '';
+  if ALimitarARecepcion then
+    FiltroRecepcion := ' AND DTL.TIPO_DOCUMENTO_ORIGEN_DTL = ' +
+      QuotedStr(TIPO_DOCUMENTO_ORIGEN_ALBARAN_COMPRA);
   Result :=
     'SELECT L.CODIGO_ALM, L.CODIGO_ART, L.CODIGO_UNIDAD, ' +
     '       L.DESCRIPCION, L.CANTIDAD, ' +
@@ -317,6 +394,7 @@ begin
     '            ON DTR.ID_DTR = DTL.ID_DTR_DTL ' +
     '         WHERE DTL.ID_DTR_DTL = :ID_DTR ' +
     '           AND COALESCE(DTL.CODIGO_UNIDAD_DTL, '''') <> '''' ' +
+    FiltroRecepcion +
     '         GROUP BY COALESCE(NULLIF(DTL.CODIGO_ALM_DTL, ''''), ' +
     '                           DTR.CODIGO_ALM_DTR, ''''), ' +
     '                  DTL.CODIGO_ART_DTL, DTL.CODIGO_UNIDAD_DTL ' +
@@ -524,6 +602,27 @@ begin
     '          P.ID_TRPRO';
 end;
 
+function SqlLoteUnicoRecepcion(const AIdDocumento, AOrigen, ASku: string):
+  string;
+begin
+  Result :=
+    '(SELECT CASE WHEN COUNT(DISTINCT COALESCE(M.LOTE_MOV, '''')) = 1 ' +
+    ' THEN NULLIF(MAX(M.LOTE_MOV), '''') END ' +
+    ' FROM fza_movimientos_almacen M ' +
+    ' WHERE M.TIPO_DOC_MOV = ''AC'' AND M.TIPO_MOV = ''E'' ' +
+    '   AND M.ESACTIVO_MOV = ''S'' AND M.CANTIDAD_MOV > 0 ' +
+    '   AND M.CODIGO_ALM_MOV = ' + AOrigen +
+    '   AND M.CODIGO_UNIDAD_MOV = ' + ASku +
+    '   AND EXISTS (SELECT 1 FROM fza_documentos_trabajo_lineas D ' +
+    '     WHERE D.ID_DTR_DTL = ' + AIdDocumento +
+    '       AND D.TIPO_DOCUMENTO_ORIGEN_DTL = ' +
+    QuotedStr(TIPO_DOCUMENTO_ORIGEN_ALBARAN_COMPRA) +
+    '       AND D.CODIGO_UNIDAD_DTL = M.CODIGO_UNIDAD_MOV ' +
+    '       AND D.CODIGO_EMP_ORIGEN_DTL = M.CODIGO_EMP_MOV ' +
+    '       AND D.SERIE_DOCUMENTO_ORIGEN_DTL = M.SERIE_DOC_MOV ' +
+    '       AND D.NUMERO_DOCUMENTO_ORIGEN_DTL = M.NUMERO_DOC_MOV))';
+end;
+
 function SqlLineasPropuestasTraspaso(const AFiltro: string): string;
 begin
   Result :=
@@ -532,6 +631,9 @@ begin
     '         AS DESCRIPCION_ARTICULO_TRPROLIN, ' +
     '       L.CODIGO_UNIDAD_TRPROLIN, L.CANTIDAD_TRPROLIN, ' +
     '       L.CANTIDAD_TRASPASADA_TRPROLIN, ' +
+    '       COALESCE(NULLIF(L.LOTE_TRPROLIN, ''''), ' +
+    SqlLoteUnicoRecepcion('P.ID_DTR_TRPRO', 'P.CODIGO_ALM_ORIGEN_TRPRO',
+      'L.CODIGO_UNIDAD_TRPROLIN') + ') AS LOTE, ' +
     SqlAtributosSku('L.CODIGO_UNIDAD_TRPROLIN', 'L.CODIGO_ART_TRPROLIN') +
     '  FROM fza_traspasos_propuestas_lineas L ' +
     '  JOIN fza_traspasos_propuestas P ' +
@@ -539,6 +641,25 @@ begin
     ' WHERE ' + AFiltro + ' ' +
     ' ORDER BY L.ID_TRPRO_TRPROLIN, L.CODIGO_ART_TRPROLIN, COLOR, ' +
     '          ORDEN_TALLA, TALLA';
+end;
+
+function SqlTraspasosDePropuestas(const AFiltro: string): string;
+begin
+  Result :=
+    'SELECT P.ID_TRPRO, O.TIPO_OPERACION_OPCAJA, ' +
+    '       O.SERIE_FAC_OPCAJA, O.NUMERO_FAC_OPCAJA ' +
+    '  FROM fza_traspasos_propuestas P ' +
+    '  JOIN fza_caja_operaciones O ' +
+    '    ON O.SERIE_REF_ORIGEN_OPCAJA = :REF_PROPUESTA ' +
+    '   AND O.NUMERO_REF_ORIGEN_OPCAJA = CAST(P.ID_TRPRO AS CHAR) ' +
+    '   AND O.CODIGO_ALM_OPCAJA = P.CODIGO_ALM_ORIGEN_TRPRO ' +
+    '   AND O.CODIGO_ALM_CONTRA_OPCAJA = P.CODIGO_ALM_DESTINO_TRPRO ' +
+    ' WHERE (' + AFiltro + ') AND O.ESTRASPASO_OPCAJA = ''S'' ' +
+    '   AND O.TIPO_OPERACION_OPCAJA IN (''TR'', ''TA'', ''TP'') ' +
+    '   AND COALESCE(O.NUMERO_FAC_OPCAJA, '''') <> '''' ' +
+    ' GROUP BY P.ID_TRPRO, O.TIPO_OPERACION_OPCAJA, ' +
+    '          O.SERIE_FAC_OPCAJA, O.NUMERO_FAC_OPCAJA ' +
+    ' ORDER BY P.ID_TRPRO, MIN(O.ID_OPCAJA)';
 end;
 
 function SqlBloquearPropuestasPendientes: string;
@@ -573,11 +694,12 @@ begin
     'INSERT INTO fza_traspasos_propuestas_lineas (' +
     '  ID_TRPRO_TRPROLIN, CODIGO_UNIDAD_TRPROLIN, CODIGO_ART_TRPROLIN, ' +
     '  DESCRIPCION_ARTICULO_TRPROLIN, CANTIDAD_TRPROLIN, ' +
-    '  CANTIDAD_TRASPASADA_TRPROLIN, INSTANTE_ALTA, USUARIO_ALTA, ' +
+    '  CANTIDAD_TRASPASADA_TRPROLIN, LOTE_TRPROLIN, INSTANTE_ALTA, USUARIO_ALTA, ' +
     '  USUARIO_MODIF) ' +
     'SELECT :ID_TRPRO, MAX(DTL.CODIGO_UNIDAD_DTL), ' +
     '       MAX(DTL.CODIGO_ART_DTL), ' +
-    '       MAX(DTL.DESCRIPCION_ARTICULO_DTL), :CANTIDAD, 0, NOW(), ' +
+    '       MAX(DTL.DESCRIPCION_ARTICULO_DTL), :CANTIDAD, 0, ' +
+    SqlLoteUnicoRecepcion(':ID_DTR', ':ORIGEN', ':CODIGO_UNIDAD') + ', NOW(), ' +
     '       :USUARIO, :USUARIO ' +
     '  FROM fza_documentos_trabajo_lineas DTL ' +
     ' WHERE DTL.ID_DTR_DTL = :ID_DTR ' +
@@ -652,7 +774,8 @@ end;
 
 function TRepositorioDistribucionTiendasUniDAC.LeerUnidades(
   AConsulta: TUniQuery;
-  AIdDocumento: Int64): TUnidadesDocumentoDistribucion;
+  AIdDocumento: Int64; ALimitarARecepcion: Boolean):
+  TUnidadesDocumentoDistribucion;
 var
   Lista: TList<TUnidadDocumentoDistribucion>;
   Unidad: TUnidadDocumentoDistribucion;
@@ -660,7 +783,7 @@ begin
   Lista := TList<TUnidadDocumentoDistribucion>.Create;
   try
     AConsulta.Close;
-    AConsulta.SQL.Text := SqlUnidadesDocumentoDistribucion;
+    AConsulta.SQL.Text := SqlUnidadesDocumentoDistribucion(ALimitarARecepcion);
     AConsulta.ParamByName('ID_DTR').AsLargeInt := AIdDocumento;
     AConsulta.Open;
     while not AConsulta.Eof do
@@ -809,7 +932,10 @@ begin
   try
     Result.IdDocumento := AIdDocumento;
     Result.Titulo := LeerTitulo(oConsulta, AIdDocumento);
-    Result.Unidades := LeerUnidades(oConsulta, AIdDocumento);
+    Result.LimitarARecepcion := EsDistribucionAlbaranCompra(
+      oConsulta, AIdDocumento);
+    Result.Unidades := LeerUnidades(oConsulta, AIdDocumento,
+      Result.LimitarARecepcion);
     Result.Almacenes := LeerAlmacenes(oConsulta, AIdDocumento);
     Result.Stocks := LeerStocksConsulta(oConsulta, AIdDocumento, nil);
     // La firma va antes que las asignaciones: si alguien resuelve una
@@ -855,6 +981,7 @@ begin
           'DESCRIPCION_ARTICULO_TRPROLIN').AsString;
         Linea.CodigoSku :=
           AConsulta.FieldByName('CODIGO_UNIDAD_TRPROLIN').AsString;
+        Linea.Lote := AConsulta.FieldByName('LOTE').AsString;
         Linea.Color := AConsulta.FieldByName('COLOR').AsString;
         Linea.Talla := AConsulta.FieldByName('TALLA').AsString;
         Linea.OrdenTalla :=
@@ -872,6 +999,44 @@ begin
     AConsulta.Close;
   finally
     FreeAndNil(Indices);
+  end;
+end;
+
+procedure TRepositorioDistribucionTiendasUniDAC.LeerTraspasosDePropuestas(
+  AConsulta: TUniQuery; const AFiltro, AParametro: string;
+  const AValor: Variant; var APropuestas: TPropuestasTraspaso);
+var
+  Indices: TDictionary<Int64, Integer>;
+  Documento: TDocumentoTraspasoPropuesta;
+  i, Indice: Integer;
+begin
+  Indices := TDictionary<Int64, Integer>.Create;
+  try
+    for i := 0 to High(APropuestas) do
+      Indices.Add(APropuestas[i].IdPropuesta, i);
+    AConsulta.Close;
+    AConsulta.SQL.Text := SqlTraspasosDePropuestas(AFiltro);
+    AConsulta.ParamByName(AParametro).Value := AValor;
+    AConsulta.ParamByName('REF_PROPUESTA').AsString :=
+      SERIE_REFERENCIA_PROPUESTA_TRASPASO;
+    AConsulta.Open;
+    while not AConsulta.Eof do
+    begin
+      if Indices.TryGetValue(AConsulta.FieldByName('ID_TRPRO').AsLargeInt,
+        Indice) then
+      begin
+        Documento.Tipo :=
+          AConsulta.FieldByName('TIPO_OPERACION_OPCAJA').AsString;
+        Documento.Serie := AConsulta.FieldByName('SERIE_FAC_OPCAJA').AsString;
+        Documento.Numero := AConsulta.FieldByName('NUMERO_FAC_OPCAJA').AsString;
+        APropuestas[Indice].Traspasos :=
+          APropuestas[Indice].Traspasos + [Documento];
+      end;
+      AConsulta.Next;
+    end;
+    AConsulta.Close;
+  finally
+    Indices.Free;
   end;
 end;
 
@@ -924,7 +1089,11 @@ begin
       oConsulta.Next;
     end;
     Result := Lista.ToArray;
-    LeerLineasPropuestas(oConsulta, AFiltro, AParametro, AValor, Result);
+    if Length(Result) > 0 then
+    begin
+      LeerLineasPropuestas(oConsulta, AFiltro, AParametro, AValor, Result);
+      LeerTraspasosDePropuestas(oConsulta, AFiltro, AParametro, AValor, Result);
+    end;
   finally
     FreeAndNil(Lista);
     FreeAndNil(oConsulta);
@@ -1041,6 +1210,7 @@ begin
   AConsulta.ParamByName('ID_DTR').AsLargeInt := AIdDocumento;
   AConsulta.ParamByName('CODIGO_UNIDAD').AsString :=
     Trim(AAsignacion.CodigoSku);
+  AConsulta.ParamByName('ORIGEN').AsString := AAsignacion.AlmacenOrigen;
   AConsulta.ParamByName('CANTIDAD').AsFloat :=
     AAsignacion.CantidadPendiente;
   AConsulta.ParamByName('USUARIO').AsString := AUsuario;
@@ -1095,6 +1265,32 @@ begin
   end;
 end;
 
+procedure ExigirRepartoDentroDeRecepcion(AConsulta: TUniQuery;
+  AIdDocumento: Int64);
+begin
+  AConsulta.SQL.Text := 'SELECT R.ORIGEN, R.CODIGO_UNIDAD FROM (' +
+    SqlAsignacionesDistribucion + ') R ' +
+    'GROUP BY R.ORIGEN, R.CODIGO_UNIDAD ' +
+    'HAVING SUM(R.PENDIENTE) > 0 AND ' +
+    'SUM(R.CONFIRMADA + R.PENDIENTE) > COALESCE((' +
+    ' SELECT SUM(L.CANTIDAD_DTL) FROM fza_documentos_trabajo_lineas L ' +
+    ' JOIN fza_documentos_trabajo D ON D.ID_DTR = L.ID_DTR_DTL ' +
+    ' WHERE L.ID_DTR_DTL = :ID_DTR AND L.TIPO_DOCUMENTO_ORIGEN_DTL = :TIPO ' +
+    '   AND L.CODIGO_UNIDAD_DTL = R.CODIGO_UNIDAD ' +
+    '   AND COALESCE(NULLIF(L.CODIGO_ALM_DTL, ''''), D.CODIGO_ALM_DTR) = ' +
+    '       R.ORIGEN), 0) + 0.000001 ' +
+    'LIMIT 1';
+  AConsulta.ParamByName('ID_DTR').AsLargeInt := AIdDocumento;
+  AConsulta.ParamByName('TIPO').AsString := TIPO_DOCUMENTO_ORIGEN_ALBARAN_COMPRA;
+  AConsulta.Open;
+  if not AConsulta.IsEmpty then
+    raise EDistribucionTiendasFueraRecepcion.CreateFmt(
+      SErrorDistribucionSuperaRecepcion, [
+        AConsulta.FieldByName('CODIGO_UNIDAD').AsString,
+        AConsulta.FieldByName('ORIGEN').AsString]);
+  AConsulta.Close;
+end;
+
 procedure TRepositorioDistribucionTiendasUniDAC.GuardarPropuestas(
   AIdDocumento: Int64;
   const AFirmaResueltas: string;
@@ -1122,6 +1318,8 @@ begin
       oConsulta.Close;
       SincronizarPropuestas(
         oConsulta, AIdDocumento, AFirmaResueltas, AAsignaciones, AUsuario);
+      if EsDistribucionAlbaranCompra(oConsulta, AIdDocumento) then
+        ExigirRepartoDentroDeRecepcion(oConsulta, AIdDocumento);
       if bTransaccionPropia then
         FConexion.Commit;
     except

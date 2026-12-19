@@ -429,7 +429,10 @@ begin
       rLote := aVisibles[iFila];
       oDatos.Values[iFila, COLUMNA_SKU] := rLote.CodigoSku;
       oDatos.Values[iFila, COLUMNA_LOTE] := rLote.Lote;
-      oDatos.Values[iFila, COLUMNA_TIPO] := TextoModoTrazabilidad(rLote.Modo);
+      if rLote.EsReposicion then
+        oDatos.Values[iFila, COLUMNA_TIPO] := SCaptionLoteReposicion
+      else
+        oDatos.Values[iFila, COLUMNA_TIPO] := TextoModoTrazabilidad(rLote.Modo);
       oDatos.Values[iFila, COLUMNA_CADUCIDAD] :=
         TextoFecha(rLote.FechaCaducidad);
       if rLote.FechaCaducidad = SIN_FECHA then

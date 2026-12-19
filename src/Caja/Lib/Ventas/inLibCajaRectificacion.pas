@@ -31,12 +31,8 @@ type
     procedure CopiarRetencionOrigen(AOrigen, ADestino: TDataSet);
     procedure CopiarCliente(
       AOrigen, ADestino: TDataSet);
-    function CantidadPendienteLinea(
-      AOrigen: TDataSet;
-      ADevuelto: TDictionary<string, Double>): Double;
     function ImportePendienteLinea(AOrigen: TDataSet;
       ADevuelto: TDictionary<string, Currency>): Currency;
-    function QuedaAlgoPorDevolver(AOrigen: TDataSet): Boolean;
     procedure CopiarLinea(
       AOrigen, ACabeceraOrigen, ADestino: TDataSet;
       ASigno, ACantidad: Double; AImportePendiente: Currency);
@@ -76,6 +72,8 @@ type
 const
   CAMPO_LINEA_ORIGEN_DEVOLUCION = 'LINEA_ORIGEN_DEVOLUCION';
   CAMPO_MAXIMO_DEVOLUCION = 'MAXIMO_UNIDADES_DEVOLUCION';
+
+function QuedaAlgoPorDevolver(AOrigen: TDataSet): Boolean;
 
 function AvisoCantidadDevolucionLineaCaja(ALinea: TDataSet;
   ACantidad: Double): string;
@@ -252,7 +250,7 @@ end;
 // devuelto del SKU (CANTIDAD_DEVUELTA_VENTA, igual en todas sus líneas) se
 // descuenta de las líneas de ese SKU por orden; ADevuelto lleva lo que
 // falta por descontar. Sin esa columna o sin SKU no se descuenta nada.
-function TServicioRectificacionCaja.CantidadPendienteLinea(
+function CantidadPendienteLinea(
   AOrigen: TDataSet;
   ADevuelto: TDictionary<string, Double>): Double;
 var
@@ -579,7 +577,7 @@ begin
 end;
 
 // True si la venta no tiene líneas o alguna conserva unidades por devolver.
-function TServicioRectificacionCaja.QuedaAlgoPorDevolver(
+function QuedaAlgoPorDevolver(
   AOrigen: TDataSet): Boolean;
 var
   oDevuelto: TDictionary<string, Double>;

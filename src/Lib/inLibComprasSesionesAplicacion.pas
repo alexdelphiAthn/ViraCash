@@ -113,6 +113,7 @@ begin
   end;
   if bContinuar then
   begin
+    Estado := FOperaciones.LeerEstado;
     Defectos := FOperaciones.CalcularDefectos(Estado);
     bContinuar := FVista.SolicitarAjustes(
       Estado,
@@ -129,7 +130,7 @@ begin
   // También antes de tocar la cabecera: cancelar no deja nada a medias.
   if bContinuar then
     bContinuar := ConfirmarPreciosTarifa(Ajustes);
-  if bContinuar then
+  if bContinuar and FVista.ConfirmarCreacion then
   begin
     bMaterializada := FOperaciones.Materializar(
       Ajustes,

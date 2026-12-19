@@ -62,6 +62,7 @@ type
     // Avisa antes de grabar; False = no crear los documentos.
     function ConfirmarSeriesSinPropia(
       const ASeries: TSeriesAlmacenesSinPropia): Boolean;
+    function ConfirmarCreacion: Boolean;
     procedure MostrarResultado(
       const AResultado: TResultadoMaterializacionSesion);
     procedure MostrarError(const AMensaje: string);

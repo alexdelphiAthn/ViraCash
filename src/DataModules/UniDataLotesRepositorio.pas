@@ -73,6 +73,7 @@ const
   SQL_BUSCAR = 'CALL PRC_FZA_LOTES_BUSCAR(:LOTE)';
   SQL_LOTES_ARTICULO =
     'SELECT l.CODIGO_UNIDAD_LOT, l.LOTE_LOT, l.TIPO_LOT, ' +
+    'l.ESREPOSICION_LOT, ' +
     'l.FECHA_CADUCIDAD_LOT, l.FECHA_ENTRADA_LOT, l.ESACTIVO_LOT, ' +
     's.CODIGO_ALM_STK, s.CANTIDAD_STK, l.CODIGO_PRV_LOT, ' +
     'COALESCE(NULLIF(TRIM(' + SQL_NOMBRE_MOSTRADO_PRV + '), ''''), ' +
@@ -760,6 +761,8 @@ begin
         oConsulta.FieldByName('FECHA_ENTRADA_LOT'));
       rLote.EsActivo :=
         oConsulta.FieldByName('ESACTIVO_LOT').AsString <> 'N';
+      rLote.EsReposicion :=
+        oConsulta.FieldByName('ESREPOSICION_LOT').AsString = VALOR_SI;
       rLote.CodigoAlmacen := oConsulta.FieldByName('CODIGO_ALM_STK').AsString;
       rLote.CodigoProveedor :=
         oConsulta.FieldByName('CODIGO_PRV_LOT').AsString;

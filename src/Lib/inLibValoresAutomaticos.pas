@@ -47,6 +47,8 @@ procedure AplicarValoresPorDefecto(
   ADataSetDestino: TDataSet;
   const ANombreTabla: string);
 
+function ResolverTemporadaDefecto(ATemporadas: TDataSet;
+  const AValor: string): Integer;
 procedure AplicarTemporadaDefecto(ADataSet, ATemporadas: TDataSet;
   const ACampo, AValor: string);
 
@@ -56,27 +58,39 @@ uses
   inLibMsgComun,
   System.SysUtils;
 
-procedure AplicarTemporadaDefecto(ADataSet, ATemporadas: TDataSet;
-  const ACampo, AValor: string);
+function ResolverTemporadaDefecto(ATemporadas: TDataSet;
+  const AValor: string): Integer;
 var
-  oCampo: TField;
   sValor: string;
   iId: Integer;
   bEncontrada: Boolean;
 begin
+  Result := 0;
   sValor := Trim(AValor);
-  if Assigned(ADataSet) and (ADataSet.State = dsInsert) and
-     Assigned(ATemporadas) and ATemporadas.Active and (sValor <> '') then
+  if Assigned(ATemporadas) and ATemporadas.Active and (sValor <> '') then
   begin
-    oCampo := ADataSet.FindField(ACampo);
-    if Assigned(oCampo) and oCampo.IsNull then
+    bEncontrada := ATemporadas.Locate('PV', sValor, [loCaseInsensitive]);
+    if not bEncontrada and TryStrToInt(sValor, iId) then
+      bEncontrada := ATemporadas.Locate('ID_PV_ARTPROP', iId, []);
+    if bEncontrada then
+      Result := ATemporadas.FieldByName('ID_PV_ARTPROP').AsInteger;
+  end;
+end;
+
+procedure AplicarTemporadaDefecto(ADataSet, ATemporadas: TDataSet;
+  const ACampo, AValor: string);
+var
+  Campo: TField;
+  IdTemporada: Integer;
+begin
+  if Assigned(ADataSet) and (ADataSet.State = dsInsert) then
+  begin
+    Campo := ADataSet.FindField(ACampo);
+    if Assigned(Campo) and Campo.IsNull then
     begin
-      bEncontrada := ATemporadas.Locate('PV', sValor, []);
-      if not bEncontrada and TryStrToInt(sValor, iId) then
-        bEncontrada := ATemporadas.Locate('ID_PV_ARTPROP', iId, []);
-      if bEncontrada then
-        oCampo.AsInteger :=
-          ATemporadas.FieldByName('ID_PV_ARTPROP').AsInteger;
+      IdTemporada := ResolverTemporadaDefecto(ATemporadas, AValor);
+      if IdTemporada > 0 then
+        Campo.AsInteger := IdTemporada;
     end;
   end;
 end;

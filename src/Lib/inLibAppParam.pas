@@ -256,6 +256,9 @@ begin
   // se muestran con su interruptor (TActivacionTrazabilidad).
   RegistrarParametro('Trazabilidad', 'appTrazabilidadLotes',
     'Activar lotes y fecha de caducidad', tpBoolean, 'False');
+  RegistrarParametro('Trazabilidad', PARAMETRO_RECOGIDAS,
+    'Activar recogidas de materias primas (requiere REAGP)',
+    tpBoolean, 'False');
   RegistrarParametro('Trazabilidad', 'appGenerarCodigoBarrasLote',
     'Generar código de barras por lote o serie', tpBoolean, 'False');
   RegistrarParametro('Trazabilidad', PARAMETRO_PATRON_LOTE_RECEPCION,

@@ -444,6 +444,8 @@ var
   oContexto: TContextoAperturaPantalla;
   oDestino: TDestinoAperturaPantalla;
   oMto: IMantenimientoEmbebido;
+  Reapertura: IReaperturaMantenimiento;
+  PuedeMostrar: Boolean;
 begin
   oContexto.Anfitrion := ExigirAnfitrionPantallas(AOwner);
   oContexto.RegistroLog := ExigirRegistroLog(AOwner);
@@ -454,11 +456,18 @@ begin
   if ResolverPantallaAccesible(oContexto, ACall) then
   begin
     oDestino := ResolverDestinoApertura(oContexto);
+    PuedeMostrar := True;
     if Assigned(oDestino.Formulario) then
     begin
-      oMto := ActivarMantenimiento(oContexto, oDestino);
-      if oContexto.Busqueda <> '' then
-        AbrirMantenimiento(oContexto, oDestino, oMto, ASincrono);
+      if (oContexto.Busqueda = '') and
+         Supports(oDestino.Formulario, IReaperturaMantenimiento, Reapertura) then
+        PuedeMostrar := Reapertura.PrepararReapertura;
+      if PuedeMostrar then
+      begin
+        oMto := ActivarMantenimiento(oContexto, oDestino);
+        if oContexto.Busqueda <> '' then
+          AbrirMantenimiento(oContexto, oDestino, oMto, ASincrono);
+      end;
     end
     else
     begin
@@ -469,7 +478,7 @@ begin
         oContexto.Gestor.ActivarFormulario(oDestino.Formulario);
     end;
     // Sin búsqueda, una pantalla existente conserva su consulta y edición.
-    if Assigned(AAlAbrir) and Assigned(oDestino.Formulario) then
+    if PuedeMostrar and Assigned(AAlAbrir) and Assigned(oDestino.Formulario) then
       AAlAbrir(oDestino.Formulario);
   end;
 end;

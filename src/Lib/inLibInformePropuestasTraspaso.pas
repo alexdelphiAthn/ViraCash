@@ -51,7 +51,8 @@ function UnidadesInformeLineaPropuesta(
 function TextoEstadoPropuestaTraspaso(
   const APropuesta: TPropuestaTraspaso): string;
 function TextoTraspasoPropuesta(
-  const APropuesta: TPropuestaTraspaso): string;
+  const APropuesta: TPropuestaTraspaso;
+  const ASeparador: string = ', '): string;
 function TextoAlmacenPropuesta(const ACodigo, ANombre: string): string;
 function FormatearUnidadesPropuesta(AUnidades: Double): string;
 function ComponerInformePropuestasTraspaso(
@@ -98,14 +99,34 @@ begin
 end;
 
 function TextoTraspasoPropuesta(
-  const APropuesta: TPropuestaTraspaso): string;
+  const APropuesta: TPropuestaTraspaso; const ASeparador: string): string;
+var
+  Documento: TDocumentoTraspasoPropuesta;
+  IncluyeUltimo: Boolean;
+
+  procedure Anadir(const ATipo, ASerie, ANumero: string);
+  begin
+    if Result <> '' then
+      Result := Result + ASeparador;
+    Result := Result + Format(SFormatoTraspasoPropuesta,
+      [ATipo, ASerie, ANumero]);
+  end;
+
 begin
   Result := '';
-  if Trim(APropuesta.NumeroDocumento) <> '' then
-    Result := Format(SFormatoTraspasoPropuesta, [
-      APropuesta.TipoDocumento,
-      APropuesta.SerieDocumento,
-      APropuesta.NumeroDocumento]);
+  IncluyeUltimo := False;
+  for Documento in APropuesta.Traspasos do
+  begin
+    Anadir(Documento.Tipo, Documento.Serie, Documento.Numero);
+    if SameText(Documento.Tipo, APropuesta.TipoDocumento) and
+       SameText(Documento.Serie, APropuesta.SerieDocumento) and
+       SameText(Documento.Numero, APropuesta.NumeroDocumento) then
+      IncluyeUltimo := True;
+  end;
+  // Las propuestas antiguas pueden conservar sólo el enlace de cabecera.
+  if not IncluyeUltimo and (Trim(APropuesta.NumeroDocumento) <> '') then
+    Anadir(APropuesta.TipoDocumento, APropuesta.SerieDocumento,
+      APropuesta.NumeroDocumento);
 end;
 
 function TextoAlmacenPropuesta(const ACodigo, ANombre: string): string;

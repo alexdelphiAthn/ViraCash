@@ -33,6 +33,7 @@ type
       TElementosOpcionesDocumento; static;
     class function Configurar(
       ADsTarifas, ADsTemporadas: TDataSource;
+      const ALector: ILectorOpcionesDocumento;
       const AEstado: TEstadoSesionCreacion;
       const ADefectos: TDefectosDialogoCreacion):
       TConfiguracionOpcionesDocumento; static;
@@ -48,14 +49,19 @@ type
 implementation
 
 uses
+  System.DateUtils, System.StrUtils, inLibOpcionesDocumento,
   inLibMsgOpcionesDocumento,
-  inMtoModalOpcionesDocumento, UniDataOpcionesDocumentoRepositorio;
+  inLibValoresAutomaticos,
+  inMtoModalOpcionesDocumento, UniDataOpcionesDocumentoRepositorio,
+  UniDataAppParamRepositorio;
 
 {$R *.dfm}
 
 const
   TIPO_ALBARAN = 'AB';
   TIPO_PEDIDO = 'PC';
+  TIPO_PEDIDO_Y_ALBARAN = 'PC_AB';
+  CLAVE_SERIE_PEDIDO = 'SERIE_PEDIDO';
   CLAVE_TARIFA = 'TARIFA';
   CLAVE_TEMPORADA = 'TEMPORADA';
   CLAVE_REFERENCIA = 'REFERENCIA';
@@ -105,13 +111,17 @@ end;
 
 class function TfrmModalCrearAlbaranSesion.Configurar(
   ADsTarifas, ADsTemporadas: TDataSource;
+  const ALector: ILectorOpcionesDocumento;
   const AEstado: TEstadoSesionCreacion;
   const ADefectos: TDefectosDialogoCreacion):
   TConfiguracionOpcionesDocumento;
 var
-  oAlbaran, oPedido: TTipoOpcionesDocumento;
-  oTarifa, oTemporada: TCampoAdicionalOpcionesDocumento;
-  sTemporada: string;
+  oAlbaran, oPedido, oAmbos: TTipoOpcionesDocumento;
+  oTarifa, oTemporada, oSeriePedido: TCampoAdicionalOpcionesDocumento;
+  sTemporada, Serie: string;
+  SeriesPedido, SeriesVigentes: TArray<string>;
+  Ejercicio: Word;
+  Elemento: TElementoOpcionesDocumento;
 begin
   oAlbaran := Default(TTipoOpcionesDocumento);
   oAlbaran.Codigo := TIPO_ALBARAN;
@@ -120,14 +130,21 @@ begin
   oPedido := oAlbaran;
   oPedido.Codigo := TIPO_PEDIDO;
   oPedido.Nombre := SNombrePedidoCompraOpcionesDocumento;
+  oAmbos := oAlbaran;
+  oAmbos.Codigo := TIPO_PEDIDO_Y_ALBARAN;
+  oAmbos.Contador := TIPO_ALBARAN;
+  oAmbos.Nombre := SNombrePedidoYAlbaranCompraOpcionesDocumento;
   Result := Default(TConfiguracionOpcionesDocumento);
   Result.Titulo := STituloSesionCompraOpcionesDocumento;
-  Result.Tipos := [oAlbaran, oPedido];
+  Result.Tipos := [oAlbaran, oPedido, oAmbos];
   Result.Propuesta.Empresa := AEstado.Empresa;
   Result.Propuesta.Almacen := ADefectos.Almacen;
   Result.Propuesta.Tipo := TIPO_ALBARAN;
-  if ADefectos.GeneraPedido and (not ADefectos.GeneraAlbaran) then
-    Result.Propuesta.Tipo := TIPO_PEDIDO;
+  if AEstado.GeneraPedido then
+    if AEstado.GeneraAlbaran then
+      Result.Propuesta.Tipo := TIPO_PEDIDO_Y_ALBARAN
+    else
+      Result.Propuesta.Tipo := TIPO_PEDIDO;
   Result.Propuesta.Fecha := FechaCreacionPropuesta(AEstado.FechaSesion, Date);
   Result.Propuesta.Hora := Time;
   Result.Propuesta.FormaPago := AEstado.FormaPago;
@@ -149,6 +166,27 @@ begin
       [Campo(CLAVE_POR_ALMACEN, SCaptionUnDocumentoPorAlmacenOpcionesDocumento,
         ccaCasilla, 'N')];
   Result.Propuesta.Adicionales[2].LongitudMaxima := 100;
+  oSeriePedido := Campo(CLAVE_SERIE_PEDIDO,
+    SCaptionSeriePedidoCompraOpcionesDocumento, ccaLista,
+    ADefectos.SeriePedido);
+  oSeriePedido.SoloTipos := [TIPO_PEDIDO_Y_ALBARAN];
+  oSeriePedido.ConVacio := False;
+  oSeriePedido.Obligatorio := True;
+  oSeriePedido.MensajeObligatorio := SErrorSerieOpcionesDocumento;
+  SeriesPedido := ALector.ListarSeries(AEstado.Empresa, TIPO_PEDIDO, '');
+  Ejercicio := YearOf(Result.Propuesta.Fecha);
+  SeriesVigentes := SeriesPedidoDelEjercicio(SeriesPedido, Ejercicio);
+  if not MatchText(oSeriePedido.Valor, SeriesVigentes) then
+    oSeriePedido.Valor := ProponerSerieOpcionesDocumento(
+      SeriesVigentes, '', '', Ejercicio);
+  for Serie in SeriesPedido do
+  begin
+    Elemento.Codigo := Serie;
+    Elemento.Nombre := Serie;
+    oSeriePedido.Elementos := oSeriePedido.Elementos + [Elemento];
+  end;
+  Result.Propuesta.Adicionales := Result.Propuesta.Adicionales +
+    [oSeriePedido];
   // La hora sólo se usa en los albaranes (movimientos de entrada).
   Result.Visibles := [codEmpresa, codAlmacen, codTipo, codSerie, codFecha,
     codHora, codFormaPago];
@@ -164,27 +202,40 @@ class function TfrmModalCrearAlbaranSesion.Solicitar(
 var
   oFormulario: TfrmModalCrearAlbaranSesion;
   oOpciones: TOpcionesDocumento;
+  Lector: ILectorOpcionesDocumento;
+  Defectos: TDefectosDialogoCreacion;
 begin
   AAjustes := Default(TAjustesCreacionElegidos);
   oFormulario := TfrmModalCrearAlbaranSesion.Create(AOwner);
   try
-    Result := TfrmModalOpcionesDocumento.Solicitar(AOwner,
-      CrearLectorOpcionesDocumentoUniDAC(oFormulario.ConexionPrincipal),
-      Configurar(ADsTarifas, ADsTemporadas, AEstado, ADefectos),
+    Lector := CrearLectorOpcionesDocumentoUniDAC(
+      oFormulario.ConexionPrincipal);
+    Defectos := ADefectos;
+    if (Defectos.Temporada <= 0) and Assigned(ADsTemporadas) then
+      Defectos.Temporada := ResolverTemporadaDefecto(ADsTemporadas.DataSet,
+        LeerTemporadaDefectoUniDAC(oFormulario.ConexionPrincipal,
+          oFormulario.IdentidadSesion.Usuario,
+          oFormulario.IdentidadSesion.Grupo));
+    Result := TfrmModalOpcionesDocumento.Solicitar(AOwner, Lector,
+      Configurar(ADsTarifas, ADsTemporadas, Lector, AEstado, Defectos),
       oOpciones);
   finally
     FreeAndNil(oFormulario);
   end;
   if Result then
   begin
-    AAjustes.GeneraAlbaran := oOpciones.Tipo = TIPO_ALBARAN;
-    AAjustes.GeneraPedido := oOpciones.Tipo = TIPO_PEDIDO;
+    AAjustes.GeneraAlbaran :=
+      MatchText(oOpciones.Tipo, [TIPO_ALBARAN, TIPO_PEDIDO_Y_ALBARAN]);
+    AAjustes.GeneraPedido :=
+      MatchText(oOpciones.Tipo, [TIPO_PEDIDO, TIPO_PEDIDO_Y_ALBARAN]);
     AAjustes.SerieAlbaran := ADefectos.SerieAlbaran;
     AAjustes.SeriePedido := ADefectos.SeriePedido;
     if AAjustes.GeneraAlbaran then
       AAjustes.SerieAlbaran := oOpciones.Serie
     else
       AAjustes.SeriePedido := oOpciones.Serie;
+    if oOpciones.Tipo = TIPO_PEDIDO_Y_ALBARAN then
+      AAjustes.SeriePedido := oOpciones.Adicional(CLAVE_SERIE_PEDIDO);
     AAjustes.Almacen := oOpciones.Almacen;
     AAjustes.Tarifa := oOpciones.Adicional(CLAVE_TARIFA);
     AAjustes.Temporada := StrToIntDef(

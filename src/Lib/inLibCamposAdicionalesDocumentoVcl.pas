@@ -148,6 +148,7 @@ begin
       oLista := TcxComboBox.Create(AOwner);
       oLista.Parent := AParent;
       oLista.Properties.DropDownListStyle := lsFixedList;
+      oLista.Properties.ImmediateDropDownWhenActivated := True;
       oLista.Properties.DropDownRows := 12;
       if oCampo.ConVacio then
       begin

@@ -113,6 +113,7 @@ resourcestring
   SEtiquetaSerie = 'S/N %s';
   SCaptionBotonEtiquetaLote = 'Etiquetas';
   STituloEtiquetasLote = 'Etiquetas de %s';
+  SCaptionCopiasEtiquetaLote = 'Número de etiquetas';
 
   // Consulta de stock.
   SCaptionStockPorLote = 'Por lote';

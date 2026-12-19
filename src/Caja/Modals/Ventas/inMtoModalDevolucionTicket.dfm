@@ -162,10 +162,11 @@
       Left = 16
       Top = 354
       AutoSize = False
+      Properties.WordWrap = True
       Style.TextColor = clGreen
       TabOrder = 5
       Transparent = True
-      Height = 24
+      Height = 32
       Width = 528
     end
   end

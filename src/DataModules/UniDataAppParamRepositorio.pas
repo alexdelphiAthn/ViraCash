@@ -19,6 +19,8 @@ uses
 function CrearRepositorioAppParamUniDAC(
   AConexion: TUniConnection
 ): IRepositorioAppParam;
+function LeerTemporadaDefectoUniDAC(AConexion: TUniConnection;
+  const AUsuario, AGrupo: string): string;
 
 implementation
 
@@ -237,6 +239,18 @@ function CrearRepositorioAppParamUniDAC(
 ): IRepositorioAppParam;
 begin
   Result := TRepositorioAppParamUniDAC.Create(AConexion);
+end;
+
+function LeerTemporadaDefectoUniDAC(AConexion: TUniConnection;
+  const AUsuario, AGrupo: string): string;
+var
+  Valor: TValorPerfilAppParam;
+begin
+  Result := '';
+  for Valor in CrearRepositorioAppParamUniDAC(AConexion).CargarValores(
+    AUsuario, AGrupo, 'frmMtoAppParam') do
+    if SameText(Valor.Subclave, 'appTemporadaDefecto') then
+      Result := Valor.Valor;
 end;
 
 end.

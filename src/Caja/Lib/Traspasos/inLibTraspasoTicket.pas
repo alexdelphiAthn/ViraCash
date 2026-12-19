@@ -594,8 +594,8 @@ begin
         ALineas[iLinea],
         FormatoReposicion)
     else
-      // Solicitud: nada se ha movido aun, el stock es la disponibilidad
-      // actual en cada almacen (no lleva "tras traspaso").
+    begin
+      // Los saldos de una solicitud siguen siendo los actuales.
       ImprimirLineaSku(ATicket,
         ALineas[iLinea].Sku,
         ALineas[iLinea].Descripcion,
@@ -606,6 +606,8 @@ begin
         STicketStockDestino,
         ALineas[iLinea].StockDestino,
         UnidadLineaTicketDesconocida);
+      ImprimirLoteSerie(ATicket, ALineas[iLinea].Lote, 0);
+    end;
     Inc(iLinea);
   end;
 end;
@@ -729,7 +731,7 @@ class procedure TTraspasoTicket.ImprimirTraspaso(
 var
   Ticket: TTicketTermico;
   Cabecera: TTraspasoTicketHistorico;
-  ComandosESC, RutaPDF, sImpresora, sRefArch, sSku: string;
+  ComandosESC, RutaPDF, sImpresora, sRefArch, sSku, sLote: string;
   dPed, dOrg, dDes: Double;
   dCad: TDateTime;
   bm: TBookmark;
@@ -780,12 +782,11 @@ begin
           if Trim(sSku) <> '' then
           begin
             dPed := ALineas.FieldByName('CANTIDAD').AsFloat;
-            dOrg := ARepositorio.ObtenerStock(
-              AOrigen,
-              sSku);
-            dDes := ARepositorio.ObtenerStock(
-              ADestino,
-              sSku);
+            sLote := '';
+            if ALineas.FindField('LOTE') <> nil then
+              sLote := Trim(ALineas.FieldByName('LOTE').AsString);
+            dOrg := ARepositorio.ObtenerStock(AOrigen, sSku, sLote);
+            dDes := ARepositorio.ObtenerStock(ADestino, sSku, sLote);
             ImprimirLineaSku(Ticket, sSku,
               ALineas.FieldByName('DESCRIPCION').AsString,
               STicketUnidades, dPed,
@@ -797,9 +798,7 @@ begin
             if (ALineas.FindField('FECHA_CADUCIDAD') <> nil) and
                (not ALineas.FieldByName('FECHA_CADUCIDAD').IsNull) then
               dCad := ALineas.FieldByName('FECHA_CADUCIDAD').AsDateTime;
-            if ALineas.FindField('LOTE') <> nil then
-              ImprimirLoteSerie(Ticket,
-                ALineas.FieldByName('LOTE').AsString, dCad);
+            ImprimirLoteSerie(Ticket, sLote, dCad);
           end;
           ALineas.Next;
         end;
@@ -926,12 +925,10 @@ begin
           end
           else
           begin
-            dOrg := ARepositorio.ObtenerStock(
-              Cabecera.Origen,
-              Lineas[iLinea].Sku);
-            dDes := ARepositorio.ObtenerStock(
-              Cabecera.Destino,
-              Lineas[iLinea].Sku);
+            dOrg := ARepositorio.ObtenerStock(Cabecera.Origen,
+              Lineas[iLinea].Sku, Lineas[iLinea].Lote);
+            dDes := ARepositorio.ObtenerStock(Cabecera.Destino,
+              Lineas[iLinea].Sku, Lineas[iLinea].Lote);
             // Reimpresion: el stock es el actual de cada almacen (puede haber
             // variado por movimientos posteriores), por eso "actual".
             ImprimirLineaSku(Ticket,

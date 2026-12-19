@@ -431,6 +431,7 @@ type
     procedure AplicarPermisosMenu;
     procedure AplicarInterruptoresTrazabilidad;
     procedure AplicarInterruptorTransito;
+    procedure AplicarVisibilidadCarnetCliente;
     procedure AplicarInterruptorRecogidas;
     function PuedeAccionRecogidas(AAccion: TAccionPermisoMto): Boolean;
     procedure AplicarInterruptorListasRegalos;
@@ -544,7 +545,7 @@ uses
   inMtoModalCarnetCliente,
   inLibPerfilesArranque,
   UniDataReposicionAutomatica,
-  inLibReagpVcl, inLibControladorTrufa, inMtoTrufaRecogidas,
+  inLibControladorTrufa, inMtoTrufaRecogidas,
   inLibMensajesVcl,
   inLibMsgTrazabilidad,
   inLibTrazabilidad, inLibReparaciones, inLibMsgReparaciones,
@@ -1301,18 +1302,34 @@ begin
       FMenusOcultosPorPermisos := TDictionary<TMenuItem, Boolean>.Create;
     for Indice := 0 to Menu.Items.Count - 1 do
       ProcesarItem(Menu.Items[Indice]);
+    AplicarVisibilidadCarnetCliente;
+    AplicarInterruptorRecogidas;
   end;
+end;
+
+procedure TfrmMtoPrincipal.AplicarVisibilidadCarnetCliente;
+var
+  bMostrar: Boolean;
+begin
+  bMostrar := ParametrosCaja.GetBool(PARAMETRO_MOSTRAR_CARNET_CLIENTE, False);
+  mnuValeCarnetCaja.Visible := bMostrar and mnuMenuCaja.Visible and
+    PuedeAbrirMenu(mnuMenuCaja, False);
+  mnuValeCarnetCaja.Enabled := mnuValeCarnetCaja.Visible;
+  mnuCarnetConsultoria.Visible := bMostrar and mnuEditorPaginas.Visible;
+  mnuCarnetConsultoria.Enabled := mnuCarnetConsultoria.Visible and
+    mnuEditorPaginas.Enabled;
 end;
 
 procedure TfrmMtoPrincipal.CarnetConsultoriaClick(Sender: TObject);
 begin
   if Sender = mnuValeCarnetCaja then
   begin
-    if mnuMenuCaja.Visible and PuedeAbrirMenu(mnuMenuCaja) then
+    if mnuValeCarnetCaja.Visible and mnuMenuCaja.Visible and
+       PuedeAbrirMenu(mnuMenuCaja) then
       EmitirValeCarnetConsultoria(ConexionPrincipal,
         ContextoSesion.Ubicacion.Empresa, True);
   end
-  else if mnuEditorPaginas.Visible then
+  else if mnuCarnetConsultoria.Visible and mnuEditorPaginas.Visible then
   begin
     if Sender = mnuReglaCarnet then
       ConfigurarCarnetConsultoria(ConexionPrincipal,
@@ -1391,8 +1408,6 @@ begin
     mnuEditorPaginas.Caption := TextoConsultoria('Diseñador de consultoría') + '…';
     mnuEditorPaginas.Visible := R.PuedeDisenar;
     mnuEditorPaginas.Enabled := mnuEditorPaginas.Visible;
-    mnuCarnetConsultoria.Visible := mnuEditorPaginas.Visible;
-    mnuCarnetConsultoria.Enabled := mnuEditorPaginas.Enabled;
     Paginas := R.Publicaciones;
     // Las opciones sin posición aportan las entradas sobre las que se
     // insertan las opciones con posición, de menor a mayor.
@@ -1476,6 +1491,7 @@ begin
     mnuConsultoria.Visible := mnuEditorPaginas.Visible or
       (mnuConsultoria.Count > ITEMS_FIJOS_CONSULTORIA);
     mnuConsultoria.Enabled := mnuConsultoria.Visible;
+    AplicarVisibilidadCarnetCliente;
   finally
     R.Free;
   end;
@@ -1550,8 +1566,9 @@ end;
 procedure TfrmMtoPrincipal.AplicarInterruptorRecogidas;
 begin
   mnuRecogidasMateriasPrimas.Visible := Assigned(FComposicion) and
-    ReagpEnUso(ParametrosApp) and PuedeAbrirMenu(mnuRecogidasMateriasPrimas,
-      False) and PuedeAbrirMenu(mnuLotesCaducidades, False) and
+    RecogidasEnUso(ParametrosApp) and
+    PuedeAbrirMenu(mnuRecogidasMateriasPrimas, False) and
+    PuedeAbrirMenu(mnuLotesCaducidades, False) and
     PuedeAccionRecogidas(apmConsultar);
   mnuRecogidasMateriasPrimas.Enabled := mnuRecogidasMateriasPrimas.Visible;
 end;
@@ -3334,6 +3351,7 @@ begin
   begin
     FInyeccionCaja.MostrarParametros;
     AplicarInterruptorTransito;
+    AplicarVisibilidadCarnetCliente;
   end;
 end;
 
@@ -3541,6 +3559,7 @@ procedure TfrmMtoPrincipal.mnuParmetrosdeEntornoClick(Sender: TObject);
 begin
   inherited;
   FInyeccionConfiguracion.MostrarParametrosAplicacion;
+  AplicarInterruptorRecogidas;
 end;
 
 //procedure TfrmMtoPrincipal.mnuPropiedadesValoresClick(Sender: TObject);

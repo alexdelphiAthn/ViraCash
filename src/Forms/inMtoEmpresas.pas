@@ -381,7 +381,7 @@ type
 implementation
 
 uses
-  inLibReagpVcl, inLibBotonesDetalle,
+  inLibTrazabilidad, inLibBotonesDetalle,
   inLibEnterComoTabDesplegables,
   inLibMensajesVcl,
   inLibErroresBBDD, inLibMsgConfiguracion,
@@ -1027,7 +1027,7 @@ end;
 procedure TfrmMtoEmpresas.FormCreate(Sender: TObject);
 begin
   inherited;
-  chkTrufa.Visible := ReagpEnUso(ParametrosApp);
+  chkTrufa.Visible := RecogidasEnUso(ParametrosApp);
   ActualizarYeti(Self);
   ValidarDependenciaConfiguracion(
     FRepositorioSeriesEmpresa,

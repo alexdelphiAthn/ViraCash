@@ -26,6 +26,8 @@ function BuscarTipoOpcionesDocumento(
 function ProponerSerieOpcionesDocumento(const ASeries: TArray<string>;
   const ASerieAlmacen: string;
   const ASerieGeneralFactura: string = ''; AEjercicio: Word = 0): string;
+function SeriesPedidoDelEjercicio(const ASeries: TArray<string>;
+  AEjercicio: Word): TArray<string>;
 function AlmacenObligatorioOpcionesDocumento(
   const ATipo: TTipoOpcionesDocumento; AMueveStock: Boolean): Boolean;
 function MueveStockOpcionesDocumento(const ATipo: TTipoOpcionesDocumento;
@@ -91,6 +93,23 @@ begin
   end;
   if (Result = '') and (Length(ASeries) > 0) then
     Result := ASeries[0];
+end;
+
+function SeriesPedidoDelEjercicio(const ASeries: TArray<string>;
+  AEjercicio: Word): TArray<string>;
+var
+  Serie: string;
+  EjercicioSerie: Integer;
+begin
+  Result := nil;
+  for Serie in ASeries do
+  begin
+    EjercicioSerie := StrToIntDef(Copy(Serie, 1, 4), 0);
+    if (EjercicioSerie = AEjercicio) or (EjercicioSerie < 1900) or
+       (EjercicioSerie >= 3000) or
+       ((Length(Serie) > 4) and not CharInSet(Serie[5], ['.', '-', '/'])) then
+      Result := Result + [Serie];
+  end;
 end;
 
 // Una factura sin movimientos puede no llevar almacén (empresas de solo

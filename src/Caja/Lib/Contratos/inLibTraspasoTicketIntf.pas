@@ -30,6 +30,7 @@ type
 
   TLineaSolicitudTraspasoTicket = record
     Sku: string;
+    Lote: string;
     Descripcion: string;
     CantidadPedida: Double;
     StockOrigen: Double;
@@ -81,7 +82,7 @@ type
       const ANumero, ASerie, AOrigen, ADestino: string):
       TArray<TLineaSolicitudTraspasoTicket>;
     function ObtenerStock(
-      const AAlmacen, ASku: string): Double;
+      const AAlmacen, ASku: string; const ALote: string = ''): Double;
     function ObtenerTraspasoHistorico(
       const AEmpresa, AAlmacen, ACaja,
       ANumeroOperacion: string):

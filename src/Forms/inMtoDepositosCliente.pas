@@ -32,10 +32,11 @@ uses
   cxRadioGroup, Vcl.AppEvnts, JvComponentBase, JvEnterTab,
   dxShellDialogs, cxSplitter, inLibFotos,
   inLibPermisosIntf, inLibCajaPantallaInyeccion,
-  inLibReimpresionOperacionCaja, System.Actions, Vcl.ActnList;
+  inLibReimpresionOperacionCaja, System.Actions, Vcl.ActnList,
+  inLibVentanaEmbebidaIntf;
 
 type
-  TfrmMtoDepositosCliente = class(TfrmMtoGen)
+  TfrmMtoDepositosCliente = class(TfrmMtoGen, IReaperturaMantenimiento)
     cxGrdDBTabPrinID_DEPOSITO_DEP: TcxGridDBColumn;
     cxGrdDBTabPrinCODIGO_EMPRESA_DEP: TcxGridDBColumn;
     cxGrdDBTabPrinCODIGO_CLIENTE_DEP: TcxGridDBColumn;
@@ -90,7 +91,9 @@ type
       const AReimpresion: TDependenciasReimpresionCaja); reintroduce;
       overload;
     procedure CrearTablaPrincipal; override;
-    procedure ResetForm; override;
+    function PrepararReapertura: Boolean;
+    procedure TrasPrecargaAsync; override;
+    procedure TrasErrorPrecargaAsync(const AError: string); override;
   end;
 
 implementation
@@ -101,6 +104,10 @@ uses
   inMtoCajaFormatosTicket;
 
 {$R *.dfm}
+
+resourcestring
+  SErrorCargaDepositosCliente =
+    'No se pudieron cargar los depósitos de clientes.';
 
 procedure ForceReferenceToClass(C: TClass); begin end;
 
@@ -158,9 +165,39 @@ begin
   btnExtracto.Visible := PuedeImprimir;
 end;
 
-procedure TfrmMtoDepositosCliente.ResetForm;
+function TfrmMtoDepositosCliente.PrepararReapertura: Boolean;
+var
+  Datos: TDataSet;
+begin
+  Result := True;
+  Datos := dmmDepositosCliente.unqryTablaG;
+  if not Datos.ControlsDisabled then
+  begin
+    if not dmmDepositosCliente.ConsultaEnUbicacionActual and
+       (HayEdicionesPendientes or HayEditorGridModificado) then
+      Result := CloseQuery;
+    if Result and not (HayEdicionesPendientes or HayEditorGridModificado) then
+    begin
+      dmmDepositosCliente.RestaurarListaTrasBusquedaExterna;
+      Datos.Close;
+      dsTablaG.DataSet := Datos;
+      AbrirTablaPrincipal(True);
+    end;
+  end;
+end;
+
+procedure TfrmMtoDepositosCliente.TrasPrecargaAsync;
 begin
   inherited;
+  if not dmmDepositosCliente.ConsultaEnUbicacionActual then
+    PrepararReapertura;
+end;
+
+procedure TfrmMtoDepositosCliente.TrasErrorPrecargaAsync(
+  const AError: string);
+begin
+  inherited;
+  ShowMessage_fza(SErrorCargaDepositosCliente);
 end;
 
 procedure TfrmMtoDepositosCliente.btnImprimirInformeClick(Sender: TObject);

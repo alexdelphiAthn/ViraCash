@@ -27,7 +27,7 @@ function MaterializarAlbaranSesion(
   AConexion: TUniConnection;
   const ALecturas: TLecturasAlbaranesMaterializacion;
   const AUsuario, ASerie, AAlmacen, AFiltroAlmacen: string;
-  AHoraMovimiento: TDateTime):
+  AHoraMovimiento: TDateTime; const APedido: TDocumentoMaterializado):
   TDocumentoMaterializado;
 
 implementation
@@ -40,7 +40,7 @@ uses
   UniDataAlbaranesCompraMovimientos, inLibMsgCompras,
   UniDataComprasSesionesArticulos, UniDataComprasSesionesColores,
   UniDataComprasSesionesDocumentosComun, UniDataComprasSesionesOperaciones,
-  UniDataPedidosCompraAlbaranComun,
+  UniDataPedidosCompraAlbaranComun, UniDataPedidosCompraPendientes,
   inLibTrazabilidad;
 
 const
@@ -581,12 +581,86 @@ begin
   end;
 end;
 
+procedure VincularRecepcionSesion(AConexion: TUniConnection;
+  const APedido, AAlbaran: TDocumentoMaterializado; const AUsuario: string);
+var
+  Consulta: TUniQuery;
+  Lineas: Integer;
+begin
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := AConexion;
+    Consulta.SQL.Text :=
+      'SELECT (SELECT COUNT(*) FROM fza_pedidos_compra_lineas ' +
+      '         WHERE SERIE_PEDC_PEDCLIN = :sp ' +
+      '           AND NUMERO_PEDC_PEDCLIN = :np) AS PEDIDAS, ' +
+      '       (SELECT COUNT(*) FROM fza_albaranes_compra_lineas ' +
+      '         WHERE SERIE_ALBC_ALBCLIN = :sa ' +
+      '           AND NUMERO_ALBC_ALBCLIN = :na) AS RECIBIDAS';
+    Consulta.ParamByName('sp').AsString := APedido.Serie;
+    Consulta.ParamByName('np').AsString := APedido.Numero;
+    Consulta.ParamByName('sa').AsString := AAlbaran.Serie;
+    Consulta.ParamByName('na').AsString := AAlbaran.Numero;
+    Consulta.Open;
+    Lineas := Consulta.FieldByName('PEDIDAS').AsInteger;
+    if (Lineas = 0) or (Lineas <> Consulta.FieldByName('RECIBIDAS').AsInteger)
+    then
+      raise Exception.Create(SErrorLineasPedidoYAlbaranSesion);
+    Consulta.Close;
+
+    // Los dos documentos se numeran con el mismo orden de la sesión.
+    Consulta.SQL.Text :=
+      'UPDATE fza_albaranes_compra_lineas A ' +
+      'JOIN fza_pedidos_compra_lineas P ON P.SERIE_PEDC_PEDCLIN = :sp ' +
+      ' AND P.NUMERO_PEDC_PEDCLIN = :np AND P.LINEA_PEDCLIN = A.LINEA_ALBCLIN ' +
+      ' AND P.CODIGO_UNIDAD_PEDCLIN = A.CODIGO_UNIDAD_ALBCLIN ' +
+      ' AND P.CODIGO_ALMACEN_PEDCLIN = A.CODIGO_ALMACEN_ALBCLIN ' +
+      ' AND P.CANTIDAD_PEDCLIN = A.CANTIDAD_ALBCLIN ' +
+      'SET A.SERIE_PEDC_ALBCLIN = P.SERIE_PEDC_PEDCLIN, ' +
+      '    A.NUMERO_PEDC_ALBCLIN = P.NUMERO_PEDC_PEDCLIN, ' +
+      '    A.LINEA_PEDC_ALBCLIN = P.LINEA_PEDCLIN ' +
+      'WHERE A.SERIE_ALBC_ALBCLIN = :sa AND A.NUMERO_ALBC_ALBCLIN = :na';
+    Consulta.ParamByName('sp').AsString := APedido.Serie;
+    Consulta.ParamByName('np').AsString := APedido.Numero;
+    Consulta.ParamByName('sa').AsString := AAlbaran.Serie;
+    Consulta.ParamByName('na').AsString := AAlbaran.Numero;
+    Consulta.ExecSQL;
+    if Consulta.RowsAffected <> Lineas then
+      raise Exception.Create(SErrorLineasPedidoYAlbaranSesion);
+
+    Consulta.SQL.Text :=
+      'UPDATE fza_albaranes_compra ' +
+      'SET SERIE_PED_ALBC = :sp, NUMERO_PED_ALBC = :np ' +
+      'WHERE SERIE_ALBC = :sa AND NUMERO_ALBC = :na';
+    Consulta.ParamByName('sp').AsString := APedido.Serie;
+    Consulta.ParamByName('np').AsString := APedido.Numero;
+    Consulta.ParamByName('sa').AsString := AAlbaran.Serie;
+    Consulta.ParamByName('na').AsString := AAlbaran.Numero;
+    Consulta.ExecSQL;
+
+    Consulta.SQL.Text :=
+      'UPDATE fza_pedidos_compra_lineas ' +
+      'SET CANTIDAD_RECIBIDA_PEDCLIN = CANTIDAD_PEDCLIN, ' +
+      '    USUARIO_MODIF = :u, INSTANTE_MODIF = NOW() ' +
+      'WHERE SERIE_PEDC_PEDCLIN = :sp AND NUMERO_PEDC_PEDCLIN = :np';
+    Consulta.ParamByName('sp').AsString := APedido.Serie;
+    Consulta.ParamByName('np').AsString := APedido.Numero;
+    Consulta.ParamByName('u').AsString := AUsuario;
+    Consulta.ExecSQL;
+    GenerarPdteRecibirDesdePedidoInterno(
+      AConexion, APedido.Serie, APedido.Numero, AUsuario);
+    RecalcularEstadoPedido(AConexion, APedido.Serie, APedido.Numero, AUsuario);
+  finally
+    Consulta.Free;
+  end;
+end;
+
 function MaterializarAlbaranSesion(
   ADM: TdmComprasSesiones;
   AConexion: TUniConnection;
   const ALecturas: TLecturasAlbaranesMaterializacion;
   const AUsuario, ASerie, AAlmacen, AFiltroAlmacen: string;
-  AHoraMovimiento: TDateTime):
+  AHoraMovimiento: TDateTime; const APedido: TDocumentoMaterializado):
   TDocumentoMaterializado;
 var
   sEmpresa: string;
@@ -630,6 +704,8 @@ begin
     Result.Numero,
     AUsuario,
     AFiltroAlmacen);
+  if APedido.Numero <> '' then
+    VincularRecepcionSesion(AConexion, APedido, Result, AUsuario);
   AsignarIvaCabeceraAlbaranCompra(
     AConexion,
     Result.Serie,

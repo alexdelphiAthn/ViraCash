@@ -303,7 +303,9 @@ const
     'ORDER BY RAZON_SOCIAL_CLI';
   SQL_CONSULTAR_EMPLEADOS =
     'SELECT CODIGO_EMPL AS `Código de Empleado`, ' +
-    'DIMINUTIVO_TICKET_EMPL AS `Nombre de Empleado` ' +
+    'COALESCE(NULLIF(TRIM(NOMBRE_EMPL), ''''), ' +
+    'NULLIF(TRIM(DIMINUTIVO_TICKET_EMPL), ''''), CODIGO_EMPL) ' +
+    'AS `Nombre de Empleado` ' +
     'FROM fza_empleados ' +
     'WHERE ESACTIVO_EMPL = ''S'' ' +
     'AND CODIGO_EMPL IS NOT NULL ' +

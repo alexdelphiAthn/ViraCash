@@ -638,8 +638,7 @@ begin
       dmmAlbaranesCompra.unqryTablaG,
       tdacAlbaran,
       bPivoteActivo);
-    oEntrada.OmitirAvisoProveedorOrigen := EmpresaTrufaEnDocumento(
-      ConexionPrincipal, dsTablaG.DataSet, 'CODIGO_EMP_ALBC');
+    oEntrada.OmitirAvisoProveedorOrigen := FModoRecogida;
     oResultado := FAplicacionArticuloCompra.Ejecutar(
       oEntrada,
       tdacAlbaran);
@@ -871,7 +870,7 @@ var
   end;
 
 begin
-  if ReagpEnUso(ParametrosApp) then
+  if RecogidasEnUso(ParametrosApp) then
   begin
     FTrufa := TcxTabSheet.Create(Self);
     FTrufa.PageControl := pcAlbaran;
@@ -929,7 +928,7 @@ var
 begin
   if Assigned(FTrufa) then
   begin
-    Activa := ReagpEnUso(ParametrosApp) and EmpresaTrufaEnDocumento(
+    Activa := RecogidasEnUso(ParametrosApp) and EmpresaTrufaEnDocumento(
       ConexionPrincipal, dsTablaG.DataSet, 'CODIGO_EMP_ALBC');
     FTrufa.TabVisible := Activa;
     // Visible también depende de la ventana superior; TabVisible no.

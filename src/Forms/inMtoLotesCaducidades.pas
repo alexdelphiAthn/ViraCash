@@ -94,7 +94,7 @@ type
 implementation
 
 uses
-  inLibReagpVcl, UniDataTrufaClasificacion, inMtoTrufaRecogidas,
+  UniDataTrufaClasificacion, inMtoTrufaRecogidas,
   inLibControladorTrufa, inLibMensajesVcl,
   inLibMsgLotesConsultas,
   inLibTrazabilidad, inLibFormatoMonetario,
@@ -511,7 +511,7 @@ var
   EmpresaRetiradas: string;
   Reimprimir: TProc<string>;
 begin
-  if ReagpEnUso(ParametrosApp) and
+  if RecogidasEnUso(ParametrosApp) and
      EmpresaTrufa(ConexionPrincipal, UbicacionSesion.Empresa) then
     Accion := procedure
       begin

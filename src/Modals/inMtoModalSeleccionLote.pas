@@ -447,7 +447,8 @@ begin
       oDatos.Values[iFila, colStock.Index] := FLotes[iFila].Cantidad;
       oDatos.Values[iFila, colCantidad.Index] := 0.0;
     end;
-    if not EsSerie and not FParametros.EsDevolucion then
+    if not FParametros.EsDevolucion and
+       ((not EsSerie) or (FParametros.LoteInicial <> '')) then
       ProponerCantidades;
   finally
     oDatos.EndUpdate;
@@ -550,13 +551,15 @@ var
   Vigentes: TLotesDisponibles;
   Lote: TLoteDisponible;
 begin
-  // Lo que saldría solo (FEFO): el usuario lo
-  // corrige si saca otro lote.
+  // Al reabrir el selector solo se propone la partida de la línea.
+  // El usuario decide cómo cubrir las unidades que falten.
   if FParametros.Cantidad > 0 then
   begin
     Vigentes := [];
     for Lote in FLotes do
-      if not EstaCaducado(Lote.FechaCaducidad, FParametros.Hoy) then
+      if not EstaCaducado(Lote.FechaCaducidad, FParametros.Hoy) and
+         ((FParametros.LoteInicial = '') or
+          SameText(Lote.Lote, FParametros.LoteInicial)) then
         Vigentes := Vigentes + [Lote];
     rPropuesta := SeleccionarFefo(FParametros.Modo, Vigentes,
       FParametros.Cantidad, FParametros.Hoy);
@@ -565,8 +568,13 @@ begin
       for iFila := 0 to High(FLotes) do
       begin
         if FLotes[iFila].Lote = rPropuesta.Asignaciones[iAsignacion].Lote then
-          tvLotes.DataController.Values[iFila, colCantidad.Index] :=
-            rPropuesta.Asignaciones[iAsignacion].Cantidad;
+        begin
+          if EsSerie then
+            tvLotes.DataController.Values[iFila, colElegir.Index] := True
+          else
+            tvLotes.DataController.Values[iFila, colCantidad.Index] :=
+              rPropuesta.Asignaciones[iAsignacion].Cantidad;
+        end;
       end;
     end;
   end;

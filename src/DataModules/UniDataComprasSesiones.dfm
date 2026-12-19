@@ -126,7 +126,10 @@
   end
   object unqrySesionLin: TUniQuery
     SQL.Strings = (
-      'SELECT * FROM fza_compras_sesiones_lineas'
+      'SELECT L.*, (SELECT A.CODIGO_FAM_ART FROM fza_articulos A'
+      '  WHERE A.CODIGO_ART_ART = L.CODIGO_ART_REUSAR_SESLIN'
+      '    AND L.ACCION_DUPLICADO_SESLIN = '#39'REUSAR'#39') AS COD_FAM_ARTICULO'
+      'FROM fza_compras_sesiones_lineas L'
       'WHERE SERIE_SES_SESLIN = :SERIE_SES'
       '  AND NUMERO_SES_SESLIN = :NUMERO_SES'
       'ORDER BY LINEA_SESLIN')

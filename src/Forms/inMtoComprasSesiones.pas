@@ -173,6 +173,7 @@ type
     cxgrdLineas: TcxGrid;
     tvLineas: TcxGridDBTableView;
     dbcLinFamilia: TcxGridDBColumn;
+    dbcLinFamiliaArticulo: TcxGridDBColumn;
     dbcLinCodArt: TcxGridDBColumn;
     dbcLinRefPrv: TcxGridDBColumn;
     dbcLinDescripcion: TcxGridDBColumn;
@@ -403,6 +404,8 @@ type
     // ------------------------------------------------------------------
     // Eventos
     // ------------------------------------------------------------------
+    procedure dbcLinFamiliaGetDisplayText(Sender: TcxCustomGridTableItem;
+      ARecord: TcxCustomGridRecord; var ATexto: string);
     procedure dbcFotoUnidadGetDisplayText(Sender: TcxCustomGridTableItem;
       ARecord: TcxCustomGridRecord; var ATexto: string);
     procedure FormCreate(Sender: TObject);
@@ -554,6 +557,7 @@ type
     procedure BorrarRastroLineaSesion(ALinea: Integer);
     procedure unqrySesionLinBeforeDeleteHook(DataSet: TDataSet);
     procedure unqrySesionLinAfterDeleteHook(DataSet: TDataSet);
+    procedure ActualizarFilaNueva;
     procedure unqrySesionLinRecargarTallasHook(DataSet: TDataSet);
     function DirectorioFotosAplicacion: string;
     procedure ImportarPedidoOcr(const AFicheroJson: string);
@@ -569,6 +573,7 @@ type
     function CancelarEdicionConEscape: Boolean; override;
   protected
     procedure NotificarGuardado; override;
+    procedure PrepararGuardado; override;
     function PermitirNavegacionTeclas: Boolean; override;
     procedure AsegurarColumnaVariacionLinea;
     procedure ConfigurarDesplazamientoFicha;
@@ -788,6 +793,7 @@ begin
   FRecargaTallasPendiente := False;
   if not (csDestroying in ComponentState) then
   begin
+    ActualizarFilaNueva;
     RefrescarRotulosVariacion;
     RecargarTallasVisibles;
     if GestorTallas <> nil then
@@ -1318,6 +1324,17 @@ begin
     Dmm.ConfirmarAltaSesion;
   end;
   inherited;
+end;
+
+procedure TfrmMtoComprasSesiones.PrepararGuardado;
+begin
+  inherited;
+  if tvLineas.Controller.EditingController.IsEditing then
+  begin
+    tvLineas.Controller.EditingController.HideEdit(True);
+    if tvLineas.Controller.EditingController.IsEditing then
+      Abort;
+  end;
 end;
 
 function TfrmMtoComprasSesiones.PermitirNavegacionTeclas: Boolean;
@@ -1986,7 +2003,27 @@ begin
     // Edit/Insert/Post del maestro resincroniza el detalle en cxGrid y
     // borra las columnas no-bound aunque las cantidades sigan en SESCEL.
     RecargarTallasVisibles;
-    RecargarTallasDiferido;
+  end;
+  RecargarTallasDiferido;
+end;
+
+procedure TfrmMtoComprasSesiones.ActualizarFilaNueva;
+var
+  Cabecera, Lineas: TDataSet;
+begin
+  if Assigned(Dmm) then
+  begin
+    Cabecera := Dmm.unqryTablaG;
+    Lineas := Dmm.unqrySesionLin;
+    // La fila de alta del grid no reserva un número ni abre el dataset
+    // en inserción hasta que el usuario empieza a introducir datos.
+    tvLineas.NewItemRow.Visible := Cabecera.Active and
+      not Cabecera.IsEmpty and (Cabecera.State in dsEditModes) and
+      not SameText(Cabecera.FieldByName('ESTADO_SES').AsString, 'CERRADA') and
+      PuedeAccionMto(apmModificar) and tvLineas.OptionsData.Inserting and
+      Lineas.Active and
+      (Lineas.IsEmpty or
+       (tvLineas.NewItemRow.Visible and (Lineas.State = dsInsert)));
   end;
 end;
 
@@ -2205,6 +2242,7 @@ begin
   // Tras el delete el grid se repinta y borra los Values[] no ligados:
   // hay que recalcular columnas, cantidades y captions de lo que queda.
   ReconstruirTallas;
+  RecargarTallasDiferido;
   ReordenarLineasDiferido;
 end;
 
@@ -2440,7 +2478,10 @@ var
   dFecha  : TDateTime;
   rPdte   : Double;
 begin
-  if (ARecord <> nil) and (Sender is TcxGridDBTableView) then
+  if Assigned(ARecord) and ARecord.IsData and
+     (Sender is TcxGridDBTableView) and
+     (ARecord.RecordIndex >= 0) and
+     (ARecord.RecordIndex < Sender.DataController.RecordCount) then
   begin
     colFecha :=
       TcxGridDBTableView(Sender).GetColumnByFieldName(
@@ -2879,32 +2920,41 @@ end;
 
 function TfrmMtoComprasSesiones.CancelarEdicionConEscape: Boolean;
 var
+  ControlActivo: TWinControl;
   Lineas: TDataSet;
 begin
-  Result := Assigned(cxgrdLineas) and Assigned(tvLineas) and
-    ((Screen.ActiveControl = cxgrdLineas) or
-     cxgrdLineas.ContainsControl(Screen.ActiveControl)) and
-    tvLineas.Controller.EditingController.IsEditing and
-    not EsDesplegableAbierto(Screen.ActiveControl);
-  if Result then
+  Result := False;
+  ControlActivo := Screen.ActiveControl;
+  if not EsDesplegableAbierto(ControlActivo) then
   begin
-    tvLineas.Controller.EditingController.HideEdit(False);
-    // Cerrar la celda no deshace los campos ya enviados al dataset.
-    // Tras un rechazo por color duplicado, recuperamos la fila guardada.
-    if Assigned(tvLineas.DataController.DataSource) then
+    if Assigned(cxgrdLineas) and Assigned(tvLineas) and
+       Assigned(ControlActivo) and
+       ((ControlActivo = cxgrdLineas) or
+        cxgrdLineas.ContainsControl(ControlActivo)) then
     begin
-      Lineas := tvLineas.DataController.DataSource.DataSet;
-      if Assigned(Lineas) and Lineas.Active and
-         (Lineas.State in dsEditModes) then
-        Lineas.Cancel;
+      if tvLineas.Controller.EditingController.IsEditing then
+      begin
+        tvLineas.Controller.EditingController.HideEdit(False);
+        Result := True;
+      end
+      else
+      begin
+        Lineas := tvLineas.DataController.DataSet;
+        if Assigned(Lineas) and (Lineas.State in dsEditModes) then
+        begin
+          Result := True;
+          if MessageDlg_fza(SPreguntaDescartarEdicionLineaSesionCompra,
+             mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes then
+            Lineas.Cancel;
+        end;
+      end;
     end;
+    // Un Escape fuera de la rejilla conserva la cabecera en edición.
+    if not Result then
+      Result := Assigned(pcPantalla) and
+        (pcPantalla.ActivePage = tsFicha) and Assigned(dsTablaG) and
+        (dsTablaG.State in dsEditModes);
   end;
-  // Tras cancelar la celda, otro Escape tampoco debe abandonar una
-  // sesión cuya cabecera sigue editándose, incluso fuera de la rejilla.
-  if not Result and not EsDesplegableAbierto(Screen.ActiveControl) then
-    Result := Assigned(pcPantalla) and
-      (pcPantalla.ActivePage = tsFicha) and Assigned(dsTablaG) and
-      (dsTablaG.State in dsEditModes);
 end;
 
 procedure TfrmMtoComprasSesiones.KeyDown(var Key: Word; Shift: TShiftState);
@@ -3080,6 +3130,15 @@ procedure TfrmMtoComprasSesiones.dbcLinPrecioCompraPropertiesValidate(
 begin
   inherited;
   FModeloPrv.ValidarPrecioCompra(Sender, DisplayValue, ErrorText, Error);
+end;
+
+procedure TfrmMtoComprasSesiones.dbcLinFamiliaGetDisplayText(
+  Sender: TcxCustomGridTableItem; ARecord: TcxCustomGridRecord;
+  var ATexto: string);
+begin
+  if (ATexto = '') and Assigned(ARecord) and (ARecord.RecordIndex >= 0) and
+     (ARecord.RecordIndex < tvLineas.DataController.RecordCount) then
+    ATexto := VarToStr(ARecord.Values[dbcLinFamiliaArticulo.Index]);
 end;
 
 procedure TfrmMtoComprasSesiones.dbcFotoUnidadGetDisplayText(

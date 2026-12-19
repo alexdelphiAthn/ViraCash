@@ -24,7 +24,7 @@ uses
   System.Classes, Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs,
   Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Menus, System.Actions, Vcl.ActnList,
   cxGraphics, cxLookAndFeels, cxLookAndFeelPainters, cxControls,
-  cxContainer, cxEdit, cxTextEdit, cxLabel, cxButtons, cxClasses,
+  cxContainer, cxEdit, cxTextEdit, cxMemo, cxLabel, cxButtons, cxClasses,
   cxLocalization, cxSplitter, cxStyles, cxCustomData, cxFilter, cxData,
   cxDataStorage, cxNavigator, cxCurrencyEdit, cxGridLevel,
   cxGridCustomView, cxGridCustomTableView, cxGridTableView, cxGrid,
@@ -137,6 +137,7 @@ begin
       Result[iLineas].Descripcion :=
         APropuesta.Lineas[i].DescripcionArticulo;
       Result[iLineas].Cantidad := APropuesta.Lineas[i].CantidadPorTraspasar;
+      Result[iLineas].Lote := APropuesta.Lineas[i].Lote;
       PartesSku := APropuesta.Lineas[i].CodigoSku.Split(['/']);
       Result[iLineas].NumeroAtributos := Length(PartesSku) - 1;
       if Result[iLineas].NumeroAtributos > MAXIMO_ATRIBUTOS_TRASPASO then
@@ -327,6 +328,9 @@ begin
   CrearColumna(tvPropuestas, SCaptionColUnidadesPropuesta, 110, True);
   CrearColumna(tvPropuestas, SCaptionColEstadoPropuesta, 150, False);
   CrearColumna(tvPropuestas, SCaptionColDocumentoPropuesta, 360, False);
+  tvPropuestas.OptionsView.CellAutoHeight := True;
+  CrearColumna(tvPropuestas, SCaptionColTraspasoPropuesta, 190, False)
+    .PropertiesClass := TcxMemoProperties;
   tvLineas.ClearItems;
   CrearColumna(tvLineas, SCaptionColArticuloDistribucion, 150, False);
   CrearColumna(tvLineas, SCaptionColDescripcionDistribucion, 420, False);
@@ -359,6 +363,8 @@ begin
         TextoEstadoPropuestaTraspaso(FPropuestas[i]);
       tvPropuestas.DataController.Values[i, 5] := Format('%d - %s', [
         FPropuestas[i].IdDocumento, FPropuestas[i].TituloDocumento]);
+      tvPropuestas.DataController.Values[i, 6] :=
+        TextoTraspasoPropuesta(FPropuestas[i], sLineBreak);
     end;
   finally
     tvPropuestas.EndUpdate;

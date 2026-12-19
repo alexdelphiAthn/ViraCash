@@ -122,6 +122,7 @@ type
       out AAjustes: TAjustesCreacionElegidos): Boolean;
     function ConfirmarSeriesSinPropia(
       const ASeries: TSeriesAlmacenesSinPropia): Boolean;
+    function ConfirmarCreacion: Boolean;
     procedure MostrarResultado(
       const AResultado: TResultadoMaterializacionSesion);
     procedure MostrarError(const AMensaje: string);
@@ -132,6 +133,15 @@ type
   end;
 
 implementation
+
+uses
+  System.UITypes, Vcl.Dialogs, inLibMensajesVcl, inLibMsgOpcionesDocumento;
+
+function TAdaptadorMaterializacionCompraSesionVcl.ConfirmarCreacion: Boolean;
+begin
+  Result := MessageDlg_fza(SPreguntaMaterializarSesionCompra,
+    mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes;
+end;
 
 constructor TAdaptadorMaterializacionCompraSesionVcl.Create(
   const ACallbacks: TCallbacksMaterializacionCompraSesion);

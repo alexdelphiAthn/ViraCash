@@ -42,7 +42,7 @@ type
       const ANumero, ASerie, AOrigen, ADestino: string):
       TArray<TLineaSolicitudTraspasoTicket>;
     function ObtenerStock(
-      const AAlmacen, ASku: string): Double;
+      const AAlmacen, ASku, ALote: string): Double;
     function ObtenerTraspasoHistorico(
       const AEmpresa, AAlmacen, ACaja,
       ANumeroOperacion: string):
@@ -128,17 +128,21 @@ const
     'NULLIF(TRIM(L.CODIGO_PRV_TRSOLLIN), ''''), ' +
     'AP.CODIGO_PRV_AP, '''')';
   SQL_LINEAS_SOLICITUD =
-    'SELECT L.CODIGO_UNIDAD_TRSOLLIN AS SKU, ' +
+    'SELECT L.CODIGO_UNIDAD_TRSOLLIN AS SKU, L.LOTE_TRSOLLIN AS LOTE, ' +
     'COALESCE(L.DESCRIPCION_ARTICULO_TRSOLLIN, '''') AS DESCRIPCION, ' +
     'L.CANTIDAD_PEDIDA_TRSOLLIN AS PED, ' +
     '(SELECT COALESCE(SUM(S.CANTIDAD_STK),0) ' +
     'FROM fza_articulos_stockactual S ' +
     'WHERE S.CODIGO_ALM_STK = :ORI ' +
-    'AND S.CODIGO_UNIDAD_STK = L.CODIGO_UNIDAD_TRSOLLIN) AS STK_ORI, ' +
+    'AND S.CODIGO_UNIDAD_STK = L.CODIGO_UNIDAD_TRSOLLIN ' +
+    'AND (NULLIF(L.LOTE_TRSOLLIN, '''') IS NULL ' +
+    'OR S.LOTE_STK = L.LOTE_TRSOLLIN)) AS STK_ORI, ' +
     '(SELECT COALESCE(SUM(S.CANTIDAD_STK),0) ' +
     'FROM fza_articulos_stockactual S ' +
     'WHERE S.CODIGO_ALM_STK = :DES ' +
-    'AND S.CODIGO_UNIDAD_STK = L.CODIGO_UNIDAD_TRSOLLIN) AS STK_DES, ' +
+    'AND S.CODIGO_UNIDAD_STK = L.CODIGO_UNIDAD_TRSOLLIN ' +
+    'AND (NULLIF(L.LOTE_TRSOLLIN, '''') IS NULL ' +
+    'OR S.LOTE_STK = L.LOTE_TRSOLLIN)) AS STK_DES, ' +
     SQL_CODIGO_PROVEEDOR + ' AS CODIGO_PRV, ' +
     SQL_NOMBRE_PROVEEDOR + ' AS PROVEEDOR ' +
     'FROM fza_traspasos_solicitudes_lineas L ' +
@@ -198,7 +202,8 @@ const
   SQL_STOCK =
     'SELECT COALESCE(SUM(S.CANTIDAD_STK),0) AS STOCK ' +
     'FROM fza_articulos_stockactual S ' +
-    'WHERE S.CODIGO_ALM_STK = :ALM AND S.CODIGO_UNIDAD_STK = :SKU';
+    'WHERE S.CODIGO_ALM_STK = :ALM AND S.CODIGO_UNIDAD_STK = :SKU ' +
+    'AND (:LOTE = '''' OR S.LOTE_STK = :LOTE)';
   SQL_TRASPASO_HISTORICO =
     'SELECT o.SERIE_FAC_OPCAJA, o.NUMERO_FAC_OPCAJA, ' +
     'o.CODIGO_ALM_OPCAJA, o.CODIGO_ALM_CONTRA_OPCAJA, ' +
@@ -306,11 +311,11 @@ begin
     'ListarLineasSolicitud',
     SQL_LINEAS_SOLICITUD,
     'ORI,DES,NUM,SER',
-    'SKU,DESCRIPCION,PED,STK_ORI,STK_DES,CODIGO_PRV,PROVEEDOR');
+    'SKU,LOTE,DESCRIPCION,PED,STK_ORI,STK_DES,CODIGO_PRV,PROVEEDOR');
   Result[2] := DefinicionSql(
     'ObtenerStock',
     SQL_STOCK,
-    'ALM,SKU',
+    'ALM,SKU,LOTE',
     'STOCK');
   Result[3] := DefinicionSql(
     'ObtenerTraspasoHistorico',
@@ -420,6 +425,7 @@ begin
     begin
       oLinea := Default(TLineaSolicitudTraspasoTicket);
       oLinea.Sku := oQuery.FieldByName('SKU').AsString;
+      oLinea.Lote := oQuery.FieldByName('LOTE').AsString;
       oLinea.Descripcion :=
         oQuery.FieldByName('DESCRIPCION').AsString;
       oLinea.CantidadPedida :=
@@ -443,7 +449,7 @@ begin
 end;
 
 function TRepositorioTraspasoTicket.ObtenerStock(
-  const AAlmacen, ASku: string): Double;
+  const AAlmacen, ASku, ALote: string): Double;
 var
   oDefinicion: TDefinicionSql;
   oQuery: TUniQuery;
@@ -462,6 +468,7 @@ begin
         oQuery.SQL.Text := ASql;
         oQuery.ParamByName('ALM').AsString := AAlmacen;
         oQuery.ParamByName('SKU').AsString := ASku;
+        oQuery.ParamByName('LOTE').AsString := ALote;
         oQuery.Open;
         ValidarCamposResultadoSql(
           oDefinicion,

@@ -214,6 +214,7 @@ implementation
 
 uses
   System.Math, System.UITypes,
+  cxMemo,
   inLibMensajesVcl, inLibUser,
   inLibInformePropuestasTraspaso,
   inLibMsgDistribucionTiendas,
@@ -483,7 +484,9 @@ begin
   CrearColumna(tvPropuestas, SCaptionColDestinoPropuesta, 240, False);
   CrearColumna(tvPropuestas, SCaptionColUnidadesPropuesta, 100, True);
   CrearColumna(tvPropuestas, SCaptionColEstadoPropuesta, 220, False);
-  CrearColumna(tvPropuestas, SCaptionColTraspasoPropuesta, 190, False);
+  tvPropuestas.OptionsView.CellAutoHeight := True;
+  CrearColumna(tvPropuestas, SCaptionColTraspasoPropuesta, 190, False)
+    .PropertiesClass := TcxMemoProperties;
   CrearColumna(tvPropuestas, SCaptionColMotivoPropuesta, 260, False);
 end;
 
@@ -675,7 +678,7 @@ begin
       tvPropuestas.DataController.Values[i, 4] :=
         TextoEstadoPropuestaTraspaso(FPropuestas[i]);
       tvPropuestas.DataController.Values[i, 5] :=
-        TextoTraspasoPropuesta(FPropuestas[i]);
+        TextoTraspasoPropuesta(FPropuestas[i], sLineBreak);
       tvPropuestas.DataController.Values[i, 6] :=
         FPropuestas[i].MotivoRechazo;
     end;
@@ -921,7 +924,7 @@ begin
     FActualizando := False;
   end;
   ActualizarTotalesGrupos;
-  btnGuardar.Enabled := FModelo.Modificado;
+  btnGuardar.Enabled := True;
 end;
 
 function TfrmModalDistribucionTiendas.SkuDeColumna(
@@ -1189,6 +1192,9 @@ procedure TfrmModalDistribucionTiendas.MostrarAvisoAsignacion(
   const AResultado: TResultadoAsignacion);
 begin
   case AResultado.Motivo of
+    mapLimiteRecepcion:
+      MostrarAviso(Format(SAvisoDistribucionLimiteRecepcion, [
+        TextoUnidades(AResultado.CantidadAplicada)]));
     mapSinUnidades:
       MostrarAviso(Format(SAvisoDistribucionSinUnidades, [
         TextoUnidades(AResultado.CantidadAplicada)]));
@@ -1388,11 +1394,12 @@ begin
     FHuboCambios := True;
     Result := True;
     CargarPropuestas;
-    btnGuardar.Enabled := False;
     MostrarAviso(Format(SInfoDistribucionGuardada, [
       Length(PropuestasPendientes)]));
   except
     on E: EDistribucionTiendasDesactualizada do
+      ShowMessage_fza(E.Message);
+    on E: EDistribucionTiendasFueraRecepcion do
       ShowMessage_fza(E.Message);
   end;
 end;
@@ -1401,13 +1408,14 @@ function TfrmModalDistribucionTiendas.GuardarSiHaceFalta: Boolean;
 begin
   if tvReparto.Controller.IsEditing then
     tvReparto.Controller.EditingController.HideEdit(True);
-  Result := not FModelo.Modificado or GuardarCambios;
+  Result := not tvReparto.Controller.IsEditing and
+    (not FModelo.Modificado or GuardarCambios);
 end;
 
 procedure TfrmModalDistribucionTiendas.btnGuardarClick(Sender: TObject);
 begin
   inherited;
-  GuardarCambios;
+  GuardarSiHaceFalta;
 end;
 
 function TfrmModalDistribucionTiendas.PropuestasPendientes:

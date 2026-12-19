@@ -30,6 +30,7 @@ type
     Modo: TModoTrazabilidad;
     // Unidades que pide la línea (> 0). En SERIE, cuántas marcar.
     Cantidad: Double;
+    LoteInicial: string;
     // Días de aviso de caducidad ya resueltos (DiasAvisoEfectivos).
     DiasAviso: Integer;
     Hoy: TDate;

@@ -373,6 +373,11 @@ const
     '   AND P.LINEA_SES_SESLINSKU = C.LINEA_SES_SESCEL ' +
     '   AND P.ID_FILA_SES_SESLINSKU = C.ID_FILA_SES_SESCEL ' +
     '   AND P.ID_AV_PIVOT_SESLINSKU = C.ID_AV_PIVOT_SESCEL ' +
+    '  LEFT JOIN fza_atributos_conjuntos_det ACD ' +
+    '    ON ACD.ID_AC_ACD = L.ID_AC_PIVOT_SESLIN ' +
+    '   AND ACD.ID_AV_ACD = C.ID_AV_PIVOT_SESCEL ' +
+    '  LEFT JOIN fza_atributos_valores AV ' +
+    '    ON AV.ID_AV = C.ID_AV_PIVOT_SESCEL ' +
     ' WHERE C.SERIE_SES_SESCEL = :s ' +
     '   AND C.NUMERO_SES_SESCEL = :n ' +
     '   AND C.CANTIDAD_SESCEL > 0 ' +
@@ -391,7 +396,11 @@ const
     '          CODIGO_FAM_SESLIN, S.CODIGO_FAM_SES, TIPO_IVA, ' +
     '          L.TIPO_LINEA_SESLIN, REF_PRV ' +
     ' ORDER BY CODIGO_ART, COD_COLOR, PESTANA_TEXTO, ' +
-    '          C.ID_AV_PIVOT_SESCEL, ALM_EFE';
+    '          COALESCE(MIN(ACD.ORDEN_ACD), MIN(AV.ORDEN_AV), 0), ' +
+    '          MIN(AV.AV), C.ID_AV_PIVOT_SESCEL, ALM_EFE, ' +
+    '          C.LINEA_SES_SESCEL, ' +
+    '          C.ID_FILA_SES_SESCEL, C.LOTE_SESCEL, C.CADUCIDAD_SESCEL, ' +
+    '          C.SERIES_SESCEL';
   SQL_ALMACENES =
     'SELECT DISTINCT IFNULL(NULLIF(C.CODIGO_ALM_SESCEL, ''''), ' +
     '                       :alm_cab) AS ALM ' +

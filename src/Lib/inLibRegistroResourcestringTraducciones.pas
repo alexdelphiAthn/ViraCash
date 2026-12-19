@@ -551,6 +551,19 @@ begin
     'src/Lib/inLibMsgOpcionesDocumento.pas',
     @inLibMsgOpcionesDocumento.SNombrePedidoCompraOpcionesDocumento);
   ARegistrar(
+    'inLibMsgOpcionesDocumento.' +
+    'SNombrePedidoYAlbaranCompraOpcionesDocumento',
+    'src/Lib/inLibMsgOpcionesDocumento.pas',
+    @inLibMsgOpcionesDocumento.SNombrePedidoYAlbaranCompraOpcionesDocumento);
+  ARegistrar(
+    'inLibMsgOpcionesDocumento.SCaptionSeriePedidoCompraOpcionesDocumento',
+    'src/Lib/inLibMsgOpcionesDocumento.pas',
+    @inLibMsgOpcionesDocumento.SCaptionSeriePedidoCompraOpcionesDocumento);
+  ARegistrar(
+    'inLibMsgOpcionesDocumento.SPreguntaMaterializarSesionCompra',
+    'src/Lib/inLibMsgOpcionesDocumento.pas',
+    @inLibMsgOpcionesDocumento.SPreguntaMaterializarSesionCompra);
+  ARegistrar(
     'inLibMsgOpcionesDocumento.SCaptionTarifaOpcionesDocumento',
     'src/Lib/inLibMsgOpcionesDocumento.pas',
     @inLibMsgOpcionesDocumento.SCaptionTarifaOpcionesDocumento);
@@ -4117,6 +4130,10 @@ begin
     'STituloEtiquetasLote',
     'src/Lib/inLibMsgLotesConsultas.pas',
     @inLibMsgLotesConsultas.STituloEtiquetasLote);
+  ARegistrar(
+    'inLibMsgLotesConsultas.SCaptionCopiasEtiquetaLote',
+    'src/Lib/inLibMsgLotesConsultas.pas',
+    @inLibMsgLotesConsultas.SCaptionCopiasEtiquetaLote);
   ARegistrar(
     'inLibMsgLotesConsultas.' +
     'SCaptionStockPorLote',
@@ -16274,10 +16291,20 @@ begin
       SPreguntaBorrarLineaSesionCompra);
   ARegistrar(
     'inLibMsgCompras.' +
+    'SPreguntaDescartarEdicionLineaSesionCompra',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.
+      SPreguntaDescartarEdicionLineaSesionCompra);
+  ARegistrar(
+    'inLibMsgCompras.' +
     'SErrorSesionYaMaterializada',
     'src/Lib/inLibMsgCompras.pas',
     @inLibMsgCompras.
       SErrorSesionYaMaterializada);
+  ARegistrar(
+    'inLibMsgCompras.SErrorLineasPedidoYAlbaranSesion',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SErrorLineasPedidoYAlbaranSesion);
   ARegistrar(
     'inLibMsgCompras.' +
     'SAvisoAlmacenesSinSeriePropia',
@@ -31508,6 +31535,18 @@ begin
     @inLibMsgDistribucionTiendas.
       SErrorSkuDistribucionFueraDocumento);
   ARegistrar(
+    'inLibMsgDistribucionTiendas.SErrorDistribucionSuperaRecepcion',
+    'src/Lib/inLibMsgDistribucionTiendas.pas',
+    @inLibMsgDistribucionTiendas.SErrorDistribucionSuperaRecepcion);
+  ARegistrar(
+    'inLibMsgDistribucionTiendas.SErrorDistribucionRecepcionSinAltasManuales',
+    'src/Lib/inLibMsgDistribucionTiendas.pas',
+    @inLibMsgDistribucionTiendas.SErrorDistribucionRecepcionSinAltasManuales);
+  ARegistrar(
+    'inLibMsgDistribucionTiendas.SErrorTraspasoSuperaLoteRecepcion',
+    'src/Lib/inLibMsgDistribucionTiendas.pas',
+    @inLibMsgDistribucionTiendas.SErrorTraspasoSuperaLoteRecepcion);
+  ARegistrar(
     'inLibMsgDistribucionTiendas.' +
     'SErrorPropuestaTraspasoNoPendiente',
     'src/Lib/inLibMsgDistribucionTiendas.pas',
@@ -31651,6 +31690,10 @@ begin
     'src/Lib/inLibMsgDistribucionTiendas.pas',
     @inLibMsgDistribucionTiendas.
       SAvisoDistribucionSinUnidades);
+  ARegistrar(
+    'inLibMsgDistribucionTiendas.SAvisoDistribucionLimiteRecepcion',
+    'src/Lib/inLibMsgDistribucionTiendas.pas',
+    @inLibMsgDistribucionTiendas.SAvisoDistribucionLimiteRecepcion);
   ARegistrar(
     'inLibMsgDistribucionTiendas.' +
     'SAvisoDistribucionSinExistencias',
@@ -41473,6 +41516,10 @@ begin
     'SErrorTrufaIndicarBrutoTara',
     'src/Lib/inLibTrufaClasificacion.pas',
     @inLibTrufaClasificacion.SErrorTrufaIndicarBrutoTara);
+  ARegistrar(
+    'inLibTrufaClasificacion.SErrorRecogidasDesactivadas',
+    'src/Lib/inLibTrufaClasificacion.pas',
+    @inLibTrufaClasificacion.SErrorRecogidasDesactivadas);
   ARegistrar(
     'inLibTrufaClasificacion.' +
     'SErrorTrufaVarianteRecogida',

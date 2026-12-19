@@ -1817,8 +1817,6 @@ begin
     end;
 end;
 
-// F-LOTEC-022: etiquetas del lote o serie enfocado en la pestaña Lotes /
-// Series: una por unidad en stock de esa fila (una si es serie o no hay).
 procedure TfrmMtoArticulos.RetirarLotesFicha(
   const ALotes: TArray<TLoteArticulo>);
 var

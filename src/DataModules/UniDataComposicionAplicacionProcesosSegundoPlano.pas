@@ -17,7 +17,7 @@ unit UniDataComposicionAplicacionProcesosSegundoPlano;
 interface
 
 uses
-  inLibConexionesIntf,
+  inLibConexionesIntf, inLibConexionPerfilIntf,
   inLibContextoSesionIntf,
   inLibParametrosIntf,
   inLibLogIntf,
@@ -33,6 +33,7 @@ type
     FRegistroLog: IRegistroLog;
     FVentasWsCola: TObject;
     FPrestaShopCola: TObject;
+    FCanales: TObject;
     FIniciados: Boolean;
     FEstados: array[TTipoColaEstado] of IEstadoCola;
   public
@@ -44,7 +45,7 @@ type
       const ARegistroLog: IRegistroLog);
     destructor Destroy; override;
     function LeerEstadosColas: TEstadosColas;
-    procedure Iniciar;
+    procedure Iniciar(const APerfil: TPerfilConexion);
     function PrepararCierrePrestaShop(
       const AConsultarDecision:
         TConsultarDecisionCierrePrestaShop): Boolean;
@@ -57,7 +58,7 @@ uses
   System.SysUtils, inLibEstadoColas, inLibVerifactu,
   inLibVerifactuTipos,
   inLibVentasWsCola,
-  inLibPrestaShopCola,
+  inLibPrestaShopCola, inLibCanalesHilo,
   inLibVerifactuCola,
   UniDataVerifactuColaProcesador,
   UniDataVentasWsSesion,
@@ -168,7 +169,8 @@ begin
   end;
 end;
 
-procedure TProcesosSegundoPlanoAplicacion.Iniciar;
+procedure TProcesosSegundoPlanoAplicacion.Iniciar(
+  const APerfil: TPerfilConexion);
 var
   oPrestaShopCola: TPrestaShopCola;
   oVentasWsCola: TVentasWsCola;
@@ -204,8 +206,11 @@ begin
       oVentasWsCola := nil;
       FPrestaShopCola := oPrestaShopCola;
       oPrestaShopCola := nil;
+      FCanales := IniciarConsultoriaCanales(APerfil, FConexiones,
+        FRegistroLog);
       FIniciados := True;
     except
+      FreeAndNil(FCanales);
       FreeAndNil(oPrestaShopCola);
       FreeAndNil(oVentasWsCola);
       FreeAndNil(FPrestaShopCola);
@@ -241,6 +246,7 @@ procedure TProcesosSegundoPlanoAplicacion.Detener;
 begin
   if FIniciados then
   begin
+    FreeAndNil(FCanales);
     FreeAndNil(FPrestaShopCola);
     FreeAndNil(FVentasWsCola);
     TVerifactuCola.DetenerHilo;

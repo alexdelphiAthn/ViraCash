@@ -432,12 +432,11 @@ El 28/11/2026 el puesto D comprobó en la aplicación instalada el catálogo, el
 
 ## Integración con canales de venta
 
-La plantilla incluye el monitor, las conexiones y la ficha **Artículos por canal de venta**.
-El productor de catálogo encola cambios y el consumidor los entrega a un webservice JSON.
-El consumidor también recibe pedidos y los graba en el mantenimiento de pedidos de venta.
-El protocolo común se ha probado con una tienda HTTP local y una copia de la base demo.
-Shopify, Amazon y AliExpress disponen además de adaptadores incluidos en el consumidor.
-La prueba de cada API usa respuestas de vendedor simuladas.
+PrestaShop mantiene su integración propia. Shopify, Amazon y AliExpress se
+habilitan por consultoría. Consulta el [capítulo 28 del manual](https://viracash.net/manual/28-canales-de-venta.html)
+para la puesta en marcha. Los tres adaptadores están escritos en Delphi y
+se ejecutan en un hilo de `vcash.exe`. Se distribuye el ejecutable habitual
+y los cinco SQL opcionales. No hay intérpretes, servicios ni tareas externas.
 
 Para habilitar el monitor, instalar en la base de la consultoría primero el
 [SQL de la cola](../../ViraCash_web/DESARROLLOS%20EN%20CURSO/20261210_consultoria_marketplaces_cola.sql)
@@ -459,114 +458,26 @@ trabajos de todas las conexiones de esa base.
 2. Dar de alta una conexión por cuenta o ubicación con su empresa, almacén
    físico estándar activo y tarifa activa. Seleccionar los artículos y marcar
    la conexión activa con **S**. Una cuenta nueva debe tener su propio ID.
-3. En el equipo que pueda leer MariaDB, instalar Python 3 y PyMySQL. Preparar
-   un archivo privado de opciones MariaDB con sección `[client]` y los campos
-   `host`, `port`, `database`, `user` y `password`. El usuario necesita leer
-   catálogo y configuración, escribir las lecturas y el selector de fotos y ejecutar el procedimiento
-   de encolado (SQL SECURITY INVOKER requiere también acceso a la cola).
-4. Desde el repositorio de ViraCash, ejecutar
-   `python src/marketplaces/productor_catalogo.py --conexion tienda.ini`.
-   Para mantenerlo en marcha, añadir `--intervalo 60`. Cada ciclo comprueba
-   las selecciones activas. La primera lectura encola ficha, galería y stock
-   por SKU. Las siguientes encolan los grupos que hayan cambiado. El próximo
-   ciclo puede recuperar una selección fallida sin repetir las ya confirmadas.
-
-La comparación de la ficha incluye las filas del artículo, SKU, códigos de
-barras, características y precios de la tarifa vigentes en la fecha del
-servidor. La galería se compara por sus metadatos de ViraCash. El stock usa
-la cantidad registrada en el almacén, redondeada hacia abajo y con mínimo
-cero, siguiendo el criterio de PrestaShop para unidades enteras. Un SKU
-inactivo tiene cantidad cero y retirar un SKU de un artículo ya leído genera
-un trabajo de stock. La lectura y el encolado se confirman juntos. Quitar
-una selección detiene su consulta en los ciclos siguientes. La retirada
-comercial de un producto publicado corresponde al conector del canal.
-
-El listado permite filtrar por conexión, operación y estado. Muestra la clave
-del artículo, SKU o pedido, el motivo de la incidencia y el próximo intento en
-UTC. Durante una reclamación, las columnas de versión permiten ver si ha
-llegado un cambio posterior al que se está enviando. La vista es de lectura.
-
-### Editar y transmitir el contenido de un artículo
-
-En **Artículos por canal de venta**, abrir la ficha de una selección guardada.
-En **Descripciones y traducciones**, activar la edición y añadir una fila por idioma
-con su título comercial y descripción ampliada. Guardar la ficha.
-En **Fotos para enviar**, el productor incorpora las fotos del artículo desmarcadas.
-Elegir las que se publican marcando **S**, ajustar el orden y guardar. La selección
-y los textos pertenecen a la combinación de artículo y conexión.
-
-Instalar `requests` y `PyMySQL` en el entorno Python que ejecuta los dos procesos.
-Crear un archivo privado `perfiles.ini`. El número de sección corresponde al ID de
-la conexión. Usar un cliente de venta y una serie con contador de pedidos (tipo
-`PE`) ya configurados en la empresa. Si hay portes, configurar el SKU del servicio
-de transporte. El consumidor necesita permiso de lectura del catálogo, escritura en
-la bandeja de entrada, cursor, cola y tablas de pedidos, y acceso a los procedimientos
-de cola y numeración y sus tablas según los permisos de MariaDB.
+3. En el puesto elegido, crear `%LOCALAPPDATA%\viracash\canales\<ProfileId>.ini`.
+   Tomar el identificador de `[ConnData]` del perfil activo y usar su servidor,
+   puerto y base. El fichero de canales contiene únicamente los ajustes locales.
 
 ```ini
-[1]
-canal=webservice
-url=https://pasarela.example/tienda
-token_env=VIRACASH_TOKEN_TIENDA
-cliente=CLIENTE_CANAL
-serie=WEB
-moneda=EUR
-sku_portes=TRANSPORTE
+[canales]
+modo=catalogo
+intervalo=60
+servidor=127.0.0.1
+puerto=3306
+base=viracash
 ```
 
-La URL corresponde a un servidor que implemente el protocolo de abajo. El valor
-de `canal` debe coincidir con la ficha de conexión. Para enviar los PNG guardados
-por ViraCash, añadir `fotos_real` con la ruta absoluta a la carpeta de copias
-reales de fotos del perfil. El trabajador leerá `<nombre de galería>.png` y
-enviará `mime` y `contenido_base64` para cada foto marcada. Si se omite la carpeta,
-indicar la URL HTTPS pública de cada imagen marcada en el grid.
+4. Reiniciar ViraCash y revisar la cola. El modo `catalogo` descubre las fotos
+   y encola los cambios sin tráfico hacia la tienda. Para enviar e importar,
+   guardar `modo=completo` y volver a entrar. Se admiten intervalos de 5 a 3600
+   segundos. Para deshabilitar el puesto, cerrar ViraCash y retirar el fichero.
+   Desactivar previamente los procesos de cualquier instalación anterior.
 
-Ejecutar el consumidor desde la raíz de ViraCash, además del productor.
-
-```shell
-python src/marketplaces/intercambio.py --conexion tienda.ini --perfiles perfiles.ini --intervalo 60
-```
-
-Sin `--intervalo` se ejecuta un ciclo, que consulta una página de pedidos por
-conexión y procesa hasta cien trabajos pendientes de cada conexión.
-
-| Petición a la pasarela | Contenido |
-| --- | --- |
-| `PUT /articulos/{codigo}` | Ficha con familia, características, textos por idioma y variantes con opciones y precio final de tarifa. |
-| `PUT /fotos/{codigo}` | Galería seleccionada completa y ordenada. Una lista vacía comunica una selección vacía. |
-| `PUT /stock/{sku}` | Cantidad entera del almacén de la conexión, incluido el cero. |
-| `GET /pedidos?cursor=...` | Devuelve `{"siguiente":"...","pedidos":[...]}`. La primera consulta lleva cursor vacío. La pasarela devuelve el cursor que debe usarse en la próxima lectura. |
-
-Cada PUT recibe `{"version":1,"datos":{...}}` con cabecera `Idempotency-Key`.
-La pasarela debe conservar la última versión por operación y clave, aceptar
-repeticiones y responder con un 2xx y `{"aceptado":true}` tras aplicar el cambio.
-Si aún falta crear el producto o el SKU, puede devolver 503 para reintentar.
-Un pedido mínimo tiene este formato. Los importes de cada línea son sus totales
-después de descuentos. La suma de bases y totales, incluidos los portes, debe coincidir.
-
-```json
-{"id":"EXT-101","moneda":"EUR","fecha":"2026-12-10","cliente":{"nombre":"Cliente de prueba"},
- "base":"2.00","total":"2.10","lineas":[{"sku":"LECHE-ENT","descripcion":"Leche entera",
- "cantidad":"2","base":"2.00","total":"2.10"}]}
-```
-
-Se admiten `email`, `direccion`, `poblacion` y `cp` en el cliente, una dirección
-alternativa `envio` con `nombre` y los mismos datos de dirección, y un objeto
-`portes` con `base` y `total`. El identificador remoto es único por conexión.
-La bandeja conserva el contenido recibido y la serie y número del documento creado.
-
-En la prueba de escritorio se guardaron dos traducciones y se eligió la foto frontal
-entre dos fotos. El receptor local confirmó la selección tanto por URL como con un
-PNG de prueba cuyo contenido se comparó byte a byte. El pedido repetido de dos
-unidades dio lugar a un solo documento, con base de 2,00 €, IVA de 0,10 € y total
-de 2,10 €. La prueba automatizada adicional utiliza un polo de la demo con cuatro
-variantes y nueve características.
-[Prueba reproducible sobre una copia de la demo](../../ViraCash_web/tests/marketplaces/probar_intercambio_demo.py)
-· [Capturas y resultado del intercambio](../../ViraCash_web/tests/marketplaces/evidencias).
-
-### Configurar Shopify, Amazon y AliExpress
-
-#### Configuración desde ViraCash
+### Configuración desde ViraCash
 
 En la base que vaya a utilizar esta consultoría, aplicar el
 [SQL de configuración](../../ViraCash_web/DESARROLLOS%20EN%20CURSO/20261210_consultoria_marketplaces_configuracion.sql)
@@ -610,203 +521,48 @@ los elementos nuevos y los campos de la ficha de conexiones a esa copia.
    importado conserva su documento. Cuando un pedido nativo nuevo necesita
    recalcularse, la bandeja permite repetir la conversión con el original del canal.
 
-El trabajador utiliza los datos de las pantallas al ejecutar
-`python src/marketplaces/intercambio.py --conexion tienda.ini --intervalo 60`.
-Para la conexión 27, por ejemplo, el servicio lee el token de
+Para la conexión 27, por ejemplo, ViraCash lee el token de
 `VIRACASH_CANAL_27_TOKEN`. En AliExpress lee también
 `VIRACASH_CANAL_27_SECRET`. En Amazon con renovación LWA lee
 `VIRACASH_CANAL_27_CLIENT_SECRET` y `VIRACASH_CANAL_27_REFRESH_TOKEN`.
-Los secretos se configuran en el equipo del trabajador. Para AliExpress, el
-registro de altas se guarda junto al INI de conexión, con el ID de cuenta en
-el nombre. En Windows es necesario instalar `tzdata`.
 
-La prueba del escritorio modificó la categoría y el IVA en ViraCash y reintentó
-un envío rechazado y un pedido en error contra los simuladores. Se verificaron
-los trabajos y los documentos en MariaDB.
-[Resultado](../../ViraCash_web/tests/marketplaces/evidencias/resultado-configuracion-escritorio.json)
-· [Prueba reproducible](../../ViraCash_web/tests/marketplaces/probar_configuracion.py).
+Las variables pertenecen al usuario de Windows que inicia ViraCash.
+En AliExpress, el primer envío reserva `EXTERNO_MPPUB` antes de dar de alta
+el producto. Si queda `ALTA_POR_CONCILIAR`, comprobar en la tienda si existe
+y guardar el ID confirmado. Solo si se ha comprobado que no se creó, limpiar
+la reserva para permitir otro intento. Al migrar cuentas existentes, indicar
+primero los identificadores de los productos publicados.
 
-#### Perfiles privados existentes
+### Ciclo de vida y cola
 
-Con `--perfiles perfiles.ini` se procesan solo las secciones de ese archivo.
-Se conservan los endpoints, las referencias a credenciales y los mapas privados
-ya configurados. Los ajustes comerciales guardados en las pantallas tienen
-prioridad sobre los valores coincidentes del perfil.
-
-En cada sección de `perfiles.ini`, conservar los ajustes de empresa en la ficha
-de conexión y los de cliente, serie, moneda y SKU de portes del perfil. Añadir
-`adaptador`, `url`, `idioma` y `pedidos_desde` (fecha ISO con zona horaria,
-por ejemplo `2026-12-01T00:00:00+00:00`). La primera recepción empieza en esa
-fecha. El trabajador guarda un cursor por conexión, pagina por fecha de
-actualización y deja tres minutos de margen antes de leer cambios recientes.
-Los tres adaptadores usan URLs HTTPS de imágenes accesibles al vendedor.
-Dejar `fotos_real` vacío y rellenar la URL de cada foto marcada en el grid.
-El consumidor de los adaptadores requiere Python 3.11 o posterior.
-
-| Ajuste | Shopify | Amazon | AliExpress |
-|---|---|---|---|
-| `adaptador` | `shopify` | `amazon` | `aliexpress` |
-| `url` de ejemplo | `https://TIENDA.myshopify.com/admin/api/2026-04/graphql.json` | `https://sellingpartnerapi-eu.amazon.com` | `https://eco.taobao.com/router/rest` |
-| Acceso | `token_env`, nombre de la variable que contiene el token Admin | `token_env` con un token LWA vigente, o bien `client_id`, `client_secret_env` y `refresh_token_env` | `app_key`, `secret_env` y `token_env` con la sesión TOP autorizada |
-| Cuenta | `ubicacion` con el GID de Location y `publicacion` opcional con el GID de Publication | `vendedor` y `mercado` con los identificadores SP-API | `registro` con una ruta de SQLite privada, persistente y exclusiva de esa cuenta |
-| `mapa` | Archivo JSON opcional que asocia los idiomas de ViraCash con los idiomas habilitados en Shopify | Archivo JSON con los requisitos de categoría, características y variantes de cada artículo | Archivo JSON con categoría, logística, opciones, IVA por SKU e identificadores de productos vinculados |
-
-**Shopify.** El adaptador crea o actualiza el producto gestionado con un
-`handle` estable derivado del código de ViraCash. Actualiza el conjunto completo
-de variantes y la galería. Envía las características en el metacampo JSON
-`viracash.caracteristicas`. La moneda y el criterio de impuestos de la tarifa
-deben coincidir con la tienda. Para un idioma de tienda que use `en` y un texto
-de ViraCash `en-GB`, el mapa admite `{"idiomas":{"en-GB":"en"}}`. Al indicar
-`publicacion`, los artículos activos también se publican en ese canal.
-Se reciben los pedidos pagados con importes en la moneda de la tienda.
-[Productos](https://shopify.dev/docs/api/admin-graphql/2026-04/mutations/productSet)
-· [Inventario](https://shopify.dev/docs/api/admin-graphql/2026-04/mutations/inventorySetQuantities)
-· [Pedidos](https://shopify.dev/docs/api/admin-graphql/2026-04/queries/orders).
-
-**Amazon.** Se crea un listing por SKU o se modifican atributos del existente.
-Se publica el texto de `idioma` para el mercado configurado, la tarifa con
-impuestos, la galería aplicable al SKU y stock gestionado por el vendedor
-(`DEFAULT`). `ACCEPTED` confirma la recepción de la solicitud por Amazon.
-La publicación definitiva depende de la validación posterior del marketplace.
-El mapa admite atributos de categoría ya expresados en formato SP-API en
-`atributos`, valores específicos en `por_sku` y equivalencias sencillas en
-`campos`. Las familias de variaciones y los identificadores comerciales que
-requiera el tipo de producto deben figurar en esos atributos. Ejemplo parcial:
-
-```json
-{"articulos":{"CAMI-POLO":{"tipo":"SHIRT","campos":{"CO":"color"},
- "atributos":{"brand":[{"value":"Marca del vendedor","marketplace_id":"A1RKKUPIHCS9HS"}]},
- "por_sku":{}}}}
-```
-
-Los pedidos usan la API de 2026 con desglose de artículos, descuentos, impuestos
-y transporte. Si la suma difiere del total comunicado o aparece un concepto sin
-equivalencia, el pedido queda en incidencia.
-[Listings](https://developer-docs.amazon.com/sp-api/docs/manage-product-listings-guide)
-· [Modelo de pedidos v2026-01-01](https://github.com/amzn/selling-partner-api-models/blob/main/models/orders-api-model/orders_2026-01-01.json).
-
-**AliExpress.** El perfil utiliza las operaciones Overseas Solution del protocolo
-TOP 2.0 y requiere autorización para ellas. En Windows, instalar también
-`tzdata` para interpretar la zona horaria del filtro de pedidos. El mapa
-siguiente ilustra la estructura. Los identificadores y tipos impositivos de
-ejemplo deben sustituirse por los que correspondan a la cuenta y a la venta.
-
-```json
-{"articulos":{"CAMI-POLO":{"campos":{"aliexpress_category_id":2000001,
- "language":"es","weight":"0.3","package_length":20,"package_width":12,"package_height":5,
- "freight_template_id":1234,"shipping_lead_time":3,"service_policy_id":0,
- "inventory_deduction_strategy":"payment_success_deduct"},
- "opciones":{"CO":{"nombre":"Color","valores":{"AZUL":{"sku_attribute_name_id":14,
- "sku_attribute_value_id":173}}}}}},
- "iva_por_sku":{"CAMI-POLO/AZUL/L":5,"TRANSPORTE":5}}
-```
-
-Para un producto ya publicado, indicar su `id` bajo el código de artículo.
-En un alta, se guardan la reserva y el ID devuelto en el registro local. Si se
-pierde la confirmación, `ALIEXPRESS_ALTA_POR_CONCILIAR` evita un segundo alta.
-Localizar el producto en la cuenta, incorporar el ID al mapa y reintentar el
-trabajo. Conservar este registro entre ejecuciones y usar un único equipo por
-cuenta. El canal requiere entre una y seis fotos para el alta. El desglose de
-la consulta de pedidos usa importes brutos: el perfil debe proporcionar el IVA
-aplicable a cada SKU y a los portes cobrados. Esta modalidad sirve para cuentas
-donde ese tipo es estable por SKU. Las anulaciones, reembolsos y cambios de IVA
-por destino quedan fuera de esta importación.
-[Alta y edición](https://jaq-doc.alibaba.com/docs/api.htm?apiId=39634)
-· [Inventario](https://jaq-doc.alibaba.com/docs/api.htm?apiId=45135)
-· [Pedidos](https://jaq-doc.alibaba.com/docs/api.htm?apiId=42270).
-
-**Prueba reproducible.** Desde la carpeta que contiene ambos repositorios, con
-las tablas de canales instaladas en una copia de la demo, ejecutar el comando
-siguiente. Crea tres conexiones de prueba y usa el artículo `CAMI-POLO`, la
-empresa `012` y un contador PE de prueba previamente configurado. Comprueba el
-contenido de las peticiones, las respuestas paginadas, el reintento de un 429,
-la protección del alta incierta y las cabeceras, líneas e importes en MariaDB.
-
-```shell
-python ViraCash_web/tests/marketplaces/probar_adaptadores.py --copia-demo cliente-demo.ini --serie MKTQA
-```
-
-### Alcance funcional previsto
-
-La funcionalidad **Canales de venta** agrupará las conexiones, la selección de
-artículos y almacenes, el monitor de cola y la importación de pedidos. Cada
-conexión corresponde a una empresa de ViraCash y a una cuenta, tienda o mercado
-externo. Tendrá su propia tarifa, moneda, almacenes, permisos y referencia a
-las credenciales. Podrá probarse y activarse de forma independiente.
-
-| Flujo | Datos y reglas |
-| --- | --- |
-| ViraCash → ficha de artículo | Código, SKU, EAN/GTIN, nombre, descripción, marca, categoría, características, opciones y variantes. Incluir el precio de cada SKU para la tarifa y moneda de la conexión, con su tratamiento de impuestos y, cuando proceda, las ofertas vigentes. Validar atributos obligatorios antes de publicar. |
-| ViraCash → fotos | Imagen principal y galería en orden, con asociación a variantes cuando el canal la permita. Conservar la correspondencia con los medios remotos para que repetir un envío no duplique fotos. |
-| ViraCash → stock | Cantidad disponible por SKU y ubicación asociada. Calcular con los almacenes configurados, descontando las reservas que correspondan. Una venta del TPV o un pedido importado puede cambiar el stock que se comunica a los demás canales. |
-| Canal → pedidos de venta | Identificador y referencia externos, fechas, estado, cliente y direcciones autorizados, SKU, unidades, precios, descuentos, impuestos, portes y moneda. Conservar los importes del pedido. Si falta una correspondencia de SKU o un dato obligatorio, registrarlo como incidencia antes de generar el documento. |
+- `inLibCanalesHilo` se crea tras iniciar la sesión en un perfil habilitado.
+  Al cerrar, el evento despierta el hilo e impide reclamar más trabajos.
+  Las operaciones de red en curso pueden retrasar el cierre.
+- `UniDataCanales` usa su propia conexión UniDAC y un bloqueo `GET_LOCK` por
+  base de datos. El segundo puesto espera hasta que se libere. La conexión
+  se cierra al terminar y se vuelve a crear si falla la sesión.
+- `UniDataCanalesCatalogo` compara fichas, variantes, características,
+  precios, traducciones, fotos y existencias del almacén físico. Cada
+  selección se confirma con sus trabajos. Los SKU retirados conservan
+  una marca que permite enviar stock cero.
+- `UniDataCanalesPedidos` confirma en una transacción la página original,
+  el cursor y los avisos de pedido. Al importar vuelve a aplicar el IVA
+  configurado. La cabecera, las líneas, la referencia externa y la aceptación
+  de la cola se confirman juntas. Un pedido ya numerado no vuelve a crearse.
+- Cada ciclo consulta una página por cuenta y atiende hasta 100 trabajos.
+  Los errores HTTP 408, 429 y 5xx generan reintentos de envío. Revisar la cola
+  y buscar `Canales:` en el registro para diagnósticos de conexión o recepción.
 
 ### Añadir un canal
 
-Una pasarela que hable el protocolo HTTP anterior solo necesita un perfil por
-cuenta. Para llamar a una API distinta desde el propio consumidor, instalar un
-paquete Python que registre su clase en el grupo de puntos de entrada
-`viracash.marketplaces`. Por ejemplo, en el `pyproject.toml` del paquete:
-
-```toml
-[project.entry-points."viracash.marketplaces"]
-mi_canal = "mi_paquete.canal:Adaptador"
-```
-
-Configurar `adaptador=mi_canal` en la sección de la cuenta. El constructor
-recibe el perfil. La clase implementa dos métodos:
-
-- `enviar(operacion, clave, datos, identificador, version)` publica ARTICULO,
-  FOTOS o STOCK y retorna al obtener confirmación. Debe aplicar la clave de
-  idempotencia y proteger el orden de las versiones.
-- `recibir(desde)` devuelve un diccionario con `pedidos` y `siguiente` según
-  el contrato anterior. Los fallos de red de Requests se reintentan; las respuestas
-  HTTP 408, 429 y 5xx generan reintento de envío. Un fallo de validación puede
-  señalarse con `ValueError("CODIGO_DE_INCIDENCIA")`.
-
-1. Registrar el adaptador y configurar su código de canal, versión de API,
-   cuenta, reglas de almacén y referencias de credenciales.
-2. Declarar por configuración las equivalencias de categorías, características,
-   precios, ubicaciones y estados. Implementar en el adaptador la autenticación
-   o traducción que sea propia de la API. El adaptador solo conoce el webservice
-   y los datos del contrato común.
-3. Pasar las mismas pruebas de publicación, actualización, reintento e
-   importación que los demás adaptadores. La cola, el monitor, las reglas de
-   stock y la creación del pedido se reutilizan para todos los canales.
-
-### Cola y recepción
-
-El [SQL opcional](../../ViraCash_web/DESARROLLOS%20EN%20CURSO/20261210_consultoria_marketplaces_cola.sql)
-implementa el encolado, la reclamación temporal, el cierre y el reintento
-manual de trabajos en error. Usa los prefijos de objetos de usuario
-`fzu_` y `PRU_` para que su instalación quede fuera de la huella esencial.
-La clave es
-conexión, operación y artículo, SKU o pedido. Las nuevas versiones de una
-salida se conservan aunque ya haya un envío en curso. Los avisos repetidos de
-un pedido conservan su estado. Los errores transitorios se reintentan hasta el
-límite de la fila. La reclamación caducada puede recuperarse y el trabajador
-anterior pierde la capacidad de confirmar.
-
-El consumidor debe reclamar y concluir en autocommit. El trabajo remoto se
-hace entre ambas llamadas. Los plazos de red deben caber dentro de la
-reclamación. La confirmación del proveedor puede perderse tras aplicar una
-petición. Para recuperar ese caso, construir una clave idempotente por
-conexión, operación, entidad y versión, y resolver el ID remoto antes de
-reintentar un alta cuando el proveedor carezca de idempotencia. Fotos y stock
-esperan a que exista la correspondencia remota del producto y del SKU.
-Si el canal admite escrituras condicionadas, usarlas para proteger el stock
-frente a peticiones desordenadas. En los demás casos, reconciliar la cantidad
-vigente tras un timeout o una reclamación caducada y de forma periódica.
-
-La recepción periódica recorrerá todas las páginas desde un cursor por
-conexión, con solape temporal y deduplicación. Podrá añadir avisos de webhooks
-o notificaciones cuando el canal los proporcione. El cursor se confirma junto
-con el encolado de la página. La creación del documento de venta debe
-confirmar en su misma transacción una clave única por conexión e ID remoto.
-Así se puede recuperar un pedido incluso si la aplicación se cierra entre
-grabar el documento y finalizar la fila. La importación de PrestaShop sirve de
-referencia para las escrituras, pero su cursor por ID numérico y su modelo
-`TOrder` requieren una adaptación para el contrato multicanal.
+Crear una subclase Delphi de `TCanal` en `src/Lib`. Implementar `Preparar`,
+`Enviar` y `Recibir`. Usar `Anotar` para guardar el ID externo y el original,
+y `Siguiente` para la paginación. Registrar el canal en `AbrirCuenta` y en
+el filtro de `TSesionCanales.Ciclo`. Añadir la conversión del pedido en
+`TPedidoCanal.Importar` y reutilizar `Agregar` y `GuardarPedido` para las
+validaciones y la transacción. Incorporar la configuración propia en la
+plantilla y el proyecto Delphi. El registro, las equivalencias, el selector
+de fotos y las acciones de la cola son comunes.
 
 ### Criterios de aceptación
 

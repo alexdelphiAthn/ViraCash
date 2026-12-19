@@ -76,6 +76,7 @@ type
     FValoresOriginales: TDictionary<string, string>;
     FParametrosEdicion: IParametrosEdicion;
     FRepositorioPersistencia: IRepositorioAppParam;
+    FCargaCorrecta: Boolean;
     procedure CapturarValoresOriginales;
     function  HayCambiosPendientes: Boolean;
     procedure LimpiarMemoria;
@@ -119,7 +120,8 @@ implementation
 uses
   inLibMensajesVcl, inLibInspectorSkin,
   StrUtils, inLibLayoutForm, inLibMsgCaja, inLibCajaParam, inLibPerfilesUsuarioIntf,
-  inLibTrazabilidad, inLibPosicionFormulario, inLibPlantillasTicketTexto;
+  inLibTrazabilidad, inLibPosicionFormulario, inLibPlantillasTicketTexto,
+  inLibMsgConfiguracion;
 
 resourcestring
   SDescripcionPersonalizacionParametrosCaja =
@@ -471,8 +473,7 @@ var
   SubKey, ValorStr, sTipo, sImpresora, sFormato, sMotor: string;
   ItemData: TJvCustomInspectorItem;
 begin
-  ResetearADefectos;
-  Grid.Refresh;
+  FCargaCorrecta := False;
   Valores := FRepositorioPersistencia.CargarValores(
     pUsuario,
     pGrupo,
@@ -483,6 +484,10 @@ begin
   sMotor := '';
   Grid.BeginUpdate;
   try
+    // SaveValues vuelve a abrir el editor con el valor del ámbito anterior.
+    if Assigned(Grid.Selected) and Grid.Selected.Editing then
+      Grid.Selected.DoneEdit(True);
+    ResetearADefectos;
     for ValorPerfil in Valores do
     begin
       SubKey := ValorPerfil.Subclave;
@@ -523,6 +528,8 @@ begin
     Grid.EndUpdate;
   end;
   CapturarValoresOriginales;
+  Grid.RefreshValues;
+  FCargaCorrecta := True;
 end;
 
 procedure TfrmMtoCajaParam.btnGuardarClick(Sender: TObject);
@@ -536,9 +543,12 @@ var
   GuardadosCount: Integer;
   CambioReal: Boolean;
 begin
-  JvInspector1.SaveValues;
-  if cmbGrupoUsuario.ItemIndex >= 0 then
+  if not FCargaCorrecta then
+    ShowMessage_fza(Format(SErrorGuardarParametrosSinCarga,
+      [cmbGrupoUsuario.Text]))
+  else if (cmbGrupoUsuario.ItemIndex >= 0) and btnGuardar.Enabled then
   begin
+    JvInspector1.SaveValues;
     sUsuarioGrupo := cmbGrupoUsuario.Text;
     GuardadosCount := 0;
     SetLength(ValoresGuardar, 0);
@@ -756,14 +766,27 @@ begin
         sGrupo   := '';
       end;
     end;
-    CargarParametros(JvInspector1, sUsuario, sGrupo);
+    try
+      CargarParametros(JvInspector1, sUsuario, sGrupo);
+    except
+      on E: Exception do
+      begin
+        RegistroLog.RegistrarError(
+          'CajaParam: no se pudieron cargar los parámetros de "' +
+          cmbGrupoUsuario.Text + '": ' + E.Message);
+        ShowMessage_fza(Format(SErrorCargarParametrosAmbito,
+          [cmbGrupoUsuario.Text, E.Message]));
+      end;
+    end;
     // Un usuario normal edita lo suyo y lo de su grupo; los parametros de
     // 'Todos' (y cualquier otro sujeto) solo los ve en modo lectura. Los
     // administradores editan todo.
-    bSoloLectura := (IdentidadSesion.GrupoRaiz <> 'S') and
+    bSoloLectura := not FCargaCorrecta or
+                   ((IdentidadSesion.GrupoRaiz <> 'S') and
                     (not SameText(cmbGrupoUsuario.Text,
                                   IdentidadSesion.Usuario)) and
-                    (not SameText(cmbGrupoUsuario.Text, IdentidadSesion.Grupo));
+                    (not SameText(cmbGrupoUsuario.Text,
+                                  IdentidadSesion.Grupo)));
     JvInspector1.ReadOnly := bSoloLectura;
     btnGuardar.Enabled    := not bSoloLectura;
     actGuardar.Enabled    := not bSoloLectura;
@@ -872,7 +895,6 @@ begin
             [sUsuario]))
         else
         begin
-          CargarParametros(JvInspector1, sUsuario, '');
           if cmbGrupoUsuario.Properties.Items.IndexOf(sUsuario) < 0 then
             cmbGrupoUsuario.Properties.Items.Add(sUsuario);
           cmbGrupoUsuario.ItemIndex :=
