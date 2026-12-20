@@ -172,7 +172,7 @@
         object MemoCabSku: TfrxMemoView
           AllowVectorExport = True
           Left = 130.000000000000000000
-          Width = 150.000000000000000000
+          Width = 110.000000000000000000
           Height = 26.000000000000000000
           DataSet = fxdsCabecera
           DataSetName = 'Cabecera'
@@ -186,10 +186,27 @@
             '[Cabecera."CAP_SKU"]')
           ParentFont = False
         end
+        object MemoCabLote: TfrxMemoView
+          AllowVectorExport = True
+          Left = 240.000000000000000000
+          Width = 80.000000000000000000
+          Height = 26.000000000000000000
+          DataSet = fxdsCabecera
+          DataSetName = 'Cabecera'
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = clBlack
+          Font.Height = -10
+          Font.Name = 'Arial'
+          Font.Style = [fsBold]
+          Frame.Typ = [ftBottom]
+          Memo.UTF8W = (
+            '[Cabecera."CAP_LOTE"]')
+          ParentFont = False
+        end
         object MemoCabDescripcion: TfrxMemoView
           AllowVectorExport = True
-          Left = 280.000000000000000000
-          Width = 150.000000000000000000
+          Left = 320.000000000000000000
+          Width = 110.000000000000000000
           Height = 26.000000000000000000
           DataSet = fxdsCabecera
           DataSetName = 'Cabecera'
@@ -327,7 +344,7 @@
           AllowVectorExport = True
           Left = 130.000000000000000000
           Top = 1.000000000000000000
-          Width = 150.000000000000000000
+          Width = 110.000000000000000000
           Height = 16.000000000000000000
           DataField = 'SKU'
           DataSet = fxdsLineas
@@ -343,11 +360,32 @@
           ParentFont = False
           StretchMode = smActualHeight
         end
+        object MemoLote: TfrxMemoView
+          AllowVectorExport = True
+          Left = 240.000000000000000000
+          Top = 1.000000000000000000
+          Width = 80.000000000000000000
+          Height = 16.000000000000000000
+          DataField = 'LOTE'
+          DataSet = fxdsLineas
+          DataSetName = 'Lineas'
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = clBlack
+          Font.Height = -9
+          Font.Name = 'Arial'
+          Font.Style = []
+          Frame.Typ = []
+          Memo.UTF8W = (
+            '[Lineas."LOTE"]')
+          ParentFont = False
+          StretchMode = smActualHeight
+          WordWrap = True
+        end
         object MemoDescripcion: TfrxMemoView
           AllowVectorExport = True
-          Left = 280.000000000000000000
+          Left = 320.000000000000000000
           Top = 1.000000000000000000
-          Width = 150.000000000000000000
+          Width = 110.000000000000000000
           Height = 16.000000000000000000
           DataField = 'DESCRIPCION'
           DataSet = fxdsLineas

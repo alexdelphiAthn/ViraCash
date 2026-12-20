@@ -33,6 +33,7 @@ type
     Linea: string;
     CodigoArticulo: string;
     CodigoUnidad: string;
+    Lote: string;
     Descripcion: string;
     CantidadTeorica: Currency;
     CantidadFisica: Currency;
@@ -99,6 +100,9 @@ type
     Resumen: TResumenSimulacionRevalorizacionInventario;
   end;
 
+function MostrarLoteRevalorizacion(
+  const ALineas: TLineasBaseRevalorizacionInventario;
+  AModoYeti: Boolean): Boolean;
 function PorcentajeRevalorizacionValido(
   ATipo: TTipoRevalorizacionInventario;
   APorcentaje: Currency): Boolean;
@@ -131,6 +135,21 @@ uses
   inLibRedondeo,
   System.Math,
   System.SysUtils;
+
+function MostrarLoteRevalorizacion(
+  const ALineas: TLineasBaseRevalorizacionInventario;
+  AModoYeti: Boolean): Boolean;
+var
+  iLinea: Integer;
+begin
+  Result := AModoYeti;
+  iLinea := 0;
+  while not Result and (iLinea < Length(ALineas)) do
+  begin
+    Result := Trim(ALineas[iLinea].Lote) <> '';
+    Inc(iLinea);
+  end;
+end;
 
 function PorcentajeRevalorizacionValido(
   ATipo: TTipoRevalorizacionInventario;

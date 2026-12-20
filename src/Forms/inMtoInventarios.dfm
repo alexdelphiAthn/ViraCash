@@ -125,16 +125,12 @@ inherited frmMtoInventarios: TfrmMtoInventarios
               Properties.KeyFieldNames = 'CODIGO_EMP_EMP'
               Properties.ListColumns = <
                 item
-                  Width = 80
-                  FieldName = 'CODIGO_EMP_EMP'
-                end
-                item
-                  Width = 200
-                  FieldName = 'RAZON_SOCIAL_EMP'
+                  FieldName = 'TEXTO_EMPRESA'
                 end>
+              Properties.ListOptions.ShowHeader = False
               Properties.OnEditValueChanged = cbbCODIGO_EMPRESA_INVENTARIOPropertiesEditValueChanged
               TabOrder = 1
-              Width = 280
+              Width = 525
             end
             object lblAlmacen: TcxLabel
               Left = 31
@@ -151,15 +147,11 @@ inherited frmMtoInventarios: TfrmMtoInventarios
               Properties.KeyFieldNames = 'CODIGO_ALMACEN'
               Properties.ListColumns = <
                 item
-                  Width = 80
-                  FieldName = 'CODIGO_ALMACEN'
-                end
-                item
-                  Width = 200
-                  FieldName = 'DESCRIPCION_ALMACEN'
+                  FieldName = 'TEXTO_ALMACEN'
                 end>
+              Properties.ListOptions.ShowHeader = False
               TabOrder = 3
-              Width = 280
+              Width = 525
             end
             object lblSerie: TcxLabel
               Left = 62
@@ -665,6 +657,13 @@ inherited frmMtoInventarios: TfrmMtoInventarios
                     DataBinding.FieldName = 'CODIGO_UNIDAD_MOV'
                     Width = 200
                   end
+                  object tvMovsLOTE: TcxGridDBColumn
+                    Caption = 'Lote'
+                    DataBinding.FieldName = 'LOTE_MOV'
+                    Visible = False
+                    VisibleForCustomization = False
+                    Width = 160
+                  end
                   object tvMovsCANTIDAD: TcxGridDBColumn
                     Caption = 'Cantidad'
                     DataBinding.FieldName = 'CANTIDAD_MOV'
@@ -714,6 +713,7 @@ inherited frmMtoInventarios: TfrmMtoInventarios
                   Height = 34
                   Caption = '&Exp Excel'
                   TabOrder = 0
+                  OnClick = btnExportarExcelClick
                 end
                 object btnIraArticuloMov: TcxButton
                   Left = 3

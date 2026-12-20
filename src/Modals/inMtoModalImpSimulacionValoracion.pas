@@ -52,6 +52,7 @@ type
       AOwner: TComponent;
       const ADatos: TDatosInformeSimulacionValoracion); static;
     procedure preparar_consulta; override;
+    procedure AfterReportLoaded; override;
   end;
 
 implementation
@@ -59,6 +60,7 @@ implementation
 {$R *.dfm}
 
 uses
+  inLibTrazabilidad,
   inLibHojaCalculoIntf,
   inLibHojaCalculoDevEx,
   inLibInformeSimulacionValoracionExcel,
@@ -78,6 +80,7 @@ const
   CAMPO_CAP_LINEA = 'CAP_LINEA';
   CAMPO_CAP_ARTICULO = 'CAP_ARTICULO';
   CAMPO_CAP_SKU = 'CAP_SKU';
+  CAMPO_CAP_LOTE = 'CAP_LOTE';
   CAMPO_CAP_DESCRIPCION = 'CAP_DESCRIPCION';
   CAMPO_CAP_UNIDADES = 'CAP_UNIDADES';
   CAMPO_CAP_ULTIMA_COMPRA = 'CAP_ULTIMA_COMPRA';
@@ -90,6 +93,7 @@ const
   CAMPO_LINEA = 'LINEA';
   CAMPO_ARTICULO = 'ARTICULO';
   CAMPO_SKU = 'SKU';
+  CAMPO_LOTE = 'LOTE';
   CAMPO_DESCRIPCION = 'DESCRIPCION';
   CAMPO_UNIDADES = 'UNIDADES';
   CAMPO_PRECIO_ULTIMA_COMPRA = 'PRECIO_ULTIMA_COMPRA';
@@ -130,6 +134,7 @@ begin
   cdsCabecera.FieldDefs.Add(CAMPO_CAP_LINEA, ftWideString, 50);
   cdsCabecera.FieldDefs.Add(CAMPO_CAP_ARTICULO, ftWideString, 50);
   cdsCabecera.FieldDefs.Add(CAMPO_CAP_SKU, ftWideString, 50);
+  cdsCabecera.FieldDefs.Add(CAMPO_CAP_LOTE, ftWideString, 50);
   cdsCabecera.FieldDefs.Add(CAMPO_CAP_DESCRIPCION, ftWideString, 50);
   cdsCabecera.FieldDefs.Add(CAMPO_CAP_UNIDADES, ftWideString, 50);
   cdsCabecera.FieldDefs.Add(CAMPO_CAP_ULTIMA_COMPRA, ftWideString, 50);
@@ -162,6 +167,8 @@ begin
     SCaptionColArticuloInformeValoracion;
   cdsCabecera.FieldByName(CAMPO_CAP_SKU).AsString :=
     SCaptionColSkuInformeValoracion;
+  cdsCabecera.FieldByName(CAMPO_CAP_LOTE).AsString :=
+    SCaptionLoteExcelInventario;
   cdsCabecera.FieldByName(CAMPO_CAP_DESCRIPCION).AsString :=
     SCaptionColDescripcionInformeValoracion;
   cdsCabecera.FieldByName(CAMPO_CAP_UNIDADES).AsString :=
@@ -193,6 +200,7 @@ begin
   cdsLineas.FieldDefs.Add(CAMPO_LINEA, ftWideString, 30);
   cdsLineas.FieldDefs.Add(CAMPO_ARTICULO, ftWideString, 50);
   cdsLineas.FieldDefs.Add(CAMPO_SKU, ftWideString, 100);
+  cdsLineas.FieldDefs.Add(CAMPO_LOTE, ftWideString, LONGITUD_MAXIMA_LOTE);
   cdsLineas.FieldDefs.Add(CAMPO_DESCRIPCION, ftWideString, 250);
   cdsLineas.FieldDefs.Add(CAMPO_UNIDADES, ftCurrency);
   cdsLineas.FieldDefs.Add(CAMPO_PRECIO_ULTIMA_COMPRA, ftCurrency);
@@ -211,6 +219,7 @@ begin
         FDatos.Lineas[iLinea].CodigoArticulo;
       cdsLineas.FieldByName(CAMPO_SKU).AsString :=
         FDatos.Lineas[iLinea].CodigoUnidad;
+      cdsLineas.FieldByName(CAMPO_LOTE).AsString := FDatos.Lineas[iLinea].Lote;
       cdsLineas.FieldByName(CAMPO_DESCRIPCION).AsString :=
         FDatos.Lineas[iLinea].Descripcion;
       cdsLineas.FieldByName(CAMPO_UNIDADES).AsCurrency :=
@@ -243,6 +252,35 @@ begin
   fxdsCabecera.UpdateBounds;
   fxdsLineas.UpdateBounds;
   frxpdfxprtPedWeb.FileName := SNombreArchivoSimulacionValoracion;
+end;
+
+procedure TfrmPrintSimulacionValoracion.AfterReportLoaded;
+
+  procedure OcultarLote(const APrefijo: string);
+  var
+    Sku, Lote, Descripcion: TfrxComponent;
+    Centro: Extended;
+  begin
+    Sku := frxrprt1.FindObject(APrefijo + 'Sku');
+    Lote := frxrprt1.FindObject(APrefijo + 'Lote');
+    Descripcion := frxrprt1.FindObject(APrefijo + 'Descripcion');
+    if Assigned(Sku) and Assigned(Lote) and Assigned(Descripcion) then
+    begin
+      Lote.Visible := False;
+      Centro := Lote.Left + Lote.Width / 2;
+      Sku.Width := Centro - Sku.Left;
+      Descripcion.Width := Descripcion.Left + Descripcion.Width - Centro;
+      Descripcion.Left := Centro;
+    end;
+  end;
+
+begin
+  inherited;
+  if not InformeEsPersonalizado and not FDatos.MostrarLote then
+  begin
+    OcultarLote('MemoCab');
+    OcultarLote('Memo');
+  end;
 end;
 
 procedure TfrmPrintSimulacionValoracion.MostrarPreviewExcel(

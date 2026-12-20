@@ -63,6 +63,7 @@ type
     // Título y cabecera de la columna PMP del listado impreso.
     TituloInforme: string;
     CaptionPrecioMedioInforme: string;
+    ModoYeti: Boolean;
     OcultarUnidadesFinales: Boolean;
     PreseleccionarTodas: Boolean;
     // Margen minimo exigible sobre el coste al facturar a una empresa
@@ -122,6 +123,7 @@ type
     FActualizando: Boolean;
     FLineasLimitadasPorVenta: Integer;
     FColumnaIndiceBase: TcxGridDBColumn;
+    FColumnaLote: TcxGridDBColumn;
     FColumnaUnidadesAnteriores: TcxGridDBColumn;
     FColumnaUnidadesFinales: TcxGridDBColumn;
     FColumnaAntiguedad: TcxGridDBColumn;
@@ -194,6 +196,7 @@ uses
   cxLookAndFeelPainters,
   cxLookAndFeels,
   cxStyles,
+  inLibTrazabilidad,
   inLibMsgArticulos,
   inLibMsgComun,
   inMtoModalImpSimulacionValoracion;
@@ -206,6 +209,7 @@ const
   CAMPO_LINEA = 'LINEA';
   CAMPO_ARTICULO = 'ARTICULO';
   CAMPO_SKU = 'SKU';
+  CAMPO_LOTE = 'LOTE';
   CAMPO_DESCRIPCION = 'DESCRIPCION';
   CAMPO_CANTIDAD_TEORICA = 'CANTIDAD_TEORICA';
   CAMPO_CANTIDAD_FISICA = 'CANTIDAD_FISICA';
@@ -309,6 +313,7 @@ begin
   cdsSimulacion.FieldDefs.Add(CAMPO_LINEA, ftWideString, 30);
   cdsSimulacion.FieldDefs.Add(CAMPO_ARTICULO, ftWideString, 50);
   cdsSimulacion.FieldDefs.Add(CAMPO_SKU, ftWideString, 100);
+  cdsSimulacion.FieldDefs.Add(CAMPO_LOTE, ftWideString, LONGITUD_MAXIMA_LOTE);
   cdsSimulacion.FieldDefs.Add(CAMPO_DESCRIPCION, ftWideString, 250);
   cdsSimulacion.FieldDefs.Add(CAMPO_CANTIDAD_TEORICA, ftCurrency);
   cdsSimulacion.FieldDefs.Add(CAMPO_CANTIDAD_FISICA, ftCurrency);
@@ -390,6 +395,8 @@ begin
     SCaptionColSku,
     145,
     False);
+  FColumnaLote := CrearColumna(
+    tvSimulacion, CAMPO_LOTE, SCaptionLoteExcelInventario, 145, False);
   CrearColumna(
     tvSimulacion,
     CAMPO_DESCRIPCION,
@@ -486,6 +493,10 @@ begin
   FActualizando := True;
   cdsSimulacion.DisableControls;
   try
+    FColumnaLote.Visible :=
+      MostrarLoteRevalorizacion(FLineasBase, FOpciones.ModoYeti);
+    FColumnaLote.VisibleForCustomization := FColumnaLote.Visible;
+    FColumnaLote.Options.Filtering := FColumnaLote.Visible;
     cdsSimulacion.EmptyDataSet;
     for iLinea := 0 to High(FLineasBase) do
     begin
@@ -499,6 +510,8 @@ begin
         FLineasBase[iLinea].CodigoArticulo;
       cdsSimulacion.FieldByName(CAMPO_SKU).AsString :=
         FLineasBase[iLinea].CodigoUnidad;
+      cdsSimulacion.FieldByName(CAMPO_LOTE).AsString :=
+        FLineasBase[iLinea].Lote;
       cdsSimulacion.FieldByName(CAMPO_DESCRIPCION).AsString :=
         FLineasBase[iLinea].Descripcion;
       cdsSimulacion.FieldByName(CAMPO_CANTIDAD_TEORICA).AsCurrency :=
@@ -1083,7 +1096,7 @@ function TfrmModalRevalorizacionInventario.DatosInforme:
   TDatosInformeSimulacionValoracion;
 begin
   Result := ConstruirDatosInformeSimulacionValoracion(
-    FLineasBase, FUltimaSimulacion);
+    FLineasBase, FUltimaSimulacion, FOpciones.ModoYeti);
   if FOpciones.TituloInforme <> '' then
     Result.Titulo := FOpciones.TituloInforme
   else

@@ -28,20 +28,22 @@ procedure ExportarInformeSimulacionValoracionExcel(
 implementation
 
 uses
-  System.SysUtils;
+  System.SysUtils,
+  inLibMsgArticulos;
 
 const
   COL_LINEA = 0;
   COL_ARTICULO = 1;
   COL_SKU = 2;
-  COL_DESCRIPCION = 3;
-  COL_UNIDADES = 4;
-  COL_ULTIMA_COMPRA = 5;
-  COL_PRECIO_MEDIO = 6;
-  COL_PRECIO_SIMULADO = 7;
-  COL_SIMULADA = 8;
+  COL_LOTE = 3;
+  COL_DESCRIPCION = 4;
+  COL_UNIDADES = 5;
+  COL_ULTIMA_COMPRA = 6;
+  COL_PRECIO_MEDIO = 7;
+  COL_PRECIO_SIMULADO = 8;
+  COL_SIMULADA = 9;
   ANCHOS_COLUMNAS: array[COL_LINEA..COL_SIMULADA] of Integer = (
-    60, 110, 150, 300, 80, 110, 110, 110, 70);
+    60, 110, 150, 150, 300, 80, 110, 110, 110, 70);
   FILA_TITULO = 0;
   FILA_IDENTIFICACION = 1;
   FILA_OPERACION = 2;
@@ -61,17 +63,21 @@ procedure ExportarInformeSimulacionValoracionExcel(
 var
   iFila: Integer;
   iLinea: Integer;
+  Columnas: array[COL_LINEA..COL_SIMULADA] of Integer;
 
   procedure EscribirCabecera(
     AColumna: Integer;
     const ATexto: string;
     AAlineacion: TAlineacionCelda);
+  var
+    iColumna: Integer;
   begin
-    AEscritor.Escribir(FILA_CABECERA, AColumna, ATexto);
-    AFormateador.Negrita(FILA_CABECERA, AColumna);
-    AFormateador.FondoCelda(FILA_CABECERA, AColumna, COLOR_CABECERA);
-    AFormateador.Alinear(FILA_CABECERA, AColumna, AAlineacion);
-    AFormateador.AnchoColumna(AColumna, ANCHOS_COLUMNAS[AColumna]);
+    iColumna := Columnas[AColumna];
+    AEscritor.Escribir(FILA_CABECERA, iColumna, ATexto);
+    AFormateador.Negrita(FILA_CABECERA, iColumna);
+    AFormateador.FondoCelda(FILA_CABECERA, iColumna, COLOR_CABECERA);
+    AFormateador.Alinear(FILA_CABECERA, iColumna, AAlineacion);
+    AFormateador.AnchoColumna(iColumna, ANCHOS_COLUMNAS[AColumna]);
   end;
 
   procedure EscribirNumero(
@@ -90,14 +96,21 @@ var
     const AValor: Currency;
     const AFormato: string);
   begin
-    AEscritor.Escribir(AFila, COL_PRECIO_MEDIO, AEtiqueta);
-    AFormateador.Negrita(AFila, COL_PRECIO_MEDIO);
-    AFormateador.Alinear(AFila, COL_PRECIO_MEDIO, acDerecha);
-    EscribirNumero(AFila, COL_PRECIO_SIMULADO, AValor, AFormato);
-    AFormateador.Negrita(AFila, COL_PRECIO_SIMULADO);
+    AEscritor.Escribir(AFila, Columnas[COL_PRECIO_MEDIO], AEtiqueta);
+    AFormateador.Negrita(AFila, Columnas[COL_PRECIO_MEDIO]);
+    AFormateador.Alinear(AFila, Columnas[COL_PRECIO_MEDIO], acDerecha);
+    EscribirNumero(AFila, Columnas[COL_PRECIO_SIMULADO], AValor, AFormato);
+    AFormateador.Negrita(AFila, Columnas[COL_PRECIO_SIMULADO]);
   end;
 
 begin
+  // Sin lote, las columnas siguientes y los totales conservan su posición.
+  for var iColumna := COL_LINEA to COL_SIMULADA do
+  begin
+    Columnas[iColumna] := iColumna;
+    if not ADatos.MostrarLote and (iColumna > COL_LOTE) then
+      Dec(Columnas[iColumna]);
+  end;
   AEscritor.NuevaHoja(SNombreHojaInformeValoracion);
   AEscritor.IniciarLote;
   try
@@ -117,6 +130,8 @@ begin
       SCaptionColArticuloInformeValoracion, acIzquierda);
     EscribirCabecera(COL_SKU,
       SCaptionColSkuInformeValoracion, acIzquierda);
+    if ADatos.MostrarLote then
+      EscribirCabecera(COL_LOTE, SCaptionLoteExcelInventario, acIzquierda);
     EscribirCabecera(COL_DESCRIPCION,
       SCaptionColDescripcionInformeValoracion, acIzquierda);
     EscribirCabecera(COL_UNIDADES,
@@ -138,20 +153,23 @@ begin
         ADatos.Lineas[iLinea].CodigoArticulo);
       AEscritor.Escribir(iFila, COL_SKU,
         ADatos.Lineas[iLinea].CodigoUnidad);
-      AEscritor.Escribir(iFila, COL_DESCRIPCION,
+      if ADatos.MostrarLote then
+        AEscritor.Escribir(iFila, COL_LOTE, ADatos.Lineas[iLinea].Lote);
+      AEscritor.Escribir(iFila, Columnas[COL_DESCRIPCION],
         ADatos.Lineas[iLinea].Descripcion);
-      EscribirNumero(iFila, COL_UNIDADES,
+      EscribirNumero(iFila, Columnas[COL_UNIDADES],
         ADatos.Lineas[iLinea].Unidades, FORMATO_UNIDADES);
-      EscribirNumero(iFila, COL_ULTIMA_COMPRA,
+      EscribirNumero(iFila, Columnas[COL_ULTIMA_COMPRA],
         ADatos.Lineas[iLinea].PrecioUltimaCompra, FORMATO_PRECIO);
-      EscribirNumero(iFila, COL_PRECIO_MEDIO,
+      EscribirNumero(iFila, Columnas[COL_PRECIO_MEDIO],
         ADatos.Lineas[iLinea].PrecioMedio, FORMATO_PRECIO);
       if ADatos.Lineas[iLinea].Simulada then
       begin
-        EscribirNumero(iFila, COL_PRECIO_SIMULADO,
+        EscribirNumero(iFila, Columnas[COL_PRECIO_SIMULADO],
           ADatos.Lineas[iLinea].PrecioSimulado, FORMATO_PRECIO);
-        AEscritor.Escribir(iFila, COL_SIMULADA, STextoSiInformeValoracion);
-        AFormateador.Alinear(iFila, COL_SIMULADA, acCentro);
+        AEscritor.Escribir(iFila, Columnas[COL_SIMULADA],
+          STextoSiInformeValoracion);
+        AFormateador.Alinear(iFila, Columnas[COL_SIMULADA], acCentro);
       end;
       Inc(iFila);
     end;

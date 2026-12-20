@@ -121,6 +121,7 @@ type
     procedure OcultarProgresoCarga;
   public
     procedure CrearTablaPrincipal; override;
+    procedure AplicarEtiquetas; override;
     procedure ResetForm; override;
     procedure RecogerPerfilesParticulares(var oList: TPerfilList;
                                           const sPermisos: string); override;
@@ -377,6 +378,20 @@ begin
     FMiniaturaFoto := TMiniaturaFotoMto.Create(Self, pButtonRightBar,
       pButtonBDStat, FotosArticulos, ResolverArtSkuActivo,
       DataSourcesParaFoto, actFotoArticulo);
+end;
+
+procedure TfrmMtoMovimientosAlmacen.AplicarEtiquetas;
+var
+  Columna: TcxGridDBColumn;
+begin
+  inherited;
+  // El perfil o la traducción pueden recuperar el título antiguo. El PMP
+  // histórico agrupa los lotes del SKU en el almacén, también en Excel.
+  Columna := cxGrdDBTabPrinPRECIO_MEDIO_MOV;
+  if not Columna.Caption.ToUpper.Contains('SKU') then
+    Columna.Caption := Columna.Caption + ' (SKU)';
+  if Columna.Width < ScaleValue(160) then
+    Columna.Width := ScaleValue(160);
 end;
 
 procedure TfrmMtoMovimientosAlmacen.ResetForm;

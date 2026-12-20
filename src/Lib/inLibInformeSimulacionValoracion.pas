@@ -25,6 +25,7 @@ type
     Linea: string;
     CodigoArticulo: string;
     CodigoUnidad: string;
+    Lote: string;
     Descripcion: string;
     Unidades: Currency;
     PrecioUltimaCompra: Currency;
@@ -43,6 +44,7 @@ type
     // 'PMP almacén' en inventarios, 'PMP empresa' en traspasos.
     CaptionPrecioMedio: string;
     Fecha: TDateTime;
+    MostrarLote: Boolean;
     Lineas: TLineasInformeSimulacionValoracion;
     NumeroLineasSimuladas: Integer;
     ValorAnterior: Currency;
@@ -78,8 +80,8 @@ function ClaveLineaRevalorizacion(
 // fecha los rellena el llamador.
 function ConstruirDatosInformeSimulacionValoracion(
   const ALineasBase: TLineasBaseRevalorizacionInventario;
-  const ASimulacion: TSimulacionRevalorizacionInventario):
-  TDatosInformeSimulacionValoracion;
+  const ASimulacion: TSimulacionRevalorizacionInventario;
+  AModoYeti: Boolean = False): TDatosInformeSimulacionValoracion;
 
 implementation
 
@@ -97,14 +99,15 @@ end;
 
 function ConstruirDatosInformeSimulacionValoracion(
   const ALineasBase: TLineasBaseRevalorizacionInventario;
-  const ASimulacion: TSimulacionRevalorizacionInventario):
-  TDatosInformeSimulacionValoracion;
+  const ASimulacion: TSimulacionRevalorizacionInventario;
+  AModoYeti: Boolean): TDatosInformeSimulacionValoracion;
 var
   Indices: TDictionary<string, Integer>;
   iLinea: Integer;
   iIndice: Integer;
 begin
   Result := Default(TDatosInformeSimulacionValoracion);
+  Result.MostrarLote := MostrarLoteRevalorizacion(ALineasBase, AModoYeti);
   SetLength(Result.Lineas, Length(ALineasBase));
   Indices := TDictionary<string, Integer>.Create;
   try
@@ -115,6 +118,7 @@ begin
         ALineasBase[iLinea].CodigoArticulo;
       Result.Lineas[iLinea].CodigoUnidad :=
         ALineasBase[iLinea].CodigoUnidad;
+      Result.Lineas[iLinea].Lote := ALineasBase[iLinea].Lote;
       Result.Lineas[iLinea].Descripcion :=
         ALineasBase[iLinea].Descripcion;
       Result.Lineas[iLinea].Unidades :=

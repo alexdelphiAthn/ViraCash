@@ -127,6 +127,7 @@ type
     tvMovsTIPO: TcxGridDBColumn;
     tvMovsARTICULO: TcxGridDBColumn;
     tvMovsUNIDAD: TcxGridDBColumn;
+    tvMovsLOTE: TcxGridDBColumn;
     tvMovsCANTIDAD: TcxGridDBColumn;
     tvMovsPRECIO: TcxGridDBColumn;
     tvMovsCOSTE: TcxGridDBColumn;
@@ -215,6 +216,7 @@ type
 
     // Movs Regularizados
     procedure btnEliminarRegularizacionClick(Sender: TObject);
+    procedure btnExportarExcelClick(Sender: TObject);
     procedure btnExportarInvClick(Sender: TObject);
     procedure btnEnviarRecuentoClick(Sender: TObject);
     procedure btnRecogerRecuentoClick(Sender: TObject);
@@ -300,6 +302,7 @@ type
 
     // === ACTUALIZACIÓN UI SEGÚN ESTADO ===
     procedure ActualizarEstadoUI;
+    procedure ActualizarLoteMovimientos;
     procedure HabilitarEdicionLineas(Habilitado: Boolean);
     procedure RefrescarLookupsCabeceraEmpresa(const AEmpresa: string);
 
@@ -1107,7 +1110,25 @@ begin
     btnAplicar.Enabled := PuedeEditar;
   actRevalorizarPmp.Enabled :=
     PuedeEditar and (pcDetail.ActivePage = tsDetalle);
+  if Assigned(dmmInventarios) and not (csDestroying in ComponentState) and
+     (pcDetail.ActivePage = tsMovsRegul) then
+    ActualizarLoteMovimientos;
 end;
+
+procedure TfrmMtoInventarios.ActualizarLoteMovimientos;
+var
+  Mostrar: Boolean;
+begin
+  btnExportarExcel.Enabled := EstadoActual = 'APLICADO';
+  Mostrar := (EstadoActual <> '') and
+    dmmInventarios.HayLotesRegularizacion(ClaveInventarioActual);
+  // Al cambiar de inventario no debe quedar un filtro de lote invisible.
+  if not Mostrar then
+    tvMovs.DataController.Filter.RemoveItemByItemLink(tvMovsLOTE);
+  tvMovsLOTE.Options.Filtering := Mostrar;
+  tvMovsLOTE.Visible := Mostrar;
+end;
+
 procedure TfrmMtoInventarios.HabilitarEdicionLineas(Habilitado: Boolean);
 begin
   btnAnadirLinea.Enabled := Habilitado;
@@ -1564,6 +1585,7 @@ procedure TfrmMtoInventarios.EjecutarRevalorizacionPmp;
 var
   Identificacion: string;
   Lineas: TLineasBaseRevalorizacionInventario;
+  Opciones: TOpcionesRevalorizacionInventario;
   Resultado: TResultadoRevalorizacionInventario;
 begin
   if not PuedeEditar then
@@ -1580,6 +1602,9 @@ begin
         tvLineas.DataController.PostEditingData;
         dmmInventarios.GrabarLineasPendientes;
         Lineas := dmmInventarios.PrepararLineasRevalorizacion;
+        Opciones := Default(TOpcionesRevalorizacionInventario);
+        Opciones.ModoYeti := EmpresaReposicionActiva(
+          ConexionPrincipal, dmmInventarios.CodigoEmpresa);
       finally
         Screen.Cursor := crDefault;
       end;
@@ -1592,7 +1617,8 @@ begin
       Resultado := TfrmModalRevalorizacionInventario.Ejecutar(
         Self,
         Lineas,
-        Identificacion);
+        Identificacion,
+        Opciones);
       if Resultado.Aceptado then
       begin
         Screen.Cursor := crHourGlass;
@@ -2466,6 +2492,12 @@ begin
     end;
     ShowMessage_fza(SInfoRegularizacionInventarioEliminada);
   end;
+end;
+
+procedure TfrmMtoInventarios.btnExportarExcelClick(Sender: TObject);
+begin
+  ExportarRejillaExcel(cxgrdMovs,
+    'Movimientos_inventario_' + dmmInventarios.Numero);
 end;
 
 procedure TfrmMtoInventarios.btnExportarInvClick(Sender: TObject);

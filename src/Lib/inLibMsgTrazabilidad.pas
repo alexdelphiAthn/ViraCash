@@ -186,6 +186,9 @@ resourcestring
 
   // Líneas de documentos (F-LOTEC-013 y siguientes).
   SErrorLineaFaltaLote = 'Indique el lote o la serie de %s.';
+  SErrorPartidaInventarioRepetida =
+    'El lote %s del SKU %s ya figura en la línea %s. ' +
+    'Solo se admite una línea por partida en el inventario.';
   SErrorLineaLoteSobrante = '%s no lleva lote: quite «%s».';
   SErrorLoteCaducidadContradictoria =
     'El lote %s ya caduca el %s. Corrija la caducidad o indique otro lote.';

@@ -100,10 +100,10 @@
               Width = 110
             end
             object cxGrdDBTabPrinPRECIO_MEDIO_MOV: TcxGridDBColumn
-              Caption = 'Precio Medio'
+              Caption = 'Precio medio (SKU)'
               DataBinding.FieldName = 'PRECIO_MEDIO_MOV'
               PropertiesClassName = 'TcxCurrencyEditProperties'
-              Width = 110
+              Width = 160
             end
             object cxGrdDBTabPrinCODIGO_ALMACEN_CONTRA_MOV: TcxGridDBColumn
               Caption = 'Almac'#233'n Contra'

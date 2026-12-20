@@ -217,7 +217,8 @@ type
     procedure LeerStockLote(const ASku, ALote: string;
       out ATeorica, ACoste: Currency);
     procedure AplicarPmpLinea(ALinea: TDataSet; ACoste: Currency);
-    procedure ValidarLotesDocumento;
+    procedure ValidarLotesDocumento(AParaValoracion: Boolean = False);
+    procedure ValidarPartidasUnicas;
     function HayPartidasInventariadas(const ASku: string): Boolean;
   public
     procedure AjustarStockAlLoteLinea(const ASku: string;
@@ -272,6 +273,7 @@ type
     // la BBDD (aplicar, importar, recalcular...) usan el valor por defecto.
     procedure CargarLineasInventario(ASoloSiCambiaClave: Boolean = False);
     procedure CargarMovimientosRegularizacion;
+    function HayLotesRegularizacion(const AClave: TClaveInventario): Boolean;
 
     // === GESTIÓN DE LÍNEAS ===
     function GenerarSiguienteLinea: string;
@@ -1173,6 +1175,39 @@ begin
   end;
 end;
 
+function TdmInventarios.HayLotesRegularizacion(
+  const AClave: TClaveInventario): Boolean;
+var
+  Consulta: TUniQuery;
+begin
+  // La partida puede estar en una línea sin diferencias o únicamente en
+  // el movimiento histórico. Consultar el documento completo sin mover
+  // el cursor ni depender de los filtros de las rejillas.
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := ConexionEscritura;
+    Consulta.SQL.Text :=
+      'SELECT 1 FROM fza_empresas WHERE CODIGO_EMP_EMP = :EMPRESA ' +
+      'AND ESLOTES_REPOSICION_EMP = ''S'' ' +
+      'UNION ALL SELECT 1 FROM fza_movimientos_almacen ' +
+      'WHERE CODIGO_EMP_MOV = :EMPRESA AND CODIGO_ALM_MOV = :ALMACEN ' +
+      'AND TIPO_DOC_MOV = ''IN'' AND SERIE_DOC_MOV = :SERIE ' +
+      'AND NUMERO_DOC_MOV = :NUMERO AND TRIM(LOTE_MOV) <> '''' ' +
+      'UNION ALL SELECT 1 FROM fza_inventarios_lineas ' +
+      'WHERE CODIGO_EMP_INVLIN = :EMPRESA AND CODIGO_ALM_INVLIN = :ALMACEN ' +
+      'AND SERIE_INV_INVLIN = :SERIE AND NUMERO_INV_INVLIN = :NUMERO ' +
+      'AND TRIM(LOTE_INVLIN) <> '''' LIMIT 1';
+    Consulta.ParamByName('EMPRESA').AsString := AClave.Empresa;
+    Consulta.ParamByName('ALMACEN').AsString := AClave.Almacen;
+    Consulta.ParamByName('SERIE').AsString := AClave.Serie;
+    Consulta.ParamByName('NUMERO').AsString := AClave.Numero;
+    Consulta.Open;
+    Result := not Consulta.IsEmpty;
+  finally
+    Consulta.Free;
+  end;
+end;
+
 function TdmInventarios.GenerarSiguienteLinea: string;
 var
   bTransPropia: Boolean;
@@ -1837,11 +1872,34 @@ begin
     AplicarLineasPendientes;
 end;
 
+// El filtro de la rejilla no debe ocultar la línea que ya cuenta el lote.
+// Se excluye la propia línea para poder corregir el recuento o su coste.
+const
+  SQL_OTRA_LINEA_PARTIDA =
+    '(SELECT D.LINEA_INVLIN FROM fza_inventarios_lineas D ' +
+    'WHERE D.CODIGO_EMP_INVLIN = :EMPRESA AND D.CODIGO_ALM_INVLIN = :ALMACEN ' +
+    'AND D.SERIE_INV_INVLIN = :SERIE AND D.NUMERO_INV_INVLIN = :NUMERO ' +
+    'AND D.CODIGO_UNIDAD_INVLIN = :SKU AND TRIM(D.LOTE_INVLIN) = :LOTE ' +
+    'AND D.LINEA_INVLIN <> :LINEA ORDER BY D.LINEA_INVLIN LIMIT 1) ' +
+    'AS OTRA_LINEA ';
+
+procedure ComprobarPartidaInventario(AConsulta: TDataSet;
+  const ASku, ALote: string);
+var
+  OtraLinea: string;
+begin
+  OtraLinea := AConsulta.FieldByName('OTRA_LINEA').AsString;
+  if OtraLinea <> '' then
+    raise EValidacionBBDD.CreateFmt(SErrorPartidaInventarioRepetida,
+      [ALote, ASku, OtraLinea]);
+end;
+
 procedure TdmInventarios.udspLineasAfterUpdateRecord(Sender: TObject;
   SourceDS: TDataSet; DeltaDS: TCustomClientDataSet; UpdateKind: TUpdateKind);
 var
   Consulta: TUniQuery;
   CampoServidor, CampoDelta: TField;
+  Sku, Lote, Columnas: string;
 
   function ValorAplicado(Campo: TField): Variant;
   begin
@@ -1864,7 +1922,15 @@ begin
     Consulta := TUniQuery.Create(nil);
     try
       Consulta.Connection := TUniQuery(SourceDS).Connection;
-      Consulta.SQL.Text := 'SELECT * FROM fza_inventarios_lineas ' +
+      // Con la cabecera bloqueada se ven también las altas concurrentes y
+      // las líneas anteriores de la misma importación aún sin confirmar.
+      Lote := NormalizarLote(VarToStr(ValorAplicado(
+        DeltaDS.FieldByName('LOTE_INVLIN'))));
+      Columnas := '*';
+      if Lote <> '' then
+        Columnas := Columnas + ', ' + SQL_OTRA_LINEA_PARTIDA;
+      Consulta.SQL.Text := 'SELECT ' + Columnas +
+        ' FROM fza_inventarios_lineas ' +
         'WHERE CODIGO_EMP_INVLIN = :EMPRESA AND CODIGO_ALM_INVLIN = :ALMACEN ' +
         'AND SERIE_INV_INVLIN = :SERIE AND NUMERO_INV_INVLIN = :NUMERO ' +
         'AND LINEA_INVLIN = :LINEA';
@@ -1873,9 +1939,18 @@ begin
       AsignarClave('SERIE', 'SERIE_INV_INVLIN');
       AsignarClave('NUMERO', 'NUMERO_INV_INVLIN');
       AsignarClave('LINEA', 'LINEA_INVLIN');
+      if Lote <> '' then
+      begin
+        Sku := VarToStr(ValorAplicado(
+          DeltaDS.FieldByName('CODIGO_UNIDAD_INVLIN')));
+        Consulta.ParamByName('SKU').AsString := Sku;
+        Consulta.ParamByName('LOTE').AsString := Lote;
+      end;
       Consulta.Open;
       if Consulta.IsEmpty then
         RechazarDocumentoModificado;
+      if Lote <> '' then
+        ComprobarPartidaInventario(Consulta, Sku, Lote);
       for CampoServidor in Consulta.Fields do
       begin
         CampoDelta := DeltaDS.FindField(CampoServidor.FieldName);
@@ -1990,6 +2065,8 @@ begin
       ALinea.CodigoArticulo) and
     (ADataSet.FieldByName('CODIGO_UNIDAD_INVLIN').AsString =
       ALinea.CodigoUnidad) and
+    MismoLoteRecuento(ADataSet.FieldByName('LOTE_INVLIN').AsString,
+      ALinea.Lote) and
     (ADataSet.FieldByName('CANTIDAD_TEORICA_INVLIN').AsCurrency =
       ALinea.CantidadTeorica) and
     (ADataSet.FieldByName('CANTIDAD_FISICA_INVLIN').AsCurrency =
@@ -2228,7 +2305,7 @@ begin
   if not cdsLineas.Active or cdsLineas.IsEmpty then
     raise Exception.Create(SErrorLineasInventarioNoAbiertas);
 
-  ValidarLotesDocumento;
+  ValidarLotesDocumento(True);
   UltimasCompras := nil;
   Lineas := TClientDataSet.Create(nil);
   try
@@ -2247,6 +2324,8 @@ begin
         Lineas.FieldByName('CODIGO_ART_INVLIN').AsString;
       Result[iLinea].CodigoUnidad :=
         Lineas.FieldByName('CODIGO_UNIDAD_INVLIN').AsString;
+      Result[iLinea].Lote :=
+        NormalizarLote(Lineas.FieldByName('LOTE_INVLIN').AsString);
       Result[iLinea].PrecioUltimaCompra := UltimaCompraLinea(UltimasCompras,
         Result[iLinea].CodigoUnidad, Result[iLinea].CodigoArticulo);
       Result[iLinea].Descripcion :=
@@ -2285,7 +2364,7 @@ begin
   if Length(ASimulacion.Lineas) = 0 then
     raise Exception.Create(SErrorSeleccionRevalorizacionInventario);
 
-  ValidarLotesDocumento;
+  ValidarLotesDocumento(True);
   // Repetir el refresco cierra la ventana de cambios mientras estuvo abierto
   // el modal. Si varió el Kardex, la comparación posterior pide simular otra
   // vez en lugar de aplicar un objetivo calculado con una base obsoleta.
@@ -2298,7 +2377,7 @@ begin
       IniciarImportacionLineas;
       AplicacionIniciada := True;
       BloquearInventarioParaRevalorizacion;
-      ValidarLotesDocumento;
+      ValidarLotesDocumento(True);
       CargarLineasInventario;
       if (not cdsLineas.Active) or cdsLineas.IsEmpty then
         raise Exception.CreateFmt(
@@ -2670,12 +2749,51 @@ begin
   end;
 end;
 
-procedure TdmInventarios.ValidarLotesDocumento;
+procedure TdmInventarios.ValidarPartidasUnicas;
+var
+  Consulta: TUniQuery;
+  Mensaje: string;
+begin
+  // Borradores anteriores a la validación por línea. No sumar recuentos
+  // automáticamente: ambos pueden haber arrancado con el mismo teórico.
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := ConexionEscritura;
+    Consulta.SQL.Text :=
+      'SELECT CODIGO_UNIDAD_INVLIN, TRIM(LOTE_INVLIN) AS LOTE, ' +
+      'MIN(LINEA_INVLIN) AS PRIMERA, MAX(LINEA_INVLIN) AS ULTIMA ' +
+      'FROM fza_inventarios_lineas ' +
+      'WHERE CODIGO_EMP_INVLIN = :EMPRESA AND CODIGO_ALM_INVLIN = :ALMACEN ' +
+      'AND SERIE_INV_INVLIN = :SERIE AND NUMERO_INV_INVLIN = :NUMERO ' +
+      'AND TRIM(LOTE_INVLIN) <> '''' ' +
+      'GROUP BY CODIGO_UNIDAD_INVLIN, TRIM(LOTE_INVLIN) ' +
+      'HAVING COUNT(*) > 1 ORDER BY PRIMERA LIMIT 1';
+    Consulta.ParamByName('EMPRESA').AsString := FCodigoEmpresa;
+    Consulta.ParamByName('ALMACEN').AsString := FCodigoAlmacen;
+    Consulta.ParamByName('SERIE').AsString := FSerie;
+    Consulta.ParamByName('NUMERO').AsString := FNumero;
+    Consulta.Open;
+    if not Consulta.IsEmpty then
+    begin
+      Mensaje := Format(SErrorPartidaInventarioRepetida,
+        [Consulta.FieldByName('LOTE').AsString,
+         Consulta.FieldByName('CODIGO_UNIDAD_INVLIN').AsString,
+         Consulta.FieldByName('PRIMERA').AsString]);
+      raise EValidacionBBDD.CreateFmt(SErrorLineaNumeroLote,
+        [Consulta.FieldByName('ULTIMA').AsString, Mensaje]);
+    end;
+  finally
+    Consulta.Free;
+  end;
+end;
+
+procedure TdmInventarios.ValidarLotesDocumento(AParaValoracion: Boolean);
 var
   Consulta: TUniQuery;
   Activacion: TActivacionTrazabilidad;
   Lote, Sku, ErrorLote: string;
 begin
+  ValidarPartidasUnicas;
   Consulta := TUniQuery.Create(nil);
   try
     Consulta.Connection := ConexionEscritura;
@@ -2689,6 +2807,13 @@ begin
       'AND ((TRIM(COALESCE(L.LOTE_INVLIN, '''')) = '''' AND (' +
       '  (:LOTES = 1 AND A.TIPO_TRAZABILIDAD_ART = ''LOTE'') OR ' +
       '  (:SERIES = 1 AND A.TIPO_TRAZABILIDAD_ART = ''SERIE'') OR ' +
+      // En Yeti puede faltar la trazabilidad del artículo y haber una
+      // única línea genérica para un SKU con existencias por partida.
+      '  (:VALORACION = 1 AND EXISTS (' +
+      '    SELECT 1 FROM fza_articulos_stockactual S ' +
+      '    WHERE S.CODIGO_ALM_STK = L.CODIGO_ALM_INVLIN ' +
+      '    AND S.CODIGO_UNIDAD_STK = L.CODIGO_UNIDAD_INVLIN ' +
+      '    AND S.CANTIDAD_STK <> 0 AND TRIM(S.LOTE_STK) <> '''')) OR ' +
       '  EXISTS (SELECT 1 FROM fza_inventarios_lineas V ' +
       '    WHERE V.CODIGO_EMP_INVLIN = L.CODIGO_EMP_INVLIN ' +
       '    AND V.CODIGO_ALM_INVLIN = L.CODIGO_ALM_INVLIN ' +
@@ -2702,6 +2827,7 @@ begin
       '    AND P.LOTE_LOT = TRIM(L.LOTE_INVLIN)))) ' +
       'ORDER BY L.LINEA_INVLIN LIMIT 1';
     Activacion := ActivacionVigente;
+    Consulta.ParamByName('VALORACION').AsInteger := Ord(AParaValoracion);
     Consulta.ParamByName('LOTES').AsInteger := Ord(Activacion.Lotes);
     Consulta.ParamByName('SERIES').AsInteger := Ord(Activacion.Series);
     Consulta.ParamByName('EMPRESA').AsString := FCodigoEmpresa;
@@ -3718,14 +3844,21 @@ begin
     try
       Consulta.Connection := ConexionEscritura;
       Consulta.SQL.Text :=
-        'SELECT 1 FROM fza_articulos_lotes ' +
+        'SELECT ' + SQL_OTRA_LINEA_PARTIDA + 'FROM fza_articulos_lotes ' +
         'WHERE CODIGO_UNIDAD_LOT = :SKU AND LOTE_LOT = :LOTE';
+      Consulta.ParamByName('EMPRESA').AsString := FCodigoEmpresa;
+      Consulta.ParamByName('ALMACEN').AsString := FCodigoAlmacen;
+      Consulta.ParamByName('SERIE').AsString := FSerie;
+      Consulta.ParamByName('NUMERO').AsString := FNumero;
+      Consulta.ParamByName('LINEA').AsString :=
+        cdsLineasLINEA_INVENTARIO_LINEA.AsString;
       Consulta.ParamByName('SKU').AsString := ASku;
       Consulta.ParamByName('LOTE').AsString := Lote;
       Consulta.Open;
       if Consulta.IsEmpty then
         raise EValidacionBBDD.CreateFmt(SErrorLoteLeidoInexistente,
           [Lote, ASku]);
+      ComprobarPartidaInventario(Consulta, ASku, Lote);
     finally
       Consulta.Free;
     end;

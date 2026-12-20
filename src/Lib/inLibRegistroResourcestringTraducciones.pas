@@ -1397,6 +1397,11 @@ begin
     @inLibMsgTrazabilidad.SErrorLineaFaltaLote);
   ARegistrar(
     'inLibMsgTrazabilidad.' +
+    'SErrorPartidaInventarioRepetida',
+    'src/Lib/inLibMsgTrazabilidad.pas',
+    @inLibMsgTrazabilidad.SErrorPartidaInventarioRepetida);
+  ARegistrar(
+    'inLibMsgTrazabilidad.' +
     'SErrorRecepcionPedidoLineasSinLote',
     'src/Lib/inLibMsgTrazabilidad.pas',
     @inLibMsgTrazabilidad.SErrorRecepcionPedidoLineasSinLote);

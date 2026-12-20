@@ -254,7 +254,7 @@
     SQL.Strings = (
       'SELECT '
       '   m.NUMERO_MOV, m.LINEA_MOV, m.TIPO_MOV,'
-      '   m.CODIGO_ART_MOV, m.CODIGO_UNIDAD_MOV,'
+      '   m.CODIGO_ART_MOV, m.CODIGO_UNIDAD_MOV, m.LOTE_MOV,'
       '   LEFT(COALESCE(m.DESCRIPCION_ARTICULO_MOV,'
       '                 a.DESCRIPCION_ART), 100)'
       '     AS DESCRIPCION_ARTICULO_MOV,'
@@ -363,7 +363,9 @@
   end
   object unqryEmpresas: TUniQuery
     SQL.Strings = (
-      'SELECT CODIGO_EMP_EMP, RAZON_SOCIAL_EMP'
+      'SELECT CODIGO_EMP_EMP, RAZON_SOCIAL_EMP,'
+      '       CONCAT_WS('#39' - '#39', CODIGO_EMP_EMP,'
+      '         NULLIF(TRIM(RAZON_SOCIAL_EMP), '#39#39')) AS TEXTO_EMPRESA'
       'FROM fza_empresas'
       'WHERE ESACTIVO_EMP = '#39'S'#39
       'ORDER BY ORDEN_EMP, CODIGO_EMP_EMP')
@@ -378,7 +380,9 @@
   object unqryAlmacenes: TUniQuery
     SQL.Strings = (
       'SELECT CODIGO_ALM_ALM AS CODIGO_ALMACEN,'
-      '       NOMBRE_ALM_ALM AS DESCRIPCION_ALMACEN'
+      '       NOMBRE_ALM_ALM AS DESCRIPCION_ALMACEN,'
+      '       CONCAT_WS('#39' - '#39', CODIGO_ALM_ALM,'
+      '         NULLIF(TRIM(NOMBRE_ALM_ALM), '#39#39')) AS TEXTO_ALMACEN'
       'FROM fza_almacenes'
       'WHERE ESACTIVO_ALM = '#39'S'#39
       '  AND COALESCE(TIPO_USO_ALM, '#39#39') NOT IN ('#39'TR'#193'NSITO'#39', '#39'TRANSITO'#39')'
