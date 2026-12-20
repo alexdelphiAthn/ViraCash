@@ -103,6 +103,11 @@
               DataBinding.FieldName = 'CODIGO_PRV_SES'
               Width = 100
             end
+            object dbcRefPrvSes: TcxGridDBColumn
+              Caption = 'Ref. proveedor'
+              DataBinding.FieldName = 'REF_PRV_SES'
+              Width = 120
+            end
             object dbcRazonSocialPrvSes: TcxGridDBColumn
               Caption = 'Raz'#243'n social'
               DataBinding.FieldName = 'RAZON_SOCIAL_PRV_SES'

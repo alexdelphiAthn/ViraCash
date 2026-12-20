@@ -779,7 +779,13 @@ procedure TGeneradorTicketVenta.EscribirVales;
 var
   i: Integer;
   oVales: TArray<TValeTicketCaja>;
+  Canje: TCanjePromocionTicketCaja;
 begin
+  if FTieneFactura then
+    for Canje in FConfiguracion.Repositorio.ListarCanjesPromocionTicket(
+      FContexto.Empresa, FCabecera.SerieFactura, FCabecera.NumeroFactura) do
+      FTicket.EscribirValePromocionalCanjeado(Canje.Codigo, Canje.Linea,
+        Canje.Articulo, Canje.Descripcion);
   oVales := FConfiguracion.Repositorio.ListarValesTicket(FContexto);
   for i := 0 to High(oVales) do
   begin

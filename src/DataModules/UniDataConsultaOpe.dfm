@@ -19,6 +19,10 @@
     Left = 458
     Top = 230
   end
+  object qryValesPromocionales: TUniQuery
+    Left = 458
+    Top = 315
+  end
   object qryMovimientos: TUniQuery
     Left = 570
     Top = 66
@@ -58,6 +62,11 @@
     DataSet = qryVales
     Left = 568
     Top = 230
+  end
+  object dsValesPromocionales: TDataSource
+    DataSet = qryValesPromocionales
+    Left = 568
+    Top = 315
   end
   object dsMovimientos: TDataSource
     DataSet = qryMovimientos

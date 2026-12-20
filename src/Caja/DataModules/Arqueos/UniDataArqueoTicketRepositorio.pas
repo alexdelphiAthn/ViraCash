@@ -98,11 +98,18 @@ begin
     'WHERE CODIGO_EMP_EMP = :pEMPRESA';
 end;
 
+function SqlExcluirLineasAnticipoArqueo: string;
+begin
+  Result := 'AND COALESCE(l.CODIGO_ART_FACLIN, '''') ' +
+    'NOT IN (''ACUENTA'', ''ANTICIPO'') ';
+end;
+
 function SqlContadores: string;
 begin
   Result :=
     'SELECT COALESCE(MIN(o.NUMERO_OPERACION_OPCAJA), '''') AS PRIMERA, ' +
     'COALESCE(MAX(o.NUMERO_OPERACION_OPCAJA), '''') AS ULTIMA, ' +
+    'COUNT(DISTINCT o.NUMERO_OPERACION_OPCAJA) AS OPS_VENTA, ' +
     'COALESCE(SUM(l.CANTIDAD_FACLIN), 0) AS UDS ' +
     'FROM fza_caja_operaciones o ' +
     'LEFT JOIN fza_facturas_lineas l ' +
@@ -110,6 +117,7 @@ begin
     'AND l.CODIGO_ALM_FACLIN = o.CODIGO_ALM_OPCAJA ' +
     'AND l.CODIGO_CAJA_FACLIN = o.CODIGO_CAJA_OPCAJA ' +
     'AND l.NUMERO_OPERACION_FACLIN = o.NUMERO_OPERACION_OPCAJA ' +
+    SqlExcluirLineasAnticipoArqueo +
     // FZ-ISSUE-433: con las devoluciones (DV), como la pestaña Resúmenes.
     'WHERE o.TIPO_OPERACION_OPCAJA IN (:pTIPO_VE, :pTIPO_DV) ' +
     'AND o.CODIGO_EMP_OPCAJA = :pEMPRESA ' +
@@ -210,7 +218,9 @@ begin
     'AND l.CODIGO_ALM_FACLIN = o.CODIGO_ALM_OPCAJA ' +
     'AND l.CODIGO_CAJA_FACLIN = o.CODIGO_CAJA_OPCAJA ' +
     'AND l.NUMERO_OPERACION_FACLIN = ' +
-    'o.NUMERO_OPERACION_OPCAJA LEFT JOIN fza_articulos a ' +
+    'o.NUMERO_OPERACION_OPCAJA ' +
+    SqlExcluirLineasAnticipoArqueo +
+    'LEFT JOIN fza_articulos a ' +
     'ON a.CODIGO_ART_ART = l.CODIGO_ART_FACLIN ' +
     'LEFT JOIN fza_articulos_familias f ' +
     'ON f.CODIGO_FAM_FAM = ' +
@@ -248,6 +258,7 @@ begin
     'AND l.CODIGO_ALM_FACLIN = o.CODIGO_ALM_OPCAJA ' +
     'AND l.CODIGO_CAJA_FACLIN = o.CODIGO_CAJA_OPCAJA ' +
     'AND l.NUMERO_OPERACION_FACLIN = o.NUMERO_OPERACION_OPCAJA ' +
+    SqlExcluirLineasAnticipoArqueo +
     'LEFT JOIN vi_articulos_propiedades_efectivas v ' +
     'ON v.CODIGO_UNIDAD_SKU = l.CODIGO_UNIDAD_FACLIN ' +
     'AND v.CODIGO_PROP_ARTPROP = ''TEMPORADA'' ' +
@@ -359,9 +370,7 @@ end;
 function SqlRangoHistorico: string;
 begin
   Result :=
-    'SELECT CODIGO_EMP_ARQ, CODIGO_ALM_ARQ, CODIGO_CAJA_ARQ, ' +
-    'FECHA_DESDE_ARQ, FECHA_HASTA_ARQ ' +
-    'FROM fza_caja_arqueos ' +
+    'SELECT * FROM fza_caja_arqueos ' +
     'WHERE CODIGO_ARQ = :pARQ ' +
     'AND CODIGO_EMP_ARQ = :pEMP ' +
     'AND CODIGO_ALM_ARQ = :pALM ' +
@@ -430,7 +439,7 @@ begin
     'ObtenerContadoresComercial',
     SqlContadores,
     'pTIPO_VE,pTIPO_DV,' + PARAMETROS_CONTEXTO,
-    'PRIMERA,ULTIMA,UDS');
+    'PRIMERA,ULTIMA,OPS_VENTA,UDS');
   Result[2] := DefinicionSql(
     'ListarDevolucionesPorFormaPago',
     SqlDevolucionesPorFormaPago,
@@ -466,7 +475,11 @@ begin
     SqlRangoHistorico,
     'pARQ,pEMP,pALM,pCAJA',
     'CODIGO_EMP_ARQ,CODIGO_ALM_ARQ,CODIGO_CAJA_ARQ,' +
-    'FECHA_DESDE_ARQ,FECHA_HASTA_ARQ');
+    'FECHA_DESDE_ARQ,FECHA_HASTA_ARQ,CANTIDAD_OPERACIONES_ARQ,' +
+    'TOTAL_EFECTIVO_INGRESOS_ARQ,TOTAL_EFECTIVO_ENTRADAS_ARQ,' +
+    'TOTAL_EFECTIVO_SALIDAS_ARQ,TOTAL_EFECTIVO_ANTERIOR_ARQ,' +
+    'TOTAL_EFECTIVO_CAJA_ARQ,TOTAL_OTROS_INGRESOS_ARQ,' +
+    'TOTAL_SALDO_RECONTAR_ARQ');
   Result[9] := DefinicionSql(
     'ObtenerCierreHistorico',
     SqlCierreHistorico,
@@ -593,6 +606,7 @@ begin
         oQuery.FieldByName('PRIMERA').AsString;
       Result.UltimaOperacion :=
         oQuery.FieldByName('ULTIMA').AsString;
+      Result.OperacionesVenta := oQuery.FieldByName('OPS_VENTA').AsInteger;
       Result.Unidades := oQuery.FieldByName('UDS').AsCurrency;
     end;
   finally
@@ -853,8 +867,9 @@ var
   sCaja: string;
   sEmpresa: string;
   oQuery: TUniQuery;
+  oRetirada: TField;
 begin
-  Result.Encontrado := False;
+  Result := Default(TRangoHistoricoArqueo);
   sEmpresa := AEmpresa;
   sAlmacen := AAlmacen;
   sCaja := ACaja;
@@ -882,6 +897,25 @@ begin
         oQuery.FieldByName('FECHA_DESDE_ARQ').AsDateTime;
       Result.FechaHasta :=
         oQuery.FieldByName('FECHA_HASTA_ARQ').AsDateTime;
+      Result.CantidadOperaciones :=
+        oQuery.FieldByName('CANTIDAD_OPERACIONES_ARQ').AsInteger;
+      Result.EfectivoIngresos :=
+        oQuery.FieldByName('TOTAL_EFECTIVO_INGRESOS_ARQ').AsCurrency;
+      Result.EfectivoEntradas :=
+        oQuery.FieldByName('TOTAL_EFECTIVO_ENTRADAS_ARQ').AsCurrency;
+      Result.EfectivoSalidas :=
+        oQuery.FieldByName('TOTAL_EFECTIVO_SALIDAS_ARQ').AsCurrency;
+      Result.EfectivoAnterior :=
+        oQuery.FieldByName('TOTAL_EFECTIVO_ANTERIOR_ARQ').AsCurrency;
+      Result.EfectivoCaja :=
+        oQuery.FieldByName('TOTAL_EFECTIVO_CAJA_ARQ').AsCurrency;
+      Result.OtrosIngresos :=
+        oQuery.FieldByName('TOTAL_OTROS_INGRESOS_ARQ').AsCurrency;
+      Result.SaldoRecontar :=
+        oQuery.FieldByName('TOTAL_SALDO_RECONTAR_ARQ').AsCurrency;
+      oRetirada := oQuery.FindField('IMPORTE_RETIRADA_ARQ');
+      if Assigned(oRetirada) then
+        Result.Retirada := oRetirada.AsCurrency;
     end;
   finally
     FreeAndNil(oQuery);

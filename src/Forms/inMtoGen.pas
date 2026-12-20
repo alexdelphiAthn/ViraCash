@@ -333,6 +333,7 @@ type
     procedure ComprobarPermisoGrabar;
     procedure PrepararGuardado; virtual;
     procedure NotificarGuardado; virtual;
+    function VolverAListaAlDescartarCabecera: Boolean; virtual;
   public
     BuscarSoloColumnasVisibles: Boolean;
     tdmDataModule:TObject;
@@ -2819,6 +2820,15 @@ begin
   begin
     ADone := True;
     InsertarRegistroSinQuedarAMedias;
+  end
+  else if VolverAListaAlDescartarCabecera and
+    (AButtonIndex in [NBDI_DELETE, NBDI_CANCEL]) then
+  begin
+    ADone := True;
+    if AButtonIndex = NBDI_DELETE then
+      actEliminarRegistroExecute(Sender)
+    else if Assigned(btnCancelar.OnClick) then
+      btnCancelar.OnClick(btnCancelar);
   end;
 end;
 
@@ -2857,9 +2867,19 @@ begin
     not FocoEnRejillaSecundaria(ControlConFoco);
 end;
 
+function TfrmMtoGen.VolverAListaAlDescartarCabecera: Boolean;
+begin
+  Result := False;
+end;
+
 procedure TfrmMtoGen.actEliminarRegistroExecute(Sender: TObject);
 begin
-  ControladorMantenimiento.Eliminar;
+  if ControladorMantenimiento.PuedeEliminar then
+  begin
+    ControladorMantenimiento.Eliminar;
+    if VolverAListaAlDescartarCabecera and tsLista.TabVisible then
+      pcPantalla.ActivePage := tsLista;
+  end;
 end;
 
 procedure TfrmMtoGen.actRegistroAnteriorExecute(Sender: TObject);
@@ -3254,9 +3274,11 @@ end;
 procedure TfrmMtoGen.btnCancelarClick(Sender: TObject);
 var
   Modelo: IModeloMantenimiento;
-  Recargar: Boolean;
+  Recargar, CancelarAlta: Boolean;
 begin
   inherited;
+  CancelarAlta := VolverAListaAlDescartarCabecera and
+    (dsTablaG.State = dsInsert);
   Recargar := (tdmDataModule is TdmBase) and
     TdmBase(tdmDataModule).DocumentoActualDesactualizado and
     (TdmBase(tdmDataModule).ObtenerTablaPrincipal = dsTablaG.DataSet);
@@ -3269,6 +3291,8 @@ begin
     Modelo.Cancelar;
     Modelo.Refrescar;
   end;
+  if CancelarAlta and (dsTablaG.State <> dsInsert) and tsLista.TabVisible then
+    pcPantalla.ActivePage := tsLista;
 end;
 
 procedure TfrmMtoGen.btnCancelarMouseDown(Sender: TObject;

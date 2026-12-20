@@ -73,9 +73,9 @@ type
     function Preparar(
       const AEntrada: TEntradaGrabacionModalArqueo):
       TResultadoPreparacionModalArqueo;
-    procedure Grabar(
+    function Grabar(
       const AEntrada: TEntradaGrabacionModalArqueo;
-      const APreparacion: TResultadoPreparacionModalArqueo);
+      const APreparacion: TResultadoPreparacionModalArqueo): string;
   end;
 
 function CalcularPlanGrabacionModalArqueo(
@@ -262,13 +262,13 @@ begin
   end;
 end;
 
-procedure TOperacionModalArqueo.Grabar(
+function TOperacionModalArqueo.Grabar(
   const AEntrada: TEntradaGrabacionModalArqueo;
-  const APreparacion: TResultadoPreparacionModalArqueo);
+  const APreparacion: TResultadoPreparacionModalArqueo): string;
 begin
   if not APreparacion.PuedeGrabar then
     raise EInvalidOpException.Create(SErrorPreparacionArqueoNoValida);
-  FPersistencia.GrabarArqueo(
+  Result := FPersistencia.GrabarArqueo(
     AEntrada.Arqueo,
     APreparacion.Plan.Lineas,
     APreparacion.Plan.TotalRecuento,

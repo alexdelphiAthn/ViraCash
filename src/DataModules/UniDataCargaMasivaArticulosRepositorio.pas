@@ -697,7 +697,9 @@ begin
       'CASE WHEN EXISTS (SELECT 1 FROM fza_tarifas_cambios_lineas SL ' +
       'WHERE SL.CODIGO_TARC_TARCLIN = :P_TARC_CHK ' +
       'AND SL.CODIGO_ART_TARCLIN = a.CODIGO_ART_ART ' +
-      'AND SL.CODIGO_UNIDAD_SKU_TARCLIN = U.SKU) ' +
+      // Una fila general abarca el artículo, aunque ya esté descompuesto.
+      'AND (U.SKU IN ('''', a.CODIGO_ART_ART) ' +
+      'OR SL.CODIGO_UNIDAD_SKU_TARCLIN = U.SKU)) ' +
       'THEN ''S'' ELSE ''N'' END';
   end;
 end;
@@ -729,7 +731,8 @@ begin
       'NOT EXISTS (SELECT 1 FROM fza_tarifas_cambios_lineas SLX ' +
       'WHERE SLX.CODIGO_TARC_TARCLIN = :P_TARC_EXCL ' +
       'AND SLX.CODIGO_ART_TARCLIN = a.CODIGO_ART_ART ' +
-      'AND SLX.CODIGO_UNIDAD_SKU_TARCLIN = U.SKU)';
+      'AND (U.SKU IN ('''', a.CODIGO_ART_ART) ' +
+      'OR SLX.CODIGO_UNIDAD_SKU_TARCLIN = U.SKU))';
   end;
 end;
 

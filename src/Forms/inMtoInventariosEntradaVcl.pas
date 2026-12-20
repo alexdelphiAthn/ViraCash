@@ -36,7 +36,7 @@ type
   TCargarStockInventario = reference to procedure(
     const ACodigoUnidad: string);
   TModoTrazabilidadInventario = reference to function(
-    const ACodigoArticulo: string): TModoTrazabilidad;
+    const ACodigoArticulo, ACodigoUnidad, ALote: string): TModoTrazabilidad;
   TEscribirLoteLeidoInventario = reference to procedure(
     const ACodigoUnidad, ALote: string; AFechaCaducidad: TDate;
     AEsSerie: Boolean);
@@ -53,7 +53,7 @@ type
     EscribirUnidad: TEscribirUnidadInventario;
     CargarStock: TCargarStockInventario;
     RellenarAtributos: TRellenarAtributosInventario;
-    ModoTrazabilidadEfectivo: TModoTrazabilidadInventario;
+    ModoTrazabilidadLectura: TModoTrazabilidadInventario;
     EscribirLoteLeido: TEscribirLoteLeidoInventario;
   end;
 
@@ -75,8 +75,8 @@ type
     procedure EscribirUnidad(const ACodigoUnidad: string);
     procedure CargarStock(const ACodigoUnidad: string);
     procedure RellenarAtributos(const ACodigoSku: string);
-    function ModoTrazabilidadEfectivo(
-      const ACodigoArticulo: string): TModoTrazabilidad;
+    function ModoTrazabilidadLectura(const ACodigoArticulo, ACodigoUnidad,
+      ALote: string): TModoTrazabilidad;
     procedure EscribirLoteLeido(
       const ACodigoUnidad, ALote: string;
       AFechaCaducidad: TDate;
@@ -144,10 +144,11 @@ begin
   FCallbacks.RellenarAtributos(ACodigoSku);
 end;
 
-function TAdaptadorEntradaInventarioVcl.ModoTrazabilidadEfectivo(
-  const ACodigoArticulo: string): TModoTrazabilidad;
+function TAdaptadorEntradaInventarioVcl.ModoTrazabilidadLectura(
+  const ACodigoArticulo, ACodigoUnidad, ALote: string): TModoTrazabilidad;
 begin
-  Result := FCallbacks.ModoTrazabilidadEfectivo(ACodigoArticulo);
+  Result := FCallbacks.ModoTrazabilidadLectura(ACodigoArticulo, ACodigoUnidad,
+    ALote);
 end;
 
 procedure TAdaptadorEntradaInventarioVcl.EscribirLoteLeido(

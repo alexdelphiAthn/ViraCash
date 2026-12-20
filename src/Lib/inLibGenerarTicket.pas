@@ -565,6 +565,10 @@ begin
   begin
     EscribirValeEmitido;
     FTicket.EscribirCarnetCliente(FDatosCobro.ResumenCarnet);
+    oVale := FDatosCobro.CanjePromocion;
+    if oVale.Codigo <> '' then
+      FTicket.EscribirValePromocionalCanjeado(oVale.Codigo, oVale.LineaCanje,
+        oVale.ArticuloCanje, oVale.DescripcionCanje);
     for oVale in FDatosCobro.ValesPromocion do
       if oVale.Anulacion then
         FTicket.EscribirValePromocionalAnulado(oVale.Codigo)

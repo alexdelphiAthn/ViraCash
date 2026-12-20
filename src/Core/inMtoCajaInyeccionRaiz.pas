@@ -13,7 +13,7 @@ unit inMtoCajaInyeccionRaiz;
 interface
 
 uses
-  System.Classes,
+  System.Classes, System.SysUtils,
   Data.DB,
   Uni,
   inLibCajaVentanasIntf,
@@ -35,6 +35,7 @@ type
   private
     FOwnerRaiz: TComponent;
     FComposicion: TComposicionAplicacion;
+    FObtenerUbicacionCaja: TFunc<TUbicacionSesion>;
     function Componer(const ANombrePantalla: string):
       TComposicionCajaPantalla;
     function CrearDependenciasInforme(
@@ -54,7 +55,8 @@ type
   public
     constructor Create(
       AOwnerRaiz: TComponent;
-      AComposicion: TComposicionAplicacion);
+      AComposicion: TComposicionAplicacion;
+      const AObtenerUbicacionCaja: TFunc<TUbicacionSesion>);
     procedure RegistrarFabricas;
     procedure RetirarFabricas;
     function CrearOperacion(
@@ -82,7 +84,6 @@ type
 implementation
 
 uses
-  System.SysUtils,
   Vcl.Forms, Vcl.Controls, inMtoInformesPersonalizadosTickets,
   cxPC,
   inLibRegistroPantallas,
@@ -135,7 +136,8 @@ end;
 
 constructor TInyeccionCajaRaiz.Create(
   AOwnerRaiz: TComponent;
-  AComposicion: TComposicionAplicacion);
+  AComposicion: TComposicionAplicacion;
+  const AObtenerUbicacionCaja: TFunc<TUbicacionSesion>);
 begin
   inherited Create;
   if not Assigned(AOwnerRaiz) then
@@ -144,6 +146,7 @@ begin
     raise EArgumentNilException.Create('AComposicion');
   FOwnerRaiz := AOwnerRaiz;
   FComposicion := AComposicion;
+  FObtenerUbicacionCaja := AObtenerUbicacionCaja;
 end;
 
 function TInyeccionCajaRaiz.Componer(
@@ -594,7 +597,7 @@ begin
         OwnerCreacion,
         TContextoAutorizacionPantalla.Crear(FComposicion.Permisos),
         CrearDependenciasInforme(Caja),
-        CrearDependenciasReimpresion(Caja));
+        CrearDependenciasReimpresion(Caja), FObtenerUbicacionCaja);
       ReparentarCajaSiProcede(Formulario, ReparentarAplicacion);
       Result := Formulario;
     end);

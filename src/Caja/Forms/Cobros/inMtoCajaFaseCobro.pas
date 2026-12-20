@@ -307,9 +307,8 @@ type
     procedure Configurar(const AEntrada: TEntradaFaseCobro);
     procedure ConfigurarValePromocional(const ARotulo: string;
       AAlPedirVale: TNotifyEvent);
-    // Subsanación: sólo forma de pago y descuento global, con los cobros
-    // vigentes precargados y sin emitir documento. Los vales y la deuda se
-    // conservan; con líneas fijas (depósitos) no hay descuento global.
+    // Subsanación: sólo cambia la forma de pago y conserva vales y deuda.
+    // Los cambios de descuento requieren una factura rectificativa.
     procedure ConfigurarSubsanacion(const APagos: TPagosSubsanacionCaja;
       AHayLineasFijas: Boolean);
     function PagosSubsanacion: TPagosSubsanacionCaja;
@@ -415,7 +414,7 @@ var
   dRestante, dImporte, dVales: Currency;
   i: Integer;
 begin
-  Caption := SSubsanacionTituloCobro;
+  Caption := SSubsanacionTituloSoloCobro;
   for oControl in TArray<TControl>.Create(btnSinPrecios,
     btnDeposito, btnFactura, btnBuscarVale, btnMasDatos, chkEnviarEmail,
     imgEnviarEmail, cbbSERIE_FAC, edtNumeroDoc, lblNumDoc,

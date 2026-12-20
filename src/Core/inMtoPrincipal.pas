@@ -981,7 +981,14 @@ begin
     Self,
     FComposicion);
   FInyeccionMantenimientos.RegistrarFabricas;
-  FInyeccionCaja := TInyeccionCajaRaiz.Create(Self, FComposicion);
+  FInyeccionCaja := TInyeccionCajaRaiz.Create(Self, FComposicion,
+    function: TUbicacionSesion
+    begin
+      Result := FUbicacionMenuCaja;
+      if (Result.Empresa = '') or (Result.Almacen = '') or
+         (Result.Caja = '') then
+        Result := ContextoSesion.Ubicacion;
+    end);
   FInyeccionCaja.RegistrarFabricas;
   FInyeccionConfiguracion := TInyeccionConfiguracionRaiz.Create(
     Self,

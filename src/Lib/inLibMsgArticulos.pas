@@ -194,6 +194,8 @@ SLeyendaAvisosBalance =
     'tipo IN para la empresa en fza_empresas_series.';
   SErrorSerieInventarioNoValidaEmpresa =
     'Selecciona una serie de inventario válida para la empresa %s.';
+  SErrorNumeroInventarioConLineas =
+    'Ese número de inventario ya tiene líneas grabadas. Usa otro número.';
   SErrorInventarioAlmacenTransito =
     'El almacén %s es de tránsito: solo se usa en traspasos y no se ' +
     'inventaría. Elija otro almacén.';
@@ -677,6 +679,8 @@ SLeyendaAvisosBalance =
     'este almacén o todos sus SKUs ya están en el inventario.';
   SInfoSkusAnadidosInventario =
     'Añadidos %d SKUs del artículo %s.';
+  SPreguntaDescartarLineaInventario =
+    'Hay cambios sin guardar en la línea. ¿Desea descartarlos?';
   SPreguntaEliminarLineaInventario =
     '¿Eliminar la línea seleccionada?';
   SErrorEliminarRegularizacionInventarioEstado =

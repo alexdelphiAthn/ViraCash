@@ -2522,9 +2522,12 @@ var
   Ids: TArray<Integer>;
   Registro: TcxCustomGridRecord;
   Nivel: TNivelDescomposicionTarifa;
+  CursorAnterior: TCursor;
 begin
   if Assigned(dmmTarifasCambios) and PuedeAccionMto(apmModificar) then
   begin
+    // Confirma el editor antes de resolver qué línea se va a descomponer.
+    tvLineas.Controller.EditingController.HideEdit(True);
     Ids := IdsLineasSeleccionadas;
     Registro := tvLineas.Controller.FocusedRecord;
     if (Length(Ids) = 0) and Assigned(Registro) and Registro.IsData then
@@ -2538,8 +2541,13 @@ begin
         Nivel := ndtColor
       else
         Nivel := ndtTalla;
-      tvLineas.Controller.EditingController.HideEdit(True);
-      dmmTarifasCambios.DescomponerLinea(Ids[0], Nivel);
+      CursorAnterior := Screen.Cursor;
+      Screen.Cursor := crHourGlass;
+      try
+        dmmTarifasCambios.DescomponerLinea(Ids[0], Nivel);
+      finally
+        Screen.Cursor := CursorAnterior;
+      end;
     end;
   end;
 end;

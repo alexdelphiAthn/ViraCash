@@ -1053,7 +1053,8 @@ begin
   else
     Result :=
       'SELECT ALM.CODIGO_ALM_ALM AS GRUPO, '''' AS HEX, ' +
-      '       ALM.ORDEN_ALM AS ORDEN' + sExtraSelect + sColumnas +
+      '       ALM.NOMBRE_ALM_ALM AS ' + CAMPO_NOMBRE_ALMACEN_PIVOTE_STOCK +
+      ', ALM.ORDEN_ALM AS ORDEN' + sExtraSelect + sColumnas +
       sTotal +
       '  FROM fza_almacenes ALM ' +
       '  LEFT JOIN (' + sBase + ') B ' +
@@ -1063,7 +1064,7 @@ begin
       ' WHERE ALM.CODIGO_ALM_ALM IN (' +
       ListaSql(ASolicitud.Almacenes) + ') ' +
       IfThen(bEsTodo, '   AND B.ESTADO_NUM IS NOT NULL ', '') +
-      ' GROUP BY ALM.CODIGO_ALM_ALM, ALM.ORDEN_ALM' +
+      ' GROUP BY ALM.CODIGO_ALM_ALM, ALM.NOMBRE_ALM_ALM, ALM.ORDEN_ALM' +
       sExtraGrupo + ' ' + sHaving +
       ' ORDER BY ALM.ORDEN_ALM, ALM.CODIGO_ALM_ALM' + sExtraOrden;
 end;
@@ -1079,7 +1080,8 @@ begin
     if Trim(ASolicitud.CodigoArticulo) = '' then
       oConsulta.SQL.Text :=
         'SELECT '''' AS GRUPO, '''' AS HEX, 0 AS ORDEN, ' +
-        '       0 AS TOTAL FROM dual WHERE 0'
+        '       '''' AS ' + CAMPO_NOMBRE_ALMACEN_PIVOTE_STOCK +
+        ', 0 AS TOTAL FROM dual WHERE 0'
     else
       oConsulta.SQL.Text := ConstruirSqlPivote(ASolicitud, ATallas);
     oConsulta.Open;

@@ -23,7 +23,7 @@ uses
   cxGraphics, cxControls, cxLookAndFeels, cxLookAndFeelPainters, cxStyles,
   cxCustomData, cxFilter, cxData, cxDataStorage, cxEdit, cxNavigator,
   cxDBData, cxGridLevel, cxGridCustomTableView, cxGridTableView,
-  cxGridDBTableView, cxGrid, cxPC, cxCalendar, cxTextEdit,
+  cxGridDBTableView, cxGrid, cxPC, cxCalendar, cxTextEdit, cxMemo,
   cxMaskEdit, cxDropDownEdit, cxButtonEdit, cxContainer, cxLabel,
   cxSplitter, cxButtons, cxCheckBox, Vcl.Imaging.PngImage,
   inMtoFrmBase, inLibVentasCalendario, inLibLayoutForm,
@@ -59,6 +59,7 @@ type
     tsOperacion:      TcxTabSheet;
     tsPagos:          TcxTabSheet;
     tsVales:          TcxTabSheet;
+    tsValesPromocionales: TcxTabSheet;
     tsMovimientos:    TcxTabSheet;
     tsCliente:        TcxTabSheet;
     tsDepositos:      TcxTabSheet;
@@ -73,6 +74,20 @@ type
     cxGridVales:      TcxGrid;
     cxViewVales:      TcxGridDBTableView;
     cxLevelVales:     TcxGridLevel;
+    cxGridValesPromocionales: TcxGrid;
+    cxViewValesPromocionales: TcxGridDBTableView;
+    cxLevelValesPromocionales: TcxGridLevel;
+    colValePromoCodigo: TcxGridDBColumn;
+    colValePromoEstado: TcxGridDBColumn;
+    colValePromoOrigen: TcxGridDBColumn;
+    colValePromoCanje: TcxGridDBColumn;
+    colValePromoAnulacion: TcxGridDBColumn;
+    colValePromoRegla: TcxGridDBColumn;
+    colValePromoArticulos: TcxGridDBColumn;
+    colValePromoFamilia: TcxGridDBColumn;
+    colValePromoFechaCanje: TcxGridDBColumn;
+    colValePromoFechaAnulacion: TcxGridDBColumn;
+    colValePromoMotivo: TcxGridDBColumn;
     cxGridMov:        TcxGrid;
     cxViewMov:        TcxGridDBTableView;
     cxLevelMov:       TcxGridLevel;
@@ -152,8 +167,8 @@ type
     // Columna "Fotos" de la rejilla maestra (nil si el parametro de caja
     // la apaga o no hay servicio de fotos).
     FFotosOperacion: TTiraMiniaturasFotosGrid;
-    function SubsanarOperacion(const AClave: TClaveOperacionSubsanacionCaja;
-      ACerrarConsulta: Boolean): Boolean;
+    procedure SubsanarOperacion(const AClave: TClaveOperacionSubsanacionCaja;
+      ACerrarConsulta: Boolean);
     procedure AbrirOperacionSubsanacion(
       const AOperacion: TOperacionSubsanacionCaja; ACerrarConsulta: Boolean);
     function ClaveOperacionSubsanacion: TClaveOperacionSubsanacionCaja;
@@ -209,8 +224,7 @@ type
       reintroduce; overload;
     function IsShortCut(var Message: TWMKey): Boolean; override;
     function FormularioConsultaCaja: TCustomForm;
-    function SubsanarFactura(const AClave: TClaveOperacionSubsanacionCaja):
-      Boolean;
+    procedure SubsanarFactura(const AClave: TClaveOperacionSubsanacionCaja);
     procedure PrepararValores(const AEmpresa,
                                     AAlmacen,
                                     ACaja: string;
@@ -237,7 +251,6 @@ uses
      inLibFotos, inMtoFotoArticulo,
      inLibTraspasoTicket, inLibShowMto, inLibReimpresionOperacionCaja,
      inLibVerifactu, inLibVerifactuTipos, inMtoModalFacturarTicket,
-  inMtoFacturasSubsanacionVcl, UniDataVerifactuSubsanacionRepositorio,
   inMtoCajaFormatosTicket,
   inLibCorreoTickets, UniDataCorreoTicketsRepositorio,
   inLibAtributosPaleta, inLibMsgComun,
@@ -354,6 +367,8 @@ begin
   cxViewOpe.DataController.DataSource     := FdmConsulta.dsOperacion;
   cxViewPagos.DataController.DataSource   := FdmConsulta.dsPagos;
   cxViewVales.DataController.DataSource   := FdmConsulta.dsVales;
+  cxViewValesPromocionales.DataController.DataSource :=
+    FdmConsulta.dsValesPromocionales;
   cxViewMov.DataController.DataSource     := FdmConsulta.dsMovimientos;
   AplicarRotulosEjesMovimientos;
   cxViewCli.DataController.DataSource     := FdmConsulta.dsCliente;
@@ -391,8 +406,8 @@ begin
   EstilarEtiquetaCaja(lblFecha, 16, True);
   EstilarEtiquetaCaja(lblBuscar, 16, True);
   for Vista in TArray<TcxGridTableView>.Create(cxViewMaestro, cxViewOpe,
-    cxViewPagos, cxViewVales, cxViewMov, cxViewCli, cxViewDep, cxViewFacCab,
-    cxViewFacLin) do
+    cxViewPagos, cxViewVales, cxViewValesPromocionales, cxViewMov,
+    cxViewCli, cxViewDep, cxViewFacCab, cxViewFacLin) do
     Estilo.EstilarRejilla(Vista);
   for Boton in TArray<TcxButton>.Create(btnReimprimir, btnReimprimirOtros,
     btnEnviarEmail, btnDevolverAbonar, btnRectificar, btnAnularVerifactu,
@@ -744,15 +759,14 @@ begin
   ActivarOperacionCaja(oFormulario, ACerrarConsulta);
 end;
 
-function TfrmConsultaOpe.SubsanarFactura(
-  const AClave: TClaveOperacionSubsanacionCaja): Boolean;
+procedure TfrmConsultaOpe.SubsanarFactura(
+  const AClave: TClaveOperacionSubsanacionCaja);
 begin
-  Result := SubsanarOperacion(AClave, False);
+  SubsanarOperacion(AClave, False);
 end;
 
-function TfrmConsultaOpe.SubsanarOperacion(
-  const AClave: TClaveOperacionSubsanacionCaja;
-  ACerrarConsulta: Boolean): Boolean;
+procedure TfrmConsultaOpe.SubsanarOperacion(
+  const AClave: TClaveOperacionSubsanacionCaja; ACerrarConsulta: Boolean);
 var
   rOperacion: TOperacionSubsanacionCaja;
   rFactura: TFacturaConsultaOperacion;
@@ -784,25 +798,18 @@ begin
   if not bPuedeSubsanar then
     raise EInvalidOpException.CreateFmt(sMotivoRechazo,
       [AClave.SerieFactura, AClave.NumeroFactura, rFactura.Fase]);
-  if not OfrecerCorreccionImportesRegistroVcl(
-    CrearServicioCorreccionImportesRegistroUniDAC(ConexionPrincipal),
-    ParametrosApp, IdentidadSesion.Usuario,
-    AClave.SerieFactura, AClave.NumeroFactura, Result) and
-    (MessageDlg_fza(SAvisoUsoSubsanacion + sLineBreak + sLineBreak +
-      SPreguntaAbrirCorreccionCobro, mtConfirmation, [mbYes, mbNo], 0,
-      mbNo) = mrYes) then
-  begin
-    rOperacion := FServicioSubsanacion.Cargar(AClave);
+  rOperacion := FServicioSubsanacion.Cargar(AClave);
+  if MessageDlg_fza(SSubsanacionModoSoloCobro + sLineBreak + sLineBreak +
+    SPreguntaAbrirCorreccionCobro, mtConfirmation, [mbYes, mbNo], 0,
+    mbNo) = mrYes then
     AbrirOperacionSubsanacion(rOperacion, ACerrarConsulta);
-  end;
 end;
 
 procedure TfrmConsultaOpe.btnSubsanarClick(Sender: TObject);
 begin
   // Las validaciones de negocio se informan con un aviso, no como error.
   try
-    if SubsanarOperacion(ClaveOperacionSubsanacion, True) then
-      RefrescarOperaciones;
+    SubsanarOperacion(ClaveOperacionSubsanacion, True);
   except
     on E: EInvalidOpException do
       ShowMessage_fza(E.Message);
@@ -1238,6 +1245,7 @@ begin
     FLayout.RestaurarGrid('Operacion', cxViewOpe);
     FLayout.RestaurarGrid('Pagos', cxViewPagos);
     FLayout.RestaurarGrid('Vales', cxViewVales);
+    FLayout.RestaurarGrid('ValesPromocionales', cxViewValesPromocionales);
     FLayout.RestaurarGrid('Movimientos', cxViewMov);
     // La disposición guardada puede traer el título antiguo.
     AplicarRotulosEjesMovimientos;
@@ -1266,6 +1274,7 @@ begin
     Layout.GuardarGrid('Operacion',   cxViewOpe);
     Layout.GuardarGrid('Pagos',       cxViewPagos);
     Layout.GuardarGrid('Vales',       cxViewVales);
+    Layout.GuardarGrid('ValesPromocionales', cxViewValesPromocionales);
     Layout.GuardarGrid('Movimientos', cxViewMov);
     Layout.GuardarGrid('Cliente',     cxViewCli);
     Layout.GuardarGrid('Depositos',   cxViewDep);
@@ -1362,6 +1371,7 @@ begin
   tsOperacion.TabVisible   := True;   // siempre visible
   tsPagos.TabVisible       := True;  // siempre visible
   tsVales.TabVisible       := FdmConsulta.TieneVales;
+  tsValesPromocionales.TabVisible := FdmConsulta.TieneValesPromocionales;
   tsMovimientos.TabVisible := True;  // siempre visible y pestaña inicial
   tsCliente.TabVisible     := FdmConsulta.TieneCliente;
   tsDepositos.TabVisible   := FdmConsulta.TieneDepositos;

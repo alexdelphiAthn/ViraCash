@@ -96,8 +96,7 @@ type
     procedure btnAceptarClick(Sender: TObject);
     procedure btnCancelarClick(Sender: TObject);
     procedure btnBuscarClick(Sender: TObject);
-    procedure edtBuscarPropertiesKeyDown(Sender: TObject; var Key: Word;
-      Shift: TShiftState);
+    procedure FormShortCut(var Msg: TWMKey; var Handled: Boolean);
     procedure dbtvValesDblClick(Sender: TObject);
     procedure dbtvValesFocusedRecordChanged(Sender: TcxCustomGridTableView;
       APrevFocusedRecord, AFocusedRecord: TcxCustomGridRecord;
@@ -112,6 +111,8 @@ type
     FResultado: IResultadoInformeCaja;
     procedure CargarVales(const AFiltro: string = '');
     procedure ActualizarBotonAceptar;
+    procedure AvisarValeNoDisponible(const ACodigo: string;
+      const AVale: TValeNoDisponible);
     function ValidarAmbitoVale: Boolean;
     function ValidarPinYSeleccionar: Boolean;
     procedure ConfigurarGrid;
@@ -207,6 +208,7 @@ begin
     'selección de vales');
   Self.KeyPreview := True;
   Self.OnKeyDown := FormKeyDown;
+  Self.OnShortCut := FormShortCut;
   ConfigurarGrid;
 end;
 
@@ -262,26 +264,63 @@ end;
 procedure TfrmMtoCajaSeleccionVale.CargarVales(const AFiltro: string);
 var
   sPin: string;
+  Vale: TValeNoDisponible;
 begin
   sPin := Trim(edtPin.Text);
   dsVales.DataSet := nil;
   FDatos := nil;
-  FResultado := FRepositorioPersistencia.ConsultarValesPendientes(
-    AFiltro,
-    sPin, FRestriccionVales);
-  FDatos := FResultado.DataSet;
-  dsVales.DataSet := FDatos;
-  // FZ-ISSUE-380: reasignar el DataSet mueve el foco de la rejilla y
-  // dbtvValesFocusedRecordChanged borra el PIN; se repone el tecleado
-  // para que el vale encontrado por PIN se seleccione sin volver a pedirlo.
-  if sPin <> '' then
-    edtPin.Text := sPin;
-  ActualizarBotonAceptar;
-  if (sPin <> '') and (FDatos.RecordCount = 1) then
+  FResultado := nil;
+  if (AFiltro <> '') and FRepositorioPersistencia.ConsultarValeNoDisponible(
+    AFiltro, sPin, FRestriccionVales, Vale) then
   begin
-    if ValidarPinYSeleccionar then
-      ModalResult := mrOk;
+    ActualizarBotonAceptar;
+    AvisarValeNoDisponible(AFiltro, Vale);
+  end
+  else
+  begin
+    FResultado := FRepositorioPersistencia.ConsultarValesPendientes(
+      AFiltro, sPin, FRestriccionVales);
+    FDatos := FResultado.DataSet;
+    dsVales.DataSet := FDatos;
+    // FZ-ISSUE-380: la reasignación del dataset puede borrar el PIN.
+    if sPin <> '' then
+      edtPin.Text := sPin;
+    ActualizarBotonAceptar;
+    if ((AFiltro <> '') or (sPin <> '')) and FDatos.IsEmpty then
+      ShowMessage_fza(SAvisoBusquedaValesSinCoincidencias)
+    else if (sPin <> '') and (FDatos.RecordCount = 1) then
+    begin
+      if ValidarPinYSeleccionar then
+        ModalResult := mrOk;
+    end;
   end;
+end;
+
+procedure TfrmMtoCajaSeleccionVale.AvisarValeNoDisponible(
+  const ACodigo: string; const AVale: TValeNoDisponible);
+var
+  Mensaje: string;
+begin
+  if SameText(AVale.Estado, 'REDIMIDO') then
+  begin
+    Mensaje := Format(SAvisoValeYaCanjeado, [ACodigo]);
+    if AVale.FechaCanje <> 0 then
+      Mensaje := Mensaje + sLineBreak +
+        Format(SDetalleFechaCanjeVale, [DateTimeToStr(AVale.FechaCanje)]);
+    if AVale.TiendaCanje <> '' then
+      Mensaje := Mensaje + sLineBreak +
+        Format(SDetalleTiendaCanjeVale, [AVale.TiendaCanje]);
+    if AVale.OperacionCanje <> '' then
+      Mensaje := Mensaje + sLineBreak +
+        Format(SDetalleOperacionCanjeVale, [AVale.OperacionCanje]);
+  end
+  else if SameText(AVale.Estado, 'ANULADO') then
+    Mensaje := Format(SAvisoValeAnulado, [ACodigo])
+  else if SameText(AVale.Estado, 'CADUCADO') then
+    Mensaje := Format(SAvisoValeCaducado, [ACodigo])
+  else
+    Mensaje := Format(SErrorValeCanjeNoDisponible, [ACodigo]);
+  ShowMessage_fza(Mensaje);
 end;
 
 procedure TfrmMtoCajaSeleccionVale.ActualizarBotonAceptar;
@@ -296,14 +335,16 @@ begin
   CargarVales(Trim(edtBuscar.Text));
 end;
 
-procedure TfrmMtoCajaSeleccionVale.edtBuscarPropertiesKeyDown(Sender: TObject;
-  var Key: Word; Shift: TShiftState);
+procedure TfrmMtoCajaSeleccionVale.FormShortCut(var Msg: TWMKey;
+  var Handled: Boolean);
 begin
-  if Key = VK_RETURN then
+  // Intercepta Intro antes de que EnterAsTab mueva el foco.
+  if not Handled and (Msg.CharCode = VK_RETURN) and
+     (edtBuscar.ContainsControl(ActiveControl) or
+      edtPin.ContainsControl(ActiveControl)) then
   begin
-    Key := 0;
-    // Si hay texto, filtrar; si está vacío, cargar todos
-    CargarVales(Trim(edtBuscar.Text));
+    Handled := True;
+    btnBuscarClick(Self);
   end;
 end;
 

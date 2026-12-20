@@ -109,6 +109,7 @@ type
   TValePromocional = record
     Codigo, Familia, Articulos, Pagina: string;
     ReglaEmision: string;
+    LineaCanje, ArticuloCanje, DescripcionCanje: string;
     Anulacion: Boolean;
   end;
 

@@ -53,10 +53,9 @@ type
     procedure EscribirUnidad(const ACodigoUnidad: string);
     procedure CargarStock(const ACodigoUnidad: string);
     procedure RellenarAtributos(const ACodigoSku: string);
-    // FZ-ISSUE-341: modo de trazabilidad efectivo (interruptores vigentes)
-    // del artículo y escritura del lote leído con el teórico de ese lote.
-    function ModoTrazabilidadEfectivo(
-      const ACodigoArticulo: string): TModoTrazabilidad;
+    // Trazabilidad de la lectura, incluida una partida Yeti del SKU.
+    function ModoTrazabilidadLectura(const ACodigoArticulo, ACodigoUnidad,
+      ALote: string): TModoTrazabilidad;
     procedure EscribirLoteLeido(
       const ACodigoUnidad, ALote: string;
       AFechaCaducidad: TDate;

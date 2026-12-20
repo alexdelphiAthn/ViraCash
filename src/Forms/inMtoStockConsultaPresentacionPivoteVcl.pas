@@ -79,6 +79,7 @@ type
     FResultadoPartidas: IResultadoConsultaStock;
     FColumnas: TList<TcxGridDBColumn>;
     FColumnaGrupo: TcxGridDBColumn;
+    FColumnaNombreAlmacen: TcxGridDBColumn;
     FColumnaEstado: TcxGridDBColumn;
     FTallas: TArray<TInfoColumna>;
     FEstilos: array[TEstadoStock] of TcxStyle;
@@ -107,6 +108,8 @@ type
     procedure DibujarCelda(Sender: TcxCustomGridTableView;
       ACanvas: TcxCanvas; AViewInfo: TcxGridTableDataCellViewInfo;
       var ADone: Boolean);
+    procedure AlmacenGetDisplayText(Sender: TcxCustomGridTableItem;
+      ARecord: TcxCustomGridRecord; var AText: string);
     procedure EstadoGetDisplayText(Sender: TcxCustomGridTableItem;
       ARecord: TcxCustomGridRecord; var AText: string);
     procedure DatosGetContentStyle(Sender: TcxCustomGridTableView;
@@ -713,6 +716,7 @@ begin
     FColumnas.Clear;
     FColumnasDetalle.Clear;
     FColumnaGrupo := nil;
+    FColumnaNombreAlmacen := nil;
     FColumnaEstado := nil;
     FEsModoColor := APorColor;
     FEsModoTodo := AEstado = esTodoAlaVez;
@@ -770,6 +774,18 @@ begin
     FTallas := Copy(ATallas);
     if FDetalle then
       CrearColumnasDetalle;
+    if not APorColor then
+    begin
+      FColumnaNombreAlmacen := TColumnaPivoteStock.CrearEnVista(FVista);
+      FColumnaNombreAlmacen.Visible := False;
+      FColumnaNombreAlmacen.VisibleForCustomization := False;
+      FColumnaNombreAlmacen.Options.Editing := False;
+      FColumnaNombreAlmacen.Options.Filtering := False;
+      FColumnaNombreAlmacen.DataBinding.FieldName :=
+        CAMPO_NOMBRE_ALMACEN_PIVOTE_STOCK;
+      FColumnas.Add(FColumnaNombreAlmacen);
+      FColumnaGrupo.OnGetDisplayText := AlmacenGetDisplayText;
+    end;
   finally
     FVista.EndUpdate;
   end;
@@ -814,6 +830,20 @@ begin
     FEstiloGrupo.TextColor := ColorTextoLegible(
       Parametros.TextColor, Parametros.Color);
     AStyle := FEstiloGrupo;
+  end;
+end;
+
+procedure TPresentadorPivoteStock.AlmacenGetDisplayText(
+  Sender: TcxCustomGridTableItem; ARecord: TcxCustomGridRecord;
+  var AText: string);
+var
+  Nombre: string;
+begin
+  if (ARecord <> nil) and (FColumnaNombreAlmacen <> nil) then
+  begin
+    Nombre := Trim(VarToStr(ARecord.Values[FColumnaNombreAlmacen.Index]));
+    if Nombre <> '' then
+      AText := AText + ' - ' + Nombre;
   end;
 end;
 

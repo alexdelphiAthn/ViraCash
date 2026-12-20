@@ -672,8 +672,8 @@ inherited frmMtoInventarios: TfrmMtoInventarios
                     Width = 100
                   end
                   object tvMovsPRECIO: TcxGridDBColumn
-                    Caption = 'PMP'
-                    DataBinding.FieldName = 'PRECIO_MEDIO_MOV'
+                    Caption = 'Coste ud.'
+                    DataBinding.FieldName = 'PRECIO_COSTE_UNITARIO_MOV'
                     PropertiesClassName = 'TcxCurrencyEditProperties'
                     HeaderAlignmentHorz = taRightJustify
                     Width = 100

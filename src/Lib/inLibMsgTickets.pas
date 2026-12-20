@@ -54,6 +54,8 @@ resourcestring
   STicketCodigoValeEmitidoEspacio = 'CÓDIGO VALE EMITIDO: ';
   STicketPinValeEmitidoEspacio = 'PIN DEL VALE: ';
   STicketValePromocional = 'VALE PROMOCIONAL';
+  STicketValePromocionalCanjeado = 'VALE PROMOCIONAL CANJEADO';
+  STicketValePromocionalLinea = 'Línea %s: 1 unidad bonificada';
   STicketValePromocionalCodigo = 'CÓDIGO DE CANJE';
   STicketValePromocionalFamilia = '1 unidad de la familia %s';
   STicketValePromocionalArticulos = '1 unidad de estos artículos: %s';
@@ -161,6 +163,7 @@ resourcestring
   STicketPrimeraOperacion = 'Primera operación:';
   STicketUltimaOperacion = 'Última operación:';
   STicketOperaciones = 'OPERACIONES';
+  STicketOperacionesVenta = 'VENTAS Y DEVOLUCIONES';
   STicketUnidadesVenta = 'UNIDADES VTA.';
   STicketLineasArticulos = 'LÍNEAS DE ARTÍCULOS';
   STicketBruto = '  BRUTO';
@@ -205,6 +208,7 @@ resourcestring
   STicketHasta = 'HASTA %s';
   STicketDuplicado = '*** DUPLICADO ***';
   STicketCierreCaja = 'CIERRE DE CAJA %s';
+  STicketCodigoArqueo = 'ARQUEO %s';
   STicketPeriodoCerrado = 'PERIODO CERRADO';
   STicketInicio = 'Inicio:';
   STicketFin = 'Fin:';

@@ -2221,6 +2221,7 @@ begin
       ConexionPrincipal,
       DatosCaja.cdsCabecera,
       'fza_facturas');
+    DatosCaja.CargarTarifaPeriodicaVenta;
     EscribirCabeceraBaseOperacionVenta(
       DatosCaja.cdsCabecera,
       FCodigoEmpresa,
@@ -3950,13 +3951,26 @@ procedure TEditorLineasCajaVcl.ProcesarTeclaEdicion(
   Sender: TcxCustomGridTableView; AItem: TcxCustomGridTableItem;
   AEdit: TcxCustomEdit; var AKey: Word; AShift: TShiftState);
 begin
-  // La decision (busqueda incremental, retirada de la linea en blanco,
-  // confirmacion del articulo y destino del foco) vive en
-  // inLibCajaOpePresentacion; aqui solo se le da el editor en curso.
-  FTecladoLinea.Rejilla.FijarEdicion(AItem, AEdit);
-  if FTecladoLinea.Procesador.Procesar(
-       TraducirTeclaLineaCaja(AKey)) then
+  if (AItem = tvDescuento) and (AShift = []) and
+     (AKey in [VK_UP, VK_DOWN]) then
+  begin
+    Sender.Controller.EditingController.HideEdit(True);
+    if not Sender.Controller.EditingController.IsEditing then
+    begin
+      if AKey = VK_DOWN then
+        Sender.Controller.GoToNext(False)
+      else
+        Sender.Controller.GoToPrev(False);
+    end;
     AKey := 0;
+  end
+  else
+  begin
+    // El procesador gestiona la búsqueda y el avance por las celdas.
+    FTecladoLinea.Rejilla.FijarEdicion(AItem, AEdit);
+    if FTecladoLinea.Procesador.Procesar(TraducirTeclaLineaCaja(AKey)) then
+      AKey := 0;
+  end;
 end;
 
 procedure TEditorLineasCajaVcl.CambiarRegistroEnfocado(
@@ -5102,6 +5116,8 @@ begin
 end;
 
 procedure TfrmMtoOpeCaja.btnF12Click(Sender: TObject);
+var
+  CobroCancelado: Boolean;
 begin
   if Assigned(FSubsanacion) then
     GuardarSubsanacion
@@ -5110,7 +5126,7 @@ begin
     if tvLineasOpe.Controller.EditingController.IsEditing then
       tvLineasOpe.Controller.EditingController.HideEdit(True);
     if TCoordinadorCierreVentaCajaVcl.Ejecutar(
-         CrearContextoCierreVentaCajaVcl(Self)) then
+         CrearContextoCierreVentaCajaVcl(Self), CobroCancelado) then
     begin
       SalirModoCuentaCliente;
       // FZ-ISSUE-437: la rejilla ya tenía el foco y no vuelve a «entrar»,
@@ -5119,10 +5135,24 @@ begin
       if Trim(btnCodigoEmpleado.Text) <> '' then
         FEditorLineas.AsegurarLineaNueva;
     end
-    else if DatosCaja.cdsCabecera.Active and
-      not DatosCaja.cdsCabecera.IsEmpty then
-      ActualizarLabelTotal(Self, DatosCaja.cdsCabecera.
-        FieldByName('TOTAL_LIQUIDO_FAC').AsCurrency);
+    else
+    begin
+      if DatosCaja.cdsCabecera.Active and
+         not DatosCaja.cdsCabecera.IsEmpty then
+        ActualizarLabelTotal(Self, DatosCaja.cdsCabecera.
+          FieldByName('TOTAL_LIQUIDO_FAC').AsCurrency);
+      if CobroCancelado and FEditorLineas.RejillaEnfocable then
+      begin
+        // Fijar primero el foco: cambiarlo tras el alta puede descartarla.
+        cxgrdLineasOpe.SetFocus;
+        tvLineasOpe.Controller.FocusedColumn := tvArticulo;
+        if tvLineasOpe.Controller.EditingController.IsEditing then
+          tvLineasOpe.Controller.EditingController.HideEdit(False);
+        if DatosCaja.cdsLineas.State <> dsInsert then
+          tvLineasOpe.DataController.Append;
+        tvLineasOpe.Controller.EditingController.ShowEdit;
+      end;
+    end;
   end;
 end;
 
@@ -5216,7 +5246,7 @@ begin
   actEliminarLinea.Enabled := False;
   actCargarCta.Enabled := False;
   actBuscarModificar.Enabled := False;
-  MostrarAvisoSubsanacion(SSubsanacionEtiqueta, SSubsanacionModo);
+  MostrarAvisoSubsanacion(SSubsanacionEtiqueta, SSubsanacionModoSoloCobro);
   lblCobro.Caption := SSubsanacionBoton;
 end;
 
@@ -5734,6 +5764,8 @@ begin
 end;
 
 procedure TEditorLineasCajaVcl.EnfocarArticulo;
+var
+  Foco: HWND;
 begin
   FEnfoqueArticuloPendiente := False;
   // Tras retirar la única línea rechazada, preparar el dataset antes de
@@ -5748,7 +5780,11 @@ begin
      (Trim(DatosCaja.cdsLineas.FieldByName(
        'CODIGO_ART_FACLIN').AsString) = '') then
   begin
-    cxgrdLineasOpe.SetFocus;
+    // El editor interno ya puede tener el foco tras añadir la línea.
+    Foco := GetFocus;
+    if (Foco <> cxgrdLineasOpe.Handle) and
+       not IsChild(cxgrdLineasOpe.Handle, Foco) then
+      cxgrdLineasOpe.SetFocus;
     if tvLineasOpe.Controller.EditingController.IsEditing and
        (tvLineasOpe.Controller.EditingItem <> tvArticulo) then
       tvLineasOpe.Controller.EditingController.HideEdit(False);

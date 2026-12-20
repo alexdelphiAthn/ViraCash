@@ -1573,10 +1573,11 @@ begin
   end;
   // El diálogo de formato no cuenta como tiempo de obtención de datos.
   PausarMedicionDatos;
-  Self.Hide;
+  // El selector modal necesita el diálogo de impresión visible como dueño.
   Consultar_Formularios;
   if sElegido <> '' then
   begin
+    Self.Hide;
     IniciarEspera(SCaptionEsperaPreparandoInforme);
     try
       ReanudarMedicionDatos;
@@ -2021,6 +2022,8 @@ var
 begin
   Selector := TfrmMtoModalGenImpEle.Create(Self, Self);
   try
+    if Visible then
+      AsociarVentanaPropietaria(Selector, Self);
     PrepararSelectorFormato(Selector, AFormatoPredeterminado);
     sElegido := Selector.sElegido;
     AAccion := Selector.sFicha;

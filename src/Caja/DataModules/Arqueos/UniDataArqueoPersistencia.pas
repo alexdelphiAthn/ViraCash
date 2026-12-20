@@ -367,13 +367,13 @@ type
     constructor Create(
       AConexion: TUniConnection;
       AEnviarVentasWs: Boolean);
-    procedure GrabarArqueo(
+    function GrabarArqueo(
       const AArqueo: TArqueoCaja;
       const ALineasRecuento: TArray<TArqueoRecuentoLinea>;
       ATotalRecuento, ADiferenciaTotal, AEfectivoDejado,
       AImporteRetirada: Currency;
       const AConceptoRetirada, ADesgloseBilletes, AObservaciones,
-      ACodigoEmpleado, AUsuario: string);
+      ACodigoEmpleado, AUsuario: string): string;
   end;
   TGrabacionArqueo = class
   private
@@ -415,7 +415,7 @@ type
       AImporteRetirada: Currency;
       const AConceptoRetirada, ADesgloseBilletes, AObservaciones,
       ACodigoEmpleado, AUsuario: string);
-    procedure Ejecutar;
+    function Ejecutar: string;
   end;
 
 function NuevoUuid: string;
@@ -801,7 +801,7 @@ begin
   end;
 end;
 
-procedure TGrabacionArqueo.Ejecutar;
+function TGrabacionArqueo.Ejecutar: string;
 begin
   AdquirirTurnoArqueo;
   if ExisteCierreEnPeriodo(FConexion, FArqueo.Empresa,
@@ -820,6 +820,7 @@ begin
     InsertarRetirada;
     EncolarCierre;
     FConexion.Commit;
+    Result := FCodigoArqueo;
   except
     FConexion.Rollback;
     raise;
@@ -835,13 +836,13 @@ begin
   FEnviarVentasWs := AEnviarVentasWs;
 end;
 
-procedure TPersistenciaArqueoUniDAC.GrabarArqueo(
+function TPersistenciaArqueoUniDAC.GrabarArqueo(
   const AArqueo: TArqueoCaja;
   const ALineasRecuento: TArray<TArqueoRecuentoLinea>;
   ATotalRecuento, ADiferenciaTotal, AEfectivoDejado,
   AImporteRetirada: Currency;
   const AConceptoRetirada, ADesgloseBilletes, AObservaciones,
-  ACodigoEmpleado, AUsuario: string);
+  ACodigoEmpleado, AUsuario: string): string;
 var
   ConexionCierre: TUniConnection;
   RepositorioVentasWs: IAltaVentasWsCola;
@@ -865,7 +866,7 @@ begin
       AConceptoRetirada, ADesgloseBilletes, AObservaciones,
       ACodigoEmpleado, AUsuario);
     try
-      Grabacion.Ejecutar;
+      Result := Grabacion.Ejecutar;
     finally
       Grabacion.Free;
     end;

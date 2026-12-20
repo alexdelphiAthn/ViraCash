@@ -27,6 +27,7 @@ const
   // empieza por cPrefijoFormatoTicket. Con FASTREPORTS, vacío usa el original.
   cParametroFormatoTicket = 'vgerFormatoTicket';
   cPrefijoFormatoTicket = 'Ticket';
+  cParametroTarifaPeriodica = 'vgerTarifaPeriodicaAutomatica';
   PARAMETRO_MOSTRAR_CARNET_CLIENTE = 'vgerMostrarCarnetCliente';
   // Sin marcar, la fase de cobro oculta el botón, las cajas y las
   // etiquetas de vales (tiendas que no los usan).
@@ -291,7 +292,7 @@ begin
                      tpString,
                      'PVP');
   RegistrarParametro('Configuración de Caja',
-                     'vgerTarifaPeriodicaAutomatica',
+                     cParametroTarifaPeriodica,
                      'Tarifa periódica automática (código, vacío: no usar)',
                      tpString,
                      '');

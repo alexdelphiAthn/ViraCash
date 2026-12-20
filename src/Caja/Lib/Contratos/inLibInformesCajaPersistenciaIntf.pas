@@ -82,12 +82,22 @@ type
       AResumen: Boolean): IResultadoInformeCaja;
   end;
 
+  TValeNoDisponible = record
+    Estado: string;
+    FechaCanje: TDateTime;
+    TiendaCanje: string;
+    OperacionCanje: string;
+  end;
+
   IRepositorioValesCaja = interface
     ['{9C40657A-CC5F-45F8-A066-A2C81A04736E}']
     function ConsultarValesPendientes(
       const AFiltro, APin: string;
       const ARestriccion: TRestriccionCanjeVale
     ): IResultadoInformeCaja;
+    function ConsultarValeNoDisponible(const ACodigo, APin: string;
+      const ARestriccion: TRestriccionCanjeVale;
+      out AEstado: TValeNoDisponible): Boolean;
   end;
 
   IRepositorioInformesCaja = interface(IRepositorioValesCaja)

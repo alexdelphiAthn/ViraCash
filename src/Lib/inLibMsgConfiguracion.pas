@@ -320,6 +320,10 @@ resourcestring
     sLineBreak + sLineBreak +
     'No se pueden modificar ni guardar hasta que se carguen ' +
     'correctamente.';
+  SAvisoParametrosCajaAmbitoSoloLectura =
+    'Solo un administrador puede modificar este ámbito.';
+  SAvisoParametrosCajaAmbitoSinCargar =
+    'Ámbito sin cargar. Vuelva a seleccionarlo.';
   SErrorGuardarParametrosSinCarga =
     'No se guardó nada: los parámetros de %s no se pudieron cargar. ' +
     'Vuelva a seleccionarlo en el desplegable.';

@@ -153,6 +153,10 @@ type
     AnulacionPromocion: Boolean;
   end;
 
+  TCanjePromocionTicketCaja = record
+    Codigo, Linea, Articulo, Descripcion: string;
+  end;
+
   TEmpresaRecordatorioTicketCaja = record
     Encontrada: Boolean;
     Codigo: string;
@@ -225,6 +229,8 @@ type
     function ListarValesTicket(
       const AContexto: TContextoOperacionTicketCaja):
       TArray<TValeTicketCaja>;
+    function ListarCanjesPromocionTicket(const AEmpresa, ASerie,
+      ANumero: string): TArray<TCanjePromocionTicketCaja>;
     function ListarPieTicket(
       const AEmpresa: string): TArray<string>;
     function ObtenerCodigoBarrasTicket(

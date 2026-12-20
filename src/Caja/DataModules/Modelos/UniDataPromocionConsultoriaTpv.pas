@@ -51,6 +51,8 @@ function LeerValesPromocionAnulados(AConexion: TUniConnection;
   const ASerie, ANumero: string): TArray<TValePromocional>;
 procedure RevisarValesPromocionDevolucion(AConexion: TUniConnection;
   const ASerieOrigen, ANumeroOrigen, ASerie, ANumero, AUsuario: string);
+function ValesCanjeadosAfectadosDevolucion(AConexion: TUniConnection;
+  ALineas: TDataSet; const AEmpresa, ASerie, ANumero: string): TArray<string>;
 procedure AnularValesPromocionFactura(AConexion: TUniConnection;
   const ASerie, ANumero, AUsuario: string);
 procedure ValidarValePromocionAnulable(AConexion: TUniConnection;
@@ -386,6 +388,12 @@ begin
       begin
         nMejor := nPrecio;
         iMejor := i;
+        AVale.LineaCanje := ALineas.FieldByName('LINEA_FACLIN').AsString;
+        AVale.ArticuloCanje :=
+          ALineas.FieldByName('CODIGO_UNIDAD_FACLIN').AsString;
+        if AVale.ArticuloCanje = '' then
+          AVale.ArticuloCanje := ALineas.FieldByName(fcodart).AsString;
+        AVale.DescripcionCanje := ALineas.FieldByName(fdesart).AsString;
       end;
       Inc(i);
       ALineas.Next;
@@ -423,12 +431,14 @@ begin
     oConsulta := ConsultaVales(AConexion,
       'UPDATE fza_caja_vales_promocion ' +
       'SET SERIE_CANJE_VPROM=:serie, NUMERO_CANJE_VPROM=:numero, ' +
-      'INSTANTE_CANJE_VPROM=NOW() WHERE CODIGO_VPROM=:codigo ' +
+      'LINEA_CANJE_VPROM=NULLIF(:linea, ''''), INSTANTE_CANJE_VPROM=NOW() ' +
+      'WHERE CODIGO_VPROM=:codigo ' +
       'AND CODIGO_EMP_VPROM=:empresa AND FAMILIA_VPROM=:familia ' +
       'AND INSTANTE_CANJE_VPROM IS NULL AND INSTANTE_ANULACION_VPROM IS NULL');
     try
       oConsulta.ParamByName('serie').AsString := ASerie;
       oConsulta.ParamByName('numero').AsString := ANumero;
+      oConsulta.ParamByName('linea').AsString := ACanje.LineaCanje;
       oConsulta.ParamByName('codigo').AsString := ACanje.Codigo;
       oConsulta.ParamByName('empresa').AsString := AEmpresa;
       oConsulta.ParamByName('familia').AsString := ACanje.Familia;
@@ -621,7 +631,8 @@ begin
 end;
 
 function LeerValesParaDevolucion(AConexion: TUniConnection;
-  const ASerie, ANumero: string): TArray<TEstadoValePromocional>;
+  const AEmpresa, ASerie, ANumero: string;
+  ABloquear: Boolean = True): TArray<TEstadoValePromocional>;
 var
   Q: TUniQuery;
   Registro: TEstadoValePromocional;
@@ -630,9 +641,12 @@ begin
   Q := ConsultaVales(AConexion, 'SELECT CODIGO_VPROM,PAGINA_VPROM,' +
     'FAMILIA_VPROM,ARTICULOS_VPROM,REGLA_VPROM,INSTANTE_CANJE_VPROM,' +
     'INSTANTE_ANULACION_VPROM FROM fza_caja_vales_promocion ' +
-    'WHERE SERIE_ORIGEN_VPROM=:serie AND NUMERO_ORIGEN_VPROM=:numero ' +
-    'ORDER BY CODIGO_VPROM FOR UPDATE');
+    'WHERE CODIGO_EMP_VPROM=:emp AND SERIE_ORIGEN_VPROM=:serie ' +
+    'AND NUMERO_ORIGEN_VPROM=:numero ORDER BY CODIGO_VPROM');
   try
+    if ABloquear then
+      Q.SQL.Add('FOR UPDATE');
+    Q.ParamByName('emp').AsString := AEmpresa;
     Q.ParamByName('serie').AsString := ASerie;
     Q.ParamByName('numero').AsString := ANumero;
     Q.Open;
@@ -655,7 +669,8 @@ begin
 end;
 
 function LeerLineasVentaPromocional(AConexion: TUniConnection;
-  const ASerie, ANumero: string): TArray<TLineaVentaPromocional>;
+  const ASerie, ANumero: string;
+  ABloquear: Boolean = True): TArray<TLineaVentaPromocional>;
 var
   Q: TUniQuery;
   Linea: TLineaVentaPromocional;
@@ -671,8 +686,10 @@ begin
     'FROM fza_facturas_lineas l LEFT JOIN fza_articulos a ' +
     'ON a.CODIGO_ART_ART=l.CODIGO_ART_FACLIN ' +
     'WHERE l.SERIE_FAC_FACLIN=:serie AND l.NUMERO_FAC_FACLIN=:numero ' +
-    'AND l.CANTIDAD_FACLIN>0 ORDER BY l.LINEA_FACLIN FOR UPDATE');
+    'AND l.CANTIDAD_FACLIN>0 ORDER BY l.LINEA_FACLIN');
   try
+    if ABloquear then
+      Q.SQL.Add('FOR UPDATE');
     Q.ParamByName('serie').AsString := ASerie;
     Q.ParamByName('numero').AsString := ANumero;
     Q.Open;
@@ -729,7 +746,8 @@ const
     'AND d.NUMERO_REF_ORIGEN_OPCAJA=:numero) ';
 
 procedure RestarLineasDevueltas(AConexion: TUniConnection;
-  const ASerie, ANumero: string; var ALineas: TArray<TLineaVentaPromocional>);
+  const ASerie, ANumero: string; var ALineas: TArray<TLineaVentaPromocional>;
+  ABloquear: Boolean = True);
 var
   Q: TUniQuery;
 begin
@@ -740,8 +758,10 @@ begin
     'WHERE l.CANTIDAD_FACLIN<0 AND COALESCE(l.CODIGO_ART_FACLIN,'''')<>:ajuste' +
     SQL_DEVOLUCIONES_PROMOCION + SQLRectificativaVigente('f') +
     'ORDER BY l.LINEA_ORIGEN_DEVOLUCION_FACLIN IS NULL,' +
-    'f.SERIE_FAC,f.NUMERO_FAC,l.LINEA_FACLIN FOR UPDATE');
+    'f.SERIE_FAC,f.NUMERO_FAC,l.LINEA_FACLIN');
   try
+    if ABloquear then
+      Q.SQL.Add('FOR UPDATE');
     Q.ParamByName('ajuste').AsString := CODIGO_AJUSTE_PROMOCION_TPV;
     Q.ParamByName('serie').AsString := ASerie;
     Q.ParamByName('numero').AsString := ANumero;
@@ -761,6 +781,12 @@ function MismaRestriccionVale(const A, B: TValePromocional): Boolean;
 begin
   Result := (A.Pagina = B.Pagina) and
     SameText(A.Familia, B.Familia) and SameText(A.Articulos, B.Articulos);
+end;
+
+function ClaveRestriccionVale(const AVale: TValePromocional): string;
+begin
+  Result := AVale.Pagina + #1 + UpperCase(AVale.Familia) + #1 +
+    UpperCase(AVale.Articulos);
 end;
 
 function ContarValesRegla(const APagina: TPaginaExtension;
@@ -902,7 +928,8 @@ begin
   finally
     Q.Free;
   end;
-  Vales := LeerValesParaDevolucion(AConexion, ASerieOrigen, ANumeroOrigen);
+  Vales := LeerValesParaDevolucion(AConexion, sEmpresa, ASerieOrigen,
+    ANumeroOrigen);
   bHayVivos := False;
   bHayAntiguos := False;
   for Estado in Vales do
@@ -940,8 +967,7 @@ begin
     for Estado in Vales do
       if not Estado.Anulado and not Estado.Canjeado then
       begin
-        sGrupo := Estado.Vale.Pagina + #1 + UpperCase(Estado.Vale.Familia) +
-          #1 + UpperCase(Estado.Vale.Articulos);
+        sGrupo := ClaveRestriccionVale(Estado.Vale);
         if not Pendientes.TryGetValue(sGrupo, Exceso) then
         begin
           Emitidos := 0;
@@ -1176,7 +1202,8 @@ end;
 
 function AplicarCambioPendiente(AConexion: TUniConnection; ALineas: TDataSet;
   var ACesta: TArray<TLineaVentaPromocional>;
-  out AEntradas: TArray<TLineaVentaPromocional>): Boolean;
+  out AEntradas: TArray<TLineaVentaPromocional>;
+  AIncluirEntradas: Boolean = True): Boolean;
 var
   Marca: TBookmark;
   ConsultaFamilia: TUniQuery;
@@ -1207,7 +1234,7 @@ begin
             ALineas.FieldByName('LOTE_FACLIN').AsString, -Cantidad);
           Result := True;
         end
-        else if Cantidad > 0 then
+        else if AIncluirEntradas and (Cantidad > 0) then
         begin
           Linea := Default(TLineaVentaPromocional);
           Linea.Datos.Articulo := Articulo;
@@ -1232,6 +1259,76 @@ begin
       ALineas.GotoBookmark(Marca);
     ALineas.FreeBookmark(Marca);
     ALineas.EnableControls;
+  end;
+end;
+
+function ValesCanjeadosAfectadosDevolucion(AConexion: TUniConnection;
+  ALineas: TDataSet; const AEmpresa, ASerie, ANumero: string): TArray<string>;
+var
+  Vales: TArray<TEstadoValePromocional>;
+  Antes, Despues, Entradas: TArray<TLineaVentaPromocional>;
+  Grupos: TDictionary<string, Boolean>;
+  Estado, Otro: TEstadoValePromocional;
+  Clave: string;
+  I, Emitidos, Canjeados, PermitidosAntes, PermitidosDespues: Integer;
+  HayCanjeados, CambiaCesta, Afectado: Boolean;
+begin
+  Result := nil;
+  if (ASerie = '') or (ANumero = '') then
+    Exit;
+  Vales := LeerValesParaDevolucion(AConexion, AEmpresa, ASerie, ANumero, False);
+  HayCanjeados := False;
+  for Estado in Vales do
+    HayCanjeados := HayCanjeados or (Estado.Canjeado and not Estado.Anulado);
+  if not HayCanjeados then
+    Exit;
+  Antes := LeerLineasVentaPromocional(AConexion, ASerie, ANumero, False);
+  RestarLineasDevueltas(AConexion, ASerie, ANumero, Antes, False);
+  Despues := Copy(Antes);
+  if not AplicarCambioPendiente(AConexion, ALineas, Despues, Entradas,
+    False) then
+    Exit;
+  CambiaCesta := False;
+  for I := 0 to High(Antes) do
+    CambiaCesta := CambiaCesta or (Antes[I].Restante <> Despues[I].Restante);
+  if not CambiaCesta then
+    Exit;
+
+  Grupos := TDictionary<string, Boolean>.Create;
+  try
+    for Estado in Vales do
+      if Estado.Canjeado and not Estado.Anulado then
+      begin
+        Clave := ClaveRestriccionVale(Estado.Vale);
+        if not Grupos.TryGetValue(Clave, Afectado) then
+        begin
+          Emitidos := 0;
+          Canjeados := 0;
+          for Otro in Vales do
+            if MismaRestriccionVale(Estado.Vale, Otro.Vale) then
+            begin
+              Inc(Emitidos);
+              if Otro.Canjeado and not Otro.Anulado then
+                Inc(Canjeados);
+            end;
+          // Si no se congeló la regla, avisar sin atribuir una pérdida exacta.
+          Afectado := Estado.Vale.ReglaEmision = '';
+          if not Afectado then
+          begin
+            PermitidosAntes := ValesPermitidosTrasDevolucion(Estado.Vale, nil,
+              Antes, AEmpresa, '', 0, Emitidos);
+            PermitidosDespues := ValesPermitidosTrasDevolucion(Estado.Vale,
+              nil, Despues, AEmpresa, '', 0, Emitidos);
+            Afectado := (PermitidosDespues < Canjeados) and
+              (PermitidosDespues < PermitidosAntes);
+          end;
+          Grupos.Add(Clave, Afectado);
+        end;
+        if Afectado then
+          Result := Result + [Estado.Vale.Codigo];
+      end;
+  finally
+    Grupos.Free;
   end;
 end;
 

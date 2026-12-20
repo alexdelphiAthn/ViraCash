@@ -679,6 +679,7 @@
             Properties.Increment = 0.100000000000000000
             Properties.LargeIncrement = 1.000000000000000000
             Properties.MaxValue = 100.000000000000000000
+            Properties.UseCtrlIncrement = True
             Properties.OnEditValueChanged = tvDescuentoPropertiesEditValueChanged
             Width = 43
           end

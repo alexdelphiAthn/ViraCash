@@ -33,6 +33,7 @@ type
     Encontrado: Boolean;
     PrimeraOperacion: string;
     UltimaOperacion: string;
+    OperacionesVenta: Integer;
     Unidades: Currency;
   end;
 
@@ -80,6 +81,15 @@ type
     Caja: string;
     FechaDesde: TDate;
     FechaHasta: TDate;
+    CantidadOperaciones: Integer;
+    EfectivoIngresos: Currency;
+    EfectivoEntradas: Currency;
+    EfectivoSalidas: Currency;
+    EfectivoAnterior: Currency;
+    EfectivoCaja: Currency;
+    OtrosIngresos: Currency;
+    SaldoRecontar: Currency;
+    Retirada: Currency;
   end;
 
   TRecuentoHistoricoArqueo = record

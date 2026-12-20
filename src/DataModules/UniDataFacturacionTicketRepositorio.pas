@@ -425,8 +425,7 @@ const
     ' (1 + COALESCE(D.PORCENTAJE_IVA_DEP, 0) / 100), 2), ' +
     'NOW(), NOW(), :USUARIO, :USUARIO ' +
     'FROM fza_depositos_cliente D WHERE D.ID_DEPOSITO_DEP = :ID';
-  // Cierre como en la caja (CerrarDepositoCliente): la cantidad no se toca;
-  // la entrega es la fecha de la factura.
+  // El cierre conserva la cantidad original para el histórico.
   SQL_CERRAR_PRESTAMO =
     'UPDATE fza_depositos_cliente SET ESTADO_DEP = ''CERRADO'', ' +
     'FECHA_ENTREGA_DEP = :FECHA, USUARIO_MODIF = :USUARIO, ' +

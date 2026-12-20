@@ -26,7 +26,9 @@ type
     procedure unqryTablaGBeforeOpen(DataSet: TDataSet);
   private
     FUbicacionConsulta: TUbicacionSesion;
+    FUbicacionCaja: TUbicacionSesion;
   public
+    procedure AsignarUbicacionCaja(const AUbicacion: TUbicacionSesion);
     function ConsultaEnUbicacionActual: Boolean;
   end;
 
@@ -51,22 +53,25 @@ var
 
 begin
   // El perfil y la búsqueda por clave pueden reconstruir el SQL del listado.
-  Ubicacion := UbicacionSesion;
+  Ubicacion := FUbicacionCaja;
   AsignarParametro('EMPRESA', Ubicacion.Empresa);
   AsignarParametro('ALMACEN', Ubicacion.Almacen);
   AsignarParametro('CAJA', Ubicacion.Caja);
   FUbicacionConsulta := Ubicacion;
 end;
 
-function TdmDepositosCliente.ConsultaEnUbicacionActual: Boolean;
-var
-  Ubicacion: TUbicacionSesion;
+procedure TdmDepositosCliente.AsignarUbicacionCaja(
+  const AUbicacion: TUbicacionSesion);
 begin
-  Ubicacion := UbicacionSesion;
+  FUbicacionCaja := AUbicacion;
+end;
+
+function TdmDepositosCliente.ConsultaEnUbicacionActual: Boolean;
+begin
   Result := unqryTablaG.Active and
-    SameText(FUbicacionConsulta.Empresa, Ubicacion.Empresa) and
-    SameText(FUbicacionConsulta.Almacen, Ubicacion.Almacen) and
-    SameText(FUbicacionConsulta.Caja, Ubicacion.Caja);
+    SameText(FUbicacionConsulta.Empresa, FUbicacionCaja.Empresa) and
+    SameText(FUbicacionConsulta.Almacen, FUbicacionCaja.Almacen) and
+    SameText(FUbicacionConsulta.Caja, FUbicacionCaja.Caja);
 end;
 
 procedure ForceReferenceToClass(C: TClass); begin end;

@@ -422,26 +422,31 @@ procedure TfrmPrintOperacionesVenta.AjustarDescuentoSubtotales;
 const
   MEMOS_DESCUENTO: array[0..2] of string = (
     'MemoTotalVendedorDto', 'MemoTotalCajaDto', 'MemoTotalFechaDto');
-  BRUTO = 'SUM(IIF(<Ventas."ES_PRESTAMO"> = 1, 0, ' +
-    '<Ventas."BRUTO">),MasterData1)';
-  NETO = 'SUM(IIF(<Ventas."ES_PRESTAMO"> = 1, 0, ' +
+  PRESTAMO = '<Ventas."ES_PRESTAMO"> = 1';
+  EXCLUIR_DESCUENTO = '(' + PRESTAMO + ') or ' +
+    '(<Ventas."ARTICULO"> = ''ANTICIPO'') or ' +
+    '(<Ventas."ARTICULO"> = ''ACUENTA'')';
+  BRUTO = 'SUM(IIF(' + PRESTAMO + ', 0, <Ventas."BRUTO">),MasterData1)';
+  NETO = 'SUM(IIF(' + PRESTAMO + ', 0, ' +
     '<Ventas."NETO_ARTICULO">),MasterData1)';
   FORMULA_ANTERIOR = '[IIF(' + BRUTO + ' = 0, 0, (' + BRUTO +
     ' - ' + NETO + ') * 100 / ' + BRUTO + ')]';
-  LINEAS_VENTA = 'SUM(IIF(<Ventas."ES_PRESTAMO"> = 1, 0, 1),MasterData1)';
-  DESCUENTO_LINEA = 'SUM(IIF(<Ventas."ES_PRESTAMO"> = 1, 0, ' +
+  LINEAS_VENTA = 'SUM(IIF(' + PRESTAMO + ', 0, 1),MasterData1)';
+  DESCUENTO_LINEA = 'SUM(IIF(' + PRESTAMO + ', 0, ' +
     '<Ventas."PORCENTAJE_DTO">),MasterData1)';
-  FORMULA_NUEVA = '[IIF(' + LINEAS_VENTA + ' = 1, ' + DESCUENTO_LINEA +
+  FORMULA_1141 = '[IIF(' + LINEAS_VENTA + ' = 1, ' + DESCUENTO_LINEA +
     ', (' + BRUTO + ' - ' + NETO + ') * 100 * IIF(' + BRUTO +
     ' = 0, 0, 1) / IIF(' + BRUTO + ' = 0, 1, ' + BRUTO + '))]';
 var
   Nombre: string;
   Objeto: TfrxComponent;
   Memo: TfrxMemoView;
-  Expresion: string;
+  Expresion, FormulaDescuento: string;
 begin
-  // FZ-ISSUE-1141: conservar el descuento de la línea cuando es la única.
-  // Actualizar también los formatos guardados que usan la fórmula estándar.
+  // El porcentaje se calcula sobre los artículos, incluso si en el
+  // subtotal hay anticipos cobrados o aplicados.
+  FormulaDescuento := StringReplace(FORMULA_1141, 'IIF(' + PRESTAMO + ',',
+    'IIF(' + EXCLUIR_DESCUENTO + ',', [rfReplaceAll]);
   for Nombre in MEMOS_DESCUENTO do
   begin
     Objeto := frxrprt1.FindObject(Nombre);
@@ -450,8 +455,10 @@ begin
       Memo := TfrxMemoView(Objeto);
       Expresion := StringReplace(Memo.Text, #13, '', [rfReplaceAll]);
       Expresion := StringReplace(Expresion, #10, '', [rfReplaceAll]);
-      if SameText(Trim(Expresion), FORMULA_ANTERIOR) then
-        Memo.Text := FORMULA_NUEVA;
+      Expresion := Trim(Expresion);
+      if SameText(Expresion, FORMULA_ANTERIOR) or
+         SameText(Expresion, FORMULA_1141) then
+        Memo.Text := FormulaDescuento;
     end;
   end;
 end;

@@ -1190,11 +1190,17 @@ end;
 procedure TfrmModalDistribucionTiendas.MostrarAvisoAsignacion(
   const AAlmacen, ASku: string;
   const AResultado: TResultadoAsignacion);
+var
+  Aviso: string;
 begin
   case AResultado.Motivo of
     mapLimiteRecepcion:
-      MostrarAviso(Format(SAvisoDistribucionLimiteRecepcion, [
-        TextoUnidades(AResultado.CantidadAplicada)]));
+      begin
+        Aviso := Format(SAvisoDistribucionLimiteRecepcion, [
+          TextoUnidades(AResultado.CantidadAplicada)]);
+        MostrarAviso(Aviso);
+        ShowMessageDiferido_fza(Aviso);
+      end;
     mapSinUnidades:
       MostrarAviso(Format(SAvisoDistribucionSinUnidades, [
         TextoUnidades(AResultado.CantidadAplicada)]));
@@ -1567,8 +1573,8 @@ begin
       Result := GuardarSiHaceFalta
     else if FModelo.Modificado then
     begin
-      case MessageDlg_fza(SPreguntaGuardarDistribucion, mtConfirmation,
-             [mbYes, mbNo, mbCancel], 0) of
+      case MessageDlg_fza(Self, SPreguntaGuardarDistribucion, mtConfirmation,
+             [mbYes, mbNo, mbCancel], 0, mbCancel) of
         mrYes:
           Result := GuardarCambios;
         mrNo:

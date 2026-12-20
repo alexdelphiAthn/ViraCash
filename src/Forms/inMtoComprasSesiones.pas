@@ -145,6 +145,7 @@ type
     dbcCodigoPrvSes          : TcxGridDBColumn;
     dbcRazonSocialPrvSes     : TcxGridDBColumn;
     dbcNombrePrvSes          : TcxGridDBColumn;
+    dbcRefPrvSes             : TcxGridDBColumn;
     dbcCodigoTarSes          : TcxGridDBColumn;
     dbcUsuarioAltaSes        : TcxGridDBColumn;
     dlgFoto                  : TOpenDialog;
@@ -571,6 +572,7 @@ type
     function GuardarParaBloqueo: Boolean; override;
     function CloseQuery: Boolean; override;
     function CancelarEdicionConEscape: Boolean; override;
+    function VolverAListaAlDescartarCabecera: Boolean; override;
   protected
     procedure NotificarGuardado; override;
     procedure PrepararGuardado; override;
@@ -1343,16 +1345,29 @@ begin
     (not Assigned(Dmm) or not Dmm.HayCambiosDiferidosDocumento);
 end;
 
-procedure TfrmMtoComprasSesiones.btnGrabarClick(Sender: TObject);
+function TfrmMtoComprasSesiones.VolverAListaAlDescartarCabecera: Boolean;
 begin
+  Result := True;
+end;
+
+procedure TfrmMtoComprasSesiones.btnGrabarClick(Sender: TObject);
+var
+  LineaActiva: Integer;
+begin
+  LineaActiva := 0;
+  if (Dmm <> nil) and Dmm.unqrySesionLin.Active and
+     not Dmm.unqrySesionLin.IsEmpty then
+    LineaActiva := Dmm.unqrySesionLin.FieldByName('LINEA_SESLIN').AsInteger;
   LogSes('btnGrabarClick INICIO (delega al inherited)');
   inherited;
   LogSes('btnGrabarClick FIN. master/detail han hecho Post.');
   if FPropiedadesFamilia <> nil then
     FPropiedadesFamilia.GuardarBorrador;
-  if (Dmm <> nil) and Dmm.unqrySesionLin.Active then
-    ReordenarLineasSesion(
-      Dmm.unqrySesionLin.FieldByName('LINEA_SESLIN').AsInteger);
+  if (LineaActiva > 0) and (Dmm <> nil) and Dmm.unqrySesionLin.Active and
+     (Dmm.unqrySesionLin.State = dsBrowse) and
+     (Dmm.unqrySesionLin.FieldByName('LINEA_SESLIN').AsInteger <> LineaActiva)
+  then
+    Dmm.unqrySesionLin.Locate('LINEA_SESLIN', LineaActiva, []);
   // Tras Grabar, cxGrid limpia los Values[] no-bound al redibujar la
   // fila (los Posts del master/detail provocan re-fetch).
   RecargarTallasVisibles;

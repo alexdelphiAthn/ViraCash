@@ -196,6 +196,20 @@ resourcestring
     'El vale %s fue emitido en %s/%s/%s. Esta caja solo admite vales de %s.';
   SErrorValeCanjeNoDisponible =
     'El vale %s no está disponible: ya fue canjeado, está caducado o anulado.';
+  SAvisoValeYaCanjeado = 'El vale %s ya se canjeó.';
+  SAvisoValeAnulado = 'El vale %s está anulado.';
+  SAvisoValeCaducado = 'El vale %s ha caducado.';
+  SDetalleFechaCanjeVale = 'Fecha de canje: %s';
+  SDetalleTiendaCanjeVale = 'Tienda: %s';
+  SDetalleOperacionCanjeVale = 'Operación: %s';
+  SAvisoBusquedaValesSinCoincidencias =
+    'No se encontraron vales disponibles con los datos indicados.';
+  SConfirmarDevolucionConValePromocionalCanjeado =
+    'La devolución puede afectar a estos vales promocionales ya canjeados:' +
+    sLineBreak + '%s' + sLineBreak + sLineBreak +
+    'Revise las condiciones de la promoción. Puede volver para solicitar ' +
+    'la devolución del artículo bonificado.' + sLineBreak + sLineBreak +
+    '¿Continuar con el reembolso?';
   SErrorRedimirValeCaja =
     'No se pudo redimir el vale "%s". Filas afectadas: %d. Posibles causas: ' +
     'el vale no existe, ya fue redimido, está caducado o anulado.';

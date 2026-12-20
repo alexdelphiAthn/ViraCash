@@ -47,7 +47,6 @@
         Left = 8
         Top = 34
         TabOrder = 0
-        OnKeyDown = edtBuscarPropertiesKeyDown
         Width = 342
       end
       object btnBuscar: TcxButton

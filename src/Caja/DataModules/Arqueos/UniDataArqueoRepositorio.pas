@@ -235,6 +235,17 @@ begin
     'AND od.TIPO_OPERACION_OPCAJA IN (''VE'', ''DV'')) ';
 end;
 
+function SqlExcluirRetiradasDeCierre: string;
+begin
+  // La retirada se registra al final del arqueo, después del recuento.
+  Result :=
+    'AND NOT (o.TIPO_OPERACION_OPCAJA = ''GC'' ' +
+    'AND COALESCE(o.SERIE_REF_ORIGEN_OPCAJA, '''') = ''ARQUEO'' ' +
+    'AND COALESCE(o.NUMERO_REF_ORIGEN_OPCAJA, '''') <> '''' ' +
+    'AND o.NUMERO_REF_ORIGEN_OPCAJA = ' +
+    'COALESCE(o.CODIGO_ARQUEO_OPCAJA, '''')) ';
+end;
+
 function SqlContadores: string;
 begin
   Result :=
@@ -252,6 +263,7 @@ begin
     'AND FECHA_OPERACION_OPCAJA >= :pFDESDE ' +
     'AND FECHA_OPERACION_OPCAJA <= :pFHASTA ' +
     SqlExcluirOperacionesArqueadasAntes +
+    SqlExcluirRetiradasDeCierre +
     SqlExcluirLiquidacionDepositoArqueo +
     SQLExcluirVentaRetirada(
       'o.CODIGO_EMP_OPCAJA',
@@ -334,6 +346,7 @@ begin
     'AND o.FECHA_OPERACION_OPCAJA >= :pFDESDE ' +
     'AND o.FECHA_OPERACION_OPCAJA <= :pFHASTA ' +
     SqlExcluirOperacionesArqueadasAntes +
+    SqlExcluirRetiradasDeCierre +
     SqlExcluirLiquidacionDepositoArqueo +
     SQLExcluirVentaRetirada(
       'o.CODIGO_EMP_OPCAJA',
@@ -352,7 +365,8 @@ begin
   // pasado no cambie al liquidarse después.
   Result :=
     'SELECT COALESCE(SUM(d.PRECIO_VENTA_DEP ' +
-    '* COALESCE(d.CANTIDAD_PENDIENTE_DEP, 1)), 0) AS PRESTAMOS, ' +
+    '* COALESCE(d.CANTIDAD_ORIGINAL_DEP, d.CANTIDAD_PENDIENTE_DEP, 1)), ' +
+    '0) AS PRESTAMOS, ' +
     'COALESCE(SUM(CASE WHEN EXISTS (' +
     'SELECT 1 FROM fza_caja_operaciones ol ' +
     'WHERE ol.CODIGO_EMP_OPCAJA = d.CODIGO_EMP_DEP ' +
@@ -365,7 +379,8 @@ begin
       'ol.SERIE_FAC_OPCAJA',
       'ol.NUMERO_FAC_OPCAJA') +
     ') THEN 0 ELSE GREATEST(d.PRECIO_VENTA_DEP ' +
-    '* COALESCE(d.CANTIDAD_PENDIENTE_DEP, 1) - COALESCE((' +
+    '* COALESCE(d.CANTIDAD_ORIGINAL_DEP, d.CANTIDAD_PENDIENTE_DEP, 1) ' +
+    '- COALESCE((' +
     'SELECT SUM(oa.IMPORTE_TOTAL_OPCAJA) FROM fza_caja_operaciones oa ' +
     'WHERE oa.CODIGO_EMP_OPCAJA = d.CODIGO_EMP_DEP ' +
     'AND oa.ID_DEPOSITO_OPCAJA = d.ID_DEPOSITO_DEP ' +
@@ -796,7 +811,7 @@ begin
   // para que un arqueo de una temporada pasada siga siendo correcto
   // aunque los depósitos de entonces estén cerrados hoy:
   //
-  //   - Préstamos      = SUM(PRECIO_VENTA_DEP × CANTIDAD_PENDIENTE_DEP)
+  //   - Préstamos      = precio unitario por cantidad original.
   //                      de los depósitos cuya FECHA_CREACION_DEP cae
   //                      en el rango. Da el valor de la mercancía
   //                      comprometida en el período (independiente del

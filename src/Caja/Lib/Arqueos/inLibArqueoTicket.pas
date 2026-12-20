@@ -49,7 +49,11 @@ type
                                        IRepositorioArqueoTicket;
                                        const AArqueo: TArqueoCaja);
     class procedure EscribirTotales(ATicket: TTicketTermico;
-                                    const AArqueo: TArqueoCaja);
+      const AArqueo: TArqueoCaja; ARetirada: Currency);
+    class procedure ImprimirResumen(const APreview: IPreviewTicket;
+      const ARepositorioTicket: IRepositorioArqueoTicket;
+      const AParametrosCaja: IParametrosCaja; const Arqueo: TArqueoCaja;
+      const ANombreImpresora: string; ADuplicado: Boolean; ARetirada: Currency);
     class procedure EscribirDevolucionesPorFP(ATicket: TTicketTermico;
                                               const ARepositorio:
                                               IRepositorioArqueoTicket;
@@ -94,6 +98,7 @@ type
       const APreview: IPreviewTicket;
       const ARepositorioTicket: IRepositorioArqueoTicket;
       const AContextoSesion: IContextoSesionAplicacion;
+      const ACodigoArqueo: string;
       const AArqueo: TArqueoCaja;
       const ALineas: TArray<TArqueoRecuentoLinea>;
       ATotalSistema: Currency;
@@ -205,11 +210,15 @@ begin
   ATicket.LineaSeparadora('-');
   ATicket.TextoColumnas(
     STicketOperaciones,
-    IntToStr(AArqueo.CantidadVentas));
+    IntToStr(AArqueo.CantidadOperaciones));
   if oContadores.Encontrado then
+  begin
+    ATicket.TextoColumnas(STicketOperacionesVenta,
+      IntToStr(oContadores.OperacionesVenta));
     ATicket.TextoColumnas(
       STicketUnidadesVenta,
       FmtImp(oContadores.Unidades));
+  end;
 end;
 
 // =============================================================================
@@ -217,7 +226,7 @@ end;
 // =============================================================================
 
 class procedure TArqueoTicket.EscribirTotales(ATicket: TTicketTermico;
-                                              const AArqueo: TArqueoCaja);
+  const AArqueo: TArqueoCaja; ARetirada: Currency);
 begin
   ATicket.Alinear(alIzquierda);
 
@@ -287,6 +296,8 @@ begin
   ATicket.Negrita(True);
   ATicket.TextoColumnas(STicketSaldoRecontar, FmtImp(AArqueo.SaldoRecontar));
   ATicket.Negrita(False);
+  if ARetirada <> 0 then
+    ATicket.TextoColumnas(STicketRetirada, FmtImp(ARetirada));
 end;
 
 class procedure TArqueoTicket.EscribirDevolucionesPorFP(
@@ -485,14 +496,16 @@ class procedure TArqueoTicket.EscribirResumenSerie(ATicket: TTicketTermico;
                                                   const ARepositorio:
                                                   IRepositorioArqueoTicket;
                                                   const AArqueo: TArqueoCaja);
+const
+  ANCHO_SERIE_Y_BASE = 16;
 var
   aLineas: TArray<TResumenSerieArqueo>;
   dBase, dCuota, dTotal, dPorc: Currency;
+  sSerie, sBase: string;
   iLinea: Integer;
 begin
-  // Una fila por serie. % IVA se calcula como tipo efectivo
-  // (cuota / base * 100). Si la serie mezcla varios tipos de IVA la cifra
-  // del % es la media ponderada, no un tipo concreto.
+  // El porcentaje de IVA efectivo es la cuota dividida por la base.
+  // Si la serie mezcla tipos de IVA, se muestra la media ponderada.
   aLineas := ARepositorio.ListarResumenSerie(
     AArqueo);
   if Length(aLineas) > 0 then
@@ -501,10 +514,7 @@ begin
     ATicket.Negrita(True);
     ATicket.EscribirLinea(STicketResumenVentasSerie);
     ATicket.Negrita(False);
-    // El formato debe sumar exactamente N_CHAR_LIN (42) para que la columna
-    // TOTAL acabe en el margen derecho, igual que el resto del ticket. Sin
-    // espacio entre SERIE y BASE: la serie va a la izquierda y el importe a
-    // la derecha, así no se pegan. 7+9+1+5+1+9+1+9 = 42.
+    // Serie y base comparten las primeras 16 de las 42 columnas.
     ATicket.EscribirLinea(
       Format(
         '%-7s%9s %5s %9s %9s',
@@ -523,13 +533,17 @@ begin
         dPorc := (dCuota / dBase) * 100
       else
         dPorc := 0;
-      ATicket.EscribirLinea(
-        Format('%-7s%9s %5s %9s %9s',
-               [Copy(aLineas[iLinea].Serie, 1, 7),
-                 FmtImp(dBase),
-                FormatFloat('0.00', dPorc),
-                FmtImp(dCuota),
-                FmtImp(dTotal)]));
+      sSerie := aLineas[iLinea].Serie;
+      sBase := FmtImp(dBase);
+      if (sSerie <> '') and
+         (Length(sSerie) + Length(sBase) >= ANCHO_SERIE_Y_BASE) then
+      begin
+        ATicket.EscribirLinea(sSerie);
+        sSerie := '';
+      end;
+      ATicket.EscribirLinea(Format('%s%*s %5s %9s %9s',
+        [sSerie, ANCHO_SERIE_Y_BASE - Length(sSerie), sBase,
+         FormatFloat('0.00', dPorc), FmtImp(dCuota), FmtImp(dTotal)]));
       Inc(iLinea);
     end;
   end;
@@ -554,18 +568,20 @@ class procedure TArqueoTicket.Imprimir(
                                       AFechaHasta: TDate;
                                       const ANombreImpresora: string = 'DEBUG';
                                       ADuplicado: Boolean = False);
+begin
+  ImprimirResumen(APreview, ARepositorioTicket, AParametrosCaja,
+    ARepositorioArqueo.Calcular(AEmpresa, AAlmacen, ACaja,
+      AFechaDesde, AFechaHasta), ANombreImpresora, ADuplicado, 0);
+end;
+
+class procedure TArqueoTicket.ImprimirResumen(const APreview: IPreviewTicket;
+  const ARepositorioTicket: IRepositorioArqueoTicket;
+  const AParametrosCaja: IParametrosCaja; const Arqueo: TArqueoCaja;
+  const ANombreImpresora: string; ADuplicado: Boolean; ARetirada: Currency);
 var
-  Arqueo: TArqueoCaja;
   Ticket: TTicketTermico;
   ComandosESC, RutaPDF: string;
 begin
-  Arqueo := ARepositorioArqueo.Calcular(
-    AEmpresa,
-    AAlmacen,
-    ACaja,
-    AFechaDesde,
-    AFechaHasta);
-
   Ticket := TTicketTermico.Create(ANombreImpresora, nil, ttArqueo);
   try
     Ticket.Inicializar;
@@ -574,18 +590,18 @@ begin
     EscribirCabeceraEmpresa(
       Ticket,
       ARepositorioTicket,
-      AEmpresa);
+      Arqueo.Empresa);
 
     // Título del arqueo
     Ticket.SaltarLineas(1);
     Ticket.Alinear(alCentro);
     Ticket.Negrita(True);
-    Ticket.EscribirLinea(Format(STicketArqueoCaja, [ACaja]));
+    Ticket.EscribirLinea(Format(STicketArqueoCaja, [Arqueo.Caja]));
     Ticket.EscribirLinea(STicketPeriodoSeleccionado);
     Ticket.EscribirLinea(Format(STicketDesde,
-      [FormatDateTime('dd/mm/yy hh:nn:ss', AFechaDesde)]));
+      [FormatDateTime('dd/mm/yy hh:nn:ss', Arqueo.FechaDesde)]));
     Ticket.EscribirLinea(Format(STicketHasta,
-      [FormatDateTime('dd/mm/yy hh:nn:ss', AFechaHasta)]));
+      [FormatDateTime('dd/mm/yy hh:nn:ss', Arqueo.FechaHasta)]));
     Ticket.EscribirLinea(STicketPendientesAnteriores);
     Ticket.Negrita(False);
     // Marca de reimpresión: el arqueo original ya se emitió en su día
@@ -604,7 +620,7 @@ begin
       Arqueo);
 
     // Totales
-    EscribirTotales(Ticket, Arqueo);
+    EscribirTotales(Ticket, Arqueo, ARetirada);
 
     // Devoluciones desglosadas por forma de pago
     EscribirDevolucionesPorFP(
@@ -659,6 +675,7 @@ end;
 // =============================================================================
 
 function CrearDatosPresentacionCierre(
+  const ACodigoArqueo: string;
   const AArqueo: TArqueoCaja;
   const ALineas: TArray<TArqueoRecuentoLinea>;
   ATotalSistema: Currency;
@@ -675,6 +692,7 @@ function CrearDatosPresentacionCierre(
   ADuplicado: Boolean): TDatosPresentacionCierreArqueo;
 begin
   Result := Default(TDatosPresentacionCierreArqueo);
+  Result.CodigoArqueo := ACodigoArqueo;
   Result.Arqueo := AArqueo;
   Result.Lineas := ALineas;
   Result.TotalSistema := ATotalSistema;
@@ -695,6 +713,7 @@ class procedure TArqueoTicket.ImprimirCierre(
   const APreview: IPreviewTicket;
   const ARepositorioTicket: IRepositorioArqueoTicket;
   const AContextoSesion: IContextoSesionAplicacion;
+  const ACodigoArqueo: string;
   const AArqueo: TArqueoCaja;
   const ALineas: TArray<TArqueoRecuentoLinea>;
   ATotalSistema: Currency;
@@ -719,8 +738,8 @@ var
 begin
   dInstanteEmision := Now;
   oDatos := CrearDatosPresentacionCierre(
-    AArqueo, ALineas, ATotalSistema, ATotalRecuento, ADiferencia,
-    ARetirada, AConceptoRetirada, AEfectivoDejado,
+    ACodigoArqueo, AArqueo, ALineas, ATotalSistema, ATotalRecuento,
+    ADiferencia, ARetirada, AConceptoRetirada, AEfectivoDejado,
     ADesgloseBilletes, AObservaciones, AVendedor,
     AContextoSesion.Identidad.Usuario, dInstanteEmision, ADuplicado);
   // Meteorología y cuaderno de bitácora de los días del arqueo, en el
@@ -767,6 +786,7 @@ class procedure TArqueoTicket.ImprimirDesdeHistorico(
 var
   dFechaHasta: TDate;
   oRango: TRangoHistoricoArqueo;
+  Arqueo: TArqueoCaja;
 begin
   oRango := ARepositorioTicket.ObtenerRangoHistorico(
     AEmpresa,
@@ -781,18 +801,18 @@ begin
     if (Frac(oRango.FechaDesde) = 0) and
        (Frac(dFechaHasta) = 0) then
       dFechaHasta := dFechaHasta + EncodeTime(23, 59, 59, 0);
-    Imprimir(
-      APreview,
-      ARepositorioArqueo,
-      ARepositorioTicket,
-      AParametrosCaja,
-      oRango.Empresa,
-      oRango.Almacen,
-      oRango.Caja,
-      oRango.FechaDesde,
-      dFechaHasta,
-      ANombreImpresora,
-      True);
+    Arqueo := ARepositorioArqueo.Calcular(oRango.Empresa, oRango.Almacen,
+      oRango.Caja, oRango.FechaDesde, dFechaHasta);
+    Arqueo.CantidadOperaciones := oRango.CantidadOperaciones;
+    Arqueo.EfectivoIngresos := oRango.EfectivoIngresos;
+    Arqueo.EfectivoEntradas := oRango.EfectivoEntradas;
+    Arqueo.EfectivoSalidas := oRango.EfectivoSalidas;
+    Arqueo.EfectivoAnterior := oRango.EfectivoAnterior;
+    Arqueo.EfectivoCaja := oRango.EfectivoCaja;
+    Arqueo.OtrosIngresos := oRango.OtrosIngresos;
+    Arqueo.SaldoRecontar := oRango.SaldoRecontar;
+    ImprimirResumen(APreview, ARepositorioTicket, AParametrosCaja,
+      Arqueo, ANombreImpresora, True, oRango.Retirada);
   end;
 end;
 
@@ -841,6 +861,7 @@ begin
       APreview,
       ARepositorioTicket,
       AContextoSesion,
+      ACodigoArqueo,
       oCierre.Arqueo,
       aLineas,
       oCierre.TotalSistema,

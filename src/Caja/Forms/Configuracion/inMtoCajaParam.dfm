@@ -87,9 +87,16 @@
       OnKeyDown = edtBusquedaKeyDown
       Width = 292
     end
+    object lblEstadoAmbito: TLabel
+      Left = 21
+      Top = 38
+      Transparent = True
+      Visible = False
+    end
     object cmbGrupoUsuario: TcxComboBox
       Left = 496
       Top = 15
+      Properties.DropDownListStyle = lsFixedList
       Properties.ReadOnly = False
       Properties.OnChange = cmbGrupoUsuarioPropertiesChange
       TabOrder = 1

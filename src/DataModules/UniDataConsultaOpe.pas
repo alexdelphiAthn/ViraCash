@@ -50,6 +50,7 @@ type
     qryOperacion:    TUniQuery;
     qryPagos:        TUniQuery;
     qryVales:        TUniQuery;
+    qryValesPromocionales: TUniQuery;
     qryMovimientos:  TUniQuery;
     qryCliente:      TUniQuery;
     qryDepositos:    TUniQuery;
@@ -59,6 +60,7 @@ type
     dsOperacion:     TDataSource;
     dsPagos:         TDataSource;
     dsVales:         TDataSource;
+    dsValesPromocionales: TDataSource;
     dsMovimientos:   TDataSource;
     dsCliente:       TDataSource;
     dsDepositos:     TDataSource;
@@ -123,6 +125,7 @@ type
     procedure InvalidarCacheMaestro;
     function  TienePagos:       Boolean;
     function  TieneVales:       Boolean;
+    function TieneValesPromocionales: Boolean;
     function  TieneMovimientos: Boolean;
     function  TieneCliente:     Boolean;
     function  HayClienteIdentificado: Boolean;
@@ -142,7 +145,8 @@ implementation
 
 uses
   inLibMsgComun, UniDataRectificativasSql, inLibReimpresionOperacionCaja,
-  UniDataFacturasListado, UniDataVerifactuEsquema;
+  UniDataFacturasListado, UniDataVerifactuEsquema,
+  UniDataFormatoDocumentoRepositorio;
 
 const
   // Cliente de mostrador con el que se emiten las ventas anonimas.
@@ -171,11 +175,22 @@ begin
   qryOperacion.Connection   := FConexion;
   qryPagos.Connection       := FConexion;
   qryVales.Connection       := FConexion;
+  qryValesPromocionales.Connection := FConexion;
   qryMovimientos.Connection := FConexion;
   qryCliente.Connection     := FConexion;
   qryDepositos.Connection   := FConexion;
   qryFactura.Connection     := FConexion;
   qryFacturaLin.Connection  := FConexion;
+end;
+
+function SqlValePromocionalDeFactura(const ASerie, ANumero: string): string;
+begin
+  Result := '((v.SERIE_ORIGEN_VPROM = ' + ASerie +
+    ' AND v.NUMERO_ORIGEN_VPROM = ' + ANumero + ') OR ' +
+    '(v.SERIE_CANJE_VPROM = ' + ASerie +
+    ' AND v.NUMERO_CANJE_VPROM = ' + ANumero + ') OR ' +
+    '(v.SERIE_ANULACION_VPROM = ' + ASerie +
+    ' AND v.NUMERO_ANULACION_VPROM = ' + ANumero + '))';
 end;
 
 // Filtro de texto libre del maestro: numero de operacion, numero de
@@ -206,6 +221,12 @@ begin
     'CONCAT(''%'', :PTXT, ''%'') ' +
     '                      ) '                                             +
     '                   ) '                                                +
+    '         OR (CHAR_LENGTH(:PTXT) = 32 AND EXISTS (' +
+    '           SELECT 1 FROM fza_caja_vales_promocion v ' +
+    '           WHERE v.CODIGO_VPROM = :PTXT ' +
+    '           AND v.CODIGO_EMP_VPROM = o.CODIGO_EMP_OPCAJA AND ' +
+    SqlValePromocionalDeFactura('COALESCE(fd.SERIE_FAC, fo.SERIE_FAC)',
+      'COALESCE(fd.NUMERO_FAC, fo.NUMERO_FAC)') + ')) ' +
     '       ) ';
 end;
 
@@ -447,6 +468,30 @@ begin
     '    AND v.CODIGO_CAJA_RED_VL       = :PCAJA '                    +
     '    AND v.NUMERO_OPERACION_RED_VL  = :PNUMOP) '                  +
     'ORDER BY ROL_VL, CODIGO_VL ';
+
+  qryValesPromocionales.SQL.Text :=
+    'SELECT v.CODIGO_VPROM, v.PAGINA_VPROM, v.ARTICULOS_VPROM, ' +
+    'v.FAMILIA_VPROM, v.INSTANTE_CANJE_VPROM, v.INSTANTE_ANULACION_VPROM, ' +
+    'v.MOTIVO_ANULACION_VPROM, CASE ' +
+    'WHEN v.INSTANTE_ANULACION_VPROM IS NOT NULL THEN ''ANULADO'' ' +
+    'WHEN v.INSTANTE_CANJE_VPROM IS NOT NULL THEN ''CANJEADO'' ' +
+    'ELSE ''PENDIENTE'' END AS ESTADO, ' +
+    ExpresionSqlFormatoDocumento('e.FORMATO_DOCUMENTO_EMP',
+      'v.SERIE_ORIGEN_VPROM', 'v.NUMERO_ORIGEN_VPROM') +
+      ' AS DOCUMENTO_ORIGEN, ' +
+    'CASE WHEN v.NUMERO_CANJE_VPROM IS NOT NULL THEN ' +
+    ExpresionSqlFormatoDocumento('e.FORMATO_DOCUMENTO_EMP',
+      'v.SERIE_CANJE_VPROM', 'v.NUMERO_CANJE_VPROM') +
+      ' END AS DOCUMENTO_CANJE, ' +
+    'CASE WHEN v.NUMERO_ANULACION_VPROM IS NOT NULL THEN ' +
+    ExpresionSqlFormatoDocumento('e.FORMATO_DOCUMENTO_EMP',
+      'v.SERIE_ANULACION_VPROM', 'v.NUMERO_ANULACION_VPROM') +
+      ' END AS DOCUMENTO_ANULACION ' +
+    'FROM fza_caja_vales_promocion v LEFT JOIN fza_empresas e ' +
+    'ON e.CODIGO_EMP_EMP = v.CODIGO_EMP_VPROM ' +
+    'WHERE v.CODIGO_EMP_VPROM = :PEMP AND ' +
+    SqlValePromocionalDeFactura(':PSERIE', ':PNROFAC') +
+    ' ORDER BY v.CODIGO_VPROM';
 end;
 
 procedure TdmConsultaOpe.ConfigurarConsultasMovimientoCliente;
@@ -528,7 +573,11 @@ begin
     '       MAX(d.PRECIO_VENTA_DEP)          AS PRECIO_VENTA_DEP, '   +
     '       MAX(d.PORCENTAJE_IVA_DEP)        AS PORCENTAJE_IVA_DEP, ' +
     '       MAX(d.IMPORTE_ANTICIPO_DEP)      AS IMPORTE_ANTICIPO_DEP, ' +
-    '       MAX(d.IMPORTE_PENDIENTE_DEP)     AS IMPORTE_PENDIENTE_DEP, ' +
+    '       MAX(CASE WHEN d.ESTADO_DEP = ''PENDIENTE'' THEN GREATEST(0, ' +
+    '         COALESCE(d.PRECIO_VENTA_DEP, 0) * ' +
+    '         COALESCE(d.CANTIDAD_PENDIENTE_DEP, 1) - ' +
+    '         COALESCE(d.IMPORTE_ANTICIPO_DEP, 0)) ELSE 0 END) ' +
+    '         AS IMPORTE_PENDIENTE_DEP, ' +
     '       MAX(d.ESTADO_DEP)                AS ESTADO_DEP, '         +
     '       MIN(d.FECHA_CREACION_DEP)        AS FECHA_CREACION_DEP, ' +
     '       MAX(d.FECHA_ENTREGA_DEP)         AS FECHA_ENTREGA_DEP, '  +
@@ -618,6 +667,7 @@ begin
   qryOperacion.Close;
   qryPagos.Close;
   qryVales.Close;
+  qryValesPromocionales.Close;
   qryMovimientos.Close;
   qryCliente.Close;
   qryDepositos.Close;
@@ -708,6 +758,16 @@ begin
   qryFactura.ParamByName('PSERIE').AsString  := ASerie;
   qryFactura.ParamByName('PNROFAC').AsString := ANroFac;
   AbrirSeguro(qryFactura, 'Facturas');
+  qryValesPromocionales.Close;
+  if qryFactura.Active and not qryFactura.IsEmpty then
+  begin
+    qryValesPromocionales.ParamByName('PEMP').AsString := AEmp;
+    qryValesPromocionales.ParamByName('PSERIE').AsString :=
+      qryFactura.FieldByName('SERIE_FAC').AsString;
+    qryValesPromocionales.ParamByName('PNROFAC').AsString :=
+      qryFactura.FieldByName('NUMERO_FAC').AsString;
+    AbrirSeguro(qryValesPromocionales, 'Vales promocionales');
+  end;
   if (not qryFactura.IsEmpty) and (Trim(ASerie) <> '')
      and (Trim(ANroFac) <> '') then
   begin
@@ -833,6 +893,7 @@ begin
     qryOperacion.Close;
     qryPagos.Close;
     qryVales.Close;
+    qryValesPromocionales.Close;
     qryMovimientos.Close;
     qryCliente.Close;
     qryDepositos.Close;
@@ -906,6 +967,11 @@ end;
 function TdmConsultaOpe.TieneVales: Boolean;
 begin
   Result := qryVales.Active and (not qryVales.IsEmpty);
+end;
+
+function TdmConsultaOpe.TieneValesPromocionales: Boolean;
+begin
+  Result := qryValesPromocionales.Active and not qryValesPromocionales.IsEmpty;
 end;
 
 function TdmConsultaOpe.TieneMovimientos: Boolean;

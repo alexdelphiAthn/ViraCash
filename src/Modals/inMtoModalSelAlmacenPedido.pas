@@ -31,6 +31,9 @@ type
     FEntrada: TEntradaPresentacionRecepcionPedidoCompra;
     FFormaPago: string;
     function Configurar: TConfiguracionOpcionesDocumento;
+    function AlmacenPropuesto: string;
+    function ConfirmarAlmacenRecepcion(const AOpciones: TOpcionesDocumento;
+      out AMensaje: string): Boolean;
     function Temporadas: TElementosOpcionesDocumento;
     function AlbaranesAbiertos: TElementosOpcionesDocumento;
     function CampoTexto(const AClave, AEtiqueta, AValor: string;
@@ -50,8 +53,8 @@ type
 implementation
 
 uses
-  Data.DB,
-  inLibMsgVentas, inLibMsgOpcionesDocumento,
+  Data.DB, Vcl.Dialogs,
+  inLibMensajesVcl, inLibMsgVentas, inLibMsgOpcionesDocumento,
   inLibVentasPantallaIntf, inLibSeleccionAlmacenPersistenciaIntf,
   UniDataVentasPantallaComposicion,
   inMtoModalOpcionesDocumento, UniDataOpcionesDocumentoRepositorio;
@@ -129,6 +132,45 @@ begin
   Result.Elementos := AElementos;
 end;
 
+function TfrmModalSelAlmacenPedido.AlmacenPropuesto: string;
+begin
+  Result := Trim(FEntrada.AlmacenSugerido);
+  if Result = '' then
+    Result := Trim(FEntrada.AlmacenAlternativo);
+end;
+
+function TfrmModalSelAlmacenPedido.ConfirmarAlmacenRecepcion(
+  const AOpciones: TOpcionesDocumento; out AMensaje: string): Boolean;
+var
+  Propuesto, Elegido: string;
+  Almacenes: TElementosOpcionesDocumento;
+  Lector: ILectorOpcionesDocumento;
+
+  function TextoAlmacen(const ACodigo: string): string;
+  var
+    Almacen: TElementoOpcionesDocumento;
+  begin
+    Result := ACodigo;
+    for Almacen in Almacenes do
+      if SameText(Almacen.Codigo, ACodigo) and (Trim(Almacen.Nombre) <> '') then
+        Result := ACodigo + ' - ' + Almacen.Nombre;
+  end;
+
+begin
+  AMensaje := '';
+  Propuesto := AlmacenPropuesto;
+  Elegido := Trim(AOpciones.Almacen);
+  Result := (Propuesto = '') or SameText(Propuesto, Elegido);
+  if not Result then
+  begin
+    Lector := CrearLectorOpcionesDocumentoUniDAC(ConexionPrincipal);
+    Almacenes := Lector.ListarAlmacenes(FEntrada.CodigoEmpresa);
+    Result := MessageDlg_fza(Format(SPreguntaAlmacenRecepcionDistinto,
+      [TextoAlmacen(Propuesto), TextoAlmacen(Elegido)]),
+      mtWarning, [mbYes, mbNo], 0, mbNo) = mrYes;
+  end;
+end;
+
 function TfrmModalSelAlmacenPedido.Configurar:
   TConfiguracionOpcionesDocumento;
 var
@@ -146,9 +188,7 @@ begin
     [FEntrada.SeriePedido, FEntrada.NumeroPedido]);
   Result.Tipos := [oTipo];
   Result.Propuesta.Empresa := FEntrada.CodigoEmpresa;
-  Result.Propuesta.Almacen := FEntrada.AlmacenSugerido;
-  if Result.Propuesta.Almacen = '' then
-    Result.Propuesta.Almacen := FEntrada.AlmacenAlternativo;
+  Result.Propuesta.Almacen := AlmacenPropuesto;
   Result.Propuesta.Tipo := 'AB';
   Result.Propuesta.Fecha := Date;
   Result.Propuesta.Hora := Time;
@@ -165,9 +205,9 @@ begin
     SCaptionAnadirADocumentoOpcionesDocumento, '', AlbaranesAbiertos);
   oExistente.DeshabilitaConValor := [codSerie, codNumero, codFecha,
     codFormaPago];
-  if Length(oExistente.Elementos) > 0 then
-    Result.Propuesta.Adicionales := Result.Propuesta.Adicionales +
-      [oExistente];
+  // Reservar la misma fila antes y después de la primera recepción.
+  Result.Propuesta.Adicionales := Result.Propuesta.Adicionales + [oExistente];
+  Result.Validar := ConfirmarAlmacenRecepcion;
   Result.Visibles := [codEmpresa, codAlmacen, codSerie, codNumero,
     codFecha, codHora, codFormaPago];
   Result.Fijos := [codEmpresa];

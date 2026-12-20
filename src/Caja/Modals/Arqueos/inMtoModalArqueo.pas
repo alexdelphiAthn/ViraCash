@@ -359,12 +359,13 @@ type
     function DebeImprimirCierre: Boolean;
     procedure MostrarErrorPreparacion(
       const APreparacion: TResultadoPreparacionModalArqueo);
-    procedure PersistirArqueo(
+    function PersistirArqueo(
       const AEntrada: TEntradaGrabacionModalArqueo;
-      const APreparacion: TResultadoPreparacionModalArqueo);
+      const APreparacion: TResultadoPreparacionModalArqueo): string;
     procedure ImprimirCierre(
       const AEntrada: TEntradaGrabacionModalArqueo;
-      const APreparacion: TResultadoPreparacionModalArqueo);
+      const APreparacion: TResultadoPreparacionModalArqueo;
+      const ACodigoArqueo: string);
     procedure GrabarArqueo;
     procedure AplicarEstiloCaja;
     procedure ColocarBotonesCaja;
@@ -1879,13 +1880,13 @@ begin
   end;
 end;
 
-procedure TfrmModalArqueo.PersistirArqueo(
+function TfrmModalArqueo.PersistirArqueo(
   const AEntrada: TEntradaGrabacionModalArqueo;
-  const APreparacion: TResultadoPreparacionModalArqueo);
+  const APreparacion: TResultadoPreparacionModalArqueo): string;
 begin
   Screen.Cursor := crHourGlass;
   try
-    FOperacionArqueo.Grabar(AEntrada, APreparacion);
+    Result := FOperacionArqueo.Grabar(AEntrada, APreparacion);
   finally
     Screen.Cursor := crDefault;
   end;
@@ -1893,12 +1894,14 @@ end;
 
 procedure TfrmModalArqueo.ImprimirCierre(
   const AEntrada: TEntradaGrabacionModalArqueo;
-  const APreparacion: TResultadoPreparacionModalArqueo);
+  const APreparacion: TResultadoPreparacionModalArqueo;
+  const ACodigoArqueo: string);
 begin
   TArqueoTicket.ImprimirCierre(
     PreviewTicket,
     FRepositorioArqueoTicket,
     ContextoSesion,
+    ACodigoArqueo,
     AEntrada.Arqueo,
     APreparacion.Plan.Lineas,
     APreparacion.Plan.TotalSistema,
@@ -1918,6 +1921,7 @@ procedure TfrmModalArqueo.GrabarArqueo;
 var
   Entrada: TEntradaGrabacionModalArqueo;
   Preparacion: TResultadoPreparacionModalArqueo;
+  CodigoArqueo: string;
 begin
   if (FConn <> nil) and FConn.Connected and
      Assigned(FOperacionArqueo) then
@@ -1931,9 +1935,9 @@ begin
     else if ConfirmarGrabacion(Entrada) then
     begin
       try
-        PersistirArqueo(Entrada, Preparacion);
+        CodigoArqueo := PersistirArqueo(Entrada, Preparacion);
         if DebeImprimirCierre then
-          ImprimirCierre(Entrada, Preparacion);
+          ImprimirCierre(Entrada, Preparacion, CodigoArqueo);
       except
         on E: EArqueoDesactualizado do
           MessageDlg_fza(E.Message, mtWarning, [mbOK], 0);

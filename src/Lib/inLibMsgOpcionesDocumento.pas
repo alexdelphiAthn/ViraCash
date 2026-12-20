@@ -126,6 +126,8 @@ resourcestring
     '%s / %s  (%s, %s)';
   STituloAlbaranPedidoCompraOpcionesDocumento =
     'Crear albarán desde pedido de compra';
+  SPreguntaAlmacenRecepcionDistinto =
+    'El almacén propuesto para la recepción es %s. ¿Desea recibir en %s?';
   SNombreAlbaranCompraOpcionesDocumento =
     'Albarán de compra';
   SCaptionReferenciaProveedorOpcionesDocumento =

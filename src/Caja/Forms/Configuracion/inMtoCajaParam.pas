@@ -43,6 +43,7 @@ type
     cmbGrupoUsuario: TcxComboBox;
     btnGuardar: TcxButton;
     btnChangeId: TcxButton;
+    lblEstadoAmbito: TLabel;
     JvInspector1: TJvInspector;
     JvInspectorDotNETPainter1: TJvInspectorDotNETPainter;
     ActionList1: TActionList;
@@ -790,6 +791,13 @@ begin
     JvInspector1.ReadOnly := bSoloLectura;
     btnGuardar.Enabled    := not bSoloLectura;
     actGuardar.Enabled    := not bSoloLectura;
+    if not FCargaCorrecta then
+      lblEstadoAmbito.Caption := SAvisoParametrosCajaAmbitoSinCargar
+    else if bSoloLectura then
+      lblEstadoAmbito.Caption := SAvisoParametrosCajaAmbitoSoloLectura
+    else
+      lblEstadoAmbito.Caption := '';
+    lblEstadoAmbito.Visible := bSoloLectura;
   end;
 end;
 

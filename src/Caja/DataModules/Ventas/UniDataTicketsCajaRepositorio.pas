@@ -76,6 +76,8 @@ type
     function ListarValesTicket(
       const AContexto: TContextoOperacionTicketCaja):
       TArray<TValeTicketCaja>;
+    function ListarCanjesPromocionTicket(const AEmpresa, ASerie,
+      ANumero: string): TArray<TCanjePromocionTicketCaja>;
     function ObtenerEmpresaRecordatorio(
       const AEmpresa: string): TEmpresaRecordatorioTicketCaja;
     function ListarAnticiposRecordatorio(
@@ -127,7 +129,8 @@ const
   SQL_NUEVOS_DEPOSITOS_RESGUARDO =
     'SELECT d.CODIGO_UNIDAD_DEP, a.DESCRIPCION_ART, ' +
     'd.CODIGO_CLI_DEP, ' +
-    '(d.PRECIO_VENTA_DEP * d.CANTIDAD_PENDIENTE_DEP) AS TOTAL_PVP ' +
+    '(d.PRECIO_VENTA_DEP * COALESCE(d.CANTIDAD_ORIGINAL_DEP, ' +
+    'd.CANTIDAD_PENDIENTE_DEP, 1)) AS TOTAL_PVP ' +
     'FROM fza_depositos_cliente d ' +
     'LEFT JOIN fza_articulos a ' +
     'ON a.CODIGO_ART_ART = d.CODIGO_ART_DEP ' +
@@ -160,7 +163,8 @@ const
   SQL_DEPOSITOS_DEVUELTOS_RESGUARDO =
     'SELECT d.CODIGO_UNIDAD_DEP, a.DESCRIPCION_ART, ' +
     'd.CODIGO_CLI_DEP, ' +
-    '(d.PRECIO_VENTA_DEP * d.CANTIDAD_PENDIENTE_DEP) AS TOTAL_PVP ' +
+    '(d.PRECIO_VENTA_DEP * COALESCE(d.CANTIDAD_ORIGINAL_DEP, ' +
+    'd.CANTIDAD_PENDIENTE_DEP, 1)) AS TOTAL_PVP ' +
     'FROM fza_depositos_cliente d ' +
     'LEFT JOIN fza_articulos a ' +
     'ON a.CODIGO_ART_ART = d.CODIGO_ART_DEP ' +
@@ -256,6 +260,15 @@ const
     'AND p.CODIGO_ALM_PAGO = :ALM ' +
     'AND p.CODIGO_CAJA_PAGO = :CAJA ' +
     'AND p.NUMERO_OPERACION_PAGO = :OP ' +
+    // La emisión del vale se imprime en su propia sección del ticket.
+    'AND NOT (p.CODIGO_FP_CFP = ''VALE'' ' +
+    'AND p.IMPORTE_ENTREGADO_PAGO < 0 ' +
+    'AND EXISTS (SELECT 1 FROM fza_caja_vales v ' +
+    'WHERE v.CODIGO_EMP_EMI_VL = p.CODIGO_EMP_PAGO ' +
+    'AND v.CODIGO_ALM_EMI_VL = p.CODIGO_ALM_PAGO ' +
+    'AND v.CODIGO_CAJA_EMI_VL = p.CODIGO_CAJA_PAGO ' +
+    'AND v.NUMERO_OPERACION_EMI_VL = p.NUMERO_OPERACION_PAGO ' +
+    'AND v.CODIGO_VL = TRIM(p.REFERENCIA_FACPAG))) ' +
     'ORDER BY p.NUMERO_LINEA_PAGO';
   SQL_VALES_TICKET =
     'SELECT CODIGO_VL, IMPORTE_NOMINAL_VL, PIN_SEGURIDAD_VL, ' +
@@ -283,6 +296,26 @@ const
     'WHERE f.CODIGO_EMP_FAC=:EMP AND f.CODIGO_ALM_FAC=:ALM ' +
     'AND f.CODIGO_CAJA_FAC=:CAJA AND f.NUMERO_OPERACION_FAC=:OP ' +
     'ORDER BY CODIGO_VL, CONTRAVALE';
+  SQL_CANJES_PROMOCION_TICKET =
+    'SELECT v.CODIGO_VPROM, l.LINEA_FACLIN, ' +
+    'COALESCE(NULLIF(l.CODIGO_UNIDAD_FACLIN, ''''), l.CODIGO_ART_FACLIN) ' +
+    'AS ARTICULO_CANJE, l.DESCRIPCION_ARTICULO_FACLIN ' +
+    'FROM fza_caja_vales_promocion v ' +
+    'LEFT JOIN fza_facturas_lineas l ' +
+    'ON l.SERIE_FAC_FACLIN = v.SERIE_CANJE_VPROM ' +
+    'AND l.NUMERO_FAC_FACLIN = v.NUMERO_CANJE_VPROM ' +
+    // En canjes antiguos solo se identifica una línea elegible inequívoca.
+    'AND l.LINEA_FACLIN = COALESCE(v.LINEA_CANJE_VPROM, ' +
+    '(SELECT CASE WHEN COUNT(*) = 1 THEN MIN(x.LINEA_FACLIN) END ' +
+    'FROM fza_facturas_lineas x WHERE x.SERIE_FAC_FACLIN = v.SERIE_CANJE_VPROM ' +
+    'AND x.NUMERO_FAC_FACLIN = v.NUMERO_CANJE_VPROM ' +
+    'AND x.CANTIDAD_FACLIN >= 1 ' +
+    'AND x.CODIGO_ART_FACLIN NOT IN ('''', ''ACUENTA'', ''ANTICIPO'') ' +
+    'AND (FIND_IN_SET(x.CODIGO_ART_FACLIN, v.ARTICULOS_VPROM) > 0 ' +
+    'OR (v.FAMILIA_VPROM <> '''' AND x.CODIGO_FAM_FACLIN = v.FAMILIA_VPROM)))) ' +
+    'WHERE v.CODIGO_EMP_VPROM = :EMP AND v.SERIE_CANJE_VPROM = :SERIE ' +
+    'AND v.NUMERO_CANJE_VPROM = :NRO AND v.INSTANTE_CANJE_VPROM IS NOT NULL ' +
+    'ORDER BY v.CODIGO_VPROM';
   SQL_EMPRESA_RECORDATORIO =
     'SELECT CODIGO_EMP_EMP, RAZON_SOCIAL_EMP ' +
     'FROM fza_empresas ' +
@@ -348,7 +381,7 @@ class function TRepositorioTicketsCaja.DefinicionesSql:
 const
   PARAMETROS_OPERACION = 'EMP,ALM,CAJA,OP';
 begin
-  SetLength(Result, 17);
+  SetLength(Result, 18);
   Result[0] := DefinicionSql(
     'ObtenerEmpresaResguardo',
     SQL_EMPRESA_RESGUARDO,
@@ -468,6 +501,11 @@ begin
     PARAMETROS_OPERACION,
     'NOMBRE_CONTACTO_DEP,TELEFONO_CONTACTO_DEP,' +
     'SERIE_FAC_OPCAJA,NUMERO_FAC_OPCAJA');
+  Result[17] := DefinicionSql(
+    'ListarCanjesPromocionTicket',
+    SQL_CANJES_PROMOCION_TICKET,
+    'EMP,SERIE,NRO',
+    'CODIGO_VPROM,LINEA_FACLIN,ARTICULO_CANJE,DESCRIPCION_ARTICULO_FACLIN');
 end;
 
 function BuscarOperacionMuestraTicket(AConexion: TUniConnection;
@@ -1173,6 +1211,42 @@ begin
     Result := oLista.ToArray;
   finally
     FreeAndNil(oLista);
+  end;
+end;
+
+function TRepositorioTicketsCaja.ListarCanjesPromocionTicket(
+  const AEmpresa, ASerie, ANumero: string): TArray<TCanjePromocionTicketCaja>;
+var
+  Consulta: TUniQuery;
+  Lista: TList<TCanjePromocionTicketCaja>;
+  Canje: TCanjePromocionTicketCaja;
+begin
+  Lista := TList<TCanjePromocionTicketCaja>.Create;
+  try
+    Consulta := AbrirConsulta(17,
+      procedure(AConsulta: TUniQuery)
+      begin
+        AConsulta.ParamByName('EMP').AsString := AEmpresa;
+        AConsulta.ParamByName('SERIE').AsString := ASerie;
+        AConsulta.ParamByName('NRO').AsString := ANumero;
+      end);
+    try
+      while not Consulta.Eof do
+      begin
+        Canje.Codigo := Consulta.FieldByName('CODIGO_VPROM').AsString;
+        Canje.Linea := Consulta.FieldByName('LINEA_FACLIN').AsString;
+        Canje.Articulo := Consulta.FieldByName('ARTICULO_CANJE').AsString;
+        Canje.Descripcion :=
+          Consulta.FieldByName('DESCRIPCION_ARTICULO_FACLIN').AsString;
+        Lista.Add(Canje);
+        Consulta.Next;
+      end;
+    finally
+      Consulta.Free;
+    end;
+    Result := Lista.ToArray;
+  finally
+    Lista.Free;
   end;
 end;
 

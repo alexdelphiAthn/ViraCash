@@ -48,6 +48,7 @@ type
   end;
   TPresentacionTicketArqueo = TArray<TComandoPresentacionTicket>;
   TDatosPresentacionCierreArqueo = record
+    CodigoArqueo: string;
     Arqueo: TArqueoCaja;
     Lineas: TArray<TArqueoRecuentoLinea>;
     TotalSistema: Currency;
@@ -204,6 +205,9 @@ begin
   AgregarLinea(
     APresentacion,
     Format(STicketCierreCaja, [ADatos.Arqueo.Caja]));
+  if ADatos.CodigoArqueo <> '' then
+    AgregarLinea(APresentacion,
+      Format(STicketCodigoArqueo, [ADatos.CodigoArqueo]));
   AgregarNegrita(APresentacion, False);
   if ADatos.Duplicado then
   begin

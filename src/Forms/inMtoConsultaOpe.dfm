@@ -55,6 +55,9 @@
     object edtBuscar: TcxButtonEdit
       Left = 296
       Top = 16
+      Hint = 'Tambi'#233'n admite el c'#243'digo completo de un vale promocional'
+      ParentShowHint = False
+      ShowHint = True
       Properties.Buttons = <>
       Properties.OnChange = edtBuscarPropertiesChange
       TabOrder = 1
@@ -469,6 +472,89 @@
         end
         object cxLevelVales: TcxGridLevel
           GridView = cxViewVales
+        end
+      end
+    end
+    object tsValesPromocionales: TcxTabSheet
+      Caption = 'Vales promocionales'
+      TabVisible = False
+      object cxGridValesPromocionales: TcxGrid
+        Left = 0
+        Top = 0
+        Width = 1155
+        Height = 294
+        Align = alClient
+        TabOrder = 0
+        object cxViewValesPromocionales: TcxGridDBTableView
+          OptionsData.Deleting = False
+          OptionsData.Editing = False
+          OptionsData.Inserting = False
+          OptionsView.GroupByBox = False
+          object colValePromoCodigo: TcxGridDBColumn
+            Caption = 'C'#243'digo del vale'
+            DataBinding.FieldName = 'CODIGO_VPROM'
+            Width = 265
+          end
+          object colValePromoEstado: TcxGridDBColumn
+            Caption = 'Estado'
+            DataBinding.FieldName = 'ESTADO'
+            Width = 88
+          end
+          object colValePromoOrigen: TcxGridDBColumn
+            Caption = 'Documento de origen'
+            DataBinding.FieldName = 'DOCUMENTO_ORIGEN'
+            Width = 144
+          end
+          object colValePromoCanje: TcxGridDBColumn
+            Caption = 'Documento de canje'
+            DataBinding.FieldName = 'DOCUMENTO_CANJE'
+            Width = 144
+          end
+          object colValePromoAnulacion: TcxGridDBColumn
+            Caption = 'Documento de anulaci'#243'n'
+            DataBinding.FieldName = 'DOCUMENTO_ANULACION'
+            Width = 150
+          end
+          object colValePromoRegla: TcxGridDBColumn
+            Caption = 'Regla'
+            DataBinding.FieldName = 'PAGINA_VPROM'
+            Width = 145
+          end
+          object colValePromoArticulos: TcxGridDBColumn
+            Caption = 'Art'#237'culos'
+            DataBinding.FieldName = 'ARTICULOS_VPROM'
+            PropertiesClassName = 'TcxMemoProperties'
+            Width = 175
+          end
+          object colValePromoFamilia: TcxGridDBColumn
+            Caption = 'Familia'
+            DataBinding.FieldName = 'FAMILIA_VPROM'
+            Width = 92
+          end
+          object colValePromoFechaCanje: TcxGridDBColumn
+            Caption = 'Fecha de canje'
+            DataBinding.FieldName = 'INSTANTE_CANJE_VPROM'
+            PropertiesClassName = 'TcxDateEditProperties'
+            Properties.DisplayFormat = 'dd/mm/yyyy hh:nn'
+            Properties.Kind = ckDateTime
+            Width = 132
+          end
+          object colValePromoFechaAnulacion: TcxGridDBColumn
+            Caption = 'Fecha de anulaci'#243'n'
+            DataBinding.FieldName = 'INSTANTE_ANULACION_VPROM'
+            PropertiesClassName = 'TcxDateEditProperties'
+            Properties.DisplayFormat = 'dd/mm/yyyy hh:nn'
+            Properties.Kind = ckDateTime
+            Width = 132
+          end
+          object colValePromoMotivo: TcxGridDBColumn
+            Caption = 'Motivo de anulaci'#243'n'
+            DataBinding.FieldName = 'MOTIVO_ANULACION_VPROM'
+            Width = 190
+          end
+        end
+        object cxLevelValesPromocionales: TcxGridLevel
+          GridView = cxViewValesPromocionales
         end
       end
     end

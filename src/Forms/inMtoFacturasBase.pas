@@ -2562,8 +2562,7 @@ begin
       CrearConsultaOperacionesCaja(Application, Permisos);
     Formulario := Consulta.FormularioConsultaCaja;
     try
-      if Consulta.SubsanarFactura(Clave) then
-        dsTablaG.DataSet.Refresh;
+      Consulta.SubsanarFactura(Clave);
     finally
       Consulta := nil;
       Formulario.Free;

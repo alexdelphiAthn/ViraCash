@@ -446,6 +446,7 @@ var
   oMto: IMantenimientoEmbebido;
   Reapertura: IReaperturaMantenimiento;
   PuedeMostrar: Boolean;
+  CursorAnterior: TCursor;
 begin
   oContexto.Anfitrion := ExigirAnfitrionPantallas(AOwner);
   oContexto.RegistroLog := ExigirRegistroLog(AOwner);
@@ -471,11 +472,20 @@ begin
     end
     else
     begin
-      oContexto.Anfitrion.PrepararAperturaPantalla;
-      oMto := CrearMantenimiento(oContexto, oDestino);
-      AbrirMantenimiento(oContexto, oDestino, oMto, ASincrono);
-      if Assigned(oDestino.Formulario) then
-        oContexto.Gestor.ActivarFormulario(oDestino.Formulario);
+      CursorAnterior := Screen.Cursor;
+      Screen.Cursor := crHourGlass;
+      try
+        oContexto.Anfitrion.PrepararAperturaPantalla;
+        oMto := CrearMantenimiento(oContexto, oDestino);
+        if Assigned(oDestino.Formulario) then
+        begin
+          oContexto.Gestor.ActivarFormulario(oDestino.Formulario);
+          oDestino.Formulario.Update;
+        end;
+        AbrirMantenimiento(oContexto, oDestino, oMto, ASincrono);
+      finally
+        Screen.Cursor := CursorAnterior;
+      end;
     end;
     // Sin búsqueda, una pantalla existente conserva su consulta y edición.
     if PuedeMostrar and Assigned(AAlAbrir) and Assigned(oDestino.Formulario) then

@@ -344,6 +344,8 @@ type
     procedure MostrarColumnasAtributoGlobales;
     procedure LoteLeidoEntrada(const ACodigoArticulo, ACodigoUnidad: string;
       const AResolucion: TArtResolucionEntrada);
+    procedure ValidarLoteLinea(Sender: TObject; var DisplayValue: Variant;
+      var ErrorText: TCaption; var Error: Boolean);
     procedure ModoEntradaResuelto(const ACodArt, ASku,
                                   ADescripcion: string;
                                   ACompleto: Boolean);
@@ -360,9 +362,11 @@ type
     // F1 = alternar modo de entrada (KeyPreview de TfrmBase).
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
     function GrabarLineaEnCurso: Boolean;
+    function VolverAListaAlDescartarCabecera: Boolean; override;
 
   public
     dmmInventarios: TdmInventarios;
+    function CancelarEdicionConEscape: Boolean; override;
     constructor Create(
       AOwner: TComponent;
       const AContexto: TContextoAutorizacionPantalla;
@@ -386,7 +390,7 @@ uses
   inLibUser,
   inLibFiltroUsuario,
   inLibShowMto,
-  inLibDevExp,
+  inLibDevExp, inLibEnterComoTabDesplegables,
   inLibGenBusq,
 
   inLibArticulosAtributosIntf,
@@ -500,11 +504,12 @@ begin
     begin
       AFormulario.RellenarAtributosDesdeSku(ACodigoSku);
     end;
-  Callbacks.ModoTrazabilidadEfectivo :=
-    function(const ACodigoArticulo: string): TModoTrazabilidad
+  Callbacks.ModoTrazabilidadLectura :=
+    function(const ACodigoArticulo, ACodigoUnidad, ALote: string):
+      TModoTrazabilidad
     begin
-      Result := AFormulario.dmmInventarios.ModoTrazabilidadEfectivo(
-        ACodigoArticulo);
+      Result := AFormulario.dmmInventarios.ModoTrazabilidadLectura(
+        ACodigoArticulo, ACodigoUnidad, ALote);
     end;
   Callbacks.EscribirLoteLeido :=
     procedure(const ACodigoUnidad, ALote: string; AFechaCaducidad: TDate;
@@ -1106,6 +1111,9 @@ end;
 procedure TfrmMtoInventarios.HabilitarEdicionLineas(Habilitado: Boolean);
 begin
   btnAnadirLinea.Enabled := Habilitado;
+  btnAnadirSkusArt.Enabled := Habilitado;
+  btnRecalcularDetalle.Enabled := Habilitado;
+  btnCargarExcel.Enabled := Habilitado;
   btnImportarInventario.Enabled := Habilitado;
   // Si está APLICADO o CANCELADO, el grid de líneas es solo lectura
   tvLineas.OptionsData.Editing  := Habilitado;
@@ -1274,7 +1282,26 @@ begin
     function: TArray<string>
     begin
       Result := dmmInventarios.PartidasLineaActual;
-    end);
+    end, ValidarLoteLinea);
+end;
+
+procedure TfrmMtoInventarios.ValidarLoteLinea(Sender: TObject;
+  var DisplayValue: Variant; var ErrorText: TCaption; var Error: Boolean);
+var
+  Lote: string;
+begin
+  Lote := NormalizarLote(VarToStr(DisplayValue));
+  try
+    dmmInventarios.ValidarLoteInventario(dmmInventarios.cdsLineas.FieldByName(
+      'CODIGO_UNIDAD_INVLIN').AsString, Lote);
+    DisplayValue := Lote;
+  except
+    on E: EValidacionBBDD do
+    begin
+      Error := True;
+      ErrorText := E.Message;
+    end;
+  end;
 end;
 
 procedure TfrmMtoInventarios.MostrarColumnasAtributoGlobales;
@@ -1292,7 +1319,7 @@ begin
 end;
 
 // FZ-ISSUE-341: la lectura trae lote o serie (IMEI). Se guarda en la linea
-// si el modo efectivo del articulo lo pide, con el teorico de ese lote.
+// si corresponde a la trazabilidad del SKU o a una partida de reposición.
 procedure TfrmMtoInventarios.LoteLeidoEntrada(const ACodigoArticulo,
   ACodigoUnidad: string; const AResolucion: TArtResolucionEntrada);
 var
@@ -1300,7 +1327,8 @@ var
   sLote: string;
   CantTeo, PMPAct: Currency;
 begin
-  Modo := dmmInventarios.ModoTrazabilidadEfectivo(ACodigoArticulo);
+  Modo := dmmInventarios.ModoTrazabilidadLectura(ACodigoArticulo,
+    ACodigoUnidad, AResolucion.Lote);
   sLote := LoteLecturaInventario(Modo, AResolucion.Lote, AResolucion.Serie);
   if (sLote <> '') and (ACodigoUnidad <> '') then
   begin
@@ -1361,9 +1389,8 @@ procedure TfrmMtoInventarios.EscribirStockLinea(
   const ACodigoUnidad: string;
   ACantidadTeorica, APrecioMedio: Currency);
 begin
-  // FZ-ISSUE-341: con lote o serie en la linea, el teorico es el suyo.
-  ACantidadTeorica := dmmInventarios.CantidadTeoricaLoteLinea(
-    ACodigoUnidad, ACantidadTeorica);
+  dmmInventarios.AjustarStockAlLoteLinea(
+    ACodigoUnidad, ACantidadTeorica, APrecioMedio);
   EscribirStockLineaInventario(
     dmmInventarios.cdsLineas,
     ACodigoUnidad,
@@ -1389,8 +1416,50 @@ begin
   end;
 end;
 
+function TfrmMtoInventarios.VolverAListaAlDescartarCabecera: Boolean;
+begin
+  Result := True;
+end;
+
+function TfrmMtoInventarios.CancelarEdicionConEscape: Boolean;
+var
+  Lineas: TDataSet;
+  Edicion: TcxGridEditingController;
+  TieneCambios: Boolean;
+begin
+  Result := False;
+  if Assigned(dmmInventarios) and (pcPantalla.ActivePage = tsFicha) and
+     (pcDetail.ActivePage = tsDetalle) and
+     not EsDesplegableAbierto(Screen.ActiveControl) then
+  begin
+    Lineas := dmmInventarios.cdsLineas;
+    Edicion := tvLineas.Controller.EditingController;
+    TieneCambios :=
+      (Edicion.IsEditing and Assigned(Edicion.Edit) and
+       (Edicion.Edit.EditModified or Edicion.Edit.ModifiedAfterEnter)) or
+      ((Lineas.State = dsEdit) and Lineas.Modified) or
+      ((Lineas.State = dsInsert) and
+       (Trim(Lineas.FieldByName('CODIGO_ART_INVLIN').AsString) <> ''));
+    Result := TieneCambios;
+    if TieneCambios and
+       (MessageDlg_fza(Self, SPreguntaDescartarLineaInventario,
+         mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes) then
+    begin
+      if Edicion.IsEditing then
+        Edicion.HideEdit(False);
+      if Lineas.State in dsEditModes then
+        tvLineas.DataController.Cancel;
+      if Lineas.State in dsEditModes then
+        Lineas.Cancel;
+      AsegurarPrimeraLineaInventario;
+    end;
+  end;
+end;
+
 procedure TfrmMtoInventarios.KeyDown(var Key: Word; Shift: TShiftState);
 begin
+  if (Key = VK_ESCAPE) and (Shift = []) and CancelarEdicionConEscape then
+    Key := 0;
   // FZ-ISSUE-341: F12 en la pestaña de líneas graba la línea en curso. La
   // acción Grabar de TfrmMtoGen solo actúa con la cabecera en edición.
   if (Key = VK_F12) and (Shift = []) and GrabarLineaEnCurso then
@@ -1508,6 +1577,8 @@ begin
     try
       Screen.Cursor := crHourGlass;
       try
+        tvLineas.DataController.PostEditingData;
+        dmmInventarios.GrabarLineasPendientes;
         Lineas := dmmInventarios.PrepararLineasRevalorizacion;
       finally
         Screen.Cursor := crDefault;
@@ -2055,6 +2126,8 @@ var
   iSinCoste: Integer;
   sMensaje: string;
 begin
+  if not PuedeEditar then
+    Exit;
   if MessageDlg_fza(SPreguntaRecalcularInventario,
        mtConfirmation, [mbYes, mbNo], 0) = mrYes then
   begin

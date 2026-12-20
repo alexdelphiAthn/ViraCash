@@ -531,6 +531,10 @@ begin
     'src/Lib/inLibMsgOpcionesDocumento.pas',
     @inLibMsgOpcionesDocumento.STituloAlbaranPedidoCompraOpcionesDocumento);
   ARegistrar(
+    'inLibMsgOpcionesDocumento.SPreguntaAlmacenRecepcionDistinto',
+    'src/Lib/inLibMsgOpcionesDocumento.pas',
+    @inLibMsgOpcionesDocumento.SPreguntaAlmacenRecepcionDistinto);
+  ARegistrar(
     'inLibMsgOpcionesDocumento.SNombreAlbaranCompraOpcionesDocumento',
     'src/Lib/inLibMsgOpcionesDocumento.pas',
     @inLibMsgOpcionesDocumento.SNombreAlbaranCompraOpcionesDocumento);
@@ -7251,6 +7255,14 @@ begin
     'src/Lib/inLibMsgTickets.pas',
     @inLibMsgTickets.STicketValePromocional);
   ARegistrar(
+    'inLibMsgTickets.STicketValePromocionalCanjeado',
+    'src/Lib/inLibMsgTickets.pas',
+    @inLibMsgTickets.STicketValePromocionalCanjeado);
+  ARegistrar(
+    'inLibMsgTickets.STicketValePromocionalLinea',
+    'src/Lib/inLibMsgTickets.pas',
+    @inLibMsgTickets.STicketValePromocionalLinea);
+  ARegistrar(
     'inLibMsgTickets.STicketValePromocionalArticulos',
     'src/Lib/inLibMsgTickets.pas',
     @inLibMsgTickets.STicketValePromocionalArticulos);
@@ -11468,6 +11480,11 @@ begin
       SInfoSkusAnadidosInventario);
   ARegistrar(
     'inLibMsgArticulos.' +
+    'SPreguntaDescartarLineaInventario',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SPreguntaDescartarLineaInventario);
+  ARegistrar(
+    'inLibMsgArticulos.' +
     'SPreguntaEliminarLineaInventario',
     'src/Lib/inLibMsgArticulos.pas',
     @inLibMsgArticulos.
@@ -13435,6 +13452,38 @@ begin
     'inLibMsgCaja.SErrorValeCanjeNoDisponible',
     'src/Lib/inLibMsgCaja.pas',
     @inLibMsgCaja.SErrorValeCanjeNoDisponible);
+  ARegistrar(
+    'inLibMsgCaja.SAvisoValeYaCanjeado',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SAvisoValeYaCanjeado);
+  ARegistrar(
+    'inLibMsgCaja.SAvisoValeAnulado',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SAvisoValeAnulado);
+  ARegistrar(
+    'inLibMsgCaja.SAvisoValeCaducado',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SAvisoValeCaducado);
+  ARegistrar(
+    'inLibMsgCaja.SDetalleFechaCanjeVale',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SDetalleFechaCanjeVale);
+  ARegistrar(
+    'inLibMsgCaja.SDetalleTiendaCanjeVale',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SDetalleTiendaCanjeVale);
+  ARegistrar(
+    'inLibMsgCaja.SConfirmarDevolucionConValePromocionalCanjeado',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SConfirmarDevolucionConValePromocionalCanjeado);
+  ARegistrar(
+    'inLibMsgCaja.SDetalleOperacionCanjeVale',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SDetalleOperacionCanjeVale);
+  ARegistrar(
+    'inLibMsgCaja.SAvisoBusquedaValesSinCoincidencias',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SAvisoBusquedaValesSinCoincidencias);
   ARegistrar(
     'inLibMsgCaja.' +
     'SErrorRedimirValeCaja',
@@ -19841,6 +19890,16 @@ begin
       SErrorCargarParametrosAmbito);
   ARegistrar(
     'inLibMsgConfiguracion.' +
+    'SAvisoParametrosCajaAmbitoSoloLectura',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.SAvisoParametrosCajaAmbitoSoloLectura);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
+    'SAvisoParametrosCajaAmbitoSinCargar',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.SAvisoParametrosCajaAmbitoSinCargar);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
     'SErrorGuardarParametrosSinCarga',
     'src/Lib/inLibMsgConfiguracion.pas',
     @inLibMsgConfiguracion.
@@ -23553,6 +23612,12 @@ begin
       STicketOperaciones);
   ARegistrar(
     'inLibMsgTickets.' +
+    'STicketOperacionesVenta',
+    'src/Lib/inLibMsgTickets.pas',
+    @inLibMsgTickets.
+      STicketOperacionesVenta);
+  ARegistrar(
+    'inLibMsgTickets.' +
     'STicketUnidadesVenta',
     'src/Lib/inLibMsgTickets.pas',
     @inLibMsgTickets.
@@ -23803,6 +23868,12 @@ begin
     'src/Lib/inLibMsgTickets.pas',
     @inLibMsgTickets.
       STicketCierreCaja);
+  ARegistrar(
+    'inLibMsgTickets.' +
+    'STicketCodigoArqueo',
+    'src/Lib/inLibMsgTickets.pas',
+    @inLibMsgTickets.
+      STicketCodigoArqueo);
   ARegistrar(
     'inLibMsgTickets.' +
     'STicketPeriodoCerrado',
@@ -31308,16 +31379,16 @@ begin
       SSubsanacionEtiquetaGuardada);
   ARegistrar(
     'inLibMsgSubsanacionCaja.' +
-    'SSubsanacionModo',
+    'SSubsanacionModoSoloCobro',
     'src/Caja/Lib/Ventas/inLibMsgSubsanacionCaja.pas',
     @inLibMsgSubsanacionCaja.
-      SSubsanacionModo);
+      SSubsanacionModoSoloCobro);
   ARegistrar(
     'inLibMsgSubsanacionCaja.' +
-    'SSubsanacionTituloCobro',
+    'SSubsanacionTituloSoloCobro',
     'src/Caja/Lib/Ventas/inLibMsgSubsanacionCaja.pas',
     @inLibMsgSubsanacionCaja.
-      SSubsanacionTituloCobro);
+      SSubsanacionTituloSoloCobro);
   ARegistrar(
     'inLibMsgSubsanacionCaja.' +
     'SSubsanacionCobroExacto',

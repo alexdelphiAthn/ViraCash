@@ -223,7 +223,8 @@ begin
     if Decision.CargarStock and
        ((Resolucion.Lote <> '') or (Resolucion.Serie <> '')) then
     begin
-      Modo := FOperaciones.ModoTrazabilidadEfectivo(Result.CodigoArticulo);
+      Modo := FOperaciones.ModoTrazabilidadLectura(Result.CodigoArticulo,
+        Result.CodigoUnidad, Resolucion.Lote);
       Result.Lote := LoteLecturaInventario(
         Modo, Resolucion.Lote, Resolucion.Serie);
       if Result.Lote <> '' then

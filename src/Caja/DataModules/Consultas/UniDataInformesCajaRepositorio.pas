@@ -29,6 +29,9 @@ uses
   UniDataFormatoDocumentoRepositorio;
 
 const
+  SQL_LINEA_ANTICIPO_OPERACION =
+    'COALESCE(fl.CODIGO_ART_FACLIN, '''') IN (''ACUENTA'', ''ANTICIPO'')';
+
   // Rango pedido, ya formateado, para el subtitulo de los informes A4
   // (con un dato de fecha el informe solo podia mostrar [Date]). Va como
   // texto para que un informe sin filas no falle al formatear un nulo.
@@ -140,6 +143,9 @@ type
       const AFiltro, APin: string;
       const ARestriccion: TRestriccionCanjeVale
     ): IResultadoInformeCaja;
+    function ConsultarValeNoDisponible(const ACodigo, APin: string;
+      const ARestriccion: TRestriccionCanjeVale;
+      out AEstado: TValeNoDisponible): Boolean;
   end;
 
 constructor TResultadoInformeCajaUniDAC.Create(ADataSet: TDataSet);
@@ -213,6 +219,17 @@ const
     ' FROM fza_depositos_cliente D ' +
     ' JOIN fza_caja_operaciones O ON ' + EnlaceCobro +
     Enlaces + Filtro + CondicionCobro;
+  OrigenCierres =
+    ' FROM fza_depositos_cliente D ' +
+    ' JOIN fza_caja_operaciones O ON O.ID_DEPOSITO_OPCAJA = D.ID_DEPOSITO_DEP ' +
+    ' AND O.CODIGO_EMP_OPCAJA = D.EMPRESA_CANCEL_DEP ' +
+    ' AND O.CODIGO_ALM_OPCAJA = D.ALMACEN_CANCEL_DEP ' +
+    ' AND O.CODIGO_CAJA_OPCAJA = D.CAJA_CANCEL_DEP ' +
+    ' AND O.NUMERO_OPERACION_OPCAJA = D.NUMERO_OPERACION_CANCEL_DEP ' +
+    Enlaces + Filtro +
+    ' AND D.ESTADO_DEP = ''CERRADO'' AND (O.TIPO_OPERACION_OPCAJA = ''VE'' ' +
+    ' OR (O.TIPO_OPERACION_OPCAJA = :TIPO_CB ' +
+    ' AND O.IMPORTE_TOTAL_OPCAJA < 0)) ';
   Pendiente =
     'CASE WHEN D.ESTADO_DEP = ''PENDIENTE'' THEN GREATEST(0, ' +
     'COALESCE(D.PRECIO_VENTA_DEP, 0) * ' +
@@ -258,7 +275,8 @@ begin
       'D.ID_DEPOSITO_DEP AS DEPOSITO, ' +
       'D.FECHA_CREACION_DEP AS FECHA, D.ESTADO_DEP AS ESTADO, ' +
       'COALESCE(D.PRECIO_VENTA_DEP, 0) * ' +
-      'COALESCE(D.CANTIDAD_PENDIENTE_DEP, 1) AS IMPORTE, ' +
+      'COALESCE(D.CANTIDAD_ORIGINAL_DEP, D.CANTIDAD_PENDIENTE_DEP, 1) ' +
+      'AS IMPORTE, ' +
       'COALESCE(D.IMPORTE_ANTICIPO_DEP, 0) - ' + Cobros + ' AS ENTREGADO, ' +
       Pendiente + ' + CASE WHEN D.ESTADO_DEP = ''PENDIENTE'' THEN ' +
       Cobros + ' ELSE 0 END AS PENDIENTE, ' +
@@ -273,6 +291,18 @@ begin
       '-O.IMPORTE_TOTAL_OPCAJA ELSE 0 END AS PENDIENTE, ' +
       'D.FECHA_CREACION_DEP AS FECHA_DEPOSITO, 1 AS ORDEN ' +
       OrigenCobros + ExcluirAnuladas +
+      // El VE del depósito registra la venta bruta y el CB negativo de
+      // ese mismo cierre consume lo ya entregado. No sumar otros pagos.
+      ' UNION ALL SELECT ' + Cabecera +
+      'D.ID_DEPOSITO_DEP AS DEPOSITO, MIN(O.FECHA_OPERACION_OPCAJA) AS FECHA, ' +
+      '''CIERRE EN VENTA'' AS ESTADO, NULL AS IMPORTE, ' +
+      'SUM(O.IMPORTE_TOTAL_OPCAJA) AS ENTREGADO, 0 AS PENDIENTE, ' +
+      'D.FECHA_CREACION_DEP AS FECHA_DEPOSITO, 2 AS ORDEN ' +
+      OrigenCierres + ExcluirAnuladas +
+      ' GROUP BY CLIENTE, NOMBRE, EMPRESA, NOMBRE_EMPRESA, ALMACEN, TIENDA, ' +
+      'LIMITE, DEPOSITO, FECHA_DEPOSITO ' +
+      'HAVING MAX(O.TIPO_OPERACION_OPCAJA = ''VE'') = 1 ' +
+      'AND SUM(O.IMPORTE_TOTAL_OPCAJA) > 0 ' +
       ') X ORDER BY CLIENTE, FECHA_DEPOSITO, DEPOSITO, ORDEN, FECHA';
   Consulta := TUniQuery.Create(nil);
   try
@@ -323,9 +353,11 @@ begin
   // precio unitario como si fuera el importe del deposito.
   Result := EjecutarInforme(
     'SELECT d.*, ' +
-    '       COALESCE(d.CANTIDAD_PENDIENTE_DEP, 1) AS CANTIDAD_INF, ' +
+    '       COALESCE(d.CANTIDAD_ORIGINAL_DEP, d.CANTIDAD_PENDIENTE_DEP, ' +
+    '                1) AS CANTIDAD_INF, ' +
     '       ROUND(COALESCE(d.PRECIO_VENTA_DEP, 0) * ' +
-    '             COALESCE(d.CANTIDAD_PENDIENTE_DEP, 1), 2) AS IMPORTE_INF, ' +
+    '             COALESCE(d.CANTIDAD_ORIGINAL_DEP, ' +
+    '                      d.CANTIDAD_PENDIENTE_DEP, 1), 2) AS IMPORTE_INF, ' +
     SQL_PERIODO_INFORME +
     '  FROM fza_depositos_cliente d ' +
     ' WHERE d.CODIGO_EMP_DEP = :EMPRESA ' +
@@ -749,12 +781,16 @@ procedure TRepositorioInformesCajaUniDAC.AnadirImportesOperacionesVenta(
   ALineas: TStrings);
 begin
   ALineas.Add('       COALESCE(fl.CANTIDAD_FACLIN, 0) AS CANTIDAD,');
-  ALineas.Add('       ROUND(COALESCE(fl.CANTIDAD_FACLIN, 0) *');
-  ALineas.Add('       COALESCE(fl.PRECIO_SALIDA_FACLIN,');
-  ALineas.Add('                fl.PRECIO_VENTA_CIVA_ARTICULO_FACLIN, 0), 2)');
-  ALineas.Add('         AS BRUTO,');
-  ALineas.Add('       COALESCE(fl.PORCENTAJE_DTO_FACLIN, 0)');
-  ALineas.Add('         AS PORCENTAJE_DTO,');
+  // Los movimientos de anticipo se muestran por su importe con IVA.
+  ALineas.Add('       CASE WHEN ' + SQL_LINEA_ANTICIPO_OPERACION);
+  ALineas.Add('         THEN COALESCE(fl.TOTAL_FACLIN, 0)');
+  ALineas.Add('         ELSE ROUND(COALESCE(fl.CANTIDAD_FACLIN, 0) *');
+  ALineas.Add('           COALESCE(fl.PRECIO_SALIDA_FACLIN,');
+  ALineas.Add('             fl.PRECIO_VENTA_CIVA_ARTICULO_FACLIN, 0), 2)');
+  ALineas.Add('       END AS BRUTO,');
+  ALineas.Add('       CASE WHEN ' + SQL_LINEA_ANTICIPO_OPERACION);
+  ALineas.Add('         THEN 0 ELSE COALESCE(fl.PORCENTAJE_DTO_FACLIN, 0)');
+  ALineas.Add('       END AS PORCENTAJE_DTO,');
   ALineas.Add('       COALESCE(fl.TOTAL_FACLIN, 0) AS NETO_ARTICULO,');
   // FZ-ISSUE-343: el cobro se reparte sobre el total de la factura; en la
   // liquidación de un apartado la fila VE vale el PVP, pero la factura
@@ -774,11 +810,14 @@ begin
   ALineas.Add('                o.CODIGO_EMPLEADO_OPCAJA, '''') AS VENDEDOR,');
   ALineas.Add('       COALESCE(pg.FORMAS_PAGO, '''') AS FORMA_PAGO,');
   // FZ-ISSUE-1136: en un cambio todas las líneas cuelgan de la fila VE;
-  // la línea devuelta (en negativo) se identifica como DV.
+  // la línea devuelta se identifica como DV. La aplicación de anticipos
+  // sigue siendo parte del documento de venta.
   ALineas.Add('       CONCAT_WS(''.'', o.CODIGO_EMP_OPCAJA,');
   ALineas.Add('                 CASE WHEN o.TIPO_OPERACION_OPCAJA IN');
   ALineas.Add('                        (''VE'', ''DV'')');
   ALineas.Add('                       AND COALESCE(fl.TOTAL_FACLIN, 0) < 0');
+  ALineas.Add('                       AND NOT (' +
+    SQL_LINEA_ANTICIPO_OPERACION + ')');
   ALineas.Add('                      THEN ''DV''');
   ALineas.Add('                      ELSE o.TIPO_OPERACION_OPCAJA END,');
   ALineas.Add('                 o.SERIE_FAC_OPCAJA,');
@@ -879,33 +918,34 @@ procedure TRepositorioInformesCajaUniDAC.AnadirFiltrosOperacionesVenta(
   const AFiltroUbicaciones: string);
 begin
   ALineas.Add(' WHERE o.TIPO_OPERACION_OPCAJA IN ' +
-    '(''VE'', ''DV'', ''DE'')');
-  // El anticipo inicial de un prestamo es un cobro, no otra venta.
-  ALineas.Add('   AND NOT (o.TIPO_OPERACION_OPCAJA = ''DE'' AND EXISTS (');
-  ALineas.Add('     SELECT 1 FROM fza_depositos_cliente dp');
-  ALineas.Add('      WHERE dp.CODIGO_EMP_DEP = o.CODIGO_EMP_OPCAJA');
-  ALineas.Add('        AND dp.CODIGO_ALM_DEP = o.CODIGO_ALM_OPCAJA');
-  ALineas.Add('        AND dp.CODIGO_CAJA_DEP = o.CODIGO_CAJA_OPCAJA');
-  ALineas.Add('        AND dp.NUMERO_OPERACION_DEP =');
-  ALineas.Add('            o.NUMERO_OPERACION_OPCAJA))');
-  // FZ-ISSUE-343: una factura puede tener varias filas de caja (VE + DE
-  // al liquidar un apartado, VE + DV en un cambio de talla). Sus líneas
-  // se cuentan una sola vez: con la VE, o con la DV o la DE si es la
-  // única fila de esa factura.
+    '(''VE'', ''DV'', ''DE'', ''CB'')');
+  // La entrega a cuenta y los abonos posteriores se cobran en su fecha.
+  // El préstamo sin cobro sigue figurando en el bloque de depósitos.
+  ALineas.Add('   AND (COALESCE(pg.INGRESOS_OPERACION, 0) <> 0 OR (');
+  ALineas.Add('      o.TIPO_OPERACION_OPCAJA <> ''CB''');
+  ALineas.Add('      AND NOT (o.TIPO_OPERACION_OPCAJA = ''DE'' AND EXISTS (');
+  ALineas.Add('        SELECT 1 FROM fza_depositos_cliente dp');
+  ALineas.Add('         WHERE dp.CODIGO_EMP_DEP = o.CODIGO_EMP_OPCAJA');
+  ALineas.Add('           AND dp.CODIGO_ALM_DEP = o.CODIGO_ALM_OPCAJA');
+  ALineas.Add('           AND dp.CODIGO_CAJA_DEP = o.CODIGO_CAJA_OPCAJA');
+  ALineas.Add('           AND dp.NUMERO_OPERACION_DEP =');
+  ALineas.Add('               o.NUMERO_OPERACION_OPCAJA))))');
+  // FZ-ISSUE-343: cada factura se cuenta una vez. Las filas VE o DV
+  // tienen prioridad sobre los movimientos de depósito y de anticipo.
   ALineas.Add('   AND NOT EXISTS (');
   ALineas.Add('     SELECT 1 FROM fza_caja_operaciones ou');
   ALineas.Add('      WHERE ou.CODIGO_EMP_OPCAJA = o.CODIGO_EMP_OPCAJA');
   ALineas.Add('        AND ou.SERIE_FAC_OPCAJA = o.SERIE_FAC_OPCAJA');
   ALineas.Add('        AND ou.NUMERO_FAC_OPCAJA = o.NUMERO_FAC_OPCAJA');
   ALineas.Add('        AND ou.TIPO_OPERACION_OPCAJA IN ' +
-    '(''VE'', ''DV'', ''DE'')');
+    '(''VE'', ''DV'', ''DE'', ''CB'')');
   // FZ-ISSUE-1031: la venta que cierra varios depósitos (préstamo, reserva
   // o apartado) graba una VE por depósito; de las filas del mismo tipo
   // cuenta solo la primera, si no sus líneas e ingresos se multiplican.
   ALineas.Add('        AND (FIELD(ou.TIPO_OPERACION_OPCAJA, ' +
-    '''VE'', ''DV'', ''DE'') <');
+    '''VE'', ''DV'', ''DE'', ''CB'') <');
   ALineas.Add('             FIELD(o.TIPO_OPERACION_OPCAJA, ' +
-    '''VE'', ''DV'', ''DE'')');
+    '''VE'', ''DV'', ''DE'', ''CB'')');
   ALineas.Add('             OR (ou.TIPO_OPERACION_OPCAJA = ' +
     'o.TIPO_OPERACION_OPCAJA');
   ALineas.Add('                 AND ou.ID_OPCAJA < o.ID_OPCAJA)))');
@@ -974,14 +1014,14 @@ begin
   ALineas.Add('   fl.CODIGO_CAJA_DEP), fl.NUMERO_OPERACION_DEP,');
   ALineas.Add(' fl.ID_DEPOSITO_DEP, fl.CODIGO_ART_FACLIN AS ARTICULO,');
   AnadirAtributosOperacionesVenta(ALineas);
-  ALineas.Add(' COALESCE(fl.CANTIDAD_PENDIENTE_DEP, 1) AS CANTIDAD,');
+  ALineas.Add(' fl.CANTIDAD_ORIGINAL_DEP AS CANTIDAD,');
   ALineas.Add(' ROUND(fl.PRECIO_VENTA_DEP *');
-  ALineas.Add('   COALESCE(fl.CANTIDAD_PENDIENTE_DEP, 1), 2) AS BRUTO,');
+  ALineas.Add('   fl.CANTIDAD_ORIGINAL_DEP, 2) AS BRUTO,');
   ALineas.Add(' 0 AS PORCENTAJE_DTO,');
   ALineas.Add(' ROUND(fl.PRECIO_VENTA_DEP *');
-  ALineas.Add('   COALESCE(fl.CANTIDAD_PENDIENTE_DEP, 1), 2)');
+  ALineas.Add('   fl.CANTIDAD_ORIGINAL_DEP, 2)');
   ALineas.Add('   AS NETO_ARTICULO,');
-  ALineas.Add(' 0 AS INGRESOS, COALESCE(fl.USUARIO_ALTA, '''') AS VENDEDOR,');
+  ALineas.Add(' 0 AS INGRESOS, fl.VENDEDOR,');
   ALineas.Add(' ''CREDITO'' AS FORMA_PAGO,');
   ALineas.Add(' CONCAT(''PRESTAMO '', fl.ID_DEPOSITO_DEP) AS DOCUMENTO,');
   ALineas.Add(' COALESCE((SELECT a.TIPO_CANTIDAD_ART FROM fza_articulos a');
@@ -991,7 +1031,18 @@ begin
   ALineas.Add(' FROM (SELECT d.ID_DEPOSITO_DEP, d.CODIGO_EMP_DEP,');
   ALineas.Add(' d.CODIGO_ALM_DEP, d.CODIGO_CAJA_DEP, d.NUMERO_OPERACION_DEP,');
   ALineas.Add(' d.FECHA_CREACION_DEP, d.PRECIO_VENTA_DEP,');
-  ALineas.Add(' d.CANTIDAD_PENDIENTE_DEP, d.USUARIO_ALTA,');
+  ALineas.Add(' COALESCE(d.CANTIDAD_ORIGINAL_DEP, ');
+  ALineas.Add('   d.CANTIDAD_PENDIENTE_DEP, 1) AS CANTIDAD_ORIGINAL_DEP,');
+  ALineas.Add(' COALESCE((SELECT NULLIF(o.CODIGO_EMPLEADO_OPCAJA, '''')');
+  ALineas.Add('   FROM fza_caja_operaciones o');
+  ALineas.Add('   WHERE o.CODIGO_EMP_OPCAJA = d.CODIGO_EMP_DEP');
+  ALineas.Add('     AND o.CODIGO_ALM_OPCAJA = d.CODIGO_ALM_DEP');
+  ALineas.Add('     AND o.CODIGO_CAJA_OPCAJA = d.CODIGO_CAJA_DEP');
+  ALineas.Add('     AND o.NUMERO_OPERACION_OPCAJA = d.NUMERO_OPERACION_DEP');
+  ALineas.Add('     AND o.ID_DEPOSITO_OPCAJA = d.ID_DEPOSITO_DEP');
+  ALineas.Add('     AND o.TIPO_OPERACION_OPCAJA = ''DE''');
+  ALineas.Add('   ORDER BY o.ID_OPCAJA LIMIT 1), d.USUARIO_ALTA, '''')');
+  ALineas.Add('   AS VENDEDOR,');
   ALineas.Add(' d.CODIGO_ART_DEP AS CODIGO_ART_FACLIN,');
   ALineas.Add(' d.CODIGO_UNIDAD_DEP AS CODIGO_UNIDAD_FACLIN,');
   ALineas.Add(' d.LOTE_DEP AS LOTE_FACLIN,');
@@ -1192,7 +1243,7 @@ begin
             'AND A.CODIGO_ALM_ARQ = o.CODIGO_ALM_OPCAJA ' +
             'AND A.CODIGO_CAJA_ARQ = o.CODIGO_CAJA_OPCAJA ' +
             'WHERE o.CODIGO_ARQUEO_OPCAJA <> '''' ' +
-            'AND o.TIPO_OPERACION_OPCAJA IN (''VE'', ''DV'', ''DE'') ' +
+            'AND o.TIPO_OPERACION_OPCAJA IN (''VE'', ''DV'', ''DE'', ''CB'') ' +
             'AND o.FECHA_OPERACION_OPCAJA >= :pDESDE ' +
             'AND o.FECHA_OPERACION_OPCAJA < DATE_ADD(:pHASTA, INTERVAL 1 DAY) ' +
             ConstruirFiltroUbicaciones(ASolicitud.Ubicaciones) +
@@ -1537,6 +1588,51 @@ begin
     oConsulta := nil;
   finally
     FreeAndNil(oConsulta);
+  end;
+end;
+
+function TRepositorioInformesCajaUniDAC.ConsultarValeNoDisponible(
+  const ACodigo, APin: string; const ARestriccion: TRestriccionCanjeVale;
+  out AEstado: TValeNoDisponible): Boolean;
+const
+  SQL_VALE_NO_DISPONIBLE =
+    'SELECT CASE WHEN v.ESTADO_VL = ''PENDIENTE'' THEN ''CADUCADO'' ' +
+    'ELSE v.ESTADO_VL END AS ESTADO, v.FECHA_REDENCION_VL, ' +
+    'COALESCE(NULLIF(TRIM(a.NOMBRE_ALM_ALM), ''''), ' +
+    'v.CODIGO_ALM_RED_VL) AS TIENDA_CANJE, v.NUMERO_OPERACION_RED_VL ' +
+    'FROM fza_caja_vales v LEFT JOIN fza_almacenes a ' +
+    'ON a.CODIGO_EMP_ALM = v.CODIGO_EMP_RED_VL ' +
+    'AND a.CODIGO_ALM_ALM = v.CODIGO_ALM_RED_VL ' +
+    'WHERE v.CODIGO_VL = :CODIGO AND (v.ESTADO_VL <> ''PENDIENTE'' ' +
+    'OR v.FECHA_CADUCIDAD_VL < CURDATE())';
+var
+  Consulta: TUniQuery;
+begin
+  AEstado := Default(TValeNoDisponible);
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := FConexion;
+    Consulta.SQL.Text := SQL_VALE_NO_DISPONIBLE +
+      FiltroAmbitoCanjeVale(ARestriccion);
+    if APin <> '' then
+      Consulta.SQL.Add('AND v.PIN_SEGURIDAD_VL = :PIN');
+    Consulta.ParamByName('CODIGO').AsString := ACodigo;
+    if APin <> '' then
+      Consulta.ParamByName('PIN').AsString := APin;
+    AsignarAmbitoCanjeVale(Consulta, ARestriccion);
+    Consulta.Open;
+    Result := not Consulta.IsEmpty;
+    if Result then
+    begin
+      AEstado.Estado := Consulta.FieldByName('ESTADO').AsString;
+      AEstado.FechaCanje :=
+        Consulta.FieldByName('FECHA_REDENCION_VL').AsDateTime;
+      AEstado.TiendaCanje := Consulta.FieldByName('TIENDA_CANJE').AsString;
+      AEstado.OperacionCanje :=
+        Consulta.FieldByName('NUMERO_OPERACION_RED_VL').AsString;
+    end;
+  finally
+    Consulta.Free;
   end;
 end;
 

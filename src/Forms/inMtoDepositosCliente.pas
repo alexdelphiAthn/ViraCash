@@ -33,7 +33,7 @@ uses
   dxShellDialogs, cxSplitter, inLibFotos,
   inLibPermisosIntf, inLibCajaPantallaInyeccion,
   inLibReimpresionOperacionCaja, System.Actions, Vcl.ActnList,
-  inLibVentanaEmbebidaIntf;
+  inLibVentanaEmbebidaIntf, inLibContextoSesionIntf;
 
 type
   TfrmMtoDepositosCliente = class(TfrmMtoGen, IReaperturaMantenimiento)
@@ -78,6 +78,7 @@ type
     FFotoEmb: TFotoEmbebida;
     FDependenciasInforme: TDependenciasInformeCaja;
     FDependenciasReimpresion: TDependenciasReimpresionCaja;
+    FObtenerUbicacionCaja: TFunc<TUbicacionSesion>;
     function PuedeReimprimirResguardo: Boolean;
     procedure AbrirCuenta(const ACliente: string; AResumen: Boolean);
     procedure CantidadPendienteGetDisplayText(
@@ -88,7 +89,8 @@ type
       AOwner: TComponent;
       const AContexto: TContextoAutorizacionPantalla;
       const ADependencias: TDependenciasInformeCaja;
-      const AReimpresion: TDependenciasReimpresionCaja); reintroduce;
+      const AReimpresion: TDependenciasReimpresionCaja;
+      const AObtenerUbicacionCaja: TFunc<TUbicacionSesion>); reintroduce;
       overload;
     procedure CrearTablaPrincipal; override;
     function PrepararReapertura: Boolean;
@@ -117,9 +119,13 @@ constructor TfrmMtoDepositosCliente.Create(
   AOwner: TComponent;
   const AContexto: TContextoAutorizacionPantalla;
   const ADependencias: TDependenciasInformeCaja;
-  const AReimpresion: TDependenciasReimpresionCaja);
+  const AReimpresion: TDependenciasReimpresionCaja;
+  const AObtenerUbicacionCaja: TFunc<TUbicacionSesion>);
 begin
   ADependencias.Validar;
+  if not Assigned(AObtenerUbicacionCaja) then
+    raise EArgumentNilException.Create('AObtenerUbicacionCaja');
+  FObtenerUbicacionCaja := AObtenerUbicacionCaja;
   ValidarDependenciasReimpresionCaja(AReimpresion);
   FDependenciasInforme := ADependencias;
   FDependenciasReimpresion := AReimpresion;
@@ -136,9 +142,7 @@ begin
     CantidadPendienteGetDisplayText;
 end;
 
-// FZ-ISSUE-900: un deposito cerrado no tiene nada pendiente. El campo
-// conserva la cantidad del deposito, que usan tickets, arqueos e informes;
-// aqui solo cambia lo que se muestra.
+// Muestra cero también en depósitos anteriores a la migración 1598.
 procedure TfrmMtoDepositosCliente.CantidadPendienteGetDisplayText(
   Sender: TcxCustomGridTableItem; ARecord: TcxCustomGridRecord;
   var AText: string);
@@ -159,6 +163,7 @@ procedure TfrmMtoDepositosCliente.CrearTablaPrincipal;
 begin
   inherited;
   dmmDepositosCliente := tdmDataModule as TdmDepositosCliente;
+  dmmDepositosCliente.AsignarUbicacionCaja(FObtenerUbicacionCaja());
   pkFieldName := 'ID_DEPOSITO_DEP';
   actReimprimirResguardo.Visible := PuedeImprimir;
   btnDeudores.Visible := PuedeImprimir;
@@ -173,6 +178,7 @@ begin
   Datos := dmmDepositosCliente.unqryTablaG;
   if not Datos.ControlsDisabled then
   begin
+    dmmDepositosCliente.AsignarUbicacionCaja(FObtenerUbicacionCaja());
     if not dmmDepositosCliente.ConsultaEnUbicacionActual and
        (HayEdicionesPendientes or HayEditorGridModificado) then
       Result := CloseQuery;
@@ -189,6 +195,7 @@ end;
 procedure TfrmMtoDepositosCliente.TrasPrecargaAsync;
 begin
   inherited;
+  dmmDepositosCliente.AsignarUbicacionCaja(FObtenerUbicacionCaja());
   if not dmmDepositosCliente.ConsultaEnUbicacionActual then
     PrepararReapertura;
 end;

@@ -28,13 +28,13 @@ type
   end;
   IArqueoPersistencia = interface
     ['{4952397E-BE51-44AB-A25F-0C773488941B}']
-    procedure GrabarArqueo(
+    function GrabarArqueo(
       const AArqueo: TArqueoCaja;
       const ALineasRecuento: TArray<TArqueoRecuentoLinea>;
       ATotalRecuento, ADiferenciaTotal, AEfectivoDejado,
       AImporteRetirada: Currency;
       const AConceptoRetirada, ADesgloseBilletes, AObservaciones,
-      ACodigoEmpleado, AUsuario: string);
+      ACodigoEmpleado, AUsuario: string): string;
   end;
   TArqueoPersistencia = class
   public

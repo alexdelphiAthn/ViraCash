@@ -153,7 +153,8 @@ begin
     'd.CODIGO_UNIDAD_DEP, ' +
     'COALESCE(a.DESCRIPCION_ART, '''') AS DESCRIPCION, ' +
     'd.PRECIO_VENTA_DEP, ' +
-    'COALESCE(d.CANTIDAD_PENDIENTE_DEP, 1) AS CANTIDAD, ' +
+    'COALESCE(d.CANTIDAD_ORIGINAL_DEP, d.CANTIDAD_PENDIENTE_DEP, 1) ' +
+    'AS CANTIDAD, ' +
     'd.IMPORTE_ANTICIPO_DEP ' +
     'FROM fza_depositos_cliente d ' +
     'LEFT JOIN fza_clientes c ' +

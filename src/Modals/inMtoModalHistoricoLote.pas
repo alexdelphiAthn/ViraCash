@@ -93,7 +93,15 @@ end;
 function TextoAlmacen(const AMovimiento: TMovimientoLote): string;
 begin
   Result := AMovimiento.CodigoAlmacen;
-  if AMovimiento.CodigoAlmacenContra <> '' then
+  if AMovimiento.CodigoAlmacenContra = '' then
+    Exit;
+  if (AMovimiento.TipoMovimiento = 'E') and
+     ((AMovimiento.TipoDocumento = 'TR') or
+      (AMovimiento.TipoDocumento = 'AT') or
+      (AMovimiento.TipoDocumento = 'TA')) then
+    Result := AMovimiento.CodigoAlmacenContra + ' → ' +
+      AMovimiento.CodigoAlmacen
+  else
     Result := Result + ' → ' + AMovimiento.CodigoAlmacenContra;
 end;
 

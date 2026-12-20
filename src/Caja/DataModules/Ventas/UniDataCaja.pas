@@ -137,6 +137,7 @@ type
     FAtributos: IArticulosAtributosLookup;
     FParametrosApp: IParametrosAplicacion;
     FParametrosCaja: IParametrosCaja;
+    FTarifaPeriodicaVenta: string;
     FUnidadesMedida: TUnidadesMedida;
     FOnRellenarArticulo:  TRellenarArticuloEvent;
     FOnRellenarAtributos: TRellenarAtributosEvent;
@@ -312,6 +313,7 @@ type
     function GenerarSkuFinal(ArticuloBase: string): string;
     function BuscarYMostrarNombre(TipoEntidad, Codigo: string;
                                   var LabelDestino: String):Boolean;
+    procedure CargarTarifaPeriodicaVenta;
     function GetTarifaDefault : string;
     function TarifaInicialCliente(const ATarifa: string): string;
     // Tarifa con la que se cobra lo que no tiene precio en ATarifa: la
@@ -396,6 +398,7 @@ uses
   inLibFormatoDocumento, UniDataFormatoDocumentoRepositorio,
   System.Variants, inLibTotalMaximoLinea, UniDataTotalMaximoLinea,
   UniDataValoresAutomaticosRepositorio,
+  UniDataAppParamRepositorio, inLibAppParamPersistenciaIntf,
   UniDataCajaStockRepositorio,
      UniDataFaseCobroRepositorio,
      UniDataAlmacenesEmpresaRepositorio,
@@ -1357,9 +1360,7 @@ begin
       Consulta.SQL.Text :=
         'UPDATE fza_depositos_cliente ' +
         'SET ESTADO_DEP = ''CERRADO'', ' +
-        // FZ-ISSUE-900: la entrega es la operacion que lo cierra. La
-        // cantidad no se toca: tickets, arqueos e informes la leen como
-        // cantidad del deposito tambien despues de cerrarlo.
+        // El cierre conserva la cantidad original para el histórico.
         '    FECHA_ENTREGA_DEP = :FECHA_ENTREGA, ' +
         // FZ-ISSUE-1125: operacion de caja que cierra el deposito.
         '    EMPRESA_CANCEL_DEP = :EMPRESA, ' +
@@ -1670,6 +1671,11 @@ var
   SolicitudMovimiento: TSolicitudMovimientoAlmacenCaja;
   Deposito: TNuevoDepositoCaja;
 begin
+  // Cada prenda tiene identidad propia, aunque repita SKU y fecha.
+  // El GUID compacto mantiene el límite de 20 caracteres del depósito.
+  NuevoIdDep := 'DP' + Copy(StringReplace(
+    TGUID.NewGuid.ToString, '-', '', [rfReplaceAll]), 2, 18);
+  IdGenerado := NuevoIdDep;
   // Un servicio no lleva stock: el depósito no lo traspasa al almacén de
   // depósitos (FZ-ISSUE-779).
   SetLength(ANumerosMovimiento, 0);
@@ -1678,6 +1684,8 @@ begin
     SetLength(ANumerosMovimiento, 2);
     SolicitudMovimiento := Default(TSolicitudMovimientoAlmacenCaja);
     SolicitudMovimiento.Movimiento.TipoDocumento := 'TR';
+    SolicitudMovimiento.Movimiento.SerieDocumento := SERIE_ALTA_DEPOSITO;
+    SolicitudMovimiento.Movimiento.NumeroDocumento := NuevoIdDep;
     SolicitudMovimiento.Movimiento.Linea := '0001';
     SolicitudMovimiento.Movimiento.Empresa := AEmpresa;
     SolicitudMovimiento.Movimiento.Almacen := AAlmacenOrigen;
@@ -1696,33 +1704,12 @@ begin
     SolicitudMovimiento.CodigoCliente := ACliente;
     ANumerosMovimiento[0] := InsertarMovimientoAlmacen(
       QryTrx, SolicitudMovimiento);
-    // 1b. Entrada al almacén depósito
-    SolicitudMovimiento := Default(TSolicitudMovimientoAlmacenCaja);
-    SolicitudMovimiento.Movimiento.TipoDocumento := 'TR';
-    SolicitudMovimiento.Movimiento.Linea := '0002';
-    SolicitudMovimiento.Movimiento.Empresa := AEmpresa;
     SolicitudMovimiento.Movimiento.Almacen := AAlmacenDestino;
     SolicitudMovimiento.Movimiento.AlmacenContrapartida := AAlmacenOrigen;
-    SolicitudMovimiento.Movimiento.Unidad := ASku;
-    SolicitudMovimiento.Lote := ALote;
-    SolicitudMovimiento.FechaCaducidad := AFechaCaducidad;
-    SolicitudMovimiento.Movimiento.Articulo := AArticulo;
     SolicitudMovimiento.Movimiento.TipoMovimiento := 'E';
-    SolicitudMovimiento.Movimiento.Cantidad := ACantidad;
-    SolicitudMovimiento.Movimiento.Usuario := AUsuario;
-    SolicitudMovimiento.Movimiento.Fecha := AFechaOperacion;
-    SolicitudMovimiento.CajaDocumento := ACaja;
-    SolicitudMovimiento.AlmacenDocumento := AAlmacenOrigen;
-    SolicitudMovimiento.NumeroOperacion := ANumOperacion;
-    SolicitudMovimiento.CodigoCliente := ACliente;
     ANumerosMovimiento[1] := InsertarMovimientoAlmacen(
       QryTrx, SolicitudMovimiento);
   end;
-  // Cada prenda tiene identidad propia, aunque repita SKU y fecha.
-  // El GUID compacto mantiene el límite de 20 caracteres del depósito.
-  NuevoIdDep := 'DP' + Copy(StringReplace(
-    TGUID.NewGuid.ToString, '-', '', [rfReplaceAll]), 2, 18);
-  IdGenerado := NuevoIdDep;
   Deposito := Default(TNuevoDepositoCaja);
   Deposito.Id := NuevoIdDep;
   Deposito.Empresa := AEmpresa;
@@ -2511,7 +2498,7 @@ begin
   begin
     FDataModule.AumentarAnticipoDeposito(
       FQuery, ALinea.IdDeposito, FEmpresa, FCabecera.CodigoCliente,
-      FUsuario, ALinea.AnticipoPrevio, ALinea.TotalCIva);
+      FUsuarioSesion, ALinea.AnticipoPrevio, ALinea.TotalCIva);
     if ALinea.TotalCIva > 0 then
       FPersistencia.GuardarOperacion(
         FQuery, FEmpresa, FAlmacen, FCaja, FNumeroOperacion,
@@ -2525,7 +2512,7 @@ begin
     sIdDeposito := '';
     FDataModule.CrearNuevoDepositoCliente(
       FQuery, FEmpresa, FCabecera.CodigoCliente,
-      ALinea.Articulo, ALinea.Sku, FUsuario,
+      ALinea.Articulo, ALinea.Sku, FUsuarioSesion,
       ALinea.PrecioOriginalDep, ALinea.TotalCIva,
       FAlmacen, AlmacenDeposito, CantidadNuevoDeposito(ALinea),
       ALinea.TipoIva, ALinea.PorcIva, ALinea.EsImpIncl,
@@ -2588,7 +2575,7 @@ begin
     sIdDeposito := ALinea.IdDeposito;
     FDataModule.CerrarDepositoCliente(
       FQuery, sIdDeposito, FEmpresa, FCabecera.CodigoCliente,
-      FAlmacen, FCaja, FUsuario, FNumeroOperacion, FFechaOperacion,
+      FAlmacen, FCaja, FUsuarioSesion, FNumeroOperacion, FFechaOperacion,
       ALinea.AnticipoPrevio, ALinea.AccionDeposito <> 'CANCELAR');
     Custodia := LeerCustodiaDeposito(
       FQuery.Connection, FEmpresa, sIdDeposito);
@@ -2689,6 +2676,8 @@ begin
     ALinea.Lote);
   Solicitud := Default(TSolicitudMovimientoAlmacenCaja);
   Solicitud.Movimiento.TipoDocumento := 'TR';
+  Solicitud.Movimiento.SerieDocumento := SERIE_RETORNO_DEPOSITO;
+  Solicitud.Movimiento.NumeroDocumento := ALinea.IdDeposito;
   Solicitud.Movimiento.Linea := ALinea.Linea;
   Solicitud.Movimiento.Empresa := FEmpresa;
   Solicitud.Movimiento.Almacen := AAlmacenCustodia;
@@ -3987,32 +3976,43 @@ begin
     Result := '';
 end;
 
+procedure TdmCajaOpe.CargarTarifaPeriodicaVenta;
+var
+  Identidad: TIdentidadSesion;
+  Repositorio: IRepositorioAppParam;
+  Valor: TValorPerfilAppParam;
+begin
+  // Leer el perfil efectivo en cada alta, sin la caché de la sesión.
+  // El valor se conserva durante el ticket para no cambiar sus precios.
+  FTarifaPeriodicaVenta := '';
+  Identidad := IdentidadSesion;
+  Repositorio := CrearRepositorioAppParamUniDAC(FConexion);
+  for Valor in Repositorio.CargarValores(
+    Identidad.Usuario, Identidad.Grupo, 'frmMtoCajaParam') do
+    if SameText(Valor.Subclave, cParametroTarifaPeriodica) then
+      FTarifaPeriodicaVenta := Trim(Valor.Valor);
+end;
+
 function TdmCajaOpe.EsTarifaPeriodicaAutomatica(
   const ATarifa: string): Boolean;
-var
-  Periodica: string;
 begin
-  Periodica := Trim(FParametrosCaja.GetString(
-    'vgerTarifaPeriodicaAutomatica', ''));
-  Result := (Periodica <> '') and SameText(Periodica, Trim(ATarifa));
+  Result := (FTarifaPeriodicaVenta <> '') and
+    SameText(FTarifaPeriodicaVenta, Trim(ATarifa));
 end;
 
 function TdmCajaOpe.GetTarifaDefault: string;
 var
-  Promocional: string;
   Periodicidad: IRepositorioPeriodicidadTarifa;
   Fecha: TDateTime;
 begin
   Result := FParametrosCaja.TarifaDefecto;
-  Promocional := Trim(FParametrosCaja.GetString(
-    'vgerTarifaPeriodicaAutomatica', ''));
-  if Promocional <> '' then
+  if FTarifaPeriodicaVenta <> '' then
   begin
     Fecha := Date;
     if cdsCabecera.Active and not cdsCabecera.IsEmpty then
       Fecha := cdsCabecera.FieldByName('FECHA_FAC').AsDateTime;
     Periodicidad := CrearRepositorioPeriodicidadTarifa(FConexion);
-    Result := TarifaInicialConPeriodicidad(Result, Promocional,
+    Result := TarifaInicialConPeriodicidad(Result, FTarifaPeriodicaVenta,
       Periodicidad, Fecha);
   end;
 end;

@@ -150,6 +150,8 @@ begin
       oLista.Properties.DropDownListStyle := lsFixedList;
       oLista.Properties.ImmediateDropDownWhenActivated := True;
       oLista.Properties.DropDownRows := 12;
+      oLista.Properties.ReadOnly := oCampo.ConVacio and
+        (Length(oCampo.Elementos) = 0) and not Assigned(oCampo.Buscar);
       if oCampo.ConVacio then
       begin
         FControles[AIndice].Codigos := [''];

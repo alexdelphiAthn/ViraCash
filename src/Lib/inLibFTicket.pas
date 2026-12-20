@@ -134,6 +134,8 @@ type
     function LineasFormato: TArray<TLineaFormatoTicket>;
     procedure EscribirCarnetCliente(const AResumen: TResumenCarnetTicket);
     procedure EscribirValePromocionalAnulado(const ACodigo: string);
+    procedure EscribirValePromocionalCanjeado(
+      const ACodigo, ALinea, AArticulo, ADescripcion: string);
     procedure EscribirValePromocional(const ACodigo, AFamilia,
       AArticulos: string; const APaginaPromocion: string = '');
     procedure EscribirTexto(const ATexto: string);
@@ -606,6 +608,25 @@ begin
   TextoColumnas('Vale promocional anulado', '-1');
   EscribirTextoAjustado(ACodigo);
   LineaSeparadora('=');
+end;
+
+procedure TTicketTermico.EscribirValePromocionalCanjeado(
+  const ACodigo, ALinea, AArticulo, ADescripcion: string);
+begin
+  SaltarLineas(1);
+  Alinear(alIzquierda);
+  Negrita(True);
+  EscribirTextoAjustado(STicketValePromocionalCanjeado);
+  Negrita(False);
+  EscribirTextoAjustado(ACodigo);
+  if ALinea <> '' then
+  begin
+    EscribirTextoAjustado(Format(STicketValePromocionalLinea, [ALinea]));
+    if ADescripcion <> '' then
+      EscribirTextoAjustado(ADescripcion);
+    if AArticulo <> '' then
+      EscribirTextoAjustado(AArticulo);
+  end;
 end;
 
 procedure TTicketTermico.EscribirValePromocional(const ACodigo, AFamilia,

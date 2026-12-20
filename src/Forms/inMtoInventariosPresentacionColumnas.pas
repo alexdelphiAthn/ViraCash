@@ -91,7 +91,8 @@ procedure CrearColumnasDocumentoInventario(
   AValidarEdicion: TcxEditValidateEvent;
   AUnidades: TUnidadesMedida;
   AConLotes: Boolean = False;
-  const AObtenerPartidas: TFunc<TArray<string>> = nil);
+  const AObtenerPartidas: TFunc<TArray<string>> = nil;
+  AValidarLote: TcxEditValidateEvent = nil);
 
 implementation
 
@@ -163,7 +164,8 @@ begin
 end;
 
 procedure CrearColumnasLoteInventario(AVista: TcxGridDBTableView;
-  const AObtenerPartidas: TFunc<TArray<string>>);
+  const AObtenerPartidas: TFunc<TArray<string>>;
+  AValidarLote: TcxEditValidateEvent);
 var
   oCaducidad: TcxGridDBColumn;
   oLote: TcxGridDBColumn;
@@ -183,6 +185,8 @@ begin
     oSelector.FObtener := AObtenerPartidas;
     TcxComboBoxProperties(oLote.Properties).OnInitPopup := oSelector.AlAbrir;
   end;
+  if Assigned(AValidarLote) then
+    oLote.Properties.OnValidate := AValidarLote;
   oCaducidad := CrearColumnaDocumentoInventario(AVista,
     SCaptionCaducidadExcelInventario, 'FECHA_CADUCIDAD_INVLIN', 90, True);
   oCaducidad.PropertiesClass := TcxDateEditProperties;
@@ -193,7 +197,8 @@ procedure CrearColumnasDocumentoInventario(
   AValidarEdicion: TcxEditValidateEvent;
   AUnidades: TUnidadesMedida;
   AConLotes: Boolean;
-  const AObtenerPartidas: TFunc<TArray<string>>);
+  const AObtenerPartidas: TFunc<TArray<string>>;
+  AValidarLote: TcxEditValidateEvent);
 var
   oDescripcion: TcxGridDBColumn;
   oPmp: TcxGridDBColumn;
@@ -209,7 +214,7 @@ begin
       200, False);
   oDescripcion.HeaderAlignmentHorz := taLeftJustify;
   if AConLotes then
-    CrearColumnasLoteInventario(AVista, AObtenerPartidas);
+    CrearColumnasLoteInventario(AVista, AObtenerPartidas, AValidarLote);
   oTeorico := CrearColumnaDocumentoInventario(AVista,
     SCaptionUnidadesTeoricasInventario, 'CANTIDAD_TEORICA_INVLIN', 90, False);
   oRecuento := CrearColumnaDocumentoInventario(AVista,

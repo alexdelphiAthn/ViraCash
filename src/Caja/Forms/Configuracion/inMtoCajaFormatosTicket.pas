@@ -70,7 +70,8 @@ uses
   UniDataArticulosResolverRepositorio,
   UniDataVerifactuColaRepositorio, UniDataPromocionConsultoriaTpv,
   inLibFaseCobro, inLibPlantillasTicketTexto, inLibImpresionPersistenciaIntf,
-  UniDataImpresionRepositorio, UniDataCarnetCliente, inLibCarnetCliente;
+  UniDataImpresionRepositorio, UniDataCarnetCliente, inLibCarnetCliente,
+  inLibTicketsCajaIntf, UniDataTicketsCajaRepositorio;
 
 resourcestring
   SFormatoTicketNoEncontrado =
@@ -133,11 +134,13 @@ var
   oLecturas: ILecturasImpresionTicket;
   sCodigoBarras: string;
   aVales: TArray<TValePromocional>;
+  Canjes: TArray<TCanjePromocionTicketCaja>;
   rCarnet: TResumenCarnetTicket;
   oFormatos: IRepositorioFormatosImpresion;
   sGrupo, sTituloVale, sMensajeVale: string;
   sFormato: string;
   sRutaPdf: string;
+  Empresa: string;
 begin
   Result := False;
   sFormato := Formato;
@@ -170,8 +173,11 @@ begin
         end;
         aVales := LeerValesPromocionEmitidos(FConexion, ASerie, ANumero) +
           LeerValesPromocionAnulados(FConexion, ASerie, ANumero);
-        rCarnet := LeerCarnetTicket(FConexion, DatosFactura.unqryFacPrint.
-          FieldByName('CODIGO_EMP_FAC').AsString, ASerie, ANumero);
+        Empresa := DatosFactura.unqryFacPrint.FieldByName(
+          'CODIGO_EMP_FAC').AsString;
+        Canjes := CrearRepositoriosTicketsCaja(FConexion).Tickets.
+          ListarCanjesPromocionTicket(Empresa, ASerie, ANumero);
+        rCarnet := LeerCarnetTicket(FConexion, Empresa, ASerie, ANumero);
         if Length(aVales) > 0 then
         begin
           oFormatos := CrearServiciosPersistenciaImpresionUniDAC(FConexion).Formatos;
@@ -187,7 +193,11 @@ begin
             procedure(ATicket: TTicketTermico)
             var
               oVale: TValePromocional;
+              Canje: TCanjePromocionTicketCaja;
             begin
+              for Canje in Canjes do
+                ATicket.EscribirValePromocionalCanjeado(Canje.Codigo,
+                  Canje.Linea, Canje.Articulo, Canje.Descripcion);
               ATicket.EscribirCarnetCliente(rCarnet);
               for oVale in aVales do
                 if oVale.Anulacion then

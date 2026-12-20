@@ -100,14 +100,11 @@ type
       AFormulario: TfrmMtoCajaFaseCobro
     ): TSolicitudCierreVenta; static;
   public
-    // True si el usuario confirmo el cobro (se haya grabado o no ticket);
-    // False si lo cancelo o no habia nada que cobrar.
-    class function Ejecutar(
-      const AContexto: TContextoCierreVentaCajaVcl): Boolean; static;
-    // Pantalla de Cobro en modo subsanación: devuelve el descuento global
-    // y los cobros nuevos sin grabar nada. AImprimirTicket es False cuando
-    // el usuario subsana con F11 (sin ticket). AHayLineasFijas (abonos a
-    // cuenta de depósitos) impide el descuento global, como en la venta.
+    // Devuelve el resultado del cierre e indica si se canceló el diálogo.
+    class function Ejecutar(const AContexto: TContextoCierreVentaCajaVcl;
+      out ACobroCancelado: Boolean): Boolean; static;
+    // Devuelve las formas de pago corregidas sin emitir documento.
+    // AImprimirTicket es False si el usuario subsana con F11 (sin ticket).
     class function EjecutarCobroSubsanacion(
       const AContexto: TContextoCierreVentaCajaVcl;
       const APagos: TPagosSubsanacionCaja;
@@ -190,6 +187,7 @@ type
     procedure CalcularPromocion;
     procedure RestaurarPromocion;
     procedure EnfocarAtributo(AOrden: Integer);
+    function ConfirmarDevolucionConValeCanjeado: Boolean;
     function PrepararCobro: Boolean;
     procedure AplicarCobro;
     function ConfirmarArqueo: Boolean;
@@ -451,6 +449,35 @@ begin
   end;
 end;
 
+function TSesionCierreVentaCajaVcl.ConfirmarDevolucionConValeCanjeado: Boolean;
+var
+  Empresa, Serie, Numero: string;
+  Vales: TArray<string>;
+begin
+  Result := True;
+  if (FContexto.TipoRectificativa <> trcSustitutiva) and
+     HayLineasNegativasVenta(FContexto.Lineas) then
+  begin
+    Empresa := FContexto.EmpresaOrigenDevolucion;
+    if Empresa = '' then
+      Empresa := FContexto.CodigoEmpresa;
+    Serie := FContexto.SerieOrigenDevolucion;
+    Numero := FContexto.NumeroOrigenDevolucion;
+    if Numero = '' then
+    begin
+      Serie := FContexto.SerieRectificada;
+      Numero := FContexto.NumeroRectificado;
+    end;
+    Vales := ValesCanjeadosAfectadosDevolucion(FContexto.Conexion,
+      FContexto.Lineas, Empresa, Serie, Numero);
+    if Length(Vales) > 0 then
+      Result := MessageDlg_fza(Format(
+        SConfirmarDevolucionConValePromocionalCanjeado,
+        [string.Join(sLineBreak, Vales)]), mtWarning, [mbYes, mbNo], 0,
+        mbNo) = mrYes;
+  end;
+end;
+
 function TSesionCierreVentaCajaVcl.PrepararCobro: Boolean;
 var
   Aviso, sCodigo: string;
@@ -476,6 +503,8 @@ begin
       FContexto.ConfirmarLotesDevolucion();
     if Result and Assigned(FContexto.ValidarDevolucionPendiente) then
       FContexto.ValidarDevolucionPendiente();
+    if Result then
+      Result := ConfirmarDevolucionConValeCanjeado;
     oAlPedirVale := nil;
     if AdmitePromocion then
       oAlPedirVale := PedirVale;
@@ -1029,13 +1058,17 @@ begin
 end;
 
 class function TCoordinadorCierreVentaCajaVcl.Ejecutar(
-  const AContexto: TContextoCierreVentaCajaVcl): Boolean;
+  const AContexto: TContextoCierreVentaCajaVcl;
+  out ACobroCancelado: Boolean): Boolean;
 var
   oSesion: TSesionCierreVentaCajaVcl;
 begin
+  ACobroCancelado := False;
   oSesion := TSesionCierreVentaCajaVcl.Create(AContexto);
   try
     Result := oSesion.Ejecutar;
+    ACobroCancelado := Assigned(oSesion.FFormulario) and
+      (oSesion.FFormulario.ModalResult = mrCancel);
   finally
     FreeAndNil(oSesion);
   end;

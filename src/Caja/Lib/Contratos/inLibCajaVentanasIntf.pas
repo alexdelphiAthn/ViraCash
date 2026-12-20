@@ -109,8 +109,7 @@ type
       const AEmpresa, AAlmacen, ACaja: string;
       AFecha: TDateTime);
     procedure RefrescarOperaciones;
-    function SubsanarFactura(const AClave: TClaveOperacionSubsanacionCaja):
-      Boolean;
+    procedure SubsanarFactura(const AClave: TClaveOperacionSubsanacionCaja);
   end;
 
   IReceptorFechaCaja = interface

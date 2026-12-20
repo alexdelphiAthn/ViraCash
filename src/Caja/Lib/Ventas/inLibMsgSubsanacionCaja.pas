@@ -21,10 +21,10 @@ resourcestring
   // instrucciones, que es donde cabe sin recortarse.
   SSubsanacionEtiqueta = 'SUBSANACIÓN';
   SSubsanacionEtiquetaGuardada = 'SUBSANADA';
-  SSubsanacionModo =
+  SSubsanacionModoSoloCobro =
     'Pulse F12 para corregir la forma de pago en ViraCash sin enviar ' +
     'un registro fiscal. Para corregir los importes, emita una rectificativa.';
-  SSubsanacionTituloCobro = 'Corregir forma de pago';
+  SSubsanacionTituloSoloCobro = 'Subsanación: forma de pago';
   SSubsanacionCobroExacto =
     'El cobro debe cuadrar con el total, sin cambio, vales nuevos ni ' +
     'importes a cuenta. Los vales del ticket se conservan tal cual.';

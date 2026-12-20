@@ -51,6 +51,8 @@ function LeerCustodiaDeposito(AConexion: TUniConnection;
 function SqlMovimientoCustodiaDeposito(ABloquear: Boolean): string;
 
 const
+  SERIE_ALTA_DEPOSITO = 'ALTADEP';
+  SERIE_RETORNO_DEPOSITO = 'RETORNODEP';
   SERIE_CAMBIO_DEPOSITO = 'CAMBIODEP';
   SQL_ALMACEN_COMPATIBLE =
     '(CODIGO_EMP_ALM = :EMPRESA OR ESCOMPARTIDO_ALM = ''S'')';
@@ -275,6 +277,13 @@ begin
     '   AND M.ESACTIVO_MOV = ''S'' ' +
     ' ORDER BY M.NUMERO_MOV DESC LIMIT 1' + Bloqueo + '), (' +
     ' SELECT M.NUMERO_MOV FROM fza_movimientos_almacen M ' +
+    ' WHERE M.CODIGO_EMP_MOV = D.CODIGO_EMP_DEP ' +
+    '   AND M.TIPO_DOC_MOV = ''TR'' AND M.TIPO_MOV = ''E'' ' +
+    '   AND M.SERIE_DOC_MOV = ''' + SERIE_ALTA_DEPOSITO + ''' ' +
+    '   AND M.NUMERO_DOC_MOV = D.ID_DEPOSITO_DEP ' +
+    '   AND M.ESACTIVO_MOV = ''S'' ' +
+    ' ORDER BY M.NUMERO_MOV LIMIT 1' + Bloqueo + '), (' +
+    ' SELECT M.NUMERO_MOV FROM fza_movimientos_almacen M ' +
     ' JOIN fza_almacenes A ON A.CODIGO_ALM_ALM = M.CODIGO_ALM_MOV ' +
     '    AND A.CODIGO_EMP_ALM = M.CODIGO_EMP_MOV ' +
     ' WHERE M.CODIGO_EMP_MOV = D.CODIGO_EMP_DEP ' +
@@ -284,6 +293,7 @@ begin
     '   AND M.NUMERO_OPERACION_DOC_MOV = D.NUMERO_OPERACION_DEP ' +
     '   AND M.CODIGO_UNIDAD_MOV = D.CODIGO_UNIDAD_DEP ' +
     '   AND M.TIPO_DOC_MOV = ''TR'' AND M.TIPO_MOV = ''E'' ' +
+    '   AND M.SERIE_DOC_MOV = '''' AND M.NUMERO_DOC_MOV = '''' ' +
     '   AND M.ESACTIVO_MOV = ''S'' ' +
     '   AND A.TIPO_USO_ALM IN (''DEPÓSITO'', ''DEPOSITO'') ' +
     ' ORDER BY M.NUMERO_MOV LIMIT 1' + Bloqueo + ')) ';
