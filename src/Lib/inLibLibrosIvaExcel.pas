@@ -42,7 +42,7 @@ uses
   dxSpreadSheetCore, dxSpreadSheetTypes, dxSpreadSheetStyles,
   dxSpreadSheetGraphics, dxCoreGraphics, dxHashUtils,
   inLibDevExcel,
-  inLibHojaCalculoIntf, inLibHojaCalculoDevEx,
+  inLibHojaCalculoIntf, inLibHojaCalculoDevEx, inLibInformeTabularExcel,
   inLibResumenSeleccionesHoja,
   inLibLibrosIva;
 
@@ -144,6 +144,7 @@ type
   TExportadorLibrosIvaExcel = class
   private
     FControl: TdxSpreadSheet;
+    FListado: TListadoExcel;
     FDetalle: TDataSet;
     FResumen: TDataSet;
     FLiquidacion: TDataSet;
@@ -328,6 +329,7 @@ begin
   Merge(FHoja, FFila, 0, COL_MAXIMA + 1, 1);
   FormatearFila(FFila, COL_MAXIMA, COLOR_BLOQUE, True, True, True);
   Inc(FFila);
+  FListado.Titulos.Add(FFila);
   W(FHoja, FFila, COL_FECHA, SColFechaLibrosIva, True, ssahCenter);
   W(FHoja, FFila, COL_DOCUMENTO, SColDocumentoLibrosIva, True);
   W(FHoja, FFila, COL_TIPO_DOC, SColTipoDocLibrosIva, True);
@@ -408,6 +410,10 @@ var
 begin
   FHoja := FControl.AddSheet(SNombreHojaLibrosIva,
     TdxSpreadSheetTableView) as TdxSpreadSheetTableView;
+  FListado := TListadoExcel.Create(FControl, FDetalle,
+    ['FECHA', 'DOCUMENTO', 'TIPO_DOC', 'NIF', 'NOMBRE', 'DOC_EXTERNO',
+     'TIPO_IVA', 'PORC_IVA', 'BASE', 'CUOTA_IVA', 'PORC_RE', 'CUOTA_RE',
+     'TOTAL', 'BASE_INVERSION', 'IVA_INVERSION']);
   FHoja.BeginUpdate;
   try
     if FResumenPorDocumento then
@@ -433,6 +439,7 @@ begin
             sClaveAnterior := sClave;
             sLibroAnterior := Texto(FDetalle, 'LIBRO');
           end;
+          FListado.Filas.Add(FFila);
           EscribirLineaDetalle;
           FDetalle.Next;
         end;
@@ -466,6 +473,7 @@ end;
 
 procedure TExportadorLibrosIvaExcel.EscribirCabeceraResumen;
 begin
+  FListado.Titulos.Add(FFila);
   W(FHoja, FFila, RCOL_EMPRESA, SColEmpresaLibrosIva, True);
   if FResumenPorDocumento then
     W(FHoja, FFila, RCOL_LIBRO, SColTipoDocLibrosIva, True)
@@ -539,6 +547,11 @@ var
 begin
   FHoja := FControl.AddSheet(SNombreHojaResumenLibrosIva,
     TdxSpreadSheetTableView) as TdxSpreadSheetTableView;
+  FListado := TListadoExcel.Create(FControl, FResumen,
+    ['EMPRESA', 'LIBRO', 'PORC_IVA', 'PORC_RE', 'DOCUMENTOS', 'BASE',
+     'CUOTA_IVA', 'CUOTA_RE', 'TOTAL']);
+  if FResumenPorDocumento then
+    FListado.Campos[RCOL_LIBRO] := 'TIPO_DOC';
   FHoja.BeginUpdate;
   try
     if FResumenPorDocumento then
@@ -564,6 +577,7 @@ begin
           sClaveAnterior := sClave;
           sEmpresaAnterior := Texto(FResumen, 'EMPRESA');
           sLibroAnterior := sGrupo;
+          FListado.Filas.Add(FFila);
           EscribirLineaResumen;
           FResumen.Next;
         end;
@@ -623,9 +637,14 @@ procedure TExportadorLibrosIvaExcel.HojaLiquidacion;
 begin
   FHoja := FControl.AddSheet(SNombreHojaLiquidacionLibrosIva,
     TdxSpreadSheetTableView) as TdxSpreadSheetTableView;
+  FListado := TListadoExcel.Create(FControl, FLiquidacion,
+    ['EMPRESA', 'RAZON_SOCIAL_EMPRESA', 'IVA_REPERCUTIDO', 'RE_REPERCUTIDO',
+     'IVA_SOPORTADO', 'RE_SOPORTADO', 'IVA_DEDUCIBLE', 'RESULTADO',
+     'OBSERVACION']);
   FHoja.BeginUpdate;
   try
     EscribirTitulo(STituloLiquidacionLibrosIva, LCOL_MAXIMA);
+    FListado.Titulos.Add(FFila);
     W(FHoja, FFila, LCOL_EMPRESA, SColEmpresaLibrosIva, True);
     W(FHoja, FFila, LCOL_RAZON, SColRazonSocialLibrosIva, True);
     W(FHoja, FFila, LCOL_IVA_REP, SColIvaRepercutidoLibrosIva, True,
@@ -650,6 +669,7 @@ begin
         FLiquidacion.First;
         while not FLiquidacion.Eof do
         begin
+          FListado.Filas.Add(FFila);
           EscribirLineaLiquidacion;
           FLiquidacion.Next;
         end;

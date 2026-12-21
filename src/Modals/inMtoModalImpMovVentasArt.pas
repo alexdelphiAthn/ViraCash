@@ -120,7 +120,7 @@ implementation
 
 uses
   System.Math, System.StrUtils, System.Threading,
-  inLibMovVentasArtExcel, inLibMsgVentas,
+  inLibMovVentasArtExcel, inLibMsgVentas, inLibInformeTabularExcel,
   inLibMsgComun, inLibConexionesIntf,
   inLibHojaCalculoIntf, inLibHojaCalculoDevEx, dxSpreadSheet,
   inLibFotos, inLibFotosTipos, inLibVentanaEspera,
@@ -1036,7 +1036,10 @@ end;
 procedure TfrmPrintMovVentasArt.GenerarHojaExcelMovVentas(
   APreview: TfrmMtoPreviewExcel);
 var
-  aNiveles: TArray<string>;
+  aCampos, aNiveles: TArray<string>;
+  aFilas: TArray<Integer>;
+  iTitulos: Integer;
+  oListado: TListadoExcel;
   bFinalizado: Boolean;
   fnRutaFoto: TRutaFotoArticuloExcel;
   iLotesExcel: Integer;
@@ -1084,6 +1087,11 @@ begin
       [FormatFloat('#,##0', EnsureRange(oDatos.RecNo, 0, iNumeroFilas)),
        sTotalFilas]));
   until bFinalizado;
+  oExportacion.ObtenerListado(aCampos, iTitulos, aFilas);
+  oListado := TListadoExcel.Create(APreview.dxSpreadSheet1, oDatos, aCampos);
+  oListado.ColumnasIndependientes := True;
+  oListado.Titulos.Add(iTitulos);
+  oListado.Filas.AddRange(aFilas);
   RegistroLog.RegistrarRendimiento(
     'MovVentasArt.Excel',
     Format('filas=%d; lotes=%d', [iNumeroFilas, iLotesExcel]),

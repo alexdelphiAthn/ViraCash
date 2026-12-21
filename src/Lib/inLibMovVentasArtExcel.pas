@@ -37,6 +37,8 @@ type
     ['{8D406C73-C483-4027-8B89-BB9FBDAAA02D}']
     procedure Iniciar;
     function ProcesarLote(AMaximoRegistros: Integer): Boolean;
+    procedure ObtenerListado(out ACampos: TArray<string>;
+      out AFilaTitulos: Integer; out AFilas: TArray<Integer>);
   end;
 
 // Con ARutaFoto y un escritor con IImagenesHojaCalculo, cada fila de
@@ -142,6 +144,8 @@ type
     FDatos: TDataSet;
     FEstado: TEstadoExportacionMovVentas;
     FFila: Integer;
+    FFilaTitulos: Integer;
+    FFilasDetalle: TList<Integer>;
     FDesplazamientoColumnas: Integer;
     FGrupoCodigos: array[1..N_NIVELES] of string;
     FGrupoEtiquetas: array[1..N_NIVELES] of string;
@@ -201,6 +205,8 @@ type
     destructor Destroy; override;
     procedure Iniciar;
     function ProcesarLote(AMaximoRegistros: Integer): Boolean;
+    procedure ObtenerListado(out ACampos: TArray<string>;
+      out AFilaTitulos: Integer; out AFilas: TArray<Integer>);
     procedure Ejecutar;
   end;
 
@@ -262,6 +268,7 @@ begin
   FEscritor := AEscritor;
   FFormateador := AFormateador;
   FDatos := ADatos;
+  FFilasDetalle := TList<Integer>.Create;
   FNumeroDetallesTalla := TDictionary<string, Integer>.Create;
   FRutasFoto := TDictionary<string, string>.Create;
   FRutaFoto := ARutaFoto;
@@ -306,6 +313,7 @@ begin
   finally
     FEscritorConFormato := nil;
     FImagenes := nil;
+    FreeAndNil(FFilasDetalle);
     FreeAndNil(FRutasFoto);
     FreeAndNil(FNumeroDetallesTalla);
     inherited Destroy;
@@ -373,6 +381,7 @@ var
   Titulos: TArray<string>;
   iColumna: Integer;
 begin
+  FFilaTitulos := FFila;
   Titulos := TArray<string>.Create(
     SCabeceraMovVentasUnidadesEntrada,
     SCabeceraMovVentasImporteEntrada,
@@ -770,7 +779,10 @@ procedure TExportadorMovVentasArt.EscribirDetalleActual;
 begin
   DetectarAgrupaciones;
   if not FResumenAgrupado then
+  begin
+    FFilasDetalle.Add(FFila);
     EscribirDetalle;
+  end;
   AcumularFila;
   if not FResumenAgrupado then
     Inc(FFila);
@@ -944,6 +956,24 @@ begin
     end;
     raise;
   end;
+end;
+
+procedure TExportadorMovVentasArt.ObtenerListado(
+  out ACampos: TArray<string>; out AFilaTitulos: Integer;
+  out AFilas: TArray<Integer>);
+begin
+  ACampos := ['ARTICULO', 'UNI_ENT_TOT', 'IMP_ENT_TOT', 'UDS_VENTA',
+    'IMP_VENTA', 'IMP_COSTE', 'BENEFICIO', 'PCT_BNFCO', 'VENTA_ENT',
+    'VENT_ENT', 'MARGEN1', 'MARGEN2', 'PCT_VDTO', 'PCT_VLAST',
+    'PRECIO_SALIDA_ART', 'PVP_ART'];
+  // La etiqueta agregada no es el campo opcional GRUPOx_ETIQ de una
+  // línea. Un formato de detalle puede tener ese campo desmarcado.
+  if FResumenAgrupado then
+    ACampos[0] := 'DETALLE_GRUPO';
+  if FDesplazamientoColumnas = 0 then
+    ACampos := ['FOTO'] + ACampos;
+  AFilaTitulos := FFilaTitulos;
+  AFilas := FFilasDetalle.ToArray;
 end;
 
 procedure TExportadorMovVentasArt.Ejecutar;

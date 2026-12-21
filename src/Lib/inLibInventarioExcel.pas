@@ -87,7 +87,7 @@ procedure ImportarInventarioDesdeSheet(
 implementation
 
 uses
-  inLibHojaCalculoDevEx,
+  inLibHojaCalculoDevEx, inLibInformeTabularExcel,
   System.DateUtils,
   System.Math,
   System.Variants,
@@ -385,6 +385,8 @@ begin
       iFila,
       iFilaInicial,
       iFilaFinal);
+    RegistrarListadoTabularExcel(ASheetControl, QLineas,
+      ColumnasInventarioExcel, iFilaInicial - 1, iFilaInicial, iFilaFinal);
     AjustarAnchosInventario(oHoja);
   finally
     oHoja.EndUpdate;

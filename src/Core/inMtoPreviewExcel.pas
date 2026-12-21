@@ -304,7 +304,10 @@ begin
     if AScriptBase <> '' then
       FScriptBaseExcel := AScriptBase
     else if FScriptBaseExcel = '' then
+    begin
+      IncorporarListadosExcel(dxSpreadSheet1, FFuentesExcel);
       FScriptBaseExcel := ScriptBaseListadoExcel(dxSpreadSheet1, FFuentesExcel);
+    end;
     FreeAndNil(FOriginalExcel);
     FOriginalExcel := TMemoryStream.Create;
     dxSpreadSheet1.SaveToStream(FOriginalExcel);

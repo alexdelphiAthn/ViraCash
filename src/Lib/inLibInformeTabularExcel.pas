@@ -11,8 +11,37 @@ unit inLibInformeTabularExcel;
 interface
 
 uses
-  Data.DB, dxSpreadSheet, inLibInformeTabular, inLibHojaCalculoDevEx,
-  inLibUnidadesMedida;
+  System.Classes, System.Generics.Collections, Data.DB, dxSpreadSheet,
+  inLibInformeTabular, inLibHojaCalculoDevEx,
+  inLibUnidadesMedida, inLibHojaCalculoIntf;
+
+type
+  // Vive con el visor original. Los índices son de base cero y cada
+  // registro tiene su propia fila, o -1 si se omitió en el listado.
+  TListadoExcel = class(TComponent)
+  private
+    FDatos: TDataSet;
+  protected
+    procedure Notification(AComponent: TComponent;
+      Operation: TOperation); override;
+  public
+    Hoja: string;
+    Campos: TArray<string>;
+    ColumnasIndependientes: Boolean;
+    Titulos: TList<Integer>;
+    Filas: TList<Integer>;
+    constructor Create(ALibro: TdxSpreadSheet; ADatos: TDataSet;
+      const ACampos: TArray<string>); reintroduce;
+    destructor Destroy; override;
+    property Datos: TDataSet read FDatos;
+  end;
+
+procedure RegistrarListadoTabularExcel(ALibro: TdxSpreadSheet;
+  ADatos: TDataSet; const AColumnas: TColumnasInformeTabular;
+  ATitulo, APrimera, AUltima: Integer; AIndependientes: Boolean = False);
+procedure EscribirValorInformeExcel(const AServicios: TServiciosHojaCalculo;
+  AFila, AColumna: Integer; ACampo: TField;
+  const ADefinicion: TColumnaInformeTabular; AUnidades: TUnidadesMedida);
 
 procedure ExportarInformeTabularExcel(AControl: TdxSpreadSheet;
   ADatos: TDataSet; const ATitulo: string;
@@ -48,12 +77,62 @@ procedure AnadirSeleccionInformeExcel(AControl: TdxSpreadSheet;
 implementation
 
 uses
-  System.SysUtils, System.Variants, System.Generics.Collections, System.Math,
+  System.SysUtils, System.Variants, System.Math,
   Datasnap.DBClient, dxSpreadSheetCore,
-  inLibHojaCalculoIntf,
   inLibMsgInformesCliente, inLibResumenSeleccionesHoja;
 
-procedure EscribirValor(const AServicios: TServiciosHojaCalculo;
+constructor TListadoExcel.Create(ALibro: TdxSpreadSheet; ADatos: TDataSet;
+  const ACampos: TArray<string>);
+begin
+  inherited Create(ALibro);
+  Hoja := ALibro.Sheets[ALibro.SheetCount - 1].Caption;
+  Campos := Copy(ACampos);
+  Titulos := TList<Integer>.Create;
+  Filas := TList<Integer>.Create;
+  FDatos := ADatos;
+  if Assigned(FDatos) then
+    FDatos.FreeNotification(Self);
+end;
+
+destructor TListadoExcel.Destroy;
+begin
+  Filas.Free;
+  Titulos.Free;
+  inherited;
+end;
+
+procedure TListadoExcel.Notification(AComponent: TComponent;
+  Operation: TOperation);
+begin
+  inherited;
+  // Los resúmenes y algunos informes usan un dataset temporal.
+  if (Operation = opRemove) and (AComponent = FDatos) then
+    FDatos := nil;
+end;
+
+procedure RegistrarListadoTabularExcel(ALibro: TdxSpreadSheet;
+  ADatos: TDataSet; const AColumnas: TColumnasInformeTabular;
+  ATitulo, APrimera, AUltima: Integer; AIndependientes: Boolean);
+var
+  aCampos: TArray<string>;
+  i: Integer;
+  oListado: TListadoExcel;
+begin
+  SetLength(aCampos, Length(AColumnas));
+  for i := 0 to High(aCampos) do
+  begin
+    aCampos[i] := AColumnas[i].Campo;
+    if aCampos[i] = '' then
+      aCampos[i] := AColumnas[i].Titulo;
+  end;
+  oListado := TListadoExcel.Create(ALibro, ADatos, aCampos);
+  oListado.ColumnasIndependientes := AIndependientes;
+  oListado.Titulos.Add(ATitulo);
+  for i := APrimera to AUltima do
+    oListado.Filas.Add(i);
+end;
+
+procedure EscribirValorInformeExcel(const AServicios: TServiciosHojaCalculo;
   AFila, AColumna: Integer; ACampo: TField;
   const ADefinicion: TColumnaInformeTabular; AUnidades: TUnidadesMedida);
 var
@@ -191,7 +270,7 @@ begin
         (sEtiqueta = SInformeTotalGeneral);
       for iColumna := 0 to High(AColumnas) do
       begin
-        EscribirValor(AServicios, iFila, iColumna,
+        EscribirValorInformeExcel(AServicios, iFila, iColumna,
           ADatos.FieldByName(AColumnas[iColumna].Campo),
           AColumnas[iColumna], AUnidades);
         if bTotal and not AConservarDiseno then
@@ -269,6 +348,11 @@ begin
       AResumenCabecera, Length(AColumnas), iFilaInicial, AUnaHoja);
     iFila := EscribirDatos(oServicios, ADatos, AColumnas, iFilaTitulos,
       False, False, not AUnaHoja, AUnidades);
+    if (ASeccion = sdeSinMarcar) and (iFilaInicial = 0) and
+      (Length(AColumnas) > 0) then
+      RegistrarListadoTabularExcel(AControl, ADatos, AColumnas,
+        iFilaTitulos, iFilaTitulos + 1, iFila - 1,
+        (iFilaTitulos = 0) and not ATotalGeneral and not AUnaHoja);
     if AMarcarArticulos then
     begin
       MarcarSeccionDocumentoExcel(oHoja, sdeTitulosLineas,

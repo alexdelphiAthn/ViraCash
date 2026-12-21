@@ -1,10 +1,11 @@
-unit inLibPersonalizarExcel;
+﻿unit inLibPersonalizarExcel;
 
 interface
 
 uses
   System.Classes, System.SysUtils, System.Types, System.Generics.Collections,
-  Data.DB, dxSpreadSheet, atPascal, inLibInformeTabular, inLibFotosTipos;
+  Data.DB, dxSpreadSheet, atPascal, inLibInformeTabular, inLibFotosTipos,
+  inLibInformeTabularExcel;
 
 const
   ObjetoExcelPascal = 'Excel';
@@ -19,8 +20,15 @@ type
     SoloActual: Boolean;
     DatosOrigen: TDataSet;
     DescripcionOrigen: string;
+    Listado: TListadoExcel;
   end;
   TFuentesExcelPersonalizado = TArray<TFuenteExcelPersonalizado>;
+
+  TOpcionColumnaExcel = record
+    Hoja, Campo, Titulo: string;
+    Original: Boolean;
+    function Instruccion(AVisible: Boolean): string;
+  end;
 
   // Sin campo de resultado, devuelve pares nombre/valor en un array Variant.
   TBuscadorEnlaceExcel = reference to function(
@@ -67,6 +75,8 @@ function FuenteExcel(const AHoja: string; ADatos: TDataSet;
 function FuenteExcelDesdeDatos(const AHoja: string; ADatos: TDataSet;
   const APreferidas: TColumnasInformeTabular = nil;
   ASoloActual: Boolean = False): TFuenteExcelPersonalizado;
+procedure IncorporarListadosExcel(ALibro: TdxSpreadSheet;
+  var AFuentes: TFuentesExcelPersonalizado);
 function ClaveCampoExcel(const AHoja, ACampo: string): string;
 function LeerPersonalizacionExcel(const AUsuario, AInforme: string):
   TPersonalizacionExcel;
@@ -77,6 +87,8 @@ function SerializarPersonalizacionExcel(
   const AConfig: TPersonalizacionExcel): string;
 function DeserializarPersonalizacionExcel(const AJson: string):
   TPersonalizacionExcel;
+function OpcionesColumnasExcel(const AFuentes: TFuentesExcelPersonalizado):
+  TArray<TOpcionColumnaExcel>;
 function ScriptBaseExcel: string; overload;
 function ScriptBaseExcel(const AProcedimientos: TProcedimientosScriptExcel):
   string; overload;
@@ -111,11 +123,11 @@ uses
   inLibColeccionesScripter,
   System.JSON, System.NetEncoding, System.Variants,
   System.Hash, System.IOUtils, System.Rtti, System.TypInfo,
-  Vcl.Graphics, cxGraphics, dxSpreadSheetStyles,
+  Vcl.Graphics, cxGraphics, dxSpreadSheetStyles, dxSpreadSheetContainers,
   dxSpreadSheetGraphics, dxSpreadSheetTypes, dxSpreadSheetCoreFormulas,
   dxSpreadSheetClasses, dxSpreadSheetCoreStyles,
   atScript, Vcl.ScripterInit, dxSpreadSheetCore, dxHashUtils,
-  inLibHojaCalculoIntf, inLibHojaCalculoDevEx, inLibInformeTabularExcel,
+  inLibHojaCalculoIntf, inLibHojaCalculoDevEx,
   inLibFormatoDocumento, inLibHojaCalculoUtil, inLibIdiomaConsultoria,
   inLibEnlacesConsultoria;
 
@@ -174,6 +186,8 @@ type
     procedure CapturarError(Sender: TObject; var AMensaje: string;
       ALinea, AColumna: Integer; var AMostrar: Boolean);
     function Celda(AFila, AColumna: Integer): TdxSpreadSheetCell;
+    procedure AgregarCampoInforme(const AFuente: TFuenteExcelPersonalizado;
+      const AColumna: TColumnaInformeTabular; AHoja: TdxSpreadSheetTableView);
     procedure GuardarDatosOrigen;
     procedure CopiarSeccionOrigen(ASeccion: TSeccionDocumentoExcel);
     function SeccionFilaOrigen(AFila: Integer): TSeccionDocumentoExcel;
@@ -245,6 +259,8 @@ type
     procedure AlinearHorizontal(AFila, AColumna: Integer;
       const APosicion: string);
     procedure ColumnaVisible(AColumna: Integer; AVisible: Boolean);
+    procedure ColumnaInforme(const AHoja, ACampo: string; AVisible: Boolean);
+    procedure QuitarColumnasOcultas(const AHoja: string);
     procedure ColorTexto(AFila, AColumna, AColor: Integer);
     procedure AjustarTexto(AFila, AColumna: Integer; AActivar: Boolean);
     procedure BordeInferior(AFila, AColumna, AEstilo: Integer);
@@ -407,6 +423,57 @@ begin
       oIncluidos.Free;
     end;
   end;
+end;
+
+procedure IncorporarListadosExcel(ALibro: TdxSpreadSheet;
+  var AFuentes: TFuentesExcelPersonalizado);
+var
+  i, j, iFuente: Integer;
+  oListado: TListadoExcel;
+  oFuente: TFuenteExcelPersonalizado;
+  oHoja: TdxSpreadSheetTableView;
+  oCelda: TdxSpreadSheetCell;
+  sTitulo: string;
+begin
+  for i := 0 to ALibro.ComponentCount - 1 do
+    if ALibro.Components[i] is TListadoExcel then
+    begin
+      oListado := TListadoExcel(ALibro.Components[i]);
+      oHoja := ALibro.GetSheetByName(oListado.Hoja) as TdxSpreadSheetTableView;
+      if Assigned(oHoja) and (oListado.Titulos.Count > 0) then
+      begin
+        // Conservar los alias de FastReport de los formatos ya guardados.
+        iFuente := -1;
+        for j := 0 to High(AFuentes) do
+          if Assigned(oListado.Datos) and
+            (AFuentes[j].Datos = oListado.Datos) and
+            not Assigned(AFuentes[j].Listado) then
+          begin
+            iFuente := j;
+            Break;
+          end;
+        if iFuente < 0 then
+        begin
+          oFuente := FuenteExcelDesdeDatos(oListado.Hoja, oListado.Datos);
+          AFuentes := AFuentes + [oFuente];
+          iFuente := High(AFuentes);
+        end;
+        AFuentes[iFuente].Listado := oListado;
+        SetLength(AFuentes[iFuente].ColumnasExportadas,
+          Length(oListado.Campos));
+        for j := 0 to High(oListado.Campos) do
+        begin
+          sTitulo := '';
+          oCelda := oHoja.Cells[oListado.Titulos.First, j];
+          if Assigned(oCelda) then
+            sTitulo := oCelda.AsString;
+          if SameText(oListado.Campos[j], 'FOTO') and (sTitulo = '') then
+            sTitulo := TextoConsultoria('Foto');
+          AFuentes[iFuente].ColumnasExportadas[j] :=
+            ColumnaInforme(oListado.Campos[j], sTitulo, 1);
+        end;
+      end;
+    end;
 end;
 
 function ClaveCampoExcel(const AHoja, ACampo: string): string;
@@ -1386,6 +1453,126 @@ begin
   FHoja.Columns[AColumna - 1].Visible := AVisible;
 end;
 
+procedure TExcelScript.AgregarCampoInforme(
+  const AFuente: TFuenteExcelPersonalizado;
+  const AColumna: TColumnaInformeTabular; AHoja: TdxSpreadSheetTableView);
+var
+  oListado: TListadoExcel;
+  oServicios: TServiciosHojaCalculo;
+  oDatos: TDataSet;
+  oCampo: TField;
+  oModelo: TdxSpreadSheetCell;
+  oMarca: TBookmark;
+  i, iColumna, iFila: Integer;
+  bFin, bInicio: Boolean;
+begin
+  oListado := AFuente.Listado;
+  oDatos := oListado.Datos;
+  oCampo := oDatos.FieldByName(AColumna.Campo);
+  oServicios := CrearServiciosHojaCalculoDevExTabla(AHoja);
+  iColumna := AHoja.Dimensions.Right + 1;
+  if iColumna < Length(oListado.Campos) then
+    iColumna := Length(oListado.Campos);
+  for iFila in oListado.Titulos do
+  begin
+    oServicios.Escritor.Escribir(iFila, iColumna, AColumna.Titulo);
+    oModelo := AHoja.Cells[iFila, 0];
+    if Assigned(oModelo) then
+      AHoja.Cells[iFila, iColumna].StyleHandle := oModelo.StyleHandle;
+    oServicios.Formateador.Negrita(iFila, iColumna);
+  end;
+  oServicios.Formateador.AnchoColumna(iColumna, 150);
+  oMarca := oDatos.Bookmark;
+  bFin := oDatos.Eof;
+  bInicio := oDatos.Bof;
+  oDatos.DisableControls;
+  try
+    oDatos.First;
+    for i := 0 to oListado.Filas.Count - 1 do
+    begin
+      if oDatos.Eof then
+        raise EInvalidOperation.Create(TextoConsultoria(
+          'Han cambiado las filas del informe. Vuelve a generarlo.'));
+      iFila := oListado.Filas[i];
+      if iFila >= 0 then
+        EscribirValorInformeExcel(oServicios, iFila, iColumna,
+          oCampo, AColumna, nil);
+      oDatos.Next;
+    end;
+    if not oDatos.Eof then
+      raise EInvalidOperation.Create(TextoConsultoria(
+        'Han cambiado las filas del informe. Vuelve a generarlo.'));
+  finally
+    try
+      if oDatos.BookmarkValid(oMarca) then
+      begin
+        oDatos.Bookmark := oMarca;
+        if bFin then
+          oDatos.Next
+        else if bInicio then
+          oDatos.Prior;
+      end;
+    finally
+      oDatos.EnableControls;
+    end;
+  end;
+end;
+
+procedure TExcelScript.ColumnaInforme(const AHoja, ACampo: string;
+  AVisible: Boolean);
+var
+  oFuente: TFuenteExcelPersonalizado;
+  oHoja: TdxSpreadSheetTableView;
+  oColumna: TColumnaInformeTabular;
+  oFoto: TdxSpreadSheetPictureContainer;
+  i, iColumna: Integer;
+begin
+  // Las variantes de un mismo informe pueden omitir una hoja o la foto.
+  for oFuente in FFuentes do
+    if Assigned(oFuente.Listado) and SameText(oFuente.Listado.Hoja, AHoja)
+    then
+    begin
+      oHoja := FLibro.GetSheetByName(AHoja) as TdxSpreadSheetTableView;
+      iColumna := IndiceCampoListado(oFuente, ACampo);
+      if Assigned(oHoja) and (iColumna >= 0) and not AVisible then
+      begin
+        // Ocultar una columna no oculta sus imágenes flotantes.
+        if SameText(ACampo, 'FOTO') then
+          for i := oHoja.Containers.Count - 1 downto 0 do
+            if oHoja.Containers[i] is TdxSpreadSheetPictureContainer then
+            begin
+              oFoto := TdxSpreadSheetPictureContainer(oHoja.Containers[i]);
+              if Assigned(oFoto.AnchorPoint1.Cell) and
+                (oFoto.AnchorPoint1.Cell.ColumnIndex = iColumna) then
+                oFoto.Free;
+            end;
+        oHoja.Columns.CreateItem(iColumna).Visible := False;
+      end
+      else if Assigned(oHoja) and (iColumna < 0) and AVisible and
+        Assigned(oFuente.Listado.Datos) and oFuente.Listado.Datos.Active and
+        (oFuente.Listado.Filas.Count > 0) then
+        for oColumna in oFuente.Columnas do
+          if SameText(oColumna.Campo, ACampo) then
+          begin
+            AgregarCampoInforme(oFuente, oColumna, oHoja);
+            Break;
+          end;
+      Break;
+    end;
+end;
+
+procedure TExcelScript.QuitarColumnasOcultas(const AHoja: string);
+var
+  oHoja: TdxSpreadSheetTableView;
+  i: Integer;
+begin
+  oHoja := FLibro.GetSheetByName(AHoja) as TdxSpreadSheetTableView;
+  if Assigned(oHoja) then
+    for i := oHoja.Dimensions.Right downto 0 do
+      if Assigned(oHoja.Columns[i]) and not oHoja.Columns[i].Visible then
+        oHoja.DeleteColumns(i, 1);
+end;
+
 procedure TExcelScript.ColorTexto(AFila, AColumna, AColor: Integer);
 begin
   Celda(AFila, AColumna);
@@ -2333,7 +2520,8 @@ begin
   oTexto := TStringBuilder.Create;
   try
     for oFuente in AFuentes do
-      if (oFuente.HojaExportada = '') and (Length(oFuente.Columnas) > 0) then
+      if not Assigned(oFuente.Listado) and (oFuente.HojaExportada = '') and
+        (Length(oFuente.Columnas) > 0) then
       begin
         oTexto.AppendLine('// Campos disponibles en ' + oFuente.Hoja + ':');
         for oColumna in oFuente.Columnas do
@@ -2343,6 +2531,88 @@ begin
     Result := oTexto.ToString;
   finally
     oTexto.Free;
+  end;
+end;
+
+function TOpcionColumnaExcel.Instruccion(AVisible: Boolean): string;
+begin
+  Result := 'Excel.ColumnaInforme(' + QuotedStr(Hoja) + ', ' +
+    QuotedStr(Campo) + ', ' + BoolToStr(AVisible, True) + ');';
+end;
+
+function OpcionesColumnasExcel(const AFuentes: TFuentesExcelPersonalizado):
+  TArray<TOpcionColumnaExcel>;
+var
+  oFuente: TFuenteExcelPersonalizado;
+  oColumna: TColumnaInformeTabular;
+  oOpciones: TList<TOpcionColumnaExcel>;
+
+  procedure Agregar(AOriginal: Boolean);
+  var
+    oOpcion: TOpcionColumnaExcel;
+  begin
+    oOpcion.Hoja := oFuente.Listado.Hoja;
+    oOpcion.Campo := oColumna.Campo;
+    oOpcion.Titulo := oColumna.Titulo.Replace(#13, ' ').Replace(#10, ' ');
+    if oOpcion.Titulo = '' then
+      oOpcion.Titulo := oOpcion.Campo;
+    oOpcion.Original := AOriginal;
+    oOpciones.Add(oOpcion);
+  end;
+
+begin
+  oOpciones := TList<TOpcionColumnaExcel>.Create;
+  try
+    for oFuente in AFuentes do
+      if Assigned(oFuente.Listado) then
+      begin
+        for oColumna in oFuente.ColumnasExportadas do
+          if oColumna.Campo <> '' then
+            Agregar(True);
+        if Assigned(oFuente.Listado.Datos) and
+          (oFuente.Listado.Filas.Count > 0) then
+          for oColumna in oFuente.Columnas do
+            if IndiceCampoListado(oFuente, oColumna.Campo) < 0 then
+              Agregar(False);
+      end;
+    Result := oOpciones.ToArray;
+  finally
+    oOpciones.Free;
+  end;
+end;
+
+function ScriptColumnasInforme(const AFuentes: TFuentesExcelPersonalizado):
+  string;
+var
+  aOpciones: TArray<TOpcionColumnaExcel>;
+  oFuente: TFuenteExcelPersonalizado;
+  oOpcion: TOpcionColumnaExcel;
+  oTexto: TStringBuilder;
+begin
+  Result := '';
+  aOpciones := OpcionesColumnasExcel(AFuentes);
+  if Length(aOpciones) > 0 then
+  begin
+    oTexto := TStringBuilder.Create;
+    try
+      oTexto.AppendLine('begin');
+      oTexto.AppendLine('  // Elige los campos aquí o en el panel lateral.');
+      oTexto.AppendLine('  // True muestra el campo y False lo oculta.');
+      for oOpcion in aOpciones do
+        oTexto.AppendLine('  ' + oOpcion.Instruccion(oOpcion.Original) +
+          ' // ' + oOpcion.Titulo);
+      // En libros con fórmulas dependientes o cabeceras compartidas,
+      // ocultar conserva las referencias y el espacio de las cabeceras.
+      for oFuente in AFuentes do
+        if Assigned(oFuente.Listado) and
+          oFuente.Listado.ColumnasIndependientes then
+          oTexto.AppendLine('  Excel.QuitarColumnasOcultas(' +
+            QuotedStr(oFuente.Listado.Hoja) + ');');
+      oTexto.AppendLine('end.');
+      Result := oTexto.ToString;
+    finally
+      oTexto.Free;
+    end;
   end;
 end;
 
@@ -2444,7 +2714,9 @@ var
       end;
   end;
 begin
-  Result := '';
+  Result := ScriptColumnasInforme(AFuentes);
+  if Result <> '' then
+    Exit;
   oTitulos := TStringBuilder.Create;
   try
     oDetalle := TStringBuilder.Create;

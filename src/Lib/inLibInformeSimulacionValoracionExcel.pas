@@ -20,6 +20,9 @@ uses
   inLibHojaCalculoIntf,
   inLibInformeSimulacionValoracion;
 
+const
+  FILA_CABECERA_VALORACION = 5;
+
 procedure ExportarInformeSimulacionValoracionExcel(
   const AEscritor: IEscritorHojaCalculo;
   const AFormateador: IFormateadorHojaCalculo;
@@ -48,8 +51,8 @@ const
   FILA_IDENTIFICACION = 1;
   FILA_OPERACION = 2;
   FILA_FECHA = 3;
-  FILA_CABECERA = 5;
-  FILA_PRIMERA_LINEA = 6;
+  FILA_CABECERA = FILA_CABECERA_VALORACION;
+  FILA_PRIMERA_LINEA = FILA_CABECERA + 1;
   FORMATO_UNIDADES = '#,##0.####';
   FORMATO_PRECIO = '#,##0.0000';
   FORMATO_IMPORTE = '#,##0.00 €';

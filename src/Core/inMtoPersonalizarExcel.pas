@@ -1,4 +1,4 @@
-unit inMtoPersonalizarExcel;
+﻿unit inMtoPersonalizarExcel;
 
 interface
 
@@ -26,8 +26,10 @@ implementation
 
 uses
   Winapi.Windows, Winapi.D2D1, System.SysUtils, System.Math, System.StrUtils,
-  System.Generics.Collections, Vcl.ExtCtrls, Vcl.Graphics,
-  cxButtons, cxLabel, cxPC, cxEdit, cxButtonEdit, cxListBox,
+  System.Generics.Collections, System.RegularExpressions,
+  Vcl.ExtCtrls, Vcl.Graphics,
+  cxButtons, cxLabel, cxPC, cxEdit, cxButtonEdit, cxListBox, cxCheckListBox,
+  cxLookAndFeelPainters, cxCheckBox,
   SynEdit, SynEditTypes, SynEditHighlighter, SynHighlighterPas,
   SynCompletionProposal, SynEditMiscClasses, SynDWrite, atPascal,
   dxSpreadSheetCore, dxSpreadSheetFunctions, cxDropDownEdit, cxTextEdit,
@@ -65,6 +67,9 @@ type
 
   TfrmPersonalizarExcel = class(TfrmBase, IEditoresEstiloPascal)
   private
+    FColumnas: TcxCheckListBox;
+    FOpciones: TArray<TOpcionColumnaExcel>;
+    FPatronColumna: TRegEx;
     FCampos: TcxListBox;
     FBusquedaCampos: TcxButtonEdit;
     FReferenciasCampos: TStringList;
@@ -124,6 +129,9 @@ type
       var APintarPredeterminado: Boolean);
     procedure ColorearError(Sender: TObject; ALinea: Integer;
       var AEspecial: Boolean; var ATexto, AFondo: TColor);
+    procedure MostrarColumnas;
+    procedure CambiarColumna(Sender: TObject; AIndex: Integer;
+      APrevState, ANewState: TcxCheckBoxState);
     procedure PrepararCampos(APestana: TcxTabSheet);
     procedure PrepararReferencia(APestana: TcxTabSheet);
     procedure InsertarReferencia(Sender: TObject);
@@ -465,6 +473,8 @@ procedure TfrmPersonalizarExcel.Preparar(AOriginal: TStream;
   const AConfig: TPersonalizacionExcel; const AScriptBase: string);
 var
   oCampos, oReferencia: TcxTabSheet;
+  oColumnas: TPanel;
+  oSeparador: TSplitter;
   oPropuesta: TSynCompletionProposal;
   oBanda: TSynGutterBand;
   oBoton: TcxButton;
@@ -542,6 +552,9 @@ begin
   FEstado.Properties.WordWrap := True;
 
   FDetalleGenerico := AScriptBase = '';
+  if ContainsText(AScriptBase, 'Excel.ColumnaInforme(') and
+    (Trim(FConfig.AlGenerar) = Trim(ScriptBaseExcel)) then
+    FConfig.AlGenerar := AScriptBase;
   if (Trim(FConfig.AlGenerar) = '') and (Trim(FConfig.Macro) = '') then
   begin
     if not FConfig.Activa then
@@ -587,6 +600,37 @@ begin
   oPropuesta.Editor := FAlGenerar;
 
   PrepararReferencia(oReferencia);
+  if ContainsText(FConfig.AlGenerar, 'ColumnaInforme') then
+    FOpciones := OpcionesColumnasExcel(AFuentes);
+  if Length(FOpciones) > 0 then
+  begin
+    oColumnas := TPanel.Create(Self);
+    oColumnas.Parent := FPestanaGenerar;
+    oColumnas.Align := alLeft;
+    oColumnas.BevelOuter := bvNone;
+    oColumnas.Width := ScaleValue(320);
+    oSeparador := TSplitter.Create(Self);
+    oSeparador.Parent := FPestanaGenerar;
+    oSeparador.Left := oColumnas.Width;
+    oSeparador.Width := ScaleValue(6);
+    oSeparador.MinSize := ScaleValue(160);
+    AgregarNota(oColumnas, 'Columnas del informe. Cada casilla cambia el ' +
+      'código. Pulsa F9 para previsualizar.');
+    // Solo se editan llamadas sencillas con valores literales. Si el
+    // usuario pasa expresiones, el script conserva el control.
+    FPatronColumna := TRegEx.Create(
+      '^\s*Excel\s*\.\s*ColumnaInforme\s*\(\s*(''(?:[^'']|'''')*'')\s*,' +
+      '\s*(''(?:[^'']|'''')*'')\s*,\s*(True|False)\s*\)\s*;',
+      [roIgnoreCase]);
+    FColumnas := TcxCheckListBox.Create(Self);
+    FColumnas.Parent := oColumnas;
+    FColumnas.Align := alClient;
+    FColumnas.ScrollWidth := ScaleValue(520);
+    FColumnas.EditValueFormat := cvfIndices;
+    FColumnas.IntegralHeight := False;
+    FColumnas.AllowGrayed := False;
+    MostrarColumnas;
+  end;
   FPestanasDiseno.ActivePage := FPestanaGenerar;
   ActiveControl := FAlGenerar;
 end;
@@ -645,7 +689,7 @@ end;
 procedure TfrmPersonalizarExcel.PrepararReferencia(APestana: TcxTabSheet);
 const
   MargenTexto = 8;
-  Ejemplos: array[0..32] of record
+  Ejemplos: array[0..33] of record
     Codigo: string;
     Descripcion: string;
   end = (
@@ -657,6 +701,9 @@ const
        'end.';
      Descripcion: 'Selecciona todo en Código antes de insertar este ejemplo. ' +
        'Al pulsar Previsualizar, D2 de la hoja Prueba dará 30.'),
+    (Codigo: 'Excel.ColumnaInforme(''Ventas'', ''FOTO'', False);';
+     Descripcion: 'Oculta la foto de Ventas. En un listado, usa el nombre ' +
+       'de la hoja y del campo. True añade el campo si no estaba incluido.'),
     (Codigo: 'Excel.UsarHoja(''Datos'');';
      Descripcion: 'Activa la hoja Datos para las instrucciones siguientes.'),
     (Codigo: 'Excel.NuevaHoja(''Resumen'');';
@@ -827,6 +874,84 @@ begin
   end;
 end;
 
+procedure TfrmPersonalizarExcel.MostrarColumnas;
+var
+  oOpcion: TOpcionColumnaExcel;
+  oItem: TcxCheckListBoxItem;
+  oLineas: TDictionary<string, Integer>;
+  i, iLinea: Integer;
+  oLlamada: TMatch;
+  sClave: string;
+begin
+  oLineas := TDictionary<string, Integer>.Create;
+  FColumnas.OnClickCheck := nil;
+  FColumnas.Items.BeginUpdate;
+  try
+    for i := 0 to FAlGenerar.Lines.Count - 1 do
+    begin
+      oLlamada := FPatronColumna.Match(FAlGenerar.Lines[i]);
+      if oLlamada.Success then
+      begin
+        sClave := UpperCase(oLlamada.Groups[1].Value + ',' +
+          oLlamada.Groups[2].Value);
+        if oLineas.ContainsKey(sClave) then
+          oLineas[sClave] := -1
+        else
+          oLineas.Add(sClave, i);
+      end;
+    end;
+    for i := 0 to High(FOpciones) do
+    begin
+      oOpcion := FOpciones[i];
+      if i >= FColumnas.Items.Count then
+      begin
+        oItem := FColumnas.Items.Add;
+        oItem.Text := oOpcion.Hoja + ' · ' + oOpcion.Titulo;
+        if not SameText(oOpcion.Titulo, oOpcion.Campo) then
+          oItem.Text := oItem.Text + ' (' + oOpcion.Campo + ')';
+      end
+      else
+        oItem := FColumnas.Items[i];
+      sClave := UpperCase(QuotedStr(oOpcion.Hoja) + ',' +
+        QuotedStr(oOpcion.Campo));
+      oItem.Enabled := oLineas.TryGetValue(sClave, iLinea) and (iLinea >= 0);
+      if oItem.Enabled then
+      begin
+        oItem.Tag := iLinea;
+        oLlamada := FPatronColumna.Match(FAlGenerar.Lines[iLinea]);
+        oItem.Checked := SameText(oLlamada.Groups[3].Value, 'True');
+      end
+      else
+        oItem.Checked := False;
+    end;
+  finally
+    FColumnas.Items.EndUpdate;
+    FColumnas.OnClickCheck := CambiarColumna;
+    oLineas.Free;
+  end;
+end;
+
+procedure TfrmPersonalizarExcel.CambiarColumna(Sender: TObject;
+  AIndex: Integer; APrevState, ANewState: TcxCheckBoxState);
+var
+  iLinea: Integer;
+  oLlamada: TMatch;
+  oValor: TGroup;
+begin
+  // Cambiar solo el booleano conserva la edición manual y permite deshacer.
+  iLinea := FColumnas.Items[AIndex].Tag;
+  oLlamada := FPatronColumna.Match(FAlGenerar.Lines[iLinea]);
+  if oLlamada.Success and not FAlGenerar.ReadOnly then
+  begin
+    oValor := oLlamada.Groups[3];
+    FAlGenerar.BlockBegin := BufferCoord(oValor.Index, iLinea + 1);
+    FAlGenerar.BlockEnd := BufferCoord(oValor.Index + oValor.Length,
+      iLinea + 1);
+    FAlGenerar.SelText := BoolToStr(ANewState = cbsChecked, True);
+    FAlGenerar.EnsureCursorPosVisible;
+  end;
+end;
+
 procedure TfrmPersonalizarExcel.PrepararCampos(APestana: TcxTabSheet);
 begin
   AgregarNota(APestana, 'Doble clic para insertar el campo en Código.');
@@ -963,7 +1088,8 @@ end;
 
 procedure TfrmPersonalizarExcel.IrAlDetalleClick(Sender: TObject);
 const
-  RutinasDetalle: array[0..5] of string = (
+  RutinasDetalle: array[0..6] of string = (
+    'Excel.ColumnaInforme(',
     'procedure EscribirOperacion(', 'procedure EscribirArticulo(',
     'procedure EscribirLineasImpuestosYTotales;', 'procedure EscribirDetalle',
     'procedure EscribirLineas;', 'procedure EscribirFila(');
@@ -1053,6 +1179,8 @@ begin
           FPrevisualizarDepuracion.Enabled := False;
           FLineaEjecucion := 0;
           FAlGenerar.ReadOnly := False;
+          if Assigned(FColumnas) then
+            FColumnas.Enabled := True;
           FAlGenerar.Invalidate;
           FBarraDepuracion.Visible := False;
           FBarraPrincipal.Enabled := True;
@@ -1096,6 +1224,8 @@ begin
   FBarraPrincipal.Enabled := False;
   FBarraDepuracion.Visible := True;
   FAlGenerar.ReadOnly := True;
+  if Assigned(FColumnas) then
+    FColumnas.Enabled := False;
   FMotorDepuracion.Paused := True;
 end;
 
@@ -1193,6 +1323,8 @@ end;
 
 procedure TfrmPersonalizarExcel.EditarCodigo(Sender: TObject);
 begin
+  if Assigned(FColumnas) then
+    MostrarColumnas;
   if FPuntos.Count > 0 then
   begin
     FPuntos.Clear;

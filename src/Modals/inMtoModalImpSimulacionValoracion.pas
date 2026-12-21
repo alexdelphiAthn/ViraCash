@@ -62,7 +62,7 @@ implementation
 uses
   inLibTrazabilidad,
   inLibHojaCalculoIntf,
-  inLibHojaCalculoDevEx,
+  inLibHojaCalculoDevEx, inLibInformeTabularExcel,
   inLibInformeSimulacionValoracionExcel,
   inLibMsgComun;
 
@@ -295,6 +295,9 @@ var
   crCursorAnterior: TCursor;
   fPreview: TfrmMtoPreviewExcel;
   oServicios: TServiciosHojaCalculo;
+  oListado: TListadoExcel;
+  aCampos: TArray<string>;
+  i: Integer;
 begin
   // Hoja nativa DevExpress con el mismo listado que el informe; el visor
   // permite revisarla y guardarla como .xlsx.
@@ -313,6 +316,17 @@ begin
       oServicios.Escritor,
       oServicios.Formateador,
       FDatos);
+    aCampos := [CAMPO_LINEA, CAMPO_ARTICULO, CAMPO_SKU];
+    if FDatos.MostrarLote then
+      aCampos := aCampos + [CAMPO_LOTE];
+    aCampos := aCampos + [CAMPO_DESCRIPCION, CAMPO_UNIDADES,
+      CAMPO_PRECIO_ULTIMA_COMPRA, CAMPO_PRECIO_MEDIO,
+      CAMPO_PRECIO_SIMULADO, CAMPO_SIMULADA];
+    oListado := TListadoExcel.Create(fPreview.dxSpreadSheet1,
+      cdsLineas, aCampos);
+    oListado.Titulos.Add(FILA_CABECERA_VALORACION);
+    for i := 1 to Length(FDatos.Lineas) do
+      oListado.Filas.Add(FILA_CABECERA_VALORACION + i);
     TerminarEspera;
     MostrarPreviewExcel(fPreview);
   finally

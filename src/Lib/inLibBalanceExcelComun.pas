@@ -44,7 +44,7 @@ procedure ExportarBalanceExcel(AControl: TdxSpreadSheet;
 implementation
 
 uses
-  inLibMsgComun,
+  inLibMsgComun, inLibInformeTabularExcel,
   System.SysUtils, System.Classes, System.Generics.Collections,
   Vcl.Graphics, cxGraphics, dxSpreadSheetCore, dxSpreadSheetTypes,
   dxSpreadSheetContainers, dxSpreadSheetGraphics, dxSpreadSheetStyles,
@@ -103,6 +103,7 @@ type
   TExportadorBalanceExcel = class
   private
     FControl: TdxSpreadSheet;
+    FListado: TListadoExcel;
     FDatos: TDataSet;
     FHoja: TdxSpreadSheetTableView;
     FFila: Integer;
@@ -356,6 +357,7 @@ procedure TExportadorBalanceExcel.EscribirCabeceraColumnas;
 var
   iTalla: Integer;
 begin
+  FListado.Titulos.Add(FFila);
   if not FEsConTallas then
     W(FHoja, FFila, COL_BANDA, STextoConceptoComun, True, ssahLeft);
   W(FHoja, FFila, COL_COLOR, STextoColorComun, True, ssahLeft);
@@ -689,6 +691,7 @@ begin
            (FEsConTallas and (CampoTexto('BLOQUE_TALLAS') <> FBloqueActual)) then
           EmitirTotalesArticulo;
         GestionarCabeceras(sFamilia, sArticulo);
+        FListado.Filas.Add(FFila);
         EscribirDetalle;
         Inc(FFila);
         Inc(FFilasProcesadas);
@@ -752,12 +755,20 @@ end;
 
 procedure TExportadorBalanceExcel.Ejecutar;
 var
+  aCampos: TArray<string>;
+  i: Integer;
   oServicios: TServiciosHojaCalculo;
 begin
   FFilasProcesadas := 0;
   FControl.ClearAll;
   FHoja := FControl.AddSheet('Balance',
     TdxSpreadSheetTableView) as TdxSpreadSheetTableView;
+  aCampos := [fetibanda, fcolor];
+  if FEsConTallas then
+    for i := 1 to N_TALLAS do
+      aCampos := aCampos + [Format(ftalla, [i])];
+  aCampos := aCampos + [fcantidad, fprecio, fimporte, fventas, '', 'FOTO'];
+  FListado := TListadoExcel.Create(FControl, FDatos, aCampos);
   FImagenes := TEscritorHojaCalculoDevEx.CreateTabla(FHoja);
   PrecargarFotos;
   FHoja.BeginUpdate;

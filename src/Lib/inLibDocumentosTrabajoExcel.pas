@@ -34,7 +34,7 @@ function ColumnasDocumentoTrabajoExcel: TColumnasInformeTabular;
 implementation
 
 uses
-  inLibMsgFacturas;
+  inLibMsgFacturas, inLibInformeTabularExcel;
 
 const
   fidDtr = 'ID_DTR';
@@ -384,6 +384,7 @@ end;
 procedure TExportadorDocumentoTrabajo.Ejecutar;
 var
   iPrimeraFila: Integer;
+  aColumnas: TColumnasInformeTabular;
 begin
   FControl.ClearAll;
   FHoja := FControl.AddSheet(STextoDocumentoDeTrabajoFacturas2,
@@ -400,6 +401,10 @@ begin
     MarcarFilasArticulosExcel(FHoja, iPrimeraFila, FFila - 1);
     MarcarSeccionDocumentoExcel(FHoja, sdeDetalleListado,
       iPrimeraFila, FFila - 1);
+    aColumnas := ColumnasDocumentoTrabajoExcel;
+    aColumnas[COL_FOTO].Campo := 'FOTO';
+    RegistrarListadoTabularExcel(FControl, FLineas, aColumnas,
+      iPrimeraFila - 1, iPrimeraFila, FFila - 1);
     ConfigurarAnchos;
   finally
     FHoja.EndUpdate;

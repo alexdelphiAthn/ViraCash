@@ -37,7 +37,7 @@ uses
   dxSpreadSheetGraphics, dxSpreadSheetStyles, dxCoreGraphics,
   dxHashUtils, dxGDIPlusClasses, dxSmartImage,
   inLibDevExcel, inLibFotosTipos,
-  inLibHojaCalculoIntf, inLibHojaCalculoDevEx,
+  inLibHojaCalculoIntf, inLibHojaCalculoDevEx, inLibInformeTabularExcel,
   inLibResumenSeleccionesHoja;
 
 const
@@ -63,6 +63,7 @@ type
   TExportadorSolicitudesTraspasoExcel = class
   private
     FControl: TdxSpreadSheet;
+    FListado: TListadoExcel;
     FDatos: TDataSet;
     FFotos: TFotosArticulos;
     FHoja: TdxSpreadSheetTableView;
@@ -198,6 +199,7 @@ end;
 
 procedure TExportadorSolicitudesTraspasoExcel.EscribirCabeceraDetalle;
 begin
+  FListado.Titulos.Add(FFila);
   W(FHoja, FFila, COL_FOTO, STextoFotoDistribucionTiendas, True, ssahCenter);
   W(FHoja, FFila, COL_LINEA, STextoLineaDistribucionTiendas, True, ssahCenter);
   W(FHoja, FFila, COL_ARTICULO, STextoArticuloDistribucionTiendas, True);
@@ -521,9 +523,15 @@ begin
           EscribirCabeceraSolicitud;
         end;
         if FDatos.FieldByName('LINEA_TRSOLLIN').IsNull then
-          EscribirSinLineas
+        begin
+          FListado.Filas.Add(-1);
+          EscribirSinLineas;
+        end
         else
+        begin
+          FListado.Filas.Add(FFila);
           EscribirDetalle;
+        end;
         FDatos.Next;
       end;
       if FClaveSolicitud <> '' then
@@ -553,6 +561,11 @@ begin
   FHoja := FControl.AddSheet(
     STextoSolicitudesDeTraspasoDistribucionTiendas2,
     TdxSpreadSheetTableView) as TdxSpreadSheetTableView;
+  FListado := TListadoExcel.Create(FControl, FDatos,
+    ['FOTO', 'LINEA_TRSOLLIN', 'CODIGO_ART', 'SKU_UNIDAD', 'DESCRIPCION_ART',
+     'CANTIDAD_PEDIDA_TRSOLLIN', 'CANTIDAD_SERVIDA_TRSOLLIN',
+     'CANTIDAD_PENDIENTE_TRSOLLIN', 'ATENDIDA_TRSOLLIN',
+     'MOTIVO_RECHAZO_TRSOLLIN']);
   FHoja.BeginUpdate;
   try
     EscribirTitulo;
