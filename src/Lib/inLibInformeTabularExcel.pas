@@ -30,15 +30,18 @@ type
     ColumnasIndependientes: Boolean;
     Titulos: TList<Integer>;
     Filas: TList<Integer>;
+    Subtotales: TList<Integer>;
+    Totales: TList<Integer>;
     constructor Create(ALibro: TdxSpreadSheet; ADatos: TDataSet;
       const ACampos: TArray<string>); reintroduce;
     destructor Destroy; override;
     property Datos: TDataSet read FDatos;
   end;
 
-procedure RegistrarListadoTabularExcel(ALibro: TdxSpreadSheet;
+function RegistrarListadoTabularExcel(ALibro: TdxSpreadSheet;
   ADatos: TDataSet; const AColumnas: TColumnasInformeTabular;
-  ATitulo, APrimera, AUltima: Integer; AIndependientes: Boolean = False);
+  ATitulo, APrimera, AUltima: Integer; AIndependientes: Boolean = False):
+  TListadoExcel;
 procedure EscribirValorInformeExcel(const AServicios: TServiciosHojaCalculo;
   AFila, AColumna: Integer; ACampo: TField;
   const ADefinicion: TColumnaInformeTabular; AUnidades: TUnidadesMedida);
@@ -89,6 +92,8 @@ begin
   Campos := Copy(ACampos);
   Titulos := TList<Integer>.Create;
   Filas := TList<Integer>.Create;
+  Subtotales := TList<Integer>.Create;
+  Totales := TList<Integer>.Create;
   FDatos := ADatos;
   if Assigned(FDatos) then
     FDatos.FreeNotification(Self);
@@ -96,6 +101,8 @@ end;
 
 destructor TListadoExcel.Destroy;
 begin
+  Totales.Free;
+  Subtotales.Free;
   Filas.Free;
   Titulos.Free;
   inherited;
@@ -110,13 +117,12 @@ begin
     FDatos := nil;
 end;
 
-procedure RegistrarListadoTabularExcel(ALibro: TdxSpreadSheet;
+function RegistrarListadoTabularExcel(ALibro: TdxSpreadSheet;
   ADatos: TDataSet; const AColumnas: TColumnasInformeTabular;
-  ATitulo, APrimera, AUltima: Integer; AIndependientes: Boolean);
+  ATitulo, APrimera, AUltima: Integer; AIndependientes: Boolean): TListadoExcel;
 var
   aCampos: TArray<string>;
   i: Integer;
-  oListado: TListadoExcel;
 begin
   SetLength(aCampos, Length(AColumnas));
   for i := 0 to High(aCampos) do
@@ -125,11 +131,11 @@ begin
     if aCampos[i] = '' then
       aCampos[i] := AColumnas[i].Titulo;
   end;
-  oListado := TListadoExcel.Create(ALibro, ADatos, aCampos);
-  oListado.ColumnasIndependientes := AIndependientes;
-  oListado.Titulos.Add(ATitulo);
+  Result := TListadoExcel.Create(ALibro, ADatos, aCampos);
+  Result.ColumnasIndependientes := AIndependientes;
+  Result.Titulos.Add(ATitulo);
   for i := APrimera to AUltima do
-    oListado.Filas.Add(i);
+    Result.Filas.Add(i);
 end;
 
 procedure EscribirValorInformeExcel(const AServicios: TServiciosHojaCalculo;
@@ -233,7 +239,7 @@ function EscribirDatos(const AServicios: TServiciosHojaCalculo;
   ADatos: TDataSet; const AColumnas: TColumnasInformeTabular;
   AFilaTitulos: Integer; AConservarDiseno: Boolean = False;
   ASoloActual: Boolean = False; AAjustarAncho: Boolean = True;
-  AUnidades: TUnidadesMedida = nil): Integer;
+  AUnidades: TUnidadesMedida = nil; AListado: TListadoExcel = nil): Integer;
 var
   iColumna, iFila: Integer;
   sEtiqueta: string;
@@ -268,6 +274,20 @@ begin
       sEtiqueta := ADatos.FieldByName(AColumnas[0].Campo).AsString;
       bTotal := (sEtiqueta = SInformeTotal) or
         (sEtiqueta = SInformeTotalGeneral);
+      if Assigned(AListado) then
+      begin
+        // Los informes pueden traer sus totales dentro del propio dataset.
+        if bTotal then
+        begin
+          AListado.Filas.Add(-1);
+          if sEtiqueta = SInformeTotalGeneral then
+            AListado.Totales.Add(iFila)
+          else
+            AListado.Subtotales.Add(iFila);
+        end
+        else
+          AListado.Filas.Add(iFila);
+      end;
       for iColumna := 0 to High(AColumnas) do
       begin
         EscribirValorInformeExcel(AServicios, iFila, iColumna,
@@ -328,7 +348,9 @@ var
   oServicios: TServiciosHojaCalculo;
   iFila, iFilaInicial, iFilaTitulos, iColumna, iIndice: Integer;
   sColumna, sTitulo: string;
+  oListado: TListadoExcel;
 begin
+  oListado := nil;
   iFilaInicial := 0;
   sTitulo := ATituloCabecera;
   if AUnaHoja and (AControl.SheetCount > 0) then
@@ -346,13 +368,13 @@ begin
   try
     iFilaTitulos := EscribirCabeceraDatos(oServicios, sTitulo,
       AResumenCabecera, Length(AColumnas), iFilaInicial, AUnaHoja);
-    iFila := EscribirDatos(oServicios, ADatos, AColumnas, iFilaTitulos,
-      False, False, not AUnaHoja, AUnidades);
     if (ASeccion = sdeSinMarcar) and (iFilaInicial = 0) and
       (Length(AColumnas) > 0) then
-      RegistrarListadoTabularExcel(AControl, ADatos, AColumnas,
-        iFilaTitulos, iFilaTitulos + 1, iFila - 1,
+      oListado := RegistrarListadoTabularExcel(AControl, ADatos, AColumnas,
+        iFilaTitulos, 0, -1,
         (iFilaTitulos = 0) and not ATotalGeneral and not AUnaHoja);
+    iFila := EscribirDatos(oServicios, ADatos, AColumnas, iFilaTitulos,
+      False, False, not AUnaHoja, AUnidades, oListado);
     if AMarcarArticulos then
     begin
       MarcarSeccionDocumentoExcel(oHoja, sdeTitulosLineas,
@@ -386,6 +408,8 @@ begin
             Round(100 * AColumnas[iColumna].Peso + 40)));
     if ATotalGeneral then
     begin
+      if Assigned(oListado) then
+        oListado.Totales.Add(iFila);
       MarcarSeccionDocumentoExcel(oHoja, sdeSubtotal, iFila, iFila);
       oServicios.Escritor.Escribir(iFila, 0, SInformeTotalGeneral);
       for iColumna := 0 to High(AColumnas) do

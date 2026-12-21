@@ -1037,7 +1037,8 @@ procedure TfrmPrintMovVentasArt.GenerarHojaExcelMovVentas(
   APreview: TfrmMtoPreviewExcel);
 var
   aCampos, aNiveles: TArray<string>;
-  aFilas: TArray<Integer>;
+  aFilas, aSubtotales: TArray<Integer>;
+  iTotal: Integer;
   iTitulos: Integer;
   oListado: TListadoExcel;
   bFinalizado: Boolean;
@@ -1087,11 +1088,15 @@ begin
       [FormatFloat('#,##0', EnsureRange(oDatos.RecNo, 0, iNumeroFilas)),
        sTotalFilas]));
   until bFinalizado;
-  oExportacion.ObtenerListado(aCampos, iTitulos, aFilas);
+  oExportacion.ObtenerListado(aCampos, iTitulos, aFilas,
+    aSubtotales, iTotal);
   oListado := TListadoExcel.Create(APreview.dxSpreadSheet1, oDatos, aCampos);
   oListado.ColumnasIndependientes := True;
   oListado.Titulos.Add(iTitulos);
   oListado.Filas.AddRange(aFilas);
+  oListado.Subtotales.AddRange(aSubtotales);
+  if iTotal >= 0 then
+    oListado.Totales.Add(iTotal);
   RegistroLog.RegistrarRendimiento(
     'MovVentasArt.Excel',
     Format('filas=%d; lotes=%d', [iNumeroFilas, iLotesExcel]),

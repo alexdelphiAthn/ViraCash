@@ -327,6 +327,10 @@ begin
     oListado.Titulos.Add(FILA_CABECERA_VALORACION);
     for i := 1 to Length(FDatos.Lineas) do
       oListado.Filas.Add(FILA_CABECERA_VALORACION + i);
+    // Tras la separación van número de líneas, valores y diferencia.
+    for i := 2 to 5 do
+      oListado.Totales.Add(
+        FILA_CABECERA_VALORACION + Length(FDatos.Lineas) + i);
     TerminarEspera;
     MostrarPreviewExcel(fPreview);
   finally

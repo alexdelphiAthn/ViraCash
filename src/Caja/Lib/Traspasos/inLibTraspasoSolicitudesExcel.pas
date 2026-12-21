@@ -403,6 +403,7 @@ end;
 procedure TExportadorSolicitudesTraspasoExcel.
   EscribirTotalesSolicitud;
 begin
+  FListado.Totales.Add(FFila);
   W(FHoja, FFila, 0, STextoTotalSolicitudDistribucionTiendas, True, ssahRight);
   Merge(FHoja, FFila, 0, COL_PEDIDA, 1);
   EscribirNumero(FFila, COL_PEDIDA, FTotalPedida);

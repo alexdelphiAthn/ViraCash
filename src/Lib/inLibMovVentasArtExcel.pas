@@ -38,7 +38,8 @@ type
     procedure Iniciar;
     function ProcesarLote(AMaximoRegistros: Integer): Boolean;
     procedure ObtenerListado(out ACampos: TArray<string>;
-      out AFilaTitulos: Integer; out AFilas: TArray<Integer>);
+      out AFilaTitulos: Integer; out AFilas, ASubtotales: TArray<Integer>;
+      out ATotal: Integer);
   end;
 
 // Con ARutaFoto y un escritor con IImagenesHojaCalculo, cada fila de
@@ -145,7 +146,7 @@ type
     FEstado: TEstadoExportacionMovVentas;
     FFila: Integer;
     FFilaTitulos: Integer;
-    FFilasDetalle: TList<Integer>;
+    FFilasDetalle, FSubtotales: TList<Integer>;
     FDesplazamientoColumnas: Integer;
     FGrupoCodigos: array[1..N_NIVELES] of string;
     FGrupoEtiquetas: array[1..N_NIVELES] of string;
@@ -206,7 +207,8 @@ type
     procedure Iniciar;
     function ProcesarLote(AMaximoRegistros: Integer): Boolean;
     procedure ObtenerListado(out ACampos: TArray<string>;
-      out AFilaTitulos: Integer; out AFilas: TArray<Integer>);
+      out AFilaTitulos: Integer; out AFilas, ASubtotales: TArray<Integer>;
+      out ATotal: Integer);
     procedure Ejecutar;
   end;
 
@@ -269,6 +271,7 @@ begin
   FFormateador := AFormateador;
   FDatos := ADatos;
   FFilasDetalle := TList<Integer>.Create;
+  FSubtotales := TList<Integer>.Create;
   FNumeroDetallesTalla := TDictionary<string, Integer>.Create;
   FRutasFoto := TDictionary<string, string>.Create;
   FRutaFoto := ARutaFoto;
@@ -313,6 +316,7 @@ begin
   finally
     FEscritorConFormato := nil;
     FImagenes := nil;
+    FreeAndNil(FSubtotales);
     FreeAndNil(FFilasDetalle);
     FreeAndNil(FRutasFoto);
     FreeAndNil(FNumeroDetallesTalla);
@@ -565,6 +569,7 @@ begin
       // Con agrupación por artículo la miniatura va en su total.
       if EsGrupoArticulo(ANivel) then
         IncrustarFoto(FGrupoCodigos[ANivel]);
+      FSubtotales.Add(FFila);
       EscribirTotales(FGrupoAcumulado[ANivel],
         EtiquetaResumenGrupo(ANivel), CL_GRUPO_T,
         FGrupoVentasPadre[ANivel]);
@@ -960,7 +965,7 @@ end;
 
 procedure TExportadorMovVentasArt.ObtenerListado(
   out ACampos: TArray<string>; out AFilaTitulos: Integer;
-  out AFilas: TArray<Integer>);
+  out AFilas, ASubtotales: TArray<Integer>; out ATotal: Integer);
 begin
   ACampos := ['ARTICULO', 'UNI_ENT_TOT', 'IMP_ENT_TOT', 'UDS_VENTA',
     'IMP_VENTA', 'IMP_COSTE', 'BENEFICIO', 'PCT_BNFCO', 'VENTA_ENT',
@@ -974,6 +979,10 @@ begin
     ACampos := ['FOTO'] + ACampos;
   AFilaTitulos := FFilaTitulos;
   AFilas := FFilasDetalle.ToArray;
+  ASubtotales := FSubtotales.ToArray;
+  ATotal := -1;
+  if FHayDatos then
+    ATotal := FFila - 1;
 end;
 
 procedure TExportadorMovVentasArt.Ejecutar;

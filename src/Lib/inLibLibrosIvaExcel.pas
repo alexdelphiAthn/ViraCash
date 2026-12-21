@@ -390,6 +390,7 @@ end;
 procedure TExportadorLibrosIvaExcel.EscribirTotalBloque(
   const ALibro: string);
 begin
+  FListado.Totales.Add(FFila);
   PintarCuadro(FHoja, FFilaPrimerDato, 0, FFila - 1, COL_MAXIMA, sscbsThin);
   W(FHoja, FFila, 0, Format(SFormatoTotalLibrosIva,
     [UpperCase(NombreLibroIva(ALibro))]), True, ssahRight);
@@ -523,6 +524,7 @@ end;
 procedure TExportadorLibrosIvaExcel.EscribirTotalResumen(
   const AEmpresa, ALibro: string);
 begin
+  FListado.Totales.Add(FFila);
   W(FHoja, FFila, 0, Format(SFormatoTotalResumenLibrosIva,
     [AEmpresa, UpperCase(ALibro)]), True, ssahRight);
   Merge(FHoja, FFila, 0, RCOL_BASE, 1);

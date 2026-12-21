@@ -437,6 +437,7 @@ var
 begin
   for iIndice := 0 to FOrdenBandas.Count - 1 do
   begin
+    FListado.Subtotales.Add(FFila);
     oBanda := FBandas[FOrdenBandas[iIndice]];
     W(FHoja, FFila, COL_BANDA, oBanda.Etiqueta, True, ssahLeft);
     W(FHoja, FFila, COL_COLOR, STextoTotalComun, True, ssahLeft);
@@ -487,6 +488,7 @@ procedure TExportadorBalanceExcel.EmitirResumenGrupo(ANivel: Integer);
 begin
   if FGrupoUsado[ANivel] and (FGrupoFilas[ANivel].Count > 0) then
   begin
+    FListado.Subtotales.Add(FFila);
     W(FHoja, FFila, 0, STextoTotalComun2 + FGrupoEtiquetas[ANivel],
       True, ssahLeft);
     if FGrupoCompatibilidad[ANivel].Sumable then
@@ -706,6 +708,7 @@ begin
         for iNivel := N_NIVELES downto 1 do
           EmitirResumenGrupo(iNivel);
       end;
+      FListado.Totales.Add(FFila);
       W(FHoja, FFila, 0, STextoTotalGeneralComun, True, ssahLeft);
       if FTotalCompatibilidad.Sumable then
         EscribirNumero(FColCantidad,

@@ -99,6 +99,7 @@ type
     procedure AplicarClick(Sender: TObject);
     procedure AyudaClick(Sender: TObject);
     procedure IrAlDetalleClick(Sender: TObject);
+    procedure IrASeccion(Sender: TObject);
     procedure ProbarClick(Sender: TObject);
     procedure OriginalClick(Sender: TObject);
     procedure MostrarLibro(const ATitulo: string;
@@ -474,6 +475,7 @@ procedure TfrmPersonalizarExcel.Preparar(AOriginal: TStream;
 var
   oCampos, oReferencia: TcxTabSheet;
   oColumnas: TPanel;
+  oSecciones: TcxComboBox;
   oSeparador: TSplitter;
   oPropuesta: TSynCompletionProposal;
   oBanda: TSynGutterBand;
@@ -552,9 +554,8 @@ begin
   FEstado.Properties.WordWrap := True;
 
   FDetalleGenerico := AScriptBase = '';
-  if ContainsText(AScriptBase, 'Excel.ColumnaInforme(') and
-    (Trim(FConfig.AlGenerar) = Trim(ScriptBaseExcel)) then
-    FConfig.AlGenerar := AScriptBase;
+  FConfig.AlGenerar := CompletarScriptListado(FConfig.AlGenerar,
+    AScriptBase, AFuentes);
   if (Trim(FConfig.AlGenerar) = '') and (Trim(FConfig.Macro) = '') then
   begin
     if not FConfig.Activa then
@@ -616,6 +617,26 @@ begin
     oSeparador.MinSize := ScaleValue(160);
     AgregarNota(oColumnas, 'Columnas del informe. Cada casilla cambia el ' +
       'código. Pulsa F9 para previsualizar.');
+    if FConfig.AlGenerar.Contains('procedure ElegirColumnas;') then
+    begin
+      oSecciones := TcxComboBox.Create(Self);
+      oSecciones.Parent := oColumnas;
+      oSecciones.Top := oColumnas.Height;
+      oSecciones.Align := alTop;
+      oSecciones.Properties.DropDownListStyle := lsFixedList;
+      oSecciones.Properties.Items.Add(TextoConsultoria('Ir al código…'));
+      oSecciones.Properties.Items.Add(TextoConsultoria('Columnas y fotos'));
+      oSecciones.Properties.Items.Add(TextoConsultoria('Cabecera y filtros'));
+      oSecciones.Properties.Items.Add(TextoConsultoria('Títulos de columna'));
+      oSecciones.Properties.Items.Add(TextoConsultoria('Formato de campos'));
+      oSecciones.Properties.Items.Add(TextoConsultoria('Detalle'));
+      oSecciones.Properties.Items.Add(TextoConsultoria('Impuestos'));
+      oSecciones.Properties.Items.Add(TextoConsultoria('Subtotales'));
+      oSecciones.Properties.Items.Add(TextoConsultoria('Totales'));
+      oSecciones.Properties.Items.Add(TextoConsultoria('Valores y fórmulas'));
+      oSecciones.ItemIndex := 0;
+      oSecciones.Properties.OnChange := IrASeccion;
+    end;
     // Solo se editan llamadas sencillas con valores literales. Si el
     // usuario pasa expresiones, el script conserva el control.
     FPatronColumna := TRegEx.Create(
@@ -993,7 +1014,9 @@ begin
         begin
           FCampos.Items.Add(oFuente.Hoja + ' · ' + oColumna.Titulo +
             ' (' + oColumna.Campo + ')');
-          if oFuente.HojaExportada <> '' then
+          if (oFuente.HojaExportada <> '') or
+            (Assigned(oFuente.Listado) and
+             MatchText(oColumna.Campo, oFuente.Listado.Campos)) then
             FReferenciasCampos.Add('Excel.DatoListadoOrigen(Fila, ' +
               QuotedStr(oColumna.Campo) + ')')
           else
@@ -1086,11 +1109,39 @@ begin
   end;
 end;
 
+procedure TfrmPersonalizarExcel.IrASeccion(Sender: TObject);
+const
+  Rutinas: array[1..9] of string = (
+    'ElegirColumnas;', 'FormatearCabecera(', 'EscribirTitulosListado(',
+    'FormatearCampo(', 'EscribirArticulo(', 'EscribirImpuestos(',
+    'EscribirSubtotal(', 'EscribirTotales(', 'EscribirFila(');
+var
+  oLista: TcxComboBox;
+  i, iSeccion: Integer;
+begin
+  oLista := TcxComboBox(Sender);
+  iSeccion := oLista.ItemIndex;
+  if (iSeccion >= Low(Rutinas)) and (iSeccion <= High(Rutinas)) then
+  begin
+    oLista.ItemIndex := 0;
+    for i := 0 to FAlGenerar.Lines.Count - 1 do
+      if StartsText('procedure ' + Rutinas[iSeccion],
+        Trim(FAlGenerar.Lines[i])) then
+      begin
+        FAlGenerar.CaretXY := BufferCoord(1, i + 1);
+        FAlGenerar.TopLine := i + 1;
+        if FAlGenerar.CanFocus then
+          FAlGenerar.SetFocus;
+        Break;
+      end;
+  end;
+end;
+
 procedure TfrmPersonalizarExcel.IrAlDetalleClick(Sender: TObject);
 const
   RutinasDetalle: array[0..6] of string = (
-    'Excel.ColumnaInforme(',
     'procedure EscribirOperacion(', 'procedure EscribirArticulo(',
+    'Excel.ColumnaInforme(',
     'procedure EscribirLineasImpuestosYTotales;', 'procedure EscribirDetalle',
     'procedure EscribirLineas;', 'procedure EscribirFila(');
 var
