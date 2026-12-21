@@ -12,10 +12,8 @@
 {    Data module de pedidos de COMPRA.                                         }
 {    Espejo simplificado de UniDataAlbaranesCompra. Diferencias clave:         }
 {      - Numeracion con TIPO_DOC = 'PC' (vs 'AB' de albaranes).                }
-{      - AfterPost de cabecera dispara GenerarPdteRecibirDesdePedido para      }
-{        sincronizar fza_articulos_pdte_recibir con las lineas actuales.      }
-{      - BeforeDelete de linea retira su pendiente exacto; AfterDelete        }
-{        recalcula totales y regenera desde el estado persistido del pedido.  }
+{      - La edición de líneas es local hasta Grabar. En la transacción se     }
+{        aplican las líneas, la cabecera y los pendientes de recibir.         }
 {      - NO genera movimientos de stock — el pedido es compromiso, no         }
 {        entrada fisica. Los movs los genera el albaran cuando se cree        }
 {        desde el pedido via inLibPedidosCompra.CrearAlbaranDesdePedido.      }
@@ -64,15 +62,14 @@ type
     procedure unqryPedidosCompraLineasAfterDelete(DataSet: TDataSet);
   private
     FCalculandoTotales: Boolean;
-    // True mientras DesempaquetarAtributosLineas postea lineas: cambio
-    // puramente descriptivo que NO debe disparar la logica fiscal
-    // (cascada por linea al navegar).
-    FDesempaquetandoAtributos: Boolean;
-    // >0 mientras el modo de entrada expande/consolida lineas en bloque
-    // (una linea por SKU): totales y pendientes de recibir se posponen
-    // a FinalizarReorganizacionLineas para no regenerarlos por linea.
+    FGuardandoLineas: Boolean;
+    FEditandoAlGrabar: Boolean;
+    // Posponer el cálculo durante la reconstrucción de las tallas.
     FReorganizandoLineas: Integer;
     FReorganizacionPendiente: Boolean;
+    procedure PrepararResumenLocal(DataSet: TDataSet);
+    procedure ActualizarResumenLocal;
+    procedure ValidarRecepcionLinea;
     procedure CancelarLineaVaciaDiferida;
     procedure AsignarNumeroLineaPedidoCompra(DataSet: TDataSet);
     procedure RefrescarResumenPedidoCompra;
@@ -112,14 +109,17 @@ type
     // FZ-ISSUE-782: con el pivote de tallas activo la línea del modelo
     // (sin SKU) es la que reparte las tallas; sin él se exige el SKU.
     PivoteTallasActivo: TFunc<Boolean>;
+    function UsaCambiosDiferidos: Boolean; override;
+    procedure PrepararCambiosDocumento; override;
+    procedure GrabarCambiosDocumento; override;
+    procedure ConfirmarCambiosDiferidos; override;
+    procedure RestaurarCambiosDiferidos; override;
+    procedure ExigirPedidoGuardado;
     procedure GetCodigoAutoPedidoCompra;
     procedure CalcularTotalesPedidoCompra;
     // Unidades distintas de las lineas del pedido actual (FZ-ISSUE-235).
     function UnidadesLineasPedido: TArray<string>;
-    // Bracket de reorganizacion masiva de lineas (construccion del modo
-    // de entrada): entre Iniciar y Finalizar los posts de linea no
-    // recalculan totales ni regeneran fza_articulos_pdte_recibir; se
-    // hace UNA vez al Finalizar si hubo posts.
+    // Al reconstruir las tallas se recalculan los totales una sola vez.
     procedure IniciarReorganizacionLineas;
     procedure FinalizarReorganizacionLineas;
     function EnReorganizacionLineas: Boolean;
@@ -129,19 +129,8 @@ type
     // True si el pedido enfocado tiene lineas con SKU sin celdas de
     // pivote: necesitan la primera fusion del modo tallas inline.
     function HayLineasSinPivotar: Boolean;
-    // Cierra el bracket SIN recalculos ni reapertura del detalle (para
-    // el teardown de FormDestroy, con el form muriendo). Devuelve True
-    // si quedaron posts pospuestos (la expansion cambio lineas).
-    function AbortarReorganizacionLineas: Boolean;
-    // Regenera fza_articulos_pdte_recibir del pedido enfocado (borra y
-    // reinserta): la expansion del teardown cambia la composicion de
-    // lineas y los pendientes deben reflejarla.
-    procedure SincronizarPdteRecibir;
-    // Contrato ColumnSKUcxGrid: trocea CODIGO_UNIDAD_PEDCLIN en las
-    // columnas reales ATTR1..5_VALOR_PEDCLIN + NUM_ATRIBUTOS_PEDCLIN
-    // para el modo Desglose/Tallas. Idempotente por comparacion. No
-    // hace nada si pedidos_compra_columnas_sku.sql no esta aplicado.
-    procedure DesempaquetarAtributosLineas;
+    // Al cerrar se desmonta la vista sin guardar cambios descartados.
+    procedure AbortarReorganizacionLineas;
     function BuscarEmpresa(const ACodigo: string): Boolean;
     procedure RefrescarAlmacenes(const ACodigoEmpresa: string);
     // FZ-ISSUE-786: en un pedido nuevo, si la serie no es de la empresa
@@ -170,14 +159,12 @@ type
 implementation
 
 uses
-  UniDataArticulosAtributosRepositorio,
   UniDataComprasSesionesVinculos,
   UniDataProveedoresTexto,
-  inLibLineaSku,
   inLibValoresAutomaticos, UniDataValoresAutomaticosRepositorio,
   inLibContadorLineas, inLibDatasets,
   UniDataContadorLineasRepositorio,
-  System.Diagnostics, System.UITypes,
+  System.Diagnostics, System.UITypes, System.Math,
   ComCtrls, cxListView,
   inLibPedidosCompra,
   UniDataPedidosCompraPendientes,
@@ -372,6 +359,10 @@ begin
     '       TOTAL_RETENCION_PEDC = :TOTAL_RETENCION_PEDC, ' + sLineBreak +
     '       TOTAL_LIQUIDO_PEDC = :TOTAL_LIQUIDO_PEDC, ' + sLineBreak +
     '       FORMA_PAGO_PEDC = :FORMA_PAGO_PEDC, ' + sLineBreak +
+    '       CONTADOR_LINEAS_PEDC = IF(' +
+    'CAST(:CONTADOR_LINEAS_PEDC AS UNSIGNED) > ' +
+    'COALESCE(CAST(CONTADOR_LINEAS_PEDC AS UNSIGNED), 0), ' +
+    ':CONTADOR_LINEAS_PEDC, CONTADOR_LINEAS_PEDC), ' + sLineBreak +
     '       COMENTARIOS_PEDC = :COMENTARIOS_PEDC, ' + sLineBreak +
     '       OBSERVACIONES_PEDC = :OBSERVACIONES_PEDC, ' + sLineBreak +
     '       ESPIVOTE_HORIZONTAL_PEDC = :ESPIVOTE_HORIZONTAL_PEDC, ' +
@@ -403,7 +394,9 @@ begin
   unqryTablaG.Connection              := ConexionPrincipal;
   unqryTablaG.KeyFields               := 'NUMERO_PEDC;SERIE_PEDC';
   ConfigurarSqlCabecera;
+  unqryTablaG.AfterOpen := PrepararResumenLocal;
   unqryPedidosCompraLineas.Connection := ConexionPrincipal;
+  unqryPedidosCompraLineas.CachedUpdates := True;
   unqryEmpDataPedc.Connection         := ConexionPrincipal;
   unqryPrvDataPedc.Connection         := ConexionPrincipal;
   // Lookup completo de proveedores (NOMBRE_PRV + RAZON_SOCIAL_PRV) para
@@ -731,6 +724,10 @@ var
   i: Integer;
 begin
   inherited;
+  if not FGuardandoLineas and unqryPedidosCompraLineas.Active and
+     (unqryPedidosCompraLineas.UpdatesPending or
+      unqryPedidosCompraLineas.Modified) then
+    raise EValidacionBBDD.Create(SAvisoGuardarPedidoConLineasPendientes);
   // Los campos calculados de vi_pedidos_compra (CANTIDAD_PEDIDA_PEDC,
   // TOTAL_LINEAS_PEDC...) llegan NOT NULL sin default y UniDAC los marca
   // Required: en el alta manual bloquean el Post con "must have a value".
@@ -769,6 +766,9 @@ begin
     CrearPendientesPedidoCompraUniDAC(
       Conexion).GenerarPdteRecibirDesdePedido(
         ASerie, ANumero, IdentidadSesion.Usuario);
+    if FGuardandoLineas then
+      RecalcularEstadoPedido(Conexion, ASerie, ANumero,
+        IdentidadSesion.Usuario);
     VincularArticulosProveedorDesdePedido(
       Conexion, ASerie, ANumero, IdentidadSesion.Usuario);
     if Propia then
@@ -916,6 +916,25 @@ begin
   FieldByName('INSTANTE_MODIF').AsDateTime := Now;
 end;
 
+procedure TdmPedidosCompra.ValidarRecepcionLinea;
+var
+  Campo: TField;
+  Recibida: Double;
+begin
+  Campo := unqryPedidosCompraLineas.FieldByName(
+    'CANTIDAD_RECIBIDA_PEDCLIN');
+  Recibida := Campo.AsFloat;
+  if ((unqryPedidosCompraLineas.State = dsInsert) and (Recibida <> 0)) or
+     ((unqryPedidosCompraLineas.State = dsEdit) and
+      not VarSameValue(Campo.Value, Campo.OldValue) and
+      not (VarIsNull(Campo.OldValue) and (Recibida = 0))) then
+    raise EValidacionBBDD.Create(SErrorModificarRecepcionPedido);
+  if unqryPedidosCompraLineas.FieldByName('CANTIDAD_PEDCLIN').AsFloat <
+     Recibida then
+    raise EValidacionBBDD.CreateFmt(SAvisoPedidoInferiorRecibido,
+      [FormatFloat('0.######', Recibida)]);
+end;
+
 procedure TdmPedidosCompra.unqryPedidosCompraLineasBeforePost(
                                                        DataSet: TDataSet);
 var
@@ -930,15 +949,7 @@ var
   end;
 begin
   inherited;
-  // Desempaquetado ATTR en curso: post descriptivo, sin logica fiscal.
-  if not FDesempaquetandoAtributos then
-  begin
-  // Linea vacia (sin articulo ni SKU): cancelar silenciosamente. El cxGrid
-  // hace Post automatico al navegar con flechas (OptionsData.Appending); si
-  // la linea es un placeholder vacio que el usuario creo sin querer, se
-  // descarta con Cancel diferido + Abort en vez de grabar una linea basura
-  // (y disparar en AfterPost un pendiente-de-recibir bogus). Mismo patron
-  // que albaranes / sesiones de compra.
+  // El grid hace Post al navegar. Descartar la fila vacía de alta.
   if (Trim(unqryPedidosCompraLineas.FieldByName(
              'CODIGO_ART_PEDCLIN').AsString) = '') and
      (Trim(unqryPedidosCompraLineas.FieldByName(
@@ -951,6 +962,7 @@ begin
   if SameText(unqryTablaG.FieldByName('ESTADO_PEDC').AsString,
       'CANCELADO') then
     FieldByName('CANTIDAD_A_RECIBIR_PEDCLIN').AsFloat := 0;
+  ValidarRecepcionLinea;
   AsignarNumeroLineaPedidoCompra(DataSet);
   // Acepta articulo, SKU, codigo de barras o referencia de proveedor.
   NormalizarArticuloSkuEnDataSet(ConexionEscritura,
@@ -1000,7 +1012,6 @@ begin
   PrepararLineaFiscalCompra(CrearLecturasImpuestos(ConexionEscritura),
     unqryTablaG,
     unqryPedidosCompraLineas, 'PEDC', 'PEDCLIN', 'TOTAL_PEDCLIN');
-  end;
 end;
 
 // La recepcion da la entrada en el almacen de la linea: un codigo
@@ -1060,18 +1071,11 @@ begin
         DataSet.FieldByName('NUMERO_PEDC_PEDCLIN').AsString := sNumero;
       if DataSet.FindField('SERIE_PEDC_PEDCLIN') <> nil then
         DataSet.FieldByName('SERIE_PEDC_PEDCLIN').AsString := sSerie;
-      iNuevaLinea := GetSiguienteLineaDocLibre(
-        CrearContadorLineasDocumento(ConexionEscritura),
-        CONT_PEDIDOS_COMPRA, LIN_PEDIDOS_COMPRA, sSerie, sNumero);
-      if iNuevaLinea = 0 then
-      begin
-        iNuevaLinea := StrToIntDef(
-          unqryTablaG.FieldByName('CONTADOR_LINEAS_PEDC').AsString, 0) + 10;
-      end;
-      AsignarCampoTextoSiEditable(
-        unqryTablaG,
-        'CONTADOR_LINEAS_PEDC',
-        Format('%.8d', [iNuevaLinea]));
+      // No reservar números en el servidor al tabular. La cabecera
+      // en edición incluye también las altas locales aún sin guardar.
+      iNuevaLinea := Max(MaxLineaDoc(ConexionEscritura,
+        LIN_PEDIDOS_COMPRA, sSerie, sNumero), StrToIntDef(
+        unqryTablaG.FieldByName('CONTADOR_LINEAS_PEDC').AsString, 0)) + 10;
       DataSet.FieldByName('LINEA_PEDCLIN').AsString :=
         Format('%.4d', [iNuevaLinea]);
     end;
@@ -1079,89 +1083,162 @@ begin
 end;
 
 procedure TdmPedidosCompra.unqryPedidosCompraLineasAfterPost(
-                                                       DataSet: TDataSet);
-var
-  sSerie, sNumero: string;
+  DataSet: TDataSet);
 begin
   inherited;
-  CalcularTotalesPedidoCompra;
-  // Si los totales han ensuciado la cabecera, su Post pasa por AfterPost y
-  // regenera los pendientes una sola vez. Si sigue en Browse, el cambio de
-  // linea puede afectar cantidades/SKU sin variar importes y se regenera
-  // directamente. La reorganizacion masiva conserva su aplazamiento.
-  if unqryTablaG.State in dsEditModes then
-    unqryTablaG.Post
-  else
-  begin
-    sSerie  := unqryTablaG.FieldByName('SERIE_PEDC').AsString;
-    sNumero := unqryTablaG.FieldByName('NUMERO_PEDC').AsString;
-    if (sSerie <> '') and (sNumero <> '') then
-    begin
-      if FReorganizandoLineas > 0 then
-        FReorganizacionPendiente := True
-      else
-        SincronizarDatosPedido(sSerie, sNumero);
-    end;
-  end;
-  if FReorganizandoLineas = 0 then
-    RefrescarResumenPedidoCompra;
+  ActualizarResumenLocal;
 end;
 
 procedure TdmPedidosCompra.unqryPedidosCompraLineasBeforeDelete(
-                                                       DataSet: TDataSet);
-var
-  oQry: TUniQuery;
-  sSerie, sNumero, sLinea: string;
+  DataSet: TDataSet);
 begin
   inherited;
-  // Retirar antes del Delete la fila exacta, cuando todavia estan
-  // disponibles las claves de la linea. AfterDelete recalcula la cabecera
-  // y regenera el conjunto desde el pedido ya persistido.
-  sSerie := unqryPedidosCompraLineas.FieldByName(
-    'SERIE_PEDC_PEDCLIN').AsString;
-  sNumero := unqryPedidosCompraLineas.FieldByName(
-    'NUMERO_PEDC_PEDCLIN').AsString;
-  sLinea := unqryPedidosCompraLineas.FieldByName(
-    'LINEA_PEDCLIN').AsString;
-  if (sSerie <> '') and (sNumero <> '') then
-  begin
-    // No existe FK con borrado en cascada. Si quedan PEDCCEL huerfanas,
-    // el desmontaje cuenta sus unidades pero no puede reconstruirlas.
-    oQry := TUniQuery.Create(nil);
-    try
-      oQry.Connection := ConexionEscritura;
-      oQry.SQL.Text :=
-        'DELETE FROM fza_pedidos_compra_celdas ' +
-        ' WHERE SERIE_PEDC_PEDCCEL = :s ' +
-        '   AND NUMERO_PEDC_PEDCCEL = :n ' +
-        '   AND CAST(LINEA_PEDC_PEDCCEL AS UNSIGNED) = ' +
-        '       CAST(:l AS UNSIGNED)';
-      oQry.ParamByName('s').AsString := sSerie;
-      oQry.ParamByName('n').AsString := sNumero;
-      oQry.ParamByName('l').AsString := sLinea;
-      oQry.ExecSQL;
-    finally
-      FreeAndNil(oQry);
-    end;
-    CrearPendientesPedidoCompraUniDAC(
-      ConexionEscritura).BorrarPdteRecibirDesdePedido(
-        sSerie, sNumero, sLinea);
-  end;
+  if DataSet.FieldByName('CANTIDAD_RECIBIDA_PEDCLIN').AsFloat > 0 then
+    raise EValidacionBBDD.Create(SErrorModificarRecepcionPedido);
 end;
 
 procedure TdmPedidosCompra.unqryPedidosCompraLineasAfterDelete(
-                                                       DataSet: TDataSet);
+  DataSet: TDataSet);
 begin
   inherited;
+  ActualizarResumenLocal;
+end;
+
+procedure TdmPedidosCompra.PrepararResumenLocal(DataSet: TDataSet);
+var
+  Pendiente: TField;
+begin
+  // El CASE de la consulta se vuelve a crear como solo lectura al
+  // reabrir la cabecera tras un rollback. También debe admitir la
+  // restauración de la edición local, sin incluirse en la escritura.
+  Pendiente := DataSet.FieldByName('PENDIENTE_OPERATIVO_PEDC');
+  Pendiente.ReadOnly := False;
+  Pendiente.ProviderFlags := [];
+end;
+
+procedure TdmPedidosCompra.ActualizarResumenLocal;
+var
+  Marca: TBookmark;
+  Filtrado: Boolean;
+  Lineas: TUniQuery;
+  Pedida, Recibida, Pendiente: Double;
+  UltimaLinea: Integer;
+begin
+  // Tab puede publicar varias tallas. La vista solo conoce los datos
+  // guardados, así que calculamos la cabecera con todas las líneas.
+  if unqryTablaG.State = dsBrowse then
+    unqryTablaG.Edit;
   CalcularTotalesPedidoCompra;
-  if unqryTablaG.State in dsEditModes then
-    unqryTablaG.Post
-  else if FReorganizandoLineas > 0 then
-    FReorganizacionPendiente := True
-  else
-    SincronizarPdteRecibir;
-  if FReorganizandoLineas = 0 then
+  Lineas := unqryPedidosCompraLineas;
+  UltimaLinea := StrToIntDef(
+    unqryTablaG.FieldByName('CONTADOR_LINEAS_PEDC').AsString, 0);
+  Pedida := 0;
+  Recibida := 0;
+  Marca := Lineas.GetBookmark;
+  Filtrado := Lineas.Filtered;
+  Lineas.DisableControls;
+  try
+    Lineas.Filtered := False;
+    Lineas.First;
+    while not Lineas.Eof do
+    begin
+      UltimaLinea := Max(UltimaLinea, StrToIntDef(
+        Lineas.FieldByName('LINEA_PEDCLIN').AsString, 0));
+      Pedida := Pedida + Lineas.FieldByName('CANTIDAD_PEDCLIN').AsFloat;
+      Recibida := Recibida +
+        Lineas.FieldByName('CANTIDAD_RECIBIDA_PEDCLIN').AsFloat;
+      Lineas.Next;
+    end;
+  finally
+    Lineas.Filtered := Filtrado;
+    if Lineas.BookmarkValid(Marca) then
+      Lineas.GotoBookmark(Marca);
+    Lineas.FreeBookmark(Marca);
+    Lineas.EnableControls;
+  end;
+  AsignarCampoTextoSiEditable(unqryTablaG, 'CONTADOR_LINEAS_PEDC',
+    Format('%.8d', [UltimaLinea]));
+  Pendiente := Max(0.0, Pedida - Recibida);
+  AsignarCampoCalculadoEnCliente(
+    unqryTablaG.FieldByName('CANTIDAD_PEDIDA_PEDC'), Pedida);
+  AsignarCampoCalculadoEnCliente(
+    unqryTablaG.FieldByName('CANTIDAD_RECIBIDA_PEDC'), Recibida);
+  AsignarCampoCalculadoEnCliente(
+    unqryTablaG.FieldByName('CANTIDAD_PENDIENTE_RECEPCION_PEDC'), Pendiente);
+  if SameText(unqryTablaG.FieldByName('ESTADO_PEDC').AsString,
+    'CANCELADO') then
+    Pendiente := 0;
+  AsignarCampoCalculadoEnCliente(
+    unqryTablaG.FieldByName('PENDIENTE_OPERATIVO_PEDC'), Pendiente);
+end;
+
+procedure TdmPedidosCompra.ExigirPedidoGuardado;
+begin
+  if (unqryTablaG.State in dsEditModes) or
+     (unqryPedidosCompraLineas.Active and
+      (unqryPedidosCompraLineas.UpdatesPending or
+       unqryPedidosCompraLineas.Modified)) then
+    raise EValidacionBBDD.Create(SAvisoGuardarPedidoConLineasPendientes);
+end;
+
+function TdmPedidosCompra.UsaCambiosDiferidos: Boolean;
+begin
+  Result := True;
+end;
+
+procedure TdmPedidosCompra.PrepararCambiosDocumento;
+begin
+  if unqryPedidosCompraLineas.State in dsEditModes then
+  begin
+    CancelarLineaVaciaDiferida;
+    unqryPedidosCompraLineas.CheckBrowseMode;
+  end;
+end;
+
+procedure TdmPedidosCompra.GrabarCambiosDocumento;
+begin
+  // El mantenimiento ya ha bloqueado y contrastado la cabecera y cada
+  // línea modificada. AfterPost debe leer las líneas en esa transacción.
+  FGuardandoLineas := unqryPedidosCompraLineas.Active and
+    unqryPedidosCompraLineas.UpdatesPending;
+  FEditandoAlGrabar := unqryTablaG.State = dsEdit;
+  try
+    if FGuardandoLineas then
+    begin
+      unqryPedidosCompraLineas.ApplyUpdates;
+      if unqryTablaG.State = dsBrowse then
+        unqryTablaG.Edit;
+    end;
+    inherited;
+    if FGuardandoLineas then
+      LimpiarCeldasHuerfanasPedidoCompraActual;
+  finally
+    FGuardandoLineas := False;
+  end;
+end;
+
+procedure TdmPedidosCompra.ConfirmarCambiosDiferidos;
+begin
+  if unqryPedidosCompraLineas.Active then
+  begin
+    unqryPedidosCompraLineas.CommitUpdates;
+    // La siguiente edición debe partir de los valores del servidor,
+    // incluidos los valores por defecto de las líneas nuevas.
+    if FEditandoAlGrabar then
+      unqryPedidosCompraLineas.Refresh;
+  end;
+  FEditandoAlGrabar := False;
+end;
+
+procedure TdmPedidosCompra.RestaurarCambiosDiferidos;
+begin
+  if unqryPedidosCompraLineas.Active then
+    unqryPedidosCompraLineas.RestoreUpdates;
+  if FEditandoAlGrabar then
+  begin
+    FEditandoAlGrabar := False;
     RefrescarResumenPedidoCompra;
+  end;
 end;
 
 procedure TdmPedidosCompra.RefrescarResumenPedidoCompra;
@@ -1643,25 +1720,6 @@ begin
   unqryTablaG.FieldByName('NUMERO_PEDC').AsString := sNumero;
 end;
 
-procedure TdmPedidosCompra.DesempaquetarAtributosLineas;
-begin
-  if unqryPedidosCompraLineas.Active and
-     (not unqryPedidosCompraLineas.IsEmpty) and
-     (unqryPedidosCompraLineas.FindField('ATTR1_VALOR_PEDCLIN') <> nil) and
-     (unqryPedidosCompraLineas.FindField('NUM_ATRIBUTOS_PEDCLIN') <> nil) and
-     (not unqryPedidosCompraLineas.ReadOnly) then
-  begin
-    // Evita recálculos fiscales y movimientos durante los Post descriptivos.
-    FDesempaquetandoAtributos := True;
-    try
-      DesempaquetarAtributosLineasSku(unqryPedidosCompraLineas, 'PEDCLIN',
-        TRepositorioArticulosAtributos.Create(unqryPedidosCompraLineas.Connection));
-    finally
-      FDesempaquetandoAtributos := False;
-    end;
-  end;
-end;
-
 function TdmPedidosCompra.UnidadesLineasPedido: TArray<string>;
 var
   q: TUniQuery;
@@ -1699,38 +1757,33 @@ var
   oCampoPrendas: TField;
   rPrendas: Double;
 begin
-  // Los posts del desempaquetado ATTR no alteran importes: saltar el
-  // recalculo por linea (cascada de consultas de IVA al navegar).
-  if not FDesempaquetandoAtributos then
+  // La reorganizacion pospone un unico recalculo hasta finalizar.
+  if FReorganizandoLineas > 0 then
+    FReorganizacionPendiente := True
+  else if not FCalculandoTotales then
   begin
-    // La reorganizacion pospone un unico recalculo hasta finalizar.
-    if FReorganizandoLineas > 0 then
-      FReorganizacionPendiente := True
-    else if not FCalculandoTotales then
-    begin
-      FCalculandoTotales := True;
-      try
-        CalcularTotalesDocumentoCompra(
-          CrearLecturasImpuestos(ConexionEscritura), unqryTablaG,
-          unqryPedidosCompraLineas, 'PEDC', 'TOTAL_PEDCLIN',
-          'TIPO_IVA_ARTICULO_PEDCLIN', 'PORCENTAJE_IVA_PEDCLIN');
-        // La vista calcula prendas al abrir; se actualizan en cliente.
-        oCampoPrendas := unqryTablaG.FindField('TOTAL_PRENDAS_PEDC');
-        if oCampoPrendas <> nil then
+    FCalculandoTotales := True;
+    try
+      CalcularTotalesDocumentoCompra(
+        CrearLecturasImpuestos(ConexionEscritura), unqryTablaG,
+        unqryPedidosCompraLineas, 'PEDC', 'TOTAL_PEDCLIN',
+        'TIPO_IVA_ARTICULO_PEDCLIN', 'PORCENTAJE_IVA_PEDCLIN');
+      // La vista calcula prendas al abrir; se actualizan en cliente.
+      oCampoPrendas := unqryTablaG.FindField('TOTAL_PRENDAS_PEDC');
+      if oCampoPrendas <> nil then
+      begin
+        rPrendas := TotalPrendasLineasCompra(unqryPedidosCompraLineas,
+          'TIPO_IVA_ARTICULO_PEDCLIN', '', UnidadesMedida);
+        if oCampoPrendas.IsNull or
+           (Abs(oCampoPrendas.AsFloat - rPrendas) > 0.000001) then
         begin
-          rPrendas := TotalPrendasLineasCompra(unqryPedidosCompraLineas,
-            'TIPO_IVA_ARTICULO_PEDCLIN', '', UnidadesMedida);
-          if oCampoPrendas.IsNull or
-             (Abs(oCampoPrendas.AsFloat - rPrendas) > 0.000001) then
-          begin
-            if not (unqryTablaG.State in [dsEdit, dsInsert]) then
-              unqryTablaG.Edit;
-            oCampoPrendas.AsFloat := rPrendas;
-          end;
+          if not (unqryTablaG.State in [dsEdit, dsInsert]) then
+            unqryTablaG.Edit;
+          oCampoPrendas.AsFloat := rPrendas;
         end;
-      finally
-        FCalculandoTotales := False;
       end;
+    finally
+      FCalculandoTotales := False;
     end;
   end;
 end;
@@ -1741,37 +1794,22 @@ begin
 end;
 
 procedure TdmPedidosCompra.FinalizarReorganizacionLineas;
-var
-  sSerie, sNumero: string;
 begin
   if FReorganizandoLineas > 0 then
     Dec(FReorganizandoLineas);
   if FReorganizandoLineas = 0 then
   begin
-    // La reorganizacion escribe lineas y celdas por SQL directo: sin
-    // reabrir el detalle, el grid y el pivote publican datos rancios
-    // (tallas vacias hasta reconstruir el modo con F1). Antes lo
-    // "arreglaban" las reaperturas en cascada del master-detail.
-    if unqryPedidosCompraLineas.Active then
+    // Conservar los cambios de las líneas al cambiar de vista con F1.
+    if unqryPedidosCompraLineas.Active and
+       not unqryPedidosCompraLineas.UpdatesPending then
     begin
       unqryPedidosCompraLineas.Close;
       unqryPedidosCompraLineas.Open;
     end;
-    // Si hubo posts pospuestos, recalcular totales y regenerar los
-    // pendientes de recibir UNA sola vez (ya con datos frescos).
     if FReorganizacionPendiente then
     begin
       FReorganizacionPendiente := False;
       CalcularTotalesPedidoCompra;
-      if unqryTablaG.State in dsEditModes then
-        unqryTablaG.Post
-      else
-      begin
-        sSerie  := unqryTablaG.FieldByName('SERIE_PEDC').AsString;
-        sNumero := unqryTablaG.FieldByName('NUMERO_PEDC').AsString;
-        if (sSerie <> '') and (sNumero <> '') then
-          SincronizarDatosPedido(sSerie, sNumero);
-      end;
     end;
     RefrescarResumenPedidoCompra;
   end;
@@ -1782,25 +1820,11 @@ begin
   Result := FReorganizandoLineas > 0;
 end;
 
-function TdmPedidosCompra.AbortarReorganizacionLineas: Boolean;
+procedure TdmPedidosCompra.AbortarReorganizacionLineas;
 begin
   if FReorganizandoLineas > 0 then
     Dec(FReorganizandoLineas);
-  Result := FReorganizacionPendiente;
   FReorganizacionPendiente := False;
-end;
-
-procedure TdmPedidosCompra.SincronizarPdteRecibir;
-var
-  sSerie, sNumero: string;
-begin
-  if unqryTablaG.Active and (not unqryTablaG.IsEmpty) then
-  begin
-    sSerie  := unqryTablaG.FieldByName('SERIE_PEDC').AsString;
-    sNumero := unqryTablaG.FieldByName('NUMERO_PEDC').AsString;
-    if (sSerie <> '') and (sNumero <> '') then
-      SincronizarDatosPedido(sSerie, sNumero);
-  end;
 end;
 
 function TdmPedidosCompra.HayLineasSinPivotar: Boolean;

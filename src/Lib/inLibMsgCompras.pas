@@ -21,6 +21,12 @@ resourcestring
   SCaptionRecibirFilaPedidoCompra = 'Recibir fila';
   SInfoFilaPedidoCompraSinPendientes =
     'La fila seleccionada no tiene cantidades pendientes de recibir.';
+  SAvisoPedidoInferiorRecibido =
+    'Ya se han recibido %s unidades de esta línea. La cantidad pedida ' +
+    'no puede ser menor.';
+  SErrorModificarRecepcionPedido =
+    'No se puede borrar la línea ni cambiar lo recibido desde el pedido. ' +
+    'Revise los albaranes de compra.';
   // FZ-ISSUE-1089: «A recibir» no puede superar lo pendiente del pedido.
   SAvisoARecibirSuperaPendiente =
     'Se ha tecleado %s, pero lo pendiente de recibir en esta línea del ' +

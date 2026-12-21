@@ -140,6 +140,7 @@ type
     OnElegirArticulo      : TElegirArticuloPivoteVentaEvent;
     OnCrearLineaSku       : TCrearLineaPivoteVentaEvent;
     OnBandaCambiada       : TBandaPivoteVentaEvent;
+    AlRechazarCantidadPedida: procedure(ARecibida: Double) of object;
     AlLimitarCantidadServicio: procedure(ASolicitada, APendiente: Double)
       of object;
   end;
@@ -876,6 +877,14 @@ begin
       CampoFloat(ADs, FCfg.FieldCantidadEntregada);
     if ABanda = bpvPedida then
     begin
+      // En compras la recepción pertenece al albarán. Al rechazar
+      // la edición, el validador restaura la celda sin editar la línea.
+      if Assigned(FCfg.AlRechazarCantidadPedida) and
+         (AValor < rEntregada) then
+      begin
+        FCfg.AlRechazarCantidadPedida(rEntregada);
+        Abort;
+      end;
       bBorrar := (AValor <= 0) and (rEntregada <= 0);
       if bBorrar then
         bBorrar := MessageDlg_fza(

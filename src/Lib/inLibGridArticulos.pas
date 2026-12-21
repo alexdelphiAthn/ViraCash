@@ -95,6 +95,7 @@ type
     // Nombre del atributo de cada columna; el Caption va traducido.
     FNombreAtributoColumna: array[1..5] of string;
     FUsarCombosAtributos: Boolean;
+    FAtributosDesdeSku: Boolean;
     FMostrarCodigoPadre: Boolean;
     FOpcionesAtributo: array[1..5] of TArray<string>;
     FArticuloOpcionesAtributo: array[1..5] of string;
@@ -185,6 +186,7 @@ type
     procedure CrearColumnaNumeroAtributos;
     procedure CrearColumnaUnidadOculta;
     function ConsultaAtributosSku: Boolean;
+    function ValorAtributoActual(AOrden: Integer): string;
     function AtributosSkuConsulta(ARegistro: Integer): TArray<string>;
     procedure MostrarAtributoSku(Sender: TcxCustomGridTableItem;
       ARecord: TcxCustomGridRecord; var AText: string);
@@ -325,6 +327,8 @@ type
     // Conservar anchos y desplazar en horizontal (ver campo).
     property DesplazamientoHorizontal: Boolean
       read FDesplazamientoHorizontal write FDesplazamientoHorizontal;
+    property AtributosDesdeSku: Boolean read FAtributosDesdeSku
+      write FAtributosDesdeSku;
     // Permite activar el selector combo sin cambiar los consumidores que
     // todavia usan la paleta tradicional.
     property UsarCombosAtributos: Boolean read FUsarCombosAtributos
@@ -1130,8 +1134,7 @@ begin
   if FCds.Active and not FCds.IsEmpty then
   begin
     Articulo := FCds.FieldByName(FCampos.CodigoArt).AsString;
-    ValorActual := FCds.FieldByName(
-      FCampos.AttrValor[AOrden]).AsString;
+    ValorActual := ValorAtributoActual(AOrden);
   end;
   if AEdit is TcxComboBox then
   begin
@@ -1414,8 +1417,7 @@ begin
       if (AReason = crClose) and Assigned(FCds) and
          FCds.Active and not FCds.IsEmpty then
       begin
-        ValorActual := FCds.FieldByName(
-          FCampos.AttrValor[Orden]).AsString;
+        ValorActual := ValorAtributoActual(Orden);
         Confirmar := not SameText(
           Trim(ValorActual), Trim(ValorCanonico));
       end;
@@ -1588,6 +1590,12 @@ begin
         FCds.Edit;
       if FCds.State in [dsEdit, dsInsert] then
       begin
+        // Completar las demás columnas solo al cambiar un atributo.
+        if FAtributosDesdeSku and (FCds.State = dsEdit) and
+           (FCds.FieldByName(FCampos.CodigoUnidad).AsString <> '') then
+          RellenarAtributosDesdeSku(
+            FCds.FieldByName(FCampos.CodigoArt).AsString,
+            FCds.FieldByName(FCampos.CodigoUnidad).AsString);
         FCds.FieldByName(FCampos.AttrValor[Orden]).AsString := Valor;
         if Assigned(FView) and
            Assigned(FView.Controller.EditingController) and
@@ -1722,7 +1730,8 @@ function TGridArticulosLineas.ConsultaAtributosSku: Boolean;
 begin
   Result := Assigned(FAtributosSkuConsulta) and Assigned(FView) and
     Assigned(FColArticulo) and Assigned(FColUnidad) and
-    (not FView.OptionsData.Editing) and not (FCds is TClientDataSet);
+    (FAtributosDesdeSku or not FView.OptionsData.Editing) and
+    not (FCds is TClientDataSet);
 end;
 
 function TGridArticulosLineas.AtributosSkuConsulta(
@@ -1736,8 +1745,26 @@ begin
   begin
     Articulo := Trim(VarToStr(FView.DataController.Values[ARegistro,
       FColArticulo.Index]));
-    Result := AtributosSkuPorColumna(Articulo, Sku, FLookup);
+    if FAtributosDesdeSku then
+      Result := ValoresLegiblesLineaSku(Articulo, Sku, FLookup)
+    else
+      Result := AtributosSkuPorColumna(Articulo, Sku, FLookup);
     FAtributosSkuConsulta.Add(Sku, Result);
+  end;
+end;
+
+function TGridArticulosLineas.ValorAtributoActual(AOrden: Integer): string;
+var
+  Valores: TArray<string>;
+begin
+  Result := FCds.FieldByName(FCampos.AttrValor[AOrden]).AsString;
+  if FAtributosDesdeSku and (FCds.State <> dsInsert) then
+  begin
+    Valores := ValoresLegiblesLineaSku(
+      FCds.FieldByName(FCampos.CodigoArt).AsString,
+      FCds.FieldByName(FCampos.CodigoUnidad).AsString, FLookup);
+    if AOrden <= Length(Valores) then
+      Result := Valores[AOrden - 1];
   end;
 end;
 
@@ -2034,6 +2061,9 @@ var
   i: Integer;
 begin
   aValores := ValoresLegiblesLineaSku(ACodArt, ASku, FLookup);
+  if FAtributosDesdeSku and (Length(aValores) in [1..5]) and
+     (FCds.FieldByName(FCampos.NumAtributos).AsInteger < Length(aValores)) then
+    FCds.FieldByName(FCampos.NumAtributos).AsInteger := Length(aValores);
   for i := 0 to High(aValores) do
   begin
     if i < 5 then
@@ -2388,7 +2418,7 @@ end;
 function TGridArticulosLineas.AtributoPendiente(AOrden: Integer): Boolean;
 begin
   Result := (AOrden >= 1) and (AOrden <= 5) and
-    (Trim(FCds.FieldByName(FCampos.AttrValor[AOrden]).AsString) = '');
+    (Trim(ValorAtributoActual(AOrden)) = '');
   if Result then
   begin
     CargarOpcionesCombo(AOrden, FCds.FieldByName(FCampos.CodigoArt).AsString);

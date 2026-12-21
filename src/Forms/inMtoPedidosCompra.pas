@@ -401,17 +401,22 @@ type
                                   ACompleto: Boolean);
     procedure PivoteVentaCrearLineaSku(const ACodigoSku: string);
     procedure PivoteVentaBandaCambiada(ABanda: TBandaPivoteVenta);
+    procedure AvisarPedidoInferiorRecibido(ARecibida: Double);
+    procedure PedidaCampoValidate(Sender: TObject; var DisplayValue: Variant;
+      var ErrorText: TCaption; var Error: Boolean);
     procedure ARecibirCampoValidate(Sender: TObject; var DisplayValue: Variant;
       var ErrorText: TCaption; var Error: Boolean);
     procedure DescartarRecepcionClick(Sender: TObject);
     procedure AvisarCantidadRecepcionLimitada(ASolicitada, APendiente: Double);
   protected
+    function LineasCancelables: TDataSet; override;
     procedure PrepararAltaRegistro; override;
     // F1 = ciclar el modo de entrada (KeyPreview de TfrmBase),
     // mismo atajo que pedidos/facturas de venta.
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
   public
     dmmPedidosCompra: TdmPedidosCompra;
+    function CancelarEdicionConEscape: Boolean; override;
     // Al volver a la pestaña recarga el pedido mostrado: otra pestaña
     // (Albaranes de compra) puede haber cambiado sus recepciones
     // (FZ-ISSUE-1115).
@@ -611,6 +616,9 @@ procedure TfrmMtoPedidosCompra.AsegurarCabeceraPersistidaParaLineas;
 begin
   if not Assigned(dmmPedidosCompra) then
     raise Exception.Create(SErrorPedidoCompraNoInicializado)
+  else if dmmPedidosCompra.unqryTablaG.State = dsEdit then
+    // Añadir otra talla no debe publicar la cabecera ni reabrir el detalle.
+    ValidarProveedorParaLineas
   else
     AsegurarCabeceraPersistidaCompra(
       dmmPedidosCompra.unqryTablaG,
@@ -845,8 +853,6 @@ begin
 end;
 
 procedure TfrmMtoPedidosCompra.FormDestroy(Sender: TObject);
-var
-  bHuboCambios: Boolean;
 begin
   FreeAndNil(FLectorDocumento);
   if Assigned(FTemporizadorAnchosInline) then
@@ -867,11 +873,7 @@ begin
   FAccionesPivote := nil;
   if FModoEntrada <> nil then
   begin
-    // Teardown SILENCIOSO: la expansion del modo tallas postea lineas
-    // y sin bracket cada post recalculaba totales (IVA linea a linea)
-    // y regeneraba pendientes; con el form muriendo solo importa dejar
-    // los datos consistentes y sincronizar pendientes UNA vez.
-    bHuboCambios := False;
+    // Desmontar la vista nunca debe guardar el pedido.
     if Assigned(dmmPedidosCompra) then
       dmmPedidosCompra.IniciarReorganizacionLineas;
     try
@@ -887,15 +889,7 @@ begin
       end;
     finally
       if Assigned(dmmPedidosCompra) then
-        bHuboCambios := dmmPedidosCompra.AbortarReorganizacionLineas;
-    end;
-    if bHuboCambios then
-    begin
-      dmmPedidosCompra.CalcularTotalesPedidoCompra;
-      if dmmPedidosCompra.unqryTablaG.State in dsEditModes then
-        dmmPedidosCompra.unqryTablaG.Post
-      else
-        dmmPedidosCompra.SincronizarPdteRecibir;
+        dmmPedidosCompra.AbortarReorganizacionLineas;
     end;
     FModoEntrada := nil;
   end;
@@ -1231,6 +1225,7 @@ begin
     // Solo sin ediciones pendientes: recargar no debe pisar lo tecleado.
     if oCabecera.Active and (not oCabecera.IsEmpty) and
        (oCabecera.State = dsBrowse) and
+       not dmmPedidosCompra.unqryPedidosCompraLineas.UpdatesPending and
        ((not oLineas.Active) or (oLineas.State = dsBrowse)) then
     begin
       dmmPedidosCompra.unqryTablaG.RefreshRecord;
@@ -1330,11 +1325,10 @@ var
 begin
   if not PuedeCancelarPendiente then
     Exit;
+  dmmPedidosCompra.ExigirPedidoGuardado;
   if MessageDlg_fza(STextoElPedidoTieneCantidadesPendientesDeRecibirCompras,
       mtConfirmation, [mbYes, mbNo], 0, mbNo) <> mrYes then
     Exit;
-  if dmmPedidosCompra.unqryPedidosCompraLineas.State in dsEditModes then
-    dmmPedidosCompra.unqryPedidosCompraLineas.Post;
   CancelarRestoPedidoCompra(dmmPedidosCompra.unqryTablaG.Connection,
     dsTablaG.DataSet.FieldByName('SERIE_PEDC').AsString,
     dsTablaG.DataSet.FieldByName('NUMERO_PEDC').AsString,
@@ -1436,8 +1430,7 @@ begin
   if Field = nil then
   begin
   // Contrato de entrada: al navegar de pedido, las lineas llegan
-  // recargadas por el master-detail. En desglose basta desempaquetar
-  // SKU->ATTR; el modo tallas re-pivota su cache reconstruyendo
+  // recargadas por el master-detail. El modo tallas reconstruye la vista
   // (mismo criterio que facturas). La preferencia ESPIVOTE del pivote
   // de compras antiguo se IGNORA (pivote retirado de esta pantalla).
   if (not FConstruyendoModo) and
@@ -1475,9 +1468,7 @@ begin
     if (not FColsModoConstruido) or
        ((FModoEntradaSel = mcsTallasHorPed) and
         (PedidoClaveActual <> FPedidoModoActual)) then
-      ConstruirModoEntrada
-    else if FModoEntradaSel = mcsAuto then
-      dmmPedidosCompra.DesempaquetarAtributosLineas;
+      ConstruirModoEntrada;
   end;
   RefrescarCantidadAAlbaranar;
   end;
@@ -2165,11 +2156,7 @@ begin
       ShowMessage_fza(SErrorPedidoCompraNoActivo)
     else
     begin
-      if dmmPedidosCompra.unqryTablaG.State in [dsEdit, dsInsert] then
-        dmmPedidosCompra.unqryTablaG.Post;
-      if dmmPedidosCompra.unqryPedidosCompraLineas.State in
-         [dsEdit, dsInsert] then
-        dmmPedidosCompra.unqryPedidosCompraLineas.Post;
+      dmmPedidosCompra.ExigirPedidoGuardado;
       sSerie := dmmPedidosCompra.unqryTablaG.FieldByName(
         'SERIE_PEDC').AsString;
       sNumero := dmmPedidosCompra.unqryTablaG.FieldByName(
@@ -2203,7 +2190,10 @@ begin
   begin
     tvLineasPedido.Controller.EditingController.HideEdit(True);
     if not tvLineasPedido.Controller.EditingController.IsEditing then
+    begin
+      dmmPedidosCompra.ExigirPedidoGuardado;
       FRecepcionVcl.CrearAlbaran(FColsModoConstruido);
+    end;
   end;
   RefrescarCantidadAAlbaranar;
   if Supports(FModoEntrada, IPivoteVentaAlbaranar, oPivote) then
@@ -2237,9 +2227,7 @@ begin
   // Sanea documentos afectados por borrados inline antiguos antes de que
   // cualquier desmontaje compare las unidades de lineas y celdas.
   dmmPedidosCompra.LimpiarCeldasHuerfanasPedidoCompraActual;
-  // Expansion/consolidacion en bloque (una linea por SKU): totales y
-  // pendientes de recibir se recalculan UNA vez al finalizar en vez de
-  // por cada post de linea (segundos de cascada al entrar al modo).
+  // Recalcular una vez al finalizar la reconstrucción.
   dmmPedidosCompra.IniciarReorganizacionLineas;
   try
   FAccionesPivote := nil;
@@ -2247,11 +2235,6 @@ begin
   PrepararReconstruccionModoDocumento(tvLineasPedido, ds,
     FModoEntrada, FTallaColumns, FAtribColumns, FColColorPivot);
   FColColorProveedorPivot := nil;
-  // Solo el DESGLOSE liga columnas a ATTRn: desempaquetar SKU->ATTR
-  // (columnas reales _PEDCLIN; idempotente por linea). SKU y tallas
-  // derivan del propio SKU: sin posts al navegar.
-  if FModoEntradaSel = mcsAuto then
-    dmmPedidosCompra.DesempaquetarAtributosLineas;
   Cfg := CrearConfigColumnasSkuDocumento(
     CrearServiciosColumnasSkuUniDAC(
       dmmPedidosCompra.unqryTablaG.Connection,
@@ -2270,6 +2253,8 @@ begin
   Cfg.ValidadorArticulos := FValidadorArticulos;
   Cfg.LookupAtributos := FLookupAtributos;
   Cfg.UsarCombosAtributos := True;
+  // F1 muestra color y talla desde el SKU sin modificar las líneas.
+  Cfg.AtributosDesdeSku := True;
   Cfg.BuscarSoloPadresEnDesglose := True;
   // Conservar el ancho legible de articulo y linea al mostrar atributos.
   Cfg.DesplazamientoHorizontal := True;
@@ -2302,6 +2287,7 @@ begin
     CfgPV.TextoBandaAAlbaranar := SCaptionColumnaPedidoARecibir;
     CfgPV.OnPendienteCancelado := PedidoCancelado;
     CfgPV.AlLimitarCantidadServicio := AvisarCantidadRecepcionLimitada;
+    CfgPV.AlRechazarCantidadPedida := AvisarPedidoInferiorRecibido;
     CfgPV.CampoPorcentajeDto := 'PORCENTAJE_DTO_PEDCLIN';
     CfgPV.FieldImporteLinea := 'TOTAL_PEDCLIN';
     CfgPV.Repositorios :=
@@ -2469,7 +2455,8 @@ begin
     ColTipoCantidad := CrearColumnaHostDocumento(
       tvLineasPedido, '', 'TIPO_CANTIDAD_ARTICULO_PEDCLIN',
       90, False);
-    VincularCantidadGrid(ColPedida, ColTipoCantidad, UnidadesMedida);
+    VincularCantidadGrid(ColPedida, ColTipoCantidad, UnidadesMedida,
+      True, PedidaCampoValidate);
     VincularCantidadGrid(ColRecibida, ColTipoCantidad, UnidadesMedida);
     VincularCantidadGrid(ColARecibir, ColTipoCantidad, UnidadesMedida,
       True, ARecibirCampoValidate);
@@ -2602,6 +2589,49 @@ begin
   Pendiente := FormatFloat('0.###', APendiente);
   ShowMessageDiferido_fza(Format(SAvisoARecibirSuperaPendiente,
     [FormatFloat('0.###', ASolicitada), Pendiente, Pendiente]));
+end;
+
+procedure TfrmMtoPedidosCompra.AvisarPedidoInferiorRecibido(
+  ARecibida: Double);
+begin
+  ShowMessageDiferido_fza(Format(SAvisoPedidoInferiorRecibido,
+    [FormatFloat('0.######', ARecibida)]));
+end;
+
+procedure TfrmMtoPedidosCompra.PedidaCampoValidate(Sender: TObject;
+  var DisplayValue: Variant; var ErrorText: TCaption; var Error: Boolean);
+var
+  Recibida: Double;
+begin
+  if not Error then
+  begin
+    Recibida := dmmPedidosCompra.unqryPedidosCompraLineas.FieldByName(
+      'CANTIDAD_RECIBIDA_PEDCLIN').AsFloat;
+    if StrToFloatDef(VarToStr(DisplayValue), 0) < Recibida then
+    begin
+      Error := True;
+      ErrorText := Format(SAvisoPedidoInferiorRecibido,
+        [FormatFloat('0.######', Recibida)]);
+    end;
+  end;
+end;
+
+function TfrmMtoPedidosCompra.LineasCancelables: TDataSet;
+begin
+  Result := nil;
+  if Assigned(dmmPedidosCompra) then
+    Result := dmmPedidosCompra.unqryPedidosCompraLineas;
+end;
+
+function TfrmMtoPedidosCompra.CancelarEdicionConEscape: Boolean;
+begin
+  Result := inherited CancelarEdicionConEscape;
+  if not Result and Assigned(dmmPedidosCompra) and
+     dmmPedidosCompra.unqryPedidosCompraLineas.UpdatesPending then
+  begin
+    DescartarRecepcionClick(Self);
+    Result := True;
+  end;
 end;
 
 procedure TfrmMtoPedidosCompra.ARecibirCampoValidate(Sender: TObject;

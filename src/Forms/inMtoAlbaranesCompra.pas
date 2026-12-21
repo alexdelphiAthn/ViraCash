@@ -412,7 +412,7 @@ uses
   inLibComboProveedorDocumentoVcl,
   UniDataEjesVariacion,
   inLibMensajesVcl, inLibCorreoTickets, inLibDatasets, inLibErroresBBDD,
-  System.StrUtils,
+  System.StrUtils, dxCoreClasses,
   inLibTrazabilidad, inLibLotesPersistenciaIntf, inLibAsignacionLoteLectura,
   inLibLotesLineaDocumento, inLibTrazabilidadDocumento,
   UniDataLotesRepositorio, inMtoModalSeleccionLote,

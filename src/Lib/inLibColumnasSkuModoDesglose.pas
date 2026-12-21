@@ -61,6 +61,7 @@ begin
   FGrid := AGrid;
   FGrid.OnResuelto := GridResuelto;
   FGrid.AlmacenStock := AConfig.AlmacenStock;
+  FGrid.AtributosDesdeSku := AConfig.AtributosDesdeSku;
   FGrid.AceptarNoCatalogo := AConfig.AceptarNoCatalogo;
   FGrid.OnLoteLeido := AConfig.OnLoteLeido;
   FGrid.DesplazamientoHorizontal := AConfig.DesplazamientoHorizontal;

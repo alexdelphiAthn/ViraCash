@@ -15977,6 +15977,12 @@ begin
     'inLibMsgCompras.SErrorColorRepetidoSesion',
     'src/Lib/inLibMsgCompras.pas',
     @inLibMsgCompras.SErrorColorRepetidoSesion);
+  ARegistrar('inLibMsgCompras.SAvisoPedidoInferiorRecibido',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SAvisoPedidoInferiorRecibido);
+  ARegistrar('inLibMsgCompras.SErrorModificarRecepcionPedido',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SErrorModificarRecepcionPedido);
   ARegistrar(
     'inLibMsgCompras.SAvisoARecibirSuperaPendiente',
     'src/Lib/inLibMsgCompras.pas',

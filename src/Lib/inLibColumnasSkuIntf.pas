@@ -137,6 +137,8 @@ type
     // En modo desglose, presenta los atributos como combos de seleccion
     // fija con filtrado por prefijo. False conserva la paleta tradicional.
     UsarCombosAtributos: Boolean;
+    // Mostrar el desglose sin publicar cambios al recorrer el documento.
+    AtributosDesdeSku: Boolean;
     // En ventas, el desplegable incremental del modo desglose devuelve una
     // fila por articulo padre. False conserva la busqueda historica de SKU.
     BuscarSoloPadresEnDesglose: Boolean;
