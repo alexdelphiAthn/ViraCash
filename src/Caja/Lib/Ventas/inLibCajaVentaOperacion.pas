@@ -98,9 +98,9 @@ function PropagarVendedorALineas(ALineas: TDataSet;
 // Si el recalculo ya publico la linea, la vuelve a dejar en edicion.
 procedure ConservarLineaVentaPorValidacion(ALineas: TDataSet);
 
-// Devolucion de venta: hay lineas en negativo que no sean operaciones
-// de deposito (esas llevan su propio circuito). El flag llega de un
-// CHAR de BBDD y puede traer relleno: se compara con Trim.
+// Al cobrar un depósito se puede negociar un servicio negativo aparte.
+// Una devolución vinculada a un ticket conserva sus controles de origen.
+function EsServicioManualConDeposito(ALinea: TDataSet): Boolean;
 function HayLineasNegativasVenta(ALineas: TDataSet): Boolean;
 function EsLineaDevolucionVentaCaja(ALinea: TDataSet): Boolean;
 function EsDevolucionExclusivaCaja(ALineas: TDataSet): Boolean;
@@ -193,7 +193,7 @@ function PrepararArticuloLineaVenta(
 implementation
 
 uses
-  inLibLineaSku, inLibCajaStock,
+  inLibLineaSku, inLibCajaStock, inLibCajaRectificacion,
   System.SysUtils, System.Classes,
   inLibCajaVentaCliente, inLibFacturas, inLibMsgCaja;
 
@@ -536,11 +536,47 @@ begin
   end;
 end;
 
+function EsServicioManualConDeposito(ALinea: TDataSet): Boolean;
+var
+  Tipo, Origen: TField;
+  Copia: TClientDataSet;
+begin
+  Tipo := ALinea.FindField('TIPO_ARTICULO_FACLIN');
+  Origen := ALinea.FindField(CAMPO_LINEA_ORIGEN_DEVOLUCION);
+  Result := (ALinea is TCustomClientDataSet) and Assigned(Tipo) and
+    SameText(Trim(Tipo.AsString), 'SERVICIO') and Assigned(Origen) and
+    (Trim(Origen.AsString) = '') and
+    (Trim(ALinea.FieldByName('VIENE_DE_DEPOSITO').AsString) = '') and
+    Assigned(ALinea.FindField('ACCION_DEPOSITO'));
+  if Result then
+  begin
+    // Se consulta al validar las unidades, sin publicar la fila en edición.
+    Copia := TClientDataSet.Create(nil);
+    try
+      Copia.CloneCursor(TCustomClientDataSet(ALinea), True);
+      Copia.First;
+      Result := False;
+      while not Copia.Eof and not Result do
+      begin
+        Result := (Copia.FieldByName('VIENE_DE_DEPOSITO').AsString = 'S') and
+          (Copia.FieldByName('ACCION_DEPOSITO').AsString = 'COBRAR') and
+          (Copia.FieldByName('CANTIDAD_FACLIN').AsFloat > 0);
+        if not Result then
+          Copia.Next;
+      end;
+    finally
+      Copia.Free;
+    end;
+  end;
+end;
+
 function EsLineaDevolucionVentaCaja(ALinea: TDataSet): Boolean;
 begin
   Result := (ALinea.FieldByName('CANTIDAD_FACLIN').AsFloat < 0) and
     (ALinea.FieldByName(fcodart).AsString <> CODIGO_AJUSTE_PROMOCION_TPV) and
-    not EsLineaDeposito(Trim(ALinea.FieldByName('VIENE_DE_DEPOSITO').AsString));
+    not EsLineaDeposito(Trim(ALinea.FieldByName(
+      'VIENE_DE_DEPOSITO').AsString)) and
+    not EsServicioManualConDeposito(ALinea);
 end;
 
 function EsDevolucionExclusivaCaja(ALineas: TDataSet): Boolean;

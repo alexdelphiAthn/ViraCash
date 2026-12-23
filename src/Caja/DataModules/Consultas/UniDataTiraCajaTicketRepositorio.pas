@@ -155,7 +155,26 @@ begin
     'd.PRECIO_VENTA_DEP, ' +
     'COALESCE(d.CANTIDAD_ORIGINAL_DEP, d.CANTIDAD_PENDIENTE_DEP, 1) ' +
     'AS CANTIDAD, ' +
-    'd.IMPORTE_ANTICIPO_DEP ' +
+    'd.IMPORTE_ANTICIPO_DEP, d.ESTADO_DEP, ' +
+    'd.NUMERO_OPERACION_CANCEL_DEP, ' +
+    // La venta del cierre incluye el anticipo utilizado. Una devolución
+    // sin venta no genera un cobro por el importe de la prenda.
+    'CASE WHEN d.ESTADO_DEP = ''CERRADO'' THEN COALESCE((' +
+    'SELECT SUM(v.IMPORTE_TOTAL_OPCAJA) FROM fza_caja_operaciones v ' +
+    'WHERE v.CODIGO_EMP_OPCAJA = d.EMPRESA_CANCEL_DEP ' +
+    'AND v.CODIGO_ALM_OPCAJA = d.ALMACEN_CANCEL_DEP ' +
+    'AND v.CODIGO_CAJA_OPCAJA = d.CAJA_CANCEL_DEP ' +
+    'AND v.NUMERO_OPERACION_OPCAJA = d.NUMERO_OPERACION_CANCEL_DEP ' +
+    'AND v.ID_DEPOSITO_OPCAJA = d.ID_DEPOSITO_DEP ' +
+    'AND v.TIPO_OPERACION_OPCAJA = ''VE'' ' +
+    SQLExcluirVentaRetirada(
+      'v.CODIGO_EMP_OPCAJA',
+      'v.SERIE_FAC_OPCAJA',
+      'v.NUMERO_FAC_OPCAJA') +
+    '), 0) ELSE COALESCE(d.IMPORTE_ANTICIPO_DEP, 0) END AS COBRADO, ' +
+    'CASE WHEN d.ESTADO_DEP = ''PENDIENTE'' THEN GREATEST(0, ' +
+    'd.PRECIO_VENTA_DEP * COALESCE(d.CANTIDAD_PENDIENTE_DEP, 1) ' +
+    '- COALESCE(d.IMPORTE_ANTICIPO_DEP, 0)) ELSE 0 END AS PENDIENTE ' +
     'FROM fza_depositos_cliente d ' +
     'LEFT JOIN fza_clientes c ' +
     'ON c.CODIGO_CLI_CLI = d.CODIGO_CLI_DEP ' +
@@ -187,15 +206,20 @@ begin
     'THEN ''TRA'' ' +
     'WHEN o.TIPO_OPERACION_OPCAJA = ''EC'' THEN ''ING'' ' +
     'WHEN o.TIPO_OPERACION_OPCAJA = ''GC'' THEN ''GAS'' ' +
-    'WHEN o.TIPO_OPERACION_OPCAJA = ''DE'' THEN ''DEP'' ' +
+    'WHEN rol.ES_ALTA = 1 THEN ''DEP'' ' +
     'ELSE ''VEN'' END AS GRUPO, ' +
     'CASE WHEN o.TIPO_OPERACION_OPCAJA = ''TP'' THEN 3 ' +
     'WHEN o.TIPO_OPERACION_OPCAJA IN (''TR'',''TA'',''AT'') THEN 2 ' +
     'WHEN o.TIPO_OPERACION_OPCAJA = ''EC'' THEN 4 ' +
     'WHEN o.TIPO_OPERACION_OPCAJA = ''GC'' THEN 5 ' +
-    'WHEN o.TIPO_OPERACION_OPCAJA = ''DE'' THEN 6 ' +
+    'WHEN rol.ES_ALTA = 1 THEN 6 ' +
     'ELSE 1 END AS GRUPO_ORDEN ' +
     'FROM fza_caja_operaciones o ' +
+    // Un alta con anticipo puede figurar como factura y, si se solicita,
+    // también como depósito. El filtro de series solo afecta a la factura.
+    'JOIN (SELECT 0 AS ES_ALTA UNION ALL SELECT 1) rol ' +
+    'ON rol.ES_ALTA = 0 OR (:pINCLUIR_CREDITO = ''S'' ' +
+    'AND o.TIPO_OPERACION_OPCAJA = ''DE'') ' +
     'LEFT JOIN fza_facturas f ' +
     'ON f.CODIGO_EMP_FAC = o.CODIGO_EMP_OPCAJA ' +
     'AND f.CODIGO_ALM_FAC = o.CODIGO_ALM_OPCAJA ' +
@@ -213,10 +237,12 @@ begin
       'o.CODIGO_EMP_OPCAJA',
       'o.SERIE_FAC_OPCAJA',
       'o.NUMERO_FAC_OPCAJA') +
-    'AND ((o.SERIE_FAC_OPCAJA IS NOT NULL ' +
+    'AND ((rol.ES_ALTA = 0 AND o.SERIE_FAC_OPCAJA IS NOT NULL ' +
     'AND o.SERIE_FAC_OPCAJA <> '''' ' +
     'AND o.TIPO_OPERACION_OPCAJA ' +
-    'NOT IN (''TR'',''TA'',''AT'',''TP'',''EC'',''GC'',''DE'') ' +
+    'NOT IN (''TR'',''TA'',''AT'',''TP'',''EC'',''GC'') ' +
+    'AND (o.TIPO_OPERACION_OPCAJA <> ''DE'' ' +
+    'OR (o.IMPORTE_TOTAL_OPCAJA > 0 AND f.NUMERO_FAC IS NOT NULL)) ' +
     // Una venta puede dejar varias filas en fza_caja_operaciones
     // con la misma factura (VE + DV, CB de anticipo, VR de vale
     // canjeado, VL de vale emitido). La tira imprime el documento
@@ -234,9 +260,12 @@ begin
     'AND od.SERIE_FAC_OPCAJA = o.SERIE_FAC_OPCAJA ' +
     'AND od.NUMERO_FAC_OPCAJA = o.NUMERO_FAC_OPCAJA ' +
     'AND od.TIPO_OPERACION_OPCAJA ' +
-    'NOT IN (''TR'',''TA'',''AT'',''TP'',''EC'',''GC'',''DE'') ' +
+    'NOT IN (''TR'',''TA'',''AT'',''TP'',''EC'',''GC'') ' +
+    'AND (od.TIPO_OPERACION_OPCAJA <> ''DE'' ' +
+    'OR od.IMPORTE_TOTAL_OPCAJA > 0) ' +
     'ORDER BY CASE od.TIPO_OPERACION_OPCAJA ' +
-    'WHEN ''VE'' THEN 0 WHEN ''DV'' THEN 1 ELSE 2 END, ' +
+    'WHEN ''VE'' THEN 0 WHEN ''DV'' THEN 1 ' +
+    'WHEN ''DE'' THEN 3 ELSE 2 END, ' +
     'od.ID_OPCAJA LIMIT 1)) ' +
     'AND (:pTODAS_SERIES = ''S'' ' +
     'OR FIND_IN_SET(o.SERIE_FAC_OPCAJA, :pSERIES) > 0)) ' +
@@ -246,11 +275,24 @@ begin
     'AND o.TIPO_OPERACION_OPCAJA = ''EC'') ' +
     'OR (:pINCLUIR_GASTOS = ''S'' ' +
     'AND o.TIPO_OPERACION_OPCAJA = ''GC'') ' +
-    'OR (:pINCLUIR_CREDITO = ''S'' ' +
-    'AND o.TIPO_OPERACION_OPCAJA = ''DE'')) ' +
+    // ListarDepositos ya devuelve todas las líneas del alta. No repetir
+    // la operación por cada artículo ni incluir los DE del cierre.
+    'OR (rol.ES_ALTA = 1 AND EXISTS (' +
+    'SELECT 1 FROM fza_depositos_cliente d ' +
+    'WHERE d.CODIGO_EMP_DEP = o.CODIGO_EMP_OPCAJA ' +
+    'AND d.CODIGO_ALM_DEP = o.CODIGO_ALM_OPCAJA ' +
+    'AND d.CODIGO_CAJA_DEP = o.CODIGO_CAJA_OPCAJA ' +
+    'AND d.NUMERO_OPERACION_DEP = o.NUMERO_OPERACION_OPCAJA) ' +
+    'AND o.ID_OPCAJA = (SELECT MIN(oa.ID_OPCAJA) ' +
+    'FROM fza_caja_operaciones oa ' +
+    'WHERE oa.CODIGO_EMP_OPCAJA = o.CODIGO_EMP_OPCAJA ' +
+    'AND oa.CODIGO_ALM_OPCAJA = o.CODIGO_ALM_OPCAJA ' +
+    'AND oa.CODIGO_CAJA_OPCAJA = o.CODIGO_CAJA_OPCAJA ' +
+    'AND oa.NUMERO_OPERACION_OPCAJA = o.NUMERO_OPERACION_OPCAJA ' +
+    'AND oa.TIPO_OPERACION_OPCAJA = ''DE''))) ' +
     'ORDER BY CASE WHEN :pCRONOLOGICO = ''S'' ' +
     'THEN 0 ELSE GRUPO_ORDEN END, ' +
-    'o.FECHA_OPERACION_OPCAJA, o.NUMERO_OPERACION_OPCAJA';
+    'o.FECHA_OPERACION_OPCAJA, o.NUMERO_OPERACION_OPCAJA, GRUPO_ORDEN';
 end;
 
 function SqlSeries: string;
@@ -324,7 +366,8 @@ begin
     SqlDepositos,
     PARAMETROS_OPERACION,
     'CODIGO_CLI_DEP,CLIENTE,CODIGO_UNIDAD_DEP,DESCRIPCION,' +
-    'PRECIO_VENTA_DEP,CANTIDAD,IMPORTE_ANTICIPO_DEP');
+    'PRECIO_VENTA_DEP,CANTIDAD,IMPORTE_ANTICIPO_DEP,ESTADO_DEP,' +
+    'NUMERO_OPERACION_CANCEL_DEP,COBRADO,PENDIENTE');
   Result[5] := DefinicionSql(
     'ListarOperaciones',
     SqlOperaciones,
@@ -658,6 +701,11 @@ begin
           oQuery.FieldByName('CANTIDAD').AsFloat;
         oLinea.ImporteAnticipo :=
           oQuery.FieldByName('IMPORTE_ANTICIPO_DEP').AsCurrency;
+        oLinea.Estado := oQuery.FieldByName('ESTADO_DEP').AsString;
+        oLinea.OperacionCierre :=
+          oQuery.FieldByName('NUMERO_OPERACION_CANCEL_DEP').AsString;
+        oLinea.Cobrado := oQuery.FieldByName('COBRADO').AsCurrency;
+        oLinea.Pendiente := oQuery.FieldByName('PENDIENTE').AsCurrency;
         oLista.Add(oLinea);
         oQuery.Next;
       end;

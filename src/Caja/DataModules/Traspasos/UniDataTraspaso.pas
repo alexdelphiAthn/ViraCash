@@ -353,6 +353,7 @@ type
     property Modo: TModoTraspaso read FModo write FModo;
     property IdPropuesta: Int64 read FIdPropuesta;
     property IdRecuentoApp: Int64 read FIdRecuentoApp;
+    procedure CargarNombresAlmacenes(ADestino: TDictionary<string, string>);
     procedure PrepararNuevo(AModo: TModoTraspaso; const AEmpresa, AAlmacen,
                             ACaja: string; AFecha: TDateTime);
     // El próximo GrabarTraspaso confirmará esta propuesta de traspaso en
@@ -1246,6 +1247,27 @@ end;
 procedure TdmTraspaso.cdsLineasNewRecord(DataSet: TDataSet);
 begin
   DataSet.FieldByName('CANTIDAD').AsFloat := 1;
+end;
+
+procedure TdmTraspaso.CargarNombresAlmacenes(
+  ADestino: TDictionary<string, string>);
+begin
+  // Las peticiones antiguas también pueden mencionar almacenes inactivos.
+  ADestino.Clear;
+  qryAux.SQL.Text :=
+    'SELECT CODIGO_ALM_ALM, NOMBRE_ALM_ALM FROM fza_almacenes';
+  qryAux.Open;
+  try
+    while not qryAux.Eof do
+    begin
+      ADestino.AddOrSetValue(
+        UpperCase(Trim(qryAux.FieldByName('CODIGO_ALM_ALM').AsString)),
+        Trim(qryAux.FieldByName('NOMBRE_ALM_ALM').AsString));
+      qryAux.Next;
+    end;
+  finally
+    qryAux.Close;
+  end;
 end;
 
 procedure TdmTraspaso.PrepararNuevo(AModo: TModoTraspaso; const AEmpresa,

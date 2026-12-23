@@ -95,9 +95,8 @@ type
     lblRefPS: TcxLabel;
     txtREFERENCIAPS_PED: TcxDBTextEdit;
 
-    btnCODIGO_EMP: TcxDBButtonEdit;
+    btnCODIGO_EMP: TcxDBLookupComboBox;
     lblCodigoEmpresa: TcxLabel;
-    cxdblblRAZON_SOCIAL_EMPRESA_PED: TcxDBLabel;
     lblCodigoAlmacen: TcxLabel;
     cbbCODIGO_ALM_PED: TcxDBLookupComboBox;
     btnCODIGO_CLI: TcxDBButtonEdit;
@@ -239,7 +238,6 @@ type
     procedure btnCODIGO_CLIPropertiesButtonClick(Sender: TObject;
                                                 AButtonIndex: Integer);
     procedure btnCODIGO_EMPPropertiesEditValueChanged(Sender: TObject);
-    procedure cbbCODIGO_ALM_PEDPropertiesEditValueChanged(Sender: TObject);
     procedure cbbTarifaPedidoPropertiesChange(Sender: TObject);
     procedure btnCODIGO_CLIPropertiesEditValueChanged(Sender: TObject);
     procedure btnCODIGO_EMPKeyUp(Sender: TObject; var Key: Word;
@@ -737,7 +735,13 @@ begin
   tvMensajes.DataController.DataSource := dmmPedidos.dsMensajes;
   cbbTotalesFORMA_PAGO_PED.Properties.ListSource := dmmPedidos.dsFormasPago;
   cbbCODIGO_VENDEDOR_PED.Properties.ListSource := dmmPedidos.dsVendedores;
-  cbbCODIGO_ALM_PED.Properties.ListSource := dmmPedidos.dsAlmacenesPed;
+  DesactivarEnterAsTabEnCombo(btnCODIGO_EMP);
+  VincularEmpresaDocumento(btnCODIGO_EMP,
+    dmmPedidos.CrearListaEmpresasCabecera);
+  ConfigurarBotonBusquedaDesplegable(btnCODIGO_EMP,
+    btnCODIGO_EMPPropertiesButtonClick);
+  VincularAlmacenCabecera(cbbCODIGO_ALM_PED, btnCODIGO_EMP,
+    dmmPedidos.CrearListaAlmacenesCabecera);
   cbbTarifaPedido.Properties.ListSource := dmmPedidos.dsTarifas;
   DesactivarEnterAsTabEnCombo(cbbCODIGO_ALM_PED);
   DesactivarEnterAsTabEnCombo(cbbTarifaPedido);
@@ -867,7 +871,7 @@ end;
 procedure TfrmMtoPedidos.btnCODIGO_EMPPropertiesButtonClick(
   Sender: TObject; AButtonIndex: Integer);
 begin
-  if Assigned(dmmPedidos) then
+  if (AButtonIndex = 1) and Assigned(dmmPedidos) then
   begin
     FBuscandoDatosCabecera := True;
     try
@@ -945,32 +949,6 @@ begin
   end;
 end;
 
-procedure TfrmMtoPedidos.cbbCODIGO_ALM_PEDPropertiesEditValueChanged(
-  Sender: TObject);
-var
-  e: TcxCustomEdit;
-  sCodigo: string;
-begin
-  inherited;
-  if (not FBuscandoDatosCabecera) and Assigned(dmmPedidos) and
-     Assigned(dsTablaG.DataSet) and dsTablaG.DataSet.Active and
-     (dsTablaG.DataSet.State in dsEditModes) and
-     (Sender is TcxCustomEdit) then
-  begin
-    e := Sender as TcxCustomEdit;
-    sCodigo := Trim(VarToStr(e.EditingValue));
-    if sCodigo <> '' then
-    begin
-      FBuscandoDatosCabecera := True;
-      try
-        dmmPedidos.BuscarAlmacen(sCodigo);
-      finally
-        FBuscandoDatosCabecera := False;
-      end;
-    end;
-  end;
-end;
-
 procedure TfrmMtoPedidos.cbbTarifaPedidoPropertiesChange(Sender: TObject);
 var
   Editor: TcxCustomEdit;
@@ -1020,7 +998,7 @@ begin
   if (Key = VK_RETURN) and (ssCtrl in Shift) then
   begin
     Key := 0;
-    btnCODIGO_EMPPropertiesButtonClick(Sender, 0);
+    btnCODIGO_EMPPropertiesButtonClick(Sender, 1);
   end;
 end;
 

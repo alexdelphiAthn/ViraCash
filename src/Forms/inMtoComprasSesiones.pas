@@ -617,7 +617,7 @@ uses
   inMtoModalPreciosTallaSesion,
   UniDataComprasSesionesPreciosLinea,
   inLibComprasImpuestos, UniDataImpuestosRepositorio,
-  inLibMsgArticulos, inLibMsgCompras,
+  inLibPresentacionDocumento, inLibMsgArticulos, inLibMsgCompras,
   inLibContextoSesionIntf,
   inLibProcesoPedidoOcr,
   inLibArchivosPedidoSesion,
@@ -1662,7 +1662,8 @@ end;
 procedure TfrmMtoComprasSesiones.EnlazarListasCabecera;
 begin
   cbbEmpresa.Properties.ListSource   := Dmm.dsEmpresas;
-  cbbAlmacen.Properties.ListSource   := Dmm.dsAlmacenes;
+  VincularAlmacenCabecera(cbbAlmacen, cbbEmpresa,
+    Dmm.CrearListaAlmacenesCabecera);
   cbbTarifa.Properties.ListSource    := Dmm.dsTarifas;
   cbbTemporada.Properties.ListSource := Dmm.dsTemporadas;
   cbbTotalesFORMA_PAGO_SES.Properties.ListSource := Dmm.dsFormasPago;

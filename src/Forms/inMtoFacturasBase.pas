@@ -144,7 +144,6 @@ type
     lblSerieFactura: TcxLabel;
     btnCODIGO_CLIENTE: TcxDBButtonEdit;
     lblCodigoCliente: TcxLabel;
-    lbldbRAZONSOCIAL_EMPRESA_FACTURA: TcxDBLabel;
     tsEmpresa: TcxTabSheet;
     grpEmpresa: TcxGroupBox;
     txtDIRECCION1_EMPRESA_FACTURA: TcxDBTextEdit;
@@ -183,7 +182,7 @@ type
     lblTotalRetencionFactura: TcxLabel;
     lblPorcRetencionFactura: TcxLabel;
     lbldbRAZONSOCIAL_CLIENTE_FACTURA: TcxDBLabel;
-    btnCODIGO_EMPRESA_FACTURA: TcxDBButtonEdit;
+    btnCODIGO_EMPRESA_FACTURA: TcxDBLookupComboBox;
     lblCodigoEmpresa: TcxLabel;
     lblAlmacenFactura: TcxLabel;
     cbbAlmacenFactura: TcxDBLookupComboBox;
@@ -1257,8 +1256,9 @@ procedure EnlazarOrigenesDatosFacturaVcl(
 begin
   AFormulario.cbbTARIFA_ARTICULOS_CLIENTES.Properties.ListSource :=
     AFormulario.dmmFacturas.dsTarifas;
-  AFormulario.cbbAlmacenFactura.Properties.ListSource :=
-    AFormulario.dmmFacturas.dsAlmacenesFac;
+  VincularAlmacenCabecera(AFormulario.cbbAlmacenFactura,
+    AFormulario.btnCODIGO_EMPRESA_FACTURA,
+    AFormulario.dmmFacturas.CrearListaAlmacenesCabecera);
   AplicarOrigenCobrosFacturaVcl(AFormulario);
   AFormulario.btnReciboEmitido.OnClick :=
     AFormulario.btnReciboEmitidoClick;
@@ -1788,8 +1788,8 @@ end;
 procedure TfrmMtoFacturasBase.btnCODIGO_EMPRESA_FACTURAPropertiesButtonClick(
   Sender: TObject; AButtonIndex: Integer);
 begin
-  if SinVerifactuActivo(ParametrosApp) or
-     (dmmFacturas.unqryTablaG.FieldByName(fescon).AsString <> 'S') then
+  if (AButtonIndex = 1) and (SinVerifactuActivo(ParametrosApp) or
+     (dmmFacturas.unqryTablaG.FieldByName(fescon).AsString <> 'S')) then
   begin
     if BusquedaVisual.EjecutarBusqueda(
       ConexionPrincipal,
@@ -2127,6 +2127,10 @@ begin
   FConstruyendoModo := False;
   if dmmFacturas.unqryLinFac.Active then
     ConstruirModoEntrada;
+  VincularEmpresaDocumento(btnCODIGO_EMPRESA_FACTURA,
+    dmmFacturas.CrearListaEmpresasCabecera);
+  ConfigurarBotonBusquedaDesplegable(btnCODIGO_EMPRESA_FACTURA,
+    btnCODIGO_EMPRESA_FACTURAPropertiesButtonClick);
   EnlazarOrigenesDatosFacturaVcl(Self);
   EnlazarEdicionDetalleFacturaVcl(Self);
   // Estado inicial: SKU segun las lineas.

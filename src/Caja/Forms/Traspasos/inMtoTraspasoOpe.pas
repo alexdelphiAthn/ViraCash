@@ -46,11 +46,9 @@ uses
 
 const
   WM_REVISAR_ENTER_AS_TAB_TRASPASO = WM_APP + 109;
-  // FZ-ISSUE-1006: reabre la lista de «Almacén destino» cerrada al abrirse.
-  WM_REABRIR_DESTINO_TRASPASO = WM_APP + 110;
-  // Una lista que se cierra antes de este tiempo no la ha cerrado el
-  // usuario: la ha cerrado el control que se ha quedado con el foco.
-  MS_CIERRE_PREMATURO_DESTINO = 400;
+  WM_FIN_CIERRE_LISTA = WM_APP + 110;
+  WM_CANCELAR_REAPERTURA = WM_APP + 111;
+  WM_REVISAR_APERTURA_DESTINO = WM_APP + 112;
 
 type
   // Carga elegida en una lista de cargas en transito (FZ-ISSUE-256).
@@ -115,6 +113,15 @@ type
     procedure txtEmpleadoExit(Sender: TObject);
     procedure txtEmpleadoButtonClick(Sender: TObject; AButtonIndex: Integer);
     procedure cboDestinoPropertiesChange(Sender: TObject);
+    procedure DesplegarDestino(Sender: TObject);
+    procedure IniciarEditorLinea(Sender: TcxCustomGridTableView;
+      AItem: TcxCustomGridTableItem; AEdit: TcxCustomEdit;
+      var AValue: TcxEditValue);
+    procedure CerrarLista(Sender: TObject);
+    procedure PulsarFlecha(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
+    procedure SoltarFlecha(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
     procedure dteVentasPropertiesChange(Sender: TObject);
     procedure btnCargarVentasClick(Sender: TObject);
     procedure btnMisPeticionesClick(Sender: TObject);
@@ -127,12 +134,14 @@ type
     FGridCtrl: TGridArticulosLineas;
     FProcesandoSolicitud: Boolean;
     FSeleccionSolicitudInicial: Boolean;
-    // FZ-ISSUE-1006: apertura de la lista de destino y reapertura hecha.
-    FInstanteAperturaDestino: Cardinal;
-    FDestinoReabierto: Boolean;
+    FEditorPulsado: TcxCustomDropDownEdit;
+    FEditorCerrado: HWND;
+    FClicDestino: NativeUInt;
+    FRevisarDestino: Boolean;
     FModoSku: TModoEntradaSku;
     FModoEntradaSel: TModoColumnasSku;
     FComboCodigos: TStringList;
+    FNombresAlmacenes: TDictionary<string, string>;
     // Taras del propio almacen ofrecidas como destino (FZ-ISSUE-923).
     FCodigosTaras: TStringList;
     // FZ-ISSUE-1130: al mostrarse, desplegar los destinos para elegirlo.
@@ -247,12 +256,15 @@ type
     procedure GridLineasEnter(Sender: TObject);
     procedure GridLineasExit(Sender: TObject);
     procedure SalirEdicionModoEntrada(Sender: TObject);
+    procedure RegistrarClicDestino(const AFase: string);
+    procedure WMRevisarAperturaDestino(var Msg: TMessage);
+      message WM_REVISAR_APERTURA_DESTINO;
+    procedure WMCancelarReapertura(var Msg: TMessage);
+      message WM_CANCELAR_REAPERTURA;
+    procedure WMFinCierreLista(var Msg: TMessage);
+      message WM_FIN_CIERRE_LISTA;
     procedure WMRevisarEnterAsTabTraspaso(var Msg: TMessage);
       message WM_REVISAR_ENTER_AS_TAB_TRASPASO;
-    procedure cboDestinoPropertiesPopup(Sender: TObject);
-    procedure cboDestinoPropertiesCloseUp(Sender: TObject);
-    procedure WMReabrirDestinoTraspaso(var Msg: TMessage);
-      message WM_REABRIR_DESTINO_TRASPASO;
     function ResolverEntradaModo(const AEntrada: string): Boolean;
     procedure MostrarEditorModo;
     procedure BuscarContextual;
@@ -338,6 +350,10 @@ type
     procedure EmitirReposicion;
     procedure EmitirReposicionInterna;
     procedure CargarCombo;
+    function TextoAlmacen(const ACodigo: string): string;
+    procedure MostrarAlmacen(Sender: TcxCustomGridTableItem;
+      ARecord: TcxCustomGridRecord; var ATexto: string);
+    procedure SalirAlmacen(Sender: TObject);
     procedure CargarAlmacenesDestino;
     function DestinoSeleccionado: string;
     function CerrarDesplegablesAbiertos: Boolean;
@@ -499,7 +515,7 @@ implementation
 {$R *.dfm}
 
 uses
-  inLibLineaSku,
+  System.Types, inLibLineaSku,
   UniDataReposicionAutomatica,
   inLibMensajesVcl, inMtoModalImpHojaRutaTransito,
   inLibMsgCaja, inLibMsgComun, inLibMsgFacturas, inLibTraspasoSolicitudAtencion,
@@ -510,11 +526,12 @@ uses
   inLibDevExp,
   inLibPosicionFormulario,
   inLibMsgDistribucionTiendas, inMtoModalSeleccionPropuestaTraspaso,
+  inLibInformePropuestasTraspaso,
   inLibAsignacionLoteLectura, inLibLotesLineaDocumento,
   inLibLecturaGs1Pendiente,
   inLibTrazabilidadDocumento, inLibTrazabilidadDocumentoUniDAC,
   inLibMsgTrazabilidad, inLibTraspasoRecuentoApp,
-  inLibRecuentoSkuNormalizacion;
+  inLibRecuentoSkuNormalizacion, inLibEnterComoTabDesplegables;
 
 const
   // Espera maxima al contar los traspasos de la app: sin red la caja no
@@ -534,6 +551,8 @@ const
 type
   // Acceso a GetBestFitWidth (protegido) de las columnas de stock
   TColumnaStockAcceso = class(TcxGridDBColumn);
+  TDesplegableAcceso = class(TcxCustomDropDownEdit);
+  TListaDestinoAcceso = class(TcxCustomEditListBox);
 
 function TextoBotonConAtajo(
   const ACaption, AAtajo: string): string;
@@ -639,6 +658,8 @@ begin
   FCodigosTaras := TStringList.Create;
   FAlmacenesTransito := TStringList.Create;
   FDatos := TdmTraspaso.Create(Self, ConexionPrincipal);
+  FNombresAlmacenes := TDictionary<string, string>.Create;
+  FDatos.CargarNombresAlmacenes(FNombresAlmacenes);
   CrearBotonRecepcionarTransito;
   CrearControlesTransito;
   AplicarEstiloCaja;
@@ -666,8 +687,7 @@ begin
   ConstruirPanelStock;
   // Elegir una solicitud en el desplegable (modo Atender) la carga sola.
   cboDestino.Properties.OnChange := cboDestinoPropertiesChange;
-  cboDestino.Properties.OnPopup := cboDestinoPropertiesPopup;
-  cboDestino.Properties.OnCloseUp := cboDestinoPropertiesCloseUp;
+  cboDestino.OnExit := SalirAlmacen;
   // Lector de codigo de barras a nivel de formulario: necesita la rejilla
   // ya construida.
   ConfigurarLectorDocumento;
@@ -692,6 +712,7 @@ begin
   FRepositorioConsultas := nil;
   FRepositorioPersistencia := nil;
   LiberarModoEntrada;
+  FreeAndNil(FNombresAlmacenes);
   FreeAndNil(FComboCodigos);
   FreeAndNil(FCodigosTaras);
   FreeAndNil(FAlmacenesTransito);
@@ -702,6 +723,7 @@ end;
 
 procedure TfrmMtoOpeTraspaso.FormShow(Sender: TObject);
 begin
+  RegistrarClicDestino('inicio');
   // Foco inicial segun el modo. En Traspaso dejamos el grid en modo edicion
   // (editor de articulo abierto) para poder escanear directamente sin pulsar
   // Enter; el almacen destino trae su valor por defecto y se valida al grabar.
@@ -1132,52 +1154,159 @@ begin
     PostMessage(Handle, WM_REVISAR_ENTER_AS_TAB_TRASPASO, 0, 0);
 end;
 
-procedure TfrmMtoOpeTraspaso.cboDestinoPropertiesPopup(Sender: TObject);
-begin
-  FInstanteAperturaDestino := GetTickCount;
-end;
-
-// FZ-ISSUE-1006: con el foco en la rejilla de lineas, un clic en la flecha
-// de «Almacen destino» abria la lista y algo la cerraba en el acto (con
-// Alt+Abajo, con el foco ya en el combo, no pasa). Si la lista se cierra
-// casi a la vez que se abre y el foco ya no esta en el combo, se registra
-// quien lo tiene y se reabre una sola vez, ya con el foco en el combo.
-procedure TfrmMtoOpeTraspaso.cboDestinoPropertiesCloseUp(Sender: TObject);
+// FZ-ISSUE-1645: al escribir un código, la lista puede aparecer debajo
+// del puntero, justo sobre el último almacén elegido con el ratón.
+// Solo el clic y las teclas de navegación deben cambiar esa selección.
+procedure TfrmMtoOpeTraspaso.DesplegarDestino(Sender: TObject);
 var
-  ControlActivo: TWinControl;
-  sControl: string;
+  Lista: TControl;
 begin
-  ControlActivo := Screen.ActiveControl;
-  if (not FDestinoReabierto) and (FInstanteAperturaDestino <> 0) and
-     (GetTickCount - FInstanteAperturaDestino <
-      MS_CIERRE_PREMATURO_DESTINO) and
-     (ControlActivo <> cboDestino) and
-     not cboDestino.ContainsControl(ControlActivo) and
-     not cboDestino.Properties.ReadOnly and HandleAllocated then
-  begin
-    sControl := '(ninguno)';
-    if ControlActivo <> nil then
-      sControl := ControlActivo.ClassName + ' ' + ControlActivo.Name;
-    RegistroLog.RegistrarAviso(
-      'TraspasoOpe: lista de destino cerrada al abrirse; foco en ' +
-      sControl + '. Se reabre.');
-    FDestinoReabierto := True;
-    PostMessage(Handle, WM_REABRIR_DESTINO_TRASPASO, 0, 0);
-  end
-  else
-    FDestinoReabierto := False;
-  FInstanteAperturaDestino := 0;
+  FRevisarDestino := False;
+  RegistrarClicDestino('abierta');
+  Lista := TDesplegableAcceso(cboDestino).ILookupData.ActiveControl;
+  if Lista is TcxCustomEditListBox then
+    TListaDestinoAcceso(Lista).HotTrack := False;
+  cboDestino.SelectedItem := cboDestino.ItemIndex;
 end;
 
-procedure TfrmMtoOpeTraspaso.WMReabrirDestinoTraspaso(var Msg: TMessage);
+procedure TfrmMtoOpeTraspaso.IniciarEditorLinea(
+  Sender: TcxCustomGridTableView; AItem: TcxCustomGridTableItem;
+  AEdit: TcxCustomEdit; var AValue: TcxEditValue);
+var
+  Fecha: TcxDateEdit;
 begin
-  if cboDestino.CanFocus then
+  // OnInitEdit ya lo usan los modos SKU y desglose. La vista reutiliza
+  // el editor de Caducidad al pasar de una línea a otra.
+  if AEdit is TcxDateEdit then
   begin
-    cboDestino.SetFocus;
-    cboDestino.DroppedDown := True;
-  end
-  else
-    FDestinoReabierto := False;
+    Fecha := TcxDateEdit(AEdit);
+    Fecha.OnMouseDown := PulsarFlecha;
+    Fecha.OnMouseUp := SoltarFlecha;
+    Fecha.Properties.OnCloseUp := CerrarLista;
+  end;
+end;
+
+function EnFlecha(AEditor: TcxCustomDropDownEdit; X, Y: Integer): Boolean;
+begin
+  Result := AEditor.Enabled and not AEditor.ActiveProperties.ReadOnly and
+    (Length(AEditor.ViewInfo.ButtonsInfo) > 0) and
+    AEditor.ActiveProperties.Buttons[0].Enabled and
+    AEditor.ViewInfo.ButtonsInfo[0].VisibleBounds.Contains(Point(X, Y));
+end;
+
+procedure TfrmMtoOpeTraspaso.RegistrarClicDestino(const AFase: string);
+begin
+  {$IFDEF VIRACASH_BUILD_QA}
+  if Assigned(RegistroLog) and not (csDestroying in ComponentState) then
+    RegistroLog.RegistrarInformacion(Format(
+      'FZ-1645 destino clic=%d %s foco=%d visible=%d pulsado=%d cierre=%d',
+      [FClicDestino, AFase, Ord(cboDestino.Focused),
+       Ord(cboDestino.DroppedDown), Ord(FEditorPulsado = cboDestino),
+       Ord(FEditorCerrado = cboDestino.Handle)]));
+  {$ENDIF}
+end;
+
+procedure TfrmMtoOpeTraspaso.CerrarLista(Sender: TObject);
+begin
+  // El hook de DevExpress cierra antes de entregar el clic al editor.
+  // GetMessageTime y el estado del botón aún pueden ser los anteriores.
+  // Si el clic va a otro control, descartar la marca al volver a la cola.
+  if HandleAllocated and not (csDestroying in ComponentState) and
+     TWinControl(Sender).HandleAllocated then
+  begin
+    FEditorCerrado := TWinControl(Sender).Handle;
+    if Sender = cboDestino then
+      RegistrarClicDestino('cerrada');
+    PostMessage(Handle, WM_FIN_CIERRE_LISTA, FEditorCerrado, 0);
+  end;
+end;
+
+procedure TfrmMtoOpeTraspaso.WMFinCierreLista(var Msg: TMessage);
+begin
+  if FEditorCerrado = Msg.WParam then
+    FEditorCerrado := 0;
+end;
+
+procedure TfrmMtoOpeTraspaso.WMCancelarReapertura(var Msg: TMessage);
+var
+  Control: TWinControl;
+begin
+  // La rejilla puede haber retirado el editor de Caducidad.
+  Control := FindControl(Msg.WParam);
+  if (Control is TcxCustomDropDownEdit) and ContainsControl(Control) then
+    TDesplegableAcceso(Control).DeleteShowPopupWindowMessages;
+end;
+
+procedure TfrmMtoOpeTraspaso.PulsarFlecha(Sender: TObject;
+  Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+var
+  Editor: TcxCustomDropDownEdit;
+begin
+  Editor := Sender as TcxCustomDropDownEdit;
+  FEditorPulsado := nil;
+  FRevisarDestino := False;
+  if Button = mbLeft then
+  begin
+    // Al cerrar el calendario, la rejilla puede recolocar la flecha.
+    // Cancelar la reapertura nativa del mismo clic antes de que se muestre.
+    if FEditorCerrado = Editor.Handle then
+      PostMessage(Handle, WM_CANCELAR_REAPERTURA, Editor.Handle, 0)
+    else if EnFlecha(Editor, X, Y) and not Editor.DroppedDown and
+            not TDesplegableAcceso(Editor).IsHotAndPopup then
+      FEditorPulsado := Editor;
+    if Editor = cboDestino then
+    begin
+      Inc(FClicDestino);
+      RegistrarClicDestino(Format('pulsar flecha=%d',
+        [Ord(EnFlecha(Editor, X, Y))]));
+    end;
+  end;
+  FEditorCerrado := 0;
+end;
+
+procedure TfrmMtoOpeTraspaso.SoltarFlecha(Sender: TObject;
+  Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+var
+  Editor: TcxCustomDropDownEdit;
+begin
+  if (Button = mbLeft) and (Sender = cboDestino) then
+    RegistrarClicDestino(Format('soltar flecha=%d',
+      [Ord(EnFlecha(cboDestino, X, Y))]));
+  Editor := FEditorPulsado;
+  FEditorPulsado := nil;
+  FEditorCerrado := 0;
+  if (Button = mbLeft) and Assigned(Editor) and (Sender = Editor) and
+     not Editor.DroppedDown and EnFlecha(Editor, X, Y) then
+  begin
+    if Editor = cboDestino then
+    begin
+      // Con un clic rápido la apertura nativa puede seguir en cola al
+      // soltar. Revisarla después, cuando ya ha terminado el gesto.
+      FRevisarDestino := True;
+      PostMessage(Handle, WM_REVISAR_APERTURA_DESTINO, FClicDestino, 0);
+    end
+    else if Editor.Focused then
+      Editor.DroppedDown := True;
+  end;
+end;
+
+procedure TfrmMtoOpeTraspaso.WMRevisarAperturaDestino(var Msg: TMessage);
+begin
+  // OnPopup anula la revisión incluso si el usuario ya cerró la lista.
+  if FRevisarDestino and (Msg.WParam = FClicDestino) then
+  begin
+    FRevisarDestino := False;
+    if cboDestino.Showing and cboDestino.Focused and cboDestino.Enabled and
+       not cboDestino.ActiveProperties.ReadOnly and
+       cboDestino.ActiveProperties.Buttons[0].Enabled and
+       not cboDestino.DroppedDown then
+    begin
+      RegistrarClicDestino('recuperar');
+      cboDestino.DroppedDown := True;
+    end
+    else
+      RegistrarClicDestino('cancelada');
+  end;
 end;
 
 procedure TfrmMtoOpeTraspaso.WMRevisarEnterAsTabTraspaso(
@@ -1891,7 +2020,7 @@ begin
   FSeleccionSolicitudInicial := AModo = mtAtender;
   FReposicionCargada := False;
   FDatos.PrepararNuevo(AModo, FEmpresa, FAlmacen, FCaja, FFecha);
-  txtOrigen.Text := FAlmacen;
+  txtOrigen.Text := TextoAlmacen(FAlmacen);
   // La reconstruccion conserva el modo F1 y actualiza el almacen de stock del
   // buscador tras cambiar de modo.
   ConstruirGrid;
@@ -2978,7 +3107,8 @@ begin
   AEnfocada := Default(TCargaTransitoElegida);
   oDialogo := TForm.CreateNew(Self);
   try
-    oDialogo.Caption := Format(STituloCargasTransitoPendientes, [FAlmacen]);
+    oDialogo.Caption := Format(STituloCargasTransitoPendientes,
+      [TextoAlmacen(FAlmacen)]);
     DimensionarModal(oDialogo, 900, 420);
     oDialogo.OnKeyDown := ModalRecepcionTransitoKeyDown;
     oPanelBotones := CrearPanelBotonesSolicitudes(oDialogo);
@@ -3149,6 +3279,10 @@ begin
   cboTransito.Visible := False;
   cboTransito.Enabled := False;
   cboTransito.Properties.DropDownListStyle := lsFixedList;
+  cboTransito.Properties.AllowDropDownWhenReadOnly := False;
+  cboTransito.Properties.OnCloseUp := CerrarLista;
+  cboTransito.OnMouseDown := PulsarFlecha;
+  cboTransito.OnMouseUp := SoltarFlecha;
 end;
 
 // A la altura del empleado: la casilla bajo la etiqueta del destino y el
@@ -3255,7 +3389,7 @@ begin
       begin
         Codigos := Codigos + [Almacen.Codigo];
         oCombo.Properties.Items.Add(
-          Almacen.Codigo + ' - ' + Almacen.Nombre);
+          TextoAlmacenPropuesta(Almacen.Codigo, Almacen.Nombre));
         if SameText(Almacen.Codigo, ADefecto) then
           oCombo.ItemIndex := High(Codigos);
       end;
@@ -3427,7 +3561,7 @@ begin
   begin
     FCodigosTarasTransito := FCodigosTarasTransito + [Almacen.Codigo];
     FComboTarasTransito.Properties.Items.Add(
-      Almacen.Codigo + ' - ' + Almacen.Nombre);
+      TextoAlmacenPropuesta(Almacen.Codigo, Almacen.Nombre));
   end;
   if Length(FCodigosTarasTransito) > 0 then
   begin
@@ -3779,7 +3913,8 @@ begin
   ACarga := Default(TCargaTransitoElegida);
   oDialogo := TForm.CreateNew(Self);
   try
-    oDialogo.Caption := Format(STituloCargasEnviadasTransito, [FAlmacen]);
+    oDialogo.Caption := Format(STituloCargasEnviadasTransito,
+      [TextoAlmacen(FAlmacen)]);
     DimensionarModal(oDialogo, 1100, 420);
     oDialogo.OnKeyDown := ModalCargasEnviadasKeyDown;
     oPanelBotones := CrearPanelBotonesSolicitudes(oDialogo);
@@ -3992,7 +4127,8 @@ var
 begin
   oDialogo := TForm.CreateNew(Self);
   try
-    oDialogo.Caption := Format(STituloIncidenciasTransito, [FAlmacen]);
+    oDialogo.Caption := Format(STituloIncidenciasTransito,
+      [TextoAlmacen(FAlmacen)]);
     DimensionarModal(oDialogo, 1200, 520);
     oDialogo.OnKeyDown := ModalIncidenciasTransitoKeyDown;
     oPanelBotones := CrearPanelBotonesSolicitudes(oDialogo);
@@ -4154,6 +4290,34 @@ begin
     ActualizarBotonesPendientes;
 end;
 
+function TfrmMtoOpeTraspaso.TextoAlmacen(const ACodigo: string): string;
+var
+  Nombre: string;
+begin
+  FNombresAlmacenes.TryGetValue(UpperCase(Trim(ACodigo)), Nombre);
+  Result := TextoAlmacenPropuesta(ACodigo, Nombre);
+end;
+
+procedure TfrmMtoOpeTraspaso.MostrarAlmacen(Sender: TcxCustomGridTableItem;
+  ARecord: TcxCustomGridRecord; var ATexto: string);
+begin
+  ATexto := TextoAlmacen(ATexto);
+end;
+
+procedure TfrmMtoOpeTraspaso.SalirAlmacen(Sender: TObject);
+var
+  Indice: Integer;
+begin
+  FRevisarDestino := False;
+  // Si se teclea solo el código, seleccionar su entrada al salir del campo.
+  if not cboDestino.Properties.ReadOnly then
+  begin
+    Indice := FComboCodigos.IndexOf(Trim(cboDestino.Text));
+    if Indice >= 0 then
+      cboDestino.Text := cboDestino.Properties.Items[Indice];
+  end;
+end;
+
 procedure TfrmMtoOpeTraspaso.CargarCombo;
 begin
   cboDestino.Properties.Items.Clear;
@@ -4186,7 +4350,7 @@ begin
   begin
     FComboCodigos.Add(Almacen.Codigo);
     cboDestino.Properties.Items.Add(
-      Almacen.Codigo + ' - ' + Almacen.Nombre);
+      TextoAlmacenPropuesta(Almacen.Codigo, Almacen.Nombre));
   end;
   // En el traspaso directo la mercancia puede viajar en un almacen de
   // transito (furgoneta, agencia): se elige en su propio desplegable y el
@@ -4197,53 +4361,26 @@ begin
     for Almacen in FDatos.ListarAlmacenesTransito do
     begin
       FAlmacenesTransito.Add(Almacen.Codigo);
-      cboTransito.Properties.Items.Add(Almacen.Codigo + ' - ' +
-        Almacen.Nombre);
+      cboTransito.Properties.Items.Add(
+        TextoAlmacenPropuesta(Almacen.Codigo, Almacen.Nombre));
     end;
 end;
 
 function TfrmMtoOpeTraspaso.DestinoSeleccionado: string;
 var
-  sTexto, sCodigo: string;
-  i, iSep: Integer;
+  Texto: string;
+  Indice: Integer;
 begin
-  if (cboDestino.ItemIndex >= 0) and
-     (cboDestino.ItemIndex < FComboCodigos.Count) then
-    Result := FComboCodigos[cboDestino.ItemIndex]
+  // El índice de la lista puede ir por detrás del texto durante OnChange.
+  // Consultar el destino tampoco debe interrumpir la escritura de un código.
+  Texto := Trim(cboDestino.Text);
+  Indice := cboDestino.Properties.Items.IndexOf(Texto);
+  if Indice < 0 then
+    Indice := FComboCodigos.IndexOf(Texto);
+  if (Indice >= 0) and (Indice < FComboCodigos.Count) then
+    Result := FComboCodigos[Indice]
   else
-  begin
     Result := '';
-    sTexto := Trim(cboDestino.Text);
-    i := 0;
-    while (i < cboDestino.Properties.Items.Count) and
-          (i < FComboCodigos.Count) and (Result = '') do
-    begin
-      if SameText(sTexto, Trim(cboDestino.Properties.Items[i])) then
-      begin
-        cboDestino.ItemIndex := i;
-        Result := FComboCodigos[i];
-      end;
-      Inc(i);
-    end;
-    if (Result = '') and (sTexto <> '') then
-    begin
-      iSep := Pos(' - ', sTexto);
-      if iSep > 0 then
-        sCodigo := Trim(Copy(sTexto, 1, iSep - 1))
-      else
-        sCodigo := sTexto;
-      i := 0;
-      while (i < FComboCodigos.Count) and (Result = '') do
-      begin
-        if SameText(sCodigo, FComboCodigos[i]) then
-        begin
-          cboDestino.ItemIndex := i;
-          Result := FComboCodigos[i];
-        end;
-        Inc(i);
-      end;
-    end;
-  end;
 end;
 
 function TfrmMtoOpeTraspaso.ImporteLineas: Currency;
@@ -4469,6 +4606,9 @@ function TfrmMtoOpeTraspaso.CrearRejillaDatos(
   ADatos: TDataSet;
   out AFuente: TDataSource;
   out AVista: TcxGridDBTableView): TcxGrid;
+var
+  I: Integer;
+  Campo: string;
 begin
   Result := TcxGrid.Create(ADialogo);
   Result.Parent := AParent;
@@ -4488,6 +4628,18 @@ begin
   // Los anchos se ajustan al contenido al titularlas.
   AVista.OptionsView.ColumnAutoWidth := False;
   AVista.DataController.CreateAllItems;
+  for I := 0 to AVista.ColumnCount - 1 do
+  begin
+    Campo := AVista.Columns[I].DataBinding.FieldName;
+    // En cargas, el nombre del tránsito ya tiene su propia columna.
+    if Campo.StartsWith('CODIGO_ALM_') and
+       not ((Campo = 'CODIGO_ALM_TRANSITO_TRTRA') and
+            Assigned(ADatos.FindField('NOMBRE_ALM_ALM'))) then
+    begin
+      AVista.Columns[I].OnGetDisplayText := MostrarAlmacen;
+      AVista.Columns[I].Width := EscalarCaja(ADialogo, 185);
+    end;
+  end;
   EstiloCajaDe(ADialogo).EstilarRejilla(AVista);
 end;
 
@@ -4842,10 +4994,10 @@ begin
   begin
     if FDatos.CargarSolicitud(ANumero, ASerie) then
     begin
-      txtOrigen.Text :=
-        FDatos.cdsCabecera.FieldByName('CODIGO_ALM_ORIGEN').AsString;
-      cboDestino.Text :=
-        FDatos.cdsCabecera.FieldByName('CODIGO_ALM_DESTINO').AsString;
+      txtOrigen.Text := TextoAlmacen(
+        FDatos.cdsCabecera.FieldByName('CODIGO_ALM_ORIGEN').AsString);
+      cboDestino.Text := TextoAlmacen(
+        FDatos.cdsCabecera.FieldByName('CODIGO_ALM_DESTINO').AsString);
       if AResultadoModal = mrNo then
         PonerCantidadesSolicitudACero;
       ActualizarTotal;
@@ -5416,6 +5568,8 @@ end;
 
 procedure TfrmMtoOpeTraspaso.KeyDown(var Key: Word; Shift: TShiftState);
 begin
+  FEditorPulsado := nil;
+  FRevisarDestino := False;
   // El Enter del lector ya se consumio en OnShortCut (TLectorDocumento); el
   // resto del detector corre en OnKeyDown, encadenado via inherited.
   case Key of
@@ -5501,12 +5655,14 @@ begin
     end;
     VK_ESCAPE:
     begin
-      Key := 0;
-      // FZ-ISSUE-924: el formulario ve la tecla antes que el desplegable.
-      // Cerrar con la lista abierta la dejaba dibujada sobre el Menu de
-      // Caja; el primer Esc la cierra y el segundo cierra la ventana.
-      if not CerrarDesplegablesAbiertos then
-        Close;
+      // El primer Esc lo procesa la lista, incluido el calendario o un
+      // editor de la rejilla. El siguiente ya puede cerrar Traspasos.
+      if not EsDesplegableAbierto(Screen.ActiveControl) then
+      begin
+        Key := 0;
+        if not CerrarDesplegablesAbiertos then
+          Close;
+      end;
     end;
   end;
   inherited;
@@ -5514,13 +5670,14 @@ end;
 
 function TfrmMtoOpeTraspaso.CerrarDesplegablesAbiertos: Boolean;
 var
-  oCombo: TcxComboBox;
+  Editor: TcxCustomDropDownEdit;
 begin
   Result := False;
-  for oCombo in TArray<TcxComboBox>.Create(cboDestino, cboTransito) do
-    if (oCombo <> nil) and oCombo.DroppedDown then
+  for Editor in TArray<TcxCustomDropDownEdit>.Create(cboDestino,
+    cboTransito, dteVentasDesde, dteVentasHasta) do
+    if Assigned(Editor) and Editor.DroppedDown then
     begin
-      oCombo.DroppedDown := False;
+      Editor.DroppedDown := False;
       Result := True;
     end;
 end;

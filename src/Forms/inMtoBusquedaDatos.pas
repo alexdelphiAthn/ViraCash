@@ -31,7 +31,7 @@ uses
   cxGridCustomView, cxGrid, cxPC, cxLookupEdit, cxDBLookupEdit,
   cxDBLookupComboBox, inLibDocumentosTrabajo, inLibFamiliasArbol,
   inLibArticulosResolverIntf, inLibBusquedaDatosPersistenciaIntf,
-  inLibFotoMiniaturaMtoVcl, inLibFotosMiniaturasGridVcl;
+  inLibFotoMiniaturaMtoVcl, inLibFotosMiniaturasGridVcl, inLibPermisosIntf;
 
 type
   TDependenciasBusquedaDatos = record
@@ -121,6 +121,7 @@ type
       const AOpciones: TOpcionesBusquedaDatos);
     procedure SeleccionarProveedorPorInicio;
     procedure AbrirSelectorFamilias;
+    function RutaFamilia(const ACodigo: string): string;
     procedure ActualizarResumenFamilias;
     procedure FamiliasDblClick(Sender: TObject);
     procedure ActualizarInterfazCampo;
@@ -151,6 +152,7 @@ type
     procedure TimerPrecargaTimer(Sender: TObject);
     procedure ValidarDependencias;
   protected
+    function PuedeAccionMto(AAccion: TAccionPermisoMto): Boolean; override;
     function DebeAjustarColumnasAutomaticamente: Boolean; override;
     procedure CreateParams(var Params: TCreateParams); override;
     procedure CreateWnd; override;
@@ -181,7 +183,7 @@ type
 implementation
 
 uses
-  inLibMensajesVcl,
+  inLibMensajesVcl, inLibFamiliasArbolVcl,
   inMtoModalSelFamiliasArbol,
   inLibShowMto, inLibAtributosPaleta, inLibMsgComun, inLibMsgArticulos, Uni,
   inLibDocumentosTrabajoPresentacion,
@@ -361,11 +363,11 @@ begin
   // doble clic en el propio cuadro, no solo en su botón.
   edtFamilias.OnDblClick := FamiliasDblClick;
   edtFamilias.ShowHint := True;
+  FRutasFamilia := TDictionary<string, string>.Create;
   ActualizarResumenFamilias;
   InicializarListas;
-  FRutasFamilia := TDictionary<string, string>.Create;
-  memFamiliaArticulo.Style.Font.Size := Font.Size - 1;
   pnlDatosArticuloResize(pnlDatosArticulo);
+  PrepararCuadroRutaFamilia(memFamiliaArticulo, pnlDatosArticulo);
   cxGrdDBTabPrin.OnFocusedRecordChanged := ActualizarArticuloEnFoco;
   ConfigurarMenuContextual;
   FTimerPrecarga := TTimer.Create(Self);
@@ -739,12 +741,20 @@ begin
   AbrirSelectorFamilias;
 end;
 
-// El cuadro es de solo lectura: resume la selección (una familia con su
-// nombre, o cuántas hay) y deja la lista completa en la pista.
+function TfrmMtoBusquedaDatos.RutaFamilia(const ACodigo: string): string;
+begin
+  Result := '';
+  if (ACodigo <> '') and not FRutasFamilia.TryGetValue(ACodigo, Result) then
+  begin
+    Result := FRepositorioPersistencia.LeerRutaFamilia(ACodigo);
+    FRutasFamilia.Add(ACodigo, Result);
+  end;
+end;
+
+// La selección múltiple mantiene el resumen y sus códigos en la pista.
 procedure TfrmMtoBusquedaDatos.ActualizarResumenFamilias;
 var
   aCodigos: TArray<string>;
-  oFamilia: TFamiliaArbol;
   sTexto: string;
 begin
   aCodigos := CodigosFamiliaDesdeCsv(FFamiliasCsv);
@@ -764,14 +774,10 @@ begin
     end
     else
     begin
-      sTexto := aCodigos[0];
-      for oFamilia in FFamiliasArbol do
-      begin
-        if (oFamilia.Codigo = aCodigos[0]) and
-           (oFamilia.Nombre <> '') and
-           (oFamilia.Nombre <> oFamilia.Codigo) then
-          sTexto := oFamilia.Codigo + ' - ' + oFamilia.Nombre;
-      end;
+      sTexto := RutaFamilia(aCodigos[0]);
+      if sTexto = '' then
+        sTexto := aCodigos[0];
+      edtFamilias.Hint := sTexto;
     end;
   end;
   edtFamilias.Text := sTexto;
@@ -864,6 +870,15 @@ begin
               msPreparar, msConsulta, msColumnas, msInterfaz]),
       swTotal.ElapsedMilliseconds);
   end;
+end;
+
+function TfrmMtoBusquedaDatos.PuedeAccionMto(
+  AAccion: TAccionPermisoMto): Boolean;
+begin
+  // Ctrl+E solo consulta. Los atajos del mantenimiento siguen activos
+  // incluso con el navegador oculto y el foco en el botón Buscar.
+  Result := not (AAccion in [apmInsertar, apmModificar, apmBorrar]) and
+    inherited PuedeAccionMto(AAccion);
 end;
 
 function TfrmMtoBusquedaDatos.DebeAjustarColumnasAutomaticamente: Boolean;
@@ -1199,19 +1214,10 @@ begin
   edtProveedorArticulo.Text := Valor('RAZON_SOCIAL_PRV');
   edtTemporadaArticulo.Text := Valor('PROP_TEMPORADA');
   sCodigoFamilia := Valor('CODIGO_FAM_ART');
-  sRuta := '';
-  if sCodigoFamilia <> '' then
-  begin
-    if not FRutasFamilia.TryGetValue(sCodigoFamilia, sRuta) then
-    begin
-      sRuta := FRepositorioPersistencia.LeerRutaFamilia(sCodigoFamilia);
-      FRutasFamilia.Add(sCodigoFamilia, sRuta);
-    end;
-    if sRuta = '' then
-      sRuta := Valor('NOMBRE_FAM_FAM');
-  end;
-  memFamiliaArticulo.Text := sRuta;
-  memFamiliaArticulo.Hint := sRuta;
+  sRuta := RutaFamilia(sCodigoFamilia);
+  if sRuta = '' then
+    sRuta := Valor('NOMBRE_FAM_FAM');
+  MostrarRutaFamilia(memFamiliaArticulo, sRuta);
 end;
 
 procedure TfrmMtoBusquedaDatos.pnlDatosArticuloResize(Sender: TObject);

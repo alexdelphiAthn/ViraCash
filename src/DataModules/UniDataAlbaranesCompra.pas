@@ -103,6 +103,9 @@ type
     FReorganizandoLineas: Integer;
     FReorganizacionPendiente: Boolean;
     FEscrituraRecepcion: TDataSet;
+    FOrigenRecepcion: record
+      Serie, Numero, Linea: string;
+    end;
     FNivelEscrituraRecepcion: Integer;
     FTransaccionEscrituraPropia: Boolean;
     FRevisionesConfirmadas: TDictionary<string, Int64>;
@@ -125,6 +128,8 @@ type
     function LineaTieneCeldasPivote(DataSet: TDataSet): Boolean;
     function ObtenerSkusAlbaranCsv(const ASerie, ANumero: string): string;
     procedure RefrescarMovimientosProveedor;
+    procedure RecordarPedidoLinea(DataSet: TDataSet);
+    procedure ActualizarPedidoLinea;
     procedure GuardarTotalesTrasCambiarLineas;
     procedure CopiarEmpresaaAlbaranCompra(DataSet: TDataSet);
     procedure EmpresaAltaCambiada(Sender: TField);
@@ -1706,6 +1711,7 @@ begin
     PrepararLineaFiscalCompra(CrearLecturasImpuestos(ConexionEscritura),
       unqryTablaG,
       unqryAlbaranesCompraLineas, 'ALBC', 'ALBCLIN', 'TOTAL_ALBCLIN');
+    RecordarPedidoLinea(DataSet);
   except
     CancelarEscrituraRecepcion(DataSet);
     raise;
@@ -1798,11 +1804,43 @@ begin
       Trim(unqryTablaG.FieldByName('CODIGO_PRV_ALBC').AsString);
 end;
 
+// Tras el borrado el cursor ya no identifica la línea de origen.
+// Conservar su clave también al cambiar la cantidad, antes de copiar lotes.
+procedure TdmAlbaranesCompra.RecordarPedidoLinea(DataSet: TDataSet);
+var
+  Cantidad: TField;
+begin
+  FOrigenRecepcion.Linea := '';
+  Cantidad := DataSet.FieldByName('CANTIDAD_ALBCLIN');
+  if (DataSet.State <> dsEdit) or
+     not VarSameValue(Cantidad.OldValue, Cantidad.Value) then
+  begin
+    FOrigenRecepcion.Serie :=
+      Trim(DataSet.FieldByName('SERIE_PEDC_ALBCLIN').AsString);
+    FOrigenRecepcion.Numero :=
+      Trim(DataSet.FieldByName('NUMERO_PEDC_ALBCLIN').AsString);
+    FOrigenRecepcion.Linea :=
+      Trim(DataSet.FieldByName('LINEA_PEDC_ALBCLIN').AsString);
+  end;
+end;
+
+procedure TdmAlbaranesCompra.ActualizarPedidoLinea;
+begin
+  if (FOrigenRecepcion.Serie <> '') and (FOrigenRecepcion.Numero <> '') and
+     (FOrigenRecepcion.Linea <> '') then
+    RecalcularRecepcionLineaPedidoCompra(ConexionEscritura,
+      FOrigenRecepcion.Serie, FOrigenRecepcion.Numero,
+      FOrigenRecepcion.Linea, IdentidadSesion.Usuario);
+  FOrigenRecepcion.Linea := '';
+end;
+
 procedure TdmAlbaranesCompra.unqryAlbaranesCompraLineasAfterPost(
                                                        DataSet: TDataSet);
 begin
   try
     inherited;
+    if not FDesempaquetandoAtributos then
+      ActualizarPedidoLinea;
     // Antes de copiar lotes pendientes: el cursor cambiará de línea.
     GenerarCodigoLoteLinea(TUniQuery(DataSet).Connection, DataSet,
       'ALBCLIN', IdentidadSesion.Usuario, ParametrosApp);
@@ -1821,6 +1859,7 @@ procedure TdmAlbaranesCompra.unqryAlbaranesCompraLineasAfterDelete(
 begin
   try
     inherited;
+    ActualizarPedidoLinea;
     GuardarTotalesTrasCambiarLineas;
     ConfirmarEscrituraRecepcion(DataSet);
   except
@@ -2486,6 +2525,7 @@ begin
   ExigirDocumentoOrdenEditable(ConexionEscritura,
     DataSet.FieldByName('SERIE_ALBC_ALBCLIN').AsString,
     DataSet.FieldByName('NUMERO_ALBC_ALBCLIN').AsString, True);
+  RecordarPedidoLinea(DataSet);
   IniciarEscrituraRecepcion(DataSet);
 end;
 

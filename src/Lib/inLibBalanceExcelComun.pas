@@ -772,6 +772,8 @@ begin
       aCampos := aCampos + [Format(ftalla, [i])];
   aCampos := aCampos + [fcantidad, fprecio, fimporte, fventas, '', 'FOTO'];
   FListado := TListadoExcel.Create(FControl, FDatos, aCampos);
+  if FEsConTallas then
+    FListado.TitulosVariables := Copy(aCampos, COL_T1, N_TALLAS);
   FImagenes := TEscritorHojaCalculoDevEx.CreateTabla(FHoja);
   PrecargarFotos;
   FHoja.BeginUpdate;

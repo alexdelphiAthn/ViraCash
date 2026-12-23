@@ -243,31 +243,15 @@
                 TabOrder = 15
                 Transparent = True
               end
-              object btnCODIGO_EMP_PRE: TcxDBButtonEdit
+              object btnCODIGO_EMP_PRE: TcxDBLookupComboBox
                 Left = 8
                 Top = 100
                 DataBinding.DataField = 'CODIGO_EMP_PRE'
                 DataBinding.DataSource = dsTablaG
-                Properties.Buttons = <
-                  item
-                    Default = True
-                    Kind = bkEllipsis
-                  end>
-                Properties.OnButtonClick = btnCODIGO_EMP_PREPropertiesButtonClick
                 Properties.OnEditValueChanged = btnCODIGO_EMP_PREPropertiesEditValueChanged
                 TabOrder = 8
                 OnKeyUp = btnCODIGO_EMP_PREKeyUp
-                Width = 130
-              end
-              object cxdblblRAZON_SOCIAL_EMPRESA_PRE: TcxDBLabel
-                Left = 144
-                Top = 100
-                DataBinding.DataField = 'RAZON_SOCIAL_EMPRESA_PRE'
-                DataBinding.DataSource = dsTablaG
-                TabOrder = 19
-                Transparent = True
-                Height = 21
-                Width = 380
+                Width = 516
               end
               object lblCodigoAlmacen: TcxLabel
                 Left = 544
@@ -283,24 +267,20 @@
                 DataBinding.DataSource = dsTablaG
                 Properties.DropDownListStyle = lsFixedList
                 Properties.DropDownRows = 15
+                Properties.DropDownWidth = 520
                 Properties.KeyFieldNames = 'CODIGO_ALM_ALM'
                 Properties.ListColumns = <
                   item
-                    Caption = 'Código'
-                    Width = 60
-                    FieldName = 'CODIGO_ALM_ALM'
-                  end
-                  item
-                    Caption = 'Almacén'
-                    FieldName = 'NOMBRE_ALM_ALM'
+                    Caption = 'Almac'#233'n'
+                    Width = 235
+                    FieldName = 'TEXTO_ALMACEN'
                   end
                   item
                     Caption = 'Empresa'
-                    Width = 60
-                    FieldName = 'CODIGO_EMP_ALM'
+                    Width = 265
+                    FieldName = 'TEXTO_EMPRESA'
                   end>
                 Properties.ListOptions.ShowHeader = False
-                Properties.OnEditValueChanged = cbbCODIGO_ALM_PREPropertiesEditValueChanged
                 TabOrder = 23
                 Width = 240
               end

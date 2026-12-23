@@ -23,7 +23,8 @@ unit UniDataConsultaOpe;
 //  cambiar la fila del maestro. TODO ES SOLO LECTURA.
 //
 //  El filtrado del maestro es por:
-//    - Fecha + empresa/almacen/caja (contexto fijo heredado del menu)
+//    - Fecha y empresa. Solo el código completo de un vale promocional
+//      permite encontrar operaciones de otros almacenes o cajas.
 //    - Texto libre (numero operacion, nº factura, cliente, concepto,
 //                   descripcion/codigo/SKU de articulos en lineas de factura)
 //
@@ -88,6 +89,7 @@ type
     // True si alguna operacion del maestro cargado va a un cliente
     // distinto del generico de caja.
     FHayClienteIdentificado: Boolean;
+    FHayOtrasCajas: Boolean;
     FMostrarCostes: Boolean;
     FOnNotificarMensaje: TNotificarMensajeDatosEvent;
     procedure ConectarConsultas;
@@ -95,7 +97,7 @@ type
     function SqlFiltroTextoMaestro: string;
     function SqlFormasPagoMaestro: string;
     function SqlVendedoresMaestro: string;
-    procedure EvaluarClienteIdentificado;
+    procedure EvaluarColumnasMaestro(AComprobarCajas: Boolean);
     procedure ConfigurarConsultasCaja;
     procedure ConfigurarConsultasMovimientoCliente;
     procedure ConfigurarConsultasDepositoFactura;
@@ -129,6 +131,8 @@ type
     function  TieneMovimientos: Boolean;
     function  TieneCliente:     Boolean;
     function  HayClienteIdentificado: Boolean;
+    function OperacionDeOtraCaja: Boolean;
+    property HayOtrasCajas: Boolean read FHayOtrasCajas;
     function  TieneDepositos:   Boolean;
     function  TieneFactura:     Boolean;
     function  EsOperacionCaja: Boolean;
@@ -193,13 +197,14 @@ begin
     ' AND v.NUMERO_ANULACION_VPROM = ' + ANumero + '))';
 end;
 
-// Filtro de texto libre del maestro: numero de operacion, numero de
-// factura, razon social del cliente, concepto de caja y lineas de la
-// factura asociada.
+// El texto libre solo busca en la caja abierta. Para salir de esa caja
+// exigimos el código exacto del vale y el vínculo con la factura.
 function TdmConsultaOpe.SqlFiltroTextoMaestro: string;
 begin
   Result :=
-    '   AND ( :PTXT = '''' '                                              +
+    '   AND ((o.CODIGO_ALM_OPCAJA = :PALM ' +
+    '     AND o.CODIGO_CAJA_OPCAJA = :PCAJA ' +
+    '     AND (:PTXT = '''' ' +
     '         OR o.NUMERO_OPERACION_OPCAJA LIKE CONCAT(''%'', :PTXT, ''%'') ' +
     '         OR COALESCE(fd.NUMERO_FAC, fo.NUMERO_FAC) '             +
     '            LIKE CONCAT(''%'', :PTXT, ''%'') '                   +
@@ -220,7 +225,7 @@ begin
     '                     OR l.CODIGO_UNIDAD_FACLIN        LIKE ' +
     'CONCAT(''%'', :PTXT, ''%'') ' +
     '                      ) '                                             +
-    '                   ) '                                                +
+    '                   ))) ' +
     '         OR (CHAR_LENGTH(:PTXT) = 32 AND EXISTS (' +
     '           SELECT 1 FROM fza_caja_vales_promocion v ' +
     '           WHERE v.CODIGO_VPROM = :PTXT ' +
@@ -360,8 +365,6 @@ begin
     '    ON eo.CODIGO_EMPL = o.CODIGO_EMPLEADO_OPCAJA '             +
     ' WHERE o.FECHA_OP_DIA_OPCAJA = :PFECHA '                             +
     '   AND o.CODIGO_EMP_OPCAJA = :PEMP '                             +
-    '   AND o.CODIGO_ALM_OPCAJA = :PALM '                             +
-    '   AND o.CODIGO_CAJA_OPCAJA    = :PCAJA '                            +
     // "Ver todos" muestra también canceladas, anuladas y rectificadas por
     // sustitución.
     '   AND (:PVERTODOS = 1 OR ('                                        +
@@ -815,16 +818,23 @@ begin
 end;
 
 // -----------------------------------------------------------------------------
-// En caja casi todo se cobra al cliente generico ('0'), asi que las dos
-// columnas de cliente solo ocupan sitio. Se recorre el maestro recien
-// abierto buscando uno real; el recorrido va con FCargando activo y
-// deja el cursor donde estaba.
-procedure TdmConsultaOpe.EvaluarClienteIdentificado;
+function TdmConsultaOpe.OperacionDeOtraCaja: Boolean;
+begin
+  Result := qryMaestro.Active and not qryMaestro.IsEmpty and
+    (not SameText(qryMaestro.FieldByName('CODIGO_ALM_OPCAJA').AsString,
+       qryMaestro.ParamByName('PALM').AsString) or
+     not SameText(qryMaestro.FieldByName('CODIGO_CAJA_OPCAJA').AsString,
+       qryMaestro.ParamByName('PCAJA').AsString));
+end;
+
+// Mostrar solo las columnas que distinguen clientes o cajas en la lista.
+procedure TdmConsultaOpe.EvaluarColumnasMaestro(AComprobarCajas: Boolean);
 var
   Marcador: TBookmark;
   sCliente: string;
 begin
   FHayClienteIdentificado := False;
+  FHayOtrasCajas := False;
   if qryMaestro.Active and (not qryMaestro.IsEmpty) then
   begin
     qryMaestro.DisableControls;
@@ -832,14 +842,15 @@ begin
       Marcador := qryMaestro.GetBookmark;
       try
         qryMaestro.First;
-        while (not qryMaestro.Eof) and
-              (not FHayClienteIdentificado) do
+        while not qryMaestro.Eof and (not FHayClienteIdentificado or
+          (AComprobarCajas and not FHayOtrasCajas)) do
         begin
           sCliente := Trim(qryMaestro.FieldByName('CLIENTE').AsString);
           if (sCliente <> '') and (sCliente <> SClienteGenericoCaja) then
-            FHayClienteIdentificado := True
-          else
-            qryMaestro.Next;
+            FHayClienteIdentificado := True;
+          if AComprobarCajas and OperacionDeOtraCaja then
+            FHayOtrasCajas := True;
+          qryMaestro.Next;
         end;
         if qryMaestro.BookmarkValid(Marcador) then
           qryMaestro.GotoBookmark(Marcador);
@@ -876,16 +887,13 @@ begin
   if sClaveMaestro = FUltimaClaveMaestro then
   begin
     FRegistroLog.RegistrarInformacion(
-      Format('CargarMaestro: SKIP (mismos params "%s")',
-                       [sClaveMaestro]));
+      'CargarMaestro: SKIP (mismos parámetros)');
   end
   else
   begin
   FRegistroLog.RegistrarInformacion(
-    Format('CargarMaestro: fecha=%s emp="%s" alm="%s" caja="%s" ' +
-                     'txt="%s" (prev="%s")',
-                     [DateToStr(AFecha), AEmp, AAlm, ACaja, ATextoLibre,
-                      FUltimaClaveMaestro]));
+    Format('CargarMaestro: fecha=%s emp="%s" alm="%s" caja="%s"',
+      [DateToStr(AFecha), AEmp, AAlm, ACaja]));
   // Cerramos todas las queries hijas primero para que OnDataChange no
   // dispare mientras recargamos el maestro.
   FCargando := True;
@@ -907,7 +915,7 @@ begin
     qryMaestro.ParamByName('PTXT').AsString    := ATextoLibre;
     qryMaestro.ParamByName('PVERTODOS').AsInteger := Ord(AVerTodos);
     qryMaestro.Open;
-    EvaluarClienteIdentificado;
+    EvaluarColumnasMaestro(Length(ATextoLibre) = 32);
     // Reset del cache de clave de hijas: forzamos que la siguiente
     // RefrescarPestanasHijas SI recargue (puede ser la misma op pero con
     // datos del maestro recien releidos).

@@ -55,7 +55,9 @@
     object edtBuscar: TcxButtonEdit
       Left = 296
       Top = 16
-      Hint = 'Tambi'#233'n admite el c'#243'digo completo de un vale promocional'
+      Hint =
+        'El c'#243'digo completo de un vale promocional busca en todas las ' +
+        'cajas de la empresa para la fecha elegida'
       ParentShowHint = False
       ShowHint = True
       Properties.Buttons = <>
@@ -137,6 +139,18 @@
           Caption = 'N'#186' Operaci'#243'n'
           DataBinding.FieldName = 'NUMERO_OPERACION_OPCAJA'
           Width = 118
+        end
+        object colAlmacenOp: TcxGridDBColumn
+          Caption = 'Almac'#233'n'
+          DataBinding.FieldName = 'CODIGO_ALM_OPCAJA'
+          Visible = False
+          Width = 75
+        end
+        object colCajaOp: TcxGridDBColumn
+          Caption = 'Caja'
+          DataBinding.FieldName = 'CODIGO_CAJA_OPCAJA'
+          Visible = False
+          Width = 55
         end
         object colTiposOp: TcxGridDBColumn
           Caption = 'Tipos'

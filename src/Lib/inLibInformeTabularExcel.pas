@@ -27,6 +27,8 @@ type
   public
     Hoja: string;
     Campos: TArray<string>;
+    // Campos cuyo título se obtiene de los registros de cada grupo.
+    TitulosVariables: TArray<string>;
     ColumnasIndependientes: Boolean;
     Titulos: TList<Integer>;
     Filas: TList<Integer>;

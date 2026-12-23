@@ -291,7 +291,7 @@ type
 implementation
 
 uses
-  inLibPersonalizarExcel,
+  inLibPersonalizarExcel, inLibFamiliasArbolVcl,
   dxSpreadSheet,
   inLibMensajesVcl, inLibShowMto, inLibHojaCalculoDevEx, inMtoPreviewExcel,
   inMtoModalCargarSesionTarifa, inLibMsgArticulos, inLibMsgFacturas,
@@ -851,12 +851,7 @@ begin
     Esc(FICHA_MARGEN));
   memFamiliaLinea.Height := Esc(FICHA_ALTO_FILA);
   memFamiliaLinea.Anchors := [akLeft, akTop, akRight];
-  memFamiliaLinea.Style.Font.Size := Font.Size - 1;
-  memFamiliaLinea.Properties.ReadOnly := True;
-  memFamiliaLinea.Properties.ScrollBars := ssVertical;
-  memFamiliaLinea.Properties.WordWrap := True;
-  memFamiliaLinea.TabStop := False;
-  memFamiliaLinea.ShowHint := True;
+  PrepararCuadroRutaFamilia(memFamiliaLinea, Panel);
 end;
 
 // ===========================================================================
@@ -1341,12 +1336,8 @@ begin
 end;
 
 procedure TfrmMtoTarifasCambios.ActualizarRutaFamiliaLinea;
-var
-  Ruta: string;
 begin
-  Ruta := dmmTarifasCambios.RutaFamiliaLineaActual;
-  memFamiliaLinea.Text := Ruta;
-  memFamiliaLinea.Hint := Ruta;
+  MostrarRutaFamilia(memFamiliaLinea, dmmTarifasCambios.RutaFamiliaLineaActual);
 end;
 
 procedure TfrmMtoTarifasCambios.dsLineasDataChange(Sender: TObject;

@@ -103,7 +103,7 @@ type
     txtNUMERO_FAC_ALBC: TcxDBTextEdit;
     txtSERIE_FAC_ALBC:  TcxDBTextEdit;
     lblCodigoEmpresa: TcxLabel;
-    btnCODIGO_EMP_ALBC: TcxDBButtonEdit;
+    btnCODIGO_EMP_ALBC: TcxDBLookupComboBox;
     lblCodigoProveedor: TcxLabel;
     cbbCODIGO_PRV_ALBC: TcxDBLookupComboBox;
     // Rotulo resuelto: nombre comercial del proveedor (con razon social
@@ -222,7 +222,6 @@ type
     procedure btnCODIGO_EMP_ALBCPropertiesEditValueChanged(Sender: TObject);
     procedure SelectorEmisorButtonClick(Sender: TObject;
                 AButtonIndex: Integer);
-    procedure cbbCODIGO_ALM_ALBCPropertiesEditValueChanged(Sender: TObject);
     procedure btnCODIGO_EMP_ALBCKeyUp(Sender: TObject; var Key: Word;
                                       Shift: TShiftState);
     procedure SelectorEmisorKeyUp(Sender: TObject; var Key: Word;
@@ -1165,8 +1164,13 @@ begin
     dmmAlbaranesCompra.dsAgricultoresAlbc;
   ConfigurarComboProveedorDocumento(cbbAgricultorAlbc,
     SClienteAgricultorObligatorio);
-  cbbCODIGO_ALM_ALBC.Properties.ListSource :=
-    dmmAlbaranesCompra.dsAlmacenesAlbc;
+  DesactivarEnterAsTabEnCombo(btnCODIGO_EMP_ALBC);
+  VincularEmpresaCompra(btnCODIGO_EMP_ALBC, lblCodigoEmpresa,
+    dmmAlbaranesCompra.CrearListaEmpresasCabecera);
+  ConfigurarBotonBusquedaDesplegable(btnCODIGO_EMP_ALBC,
+    btnCODIGO_EMP_ALBCPropertiesButtonClick);
+  VincularAlmacenCabecera(cbbCODIGO_ALM_ALBC, btnCODIGO_EMP_ALBC,
+    dmmAlbaranesCompra.CrearListaAlmacenesCabecera);
   cbbTemporadaAlbc.Properties.ListSource :=
     dmmAlbaranesCompra.dsTemporadasAlbc;
   cbbTemporadaAlbc.Properties.ListFieldNames := 'PV';
@@ -2183,6 +2187,7 @@ begin
     CfgPV.OnCrearLineaSku := PivoteVentaCrearLineaSku;
     CfgPV.AnadirLineaNoAcumula := True;
     CfgPV.AgruparSinPrecio := True;
+    CfgPV.AgruparPorAlmacen := True;
     CfgPV.OnBandaCambiada := PivoteVentaBandaCambiada;
     FModoEntrada := CrearModoEntradaGridPivoteVenta(Cfg, CfgPV);
   end
@@ -2456,7 +2461,7 @@ var
   ds      : TDataSet;
 begin
   inherited;
-  if Assigned(dmmAlbaranesCompra) then
+  if (AButtonIndex = 1) and Assigned(dmmAlbaranesCompra) then
   begin
     ds := dmmAlbaranesCompra.unqryTablaG;
     if ds.IsEmpty then
@@ -2546,36 +2551,6 @@ begin
   end;
 end;
 
-procedure TfrmMtoAlbaranesCompra.cbbCODIGO_ALM_ALBCPropertiesEditValueChanged(
-  Sender: TObject);
-var
-  e: TcxCustomEdit;
-  sAlmacen: string;
-  sEmpresa: string;
-  ds: TDataSet;
-begin
-  inherited;
-  if Assigned(dmmAlbaranesCompra) and Assigned(dsTablaG.DataSet) and
-     dsTablaG.DataSet.Active and (dsTablaG.DataSet.State in dsEditModes) and
-     (Sender is TcxCustomEdit) then
-  begin
-    e := Sender as TcxCustomEdit;
-    sAlmacen := Trim(VarToStr(e.EditingValue));
-    if (sAlmacen <> '') and
-       dmmAlbaranesCompra.unqryAlmacenesAlbc.Active and
-       dmmAlbaranesCompra.unqryAlmacenesAlbc.Locate(
-         'CODIGO_ALM_ALM', sAlmacen, []) then
-    begin
-      sEmpresa := Trim(dmmAlbaranesCompra.unqryAlmacenesAlbc.
-                         FieldByName('CODIGO_EMP_ALM').AsString);
-      ds := dsTablaG.DataSet;
-      if (sEmpresa <> '') and
-         (Trim(ds.FieldByName('CODIGO_EMP_ALBC').AsString) <> sEmpresa) then
-        dmmAlbaranesCompra.BuscarEmpresa(sEmpresa);
-    end;
-  end;
-end;
-
 procedure TfrmMtoAlbaranesCompra.btnCODIGO_EMP_ALBCKeyUp(Sender: TObject;
   var Key: Word; Shift: TShiftState);
 begin
@@ -2583,7 +2558,7 @@ begin
   if (Key = VK_RETURN) and (ssCtrl in Shift) then
   begin
     Key := 0;
-    btnCODIGO_EMP_ALBCPropertiesButtonClick(Sender, 0);
+    btnCODIGO_EMP_ALBCPropertiesButtonClick(Sender, 1);
   end;
 end;
 

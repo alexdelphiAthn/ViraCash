@@ -2779,6 +2779,29 @@ begin
       FDataModule.cdsLineas.FieldByName(CAMPO_LINEA_ORIGEN_DEVOLUCION).AsString);
 end;
 
+// El anticipo y el servicio negociado son líneas independientes. La
+// prenda conserva el precio pactado, incluso si se recalcula el ticket.
+procedure ValidarPrecioArticuloDeposito(ALinea: TDataSet);
+var
+  Precio: Currency;
+  Total: Double;
+begin
+  if (ALinea.FieldByName('VIENE_DE_DEPOSITO').AsString = 'S') and
+     (ALinea.FieldByName('ACCION_DEPOSITO').AsString = 'COBRAR') then
+  begin
+    Precio := ALinea.FieldByName('PRECIO_ORIGINAL_DEP').AsCurrency;
+    Total := Precio * ALinea.FieldByName('CANTIDAD_FACLIN').AsFloat;
+    if (ALinea.FieldByName('PORCENTAJE_DTO_FACLIN').AsFloat > 0) or
+       (ALinea.FieldByName('PRECIO_DTO_FACLIN').AsCurrency > 0) or
+       (ALinea.FieldByName('PRECIO_SALIDA_FACLIN').AsCurrency < Precio) or
+       (ALinea.FieldByName(
+         'PRECIO_VENTA_CIVA_ARTICULO_FACLIN').AsCurrency < Precio) or
+       (RedondearACentimos(ALinea.FieldByName('TOTAL_FACLIN').AsCurrency) <
+        RedondearACentimos(Total)) then
+      raise EValidacionBBDD.Create(SErrorDescuentoArticuloDeposito);
+  end;
+end;
+
 procedure TGrabacionFacturaCaja.ProcesarLineas;
 var
   Linea: TDatosLineaFactura;
@@ -2795,6 +2818,7 @@ begin
     FDataModule.cdsLineas.First;
     while not FDataModule.cdsLineas.Eof do
     begin
+      ValidarPrecioArticuloDeposito(FDataModule.cdsLineas);
       Linea := LeerLineaActual(FDataModule.cdsLineas);
       if not EsLineaConsultaDeposito(Linea.VieneDeDeposito) then
       begin
@@ -4130,6 +4154,7 @@ begin
   if not EsLineaConsultaDeposito(
     DataSet.FieldByName('VIENE_DE_DEPOSITO').AsString) then
   begin
+    ValidarPrecioArticuloDeposito(DataSet);
     Pendiente := PrimerAtributoPendienteLineaCaja(DataSet);
     Requeridos :=
       DataSet.FieldByName('NUM_ATRIBUTOS_REQ_FACTURA_LINEA').AsInteger;

@@ -33,8 +33,11 @@ type
 function CapturarEdicionesDataSets(AModulo: TDataModule):
   TEdicionesDataSetsPendientes;
 procedure RestaurarEdicionesDataSets(
-  const AEdiciones: TEdicionesDataSetsPendientes);
+  const AEdiciones: TEdicionesDataSetsPendientes;
+  const ADiferidoPublicado: string = '');
 
+function CamposRegistroDuplicado(ADatos: TDataSet;
+  const AClave, ACamposClave: string): TArray<TField>;
 function KeyValuesToStr(const AValores: Variant): string;
 function StrToKeyValues(
   const AValor, ACampos: string): Variant;
@@ -70,7 +73,7 @@ function ExistePeriodoUnico(
 implementation
 
 uses
-  inLibMsgComun,
+  inLibMsgComun, inLibErroresBBDD,
   System.SysUtils, System.DateUtils,
   Uni, Datasnap.Provider, Datasnap.DBClient, MidasLib;
 
@@ -366,21 +369,20 @@ begin
 end;
 
 procedure RestaurarEdicionesDataSets(
-  const AEdiciones: TEdicionesDataSetsPendientes);
+  const AEdiciones: TEdicionesDataSetsPendientes;
+  const ADiferidoPublicado: string);
 var
   Datos: TDataSet;
-  AntesInsertar, DespuesInsertar, NuevoRegistro: TDataSetNotifyEvent;
-  AntesEditar, DespuesEditar, DespuesCancelar: TDataSetNotifyEvent;
-  CambioCampo: TFieldNotifyEvent;
-  Campo: TField;
-  i, j: Integer;
-begin
-  // Si Post llegó a ejecutarse, el cursor contiene datos que el rollback
-  // ya deshizo. Releer antes de restaurar la edición evita actualizar una
-  // cabecera nueva que ya no existe en el servidor.
-  for i := 0 to High(AEdiciones) do
+  i: Integer;
+
+  procedure RestaurarEdicion;
+  var
+    AntesInsertar, DespuesInsertar, NuevoRegistro: TDataSetNotifyEvent;
+    AntesEditar, DespuesEditar, DespuesCancelar: TDataSetNotifyEvent;
+    CambioCampo: TFieldNotifyEvent;
+    Campo: TField;
+    j: Integer;
   begin
-    Datos := AEdiciones[i].DataSet;
     // Recuperar un guardado fallido no equivale a Cancelar del usuario:
     // AfterCancel puede descartar los detalles pendientes de la cabecera.
     DespuesCancelar := Datos.AfterCancel;
@@ -451,6 +453,21 @@ begin
       Datos.EnableControls;
     end;
   end;
+
+begin
+  // Si Post llegó a ejecutarse, el cursor contiene datos que el rollback
+  // ya deshizo. Releer antes de restaurar la edición evita actualizar una
+  // cabecera nueva que ya no existe en el servidor.
+  for i := 0 to High(AEdiciones) do
+  begin
+    Datos := AEdiciones[i].DataSet;
+    // Tras un duplicado en ApplyUpdates, la fila ya está en la caché.
+    // Localizarla por la clave repetida editaría la fila original.
+    if not ((ADiferidoPublicado <> '') and (Datos.Name = ADiferidoPublicado)
+       and (Datos is TUniQuery) and TUniQuery(Datos).CachedUpdates and
+       (Datos.State = dsBrowse) and TUniQuery(Datos).UpdatesPending) then
+      RestaurarEdicion;
+  end;
 end;
 
 function ActualizarRegistroEnEdicion(ADataSet: TDataSet): Boolean;
@@ -458,6 +475,99 @@ begin
   Result := ADataSet.State in [dsEdit, dsInsert];
   if Result then
     ADataSet.UpdateRecord;
+end;
+
+// MariaDB une los componentes de la clave con guiones. Comparar la
+// clave completa permite que el propio código contenga guiones.
+function CoincideClave(const ACampos: TArray<TField>;
+  const AClave: string): Boolean;
+var
+  Valores: TArray<string>;
+  I: Integer;
+begin
+  SetLength(Valores, Length(ACampos));
+  for I := 0 to High(ACampos) do
+    Valores[I] := ACampos[I].AsString;
+  Result := string.Join('-', Valores) = AClave;
+end;
+
+function LocalizarDuplicadoPendiente(ADatos: TUniQuery;
+  const ACampos: TArray<TField>; const AClave: string): Boolean;
+var
+  Marca: TBookmark;
+begin
+  // La consulta contiene la fila original y la que se acaba de enviar.
+  // Buscar desde el final también cubre dos altas aún sin confirmar.
+  Marca := ADatos.Bookmark;
+  ADatos.DisableControls;
+  try
+    Result := False;
+    ADatos.Last;
+    while not Result and not ADatos.Bof do
+    begin
+      Result := (ADatos.UpdateStatus in [usInserted, usModified]) and
+        CoincideClave(ACampos, AClave);
+      if not Result then
+        ADatos.Prior;
+    end;
+    if not Result and ADatos.BookmarkValid(Marca) then
+      ADatos.Bookmark := Marca;
+  finally
+    ADatos.EnableControls;
+  end;
+  if Result then
+    ADatos.Edit;
+end;
+
+function CamposRegistroDuplicado(ADatos: TDataSet;
+  const AClave, ACamposClave: string): TArray<TField>;
+var
+  Nombres: TArray<string>;
+  Campos: string;
+  I: Integer;
+  Valida: Boolean;
+begin
+  Result := nil;
+  if (AClave <> '') and Assigned(ADatos) and ADatos.Active then
+  begin
+    Campos := ObtenerClavePrimaria(ADatos);
+    if Campos = '' then
+      Campos := ACamposClave;
+    Nombres := Campos.Split([';'], TStringSplitOptions.ExcludeEmpty);
+    SetLength(Result, Length(Nombres));
+    Valida := Length(Nombres) > 0;
+    for I := 0 to High(Nombres) do
+    begin
+      Result[I] := ADatos.FindField(Trim(Nombres[I]));
+      Valida := Valida and Assigned(Result[I]);
+    end;
+    if Valida then
+    begin
+      if (ADatos is TUniQuery) and TUniQuery(ADatos).CachedUpdates and
+         (ADatos.State = dsBrowse) and TUniQuery(ADatos).UpdatesPending then
+        Valida := LocalizarDuplicadoPendiente(
+          TUniQuery(ADatos), Result, AClave)
+      else
+        Valida := (ADatos.State in dsEditModes) and
+          CoincideClave(Result, AClave);
+    end;
+    if not Valida then
+      Result := nil;
+  end;
+end;
+
+procedure GrabarRegistro(ADataSet: TDataSet);
+begin
+  try
+    ADataSet.Post;
+  except
+    on E: ERegistroDuplicadoBBDD do
+    begin
+      if E.NombreDataSet = '' then
+        E.NombreDataSet := ADataSet.Name;
+      raise;
+    end;
+  end;
 end;
 
 procedure GrabarDatasets(AModulo: TDataModule; ACabecera: TDataSet);
@@ -476,12 +586,12 @@ begin
         if oDataSet.Active and
            (oDataSet.State in
              [dsEdit, dsInsert]) then
-          oDataSet.Post;
+          GrabarRegistro(oDataSet);
       end;
     end;
     // Los eventos de un detalle pueden dejar la cabecera editada de nuevo.
     if Assigned(ACabecera) and (ACabecera.State in dsEditModes) then
-      ACabecera.Post;
+      GrabarRegistro(ACabecera);
   end;
 end;
 

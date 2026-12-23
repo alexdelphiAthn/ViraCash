@@ -3310,6 +3310,7 @@ begin
       ErrorText := sMensaje;
     end
     else if (NuevaCant < 0) and
+       not EsServicioManualConDeposito(DatosCaja.cdsLineas) and
        (FNumeroRectifica = '') and
        (Trim(FSerieOrigenDev) = '') and
        (not FPreguntandoVentaOrigen) then

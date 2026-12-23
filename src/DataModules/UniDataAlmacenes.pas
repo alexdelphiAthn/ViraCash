@@ -24,6 +24,8 @@ type
     dsAlmacenesCajas: TDataSource;
     qryAlmacenesLookup: TUniQuery;
     dsAlmacenesLookup: TDataSource;
+    qryEmpresasLookup: TUniQuery;
+    dsEmpresasLookup: TDataSource;
     procedure DataModuleCreate(Sender: TObject);
     procedure DataModuleDestroy(Sender: TObject);
     procedure qryAlmacenesCajasBeforeInsert(DataSet: TDataSet);
@@ -42,6 +44,7 @@ type
       const ACampo, AEtiqueta: string; APermitirTransito: Boolean);
     procedure ValidarAlmacenesRelacionados(ADataSet: TDataSet);
     procedure ValidarTransitoCompartido(ADataSet: TDataSet);
+    function AlmacenTieneCajas(const ACodigo: string): Boolean;
     procedure ValidarCajasTransito(ADataSet: TDataSet);
     procedure RefrescarLookupAlmacenes;
   public
@@ -102,6 +105,8 @@ begin
   qryAlmacenesCajas.Open;
   qryAlmacenesLookup.Connection := ConexionPrincipal;
   qryAlmacenesLookup.Open;
+  qryEmpresasLookup.Connection := ConexionPrincipal;
+  qryEmpresasLookup.Open;
 end;
 
 function EsTipoUsoTransito(const ATipoUso: string): Boolean;
@@ -185,10 +190,28 @@ begin
     raise EValidacionBBDD.Create(SErrorCompartidoSoloTransito);
 end;
 
+// El detalle de la ficha es local y puede no incluir todas las cajas.
+function TdmAlmacenes.AlmacenTieneCajas(const ACodigo: string): Boolean;
+var
+  Consulta: TUniQuery;
+begin
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := unqryTablaG.Connection;
+    Consulta.SQL.Text :=
+      'SELECT 1 FROM fza_almacenes_cajas ' +
+      ' WHERE CODIGO_ALM_ALMCAJ = :CODIGO LIMIT 1';
+    Consulta.ParamByName('CODIGO').AsString := ACodigo;
+    Consulta.Open;
+    Result := not Consulta.IsEmpty;
+  finally
+    Consulta.Free;
+  end;
+end;
+
 // FZ-ISSUE-240: la furgoneta no es una tienda, no vende ni tiene cajas.
 procedure TdmAlmacenes.ValidarCajasTransito(ADataSet: TDataSet);
 var
-  oConsulta: TUniQuery;
   sAlmacen: string;
 begin
   if ADataSet = qryAlmacenesCajas then
@@ -206,22 +229,9 @@ begin
     if (ADataSet.State = dsEdit) and (sAlmacen <> '') and
        EsTipoUsoTransito(ADataSet.FieldByName('TIPO_USO_ALM').AsString) and
        not EsTipoUsoTransito(VarToStr(
-         ADataSet.FieldByName('TIPO_USO_ALM').OldValue)) then
-    begin
-      oConsulta := TUniQuery.Create(nil);
-      try
-        oConsulta.Connection := TUniQuery(ADataSet).Connection;
-        oConsulta.SQL.Text :=
-          'SELECT 1 FROM fza_almacenes_cajas ' +
-          ' WHERE CODIGO_ALM_ALMCAJ = :CODIGO LIMIT 1';
-        oConsulta.ParamByName('CODIGO').AsString := sAlmacen;
-        oConsulta.Open;
-        if not oConsulta.IsEmpty then
-          raise EValidacionBBDD.CreateFmt(STransitoConCajas, [sAlmacen]);
-      finally
-        oConsulta.Free;
-      end;
-    end;
+         ADataSet.FieldByName('TIPO_USO_ALM').OldValue)) and
+       AlmacenTieneCajas(sAlmacen) then
+      raise EValidacionBBDD.CreateFmt(STransitoConCajas, [sAlmacen]);
   end;
 end;
 
@@ -275,10 +285,14 @@ begin
 end;
 
 procedure TdmAlmacenes.unqryTablaGBeforeDelete(DataSet: TDataSet);
+var
+  Codigo: string;
 begin
   inherited;
-  FAlmacenAnteriorWeb := Trim(
-    DataSet.FieldByName('CODIGO_ALM_ALM').AsString);
+  Codigo := Trim(DataSet.FieldByName('CODIGO_ALM_ALM').AsString);
+  if AlmacenTieneCajas(Codigo) then
+    raise EValidacionBBDD.CreateFmt(SErrorBorrarAlmacenConCajas, [Codigo]);
+  FAlmacenAnteriorWeb := Codigo;
 end;
 
 procedure TdmAlmacenes.unqryTablaGAfterDelete(DataSet: TDataSet);
@@ -415,7 +429,15 @@ procedure TdmAlmacenes.AplicarCambiosDiferidos;
 begin
   if qryAlmacenesCajas.Active and qryAlmacenesCajas.UpdatesPending then
   begin
-    qryAlmacenesCajas.ApplyUpdates;
+    try
+      qryAlmacenesCajas.ApplyUpdates;
+    except
+      on E: ERegistroDuplicadoBBDD do
+      begin
+        E.NombreDataSet := qryAlmacenesCajas.Name;
+        raise;
+      end;
+    end;
     if not qryAlmacenesCajas.IsEmpty then
       AsegurarCajaAuxiliarAlmacen(qryAlmacenesCajas.Connection,
         unqryTablaG.FieldByName('CODIGO_ALM_ALM').AsString);
@@ -471,6 +493,7 @@ procedure TdmAlmacenes.DataModuleDestroy(Sender: TObject);
 begin
   qryAlmacenesCajas.Close;
   qryAlmacenesLookup.Close;
+  qryEmpresasLookup.Close;
   inherited;
 end;
 

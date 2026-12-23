@@ -50,6 +50,7 @@ type
   // Estado agregado de un grupo del pivote.
   TGrupoPivoteVenta = record
     Articulo    : string;
+    Almacen     : string;
     TipoCantidad: string;
     ColorAv     : Integer;
     ColorTexto  : string;
@@ -82,6 +83,7 @@ type
     FRepositorio        : IRepositorioModeloPivoteVenta;
     FBandaUnica         : Boolean;
     FAgruparSinPrecio   : Boolean;
+    FAgruparPorAlmacen  : Boolean;
     FTextoAAlbaranar    : string;
     FPendienteCancelado : Boolean;
     FLineasVista        : TList<Integer>;
@@ -186,6 +188,8 @@ type
     // Artículos de la última carga con más tallas de las que caben en
     // horizontal, con cuántas tienen.
     function TallasRecortadas: TArray<TPair<string, Integer>>;
+    property AgruparPorAlmacen: Boolean
+      read FAgruparPorAlmacen write FAgruparPorAlmacen;
     property AgruparSinPrecio: Boolean
       read FAgruparSinPrecio write FAgruparSinPrecio;
     property BandaUnica: Boolean read FBandaUnica;
@@ -314,6 +318,10 @@ begin
     sClaveBase := sClaveBase + '|C' + ADatos.Info.PestanaTexto;
   sClaveBase := sClaveBase + '|DTO' +
     FloatToStr(ADatos.PorcentajeDto, TFormatSettings.Invariant);
+  // En compras distribuidas cada almacén tiene su propia serie de
+  // tallas, incluso cuando las tiendas reciben tallas distintas.
+  if FAgruparPorAlmacen then
+    sClaveBase := sClaveBase + '|ALM' + ADatos.Almacen;
   Result := sClaveBase;
   iRepeticion := 1;
   repeat
@@ -364,6 +372,8 @@ begin
       FClavesGrupo.Add(sClave, ALineaRepr);
       oGrupo := Default(TGrupoPivoteVenta);
       oGrupo.Articulo := ADatos.Articulo;
+      if FAgruparPorAlmacen then
+        oGrupo.Almacen := ADatos.Almacen;
       oGrupo.Precio := ADatos.Precio;
       oGrupo.PorcentajeDto := ADatos.PorcentajeDto;
       oGrupo.TipoCantidad := sTipoCantidad;

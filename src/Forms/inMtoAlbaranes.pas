@@ -93,8 +93,7 @@ type
     txtNUMERO_FAC_ALB: TcxDBTextEdit;
     txtSERIE_FAC_ALB: TcxDBTextEdit;
     lblCodigoEmpresa: TcxLabel;
-    btnCODIGO_EMP_ALB: TcxDBButtonEdit;
-    cxdblblRAZON_SOCIAL_EMPRESA_ALB: TcxDBLabel;
+    btnCODIGO_EMP_ALB: TcxDBLookupComboBox;
     lblCodigoAlmacen: TcxLabel;
     cbbCODIGO_ALM_ALB: TcxDBLookupComboBox;
     lblCodigoCliente: TcxLabel;
@@ -239,7 +238,6 @@ type
     procedure btnCODIGO_CLI_ALBPropertiesButtonClick(Sender: TObject;
                                                      AButtonIndex: Integer);
     procedure btnCODIGO_EMP_ALBPropertiesEditValueChanged(Sender: TObject);
-    procedure cbbCODIGO_ALM_ALBPropertiesEditValueChanged(Sender: TObject);
     procedure cbbTarifaAlbaranPropertiesChange(Sender: TObject);
     procedure btnCODIGO_CLI_ALBPropertiesEditValueChanged(Sender: TObject);
     procedure btnCODIGO_EMP_ALBKeyUp(Sender: TObject; var Key: Word;
@@ -1302,7 +1300,13 @@ begin
   tvMovimientos.DataController.DataSource   := dmmAlbaranes.dsMovimientosAlb;
   cbbTotalesFORMA_PAGO_ALB.Properties.ListSource := dmmAlbaranes.dsFormasPago;
   cbbCODIGO_VENDEDOR_ALB.Properties.ListSource := dmmAlbaranes.dsVendedores;
-  cbbCODIGO_ALM_ALB.Properties.ListSource := dmmAlbaranes.dsAlmacenesAlb;
+  DesactivarEnterAsTabEnCombo(btnCODIGO_EMP_ALB);
+  VincularEmpresaDocumento(btnCODIGO_EMP_ALB,
+    dmmAlbaranes.CrearListaEmpresasCabecera);
+  ConfigurarBotonBusquedaDesplegable(btnCODIGO_EMP_ALB,
+    btnCODIGO_EMP_ALBPropertiesButtonClick);
+  VincularAlmacenCabecera(cbbCODIGO_ALM_ALB, btnCODIGO_EMP_ALB,
+    dmmAlbaranes.CrearListaAlmacenesCabecera);
   cbbTarifaAlbaran.Properties.ListSource := dmmAlbaranes.dsTarifas;
   DesactivarEnterAsTabEnCombo(cbbCODIGO_ALM_ALB);
   DesactivarEnterAsTabEnCombo(cbbTarifaAlbaran);
@@ -1715,7 +1719,7 @@ end;
 procedure TfrmMtoAlbaranes.btnCODIGO_EMP_ALBPropertiesButtonClick(
   Sender: TObject; AButtonIndex: Integer);
 begin
-  if Assigned(dmmAlbaranes) then
+  if (AButtonIndex = 1) and Assigned(dmmAlbaranes) then
   begin
     FBuscandoDatosCabecera := True;
     try
@@ -1796,32 +1800,6 @@ begin
   AComp.Properties.PostPopupValueOnTab := True;
 end;
 
-procedure TfrmMtoAlbaranes.cbbCODIGO_ALM_ALBPropertiesEditValueChanged(
-  Sender: TObject);
-var
-  e: TcxCustomEdit;
-  sCodigo: string;
-begin
-  inherited;
-  if (not FBuscandoDatosCabecera) and Assigned(dmmAlbaranes) and
-     Assigned(dsTablaG.DataSet) and dsTablaG.DataSet.Active and
-     (dsTablaG.DataSet.State in dsEditModes) and
-     (Sender is TcxCustomEdit) then
-  begin
-    e := Sender as TcxCustomEdit;
-    sCodigo := Trim(VarToStr(e.EditingValue));
-    if sCodigo <> '' then
-    begin
-      FBuscandoDatosCabecera := True;
-      try
-        dmmAlbaranes.BuscarAlmacen(sCodigo);
-      finally
-        FBuscandoDatosCabecera := False;
-      end;
-    end;
-  end;
-end;
-
 procedure TfrmMtoAlbaranes.cbbTarifaAlbaranPropertiesChange(
   Sender: TObject);
 var
@@ -1879,7 +1857,7 @@ begin
   if (Key = VK_RETURN) and (ssCtrl in Shift) then
   begin
     Key := 0;
-    btnCODIGO_EMP_ALBPropertiesButtonClick(Sender, 0);
+    btnCODIGO_EMP_ALBPropertiesButtonClick(Sender, 1);
   end;
 end;
 

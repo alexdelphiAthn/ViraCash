@@ -167,6 +167,9 @@ type
       E: EDatabaseError; var Action: TDataAction);
   public
     constructor Create(AOwner: TComponent); override;
+    function CrearListaEmpresasCabecera: TDataSource;
+    function CrearListaAlmacenesCabecera(
+      AExcluirDepositos: Boolean = False): TDataSource;
     // FZ-ISSUE-255: confirma un total de línea antes de que llegue al
     // dataset (matriz de tallas). True si no hay vigilancia.
     function ConfirmarTotalLineaPendiente(ATotalNuevo: Currency): Boolean;
@@ -793,6 +796,53 @@ end;
 function TdmBase.GetUnidadesMedida: TUnidadesMedida;
 begin
   Result := FUnidadesMedida;
+end;
+
+function TdmBase.CrearListaEmpresasCabecera: TDataSource;
+var
+  Consulta: TUniQuery;
+begin
+  Result := TDataSource.Create(Self);
+  Consulta := TUniQuery.Create(Result);
+  Consulta.Connection := ConexionPrincipal;
+  Consulta.ReadOnly := True;
+  Consulta.SQL.Text :=
+    'SELECT CODIGO_EMP_EMP, ' +
+    '       CONCAT_WS('' - '', CODIGO_EMP_EMP, ' +
+    '         NULLIF(TRIM(RAZON_SOCIAL_EMP), '''')) AS TEXTO_EMPRESA ' +
+    'FROM fza_empresas ORDER BY CODIGO_EMP_EMP';
+  Consulta.Open;
+  Result.DataSet := Consulta;
+end;
+
+function TdmBase.CrearListaAlmacenesCabecera(
+  AExcluirDepositos: Boolean): TDataSource;
+var
+  Consulta: TUniQuery;
+begin
+  // La cabecera permite cambiar de emisor. Las líneas siguen usando
+  // sus listas propias, limitadas a la empresa y sus compartidos.
+  Result := TDataSource.Create(Self);
+  Consulta := TUniQuery.Create(Result);
+  Consulta.Connection := ConexionPrincipal;
+  Consulta.ReadOnly := True;
+  Consulta.SQL.Text :=
+    'SELECT A.CODIGO_ALM_ALM, A.CODIGO_EMP_ALM, ' +
+    '       CONCAT_WS('' - '', A.CODIGO_ALM_ALM, ' +
+    '         NULLIF(TRIM(A.NOMBRE_ALM_ALM), '''')) AS TEXTO_ALMACEN, ' +
+    '       CONCAT_WS('' - '', A.CODIGO_EMP_ALM, ' +
+    '         NULLIF(TRIM(E.RAZON_SOCIAL_EMP), '''')) AS TEXTO_EMPRESA ' +
+    'FROM fza_almacenes A ' +
+    'LEFT JOIN fza_empresas E ON E.CODIGO_EMP_EMP = A.CODIGO_EMP_ALM ' +
+    'WHERE A.ESACTIVO_ALM = ''S'' ' +
+    '  AND COALESCE(A.TIPO_USO_ALM, '''') NOT IN (''TRÁNSITO'', ''TRANSITO'')';
+  if AExcluirDepositos then
+    Consulta.SQL.Add('AND UPPER(TRIM(COALESCE(A.TIPO_USO_ALM, ''''))) ' +
+      'NOT IN (''DEPÓSITO'', ''DEPOSITO'')');
+  Consulta.SQL.Add('ORDER BY COALESCE(A.ORDEN_ALM, 2147483647), ' +
+    'A.CODIGO_ALM_ALM');
+  Consulta.Open;
+  Result.DataSet := Consulta;
 end;
 
 function TdmBase.GetConexionPrincipal: TUniConnection;

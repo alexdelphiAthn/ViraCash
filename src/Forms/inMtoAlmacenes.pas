@@ -57,7 +57,7 @@ type
     lblCodigo: TcxLabel;
     txtCODIGO_ALMACEN_ALM: TcxDBTextEdit;
     lblCodigoEmpresa: TcxLabel;
-    txtCODIGO_EMPRESA_ALM: TcxDBTextEdit;
+    txtCODIGO_EMPRESA_ALM: TcxDBLookupComboBox;
     lblNombre: TcxLabel;
     txtNOMBRE_ALMACEN_ALM: TcxDBTextEdit;
     chkESACTIVO_ALM: TcxDBCheckBox;
@@ -141,6 +141,11 @@ begin
   inherited;
   dmmAlmacenes := tdmDataModule as TdmAlmacenes;
   pkFieldName := 'CODIGO_ALM_ALM';
+  txtCODIGO_EMPRESA_ALM.Properties.ListSource :=
+    dmmAlmacenes.dsEmpresasLookup;
+  TcxLookupComboBoxProperties(
+    dbcGrdDBTabPrinCODIGO_EMPRESA_ALM.Properties).ListSource :=
+      dmmAlmacenes.dsEmpresasLookup;
   // Origen, destino y padre se eligen de la lista de almacenes en vez
   // de teclear el código a ciegas (FZ-ISSUE-212). Supr los vacía.
   cxdbtxtdtALMACEN_ORIGEN_ACTUAL_ALM.Properties.ListSource :=

@@ -112,7 +112,7 @@ type
     lblEstadoPedido: TcxLabel;
     txtESTADO_PEDC:  TcxDBTextEdit;
     lblCodigoEmpresa:   TcxLabel;
-    btnCODIGO_EMP_PEDC: TcxDBButtonEdit;
+    btnCODIGO_EMP_PEDC: TcxDBLookupComboBox;
     lblCodigoProveedor: TcxLabel;
     cbbCODIGO_PRV_PEDC: TcxDBLookupComboBox;
     // Rotulo resuelto: nombre comercial del proveedor (con razon social
@@ -241,7 +241,6 @@ type
     procedure btnCODIGO_EMP_PEDCPropertiesEditValueChanged(Sender: TObject);
     procedure cbbCODIGO_PRV_PEDCPropertiesButtonClick(Sender: TObject;
                 AButtonIndex: Integer);
-    procedure cbbCODIGO_ALM_PEDCPropertiesEditValueChanged(Sender: TObject);
     procedure btnCODIGO_EMP_PEDCKeyUp(Sender: TObject; var Key: Word;
                                       Shift: TShiftState);
     procedure cbbCODIGO_PRV_PEDCKeyUp(Sender: TObject; var Key: Word;
@@ -956,8 +955,13 @@ begin
     dmmPedidosCompra.dsAlbaranesPedc;
   cbbTotalesFORMA_PAGO_PEDC.Properties.ListSource :=
     dmmPedidosCompra.dsFormasPago;
-  cbbCODIGO_ALM_PEDC.Properties.ListSource :=
-    dmmPedidosCompra.dsAlmacenesPedc;
+  DesactivarEnterAsTabEnCombo(btnCODIGO_EMP_PEDC);
+  VincularEmpresaCompra(btnCODIGO_EMP_PEDC, lblCodigoEmpresa,
+    dmmPedidosCompra.CrearListaEmpresasCabecera);
+  ConfigurarBotonBusquedaDesplegable(btnCODIGO_EMP_PEDC,
+    btnCODIGO_EMP_PEDCPropertiesButtonClick);
+  VincularAlmacenCabecera(cbbCODIGO_ALM_PEDC, btnCODIGO_EMP_PEDC,
+    dmmPedidosCompra.CrearListaAlmacenesCabecera);
   DesactivarEnterAsTabEnCombo(cbbCODIGO_ALM_PEDC);
   if FLectorDocumento = nil then
     ConfigurarLectorDocumento;
@@ -1230,9 +1234,15 @@ begin
     begin
       dmmPedidosCompra.unqryTablaG.RefreshRecord;
       if oLineas.Active then
+      begin
         oLineas.Refresh;
-      if Assigned(FPivote) and FPivote.Activo then
-        FPivote.RecargarYRepublicar;
+        // Refresh no dispara AfterOpen. Las bandas mantienen una copia
+        // propia que debe reflejar las recepciones del albarán al volver.
+        if Assigned(FAccionesPivote) then
+          FAccionesPivote.RecargarYPublicar
+        else if Assigned(FPivote) and FPivote.Activo then
+          FPivote.RecargarYRepublicar;
+      end;
       RefrescarCantidadAAlbaranar;
     end;
   end;
@@ -1625,7 +1635,7 @@ var
   ds: TDataSet;
 begin
   inherited;
-  if Assigned(dmmPedidosCompra) then
+  if (AButtonIndex = 1) and Assigned(dmmPedidosCompra) then
   begin
     ds := dmmPedidosCompra.unqryTablaG;
     if ds.IsEmpty then
@@ -1727,36 +1737,6 @@ begin
   end;
 end;
 
-procedure TfrmMtoPedidosCompra.cbbCODIGO_ALM_PEDCPropertiesEditValueChanged(
-  Sender: TObject);
-var
-  e: TcxCustomEdit;
-  sAlmacen: string;
-  sEmpresa: string;
-  ds: TDataSet;
-begin
-  inherited;
-  if Assigned(dmmPedidosCompra) and Assigned(dsTablaG.DataSet) and
-     dsTablaG.DataSet.Active and (dsTablaG.DataSet.State in dsEditModes) and
-     (Sender is TcxCustomEdit) then
-  begin
-    e := Sender as TcxCustomEdit;
-    sAlmacen := Trim(VarToStr(e.EditingValue));
-    if (sAlmacen <> '') and
-       dmmPedidosCompra.unqryAlmacenesPedc.Active and
-       dmmPedidosCompra.unqryAlmacenesPedc.Locate(
-         'CODIGO_ALM_ALM', sAlmacen, []) then
-    begin
-      sEmpresa := Trim(dmmPedidosCompra.unqryAlmacenesPedc.
-                         FieldByName('CODIGO_EMP_ALM').AsString);
-      ds := dsTablaG.DataSet;
-      if (sEmpresa <> '') and
-         (Trim(ds.FieldByName('CODIGO_EMP_PEDC').AsString) <> sEmpresa) then
-        dmmPedidosCompra.BuscarEmpresa(sEmpresa);
-    end;
-  end;
-end;
-
 procedure TfrmMtoPedidosCompra.btnCODIGO_EMP_PEDCKeyUp(Sender: TObject;
   var Key: Word; Shift: TShiftState);
 begin
@@ -1764,7 +1744,7 @@ begin
   if (Key = VK_RETURN) and (ssCtrl in Shift) then
   begin
     Key := 0;
-    btnCODIGO_EMP_PEDCPropertiesButtonClick(Sender, 0);
+    btnCODIGO_EMP_PEDCPropertiesButtonClick(Sender, 1);
   end;
 end;
 
@@ -2299,6 +2279,7 @@ begin
     CfgPV.OnCrearLineaSku := PivoteVentaCrearLineaSku;
     CfgPV.AnadirLineaNoAcumula := True;
     CfgPV.AgruparSinPrecio := True;
+    CfgPV.AgruparPorAlmacen := True;
     CfgPV.OnBandaCambiada := PivoteVentaBandaCambiada;
     FModoEntrada := CrearModoEntradaGridPivoteVenta(Cfg, CfgPV);
   end

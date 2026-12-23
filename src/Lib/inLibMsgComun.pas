@@ -120,8 +120,7 @@ resourcestring
     'No se ha configurado el servicio de conexiones de datos.';
   SErrorContextoSesionFiltrosNoConfigurado =
     'No se ha configurado el contexto de sesión.';
-  SErrorDescripcionFormaPago =
-    '%s no es un valor válido para el campo Descripción de Formas de Pago';
+  SEtiquetaNombreFormaPago = 'Nombre';
   SErrorContextoSesionModuloDatosNoConfigurado =
     'No se ha configurado el contexto de sesión del módulo de datos.';
   SErrorCodigoIva =

@@ -1,6 +1,6 @@
 ﻿inherited dmAlmacenes: TdmAlmacenes
   Height = 214
-  Width = 534
+  Width = 635
   PixelsPerInch = 120
   inherited unqryTablaG: TUniQuery
     SQLInsert.Strings = (
@@ -137,6 +137,29 @@
   object dsAlmacenesLookup: TDataSource
     DataSet = qryAlmacenesLookup
     Left = 376
+    Top = 108
+  end
+  object qryEmpresasLookup: TUniQuery
+    SQL.Strings = (
+      'SELECT CODIGO_EMP_EMP,'
+      '       CONCAT_WS('#39' - '#39', CODIGO_EMP_EMP,'
+      '         NULLIF(TRIM(RAZON_SOCIAL_EMP), '#39#39')) AS TEXTO_EMPRESA'
+      '  FROM (SELECT CODIGO_EMP_EMP, RAZON_SOCIAL_EMP,'
+      '               ESACTIVO_EMP, ORDEN_EMP FROM fza_empresas'
+      '        UNION ALL'
+      '        SELECT DISTINCT A.CODIGO_EMP_ALM, NULL, NULL, NULL'
+      '          FROM fza_almacenes A'
+      '         WHERE NOT EXISTS (SELECT 1 FROM fza_empresas E'
+      '           WHERE E.CODIGO_EMP_EMP = A.CODIGO_EMP_ALM)) EMP'
+      ' ORDER BY CASE WHEN ESACTIVO_EMP = '#39'S'#39' THEN 0 ELSE 1 END,'
+      '          ORDEN_EMP, CODIGO_EMP_EMP')
+    ReadOnly = True
+    Left = 504
+    Top = 30
+  end
+  object dsEmpresasLookup: TDataSource
+    DataSet = qryEmpresasLookup
+    Left = 504
     Top = 108
   end
 end

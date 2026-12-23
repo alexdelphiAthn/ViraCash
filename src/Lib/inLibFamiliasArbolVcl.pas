@@ -18,7 +18,7 @@ interface
 
 uses
   System.Classes, Vcl.Controls,
-  cxTL, cxTLData, cxInplaceContainer, cxCheckBox,
+  cxTL, cxTLData, cxInplaceContainer, cxCheckBox, cxMemo,
   inLibFamiliasArbol;
 
 type
@@ -68,10 +68,14 @@ type
     property Arbol: TcxTreeList read FArbol;
   end;
 
+procedure PrepararCuadroRutaFamilia(ACuadro: TcxMemo; APanel: TWinControl);
+procedure MostrarRutaFamilia(ACuadro: TcxMemo; const ARuta: string);
+
 implementation
 
 uses
-  Winapi.Windows, System.SysUtils, System.Types,
+  Winapi.Windows, System.SysUtils, System.Types, System.Math, Vcl.StdCtrls,
+  Vcl.Graphics, cxGraphics, dxCoreGraphics,
   System.Generics.Collections;
 
 // Índices de columna del árbol (orden de creación).
@@ -82,6 +86,30 @@ const
   ANCHO_NOMBRE = 320;
   ANCHO_MARCADO = 70;
   ANCHO_CODIGO = 120;
+
+procedure PrepararCuadroRutaFamilia(ACuadro: TcxMemo; APanel: TWinControl);
+var
+  iAlto: Integer;
+begin
+  ACuadro.Properties.ReadOnly := True;
+  ACuadro.Properties.WordWrap := True;
+  ACuadro.Properties.ScrollBars := ssVertical;
+  ACuadro.TabStop := False;
+  ACuadro.ShowHint := True;
+  // Dos líneas completas incluso con letra grande. El resto de la ruta
+  // queda accesible con desplazamiento y en la ayuda al pasar el ratón.
+  iAlto := 2 * cxTextHeight(ACuadro.Style.Font) + ACuadro.ScaleValue(8);
+  APanel.Height := Max(APanel.Height,
+    ACuadro.Top + iAlto + ACuadro.ScaleValue(6));
+  ACuadro.Height := Max(ACuadro.Height, iAlto);
+end;
+
+procedure MostrarRutaFamilia(ACuadro: TcxMemo; const ARuta: string);
+begin
+  ACuadro.Text := ARuta;
+  ACuadro.Hint := ARuta;
+  ACuadro.SelStart := 0;
+end;
 
 constructor TArbolFamiliasVcl.Create(AArbol: TcxTreeList;
   const ACaptionNombre, ACaptionMarcado, ACaptionCodigo: string);

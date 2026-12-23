@@ -19,6 +19,8 @@ function CrearPendientesPedidoCompraUniDAC(
   AConexion: TUniConnection): IPedidosCompraPendientes;
 procedure ExigirPedidoCompraSinRecepciones(AConexion: TUniConnection;
   const ASerie, ANumero: string);
+procedure RecalcularRecepcionLineaPedidoCompra(AConexion: TUniConnection;
+  const ASerie, ANumero, ALinea, AUsuario: string);
 procedure ReponerPendientesAlBorrarAlbaranCompra(AConexion: TUniConnection;
   const ASerie, ANumero, AUsuario: string);
 procedure RecalcularEstadoPedido(AConn: TUniConnection;
@@ -72,6 +74,62 @@ begin
   end;
 end;
 
+// Al borrar el albarán completo todavía existen sus líneas. Al cambiar
+// una línea individual se suman las recepciones que ya están grabadas.
+function SqlAsignarCantidadRecibida(const AFiltroAlbaran: string): string;
+begin
+  Result :=
+    ' SET P.CANTIDAD_RECIBIDA_PEDCLIN = COALESCE((' +
+    '       SELECT SUM(R.CANTIDAD_ALBCLIN) ' +
+    '         FROM fza_albaranes_compra_lineas R ' +
+    '         JOIN fza_albaranes_compra A ' +
+    '           ON A.SERIE_ALBC = R.SERIE_ALBC_ALBCLIN ' +
+    '          AND A.NUMERO_ALBC = R.NUMERO_ALBC_ALBCLIN ' +
+    '        WHERE R.SERIE_PEDC_ALBCLIN = P.SERIE_PEDC_PEDCLIN ' +
+    '          AND R.NUMERO_PEDC_ALBCLIN = P.NUMERO_PEDC_PEDCLIN ' +
+    '          AND R.LINEA_PEDC_ALBCLIN = P.LINEA_PEDCLIN ' +
+    AFiltroAlbaran +
+    '          AND COALESCE(A.ESTADO_ALBC, '''') <> ''CANCELADO'' ' +
+    '     ), 0), ' +
+    '     P.USUARIO_MODIF = :usuario, P.INSTANTE_MODIF = NOW() ';
+end;
+
+procedure RecalcularRecepcionLineaPedidoCompra(AConexion: TUniConnection;
+  const ASerie, ANumero, ALinea, AUsuario: string);
+var
+  Consulta: TUniQuery;
+begin
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := AConexion;
+    Consulta.SQL.Text :=
+      'SELECT SERIE_PEDC FROM fza_pedidos_compra ' +
+      ' WHERE SERIE_PEDC = :sp AND NUMERO_PEDC = :np FOR UPDATE';
+    Consulta.ParamByName('sp').AsString := ASerie;
+    Consulta.ParamByName('np').AsString := ANumero;
+    Consulta.Open;
+    if not Consulta.IsEmpty then
+    begin
+      Consulta.Close;
+      Consulta.SQL.Text :=
+        'UPDATE fza_pedidos_compra_lineas P ' +
+        SqlAsignarCantidadRecibida('') +
+        ' WHERE P.SERIE_PEDC_PEDCLIN = :sp ' +
+        '   AND P.NUMERO_PEDC_PEDCLIN = :np AND P.LINEA_PEDCLIN = :lp';
+      Consulta.ParamByName('sp').AsString := ASerie;
+      Consulta.ParamByName('np').AsString := ANumero;
+      Consulta.ParamByName('lp').AsString := ALinea;
+      Consulta.ParamByName('usuario').AsString := AUsuario;
+      Consulta.ExecSQL;
+      GenerarPdteRecibirDesdePedidoInterno(
+        AConexion, ASerie, ANumero, AUsuario);
+      RecalcularEstadoPedido(AConexion, ASerie, ANumero, AUsuario);
+    end;
+  finally
+    Consulta.Free;
+  end;
+end;
+
 procedure ReponerPendientesAlBorrarAlbaranCompra(AConexion: TUniConnection;
   const ASerie, ANumero, AUsuario: string);
 var
@@ -109,19 +167,8 @@ begin
           '          AND SERIE_PEDC_ALBCLIN = :sp ' +
           '          AND NUMERO_PEDC_ALBCLIN = :np) D ' +
           '   ON D.LINEA = P.LINEA_PEDCLIN ' +
-          ' SET P.CANTIDAD_RECIBIDA_PEDCLIN = COALESCE((' +
-          '       SELECT SUM(R.CANTIDAD_ALBCLIN) ' +
-          '         FROM fza_albaranes_compra_lineas R ' +
-          '         JOIN fza_albaranes_compra A ' +
-          '           ON A.SERIE_ALBC = R.SERIE_ALBC_ALBCLIN ' +
-          '          AND A.NUMERO_ALBC = R.NUMERO_ALBC_ALBCLIN ' +
-          '        WHERE R.SERIE_PEDC_ALBCLIN = P.SERIE_PEDC_PEDCLIN ' +
-          '          AND R.NUMERO_PEDC_ALBCLIN = P.NUMERO_PEDC_PEDCLIN ' +
-          '          AND R.LINEA_PEDC_ALBCLIN = P.LINEA_PEDCLIN ' +
-          '          AND (A.SERIE_ALBC <> :s OR A.NUMERO_ALBC <> :n) ' +
-          '          AND COALESCE(A.ESTADO_ALBC, '''') <> ''CANCELADO'' ' +
-          '     ), 0), ' +
-          '     P.USUARIO_MODIF = :usuario, P.INSTANTE_MODIF = NOW() ' +
+          SqlAsignarCantidadRecibida(
+            ' AND (A.SERIE_ALBC <> :s OR A.NUMERO_ALBC <> :n) ') +
           ' WHERE P.SERIE_PEDC_PEDCLIN = :sp ' +
           '   AND P.NUMERO_PEDC_PEDCLIN = :np';
         Consulta.ParamByName('s').AsString := ASerie;

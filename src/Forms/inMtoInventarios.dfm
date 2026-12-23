@@ -144,10 +144,18 @@ inherited frmMtoInventarios: TfrmMtoInventarios
               Top = 43
               DataBinding.DataField = 'CODIGO_ALM_INV'
               DataBinding.DataSource = dsTablaG
-              Properties.KeyFieldNames = 'CODIGO_ALMACEN'
+              Properties.DropDownWidth = 520
+              Properties.KeyFieldNames = 'CODIGO_ALM_ALM'
               Properties.ListColumns = <
                 item
+                  Caption = 'Almac'#233'n'
+                  Width = 235
                   FieldName = 'TEXTO_ALMACEN'
+                end
+                item
+                  Caption = 'Empresa'
+                  Width = 265
+                  FieldName = 'TEXTO_EMPRESA'
                 end>
               Properties.ListOptions.ShowHeader = False
               TabOrder = 3

@@ -23,6 +23,13 @@ type
   EErrorBBDD = class(Exception);
   // Permite que el dataset gestione el rechazo en OnPostError.
   EClaveDuplicadaBBDD = class(EDatabaseError);
+  // El código de barras conserva su tratamiento en OnPostError. Los demás
+  // duplicados mantienen el contrato de EErrorBBDD fuera de mantenimientos.
+  ERegistroDuplicadoBBDD = class(EErrorBBDD)
+  public
+    NombreDataSet: string;
+    ClavePrimaria: string;
+  end;
   ELimiteConexionesBBDD = class(EErrorBBDD);
   EConexionMantenimientoBBDD = class(EErrorBBDD)
   private

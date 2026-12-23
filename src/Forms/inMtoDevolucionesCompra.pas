@@ -93,7 +93,7 @@ type
     lblCabTotalPrendas: TcxLabel;
     lblCabTotalPrendasValor: TcxLabel;
     lblCodigoEmpresa: TcxLabel;
-    btnCODIGO_EMP_DEVC: TcxDBButtonEdit;
+    btnCODIGO_EMP_DEVC: TcxDBLookupComboBox;
     lblCodigoProveedor: TcxLabel;
     cbbCODIGO_PRV_DEVC: TcxDBLookupComboBox;
     // Rotulo resuelto: nombre comercial del proveedor (con razon social
@@ -553,8 +553,12 @@ begin
   cbbCODIGO_ALM_DEVC.Properties.PostPopupValueOnTab := True;
   if Assigned(dmmDevolucionesCompra) then
   begin
-    cbbCODIGO_ALM_DEVC.Properties.ListSource :=
-      dmmDevolucionesCompra.dsAlmacenesDevc;
+    VincularEmpresaCompra(btnCODIGO_EMP_DEVC, lblCodigoEmpresa,
+      dmmDevolucionesCompra.CrearListaEmpresasCabecera);
+    ConfigurarBotonBusquedaDesplegable(btnCODIGO_EMP_DEVC,
+      btnCODIGO_EMP_DEVCPropertiesButtonClick);
+    VincularAlmacenCabecera(cbbCODIGO_ALM_DEVC, btnCODIGO_EMP_DEVC,
+      dmmDevolucionesCompra.CrearListaAlmacenesCabecera(True));
     RefrescarAlmacenesCabecera;
     // ListSource del combo de proveedor: busqueda incremental
     // por codigo o por nombre sobre el texto "codigo - nombre".
@@ -2394,7 +2398,7 @@ var
   oContexto: TContextoSeleccionDevolucionCompra;
 begin
   inherited;
-  if Assigned(dmmDevolucionesCompra) then
+  if (AButtonIndex = 1) and Assigned(dmmDevolucionesCompra) then
   begin
     oContexto := Default(TContextoSeleccionDevolucionCompra);
     oContexto.Cabecera := dmmDevolucionesCompra.unqryTablaG;
@@ -2412,7 +2416,7 @@ begin
   if (Key = VK_RETURN) and (ssCtrl in Shift) then
   begin
     Key := 0;
-    btnCODIGO_EMP_DEVCPropertiesButtonClick(Sender, 0);
+    btnCODIGO_EMP_DEVCPropertiesButtonClick(Sender, 1);
   end;
 end;
 

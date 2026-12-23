@@ -20,7 +20,9 @@ function CrearRepositorioSeleccionFamiliaUniDAC(
   AConexion: TUniConnection): IRepositorioSeleccionFamilia;
 
 function LeerRutaFamiliaUniDAC(AConexion: TUniConnection;
-  const ACodigoFamilia: string): string;
+  const ACodigoFamilia: string): string; overload;
+function LeerRutaFamiliaUniDAC(AConexion: TUniConnection;
+  const ACodigoFamilia: string; out ADescripcion: string): string; overload;
 
 implementation
 
@@ -120,34 +122,61 @@ end;
 function LeerRutaFamiliaUniDAC(AConexion: TUniConnection;
   const ACodigoFamilia: string): string;
 var
+  sDescripcion: string;
+begin
+  Result := LeerRutaFamiliaUniDAC(AConexion, ACodigoFamilia, sDescripcion);
+end;
+
+function LeerRutaFamiliaUniDAC(AConexion: TUniConnection;
+  const ACodigoFamilia: string; out ADescripcion: string): string;
+var
   Consulta: TUniQuery;
+  oRuta: TStringBuilder;
 begin
   Result := '';
+  ADescripcion := '';
   if Trim(ACodigoFamilia) <> '' then
   begin
     Consulta := TUniQuery.Create(nil);
     try
       Consulta.Connection := AConexion;
+      Consulta.ReadOnly := True;
+      // Una fila por nivel. La ruta no se trunca al tamaño de una columna.
+      // El código identifica los ciclos, aunque se repitan los nombres.
       Consulta.SQL.Text :=
         'WITH RECURSIVE RAMA AS ( ' +
-        ' SELECT F.CODIGO_PADRE_FAM, 0 AS NIVEL, ' +
-        '        CAST(COALESCE(NULLIF(F.NOMBRE_FAM_FAM, ''''), ' +
-        '             F.CODIGO_FAM_FAM) AS CHAR(16000)) AS RUTA, ' +
+        ' SELECT F.CODIGO_FAM_FAM, F.CODIGO_PADRE_FAM, 0 AS NIVEL, ' +
         '        CAST(HEX(F.CODIGO_FAM_FAM) AS CHAR(16000)) AS VISITADAS ' +
         ' FROM fza_articulos_familias F WHERE F.CODIGO_FAM_FAM = :FAM ' +
         ' UNION ALL ' +
-        ' SELECT P.CODIGO_PADRE_FAM, R.NIVEL + 1, ' +
-        '        CONCAT(COALESCE(NULLIF(P.NOMBRE_FAM_FAM, ''''), ' +
-        '               P.CODIGO_FAM_FAM), '' -> '', R.RUTA), ' +
+        ' SELECT P.CODIGO_FAM_FAM, P.CODIGO_PADRE_FAM, R.NIVEL + 1, ' +
         '        CONCAT(R.VISITADAS, '','', HEX(P.CODIGO_FAM_FAM)) ' +
         ' FROM RAMA R JOIN fza_articulos_familias P ' +
         '   ON P.CODIGO_FAM_FAM = R.CODIGO_PADRE_FAM ' +
         ' WHERE FIND_IN_SET(HEX(P.CODIGO_FAM_FAM), R.VISITADAS) = 0 ' +
-        ') SELECT RUTA FROM RAMA ORDER BY NIVEL DESC LIMIT 1';
-      Consulta.ParamByName('FAM').AsString := ACodigoFamilia;
+        ') SELECT COALESCE(NULLIF(TRIM(F.NOMBRE_FAM_FAM), ''''), ' +
+        '                  F.CODIGO_FAM_FAM) AS NOMBRE, ' +
+        '         F.DESCRIPCION_FAM ' +
+        ' FROM RAMA R JOIN fza_articulos_familias F ' +
+        '   ON F.CODIGO_FAM_FAM = R.CODIGO_FAM_FAM ' +
+        ' ORDER BY R.NIVEL DESC';
+      Consulta.ParamByName('FAM').AsString := Trim(ACodigoFamilia);
       Consulta.Open;
-      if not Consulta.IsEmpty then
-        Result := Consulta.FieldByName('RUTA').AsString;
+      oRuta := TStringBuilder.Create;
+      try
+        while not Consulta.Eof do
+        begin
+          if oRuta.Length > 0 then
+            oRuta.Append(' -> ');
+          oRuta.Append(Consulta.FieldByName('NOMBRE').AsString);
+          ADescripcion := Trim(
+            Consulta.FieldByName('DESCRIPCION_FAM').AsString);
+          Consulta.Next;
+        end;
+        Result := oRuta.ToString;
+      finally
+        oRuta.Free;
+      end;
     finally
       Consulta.Free;
     end;

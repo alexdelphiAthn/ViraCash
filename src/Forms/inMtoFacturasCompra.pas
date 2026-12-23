@@ -94,7 +94,7 @@ type
     txtNumeroFacturaRectificada: TcxDBTextEdit;
     btnIrFacturaRectificada: TcxButton;
     lblCodigoEmpresa: TcxLabel;
-    btnCODIGO_EMP_FACC: TcxDBButtonEdit;
+    btnCODIGO_EMP_FACC: TcxDBLookupComboBox;
     lblCodigoProveedor: TcxLabel;
     cbbCODIGO_PRV_FACC: TcxDBLookupComboBox;
     // Rotulo resuelto: nombre comercial del proveedor (con razon social
@@ -685,8 +685,14 @@ begin
   cbbCODIGO_PRV_FACC.Properties.ListSource := dmmFacturasCompra.dsPrvDataFacc;
   // FZ-ISSUE-937: tras elegir o salir se ve el codigo.
   ConfigurarComboProveedorDocumento(cbbCODIGO_PRV_FACC);
-  cbbCODIGO_ALM_FACC.Properties.ListSource :=
-    dmmFacturasCompra.dsAlmacenesFacc;
+  VincularEmpresaCompra(btnCODIGO_EMP_FACC, lblCodigoEmpresa,
+    dmmFacturasCompra.CrearListaEmpresasCabecera);
+  if EsPantallaCompraDirecta then
+    cbbCODIGO_ALM_FACC.Properties.ListSource :=
+      dmmFacturasCompra.dsAlmacenesFacc
+  else
+    VincularAlmacenCabecera(cbbCODIGO_ALM_FACC, btnCODIGO_EMP_FACC,
+      dmmFacturasCompra.CrearListaAlmacenesCabecera);
   if FLectorDocumento = nil then
   begin
     ConfigurarLectorDocumento;

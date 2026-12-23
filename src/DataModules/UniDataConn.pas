@@ -122,10 +122,31 @@ begin
   FFabrica.InicializarSesion(oConexion);
 end;
 
+// El valor es solo para identificar la fila en edición. Nunca se muestra
+// el texto del motor ni se atribuye un índice único a la clave primaria.
+function EntradaPrimariaDuplicada(const AMensaje: string): string;
+const
+  IndicePrincipal = '''PRIMARY''';
+var
+  Inicio, Fin, Indice: Integer;
+begin
+  Result := '';
+  // El texto entre el valor y el índice depende del idioma del servidor.
+  Indice := Length(AMensaje) - Length(IndicePrincipal) + 1;
+  if (Indice > 0) and SameText(Copy(AMensaje, Indice), IndicePrincipal) then
+  begin
+    Inicio := Pos('''', AMensaje);
+    Fin := LastDelimiter('''', Copy(AMensaje, 1, Indice - 1));
+    if (Inicio > 0) and (Fin > Inicio) then
+      Result := Copy(AMensaje, Inicio + 1, Fin - Inicio - 1);
+  end;
+end;
+
 procedure TdmConn.conUniError(Sender: TObject; E: EDAError; var Fail: Boolean);
 var
   bIncluirDetalle: Boolean;
   sValidacion: string;
+  Duplicado: ERegistroDuplicadoBBDD;
 begin
   if not Assigned(FFabrica) then
     raise EInvalidOpException.Create(
@@ -160,10 +181,16 @@ begin
      EsConexionPerdidaBBDD(E.ErrorCode) then
     raise EConexionPerdidaBBDD.Create(
       FFabrica.FormatearError(E.ErrorCode, E.Message, False));
-  if (FFabrica.Perfil.Motor = mbMariaDB) and (E.ErrorCode = 1062) and
-     (Pos('UQ_CB_CODIGO_BARRAS_CB', UpperCase(E.Message)) > 0) then
-    raise EClaveDuplicadaBBDD.Create(
-      FFabrica.FormatearError(E.ErrorCode, E.Message, bIncluirDetalle));
+  if (FFabrica.Perfil.Motor = mbMariaDB) and (E.ErrorCode = 1062) then
+  begin
+    if Pos('UQ_CB_CODIGO_BARRAS_CB', UpperCase(E.Message)) > 0 then
+      raise EClaveDuplicadaBBDD.Create(
+        FFabrica.FormatearError(E.ErrorCode, E.Message, bIncluirDetalle));
+    Duplicado := ERegistroDuplicadoBBDD.Create(
+      FFabrica.FormatearError(E.ErrorCode, E.Message, False));
+    Duplicado.ClavePrimaria := EntradaPrimariaDuplicada(E.Message);
+    raise Duplicado;
+  end;
   raise EErrorBBDD.Create(
     FFabrica.FormatearError(
       E.ErrorCode, E.Message, bIncluirDetalle));

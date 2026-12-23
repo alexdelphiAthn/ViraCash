@@ -182,8 +182,8 @@ type
     actProveedores: TAction;
     actTarifas: TAction;
     dbcTarifasESIMP_INCL_TARIFA: TcxGridDBColumn;
-    dbcDESCRIPCION_FAM: TcxDBLabel;
-    dbcNOMBRE_FAM_FAM: TcxDBLabel;
+    lblDescripcionFamilia: TcxLabel;
+    memRutaFamilia: TcxMemo;
     tsGeneral: TcxTabSheet;
     sbGeneral: TcxScrollBox;
     pnlContenidoGeneral: TPanel;
@@ -442,6 +442,8 @@ type
     procedure tsListaShow(Sender: TObject);
     procedure cxDBCheckBox1PropertiesEditValueChanged(Sender: TObject);
     procedure cxDBComboBox1PropertiesEditValueChanged(Sender: TObject);
+    procedure MostrarFichaArticulo(Sender: TObject);
+    procedure DatosFamiliaCambiados(Sender: TObject; Field: TField);
     procedure cbbFamiliaPropertiesEditValueChanged(Sender: TObject);
     procedure btnSeleccionarFamiliaClick(Sender: TObject);
     procedure btnQuitarFamiliaClick(Sender: TObject);
@@ -555,6 +557,7 @@ type
     FResolutorDestinoFactura: IResolutorDestinoFactura;
     FPuedeCambiarMarcaWeb: Boolean;
     FActualizandoFamiliaDesdeArbol: Boolean;
+    FCodigoRutaFamilia: string;
     FMiniaturaFoto: TMiniaturaFotoMto;
     // F-LOTEC-011: grupo «Trazabilidad» de la pestaña General.
     FTrazabilidadFicha: TFichaTrazabilidadArticuloVcl;
@@ -646,7 +649,7 @@ uses
   UniDataComprasSesionesPresentacionRepositorio,
   UniDataLotesRepositorio, inMtoModalSeleccionLote,
   inLibRetiradaLotesIntf, inMtoModalRetiradaLotes,
-  inLibMensajesVcl,
+  inLibMensajesVcl, inLibFamiliasArbolVcl, UniDataSeleccionFamiliaRepositorio,
   inLibWin,
   inLibUser,
   inLibDevExp,
@@ -1662,6 +1665,43 @@ begin
     dmmArticulos.CopiarProveedoraArticulo(dmmArticulos.unqryProveedores);
 end;
 
+procedure TfrmMtoArticulos.MostrarFichaArticulo(Sender: TObject);
+begin
+  inherited tsFichaShow(Sender);
+  DatosFamiliaCambiados(dsTablaG, nil);
+end;
+
+procedure TfrmMtoArticulos.DatosFamiliaCambiados(Sender: TObject;
+  Field: TField);
+var
+  sCodigo, sRuta, sDescripcion: string;
+begin
+  // La lista no necesita consultar la jerarquía al recorrer artículos.
+  if not (csDestroying in ComponentState) and Assigned(dmmArticulos) and
+     ((pcPantalla.ActivePage = tsFicha) or (dsTablaG.State = dsInactive)) and
+     ((Field = nil) or SameText(Field.FieldName, 'CODIGO_FAM_ART')) then
+  begin
+    sCodigo := '';
+    if dsTablaG.State <> dsInactive then
+      sCodigo := Trim(dsTablaG.DataSet.FieldByName('CODIGO_FAM_ART').AsString);
+    if sCodigo <> FCodigoRutaFamilia then
+    begin
+      if sCodigo <> '' then
+      begin
+        sRuta := LeerRutaFamiliaUniDAC(ConexionPrincipal, sCodigo,
+          sDescripcion);
+        if sRuta = '' then
+          sRuta := sCodigo;
+      end;
+      MostrarRutaFamilia(memRutaFamilia, sRuta);
+      cbbFamilia.Hint := sRuta;
+      lblDescripcionFamilia.Caption := sDescripcion;
+      lblDescripcionFamilia.Hint := sDescripcion;
+      FCodigoRutaFamilia := sCodigo;
+    end;
+  end;
+end;
+
 procedure TfrmMtoArticulos.cbbFamiliaPropertiesEditValueChanged(
   Sender: TObject);
 begin
@@ -2012,6 +2052,7 @@ begin
   tvStock.OptionsBehavior.AlwaysShowEditor := False;
   pnlBotonesTarifas.Font.Size := Font.Size + 2;
   cbbFamilia.Properties.ListSource := dmmArticulos.dsFamiliaArticulos;
+  PrepararCuadroRutaFamilia(memRutaFamilia, pnlTopFicha);
   cbbTipoCantidad.Properties.ListSource := dmmArticulos.dsUnidadesMedidaLookup;
   tvTarifas.DataController.DataSource := dmmArticulos.dsTarifasArticulos;
   tvComprasTarifas.DataController.DataSource :=
@@ -2583,6 +2624,8 @@ end;
 procedure TfrmMtoArticulos.dsTablaGStateChange(Sender: TObject);
 begin
   inherited;
+  if dsTablaG.State = dsInactive then
+    DatosFamiliaCambiados(Sender, nil);
   if Assigned(lblProveedorAlta) then
     lblProveedorAlta.Visible := (dsTablaG.State = dsInsert) and
       (lblProveedorAlta.Caption <> '');

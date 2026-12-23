@@ -82,11 +82,8 @@ type
     class function EscribirIngresoGastoOpe(ATicket: TTicketTermico;
                                            const AOperacion:
                                            TOperacionTiraCaja): Currency;
-    // Render de una operación de depósito (DE = venta a crédito): por cada
-    // depósito ligado a la operación, el cliente, el artículo (SKU +
-    // descripción), la valoración (precio x cantidad), lo entregado a cuenta
-    // (cobro del cliente) y el pendiente. Devuelve el total vendido y, en
-    // ACobrado, lo entregado a cuenta.
+    // Devuelve el importe original de los depósitos de la operación
+    // y en ACobrado, el total cobrado hasta hoy por esas prendas.
     class function EscribirDepositoOpe(ATicket: TTicketTermico;
                                        const ARepositorio:
                                        IRepositorioTiraCajaTicket;
@@ -549,7 +546,7 @@ var
   iMax: Integer;
   sEmp, sAlm, sCaja, sOpe, sCli, sCliNom, sSku, sDesc, sIzq: string;
   dCantidad: Double;
-  dPrecio, dTotal, dAnticipo, dPendiente: Currency;
+  dPrecio, dTotal, dAnticipo: Currency;
 begin
   Result := 0;
   ACobrado := 0;
@@ -578,7 +575,6 @@ begin
     dCantidad := oDeposito.Cantidad;
     dAnticipo := oDeposito.ImporteAnticipo;
     dTotal := dPrecio * dCantidad;
-    dPendiente := dTotal - dAnticipo;
     ATicket.EscribirLinea(
       Copy(
         Format(
@@ -595,9 +591,16 @@ begin
       ATicket.EscribirLinea(Copy(sDesc, 1, N_CHAR_LIN));
     if dAnticipo <> 0 then
       ATicket.TextoColumnas(STicketEntregadoCuenta, FmtImp(dAnticipo));
-    ATicket.TextoColumnas(STicketPendienteSangrado, FmtImp(dPendiente));
+    ATicket.TextoColumnas(SEstadoActualTiraCaja, oDeposito.Estado);
+    if oDeposito.OperacionCierre <> '' then
+      ATicket.TextoColumnas(SOperacionCierreTiraCaja,
+        oDeposito.OperacionCierre);
+    ATicket.TextoColumnas(SColumnaCobradoTiraCajaExcel,
+      FmtImp(oDeposito.Cobrado));
+    ATicket.TextoColumnas(STicketPendienteSangrado,
+      FmtImp(oDeposito.Pendiente));
     Result := Result + dTotal;
-    ACobrado := ACobrado + dAnticipo;
+    ACobrado := ACobrado + oDeposito.Cobrado;
   end;
 end;
 
@@ -1132,6 +1135,9 @@ const
   COL_EXCEL_IMPORTE = 7;
   COL_EXCEL_COBRADO = 8;
   COL_EXCEL_PENDIENTE = 9;
+  COL_EXCEL_ESTADO = 10;
+  COL_EXCEL_CIERRE = 11;
+  COL_EXCEL_ANTICIPO = 12;
 
 type
   TExportadorTiraCajaExcel = class
@@ -1162,6 +1168,7 @@ type
     FImporteGastos: Currency;
     FVentaDepositos: Currency;
     FCobroDepositos: Currency;
+    FPendienteDepositos: Currency;
     FNumeroVentas: Integer;
     FNumeroTraspasos: Integer;
     FNumeroPerdidas: Integer;
@@ -1293,6 +1300,22 @@ begin
     SColumnaCobradoTiraCajaExcel, True, ssahRight);
   W(FHoja, 5, COL_EXCEL_PENDIENTE,
     SColumnaPendienteTiraCajaExcel, True, ssahRight);
+  FHoja.Columns[COL_EXCEL_TIPO].Size := 140;
+  FHoja.Columns[COL_EXCEL_FECHA].Size := 145;
+  FHoja.Columns[COL_EXCEL_DOCUMENTO].Size := 135;
+  FHoja.Columns[COL_EXCEL_REFERENCIA].Size := 160;
+  FHoja.Columns[COL_EXCEL_SKU].Size := 120;
+  FHoja.Columns[COL_EXCEL_DESCRIPCION].Size := 200;
+  if FIncluirCredito then
+  begin
+    W(FHoja, 5, COL_EXCEL_ESTADO, SEstadoActualTiraCaja, True);
+    W(FHoja, 5, COL_EXCEL_CIERRE, SOperacionCierreTiraCaja, True);
+    W(FHoja, 5, COL_EXCEL_ANTICIPO, SAnticipoTiraCaja, True, ssahRight);
+    FHoja.Columns[COL_EXCEL_PENDIENTE].Size := 95;
+    FHoja.Columns[COL_EXCEL_ESTADO].Size := 115;
+    FHoja.Columns[COL_EXCEL_CIERRE].Size := 120;
+    FHoja.Columns[COL_EXCEL_ANTICIPO].Size := 90;
+  end;
   FFila := 6;
 end;
 
@@ -1403,7 +1426,7 @@ end;
 procedure TExportadorTiraCajaExcel.VolcarDeposito;
 var
   aDepositos: TArray<TDepositoTiraCaja>;
-  dAnticipo, dPrecio, dTotal: Currency;
+  dPrecio, dTotal: Currency;
   dCantidad: Double;
   oDeposito: TDepositoTiraCaja;
 begin
@@ -1416,7 +1439,6 @@ begin
   begin
     dPrecio := oDeposito.PrecioVenta;
     dCantidad := oDeposito.Cantidad;
-    dAnticipo := oDeposito.ImporteAnticipo;
     dTotal := dPrecio * dCantidad;
     W(FHoja, FFila, COL_EXCEL_TIPO, STipoCreditoDepositoTiraCajaExcel);
     W(FHoja, FFila, COL_EXCEL_FECHA, FechaOperacion);
@@ -1429,10 +1451,17 @@ begin
     W(FHoja, FFila, COL_EXCEL_DESCRIPCION, oDeposito.Descripcion);
     W(FHoja, FFila, COL_EXCEL_CANTIDAD, dCantidad, False, ssahRight);
     EscribirMoneda(FFila, COL_EXCEL_IMPORTE, dTotal);
-    EscribirMoneda(FFila, COL_EXCEL_COBRADO, dAnticipo);
-    EscribirMoneda(FFila, COL_EXCEL_PENDIENTE, dTotal - dAnticipo);
+    EscribirMoneda(FFila, COL_EXCEL_COBRADO, oDeposito.Cobrado);
+    EscribirMoneda(FFila, COL_EXCEL_PENDIENTE, oDeposito.Pendiente);
+    W(FHoja, FFila, COL_EXCEL_ESTADO, oDeposito.Estado);
+    if oDeposito.OperacionCierre <> '' then
+      W(FHoja, FFila, COL_EXCEL_CIERRE,
+        Format(SFormatoReferenciaOperacionTiraCajaExcel,
+          [oDeposito.OperacionCierre]));
+    EscribirMoneda(FFila, COL_EXCEL_ANTICIPO, oDeposito.ImporteAnticipo);
     FVentaDepositos := FVentaDepositos + dTotal;
-    FCobroDepositos := FCobroDepositos + dAnticipo;
+    FCobroDepositos := FCobroDepositos + oDeposito.Cobrado;
+    FPendienteDepositos := FPendienteDepositos + oDeposito.Pendiente;
     Inc(FFila);
   end;
   Inc(FNumeroDepositos);
@@ -1493,6 +1522,7 @@ begin
       SSubtotalDepositosTiraCajaExcel, True, ssahRight);
     EscribirMoneda(FFila, COL_EXCEL_IMPORTE, FVentaDepositos);
     EscribirMoneda(FFila, COL_EXCEL_COBRADO, FCobroDepositos);
+    EscribirMoneda(FFila, COL_EXCEL_PENDIENTE, FPendienteDepositos);
   end
   else
   begin

@@ -7,6 +7,7 @@
   Constraints.MinHeight = 560
   Constraints.MinWidth = 700
   Position = poScreenCenter
+  OnResize = FormResize
   TextHeight = 19
   object pnlContacto: TPanel [0]
     Left = 0

@@ -37,7 +37,7 @@ procedure AplicarPrecioRepartido(ALineas: TDataSet;
 implementation
 
 uses
-  inLibRedondeo,
+  inLibCajaVentaCliente, inLibRedondeo,
   System.Math, System.SysUtils, inLibFacturas, inLibMsgCaja;
 
 function TRepartidorDescuento.Repartir(
@@ -129,6 +129,7 @@ var
   Lineas: TArray<TLineaRepartoDescuento>;
   Resultados: TArray<TResultadoLineaDescuento>;
   Marcador: TBookmark;
+  Origen: TField;
   i: Integer;
 begin
   if Assigned(ARepartidor) and
@@ -140,11 +141,15 @@ begin
     ADataSet.DisableControls;
     Marcador := ADataSet.GetBookmark;
     try
+      Origen := ADataSet.FindField('VIENE_DE_DEPOSITO');
       SetLength(Lineas, ADataSet.RecordCount);
       i := 0;
       ADataSet.First;
       while not ADataSet.Eof do
       begin
+        // Validar el ticket completo antes de modificar la primera línea.
+        if Assigned(Origen) and EsLineaDeposito(Origen.AsString) then
+          raise EArgumentException.Create(SHintSinDescuentoGlobalDeposito);
         if ADataSet.FieldByName(fcodart).AsString <> CODIGO_AJUSTE_PROMOCION_TPV
         then
           Lineas[i].Cantidad := ADataSet.FieldByName(fcant).AsFloat;

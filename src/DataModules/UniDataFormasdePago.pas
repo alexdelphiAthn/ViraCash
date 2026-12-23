@@ -50,7 +50,7 @@ implementation
 
 uses
   System.Diagnostics, UniDataAperturaConsultas,
-  inLibMsgComun, inLibMsgFacturas;
+  inLibErroresBBDD, inLibMsgComun, inLibMsgConfiguracion, inLibMsgFacturas;
 
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
@@ -69,6 +69,9 @@ begin
   DataSet.FieldByName('ESACTIVO_FORMA_PAGO_FP').AsString := 'S';
   DataSet.FieldByName('ESVERBANCOEMPRESA_FORMA_PAGO_FP').AsString := 'N';
   DataSet.FieldByName('ESCONTADO_FORMA_PAGO_FP').AsString := 'N';
+  // UniDAC exige ambos valores antes de que pueda actuar el DEFAULT.
+  DataSet.FieldByName('ESVTO_DESDE_ENTREGA_FP').AsString := 'N';
+  DataSet.FieldByName('ESEVITAR_FIN_SEMANA_FP').AsString := 'N';
   oCampo := unqryTablaG.FindField('CODIGO_FACTURAE_FP');
   if oCampo <> nil then
     oCampo.AsString := '01';
@@ -177,8 +180,8 @@ begin
     if Length(sCodigo) = 1 then
       sCodigo := '0' + sCodigo;
     if not CodigoFacturaeFormaPagoValido(sCodigo) then
-      raise ERangeError.CreateFmt(SErrorCodigoFacturaeFormaPago,
-                                 [oCampo.AsString]);
+      raise EValidacionBBDD.CreateFmt(SErrorCodigoFacturaeFormaPago,
+        [oCampo.AsString]);
     oCampo.AsString := sCodigo;
   end;
 end;
@@ -186,15 +189,9 @@ end;
 procedure TdmFormasdePago.unqryTablaGBeforePost(DataSet: TDataSet);
 begin
   inherited;
-  // Insert vacío (accidental): cancelar sin error
-  if (DataSet.State = dsInsert) and
-     (Trim(unqryTablaG.FindField(
-       'DESCRIPCION_FORMA_PAGO_FP').AsString) = '') then
-    Abort;
-  if Trim(unqryTablaG.FindField(
-    'DESCRIPCION_FORMA_PAGO_FP').AsString) = '' then
-    raise ERangeError.CreateFmt(SErrorDescripcionFormaPago,
-      [unqryTablaG.FindField('DESCRIPCION_FORMA_PAGO_FP').AsString]);
+  if Trim(DataSet.FieldByName('DESCRIPCION_FORMA_PAGO_FP').AsString) = '' then
+    raise ECampoObligatorioBBDD.Create('DESCRIPCION_FORMA_PAGO_FP',
+      Format(SErrorBBDDCampoObligatorio, [SEtiquetaNombreFormaPago]));
   NormalizarCodigoFacturaeFormaPago(DataSet);
   GetCodigoAutoFormasdePago;
 end;

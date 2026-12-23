@@ -56,6 +56,9 @@ type
     btnSalirAplicacion: TcxButton;
     btnCerrar: TcxButton;
     mDetalle: TcxMemo;
+    procedure FormResize(Sender: TObject);
+  private
+    procedure AjustarTextos;
   end;
 
 function CrearPresentacionExcepcionesAplicacionVcl:
@@ -111,6 +114,64 @@ function CrearPresentacionExcepcionesAplicacionVcl:
   IPresentacionExcepcionesAplicacion;
 begin
   Result := TPresentacionExcepcionesAplicacionVcl.Create;
+end;
+
+procedure TfrmModalErrorAplicacion.FormResize(Sender: TObject);
+begin
+  if not (csLoading in ComponentState) then
+    AjustarTextos;
+end;
+
+// Las dos explicaciones se parten por palabras. Al estrechar la ventana
+// o cambiar de idioma pueden necesitar otra línea antes del detalle.
+procedure TfrmModalErrorAplicacion.AjustarTextos;
+var
+  I, Desplazamiento, Margen: Integer;
+  Control: TControl;
+
+  procedure Medir(Etiqueta: TcxLabel);
+  var
+    Palabra, Linea, Texto: string;
+    Lineas, Ancho: Integer;
+  begin
+    Canvas.Font.Assign(Etiqueta.Style.Font);
+    Ancho := Etiqueta.Width - Margen;
+    Lineas := 1;
+    Texto := '';
+    Linea := '';
+    for Palabra in string(Etiqueta.Caption).Split([' ', #13, #10],
+      TStringSplitOptions.ExcludeEmpty) do
+    begin
+      if (Linea <> '') and
+         (Canvas.TextWidth(Linea + ' ' + Palabra) > Ancho) then
+      begin
+        Texto := Texto + Linea + sLineBreak;
+        Inc(Lineas);
+        Linea := '';
+      end;
+      if Linea <> '' then
+        Linea := Linea + ' ';
+      Linea := Linea + Palabra;
+    end;
+    Etiqueta.Caption := Texto + Linea;
+    Etiqueta.Height := Lineas * Canvas.TextHeight('Ag') + ScaleValue(4);
+  end;
+
+begin
+  Margen := ScaleValue(8);
+  Medir(lblEvidencias);
+  Medir(lblEstadoLog);
+  Desplazamiento := lblEvidencias.Top + lblEvidencias.Height + Margen -
+    edtEmail.Top;
+  if Desplazamiento <> 0 then
+    for I := 0 to pnlContacto.ControlCount - 1 do
+    begin
+      Control := pnlContacto.Controls[I];
+      if Control <> lblEvidencias then
+        Control.Top := Control.Top + Desplazamiento;
+    end;
+  edtEmail.Width := lblTelefono.Left - edtEmail.Left - Margen;
+  pnlContacto.Height := lblEstadoLog.Top + lblEstadoLog.Height + Margen;
 end;
 
 constructor TVistaErrorAplicacionVcl.Create;
@@ -213,6 +274,7 @@ begin
   FFormulario.btnEnviar.Enabled := AEstado.PuedeEnviar;
   FFormulario.btnActivarLog.Visible := AEstado.ActivarLogVisible;
   FFormulario.btnActivarLog.Enabled := AEstado.ActivarLogHabilitado;
+  FFormulario.AjustarTextos;
   FFormulario.lblEstadoLog.Repaint;
 end;
 

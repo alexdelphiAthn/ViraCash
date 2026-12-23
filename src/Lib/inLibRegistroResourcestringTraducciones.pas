@@ -9555,6 +9555,12 @@ begin
   // Recursos centralizados en inLibMsgConfiguracion
   ARegistrar(
     'inLibMsgConfiguracion.' +
+    'SErrorBorrarAlmacenConCajas',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SErrorBorrarAlmacenConCajas);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
     'SAvisoBorrarCajaConOperaciones',
     'src/Lib/inLibMsgConfiguracion.pas',
     @inLibMsgConfiguracion.
@@ -14946,6 +14952,10 @@ begin
     @inLibMsgCaja.
       SHintSinDescuentoGlobalDeposito);
   ARegistrar(
+    'inLibMsgCaja.SErrorDescuentoArticuloDeposito',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SErrorDescuentoArticuloDeposito);
+  ARegistrar(
     'inLibMsgCaja.SErrorAjusteTotalNoPermitido',
     'src/Lib/inLibMsgCaja.pas',
     @inLibMsgCaja.SErrorAjusteTotalNoPermitido);
@@ -15691,6 +15701,24 @@ begin
     'src/Lib/inLibMsgCompras.pas',
     @inLibMsgCompras.
       SErrorRazonSocialProveedorObligatoria);
+  ARegistrar(
+    'inLibMsgCompras.' +
+    'SErrorCoeficientePvpProveedor',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.
+      SErrorCoeficientePvpProveedor);
+  ARegistrar(
+    'inLibMsgCompras.' +
+    'SErrorMargenVentaProveedor',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.
+      SErrorMargenVentaProveedor);
+  ARegistrar(
+    'inLibMsgCompras.' +
+    'SPreguntaCoeficientePvpBajoCoste',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.
+      SPreguntaCoeficientePvpBajoCoste);
   ARegistrar(
     'inLibMsgCompras.' +
     'SErrorNifProveedorFacturacionDirecta',
@@ -16733,6 +16761,12 @@ begin
       SErrorProveedorObligatorioLineasPedidoCompra);
   ARegistrar(
     'inLibMsgCompras.' +
+    'SErrorEmpresaTecleadaNoExiste',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.
+      SErrorEmpresaTecleadaNoExiste);
+  ARegistrar(
+    'inLibMsgCompras.' +
     'SErrorProveedorTecleadoNoExiste',
     'src/Lib/inLibMsgCompras.pas',
     @inLibMsgCompras.
@@ -17319,10 +17353,10 @@ begin
       SErrorContextoSesionFiltrosNoConfigurado);
   ARegistrar(
     'inLibMsgComun.' +
-    'SErrorDescripcionFormaPago',
+    'SEtiquetaNombreFormaPago',
     'src/Lib/inLibMsgComun.pas',
     @inLibMsgComun.
-      SErrorDescripcionFormaPago);
+      SEtiquetaNombreFormaPago);
   ARegistrar(
     'inLibMsgComun.' +
     'SErrorContextoSesionModuloDatosNoConfigurado',
@@ -20071,6 +20105,12 @@ begin
     'src/Lib/inLibMsgConfiguracion.pas',
     @inLibMsgConfiguracion.
       SErrorAbrirDireccion);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
+    'SErrorBBDDClaveRepetida',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SErrorBBDDClaveRepetida);
   ARegistrar(
     'inLibMsgConfiguracion.' +
     'SErrorBBDDDuplicado',
@@ -34778,6 +34818,15 @@ begin
   ARegistrar('inLibMsgCaja.SColumnaPendienteTiraCajaExcel',
     'src/Lib/inLibMsgCaja.pas',
     @inLibMsgCaja.SColumnaPendienteTiraCajaExcel);
+  ARegistrar('inLibMsgCaja.SEstadoActualTiraCaja',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SEstadoActualTiraCaja);
+  ARegistrar('inLibMsgCaja.SOperacionCierreTiraCaja',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SOperacionCierreTiraCaja);
+  ARegistrar('inLibMsgCaja.SAnticipoTiraCaja',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SAnticipoTiraCaja);
   ARegistrar('inLibMsgCaja.STipoVentaTiraCajaExcel',
     'src/Lib/inLibMsgCaja.pas',
     @inLibMsgCaja.STipoVentaTiraCajaExcel);

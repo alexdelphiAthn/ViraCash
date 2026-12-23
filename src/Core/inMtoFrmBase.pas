@@ -337,7 +337,8 @@ implementation
 uses
   inLibRegistroLogNulo, inLibMsgComun, inLibTraducciones,
   inLibPosicionFormulario, inLibEditorCodigoSkin, System.Math,
-  cxLookAndFeelPainters, inLibFuenteInterfaz;
+  cxLookAndFeelPainters, inLibFuenteInterfaz,
+  inLibEnterComoTabDesplegables;
 
 {$R *.dfm}
 
@@ -1558,9 +1559,14 @@ procedure TfrmBase.KeyDown(var Key: Word; Shift: TShiftState);
 begin
   if (Key = VK_ESCAPE) and (fsModal in FormState) then
   begin
-    Key := 0;
-    if CloseQuery then
-      ModalResult := mrCancel;
+    // Con KeyPreview la ventana recibe Esc antes que el editor.
+    // Si hay lista, dejar que DevExpress cancele su selección.
+    if not EsDesplegableAbierto(Screen.ActiveControl) then
+    begin
+      Key := 0;
+      if CloseQuery then
+        ModalResult := mrCancel;
+    end;
   end
   else
     inherited KeyDown(Key, Shift);

@@ -2593,6 +2593,7 @@ begin
     end
     else if (Msg.wParam = WPARAM(VK_ESCAPE)) and
             (Application.ModalLevel > 0) and
+            not EsDesplegableAbierto(oControlActivo) and
             Assigned(Screen.ActiveForm) and
             (Screen.ActiveForm <> Self) then
     begin

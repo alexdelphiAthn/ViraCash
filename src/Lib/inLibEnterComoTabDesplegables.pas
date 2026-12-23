@@ -22,7 +22,7 @@ uses
   Vcl.Controls;
 
 // True si AControl (o el editor que lo contiene, como el control interno
-// de un combo o un editor en celda de cxGrid) es un desplegable abierto.
+// de un combo, un editor de cxGrid o su ventana emergente) está desplegado.
 function EsDesplegableAbierto(AControl: TWinControl): Boolean;
 
 implementation
@@ -38,8 +38,12 @@ begin
   Control := AControl;
   while (not Result) and (Control <> nil) do
   begin
-    Result := (Control is TcxCustomDropDownEdit) and
-              TcxCustomDropDownEdit(Control).DroppedDown;
+    // El calendario y la calculadora reciben el foco en una ventana
+    // independiente. Su editor no aparece en la cadena de Parent.
+    if Control is TcxCustomEditPopupWindow then
+      Result := TcxCustomEditPopupWindow(Control).IsVisible
+    else if Control is TcxCustomDropDownEdit then
+      Result := TcxCustomDropDownEdit(Control).DroppedDown;
     Control := Control.Parent;
   end;
 end;

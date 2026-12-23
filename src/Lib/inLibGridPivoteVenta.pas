@@ -111,6 +111,7 @@ type
     BandaUnica            : Boolean;
     // Compras: conserva los costes por talla dentro del mismo color.
     AgruparSinPrecio      : Boolean;
+    AgruparPorAlmacen     : Boolean;
     // Rotulo de la banda de servicio ('A albaranar' por defecto;
     // pedidos de compra la rotulan 'A recibir').
     TextoBandaAAlbaranar  : string;
@@ -330,6 +331,7 @@ begin
   FModelo := TModeloPivoteVenta.Create(FCfg.Repositorios.Modelo,
     FCfg.BandaUnica, FCfg.TextoBandaAAlbaranar);
   FModelo.AgruparSinPrecio := FCfg.AgruparSinPrecio;
+  FModelo.AgruparPorAlmacen := FCfg.AgruparPorAlmacen;
   if not FCfg.OmitirAvisoTallasRecortadas then
     FAvisoTallas := CrearAvisoTallasHorizontal;
   oCfgPres := Default(TConfigPresentacionPivoteVenta);
@@ -833,6 +835,10 @@ begin
           FCfg.OnCrearLineaSku(sSku);
         if not (oDs.State in dsEditModes) then
           oDs.Edit;
+        // Al aplicar el SKU se propone el almacén de cabecera. La talla
+        // nueva pertenece al destino de la fila en la que se escribió.
+        if oGrupo.Almacen <> '' then
+          PonerTexto(oDs, FCfg.FieldAlmacen, oGrupo.Almacen);
         if bPrecioGrupo then
           PonerFloat(oDs, FCfg.FieldPrecioBase, rPrecioGrupo);
         if FCfg.CampoPorcentajeDto <> '' then

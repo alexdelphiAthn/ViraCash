@@ -26,7 +26,7 @@ uses
 
 type
   // Empresa, almacén y caja de la pantalla, para las rejillas que no los
-  // traen como columnas (Buscar operaciones trabaja con una caja fija).
+  // traen como columnas (p. ej., la empresa en Buscar operaciones).
   // Se pregunta al pintar, no al montar la columna: el contexto puede
   // llegar después, y lo que traiga la fila manda sobre él.
   TContextoOperacionFotos = reference to function: TClaveOperacionCaja;

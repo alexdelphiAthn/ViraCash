@@ -77,6 +77,8 @@ type
     procedure AsignarMaestroCabecera(ADataSource: TDataSource); override;
     procedure GetCodigoAutoProveedor;
     procedure ValidarIbanProveedor;
+    procedure ValidarCoeficientePvp;
+    function CoeficienteNuevoBajoCoste: Boolean;
     function ProveedorUsaVies: Boolean;
     procedure ActualizarIvaExentoIntracomunitarioPorPais(
       const APais: string);
@@ -703,12 +705,39 @@ begin
   end;
 end;
 
+procedure TdmProveedores.ValidarCoeficientePvp;
+const
+  // PORCENTAJE_MARGEN_PRV es DECIMAL(7,4). También se puede llegar
+  // al límite al convertir el margen sobre venta en coeficiente.
+  Maximo: Double = 999.9999;
+var
+  Campo: TField;
+begin
+  Campo := unqryTablaG.FieldByName('PORCENTAJE_MARGEN_PRV');
+  if not Campo.IsNull and (Abs(Campo.AsFloat) > Maximo) then
+    raise EValidacionBBDD.CreateFmt(SErrorCoeficientePvpProveedor,
+      [-Maximo, Maximo]);
+end;
+
+function TdmProveedores.CoeficienteNuevoBajoCoste: Boolean;
+var
+  Campo: TField;
+begin
+  // Sesiones de compra solo hereda coeficientes positivos. No pedir
+  // confirmación al editar otros datos de un proveedor ya configurado.
+  Campo := unqryTablaG.FieldByName('PORCENTAJE_MARGEN_PRV');
+  Result := (Campo.AsFloat > 0) and (Campo.AsFloat < 100) and
+    ((unqryTablaG.State = dsInsert) or
+     not VarSameValue(Campo.Value, Campo.OldValue));
+end;
+
 procedure TdmProveedores.unqryTablaGBeforePost(DataSet: TDataSet);
 var
   sPais: string;
 begin
   inherited;
   ValidarDatosObligatorios;
+  ValidarCoeficientePvp;
   ValidarIbanProveedor;
   if unqryTablaG.FindField('PAIS_PRV') <> nil then
   begin

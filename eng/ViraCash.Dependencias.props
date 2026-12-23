@@ -58,6 +58,11 @@
         <ViraCashDependenciasPlataforma>$(ViraCashDevExpressPath);$(ViraCashFastReportPath);$(ViraCashUniDacPath);$(ViraCashJclPath);$(ViraCashJclRoot)\source\include;$(ViraCashJvclPath);$(ViraCashJvclRoot)\common;$(ViraCashJvclRoot)\resources;$(ViraCashDcpCryptRoot);$(ViraCashDcpCryptRoot)\Ciphers;$(ViraCashDcpCryptRoot)\Hashes;$(ViraCashSynEditPath);$(ViraCashSynEditRoot)\Source;$(ViraCashSynPdfPath)</ViraCashDependenciasPlataforma>
         <ViraCashDependenciasPruebas>$(ViraCashDependenciasPlataforma);$(ViraCashDUnitXRoot)</ViraCashDependenciasPruebas>
     </PropertyGroup>
+    <!-- El IDE reescribe el dproj al guardar. Mantener aquí el sello de QA. -->
+    <PropertyGroup Condition="'$(ViraCashIncludeQA)'!=''">
+        <DCC_Define>VIRACASH_BUILD_QA;$(DCC_Define)</DCC_Define>
+        <DCC_UnitSearchPath>$(ViraCashIncludeQA);$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
+    </PropertyGroup>
     <Target
         Name="ValidarDependenciasViraCash"
         BeforeTargets="Build">

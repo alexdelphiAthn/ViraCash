@@ -132,6 +132,7 @@ uses
 implementation
 
 uses
+  cxCalc, cxFilterControlUtils,
   inLibMensajesVcl,
   inLibWin,
        inLibMsgComun,
@@ -142,6 +143,61 @@ uses
 resourcestring
   SCaptionFiltroArchivoExportacion =
     'Archivo %s';
+
+type
+  // El constructor de filtros crea el editor a través de sus propiedades
+  // cuando lo reutiliza en una celda. Fuera de filtros se usa el original.
+  TPropiedadesCalculadoraFiltro = class(TcxCalcEditProperties)
+  public
+    class function GetContainerClass: TcxContainerClass; override;
+  end;
+
+  TCalculadoraFiltro = class(TcxCalcEdit)
+  private
+    FTextoInicial: string;
+  protected
+    procedure DoPopup; override;
+    procedure DoCloseUp; override;
+  public
+    class function GetPropertiesClass: TcxCustomEditPropertiesClass; override;
+  end;
+
+  TEditorFiltroCalculadora = class(TcxFilterCalcEditHelper)
+  public
+    class function GetFilterEditClass: TcxCustomEditClass; override;
+  end;
+
+class function TEditorFiltroCalculadora.GetFilterEditClass: TcxCustomEditClass;
+begin
+  Result := TCalculadoraFiltro;
+end;
+
+class function TPropiedadesCalculadoraFiltro.GetContainerClass:
+  TcxContainerClass;
+begin
+  Result := TCalculadoraFiltro;
+end;
+
+class function TCalculadoraFiltro.GetPropertiesClass:
+  TcxCustomEditPropertiesClass;
+begin
+  Result := TPropiedadesCalculadoraFiltro;
+end;
+
+procedure TCalculadoraFiltro.DoPopup;
+begin
+  FTextoInicial := Text;
+  inherited;
+end;
+
+procedure TCalculadoraFiltro.DoCloseUp;
+begin
+  // FZ-ISSUE-1645: Esc pone a cero el visor antes de cerrar. Recuperar
+  // incluso el texto vacío o recién escrito que aún no está en EditValue.
+  if FCloseUpReason = crCancel then
+    Text := FTextoInicial;
+  inherited;
+end;
 
 function EsColumnaBestFitCompacta(AColumna: TcxGridColumn): Boolean;
 var
@@ -1592,5 +1648,13 @@ begin
         '&' + IntToStr(iNumero) + '_' + sTitulo;
     end;
 end;
+
+initialization
+  FilterEditsController.Register(TcxCalcEditProperties,
+    TEditorFiltroCalculadora);
+
+finalization
+  FilterEditsController.Unregister(TcxCalcEditProperties,
+    TEditorFiltroCalculadora);
 
 end.

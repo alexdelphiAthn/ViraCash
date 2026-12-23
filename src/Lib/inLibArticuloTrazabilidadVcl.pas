@@ -67,6 +67,7 @@ const
   ANCHO_GRUPO = 570;
   ALTO_GRUPO = 104;
   MARGEN = 10;
+  MARGEN_INFERIOR = 14;
   ALTO_MODO = 36;
   ALTO_FILA = 24;
   ANCHO_CADUCIDAD = 220;
@@ -93,6 +94,8 @@ end;
 
 procedure TFichaTrazabilidadArticuloVcl.Construir(AContenedor: TWinControl;
   AReferencia: TControl; ADatos: TDataSource);
+var
+  i, iInferior: Integer;
 begin
   FGrupo := TcxGroupBox.Create(Self);
   FGrupo.Parent := AContenedor;
@@ -104,6 +107,16 @@ begin
   ConstruirCaducidad(ADatos);
   if FActivacion.Garantias then
     ConstruirGarantia(ADatos);
+  // El título consume parte de la altura según el tema. Reservamos también
+  // el espacio que ocuparán los editores al mostrarse por primera vez.
+  iInferior := 0;
+  for i := 0 to FGrupo.ControlCount - 1 do
+    if FGrupo.Controls[i].Visible then
+      iInferior := Max(iInferior, FGrupo.Controls[i].BoundsRect.Bottom);
+  FGrupo.ClientHeight := Max(FGrupo.ClientHeight,
+    iInferior + FGrupo.ScaleValue(MARGEN_INFERIOR));
+  if AContenedor.Height < FGrupo.BoundsRect.Bottom then
+    AContenedor.Height := FGrupo.BoundsRect.Bottom;
 end;
 
 procedure TFichaTrazabilidadArticuloVcl.ConstruirModo(ADatos: TDataSource);
@@ -176,8 +189,6 @@ begin
   FCaducidad.Visible := FActivacion.Lotes;
   FEtiquetaDias.Visible := FActivacion.Lotes;
   FDias.Visible := FActivacion.Lotes;
-  FGrupo.Height := Max(FGrupo.Height, iTop +
-    FGrupo.ScaleValue(ALTO_FILA + MARGEN));
 end;
 
 // F-LOTEC-021: meses de garantía (vacío = sin garantía). Ocupa la fila
@@ -209,8 +220,6 @@ begin
   FGarantia.DataBinding.DataField := 'MESES_GARANTIA_ART';
   FGarantia.SetBounds(FEtiquetaGarantia.Left + FEtiquetaGarantia.Width,
     iTop, FGrupo.ScaleValue(ANCHO_DIAS), FGrupo.ScaleValue(ALTO_FILA));
-  FGrupo.Height := Max(FGrupo.Height, FGarantia.Top + FGarantia.Height +
-    FGrupo.ScaleValue(MARGEN));
 end;
 
 function TFichaTrazabilidadArticuloVcl.Enfocar: Boolean;

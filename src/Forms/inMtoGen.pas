@@ -230,6 +230,7 @@ type
       ADescripcionEditable: Boolean;
       out APermisos: string): Boolean;
     procedure MoverRegistroGridFiltrado(AAvanzar: Boolean);
+    procedure ConfirmarEdicionNavegador(AntesDeInsertar: Boolean);
     procedure InsertarRegistroSinQuedarAMedias;
     procedure NavegadorButtonClick(Sender: TObject;
                                    AButtonIndex: Integer;
@@ -276,6 +277,7 @@ type
     function CampoObligatorioDeDataSet(E: Exception;
       ADataSet: TDataSet): TField;
     function CampoObligatorioSinValor(E: Exception): TField;
+    procedure AvisarRegistroDuplicado(const ANombreDataSet, AClave: string);
     function ColumnaDeCampo(ACampo: TField): TcxGridDBColumn;
     function ControlDeCampo(ACampo: TField): TWinControl;
     function EtiquetaCampo(ACampo: TField): string;
@@ -660,7 +662,11 @@ begin
                 end;
                 if (E is EBloqueoBBDDTemporal) or
                    (bEscrituraIniciada and Datos.UsaCambiosDiferidos) then
-                  RestaurarEdicionesDataSets(Ediciones);
+                  if E is ERegistroDuplicadoBBDD then
+                    RestaurarEdicionesDataSets(Ediciones,
+                      ERegistroDuplicadoBBDD(E).NombreDataSet)
+                  else
+                    RestaurarEdicionesDataSets(Ediciones);
                 raise;
               end;
             end;
@@ -693,6 +699,8 @@ begin
           RecuperarDocumentoEliminado;
           Abort;
         end;
+        on E: ERegistroDuplicadoBBDD do
+          AvisarRegistroDuplicado(E.NombreDataSet, E.ClavePrimaria);
         on E: Exception do
         begin
           // Un campo obligatorio vacío es un aviso con el foco en el campo,
@@ -2635,12 +2643,19 @@ end;
 
 function TfrmMtoGen.EtiquetaCampo(ACampo: TField): string;
 var
+  oControl: TWinControl;
   oColumna: TcxGridDBColumn;
 begin
   Result := '';
-  oColumna := ColumnaDeCampo(ACampo);
-  if Assigned(oColumna) then
-    Result := Trim(oColumna.Caption);
+  oControl := ControlDeCampo(ACampo);
+  if oControl is TcxDBCheckBox then
+    Result := Trim(TcxDBCheckBox(oControl).Caption);
+  if Result = '' then
+  begin
+    oColumna := ColumnaDeCampo(ACampo);
+    if Assigned(oColumna) then
+      Result := Trim(oColumna.Caption);
+  end;
   if Result = '' then
     Result := ACampo.DisplayName;
 end;
@@ -2680,6 +2695,43 @@ begin
     MostrarControl(TWinControl(oColumna.GridView.Control));
     oColumna.Focused := True;
   end;
+end;
+
+procedure TfrmMtoGen.AvisarRegistroDuplicado(
+  const ANombreDataSet, AClave: string);
+var
+  Campos: TArray<TField>;
+  Campo, Destino: TField;
+  Columna: TcxGridDBColumn;
+  Datos: TComponent;
+  Detalle, ClaveFicha: string;
+begin
+  Datos := TDataModule(tdmDataModule).FindComponent(ANombreDataSet);
+  if not (Datos is TDataSet) then
+    raise EValidacionBBDD.Create(SErrorBBDDDuplicado);
+  ClaveFicha := '';
+  if Datos = dsTablaG.DataSet then
+    ClaveFicha := pkFieldName;
+  Campos := CamposRegistroDuplicado(TDataSet(Datos), AClave, ClaveFicha);
+  if Length(Campos) = 0 then
+    raise EValidacionBBDD.Create(SErrorBBDDDuplicado);
+
+  Destino := nil;
+  Detalle := '';
+  for Campo in Campos do
+  begin
+    if Detalle <> '' then
+      Detalle := Detalle + ', ';
+    Detalle := Detalle + EtiquetaCampo(Campo) + ' «' + Campo.AsString + '»';
+    // La última parte editable identifica el detalle dentro del maestro.
+    Columna := ColumnaDeCampo(Campo);
+    if not Campo.ReadOnly and (Assigned(ControlDeCampo(Campo)) or
+       (Assigned(Columna) and Columna.Visible and Columna.Options.Editing)) then
+      Destino := Campo;
+  end;
+  if Assigned(Destino) then
+    EnfocarCampo(Destino);
+  raise EValidacionBBDD.CreateFmt(SErrorBBDDClaveRepetida, [Detalle]);
 end;
 
 procedure TfrmMtoGen.AvisarSiCampoObligatorio(E: Exception);
@@ -2784,6 +2836,29 @@ procedure TfrmMtoGen.PrepararAltaRegistro;
 begin
 end;
 
+// Insert primero confirma la edición anterior. Separarla del alta nueva
+// evita que el Cancel de un fallo en AfterInsert descarte lo ya escrito.
+procedure TfrmMtoGen.ConfirmarEdicionNavegador(AntesDeInsertar: Boolean);
+var
+  Datos: TDataSet;
+begin
+  Datos := dsTablaG.DataSet;
+  try
+    if AntesDeInsertar then
+      Datos.CheckBrowseMode
+    else
+      Datos.Post;
+  except
+    on E: ERegistroDuplicadoBBDD do
+      AvisarRegistroDuplicado(Datos.Name, E.ClavePrimaria);
+    on E: Exception do
+    begin
+      AvisarSiCampoObligatorio(E);
+      raise;
+    end;
+  end;
+end;
+
 // Si algo falla despues de entrar en insercion (AfterInsert de un modulo:
 // valores por defecto, serie, BBDD sin una migracion...), la ficha no se
 // queda «Insertando» con la cabecera a medias: se cancela el alta y el
@@ -2794,6 +2869,8 @@ var
 begin
   oDataSet := dsTablaG.DataSet;
   PrepararAltaRegistro;
+  if (oDataSet.State in dsEditModes) or HayDetalleEnEdicion then
+    ConfirmarEdicionNavegador(True);
   try
     oDataSet.Insert;
     // Reafirmar ficha y foco tras completar los valores del alta.
@@ -2820,6 +2897,11 @@ begin
   begin
     ADone := True;
     InsertarRegistroSinQuedarAMedias;
+  end
+  else if (AButtonIndex = NBDI_POST) and (dsTablaG.State in dsEditModes) then
+  begin
+    ADone := True;
+    ConfirmarEdicionNavegador(False);
   end
   else if VolverAListaAlDescartarCabecera and
     (AButtonIndex in [NBDI_DELETE, NBDI_CANCEL]) then

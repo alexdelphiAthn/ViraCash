@@ -501,9 +501,11 @@ begin
     Consulta.SQL.Text :=
       'SELECT PARAMETER_NAME, DTD_IDENTIFIER ' +
       'FROM information_schema.parameters ' +
-      'WHERE SPECIFIC_NAME = :ProcName ' +
+      'WHERE SPECIFIC_SCHEMA = :BaseDatos ' +
+      'AND SPECIFIC_NAME = :ProcName ' +
       'AND ROUTINE_TYPE = ''PROCEDURE'' ' +
       'ORDER BY ORDINAL_POSITION';
+    Consulta.ParamByName('BaseDatos').AsString := FConexion.Database;
     Consulta.ParamByName('ProcName').AsString := NombreSeguro;
     Consulta.Open;
     while not Consulta.Eof do

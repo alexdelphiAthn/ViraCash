@@ -109,7 +109,12 @@
     object cboDestino: TcxComboBox
       Left = 576
       Top = 14
+      Properties.AllowDropDownWhenReadOnly = False
+      Properties.OnCloseUp = CerrarLista
+      Properties.OnPopup = DesplegarDestino
       TabOrder = 1
+      OnMouseDown = PulsarFlecha
+      OnMouseUp = SoltarFlecha
       Width = 304
     end
     object lblEmpleado: TcxLabel
@@ -249,6 +254,7 @@
       ExplicitWidth = 894
       ExplicitHeight = 264
       object FView: TcxGridDBTableView
+        OnInitEditValue = IniciarEditorLinea
         OptionsBehavior.FocusCellOnTab = True
         OptionsBehavior.FocusFirstCellOnNewRecord = True
         OptionsBehavior.GoToNextCellOnEnter = True

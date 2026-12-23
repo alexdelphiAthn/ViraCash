@@ -814,6 +814,9 @@ resourcestring
   SCaptionValeEmitido = 'Vale emitido';
   SCaptionExcesoDevolucion = 'Exceso de devolución';
   SCaptionValeDevolucionMinimo = 'Vale emitido (mínimo %m)';
+  SErrorDescuentoArticuloDeposito =
+    'No se admiten descuentos en artículos en depósito. ' +
+    'Para un importe negociado, añade un servicio negativo aparte.';
   SHintSinDescuentoGlobalDeposito =
     'No se puede aplicar descuento global con líneas de depósito';
   SErrorAjusteTotalNoPermitido =
@@ -1142,6 +1145,9 @@ resourcestring
   SColumnaImporteTiraCajaExcel = 'Importe';
   SColumnaCobradoTiraCajaExcel = 'Cobrado';
   SColumnaPendienteTiraCajaExcel = 'Pendiente';
+  SEstadoActualTiraCaja = 'Estado actual';
+  SOperacionCierreTiraCaja = 'Op. cierre';
+  SAnticipoTiraCaja = 'Anticipo';
   STipoVentaTiraCajaExcel = 'Venta';
   STipoTraspasoTiraCajaExcel = 'Traspaso';
   STipoIngresoTiraCajaExcel = 'Ingreso';

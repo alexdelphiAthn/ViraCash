@@ -193,17 +193,11 @@
                 TabOrder = 8
                 Transparent = True
               end
-              object btnCODIGO_EMP_DEVC: TcxDBButtonEdit
+              object btnCODIGO_EMP_DEVC: TcxDBLookupComboBox
                 Left = 8
                 Top = 92
                 DataBinding.DataField = 'CODIGO_EMP_DEVC'
                 DataBinding.DataSource = dsTablaG
-                Properties.Buttons = <
-                  item
-                    Default = True
-                    Kind = bkEllipsis
-                  end>
-                Properties.OnButtonClick = btnCODIGO_EMP_DEVCPropertiesButtonClick
                 TabOrder = 9
                 OnKeyUp = btnCODIGO_EMP_DEVCKeyUp
                 Width = 150
@@ -264,16 +258,18 @@
                 Top = 92
                 DataBinding.DataField = 'CODIGO_ALM_DEVC'
                 DataBinding.DataSource = dsTablaG
+                Properties.DropDownWidth = 520
                 Properties.KeyFieldNames = 'CODIGO_ALM_ALM'
                 Properties.ListColumns = <
                   item
-                    Caption = 'C'#243'digo'
-                    Width = 60
-                    FieldName = 'CODIGO_ALM_ALM'
+                    Caption = 'Almac'#233'n'
+                    Width = 235
+                    FieldName = 'TEXTO_ALMACEN'
                   end
                   item
-                    Caption = 'Almac'#233'n'
-                    FieldName = 'NOMBRE_ALM_ALM'
+                    Caption = 'Empresa'
+                    Width = 265
+                    FieldName = 'TEXTO_EMPRESA'
                   end>
                 Properties.ListOptions.ShowHeader = False
                 TabOrder = 15

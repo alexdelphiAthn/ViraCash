@@ -399,7 +399,7 @@ uses
   inLibArticulosAtributosIntf,
   inLibAtributosPaleta,
 
-  inLibMsgArticulos,
+  inLibPresentacionDocumento, inLibMsgArticulos,
   inLibSelectorAtributoLinea,
   inLibInventarioExcel,
   inLibInventarioNube,
@@ -687,8 +687,8 @@ begin
   try
     cbbCODIGO_EMPRESA_INVENTARIO.Properties.ListSource :=
                                                       dmmInventarios.dsEmpresas;
-    cbbCODIGO_ALMACEN_INVENTARIO.Properties.ListSource :=
-                                                     dmmInventarios.dsAlmacenes;
+    VincularAlmacenCabecera(cbbCODIGO_ALMACEN_INVENTARIO,
+      cbbCODIGO_EMPRESA_INVENTARIO, dmmInventarios.CrearListaAlmacenesCabecera);
     cbbSERIE_INVENTARIO.Properties.ListSource := dmmInventarios.dsSeries;
   finally
     FRefrescandoLookupsCabecera := False;

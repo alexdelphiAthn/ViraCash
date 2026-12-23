@@ -629,7 +629,8 @@ begin
       oSecciones.Properties.Items.Add(TextoConsultoria('Cabecera y filtros'));
       oSecciones.Properties.Items.Add(TextoConsultoria('Títulos de columna'));
       oSecciones.Properties.Items.Add(TextoConsultoria('Formato de campos'));
-      oSecciones.Properties.Items.Add(TextoConsultoria('Detalle'));
+      oSecciones.Properties.Items.Add(
+        TextoConsultoria('Recorrido del detalle'));
       oSecciones.Properties.Items.Add(TextoConsultoria('Impuestos'));
       oSecciones.Properties.Items.Add(TextoConsultoria('Subtotales'));
       oSecciones.Properties.Items.Add(TextoConsultoria('Totales'));
@@ -1113,19 +1114,24 @@ procedure TfrmPersonalizarExcel.IrASeccion(Sender: TObject);
 const
   Rutinas: array[1..9] of string = (
     'ElegirColumnas;', 'FormatearCabecera(', 'EscribirTitulosListado(',
-    'FormatearCampo(', 'EscribirArticulo(', 'EscribirImpuestos(',
+    'EscribirArticulo(', 'EscribirLineas;', 'EscribirImpuestos(',
     'EscribirSubtotal(', 'EscribirTotales(', 'EscribirFila(');
 var
   oLista: TcxComboBox;
   i, iSeccion: Integer;
+  sRutina: string;
 begin
   oLista := TcxComboBox(Sender);
   iSeccion := oLista.ItemIndex;
   if (iSeccion >= Low(Rutinas)) and (iSeccion <= High(Rutinas)) then
   begin
     oLista.ItemIndex := 0;
+    sRutina := Rutinas[iSeccion];
+    if (iSeccion = 4) and
+      FAlGenerar.Lines.Text.Contains('procedure FormatearCampo(') then
+      sRutina := 'FormatearCampo(';
     for i := 0 to FAlGenerar.Lines.Count - 1 do
-      if StartsText('procedure ' + Rutinas[iSeccion],
+      if StartsText('procedure ' + sRutina,
         Trim(FAlGenerar.Lines[i])) then
       begin
         FAlGenerar.CaretXY := BufferCoord(1, i + 1);

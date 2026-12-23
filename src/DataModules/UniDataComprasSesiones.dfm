@@ -869,7 +869,10 @@
   end
   object unqryEmpresas: TUniQuery
     SQL.Strings = (
-      'SELECT CODIGO_EMP_EMP, RAZON_SOCIAL_EMP FROM fza_empresas'
+      'SELECT CODIGO_EMP_EMP, RAZON_SOCIAL_EMP,'
+      '       CONCAT_WS('#39' - '#39', CODIGO_EMP_EMP,'
+      '         NULLIF(TRIM(RAZON_SOCIAL_EMP), '#39#39')) AS TEXTO_EMPRESA'
+      'FROM fza_empresas'
       'ORDER BY RAZON_SOCIAL_EMP')
     Left = 368
     Top = 344

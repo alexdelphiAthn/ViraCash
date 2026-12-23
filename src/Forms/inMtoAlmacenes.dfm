@@ -26,7 +26,14 @@
             object dbcGrdDBTabPrinCODIGO_EMPRESA_ALM: TcxGridDBColumn
               Caption = 'C'#243'digo Empresa'
               DataBinding.FieldName = 'CODIGO_EMP_ALM'
-              Width = 151
+              PropertiesClassName = 'TcxLookupComboBoxProperties'
+              Properties.KeyFieldNames = 'CODIGO_EMP_EMP'
+              Properties.ListColumns = <
+                item
+                  FieldName = 'TEXTO_EMPRESA'
+                end>
+              Properties.ListOptions.ShowHeader = False
+              Width = 280
             end
             object dbcGrdDBTabPrinNOMBRE_ALMACEN_ALM: TcxGridDBColumn
               Caption = 'Nombre Almac'#233'n'
@@ -155,13 +162,21 @@
               TabOrder = 6
               Transparent = True
             end
-            object txtCODIGO_EMPRESA_ALM: TcxDBTextEdit
+            object txtCODIGO_EMPRESA_ALM: TcxDBLookupComboBox
               Left = 164
               Top = 45
               DataBinding.DataField = 'CODIGO_EMP_ALM'
               DataBinding.DataSource = dsTablaG
+              Properties.DropDownRows = 15
+              Properties.DropDownAutoSize = True
+              Properties.KeyFieldNames = 'CODIGO_EMP_EMP'
+              Properties.ListColumns = <
+                item
+                  FieldName = 'TEXTO_EMPRESA'
+                end>
+              Properties.ListOptions.ShowHeader = False
               TabOrder = 5
-              Width = 150
+              Width = 408
             end
             object lblNombre: TcxLabel
               Left = 11
@@ -213,14 +228,14 @@
               Transparent = True
             end
             object lblOrden: TcxLabel
-              Left = 343
+              Left = 598
               Top = 47
               Caption = 'Orden'
               TabOrder = 9
               Transparent = True
             end
             object spnORDEN_ALM: TcxDBSpinEdit
-              Left = 404
+              Left = 659
               Top = 47
               DataBinding.DataField = 'ORDEN_ALM'
               DataBinding.DataSource = dsTablaG

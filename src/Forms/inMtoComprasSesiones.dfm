@@ -1769,18 +1769,12 @@
                 Top = 63
                 DataBinding.DataField = 'CODIGO_EMP_SES'
                 DataBinding.DataSource = dsTablaG
+                Properties.DropDownWidth = 460
                 Properties.KeyFieldNames = 'CODIGO_EMP_EMP'
                 Properties.ListColumns = <
                   item
-                    Caption = 'C'#243'digo'
-                    Width = 60
-                    FieldName = 'CODIGO_EMP_EMP'
-                  end
-                  item
-                    Caption = 'Empresa'
-                    FieldName = 'RAZON_SOCIAL_EMP'
+                    FieldName = 'TEXTO_EMPRESA'
                   end>
-                Properties.ListFieldIndex = 1
                 Properties.ListOptions.ShowHeader = False
                 TabOrder = 7
                 Width = 268
@@ -1853,20 +1847,22 @@
                 Top = 107
                 DataBinding.DataField = 'CODIGO_ALM_SES'
                 DataBinding.DataSource = dsTablaG
+                Properties.DropDownWidth = 520
                 Properties.KeyFieldNames = 'CODIGO_ALM_ALM'
                 Properties.ListColumns = <
                   item
-                    Caption = 'C'#243'digo'
-                    Width = 60
-                    FieldName = 'CODIGO_ALM_ALM'
+                    Caption = 'Almac'#233'n'
+                    Width = 235
+                    FieldName = 'TEXTO_ALMACEN'
                   end
                   item
-                    Caption = 'Almac'#233'n'
-                    FieldName = 'NOMBRE_ALM_ALM'
+                    Caption = 'Empresa'
+                    Width = 265
+                    FieldName = 'TEXTO_EMPRESA'
                   end>
                 Properties.ListOptions.ShowHeader = False
                 TabOrder = 15
-                Width = 200
+                Width = 268
               end
               object chkFormatoDistribuido: TcxDBCheckBox
                 Left = 380

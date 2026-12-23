@@ -497,7 +497,9 @@
   object unqryAlmacenesFacc: TUniQuery
     Connection = dmConn.conUni
     SQL.Strings = (
-      'SELECT CODIGO_ALM_ALM, NOMBRE_ALM_ALM, CODIGO_EMP_ALM'
+      'SELECT CODIGO_ALM_ALM, NOMBRE_ALM_ALM, CODIGO_EMP_ALM,'
+      '       CONCAT_WS('#39' - '#39', CODIGO_ALM_ALM,'
+      '         NULLIF(TRIM(NOMBRE_ALM_ALM), '#39#39')) AS TEXTO_ALMACEN'
       '  FROM fza_almacenes'
       ' WHERE ESACTIVO_ALM = '#39'S'#39
       '   AND COALESCE(TIPO_USO_ALM, '#39#39') NOT IN ('#39'TR'#193'NSITO'#39', '#39'TRANSITO'#39')'

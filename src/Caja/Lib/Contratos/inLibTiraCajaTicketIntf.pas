@@ -65,6 +65,10 @@ type
     PrecioVenta: Currency;
     Cantidad: Double;
     ImporteAnticipo: Currency;
+    Estado: string;
+    OperacionCierre: string;
+    Cobrado: Currency;
+    Pendiente: Currency;
   end;
 
   TOperacionTiraCaja = record

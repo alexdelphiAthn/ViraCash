@@ -3034,16 +3034,6 @@ inherited frmMtoFacturasBase: TfrmMtoFacturasBase
                   TabOrder = 7
                   Transparent = True
                 end
-                object lbldbRAZONSOCIAL_EMPRESA_FACTURA: TcxDBLabel
-                  Left = 337
-                  Top = 59
-                  DataBinding.DataField = 'RAZON_SOCIAL_EMPRESA_FAC'
-                  DataBinding.DataSource = dsTablaG
-                  TabOrder = 8
-                  Transparent = True
-                  Height = 21
-                  Width = 332
-                end
                 object lbldbRAZONSOCIAL_CLIENTE_FACTURA: TcxDBLabel
                   Left = 337
                   Top = 106
@@ -3061,21 +3051,15 @@ inherited frmMtoFacturasBase: TfrmMtoFacturasBase
                   Height = 21
                   Width = 412
                 end
-                object btnCODIGO_EMPRESA_FACTURA: TcxDBButtonEdit
+                object btnCODIGO_EMPRESA_FACTURA: TcxDBLookupComboBox
                   Left = 155
                   Top = 58
                   DataBinding.DataField = 'CODIGO_EMP_FAC'
                   DataBinding.DataSource = dsTablaG
-                  Properties.Buttons = <
-                    item
-                      Default = True
-                      Kind = bkEllipsis
-                    end>
-                  Properties.OnButtonClick = btnCODIGO_EMPRESA_FACTURAPropertiesButtonClick
                   Properties.OnChange = btnCODIGO_EMPRESA_FACTURAPropertiesChange
                   Properties.OnEditValueChanged = btnCODIGO_EMPRESA_FACTURAPropertiesEditValueChanged
                   TabOrder = 2
-                  Width = 166
+                  Width = 514
                 end
                 object lblCodigoEmpresa: TcxLabel
                   Left = 5
@@ -3270,16 +3254,18 @@ inherited frmMtoFacturasBase: TfrmMtoFacturasBase
                   DataBinding.DataSource = dsTablaG
                   Properties.DropDownListStyle = lsFixedList
                   Properties.DropDownRows = 15
+                  Properties.DropDownWidth = 520
                   Properties.KeyFieldNames = 'CODIGO_ALM_ALM'
                   Properties.ListColumns = <
                     item
-                      Caption = 'C'#243'digo'
-                      Width = 60
-                      FieldName = 'CODIGO_ALM_ALM'
+                      Caption = 'Almac'#233'n'
+                      Width = 235
+                      FieldName = 'TEXTO_ALMACEN'
                     end
                     item
-                      Caption = 'Almac'#233'n'
-                      FieldName = 'NOMBRE_ALM_ALM'
+                      Caption = 'Empresa'
+                      Width = 265
+                      FieldName = 'TEXTO_EMPRESA'
                     end>
                   Properties.ListOptions.ShowHeader = False
                   TabOrder = 22

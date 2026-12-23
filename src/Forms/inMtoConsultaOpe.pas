@@ -120,6 +120,8 @@ type
     btnEnviarEmail: TcxButton;
     btnSubsanar: TcxButton;
     colFaseFactura: TcxGridDBColumn;
+    colAlmacenOp: TcxGridDBColumn;
+    colCajaOp: TcxGridDBColumn;
     colMovColor: TcxGridDBColumn;
     colMovTalla: TcxGridDBColumn;
     colMovPMP: TcxGridDBColumn;
@@ -185,7 +187,7 @@ type
     procedure ActivarOperacionCaja(AFormularioCaja: TCustomForm;
       ACerrarConsulta: Boolean = True);
     procedure RecargarMaestro;
-    procedure AjustarVisibilidadColumnasCliente;
+    procedure AjustarVisibilidadColumnasMaestro;
     procedure GuardarLayout;
     procedure RestaurarLayout;
     procedure AplicarRotulosEjesMovimientos;
@@ -519,11 +521,11 @@ begin
                      [FEmpresa, FAlmacen, FCaja, DateToStr(dtpFecha.Date)]));
   Caption := Format(STituloBuscarOperacionesCaja,
     [FEmpresa, FAlmacen, FCaja]);
-  AplicarPermisosBotones;
   RecargarMaestro;
   tmrCambioDia.Enabled := FSoloDiaActual;
   pcHijos.ActivePage := tsMovimientos;
   RestaurarLayout;
+  AjustarVisibilidadColumnasMaestro;
   ColumnaFormaPago := cxViewMaestro.GetColumnByFieldName('FORMAS_PAGO');
   if ColumnaFormaPago <> nil then
     ColumnaFormaPago.ApplyBestFit;
@@ -1101,10 +1103,7 @@ begin
     Exit;
   if not ParametrosApp.GetBool(cParamVerMiniaturasGrids, True) then
     Exit;
-  // La rejilla maestra solo trae el numero de operacion y la factura:
-  // empresa, almacen y caja no son columnas aqui, son el contexto fijo de
-  // la pantalla (una instancia por caja), que llega en PrepararValores,
-  // despues de montarse la columna.
+  // La empresa es fija. El almacén y la caja se leen de cada fila.
   FFotosOperacion := CrearColumnaFotosOperacionCaja(
     cxViewMaestro,
     FotosArticulos,
@@ -1115,8 +1114,6 @@ begin
     begin
       Result := Default(TClaveOperacionCaja);
       Result.Empresa := FEmpresa;
-      Result.Almacen := FAlmacen;
-      Result.Caja := FCaja;
     end);
 end;
 
@@ -1310,10 +1307,8 @@ begin
         dtpFecha.Date := dFechaConsulta;
     end;
     RegistroLog.RegistrarInformacion(
-      Format('RecargarMaestro: emp="%s" alm="%s" caja="%s" ' +
-        'fecha=%s txt="%s"',
-        [FEmpresa, FAlmacen, FCaja, DateToStr(dFechaConsulta),
-         Trim(edtBuscar.Text)]));
+      Format('RecargarMaestro: emp="%s" alm="%s" caja="%s" fecha=%s',
+        [FEmpresa, FAlmacen, FCaja, DateToStr(dFechaConsulta)]));
     Screen.Cursor := crHourGlass;
     try
       FdmConsulta.CargarMaestro(
@@ -1323,7 +1318,7 @@ begin
       // anadida o rotada desde otra pantalla se ve sin reabrir.
       if Assigned(FFotosOperacion) then
         FFotosOperacion.Limpiar;
-      AjustarVisibilidadColumnasCliente;
+      AjustarVisibilidadColumnasMaestro;
       AjustarVisibilidadPestanas;
     finally
       Screen.Cursor := crDefault;
@@ -1345,13 +1340,13 @@ begin
   end;
 end;
 
-// Las columnas de cliente se muestran solo si el dia tiene alguna venta
-// a cliente identificado; con todo a mostrador estorban.
-procedure TfrmConsultaOpe.AjustarVisibilidadColumnasCliente;
+procedure TfrmConsultaOpe.AjustarVisibilidadColumnasMaestro;
 var
   bVisible: Boolean;
   ColCliente, ColRazonSocial: TcxGridDBColumn;
 begin
+  colAlmacenOp.Visible := FdmConsulta.HayOtrasCajas;
+  colCajaOp.Visible := FdmConsulta.HayOtrasCajas;
   bVisible := FdmConsulta.HayClienteIdentificado;
   ColCliente := cxViewMaestro.GetColumnByFieldName('CLIENTE');
   ColRazonSocial :=
@@ -1364,7 +1359,6 @@ end;
 
 procedure TfrmConsultaOpe.AjustarVisibilidadPestanas;
 var
-  bHayDocumento: Boolean;
   PagActiva: TcxTabSheet;
 begin
   PagActiva := pcHijos.ActivePage;
@@ -1380,21 +1374,7 @@ begin
   if (PagActiva <> nil) and (not PagActiva.TabVisible) then
     pcHijos.ActivePage := tsOperacion;
 
-  bHayDocumento :=
-    FdmConsulta.TieneFactura
-    or FdmConsulta.TieneDepositos
-    or FdmConsulta.EsOperacionCaja
-    or FdmConsulta.EsTraspaso;
-  btnReimprimir.Enabled := bHayDocumento and
-    PuedeUsarBoton(PERMISO_CAJA_BUSCAR_REIMPRIMIR);
-  btnReimprimirOtros.Enabled := bHayDocumento and
-    PuedeUsarBoton(PERMISO_CAJA_BUSCAR_PREVISUALIZAR);
-  btnEnviarEmail.Enabled := bHayDocumento and
-    PuedeUsarBoton(PERMISO_CAJA_BUSCAR_EMAIL);
-  btnSubsanar.Caption := SSubsanacionBoton;
-  btnSubsanar.Enabled := FdmConsulta.TieneFactura and
-    FServicioSubsanacion.Permitida and
-    PuedeUsarBoton(PERMISO_CAJA_BUSCAR_SUBSANAR);
+  AplicarPermisosBotones;
 end;
 
 function TfrmConsultaOpe.PuedeUsarBoton(
@@ -1406,40 +1386,49 @@ begin
               PermisoAusenteCodigo(ACodigoPermiso));
 end;
 
-// Los botones que no dependen de la operacion seleccionada solo dependen
-// del permiso; los demas los recalcula AjustarVisibilidadPestanas.
+// La búsqueda por vale permite consultar otras cajas sin habilitar
+// operaciones sobre sus tickets desde la caja abierta.
 procedure TfrmConsultaOpe.AplicarPermisosBotones;
+var
+  Local, HayDocumento: Boolean;
 begin
-  btnDevolverAbonar.Enabled :=
+  Local := FdmConsulta.qryMaestro.Active and
+    not FdmConsulta.qryMaestro.IsEmpty and not FdmConsulta.OperacionDeOtraCaja;
+  HayDocumento := FdmConsulta.TieneFactura or FdmConsulta.TieneDepositos or
+    FdmConsulta.EsOperacionCaja or FdmConsulta.EsTraspaso;
+  btnDevolverAbonar.Enabled := Local and
     PuedeUsarBoton(PERMISO_CAJA_BUSCAR_DEVOLVER_ABONAR);
-  btnRectificar.Enabled :=
+  btnRectificar.Enabled := Local and
     PuedeUsarBoton(PERMISO_CAJA_BUSCAR_RECTIFICAR);
-  btnAnularVerifactu.Enabled :=
+  btnAnularVerifactu.Enabled := Local and
     PuedeUsarBoton(PERMISO_CAJA_BUSCAR_ANULAR_FISCAL);
-  btnFacturarTicket.Enabled :=
+  btnFacturarTicket.Enabled := Local and
     PuedeUsarBoton(PERMISO_CAJA_BUSCAR_CONVERTIR_NORMAL);
-  btnReimprimir.Enabled := btnReimprimir.Enabled and
+  btnReimprimir.Enabled := Local and HayDocumento and
     PuedeUsarBoton(PERMISO_CAJA_BUSCAR_REIMPRIMIR);
-  btnReimprimirOtros.Enabled := btnReimprimirOtros.Enabled and
+  btnReimprimirOtros.Enabled := HayDocumento and
     PuedeUsarBoton(PERMISO_CAJA_BUSCAR_PREVISUALIZAR);
-  btnEnviarEmail.Enabled := btnEnviarEmail.Enabled and
+  btnEnviarEmail.Enabled := Local and HayDocumento and
     PuedeUsarBoton(PERMISO_CAJA_BUSCAR_EMAIL);
-  btnSubsanar.Enabled := btnSubsanar.Enabled and
+  btnSubsanar.Caption := SSubsanacionBoton;
+  btnSubsanar.Enabled := Local and FdmConsulta.TieneFactura and
+    FServicioSubsanacion.Permitida and
     PuedeUsarBoton(PERMISO_CAJA_BUSCAR_SUBSANAR);
 end;
 
 // -----------------------------------------------------------------------------
 procedure TfrmConsultaOpe.btnRefrescarClick(Sender: TObject);
+const
+  CAMPOS = 'CODIGO_EMP_OPCAJA;CODIGO_ALM_OPCAJA;CODIGO_CAJA_OPCAJA;' +
+    'NUMERO_OPERACION_OPCAJA';
 var
-  sOperacion: string;
+  Clave: Variant;
 begin
-  sOperacion := '';
   if FdmConsulta.qryMaestro.Active and not FdmConsulta.qryMaestro.IsEmpty then
-    sOperacion := FdmConsulta.qryMaestro.
-      FieldByName('NUMERO_OPERACION_OPCAJA').AsString;
+    Clave := FdmConsulta.qryMaestro.FieldValues[CAMPOS];
   RefrescarOperaciones;
-  if (sOperacion <> '') and FdmConsulta.qryMaestro.Active then
-    FdmConsulta.qryMaestro.Locate('NUMERO_OPERACION_OPCAJA', sOperacion, []);
+  if not VarIsEmpty(Clave) and FdmConsulta.qryMaestro.Active then
+    FdmConsulta.qryMaestro.Locate(CAMPOS, Clave, []);
 end;
 
 procedure TfrmConsultaOpe.dtpFechaPropertiesEditValueChanged(Sender: TObject);

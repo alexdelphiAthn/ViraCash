@@ -219,7 +219,7 @@ procedure DesvincularPerfilesStockConsulta;
 implementation
 
 uses
-  inLibMensajesVcl,
+  inLibMensajesVcl, inLibFamiliasArbolVcl,
   inLibGenBusq, inLibUser,
   inLibRegistroPantallas,
   inLibPerfilesUsuarioIntf,
@@ -404,8 +404,8 @@ begin
   Self.OnKeyPress := FormKeyPress;
   Self.OnShortCut := FormShortCut;
   Self.OnResize := FormResize;
-  memFamiliaArticulo.Style.Font.Size := Font.Size - 1;
   pnlDatosArticuloResize(pnlDatosArticulo);
+  PrepararCuadroRutaFamilia(memFamiliaArticulo, pnlDatosArticulo);
   // Coste (ultimo precio de compra del proveedor) solo para quien tenga
   // permiso: TienePermiso devuelve True siempre a admin; al resto, oculto
   // por defecto salvo permiso explicito 'caja.verCoste'.
@@ -1159,8 +1159,7 @@ begin
   mInfoCabecera.Lines.Clear;
   edtProveedorArticulo.Clear;
   edtTemporadaArticulo.Clear;
-  memFamiliaArticulo.Clear;
-  memFamiliaArticulo.Hint := '';
+  MostrarRutaFamilia(memFamiliaArticulo, '');
   FPropsPorColorCargadas := False;
   FPropsPorColor.Limpiar;
   FVista.FijarArticulo(ACodArt, ACodSku);
@@ -1358,8 +1357,7 @@ begin
         Break;
       end;
     edtTemporadaArticulo.Text := Info.Temporada;
-    memFamiliaArticulo.Text := Info.RutaFamilia;
-    memFamiliaArticulo.Hint := Info.RutaFamilia;
+    MostrarRutaFamilia(memFamiliaArticulo, Info.RutaFamilia);
   end;
   mInfoCabecera.SelStart := 0;
 end;

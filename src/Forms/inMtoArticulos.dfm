@@ -189,6 +189,7 @@
         end
       end
       inherited tsFicha: TcxTabSheet
+        OnShow = MostrarFichaArticulo
         ExplicitLeft = 4
         ExplicitTop = 28
         ExplicitWidth = 1069
@@ -329,25 +330,32 @@
               Transparent = True
               AnchorX = 90
             end
-            object dbcDESCRIPCION_FAM: TcxDBLabel
-              Left = 298
-              Top = 128
-              DataBinding.DataField = 'DESCRIPCION_FAM'
-              DataBinding.DataSource = dsTablaG
+            object lblDescripcionFamilia: TcxLabel
+              Left = 512
+              Top = 96
+              Anchors = [akLeft, akTop, akRight]
+              AutoSize = False
+              ParentShowHint = False
+              Properties.ShowAccelChar = False
+              ShowHint = True
               TabOrder = 10
               Transparent = True
-              Height = 21
-              Width = 538
+              Height = 22
+              Width = 539
             end
-            object dbcNOMBRE_FAM_FAM: TcxDBLabel
+            object memRutaFamilia: TcxMemo
               Left = 18
-              Top = 128
-              DataBinding.DataField = 'NOMBRE_FAM_FAM'
-              DataBinding.DataSource = dsTablaG
+              Top = 124
+              Anchors = [akLeft, akTop, akRight, akBottom]
+              ParentShowHint = False
+              Properties.ReadOnly = True
+              Properties.ScrollBars = ssVertical
+              Properties.WordWrap = True
+              ShowHint = True
               TabOrder = 11
-              Transparent = True
-              Height = 21
-              Width = 274
+              TabStop = False
+              Height = 44
+              Width = 1033
             end
           end
         end
@@ -2719,6 +2727,7 @@
   end
   inherited dsTablaG: TDataSource
     DataSet = dmArticulos.unqryTablaG
+    OnDataChange = DatosFamiliaCambiados
     Left = 676
     Top = 351
   end

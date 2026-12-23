@@ -143,6 +143,8 @@
           object txtPorcenDtoLineal: TcxTextEdit
             Left = 323
             Top = 57
+            Enabled = False
+            Properties.ReadOnly = True
             Style.BorderStyle = ebsOffice11
             TabOrder = 8
             Width = 96
@@ -174,8 +176,10 @@
           object txtTotalDtoLineal: TcxCurrencyEdit
             Left = 414
             Top = 57
+            Enabled = False
             Properties.Alignment.Horz = taRightJustify
             Properties.DisplayFormat = '#,##0.00 '#8364
+            Properties.ReadOnly = True
             TabOrder = 9
             Width = 171
           end

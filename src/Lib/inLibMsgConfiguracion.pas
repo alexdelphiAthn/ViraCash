@@ -388,6 +388,7 @@ resourcestring
     'Operación cancelada. El script no se ejecutará.';
   SErrorAbrirDireccion =
     'No se ha podido abrir la dirección: %s';
+  SErrorBBDDClaveRepetida = 'Ya existe un registro con %s.';
   SErrorBBDDDuplicado =
     'Ya existe un registro con ese valor (entrada duplicada).';
   SErrorBBDDCamposObligatorios =
@@ -680,6 +681,10 @@ resourcestring
     'La copia SQL termina con savepoints activos';
   SErrorCopiaSqlTransaccionSavepointsSinCerrar =
     'La copia SQL no cierra la transacción con savepoints';
+  SErrorBorrarAlmacenConCajas =
+    'No se puede borrar el almacén «%s» porque tiene cajas de venta.' +
+    sLineBreak +
+    'En «Cajas de Venta», elimine todas las cajas y pulse «Grabar».';
   SAvisoBorrarCajaConOperaciones =
     'La caja %s del almacén %s tiene %d operaciones grabadas (ventas, ' +
     'cobros, arqueos...). Si la borra, esas operaciones quedarán con una ' +

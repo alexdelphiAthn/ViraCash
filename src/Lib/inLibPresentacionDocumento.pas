@@ -16,10 +16,18 @@ unit inLibPresentacionDocumento;
 interface
 
 uses
-  Data.DB, Vcl.Controls;
+  Data.DB, Vcl.Controls, cxLabel, cxEdit, cxDBLookupComboBox;
 
 type
   TObtenerTotalDocumento = function: Double of object;
+
+procedure VincularAlmacenCabecera(AAlmacen: TcxDBLookupComboBox;
+  AEmpresa: TcxCustomEdit; ALista: TDataSource);
+
+procedure VincularEmpresaDocumento(AEmpresa: TcxDBLookupComboBox;
+  ALista: TDataSource);
+procedure VincularEmpresaCompra(AEmpresa: TcxDBLookupComboBox;
+  ATitulo: TcxLabel; ALista: TDataSource);
 
 function TextoProveedorDocumento(
   ACabecera, AProveedores: TDataSet;
@@ -36,8 +44,138 @@ procedure MostrarRecargoDocumento(ADatos: TDataSet;
 implementation
 
 uses
-  inLibMsgFacturas,
-  System.SysUtils;
+  inLibMsgFacturas, inLibMsgCompras, inLibComboProveedorDocumentoVcl,
+  Winapi.Windows, cxPC, cxDropDownEdit, cxLookupEdit, cxTextEdit,
+  System.SysUtils, System.Math, System.Variants, System.Classes;
+
+type
+  TEnlaceAlmacenCabecera = class(TComponent)
+  private
+    FEmpresa: TcxCustomEdit;
+    FActualizando: Boolean;
+    procedure AlCambiarAlmacen(Sender: TObject);
+  end;
+
+procedure VincularAlmacenCabecera(AAlmacen: TcxDBLookupComboBox;
+  AEmpresa: TcxCustomEdit; ALista: TDataSource);
+var
+  Enlace: TEnlaceAlmacenCabecera;
+begin
+  Enlace := TEnlaceAlmacenCabecera.Create(AAlmacen);
+  Enlace.FEmpresa := AEmpresa;
+  AAlmacen.Properties.ListSource := ALista;
+  AAlmacen.Properties.OnEditValueChanged := Enlace.AlCambiarAlmacen;
+end;
+
+procedure TEnlaceAlmacenCabecera.AlCambiarAlmacen(Sender: TObject);
+var
+  Selector: TcxDBLookupComboBox;
+  Datos, Lista: TDataSet;
+  Almacen, Empresa: string;
+begin
+  Selector := TcxDBLookupComboBox(Sender);
+  // Navegar, cancelar o cargar el almacén por defecto al cambiar de
+  // empresa no equivale a elegir otro almacén en el desplegable.
+  if not FActualizando and not (csDestroying in Selector.ComponentState) and
+     Selector.Focused and Assigned(Selector.DataBinding.DataSource) and
+     Assigned(Selector.Properties.ListSource) then
+  begin
+    Datos := Selector.DataBinding.DataSource.DataSet;
+    Lista := Selector.Properties.ListSource.DataSet;
+    Almacen := Trim(VarToStr(Selector.EditingValue));
+    if Assigned(Datos) and (Datos.State in dsEditModes) and
+       Assigned(Lista) and Lista.Active and (Almacen <> '') and
+       FEmpresa.Enabled and not FEmpresa.ActiveProperties.ReadOnly and
+       not SameText(Almacen, Datos.FieldByName(
+         Selector.DataBinding.DataField).AsString) then
+    begin
+      Empresa := Trim(VarToStr(Lista.Lookup('CODIGO_ALM_ALM', Almacen,
+        'CODIGO_EMP_ALM')));
+      if (Empresa <> '') and (Empresa <> '0') and
+         not SameText(Empresa, Trim(VarToStr(FEmpresa.EditValue))) then
+      begin
+        FActualizando := True;
+        try
+          // Fijar primero el almacén para que el ajuste de empresa lo
+          // conserve. Usar el editor activa la copia de los datos fiscales.
+          Selector.PostEditValue;
+          FEmpresa.EditValue := Empresa;
+          FEmpresa.PostEditValue;
+        finally
+          FActualizando := False;
+        end;
+      end;
+    end;
+  end;
+end;
+
+type
+  TAjusteEmpresaCompra = class(TComponent)
+  private
+    FEmpresa: TcxDBLookupComboBox;
+    FTitulo: TcxLabel;
+    procedure AjustarFila(Sender: TObject);
+  end;
+
+procedure VincularEmpresaDocumento(AEmpresa: TcxDBLookupComboBox;
+  ALista: TDataSource);
+begin
+  AEmpresa.Properties.DropDownListStyle := lsEditList;
+  AEmpresa.Properties.DropDownRows := 15;
+  AEmpresa.Properties.DropDownWidth := MulDiv(460, AEmpresa.CurrentPPI, 96);
+  AEmpresa.Properties.IncrementalFiltering := True;
+  AEmpresa.Properties.IncrementalFilteringOptions :=
+    [ifoHighlightSearchText, ifoUseContainsOperator];
+  AEmpresa.Properties.KeyFieldNames := 'CODIGO_EMP_EMP';
+  AEmpresa.Properties.ListFieldNames := 'TEXTO_EMPRESA';
+  AEmpresa.Properties.ListOptions.CaseInsensitive := True;
+  AEmpresa.Properties.ListOptions.ShowHeader := False;
+  AEmpresa.Properties.PostPopupValueOnTab := True;
+  AEmpresa.Properties.ListSource := ALista;
+  ConfigurarComboBusquedaPorCodigo(AEmpresa, SErrorEmpresaTecleadaNoExiste);
+end;
+
+procedure VincularEmpresaCompra(AEmpresa: TcxDBLookupComboBox;
+  ATitulo: TcxLabel; ALista: TDataSource);
+var
+  Ajuste: TAjusteEmpresaCompra;
+begin
+  VincularEmpresaDocumento(AEmpresa, ALista);
+  Ajuste := TAjusteEmpresaCompra.Create(AEmpresa.Parent);
+  Ajuste.FEmpresa := AEmpresa;
+  Ajuste.FTitulo := ATitulo;
+  TcxTabSheet(AEmpresa.Parent).OnResize := Ajuste.AjustarFila;
+  Ajuste.AjustarFila(AEmpresa.Parent);
+end;
+
+procedure TAjusteEmpresaCompra.AjustarFila(Sender: TObject);
+var
+  Fila: TWinControl;
+  Control: TControl;
+  Ancho, Desplazamiento, I: Integer;
+begin
+  Fila := TWinControl(Sender);
+  if not (csDestroying in Fila.ComponentState) then
+  begin
+    // Las cuatro cabeceras reservan 150 de los 930 píxeles de la fila
+    // para la empresa. Aprovechar el espacio libre sin tapar otros campos.
+    Ancho := MulDiv(150, Fila.CurrentPPI, 96) + EnsureRange(
+      Fila.ClientWidth - MulDiv(940, Fila.CurrentPPI, 96),
+      0, MulDiv(180, Fila.CurrentPPI, 96));
+    Desplazamiento := Ancho - FEmpresa.Width;
+    if Desplazamiento <> 0 then
+    begin
+      FEmpresa.Width := Ancho;
+      for I := 0 to Fila.ControlCount - 1 do
+      begin
+        Control := Fila.Controls[I];
+        if (Control.Align = alNone) and (Control.Top >= FTitulo.Top) and
+           (Control.Left > FEmpresa.Left) then
+          Control.Left := Control.Left + Desplazamiento;
+      end;
+    end;
+  end;
+end;
 
 function TextoProveedorDocumento(
   ACabecera, AProveedores: TDataSet;

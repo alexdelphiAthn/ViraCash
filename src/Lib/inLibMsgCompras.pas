@@ -323,6 +323,15 @@ resourcestring
     'El kit necesita un nombre.';
   SErrorRazonSocialProveedorObligatoria =
     'Introduzca la razón social del proveedor antes de grabar.';
+  SErrorCoeficientePvpProveedor =
+    '«Coeficiente PVP %%» admite valores entre %.4f %% y %.4f %%.' +
+    sLineBreak + 'El margen sobre venta debe ser inferior al 90 %%.';
+  SErrorMargenVentaProveedor =
+    'El margen sobre venta debe ser inferior al 90 %.';
+  SPreguntaCoeficientePvpBajoCoste =
+    'Con un coeficiente PVP del %s %%, el precio de venta queda por ' +
+    'debajo del coste. Para duplicar el coste, escribe 200 %%.' +
+    sLineBreak + sLineBreak + '¿Quieres guardar el coeficiente indicado?';
   SErrorNifProveedorFacturacionDirecta =
     'Introduzca el NIF del proveedor: es obligatorio con «Facturación ' +
     'directa».';
@@ -772,6 +781,8 @@ resourcestring
     'No está abierto el pedido de compra.';
   SErrorProveedorObligatorioLineasPedidoCompra =
     'Selecciona un proveedor antes de añadir líneas al pedido.';
+  SErrorEmpresaTecleadaNoExiste =
+    'No existe la empresa «%s». Elígela de la lista.';
   SErrorProveedorTecleadoNoExiste =
     'No existe el proveedor «%s». Elígelo de la lista o búscalo ' +
     'con la lupa.';

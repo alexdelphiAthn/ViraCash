@@ -248,6 +248,7 @@ type
     FFacturasOrdinarias: Boolean;
     FComprasDirectas: Boolean;
     FVerificacionNif: TComponent;
+    procedure EnfocarPrecioCompras;
     procedure InstalarVerificacionNif;
     function PuedeConsultarDocumento(const APantalla: string): Boolean;
     function CrearVistaDocumentos(AContenedor: TWinControl; AAlineacion: TAlign;
@@ -261,6 +262,8 @@ type
     // Evita que el Enter del formulario (tvEnterAsTab) se coma la
     // seleccion con Enter dentro de un combo desplegado.
     procedure DesactivarEnterAsTabEnCombo(AComp: TcxDBLookupComboBox);
+  protected
+    procedure PrepararGuardado; override;
   public
     procedure CrearTablaPrincipal; override;
     procedure AplicarEtiquetas; override;
@@ -272,7 +275,7 @@ type
 implementation
 
 uses
-  inLibMensajesVcl, inLibComprasSesiones,
+  inLibMensajesVcl, inLibComprasSesiones, inLibErroresBBDD,
   inLibComboPais,
   inLibWin,
   inLibUser,
@@ -327,8 +330,13 @@ begin
       FSincronizandoPrecio := True;
       try
         Campo.DataSet.Edit;
-        Campo.AsFloat := CoeficienteDesdeMargenVenta(Valor);
-        spnMargenPrv.EditValue := Campo.AsFloat;
+        // OnChange llega antes de que el editor aplique su máximo.
+        // Un margen del 100 % no tiene coeficiente finito.
+        if Valor < 100 then
+        begin
+          Campo.AsFloat := CoeficienteDesdeMargenVenta(Valor);
+          spnMargenPrv.EditValue := Campo.AsFloat;
+        end;
       finally
         FSincronizandoPrecio := False;
       end;
@@ -423,6 +431,7 @@ begin
   if ( (FDmmProveedores.unqryTablaG.State = dsInsert) or
        (FDmmProveedores.unqryTablaG.State = dsEdit)) then
   begin
+    PrepararGuardado;
     FDmmProveedores.unqryTablaG.Post;
   end;
   FDmmProveedores.unqryTablaG.Insert;
@@ -471,6 +480,52 @@ begin
   ExportarRejillaExcel(cxgrdLinFac,
                 'Ventas de artículos por proveedor_' +
                      dsTablaG.DataSet.FieldByName('CODIGO_PRV_PRV').AsString);
+end;
+
+procedure TfrmMtoProveedores.EnfocarPrecioCompras;
+var
+  Editor: TcxCustomSpinEdit;
+begin
+  pcPantalla.ActivePage := tsFicha;
+  pcPestanas.ActivePage := tsCompras;
+  if rbMargenVentaPrv.Checked then
+    Editor := spnMargenVentaPrv
+  else
+    Editor := spnMargenPrv;
+  if Editor.CanFocus then
+  begin
+    Editor.SetFocus;
+    Editor.SelectAll;
+  end;
+end;
+
+procedure TfrmMtoProveedores.PrepararGuardado;
+begin
+  inherited;
+  if dsTablaG.State in dsEditModes then
+  begin
+    // FZ-ISSUE-1648: incluir el texto aún en edición al grabar por teclado.
+    dsTablaG.DataSet.UpdateRecord;
+    try
+      if rbMargenVentaPrv.Checked and (spnMargenVentaPrv.Value >= 100) then
+        raise EValidacionBBDD.Create(SErrorMargenVentaProveedor);
+      FDmmProveedores.ValidarCoeficientePvp;
+    except
+      on E: EValidacionBBDD do
+      begin
+        EnfocarPrecioCompras;
+        raise;
+      end;
+    end;
+    if FDmmProveedores.CoeficienteNuevoBajoCoste and
+       (MessageDlg_fza(Self, Format(SPreguntaCoeficientePvpBajoCoste,
+         [spnMargenPrv.DataBinding.Field.AsString]), mtWarning,
+         [mbYes, mbNo], 0, mbNo) <> mrYes) then
+    begin
+      EnfocarPrecioCompras;
+      Abort;
+    end;
+  end;
 end;
 
 procedure TfrmMtoProveedores.btnGrabarClick(Sender: TObject);
