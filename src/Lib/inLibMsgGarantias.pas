@@ -65,7 +65,13 @@ resourcestring
   SCaptionColGarantiaUsuario = 'Usuario';
 
   STituloNuevaReclamacion = 'Nueva reclamación';
-  SPreguntaSerieReclamacion = 'Lea o escriba el número de serie:';
+  SPreguntaSerieReclamacion = 'Lea o escriba el número de serie o lote:';
+  SErrorFaltaSerieGarantia = 'Escriba el número de serie o lote.';
+  SErrorFaltaMotivoGarantia = 'Indique el motivo de la reclamación.';
+  STituloElegirVentaGarantia = 'Seleccione el artículo, SKU y venta del lote %s';
+  SAceptarVentaGarantia = 'Aceptar';
+  SCancelarVentaGarantia = 'Cancelar';
+  SErrorElegirVentaGarantia = 'Seleccione una fila para continuar.';
   SPreguntaMotivoReclamacion =
     '%s · %s' + sLineBreak + '%s' + sLineBreak + sLineBreak +
     'Motivo de la reclamación:';
@@ -87,6 +93,12 @@ resourcestring
     'La serie %s no está en el catálogo de lotes y series.';
   SInfoSinReclamacion = 'Seleccione una reclamación.';
   SErrorReclamacionCerrada = 'La reclamación ya está cerrada.';
+  SErrorEntregaGarantiaAnterior =
+    'La entrega no puede ser anterior a la recepción del artículo.';
+  SErrorEntregaGarantiaPendiente =
+    'Resuelva o rechace la reclamación antes de registrar la entrega.';
+  SCaptionColorGarantia = 'Color:';
+  SCaptionTallaGarantia = 'Talla:';
   STituloSustituirSerie = 'Sustituir por otra unidad';
   SPreguntaSerieSustituta =
     'Serie que se entrega al cliente (sale del almacén %s):';

@@ -278,13 +278,28 @@ begin
 end;
 
 procedure TdmPresupuestos.unqryTablaGBeforePost(DataSet: TDataSet);
+resourcestring
+  SErrorValidezPresupuesto =
+    'La fecha de validez no puede ser anterior a la del presupuesto.';
 begin
   inherited;
+  // En presupuestos la ficha edita la fecha y conserva la hora anterior.
+  if not DataSet.FieldByName('FECHA_PRE').IsNull then
+    DataSet.FieldByName('INSTANTE_MOVIMIENTO_PRE').AsDateTime :=
+      Trunc(DataSet.FieldByName('FECHA_PRE').AsDateTime) +
+      Frac(DataSet.FieldByName('INSTANTE_MOVIMIENTO_PRE').AsDateTime);
   SincronizarInstanteMovimientoDocumento(
     DataSet, 'FECHA_PRE', 'INSTANTE_MOVIMIENTO_PRE');
   ValidarEditable(DataSet);
   ValidarAlmacenCabecera;
   ValidarClienteCabecera;
+  if not DataSet.FieldByName('FECHA_VALIDEZ_PRE').IsNull and
+    (Trunc(DataSet.FieldByName('FECHA_VALIDEZ_PRE').AsDateTime) <
+     Trunc(DataSet.FieldByName('FECHA_PRE').AsDateTime)) then
+    raise EValidacionBBDD.Create(SErrorValidezPresupuesto);
+  if DataSet.State = dsInsert then
+    ExigirIvaVigenteVenta(
+      CrearLecturasImpuestos(ConexionEscritura), unqryTablaG, 'PRE');
   if (unqryTablaG.FieldByName('NUMERO_PRE').AsString = '0') or
      (unqryTablaG.FieldByName('NUMERO_PRE').AsString = '') then
     GetCodigoAutoAlbaran;
@@ -490,6 +505,8 @@ end;
 // ficha. Un código que no existe no (FZ-ISSUE-301). Solo al crearlo o al
 // cambiar el cliente.
 procedure TdmPresupuestos.ValidarClienteCabecera;
+resourcestring
+  SClienteObligatorio = 'Indique el cliente del presupuesto.';
 var
   oCampo: TField;
   sCliente: string;
@@ -501,8 +518,12 @@ begin
   if bValidar then
   begin
     sCliente := Trim(oCampo.AsString);
-    bValidar := (sCliente <> '') and (sCliente <> '0') and
-      ((unqryTablaG.State <> dsEdit) or
+    if (sCliente = '') or (sCliente = '0') then
+    begin
+      NotificarAdvertencia(SClienteObligatorio);
+      Abort;
+    end;
+    bValidar := ((unqryTablaG.State <> dsEdit) or
        (sCliente <> Trim(VarToStr(oCampo.OldValue))));
   end;
   if bValidar and
@@ -595,6 +616,15 @@ begin
   if LineaAlbaranVacia(DataSet) or
      (Trim(FieldByName('DESCRIPCION_ARTICULO_PRELIN').AsString) = '') then
     raise EValidacionBBDD.Create(SErrorLineaPresupuestoSinArticulo);
+  if (FieldByName('CANTIDAD_PRELIN').AsFloat <> 0) and
+     (FieldByName('PRECIO_VENTA_SIVA_ARTICULO_PRELIN').AsCurrency = 0) and
+     (FieldByName('PRECIO_VENTA_CIVA_ARTICULO_PRELIN').AsCurrency = 0) and
+     ((Trim(FieldByName('CODIGO_TAR_PRELIN').AsString) <> '') or
+      (Trim(unqryTablaG.FieldByName(
+        'TARIFA_ARTICULO_CLIENTE_PRE').AsString) <> '')) and
+     not SolicitarConfirmacion(Format(SPresupuestoSinPrecio,
+       [FieldByName('DESCRIPCION_ARTICULO_PRELIN').AsString])) then
+    Abort;
   AsignarNumeroLineaAlbaran(DataSet);
   SincronizarAlmacenLinea(DataSet);
   NormalizarArticuloSkuEnDataSet(ConexionEscritura,

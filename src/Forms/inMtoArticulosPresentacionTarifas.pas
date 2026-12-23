@@ -679,11 +679,25 @@ begin
     for iCombinacion := 0 to High(oCatalogoTarifas) do
       oListaTarifas.Add(oCatalogoTarifas[iCombinacion]);
     oModal.CargarTarifas(oListaTarifas);
-    oModal.ShowModal;
+    repeat
+      oModal.sFicha := 'N';
+      oModal.ShowModal;
+      if oModal.sFicha = 'S' then
+      begin
+        oModal.ObtenerSkusSeleccionados(oSkusSeleccionados);
+        oModal.ObtenerTarifasSeleccionadas(oTarifasSeleccionadas);
+        if (oSkusSeleccionados.Count = 0) or
+           (oTarifasSeleccionadas.Count = 0) then
+          ShowMessage_fza(SMarquePrecio)
+        else if oModal.TieneFechaHasta and
+                (oModal.FechaHasta < oModal.FechaDesde) then
+          ShowMessage_fza(SFechasPrecioInvertidas)
+        else
+          Break;
+      end;
+    until oModal.sFicha <> 'S';
     if oModal.sFicha = 'S' then
     begin
-      oModal.ObtenerSkusSeleccionados(oSkusSeleccionados);
-      oModal.ObtenerTarifasSeleccionadas(oTarifasSeleccionadas);
       oVigencia.Desde := oModal.FechaDesde;
       oVigencia.TieneHasta := oModal.TieneFechaHasta;
       if oVigencia.TieneHasta then

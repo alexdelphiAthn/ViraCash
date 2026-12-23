@@ -116,6 +116,8 @@ var
   I: Integer;
 begin
   Result := ' WHERE 1 = 1';
+  if FFiltro.Empresa <> '' then
+    Result := Result + ' AND m.CODIGO_EMP_MOV = :EMPRESA_F';
   if Length(FFiltro.Anyos) > 0 then
   begin
     Result := Result + ' AND YEAR(m.FECHA_MOV) IN (';
@@ -151,6 +153,8 @@ procedure TLectorMovimientosAlmacenUniDAC.AsignarParametros(
 var
   I: Integer;
 begin
+  if FFiltro.Empresa <> '' then
+    AConsulta.ParamByName('EMPRESA_F').AsString := FFiltro.Empresa;
   for I := 0 to Length(FFiltro.Anyos) - 1 do
     AConsulta.ParamByName('ANYO_' + IntToStr(I)).AsInteger :=
       FFiltro.Anyos[I];
@@ -198,7 +202,7 @@ begin
   try
     Consulta.Connection := FConsulta.Connection;
     Consulta.SQL.Text :=
-      'SELECT CODIGO_ALM_ALM, NOMBRE_ALM_ALM ' +
+      'SELECT CODIGO_ALM_ALM, NOMBRE_ALM_ALM, CODIGO_EMP_ALM ' +
       'FROM fza_almacenes ' +
       'WHERE ESACTIVO_ALM = ''S'' ';
     if FEmpresaRestringida <> '' then
@@ -214,6 +218,8 @@ begin
     while not Consulta.Eof do
     begin
       SetLength(Result, Length(Result) + 1);
+      Result[High(Result)].Empresa :=
+        Consulta.FieldByName('CODIGO_EMP_ALM').AsString;
       Result[High(Result)].Codigo :=
         Consulta.FieldByName('CODIGO_ALM_ALM').AsString;
       Result[High(Result)].Nombre :=

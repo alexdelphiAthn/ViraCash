@@ -108,7 +108,9 @@ begin
     Consulta.SQL.Text := 'SELECT UPPER(TRIM(TIPO_USO_ALM)) ' +
       'IN (''DEPOSITO'', ''DEPÓSITO'') AS ES_DEPOSITO ' +
       'FROM fza_almacenes WHERE CODIGO_EMP_ALM = :EMPRESA ' +
-      'AND CODIGO_ALM_ALM = :ALMACEN';
+      'AND CODIGO_ALM_ALM = :ALMACEN AND ESACTIVO_ALM = ''S'' ' +
+      'AND UPPER(TRIM(COALESCE(TIPO_USO_ALM, ''''))) ' +
+      'NOT IN (''TRANSITO'', ''TRÁNSITO'')';
     Consulta.ParamByName('EMPRESA').AsString := Trim(AEmpresa);
     Consulta.ParamByName('ALMACEN').AsString := Trim(AAlmacen);
     Consulta.Open;

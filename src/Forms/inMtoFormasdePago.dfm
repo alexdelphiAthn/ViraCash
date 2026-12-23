@@ -176,17 +176,17 @@
             object lblNombre: TcxLabel
               Left = 18
               Top = 51
-              Caption = 'Nombre'
+              Caption = 'Descripci'#243'n'
               TabOrder = 2
               Transparent = True
             end
             object txtNOMBRE_FORMAPAGO: TcxDBTextEdit
-              Left = 100
+              Left = 120
               Top = 48
               DataBinding.DataField = 'DESCRIPCION_FORMA_PAGO_FP'
               DataBinding.DataSource = dsTablaG
               TabOrder = 3
-              Width = 429
+              Width = 409
             end
             object chkActivo: TcxDBCheckBox
               Left = 79
@@ -222,7 +222,7 @@
             ClientRectRight = 740
             ClientRectTop = 30
             object tsMasDatos: TcxTabSheet
-              Caption = '&1_M'#225's Datos-'
+              Caption = '&1_M'#225's Datos'
               ImageIndex = 0
               object lblNPlazos: TcxLabel
                 Left = 28
@@ -279,7 +279,7 @@
               object lblPctAdelanto: TcxLabel
                 Left = 79
                 Top = 135
-                Caption = '% Adelanto'
+                Caption = '% Anticipo'
                 TabOrder = 4
                 Transparent = True
               end
@@ -346,7 +346,7 @@
               end
             end
             object tsVentas: TcxTabSheet
-              Caption = '&2_Ventas-'
+              Caption = '&2_Ventas'
               ImageIndex = 2
               object pnlFactura: TPanel
                 Left = 0
@@ -991,7 +991,7 @@
               end
             end
             object tsOtros: TcxTabSheet
-              Caption = '&3_Otros-'
+              Caption = '&3_Otros'
               ImageIndex = 3
               object pnlBotonera: TPanel
                 Left = 0

@@ -23,6 +23,11 @@ const
   WM_RESTAURAR_MENU_CAJA = WM_APP + 108;
 
 type
+  IAtajoCajonCobro = interface
+    ['{F34899B4-625B-44E5-A8BE-AC23F38B91C7}']
+    function UsaF9EnCobro: Boolean;
+  end;
+
   TModoVentanaTraspaso = (
     mvtTraspaso,
     mvtPeticion
@@ -216,7 +221,7 @@ begin
        Supports(Formulario, IContextoOperacionCaja, Contexto) and
        Contexto.PerteneceCaja(AEmpresa, AAlmacen, ACaja) and
        Supports(Formulario, IOperacionCaja, Operacion) and
-       not Operacion.OperacionVacia then
+       Operacion.TieneTrabajoPendiente then
       if (Result = nil) or
          (Formulario.Tag < Result.FormularioCaja.Tag) then
         Result := Operacion;

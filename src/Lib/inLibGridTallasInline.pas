@@ -135,6 +135,7 @@ type
     // grabarla; False = no se graba y la celda vuelve a su valor. nil = sin
     // comprobacion (sesiones de compra, distribuidor...).
     ConfirmarTotalLinea: TFunc<Double, Boolean>;
+    ValidarCantidadCelda: TFunc<Double, Boolean>;
   end;
 
   TGestorGridTallas = class
@@ -740,7 +741,9 @@ begin
         if (FCfg.ColumnasTallas[i] <> nil) and
            FCfg.ColumnasTallas[i].Visible then
         begin
-          if i < Length(arr) then
+          if (i = 0) and (iAc = 0) and FCfg.ColumnaUnidadesSinTallaje then
+            FCfg.ColumnasTallas[i].Caption := SCaptionColUnidadesSinTallaje
+          else if i < Length(arr) then
             FCfg.ColumnasTallas[i].Caption := arr[i].Valor
           else
             FCfg.ColumnasTallas[i].Caption :=
@@ -917,8 +920,9 @@ var
   rUnidades: Double;
 begin
   ACantidadAnterior := 0;
-  Result := not Assigned(FCfg.ConfirmarTotalLinea);
-  if not Result then
+  Result := not Assigned(FCfg.ValidarCantidadCelda) or
+    FCfg.ValidarCantidadCelda(ACantidad);
+  if not Result or Assigned(FCfg.ConfirmarTotalLinea) then
   begin
     rUnidades := ACantidad;
     aCeldas := FCfg.Persistencia.ConsultarCeldasLinea(ALinea);
@@ -929,7 +933,8 @@ begin
       else
         rUnidades := rUnidades + aCeldas[i].Cantidad;
     end;
-    Result := FCfg.ConfirmarTotalLinea(rUnidades * PrecioLineaActual);
+    if Result and Assigned(FCfg.ConfirmarTotalLinea) then
+      Result := FCfg.ConfirmarTotalLinea(rUnidades * PrecioLineaActual);
   end;
 end;
 

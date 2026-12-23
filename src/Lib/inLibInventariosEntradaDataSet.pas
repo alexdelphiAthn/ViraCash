@@ -18,6 +18,8 @@ interface
 uses
   Data.DB;
 
+function RecuentoInicialInventario(ATeorico: Currency): Currency;
+
 procedure EscribirArticuloLineaInventario(
   ALineas: TDataSet;
   const ACodigoArticulo, ADescripcion: string);
@@ -31,6 +33,13 @@ procedure EscribirStockLineaInventario(
 procedure AsegurarIdPivoteLineaInventario(ALineas: TDataSet);
 
 implementation
+
+function RecuentoInicialInventario(ATeorico: Currency): Currency;
+begin
+  Result := ATeorico;
+  if Result < 0 then
+    Result := 0;
+end;
 
 procedure EscribirArticuloLineaInventario(
   ALineas: TDataSet;
@@ -58,7 +67,7 @@ begin
   if not AConservarRecuento then
   begin
     ALineas.FieldByName('CANTIDAD_FISICA_INVLIN').AsCurrency :=
-      ACantidadTeorica;
+      RecuentoInicialInventario(ACantidadTeorica);
     ALineas.FieldByName('PRECIO_MEDIO_NUEVO_INVLIN').AsCurrency :=
       APrecioMedio;
     ALineas.FieldByName(

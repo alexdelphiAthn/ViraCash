@@ -29,6 +29,7 @@ type
     unqryRechazosRemesa: TUniQuery;
     dsRechazosRemesa: TDataSource;
     procedure DataModuleCreate(Sender: TObject);
+    procedure ComprobarEdicionRemesa(DataSet: TDataSet);
   private
     function IniciarTransaccionRemesa: Boolean;
     procedure ConfirmarTransaccionRemesa(ATransaccionPropia: Boolean);
@@ -79,7 +80,7 @@ type
 implementation
 
 uses
-  inLibIBAN, inLibMsgComun, inLibMsgCompras, inLibMsgVentas,
+  inLibErroresBBDD, inLibIBAN, inLibMsgComun, inLibMsgCompras, inLibMsgVentas,
   UniDataSepaRemesasCompraRepositorio;
 
 {%CLASSGROUP 'Vcl.Controls.TControl'}
@@ -95,6 +96,13 @@ begin
   unqryEfectosRemesa.Connection := ConexionPrincipal;
   unqryBancosEmpresa.Connection := ConexionPrincipal;
   unqryRechazosRemesa.Connection := ConexionPrincipal;
+end;
+
+procedure TdmRemesasCompra.ComprobarEdicionRemesa(DataSet: TDataSet);
+begin
+  if not SameText(DataSet.FieldByName('ESTADO_REMC').AsString,
+    'ABIERTA') then
+    raise EValidacionBBDD.Create(SErrorEditarRemesaCompra);
 end;
 
 procedure TdmRemesasCompra.AsignarMaestroCabecera(
@@ -810,7 +818,8 @@ var
   q: TUniQuery;
 begin
   Result := False;
-  if unqryTablaG.Active and (not unqryTablaG.IsEmpty) and (AFecha > 0) then
+  if unqryTablaG.Active and not unqryTablaG.IsEmpty and
+     (Trunc(AFecha) >= Date) and not RemesaGenerada then
   begin
     q := TUniQuery.Create(nil);
     try
@@ -821,7 +830,8 @@ begin
         '       INSTANTE_MODIF = NOW(), ' +
         '       USUARIO_MODIF = :usuario ' +
         ' WHERE SERIE_REMC = :serie ' +
-        '   AND NUMERO_REMC = :numero';
+        '   AND NUMERO_REMC = :numero ' +
+        '   AND ESTADO_REMC <> ''GENERADA''';
       q.ParamByName('fecha').AsDateTime := AFecha;
       q.ParamByName('usuario').AsString := IdentidadSesion.Usuario;
       q.ParamByName('serie').AsString :=

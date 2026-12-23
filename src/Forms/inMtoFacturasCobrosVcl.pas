@@ -76,6 +76,10 @@ uses
   inLibMsgVentas;
 
 resourcestring
+  SEfectoCobradoAPendiente = 'El efecto ya tiene un cobro registrado. ' +
+    'Márquelo primero como Devuelto y después como Pendiente.';
+  SEfectoNoDisponible = 'No se puede conciliar el efecto. Puede haberse ' +
+    'eliminado o haber cambiado de estado. Revise la cartera actualizada.';
   STituloRegistrarCobroEfectoFactura =
     'Efecto %d - vto %s - pendiente %.2f';
 
@@ -258,7 +262,7 @@ begin
             else if iResultado = -3 then
               ShowMessage_fza(SAvisoAbonoTotalCobroBloqueado)
             else
-              ShowMessage_fza(SErrorConciliarEfecto);
+              ShowMessage_fza(SEfectoNoDisponible);
             if Assigned(AContexto.RefrescarEfectos) then
               AContexto.RefrescarEfectos();
           end;
@@ -295,7 +299,15 @@ begin
     Solicitud.NumeroEfecto := AContexto.Efectos.FieldByName(
       'NUMERO_EFV').AsInteger;
     Solicitud.Estado := AEstado;
-    if AContexto.Aplicacion.CambiarEstado(Solicitud) then
+    if SameText(AEstado, 'PENDIENTE') and
+      (SameText(AContexto.Efectos.FieldByName('ESTADO_EFV').AsString,
+         'COBRADO') or
+       (Abs(AContexto.Efectos.FieldByName('IMPORTE_COBRADO_EFV').AsCurrency)
+         > 0) or
+       SameText(AContexto.Efectos.FieldByName('ESCONCILIADO_EFV').AsString,
+         'S')) then
+      ShowMessage_fza(SEfectoCobradoAPendiente)
+    else if AContexto.Aplicacion.CambiarEstado(Solicitud) then
       ShowMessage_fza(AMensajeCorrecto)
     else
       ShowMessage_fza(AMensajeError);

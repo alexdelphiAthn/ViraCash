@@ -61,7 +61,6 @@ type
       APerfiles: TPerfilList;
       const APermisos, ASubclave, AValor: string);
     function ClaveAspecto: string;
-    function NombreTablaOrigen: string;
     function DebeAplicarDisenoGuardado(
       AVista: TcxCustomGridTableView): Boolean;
     procedure AnadirPerfilesSeparadores(
@@ -197,21 +196,6 @@ begin
       FPerfil, ASubclave, AValorPredeterminado);
 end;
 
-function TGestorPerfilesMto.NombreTablaOrigen: string;
-begin
-  Result := '';
-  if Assigned(FDatos) and Assigned(FDatos.DataSet) then
-  begin
-    if FDatos.DataSet is TUniQuery then
-      // El extractor RTL toma el primer FROM aunque pertenezca a una
-      // subconsulta. El detector propio solo acepta el FROM de nivel cero.
-      Result := ExtraerTablaDeSQL(
-        TUniQuery(FDatos.DataSet).SQL.Text)
-    else if FDatos.DataSet is TUniStoredProc then
-      Result := TUniStoredProc(FDatos.DataSet).StoredProcName;
-  end;
-end;
-
 function TGestorPerfilesMto.DebeAplicarDisenoGuardado(
   AVista: TcxCustomGridTableView): Boolean;
 var
@@ -251,7 +235,10 @@ begin
   if Assigned(FEtiquetaTabla) and
      Assigned(FDatos) and
      Assigned(FDatos.DataSet) then
-    FEtiquetaTabla.Caption := NombreTablaOrigen;
+  begin
+    FEtiquetaTabla.Caption := '';
+    FEtiquetaTabla.Visible := False;
+  end;
   oGrids := TList<TcxCustomGridTableView>.Create;
   try
     for i := 0 to FFormulario.ComponentCount - 1 do

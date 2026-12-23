@@ -7,6 +7,7 @@
       'SELECT *  '
       'FROM fza_usuarios_grupos'
       '')
+    OnNewRecord = InicializarGrupo
     Left = 24
   end
   inherited unqryPerfiles: TUniQuery

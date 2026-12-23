@@ -70,6 +70,11 @@ const
   // fila solo crece si el artículo tiene foto.
   FOTO_MINIATURA = 40;
   MARGEN_COLUMNA_FOTO = 8;
+  // Límites de Excel en una fórmula: caracteres y argumentos de SUM.
+  MAX_LARGO_FORMULA = 8000;
+  MAX_ARGUMENTOS_FORMULA = 255;
+  // Ancho de la columna de color cuando también lleva el lote.
+  ANCHO_COLOR_LOTE = 190;
   FMT_NUM = '#,##0';
   FMT_EUR = '#,##0.00';
   FMT_NUM_HZ = '#,##0;-#,##0;';
@@ -108,6 +113,7 @@ type
     FHoja: TdxSpreadSheetTableView;
     FFila: Integer;
     FEsConTallas: Boolean;
+    FHayLotes: Boolean;
     FTitulo: string;
     FColCantidad: Integer;
     FColPrecio: Integer;
@@ -147,11 +153,16 @@ type
     function FormatoCantidadTotal: string;
     function FormulaSuma(AFilas: TList<Integer>;
       AColumna: Integer): string;
+    function SumaCeldas(AFilas: TList<Integer>;
+      AColumna: Integer): Double;
+    procedure EscribirSuma(AFilas: TList<Integer>; AColumna: Integer;
+      const AFormato: string);
     procedure EscribirNumero(AColumna: Integer; AValor: Double;
       const AFormato: string; AOcultarCero: Boolean);
     procedure FormatearFila(AColor: TColor; ANegrita: Boolean;
       ABordeSuperior: Boolean; ABordeInferior: Boolean);
     procedure ResaltarAviso(const ABanda: string);
+    procedure ResaltarSinCostePropio;
     procedure EscribirCabeceraColumnas;
     procedure IncrustarFoto(const ACodigoArticulo: string;
       AFilaArticulo: Integer);
@@ -282,20 +293,61 @@ begin
     Result := '';
 end;
 
+// Suma las filas indicadas, con las seguidas en un solo rango. Vacía si no
+// cabe en una fórmula de Excel: un grupo con muchos artículos o lotes.
 function TExportadorBalanceExcel.FormulaSuma(
   AFilas: TList<Integer>; AColumna: Integer): string;
 var
-  iIndice: Integer;
+  iArgumentos: Integer;
+  iDesde: Integer;
+  iHasta: Integer;
   sReferencias: string;
 begin
   sReferencias := '';
-  for iIndice := 0 to AFilas.Count - 1 do
+  iArgumentos := 0;
+  iDesde := 0;
+  while iDesde < AFilas.Count do
   begin
+    iHasta := iDesde;
+    while (iHasta < AFilas.Count - 1) and
+      (AFilas[iHasta + 1] = AFilas[iHasta] + 1) do
+      Inc(iHasta);
     if sReferencias <> '' then
       sReferencias := sReferencias + SepFormula;
-    sReferencias := sReferencias + GetRef(AFilas[iIndice], AColumna);
+    sReferencias := sReferencias + GetRef(AFilas[iDesde], AColumna);
+    if iHasta > iDesde then
+      sReferencias := sReferencias + ':' + GetRef(AFilas[iHasta], AColumna);
+    Inc(iArgumentos);
+    iDesde := iHasta + 1;
   end;
   Result := '=SUM(' + sReferencias + ')';
+  if (iArgumentos > MAX_ARGUMENTOS_FORMULA) or
+     (Length(Result) > MAX_LARGO_FORMULA) then
+    Result := '';
+end;
+
+function TExportadorBalanceExcel.SumaCeldas(AFilas: TList<Integer>;
+  AColumna: Integer): Double;
+var
+  iFila: Integer;
+begin
+  Result := 0;
+  for iFila in AFilas do
+    if FHoja.Cells[iFila, AColumna] <> nil then
+      Result := Result + FHoja.Cells[iFila, AColumna].AsFloat;
+end;
+
+// Total con fórmula o, si no cabe, con el importe ya sumado.
+procedure TExportadorBalanceExcel.EscribirSuma(AFilas: TList<Integer>;
+  AColumna: Integer; const AFormato: string);
+var
+  sFormula: string;
+begin
+  sFormula := FormulaSuma(AFilas, AColumna);
+  if sFormula <> '' then
+    WFormula(FHoja, FFila, AColumna, sFormula, AFormato)
+  else
+    EscribirNumero(AColumna, SumaCeldas(AFilas, AColumna), AFormato, False);
 end;
 
 procedure TExportadorBalanceExcel.EscribirNumero(AColumna: Integer;
@@ -349,6 +401,23 @@ begin
         FHoja.Cells[FFila, iColumna].Style.Font.Color := clRed;
         FHoja.Cells[FFila, iColumna].Style.Font.Style := [fsBold];
       end;
+    end;
+  end;
+end;
+
+// Existencias valoradas al último precio de compra porque no tienen coste
+// propio: en naranja, como en el informe.
+procedure TExportadorBalanceExcel.ResaltarSinCostePropio;
+var
+  iColumna: Integer;
+begin
+  if EsFilaSinCostePropio(FDatos) then
+  begin
+    for iColumna := 0 to FColMaxima do
+    begin
+      if FHoja.Cells[FFila, iColumna] <> nil then
+        FHoja.Cells[FFila, iColumna].Style.Font.Color :=
+          COLOR_SIN_COSTE_PROPIO;
     end;
   end;
 end;
@@ -445,17 +514,13 @@ begin
     begin
       for iTalla := 1 to N_TALLAS do
       begin
-        WFormula(FHoja, FFila, COL_T1 + iTalla - 1,
-          FormulaSuma(oBanda.Filas, COL_T1 + iTalla - 1),
+        EscribirSuma(oBanda.Filas, COL_T1 + iTalla - 1,
           FormatoCantidadTotal);
       end;
     end;
-    WFormula(FHoja, FFila, FColCantidad,
-      FormulaSuma(oBanda.Filas, FColCantidad), FormatoCantidadTotal);
-    WFormula(FHoja, FFila, FColImporte,
-      FormulaSuma(oBanda.Filas, FColImporte), FMT_EUR_HZ);
-    WFormula(FHoja, FFila, FColVentas,
-      FormulaSuma(oBanda.Filas, FColVentas), FMT_EUR_HZ);
+    EscribirSuma(oBanda.Filas, FColCantidad, FormatoCantidadTotal);
+    EscribirSuma(oBanda.Filas, FColImporte, FMT_EUR_HZ);
+    EscribirSuma(oBanda.Filas, FColVentas, FMT_EUR_HZ);
     FormatearFila(CL_TOTALES, True, True, False);
     ResaltarAviso(FOrdenBandas[iIndice]);
     Inc(FFila);
@@ -496,8 +561,7 @@ begin
         FormatoCantidadTotal, False);
     EscribirNumero(FColImporte, FGrupoExistenciasImporte[ANivel],
       FMT_EUR_HZ, False);
-    WFormula(FHoja, FFila, FColVentas,
-      FormulaSuma(FGrupoFilas[ANivel], FColVentas), FMT_EUR_HZ);
+    EscribirSuma(FGrupoFilas[ANivel], FColVentas, FMT_EUR_HZ);
     FormatearFila(CL_GRUPO_T, True, True, False);
     Inc(FFila);
   end;
@@ -621,13 +685,12 @@ var
   dVentas: Double;
   dExistenciasCantidad: Double;
   dExistenciasImporte: Double;
-  CampoColor: TField;
 begin
   W(FHoja, FFila, COL_BANDA,
     FDatos.FieldByName(fetibanda).AsString);
   // El color del artículo coincide con sus documentos y etiquetas.
-  CampoColor := FDatos.FieldByName(fcolor);
-  W(FHoja, FFila, COL_COLOR, CampoColor.AsString);
+  W(FHoja, FFila, COL_COLOR, ColorConLoteBalance(FDatos));
+  FHayLotes := FHayLotes or (LoteFilaBalance(FDatos) <> '');
   sFormatoCantidad := FormatoCantidad(DecimalesFila);
   if FEsConTallas then
   begin
@@ -647,6 +710,7 @@ begin
   dVentas := FDatos.FieldByName(fventas).AsFloat;
   EscribirNumero(FColVentas, dVentas, FMT_EUR, True);
   ResaltarAviso(FDatos.FieldByName(fbanda).AsString);
+  ResaltarSinCostePropio;
   AcumularBanda;
   sUnidad := '';
   if Assigned(FUnidadArticulo) then
@@ -748,6 +812,8 @@ begin
     FHoja.Columns[FColImporte].Size := 90;
     FHoja.Columns[FColVentas].Size := 90;
   end;
+  if FHayLotes then
+    FHoja.Columns[COL_COLOR].Size := ANCHO_COLOR_LOTE;
 end;
 
 procedure TExportadorBalanceExcel.AvisarProgreso;
@@ -763,6 +829,7 @@ var
   oServicios: TServiciosHojaCalculo;
 begin
   FFilasProcesadas := 0;
+  FHayLotes := False;
   FControl.ClearAll;
   FHoja := FControl.AddSheet('Balance',
     TdxSpreadSheetTableView) as TdxSpreadSheetTableView;

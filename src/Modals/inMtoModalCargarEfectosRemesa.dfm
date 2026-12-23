@@ -85,7 +85,8 @@
     object cbbRemExistente: TcxComboBox
       Left = 240
       Top = 172
-      Properties.DropDownListStyle = lsFixedList
+      Properties.DropDownListStyle = lsEditFixedList
+    Properties.DropDownRows = 10
       TabOrder = 4
       Width = 416
     end

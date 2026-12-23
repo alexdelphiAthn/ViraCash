@@ -410,7 +410,6 @@ function TRepositorioModalArqueoUniDAC.OperacionesSinCerrarAntes(
   out AUltimoCierre: TDateTime;
   out AOperaciones: Integer): Boolean;
 var
-  bHayCierre: Boolean;
   oConsulta: TUniQuery;
 begin
   AUltimoCierre := 0;
@@ -432,35 +431,35 @@ begin
     oConsulta.ParamByName('FECHA_DESDE').AsDateTime :=
       ASolicitud.FechaDesde;
     oConsulta.Open;
-    bHayCierre := not oConsulta.FieldByName('ULTIMO').IsNull;
-    if bHayCierre then
-    begin
+    if not oConsulta.FieldByName('ULTIMO').IsNull then
       AUltimoCierre := oConsulta.FieldByName('ULTIMO').AsDateTime;
-      oConsulta.Close;
-      oConsulta.SQL.Text :=
-        'SELECT COUNT(DISTINCT o.NUMERO_OPERACION_OPCAJA) AS N ' +
-        '  FROM fza_caja_operaciones o ' +
-        ' WHERE o.CODIGO_EMP_OPCAJA = :EMPRESA ' +
-        '   AND o.CODIGO_ALM_OPCAJA = :ALMACEN ' +
-        '   AND o.CODIGO_CAJA_OPCAJA = :CAJA ' +
-        '   AND o.FECHA_OPERACION_OPCAJA > :ULTIMO ' +
-        '   AND o.FECHA_OPERACION_OPCAJA < :FECHA_DESDE ' +
-        '   AND (o.CODIGO_ARQUEO_OPCAJA IS NULL ' +
-        '        OR o.CODIGO_ARQUEO_OPCAJA = '''') ' +
-        SQLExcluirVentaRetirada(
-          'o.CODIGO_EMP_OPCAJA',
-          'o.SERIE_FAC_OPCAJA',
-          'o.NUMERO_FAC_OPCAJA');
-      oConsulta.ParamByName('EMPRESA').AsString := ASolicitud.Empresa;
-      oConsulta.ParamByName('ALMACEN').AsString := ASolicitud.Almacen;
-      oConsulta.ParamByName('CAJA').AsString := ASolicitud.Caja;
-      oConsulta.ParamByName('ULTIMO').AsDateTime := AUltimoCierre;
-      oConsulta.ParamByName('FECHA_DESDE').AsDateTime :=
-        ASolicitud.FechaDesde;
-      oConsulta.Open;
-      AOperaciones := oConsulta.FieldByName('N').AsInteger;
-    end;
-    Result := bHayCierre and (AOperaciones > 0);
+    oConsulta.Close;
+    oConsulta.SQL.Text :=
+      'SELECT COUNT(DISTINCT o.NUMERO_OPERACION_OPCAJA) AS N, ' +
+      'MIN(o.FECHA_OPERACION_OPCAJA) AS PRIMERA ' +
+      'FROM fza_caja_operaciones o ' +
+      'WHERE o.CODIGO_EMP_OPCAJA = :EMPRESA ' +
+      'AND o.CODIGO_ALM_OPCAJA = :ALMACEN ' +
+      'AND o.CODIGO_CAJA_OPCAJA = :CAJA ' +
+      'AND o.FECHA_OPERACION_OPCAJA > :ULTIMO ' +
+      'AND o.FECHA_OPERACION_OPCAJA < :FECHA_DESDE ' +
+      'AND COALESCE(o.CODIGO_ARQUEO_OPCAJA, '''') = '''' ' +
+      SQLExcluirVentaRetirada(
+        'o.CODIGO_EMP_OPCAJA',
+        'o.SERIE_FAC_OPCAJA',
+        'o.NUMERO_FAC_OPCAJA');
+    oConsulta.ParamByName('EMPRESA').AsString := ASolicitud.Empresa;
+    oConsulta.ParamByName('ALMACEN').AsString := ASolicitud.Almacen;
+    oConsulta.ParamByName('CAJA').AsString := ASolicitud.Caja;
+    oConsulta.ParamByName('ULTIMO').AsDateTime := AUltimoCierre;
+    oConsulta.ParamByName('FECHA_DESDE').AsDateTime := ASolicitud.FechaDesde;
+    oConsulta.Open;
+    AOperaciones := oConsulta.FieldByName('N').AsInteger;
+    Result := AOperaciones > 0;
+    // La pantalla inicia el intervalo un segundo después del límite.
+    if Result and (AUltimoCierre = 0) then
+      AUltimoCierre := Trunc(oConsulta.FieldByName('PRIMERA').AsDateTime)
+        - 1 / 86400;
   finally
     FreeAndNil(oConsulta);
   end;

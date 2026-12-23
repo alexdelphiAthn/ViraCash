@@ -254,6 +254,8 @@
           OptionsSelection.MultiSelectMode = msmPersistent
           OptionsView.GroupByBox = False
           object colProvCodigo: TcxGridDBColumn
+            Caption = 'C'#243'digo'
+            Caption = 'C'#243'digo'
             DataBinding.FieldName = 'CODIGO_PRV_PRV'
             Width = 120
           end
@@ -263,10 +265,14 @@
             Width = 400
           end
           object colProvRazonSocial: TcxGridDBColumn
+            Caption = 'Raz'#243'n social'
+            Caption = 'Raz'#243'n social'
             DataBinding.FieldName = 'RAZON_SOCIAL_PRV'
             Width = 300
           end
           object colProvNif: TcxGridDBColumn
+            Caption = 'NIF'
+            Caption = 'NIF'
             DataBinding.FieldName = 'NIF_PRV'
             Width = 150
           end
@@ -600,13 +606,15 @@
         TabOrder = 6
         Visible = False
       end
-      object chkFiltrarStockAlmacenVenta: TcxCheckBox
+      object chkFiltrarStockAlmacenVenta: TCheckBox
         Left = 820
         Top = 45
         Caption = 'Cargar art'#237'culos sin stock en almac'#233'n de ventas'
+        Width = 342
+        Height = 32
+        WordWrap = True
         TabOrder = 7
         Visible = False
-        Transparent = True
       end
       object lblStockMaximoAlmacenVenta: TcxLabel
         Left = 842

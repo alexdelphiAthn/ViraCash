@@ -567,6 +567,19 @@ begin
       '       NUMERO_OPERACION_FAC, FECHA_FAC, ESMUEVE_STOCK_FAC, ' +
       '       TIPO_OPER_VFACTU_FAC, CODIGO_PAI_CLIENTE_FAC, ' +
       '       TOTAL_IMPUESTOS_FAC, ' +
+      // FZ-ISSUE-2089: a las 00:00 la venta salía antes que las entradas
+      // del día, a coste cero, y cambiaba el precio medio de todas ellas.
+      // Al corregir una factura se conserva la hora que ya tenía.
+      '       COALESCE(' +
+      '         (SELECT MIN(m.FECHA_MOV) ' +
+      '            FROM fza_movimientos_almacen m ' +
+      '           WHERE m.TIPO_DOC_MOV = ''FC'' ' +
+      '             AND m.SERIE_DOC_MOV = :serie_mov ' +
+      '             AND m.NUMERO_DOC_MOV = :numero_mov ' +
+      '             AND DATE(m.FECHA_MOV) = FECHA_FAC), ' +
+      '         CASE WHEN FECHA_FAC IS NULL OR FECHA_FAC = CURDATE() ' +
+      '              THEN NOW() ELSE CAST(FECHA_FAC AS datetime) END) ' +
+      '         AS FECHA_MOVIMIENTO, ' +
       '       (SELECT COUNT(*) ' +
       '          FROM fza_facturas_lineas l ' +
       '         WHERE l.SERIE_FAC_FACLIN = :serie_lineas ' +
@@ -579,6 +592,8 @@ begin
       Qry.SQL.Add(' FOR UPDATE');
     Qry.ParamByName('serie_lineas').AsString := ASerie;
     Qry.ParamByName('numero_lineas').AsString := ANumero;
+    Qry.ParamByName('serie_mov').AsString := ASerie;
+    Qry.ParamByName('numero_mov').AsString := ANumero;
     Qry.ParamByName('serie').AsString := ASerie;
     Qry.ParamByName('numero').AsString := ANumero;
     Qry.Open;
@@ -597,6 +612,8 @@ begin
       Result.NumeroOperacion :=
         Qry.FieldByName('NUMERO_OPERACION_FAC').AsString;
       Result.Fecha := Qry.FieldByName('FECHA_FAC').AsDateTime;
+      Result.FechaMovimiento :=
+        Qry.FieldByName('FECHA_MOVIMIENTO').AsDateTime;
       Result.MueveStock := SameText(
         Qry.FieldByName('ESMUEVE_STOCK_FAC').AsString,
         'S');

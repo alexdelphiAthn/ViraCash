@@ -159,7 +159,7 @@ begin
     '    FROM fza_caja_operaciones o ' + ConstruirWhere(AFiltros) +
     '), facturas_operacion AS ( ' +
     '  SELECT o.ID_OPCAJA, f.SERIE_FAC, f.NUMERO_FAC, ' +
-    '         f.TOTAL_LIQUIDO_FAC, f.CODIGO_CLI_FAC ' +
+    '         f.TOTAL_LIQUIDO_FAC, f.CODIGO_CLI_FAC, f.FASE_FAC ' +
     '    FROM operaciones o ' +
     '    STRAIGHT_JOIN fza_facturas f ' +
     '      ON f.CODIGO_EMP_FAC = o.CODIGO_EMP_OPCAJA ' +
@@ -168,7 +168,7 @@ begin
     '     AND f.NUMERO_OPERACION_FAC = o.NUMERO_OPERACION_OPCAJA ' +
     '  UNION ' +
     '  SELECT o.ID_OPCAJA, f.SERIE_FAC, f.NUMERO_FAC, ' +
-    '         f.TOTAL_LIQUIDO_FAC, f.CODIGO_CLI_FAC ' +
+    '         f.TOTAL_LIQUIDO_FAC, f.CODIGO_CLI_FAC, f.FASE_FAC ' +
     '    FROM operaciones o ' +
     '    JOIN fza_facturas f ' +
     '      ON f.SERIE_FAC = o.SERIE_FAC_OPCAJA ' +
@@ -195,6 +195,8 @@ begin
     '         AS NUMERO_FAC, ' +
     '       MAX(COALESCE(f.CODIGO_CLI_FAC, o.CODIGO_CLI_OPCAJA)) ' +
     '         AS CLIENTE, ' +
+    '       GROUP_CONCAT(DISTINCT f.FASE_FAC ORDER BY f.FASE_FAC ' +
+    '                    SEPARATOR '', '') AS FASE_FAC, ' +
     '       MAX(cli.RAZON_SOCIAL_CLI) AS RAZON_SOCIAL_CLI, ' +
     '       MAX(o.CODIGO_EMPLEADO_OPCAJA) AS EMPLEADO ' +
     '  FROM operaciones o ' +

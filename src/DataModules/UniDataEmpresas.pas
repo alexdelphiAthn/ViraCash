@@ -58,6 +58,7 @@ type
     FEncolarPrecioPrestaShop: Boolean;
     FCambioNifPendiente: Boolean;
     FGrabandoFicha: Boolean;
+    FCrearClienteTraspasos: Boolean;
     FAlValidarCambioNif: TNotifyEvent;
     FAlGuardarCambioNif: TNotifyEvent;
     // FZ-ISSUE-354: la casilla de recargo cambió en esta edición.
@@ -67,7 +68,7 @@ type
     FDsClientesTraspasos: TDataSource;
     procedure AplicarCambiosTrasGrabar(DataSet: TDataSet;
       AConexion: TUniConnection);
-    procedure AsegurarClienteTraspasosEnAlta(DataSet: TDataSet);
+    procedure AsegurarClienteTraspasos(DataSet: TDataSet);
     procedure GrabarClienteTraspasos(
       DataSet: TDataSet;
       AConexion: TUniConnection);
@@ -89,6 +90,7 @@ type
     { Private declarations }
   public
     function NifCambiadoEnEdicion: Boolean;
+    function CambiaIdentidadFiscal: Boolean;
     procedure GrabarCambiosDocumento; override;
     procedure ConfirmarCambiosDiferidos; override;
     procedure RestaurarCambiosDiferidos; override;
@@ -112,9 +114,8 @@ type
     procedure AsegurarSeriesAbierta;
     procedure AsegurarBancosAbierta;
     procedure AsegurarHistoriaFacturacionAbierta;
-    // Crea el cliente E_<empresa> de la empresa en curso, lo enlaza y graba
-    // la ficha. La empresa debe estar ya grabada.
-    function CrearClienteTraspasos: string;
+    property CrearClienteAlGrabar: Boolean
+      read FCrearClienteTraspasos write FCrearClienteTraspasos;
     procedure RefrescarClientesTraspasos;
     property DsClientesTraspasos: TDataSource read FDsClientesTraspasos;
   end;
@@ -347,6 +348,7 @@ end;
 procedure TdmEmpresas.unqryBancosBeforePost(DataSet: TDataSet);
 var
   sIban, sCCC, sBanco, sDC, sCuenta: string;
+  Banco: TUniQuery;
   stErr: TStringList;
 begin
   inherited;
@@ -381,7 +383,23 @@ begin
       DataSet.FieldByName('OFICINA_EMPBAN').AsString := Copy(sBanco, 5, 4);
       DataSet.FieldByName('DIGITO_CONTROL_EMPBAN').AsString := sDC;
       DataSet.FieldByName('CUENTA_EMPBAN').AsString := sCuenta;
-      DataSet.FieldByName('CODIGO_BAN_EMPBAN').AsString := Copy(sBanco, 1, 4);
+      // El nombre visible se obtiene al enlazar con el catálogo de bancos.
+      Banco := TUniQuery.Create(nil);
+      try
+        Banco.Connection := unqryBancos.Connection;
+        Banco.SQL.Text :=
+          'SELECT CODIGO_BAN FROM fza_bancos WHERE CODIGO_BAN = :COD';
+        Banco.ParamByName('COD').AsString := Copy(sBanco, 1, 4);
+        Banco.Open;
+        if Banco.IsEmpty then
+          NotificarAdvertencia(Format(SAvisoEntidadBancariaDesconocida,
+            [Copy(sBanco, 1, 4)]))
+        else
+          DataSet.FieldByName('CODIGO_BAN_EMPBAN').AsString :=
+            Banco.Fields[0].AsString;
+      finally
+        Banco.Free;
+      end;
     end;
   end;
   if unqryTablaG.State in dsEditModes then
@@ -620,15 +638,16 @@ begin
       ADataSet.FieldByName('ESIVA_RECARGO_COMPRAS_EMP').AsString, 'S');
 end;
 
-procedure TdmEmpresas.AsegurarClienteTraspasosEnAlta(DataSet: TDataSet);
+procedure TdmEmpresas.AsegurarClienteTraspasos(DataSet: TDataSet);
 var
   oCampo: TField;
 begin
   // Toda empresa nueva nace con su cliente de traspasos E_<código>, salvo
   // que el usuario ya haya elegido otro en el desplegable.
   oCampo := DataSet.FindField('CODIGO_CLI_TRASPASOS_EMP');
-  if (DataSet.State = dsInsert) and (oCampo <> nil) and
-     (Trim(oCampo.AsString) = '') then
+  if Assigned(oCampo) and
+     (((DataSet.State = dsInsert) and (Trim(oCampo.AsString) = '')) or
+      (FGrabandoFicha and FCrearClienteTraspasos)) then
   begin
     oCampo.AsString := CrearClienteTraspasosEmpresa(
       TUniQuery(DataSet).Connection,
@@ -718,19 +737,6 @@ begin
   finally
     FRecargoCambiado := False;
   end;
-end;
-
-function TdmEmpresas.CrearClienteTraspasos: string;
-begin
-  if unqryTablaG.State = dsBrowse then
-    unqryTablaG.Edit;
-  Result := CrearClienteTraspasosEmpresa(
-    unqryTablaG.Connection,
-    DatosClienteTraspasos(unqryTablaG),
-    IdentidadSesion.Usuario);
-  RefrescarClientesTraspasos;
-  unqryTablaG.FieldByName('CODIGO_CLI_TRASPASOS_EMP').AsString := Result;
-  unqryTablaG.Post;
 end;
 
 procedure TdmEmpresas.RefrescarClientesTraspasos;
@@ -979,6 +985,23 @@ begin
      NormalizarNifLicencia(Nif.AsString));
 end;
 
+function TdmEmpresas.CambiaIdentidadFiscal: Boolean;
+var
+  Nombre: string;
+  Campo: TField;
+begin
+  Result := NifCambiadoEnEdicion;
+  for Nombre in TArray<string>.Create('CODIGO_EMP_EMP', 'RAZON_SOCIAL_EMP',
+    'ESACTIVO_EMP', 'CODIGO_CERTIFICADO_EMP', 'TIPO_CERTIFICADO_EMP',
+    'TITULAR_CERTIFICADO_EMP') do
+  begin
+    Campo := unqryTablaG.FindField(Nombre);
+    if Assigned(Campo) and
+       (Trim(VarToStr(Campo.OldValue)) <> Trim(Campo.AsString)) then
+      Result := True;
+  end;
+end;
+
 procedure TdmEmpresas.GrabarCambiosDocumento;
 begin
   FGrabandoFicha := True;
@@ -1019,9 +1042,6 @@ var
 begin
   if DataSet.FieldByName('ESLOTES_REPOSICION_EMP').AsString <> 'S' then
     DataSet.FieldByName('ESOPERATIVA_TRUFA_EMP').AsString := 'N';
-  if (DataSet.State = dsEdit) and DataSet.Modified and
-     not ConfirmarCambioCriticoEmpresa(SAccionEditarEmpresa) then
-    Abort;
   inherited;
   FEncolarPrecioPrestaShop := False;
   FRecargoCambiado := False;
@@ -1043,7 +1063,16 @@ begin
     raise EValidacionBBDD.CreateFmt(SErrorNifEmpresaFactura,
       [MensajeDocumentoFiscalInvalido(FindField('NIF_EMP').AsString)]);
   end;
-  FCambioNifPendiente := NifCambiadoEnEdicion;
+  if NifCambiadoEnEdicion then
+  begin
+    if not SolicitarConfirmacion(SPreguntaGuardarNifEmpresa) then
+      Abort;
+    FCambioNifPendiente := True;
+  end
+  else if (DataSet.State = dsEdit) and DataSet.Modified and
+          CambiaIdentidadFiscal and
+          not ConfirmarCambioCriticoEmpresa(SAccionEditarEmpresa) then
+    Abort;
   if FCambioNifPendiente and Assigned(FAlValidarCambioNif) then
   begin
     if unqryTablaG.Connection.InTransaction and not FGrabandoFicha then
@@ -1091,7 +1120,6 @@ begin
   else
   begin
     GetCodigoAutoEmpresa;
-    AsegurarClienteTraspasosEnAlta(DataSet);
     sCodigoAnterior := '';
     if DataSet.State = dsEdit then
       sCodigoAnterior := VarToStr(
@@ -1107,6 +1135,9 @@ begin
         TUniQuery(DataSet).Connection,
         DataSet.FieldByName('CODIGO_EMP_EMP').AsString,
         sCodigoAnterior);
+    // El alta y el enlace se hacen al final de las validaciones,
+    // dentro de la transacción de guardado de la ficha.
+    AsegurarClienteTraspasos(DataSet);
   end;
 end;
 

@@ -90,31 +90,55 @@ type
     txtMOVIL_EMPRESA_PRE: TcxDBTextEdit;
     lblEmailEmp: TcxLabel;
     txtEMAIL_EMPRESA_PRE: TcxDBTextEdit;
+    lblDIRECCION1_EMPRESA_PRE: TcxLabel;
     txtDIRECCION1_EMPRESA_PRE: TcxDBTextEdit;
+    lblDIRECCION2_EMPRESA_PRE: TcxLabel;
     txtDIRECCION2_EMPRESA_PRE: TcxDBTextEdit;
+    lblPOBLACION_EMPRESA_PRE: TcxLabel;
     txtPOBLACION_EMPRESA_PRE: TcxDBTextEdit;
+    lblPROVINCIA_EMPRESA_PRE: TcxLabel;
     txtPROVINCIA_EMPRESA_PRE: TcxDBTextEdit;
+    lblCODIGO_POSTAL_EMPRESA_PRE: TcxLabel;
     txtCODIGO_POSTAL_EMPRESA_PRE: TcxDBTextEdit;
+    lblNOMBRE_PAI_EMPRESA_PRE: TcxLabel;
     txtNOMBRE_PAI_EMPRESA_PRE: TcxDBTextEdit;
     grpClienteFiscal: TcxGroupBox;
+    lblRAZON_SOCIAL_CLIENTE_PRE: TcxLabel;
     txtRAZON_SOCIAL_CLIENTE_PRE: TcxDBTextEdit;
+    lblNIF_CLIENTE_PRE: TcxLabel;
     txtNIF_CLIENTE_PRE: TcxDBTextEdit;
+    lblEMAIL_CLIENTE_PRE: TcxLabel;
     txtEMAIL_CLIENTE_PRE: TcxDBTextEdit;
+    lblMOVIL_CLIENTE_PRE: TcxLabel;
     txtMOVIL_CLIENTE_PRE: TcxDBTextEdit;
+    lblDIRECCION1_CLIENTE_PRE: TcxLabel;
     txtDIRECCION1_CLIENTE_PRE: TcxDBTextEdit;
+    lblDIRECCION2_CLIENTE_PRE: TcxLabel;
     txtDIRECCION2_CLIENTE_PRE: TcxDBTextEdit;
+    lblPOBLACION_CLIENTE_PRE: TcxLabel;
     txtPOBLACION_CLIENTE_PRE: TcxDBTextEdit;
+    lblPROVINCIA_CLIENTE_PRE: TcxLabel;
     txtPROVINCIA_CLIENTE_PRE: TcxDBTextEdit;
+    lblCODIGO_POSTAL_CLIENTE_PRE: TcxLabel;
     txtCODIGO_POSTAL_CLIENTE_PRE: TcxDBTextEdit;
+    lblNOMBRE_PAI_CLIENTE_PRE: TcxLabel;
     txtNOMBRE_PAI_CLIENTE_PRE: TcxDBTextEdit;
     grpClienteEnvio: TcxGroupBox;
+    lblNOMBRE_CLI_ENVIO_PRE: TcxLabel;
     txtNOMBRE_CLI_ENVIO_PRE: TcxDBTextEdit;
+    lblMOVIL_CLIENTE_ENVIO_PRE: TcxLabel;
     txtMOVIL_CLIENTE_ENVIO_PRE: TcxDBTextEdit;
+    lblDIRECCION1_CLIENTE_ENVIO_PRE: TcxLabel;
     txtDIRECCION1_CLIENTE_ENVIO_PRE: TcxDBTextEdit;
+    lblDIRECCION2_CLIENTE_ENVIO_PRE: TcxLabel;
     txtDIRECCION2_CLIENTE_ENVIO_PRE: TcxDBTextEdit;
+    lblPOBLACION_CLIENTE_ENVIO_PRE: TcxLabel;
     txtPOBLACION_CLIENTE_ENVIO_PRE: TcxDBTextEdit;
+    lblPROVINCIA_CLIENTE_ENVIO_PRE: TcxLabel;
     txtPROVINCIA_CLIENTE_ENVIO_PRE: TcxDBTextEdit;
+    lblCODIGO_POSTAL_CLIENTE_ENVIO_PRE: TcxLabel;
     txtCODIGO_POSTAL_CLIENTE_ENVIO_PRE: TcxDBTextEdit;
+    lblNOMBRE_PAI_CLIENTE_ENVIO_PRE: TcxLabel;
     txtNOMBRE_PAI_CLIENTE_ENVIO_PRE: TcxDBTextEdit;
     lblTotalBases: TcxLabel;
     curTOTAL_BASES_PRE: TcxDBCurrencyEdit;
@@ -1795,7 +1819,8 @@ begin
     if MessageDlg_fza(Format(SPreguntaCambioEstadoPresupuesto,
       [dmmPresupuestos.unqryTablaG.FieldByName('SERIE_PRE').AsString,
        dmmPresupuestos.unqryTablaG.FieldByName('NUMERO_PRE').AsString,
-       Opcion.Caption]), mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes then
+      StringReplace(Opcion.Caption, '&', '', [rfReplaceAll])]),
+      mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes then
     begin
       dmmPresupuestos.CambiarEstado(Estados[Opcion.Tag]);
       ActualizarAccionesEstado;
@@ -1999,11 +2024,7 @@ begin
   else
     ShowMto(Self.Owner, AResultado.Pantalla,
       AResultado.Serie + ',' + AResultado.Numero);
-  if AResultado.Creado and PuedeImprimir and Permisos.TienePermiso(
-    CodigoPermisoMto(AResultado.Pantalla, apmImprimir), paPermitir) then
-    TfrmPrintDocumento.EjecutarReferencia(Self,
-      AResultado.TipoDocumento, sdVenta,
-      AResultado.Serie, AResultado.Numero);
+
 end;
 
 procedure TfrmMtoPresupuestos.PasarDocumentoClick(Sender: TObject);

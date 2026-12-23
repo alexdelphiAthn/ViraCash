@@ -143,6 +143,7 @@ begin
   FRepositorio := oContexto.Repositorio;
   FDsAlb := TDataSource.Create(Self);
   tvAlb.DataController.DataSource := FDsAlb;
+  btnEmpresa.Text := UbicacionSesion.Empresa;
   chkFacturarReagp.Visible := ReagpEnUso(ParametrosApp);
   rgModo.ItemIndex := 0;
   ActualizarModo;
@@ -373,7 +374,7 @@ begin
   FaltaFecha := False;
   ASeries.Clear;
   ANumeros.Clear;
-  // Con seleccion en la rejilla (Ctrl/Mayus+clic): solo esos albaranes.
+  // Solo los albaranes marcados en las casillas de la rejilla.
   if tvAlb.Controller.SelectedRecordCount > 0 then
   begin
     for i := 0 to tvAlb.Controller.SelectedRecordCount - 1 do

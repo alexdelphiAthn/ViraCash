@@ -27,6 +27,7 @@ type
     CodigoUnidad: string;
     Lote: string;
     Descripcion: string;
+    UnidadesAnteriores: Currency;
     Unidades: Currency;
     PrecioUltimaCompra: Currency;
     PrecioMedio: Currency;
@@ -59,7 +60,8 @@ resourcestring
   SCaptionColArticuloInformeValoracion = 'Artículo';
   SCaptionColSkuInformeValoracion = 'SKU';
   SCaptionColDescripcionInformeValoracion = 'Descripción';
-  SCaptionColUnidadesInformeValoracion = 'Unidades';
+  SCaptionColUnidadesAnterioresInforme = 'Uds. antes';
+  SCaptionColUnidadesInformeValoracion = 'Uds. final';
   SCaptionColUltimaCompraInformeValoracion = 'P. última compra';
   SCaptionColPrecioMedioAlmacenInformeValoracion = 'PMP almacén';
   SCaptionColPrecioMedioEmpresaInformeValoracion = 'PMP empresa';
@@ -121,6 +123,8 @@ begin
       Result.Lineas[iLinea].Lote := ALineasBase[iLinea].Lote;
       Result.Lineas[iLinea].Descripcion :=
         ALineasBase[iLinea].Descripcion;
+      Result.Lineas[iLinea].UnidadesAnteriores :=
+        ALineasBase[iLinea].CantidadTeorica;
       Result.Lineas[iLinea].Unidades :=
         ALineasBase[iLinea].CantidadFisica;
       Result.Lineas[iLinea].PrecioUltimaCompra :=

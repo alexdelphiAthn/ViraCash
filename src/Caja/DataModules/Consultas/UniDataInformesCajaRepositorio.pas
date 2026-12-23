@@ -25,8 +25,7 @@ implementation
 uses
   System.SysUtils, Data.DB,
   UniDataRectificativasSql, inLibArqueoIntf,
-  UniDataFaseCobroRepositorio, UniDataArqueoBitacora,
-  UniDataFormatoDocumentoRepositorio;
+  UniDataFaseCobroRepositorio, UniDataArqueoBitacora;
 
 const
   SQL_LINEA_ANTICIPO_OPERACION =
@@ -98,7 +97,7 @@ type
   public
     constructor Create(AConexion: TUniConnection);
     function ConsultarCuentaClientes(const ACliente: string;
-      AResumen: Boolean): IResultadoInformeCaja;
+      AResumen: Boolean; const ATienda: string): IResultadoInformeCaja;
     function ListarDiasBitacora(const AEmpresa, AAlmacen: string;
       ADesde, AHasta: TDateTime): TDiasBitacoraArqueo;
     function ConsultarArqueos(
@@ -197,7 +196,7 @@ begin
 end;
 
 function TRepositorioInformesCajaUniDAC.ConsultarCuentaClientes(
-  const ACliente: string; AResumen: Boolean): IResultadoInformeCaja;
+  const ACliente: string; AResumen: Boolean; const ATienda: string): IResultadoInformeCaja;
 const
   Enlaces =
     ' LEFT JOIN fza_clientes C ON C.CODIGO_CLI_CLI = D.CODIGO_CLI_DEP ' +
@@ -257,15 +256,17 @@ begin
     CondicionCobro + ExcluirAnuladas + ')';
   if AResumen then
     Sql := 'SELECT ' + Cabecera +
+      'CONCAT_WS('' / '', D.CODIGO_EMP_DEP, D.CODIGO_ALM_DEP) AS GRUPO, ' +
       'SUM(' + Pendiente + ') AS PENDIENTE, ' +
       'MIN(D.FECHA_CREACION_DEP) AS FECHA, ' +
       'MAX(GREATEST(0, DATEDIFF(CURRENT_DATE, ' +
       'D.FECHA_CREACION_DEP))) AS DIAS ' + Origen +
+      ' AND (:TIENDA = '''' OR D.CODIGO_ALM_DEP = :TIENDA) ' +
       ' AND (' + Pendiente + ') > 0 ' +
       ' GROUP BY D.CODIGO_CLI_DEP, C.RAZON_SOCIAL_CLI, ' +
       'D.CODIGO_EMP_DEP, E.RAZON_SOCIAL_EMP, D.CODIGO_ALM_DEP, ' +
       'A.NOMBRE_ALM_ALM, C.TOTAL_LIMITE_CREDITO_CLI ' +
-      ' ORDER BY CLIENTE, EMPRESA, ALMACEN'
+      ' ORDER BY EMPRESA, ALMACEN, CLIENTE'
   else
     // Extracto: el depósito con su entrega inicial y, debajo, una fila por
     // cobro a cuenta. Cada cobro resta de lo pendiente, así que la suma de
@@ -309,7 +310,9 @@ begin
     Consulta.Connection := FConexion;
     Consulta.SQL.Text := Sql;
     Consulta.ParamByName('CLIENTE').AsString := Trim(ACliente);
-    if not AResumen then
+    if AResumen then
+      Consulta.ParamByName('TIENDA').AsString := Trim(ATienda)
+    else
       Consulta.ParamByName('TIPO_CB').AsString := TipoOpCobroCuenta;
     Consulta.Open;
     Result := TResultadoInformeCajaUniDAC.Create(Consulta);
@@ -402,6 +405,19 @@ begin
   // todas las filas) se cuenta aparte y no como suma de los tipos.
   Result := EjecutarInforme(
     'SELECT o.TIPO_OPERACION_OPCAJA, ' +
+    '       CASE o.TIPO_OPERACION_OPCAJA ' +
+    '         WHEN ''VE'' THEN ''Venta'' ' +
+    '         WHEN ''DV'' THEN ''Devolución'' ' +
+    '         WHEN ''DE'' THEN ''Depósito'' ' +
+    '         WHEN ''CB'' THEN ''Cobro a cuenta'' ' +
+    '         WHEN ''VL'' THEN ''Vale emitido'' ' +
+    '         WHEN ''VR'' THEN ''Vale redimido'' ' +
+    '         WHEN ''TR'' THEN ''Traspaso'' ' +
+    '         WHEN ''TA'' THEN ''Traspaso'' ' +
+    '         WHEN ''TP'' THEN ''Pérdida'' ' +
+    '         WHEN ''GC'' THEN ''Gasto de caja'' ' +
+    '         WHEN ''EC'' THEN ''Entrada de cambio'' ' +
+    '         ELSE o.TIPO_OPERACION_OPCAJA END AS TIPO_INF, ' +
     '       COUNT(DISTINCT o.NUMERO_OPERACION_OPCAJA) ' +
     '         AS NUMERO_OPERACIONES_INF, ' +
     '       (SELECT COUNT(DISTINCT t.NUMERO_OPERACION_OPCAJA) ' +
@@ -437,11 +453,11 @@ begin
     oConsulta.Connection := FConexion;
     oConsulta.SQL.Text :=
       'SELECT DISTINCT p.CODIGO_FP_CFP AS COD, ' +
-      '       COALESCE(fp.DESCRIPCION_FORMA_PAGO_FP, ' +
+      '       COALESCE(fp.DESCRIPCION_FORMA_PAGO_CFP, ' +
       '                p.CODIGO_FP_CFP) AS DESCR ' +
       '  FROM vi_caja_pagos p ' +
-      '  LEFT JOIN fza_formas_pago fp ' +
-      '    ON fp.CODIGO_FP_FP = p.CODIGO_FP_CFP ' +
+      '  LEFT JOIN fza_caja_formas_pago fp ' +
+      '    ON fp.CODIGO_FP_CFP = p.CODIGO_FP_CFP ' +
       ' WHERE p.CODIGO_EMP_PAGO = :EMPRESA ' +
       '   AND p.CODIGO_ALM_PAGO = :ALMACEN ' +
       '   AND p.CODIGO_CAJA_PAGO = :CAJA ' +
@@ -1023,7 +1039,8 @@ begin
   ALineas.Add('   AS NETO_ARTICULO,');
   ALineas.Add(' 0 AS INGRESOS, fl.VENDEDOR,');
   ALineas.Add(' ''CREDITO'' AS FORMA_PAGO,');
-  ALineas.Add(' CONCAT(''PRESTAMO '', fl.ID_DEPOSITO_DEP) AS DOCUMENTO,');
+  ALineas.Add(' CONCAT(''PRÉSTAMO (no suma) '', ' +
+    'fl.ID_DEPOSITO_DEP) AS DOCUMENTO,');
   ALineas.Add(' COALESCE((SELECT a.TIPO_CANTIDAD_ART FROM fza_articulos a');
   ALineas.Add('   WHERE a.CODIGO_ART_ART = fl.CODIGO_ART_FACLIN), '''')');
   ALineas.Add('   AS UNIDAD_CANTIDAD,');
@@ -1378,6 +1395,15 @@ begin
     slSQL.Add('              COALESCE(l.CANTIDAD_PEDIDA_TRSOLLIN, 0) -');
     slSQL.Add('              COALESCE(l.CANTIDAD_SERVIDA_TRSOLLIN, 0), 0)');
     slSQL.Add('            END AS CANTIDAD_PENDIENTE_TRSOLLIN,');
+    slSQL.Add('       CASE WHEN s.TIPO_TRSOL = ''AUTO'' THEN 0');
+    slSQL.Add('            WHEN s.ESTADO_TRSOL = ''CANCELADA''');
+    slSQL.Add('              OR l.ESATENDIDA_TRSOLLIN = ''S''');
+    slSQL.Add('              OR NULLIF(TRIM(l.MOTIVO_RECHAZO_TRSOLLIN),');
+    slSQL.Add('                        '''') IS NOT NULL');
+    slSQL.Add('            THEN GREATEST(COALESCE(');
+    slSQL.Add('              l.CANTIDAD_PEDIDA_TRSOLLIN, 0) -');
+    slSQL.Add('              COALESCE(l.CANTIDAD_SERVIDA_TRSOLLIN, 0), 0)');
+    slSQL.Add('            ELSE 0 END AS NO_SERVIDA_TRSOLLIN,');
     slSQL.Add('       CASE WHEN l.LINEA_TRSOLLIN IS NULL THEN ''''');
     slSQL.Add('            WHEN s.TIPO_TRSOL = ''AUTO''');
     slSQL.Add('            THEN ''No aplica''');
@@ -1532,57 +1558,27 @@ var
   sSql: string;
 begin
   sSql :=
-    'SELECT CODIGO_VL, PIN_SEGURIDAD_VL, ESTADO_VL, ' +
+    'SELECT CODIGO_VL, ESTADO_VL, ' +
     '       IMPORTE_NOMINAL_VL, FECHA_EMISION_VL, ' +
     '       FECHA_CADUCIDAD_VL, OBSERVACIONES_VL, ' +
     '       CODIGO_EMP_EMI_VL, CODIGO_ALM_EMI_VL, CODIGO_CAJA_EMI_VL, ' +
     '       NUMERO_OPERACION_EMI_VL, SERIE_FAC_EMI_VL, NUMERO_FAC_EMI_VL ' +
-    '  FROM fza_caja_vales ';
-  if AFiltro <> '' then
-    sSql := sSql +
-      ' LEFT JOIN fza_empresas ON CODIGO_EMP_EMP = CODIGO_EMP_EMI_VL ';
-  sSql := sSql +
+    '  FROM fza_caja_vales ' +
     ' WHERE ESTADO_VL = ''PENDIENTE''' +
-    // La caducidad la fija la emisora; se respeta siempre (FZ-362)
+    '   AND CODIGO_VL = :FILTRO AND CODIGO_VL <> ''''' +
     '   AND (FECHA_CADUCIDAD_VL IS NULL ' +
-    '        OR FECHA_CADUCIDAD_VL >= CURDATE())';
-  if AFiltro <> '' then
-  begin
-    // Admitir también la referencia tal como se imprime en el ticket.
-    sSql := sSql +
-      ' AND (CODIGO_VL LIKE :FILTRO ' +
-      '   OR CODIGO_EMP_EMI_VL LIKE :FILTRO ' +
-      '   OR CODIGO_ALM_EMI_VL LIKE :FILTRO ' +
-      '   OR CODIGO_CAJA_EMI_VL LIKE :FILTRO ' +
-      '   OR NUMERO_OPERACION_EMI_VL LIKE :FILTRO ' +
-      '   OR SERIE_FAC_EMI_VL LIKE :FILTRO ' +
-      '   OR NUMERO_FAC_EMI_VL LIKE :FILTRO ' +
-      '   OR ' + ExpresionSqlFormatoDocumento('FORMATO_DOCUMENTO_EMP',
-        'SERIE_FAC_EMI_VL', 'NUMERO_FAC_EMI_VL') + ' LIKE :FILTRO)';
-  end;
+    '        OR FECHA_CADUCIDAD_VL >= CURDATE())' +
+    FiltroAmbitoCanjeVale(ARestriccion);
   if APin <> '' then
-  begin
     sSql := sSql + ' AND PIN_SEGURIDAD_VL = :PIN';
-  end;
-  // TODOS permite localizar el vale de otra empresa y explicar
-  // la restricción al seleccionarlo. El permiso de canje sigue vigente.
-  if ARestriccion.Ambito <> acvTodos then
-    sSql := sSql + FiltroAmbitoCanjeVale(ARestriccion);
-  sSql := sSql + ' ORDER BY FECHA_EMISION_VL DESC';
   oConsulta := TUniQuery.Create(nil);
   try
     oConsulta.Connection := FConexion;
     oConsulta.SQL.Text := sSql;
-    if AFiltro <> '' then
-    begin
-      oConsulta.ParamByName('FILTRO').AsString := '%' + AFiltro + '%';
-    end;
+    oConsulta.ParamByName('FILTRO').AsString := Trim(AFiltro);
     if APin <> '' then
-    begin
       oConsulta.ParamByName('PIN').AsString := APin;
-    end;
-    if ARestriccion.Ambito <> acvTodos then
-      AsignarAmbitoCanjeVale(oConsulta, ARestriccion);
+    AsignarAmbitoCanjeVale(oConsulta, ARestriccion);
     oConsulta.Open;
     Result := TResultadoInformeCajaUniDAC.Create(oConsulta);
     oConsulta := nil;

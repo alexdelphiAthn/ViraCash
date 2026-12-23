@@ -346,8 +346,20 @@ begin
   end;
   if unqryTablaG.Active and
      (unqryTablaG.State in [dsInsert, dsEdit]) then
+  begin
     AjustarEmpresaAlmacenDataSet(unqryTablaG.Connection, unqryTablaG,
       'CODIGO_EMP_DEVC', 'CODIGO_ALM_DEVC');
+    if not unqryAlmacenesDevc.Locate('CODIGO_ALM_ALM',
+       unqryTablaG.FieldByName('CODIGO_ALM_DEVC').AsString, []) then
+    begin
+      unqryAlmacenesDevc.First;
+      if unqryAlmacenesDevc.IsEmpty then
+        unqryTablaG.FieldByName('CODIGO_ALM_DEVC').Clear
+      else
+        unqryTablaG.FieldByName('CODIGO_ALM_DEVC').AsString :=
+          unqryAlmacenesDevc.FieldByName('CODIGO_ALM_ALM').AsString;
+    end;
+  end;
 end;
 
 procedure TdmDevolucionesCompra.ValidarCabeceraDevolucion;
@@ -367,6 +379,7 @@ end;
 procedure TdmDevolucionesCompra.unqryTablaGAfterInsert(DataSet: TDataSet);
 var
   sSerie, TipoContador: string;
+  Series: TStringList;
   function FieldByName(const ANombre: string): TField;
   begin
     Result := unqryTablaG.FieldByName(ANombre);
@@ -390,6 +403,19 @@ begin
   if (sSerie = '') or (sSerie = '-') then
     sSerie := ObtenerSerieDefecto(ConexionEscritura, UbicacionSesion.Empresa,
       TipoContador, UbicacionSesion.Almacen);
+  Series := TStringList.Create;
+  try
+    CargarSeriesEmpresa(ConexionEscritura, UbicacionSesion.Empresa,
+      TipoContador, Series);
+    if Series.IndexOf(sSerie) < 0 then
+    begin
+      sSerie := '';
+      if Series.Count > 0 then
+        sSerie := Series[0];
+    end;
+  finally
+    Series.Free;
+  end;
   if sSerie = '-' then
     sSerie := '';
   if FindField('SERIE_DEVC') <> nil then

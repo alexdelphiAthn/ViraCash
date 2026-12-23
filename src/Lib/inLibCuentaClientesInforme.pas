@@ -59,9 +59,9 @@ var
   Pagina: TfrxReportPage;
   Titulo: TfrxReportTitle;
   Cabecera: TfrxPageHeader;
-  Cliente: TfrxGroupHeader;
+  Tienda, Cliente: TfrxGroupHeader;
   Detalle: TfrxMasterData;
-  TotalCliente: TfrxGroupFooter;
+  TotalTienda, TotalCliente: TfrxGroupFooter;
   Total: TfrxReportSummary;
   Pie: TfrxPageFooter;
   Nombre: string;
@@ -95,7 +95,16 @@ begin
   Cabecera.Top := 60;
   Cabecera.Height := 32;
   Cabecera.Stretched := True;
+  if AResumen then
+  begin
+    Tienda := TfrxGroupHeader.Create(Pagina);
+    Tienda.Name := 'GrupoTienda';
+    Tienda.Top := 94;
+    Tienda.Height := 4;
+    Tienda.Condition := 'Cuenta."GRUPO"';
+  end;
   Cliente := TfrxGroupHeader.Create(Pagina);
+  Cliente.KeepTogether := True;
   Cliente.Name := 'ClienteCuenta';
   Cliente.Top := 100;
   Cliente.Height := 42;
@@ -149,9 +158,21 @@ begin
     Format(STotalPendienteClienteCuenta,
       ['[FormatFloat(''#,##0.00'', SUM(<Cuenta."PENDIENTE">, ' +
        'DetalleCuenta))] €']), 600, 447, True);
+  if AResumen then
+  begin
+    TotalTienda := TfrxGroupFooter.Create(Pagina);
+    TotalTienda.Name := 'TotalTiendaCuenta';
+    TotalTienda.Top := 222;
+    TotalTienda.Height := 26;
+    Texto(TotalTienda, 'TotalPorTienda',
+      'Total [Cuenta."GRUPO"] - [Cuenta."TIENDA"]', 0, 590, True);
+    Texto(TotalTienda, 'SumaPorTienda',
+      '[FormatFloat(''#,##0.00'', SUM(<Cuenta."PENDIENTE">, ' +
+      'DetalleCuenta))] €', 600, 447, True);
+  end;
   Total := TfrxReportSummary.Create(Pagina);
   Total.Name := 'TotalCuenta';
-  Total.Top := 230;
+  Total.Top := 255;
   Total.Height := 36;
   Texto(Total, 'TotalGeneral',
     Format(STotalPendienteCuenta,
@@ -159,7 +180,7 @@ begin
        'SUM(<Cuenta."PENDIENTE">, DetalleCuenta))] €']), 600, 447, True);
   Pie := TfrxPageFooter.Create(Pagina);
   Pie.Name := 'PieCuenta';
-  Pie.Top := 280;
+  Pie.Top := 300;
   Pie.Height := 24;
   Texto(Pie, 'Pagina', Format(STextoPaginaPageDeTotalpagesComun,
       ['[Page#]', '[TotalPages#]']), 800, 247);

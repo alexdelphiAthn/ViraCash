@@ -16,7 +16,7 @@
               Caption = 'Tipo de Documento'
               DataBinding.FieldName = 'TIPO_DOC_CON'
               Options.Editing = False
-              Width = 71
+              Width = 154
             end
             object cxGrdDBTabPrinDESCRIPCION_TIPODOCUMENTO: TcxGridDBColumn
               Caption = 'Documento'
@@ -26,6 +26,7 @@
             object cxGrdDBTabPrinTABLAORIGEN_TIPODOCUMENTO: TcxGridDBColumn
               Caption = 'Tabla de origen'
               DataBinding.FieldName = 'TABLA_ORIGEN_TIPO_DOCUMENTO_TD'
+              Visible = False
               Width = 188
             end
             object cxGrdDBTabPrinEMPRESA_CONTADOR: TcxGridDBColumn

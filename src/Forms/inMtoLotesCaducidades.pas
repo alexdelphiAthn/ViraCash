@@ -476,6 +476,9 @@ begin
     cxGrdDBTabPrin.GetColumnByFieldName('CODIGO_ALM_STK').Index]);
   Result.Lote := VarToStr(ARegistro.Values[
     cxGrdDBTabPrin.GetColumnByFieldName('LOTE_STK').Index]);
+  if FMostrarCaducidad then
+    Result.FechaCaducidad := StrToDateTimeDef(VarToStr(ARegistro.Values[
+      cxGrdDBTabPrin.GetColumnByFieldName('FECHA_CADUCIDAD').Index]), 0);
   Result.Cantidad := ARegistro.Values[
     cxGrdDBTabPrin.GetColumnByFieldName('CANTIDAD_STK').Index];
 end;

@@ -319,6 +319,9 @@ begin
     Formulario.lblTitulo.Caption := Format(
       STextoAlbaranCreadoDesdeElPedidoSSCompras,
       [AEntrada.SeriePedido, AEntrada.NumeroPedido]);
+    if not ASolicitud.Incorporar and (AResultado.Mensaje <> '') then
+      Formulario.lblTitulo.Caption := Formulario.lblTitulo.Caption +
+        sLineBreak + AResultado.Mensaje;
     Formulario.Agregar(
       STextoAlbaranCompras, AResultado.SerieAlbaran,
       AResultado.NumeroAlbaran, ASolicitud.CodigoAlmacen);

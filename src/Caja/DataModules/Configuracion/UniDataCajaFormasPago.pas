@@ -24,8 +24,10 @@ uses
 type
   TdmCajaFormasPago = class(TdmBase)
     procedure unqryTablaGAfterInsert(DataSet: TDataSet);
+    procedure ProtegerBorrado(DataSet: TDataSet);
     procedure unqryTablaGBeforePost(DataSet: TDataSet);
   private
+    procedure ComprobarUso(const ACodigo: string);
     procedure ValidarAtajoCobro(DataSet: TDataSet);
   public
     { Public declarations }
@@ -36,7 +38,14 @@ implementation
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
 uses
-  System.StrUtils, cxEdit, inLibMsgCaja, inLibCajaTipos;
+  System.StrUtils, System.Variants, cxEdit, inLibMsgCaja, inLibCajaTipos,
+  inLibErroresBBDD;
+
+resourcestring
+  SFormaUsada = 'La forma de pago %s tiene cobros o arqueos. ' +
+    'Puede desactivarla para conservar su historial.';
+  SFormaDuplicada = 'Ya existe la forma de pago %s. Elija otro código.';
+  SComisionNegativa = 'El porcentaje de comisión debe ser cero o positivo.';
 
 {$R *.dfm}
 
@@ -45,6 +54,7 @@ procedure ForceReferenceToClass(C: TClass); begin end;
 procedure TdmCajaFormasPago.unqryTablaGAfterInsert(DataSet: TDataSet);
 begin
   inherited;
+  DataSet.FieldByName('ESCOMISION_INCL_FORMA_PAGO_CFP').AsString := 'N';
   unqryTablaG.FindField('ESREQ_REFERENCIA_FORMA_PAGO_CFP').AsString := 'N';
   unqryTablaG.FindField('ESCRIPTO_FORMA_PAGO_CFP').AsString         := 'N';
   unqryTablaG.FindField('ESDIVISA_FORMA_PAGO_CFP').AsString         := 'N';
@@ -54,20 +64,66 @@ begin
   unqryTablaG.FindField('ORDEN_VISUAL_FORMA_PAGO_CFP').AsInteger    := 99;
 end;
 
-procedure TdmCajaFormasPago.unqryTablaGBeforePost(DataSet: TDataSet);
+procedure TdmCajaFormasPago.ComprobarUso(const ACodigo: string);
+var
+  Consulta: TUniQuery;
 begin
-  inherited;
-  // Insert vacío (accidental): cancelar sin error
-  if (DataSet.State = dsInsert) and
-     (Trim(unqryTablaG.FindField(
-       'DESCRIPCION_FORMA_PAGO_CFP').AsString) = '') then
-    Abort;
-  if Trim(unqryTablaG.FindField('CODIGO_FP_CFP').AsString) = '' then
-    raise ERangeError.Create(SErrorCodigoFormaPagoCajaObligatorio);
-  if Trim(unqryTablaG.FindField(
-    'DESCRIPCION_FORMA_PAGO_CFP').AsString) = '' then
-    raise ERangeError.Create(SErrorDescripcionFormaPagoCajaObligatoria);
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := unqryTablaG.Connection;
+    Consulta.SQL.Text :=
+      'SELECT 1 WHERE EXISTS (SELECT 1 FROM fza_caja_pagos ' +
+      'WHERE CODIGO_FP_CFP = :Pago) OR EXISTS ' +
+      '(SELECT 1 FROM fza_caja_arqueos_recuento ' +
+      'WHERE CODIGO_FP_CFP_ARQR = :Recuento)';
+    Consulta.ParamByName('Pago').AsString := ACodigo;
+    Consulta.ParamByName('Recuento').AsString := ACodigo;
+    Consulta.Open;
+    if not Consulta.IsEmpty then
+      raise EValidacionBBDD.CreateFmt(SFormaUsada, [ACodigo]);
+  finally
+    Consulta.Free;
+  end;
+end;
+
+procedure TdmCajaFormasPago.ProtegerBorrado(DataSet: TDataSet);
+begin
+  ComprobarUso(DataSet.FieldByName('CODIGO_FP_CFP').AsString);
+end;
+
+procedure TdmCajaFormasPago.unqryTablaGBeforePost(DataSet: TDataSet);
+var
+  Codigo, Anterior: string;
+  Consulta: TUniQuery;
+begin
+  Codigo := Trim(DataSet.FieldByName('CODIGO_FP_CFP').AsString);
+  if Codigo = '' then
+    raise EValidacionBBDD.Create(SErrorCodigoFormaPagoCajaObligatorio);
+  if Trim(DataSet.FieldByName('DESCRIPCION_FORMA_PAGO_CFP').AsString) = '' then
+    raise EValidacionBBDD.Create(SErrorDescripcionFormaPagoCajaObligatoria);
+  if DataSet.FieldByName('PORCENTAJE_COMISION_FORMA_PAGO_CFP').AsFloat < 0 then
+    raise EValidacionBBDD.Create(SComisionNegativa);
+  Anterior := VarToStr(DataSet.FieldByName('CODIGO_FP_CFP').OldValue);
+  if (DataSet.State = dsInsert) or not SameText(Codigo, Anterior) then
+  begin
+    if DataSet.State = dsEdit then
+      ComprobarUso(Anterior);
+    Consulta := TUniQuery.Create(nil);
+    try
+      Consulta.Connection := unqryTablaG.Connection;
+      Consulta.SQL.Text := 'SELECT 1 FROM fza_caja_formas_pago ' +
+        'WHERE CODIGO_FP_CFP = :Codigo LIMIT 1';
+      Consulta.ParamByName('Codigo').AsString := Codigo;
+      Consulta.Open;
+      if not Consulta.IsEmpty then
+        raise EValidacionBBDD.CreateFmt(SFormaDuplicada, [Codigo]);
+    finally
+      Consulta.Free;
+    end;
+    DataSet.FieldByName('CODIGO_FP_CFP').AsString := Codigo;
+  end;
   ValidarAtajoCobro(DataSet);
+  inherited;
 end;
 
 procedure TdmCajaFormasPago.ValidarAtajoCobro(DataSet: TDataSet);

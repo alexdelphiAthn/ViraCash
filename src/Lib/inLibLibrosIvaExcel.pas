@@ -100,6 +100,9 @@ resourcestring
   STituloResumenLibrosIva = 'LIBROS DE IVA - RESUMEN POR TIPO';
   STituloFacturasExpedidas = 'LIBRO DE FACTURAS EXPEDIDAS';
   STituloResumenFacturasExpedidas = 'RESUMEN POR TIPO DE FACTURA E IVA';
+  SClienteExpedidas = 'Cliente';
+  SRectificaExpedidas = 'Rectifica a';
+  STotalGeneralExpedidas = 'TOTAL GENERAL';
   SEtiquetaPeriodoLibrosIva = 'Periodo:';
   SEtiquetaHastaLibrosIva = 'a';
   SColFechaLibrosIva = 'Fecha';
@@ -334,8 +337,16 @@ begin
   W(FHoja, FFila, COL_DOCUMENTO, SColDocumentoLibrosIva, True);
   W(FHoja, FFila, COL_TIPO_DOC, SColTipoDocLibrosIva, True);
   W(FHoja, FFila, COL_NIF, SColNifLibrosIva, True);
-  W(FHoja, FFila, COL_NOMBRE, SColNombreLibrosIva, True);
-  W(FHoja, FFila, COL_DOC_EXTERNO, SColDocExternoLibrosIva, True);
+  if FResumenPorDocumento then
+  begin
+    W(FHoja, FFila, COL_NOMBRE, SClienteExpedidas, True);
+    W(FHoja, FFila, COL_DOC_EXTERNO, SRectificaExpedidas, True);
+  end
+  else
+  begin
+    W(FHoja, FFila, COL_NOMBRE, SColNombreLibrosIva, True);
+    W(FHoja, FFila, COL_DOC_EXTERNO, SColDocExternoLibrosIva, True);
+  end;
   W(FHoja, FFila, COL_TIPO_IVA, SColTipoIvaLibrosIva, True, ssahCenter);
   W(FHoja, FFila, COL_PORC_IVA, SColPorcIvaLibrosIva, True, ssahRight);
   W(FHoja, FFila, COL_BASE, SColBaseLibrosIva, True, ssahRight);
@@ -460,13 +471,18 @@ begin
     FHoja.Columns[COL_DOC_EXTERNO].Size := 145;
     FHoja.Columns[COL_TIPO_IVA].Size := 45;
     FHoja.Columns[COL_PORC_IVA].Size := 55;
-    FHoja.Columns[COL_BASE].Size := 100;
+    FHoja.Columns[COL_BASE].Size := 135;
     FHoja.Columns[COL_CUOTA_IVA].Size := 90;
     FHoja.Columns[COL_PORC_RE].Size := 50;
     FHoja.Columns[COL_CUOTA_RE].Size := 80;
     FHoja.Columns[COL_TOTAL].Size := 100;
     FHoja.Columns[COL_BASE_INVERSION].Size := 166;
     FHoja.Columns[COL_IVA_INVERSION].Size := 166;
+    if FResumenPorDocumento then
+    begin
+      FHoja.Columns[COL_BASE_INVERSION].Visible := False;
+      FHoja.Columns[COL_IVA_INVERSION].Visible := False;
+    end;
   finally
     FHoja.EndUpdate;
   end;
@@ -525,8 +541,11 @@ procedure TExportadorLibrosIvaExcel.EscribirTotalResumen(
   const AEmpresa, ALibro: string);
 begin
   FListado.Totales.Add(FFila);
-  W(FHoja, FFila, 0, Format(SFormatoTotalResumenLibrosIva,
-    [AEmpresa, UpperCase(ALibro)]), True, ssahRight);
+  if (AEmpresa = '') and (ALibro = '') then
+    W(FHoja, FFila, 0, STotalGeneralExpedidas, True, ssahRight)
+  else
+    W(FHoja, FFila, 0, Format(SFormatoTotalResumenLibrosIva,
+      [AEmpresa, UpperCase(ALibro)]), True, ssahRight);
   Merge(FHoja, FFila, 0, RCOL_BASE, 1);
   EscribirImporte(FFila, RCOL_BASE, FBase);
   EscribirImporte(FFila, RCOL_CUOTA_IVA, FCuotaIva);
@@ -546,7 +565,12 @@ var
   sClaveAnterior: string;
   sEmpresaAnterior: string;
   sLibroAnterior, sGrupo: string;
+  rBase, rIva, rRecargo, rTotal: Double;
 begin
+  rBase := 0;
+  rIva := 0;
+  rRecargo := 0;
+  rTotal := 0;
   FHoja := FControl.AddSheet(SNombreHojaResumenLibrosIva,
     TdxSpreadSheetTableView) as TdxSpreadSheetTableView;
   FListado := TListadoExcel.Create(FControl, FResumen,
@@ -581,9 +605,24 @@ begin
           sLibroAnterior := sGrupo;
           FListado.Filas.Add(FFila);
           EscribirLineaResumen;
+          if FResumenPorDocumento then
+          begin
+            rBase := rBase + Numero(FResumen, 'BASE');
+            rIva := rIva + Numero(FResumen, 'CUOTA_IVA');
+            rRecargo := rRecargo + Numero(FResumen, 'CUOTA_RE');
+            rTotal := rTotal + Numero(FResumen, 'TOTAL');
+          end;
           FResumen.Next;
         end;
         EscribirTotalResumen(sEmpresaAnterior, sLibroAnterior);
+        if FResumenPorDocumento then
+        begin
+          FBase := rBase;
+          FCuotaIva := rIva;
+          FCuotaRe := rRecargo;
+          FTotal := rTotal;
+          EscribirTotalResumen('', '');
+        end;
         FResumen.First;
       finally
         FResumen.EnableControls;
@@ -596,7 +635,7 @@ begin
     FHoja.Columns[RCOL_PORC_IVA].Size := 60;
     FHoja.Columns[RCOL_PORC_RE].Size := 60;
     FHoja.Columns[RCOL_DOCUMENTOS].Size := 70;
-    FHoja.Columns[RCOL_BASE].Size := 110;
+    FHoja.Columns[RCOL_BASE].Size := 135;
     FHoja.Columns[RCOL_CUOTA_IVA].Size := 100;
     FHoja.Columns[RCOL_CUOTA_RE].Size := 90;
     FHoja.Columns[RCOL_TOTAL].Size := 110;

@@ -94,6 +94,13 @@ begin
     F.FClaves := TStringList.Create;
     try
       TraducirDatosPublicacion(F);
+      // FormCreate de TfrmBase traduce el Caption por la jerarquía de
+      // clases y, sin clave propia, deja 'frmBase' (FZ-ISSUE-2088).
+      if Trim(Pagina.Nombre) = '' then
+        F.Caption := TextoConsultoria('Nueva consultoría') + ' · ' +
+          TextoConsultoria('Datos y publicación')
+      else
+        F.Caption := TextoConsultoria('Datos y publicación');
       F.btnPantallaPropia.Caption := TextoConsultoria('Menú e icono…');
       F.Preparar;
       Result := F.ShowModal = mrOk;

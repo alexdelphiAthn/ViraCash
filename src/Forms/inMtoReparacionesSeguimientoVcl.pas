@@ -56,6 +56,8 @@ type
     procedure AnadirEvidencia;
     procedure EditarClick(Sender: TObject);
     procedure EditarEvidencia;
+    procedure QuitarClick(Sender: TObject);
+    procedure QuitarEvidencia;
     procedure RefrescarClick(Sender: TObject);
     procedure SeleccionarClick(Sender: TObject);
     procedure RecibirFotos;
@@ -74,7 +76,7 @@ implementation
 
 uses
   System.SysUtils, System.IOUtils, System.Hash, Vcl.Imaging.pngimage,
-  Vcl.StdCtrls,
+  Vcl.StdCtrls, Vcl.Dialogs, System.UITypes,
   inLibReparacionesMovimientos, inMtoModalMovimientoReparacion,
   inLibMsgReparaciones, inLibMensajesVcl, inLibFotosNube,
   inLibViraCashApi, inMtoModalEvidenciaReparacion;
@@ -185,9 +187,10 @@ begin
   CrearBoton(SFotosRefrescar, 100, RefrescarClick);
   CrearBoton(SFotosAnadir, 165, AnadirClick);
   CrearBoton(SFotosEditar, 165, EditarClick);
+  CrearBoton(SFotosQuitar, 92, QuitarClick);
   FFase := TcxComboBox.Create(Self);
   FFase.Parent := FBotonera;
-  FFase.SetBounds(EscalarDpi(680), EscalarDpi(8), EscalarDpi(220), 26);
+  FFase.SetBounds(EscalarDpi(786), EscalarDpi(8), EscalarDpi(185), 26);
   FFase.Properties.DropDownListStyle := lsFixedList;
   FFase.Properties.Items.Add(SFotosTodasFases);
   FFase.ItemIndex := 0;
@@ -361,6 +364,27 @@ end;
 procedure TPanelFotosReparacion.EditarClick(Sender: TObject);
 begin
   Accion(EditarEvidencia);
+end;
+
+procedure TPanelFotosReparacion.QuitarClick(Sender: TObject);
+begin
+  Accion(QuitarEvidencia);
+end;
+
+procedure TPanelFotosReparacion.QuitarEvidencia;
+var
+  rOriginal: TEvidenciaReparacion;
+begin
+  if (FLista.ItemIndex < 0) or (FLista.ItemIndex >= Length(FIndices)) then
+    raise EArgumentException.Create(SFotosSeleccionarQuitar);
+  rOriginal := FEvidencias[FIndices[FLista.ItemIndex]];
+  if MessageDlg_fza(Format(SFotosConfirmarQuitar,
+    [FechaEvidenciaReparacion(rOriginal.Instante), rOriginal.Fase]),
+    mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes then
+  begin
+    QuitarEvidenciaReparacion(rOriginal, FEnlaces.Usuario);
+    RefrescarFotos;
+  end;
 end;
 
 procedure TPanelFotosReparacion.AnadirEvidencia;

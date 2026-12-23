@@ -72,6 +72,7 @@ type
     ccbFiltroAlmacen: TcxCheckComboBox;
     btnGuardarPrecargaCaja: TcxButton;
     alOperaciones: TActionList;
+    colFaseFactura: TcxGridDBColumn;
     actIrFacturaSimplif: TAction;
     btnImprimirDuplicado: TcxButton;
     actImprimirDuplicado: TAction;
@@ -240,6 +241,7 @@ type
       const ADependencias:
         TDependenciasOperacionesHistoricasCaja); reintroduce;
       overload;
+    function PuedeAccionMto(AAccion: TAccionPermisoMto): Boolean; override;
     procedure CrearTablaPrincipal; override;
     procedure ResetForm; override;
     procedure ResolverArtSkuActivo(out ACodArt, ACodSku: string); override;
@@ -434,9 +436,21 @@ begin
     ShowMto(Self.Owner, 'FacturasSimplif');
 end;
 
+function TfrmMtoCajaOperacionesHist.PuedeAccionMto(
+  AAccion: TAccionPermisoMto): Boolean;
+begin
+  Result := (AAccion in [apmConsultar, apmImprimir, apmExcel]) and
+    inherited PuedeAccionMto(AAccion);
+end;
+
 procedure TfrmMtoCajaOperacionesHist.CrearTablaPrincipal;
 begin
   inherited;
+  dsTablaG.AutoEdit := False;
+  cxGrdDBTabPrin.OptionsData.Editing := False;
+  cxGrdDBTabPrin.OptionsData.Inserting := False;
+  cxGrdDBTabPrin.OptionsData.Deleting := False;
+  btnGrabar.Visible := False;
   FDependenciasInyeccion.Validar;
   dmmCajaOperacionesHist := tdmDataModule as TdmCajaOperacionesHist;
   FRepositorioPersistencia :=
@@ -483,7 +497,7 @@ begin
   // Persiana de filtros de carga: arranca colapsada (igual que el Mto de
   // articulos); se despliega al pulsar la cabecera.
   pnlContFiltrosCaja.Visible := False;
-  pnlFiltrosCaja.Height := 22;
+  pnlFiltrosCaja.Height := btnToggleFiltrosCaja.Height;
   btnToggleFiltrosCaja.Caption := SCaptionFiltrosCargaContraido;
   // Poblar combos, leer preferencias y dejar el SQL filtrado preparado. NO
   // abrimos aqui: la query esta Active=False en su .dfm y la apertura con
@@ -1014,7 +1028,7 @@ begin
   pnl := TPanel.Create(Self);
   pnl.Parent := APagina;
   pnl.Align := alTop;
-  pnl.Height := 38;
+  pnl.Height := ScaleValue(42);
   pnl.BevelOuter := bvNone;
   pnl.ParentBackground := False;
   pnl.Color := clBtnFace;
@@ -1028,12 +1042,11 @@ begin
       btn.Action := AAcciones[i];
       btn.Left := iLeft;
       btn.Top := 5;
-      btn.Height := 28;
-      iAncho := 28 + Length(AAcciones[i].Caption) * 7;
-      if iAncho < 112 then
-        iAncho := 112;
-      if iAncho > 180 then
-        iAncho := 180;
+      btn.Height := ScaleValue(32);
+      Canvas.Font.Assign(btn.Font);
+      iAncho := Canvas.TextWidth(AAcciones[i].Caption) + ScaleValue(40);
+      if iAncho < ScaleValue(112) then
+        iAncho := ScaleValue(112);
       btn.Width := iAncho;
       btn.ShowHint := True;
       btn.ParentShowHint := False;
@@ -1926,20 +1939,24 @@ end;
 
 procedure TfrmMtoCajaOperacionesHist.btnToggleFiltrosCajaClick(
                                                             Sender: TObject);
-const
-  ALTO_CABECERA = 22;
-  ALTO_CONTENIDO = 38;
+var
+  I, Alto: Integer;
 begin
-  // Persiana: alterna visibilidad y altura del contenedor de filtros.
   pnlContFiltrosCaja.Visible := not pnlContFiltrosCaja.Visible;
   if pnlContFiltrosCaja.Visible then
   begin
-    pnlFiltrosCaja.Height := ALTO_CABECERA + ALTO_CONTENIDO;
+    Alto := 0;
+    for I := 0 to pnlContFiltrosCaja.ControlCount - 1 do
+      with pnlContFiltrosCaja.Controls[I] do
+        if Top + Height > Alto then
+          Alto := Top + Height;
+    pnlFiltrosCaja.Height := btnToggleFiltrosCaja.Height + Alto +
+      ScaleValue(10);
     btnToggleFiltrosCaja.Caption := SCaptionFiltrosCargaExpandido;
   end
   else
   begin
-    pnlFiltrosCaja.Height := ALTO_CABECERA;
+    pnlFiltrosCaja.Height := btnToggleFiltrosCaja.Height;
     btnToggleFiltrosCaja.Caption := SCaptionFiltrosCargaContraido;
   end;
 end;
@@ -2016,7 +2033,7 @@ begin
     FRepositorioPersistencia.PrepararConsulta(ObtenerFiltros);
   end;
   pnlContFiltrosCaja.Visible := False;
-  pnlFiltrosCaja.Height := 22;
+  pnlFiltrosCaja.Height := btnToggleFiltrosCaja.Height;
   btnToggleFiltrosCaja.Caption := SCaptionFiltrosCargaContraido;
   inherited;
 end;

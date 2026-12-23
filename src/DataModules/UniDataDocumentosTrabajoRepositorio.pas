@@ -1955,6 +1955,17 @@ begin
       FConexion.StartTransaction;
     try
       ValidarAlmacenEmpresa(FConexion, ADestino.Empresa, ADestino.Almacen);
+      Consulta.SQL.Text :=
+        'SELECT CODIGO_ALM_DTL FROM fza_documentos_trabajo_lineas ' +
+        'WHERE ID_DTR_DTL = :ID AND TRIM(COALESCE(CODIGO_ALM_DTL, ' +
+        ''''')) <> '''' AND CODIGO_ALM_DTL <> :ALM LIMIT 1 FOR UPDATE';
+      Consulta.ParamByName('ID').AsLargeInt := AIdDocumento;
+      Consulta.ParamByName('ALM').AsString := ADestino.Almacen;
+      Consulta.Open;
+      if not Consulta.IsEmpty then
+        raise EValidacionBBDD.CreateFmt(SErrorInventarioVariasTiendas,
+          [ADestino.Almacen, Consulta.Fields[0].AsString]);
+      Consulta.Close;
       Consulta.SQL.Text := SQL_CREAR_INVENTARIO;
       AsignarFechaFormaPago(Consulta, ADestino);
       Consulta.ParamByName('EMP').AsString := ADestino.Empresa;

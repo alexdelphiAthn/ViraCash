@@ -65,6 +65,7 @@ uses
 type
   TcxPageControlPropertiesAccess = class(TcxPageControlProperties);
   TAccesoBotonCancelar = class(TcxButton);
+  TAccesoEditor = class(TcxCustomEdit);
   THackWinControl = class(TWinControl);
   TfrmMtoGen = class(TfrmBase, IMantenimientoEmbebido,
     IVentanaSeparable, IAutorizacionExcelMto)
@@ -224,14 +225,14 @@ type
     function AplicacionCerrando: Boolean;
     function ObtenerConsultaGuias: TUniQuery;
     function FiltroGridActivo: Boolean;
+    function ListaFiltradaVacia: Boolean;
     function FotoArticuloVisible: Boolean;
     function SolicitarDestinoPerfil(
       const ADescripcion: string;
       ADescripcionEditable: Boolean;
       out APermisos: string): Boolean;
     procedure MoverRegistroGridFiltrado(AAvanzar: Boolean);
-    procedure ConfirmarEdicionNavegador(AntesDeInsertar: Boolean);
-    procedure InsertarRegistroSinQuedarAMedias;
+    procedure ConfirmarEdicionNavegador;
     procedure NavegadorButtonClick(Sender: TObject;
                                    AButtonIndex: Integer;
                                    var ADone: Boolean);
@@ -251,10 +252,13 @@ type
     procedure Loaded; override;
     procedure RecuperarDocumentoEliminado(const AAviso: string = '');
     procedure PrepararAltaRegistro; virtual;
+    function InsertarRegistroSinQuedarAMedias: Boolean;
+    function ResolverCambiosAlNavegar: Boolean;
+    function EditorDatosActivo: TcxCustomEdit;
     procedure AplicarBusquedaLista(const ABusqueda: string); virtual;
     function PrepararFichaDesdeListaFiltrada: Boolean; virtual;
     function HayEdicionesPendientes: Boolean;
-    function HayEditorGridModificado: Boolean;
+    function HayEditorGridModificado: Boolean; virtual;
     // Para pantallas cuyo artículo / SKU depende de la pestaña activa:
     // el visor Ctrl+F vuelve a preguntarlo si sigue a este Mto.
     procedure RefrescarFotoArticulo;
@@ -346,8 +350,8 @@ type
     tsFichCab:TcxTabSheet;
     tsFichBut:TcxTabSheet;
     EsInstanciaBusqueda: Boolean;
+    procedure ConservarEdicionParaBloqueo;
     function CloseQuery: Boolean; override;
-    function GuardarParaBloqueo: Boolean; virtual;
     function CloseQueryAlCambiarEmpresa(
       const AEmpresaDestino: string): Boolean;
     procedure ConfigurarVentanaGestionada(
@@ -584,8 +588,58 @@ begin
   FGuardianBorrado.ComprobarPermisoGrabar(dsTablaG.State);
 end;
 
-procedure TfrmMtoGen.PrepararGuardado;
+procedure TfrmMtoGen.ConservarEdicionParaBloqueo;
+var
+  I: Integer;
+  Editor: TcxCustomEdit;
+  Enlace: TcxDBEditDataBinding;
+  Datos: TDataSet;
 begin
+  // El menú de la ventana principal puede tener ya el foco cuando
+  // se bloquea una ficha separada. No depender de Screen.ActiveControl.
+  for I := 0 to ComponentCount - 1 do
+    if Components[I] is TcxCustomEdit then
+    begin
+      Editor := TcxCustomEdit(Components[I]);
+      if Editor.EditModified and
+         (TAccesoEditor(Editor).DataBinding is TcxDBEditDataBinding) then
+      begin
+        Enlace := TcxDBEditDataBinding(TAccesoEditor(Editor).DataBinding);
+        if Assigned(Enlace.DataSource) then
+        begin
+          Datos := Enlace.DataSource.DataSet;
+          if Assigned(Datos) and (Datos.State in dsEditModes) then
+          begin
+            // Actualizar el búfer en memoria, sin guardar la ficha.
+            Editor.PostEditValue;
+            Datos.UpdateRecord;
+          end;
+        end;
+      end;
+    end;
+end;
+
+procedure TfrmMtoGen.PrepararGuardado;
+var
+  Editor: TcxCustomEdit;
+  I: Integer;
+  Celda: TcxGridEditingController;
+begin
+  Editor := EditorDatosActivo;
+  if Assigned(Editor) then
+  begin
+    if not Editor.ValidateEdit then
+      Abort;
+    Editor.PostEditValue;
+  end;
+  for I := 0 to ComponentCount - 1 do
+    if Components[I] is TcxGridDBTableView then
+    begin
+      Celda := TcxGridDBTableView(Components[I]).Controller.EditingController;
+      if Celda.IsEditing and Assigned(Celda.Edit) and
+         (Celda.Edit.EditModified or Celda.Edit.ModifiedAfterEnter) then
+        Celda.HideEdit(True);
+    end;
 end;
 
 procedure TfrmMtoGen.NotificarGuardado;
@@ -768,21 +822,20 @@ begin
   end;
 end;
 
-function TfrmMtoGen.GuardarParaBloqueo: Boolean;
+function TfrmMtoGen.EditorDatosActivo: TcxCustomEdit;
 var
-  i: Integer;
-  Editor: TcxGridEditingController;
+  Control: TWinControl;
 begin
-  for i := 0 to ComponentCount - 1 do
-    if Components[i] is TcxGridDBTableView then
-    begin
-      Editor := TcxGridDBTableView(Components[i]).Controller.EditingController;
-      if Editor.IsEditing then
-        Editor.HideEdit(True);
-    end;
-  if HayEdicionesPendientes then
-    btnGrabar.Click;
-  Result := not (HayEdicionesPendientes or HayEditorGridModificado);
+  Result := nil;
+  Control := ControlConFoco;
+  while (Control <> nil) and (Control <> Self) and (Result = nil) do
+  begin
+    if (Control is TcxCustomEdit) and
+       (TAccesoEditor(Control).DataBinding is TcxDBEditDataBinding) and
+       TcxCustomEdit(Control).EditModified then
+      Result := TcxCustomEdit(Control);
+    Control := Control.Parent;
+  end;
 end;
 
 function TfrmMtoGen.CloseQueryAlCambiarEmpresa(
@@ -846,7 +899,10 @@ end;
 
 procedure TfrmMtoGen.GuardarAlCerrarMantenimiento;
 begin
-  btnGrabarClick(Self);
+  if Assigned(btnGrabar.OnClick) then
+    btnGrabar.OnClick(btnGrabar)
+  else
+    btnGrabarClick(Self);
 end;
 
 function TfrmMtoGen.HayEdicionesPendientes: Boolean;
@@ -859,7 +915,7 @@ var
   i: Integer;
   Edicion: TcxGridEditingController;
 begin
-  Result := False;
+  Result := EditorDatosActivo <> nil;
   i := 0;
   while (i < ComponentCount) and not Result do
   begin
@@ -2382,6 +2438,14 @@ begin
       FAnfitrionMto.CancelarEdicionesPantallas;
     Key := 0;
   end
+  // Intro aplica el filtro sin saltar al botón Salir.
+  else if (Key = VK_RETURN) and (Shift = []) and
+          Assigned(edtBusqGlobal) and edtBusqGlobal.Focused then
+  begin
+    Key := 0;
+    tmrBusqGlobalTimer(edtBusqGlobal);
+    edtBusqGlobal.SelectAll;
+  end
   // RETURN sin control activo -> simular Tab. Los modificadores se respetan:
   // Ctrl+Enter es el ClickKey estandar de los EditButton y Alt+Enter tampoco
   // debe convertirse en una combinacion de navegacion. En una pestana
@@ -2809,6 +2873,13 @@ begin
             not cxGrdDBTabPrin.DataController.Filter.IsEmpty;
 end;
 
+// El dataset conserva la última fila aunque el filtro del grid la oculte.
+function TfrmMtoGen.ListaFiltradaVacia: Boolean;
+begin
+  Result := (pcPantalla.ActivePage = tsLista) and FiltroGridActivo and
+    (cxGrdDBTabPrin.DataController.RowCount = 0);
+end;
+
 procedure TfrmMtoGen.MoverRegistroGridFiltrado(AAvanzar: Boolean);
 var
   iFila: Integer;
@@ -2836,18 +2907,13 @@ procedure TfrmMtoGen.PrepararAltaRegistro;
 begin
 end;
 
-// Insert primero confirma la edición anterior. Separarla del alta nueva
-// evita que el Cancel de un fallo en AfterInsert descarte lo ya escrito.
-procedure TfrmMtoGen.ConfirmarEdicionNavegador(AntesDeInsertar: Boolean);
+procedure TfrmMtoGen.ConfirmarEdicionNavegador;
 var
   Datos: TDataSet;
 begin
   Datos := dsTablaG.DataSet;
   try
-    if AntesDeInsertar then
-      Datos.CheckBrowseMode
-    else
-      Datos.Post;
+    Datos.Post;
   except
     on E: ERegistroDuplicadoBBDD do
       AvisarRegistroDuplicado(Datos.Name, E.ClavePrimaria);
@@ -2863,14 +2929,37 @@ end;
 // valores por defecto, serie, BBDD sin una migracion...), la ficha no se
 // queda «Insertando» con la cabecera a medias: se cancela el alta y el
 // error se muestra igual (FZ-ISSUE-237).
-procedure TfrmMtoGen.InsertarRegistroSinQuedarAMedias;
+function TfrmMtoGen.ResolverCambiosAlNavegar: Boolean;
+begin
+  Result := not (HayEdicionesPendientes or HayEditorGridModificado);
+  if not Result then
+  begin
+    case MessageDlg_fza(SPreguntaCambioRegistro, mtConfirmation,
+      [mbYes, mbNo, mbCancel], 0, mbCancel) of
+      mrYes:
+      begin
+        GuardarAlCerrarMantenimiento;
+        Result := not (HayEdicionesPendientes or HayEditorGridModificado);
+      end;
+      mrNo:
+      begin
+        CancelarGridsFormulario(Self, True);
+        ObtenerModeloMantenimiento.Cancelar;
+        Result := True;
+      end;
+    end;
+  end;
+end;
+
+function TfrmMtoGen.InsertarRegistroSinQuedarAMedias: Boolean;
 var
   oDataSet: TDataSet;
 begin
+  Result := ResolverCambiosAlNavegar;
+  if not Result then
+    Exit;
   oDataSet := dsTablaG.DataSet;
   PrepararAltaRegistro;
-  if (oDataSet.State in dsEditModes) or HayDetalleEnEdicion then
-    ConfirmarEdicionNavegador(True);
   try
     oDataSet.Insert;
     // Reafirmar ficha y foco tras completar los valores del alta.
@@ -2885,9 +2974,17 @@ end;
 procedure TfrmMtoGen.NavegadorButtonClick(Sender: TObject;
   AButtonIndex: Integer; var ADone: Boolean);
 begin
+  if (AButtonIndex in [NBDI_FIRST..NBDI_LAST]) and
+     not ResolverCambiosAlNavegar then
+  begin
+    ADone := True;
+    Exit;
+  end;
   // El filtro pertenece al grid, no al dataset del navegador.
-  if FiltroGridActivo and
-     (AButtonIndex in [NBDI_PRIOR, NBDI_NEXT]) then
+  if (AButtonIndex = NBDI_DELETE) and ListaFiltradaVacia then
+    ADone := True
+  else if FiltroGridActivo and
+          (AButtonIndex in [NBDI_PRIOR, NBDI_NEXT]) then
   begin
     MoverRegistroGridFiltrado(AButtonIndex = NBDI_NEXT);
     ADone := True;
@@ -2901,7 +2998,7 @@ begin
   else if (AButtonIndex = NBDI_POST) and (dsTablaG.State in dsEditModes) then
   begin
     ADone := True;
-    ConfirmarEdicionNavegador(False);
+    ConfirmarEdicionNavegador;
   end
   else if VolverAListaAlDescartarCabecera and
     (AButtonIndex in [NBDI_DELETE, NBDI_CANCEL]) then
@@ -2944,7 +3041,7 @@ end;
 procedure TfrmMtoGen.actEliminarRegistroUpdate(Sender: TObject);
 begin
   TAction(Sender).Enabled :=
-    ControladorMantenimiento.PuedeEliminar and
+    not ListaFiltradaVacia and ControladorMantenimiento.PuedeEliminar and
     (dsTablaG.State = dsBrowse) and
     not FocoEnRejillaSecundaria(ControlConFoco);
 end;
@@ -2956,7 +3053,7 @@ end;
 
 procedure TfrmMtoGen.actEliminarRegistroExecute(Sender: TObject);
 begin
-  if ControladorMantenimiento.PuedeEliminar then
+  if not ListaFiltradaVacia and ControladorMantenimiento.PuedeEliminar then
   begin
     ControladorMantenimiento.Eliminar;
     if VolverAListaAlDescartarCabecera and tsLista.TabVisible then
@@ -2984,13 +3081,13 @@ end;
 
 procedure TfrmMtoGen.actPrimerRegistroExecute(Sender: TObject);
 begin
-  if PuedeCambiarRegistroPorTecla then
+  if PuedeCambiarRegistroPorTecla and ResolverCambiosAlNavegar then
     dsTablaG.DataSet.First;
 end;
 
 procedure TfrmMtoGen.actUltimoRegistroExecute(Sender: TObject);
 begin
-  if PuedeCambiarRegistroPorTecla then
+  if PuedeCambiarRegistroPorTecla and ResolverCambiosAlNavegar then
     dsTablaG.DataSet.Last;
 end;
 
@@ -3183,6 +3280,7 @@ begin
     procedure
     begin
       if (not (csDestroying in ComponentState)) and
+         not (dsTablaG.State in dsEditModes) and
          edtBusqGlobal.CanFocus then
         edtBusqGlobal.SetFocus;
     end);
@@ -3200,7 +3298,7 @@ begin
      (pcPantalla.ActivePage = tsLista) and
      not FActivandoFichaDesdeDM and not EsInstanciaBusqueda and
      FiltroGridActivo then
-    AllowChange := PrepararFichaDesdeListaFiltrada;
+    AllowChange := not ListaFiltradaVacia and PrepararFichaDesdeListaFiltrada;
 end;
 
 function TfrmMtoGen.PrepararFichaDesdeListaFiltrada: Boolean;

@@ -82,15 +82,16 @@ const
     '(CODIGO_ART_ACA, ID_AC_ACA, ID_VA_ACA, ORDEN_ACA, ' +
     'ESGENERACION_AUTO_ACA, INSTANTE_ALTA, USUARIO_ALTA, ' +
     'USUARIO_MODIF) ' +
-    'SELECT :art, 0, va.ID_ATB_VA, va.ORDEN_VA, ''S'', ' +
+    'SELECT :art, 0, va.ID_ATB_VA, ' +
+    'GREATEST(1, COALESCE(va.ORDEN_VA, 1)), ''S'', ' +
     'CURRENT_TIMESTAMP, ''SISTEMA'', ''SISTEMA'' ' +
     'FROM fza_variaciones_atributos va WHERE va.ID_VAR_VA = :var';
   SQL_NORMALIZAR_ORDEN_FILAS =
     'UPDATE fza_articulos_conjuntos_asign aca ' +
     'JOIN fza_variaciones_atributos va ' +
     'ON va.ID_ATB_VA = aca.ID_VA_ACA AND va.ID_VAR_VA = :var ' +
-    'SET aca.ORDEN_ACA = va.ORDEN_VA ' +
-    'WHERE aca.CODIGO_ART_ACA = :art AND aca.ORDEN_ACA = 0';
+    'SET aca.ORDEN_ACA = GREATEST(1, COALESCE(va.ORDEN_VA, 1)) ' +
+    'WHERE aca.CODIGO_ART_ACA = :art AND COALESCE(aca.ORDEN_ACA,0) < 1';
   SQL_OBTENER_CONJUNTO =
     'SELECT aca.ID_AC_ACA, ac.NOMBRE_AC ' +
     'FROM fza_articulos_conjuntos_asign aca ' +

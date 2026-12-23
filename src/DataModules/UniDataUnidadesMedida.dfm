@@ -1,6 +1,8 @@
 ﻿inherited dmUnidadesMedida: TdmUnidadesMedida
   PixelsPerInch = 120
   inherited unqryTablaG: TUniQuery
+    BeforePost = unqryTablaGBeforePost
+    BeforeDelete = unqryTablaGBeforeDelete
     SQLInsert.Strings = (
       'INSERT INTO `fza_unidades_medida`'
       '  (`CODIGO_UNIMED`, `DESCRIPCION_UNIMED`, `DECIMALES_UNIMED`,'

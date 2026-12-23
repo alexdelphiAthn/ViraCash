@@ -30,6 +30,7 @@ uses
   frxExportBaseDialog, frxExportPDF, frxSmartMemo, frLocalization,
   frLanguageSpanish, frxExportBaseImageSettingsDialog, frCoreClasses,
   JvComponentBase, JvEnterTab, Vcl.Menus, System.Actions, Vcl.ActnList,
+  inLibContextoSesionIntf,
   inLibInformesCajaPersistenciaIntf, inLibCajaPantallaInyeccion,
   inLibResumenSeleccionesInforme, inLibInformeTabular,
   inLibBalanceCantidades, dxSpreadSheet;
@@ -79,6 +80,7 @@ type
     procedure clbUbicacionesMouseUp(Sender: TObject;
       Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
   private
+    FCajaActiva: TUbicacionSesion;
     FAlmacenesUbicacion: TStringList;
     FCajasUbicacion: TStringList;
     FEmpresasUbicacion: TStringList;
@@ -110,7 +112,7 @@ type
     function ElegirOpcionFiltro(AFiltro: TFiltroOperacionesVentaCaja;
       const ATitulo: string; out AValor: string): Boolean;
     procedure IniciarDocumentoOperacionesVenta(Sender: TObject);
-    procedure AsegurarUbicacionSeleccionada;
+
     procedure CargarUbicaciones;
     function ConstruirSolicitud:
       TSolicitudOperacionesVentaCaja;
@@ -131,7 +133,8 @@ type
       const ANombreDatos: string); static;
     constructor Create(
       AOwner: TComponent;
-      const ARepositorio: IRepositorioInformesCaja); reintroduce;
+      const ARepositorio: IRepositorioInformesCaja;
+      const ACajaActiva: TUbicacionSesion); reintroduce;
       overload;
     function CloseQuery: Boolean; override;
     procedure AfterReportLoaded; override;
@@ -150,6 +153,8 @@ uses
 {$R *.dfm}
 
 resourcestring
+  SElegirCajaListado = 'Marque al menos una caja para el listado.';
+  SRangoListado = 'La fecha final debe ser igual o posterior a la inicial.';
   STituloHoraOperacion = 'Hora';
   STituloBuscarFiltroVentas = 'Buscar %s';
   SColumnaDescripcionFiltroVentas = 'Descripción';
@@ -317,39 +322,13 @@ end;
 
 constructor TfrmPrintOperacionesVenta.Create(
   AOwner: TComponent;
-  const ARepositorio: IRepositorioInformesCaja);
+  const ARepositorio: IRepositorioInformesCaja;
+  const ACajaActiva: TUbicacionSesion);
 begin
+  FCajaActiva := ACajaActiva;
   ValidarDependenciaCaja(ARepositorio, 'informes de Caja');
   FRepositorioPersistencia := ARepositorio;
   inherited Create(AOwner);
-end;
-
-procedure TfrmPrintOperacionesVenta.AsegurarUbicacionSeleccionada;
-var
-  i: Integer;
-begin
-  if not FRestringido then
-  begin
-    if NumeroUbicacionesMarcadas = 0 then
-    begin
-      for i := 0 to clbUbicaciones.Items.Count - 1 do
-      begin
-        if SameText(
-             FEmpresasUbicacion[i],
-             UbicacionSesion.Empresa) and
-           SameText(
-             FAlmacenesUbicacion[i],
-             UbicacionSesion.Almacen) and
-           SameText(
-             FCajasUbicacion[i],
-             UbicacionSesion.Caja) then
-          clbUbicaciones.Items[i].State := cbsChecked;
-      end;
-    end;
-    if (NumeroUbicacionesMarcadas = 0) and
-       (clbUbicaciones.Items.Count > 0) then
-      clbUbicaciones.Items[0].State := cbsChecked;
-  end;
 end;
 
 procedure TfrmPrintOperacionesVenta.AfterReportLoaded;
@@ -757,13 +736,12 @@ begin
       item := clbUbicaciones.Items.Add;
       item.Text := Format(
         '%s - %s  |  %s - %s  |  %s - %s',
-        [sEmpresa, Ubicacion.NombreEmpresa,
-         sAlmacen, Ubicacion.NombreAlmacen,
-         sCaja, Ubicacion.NombreCaja]);
+        [sAlmacen, Ubicacion.NombreAlmacen, sCaja, Ubicacion.NombreCaja,
+         sEmpresa, Ubicacion.NombreEmpresa]);
       item.State := cbsUnchecked;
-      if SameText(sEmpresa, UbicacionSesion.Empresa) and
-         SameText(sAlmacen, UbicacionSesion.Almacen) and
-         SameText(sCaja, UbicacionSesion.Caja) then
+      if SameText(sEmpresa, FCajaActiva.Empresa) and
+         SameText(sAlmacen, FCajaActiva.Almacen) and
+         SameText(sCaja, FCajaActiva.Caja) then
       begin
         item.State := cbsChecked;
       end;
@@ -774,7 +752,6 @@ begin
   finally
     clbUbicaciones.Items.EndUpdate;
   end;
-  AsegurarUbicacionSeleccionada;
 end;
 
 destructor TfrmPrintOperacionesVenta.Destroy;
@@ -794,13 +771,15 @@ begin
   begin
     dteDesde.Date := EncodeDate(YearOf(Date), 1, 1);
     dteHasta.Date := Date;
-    edtEmpresa.Text := UbicacionSesion.Empresa;
-    edtAlmacen.Text := UbicacionSesion.Almacen;
-    edtCaja.Text := UbicacionSesion.Caja;
+    edtEmpresa.Text := FCajaActiva.Empresa;
+    edtAlmacen.Text := FCajaActiva.Almacen;
+    edtCaja.Text := FCajaActiva.Caja;
     FRestringido := RestriccionEmpAlmCajaActiva(
       ContextoSesion,
       ParametrosApp);
-    ClientWidth := 900;
+    ClientWidth := 1040;
+    pcOpciones.Width := ClientWidth - pcOpciones.Left - pnl1.Width - 6;
+    clbUbicaciones.Width := pcOpciones.Width - 32;
     tsUbicaciones.TabVisible := not FRestringido;
     if FRestringido then
     begin
@@ -869,9 +848,6 @@ begin
     dteDesde.Date := EncodeDate(YearOf(Date), 1, 1);
   if dteHasta.Date <= 0 then
     dteHasta.Date := Date;
-  if dteHasta.Date < dteDesde.Date then
-    dteHasta.Date := dteDesde.Date;
-  AsegurarUbicacionSeleccionada;
   // Mantener el resultado anterior hasta enlazar el nuevo por completo.
   Solicitud := ConstruirSolicitud;
   if (Solicitud.NombreAtributo = '') <> (Solicitud.ValorAtributo = '') then
@@ -973,7 +949,10 @@ begin
   if Result.FechaHasta <= 0 then
     Result.FechaHasta := Date;
   if Result.FechaHasta < Result.FechaDesde then
-    Result.FechaHasta := Result.FechaDesde;
+  begin
+    ShowMessage_fza(SRangoListado);
+    Abort;
+  end;
   Result.Talla := Trim(edtFiltroTalla.Text);
   Result.Color := Trim(edtFiltroColor.Text);
   Result.Copa := Trim(edtFiltroCopa.Text);
@@ -982,12 +961,17 @@ begin
   Result.CodigoArqueo := Trim(edtCodigoArqueo.Text);
   Result.CodigoEmpleado := Trim(edtFiltroEmpleado.Text);
   SetLength(Result.Ubicaciones, 0);
-  if FRestringido or (NumeroUbicacionesMarcadas = 0) then
+  if not FRestringido and (NumeroUbicacionesMarcadas = 0) then
+  begin
+    ShowMessage_fza(SElegirCajaListado);
+    Abort;
+  end;
+  if FRestringido then
   begin
     SetLength(Result.Ubicaciones, 1);
-    Result.Ubicaciones[0].Empresa := UbicacionSesion.Empresa;
-    Result.Ubicaciones[0].Almacen := UbicacionSesion.Almacen;
-    Result.Ubicaciones[0].Caja := UbicacionSesion.Caja;
+    Result.Ubicaciones[0].Empresa := FCajaActiva.Empresa;
+    Result.Ubicaciones[0].Almacen := FCajaActiva.Almacen;
+    Result.Ubicaciones[0].Caja := FCajaActiva.Caja;
   end
   else
   begin
@@ -1058,13 +1042,21 @@ begin
      (Component is TfrxMemoView) then
   begin
     MemoColorBasico := TfrxMemoView(Component);
-    if Assigned(FDatos) and
-       HexAColor(
-         FDatos.FieldByName('HEX_COLOR_BASICO').AsString,
-         ColorBasico) then
-      MemoColorBasico.Color := ColorBasico
-    else
-      MemoColorBasico.Color := clWhite;
+    MemoColorBasico.Color := clNone;
+    MemoColorBasico.Frame.Typ := [];
+    if Assigned(FDatos) and FDatos.Active and not FDatos.IsEmpty then
+    begin
+      ColorBasico := clNone;
+      if not HexAColor(FDatos.FieldByName('HEX_COLOR_BASICO').AsString,
+        ColorBasico) and
+        SameText(Trim(FDatos.FieldByName('COLOR').AsString), 'NEGRO') then
+        ColorBasico := clBlack;
+      if ColorBasico <> clNone then
+      begin
+        MemoColorBasico.Color := ColorBasico;
+        MemoColorBasico.Frame.Typ := [ftLeft, ftRight, ftTop, ftBottom];
+      end;
+    end;
   end
   else if (Component is TfrxMemoView) and (FRotuloEjeColor <> '') and
           SameText(Component.Name, 'MemoHColor') then

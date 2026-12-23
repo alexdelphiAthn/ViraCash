@@ -177,7 +177,7 @@ type
     procedure ActualizarSkuActivo(const aSku, aActivo: string);
     procedure UpsertCosteSku(const aSku: string;
                              aPrecioField, aFechaField: TField);
-    procedure EliminarCosteSku(const aSku: string);
+    procedure EliminarDatosSku(const aSku: string);
     procedure ReconstruirColumnasStock(AVista: TcxGridDBTableView);
     procedure AplicarAnchosColumnasStock(AVista: TcxGridDBTableView);
     procedure AplicarDecimalesStock(const ATipoCantidad: string);
@@ -310,7 +310,7 @@ uses
   UniDataPrestaShopEncolado,
   UniDataValoresAutomaticosRepositorio,
   inLibCodigosSinBarra,
-  inLibMsgArticulos, inLibErroresBBDD,
+  UniDataTarifas, inLibMsgArticulos, inLibErroresBBDD,
   inLibTraspasosPendientesTexto,
   inLibTrazabilidad, inLibMsgTrazabilidad, inLibEAN13,
   UniDataStockConsultaRepositorio, inLibStockConsultaPersistenciaIntf;
@@ -987,7 +987,13 @@ begin
   // Sin FK declarada, la fila de coste quedaría huérfana al borrar el SKU:
   // la limpiamos antes de que el framework dispare el DELETE sobre
   // fza_articulos_skus.
-  EliminarCosteSku(DataSet.FieldByName('CODIGO_UNIDAD_SKU').AsString);
+  IniciarBorradoTransaccional;
+  try
+    EliminarDatosSku(DataSet.FieldByName('CODIGO_UNIDAD_SKU').AsString);
+  except
+    RevertirBorradoTransaccional;
+    raise;
+  end;
 end;
 
 procedure TdmArticulos.unqrySkusAfterPost(DataSet: TDataSet);
@@ -1000,6 +1006,7 @@ end;
 
 procedure TdmArticulos.unqrySkusAfterDelete(DataSet: TDataSet);
 begin
+  ConfirmarBorradoTransaccional(DataSet);
   EncolarArticuloPrestaShop(
     unqrySkus.Connection,
     FCodigoArticuloSkuBorrado,
@@ -1059,23 +1066,43 @@ begin
   end;
 end;
 
-procedure TdmArticulos.EliminarCosteSku(const aSku: string);
+procedure TdmArticulos.EliminarDatosSku(const aSku: string);
 var
-  qry: TUniQuery;
-begin
-  if Trim(aSku) <> '' then
+  Consulta: TUniQuery;
+
+  procedure Borrar(const ASQL: string);
   begin
-    qry := TUniQuery.Create(nil);
-    try
-      qry.Connection := ConexionPrincipal;
-      qry.SQL.Text :=
-        'DELETE FROM fza_articulos_skus_costes ' +
-        ' WHERE CODIGO_UNIDAD_SKU_SKUC = :SKU';
-      qry.ParamByName('SKU').AsString := aSku;
-      qry.ExecSQL;
-    finally
-      FreeAndNil(qry);
-    end;
+    Consulta.SQL.Text := ASQL;
+    Consulta.ParamByName('SKU').AsString := aSku;
+    Consulta.ExecSQL;
+  end;
+
+begin
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := unqryTablaG.Connection;
+    if ExisteFila('SELECT 1 FROM fza_movimientos_almacen ' +
+      'WHERE CODIGO_UNIDAD_MOV = :U', [aSku]) or
+      ExisteFila('SELECT 1 FROM fza_articulos_stockactual ' +
+      'WHERE CODIGO_UNIDAD_STK = :U AND CANTIDAD_STK <> 0', [aSku]) then
+      raise EValidacionBBDD.Create(SSkuConMovimientos);
+    // El básico se comparte entre tallas del mismo artículo y color.
+    Borrar('DELETE b FROM fza_articulos_atributos_basicos b ' +
+      'JOIN fza_articulos_skus k ON k.CODIGO_ART_SKU = b.CODIGO_ART_AAB ' +
+      'JOIN fza_atributos_sku v ON v.CODIGO_UNIDAD_SKU_SA = ' +
+      'k.CODIGO_UNIDAD_SKU AND v.ID_AV_SA = b.ID_AV_AAB ' +
+      'WHERE k.CODIGO_UNIDAD_SKU = :SKU AND NOT EXISTS (' +
+      'SELECT 1 FROM fza_articulos_skus h JOIN fza_atributos_sku t ' +
+      'ON t.CODIGO_UNIDAD_SKU_SA = h.CODIGO_UNIDAD_SKU ' +
+      'WHERE h.CODIGO_ART_SKU = k.CODIGO_ART_SKU ' +
+      'AND h.CODIGO_UNIDAD_SKU <> k.CODIGO_UNIDAD_SKU ' +
+      'AND t.ID_AV_SA = b.ID_AV_AAB)');
+    Borrar('DELETE FROM fza_codigos_barras WHERE CODIGO_UNIDAD_CB = :SKU');
+    Borrar('DELETE FROM fza_atributos_sku WHERE CODIGO_UNIDAD_SKU_SA = :SKU');
+    Borrar('DELETE FROM fza_articulos_skus_costes ' +
+      'WHERE CODIGO_UNIDAD_SKU_SKUC = :SKU');
+  finally
+    Consulta.Free;
   end;
 end;
 
@@ -1150,6 +1177,12 @@ begin
     if StartsText(PREFIJO_VENTAS_CELDA_STOCK, NombreCampo) or
        StartsText(PREFIJO_RECIBIR_CELDA_STOCK, NombreCampo) then
     begin
+      if StartsText(PREFIJO_VENTAS_CELDA_STOCK, NombreCampo) then
+        Columna.Caption := SLeyendaVentasStock + ' ' +
+          Copy(NombreCampo, Length(PREFIJO_VENTAS_CELDA_STOCK) + 1)
+      else
+        Columna.Caption := SLeyendaRecibirStock + ' ' +
+          Copy(NombreCampo, Length(PREFIJO_RECIBIR_CELDA_STOCK) + 1);
       Columna.Visible := False;
       Columna.VisibleForCustomization := False;
     end
@@ -1163,7 +1196,8 @@ begin
     // FZ-ISSUE-251: pendiente de traspaso y disponible (script 770); el
     // codigo del almacen solo sirve para el detalle del doble clic.
     else if EsColumnaPendienteTraspasoStock(NombreCampo) or
-            SameText(NombreCampo, 'Pte. recibir compra') then
+            SameText(NombreCampo, 'Pte. recibir compra') or
+            SameText(NombreCampo, 'Pte. servir') then
       Columna.Width := ANCHO_PENDIENTE
     else if SameText(NombreCampo, CAMPO_STOCK_CODIGO_ALMACEN) then
     begin
@@ -1219,10 +1253,14 @@ begin
       ColumnaTotal := Columna
     else if SameText(NombreCampo, CAMPO_STOCK_PTE_TRASPASAR) or
             SameText(NombreCampo, CAMPO_STOCK_PTE_RECIBIR_TRASPASO) or
-            SameText(NombreCampo, 'Pte. recibir compra') then
+            SameText(NombreCampo, 'Pte. recibir compra') or
+            SameText(NombreCampo, 'Pte. servir') then
       Pendientes := Pendientes + [Columna]
     else if StartsText(PREFIJO_VENTAS_CELDA_STOCK, NombreCampo) or
-            StartsText(PREFIJO_RECIBIR_CELDA_STOCK, NombreCampo) then
+            StartsText(PREFIJO_RECIBIR_CELDA_STOCK, NombreCampo) or
+            (Columna.Visible and
+             (Columna.DataBinding.Field is TNumericField)) then
+      // Dos tallas de signo contrario no deben ocultar el almacén.
       Pendientes := Pendientes + [Columna]
     else if Columna.Visible and
             not SameText(NombreCampo, 'Almacen') and
@@ -1314,31 +1352,59 @@ begin
 end;
 
 procedure TdmArticulos.unqryTablaGBeforeDelete(DataSet: TDataSet);
+var
+  Consulta: TUniQuery;
+
+  procedure Borrar(const ASQL: string);
+  begin
+    Consulta.SQL.Text := ASQL;
+    Consulta.ParamByName('Articulo').AsString := FCodigoArticuloBorrado;
+    Consulta.ExecSQL;
+  end;
+
 begin
   inherited;
   FCodigoArticuloBorrado := Trim(
     DataSet.FieldByName('CODIGO_ART_ART').AsString);
+  if HaySkusConVariacion(FCodigoArticuloBorrado) then
+    raise EValidacionBBDD.Create(SArticuloConSKU);
+  IniciarBorradoTransaccional;
+  try
+    Consulta := TUniQuery.Create(nil);
+    try
+      Consulta.Connection := unqryTablaG.Connection;
+      // El SKU automático sin variaciones no tiene editor propio.
+      if ExisteFila('SELECT 1 FROM fza_articulos_skus ' +
+        'WHERE CODIGO_ART_SKU = :A AND CODIGO_UNIDAD_SKU = CODIGO_ART_SKU',
+        [FCodigoArticuloBorrado]) then
+      begin
+        EliminarDatosSku(FCodigoArticuloBorrado);
+        Borrar('DELETE FROM fza_articulos_skus ' +
+          'WHERE CODIGO_ART_SKU = :Articulo AND ' +
+          'CODIGO_UNIDAD_SKU = CODIGO_ART_SKU');
+      end;
+      Borrar('DELETE FROM fza_articulos_proveedores ' +
+        'WHERE CODIGO_ART_AP = :Articulo');
+      Borrar('DELETE FROM fza_articulos_tarifas ' +
+        'WHERE CODIGO_ART_ARTTAR = :Articulo');
+      Borrar('DELETE FROM fza_articulos_propiedades ' +
+        'WHERE CODIGO_ART_ART = :Articulo');
+      Borrar('DELETE FROM fza_articulos_atributos_basicos ' +
+        'WHERE CODIGO_ART_AAB = :Articulo');
+      Borrar('DELETE FROM fza_articulos_conjuntos_asign ' +
+        'WHERE CODIGO_ART_ACA = :Articulo');
+    finally
+      Consulta.Free;
+    end;
+  except
+    RevertirBorradoTransaccional;
+    raise;
+  end;
 end;
 
 procedure TdmArticulos.unqryTablaGAfterDelete(DataSet: TDataSet);
-var
-  qryBorrarLineas : TUniQuery;
 begin
-  qryBorrarLineas := TUniQuery.Create(Self);
-  qryBorrarLineas.Connection := ConexionPrincipal;
-  qryBorrarLineas.SQL.Text := 'DELETE ' +
-    '  FROM fza_articulos_proveedores ' +
-    ' WHERE CODIGO_ART_AP = :Articulo ;';
-  qryBorrarLineas.Params.ParamByName('Articulo').AsString :=
-    FCodigoArticuloBorrado;
-  qryBorrarLineas.ExecSQL;
-  qryBorrarLineas.SQL.Text := 'DELETE ' +
-    '  FROM fza_articulos_tarifas ' +
-    ' WHERE CODIGO_ART_ARTTAR = :Articulo ;';
-  qryBorrarLineas.Params.ParamByName('Articulo').AsString :=
-    FCodigoArticuloBorrado;
-  qryBorrarLineas.ExecSQL;
-  qryBorrarLineas.Free;
+  ConfirmarBorradoTransaccional(DataSet);
   OmitirArticuloPrestaShop(
     unqryTablaG.Connection,
     FCodigoArticuloBorrado,
@@ -1535,6 +1601,8 @@ end;
 procedure TdmArticulos.DataModuleCreate(Sender: TObject);
 begin
   inherited;
+  unqryTablaG.OnDeleteError := ErrorBorradoTransaccional;
+  unqrySkus.OnDeleteError := ErrorBorradoTransaccional;
   ConfigurarCabeceraDocumento('fza_articulos', 'CODIGO_ART_ART', True);
   FAntesAbrirServicio := unqryTablaG.BeforeOpen;
   FDespuesAbrirServicio := unqryTablaG.AfterOpen;
@@ -2735,6 +2803,7 @@ begin
   FCodigoArticuloTarifaAnteriorPrestaShop := '';
   FEncolarPrecioTarifaPrestaShop := False;
   inherited;
+  ValidarPrecioTarifa(DataSet);
   ValidarCompraTarifa;
   Clave := PrepararClaveTarifa;
   AplicarEstadoTarifaPorPrecio;

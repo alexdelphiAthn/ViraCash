@@ -722,7 +722,17 @@ end;
 procedure TdmPedidosCompra.unqryTablaGBeforePost(DataSet: TDataSet);
 var
   i: Integer;
+  Proveedor: string;
+  Fecha, Prevista: TField;
 begin
+  Proveedor := Trim(DataSet.FieldByName('CODIGO_PRV_PEDC').AsString);
+  if (Proveedor = '') or (Proveedor = '0') then
+    raise EValidacionBBDD.Create(SProveedorObligatorioPedidoCompra);
+  Fecha := DataSet.FieldByName('FECHA_PEDC');
+  Prevista := DataSet.FieldByName('FECHA_PREVISTA_PEDC');
+  if not Fecha.IsNull and not Prevista.IsNull and
+     (Trunc(Prevista.AsDateTime) < Trunc(Fecha.AsDateTime)) then
+    raise EValidacionBBDD.Create(SFechaPrevistaAnteriorPedido);
   inherited;
   if not FGuardandoLineas and unqryPedidosCompraLineas.Active and
      (unqryPedidosCompraLineas.UpdatesPending or
@@ -919,8 +929,11 @@ end;
 procedure TdmPedidosCompra.ValidarRecepcionLinea;
 var
   Campo: TField;
-  Recibida: Double;
+  Recibida, Pedida: Double;
 begin
+  Pedida := unqryPedidosCompraLineas.FieldByName('CANTIDAD_PEDCLIN').AsFloat;
+  if Pedida < 0 then
+    raise EValidacionBBDD.Create(SCantidadPedidaNegativa);
   Campo := unqryPedidosCompraLineas.FieldByName(
     'CANTIDAD_RECIBIDA_PEDCLIN');
   Recibida := Campo.AsFloat;
@@ -929,8 +942,7 @@ begin
       not VarSameValue(Campo.Value, Campo.OldValue) and
       not (VarIsNull(Campo.OldValue) and (Recibida = 0))) then
     raise EValidacionBBDD.Create(SErrorModificarRecepcionPedido);
-  if unqryPedidosCompraLineas.FieldByName('CANTIDAD_PEDCLIN').AsFloat <
-     Recibida then
+  if Pedida < Recibida then
     raise EValidacionBBDD.CreateFmt(SAvisoPedidoInferiorRecibido,
       [FormatFloat('0.######', Recibida)]);
 end;

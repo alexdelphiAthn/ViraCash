@@ -832,8 +832,7 @@
       '  // Sin IVA aunque la tarifa lo incluya: la factura desglosa'
       '  // la base y el IVA, y la suma de lineas debe dar la base.'
       '  LineasFacturasTOTAL_LINEA.Memo.Text :='
-      '    '#39'[<Lineas Facturas."CANTIDAD_FACLIN"> * '#39' +'
-      '    '#39'<Lineas Facturas."PRECIO_VENTA_SIVA_ARTICULO_FACLIN">]'#39';'
+        '    '#39'[<Lineas Facturas."TOTAL_FAC_SIVA_FACLIN">]'#39';'
       'end;'
       ''
       
@@ -1002,10 +1001,7 @@
           Frame.Typ = []
           HAlign = haRight
           Memo.UTF8W = (
-            ''
-            
-              '[<Lineas Facturas."CANTIDAD_FACLIN">*<Lineas Facturas."PRECIO_VE' +
-              'NTA_SIVA_ARTICULO_FACLIN">]')
+            '[<Lineas Facturas."TOTAL_FAC_SIVA_FACLIN">]')
           ParentFont = False
         end
         object LineasFacturasCANTIDAD_FACTURA_LINEA: TfrxMemoView
@@ -1280,7 +1276,7 @@
           AllowVectorExport = True
           Left = 20.779530000000000000
           Top = 301.039580000000000000
-          Width = 83.149660000000000000
+          Width = 135.000000000000000000
           Height = 18.897650000000000000
           Font.Charset = DEFAULT_CHARSET
           Font.Color = clBlack
@@ -1647,9 +1643,9 @@
         object Memo14: TfrxMemoView
           IndexTag = 1
           AllowVectorExport = True
-          Left = 109.606370000000000000
+          Left = 161.000000000000000000
           Top = 301.362400000000000000
-          Width = 249.448980000000000000
+          Width = 198.000000000000000000
           Height = 18.897650000000000000
           Font.Charset = DEFAULT_CHARSET
           Font.Color = clBlack

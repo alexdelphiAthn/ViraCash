@@ -82,6 +82,8 @@ const
   CAMPO_CAP_SKU = 'CAP_SKU';
   CAMPO_CAP_LOTE = 'CAP_LOTE';
   CAMPO_CAP_DESCRIPCION = 'CAP_DESCRIPCION';
+  CAMPO_CAP_ANTES = 'CAP_ANTES';
+  CAMPO_ANTES = 'ANTES';
   CAMPO_CAP_UNIDADES = 'CAP_UNIDADES';
   CAMPO_CAP_ULTIMA_COMPRA = 'CAP_ULTIMA_COMPRA';
   CAMPO_CAP_PRECIO_MEDIO = 'CAP_PRECIO_MEDIO';
@@ -136,6 +138,7 @@ begin
   cdsCabecera.FieldDefs.Add(CAMPO_CAP_SKU, ftWideString, 50);
   cdsCabecera.FieldDefs.Add(CAMPO_CAP_LOTE, ftWideString, 50);
   cdsCabecera.FieldDefs.Add(CAMPO_CAP_DESCRIPCION, ftWideString, 50);
+  cdsCabecera.FieldDefs.Add(CAMPO_CAP_ANTES, ftWideString, 50);
   cdsCabecera.FieldDefs.Add(CAMPO_CAP_UNIDADES, ftWideString, 50);
   cdsCabecera.FieldDefs.Add(CAMPO_CAP_ULTIMA_COMPRA, ftWideString, 50);
   cdsCabecera.FieldDefs.Add(CAMPO_CAP_PRECIO_MEDIO, ftWideString, 50);
@@ -171,6 +174,8 @@ begin
     SCaptionLoteExcelInventario;
   cdsCabecera.FieldByName(CAMPO_CAP_DESCRIPCION).AsString :=
     SCaptionColDescripcionInformeValoracion;
+  cdsCabecera.FieldByName(CAMPO_CAP_ANTES).AsString :=
+    SCaptionColUnidadesAnterioresInforme;
   cdsCabecera.FieldByName(CAMPO_CAP_UNIDADES).AsString :=
     SCaptionColUnidadesInformeValoracion;
   cdsCabecera.FieldByName(CAMPO_CAP_ULTIMA_COMPRA).AsString :=
@@ -202,6 +207,7 @@ begin
   cdsLineas.FieldDefs.Add(CAMPO_SKU, ftWideString, 100);
   cdsLineas.FieldDefs.Add(CAMPO_LOTE, ftWideString, LONGITUD_MAXIMA_LOTE);
   cdsLineas.FieldDefs.Add(CAMPO_DESCRIPCION, ftWideString, 250);
+  cdsLineas.FieldDefs.Add(CAMPO_ANTES, ftCurrency);
   cdsLineas.FieldDefs.Add(CAMPO_UNIDADES, ftCurrency);
   cdsLineas.FieldDefs.Add(CAMPO_PRECIO_ULTIMA_COMPRA, ftCurrency);
   cdsLineas.FieldDefs.Add(CAMPO_PRECIO_MEDIO, ftCurrency);
@@ -222,6 +228,8 @@ begin
       cdsLineas.FieldByName(CAMPO_LOTE).AsString := FDatos.Lineas[iLinea].Lote;
       cdsLineas.FieldByName(CAMPO_DESCRIPCION).AsString :=
         FDatos.Lineas[iLinea].Descripcion;
+      cdsLineas.FieldByName(CAMPO_ANTES).AsCurrency :=
+        FDatos.Lineas[iLinea].UnidadesAnteriores;
       cdsLineas.FieldByName(CAMPO_UNIDADES).AsCurrency :=
         FDatos.Lineas[iLinea].Unidades;
       cdsLineas.FieldByName(CAMPO_PRECIO_ULTIMA_COMPRA).AsCurrency :=
@@ -319,7 +327,8 @@ begin
     aCampos := [CAMPO_LINEA, CAMPO_ARTICULO, CAMPO_SKU];
     if FDatos.MostrarLote then
       aCampos := aCampos + [CAMPO_LOTE];
-    aCampos := aCampos + [CAMPO_DESCRIPCION, CAMPO_UNIDADES,
+    aCampos := aCampos + [CAMPO_DESCRIPCION, CAMPO_ANTES,
+      CAMPO_UNIDADES,
       CAMPO_PRECIO_ULTIMA_COMPRA, CAMPO_PRECIO_MEDIO,
       CAMPO_PRECIO_SIMULADO, CAMPO_SIMULADA];
     oListado := TListadoExcel.Create(fPreview.dxSpreadSheet1,

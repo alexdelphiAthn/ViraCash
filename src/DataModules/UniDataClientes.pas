@@ -76,7 +76,8 @@ type
 implementation
 
 uses
-  inLibClientesAltaRapida,
+  inLibClientesAltaRapida, inLibCorreoValidacion,
+  UniDataClientesCoincidencias, inLibClientesCoincidencias,
   UniDataValoresAutomaticosRepositorio,
   UniDataVendedoresRepositorio,
 
@@ -280,9 +281,35 @@ begin
 end;
 
 procedure TdmClientes.unqryTablaGAfterInsert(DataSet: TDataSet);
+var
+  Pais: TUniQuery;
 begin
   inherited;
   AplicarValoresPorDefecto(ConexionPrincipal, unqryTablaG, 'fza_clientes');
+  if Trim(DataSet.FieldByName('CODIGO_PAI_CLI').AsString) = '' then
+  begin
+    Pais := TUniQuery.Create(nil);
+    try
+      Pais.Connection := ConexionPrincipal;
+      Pais.SQL.Text :=
+        'SELECT P.CODIGO_PAI_PAI, P.NOMBRE_SPA_PAI FROM fza_paises P ' +
+        'LEFT JOIN fza_empresas E ON E.CODIGO_PAI_EMP = P.CODIGO_PAI_PAI ' +
+        'AND E.CODIGO_EMP_EMP = :EMPRESA ' +
+        'WHERE E.CODIGO_EMP_EMP IS NOT NULL OR P.COD_ALPHA2_PAI = ''ES'' ' +
+        'ORDER BY E.CODIGO_EMP_EMP IS NULL LIMIT 1';
+      Pais.ParamByName('EMPRESA').AsString := UbicacionSesion.Empresa;
+      Pais.Open;
+      if not Pais.IsEmpty then
+      begin
+        DataSet.FieldByName('CODIGO_PAI_CLI').AsString :=
+          Pais.FieldByName('CODIGO_PAI_PAI').AsString;
+        DataSet.FieldByName('NOMBRE_PAI_CLI').AsString :=
+          Pais.FieldByName('NOMBRE_SPA_PAI').AsString;
+      end;
+    finally
+      Pais.Free;
+    end;
+  end;
   if DataSet.FieldByName('ESPERMITE_DEUDA_CLI').IsNull then
     DataSet.FieldByName('ESPERMITE_DEUDA_CLI').AsString := 'N';
   if DataSet.FindField('ESVARIOS_CLI') <> nil then
@@ -439,95 +466,101 @@ var
   sErrorNif, CodigoPais, TipoIdentificacion: string;
   Pais: Variant;
   CampoTipo: TField;
+  sCorreo: string;
+  oIdentidad: TIdentidadClienteCoincidencias;
+  aCandidatos: TCandidatosCliente;
 begin
-  // FZ-ISSUE-859: validar antes de auditar o reservar la numeracion.
-  // El alta completamente vacia conserva su cancelacion habitual.
-  if (Trim(DataSet.FieldByName('RAZON_SOCIAL_CLI').AsString) <> '') and
-     (Trim(DataSet.FieldByName('CODIGO_PAI_CLI').AsString) = '') then
+  if Trim(DataSet.FieldByName('RAZON_SOCIAL_CLI').AsString) = '' then
+    raise ECampoObligatorioBBDD.Create('RAZON_SOCIAL_CLI', SFaltaNombreCliente);
+  sCorreo := Trim(DataSet.FieldByName('EMAIL_CLI').AsString);
+  if (sCorreo <> '') and not EmailDocumentoValido(sCorreo) then
+    raise ECampoObligatorioBBDD.Create('EMAIL_CLI', SCorreoInvalidoCliente);
+  if DataSet.FieldByName('TOTAL_LIMITE_CREDITO_CLI').AsCurrency < 0 then
+    raise ECampoObligatorioBBDD.Create('TOTAL_LIMITE_CREDITO_CLI',
+      SLimiteNegativoCliente);
+  if Trim(DataSet.FieldByName('CODIGO_PAI_CLI').AsString) = '' then
   begin
     DataSet.FieldByName('CODIGO_PAI_CLI').FocusControl;
     raise ECampoObligatorioBBDD.Create('CODIGO_PAI_CLI',
       SErrorPaisAltaRapidaCliente);
   end;
-  if Trim(DataSet.FieldByName('RAZON_SOCIAL_CLI').AsString) <> '' then
+  CodigoPais := DataSet.FieldByName('CODIGO_PAI_CLI').AsString;
+  if not unqryPaises.Active then
+    unqryPaises.Open;
+  Pais := unqryPaises.Lookup('CODIGO', CodigoPais,
+    'NOMBRE;COD_ALPHA2_PAI;ESMIEMBRO_UE_PAI');
+  CampoTipo := DataSet.FindField('TIPO_IDENTIFICACION_CLI');
+  TipoIdentificacion := '';
+  if Assigned(CampoTipo) then
+    TipoIdentificacion := CampoTipo.AsString;
+  if VarIsArray(Pais) then
   begin
-    CodigoPais := DataSet.FieldByName('CODIGO_PAI_CLI').AsString;
-    if not unqryPaises.Active then
-      unqryPaises.Open;
-    Pais := unqryPaises.Lookup('CODIGO', CodigoPais,
-      'NOMBRE;COD_ALPHA2_PAI;ESMIEMBRO_UE_PAI');
-    CampoTipo := DataSet.FindField('TIPO_IDENTIFICACION_CLI');
-    TipoIdentificacion := '';
-    if Assigned(CampoTipo) then
-      TipoIdentificacion := CampoTipo.AsString;
-    if VarIsArray(Pais) then
+    DataSet.FieldByName('NOMBRE_PAI_CLI').AsString := VarToStr(Pais[0]);
+    sErrorNif := ErrorNifCliente(DataSet.FieldByName('NIF_CLI').AsString,
+      CodigoPais, VarToStr(Pais[0]), VarToStr(Pais[1]),
+      (TipoIdentificacion = '02') or
+      (DataSet.FieldByName('ESINTRACOMUNITARIO_CLI').AsString = 'S') or
+      ((VarToStr(Pais[2]) = 'S') and (TipoIdentificacion = '') and
+       (Trim(DataSet.FieldByName('NIF_CLI').AsString) <> '')));
+    if (sErrorNif = '') and Assigned(CampoTipo) then
     begin
-      DataSet.FieldByName('NOMBRE_PAI_CLI').AsString := VarToStr(Pais[0]);
-      sErrorNif := ErrorNifCliente(DataSet.FieldByName('NIF_CLI').AsString,
-        CodigoPais, VarToStr(Pais[0]), VarToStr(Pais[1]),
-        (TipoIdentificacion = '02') or
-        (DataSet.FieldByName('ESINTRACOMUNITARIO_CLI').AsString = 'S') or
-        ((VarToStr(Pais[2]) = 'S') and (TipoIdentificacion = '') and
-         (Trim(DataSet.FieldByName('NIF_CLI').AsString) <> '')));
-      if (sErrorNif = '') and Assigned(CampoTipo) then
-      begin
-        TipoIdentificacion := ProponerTipoIdentificacionCliente(
-          DataSet.FieldByName('NIF_CLI').AsString, CodigoPais,
-          VarToStr(Pais[0]), VarToStr(Pais[1]), TipoIdentificacion,
-          SameText(VarToStr(Pais[2]), 'S'));
-        if TipoIdentificacion = '' then
-          CampoTipo.Clear
-        else
-          CampoTipo.AsString := TipoIdentificacion;
-      end;
-    end
-    else
-      sErrorNif := ErrorNifCliente(DataSet.FieldByName('NIF_CLI').AsString,
-        CodigoPais, '', '', False);
-    if sErrorNif <> '' then
+      TipoIdentificacion := ProponerTipoIdentificacionCliente(
+        DataSet.FieldByName('NIF_CLI').AsString, CodigoPais,
+        VarToStr(Pais[0]), VarToStr(Pais[1]), TipoIdentificacion,
+        SameText(VarToStr(Pais[2]), 'S'));
+      if TipoIdentificacion = '' then
+        CampoTipo.Clear
+      else
+        CampoTipo.AsString := TipoIdentificacion;
+    end;
+  end
+  else
+    sErrorNif := ErrorNifCliente(DataSet.FieldByName('NIF_CLI').AsString,
+      CodigoPais, '', '', False);
+  if sErrorNif <> '' then
+  begin
+    DataSet.FieldByName('NIF_CLI').FocusControl;
+    raise EValidacionBBDD.Create(sErrorNif);
+  end;
+  oIdentidad := Default(TIdentidadClienteCoincidencias);
+  oIdentidad.Nif := DataSet.FieldByName('NIF_CLI').AsString;
+  if (Trim(oIdentidad.Nif) <> '') and ((DataSet.State = dsInsert) or
+     (oIdentidad.Nif <> VarToStr(DataSet.FieldByName('NIF_CLI').OldValue))) then
+  begin
+    if DataSet.State = dsEdit then
+      oIdentidad.Codigo := DataSet.FieldByName('CODIGO_CLI_CLI').AsString;
+    aCandidatos := BuscarCoincidenciasCliente(unqryTablaG.Connection,
+      oIdentidad);
+    if (Length(aCandidatos) > 0) and aCandidatos[0].MismoNif and
+       not SolicitarConfirmacion(Format(SConfirmarNifRepetidoCliente,
+         [aCandidatos[0].Codigo, aCandidatos[0].Nombre])) then
     begin
       DataSet.FieldByName('NIF_CLI').FocusControl;
-      raise EValidacionBBDD.Create(sErrorNif);
+      Abort;
     end;
   end;
   inherited;
-  // Insert vacío (accidental): cancelar sin error
-  if (DataSet.State = dsInsert) and
-     (Trim(unqryTablaG.FindField('RAZON_SOCIAL_CLI').AsString) = '') then
-    Abort;
-  (* if ((unqryRetenciones.State = dsInsert) or
-      (unqryRetenciones.State = dsEdit)) then
-         unqryRetenciones.Post; *)
-  if Trim(unqryTablaG.FindField('RAZON_SOCIAL_CLI').AsString) = '' then
+  Tarifa := Trim(DataSet.FieldByName('TARIFA_ARTICULO_CLI').AsString);
+  if (Tarifa <> '') and ((DataSet.State = dsInsert) or
+     not SameText(Trim(VarToStr(DataSet.FieldByName(
+       'TARIFA_ARTICULO_CLI').OldValue)), Tarifa)) then
   begin
-    raise ERangeError.CreateFmt(SErrorRazonSocialCliente,
-      [unqryTablaG.FindField('RAZON_SOCIAL_CLI').AsString]);
-  end
-  else
-  begin
-    Tarifa := Trim(DataSet.FieldByName('TARIFA_ARTICULO_CLI').AsString);
-    if (Tarifa <> '') and ((DataSet.State = dsInsert) or
-       not SameText(Trim(VarToStr(DataSet.FieldByName(
-         'TARIFA_ARTICULO_CLI').OldValue)), Tarifa)) then
-    begin
-      ConsultaTarifa := TUniQuery.Create(nil);
-      try
-        ConsultaTarifa.Connection := ConexionPrincipal;
-        ConsultaTarifa.SQL.Text :=
-          'SELECT CODIGO_TAR_ARTTAR FROM fza_tarifas ' +
-          'WHERE CODIGO_TAR_ARTTAR = :TARIFA AND ESACTIVO_ARTTAR = ''S''';
-        ConsultaTarifa.ParamByName('TARIFA').AsString := Tarifa;
-        ConsultaTarifa.Open;
-        if ConsultaTarifa.IsEmpty then
-          raise ERangeError.CreateFmt(SErrorTarifaClienteNoDisponible,
-            [Tarifa]);
-      finally
-        ConsultaTarifa.Free;
-      end;
+    ConsultaTarifa := TUniQuery.Create(nil);
+    try
+      ConsultaTarifa.Connection := ConexionPrincipal;
+      ConsultaTarifa.SQL.Text :=
+        'SELECT CODIGO_TAR_ARTTAR FROM fza_tarifas ' +
+        'WHERE CODIGO_TAR_ARTTAR = :TARIFA AND ESACTIVO_ARTTAR = ''S''';
+      ConsultaTarifa.ParamByName('TARIFA').AsString := Tarifa;
+      ConsultaTarifa.Open;
+      if ConsultaTarifa.IsEmpty then
+        raise ERangeError.CreateFmt(SErrorTarifaClienteNoDisponible,
+          [Tarifa]);
+    finally
+      ConsultaTarifa.Free;
     end;
-    // Las coincidencias se consultan en Cambio de código de cliente.
-    GetCodigoAutoCliente;
   end;
+  GetCodigoAutoCliente;
 end;
 initialization
   RegistrarDataModule(TdmClientes);

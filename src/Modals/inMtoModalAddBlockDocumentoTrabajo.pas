@@ -142,7 +142,7 @@ begin
   ConfigurarValoresReposicionDefecto(
     RESERVA_STOCK_ORIGEN_DEFECTO_DTR,
     MAXIMO_SERVIR_POR_SKU_DEFECTO_DTR,
-    True,
+    False,
     STOCK_MAXIMO_ALMACEN_VENTA_DEFECTO_DTR);
   FResultadoDoc.Aceptado := False;
 end;
@@ -212,6 +212,7 @@ begin
       end;
     end;
   end;
+  chkLstAlmacenesClickCheck(chkLstAlmacenes);
 end;
 
 function TfrmModalAddBlockDocumentoTrabajo.AlmacenOrigenQueEsDeVenta(

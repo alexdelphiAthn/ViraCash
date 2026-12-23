@@ -488,6 +488,7 @@ begin
   CrearColumna(tvPropuestas, SCaptionColTraspasoPropuesta, 190, False)
     .PropertiesClass := TcxMemoProperties;
   CrearColumna(tvPropuestas, SCaptionColMotivoPropuesta, 260, False);
+  CrearColumna(tvPropuestas, SCaptionColFaltaStockPropuesta, 110, False);
 end;
 
 // ===========================================================================
@@ -681,10 +682,19 @@ begin
         TextoTraspasoPropuesta(FPropuestas[i], sLineBreak);
       tvPropuestas.DataController.Values[i, 6] :=
         FPropuestas[i].MotivoRechazo;
+      if FPropuestas[i].FaltaStock then
+        tvPropuestas.DataController.Values[i, 7] := SCaptionColFaltaStockPropuesta
+      else
+        tvPropuestas.DataController.Values[i, 7] := '';
     end;
   finally
     tvPropuestas.EndUpdate;
   end;
+  if (Length(FPropuestas) > 0) and
+    (tvPropuestas.Controller.FocusedRecordIndex < 0) then
+    tvPropuestas.Controller.FocusedRecordIndex := 0;
+  MostrarAviso(Format(SResumenPropuestasPendientes,
+    [Length(PropuestasPendientes)]));
 end;
 
 function TfrmModalDistribucionTiendas.GrupoEnfocado: Integer;
@@ -703,6 +713,8 @@ begin
   iRegistro := -1;
   if tvPropuestas.Controller.FocusedRecord <> nil then
     iRegistro := tvPropuestas.Controller.FocusedRecord.RecordIndex;
+  if (iRegistro < 0) and (Length(FPropuestas) = 1) then
+    iRegistro := 0;
   Result := (iRegistro >= 0) and (iRegistro <= High(FPropuestas));
   if Result then
     APropuesta := FPropuestas[iRegistro]
@@ -1194,6 +1206,11 @@ var
   Aviso: string;
 begin
   case AResultado.Motivo of
+    mapCantidadNegativa:
+      begin
+        MostrarAviso(SUnidadesDistribucionNegativas);
+        ShowMessageDiferido_fza(SUnidadesDistribucionNegativas);
+      end;
     mapLimiteRecepcion:
       begin
         Aviso := Format(SAvisoDistribucionLimiteRecepcion, [

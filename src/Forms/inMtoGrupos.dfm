@@ -17,6 +17,7 @@
               Caption = 'Es Grupo Administrador'
               DataBinding.FieldName = 'ESGRUPOADMINISTRADOR_USUGRP'
               PropertiesClassName = 'TcxCheckBoxProperties'
+              Properties.NullStyle = nssUnchecked
               Properties.ValueChecked = 'S'
               Properties.ValueUnchecked = 'N'
               Width = 152
@@ -63,6 +64,7 @@
             Top = 77
             DataBinding.DataField = 'ESGRUPOADMINISTRADOR_USUGRP'
             DataBinding.DataSource = dsTablaG
+            Properties.NullStyle = nssUnchecked
             Properties.ValueChecked = 'S'
             Properties.ValueUnchecked = 'N'
             TabOrder = 3

@@ -2390,7 +2390,7 @@ inherited frmMtoFacturasBase: TfrmMtoFacturasBase
                   Top = 586
                   Width = 157
                   Height = 17
-                  Caption = 'PETICION_COMPLETA'
+                  Caption = 'Petici'#243'n completa'
                   Transparent = True
                 end
                 object lblRESPUESTA_COMPLETA: TcxLabel
@@ -2398,7 +2398,7 @@ inherited frmMtoFacturasBase: TfrmMtoFacturasBase
                   Top = 34
                   Width = 173
                   Height = 17
-                  Caption = 'RESPUESTA_COMPLETA'
+                  Caption = 'Respuesta completa'
                   FocusControl = cxdbmRESPUESTA_COMPLETA
                   Transparent = True
                 end
@@ -2407,7 +2407,7 @@ inherited frmMtoFacturasBase: TfrmMtoFacturasBase
                   Top = 517
                   Width = 127
                   Height = 17
-                  Caption = 'QRCODE_BASE64'
+                  Caption = 'C'#243'digo QR'
                   FocusControl = cxdbmQRCODE_BASE64
                   Transparent = True
                 end
@@ -2416,7 +2416,7 @@ inherited frmMtoFacturasBase: TfrmMtoFacturasBase
                   Top = 450
                   Width = 124
                   Height = 17
-                  Caption = 'VERIFACTU_URL'
+                  Caption = 'Enlace Verifactu'
                   FocusControl = cxdbmVERIFACTU_URL
                   Transparent = True
                 end
@@ -2425,7 +2425,7 @@ inherited frmMtoFacturasBase: TfrmMtoFacturasBase
                   Top = 384
                   Width = 101
                   Height = 17
-                  Caption = 'CHAIN_HASH'
+                  Caption = 'Huella de cadena'
                   FocusControl = txtCHAIN_HASH
                   Transparent = True
                 end
@@ -2434,7 +2434,7 @@ inherited frmMtoFacturasBase: TfrmMtoFacturasBase
                   Top = 335
                   Width = 123
                   Height = 17
-                  Caption = 'CHAIN_NUMBER'
+                  Caption = 'N.'#186' de cadena'
                   FocusControl = txtCHAIN_NUMBER
                   Transparent = True
                 end
@@ -2443,7 +2443,7 @@ inherited frmMtoFacturasBase: TfrmMtoFacturasBase
                   Top = 287
                   Width = 96
                   Height = 17
-                  Caption = 'ISSUED_TIME'
+                  Caption = 'Hora de emisi'#243'n'
                   FocusControl = dteISSUED_TIME
                   Transparent = True
                 end
@@ -2452,7 +2452,7 @@ inherited frmMtoFacturasBase: TfrmMtoFacturasBase
                   Top = 238
                   Width = 109
                   Height = 17
-                  Caption = 'ISSUER_IRS_ID'
+                  Caption = 'NIF del emisor'
                   FocusControl = txtISSUER_IRS_ID
                   Transparent = True
                 end
@@ -2461,7 +2461,7 @@ inherited frmMtoFacturasBase: TfrmMtoFacturasBase
                   Top = 190
                   Width = 75
                   Height = 17
-                  Caption = 'QUEUE_ID'
+                  Caption = 'ID de cola'
                   FocusControl = spQUEUE_ID
                   Transparent = True
                 end
@@ -2470,7 +2470,7 @@ inherited frmMtoFacturasBase: TfrmMtoFacturasBase
                   Top = 141
                   Width = 92
                   Height = 17
-                  Caption = 'REQUEST_ID'
+                  Caption = 'ID de solicitud'
                   FocusControl = txtREQUEST_ID
                   Transparent = True
                 end
@@ -2479,7 +2479,7 @@ inherited frmMtoFacturasBase: TfrmMtoFacturasBase
                   Top = -6
                   Width = 87
                   Height = 17
-                  Caption = 'ID_FACCON'
+                  Caption = 'ID de registro'
                   FocusControl = spID_CONSOLIDACION
                   Transparent = True
                 end
@@ -2488,7 +2488,7 @@ inherited frmMtoFacturasBase: TfrmMtoFacturasBase
                   Top = 198
                   Width = 186
                   Height = 17
-                  Caption = 'FECHA_PROCESAMIENTO'
+                  Caption = 'Fecha de proceso'
                   FocusControl = dteFECHA_PROCESAMIENTO
                   Transparent = True
                 end

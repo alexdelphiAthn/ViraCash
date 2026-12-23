@@ -40,13 +40,14 @@ const
   COL_SKU = 2;
   COL_LOTE = 3;
   COL_DESCRIPCION = 4;
-  COL_UNIDADES = 5;
-  COL_ULTIMA_COMPRA = 6;
-  COL_PRECIO_MEDIO = 7;
-  COL_PRECIO_SIMULADO = 8;
-  COL_SIMULADA = 9;
+  COL_ANTERIORES = 5;
+  COL_UNIDADES = 6;
+  COL_ULTIMA_COMPRA = 7;
+  COL_PRECIO_MEDIO = 8;
+  COL_PRECIO_SIMULADO = 9;
+  COL_SIMULADA = 10;
   ANCHOS_COLUMNAS: array[COL_LINEA..COL_SIMULADA] of Integer = (
-    60, 110, 150, 150, 300, 80, 110, 110, 110, 70);
+    60, 110, 150, 150, 300, 95, 95, 110, 110, 110, 70);
   FILA_TITULO = 0;
   FILA_IDENTIFICACION = 1;
   FILA_OPERACION = 2;
@@ -137,6 +138,8 @@ begin
       EscribirCabecera(COL_LOTE, SCaptionLoteExcelInventario, acIzquierda);
     EscribirCabecera(COL_DESCRIPCION,
       SCaptionColDescripcionInformeValoracion, acIzquierda);
+    EscribirCabecera(COL_ANTERIORES,
+      SCaptionColUnidadesAnterioresInforme, acDerecha);
     EscribirCabecera(COL_UNIDADES,
       SCaptionColUnidadesInformeValoracion, acDerecha);
     EscribirCabecera(COL_ULTIMA_COMPRA,
@@ -160,6 +163,8 @@ begin
         AEscritor.Escribir(iFila, COL_LOTE, ADatos.Lineas[iLinea].Lote);
       AEscritor.Escribir(iFila, Columnas[COL_DESCRIPCION],
         ADatos.Lineas[iLinea].Descripcion);
+      EscribirNumero(iFila, Columnas[COL_ANTERIORES],
+        ADatos.Lineas[iLinea].UnidadesAnteriores, FORMATO_UNIDADES);
       EscribirNumero(iFila, Columnas[COL_UNIDADES],
         ADatos.Lineas[iLinea].Unidades, FORMATO_UNIDADES);
       EscribirNumero(iFila, Columnas[COL_ULTIMA_COMPRA],

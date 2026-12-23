@@ -15,6 +15,7 @@ type
     Temporadas: string;
     Tipos: string;
     Series: string;
+    OrdenImporte: Boolean;
   end;
 
   IResultadoInformeDocumentosProveedor = interface

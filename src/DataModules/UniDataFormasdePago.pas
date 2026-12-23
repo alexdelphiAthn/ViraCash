@@ -31,6 +31,7 @@ type
     dsTiposEfecto: TDataSource;
     dsFacturas: TDataSource;
     dsFacturasLineas: TDataSource;
+    procedure unqryTablaGBeforeDelete(DataSet: TDataSet);
     procedure unqryTablaGAfterInsert(DataSet: TDataSet);
     procedure DataModuleCreate(Sender: TObject);
     procedure unqryTablaGBeforePost(DataSet: TDataSet);
@@ -82,6 +83,7 @@ begin
   inherited;
   // Solo Connection + MasterSource. Los .Open se han movido a AbrirDetalles.
   unqryTiposEfecto.Connection := ConexionPrincipal;
+  unqryTiposEfecto.ParamByName('PAGARE').AsString := STipoEfectoPagare;
   unstrdprcContador.Connection := ConexionPrincipal;
   unqryFacturas.Connection := ConexionPrincipal;
   unqryFacturasLineas.Connection := ConexionPrincipal;
@@ -194,6 +196,14 @@ begin
       Format(SErrorBBDDCampoObligatorio, [SEtiquetaNombreFormaPago]));
   NormalizarCodigoFacturaeFormaPago(DataSet);
   GetCodigoAutoFormasdePago;
+end;
+
+procedure TdmFormasdePago.unqryTablaGBeforeDelete(DataSet: TDataSet);
+begin
+  if ExisteFila('SELECT 1 FROM fza_compras_sesiones ' +
+    'WHERE FORMA_PAGO_SES = :C',
+    [DataSet.FieldByName('CODIGO_FP_FP').AsString]) then
+    raise EValidacionBBDD.Create(SFormaPagoEnSesiones);
 end;
 
 initialization

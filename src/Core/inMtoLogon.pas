@@ -102,11 +102,13 @@ type
     procedure btnCopiaSeguridadClick(Sender: TObject);
     procedure btnRecoverClick(Sender: TObject);
     procedure OpcionEntradaCambiada(Sender: TObject);
+    procedure UsuarioCambiado(Sender: TObject);
     procedure GetIniValues;
     procedure EditorConexionMouseUp(Sender: TObject; Button: TMouseButton;
       Shift: TShiftState; X, Y: Integer);
   private
     FRutaIni: string;
+    FPerfilSoloLectura: Boolean;
     FExigirClave: Boolean;
     FCambioRecordarUsuario: Boolean;
     FCambioArranqueAutomatico: Boolean;
@@ -170,6 +172,7 @@ type
     procedure ConectarPerfilFormulario(
       const ABaseDatos: string;
       APrepararGuardado: Boolean);
+    procedure DesactivarArranqueAutomatico;
     procedure ConfirmarConfiguracionConexionVerificada;
     procedure DescartarConfiguracionConexionPendiente;
     procedure SetIniValues(AAccesoValidado: Boolean);
@@ -354,6 +357,7 @@ begin
   FRutaIni := ARutaIni;
   if FRutaIni = '' then
     FRutaIni := RutaIniAplicacion(GetUserFolder);
+  FPerfilSoloLectura := PerfilIniSoloLectura(FRutaIni);
   FRegistroLogArranque := ARegistroLog;
   inherited Create(AOwner);
 end;
@@ -577,9 +581,21 @@ begin
   Self.Position := poScreenCenter;
   edtUser.Text := '';
 
-  // FZ-ISSUE-1024: /relogin solo evita el auto-login (IsInitializeAuto).
-  // La contraseña recordada se rellena igual que al arrancar.
   GetIniValues;
+  edtUser.Properties.OnChange := UsuarioCambiado;
+  if FPerfilSoloLectura then
+  begin
+    RegistroLog.RegistrarAviso(SAvisoPerfilSoloLectura);
+    chkAuto.Enabled := False;
+    chkRememberUser.Enabled := False;
+    chkRememberPassword.Enabled := False;
+    if not (chkRememberUser.Checked and chkRememberPassword.Checked) then
+      chkAuto.Checked := False;
+    pnlLogin.Hint := SAvisoPerfilSoloLectura;
+    pnlLogin.ShowHint := True;
+    chkAuto.Hint := SAvisoPerfilSoloLectura;
+    chkAuto.ShowHint := True;
+  end;
   CargarPerfilConexion;
   MostrarPerfilEnUso;
 end;
@@ -711,6 +727,13 @@ begin
   FConexionSinCredencial := False;
 end;
 
+procedure TfrmLogon.DesactivarArranqueAutomatico;
+begin
+  chkAuto.Checked := False;
+  if not FPerfilSoloLectura then
+    EscribirCadenaEnIni(FRutaIni, 'UserInfo', 'AutoLogin', 'No');
+end;
+
 procedure TfrmLogon.ConfirmarConfiguracionConexionVerificada;
 begin
   if FConfiguracionConexionPendiente then
@@ -719,7 +742,13 @@ begin
       FPerfilConexionPendiente,
       FCredencialConexionPendiente);
   end;
-  FFabricaConexiones.GuardarConfiguracion;
+  if FPerfilSoloLectura then
+  begin
+    if FConfiguracionConexionPendiente then
+      ShowMessage_fza(SAvisoPerfilSoloLectura);
+  end
+  else
+    FFabricaConexiones.GuardarConfiguracion;
   edtPassBD.Text := '';
   DescartarConfiguracionConexionPendiente;
 end;
@@ -744,20 +773,33 @@ begin
 end;
 
 function TfrmLogon.MensajeErrorConexionServidor(E: Exception): string;
+var
+  iCodigo: Integer;
+  sError, sBoton: string;
 begin
-  if FaltaContrasenaBBDD(E) then
-    Result := Format(SErrorConexionSinContrasenaBBDD, [E.Message])
+  iCodigo := 0;
+  if E is EUniError then
+    iCodigo := EUniError(E).ErrorCode;
+  sError := LowerCase(E.Message);
+  if (iCodigo = 1044) or (iCodigo = 1049) or
+     (Pos('unknown database', sError) > 0) or
+     ((Pos('access denied', sError) > 0) and
+      (Pos('to database', sError) > 0)) then
+    Result := SErrorAccesoBaseLogon
+  else if FaltaContrasenaBBDD(E) then
+    Result := SErrorConexionSinContrasenaBBDD
+  else if (iCodigo = 1045) or (Pos('access denied', sError) > 0) then
+    Result := SErrorCredencialesLogon
   else
-    Result := Format(SErrorConexionServidorBBDD, [E.Message]);
+    Result := SErrorConexionServidorBBDD;
+  sBoton := StringReplace(btnConf.Caption, '&', '', [rfReplaceAll]);
+  Result := Result + sLineBreak + sLineBreak +
+    Format(SRevisarConexionLogon, [sBoton]);
 end;
 
-// El mismo aviso al conectar desde el formulario ya abierto («Aceptar»).
 function TfrmLogon.MensajeErrorConexionBBDD(E: Exception): string;
 begin
-  if FaltaContrasenaBBDD(E) then
-    Result := Format(SErrorConexionSinContrasenaBBDD, [E.Message])
-  else
-    Result := Format(SErrorConexionBBDD, [edtNomBD.Text, E.Message]);
+  Result := MensajeErrorConexionServidor(E);
 end;
 
 // Deja el cursor en la contraseña de la base de datos. En el arranque el
@@ -784,11 +826,9 @@ begin
     on E: Exception do
     begin
       DescartarConfiguracionConexionPendiente;
-      RegistroLog.RegistrarError(MensajeErrorConexionServidor(E));
+      RegistroLog.RegistrarError(E.Message);
       ShowMessage_fza(MensajeErrorConexionServidor(E));
-      chkAuto.Checked := False;
-      EscribirCadenaEnIni(
-        FRutaIni, 'UserInfo', 'AutoLogin', 'No');
+      DesactivarArranqueAutomatico;
       if not pnlBBDD.Visible then
         btnConfClick(Self);
       if FConexionSinCredencial then
@@ -812,9 +852,7 @@ begin
                           CheckResult.FormattedMessage);
     ShowMessage_fza(Format(SErrorEstructuraBBDD,
                        [CheckResult.FormattedMessage]));
-    chkAuto.Checked := False;
-    EscribirCadenaEnIni(
-      FRutaIni, 'UserInfo', 'AutoLogin', 'No');
+    DesactivarArranqueAutomatico;
     if not pnlBBDD.Visible then
       btnConfClick(Self);
     if FConexionLogon.Connected then
@@ -843,11 +881,9 @@ begin
     on E: Exception do
     begin
       DescartarConfiguracionConexionPendiente;
-      RegistroLog.RegistrarError(MensajeErrorConexionBBDD(E));
+      RegistroLog.RegistrarError(E.Message);
       ShowMessage_fza(MensajeErrorConexionBBDD(E));
-      chkAuto.Checked := False;
-      EscribirCadenaEnIni(
-        FRutaIni, 'UserInfo', 'AutoLogin', 'No');
+      DesactivarArranqueAutomatico;
       if not pnlBBDD.Visible then
         btnConfClick(Self);
       if FConexionSinCredencial then
@@ -1021,9 +1057,7 @@ begin
                               CheckResult.FormattedMessage);
         ShowMessage_fza(Format(SErrorEstructuraBBDD,
                            [CheckResult.FormattedMessage]));
-        chkAuto.Checked := False;
-        EscribirCadenaEnIni(
-          FRutaIni, 'UserInfo', 'AutoLogin', 'No');
+        DesactivarArranqueAutomatico;
         if not pnlBBDD.Visible then
           btnConfClick(Self);
         if FConexionLogon.Connected then
@@ -1035,11 +1069,9 @@ begin
     on E: Exception do
     begin
       DescartarConfiguracionConexionPendiente;
-      RegistroLog.RegistrarError(MensajeErrorConexionBBDD(E));
+      RegistroLog.RegistrarError(E.Message);
       ShowMessage_fza(MensajeErrorConexionBBDD(E));
-      chkAuto.Checked := False;
-      EscribirCadenaEnIni(
-        FRutaIni, 'UserInfo', 'AutoLogin', 'No');
+      DesactivarArranqueAutomatico;
       if not pnlBBDD.Visible then
         btnConfClick(Self);
       if FConexionSinCredencial then
@@ -1251,9 +1283,9 @@ begin
   btnTunelSsh.Enabled := Supports(FFabricaConexiones, IConfiguracionTunelSsh);
   edtUser.Enabled := True;
   edtPass.Enabled := True;
-  chkRememberUser.Enabled := True;
-  chkRememberPassword.Enabled := True;
-  chkAuto.Enabled := True;
+  chkRememberUser.Enabled := not FPerfilSoloLectura;
+  chkRememberPassword.Enabled := not FPerfilSoloLectura;
+  chkAuto.Enabled := not FPerfilSoloLectura;
   edtHostName.Enabled := True;
   edtPortBD.Enabled := True;
   edtNomBD.Enabled := True;
@@ -1777,9 +1809,19 @@ end;
 
 procedure TfrmLogon.btnTestClick(Sender: TObject);
 begin
-  ConectarPerfilFormulario(
-    edtNomBD.Text,
-    True);
+  try
+    ConectarPerfilFormulario(edtNomBD.Text, True);
+  except
+    on E: Exception do
+    begin
+      DescartarConfiguracionConexionPendiente;
+      RegistroLog.RegistrarError(E.Message);
+      ShowMessage_fza(MensajeErrorConexionServidor(E));
+      if FConexionSinCredencial then
+        EnfocarContrasenaBBDD;
+      Abort;
+    end;
+  end;
   ConfirmarConfiguracionConexionVerificada;
   RegistroLog.RegistrarInformacion(SconnSuccBBDD);
   ShowMessage_fza(SConnSuccBBDD);
@@ -1807,7 +1849,17 @@ var
   Resultado: TResultadoAutenticacionLogon;
 begin
   InvalidarResultadoInicioSesion;
-  if chkAuto.Checked and
+  if Trim(edtUser.Text) = '' then
+  begin
+    ModalResult := mrNone;
+    if Assigned(Sender) then
+    begin
+      ShowMessage_fza(SIndicarUsuarioLogon);
+      if edtUser.CanFocus then
+        edtUser.SetFocus;
+    end;
+  end
+  else if chkAuto.Checked and
      not (chkRememberUser.Checked and chkRememberPassword.Checked) then
   begin
     ShowMessage_fza(SAvisoOpcionesArranqueAutomatico);
@@ -1863,9 +1915,12 @@ begin
         begin
           ProcesarLicenciaAplicacion(Resultado.Empresa);
           try
-            SetIniValues(True);
-            if FExigirClave then
-              ExigirClaveAlEntrar(FRutaIni, False);
+            if not FPerfilSoloLectura then
+            begin
+              SetIniValues(True);
+              if FExigirClave then
+                ExigirClaveAlEntrar(FRutaIni, False);
+            end;
           except
             on E: Exception do
             begin
@@ -1948,7 +2003,7 @@ end;
 // confirma la salida o cancela la operación larga en curso.
 procedure TfrmLogon.KeyDown(var Key: Word; Shift: TShiftState);
 begin
-  if Key = VK_ESCAPE then
+  if Key in [VK_ESCAPE, VK_F12] then
     FormKeyDown(Self, Key, Shift)
   else
     inherited KeyDown(Key, Shift);
@@ -1965,8 +2020,9 @@ begin
   end
   else if Key = VK_F12 then
   begin
-    btnAceptarClick(nil);
     Key := 0;
+    if btnAceptar.Enabled then
+      btnAceptar.Click;
   end
   else if Key = VK_ESCAPE then
   begin
@@ -2081,6 +2137,11 @@ begin
     FCambioArranqueAutomatico := True;
 end;
 
+procedure TfrmLogon.UsuarioCambiado(Sender: TObject);
+begin
+  edtPass.Text := '';
+end;
+
 procedure TfrmLogon.GetIniValues;
 var
   oOpciones: TOpcionesEntrada;
@@ -2102,7 +2163,8 @@ begin
   lblReautenticacion.Visible := FExigirClave;
   if FExigirClave and (Trim(edtUser.Text) <> '') then
     ActiveControl := edtPass;
-  if chkRememberPassword.Checked and not FExigirClave then
+  if chkRememberPassword.Checked and not FExigirClave and
+    not FindCmdLineSwitch('relogin', True) and (Trim(edtUser.Text) <> '') then
   begin
     try
       edtPass.Text := CargarContrasenaUsuarioRecordada(sRutaIni);

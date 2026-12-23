@@ -369,8 +369,10 @@ begin
   oConsulta := Consulta('INSERT INTO fza_garantias_fases_hist ' +
     '(ID_GAR_GARHIS, CODIGO_GARFA_GARHIS, FASE_GARHIS, INSTANTE_GARHIS, ' +
     'OBSERVACIONES_GARHIS, INSTANTE_ALTA, USUARIO_ALTA) ' +
-    'SELECT G.ID_GAR, F.CODIGO_GARFA, F.DESCRIPCION_GARFA, NOW(6), ' +
-    '''Situación inicial'', NOW(6), :USUARIO ' +
+    'SELECT G.ID_GAR, F.CODIGO_GARFA, F.DESCRIPCION_GARFA, ' +
+    'COALESCE(G.INSTANTE_ALTA, G.FECHA_RECLAMACION_GAR, NOW(6)), ' +
+    '''Situación inicial'', NOW(6), ' +
+    'COALESCE(NULLIF(G.USUARIO_ALTA, ''''), :USUARIO) ' +
     'FROM fza_garantias_reclamaciones G JOIN fza_garantias_fases F ' +
     'ON F.CODIGO_GARFA = ' + SQL_CODIGO_FASE_ACTUAL +
     ' WHERE G.ID_GAR = :ID AND NOT EXISTS ' +

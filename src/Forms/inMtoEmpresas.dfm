@@ -38,6 +38,7 @@
           ExplicitWidth = 941
           ExplicitHeight = 645
           inherited cxGrdDBTabPrin: TcxGridDBTableView
+            OptionsView.HeaderAutoHeight = True
             OptionsData.Editing = False
             object cxgrdbclmnGrdDBTabPrinCODIGO_EMPRESA: TcxGridDBColumn
               Caption = 'C'#243'digo'
@@ -78,7 +79,7 @@
               Width = 189
             end
             object cxgrdbclmnGrdDBTabPrinDIRECCION1_EMPRESA: TcxGridDBColumn
-              Caption = 'Direci'#243'n'
+              Caption = 'Direcci'#243'n'
               DataBinding.FieldName = 'DIRECCION1_EMP'
               Width = 146
             end
@@ -113,7 +114,7 @@
               PropertiesClassName = 'TcxCheckBoxProperties'
               Properties.ValueChecked = 'S'
               Properties.ValueUnchecked = 'N'
-              Width = 86
+              Width = 114
             end
             object cxgrdbclmnGrdDBTabPrinESRETENCIONES_EMPRESA: TcxGridDBColumn
               Caption = 'Aplica Retenciones'
@@ -121,7 +122,7 @@
               PropertiesClassName = 'TcxCheckBoxProperties'
               Properties.ValueChecked = 'S'
               Properties.ValueUnchecked = 'N'
-              Width = 170
+              Width = 204
             end
             object cxgrdbclmnGrdDBTabPrinESIVA_RECARGO_COMPRAS_EMPRESA: TcxGridDBColumn
               Caption = 'R.E. compras'
@@ -129,7 +130,7 @@
               PropertiesClassName = 'TcxCheckBoxProperties'
               Properties.ValueChecked = 'S'
               Properties.ValueUnchecked = 'N'
-              Width = 115
+              Width = 150
             end
             object cxgrdbclmnGrdDBTabPrinTEXTO_LEGAL_FACTURA_EMPRESA: TcxGridDBColumn
               Caption = 'Texto en Borrador'
@@ -1378,9 +1379,9 @@
                       Width = 115
                     end
                     object dbmSeriesTIPODOC_SERIE: TcxGridDBColumn
-                      Caption = 'Tipo Doc'
+                      Caption = 'Tipo de documento'
                       DataBinding.FieldName = 'TIPO_DOC_EMPSER'
-                      Width = 45
+                      Width = 298
                     end
                     object dbmSeriesSUBITPO_SERIE: TcxGridDBColumn
                       Caption = 'Subtipo'
@@ -1393,7 +1394,7 @@
                       PropertiesClassName = 'TcxCheckBoxProperties'
                       Properties.ValueChecked = 'S'
                       Properties.ValueUnchecked = 'N'
-                      Width = 75
+                      Width = 110
                     end
                     object dbmSeriesFECHA_DESDE_SERIE: TcxGridDBColumn
                       Caption = 'Fecha Desde'
@@ -1403,6 +1404,7 @@
                     object dbmSeriesFECHA_HASTA_SERIE: TcxGridDBColumn
                       Caption = 'Fecha Hasta'
                       DataBinding.FieldName = 'FECHA_HASTA_EMPSER'
+                      Width = 121
                     end
                   end
                   object lvSeries: TcxGridLevel
@@ -1861,9 +1863,9 @@
                   OnClick = btnSeleccionarCerClick
                 end
                 object lblFechaCaducidad: TcxLabel
-                  Left = 60
+                  Left = 36
                   Top = 130
-                  Caption = 'FechaCaducidad'
+                  Caption = 'Fecha de caducidad'
                   TabOrder = 13
                   Transparent = True
                 end

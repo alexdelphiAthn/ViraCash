@@ -55,6 +55,12 @@ begin
   sTexto := ARepositorio.LeerObservaciones(AEmpresa, AAlmacen, AFecha);
   oVentana := TfrmModalObservacionesCaja.Create(AOwner);
   try
+    if AOwner is TCustomForm then
+    begin
+      oVentana.PopupMode := pmExplicit;
+      oVentana.PopupParent := TCustomForm(AOwner);
+      oVentana.Position := poOwnerFormCenter;
+    end;
     oVentana.FRepositorio := ARepositorio;
     oVentana.FEmpresa := AEmpresa;
     oVentana.FAlmacen := AAlmacen;

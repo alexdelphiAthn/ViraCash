@@ -43,6 +43,7 @@ const
   SQL_AUTENTICAR =
     'SELECT U.PASSWORD_USU, U.EMPRESA_DEFECTO_USU, ' +
     'U.ALMACEN_DEFECTO_USU, U.CAJA_DEFECTO_USU, ' +
+    'COALESCE(U.ESACTIVO_USU, ''N'') AS ACTIVO, ' +
     'V.GRUPO_USU, V.ESGRUPOADMINISTRADOR_USUGRP ' +
     'FROM fza_usuarios U LEFT JOIN vi_usuarios V ' +
     'ON V.USUARIO_USU = U.USUARIO_USU ' +
@@ -177,7 +178,20 @@ begin
         sClaveIntroducida := '';
         if AContrasena <> '' then
           sClaveIntroducida := sMd5(AContrasena);
-        if sClaveIntroducida = sClaveEsperada then
+        if (sClaveIntroducida = sClaveEsperada) and
+           (oConsulta.FieldByName('ACTIVO').AsString <> 'S') then
+          Result := TResultadoAutenticacionLogon.Crear(
+            ealNoDisponible, SErrorUsuarioInactivoLogon)
+        // Una cuenta sin contraseña quedaba abierta a cualquiera
+        // (FZ-ISSUE-2201). Un administrador sí entra: puede ser el único
+        // que hay para ponérsela.
+        else if (sClaveIntroducida = sClaveEsperada) and
+                (sClaveEsperada = '') and
+                (oConsulta.FieldByName(
+                  'ESGRUPOADMINISTRADOR_USUGRP').AsString <> 'S') then
+          Result := TResultadoAutenticacionLogon.Crear(
+            ealNoDisponible, SErrorUsuarioSinContrasenaLogon)
+        else if sClaveIntroducida = sClaveEsperada then
         begin
           Result := TResultadoAutenticacionLogon.Crear(
             ealAutenticado,

@@ -43,7 +43,8 @@ function SqlUnidadesDocumentoDistribucion(
   ALimitarARecepcion: Boolean = False): string;
 function SqlAlmacenesDistribucion: string;
 function SqlStocksDistribucion(ANumeroSkus: Integer): string;
-function SqlAsignacionesDistribucion: string;
+function SqlAsignacionesDistribucion(
+  AIncluirOtrosRepartos: Boolean = False): string;
 function SqlFaltaStockPropuesta: string;
 function SqlFirmaPropuestasResueltas: string;
 function SqlRechazarPropuestaTraspaso: string;
@@ -176,6 +177,23 @@ begin
   AConsulta.Close;
 end;
 
+// La recepción se identifica por empresa, serie y número del albarán.
+// EXISTS evita multiplicar el cupo cuando hay varias líneas del mismo SKU.
+function SqlOtraDistribucionAlbaran: string;
+begin
+  Result :=
+    '(P.ID_DTR_TRPRO <> :ID_DTR AND EXISTS (' +
+    ' SELECT 1 FROM fza_documentos_trabajo_lineas X ' +
+    ' JOIN fza_documentos_trabajo_lineas Y ' +
+    ' ON Y.TIPO_DOCUMENTO_ORIGEN_DTL = X.TIPO_DOCUMENTO_ORIGEN_DTL ' +
+    ' AND Y.CODIGO_EMP_ORIGEN_DTL = X.CODIGO_EMP_ORIGEN_DTL ' +
+    ' AND Y.SERIE_DOCUMENTO_ORIGEN_DTL = X.SERIE_DOCUMENTO_ORIGEN_DTL ' +
+    ' AND Y.NUMERO_DOCUMENTO_ORIGEN_DTL = X.NUMERO_DOCUMENTO_ORIGEN_DTL ' +
+    ' WHERE X.ID_DTR_DTL = :ID_DTR AND Y.ID_DTR_DTL = P.ID_DTR_TRPRO ' +
+    ' AND X.TIPO_DOCUMENTO_ORIGEN_DTL = ' +
+    QuotedStr(TIPO_DOCUMENTO_ORIGEN_ALBARAN_COMPRA) + '))';
+end;
+
 function CupoLoteRecepcionDistribucion(AConsulta: TUniQuery;
   AIdDocumento: Int64; const AOrigen, ASku, ALote: string): Double;
 begin
@@ -204,7 +222,8 @@ begin
     '  AND S.NUMERO_DOC_MOV = O.NUMERO_FAC_OPCAJA ' +
     '  AND S.CODIGO_EMP_MOV = O.CODIGO_EMP_OPCAJA ' +
     '  AND S.CODIGO_ALM_MOV = O.CODIGO_ALM_OPCAJA ' +
-    ' WHERE P.ID_DTR_TRPRO = :ID_DTR AND S.TIPO_MOV = ''S'' ' +
+    ' WHERE (P.ID_DTR_TRPRO = :ID_DTR OR ' +
+    SqlOtraDistribucionAlbaran + ') AND S.TIPO_MOV = ''S'' ' +
     '   AND S.ESACTIVO_MOV = ''S'' ' +
     '   AND S.CODIGO_UNIDAD_MOV = :SKU AND COALESCE(S.LOTE_MOV,'''')=:LOTE ' +
     ' ), 0)) AS CUPO';
@@ -369,18 +388,30 @@ end;
 // Una fila por almacén y SKU. El almacén de la línea manda; si no lo
 // lleva, el de la cabecera del documento. Las líneas sin SKU cerrado o sin
 // unidades no se pueden repartir.
+function SqlAsignacionesSegunDocumento(
+  const AFiltro: string): string; forward;
+
 function SqlUnidadesDocumentoDistribucion(
   ALimitarARecepcion: Boolean): string;
 var
-  FiltroRecepcion: string;
+  FiltroRecepcion, Cantidad: string;
 begin
   FiltroRecepcion := '';
+  Cantidad := 'L.CANTIDAD';
   if ALimitarARecepcion then
+  begin
     FiltroRecepcion := ' AND DTL.TIPO_DOCUMENTO_ORIGEN_DTL = ' +
       QuotedStr(TIPO_DOCUMENTO_ORIGEN_ALBARAN_COMPRA);
+    Cantidad :=
+      'GREATEST(0, L.CANTIDAD - COALESCE((SELECT SUM(' +
+      ' A.CONFIRMADA + A.PENDIENTE) FROM (' +
+      SqlAsignacionesSegunDocumento(SqlOtraDistribucionAlbaran) + ') A ' +
+      ' WHERE A.ORIGEN = L.CODIGO_ALM ' +
+      ' AND A.CODIGO_UNIDAD = L.CODIGO_UNIDAD), 0))';
+  end;
   Result :=
     'SELECT L.CODIGO_ALM, L.CODIGO_ART, L.CODIGO_UNIDAD, ' +
-    '       L.DESCRIPCION, L.CANTIDAD, ' +
+    '       L.DESCRIPCION, ' + Cantidad + ' AS CANTIDAD, ' +
     SqlAtributosSku('L.CODIGO_UNIDAD', 'L.CODIGO_ART') +
     '  FROM (SELECT COALESCE(NULLIF(DTL.CODIGO_ALM_DTL, ''''), ' +
     '                        DTR.CODIGO_ALM_DTR, '''') AS CODIGO_ALM, ' +
@@ -485,7 +516,7 @@ end;
 // (o lo traspasado, si pasa de lo propuesto) y no se puede rebajar hasta
 // que se dé por trasladado. Lo no aceptado no cuenta: sus unidades vuelven
 // a estar por repartir.
-function SqlAsignacionesDistribucion: string;
+function SqlAsignacionesSegunDocumento(const AFiltro: string): string;
 begin
   Result :=
     'SELECT P.CODIGO_ALM_ORIGEN_TRPRO AS ORIGEN, ' +
@@ -503,11 +534,21 @@ begin
     '  FROM fza_traspasos_propuestas P ' +
     '  JOIN fza_traspasos_propuestas_lineas L ' +
     '    ON L.ID_TRPRO_TRPROLIN = P.ID_TRPRO ' +
-    ' WHERE P.ID_DTR_TRPRO = :ID_DTR ' +
+    ' WHERE (' + AFiltro + ') ' +
     '   AND P.ESTADO_TRPRO IN (''PENDIENTE'', ''TRASLADADO'', ' +
     '                          ''TRASLADADO PARCIAL'') ' +
     ' GROUP BY P.CODIGO_ALM_ORIGEN_TRPRO, P.CODIGO_ALM_DESTINO_TRPRO, ' +
     '          L.CODIGO_UNIDAD_TRPROLIN';
+end;
+
+function SqlAsignacionesDistribucion(AIncluirOtrosRepartos: Boolean): string;
+var
+  Filtro: string;
+begin
+  Filtro := 'P.ID_DTR_TRPRO = :ID_DTR';
+  if AIncluirOtrosRepartos then
+    Filtro := Filtro + ' OR ' + SqlOtraDistribucionAlbaran;
+  Result := SqlAsignacionesSegunDocumento(Filtro);
 end;
 
 // Huella de las propuestas que ya no están pendientes: cuántas son, la
@@ -564,8 +605,16 @@ begin
     '(P.ESTADO_TRPRO IN (''PENDIENTE'', ''TRASLADADO PARCIAL'') ' +
     'AND EXISTS (SELECT 1 FROM fza_traspasos_propuestas_lineas LP ' +
     '  WHERE LP.ID_TRPRO_TRPROLIN = P.ID_TRPRO ' +
-    '  AND GREATEST(LP.CANTIDAD_TRPROLIN - ' +
-    '               LP.CANTIDAD_TRASPASADA_TRPROLIN, 0) > ' +
+    '  AND LP.CANTIDAD_TRPROLIN > LP.CANTIDAD_TRASPASADA_TRPROLIN ' +
+    '  AND (SELECT SUM(GREATEST(L.CANTIDAD_TRPROLIN - ' +
+    '                     L.CANTIDAD_TRASPASADA_TRPROLIN, 0)) ' +
+    '       FROM fza_traspasos_propuestas R ' +
+    '       JOIN fza_traspasos_propuestas_lineas L ' +
+    '         ON L.ID_TRPRO_TRPROLIN = R.ID_TRPRO ' +
+    '      WHERE R.CODIGO_ALM_ORIGEN_TRPRO = P.CODIGO_ALM_ORIGEN_TRPRO ' +
+    '        AND R.ESTADO_TRPRO IN ' +
+    '            (''PENDIENTE'', ''TRASLADADO PARCIAL'') ' +
+    '        AND L.CODIGO_UNIDAD_TRPROLIN = LP.CODIGO_UNIDAD_TRPROLIN) > ' +
     '     GREATEST(0, COALESCE((SELECT SUM(S.CANTIDAD_STK) ' +
     '        FROM fza_articulos_stockactual S ' +
     '        WHERE S.CODIGO_ALM_STK = P.CODIGO_ALM_ORIGEN_TRPRO ' +
@@ -1269,7 +1318,7 @@ procedure ExigirRepartoDentroDeRecepcion(AConsulta: TUniQuery;
   AIdDocumento: Int64);
 begin
   AConsulta.SQL.Text := 'SELECT R.ORIGEN, R.CODIGO_UNIDAD FROM (' +
-    SqlAsignacionesDistribucion + ') R ' +
+    SqlAsignacionesDistribucion(True) + ') R ' +
     'GROUP BY R.ORIGEN, R.CODIGO_UNIDAD ' +
     'HAVING SUM(R.PENDIENTE) > 0 AND ' +
     'SUM(R.CONFIRMADA + R.PENDIENTE) > COALESCE((' +
@@ -1315,6 +1364,21 @@ begin
          EsDocumentoTrabajoArchivado(oConsulta.Fields[0].AsString) then
         raise EDistribucionTiendasDesactualizada.Create(
           SErrorDistribucionTiendasDesactualizada);
+      oConsulta.Close;
+      // Serializar dos documentos distintos de la misma recepción antes
+      // de leer las propuestas y comprobar el límite global.
+      oConsulta.SQL.Text :=
+        'SELECT C.NUMERO_ALBC FROM fza_documentos_trabajo_lineas L ' +
+        'JOIN fza_albaranes_compra C ON C.CODIGO_EMP_ALBC = ' +
+        'L.CODIGO_EMP_ORIGEN_DTL AND C.SERIE_ALBC = ' +
+        'L.SERIE_DOCUMENTO_ORIGEN_DTL AND C.NUMERO_ALBC = ' +
+        'L.NUMERO_DOCUMENTO_ORIGEN_DTL ' +
+        'WHERE L.ID_DTR_DTL = :ID AND L.TIPO_DOCUMENTO_ORIGEN_DTL = :TIPO ' +
+        'FOR UPDATE';
+      oConsulta.ParamByName('ID').AsLargeInt := AIdDocumento;
+      oConsulta.ParamByName('TIPO').AsString :=
+        TIPO_DOCUMENTO_ORIGEN_ALBARAN_COMPRA;
+      oConsulta.Open;
       oConsulta.Close;
       SincronizarPropuestas(
         oConsulta, AIdDocumento, AFirmaResueltas, AAsignaciones, AUsuario);

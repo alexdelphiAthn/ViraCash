@@ -1,8 +1,8 @@
 ﻿inherited frmModalDevolucionTicket: TfrmModalDevolucionTicket
   BorderStyle = bsDialog
   Caption = 'Devoluci'#243'n por ticket (F4)'
-  ClientHeight = 440
-  ClientWidth = 560
+  ClientHeight = 550
+  ClientWidth = 720
   Position = poScreenCenter
   StyleElements = [seFont, seClient, seBorder]
   OnShow = FormShow
@@ -10,8 +10,8 @@
   object pnlPrincipal: TPanel [0]
     Left = 0
     Top = 0
-    Width = 560
-    Height = 390
+    Width = 720
+    Height = 500
     Align = alClient
     BevelOuter = bvNone
     ParentBackground = False
@@ -30,7 +30,7 @@
       Caption = ' C'#243'digo de barras del ticket (29...) '
       TabOrder = 0
       Height = 74
-      Width = 528
+      Width = 688
       object txtCodigoBarras: TcxTextEdit
         Left = 16
         Top = 28
@@ -46,7 +46,7 @@
       Caption = ' Por operaci'#243'n de caja '
       TabOrder = 1
       Height = 106
-      Width = 528
+      Width = 688
       object lblEmpresaLbl: TcxLabel
         Left = 16
         Top = 28
@@ -104,9 +104,9 @@
         Width = 110
       end
       object btnBuscarOperacion: TcxButton
-        Left = 412
+        Left = 530
         Top = 46
-        Width = 100
+        Width = 142
         Height = 30
         Caption = 'Buscar'
         TabOrder = 4
@@ -119,7 +119,7 @@
       Caption = ' Por documento (serie / n'#250'mero) '
       TabOrder = 2
       Height = 106
-      Width = 528
+      Width = 688
       object lblSerieLbl: TcxLabel
         Left = 16
         Top = 28
@@ -149,9 +149,9 @@
         Width = 150
       end
       object btnBuscarDocumento: TcxButton
-        Left = 412
+        Left = 530
         Top = 46
-        Width = 100
+        Width = 142
         Height = 30
         Caption = 'Buscar'
         TabOrder = 2
@@ -166,32 +166,32 @@
       Style.TextColor = clGreen
       TabOrder = 5
       Transparent = True
-      Height = 32
-      Width = 528
+      Height = 136
+      Width = 688
     end
   end
   object pnlBotones: TPanel [1]
     Left = 0
-    Top = 390
-    Width = 560
+    Top = 500
+    Width = 720
     Height = 50
     Align = alBottom
     BevelOuter = bvNone
     ParentBackground = False
     TabOrder = 1
     object btnAceptar: TcxButton
-      Left = 230
+      Left = 280
       Top = 8
-      Width = 150
+      Width = 230
       Height = 35
       Action = actAceptar
       Default = True
       TabOrder = 0
     end
     object btnCancelar: TcxButton
-      Left = 394
+      Left = 524
       Top = 8
-      Width = 150
+      Width = 180
       Height = 35
       Action = actCancelar
       Cancel = True

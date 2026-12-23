@@ -170,8 +170,8 @@
         end
         object colFaseFactura: TcxGridDBColumn
           Caption = 'Fase'
-          DataBinding.FieldName = 'FASE_PRESENTACION_FAC'
-          Width = 150
+            DataBinding.FieldName = 'FASE_PRESENTACION_FAC'
+            Width = 265
         end
         object colCliente: TcxGridDBColumn
           Caption = 'Cliente'
@@ -251,6 +251,7 @@
             Width = 140
           end
           object colOpeTipo: TcxGridDBColumn
+            HeaderHint = 'TR = Traspaso dentro de la empresa. TA = Traspaso entre empresas.'
             Caption = 'Tipo'
             DataBinding.FieldName = 'TIPO_OPERACION_OPCAJA'
             Width = 60
@@ -594,6 +595,7 @@
             Width = 94
           end
           object colMovTipoDoc: TcxGridDBColumn
+            HeaderHint = 'TR = Traspaso dentro de la empresa. TA = Traspaso entre empresas.'
             Caption = 'Tipo Doc'
             DataBinding.FieldName = 'TIPO_DOC_MOV'
             Width = 132

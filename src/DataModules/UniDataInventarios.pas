@@ -217,7 +217,7 @@ type
     procedure LeerStockLote(const ASku, ALote: string;
       out ATeorica, ACoste: Currency);
     procedure AplicarPmpLinea(ALinea: TDataSet; ACoste: Currency);
-    procedure ValidarLotesDocumento(AParaValoracion: Boolean = False);
+    procedure ValidarLotesDocumento;
     procedure ValidarPartidasUnicas;
     function HayPartidasInventariadas(const ASku: string): Boolean;
   public
@@ -338,7 +338,9 @@ type
     function RecalcularTeorico: Integer;
     // FZ-ISSUE-619: líneas guardadas con sobrante (física > teórica) cuyo
     // PMP nuevo es 0: entrarían al almacén a coste 0.
-    function ContarSobrantesSinCoste: Integer;
+    function ContarSobrantesSinCoste(
+      AIncluirProvisionales: Boolean = False): Integer;
+    function HayMovimientosTrasRegularizacion: Boolean;
     // FZ-ISSUE-621: serie propia del almacén del inventario (o la general
     // de la empresa, nunca la de otra tienda); solo en altas.
     procedure ProponerSerieNuevoInventario;
@@ -868,7 +870,10 @@ procedure TdmInventarios.unqryTablaGAfterScroll(DataSet: TDataSet);
 begin
   // La apertura async dispara AfterScroll desde un thread. Las lineas y
   // movimientos se abren en AbrirDetalles, ya en el hilo principal.
-  if (not DataSet.IsEmpty) and
+  if DataSet.IsEmpty and (GetCurrentThreadId = MainThreadID) and
+     not FRefrescandoTotalesCabecera then
+    RefrescarDetallesNoEnlazados
+  else if (not DataSet.IsEmpty) and
      (not DataSet.ControlsDisabled) and
      (not FRefrescandoTotalesCabecera) and
      (GetCurrentThreadId = MainThreadID) then
@@ -1585,7 +1590,7 @@ begin
       else
         LeerStockLote(sSku, Lote, dTeorica, Coste);
       if dFisica = dAnterior then
-        dFisica := dTeorica;
+        dFisica := RecuentoInicialInventario(dTeorica);
       oLinea.FieldByName('CANTIDAD_TEORICA_INVLIN').AsCurrency := dTeorica;
       oLinea.FieldByName('CANTIDAD_FISICA_INVLIN').AsCurrency := dFisica;
       AplicarPmpLinea(oLinea, Coste);
@@ -1776,6 +1781,8 @@ procedure TdmInventarios.cdsLineasBeforePost(DataSet: TDataSet);
 var
   sCodigoArticulo, Sku, Lote: string;
 begin
+  if DataSet.FieldByName('CANTIDAD_FISICA_INVLIN').AsFloat < 0 then
+    raise EValidacionBBDD.Create(SErrorRecuentoNegativo);
   DesactivarRequeridosLinea(DataSet);
   AsegurarIdPivoteLineaInventario(DataSet);
   RegistrarSnapshotLinea(DataSet);
@@ -2305,7 +2312,7 @@ begin
   if not cdsLineas.Active or cdsLineas.IsEmpty then
     raise Exception.Create(SErrorLineasInventarioNoAbiertas);
 
-  ValidarLotesDocumento(True);
+  ValidarLotesDocumento;
   UltimasCompras := nil;
   Lineas := TClientDataSet.Create(nil);
   try
@@ -2364,7 +2371,7 @@ begin
   if Length(ASimulacion.Lineas) = 0 then
     raise Exception.Create(SErrorSeleccionRevalorizacionInventario);
 
-  ValidarLotesDocumento(True);
+  ValidarLotesDocumento;
   // Repetir el refresco cierra la ventana de cambios mientras estuvo abierto
   // el modal. Si varió el Kardex, la comparación posterior pide simular otra
   // vez en lugar de aplicar un objetivo calculado con una base obsoleta.
@@ -2377,7 +2384,7 @@ begin
       IniciarImportacionLineas;
       AplicacionIniciada := True;
       BloquearInventarioParaRevalorizacion;
-      ValidarLotesDocumento(True);
+      ValidarLotesDocumento;
       CargarLineasInventario;
       if (not cdsLineas.Active) or cdsLineas.IsEmpty then
         raise Exception.CreateFmt(
@@ -2605,7 +2612,8 @@ begin
   end;
 end;
 
-function TdmInventarios.ContarSobrantesSinCoste: Integer;
+function TdmInventarios.ContarSobrantesSinCoste(
+  AIncluirProvisionales: Boolean): Integer;
 var
   oConsulta: TUniQuery;
 begin
@@ -2621,7 +2629,11 @@ begin
       '   AND NUMERO_INV_INVLIN = :NUMERO ' +
       '   AND CANTIDAD_FISICA_INVLIN > 0 ' +
       '   AND CANTIDAD_FISICA_INVLIN > CANTIDAD_TEORICA_INVLIN ' +
-      '   AND IFNULL(PRECIO_MEDIO_NUEVO_INVLIN, 0) = 0';
+      '   AND (IFNULL(PRECIO_MEDIO_NUEVO_INVLIN, 0) = 0 OR ' +
+      ' (:PROVISIONAL = 1 AND IFNULL(LOTE_INVLIN, '''') = '''' AND ' +
+      ' IFNULL(ESPRECIO_MEDIO_CORREGIDO_INVLIN, ''N'') <> ''S''))';
+    oConsulta.ParamByName('PROVISIONAL').AsInteger :=
+      Ord(AIncluirProvisionales);
     oConsulta.ParamByName('EMPRESA').AsString := FCodigoEmpresa;
     oConsulta.ParamByName('ALMACEN').AsString := FCodigoAlmacen;
     oConsulta.ParamByName('SERIE').AsString := FSerie;
@@ -2787,7 +2799,7 @@ begin
   end;
 end;
 
-procedure TdmInventarios.ValidarLotesDocumento(AParaValoracion: Boolean);
+procedure TdmInventarios.ValidarLotesDocumento;
 var
   Consulta: TUniQuery;
   Activacion: TActivacionTrazabilidad;
@@ -2798,22 +2810,24 @@ begin
   try
     Consulta.Connection := ConexionEscritura;
     Consulta.SQL.Text :=
-      'SELECT L.LINEA_INVLIN, L.CODIGO_UNIDAD_INVLIN, L.LOTE_INVLIN ' +
+      'SELECT L.LINEA_INVLIN, L.CODIGO_UNIDAD_INVLIN, L.LOTE_INVLIN, ' +
+      'L.CANTIDAD_FISICA_INVLIN ' +
       'FROM fza_inventarios_lineas L LEFT JOIN fza_articulos A ' +
       'ON A.CODIGO_ART_ART = L.CODIGO_ART_INVLIN ' +
       'WHERE L.CODIGO_EMP_INVLIN = :EMPRESA ' +
       'AND L.CODIGO_ALM_INVLIN = :ALMACEN ' +
       'AND L.SERIE_INV_INVLIN = :SERIE AND L.NUMERO_INV_INVLIN = :NUMERO ' +
-      'AND ((TRIM(COALESCE(L.LOTE_INVLIN, '''')) = '''' AND (' +
+      'AND (L.CANTIDAD_FISICA_INVLIN < 0 OR ' +
+      '(TRIM(COALESCE(L.LOTE_INVLIN, '''')) = '''' AND (' +
       '  (:LOTES = 1 AND A.TIPO_TRAZABILIDAD_ART = ''LOTE'') OR ' +
       '  (:SERIES = 1 AND A.TIPO_TRAZABILIDAD_ART = ''SERIE'') OR ' +
       // En Yeti puede faltar la trazabilidad del artículo y haber una
       // única línea genérica para un SKU con existencias por partida.
-      '  (:VALORACION = 1 AND EXISTS (' +
+      '  EXISTS (' +
       '    SELECT 1 FROM fza_articulos_stockactual S ' +
       '    WHERE S.CODIGO_ALM_STK = L.CODIGO_ALM_INVLIN ' +
       '    AND S.CODIGO_UNIDAD_STK = L.CODIGO_UNIDAD_INVLIN ' +
-      '    AND S.CANTIDAD_STK <> 0 AND TRIM(S.LOTE_STK) <> '''')) OR ' +
+      '    AND S.CANTIDAD_STK <> 0 AND TRIM(S.LOTE_STK) <> '''') OR ' +
       '  EXISTS (SELECT 1 FROM fza_inventarios_lineas V ' +
       '    WHERE V.CODIGO_EMP_INVLIN = L.CODIGO_EMP_INVLIN ' +
       '    AND V.CODIGO_ALM_INVLIN = L.CODIGO_ALM_INVLIN ' +
@@ -2827,7 +2841,6 @@ begin
       '    AND P.LOTE_LOT = TRIM(L.LOTE_INVLIN)))) ' +
       'ORDER BY L.LINEA_INVLIN LIMIT 1';
     Activacion := ActivacionVigente;
-    Consulta.ParamByName('VALORACION').AsInteger := Ord(AParaValoracion);
     Consulta.ParamByName('LOTES').AsInteger := Ord(Activacion.Lotes);
     Consulta.ParamByName('SERIES').AsInteger := Ord(Activacion.Series);
     Consulta.ParamByName('EMPRESA').AsString := FCodigoEmpresa;
@@ -2839,7 +2852,9 @@ begin
     begin
       Sku := Consulta.FieldByName('CODIGO_UNIDAD_INVLIN').AsString;
       Lote := NormalizarLote(Consulta.FieldByName('LOTE_INVLIN').AsString);
-      if Lote = '' then
+      if Consulta.FieldByName('CANTIDAD_FISICA_INVLIN').AsFloat < 0 then
+        ErrorLote := SErrorRecuentoNegativo
+      else if Lote = '' then
         ErrorLote := Format(SErrorLineaFaltaLote, [Sku])
       else
         ErrorLote := Format(SErrorLoteLeidoInexistente, [Lote, Sku]);
@@ -2913,8 +2928,13 @@ begin
   swTramo := TStopwatch.StartNew;
   PreAplicarValidaciones;
   // FZ-ISSUE-619: coste conocido para los sobrantes sin PMP en el almacén.
-  if ContarSobrantesSinCoste > 0 then
+  if ContarSobrantesSinCoste(True) > 0 then
+  begin
     RecalcularTeorico;
+    if ContarSobrantesSinCoste > 0 then
+      raise EValidacionBBDD.CreateFmt(SAvisoSobrantesSinCosteInventario,
+        [ContarSobrantesSinCoste]);
+  end;
   msApply := swTramo.ElapsedMilliseconds;
 
   swTramo := TStopwatch.StartNew;
@@ -2937,18 +2957,70 @@ begin
      FCodigoEmpresa, FCodigoAlmacen, FSerie, FNumero]));
 end;
 
+function TdmInventarios.HayMovimientosTrasRegularizacion: Boolean;
+var
+  Consulta: TUniQuery;
+begin
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := ConexionEscritura;
+    Consulta.SQL.Text :=
+      'SELECT 1 ' +
+      'FROM fza_movimientos_almacen R ' +
+      'JOIN fza_inventarios_lineas L ON L.CODIGO_EMP_INVLIN = R.CODIGO_EMP_MOV ' +
+      ' AND L.CODIGO_ALM_INVLIN = R.CODIGO_ALM_MOV ' +
+      ' AND L.SERIE_INV_INVLIN = R.SERIE_DOC_MOV ' +
+      ' AND L.NUMERO_INV_INVLIN = R.NUMERO_DOC_MOV ' +
+      ' AND L.LINEA_INVLIN = R.LINEA_MOV ' +
+      'JOIN fza_movimientos_almacen M ON M.CODIGO_ALM_MOV = R.CODIGO_ALM_MOV ' +
+      ' AND M.CODIGO_UNIDAD_MOV = R.CODIGO_UNIDAD_MOV ' +
+      'WHERE R.CODIGO_EMP_MOV = :EMPRESA AND R.CODIGO_ALM_MOV = :ALMACEN ' +
+      ' AND R.TIPO_DOC_MOV = ''IN'' AND R.SERIE_DOC_MOV = :SERIE ' +
+      ' AND R.NUMERO_DOC_MOV = :NUMERO AND R.ESACTIVO_MOV = ''S'' ' +
+      ' AND M.ESACTIVO_MOV = ''S'' ' +
+      ' AND (M.FECHA_MOV > COALESCE(L.FECHA_RECUENTO_INVLIN, R.FECHA_MOV) ' +
+      '   OR M.INSTANTE_ALTA > R.INSTANTE_ALTA) ' +
+      ' AND NOT (COALESCE(M.TIPO_DOC_MOV, '''') = ''IN'' ' +
+      '   AND COALESCE(M.CODIGO_EMP_MOV, '''') = :EMPRESA ' +
+      '   AND COALESCE(M.SERIE_DOC_MOV, '''') = :SERIE ' +
+      '   AND COALESCE(M.NUMERO_DOC_MOV, '''') = :NUMERO) ' +
+      'LIMIT 1 ';
+    Consulta.ParamByName('EMPRESA').AsString := FCodigoEmpresa;
+    Consulta.ParamByName('ALMACEN').AsString := FCodigoAlmacen;
+    Consulta.ParamByName('SERIE').AsString := FSerie;
+    Consulta.ParamByName('NUMERO').AsString := FNumero;
+    Consulta.Open;
+    Result := not Consulta.IsEmpty;
+  finally
+    FreeAndNil(Consulta);
+  end;
+end;
+
 procedure TdmInventarios.EliminarRegularizacion;
+var
+  Mensaje: string;
 begin
   if GetEstadoInventario <> 'APLICADO' then
     raise Exception.Create(SErrorEliminarRegularizacionInventarioNoAplicado);
 
+  if HayMovimientosTrasRegularizacion then
+    raise EValidacionBBDD.Create(SInventarioUsadoTrasRegularizar);
   unspEliminarRegul.Close;
   unspEliminarRegul.ParamByName('p_EMPRESA').AsString := FCodigoEmpresa;
   unspEliminarRegul.ParamByName('p_ALMACEN').AsString := FCodigoAlmacen;
   unspEliminarRegul.ParamByName('p_SERIE').AsString   := FSerie;
   unspEliminarRegul.ParamByName('p_NRO').AsString     := FNumero;
   unspEliminarRegul.ParamByName('p_USUARIO').AsString := FUsuario;
-  unspEliminarRegul.ExecProc;
+  try
+    unspEliminarRegul.ExecProc;
+  except
+    on E: EDAError do
+    begin
+      if ObtenerMensajeValidacionBBDD(E.ErrorCode, E.Message, Mensaje) then
+        raise EValidacionBBDD.Create(Mensaje);
+      raise;
+    end;
+  end;
   if not unspEliminarRegul.Connection.InTransaction then
     SolicitarProcesadoPrestaShop;
 
@@ -3010,7 +3082,7 @@ begin
             qry.FieldByName('CANTIDAD').AsCurrency;
           // por defecto = teórica
           cdsLineas.FieldByName('CANTIDAD_FISICA_INVLIN').AsCurrency    :=
-            qry.FieldByName('CANTIDAD').AsCurrency;
+            RecuentoInicialInventario(qry.FieldByName('CANTIDAD').AsCurrency);
           cdsLineas.FieldByName('PRECIO_MEDIO_INVLIN').AsCurrency       :=
             qry.FieldByName('PMP').AsCurrency;
           // por defecto = anterior
@@ -3083,7 +3155,7 @@ begin
           cdsLineas.FieldByName('CANTIDAD_TEORICA_INVLIN').AsCurrency   :=
             qry.FieldByName('CANTIDAD').AsCurrency;
           cdsLineas.FieldByName('CANTIDAD_FISICA_INVLIN').AsCurrency    :=
-            qry.FieldByName('CANTIDAD').AsCurrency;
+            RecuentoInicialInventario(qry.FieldByName('CANTIDAD').AsCurrency);
           cdsLineas.FieldByName('PRECIO_MEDIO_INVLIN').AsCurrency       :=
             qry.FieldByName('PMP').AsCurrency;
           cdsLineas.FieldByName('PRECIO_MEDIO_NUEVO_INVLIN').AsCurrency :=
@@ -3152,7 +3224,7 @@ begin
           cdsLineas.FieldByName('CANTIDAD_TEORICA_INVLIN').AsCurrency   :=
             qry.FieldByName('CANTIDAD').AsCurrency;
           cdsLineas.FieldByName('CANTIDAD_FISICA_INVLIN').AsCurrency    :=
-            qry.FieldByName('CANTIDAD').AsCurrency;
+            RecuentoInicialInventario(qry.FieldByName('CANTIDAD').AsCurrency);
           cdsLineas.FieldByName('PRECIO_MEDIO_INVLIN').AsCurrency       :=
             qry.FieldByName('PMP').AsCurrency;
           cdsLineas.FieldByName('PRECIO_MEDIO_NUEVO_INVLIN').AsCurrency :=
@@ -3336,7 +3408,7 @@ begin
             // El recuento parte de la cantidad teorica.
             cdsLineas.FieldByName(
               'CANTIDAD_FISICA_INVLIN').AsCurrency :=
-              qry.FieldByName('CANTIDAD_TEORICA').AsCurrency;
+              RecuentoInicialInventario(qry.FieldByName('CANTIDAD_TEORICA').AsCurrency);
             cdsLineas.FieldByName('PRECIO_MEDIO_INVLIN').AsCurrency :=
               qry.FieldByName('PMP').AsCurrency;
             cdsLineas.FieldByName(
@@ -3987,7 +4059,7 @@ begin
   if AEsSerie then
     Fisica := 1
   else
-    Fisica := Teorica;
+    Fisica := RecuentoInicialInventario(Teorica);
   cdsLineas.FieldByName('CANTIDAD_TEORICA_INVLIN').AsCurrency := Teorica;
   cdsLineas.FieldByName('CANTIDAD_FISICA_INVLIN').AsCurrency := Fisica;
   CalcularDiferenciasLinea(cdsLineas);
@@ -4116,6 +4188,12 @@ begin
   if GetEstadoInventario <> 'ABIERTO' then
     raise Exception.Create(SErrorCargarArticulosInventarioNoAbierto);
 
+  for i := 0 to ALista.Count - 1 do
+  begin
+    Valor := LeerValorRecuentoLote(ALista.ValueFromIndex[i]);
+    if Valor.TieneCantidad and (Valor.Cantidad < 0) then
+      raise EValidacionBBDD.Create(SErrorRecuentoNegativo);
+  end;
   if Assigned(AInstantesRecuento) then
   begin
     ValidarInstantesRecuentoMovil(ALista, AInstantesRecuento);

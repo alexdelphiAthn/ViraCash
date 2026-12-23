@@ -94,6 +94,7 @@ type
     FSerieRecepcionSinConfirmar: string;
     FEmpresaSerieAlta: string;
     FNumeroRecepcionSinConfirmar: string;
+    FClaveLineasGrabadas: string;
     FPostEsAltaSinConfirmar: Boolean;
     FDiferirRecogida: Boolean;
     FDescartandoAltaVacia: Boolean;
@@ -190,9 +191,12 @@ type
     function AlbaranTieneLineas: Boolean;
     procedure SincronizarMovimientos;
     function HayRecepcionSinConfirmar: Boolean;
+    function HayLineasGrabadasSinAvisar: Boolean;
+    procedure ReconocerLineasGrabadas;
     function HayAltaVaciaSinConfirmar: Boolean;
     procedure DescartarAltaVaciaSinConfirmar;
     function TieneEntradasStock: Boolean;
+    function VentasPosterioresAlAlbaran: Integer;
     procedure ConfirmarRecepcion;
     procedure ExigirRecepcionEditable;
     function RecepcionObsoleta: Boolean;
@@ -1253,7 +1257,11 @@ end;
 procedure TdmAlbaranesCompra.unqryTablaGBeforePost(DataSet: TDataSet);
 var
   i: Integer;
+  Proveedor: string;
 begin
+  Proveedor := Trim(DataSet.FieldByName('CODIGO_PRV_ALBC').AsString);
+  if not EsAlbaranReagp and ((Proveedor = '') or (Proveedor = '0')) then
+    raise EValidacionBBDD.Create(SProveedorObligatorioAlbaranCompra);
   inherited;
   if DataSet.State = dsEdit then
     ExigirDocumentoOrdenEditable(ConexionEscritura,
@@ -1597,6 +1605,9 @@ var
     Result := unqryAlbaranesCompraLineas.FindField(ANombre);
   end;
 begin
+  if not FDesempaquetandoAtributos and
+     (DataSet.FieldByName('CANTIDAD_ALBCLIN').AsFloat < 0) then
+    raise EValidacionBBDD.Create(SCantidadAlbaranCompraNegativa);
   if FDiferirRecogida and not FDesempaquetandoAtributos and
      (((unqryTablaG.State = dsInsert) and EsAlbaranReagp) or
       EndsText('/RECOGIDA',
@@ -1653,7 +1664,7 @@ begin
     PrepararRecogida(ConexionEscritura, unqryTablaG, DataSet,
       RecogidasEnUso(ParametrosApp));
     PrepararReposicionLinea(ConexionEscritura, unqryAlbaranesCompraLineas,
-      'ALBCLIN', IdentidadSesion.Usuario, ParametrosApp);
+      'ALBCLIN', IdentidadSesion.Usuario, ParametrosApp, unqryTablaG);
     // F-LOTEC-013: antes de los totales (una serie deja la línea en 1).
     if Assigned(FLotesLineas) then
       FLotesLineas.AntesDePostLinea(unqryAlbaranesCompraLineas,
@@ -2199,8 +2210,28 @@ begin
   end;
 end;
 
+function TdmAlbaranesCompra.HayLineasGrabadasSinAvisar: Boolean;
+var
+  Serie, Numero: string;
+begin
+  Result := False;
+  if (FClaveLineasGrabadas <> '') and unqryTablaG.Active and
+     not unqryTablaG.IsEmpty and (unqryTablaG.State <> dsInsert) then
+  begin
+    ClaveRecepcionCargada(Serie, Numero);
+    Result := FClaveLineasGrabadas = Serie + #0 + Numero;
+  end;
+end;
+
+procedure TdmAlbaranesCompra.ReconocerLineasGrabadas;
+begin
+  if HayLineasGrabadasSinAvisar then
+    FClaveLineasGrabadas := '';
+end;
+
 procedure TdmAlbaranesCompra.ConfirmarRecepcion;
 begin
+  ReconocerLineasGrabadas;
   FSerieRecepcionSinConfirmar := '';
   FNumeroRecepcionSinConfirmar := '';
 end;
@@ -2224,6 +2255,39 @@ begin
       unqryTablaG.FieldByName('NUMERO_ALBC').AsString;
     oConsulta.Open;
     Result := not oConsulta.IsEmpty;
+  finally
+    FreeAndNil(oConsulta);
+  end;
+end;
+
+// FZ-ISSUE-2084: ventas ya registradas, de los mismos SKU y almacén, con
+// fecha posterior a las entradas de este albarán. El recálculo cronológico
+// del precio medio les cambia el coste.
+function TdmAlbaranesCompra.VentasPosterioresAlAlbaran: Integer;
+var
+  oConsulta: TUniQuery;
+begin
+  oConsulta := TUniQuery.Create(nil);
+  try
+    oConsulta.Connection := unqryTablaG.Connection;
+    oConsulta.SQL.Text :=
+      'SELECT COUNT(DISTINCT V.SERIE_DOC_MOV, V.NUMERO_DOC_MOV) VENTAS ' +
+      '  FROM fza_movimientos_almacen D ' +
+      '  JOIN fza_movimientos_almacen V ' +
+      '    ON V.CODIGO_ALM_MOV = D.CODIGO_ALM_MOV ' +
+      '   AND V.CODIGO_UNIDAD_MOV = D.CODIGO_UNIDAD_MOV ' +
+      '   AND V.ESACTIVO_MOV = ''S'' AND V.TIPO_DOC_MOV = ''VE'' ' +
+      '   AND V.TIPO_MOV = ''S'' AND V.FECHA_MOV > D.FECHA_MOV ' +
+      ' WHERE D.TIPO_DOC_MOV = :TIPO AND D.SERIE_DOC_MOV = :SERIE ' +
+      '   AND D.NUMERO_DOC_MOV = :NUMERO AND D.ESACTIVO_MOV = ''S'' ' +
+      '   AND D.TIPO_MOV = ''E'' AND D.CANTIDAD_MOV <> 0';
+    oConsulta.ParamByName('TIPO').AsString := 'AC';
+    oConsulta.ParamByName('SERIE').AsString :=
+      unqryTablaG.FieldByName('SERIE_ALBC').AsString;
+    oConsulta.ParamByName('NUMERO').AsString :=
+      unqryTablaG.FieldByName('NUMERO_ALBC').AsString;
+    oConsulta.Open;
+    Result := oConsulta.FieldByName('VENTAS').AsInteger;
   finally
     FreeAndNil(oConsulta);
   end;
@@ -2688,6 +2752,11 @@ begin
       if FTransaccionEscrituraPropia then
       begin
         ConexionEscritura.Commit;
+        // Solo una línea confirmada fuera de Grabar sobre un documento
+        // existente requiere aviso. Las altas tienen su propio diálogo.
+        if (DataSet = unqryAlbaranesCompraLineas) and
+           not HayRecepcionSinConfirmar and (FReorganizandoLineas = 0) then
+          FClaveLineasGrabadas := FClaveRevisionEnCurso;
         FRevisionesConfirmadas.AddOrSetValue(
           FClaveRevisionEnCurso, FRevisionEnCurso);
       end

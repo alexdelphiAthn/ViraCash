@@ -75,7 +75,8 @@ begin
 end;
 
 // Autorizar un perfil no autoriza sus copias ni otra cuenta o conexión.
-function IdentificadorArranque(AIni: TIniFile; const AUsuario: string): string;
+function IdentificadorArranque(AIni: TCustomIniFile;
+  const AUsuario: string): string;
 const
   CAMPOS: array[0..9] of string = ('Motor', 'HostName', 'Puerto', 'Database',
     'Schema', 'User', 'ssh', 'hostssh', 'portssh', 'userssh');
@@ -104,10 +105,10 @@ end;
 
 function LeerOpcionesEntrada(const ARutaIni: string): TOpcionesEntrada;
 var
-  oIni: TIniFile;
+  oIni: TCustomIniFile;
 begin
   NormalizarFormatoIni(ARutaIni);
-  oIni := TIniFile.Create(ARutaIni);
+  oIni := AbrirPerfilIniLectura(ARutaIni);
   try
     Result.ExigirClave := oIni.ReadBool(SECCION_USUARIO, 'ExigirClave', False);
     Result.RecordarUsuario := SameText(oIni.ReadString(SECCION_USUARIO,
@@ -242,13 +243,13 @@ end;
 function CargarContrasenaUsuarioRecordada(
   const ARutaIni: string): string;
 var
-  oIni: TIniFile;
+  oIni: TCustomIniFile;
   sLegado: string;
   sProtegido: string;
 begin
   ComprobarRutaIni(ARutaIni);
   Result := '';
-  oIni := TIniFile.Create(ARutaIni);
+  oIni := AbrirPerfilIniLectura(ARutaIni);
   try
     sProtegido := oIni.ReadString(
       SECCION_USUARIO,
@@ -268,19 +269,21 @@ begin
           raise;
         end;
         Result := DescifrarContrasenaLegada(sLegado);
-        GuardarContrasenaProtegida(oIni, Result);
+        if oIni is TIniFile then
+          GuardarContrasenaProtegida(TIniFile(oIni), Result);
       end;
-      if oIni.ValueExists(
+      if (oIni is TIniFile) and oIni.ValueExists(
         SECCION_USUARIO,
         CLAVE_CONTRASENA_LEGADA) then
       begin
-        EliminarClaveLegada(oIni);
+        EliminarClaveLegada(TIniFile(oIni));
       end;
     end
     else if sLegado <> '' then
     begin
       Result := DescifrarContrasenaLegada(sLegado);
-      GuardarContrasenaProtegida(oIni, Result);
+      if oIni is TIniFile then
+        GuardarContrasenaProtegida(TIniFile(oIni), Result);
     end;
   finally
     FreeAndNil(oIni);

@@ -419,7 +419,8 @@ var
             ((Datos is TUniQuery) and TUniQuery(Datos).CachedUpdates)) and
            (AEdiciones[i].Clave <> '') and
            Datos.Locate(AEdiciones[i].Clave,
-             AEdiciones[i].ValoresClave, []) then
+             AEdiciones[i].ValoresClave, []) and
+           (Datos.UpdateStatus = usInserted) then
           Datos.Edit
         else
           Datos.Insert;
@@ -454,6 +455,32 @@ var
     end;
   end;
 
+  // Al refrescarse, un editor puede creer que el usuario acaba de cambiar
+  // la empresa y volver a proponer la serie por defecto: el documento se
+  // grababa en una serie que nadie había elegido (FZ-ISSUE-2143).
+  procedure ReponerValoresCambiados;
+  var
+    CambioCampo: TFieldNotifyEvent;
+    Campo: TField;
+    j: Integer;
+  begin
+    for j := 0 to High(AEdiciones[i].Campos) do
+    begin
+      Campo := Datos.FieldByName(AEdiciones[i].Campos[j]);
+      if not VarIsArray(AEdiciones[i].Valores[j]) and
+         not VarSameValue(Campo.Value, AEdiciones[i].Valores[j]) then
+      begin
+        CambioCampo := Campo.OnChange;
+        try
+          Campo.OnChange := nil;
+          Campo.Value := AEdiciones[i].Valores[j];
+        finally
+          Campo.OnChange := CambioCampo;
+        end;
+      end;
+    end;
+  end;
+
 begin
   // Si Post llegó a ejecutarse, el cursor contiene datos que el rollback
   // ya deshizo. Releer antes de restaurar la edición evita actualizar una
@@ -467,6 +494,12 @@ begin
        and (Datos is TUniQuery) and TUniQuery(Datos).CachedUpdates and
        (Datos.State = dsBrowse) and TUniQuery(Datos).UpdatesPending) then
       RestaurarEdicion;
+  end;
+  for i := 0 to High(AEdiciones) do
+  begin
+    Datos := AEdiciones[i].DataSet;
+    if Datos.State in dsEditModes then
+      ReponerValoresCambiados;
   end;
 end;
 

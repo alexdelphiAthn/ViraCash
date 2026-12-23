@@ -112,6 +112,11 @@ resourcestring
   SErrorContadorAlbaran =
     'No se pudo obtener un número de albarán válido. Revise el contador ' +
     'AV de la serie %s y empresa %s.';
+  SFaltaNombreCliente = 'Indique la razón social o el nombre del cliente.';
+  SCorreoInvalidoCliente = 'Indique un correo electrónico válido.';
+  SLimiteNegativoCliente = 'El límite de deuda no puede ser negativo.';
+  SConfirmarNifRepetidoCliente =
+    'El cliente %s (%s) ya utiliza este NIF. ¿Desea guardar igualmente?';
   SErrorRazonSocialCliente =
     '%s no es un valor válido para el campo Razón Social de Cliente';
   SErrorTipoDestinoDocumentoTrabajo =
@@ -313,7 +318,7 @@ resourcestring
     'Este albarán no tiene borrador creado.';
   SInfoIbanValidado = 'IBAN Validado OK';
   SErrorEfectosVentaFusionInsuficientes =
-    'Selecciona dos o más efectos pendientes.';
+    'Selecciona dos o más efectos sin cobrar.';
   SErrorDocumentoTrabajoNoSeleccionadoListado =
     'Seleccione un Documento de Trabajo antes de sacar el listado.';
   SErrorDocumentoTrabajoSinGrabarListado =
@@ -400,6 +405,9 @@ resourcestring
     'Seleccione un Documento de Trabajo antes de enviar.';
   SErrorDocumentoTrabajoSinGrabarEnviar =
     'Grabe el Documento de Trabajo antes de enviar.';
+  SErrorInventarioVariasTiendas =
+    'Hay líneas de otro almacén en el documento. Para inventariar %s, ' +
+    'separe antes las líneas de %s. No se ha creado el inventario.';
   SErrorDocumentoTrabajoSinLineasEnviar =
     'El Documento de Trabajo no tiene líneas que enviar.';
   SErrorContadorAlbaranDocumentoTrabajo =
@@ -515,7 +523,7 @@ resourcestring
   SErrorEliminarRemesaVentaConCobro =
     'No se puede eliminar una remesa con cobro realizado.';
   SPreguntaEliminarRemesaVenta =
-    '¿Eliminar la remesa seleccionada? Los efectos volveran a quedar ' +
+    '¿Eliminar la remesa seleccionada? Los efectos volverán a quedar ' +
     'pendientes de remesar.';
   SInfoRemesaVentaEliminada = 'Remesa eliminada.';
   SErrorEliminarRemesaVenta =
@@ -755,6 +763,10 @@ resourcestring
   SErrorContadorNumeracionNoActivo =
     'El contador ha desaparecido o está inactivo. Revise la serie ' +
     'antes de volver a guardar el documento.';
+  SErrorEmpresaSinIvaVigente =
+    'La empresa %s no tiene un tipo de IVA vigente el %s, y la venta ' +
+    'saldría sin IVA.' + sLineBreak +
+    'Revise su canal de IVA en Empresas y las fechas en Impuesto IVA.';
   SCaptionColumnaPedidoLinea = 'Línea';
   SCaptionColumnaPedidoDescripcion = 'Descripción';
   SCaptionColumnaPedidoPedida = 'Pedida';

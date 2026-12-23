@@ -320,6 +320,9 @@ begin
   btnFechaCobro.Enabled := bEditable;
   btnGenerarSepa.Enabled := bEditable;
   cbbBancoCobroRemesa.Enabled := bEditable;
+  memOBSERVACIONES_REMV.Properties.ReadOnly := not (bEditable and
+    SameText(dmmRemesasVenta.unqryTablaG.FieldByName(
+      'ESTADO_REMV').AsString, 'ABIERTA'));
   dteFECHA_CARGO_REMV.Enabled := bEditable;
   nvNavegador.Buttons.Delete.Enabled := bEditable;
   cbbBancoCobroRemesa.EditValue := Null;

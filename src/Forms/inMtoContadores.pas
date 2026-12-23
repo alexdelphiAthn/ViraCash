@@ -86,6 +86,9 @@ procedure TfrmMtoContadores.CrearTablaPrincipal;
 begin
   inherited;
   dmmContadores := tdmDataModule as TdmContadores;
+  edtBusqGlobal.OnEnter := DesactivarEnterAsTabTemporal;
+  edtBusqGlobal.OnExit := RestaurarEnterAsTabTemporal;
+  BuscarSoloColumnasVisibles := True;
   pkFieldName := 'TIPO_DOC_CON;SERIE_CON;EMPRESA_CON';
 end;
 

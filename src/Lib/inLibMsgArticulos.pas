@@ -16,6 +16,17 @@ unit inLibMsgArticulos;
 interface
 
 resourcestring
+  SAtributosDelSku = 'Atributos del SKU y atributo básico';
+  SSkuConMovimientos =
+    'El SKU tiene existencias o movimientos. No se puede borrar.';
+  SArticuloConSKU =
+    'El artículo tiene SKU. Elimínelos antes de borrar el artículo.';
+  SPrecioVentaNegativo =
+    'El precio de venta no puede ser negativo.';
+  SFechasPrecioInvertidas =
+    'La fecha final del precio es anterior a la inicial.';
+  SMarquePrecio =
+    'Marque al menos un artículo o SKU y una tarifa.';
   STituloMovimientosArticuloColor = 'Movimientos por artículo/color';
   SIrMovimientoMovimientosArticulo = 'Ir a movimiento (Ctrl+M)';
   SIrDocumentoMovimientosArticulo = 'Ir a documento (Ctrl+Mayús+A)';
@@ -179,6 +190,13 @@ SLeyendaAvisosBalance =
     'El nombre del atributo básico es obligatorio.';
   SErrorValorColeccionAtributosObligatorio =
     'Escribe el valor que quieres añadir a la colección.';
+  SColumnaLoteDTR = 'Lote';
+  SColumnaStockDTR = 'Stock (lote si se indica)';
+  SErrorCantidadNegativaDTR =
+    'La cantidad del documento de trabajo no puede ser negativa.';
+  SAvisoStockSuperadoDTR =
+    'Hay cantidades superiores al stock que figuraba al cargar las líneas.' +
+    sLineBreak + '¿Desea continuar con el envío?';
   SErrorArticuloLineaDocumentoTrabajoObligatorio =
     'Indique el artículo de la línea.';
   SErrorSkuLineaDocumentoTrabajoObligatorio =
@@ -522,7 +540,7 @@ SLeyendaAvisosBalance =
     '- EAN-13 internos creados: %d' + sLineBreak +
     '- Filas vacías de fabricante creadas: %d' + sLineBreak +
     '- SKUs con código principal (saltados): %d' + sLineBreak +
-    '- Placeholders _FAB_ obsoletos eliminados: %d';
+    '- Códigos provisionales retirados: %d';
   SErrorArticuloNoSeleccionadoVerificarCodigos =
     'Seleccione o guarde un artículo antes de verificar.';
   SErrorDetalleCodigoBarrasInvalido =
@@ -649,6 +667,8 @@ SLeyendaAvisosBalance =
     '¿Continuar?';
   SInfoRecalculoInventario =
     'Recálculo completado correctamente.';
+  SResumenAplicarInventario =
+    'Diferencia prevista de %s unidades y %s €.';
   SPreguntaAplicarInventario =
     'Esto aplicará el inventario y generará movimientos de regularización' +
     sLineBreak +
@@ -777,6 +797,8 @@ SLeyendaAvisosBalance =
     'El Excel no incluye la fecha y hora de recuento para todas las ' +
     'líneas. Indica el instante que se aplicará solo a las líneas sin ' +
     'ese dato.';
+  SErrorRecuentoNegativo =
+    'El recuento físico debe ser cero o mayor.';
   SErrorFechaHoraRecuentoInventarioNoIndicada =
     'Indica una fecha y hora de recuento válidas.';
   SEtiquetaFechaHoraRecuentoInventario =
@@ -1026,6 +1048,21 @@ SLeyendaAvisosBalance =
     'No se pudo aplicar la sesión: %s';
   SInfoLineasSesionTarifaAplicadas =
     '%d líneas aplicadas.';
+  // FZ-ISSUE-2074: aplicar una sesión por periodos no deja la caja de
+  // rebajas por sí solo; se dice lo que falta por configurar.
+  SAvisoRebajasFaltaConfigurar =
+    'Para que la caja cobre sola con la tarifa %s todavía falta:';
+  SAvisoRebajasFaltaPeriodicidad =
+    '· En Tarifas, pestaña Periodicidad: añadir al menos un rango de días.';
+  SAvisoRebajasFaltaTarifaPeriodica =
+    '· En sus Parámetros de Caja: poner %s en «Tarifa periódica ' +
+    'automática» (ahora: %s).';
+  SAvisoRebajasSinTarifaPeriodica = 'ninguna';
+  SAvisoRebajasFechasDescuento =
+    '· En Tarifas: «Dto. desde» y «Dto. hasta» dejan fuera días de los ' +
+    'periodos de la sesión.';
+  SAvisoRebajasMientrasTanto =
+    'Mientras tanto hay que elegir la tarifa en cada ticket.';
   SErrorAlmacenesSoloStockAddBlock =
     'Has activado "Solo con stock" pero no hay almacenes seleccionados en ' +
     'la pestaña Almacenes.';
@@ -1449,6 +1486,9 @@ SLeyendaAvisosBalance =
     'Uds. regul.';
   SCaptionHoraRecuentoInventario =
     'Hora recuento';
+  SInventarioUsadoTrasRegularizar =
+    'Hay movimientos posteriores a la regularización en este almacén. ' +
+    'No se puede deshacer. Revise las entradas y salidas posteriores.';
   SAvisoMovimientosPosterioresRecuentoInventario =
     'Hay movimientos posteriores al recuento. Revise la fecha y hora ' +
     'del recuento antes de regularizar el inventario.';
@@ -1633,9 +1673,10 @@ resourcestring
   SCaptionCondicionDtoValores =
     'Valores';
   SAyudaCondicionDescuento =
-    'Criterio conservador: si el artículo o SKU no tiene un' +
-    ' valor efectivo para la propiedad seleccionada, no se ' +
-    'aplica el descuento.';
+    'Use Guardar aplicación para guardar esta pestaña. Si falta el valor ' +
+    'de la propiedad seleccionada, el descuento no se aplica. Las fechas ' +
+    'del descuento son «Dto. desde» y «Dto. hasta», junto al nombre de ' +
+    'la tarifa.';
   SCaptionGuardarAplicacionDto =
     'Guardar aplicación';
   SStockInfoSi =
@@ -1644,6 +1685,12 @@ resourcestring
     'No';
   SStockInfoTarifaDefecto =
     'Tarifa por defecto - ';
+  STodasEmpresasMovimientos = 'Todas';
+  SPmpDespuesMovimiento = 'PMP del SKU en almacén tras el movimiento';
+  SAltaDepositoMovimiento = 'Alta de depósito';
+  SReferenciaMovimiento = 'Mov. %s';
+  SCosteProveedorStock = ' · Última compra sin IVA ';
+  SPrecioMedioConsultaStock = 'PMP del almacén %s · SKU %s · %s €';
   SStockInfoProveedorPrincipal =
     'Proveedor ppal. - ';
   SStockInfoProveedor =
@@ -2146,19 +2193,20 @@ resourcestring
   SPeriodicidadTitulo =
     'Periodicidad';
   SPeriodicidadAyuda =
-    'Sin rangos: todos los días. Cada fila es una alternativa. ' +
-    'Desde = hasta: un día. Desde > hasta: cruza el final de ' +
-    'semana, mes o año. Las fechas generales también se respetan.';
+    'Use Guardar periodicidad para guardar esta pestaña. ' +
+    'Sin rangos se aplican todos los días. Basta con cumplir un rango. ' +
+    '«Dto. desde» y «Dto. hasta», junto al nombre de la tarifa, limitan ' +
+    'toda la campaña.';
   SPeriodicidadGuardada =
     'Periodicidad guardada. Todos los rangos son alternativas y ' +
-    'respetan las fechas generales.';
+    'respetan «Dto. desde» y «Dto. hasta», junto al nombre de la tarifa.';
   SPeriodicidadNoDisponible =
     'Periodicidad disponible al instalar la actualización de base ' +
     'de datos 727.';
   SPeriodicidadRepetir =
     'Repetir';
   SPeriodicidadDesdeAno =
-    'Desde (año: día/mes)';
+    'Desde';
   SPeriodicidadHasta =
     'Hasta (incluido)';
   SPeriodicidadSemana =

@@ -69,7 +69,8 @@ type
     // El almacén no tiene número de prioridad o no es una tienda (taras,
     // depósito, tránsito): desde la distribución no recibe traspasos.
     mapNoRecibeTraspasos,
-    mapLimiteRecepcion
+    mapLimiteRecepcion,
+    mapCantidadNegativa
   );
 
   TResultadoAsignacion = record
@@ -987,9 +988,11 @@ begin
     Result.Motivo := mapSkuDesconocido
   else if EsOrigen(AAlmacen, ASku) then
     Result.Motivo := mapEsOrigen
+  else if ACantidad < 0 then
+    Result.Motivo := mapCantidadNegativa
   else
   begin
-    dDeseada := Max(ACantidad, 0);
+    dDeseada := ACantidad;
     dSuelo := UnidadesConfirmadas(AAlmacen, ASku);
     if dDeseada < dSuelo - TOLERANCIA_UNIDADES_DISTRIBUCION then
     begin

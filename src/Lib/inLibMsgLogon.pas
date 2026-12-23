@@ -18,6 +18,11 @@ interface
 resourcestring
   SErrorBaseDatosAutenticacionNoDisponible =
     'La base de datos de autenticación no está disponible.';
+  SErrorUsuarioInactivoLogon =
+    'Usuario inactivo. Pida a un administrador que lo active.';
+  SErrorUsuarioSinContrasenaLogon =
+    'Su usuario no tiene contraseña. Pida a un administrador que se la ' +
+    'ponga.';
   SResultadoCredencialesInvalidas =
     'Las credenciales no son válidas.';
   SResultadoAutenticacionCorrecta =

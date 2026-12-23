@@ -163,7 +163,7 @@ function CargarConfiguracionConexionIni(
   const ARutaIni: string): TConfiguracionConexionResuelta;
 var
   bMigrarReferenciaPredeterminada: Boolean;
-  oIni: TIniFile;
+  oIni: TCustomIniFile;
   eMotor: TMotorBBDD;
   eSSL: TModoSSLConexion;
   sMotor: string;
@@ -180,7 +180,7 @@ begin
   // Un perfil con fines de línea ajenos se lee y reescribe mal: deja
   // dos claves en la misma línea (FZ-ISSUE-945).
   NormalizarFormatoIni(ARutaIni);
-  oIni := TIniFile.Create(ARutaIni);
+  oIni := AbrirPerfilIniLectura(ARutaIni);
   try
     sMotor := Trim(oIni.ReadString('ConnData', 'Motor', ''));
     if sMotor = '' then

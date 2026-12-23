@@ -39,7 +39,7 @@
             object dbcGrdPedcSERIE_PEDC: TcxGridDBColumn
               Caption = 'Serie'
               DataBinding.FieldName = 'SERIE_PEDC'
-              Width = 80
+              Width = 141
             end
             object dbcGrdPedcNUMERO_PEDC: TcxGridDBColumn
               Caption = 'N'#250'mero'
@@ -193,17 +193,17 @@
                 Properties.MaxLength = 12
                 Properties.OnInitPopup = cbbSERIE_PEDCPropertiesInitPopup
                 TabOrder = 3
-                Width = 80
+                Width = 140
               end
               object lblFechaPedido: TcxLabel
-                Left = 204
+                Left = 264
                 Top = 12
                 Caption = 'Fecha'
                 TabOrder = 4
                 Transparent = True
               end
               object dteFECHA_PEDC: TcxDBDateEdit
-                Left = 204
+                Left = 264
                 Top = 32
                 DataBinding.DataField = 'FECHA_PEDC'
                 DataBinding.DataSource = dsTablaG
@@ -211,14 +211,14 @@
                 Width = 110
               end
               object lblFechaPrevista: TcxLabel
-                Left = 320
+                Left = 380
                 Top = 12
                 Caption = 'F.prevista'
                 TabOrder = 6
                 Transparent = True
               end
               object dteFECHA_PREVISTA_PEDC: TcxDBDateEdit
-                Left = 320
+                Left = 380
                 Top = 32
                 DataBinding.DataField = 'FECHA_PREVISTA_PEDC'
                 DataBinding.DataSource = dsTablaG
@@ -226,14 +226,14 @@
                 Width = 110
               end
               object lblFechaTopeRecepcionPedc: TcxLabel
-                Left = 756
+                Left = 816
                 Top = 12
                 Caption = 'F.tope recep.'
                 TabOrder = 20
                 Transparent = True
               end
               object dteFECHA_TOPE_RECEPCION_PEDC: TcxDBDateEdit
-                Left = 756
+                Left = 816
                 Top = 32
                 DataBinding.DataField = 'FECHA_TOPE_RECEPCION_PEDC'
                 DataBinding.DataSource = dsTablaG
@@ -241,14 +241,14 @@
                 Width = 115
               end
               object lblEstadoPedido: TcxLabel
-                Left = 436
+                Left = 496
                 Top = 12
                 Caption = 'Estado'
                 TabOrder = 8
                 Transparent = True
               end
               object txtESTADO_PEDC: TcxDBTextEdit
-                Left = 436
+                Left = 496
                 Top = 32
                 DataBinding.DataField = 'ESTADO_PEDC'
                 DataBinding.DataSource = dsTablaG
@@ -348,14 +348,14 @@
                 Width = 120
               end
               object lblTemporada: TcxLabel
-                Left = 568
+                Left = 628
                 Top = 12
                 Caption = 'Temporada'
                 TabOrder = 18
                 Transparent = True
               end
               object cbbTemporadaPedc: TcxDBLookupComboBox
-                Left = 568
+                Left = 628
                 Top = 32
                 DataBinding.DataField = 'ID_PV_TEMPORADA_PEDC'
                 DataBinding.DataSource = dsTablaG
@@ -429,7 +429,7 @@
               object lblCabCantidadAAlbaranarPedc: TcxLabel
                 Left = 866
                 Top = 72
-                Caption = 'A alb.'
+                Caption = 'A recibir'
                 TabOrder = 28
                 Transparent = True
               end
@@ -499,6 +499,9 @@
             OnClick = btnBorrarLineaClick
           end
           object btnRecibirFilaEntera: TcxButton
+            ParentShowHint = False
+            ShowHint = True
+            Hint = 'Marca todo lo pendiente de esta fila para el siguiente albar'#225'n.'
             Left = 558
             Top = 8
             Width = 162
@@ -517,6 +520,9 @@
             OnClick = btnTallasHorizontalClick
           end
           object btnExpandirRecibidos: TcxButton
+            ParentShowHint = False
+            ShowHint = True
+            Hint = 'Muestra en horizontal las cantidades por talla y por estado.'
             Left = 392
             Top = 8
             Width = 160
@@ -535,6 +541,9 @@
             OnClick = btnRecibirTodoClick
           end
           object btnCancelarPendiente: TcxButton
+            ParentShowHint = False
+            ShowHint = True
+            Hint = 'Cancela las cantidades que quedan por recibir del pedido.'
             Left = 740
             Top = 8
             Width = 174
@@ -582,7 +591,7 @@
                 Height = 26
                 Align = alTop
                 AutoSize = False
-                Caption = 'F1 cambiar de modo'
+                Caption = 'F1 alterna entre desglose, SKU y tallas en horizontal'
                 Hint = 'Seleccione Desglose para editar colores y tallas.'
                 ParentShowHint = False
                 ShowHint = True

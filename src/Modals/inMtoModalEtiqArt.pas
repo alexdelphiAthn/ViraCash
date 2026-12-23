@@ -68,6 +68,13 @@ type
     // FZ-ISSUE-118: el usuario omitió los SKU sin precio en la tarifa.
     FOmitirSinPrecio: Boolean;
     FLayout: TLayoutLoader;
+    // Tarifa que se propone al abrir, si está en la lista (FZ-ISSUE-2072).
+    FTarifaInicial: string;
+    // El formato predeterminado muestra el precio anterior tachado y el
+    // porcentaje de rebaja (FZ-ISSUE-2071).
+    FDisenoRebajas: Boolean;
+    FEnEdicion: Boolean;
+    procedure AplicarDisenoRebajas;
     procedure AplicarOrigenExterno;
     procedure RestaurarLayout;
     procedure GuardarLayout;
@@ -97,6 +104,10 @@ type
       read FCargarAlmacenesExterno write FCargarAlmacenesExterno;
     property TextoOrigenExterno: string
       read FTextoOrigenExterno write FTextoOrigenExterno;
+    property TarifaInicial: string
+      read FTarifaInicial write FTarifaInicial;
+    property DisenoRebajas: Boolean
+      read FDisenoRebajas write FDisenoRebajas;
   end;
 
 // Etiquetas de un documento de compra con este modal: una por unidad
@@ -115,6 +126,7 @@ implementation
 {$R *.dfm}
 
 uses
+  System.UITypes,
   inLibInformeTabularExcel,
   inLibMensajesVcl,
   inLibMsgArticulos,
@@ -124,6 +136,43 @@ uses
 resourcestring
   STituloPersonalizacionImpresionEtiquetasArticulo =
     'Personalizacion Impresion Etiquetas Articulo';
+
+const
+  // Las mismas expresiones que el manual da en «Crear una etiqueta de
+  // rebajas con FastReport»: sin descuento vigente quedan vacías.
+  cExpresionPrecioAnteriorRebajas =
+    '[IIF(<EtiquetasArt."PORCENTAJE_DTO_ARTTAR"> > 0, ' +
+    'FormatFloat(''#,##0.00'', <EtiquetasArt."PRECIO_SALIDA_ARTTAR">) + ' +
+    ''' €'', '''')]';
+  cExpresionPorcentajeRebajas =
+    '[IIF(<EtiquetasArt."PORCENTAJE_DTO_ARTTAR"> > 0, ' +
+    '''-'' + FormatFloat(''0.##'', ' +
+    '<EtiquetasArt."PORCENTAJE_DTO_ARTTAR">) + '' %'', '''')]';
+
+// Solo retoca el informe cargado en memoria: el formato guardado y el
+// predeterminado del DFM no cambian.
+procedure TfrmPrintEtiqArt.AplicarDisenoRebajas;
+
+  procedure Sustituir(const ANombre, AExpresion: string; ATachado: Boolean);
+  var
+    oCuadro: TfrxMemoView;
+    oObjeto: TfrxComponent;
+  begin
+    oObjeto := frxrprt1.FindObject(ANombre);
+    if oObjeto is TfrxMemoView then
+    begin
+      oCuadro := TfrxMemoView(oObjeto);
+      oCuadro.DataField := '';
+      oCuadro.Memo.Text := AExpresion;
+      if ATachado then
+        oCuadro.Font.Style := oCuadro.Font.Style + [fsStrikeOut];
+    end;
+  end;
+
+begin
+  Sustituir('EtiqRefProv', cExpresionPrecioAnteriorRebajas, True);
+  Sustituir('EtiqMarca', cExpresionPorcentajeRebajas, False);
+end;
 
 procedure TfrmPrintEtiqArt.AfterReportLoaded;
 var
@@ -231,6 +280,10 @@ begin
     if FOmitirSinPrecio then
       QuitarEtiquetasSinPrecio(DM.cdsEtiquetasArt);
   end;
+  // Un formato propio del usuario se respeta, y el diseñador se abre con
+  // el formato tal cual para no guardar el retoque dentro de él.
+  if FDisenoRebajas and not FEnEdicion and not InformeEsPersonalizado then
+    AplicarDisenoRebajas;
 end;
 
 //procedure TfrmPrintEtiqArt.AfterReportLoaded;
@@ -269,7 +322,12 @@ end;
 
 procedure TfrmPrintEtiqArt.btnEditarClick(Sender: TObject);
 begin
-  inherited;
+  FEnEdicion := True;
+  try
+    inherited;
+  finally
+    FEnEdicion := False;
+  end;
   AfterReportLoaded;
 end;
 
@@ -306,7 +364,10 @@ begin
       DM.CargarTarifasEtiquetas(cbbTarifa.Properties.Items,
         FCodigosTarifa, Idx);
       if FCodigosTarifa.IndexOf(TarifaAnterior) >= 0 then
-        Idx := FCodigosTarifa.IndexOf(TarifaAnterior);
+        Idx := FCodigosTarifa.IndexOf(TarifaAnterior)
+      else if (TarifaAnterior = '') and (Trim(FTarifaInicial) <> '') and
+              (FCodigosTarifa.IndexOf(Trim(FTarifaInicial)) >= 0) then
+        Idx := FCodigosTarifa.IndexOf(Trim(FTarifaInicial));
       cbbTarifa.ItemIndex := Idx;
       if Assigned(FCargarAlmacenesExterno) then
         FCargarAlmacenesExterno(lvAlmacenes)

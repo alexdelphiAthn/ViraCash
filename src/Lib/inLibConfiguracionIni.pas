@@ -15,6 +15,9 @@ unit inLibConfiguracionIni;
 
 interface
 
+uses
+  System.IniFiles;
+
 // Perfil INI posicional ('viracash_bazar.ini'), antes o después de los
 // conmutadores; vacío si no hay. Quien relanza ViraCash lo reenvía
 // para no caer en el perfil por defecto (FZ-ISSUE-329). Escrito sin
@@ -74,12 +77,15 @@ procedure EscribirCadenaEnIni(
 // (TIniFile): fines de línea CR+LF y, si traía BOM UTF-8, UTF-16 con BOM.
 // No toca un archivo que ya está bien ni uno que no existe.
 procedure NormalizarFormatoIni(const ARutaIni: string);
+function PerfilIniSoloLectura(const ARutaIni: string): Boolean;
+
+function AbrirPerfilIniLectura(const ARutaIni: string): TCustomIniFile;
 
 implementation
 
 uses
   inLibMsgComun,
-  System.Classes, System.IniFiles, System.IOUtils, System.SysUtils,
+  System.Classes, System.IOUtils, System.SysUtils,
   Winapi.Windows;
 
 // Se avisa antes de conectar: todavía no hay catálogo de traducciones.
@@ -122,6 +128,23 @@ begin
     Result := Result + #13#10;
 end;
 
+function PerfilIniSoloLectura(const ARutaIni: string): Boolean;
+var
+  Archivo: THandle;
+begin
+  Result := False;
+  if FileExists(ARutaIni) then
+  begin
+    // El atributo por sí solo no detecta los permisos de la carpeta.
+    Archivo := CreateFile(PChar(ARutaIni), GENERIC_WRITE,
+      FILE_SHARE_READ or FILE_SHARE_WRITE or FILE_SHARE_DELETE,
+      nil, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+    Result := Archivo = INVALID_HANDLE_VALUE;
+    if not Result then
+      CloseHandle(Archivo);
+  end;
+end;
+
 procedure NormalizarFormatoIni(const ARutaIni: string);
 var
   aBytes: TBytes;
@@ -154,8 +177,8 @@ begin
       oDestino := TEncoding.Unicode
     else
       oDestino := oCodificacion;
-    if bCambiarCodificacion or
-       (sNormalizado <> sTexto) then
+    if (bCambiarCodificacion or (sNormalizado <> sTexto)) and
+       not PerfilIniSoloLectura(ARutaIni) then
     begin
       if iPreambulo > 0 then
         aBytes := oDestino.GetPreamble + oDestino.GetBytes(sNormalizado)
@@ -164,6 +187,16 @@ begin
       TFile.WriteAllBytes(ARutaIni, aBytes);
     end;
   end;
+end;
+
+function AbrirPerfilIniLectura(const ARutaIni: string): TCustomIniFile;
+begin
+  // FZ-ISSUE-1731. Windows omite la primera sección si hay BOM UTF-8.
+  // En un perfil protegido solo podemos interpretarlo en memoria.
+  if PerfilIniSoloLectura(ARutaIni) then
+    Result := TMemIniFile.Create(ARutaIni)
+  else
+    Result := TIniFile.Create(ARutaIni);
 end;
 
 function EsNombrePerfilValido(const ANombre: string): Boolean;
@@ -363,9 +396,9 @@ end;
 // un arranque fallido («[UserInfo] AutoLogin=No»).
 function PerfilTieneConexion(const ARutaIni: string): Boolean;
 var
-  oIni: TIniFile;
+  oIni: TCustomIniFile;
 begin
-  oIni := TIniFile.Create(ARutaIni);
+  oIni := AbrirPerfilIniLectura(ARutaIni);
   try
     Result :=
       (Trim(oIni.ReadString('ConnData', 'HostName', '')) <> '') or
@@ -453,16 +486,15 @@ function LeerCadenaIni(
   const AValorPredeterminado: string;
   const ADirectorio: string): string;
 var
-  oIni: TIniFile;
+  oIni: TCustomIniFile;
 begin
-  oIni := TIniFile.Create(
-    RutaIniAplicacion(ADirectorio));
+  oIni := AbrirPerfilIniLectura(RutaIniAplicacion(ADirectorio));
   try
     Result := oIni.ReadString(
       ASeccion,
       AClave,
       AValorPredeterminado);
-    if Result = AValorPredeterminado then
+    if (Result = AValorPredeterminado) and (oIni is TIniFile) then
     begin
       EscribirCadenaIni(
         ASeccion,

@@ -441,12 +441,7 @@ begin
     lblCodigoProveedor.Caption := SClienteAgricultorEmisor
   else
     lblCodigoProveedor.Caption := SProveedorEmisor;
-  // El rótulo es más largo que su hueco: se corta antes de «Ref.
-  // proveedor» y el texto completo queda en la ayuda.
-  lblCodigoProveedor.AutoSize := False;
-  lblCodigoProveedor.Properties.ShowEndEllipsis := True;
-  lblCodigoProveedor.Width :=
-    lblRefProveedor.Left - lblCodigoProveedor.Left - ScaleValue(4);
+  lblCodigoProveedor.AutoSize := True;
   lblCodigoProveedor.Hint := lblCodigoProveedor.Caption;
   lblCodigoProveedor.ShowHint := True;
   lblCodigoEmpresa.Caption := SEmpresaDestinataria;

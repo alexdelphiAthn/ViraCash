@@ -535,6 +535,16 @@
                 TabOrder = 3
                 Width = 150
               end
+              object lblAyudaUso: TcxLabel
+                Left = 24
+                Top = 172
+                AutoSize = False
+                Properties.WordWrap = True
+                TabOrder = 11
+                Transparent = True
+                Height = 138
+                Width = 730
+              end
               object lblTipoUso: TcxLabel
                 Left = 69
                 Top = 44

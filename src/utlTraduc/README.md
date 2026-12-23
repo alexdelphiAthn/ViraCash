@@ -28,6 +28,13 @@ claves de Developer Express. Los recursos compilados no forman un catálogo
 paralelo: sólo permiten sembrar el español y conservar un respaldo si no se
 puede leer la BBDD.
 
+Con el programa en español no se lee el catálogo: el texto compilado y el de
+los DFM son el original. Las filas `es-ES` son la copia de trabajo que usa
+este editor como origen y la base para emparejar los textos de los informes
+en otros idiomas; nunca tapan un texto del programa, tampoco como respaldo de
+un idioma sin traducir (FZ-ISSUE-1846). Corregir un texto en español es
+corregirlo en el código, sin script que actualice la fila `es-ES`.
+
 El registro
 `src/Lib/inLibRegistroResourcestringTraducciones.pas` enlaza cada clave
 `unidad.identificador` con su `resourcestring`. Incluye las unidades

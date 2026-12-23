@@ -224,7 +224,10 @@ var
   sLibros: string;
 begin
   sLibros := SqlRepercutido;
-  if not ASoloExpedidas then
+  if ASoloExpedidas then
+    sLibros := sLibros +
+      ' AND (:pSERIE = '''' OR F.SERIE_FAC = :pSERIE) '
+  else
     sLibros := sLibros + ' UNION ALL ' + SqlSoportado(AIncluirInversion) +
       ' UNION ALL ' + SqlSoportadoReagp;
   Result :=
@@ -246,16 +249,38 @@ begin
 end;
 
 function SqlDetalleLibrosIva(ASoloExpedidas: Boolean): string;
+var
+  sDocumento, sFactura: string;
 begin
+  sDocumento := 'L.DOC_EXTERNO, ';
+  sFactura := '';
+  if ASoloExpedidas then
+  begin
+    // La subconsulta conserva una sola fila por tramo de IVA.
+    sDocumento :=
+      '(SELECT GROUP_CONCAT(CONCAT(R.SERIE_FAC_ORIGEN_FACREL, ''/'', ' +
+      '  R.NUMERO_FAC_ORIGEN_FACREL) ORDER BY R.SERIE_FAC_ORIGEN_FACREL, ' +
+      '  R.NUMERO_FAC_ORIGEN_FACREL SEPARATOR '', '') ' +
+      ' FROM fza_facturas_relaciones R ' +
+      ' WHERE R.SERIE_FAC_FACREL = L.SERIE ' +
+      ' AND R.NUMERO_FAC_FACREL = L.NUMERO ' +
+      ' AND R.TIPO_RELACION_FACREL = ''RECTIFICA'') AS DOC_EXTERNO, ' +
+      'ROUND(F.TOTAL_LIQUIDO_FAC, 2) AS LIQUIDO, ' +
+      'ROUND(SUM(L.BASE + L.CUOTA_IVA + L.CUOTA_RE) OVER ' +
+      '(PARTITION BY L.EMPRESA, L.SERIE, L.NUMERO) ' +
+      '- COALESCE(F.TOTAL_RETENCION_FAC, 0), 2) AS LIQUIDO_LIBRO, ';
+    sFactura := ' JOIN fza_facturas F ON F.SERIE_FAC = L.SERIE ' +
+      ' AND F.NUMERO_FAC = L.NUMERO AND F.CODIGO_EMP_FAC = L.EMPRESA ';
+  end;
   Result :=
     'SELECT L.EMPRESA, L.RAZON_SOCIAL_EMPRESA, L.LIBRO, L.FECHA, ' +
     '  CONCAT(L.SERIE, ''/'', L.NUMERO) AS DOCUMENTO, L.TIPO_DOC, ' +
-    '  L.NIF, L.NOMBRE, L.DOC_EXTERNO, L.TIPO_IVA, L.PORC_IVA, ' +
+    '  L.NIF, L.NOMBRE, ' + sDocumento + 'L.TIPO_IVA, L.PORC_IVA, ' +
     '  L.BASE, L.CUOTA_IVA, L.PORC_RE, L.CUOTA_RE, ' +
     '  L.BASE + L.CUOTA_IVA + L.CUOTA_RE AS TOTAL, ' +
     '  ROUND(L.BASE * L.PROPORCION_INVERSION, 2) AS BASE_INVERSION, ' +
     '  ROUND(L.CUOTA_IVA * L.PROPORCION_INVERSION, 2) AS IVA_INVERSION ' +
-    'FROM (' + SqlTramos(True, ASoloExpedidas) + ') L ' +
+    'FROM (' + SqlTramos(True, ASoloExpedidas) + ') L ' + sFactura +
     'ORDER BY L.EMPRESA, L.LIBRO, L.FECHA, L.SERIE, L.NUMERO, ' +
     '  L.ORDEN_TIPO';
 end;

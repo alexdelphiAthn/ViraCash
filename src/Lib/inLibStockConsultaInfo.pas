@@ -37,7 +37,13 @@ type
     PrecioUltimaCompra: Double;
     EsPrincipal: Boolean;
   end;
+  TPrecioMedioInfoStock = record
+    Almacen: string;
+    Sku: string;
+    Precio: Double;
+  end;
   TInfoCabeceraStock = record
+    PreciosMedios: TArray<TPrecioMedioInfoStock>;
     RutaFamilia: string;
     Temporada: string;
     Propiedades: TArray<TPropiedadInfoStock>;
@@ -49,12 +55,13 @@ type
 function FormatearInfoCabeceraStock(
   const AInfo: TInfoCabeceraStock;
   const ATarifaDefecto: string;
-  AVerCoste: Boolean): string;
+  AVerCoste: Boolean; const AAlmacenes: TArray<string> = nil): string;
 
 implementation
 
 uses
-  System.Classes, System.SysUtils, inLibMsgArticulos, inLibMsgComun;
+  System.Classes, System.SysUtils, System.StrUtils, inLibMsgArticulos,
+  inLibMsgComun;
 
 function ValorPropiedad(
   const APropiedad: TPropiedadInfoStock): string;
@@ -75,8 +82,9 @@ end;
 function FormatearInfoCabeceraStock(
   const AInfo: TInfoCabeceraStock;
   const ATarifaDefecto: string;
-  AVerCoste: Boolean): string;
+  AVerCoste: Boolean; const AAlmacenes: TArray<string>): string;
 var
+  Pmp: TPrecioMedioInfoStock;
   Lineas: TStringList;
   Proveedor: TProveedorInfoStock;
   Propiedad: TPropiedadInfoStock;
@@ -139,12 +147,17 @@ begin
         sLinea := sLinea + SStockInfoReferencia + Proveedor.Referencia + ')';
       if AVerCoste then
       begin
-        sLinea := sLinea + ': ' +
+        sLinea := sLinea + SCosteProveedorStock +
           FormatFloat('#,##0.00', Proveedor.PrecioUltimaCompra) +
           ' '#8364;
       end;
       Lineas.Add(sLinea);
     end;
+    if AVerCoste then
+      for Pmp in AInfo.PreciosMedios do
+        if MatchText(Pmp.Almacen, AAlmacenes) then
+          Lineas.Add(Format(SPrecioMedioConsultaStock, [Pmp.Almacen,
+            Pmp.Sku, FormatFloat('#,##0.000000', Pmp.Precio)]));
     Result := Lineas.Text;
   finally
     FreeAndNil(Lineas);

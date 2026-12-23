@@ -155,6 +155,7 @@ type
     FPestanasStockArticulo: TControlPestanasGridStock;
     FArticuloStockCargado: string;
     FCargandoStockArticulo: Boolean;
+    function AvisoRebajasSinConfigurar: string;
     procedure CrearControlesDinamicos;
     procedure CrearAtajos;
     procedure CrearCabecera;
@@ -219,6 +220,7 @@ type
     procedure btnEliminarSinStockClick(Sender: TObject);
     procedure btnDesmarcarTodoClick(Sender: TObject);
     function IdsLineasSeleccionadas: TArray<Integer>;
+    function IdsIncluidasFiltradas: TArray<Integer>;
     function LeerExcelSesion(const AArchivo: string;
       out ALineas: TLineasSesionTarifaExcel): Boolean;
     procedure actIrArticuloExecute(Sender: TObject);
@@ -303,6 +305,12 @@ uses
 {$R *.dfm}
 
 resourcestring
+  SIncluirEnTarifa = 'Incluir en tarifa';
+  SVariacionRebaja = 'Variación % (− para rebaja)';
+  SDestinoRebaja = 'Final (mantiene salida)';
+  SPreguntaCalcularIncluidas =
+    'No hay filas marcadas. ¿Calcular las %d líneas incluidas que ' +
+    'cumplen el filtro actual?';
   SAvisoLineaSinProveedorPrincipal =
     'El artículo de la línea no tiene proveedor principal.';
   SAvisoLineaSinFamilia = 'El artículo de la línea no tiene familia.';
@@ -310,6 +318,17 @@ resourcestring
 const
   FMT_EUROS = ',0.00 ' + #8364 + ';-,0.00 ' + #8364;
   FMT_PORCENTAJE = '0.00 %';
+
+function TextoOpcionTarifa(const ACampo, AValor: string;
+  APeriodo: Boolean): string;
+begin
+  if APeriodo and (ACampo = 'CAMPO_DESTINO_TARC') then
+    Result := SDestinoRebaja
+  else if AValor = 'INCREMENTO_PORCENTUAL' then
+    Result := SVariacionRebaja
+  else
+    Result := TextoValorDocumento(ACampo, AValor);
+end;
 
 procedure ForceReferenceToClass(C: TClass); begin end;
 
@@ -374,9 +393,8 @@ begin
         LoadResString(rTexto.Recurso));
   if Assigned(FOpcionesDinamicas) then
     for rOpcion in FOpcionesDinamicas do
-      rOpcion.Opcion.Description := TextoValorDocumento(
-        rOpcion.Campo,
-        rOpcion.Valor);
+      rOpcion.Opcion.Description := TextoOpcionTarifa(
+        rOpcion.Campo, rOpcion.Valor, True);
   if Assigned(btnVerPeriodos) and Assigned(pnlPeriodos) then
   begin
     if pnlPeriodos.Visible then
@@ -916,7 +934,7 @@ begin
   begin
     Opcion := Propiedades.Items.Add;
     Opcion.Value := sValor;
-    Opcion.Description := TextoValorDocumento(ACampo, sValor);
+    Opcion.Description := TextoOpcionTarifa(ACampo, sValor, True);
     rOpcion.Opcion := Opcion;
     rOpcion.Campo := ACampo;
     rOpcion.Valor := sValor;
@@ -947,7 +965,7 @@ begin
     CrearColumna(tvPeriodos, 'FECHA_HASTA_TARCP', @SCaptionCambioTarifaHasta,
       95);
     ColumnaOpciones(CrearColumna(tvPeriodos, 'TIPO_APLICACION_TARCP',
-      @SCaptionCambioAplicar, 150), 'TIPO_APLICACION_TARC',
+      @SCaptionCambioAplicar, 200), 'TIPO_APLICACION_TARC',
       ['COPIAR', 'INCREMENTO_LINEAL', 'INCREMENTO_PORCENTUAL',
        'PRECIO_FIJO']);
     FormatoImporte(CrearColumna(tvPeriodos, 'VALOR_APLICACION_TARCP',
@@ -957,8 +975,10 @@ begin
       ['PRECIO_ORIGEN', 'PRECIO_COSTE', 'PRECIO_DESTINO_ACTUAL',
        'PRECIO_FINAL_ANTERIOR']);
     ColumnaOpciones(CrearColumna(tvPeriodos, 'CAMPO_DESTINO_TARCP',
-      @SCaptionCambioCampoDestino, 130), 'CAMPO_DESTINO_TARC',
+      @SCaptionCambioCampoDestino, 180), 'CAMPO_DESTINO_TARC',
       ['AMBOS', 'PRECIO_SALIDA', 'PRECIO_FINAL']);
+    tvPeriodos.GetColumnByFieldName('CAMPO_DESTINO_TARCP').
+      Options.Editing := False;
     FormatoImporte(CrearColumna(tvPeriodos, 'VALOR_REDONDEO_TARCP',
       @SCaptionCambioRedondeo, 80), FMT_EUROS);
     FormatoImporte(CrearColumna(tvPeriodos, 'VALOR_MENOS_AJUSTE_TARCP',
@@ -1647,7 +1667,7 @@ var
 begin
   Opcion := ACombo.Properties.Items.Add;
   Opcion.Value := AValor;
-  Opcion.Description := TextoValorDocumento(ACampo, AValor);
+  Opcion.Description := TextoOpcionTarifa(ACampo, AValor, False);
 end;
 
 procedure TfrmMtoTarifasCambios.ConfigurarCombos;
@@ -1734,7 +1754,7 @@ begin
     function: Boolean
     begin
       Result := MessageDlg_fza(SAvisoCambioSalidaRebajas, mtWarning,
-        [mbYes, mbNo], 0) = mrYes;
+        [mbYes, mbNo], 0, mbNo) = mrYes;
     end;
   dmmTarifasCambios.unqryLineas.MasterFields := 'CODIGO_TARC';
   dmmTarifasCambios.unqryLineas.DetailFields := 'CODIGO_TARC_TARCLIN';
@@ -1947,9 +1967,9 @@ var
 begin
   if tvLineas.ColumnCount = 0 then
   begin
-    CrearColumna(tvLineas, 'ESAPLICAR_TARCLIN', @SCaptionCambioAplicar, 65);
     CrearColumna(tvLineas, 'ESTADO_TARCLIN', @SCaptionCambioTarifaEstado, 90);
     CrearColumna(tvLineas, 'CODIGO_ART_TARCLIN', @SCaptionCambioArticulo, 140);
+    CrearColumna(tvLineas, 'ESAPLICAR_TARCLIN', @SIncluirEnTarifa, 115);
     CrearColumna(tvLineas, 'CODIGO_UNIDAD_SKU_TARCLIN',
       @SCaptionColSku, 160).Options.Editing := False;
     CrearColumna(tvLineas, 'DESCRIPCION_ART', @SCaptionCambioDescripcion, 240);
@@ -2107,6 +2127,14 @@ begin
   if Assigned(dmmTarifasCambios) and GrabarCabeceraSiNecesario then
   begin
     Ids := IdsLineasSeleccionadas;
+    if Length(Ids) = 0 then
+    begin
+      Ids := IdsIncluidasFiltradas;
+      if (Length(Ids) > 0) and
+         (MessageDlg_fza(Format(SPreguntaCalcularIncluidas, [Length(Ids)]),
+           mtConfirmation, [mbYes, mbNo], 0, mbNo) <> mrYes) then
+        Exit;
+    end;
     iLineas := dmmTarifasCambios.RecalcularSesionActual(Ids, sMensaje);
     if sMensaje <> '' then
       ShowMessage_fza(sMensaje)
@@ -2137,7 +2165,7 @@ begin
     // FZ-ISSUE-944: rebajas con la salida cambiada, contra la ley de consumo.
     if (iSalidaCambiada > 0) and
       (MessageDlg_fza(Format(SAvisoAplicarSalidaCambiadaRebajas,
-        [iSalidaCambiada]), mtWarning, [mbYes, mbNo], 0) <> mrYes) then
+        [iSalidaCambiada]), mtWarning, [mbYes, mbNo], 0, mbNo) <> mrYes) then
       Exit
     else if MessageDlg_fza(Format(SPreguntaAplicarSesionTarifa,
                               [iLineas]),
@@ -2150,8 +2178,46 @@ begin
         ShowMessage_fza(SInfoSesionTarifaSinCambios)
       else
         ShowMessage_fza(Format(SInfoLineasSesionTarifaAplicadas,
-                           [iLineasAplicadas]));
+                           [iLineasAplicadas]) + AvisoRebajasSinConfigurar);
     end;
+  end;
+end;
+
+// FZ-ISSUE-2074: lo que falta para que la caja cobre sola con la tarifa
+// destino de una sesión por periodos. Vacío si no falta nada o si la
+// sesión no es de rebajas. Los parámetros de caja son los de quien aplica.
+function TfrmMtoTarifasCambios.AvisoRebajasSinConfigurar: string;
+var
+  sDestino: string;
+  sFalta: string;
+  sPeriodica: string;
+begin
+  Result := '';
+  sFalta := '';
+  sDestino := Trim(dsTablaG.DataSet.FieldByName(
+    'CODIGO_TAR_DESTINO_TARC').AsString);
+  if dmmTarifasCambios.EsSesionPorPeriodos and (sDestino <> '') and
+     not SameText(sDestino, Trim(ParametrosCaja.TarifaDefecto)) then
+  begin
+    if Assigned(FSimulacion.Periodicidad) and
+       FSimulacion.Periodicidad.Disponible and
+       (Length(FSimulacion.Periodicidad.Cargar(sDestino)) = 0) then
+      sFalta := sFalta + sLineBreak + SAvisoRebajasFaltaPeriodicidad;
+    sPeriodica := Trim(ParametrosCaja.GetString(
+      PARAMETRO_TARIFA_PERIODICA, ''));
+    if not SameText(sPeriodica, sDestino) then
+    begin
+      if sPeriodica = '' then
+        sPeriodica := SAvisoRebajasSinTarifaPeriodica;
+      sFalta := sFalta + sLineBreak + Format(
+        SAvisoRebajasFaltaTarifaPeriodica, [sDestino, sPeriodica]);
+    end;
+    if not dmmTarifasCambios.FechasDescuentoCubrenPeriodos then
+      sFalta := sFalta + sLineBreak + SAvisoRebajasFechasDescuento;
+    if sFalta <> '' then
+      Result := sLineBreak + sLineBreak +
+        Format(SAvisoRebajasFaltaConfigurar, [sDestino]) + sFalta +
+        sLineBreak + SAvisoRebajasMientrasTanto;
   end;
 end;
 
@@ -2461,6 +2527,11 @@ begin
             Formulario.Caption := STituloEtiquetasSesionTarifa;
             Formulario.TextoOrigenExterno :=
               dsTablaG.DataSet.FieldByName('NOMBRE_TARC').AsString;
+            // Se etiqueta lo que cambia la sesión: su tarifa destino, con
+            // el precio anterior y el porcentaje a la vista.
+            Formulario.TarifaInicial := dsTablaG.DataSet.FieldByName(
+              'CODIGO_TAR_DESTINO_TARC').AsString;
+            Formulario.DisenoRebajas := True;
             Formulario.CargarAlmacenesExterno :=
               CargarAlmacenesEtiquetasSesion;
             Formulario.CrearDataSetExterno := CrearDataSetEtiquetasSesion;
@@ -2567,6 +2638,28 @@ begin
 end;
 
 // Una seleccion vacia nunca equivale a toda la sesion.
+function TfrmMtoTarifasCambios.IdsIncluidasFiltradas: TArray<Integer>;
+var
+  i, iRegistro, iColumna, n: Integer;
+begin
+  iColumna := tvLineas.GetColumnByFieldName('ESAPLICAR_TARCLIN').Index;
+  n := 0;
+  with tvLineas.DataController do
+  begin
+    SetLength(Result, FilteredRecordCount);
+    for i := 0 to FilteredRecordCount - 1 do
+    begin
+      iRegistro := FilteredRecordIndex[i];
+      if SameText(VarToStr(Values[iRegistro, iColumna]), 'S') then
+      begin
+        Result[n] := GetRecordId(iRegistro);
+        Inc(n);
+      end;
+    end;
+  end;
+  SetLength(Result, n);
+end;
+
 function TfrmMtoTarifasCambios.IdsLineasSeleccionadas: TArray<Integer>;
 var
   iFila: Integer;

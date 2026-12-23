@@ -107,7 +107,7 @@ end;
 function SqlDocumentosTrabajoDistribuibles: string;
 begin
   Result :=
-    'SELECT DTR.ID_DTR, ' +
+    'SELECT DTR.ID_DTR, DTR.CODIGO_ALM_DTR, ' +
     '       CONCAT(DTR.ID_DTR, '' - '', COALESCE(DTR.TITULO_DTR, ''''), ' +
     '              '' ('', COALESCE(DTR.CODIGO_ALM_DTR, ''''), '')'') ' +
     '         AS DOCUMENTO ' +
@@ -175,7 +175,10 @@ end;
 procedure TdmDistribucionTiendas.RefrescarHistorial;
 begin
   if unqryTablaG.Active then
-    unqryTablaG.Refresh;
+  begin
+    unqryTablaG.Close;
+    unqryTablaG.Open;
+  end;
 end;
 
 function TdmDistribucionTiendas.CrearServicios:

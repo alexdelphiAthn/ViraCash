@@ -14,20 +14,32 @@
         inherited cxGrdPrincipal: TcxGrid
           inherited cxGrdDBTabPrin: TcxGridDBTableView
             OptionsData.Editing = True
-            object cxGrdDBTabPrinID_DEPOSITO_DEP: TcxGridDBColumn
-              Caption = 'ID Dep'#243'sito'
-              DataBinding.FieldName = 'ID_DEPOSITO_DEP'
-              Width = 130
-            end
-            object cxGrdDBTabPrinCODIGO_EMPRESA_DEP: TcxGridDBColumn
-              Caption = 'Empresa'
-              DataBinding.FieldName = 'CODIGO_EMP_DEP'
-              Width = 90
-            end
             object cxGrdDBTabPrinCODIGO_CLIENTE_DEP: TcxGridDBColumn
               Caption = 'Cliente'
               DataBinding.FieldName = 'CODIGO_CLI_DEP'
-              Width = 130
+              Width = 86
+            end
+            object colNombreCliente: TcxGridDBColumn
+              Caption = 'Nombre del cliente'
+              DataBinding.FieldName = 'NOMBRE_CLIENTE'
+              Width = 210
+            end
+            object cxGrdDBTabPrinESTADO_DEP: TcxGridDBColumn
+              Caption = 'Estado'
+              DataBinding.FieldName = 'ESTADO_DEP'
+              Width = 110
+            end
+            object colPendienteDeposito: TcxGridDBColumn
+              Caption = 'Pendiente'
+              DataBinding.FieldName = 'PENDIENTE'
+              PropertiesClassName = 'TcxCurrencyEditProperties'
+              Properties.DisplayFormat = '#,##0.00 '#8364
+              Width = 120
+            end
+            object colTienda: TcxGridDBColumn
+              Caption = 'Tienda'
+              DataBinding.FieldName = 'TIENDA'
+              Width = 150
             end
             object cxGrdDBTabPrinCODIGO_ARTICULO_DEP: TcxGridDBColumn
               Caption = 'Art'#237'culo'
@@ -39,26 +51,36 @@
               DataBinding.FieldName = 'CODIGO_UNIDAD_DEP'
               Width = 260
             end
+            object cxGrdDBTabPrinPRECIO_VENTA_DEP: TcxGridDBColumn
+              Caption = 'Precio Venta'
+              DataBinding.FieldName = 'PRECIO_VENTA_DEP'
+              PropertiesClassName = 'TcxCurrencyEditProperties'
+              Properties.DisplayFormat = '#,##0.00 '#8364
+              Width = 110
+            end
+            object cxGrdDBTabPrinIMPORTE_ANTICIPO_DEP: TcxGridDBColumn
+              Caption = 'Anticipo'
+              DataBinding.FieldName = 'IMPORTE_ANTICIPO_DEP'
+              PropertiesClassName = 'TcxCurrencyEditProperties'
+              Properties.DisplayFormat = '#,##0.00 '#8364
+              Width = 110
+            end
+            object cxGrdDBTabPrinCODIGO_EMPRESA_DEP: TcxGridDBColumn
+              Caption = 'Empresa'
+              DataBinding.FieldName = 'CODIGO_EMP_DEP'
+              Width = 90
+            end
             object cxGrdDBTabPrinLOTE_DEP: TcxGridDBColumn
               Caption = 'Lote'
               DataBinding.FieldName = 'LOTE_DEP'
               Options.Editing = False
               Width = 180
             end
-            object cxGrdDBTabPrinPRECIO_VENTA_DEP: TcxGridDBColumn
-              Caption = 'Precio Venta'
-              DataBinding.FieldName = 'PRECIO_VENTA_DEP'
-              Width = 110
-            end
-            object cxGrdDBTabPrinIMPORTE_ANTICIPO_DEP: TcxGridDBColumn
-              Caption = 'Anticipo'
-              DataBinding.FieldName = 'IMPORTE_ANTICIPO_DEP'
-              Width = 110
-            end
-            object cxGrdDBTabPrinESTADO_DEP: TcxGridDBColumn
-              Caption = 'Estado'
-              DataBinding.FieldName = 'ESTADO_DEP'
-              Width = 110
+            object cxGrdDBTabPrinID_DEPOSITO_DEP: TcxGridDBColumn
+              Caption = 'ID Dep'#243'sito'
+              DataBinding.FieldName = 'ID_DEPOSITO_DEP'
+              Visible = False
+              Width = 130
             end
             object cxGrdDBTabPrinFECHA_CREACION_DEP: TcxGridDBColumn
               Caption = 'F. Creaci'#243'n'

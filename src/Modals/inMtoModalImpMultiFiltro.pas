@@ -524,12 +524,8 @@ begin
   edt := TcxTextEdit.Create(Self);
   edt.Parent := ts;
   edt.Align  := alTop;
-  edt.Hint     := SHintEscribaIntroFiltrar;
-  edt.ShowHint := True;
-  // OnEditValueChanged (evento confirmado en cx): filtra al postear el texto
-  // (Intro / salir del cuadro). Para filtrar en cada tecla habría que usar
-  // Properties.OnChange si la versión lo expone.
-  edt.Properties.OnEditValueChanged := SearchChange;
+  // Actualizar antes de que el clic del usuario llegue a las casillas.
+  edt.Properties.OnChange := SearchChange;
   clb := TcxCheckListBox.Create(Self);
   clb.Parent := ts;
   clb.Align  := alClient;

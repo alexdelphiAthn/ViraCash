@@ -301,6 +301,8 @@ type
     lblRetencionAgraria: TcxLabel;
     edtRetencionAgraria: TcxDBSpinEdit;
     lblExtra1: TcxLabel;
+    lblAyudaCredito: TLabel;
+    lblVentaMayor: TLabel;
     curTOTAL_LIMITE_CREDITO_CLI: TcxDBCurrencyEdit;
     chkESPERMITE_DEUDA_CLI: TcxDBCheckBox;
     curTOTAL_DEUDA_CLI: TcxDBCurrencyEdit;

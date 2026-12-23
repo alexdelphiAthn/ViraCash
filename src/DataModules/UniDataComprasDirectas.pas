@@ -320,23 +320,28 @@ procedure ValidarProveedorHabilitado(AConexion: TUniConnection;
   ACabecera: TDataSet);
 var
   oProveedor: TUniQuery;
+  Codigo: string;
 begin
-    oProveedor := TUniQuery.Create(nil);
-    try
-      oProveedor.Connection := AConexion;
-      oProveedor.SQL.Text :=
-        'SELECT ESFACTURACION_DIRECTA_PRV FROM fza_proveedores ' +
-        'WHERE CODIGO_PRV_PRV = :PROVEEDOR';
-      oProveedor.ParamByName('PROVEEDOR').AsString :=
-        ACabecera.FieldByName('CODIGO_PRV_FACC').AsString;
-      oProveedor.Open;
-      if oProveedor.IsEmpty or
-         (oProveedor.FieldByName('ESFACTURACION_DIRECTA_PRV').AsString <> 'S')
-      then
-        raise EValidacionBBDD.Create(SProveedorNoDirecto);
-    finally
-      FreeAndNil(oProveedor);
-    end;
+  Codigo := Trim(ACabecera.FieldByName('CODIGO_PRV_FACC').AsString);
+  if (Codigo = '') or (Codigo = '0') then
+    raise ECampoObligatorioBBDD.Create('CODIGO_PRV_FACC',
+      SErrorFacturaCompraSinProveedor);
+  oProveedor := TUniQuery.Create(nil);
+  try
+    oProveedor.Connection := AConexion;
+    oProveedor.SQL.Text :=
+      'SELECT ESFACTURACION_DIRECTA_PRV FROM fza_proveedores ' +
+      'WHERE CODIGO_PRV_PRV = :PROVEEDOR';
+    oProveedor.ParamByName('PROVEEDOR').AsString := Codigo;
+    oProveedor.Open;
+    if oProveedor.IsEmpty then
+      raise EValidacionBBDD.CreateFmt(SErrorProveedorTecleadoNoExiste,
+        [Codigo]);
+    if oProveedor.FieldByName('ESFACTURACION_DIRECTA_PRV').AsString <> 'S' then
+      raise EValidacionBBDD.CreateFmt(SProveedorNoDirecto, [Codigo]);
+  finally
+    FreeAndNil(oProveedor);
+  end;
 end;
 
 procedure ValidarCompraDirecta(AConexion: TUniConnection;

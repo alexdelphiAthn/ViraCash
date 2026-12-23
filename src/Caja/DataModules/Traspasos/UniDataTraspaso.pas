@@ -73,6 +73,7 @@ type
     CantidadRecibida: Double;
     CantidadDeteriorada: Double;
     CantidadPerdida: Double;
+    PermitirParcial: Boolean;
     CosteUnitario: Currency;
     Motivo: string;
     // F-LOTEC-017: cada lote o serie de la carga es una línea propia
@@ -93,6 +94,8 @@ type
     TipoDocumento: string;
     Serie: string;
     Numero: string;
+    MotivoAnterior: string;
+    ConIncidencias: Boolean;
   end;
 
   // Documento que saca mercancia de un transito, con su operacion de caja.
@@ -103,6 +106,7 @@ type
     Serie: string;
     Numero: string;
     NumeroOperacion: string;
+    EmpresaOperacion: string;
     Lineas: Integer;
   end;
 
@@ -131,6 +135,7 @@ type
     // (FZ-ISSUE-351); 0 = ninguno.
     FIdRecuentoApp: Int64;
     FUltimoDocumentoGrabado: TContextoGrabacionTraspaso;
+    FUltimasRecepciones: TArray<TSalidaTransito>;
     // Carga hacia un almacen de transito: destino final al que va. Vacio en
     // un traspaso normal (FZ-ISSUE-215).
     FDestinoFinalTransito: string;
@@ -185,6 +190,7 @@ type
     function CrearContextoSalidaTransito(const ACarga: TCargaTransito;
       const AAlmacenEntrada: string): TContextoGrabacionTraspaso;
     function GrabarLineasSalidaTransito(QryTrx: TUniQuery;
+      const ACarga: TCargaTransito;
       const AContexto: TContextoGrabacionTraspaso;
       const ALineas: TLineasRecepcionTransito;
       AParte: TParteCargaTransito;
@@ -381,6 +387,7 @@ type
     function UltimoDocumentoGrabado: TContextoGrabacionTraspaso;
     procedure ValidarCantidadLineaActual(ACantidad: Double);
     function ObtenerCosteMedio(const ASku, AAlmacen: string): Currency;
+    function EmpresaReceptora(const AEmpresa, ADestino: string): string;
     function ObtenerStock(const ASku, AAlmacen: string;
       const ALote: string = ''): Double;
     // FZ-ISSUE-324: unidad (TIPO_CANTIDAD_ART), sus decimales y si es de
@@ -424,6 +431,8 @@ type
     // cabecera: un traspaso transito -> propio por carga. Devuelve los
     // numeros de operacion grabados.
     function RecibirCargasTransito(const AIds: TArray<Int64>): TArray<string>;
+    property UltimasRecepciones: TArray<TSalidaTransito>
+      read FUltimasRecepciones;
     // --- Cargas con problemas (FZ-ISSUE-256 y 257) ---
     // Lineas de una carga, con todo recibido: la pantalla reparte cada una
     // entre recibido, deteriorado y perdido.
@@ -539,6 +548,10 @@ uses
   UniDataArticulosAtributosRepositorio, UniDataTraspasoOpeRepositorio;
 
 resourcestring
+  SErrorRecepcionSinUnidades =
+    'Indique alguna unidad recibida, deteriorada o perdida.';
+  SErrorCargaModificada =
+    'El saldo de la carga ha cambiado. Vuelva a abrir la recepción.';
   SErrorCantidadLineaStockTraspaso =
     'La cantidad de %s (%s) supera el stock del origen (%s).';
   SDetalleStockTraspasoInsuficiente =
@@ -583,6 +596,11 @@ begin
     '        OR S.CODIGO_ALM_EMPSER = '''')' +
     '   AND (S.CODIGO_CAJA_EMPSER = :CAJA OR S.CODIGO_CAJA_EMPSER IS NULL' +
     '        OR S.CODIGO_CAJA_EMPSER = '''')' +
+    '   AND (S.FECHA_DESDE_EMPSER IS NULL' +
+    '        OR S.FECHA_DESDE_EMPSER <= CURDATE())' +
+    '   AND (S.FECHA_HASTA_EMPSER IS NULL' +
+    '        OR S.FECHA_HASTA_EMPSER >= CURDATE())' +
+    '   AND IFNULL(S.EMPSER, '''') <> ''''' +
     '   AND NOT EXISTS (SELECT 1 FROM vi_empresas_series F' +
     '                    WHERE F.CODIGO_EMP_EMPSER = S.CODIGO_EMP_EMPSER' +
     '                      AND F.EMPSER = S.EMPSER' +
@@ -1463,6 +1481,12 @@ begin
   end;
 end;
 
+function TdmTraspaso.EmpresaReceptora(
+  const AEmpresa, ADestino: string): string;
+begin
+  Result := EmpresaEntradaTransito(AEmpresa, LeerTransitoEmpresa(ADestino));
+end;
+
 function TdmTraspaso.ObtenerEmpresaAlmacen(const AAlmacen: string): string;
 begin
   qryAux.SQL.Text :=
@@ -2001,6 +2025,17 @@ var
   iSaltos: Integer;
   bOcupado: Boolean;
 begin
+  // Bloquear siempre en el mismo orden los contadores de la serie
+  // mientras se reserva y se inserta el documento.
+  qryAux.SQL.Text :=
+    'SELECT TIPO_DOC_CON FROM fza_contadores' +
+    ' WHERE TIPO_DOC_CON IN (''TA'', ''TP'', ''TR'', ''TS'')' +
+    ' AND EMPRESA_CON = :EMP AND SERIE_CON = :SER' +
+    ' ORDER BY TIPO_DOC_CON FOR UPDATE';
+  qryAux.ParamByName('EMP').AsString := AEmpresa;
+  qryAux.ParamByName('SER').AsString := ASerie;
+  qryAux.Open;
+  qryAux.Close;
   SpTrx := TUniStoredProc.Create(nil);
   try
     SpTrx.Connection := FConexion;
@@ -2027,16 +2062,16 @@ begin
   end;
 end;
 
-// Otro traspaso (TR, TA o TP, de otro tipo) ya lleva esa serie y número:
-// todo traspaso graba movimientos (índice por serie y número). Solo aplica
-// a esos tipos: las solicitudes (TS) viven en su propia tabla.
+// Las solicitudes y reposiciones se imprimen con serie y número igual
+// que los traspasos. Comprueba los dos orígenes, incluso si se rebobinó
+// un contador o la serie se comparte entre tipos de documento.
 function TdmTraspaso.NumeroTraspasoOcupado(const ASerie, ATipoDoc,
   ANumero: string): Boolean;
 var
   oConsulta: TUniQuery;
 begin
   Result := False;
-  if MatchText(ATipoDoc, ['TR', 'TA', 'TP']) then
+  if MatchText(ATipoDoc, ['TR', 'TA', 'TP', 'TS']) then
   begin
     oConsulta := TUniQuery.Create(nil);
     try
@@ -2045,11 +2080,12 @@ begin
         'SELECT 1 FROM fza_movimientos_almacen' +
         ' WHERE SERIE_DOC_MOV = :SERIE AND NUMERO_DOC_MOV = :NUMERO' +
         '   AND TIPO_DOC_MOV IN (''TR'', ''TA'', ''TP'')' +
-        '   AND TIPO_DOC_MOV <> :TIPO' +
+        ' UNION ALL SELECT 1 FROM fza_traspasos_solicitudes' +
+        ' WHERE SERIE_TRSOL = :SERIE AND NUMERO_TRSOL = :NUMERO' +
         ' LIMIT 1';
       oConsulta.ParamByName('SERIE').AsString := ASerie;
       oConsulta.ParamByName('NUMERO').AsString := ANumero;
-      oConsulta.ParamByName('TIPO').AsString := ATipoDoc;
+
       oConsulta.Open;
       Result := not oConsulta.IsEmpty;
     finally
@@ -2060,6 +2096,9 @@ end;
 
 procedure TdmTraspaso.AsignarNumeroSolicitud(const AEmpresa, AAlmacen,
   ACaja: string; out ANumero, ASerie: string);
+var
+  iSaltos: Integer;
+  bOcupado: Boolean;
 begin
   ASerie := '';
   qryAux.SQL.Text := SqlSerieSolicitudTraspaso;
@@ -2076,9 +2115,17 @@ begin
   if ASerie = '' then
   begin
     // Sin serie TS configurada: serie fija y contador general, como antes.
-    ANumero := ObtenerSiguienteContador(FConexion, 'TS',
-      IdentidadSesion.Usuario);
     ASerie := 'TS';
+    iSaltos := 0;
+    repeat
+      ANumero := ObtenerSiguienteContador(FConexion, ASerie,
+        IdentidadSesion.Usuario);
+      bOcupado := NumeroTraspasoOcupado(ASerie, 'TS', ANumero);
+      Inc(iSaltos);
+    until not bOcupado or (iSaltos > 10000);
+    if bOcupado then
+      raise EValidacionBBDD.CreateFmt(SErrorNumeroTraspasoOcupado,
+        [ASerie, 'TS']);
   end
   else
     ANumero := SiguienteNumeroDocumento(ASerie, 'TS', AEmpresa,
@@ -2313,8 +2360,8 @@ begin
     raise EValidacionTraspaso.Create(SErrorAlmacenesTraspasoCoincidentes);
   // FZ-ISSUE-717: lo que entra en un transito compartido sigue siendo de
   // la empresa que lo carga; la TA, si la hay, sera al descargar.
-  Result.EmpresaContra := EmpresaEntradaTransito(Result.Empresa,
-    LeerTransitoEmpresa(Result.AlmacenDestino));
+  Result.EmpresaContra := EmpresaReceptora(Result.Empresa,
+    Result.AlmacenDestino);
   if (Result.EmpresaContra = '') or
      SameText(Result.EmpresaContra, Result.Empresa) then
     Result.TipoDocumento := 'TR'
@@ -2342,10 +2389,12 @@ var
   iLinea: Integer;
   sLote: string;
   dtCaducidad: TDate;
-  aSalidas: TArray<string>;
+  aSalidas, aMovimientos: TArray<string>;
+  sEntrada: string;
 begin
   iLinea := 0;
   aSalidas := nil;
+  aMovimientos := nil;
   cdsLineas.First;
   while not cdsLineas.Eof do
   begin
@@ -2368,22 +2417,24 @@ begin
         AContexto.AlmacenOrigen, AContexto.Caja, AContexto.AlmacenDestino,
         'S', sSku, dCantidad, cCoste, AContexto.Usuario,
         AContexto.AlmacenOrigen, AContexto.NumeroOperacion, '', sArticulo,
-        0, sLote, dtCaducidad)];
-      InsertarMovimientoAlmacen(QryTrx, AContexto.TipoDocumento,
+        AContexto.FechaOperacion, sLote, dtCaducidad)];
+      sEntrada := InsertarMovimientoAlmacen(QryTrx, AContexto.TipoDocumento,
         AContexto.SerieDocumento, AContexto.NumeroDocumento, sLinea,
         AContexto.EmpresaDestino, AContexto.AlmacenDestino,
         AContexto.Caja, AContexto.AlmacenOrigen, 'E', sSku, dCantidad,
         cCoste, AContexto.Usuario, AContexto.AlmacenOrigen,
         AContexto.NumeroOperacion, '', sArticulo,
-        0, sLote, dtCaducidad);
+        AContexto.FechaOperacion, sLote, dtCaducidad);
+      aMovimientos := aMovimientos + [aSalidas[High(aSalidas)], sEntrada];
     end;
     cdsLineas.Next;
   end;
   if iLinea = 0 then
     raise EValidacionTraspaso.Create(SErrorLineasTraspasoNoDisponibles);
-  FecharYEncolarMovimientosDocumento(FConexion, AContexto.TipoDocumento,
-    AContexto.SerieDocumento, AContexto.NumeroDocumento,
-    FechaCajaConHora(AContexto.FechaOperacion), 'TRASPASO_CAJA',
+  // Las series genéricas se repiten en documentos históricos.
+  // InsertarMovimientoAlmacen fecha exclusivamente el NUMERO_MOV nuevo.
+  EncolarORecalcularTraspaso(FConexion, aMovimientos,
+    AContexto.AlmacenOrigen, AContexto.Caja, AContexto.NumeroOperacion,
     AContexto.Usuario);
   // Coste de las salidas tras el recálculo (PMP del origen).
   Result := TotalCosteMovimientos(QryTrx, aSalidas);
@@ -2515,7 +2566,7 @@ begin
     'WHERE L.ID_TRPRO_TRPROLIN = :PROPUESTA ' +
     'AND L.CANTIDAD_TRPROLIN > 0 AND (' +
     '  SELECT COALESCE(SUM(R.CONFIRMADA + R.PENDIENTE), 0) ' +
-    '  FROM (' + SqlAsignacionesDistribucion + ') R ' +
+    '  FROM (' + SqlAsignacionesDistribucion(True) + ') R ' +
     '  WHERE R.ORIGEN = :ORIGEN ' +
     '    AND R.CODIGO_UNIDAD = L.CODIGO_UNIDAD_TRPROLIN ' +
     ') > (' +
@@ -3116,7 +3167,16 @@ begin
       '           AND M.SERIE_DOC_MOV = T.SERIE_CARGA_TRTRA ' +
       '           AND M.NUMERO_DOC_MOV = T.NUMERO_CARGA_TRTRA ' +
       '           AND M.CODIGO_ALM_MOV = T.CODIGO_ALM_TRANSITO_TRTRA ' +
-      '           AND M.TIPO_MOV = ''E'') AS UNIDADES_TRTRA ' +
+    '           AND M.CODIGO_ALM_CONTRA_MOV = T.CODIGO_ALM_ORIGEN_TRTRA ' +
+    '           AND M.TIPO_MOV = ''E'') - ' +
+    '       (SELECT COALESCE(SUM(S.CANTIDAD_MOV), 0) ' +
+    '          FROM fza_movimientos_almacen S ' +
+    '         WHERE S.TIPO_DOC_REF_MOV = T.TIPO_DOC_CARGA_TRTRA ' +
+    '           AND S.SERIE_DOC_REF_MOV = T.SERIE_CARGA_TRTRA ' +
+    '           AND S.NUMERO_DOC_REF_MOV = T.NUMERO_CARGA_TRTRA ' +
+    '           AND S.CODIGO_ALM_MOV = T.CODIGO_ALM_TRANSITO_TRTRA ' +
+    '           AND S.ESACTIVO_MOV = ''S'' AND S.TIPO_MOV = ''S'') ' +
+    '         AS UNIDADES_TRTRA ' +
       '  FROM fza_traspasos_transito T ' +
       '  LEFT JOIN fza_almacenes A ' +
       '    ON A.CODIGO_ALM_ALM = T.CODIGO_ALM_TRANSITO_TRTRA ' +
@@ -3163,7 +3223,9 @@ begin
     'SELECT CODIGO_EMP_TRTRA, CODIGO_ALM_ORIGEN_TRTRA, ' +
     '       CODIGO_ALM_TRANSITO_TRTRA, CODIGO_ALM_DESTINO_TRTRA, ' +
     '       TIPO_DOC_CARGA_TRTRA, SERIE_CARGA_TRTRA, ' +
-    '       NUMERO_CARGA_TRTRA ' +
+    '       NUMERO_CARGA_TRTRA, MOTIVO_DESBLOQUEO_TRTRA, ' +
+    '       EXISTS (SELECT 1 FROM fza_traspasos_transito_incidencias ' +
+    '                WHERE ID_TRTRA_TRTINC = :ID) AS CON_INCIDENCIAS ' +
     '  FROM fza_traspasos_transito ' +
     ' WHERE ID_TRTRA = :ID ' +
     '   AND ESTADO_TRTRA = ''PENDIENTE'' ' +
@@ -3191,6 +3253,9 @@ begin
     QryTrx.FieldByName('TIPO_DOC_CARGA_TRTRA').AsString;
   Result.Serie := QryTrx.FieldByName('SERIE_CARGA_TRTRA').AsString;
   Result.Numero := QryTrx.FieldByName('NUMERO_CARGA_TRTRA').AsString;
+  Result.MotivoAnterior :=
+    QryTrx.FieldByName('MOTIVO_DESBLOQUEO_TRTRA').AsString;
+  Result.ConIncidencias := QryTrx.FieldByName('CON_INCIDENCIAS').AsBoolean;
   QryTrx.Close;
 end;
 
@@ -3254,13 +3319,25 @@ begin
       '       MAX(COALESCE(NULLIF(TRIM(M.DESCRIPCION_ARTICULO_MOV), ''''), ' +
       '           A.DESCRIPCION_ART, '''')) AS DESCRIPCION, ' +
       '       MAX(COALESCE(A.TIPO_CANTIDAD_ART, '''')) AS UNIDAD, ' +
-      '       SUM(M.CANTIDAD_MOV) AS CANTIDAD, ' +
+      '       SUM(M.CANTIDAD_MOV) - MAX(COALESCE(S.SALIDAS, 0)) ' +
+      '         AS CANTIDAD, SUM(M.CANTIDAD_MOV) AS CARGADA, ' +
       '       SUM(M.TOTAL_COSTE_MOV) AS TOTAL_COSTE, ' +
       '       IFNULL(M.LOTE_MOV, '''') AS LOTE, ' +
       '       MAX(M.FECHA_CADUCIDAD_MOV) AS FECHA_CADUCIDAD ' +
       '  FROM fza_movimientos_almacen M ' +
       '  LEFT JOIN fza_articulos A ' +
       '    ON A.CODIGO_ART_ART = M.CODIGO_ART_MOV ' +
+      '  LEFT JOIN (SELECT CODIGO_UNIDAD_MOV, IFNULL(LOTE_MOV, '''') LOTE, ' +
+      '               SUM(CANTIDAD_MOV) AS SALIDAS ' +
+      '          FROM fza_movimientos_almacen ' +
+      '         WHERE TIPO_DOC_REF_MOV = :TIPO ' +
+      '           AND SERIE_DOC_REF_MOV = :SERIE ' +
+      '           AND NUMERO_DOC_REF_MOV = :NUMERO ' +
+      '           AND CODIGO_ALM_MOV = :TRANSITO ' +
+      '           AND ESACTIVO_MOV = ''S'' AND TIPO_MOV = ''S'' ' +
+      '         GROUP BY CODIGO_UNIDAD_MOV, IFNULL(LOTE_MOV, '''')) S ' +
+      '    ON S.CODIGO_UNIDAD_MOV = M.CODIGO_UNIDAD_MOV ' +
+      '   AND S.LOTE = IFNULL(M.LOTE_MOV, '''') ' +
       ' WHERE M.TIPO_DOC_MOV = :TIPO ' +
       '   AND M.SERIE_DOC_MOV = :SERIE ' +
       '   AND M.NUMERO_DOC_MOV = :NUMERO ' +
@@ -3271,6 +3348,7 @@ begin
       '   AND M.TIPO_MOV = ''E'' ' +
       '   AND M.CANTIDAD_MOV > 0 ' +
       ' GROUP BY M.CODIGO_UNIDAD_MOV, IFNULL(M.LOTE_MOV, '''') ' +
+      ' HAVING CANTIDAD > 0.0000005 ' +
       ' ORDER BY MIN(M.LINEA_MOV), M.CODIGO_UNIDAD_MOV, ' +
       '          IFNULL(M.LOTE_MOV, '''')';
     oLineas.ParamByName('TIPO').AsString := ACarga.TipoDocumento;
@@ -3300,7 +3378,7 @@ begin
           Trunc(oLineas.FieldByName('FECHA_CADUCIDAD').AsDateTime);
       Result[iLinea].CosteUnitario :=
         oLineas.FieldByName('TOTAL_COSTE').AsFloat /
-        Result[iLinea].CantidadCargada;
+        oLineas.FieldByName('CARGADA').AsFloat;
       Inc(iLinea);
       oLineas.Next;
     end;
@@ -3420,7 +3498,12 @@ begin
       if SameText(Result[i].CodigoSku, AReparto[j].CodigoSku) and
          SameText(Result[i].Lote, AReparto[j].Lote) then
       begin
+        if (AReparto[j].CantidadCargada > 0) and
+           (Abs(AReparto[j].CantidadCargada - Result[i].CantidadCargada)
+             > TOLERANCIA_UNIDADES_TRANSITO) then
+          raise EValidacionTraspaso.Create(SErrorCargaModificada);
         Inc(iEncontradas);
+        Result[i].PermitirParcial := AReparto[j].PermitirParcial;
         Result[i].CantidadRecibida := AReparto[j].CantidadRecibida;
         Result[i].CantidadDeteriorada := AReparto[j].CantidadDeteriorada;
         Result[i].CantidadPerdida := AReparto[j].CantidadPerdida;
@@ -3435,13 +3518,18 @@ begin
     if (Result[i].CantidadRecibida < 0) or
        (Result[i].CantidadDeteriorada < 0) or
        (Result[i].CantidadPerdida < 0) or
-       (Abs(dSuma - Result[i].CantidadCargada) >
-        TOLERANCIA_UNIDADES_TRANSITO) then
+       (dSuma - Result[i].CantidadCargada > TOLERANCIA_UNIDADES_TRANSITO)
+       or ((not Result[i].PermitirParcial) and
+         (Result[i].CantidadCargada - dSuma > TOLERANCIA_UNIDADES_TRANSITO)) then
       raise EValidacionTraspaso.CreateFmt(SErrorRepartoTransitoNoCuadra,
         [Result[i].CodigoSku,
          FormatFloat('0.######', Result[i].CantidadCargada),
          FormatFloat('0.######', dSuma)]);
   end;
+  if not (HayUnidadesParteTransito(Result, pctRecibida) or
+    HayUnidadesParteTransito(Result, pctDeteriorada) or
+    HayUnidadesParteTransito(Result, pctPerdida)) then
+    raise EValidacionTraspaso.Create(SErrorRecepcionSinUnidades);
 end;
 
 // Lo deteriorado necesita un almacen de taras de la empresa de la caja.
@@ -3503,6 +3591,7 @@ end;
 // Una salida del transito por linea con unidades en AParte y, si hay
 // almacen de entrada, su entrada. Devuelve las lineas grabadas.
 function TdmTraspaso.GrabarLineasSalidaTransito(QryTrx: TUniQuery;
+  const ACarga: TCargaTransito;
   const AContexto: TContextoGrabacionTraspaso;
   const ALineas: TLineasRecepcionTransito;
   AParte: TParteCargaTransito;
@@ -3534,6 +3623,19 @@ begin
         AlmacenCaja, AContexto.NumeroOperacion, '',
         ALineas[i].CodigoArticulo, AContexto.FechaOperacion,
         ALineas[i].Lote, ALineas[i].FechaCaducidad)];
+      // Solo la salida consume el saldo. La clave de la carga es única
+      // por tipo, serie y número, también entre empresas.
+      QryTrx.SQL.Text :=
+        'UPDATE fza_movimientos_almacen SET TIPO_DOC_REF_MOV = :TIPO, ' +
+        ' SERIE_DOC_REF_MOV = :SERIE, NUMERO_DOC_REF_MOV = :NUMERO ' +
+        ' WHERE NUMERO_MOV = :MOV AND TIPO_MOV = ''S''';
+      QryTrx.ParamByName('TIPO').AsString := ACarga.TipoDocumento;
+      QryTrx.ParamByName('SERIE').AsString := ACarga.Serie;
+      QryTrx.ParamByName('NUMERO').AsString := ACarga.Numero;
+      QryTrx.ParamByName('MOV').AsString := ASalidas[High(ASalidas)];
+      QryTrx.ExecSQL;
+      if QryTrx.RowsAffected <> 1 then
+        raise EValidacionTraspaso.Create(SErrorCargaModificada);
       if AContexto.AlmacenDestino <> '' then
         InsertarMovimientoAlmacen(QryTrx, AContexto.TipoDocumento,
           AContexto.SerieDocumento, AContexto.NumeroDocumento, sLinea,
@@ -3564,7 +3666,7 @@ begin
   if HayUnidadesParteTransito(ALineas, AParte) then
   begin
     oContexto := CrearContextoSalidaTransito(ACarga, AAlmacenEntrada);
-    Result.Lineas := GrabarLineasSalidaTransito(QryTrx, oContexto,
+    Result.Lineas := GrabarLineasSalidaTransito(QryTrx, ACarga, oContexto,
       ALineas, AParte, aSalidas);
     EncolarORecalcularMovimientosDocumento(FConexion,
       oContexto.TipoDocumento, oContexto.SerieDocumento,
@@ -3583,6 +3685,7 @@ begin
     Result.Serie := oContexto.SerieDocumento;
     Result.Numero := oContexto.NumeroDocumento;
     Result.NumeroOperacion := oContexto.NumeroOperacion;
+    Result.EmpresaOperacion := oContexto.EmpresaOperacion;
   end;
 end;
 
@@ -3656,6 +3759,20 @@ end;
 // Cierra la carga con el documento que la saca del transito. Los datos
 // del desbloqueo solo se escriben cuando lo hay: recibir no depende de
 // esas columnas.
+function MotivosTransito(const AAnterior, AAccion, AUsuario,
+  AMotivo: string): string;
+var
+  Anotacion: string;
+begin
+  Anotacion := FormatDateTime('dd/mm/yyyy hh:nn', Now) + ' ' + AUsuario +
+    ' ' + AAccion + ' - ' + Trim(AMotivo);
+  if AAnterior = '' then
+    Result := Copy(Anotacion, 1, 255)
+  else
+    Result := Copy(AAnterior, 1, 252 - Min(126, Length(Anotacion))) +
+      ' | ' + Copy(Anotacion, 1, 252 - Min(126, Length(AAnterior)));
+end;
+
 procedure TdmTraspaso.CerrarCargaTransito(QryTrx: TUniQuery;
   const ACarga: TCargaTransito; const AEstado: string;
   const ACierre: TSalidaTransito; const ATipoDesbloqueo, AMotivo: string);
@@ -3695,7 +3812,9 @@ begin
   if ATipoDesbloqueo <> '' then
   begin
     QryTrx.ParamByName('DESBLOQUEO').AsString := ATipoDesbloqueo;
-    QryTrx.ParamByName('MOTIVO').AsString := Copy(Trim(AMotivo), 1, 255);
+    QryTrx.ParamByName('MOTIVO').AsString :=
+      MotivosTransito(ACarga.MotivoAnterior, ATipoDesbloqueo,
+        IdentidadSesion.Usuario, AMotivo);
   end;
   QryTrx.ExecSQL;
   if QryTrx.RowsAffected <> 1 then
@@ -3752,6 +3871,8 @@ var
   aLineas: TLineasRecepcionTransito;
   oRecibido, oDeteriorado, oPerdido, oCierre: TSalidaTransito;
   sEstado, sDocumento: string;
+  Linea: TLineaRecepcionTransito;
+  QuedaPendiente: Boolean;
 begin
   Result := nil;
   oConsulta := TUniQuery.Create(nil);
@@ -3786,21 +3907,33 @@ begin
         oCierre := oDeteriorado;
       if oCierre.Lineas = 0 then
         oCierre := oPerdido;
-      if oDeteriorado.Lineas + oPerdido.Lineas > 0 then
+      if oCarga.ConIncidencias or (oDeteriorado.Lineas + oPerdido.Lineas > 0) then
         sEstado := ESTADO_CARGA_INCIDENCIAS
       else if oRecibido.Lineas > 0 then
         sEstado := ESTADO_CARGA_RECIBIDO
       else
         sEstado := ESTADO_CARGA_ANULADO;
-      CerrarCargaTransito(oConsulta, oCarga, sEstado, oCierre, '', '');
-      ActualizarAnuncioTransito(oConsulta, oCarga.AlmacenTransito);
+      QuedaPendiente := False;
+      for Linea in aLineas do
+        if Linea.CantidadCargada - Linea.CantidadRecibida -
+          Linea.CantidadDeteriorada - Linea.CantidadPerdida >
+          TOLERANCIA_UNIDADES_TRANSITO then
+          QuedaPendiente := True;
+      if not QuedaPendiente then
+      begin
+        CerrarCargaTransito(oConsulta, oCarga, sEstado, oCierre, '', '');
+        ActualizarAnuncioTransito(oConsulta, oCarga.AlmacenTransito);
+      end;
       FConexion.Commit;
     except
       FConexion.Rollback;
       raise;
     end;
     if oRecibido.Lineas > 0 then
+    begin
       Result := Result + [oRecibido.NumeroOperacion];
+      FUltimasRecepciones := FUltimasRecepciones + [oRecibido];
+    end;
     if oDeteriorado.Lineas > 0 then
       Result := Result + [oDeteriorado.NumeroOperacion];
     if oPerdido.Lineas > 0 then
@@ -3816,6 +3949,7 @@ var
   iId: Int64;
 begin
   Result := nil;
+  FUltimasRecepciones := nil;
   for iId in AIds do
     Result := Result + RecibirCargaTransito(iId, nil, '');
   if Length(Result) > 0 then
@@ -3826,6 +3960,7 @@ function TdmTraspaso.RecibirCargaTransitoConIncidencias(AId: Int64;
   const AReparto: TLineasRecepcionTransito;
   const AAlmacenTaras: string): TArray<string>;
 begin
+  FUltimasRecepciones := nil;
   Result := RecibirCargaTransito(AId, AReparto, AAlmacenTaras);
   if Length(Result) > 0 then
     SolicitarProcesadoPrestaShop;
@@ -3973,7 +4108,8 @@ begin
       oConsulta.ParamByName('DESBLOQUEO').AsString :=
         DESBLOQUEO_CAMBIO_DESTINO;
       oConsulta.ParamByName('MOTIVO').AsString :=
-        Copy(Trim(AMotivo), 1, 255);
+        MotivosTransito(oCarga.MotivoAnterior, oCarga.AlmacenDestino +
+          ' -> ' + sNuevo, IdentidadSesion.Usuario, AMotivo);
       oConsulta.ParamByName('USUARIO').AsString := IdentidadSesion.Usuario;
       oConsulta.ParamByName('ID').AsLargeInt := AId;
       oConsulta.ExecSQL;
@@ -4299,15 +4435,14 @@ begin
     cdsCabecera.FieldByName('CODIGO_ALM_ORIGEN').AsString;
   if SameText(sAlmacenDestino, AAlmacenOrigen) then
     raise EValidacionTraspaso.Create(SErrorSolicitudTraspasoMismoAlmacen);
-  // FZ-ISSUE-628: serie de la caja y el almacén que emiten la reposición.
-  AsignarNumeroSolicitud(cdsCabecera.FieldByName('CODIGO_EMP').AsString,
-    sAlmacenDestino, cdsCabecera.FieldByName('CODIGO_CAJA').AsString,
-    ANumero, ASerie);
   oConsulta := TUniQuery.Create(nil);
   try
     oConsulta.Connection := FConexion;
-    FConexion.StartTransaction;
+    FConexion.StartTransaction(ilReadCommitted);
     try
+      AsignarNumeroSolicitud(cdsCabecera.FieldByName('CODIGO_EMP').AsString,
+        sAlmacenDestino, cdsCabecera.FieldByName('CODIGO_CAJA').AsString,
+        ANumero, ASerie);
       InsertarCabeceraReposicionAuto(
         oConsulta, AAlmacenOrigen, ANumero, ASerie, ADesde, AHasta,
         AComoSolicitud);
@@ -4353,12 +4488,12 @@ begin
     raise EValidacionTraspaso.Create(SErrorSolicitudTraspasoMismoAlmacen);
   sEmpContra := ObtenerEmpresaAlmacen(AAlmacenOrigen);
   // FZ-ISSUE-628: serie de la caja y el almacén que emiten la solicitud.
-  AsignarNumeroSolicitud(sEmpresa, sAlmacenPropio, sCaja, ANumero, ASerie);
   QryTrx := TUniQuery.Create(nil);
   try
     QryTrx.Connection := FConexion;
-    FConexion.StartTransaction;
+    FConexion.StartTransaction(ilReadCommitted);
     try
+      AsignarNumeroSolicitud(sEmpresa, sAlmacenPropio, sCaja, ANumero, ASerie);
       QryTrx.SQL.Text :=
         'INSERT INTO fza_traspasos_solicitudes (' +
         '  NUMERO_TRSOL, SERIE_TRSOL, FECHA_TRSOL, ESTADO_TRSOL,' +

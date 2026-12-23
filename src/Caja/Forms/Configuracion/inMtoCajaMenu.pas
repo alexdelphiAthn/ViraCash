@@ -68,6 +68,7 @@ type
     procedure lblGastosCajaClick(Sender: TObject);
     procedure lblArqueoClick(Sender: TObject);
     procedure lblTraspasosClick(Sender: TObject);
+    procedure CerrarTraspaso(Sender: TObject; var Action: TCloseAction);
     procedure JvMonthCalendar1GetMonthBoldInfo(Sender: TObject;
       Month, Year: Cardinal; var MonthBoldInfo: Cardinal);
     procedure JvMonthCalendar1DblClick(Sender: TObject);
@@ -104,14 +105,21 @@ type
     FMeteorologia: TIndicadorMeteorologiaCaja;
     FVentasCal: TVentasCalendarioCache;
     FDependenciasInyeccion: TDependenciasMenuCaja;
+    function ReactivarTraspaso: Boolean;
     procedure AbrirBuscarModificar;
   private
     FUltimoTickReloj: TDateTime;
+    FColorFecha: TColor;
     // Tarjetas del menú (se crean en ejecución; los textos salen de las
     // etiquetas ocultas del DFM para conservar su traducción) y navegación
     // por teclado.
     FTarjetas: TArray<TTarjetaMenuCaja>;
     FSelectedIndex: Integer;
+    FTituloVentas: string;
+    procedure ActualizarAvisoVentas;
+    procedure MostrarFechaCaja;
+    function ConfirmarFechaVenta: Boolean;
+    function RotuloAlmacen: string;
     procedure CrearTarjetas;
     procedure MaquetarPantalla;
     procedure UbicarMeteorologia;
@@ -153,7 +161,8 @@ uses
   inMtoModalArqueo, inMtoModalEntradaCambio, inMtoModalGastoCaja,
   inLibMsgCaja, inLibTraducciones, inLibVentanaBarraTareas,
   inMtoModalMeteorologiaCaja, inMtoModalObservacionesCaja,
-  inLibMeteorologiaCajaIntf, inLibMsgConfiguracion;
+  inLibMeteorologiaCajaIntf, inLibMsgConfiguracion,
+  inLibCajasDefectoPersistenciaIntf;
 
 const
   // Identificador de aplicación propio: botón separado en la barra de
@@ -273,6 +282,35 @@ begin
     PostMessage(Handle, WM_REACTIVAR_OPERACION_CAJA, 0, 0);
 end;
 
+function TfrmMtoMenuCaja.ReactivarTraspaso: Boolean;
+var
+  i: Integer;
+  Ventana: TForm;
+begin
+  Result := False;
+  for i := 0 to Screen.FormCount - 1 do
+  begin
+    Ventana := Screen.Forms[i];
+    if (Ventana is TfrmMtoOpeTraspaso) and
+       (Ventana.PopupParent = Self) and Ventana.Visible and
+       not (csDestroying in Ventana.ComponentState) then
+    begin
+      Result := True;
+      if Ventana.Enabled and IsWindowEnabled(Ventana.Handle) then
+      begin
+        if Ventana.WindowState = wsMinimized then
+          Ventana.WindowState := wsNormal;
+        Ventana.BringToFront;
+        SetForegroundWindow(Ventana.Handle);
+        Winapi.Windows.SetActiveWindow(Ventana.Handle);
+        if Ventana.CanFocus then
+          Ventana.SetFocus;
+      end;
+      Break;
+    end;
+  end;
+end;
+
 procedure TfrmMtoMenuCaja.WMReactivarOperacionCaja(var Mensaje: TMessage);
 begin
   // Al minimizar la ventana principal, TApplication.Minimize oculta las
@@ -283,14 +321,16 @@ begin
   begin
     if not IsIconic(Handle) then
       ShowOwnedPopups(Handle, True);
-    ReactivarOperacionCajaVisible;
+    ActualizarAvisoVentas;
+    if not ReactivarTraspaso then
+      ReactivarOperacionCajaVisible;
   end;
   Mensaje.Result := 0;
 end;
 
 procedure TfrmMtoMenuCaja.WMRestaurarMenuCaja(var Mensaje: TMessage);
 begin
-  // Ventas ya se ha ocultado cuando se procesa este mensaje.
+  // El mensaje se procesa después de ocultar Ventas o Traspasos.
   if not FCerrando and not Application.Terminated and
      not (csDestroying in ComponentState) and
      Assigned(Application.MainForm) and
@@ -298,11 +338,15 @@ begin
   begin
     if WindowState = wsMinimized then
       WindowState := wsNormal;
+    ActualizarAvisoVentas;
     Show;
     BringToFront;
     SetForegroundWindow(Handle);
-    if CanFocus then
-      SetFocus;
+    Winapi.Windows.SetActiveWindow(Handle);
+    if calMes.CanFocus then
+      calMes.SetFocus
+    else
+      Winapi.Windows.SetFocus(Handle);
   end;
   Mensaje.Result := 0;
 end;
@@ -387,6 +431,7 @@ begin
   CrearTarjetas;
   AdaptarLogotipoCaja(cxImage1);
   MaquetarPantalla;
+  FColorFecha := lblFecha.Style.TextColor;
 
   if ParametrosCaja.GetBool('vgerShowCajaSelection', True) then
     AbrirSelectorCaja
@@ -424,8 +469,14 @@ end;
 procedure TfrmMtoMenuCaja.FormKeyDown(Sender: TObject; var Key: Word;
   Shift: TShiftState);
 begin
+  if Shift <> [] then
+    Exit;
   case Key of
-    VK_F3:     lblTraspasosClick(Sender);
+    VK_F3:
+      begin
+        Key := 0;
+        lblTraspasosClick(Sender);
+      end;
     VK_F5:     lblVentasClick(Sender);
     VK_F6:     lblEntradaCambioClick(Sender);
     VK_F7:     lblGastosCajaClick(Sender);
@@ -441,6 +492,9 @@ var
 begin
   // Los atajos funcionan incluso sin un control hijo con el foco.
   // Handled evita que la misma tecla vuelva a ejecutar FormKeyDown.
+  if (GetKeyState(VK_SHIFT) < 0) or (GetKeyState(VK_CONTROL) < 0) or
+    (GetKeyState(VK_MENU) < 0) then
+    Exit;
   case Msg.CharCode of
     VK_F3, VK_F5, VK_F6, VK_F7, VK_F10, VK_F11, VK_ESCAPE:
       begin
@@ -486,10 +540,7 @@ begin
     FechaSesion.EstablecerFechaCaja(AFechaCaja);
   FUltimoTickReloj := Now;
   calMes.Date := DateOf(FFechaCaja);
-  lblFecha.Caption := FormatearFechaHoraIdioma(
-    'dddd d mmmm yyyy',
-    FFechaCaja,
-    Traducciones);
+  MostrarFechaCaja;
   clkHora.Time := FFechaCaja;
 end;
 
@@ -505,10 +556,37 @@ begin
   FFechaCaja := FFechaCaja + (dtAhora - FUltimoTickReloj);
   FUltimoTickReloj := dtAhora;
   clkHora.Time := FFechaCaja;
-  lblFecha.Caption := FormatearFechaHoraIdioma(
-    'dddd d mmmm yyyy',
-    FFechaCaja,
-    Traducciones);
+  MostrarFechaCaja;
+end;
+
+procedure TfrmMtoMenuCaja.MostrarFechaCaja;
+begin
+  if SameDate(FFechaCaja, Date) then
+  begin
+    lblFecha.Style.TextColor := FColorFecha;
+    lblFecha.Caption := FormatearFechaHoraIdioma(
+      'dddd d mmmm yyyy', FFechaCaja, Traducciones);
+  end
+  else
+  begin
+    lblFecha.Style.TextColor := clRed;
+    lblFecha.Caption := 'Fecha de venta' + sLineBreak +
+      DateToStr(FFechaCaja);
+  end;
+end;
+
+function TfrmMtoMenuCaja.ConfirmarFechaVenta: Boolean;
+begin
+  Result := SameDate(FFechaCaja, Date);
+  if not Result then
+  begin
+    Result := MessageDlg_fza(Self, Format(
+      'Hoy es %s. ¿Deseas abrir Ventas con fecha %s?',
+      [DateToStr(Date), DateToStr(FFechaCaja)]), mtWarning,
+      [mbYes, mbNo], 0, mbNo) = mrYes;
+    if not Result then
+      ActualizarFechaCaja(Date + Frac(FFechaCaja));
+  end;
 end;
 
 procedure TfrmMtoMenuCaja.clkHoraDblClick(Sender: TObject);
@@ -560,6 +638,26 @@ begin
   end;
 end;
 
+function TfrmMtoMenuCaja.RotuloAlmacen: string;
+var
+  Solicitud: TSolicitudCajasDefecto;
+  Consulta: IResultadoCajasDefecto;
+  Nombre: string;
+begin
+  Result := FAlmacen;
+  Solicitud.EmpresaFiltro := FEmpresa;
+  Solicitud.EmpresaRestringida := FEmpresa;
+  Solicitud.AlmacenRestringido := FAlmacen;
+  Solicitud.CajaRestringida := FCaja;
+  Consulta := FDependenciasInyeccion.CajasDefecto.Consultar(Solicitud);
+  if Assigned(Consulta) and not Consulta.DataSet.IsEmpty then
+  begin
+    Nombre := Trim(Consulta.DataSet.FieldByName('NombreAlmacén').AsString);
+    if Nombre <> '' then
+      Result := FAlmacen + ' · ' + Nombre;
+  end;
+end;
+
 procedure TfrmMtoMenuCaja.AplicarUbicacionCaja(
   const AUbicacion: TUbicacionSesion);
 begin
@@ -567,7 +665,7 @@ begin
   FAlmacen := AUbicacion.Almacen;
   FCaja := AUbicacion.Caja;
   lblEmpresa.Caption := Format(SCaptionEmpresaAlmacenCaja,
-    [FEmpresa, FAlmacen, FCaja]);
+    [FEmpresa, RotuloAlmacen, FCaja]);
   RecargarCalendario;
   if Assigned(FMeteorologia) then
     FMeteorologia.EstablecerAlmacen(FEmpresa, FAlmacen);
@@ -709,6 +807,7 @@ procedure TfrmMtoMenuCaja.CrearTarjetas;
 begin
   SetLength(FTarjetas, 7);
   // Orden visual y de navegación: fila grande, fila compacta y salir.
+  FTituloVentas := lblVentas.Caption;
   Agregar(0, lblF5, lblVentas, 'MNUMENUCAJA');
   Agregar(1, lblF10, lblBuscarModificar, 'MNUCAJAOPERACIONESHIST');
   Agregar(2, lblF11, lblArqueo, 'MNUCAJAARQUEOSHIST');
@@ -759,7 +858,10 @@ begin
     CerrarMonitorSQLPendiente;
     TfrmModalObservacionesCaja.Ejecutar(Self, oRepositorio,
       FEmpresa, FAlmacen, IdentidadSesion.Usuario, FFechaCaja);
-  end;
+  end
+  else
+    ShowMessage_fza(Self, 'Las observaciones de METEO no están ' +
+      'disponibles en esta caja.');
 end;
 
 procedure TfrmMtoMenuCaja.AbrirHistoricoMeteorologia(Sender: TObject);
@@ -810,12 +912,34 @@ begin
 end;
 
 // F5 - Ventas
+procedure TfrmMtoMenuCaja.ActualizarAvisoVentas;
+var
+  Pendiente: IOperacionCaja;
+begin
+  if (Length(FTarjetas) > 0) and Assigned(FTarjetas[0]) then
+  begin
+    Pendiente := BuscarOperacionCajaPendiente(Self, nil,
+      FEmpresa, FAlmacen, FCaja);
+    if Assigned(Pendiente) then
+      lblVentas.Caption := Format('Venta %d pendiente',
+        [Pendiente.FormularioCaja.Tag])
+    else
+      lblVentas.Caption := FTituloVentas;
+    FTarjetas[0].Invalidate;
+  end;
+end;
+
 procedure TfrmMtoMenuCaja.lblVentasClick(Sender: TObject);
 var
   oAnfitrion: IAnfitrionCajaVentanas;
   oOperacion: IOperacionCaja;
   oFormulario: TCustomForm;
 begin
+  if not UsuarioSesionVigente(Permisos) then
+  begin
+    ShowMessage_fza(SErrorUsuarioNoVigenteCaja);
+    Abort;
+  end;
   oOperacion := BuscarOperacionCajaPendiente(Self, nil,
     FEmpresa, FAlmacen, FCaja);
   if oOperacion <> nil then
@@ -825,7 +949,7 @@ begin
     oFormulario.Show;
     oFormulario.BringToFront;
   end
-  else
+  else if ConfirmarFechaVenta then
   begin
     oAnfitrion := ExigirAnfitrionCaja(Application.MainForm);
     oOperacion := oAnfitrion.CrearOperacionCaja(Application, Permisos);
@@ -911,6 +1035,14 @@ begin
 end;
 
 // F3 - Traspasos
+procedure TfrmMtoMenuCaja.CerrarTraspaso(Sender: TObject;
+  var Action: TCloseAction);
+begin
+  Action := caFree;
+  if (BuscarMenuCaja = Self) and not FCerrando and HandleAllocated then
+    PostMessage(Handle, WM_RESTAURAR_MENU_CAJA, 0, 0);
+end;
+
 procedure TfrmMtoMenuCaja.lblTraspasosClick(Sender: TObject);
 var
   frmTraspaso: TfrmMtoOpeTraspaso;
@@ -920,14 +1052,16 @@ begin
       [lblTraspasos.Caption]))
   else if (FEmpresa = '') or (FAlmacen = '') or (FCaja = '') then
     ShowMessage_fza(SErrorUbicacionCajaTraspasoNoAsignada)
-  else
+  else if not ReactivarTraspaso then
   begin
     frmTraspaso := TfrmMtoOpeTraspaso.Create(
       Application,
       Permisos,
       FDependenciasInyeccion.Traspaso);
     try
+      frmTraspaso.PopupMode := pmExplicit;
       frmTraspaso.PopupParent := Self;
+      frmTraspaso.OnClose := CerrarTraspaso;
       frmTraspaso.Caption := Format(STituloTraspasosAlmacenCaja,
                                     [Self.FAlmacen, Self.FCaja]);
       frmTraspaso.PrepararValores(mtTraspaso, Self.FEmpresa, Self.FAlmacen,
@@ -935,6 +1069,7 @@ begin
       frmTraspaso.Show;
     except
       FreeAndNil(frmTraspaso);
+      raise;
     end;
   end;
 end;

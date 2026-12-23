@@ -121,6 +121,23 @@ procedure ForceReferenceToClass(C: TClass);
 begin
 end;
 
+function SqlSalidasCarga(APorLote: Boolean): string;
+begin
+  Result :=
+    ' (SELECT COALESCE(SUM(S.CANTIDAD_MOV), 0)' +
+    ' FROM fza_movimientos_almacen S' +
+    ' WHERE S.TIPO_DOC_REF_MOV = T.TIPO_DOC_CARGA_TRTRA' +
+    ' AND S.SERIE_DOC_REF_MOV = T.SERIE_CARGA_TRTRA' +
+    ' AND S.NUMERO_DOC_REF_MOV = T.NUMERO_CARGA_TRTRA' +
+    ' AND S.CODIGO_ALM_MOV = T.CODIGO_ALM_TRANSITO_TRTRA' +
+    ' AND S.ESACTIVO_MOV = ''S'' AND S.TIPO_MOV = ''S''';
+  if APorLote then
+    Result := Result +
+      ' AND S.CODIGO_UNIDAD_MOV = M.CODIGO_UNIDAD_MOV' +
+      ' AND IFNULL(S.LOTE_MOV, '''') = IFNULL(M.LOTE_MOV, '''')';
+  Result := Result + ') ';
+end;
+
 function SqlCamposHojaRuta: string;
 begin
   Result :=
@@ -147,7 +164,19 @@ begin
       ' COALESCE(NULLIF(M.DESCRIPCION_ARTICULO_MOV, ''''), ' +
       ' A.DESCRIPCION_ART, M.CODIGO_ART_MOV) AS DESCRIPCION, ' +
       ' COALESCE(M.LOTE_MOV, '''') AS LOTE, ' +
-      ' M.CANTIDAD_MOV AS UNIDADES ';
+      // Imputar lo recibido una sola vez si el lote ocupa varias líneas.
+      ' GREATEST(0, M.CANTIDAD_MOV - GREATEST(0, ' + SqlSalidasCarga(True) +
+      ' - (SELECT COALESCE(SUM(P.CANTIDAD_MOV), 0)' +
+      ' FROM fza_movimientos_almacen P' +
+      ' WHERE P.TIPO_DOC_MOV = M.TIPO_DOC_MOV' +
+      ' AND P.SERIE_DOC_MOV = M.SERIE_DOC_MOV' +
+      ' AND P.NUMERO_DOC_MOV = M.NUMERO_DOC_MOV' +
+      ' AND P.CODIGO_ALM_MOV = M.CODIGO_ALM_MOV' +
+      ' AND P.CODIGO_ALM_CONTRA_MOV = M.CODIGO_ALM_CONTRA_MOV' +
+      ' AND P.TIPO_MOV = ''E'' AND P.CANTIDAD_MOV > 0' +
+      ' AND P.CODIGO_UNIDAD_MOV = M.CODIGO_UNIDAD_MOV' +
+      ' AND IFNULL(P.LOTE_MOV, '''') = IFNULL(M.LOTE_MOV, '''')' +
+      ' AND P.NUMERO_MOV < M.NUMERO_MOV))) AS UNIDADES ';
 end;
 
 function SqlOrigenHojaRuta: string;
@@ -175,6 +204,7 @@ begin
       ' WHERE T.CODIGO_ALM_TRANSITO_TRTRA = :TRANSITO ' +
       ' AND T.ESTADO_TRTRA = ''PENDIENTE'' ' +
       ' AND V.TIPO_USO_ALM IN (''TRÁNSITO'', ''TRANSITO'') ' +
+      ' HAVING UNIDADES > 0.0000005 ' +
       ' ORDER BY GRUPO, T.ID_TRTRA, M.LINEA_MOV, M.CODIGO_UNIDAD_MOV';
 end;
 
@@ -197,8 +227,8 @@ begin
       Parametros := Parametros + ':CARGA' + IntToStr(I);
     end;
     AConsulta.SQL.Text := StringReplace(AConsulta.SQL.Text,
-      ' ORDER BY GRUPO', ' AND T.ID_TRTRA IN (' + Parametros +
-      ') ORDER BY GRUPO', []);
+      ' HAVING UNIDADES', ' AND T.ID_TRTRA IN (' + Parametros +
+      ') HAVING UNIDADES', []);
     for I := 0 to High(AIds) do
       AConsulta.ParamByName('CARGA' + IntToStr(I)).AsLargeInt := AIds[I];
   end;
@@ -249,7 +279,10 @@ begin
     '           AND M.SERIE_DOC_MOV = T.SERIE_CARGA_TRTRA ' +
     '           AND M.NUMERO_DOC_MOV = T.NUMERO_CARGA_TRTRA ' +
     '           AND M.CODIGO_ALM_MOV = T.CODIGO_ALM_TRANSITO_TRTRA ' +
-    '           AND M.TIPO_MOV = ''E'') AS UNIDADES, ' +
+    '           AND M.CODIGO_ALM_CONTRA_MOV = T.CODIGO_ALM_ORIGEN_TRTRA ' +
+    '           AND M.TIPO_MOV = ''E'') - ' +
+    '       IF(T.ESTADO_TRTRA = ''PENDIENTE'', ' + SqlSalidasCarga(False) +
+    '       , 0) AS UNIDADES, ' +
     '       (SELECT COUNT(*) FROM fza_traspasos_transito_incidencias I ' +
     '         WHERE I.ID_TRTRA_TRTINC = T.ID_TRTRA) AS INCIDENCIAS, ' +
     '       CONCAT_WS('' '', T.TIPO_DOC_RECEPCION_TRTRA, ' +

@@ -1,5 +1,5 @@
 ﻿inherited frmModalFacturarAlbaranes: TfrmModalFacturarAlbaranes
-  Caption = 'Crear borradores de compra'
+  Caption = 'Facturar albaranes de compra'
   ClientHeight = 560
   ClientWidth = 720
   StyleElements = [seFont, seClient, seBorder]
@@ -14,7 +14,7 @@
     Left = 0
     Top = 0
     Width = 720
-    Height = 184
+    Height = 216
     Align = alTop
     BevelOuter = bvNone
     TabOrder = 0
@@ -89,6 +89,7 @@
       Left = 16
       Top = 76
       Caption = ' Modo '
+      Properties.Columns = 2
       Properties.Items = <
         item
           Caption = 'Crear borrador nuevo'
@@ -99,18 +100,18 @@
       Properties.OnEditValueChanged = rgModoPropertiesEditValueChanged
       ItemIndex = 0
       TabOrder = 5
-      Height = 64
-      Width = 520
+      Height = 82
+      Width = 680
     end
     object lblFacExistente: TcxLabel
       Left = 16
-      Top = 150
+      Top = 182
       Caption = 'Borrador existente'
       Transparent = True
     end
     object cbbFacExistente: TcxComboBox
       Left = 160
-      Top = 148
+      Top = 180
       Properties.DropDownListStyle = lsFixedList
       TabOrder = 6
       Width = 400
@@ -118,9 +119,9 @@
   end
   object pnlGrid: TPanel [1]
     Left = 0
-    Top = 184
+    Top = 216
     Width = 720
-    Height = 316
+    Height = 284
     Align = alClient
     BevelOuter = bvNone
     TabOrder = 1
@@ -128,14 +129,16 @@
       Left = 0
       Top = 0
       Width = 720
-      Height = 316
+      Height = 284
       Align = alClient
       TabOrder = 0
       object tvAlb: TcxGridDBTableView
         OptionsData.Deleting = False
         OptionsData.Editing = False
         OptionsData.Inserting = False
+        OptionsSelection.CheckBoxVisibility = [cbvColumnHeader, cbvDataRow]
         OptionsSelection.MultiSelect = True
+        OptionsSelection.MultiSelectMode = msmPersistent
         OptionsView.GroupByBox = False
         object colAlbNumero: TcxGridDBColumn
           Caption = 'Numero'

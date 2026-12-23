@@ -230,7 +230,8 @@
       Top = 328
       Width = 138
       Height = 48
-      Caption = 'Anular vale'
+      Caption = 'Anular vale promocional o de carnet'
+      WordWrap = True
       Visible = False
       OnClick = btnAnularValeClick
       TabOrder = 6

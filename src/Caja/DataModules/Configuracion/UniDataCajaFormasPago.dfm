@@ -8,6 +8,7 @@
     Active = True
     AfterInsert = unqryTablaGAfterInsert
     BeforePost = unqryTablaGBeforePost
+    BeforeDelete = ProtegerBorrado
     Left = 16
   end
   inherited unqryPerfiles: TUniQuery

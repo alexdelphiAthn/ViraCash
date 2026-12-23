@@ -30,6 +30,7 @@ type
     IProveedorContextoSesion,
     ILectorPerfilesUsuario,
     IEscritorPerfilesUsuario,
+    IEditorGruposTicket,
     ICachePerfilesUsuario
   )
     unqryPerfiles: TUniQuery;
@@ -65,6 +66,7 @@ type
       const AUsuarioGrupo, AClave, ASubclave, AValor: string;
       const AValorTexto: WideString = '');
     procedure GrabarPerfiles(const APerfiles: TPerfilList);
+    function EliminarGrupoTicket(const ANombre: string): Boolean;
     procedure EliminarPerfil(
       const AUsuarioGrupo, AClave: string;
       const ASubclave: string = '');
@@ -104,7 +106,8 @@ type
 implementation
 
 uses
-  Vcl.Forms, System.SysConst, inLibMsgComun, inLibRegistroLogNulo;
+  Vcl.Forms, System.SysConst, inLibMsgComun, inLibRegistroLogNulo,
+  inLibPlantillasTicketTexto;
 
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
@@ -531,6 +534,55 @@ begin
     'InvalidarCachePerfiles: limpio cache y marco no precargado');
   FCachePerfilesForm.Clear;
   FCachePrecargada := False;
+end;
+
+function TdmPerfiles.EliminarGrupoTicket(const ANombre: string): Boolean;
+var
+  Q: TUniQuery;
+  Nombre, Perfil, Informe: string;
+begin
+  Result := False;
+  Nombre := Trim(ANombre);
+  if (Nombre <> '') and not SameText(Nombre, cGrupoEdicionTicketActual) then
+  begin
+    Perfil := PerfilGrupoTicket(Nombre);
+    Informe := 'FastReport/' + Perfil;
+    Q := TUniQuery.Create(nil);
+    try
+      Q.Connection := ConexionPrincipal;
+      // Una sola sentencia impide dejar plantillas huérfanas o quitar
+      // el grupo si está asignado a un usuario, un perfil o a Todos.
+      Q.SQL.Text :=
+        'DELETE P FROM fza_usuarios_perfiles P ' +
+        'JOIN fza_usuarios_perfiles C ON C.KEY_USUPER=:catalogo ' +
+        'AND C.SUBKEY_USUPER=:nombre AND C.SUBKEY_USUPER<>:actual ' +
+        'AND C.USUARIO_GRUPO_USUPER=:todos ' +
+        'LEFT JOIN fza_usuarios_perfiles A ON A.KEY_USUPER=:formulario ' +
+        'AND A.SUBKEY_USUPER=:parametro ' +
+        'AND LOWER(TRIM(A.VALUE_USUPER))=LOWER(C.SUBKEY_USUPER) ' +
+        'WHERE A.KEY_USUPER IS NULL AND P.USUARIO_GRUPO_USUPER=:todos ' +
+        'AND ((P.KEY_USUPER=:catalogo AND P.SUBKEY_USUPER=:nombre) ' +
+        'OR P.KEY_USUPER IN (:perfil,:informe))';
+      Q.ParamByName('catalogo').AsString := cPerfilGruposTicket;
+      Q.ParamByName('nombre').AsString := Nombre;
+      Q.ParamByName('actual').AsString := cGrupoEdicionTicketActual;
+      Q.ParamByName('todos').AsString := PERFIL_TODOS;
+      Q.ParamByName('formulario').AsString := 'frmMtoCajaParam';
+      Q.ParamByName('parametro').AsString := cParametroGrupoEdicionTicket;
+      Q.ParamByName('perfil').AsString := Perfil;
+      Q.ParamByName('informe').AsString := Informe;
+      Q.Execute;
+      Result := Q.RowsAffected > 0;
+    finally
+      Q.Free;
+    end;
+    if Result then
+    begin
+      ResincronizarPerfilFormulario(cPerfilGruposTicket);
+      ResincronizarPerfilFormulario(Perfil);
+      ResincronizarPerfilFormulario(Informe);
+    end;
+  end;
 end;
 
 procedure TdmPerfiles.EliminarPerfil(

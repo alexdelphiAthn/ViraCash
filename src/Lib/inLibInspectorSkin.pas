@@ -27,7 +27,7 @@
 interface
 
 uses
-  System.Classes, Vcl.Graphics, JvInspector;
+  System.Classes, Vcl.Graphics, JvInspector, inLibAppParamPersistenciaIntf;
 
 type
   TJvInspectorSkinPainter = class(TJvInspectorDotNETPainter)
@@ -63,9 +63,18 @@ procedure AplicarPintorSkin(AInspector: TJvInspector;
 function ObtenerCategoriaInspector(AInspector: TJvInspector;
   const AClave, ATexto: string): TJvInspectorCustomCategoryItem;
 
+function PrepararAmbitos(AItems: TStrings; const AUsuario, AGrupo,
+  ATodos: string; const AOtrasOpciones: TAmbitosAppParam): TAmbitosAppParam;
+function NombreSinOrigen(const ANombre: string): string;
+procedure MostrarOrigen(AItem: TJvCustomInspectorItem;
+  const AOrigen, AAmbito: string);
+procedure FiltrarInspector(AGrid: TJvInspector; const ATexto: string;
+  ARespetarOcultos: Boolean; ABuscarCategoria: Boolean = False);
+
 implementation
 
 uses
+  System.SysUtils, System.StrUtils,
   Winapi.Windows, Winapi.Messages, Vcl.StdCtrls, Vcl.Controls,
   cxLookAndFeels, cxLookAndFeelPainters;
 
@@ -160,6 +169,146 @@ begin
     Result.Expanded := True;
   end;
   Result.DisplayName := ATexto;
+end;
+
+resourcestring
+  SUsuarioPerfil = 'Usuario · ';
+  SGrupoPerfil = 'Grupo · ';
+  SPerfilPropio = '[Propio] ';
+  SPerfilGrupo = '[Grupo] ';
+  SPerfilTodos = '[Todos] ';
+  SPerfilInicial = '[Inicial] ';
+
+function PrepararAmbitos(AItems: TStrings; const AUsuario, AGrupo,
+  ATodos: string; const AOtrasOpciones: TAmbitosAppParam): TAmbitosAppParam;
+var
+  Opciones: TAmbitosAppParam;
+  Opcion: TAmbitoAppParam;
+
+  procedure Agregar(const ANombre, AGrupoOpcion, ARotulo: string;
+    AEsUsuario: Boolean);
+  var
+    I: Integer;
+  begin
+    I := AItems.Add(ARotulo);
+    Opciones[I].Nombre := ANombre;
+    Opciones[I].Grupo := AGrupoOpcion;
+    Opciones[I].EsUsuario := AEsUsuario;
+  end;
+
+begin
+  AItems.BeginUpdate;
+  try
+    AItems.Clear;
+    SetLength(Opciones, Length(AOtrasOpciones) + 3);
+    Agregar(AUsuario, AGrupo, SUsuarioPerfil + AUsuario, True);
+    Agregar(AGrupo, AGrupo, SGrupoPerfil + AGrupo, False);
+    Agregar(ATodos, ATodos, ATodos, False);
+    for Opcion in AOtrasOpciones do
+      if not SameText(Opcion.Nombre, ATodos) then
+      begin
+        if Opcion.EsUsuario then
+        begin
+          if not SameText(Opcion.Nombre, AUsuario) then
+            Agregar(Opcion.Nombre, Opcion.Grupo,
+              SUsuarioPerfil + Opcion.Nombre, True);
+        end
+        else if not SameText(Opcion.Nombre, AGrupo) then
+          Agregar(Opcion.Nombre, Opcion.Grupo,
+            SGrupoPerfil + Opcion.Nombre, False);
+      end;
+    SetLength(Opciones, AItems.Count);
+    Result := Opciones;
+  finally
+    AItems.EndUpdate;
+  end;
+end;
+
+function NombreSinOrigen(const ANombre: string): string;
+var
+  Prefijo: string;
+begin
+  Result := ANombre;
+  for Prefijo in TArray<string>.Create(SPerfilPropio, SPerfilGrupo,
+    SPerfilTodos, SPerfilInicial) do
+    if Result.StartsWith(Prefijo) then
+      Result := Copy(Result, Length(Prefijo) + 1);
+end;
+
+procedure MostrarOrigen(AItem: TJvCustomInspectorItem;
+  const AOrigen, AAmbito: string);
+var
+  Prefijo: string;
+begin
+  if Assigned(AItem) then
+  begin
+    if AOrigen = '' then
+      Prefijo := SPerfilInicial
+    else if SameText(AOrigen, AAmbito) then
+      Prefijo := SPerfilPropio
+    else if SameText(AOrigen, 'Todos') then
+      Prefijo := SPerfilTodos
+    else
+      Prefijo := SPerfilGrupo;
+    AItem.DisplayName := Prefijo + NombreSinOrigen(AItem.DisplayName);
+  end;
+end;
+
+function QuitarTildes(const Texto: string): string;
+var i: Integer;
+begin
+  Result := Texto;
+  for i := 1 to Length(Result) do
+    case Result[i] of
+      'á', 'à', 'ä', 'â': Result[i] := 'a';
+      'é', 'è', 'ë', 'ê': Result[i] := 'e';
+      'í', 'ì', 'ï', 'î': Result[i] := 'i';
+      'ó', 'ò', 'ö', 'ô': Result[i] := 'o';
+      'ú', 'ù', 'ü', 'û': Result[i] := 'u';
+      'Á', 'À', 'Ä', 'Â': Result[i] := 'A';
+      'É', 'È', 'Ë', 'Ê': Result[i] := 'E';
+      'Í', 'Ì', 'Ï', 'Î': Result[i] := 'I';
+      'Ó', 'Ò', 'Ö', 'Ô': Result[i] := 'O';
+      'Ú', 'Ù', 'Ü', 'Û': Result[i] := 'U';
+    end;
+end;
+
+procedure FiltrarInspector(AGrid: TJvInspector; const ATexto: string;
+  ARespetarOcultos: Boolean; ABuscarCategoria: Boolean);
+var
+  I, J: Integer;
+  Categoria, Fila: TJvCustomInspectorItem;
+  Filtro: string;
+  HayFilas, CoincideCategoria: Boolean;
+begin
+  Filtro := QuitarTildes(Trim(ATexto));
+  AGrid.BeginUpdate;
+  try
+    AGrid.SelectedIndex := -1;
+    for I := 0 to AGrid.Root.Count - 1 do
+    begin
+      Categoria := AGrid.Root.Items[I];
+      HayFilas := False;
+      CoincideCategoria := ABuscarCategoria and (Filtro <> '') and
+        ContainsText(QuitarTildes(Categoria.DisplayName), Filtro);
+      for J := 0 to Categoria.Count - 1 do
+      begin
+        Fila := Categoria.Items[J];
+        Fila.Hidden := (ARespetarOcultos and Fila.Hidden) or
+          ((Filtro <> '') and not CoincideCategoria and not ContainsText(
+            QuitarTildes(NombreSinOrigen(Fila.DisplayName)), Filtro));
+        HayFilas := HayFilas or not Fila.Hidden;
+      end;
+      Categoria.Hidden := not HayFilas;
+      Categoria.Visible := HayFilas;
+      if HayFilas and (Filtro <> '') then
+        Categoria.Expanded := True;
+    end;
+  finally
+    AGrid.EndUpdate;
+  end;
+  if (Filtro <> '') and (AGrid.VisibleCount > 1) then
+    AGrid.SelectedIndex := 1;
 end;
 
 function PainterSkin: TcxCustomLookAndFeelPainter;
@@ -350,6 +499,10 @@ begin
   end;
 end;
 
+resourcestring
+  SValorLogicoSi = 'Sí';
+  SValorLogicoNo = 'No';
+
 procedure TJvInspectorSkinPainter.DoPaint;
 var
   Insp: TInspectorAcceso;
@@ -357,8 +510,24 @@ var
   EndOfList, EndOfCat: Boolean;
   LeftX: Integer;
   LineaFuerte, LineaSuave: TColor;
+  rValor: TRect;
+  sEstado: string;
 begin
   inherited DoPaint;
+  if (Item is TJvInspectorBooleanItem) and
+    TJvInspectorBooleanItem(Item).ShowAsCheckBox and
+    Assigned(Item.Data) and Item.Data.IsAssigned then
+  begin
+    if Item.Data.AsOrdinal <> 0 then
+      sEstado := SValorLogicoSi
+    else
+      sEstado := SValorLogicoNo;
+    rValor := Rects[iprValue];
+    Inc(rValor.Left, 22);
+    ApplyValueFont;
+    Winapi.Windows.DrawText(Canvas.Handle, PChar(sEstado), -1, rValor,
+      DT_SINGLELINE or DT_VCENTER or DT_NOPREFIX);
+  end;
 
   // Repinta encima las lineas que el ancestro dibuja con clBtnShadow y
   // clBtnFace, con la misma logica de TJvInspectorDotNETPainter.DoPaint.

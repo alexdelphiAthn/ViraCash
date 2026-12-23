@@ -39,6 +39,7 @@ implementation
 
 uses
   System.SysUtils, System.DateUtils, System.Math, System.StrUtils, DBAccess,
+  System.Generics.Collections,
   inLibErroresBBDD, inLibRedondeo, inLibFacturas, inLibCajaDescuentos,
   inLibCajaRectificacion, inLibIdiomaConsultoria;
 
@@ -154,8 +155,14 @@ begin
      ((MatchText(ARegla.Modo, ['D', 'P'])) and
       ((ARegla.Plazo < 1) or (ARegla.Plazo > 2400))) then
     raise EValidacionBBDD.Create('Indica una modalidad y un plazo válidos.');
-  ValidarFamilias(AConexion, ARegla.FamiliasCompra);
-  ValidarFamilias(AConexion, ARegla.FamiliasCanje);
+  if ARegla.Activa and ((Trim(ARegla.FamiliasCompra) = '') or
+     (Trim(ARegla.FamiliasCanje) = '')) then
+    raise EValidacionBBDD.Create(
+      'Elige las familias de acumulación y canje del carnet.');
+  if Trim(ARegla.FamiliasCompra) <> '' then
+    ValidarFamilias(AConexion, ARegla.FamiliasCompra);
+  if Trim(ARegla.FamiliasCanje) <> '' then
+    ValidarFamilias(AConexion, ARegla.FamiliasCanje);
   Q := Consulta(AConexion, 'INSERT INTO fza_consultoria_carnet_reglas ' +
     '(CODIGO_EMP_CAREG,ESACTIVA_CAREG,PUNTOS_EURO_CAREG,' +
     'PUNTOS_MINIMOS_CAREG,EUROS_PUNTO_CAREG,MODO_CAREG,PLAZO_CAREG,' +
@@ -266,6 +273,13 @@ var
   Q: TUniQuery;
   sCodigo, sExistente: string;
   C: Char;
+
+  procedure AvisarDuplicado;
+  begin
+    raise EValidacionBBDD.Create(
+      'El carnet ya está asociado a otro cliente.');
+  end;
+
 begin
   sCodigo := UpperCase(Trim(ACarnet));
   if (sCodigo <> '') and (not EsCodigoCarnet(sCodigo) or
@@ -292,6 +306,18 @@ begin
             not SameText(sExistente, sCodigo) then
       raise EValidacionBBDD.Create('El carnet del cliente ha cambiado. ' +
         'Vuelve a seleccionar el cliente para ver su carnet actual.');
+    // También se reservan los carnets de clientes inactivos.
+    Q := Consulta(AConexion, 'SELECT 1 FROM fza_clientes_carnets ' +
+      'WHERE CODIGO_CACLI=:codigo AND CODIGO_CLI_CACLI<>:cli');
+    try
+      Q.ParamByName('cli').AsString := ACliente;
+      Q.ParamByName('codigo').AsString := sCodigo;
+      Q.Open;
+      if not Q.IsEmpty then
+        AvisarDuplicado;
+    finally
+      Q.Free;
+    end;
     if sExistente = '' then
       Q := Consulta(AConexion, 'INSERT INTO fza_clientes_carnets ' +
         '(CODIGO_CLI_CACLI,CODIGO_CACLI) VALUES (:cli,:codigo)')
@@ -304,10 +330,14 @@ begin
       try
         Q.Execute;
       except
+        // El índice único sigue protegiendo dos altas simultáneas.
+        on E: ERegistroDuplicadoBBDD do
+          AvisarDuplicado;
+        on E: EClaveDuplicadaBBDD do
+          AvisarDuplicado;
         on E: EUniError do
           if E.ErrorCode = 1062 then
-            raise EValidacionBBDD.Create(
-              'El carnet ya está asociado a otro cliente.')
+            AvisarDuplicado
           else
             raise;
       end;
@@ -499,6 +529,71 @@ begin
   end;
 end;
 
+procedure CompletarValeImpreso(AConexion: TUniConnection;
+  const AEmpresa: string; var AVale: TValeCarnetCliente);
+var
+  Q: TUniQuery;
+  Codigo, Nombre: string;
+  Familias: TDictionary<string, string>;
+begin
+  // La fecha de emisión no es el límite del período de acumulación.
+  Q := Consulta(AConexion, 'SELECT V.CODIGO_CLI_CAVAL, V.INSTANTE_ALTA, ' +
+    'COALESCE(NULLIF(TRIM(A.NOMBRE_ALM_ALM), ''''), F.CODIGO_ALM_FAC) ' +
+    'FROM fza_caja_carnet_vales V ' +
+    'LEFT JOIN fza_caja_carnet_documentos D ' +
+    'ON D.CODIGO_EMP_CADOC=V.CODIGO_EMP_CAVAL ' +
+    'AND D.VALE_EMITIDO_CADOC=V.CODIGO_CAVAL ' +
+    'LEFT JOIN fza_facturas F ON F.CODIGO_EMP_FAC=D.CODIGO_EMP_CADOC ' +
+    'AND F.SERIE_FAC=D.SERIE_FAC_CADOC ' +
+    'AND F.NUMERO_FAC=D.NUMERO_FAC_CADOC ' +
+    'LEFT JOIN fza_almacenes A ON A.CODIGO_ALM_ALM=F.CODIGO_ALM_FAC ' +
+    'WHERE V.CODIGO_CAVAL=:codigo AND V.CODIGO_EMP_CAVAL=:emp');
+  try
+    Q.ParamByName('codigo').AsString := AVale.Codigo;
+    Q.ParamByName('emp').AsString := AEmpresa;
+    Q.Open;
+    if not Q.IsEmpty then
+    begin
+      AVale.Cliente := Q.Fields[0].AsString;
+      AVale.FechaEmision := Q.Fields[1].AsDateTime;
+      AVale.Tienda := Q.Fields[2].AsString;
+      if AVale.Tienda = '' then
+        AVale.Tienda := 'Empresa ' + AEmpresa + ' (sin tienda asociada)';
+    end;
+    Q.Close;
+    // Una sola lectura, conservando el orden y los códigos ya dados de baja.
+    Q.SQL.Text := 'SELECT CODIGO_FAM_FAM, ' +
+      'COALESCE(NULLIF(TRIM(NOMBRE_FAM_FAM), ''''), DESCRIPCION_FAM) ' +
+      'FROM fza_articulos_familias ' +
+      'WHERE FIND_IN_SET(CODIGO_FAM_FAM, :familias)>0';
+    Q.ParamByName('familias').AsMemo :=
+      StringReplace(AVale.Familias, ', ', ',', [rfReplaceAll]);
+    Q.Open;
+    Familias := TDictionary<string, string>.Create;
+    try
+      while not Q.Eof do
+      begin
+        Familias.AddOrSetValue(UpperCase(Trim(Q.Fields[0].AsString)),
+          Trim(Q.Fields[1].AsString));
+        Q.Next;
+      end;
+      for Codigo in AVale.Familias.Split([',']) do
+      begin
+        if not Familias.TryGetValue(UpperCase(Trim(Codigo)), Nombre) or
+           (Nombre = '') then
+          Nombre := Trim(Codigo);
+        if AVale.NombresFamilias <> '' then
+          AVale.NombresFamilias := AVale.NombresFamilias + ', ';
+        AVale.NombresFamilias := AVale.NombresFamilias + Nombre;
+      end;
+    finally
+      Familias.Free;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
 function SolicitarValeCarnet(AConexion: TUniConnection;
   const AEmpresa, ACliente: string): TValeCarnetCliente;
 begin
@@ -510,6 +605,8 @@ begin
     Result := LiquidarCarnet(AConexion, AEmpresa, ACliente,
       FechaServidorCarnet(AConexion), LeerReglaCarnet(AConexion, AEmpresa),
       True);
+    if Result.Codigo <> '' then
+      CompletarValeImpreso(AConexion, AEmpresa, Result);
     AConexion.Commit;
   except
     AConexion.Rollback;
@@ -998,10 +1095,14 @@ begin
       if sVale <> '' then
       begin
         Q.Close;
-        Q.SQL.Text := cBuscarVale + 'WHERE CODIGO_CAVAL=:codigo';
+        Q.SQL.Text := cBuscarVale + 'WHERE ' + cClaveVale;
         Q.ParamByName('codigo').AsString := sVale;
+        Q.ParamByName('emp').AsString := AEmpresa;
         Q.Open;
         Result.Emitido := ValeActual(Q);
+        Q.Close;
+        if Result.Emitido.Codigo <> '' then
+          CompletarValeImpreso(AConexion, AEmpresa, Result.Emitido);
       end;
     end;
   finally

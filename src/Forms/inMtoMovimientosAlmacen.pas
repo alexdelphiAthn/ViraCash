@@ -32,7 +32,7 @@ uses
   cxGridDBTableView, cxGrid, cxPC, Vcl.ExtCtrls, Vcl.ComCtrls,
   UniDataMovimientosAlmacen, inLibPerfilesUsuarioIntf,
   inLibMovimientosAlmacenAplicacion, inLibFotoMiniaturaMtoVcl,
-  cxCheckBox, cxCheckComboBox, cxCurrencyEdit, cxSpinEdit, cxBlobEdit,
+  cxDropDownEdit, cxCheckBox, cxCheckComboBox, cxCurrencyEdit, cxSpinEdit, cxBlobEdit,
   dxScrollbarAnnotations, dxCore, cxRadioGroup, Vcl.AppEvnts, JvComponentBase,
   JvEnterTab, dxShellDialogs, System.Actions, Vcl.ActnList;
 
@@ -79,6 +79,11 @@ type
     ccbFiltroAnyo: TcxCheckComboBox;
     lblFiltroAlmacen: TcxLabel;
     ccbFiltroAlmacen: TcxCheckComboBox;
+    lblFiltroEmpresa: TcxLabel;
+    cboFiltroEmpresa: TcxComboBox;
+    colOperacionCaja: TcxGridDBColumn;
+    procedure RotularDocumento(Sender: TcxCustomGridTableItem;
+      ARecord: TcxCustomGridRecord; var AText: string);
     procedure Action1Execute(Sender: TObject);
     procedure btnIraArticuloClick(Sender: TObject);
     procedure btnIrDocumentoClick(Sender: TObject);
@@ -102,6 +107,7 @@ type
     FLectorMovimientos: ILectorMovimientosAlmacen;
     FServicioCarga: TServicioCargaMovimientosAlmacen;
     FMiniaturaFoto: TMiniaturaFotoMto;
+    procedure MostrarBajaMovimiento;
     function ValorCampoMovimiento(const ACampo: string): string;
     function EsTipoOperacionCaja(const ATipoDocumento: string): Boolean;
     procedure AbrirOperacionCajaMovimiento;
@@ -119,6 +125,8 @@ type
     procedure MostrarProgresoCarga(const AMax: Integer);
     procedure ActualizarProgresoCarga(const APos, AMax: Integer);
     procedure OcultarProgresoCarga;
+  protected
+    procedure AplicarBusquedaLista(const ABusqueda: string); override;
   public
     procedure CrearTablaPrincipal; override;
     procedure AplicarEtiquetas; override;
@@ -132,7 +140,9 @@ type
 implementation
 
 uses
-  inLibMensajesVcl,
+  inLibMensajesVcl, inLibDevExp, inLibRetiradaLotesIntf,
+  UniDataRetiradaLotesRepositorio, inLibRetiradaLotes,
+  inLibMsgRetiradaLotes,
   inLibWin, inLibUser, inLibShowMto, inLibGridCantidad,
   inLibMsgArticulos, inLibMsgComun, inLibTrazabilidad,
   UniDataMovimientosAlmacenRepositorio,
@@ -143,6 +153,18 @@ uses
 procedure ForceReferenceToClass(C: TClass); begin end;
 
 { TfrmMtoMovimientosAlmacen }
+
+procedure TfrmMtoMovimientosAlmacen.AplicarBusquedaLista(
+  const ABusqueda: string);
+var
+  Texto: string;
+begin
+  // El lector puede terminar el SKU con espacios o un retorno. Buscar el
+  // código completo también si el perfil oculta la columna de la unidad.
+  Texto := Trim(ABusqueda);
+  BusqAllGrid(cxGrdDBTabPrin, Texto, BuscarSoloColumnasVisibles,
+    cxGrdDBTabPrinCODIGO_UNIDAD_MOV, Texto);
+end;
 
 procedure TfrmMtoMovimientosAlmacen.Action1Execute(Sender: TObject);
 begin
@@ -281,6 +303,37 @@ begin
   end;
 end;
 
+procedure TfrmMtoMovimientosAlmacen.MostrarBajaMovimiento;
+var
+  Repositorio: TRepositorioRetiradaLotes;
+  Orden: TOrdenRetiradaLotes;
+  Linea: TLineaRetiradaLote;
+  Texto: string;
+begin
+  Repositorio := TRepositorioRetiradaLotes.Create(ConexionPrincipal,
+    ValorCampoMovimiento('CODIGO_EMP_MOV'),
+    ValorCampoMovimiento('CODIGO_ALM_MOV'));
+  try
+    Orden := Repositorio.LeerPorMovimiento(ValorCampoMovimiento('NUMERO_MOV'));
+  finally
+    Repositorio.Free;
+  end;
+  if Orden.EsBajaSinLote and (Length(Orden.Lineas) > 0) then
+  begin
+    Linea := Orden.Lineas[0];
+    Texto := Format(SDetalleMovimientoBaja, [Linea.NumeroMovimiento,
+      DateTimeToStr(Orden.Instante), Orden.Usuario, Linea.CodigoAlmacen,
+      Linea.CodigoSku, Linea.Cantidad, TextoMotivoRetirada(Orden.Motivo),
+      Orden.Observaciones]);
+    if Linea.NumeroMovimientoDestino <> '' then
+      Texto := Texto + sLineBreak +
+        Format(SAnuladaBaja, [Linea.NumeroMovimientoDestino]);
+    ShowMessage_fza(Texto);
+  end
+  else
+    ShowMessage_fza(SAvisoMovimientoSinDocumento);
+end;
+
 procedure TfrmMtoMovimientosAlmacen.btnIrDocumentoClick(Sender: TObject);
 var
   sCallFactura: string;
@@ -294,7 +347,9 @@ begin
     ShowMessage_fza(SAvisoMovimientoSinDocumento)
   else
   begin
-    if EsTipoOperacionCaja(sTipo) then
+    if sTipo = 'ME' then
+      MostrarBajaMovimiento
+    else if EsTipoOperacionCaja(sTipo) then
       AbrirOperacionCajaMovimiento
     else if sTipo = 'RT' then
       AbrirReparacionMovimiento
@@ -380,18 +435,73 @@ begin
       DataSourcesParaFoto, actFotoArticulo);
 end;
 
-procedure TfrmMtoMovimientosAlmacen.AplicarEtiquetas;
+procedure TfrmMtoMovimientosAlmacen.RotularDocumento(
+  Sender: TcxCustomGridTableItem; ARecord: TcxCustomGridRecord;
+  var AText: string);
 var
-  Columna: TcxGridDBColumn;
+  Tipo, Referencia: string;
+begin
+  if Assigned(ARecord) and ARecord.IsData then
+  begin
+    Tipo := VarToStr(ARecord.Values[cxGrdDBTabPrinTIPO_DOC_MOV.Index]);
+    if SameText(Tipo, 'ME') then
+    begin
+      if Sender = cxGrdDBTabPrinTIPO_DOC_MOV then
+      begin
+        if SameText(VarToStr(ARecord.Values[
+           cxGrdDBTabPrinSERIE_DOC_MOV.Index]), 'ANULA_BAJA') then
+          AText := STipoAnulacionBaja
+        else
+          AText := STipoBajaMovimiento;
+      end
+      else
+        AText := VarToStr(ARecord.Values[cxGrdDBTabPrinNUMERO_MOV.Index]);
+    end
+    else if Sender = cxGrdDBTabPrinTIPO_DOC_MOV then
+    begin
+      if SameText(Tipo, 'ALTADEP') then
+        AText := SAltaDepositoMovimiento;
+    end
+    else if (AText = '') or (Copy(AText, 1, 3) = 'IVE') or
+       (Copy(AText, 1, 3) = 'DPS') then
+    begin
+      Referencia := VarToStr(
+        ARecord.Values[cxGrdDBTabPrinNRO_DOC_REF_MOV.Index]);
+      if Referencia = '' then
+        Referencia := VarToStr(ARecord.Values[colOperacionCaja.Index]);
+      if (Referencia <> '') and (Referencia <> '0') then
+        AText := Referencia
+      else if AText <> '' then
+        AText := Format(SReferenciaMovimiento,
+          [VarToStr(ARecord.Values[cxGrdDBTabPrinNUMERO_MOV.Index])]);
+    end;
+  end;
+end;
+
+procedure TfrmMtoMovimientosAlmacen.AplicarEtiquetas;
+
+  procedure FormatoCoste(Columna: TcxGridDBColumn; Ancho: Integer);
+  var
+    Propiedades: TcxCurrencyEditProperties;
+  begin
+    Propiedades := TcxCurrencyEditProperties(Columna.Properties);
+    Propiedades.DecimalPlaces := 6;
+    Propiedades.DisplayFormat := '#,##0.000000 €;-#,##0.000000 €';
+    if Columna.Width < ScaleValue(Ancho) then
+      Columna.Width := ScaleValue(Ancho);
+  end;
+
 begin
   inherited;
-  // El perfil o la traducción pueden recuperar el título antiguo. El PMP
-  // histórico agrupa los lotes del SKU en el almacén, también en Excel.
-  Columna := cxGrdDBTabPrinPRECIO_MEDIO_MOV;
-  if not Columna.Caption.ToUpper.Contains('SKU') then
-    Columna.Caption := Columna.Caption + ' (SKU)';
-  if Columna.Width < ScaleValue(160) then
-    Columna.Width := ScaleValue(160);
+  nvNavegador.Buttons.Delete.Visible := False;
+  cxGrdDBTabPrin.OptionsData.Deleting := False;
+  cxGrdDBTabPrin.Navigator.Buttons.Delete.Visible := False;
+  cxGrdDBTabPrinTIPO_DOC_MOV.OnGetDisplayText := RotularDocumento;
+  cxGrdDBTabPrinNRO_DOC_MOV.OnGetDisplayText := RotularDocumento;
+  cxGrdDBTabPrinPRECIO_MEDIO_MOV.Caption := SPmpDespuesMovimiento;
+  FormatoCoste(cxGrdDBTabPrinPRECIO_MEDIO_MOV, 265);
+  FormatoCoste(cxGrdDBTabPrinTOTAL_COSTE_MOV, 150);
+  FormatoCoste(cxGrdDBTabPrinPRECIO_COSTE_UNITARIO_MOV, 150);
 end;
 
 procedure TfrmMtoMovimientosAlmacen.ResetForm;
@@ -441,6 +551,9 @@ var
   item: TcxCheckComboBoxItem;
 begin
   ccbFiltroAlmacen.Properties.Items.Clear;
+  cboFiltroEmpresa.Properties.Items.Clear;
+  cboFiltroEmpresa.Properties.Items.Add(STodasEmpresasMovimientos);
+  cboFiltroEmpresa.ItemIndex := 0;
   if FCodigosAlmacen = nil then
     FCodigosAlmacen := TStringList.Create
   else
@@ -451,6 +564,9 @@ begin
     item := ccbFiltroAlmacen.Properties.Items.Add;
     item.Description := Almacenes[I].Codigo + ' - ' + Almacenes[I].Nombre;
     FCodigosAlmacen.Add(Almacenes[I].Codigo);
+    if (Almacenes[I].Empresa <> '') and
+       (cboFiltroEmpresa.Properties.Items.IndexOf(Almacenes[I].Empresa) < 0) then
+      cboFiltroEmpresa.Properties.Items.Add(Almacenes[I].Empresa);
   end;
 end;
 
@@ -542,6 +658,8 @@ var
   i: Integer;
 begin
   Result := Default(TFiltroMovimientosAlmacen);
+  if cboFiltroEmpresa.ItemIndex > 0 then
+    Result.Empresa := cboFiltroEmpresa.Text;
   for i := 0 to ccbFiltroAnyo.Properties.Items.Count - 1 do
   begin
     if ccbFiltroAnyo.States[i] = cbsChecked then
@@ -664,12 +782,12 @@ end;
 procedure TfrmMtoMovimientosAlmacen.btnToggleFiltrosClick(Sender: TObject);
 const
   ALTO_CABECERA = 22;
-  ALTO_CONTENIDO = 38;
 begin
   pnlContFiltros.Visible := not pnlContFiltros.Visible;
   if pnlContFiltros.Visible then
   begin
-    pnlFiltros.Height := ALTO_CABECERA + ALTO_CONTENIDO;
+    pnlFiltros.Height := btnToggleFiltros.Height + ccbFiltroAlmacen.Top +
+      ccbFiltroAlmacen.Height + ScaleValue(10);
     btnToggleFiltros.Caption := SCaptionFiltrosCargaExpandido;
   end
   else
@@ -700,6 +818,7 @@ var
 begin
   // Busqueda externa (Ctrl+R): sin filtros de carga para localizar el
   // movimiento sea del año/almacen que sea.
+  cboFiltroEmpresa.ItemIndex := 0;
   FFiltrosCargando := True;
   try
     for i := 0 to ccbFiltroAnyo.Properties.Items.Count - 1 do

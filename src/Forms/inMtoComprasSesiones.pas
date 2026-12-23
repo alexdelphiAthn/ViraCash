@@ -569,7 +569,6 @@ type
     procedure WMReordenarLineasSesion(var AMensaje: TMessage);
       message WM_REORDENAR_LINEAS_SESION;
   public
-    function GuardarParaBloqueo: Boolean; override;
     function CloseQuery: Boolean; override;
     function CancelarEdicionConEscape: Boolean; override;
     function VolverAListaAlDescartarCabecera: Boolean; override;
@@ -1990,8 +1989,14 @@ begin
   // FIX: El formato distribuido solo se puede cambiar al crear la sesión.
   // Si el estado no es dsInsert, ponemos el check como ReadOnly.
   if (Field = nil) and (Dmm <> nil) and (Dmm.unqryTablaG <> nil) then
+  begin
     chkFormatoDistribuido.Properties.ReadOnly :=
-                                            (Dmm.unqryTablaG.State <> dsInsert);
+      (Dmm.unqryTablaG.State <> dsInsert);
+    if chkFormatoDistribuido.Properties.ReadOnly then
+      chkFormatoDistribuido.Caption := SFormatoDistribuidoCreacion
+    else
+      chkFormatoDistribuido.Caption := SFormatoDistribuidoAlta;
+  end;
   // Field = nil => cambio de record activo en el master (no es un cambio
   // puntual de un campo del registro actual). Es el momento de
   // recalcular columnas y volver a publicar las cantidades de las
@@ -2524,13 +2529,6 @@ begin
   end;
 end;
 
-function TfrmMtoComprasSesiones.GuardarParaBloqueo: Boolean;
-begin
-  Result := inherited GuardarParaBloqueo;
-  if Result and Assigned(FPropiedadesFamilia) then
-    FPropiedadesFamilia.GuardarBorrador;
-end;
-
 function TfrmMtoComprasSesiones.CloseQuery: Boolean;
 begin
   Result := inherited CloseQuery;
@@ -2973,8 +2971,13 @@ begin
   end;
 end;
 
+type
+  TAccesoProveedorSesion = class(TcxCustomDropDownEdit);
+
 procedure TfrmMtoComprasSesiones.KeyDown(var Key: Word; Shift: TShiftState);
 begin
+  if (Key = VK_TAB) and (Shift = []) and cbbProveedor.DroppedDown then
+    TAccesoProveedorSesion(cbbProveedor).CloseUp(crEnter);
   // KeyPreview heredado = True: este KeyDown corre antes que la
   // navegacion Enter->Tab del grid y que el FormKeyDown base.
   if (Key = VK_ESCAPE) and (Shift = []) and

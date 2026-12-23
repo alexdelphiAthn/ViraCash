@@ -49,7 +49,8 @@ procedure ActualizarRecargoClienteTraspasos(
 implementation
 
 uses
-  System.SysUtils;
+  System.SysUtils, Data.DB, inLibDocumentoFiscal, inLibErroresBBDD,
+  inLibMsgComun;
 
 procedure AsegurarContadorCompraEmpresa(AConexion: TUniConnection;
   const AEmpresa, AUsuario: string);
@@ -166,6 +167,17 @@ begin
       SiNo(ADatos.EsRecargoEquivalencia);
     oConsulta.ParamByName('USUARIO').AsString := AUsuario;
     oConsulta.Execute;
+
+    // Si ya existía el código, el INSERT no modifica su ficha fiscal.
+    oConsulta.SQL.Text :=
+      'SELECT NIF_CLI FROM fza_clientes WHERE CODIGO_CLI_CLI = :CODIGO';
+    oConsulta.ParamByName('CODIGO').AsString := Result;
+    oConsulta.Open;
+    if oConsulta.IsEmpty or
+       not SameText(LimpiarDocumentoFiscal(oConsulta.Fields[0].AsString),
+         LimpiarDocumentoFiscal(ADatos.Nif)) then
+      raise EValidacionBBDD.CreateFmt(SErrorNifClienteTraspasos,
+        [Result, ADatos.CodigoEmpresa]);
   finally
     FreeAndNil(oConsulta);
   end;

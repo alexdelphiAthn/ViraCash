@@ -36,6 +36,9 @@ procedure EncolarORecalcularMovimientosDocumento(
 procedure RecalcularMovimientosOperacion(
   AConexion: TUniConnection;
   const AAlmacenDocumento, ACaja, AOperacion: string);
+procedure EncolarORecalcularTraspaso(AConexion: TUniConnection;
+  const ANumeros: array of string;
+  const AAlmacen, ACaja, AOperacion, AUsuario: string);
 function EncolarMovimientosRecalculo(
   AConexion: TUniConnection;
   const ANumerosMovimiento: array of string;
@@ -513,6 +516,16 @@ begin
   FecharMovimientosDocumento(
     AConexion, ATipo, ASerie, ANumero, AFecha);
   RecalcularMovimientosDocumento(AConexion, ATipo, ASerie, ANumero);
+end;
+
+procedure EncolarORecalcularTraspaso(AConexion: TUniConnection;
+  const ANumeros: array of string;
+  const AAlmacen, ACaja, AOperacion, AUsuario: string);
+begin
+  if not (RecalculosDiferidosActivosUsuario(AConexion, AUsuario) and
+    EncolarMovimientosRecalculo(AConexion, ANumeros, 'TRASPASO_CAJA',
+      AUsuario)) then
+    RecalcularMovimientosOperacion(AConexion, AAlmacen, ACaja, AOperacion);
 end;
 
 function EncolarMovimientosRecalculo(

@@ -82,6 +82,12 @@ procedure TdmRemesasVenta.DataModuleCreate(Sender: TObject);
 begin
   inherited;
   unqryTablaG.Connection := ConexionPrincipal;
+  unqryTablaG.SQLUpdate.Text :=
+    'UPDATE fza_remesas_venta SET OBSERVACIONES_REMV = :OBSERVACIONES_REMV, ' +
+    'USUARIO_MODIF = :USUARIO_MODIF, INSTANTE_MODIF = NOW() ' +
+    'WHERE SERIE_REMV = :Old_SERIE_REMV AND NUMERO_REMV = :Old_NUMERO_REMV ' +
+    'AND ESTADO_REMV = ''ABIERTA'' AND COALESCE(ARCHIVO_REMV, '''') = '''' ' +
+    'AND OBSERVACIONES_REMV <=> :Old_OBSERVACIONES_REMV';
   unqryEfectosRemesa.Connection := ConexionPrincipal;
   unqryBancosEmpresa.Connection := ConexionPrincipal;
 end;

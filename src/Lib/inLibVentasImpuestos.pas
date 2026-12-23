@@ -23,6 +23,12 @@ procedure AplicarPorcentajesIvaVenta(
   const ALecturas: ILecturasImpuestos;
   ACabecera: TDataSet; const ASufijoCabecera: string);
 
+// Sin zona o sin tipo de IVA vigente la venta saldría al 0 % sin que
+// nadie lo advirtiera (FZ-ISSUE-2106).
+procedure ExigirIvaVigenteVenta(
+  const ALecturas: ILecturasImpuestos;
+  ACabecera: TDataSet; const ASufijoCabecera: string);
+
 function PorcentajeIvaDocumentoVenta(
   const ALecturas: ILecturasImpuestos;
   ACabecera: TDataSet; const ASufijoCabecera, ATipoIva: string): Double;
@@ -63,7 +69,7 @@ implementation
 
 uses
   System.Variants, inLibImpuestosComun, inLibMotorFiscalVenta,
-  inLibRedondeo, inLibMsgVentas;
+  inLibRedondeo, inLibMsgVentas, inLibErroresBBDD;
 
 const
   CODIGOS_IVA: array[0..3] of string = ('IVAN', 'IVAR', 'IVAS', 'IVAE');
@@ -261,10 +267,9 @@ begin
   // FZ-ISSUE-205: a centimos, IVA por tipo y, con IVA incluido, manda el
   // PVP (mismo criterio que las facturas: el documento fiscal cuadra).
   Result.RedondearPorLinea := True;
-  // Presupuestos y pedidos conservan las bases redondeadas de sus lineas.
-  Result.CalcularIvaIncluidoPorDiferencia :=
-    not (SameText(ASufijoCabecera, 'PRE') or
-      SameText(ASufijoCabecera, 'PED'));
+  // Para tarifas con IVA incluido, respetar el PVP también al repartir
+  // presupuestos y pedidos en varias líneas del mismo tipo impositivo.
+  Result.CalcularIvaIncluidoPorDiferencia := True;
   Result.AplicaRecargo :=
     AplicaRecargoVenta(ACabecera, ASufijoCabecera);
   Result.ClienteConDatosFiscales := True;
@@ -367,6 +372,31 @@ begin
                  rRecE);
     end;
   end;
+end;
+
+procedure ExigirIvaVigenteVenta(
+  const ALecturas: ILecturasImpuestos;
+  ACabecera: TDataSet; const ASufijoCabecera: string);
+var
+  bVigente: Boolean;
+  dFecha: TDateTime;
+  oPorcentajes: TPorcentajesImpuestos;
+  sEmpresa: string;
+begin
+  sEmpresa := Trim(CampoString(ACabecera,
+    'CODIGO_EMP_' + ASufijoCabecera));
+  dFecha := CampoFecha(ACabecera, 'FECHA_' + ASufijoCabecera);
+  bVigente := ALecturas.LeerPorCodigo(
+    CampoString(ACabecera, 'CODIGO_IVA_' + ASufijoCabecera),
+    oPorcentajes);
+  if not bVigente then
+    bVigente := ALecturas.LeerPorEmpresa(sEmpresa, oPorcentajes);
+  if not bVigente then
+    bVigente := ALecturas.LeerPorEmpresaEnFecha(
+      sEmpresa, dFecha, oPorcentajes);
+  if not bVigente then
+    raise EValidacionBBDD.CreateFmt(SErrorEmpresaSinIvaVigente,
+      [sEmpresa, DateToStr(dFecha)]);
 end;
 
 procedure PrepararLineaFiscalVenta(

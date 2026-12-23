@@ -57,6 +57,9 @@ resourcestring
     'El mismo lote y almacén aparece más de una vez.';
   SErrorRetiradaDestino =
     'Seleccione un almacén de taras distinto del origen.';
+  SErrorFechaRetirada =
+    'El lote %s no tiene una fecha superada. Elija otro motivo.';
+  STotalRetirada = 'Total de unidades';
   SErrorRetiradaStock = 'No hay existencias suficientes de %s, lote %s.';
   SErrorBajaSinLoteStock = 'No hay existencias sin lote suficientes de %s.';
   SErrorBajaSinLoteLinea =
@@ -81,7 +84,18 @@ resourcestring
   SFaltaAlmacenBajaSinLote = 'Seleccione un almacén.';
   SFaltaSkuBajaSinLote = 'Introduzca el SKU del artículo.';
   SFechasInvalidasBajaSinLote = 'Indique un intervalo de fechas válido.';
-  SStockDisponibleBajaSinLote = 'Existencias sin lote en %s: %g';
+  SStockDisponibleBajaSinLote =
+    '%s · Almacén %s · Sin lote %g · Con lote %g';
+  SNoExisteSkuBaja = 'No existe el SKU %s en el catálogo.';
+  SFaltaDetalleBaja = 'Explique el motivo «Otro» en Observaciones.';
+  SElegirBajaActiva = 'Seleccione una baja sin anular en el historial.';
+  SConfirmarAnularBaja =
+    '¿Anular la baja %s de %s y reponer %g en el almacén %s?';
+  SAnuladaBaja = 'Baja anulada mediante el movimiento de entrada %s.';
+  STipoBajaMovimiento = 'Baja sin lote';
+  STipoAnulacionBaja = 'Anulación de baja';
+  SDetalleMovimientoBaja = 'Baja %s · %s · %s' + sLineBreak +
+    'Almacén %s · %s · %g' + sLineBreak + '%s · %s';
   SConfirmarBajaSinLote = '¿Dar de baja %g de %s en %s por %s?';
   SBajaSinLoteRegistrada = 'Baja registrada. Movimiento %s.';
 

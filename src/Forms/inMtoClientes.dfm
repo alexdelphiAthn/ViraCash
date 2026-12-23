@@ -123,7 +123,7 @@ inherited frmMtoClientes: TfrmMtoClientes
               Width = 140
             end
             object cxgrdbclmnGrdDBTabPrinIBAN_CLIENTE: TcxGridDBColumn
-              Caption = 'Nro Cuenta'
+              Caption = 'IBAN'
               DataBinding.FieldName = 'IBAN_CLI'
               Visible = False
               Width = 50
@@ -541,13 +541,15 @@ inherited frmMtoClientes: TfrmMtoClientes
                     Width = 303
                   end
                   object lblPais: TcxLabel
-                    Left = 102
+                    Left = 89
+                    Hint = 'El pa'#237's es obligatorio'
+                    ShowHint = True
                     Top = 222
                     Margins.Left = 4
                     Margins.Top = 4
                     Margins.Right = 4
                     Margins.Bottom = 4
-                    Caption = 'Pa'#237's'
+                    Caption = 'Pa'#237's *'
                     Properties.Alignment.Horz = taRightJustify
                     TabOrder = 10
                     Transparent = True
@@ -773,6 +775,14 @@ inherited frmMtoClientes: TfrmMtoClientes
                 DesignSize = (
                   985
                   412)
+                object lblVentaMayor: TLabel
+                  Left = 504
+                  Top = 220
+                  Caption = 'Venta al por mayor'#13#10 +
+                    'Los pedidos toman la forma de pago y la tarifa ' +
+                    'del cliente.'#13#10 +
+                    'No hace falta marcarlo como mayorista.'
+                end
                 object cxgrpbxDomicilio: TcxGroupBox
                   AlignWithMargins = True
                   Left = 21
@@ -1016,13 +1026,13 @@ inherited frmMtoClientes: TfrmMtoClientes
                     OnClick = btnValidarClick
                   end
                   object lblExtra1: TcxLabel
-                    Left = 53
+                    Left = 20
                     Top = 383
                     Margins.Left = 4
                     Margins.Top = 4
                     Margins.Right = 4
                     Margins.Bottom = 4
-                    Caption = 'L'#237'mite Deuda'
+                    Caption = 'L'#237'mite de cr'#233'dito'
                     Properties.Alignment.Horz = taRightJustify
                     TabOrder = 16
                     Transparent = True
@@ -1035,6 +1045,14 @@ inherited frmMtoClientes: TfrmMtoClientes
                     DataBinding.DataSource = dsTablaG
                     TabOrder = 17
                     Width = 121
+                  end
+                  object lblAyudaCredito: TLabel
+                    Left = 302
+                    Top = 374
+                    Caption = '0 o vac'#237'o significa'#13#10 +
+                      'sin l'#237'mite de cr'#233'dito.'
+                    Hint = 'Solo se aplica si se permite deuda en Caja.'
+                    ShowHint = True
                   end
                   object chkESPERMITE_DEUDA_CLI: TcxDBCheckBox
                     Left = 170
@@ -1129,14 +1147,14 @@ inherited frmMtoClientes: TfrmMtoClientes
               end
             end
             object tsParametrosEDoc: TcxTabSheet
-              Caption = '&3_Par'#225'metros eDoc'
+              Caption = '&3_Factura electr'#243'nica'
               ImageIndex = 2
               object cxgrpbxParametrosEDoc: TcxGroupBox
                 AlignWithMargins = True
                 Left = 21
                 Top = 0
                 TabStop = True
-                Caption = 'Par'#225'metros eDoc'
+                Caption = 'Factura electr'#243'nica'
                 TabOrder = 0
                 Height = 174
                 Width = 890
@@ -1228,7 +1246,7 @@ inherited frmMtoClientes: TfrmMtoClientes
               end
             end
             object tsHistoriaFacturacion: TcxTabSheet
-              Caption = '&4_Historia Borradores'
+              Caption = '&4_Documentos de venta'
               ImageIndex = 4
               object pnlFacturaCli: TPanel
                 Left = 0
@@ -2011,7 +2029,7 @@ inherited frmMtoClientes: TfrmMtoClientes
               end
             end
             object tsPrestamos: TcxTabSheet
-              Caption = '&5_Pr'#233'stamos Caja'
+              Caption = '&5_A cuenta y dep'#243'sitos'
               ImageIndex = 4
               object pnlPrestamosBody: TPanel
                 Left = 0

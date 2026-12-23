@@ -203,8 +203,8 @@ begin
   cbbBancoPagoRemesa.Properties.KeyFieldNames := 'CODIGO_EMPBAN';
   cbbBancoPagoRemesa.Properties.ListFieldNames := 'BANCO_VIEW_EMPBAN';
   dsTablaG.OnDataChange := dsTablaGDataChangeHook;
-  // La tabla principal es la vista vi_remesas_compra (JOIN, solo lectura): el
-  // DELETE estandar del dataset falla, asi que el borrado se hace a mano.
+  ActualizarBancoPago;
+  // La vista solo actualiza observaciones. El borrado sigue siendo manual.
   actInsertarRegistro.Caption := SCaptionCrearRemesa;
   actInsertarRegistro.OnExecute := actCrearRemesaExecute;
   actEliminarRegistro.OnExecute := actEliminarRemesaExecute;
@@ -311,6 +311,10 @@ procedure TfrmMtoRemesasCompra.ActualizarBancoPago;
 var
   sIban: string;
 begin
+  memOBSERVACIONES_REMC.Properties.ReadOnly := not (
+    RemesaSeleccionada and PuedeAccionMto(apmModificar) and
+    SameText(dmmRemesasCompra.unqryTablaG.FieldByName(
+      'ESTADO_REMC').AsString, 'ABIERTA'));
   if Assigned(dmmRemesasCompra) and dmmRemesasCompra.AdmiteRechazoEfecto then
     btnQuitarEfecto.Caption := SCaptionRechazarEfectoRemesaCompra
   else
@@ -550,7 +554,9 @@ begin
     begin
       if TryStrToDate(sFecha, dFecha) then
       begin
-        if dmmRemesasCompra.ActualizarFechaCargo(dFecha) then
+        if Trunc(dFecha) < Date then
+          ShowMessage_fza(SErrorCargoCompraPasado)
+        else if dmmRemesasCompra.ActualizarFechaCargo(dFecha) then
           ShowMessage_fza(SInfoFechaCargoRemesaActualizada)
         else
           ShowMessage_fza(SErrorActualizarFechaCargoRemesa);

@@ -3,6 +3,14 @@
   Width = 360
   PixelsPerInch = 120
   inherited unqryTablaG: TUniQuery
+    SQLUpdate.Strings = (
+      'UPDATE fza_remesas_compra'
+      'SET OBSERVACIONES_REMC = :OBSERVACIONES_REMC,'
+      '    USUARIO_MODIF = :USUARIO_MODIF, INSTANTE_MODIF = NOW()'
+      'WHERE SERIE_REMC = :Old_SERIE_REMC'
+      '  AND NUMERO_REMC = :Old_NUMERO_REMC'
+      '  AND ESTADO_REMC = ''ABIERTA''')
+    BeforeEdit = ComprobarEdicionRemesa
     Connection = dmConn.conUni
     SQL.Strings = (
       'SELECT r.*,'

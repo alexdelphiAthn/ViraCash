@@ -29,11 +29,12 @@ uses
   cxGridDBTableView, cxGrid, cxPC, Vcl.ExtCtrls, UniDataEfectosCompra,
   cxCheckBox, cxSpinEdit, cxBlobEdit, dxScrollbarAnnotations, dxCore,
   cxRadioGroup, cxCurrencyEdit, Vcl.AppEvnts, JvComponentBase, JvEnterTab,
-  dxShellDialogs, inLibFusionEfectosIntf;
+  dxShellDialogs, inLibFusionEfectosIntf, inLibPermisosIntf;
 
 type
   TfrmMtoEfectosCompra = class(TfrmMtoGen)
     dbcGrdDBTabPrinNUMERO_FACC_EFEC: TcxGridDBColumn;
+    dbcGrdDBTabPrinEMPRESA_EFEC: TcxGridDBColumn;
     dbcGrdDBTabPrinSERIE_FACC_EFEC: TcxGridDBColumn;
     dbcGrdDBTabPrinNUMERO_EFEC: TcxGridDBColumn;
     dbcGrdDBTabPrinNOMBRE_PRV_VIEW_EFEC: TcxGridDBColumn;
@@ -53,6 +54,8 @@ type
     procedure btnFusionarEfectosClick(Sender: TObject);
   private
     FCasoUsoFusionEfectos: ICasoUsoFusionEfectos;
+  protected
+    function PuedeAccionMto(AAccion: TAccionPermisoMto): Boolean; override;
   public
     dmmEfectosCompra: TdmEfectosCompra;
     procedure CrearTablaPrincipal; override;
@@ -64,7 +67,7 @@ type
 implementation
 
 uses
-  inLibMensajesVcl, inLibPermisosIntf, inMtoFacturasCompraPagosVcl,
+  inLibMensajesVcl, inMtoFacturasCompraPagosVcl,
   inLibWin, inMtoModalRegistrarPago, inLibFiltroUsuario,
   inLibMsgCompras, inLibMsgComun, inLibFusionEfectos,
   UniDataFusionEfectos, inMtoFusionEfectosVcl;
@@ -92,6 +95,13 @@ resourcestring
   STituloRegistrarPagoEfectoCompra = 'Efecto %d - pendiente %.2f';
 
 procedure ForceReferenceToClass(C: TClass); begin end;
+
+function TfrmMtoEfectosCompra.PuedeAccionMto(
+  AAccion: TAccionPermisoMto): Boolean;
+begin
+  // Los efectos se generan desde la factura o mediante la fusión.
+  Result := (AAccion <> apmInsertar) and inherited PuedeAccionMto(AAccion);
+end;
 
 procedure TfrmMtoEfectosCompra.CrearTablaPrincipal;
 begin

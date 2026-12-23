@@ -133,6 +133,7 @@
       'LEFT JOIN fza_clientes C ON C.CODIGO_CLI_CLI = F.CODIGO_CLI_FACC'
       'LEFT JOIN fza_empresas E ON E.CODIGO_EMP_EMP = F.CODIGO_EMP_FACC'
       'ORDER BY F.FECHA_FACC DESC, F.NUMERO_FACC DESC')
+    BeforeEdit = ComprobarEdicionCabecera
     AfterInsert = unqryTablaGAfterInsert
     BeforePost = unqryTablaGBeforePost
     AfterPost = unqryTablaGAfterPost
@@ -149,6 +150,9 @@
       ' ORDER BY LINEA_FACCLIN')
     MasterFields = 'NUMERO_FACC;SERIE_FACC'
     DetailFields = 'NUMERO_FACC_FACCLIN;SERIE_FACC_FACCLIN'
+    BeforeInsert = ComprobarEdicionLineas
+    BeforeEdit = ComprobarEdicionLineas
+    AfterDelete = TrasBorrarLinea
     AfterInsert = unqryFacturasCompraLineasAfterInsert
     BeforePost = unqryFacturasCompraLineasBeforePost
     AfterPost = unqryFacturasCompraLineasAfterPost
@@ -176,7 +180,9 @@
   object unqryEfectos: TUniQuery
     Connection = dmConn.conUni
     SQL.Strings = (
-      'SELECT * FROM fza_efectos_compra'
+      'SELECT E.*, COALESCE(NULLIF(TRIM(DESCRIPCION_TEFE_VIEW_EFEC),'
+      '  ''''), CODIGO_TEFE_EFEC) AS TIPO_VISIBLE'
+      ' FROM vi_efectos_compra E'
       ' WHERE NUMERO_FACC_EFEC = :NUMERO_FACC'
       '   AND SERIE_FACC_EFEC  = :SERIE_FACC'
       ' ORDER BY NUMERO_EFEC')

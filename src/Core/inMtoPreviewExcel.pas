@@ -545,8 +545,10 @@ var
   procedure MarcarTitulosRejilla(AHoja: TdxSpreadSheetTableView);
   var
     oCelda: TdxSpreadSheetCell;
-    iFila, iColumna: Integer;
+    iFila, iColumna, FilaDato: Integer;
   begin
+    if Assigned(AHoja) and SameText(AInforme, 'Informes/LotesCaducidades') then
+      AHoja.Caption := 'Lotes';
     if Assigned(AHoja) and (Length(aColumnas) > 0) then
     begin
       iFila := AHoja.Dimensions.Top;
@@ -566,6 +568,15 @@ var
           MarcarSeccionDocumentoExcel(AHoja, sdeTitulosListado, iFila, iFila);
           MarcarSeccionDocumentoExcel(AHoja, sdeDetalleListado,
             iFila + 1, AHoja.Dimensions.Bottom);
+          if SameText(AInforme, 'Informes/LotesCaducidades') then
+            for iColumna := 0 to High(aColumnas) do
+              if SameText(aColumnas[iColumna].Campo, 'CANTIDAD_STK') then
+                for FilaDato := iFila + 1 to AHoja.Dimensions.Bottom do
+                begin
+                  oCelda := AHoja.Cells[FilaDato, iColumna];
+                  if Assigned(oCelda) and not oCelda.IsEmpty then
+                    oCelda.Style.DataFormat.FormatCode := 'General';
+                end;
           oFuente.HojaExportada := AHoja.Caption;
           Break;
         end;

@@ -698,6 +698,7 @@ var
   sArticulo: string;
   sColor: string;
   sTalla: string;
+  oVentaRegimen: TField;
   procedure AnadirFragmento(const AFragmento: string);
   begin
     if AFragmento <> '' then
@@ -707,7 +708,18 @@ var
       sArticulo := sArticulo + AFragmento;
     end;
   end;
+  // FZ-ISSUE-2080: la fila calcula sus porcentajes igual que su total, a
+  // partir de los importes y sin pasar por el redondeo del procedimiento.
+  function Porcentaje(const ANumerador, ADenominador: Double): Double;
+  begin
+    Result := 0;
+    if ADenominador <> 0 then
+      Result := ANumerador / ADenominador * 100;
+  end;
 begin
+  oVentaRegimen := FDatos.FindField('IMP_VENTA_REGIMEN');
+  if not Assigned(oVentaRegimen) then
+    oVentaRegimen := FDatos.FieldByName('IMP_VENTA');
   sArticulo := '';
   if not FAgrupaPorArticulo then
     AnadirFragmento(
@@ -731,6 +743,10 @@ begin
     // Cada fila es un artículo: miniatura como en el informe.
     IncrustarFoto(FDatos.FieldByName('CODIGO_ART_ART').AsString);
   end;
+  // FZ-ISSUE-2080: agrupado por artículo y sin color ni talla, la fila
+  // quedaba sin texto.
+  if sArticulo = '' then
+    sArticulo := FDatos.FieldByName('DESCRIPCION_ART').AsString;
   EscribirValor(COL_ART, sArticulo);
   EscribirNumero(COL_UNIENT,
     FDatos.FieldByName('UNI_ENT_TOT').AsFloat, FMT_NUM, True);
@@ -745,17 +761,22 @@ begin
   EscribirNumero(COL_BENEF,
     FDatos.FieldByName('BENEFICIO').AsFloat, FMT_EUR, True);
   EscribirNumero(COL_PCTBNF,
-    FDatos.FieldByName('PCT_BNFCO').AsFloat, FMT_PCT, True);
+    Porcentaje(FDatos.FieldByName('BENEFICIO').AsFloat,
+      FDatos.FieldByName('IMP_VENTA').AsFloat), FMT_PCT, True);
   EscribirNumero(COL_VTAENT,
     FDatos.FieldByName('VENTA_ENT').AsFloat, FMT_EUR, True);
   EscribirNumero(COL_VENTENT,
-    FDatos.FieldByName('VENT_ENT').AsFloat, FMT_PCT, True);
+    Porcentaje(oVentaRegimen.AsFloat,
+      FDatos.FieldByName('IMP_ENT_TOT').AsFloat), FMT_PCT, True);
   EscribirNumero(COL_MARG1,
-    FDatos.FieldByName('MARGEN1').AsFloat, FMT_PCT, True);
+    Porcentaje(FDatos.FieldByName('BENEFICIO').AsFloat,
+      FDatos.FieldByName('IMP_COSTE').AsFloat), FMT_PCT, True);
   EscribirNumero(COL_MARG2,
-    FDatos.FieldByName('MARGEN2').AsFloat, FMT_PCT, True);
+    Porcentaje(FDatos.FieldByName('VENTA_ENT').AsFloat,
+      FDatos.FieldByName('IMP_ENT_TOT').AsFloat), FMT_PCT, True);
   EscribirNumero(COL_PCTVDTO,
-    FDatos.FieldByName('PCT_VDTO').AsFloat, FMT_PCT, True);
+    Porcentaje(FDatos.FieldByName('UDS_VENTA').AsFloat,
+      FDatos.FieldByName('UNI_ENT_TOT').AsFloat), FMT_PCT, True);
   EscribirNumero(COL_PCTVLAST,
     FDatos.FieldByName('PCT_VLAST').AsFloat, FMT_PCT, True);
   EscribirNumero(COL_PSALIDA, CampoNumero('PRECIO_SALIDA_ART'), FMT_EUR,

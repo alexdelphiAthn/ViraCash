@@ -37,9 +37,7 @@
       object lblBuscar: TcxLabel
         Left = 8
         Top = 5
-        Caption =
-          'Buscar por vale, empresa, almac'#233'n, caja, operaci'#243'n, ' +
-          'serie o factura'
+        Caption = 'C'#243'digo completo del vale'
         TabOrder = 2
         Transparent = True
       end

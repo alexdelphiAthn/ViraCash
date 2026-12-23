@@ -156,6 +156,13 @@ uses
   System.Math, System.DateUtils,
   inLibFormatoDocumento, inLibMsgTickets;
 
+resourcestring
+  STicketCargaPendiente = 'CARGA EN TRÁNSITO';
+  STicketRecepcionPendiente = 'PENDIENTE DE RECEPCIÓN';
+  SDetalleServidas = 'Servidas %s    No servidas %s';
+  SMotivoSolicitud = 'Motivo de rechazo %s';
+  SStockActualSolicitud = 'Stock actual al imprimir el duplicado';
+
 function UnidadLineaTicketDesconocida: TUnidadLineaTicketTraspaso;
 begin
   Result := Default(TUnidadLineaTicketTraspaso);
@@ -444,6 +451,18 @@ begin
     Result := ACodigo + ' - ' + ANombre;
 end;
 
+procedure ImprimirEmpresasTraspaso(ATicket: TTicketTermico;
+  const ACabecera: TTraspasoTicketHistorico);
+begin
+  if SameText(ACabecera.TipoOperacion, 'TA') then
+  begin
+    ATicket.EscribirLinea(STicketEmpresaOrigen);
+    ATicket.EscribirLinea(ACabecera.EmpresaOrigen);
+    ATicket.EscribirLinea(STicketEmpresaDestino);
+    ATicket.EscribirLinea(ACabecera.EmpresaDestino);
+  end;
+end;
+
 class procedure TTraspasoTicket.ImprimirCargaTransito(
   ATicket: TTicketTermico;
   const ARepositorio: IRepositorioTraspasoTicket;
@@ -484,6 +503,14 @@ begin
   else
     ATicket.EscribirLinea(STicketSolicitudTraspaso);
   ATicket.EscribirLinea(ASerie + '/' + ANumero, cfDocumento);
+  // FZ-ISSUE-2081: la reposición de tipo AUTO no llega al almacén origen
+  // como solicitud; el justificante lo dice para que la tienda no la dé
+  // por pedida.
+  if AEsReposicion then
+  begin
+    ATicket.EscribirLinea(STicketReposicionInformativa1);
+    ATicket.EscribirLinea(STicketReposicionInformativa2);
+  end;
   ATicket.Negrita(False);
   if ADuplicado then
   begin
@@ -494,7 +521,11 @@ begin
   ATicket.SaltarLineas(1);
   ATicket.Alinear(alIzquierda);
   ATicket.TextoColumnas(STicketOrigen, ACabecera.Origen);
+  if ACabecera.NombreOrigen <> '' then
+    ATicket.EscribirLinea(ACabecera.NombreOrigen);
   ATicket.TextoColumnas(STicketDestino, ACabecera.Destino);
+  if ACabecera.NombreDestino <> '' then
+    ATicket.EscribirLinea(ACabecera.NombreDestino);
   ATicket.TextoColumnas(STicketEmpleado, ACabecera.Empleado);
   if AEsReposicion then
   begin
@@ -607,6 +638,14 @@ begin
         ALineas[iLinea].StockDestino,
         UnidadLineaTicketDesconocida);
       ImprimirLoteSerie(ATicket, ALineas[iLinea].Lote, 0);
+      if ALineas[iLinea].Atendida then
+        ATicket.EscribirLinea(Format(SDetalleServidas, [
+          FormatFloat('0.###', ALineas[iLinea].CantidadServida),
+          FormatFloat('0.###', Max(0.0, ALineas[iLinea].CantidadPedida -
+            ALineas[iLinea].CantidadServida))]));
+      if ALineas[iLinea].Motivo <> '' then
+        ATicket.EscribirLinea(Format(SMotivoSolicitud,
+          [ALineas[iLinea].Motivo]));
     end;
     Inc(iLinea);
   end;
@@ -623,6 +662,8 @@ begin
   ImprimirCabeceraSolicitud(ATicket, ACabecera, ASerie, ANumero,
     bEsReposicion, ADuplicado);
   ATicket.MarcarSeccion(svArticulos);
+  if ADuplicado then
+    ATicket.EscribirLinea(SStockActualSolicitud);
   ImprimirLineasSolicitud(ATicket, ALineas, bEsReposicion);
   ATicket.MarcarSeccion(svCobro);
   ATicket.MarcarSeccion(svVales);
@@ -752,13 +793,21 @@ begin
       Ticket.ConfigurarEspanol;
       Ticket.Alinear(alCentro);
       Ticket.Negrita(True);
-      Ticket.EscribirLinea(STicketTraspaso);
+      if ARepositorio.ObtenerCargaTransito(AEmpresa, AOrigen, ACaja,
+        ADocRef).Existe then
+      begin
+        Ticket.EscribirLinea(STicketCargaPendiente);
+        Ticket.EscribirLinea(STicketRecepcionPendiente);
+      end
+      else
+        Ticket.EscribirLinea(STicketTraspaso);
       Ticket.EscribirLinea(ADocRef);
       Ticket.Negrita(False);
       Ticket.SaltarLineas(1);
       Ticket.Alinear(alIzquierda);
       Ticket.TextoColumnas(STicketOrigen, AOrigen);
       Ticket.TextoColumnas(STicketDestino, ADestino);
+      ImprimirEmpresasTraspaso(Ticket, Cabecera);
       // ADocRef es el numero de la operacion recien grabada.
       ImprimirCargaTransito(Ticket, ARepositorio, AEmpresa, AOrigen, ACaja,
         ADocRef);
@@ -886,6 +935,7 @@ begin
         begin
           Ticket.TextoColumnas(STicketOrigen, Cabecera.Origen);
           Ticket.TextoColumnas(STicketDestino, Cabecera.Destino);
+          ImprimirEmpresasTraspaso(Ticket, Cabecera);
         end;
         ImprimirCargaTransito(Ticket, ARepositorio, AEmpresa, AAlmacen,
           ACaja, ANumOperacion);

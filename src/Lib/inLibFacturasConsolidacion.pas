@@ -205,7 +205,7 @@ begin
   Result.Cliente := ADatos.Cliente;
   Result.Caja := ADatos.Caja;
   Result.NumeroOperacion := ADatos.NumeroOperacion;
-  Result.Fecha := ADatos.Fecha;
+  Result.Fecha := ADatos.FechaMovimiento;
   Result.Usuario := AUsuario;
   Result.ConservarLote := False;
 end;

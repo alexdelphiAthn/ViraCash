@@ -286,6 +286,17 @@ begin
 end;
 
 procedure TExportadorDocumentoTrabajo.EscribirLinea;
+  procedure EscribirCodigo(AColumna: Integer; const ACampo: string);
+  var
+    Celda: TdxSpreadSheetCell;
+    Codigo: string;
+  begin
+    Codigo := FLineas.FieldByName(ACampo).AsString;
+    W(FHoja, FFila, AColumna, Codigo);
+    Celda := FHoja.Cells[FFila, AColumna];
+    Celda.Style.DataFormat.FormatCode := '@';
+    Celda.AsString := Codigo;
+  end;
 begin
   FHoja.CreateCell(FFila, COL_FOTO);
   IncrustarFoto(FFila,
@@ -293,12 +304,9 @@ begin
                 FLineas.FieldByName(fcodUnidadDtl).AsString);
   W(FHoja, FFila, COL_LINEA,
     FLineas.FieldByName(flineaDtl).AsString, False, ssahCenter);
-  W(FHoja, FFila, COL_ARTICULO,
-    FLineas.FieldByName(fcodArtDtl).AsString);
-  W(FHoja, FFila, COL_SKU,
-    FLineas.FieldByName(fcodUnidadDtl).AsString);
-  W(FHoja, FFila, COL_ALMACEN,
-    FLineas.FieldByName(fcodAlmDtl).AsString);
+  EscribirCodigo(COL_ARTICULO, fcodArtDtl);
+  EscribirCodigo(COL_SKU, fcodUnidadDtl);
+  EscribirCodigo(COL_ALMACEN, fcodAlmDtl);
   W(FHoja, FFila, COL_DESCRIPCION_ART,
     FLineas.FieldByName(fdescripcionArtDtl).AsString);
   if FLineas.FindField(frefProveedor) <> nil then

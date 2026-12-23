@@ -18,6 +18,7 @@ uses
 type
   TTipoDocumentoEmpresa = record
     Codigo: string;
+    Descripcion: string;
     UsaCaja: Boolean;
   end;
 

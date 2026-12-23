@@ -194,7 +194,7 @@ begin
     oSolicitud.Cliente := oDatos.Cliente;
     oSolicitud.Caja := oDatos.Caja;
     oSolicitud.NumeroOperacion := oDatos.NumeroOperacion;
-    oSolicitud.Fecha := oDatos.Fecha;
+    oSolicitud.Fecha := oDatos.FechaMovimiento;
     oSolicitud.Usuario := FUsuario;
     Result := FMovimientos.GenerarSalidas(oSolicitud);
   end;

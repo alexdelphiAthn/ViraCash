@@ -8,9 +8,13 @@ uses
 function CrearRepositorioInformeEfectosPagoUniDAC(
   AConexion: TUniConnection): IRepositorioInformeEfectosPago;
 
+function ClientesInformeCobros(AConexion: TUniConnection): TUniQuery;
+
 function PrepararInformeCobrosPendientes(AConexion: TUniConnection;
-  const AEmpresa, ACliente: string; AFecha: TDateTime
-): IResultadoInformeEfectosPago;
+  const AEmpresa, ACliente: string; AFecha: TDateTime;
+  ADesde: TDateTime = 0; AHasta: TDateTime = 0;
+  ASituacion: Integer = 0; ARemesa: Integer = 0
+  ): IResultadoInformeEfectosPago;
 
 implementation
 
@@ -319,7 +323,8 @@ begin
       'E.FECHA_EMISION_EFEC)) AS DIAS_EFEC,');
     Anadir('GREATEST(COALESCE(E.IMPORTE_EFEC, 0), 0) ' +
       'AS IMPORTE_BRUTO_EFEC,');
-    Anadir('GREATEST(COALESCE(E.IMPORTE_PENDIENTE_EFEC, 0), 0) ' +
+    Anadir('CASE WHEN E.ESTADO_EFEC = ''PAGADO'' THEN 0 ' +
+      'ELSE GREATEST(COALESCE(E.IMPORTE_PENDIENTE_EFEC, 0), 0) END ' +
       'AS IMPORTE_PENDIENTE_BRUTO_EFEC,');
     Anadir('(SELECT COALESCE(-SUM(C.IMPORTE_EFEC), 0) ' +
       'FROM fza_efectos_compra C ' +
@@ -332,8 +337,11 @@ begin
       'AND C.ESTADO_EFEC = ''CONCILIADO'' AND C.IMPORTE_EFEC < 0) ' +
       'AS IMPORTE_COMPENSADO_EFEC,');
     Anadir('COALESCE(E.IMPORTE_EFEC, 0) AS IMPORTE_EFEC,');
-    Anadir('COALESCE(E.IMPORTE_PAGADO_EFEC, 0) AS IMPORTE_PAGADO_EFEC,');
-    Anadir('COALESCE(E.IMPORTE_PENDIENTE_EFEC, 0) ' +
+    Anadir('CASE WHEN E.ESTADO_EFEC = ''PAGADO'' THEN ' +
+      'COALESCE(E.IMPORTE_EFEC, E.IMPORTE_PAGADO_EFEC, 0) ' +
+      'ELSE COALESCE(E.IMPORTE_PAGADO_EFEC, 0) END AS IMPORTE_PAGADO_EFEC,');
+    Anadir('CASE WHEN E.ESTADO_EFEC = ''PAGADO'' THEN 0 ' +
+      'ELSE COALESCE(E.IMPORTE_PENDIENTE_EFEC, 0) END ' +
       'AS IMPORTE_PENDIENTE_EFEC,');
     Anadir('E.SERIE_FACC_EFEC, E.NUMERO_FACC_EFEC, E.NUMERO_EFEC,');
     Anadir('E.CODIGO_TEFE_EFEC,');
@@ -432,9 +440,25 @@ begin
   end;
 end;
 
+function ClientesInformeCobros(AConexion: TUniConnection): TUniQuery;
+begin
+  Result := TUniQuery.Create(nil);
+  try
+    Result.Connection := AConexion;
+    Result.SQL.Text :=
+      'SELECT CODIGO_CLI_CLI AS `Código`, RAZON_SOCIAL_CLI AS `Razón Social`, ' +
+      'NIF_CLI AS NIF FROM fza_clientes ORDER BY RAZON_SOCIAL_CLI';
+    Result.Open;
+  except
+    Result.Free;
+    raise;
+  end;
+end;
+
 function PrepararInformeCobrosPendientes(AConexion: TUniConnection;
-  const AEmpresa, ACliente: string; AFecha: TDateTime
-): IResultadoInformeEfectosPago;
+  const AEmpresa, ACliente: string; AFecha: TDateTime;
+  ADesde: TDateTime; AHasta: TDateTime;
+  ASituacion: Integer; ARemesa: Integer): IResultadoInformeEfectosPago;
 var
   oConsulta: TUniQuery;
 begin
@@ -447,7 +471,12 @@ begin
     // Se conserva el importe cobrado después de la fecha de corte.
     oConsulta.SQL.Text :=
       'WITH CARTERA AS (' +
-      ' SELECT E.*, F.CODIGO_ALM_FAC, T.DESCRIPCION_TEFE,' +
+      ' SELECT E.*, F.CODIGO_ALM_FAC, F.ESCONSOLIDADA_FAC, F.FECHA_FAC,' +
+      ' T.DESCRIPCION_TEFE, CASE' +
+      ' WHEN E.ESTADO_EFV = ''DEVUELTO'' THEN 3' +
+      ' WHEN E.ESTADO_EFV = ''REMESADO'' THEN 4' +
+      ' WHEN E.FECHA_VENCIMIENTO_EFV <= :CORTE THEN 2' +
+      ' ELSE 1 END AS ESTADO_CORTE,' +
       ' CASE WHEN E.ESTADO_EFV IN (''ANULADO'', ''CONCILIADO'') THEN' +
       '   CASE WHEN E.INSTANTE_MODIF >= :LIMITE THEN COALESCE(' +
       '        E.IMPORTE_EFV, 0) ELSE 0 END' +
@@ -470,7 +499,8 @@ begin
       ' COALESCE(DESCRIPCION_TEFE, CODIGO_TEFE_EFV) AS TIPO_EFECTO_EFEC,' +
       ' CODIGO_ALM_FAC AS CODIGO_ALM_EFEC, CODIGO_CLI_EFV AS CODIGO_PRV_EFEC,' +
       ' RAZON_SOCIAL_CLI_EFV AS PROVEEDOR_EFEC,' +
-      ' :CORTE AS FECHA_FILTRO_EFEC, FECHA_EMISION_EFV AS FECHA_DOCUMENTO_EFEC,' +
+      ' :CORTE AS FECHA_FILTRO_EFEC,' +
+      ' COALESCE(FECHA_FAC, FECHA_EMISION_EFV) AS FECHA_DOCUMENTO_EFEC,' +
       ' FECHA_VENCIMIENTO_EFV AS FECHA_VENCIMIENTO_EFEC,' +
       ' IF(FECHA_COBRO_EFV < :LIMITE, FECHA_COBRO_EFV, NULL) AS FECHA_VALOR_EFEC,' +
       ' DATEDIFF(:CORTE, FECHA_VENCIMIENTO_EFV) AS DIAS_EFEC,' +
@@ -479,9 +509,10 @@ begin
       ' SALDO_CORTE AS IMPORTE_PENDIENTE_EFEC,' +
       ' SALDO_CORTE AS IMPORTE_PENDIENTE_BRUTO_EFEC,' +
       ' 0 AS IMPORTE_COMPENSADO_EFEC,' +
-      ' IF(FECHA_VENCIMIENTO_EFV <= :CORTE, ''Vencido'', ''Pendiente'') ' +
-      '   AS SITUACION_EFEC,' +
-      ' CONCAT_WS(''.'', NULLIF(SERIE_REMV_EFV, ''''),' +
+      ' CONCAT(IF(ESCONSOLIDADA_FAC = ''S'', '''', ''Borrador - ''),' +
+      ' ELT(ESTADO_CORTE, ''Pendiente'', ''Vencido'', ''Devuelto'',' +
+      ' ''Remesado'')) AS SITUACION_EFEC,' +
+      ' CONCAT_WS(''/'', NULLIF(NULLIF(TRIM(SERIE_REMV_EFV), ''-''), ''''),' +
       '   NULLIF(NUMERO_REMV_EFV, '''')) AS REMESA_EFEC,' +
       ' CODIGO_EMPBAN_EFV AS BANCO_REMESA_EFEC,' +
       ' COALESCE(CODIGO_CLI_EFV, '''') AS GRUPO1_COD,' +
@@ -490,12 +521,29 @@ begin
       ' '''' AS GRUPO2_COD, '''' AS GRUPO2_ETIQ,' +
       ' '''' AS GRUPO3_COD, '''' AS GRUPO3_ETIQ' +
       ' FROM CARTERA WHERE SALDO_CORTE <> 0' +
+      ' AND (:SITUACION = 0 OR ESTADO_CORTE = :SITUACION)' +
+      ' AND (:REMESA = 0 OR IF(COALESCE(NUMERO_REMV_EFV, '''') = '''',' +
+      ' 2, 1) = :REMESA)' +
+      ' AND (:DESDE IS NULL OR FECHA_VENCIMIENTO_EFV >= :DESDE)' +
+      ' AND (:HASTA IS NULL OR FECHA_VENCIMIENTO_EFV <= :HASTA)' +
       ' ORDER BY GRUPO1_COD, FECHA_VENCIMIENTO_EFV, SERIE_FAC_EFV,' +
       ' NUMERO_FAC_EFV, NUMERO_EFV';
     oConsulta.ParamByName('EMPRESA').AsString := AEmpresa;
     oConsulta.ParamByName('CLIENTE').AsString := Trim(ACliente);
     oConsulta.ParamByName('CORTE').AsDateTime := DateOf(AFecha);
     oConsulta.ParamByName('LIMITE').AsDateTime := IncDay(DateOf(AFecha));
+    oConsulta.ParamByName('SITUACION').AsInteger := ASituacion;
+    oConsulta.ParamByName('REMESA').AsInteger := ARemesa;
+    oConsulta.ParamByName('DESDE').DataType := ftDate;
+    oConsulta.ParamByName('HASTA').DataType := ftDate;
+    if ADesde > 0 then
+      oConsulta.ParamByName('DESDE').AsDate := ADesde
+    else
+      oConsulta.ParamByName('DESDE').Clear;
+    if AHasta > 0 then
+      oConsulta.ParamByName('HASTA').AsDate := AHasta
+    else
+      oConsulta.ParamByName('HASTA').Clear;
     oConsulta.Open;
     Result := TResultadoInformeEfectosPagoUniDAC.Create(oConsulta);
   except

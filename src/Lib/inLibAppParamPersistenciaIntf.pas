@@ -16,7 +16,16 @@ interface
 type
   TCadenasAppParam = TArray<string>;
 
+  TAmbitoAppParam = record
+    Nombre: string;
+    Grupo: string;
+    EsUsuario: Boolean;
+  end;
+
+  TAmbitosAppParam = TArray<TAmbitoAppParam>;
+
   TValorPerfilAppParam = record
+    Origen: string;
     Subclave: string;
     Valor: string;
   end;
@@ -29,7 +38,7 @@ type
     function ListarTemporadas: TCadenasAppParam;
     function ListarNifsEmpresas: TCadenasAppParam;
     function ListarTarifas: TCadenasAppParam;
-    function ListarAmbitos: TCadenasAppParam;
+    function ListarAmbitos: TAmbitosAppParam;
     // Formatos FastReport de AInforme cuyo nombre empieza por APrefijo.
     function ListarFormatosInforme(
       const AInforme, APrefijo: string

@@ -59,12 +59,19 @@ implementation
 
 uses
   System.SysUtils, System.Diagnostics, System.Generics.Collections,
-  inLibCacheCatalogoTraducciones, inLibRegistroLogNulo;
+  inLibCacheCatalogoTraducciones, inLibRegistroLogNulo,
+  inLibTraduccionesIntf;
 
 const
   SQL_ACTIVAS = 'WITH activas AS (' +
     ' SELECT IDIOMA_TRAD, CLAVE_TRAD, TEXTO_TRAD FROM fza_traducciones ' +
     ' WHERE ESACTIVO_TRAD = ''S'' AND IDIOMA_TRAD IN (:IDIOMA, :BASE)) ';
+  // El español del programa es el original. Las filas es-ES de la tabla
+  // (descargadas, sembradas por scripts o sincronizadas con utlTraduc) son
+  // una copia que queda anticuada en cuanto una versión corrige un texto:
+  // nunca lo tapan (FZ-ISSUE-1846). Solo sirven de base para emparejar los
+  // textos de los informes en otros idiomas.
+  SQL_SIN_ESPANOL = ' IDIOMA_TRAD <> ''' + IDIOMA_ESPANOL + ''' ';
 
 function SqlHuellaCatalogo(const AProveedor: string): string;
 begin
@@ -170,29 +177,34 @@ var
   bCargado: Boolean;
 begin
   Result := Default(TCatalogoTraducciones);
-  oConexion := ObtenerConexion(bConexionPropia);
-  try
-    if Assigned(oConexion) then
-    begin
-      sRuta := RutaCacheCatalogoTraducciones(AIdioma, AIdiomaBase);
-      sSqlHuella := SqlHuellaCatalogo(oConexion.ProviderName);
-      bCargado := False;
-      if (sRuta <> '') and (sSqlHuella <> '') then
-        try
-          Result := CargarConCache(oConexion, AIdioma, AIdiomaBase,
-            sRuta, sSqlHuella);
-          bCargado := True;
-        except
-          on E: Exception do
-            FRegistroLog.RegistrarAviso(
-              'No se pudo comprobar la huella de traducciones: ' + E.Message);
-        end;
-      if not bCargado then
-        Result := CargarDirecto(oConexion, AIdioma, AIdiomaBase);
+  // En español no hay nada que leer: los textos son los del programa.
+  if not SameText(AIdioma, IDIOMA_ESPANOL) then
+  begin
+    oConexion := ObtenerConexion(bConexionPropia);
+    try
+      if Assigned(oConexion) then
+      begin
+        sRuta := RutaCacheCatalogoTraducciones(AIdioma, AIdiomaBase);
+        sSqlHuella := SqlHuellaCatalogo(oConexion.ProviderName);
+        bCargado := False;
+        if (sRuta <> '') and (sSqlHuella <> '') then
+          try
+            Result := CargarConCache(oConexion, AIdioma, AIdiomaBase,
+              sRuta, sSqlHuella);
+            bCargado := True;
+          except
+            on E: Exception do
+              FRegistroLog.RegistrarAviso(
+                'No se pudo comprobar la huella de traducciones: ' +
+                E.Message);
+          end;
+        if not bCargado then
+          Result := CargarDirecto(oConexion, AIdioma, AIdiomaBase);
+      end;
+    finally
+      if bConexionPropia then
+        oConexion.Free;
     end;
-  finally
-    if bConexionPropia then
-      oConexion.Free;
   end;
 end;
 
@@ -202,7 +214,7 @@ function TLectorCatalogoTraduccionesUniDAC.CargarConCache(
 const
   SQL_TEXTOS =
     ' UNION ALL SELECT 1, CASE WHEN IDIOMA_TRAD = :BASE THEN 1 ELSE 2 END,' +
-    ' CLAVE_TRAD, TEXTO_TRAD, '''' FROM activas ';
+    ' CLAVE_TRAD, TEXTO_TRAD, '''' FROM activas WHERE' + SQL_SIN_ESPANOL;
   SQL_INFORMES =
     ' UNION ALL SELECT 2, 0, B.CLAVE_TRAD, B.TEXTO_TRAD, T.TEXTO_TRAD ' +
     ' FROM activas B JOIN activas T ON T.CLAVE_TRAD = B.CLAVE_TRAD ' +
@@ -306,6 +318,7 @@ begin
       ' WHERE ESACTIVO_TRAD = ''S'' ' +
       '   AND (IDIOMA_TRAD = :IDIOMA ' +
       '        OR IDIOMA_TRAD = :IDIOMA_BASE) ' +
+      '   AND' + SQL_SIN_ESPANOL +
       ' ORDER BY CASE WHEN IDIOMA_TRAD = :IDIOMA_BASE ' +
       '               THEN 1 ELSE 2 END';
     oConsulta.ParamByName('IDIOMA').AsString := AIdioma;

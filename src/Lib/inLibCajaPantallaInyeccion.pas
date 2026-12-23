@@ -58,6 +58,7 @@ type
     IGrabadorPerfilesHistoricoCaja;
 
   TDependenciasInformeCaja = record
+    ObtenerUbicacionCaja: TFunc<TUbicacionSesion>;
     Repositorio: IRepositorioInformesCaja;
     CajasDefecto: IRepositorioCajasDefecto;
     procedure Validar;

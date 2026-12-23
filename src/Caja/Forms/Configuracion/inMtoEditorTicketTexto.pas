@@ -17,7 +17,8 @@ procedure EditarPlantillasTicketTexto(AOwner: TWinControl;
   const AAmbito, AUsuario, AGrupo: string; APuedeGuardar: Boolean;
   const APerfilPlantilla: string = 'PlantillasTicketTexto';
   const AVistaOriginal: TVistaPreviaOriginalTicket = nil;
-  const APromociones: TArray<TTicketPromocionDiseno> = nil);
+  const APromociones: TArray<TTicketPromocionDiseno> = nil;
+  const ANombreGrupo: string = '');
 
 function CapturarOriginalTicket(const AVista: TVistaPreviaOriginalTicket;
   ATipo: TTipoTicketTexto): string;
@@ -103,7 +104,8 @@ type
       const AAmbito, AUsuario, AGrupo: string; APuedeGuardar: Boolean;
       const APerfilPlantilla: string;
       const AVistaOriginal: TVistaPreviaOriginalTicket;
-      const APromociones: TArray<TTicketPromocionDiseno>);
+      const APromociones: TArray<TTicketPromocionDiseno>;
+      const ANombreGrupo: string);
       reintroduce;
   end;
 
@@ -173,7 +175,8 @@ constructor TEditorTicketTexto.Create(AOwner: TWinControl;
   const AAmbito, AUsuario, AGrupo: string; APuedeGuardar: Boolean;
   const APerfilPlantilla: string;
   const AVistaOriginal: TVistaPreviaOriginalTicket;
-  const APromociones: TArray<TTicketPromocionDiseno>);
+  const APromociones: TArray<TTicketPromocionDiseno>;
+  const ANombreGrupo: string);
 var
   oPanel: TPanel;
   oPestanaCampos, oPestanaFunciones: TcxTabSheet;
@@ -194,7 +197,9 @@ begin
   FVistaOriginal := AVistaOriginal;
   FPromociones := APromociones;
   sAmbito := AAmbito;
-  if APerfilPlantilla <> cPerfilPlantillasTicketTexto then
+  if ANombreGrupo <> '' then
+    sAmbito := ANombreGrupo
+  else if APerfilPlantilla <> cPerfilPlantillasTicketTexto then
     sAmbito := Copy(APerfilPlantilla, Pos('/', APerfilPlantilla) + 1, MaxInt);
   Caption := TextoEditorTicket('Plantillas de ticket de texto') + ' · ' +
     sAmbito;
@@ -743,13 +748,14 @@ procedure EditarPlantillasTicketTexto(AOwner: TWinControl;
   const AAmbito, AUsuario, AGrupo: string; APuedeGuardar: Boolean;
   const APerfilPlantilla: string;
   const AVistaOriginal: TVistaPreviaOriginalTicket;
-  const APromociones: TArray<TTicketPromocionDiseno>);
+  const APromociones: TArray<TTicketPromocionDiseno>;
+  const ANombreGrupo: string);
 var
   oEditor: TEditorTicketTexto;
 begin
   oEditor := TEditorTicketTexto.Create(AOwner, ALectura, AEscritura,
     AAmbito, AUsuario, AGrupo, APuedeGuardar, APerfilPlantilla,
-    AVistaOriginal, APromociones);
+    AVistaOriginal, APromociones, ANombreGrupo);
   try
     oEditor.ShowModal;
   finally

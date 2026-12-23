@@ -42,11 +42,18 @@ begin
   FConsultaRecibos := AConsultaRecibos;
 end;
 
+const
+  SQL_EMISOR_RECIBO =
+    'CONCAT_WS('' - '', COALESCE(NULLIF(TRIM(fac.RAZON_SOCIAL_EMPRESA_FAC),' +
+    ' ''''), emp.RAZON_SOCIAL_EMP), COALESCE(NULLIF(TRIM(' +
+    ' fac.NIF_EMPRESA_FAC), ''''), emp.NIF_EMP)) AS EMISOR_REC, ';
+
 procedure TPreparadorInformeRecibosFacturaUniDAC.PrepararRecibos(
   const ACriterios: TCriteriosInformeRecibosFactura);
 begin
   FConsultaRecibos.SQL.Text :=
     'SELECT r.SERIE_FAC_REC, r.NUMERO_FAC_REC, r.NUMERO_PLAZO_REC, ' +
+    SQL_EMISOR_RECIBO +
     'r.ESTADO_RECIBO_REC, r.EUROS_RECIBO_REC, ' +
     'r.FECHA_EXPEDICION_RECIBO_REC, r.FECHA_VENCIMIENTO_RECIBO_REC, ' +
     'r.IBAN_CLI_REC, COALESCE(NULLIF(TRIM(' +
@@ -93,6 +100,7 @@ begin
     [ACriterios.Serie, ACriterios.NumeroFactura, sEfectos]);
   FConsultaRecibos.SQL.Text :=
     'SELECT r.SERIE_FAC_REC, r.NUMERO_FAC_REC, r.NUMERO_PLAZO_REC, ' +
+    SQL_EMISOR_RECIBO +
     'r.ESTADO_RECIBO_REC, r.EUROS_RECIBO_REC, ' +
     'r.FECHA_EXPEDICION_RECIBO_REC, r.FECHA_VENCIMIENTO_RECIBO_REC, ' +
     'r.IBAN_CLI_REC, COALESCE(NULLIF(TRIM(' +

@@ -40,10 +40,9 @@ type
       const ASujeto: string): TDictionary<string, string>;
   end;
   IEdicionPermisosAdmin = interface
-    ['{9CFD7E10-A1F4-4300-94E5-15F66776D7C5}']
-    procedure Establecer(const ASujeto, ACodigo, AValor,
-      ADescripcion, AUsuario: string);
-    procedure Heredar(const ASujeto, ACodigo: string);
+    ['{33C1A383-C20D-4C6F-8D74-A2FBA6AB8B73}']
+    procedure Aplicar(const ASujeto, AValor, AUsuario: string;
+      const AReglas: TArray<TPermisoCodigo>);
     function Copiar(const AOrigen, ADestino, AUsuario: string;
       AReemplazar, ASoloMenu: Boolean): Integer;
   end;
@@ -60,13 +59,10 @@ type
     class function CargarExplicitos(
       const ARepositorio: IConsultaPermisosAdmin;
       const ASujeto: string): TDictionary<string, string>;
-    class procedure Establecer(
+    class procedure Aplicar(
       const ARepositorio: IEdicionPermisosAdmin;
       const AContextoSesion: IContextoSesionAplicacion;
-      const ASujeto, ACodigo, AValor, ADescripcion: string);
-    class procedure Heredar(
-      const ARepositorio: IEdicionPermisosAdmin;
-      const ASujeto, ACodigo: string);
+      const ASujeto, AValor: string; const AReglas: TArray<TPermisoCodigo>);
     class function Copiar(
       const ARepositorio: IEdicionPermisosAdmin;
       const AContextoSesion: IContextoSesionAplicacion;
@@ -104,26 +100,16 @@ begin
     Result := ARepositorio.CargarExplicitos(ASujeto);
 end;
 
-class procedure TPermisosAdmin.Establecer(
+class procedure TPermisosAdmin.Aplicar(
   const ARepositorio: IEdicionPermisosAdmin;
   const AContextoSesion: IContextoSesionAplicacion;
-  const ASujeto, ACodigo, AValor, ADescripcion: string);
+  const ASujeto, AValor: string; const AReglas: TArray<TPermisoCodigo>);
 begin
-  if (ARepositorio <> nil) and (AContextoSesion <> nil) then
-    ARepositorio.Establecer(
-      ASujeto,
-      ACodigo,
-      AValor,
-      ADescripcion,
-      AContextoSesion.Identidad.Usuario);
-end;
-
-class procedure TPermisosAdmin.Heredar(
-  const ARepositorio: IEdicionPermisosAdmin;
-  const ASujeto, ACodigo: string);
-begin
-  if ARepositorio <> nil then
-    ARepositorio.Heredar(ASujeto, ACodigo);
+  if (ARepositorio <> nil) and (AContextoSesion <> nil) and
+     (Length(AReglas) > 0) and (ASujeto <> '') and
+     ((AValor = 'S') or (AValor = 'N') or (AValor = '')) then
+    ARepositorio.Aplicar(ASujeto, AValor, AContextoSesion.Identidad.Usuario,
+      AReglas);
 end;
 
 class function TPermisosAdmin.Copiar(

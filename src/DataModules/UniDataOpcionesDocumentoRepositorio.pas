@@ -100,7 +100,7 @@ const
     ' ORDER BY ORDEN_ALM IS NULL, ORDEN_ALM, CODIGO_ALM_ALM ';
   SQL_LISTAR_ALMACENES =
     'SELECT CODIGO_ALM_ALM AS CODIGO, ' +
-    '       NOMBRE_ALM_ALM AS NOMBRE ' +
+    '       NOMBRE_ALM_ALM AS NOMBRE, TIPO_USO_ALM ' +
     '  FROM fza_almacenes ' +
     ' WHERE (CODIGO_EMP_ALM = :EMP OR ESCOMPARTIDO_ALM = ''S'') ' +
     '   AND IFNULL(ESACTIVO_ALM, ''S'') = ''S'' ' +
@@ -248,6 +248,9 @@ begin
     AConsulta.Open;
     while not AConsulta.Eof do
     begin
+      if Assigned(AConsulta.FindField('TIPO_USO_ALM')) then
+        oElemento.TipoUsoAlmacen := Trim(
+          AConsulta.FieldByName('TIPO_USO_ALM').AsString);
       oElemento.Codigo := AConsulta.FieldByName('CODIGO').AsString;
       oElemento.Nombre := AConsulta.FieldByName('NOMBRE').AsString;
       oElementos.Add(oElemento);

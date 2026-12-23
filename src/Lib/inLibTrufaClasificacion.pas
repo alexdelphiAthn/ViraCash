@@ -293,7 +293,7 @@ resourcestring
   SCaptionTrufaPaisProducto = 'País del producto';
   SCaptionTrufaLoteCampo = 'Lote de campo';
   SInfoTrufaDatosCabecera =
-    'Indique la fecha, el país y el lote en la cabecera.';
+    'Fecha, país y lote se editan en la cabecera.';
   SCaptionTrufaRecogidasEtiquetas = 'Recogidas y etiquetas';
   SCaptionTrufaAgrupacion = 'Agrupación %s';
   SCaptionTrufaLotes = 'Lotes  %s';

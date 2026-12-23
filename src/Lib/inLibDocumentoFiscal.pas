@@ -215,19 +215,27 @@ begin
 end;
 
 function MensajeDocumentoFiscalInvalido(const ADocumento: string): string;
+resourcestring
+  SIdentificacionVacia = 'El NIF, NIE o CIF está vacío.';
 var
   oTipo: TTipoDocumentoFiscal;
 begin
   oTipo := DetectarTipoDocumentoFiscal(ADocumento);
   case oTipo of
     tdfNIF:
-      Result := STextoNifInvalidoFormatoEsperado12345678aFacturas;
+      if EsNumero(Copy(LimpiarDocumentoFiscal(ADocumento), 1, 8)) then
+        Result := SLetraNifIncorrecta
+      else
+        Result := STextoNifInvalidoFormatoEsperado12345678aFacturas;
     tdfNIE:
       Result := STextoNieInvalidoFormatoEsperadoX1234567aFacturas;
     tdfCIF:
       Result := STextoCifInvalidoFormatoEsperadoA12345674Facturas;
   else
-    Result := STextoNifNieOCifVacioONoFacturas + ADocumento;
+    if Trim(ADocumento) = '' then
+      Result := SIdentificacionVacia
+    else
+      Result := STextoNifNieOCifVacioONoFacturas + Trim(ADocumento);
   end;
 end;
 

@@ -733,6 +733,10 @@ var
   begin
     Result := Format('MAX(<MovVentas."%s">,MasterData1)', [ACampo]);
   end;
+  function Campo(const ACampo: string): string;
+  begin
+    Result := Format('<MovVentas."%s">', [ACampo]);
+  end;
   function Porcentaje(const ANumerador, ADenominador: string): string;
   begin
     Result := Format('[IIF(%s<>0,%s/%s*100,0)]',
@@ -758,7 +762,8 @@ var
       Porcentaje(Suma('VENTA_ENT'), Suma('IMP_ENT_TOT')));
   end;
 begin
-  // El porcentaje de ventas sobre entradas usa la base del régimen fiscal.
+  // Venta que se compara con las entradas. Desde FZ-ISSUE-2079 el
+  // procedimiento la devuelve con la misma base que IMP_VENTA.
   sVentaRegimen := 'IMP_VENTA';
   if Assigned(fxdsMovVentas.DataSet) and
     Assigned(fxdsMovVentas.DataSet.FindField('IMP_VENTA_REGIMEN')) then
@@ -772,6 +777,19 @@ begin
         Maximo(DenominadorVentas[iNivel])));
   end;
   PonerFormulas('MemoRS');
+  // FZ-ISSUE-2080: la línea calcula sus porcentajes con sus importes, como
+  // su total. Leídos ya redondeados a dos decimales, 46,15 salía 46,1 en
+  // la línea y 46,2 en el total.
+  PonerFormula('MemoPctBnf',
+    Porcentaje(Campo('BENEFICIO'), Campo('IMP_VENTA')));
+  PonerFormula('MemoVentEnt',
+    Porcentaje(Campo(sVentaRegimen), Campo('IMP_ENT_TOT')));
+  PonerFormula('MemoMarg1',
+    Porcentaje(Campo('BENEFICIO'), Campo('IMP_COSTE')));
+  PonerFormula('MemoMarg2',
+    Porcentaje(Campo('VENTA_ENT'), Campo('IMP_ENT_TOT')));
+  PonerFormula('MemoPctVdto',
+    Porcentaje(Campo('UDS_VENTA'), Campo('UNI_ENT_TOT')));
   PonerFormula('MemoRSPctVlast',
     Format('[IIF(%s<>0,100,0)]', [Suma('UDS_VENTA')]));
   PonerFormula('MemoHPctVdto', '% Vdo');
@@ -920,6 +938,10 @@ begin
       if not bAgruparArticulo then
         sDetalle := sDetalle + sLineBreak +
           '[MovVentas."DESCRIPCION_ART"]';
+      // FZ-ISSUE-2080: agrupado por artículo y sin color ni talla, la
+      // línea quedaba sin texto.
+      if sDetalle = '' then
+        sDetalle := '[MovVentas."DESCRIPCION_ART"]';
       TfrxMemoView(oComponente).Memo.Text := sDetalle;
     end;
   end;

@@ -1,13 +1,13 @@
 ﻿inherited frmPrintRecFac: TfrmPrintRecFac
   Caption = 'Imprimir Recibos'
   ClientHeight = 253
-  ClientWidth = 434
+  ClientWidth = 570
   StyleElements = [seFont, seClient, seBorder]
   ExplicitWidth = 450
   ExplicitHeight = 292
   TextHeight = 19
   inherited pnl1: TPanel
-    Left = 290
+    Left = 426
     Height = 253
     StyleElements = [seFont, seClient, seBorder]
     ExplicitLeft = 288
@@ -29,10 +29,10 @@
     Top = 24
     Enabled = False
     TabOrder = 2
-    Width = 41
+    Width = 128
   end
   object edtNroFac: TcxTextEdit [3]
-    Left = 72
+    Left = 146
     Top = 24
     Enabled = False
     TabOrder = 3
@@ -45,12 +45,13 @@
     Properties.Items = <>
     TabOrder = 4
     Height = 177
-    Width = 281
+    Width = 408
     object rbActual: TcxRadioButton
       Left = 14
       Top = 28
-      Width = 223
-      Height = 17
+      Width = 378
+      Height = 40
+      WordWrap = True
       Caption = 'Imprimir recibo actual'
       Checked = True
       TabOrder = 0
@@ -59,8 +60,8 @@
     end
     object rbRangoFechas: TcxRadioButton
       Left = 14
-      Top = 55
-      Width = 258
+      Top = 76
+      Width = 378
       Height = 36
       Caption = 'Imprimir todos los recibos de este borrador'
       TabOrder = 1
@@ -69,11 +70,11 @@
     end
   end
   object edtPlazoRecFac: TcxTextEdit [5]
-    Left = 227
+    Left = 294
     Top = 23
     Enabled = False
     TabOrder = 5
-    Width = 62
+    Width = 122
   end
   inherited frxrprt1: TfrxReport
     ReportOptions.LastChange = 45037.556420706000000000
@@ -317,7 +318,7 @@
           Frame.Typ = []
           HAlign = haRight
           Memo.UTF8W = (
-            'SON EU:')
+            'SON EUROS')
           ParentFont = False
         end
         object Memo15: TfrxMemoView
@@ -843,7 +844,7 @@
           Frame.Typ = []
           HAlign = haRight
           Memo.UTF8W = (
-            'SON EU:')
+            'SON EUROS')
           ParentFont = False
         end
         object Memo15: TfrxMemoView

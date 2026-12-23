@@ -315,8 +315,13 @@ function EvaluarBorradoFactura(
   const AFase: string;
   ATieneEfectosCobrados: Boolean
 ): TResultadoBorradoFactura;
+resourcestring
+  SErrorBorrarSinVerifactu = 'Documento emitido sin Verifactu. ' +
+    'No se puede borrar. Si necesita corregirlo, emita una rectificativa.';
 begin
-  if (Trim(AFase) <> '') and
+  if SameText(Trim(AFase), 'SIN_VERIFACTU') then
+    Result := TResultadoBorradoFactura.Denegar(SErrorBorrarSinVerifactu)
+  else if (Trim(AFase) <> '') and
      (not SameText(AFase, 'BORRADOR')) then
   begin
     Result := TResultadoBorradoFactura.Denegar(

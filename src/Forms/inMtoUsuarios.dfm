@@ -85,15 +85,6 @@
               DataBinding.FieldName = 'CAJA_DEFECTO_USU'
               Width = 130
             end
-            object cxGrdDBTabPrinPASSWORD_USUARIO: TcxGridDBColumn
-              Caption = 'Password Encriptado'
-              DataBinding.FieldName = 'PASSWORD_USU'
-              PropertiesClassName = 'TcxTextEditProperties'
-              Properties.EchoMode = eemPassword
-              Properties.PasswordChar = '*'
-              Properties.ReadOnly = True
-              Width = 193
-            end
             object cxGrdDBTabPrinULTIMOLOGIN_USUARIO: TcxGridDBColumn
               Caption = #218'ltima Conexi'#243'n'
               DataBinding.FieldName = 'ULTIMO_LOGIN_USU'

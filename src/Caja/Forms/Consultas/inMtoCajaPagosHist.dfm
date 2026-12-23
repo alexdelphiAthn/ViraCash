@@ -110,6 +110,8 @@
             object cxGrdDBTabPrinIMPORTE_CAMBIO_PAGO: TcxGridDBColumn
               Caption = 'Importe Cambio'
               DataBinding.FieldName = 'IMPORTE_CAMBIO_PAGO'
+              PropertiesClassName = 'TcxCurrencyEditProperties'
+              Properties.DisplayFormat = '#,##0.00 '#8364
               Width = 120
             end
             object colNetoPago: TcxGridDBColumn
@@ -272,7 +274,7 @@
           ClientRectRight = 943
           ClientRectTop = 24
           object tsFichaPago: TcxTabSheet
-            Caption = '&1_Pago'
+            Caption = '&Pago'
             ImageIndex = 0
             object lblDivisa: TcxLabel
               Left = 16
@@ -396,7 +398,7 @@
             end
           end
           object tsFichaOperacion: TcxTabSheet
-            Caption = '&2_Operaci'#243'n de caja'
+            Caption = '&Operaci'#243'n de caja'
             ImageIndex = 1
             object lblOpNumero: TcxLabel
               Left = 16
@@ -560,7 +562,7 @@
             end
           end
           object tsFichaFactura: TcxTabSheet
-            Caption = '&3_Factura'
+            Caption = '&Factura'
             ImageIndex = 2
             object pnlFichaFacturaBotones: TPanel
               Left = 0

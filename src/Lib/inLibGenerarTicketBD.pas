@@ -43,7 +43,8 @@ procedure ImprimirTicketDesdeBD(
   ASoloPDF: Boolean = False;
   AImprimirCodigoBarras: Boolean = False;
   AImprimirLotes: Boolean = False;
-  const AParametrosCaja: IParametrosCaja = nil);
+  const AParametrosCaja: IParametrosCaja = nil;
+  ADuplicado: Boolean = False);
 procedure ImprimirRecordatorio(
   const APreview: IPreviewTicket;
   const ARepositorio: IRepositorioRecordatoriosCaja;
@@ -93,6 +94,7 @@ type
     FNuevosDepositos: TArray<TDepositoResguardoTicketCaja>;
     FTotalNuevos: Currency;
     FTotalEntregas: Currency;
+    FAnticipoInicial: Currency;
     FTotalDevoluciones: Currency;
     FTotalDevueltos: Currency;
     FApartado: TApartadoResguardoTicketCaja;
@@ -130,6 +132,7 @@ type
   end;
   TConfiguracionTicketVenta = record
     ImprimirLotes: Boolean;
+    Duplicado: Boolean;
     ParametrosApp: IParametrosAplicacion;
     ParametrosCaja: IParametrosCaja;
     Preview: IPreviewTicket;
@@ -250,6 +253,8 @@ begin
   FTicket.SaltarLineas(1);
   FTicket.EscribirLinea(STicketResumenOperacion);
   FTicket.EscribirLinea(STicketDepositosEntregas);
+  if not FApartado.Encontrado then
+    FTicket.EscribirLinea('*** COPIA PARA LA TIENDA ***');
   FTicket.Negrita(False);
   FTicket.SaltarLineas(1);
   FTicket.Alinear(alIzquierda);
@@ -309,6 +314,8 @@ begin
     for i := 0 to High(oEntregas) do
     begin
       FTotalEntregas := FTotalEntregas + oEntregas[i].Importe;
+      if oEntregas[i].TipoOperacion = 'DE' then
+        FAnticipoInicial := FAnticipoInicial + oEntregas[i].Importe;
       sConcepto := '';
       if Trim(oEntregas[i].DescripcionArticulo) <> '' then
       begin
@@ -409,6 +416,9 @@ begin
     Format(
       STicketTotalPagadoDepositos,
       [FormatFloat('#,##0.00', dTotalPagado)]));
+  if FTotalNuevos > FAnticipoInicial then
+    FTicket.TextoColumnas('Pendiente de estos depósitos',
+      FormatFloat('#,##0.00', FTotalNuevos - FAnticipoInicial) + ' €');
   FTicket.Negrita(False);
   FTicket.SaltarLineas(2);
   FTicket.Alinear(alCentro);
@@ -464,6 +474,7 @@ begin
   FSufijoFichero := ASufijoFichero;
   FTotalNuevos := 0;
   FTotalEntregas := 0;
+  FAnticipoInicial := 0;
   FTotalDevoluciones := 0;
   FTotalDevueltos := 0;
 end;
@@ -673,6 +684,9 @@ var
   iInicio: Integer;
   cBruto, cDescuento: Currency;
   oLineas: TArray<TLineaTicketCaja>;
+  EsAnticipo: Boolean;
+  Resguardos: IRepositorioResguardosCaja;
+  Pendiente: Currency;
 begin
   if FTieneFactura then
   begin
@@ -685,9 +699,13 @@ begin
       FCabecera.NumeroFactura);
     oLineas := AgruparLotesTicket(oLineas, FConfiguracion.ImprimirLotes);
     cBruto := 0;
+    EsAnticipo := False;
     for i := 0 to High(oLineas) do
     begin
       cBruto := cBruto + oLineas[i].TotalBruto;
+      if SameText(oLineas[i].CodigoUnidad, 'ANTICIPO') and
+         (oLineas[i].Total > 0) then
+        EsAnticipo := True;
       if Assigned(FConfiguracion.Unidades) then
         sCantidad := FConfiguracion.Unidades.Formatear(
           oLineas[i].Cantidad,
@@ -734,6 +752,25 @@ begin
       STicketACobrar,
       FormatFloat('#,##0.00', FCabecera.TotalLiquido) + ' €',
       N_CHAR_LIN, cfTotal);
+    // El saldo al emitir el anticipo es informativo. Una reimpresión
+    // conserva el saldo de esa operación aunque se haya cobrado después.
+    if EsAnticipo and Supports(FConfiguracion.Repositorio,
+       IRepositorioResguardosCaja, Resguardos) then
+    begin
+      Pendiente := 0;
+      for var Deposito in Resguardos.ListarNuevosDepositosResguardo(
+        FContexto) do
+        Pendiente := Pendiente + Deposito.TotalPvp;
+      for var Entrega in Resguardos.ListarEntregasResguardo(FContexto) do
+        if Entrega.TipoOperacion = 'DE' then
+          Pendiente := Pendiente - Entrega.Importe;
+      if Pendiente > 0 then
+      begin
+        FTicket.EscribirLinea('ANTICIPO · COPIA PARA EL CLIENTE');
+        FTicket.TextoColumnas('Pendiente al dejar a cuenta',
+          FormatFloat('#,##0.00', Pendiente) + ' €');
+      end;
+    end;
     FTicket.Negrita(False);
   end;
 end;
@@ -755,7 +792,7 @@ begin
     if oPagos[i].ImporteEntregado <> 0 then
     begin
       FTicket.TextoColumnas(
-        UpperCase(oPagos[i].DescripcionFormaPago),
+        NombrePagoTicket(oPagos[i].DescripcionFormaPago),
         FormatFloat('#,##0.00', oPagos[i].ImporteEntregado) + ' €',
         N_CHAR_LIN, cfPago);
       // FZ-ISSUE-933: la referencia (bono, vale...) justifica el pago.
@@ -917,6 +954,8 @@ begin
   FProteccionIdioma := ProtegerDocumentoVentaEspanol;
   FTicket.Inicializar;
   FTicket.MarcarSeccion(svCabecera);
+  if FConfiguracion.Duplicado then
+    FTicket.EscribirLinea(STicketDuplicado);
   EscribirQr;
   EscribirIdentificacion;
   EscribirEmpresa;
@@ -982,7 +1021,8 @@ procedure ImprimirTicketDesdeBD(
   ASoloPDF: Boolean;
   AImprimirCodigoBarras: Boolean;
   AImprimirLotes: Boolean;
-  const AParametrosCaja: IParametrosCaja);
+  const AParametrosCaja: IParametrosCaja;
+  ADuplicado: Boolean);
 var
   oConfiguracion: TConfiguracionTicketVenta;
   oGenerador: TGeneradorTicketVenta;
@@ -1002,6 +1042,7 @@ begin
   oConfiguracion.SoloPDF := ASoloPDF;
   oConfiguracion.ImprimirCodigoBarras := AImprimirCodigoBarras;
   oConfiguracion.ImprimirLotes := AImprimirLotes;
+  oConfiguracion.Duplicado := ADuplicado;
   oGenerador := TGeneradorTicketVenta.Create(oConfiguracion);
   try
     oGenerador.Ejecutar;

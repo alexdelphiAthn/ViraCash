@@ -126,11 +126,13 @@ begin
   if Assigned(AParametros) then
   begin
     Result.TamanoFuente := EnsureRange(AParametros.GetInt(
-      PARAMETRO_EDITOR_TAMANO_FUENTE, Result.TamanoFuente), 8, 32);
+      PARAMETRO_EDITOR_TAMANO_FUENTE, Result.TamanoFuente),
+      EDITOR_TAMANO_FUENTE_MINIMO, EDITOR_TAMANO_FUENTE_MAXIMO);
     Result.Tabulacion := EnsureRange(AParametros.GetInt(
-      PARAMETRO_EDITOR_TABULACION, Result.Tabulacion), 1, 8);
+      PARAMETRO_EDITOR_TABULACION, Result.Tabulacion),
+      EDITOR_TABULACION_MINIMA, EDITOR_TABULACION_MAXIMA);
     Result.Guia := EnsureRange(AParametros.GetInt(PARAMETRO_EDITOR_GUIA,
-      Result.Guia), 0, 1000);
+      Result.Guia), 0, EDITOR_GUIA_MAXIMA);
     Result.NumerosLinea := AParametros.GetBool(PARAMETRO_EDITOR_NUMEROS_LINEA,
       Result.NumerosLinea);
     Result.Sangria := AParametros.GetBool(PARAMETRO_EDITOR_SANGRIA,

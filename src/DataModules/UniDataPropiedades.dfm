@@ -1,6 +1,7 @@
 ﻿inherited dmPropiedades: TdmPropiedades
   PixelsPerInch = 120
   inherited unqryTablaG: TUniQuery
+    AfterInsert = unqryTablaGAfterInsert
     BeforePost = unqryTablaGBeforePost
     AfterPost = unqryTablaGAfterPost
     BeforeDelete = unqryTablaGBeforeDelete

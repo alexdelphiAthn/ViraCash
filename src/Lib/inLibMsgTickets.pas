@@ -100,7 +100,7 @@ resourcestring
   STicketEtiquetaTelefonoApartado = 'TELÉFONO:';
   STicketEtiquetaTicketApartado = 'TICKET:';
   STicketMovimientoDepositosPrestamos =
-    'MOVIMIENTO DE DEPÓSITOS/PRÉSTAMOS';
+    'ARTÍCULOS EN EL ALMACÉN DE DEPÓSITOS';
   STicketDevolucionArticulos = 'DEVOLUCIÓN DE ARTÍCULOS';
   STicketEstadoCuentaDepositos =
     'ESTADO DE SU CUENTA ENTREGAS/DEPÓSITOS';
@@ -126,6 +126,9 @@ resourcestring
   STicketFirma = 'Firma:';
   STicketSolicitudTraspaso = 'SOLICITUD DE TRASPASO';
   STicketReposicionAutomatica = 'REPOSICIÓN AUTOMÁTICA';
+  // FZ-ISSUE-2081: dos líneas cortas para que quepan en el ticket.
+  STicketReposicionInformativa1 = 'DOCUMENTO INFORMATIVO';
+  STicketReposicionInformativa2 = 'NO ES UNA SOLICITUD';
   STicketTraspaso = 'TRASPASO';
   STicketPerdidaTransito = 'PÉRDIDA EN TRÁNSITO';
   STicketPerdidasTransito = 'PÉRDIDAS EN TRÁNSITO';

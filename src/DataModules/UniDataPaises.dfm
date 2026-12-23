@@ -1,5 +1,8 @@
 ﻿inherited dmPaises: TdmPaises
   inherited unqryTablaG: TUniQuery
+    AfterInsert = unqryTablaGAfterInsert
+    BeforePost = unqryTablaGBeforePost
+    BeforeDelete = unqryTablaGBeforeDelete
     SQLInsert.Strings = (
       'INSERT INTO fza_paises'
       '  (CODIGO_PAI_PAI, COD_ALPHA3_PAI, COD_ALPHA2_PAI, NOMBRE_SPA_PAI, NOMBRE_ENG_PAI, ESMIEMBRO_UE_PAI, ORDEN_PAI)'

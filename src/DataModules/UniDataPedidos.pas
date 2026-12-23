@@ -795,6 +795,9 @@ begin
   inherited;
   ValidarAlmacenCabecera;
   ValidarClienteCabecera;
+  if DataSet.State = dsInsert then
+    ExigirIvaVigenteVenta(
+      CrearLecturasImpuestos(ConexionEscritura), unqryTablaG, 'PED');
   if (unqryTablaG.FieldByName('NUMERO_PED').AsString = '0') or
      (unqryTablaG.FieldByName('NUMERO_PED').AsString = '') then
     GetCodigoAutoPedido;
@@ -842,7 +845,7 @@ begin
     Consulta.Open;
     while not Consulta.Eof do
     begin
-      if Consulta.Fields[0].AsFloat <> 0 then
+      if Consulta.Fields[0].AsFloat > 0 then
         raise EValidacionBBDD.CreateFmt(SPedidoVentaConEntregasNoBorrable,
           [ASerie, ANumero]);
       Consulta.Next;
@@ -911,6 +914,17 @@ begin
         '   AND NUMERO_PED_PEDLIN = :n';
       q.ParamByName('s').AsString := sSerie;
       q.ParamByName('n').AsString := sNumero;
+      q.ExecSQL;
+      q.SQL.Text :=
+        'UPDATE fza_presupuestos SET ESTADO_PRE = ''ABIERTO'', ' +
+        'TIPO_DESTINO_PRE = NULL, SERIE_DESTINO_PRE = NULL, ' +
+        'NUMERO_DESTINO_PRE = NULL, INSTANTE_MODIF = NOW(), ' +
+        'USUARIO_MODIF = :usuario WHERE ESTADO_PRE = ''CONVERTIDO'' ' +
+        'AND TIPO_DESTINO_PRE = ''PE'' AND SERIE_DESTINO_PRE = :s ' +
+        'AND NUMERO_DESTINO_PRE = :n';
+      q.ParamByName('s').AsString := sSerie;
+      q.ParamByName('n').AsString := sNumero;
+      q.ParamByName('usuario').AsString := IdentidadSesion.Usuario;
       q.ExecSQL;
     finally
       FreeAndNil(q);
@@ -1287,6 +1301,12 @@ begin
 end;
 
 procedure TdmPedidos.RecalcularEntregasLinea;
+resourcestring
+  SCantidadNegativa = 'La cantidad pedida no puede ser negativa.';
+  SCantidadEntregada =
+    'La cantidad pedida no puede ser inferior a la ya entregada.';
+  SAvisoCantidadPendiente =
+    'La cantidad a albaranar supera el pendiente. Se ajustará a %s.';
 var
   fCant, fEntr, fPend, fAAlbaranar: Double;
   function FieldByName(const ANombre: string): TField;
@@ -1299,14 +1319,18 @@ var
   end;
 begin
   fCant := FieldByName('CANTIDAD_PEDLIN').AsFloat;
+  if fCant < 0 then
+    raise EValidacionBBDD.Create(SCantidadNegativa);
     if FindField('CANTIDAD_ENTREGADA_PEDLIN') <> nil then
     begin
       fEntr := FieldByName('CANTIDAD_ENTREGADA_PEDLIN').AsFloat;
-      if fEntr > fCant then
-      begin
-        FieldByName('CANTIDAD_ENTREGADA_PEDLIN').AsFloat := fCant;
-        fEntr := fCant;
-      end;
+    if fEntr > fCant then
+      raise EValidacionBBDD.Create(SCantidadEntregada);
+    if fEntr < 0 then
+    begin
+      FieldByName('CANTIDAD_ENTREGADA_PEDLIN').AsFloat := 0;
+      fEntr := 0;
+    end;
       fPend := fCant - fEntr;
       if fPend < 0 then
         fPend := 0;
@@ -1316,7 +1340,11 @@ begin
         if fAAlbaranar < 0 then
           fAAlbaranar := 0;
         if fAAlbaranar > fPend then
+        begin
+          NotificarAdvertencia(Format(SAvisoCantidadPendiente,
+            [FormatFloat('0.###', fPend)]));
           fAAlbaranar := fPend;
+        end;
         FieldByName('CANTIDAD_A_ALBARANAR_PEDLIN').AsFloat := fAAlbaranar;
       end;
       if FindField('CANTIDAD_PENDIENTE_PEDLIN') <> nil then

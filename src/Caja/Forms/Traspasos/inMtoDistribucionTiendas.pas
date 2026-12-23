@@ -311,32 +311,43 @@ procedure TfrmMtoDistribucionTiendas.btnAgregarSkuClick(Sender: TObject);
 var
   Valores: TArray<string>;
   Cantidad: Double;
+  Almacen: string;
+  Terminar: Boolean;
 begin
   if VarIsNull(cbbDocumento.EditValue) or
      VarIsEmpty(cbbDocumento.EditValue) then
     ShowMessage_fza(SInfoElegirDocumentoDistribucion)
   else
   begin
-    Valores := TArray<string>.Create('', '1', UbicacionSesion.Almacen);
-    if InputQuery_fza(
-      STextoAnadirSkuAlDocumentoDeDistribucionDistribucionTiendas,
-      ['SKU', 'Unidades', STextoAlmacenDeOrigenDistribucionTiendas], Valores,
-        nil) then
-    begin
-      if not TryStrToFloat(Valores[1], Cantidad) then
-        ShowMessage_fza(
-          STextoIndiqueUnNumeroDeUnidadesValidoDistribucionTiendas)
-      else
-        try
-          AgregarSkuManualDistribucion(dmmDistribucion.ConexionPrincipal,
-            cbbDocumento.EditValue, UbicacionSesion.Empresa, Trim(Valores[2]),
-            Trim(Valores[0]), Cantidad, IdentidadSesion.Usuario);
+    Almacen := Trim(VarToStr(dmmDistribucion.unqryDocumentos.Lookup(
+      'ID_DTR', cbbDocumento.EditValue, 'CODIGO_ALM_DTR')));
+    if Almacen = '' then
+      Almacen := UbicacionSesion.Almacen;
+    Valores := TArray<string>.Create('', '1', Almacen);
+    repeat
+      Terminar := not InputQuery_fza(
+        STextoAnadirSkuAlDocumentoDeDistribucionDistribucionTiendas,
+        ['SKU', 'Unidades', STextoAlmacenDeOrigenDistribucionTiendas],
+        Valores, nil);
+      if not Terminar then
+      begin
+        if not TryStrToFloat(Valores[1], Cantidad) then
           ShowMessage_fza(
-            STextoSkuAnadidoPuedeAnadirOtroOPulsarDistribucionTiendas);
-        except
-          on E: EArgumentException do ShowMessage_fza(E.Message);
-        end;
-    end;
+            STextoIndiqueUnNumeroDeUnidadesValidoDistribucionTiendas)
+        else
+          try
+            AgregarSkuManualDistribucion(dmmDistribucion.ConexionPrincipal,
+              cbbDocumento.EditValue, UbicacionSesion.Empresa, Trim(Valores[2]),
+              Trim(Valores[0]), Cantidad, IdentidadSesion.Usuario);
+            Terminar := True;
+            ShowMessage_fza(
+              STextoSkuAnadidoPuedeAnadirOtroOPulsarDistribucionTiendas);
+          except
+            on E: EArgumentException do
+              ShowMessage_fza(E.Message);
+          end;
+      end;
+    until Terminar;
   end;
 end;
 

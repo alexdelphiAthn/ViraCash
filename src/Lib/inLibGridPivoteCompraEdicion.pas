@@ -536,6 +536,11 @@ begin
     begin
       FCantidadAntesDeGrabar := FCfg.SourceLineas.FieldByName(
         FCfg.FieldCantidad).AsFloat;
+      if (ACantidad < 0) and (FCfg.AvisoCantidadNegativa <> '') then
+      begin
+        ShowMessageDiferido_fza(FCfg.AvisoCantidadNegativa);
+        Abort;
+      end;
       bCambiado := Abs(FCantidadAntesDeGrabar - ACantidad) > 0.000001;
       if bCambiado then
       begin
@@ -911,6 +916,14 @@ begin
   begin
     CapturarEditorActivo;
     CapturarValoresVisibles;
+    // Comprobar también las tallas sin línea antes de persistir el lote.
+    if FCfg.AvisoCantidadNegativa <> '' then
+      for oPar in FEstado.CantidadesPendientes do
+        if oPar.Value < 0 then
+        begin
+          ShowMessageDiferido_fza(FCfg.AvisoCantidadNegativa);
+          Abort;
+        end;
     bPuedeGrabar := (FEstado.CantidadesPendientes.Count > 0) and
       (FCfg.SourceLineas <> nil) and FCfg.SourceLineas.Active;
   end;

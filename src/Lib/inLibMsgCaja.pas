@@ -90,7 +90,8 @@ resourcestring
   SCaptionModoSolicitudPendiente = 'Pendiente';
   SCaptionModoSolicitudAuto = 'Auto';
   SCaptionModoSolicitudAtendida = 'Atendida';
-  SCaptionModoSolicitudRechazadaParcial = 'Rechazada parcial';
+  SCaptionModoSolicitudRechazadaParcial = 'Completado parcial';
+  SPreguntaContinuarSolicitud = '¿Desea continuar de todos modos?';
   SCaptionModoSolicitudRechazadaTotal = 'Rechazada Total';
   SConceptoEntradaCambio = 'Entrada de cambio';
   SErrorCargaHistoricoSolicitudesTraspaso =
@@ -280,7 +281,7 @@ resourcestring
   SInfoLayoutCajaGuardado =
     'Layout guardado.';
   SInfoParametrosCajaGuardados =
-    'Se han guardado %d parámetros correctamente para: %s';
+    'Se han guardado %d parámetros para %s.';
   SInfoParametrosCajaSinCambios =
     'No se han detectado cambios para guardar.';
   SPreguntaSalirParametrosCajaSinGuardar =
@@ -396,6 +397,9 @@ resourcestring
   SErrorArticuloCajaRequiereVariacion =
     'El artículo %s tiene tallas o colores: búsquelo con Buscar (F3) ' +
     'o lea el código de barras de la prenda.';
+  SPreguntaBorrarLineaCaja =
+    '¿Borrar la línea de %s de esta venta?';
+  SUbicacionVentaCaja = ' · Empresa %s · Tienda %s';
   SErrorLineaDepositoCajaNoCancelable =
     'No se puede cancelar o eliminar una línea vinculada a un depósito.';
   SErrorArticuloVentaCajaNoEncontrado =
@@ -442,6 +446,12 @@ resourcestring
     'No se encontró ningún empleado válido.';
   SErrorEmpleadoVentaCajaNoIndicado =
     'Indica el empleado que atiende la venta antes de cobrar.';
+  SErrorUsuarioNoVigenteCaja =
+    'Su usuario está desactivado o no tiene grupo, y no puede vender ni ' +
+    'cobrar.' + sLineBreak + 'Avise a un administrador.';
+  SReaperturasCaja = 'Últimas reaperturas de esta caja:';
+  SLineaReaperturaCaja =
+    '%s    %s    Arqueo %s    Diferencia %s    Motivo: %s';
   SErrorSolicitudesTraspasoPendientesNoEncontradas =
     'No hay solicitudes pendientes de atender.';
   SErrorCargarSolicitudTraspaso =
@@ -482,6 +492,13 @@ resourcestring
     'Solicitud atendida. Traspaso %s grabado.';
   SPreguntaDenegarPeticionTraspasoCompleta =
     'No has marcado nada para servir. ¿Denegar toda la petición?';
+  SPropuestaTraspasoConfirmada =
+    'Propuesta %d confirmada. Traspaso %s grabado correctamente.';
+  SPreguntaTraspasoEntreEmpresas =
+    'Traspaso entre empresas' + #13#10 +
+    'Origen %s · Empresa %s' + #13#10 +
+    'Destino %s · Empresa %s' + #13#10 +
+    'El traspaso no genera factura. ¿Continuar?';
   SInfoTraspasoGrabado =
     'Traspaso %s grabado correctamente.';
   // FZ-ISSUE-215: traspasos con almacén de tránsito en dos pasos.
@@ -748,6 +765,14 @@ resourcestring
     'No hay ventas en el intervalo indicado.';
   SInfoReposicionAutoEmitida =
     'Reposición automática %s/%s emitida.';
+  // FZ-ISSUE-2081: sin «Emitir las reposiciones como solicitudes» el
+  // documento es informativo y el almacén origen no lo ve para atender.
+  SInfoReposicionAutoInformativa =
+    'Reposición automática %s/%s registrada.' + sLineBreak +
+    'Es un documento informativo: el almacén %s no la recibe como ' +
+    'solicitud y no enviará la mercancía por ella.' + sLineBreak +
+    'Para pedirla, envíe una solicitud de traspaso o active en ' +
+    'Parámetros de Caja «Emitir las reposiciones como solicitudes».';
   SErrorEmpleadoGastoCajaNoIndicado =
     'Introduzca el empleado que realiza la operación.';
   SErrorImporteGastoCajaNoValido =
@@ -762,9 +787,8 @@ resourcestring
     'No tiene permiso para cambiar el día del arqueo. Puede cambiar ' +
     'la hora, dentro del %s.';
   SAvisoArqueoCajaOperacionesSinCerrar =
-    'Esta caja tiene %d operaciones sin cerrar desde su último ' +
-    'arqueo, del %s. El arqueo empieza a continuación de ese cierre ' +
-    'para incluirlas y que el efectivo cuadre.';
+    'Hay %d operaciones anteriores sin cerrar en esta caja. ' +
+    'El arqueo comienza el %s para incluirlas.';
   SInfoOperacionesFacturadasArqueoCajaNoEncontradas =
     'No hay operaciones facturadas en el rango seleccionado.';
   STituloTiraCaja =
@@ -795,6 +819,7 @@ resourcestring
   SPreguntaGrabarArqueoCaja =
     'Se va a grabar el arqueo con los importes recontados.' + sLineBreak +
     'Periodo: %s - %s' + sLineBreak +
+    'Diferencia de caja %s €' + sLineBreak +
     'Se cerrarán las operaciones pendientes del período indicado.' +
     sLineBreak +
     sLineBreak + '¿Desea continuar?';
@@ -886,7 +911,7 @@ resourcestring
   SCaptionColSirvoTraspaso = 'Sirvo';
   SCaptionAlmacenOrigen = 'ALMACÉN ORIGEN';
   SCaptionAlmacenDestino = 'ALMACÉN DESTINO';
-  SCaptionF12ConTicket = 'F12 Con ticket';
+  SCaptionF12ConTicket = 'F12 Grabar con ticket';
   SCaptionF12EnviarSolicitud = 'F12 Enviar solicitud';
   SCaptionF12ServirConTicket = 'F12 Servir con ticket';
   SCaptionF12EmitirReposicion = 'F12 Emitir reposición';
@@ -900,7 +925,7 @@ resourcestring
   SCaptionColEstadoSolicitud = 'Estado';
   SCaptionColLineasSolicitud = 'Líneas';
   SCaptionAtender = 'Atender';
-  SCaptionNoAtender = 'No atender';
+  SCaptionNoAtender = 'Denegar';
   SCaptionImprimir = 'Imprimir';
   SCaptionEmpleadoNoEncontrado = '(no encontrado)';
   SCaptionSinStock = 'Sin stock';
@@ -1173,7 +1198,7 @@ resourcestring
   SCaptionArticulosPeticionTraspaso =
     'Artículos de la petición';
   SCaptionPeticionesRealizadasTraspaso =
-    'Peticiones realizadas y denegadas';
+    'Mis peticiones';
   SCaptionTipoPeticionTraspaso =
     'Tipo';
   SCaptionDireccionPeticionTraspaso =

@@ -1349,7 +1349,8 @@ begin
     Info := FDependencias.InfoCabecera.Cargar(FVista.CodigoArticulo,
       ParametrosCaja.TarifaDefecto, FVista.CodigoSku);
     mInfoCabecera.Lines.Text := FormatearInfoCabeceraStock(Info,
-      ParametrosCaja.TarifaDefecto, FVista.VerCoste);
+      ParametrosCaja.TarifaDefecto, FVista.VerCoste,
+      FFiltrosLista.AlmacenesSeleccionados);
     for Proveedor in Info.Proveedores do
       if Proveedor.EsPrincipal then
       begin
@@ -1522,6 +1523,13 @@ end;
 procedure TfrmStockConsulta.lstAlmacenesClick(Sender: TObject);
 begin
   RecargarConsulta;
+  if FVista.VerCoste and FVista.HayArticulo then
+    try
+      CargarInfoCabecera;
+    except
+      on E: Exception do
+        MostrarError(E.Message);
+    end;
 end;
 
 procedure TfrmStockConsulta.lstColoresClick(Sender: TObject);

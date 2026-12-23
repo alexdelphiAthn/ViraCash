@@ -234,11 +234,13 @@ begin
   QuitarCampoComplejoCabecera(ACabecera.SQLRefresh, 'XML_FAC');
 end;
 
-function ColumnasSkuLineasAplicadas(AConexion: TUniConnection): Boolean;
+function ColumnasSkuLineasAplicadas(AConexion: TUniConnection;
+  out AConLotes: Boolean): Boolean;
 var
   qCol: TUniQuery;
 begin
   Result := False;
+  AConLotes := False;
   if AConexion <> nil then
   begin
     qCol := TUniQuery.Create(nil);
@@ -246,14 +248,16 @@ begin
       try
         qCol.Connection := AConexion;
         qCol.SQL.Text :=
-          'SELECT COUNT(*) AS N ' +
+          'SELECT SUM(COLUMN_NAME IN (''ATTR1_VALOR_FACLIN'', ' +
+          '       ''NUM_ATRIBUTOS_FACLIN'')) AS SKU, ' +
+          '       SUM(COLUMN_NAME IN (''LOTE_FACLIN'', ' +
+          '       ''FECHA_CADUCIDAD_FACLIN'')) AS LOTES ' +
           '  FROM INFORMATION_SCHEMA.COLUMNS ' +
           ' WHERE TABLE_SCHEMA = DATABASE() ' +
-          '   AND TABLE_NAME = ''fza_facturas_lineas'' ' +
-          '   AND COLUMN_NAME IN (''ATTR1_VALOR_FACLIN'', ' +
-          '                       ''NUM_ATRIBUTOS_FACLIN'')';
+          '   AND TABLE_NAME = ''fza_facturas_lineas''';
         qCol.Open;
-        Result := qCol.FieldByName('N').AsInteger = 2;
+        Result := qCol.FieldByName('SKU').AsInteger = 2;
+        AConLotes := qCol.FieldByName('LOTES').AsInteger = 2;
       except
         // Sin migracion se conservan los SQL del DFM.
         Result := False;
@@ -277,8 +281,18 @@ begin
   PrepararCabeceraSinCamposComplejos(AConexion, ACabecera);
 end;
 
-procedure ConfigurarInsercionLineasFactura(ALineas: TUniQuery);
+procedure ConfigurarInsercionLineasFactura(ALineas: TUniQuery;
+  AConLotes: Boolean);
+var
+  sCamposLote, sValoresLote: string;
 begin
+  sCamposLote := '';
+  sValoresLote := '';
+  if AConLotes then
+  begin
+    sCamposLote := 'LOTE_FACLIN, FECHA_CADUCIDAD_FACLIN, ';
+    sValoresLote := ':LOTE_FACLIN, :FECHA_CADUCIDAD_FACLIN, ';
+  end;
   ALineas.SQLInsert.Text :=
       'INSERT INTO fza_facturas_lineas ' +
       ' (NUMERO_FAC_FACLIN, SERIE_FAC_FACLIN, LINEA_FACLIN, ' +
@@ -293,7 +307,8 @@ begin
       '  PRECIO_VENTA_SIVA_ARTICULO_FACLIN, PORCENTAJE_IVA_FACLIN, ' +
       '  PRECIO_VENTA_CIVA_ARTICULO_FACLIN, TOTAL_FACLIN, ' +
       '  TOTAL_FAC_SIVA_FACLIN, ' +
-      '  ATTR1_VALOR_FACLIN, ATTR1_NOMBRE_FACLIN, ' +
+      sCamposLote +
+    '  ATTR1_VALOR_FACLIN, ATTR1_NOMBRE_FACLIN, ' +
       '  ATTR2_VALOR_FACLIN, ATTR2_NOMBRE_FACLIN, ' +
       '  ATTR3_VALOR_FACLIN, ATTR3_NOMBRE_FACLIN, ' +
       '  ATTR4_VALOR_FACLIN, ATTR4_NOMBRE_FACLIN, ' +
@@ -314,7 +329,8 @@ begin
       '  :PRECIO_DTO_FACLIN, :PRECIO_VENTA_SIVA_ARTICULO_FACLIN, ' +
       '  :PORCENTAJE_IVA_FACLIN, :PRECIO_VENTA_CIVA_ARTICULO_FACLIN, ' +
       '  :TOTAL_FACLIN, :TOTAL_FAC_SIVA_FACLIN, ' +
-      '  :ATTR1_VALOR_FACLIN, :ATTR1_NOMBRE_FACLIN, ' +
+      sValoresLote +
+    '  :ATTR1_VALOR_FACLIN, :ATTR1_NOMBRE_FACLIN, ' +
       '  :ATTR2_VALOR_FACLIN, :ATTR2_NOMBRE_FACLIN, ' +
       '  :ATTR3_VALOR_FACLIN, :ATTR3_NOMBRE_FACLIN, ' +
       '  :ATTR4_VALOR_FACLIN, :ATTR4_NOMBRE_FACLIN, ' +
@@ -328,10 +344,17 @@ begin
       '  :INSTANTE_MODIF, :INSTANTE_ALTA, :USUARIO_ALTA, :USUARIO_MODIF)';
 end;
 
-procedure ConfigurarActualizacionLineasFactura(ALineas: TUniQuery);
+procedure ConfigurarActualizacionLineasFactura(ALineas: TUniQuery;
+  AConLotes: Boolean);
+var
+  sAsignarLote: string;
 begin
+  sAsignarLote := '';
+  if AConLotes then
+    sAsignarLote := 'LOTE_FACLIN = :LOTE_FACLIN, ' +
+      'FECHA_CADUCIDAD_FACLIN = :FECHA_CADUCIDAD_FACLIN, ';
   ALineas.SQLUpdate.Text :=
-      'UPDATE fza_facturas_lineas SET ' +
+      'UPDATE fza_facturas_lineas SET ' + sAsignarLote +
       '  NUMERO_FAC_FACLIN = :NUMERO_FAC_FACLIN, ' +
       '  SERIE_FAC_FACLIN = :SERIE_FAC_FACLIN, ' +
       '  LINEA_FACLIN = :LINEA_FACLIN, ' +
@@ -402,12 +425,14 @@ end;
 procedure ConfigurarPersistenciaLineasFactura(
   AConexion: TUniConnection;
   ALineas: TUniQuery);
+var
+  bConLotes: Boolean;
 begin
   ALineas.Connection := AConexion;
-  if ColumnasSkuLineasAplicadas(AConexion) then
+  if ColumnasSkuLineasAplicadas(AConexion, bConLotes) then
   begin
-    ConfigurarInsercionLineasFactura(ALineas);
-    ConfigurarActualizacionLineasFactura(ALineas);
+    ConfigurarInsercionLineasFactura(ALineas, bConLotes);
+    ConfigurarActualizacionLineasFactura(ALineas, bConLotes);
     ConfigurarLecturaBloqueoLineasFactura(ALineas);
   end;
 end;

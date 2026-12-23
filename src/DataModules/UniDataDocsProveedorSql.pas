@@ -507,7 +507,7 @@ begin
             'AS CODIGO_ALM,');
     Agregar('         COALESCE(TP.PV, FT.TEMPORADA, '''') AS TEMPORADA,');
     // FZ-ISSUE-732: líneas reales; el contador no siempre va de 10 en 10.
-    Agregar('         -(SELECT COUNT(*)');
+    Agregar('         (SELECT COUNT(*)');
     Agregar('            FROM fza_devoluciones_compra_lineas L');
     Agregar('           WHERE L.NUMERO_DEVC_DEVCLIN = V.NUMERO_DEVC');
     Agregar('             AND L.SERIE_DEVC_DEVCLIN = V.SERIE_DEVC)');
@@ -613,6 +613,7 @@ begin
     Agregar('          D.TIPO_DOC,');
     Agregar('          D.RAZON_SOCIAL_PRV,');
     Agregar('          D.CODIGO_PRV,');
+    Agregar('          CASE WHEN :pORDEN = 1 THEN D.LIQUIDO_DOC END DESC,');
     Agregar('          D.FECHA_DOC,');
     Agregar('          D.SERIE_DOC,');
   Agregar('          D.NUMERO_DOC');

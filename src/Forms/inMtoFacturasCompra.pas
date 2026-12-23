@@ -89,6 +89,7 @@ type
     lblEstadoFactura: TcxLabel;
     txtESTADO_FACC:   TcxDBTextEdit;
     btnCerrarBorrador: TcxButton;
+    lblOrigenStock: TcxLabel;
     lblFacturaRectificada: TcxLabel;
     txtSerieFacturaRectificada: TcxDBTextEdit;
     txtNumeroFacturaRectificada: TcxDBTextEdit;
@@ -260,6 +261,8 @@ type
     FAfterPostLineasOriginal: TDataSetNotifyEvent;
     FImpresionVerticalAbierta: Boolean;
     FGenerandoEfectos: Boolean;
+    procedure ValidarProveedorDirecto(Sender: TObject;
+      var Valor: TcxEditValue; var Texto: TCaption; var Error: Boolean);
     procedure CargarAdjuntos;
     procedure ConfigurarLectorDocumento;
     // F-LOTEC-013: lote de las líneas (solo con interruptores).
@@ -285,6 +288,7 @@ type
     procedure ActualizarSelectorEmisor;
     procedure ActualizarCantidadTotal(DataSet: TDataSet = nil);
     procedure unqryLineasAfterPostHook(DataSet: TDataSet);
+    procedure LineaBorrada(DataSet: TDataSet);
     procedure TallaEditValueChangedHook(Sender: TObject);
     procedure TallaValidateHook(Sender: TObject; var DisplayValue: Variant;
                                 var ErrorText: TCaption;
@@ -339,6 +343,7 @@ type
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
   public
     dmmFacturasCompra: TdmFacturasCompra;
+    function ContarHijosActivos: Integer; override;
     function CloseQuery: Boolean; override;
     procedure AplicarEtiquetas; override;
     function SqlRestriccionUsuario: string; override;
@@ -369,7 +374,7 @@ uses
   inLibGridCantidad,
   inLibColumnasDocumento, UniDataColumnasDocumentoRepositorio,
   UniDataTrufaClasificacion,
-  UniDataGen,
+  UniDataGen, inLibGestorGuardianBorradoMto,
   inLibBusquedasCompra,
   inLibValidacionDocumento, UniDataValidacionDocumentoRepositorio,
   inLibPresentacionDocumento,
@@ -454,6 +459,11 @@ begin
   FComponer := nil;
 end;
 
+function TfrmMtoFacturasCompra.ContarHijosActivos: Integer;
+begin
+  Result := cBorradoConConfirmacionPropia;
+end;
+
 procedure TfrmMtoFacturasCompra.cbbSERIE_FACCPropertiesInitPopup(
   Sender: TObject);
 var
@@ -521,6 +531,8 @@ function TfrmMtoFacturasCompra.PuedeIntroducirArticuloFacturaCompra:
 var
   sPrv: string;
 begin
+  if FacturaCerrada then
+    Exit(False);
   sPrv := '';
   if Assigned(dmmFacturasCompra) and
      dmmFacturasCompra.unqryTablaG.Active then
@@ -612,8 +624,8 @@ begin
     dmmFacturasCompra.unqryFacturasCompraLineas.AfterPost;
   dmmFacturasCompra.unqryFacturasCompraLineas.AfterPost :=
                                              unqryLineasAfterPostHook;
-  dmmFacturasCompra.unqryFacturasCompraLineas.AfterDelete :=
-    ActualizarCantidadTotal;
+  dmmFacturasCompra.unqryFacturasCompraLineas.AfterDelete := LineaBorrada;
+  ActualizarBotonEstadoFactura;
   FMostrarAtributos := False;
   RefrescarVisibilidadTallas;
   RefrescarVisibilidadAtributos;
@@ -684,6 +696,8 @@ begin
   // Reutiliza el lookup unqryPrvDataFacc, ya cargado para el rotulo.
   cbbCODIGO_PRV_FACC.Properties.ListSource := dmmFacturasCompra.dsPrvDataFacc;
   // FZ-ISSUE-937: tras elegir o salir se ve el codigo.
+  if EsPantallaCompraDirecta then
+    cbbCODIGO_PRV_FACC.ActiveProperties.OnValidate := ValidarProveedorDirecto;
   ConfigurarComboProveedorDocumento(cbbCODIGO_PRV_FACC);
   VincularEmpresaCompra(btnCODIGO_EMP_FACC, lblCodigoEmpresa,
     dmmFacturasCompra.CrearListaEmpresasCabecera);
@@ -1120,7 +1134,7 @@ begin
     ReconstruirModoEntradaEnAltaDocumento(
       Field, dmmFacturasCompra.unqryFacturasCompraLineas,
       dsTablaG, FColsModoConstruido, FModoEntradaSel,
-      FAltaModoReconstruida, ConstruirModoEntrada);
+      FAltaModoReconstruida, ConstruirModoEntrada, True);
     ActualizarModoEntradaAlNavegarDocumento(
       Field, dmmFacturasCompra.unqryFacturasCompraLineas,
       dsTablaG, FColsModoConstruido, FModoEntradaSel, True,
@@ -1247,6 +1261,21 @@ begin
   end;
 end;
 
+procedure TfrmMtoFacturasCompra.ValidarProveedorDirecto(Sender: TObject;
+  var Valor: TcxEditValue; var Texto: TCaption; var Error: Boolean);
+var
+  Codigo: string;
+begin
+  // El validador del combo solo ve proveedores habilitados.
+  if Error and Assigned(dmmFacturasCompra) and
+     (cbbCODIGO_PRV_FACC.DataBinding.DataField = 'CODIGO_PRV_FACC') then
+  begin
+    Codigo := Trim(VarToStr(Valor));
+    if dmmFacturasCompra.TextoProveedorSinFacturacionDirecta(Codigo) <> '' then
+      Texto := Format(SProveedorNoDirecto, [Codigo]);
+  end;
+end;
+
 procedure TfrmMtoFacturasCompra.ActualizarLabelProveedor;
 var
   sSinDirecta: string;
@@ -1296,6 +1325,14 @@ end;
 
 // Hook AfterPost del detail: encadena la logica original del DM
 // (CalcularTotalesFacturaCompra) con la republicacion del controlador.
+procedure TfrmMtoFacturasCompra.LineaBorrada(DataSet: TDataSet);
+begin
+  dmmFacturasCompra.TrasBorrarLinea(DataSet);
+  ActualizarCantidadTotal;
+  if Assigned(FPivote) and FPivote.Activo then
+    FPivote.RecargarYRepublicar;
+end;
+
 procedure TfrmMtoFacturasCompra.unqryLineasAfterPostHook(DataSet: TDataSet);
 begin
   if Assigned(FAfterPostLineasOriginal) then
@@ -1349,9 +1386,10 @@ procedure TfrmMtoFacturasCompra.cxgrdLineasFacturaEnter(Sender: TObject);
 begin
   inherited;
   DesactivarEnterAsTabTemporal(Sender);
-  EntrarGridLineasDocumento(
-    Self, FColsModoConstruido, False, FModoEntrada,
-    AsegurarPrimeraLineaFacturaCompra, ConstruirModoEntrada);
+  if not FacturaCerrada then
+    EntrarGridLineasDocumento(
+      Self, FColsModoConstruido, False, FModoEntrada,
+      AsegurarPrimeraLineaFacturaCompra, ConstruirModoEntrada);
 end;
 
 procedure TfrmMtoFacturasCompra.cxgrdLineasFacturaExit(Sender: TObject);
@@ -1475,6 +1513,7 @@ begin
       PuedeIntroducirArticuloFacturaCompra;
     CfgPV.OnElegirArticulo := BuscarArticuloFacturaCompra;
     CfgPV.OnCrearLineaSku := PivoteVentaCrearLineaSku;
+    CfgPV.ValidarBorradoLinea := dmmFacturasCompra.ValidarBorradoLinea;
     CfgPV.AnadirLineaNoAcumula := True;
     CfgPV.AgruparSinPrecio := True;
     CfgPV.OnBandaCambiada := PivoteVentaBandaCambiada;
@@ -1499,6 +1538,7 @@ begin
   else
   begin
     CrearColumnasHostFacturaCompra;
+    ActualizarBotonEstadoFactura;
     ActualizarVisibilidadModeloProveedor;
     // Rotulo por modo EFECTIVO (Auto puede degradar a SKU si faltan
     // las columnas ATTR en la BBDD) y, en desglose, mostrar Color y
@@ -2098,6 +2138,13 @@ begin
   HayOrigen := SameText(CodigoMtoDataSet(dsTablaG.DataSet, 'TIPO_FACC'),
     'RECTIFICATIVA') and (ClaveMtoDataSet(dsTablaG.DataSet,
     'SERIE_FACC_RECTIFICADA_FACC', 'NUMERO_FACC_RECTIFICADA_FACC') <> '');
+  lblOrigenStock.Visible := not HayOrigen and Assigned(dmmFacturasCompra)
+    and not EsPantallaCompraDirecta;
+  if lblOrigenStock.Visible then
+  begin
+    lblOrigenStock.Caption := dmmFacturasCompra.NotaStockFactura;
+    lblOrigenStock.Hint := lblOrigenStock.Caption;
+  end;
   lblFacturaRectificada.Visible := HayOrigen;
   txtSerieFacturaRectificada.Visible := HayOrigen;
   txtNumeroFacturaRectificada.Visible := HayOrigen;
@@ -2111,7 +2158,16 @@ begin
 end;
 
 procedure TfrmMtoFacturasCompra.ActualizarBotonEstadoFactura;
+var
+  Editable: Boolean;
 begin
+  Editable := not FacturaCerrada;
+  tvLineasFactura.OptionsData.Editing := Editable;
+  tvLineasFactura.OptionsData.Inserting := Editable;
+  tvLineasFactura.OptionsData.Appending := Editable;
+  tvLineasFactura.OptionsData.Deleting := Editable;
+  btnAnadirLinea.Enabled := Editable;
+  btnBorrarLinea.Enabled := Editable;
   if Assigned(btnCerrarBorrador) then
   begin
     btnCerrarBorrador.Caption := IfThen(FacturaCerrada,
@@ -2145,6 +2201,9 @@ begin
     if EsPantallaCompraDirecta then
       Aviso := Format(SAvisoCerrarCompraSinRecibos,
         [StripHotkey(btnGenerarEfectos.Caption), StripHotkey(tsEfectos.Caption)]);
+    if not dmmFacturasCompra.TieneTipoEfectoPagoActivo then
+      Aviso := Format(SAvisoFormaSinTipoCompra, [cbbFORMA_PAGO_FACC.Text]) +
+        sLineBreak + Aviso;
     Result := Aviso + sLineBreak + sLineBreak + Result;
   end;
 end;
@@ -2160,7 +2219,7 @@ begin
       dsTablaG.DataSet.Post;
     bCerrar := not FacturaCerrada;
     if MessageDlg_fza(PreguntaCambioEstadoFactura(bCerrar), mtConfirmation,
-         [mbYes, mbNo], 0) = mrYes then
+         [mbYes, mbNo], 0, mbNo) = mrYes then
       try
         dmmFacturasCompra.CambiarEstadoFactura(bCerrar);
       except
@@ -2236,9 +2295,9 @@ end;
 procedure TfrmMtoFacturasCompra.btnBorrarLineaClick(Sender: TObject);
 begin
   inherited;
-  if MessageDlg_fza(SPreguntaEliminarLineaFacturaCompra,
-                mtConfirmation, [mbYes, mbNo], 0) = mrYes then
-    dmmFacturasCompra.unqryFacturasCompraLineas.Delete;
+  if Assigned(dmmFacturasCompra) and not FacturaCerrada then
+    BorrarLineaDocumento(dmmFacturasCompra.unqryFacturasCompraLineas,
+      FModoEntrada, SPreguntaEliminarLineaFacturaCompra);
 end;
 
 initialization

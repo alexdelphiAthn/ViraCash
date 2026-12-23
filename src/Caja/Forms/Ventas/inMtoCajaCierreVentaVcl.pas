@@ -18,7 +18,7 @@ interface
 uses
   System.Classes, System.SysUtils, Data.DB, Uni,
   inLibFacturas, inLibFacturasLecturasIntf,
-  inLibLogIntf,
+  inLibLogIntf, inLibCarnetCliente,
   inLibCajaTipos, inLibCajaVentaIntf,
   inLibCajaPantallaInyeccion, inLibCajaSubsanacionIntf,
   inMtoCajaFaseCobro, inLibPermisosIntf, inLibArqueoPersistencia;
@@ -93,7 +93,8 @@ type
     class function PrepararFaseCobro(
       const AContexto: TContextoCierreVentaCajaVcl;
       out AFormulario: TfrmMtoCajaFaseCobro;
-      out ATotales: TFacturaTotales; const AAplicarPromocion: TProc;
+      out ATotales: TFacturaTotales;
+      const AAplicarPromocion: TFunc<TDatosCarnetCaja>;
       AAlPedirVale: TNotifyEvent): Boolean; static;
     class function ConstruirSolicitud(
       const AContexto: TContextoCierreVentaCajaVcl;
@@ -163,7 +164,7 @@ uses
   inMtoModalMotivoDevolucion, inMtoModalDevolucionTicket,
   inMtoModalSeleccionVentaOrigen, UniDataArqueoPersistencia,
   UniDataFaseCobroRepositorio, UniDataCajaConsultasRepositorio,
-  UniDataCarnetCliente, inLibCarnetCliente, System.StrUtils;
+  UniDataCarnetCliente, System.StrUtils;
 
 type
   // Adaptador de la sesión visual: posee el diálogo y los totales.
@@ -184,7 +185,7 @@ type
     FRespaldoPromocion: TRespaldoDatosVentaCaja;
     function AdmitePromocion: Boolean;
     procedure PedirVale(Sender: TObject);
-    procedure CalcularPromocion;
+    function CalcularPromocion: TDatosCarnetCaja;
     procedure RestaurarPromocion;
     procedure EnfocarAtributo(AOrden: Integer);
     function ConfirmarDevolucionConValeCanjeado: Boolean;
@@ -334,7 +335,7 @@ begin
     FFormulario.ModalResult := mrRetry;
 end;
 
-procedure TSesionCierreVentaCajaVcl.CalcularPromocion;
+function TSesionCierreVentaCajaVcl.CalcularPromocion: TDatosCarnetCaja;
 var
   aDescuentos: TArray<Currency>;
   oLineas: TClientDataSet;
@@ -437,6 +438,7 @@ begin
           sEmpresa, sSerie, sNumero));
     end;
   end;
+  Result := FCarnet;
 end;
 
 procedure TSesionCierreVentaCajaVcl.RestaurarPromocion;
@@ -861,10 +863,12 @@ end;
 class function TCoordinadorCierreVentaCajaVcl.PrepararFaseCobro(
   const AContexto: TContextoCierreVentaCajaVcl;
   out AFormulario: TfrmMtoCajaFaseCobro;
-  out ATotales: TFacturaTotales; const AAplicarPromocion: TProc;
+  out ATotales: TFacturaTotales;
+  const AAplicarPromocion: TFunc<TDatosCarnetCaja>;
   AAlPedirVale: TNotifyEvent): Boolean;
 var
   Documento: TDocumentoOrigenDevolucionCaja;
+  Carnet: TDatosCarnetCaja;
 begin
   AFormulario := nil;
   ATotales := nil;
@@ -899,7 +903,7 @@ begin
   end;
   if Result then
   begin
-    AAplicarPromocion();
+    Carnet := AAplicarPromocion();
     ATotales := TFacturaTotales.Create(
       AContexto.Conexion,
       AContexto.RepositorioFacturas,
@@ -911,6 +915,7 @@ begin
     AFormulario := TfrmMtoCajaFaseCobro.Create(
       AContexto.Propietario,
       AContexto.DependenciasFaseCobro);
+    AFormulario.DatosCobro.Carnet := Carnet;
     ConfigurarFaseCobro(AContexto, AFormulario, ATotales);
     AFormulario.ConfigurarValePromocional(
       TextoConsultoria('Vale promocional…'), AAlPedirVale);

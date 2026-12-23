@@ -1137,6 +1137,15 @@
             end
             object tsProveedor: TcxTabSheet
               Caption = '&3_Movimientos'
+              object lblValoracionDevolucion: TcxLabel
+                Left = 0
+                Top = 0
+                Align = alTop
+                AutoSize = False
+                Properties.WordWrap = True
+                Height = 50
+                Width = 929
+              end
               object cxgrdMovimientosProveedor: TcxGrid
                 Left = 0
                 Top = 0

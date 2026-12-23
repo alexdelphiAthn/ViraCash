@@ -100,6 +100,7 @@ type
     txtNUMERO_PED_ALBC: TcxDBTextEdit;
     txtSERIE_PED_ALBC:  TcxDBTextEdit;
     lblFacturaDestino: TcxLabel;
+    lblEstadoRecepcion: TcxLabel;
     txtNUMERO_FAC_ALBC: TcxDBTextEdit;
     txtSERIE_FAC_ALBC:  TcxDBTextEdit;
     lblCodigoEmpresa: TcxLabel;
@@ -286,6 +287,8 @@ type
     FNombrePaisProducto: TcxLabel;
     FModoRecogida: Boolean;
     FModoCompraAnterior: TModoColumnasSku;
+    procedure ValidarDescuentoLinea(Sender: TObject; var DisplayValue: Variant;
+      var ErrorText: TCaption; var Error: Boolean);
     procedure ValidarLoteCampo(Sender: TObject; var DisplayValue: Variant;
       var ErrorText: TCaption; var Error: Boolean);
     procedure EditarDatosRecogida(Sender: TObject);
@@ -323,6 +326,8 @@ type
     procedure unqryLineasAfterPostHook(DataSet: TDataSet);
     procedure unqryLineasAfterOpenHook(DataSet: TDataSet);
     procedure TallaEditValueChangedHook(Sender: TObject);
+    procedure ValidarCantidadRecibida(Sender: TObject;
+      var DisplayValue: Variant; var ErrorText: TCaption; var Error: Boolean);
     procedure TallaValidateHook(Sender: TObject; var DisplayValue: Variant;
                                 var ErrorText: TCaption;
                                 var Error: Boolean);
@@ -386,6 +391,7 @@ type
     function ResolverConflictoRecepcion: Boolean;
     procedure DescartarEditorRecepcion;
     procedure ActualizarPivoteTrasCancelar;
+    procedure NotificarGuardado; override;
   public
     dmmAlbaranesCompra: TdmAlbaranesCompra;
     function ContarHijosActivos: Integer; override;
@@ -703,6 +709,20 @@ begin
   end;
 end;
 
+procedure TfrmMtoAlbaranesCompra.ValidarDescuentoLinea(Sender: TObject;
+  var DisplayValue: Variant; var ErrorText: TCaption; var Error: Boolean);
+var
+  Porcentaje: Double;
+begin
+  if TryStrToFloat(Trim(StringReplace(VarToStr(DisplayValue), '%', '',
+    [rfReplaceAll])), Porcentaje) and
+    ((Porcentaje < 0) or (Porcentaje > 100)) then
+  begin
+    Error := True;
+    ErrorText := SErrorDescuentoLineaCompra;
+  end;
+end;
+
 procedure TfrmMtoAlbaranesCompra.ValidarLoteCampo(Sender: TObject;
   var DisplayValue: Variant; var ErrorText: TCaption; var Error: Boolean);
 var
@@ -996,6 +1016,7 @@ begin
     tvLineasAlbaran.GetColumnByFieldName('PESO_BRUTO_ALBCLIN').Free;
     tvLineasAlbaran.GetColumnByFieldName('TARA_ALBCLIN').Free;
   end;
+  txtREF_PROVEEDOR_ALBC.OnEnter := EditarDatosRecogida;
   // Columnas no-bound de tallas y atributos ANTES del inherited.
   CrearColumnasTallas;
   CrearColumnasAtributos;
@@ -1086,6 +1107,7 @@ begin
   lblRecepcionBloqueada.Caption := Aviso;
   lblRecepcionBloqueada.Hint := Aviso;
   lblRecepcionBloqueada.Visible := Aviso <> '';
+  ActualizarFacturaDestino;
   AplicarBloqueoLineasRecepcion;
 end;
 
@@ -1315,6 +1337,7 @@ begin
       TallaEditValueChangedHook, TallaValidateHook);
     oConfigPivote := CrearConfigPivoteDocumentoCompra(oBase,
       FGestorTallas);
+    oConfigPivote.AvisoCantidadNegativa := SCantidadAlbaranCompraNegativa;
     FPivote := TGridPivoteCompra.Create(
       oConfigPivote,
       CrearRepositorioGridPivoteCompraUniDAC(ConexionPrincipal));
@@ -1505,7 +1528,10 @@ begin
               dmmAlbaranesCompra.unqryTablaG.Connection, UbicacionSesion);
           Configuracion.Usuario := Trim(IdentidadSesion.Usuario);
           Configuracion.PuedeImprimir := PuedeImprimir;
-          TfrmModalDistribucionTiendas.Ejecutar(Self, Configuracion);
+          if not TfrmModalDistribucionTiendas.Ejecutar(Self,
+            Configuracion).HuboCambios and (iRespuesta = mrNo) then
+            DescartarRepartoNuevo(dmmAlbaranesCompra.unqryTablaG.Connection,
+              Configuracion.IdDocumento, sTitulo, Configuracion.Usuario);
         end;
       end;
     end;
@@ -1687,6 +1713,11 @@ begin
   FCancelarRecepcionPendiente := False;
   if not ResolverConflictoRecepcion and ResolverRecepcionPendiente then
   begin
+    if dmmAlbaranesCompra.HayLineasGrabadasSinAvisar then
+    begin
+      MessageDlg_fza(SAvisoLineasAlbaranGrabadas, mtWarning, [mbOK], 0);
+      dmmAlbaranesCompra.ReconocerLineasGrabadas;
+    end;
     DescartarEditorRecepcion;
     Lineas := dmmAlbaranesCompra.unqryAlbaranesCompraLineas;
     if Lineas.State in dsEditModes then
@@ -1760,6 +1791,24 @@ begin
   pcAlbaran.ActivePage := tsLineasAlbaran;
 end;
 
+// FZ-ISSUE-2084: si el albarán queda fechado antes de ventas ya hechas de
+// sus artículos, el guardado avisa de que su coste se recalcula.
+procedure TfrmMtoAlbaranesCompra.NotificarGuardado;
+var
+  iVentas: Integer;
+begin
+  iVentas := 0;
+  if Assigned(dmmAlbaranesCompra) and
+     dmmAlbaranesCompra.unqryTablaG.Active and
+     not dmmAlbaranesCompra.unqryTablaG.IsEmpty then
+    iVentas := dmmAlbaranesCompra.VentasPosterioresAlAlbaran;
+  if iVentas > 0 then
+    ShowMessage_fza(GetParentForm(Self),
+      Format(SAvisoAlbaranCompraRecalculaVentas, [iVentas]))
+  else
+    inherited NotificarGuardado;
+end;
+
 procedure TfrmMtoAlbaranesCompra.btnGrabarClick(Sender: TObject);
 begin
   if RegistroLog <> nil then
@@ -1824,7 +1873,8 @@ begin
      SameText(Field.FieldName, 'CODIGO_CLI_ALBC') then
     ActualizarLabelProveedor;
   if (Field = nil) or SameText(Field.FieldName, 'NUMERO_FAC_ALBC') or
-     SameText(Field.FieldName, 'SERIE_FAC_ALBC') then
+     SameText(Field.FieldName, 'SERIE_FAC_ALBC') or
+     SameText(Field.FieldName, 'ESTADO_ALBC') then
     ActualizarFacturaDestino;
   if (Field = nil) and Assigned(dmmAlbaranesCompra) and
      dmmAlbaranesCompra.unqryTablaG.Active and
@@ -1843,7 +1893,7 @@ begin
     ReconstruirModoEntradaEnAltaDocumento(
       Field, dmmAlbaranesCompra.unqryAlbaranesCompraLineas,
       dsTablaG, FColsModoConstruido, FModoEntradaSel,
-      FAltaModoReconstruida, ConstruirModoEntrada);
+      FAltaModoReconstruida, ConstruirModoEntrada, True);
     ActualizarModoEntradaAlNavegarDocumento(
       Field, dmmAlbaranesCompra.unqryAlbaranesCompraLineas,
       dsTablaG, FColsModoConstruido, FModoEntradaSel,
@@ -2004,6 +2054,14 @@ begin
   else if Assigned(FPivote) then
     FPivote.EditingCeldaTalla(Sender, AItem, AAllow);
   AAllow := AAllow and not lblRecepcionBloqueada.Visible;
+  // La columna de color puede seguir visible por otra línea con tallas.
+  // El editor sólo existe para los atributos de la línea actual.
+  if AAllow and (AItem is TcxGridDBColumn) and (AItem.Tag in [1..5]) and
+     SameText(TcxGridDBColumn(AItem).DataBinding.FieldName,
+       'ATTR' + IntToStr(AItem.Tag) + '_VALOR_ALBCLIN') and
+     Assigned(dmmAlbaranesCompra) then
+    AAllow := AItem.Tag <= dmmAlbaranesCompra.unqryAlbaranesCompraLineas.
+      FieldByName('NUM_ATRIBUTOS_ALBCLIN').AsInteger;
   if AAllow and (AItem is TcxGridDBColumn) and
      SameText(TcxGridDBColumn(AItem).DataBinding.FieldName,
        'CANTIDAD_ALBCLIN') and Assigned(dmmAlbaranesCompra) then
@@ -2176,6 +2234,8 @@ begin
     CfgPV.OmitirAvisoTallasRecortadas := True;
     // Albaran de compra: UNA sola cantidad por linea -> banda unica.
     CfgPV.BandaUnica := True;
+    CfgPV.TabAPrimeraTalla := True;
+    CfgPV.AvisoCantidadNegativa := SCantidadAlbaranCompraNegativa;
     // La columna Total del host pasa a UNIDADES del grupo en pivote.
     CfgPV.FieldTotalUdsGrupo := 'TOTAL_ALBCLIN';
     CfgPV.Repositorios :=
@@ -2254,10 +2314,18 @@ end;
 procedure TfrmMtoAlbaranesCompra.CrearColumnasHostAlbaranCompra;
 var
   Columnas: TColumnasHostDocumentoCompra;
+  Descuento: TcxGridDBColumn;
 begin
   Columnas := CrearColumnasHostDocumentoCompra(
     tvLineasAlbaran, FModoEntradaSel, 'ALBCLIN');
   ConfigurarColumnaIva;
+  Descuento := tvLineasAlbaran.GetColumnByFieldName('PORCENTAJE_DTO_ALBCLIN');
+  if Assigned(Descuento) then
+  begin
+    // MinValue y MaxValue iguales dejan la validación al evento.
+    TcxCurrencyEditProperties(Descuento.Properties).MaxValue := 0;
+    Descuento.Properties.OnValidate := ValidarDescuentoLinea;
+  end;
   if Assigned(Columnas.ColCantidad) and ReagpEnUso(ParametrosApp) then
   begin
     CrearColumnaHostDocumento(tvLineasAlbaran, SCaptionPesoBrutoCompra,
@@ -2268,7 +2336,7 @@ begin
   ConvertirColumnaAlmacenEnLista(Columnas.ColAlmacen,
     dmmAlbaranesCompra.dsAlmacenesAlbc);
   VincularCantidadesHostDocumentoCompra(Columnas, FTallaColumns,
-    UnidadesMedida);
+    UnidadesMedida, ValidarCantidadRecibida);
   if Assigned(ParametrosApp) then
     CrearColumnasLoteDocumento(tvLineasAlbaran, 'ALBCLIN',
       ActivacionVisualReposicion(ConexionPrincipal, ParametrosApp));
@@ -2396,6 +2464,16 @@ begin
   end
   else if Assigned(FGestorTallas) then
     FGestorTallas.PersistirCeldaActiva(Sender);
+end;
+
+procedure TfrmMtoAlbaranesCompra.ValidarCantidadRecibida(Sender: TObject;
+  var DisplayValue: Variant; var ErrorText: TCaption; var Error: Boolean);
+begin
+  if not Error and (StrToFloatDef(VarToStr(DisplayValue), 0) < 0) then
+  begin
+    Error := True;
+    ErrorText := SCantidadAlbaranCompraNegativa;
+  end;
 end;
 
 procedure TfrmMtoAlbaranesCompra.TallaValidateHook(Sender: TObject;
@@ -2781,7 +2859,22 @@ end;
 procedure TfrmMtoAlbaranesCompra.ActualizarFacturaDestino;
 var
   HayDestino: Boolean;
+  Estado: string;
+  Izquierda: Integer;
 begin
+  Estado := CodigoMtoDataSet(dsTablaG.DataSet, 'ESTADO_ALBC');
+  lblEstadoRecepcion.Caption := Estado;
+  if SameText(Estado, 'CERRADO') and not lblRecepcionBloqueada.Visible then
+    lblEstadoRecepcion.Caption := SNotaRecepcionCerrada;
+  Izquierda := txtCantidadTotal.Left + txtCantidadTotal.Width;
+  if Izquierda < lblCantidadTotal.Left + lblCantidadTotal.Width then
+    Izquierda := lblCantidadTotal.Left + lblCantidadTotal.Width;
+  Inc(Izquierda, ScaleValue(20));
+  lblFacturaDestino.Left := Izquierda;
+  txtNUMERO_FAC_ALBC.Left := Izquierda;
+  btnIrFacturaCreada.Left := Izquierda;
+  txtSERIE_FAC_ALBC.Left := Izquierda + txtNUMERO_FAC_ALBC.Width +
+    ScaleValue(12);
   HayDestino := ClaveMtoDataSet(dsTablaG.DataSet,
     'SERIE_FAC_ALBC', 'NUMERO_FAC_ALBC') <> '';
   lblFacturaDestino.Visible := HayDestino;

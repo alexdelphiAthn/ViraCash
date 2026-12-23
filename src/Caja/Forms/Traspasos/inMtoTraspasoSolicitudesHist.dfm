@@ -25,6 +25,11 @@
               DataBinding.FieldName = 'NUMERO_TRSOL'
               Width = 90
             end
+            object cxGrdDBTabPrinESTADO_TRSOL: TcxGridDBColumn
+              Caption = 'Estado'
+              DataBinding.FieldName = 'ESTADO_TRSOL'
+              Width = 198
+            end
             object cxGrdDBTabPrinINSTANTE_ALTA: TcxGridDBColumn
               Caption = 'Fecha y hora de solicitud'
               DataBinding.FieldName = 'INSTANTE_ALTA'
@@ -91,11 +96,6 @@
               Caption = 'Nombre empleado'
               DataBinding.FieldName = 'NOMBRE_EMPLEADO_TRSOL'
               Width = 170
-            end
-            object cxGrdDBTabPrinESTADO_TRSOL: TcxGridDBColumn
-              Caption = 'Estado'
-              DataBinding.FieldName = 'ESTADO_TRSOL'
-              Width = 135
             end
             object cxGrdDBTabPrinMODO_PETICION_TRSOL: TcxGridDBColumn
               Caption = 'Modo de petici'#243'n'

@@ -11,9 +11,10 @@
         ExplicitHeight = 484
         inherited cxGrdPrincipal: TcxGrid
           inherited cxGrdDBTabPrin: TcxGridDBTableView
+            OptionsBehavior.FocusCellOnTab = True
             OptionsData.Editing = True
             object dbcGrdDBTabPrinCOD_PAIS: TcxGridDBColumn
-              Caption = 'C'#243'digo Pais'
+              Caption = 'C'#243'digo Pa'#237's'
               DataBinding.FieldName = 'CODIGO_PAI_PAI'
               Width = 109
             end

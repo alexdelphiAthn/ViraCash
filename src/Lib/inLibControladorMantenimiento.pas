@@ -144,7 +144,9 @@ end;
 function TControladorMantenimiento.ConsultarCierre: Boolean;
 begin
   Result := True;
-  if FModelo.HayCambiosPendientes then
+  if FModelo.HayCambiosPendientes or
+     (Assigned(FInteraccion.HayEdicionVisual) and
+      FInteraccion.HayEdicionVisual()) then
   begin
     case FInteraccion.ConfirmarCierre() of
       dcGuardar:

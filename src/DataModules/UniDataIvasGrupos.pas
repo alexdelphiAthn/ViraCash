@@ -35,6 +35,8 @@ type
     function GrupoAfectaPrestaShop(
       AConexion: TUniConnection;
       const AGrupoActual, AGrupoAnterior: string): Boolean;
+    function UsosZona(const AZona: string): string;
+    procedure ComprobarZonaPredeterminada(const AZona: string);
   public
     procedure GetCodigoAutoIvaGrupo;
   end;
@@ -42,7 +44,7 @@ type
 implementation
 
 uses
-  inLibMsgComun, UniDataPrestaShopEncolado;
+  inLibMsgComun, inLibErroresBBDD, UniDataPrestaShopEncolado;
 
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
@@ -90,11 +92,88 @@ begin
 end;
 
 procedure TdmIvasGrupos.unqryTablaGBeforeDelete(DataSet: TDataSet);
+var
+  sZona: string;
+  sUsos: string;
 begin
+  sZona := DataSet.FieldByName('IVA_IVAGRP').AsString;
+  sUsos := UsosZona(sZona);
+  if sUsos <> '' then
+    raise EValidacionBBDD.CreateFmt(SErrorBorrarZonaIvaEnUso,
+      [sZona, sUsos]);
   FEncolarPrecioPrestaShop := GrupoAfectaPrestaShop(
     TUniQuery(DataSet).Connection,
-    DataSet.FieldByName('IVA_IVAGRP').AsString,
+    sZona,
     '');
+end;
+
+// Empresas y tipos de IVA que usan la zona, uno por línea. Vacía si se
+// puede borrar: sin zona, la empresa vendería al 0 % (FZ-ISSUE-2106).
+function TdmIvasGrupos.UsosZona(const AZona: string): string;
+var
+  oConsulta: TUniQuery;
+  sFormato: string;
+begin
+  Result := '';
+  oConsulta := TUniQuery.Create(nil);
+  try
+    oConsulta.Connection := unqryTablaG.Connection;
+    oConsulta.SQL.Text :=
+      'SELECT 0 AS TIPO, CODIGO_EMP_EMP AS CODIGO, ' +
+      '       RAZON_SOCIAL_EMP AS NOMBRE ' +
+      '  FROM fza_empresas ' +
+      ' WHERE GRUPO_ZONA_IVA_EMP = :ZONA_EMPRESA ' +
+      ' UNION ALL ' +
+      'SELECT 1, CODIGO_IVA, DESCRIPCION_IVA_IVAGRP ' +
+      '  FROM fza_ivas ' +
+      ' WHERE IVA_IVAGRP = :ZONA_TIPO ' +
+      ' ORDER BY TIPO, CODIGO ' +
+      ' LIMIT 10';
+    oConsulta.ParamByName('ZONA_EMPRESA').AsString := AZona;
+    oConsulta.ParamByName('ZONA_TIPO').AsString := AZona;
+    oConsulta.Open;
+    while not oConsulta.Eof do
+    begin
+      if oConsulta.FieldByName('TIPO').AsInteger = 0 then
+        sFormato := SUsoZonaIvaEmpresa
+      else
+        sFormato := SUsoZonaIvaTipo;
+      if Result <> '' then
+        Result := Result + #13#10;
+      Result := Result + Format(sFormato,
+        [oConsulta.FieldByName('CODIGO').AsString,
+         oConsulta.FieldByName('NOMBRE').AsString]);
+      oConsulta.Next;
+    end;
+  finally
+    FreeAndNil(oConsulta);
+  end;
+end;
+
+// Solo puede haber una zona por defecto. AZona es la que se está grabando;
+// vacía en un alta.
+procedure TdmIvasGrupos.ComprobarZonaPredeterminada(const AZona: string);
+var
+  oConsulta: TUniQuery;
+begin
+  oConsulta := TUniQuery.Create(nil);
+  try
+    oConsulta.Connection := unqryTablaG.Connection;
+    oConsulta.SQL.Text :=
+      'SELECT IVA_IVAGRP, DESCRIPCION_IVA_IVAGRP ' +
+      '  FROM fza_ivas_grupos ' +
+      ' WHERE ESDEFAULT_IVA_IVAGRP = ''S'' ' +
+      '   AND IVA_IVAGRP <> :ZONA ' +
+      ' LIMIT 1';
+    oConsulta.ParamByName('ZONA').AsString := AZona;
+    oConsulta.Open;
+    if not oConsulta.IsEmpty then
+      raise EValidacionBBDD.CreateFmt(SErrorZonaIvaPredeterminadaExistente,
+        [oConsulta.FieldByName('IVA_IVAGRP').AsString,
+         oConsulta.FieldByName('DESCRIPCION_IVA_IVAGRP').AsString]);
+  finally
+    FreeAndNil(oConsulta);
+  end;
 end;
 
 function TdmIvasGrupos.GrupoAfectaPrestaShop(
@@ -114,7 +193,6 @@ end;
 procedure TdmIvasGrupos.unqryTablaGBeforePost(DataSet: TDataSet);
 var
   sCodigo, sCodigoAnterior, sDescripcion: string;
-  unqrySol: TUniQuery;
 begin
   inherited;
   FEncolarPrecioPrestaShop := False;
@@ -133,29 +211,13 @@ begin
        SimbolosProhibidos(sCodigo, PerfilesLectura) then
       raise ERangeError.CreateFmt(SErrorCodigoGrupoIva,
                                   [sCodigo]);
-    if unqryTablaG.FindField('ESDEFAULT_IVA_IVAGRP').AsString = 'S' then
-    begin
-      unqrySol := TUniQuery.Create(nil);
-      try
-        unqrySol.Connection := ConexionPrincipal;
-        unqrySol.SQL.Text := 'SELECT ESDEFAULT_IVA_IVAGRP ' +
-                             '  FROM vi_ivas_grupos ' +
-                             ' WHERE ESDEFAULT_IVA_IVAGRP = ' + QuotedStr('S');
-        if (DataSet.State = dsEdit) then
-          unqrySol.SQL.Text := unqrySol.SQL.Text +
-                               ' AND IVA_IVAGRP <> ' + sCodigo;
-        unqrySol.Open;
-        if (unqrySol.RecordCount > 0) then
-          raise EDataBaseError.Create(SErrorDosGruposIvaPredeterminados);
-      finally
-        FreeAndNil(unqrySol);
-      end;
-    end;
-  GetCodigoAutoIvaGrupo;
   sCodigoAnterior := '';
   if DataSet.State = dsEdit then
     sCodigoAnterior := VarToStr(
       DataSet.FieldByName('IVA_IVAGRP').OldValue);
+  if unqryTablaG.FindField('ESDEFAULT_IVA_IVAGRP').AsString = 'S' then
+    ComprobarZonaPredeterminada(sCodigoAnterior);
+  GetCodigoAutoIvaGrupo;
   FEncolarPrecioPrestaShop := GrupoAfectaPrestaShop(
     TUniQuery(DataSet).Connection,
     DataSet.FieldByName('IVA_IVAGRP').AsString,

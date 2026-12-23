@@ -19,9 +19,9 @@
   TextHeight = 18
   object Panel2: TPanel
     Left = 0
-    Top = 57
+    Top = 85
     Width = 743
-    Height = 580
+    Height = 552
     Align = alClient
     TabOrder = 1
     ExplicitWidth = 741
@@ -35,7 +35,7 @@
       Align = alClient
       BevelKind = bkSoft
       BevelOuter = bvRaised
-      Divider = 300
+      Divider = 422
       Font.Charset = DEFAULT_CHARSET
       Font.Color = clWindowText
       Font.Height = -15
@@ -51,10 +51,21 @@
     Left = 0
     Top = 0
     Width = 743
-    Height = 57
+    Height = 85
     Align = alTop
     TabOrder = 0
     ExplicitWidth = 741
+    object lblDestino: TLabel
+      Left = 441
+      Top = 3
+      Caption = 'Guardar cambios solo para'
+      FocusControl = cmbGrupoUsuario
+    end
+    object lblPrioridad: TLabel
+      Left = 21
+      Top = 57
+      Caption = 'Prioridad de los valores: propio > grupo > Todos > inicial.'
+    end
     object edtBusqueda: TcxButtonEdit
       Left = 21
       Top = 8
@@ -82,10 +93,11 @@
             2F746578743E0D0A3C2F7376673E0D0A}
           Kind = bkGlyph
         end>
+      Properties.OnChange = edtBusquedaChange
       Properties.OnButtonClick = cxButtonEdit1PropertiesButtonClick
       TabOrder = 0
       OnKeyDown = edtBusquedaKeyDown
-      Width = 292
+      Width = 238
     end
     object lblEstadoAmbito: TLabel
       Left = 21
@@ -94,17 +106,18 @@
       Visible = False
     end
     object cmbGrupoUsuario: TcxComboBox
-      Left = 496
-      Top = 15
+      Left = 441
+      Top = 24
+      Properties.DropDownWidth = 350
       Properties.DropDownListStyle = lsFixedList
       Properties.ReadOnly = False
       Properties.OnChange = cmbGrupoUsuarioPropertiesChange
       TabOrder = 1
-      Width = 176
+      Width = 282
     end
     object btnGuardar: TcxButton
-      Left = 319
-      Top = 15
+      Left = 270
+      Top = 8
       Width = 154
       Height = 26
       Caption = '&Guardar (F12)'
@@ -112,6 +125,7 @@
       OnClick = btnGuardarClick
     end
     object btnChangeId: TcxButton
+      Visible = False
       Left = 689
       Top = 0
       Width = 58

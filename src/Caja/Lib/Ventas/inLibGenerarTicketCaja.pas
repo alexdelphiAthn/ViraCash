@@ -180,6 +180,8 @@ begin
   ATicket.LineaSeparadora;
   ATicket.Alinear(alIzquierda);
   ATicket.TextoColumnas(STicketFecha, AModelo.FechaTexto);
+  ATicket.TextoColumnas(STicketEmpresa, AContexto.Clave.Empresa);
+  ATicket.TextoColumnas('Tienda:', AContexto.Clave.Almacen);
   ATicket.TextoColumnas(STicketCaja, AContexto.Clave.Caja);
   ATicket.TextoColumnas(
     STicketEmpleado,

@@ -161,7 +161,9 @@ begin
   FTicket.Alinear(alCentro);
   FTicket.Negrita(True);
   FTicket.SaltarLineas(3);
+  FTicket.EscribirLinea(STicketCopiaClienteApartado);
   FTicket.EscribirLinea(STicketEstadoCuentaDepositos);
+  FTicket.EscribirLinea('Prendas en el almacén de depósitos');
   FTicket.EscribirLinea(
     FormatDateTime(STicketFormatoFechaLarga, FFecha));
   FTicket.Negrita(False);

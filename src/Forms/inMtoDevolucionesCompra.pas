@@ -79,6 +79,7 @@ type
     tvLineasDevolucion:     TcxGridDBTableView;
     cxgrdlvlLineasDevolucion: TcxGridLevel;
     tsProveedor:         TcxTabSheet;
+    lblValoracionDevolucion: TcxLabel;
     cxgrdMovimientosProveedor: TcxGrid;
     tvMovimientosProveedor: TcxGridDBTableView;
     cxgrdlvlMovimientosProveedor: TcxGridLevel;
@@ -352,6 +353,7 @@ type
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
   public
     dmmDevolucionesCompra: TdmDevolucionesCompra;
+    function ContarHijosActivos: Integer; override;
     procedure AplicarEtiquetas; override;
     procedure CrearTablaPrincipal; override;
     procedure ResolverArtSkuActivo(out ACodArt, ACodSku: string); override;
@@ -377,7 +379,7 @@ uses
   inLibFiltroUsuario,
   inLibGridCantidad,
   inLibColumnasDocumento, UniDataColumnasDocumentoRepositorio,
-  UniDataGen,
+  UniDataGen, inLibGestorGuardianBorradoMto,
   inLibBusquedasCompra,
   inLibValidacionDocumento, UniDataValidacionDocumentoRepositorio,
   inLibPresentacionDocumento,
@@ -460,6 +462,11 @@ begin
   FComponer := nil;
 end;
 
+function TfrmMtoDevolucionesCompra.ContarHijosActivos: Integer;
+begin
+  Result := cBorradoConConfirmacionPropia;
+end;
+
 procedure TfrmMtoDevolucionesCompra.cbbSERIE_DEVCPropertiesInitPopup(
   Sender: TObject);
 var
@@ -511,7 +518,10 @@ var
 begin
   FColorPivotCodigos := TDictionary<string, string>.Create;
   btnGenerarAbono.Caption := SCaptionGenerarAbonoDevolucionCompra;
-  btnGenerarAbono.Hint := SHintGenerarAbonoDevolucionCompra;
+  lblValoracionDevolucion.Caption := SValoracionDevolucion;
+  btnGenerarAbono.Hint := SHintGenerarAbonoDevolucionCompra + sLineBreak +
+    SValoracionDevolucion;
+  btnGenerarAbono.ShowHint := True;
   btnDevolverArticuloCompleto.Caption := SCaptionDevolverArticuloCompleto;
   btnDevolverLoteCompleto.Caption := SCaptionDevolverLoteCompleto;
   // Columnas no-bound de tallas y atributos ANTES del inherited.
@@ -558,7 +568,7 @@ begin
     ConfigurarBotonBusquedaDesplegable(btnCODIGO_EMP_DEVC,
       btnCODIGO_EMP_DEVCPropertiesButtonClick);
     VincularAlmacenCabecera(cbbCODIGO_ALM_DEVC, btnCODIGO_EMP_DEVC,
-      dmmDevolucionesCompra.CrearListaAlmacenesCabecera(True));
+      dmmDevolucionesCompra.dsAlmacenesDevc);
     RefrescarAlmacenesCabecera;
     // ListSource del combo de proveedor: busqueda incremental
     // por codigo o por nombre sobre el texto "codigo - nombre".
@@ -2539,6 +2549,20 @@ begin
           [mbOk], 0)
       else
       begin
+        Origen.FieldByName('SERIE').DisplayLabel := SSerieRecepcion;
+        Origen.FieldByName('LINEA').DisplayLabel := SLineaRecepcion;
+        Origen.FieldByName('ALMACEN').DisplayLabel := SAlmacenRecepcion;
+        Origen.FieldByName('DESCRIPCION').DisplayLabel := SDescripcionRecepcion;
+        Origen.FieldByName('LOTE').DisplayLabel := SLoteRecepcion;
+        Origen.FieldByName('CADUCIDAD').DisplayLabel := SCaducidadRecepcion;
+        Origen.FieldByName('REFERENCIA').DisplayLabel := SReferenciaRecepcion;
+        Origen.FieldByName('PORCENTAJE_IVA').DisplayLabel := SIvaRecepcion;
+        if Origen.FieldByName('PRECIO') is TNumericField then
+          TNumericField(Origen.FieldByName('PRECIO')).DisplayFormat :=
+            '#,##0.00 "€"';
+        if Origen.FieldByName('PORCENTAJE_IVA') is TNumericField then
+          TNumericField(Origen.FieldByName('PORCENTAJE_IVA')).DisplayFormat :=
+            '0.##';
         Origen.FieldByName('FECHA').DisplayLabel := 'Fecha';
         Origen.FieldByName('NUMERO').DisplayLabel := 'Albarán';
         Origen.FieldByName('RECIBIDAS').DisplayLabel := 'Recibidas';

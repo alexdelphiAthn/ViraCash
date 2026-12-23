@@ -36,6 +36,7 @@ uses
   JvComponentBase, JvEnterTab, System.Actions, Vcl.ActnList, frxSmartMemo,
   frLocalization, frLanguageSpanish, frxExportBaseImageSettingsDialog,
   frCoreClasses, inLibInformesCajaPersistenciaIntf,
+  inLibContextoSesionIntf,
   inLibCajasDefectoPersistenciaIntf, inLibCajaPantallaInyeccion,
   inLibResumenSeleccionesInforme;
 
@@ -72,6 +73,7 @@ type
     // orden (el item solo guarda el texto "COD - Descripcion").
     FCodigosFP: TStringList;
     FRepositorioPersistencia: IRepositorioInformesCaja;
+    FCajaActiva: TUbicacionSesion;
     FRepositorioCajasDefecto: IRepositorioCajasDefecto;
     FResultado: IResultadoInformeCaja;
     // Totales por forma de pago (y, sumados en el informe, el general).
@@ -116,6 +118,8 @@ begin
   ADependencias.Validar;
   FRepositorioPersistencia := ADependencias.Repositorio;
   FRepositorioCajasDefecto := ADependencias.CajasDefecto;
+  if Assigned(ADependencias.ObtenerUbicacionCaja) then
+    FCajaActiva := ADependencias.ObtenerUbicacionCaja();
   inherited Create(AOwner);
   btnExcel.OnClick := ExportarExcelNativo;
 end;
@@ -191,9 +195,20 @@ begin
   begin
     dteDesde.Date   := EncodeDate(YearOf(Date), MonthOf(Date), 1);
     dteHasta.Date   := Date;
-    edtEmpresa.Text := UbicacionSesion.Empresa;
-    bedAlmacen.Text := UbicacionSesion.Almacen;
-    bedCaja.Text    := UbicacionSesion.Caja;
+    if FCajaActiva.Almacen = '' then
+    begin
+      edtEmpresa.Text := UbicacionSesion.Empresa;
+      bedAlmacen.Text := UbicacionSesion.Almacen;
+      bedCaja.Text := UbicacionSesion.Caja;
+    end
+    else
+    begin
+      edtEmpresa.Text := FCajaActiva.Empresa;
+      bedAlmacen.Text := FCajaActiva.Almacen;
+      bedCaja.Text := FCajaActiva.Caja;
+    end;
+    bedAlmacen.OnExit := dtFechasPropertiesEditValueChanged;
+    bedCaja.OnExit := dtFechasPropertiesEditValueChanged;
     FInicializado   := True;
     CargarFormasPago;
   end;

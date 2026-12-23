@@ -103,11 +103,12 @@ end;
 
 function SqlComparativaVentas(ACriterio: TCriterioComparativaVentas): string;
 var
-  sFecha, sImporte, sAlmacen: string;
+  sFecha, sImporte, sAlmacen, sUnidades: string;
   bCaja: Boolean;
 begin
   bCaja := ACriterio = ccvIngresosCaja;
   sFecha := 'F.FECHA_FAC';
+  sUnidades := 'FL.CANTIDAD_FACLIN';
   // FZ-ISSUE-870: la factura que sustituye a un ticket puede no tener
   // almacen propio. Recuperarlo del origen, sin asumir el de la sesion.
   sAlmacen := 'COALESCE(NULLIF(FL.CODIGO_ALM_FACLIN, ''''),' +
@@ -132,7 +133,13 @@ begin
   begin
     sFecha := 'O.FECHA_OPERACION_OPCAJA';
     sAlmacen := 'O.CODIGO_ALM_OPCAJA';
-    sImporte := 'COALESCE((SELECT SUM(P.IMPORTE_ENTREGADO_PAGO' +
+    // FZ-ISSUE-2082: el anticipo que se descuenta al cerrar un depósito
+    // es una línea contable (ACUENTA, cantidad -1). Si entraba en el
+    // reparto, lo cobrado cambiaba al filtrar por artículo (la línea queda
+    // fuera del filtro) y la prenda perdía su unidad. Lo cobrado se
+    // reparte solo entre las líneas de mercancía.
+    sImporte := 'IF(COALESCE(FL.CODIGO_ART_FACLIN, '''') = ''ACUENTA'', 0,' +
+      ' COALESCE((SELECT SUM(P.IMPORTE_ENTREGADO_PAGO' +
       ' - P.IMPORTE_CAMBIO_PAGO) FROM fza_caja_pagos P' +
       ' WHERE P.CODIGO_EMP_PAGO = O.CODIGO_EMP_OPCAJA' +
       ' AND P.CODIGO_ALM_PAGO = O.CODIGO_ALM_OPCAJA' +
@@ -141,11 +148,15 @@ begin
       ' * FL.TOTAL_FACLIN / ' +
       'NULLIF((SELECT SUM(FT.TOTAL_FACLIN) FROM fza_facturas_lineas FT' +
       ' WHERE FT.SERIE_FAC_FACLIN = FL.SERIE_FAC_FACLIN' +
-      ' AND FT.NUMERO_FAC_FACLIN = FL.NUMERO_FAC_FACLIN), 0), 0)';
+      ' AND FT.NUMERO_FAC_FACLIN = FL.NUMERO_FAC_FACLIN' +
+      ' AND COALESCE(FT.CODIGO_ART_FACLIN, '''') <> ''ACUENTA''), 0), 0))';
+    // Las líneas de anticipo no son prendas: no cuentan unidades.
+    sUnidades := 'IF(COALESCE(FL.CODIGO_ART_FACLIN, '''') IN' +
+      ' (''ACUENTA'', ''ANTICIPO''), 0, FL.CANTIDAD_FACLIN)';
   end;
   Result := 'SELECT DATE(' + sFecha + ') FECHA_DIA,' +
     ' SUM(' + sImporte + ') VENTA,' +
-    ' SUM(FL.CANTIDAD_FACLIN) UNIDADES' +
+    ' SUM(' + sUnidades + ') UNIDADES' +
     ' FROM fza_facturas F JOIN fza_facturas_lineas FL' +
     ' ON FL.SERIE_FAC_FACLIN = F.SERIE_FAC' +
     ' AND FL.NUMERO_FAC_FACLIN = F.NUMERO_FAC';

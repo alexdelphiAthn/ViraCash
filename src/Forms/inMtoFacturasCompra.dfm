@@ -1,5 +1,5 @@
 ﻿inherited frmMtoFacturasCompra: TfrmMtoFacturasCompra
-  Caption = 'Mantenimiento de Borradores de Compra'
+  Caption = 'Facturas de compra'
   ClientHeight = 765
   ClientWidth = 1085
   StyleElements = [seFont, seClient, seBorder]
@@ -183,9 +183,20 @@
                 Top = 30
                 Width = 140
                 Height = 26
-                Caption = 'Cerrar borrador'
+                Caption = 'Cerrar factura'
                 TabOrder = 30
                 OnClick = btnCerrarBorradorClick
+              end
+              object lblOrigenStock: TcxLabel
+                Left = 588
+                Top = 8
+                AutoSize = False
+                Width = 370
+                Height = 60
+                Properties.WordWrap = True
+                ShowHint = True
+                Transparent = True
+                TabOrder = 31
               end
               object lblFacturaRectificada: TcxLabel
                 Left = 588
@@ -1266,8 +1277,8 @@
                   end
                   object colEfeTipo: TcxGridDBColumn
                     Caption = 'Tipo'
-                    DataBinding.FieldName = 'CODIGO_TEFE_EFEC'
-                    Width = 110
+                    DataBinding.FieldName = 'TIPO_VISIBLE'
+                    Width = 175
                   end
                   object colEfeVto: TcxGridDBColumn
                     Caption = 'Vencimiento'
@@ -1469,6 +1480,11 @@
       Top = 567
       StyleElements = [seFont, seClient, seBorder]
       ExplicitTop = 567
+      inherited btnSalir: TcxButton
+        SpeedButtonOptions.CanBeFocused = False
+        OnMouseDown = btnCancelarMouseDown
+        OnMouseUp = btnCancelarMouseUp
+      end
     end
     inherited pButtonBDStat: TPanel
       StyleElements = [seFont, seClient, seBorder]

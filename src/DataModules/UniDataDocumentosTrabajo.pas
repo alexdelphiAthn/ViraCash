@@ -45,6 +45,7 @@ type
       StatementTypes: TStatementTypes; Params: TDAParams);
   private
     FAmbito: TDocTrabajoAmbito;
+    FIdAlta: Int64;
     procedure ConfigurarQueries;
     procedure ConfigurarSqlCabecera;
     procedure ConfigurarQueryCompartidos;
@@ -73,8 +74,10 @@ type
     procedure AsignarMaestroCabecera(ADataSource: TDataSource); override;
     procedure AbrirDetalles; override;
     procedure CambiarAmbito(const AAmbito: TDocTrabajoAmbito);
+    procedure ReposicionarAlta;
     function PuedeEditarDocumentoActual: Boolean;
     function PuedeEnviarDocumentoActual: Boolean;
+    procedure RevisarCantidadesEnvio(out ANegativa, ASuperaStock: Boolean);
     function PuedeArchivarDocumentoActual: Boolean;
     // ENVIADO o ARCHIVADO -> CREADO: el documento vuelve a ser editable
     // y enviable para reutilizarlo.
@@ -962,6 +965,29 @@ begin
       unqryTablaG.FieldByName('ESTADO_DTR').AsString);
 end;
 
+procedure TdmDocumentosTrabajo.RevisarCantidadesEnvio(
+  out ANegativa, ASuperaStock: Boolean);
+var
+  Consulta: TUniQuery;
+begin
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := unqryLineas.Connection;
+    Consulta.SQL.Text :=
+      'SELECT MIN(CANTIDAD_DTL) < 0 AS NEGATIVA, ' +
+      'MAX(CANTIDAD_DTL > 0 AND CANTIDAD_DTL > CANTIDAD_STOCK_DTL) ' +
+      'AS SUPERA FROM fza_documentos_trabajo_lineas ' +
+      'WHERE ID_DTR_DTL = :DOC';
+    Consulta.ParamByName('DOC').AsLargeInt :=
+      unqryTablaG.FieldByName('ID_DTR').AsLargeInt;
+    Consulta.Open;
+    ANegativa := Consulta.FieldByName('NEGATIVA').AsInteger = 1;
+    ASuperaStock := Consulta.FieldByName('SUPERA').AsInteger = 1;
+  finally
+    Consulta.Free;
+  end;
+end;
+
 function TdmDocumentosTrabajo.PuedeEnviarDocumentoActual: Boolean;
 begin
   Result :=
@@ -1233,8 +1259,22 @@ begin
   end;
 end;
 
+procedure TdmDocumentosTrabajo.ReposicionarAlta;
+begin
+  if (FIdAlta > 0) and unqryTablaG.Active then
+  begin
+    if not unqryTablaG.Locate('ID_DTR', FIdAlta, []) then
+    begin
+      RecargarAmbitoActual;
+      unqryTablaG.Locate('ID_DTR', FIdAlta, []);
+    end;
+  end;
+  FIdAlta := 0;
+end;
+
 procedure TdmDocumentosTrabajo.unqryTablaGAfterInsert(DataSet: TDataSet);
 begin
+  FIdAlta := 0;
   DataSet.FieldByName('TITULO_DTR').AsString :=
     'Documento de trabajo ' + FormatDateTime('dd/mm/yyyy hh:nn', Now);
   DataSet.FieldByName('TIPO_DTR').AsString := 'GENERAL';
@@ -1446,6 +1486,8 @@ begin
   begin
     raise ERangeError.Create(SErrorSkuLineaDocumentoTrabajoObligatorio);
   end;
+  if DataSet.FieldByName('CANTIDAD_DTL').AsFloat < 0 then
+    raise EValidacionBBDD.Create(SErrorCantidadNegativaDTR);
   if SameText(DataSet.FieldByName('ORIGEN_DTL').AsString, 'MANUAL') then
     CompletarOrigenLineaManual(DataSet);
   if DataSet.FieldByName('INSTANTE_STOCK_DTL').IsNull then
@@ -1621,6 +1663,8 @@ end;
 
 procedure TdmDocumentosTrabajo.unqryProtegidaAfterUpdateExecute(
   Sender: TDataSet; StatementTypes: TStatementTypes; Params: TDAParams);
+var
+  Consulta: TUniQuery;
 begin
   if ((stInsert in StatementTypes) or
       (stUpdate in StatementTypes) or
@@ -1631,6 +1675,19 @@ begin
     // otra sesion lo envio o archivo entre la lectura y el Post, 0 filas
     // significa conflicto y nunca debe aceptarse como una escritura valida.
     raise ERangeError.Create(SErrorModificarDocumentoTrabajoNoPermitido);
+  end;
+  // La clave es de esta conexión. Capturarla antes de insertar detalles.
+  if (Sender = unqryTablaG) and (stInsert in StatementTypes) then
+  begin
+    Consulta := TUniQuery.Create(nil);
+    try
+      Consulta.Connection := unqryTablaG.Connection;
+      Consulta.SQL.Text := 'SELECT LAST_INSERT_ID()';
+      Consulta.Open;
+      FIdAlta := Consulta.Fields[0].AsLargeInt;
+    finally
+      Consulta.Free;
+    end;
   end;
 end;
 

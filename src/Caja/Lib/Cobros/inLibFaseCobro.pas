@@ -226,6 +226,7 @@ type
     function TieneArticulosDevueltos: Boolean;
     function ImporteDevolucionParaCredito: Currency;
     function EsCobroSoloDepositos: Boolean;
+    function ValidarExcesosPago: TResultadoValidacion;
     function ValidarParaCobro: TResultadoValidacion;
     function ValidarSignoPagos: TResultadoValidacion;
     function ObtenerDatosPagosParaGrabar: TArray<TFormaPagoItem>;
@@ -310,7 +311,7 @@ resourcestring
     'Indique el nombre de quien aparta las prendas.';
   SAdvertenciaCobroIncompleto =
     'Cobro incompleto. Pendiente: %m' + sLineBreak +
-    '¿Desea dejarlo en cuenta?';
+    'Para dejar el pendiente en cuenta, pulse A cuenta / crédito (F7).';
   SErrorLimitePagoEfectivo =
     'No se puede cobrar en efectivo %m.' + sLineBreak + sLineBreak +
     'La Ley 7/2012 (art. 7, en la redacción de la Ley 11/2021) prohíbe ' +
@@ -1190,6 +1191,18 @@ begin
     Result := TResultadoValidacion.OK;
 end;
 
+function TDatosFaseCobro.ValidarExcesosPago: TResultadoValidacion;
+begin
+  Result := TResultadoValidacion.OK;
+  if not EsDevolucionEconomica then
+  begin
+    Result := ValidarLimiteEfectivo;
+    if Result.Valido and (FImporteExcesoSinCambio > 0.001) then
+      Result := TResultadoValidacion.Error(
+        Format(SErrorExcesoPagoSinCambio, [FImporteExcesoSinCambio]));
+  end;
+end;
+
 function TDatosFaseCobro.ValidarParaCobro: TResultadoValidacion;
 var
   TotalCobrado: Currency;
@@ -1219,15 +1232,12 @@ begin
     if Result.Valido then
       Result := ValidarVale;
     if Result.Valido then
-      Result := ValidarLimiteEfectivo;
+      Result := ValidarExcesosPago;
     if Result.Valido then
     begin
       TotalCobrado := FImporteEntregado + FImporteDejarCuenta;
       if (TotalCobrado = 0) and (FImporteTotalPagar > 0) then
         Result := TResultadoValidacion.Error(SErrorPagoNoIndicado)
-      else if FImporteExcesoSinCambio > 0.001 then
-        Result := TResultadoValidacion.Error(
-          Format(SErrorExcesoPagoSinCambio, [FImporteExcesoSinCambio]))
       else if (FImportePendiente > 0.01) and
               (FImporteDejarCuenta = 0) then
         Result := TResultadoValidacion.Advertencia(

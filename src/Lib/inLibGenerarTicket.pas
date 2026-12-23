@@ -459,9 +459,6 @@ begin
     FTicket.TextoColumnas(STicketDescuento,
       Format('%.2f', [-cDescuento]) + ' €', N_CHAR_LIN, cfDescuento);
   end;
-  if FDatosCobro.ImporteValeRecogido > 0 then
-    FTicket.TextoColumnas(STicketValeRecogido,
-      Format('-%.2f', [FDatosCobro.ImporteValeRecogido]) + ' €');
   FTicket.TextoColumnas(
     STicketACobrar,
     Format('%.2f', [FCabecera.TotalLiquido]) + ' €', N_CHAR_LIN, cfTotal);
@@ -473,12 +470,13 @@ var
   dImporte: Double;
   sFormaPago: string;
   sReferencia: string;
-  oCampoReferencia: TField;
+  oCampoReferencia, oCampoCodigo: TField;
 begin
   FTicket.Alinear(alIzquierda);
   FTicket.Negrita(True);
   oCampoReferencia :=
     FDatosCobro.MemTablePagos.FindField('REFERENCIA');
+  oCampoCodigo := FDatosCobro.MemTablePagos.FindField('CODIGO_FP_CFP');
   FDatosCobro.MemTablePagos.First;
   while not FDatosCobro.MemTablePagos.Eof do
   begin
@@ -489,14 +487,18 @@ begin
     sReferencia := '';
     if oCampoReferencia <> nil then
       sReferencia := Trim(oCampoReferencia.AsString);
+    // El cobro usa el código del vale también como descripción.
+    if Assigned(oCampoCodigo) and SameText(oCampoCodigo.AsString, 'VALE') and
+       SameText(sReferencia, Trim(sFormaPago)) then
+      sFormaPago := 'VALE';
     // FZ-ISSUE-200: en una devolucion el importe entregado es negativo.
     if Abs(dImporte) > 0.001 then
     begin
       FTicket.TextoColumnas(
-        UpperCase(sFormaPago), Format('%.2f', [dImporte]) + ' €',
+        NombrePagoTicket(sFormaPago), Format('%.2f', [dImporte]) + ' €',
         N_CHAR_LIN, cfPago);
       // FZ-ISSUE-933: la referencia (bono, vale...) justifica el pago.
-      // En un vale canjeado la descripción ya es su código: no repetirla.
+      // La referencia solo se imprime una vez.
       if (sReferencia <> '') and
          not SameText(sReferencia, Trim(sFormaPago)) then
         FTicket.EscribirLinea(Copy(

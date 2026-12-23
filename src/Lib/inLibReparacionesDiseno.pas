@@ -295,20 +295,28 @@ end;
 procedure TDisenoReparacion.Firmas(const ATexto: string);
 var
   oBanda: TfrxMasterData;
-  oTexto: TfrxMemoView;
+  oTexto, oCliente, oTaller: TfrxMemoView;
+  dAncho, dAlto: Extended;
 begin
   oBanda := Banda('Firmas');
   oBanda.AllowSplit := False;
   oTexto := Texto(oBanda, ATexto, 0, 0, FAncho, 9);
+  dAncho := FAncho;
+  if not FEstrecho then
+    dAncho := (FAncho - 32) / 2;
+  oCliente := Texto(oBanda, SImpresoFirmaCliente, 0, oTexto.Height + 48,
+    dAncho, 9);
   if FEstrecho then
-    oTexto := Texto(oBanda, SImpresoFirmasTicket, 0,
-      oTexto.Height + 48, FAncho, 9)
+    oTaller := Texto(oBanda, SImpresoFirmaTaller, 0,
+      oCliente.Top + oCliente.Height + 48, dAncho, 9)
   else
-    oTexto := Texto(oBanda, SImpresoFirmas, 0,
-      oTexto.Height + 48, FAncho, 9);
-  oTexto.Frame.Typ := [ftTop];
-  oTexto.Frame.Color := COLOR_LINEA;
-  CerrarBanda(oBanda, oTexto.Top + oTexto.Height + 10);
+    oTaller := Texto(oBanda, SImpresoFirmaTaller, dAncho + 32,
+      oCliente.Top, dAncho, 9);
+  oCliente.Frame.Typ := [ftTop];
+  oCliente.Frame.Color := COLOR_LINEA;
+  oTaller.Frame.Assign(oCliente.Frame);
+  dAlto := Max(oCliente.Top + oCliente.Height, oTaller.Top + oTaller.Height);
+  CerrarBanda(oBanda, dAlto + 10);
 end;
 
 procedure TDisenoReparacion.Pie(const AReferencia: string);

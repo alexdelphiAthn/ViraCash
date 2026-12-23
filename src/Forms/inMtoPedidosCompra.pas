@@ -1073,6 +1073,7 @@ begin
       TallaEditValueChangedHook, TallaValidateHook);
     oConfigPivote := CrearConfigPivoteDocumentoCompra(oBase,
       FGestorTallas);
+    oConfigPivote.AvisoCantidadNegativa := SCantidadPedidaNegativa;
     FPivote := TGridPivoteCompra.Create(
       oConfigPivote,
       CrearRepositorioGridPivoteCompraUniDAC(ConexionPrincipal));
@@ -2267,6 +2268,7 @@ begin
     CfgPV.TextoBandaAAlbaranar := SCaptionColumnaPedidoARecibir;
     CfgPV.OnPendienteCancelado := PedidoCancelado;
     CfgPV.AlLimitarCantidadServicio := AvisarCantidadRecepcionLimitada;
+    CfgPV.AvisoCantidadNegativa := SCantidadPedidaNegativa;
     CfgPV.AlRechazarCantidadPedida := AvisarPedidoInferiorRecibido;
     CfgPV.CampoPorcentajeDto := 'PORCENTAJE_DTO_PEDCLIN';
     CfgPV.FieldImporteLinea := 'TOTAL_PEDCLIN';
@@ -2582,13 +2584,19 @@ end;
 procedure TfrmMtoPedidosCompra.PedidaCampoValidate(Sender: TObject;
   var DisplayValue: Variant; var ErrorText: TCaption; var Error: Boolean);
 var
-  Recibida: Double;
+  Pedida, Recibida: Double;
 begin
   if not Error then
   begin
+    Pedida := StrToFloatDef(VarToStr(DisplayValue), 0);
     Recibida := dmmPedidosCompra.unqryPedidosCompraLineas.FieldByName(
       'CANTIDAD_RECIBIDA_PEDCLIN').AsFloat;
-    if StrToFloatDef(VarToStr(DisplayValue), 0) < Recibida then
+    if Pedida < 0 then
+    begin
+      Error := True;
+      ErrorText := SCantidadPedidaNegativa;
+    end
+    else if Pedida < Recibida then
     begin
       Error := True;
       ErrorText := Format(SAvisoPedidoInferiorRecibido,

@@ -40,6 +40,9 @@ type
     cxGrdDBTabPrinID_DEPOSITO_DEP: TcxGridDBColumn;
     cxGrdDBTabPrinCODIGO_EMPRESA_DEP: TcxGridDBColumn;
     cxGrdDBTabPrinCODIGO_CLIENTE_DEP: TcxGridDBColumn;
+    colNombreCliente: TcxGridDBColumn;
+    colTienda: TcxGridDBColumn;
+    colPendienteDeposito: TcxGridDBColumn;
     cxGrdDBTabPrinCODIGO_ARTICULO_DEP: TcxGridDBColumn;
     cxGrdDBTabPrinCODIGO_UNIDAD_DEP: TcxGridDBColumn;
     cxGrdDBTabPrinLOTE_DEP: TcxGridDBColumn;
@@ -92,6 +95,7 @@ type
       const AReimpresion: TDependenciasReimpresionCaja;
       const AObtenerUbicacionCaja: TFunc<TUbicacionSesion>); reintroduce;
       overload;
+    function PuedeAccionMto(AAccion: TAccionPermisoMto): Boolean; override;
     procedure CrearTablaPrincipal; override;
     function PrepararReapertura: Boolean;
     procedure TrasPrecargaAsync; override;
@@ -108,6 +112,7 @@ uses
 {$R *.dfm}
 
 resourcestring
+  SClienteNoExiste = 'No existe el cliente %s. Revise el código.';
   SErrorCargaDepositosCliente =
     'No se pudieron cargar los depósitos de clientes.';
 
@@ -159,9 +164,21 @@ begin
   inherited;
 end;
 
+function TfrmMtoDepositosCliente.PuedeAccionMto(
+  AAccion: TAccionPermisoMto): Boolean;
+begin
+  Result := (AAccion in [apmConsultar, apmImprimir, apmExcel]) and
+    inherited PuedeAccionMto(AAccion);
+end;
+
 procedure TfrmMtoDepositosCliente.CrearTablaPrincipal;
 begin
   inherited;
+  dsTablaG.AutoEdit := False;
+  cxGrdDBTabPrin.OptionsData.Editing := False;
+  cxGrdDBTabPrin.OptionsData.Inserting := False;
+  cxGrdDBTabPrin.OptionsData.Deleting := False;
+  btnGrabar.Visible := False;
   dmmDepositosCliente := tdmDataModule as TdmDepositosCliente;
   dmmDepositosCliente.AsignarUbicacionCaja(FObtenerUbicacionCaja());
   pkFieldName := 'ID_DEPOSITO_DEP';
@@ -254,10 +271,19 @@ begin
   Codigo := '';
   if dsTablaG.DataSet.Active and not dsTablaG.DataSet.IsEmpty then
     Codigo := dsTablaG.DataSet.FieldByName('CODIGO_CLI_DEP').AsString;
-  if InputQuery(STextoExtractoDeCuentaCaja, STextoCodigoDeClienteCaja, Codigo)
-    then
-    if Trim(Codigo) <> '' then
+  while InputQuery_fza(STextoExtractoDeCuentaCaja,
+    STextoCodigoDeClienteCaja, Codigo) do
+  begin
+    Codigo := Trim(Codigo);
+    if Codigo = '' then
+      Exit;
+    if dmmDepositosCliente.ExisteCliente(Codigo) then
+    begin
       AbrirCuenta(Codigo, False);
+      Exit;
+    end;
+    ShowMessage_fza(Format(SClienteNoExiste, [Codigo]));
+  end;
 end;
 
 // Resguardo de la operacion de caja que creo el deposito, en vista

@@ -46,7 +46,9 @@ type
     function AlmacenesTaras(const AEmpresa: string):
       TArray<TAlmacenRetiradaLotes>;
     function AlmacenesBaja: TArray<TAlmacenRetiradaLotes>;
-    function StockSinLote(const AAlmacen, ASku: string): Double;
+    function StockSinLote(const AAlmacen, ASku: string;
+      out AArticulo: string; out AConLote: Double): Double;
+    function AnularBaja(const AAlmacen, ASalida, AUsuario: string): string;
     function ConsultarBajas(const AAlmacen: string; ADesde, AHasta: TDateTime;
       AMotivo: Integer): TDataSet;
   end;
@@ -101,26 +103,58 @@ begin
 end;
 
 function TRepositorioRetiradaLotes.StockSinLote(
-  const AAlmacen, ASku: string): Double;
+  const AAlmacen, ASku: string; out AArticulo: string;
+  out AConLote: Double): Double;
 var
   Datos: TUniQuery;
 begin
-  Datos := FLecturas.Consulta('SELECT S.CANTIDAD_STK ' +
-    'FROM fza_articulos_stockactual S JOIN fza_almacenes M ' +
-    'ON M.CODIGO_ALM_ALM = S.CODIGO_ALM_STK ' +
+  Datos := FLecturas.Consulta('SELECT A.DESCRIPCION_ART, ' +
+    'SUM(IF(S.LOTE_STK = '''', S.CANTIDAD_STK, 0)), ' +
+    'SUM(IF(S.LOTE_STK <> '''', S.CANTIDAD_STK, 0)) ' +
+    'FROM fza_articulos_skus K CROSS JOIN fza_almacenes M ' +
+    'JOIN fza_articulos A ON A.CODIGO_ART_ART = K.CODIGO_ART_SKU ' +
+    'LEFT JOIN fza_articulos_stockactual S ' +
+    'ON S.CODIGO_ALM_STK = M.CODIGO_ALM_ALM ' +
+    'AND S.CODIGO_UNIDAD_STK = K.CODIGO_UNIDAD_SKU ' +
     'WHERE M.CODIGO_EMP_ALM = :EMP AND M.ESACTIVO_ALM = ''S'' ' +
-    'AND (:RESTRICCION = '''' OR S.CODIGO_ALM_STK = :RESTRICCION) ' +
-    'AND S.CODIGO_ALM_STK = :ALM AND S.CODIGO_UNIDAD_STK = :SKU ' +
-    'AND S.LOTE_STK = ''''');
+    'AND (:RESTRICCION = '''' OR M.CODIGO_ALM_ALM = :RESTRICCION) ' +
+    'AND M.CODIGO_ALM_ALM = :ALM AND K.CODIGO_UNIDAD_SKU = :SKU ' +
+    'GROUP BY A.DESCRIPCION_ART');
   try
     Datos.ParamByName('EMP').AsString := FEmpresa;
     Datos.ParamByName('RESTRICCION').AsString := FAlmacenRestringido;
     Datos.ParamByName('ALM').AsString := AAlmacen;
     Datos.ParamByName('SKU').AsString := ASku;
     Datos.Open;
-    Result := Datos.Fields[0].AsFloat;
+    if Datos.IsEmpty then
+      raise EArgumentException.CreateFmt(SNoExisteSkuBaja, [ASku]);
+    AArticulo := Datos.Fields[0].AsString;
+    Result := Datos.Fields[1].AsFloat;
+    AConLote := Datos.Fields[2].AsFloat;
   finally
     Datos.Free;
+  end;
+end;
+
+function TRepositorioRetiradaLotes.AnularBaja(
+  const AAlmacen, ASalida, AUsuario: string): string;
+begin
+  if (FAlmacenRestringido <> '') and
+     not SameText(FAlmacenRestringido, AAlmacen) then
+    raise EArgumentException.Create(SErrorRetiradaAlmacen);
+  if FConexion.InTransaction then
+    raise EArgumentException.Create(
+      STextoFinaliceLaOperacionActualAntesDeRetirarComun);
+  FConexion.StartTransaction;
+  try
+    Result := ObtenerSiguienteContador(FConexion, 'MV', AUsuario);
+    FConexion.ExecSQL(
+      'CALL PRC_FZA_BAJA_SIN_LOTE_ANULAR(:EMP,:ALM,:SAL,:ENT,:USR)',
+      [FEmpresa, AAlmacen, ASalida, Result, AUsuario]);
+    FConexion.Commit;
+  except
+    FConexion.Rollback;
+    raise;
   end;
 end;
 
@@ -133,6 +167,7 @@ begin
   Datos := FLecturas.Consulta('SELECT R.INSTANTE_LRET, R.CODIGO_ALM_LRET, ' +
     'R.CODIGO_UNIDAD_LRET, R.CANTIDAD_LRET, R.MOTIVO_LRET, ' +
     'R.USUARIO_ALTA, R.NUMERO_MOV_LRET, ' +
+    'R.OBSERVACIONES_LRET, R.NUMERO_MOV_DESTINO_LRET, ' +
     'COALESCE(NULLIF(TRIM(A.TIPO_CANTIDAD_ART), ''''), ''Uds'') AS UNIDAD ' +
     'FROM fza_lotes_retiradas R ' +
     'LEFT JOIN fza_articulos A ON A.CODIGO_ART_ART = R.CODIGO_ART_LRET ' +
@@ -246,7 +281,12 @@ begin
       Datos.ParamByName('TIPO_DOC').AsString := 'TR';
       Datos.ParamByName('SERIE').AsString := 'RL';
     end;
-    Datos.ParamByName('DOC').AsString := Copy(AOrden.Id, 1, 20);
+    if AOrden.EsBajaSinLote then
+      Datos.ParamByName('DOC').AsString := Copy(AOrden.Id, 1, 20)
+    else if (AIndice = 1) and not AEntrada then
+      Datos.ParamByName('DOC').AsString := Result
+    else
+      Datos.ParamByName('DOC').AsString := AOrden.Lineas[0].NumeroMovimiento;
     Datos.ParamByName('LIN').AsString := IntToStr(AIndice);
     Datos.ParamByName('EMP').AsString := AOrden.Empresa;
     Datos.ParamByName('ALM').AsString := Almacen;
@@ -284,12 +324,13 @@ begin
   Datos := FLecturas.Consulta('INSERT INTO fza_lotes_retiradas (' +
     'ID_LRET, LINEA_LRET, ESADICIONAL_LRET, INSTANTE_LRET, ' +
     'ESURGENTE_LRET, CODIGO_EMP_LRET, EMPLEADO_LRET, MOTIVO_LRET, ' +
+    'OBSERVACIONES_LRET, ' +
     'DESTINO_LRET, CODIGO_ALM_DESTINO_LRET, CODIGO_ART_LRET, ' +
     'CODIGO_UNIDAD_LRET, DESCRIPCION_LRET, LOTE_LRET, ' +
     'FECHA_CADUCIDAD_LRET, CANTIDAD_LRET, CODIGO_ALM_LRET, UBICACION_LRET, ' +
     'NUMERO_MOV_LRET, NUMERO_MOV_DESTINO_LRET, INSTANTE_ALTA, USUARIO_ALTA) ' +
     'VALUES (:ID, :LIN, :ADIC, :INST, :URG, :EMP, :EMPL, :MOT, ' +
-    ':DESTINO, NULLIF(:DEST, ''''), :ART, :SKU, :DESCR, :LOTE, :FECHA, ' +
+    ':OBS, :DESTINO, NULLIF(:DEST, ''''), :ART, :SKU, :DESCR, :LOTE, :FECHA, ' +
     ':CANT, :ALM, ' +
     ':UBI, NULLIF(:MOV, ''''), NULLIF(:MOVDEST, ''''), :INST, :USR)');
   try
@@ -304,6 +345,7 @@ begin
       Datos.ParamByName('URG').AsString := 'S';
     Datos.ParamByName('EMP').AsString := AOrden.Empresa;
     Datos.ParamByName('EMPL').AsString := AOrden.Empleado;
+    Datos.ParamByName('OBS').AsString := Trim(AOrden.Observaciones);
     Datos.ParamByName('MOT').AsString := IntToStr(Ord(AOrden.Motivo));
     if AOrden.EsBajaSinLote then
       Datos.ParamByName('DESTINO').AsString := 'BAJA'
@@ -348,6 +390,11 @@ begin
     FLecturas.ValidarAlmacen(FEmpresa,
       Result.Lineas[Indice].CodigoAlmacen, False);
     FLecturas.Completar(FEmpresa, Result.Lineas[Indice], Coste);
+    if not Result.EsBajaSinLote and (Result.Motivo = mrlCaducidad) and
+       ((Result.Lineas[Indice].FechaCaducidad <= 0) or
+        (Trunc(Result.Lineas[Indice].FechaCaducidad) >= Date)) then
+      raise Exception.CreateFmt(SErrorFechaRetirada,
+        [Result.Lineas[Indice].Lote]);
     Result.Lineas[Indice].NumeroMovimiento :=
       Mover(Result, Result.Lineas[Indice], Indice + 1, False, Coste);
     if not Result.EsBajaSinLote then
@@ -427,6 +474,7 @@ begin
   AOrden.Empresa := ADatos.FieldByName('CODIGO_EMP_LRET').AsString;
   AOrden.Empleado := ADatos.FieldByName('EMPLEADO_LRET').AsString;
   AOrden.Usuario := ADatos.FieldByName('USUARIO_ALTA').AsString;
+  AOrden.Observaciones := ADatos.FieldByName('OBSERVACIONES_LRET').AsString;
   AOrden.Motivo := TMotivoRetiradaLote(
     ADatos.FieldByName('MOTIVO_LRET').AsInteger);
   AOrden.AlmacenDestino :=
@@ -438,7 +486,7 @@ function TRepositorioRetiradaLotes.Leer(const AId: string):
 const
   CAMPOS = 'ID_LRET, INSTANTE_LRET, ESURGENTE_LRET, CODIGO_EMP_LRET, ' +
     'EMPLEADO_LRET, USUARIO_ALTA, MOTIVO_LRET, DESTINO_LRET, ' +
-    'CODIGO_ALM_DESTINO_LRET, ' +
+    'CODIGO_ALM_DESTINO_LRET, OBSERVACIONES_LRET, ' +
     'CODIGO_ART_LRET, CODIGO_UNIDAD_LRET, DESCRIPCION_LRET, LOTE_LRET, ' +
     'FECHA_CADUCIDAD_LRET, CANTIDAD_LRET, CODIGO_ALM_LRET, UBICACION_LRET, ' +
     'NUMERO_MOV_LRET, NUMERO_MOV_DESTINO_LRET, ESADICIONAL_LRET';

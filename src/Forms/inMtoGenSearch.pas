@@ -574,6 +574,11 @@ end;
 procedure TfrmMtoSearch.FormShow(Sender: TObject);
 begin
   inherited;
+  if SameText(Name, 'frmMtoArtFacSearch') then
+  begin
+    lblTablaOrigen.Visible := False;
+    lblEditMode.Visible := False;
+  end;
   edtBusqGlobal.SetFocus;
 end;
 

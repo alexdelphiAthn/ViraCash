@@ -53,7 +53,6 @@ uses
 type
   TfrmMtoUsuarios = class(TfrmMtoGen)
     cxGrdDBTabPrinUSUARIO_USUARIO: TcxGridDBColumn;
-    cxGrdDBTabPrinPASSWORD_USUARIO: TcxGridDBColumn;
     cxGrdDBTabPrinGRUPO_USUARIO: TcxGridDBColumn;
     cxGrdDBTabPrinEMPRESADEF_USUARIO: TcxGridDBColumn;
     cxGrdDBTabPrinULTIMOLOGIN_USUARIO: TcxGridDBColumn;
@@ -132,7 +131,7 @@ begin
         dsTablaG.DataSet.Edit;
       dmmUsuarios.unqryTablaG.FieldByName('PASSWORD_USU').AsString :=
         sMd5(sContrasenaNueva);
-      dmmUsuarios.unqryTablaG.Post;
+      // La contraseña queda en edición hasta Grabar o Cancelar.
     finally
       sContrasenaNueva := '';
     end;
@@ -184,10 +183,6 @@ begin
     dmmUsuarios.unqryTablaG.FieldByName('CAJA_DEFECTO_USU').AsString :=
       sCaja;
     dmmUsuarios.ActualizarRazonSocialEmpresa;
-    // El usuario nuevo se graba al ponerle la contraseña: hasta entonces
-    // la elección queda en la fila, sin el aviso de que falta.
-    if dsTablaG.DataSet.State <> dsInsert then
-      dmmUsuarios.unqryTablaG.Post;
   end;
 end;
 

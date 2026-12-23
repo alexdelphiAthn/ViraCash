@@ -98,6 +98,9 @@ resourcestring
   SInfoDistribucionSinLineas =
     'El documento de trabajo no tiene unidades con talla y almacén para ' +
     'repartir.';
+  SUnidadesDistribucionNegativas =
+    'Las unidades no pueden ser negativas. Se conserva la cantidad anterior.';
+  SResumenPropuestasPendientes = 'Propuestas pendientes de traspaso %d';
   SInfoDistribucionGuardada =
     'Reparto guardado: %d propuestas de traspaso pendientes.';
   SInfoRepartoAutomaticoHecho =
@@ -147,8 +150,8 @@ resourcestring
   SCaptionColMotivoPropuesta = 'Motivo';
   SCaptionColResolucionPropuesta = 'Resuelta';
   STextoEstadoPropuestaPendiente = 'Pendiente';
-  STextoEstadoPropuestaTrasladada = 'Trasladado';
-  STextoEstadoPropuestaTrasladadaParcial = 'Trasladado parcial';
+  STextoEstadoPropuestaTrasladada = 'Traspasado';
+  STextoEstadoPropuestaTrasladadaParcial = 'Traspasado parcial';
   STextoEstadoPropuestaNoAceptada = 'No aceptado';
   SFormatoTraspasoPropuesta = '%s %s/%s';
   SInfoSeleccionarPropuesta =
@@ -200,7 +203,7 @@ resourcestring
   SCaptionPropuestaTraspasada = 'Traspasado';
   SCaptionPropuestaTraspasadaParcial = 'Traspasado parcial';
   SInfoPropuestaParcialCerrada =
-    'La propuesta %d se da por trasladada con lo ya traspasado: lo que ' +
+    'La propuesta %d se da por traspasada con lo ya traspasado: lo que ' +
     'faltaba vuelve a estar por repartir.';
 
   // --- Documento de trabajo y albarán de compra -----------------------------
@@ -231,7 +234,7 @@ resourcestring
   STextoAyudaHistorialDistribucion =
     'Elija un documento de trabajo y pulse Distribuir para repartirlo ' +
     'entre las tiendas. Debajo, el historial de las propuestas de ' +
-    'traspaso y su estado: pendiente, trasladado o no aceptado.';
+    'traspaso y su estado: pendiente, traspasado o no aceptado.';
   SInfoElegirDocumentoDistribucion =
     'Elija el documento de trabajo que quiere distribuir.';
   SErrorMotivoNoAceptarObligatorio =

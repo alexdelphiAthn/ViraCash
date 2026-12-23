@@ -29,6 +29,7 @@ type
   TResultadoBuscarSerie = record
     Encontrada: Boolean;
     Articulos: Integer;
+    Codigos: TArray<string>;
     Sku: string;
     Serie: string;
     Articulo: string;
@@ -51,7 +52,7 @@ type
     procedure DataModuleCreate(Sender: TObject);
     procedure DataModuleDestroy(Sender: TObject);
   private
-    procedure LeerCatalogo(AConsulta: TUniQuery;
+    procedure LeerCatalogo(AConsulta: TUniQuery; const ASku: string;
       var AResultado: TResultadoBuscarSerie);
     function DatosGarantia(const ASerie, ASku: string): TDatosSerieGarantia;
   public
@@ -59,8 +60,9 @@ type
     dsReclamaciones: TDataSource;
     // AConGarantias: consulta también la garantía y las reclamaciones
     // (solo con appGarantias; sin él, las tablas pueden no existir).
+    procedure LimpiarResultados;
     function Buscar(const ASerie: string;
-      AConGarantias: Boolean): TResultadoBuscarSerie;
+      AConGarantias: Boolean; const ASku: string = ''): TResultadoBuscarSerie;
   end;
 
 implementation
@@ -70,7 +72,7 @@ implementation
 {$R *.dfm}
 
 uses
-  UniDataGarantiasReclamaciones;
+  UniDataGarantiasReclamaciones, inLibMsgLotesConsultas;
 
 const
   SQL_HISTORICO = 'CALL PRC_FZA_LOTES_HISTORICO(:SKU, :LOTE)';
@@ -82,7 +84,8 @@ const
     '       COALESCE(G.MOTIVO_GAR, '''') AS MOTIVO_GAR, ' +
     '       G.FECHA_FIN_GARANTIA_GAR ' +
     '  FROM fza_garantias_reclamaciones G ' +
-    ' WHERE G.LOTE_GAR = :LOTE OR G.LOTE_SUSTITUTO_GAR = :LOTE ' +
+    ' WHERE (G.LOTE_GAR = :LOTE OR G.LOTE_SUSTITUTO_GAR = :LOTE) ' +
+    '   AND G.CODIGO_UNIDAD_GAR = :SKU ' +
     ' ORDER BY G.FECHA_RECLAMACION_GAR DESC, G.ID_GAR DESC';
 
 procedure ForceReferenceToClass(C: TClass);
@@ -117,6 +120,7 @@ end;
 // Varias filas por SKU (una por almacén con stock): se resume la primera
 // SKU y sus almacenes.
 procedure TdmBuscarSerie.LeerCatalogo(AConsulta: TUniQuery;
+  const ASku: string;
   var AResultado: TResultadoBuscarSerie);
 var
   oSkus: TStringList;
@@ -126,6 +130,18 @@ begin
   try
     oSkus.Sorted := True;
     oSkus.Duplicates := dupIgnore;
+    while not AConsulta.Eof do
+    begin
+      oSkus.Add(AConsulta.FieldByName('CODIGO_UNIDAD_LOT').AsString);
+      AConsulta.Next;
+    end;
+    AResultado.Codigos := oSkus.ToStringArray;
+    AConsulta.First;
+    if ASku <> '' then
+      AResultado.Encontrada :=
+        AConsulta.Locate('CODIGO_UNIDAD_LOT', ASku, []);
+    if not AResultado.Encontrada then
+      raise EDatabaseError.CreateFmt(SInfoSerieNoEncontrada, [ASku]);
     AResultado.Sku := AConsulta.FieldByName('CODIGO_UNIDAD_LOT').AsString;
     AResultado.Articulo := AConsulta.FieldByName('CODIGO_ART_SKU').AsString;
     AResultado.Descripcion :=
@@ -144,7 +160,6 @@ begin
       AConsulta.FieldByName('NUMERO_DOC_ORIGEN_LOT').AsString;
     while not AConsulta.Eof do
     begin
-      oSkus.Add(AConsulta.FieldByName('CODIGO_UNIDAD_LOT').AsString);
       sAlmacen := AConsulta.FieldByName('CODIGO_ALM_STK').AsString;
       if (sAlmacen <> '') and SameText(AResultado.Sku,
            AConsulta.FieldByName('CODIGO_UNIDAD_LOT').AsString) then
@@ -183,11 +198,18 @@ begin
   end;
 end;
 
+procedure TdmBuscarSerie.LimpiarResultados;
+begin
+  unqryReclamaciones.Close;
+  unqryTablaG.Close;
+end;
+
 function TdmBuscarSerie.Buscar(const ASerie: string;
-  AConGarantias: Boolean): TResultadoBuscarSerie;
+  AConGarantias: Boolean; const ASku: string): TResultadoBuscarSerie;
 var
   oConsulta: TUniQuery;
 begin
+  LimpiarResultados;
   Result := Default(TResultadoBuscarSerie);
   Result.Serie := Trim(ASerie);
   oConsulta := TUniQuery.Create(nil);
@@ -198,21 +220,21 @@ begin
     oConsulta.Open;
     Result.Encontrada := not oConsulta.IsEmpty;
     if Result.Encontrada then
-      LeerCatalogo(oConsulta, Result);
+      LeerCatalogo(oConsulta, ASku, Result);
   finally
     FreeAndNil(oConsulta);
   end;
-  if unqryTablaG.Active then
-    unqryTablaG.Close;
-  unqryTablaG.ParamByName('SKU').AsString := Result.Sku;
-  unqryTablaG.ParamByName('LOTE').AsString := Result.Serie;
-  unqryTablaG.Open;
-  Result.TieneMovimientos := not unqryTablaG.IsEmpty;
+  if Result.Encontrada then
+  begin
+    unqryTablaG.ParamByName('SKU').AsString := Result.Sku;
+    unqryTablaG.ParamByName('LOTE').AsString := Result.Serie;
+    unqryTablaG.Open;
+    Result.TieneMovimientos := not unqryTablaG.IsEmpty;
+  end;
   if Result.Encontrada and AConGarantias then
   begin
     Result.Garantia := DatosGarantia(Result.Serie, Result.Sku);
-    if unqryReclamaciones.Active then
-      unqryReclamaciones.Close;
+    unqryReclamaciones.ParamByName('SKU').AsString := Result.Sku;
     unqryReclamaciones.ParamByName('LOTE').AsString := Result.Serie;
     unqryReclamaciones.Open;
   end;

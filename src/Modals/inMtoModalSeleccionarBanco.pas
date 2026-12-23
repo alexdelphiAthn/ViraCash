@@ -80,6 +80,7 @@ type
     FUso:       TUsoBancoEmpresa;
     FResultado: TSeleccionBancoResult;
     procedure CargarCuentas;
+    procedure CuentaCambiada(Sender: TObject; Field: TField);
     function ValidarCuentaSeleccionada: Boolean;
   public
     class function Ejecutar(
@@ -178,7 +179,25 @@ begin
     'selección de banco de empresa');
   FConsulta := FRepositorio.ConsultarCuentas(FEmpresa, FUso);
   FDatos := FConsulta.DataSet;
+  FDs.OnDataChange := CuentaCambiada;
   FDs.DataSet := FDatos;
+end;
+
+procedure TfrmModalSeleccionarBanco.CuentaCambiada(Sender: TObject;
+  Field: TField);
+begin
+  if not (csDestroying in ComponentState) and Assigned(FDatos) and
+     FDatos.Active and not FDatos.IsEmpty then
+  begin
+    btnAceptar.Enabled :=
+      Trim(FDatos.FieldByName('IBAN_EMPBAN').AsString) <> '';
+    if not btnAceptar.Enabled then
+      lblInfo.Caption := SInfoCuentaEmpresaSinIban
+    else if FUso = ubePago then
+      lblInfo.Caption := SCaptionCuentaEmpresaPagoEfectos
+    else
+      lblInfo.Caption := SCaptionCuentaEmpresaCobroRecibos;
+  end;
 end;
 
 function TfrmModalSeleccionarBanco.ValidarCuentaSeleccionada: Boolean;
@@ -244,7 +263,8 @@ end;
 procedure TfrmModalSeleccionarBanco.tvBancosDblClick(Sender: TObject);
 begin
   inherited;
-  btnAceptarClick(Sender);
+  if btnAceptar.Enabled then
+    btnAceptarClick(Sender);
 end;
 
 initialization

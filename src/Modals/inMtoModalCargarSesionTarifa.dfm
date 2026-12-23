@@ -1,6 +1,22 @@
 ﻿inherited frmModalCargarSesionTarifa: TfrmModalCargarSesionTarifa
   Caption = 'Cargar articulos en sesion de tarifas'
   TextHeight = 19
+  inherited pnlCabeceraExtra: TPanel
+    Height = 50
+    object lblCodigos: TcxLabel
+      Left = 12
+      Top = 12
+      Caption = 'C'#243'digos de art'#237'culo separados por comas'
+      Transparent = True
+    end
+    object edCodigos: TcxTextEdit
+      Left = 365
+      Top = 10
+      Properties.OnChange = CodigosCambiados
+      TabOrder = 0
+      Width = 480
+    end
+  end
   inherited pnlCabeceraComun: TPanel
     inherited chkSoloActivos: TcxCheckBox
       AutoSize = False

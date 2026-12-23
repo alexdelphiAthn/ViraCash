@@ -55,6 +55,8 @@ function CrearPreparadorListadoFacturasUniDAC(
 function SQLFiltroVistaListadoFacturas(const AVista: string): string;
 function SQLFaseFiscalPresentacion(const ACampoFase: string): string;
 
+function SQLFaseTicket(const ASerie, ANumero, AFase: string): string;
+
 implementation
 
 uses
@@ -62,6 +64,20 @@ uses
   inLibSqlSeguro,
   inLibVerifactuEsquemaIntf,
   UniDataVerifactuEsquema;
+
+function SQLFaseTicket(const ASerie, ANumero, AFase: string): string;
+begin
+  // La sustitución se presenta sin cambiar la fase fiscal del original.
+  Result := 'COALESCE((SELECT CONCAT(''Sustituida por '', ' +
+    'rs.SERIE_FAC_FACREL, ''/'', rs.NUMERO_FAC_FACREL) ' +
+    'FROM fza_facturas_relaciones rs WHERE ' +
+    'rs.SERIE_FAC_ORIGEN_FACREL = ' + ASerie +
+    ' AND rs.NUMERO_FAC_ORIGEN_FACREL = ' + ANumero +
+    ' AND rs.TIPO_RELACION_FACREL = ''SUSTITUYE'' ' +
+    'ORDER BY rs.SERIE_FAC_FACREL, rs.NUMERO_FAC_FACREL LIMIT 1), ' +
+    'REPLACE(REPLACE(' + AFase +
+    ', ''SIN_VERIFACTU'', ''Sin Verifactu''), ''_'', '' ''))';
+end;
 
 function SQLFaseFiscalPresentacion(const ACampoFase: string): string;
 begin

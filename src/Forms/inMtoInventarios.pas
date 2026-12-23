@@ -2118,16 +2118,23 @@ begin
   else
   begin
     Fis := StrToCurrDef(VarToStr(DisplayValue), 0);
-    dmmInventarios.cdsLineas.FieldByName(
-      'CANTIDAD_FISICA_INVLIN').AsCurrency := Fis;
+    Error := Fis < 0;
+    if Error then
+      ErrorText := SErrorRecuentoNegativo
+    else
+      dmmInventarios.cdsLineas.FieldByName(
+        'CANTIDAD_FISICA_INVLIN').AsCurrency := Fis;
   end;
-  dmmInventarios.cdsLineas.FieldByName(
-    'CANTIDAD_DIFERENCIA_INVLIN').AsCurrency :=
-    DiferenciaUnidadesInventario(Fis, Teo);
-  dmmInventarios.cdsLineas.FieldByName(
-    'TOTAL_COSTE_DIFERENCIA_INVLIN').AsCurrency :=
-    DiferenciaCosteInventario(Fis, Teo, PMPNue, PMPAct);
-  dmmInventarios.AsegurarFechaRecuentoLinea;
+  if not Error then
+  begin
+    dmmInventarios.cdsLineas.FieldByName(
+      'CANTIDAD_DIFERENCIA_INVLIN').AsCurrency :=
+      DiferenciaUnidadesInventario(Fis, Teo);
+    dmmInventarios.cdsLineas.FieldByName(
+      'TOTAL_COSTE_DIFERENCIA_INVLIN').AsCurrency :=
+      DiferenciaCosteInventario(Fis, Teo, PMPNue, PMPAct);
+    dmmInventarios.AsegurarFechaRecuentoLinea;
+  end;
 end;
 
 procedure TfrmMtoInventarios.tvLineasGetCellHint(Sender: TcxCustomGridTableView;
@@ -2242,9 +2249,7 @@ begin
   // El regularizar se parte en tres tramos: (1) validacion aqui, en el
   // hilo principal porque toca el grid de lineas; (2) SP en background,
   // solo BBDD; (3) recarga de grids en el callback del hilo principal.
-  bAplicable := MessageDlg_fza(SPreguntaAplicarInventario,
-    mtWarning, [mbYes, mbNo], 0) = mrYes;
-  if bAplicable then
+  bAplicable := True;
   begin
     try
       tvLineas.DataController.PostEditingData;
@@ -2258,7 +2263,9 @@ begin
       // Si alguno lo parece, se recalcula (lo mismo que hará el SP) para
       // proponerle el coste conocido del SKU; si aún queda alguno sin
       // coste, se pide confirmación.
-      if bAplicable and (dmmInventarios.ContarSobrantesSinCoste > 0) then
+      // El PMP visible puede ser provisional y el histórico valer cero.
+      if bAplicable and
+         (dmmInventarios.ContarSobrantesSinCoste(True) > 0) then
       begin
         Screen.Cursor := crHourGlass;
         try
@@ -2270,8 +2277,19 @@ begin
         if iSinCoste > 0 then
           bAplicable := MessageDlg_fza(
             Format(SPreguntaSobrantesSinCosteInventario, [iSinCoste]),
-            mtWarning, [mbYes, mbNo], 0) = mrYes;
+            mtWarning, [mbYes, mbNo], 0, mbNo) = mrYes;
       end;
+      if bAplicable then
+        bAplicable := MessageDlg_fza(
+          Format(SResumenAplicarInventario, [
+            FormatFloat('+#,##0.####;-#,##0.####;0',
+              dmmInventarios.unqryTablaG.FieldByName(
+                'TOTAL_UNIDADES_DIFERENCIA_INV').AsCurrency),
+            FormatFloat('+#,##0.00;-#,##0.00;0.00',
+              dmmInventarios.unqryTablaG.FieldByName(
+                'TOTAL_EUROS_DIFERENCIA_INV').AsCurrency)]) +
+          sLineBreak + SPreguntaAplicarInventario,
+          mtWarning, [mbYes, mbNo], 0, mbNo) = mrYes;
     except
       on E: EInventarioNoAbierto do
       begin
@@ -2478,19 +2496,26 @@ procedure TfrmMtoInventarios.btnEliminarRegularizacionClick(Sender: TObject);
 begin
   if EstadoActual <> 'APLICADO' then
     ShowMessage_fza(SErrorEliminarRegularizacionInventarioEstado)
+  else if dmmInventarios.HayMovimientosTrasRegularizacion then
+    ShowMessage_fza(SInventarioUsadoTrasRegularizar)
   else if MessageDlg_fza(SPreguntaEliminarRegularizacionInventario,
-            mtWarning, [mbYes, mbNo], 0) = mrYes then
+            mtWarning, [mbYes, mbNo], 0, mbNo) = mrYes then
   begin
     Screen.Cursor := crHourGlass;
     MostrarEsperaInventario(
       SCaptionEsperaEliminandoRegularizacionInventario);
     try
-      dmmInventarios.EliminarRegularizacion;
-    finally
-      OcultarEsperaInventario;
-      Screen.Cursor := crDefault;
+      try
+        dmmInventarios.EliminarRegularizacion;
+      finally
+        OcultarEsperaInventario;
+        Screen.Cursor := crDefault;
+      end;
+      ShowMessage_fza(SInfoRegularizacionInventarioEliminada);
+    except
+      on E: EValidacionBBDD do
+        ShowMessage_fza(E.Message);
     end;
-    ShowMessage_fza(SInfoRegularizacionInventarioEliminada);
   end;
 end;
 

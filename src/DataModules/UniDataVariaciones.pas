@@ -18,6 +18,7 @@ unit UniDataVariaciones;
 interface
 
 uses
+  inLibMsgComun,
   inLibRegistroPantallas,
   System.SysUtils, System.Classes, UniDataGen, Data.DB, MemDS, DBAccess, Uni,
   inLibUser, UniDataConn, inLibEjesVariacion;
@@ -30,6 +31,8 @@ type
     dsAtributosVariacion: TDataSource;
     unqrySkusArticulo: TUniQuery;
     dsSkusArticulo: TDataSource;
+    procedure unqryTablaGBeforePost(DataSet: TDataSet);
+    procedure unqryTablaGBeforeDelete(DataSet: TDataSet);
     procedure DataModuleCreate(Sender: TObject);
     procedure unqryTablaGAfterInsert(DataSet: TDataSet);
     procedure unqryAtributosVariacionAfterInsert(DataSet: TDataSet);
@@ -47,9 +50,11 @@ type
     FAtributosAntesDeEditar: TAtributosEjeVariacion;
     FAtributosParaConfirmar: TAtributosEjeVariacion;
     FVariacionAtributos: string;
+    FVariacionBorrada: string;
     FAtributosLeidos: Boolean;
     FIdAtributoAntesDeEditar: string;
     FNuevaCabeceraEnCache: Boolean;
+    procedure ValidarCodigoNuevo;
     function LeerOtrosAtributosVariacion(const AVariacion,
       AExcluido: string): TAtributosEjeVariacion;
     function AtributosConFilaEditada(
@@ -62,6 +67,7 @@ type
     procedure AplicarCambiosDiferidos; override;
     procedure ConfirmarCambiosDiferidos; override;
     procedure RestaurarCambiosDiferidos; override;
+    procedure PrepararCambiosDocumento; override;
   end;
 
 implementation
@@ -130,6 +136,8 @@ end;
 
 procedure TdmVariaciones.unqryAtributosVariacionAfterInsert(DataSet: TDataSet);
 begin
+  DataSet.FieldByName(fordenva).AsInteger :=
+    DataSet.RecordCount + 1;
   inherited;
   DataSet.FieldByName('ID_VAR_VA').AsString :=
                                   unqryTablaG.FieldByName(
@@ -205,6 +213,8 @@ begin
   if Trim(DataSet.FieldByName(fidatb).AsString) = '' then
     raise EValidacionBBDD.Create(SErrorCodigoAtributoVariacionObligatorio);
   // La posición definitiva se comprueba al guardar el tipo completo.
+  if DataSet.FieldByName(fordenva).AsInteger < 1 then
+    DataSet.FieldByName(fordenva).AsInteger := 1;
   FAtributosParaConfirmar := AtributosConFilaEditada(DataSet);
   oValidacion := ValidarEjesVariacion(FAtributosParaConfirmar, False);
   if oValidacion.Resultado <> vevValido then
@@ -234,6 +244,9 @@ end;
 
 procedure TdmVariaciones.PrepararBorradoAtributo(DataSet: TDataSet);
 begin
+  if ExisteFila('SELECT 1 FROM fza_atributos_conjuntos ' +
+    'WHERE ID_VA_AC = :A', [DataSet.FieldByName(fidatb).AsString]) then
+    raise EValidacionBBDD.Create(SAtributoEnColecciones);
   PrepararCambioAtributos(DataSet);
   FIdAtributoAntesDeEditar := DataSet.FieldByName(fidatb).AsString;
 end;
@@ -295,11 +308,43 @@ begin
 end;
 
 procedure TdmVariaciones.unqryTablaGAfterDelete(DataSet: TDataSet);
+var
+  Conexion: TUniConnection;
+  Propia: Boolean;
 begin
   if FNuevaCabeceraEnCache then
     unqryTablaGAfterCancel(DataSet)
   else
-    unqryTablaGAfterPost(DataSet);
+  begin
+    Conexion := unqryTablaG.Connection;
+    Propia := not Conexion.InTransaction;
+    if Propia then
+      Conexion.StartTransaction
+    else
+      Conexion.ExecSQL('SAVEPOINT borrar_variacion', []);
+    try
+      // La cabecera está en caché y el cursor ya puede apuntar a otra.
+      Conexion.ExecSQL(
+        'DELETE FROM fza_variaciones_atributos WHERE ID_VAR_VA = :CODIGO',
+        [FVariacionBorrada]);
+      unqryTablaG.ApplyUpdates;
+      if Propia then
+        Conexion.Commit
+      else
+        Conexion.ExecSQL('RELEASE SAVEPOINT borrar_variacion', []);
+    except
+      if Propia then
+        Conexion.Rollback
+      else
+        Conexion.ExecSQL('ROLLBACK TO SAVEPOINT borrar_variacion', []);
+      unqryTablaG.CancelUpdates;
+      raise;
+    end;
+    unqryTablaG.CommitUpdates;
+    FAtributosLeidos := False;
+    FAtributosAntesDeEditar := nil;
+    FAtributosParaConfirmar := nil;
+  end;
 end;
 
 function TdmVariaciones.UsaCambiosDiferidos: Boolean;
@@ -347,6 +392,50 @@ begin
       FIdAtributoAntesDeEditar :=
         unqryAtributosVariacion.FieldByName(fidatb).AsString;
   end;
+end;
+
+procedure TdmVariaciones.PrepararCambiosDocumento;
+begin
+  inherited;
+  if unqryAtributosVariacion.State in dsEditModes then
+  begin
+    unqryAtributosVariacion.UpdateRecord;
+    if Trim(unqryAtributosVariacion.FieldByName(fidatb).AsString) = '' then
+      raise EValidacionBBDD.Create(SErrorCodigoAtributoVariacionObligatorio);
+  end;
+  // Detectar la colisión antes de publicar la cabecera en caché.
+  if unqryTablaG.State = dsInsert then
+  begin
+    unqryTablaG.UpdateRecord;
+    ValidarCodigoNuevo;
+  end;
+end;
+
+procedure TdmVariaciones.ValidarCodigoNuevo;
+begin
+  if (unqryTablaG.State = dsInsert) and
+     ExisteFila('SELECT 1 FROM fza_variaciones WHERE CODIGO_VAR = :V',
+       [unqryTablaG.FieldByName('CODIGO_VAR').AsString]) then
+    raise EValidacionBBDD.Create(SVariacionRepetida);
+end;
+
+procedure TdmVariaciones.unqryTablaGBeforePost(DataSet: TDataSet);
+begin
+  ValidarCodigoNuevo;
+  inherited;
+end;
+
+procedure TdmVariaciones.unqryTablaGBeforeDelete(DataSet: TDataSet);
+var
+  Codigo: string;
+begin
+  Codigo := DataSet.FieldByName('CODIGO_VAR').AsString;
+  if ExisteFila('SELECT 1 FROM fza_articulos ' +
+    'WHERE TIPO_VARIACION_ART = :V', [Codigo]) or
+    ExisteFila('SELECT 1 FROM fza_articulos_skus ' +
+    'WHERE CODIGO_VAR_SKU = :V', [Codigo]) then
+    raise EValidacionBBDD.Create(SVariacionConArticulos);
+  FVariacionBorrada := Codigo;
 end;
 
 initialization

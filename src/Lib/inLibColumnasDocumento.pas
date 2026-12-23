@@ -112,7 +112,8 @@ procedure ActualizarModoEntradaAlNavegarDocumento(
 procedure ReconstruirModoEntradaEnAltaDocumento(
   AField: TField; ALineas: TDataSet; AMaster: TDataSource;
   AConstruido: Boolean; var AModo: TModoColumnasSku;
-  var AAltaReconstruida: Boolean; AConstruir: TAccionDocumento);
+  var AAltaReconstruida: Boolean; AConstruir: TAccionDocumento;
+  AConservarModo: Boolean = False);
 procedure ActualizarFocoLineaDocumento(
   AGestorTallas: TGestorGridTallas;
   APivote: TGridPivoteCompra; AMostrarAtributos: Boolean;
@@ -188,7 +189,7 @@ procedure RotularColumnasHostDocumentoCompra(
 procedure VincularCantidadesHostDocumentoCompra(
   const AColumnas: TColumnasHostDocumentoCompra;
   const ATallas: array of TcxGridDBColumn;
-  AUnidades: TUnidadesMedida);
+  AUnidades: TUnidadesMedida; AValidarCantidad: TcxEditValidateEvent = nil);
 // La celda Almacén de la línea solo admite almacenes de la lista (los de
 // la empresa del documento, los mismos del combo de la cabecera).
 procedure ConvertirColumnaAlmacenEnLista(AColumna: TcxGridDBColumn;
@@ -588,7 +589,8 @@ end;
 procedure ReconstruirModoEntradaEnAltaDocumento(
   AField: TField; ALineas: TDataSet; AMaster: TDataSource;
   AConstruido: Boolean; var AModo: TModoColumnasSku;
-  var AAltaReconstruida: Boolean; AConstruir: TAccionDocumento);
+  var AAltaReconstruida: Boolean; AConstruir: TAccionDocumento;
+  AConservarModo: Boolean);
 begin
   if not (Assigned(AMaster) and (AMaster.State = dsInsert)) then
     AAltaReconstruida := False
@@ -598,7 +600,9 @@ begin
   begin
     // Antes de construir: la reconstruccion no debe volver a entrar.
     AAltaReconstruida := True;
-    AModo := mcsAuto;
+    // Un albarán de banda única admite la entrada directa por talla.
+    if not AConservarModo then
+      AModo := mcsAuto;
     AConstruir;
   end;
 end;
@@ -1035,13 +1039,13 @@ end;
 procedure VincularCantidadesHostDocumentoCompra(
   const AColumnas: TColumnasHostDocumentoCompra;
   const ATallas: array of TcxGridDBColumn;
-  AUnidades: TUnidadesMedida);
+  AUnidades: TUnidadesMedida; AValidarCantidad: TcxEditValidateEvent);
 var
   bMostrarUnidad: Boolean;
 begin
   bMostrarUnidad := AColumnas.ColCantidad <> nil;
   VincularCantidadGrid(AColumnas.ColCantidad, AColumnas.ColTipoCantidad,
-    AUnidades, bMostrarUnidad);
+    AUnidades, bMostrarUnidad, AValidarCantidad);
   VincularCantidadesGrid(ATallas, AColumnas.ColTipoCantidad, AUnidades,
     bMostrarUnidad);
   VincularCantidadGrid(AColumnas.ColTotalUds, AColumnas.ColTipoCantidad,

@@ -76,6 +76,7 @@ type
     FConfirmado: Boolean;
     FRemSerie: string;
     FRemNumero: string;
+    procedure EmpresaCambiada(Sender: TObject);
     procedure ActualizarModo;
     procedure ActualizarRotulos;
     procedure Configurar(ATipo: TTipoCargaEfectosRemesa);
@@ -188,6 +189,8 @@ begin
   // Variante por defecto: compra (comportamiento historico de esta
   // unidad). CrearParaVenta la reconfigura justo despues del Create.
   Configurar(tcerCompra);
+  btnEmpresa.Text := UbicacionSesion.Empresa;
+  btnEmpresa.Properties.OnChange := EmpresaCambiada;
 end;
 
 procedure TfrmModalCargarEfectosRemesa.Configurar(
@@ -278,6 +281,14 @@ begin
   end;
 end;
 
+procedure TfrmModalCargarEfectosRemesa.EmpresaCambiada(Sender: TObject);
+begin
+  FDsEfe.DataSet := nil;
+  FConsultaEfectos := nil;
+  if rgModo.ItemIndex = 1 then
+    CargarRemesasAbiertas(Trim(btnEmpresa.Text));
+end;
+
 procedure TfrmModalCargarEfectosRemesa.ActualizarModo;
 var
   bExistente: Boolean;
@@ -285,6 +296,8 @@ begin
   bExistente := rgModo.ItemIndex = 1;
   lblRemExistente.Enabled := bExistente;
   cbbRemExistente.Enabled := bExistente;
+  if bExistente and Assigned(FRemSeries) then
+    CargarRemesasAbiertas(Trim(btnEmpresa.Text));
 end;
 
 procedure TfrmModalCargarEfectosRemesa.rgModoPropertiesEditValueChanged(
@@ -303,7 +316,9 @@ begin
   FRemNumeros.Clear;
   cbbRemExistente.Properties.Items.Clear;
   cbbRemExistente.ItemIndex := -1;
-  Remesas := FRepositorio.ListarRemesasAbiertas(FTipoRemesa, AEmp);
+  Remesas := nil;
+  if AEmp <> '' then
+    Remesas := FRepositorio.ListarRemesasAbiertas(FTipoRemesa, AEmp);
   for Remesa in Remesas do
   begin
     FRemSeries.Add(Remesa.Serie);
@@ -364,7 +379,8 @@ begin
   else
   begin
     CargarEfectosPendientes(sEmp);
-    CargarRemesasAbiertas(sEmp);
+    if cbbRemExistente.ItemIndex < 0 then
+      CargarRemesasAbiertas(sEmp);
     if FConsultaEfectos.DataSet.IsEmpty then
       ShowMessage_fza(SInfoEfectosPendientesRemesaNoEncontrados);
   end;

@@ -248,7 +248,7 @@ begin
     ParametrosCaja.TarifaDefecto);
   AResumen.Anadir(
     SResumenBalanceValoracion,
-    SResumenBalanceValoracionPartidas);
+    SResumenBalanceValoracionTalla);
 end;
 
 procedure TfrmPrintBalanceTallas.preparar_consulta;
@@ -325,6 +325,7 @@ begin
   // Las filas de aviso del SP (facturado distinto de vendido, stock sin
   // movimientos) salen en rojo.
   ResaltarAvisosBalance(frxrprt1, fxdsBalance);
+  MostrarLotesBalance(frxrprt1, fxdsBalance, FResultadoBalance.DataSet);
   ExplicarAvisosBalance(frxrprt1);
   // El base ha enganchado el OnBeforePrint a las fotos. Lo sustituimos por el
   // nuestro, que encadena las fotos y además oculta las bandas de grupo de los

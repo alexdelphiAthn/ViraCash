@@ -38,6 +38,8 @@ type
     lblSerieTokenizada: TcxLabel;
     txtSerieTokenizada: TcxTextEdit;
     lblLeyendaTokens: TcxLabel;
+    lblCalendario: TcxLabel;
+    lblSerieFija: TcxLabel;
     lblLeyendaSubtipos: TcxLabel;
     btnAceptar: TcxButton;
     btnCancelar: TcxButton;

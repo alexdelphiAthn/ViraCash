@@ -155,6 +155,7 @@ type
     FUltNumeroFacGrabada: string;
     // Fallos de lo que se hace tras confirmar la venta (FZ-ISSUE-145).
     FAvisoTrasGrabacion: string;
+    FInfoTraspasoDevolucion: string;
     FContextoSesion: IContextoSesionAplicacion;
     FUbicacionCaja: TUbicacionSesion;
     FConfirmarContador: TFunc<string, Boolean>;
@@ -378,6 +379,7 @@ type
     property UltSerieFacturaGrabada:  string read FUltSerieFacGrabada;
     property UltNumeroFacturaGrabada: string read FUltNumeroFacGrabada;
     property AvisoTrasGrabacion: string read FAvisoTrasGrabacion;
+    property InfoTraspasoDevolucion: string read FInfoTraspasoDevolucion;
     // Mayor FECHA_FAC ya emitida en la serie (0 si aun no tiene tickets).
     // Soporta el control de fecha por serie (grabacion y fase de cobro).
     class function FechaUltimoTicketSerie(
@@ -1904,6 +1906,7 @@ begin
   FDataModule.FUltSerieFacGrabada := '';
   FDataModule.FUltNumeroFacGrabada := '';
   FDataModule.FAvisoTrasGrabacion := '';
+  FDataModule.FInfoTraspasoDevolucion := '';
   FUsuario := Trim(FDataModule.cdsCabecera.FieldByName(
     'CODIGO_CAJERO_FAC').AsString);
   FUsuarioSesion := Trim(FDataModule.IdentidadSesion.Usuario);
@@ -3837,6 +3840,11 @@ begin
       SConceptoTraspasoDevolucionCaja + ' · ' + ReferenciaCajaDevolucion,
       FSerieOrigenDevolucion, FNumeroOrigenDevolucion, '',
       sEmpContra, FAlmacen, 'S');
+    FDataModule.FInfoTraspasoDevolucion := Format(
+      'Se ha registrado el traspaso automático %s/%s de %s a %s.' +
+      sLineBreak + 'Operación %s de la caja auxiliar %s de la tienda %s.',
+      [sSerieDoc, sNumeroDoc, FAlmacenOrigenDevolucion, FAlmacen,
+       sNumOperacion, CAJA_AUXILIAR_DEVOLUCION, FAlmacenOrigenDevolucion]);
   end;
 end;
 

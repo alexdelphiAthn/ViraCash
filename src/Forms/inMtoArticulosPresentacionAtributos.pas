@@ -486,7 +486,7 @@ begin
       if Cambio.IdBasico.TieneValor then
         ADisplayValue := Cambio.IdBasico.Valor
       else
-        ADisplayValue := Null;
+        ADisplayValue := '';
     end;
   end;
 end;

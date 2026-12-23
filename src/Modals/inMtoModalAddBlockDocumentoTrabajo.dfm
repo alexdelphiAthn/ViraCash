@@ -212,7 +212,7 @@
       inherited chkLstAlmacenesVentas: TcxCheckListBox
         Visible = True
       end
-      inherited chkFiltrarStockAlmacenVenta: TcxCheckBox
+      inherited chkFiltrarStockAlmacenVenta: TCheckBox
         Visible = True
       end
       inherited lblStockMaximoAlmacenVenta: TcxLabel

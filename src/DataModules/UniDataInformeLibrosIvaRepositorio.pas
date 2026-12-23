@@ -143,6 +143,8 @@ begin
     Result.ParamByName('pEMP').AsString := ACriterios.Empresas;
     Result.ParamByName('pLIB').AsString := ACriterios.Libros;
     Result.ParamByName('pALM').AsString := ACriterios.Almacenes;
+    if ACriterios.SoloExpedidas then
+      Result.ParamByName('pSERIE').AsString := ACriterios.Serie;
     if ACriterios.IncluirSinFase then
       Result.ParamByName('pSINFASE').AsString := 'S'
     else

@@ -290,7 +290,7 @@ begin
     ParametrosCaja.TarifaDefecto);
   AResumen.Anadir(
     SResumenBalanceValoracion,
-    SResumenBalanceValoracionPartidas);
+    SResumenBalanceValoracionTalla);
   if (FchkResumen <> nil) and FchkResumen.Checked then
   begin
     AResumen.Anadir(SInformePresentacion, SInformeResumenColumnas);
@@ -380,6 +380,7 @@ begin
     // Las filas de aviso del SP (facturado distinto de vendido, stock sin
     // movimientos) salen en rojo.
     ResaltarAvisosBalance(frxrprt1, fxdsBalance);
+    MostrarLotesBalance(frxrprt1, fxdsBalance, FResultadoBalance.DataSet);
     // Sustituimos el OnBeforePrint del base (fotos) por el nuestro, que
     // encadena
     // las fotos y oculta las bandas de grupo de los niveles inactivos.

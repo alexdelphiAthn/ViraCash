@@ -132,6 +132,7 @@
             object txtCODIGO_TARIFA: TcxDBTextEdit
               Left = 101
               Top = 9
+              Properties.Nullstring = 'Autom'#225'tico'
               DataBinding.DataField = 'CODIGO_TAR_ARTTAR'
               DataBinding.DataSource = dsTablaG
               Properties.ReadOnly = False
@@ -161,6 +162,7 @@
               Width = 322
             end
             object chkActivo: TcxDBCheckBox
+              Properties.NullStyle = nssChecked
               Left = 79
               Top = 78
               Caption = 'Activo'
@@ -172,6 +174,7 @@
               Transparent = True
             end
             object cxdbchckbxACTIVO_TARIFA: TcxDBCheckBox
+              Properties.NullStyle = nssUnchecked
               Left = 237
               Top = 11
               Caption = 'Impuestos inclu'#237'dos en el precio final'
@@ -181,6 +184,36 @@
               Properties.ValueUnchecked = 'N'
               Style.TransparentBorder = False
               TabOrder = 5
+              Transparent = True
+            end
+            object dteFechaDtoDesde: TcxDBDateEdit
+              Left = 520
+              Top = 46
+              DataBinding.DataField = 'FECHA_DESDE_DTO_TAR'
+              DataBinding.DataSource = dsTablaG
+              TabOrder = 6
+              Width = 110
+            end
+            object dteFechaDtoHasta: TcxDBDateEdit
+              Left = 718
+              Top = 46
+              DataBinding.DataField = 'FECHA_HASTA_DTO_TAR'
+              DataBinding.DataSource = dsTablaG
+              TabOrder = 7
+              Width = 110
+            end
+            object lblDtoDesde: TcxLabel
+              Left = 446
+              Top = 49
+              Caption = 'Dto. desde'
+              TabOrder = 8
+              Transparent = True
+            end
+            object lblDtoHasta: TcxLabel
+              Left = 644
+              Top = 49
+              Caption = 'Dto. hasta'
+              TabOrder = 9
               Transparent = True
             end
           end
@@ -320,7 +353,9 @@
                     end
                     object tvArticulosCODIGO_UNICO_TARIFA_SKU: TcxGridDBColumn
                       Caption = 'SKU'
-                      DataBinding.FieldName = 'CODIGO_UNICO_TARIFA_SKU'
+                      DataBinding.FieldName = 'CODIGO_UNIDAD_ARTTAR'
+                      PropertiesClassName = 'TcxTextEditProperties'
+                      Properties.ReadOnly = True
                       Width = 181
                     end
                     object cxgrdbclmnArticulosDESCRIPCION_ARTICULO: TcxGridDBColumn
@@ -405,11 +440,9 @@
                       Width = 131
                     end
                     object tvArticulosCODIGO_UNIDAD_TARIFA: TcxGridDBColumn
-                      Caption = 'SKU'
-                      DataBinding.FieldName = 'CODIGO_UNIDAD_ARTTAR'
-                      PropertiesClassName = 'TcxTextEditProperties'
-                      Properties.ReadOnly = True
-                      Width = 145
+                      DataBinding.FieldName = 'CODIGO_UNICO_TARIFA_SKU'
+                      Visible = False
+                      VisibleForCustomization = False
                     end
                     object tvArticulosCODIGO_TARIFA: TcxGridDBColumn
                       DataBinding.FieldName = 'CODIGO_TAR_ARTTAR'
@@ -665,36 +698,6 @@
                   TabOrder = 6
                   Transparent = True
                 end
-              end
-              object dteFechaDtoDesde: TcxDBDateEdit
-                Left = 18
-                Top = 44
-                DataBinding.DataField = 'FECHA_DESDE_DTO_TAR'
-                DataBinding.DataSource = dsTablaG
-                TabOrder = 1
-                Width = 169
-              end
-              object dteFechaDtoHasta: TcxDBDateEdit
-                Left = 226
-                Top = 44
-                DataBinding.DataField = 'FECHA_HASTA_DTO_TAR'
-                DataBinding.DataSource = dsTablaG
-                TabOrder = 2
-                Width = 153
-              end
-              object lblDtoDesde: TcxLabel
-                Left = 18
-                Top = 17
-                Caption = 'Dto. desde'
-                TabOrder = 3
-                Transparent = True
-              end
-              object lblDtoHasta: TcxLabel
-                Left = 226
-                Top = 17
-                Caption = 'Dto. hasta'
-                TabOrder = 4
-                Transparent = True
               end
             end
           end

@@ -1,7 +1,7 @@
 ﻿inherited frmModalSeriesDocumentos: TfrmModalSeriesDocumentos
   BorderStyle = bsDialog
   Caption = 'Añadir serie a todos'
-  ClientHeight = 250
+  ClientHeight = 296
   ClientWidth = 500
   Position = poScreenCenter
   OnCreate = FormCreate
@@ -10,7 +10,7 @@
     Left = 0
     Top = 0
     Width = 500
-    Height = 200
+    Height = 246
     Align = alClient
     BevelOuter = bvNone
     ParentBackground = False
@@ -35,15 +35,17 @@
     object cbbAlmacen: TcxLookupComboBox
       Left = 180
       Top = 44
+      Properties.DropDownWidth = 580
       Properties.KeyFieldNames = 'CODIGO_ALM_ALM'
       Properties.ListColumns = <
         item
           Caption = 'C'#243'digo'
-          Width = 70
+          Width = 180
           FieldName = 'CODIGO_ALM_ALM'
         end
         item
           Caption = 'Almac'#233'n'
+          Width = 400
           FieldName = 'NOMBRE_ALM_ALM'
         end>
       Properties.ListOptions.ShowHeader = False
@@ -81,12 +83,12 @@
     object lblSerieTokenizada: TcxLabel
       Left = 16
       Top = 118
-      Caption = 'Serie base'
+      Caption = 'Serie tokenizada base'
       TabOrder = 9
       Transparent = True
     end
     object txtSerieTokenizada: TcxTextEdit
-      Left = 180
+      Left = 222
       Top = 116
       Properties.MaxLength = 11
       TabOrder = 2
@@ -96,15 +98,34 @@
       Left = 16
       Top = 150
       Caption =
-        'Tokens: yyyy = 2026 | yy = 26 | q = trimestre | mm = mes | dd = d'#237'a'
+        'Incluya al menos un token. Ejemplo QC1.yy'
       Style.TextColor = clGrayText
       Style.Font.Size = 8
       TabOrder = 10
       Transparent = True
     end
-    object lblLeyendaSubtipos: TcxLabel
+    object lblCalendario: TcxLabel
       Left = 16
       Top = 174
+      Caption =
+        'Tokens: yyyy = 2026 | yy = 26 | q = trimestre | mm = mes | dd = d'#237'a'
+      Style.TextColor = clGrayText
+      Style.Font.Size = 8
+      TabOrder = 12
+      Transparent = True
+    end
+    object lblSerieFija: TcxLabel
+      Left = 16
+      Top = 197
+      Caption = 'Para series fijas, use la columna Serie base de la rejilla.'
+      Style.TextColor = clGrayText
+      Style.Font.Size = 8
+      TabOrder = 13
+      Transparent = True
+    end
+    object lblLeyendaSubtipos: TcxLabel
+      Left = 16
+      Top = 220
       Caption =
         'Facturas: base simplificada | +N normal | +R rectificativa'
       Style.TextColor = clGrayText
@@ -115,7 +136,7 @@
   end
   object pnlBotones: TPanel [1]
     Left = 0
-    Top = 200
+    Top = 246
     Width = 500
     Height = 50
     Align = alBottom

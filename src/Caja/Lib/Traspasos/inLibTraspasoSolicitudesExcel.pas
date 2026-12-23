@@ -40,6 +40,9 @@ uses
   inLibHojaCalculoIntf, inLibHojaCalculoDevEx, inLibInformeTabularExcel,
   inLibResumenSeleccionesHoja;
 
+resourcestring
+  SNoServida = 'No servida';
+
 const
   COL_FOTO = 0;
   COL_LINEA = 1;
@@ -49,8 +52,9 @@ const
   COL_PEDIDA = 5;
   COL_SERVIDA = 6;
   COL_PENDIENTE = 7;
-  COL_ATENDIDA = 8;
-  COL_MOTIVO = 9;
+  COL_NO_SERVIDA = 8;
+  COL_ATENDIDA = 9;
+  COL_MOTIVO = 10;
   COL_MAXIMA = COL_MOTIVO;
   TAMANO_FOTO = 64;
   COLOR_TITULO = $00664B32;
@@ -71,7 +75,7 @@ type
     FClaveSolicitud: string;
     FTotalPedida: Double;
     FTotalServida: Double;
-    FTotalPendiente: Double;
+    FTotalPendiente, FTotalNoServida: Double;
     FFotosLinea: TDictionary<string, TFotoInfo>;
     FFechaDesde: TDateTime;
     FFechaHasta: TDateTime;
@@ -193,6 +197,7 @@ begin
   FHoja.Columns[COL_PEDIDA].Size := 78;
   FHoja.Columns[COL_SERVIDA].Size := 78;
   FHoja.Columns[COL_PENDIENTE].Size := 88;
+  FHoja.Columns[COL_NO_SERVIDA].Size := 88;
   FHoja.Columns[COL_ATENDIDA].Size := 78;
   FHoja.Columns[COL_MOTIVO].Size := 240;
 end;
@@ -210,6 +215,7 @@ begin
     ssahRight);
   W(FHoja, FFila, COL_PENDIENTE, STextoPendienteDistribucionTiendas, True,
     ssahRight);
+  W(FHoja, FFila, COL_NO_SERVIDA, SNoServida, True, ssahRight);
   W(FHoja, FFila, COL_ATENDIDA, STextoAtendidaDistribucionTiendas, True,
     ssahCenter);
   W(FHoja, FFila, COL_MOTIVO, STextoMotivoDeRechazoDistribucionTiendas, True);
@@ -287,12 +293,13 @@ begin
   FTotalPedida := 0;
   FTotalServida := 0;
   FTotalPendiente := 0;
+  FTotalNoServida := 0;
 end;
 
 procedure TExportadorSolicitudesTraspasoExcel.EscribirDetalle;
 var
   dPedida: Double;
-  dPendiente: Double;
+  dPendiente, NoServida: Double;
   dServida: Double;
   iAltoFila: Integer;
   iAltoMotivo: Integer;
@@ -327,6 +334,9 @@ begin
   EscribirNumero(FFila, COL_PEDIDA, dPedida);
   EscribirNumero(FFila, COL_SERVIDA, dServida);
   EscribirNumero(FFila, COL_PENDIENTE, dPendiente);
+  NoServida := CampoNumero('NO_SERVIDA_TRSOLLIN');
+  EscribirNumero(FFila, COL_NO_SERVIDA, NoServida);
+  FTotalNoServida := FTotalNoServida + NoServida;
   W(FHoja, FFila, COL_ATENDIDA,
     CampoTexto('ATENDIDA_TRSOLLIN'), False, ssahCenter);
   W(FHoja, FFila, COL_MOTIVO, sMotivo);
@@ -409,6 +419,7 @@ begin
   EscribirNumero(FFila, COL_PEDIDA, FTotalPedida);
   EscribirNumero(FFila, COL_SERVIDA, FTotalServida);
   EscribirNumero(FFila, COL_PENDIENTE, FTotalPendiente);
+  EscribirNumero(FFila, COL_NO_SERVIDA, FTotalNoServida);
   W(FHoja, FFila, COL_ATENDIDA, '');
   W(FHoja, FFila, COL_MOTIVO, '');
   FormatearFila(FFila, COLOR_TOTALES, True, True, True);
@@ -565,7 +576,8 @@ begin
   FListado := TListadoExcel.Create(FControl, FDatos,
     ['FOTO', 'LINEA_TRSOLLIN', 'CODIGO_ART', 'SKU_UNIDAD', 'DESCRIPCION_ART',
      'CANTIDAD_PEDIDA_TRSOLLIN', 'CANTIDAD_SERVIDA_TRSOLLIN',
-     'CANTIDAD_PENDIENTE_TRSOLLIN', 'ATENDIDA_TRSOLLIN',
+     'CANTIDAD_PENDIENTE_TRSOLLIN', 'NO_SERVIDA_TRSOLLIN',
+    'ATENDIDA_TRSOLLIN',
      'MOTIVO_RECHAZO_TRSOLLIN']);
   FHoja.BeginUpdate;
   try

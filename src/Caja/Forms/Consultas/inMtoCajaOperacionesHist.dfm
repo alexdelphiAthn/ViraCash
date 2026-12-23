@@ -52,6 +52,11 @@
               PropertiesClassName = 'TcxTextEditProperties'
               Width = 86
             end
+            object colFaseFactura: TcxGridDBColumn
+              Caption = 'Fase'
+              DataBinding.FieldName = 'FASE_FAC'
+              Width = 165
+            end
             object cxGrdDBTabPrinCODIGO_EMPLEADO_OPCAJA: TcxGridDBColumn
               Caption = 'Empleado'
               DataBinding.FieldName = 'EMPLEADO'
@@ -258,7 +263,7 @@
     Left = 640
     Top = 16
     object actIrFacturaSimplif: TAction
-      Caption = 'Ir a Borrador Simplificado'
+      Caption = 'Ir a borrador'
       ShortCut = 24646
       OnExecute = actIrFacturaSimplifExecute
     end

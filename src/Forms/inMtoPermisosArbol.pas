@@ -103,11 +103,9 @@ type
                                out AOrigen: string): Boolean;
     function  PermitidoPorDefecto(const ACodigo: string): Boolean;
     function  PuedeEditarPermisos: Boolean;
-    procedure FijarPermiso(const ACodigo: string; AValor: Boolean;
-                           const ADescripcion: string);
+    procedure CambiarReglas(ANodo: TcxTreeListNode; const AValor: string;
+      ARama: Boolean);
     procedure AlternarHoja(ANode: TcxTreeListNode);
-    procedure AplicarRama(ANode: TcxTreeListNode; AValor: Boolean);
-    procedure HeredarRama(ANode: TcxTreeListNode);
     procedure AplicarFiltro(const ATexto: string);
     procedure cbbSujetoChange(Sender: TObject);
     procedure edtFiltroChange(Sender: TObject);
@@ -118,7 +116,8 @@ type
     procedure btnDenegarRamaClick(Sender: TObject);
     procedure btnHeredarRamaClick(Sender: TObject);
     procedure btnCopiarClick(Sender: TObject);
-    procedure tlPermisosDblClick(Sender: TObject);
+    procedure tlPermisosMouseUp(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
     procedure tlPermisosKeyDown(Sender: TObject; var Key: Word;
                                 Shift: TShiftState);
   public
@@ -162,6 +161,14 @@ begin
   pnlTopPage.Visible  := False;
   btnGrabar.Visible   := False;
   btnCancelar.Visible := False;
+  lblTablaOrigen.Visible := False;
+  lblEditMode.Visible := False;
+  btnPermitirRama.Hint := SHintPermitirRama;
+  btnDenegarRama.Hint := SHintDenegarRama;
+  btnHeredarRama.Hint := SHintHeredarRama;
+  btnPermitirRama.ShowHint := True;
+  btnDenegarRama.ShowHint := True;
+  btnHeredarRama.ShowHint := True;
   FtlPermisos := TcxTreeList.Create(Self);
   FtlPermisos.Parent := pnlArbol;
   FtlPermisos.Align  := alClient;
@@ -183,21 +190,22 @@ begin
   FColPermitido := FtlPermisos.CreateColumn;
   FColPermitido.Position.BandIndex := 0;
   FColPermitido.Caption.Text       := SColPermitidoPermisos;
-  FColPermitido.Width              := 80;
+  FColPermitido.Width := MulDiv(110, CurrentPPI, 96);
   FColPermitido.DataBinding.ValueType := 'Boolean';
   FColPermitido.PropertiesClass    := TcxCheckBoxProperties;
   FColPermitido.Options.Editing    := False;
   FColEstado := FtlPermisos.CreateColumn;
   FColEstado.Position.BandIndex := 0;
   FColEstado.Caption.Text       := SColEstadoPermisos;
-  FColEstado.Width              := 250;
+  FColEstado.Width := MulDiv(340, CurrentPPI, 96);
   FColEstado.Options.Editing    := False;
   FColCodigo := FtlPermisos.CreateColumn;
   FColCodigo.Position.BandIndex := 0;
   FColCodigo.Caption.Text       := SColCodigoPermisos;
   FColCodigo.Width              := 220;
   FColCodigo.Options.Editing    := False;
-  FtlPermisos.OnDblClick := tlPermisosDblClick;
+  FtlPermisos.OptionsBehavior.ExpandOnDblClick := False;
+  FtlPermisos.OnMouseUp := tlPermisosMouseUp;
   FtlPermisos.OnKeyDown  := tlPermisosKeyDown;
   // Modo de copia del bloque de transferencia.
   rgModo.Properties.Items.Clear;
@@ -249,6 +257,8 @@ begin
   if (AItem.Caption <> '-') and not EsLlamadaConsultoria(sCall) then
   begin
     nombre := Trim(StringReplace(AItem.Caption, '&', '', [rfReplaceAll]));
+    if (AParent = nil) and (AItem.Count > 0) then
+      nombre := Format(SMenuPrincipalPermisos, [nombre]);
     code := '';
     // Solo las hojas (sin submenu) son permisos editables. Para cada hoja
     // el codigo lo da CodigoMenu: 'menu.<CALL>' si el item esta en
@@ -559,7 +569,7 @@ begin
   if FSujetoActual.EsAdmin then
     lblAvisoAdmin.Caption := SCaptionAvisoSujetoAdministrador
   else
-    lblAvisoAdmin.Caption := '';
+    lblAvisoAdmin.Caption := SAyudaCambiarPermiso;
   RefrescarValores;
 end;
 
@@ -580,7 +590,8 @@ begin
     AOrigen := SOrigenDefectoPermitidoPermisos
   else
     AOrigen := SOrigenDefectoDenegadoPermisos;
-  if not bExigeConcesion and (FExpTodos <> nil) and
+  if (FSujetoActual.Tipo <> tsTodos) and not bExigeConcesion and
+     (FExpTodos <> nil) and
      FExpTodos.TryGetValue(ACodigo, v) then
   begin
     Result  := (v = 'S');
@@ -682,97 +693,95 @@ begin
     ShowMessage_fza(SErrorPermisoModificarRegistro);
 end;
 
-procedure TfrmMtoPermisosArbol.FijarPermiso(const ACodigo: string;
-  AValor: Boolean; const ADescripcion: string);
+procedure TfrmMtoPermisosArbol.CambiarReglas(ANodo: TcxTreeListNode;
+  const AValor: string; ARama: Boolean);
 var
-  sVal: string;
+  Cambios: TDictionary<string, TPermisoCodigo>;
+  Accion, Pregunta: string;
+
+  procedure Recoger(Nodo: TcxTreeListNode);
+  var
+    I: Integer;
+    Regla: TPermisoCodigo;
+    Actual: string;
+  begin
+    Regla.Codigo := Nodo.Texts[cIdxCodigo];
+    if (Regla.Codigo <> '') and
+       ((AValor = '') or (FSujetoActual.Tipo <> tsTodos) or
+        (PermisoAusenteCodigo(Regla.Codigo) <> paExigirConcesion)) then
+    begin
+      if not FExpSujeto.TryGetValue(Regla.Codigo, Actual) then
+        Actual := '';
+      if Actual <> AValor then
+      begin
+        Regla.Descripcion := Nodo.Texts[cIdxNombre];
+        Cambios.AddOrSetValue(LowerCase(Regla.Codigo), Regla);
+      end;
+    end;
+    if ARama then
+      for I := 0 to Nodo.Count - 1 do
+        Recoger(Nodo.Items[I]);
+  end;
+
 begin
-  if AValor then
-    sVal := 'S'
-  else
-    sVal := 'N';
-  TPermisosAdmin.Establecer(
-    FRepositoriosPermisos.Edicion,
-    ContextoSesion,
-    FSujetoActual.Nombre,
-    ACodigo, sVal, ADescripcion);
-  if FExpSujeto <> nil then
-    FExpSujeto.AddOrSetValue(ACodigo, sVal);
+  if ANodo = nil then
+    ShowMessage_fza(SErrorNodoPermisosNoSeleccionado)
+  else if Assigned(FExpSujeto) and PuedeEditarPermisos then
+  begin
+    Cambios := TDictionary<string, TPermisoCodigo>.Create;
+    try
+      Recoger(ANodo);
+      if Cambios.Count = 0 then
+        ShowMessage_fza(SInfoSinCambiosPermisos)
+      else
+      begin
+        if AValor = 'S' then
+          Accion := SAccionPermitirReglas
+        else if AValor = 'N' then
+          Accion := SAccionDenegarReglas
+        else
+          Accion := SAccionHeredarReglas;
+        Pregunta := Format(SConfirmarCambioReglas,
+          [Accion, ANodo.Texts[cIdxNombre],
+           DescripcionSujeto(FSujetoActual), Cambios.Count]);
+        if ARama and (ANodo.Count > 0) then
+          Pregunta := SAlcanceRamaPermisos + sLineBreak + Pregunta;
+        if MessageDlg_fza(Pregunta, mtConfirmation, [mbYes, mbNo],
+             0, mbNo) = mrYes then
+        begin
+          Screen.Cursor := crHourGlass;
+          try
+            TPermisosAdmin.Aplicar(FRepositoriosPermisos.Edicion,
+              ContextoSesion, FSujetoActual.Nombre, AValor,
+              Cambios.Values.ToArray);
+            CargarValoresSujeto;
+          finally
+            Screen.Cursor := crDefault;
+          end;
+        end;
+      end;
+    finally
+      Cambios.Free;
+    end;
+  end;
 end;
 
 procedure TfrmMtoPermisosArbol.AlternarHoja(ANode: TcxTreeListNode);
 var
-  code, o: string;
+  Codigo, Origen: string;
 begin
-  if (ANode <> nil) and (ANode.Texts[cIdxCodigo] <> '') and
-     PuedeEditarPermisos then
+  if Assigned(ANode) then
   begin
-    code := ANode.Texts[cIdxCodigo];
-    FijarPermiso(code, not ResolverEfectivo(code, o),
-                 ANode.Texts[cIdxNombre]);
-    RefrescarValores;
-  end;
-end;
-
-procedure TfrmMtoPermisosArbol.AplicarRama(ANode: TcxTreeListNode;
-  AValor: Boolean);
-  procedure Rec(N: TcxTreeListNode);
-  var
-    i: Integer;
-    code: string;
-  begin
-    code := N.Texts[cIdxCodigo];
-    if code <> '' then
-      FijarPermiso(code, AValor, N.Texts[cIdxNombre]);
-    for i := 0 to N.Count - 1 do
-      Rec(N.Items[i]);
-  end;
-begin
-  if ANode = nil then
-    ShowMessage_fza(SErrorNodoPermisosNoSeleccionado)
-  else if PuedeEditarPermisos then
-  begin
-    Screen.Cursor := crHourGlass;
-    try
-      Rec(ANode);
-    finally
-      Screen.Cursor := crDefault;
-    end;
-    RefrescarValores;
-  end;
-end;
-
-procedure TfrmMtoPermisosArbol.HeredarRama(ANode: TcxTreeListNode);
-  procedure Rec(N: TcxTreeListNode);
-  var
-    i: Integer;
-    code: string;
-  begin
-    code := N.Texts[cIdxCodigo];
-    if code <> '' then
-    begin
-      TPermisosAdmin.Heredar(
-        FRepositoriosPermisos.Edicion,
-        FSujetoActual.Nombre,
-        code);
-      if FExpSujeto <> nil then
-        FExpSujeto.Remove(code);
-    end;
-    for i := 0 to N.Count - 1 do
-      Rec(N.Items[i]);
-  end;
-begin
-  if ANode = nil then
-    ShowMessage_fza(SErrorNodoPermisosNoSeleccionado)
-  else if PuedeEditarPermisos then
-  begin
-    Screen.Cursor := crHourGlass;
-    try
-      Rec(ANode);
-    finally
-      Screen.Cursor := crDefault;
-    end;
-    RefrescarValores;
+    Codigo := ANode.Texts[cIdxCodigo];
+    if Codigo = '' then
+      ShowMessage_fza(SInfoSoloRamaPermisos)
+    else if (FSujetoActual.Tipo = tsTodos) and
+            (PermisoAusenteCodigo(Codigo) = paExigirConcesion) then
+      ShowMessage_fza(SInfoSoloGrupoUsuario)
+    else if ResolverEfectivo(Codigo, Origen) then
+      CambiarReglas(ANode, 'N', False)
+    else
+      CambiarReglas(ANode, 'S', False);
   end;
 end;
 
@@ -857,6 +866,7 @@ begin
     FInicializando := False;
   end;
   CargarValoresSujeto;
+  AplicarFiltro(edtFiltro.Text);
 end;
 
 procedure TfrmMtoPermisosArbol.btnExpandirClick(Sender: TObject);
@@ -871,17 +881,17 @@ end;
 
 procedure TfrmMtoPermisosArbol.btnPermitirRamaClick(Sender: TObject);
 begin
-  AplicarRama(FtlPermisos.FocusedNode, True);
+  CambiarReglas(FtlPermisos.FocusedNode, 'S', True);
 end;
 
 procedure TfrmMtoPermisosArbol.btnDenegarRamaClick(Sender: TObject);
 begin
-  AplicarRama(FtlPermisos.FocusedNode, False);
+  CambiarReglas(FtlPermisos.FocusedNode, 'N', True);
 end;
 
 procedure TfrmMtoPermisosArbol.btnHeredarRamaClick(Sender: TObject);
 begin
-  HeredarRama(FtlPermisos.FocusedNode);
+  CambiarReglas(FtlPermisos.FocusedNode, '', True);
 end;
 
 procedure TfrmMtoPermisosArbol.btnCopiarClick(Sender: TObject);
@@ -936,9 +946,15 @@ begin
   end;
 end;
 
-procedure TfrmMtoPermisosArbol.tlPermisosDblClick(Sender: TObject);
+procedure TfrmMtoPermisosArbol.tlPermisosMouseUp(Sender: TObject;
+  Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
 begin
-  AlternarHoja(FtlPermisos.FocusedNode);
+  if Button = mbLeft then
+  begin
+    if (FtlPermisos.HitTest.HitColumn = FColPermitido) and
+       (FtlPermisos.HitTest.HitNode = FtlPermisos.FocusedNode) then
+      AlternarHoja(FtlPermisos.HitTest.HitNode);
+  end;
 end;
 
 procedure TfrmMtoPermisosArbol.tlPermisosKeyDown(Sender: TObject;

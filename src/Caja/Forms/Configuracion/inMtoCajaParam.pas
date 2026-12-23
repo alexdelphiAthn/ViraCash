@@ -41,6 +41,8 @@ type
     edtBusqueda: TcxButtonEdit;
     Panel2: TPanel;
     cmbGrupoUsuario: TcxComboBox;
+    lblDestino: TLabel;
+    lblPrioridad: TLabel;
     btnGuardar: TcxButton;
     btnChangeId: TcxButton;
     lblEstadoAmbito: TLabel;
@@ -57,6 +59,7 @@ type
                                  var Key: Word;
                                  Shift: TShiftState);
     procedure FormShow(Sender: TObject);
+    procedure edtBusquedaChange(Sender: TObject);
     procedure cmbGrupoUsuarioPropertiesChange(Sender: TObject);
     procedure btnGuardarClick(Sender: TObject);
     procedure btnChangeIdClick(Sender: TObject);
@@ -74,17 +77,23 @@ type
     FBools: TList<PBoolean>;
     FInts:  TList<PInteger>;
     FStrs:  TList<PString>;
+    FAmbitos: TAmbitosAppParam;
     FValoresOriginales: TDictionary<string, string>;
     FParametrosEdicion: IParametrosEdicion;
     FRepositorioPersistencia: IRepositorioAppParam;
     FCargaCorrecta: Boolean;
+    FValidandoNumero: Boolean;
+    FNumeroInvalido: Boolean;
+    procedure ValidarNumero(Sender: TObject; Item: TJvCustomInspectorItem;
+      var NewValue: string; var AllowChange: Boolean);
+    procedure AjustarColumnaNombres(Sender: TObject);
     procedure CapturarValoresOriginales;
     function  HayCambiosPendientes: Boolean;
     procedure LimpiarMemoria;
     procedure ResetearADefectos;
     function  ObtenerCategoria(
       const AClave, ATexto: string): TJvInspectorCustomCategoryItem;
-    function  QuitarTildes(const Texto: string): string;
+    function AmbitoSeleccionado: string;
     function  BuscarItemPorNombre(ItemPadre: TJvCustomInspectorItem;
                                   const Nombre: string): TJvCustomInspectorItem;
     procedure FiltrarVerticalGrid(Grid: TJvInspector; Texto: string);
@@ -107,6 +116,7 @@ type
   protected
     procedure ConstruirInspector;
   public
+    function CloseQuery: Boolean; override;
     constructor Create(
       AOwner: TComponent;
       const AContexto: TContextoAutorizacionPantalla;
@@ -119,14 +129,67 @@ implementation
 {$R *.dfm}
 
 uses
-  inLibMensajesVcl, inLibInspectorSkin,
+  inLibMensajesVcl, inLibInspectorSkin, System.Math,
   StrUtils, inLibLayoutForm, inLibMsgCaja, inLibCajaParam, inLibPerfilesUsuarioIntf,
   inLibTrazabilidad, inLibPosicionFormulario, inLibPlantillasTicketTexto,
   inLibMsgConfiguracion;
 
 resourcestring
+  SNumeroCajaInvalido = 'Escriba un número entero válido para «%s».';
+  SNumeroCajaNegativo = '«%s» no admite un número negativo.';
+  SNumeroCajaIntervalo = '«%s» admite valores entre %d y %d.';
+  SPreguntaGuardarAlCerrarCaja =
+    '¿Desea guardar los cambios de los parámetros de Caja antes de cerrar?';
+  SCanjeEmpresa = 'Esta empresa (TODOS)';
+  SCanjeAlmacen = 'Este almacén (ALMACEN)';
+  SCanjeCaja = 'Esta caja (CAJA)';
+  SCanjeGrupo = 'Todas las empresas (GRUPO)';
+  SCanjeVales = 'Canjear vales de';
+  SDiasVale = 'Días de validez (si se activa la caducidad)';
+  SCaducidadInactiva =
+    'La caducidad por defecto está desactivada. Los días indicados ' +
+    'solo se aplican si activa «Caducidad por defecto en vale».';
+  SMotorVistaPrevia = 'DEBUG (vista previa sin imprimir)';
   SDescripcionPersonalizacionParametrosCaja =
     'Personalización Parámetros Caja';
+
+function TextoParaCaja(const ANombre, AValor: string): string;
+begin
+  Result := AValor;
+  if SameText(ANombre, cParametroMotorTicket) and
+     SameText(AValor, cMotorTicketDebug) then
+    Result := SMotorVistaPrevia
+  else if SameText(ANombre, 'vgerAmbitoCanjeVale') then
+  begin
+    if SameText(AValor, 'TODOS') then
+      Result := SCanjeEmpresa
+    else if SameText(AValor, 'ALMACEN') then
+      Result := SCanjeAlmacen
+    else if SameText(AValor, 'CAJA') then
+      Result := SCanjeCaja
+    else if SameText(AValor, 'GRUPO') then
+      Result := SCanjeGrupo;
+  end;
+end;
+
+function CodigoParaCaja(AItem: TJvCustomInspectorItem): string;
+begin
+  Result := AItem.Data.AsString;
+  if SameText(AItem.Name, cParametroMotorTicket) and
+     SameText(Result, SMotorVistaPrevia) then
+    Result := cMotorTicketDebug
+  else if SameText(AItem.Name, 'vgerAmbitoCanjeVale') then
+  begin
+    if SameText(Result, SCanjeEmpresa) then
+      Result := 'TODOS'
+    else if SameText(Result, SCanjeAlmacen) then
+      Result := 'ALMACEN'
+    else if SameText(Result, SCanjeCaja) then
+      Result := 'CAJA'
+    else if SameText(Result, SCanjeGrupo) then
+      Result := 'GRUPO';
+  end;
+end;
 
 constructor TfrmMtoCajaParam.Create(
   AOwner: TComponent;
@@ -158,6 +221,71 @@ begin
   FStrs  := TList<PString>.Create;
   FValoresOriginales := TDictionary<string, string>.Create;
   AplicarPintorSkin(JvInspector1, JvInspectorDotNETPainter1);
+  JvInspector1.OnItemValueChanging := ValidarNumero;
+end;
+
+function ErrorNumeroCaja(const ANombre, ADescripcion, ATexto: string): string;
+var
+  iNumero: Integer;
+begin
+  Result := '';
+  if not TryStrToInt(Trim(ATexto), iNumero) then
+    Result := Format(SNumeroCajaInvalido, [ADescripcion])
+  else if SameText(ANombre, 'vgerArqueoNivelesFamilia') and
+    ((iNumero < 1) or (iNumero > 9)) then
+    Result := Format(SNumeroCajaIntervalo, [ADescripcion, 1, 9])
+  else if SameText(ANombre, cParametroEsperaDeteccionImpresora) and
+    ((iNumero < 0) or (iNumero > 300)) then
+    Result := Format(SNumeroCajaIntervalo, [ADescripcion, 0, 300])
+  else if (iNumero < 0) and (SameText(ANombre, 'vgerMaxOpPending') or
+    SameText(ANombre, 'vgerDiasCaducidadVale')) then
+    Result := Format(SNumeroCajaNegativo, [ADescripcion]);
+end;
+
+procedure TfrmMtoCajaParam.ValidarNumero(Sender: TObject;
+  Item: TJvCustomInspectorItem; var NewValue: string;
+  var AllowChange: Boolean);
+var
+  sError: string;
+begin
+  if Assigned(Item.Data) and (Item.Data.TypeInfo.Kind = tkInteger) then
+  begin
+    sError := ErrorNumeroCaja(Item.Name, Item.DisplayName, NewValue);
+    AllowChange := sError = '';
+    if AllowChange then
+      NewValue := Trim(NewValue)
+    else if not FValidandoNumero then
+    begin
+      FValidandoNumero := True;
+      FNumeroInvalido := True;
+      try
+        ShowMessage_fza(sError);
+      finally
+        FValidandoNumero := False;
+      end;
+    end;
+  end;
+end;
+
+// Aprovechar la anchura disponible al maximizar sin tapar la columna de
+// valores ni reducir una anchura mayor que haya elegido el usuario.
+procedure TfrmMtoCajaParam.AjustarColumnaNombres(Sender: TObject);
+var
+  i, j, iAncho, iDisponible: Integer;
+  oCategoria: TJvCustomInspectorItem;
+begin
+  iAncho := JvInspector1.Divider;
+  iDisponible := JvInspector1.ClientWidth - MulDiv(200, CurrentPPI, 96);
+  Canvas.Font.Assign(JvInspectorDotNETPainter1.NameFont);
+  for i := 0 to JvInspector1.Root.Count - 1 do
+  begin
+    oCategoria := JvInspector1.Root.Items[i];
+    for j := 0 to oCategoria.Count - 1 do
+      iAncho := Max(iAncho, Canvas.TextWidth(oCategoria.Items[j].DisplayName)
+        + MulDiv(60, CurrentPPI, 96));
+  end;
+  if iDisponible > MulDiv(150, CurrentPPI, 96) then
+    JvInspector1.Divider := Min(iAncho, iDisponible);
 end;
 
 procedure TfrmMtoCajaParam.FormKeyDown(Sender: TObject;
@@ -169,6 +297,8 @@ var
   EsInspector  : Boolean;
 begin
   if (Key = VK_RETURN) and
+     not cmbGrupoUsuario.DroppedDown and
+     not cmbGrupoUsuario.Focused and not edtBusqueda.Focused and
      (not (ssCtrl in Shift)) and
      (not (ssAlt in Shift)) then
   begin
@@ -191,6 +321,7 @@ end;
 
 procedure TfrmMtoCajaParam.FormDestroy(Sender: TObject);
 begin
+  Panel2.OnResize := nil;
   FParametrosEdicion := nil;
   FRepositorioPersistencia := nil;
   LimpiarMemoria;
@@ -225,12 +356,41 @@ begin
             tkInteger:
               ValorExtraido := IntToStr(ParamItem.Data.AsOrdinal);
             else
-              ValorExtraido := ParamItem.Data.AsString;
+              ValorExtraido := CodigoParaCaja(ParamItem);
           end;
           FValoresOriginales.AddOrSetValue(ParamItem.Name, ValorExtraido);
         end;
       end;
     end;
+  end;
+end;
+
+function TfrmMtoCajaParam.CloseQuery: Boolean;
+begin
+  Result := inherited CloseQuery;
+  if Result and cmbGrupoUsuario.DroppedDown then
+  begin
+    cmbGrupoUsuario.DroppedDown := False;
+    Result := False;
+  end
+  else if Result and FCargaCorrecta and btnGuardar.Enabled then
+  begin
+    FNumeroInvalido := False;
+    if HayCambiosPendientes and not FNumeroInvalido then
+    begin
+      case MessageDlg_fza(SPreguntaGuardarAlCerrarCaja, mtConfirmation,
+        [mbYes, mbNo, mbCancel], 0, mbCancel) of
+        mrYes:
+          begin
+            btnGuardarClick(Self);
+            Result := not HayCambiosPendientes;
+          end;
+        mrNo: Result := True;
+      else
+        Result := False;
+      end;
+    end;
+    Result := Result and not FNumeroInvalido;
   end;
 end;
 
@@ -342,6 +502,8 @@ begin
                                                  Param.Nombre,
                                                  TypeInfo(Boolean),
                                                  pBool);
+            if ItemCombo is TJvInspectorBooleanItem then
+              TJvInspectorBooleanItem(ItemCombo).ShowAsCheckBox := True;
             ItemCombo.DisplayName := DescripcionTraducida;
           end;
         tpInteger:
@@ -354,12 +516,14 @@ begin
                                                  TypeInfo(Integer),
                                                  pInt);
             ItemCombo.DisplayName := DescripcionTraducida;
+            if SameText(Param.Nombre, 'vgerDiasCaducidadVale') then
+              ItemCombo.DisplayName := SDiasVale;
           end;
         tpString:
           begin
             New(pStr);
             FStrs.Add(pStr);
-            pStr^ := Param.ValorPorDefecto;
+            pStr^ := TextoParaCaja(Param.Nombre, Param.ValorPorDefecto);
             ItemCombo := TJvInspectorVarData.New(CatItem,
                                                  Param.Nombre,
                                                  TypeInfo(string),
@@ -368,6 +532,7 @@ begin
             if SameText(Param.Nombre, 'vgerAmbitoCanjeVale') then
             begin
               ItemCombo.Flags := ItemCombo.Flags + [iifValueList];
+              ItemCombo.DisplayName := SCanjeVales;
               ItemCombo.OnGetValueList := GetAmbitosCanjeValeList;
             end
             else if SameText(Param.Nombre, cParametroMotorTicket) then
@@ -461,7 +626,11 @@ begin
   begin
     ItemData := BuscarItemPorNombre(JvInspector1.Root, Param.Nombre);
     if ItemData <> nil then
-      ItemData.DisplayValue := Param.ValorPorDefecto;
+    begin
+      MostrarOrigen(ItemData, '', '');
+      ItemData.DisplayValue :=
+        TextoParaCaja(Param.Nombre, Param.ValorPorDefecto);
+    end;
   end;
 end;
 
@@ -508,7 +677,8 @@ begin
           if (ValorStr = '') and
              (ItemData.Data.TypeInfo.Kind in [tkInteger, tkFloat]) then
             ValorStr := '0';
-          ItemData.DisplayValue := ValorStr;
+          ItemData.DisplayValue := TextoParaCaja(SubKey, ValorStr);
+          MostrarOrigen(ItemData, ValorPerfil.Origen, AmbitoSeleccionado);
         except
           // El resto de parametros del perfil se sigue aplicando.
           on E: Exception do
@@ -522,8 +692,8 @@ begin
     begin
       ItemData := BuscarItemPorNombre(Grid.Root, cParametroMotorTicket);
       if Assigned(ItemData) then
-        ItemData.DisplayValue := MotorTicketHeredado(sTipo, sImpresora,
-          sFormato);
+        ItemData.DisplayValue := TextoParaCaja(cParametroMotorTicket,
+          MotorTicketHeredado(sTipo, sImpresora, sFormato));
     end;
   finally
     Grid.EndUpdate;
@@ -540,18 +710,23 @@ var
   sUsuarioGrupo: string;
   i, j: Integer;
   NodoPrincipal, ParamItem: TJvCustomInspectorItem;
-  ValorAGuardar: string;
+  ValorAGuardar, sError: string;
   GuardadosCount: Integer;
-  CambioReal: Boolean;
+  CambioReal, CambioDias, CaducidadActiva: Boolean;
 begin
   if not FCargaCorrecta then
     ShowMessage_fza(Format(SErrorGuardarParametrosSinCarga,
       [cmbGrupoUsuario.Text]))
   else if (cmbGrupoUsuario.ItemIndex >= 0) and btnGuardar.Enabled then
   begin
+    FNumeroInvalido := False;
     JvInspector1.SaveValues;
-    sUsuarioGrupo := cmbGrupoUsuario.Text;
+    if FNumeroInvalido then
+      Abort;
+    sUsuarioGrupo := AmbitoSeleccionado;
     GuardadosCount := 0;
+    CambioDias := False;
+    CaducidadActiva := False;
     SetLength(ValoresGuardar, 0);
     for i := 0 to JvInspector1.Root.Count - 1 do
     begin
@@ -570,7 +745,7 @@ begin
               tkInteger:
                 ValorAGuardar := IntToStr(ParamItem.Data.AsOrdinal);
               else
-                ValorAGuardar := ParamItem.Data.AsString;
+                ValorAGuardar := CodigoParaCaja(ParamItem);
             end;
           end
           else
@@ -579,8 +754,23 @@ begin
           if FValoresOriginales.ContainsKey(ParamItem.Name) then
             CambioReal := not SameText(
               FValoresOriginales[ParamItem.Name], ValorAGuardar);
+          if SameText(ParamItem.Name, 'vgerCaducidadDefVale') then
+            CaducidadActiva := SameText(ValorAGuardar, 'True');
           if CambioReal then
           begin
+            if SameText(ParamItem.Name, 'vgerDiasCaducidadVale') then
+              CambioDias := True;
+            if Assigned(ParamItem.Data) and
+              (ParamItem.Data.TypeInfo.Kind = tkInteger) then
+            begin
+              sError := ErrorNumeroCaja(ParamItem.Name,
+                ParamItem.DisplayName, ValorAGuardar);
+              if sError <> '' then
+              begin
+                ShowMessage_fza(sError);
+                Abort;
+              end;
+            end;
             SetLength(ValoresGuardar, Length(ValoresGuardar) + 1);
             ValoresGuardar[High(ValoresGuardar)].Subclave :=
               ParamItem.Name;
@@ -599,11 +789,15 @@ begin
         ValoresGuardar);
       for ValorGuardado in ValoresGuardar do
       begin
+        MostrarOrigen(BuscarItemPorNombre(JvInspector1.Root,
+          ValorGuardado.Subclave), sUsuarioGrupo, sUsuarioGrupo);
         FValoresOriginales.AddOrSetValue(
           ValorGuardado.Subclave,
           ValorGuardado.Valor);
       end;
     end;
+    if CambioDias and not CaducidadActiva then
+      ShowMessage_fza(SCaducidadInactiva);
     if GuardadosCount > 0 then
     begin
       ShowMessage_fza(Format(SInfoParametrosCajaGuardados,
@@ -623,39 +817,37 @@ begin
   end;
 end;
 
+function TfrmMtoCajaParam.AmbitoSeleccionado: string;
+begin
+  Result := '';
+  if (cmbGrupoUsuario.ItemIndex >= 0) and
+     (cmbGrupoUsuario.ItemIndex < Length(FAmbitos)) then
+    Result := FAmbitos[cmbGrupoUsuario.ItemIndex].Nombre;
+end;
+
 procedure TfrmMtoCajaParam.FormShow(Sender: TObject);
 var
-  Ambitos: TCadenasAppParam;
-  s: string;
+  Opciones: TAmbitosAppParam;
 begin
   ConstruirInspector;
-  cmbGrupoUsuario.Properties.Items.Clear;
-  // Todo usuario gestiona sus propios parametros (IdentidadSesion.Usuario) y
-  // los de su
-  // grupo (IdentidadSesion.Grupo), y puede consultar los de 'Todos' (oAll) en
-  // modo
-  // solo lectura (lo aplica cmbGrupoUsuarioPropertiesChange).
-  cmbGrupoUsuario.Properties.Items.Add(IdentidadSesion.Usuario);
-  cmbGrupoUsuario.Properties.Items.Add(IdentidadSesion.Grupo);
-  cmbGrupoUsuario.Properties.Items.Add(oAll);
-  // Solo los administradores ven ademas la lista completa de usuarios y
-  // grupos del sistema (y pueden editarla).
+  Opciones := nil;
   if IdentidadSesion.GrupoRaiz = 'S' then
-  begin
-    Ambitos := FRepositorioPersistencia.ListarAmbitos;
-    for s in Ambitos do
-    begin
-      if cmbGrupoUsuario.Properties.Items.IndexOf(s) < 0 then
-      begin
-        cmbGrupoUsuario.Properties.Items.Add(s);
-      end;
-    end;
-  end;
-  cmbGrupoUsuario.Visible := True;
-  cmbGrupoUsuario.ItemIndex := 0;
+    Opciones := FRepositorioPersistencia.ListarAmbitos;
+  FAmbitos := PrepararAmbitos(cmbGrupoUsuario.Properties.Items,
+    IdentidadSesion.Usuario, IdentidadSesion.Grupo, oAll, Opciones);
   btnChangeId.Visible := False;
+  cmbGrupoUsuario.Visible := True;
+  cmbGrupoUsuario.Properties.OnChange := nil;
+  try
+    cmbGrupoUsuario.ItemIndex := 0;
+  finally
+    cmbGrupoUsuario.Properties.OnChange := cmbGrupoUsuarioPropertiesChange;
+  end;
+  cmbGrupoUsuarioPropertiesChange(cmbGrupoUsuario);
   RestaurarLayout;
   EncajarFormularioAreaTrabajo(Self);
+  Panel2.OnResize := AjustarColumnaNombres;
+  AjustarColumnaNombres(Self);
   if edtBusqueda.CanFocus then
     edtBusqueda.SetFocus;
 end;
@@ -676,7 +868,7 @@ procedure TfrmMtoCajaParam.GetTipoImpresionList(Sender: TJvCustomInspectorItem;
                                                 Strings: TStrings);
 begin
   Strings.Clear;
-  Strings.Add(cMotorTicketDebug);
+  Strings.Add(SMotorVistaPrevia);
   Strings.Add(cMotorTicketEscPos);
   Strings.Add(cMotorTicketFastReports);
 end;
@@ -685,10 +877,10 @@ procedure TfrmMtoCajaParam.GetAmbitosCanjeValeList(
   Sender: TJvCustomInspectorItem; Strings: TStrings);
 begin
   Strings.Clear;
-  Strings.Add('TODOS');
-  Strings.Add('ALMACEN');
-  Strings.Add('CAJA');
-  Strings.Add('GRUPO');
+  Strings.Add(SCanjeEmpresa);
+  Strings.Add(SCanjeAlmacen);
+  Strings.Add(SCanjeCaja);
+  Strings.Add(SCanjeGrupo);
 end;
 
 procedure TfrmMtoCajaParam.GetGruposEdicionTicketList(
@@ -753,20 +945,13 @@ var
   sUsuario, sGrupo: string;
   bSoloLectura: Boolean;
 begin
-  if cmbGrupoUsuario.ItemIndex >= 0 then
+  if (cmbGrupoUsuario.ItemIndex >= 0) and
+     (cmbGrupoUsuario.ItemIndex < Length(FAmbitos)) then
   begin
-    case cmbGrupoUsuario.ItemIndex of
-      0: begin sUsuario := IdentidadSesion.Usuario;  sGrupo := '';      end;
-      1: begin sUsuario := '';     sGrupo := IdentidadSesion.Grupo;  end;
-      2: begin sUsuario := '';     sGrupo := oAll;    end;
-    else
-      begin
-        // Sujeto del desplegable completo (solo visible a administradores):
-        // se carga por su nombre tal cual.
-        sUsuario := cmbGrupoUsuario.Text;
-        sGrupo   := '';
-      end;
-    end;
+    sUsuario := '';
+    if FAmbitos[cmbGrupoUsuario.ItemIndex].EsUsuario then
+      sUsuario := AmbitoSeleccionado;
+    sGrupo := FAmbitos[cmbGrupoUsuario.ItemIndex].Grupo;
     try
       CargarParametros(JvInspector1, sUsuario, sGrupo);
     except
@@ -784,9 +969,9 @@ begin
     // administradores editan todo.
     bSoloLectura := not FCargaCorrecta or
                    ((IdentidadSesion.GrupoRaiz <> 'S') and
-                    (not SameText(cmbGrupoUsuario.Text,
+                    (not SameText(AmbitoSeleccionado,
                                   IdentidadSesion.Usuario)) and
-                    (not SameText(cmbGrupoUsuario.Text,
+                    (not SameText(AmbitoSeleccionado,
                                   IdentidadSesion.Grupo)));
     JvInspector1.ReadOnly := bSoloLectura;
     btnGuardar.Enabled    := not bSoloLectura;
@@ -798,6 +983,7 @@ begin
     else
       lblEstadoAmbito.Caption := '';
     lblEstadoAmbito.Visible := bSoloLectura;
+    FiltrarVerticalGrid(JvInspector1, edtBusqueda.Text);
   end;
 end;
 
@@ -811,11 +997,9 @@ end;
 procedure TfrmMtoCajaParam.actSalirExecute(Sender: TObject);
 begin
   inherited;
-  // Solo pedimos confirmación si hay cambios reales sin guardar
-  if not HayCambiosPendientes then
-    Close
-  else if MessageDlg_fza(SPreguntaSalirParametrosCajaSinGuardar,
-    mtConfirmation, [mbYes, mbNo], 0) = mrYes then
+  if cmbGrupoUsuario.DroppedDown then
+    cmbGrupoUsuario.DroppedDown := False
+  else
     Close;
 end;
 
@@ -854,7 +1038,7 @@ begin
                   tkInteger:
                     ValorActual := IntToStr(ParamItem.Data.AsOrdinal);
                 else
-                  ValorActual := ParamItem.Data.AsString;
+                  ValorActual := CodigoParaCaja(ParamItem);
                 end;
               end
               else
@@ -873,105 +1057,30 @@ begin
 end;
 
 procedure TfrmMtoCajaParam.btnChangeIdClick(Sender: TObject);
-var
-  Ambitos: TCadenasAppParam;
-  Ambito: string;
-  usuarios: TStringList;
-  sUsuario: string;
 begin
-  usuarios := TStringList.Create;
-  try
-    Ambitos := FRepositorioPersistencia.ListarAmbitos;
-    for Ambito in Ambitos do
-    begin
-      usuarios.Add(Ambito);
-    end;
-
-    if usuarios.Count = 0 then
-    begin
-      ShowMessage_fza(SInfoUsuariosParametrosCajaNoEncontrados);
-    end
-    else
-    begin
-      sUsuario := usuarios[0];
-      if InputQuery_fza(STituloCambiarUsuarioParametrosCaja,
-        Format(SSolicitudCambiarUsuarioParametrosCaja,
-          [usuarios.CommaText]), sUsuario) then
-      begin
-        if usuarios.IndexOf(sUsuario) < 0 then
-          ShowMessage_fza(Format(SErrorUsuarioParametrosCajaNoEncontrado,
-            [sUsuario]))
-        else
-        begin
-          if cmbGrupoUsuario.Properties.Items.IndexOf(sUsuario) < 0 then
-            cmbGrupoUsuario.Properties.Items.Add(sUsuario);
-          cmbGrupoUsuario.ItemIndex :=
-            cmbGrupoUsuario.Properties.Items.IndexOf(sUsuario);
-        end;
-      end;
-    end;
-  finally
-    FreeAndNil(usuarios);
-  end;
-end;
-
-function TfrmMtoCajaParam.QuitarTildes(const Texto: string): string;
-var i: Integer;
-begin
-  Result := Texto;
-  for i := 1 to Length(Result) do
-    case Result[i] of
-      'á', 'à', 'ä', 'â': Result[i] := 'a';
-      'é', 'è', 'ë', 'ê': Result[i] := 'e';
-      'í', 'ì', 'ï', 'î': Result[i] := 'i';
-      'ó', 'ò', 'ö', 'ô': Result[i] := 'o';
-      'ú', 'ù', 'ü', 'û': Result[i] := 'u';
-      'Á', 'À', 'Ä', 'Â': Result[i] := 'A';
-      'É', 'È', 'Ë', 'Ê': Result[i] := 'E';
-      'Í', 'Ì', 'Ï', 'Î': Result[i] := 'I';
-      'Ó', 'Ò', 'Ö', 'Ô': Result[i] := 'O';
-      'Ú', 'Ù', 'Ü', 'Û': Result[i] := 'U';
-    end;
+  cmbGrupoUsuario.DroppedDown := True;
 end;
 
 procedure TfrmMtoCajaParam.FiltrarVerticalGrid(Grid: TJvInspector;
-                                               Texto: string);
-var
-  TextoBusquedaLimpio: string;
-  function ProcesarFila(Row: TJvCustomInspectorItem): Boolean;
-  var Coincide, HijoVisible: Boolean; i: Integer;
-  begin
-    Coincide := (Texto = '') or (AnsiContainsText(QuitarTildes(Row.DisplayName),
-                                                  TextoBusquedaLimpio));
-    HijoVisible := False;
-    if Row is TJvInspectorCustomCategoryItem then
-      for i := 0 to Row.Count - 1 do
-        if ProcesarFila(Row.Items[i]) then HijoVisible := True;
-    Row.Visible := Coincide or HijoVisible;
-    if (Row is TJvInspectorCustomCategoryItem) and HijoVisible
-       and (Texto <> '') then
-      Row.Expanded := True;
-    Result := Row.Visible;
-  end;
-var i: Integer;
+  Texto: string);
 begin
-  // FZ-ISSUE-1001: cerrar antes el editor en línea (aplica su valor); si
-  // su fila queda oculta, el control seguiría pintado suelto en la rejilla.
-  Grid.SelectedIndex := -1;
-  Grid.BeginUpdate;
-  try
-    TextoBusquedaLimpio := QuitarTildes(Texto);
-    for i := 0 to Grid.Root.Count - 1 do
-      ProcesarFila(Grid.Root.Items[i]);
-  finally
-    Grid.EndUpdate;
-  end;
+  FiltrarInspector(Grid, Texto, False, True);
+  if Grid.VisibleCount > 0 then
+    Grid.TopIndex := 0;
+end;
+
+procedure TfrmMtoCajaParam.edtBusquedaChange(Sender: TObject);
+begin
+  FiltrarVerticalGrid(JvInspector1, edtBusqueda.Text);
 end;
 
 procedure TfrmMtoCajaParam.cxButtonEdit1PropertiesButtonClick(Sender: TObject;
   AButtonIndex: Integer);
 begin
   FiltrarVerticalGrid(JvInspector1, edtBusqueda.Text);
+  if (Trim(edtBusqueda.Text) <> '') and (JvInspector1.VisibleCount = 0) then
+    ShowMessage_fza(Format('No se han encontrado parámetros para «%s».',
+      [Trim(edtBusqueda.Text)]));
 end;
 
 procedure TfrmMtoCajaParam.edtBusquedaKeyDown(Sender: TObject;

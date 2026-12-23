@@ -18,6 +18,7 @@ unit UniDataAtributosConjuntos;
 interface
 
 uses
+  inLibMsgComun,
   inLibRegistroPantallas,
   System.SysUtils, System.Classes, UniDataGen, Data.DB, MemDS, DBAccess, Uni,
   inLibUser;
@@ -137,21 +138,15 @@ const
     '   AND TRIM(UPPER(v.AV)) = UPPER(TRIM(:VALOR)) ' +
     ' LIMIT 1';
   SQL_COLECCION_ASIGNADA =
-    'SELECT 1 ' +
-    '  FROM fza_articulos_conjuntos_asign ' +
-    ' WHERE ID_AC_ACA = :ID ' +
-    ' LIMIT 1';
-  SQL_COLECCION_CON_SKU =
-    'SELECT 1 ' +
-    '  FROM fza_atributos_conjuntos_det d ' +
-    '  JOIN fza_atributos_sku s ON s.ID_AV_SA = d.ID_AV_ACD ' +
-    ' WHERE d.ID_AC_ACD = :ID ' +
-    ' LIMIT 1';
+    'SELECT 1 FROM fza_articulos_conjuntos_asign c ' +
+    'JOIN fza_articulos a ON a.CODIGO_ART_ART = c.CODIGO_ART_ACA ' +
+    'WHERE c.ID_AC_ACA = :ID LIMIT 1';
   SQL_VALOR_CON_SKU =
-    'SELECT 1 ' +
-    '  FROM fza_atributos_sku ' +
-    ' WHERE ID_AV_SA = :ID ' +
-    ' LIMIT 1';
+    'SELECT 1 FROM fza_articulos_conjuntos_asign c ' +
+    'JOIN fza_articulos a ON a.CODIGO_ART_ART = c.CODIGO_ART_ACA ' +
+    'JOIN fza_articulos_skus k ON k.CODIGO_ART_SKU = a.CODIGO_ART_ART ' +
+    'JOIN fza_atributos_sku s ON s.CODIGO_UNIDAD_SKU_SA = ' +
+    'k.CODIGO_UNIDAD_SKU WHERE c.ID_AC_ACA = :C AND s.ID_AV_SA = :V';
 
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
@@ -383,8 +378,9 @@ begin
   if unqryConjuntoDetalle.Active and
      (unqryConjuntoDetalle.State <> dsInsert) and
      (not unqryConjuntoDetalle.IsEmpty) and
-     ExisteUso(SQL_VALOR_CON_SKU,
-       unqryConjuntoDetalle.FieldByName('ID_AV_ACD').AsInteger) then
+     ExisteFila(SQL_VALOR_CON_SKU,
+       [unqryTablaG.FieldByName('ID_AC').AsInteger,
+        unqryConjuntoDetalle.FieldByName('ID_AV_ACD').AsInteger]) then
     raise EValidacionBBDD.Create(SErrorValorColeccionEnUso);
 end;
 
@@ -454,6 +450,8 @@ begin
      TextoRepetidoEnConjunto(iIdConjunto, iIdActual, sTexto) then
     raise EValidacionBBDD.Create(SErrorValorRepetidoColeccion);
   DataSet.FieldByName('ID_AC_ACD').AsInteger := iIdConjunto;
+  if DataSet.FieldByName('ORDEN_ACD').AsInteger < 0 then
+    raise EValidacionBBDD.Create(SOrdenNegativo);
   if DataSet.FieldByName('ORDEN_ACD').AsInteger = 0 then
     DataSet.FieldByName('ORDEN_ACD').AsInteger :=
       SiguienteOrdenColeccion(iIdConjunto);
@@ -523,8 +521,7 @@ var
 begin
   inherited;
   iIdConjunto := DataSet.FieldByName('ID_AC').AsInteger;
-  if ExisteUso(SQL_COLECCION_ASIGNADA, iIdConjunto) or
-     ExisteUso(SQL_COLECCION_CON_SKU, iIdConjunto) then
+  if ExisteUso(SQL_COLECCION_ASIGNADA, iIdConjunto) then
     raise EValidacionBBDD.Create(SErrorColeccionEnUso);
 end;
 
@@ -539,6 +536,12 @@ begin
   if not DataSet.FieldByName('ID_AC').IsNull then
     iIdConjunto := DataSet.FieldByName('ID_AC').AsInteger;
   sIdAtributo := DataSet.FieldByName('ID_VA_AC').AsString;
+  if ExisteFila('SELECT 1 FROM fza_atributos_conjuntos ' +
+    'WHERE ID_VA_AC = :A AND UPPER(TRIM(NOMBRE_AC)) = ' +
+    'UPPER(TRIM(:N)) AND ID_AC <> :C',
+    [sIdAtributo, DataSet.FieldByName('NOMBRE_AC').AsString,
+     iIdConjunto]) then
+    raise EValidacionBBDD.Create(SNombreColeccionRepetido);
   bAtributoModificado := DataSet.State = dsEdit;
   if bAtributoModificado then
     bAtributoModificado := not SameText(

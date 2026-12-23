@@ -46,6 +46,7 @@ type
     FResultadoDocumentos: IResultadoInformeDocumentosProveedor;
     FclbTipos: TcxCheckListBox;
     FclbSeries: TcxCheckListBox;
+    FOrdenImporte: TcxCheckBox;
     procedure CrearControlesPropios;
     procedure CargarTiposDocumento;
     procedure CargarSeriesDocumento;
@@ -68,6 +69,7 @@ type
 implementation
 
 uses
+  frxExportPDFDialog, System.Types,
   inLibInformeTabular, inLibInformeTabularExcel,
   UniDataDocsProveedor,
   UniDataInformeDocumentosProveedorRepositorio,
@@ -76,6 +78,60 @@ uses
   inLibMsgCompras, inLibMsgOpcionesDocumento;
 
 {$R *.dfm}
+
+type
+  TDialogoPdfProveedor = class(TfrxPDFExportDialog)
+  private
+    procedure DibujarEstandar(Control: TWinControl; Index: Integer;
+      Rect: TRect; State: TOwnerDrawState);
+  protected
+    procedure InitControlsFromFilter(
+      ExportFilter: TfrxBaseDialogExportFilter); override;
+  end;
+
+procedure TDialogoPdfProveedor.DibujarEstandar(Control: TWinControl;
+  Index: Integer; Rect: TRect; State: TOwnerDrawState);
+var
+  Texto: string;
+begin
+  // El exportador necesita el nombre original al interpretar el estándar.
+  if Index >= 0 then
+    Texto := PDFStandardComboBox.Items[Index]
+  else
+    Texto := PDFStandardComboBox.Text;
+  if SameText(Texto, 'None') then
+    Texto := SPdfSinEstandarProveedor;
+  PDFStandardComboBox.Canvas.FillRect(Rect);
+  PDFStandardComboBox.Canvas.TextRect(Rect, Rect.Left + 2, Rect.Top, Texto);
+end;
+
+procedure TDialogoPdfProveedor.InitControlsFromFilter(
+  ExportFilter: TfrxBaseDialogExportFilter);
+var
+  I, Margen, InicioDerecha: Integer;
+  Control: TControl;
+begin
+  PDFStandardComboBox.OnDrawItem := DibujarEstandar;
+  PDFStandardComboBox.Style := Vcl.StdCtrls.csOwnerDrawFixed;
+  inherited InitControlsFromFilter(ExportFilter);
+  OpenCB.Caption := SPdfAbrirProveedor;
+  PrintOptCB.Caption := SPdfImpresionProveedor;
+  IFormsCB.Caption := SPdfFormularioProveedor;
+  PartialCB.Caption := SPdfParcialProveedor;
+  Margen := MulDiv(100, CurrentPPI, 96);
+  InicioDerecha := PrintOptCB.Left;
+  ClientWidth := ClientWidth + 2 * Margen;
+  GroupQuality.Width := GroupQuality.Width + 2 * Margen;
+  OpenCB.Width := OpenCB.Width + 2 * Margen;
+  for I := 0 to GroupQuality.ControlCount - 1 do
+  begin
+    Control := GroupQuality.Controls[I];
+    if Control.Left >= InicioDerecha then
+      Control.Left := Control.Left + Margen;
+    if Control is TCheckBox then
+      Control.Width := Control.Width + Margen;
+  end;
+end;
 
 { TfrmPrintDocsProveedor }
 
@@ -99,6 +155,7 @@ procedure TfrmPrintDocsProveedor.DoShow;
 begin
   inherited;
   btnExcel.OnClick := btnExcelNativoClick;
+  frxpdfxprtPedWeb.CustomExportDialogClass := TDialogoPdfProveedor;
   if not FInicializado then
   begin
     Caption := Format('%s (%s %s)', [Caption,
@@ -110,6 +167,10 @@ end;
 
 procedure TfrmPrintDocsProveedor.CrearControlesPropios;
 begin
+  FOrdenImporte := TcxCheckBox.Create(Self);
+  FOrdenImporte.Parent := TabFechas;
+  FOrdenImporte.SetBounds(196, 38, 410, 28);
+  FOrdenImporte.Caption := SOrdenarImporteDocumentosProveedor;
   FclbTipos := CrearTabChecklist(STituloTiposDocumentoInformeProveedor);
   CargarTiposDocumento;
   FclbSeries := CrearTabChecklist(STituloSeriesDocumentoInformeProveedor);
@@ -192,6 +253,7 @@ begin
   criterios.Temporadas := CSVTemporadas;
   criterios.Tipos := CSVTipos;
   criterios.Series := CSVSeries;
+  criterios.OrdenImporte := Assigned(FOrdenImporte) and FOrdenImporte.Checked;
   if FRepositorioDocumentos = nil then
     FRepositorioDocumentos :=
       CrearRepositorioInformeDocumentosProveedorUniDAC(ConexionPrincipal);
@@ -231,7 +293,8 @@ begin
      ColumnaInforme('REF_PROVEEDOR_DOC', STextoReferenciaProveedorCompras, 1),
      ColumnaInforme('CODIGO_ALM_DOC', STextoAlmacenCompras, 1),
      ColumnaInforme('TEMPORADA_DOC', STextoTemporadaCompras, 1),
-     ColumnaInforme('CANTIDAD_DOC', STextoCantidadCompras, 1, '%g'),
+     ColumnaInforme('CANTIDAD_DOC', SLineasDocumentosProveedor, 1, '%g'),
+     ColumnaInforme('UNIDADES_DOC', STextoCantidadCompras, 1, '%g'),
      ColumnaInforme('TOTAL_BASES_DOC', STextoBaseImponibleCompras, 1, '%n'),
      ColumnaInforme('TOTAL_IVA_DOC', STextoIvaCompras2, 1, '%n'),
      ColumnaInforme('TOTAL_RE_DOC', STextoRecargoCompras, 1, '%n'),
@@ -244,7 +307,8 @@ begin
     [ColumnaInforme('TIPO_DOC_NOMBRE', STextoTipoDeDocumentoCompras, 1),
      ColumnaInforme('CODIGO_PRV', STextoProveedorCompras2, 1),
      ColumnaInforme('RAZON_SOCIAL_PRV', STextoNombreProveedorCompras, 1),
-     ColumnaInforme('CANTIDAD_DOC', STextoCantidadCompras, 1, '%g'),
+     ColumnaInforme('CANTIDAD_DOC', SLineasDocumentosProveedor, 1, '%g'),
+     ColumnaInforme('UNIDADES_DOC', STextoCantidadCompras, 1, '%g'),
      ColumnaInforme('TOTAL_BASES_DOC', STextoBaseImponibleCompras, 1, '%n'),
      ColumnaInforme('TOTAL_IVA_DOC', STextoIvaCompras2, 1, '%n'),
      ColumnaInforme('TOTAL_RE_DOC', STextoRecargoCompras, 1, '%n'),
@@ -257,7 +321,8 @@ begin
     [ColumnaInforme('TIPO_DOC_NOMBRE', STextoTipoDeDocumentoCompras, 1),
      ColumnaInforme('CODIGO_PRV', STextoProveedorCompras2, 1),
      ColumnaInforme('RAZON_SOCIAL_PRV', STextoNombreProveedorCompras, 1),
-     ColumnaInforme('CANTIDAD_DOC', STextoCantidadCompras, 1, '%g'),
+     ColumnaInforme('CANTIDAD_DOC', SLineasDocumentosProveedor, 1, '%g'),
+     ColumnaInforme('UNIDADES_DOC', STextoCantidadCompras, 1, '%g'),
      ColumnaInforme('TOTAL_BASES_DOC', STextoBaseImponibleCompras, 1, '%n'),
      ColumnaInforme('TOTAL_IVA_DOC', STextoIvaCompras2, 1, '%n'),
      ColumnaInforme('TOTAL_RE_DOC', STextoRecargoCompras, 1, '%n'),

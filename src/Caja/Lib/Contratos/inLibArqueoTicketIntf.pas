@@ -69,6 +69,7 @@ type
 
   TResumenSerieArqueo = record
     Serie: string;
+    TipoMinimo, TipoMaximo: Currency;
     Base: Currency;
     Cuota: Currency;
     Total: Currency;
@@ -114,6 +115,11 @@ type
     Observaciones: string;
     Vendedor: string;
     Lineas: TArray<TRecuentoHistoricoArqueo>;
+  end;
+
+  IAlmacenTicketArqueo = interface
+    ['{930ED2E0-F701-4FE9-A709-76F9AE8B1E26}']
+    function NombreTienda(const AEmpresa, AAlmacen: string): string;
   end;
 
   IRepositorioArqueoTicket = interface

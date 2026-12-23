@@ -692,6 +692,7 @@ begin
   if FUsarCombosAtributos and (Orden >= 1) and (Orden <= 5) and
      Assigned(FCds) and FCds.Active and not FCds.IsEmpty and
      (Trim(FCds.FieldByName(FCampos.CodigoArt).AsString) <> '') and
+     (Orden <= FCds.FieldByName(FCampos.NumAtributos).AsInteger) and
      AtributoPendiente(Orden) then
   begin
     FOrdenPopupPend := Orden;
@@ -1146,7 +1147,8 @@ begin
     CopiarOpcionesCombo(AOrden, Combo.ActiveProperties.Items);
     Combo.SelectAll;
     FGlifoSwatch.PrepararEditor(Combo, ValorActual);
-    if (Articulo <> '') and (Trim(ValorActual) = '') then
+    if (Articulo <> '') and (Trim(ValorActual) = '') and
+       (AOrden <= FCds.FieldByName(FCampos.NumAtributos).AsInteger) then
       Combo.OnEnter := AtributoEnter
     else
       Combo.OnEnter := nil;

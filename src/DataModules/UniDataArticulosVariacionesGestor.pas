@@ -29,6 +29,7 @@ implementation
 
 uses
   System.SysUtils,
+  System.Classes,
   System.Generics.Collections,
   Vcl.Controls,
   Vcl.Graphics,
@@ -54,7 +55,7 @@ type
     IdConjunto: Integer;
     NombreConjunto: string;
     Control: TcxComboBox;
-    Opciones: TDictionary<Integer, string>;
+    Opciones: TStringList;
   end;
   TGestorArticulosVariacionesUniDAC = class(
     TInterfacedObject,
@@ -368,16 +369,16 @@ begin
     for Indice := 0 to FSlots.Count - 1 do
     begin
       Slot := FSlots[Indice];
-      Slot.Opciones := TDictionary<Integer, string>.Create;
+      Slot.Opciones := TStringList.Create;
       ConsultaOpciones.Close;
       ConsultaOpciones.ParamByName('atributo').AsString :=
         Slot.IdAtributo;
       ConsultaOpciones.Open;
       while not ConsultaOpciones.Eof do
       begin
-        Slot.Opciones.Add(
-          ConsultaOpciones.FieldByName('ID_AC').AsInteger,
-          ConsultaOpciones.FieldByName('NOMBRE_AC').AsString);
+        Slot.Opciones.AddObject(
+          ConsultaOpciones.FieldByName('NOMBRE_AC').AsString,
+          TObject(NativeInt(ConsultaOpciones.FieldByName('ID_AC').AsInteger)));
         ConsultaOpciones.Next;
       end;
       FSlots[Indice] := Slot;
@@ -454,10 +455,7 @@ begin
   Combo.Properties.Items.AddObject(
     SOpcionSinConjuntoSku, TObject(0));
   if Assigned(ASlot.Opciones) then
-    for IdConjunto in ASlot.Opciones.Keys do
-      Combo.Properties.Items.AddObject(
-        ASlot.Opciones[IdConjunto],
-        TObject(NativeInt(IdConjunto)));
+    Combo.Properties.Items.AddStrings(ASlot.Opciones);
   Combo.ItemIndex := 0;
   Indice := 1;
   while (Indice < Combo.Properties.Items.Count) and

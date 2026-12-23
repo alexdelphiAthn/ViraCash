@@ -350,6 +350,7 @@ uses
   inLibLicenciaAplicacion,
   UniDataLicenciaAplicacionRepositorio,
   inLibVentasImpuestos,
+  UniDataImpuestosRepositorio,
 
   UniDataContadorLineasRepositorio,
   UniDataFacturasConfiguracion,
@@ -758,7 +759,11 @@ begin
       Consulta.Open;
       if not Consulta.IsEmpty then
         CompletarIdentidadClienteBorrador(Consulta, unqryTablaG);
-      if DataSetTieneCambiosPendientes(unqryTablaG) then
+      // Abrir un borrador completa el color y la talla de sus líneas; sin
+      // guardarlas, se comparaban con el servidor y se rechazaba por
+      // «cambiado» (FZ-ISSUE-2155).
+      if DataSetTieneCambiosPendientes(unqryTablaG) or
+         (unqryLinFac.Active and unqryLinFac.UpdatesPending) then
         GuardarFacturaPendiente;
     finally
       Consulta.Free;
@@ -2304,7 +2309,11 @@ begin
     // no invoca botones de la UI directamente).
     if Assigned(FOnNuevaFactura) then
       FOnNuevaFactura(Self);
-    RefrescarAlmacenes(FieldByName('CODIGO_EMP_FAC').AsString);
+  RefrescarAlmacenes(FieldByName('CODIGO_EMP_FAC').AsString);
+  if SameText(FieldByName('TIPO_FAC').AsString, 'NORMAL') and
+    (Trim(UbicacionSesion.Almacen) <> '') and unqryAlmacenesFac.Active and
+    unqryAlmacenesFac.Locate('CODIGO_ALM_ALM', UbicacionSesion.Almacen, []) then
+    FieldByName('CODIGO_ALM_FAC').AsString := UbicacionSesion.Almacen;
     // Empresa sin almacenes activos (instalacion de solo servicios): la
     // factura no puede mover stock y el check nace desmarcado, dejando
     // el almacen como opcional.
@@ -2594,6 +2603,8 @@ begin
     end;
     if unqryTablaG.State = dsInsert then
     begin
+      ExigirIvaVigenteVenta(
+        CrearLecturasImpuestos(ConexionEscritura), unqryTablaG, 'FAC');
       NumeroManual := Datos.Numero;
       if NumeroManual = '0' then
         NumeroManual := '';

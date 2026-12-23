@@ -17,7 +17,7 @@
           Left = 0
           Top = 0
           Width = 957
-          Height = 64
+          Height = 72
           Align = alTop
           BevelOuter = bvNone
           TabOrder = 0
@@ -33,7 +33,7 @@
             Caption = ''
             AutoSize = False
             Transparent = True
-            Height = 18
+            Height = 26
             Width = 930
           end
           object cbbSujeto: TcxComboBox
@@ -54,7 +54,7 @@
         end
         object pnlHerramientas: TPanel
           Left = 0
-          Top = 64
+          Top = 72
           Width = 957
           Height = 40
           Align = alTop
@@ -103,7 +103,7 @@
             Top = 6
             Width = 120
             Height = 28
-            Caption = 'Heredar (rama)'
+            Caption = 'Heredar rama'
             TabOrder = 4
           end
           object edtFiltro: TcxTextEdit
@@ -115,9 +115,9 @@
         end
         object pnlTransfer: TPanel
           Left = 0
-          Top = 386
+          Top = 338
           Width = 957
-          Height = 128
+          Height = 176
           Align = alBottom
           BevelOuter = bvNone
           TabOrder = 2
@@ -155,15 +155,15 @@
           end
           object rgModo: TcxRadioGroup
             Left = 12
-            Top = 66
+            Top = 72
             Caption = 'Modo de copia'
             TabOrder = 2
-            Height = 56
+            Height = 96
             Width = 470
           end
           object chkSoloMenu: TcxCheckBox
             Left = 500
-            Top = 82
+            Top = 108
             Caption = 'Solo permisos de men'#250
             TabOrder = 3
             Transparent = True
@@ -171,7 +171,7 @@
           end
           object btnCopiar: TcxButton
             Left = 730
-            Top = 78
+            Top = 102
             Width = 160
             Height = 36
             Caption = 'Copiar permisos'
@@ -182,7 +182,7 @@
           Left = 0
           Top = 104
           Width = 957
-          Height = 282
+          Height = 234
           Align = alClient
           BevelOuter = bvNone
           TabOrder = 3

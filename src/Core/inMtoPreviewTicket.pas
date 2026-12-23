@@ -1271,6 +1271,8 @@ end;
 procedure TFormVisualizador.FormKeyDown(Sender: TObject; var Key: Word;
   Shift: TShiftState);
 begin
+  if Shift <> [] then
+    Exit;
   case Key of
     VK_ESCAPE:
       Close;

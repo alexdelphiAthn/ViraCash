@@ -91,6 +91,7 @@ type
     IVistaMaterializacionCompraSesion)
   private
     FCallbacks: TCallbacksMaterializacionCompraSesion;
+    FAjustes: TAjustesCreacionElegidos;
   public
     constructor Create(
       const ACallbacks: TCallbacksMaterializacionCompraSesion);
@@ -135,11 +136,24 @@ type
 implementation
 
 uses
-  System.UITypes, Vcl.Dialogs, inLibMensajesVcl, inLibMsgOpcionesDocumento;
+  System.SysUtils, System.UITypes, Vcl.Dialogs, inLibMensajesVcl, inLibMsgOpcionesDocumento;
 
 function TAdaptadorMaterializacionCompraSesionVcl.ConfirmarCreacion: Boolean;
+var
+  Resumen: string;
 begin
-  Result := MessageDlg_fza(SPreguntaMaterializarSesionCompra,
+  if FAjustes.UnDocumentoPorAlmacen then
+    Resumen := SSesionDestinoDistribuido
+  else
+    Resumen := Format(SSesionDestinoCreacion, [FAjustes.Almacen]);
+  if FAjustes.GeneraPedido then
+    Resumen := Resumen + sLineBreak + Format(SSesionDocumentoSerie,
+      [SSesionPedidoSinStock, FAjustes.SeriePedido]);
+  if FAjustes.GeneraAlbaran then
+    Resumen := Resumen + sLineBreak + Format(SSesionDocumentoSerie,
+      [SSesionAlbaranConStock, FAjustes.SerieAlbaran]);
+  Result := MessageDlg_fza(Resumen + sLineBreak + sLineBreak +
+    SPreguntaMaterializarSesionCompra,
     mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes;
 end;
 
@@ -259,6 +273,8 @@ begin
     AEstado,
     ADefectos,
     AAjustes);
+  if Result then
+    FAjustes := AAjustes;
 end;
 
 procedure TAdaptadorMaterializacionCompraSesionVcl.MostrarResultado(

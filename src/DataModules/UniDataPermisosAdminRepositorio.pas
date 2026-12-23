@@ -29,15 +29,17 @@ type
   private
     FConexion: TUniConnection;
     function NuevaConsulta: TUniQuery;
+    procedure Establecer(const ASujeto, ACodigo, AValor,
+      ADescripcion, AUsuario: string);
+    procedure Heredar(const ASujeto, ACodigo: string);
   public
     constructor Create(AConexion: TUniConnection);
     function ListarSujetos: TArray<TPermisoSujeto>;
     function CatalogoCodigos: TArray<TPermisoCodigo>;
     function CargarExplicitos(
       const ASujeto: string): TDictionary<string, string>;
-    procedure Establecer(const ASujeto, ACodigo, AValor,
-      ADescripcion, AUsuario: string);
-    procedure Heredar(const ASujeto, ACodigo: string);
+    procedure Aplicar(const ASujeto, AValor, AUsuario: string;
+      const AReglas: TArray<TPermisoCodigo>);
     function Copiar(const AOrigen, ADestino, AUsuario: string;
       AReemplazar, ASoloMenu: Boolean): Integer;
   end;
@@ -285,6 +287,31 @@ begin
     finally
       FreeAndNil(Consulta);
     end;
+  end;
+end;
+
+procedure TRepositorioPermisosAdmin.Aplicar(
+  const ASujeto, AValor, AUsuario: string;
+  const AReglas: TArray<TPermisoCodigo>);
+var
+  Regla: TPermisoCodigo;
+  Propia: Boolean;
+begin
+  Propia := not FConexion.InTransaction;
+  if Propia then
+    FConexion.StartTransaction;
+  try
+    for Regla in AReglas do
+      if AValor = '' then
+        Heredar(ASujeto, Regla.Codigo)
+      else
+        Establecer(ASujeto, Regla.Codigo, AValor, Regla.Descripcion, AUsuario);
+    if Propia then
+      FConexion.Commit;
+  except
+    if Propia and FConexion.InTransaction then
+      FConexion.Rollback;
+    raise;
   end;
 end;
 

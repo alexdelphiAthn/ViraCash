@@ -17,6 +17,7 @@ unit UniDataPaises;
 interface
 
 uses
+  inLibMsgComun, inLibErroresBBDD,
   inLibRegistroPantallas,
   System.SysUtils, System.Classes, UniDataGen, Data.DB, MemDS, DBAccess, Uni,
   inLibUser, UniDataConn;
@@ -32,6 +33,9 @@ const
 
 type
   TdmPaises = class(TdmBase)
+    procedure unqryTablaGAfterInsert(DataSet: TDataSet);
+    procedure unqryTablaGBeforePost(DataSet: TDataSet);
+    procedure unqryTablaGBeforeDelete(DataSet: TDataSet);
   private
     { Private declarations }
   public
@@ -59,6 +63,35 @@ begin
 end;
 
 procedure ForceReferenceToClass(C: TClass); begin end;
+
+procedure TdmPaises.unqryTablaGAfterInsert(DataSet: TDataSet);
+begin
+  DataSet.FieldByName('ESMIEMBRO_UE_PAI').AsString := 'N';
+end;
+
+procedure TdmPaises.unqryTablaGBeforePost(DataSet: TDataSet);
+var
+  Alfa, Anterior: string;
+begin
+  Alfa := UpperCase(Trim(DataSet.FieldByName('COD_ALPHA2_PAI').AsString));
+  Anterior := '';
+  if DataSet.State = dsEdit then
+    Anterior := DataSet.FieldByName('CODIGO_PAI_PAI').OldValue;
+  if (Alfa <> '') and ExisteFila('SELECT 1 FROM fza_paises ' +
+    'WHERE UPPER(TRIM(COD_ALPHA2_PAI)) = :A AND CODIGO_PAI_PAI <> :C',
+    [Alfa, Anterior]) then
+    raise EValidacionBBDD.Create(SAlpha2Repetido);
+  if Alfa <> '' then
+    DataSet.FieldByName('COD_ALPHA2_PAI').AsString := Alfa;
+  inherited;
+end;
+
+procedure TdmPaises.unqryTablaGBeforeDelete(DataSet: TDataSet);
+begin
+  if ExisteFila('SELECT 1 FROM fza_proveedores WHERE CODIGO_PAI_PRV = :P',
+    [DataSet.FieldByName('CODIGO_PAI_PAI').AsString]) then
+    raise EValidacionBBDD.Create(SPaisEnProveedores);
+end;
 
 initialization
   RegistrarDataModule(TdmPaises);

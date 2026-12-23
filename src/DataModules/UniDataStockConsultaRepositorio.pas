@@ -848,6 +848,7 @@ begin
       '       STK.CODIGO_ALM_STK AS ALM, ' +
       '       GREATEST(LEAST(0, SUM(STK.CANTIDAD_STK)), ' +
       '         SUM(STK.CANTIDAD_STK) - ' +
+      '         SUM(COALESCE(STK.CANTIDAD_PTE_SERVIR_STK, 0)) - ' +
       '         MAX(COALESCE(V.CANTIDAD_PTE_TRASPASAR, 0))) AS CANTIDAD, ' +
       '       ' + sEstado + ' AS ESTADO_NUM ' +
       '  FROM fza_articulos_skus SKU ' +
@@ -1295,11 +1296,14 @@ end;
 
 function ColumnasPendientesStockPestanas: string;
 var
-  Existencias, PendienteTraspasar: string;
+  Existencias, PendienteTraspasar, PendienteServir: string;
 begin
   Existencias := Format(
     'SUM(CASE WHEN B.ESTADO_NUM = %d THEN B.CANTIDAD ELSE 0 END)',
     [Ord(esExistencias)]);
+  PendienteServir := Format(
+    'SUM(CASE WHEN B.ESTADO_NUM = %d THEN B.CANTIDAD ELSE 0 END)',
+    [Ord(esPdteServir)]);
   PendienteTraspasar := Format(
     'SUM(CASE WHEN B.ESTADO_NUM = %d THEN B.CANTIDAD ELSE 0 END)',
     [Ord(esPdteTraspasar)]);
@@ -1309,10 +1313,12 @@ begin
       'AS `Pte. recibir trasp.`, ' +
       'SUM(CASE WHEN B.ESTADO_NUM = %d THEN B.CANTIDAD ELSE 0 END) ' +
       'AS `Pte. recibir compra`, ' +
-      'GREATEST(LEAST(0, %s), %s - %s) AS Disponible, ' +
+      '%s AS `Pte. servir`, ' +
+      'GREATEST(LEAST(0, %s), %s - %s - %s) AS Disponible, ' +
       'ALM.CODIGO_ALM_ALM AS CODIGO_ALM_STOCK',
       [PendienteTraspasar, Ord(esPdteRecTraspaso), Ord(esPdteRecibir),
-       Existencias, Existencias, PendienteTraspasar]);
+       PendienteServir, Existencias, Existencias, PendienteTraspasar,
+       PendienteServir]);
 end;
 
 function SqlDetalleStockConPestanas(
@@ -1344,6 +1350,8 @@ begin
   sBase := ARepositorio.EstadoBaseSelectFor(ASolicitud, esExistencias);
   if AConPendientes then
     sBase := sBase + ' UNION ALL ' +
+      ARepositorio.EstadoBaseSelectFor(ASolicitud, esPdteServir) +
+      ' UNION ALL ' +
       ARepositorio.EstadoBaseSelectFor(ASolicitud, esPdteTraspasar) +
       ' UNION ALL ' +
       ARepositorio.EstadoBaseSelectFor(ASolicitud, esPdteRecTraspaso) +

@@ -24,6 +24,9 @@ function CrearServicioFacturacionTicketUniDAC(
   const AServicioCola: IServicioVerifactuCola
 ): IServicioFacturacionTicket;
 
+function ResumenTicketCanje(AConexion: TUniConnection;
+  const ASerie, ANumero: string): TTicketFacturacion;
+
 implementation
 
 uses
@@ -201,8 +204,8 @@ const
     'AND COALESCE(c.ESVARIOS_CLI, ''N'') <> ''S'' ' +
     'AND TRIM(t.CODIGO_CLI_FAC) <> '''' ' +
     'WHERE t.SERIE_FAC = :SERIE AND t.NUMERO_FAC = :NUMERO';
-  SQL_FECHA_TICKET =
-    'SELECT FECHA_FAC FROM fza_facturas ' +
+  SQL_RESUMEN_TICKET =
+    'SELECT FECHA_FAC, TOTAL_LIQUIDO_FAC FROM fza_facturas ' +
     ' WHERE SERIE_FAC = :SERIE AND NUMERO_FAC = :NUMERO';
   SQL_DIGITOS_CONTADOR =
     'SELECT COALESCE(MAX(NUM_DIGITOS_CON), 0) AS DIGITOS ' +
@@ -699,24 +702,33 @@ begin
   end;
 end;
 
-function TServicioFacturacionTicketUniDAC.FechaTicket(const ASerie,
-  ANumero: string): TDateTime;
+function ResumenTicketCanje(AConexion: TUniConnection;
+  const ASerie, ANumero: string): TTicketFacturacion;
 var
   oConsulta: TUniQuery;
 begin
-  Result := 0;
+  Result := Default(TTicketFacturacion);
   oConsulta := TUniQuery.Create(nil);
   try
-    oConsulta.Connection := FConexion;
-    oConsulta.SQL.Text := SQL_FECHA_TICKET;
+    oConsulta.Connection := AConexion;
+    oConsulta.SQL.Text := SQL_RESUMEN_TICKET;
     oConsulta.ParamByName('SERIE').AsString := ASerie;
     oConsulta.ParamByName('NUMERO').AsString := ANumero;
     oConsulta.Open;
     if not oConsulta.IsEmpty then
-      Result := Trunc(oConsulta.FieldByName('FECHA_FAC').AsDateTime);
+    begin
+      Result.Fecha := Trunc(oConsulta.FieldByName('FECHA_FAC').AsDateTime);
+      Result.Total := oConsulta.FieldByName('TOTAL_LIQUIDO_FAC').AsCurrency;
+    end;
   finally
     FreeAndNil(oConsulta);
   end;
+end;
+
+function TServicioFacturacionTicketUniDAC.FechaTicket(const ASerie,
+  ANumero: string): TDateTime;
+begin
+  Result := ResumenTicketCanje(FConexion, ASerie, ANumero).Fecha;
 end;
 
 function TServicioFacturacionTicketUniDAC.ConsultarTicketsPeriodo(
@@ -1696,7 +1708,11 @@ begin
   oSolicitud.Numero := ANumero;
   oSolicitud.Empresa := ASolicitud.Empresa;
   oSolicitud.Cliente := ASolicitud.Cliente;
+  // Con fecha de hoy, la hora real: a las 00:00 saldría antes que las
+  // entradas del día (FZ-ISSUE-2089).
   oSolicitud.Fecha := Trunc(ASolicitud.Fecha);
+  if oSolicitud.Fecha = Date then
+    oSolicitud.Fecha := Now;
   oSolicitud.Usuario := ASolicitud.Usuario;
   oSolicitud.ConservarLote := True;
   oMovimientos.GenerarSalidas(oSolicitud);

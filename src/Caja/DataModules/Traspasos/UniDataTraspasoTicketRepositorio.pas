@@ -114,6 +114,10 @@ end;
 const
   SQL_SOLICITUD =
     'SELECT CODIGO_ALM_ORIGEN_TRSOL, CODIGO_ALM_DESTINO_TRSOL, ' +
+    '(SELECT NOMBRE_ALM_ALM FROM fza_almacenes WHERE ' +
+    'CODIGO_ALM_ALM = CODIGO_ALM_ORIGEN_TRSOL LIMIT 1) AS NOM_ORI, ' +
+    '(SELECT NOMBRE_ALM_ALM FROM fza_almacenes WHERE ' +
+    'CODIGO_ALM_ALM = CODIGO_ALM_DESTINO_TRSOL LIMIT 1) AS NOM_DES, ' +
     'CODIGO_EMPLEADO_TRSOL, ESTADO_TRSOL, FECHA_TRSOL, ' +
     'COALESCE(TIPO_TRSOL, ''MANUAL'') AS TIPO_TRSOL, ' +
     'INSTANTE_VENTAS_DESDE_TRSOL, INSTANTE_VENTAS_HASTA_TRSOL ' +
@@ -131,6 +135,8 @@ const
     'SELECT L.CODIGO_UNIDAD_TRSOLLIN AS SKU, L.LOTE_TRSOLLIN AS LOTE, ' +
     'COALESCE(L.DESCRIPCION_ARTICULO_TRSOLLIN, '''') AS DESCRIPCION, ' +
     'L.CANTIDAD_PEDIDA_TRSOLLIN AS PED, ' +
+    'L.CANTIDAD_SERVIDA_TRSOLLIN AS SERV, ' +
+    'L.MOTIVO_RECHAZO_TRSOLLIN AS MOT, L.ESATENDIDA_TRSOLLIN AS ATEN, ' +
     '(SELECT COALESCE(SUM(S.CANTIDAD_STK),0) ' +
     'FROM fza_articulos_stockactual S ' +
     'WHERE S.CODIGO_ALM_STK = :ORI ' +
@@ -209,7 +215,7 @@ const
     'o.CODIGO_ALM_OPCAJA, o.CODIGO_ALM_CONTRA_OPCAJA, ' +
     'o.CODIGO_EMPLEADO_OPCAJA, o.TIPO_OPERACION_OPCAJA, ' +
     'o.FECHA_OPERACION_OPCAJA, ' +
-    'CASE WHEN o.TIPO_OPERACION_OPCAJA = ''TA'' AND EXISTS (' +
+    'CASE WHEN o.TIPO_OPERACION_OPCAJA IN (''TA'', ''TR'') AND EXISTS (' +
     'SELECT 1 FROM fza_movimientos_almacen m ' +
     'WHERE m.TIPO_MOV = ''S'' ' +
     'AND m.CODIGO_ALM_MOV = o.CODIGO_ALM_CONTRA_OPCAJA ' +
@@ -221,10 +227,16 @@ const
     'AND m.SERIE_DOC_MOV = o.SERIE_FAC_OPCAJA ' +
     'AND m.NUMERO_DOC_MOV = o.NUMERO_FAC_OPCAJA) ' +
     'THEN ''S'' ELSE ''N'' END AS ESRECEPCION, ' +
+    'CONCAT_WS('' - '', o.CODIGO_EMP_OPCAJA, e.RAZON_SOCIAL_EMP, ' +
+    'e.NIF_EMP) AS EMPRESA, ' +
+    'CONCAT_WS('' - '', o.CODIGO_EMP_CONTRA_OPCAJA, d.RAZON_SOCIAL_EMP, ' +
+    'd.NIF_EMP) AS CONTRA, ' +
     'COALESCE(e.FORMATO_DOCUMENTO_EMP, ''Serie.NroDocumento'') ' +
     'AS FORMATO_DOCUMENTO_EMP FROM fza_caja_operaciones o ' +
     'LEFT JOIN fza_empresas e ' +
     'ON e.CODIGO_EMP_EMP = o.CODIGO_EMP_OPCAJA ' +
+    'LEFT JOIN fza_empresas d ' +
+    'ON d.CODIGO_EMP_EMP = o.CODIGO_EMP_CONTRA_OPCAJA ' +
     'WHERE o.CODIGO_EMP_OPCAJA = :EMP ' +
     'AND o.CODIGO_ALM_OPCAJA = :ALM ' +
     'AND o.CODIGO_CAJA_OPCAJA = :CAJA ' +
@@ -255,9 +267,9 @@ const
     'SELECT t.CODIGO_ALM_DESTINO_TRTRA, ' +
     'COALESCE(d.NOMBRE_ALM_ALM, '''') AS NOMBRE_DESTINO, ' +
     't.CODIGO_EMP_TRTRA, ' +
-    'COALESCE(eo.RAZON_SOCIAL_EMP, '''') AS NOMBRE_EMP_ORIGEN, ' +
+    'CONCAT_WS('' - '',eo.RAZON_SOCIAL_EMP,eo.NIF_EMP) AS NOMBRE_EMP_ORIGEN, ' +
     'COALESCE(d.CODIGO_EMP_ALM, '''') AS EMP_DESTINO, ' +
-    'COALESCE(ed.RAZON_SOCIAL_EMP, '''') AS NOMBRE_EMP_DESTINO ' +
+    'CONCAT_WS('' - '',ed.RAZON_SOCIAL_EMP,ed.NIF_EMP) AS NOMBRE_EMP_DESTINO ' +
     'FROM fza_traspasos_transito t ' +
     'LEFT JOIN fza_almacenes d ' +
     'ON d.CODIGO_ALM_ALM = t.CODIGO_ALM_DESTINO_TRTRA ' +
@@ -305,13 +317,15 @@ begin
     SQL_SOLICITUD,
     'NUM,SER',
     'CODIGO_ALM_ORIGEN_TRSOL,CODIGO_ALM_DESTINO_TRSOL,' +
-    'CODIGO_EMPLEADO_TRSOL,ESTADO_TRSOL,FECHA_TRSOL,TIPO_TRSOL,' +
+    'NOM_ORI,NOM_DES,CODIGO_EMPLEADO_TRSOL,ESTADO_TRSOL,' +
+    'FECHA_TRSOL,TIPO_TRSOL,' +
     'INSTANTE_VENTAS_DESDE_TRSOL,INSTANTE_VENTAS_HASTA_TRSOL');
   Result[1] := DefinicionSql(
     'ListarLineasSolicitud',
     SQL_LINEAS_SOLICITUD,
     'ORI,DES,NUM,SER',
-    'SKU,LOTE,DESCRIPCION,PED,STK_ORI,STK_DES,CODIGO_PRV,PROVEEDOR');
+    'SKU,LOTE,DESCRIPCION,PED,SERV,MOT,ATEN,STK_ORI,STK_DES,' +
+    'CODIGO_PRV,PROVEEDOR');
   Result[2] := DefinicionSql(
     'ObtenerStock',
     SQL_STOCK,
@@ -324,7 +338,7 @@ begin
     'SERIE_FAC_OPCAJA,NUMERO_FAC_OPCAJA,CODIGO_ALM_OPCAJA,' +
     'CODIGO_ALM_CONTRA_OPCAJA,CODIGO_EMPLEADO_OPCAJA,' +
     'FORMATO_DOCUMENTO_EMP,TIPO_OPERACION_OPCAJA,ESRECEPCION,' +
-    'FECHA_OPERACION_OPCAJA');
+    'FECHA_OPERACION_OPCAJA,EMPRESA,CONTRA');
   Result[4] := DefinicionSql(
     'ListarLineasTraspaso',
     SQL_LINEAS_TRASPASO,
@@ -374,6 +388,8 @@ begin
         oQuery.FieldByName('CODIGO_ALM_ORIGEN_TRSOL').AsString;
       Result.Destino :=
         oQuery.FieldByName('CODIGO_ALM_DESTINO_TRSOL').AsString;
+      Result.NombreOrigen := oQuery.FieldByName('NOM_ORI').AsString;
+      Result.NombreDestino := oQuery.FieldByName('NOM_DES').AsString;
       Result.Empleado :=
         oQuery.FieldByName('CODIGO_EMPLEADO_TRSOL').AsString;
       Result.Estado :=
@@ -428,6 +444,10 @@ begin
       oLinea.Lote := oQuery.FieldByName('LOTE').AsString;
       oLinea.Descripcion :=
         oQuery.FieldByName('DESCRIPCION').AsString;
+      oLinea.CantidadServida := oQuery.FieldByName('SERV').AsFloat;
+      oLinea.Motivo := Trim(oQuery.FieldByName('MOT').AsString);
+      oLinea.Atendida := (oQuery.FieldByName('ATEN').AsString = 'S') or
+        (oLinea.Motivo <> '');
       oLinea.CantidadPedida :=
         oQuery.FieldByName('PED').AsFloat;
       oLinea.StockOrigen :=
@@ -527,6 +547,8 @@ begin
         oQuery.FieldByName('FORMATO_DOCUMENTO_EMP').AsString;
       if oQuery.FieldByName('ESRECEPCION').AsString = 'S' then
       begin
+        Result.EmpresaOrigen := oQuery.FieldByName('EMPRESA').AsString;
+        Result.EmpresaDestino := oQuery.FieldByName('CONTRA').AsString;
         Result.Origen :=
           oQuery.FieldByName('CODIGO_ALM_CONTRA_OPCAJA').AsString;
         Result.Destino :=
@@ -534,6 +556,8 @@ begin
       end
       else
       begin
+        Result.EmpresaOrigen := oQuery.FieldByName('EMPRESA').AsString;
+        Result.EmpresaDestino := oQuery.FieldByName('CONTRA').AsString;
         Result.Origen :=
           oQuery.FieldByName('CODIGO_ALM_OPCAJA').AsString;
         Result.Destino :=

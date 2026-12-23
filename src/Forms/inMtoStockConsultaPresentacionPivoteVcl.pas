@@ -741,7 +741,7 @@ begin
       // lo sustituye por DisplayWidth, aunque ColumnAutoWidth sea False.
       Columna.Width := EscalarAncho(Definicion.Ancho);
       if FDetalle and (Definicion.Clase in [cpsTalla, cpsTotal]) then
-        Columna.Width := EscalarAncho(135);
+        Columna.Width := EscalarAncho(360);
       Columna.MinWidth := Columna.Width;
       Columna.Caption := Definicion.Titulo;
       Columna.DataBinding.FieldName := Definicion.Campo;
@@ -969,7 +969,8 @@ begin
         ACanvas.Font.Style := [fsBold]
       else
         ACanvas.Font.Style := [];
-      sTexto := FormatFloat(FORMATO_CANTIDAD_STOCK, dValor);
+      sTexto := NombreEstadoStockCorto(Estado) + ' ' +
+        FormatFloat(FORMATO_CANTIDAD_STOCK, dValor);
       ACanvas.DrawText(sTexto, rTexto,
         DT_CENTER or DT_VCENTER or DT_SINGLELINE or DT_END_ELLIPSIS);
     end;

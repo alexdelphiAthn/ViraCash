@@ -120,7 +120,7 @@
     object lblEmpleado: TcxLabel
       Left = 16
       Top = 52
-      Caption = 'Empleado (responsable)'
+      Caption = 'Empleado obligatorio'
       TabOrder = 5
     end
     object txtEmpleado: TcxButtonEdit
@@ -134,10 +134,11 @@
       Properties.OnButtonClick = txtEmpleadoButtonClick
       TabOrder = 2
       OnExit = txtEmpleadoExit
-      Width = 120
+      Width = 88
     end
     object lblEmpleadoNombre: TcxLabel
-      Left = 330
+      ShowHint = True
+      Left = 298
       Top = 52
       TabOrder = 6
     end
@@ -218,7 +219,7 @@
       Top = 10
       Width = 170
       Height = 40
-      Caption = 'F11 Sin ticket'
+      Caption = 'F11 Grabar sin ticket'
       TabOrder = 1
       OnClick = btnF11Click
     end

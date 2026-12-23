@@ -86,6 +86,7 @@
               Caption = 'Comisi'#243'n Incl.'
               DataBinding.FieldName = 'ESCOMISION_INCL_FORMA_PAGO_CFP'
               PropertiesClassName = 'TcxCheckBoxProperties'
+              Properties.NullStyle = nssUnchecked
               Properties.ValueChecked = 'S'
               Properties.ValueUnchecked = 'N'
               Width = 110
@@ -251,7 +252,7 @@
             ClientRectRight = 939
             ClientRectTop = 30
             object tsComportamiento: TcxTabSheet
-              Caption = '&0_Comportamiento'
+              Caption = '&Comportamiento'
               ImageIndex = 0
               object chkESREQ_REFERENCIA_FORMA_PAGO_CFP: TcxDBCheckBox
                 Left = 24
@@ -333,6 +334,7 @@
                 Top = 52
                 Caption = 'Comisi'#243'n incluida en importe'
                 DataBinding.DataField = 'ESCOMISION_INCL_FORMA_PAGO_CFP'
+                Properties.NullStyle = nssUnchecked
                 DataBinding.DataSource = dsTablaG
                 Properties.ValueChecked = 'S'
                 Properties.ValueUnchecked = 'N'
@@ -358,7 +360,7 @@
               end
             end
             object tsBlockchain: TcxTabSheet
-              Caption = '&1_Blockchain'
+              Caption = '&Blockchain'
               ImageIndex = 1
               object lblRedBlockchain: TcxLabel
                 Left = 24
@@ -392,7 +394,7 @@
               end
             end
             object tsAuditoria: TcxTabSheet
-              Caption = '&2_Auditor'#237'a'
+              Caption = '&Auditor'#237'a'
               ImageIndex = 2
               object pnlAuditoria: TPanel
                 Left = 0

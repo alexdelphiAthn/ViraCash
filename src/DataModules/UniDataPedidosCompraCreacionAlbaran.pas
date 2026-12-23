@@ -623,7 +623,7 @@ function ProcesarCeldasRecepcionPedido(
   AConexion: TUniConnection;
   const ASeriePedido, ANumeroPedido, ACodigoAlmacen,
     ASerieAlbaran, ANumeroAlbaran, AUsuario: string;
-  const ACeldas: TArray<TCeldaARecibir>): Integer;
+  const ACeldas: TArray<TCeldaARecibir>; out AUnidades: Double): Integer;
 var
   QueryOrigen: TUniQuery;
   QueryDestino: TUniQuery;
@@ -632,6 +632,7 @@ var
   LineaAlbaran: string;
 begin
   Result := 0;
+  AUnidades := 0;
   NumeroLineaAlbaran := 0;
   QueryOrigen := TUniQuery.Create(nil);
   QueryDestino := TUniQuery.Create(nil);
@@ -658,6 +659,7 @@ begin
         ActualizarCantidadRecibidaPedido(
           QueryDestino, ASeriePedido, ANumeroPedido,
           Celda.LineaPedido, AUsuario, Celda.Cantidad);
+        AUnidades := AUnidades + Celda.Cantidad;
         Inc(Result);
       end;
     end;
@@ -701,6 +703,7 @@ function CrearAlbaranDesdePedidoConCantidadesInterno(
                                   out AMensaje: string): Boolean;
 var
   iLineasCreadas: Integer;
+  Unidades: Double;
 begin
   Result := False;
   AMensaje := '';
@@ -731,7 +734,7 @@ begin
           ANuevo.FormaPago);
         iLineasCreadas := ProcesarCeldasRecepcionPedido(
           AConn, ASeriePedc, ANumPedc, ACodigoAlm,
-          ASerieAlbc, ANumAlbc, AUsuario, ACeldas);
+          ASerieAlbc, ANumAlbc, AUsuario, ACeldas, Unidades);
         if iLineasCreadas = 0 then
         begin
           AMensaje := SErrorCrearLineasAlbaranCompra;
@@ -745,7 +748,8 @@ begin
             ANumAlbc, AUsuario, AIdPvTemporada);
           AMensaje := Format(
             SInfoAlbaranCompraCreado,
-            [ASerieAlbc, ANumAlbc, iLineasCreadas]);
+            [ASerieAlbc, ANumAlbc, iLineasCreadas,
+             FormatFloat('0.######', Unidades)]);
           Result := True;
         end;
       end;

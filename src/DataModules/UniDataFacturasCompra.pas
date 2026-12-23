@@ -89,6 +89,10 @@ type
     procedure DataModuleCreate(Sender: TObject);
     procedure DataModuleDestroy(Sender: TObject);
     procedure unqryTablaGAfterInsert(DataSet: TDataSet);
+    procedure ComprobarEdicionCabecera(DataSet: TDataSet);
+    procedure ComprobarEdicionLineas(DataSet: TDataSet);
+    procedure TrasBorrarLinea(DataSet: TDataSet);
+    procedure ValidarBorradoLinea(DataSet: TDataSet);
     procedure unqryTablaGBeforePost(DataSet: TDataSet);
     procedure unqryTablaGAfterPost(DataSet: TDataSet);
     procedure unqryTablaGBeforeDelete(DataSet: TDataSet);
@@ -108,6 +112,7 @@ type
     // puramente descriptivo que NO debe disparar la logica fiscal ni
     // la sincronizacion de movimientos (cascada por linea al navegar).
     FDesempaquetandoAtributos: Boolean;
+    FReabriendo: Boolean;
     // True mientras se graba la cabecera tras grabar una línea.
     FGrabandoTotalesTrasLinea: Boolean;
     // F-LOTEC-013: lote de las líneas (nil = como siempre).
@@ -130,6 +135,7 @@ type
     procedure ComprobarDocumentoExternoRepetido(DataSet: TDataSet);
     procedure LineasDataChangeTotal(Sender: TObject; Field: TField);
     procedure GrabarTotalesCabeceraTrasLinea;
+    procedure ExigirProveedorFactura(DataSet: TDataSet);
     procedure ValidarIdentidadFacturaCompra(ADataSet: TDataSet);
     procedure ExigirFacturaCompraAbiertaParaCambios(DataSet: TDataSet);
   public
@@ -182,6 +188,7 @@ type
     // (idempotente por comparacion, mismo criterio que albaranes compra).
     procedure DesempaquetarAtributosLineas;
     function TieneTipoEfectoPagoActivo: Boolean;
+    function NotaStockFactura: string;
     // Genera los efectos de pago de la factura activa segun su forma de pago
     // (PRC_EFEC_GENERAR_DESDE_FACTURA) y refresca la rejilla. Devuelve nº de
     // efectos generados, 0 si nada, -1 sin factura activa / error. Si se pasa
@@ -264,6 +271,10 @@ uses
 {$R *.dfm}
 
 resourcestring
+  SErrorImporteEfectosCompra =
+    'La factura suma %m y los efectos de pago suman %m. ' +
+    'El borrador sigue abierto. Revise los importes o retire los efectos ' +
+    'pendientes en Efectos de pago y vuelva a generarlos tras el cierre.';
   SAdjuntoCompraFormato = 'Selecciona un PDF o una imagen PNG, JPG, TIFF o BMP.';
   SAdjuntoCompraTamano = 'El archivo debe tener contenido y un máximo de 10 MB.';
   SAdjuntoCompraGuarda = 'Guarda el documento antes de adjuntar archivos.';
@@ -406,6 +417,17 @@ begin
   inherited;
 end;
 
+function LineaFacturaCompraConDatos(Linea: TDataSet): Boolean;
+begin
+  // Las filas nuevas se inicializan con una unidad.
+  Result := (Linea.State = dsEdit) or
+    (Trim(Linea.FieldByName('DESCRIPCION_ARTICULO_FACCLIN').AsString)
+      <> '') or
+    (Linea.FieldByName('PRECIO_COMPRA_SIVA_ARTICULO_FACCLIN').AsFloat
+      <> 0) or
+    (Linea.FieldByName('CANTIDAD_FACCLIN').AsFloat <> 1);
+end;
+
 procedure TdmFacturasCompra.CancelarLineaVaciaDiferida;
 var
   oArticulo, oSku: TField;
@@ -421,7 +443,8 @@ begin
       'CODIGO_UNIDAD_FACCLIN');
     if (oArticulo <> nil) and (oSku <> nil) and
        (Trim(oArticulo.AsString) = '') and
-       (Trim(oSku.AsString) = '') then
+       (Trim(oSku.AsString) = '') and
+       not LineaFacturaCompraConDatos(unqryFacturasCompraLineas) then
       unqryFacturasCompraLineas.Cancel;
   end;
 end;
@@ -512,6 +535,43 @@ begin
     qStamp.ExecSQL;
   finally
     FreeAndNil(qStamp);
+  end;
+end;
+
+function TdmFacturasCompra.NotaStockFactura: string;
+var
+  Consulta: TUniQuery;
+  Origenes: string;
+begin
+  Result := '';
+  if unqryTablaG.Active and not unqryTablaG.IsEmpty and
+     not MueveStockAlCerrar(unqryTablaG) then
+  begin
+    Result := SNotaCompraSinStock;
+    if unqryTablaG.State <> dsInsert then
+    begin
+      Consulta := TUniQuery.Create(nil);
+      try
+        Consulta.Connection := ConexionEscritura;
+        Consulta.SQL.Text :=
+          'SELECT GROUP_CONCAT(DISTINCT CONCAT(SERIE_ALBC_FACCLIN, ' +
+          '''/'', NUMERO_ALBC_FACCLIN) SEPARATOR '', '') ' +
+          'FROM fza_facturas_compra_lineas ' +
+          'WHERE SERIE_FACC_FACCLIN = :S AND NUMERO_FACC_FACCLIN = :N ' +
+          'AND NUMERO_ALBC_FACCLIN NOT IN ('''', ''0'')';
+        Consulta.ParamByName('S').AsString :=
+          unqryTablaG.FieldByName('SERIE_FACC').AsString;
+        Consulta.ParamByName('N').AsString :=
+          unqryTablaG.FieldByName('NUMERO_FACC').AsString;
+        Consulta.Open;
+        Origenes := Consulta.Fields[0].AsString;
+        if Origenes <> '' then
+          Result := Result + sLineBreak + Format(SAlbaranesDeFactura,
+            [Origenes]);
+      finally
+        Consulta.Free;
+      end;
+    end;
   end;
 end;
 
@@ -847,6 +907,37 @@ begin
   end;
 end;
 
+procedure TdmFacturasCompra.ExigirProveedorFactura(DataSet: TDataSet);
+var
+  Proveedor: TField;
+begin
+  // Los recibos de agricultor identifican al emisor con CODIGO_CLI.
+  if CampoEmisorCompra(DataSet) = 'CODIGO_PRV_FACC' then
+  begin
+    Proveedor := DataSet.FieldByName('CODIGO_PRV_FACC');
+    if (Trim(Proveedor.AsString) = '') or
+       (Trim(Proveedor.AsString) = '0') then
+    begin
+      Proveedor.FocusControl;
+      raise ECampoObligatorioBBDD.Create(Proveedor.FieldName,
+        SErrorFacturaCompraSinProveedor);
+    end;
+  end;
+end;
+
+procedure TdmFacturasCompra.ComprobarEdicionCabecera(DataSet: TDataSet);
+begin
+  if not FReabriendo and
+     SameText(Trim(DataSet.FieldByName('ESTADO_FACC').AsString),
+       'CERRADA') then
+    raise EValidacionBBDD.Create(SErrorFacturaCompraCerradaModificada);
+end;
+
+procedure TdmFacturasCompra.ComprobarEdicionLineas(DataSet: TDataSet);
+begin
+  ComprobarEdicionCabecera(unqryTablaG);
+end;
+
 procedure TdmFacturasCompra.unqryTablaGBeforePost(DataSet: TDataSet);
 var
   fCompensacion, fEstado: TField;
@@ -856,6 +947,8 @@ var
 begin
   // El repositorio de numeracion es el unico escritor del contador.
   // Excluirlo del DML automatico impide que un Post de cabecera lo rebaje.
+  if not FReabriendo then
+    ExigirProveedorFactura(DataSet);
   oContador := DataSet.FindField('CONTADOR_LINEAS_FACC');
   if oContador <> nil then
   begin
@@ -977,6 +1070,26 @@ begin
             if qChk.FieldByName('N').AsInteger = 0 then
               raise EValidacionBBDD.Create(
                 SErrorCerrarFacturaCompraSinLineas);
+            // Comparar el total recalculado antes de publicar el cierre.
+            // Una factura sin efectos sigue su circuito de generación.
+            qChk.Close;
+            qChk.SQL.Text :=
+              'SELECT ROUND(SUM(IMPORTE_EFEC), 2) AS TOTAL ' +
+              'FROM fza_efectos_compra ' +
+              'WHERE SERIE_FACC_EFEC = :s AND NUMERO_FACC_EFEC = :n ' +
+              'FOR UPDATE';
+            qChk.ParamByName('s').AsString :=
+              unqryTablaG.FieldByName('SERIE_FACC').AsString;
+            qChk.ParamByName('n').AsString :=
+              unqryTablaG.FieldByName('NUMERO_FACC').AsString;
+            qChk.Open;
+            if not qChk.FieldByName('TOTAL').IsNull and
+               (qChk.FieldByName('TOTAL').AsCurrency <>
+                Currency(RedondearACentimos(
+                  DataSet.FieldByName('TOTAL_LIQUIDO_FACC').AsCurrency))) then
+              raise EValidacionBBDD.CreateFmt(SErrorImporteEfectosCompra,
+                [DataSet.FieldByName('TOTAL_LIQUIDO_FACC').AsCurrency,
+                 qChk.FieldByName('TOTAL').AsCurrency]);
           finally
             FreeAndNil(qChk);
           end;
@@ -1266,12 +1379,17 @@ begin
   if bTransaccionPropia then
     oConexion.StartTransaction;
   try
-    unqryTablaG.Edit;
-    if ACerrar then
-      unqryTablaG.FieldByName('ESTADO_FACC').AsString := 'CERRADA'
-    else
-      unqryTablaG.FieldByName('ESTADO_FACC').AsString := 'ABIERTA';
-    unqryTablaG.Post;
+    FReabriendo := not ACerrar;
+    try
+      unqryTablaG.Edit;
+      if ACerrar then
+        unqryTablaG.FieldByName('ESTADO_FACC').AsString := 'CERRADA'
+      else
+        unqryTablaG.FieldByName('ESTADO_FACC').AsString := 'ABIERTA';
+      unqryTablaG.Post;
+    finally
+      FReabriendo := False;
+    end;
     if bTransaccionPropia then
       oConexion.Commit;
   except
@@ -1516,6 +1634,7 @@ var
   end;
 
 begin
+  ComprobarEdicionCabecera(DataSet);
   inherited;
   ExigirCompraSinRegistroFiscal(ConexionEscritura,
     DataSet.FieldByName('SERIE_FACC').AsString,
@@ -1678,9 +1797,21 @@ begin
   FieldByName('INSTANTE_MODIF').AsDateTime := Now;
 end;
 
+procedure TdmFacturasCompra.ValidarBorradoLinea(DataSet: TDataSet);
+var
+  Numero: string;
+begin
+  ComprobarEdicionLineas(DataSet);
+  Numero := Trim(DataSet.FieldByName('NUMERO_ALBC_FACCLIN').AsString);
+  if (Numero <> '') and (Numero <> '0') then
+    raise EValidacionBBDD.CreateFmt(SErrorBorrarLineaAlbaranFacturado,
+      [DataSet.FieldByName('SERIE_ALBC_FACCLIN').AsString + '/' + Numero]);
+end;
+
 procedure TdmFacturasCompra.unqryFacturasCompraLineasBeforeDelete(
   DataSet: TDataSet);
 begin
+  ValidarBorradoLinea(DataSet);
   ExigirCompraSinRegistroFiscal(ConexionEscritura,
     DataSet.FieldByName('SERIE_FACC_FACCLIN').AsString,
     DataSet.FieldByName('NUMERO_FACC_FACCLIN').AsString);
@@ -1699,6 +1830,7 @@ var
     Result := unqryFacturasCompraLineas.FindField(ANombre);
   end;
 begin
+  ComprobarEdicionLineas(DataSet);
   inherited;
   ExigirCompraSinRegistroFiscal(ConexionEscritura,
     DataSet.FieldByName('SERIE_FACC_FACCLIN').AsString,
@@ -1706,20 +1838,22 @@ begin
   // Desempaquetado ATTR en curso: post descriptivo, sin logica fiscal.
   if not FDesempaquetandoAtributos then
   begin
-  // Linea vacia (sin articulo ni SKU): cancelar silenciosamente. El cxGrid
-  // hace Post automatico al navegar con flechas (OptionsData.Appending); si
-  // la linea es un placeholder vacio que el usuario creo sin querer, el Post
-  // fallaria con 'Field LINEA_FACCLIN must have a value'. Cancel diferido +
-  // Abort la descarta sin molestar al usuario. Mismo patron que Sesiones.
+  // El grid añade una fila al navegar. Solo se puede descartar
+  // automáticamente si sigue vacía.
   if (Trim(unqryFacturasCompraLineas.FieldByName(
              'CODIGO_ART_FACCLIN').AsString) = '') and
      (Trim(unqryFacturasCompraLineas.FieldByName(
              'CODIGO_UNIDAD_FACCLIN').AsString) = '') then
   begin
     TThread.RemoveQueuedEvents(CancelarLineaVaciaDiferida);
+    if LineaFacturaCompraConDatos(DataSet) then
+      raise ECampoObligatorioBBDD.Create('CODIGO_ART_FACCLIN',
+        SArticuloNecesarioFacturaCompra);
     TThread.ForceQueue(nil, CancelarLineaVaciaDiferida);
     Abort;
   end;
+  if FieldByName('PRECIO_COMPRA_SIVA_ARTICULO_FACCLIN').AsFloat < 0 then
+    raise EValidacionBBDD.Create(SErrorPrecioNegativoFacturaCompra);
   AsignarNumeroLineaFacturaCompra(DataSet);
   // Acepta articulo, SKU, codigo de barras o referencia de proveedor.
   NormalizarArticuloSkuEnDataSet(ConexionEscritura,
@@ -1729,7 +1863,7 @@ begin
   ExigirSkuActivoEnDataSet(ConexionEscritura, unqryFacturasCompraLineas,
     'CODIGO_ART_FACCLIN', 'CODIGO_UNIDAD_FACCLIN', SErrorSkuCompraNoActivo);
   PrepararReposicionLinea(ConexionEscritura, unqryFacturasCompraLineas,
-    'FACCLIN', IdentidadSesion.Usuario, ParametrosApp);
+    'FACCLIN', IdentidadSesion.Usuario, ParametrosApp, unqryTablaG);
   // F-LOTEC-013: antes de los totales (una serie deja la línea
   // en 1).
   if Assigned(FLotesLineas) then
@@ -1851,6 +1985,12 @@ begin
     Trim(unqryTablaG.FieldByName('CODIGO_PRV_FACC').AsString);
 end;
 
+procedure TdmFacturasCompra.TrasBorrarLinea(DataSet: TDataSet);
+begin
+  CalcularTotalesFacturaCompra;
+  GrabarTotalesCabeceraTrasLinea;
+end;
+
 procedure TdmFacturasCompra.unqryFacturasCompraLineasAfterPost(
                                                        DataSet: TDataSet);
 begin
@@ -1943,8 +2083,8 @@ procedure TdmFacturasCompra.GrabarTotalesCabeceraTrasLinea;
 begin
   if (not FGrabandoTotalesTrasLinea) and
      (unqryTablaG.State = dsEdit) and
-     (StrToInt64Def(unqryTablaG.FieldByName('NUMERO_FACC').AsString,
-       0) > 0) then
+     (Trim(unqryTablaG.FieldByName('NUMERO_FACC').AsString) <> '') and
+     (Trim(unqryTablaG.FieldByName('NUMERO_FACC').AsString) <> '0') then
   begin
     FGrabandoTotalesTrasLinea := True;
     try
@@ -2258,6 +2398,8 @@ end;
 procedure TdmFacturasCompra.DesempaquetarAtributosLineas;
 begin
   if unqryFacturasCompraLineas.Active and
+     not SameText(unqryTablaG.FieldByName('ESTADO_FACC').AsString,
+       'CERRADA') and
      (not unqryFacturasCompraLineas.IsEmpty) and
      (unqryFacturasCompraLineas.FindField('ATTR1_VALOR_FACCLIN') <> nil) and
      (unqryFacturasCompraLineas.FindField(

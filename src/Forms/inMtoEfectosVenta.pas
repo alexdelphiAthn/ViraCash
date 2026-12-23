@@ -29,7 +29,7 @@ uses
   cxGridDBTableView, cxGrid, cxPC, Vcl.ExtCtrls, UniDataEfectosVenta,
   cxCheckBox, cxSpinEdit, cxBlobEdit, dxScrollbarAnnotations, dxCore,
   cxRadioGroup, cxCurrencyEdit, Vcl.AppEvnts, JvComponentBase, JvEnterTab,
-  dxShellDialogs, inLibFusionEfectosIntf;
+  dxShellDialogs, inLibFusionEfectosIntf, inLibPermisosIntf;
 
 type
   TfrmMtoEfectosVenta = class(TfrmMtoGen)
@@ -50,10 +50,14 @@ type
     dbcGrdDBTabPrinUSUARIO_COBRO_EFV: TcxGridDBColumn;
     btnRegistrarCobro: TcxButton;
     btnFusionarEfectos: TcxButton;
+    btnEditarVencimiento: TcxButton;
+    procedure btnEditarVencimientoClick(Sender: TObject);
     procedure btnRegistrarCobroClick(Sender: TObject);
     procedure btnFusionarEfectosClick(Sender: TObject);
   private
     FCasoUsoFusionEfectos: ICasoUsoFusionEfectos;
+  protected
+    function PuedeAccionMto(AAccion: TAccionPermisoMto): Boolean; override;
   public
     dmmEfectosVenta: TdmEfectosVenta;
     procedure CrearTablaPrincipal; override;
@@ -93,6 +97,55 @@ resourcestring
   STituloRegistrarCobroEfectoVenta = 'Efecto %d - pendiente %.2f';
 
 procedure ForceReferenceToClass(C: TClass); begin end;
+
+function TfrmMtoEfectosVenta.PuedeAccionMto(
+  AAccion: TAccionPermisoMto): Boolean;
+begin
+  Result := (AAccion <> apmInsertar) and inherited PuedeAccionMto(AAccion);
+end;
+
+procedure TfrmMtoEfectosVenta.btnEditarVencimientoClick(Sender: TObject);
+resourcestring
+  STitulo = 'Editar vencimiento del efecto';
+  SFecha = 'Vencimiento';
+  SReferencia = 'Referencia del documento';
+  SDatosInvalidos = 'Indique una fecha válida y hasta 100 caracteres.';
+  SNoPendiente = 'Seleccione un efecto pendiente, sin cobro ni remesa.';
+  SModificado = 'El efecto ha cambiado o ya no es editable. Revíselo.';
+var
+  Datos: TDataSet;
+  Valores: array[0..1] of string;
+  Fecha: TDateTime;
+begin
+  Datos := dmmEfectosVenta.unqryTablaG;
+  if PuedeAccionMto(apmModificar) then
+  begin
+    if not Datos.Active or Datos.IsEmpty or
+      not SameText(Datos.FieldByName('ESTADO_EFV').AsString, 'PENDIENTE') or
+      (Datos.FieldByName('IMPORTE_COBRADO_EFV').AsCurrency <> 0) or
+      (Datos.FieldByName('NUMERO_REMV_EFV').AsString <> '') then
+      ShowMessage_fza(SNoPendiente)
+    else
+    begin
+      Valores[0] := Datos.FieldByName('FECHA_VENCIMIENTO_EFV').AsString;
+      Valores[1] := Datos.FieldByName('REFERENCIA_DOCUMENTO_EFV').AsString;
+      if InputQuery(STitulo, [SFecha, SReferencia], Valores,
+        function(const Val: array of string): Boolean
+        begin
+          Result := TryStrToDate(Val[0], Fecha) and
+            (Fecha >= EncodeDate(1000, 1, 1)) and (Length(Val[1]) <= 100);
+          if not Result then
+            ShowMessage_fza(SDatosInvalidos);
+        end) then
+      begin
+        if Datos.State = dsEdit then
+          Datos.Cancel;
+        if not dmmEfectosVenta.EditarVencimiento(Fecha, Trim(Valores[1])) then
+          ShowMessage_fza(SModificado);
+      end;
+    end;
+  end;
+end;
 
 procedure TfrmMtoEfectosVenta.CrearTablaPrincipal;
 begin

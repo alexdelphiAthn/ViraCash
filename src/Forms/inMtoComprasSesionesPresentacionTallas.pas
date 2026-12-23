@@ -548,6 +548,12 @@ var
   Unidad: TUnidadInfo;
   Cantidad: Double;
 begin
+  if not Error and TryStrToFloat(VarToStr(DisplayValue), Cantidad) and
+     (Cantidad < 0) then
+  begin
+    Error := True;
+    ErrorText := SCantidadTallaNegativa;
+  end;
   if not Error and Assigned(FEntorno.Unidades) and HayLineaActiva and
      not VarIsNull(DisplayValue) and not VarIsEmpty(DisplayValue) then
   begin

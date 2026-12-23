@@ -27,6 +27,7 @@ type
   TRepositorioArqueoTicket = class(
     TInterfacedObject,
     IRepositorioArqueoTicket,
+    IAlmacenTicketArqueo,
     IRepositorioBitacoraArqueo)
   private
     FConexion: TUniConnection;
@@ -47,6 +48,7 @@ type
       const ACatalogoSql: ICatalogoSql = nil;
       const AIncidenciasSql: IRegistroIncidenciasSql = nil);
     class function DefinicionesSql: TDefinicionesSql;
+    function NombreTienda(const AEmpresa, AAlmacen: string): string;
     function ObtenerEmpresa(
       const AEmpresa: string): TEmpresaArqueoTicket;
     function ObtenerContadores(
@@ -341,17 +343,27 @@ function SqlResumenSerie: string;
 begin
   Result :=
     'SELECT f.SERIE_FAC AS SERIE, ' +
+    'MIN(LEAST(' +
+    'IF(f.TOTAL_BASEI_IVAN_FAC <> 0, f.PORCENTAJE_IVAN_FAC, 999), ' +
+    'IF(f.TOTAL_BASEI_IVAS_FAC <> 0, f.PORCENTAJE_IVAS_FAC, 999), ' +
+    'IF(f.TOTAL_BASEI_IVAR_FAC <> 0, f.PORCENTAJE_IVAR_FAC, 999), ' +
+    'IF(f.TOTAL_BASEI_IVAE_FAC <> 0, f.PORCENTAJE_IVAE_FAC, 999))) AS MIN_IVA, ' +
+    'MAX(GREATEST(' +
+    'IF(f.TOTAL_BASEI_IVAN_FAC <> 0, f.PORCENTAJE_IVAN_FAC, -1), ' +
+    'IF(f.TOTAL_BASEI_IVAS_FAC <> 0, f.PORCENTAJE_IVAS_FAC, -1), ' +
+    'IF(f.TOTAL_BASEI_IVAR_FAC <> 0, f.PORCENTAJE_IVAR_FAC, -1), ' +
+    'IF(f.TOTAL_BASEI_IVAE_FAC <> 0, f.PORCENTAJE_IVAE_FAC, -1))) AS MAX_IVA, ' +
     'COALESCE(SUM(f.TOTAL_BASES_FAC), 0) AS BASE, ' +
     'COALESCE(SUM(f.TOTAL_IMPUESTOS_FAC), 0) AS CUOTA, ' +
     'COALESCE(SUM(f.TOTAL_LIQUIDO_FAC), 0) AS TOTAL ' +
-    'FROM fza_caja_operaciones o ' +
-    'JOIN fza_facturas f ' +
-    'ON f.CODIGO_EMP_FAC = o.CODIGO_EMP_OPCAJA ' +
+    'FROM fza_facturas f WHERE EXISTS (' +
+    'SELECT 1 FROM fza_caja_operaciones o ' +
+    'WHERE f.CODIGO_EMP_FAC = o.CODIGO_EMP_OPCAJA ' +
     'AND f.CODIGO_ALM_FAC = o.CODIGO_ALM_OPCAJA ' +
     'AND f.CODIGO_CAJA_FAC = o.CODIGO_CAJA_OPCAJA ' +
     'AND f.SERIE_FAC = o.SERIE_FAC_OPCAJA ' +
     'AND f.NUMERO_FAC = o.NUMERO_FAC_OPCAJA ' +
-    'WHERE o.TIPO_OPERACION_OPCAJA IN (:pTIPO_VE, :pTIPO_DV) ' +
+    'AND o.TIPO_OPERACION_OPCAJA IN (:pVE, :pDV, :pCB, :pDE) ' +
     'AND o.CODIGO_EMP_OPCAJA = :pEMPRESA ' +
     'AND o.CODIGO_ALM_OPCAJA = :pALMACEN ' +
     'AND o.CODIGO_CAJA_OPCAJA = :pCAJA ' +
@@ -359,12 +371,11 @@ begin
     'AND o.FECHA_OPERACION_OPCAJA <= :pFHASTA ' +
     SqlExcluirOperacionesArqueadasAntes +
     SqlExcluirLiquidacionDepositoArqueo +
-    SqlPrimeraFilaDocumentoArqueo +
     SQLExcluirVentaRetirada(
       'o.CODIGO_EMP_OPCAJA',
       'o.SERIE_FAC_OPCAJA',
       'o.NUMERO_FAC_OPCAJA') +
-    'GROUP BY f.SERIE_FAC ORDER BY f.SERIE_FAC';
+    ') GROUP BY f.SERIE_FAC ORDER BY f.SERIE_FAC';
 end;
 
 function SqlRangoHistorico: string;
@@ -468,8 +479,8 @@ begin
   Result[7] := DefinicionSql(
     'ListarResumenSerieComercial',
     SqlResumenSerie,
-    'pTIPO_VE,pTIPO_DV,' + PARAMETROS_CONTEXTO,
-    'SERIE,BASE,CUOTA,TOTAL');
+    'pVE,pDV,pCB,pDE,' + PARAMETROS_CONTEXTO,
+    'SERIE,MIN_IVA,MAX_IVA,BASE,CUOTA,TOTAL');
   Result[8] := DefinicionSql(
     'ObtenerRangoHistorico',
     SqlRangoHistorico,
@@ -545,6 +556,27 @@ begin
   AQuery.ParamByName('pCAJA').AsString := AArqueo.Caja;
   AQuery.ParamByName('pFDESDE').AsDateTime := AArqueo.FechaDesde;
   AQuery.ParamByName('pFHASTA').AsDateTime := AArqueo.FechaHasta;
+end;
+
+function TRepositorioArqueoTicket.NombreTienda(
+  const AEmpresa, AAlmacen: string): string;
+var
+  Q: TUniQuery;
+begin
+  Result := AAlmacen;
+  Q := TUniQuery.Create(nil);
+  try
+    Q.Connection := FConexion;
+    Q.SQL.Text := 'SELECT NOMBRE_ALM_ALM FROM fza_almacenes ' +
+      'WHERE CODIGO_EMP_ALM = :EMP AND CODIGO_ALM_ALM = :ALM';
+    Q.ParamByName('EMP').AsString := AEmpresa;
+    Q.ParamByName('ALM').AsString := AAlmacen;
+    Q.Open;
+    if not Q.IsEmpty and (Trim(Q.Fields[0].AsString) <> '') then
+      Result := AAlmacen + ' - ' + Trim(Q.Fields[0].AsString);
+  finally
+    Q.Free;
+  end;
 end;
 
 function TRepositorioArqueoTicket.ObtenerEmpresa(
@@ -836,12 +868,16 @@ begin
       procedure(AConsulta: TUniQuery)
       begin
         ConfigurarContexto(AConsulta, oContexto);
-        AConsulta.ParamByName('pTIPO_VE').AsString := TipoOpVenta;
-        AConsulta.ParamByName('pTIPO_DV').AsString := TipoOpDevolucion;
+        AConsulta.ParamByName('pVE').AsString := TipoOpVenta;
+        AConsulta.ParamByName('pDV').AsString := TipoOpDevolucion;
+        AConsulta.ParamByName('pCB').AsString := TipoOpCobroCuenta;
+        AConsulta.ParamByName('pDE').AsString := TipoOpDeposito;
       end);
     try
       while not oQuery.Eof do
       begin
+        oLinea.TipoMinimo := oQuery.FieldByName('MIN_IVA').AsCurrency;
+        oLinea.TipoMaximo := oQuery.FieldByName('MAX_IVA').AsCurrency;
         oLinea.Serie := oQuery.FieldByName('SERIE').AsString;
         oLinea.Base := oQuery.FieldByName('BASE').AsCurrency;
         oLinea.Cuota := oQuery.FieldByName('CUOTA').AsCurrency;

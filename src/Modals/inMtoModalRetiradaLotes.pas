@@ -23,6 +23,7 @@ type
   TfrmModalRetiradaLotes = class(TfrmModalAceptCancel)
   private
     FRepositorio: IRepositorioRetiradaLotes;
+    FDisponibles: TArray<TLineaRetiradaLote>;
     FOrden: TOrdenRetiradaLotes;
     FAlmacenes: TArray<TAlmacenRetiradaLotes>;
     FEmpleado: TcxTextEdit;
@@ -70,6 +71,8 @@ begin
   if FOrden.Id = '' then
     FOrden.Id := CrearIdRetirada;
   FOrden.Lineas := Copy(AOrden.Lineas);
+  FDisponibles := Copy(AOrden.Lineas);
+  FOrden.Motivo := MotivoInicialRetirada(FOrden);
   FRepositorio := TRepositorioRetiradaLotes.Create(AConexion, AOrden.Empresa);
   OnClose := CerrarSinLiberar;
   ClientWidth := ScaleValue(820);
@@ -186,8 +189,13 @@ begin
      (FDestino.ItemIndex <= High(FAlmacenes)) then
     FOrden.AlmacenDestino := FAlmacenes[FDestino.ItemIndex].Codigo;
   for Indice := 0 to High(FOrden.Lineas) do
+  begin
     FOrden.Lineas[Indice].Cantidad :=
       FVista.DataController.Values[Indice, 3];
+    if FOrden.Lineas[Indice].Cantidad > FDisponibles[Indice].Cantidad then
+      raise Exception.CreateFmt(SErrorRetiradaStock,
+        [FOrden.Lineas[Indice].CodigoSku, FOrden.Lineas[Indice].Lote]);
+  end;
 end;
 
 function TfrmModalRetiradaLotes.CloseQuery: Boolean;
@@ -223,7 +231,7 @@ end;
 function TfrmModalRetiradaLotes.ConfirmarImpresion(
   const AOrden: TOrdenRetiradaLotes): Boolean;
 begin
-  Result := MessageDlg_fza(Format(SPreguntaImprimirRetirada, [AOrden.Id]),
+  Result := MessageDlg_fza(Format(SPreguntaImprimirRetirada, [ReferenciaRetirada(AOrden)]),
     mtConfirmation, [mbYes, mbNo], 0) = mrYes;
 end;
 
@@ -246,7 +254,7 @@ begin
     except
       on E: Exception do
         ShowMessage_fza(Format(SErrorRetiradaImpresion,
-          [AOrden.Id, E.Message]));
+          [ReferenciaRetirada(AOrden), E.Message]));
     end;
 end;
 

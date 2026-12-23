@@ -63,6 +63,8 @@ type
   public
     // Concilia un cobro sobre el efecto y refresca la cartera. Si el cobro es
     // parcial, la BBDD divide el efecto en cobrado y pendiente.
+    function EditarVencimiento(AFecha: TDateTime;
+      const AReferencia: string): Boolean;
     function RegistrarCobro(const ASerie, ANumero: string; ANumEfec: Integer;
       AFecha: TDateTime; AImporte: Double;
       const ATipo, AReferencia: string): Integer;
@@ -85,7 +87,53 @@ uses
 
 procedure ForceReferenceToClass(C: TClass); begin end;
 
+function TdmEfectosVenta.EditarVencimiento(AFecha: TDateTime;
+  const AReferencia: string): Boolean;
+var
+  Consulta: TUniQuery;
+begin
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := ConexionPrincipal;
+    Consulta.SQL.Text :=
+      'UPDATE fza_efectos_venta SET FECHA_VENCIMIENTO_EFV = :fecha, ' +
+      'REFERENCIA_DOCUMENTO_EFV = :ref, USUARIO_MODIF = :usuario, ' +
+      'INSTANTE_MODIF = NOW() WHERE SERIE_FAC_EFV = :s ' +
+      'AND NUMERO_FAC_EFV = :n AND NUMERO_EFV = :e ' +
+      'AND ESTADO_EFV = ''PENDIENTE'' AND COALESCE(IMPORTE_COBRADO_EFV,0)=0 ' +
+      'AND COALESCE(ESCONCILIADO_EFV, ''N'') = ''N'' ' +
+      'AND COALESCE(SERIE_REMV_EFV, '''') = '''' ' +
+      'AND COALESCE(NUMERO_REMV_EFV, '''') = '''' ' +
+      'AND COALESCE(SERIE_FAC_CONCILIACION_EFV, '''') = '''' ' +
+      'AND FECHA_VENCIMIENTO_EFV <=> :anterior ' +
+      'AND COALESCE(REFERENCIA_DOCUMENTO_EFV, '''') = :refant';
+    Consulta.ParamByName('s').Value :=
+      unqryTablaG.FieldByName('SERIE_FAC_EFV').Value;
+    Consulta.ParamByName('n').Value :=
+      unqryTablaG.FieldByName('NUMERO_FAC_EFV').Value;
+    Consulta.ParamByName('e').Value := unqryTablaG.FieldByName('NUMERO_EFV').Value;
+    Consulta.ParamByName('anterior').DataType := ftDate;
+    Consulta.ParamByName('anterior').Value :=
+      unqryTablaG.FieldByName('FECHA_VENCIMIENTO_EFV').Value;
+    Consulta.ParamByName('refant').AsString :=
+      unqryTablaG.FieldByName('REFERENCIA_DOCUMENTO_EFV').AsString;
+    Consulta.ParamByName('fecha').AsDate := AFecha;
+    Consulta.ParamByName('ref').AsString := AReferencia;
+    Consulta.ParamByName('usuario').AsString := IdentidadSesion.Usuario;
+    Consulta.ExecSQL;
+    Result := Consulta.RowsAffected = 1;
+    unqryTablaG.Refresh;
+  finally
+    Consulta.Free;
+  end;
+end;
+
 procedure TdmEfectosVenta.unqryTablaGBeforeDelete(DataSet: TDataSet);
+resourcestring
+  SPreguntaBorrarEfecto =
+    'El documento %s/%s quedará sin este vencimiento de %s €. ' +
+    'Su importe seguirá pendiente en el documento y desaparecerá ' +
+    'de la cartera. ¿Desea eliminarlo?';
 var
   dImporteCobrado: Double;
   sConciliado: string;
@@ -101,15 +149,31 @@ begin
   dImporteCobrado := DataSet.FieldByName('IMPORTE_COBRADO_EFV').AsFloat;
   if (sSerieRem <> '') or (sNumeroRem <> '') or
      (sEstado = 'REMESADO') then
-    raise Exception.Create(SErrorBorrarEfectoVentaRemesado);
-  if (dImporteCobrado > 0.0001) or (sConciliado = 'S') or
-     (sEstado = 'COBRADO') or (sEstado = 'DEVUELTO') or
-     (sEstado = 'CONCILIADO') then
-    raise Exception.Create(SErrorBorrarEfectoVentaCobrado);
+  begin
+    NotificarAdvertencia(SErrorBorrarEfectoVentaRemesado);
+    Abort;
+  end;
+  if (Abs(dImporteCobrado) > 0.0001) or (sConciliado = 'S') or
+    (sEstado <> 'PENDIENTE') or
+    (DataSet.FieldByName('SERIE_FAC_CONCILIACION_EFV').AsString <> '') then
+  begin
+    NotificarAdvertencia(SErrorBorrarEfectoVentaCobrado);
+    Abort;
+  end;
+  if not SolicitarConfirmacion(Format(SPreguntaBorrarEfecto,
+    [DataSet.FieldByName('SERIE_FAC_EFV').AsString,
+     DataSet.FieldByName('NUMERO_FAC_EFV').AsString,
+     FormatCurr('#,##0.00',
+       DataSet.FieldByName('IMPORTE_PENDIENTE_EFV').AsCurrency)])) then
+    Abort;
 end;
 
 procedure TdmEfectosVenta.BloquearOrigenesFusion(
   AConsulta: TUniQuery; ACantidad: Integer);
+resourcestring
+  SFusionSoloEmitidas =
+    'La fusión requiere facturas emitidas y vigentes. Compruebe si ' +
+    'alguna de las seleccionadas aún es un borrador.';
 begin
   AConsulta.SQL.Text := 'SELECT F.SERIE_FAC FROM fza_facturas F ' +
     'JOIN tmp_efv_fusion T ON T.SERIE_FAC=F.SERIE_FAC ' +
@@ -120,7 +184,7 @@ begin
     'ORDER BY F.SERIE_FAC,F.NUMERO_FAC FOR UPDATE';
   AConsulta.Open;
   if AConsulta.RecordCount <> ACantidad then
-    raise EValidacionFusionEfectos.Create(SErrorFusionarEfectosVentaEstado);
+    raise EValidacionFusionEfectos.Create(SFusionSoloEmitidas);
   AConsulta.Close;
   AConsulta.SQL.Text := 'SELECT E.NUMERO_EFV FROM fza_efectos_venta E ' +
     'JOIN tmp_efv_fusion T ON T.SERIE_FAC=E.SERIE_FAC_EFV ' +

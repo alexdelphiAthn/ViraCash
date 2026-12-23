@@ -388,7 +388,7 @@ inherited frmMtoInventarios: TfrmMtoInventarios
                 TabOrder = 1
                 OnEnter = cxgrdLineasEnter
                 object tvLineas: TcxGridDBTableView
-                  Navigator.Buttons.ConfirmDelete = True
+                  Navigator.Buttons.ConfirmDelete = False
                   Navigator.Buttons.PriorPage.Visible = False
                   Navigator.Buttons.NextPage.Visible = False
                   Navigator.Buttons.Append.Visible = False

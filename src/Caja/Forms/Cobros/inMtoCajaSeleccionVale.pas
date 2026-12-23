@@ -17,25 +17,14 @@ unit inMtoCajaSeleccionVale;
 {
   Formulario modal para buscar y seleccionar un vale pendiente de redención.
 
-  Flujo:
-  - Se carga el grid con vales de estado PENDIENTE (y no caducados).
-  - Permite buscar por código de vale, ubicación, operación o factura
-    de emisión.
-  - Al seleccionar un vale y pulsar Aceptar (o doble clic / Enter), se devuelve
-    el vale al formulario llamante mediante el record TValeSeleccionado.
-  - Se admite el paso de un PIN de seguridad (CVV) como validación extra.
-
-  Integración en TfrmMtoCajaFaseCobro:
-    if TfrmMtoCajaSeleccionVale.Ejecutar(ValeSeleccionado) then
-      FDatosCobro.RegistrarValeRecogido(ValeSeleccionado.CodigoVale,
-                                         ValeSeleccionado.PinSeguridad,
-                                         ImporteAplicar);
+  El código completo identifica el vale. Si se exige PIN se valida en la
+  consulta junto con el ámbito del terminal. La lista se vacía al editar.
 }
 
 interface
 
 uses
-  Winapi.Windows, Winapi.Messages,
+  Winapi.Windows, Winapi.Messages, System.Types,
   System.SysUtils, System.Variants, System.Classes, System.Math,
   Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls,
   Vcl.ExtCtrls,
@@ -105,11 +94,17 @@ type
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
   private
     FDatos: TDataSet;
+    FUltimoClic: UInt64;
+    FPosicionClic: TPoint;
+    FClicsBuscar: Integer;
     FRestriccionVales: TRestriccionCanjeVale;
     FValeSeleccionado: TValeSeleccionado;
     FRepositorioPersistencia: IRepositorioInformesCaja;
     FResultado: IResultadoInformeCaja;
-    procedure CargarVales(const AFiltro: string = '');
+    procedure SoltarRatonBuscar(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
+    procedure LimpiarVales(Sender: TObject);
+    procedure CargarVales(const AFiltro: string);
     procedure ActualizarBotonAceptar;
     procedure AvisarValeNoDisponible(const ACodigo: string;
       const AVale: TValeNoDisponible);
@@ -209,7 +204,35 @@ begin
   Self.KeyPreview := True;
   Self.OnKeyDown := FormKeyDown;
   Self.OnShortCut := FormShortCut;
+  edtBuscar.OnMouseUp := SoltarRatonBuscar;
+  edtBuscar.Properties.OnChange := LimpiarVales;
+  edtPin.Properties.OnChange := LimpiarVales;
   ConfigurarGrid;
+end;
+
+procedure TfrmMtoCajaSeleccionVale.SoltarRatonBuscar(Sender: TObject;
+  Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+var
+  Ahora: UInt64;
+begin
+  if Button = mbLeft then
+  begin
+    Ahora := GetTickCount64;
+    if (Ahora - FUltimoClic > GetDoubleClickTime) or
+       (Abs(X - FPosicionClic.X) > GetSystemMetrics(SM_CXDOUBLECLK)) or
+       (Abs(Y - FPosicionClic.Y) > GetSystemMetrics(SM_CYDOUBLECLK)) then
+      FClicsBuscar := 0;
+    FUltimoClic := Ahora;
+    FPosicionClic := Point(X, Y);
+    Inc(FClicsBuscar);
+    if FClicsBuscar = 3 then
+    begin
+      edtBuscar.SelectAll;
+      FClicsBuscar := 0;
+    end;
+  end
+  else
+    FClicsBuscar := 0;
 end;
 
 procedure TfrmMtoCajaSeleccionVale.FormDestroy(Sender: TObject);
@@ -230,8 +253,7 @@ begin
     ParametrosCaja.GetBool('vgerRecuperaValePIN', False);
   lblPin.Visible := bPinObligatorio;
   edtPin.Visible := bPinObligatorio;
-  CargarVales;
-  ActualizarBotonAceptar;
+  LimpiarVales(Self);
   if edtBuscar.CanFocus then
     edtBuscar.SetFocus;
 end;
@@ -261,38 +283,51 @@ begin
   ClientWidth := Min(iAncho, Monitor.WorkareaRect.Width - ScaleValue(32));
 end;
 
+procedure TfrmMtoCajaSeleccionVale.LimpiarVales(Sender: TObject);
+begin
+  if not (csDestroying in ComponentState) then
+  begin
+    FDatos := nil;
+    dsVales.DataSet := nil;
+    FResultado := nil;
+    btnAceptar.Enabled := False;
+    if (Sender = edtBuscar) and (edtPin.Text <> '') then
+      edtPin.Text := '';
+  end;
+end;
+
 procedure TfrmMtoCajaSeleccionVale.CargarVales(const AFiltro: string);
 var
   sPin: string;
   Vale: TValeNoDisponible;
 begin
+  LimpiarVales(Self);
   sPin := Trim(edtPin.Text);
-  dsVales.DataSet := nil;
-  FDatos := nil;
-  FResultado := nil;
-  if (AFiltro <> '') and FRepositorioPersistencia.ConsultarValeNoDisponible(
-    AFiltro, sPin, FRestriccionVales, Vale) then
+  if AFiltro = '' then
   begin
-    ActualizarBotonAceptar;
-    AvisarValeNoDisponible(AFiltro, Vale);
+    ShowMessage_fza(lblBuscar.Caption);
+    edtBuscar.SetFocus;
   end
+  else if ParametrosCaja.GetBool('vgerRecuperaValePIN', False) and
+          (sPin = '') then
+  begin
+    ShowMessage_fza(SErrorPinValeCajaNoIndicado);
+    edtPin.SetFocus;
+  end
+  else if FRepositorioPersistencia.ConsultarValeNoDisponible(
+    AFiltro, sPin, FRestriccionVales, Vale) then
+    AvisarValeNoDisponible(AFiltro, Vale)
   else
   begin
     FResultado := FRepositorioPersistencia.ConsultarValesPendientes(
       AFiltro, sPin, FRestriccionVales);
     FDatos := FResultado.DataSet;
     dsVales.DataSet := FDatos;
-    // FZ-ISSUE-380: la reasignación del dataset puede borrar el PIN.
-    if sPin <> '' then
-      edtPin.Text := sPin;
     ActualizarBotonAceptar;
-    if ((AFiltro <> '') or (sPin <> '')) and FDatos.IsEmpty then
+    if FDatos.IsEmpty then
       ShowMessage_fza(SAvisoBusquedaValesSinCoincidencias)
-    else if (sPin <> '') and (FDatos.RecordCount = 1) then
-    begin
-      if ValidarPinYSeleccionar then
-        ModalResult := mrOk;
-    end;
+    else if (sPin <> '') and ValidarPinYSeleccionar then
+      ModalResult := mrOk;
   end;
 end;
 
@@ -354,8 +389,6 @@ procedure TfrmMtoCajaSeleccionVale.dbtvValesFocusedRecordChanged(
   ANewItemRecordFocusingChanged: Boolean);
 begin
   ActualizarBotonAceptar;
-  // Limpiar el PIN cuando se cambia de registro
-  edtPin.Text := '';
 end;
 
 procedure TfrmMtoCajaSeleccionVale.dbtvValesDblClick(Sender: TObject);
@@ -378,48 +411,21 @@ begin
 end;
 
 function TfrmMtoCajaSeleccionVale.ValidarPinYSeleccionar: Boolean;
-var
-  PinIntroducido: string;
-  PinReal:        string;
-  bPinObligatorio: Boolean;
 begin
   Result := False;
-  if (not Assigned(FDatos)) or
-     FDatos.IsEmpty or
-     (FDatos.Bof and FDatos.Eof) then
-  begin
-    ShowMessage_fza(SErrorValeCajaNoSeleccionado);
-  end
+  if not Assigned(FDatos) or FDatos.IsEmpty or
+     not SameText(Trim(edtBuscar.Text),
+       FDatos.FieldByName('CODIGO_VL').AsString) then
+    ShowMessage_fza(SErrorValeCajaNoSeleccionado)
   else if ValidarAmbitoVale then
   begin
-    bPinObligatorio :=
-      ParametrosCaja.GetBool('vgerRecuperaValePIN', False);
-    PinIntroducido := Trim(edtPin.Text);
-    PinReal := FDatos.FieldByName('PIN_SEGURIDAD_VL').AsString;
-    if bPinObligatorio and (PinReal <> '') and
-       (PinIntroducido = '') then
-    begin
-      ShowMessage_fza(SErrorPinValeCajaNoIndicado);
-      edtPin.SetFocus;
-    end
-    else if bPinObligatorio and (PinReal <> '') and
-            not SameText(PinIntroducido, PinReal) then
-    begin
-      ShowMessage_fza(SErrorPinValeCajaIncorrecto);
-      edtPin.Text := '';
-      edtPin.SetFocus;
-    end
-    else
-    begin
-      FValeSeleccionado.CodigoVale :=
-        FDatos.FieldByName('CODIGO_VL').AsString;
-      FValeSeleccionado.PinSeguridad := PinReal;
-      FValeSeleccionado.Importe :=
-        FDatos.FieldByName('IMPORTE_NOMINAL_VL').AsCurrency;
-      FValeSeleccionado.Descripcion :=
-        FValeSeleccionado.CodigoVale;
-      Result := True;
-    end;
+    FValeSeleccionado.CodigoVale :=
+      FDatos.FieldByName('CODIGO_VL').AsString;
+    FValeSeleccionado.PinSeguridad := '';
+    FValeSeleccionado.Importe :=
+      FDatos.FieldByName('IMPORTE_NOMINAL_VL').AsCurrency;
+    FValeSeleccionado.Descripcion := FValeSeleccionado.CodigoVale;
+    Result := True;
   end;
 end;
 

@@ -655,8 +655,7 @@ begin
   CrearFilaTotal(oResumen, SInformeTotalRecargoDocumento,
     Importe('Cabecera."RECARGO"'), 52, 'RecargoCabecera');
   EventoRetencion := 'RetencionOnBeforePrint';
-  if FMostrarDescuento then
-    EventoRetencion := '';
+
   CrearFilaTotal(oResumen, SInformeRetencionIrpfDocumento,
     '-' + Importe('Cabecera."RETENCION"'), 72, EventoRetencion);
   oTotal := Memo(oResumen, SInformeTotalLiquidoDocumento, FAncho - 280, 100,

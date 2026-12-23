@@ -3,6 +3,7 @@
   Width = 887
   PixelsPerInch = 120
   inherited unqryTablaG: TUniQuery
+    BeforeDelete = unqryTablaGBeforeDelete
     SQLInsert.Strings = (
       'INSERT INTO fza_articulos_familias ('
       '  CODIGO_FAM_FAM,'

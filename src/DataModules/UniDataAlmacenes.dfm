@@ -48,6 +48,8 @@
       '')
     Active = True
     KeyFields = 'CODIGO_ALM_ALM'
+    BeforeInsert = AntesDeAltaAlmacen
+    BeforeEdit = RecordarAlmacen
     AfterCancel = unqryTablaGAfterCancel
     AfterInsert = unqryTablaGAfterInsert
     AfterPost = unqryTablaGAfterPost
@@ -106,7 +108,7 @@
     Options.LocalMasterDetail = True
     BeforeEdit = qryAlmacenesCajasBeforeInsert
     BeforeDelete = qryAlmacenesCajasBeforeInsert
-    BeforeInsert = qryAlmacenesCajasBeforeInsert
+    BeforeInsert = AntesDeAltaCaja
     BeforePost = unqryTablaGBeforePost
     Left = 256
     Top = 30

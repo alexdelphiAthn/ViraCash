@@ -177,6 +177,7 @@ type
   // ADerecha en N_CHAR_LIN, recorta el relleno del código.
   function ColumnaArticuloTicket(const ACodigo, ACantidad,
     ADerecha: string): string;
+  function NombrePagoTicket(const ADescripcion: string): string;
   function TextoDescuentoTicket(APrecioSalida, APorcentaje,
     AImporte: Double): string;
 
@@ -594,7 +595,19 @@ begin
       ' EUR');
     TextoColumnas('Puntos convertidos', FormatCurr('0.####',
       AResumen.Emitido.Puntos));
-    EscribirTextoAjustado('Familias de canje: ' + AResumen.Emitido.Familias);
+    if AResumen.Emitido.Cliente <> '' then
+      EscribirTextoAjustado('Cliente: ' + AResumen.Emitido.Cliente);
+    if AResumen.Emitido.FechaEmision > 0 then
+      TextoColumnas('Fecha de emisión',
+        DateToStr(AResumen.Emitido.FechaEmision));
+    if AResumen.Emitido.Tienda <> '' then
+      EscribirTextoAjustado('Tienda: ' + AResumen.Emitido.Tienda);
+    if AResumen.Emitido.NombresFamilias <> '' then
+      EscribirTextoAjustado('Familias de canje: ' +
+        AResumen.Emitido.NombresFamilias)
+    else
+      EscribirTextoAjustado('Familias de canje: ' +
+        AResumen.Emitido.Familias);
     EscribirTextoAjustado(AResumen.Emitido.Codigo);
     ImprimirQRNativo(AResumen.Emitido.Codigo, 4, 49);
     LineaSeparadora('=');
@@ -679,6 +692,13 @@ end;
 procedure TTicketTermico.LineaSeparadora(ACaracter: Char);
 begin
   EscribirLinea(StringOfChar(ACaracter, N_CHAR_LIN));
+end;
+
+function NombrePagoTicket(const ADescripcion: string): string;
+begin
+  Result := UpperCase(Trim(ADescripcion));
+  if Result = 'VALE TIENDA (MIGRADO)' then
+    Result := 'VALE';
 end;
 
 function ColumnaArticuloTicket(const ACodigo, ACantidad,

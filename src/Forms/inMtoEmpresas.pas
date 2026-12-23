@@ -364,6 +364,7 @@ type
   private
     FRepositorioSeriesEmpresa: IRepositorioSeriesEmpresa;
     FLoginSolicitadoPorNif: Boolean;
+    procedure ConfigurarTiposSerie(const Tipos: TTiposDocumentoEmpresa);
     procedure ValidarCambioNif(Sender: TObject);
     procedure ReabrirLoginTrasCambioNif(Sender: TObject);
     procedure GrabarSerieEnEdicion;
@@ -381,7 +382,7 @@ type
 implementation
 
 uses
-  inLibTrazabilidad, inLibBotonesDetalle,
+  inLibTrazabilidad, inLibBotonesDetalle, cxImageComboBox,
   inLibEnterComoTabDesplegables,
   inLibMensajesVcl,
   inLibErroresBBDD, inLibMsgConfiguracion,
@@ -550,6 +551,10 @@ procedure TfrmMtoEmpresas.NotificarGuardado;
 begin
   if FLoginSolicitadoPorNif or (pcPestana.ActivePage = tsSeries) then
     lblEditMode.Caption := SCaptionEstadoGuardado
+  else if dmmEmpresas.CrearClienteAlGrabar then
+    ShowMessage_fza(Format(SInfoClienteTraspasosCreado,
+      [dmmEmpresas.unqryTablaG.FieldByName(
+        'CODIGO_CLI_TRASPASOS_EMP').AsString]))
   else
     inherited NotificarGuardado;
   FLoginSolicitadoPorNif := False;
@@ -735,6 +740,8 @@ end;
 procedure TfrmMtoEmpresas.btnNuevaEmpresaClick(Sender: TObject);
 begin
   inherited;
+  if not PuedeAccionMtoVigente(apmInsertar) then
+    Abort;
   if ( (dmmEmpresas.unqryTablaG.State = dsInsert) or
        (dmmEmpresas.unqryTablaG.State = dsEdit)) then
   begin
@@ -816,8 +823,17 @@ begin
   else if dmmEmpresas.unqryTablaG.IsEmpty then
     ShowMessage_fza(SErrorEmpresaNoSeleccionada)
   else
-    ShowMessage_fza(Format(SInfoClienteTraspasosCreado,
-      [dmmEmpresas.CrearClienteTraspasos]));
+  begin
+    ComprobarPermisoGrabar;
+    if dmmEmpresas.unqryTablaG.State = dsBrowse then
+      dmmEmpresas.unqryTablaG.Edit;
+    dmmEmpresas.CrearClienteAlGrabar := True;
+    try
+      btnGrabarClick(Sender);
+    finally
+      dmmEmpresas.CrearClienteAlGrabar := False;
+    end;
+  end;
 end;
 
 procedure TfrmMtoEmpresas.btnValidarClick(Sender: TObject);
@@ -930,6 +946,7 @@ procedure TfrmMtoEmpresas.CrearTablaPrincipal;
 begin
   inherited;
   dmmEmpresas := tdmDataModule as TdmEmpresas;
+  btnNuevaEmpresa.Visible := PuedeAccionMto(apmInsertar);
   if Assigned(FAnfitrionMto) then
   begin
     dmmEmpresas.AlValidarCambioNif := ValidarCambioNif;
@@ -962,6 +979,35 @@ begin
   AnadirBotonesDetalle(tvBancos, [bdBorrar]);
 end;
 
+procedure TfrmMtoEmpresas.ConfigurarTiposSerie(
+  const Tipos: TTiposDocumentoEmpresa);
+var
+  Lista: TcxImageComboBoxProperties;
+  Opcion: TcxImageComboBoxItem;
+  Tipo: TTipoDocumentoEmpresa;
+  Nombre: string;
+begin
+  dbmSeriesTIPODOC_SERIE.PropertiesClass := TcxImageComboBoxProperties;
+  Lista := dbmSeriesTIPODOC_SERIE.Properties as TcxImageComboBoxProperties;
+  Lista.Items.Clear;
+  for Tipo in Tipos do
+  begin
+    Nombre := Tipo.Descripcion;
+    if SameText(Tipo.Codigo, 'FA') then
+      Nombre := SSerieEmpresaCompraFA
+    else if SameText(Tipo.Codigo, 'FP') then
+      Nombre := SContadorEmpresaCompraFP;
+    Opcion := Lista.Items.Add;
+    Opcion.Value := Tipo.Codigo;
+    Opcion.Description := Tipo.Codigo;
+    if Nombre <> '' then
+      Opcion.Description := Tipo.Codigo + ' - ' + Nombre;
+  end;
+  dbmSeriesTIPODOC_SERIE.MinWidth := ScaleValue(270);
+  tvSeriesESDEFECTO_EMPSER.MinWidth := ScaleValue(105);
+  dbmSeriesFECHA_HASTA_SERIE.MinWidth := ScaleValue(112);
+end;
+
 procedure TfrmMtoEmpresas.PcPestanaChange(Sender: TObject);
 begin
   if Assigned(dmmEmpresas) then
@@ -969,7 +1015,12 @@ begin
     if pcPestana.ActivePage = tsRetenciones then
       dmmEmpresas.AsegurarRetencionesAbierta
     else if pcPestana.ActivePage = tsSeries then
-      dmmEmpresas.AsegurarSeriesAbierta
+    begin
+      if not (dbmSeriesTIPODOC_SERIE.Properties is
+        TcxImageComboBoxProperties) then
+        ConfigurarTiposSerie(FRepositorioSeriesEmpresa.ListarTiposDocumento);
+      dmmEmpresas.AsegurarSeriesAbierta;
+    end
     else if pcPestana.ActivePage = tsBancos then
       dmmEmpresas.AsegurarBancosAbierta
     else if pcPestana.ActivePage = tsHistoriaFacturacion then
@@ -1131,6 +1182,7 @@ end;
 
 procedure TfrmMtoEmpresas.ReabrirLoginTrasCambioNif(Sender: TObject);
 begin
+  ShowMessage_fza(SInfoNifEmpresaGuardado);
   FLoginSolicitadoPorNif := True;
   FAnfitrionMto.SolicitarLoginPorCambioNif;
 end;

@@ -20,7 +20,7 @@ uses
   Winapi.Windows, Winapi.Messages, System.SysUtils, System.Variants,
   System.Classes,
   Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs,
-  inMtoModalAddBlockBase,
+  inMtoModalAddBlockBase, cxTextEdit, cxLabel,
   inLibCargaMasivaArticulosPersistenciaIntf;
 
 type
@@ -30,6 +30,9 @@ type
   end;
 
   TfrmModalCargarSesionTarifa = class(TfrmModalAddBlockBase)
+    edCodigos: TcxTextEdit;
+    lblCodigos: TcxLabel;
+    procedure CodigosCambiados(Sender: TObject);
   private
     function NumeroArticulosPreview(ASoloPendientes: Boolean): Integer;
   protected
@@ -38,6 +41,8 @@ type
     FCodigoTarDest : string;
     FResultado     : TCargarSesionTarifaResult;
     procedure ConfigurarPreviewExtra; override;
+    procedure LimpiarFiltrosExtra; override;
+    function RecogerFiltros: TFiltrosCargaMasivaArticulos; override;
     function TextoResumenPreview(ANumeroRegistros: Integer): string; override;
     function ContextoCargaMasiva: TContextoCargaMasivaArticulos; override;
     function  TextoConfirmacion(ANumPendientes: Integer): string; override;
@@ -96,6 +101,40 @@ begin
   Result.CodigoSesionTarifa := FCodigoTarc;
   Result.TarifaOrigenSesion := FCodigoTarOrig;
   Result.TarifaDestinoSesion := FCodigoTarDest;
+end;
+
+procedure TfrmModalCargarSesionTarifa.LimpiarFiltrosExtra;
+begin
+  edCodigos.Clear;
+end;
+
+procedure TfrmModalCargarSesionTarifa.CodigosCambiados(Sender: TObject);
+begin
+  if Assigned(DatosPreview) and DatosPreview.Active then
+    DatosPreview.Close;
+  lblPreviewInfo.Caption := '';
+end;
+
+function TfrmModalCargarSesionTarifa.RecogerFiltros:
+  TFiltrosCargaMasivaArticulos;
+var
+  Codigo: string;
+begin
+  Result := inherited RecogerFiltros;
+  Result.TextoArticulo := '';
+  for Codigo in string(edCodigos.Text).Split([',', ';']) do
+    if Trim(Codigo) <> '' then
+    begin
+      if Result.TextoArticulo <> '' then
+        Result.TextoArticulo := Result.TextoArticulo + ',';
+      Result.TextoArticulo := Result.TextoArticulo + Trim(Codigo);
+    end;
+  if (Trim(edCodigos.Text) <> '') and (Result.TextoArticulo = '') then
+  begin
+    edCodigos.SetFocus;
+    ShowMessage_fza(lblCodigos.Caption);
+    Abort;
+  end;
 end;
 
 procedure TfrmModalCargarSesionTarifa.ConfigurarPreviewExtra;

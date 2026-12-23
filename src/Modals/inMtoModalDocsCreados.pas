@@ -85,8 +85,8 @@ uses
 resourcestring
   SCaptionTipoDocumentoCreado = 'Tipo';
   SCaptionSerieDocumentoCreado = 'Serie';
-  SCaptionNumeroDocumentoCreado = 'Numero';
-  SCaptionAlmacenDocumentoCreado = 'Almacen';
+  SCaptionNumeroDocumentoCreado = 'Número';
+  SCaptionAlmacenDocumentoCreado = 'Almacén';
 
 class function TfrmModalDocsCreados.Seleccionar(
   AOwner: TComponent;
@@ -166,7 +166,7 @@ begin
   cdsDocs.Close;
   cdsDocs.FieldDefs.Clear;
   cdsDocs.FieldDefs.Add('TIPO',    ftString, 20);
-  cdsDocs.FieldDefs.Add('SERIE',   ftString, 10);
+  cdsDocs.FieldDefs.Add('SERIE',   ftString, 20);
   cdsDocs.FieldDefs.Add('NUMERO',  ftString, 20);
   cdsDocs.FieldDefs.Add('ALMACEN', ftString, 20);
   cdsDocs.CreateDataSet;
@@ -174,11 +174,11 @@ begin
   Columna := tvDocs.CreateColumn;
   Columna.DataBinding.FieldName := 'TIPO';
   Columna.Caption := SCaptionTipoDocumentoCreado;
-  Columna.Width := 200;
+  Columna.Width := 130;
   Columna := tvDocs.CreateColumn;
   Columna.DataBinding.FieldName := 'SERIE';
   Columna.Caption := SCaptionSerieDocumentoCreado;
-  Columna.Width := 80;
+  Columna.Width := 150;
   Columna := tvDocs.CreateColumn;
   Columna.DataBinding.FieldName := 'NUMERO';
   Columna.Caption := SCaptionNumeroDocumentoCreado;

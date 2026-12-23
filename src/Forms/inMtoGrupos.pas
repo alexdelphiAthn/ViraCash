@@ -49,7 +49,7 @@ type
     tvUsuariosULTIMOLOGIN_USUARIO: TcxGridDBColumn;
     procedure dsTablaGStateChange(Sender: TObject);
   private
-    { Private declarations }
+    procedure MiembrosStateChange(Sender: TObject);
   public
     dmmGrupos: TdmGrupos;
     procedure CrearTablaPrincipal; override;
@@ -75,9 +75,27 @@ begin
   dsTablaG.DataSet := dmmGrupos.unqryTablaG;
   tvUsuarios.DataController.DataSource := dmmGrupos.dsUsuariosGrupo;
   pkFieldName := 'GRUPO_USUGRP';
+  // Aquí solo se elige quién está en el grupo; el resto de la cuenta se
+  // cambia en Usuarios.
+  tvUsuariosUSUARIO_USUARIO.Options.Editing := False;
+  tvUsuariosGRUPO_USUARIO.Options.Editing := False;
+  tvUsuariosEMPRESADEF_USUARIO.Options.Editing := False;
+  tvUsuariosULTIMOLOGIN_USUARIO.Options.Editing := False;
+  dmmGrupos.dsUsuariosGrupo.OnStateChange := MiembrosStateChange;
+  // La pregunta la hace el módulo de datos: «¿Borrar registro?» parecía
+  // referirse a la cuenta entera (FZ-ISSUE-2202).
+  tvUsuarios.OptionsData.DeletingConfirmation := False;
+  tvUsuarios.Navigator.Buttons.ConfirmDelete := False;
   // Botones «Añadir» y «Borrar» sobre las rejillas de detalle, además
   // de los «+» y «-» del navegador.
   AnadirBotonesDetalle(tvUsuarios);
+end;
+
+// El nombre solo se escribe al añadir un usuario al grupo.
+procedure TfrmMtoGrupos.MiembrosStateChange(Sender: TObject);
+begin
+  tvUsuariosUSUARIO_USUARIO.Options.Editing :=
+    dmmGrupos.dsUsuariosGrupo.State = dsInsert;
 end;
 
 procedure TfrmMtoGrupos.ResetForm;

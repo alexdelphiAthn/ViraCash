@@ -183,6 +183,7 @@ type
                               out AAlmacenUnico: Boolean): Integer;
     // Líneas reales distintas del grupo: una por talla o la única
     // "sin talla".
+    function BaseDeLineaReal(const ALinea: string): Integer;
     function LineasRealesDeGrupo(ALineaBase: Integer): TArray<string>;
     function GruposSinConjunto: TArray<Integer>;
     // Artículos de la última carga con más tallas de las que caben en
@@ -982,6 +983,19 @@ begin
       end;
     end;
   end;
+end;
+
+function TModeloPivoteVenta.BaseDeLineaReal(const ALinea: string): Integer;
+var
+  Par: TPair<Int64, TCeldaPivoteVenta>;
+begin
+  Result := 0;
+  for Par in FCeldas do
+    if Par.Value.Linea = ALinea then
+    begin
+      Result := LineaBaseDesdeClaveCelda(Par.Key);
+      Break;
+    end;
 end;
 
 function TModeloPivoteVenta.LineasRealesDeGrupo(

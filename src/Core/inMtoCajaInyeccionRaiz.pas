@@ -164,6 +164,7 @@ function TInyeccionCajaRaiz.CrearDependenciasInforme(
   const ACaja: TComposicionCajaPantalla): TDependenciasInformeCaja;
 begin
   Result := Default(TDependenciasInformeCaja);
+  Result.ObtenerUbicacionCaja := FObtenerUbicacionCaja;
   Result.Repositorio := ACaja.Informes.CrearRepositorioInformesCaja;
   Result.CajasDefecto := ACaja.Operaciones.CrearRepositorioCajasDefecto;
   Result.Validar;
@@ -535,8 +536,8 @@ var
 begin
   Caja := Componer('frmPrintOperacionesVenta');
   Formulario := TfrmPrintOperacionesVenta.Create(
-    FOwnerRaiz,
-    Caja.Informes.CrearRepositorioInformesCaja);
+    FOwnerRaiz, Caja.Informes.CrearRepositorioInformesCaja,
+    FObtenerUbicacionCaja());
   try
     Formulario.ShowModal;
   finally
@@ -573,7 +574,9 @@ begin
       Formulario := TfrmMtoCajaArqueosHist.Create(
         OwnerCreacion,
         TContextoAutorizacionPantalla.Crear(FComposicion.Permisos),
-        CrearDependenciasInforme(Caja));
+        CrearDependenciasInforme(Caja),
+        Caja.Arqueos.CrearRepositorioArqueoCaja,
+        Caja.Arqueos.CrearRepositorioArqueoTicket);
       ReparentarCajaSiProcede(Formulario, ReparentarAplicacion);
       Result := Formulario;
     end);

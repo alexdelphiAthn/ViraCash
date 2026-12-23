@@ -18,6 +18,7 @@ unit UniDataFamilias;
 interface
 
 uses
+  inLibMsgComun, inLibErroresBBDD,
   inLibRegistroPantallas,
   System.SysUtils, System.Classes, UniDataGen, Data.DB, MemDS, DBAccess,
   Uni, inLibUser, UniDataConn, Windows, Dialogs, Variants,
@@ -42,6 +43,7 @@ type
     dsFamiliasAtributos: TDataSource;
     unqryPropiedades: TUniQuery;
     dsPropiedades: TDataSource;
+    procedure unqryTablaGBeforeDelete(DataSet: TDataSet);
     procedure unqryTablaGAfterInsert(DataSet: TDataSet);
     procedure DataModuleCreate(Sender: TObject);
     procedure unqryTablaGBeforePost(DataSet: TDataSet);
@@ -409,28 +411,60 @@ begin
 end;
 
 procedure TdmFamilias.unqryTablaGBeforePost(DataSet: TDataSet);
+var
+  Codigo, Padre: string;
+  Visitadas: TStringList;
+  Consulta: TUniQuery;
 begin
-  inherited;
+  if Trim(DataSet.FieldByName('NOMBRE_FAM_FAM').AsString) = '' then
+    raise ECampoObligatorioBBDD.Create('NOMBRE_FAM_FAM',
+      SFamiliaNombreRequerido);
+  if DataSet.FieldByName('CODIGO_FAM_FAM').AsString = '0' then
+    GetCodigoAutoFamilia;
+  Codigo := Trim(DataSet.FieldByName('CODIGO_FAM_FAM').AsString);
+  Padre := Trim(DataSet.FieldByName('CODIGO_PADRE_FAM').AsString);
+  Visitadas := TStringList.Create;
+  try
+    Visitadas.Add(Codigo);
+    Consulta := TUniQuery.Create(nil);
+    try
+      Consulta.Connection := unqryTablaG.Connection;
+      Consulta.SQL.Text := 'SELECT CODIGO_PADRE_FAM ' +
+        'FROM fza_articulos_familias WHERE CODIGO_FAM_FAM = :F';
+      while Padre <> '' do
+      begin
+        if Visitadas.IndexOf(Padre) >= 0 then
+          raise EValidacionBBDD.Create(SFamiliaCiclo);
+        Visitadas.Add(Padre);
+        Consulta.Close;
+        Consulta.ParamByName('F').AsString := Padre;
+        Consulta.Open;
+        Padre := Trim(Consulta.Fields[0].AsString);
+      end;
+    finally
+      Consulta.Free;
+    end;
+  finally
+    Visitadas.Free;
+  end;
   TrazabilidadAltaFamilia(
     DataSet.FieldByName(ftipoTrazabilidadFamilia).AsString);
-  // Insert vacío (accidental): cancelar sin error
-  if (DataSet.State = dsInsert) and
-     (Trim(unqryTablaG.FindField('NOMBRE_FAM_FAM').AsString) = '') then
-    Abort;
-  if Trim(unqryTablaG.FindField('NOMBRE_FAM_FAM').AsString) = '' then
-  begin
-    raise ERangeError.CreateFmt(SErrorNombreFamilia,
-      [unqryTablaG.FindField('NOMBRE_FAM_FAM').AsString]);
-  end
-  else if unqryTablaG.FindField('CODIGO_FAM_FAM').AsString =
-    unqryTablaG.FindField('CODIGO_PADRE_FAM').AsString then
-  begin
-    raise ERangeError.CreateFmt(SErrorFamiliaPadreIgualHija,
-      [unqryTablaG.FindField('CODIGO_PADRE_FAM').AsString]);
-  end
-  else if unqryTablaG.FindField('CODIGO_FAM_FAM').AsString = '0' then
-    GetCodigoAutoFamilia;
+  inherited;
 end;
+
+procedure TdmFamilias.unqryTablaGBeforeDelete(DataSet: TDataSet);
+var
+  Codigo: string;
+begin
+  Codigo := DataSet.FieldByName('CODIGO_FAM_FAM').AsString;
+  if ExisteFila('SELECT 1 FROM fza_articulos_familias ' +
+    'WHERE CODIGO_PADRE_FAM = :C', [Codigo]) then
+    raise EValidacionBBDD.Create(SFamiliaConHijas);
+  if ExisteFila('SELECT 1 FROM fza_articulos WHERE CODIGO_FAM_ART = :C',
+    [Codigo]) then
+    raise EValidacionBBDD.Create(SFamiliaConArticulos);
+end;
+
 initialization
   RegistrarDataModule(TdmFamilias);
   ForceReferenceToClass(TdmFamilias);

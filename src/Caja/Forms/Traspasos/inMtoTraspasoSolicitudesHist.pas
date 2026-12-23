@@ -211,6 +211,7 @@ type
       const ARepositorioTraspasoTicket:
         IRepositorioTraspasoTicket); reintroduce;
       overload;
+    function PuedeAccionMto(AAccion: TAccionPermisoMto): Boolean; override;
     procedure CrearTablaPrincipal; override;
     procedure AplicarEtiquetas; override;
     procedure AplicarTraduccionActual; override;
@@ -296,10 +297,17 @@ begin
       tdmDataModule as TdmTraspasoSolicitudesHist;
 end;
 
+function TfrmMtoTraspasoSolicitudesHist.PuedeAccionMto(
+  AAccion: TAccionPermisoMto): Boolean;
+begin
+  Result := (AAccion in [apmConsultar, apmImprimir, apmExcel]) and
+    inherited PuedeAccionMto(AAccion);
+end;
+
 procedure TfrmMtoTraspasoSolicitudesHist.ConfigurarEdicion;
 begin
-  FPuedeModificar := IdentidadSesion.EsAdministrador and
-    PuedeAccionMto(apmModificar);
+  FPuedeModificar := False;
+  dsTablaG.AutoEdit := False;
   dmmTraspasoSolicitudesHist.ConfigurarEdicion(FPuedeModificar);
   txtEmpleadoSolicitud.Properties.ReadOnly := not FPuedeModificar;
   memObservacionesSolicitud.Properties.ReadOnly := not FPuedeModificar;
@@ -350,7 +358,7 @@ const
     'PENDIENTE',
     'AUTO',
     'ATENDIDA',
-    'RECHAZADA PARCIAL',
+    'COMPLETADO PARCIAL',
     'RECHAZADA TOTAL',
     'CANCELADA');
 var
@@ -393,7 +401,10 @@ function TfrmMtoTraspasoSolicitudesHist.
 begin
   Result := PuedeImprimir and Assigned(FRepositorioTraspasoTicket) and
     Assigned(dsTablaG.DataSet) and dsTablaG.DataSet.Active and
-    not dsTablaG.DataSet.IsEmpty and (dsTablaG.State = dsBrowse);
+    not dsTablaG.DataSet.IsEmpty and (dsTablaG.State = dsBrowse) and
+    (cxGrdDBTabPrin.ViewData.RowCount > 0) and
+    Assigned(cxGrdDBTabPrin.Controller.FocusedRecord) and
+    cxGrdDBTabPrin.Controller.FocusedRecord.IsData;
 end;
 
 procedure TfrmMtoTraspasoSolicitudesHist.CrearTablaPrincipal;

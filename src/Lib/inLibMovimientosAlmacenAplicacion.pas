@@ -17,10 +17,12 @@ interface
 
 type
   TAlmacenFiltroMovimiento = record
+    Empresa: string;
     Codigo: string;
     Nombre: string;
   end;
   TFiltroMovimientosAlmacen = record
+    Empresa: string;
     Anyos: TArray<Integer>;
     Almacenes: TArray<string>;
   end;

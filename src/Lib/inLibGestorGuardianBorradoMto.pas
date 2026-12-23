@@ -81,7 +81,7 @@ type
 implementation
 
 uses
-  Winapi.Windows, System.SysUtils,
+  Winapi.Windows, System.SysUtils, System.UITypes, Vcl.Dialogs,
   inLibMensajesVcl, inLibMsgComun, inLibMsgConfiguracion;
 
 constructor TGestorGuardianBorradoMto.Create(
@@ -268,7 +268,7 @@ begin
     if MessageBox_fza(
         PChar(SPreguntaEliminarRegistro),
         PChar(STituloConfirmarEliminacion),
-        MB_YESNO + MB_ICONWARNING) = ID_YES then
+        MB_YESNO + MB_ICONWARNING + MB_DEFBUTTON2) = ID_YES then
       Result := abContinuar
     else
       Result := abCancelar;
@@ -293,13 +293,13 @@ begin
                      [iHijos, sDescHijos])
     else
       sMsg := SAvisoDesactivarRegistroSinHijos;
-    sMsg := sMsg + STextoOpcionesBorradoRegistro;
-    iResp := MessageBox_fza(PChar(sMsg),
-               PChar(STituloConfirmarEliminacion),
-               MB_YESNOCANCEL + MB_ICONQUESTION + MB_DEFBUTTON1);
+    iResp := MessageDlgTextos_fza(sMsg, mtWarning,
+      [mbYes, mbOK, mbCancel],
+      [SAccionDesactivarRegistro, SAccionEliminarRegistro, SCaptionCancelar],
+      mbCancel);
     case iResp of
-      ID_YES: Result := abDesactivar;
-      ID_NO: Result := abContinuar;
+      mrYes: Result := abDesactivar;
+      mrOk: Result := abContinuar;
     else
       Result := abCancelar;
     end;

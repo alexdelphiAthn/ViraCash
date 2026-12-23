@@ -91,7 +91,7 @@ begin
     AnadirTexto(ALineas, STituloOrdenRetiradaUrgente, AAncho)
   else
     AnadirTexto(ALineas, STituloOrdenRetirada, AAncho);
-  AnadirTexto(ALineas, AOrden.Id, AAncho);
+  AnadirTexto(ALineas, ReferenciaRetirada(AOrden), AAncho);
   AnadirTexto(ALineas,
     FormatDateTime('dd/mm/yyyy hh:nn:ss', AOrden.Instante), AAncho);
   AnadirTexto(ALineas, SEmpresaTicketRetirada + AOrden.Empresa, AAncho);
@@ -109,13 +109,20 @@ var
   stLineas: TStringList;
   rLinea: TLineaRetiradaLote;
   iAncho: Integer;
+  Total: Double;
 begin
   iAncho := AnchoFormato(AFormato);
   stLineas := TStringList.Create;
   try
     AnadirCabecera(stLineas, AOrden, iAncho);
+    Total := 0;
     for rLinea in AOrden.Lineas do
+    begin
       AnadirLineaLote(stLineas, rLinea, iAncho);
+      Total := Total + rLinea.Cantidad;
+    end;
+    AnadirTexto(stLineas, STotalRetirada + ' ' +
+      FormatFloat('0.######', Total), iAncho);
     AnadirTexto(stLineas, SUnidadesRealesRetirada, iAncho);
     AnadirTexto(stLineas, SFirmaRetirada, iAncho);
     if Length(AOrden.Urgentes) > 0 then

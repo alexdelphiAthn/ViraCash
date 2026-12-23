@@ -210,6 +210,38 @@ begin
   AConsulta.Close;
 end;
 
+procedure CargarPreciosMedios(AConsulta: TUniQuery;
+  const AArticulo, ASku: string; var AInfo: TInfoCabeceraStock);
+var
+  I: Integer;
+begin
+  AConsulta.Close;
+  AConsulta.SQL.Text :=
+    'SELECT S.CODIGO_ALM_STK, S.CODIGO_UNIDAD_STK, ' +
+    'CASE WHEN SUM(S.CANTIDAD_STK) <> 0 THEN ' +
+    '  SUM(S.CANTIDAD_STK * S.PRECIO_MEDIO_STK) / SUM(S.CANTIDAD_STK) ' +
+    'ELSE MAX(S.PRECIO_MEDIO_STK) END AS PMP ' +
+    'FROM fza_articulos_stockactual S JOIN fza_articulos_skus U ' +
+    'ON U.CODIGO_UNIDAD_SKU = S.CODIGO_UNIDAD_STK ' +
+    'WHERE U.CODIGO_ART_SKU = :ART ' +
+    'AND (:SKU = '''' OR S.CODIGO_UNIDAD_STK = :SKU) ' +
+    'GROUP BY S.CODIGO_ALM_STK, S.CODIGO_UNIDAD_STK ' +
+    'ORDER BY S.CODIGO_ALM_STK, S.CODIGO_UNIDAD_STK';
+  AConsulta.ParamByName('ART').AsString := AArticulo;
+  AConsulta.ParamByName('SKU').AsString := ASku;
+  AConsulta.Open;
+  while not AConsulta.Eof do
+  begin
+    I := Length(AInfo.PreciosMedios);
+    SetLength(AInfo.PreciosMedios, I + 1);
+    AInfo.PreciosMedios[I].Almacen := AConsulta.Fields[0].AsString;
+    AInfo.PreciosMedios[I].Sku := AConsulta.Fields[1].AsString;
+    AInfo.PreciosMedios[I].Precio := AConsulta.Fields[2].AsFloat;
+    AConsulta.Next;
+  end;
+  AConsulta.Close;
+end;
+
 function CargarInfoCabeceraStock(
   AConexion: TUniConnection;
   const ACodigoArticulo, ATarifa, ACodigoSku: string): TInfoCabeceraStock;
@@ -228,6 +260,7 @@ begin
       CargarPropiedades(Consulta, ACodigoArticulo, Result);
       CargarTarifas(Consulta, ACodigoArticulo, Result);
       CargarProveedores(Consulta, ACodigoArticulo, Result);
+      CargarPreciosMedios(Consulta, ACodigoArticulo, ACodigoSku, Result);
       oPrecios := TList<string>.Create;
       try
         for Precio in ListarPreciosUnidad(AConexion, ACodigoArticulo,

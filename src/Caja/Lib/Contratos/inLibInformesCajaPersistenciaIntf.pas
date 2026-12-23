@@ -79,7 +79,7 @@ type
   IRepositorioCuentaClientes = interface
     ['{5833951C-B4D3-4E2C-8D54-6E8C6BEAF726}']
     function ConsultarCuentaClientes(const ACliente: string;
-      AResumen: Boolean): IResultadoInformeCaja;
+      AResumen: Boolean; const ATienda: string = ''): IResultadoInformeCaja;
   end;
 
   TValeNoDisponible = record

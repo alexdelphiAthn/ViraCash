@@ -39,7 +39,7 @@ type
     function TieneFormato: Boolean;
     function Imprimir(
       const ASerie, ANumero, ANombreImpresora: string;
-      ARutasPdf: TStrings): Boolean;
+      ARutasPdf: TStrings; ADuplicado: Boolean = False): Boolean;
   end;
 
 function CrearTicketFormatoCaja(
@@ -62,7 +62,7 @@ uses
   System.SysUtils, System.UITypes, Vcl.Forms, Vcl.Dialogs,
   inMtoModalImpFac, inLibCajaParam, inLibFacturasComposicion,
   inLibMensajesVcl, inLibFTicket, inLibTicketImagenFR, inLibTicketLotes,
-  inLibDir,
+  inLibDir, inLibMsgTickets,
   inLibGenerarTicketIntf, UniDataGenerarTicketRepositorio,
   UniDataFacturasRepositorio,
   UniDataFacturasLecturas,
@@ -126,7 +126,7 @@ end;
 
 function TTicketFormatoCajaVcl.Imprimir(
   const ASerie, ANumero, ANombreImpresora: string;
-  ARutasPdf: TStrings): Boolean;
+  ARutasPdf: TStrings; ADuplicado: Boolean): Boolean;
 var
   DatosFactura: TdmFacturas;
   Formulario: TfrmPrintFac;
@@ -188,6 +188,8 @@ begin
         Ticket := TTicketTermico.Create(ANombreImpresora, FParametrosCaja);
         try
           Ticket.Inicializar;
+          if ADuplicado then
+            Ticket.EscribirLinea(STicketDuplicado);
           if not ComponerTicketDesdeInforme(
             Formulario.frxrprt1, Ticket, True, sCodigoBarras,
             procedure(ATicket: TTicketTermico)

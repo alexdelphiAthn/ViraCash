@@ -93,6 +93,7 @@ begin
     oConsulta.ParamByName('pTMP').AsString := ACriterios.Temporadas;
     oConsulta.ParamByName('pTIP').AsString := ACriterios.Tipos;
     oConsulta.ParamByName('pSER').AsString := ACriterios.Series;
+    oConsulta.ParamByName('pORDEN').AsInteger := Ord(ACriterios.OrdenImporte);
     oConsulta.Open;
     Result := TResultadoInformeDocumentosProveedorUniDAC.Create(oConsulta);
   except

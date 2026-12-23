@@ -45,11 +45,11 @@ const
     '  FROM fza_almacenes ' +
     ' WHERE ESACTIVO_ALM = ''S'' ';
   SQL_LISTADO =
-    'SELECT v.*, v.FASE_FAC AS FASE_PRESENTACION_FAC, ' +
+    'SELECT v.*, %s AS FASE_PRESENTACION_FAC, ' +
     SQL_CAMPOS_RECTIFICADA_LISTADO +
     ' FROM vi_facturas v ' + SQL_ENLACE_RECTIFICADA_LISTADO;
   SQL_LISTADO_CON_COLA =
-    'SELECT v.*, c.ESTADO_VFCOLA, ' + SQL_FASE_FISCAL_LISTADO +
+    'SELECT v.*, c.ESTADO_VFCOLA, %s AS FASE_PRESENTACION_FAC, ' +
     SQL_CAMPOS_RECTIFICADA_LISTADO +
     ' FROM vi_facturas v ' + SQL_ENLACE_RECTIFICADA_LISTADO +
     SQL_ENLACE_COLA_LISTADO;
@@ -299,10 +299,12 @@ begin
   if Result then
   begin
     FListado.Close;
-    sListado := SQL_LISTADO;
+    sListado := Format(SQL_LISTADO, [SQLFaseTicket('v.SERIE_FAC',
+      'v.NUMERO_FAC', 'v.FASE_FAC')]);
     if CrearRepositorioEsquemaVerifactuUniDAC(FConexion).
-         ColaDisponible(sAviso) then
-      sListado := SQL_LISTADO_CON_COLA;
+      ColaDisponible(sAviso) then
+      sListado := Format(SQL_LISTADO_CON_COLA, [SQLFaseTicket(
+        'v.SERIE_FAC', 'v.NUMERO_FAC', SQLFaseFiscalPresentacion('v.FASE_FAC'))]);
     FListado.SQL.Text := sListado + ConstruirWhere(AFiltros) +
       SQL_ORDEN_LISTADO;
     AsignarParametrosFiltro(FListado, AFiltros);

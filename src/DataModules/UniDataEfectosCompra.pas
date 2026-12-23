@@ -35,6 +35,8 @@ type
     FechaNueva: TDateTime;
     ImporteAnterior: Currency;
     ImporteNuevo: Currency;
+    ReferenciaAnterior: string;
+    ReferenciaNueva: string;
   end;
 
   TdmEfectosCompra = class(TdmBase)
@@ -111,6 +113,8 @@ resourcestring
   SErrorReprogramarSinPlazo =
     'El ajuste necesita otro plazo pendiente de la misma factura ' +
     'que pueda absorber la diferencia.';
+  SErrorVencimientoCompraAnterior =
+    'El vencimiento no puede ser anterior a la fecha de factura (%s).';
   SErrorReprogramarImporte =
     'El importe debe mantener el signo y tener como máximo dos decimales.';
 
@@ -120,7 +124,7 @@ var
   oLectura, oEscritura: TUniQuery;
   dDiferencia, dOtroImporte, dNuevoOtroImporte: Currency;
   iEfecto, iOtroEfecto: Integer;
-  bEfectoVigente: Boolean;
+  bEfectoVigente, CambiarFecha, CambiarReferencia: Boolean;
 
   procedure AsignarFactura(AConsulta: TUniQuery);
   begin
@@ -129,15 +133,20 @@ var
   end;
 
   procedure ActualizarPlazo(ANumero: Integer; AImporte: Currency;
-    AFecha: TDateTime; ACambiarImporte, ACambiarFecha: Boolean);
+    ACambiarImporte: Boolean);
   begin
     oEscritura.SQL.Text := 'UPDATE fza_efectos_compra SET ' +
       'USUARIO_MODIF = :USUARIO, INSTANTE_MODIF = CURRENT_TIMESTAMP';
     if ACambiarImporte then
       oEscritura.SQL.Add(', IMPORTE_EFEC = :IMPORTE, ' +
         'IMPORTE_PENDIENTE_EFEC = :IMPORTE');
-    if ACambiarFecha then
-      oEscritura.SQL.Add(', FECHA_VENCIMIENTO_EFEC = :FECHA');
+    if ANumero = ACambio.Clave.NumeroEfec then
+    begin
+      if CambiarFecha then
+        oEscritura.SQL.Add(', FECHA_VENCIMIENTO_EFEC = :FECHA');
+      if CambiarReferencia then
+        oEscritura.SQL.Add(', REFERENCIA_DOCUMENTO_EFEC = :REFDOC');
+    end;
     oEscritura.SQL.Add('WHERE SERIE_FACC_EFEC = :SERIE ' +
       'AND NUMERO_FACC_EFEC = :NUMERO AND NUMERO_EFEC = :EFECTO');
     AsignarFactura(oEscritura);
@@ -145,8 +154,14 @@ var
     oEscritura.ParamByName('EFECTO').AsInteger := ANumero;
     if ACambiarImporte then
       oEscritura.ParamByName('IMPORTE').AsCurrency := AImporte;
-    if ACambiarFecha then
-      oEscritura.ParamByName('FECHA').AsDateTime := DateOf(AFecha);
+    if ANumero = ACambio.Clave.NumeroEfec then
+    begin
+      if CambiarFecha then
+        oEscritura.ParamByName('FECHA').AsDateTime :=
+          DateOf(ACambio.FechaNueva);
+      if CambiarReferencia then
+        oEscritura.ParamByName('REFDOC').AsString := ACambio.ReferenciaNueva;
+    end;
     oEscritura.ExecSQL;
   end;
 
@@ -154,6 +169,8 @@ begin
   if AConexion.InTransaction then
     raise EValidacionBBDD.Create(SErrorReprogramarEfectoCambio);
 
+  CambiarFecha := DateOf(ACambio.FechaNueva) <> DateOf(ACambio.FechaAnterior);
+  CambiarReferencia := ACambio.ReferenciaNueva <> ACambio.ReferenciaAnterior;
   dDiferencia := ACambio.ImporteNuevo - ACambio.ImporteAnterior;
   if (dDiferencia <> 0) and
      ((ACambio.ImporteNuevo = 0) or
@@ -169,8 +186,22 @@ begin
     oEscritura.Connection := AConexion;
     AConexion.StartTransaction;
     try
+      if CambiarFecha then
+      begin
+        oLectura.SQL.Text := 'SELECT FECHA_FACC FROM fza_facturas_compra ' +
+          'WHERE SERIE_FACC = :SERIE AND NUMERO_FACC = :NUMERO FOR UPDATE';
+        AsignarFactura(oLectura);
+        oLectura.Open;
+        if not oLectura.IsEmpty and
+           (DateOf(ACambio.FechaNueva) <
+            DateOf(oLectura.FieldByName('FECHA_FACC').AsDateTime)) then
+          raise EValidacionBBDD.CreateFmt(SErrorVencimientoCompraAnterior,
+            [DateToStr(oLectura.FieldByName('FECHA_FACC').AsDateTime)]);
+        oLectura.Close;
+      end;
       oLectura.SQL.Text := 'SELECT NUMERO_EFEC, IMPORTE_EFEC, ' +
-        'FECHA_VENCIMIENTO_EFEC FROM fza_efectos_compra ' +
+        'FECHA_VENCIMIENTO_EFEC, REFERENCIA_DOCUMENTO_EFEC ' +
+        'FROM fza_efectos_compra ' +
         'WHERE SERIE_FACC_EFEC = :SERIE AND NUMERO_FACC_EFEC = :NUMERO ' +
         'AND ESTADO_EFEC = ''PENDIENTE'' ' +
         'AND COALESCE(IMPORTE_PAGADO_EFEC, 0) = 0 ' +
@@ -192,7 +223,9 @@ begin
             (oLectura.FieldByName('IMPORTE_EFEC').AsCurrency =
               ACambio.ImporteAnterior) and
             (oLectura.FieldByName('FECHA_VENCIMIENTO_EFEC').AsDateTime =
-              ACambio.FechaAnterior)
+              ACambio.FechaAnterior) and
+            (oLectura.FieldByName('REFERENCIA_DOCUMENTO_EFEC').AsString =
+              ACambio.ReferenciaAnterior)
         else if dDiferencia <> 0 then
         begin
           dOtroImporte := oLectura.FieldByName('IMPORTE_EFEC').AsCurrency;
@@ -212,11 +245,10 @@ begin
       if (dDiferencia <> 0) and (iOtroEfecto = 0) then
         raise EValidacionBBDD.Create(SErrorReprogramarSinPlazo);
       if iOtroEfecto <> 0 then
-        ActualizarPlazo(iOtroEfecto, dNuevoOtroImporte, 0, True, False);
-      if (dDiferencia <> 0) or (ACambio.FechaNueva <> ACambio.FechaAnterior)
-        then
+        ActualizarPlazo(iOtroEfecto, dNuevoOtroImporte, True);
+      if (dDiferencia <> 0) or CambiarFecha or CambiarReferencia then
         ActualizarPlazo(ACambio.Clave.NumeroEfec, ACambio.ImporteNuevo,
-          ACambio.FechaNueva, dDiferencia <> 0, True);
+          dDiferencia <> 0);
       AConexion.Commit;
     except
       if AConexion.InTransaction then
@@ -269,17 +301,17 @@ begin
       DataSet.FieldByName('NUMERO_EFEC').AsInteger;
     Consulta.Open;
     if Consulta.FieldByName('C').AsInteger > 0 then
-      raise EValidacionFusionEfectos.Create(SAvisoBorrarEfectoConAbonos);
+      raise EValidacionBBDD.Create(SAvisoBorrarEfectoConAbonos);
   finally
     FreeAndNil(Consulta);
   end;
   if (sSerieRem <> '') or (sNumeroRem <> '') or
      (sEstado = 'REMESADO') then
-    raise Exception.Create(SErrorBorrarEfectoCompraRemesado);
+    raise EValidacionBBDD.Create(SErrorBorrarEfectoCompraRemesado);
   if (dImportePagado > 0.0001) or (sConciliado = 'S') or
      (sEstado = 'PAGADO') or (sEstado = 'DEVUELTO') or
      (sEstado = 'CONCILIADO') then
-    raise Exception.Create(SErrorBorrarEfectoCompraPagado);
+    raise EValidacionBBDD.Create(SErrorBorrarEfectoCompraPagado);
 end;
 
 procedure TdmEfectosCompra.ExigirFacturasCerradasFusion(

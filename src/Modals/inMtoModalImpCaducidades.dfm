@@ -340,8 +340,6 @@
           Height = 18.000000000000000000
           DataSet = fxdsCaducidades
           DataSetName = 'Caducidades'
-          DisplayFormat.FormatStr = '%2.3n'
-          DisplayFormat.Kind = fkNumeric
           Font.Charset = DEFAULT_CHARSET
           Font.Color = clBlack
           Font.Height = -11
@@ -351,7 +349,7 @@
           HAlign = haRight
           WordWrap = False
           Memo.UTF8W = (
-            '[Caducidades."CANTIDAD_STK"]')
+            '[FormatFloat('#39'0.######'#39', <Caducidades."CANTIDAD_STK">)]')
           ParentFont = False
         end
         object MemoValor: TfrxMemoView
@@ -376,9 +374,40 @@
           ParentFont = False
         end
       end
+      object TotalesLotes: TfrxReportSummary
+        Height = 22
+        Top = 116
+        Width = 1047
+        object TextoTotalLotes: TfrxMemoView
+          Left = 630
+          Width = 172
+          Height = 20
+          HAlign = haRight
+          Memo.UTF8W = (
+            'Total')
+        end
+        object TotalCantidadLotes: TfrxMemoView
+          Left = 806
+          Width = 134
+          Height = 20
+          HAlign = haRight
+          Memo.UTF8W = (
+            '[FormatFloat('#39'0.######'#39', SUM(<Caducidades."CANTIDAD_STK">,MasterData1))]')
+        end
+        object TotalValorLotes: TfrxMemoView
+          Left = 940
+          Width = 105
+          Height = 20
+          DisplayFormat.FormatStr = '%2.2n '#8364
+          DisplayFormat.Kind = fkNumeric
+          HAlign = haRight
+          Memo.UTF8W = (
+            '[SUM(<Caducidades."VALOR_TOTAL_STK">,MasterData1)]')
+        end
+      end
       object PageFooter1: TfrxPageFooter
         Height = 18.000000000000000000
-        Top = 120.000000000000000000
+        Top = 142.000000000000000000
         Width = 1047.000000000000000000
         Frame.Typ = []
         object MemoPie: TfrxMemoView

@@ -37,6 +37,8 @@ function ComprobarUbicacionSesion(AConexion: TUniConnection;
   const AUbicacion: TUbicacionSesion): TUbicacionSesionInexistente;
 function EmpresaAsignadaUsuario(AConexion: TUniConnection;
   const AUsuario: string): string;
+function TextoUbicacionSesion(AConexion: TUniConnection;
+  const AUbicacion: TUbicacionSesion): string;
 
 procedure AsegurarCajaAuxiliarAlmacen(AConexion: TUniConnection;
   const AAlmacen: string);
@@ -98,6 +100,44 @@ begin
   finally
     Consulta.Free;
   end;
+end;
+
+function TextoUbicacionSesion(AConexion: TUniConnection;
+  const AUbicacion: TUbicacionSesion): string;
+var
+  Consulta: TUniQuery;
+  Empresa, Almacen: string;
+
+  function ConNombre(const Codigo, Nombre: string): string;
+  begin
+    Result := Codigo;
+    if (Trim(Nombre) <> '') and not SameText(Codigo, Trim(Nombre)) then
+      Result := Codigo + ' - ' + Trim(Nombre);
+  end;
+
+begin
+  Empresa := AUbicacion.Empresa;
+  Almacen := AUbicacion.Almacen;
+  if Assigned(AConexion) and AConexion.Connected then
+  begin
+    Consulta := TUniQuery.Create(nil);
+    try
+      Consulta.Connection := AConexion;
+      Consulta.SQL.Text :=
+        'SELECT (SELECT RAZON_SOCIAL_EMP FROM fza_empresas ' +
+        'WHERE CODIGO_EMP_EMP = :EMP), ' +
+        '(SELECT NOMBRE_ALM_ALM FROM fza_almacenes ' +
+        'WHERE CODIGO_ALM_ALM = :ALM)';
+      Consulta.ParamByName('EMP').AsString := Empresa;
+      Consulta.ParamByName('ALM').AsString := Almacen;
+      Consulta.Open;
+      Empresa := ConNombre(Empresa, Consulta.Fields[0].AsString);
+      Almacen := ConNombre(Almacen, Consulta.Fields[1].AsString);
+    finally
+      Consulta.Free;
+    end;
+  end;
+  Result := Empresa + '  \  ' + Almacen + '  \  ' + AUbicacion.Caja;
 end;
 
 function TUbicacionSesionInexistente.Alguna: Boolean;

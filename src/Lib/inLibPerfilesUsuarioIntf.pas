@@ -68,6 +68,11 @@ type
       const ASubclave: string = '');
   end;
 
+  IEditorGruposTicket = interface
+    ['{AF30753D-775A-4808-A99D-7F9138E47581}']
+    function EliminarGrupoTicket(const ANombre: string): Boolean;
+  end;
+
   ICachePerfilesUsuario = interface
     ['{E3DA791F-90CF-4BFA-81FD-4B0BFF4FABCC}']
     procedure PrecargarPerfilesUsuario;

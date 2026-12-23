@@ -29,9 +29,11 @@ resourcestring
   SResumenSeleccionesNinguna = 'Ninguna';
   SResumenSeleccionesTarifa = 'Tarifa';
   SResumenBalanceValoracion = 'Valoración';
-  SResumenBalanceValoracionPartidas =
+  SResumenBalanceValoracionTalla =
     'existencias y movimientos a coste de partida en reposición o a ' +
-    'precio medio actual; ventas a lo facturado sin IVA';
+    'coste medio de cada talla en su almacén; si no lo tiene, a su último ' +
+    'precio de compra (existencias en naranja); ventas a lo facturado ' +
+    'sin IVA';
   SResumenSeleccionesSi = 'Sí';
   SResumenSeleccionesNo = 'No';
   SResumenSeleccionesListaRecortada = '%s y %d más (%d en total)';

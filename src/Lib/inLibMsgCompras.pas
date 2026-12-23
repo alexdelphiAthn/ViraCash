@@ -16,11 +16,31 @@ unit inLibMsgCompras;
 interface
 
 resourcestring
+  SSesionConDocumentos =
+    'No se puede borrar una sesión cerrada o con documentos creados. ' +
+    'Revise la materialización antes de eliminarla.';
+  SCantidadTallaNegativa =
+    'La cantidad de la talla no puede ser negativa.';
   SCaptionDescuentoLineaCompra = 'Dto. %';
   SCaptionColorBasicoCompra = 'Color básico';
   SCaptionRecibirFilaPedidoCompra = 'Recibir fila';
   SInfoFilaPedidoCompraSinPendientes =
     'La fila seleccionada no tiene cantidades pendientes de recibir.';
+  SProveedorObligatorioPedidoCompra =
+    'Selecciona un proveedor antes de grabar el pedido.';
+  SProveedorObligatorioAlbaranCompra =
+    'Selecciona un proveedor antes de grabar el albarán.';
+  SFechaPrevistaAnteriorPedido =
+    'La fecha prevista no puede ser anterior a la fecha del pedido.';
+  SCantidadPedidaNegativa =
+    'La cantidad pedida no puede ser negativa.';
+  SCantidadAlbaranCompraNegativa =
+    'La cantidad recibida no puede ser negativa. Para devolver mercancía, ' +
+    'usa Devoluciones a proveedor.';
+  SAvisoLineasAlbaranGrabadas =
+    'Las líneas confirmadas ya están guardadas. Cancelar solo descarta ' +
+    'los cambios pendientes. Los movimientos de stock ya realizados ' +
+    'se conservan.';
   SAvisoPedidoInferiorRecibido =
     'Ya se han recibido %s unidades de esta línea. La cantidad pedida ' +
     'no puede ser menor.';
@@ -86,7 +106,9 @@ resourcestring
   SDatosFiscalesCompra =
     'Indique el proveedor y los datos fiscales de emisor y destinatario.';
   SProveedorNoDirecto =
-    'Marque Facturación directa en la ficha del proveedor.';
+    'El proveedor %s no tiene marcada la opción «Facturación directa».';
+  SArticuloNecesarioFacturaCompra =
+    'Indique un artículo o un SKU para guardar esta línea.';
   SProveedorSinFacturacionDirecta =
     '%s - %s (sin facturación directa)';
   SCompensacionObligatoria =
@@ -203,6 +225,17 @@ resourcestring
     'Las líneas vinculadas al albarán se editan en el modo por SKU.';
   SErrorOrigenRecepcionCantidadManual =
     'Edite la cantidad de la línea vinculada al albarán.';
+  SSerieRecepcion = 'Serie';
+  SLineaRecepcion = 'Línea';
+  SAlmacenRecepcion = 'Almacén';
+  SDescripcionRecepcion = 'Descripción';
+  SLoteRecepcion = 'Lote';
+  SCaducidadRecepcion = 'Caducidad';
+  SReferenciaRecepcion = 'Ref. proveedor';
+  SIvaRecepcion = 'IVA (%)';
+  SValoracionDevolucion =
+    'La salida de stock se valora al precio medio (PMP). ' +
+    'El abono usa el precio de compra de la línea. Los importes pueden diferir.';
   STituloOrigenRecepcion = 'Líneas recibidas del proveedor';
   SPreguntaCantidadOrigenRecepcion =
     'Cantidad que desea devolver de %s (pendiente: %g):';
@@ -259,7 +292,14 @@ resourcestring
     'No se puede cerrar la factura: falta la Ref. proveedor (el número ' +
     'de la factura del proveedor).';
   SCaptionCerrarFacturaCompra =
-    'Cerrar borrador';
+    'Cerrar factura';
+  SNotaRecepcionCerrada =
+    'CERRADO · Entrada registrada. Se permiten correcciones.';
+  SNotaCompraSinStock = 'La factura no mueve existencias.';
+  SAlbaranesDeFactura = 'Albaranes de origen: %s';
+  SAvisoFormaSinTipoCompra =
+    'La forma de pago «%s» no tiene un tipo de efecto activo. ' +
+    'Para generar efectos, cámbiela o asigne un tipo en Formas de pago.';
   SCaptionReabrirFacturaCompra =
     'Reabrir';
   SAvisoCerrarCompraSinEfectos =
@@ -278,6 +318,13 @@ resourcestring
   SPreguntaReabrirReciboCompra =
     '¿Reabrir el recibo? Volverá a ser un borrador.';
   // FZ-ISSUE-751: la cabecera de un documento cerrado es de solo lectura.
+  SErrorFacturaCompraSinProveedor =
+    'Indique el proveedor antes de guardar.';
+  SErrorPrecioNegativoFacturaCompra =
+    'El precio de compra no puede ser negativo. Revise el precio.';
+  SErrorBorrarLineaAlbaranFacturado =
+    'La línea pertenece al albarán %s. Para volver a facturarlo, ' +
+    'elimine el borrador completo y vuelva a seleccionar los albaranes.';
   SErrorFacturaCompraCerradaModificada =
     'El documento está cerrado. Pulse «Reabrir» para modificarlo.';
   SErrorFacturaCompraDuplicadoTransaccion =
@@ -543,8 +590,13 @@ resourcestring
   SErrorCrearLineasAlbaranCompra =
     'No se pudo crear ninguna línea del albarán (líneas origen no ' +
     'encontradas o sin pendiente de recibir).';
+  SPdfAbrirProveedor = 'Abrir después de exportar';
+  SPdfImpresionProveedor = 'Impresión optimizada';
+  SPdfFormularioProveedor = 'Formularios interactivos';
+  SPdfParcialProveedor = 'Incrustación parcial';
+  SPdfSinEstandarProveedor = 'Ninguno';
   SInfoAlbaranCompraCreado =
-    'Albarán %s/%s creado correctamente (%d líneas).';
+    'Albarán %s/%s creado correctamente (%d líneas, %s unidades).';
   SErrorAlbaranCompraDestinoNoSeleccionado =
     'Debes seleccionar el albarán de destino.';
   SInfoLineasIncorporadasAlbaranCompra =
@@ -590,6 +642,13 @@ resourcestring
     'Este albarán no procede de ningún pedido de compra.';
   SAvisoAlbaranCompraSinFactura =
     'Este albarán no tiene factura de compra creada.';
+  // FZ-ISSUE-2084: una entrada con fecha anterior a ventas ya hechas cambia
+  // su coste; al guardar se dice, con el número de ventas afectadas.
+  SAvisoAlbaranCompraRecalculaVentas =
+    'Datos guardados correctamente.' + sLineBreak + sLineBreak +
+    'La fecha de este albarán es anterior a ventas ya hechas de sus ' +
+    'artículos (%d). El coste y el margen de esas ventas se recalculan ' +
+    'con el nuevo precio medio, también en días ya revisados.';
   SPreguntaEliminarLineaAlbaranCompra =
     '¿Está seguro de que desea eliminar esta línea?';
   SPreguntaBorrarPropiedadPlantillaCompra =
@@ -854,7 +913,7 @@ resourcestring
   SErrorEliminarRemesaCompraConCargo =
     'No se puede eliminar una remesa con cargo realizado.';
   SPreguntaEliminarRemesaCompra =
-    '¿Eliminar la remesa seleccionada? Los efectos volveran a quedar ' +
+    '¿Eliminar la remesa seleccionada? Los efectos volverán a quedar ' +
     'pendientes de remesar.';
   SInfoRemesaCompraEliminada = 'Remesa eliminada.';
   SErrorEliminarRemesaCompra =
@@ -962,6 +1021,10 @@ resourcestring
     'Otra sesión ha generado el fichero de esta remesa con otro ' +
     'identificador. Se ha borrado el fichero recién escrito: vuelva a ' +
     'intentarlo.';
+  SErrorCargoCompraPasado =
+    'La fecha de cargo debe ser hoy o una fecha posterior.';
+  SErrorEditarRemesaCompra =
+    'Solo se pueden modificar observaciones de remesas abiertas.';
   SErrorRemesaCompraGenerada =
     'La remesa tiene generado el fichero de transferencias. Reábrala ' +
     'para cambiarla.';
@@ -1155,7 +1218,7 @@ resourcestring
   SAvisoFacturasAbiertasLibrosIva =
     'Hay %d factura(s) de compra ABIERTAS (borradores sin cerrar) en el ' +
     'libro de IVA soportado. Entran en el libro igualmente; revíselas y ' +
-    'ciérrelas con «Cerrar borrador»:';
+    'ciérrelas con «Cerrar factura»:';
   // Listado de documentos proveedor (FZ-ISSUE-609): los textos de la
   // ventana de filtros y los nombres de tipo que viaja en la consulta.
   STituloTiposDocumentoInformeProveedor = 'Tipos doc.';
@@ -1226,7 +1289,10 @@ resourcestring
   SErrorGuardarPropiedadesSesion =
     'No se pudieron guardar las propiedades de la sesión: %s';
   SErrorPropiedadObligatoriaSesion =
-    'Línea %d: rellene la propiedad obligatoria «%s» de la familia.';
+    'Línea %d. Complete «%s» en la pestaña 7, Propiedades de la familia.';
+  SFormatoDistribuidoCreacion =
+    'Formato distribuido (solo al crear la sesión)';
+  SFormatoDistribuidoAlta = 'Formato distribuido (por almacén)';
 
 resourcestring
   SErrorPropiedadesArticuloSesionDiferentes =
@@ -1395,7 +1461,10 @@ resourcestring
   STextoImpuestosCompras =
     'Impuestos';
   STextoRetencionIrpfCompras =
-    'Retencion IRPF';
+    'Retención IRPF';
+  SOrdenarImporteDocumentosProveedor =
+    'Mayor importe primero dentro de cada proveedor';
+  SLineasDocumentosProveedor = 'Líneas';
   STextoDtoFinancieroCompras =
     'Dto. financiero';
   STextoTotalLiquidoCompras =

@@ -6,7 +6,12 @@
       'WHERE'
       '  `SERIE_FAC_EFV` = :`Old_SERIE_FAC_EFV`'
       '  AND `NUMERO_FAC_EFV` = :`Old_NUMERO_FAC_EFV`'
-      '  AND `NUMERO_EFV` = :`Old_NUMERO_EFV`')
+      '  AND `NUMERO_EFV` = :`Old_NUMERO_EFV`'
+      '  AND ESTADO_EFV = ''PENDIENTE'' AND COALESCE(IMPORTE_COBRADO_EFV,0)=0'
+      '  AND COALESCE(ESCONCILIADO_EFV,''N'')=''N'''
+      '  AND COALESCE(SERIE_REMV_EFV,'''')='''''
+      '  AND COALESCE(NUMERO_REMV_EFV,'''')='''''
+      '  AND COALESCE(SERIE_FAC_CONCILIACION_EFV,'''')=''''')
     Connection = dmConn.conUni
     SQL.Strings = (
       'SELECT V.*, (SELECT E.USUARIO_COBRO_EFV'

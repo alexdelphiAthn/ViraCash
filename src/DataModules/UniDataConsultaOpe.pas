@@ -290,8 +290,14 @@ procedure TdmConsultaOpe.ConfigurarConsultaMaestro;
 const
   FASE_FACTURA = 'COALESCE(fd.FASE_FAC, fo.FASE_FAC)';
 var
-  sFasePresentacion, sEnlaceCola, sMensaje: string;
+  sFasePresentacion, sEnlaceCola, sMensaje, sImporte: string;
 begin
+  sImporte := 'COALESCE(MAX(COALESCE(fd.TOTAL_LIQUIDO_FAC, ' +
+    'fo.TOTAL_LIQUIDO_FAC)), SUM(o.IMPORTE_TOTAL_OPCAJA))';
+  if not FMostrarCostes then
+    sImporte := 'CASE WHEN MAX(o.ESTRASPASO_OPCAJA = ''S'' OR ' +
+      'o.TIPO_OPERACION_OPCAJA IN (''TR'', ''TA'', ''TP'')) = 1 ' +
+      'THEN NULL ELSE ' + sImporte + ' END';
   sFasePresentacion := FASE_FACTURA;
   sEnlaceCola := '';
   if CrearRepositorioEsquemaVerifactuUniDAC(FConexion).
@@ -306,7 +312,10 @@ begin
   end
   else if sMensaje <> '' then
     FRegistroLog.RegistrarInformacion(sMensaje);
-  // Una fila por numero, agrupando todos sus tipos de operacion.
+
+  sFasePresentacion := SQLFaseTicket(
+    'COALESCE(fd.SERIE_FAC, fo.SERIE_FAC)',
+    'COALESCE(fd.NUMERO_FAC, fo.NUMERO_FAC)', sFasePresentacion);
   qryMaestro.SQL.Text :=
     'SELECT o.CODIGO_EMP_OPCAJA, '                                    +
     '       o.CODIGO_ALM_OPCAJA, '                                    +
@@ -319,10 +328,7 @@ begin
     '       GROUP_CONCAT(DISTINCT NULLIF(o.CONCEPTO_GASTO_INGRESO_OPCAJA,'''') '
       +
     '                    SEPARATOR '' | '')          AS CONCEPTOS, '      +
-    '       COALESCE('                                                +
-    '         MAX(COALESCE(fd.TOTAL_LIQUIDO_FAC, '                   +
-    '                      fo.TOTAL_LIQUIDO_FAC)), '                  +
-    '         SUM(o.IMPORTE_TOTAL_OPCAJA)) AS IMPORTE_TOTAL, '        +
+    '       ' + sImporte + ' AS IMPORTE_TOTAL, ' +
     '       COALESCE('                                                +
     '         MAX(COALESCE(fd.SERIE_FAC, fo.SERIE_FAC)), '           +
     '         MAX(o.SERIE_FAC_OPCAJA)) AS SERIE_FAC, '                +
@@ -387,12 +393,19 @@ begin
 end;
 
 procedure TdmConsultaOpe.ConfigurarConsultasCaja;
+var
+  sImporte: string;
 begin
+  sImporte := 'IMPORTE_TOTAL_OPCAJA';
+  if not FMostrarCostes then
+    sImporte := 'CASE WHEN ESTRASPASO_OPCAJA = ''S'' OR ' +
+      'TIPO_OPERACION_OPCAJA IN (''TR'', ''TA'', ''TP'') THEN NULL ' +
+      'ELSE IMPORTE_TOTAL_OPCAJA END AS IMPORTE_TOTAL_OPCAJA';
   // Filas crudas: una numeracion puede tener VENTA, DEV y CB.
   qryOperacion.SQL.Text :=
     'SELECT FECHA_OPERACION_OPCAJA, '                                     +
     '       TIPO_OPERACION_OPCAJA, '                                      +
-    '       IMPORTE_TOTAL_OPCAJA, '                                       +
+    '       ' + sImporte + ', ' +
     '       CONCEPTO_GASTO_INGRESO_OPCAJA, '                              +
     '       ID_DEPOSITO_OPCAJA, '                                         +
     '       SERIE_REF_ORIGEN_OPCAJA, '                                    +
@@ -440,7 +453,7 @@ begin
     '(SELECT ''EMI''                AS ROL_VL, '                      +
     '        v.CODIGO_VL, '                                           +
     '        v.CODIGO_PADRE_VL, '                                     +
-    '        v.PIN_SEGURIDAD_VL, '                                    +
+    '        CAST(''****'' AS CHAR(4)) AS PIN_SEGURIDAD_VL, '          +
     '        v.ESTADO_VL, '                                           +
     '        v.IMPORTE_NOMINAL_VL, '                                  +
     '        v.IMPORTE_REDIMIDO_VL, '                                 +
@@ -457,7 +470,7 @@ begin
     '(SELECT ''RED''                AS ROL_VL, '                      +
     '        v.CODIGO_VL, '                                           +
     '        v.CODIGO_PADRE_VL, '                                     +
-    '        v.PIN_SEGURIDAD_VL, '                                    +
+    '        CAST(''****'' AS CHAR(4)) AS PIN_SEGURIDAD_VL, '          +
     '        v.ESTADO_VL, '                                           +
     '        v.IMPORTE_NOMINAL_VL, '                                  +
     '        v.IMPORTE_REDIMIDO_VL, '                                 +
@@ -542,7 +555,21 @@ begin
     '        GROUP BY sa.CODIGO_UNIDAD_SKU_SA '                            +
     '       ) atr '                                                        +
     '    ON atr.CODIGO_UNIDAD_SKU_SA = m.CODIGO_UNIDAD_MOV '              +
-    ' WHERE m.CODIGO_EMP_MOV          = :PEMP '                       +
+    // La contrapartida de una TA pertenece a otra empresa. Exigimos
+    // el documento y la operación exactos, incluidos ambos almacenes.
+    ' WHERE (m.CODIGO_EMP_MOV = :PEMP OR ' +
+    ' (m.TIPO_DOC_MOV = ''TA'' AND EXISTS (' +
+    ' SELECT 1 FROM fza_caja_operaciones o ' +
+    ' WHERE o.CODIGO_EMP_OPCAJA = :PEMP ' +
+    ' AND o.CODIGO_ALM_OPCAJA = m.CODIGO_ALM_DOC_MOV ' +
+    ' AND o.CODIGO_CAJA_OPCAJA = m.CODIGO_CAJA_DOC_MOV ' +
+    ' AND o.NUMERO_OPERACION_OPCAJA = m.NUMERO_OPERACION_DOC_MOV ' +
+    ' AND o.TIPO_OPERACION_OPCAJA = m.TIPO_DOC_MOV ' +
+    ' AND o.SERIE_FAC_OPCAJA = m.SERIE_DOC_MOV ' +
+    ' AND o.NUMERO_FAC_OPCAJA = m.NUMERO_DOC_MOV ' +
+    ' AND o.CODIGO_EMP_CONTRA_OPCAJA = m.CODIGO_EMP_MOV ' +
+    ' AND o.CODIGO_ALM_CONTRA_OPCAJA = m.CODIGO_ALM_MOV ' +
+    ' AND o.CODIGO_ALM_OPCAJA = m.CODIGO_ALM_CONTRA_MOV))) ' +
     '   AND m.CODIGO_ALM_DOC_MOV      = :PALM '                       +
     '   AND m.CODIGO_CAJA_DOC_MOV         = :PCAJA '                      +
     '   AND m.NUMERO_OPERACION_DOC_MOV    = :PNUMOP '                     +

@@ -91,6 +91,7 @@ type
       const AContexto: TContextoAutorizacionPantalla;
       const ADependencias: TDependenciasReimpresionCaja); reintroduce;
       overload;
+    function PuedeAccionMto(AAccion: TAccionPermisoMto): Boolean; override;
     procedure CrearTablaPrincipal; override;
     // Restricción de la precarga a la empresa/almacén/caja del usuario
     function SqlRestriccionUsuario: string; override;
@@ -141,9 +142,21 @@ begin
     ' OR (CODIGO_EMP_RED_VL IS NOT NULL' + sRedencion + '))';
 end;
 
+function TfrmMtoCajaValesHist.PuedeAccionMto(
+  AAccion: TAccionPermisoMto): Boolean;
+begin
+  Result := (AAccion in [apmConsultar, apmImprimir, apmExcel]) and
+    inherited PuedeAccionMto(AAccion);
+end;
+
 procedure TfrmMtoCajaValesHist.CrearTablaPrincipal;
 begin
   inherited;
+  dsTablaG.AutoEdit := False;
+  cxGrdDBTabPrin.OptionsData.Editing := False;
+  cxGrdDBTabPrin.OptionsData.Inserting := False;
+  cxGrdDBTabPrin.OptionsData.Deleting := False;
+  btnGrabar.Visible := False;
   dmmCajaValesHist := tdmDataModule as TdmCajaValesHist;
   dmmCajaValesHist.AplicarRestriccionUsuario(SqlRestriccionUsuario);
   pkFieldName := 'CODIGO_VL';
@@ -178,7 +191,13 @@ var
 begin
   if not IdentidadSesion.EsAdministrador then
     Exit;
-  sTitulo := TextoConsultoria('Anular vale');
+  if dsTablaG.DataSet.Active and not dsTablaG.DataSet.IsEmpty then
+  begin
+    sCodigo := dsTablaG.DataSet.FieldByName('CODIGO_VL').AsString;
+    if not EsCodigoValeCarnet(sCodigo) then
+      sCodigo := '';
+  end;
+  sTitulo := TextoConsultoria('Anular vale promocional o de carnet');
   if not InputQuery_fza(sTitulo,
     TextoConsultoria('Código del vale promocional o del carnet'), sCodigo) then
     Exit;
@@ -201,6 +220,8 @@ begin
   else
     AnularValePromocionManual(ConexionPrincipal, sEmpresa, sCodigo, sMotivo,
       IdentidadSesion.Usuario);
+  if bCarnet then
+    dsTablaG.DataSet.Refresh;
   ShowMessage_fza(TextoConsultoria('El vale está anulado.'));
 end;
 

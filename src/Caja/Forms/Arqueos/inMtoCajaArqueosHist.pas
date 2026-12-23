@@ -32,6 +32,7 @@ uses
   cxCheckBox, cxSpinEdit, cxBlobEdit, dxScrollbarAnnotations, dxCore,
   cxRadioGroup, Vcl.AppEvnts, JvComponentBase, JvEnterTab,
   dxShellDialogs, cxCurrencyEdit, cxGridExportLink,
+  inLibArqueoIntf, inLibArqueoTicketIntf,
   inLibPermisosIntf, inLibCajaPantallaInyeccion, inLibArqueoBitacora;
 
 type
@@ -57,6 +58,9 @@ type
     cxGrdDBTabPrinMETEOROLOGIA: TcxGridDBColumn;
     cxGrdDBTabPrinBITACORA: TcxGridDBColumn;
     btnImprimirInforme: TcxButton;
+    btnDuplicadoResumen: TcxButton;
+    btnDuplicadoCierre: TcxButton;
+    memCierre: TMemo;
     cxgrdRecuento: TcxGrid;
     tvRecuento: TcxGridDBTableView;
     tvRecuentoCodigo: TcxGridDBColumn;
@@ -66,6 +70,7 @@ type
     tvRecuentoImporte: TcxGridDBColumn;
     tvRecuentoDiferencia: TcxGridDBColumn;
     lvRecuento: TcxGridLevel;
+    procedure DuplicarCierre(Sender: TObject);
     procedure btnImprimirInformeClick(Sender: TObject);
     procedure FaseGetDisplayText(Sender: TcxCustomGridTableItem;
       ARecord: TcxCustomGridRecord; var AText: string);
@@ -75,7 +80,11 @@ type
   private
     dmmCajaArqueosHist: TdmCajaArqueosHist;
     FDependenciasInforme: TDependenciasInformeCaja;
+    FArqueo: IRepositorioArqueoCaja;
+    FTicket: IRepositorioArqueoTicket;
+    FCabecera: TDataSource;
     FIndiceBitacora: TIndiceBitacoraArqueo;
+    procedure MostrarCierre(Sender: TObject; Campo: TField);
     // Se lee una vez por carga de la pantalla, al pintar la primera fila.
     function IndiceBitacora: TIndiceBitacoraArqueo;
     procedure RotularColumnasBitacora;
@@ -83,13 +92,17 @@ type
     constructor Create(
       AOwner: TComponent;
       const AContexto: TContextoAutorizacionPantalla;
-      const ADependencias: TDependenciasInformeCaja); reintroduce;
+      const ADependencias: TDependenciasInformeCaja;
+      const AArqueo: IRepositorioArqueoCaja;
+      const ATicket: IRepositorioArqueoTicket); reintroduce;
       overload;
     destructor Destroy; override;
     procedure AplicarTraduccionActual; override;
+    function PuedeAccionMto(AAccion: TAccionPermisoMto): Boolean; override;
     procedure CrearTablaPrincipal; override;
     // Restricción de la precarga a la empresa/almacén/caja del usuario
     function SqlRestriccionUsuario: string; override;
+    function TextoConfirmacionBorrado: string; override;
     procedure ResetForm; override;
   end;
 
@@ -97,7 +110,18 @@ implementation
 
 uses
   inLibWin, inMtoModalImpArqueos, inLibFiltroUsuario, inLibMsgCaja,
-  inLibMsgMeteorologiaCaja;
+  inLibArqueoTicket, inLibMsgMeteorologiaCaja, inLibMensajesVcl;
+
+resourcestring
+  SDetalleCierre = 'Arqueo %s    Empresa %s    Tienda %s    Caja %s' +
+    sLineBreak + 'Del %s al %s    Vendedor %s' +
+    sLineBreak + 'Retirada %s    Fondo %s    Diferencia %s';
+  STituloReapertura = 'Reabrir el último arqueo';
+  SPedirMotivoCierre = 'Motivo para reabrir el cierre %s';
+  SPreguntaReapertura =
+    '¿Reabrir el cierre %s de la tienda %s, caja %s? ' +
+    'Se liberarán las operaciones, se eliminará el recuento y se ' +
+    'anulará la retirada de este cierre. Deberá volver a cerrar la caja.';
 
 {$R *.dfm}
 
@@ -108,8 +132,12 @@ procedure ForceReferenceToClass(C: TClass); begin end;
 constructor TfrmMtoCajaArqueosHist.Create(
   AOwner: TComponent;
   const AContexto: TContextoAutorizacionPantalla;
-  const ADependencias: TDependenciasInformeCaja);
+  const ADependencias: TDependenciasInformeCaja;
+  const AArqueo: IRepositorioArqueoCaja;
+  const ATicket: IRepositorioArqueoTicket);
 begin
+  FArqueo := AArqueo;
+  FTicket := ATicket;
   ADependencias.Validar;
   FDependenciasInforme := ADependencias;
   inherited Create(AOwner, AContexto);
@@ -205,6 +233,20 @@ begin
   end;
 end;
 
+function TfrmMtoCajaArqueosHist.TextoConfirmacionBorrado: string;
+var
+  Motivo, Codigo: string;
+begin
+  Codigo := dsTablaG.DataSet.FieldByName('CODIGO_ARQ').AsString;
+  if not InputQuery_fza(STituloReapertura,
+    Format(SPedirMotivoCierre, [Codigo]), Motivo) then
+    Abort;
+  dmmCajaArqueosHist.SolicitarReapertura(Motivo);
+  Result := Format(SPreguntaReapertura, [Codigo,
+    dsTablaG.DataSet.FieldByName('CODIGO_ALM_ARQ').AsString,
+    dsTablaG.DataSet.FieldByName('CODIGO_CAJA_ARQ').AsString]);
+end;
+
 function TfrmMtoCajaArqueosHist.SqlRestriccionUsuario: string;
 begin
   // La empresa es obligatoria; el parametro solo amplia la restriccion
@@ -215,16 +257,96 @@ begin
       'CODIGO_ALM_ARQ', 'CODIGO_CAJA_ARQ');
 end;
 
+function TfrmMtoCajaArqueosHist.PuedeAccionMto(
+  AAccion: TAccionPermisoMto): Boolean;
+begin
+  if AAccion = apmBorrar then
+    Exit(inherited PuedeAccionMto(AAccion) and
+      (IdentidadSesion.EsAdministrador or
+       ((CallPantalla <> '') and Assigned(Permisos) and
+        Permisos.TienePermiso(CodigoPermisoMto(CallPantalla, AAccion),
+          paDenegar))));
+  Result := (AAccion in [apmConsultar, apmImprimir, apmExcel]) and
+    inherited PuedeAccionMto(AAccion);
+end;
+
 procedure TfrmMtoCajaArqueosHist.CrearTablaPrincipal;
 begin
   inherited;
+  dsTablaG.AutoEdit := False;
+  cxGrdDBTabPrin.OptionsData.Editing := False;
+  cxGrdDBTabPrin.OptionsData.Inserting := False;
+  cxGrdDBTabPrin.OptionsData.Deleting := False;
+  btnGrabar.Visible := False;
   dmmCajaArqueosHist := tdmDataModule as TdmCajaArqueosHist;
   dmmCajaArqueosHist.AplicarRestriccionUsuario(SqlRestriccionUsuario);
   pkFieldName := 'CODIGO_ARQ';
+  btnDuplicadoCierre.Visible := PuedeImprimir;
+  btnDuplicadoResumen.Visible := PuedeImprimir;
+  FCabecera := TDataSource.Create(Self);
+  FCabecera.OnDataChange := MostrarCierre;
+  FCabecera.DataSet := dsTablaG.DataSet;
   cxGrdDBTabPrinFASE_ARQ.OnGetDisplayText := FaseGetDisplayText;
   cxGrdDBTabPrinMETEOROLOGIA.OnGetDisplayText := BitacoraGetDisplayText;
   cxGrdDBTabPrinBITACORA.OnGetDisplayText := BitacoraGetDisplayText;
   RotularColumnasBitacora;
+end;
+
+procedure TfrmMtoCajaArqueosHist.MostrarCierre(Sender: TObject;
+  Campo: TField);
+var
+  D: TDataSet;
+
+  function Importe(const Nombre: string): string;
+  var
+    F: TField;
+  begin
+    F := D.FindField(Nombre);
+    if not Assigned(F) or F.IsNull then
+      Exit('-');
+    Result := FormatFloat('#,##0.00 €', F.AsCurrency);
+  end;
+
+begin
+  if csDestroying in ComponentState then
+    Exit;
+  D := FCabecera.DataSet;
+  if not Assigned(D) or not D.Active or D.IsEmpty then
+    memCierre.Clear
+  else
+    memCierre.Text := Format(SDetalleCierre, [
+      D.FieldByName('CODIGO_ARQ').AsString,
+      D.FieldByName('CODIGO_EMP_ARQ').AsString,
+      D.FieldByName('CODIGO_ALM_ARQ').AsString,
+      D.FieldByName('CODIGO_CAJA_ARQ').AsString,
+      D.FieldByName('FECHA_DESDE_ARQ').AsString,
+      D.FieldByName('FECHA_HASTA_ARQ').AsString,
+      D.FieldByName('CODIGO_EMPLEADO_ARQ').AsString,
+      Importe('IMPORTE_RETIRADA_ARQ'), Importe('EFECTIVO_DEJADO_CAJA_ARQ'),
+      Importe('DIFERENCIA_TOTAL_ARQ')]) +
+      dmmCajaArqueosHist.TextoReaperturas(D);
+end;
+
+procedure TfrmMtoCajaArqueosHist.DuplicarCierre(Sender: TObject);
+var
+  D: TDataSet;
+  Empresa, Almacen, Caja, Codigo: string;
+begin
+  D := dsTablaG.DataSet;
+  if not PuedeImprimir or not D.Active or D.IsEmpty then
+    Exit;
+  Empresa := D.FieldByName('CODIGO_EMP_ARQ').AsString;
+  Almacen := D.FieldByName('CODIGO_ALM_ARQ').AsString;
+  Caja := D.FieldByName('CODIGO_CAJA_ARQ').AsString;
+  Codigo := D.FieldByName('CODIGO_ARQ').AsString;
+  if Sender = btnDuplicadoCierre then
+    TArqueoTicket.ImprimirCierreDesdeHistorico(PreviewTicket, FTicket,
+      ContextoSesion, Empresa, Almacen, Caja, Codigo,
+      ParametrosCaja.ImpresoraCaja)
+  else
+    TArqueoTicket.ImprimirDesdeHistorico(PreviewTicket, FArqueo,
+      FTicket, ParametrosCaja, Empresa, Almacen, Caja, Codigo,
+      ParametrosCaja.ImpresoraCaja);
 end;
 
 procedure TfrmMtoCajaArqueosHist.FaseGetDisplayText(

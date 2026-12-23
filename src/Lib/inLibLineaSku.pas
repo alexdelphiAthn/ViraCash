@@ -239,11 +239,19 @@ begin
           if bCambia then
           begin
             ADataSet.Edit;
-            ADataSet.FieldByName(sCampoNumero).AsInteger :=
-              Length(aPartes);
-            for i := 1 to 5 do
-              ADataSet.FieldByName(aCamposValor[i]).AsString := aValores[i];
-            ADataSet.Post;
+            try
+              ADataSet.FieldByName(sCampoNumero).AsInteger :=
+                Length(aPartes);
+              for i := 1 to 5 do
+                ADataSet.FieldByName(aCamposValor[i]).AsString :=
+                  aValores[i];
+              ADataSet.Post;
+            except
+              // El usuario no ha tocado la línea: no se le deja a medias.
+              if ADataSet.State in dsEditModes then
+                ADataSet.Cancel;
+              raise;
+            end;
           end;
         end;
         ADataSet.Next;

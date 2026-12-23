@@ -2780,6 +2780,14 @@ begin
      Assigned(FPresentadorLineas) then
   begin
     FPresentadorCabecera.ActualizarBloqueoEdicion;
+    if SameText(TipoFacturaFiltro, 'SIMPLIFICADA') and
+      Assigned(dsTablaG.DataSet) and dsTablaG.DataSet.Active then
+    begin
+      btnCODIGO_CLIENTE.Enabled := not SameText(
+        dsTablaG.DataSet.FieldByName('ESCONSOLIDADA_FAC').AsString, 'S');
+      btnCODIGO_EMPRESA_FACTURA.Enabled := btnCODIGO_CLIENTE.Enabled;
+      cbbAlmacenFactura.Enabled := btnCODIGO_CLIENTE.Enabled;
+    end;
     ActualizarBotonResolverIncidenciaVcl(
       btnVerifactuResolverIncidencia,
       TipoFacturaFiltro,
@@ -3214,11 +3222,13 @@ procedure TfrmMtoFacturasBase.ConstruirModoEntrada;
 var
   Cfg: TConfigColumnasSku;
   ds: TDataSet;
+  oErrorAtributos: TObject;
 begin
   if (dmmFacturas <> nil) and (not (csDestroying in ComponentState)) and
      dmmFacturas.unqryLinFac.Active then
   begin
     ds := dmmFacturas.unqryLinFac;
+    oErrorAtributos := nil;
     FConstruyendoModo := True;
     // dsLinFacStateChange (DM) y CambioEnLineas tocan columnas ctb* que
     // mueren en el ClearItems: se desenganchan durante el rebuild.
@@ -3232,7 +3242,16 @@ begin
       // Desglose y tallas ensenyan atributos: desempaquetar SKU->ATTR
       // (columnas reales _FACLIN; idempotente por linea).
       if FModoEntradaSel <> mcsSku then
-        dmmFacturas.DesempaquetarAtributosLineas;
+      begin
+        try
+          dmmFacturas.DesempaquetarAtributosLineas;
+        except
+          // Las columnas anteriores ya no existen: se termina de montar
+          // la rejilla y después se avisa. Si no, cancelar daba una
+          // violación de acceso (FZ-ISSUE-2148).
+          oErrorAtributos := AcquireExceptionObject;
+        end;
+      end;
       Cfg := CrearConfigColumnasSkuFacturaVcl(Self, ds);
       if FModoEntradaSel = mcsTallasHorPed then
         FModoEntrada := CrearModoEntradaGridPivoteVenta(
@@ -3258,6 +3277,8 @@ begin
     // Reglas de visibilidad e ImpIncl sobre las columnas recreadas.
     FPresentadorLineas.ReaplicarVisibilidad;
     dmmFacturas.dsLinFacStateChange(dmmFacturas.dsLinFac);
+    if oErrorAtributos <> nil then
+      raise oErrorAtributos;
   end;
 end;
 
@@ -3367,6 +3388,11 @@ begin
   ActualizarPropuestaOperacionFiscal;
   if Assigned(dmmFacturas) then
   begin
+    if (pcDetail.ActivePage = tsRecibos) and
+      SameText(TipoFacturaFiltro, 'NORMAL') and
+      Assigned(dmmFacturas.unqryEfectosVenta) and
+      dmmFacturas.unqryEfectosVenta.Active then
+      dmmFacturas.RefrescarEfectosVenta;
     ActivarDetalleFacturaVcl(
       CrearContextoDetalleFacturaVcl(Self));
     ActualizarBotonResolverIncidenciaVcl(

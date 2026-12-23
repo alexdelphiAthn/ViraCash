@@ -48,6 +48,8 @@ type
     FclbLibros: TcxCheckListBox;
     FseEjercicio: TcxSpinEdit;
     FcbPeriodo: TcxComboBox;
+    FSerie: TcxTextEdit;
+    procedure AvisarDescuadres;
     function Repositorio: IRepositorioInformeLibrosIva;
     function Ejercicio: Integer;
     function TextoPeriodo: string;
@@ -89,6 +91,12 @@ const
 resourcestring
   STituloLibroFacturasExpedidas = 'Libro de facturas expedidas';
   SConsultarLibroFacturasExpedidas = 'Consultar / Excel';
+  SSerieExpedidas = 'Serie (vacío para todas)';
+  SEtiquetaSerie = 'Serie';
+  SDescuadresExpedidas =
+    'Facturas cuyo importe no coincide con la suma de las bases y cuotas ' +
+    'menos las retenciones (%d). Revise los datos de origen.';
+  SLineaDescuadreExpedidas = '%s   Factura %s €   Libro %s €';
 
 { TfrmPrintLibrosIva }
 
@@ -152,7 +160,7 @@ end;
 procedure TfrmPrintLibrosIva.CrearSelectorPeriodo;
 var
   lblEjercicio: TcxLabel;
-  lblPeriodo: TcxLabel;
+  lblPeriodo, lblSerie: TcxLabel;
   sNombre: string;
 begin
   lblEjercicio := TcxLabel.Create(Self);
@@ -187,6 +195,18 @@ begin
   FcbPeriodo.ItemIndex := PeriodoDeFechaLibrosIva(Date, True);
   FseEjercicio.Properties.OnChange := PeriodoCambiado;
   FcbPeriodo.Properties.OnChange := PeriodoCambiado;
+  if FSoloExpedidas then
+  begin
+    lblSerie := TcxLabel.Create(Self);
+    lblSerie.Parent := TabFechas;
+    lblSerie.Transparent := True;
+    lblSerie.Caption := SSerieExpedidas;
+    lblSerie.Left := 420;
+    lblSerie.Top := lblEjercicio.Top;
+    FSerie := TcxTextEdit.Create(Self);
+    FSerie.Parent := TabFechas;
+    FSerie.SetBounds(lblSerie.Left, FseEjercicio.Top, 180, FseEjercicio.Height);
+  end;
   AplicarPeriodo;
 end;
 
@@ -271,6 +291,8 @@ procedure TfrmPrintLibrosIva.DescribirSelecciones(
 begin
   if FcbPeriodo <> nil then
     AResumen.Anadir(SEtiquetaPeriodoLibrosIva, TextoPeriodo);
+  if Assigned(FSerie) and (Trim(FSerie.Text) <> '') then
+    AResumen.Anadir(SEtiquetaSerie, Trim(FSerie.Text));
   inherited;
   if FSoloExpedidas then
     AResumen.Anadir(STituloEmpresasLibrosIva, UbicacionSesion.Empresa)
@@ -293,6 +315,8 @@ begin
     if Result.Empresas = '' then
       raise EArgumentException.Create(STextoDebeIndicarLaEmpresaDeSesionComun);
     Result.Almacenes := CSVAlmacenes;
+    if Assigned(FSerie) then
+      Result.Serie := Trim(FSerie.Text);
     Result.Libros := CLibroIvaRepercutido;
   end
   else
@@ -360,6 +384,47 @@ begin
   end;
 end;
 
+procedure TfrmPrintLibrosIva.AvisarDescuadres;
+const
+  CMaxAvisos = 15;
+var
+  oDetalle: TDataSet;
+  sDocumento, sAnterior, sAviso: string;
+  iTotal: Integer;
+begin
+  oDetalle := FResultado.Detalle;
+  iTotal := 0;
+  sAviso := '';
+  sAnterior := '';
+  oDetalle.DisableControls;
+  try
+    oDetalle.First;
+    while not oDetalle.Eof do
+    begin
+      sDocumento := oDetalle.FieldByName('DOCUMENTO').AsString;
+      if (sDocumento <> sAnterior) and
+        (oDetalle.FieldByName('LIQUIDO').AsCurrency <>
+         oDetalle.FieldByName('LIQUIDO_LIBRO').AsCurrency) then
+      begin
+        Inc(iTotal);
+        if iTotal <= CMaxAvisos then
+          sAviso := sAviso + sLineBreak + Format(SLineaDescuadreExpedidas,
+            [sDocumento, FormatCurr('#,##0.00',
+              oDetalle.FieldByName('LIQUIDO').AsCurrency),
+              FormatCurr('#,##0.00',
+              oDetalle.FieldByName('LIQUIDO_LIBRO').AsCurrency)]);
+      end;
+      sAnterior := sDocumento;
+      oDetalle.Next;
+    end;
+    oDetalle.First;
+  finally
+    oDetalle.EnableControls;
+  end;
+  if iTotal > 0 then
+    ShowMessage_fza(Format(SDescuadresExpedidas, [iTotal]) + sAviso);
+end;
+
 procedure TfrmPrintLibrosIva.preparar_consulta;
 begin
   inherited;
@@ -392,6 +457,8 @@ begin
   IniciarMedicionDatos;
   preparar_consulta;
   PausarMedicionDatos;
+  if FSoloExpedidas then
+    AvisarDescuadres;
   rCabecera.Periodo := TextoPeriodo;
   rCabecera.FechaDesde := Trunc(FechaDesde);
   rCabecera.FechaHasta := Trunc(FechaHasta);

@@ -713,6 +713,14 @@ begin
       Result[i] := ' ';
 end;
 
+function EsCampoArticuloTicket(const ACampo: string): Boolean;
+begin
+  Result := MatchText(ACampo, ['CODIGO', 'DESCRIPCION',
+    'DESCRIPCION_CORTA', 'CANTIDAD', 'IMPORTE', 'NETO', 'PRECIO',
+    'STOCK_ORIGEN', 'STOCK_DESTINO', 'FUENTE_REPOSICION',
+    'ANCHOS_REPOSICION']);
+end;
+
 function CompilarArticulo(const ATexto: string;
   const AArticulo: TArticuloFormatoTicket; out AComandos, AError: string):
   Boolean;
@@ -730,9 +738,7 @@ begin
       Break;
     sTexto := sTexto + Copy(ATexto, iOrigen, iInicio - iOrigen);
     sCampo := UpperCase(Copy(ATexto, iInicio + 1, iFin - iInicio - 1));
-    if MatchText(sCampo, ['CODIGO', 'DESCRIPCION', 'DESCRIPCION_CORTA',
-      'CANTIDAD', 'IMPORTE', 'NETO', 'PRECIO', 'STOCK_ORIGEN',
-      'STOCK_DESTINO', 'FUENTE_REPOSICION', 'ANCHOS_REPOSICION']) then
+    if EsCampoArticuloTicket(sCampo) then
       sTexto := sTexto + CampoArticulo(AArticulo, sCampo)
     else
       sTexto := sTexto + Copy(ATexto, iInicio, iFin - iInicio + 1);
@@ -860,6 +866,46 @@ begin
   end;
 end;
 
+// En este punto los alias visibles (por ejemplo [TOTAL]) ya se han
+// traducido al campo interno de su bloque. No se validan datos impresos.
+function ErrorCamposTicket(const ALinea: string;
+  AArticulo, AContenido: Boolean): string;
+var
+  I, Inicio: Integer;
+  Campo: string;
+begin
+  Result := '';
+  Inicio := 0;
+  for I := 1 to Length(ALinea) do
+  begin
+    if ALinea[I] = '[' then
+    begin
+      if Inicio > 0 then
+        Result := TextoEditorTicket('Revisa los corchetes de los campos.');
+      Inicio := I;
+    end
+    else if ALinea[I] = ']' then
+    begin
+      if Inicio = 0 then
+        Result := TextoEditorTicket('Revisa los corchetes de los campos.')
+      else
+      begin
+        Campo := Copy(ALinea, Inicio + 1, I - Inicio - 1);
+        if not ((AArticulo and EsCampoArticuloTicket(Campo)) or
+          (AContenido and MatchText(Campo,
+            ['TEXTO', 'VALOR', 'IZQUIERDA', 'DERECHA', 'ANCHO']))) then
+          Result := Format(TextoEditorTicket(
+            'El campo [%s] no existe en esta línea.'), [Campo]);
+      end;
+      Inicio := 0;
+    end;
+    if Result <> '' then
+      Break;
+  end;
+  if (Result = '') and (Inicio > 0) then
+    Result := TextoEditorTicket('Revisa los corchetes de los campos.');
+end;
+
 function CompilarDisenoTicketTexto(ATipo: TTipoTicketTexto;
   const ATexto: string; out ADiseno: TDisenoTicketTexto;
   out AError: string): Boolean;
@@ -916,6 +962,12 @@ begin
     for sLinea in oLineas do
     begin
       sClave := UpperCase(Trim(sLinea));
+      if not StartsText(';', sClave) and
+         not StartsText(cInicioContenido, sClave) then
+        AError := ErrorCamposTicket(sLinea, eEditable = beArticulo,
+          (eContenido <> cfSinNombre) or (iRegla >= 0));
+      if AError <> '' then
+        Break;
       if iRegla >= 0 then
       begin
         if sClave = cFinContenido then

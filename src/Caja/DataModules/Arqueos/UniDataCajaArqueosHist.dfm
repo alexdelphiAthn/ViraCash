@@ -1,5 +1,7 @@
 ﻿inherited dmCajaArqueosHist: TdmCajaArqueosHist
   inherited unqryTablaG: TUniQuery
+    BeforeDelete = AntesDeReabrir
+    AfterDelete = DespuesDeReabrir
     SQLInsert.Strings = (
       'INSERT INTO `fza_caja_arqueos`'
       '  (`CODIGO_ARQ`, `CODIGO_EMP_ARQ`, `CODIGO_ALM_ARQ`, `CODIGO_CAJA_ARQ`, `FECHA_DESDE_ARQ`, `FECHA_HASTA_ARQ`, `FASE_ARQ`, `CODIGO_EMPLEADO_ARQ`, `CANTIDAD_VENTAS_ARQ`, `CANTIDAD_OPERACIONES_ARQ`, `TOTAL' +

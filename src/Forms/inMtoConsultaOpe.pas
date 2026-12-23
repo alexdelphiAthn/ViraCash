@@ -892,9 +892,10 @@ begin
   if not FacturaSeleccionada(sSerie, sNumero) then
     ShowMessage_fza(SErrorOperacionSinBorrador)
   else
-    TfrmModalFacturarTicket.Ejecutar(Self, sSerie, sNumero, FEmpresa,
+    if TfrmModalFacturarTicket.Ejecutar(Self, sSerie, sNumero, FEmpresa,
       FAlmacen, PuedeUsarBoton(PERMISO_CAJA_BUSCAR_REIMPRIMIR),
-      BuscarFechaOperacionCaja(FEmpresa, FAlmacen, FCaja));
+      BuscarFechaOperacionCaja(FEmpresa, FAlmacen, FCaja)).Aceptado then
+      RefrescarOperaciones;
 end;
 
 procedure TfrmConsultaOpe.btnDevolverAbonarClick(Sender: TObject);

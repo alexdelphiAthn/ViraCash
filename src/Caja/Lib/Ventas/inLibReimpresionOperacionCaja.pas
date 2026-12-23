@@ -38,7 +38,7 @@ type
     // False si no se pudo emitir: el llamador saca el ticket de texto.
     function Imprimir(
       const ASerie, ANumero, ANombreImpresora: string;
-      ARutasPdf: TStrings): Boolean;
+      ARutasPdf: TStrings; ADuplicado: Boolean = False): Boolean;
   end;
 
   TDependenciasReimpresionCaja = record
@@ -127,7 +127,7 @@ begin
         rCabecera.SerieFactura,
         rCabecera.NumeroFactura,
         ANombreImpresora,
-        nil);
+        nil, True);
   end;
 end;
 
@@ -170,7 +170,7 @@ begin
         AOperacion.Caja,
         AOperacion.NumeroOperacion,
         ANombreImpresora, nil, False, False, ImprimirLotes,
-        AEntorno.ParametrosCaja);
+        AEntorno.ParametrosCaja, True);
     if AOperacion.TieneDepositos then
       ImprimirResguardoDeposito(
         AEntorno.Preview,

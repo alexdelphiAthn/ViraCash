@@ -142,6 +142,15 @@ resourcestring
     'Pedido y albarán de compra';
   SCaptionSeriePedidoCompraOpcionesDocumento =
     'Serie del pedido:';
+  SSesionPedidoSinStock = 'Pedido de compra (pendiente de recibir)';
+  SSesionAlbaranConStock = 'Albarán de compra (entra en stock)';
+  SSesionAmbosConStock = 'Pedido y albarán (entra en stock)';
+  SSesionDestinoCreacion = 'Almacén %s';
+  SSesionDestinoDistribuido = 'Un documento por almacén del reparto';
+  SSesionDocumentoSerie = '%s, serie %s';
+  SAvisoDestinoAlbaran =
+    'Deje «Albarán existente» vacío para crear un albarán nuevo.';
+  SCaptionDestinoAlbaran = 'Albarán existente';
   SPreguntaMaterializarSesionCompra =
     '¿Crear los artículos y los documentos seleccionados?';
   SCaptionTarifaOpcionesDocumento =

@@ -53,7 +53,8 @@ type
     cbbFamilia:            TcxComboBox;
     cbbProveedor:          TcxComboBox;
     cbbTemporada:          TcxComboBox;
-    chkSoloConsolidadas:   TcxCheckBox;
+    txtSerie, txtCliente, txtAlmacen: TcxTextEdit;
+    cbbEmision: TcxComboBox;
     btnBuscar:             TcxButton;
     btnExcel:              TcxButton;
     btnSalir:              TcxButton;
@@ -90,6 +91,7 @@ type
       message WM_CARGA_INICIAL_LISTADO_VENTAS;
     procedure EjecutarConsulta(const AFiltro: TFiltroListadoVentas);
     procedure ActualizarResumenListado;
+    procedure ResumenFiltrado(ASender: TcxDataSummary);
     procedure btnBuscarClick(Sender: TObject);
     procedure btnExcelClick(Sender: TObject);
     procedure btnSalirClick(Sender: TObject);
@@ -227,11 +229,25 @@ begin
 end;
 
 procedure TfrmModalListadoVentas.CrearFiltros;
+
+  function CrearTexto(X: Integer; const Titulo: string): TcxTextEdit;
+  var
+    Rotulo: TcxLabel;
+  begin
+    Rotulo := TcxLabel.Create(Self);
+    Rotulo.Parent := pnlFiltros;
+    Rotulo.SetBounds(X, 68, 160, 20);
+    Rotulo.Caption := Titulo;
+    Result := TcxTextEdit.Create(Self);
+    Result.Parent := pnlFiltros;
+    Result.SetBounds(X, 90, 160, 25);
+  end;
+
 begin
   pnlFiltros := TPanel.Create(Self);
   pnlFiltros.Parent := Self;
   pnlFiltros.Align := alTop;
-  pnlFiltros.Height := 92;
+  pnlFiltros.Height := 128;
   pnlFiltros.BevelOuter := bvNone;
   lblDesde := TcxLabel.Create(Self);
   lblDesde.Parent := pnlFiltros;
@@ -295,21 +311,24 @@ begin
   cbbTemporada.Top := 32;
   cbbTemporada.Width := 170;
   cbbTemporada.Properties.DropDownListStyle := lsFixedList;
-  chkSoloConsolidadas := TcxCheckBox.Create(Self);
-  chkSoloConsolidadas.Parent := pnlFiltros;
-  chkSoloConsolidadas.Left := 944;
-  chkSoloConsolidadas.Top := 32;
-  chkSoloConsolidadas.Width := 130;
-  chkSoloConsolidadas.Caption := SCaptionSoloEmitidas;
-  chkSoloConsolidadas.Checked := True;
+  txtSerie := CrearTexto(12, 'Serie');
+  txtCliente := CrearTexto(190, 'Código de cliente');
+  txtAlmacen := CrearTexto(368, 'Código de almacén');
+  cbbEmision := TcxComboBox.Create(Self);
+  cbbEmision.Parent := pnlFiltros;
+  cbbEmision.SetBounds(547, 90, 208, 25);
+  cbbEmision.Properties.DropDownListStyle := lsFixedList;
+  cbbEmision.Properties.Items.Add(SCaptionSoloEmitidas);
+  cbbEmision.Properties.Items.Add('Incluir borradores');
+  cbbEmision.ItemIndex := 0;
   btnBuscar := TcxButton.Create(Self);
   btnBuscar.Parent := pnlFiltros;
-  btnBuscar.Left := 1082;
-  btnBuscar.Top := 30;
+  btnBuscar.Left := 790;
+  btnBuscar.Top := 89;
   btnBuscar.Width := 82;
   btnBuscar.Height := 28;
   btnBuscar.Caption := SCaptionBuscar;
-  btnBuscar.Anchors := [akTop, akRight];
+
   btnBuscar.OnClick := btnBuscarClick;
 end;
 
@@ -377,6 +396,9 @@ begin
   tvVentas.OptionsData.Inserting := False;
   tvVentas.OptionsSelection.CellSelect := True;
   tvVentas.OptionsView.GroupByBox := True;
+  tvVentas.OptionsView.Footer := True;
+  tvVentas.OptionsView.GroupFooters := gfAlwaysVisible;
+  tvVentas.DataController.Summary.OnAfterSummary := ResumenFiltrado;
   tvVentas.OptionsView.NoDataToDisplayInfoText := SCaptionSinVentas;
   lvVentas := cxgrdVentas.Levels.Add;
   lvVentas.GridView := tvVentas;
@@ -398,12 +420,24 @@ end;
 procedure TfrmModalListadoVentas.CrearColumnas;
 var
   col: TcxGridDBColumn;
+
+  procedure Sumar(Columna: TcxGridDBColumn; const Formato: string);
+  begin
+    Columna.Summary.FooterKind := skSum;
+    Columna.Summary.FooterFormat := Formato;
+    Columna.Summary.GroupKind := skSum;
+    Columna.Summary.GroupFormat := Columna.Caption + ' ' + Formato;
+    Columna.Summary.GroupFooterKind := skSum;
+    Columna.Summary.GroupFooterFormat := Formato;
+  end;
+
 begin
-  NuevaColumna('FECHA_FAC', SCaptionListadoVentasFecha, 86);
+  NuevaColumna('FECHA_FAC', SCaptionListadoVentasFecha, 100);
+  NuevaColumna('SERIE_FAC_FACLIN', 'Serie', 100);
   NuevaColumna('DOCUMENTO_FAC', SCaptionListadoVentasDocumento, 112);
   NuevaColumna('TIPO_FAC', SCaptionListadoVentasTipo, 96);
   NuevaColumna('FASE_FAC', SCaptionListadoVentasFaseDocumento, 145);
-  NuevaColumna('ESCONSOLIDADA_FAC', SCaptionListadoVentasEmitida, 68);
+  NuevaColumna('ESCONSOLIDADA_FAC', SCaptionListadoVentasEmitida, 100);
   NuevaColumna('CODIGO_ALM_FACLIN', SCaptionListadoVentasAlmacen, 80);
   NuevaColumna('CODIGO_CLI_FAC', SCaptionListadoVentasCliente, 86);
   NuevaColumna('RAZON_SOCIAL_CLIENTE_FAC',
@@ -416,7 +450,7 @@ begin
   NuevaColumna('DESCRIPCION_ARTICULO_FACLIN',
     SCaptionListadoVentasDescripcion, 230);
   NuevaColumna('DESCRIPCION_VARIACION_FACLIN',
-    SCaptionListadoVentasVariacion, 120);
+    'Variación', 140);
   NuevaColumna('REF_PROVEEDOR', SCaptionListadoVentasModelo, 120);
   NuevaColumna('CODIGO_FAM_FACLIN', SCaptionListadoVentasCodigoFamilia, 90);
   NuevaColumna('NOMBRE_FAM_FACLIN', SCaptionListadoVentasFamilia, 150);
@@ -424,10 +458,11 @@ begin
   NuevaColumna('RAZON_SOCIAL_PROVEEDOR_FACLIN',
     SCaptionListadoVentasProveedor, 170);
   NuevaColumna('TEMPORADA_ART', SCaptionListadoVentasTemporada, 130);
-  col := NuevaColumna('CANTIDAD_FACLIN', SCaptionListadoVentasCantidad, 82);
+  col := NuevaColumna('CANTIDAD_FACLIN', SCaptionListadoVentasCantidad, 112);
   ConfigurarNumero(col);
+  Sumar(col, '#,##0.###');
   col := NuevaColumna('PRECIO_SALIDA_FACLIN',
-    SCaptionListadoVentasPrecioSalida, 96);
+    SCaptionListadoVentasPrecioSalida, 136);
   ConfigurarMoneda(col);
   col := NuevaColumna('PORCENTAJE_DTO_FACLIN',
     SCaptionListadoVentasDescuento, 72);
@@ -439,10 +474,12 @@ begin
     SCaptionListadoVentasPvpConIva, 94);
   ConfigurarMoneda(col);
   col := NuevaColumna('TOTAL_FAC_SIVA_FACLIN',
-    SCaptionListadoVentasTotalSinIva, 96);
+    SCaptionListadoVentasTotalSinIva, 142);
   ConfigurarMoneda(col);
-  col := NuevaColumna('TOTAL_FACLIN', SCaptionListadoVentasTotalConIva, 96);
+  Sumar(col, '#,##0.00 €');
+  col := NuevaColumna('TOTAL_FACLIN', SCaptionListadoVentasTotalConIva, 142);
   ConfigurarMoneda(col);
+  Sumar(col, '#,##0.00 €');
 end;
 
 function TfrmModalListadoVentas.NuevaColumna(const ACampo,
@@ -539,7 +576,10 @@ begin
     Filtro.Familia := CodigoCombo(cbbFamilia);
     Filtro.Proveedor := CodigoCombo(cbbProveedor);
     Filtro.Temporada := CodigoCombo(cbbTemporada);
-    Filtro.SoloConsolidadas := chkSoloConsolidadas.Checked;
+    Filtro.Serie := Trim(txtSerie.Text);
+    Filtro.Cliente := Trim(txtCliente.Text);
+    Filtro.Almacen := Trim(txtAlmacen.Text);
+    Filtro.SoloConsolidadas := cbbEmision.ItemIndex = 0;
     EjecutarConsulta(Filtro);
   end;
 end;
@@ -607,31 +647,45 @@ begin
   end;
 end;
 
+procedure TfrmModalListadoVentas.ResumenFiltrado(ASender: TcxDataSummary);
+begin
+  if not (csDestroying in ComponentState) and Assigned(lblInfo) and
+    Assigned(FDatos) and (dsVentas.DataSet = FDatos) and FDatos.Active then
+    ActualizarResumenListado;
+end;
+
 procedure TfrmModalListadoVentas.ActualizarResumenListado;
 var
-  dPrimeraVenta: TDateTime;
-  dUltimaVenta: TDateTime;
+  Primera, Ultima, Fecha: TDateTime;
+  Indice, Fila, Cantidad, ColumnaFecha: Integer;
+  Valor: Variant;
 begin
-  lblInfo.Caption := Format(SCaptionLineasCargadas,
-                            [FDatos.RecordCount]);
+  ColumnaFecha := tvVentas.GetColumnByFieldName('FECHA_FAC').Index;
+  Cantidad := tvVentas.DataController.FilteredRecordCount;
+  lblInfo.Caption := Format(SCaptionLineasCargadas, [Cantidad]);
   lblPrimeraVenta.Caption := SCaptionPrimeraVentaVacia;
   lblUltimaVenta.Caption := SCaptionUltimaVentaVacia;
-  if not FDatos.IsEmpty then
+  Primera := 0;
+  Ultima := 0;
+  for Indice := 0 to Cantidad - 1 do
   begin
-    FDatos.DisableControls;
-    try
-      FDatos.First;
-      dUltimaVenta := FDatos.FieldByName('FECHA_FAC').AsDateTime;
-      FDatos.Last;
-      dPrimeraVenta := FDatos.FieldByName('FECHA_FAC').AsDateTime;
-      FDatos.First;
-    finally
-      FDatos.EnableControls;
-    end;
+    Fila := tvVentas.DataController.FilteredRecordIndex[Indice];
+    Valor := tvVentas.DataController.Values[Fila, ColumnaFecha];
+    if VarIsNull(Valor) or VarIsEmpty(Valor) then
+      Fecha := 0
+    else
+      Fecha := VarToDateTime(Valor);
+    if (Fecha > 0) and ((Primera = 0) or (Fecha < Primera)) then
+      Primera := Fecha;
+    if Fecha > Ultima then
+      Ultima := Fecha;
+  end;
+  if Primera > 0 then
+  begin
     lblPrimeraVenta.Caption := Format(SCaptionPrimeraVenta,
-      [FormatDateTime('dd/mm/yyyy', dPrimeraVenta)]);
+      [FormatDateTime('dd/mm/yyyy', Primera)]);
     lblUltimaVenta.Caption := Format(SCaptionUltimaVenta,
-      [FormatDateTime('dd/mm/yyyy', dUltimaVenta)]);
+      [FormatDateTime('dd/mm/yyyy', Ultima)]);
   end;
 end;
 

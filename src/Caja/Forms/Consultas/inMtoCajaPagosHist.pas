@@ -177,6 +177,7 @@ type
       const AContexto: TContextoAutorizacionPantalla;
       const ADependencias: TDependenciasPagosHistoricosCaja); reintroduce;
       overload;
+    function PuedeAccionMto(AAccion: TAccionPermisoMto): Boolean; override;
     procedure CrearTablaPrincipal; override;
     function CloseQuery: Boolean; override;
     procedure RecogerPerfilesParticulares(var oList: TPerfilList;
@@ -197,6 +198,8 @@ uses
 {$R *.dfm}
 
 resourcestring
+  SPulseCargar = 'Seleccione los filtros y pulse Cargar para ver los pagos.';
+  SPagosVacios = 'No hay pagos para los filtros elegidos.';
   SCargandoPagosHistoricos = 'Cargando pagos de caja...';
   SDescripcionGuardarPrecargaPagosCaja =
     'Guardar precarga';
@@ -234,11 +237,23 @@ begin
   end;
 end;
 
+function TfrmMtoCajaPagosHist.PuedeAccionMto(
+  AAccion: TAccionPermisoMto): Boolean;
+begin
+  Result := (AAccion in [apmConsultar, apmImprimir, apmExcel]) and
+    inherited PuedeAccionMto(AAccion);
+end;
+
 procedure TfrmMtoCajaPagosHist.CrearTablaPrincipal;
 var
   rFiltros: TFiltrosCajaPagosHist;
 begin
   inherited;
+  dsTablaG.AutoEdit := False;
+  cxGrdDBTabPrin.OptionsData.Editing := False;
+  cxGrdDBTabPrin.OptionsData.Inserting := False;
+  cxGrdDBTabPrin.OptionsData.Deleting := False;
+  btnGrabar.Visible := False;
   dmmCajaPagosHist := tdmDataModule as TdmCajaPagosHist;
   // Las consultas de la factura se crean en codigo, asi que el DFM
   // no puede apuntarlas: se enlazan aqui.
@@ -255,6 +270,7 @@ begin
                  'SERIE_OPERACION_PAGO;NUMERO_OPERACION_PAGO;NUMERO_LINEA_PAGO';
   btnToggleFiltrosCaja.Caption := SCaptionFiltrosCargaExpandido;
   LeerFiltrosPerfil;
+  cxGrdDBTabPrin.OptionsView.NoDataToDisplayInfoText := SPulseCargar;
   rFiltros := FiltrosSesion;
   rFiltros.SinFilas := True;
   FRepositorioPersistencia.PrepararConsulta(rFiltros);
@@ -386,8 +402,11 @@ begin
         EsperarTareaAtendiendoMensajes(oTarea);
       end;
       oVentana.PermitirCancelar(False);
-      if oVentana.Cancelado or (sError <> '') then
+      if not oVentana.Cancelado and (sError = '') then
+        cxGrdDBTabPrin.OptionsView.NoDataToDisplayInfoText := SPagosVacios
+      else
       begin
+        cxGrdDBTabPrin.OptionsView.NoDataToDisplayInfoText := SPulseCargar;
         rFiltros := FiltrosSesion;
         rFiltros.SinFilas := True;
         FRepositorioPersistencia.PrepararConsulta(rFiltros);

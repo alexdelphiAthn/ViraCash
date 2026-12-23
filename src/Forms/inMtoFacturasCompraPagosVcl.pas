@@ -158,12 +158,15 @@ procedure EditarVencimientoEfectoCompraVcl(AEfectos: TDataSet;
 resourcestring
   STitulo = 'Editar vencimiento del efecto';
   SFecha = 'Vencimiento';
+  SReferencia = 'Referencia del documento';
+  SReferenciaLarga = 'La referencia admite hasta %d caracteres.';
   SImporte = 'Importe (la diferencia pasa a otro plazo pendiente)';
   SDatosInvalidos = 'Introduce una fecha y un importe válidos.';
   SEfectoNoPendiente = 'Selecciona un efecto pendiente, sin pagos ni remesa.';
 var
   rCambio: TReprogramacionEfectoCompra;
-  aValores: array[0..1] of string;
+  aValores: array[0..2] of string;
+  CampoRef: TField;
 begin
   if not Assigned(AEfectos) or not AEfectos.Active or AEfectos.IsEmpty then
     ShowMessage_fza(SErrorEfectoCompraNoSeleccionado)
@@ -182,14 +185,27 @@ begin
     if rCambio.FechaAnterior <> 0 then
       aValores[0] := DateToStr(rCambio.FechaAnterior);
     aValores[1] := CurrToStr(rCambio.ImporteAnterior);
-    if InputQuery(STitulo, [SFecha, SImporte], aValores,
+    CampoRef := AEfectos.FieldByName('REFERENCIA_DOCUMENTO_EFEC');
+    rCambio.ReferenciaAnterior := CampoRef.AsString;
+    aValores[2] := rCambio.ReferenciaAnterior;
+    if InputQuery(STitulo, [SFecha, SImporte, SReferencia], aValores,
       function(const Val: array of string): Boolean
       begin
         Result := TryStrToDate(Val[0], rCambio.FechaNueva) and
           (YearOf(rCambio.FechaNueva) >= 1000) and
           TryStrToCurr(Val[1], rCambio.ImporteNuevo);
         if not Result then
-          ShowMessage_fza(SDatosInvalidos);
+          ShowMessage_fza(SDatosInvalidos)
+        else
+        begin
+          rCambio.ReferenciaNueva := Val[2];
+          if Val[2] <> rCambio.ReferenciaAnterior then
+            rCambio.ReferenciaNueva := Trim(Val[2]);
+          Result := (CampoRef.Size <= 0) or
+            (Length(rCambio.ReferenciaNueva) <= CampoRef.Size);
+          if not Result then
+            ShowMessage_fza(Format(SReferenciaLarga, [CampoRef.Size]));
+        end;
       end) then
     begin
       try

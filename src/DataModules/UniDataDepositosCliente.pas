@@ -29,6 +29,7 @@ type
     FUbicacionCaja: TUbicacionSesion;
   public
     procedure AsignarUbicacionCaja(const AUbicacion: TUbicacionSesion);
+    function ExisteCliente(const ACodigo: string): Boolean;
     function ConsultaEnUbicacionActual: Boolean;
   end;
 
@@ -64,6 +65,22 @@ procedure TdmDepositosCliente.AsignarUbicacionCaja(
   const AUbicacion: TUbicacionSesion);
 begin
   FUbicacionCaja := AUbicacion;
+end;
+
+function TdmDepositosCliente.ExisteCliente(const ACodigo: string): Boolean;
+var
+  Q: TUniQuery;
+begin
+  Q := TUniQuery.Create(nil);
+  try
+    Q.Connection := unqryTablaG.Connection;
+    Q.SQL.Text := 'SELECT 1 FROM fza_clientes WHERE CODIGO_CLI_CLI = :CLI';
+    Q.ParamByName('CLI').AsString := Trim(ACodigo);
+    Q.Open;
+    Result := not Q.IsEmpty;
+  finally
+    Q.Free;
+  end;
 end;
 
 function TdmDepositosCliente.ConsultaEnUbicacionActual: Boolean;

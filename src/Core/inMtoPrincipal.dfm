@@ -367,8 +367,8 @@
         Width = 150
       end
       item
-        Alignment = taRightJustify
-        Width = 100
+        Alignment = taCenter
+        Width = 220
       end>
     ParentFont = True
     UseSystemFont = False
@@ -482,7 +482,7 @@
           OnClick = MenuGenericoClick
         end
         object mnuPaises: TMenuItem
-          Caption = 'Paises'
+          Caption = 'Pa'#237'ses'
           ShortCut = 49228
           OnClick = MenuGenericoClick
         end
@@ -516,7 +516,7 @@
         OnClick = mnuBloquearSesionClick
       end
       object mnuInvocarLogin: TMenuItem
-        Caption = 'Cambiar de usuario'
+        Caption = 'Invocar login (cambiar de usuario)'
         ShortCut = 24652
         OnClick = mnuInvocarLoginClick
       end
@@ -552,12 +552,12 @@
         OnClick = MenuGenericoClick
       end
       object FacturarAlbaranes1: TMenuItem
-        Caption = 'Crear borradores de albaranes...'
+        Caption = 'Facturar albaranes...'
         ShortCut = 57411
         OnClick = FacturarAlbaranes1Click
       end
       object Facturas1: TMenuItem
-        Caption = 'Borradores'
+        Caption = 'Facturas de compra'
         ShortCut = 57414
         OnClick = MenuGenericoClick
       end

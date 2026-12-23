@@ -47,12 +47,14 @@ type
     FGrupo: TcxComboBox;
     FPromociones: TArray<TTicketPromocionDiseno>;
     FTituloVale, FMensajeVale: string;
+    function IndiceGrupo: Integer;
     function Grupo: string;
     function Perfil: string;
     function GrupoGuardado: Boolean;
     function EditarGrupoGuardado: Boolean;
     procedure CargarGrupo(Sender: TObject);
     procedure GuardarGrupo(Sender: TObject);
+    procedure EliminarGrupo(Sender: TObject);
     procedure EditarTexto(Sender: TObject);
     procedure EditarFastReport(Sender: TObject);
     procedure Etiqueta(const ATexto: string; AY: Integer);
@@ -207,9 +209,10 @@ begin
   Etiqueta('Grupo de edición', 23);
   FGrupo := TcxComboBox.Create(Self);
   FGrupo.Parent := Self;
-  FGrupo.SetBounds(ScaleValue(235), ScaleValue(18), ScaleValue(432),
+  FGrupo.SetBounds(ScaleValue(169), ScaleValue(18), ScaleValue(352),
     ScaleValue(27));
   FGrupo.Properties.MaxLength := 60;
+  Boton('Eliminar grupo', 529, 17, 138, EliminarGrupo);
   Boton('Guardar grupo', 16, 65, 145, GuardarGrupo);
   Boton('Editar plantillas de texto', 169, 65, 170, EditarTexto);
   Boton('Diseñar en FastReport', 347, 65, 174, EditarFastReport);
@@ -234,9 +237,28 @@ begin
   CargarGrupo(nil);
 end;
 
-function TInformesPersonalizadosTickets.Grupo: string;
+function TInformesPersonalizadosTickets.IndiceGrupo: Integer;
+var
+  I: Integer;
 begin
-  Result := Trim(FGrupo.Text);
+  Result := -1;
+  for I := 0 to FGrupo.Properties.Items.Count - 1 do
+    if SameText(FGrupo.Properties.Items[I], Trim(FGrupo.Text)) then
+    begin
+      Result := I;
+      Break;
+    end;
+end;
+
+function TInformesPersonalizadosTickets.Grupo: string;
+var
+  I: Integer;
+begin
+  I := IndiceGrupo;
+  if I >= 0 then
+    Result := FGrupo.Properties.Items[I]
+  else
+    Result := Trim(FGrupo.Text);
 end;
 
 function TInformesPersonalizadosTickets.Perfil: string;
@@ -246,7 +268,7 @@ end;
 
 function TInformesPersonalizadosTickets.GrupoGuardado: Boolean;
 begin
-  Result := FGrupo.Properties.Items.IndexOf(Grupo) >= 0;
+  Result := IndiceGrupo >= 0;
 end;
 
 function TInformesPersonalizadosTickets.EditarGrupoGuardado: Boolean;
@@ -305,19 +327,53 @@ begin
     begin
       FPerfiles.Escritura.GrabarPerfil(PERFIL_TODOS, cPerfilGruposTicket,
         sNombre, '1');
-      FGrupo.Properties.Items.Add(sNombre);
-    end;
-    ShowMessage_fza('Grupo guardado.');
+      FGrupo.ItemIndex := FGrupo.Properties.Items.Add(sNombre);
+      ShowMessage_fza(Self, 'Grupo guardado.');
+    end
+    else
+      ShowMessage_fza(Self, Format('El grupo «%s» ya existe.', [sNombre]));
   end
   else
     ShowMessage_fza('Indica un nombre de grupo de hasta 60 caracteres.');
+end;
+
+procedure TInformesPersonalizadosTickets.EliminarGrupo(Sender: TObject);
+var
+  Editor: IEditorGruposTicket;
+  Nombre: string;
+  I: Integer;
+begin
+  Nombre := Grupo;
+  I := IndiceGrupo;
+  if I < 0 then
+    ShowMessage_fza(Self, 'Selecciona un grupo guardado.')
+  else if SameText(Nombre, cGrupoEdicionTicketActual) then
+    ShowMessage_fza(Self, 'No se puede eliminar el grupo «Actual».')
+  else if not Supports(FPerfiles.Escritura, IEditorGruposTicket, Editor) then
+    ShowMessage_fza(Self, 'No está disponible la eliminación de grupos.')
+  else if MessageDlg_fza(Self, Format(
+    '¿Eliminar el grupo «%s» y sus plantillas de texto y FastReport?',
+    [Nombre]), mtWarning, [mbYes, mbNo], 0, mbNo) = mrYes then
+  begin
+    if Editor.EliminarGrupoTicket(Nombre) then
+    begin
+      FGrupo.ItemIndex := 0;
+      FGrupo.Properties.Items.Delete(I);
+      CargarGrupo(nil);
+      ShowMessage_fza(Self, 'Grupo eliminado.');
+    end
+    else
+      ShowMessage_fza(Self, 'El grupo está asignado o ya no existe. ' +
+        'Revisa las asignaciones en Parámetros de Caja.');
+  end;
 end;
 
 procedure TInformesPersonalizadosTickets.EditarTexto(Sender: TObject);
 begin
   if EditarGrupoGuardado then
     EditarPlantillasTicketTexto(Self, FPerfiles.Lectura, FPerfiles.Escritura,
-      PERFIL_TODOS, '', '', True, Perfil, FVistaOriginal, FPromociones);
+      PERFIL_TODOS, '', '', True, Perfil, FVistaOriginal, FPromociones,
+      Grupo);
 end;
 
 procedure TInformesPersonalizadosTickets.EditarFastReport(Sender: TObject);

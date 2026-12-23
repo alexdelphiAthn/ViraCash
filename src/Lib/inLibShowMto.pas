@@ -281,7 +281,7 @@ var
 begin
   Result.Formulario := nil;
   Result.Clave := AContexto.Pantalla.Call;
-  Result.Titulo := AContexto.Pantalla.Caption;
+  Result.Titulo := StripHotkey(AContexto.Pantalla.Caption);
   iInstancia := 0;
   if AContexto.Pantalla.NumVentanas > 1 then
   begin
@@ -291,8 +291,10 @@ begin
       iInstancia := CalcularNumeroInstancia(AContexto);
     Result.Clave := AContexto.Pantalla.Call + '#' +
       IntToStr(iInstancia);
-    Result.Titulo := AContexto.Pantalla.Caption + ' ' +
-      IntToStr(iInstancia);
+    // La instancia 1 se reserva para las búsquedas internas.
+    if iInstancia > 2 then
+      Result.Titulo := Result.Titulo + ' ' +
+        IntToStr(iInstancia - 1);
   end;
   Result.Rol := RolAperturaMantenimiento(
     AContexto.Busqueda <> '', iInstancia);
@@ -379,14 +381,14 @@ begin
       try
         oPantalla := AContexto.Pantalla;
         sSufijoTitulo := Copy(ADestino.Titulo,
-          Length(oPantalla.Caption) + 1, MaxInt);
+          Length(StripHotkey(oPantalla.Caption)) + 1, MaxInt);
         AContexto.Gestor.EmbedForm(
           ADestino.Formulario, Result, ADestino.Titulo,
           ADestino.Clave, True,
           IconoPestanaPantalla(AContexto.Pantalla),
           function: string
           begin
-            Result := oPantalla.Caption + sSufijoTitulo;
+            Result := StripHotkey(oPantalla.Caption) + sSufijoTitulo;
           end);
         if Assigned(AContexto.Pantalla.mnMenuItem) then
           AContexto.Gestor.AsignarRecursoIcono(ADestino.Formulario,

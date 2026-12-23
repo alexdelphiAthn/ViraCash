@@ -35,7 +35,7 @@ uses
   inLibFaseCobroPersistenciaIntf,
   inMtoCajaReferenciaPago, System.UITypes, dxGDIPlusClasses, cxImage,
   inLibInformesCajaPersistenciaIntf, inLibCajaPantallaInyeccion,
-  inLibTpvMvcIntf, inLibCajaSubsanacionIntf,
+  inLibTpvMvcIntf, inLibCajaSubsanacionIntf, inLibCajaVentanasIntf,
   JvComponentBase, JvEnterTab, cxLocalization;
 
 type
@@ -68,7 +68,7 @@ type
     NumeroManual: string;
     DatosCobro: TDatosFaseCobro;
   end;
-  TfrmMtoCajaFaseCobro = class(TfrmBase)
+  TfrmMtoCajaFaseCobro = class(TfrmBase, IAtajoCajonCobro)
     pnlPrincipal: TPanel;
     pnlIzquierdo: TPanel;
     pnlDerecho: TPanel;
@@ -295,6 +295,7 @@ type
     procedure DibujarIconoEmail;
     function GetEnviarEmail: Boolean;
   public
+    function UsaF9EnCobro: Boolean;
     function IsShortCut(var Message: TWMKey): Boolean; override;
     constructor Create(
       AOwner: TComponent;
@@ -330,6 +331,7 @@ uses
   inLibControladorVentaTpv,
   inLibTipoCantidad, inLibMensajesVcl, inLibRedondeo,
   UniDataFaseCobroRepositorio,
+  inLibCarnetCliente,
   inMtoCajaSeleccionVale, inMtoModalOpcionesDocumento,
   inLibOpcionesDocumentoIntf, inLibMsgOpcionesDocumento,
   UniDataOpcionesDocumentoRepositorio, Uni,
@@ -1437,6 +1439,11 @@ begin
   end;
 end;
 
+function TfrmMtoCajaFaseCobro.UsaF9EnCobro: Boolean;
+begin
+  Result := MatchStr('F9', FAtajosCobro);
+end;
+
 function TfrmMtoCajaFaseCobro.IsShortCut(var Message: TWMKey): Boolean;
 var
   Tecla: string;
@@ -1748,10 +1755,28 @@ end;
 // y sin porcentaje. El resto de casos, como siempre.
 procedure TfrmMtoCajaFaseCobro.MostrarDescuentoLineal(ABruto,
   ADescuento: Currency);
+var
+  ImporteCarnet: Currency;
 begin
   if FCaptionDtoLineal = '' then
     FCaptionDtoLineal := lblImporteDtoLineal.Caption;
-  if (ADescuento < 0) and (ABruto >= 0) then
+  ImporteCarnet := FDatosCobro.Carnet.ImporteAjustes;
+  if ImporteCarnet > 0 then
+  begin
+    txtPorcenDtoLineal.Text := '';
+    if RedondearACentimos(ADescuento + ImporteCarnet) = 0 then
+    begin
+      lblImporteDtoLineal.Caption := 'Vale del carnet no devuelto';
+      txtTotalDtoLineal.Value := ImporteCarnet;
+    end
+    else
+    begin
+      lblImporteDtoLineal.Caption := 'Dto. con vale del carnet';
+      txtPorcenDtoLineal.Text := FormatCurr('0.00 €', ImporteCarnet);
+      txtTotalDtoLineal.Value := RedondearACentimos(ADescuento);
+    end;
+  end
+  else if (ADescuento < 0) and (ABruto >= 0) then
   begin
     lblImporteDtoLineal.Caption := SCaptionDtoDevueltoCobroCaja;
     txtTotalDtoLineal.Value := RedondearACentimos(-ADescuento);
@@ -1846,8 +1871,37 @@ end;
 procedure TfrmMtoCajaFaseCobro.ActualizarBotonesCreditoYBorrador;
 var
   PermiteCredito, TotalPositivo: Boolean;
+  Excesos: TResultadoValidacion;
 begin
-  TotalPositivo := not FModoSubsanacion and
+  // Tras el Post, con el cambio ya calculado. El aviso en línea evita
+  // interrumpir al cajero cuando va a corregir el importe.
+  Excesos := FDatosCobro.ValidarExcesosPago;
+  if not FDatosCobro.EsDevolucionEconomica then
+  begin
+    lblPendienteCobroAlt.ShowHint := not Excesos.Valido;
+    lblPendienteCobroAlt.Hint := Excesos.Mensaje;
+    if Excesos.Valido then
+    begin
+      lblPendienteCobroAlt.Caption := SCaptionPendienteCobro;
+      lblPendienteCobroAlt.Style.TextColor := TColoresCaja.Actuales.Texto;
+    end
+    else
+    begin
+      lblPendienteCobroAlt.Style.TextColor := clMaroon;
+      if FDatosCobro.ImporteExcesoSinCambio > 0.001 then
+        lblPendienteCobroAlt.Caption := Format('Exceso sin cambio de %m',
+          [FDatosCobro.ImporteExcesoSinCambio])
+      else
+        lblPendienteCobroAlt.Caption := 'Límite de efectivo superado';
+      btnConTicket.Enabled := False;
+      btnSinTicket.Enabled := False;
+      btnSinPrecios.Enabled := False;
+      btnF10.Enabled := False;
+      btnF11.Enabled := False;
+      btnF12.Enabled := False;
+    end;
+  end;
+  TotalPositivo := Excesos.Valido and not FModoSubsanacion and
     (FDatosCobro.ImporteTotalPagar > 0);
   PermiteCredito := TotalPositivo and
     ParametrosCaja.GetBool('vgerVentasCredito', True) and
@@ -2001,6 +2055,8 @@ begin
   begin
     Validacion := FDatosCobro.ValidarSignoPagos;
     if Validacion.Valido then
+      Validacion := FDatosCobro.ValidarExcesosPago;
+    if Validacion.Valido then
       DejarEnCuentaTpv(Sender)
     else
       MessageDlg_fza(Validacion.Mensaje, mtWarning, [mbOK], 0);
@@ -2028,7 +2084,17 @@ begin
   end;
   oInteraccion.Avisar := AvisarRechazoCreditoTpv;
   oInteraccion.ConfirmarAplicacionDevolucion := ConfirmarAplicacionDevolucion;
-  oInteraccion.ValidarDeposito := ValidarDepositoCredito;
+  oInteraccion.ValidarDeposito :=
+    function: Boolean
+    begin
+      Result := ValidarDepositoCredito;
+      if Result and not oEstado.EsClienteVarios then
+        Result := MessageDlg_fza(Self, Format(
+          'Las prendas pasan al almacén de depósitos hasta saldar la cuenta.' +
+          sLineBreak + 'Puede consultarlas en Cta. Cliente (F2).' +
+          sLineBreak + '¿Dejar %m a crédito?', [oEstado.ImportePendiente]),
+          mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes;
+    end;
   oInteraccion.PedirContacto := PedirContactoApartado;
   oInteraccion.EstablecerCredito := EstablecerCreditoTpv;
   oInteraccion.ActualizarVista := ActualizarInterfaz;
@@ -2135,8 +2201,15 @@ end;
 procedure TfrmMtoCajaFaseCobro.FormShow(Sender: TObject);
 var
   Cliente: TClienteFaseCobro;
+  ImporteCarnet: Currency;
 begin
   inherited;
+  Caption := Caption + Format(SUbicacionVentaCaja,
+    [FCodigoEmpresa, FCodigoAlmacen]) + ' · Caja ' + FCodigoCaja;
+  ImporteCarnet := FDatosCobro.Carnet.ImporteAjustes;
+  if ImporteCarnet > 0 then
+    Caption := Caption + ' · Se descuentan ' +
+      FormatCurr('0.00 €', ImporteCarnet) + ' por el vale del carnet';
   FEmailEnvio := Trim(FEmailCliente);
   // Modo rectificación: número de la factura rectificada a la vista
   if FRectificaA <> '' then

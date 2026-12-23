@@ -12,6 +12,8 @@ unit inLibMsgPresupuestos;
 interface
 
 resourcestring
+  SPresupuestoSinPrecio =
+    'La línea de %s tiene precio cero. ¿Desea conservarla sin importe?';
   SCaptionCambiarEstadoPresupuesto = 'Cambiar estado';
   SCaptionRechazarPresupuesto = 'Rechazar';
   SCaptionAnularPresupuesto = 'Anular';

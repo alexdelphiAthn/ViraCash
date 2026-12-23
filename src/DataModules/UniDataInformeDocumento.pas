@@ -656,11 +656,12 @@ begin
   end;
   sPrecio := PrecioLinea(AConfig);
   sDescuento := '';
-  if AConfig.TipoDocumento = tdPresupuesto then
-    sDescuento := 'COALESCE(PORCENTAJE_DTO_PRELIN, 0) AS ' +
-      'PORCENTAJE_DTO, COALESCE(PRECIO_SALIDA_PRELIN / ' +
-      '(CASE WHEN ESIMP_INCL_TARIFA_PRELIN = ''S'' THEN ' +
-      '1 + COALESCE(PORCENTAJE_IVA_PRELIN, 0) / 100 ELSE 1 END), ' +
+  if (AConfig.Sentido = sdVenta) and
+    (AConfig.TipoDocumento in [tdPresupuesto, tdPedido]) then
+    sDescuento := 'COALESCE(PORCENTAJE_DTO' + sSufijo + ', 0) AS ' +
+      'PORCENTAJE_DTO, COALESCE(NULLIF(PRECIO_SALIDA' + sSufijo + ', 0) / ' +
+      '(CASE WHEN ESIMP_INCL_TARIFA' + sSufijo + ' = ''S'' THEN ' +
+      '1 + COALESCE(PORCENTAJE_IVA' + sSufijo + ', 0) / 100 ELSE 1 END), ' +
       sPrecio + ') AS PRECIO_ANTES_DTO, ';
   sVariante := VarianteLinea(AConfig);
   sProveedor := '';
@@ -683,6 +684,9 @@ begin
     SinVacio('DESCRIPCION_ARTICULO' + sSufijo) + ', CODIGO_ART' +
     sSufijo + ', ''''), ' + SinVacio('CONCAT_WS('' · '', ' +
     SinVacio(sVariante) + ', ' + SinVacio(sTallas) + ')') + ')';
+  if (AConfig.Sentido = sdVenta) and (AConfig.TipoDocumento = tdAlbaran) then
+    sDetalle := 'CONCAT_WS(' + SALTO_SQL + ', ' + sDetalle +
+      ', CONCAT(''Lote: '', NULLIF(TRIM(L.LOTE_ALBLIN), '''')))';
   FLineas.SQL.Text :=
     'SELECT LINEA' + sSufijo + ' AS LINEA, CODIGO_ART' + sSufijo +
     ' AS ARTICULO, CODIGO_UNIDAD' + sSufijo + ' AS SKU, ' +
@@ -692,7 +696,10 @@ begin
     'DESCRIPCION_ARTICULO' + sSufijo + ' AS DESCRIPCION, ' +
     sVariante + ' AS VARIACION, ' + sTallas + ' AS TALLAS, ' +
     sDetalle + ' AS DETALLE, ' +
-    'COALESCE(TIPO_CANTIDAD_ARTICULO' + sSufijo + ', '''') AS UNIDAD, ' +
+    'CASE WHEN ABS(CANTIDAD' + sSufijo + ') = 1 AND ' +
+    'UPPER(TRIM(TIPO_CANTIDAD_ARTICULO' + sSufijo + ')) = ''UDS'' ' +
+    'THEN ''Ud'' ELSE COALESCE(TIPO_CANTIDAD_ARTICULO' + sSufijo +
+    ', '''') END AS UNIDAD, ' +
     'CANTIDAD' + sSufijo + ' AS CANTIDAD, ' + sPrecio +
     ' AS PRECIO, ' + sDescuento +
     'PORCENTAJE_IVA' + sSufijo + ' AS IVA, ' +

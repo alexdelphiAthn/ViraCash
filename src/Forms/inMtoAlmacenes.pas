@@ -89,6 +89,7 @@ type
     cxdbtxtdtALMACEN_ORIGEN_ACTUAL_ALM: TcxDBLookupComboBox;
     cxdbtxtdtALMACEN_DESTINO_ACTUAL_ALM: TcxDBLookupComboBox;
     lblTipoUso: TcxLabel;
+    lblAyudaUso: TcxLabel;
     cxdbtxtdtTIPO_USO_ALM: TcxDBComboBox;
     lblCodigoPadre: TcxLabel;
     cxdbtxtdtCODIGO_PADRE_ALM: TcxDBLookupComboBox;
@@ -114,9 +115,11 @@ type
     procedure tvAlmacenesCajasNavigatorButtonClick(Sender: TObject;
       AButtonIndex: Integer; var ADone: Boolean);
     procedure InsertarCaja;
+    procedure CancelarEnAlmacen(Sender: TObject);
     function ConfirmarBorradoCaja: Boolean;
   public
     dmmAlmacenes: TdmAlmacenes;
+    function TextoConfirmacionBorrado: string; override;
     procedure CrearTablaPrincipal; override;
     procedure ResetForm; override;
   end;
@@ -136,10 +139,45 @@ procedure ForceReferenceToClass(C: TClass); begin end;
 
 { TfrmMtoAlmacenes }
 
+function TfrmMtoAlmacenes.TextoConfirmacionBorrado: string;
+var
+  Texto, Nombre: string;
+begin
+  Texto := dsTablaG.DataSet.FieldByName('CODIGO_ALM_ALM').AsString;
+  Nombre := Trim(dsTablaG.DataSet.FieldByName('NOMBRE_ALM_ALM').AsString);
+  if Nombre <> '' then
+    Texto := Texto + ' - ' + Nombre;
+  Result := Format(SPreguntaBorrarAlmacen, [Texto]);
+end;
+
+procedure TfrmMtoAlmacenes.CancelarEnAlmacen(Sender: TObject);
+var
+  Codigo: string;
+  Datos: TDataSet;
+begin
+  Datos := dsTablaG.DataSet;
+  Codigo := '';
+  if Datos.State in [dsEdit, dsInsert] then
+    Codigo := dmmAlmacenes.CodigoAntesDeCambios;
+  btnCancelarClick(Sender);
+  if (Codigo <> '') and (Datos.State = dsBrowse) and
+     (Datos.FieldByName('CODIGO_ALM_ALM').AsString <> Codigo) then
+    Datos.Locate('CODIGO_ALM_ALM', Codigo, []);
+end;
+
 procedure TfrmMtoAlmacenes.CrearTablaPrincipal;
 begin
   inherited;
   dmmAlmacenes := tdmDataModule as TdmAlmacenes;
+  btnCancelar.OnClick := CancelarEnAlmacen;
+  chkESACTIVO_ALM.Hint := SAyudaActivoAlmacen;
+  chkESACTIVO_ALM.ShowHint := True;
+  chkESFISICO_ALM.Hint := SAyudaFisicoAlmacen;
+  chkESFISICO_ALM.ShowHint := True;
+  cxdbtxtdtTIPO_USO_ALM.Hint := SAyudaUsoAlmacen;
+  cxdbtxtdtTIPO_USO_ALM.ShowHint := True;
+  lblAyudaUso.Caption := SAyudaActivoAlmacen + sLineBreak +
+    SAyudaFisicoAlmacen + sLineBreak + SAyudaUsoAlmacen;
   pkFieldName := 'CODIGO_ALM_ALM';
   txtCODIGO_EMPRESA_ALM.Properties.ListSource :=
     dmmAlmacenes.dsEmpresasLookup;
@@ -206,14 +244,23 @@ end;
 procedure TfrmMtoAlmacenes.InsertarCaja;
 var
   oSitio: TWinControl;
+  Aviso: string;
 begin
+  if dmmAlmacenes.EsAlmacenTransito then
+  begin
+    ShowMessage_fza(SCajaEnAlmacenTransito);
+    Exit;
+  end;
   oSitio := tvAlmacenesCajas.Site;
   if (not oSitio.Focused) and oSitio.CanFocus then
     oSitio.SetFocus;
   try
     dmmAlmacenes.PrepararCambioCajas;
+    Aviso := STextoParaUsarLaCajaNuevaEnElComun;
+    if dmmAlmacenes.qryAlmacenesCajas.IsEmpty then
+      Aviso := Aviso + sLineBreak + sLineBreak + SAvisoCajaAuxiliar;
     tvAlmacenesCajas.DataController.Append;
-    ShowMessage_fza(STextoParaUsarLaCajaNuevaEnElComun);
+    ShowMessage_fza(Aviso);
   except
     on E: Exception do
     begin

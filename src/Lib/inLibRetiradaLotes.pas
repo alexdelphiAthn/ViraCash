@@ -21,6 +21,9 @@ function ValidarOrdenRetirada(const AOrden: TOrdenRetiradaLotes): string;
 function MismaSolicitudRetirada(const A, B: TOrdenRetiradaLotes): Boolean;
 function TextoMotivoRetirada(AMotivo: TMotivoRetiradaLote): string;
 function CrearIdRetirada: string;
+function ReferenciaRetirada(const AOrden: TOrdenRetiradaLotes): string;
+function MotivoInicialRetirada(const AOrden: TOrdenRetiradaLotes):
+  TMotivoRetiradaLote;
 
 const
   MOTIVOS_BAJA_SIN_LOTE: array[0..3] of TMotivoRetiradaLote =
@@ -31,6 +34,37 @@ implementation
 uses
   System.SysUtils, System.Math, System.Generics.Collections,
   inLibMsgRetiradaLotes;
+
+function ReferenciaRetirada(const AOrden: TOrdenRetiradaLotes): string;
+begin
+  Result := AOrden.Id;
+  if not AOrden.EsBajaSinLote and (Length(AOrden.Lineas) > 0) and
+     (AOrden.Lineas[0].NumeroMovimiento <> '') then
+    Result := 'RL/' + AOrden.Lineas[0].NumeroMovimiento;
+end;
+
+function MotivoInicialRetirada(const AOrden: TOrdenRetiradaLotes):
+  TMotivoRetiradaLote;
+var
+  Linea: TLineaRetiradaLote;
+  Vencidos, Vigentes: Integer;
+begin
+  Vencidos := 0;
+  Vigentes := 0;
+  for Linea in AOrden.Lineas do
+    if Linea.FechaCaducidad > 0 then
+    begin
+      if Trunc(Linea.FechaCaducidad) < Date then
+        Inc(Vencidos)
+      else
+        Inc(Vigentes);
+    end;
+  Result := mrlOtro;
+  if (Vencidos > 0) and (Vencidos = Length(AOrden.Lineas)) then
+    Result := mrlCaducidad
+  else if (Vigentes > 0) and (Vigentes = Length(AOrden.Lineas)) then
+    Result := mrlProximaCaducidad;
+end;
 
 function CrearIdRetirada: string;
 var
@@ -85,7 +119,10 @@ begin
        (Trim(AOrden.AlmacenDestino) <> '') then
       Result := SErrorBajaSinLoteLinea
     else if not (AOrden.Motivo in [mrlMerma, mrlRotura, mrlRobo, mrlOtro]) then
-      Result := SErrorBajaSinLoteMotivo;
+      Result := SErrorBajaSinLoteMotivo
+    else if (AOrden.Motivo = mrlOtro) and
+            (Trim(AOrden.Observaciones) = '') then
+      Result := SFaltaDetalleBaja;
   end
   else if Length(AOrden.Lineas) = 0 then
     Result := SErrorRetiradaSinLineas;
@@ -95,6 +132,10 @@ begin
       if Result = '' then
       begin
         Result := ValidarLinea(rLinea, AOrden.EsBajaSinLote);
+        if (Result = '') and (AOrden.Motivo = mrlCaducidad) and
+           ((rLinea.FechaCaducidad <= 0) or
+            (Trunc(rLinea.FechaCaducidad) >= Date)) then
+          Result := Format(SErrorFechaRetirada, [rLinea.Lote]);
         sClave := UpperCase(rLinea.CodigoAlmacen + '|' +
           rLinea.CodigoSku + '|' + rLinea.Lote);
         if oClaves.ContainsKey(sClave) then
@@ -119,6 +160,7 @@ begin
     SameText(A.Usuario, B.Usuario) and
     SameText(A.Empleado, B.Empleado) and
     (A.Motivo = B.Motivo) and
+    (Trim(A.Observaciones) = Trim(B.Observaciones)) and
     (A.EsUrgente = B.EsUrgente) and
     (A.EsBajaSinLote = B.EsBajaSinLote) and
     SameText(A.AlmacenDestino, B.AlmacenDestino) and

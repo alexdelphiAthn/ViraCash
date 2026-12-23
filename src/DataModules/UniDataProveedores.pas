@@ -18,6 +18,7 @@ unit UniDataProveedores;
 interface
 
 uses
+  inLibMsgComun,
   inLibRegistroPantallas,
   System.SysUtils, System.Classes, UniDataGen, Data.DB, MemDS, DBAccess,
   Uni, inLibUser, UniDataConn;
@@ -50,6 +51,7 @@ type
     // combo la necesita desde el primer momento.
     unqryPaises: TUniQuery;
     dsPaises: TDataSource;
+    procedure unqryTablaGBeforeDelete(DataSet: TDataSet);
     procedure unqryTablaGAfterInsert(DataSet: TDataSet);
     procedure unqryTablaGBeforePost(DataSet: TDataSet);
     procedure DataModuleCreate(Sender: TObject);
@@ -752,6 +754,14 @@ begin
     ActualizarIvaExentoIntracomunitarioPorPais(sPais);
   end;
   GetCodigoAutoProveedor;
+end;
+
+procedure TdmProveedores.unqryTablaGBeforeDelete(DataSet: TDataSet);
+begin
+  if ExisteFila('SELECT 1 FROM fza_compras_sesiones ' +
+    'WHERE CODIGO_PRV_SES = :C',
+    [DataSet.FieldByName('CODIGO_PRV_PRV').AsString]) then
+    raise EValidacionBBDD.Create(SProveedorEnSesiones);
 end;
 
 initialization

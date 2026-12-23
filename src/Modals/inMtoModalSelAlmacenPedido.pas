@@ -184,8 +184,10 @@ begin
   oTipo.AlmacenObligatorio := True;
   Result := Default(TConfiguracionOpcionesDocumento);
   Result.Titulo := STituloAlbaranPedidoCompraOpcionesDocumento;
+  Result.SoloAlmacenEstandar := True;
   Result.Aviso := Format(SAvisoDocumentoOrigenOpcionesDocumento,
-    [FEntrada.SeriePedido, FEntrada.NumeroPedido]);
+    [FEntrada.SeriePedido, FEntrada.NumeroPedido]) + ' ' +
+    SAvisoDestinoAlbaran;
   Result.Tipos := [oTipo];
   Result.Propuesta.Empresa := FEntrada.CodigoEmpresa;
   Result.Propuesta.Almacen := AlmacenPropuesto;
@@ -202,7 +204,7 @@ begin
     CampoLista(CLAVE_TEMPORADA, SCaptionTemporadaOpcionesDocumento,
       sTemporada, Temporadas)];
   oExistente := CampoLista(CLAVE_EXISTENTE,
-    SCaptionAnadirADocumentoOpcionesDocumento, '', AlbaranesAbiertos);
+    SCaptionDestinoAlbaran, '', AlbaranesAbiertos);
   oExistente.DeshabilitaConValor := [codSerie, codNumero, codFecha,
     codFormaPago];
   // Reservar la misma fila antes y después de la primera recepción.

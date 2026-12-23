@@ -3,6 +3,7 @@
   Width = 522
   PixelsPerInch = 120
   inherited unqryTablaG: TUniQuery
+    BeforeDelete = unqryTablaGBeforeDelete
     Connection = dmConn.conUni
     SQL.Strings = (
       'SELECT * FROM fza_formas_pago'
@@ -154,7 +155,8 @@
   end
   object unqryTiposEfecto: TUniQuery
     SQL.Strings = (
-      'SELECT CODIGO_TEFE, DESCRIPCION_TEFE'
+      'SELECT CODIGO_TEFE, CASE WHEN TRIM(DESCRIPCION_TEFE) = ''Pagare'''
+      ' THEN :PAGARE ELSE DESCRIPCION_TEFE END AS DESCRIPCION_TEFE'
       '  FROM fza_tipos_efecto'
       ' WHERE ESACTIVO_TEFE = '#39'S'#39
       ' ORDER BY ORDEN_TEFE, CODIGO_TEFE')

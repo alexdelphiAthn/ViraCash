@@ -132,7 +132,7 @@ type
         spnNumMinVtas: TcxSpinEdit;
         lblAlmacenesVentas: TcxLabel;
         chkLstAlmacenesVentas: TcxCheckListBox;
-        chkFiltrarStockAlmacenVenta: TcxCheckBox;
+        chkFiltrarStockAlmacenVenta: TCheckBox;
         lblStockMaximoAlmacenVenta: TcxLabel;
         spnStockMaximoAlmacenVenta: TcxSpinEdit;
 
@@ -224,6 +224,7 @@ type
 
     // Despues de cargar el preview, los hijos pueden ajustar columnas
     procedure ConfigurarPreviewExtra; virtual;
+    procedure LimpiarFiltrosExtra; virtual;
 
     // Resumen que se muestra sobre el grid de previsualizacion.
     function TextoResumenPreview(ANumeroRegistros: Integer): string; virtual;
@@ -316,6 +317,8 @@ begin
   CargarProveedores;
   CargarPropiedades;
   CargarAlmacenes;
+  chkLstAlmacenes.OnEditValueChanged := chkLstAlmacenesClickCheck;
+  ActualizarContadores;
 
   // Aplicar caption del checkbox excluir-ya-cargados
   chkExcluirYaCargados.Caption := TextoExcluirYaCargados;
@@ -415,6 +418,7 @@ procedure TfrmModalAddBlockBase.FormClose(Sender: TObject;
 var
   i: Integer;
 begin
+  chkLstAlmacenes.OnEditValueChanged := nil;
   // Liberar los TStringList que cuelgan de los items del CheckListBox
   for i := 0 to chkLstAlmacenes.Items.Count - 1 do
     if chkLstAlmacenes.Items[i].ItemObject is TStringList then
@@ -747,6 +751,10 @@ begin
   ActualizarContadores;
 end;
 
+procedure TfrmModalAddBlockBase.LimpiarFiltrosExtra;
+begin
+end;
+
 procedure TfrmModalAddBlockBase.btnLimpiarFiltrosClick(Sender: TObject);
 var
   i: Integer;
@@ -754,6 +762,7 @@ begin
   if MessageDlg_fza(SPreguntaLimpiarFiltrosAddBlock, mtConfirmation,
     [mbYes, mbNo], 0) = mrYes then
   begin
+    LimpiarFiltrosExtra;
     btnQuitarSelFamiliasClick(nil);
     tvProveedores.DataController.ClearSelection;
     tvPropValores.DataController.ClearSelection;
@@ -781,7 +790,7 @@ end;
 
 procedure TfrmModalAddBlockBase.ActualizarContadores;
 var
-  i, n: Integer;
+  n: Integer;
 begin
   lblSelFamilias.Caption := Format(SCaptionNumSeleccionados,
     [Length(RecogerCodigosFamiliaSeleccionados)]);
@@ -790,9 +799,7 @@ begin
   lblSelPropiedades.Caption := Format(SCaptionNumSeleccionados,
     [Length(RecogerIdsValorPropiedadSeleccionados)]);
 
-  n := 0;
-  for i := 0 to chkLstAlmacenes.Items.Count - 1 do
-    if chkLstAlmacenes.Items[i].Checked then Inc(n);
+  n := Length(RecogerCodigosAlmacenesSeleccionados);
   lblSelAlmacenes.Caption := Format(SCaptionNumSeleccionados, [n]);
 
   if chkSoloConStock.Checked then

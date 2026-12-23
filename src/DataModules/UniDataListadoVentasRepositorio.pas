@@ -119,7 +119,13 @@ begin
   try
     // FZ-ISSUE-864: repartir la cuota historica por tramo, antes de
     // filtrar articulos. El acumulado conserva hasta el ultimo centimo.
-    Anyadir('WITH BASES_RECARGO AS (');
+    Anyadir('WITH RECURSIVE FAMILIAS AS (');
+    Anyadir(' SELECT CODIGO_FAM_FAM FROM fza_articulos_familias');
+    Anyadir(' WHERE :pFAM <> '''' AND CODIGO_FAM_FAM = :pFAM');
+    Anyadir(' UNION DISTINCT');
+    Anyadir(' SELECT H.CODIGO_FAM_FAM FROM fza_articulos_familias H');
+    Anyadir(' JOIN FAMILIAS P ON P.CODIGO_FAM_FAM = H.CODIGO_PADRE_FAM');
+    Anyadir('), BASES_RECARGO AS (');
     // La empresa de la linea puede ser NULL en documentos historicos.
     // Usar siempre la cabecera, igual que en el filtro de empresa.
     Anyadir(' SELECT f.CODIGO_EMP_FAC AS CODIGO_EMP_FACLIN,');
@@ -162,8 +168,11 @@ begin
     Anyadir('       CONCAT(fl.`SERIE_FAC_FACLIN`, ''.'',');
     Anyadir('              fl.`NUMERO_FAC_FACLIN`) AS `DOCUMENTO_FAC`,');
     Anyadir('       f.`TIPO_FAC`,');
-    Anyadir('       f.`FASE_FAC`,');
-    Anyadir('       ' + SQL_MARCA_EMITIDA + ' AS ESCONSOLIDADA_FAC,');
+    Anyadir('       CASE f.FASE_FAC WHEN ''SIN_VERIFACTU'' THEN');
+    Anyadir('       ''Sin Verifactu'' ELSE REPLACE(f.FASE_FAC, ''_'', '' '')');
+    Anyadir('       END AS FASE_FAC,');
+    Anyadir('       IF((' + SQL_MARCA_EMITIDA + ') = ''S'', ''Sí'', ''No'')');
+    Anyadir('         AS ESCONSOLIDADA_FAC,');
     Anyadir('       COALESCE(fl.`CODIGO_ALM_FACLIN`,');
     Anyadir('                f.`CODIGO_ALM_FAC`) AS `CODIGO_ALM_FACLIN`,');
     Anyadir('       CASE WHEN TRIM(COALESCE(f.`CODIGO_CLI_FAC`,');
@@ -183,7 +192,13 @@ begin
     Anyadir('       fl.`CODIGO_ART_FACLIN`,');
     Anyadir('       fl.`CODIGO_UNIDAD_FACLIN`,');
     Anyadir('       fl.`DESCRIPCION_ARTICULO_FACLIN`,');
-    Anyadir('       fl.`DESCRIPCION_VARIACION_FACLIN`,');
+    Anyadir('       COALESCE(NULLIF(fl.DESCRIPCION_VARIACION_FACLIN, ''''),');
+    Anyadir('         NULLIF(CONCAT_WS('' / '', NULLIF(fl.ATTR1_VALOR_FACLIN,');
+    Anyadir('          ''''), NULLIF(fl.ATTR2_VALOR_FACLIN, ''''),');
+    Anyadir('          NULLIF(fl.ATTR3_VALOR_FACLIN, ''''),');
+    Anyadir('          NULLIF(fl.ATTR4_VALOR_FACLIN, ''''),');
+    Anyadir('          NULLIF(fl.ATTR5_VALOR_FACLIN, '''')), ''''))');
+    Anyadir('         AS DESCRIPCION_VARIACION_FACLIN,');
     Anyadir('       COALESCE(ap.`REF_PROVEEDOR_AP`, '''')');
     Anyadir('         AS `REF_PROVEEDOR`,');
     // Conserva el dato historico y recupera el maestro solo si falta.
@@ -216,7 +231,10 @@ begin
     // FZ-ISSUE-432: las facturas creadas desde albarán antes del script
     // 817 no llevan precio de salida; vale el precio de la línea en los
     // términos de su tarifa.
-    Anyadir('       COALESCE(NULLIF(fl.`PRECIO_SALIDA_FACLIN`, 0),');
+    Anyadir('       COALESCE(CASE WHEN fl.CODIGO_ART_FACLIN = ''ANTICIPO''');
+    Anyadir('         THEN COALESCE(NULLIF(fl.PRECIO_VENTA_CIVA_ARTICULO_FACLIN,');
+    Anyadir('              0), fl.TOTAL_FACLIN / NULLIF(fl.CANTIDAD_FACLIN, 0))');
+    Anyadir('         END, NULLIF(fl.PRECIO_SALIDA_FACLIN, 0),');
     Anyadir('         CASE WHEN fl.`ESIMP_INCL_TARIFA_FACLIN` = ''S''');
     Anyadir('              THEN fl.`PRECIO_VENTA_CIVA_ARTICULO_FACLIN`');
     Anyadir('              ELSE fl.`PRECIO_VENTA_SIVA_ARTICULO_FACLIN`');
@@ -288,7 +306,8 @@ begin
     Anyadir('   AND f.CODIGO_EMP_FAC = :pEMPRESA');
     Anyadir('   AND (:pFAM = '''' OR');
     Anyadir('        COALESCE(NULLIF(TRIM(fl.`CODIGO_FAM_FACLIN`), ''''),');
-    Anyadir('                 art.`CODIGO_FAM_ART`) = :pFAM)');
+    Anyadir('                 art.CODIGO_FAM_ART) IN');
+    Anyadir('                 (SELECT CODIGO_FAM_FAM FROM FAMILIAS))');
     Anyadir('   AND (:pPRV = '''' OR');
     Anyadir('        COALESCE(NULLIF(TRIM(fl.`CODIGO_PRV_FACLIN`), ''''),');
     Anyadir('                 ap.`CODIGO_PRV_AP`) = :pPRV)');
@@ -302,7 +321,10 @@ begin
     Anyadir(SQLExcluirTicketSustituido(
       'f.CODIGO_EMP_FAC', 'f.SERIE_FAC', 'f.NUMERO_FAC'));
     Anyadir('       ) L');
-    Anyadir(' WHERE (:pTMP = '''' OR L.`TEMPORADA_ART` = :pTMP)');
+    Anyadir(' WHERE (:pTMP = '''' OR L.TEMPORADA_ART = :pTMP)');
+    Anyadir('   AND (:pSER = '''' OR L.SERIE_FAC_FACLIN = :pSER)');
+    Anyadir('   AND (:pCLI = '''' OR L.CODIGO_CLI_FAC = :pCLI)');
+    Anyadir('   AND (:pALM = '''' OR L.CODIGO_ALM_FACLIN = :pALM)');
     Anyadir(' ORDER BY L.`FECHA_FAC` DESC, L.`SERIE_FAC_FACLIN`,');
     Anyadir('          L.`NUMERO_FAC_FACLIN`, L.`LINEA_FACLIN`');
     Result := Lineas.Text;
@@ -436,6 +458,9 @@ begin
     Consulta.ParamByName('pDESDE').AsDateTime := AFiltro.FechaDesde;
     Consulta.ParamByName('pHASTA').AsDateTime := AFiltro.FechaHastaExclusiva;
     Consulta.ParamByName('pFAM').AsString := AFiltro.Familia;
+    Consulta.ParamByName('pSER').AsString := AFiltro.Serie;
+    Consulta.ParamByName('pCLI').AsString := AFiltro.Cliente;
+    Consulta.ParamByName('pALM').AsString := AFiltro.Almacen;
     Consulta.ParamByName('pPRV').AsString := AFiltro.Proveedor;
     Consulta.ParamByName('pTMP').AsString := AFiltro.Temporada;
     if AFiltro.SoloConsolidadas then

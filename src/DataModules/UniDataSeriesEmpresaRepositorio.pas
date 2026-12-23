@@ -83,7 +83,7 @@ end;
 
 const
   SQL_TIPOS_DOCUMENTO =
-    'SELECT DOC.TIPO_DOC, ' +
+    'SELECT DOC.TIPO_DOC, TD.DESCRIPCION_TIPO_DOCUMENTO_TD, ' +
     '       CASE ' +
     '         WHEN DOC.TIPO_DOC IN (''AB'', ''AE'', ''AV'', ''PC'', ''PE'') ' +
     '           OR LOWER(COALESCE(TD.TABLA_ORIGEN_TIPO_DOCUMENTO_TD, ' +
@@ -92,7 +92,7 @@ const
     '                    '''')) LIKE ''%pedido%'' ' +
     '         THEN ''N'' ' +
     '         WHEN DOC.TIPO_DOC IN ' +
-    '              (''VE'', ''DE'', ''DV'', ''TR'', ''TA'', ''TP'') ' +
+    '          (''FC'', ''VE'', ''DE'', ''DV'', ''TR'', ''TA'', ''TP'') ' +
     '         THEN ''S'' ELSE ''N'' ' +
     '       END AS ESCAJA ' +
     '  FROM (SELECT CODIGO_TIPO_DOCUMENTO_TD AS TIPO_DOC ' +
@@ -202,6 +202,8 @@ begin
       SetLength(Result, Posicion + 1);
       Result[Posicion].Codigo :=
         Consulta.FieldByName('TIPO_DOC').AsString;
+      Result[Posicion].Descripcion :=
+        Trim(Consulta.FieldByName('DESCRIPCION_TIPO_DOCUMENTO_TD').AsString);
       Result[Posicion].UsaCaja :=
         Consulta.FieldByName('ESCAJA').AsString = 'S';
       Consulta.Next;

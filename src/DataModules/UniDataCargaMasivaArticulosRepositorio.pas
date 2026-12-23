@@ -1252,6 +1252,9 @@ begin
         oSql.Add('AND (LOCATE(:P_BUSCAR_CODIGO, a.CODIGO_ART_ART) > 0 ' +
           'OR LOCATE(:P_BUSCAR_DESCRIPCION, a.DESCRIPCION_ART) > 0)');
     end;
+    if (AContexto.Modo = mcSesionTarifa) and
+       (AFiltros.TextoArticulo <> '') then
+      oSql.Add('AND FIND_IN_SET(a.CODIGO_ART_ART, :P_CODIGOS_EXACTOS) > 0');
     if AFiltros.ExcluirYaCargados and (AContexto.Modo <> mcPromocion) then
       oSql.Add('AND ' + CondicionExcluirCargados(AContexto));
     if (AContexto.Modo = mcInventario) and AFiltros.SoloNegativos then
@@ -1347,6 +1350,7 @@ begin
     'P_STOCK_MAXIMO_ALMACEN_VENTA',
     AFiltros.StockMaximoAlmacenVenta);
   Cadena('P_TEMPORADA', AFiltros.Temporada);
+  Cadena('P_CODIGOS_EXACTOS', AFiltros.TextoArticulo);
   Cadena('P_BUSCAR_CODIGO', AFiltros.TextoArticulo);
   Cadena('P_BUSCAR_DESCRIPCION', AFiltros.TextoArticulo);
   Cadena('P_TARIFA_CHK', AContexto.CodigoTarifa);

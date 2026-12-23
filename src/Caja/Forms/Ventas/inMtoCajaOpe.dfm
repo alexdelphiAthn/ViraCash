@@ -1,6 +1,6 @@
 ﻿inherited frmMtoOpeCaja: TfrmMtoOpeCaja
   Caption = 'Operaci'#243'n de Caja'
-  ClientHeight = 405
+  ClientHeight = 610
   ClientWidth = 1353
   Font.Charset = ANSI_CHARSET
   Font.Height = -19
@@ -60,6 +60,7 @@
       Width = 203
     end
     object lblNombreCliente: TcxLabel
+      Properties.ShowAccelChar = False
       Left = 694
       Top = 31
       AutoSize = False
@@ -678,7 +679,6 @@
             Properties.EditFormat = '0.00 %'
             Properties.Increment = 0.100000000000000000
             Properties.LargeIncrement = 1.000000000000000000
-            Properties.MaxValue = 100.000000000000000000
             Properties.UseCtrlIncrement = True
             Properties.OnEditValueChanged = tvDescuentoPropertiesEditValueChanged
             Width = 43
@@ -749,6 +749,16 @@
             DataBinding.FieldName = 'PRECIO_ORIGINAL_DEP'
             Visible = False
             VisibleForCustomization = False
+          end
+          object tvTarifaLinea: TcxGridDBColumn
+            Caption = 'Tarifa'
+            DataBinding.FieldName = 'CODIGO_TAR_FACLIN'
+            PropertiesClassName = 'TcxTextEditProperties'
+            Properties.ReadOnly = True
+            OnGetDisplayText = tvTarifaLineaGetDisplayText
+            Options.Editing = False
+            Options.Focusing = False
+            Width = 60
           end
         end
         object cxgrdlvlLineasOpe: TcxGridLevel

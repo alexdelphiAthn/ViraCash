@@ -34,6 +34,9 @@ function CrearPersistenciaArqueo(
   AConexion: TUniConnection;
   AEnviarVentasWs: Boolean = False): IArqueoPersistencia;
 
+procedure DesvincularCierre(AConexion: TUniConnection;
+  const ACodigo: string);
+
 implementation
 
 uses
@@ -188,29 +191,7 @@ begin
     begin
       // La referencia distingue la retirada de los gastos del turno.
       // Las retiradas antiguas se grababan fuera del rango del arqueo.
-      oConsulta.SQL.Text :=
-        'DELETE O FROM fza_caja_operaciones O ' +
-        'JOIN fza_caja_arqueos A ON A.CODIGO_ARQ = O.CODIGO_ARQUEO_OPCAJA ' +
-        'WHERE O.CODIGO_ARQUEO_OPCAJA = :ARQUEO ' +
-        'AND O.TIPO_OPERACION_OPCAJA = ''GC'' ' +
-        'AND O.CODIGO_EMP_OPCAJA = A.CODIGO_EMP_ARQ ' +
-        'AND O.CODIGO_ALM_OPCAJA = A.CODIGO_ALM_ARQ ' +
-        'AND O.CODIGO_CAJA_OPCAJA = A.CODIGO_CAJA_ARQ ' +
-        'AND (O.FECHA_OPERACION_OPCAJA > A.FECHA_HASTA_ARQ ' +
-        'OR (O.SERIE_REF_ORIGEN_OPCAJA = ''ARQUEO'' ' +
-        'AND O.NUMERO_REF_ORIGEN_OPCAJA = A.CODIGO_ARQ))';
-      oConsulta.ParamByName('ARQUEO').AsString := sCodigo;
-      oConsulta.Execute;
-      oConsulta.SQL.Text :=
-        'UPDATE fza_caja_operaciones SET CODIGO_ARQUEO_OPCAJA = NULL ' +
-        'WHERE CODIGO_ARQUEO_OPCAJA = :ARQUEO';
-      oConsulta.ParamByName('ARQUEO').AsString := sCodigo;
-      oConsulta.Execute;
-      oConsulta.SQL.Text :=
-        'DELETE FROM fza_caja_arqueos_recuento ' +
-        'WHERE CODIGO_ARQ_ARQR = :ARQUEO';
-      oConsulta.ParamByName('ARQUEO').AsString := sCodigo;
-      oConsulta.Execute;
+      DesvincularCierre(AConexion, sCodigo);
       oConsulta.SQL.Text :=
         'DELETE FROM fza_caja_arqueos WHERE CODIGO_ARQ = :ARQUEO';
       oConsulta.ParamByName('ARQUEO').AsString := sCodigo;
@@ -218,6 +199,44 @@ begin
     end;
   finally
     oConsulta.Free;
+  end;
+end;
+
+procedure DesvincularCierre(AConexion: TUniConnection;
+  const ACodigo: string);
+var
+  Consulta: TUniQuery;
+begin
+  if not AConexion.InTransaction then
+    raise EInvalidOpException.Create(STextoFaltaLaTransaccionDeLaVentaCaja);
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := AConexion;
+    Consulta.SQL.Text :=
+      'DELETE O FROM fza_caja_operaciones O ' +
+      'JOIN fza_caja_arqueos A ON A.CODIGO_ARQ = O.CODIGO_ARQUEO_OPCAJA ' +
+      'WHERE O.CODIGO_ARQUEO_OPCAJA = :ARQUEO ' +
+      'AND O.TIPO_OPERACION_OPCAJA = ''GC'' ' +
+      'AND O.CODIGO_EMP_OPCAJA = A.CODIGO_EMP_ARQ ' +
+      'AND O.CODIGO_ALM_OPCAJA = A.CODIGO_ALM_ARQ ' +
+      'AND O.CODIGO_CAJA_OPCAJA = A.CODIGO_CAJA_ARQ ' +
+      'AND (O.FECHA_OPERACION_OPCAJA > A.FECHA_HASTA_ARQ ' +
+      'OR (O.SERIE_REF_ORIGEN_OPCAJA = ''ARQUEO'' ' +
+      'AND O.NUMERO_REF_ORIGEN_OPCAJA = A.CODIGO_ARQ))';
+    Consulta.ParamByName('ARQUEO').AsString := ACodigo;
+    Consulta.Execute;
+    Consulta.SQL.Text :=
+      'UPDATE fza_caja_operaciones SET CODIGO_ARQUEO_OPCAJA = NULL ' +
+      'WHERE CODIGO_ARQUEO_OPCAJA = :ARQUEO';
+    Consulta.ParamByName('ARQUEO').AsString := ACodigo;
+    Consulta.Execute;
+    Consulta.SQL.Text :=
+      'DELETE FROM fza_caja_arqueos_recuento ' +
+      'WHERE CODIGO_ARQ_ARQR = :ARQUEO';
+    Consulta.ParamByName('ARQUEO').AsString := ACodigo;
+    Consulta.Execute;
+  finally
+    Consulta.Free;
   end;
 end;
 
@@ -448,9 +467,17 @@ begin
     Query.SQL.Text :=
       'SELECT COALESCE(MAX(CAST(SUBSTRING(CODIGO_ARQ, 10)' +
       '       AS UNSIGNED)), 0) AS ULTIMO' +
-      '  FROM fza_caja_arqueos' +
-      ' WHERE CODIGO_ARQ LIKE :pBASE';
-    Query.ParamByName('pBASE').AsString := sBase + '%';
+      ' FROM (' +
+      ' SELECT CODIGO_ARQ FROM fza_caja_arqueos ' +
+      ' WHERE CODIGO_ARQ LIKE :pBASE UNION ALL ' +
+      ' SELECT CODIGO_ARQ_ARQR FROM fza_caja_arqueos_recuento ' +
+      ' WHERE CODIGO_ARQ_ARQR LIKE :pDETALLE UNION ALL ' +
+      ' SELECT CODIGO_ARQUEO_OPCAJA FROM fza_caja_operaciones ' +
+      ' WHERE CODIGO_ARQUEO_OPCAJA LIKE :pOPERACION) AS USADOS';
+    // También se reservan los números con restos de borrados antiguos.
+    Query.ParamByName('pBASE').AsString := sBase + '-%';
+    Query.ParamByName('pDETALLE').AsString := sBase + '-%';
+    Query.ParamByName('pOPERACION').AsString := sBase + '-%';
     Query.Open;
     iSeq := Query.FieldByName('ULTIMO').AsInteger + 1;
   finally

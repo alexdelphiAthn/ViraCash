@@ -125,26 +125,26 @@ var
 begin
   oAlbaran := Default(TTipoOpcionesDocumento);
   oAlbaran.Codigo := TIPO_ALBARAN;
-  oAlbaran.Nombre := SNombreAlbaranCompraOpcionesDocumento;
+  oAlbaran.Nombre := SSesionAlbaranConStock;
   oAlbaran.AlmacenObligatorio := True;
   oPedido := oAlbaran;
   oPedido.Codigo := TIPO_PEDIDO;
-  oPedido.Nombre := SNombrePedidoCompraOpcionesDocumento;
+  oPedido.Nombre := SSesionPedidoSinStock;
   oAmbos := oAlbaran;
   oAmbos.Codigo := TIPO_PEDIDO_Y_ALBARAN;
   oAmbos.Contador := TIPO_ALBARAN;
-  oAmbos.Nombre := SNombrePedidoYAlbaranCompraOpcionesDocumento;
+  oAmbos.Nombre := SSesionAmbosConStock;
   Result := Default(TConfiguracionOpcionesDocumento);
   Result.Titulo := STituloSesionCompraOpcionesDocumento;
   Result.Tipos := [oAlbaran, oPedido, oAmbos];
   Result.Propuesta.Empresa := AEstado.Empresa;
   Result.Propuesta.Almacen := ADefectos.Almacen;
-  Result.Propuesta.Tipo := TIPO_ALBARAN;
-  if AEstado.GeneraPedido then
-    if AEstado.GeneraAlbaran then
+  Result.Propuesta.Tipo := TIPO_PEDIDO;
+  if AEstado.GeneraAlbaran then
+    if AEstado.GeneraPedido then
       Result.Propuesta.Tipo := TIPO_PEDIDO_Y_ALBARAN
     else
-      Result.Propuesta.Tipo := TIPO_PEDIDO;
+      Result.Propuesta.Tipo := TIPO_ALBARAN;
   Result.Propuesta.Fecha := FechaCreacionPropuesta(AEstado.FechaSesion, Date);
   Result.Propuesta.Hora := Time;
   Result.Propuesta.FormaPago := AEstado.FormaPago;

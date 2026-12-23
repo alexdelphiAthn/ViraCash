@@ -971,8 +971,11 @@ begin
     '       G.NUMERO_COBRO_GAR = COALESCE(NULLIF(:NUMERO, ''''), ' +
     '         G.NUMERO_COBRO_GAR), ' +
     '       G.INSTANTE_MODIF = NOW(), G.USUARIO_MODIF = :USUARIO ' +
-    ' WHERE G.ID_GAR = :ID AND ' + SQL_REPARACION_ABIERTA);
+    ' WHERE G.ID_GAR = :ID AND ' + SQL_REPARACION_ABIERTA +
+    ' AND (G.FECHA_RECEPCION_GAR IS NULL OR ' +
+    'DATE(G.FECHA_RECEPCION_GAR) <= :ENTREGA)');
   try
+    oConsulta.ParamByName('ENTREGA').AsDate := AFecha;
     oConsulta.ParamByName('FECHA').AsDate := AFecha;
     oConsulta.ParamByName('ESTADO').AsString := ESTADO_GARANTIA_RESUELTA;
     oConsulta.ParamByName('RESOLUCION').AsString :=

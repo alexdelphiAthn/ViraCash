@@ -42,7 +42,7 @@ type
     function ListarTemporadas: TCadenasAppParam;
     function ListarNifsEmpresas: TCadenasAppParam;
     function ListarTarifas: TCadenasAppParam;
-    function ListarAmbitos: TCadenasAppParam;
+    function ListarAmbitos: TAmbitosAppParam;
     function ListarFormatosInforme(
       const AInforme, APrefijo: string
     ): TCadenasAppParam;
@@ -127,14 +127,34 @@ begin
     'CODIGO_TAR_ARTTAR');
 end;
 
-function TRepositorioAppParamUniDAC.ListarAmbitos: TCadenasAppParam;
+function TRepositorioAppParamUniDAC.ListarAmbitos: TAmbitosAppParam;
+var
+  Consulta: TUniQuery;
+  I: Integer;
 begin
-  Result := ListarConsulta(
-    'SELECT ''Todos'' AS AMBITO ' +
-    ' UNION SELECT GRUPO_USUGRP FROM fza_usuarios_grupos ' +
-    ' UNION SELECT USUARIO_USU FROM fza_usuarios ' +
-    ' ORDER BY AMBITO',
-    'AMBITO');
+  Result := nil;
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := FConexion;
+    Consulta.SQL.Text :=
+      'SELECT GRUPO_USUGRP AS NOMBRE, GRUPO_USUGRP AS GRUPO, ' +
+      '0 AS ES_USUARIO FROM fza_usuarios_grupos ' +
+      'UNION ALL SELECT USUARIO_USU, GRUPO_USU, 1 FROM fza_usuarios ' +
+      'ORDER BY ES_USUARIO DESC, NOMBRE';
+    Consulta.Open;
+    SetLength(Result, Consulta.RecordCount);
+    I := 0;
+    while not Consulta.Eof do
+    begin
+      Result[I].Nombre := Consulta.FieldByName('NOMBRE').AsString;
+      Result[I].Grupo := Consulta.FieldByName('GRUPO').AsString;
+      Result[I].EsUsuario := Consulta.FieldByName('ES_USUARIO').AsInteger <> 0;
+      Inc(I);
+      Consulta.Next;
+    end;
+  finally
+    Consulta.Free;
+  end;
 end;
 
 function TRepositorioAppParamUniDAC.ListarFormatosInforme(
@@ -195,6 +215,8 @@ begin
     iValor := 0;
     while not oConsulta.Eof do
     begin
+      Result[iValor].Origen :=
+        oConsulta.FieldByName('USUARIO_GRUPO_USUPER').AsString;
       Result[iValor].Subclave :=
         oConsulta.FieldByName('SUBKEY_USUPER').AsString;
       Result[iValor].Valor :=

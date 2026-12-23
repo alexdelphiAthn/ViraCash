@@ -411,49 +411,85 @@
                   TabOrder = 2
                   Width = 220
                 end
+                object lblDIRECCION1_EMPRESA_PRE: TcxLabel
+                  Left = 12
+                  Top = 74
+                  Caption = 'Direcci'#243'n'
+                  Transparent = True
+                end
                 object txtDIRECCION1_EMPRESA_PRE: TcxDBTextEdit
                   Left = 12
-                  Top = 84
+                  Top = 94
                   DataBinding.DataField = 'DIRECCION1_EMPRESA_PRE'
                   DataBinding.DataSource = dsTablaG
                   TabOrder = 3
                   Width = 350
                 end
+                object lblDIRECCION2_EMPRESA_PRE: TcxLabel
+                  Left = 372
+                  Top = 74
+                  Caption = 'Complemento'
+                  Transparent = True
+                end
                 object txtDIRECCION2_EMPRESA_PRE: TcxDBTextEdit
                   Left = 372
-                  Top = 84
+                  Top = 94
                   DataBinding.DataField = 'DIRECCION2_EMPRESA_PRE'
                   DataBinding.DataSource = dsTablaG
                   TabOrder = 4
                   Width = 250
                 end
+                object lblPOBLACION_EMPRESA_PRE: TcxLabel
+                  Left = 12
+                  Top = 124
+                  Caption = 'Poblaci'#243'n'
+                  Transparent = True
+                end
                 object txtPOBLACION_EMPRESA_PRE: TcxDBTextEdit
                   Left = 12
-                  Top = 116
+                  Top = 144
                   DataBinding.DataField = 'POBLACION_EMPRESA_PRE'
                   DataBinding.DataSource = dsTablaG
                   TabOrder = 5
                   Width = 200
                 end
+                object lblPROVINCIA_EMPRESA_PRE: TcxLabel
+                  Left = 220
+                  Top = 124
+                  Caption = 'Provincia'
+                  Transparent = True
+                end
                 object txtPROVINCIA_EMPRESA_PRE: TcxDBTextEdit
                   Left = 220
-                  Top = 116
+                  Top = 144
                   DataBinding.DataField = 'PROVINCIA_EMPRESA_PRE'
                   DataBinding.DataSource = dsTablaG
                   TabOrder = 6
                   Width = 200
                 end
+                object lblCODIGO_POSTAL_EMPRESA_PRE: TcxLabel
+                  Left = 428
+                  Top = 124
+                  Caption = 'C'#243'd. postal'
+                  Transparent = True
+                end
                 object txtCODIGO_POSTAL_EMPRESA_PRE: TcxDBTextEdit
                   Left = 428
-                  Top = 116
+                  Top = 144
                   DataBinding.DataField = 'CODIGO_POSTAL_EMPRESA_PRE'
                   DataBinding.DataSource = dsTablaG
                   TabOrder = 7
                   Width = 80
                 end
+                object lblNOMBRE_PAI_EMPRESA_PRE: TcxLabel
+                  Left = 516
+                  Top = 124
+                  Caption = 'Pa'#237's'
+                  Transparent = True
+                end
                 object txtNOMBRE_PAI_EMPRESA_PRE: TcxDBTextEdit
                   Left = 516
-                  Top = 116
+                  Top = 144
                   DataBinding.DataField = 'NOMBRE_PAI_EMPRESA_PRE'
                   DataBinding.DataSource = dsTablaG
                   TabOrder = 8
@@ -470,81 +506,141 @@
                 TabOrder = 0
                 Height = 192
                 Width = 920
-                object txtRAZON_SOCIAL_CLIENTE_PRE: TcxDBTextEdit
+                object lblRAZON_SOCIAL_CLIENTE_PRE: TcxLabel
                   Left = 12
                   Top = 24
+                  Caption = 'Raz'#243'n social'
+                  Transparent = True
+                end
+                object txtRAZON_SOCIAL_CLIENTE_PRE: TcxDBTextEdit
+                  Left = 12
+                  Top = 44
                   DataBinding.DataField = 'RAZON_SOCIAL_CLIENTE_PRE'
                   DataBinding.DataSource = dsTablaG
                   TabOrder = 0
                   Width = 320
                 end
-                object txtNIF_CLIENTE_PRE: TcxDBTextEdit
+                object lblNIF_CLIENTE_PRE: TcxLabel
                   Left = 342
                   Top = 24
+                  Caption = 'NIF'
+                  Transparent = True
+                end
+                object txtNIF_CLIENTE_PRE: TcxDBTextEdit
+                  Left = 342
+                  Top = 44
                   DataBinding.DataField = 'NIF_CLIENTE_PRE'
                   DataBinding.DataSource = dsTablaG
                   TabOrder = 1
                   Width = 130
                 end
-                object txtEMAIL_CLIENTE_PRE: TcxDBTextEdit
+                object lblEMAIL_CLIENTE_PRE: TcxLabel
                   Left = 482
                   Top = 24
+                  Caption = 'Email'
+                  Transparent = True
+                end
+                object txtEMAIL_CLIENTE_PRE: TcxDBTextEdit
+                  Left = 482
+                  Top = 44
                   DataBinding.DataField = 'EMAIL_CLIENTE_PRE'
                   DataBinding.DataSource = dsTablaG
                   TabOrder = 2
                   Width = 220
                 end
-                object txtMOVIL_CLIENTE_PRE: TcxDBTextEdit
+                object lblMOVIL_CLIENTE_PRE: TcxLabel
                   Left = 712
                   Top = 24
+                  Caption = 'M'#243'vil'
+                  Transparent = True
+                end
+                object txtMOVIL_CLIENTE_PRE: TcxDBTextEdit
+                  Left = 712
+                  Top = 44
                   DataBinding.DataField = 'MOVIL_CLIENTE_PRE'
                   DataBinding.DataSource = dsTablaG
                   TabOrder = 3
                   Width = 130
                 end
+                object lblDIRECCION1_CLIENTE_PRE: TcxLabel
+                  Left = 12
+                  Top = 74
+                  Caption = 'Direcci'#243'n'
+                  Transparent = True
+                end
                 object txtDIRECCION1_CLIENTE_PRE: TcxDBTextEdit
                   Left = 12
-                  Top = 60
+                  Top = 94
                   DataBinding.DataField = 'DIRECCION1_CLIENTE_PRE'
                   DataBinding.DataSource = dsTablaG
                   TabOrder = 4
                   Width = 350
                 end
+                object lblDIRECCION2_CLIENTE_PRE: TcxLabel
+                  Left = 372
+                  Top = 74
+                  Caption = 'Complemento'
+                  Transparent = True
+                end
                 object txtDIRECCION2_CLIENTE_PRE: TcxDBTextEdit
                   Left = 372
-                  Top = 60
+                  Top = 94
                   DataBinding.DataField = 'DIRECCION2_CLIENTE_PRE'
                   DataBinding.DataSource = dsTablaG
                   TabOrder = 5
                   Width = 250
                 end
+                object lblPOBLACION_CLIENTE_PRE: TcxLabel
+                  Left = 12
+                  Top = 124
+                  Caption = 'Poblaci'#243'n'
+                  Transparent = True
+                end
                 object txtPOBLACION_CLIENTE_PRE: TcxDBTextEdit
                   Left = 12
-                  Top = 96
+                  Top = 144
                   DataBinding.DataField = 'POBLACION_CLIENTE_PRE'
                   DataBinding.DataSource = dsTablaG
                   TabOrder = 6
                   Width = 200
                 end
+                object lblPROVINCIA_CLIENTE_PRE: TcxLabel
+                  Left = 220
+                  Top = 124
+                  Caption = 'Provincia'
+                  Transparent = True
+                end
                 object txtPROVINCIA_CLIENTE_PRE: TcxDBTextEdit
                   Left = 220
-                  Top = 96
+                  Top = 144
                   DataBinding.DataField = 'PROVINCIA_CLIENTE_PRE'
                   DataBinding.DataSource = dsTablaG
                   TabOrder = 7
                   Width = 200
                 end
+                object lblCODIGO_POSTAL_CLIENTE_PRE: TcxLabel
+                  Left = 428
+                  Top = 124
+                  Caption = 'C'#243'd. postal'
+                  Transparent = True
+                end
                 object txtCODIGO_POSTAL_CLIENTE_PRE: TcxDBTextEdit
                   Left = 428
-                  Top = 96
+                  Top = 144
                   DataBinding.DataField = 'CODIGO_POSTAL_CLIENTE_PRE'
                   DataBinding.DataSource = dsTablaG
                   TabOrder = 8
                   Width = 80
                 end
+                object lblNOMBRE_PAI_CLIENTE_PRE: TcxLabel
+                  Left = 516
+                  Top = 124
+                  Caption = 'Pa'#237's'
+                  Transparent = True
+                end
                 object txtNOMBRE_PAI_CLIENTE_PRE: TcxDBTextEdit
                   Left = 516
-                  Top = 96
+                  Top = 144
                   DataBinding.DataField = 'NOMBRE_PAI_CLIENTE_PRE'
                   DataBinding.DataSource = dsTablaG
                   TabOrder = 9
@@ -561,65 +657,113 @@
                 TabOrder = 0
                 Height = 192
                 Width = 920
-                object txtNOMBRE_CLI_ENVIO_PRE: TcxDBTextEdit
+                object lblNOMBRE_CLI_ENVIO_PRE: TcxLabel
                   Left = 12
                   Top = 24
+                  Caption = 'Destinatario'
+                  Transparent = True
+                end
+                object txtNOMBRE_CLI_ENVIO_PRE: TcxDBTextEdit
+                  Left = 12
+                  Top = 44
                   DataBinding.DataField = 'NOMBRE_CLI_ENVIO_PRE'
                   DataBinding.DataSource = dsTablaG
                   TabOrder = 0
                   Width = 320
                 end
-                object txtMOVIL_CLIENTE_ENVIO_PRE: TcxDBTextEdit
+                object lblMOVIL_CLIENTE_ENVIO_PRE: TcxLabel
                   Left = 342
                   Top = 24
+                  Caption = 'M'#243'vil'
+                  Transparent = True
+                end
+                object txtMOVIL_CLIENTE_ENVIO_PRE: TcxDBTextEdit
+                  Left = 342
+                  Top = 44
                   DataBinding.DataField = 'MOVIL_CLIENTE_ENVIO_PRE'
                   DataBinding.DataSource = dsTablaG
                   TabOrder = 1
                   Width = 130
                 end
+                object lblDIRECCION1_CLIENTE_ENVIO_PRE: TcxLabel
+                  Left = 12
+                  Top = 74
+                  Caption = 'Direcci'#243'n'
+                  Transparent = True
+                end
                 object txtDIRECCION1_CLIENTE_ENVIO_PRE: TcxDBTextEdit
                   Left = 12
-                  Top = 60
+                  Top = 94
                   DataBinding.DataField = 'DIRECCION1_CLIENTE_ENVIO_PRE'
                   DataBinding.DataSource = dsTablaG
                   TabOrder = 2
                   Width = 350
                 end
+                object lblDIRECCION2_CLIENTE_ENVIO_PRE: TcxLabel
+                  Left = 372
+                  Top = 74
+                  Caption = 'Complemento'
+                  Transparent = True
+                end
                 object txtDIRECCION2_CLIENTE_ENVIO_PRE: TcxDBTextEdit
                   Left = 372
-                  Top = 60
+                  Top = 94
                   DataBinding.DataField = 'DIRECCION2_CLIENTE_ENVIO_PRE'
                   DataBinding.DataSource = dsTablaG
                   TabOrder = 3
                   Width = 250
                 end
+                object lblPOBLACION_CLIENTE_ENVIO_PRE: TcxLabel
+                  Left = 12
+                  Top = 124
+                  Caption = 'Poblaci'#243'n'
+                  Transparent = True
+                end
                 object txtPOBLACION_CLIENTE_ENVIO_PRE: TcxDBTextEdit
                   Left = 12
-                  Top = 96
+                  Top = 144
                   DataBinding.DataField = 'POBLACION_CLIENTE_ENVIO_PRE'
                   DataBinding.DataSource = dsTablaG
                   TabOrder = 4
                   Width = 200
                 end
+                object lblPROVINCIA_CLIENTE_ENVIO_PRE: TcxLabel
+                  Left = 220
+                  Top = 124
+                  Caption = 'Provincia'
+                  Transparent = True
+                end
                 object txtPROVINCIA_CLIENTE_ENVIO_PRE: TcxDBTextEdit
                   Left = 220
-                  Top = 96
+                  Top = 144
                   DataBinding.DataField = 'PROVINCIA_CLIENTE_ENVIO_PRE'
                   DataBinding.DataSource = dsTablaG
                   TabOrder = 5
                   Width = 200
                 end
+                object lblCODIGO_POSTAL_CLIENTE_ENVIO_PRE: TcxLabel
+                  Left = 428
+                  Top = 124
+                  Caption = 'C'#243'd. postal'
+                  Transparent = True
+                end
                 object txtCODIGO_POSTAL_CLIENTE_ENVIO_PRE: TcxDBTextEdit
                   Left = 428
-                  Top = 96
+                  Top = 144
                   DataBinding.DataField = 'CODIGO_POSTAL_CLIENTE_ENVIO_PRE'
                   DataBinding.DataSource = dsTablaG
                   TabOrder = 6
                   Width = 80
                 end
+                object lblNOMBRE_PAI_CLIENTE_ENVIO_PRE: TcxLabel
+                  Left = 516
+                  Top = 124
+                  Caption = 'Pa'#237's'
+                  Transparent = True
+                end
                 object txtNOMBRE_PAI_CLIENTE_ENVIO_PRE: TcxDBTextEdit
                   Left = 516
-                  Top = 96
+                  Top = 144
                   DataBinding.DataField = 'NOMBRE_PAI_CLIENTE_ENVIO_PRE'
                   DataBinding.DataSource = dsTablaG
                   TabOrder = 7

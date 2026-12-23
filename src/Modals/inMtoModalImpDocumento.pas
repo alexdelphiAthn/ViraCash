@@ -185,7 +185,9 @@ begin
   CrearInformeDocumento(frxrprt1, FDatos.Cabecera, oLineas,
     FDatos.Impuestos, NombreInformeDocumento(
       FConfiguracion.TipoDocumento, FConfiguracion.Sentido), sTercero,
-    FConfiguracion.TipoDocumento = tdPresupuesto, bPedidoCompra, FHorizontal);
+    (FConfiguracion.Sentido = sdVenta) and
+    (FConfiguracion.TipoDocumento in [tdPresupuesto, tdPedido]),
+    bPedidoCompra, FHorizontal);
   frxReportOrigen.AssignAll(frxrprt1);
 end;
 
@@ -245,8 +247,9 @@ procedure TfrmPrintDocumento.DescribirSelecciones(
 var
   Datos: TDataSet;
 begin
-  inherited;
-  if Assigned(FDatos.Cabecera) then
+  if FConfiguracion.Sentido = sdCompra then
+    inherited;
+  if (FConfiguracion.Sentido = sdCompra) and Assigned(FDatos.Cabecera) then
   begin
     Datos := FDatos.Cabecera.DataSet;
     if not Datos.IsEmpty then
@@ -293,7 +296,8 @@ begin
         FormatoPorcentajePuntosExcel),
      ColumnaInforme('TOTAL', STextoTotalFacturas, 1, '%n',
         FormatoEuroExcel)];
-  if FConfiguracion.TipoDocumento = tdPresupuesto then
+  if (FConfiguracion.Sentido = sdVenta) and
+    (FConfiguracion.TipoDocumento in [tdPresupuesto, tdPedido]) then
     ALineas := ALineas + [
       ColumnaInforme('PRECIO_ANTES_DTO', STextoPrecioAntesDelDescuentoFacturas,
         2, '%n',

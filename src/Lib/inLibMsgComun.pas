@@ -16,6 +16,62 @@ unit inLibMsgComun;
 interface
 
 resourcestring
+  SPreguntaCambioRegistro =
+    'Hay cambios pendientes. ¿Desea guardarlos antes de continuar?';
+  SAyudaActivoAlmacen =
+    'Activo permite elegir el almacén en las operaciones habituales.';
+  SAyudaFisicoAlmacen =
+    'Es físico indica que la mercancía se guarda en una ubicación ' +
+    'real. Desmárquelo si solo representa stock virtual.';
+  SAyudaUsoAlmacen =
+    'Tipo de uso indica la función del almacén. En depósito o tránsito ' +
+    'puede ser físico o virtual. Los de tránsito no admiten cajas.';
+  SAlmacenEmpresaInexistente =
+    'La empresa seleccionada para el almacén no existe.';
+  SProveedorEnSesiones =
+    'No se puede borrar el proveedor. Se usa en sesiones de compra.';
+  SFormaPagoEnSesiones =
+    'La forma de pago se usa en sesiones de compra.';
+  STarifaPresupuestos =
+    'No se puede borrar la tarifa. Se usa en presupuestos.';
+  SNombreTarifaRequerido =
+    'Indique el nombre de la tarifa.';
+  SFamiliaNombreRequerido =
+    'Indique el nombre de la familia.';
+  SFamiliaCiclo =
+    'El padre elegido crea un ciclo en el árbol de familias.';
+  SFamiliaConHijas =
+    'Esta familia tiene subfamilias. Reasígnelas antes de borrarla.';
+  SFamiliaConArticulos =
+    'Hay artículos asignados a esta familia.';
+  SAlpha2Repetido =
+    'El código Alpha2 ya pertenece a otro país.';
+  SPaisEnProveedores =
+    'Hay proveedores asignados a este país.';
+  SUnidadDecimales =
+    'Los decimales no pueden ser negativos.';
+  SUnidadFactor =
+    'El factor de conversión debe ser mayor que cero.';
+  SUnidadArticulos =
+    'Esta unidad de medida se usa en artículos.';
+  SPropiedadTipoFalta =
+    'Seleccione el tipo de valor de la propiedad.';
+  SValorPropRepetido =
+    'El valor ya existe en esta propiedad.';
+  SPropAsignada =
+    'La propiedad tiene asignaciones. Retírelas antes de borrarla.';
+  SValorPropAsignado =
+    'Hay artículos con este valor de propiedad.';
+  SVariacionRepetida =
+    'Ya existe un tipo de variación con este código.';
+  SVariacionConArticulos =
+    'El tipo de variación está asignado a artículos o SKU.';
+  SAtributoEnColecciones =
+    'El atributo se usa en colecciones.';
+  SNombreColeccionRepetido =
+    'Ya existe una colección con ese nombre para el atributo.';
+  SOrdenNegativo =
+    'El orden no puede ser negativo.';
   SCerrarPestana = 'Cerrar pestaña';
   SDesdockarPestana = 'Desacoplar';
   SDockarPestana = 'Acoplar';
@@ -76,6 +132,15 @@ resourcestring
   SDetalleErrorMySQL = sLineBreak + '(MySQL %d: %s)';
   SErrorAbrirConsultaOpe =
     '[ConsultaOpe] Error abriendo %s: %s';
+  SPreguntaGuardarNifEmpresa =
+    'Cambiar el NIF puede invalidar la licencia y afectar a Verifactu. ' +
+    'Revise los datos fiscales, los certificados y la instalación SIF.' +
+    sLineBreak + sLineBreak +
+    'Al guardar, ViraCash se reiniciará y le pedirá iniciar sesión ' +
+    'de nuevo. ¿Desea continuar?';
+  SInfoNifEmpresaGuardado =
+    'Se ha guardado el nuevo NIF. Al aceptar se reiniciará ViraCash. ' +
+    'Vuelva a iniciar sesión para comprobar la licencia.';
   SPreguntaCambioCriticoEmpresa =
     'Atención: %s una empresa puede anular la licencia del programa o ' +
     'invalidar el sistema Verifactu existente.' + sLineBreak + sLineBreak +
@@ -105,6 +170,9 @@ resourcestring
     'La empresa debe tener marcado "Hacer coincidir calendario natural ' +
     'con tokens" antes de usar una serie tokenizada. ' +
     'Si no utiliza tokens, añada las series una a una con Añadir Serie.';
+  SAvisoEntidadBancariaDesconocida =
+    'La entidad %s del IBAN no está en el catálogo. Se conserva el banco ' +
+    'seleccionado. Revise la cuenta en Empresas > Bancos.';
   SInfoCuentaEmpresaSinIban =
     'La cuenta seleccionada no tiene IBAN. Complétalo en Empresas > Bancos.';
   SErrorIbanEmpresa =
@@ -136,8 +204,15 @@ resourcestring
   SErrorCodigoGrupoIva =
     '%s no es un valor de registro válido para el campo Código de Grupos ' +
     'de IVA';
-  SErrorDosGruposIvaPredeterminados =
-    'No es posible marcar dos grupos de IVA como Grupo de IVA por Defecto';
+  SErrorZonaIvaPredeterminadaExistente =
+    'La zona de IVA por defecto es %s - %s.' + #13#10 +
+    'Desmárquela y grabe antes de marcar otra.';
+  SErrorBorrarZonaIvaEnUso =
+    'No se puede borrar la zona de IVA %s porque está en uso:' + #13#10 +
+    '%s' + #13#10 +
+    'Asigne antes otra zona a esos registros.';
+  SUsoZonaIvaEmpresa = 'Empresa %s - %s';
+  SUsoZonaIvaTipo = 'Tipo de IVA %s - %s';
   SErrorContextoSesionPerfilesNoConfigurado =
     'No se ha configurado el contexto de sesión.';
   SErrorAlmacenAjenoDocumento =
@@ -246,9 +321,14 @@ resourcestring
     'nueva serie.';
   SErrorEmpresaCrearSeriesNoSeleccionada =
     'Selecciona una empresa antes de crear sus series.';
+  SSerieEmpresaCompraFA = 'Factura de compra (contador FP)';
+  SContadorEmpresaCompraFP = 'Contador de compra (serie FA)';
   SInfoSeriesEmpresaCreadas =
     'Creadas %d series. Omitidas %d ya existentes.';
   SErrorEmpresaNoSeleccionada = 'No hay empresa seleccionada.';
+  SErrorNifClienteTraspasos =
+    'El NIF del cliente %s no coincide con el de la empresa %s. ' +
+    'Revise ambas fichas antes de volver a enlazarlos.';
   SInfoClienteTraspasosAlGrabar =
     'El cliente de traspasos se crea solo al grabar la empresa nueva.';
   SInfoClienteTraspasosCreado =
@@ -302,6 +382,8 @@ resourcestring
     'Este registro puede DESACTIVARSE en lugar de eliminarse' + sLineBreak +
     'para conservar el histórico.';
   SDescripcionHijosGenerica = 'registros asociados';
+  SAccionDesactivarRegistro = 'Desactivar';
+  SAccionEliminarRegistro = 'Eliminar definitivamente';
   STextoOpcionesBorradoRegistro =
     sLineBreak + sLineBreak +
     'Sí       = Desactivar (recomendado)' + sLineBreak +
@@ -728,6 +810,12 @@ resourcestring
     'TVigilanteTotalMaximoLinea: falta el lector del máximo.';
   STextoLaConexionDeValoresAutomaticosNoEstaComun =
     'La conexión de valores automáticos no está activa.';
+  SCajaEnAlmacenTransito =
+    'Un almacén de tránsito no puede tener cajas. Solo se usa en traspasos.';
+  SPreguntaBorrarAlmacen = '¿Desea eliminar el almacén «%s»?';
+  SAvisoCajaAuxiliar =
+    'Al guardar la primera caja, ViraCash crea también la caja 99 ' +
+    '«Caja auxiliar» para devoluciones entre empresas.';
   STextoParaUsarLaCajaNuevaEnElComun =
     'Para usar la caja nueva en el TPV, configure sus series de ' +
     'factura simplificada y rectificativa en Archivo > Empresas > ' +

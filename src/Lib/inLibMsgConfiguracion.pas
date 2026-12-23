@@ -25,7 +25,13 @@ resourcestring
                                   ' de password de la Base de Datos.';
   SErrorDecryptPass = 'Falló en la lectura y desencriptación' +
                                   ' de password.';
-  SErrorAuthPass = 'La contraseña de usuario no es correcta. ';
+  SErrorAuthPass = 'El usuario o la contraseña no son correctos.';
+  SIndicarUsuarioLogon = 'Escribe el nombre de usuario.';
+  SAvisoPerfilSoloLectura =
+    'El perfil es de solo lectura. Puedes entrar, pero los cambios de ' +
+    'conexión y las preferencias de acceso no se guardarán. Para ' +
+    'conservarlos, usa una copia del perfil en una carpeta con permisos ' +
+    'de escritura.';
   SScriptSuccess = 'El script se ejecutó exitosamente.';
   SFailLoadScriptBBDD = 'No existe script de creación de BD, ' +
                                'instalación fallida';
@@ -52,15 +58,18 @@ resourcestring
   SSolicitudPassBBDD = 'Introduzca password de la BBDD';
   SScriptEjecutado = 'El script se ejecutó exitosamente';
   SScriptNoEjecutado = 'El script no fue ejecutado';
+  SEstadoBBDDConectado = 'Conectado';
+  SEstadoBBDDSinConexion = 'Sin conexión';
   SErrorConexionServidorBBDD =
-    'No se pudo conectar al servidor MySQL/MariaDB:' + sLineBreak +
-    '%s' + sLineBreak + sLineBreak +
-    'Revise la configuración pulsando "Configurar BBDD".';
+    'No se ha podido establecer la conexión con la base de datos.';
   SErrorConexionSinContrasenaBBDD =
-    'El perfil de conexión no tiene contraseña de base de datos.' +
-    sLineBreak + sLineBreak +
-    'Escríbala en "Configurar Base de Datos" y vuelva a entrar.' +
-    sLineBreak + sLineBreak + 'Detalle: %s';
+    'Falta la contraseña de la base de datos. Escríbela en el campo ' +
+    'Contraseña de la configuración y pulsa Probar Conexión.';
+  SErrorAccesoBaseLogon =
+    'La base de datos no existe o el usuario no tiene permiso para abrirla.';
+  SErrorCredencialesLogon =
+    'El servidor ha rechazado el usuario o la contraseña de la conexión.';
+  SRevisarConexionLogon = 'Revise los datos de conexión en «%s».';
   SErrorEstructuraBBDD =
     '%s' + sLineBreak + sLineBreak +
     'Puede usar "Subir script" para crear/actualizar la base de datos, ' +
@@ -303,7 +312,7 @@ resourcestring
     'No se han configurado los parámetros de aplicación editables.';
   // FZ-ISSUE-755: sin plural que dependa del número («1 parámetros»).
   SInfoParametrosGuardados =
-    'Parámetros guardados (%d) para: %s';
+    'Se han guardado %d parámetros para %s.';
   SAvisoReiniciarMenusTrazabilidad =
     'Reinicie ViraCash para actualizar los menús de garantías, ' +
     'lotes y números de serie.';
@@ -438,6 +447,25 @@ resourcestring
   SErrorUsuarioNuevoSinContrasena =
     'El usuario %s no tiene contraseña. Póngasela con ' +
     '«Cambiar Contraseña» antes de grabarlo.';
+  SErrorBorrarGrupoConUsuarios =
+    'No se puede borrar el grupo %s porque tiene usuarios:' + sLineBreak +
+    '%s' + sLineBreak +
+    'Páselos antes a otro grupo.';
+  SErrorGrupoSinGrabarMiembros =
+    'Grabe el grupo antes de añadirle usuarios.';
+  SErrorMiembroGrupoNoExiste =
+    'El usuario %s no existe.' + sLineBreak +
+    'Créelo antes en Otros > Usuarios, Grupos y Perfiles > Usuarios, ' +
+    'con su contraseña y su tienda.';
+  SErrorMiembroYaEnGrupo =
+    'El usuario %s ya está en este grupo.';
+  SPreguntaCambiarUsuarioGrupo =
+    'El usuario %s está en el grupo %s.' + sLineBreak +
+    '¿Pasarlo al grupo %s?';
+  SPreguntaSacarUsuarioGrupo =
+    '¿Sacar a %s del grupo %s?' + sLineBreak +
+    'Su cuenta no se borra, pero se queda sin permisos hasta que se le ' +
+    'asigne otro grupo.';
   SErrorUsuarioUbicacionDefecto =
     'Revise la empresa, el almacén y la caja por defecto antes de grabar.' +
     sLineBreak + '%s' + sLineBreak +
@@ -602,15 +630,41 @@ resourcestring
   SAccionActivarWebPermisos =
     'Activar/desactivar web';
   SCategoriaCajaBuscarPermisos =
-    'Caja (TPV) - Buscar / Modificar';
+    'Caja - Buscar y modificar ventas';
   SCategoriaCajaPermisos =
-    'Caja (TPV)';
+    'Caja - Operaciones y acceso a datos';
   SCategoriaArqueoPermisos =
     'Arqueo';
   SCategoriaMenusOcultosPermisos =
     'Menús no visibles';
   SCategoriaOtrosPermisos =
-    'Otros';
+    'Permisos adicionales';
+  SMenuPrincipalPermisos = 'Menú %s';
+  SAyudaCambiarPermiso =
+    'Pulse la casilla Permitido o la barra espaciadora para cambiar una ' +
+    'regla. Se pedirá confirmación antes de guardar.';
+  SHintPermitirRama =
+    'Permite la fila y todos sus niveles inferiores mediante reglas propias.';
+  SHintDenegarRama =
+    'Deniega la fila y todos sus niveles inferiores mediante reglas propias.';
+  SHintHeredarRama =
+    'Quita las reglas propias de la fila y de todos sus niveles inferiores. ' +
+    'Se aplican las del grupo, las de Todos o el valor predeterminado.';
+  SAccionPermitirReglas = 'Permitir';
+  SAccionDenegarReglas = 'Denegar';
+  SAccionHeredarReglas = 'Heredar (quitar reglas propias)';
+  SConfirmarCambioReglas =
+    '%s en «%s» para %s.' + sLineBreak +
+    'Permisos que se modificarán: %d.' + sLineBreak +
+    'Al confirmar se guardan los cambios. ¿Desea continuar?';
+  SAlcanceRamaPermisos =
+    'Se incluyen todos los niveles de la rama, aunque el filtro los oculte.';
+  SInfoSinCambiosPermisos =
+    'No hay reglas propias que cambiar con esta acción.';
+  SInfoSoloRamaPermisos =
+    'Esta fila agrupa permisos. Use los botones de rama para cambiarlos.';
+  SInfoSoloGrupoUsuario =
+    'Este permiso solo se concede directamente a un usuario o grupo.';
   SSujetoTodosPermisos =
     'Todos (valores por defecto)';
   SSujetoGrupoAdminPermisos =

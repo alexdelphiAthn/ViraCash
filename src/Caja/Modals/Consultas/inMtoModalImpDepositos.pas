@@ -36,6 +36,7 @@ uses
   JvComponentBase, JvEnterTab, System.Actions, Vcl.ActnList, frxSmartMemo,
   frLocalization, frLanguageSpanish, frxExportBaseImageSettingsDialog,
   frCoreClasses, inLibInformesCajaPersistenciaIntf,
+  inLibContextoSesionIntf,
   inLibCajasDefectoPersistenciaIntf, inLibCajaPantallaInyeccion,
   inLibResumenSeleccionesInforme;
 
@@ -68,6 +69,7 @@ type
     FResumenCuenta: Boolean;
     FClienteCuenta: string;
     FRepositorioPersistencia: IRepositorioInformesCaja;
+    FCajaActiva: TUbicacionSesion;
     FRepositorioCajasDefecto: IRepositorioCajasDefecto;
     FResultado: IResultadoInformeCaja;
     procedure ComponerDependencias;
@@ -99,6 +101,10 @@ uses
   inLibInformeTabular, inLibInformeTabularExcel,
   inMtoModalCajDef, inLibCuentaClientesInforme;
 
+resourcestring
+  SFiltrarTienda = 'En blanco incluye todas las tiendas';
+  STiendaOpcional = 'Tienda (opcional)';
+
 { TfrmPrintDepositos }
 
 constructor TfrmPrintDepositos.Create(
@@ -108,6 +114,8 @@ begin
   ADependencias.Validar;
   FRepositorioPersistencia := ADependencias.Repositorio;
   FRepositorioCajasDefecto := ADependencias.CajasDefecto;
+  if Assigned(ADependencias.ObtenerUbicacionCaja) then
+    FCajaActiva := ADependencias.ObtenerUbicacionCaja();
   inherited Create(AOwner);
 end;
 
@@ -139,8 +147,13 @@ begin
   lblCajaTit.Visible := False;
   lblEmpresa.Visible := False;
   edtEmpresa.Visible := False;
-  lblAlmacen.Visible := False;
-  bedAlmacen.Visible := False;
+  lblAlmacen.Visible := AResumen;
+  bedAlmacen.Visible := AResumen;
+  if AResumen then
+  begin
+    lblFechas.Caption := SFiltrarTienda;
+    lblAlmacen.Caption := STiendaOpcional;
+  end;
   lblCaja.Visible := False;
   bedCaja.Visible := False;
   ConstruirInformeCuentaClientes(frxReportOrigen, fxdsDepositos,
@@ -159,9 +172,20 @@ begin
   begin
     dteDesde.Date   := EncodeDate(YearOf(Date), MonthOf(Date), 1);
     dteHasta.Date   := Date;
-    edtEmpresa.Text := UbicacionSesion.Empresa;
-    bedAlmacen.Text := UbicacionSesion.Almacen;
-    bedCaja.Text    := UbicacionSesion.Caja;
+    if FCajaActiva.Almacen = '' then
+    begin
+      edtEmpresa.Text := UbicacionSesion.Empresa;
+      bedAlmacen.Text := UbicacionSesion.Almacen;
+      bedCaja.Text := UbicacionSesion.Caja;
+    end
+    else
+    begin
+      edtEmpresa.Text := FCajaActiva.Empresa;
+      bedAlmacen.Text := FCajaActiva.Almacen;
+      bedCaja.Text := FCajaActiva.Caja;
+    end;
+    if FEsCuenta then
+      bedAlmacen.Clear;
     FInicializado   := True;
   end;
 end;
@@ -229,7 +253,7 @@ begin
       IRepositorioCuentaClientes, Cuenta) then
       raise EIntfCastError.Create(STextoRepositorioDeCuentaNoDisponibleCaja);
     FResultado := Cuenta.ConsultarCuentaClientes(
-      FClienteCuenta, FResumenCuenta);
+      FClienteCuenta, FResumenCuenta, bedAlmacen.Text);
   end
   else
     FResultado := FRepositorioPersistencia.ConsultarDepositos(

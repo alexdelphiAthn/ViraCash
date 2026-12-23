@@ -144,6 +144,17 @@
         ExplicitTop = 30
         ExplicitWidth = 943
         ExplicitHeight = 484
+        object memCierre: TMemo
+          Left = 0
+          Top = 0
+          Width = 943
+          Height = 84
+          Align = alTop
+          ReadOnly = True
+          ScrollBars = ssVertical
+          TabOrder = 1
+          TabStop = False
+        end
         object cxgrdRecuento: TcxGrid
           Left = 0
           Top = 0
@@ -227,6 +238,26 @@
     end
   end
   inherited pButtonRightBar: TPanel
+    object btnDuplicadoResumen: TcxButton
+      Left = 1
+      Top = 177
+      Width = 138
+      Height = 48
+      Caption = 'Duplicado de resumen'
+      TabOrder = 3
+      WordWrap = True
+      OnClick = DuplicarCierre
+    end
+    object btnDuplicadoCierre: TcxButton
+      Left = 1
+      Top = 234
+      Width = 138
+      Height = 48
+      Caption = 'Duplicado de cierre'
+      TabOrder = 4
+      WordWrap = True
+      OnClick = DuplicarCierre
+    end
     object btnImprimirInforme: TcxButton
       Left = 1
       Top = 120

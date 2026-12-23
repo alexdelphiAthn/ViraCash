@@ -40,6 +40,8 @@ procedure GuardarEvidenciaReparacion(const ACarpeta: string;
   const AEntrada: TEntradaEvidenciaReparacion);
 procedure EditarEvidenciaReparacion(const AOriginal: TEvidenciaReparacion;
   const AEntrada: TEntradaEvidenciaReparacion);
+procedure QuitarEvidenciaReparacion(const AOriginal: TEvidenciaReparacion;
+  const AUsuario: string);
 function FechaEvidenciaReparacion(const AInstante: string): string;
 
 function LeerEvidenciasReparacion(const ACarpeta: string):
@@ -167,6 +169,12 @@ begin
     'edicion_' + ExtractFileName(ARecibo));
 end;
 
+function RutaRetiradaEvidencia(const ARecibo: string): string;
+begin
+  Result := TPath.Combine(ExtractFilePath(ARecibo),
+    'retirada_' + ExtractFileName(ARecibo));
+end;
+
 function RevisionEvidencia(const ARecibo: string): string;
 var
   sRuta: string;
@@ -205,7 +213,8 @@ begin
     raise EArgumentException.Create(sError);
   if not TFile.Exists(AOriginal.Recibo) then
     raise EArgumentException.Create(SFotosSeleccionar);
-  if RevisionEvidencia(AOriginal.Recibo) <> AOriginal.Revision then
+  if TFile.Exists(RutaRetiradaEvidencia(AOriginal.Recibo)) or
+    (RevisionEvidencia(AOriginal.Recibo) <> AOriginal.Revision) then
     raise EArgumentException.Create(SFotosEdicionConflicto);
   CreateGUID(rId);
   sImagen := AEntrada.Archivo;
@@ -275,6 +284,37 @@ begin
   end;
 end;
 
+// El recibo y la imagen se conservan. La marca impide que una nueva
+// descarga vuelva a presentar la evidencia retirada.
+procedure QuitarEvidenciaReparacion(const AOriginal: TEvidenciaReparacion;
+  const AUsuario: string);
+var
+  oRegistro: TJSONObject;
+  sRetirada, sTemporal: string;
+  rId: TGUID;
+begin
+  sRetirada := RutaRetiradaEvidencia(AOriginal.Recibo);
+  if not TFile.Exists(AOriginal.Recibo) or TFile.Exists(sRetirada) or
+    (RevisionEvidencia(AOriginal.Recibo) <> AOriginal.Revision) then
+    raise EArgumentException.Create(SFotosEdicionConflicto);
+  CreateGUID(rId);
+  sTemporal := sRetirada + GUIDToString(rId) + '.tmp';
+  oRegistro := TJSONObject.Create;
+  try
+    oRegistro.AddPair('usuario', AUsuario);
+    oRegistro.AddPair('retirada_utc',
+      DateToISO8601(TTimeZone.Local.ToUniversalTime(Now), True));
+    oRegistro.AddPair('revision', AOriginal.Revision);
+    oRegistro.AddPair('nombre', AOriginal.Nombre);
+    TFile.WriteAllText(sTemporal, oRegistro.ToJSON, TEncoding.UTF8);
+    TFile.Move(sTemporal, sRetirada);
+  finally
+    oRegistro.Free;
+    if TFile.Exists(sTemporal) then
+      TFile.Delete(sTemporal);
+  end;
+end;
+
 function LeerEvidenciasReparacion(const ACarpeta: string):
   TArray<TEvidenciaReparacion>;
 var
@@ -283,10 +323,11 @@ begin
   Result := nil;
   if TDirectory.Exists(ACarpeta) then
     for sRuta in TDirectory.GetFiles(ACarpeta, 'captura_*.json') do
-    begin
-      SetLength(Result, Length(Result) + 1);
-      Result[High(Result)] := LeerEvidencia(sRuta, ACarpeta);
-    end;
+      if not TFile.Exists(RutaRetiradaEvidencia(sRuta)) then
+      begin
+        SetLength(Result, Length(Result) + 1);
+        Result[High(Result)] := LeerEvidencia(sRuta, ACarpeta);
+      end;
   TArray.Sort<TEvidenciaReparacion>(Result,
     TComparer<TEvidenciaReparacion>.Construct(
       function(const AIzquierda, ADerecha: TEvidenciaReparacion): Integer

@@ -105,7 +105,7 @@ uses
   inLibFacturasServiciosIntf,
   inLibVerifactuTipos, inLibVerifactu, inMtoModalImpFac,
   inLibVentasPantallaIntf,
-  UniDataVentasPantallaComposicion,
+  UniDataVentasPantallaComposicion, UniDataFacturacionTicketRepositorio,
   inLibClientesAltaRapida, inMtoModalAltaRapidaCliente,
   UniDataClientesAltaRapida, UniDataVerificacionNifRepositorio,
   inLibVerificacionNifAeat, inLibVerificacionNifRoi,
@@ -291,6 +291,8 @@ begin
 end;
 
 procedure TfrmModalFacturarTicket.RefrescarRevision;
+resourcestring
+  SUnTicket = '1 ticket. Total factura: %s';
 var
   oTexto: TcxMemo;
   oTicket: TTicketFacturacion;
@@ -301,11 +303,11 @@ begin
   oTexto.Lines.BeginUpdate;
   try
     oTexto.Clear;
-    oTexto.Lines.Add(SFacturacionSimplificadosCliente +
+    oTexto.Lines.Add(SFacturacionSimplificadosCliente + ' ' +
       FOpcionesRevision.DescripcionAdicional(CLAVE_CLIENTE));
     oTexto.Lines.Add(Format(SFacturacionSimplificadosPeriodo,
       [DateToStr(FDesde), DateToStr(FHasta)]));
-    oTexto.Lines.Add(SFacturacionSimplificadosFecha +
+    oTexto.Lines.Add(SFacturacionSimplificadosFecha + ' ' +
       DateToStr(FOpcionesRevision.Fecha));
     oTexto.Lines.Add(SCaptionSerieOpcionesDocumento + ' ' +
       FOpcionesRevision.Serie);
@@ -323,8 +325,11 @@ begin
       oTexto.Lines.Add(oTicket.Detalle);
       cTotal := cTotal + oTicket.Total;
     end;
-    oTexto.Lines.Add(Format(SFacturacionSimplificadosTotal,
-      [Length(FTickets), FormatCurr('#,##0.00', cTotal)]));
+    if Length(FTickets) = 1 then
+      oTexto.Lines.Add(Format(SUnTicket, [FormatCurr('#,##0.00', cTotal)]))
+    else
+      oTexto.Lines.Add(Format(SFacturacionSimplificadosTotal,
+        [Length(FTickets), FormatCurr('#,##0.00', cTotal)]));
     AnadirRevisionPrestamos(oTexto);
     FBotonEmitir.Enabled :=
       ((Length(FTickets) > 0) or (Length(FPrestamos) > 0)) and
@@ -578,10 +583,14 @@ begin
 end;
 
 procedure TfrmModalFacturarTicket.RetirarPrestamo(Sender: TObject);
+resourcestring
+  SNoHayPrestamos = 'No hay préstamos que retirar de esta revisión.';
 var
   iIndice, iMover: Integer;
 begin
-  if (Length(FPrestamos) > 0) and SeleccionarPrestamo(iIndice) then
+  if Length(FPrestamos) = 0 then
+    ShowMessage_fza(SNoHayPrestamos)
+  else if SeleccionarPrestamo(iIndice) then
   begin
     for iMover := iIndice to High(FPrestamos) - 1 do
       FPrestamos[iMover] := FPrestamos[iMover + 1];
@@ -731,6 +740,8 @@ end;
 // Propone la serie normal general de la empresa antes que la del almacén.
 function TfrmModalFacturarTicket.Configurar(const AAlmacen: string;
   AFechaPropuesta: TDateTime): TConfiguracionOpcionesDocumento;
+resourcestring
+  SAvisoCanje = 'Se emitirá una factura en sustitución del ticket %s.';
 var
   oTipo: TTipoOpcionesDocumento;
   oCliente: TCampoAdicionalOpcionesDocumento;
@@ -754,7 +765,7 @@ begin
   oCliente.Resolver := ResolverCliente;
   Result := Default(TConfiguracionOpcionesDocumento);
   Result.Titulo := STituloFacturacionTicketOpcionesDocumento;
-  Result.Aviso := Format(SAvisoBorradorSustitucionTicketOpcionesDocumento,
+  Result.Aviso := Format(SAvisoCanje,
     [FormatearDocumento(
       CrearFormatoDocumentoLecturas(ConexionPrincipal).LeerFormatoEmpresa(
         FEmpresa), FSerieTicket, FNumeroTicket)]);
@@ -872,17 +883,42 @@ resourcestring
     'cobros pendientes.' + sLineBreak + sLineBreak +
     'Si queda pendiente la factura completa, puede registrar sus ' +
     'vencimientos en Ventas Mayor > Borradores > Efectos > Generar efectos.' +
-    sLineBreak + sLineBreak + '¿Desea emitir la factura?';
+    sLineBreak + sLineBreak;
+  SResumenCanje =
+    'Se emitirá una factura en sustitución del ticket %s.' + sLineBreak +
+    'Cliente  %s - %s' + sLineBreak + 'NIF  %s' + sLineBreak +
+    'Importe  %s' + sLineBreak + 'Serie  %s    Fecha  %s' +
+    sLineBreak + sLineBreak;
+  SPreguntaCanje = '¿Desea emitir la factura ahora?';
+var
+  Ticket: TTicketFacturacion;
+  Cliente: TClienteFacturacionTicket;
+  Codigo, Aviso: string;
 begin
+  Ticket := ResumenTicketCanje(ConexionPrincipal, FSerieTicket, FNumeroTicket);
   AMensaje := ErrorFechaFacturaSustitucionTicket(AOpciones.Fecha,
-    FServicioFacturacion.FechaTicket(FSerieTicket, FNumeroTicket), Date);
-  if AMensaje <> '' then
-    Result := False
-  else
-    Result := ComprobarClienteFacturaNormal(AOpciones, AMensaje);
-  if Result and FServicioFacturacion.FormaPagoAplazada(AOpciones.FormaPago) then
-    Result := MessageDlg_fza(SConfirmarCanjeSinVencimientos,
+    Ticket.Fecha, Date);
+  if Ticket.Fecha = 0 then
+    AMensaje := SErrorOrigenCanjeNoDisponible;
+  Codigo := AOpciones.Adicional(CLAVE_CLIENTE);
+  if AMensaje = '' then
+  begin
+    Cliente := FServicioFacturacion.ConsultarCliente(Codigo);
+    AMensaje := ErrorClienteFacturarTicket(Cliente);
+  end;
+  Result := AMensaje = '';
+  if Result then
+  begin
+    Aviso := Format(SResumenCanje, [FormatearDocumento(
+      CrearFormatoDocumentoLecturas(ConexionPrincipal).LeerFormatoEmpresa(
+        FEmpresa), FSerieTicket, FNumeroTicket), Codigo, Cliente.RazonSocial,
+      Cliente.Nif, FormatCurr('#,##0.00 €', Ticket.Total), AOpciones.Serie,
+      DateToStr(AOpciones.Fecha)]);
+    if FServicioFacturacion.FormaPagoAplazada(AOpciones.FormaPago) then
+      Aviso := Aviso + SConfirmarCanjeSinVencimientos;
+    Result := MessageDlg_fza(Aviso + SPreguntaCanje,
       mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes;
+  end;
 end;
 
 function TfrmModalFacturarTicket.CrearFacturaNormal(

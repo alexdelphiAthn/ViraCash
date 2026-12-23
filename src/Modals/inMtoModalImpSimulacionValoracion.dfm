@@ -206,7 +206,7 @@
         object MemoCabDescripcion: TfrxMemoView
           AllowVectorExport = True
           Left = 320.000000000000000000
-          Width = 110.000000000000000000
+          Width = 58.000000000000000000
           Height = 26.000000000000000000
           DataSet = fxdsCabecera
           DataSetName = 'Cabecera'
@@ -218,6 +218,24 @@
           Frame.Typ = [ftBottom]
           Memo.UTF8W = (
             '[Cabecera."CAP_DESCRIPCION"]')
+          ParentFont = False
+        end
+        object MemoCabAntes: TfrxMemoView
+          AllowVectorExport = True
+          Left = 378.000000000000000000
+          Width = 52.000000000000000000
+          Height = 26.000000000000000000
+          DataSet = fxdsCabecera
+          DataSetName = 'Cabecera'
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = clBlack
+          Font.Height = -10
+          Font.Name = 'Arial'
+          Font.Style = [fsBold]
+          Frame.Typ = [ftBottom]
+          HAlign = haRight
+          Memo.UTF8W = (
+            '[Cabecera."CAP_ANTES"]')
           ParentFont = False
         end
         object MemoCabUnidades: TfrxMemoView
@@ -385,7 +403,7 @@
           AllowVectorExport = True
           Left = 320.000000000000000000
           Top = 1.000000000000000000
-          Width = 110.000000000000000000
+          Width = 58.000000000000000000
           Height = 16.000000000000000000
           DataField = 'DESCRIPCION'
           DataSet = fxdsLineas
@@ -401,6 +419,28 @@
           ParentFont = False
           StretchMode = smActualHeight
           WordWrap = True
+        end
+        object MemoAntes: TfrxMemoView
+          AllowVectorExport = True
+          Left = 378.000000000000000000
+          Top = 1.000000000000000000
+          Width = 52.000000000000000000
+          Height = 16.000000000000000000
+          DataField = 'ANTES'
+          DataSet = fxdsLineas
+          DataSetName = 'Lineas'
+          DisplayFormat.FormatStr = '#,##0.####'
+          DisplayFormat.Kind = fkNumeric
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = clBlack
+          Font.Height = -9
+          Font.Name = 'Arial'
+          Font.Style = []
+          Frame.Typ = []
+          HAlign = haRight
+          Memo.UTF8W = (
+            '[Lineas."ANTES"]')
+          ParentFont = False
         end
         object MemoUnidades: TfrxMemoView
           AllowVectorExport = True

@@ -22,6 +22,7 @@ uses
   inLibLicenciaAplicacion, inLibLogIntf, inLibDeteccionImpresora;
 
 const
+  RUTA_TICKETS = '$(LOCALAPPDATA)\ViraCash\tickets';
   PARAMETRO_MAXIMIZAR_MANTENIMIENTOS = 'appMaximizarMantenimientos';
   PARAMETRO_EDITOR_TAMANO_FUENTE = 'appConsultoriaEditorTamanoFuente';
   PARAMETRO_EDITOR_TABULACION = 'appConsultoriaEditorTabulacion';
@@ -30,8 +31,15 @@ const
   PARAMETRO_EDITOR_SANGRIA = 'appConsultoriaEditorSangria';
   PARAMETRO_EDITOR_AJUSTAR_LINEAS = 'appConsultoriaEditorAjustarLineas';
   EDITOR_TAMANO_FUENTE_DEFECTO = 14;
+  EDITOR_TAMANO_FUENTE_MINIMO = 8;
+  EDITOR_TAMANO_FUENTE_MAXIMO = 32;
   EDITOR_TABULACION_DEFECTO = 4;
+  EDITOR_TABULACION_MINIMA = 1;
+  EDITOR_TABULACION_MAXIMA = 8;
   EDITOR_GUIA_DEFECTO = 80;
+  EDITOR_GUIA_MAXIMA = 1000;
+  PRESTASHOP_SEGUNDOS_CICLO_MINIMO = 60;
+  PRESTASHOP_SEGUNDOS_CICLO_MAXIMO = 120;
 
 type
   TParametrosAplicacion = class(
@@ -73,6 +81,13 @@ function CrearParametrosAplicacion(
   const ARegistroLog: IRegistroLog;
   const AUsuario, AGrupo: string
 ): TServiciosParametrosAplicacion;
+
+function RutaHistoricoCaja(const ARuta: string): string;
+
+// Intervalo que admite un parámetro entero, el mismo que anuncia su rótulo
+// y que aplica quien lo consume. False si el parámetro no tiene límites.
+function IntervaloParametroAplicacion(const ANombre: string;
+  out AMinimo, AMaximo: Integer): Boolean;
 
 implementation
 
@@ -385,7 +400,7 @@ begin
   RegistrarParametro('Directorios', 'appDirCopiasSeguridad',
     'Carpeta de Copias de seguridad', tpString, '');
   RegistrarParametro('Directorios', 'appDirHistoricoCaja',
-    'Carpeta de Histórico de Caja', tpString, '');
+    'Carpeta de Histórico de Caja', tpString, RUTA_TICKETS);
   RegistrarParametro('Directorios', 'appDirFotos',
     'Carpeta de Fotos de Artículos / SKUs', tpString,
     '$(PUBLICO)\ViraCash\fotos');
@@ -621,9 +636,51 @@ begin
   end;
 end;
 
+function IntervaloParametroAplicacion(const ANombre: string;
+  out AMinimo, AMaximo: Integer): Boolean;
+begin
+  Result := True;
+  AMinimo := 0;
+  AMaximo := 0;
+  if SameText(ANombre, PARAMETRO_EDITOR_TAMANO_FUENTE) then
+  begin
+    AMinimo := EDITOR_TAMANO_FUENTE_MINIMO;
+    AMaximo := EDITOR_TAMANO_FUENTE_MAXIMO;
+  end
+  else if SameText(ANombre, PARAMETRO_EDITOR_TABULACION) then
+  begin
+    AMinimo := EDITOR_TABULACION_MINIMA;
+    AMaximo := EDITOR_TABULACION_MAXIMA;
+  end
+  else if SameText(ANombre, PARAMETRO_EDITOR_GUIA) then
+    AMaximo := EDITOR_GUIA_MAXIMA
+  else if SameText(ANombre,
+    cParametroEsperaDeteccionImpresoraDocumentos) then
+    AMaximo := cMaximoEsperaDeteccionImpresoraSegundos
+  else if SameText(ANombre, 'appPrestaShopSegundosCiclo') then
+  begin
+    AMinimo := PRESTASHOP_SEGUNDOS_CICLO_MINIMO;
+    AMaximo := PRESTASHOP_SEGUNDOS_CICLO_MAXIMO;
+  end
+  else
+    Result := False;
+end;
+
+function RutaHistoricoCaja(const ARuta: string): string;
+begin
+  Result := ARuta;
+  // Conservar el acceso a históricos existentes y rutas personalizadas.
+  if SameText(ARuta, '$(LOCALAPPDATA)\factuzam\tickets') and
+     not DirectoryExists(ExpandPathTokens(ARuta)) then
+    Result := RUTA_TICKETS;
+end;
+
 function TParametrosAplicacion.GetPath(const ANombre: string): string;
 begin
-  Result := ExpandPathTokens(GetString(ANombre));
+  Result := GetString(ANombre);
+  if SameText(ANombre, 'appDirHistoricoCaja') then
+    Result := RutaHistoricoCaja(Result);
+  Result := ExpandPathTokens(Result);
 end;
 
 function CrearParametrosAplicacion(

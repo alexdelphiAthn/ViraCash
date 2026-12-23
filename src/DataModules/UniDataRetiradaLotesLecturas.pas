@@ -154,7 +154,8 @@ begin
     if ConsultaStock.IsEmpty or
        (Cantidad > ConsultaStock.FieldByName('CANTIDAD_STK').AsFloat) then
       if ALinea.Lote = '' then
-        raise Exception.CreateFmt(SErrorBajaSinLoteStock, [ALinea.CodigoSku])
+        raise EArgumentException.CreateFmt(SErrorBajaSinLoteStock,
+          [ALinea.CodigoSku])
       else
         raise Exception.CreateFmt(SErrorRetiradaStock,
           [ALinea.CodigoSku, ALinea.Lote]);

@@ -67,6 +67,7 @@
       '                     ART.DESCRIPCION_ART), 100) '
       '         AS DESCRIPCION_ARTICULO_MOV, '
       '       M.TIPO_MOV, M.CANTIDAD_MOV, '
+      '       M.PRECIO_COSTE_UNITARIO_MOV, '
       '       M.PRECIO_MEDIO_MOV, M.TOTAL_COSTE_MOV '
       '  FROM fza_movimientos_almacen M '
       '  LEFT JOIN fza_almacenes A '

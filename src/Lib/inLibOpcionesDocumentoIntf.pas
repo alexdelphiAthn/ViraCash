@@ -58,6 +58,7 @@ type
   TTiposOpcionesDocumento = TArray<TTipoOpcionesDocumento>;
 
   TElementoOpcionesDocumento = record
+    TipoUsoAlmacen: string;
     Codigo: string;
     Nombre: string;
   end;
@@ -151,6 +152,7 @@ type
   TListarSeriesOpcionesDocumento = reference to function: TArray<string>;
 
   TConfiguracionOpcionesDocumento = record
+    SoloAlmacenEstandar: Boolean;
     Titulo: string;
     // Texto explicativo opcional encima de los campos.
     Aviso: string;

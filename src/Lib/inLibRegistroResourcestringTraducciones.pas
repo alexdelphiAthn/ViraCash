@@ -637,9 +637,9 @@ begin
     'src/Lib/inLibResumenSeleccionesInforme.pas',
     @inLibResumenSeleccionesInforme.SResumenBalanceValoracion);
   ARegistrar(
-    'inLibResumenSeleccionesInforme.SResumenBalanceValoracionPartidas',
+    'inLibResumenSeleccionesInforme.SResumenBalanceValoracionTalla',
     'src/Lib/inLibResumenSeleccionesInforme.pas',
-    @inLibResumenSeleccionesInforme.SResumenBalanceValoracionPartidas);
+    @inLibResumenSeleccionesInforme.SResumenBalanceValoracionTalla);
   ARegistrar(
     'inLibResumenSeleccionesInforme.SResumenSeleccionesSi',
     'src/Lib/inLibResumenSeleccionesInforme.pas',
@@ -12307,6 +12307,42 @@ begin
       SInfoLineasSesionTarifaAplicadas);
   ARegistrar(
     'inLibMsgArticulos.' +
+    'SAvisoRebajasFaltaConfigurar',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.
+      SAvisoRebajasFaltaConfigurar);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SAvisoRebajasFaltaPeriodicidad',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.
+      SAvisoRebajasFaltaPeriodicidad);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SAvisoRebajasFaltaTarifaPeriodica',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.
+      SAvisoRebajasFaltaTarifaPeriodica);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SAvisoRebajasSinTarifaPeriodica',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.
+      SAvisoRebajasSinTarifaPeriodica);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SAvisoRebajasFechasDescuento',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.
+      SAvisoRebajasFechasDescuento);
+  ARegistrar(
+    'inLibMsgArticulos.' +
+    'SAvisoRebajasMientrasTanto',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.
+      SAvisoRebajasMientrasTanto);
+  ARegistrar(
+    'inLibMsgArticulos.' +
     'SErrorAlmacenesSoloStockAddBlock',
     'src/Lib/inLibMsgArticulos.pas',
     @inLibMsgArticulos.
@@ -14008,6 +14044,18 @@ begin
     'src/Lib/inLibMsgCaja.pas',
     @inLibMsgCaja.
       SErrorEmpleadoVentaCajaNoIndicado);
+  ARegistrar(
+    'inLibMsgCaja.SErrorUsuarioNoVigenteCaja',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SErrorUsuarioNoVigenteCaja);
+  ARegistrar(
+    'inLibMsgCaja.SReaperturasCaja',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SReaperturasCaja);
+  ARegistrar(
+    'inLibMsgCaja.SLineaReaperturaCaja',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SLineaReaperturaCaja);
   ARegistrar(
     'inLibMsgCaja.' +
     'SErrorSolicitudesTraspasoPendientesNoEncontradas',
@@ -16313,6 +16361,12 @@ begin
       SAvisoAlbaranCompraSinFactura);
   ARegistrar(
     'inLibMsgCompras.' +
+    'SAvisoAlbaranCompraRecalculaVentas',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.
+      SAvisoAlbaranCompraRecalculaVentas);
+  ARegistrar(
+    'inLibMsgCompras.' +
     'SPreguntaEliminarLineaAlbaranCompra',
     'src/Lib/inLibMsgCompras.pas',
     @inLibMsgCompras.
@@ -17395,10 +17449,28 @@ begin
       SErrorCodigoGrupoIva);
   ARegistrar(
     'inLibMsgComun.' +
-    'SErrorDosGruposIvaPredeterminados',
+    'SErrorZonaIvaPredeterminadaExistente',
     'src/Lib/inLibMsgComun.pas',
     @inLibMsgComun.
-      SErrorDosGruposIvaPredeterminados);
+      SErrorZonaIvaPredeterminadaExistente);
+  ARegistrar(
+    'inLibMsgComun.' +
+    'SErrorBorrarZonaIvaEnUso',
+    'src/Lib/inLibMsgComun.pas',
+    @inLibMsgComun.
+      SErrorBorrarZonaIvaEnUso);
+  ARegistrar(
+    'inLibMsgComun.' +
+    'SUsoZonaIvaEmpresa',
+    'src/Lib/inLibMsgComun.pas',
+    @inLibMsgComun.
+      SUsoZonaIvaEmpresa);
+  ARegistrar(
+    'inLibMsgComun.' +
+    'SUsoZonaIvaTipo',
+    'src/Lib/inLibMsgComun.pas',
+    @inLibMsgComun.
+      SUsoZonaIvaTipo);
   ARegistrar(
     'inLibMsgComun.' +
     'SErrorContextoSesionPerfilesNoConfigurado',
@@ -20243,6 +20315,30 @@ begin
     'src/Lib/inLibMsgConfiguracion.pas',
     @inLibMsgConfiguracion.
       SErrorUsuarioNuevoSinContrasena);
+  ARegistrar(
+    'inLibMsgConfiguracion.SErrorBorrarGrupoConUsuarios',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.SErrorBorrarGrupoConUsuarios);
+  ARegistrar(
+    'inLibMsgConfiguracion.SErrorGrupoSinGrabarMiembros',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.SErrorGrupoSinGrabarMiembros);
+  ARegistrar(
+    'inLibMsgConfiguracion.SErrorMiembroGrupoNoExiste',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.SErrorMiembroGrupoNoExiste);
+  ARegistrar(
+    'inLibMsgConfiguracion.SErrorMiembroYaEnGrupo',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.SErrorMiembroYaEnGrupo);
+  ARegistrar(
+    'inLibMsgConfiguracion.SPreguntaCambiarUsuarioGrupo',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.SPreguntaCambiarUsuarioGrupo);
+  ARegistrar(
+    'inLibMsgConfiguracion.SPreguntaSacarUsuarioGrupo',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.SPreguntaSacarUsuarioGrupo);
   ARegistrar(
     'inLibMsgConfiguracion.SErrorUsuarioUbicacionDefecto',
     'src/Lib/inLibMsgConfiguracion.pas',
@@ -25345,6 +25441,9 @@ begin
   ARegistrar('inLibMsgVentas.SErrorContadorNumeracionNoActivo',
     'src/Lib/inLibMsgVentas.pas',
     @inLibMsgVentas.SErrorContadorNumeracionNoActivo);
+  ARegistrar('inLibMsgVentas.SErrorEmpresaSinIvaVigente',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SErrorEmpresaSinIvaVigente);
   ARegistrar(
     'inLibMsgVentas.' +
     'SErrorAnadirAlbaranDesdePedidoVenta',
@@ -30660,6 +30759,12 @@ begin
       SInfoReposicionAutoEmitida);
   ARegistrar(
     'inLibMsgCaja.' +
+    'SInfoReposicionAutoInformativa',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.
+      SInfoReposicionAutoInformativa);
+  ARegistrar(
+    'inLibMsgCaja.' +
     'SCaptionModoReposiciones',
     'src/Lib/inLibMsgCaja.pas',
     @inLibMsgCaja.
@@ -30784,6 +30889,18 @@ begin
     'src/Lib/inLibMsgTickets.pas',
     @inLibMsgTickets.
       STicketReposicionAutomatica);
+  ARegistrar(
+    'inLibMsgTickets.' +
+    'STicketReposicionInformativa1',
+    'src/Lib/inLibMsgTickets.pas',
+    @inLibMsgTickets.
+      STicketReposicionInformativa1);
+  ARegistrar(
+    'inLibMsgTickets.' +
+    'STicketReposicionInformativa2',
+    'src/Lib/inLibMsgTickets.pas',
+    @inLibMsgTickets.
+      STicketReposicionInformativa2);
   ARegistrar(
     'inLibMsgTickets.' +
     'STicketVentasDesde',

@@ -490,6 +490,7 @@ type
     procedure PrincipalKeyPress(Sender: TObject; var Key: Char);
     procedure AbrirCajonDesdePresentacion;
     // Ramas de IsShortCut, que queda como coordinador del enrutado.
+    function F9AsignadoAlCobro: Boolean;
     function TeclaCajonDisponible(const AMessage: TWMKey): Boolean;
     procedure CerrarConAltF4(AFormularioActivo: TCustomForm;
       AEsFlotante: Boolean);
@@ -497,6 +498,7 @@ type
       AEsFlotante: Boolean);
     function AtenderEscape(var Message: TWMKey;
       AFormularioActivo: TCustomForm; AEsFlotante: Boolean): Boolean;
+    function AvisarAtajoDenegado(AAtajo: TShortCut): Boolean;
     function AtenderAtajoMenuPrincipal(var Message: TWMKey): Boolean;
   protected
     procedure CreateWnd; override;
@@ -768,10 +770,10 @@ begin
     FPresentacionInicio.AjustarTamanoPrincipal(
       AnchoNecesarioBarraEstado(JvStatusBar1), JvStatusBar1.Height);
   if not JvStatusBar1.SizeGrip then
-    AjustarPanelesBarraEstado(JvStatusBar1, [], [0, 1, 2], True)
+    AjustarPanelesBarraEstado(JvStatusBar1, [], [0, 1, 2, 3], True)
   else
     AjustarPanelesBarraEstado(
-      JvStatusBar1, [100, 300, 300, 150], [0, 1, 2], True);
+      JvStatusBar1, [100, 300, 300, 150], [0, 1, 2, 3], True);
 end;
 
 // FZ-ISSUE-1042: la primera línea de una recepción Yeti pide el lote con la
@@ -1035,8 +1037,18 @@ procedure TfrmMtoPrincipal.ActualizarUbicacionBarraEstado(
   const AUbicacion: TUbicacionSesion);
 begin
   FUbicacionMenuCaja := AUbicacion;
-  JvStatusBar1.Panels[3].Text := AUbicacion.Empresa + '\' +
-    AUbicacion.Almacen + '\' + AUbicacion.Caja;
+  try
+    JvStatusBar1.Panels[3].Text := TextoUbicacionSesion(
+      FComposicion.DmConn.conUni, AUbicacion);
+  except
+    on E: Exception do
+    begin
+      RegistroLog.RegistrarAviso(E.Message);
+      JvStatusBar1.Panels[3].Text := TextoUbicacionSesion(nil, AUbicacion);
+    end;
+  end;
+  JvStatusBar1.Hint := JvStatusBar1.Panels[3].Text;
+  JvStatusBar1.ShowHint := True;
   AjustarBarraEstado;
 end;
 
@@ -2243,15 +2255,8 @@ begin
     Result := True
   else
   begin
-    if MessageDlg_fza(SPreguntaSalirAplicacion,
-                  mtConfirmation, [mbYes, mbNo], 0) = mrNo then
-    begin
-      Result := False; // Cancela el cierre
-    end
-    else
-    begin
-      Result := True;  // Permite el cierre
-    end;
+    Result := MessageDlg_fza(SPreguntaSalirAplicacion,
+      mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes;
   end;
   if Result then
   begin
@@ -2600,7 +2605,7 @@ begin
       Screen.ActiveForm.Close;
       Handled := True;
     end
-    else if (Msg.wParam = WPARAM(VK_F9)) and
+    else if (Msg.wParam = WPARAM(VK_F9)) and not F9AsignadoAlCobro and
        (ImpresoraCajaAsignada(ParametrosCaja) or
         MenuCajaAbierto) and
        (GetKeyState(VK_CONTROL) >= 0) and (GetKeyState(VK_MENU) >= 0) and
@@ -2763,10 +2768,19 @@ end;
 // foco en el principal y sus pestañas embebidas aunque Application.OnMessage
 // quede desenganchado; si AppMessage ya trato la tecla, el mensaje no se
 // despacha y este punto no llega a ejecutarse (no hay doble apertura).
+function TfrmMtoPrincipal.F9AsignadoAlCobro: Boolean;
+var
+  Cobro: IAtajoCajonCobro;
+begin
+  Result := Supports(Screen.ActiveForm, IAtajoCajonCobro, Cobro) and
+    Cobro.UsaF9EnCobro;
+end;
+
 function TfrmMtoPrincipal.TeclaCajonDisponible(
   const AMessage: TWMKey): Boolean;
 begin
-  Result := (HiWord(AMessage.KeyData) and KF_REPEAT = 0) and
+  Result := not F9AsignadoAlCobro and
+    (HiWord(AMessage.KeyData) and KF_REPEAT = 0) and
     (ImpresoraCajaAsignada(ParametrosCaja) or MenuCajaAbierto) and
     (GetKeyState(VK_CONTROL) >= 0) and (GetKeyState(VK_MENU) >= 0) and
     (GetKeyState(VK_SHIFT) >= 0);
@@ -2836,6 +2850,21 @@ begin
   end;
 end;
 
+function TfrmMtoPrincipal.AvisarAtajoDenegado(AAtajo: TShortCut): Boolean;
+var
+  oItem: TMenuItem;
+  sTitulo: string;
+begin
+  sTitulo := '';
+  if (AAtajo <> 0) and Assigned(FMenusOcultosPorPermisos) then
+    for oItem in FMenusOcultosPorPermisos.Keys do
+      if (oItem.ShortCut = AAtajo) and (oItem.Count = 0) then
+        sTitulo := StringReplace(oItem.Caption, '&', '', [rfReplaceAll]);
+  Result := sTitulo <> '';
+  if Result then
+    ShowMessage_fza(Format(SErrorPermisoAbrirPantalla, [sTitulo]));
+end;
+
 // Atajos de apertura del menu principal, que mandan sin modales.
 function TfrmMtoPrincipal.AtenderAtajoMenuPrincipal(
   var Message: TWMKey): Boolean;
@@ -2845,7 +2874,12 @@ begin
   Result := False;
   Atajo := ShortCutFromMessage(Message);
   if Application.ModalLevel = 0 then
-    Result := EjecutarAtajoApertura(jvMnMenuPrin, Atajo);
+  begin
+    if (Atajo and (scCtrl or scShift)) = (scCtrl or scShift) then
+      Result := AvisarAtajoDenegado(Atajo);
+    if not Result then
+      Result := EjecutarAtajoApertura(jvMnMenuPrin, Atajo);
+  end;
   // FZ-ISSUE-476: Formas de pago conserva su atajo sin Alt.
   if not Result and (Application.ModalLevel = 0) and
      (Atajo = Formasdepago2.ShortCut) then
@@ -2897,7 +2931,8 @@ begin
         // Las acciones locales tienen prioridad (p. ej. ir al artículo).
         // Si no consumen la tecla, se consultan los atajos de apertura.
         if not Result and (Application.ModalLevel = 0) then
-          Result := jvMnMenuPrin.IsShortCut(Message);
+          Result := AvisarAtajoDenegado(ShortCutFromMessage(Message)) or
+            jvMnMenuPrin.IsShortCut(Message);
       end
       else if not Result then
       begin
@@ -2906,7 +2941,8 @@ begin
         if Assigned(FormularioPestana) then
           Result := FormularioPestana.IsShortCut(Message);
         if not Result and (Application.ModalLevel = 0) then
-          Result := jvMnMenuPrin.IsShortCut(Message);
+          Result := AvisarAtajoDenegado(ShortCutFromMessage(Message)) or
+            jvMnMenuPrin.IsShortCut(Message);
         if not Result then
           Result := inherited IsShortCut(Message);
       end;
@@ -2980,10 +3016,10 @@ begin
   if Assigned(FComposicion) and Assigned(FComposicion.DmConn) then
     bConectado := FComposicion.DmConn.conUni.Connected;
   if bConectado then
-    sTexto := ADateStr + ' ' + ATimeStr + ' Conn'
+    sTexto := ADateStr + ' ' + ATimeStr + '  ' + SEstadoBBDDConectado
   else
   begin
-    sTexto := ADateStr + ' ' + ATimeStr + ' NO Conn';
+    sTexto := ADateStr + ' ' + ATimeStr + '  ' + SEstadoBBDDSinConexion;
     RegistroLog.RegistrarError('Se ha perdido la conexión con la BBDD');
   end;
   oPanelFecha := JvStatusBar1.Panels[JvStatusBar1.Panels.Count - 1];
@@ -3466,19 +3502,22 @@ end;
 procedure TfrmMtoPrincipal.mnuBloquearSesionClick(Sender: TObject);
 var
   Dialogo: TfrmModalBloqueoSesion;
+  I: Integer;
 begin
   if FSesionBloqueada or FCierreEnCurso then
     Exit;
-  if Assigned(FormManager) and not FormManager.PrepararCierre(
-    function(Formulario: TForm): Boolean
-    begin
-      Result := not (Formulario is TfrmMtoGen) or
-        TfrmMtoGen(Formulario).GuardarParaBloqueo;
-    end) then
-  begin
-    ShowMessage_fza('Hay cambios pendientes de guardar.');
-    Exit;
-  end;
+  // La ventana de bloqueo oculta tanto las fichas separadas como
+  // la principal. Conservar su edición antes de que se pierda el foco.
+  for I := 0 to Screen.FormCount - 1 do
+    if Screen.Forms[I] is TfrmMtoGen then
+      try
+        TfrmMtoGen(Screen.Forms[I]).ConservarEdicionParaBloqueo;
+      except
+        // Un campo incompleto nunca debe impedir bloquear la sesión.
+        on E: Exception do
+          RegistroLog.RegistrarAviso('Bloquear sesión. Editor pendiente ' +
+            E.ClassName);
+      end;
   Dialogo := TfrmModalBloqueoSesion.Create(Self);
   try
     Dialogo.Preparar(IdentidadSesion.Usuario,
@@ -3554,10 +3593,7 @@ end;
 
 procedure TfrmMtoPrincipal.mnuInvocarLoginClick(Sender: TObject);
 begin
-  // Cerrar sesion: relanza ViraCash con el conmutador /relogin (que ignora el
-  // auto-login para mostrar siempre el diálogo; la contraseña recordada se
-  // rellena, FZ-ISSUE-1024) y cierra esta instancia. El nuevo proceso se inicia desde FormClose,
-  // después de que FormCloseQuery haya aprobado el cierre.
+  // El nuevo proceso solicita la contraseña tras aprobar el cierre.
   FReiniciando := True;
   FRelanzarLoginPendiente := True;
   CerrarConOrigen(ocInvocarLogin);

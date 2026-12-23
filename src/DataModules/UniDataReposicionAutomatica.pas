@@ -68,7 +68,7 @@ function LoteReposicionOcupado(AConexion: TUniConnection;
   const ATipo, ASerie, ANumero, ALote: string): Boolean;
 procedure PrepararReposicionLinea(AConexion: TUniConnection;
   ALinea: TDataSet; const ASufijo, AUsuario: string;
-  const AParametros: IParametros);
+  const AParametros: IParametros; ACabecera: TDataSet = nil);
 procedure PrepararReposicionMovimiento(AProcedimiento: TUniStoredProc;
   var ALote: string);
 
@@ -315,8 +315,10 @@ end;
 
 function ElegirLoteRecepcion(AConexion: TUniConnection;
   const ARecepcion: TRecepcionReposicion;
-  const APropuesta: TPropuestaReposicion; const APatron: string): string;
+  const APropuesta: TPropuestaReposicion; const APatron: string;
+  ACabecera: TDataSet): string;
 var
+  sSufijoCabecera: string;
   sProveedor, sReferencia, sBase, sSufijo: string;
   iSufijo: Integer;
   bPreguntar: Boolean;
@@ -328,7 +330,21 @@ begin
     sBase := APropuesta.Propuesta
   else
   begin
-    LeerDatosPatronReposicion(AConexion, ARecepcion, sProveedor, sReferencia);
+    // La referencia recién escrita aún puede estar en el búfer maestro.
+    if Assigned(ACabecera) and (ACabecera.State in dsEditModes) then
+    begin
+      if ARecepcion.TipoDocumento = 'FP' then
+        sSufijoCabecera := 'FACC'
+      else
+        sSufijoCabecera := 'ALBC';
+      sProveedor := ACabecera.FieldByName(
+        'CODIGO_PRV_' + sSufijoCabecera).AsString;
+      sReferencia := ACabecera.FieldByName(
+        'REF_PROVEEDOR_' + sSufijoCabecera).AsString;
+    end
+    else
+      LeerDatosPatronReposicion(AConexion, ARecepcion, sProveedor,
+        sReferencia);
     sBase := AplicarPatronLoteRecepcion(APatron, sProveedor, sReferencia,
       APropuesta.FechaEntrada);
   end;
@@ -371,7 +387,7 @@ end;
 
 procedure PrepararReposicionLinea(AConexion: TUniConnection;
   ALinea: TDataSet; const ASufijo, AUsuario: string;
-  const AParametros: IParametros);
+  const AParametros: IParametros; ACabecera: TDataSet);
 var
   sCabecera, sTipo, sLote: string;
   Recepcion: TRecepcionReposicion;
@@ -411,7 +427,7 @@ begin
       if sLote = '' then
         sLote := ElegirLoteRecepcion(AConexion, Recepcion, Propuesta,
           AParametros.GetString(PARAMETRO_PATRON_LOTE_RECEPCION,
-            PATRON_LOTE_RECEPCION_DEFECTO));
+            PATRON_LOTE_RECEPCION_DEFECTO), ACabecera);
       Recepcion.LoteSolicitado := Trim(sLote);
     end;
     sLote := PrepararPartidaReposicion(AConexion, Recepcion);
@@ -545,7 +561,7 @@ begin
       LeerParametrosRecepcion(AProcedimiento.Connection, Recepcion.Usuario,
         Recepcion.Temporada, sPatron);
       Recepcion.LoteSolicitado := ElegirLoteRecepcion(
-        AProcedimiento.Connection, Recepcion, Propuesta, sPatron);
+        AProcedimiento.Connection, Recepcion, Propuesta, sPatron, nil);
     end;
     ALote := PrepararPartidaReposicion(AProcedimiento.Connection, Recepcion);
     if ALote <> '' then

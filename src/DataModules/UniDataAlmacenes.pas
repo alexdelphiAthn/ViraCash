@@ -15,6 +15,7 @@
 unit UniDataAlmacenes;
 interface
 uses
+  inLibMsgComun,
   inLibRegistroPantallas,
   System.SysUtils, System.Classes, System.Variants, UniDataGen, Data.DB,
   MemDS, DBAccess, Uni, inLibUser;
@@ -29,6 +30,9 @@ type
     procedure DataModuleCreate(Sender: TObject);
     procedure DataModuleDestroy(Sender: TObject);
     procedure qryAlmacenesCajasBeforeInsert(DataSet: TDataSet);
+    procedure AntesDeAltaCaja(DataSet: TDataSet);
+    procedure AntesDeAltaAlmacen(DataSet: TDataSet);
+    procedure RecordarAlmacen(DataSet: TDataSet);
     procedure unqryTablaGAfterCancel(DataSet: TDataSet);
     procedure unqryTablaGAfterDelete(DataSet: TDataSet);
     procedure unqryTablaGAfterInsert(DataSet: TDataSet);
@@ -36,6 +40,7 @@ type
     procedure unqryTablaGBeforeDelete(DataSet: TDataSet);
     procedure unqryTablaGBeforePost(DataSet: TDataSet);
   private
+    FCodigoAntesDeCambios: string;
     FAlmacenAnteriorWeb: string;
     FCambioSeleccionWeb: Boolean;
     function TipoUsoAlmacen(ADataSet: TDataSet; const ACodigo: string;
@@ -53,6 +58,8 @@ type
     // Antes de tocar una caja: exige el código del almacén y pone la
     // cabecera en edición, para que Grabar/Cancelar incluyan la caja.
     procedure PrepararCambioCajas;
+    function EsAlmacenTransito: Boolean;
+    property CodigoAntesDeCambios: string read FCodigoAntesDeCambios;
     // Operaciones de caja grabadas con la caja del almacén (por empresa,
     // almacén y caja, como el índice IDX_AGRUPACION_OPCAJA).
     function OperacionesDeCaja(const AEmpresa, AAlmacen,
@@ -85,9 +92,6 @@ resourcestring
   SEtiquetaCodigoAlmacen = 'Código almacén';
   SEtiquetaCodigoCaja = 'Código caja';
   SEtiquetaDescripcionCaja = 'Descripción';
-  SCajaEnAlmacenTransito =
-    'Un almacén de tránsito no puede tener cajas: solo se usa en ' +
-    'traspasos';
   STransitoConCajas =
     'El almacén %s tiene cajas: bórrelas antes de pasarlo a tránsito';
 
@@ -216,8 +220,7 @@ var
 begin
   if ADataSet = qryAlmacenesCajas then
   begin
-    if EsTipoUsoTransito(
-         unqryTablaG.FieldByName('TIPO_USO_ALM').AsString) then
+    if EsAlmacenTransito then
       raise EValidacionBBDD.Create(SCajaEnAlmacenTransito);
   end
   else
@@ -268,6 +271,17 @@ begin
   end;
 end;
 
+procedure TdmAlmacenes.RecordarAlmacen(DataSet: TDataSet);
+begin
+  FCodigoAntesDeCambios := DataSet.FieldByName('CODIGO_ALM_ALM').AsString;
+end;
+
+procedure TdmAlmacenes.AntesDeAltaAlmacen(DataSet: TDataSet);
+begin
+  RecordarAlmacen(DataSet);
+  unqryTablaGBeforeInsert(DataSet);
+end;
+
 procedure TdmAlmacenes.unqryTablaGAfterInsert(DataSet: TDataSet);
 begin
   // El SQLInsert envía todos los parámetros, incluidos los NULL, así que
@@ -315,11 +329,18 @@ begin
     ExigirCampo(DataSet, 'CODIGO_CAJA_ALMCAJ', SEtiquetaCodigoCaja);
     ExigirCampo(DataSet, 'DESCRIPCION_ALMCAJ', SEtiquetaDescripcionCaja);
   end;
-  inherited;
   if DataSet = unqryTablaG then
+  begin
     ExigirCampo(DataSet, 'CODIGO_ALM_ALM', SEtiquetaCodigoAlmacen);
+    if (Trim(DataSet.FieldByName('CODIGO_EMP_ALM').AsString) <> '') and
+       not ExisteFila('SELECT 1 FROM fza_empresas ' +
+         'WHERE CODIGO_EMP_EMP = :E',
+         [DataSet.FieldByName('CODIGO_EMP_ALM').AsString]) then
+      raise ECampoObligatorioBBDD.Create('CODIGO_EMP_ALM',
+        SAlmacenEmpresaInexistente);
+  end;
+  inherited;
   ValidarCajasTransito(DataSet);
-  // qryAlmacenesCajas comparte este evento: lo demás es solo del almacén
   if DataSet <> unqryTablaG then
     Exit;
   FAlmacenAnteriorWeb := '';
@@ -381,6 +402,18 @@ begin
   FAlmacenAnteriorWeb := '';
   FCambioSeleccionWeb := False;
   RefrescarLookupAlmacenes;
+end;
+
+function TdmAlmacenes.EsAlmacenTransito: Boolean;
+begin
+  Result := EsTipoUsoTransito(
+    unqryTablaG.FieldByName('TIPO_USO_ALM').AsString);
+end;
+
+procedure TdmAlmacenes.AntesDeAltaCaja(DataSet: TDataSet);
+begin
+  ValidarCajasTransito(DataSet);
+  PrepararCambioCajas;
 end;
 
 procedure TdmAlmacenes.qryAlmacenesCajasBeforeInsert(DataSet: TDataSet);

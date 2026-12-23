@@ -53,12 +53,15 @@ function CrearDocumentoDistribucionAlbaranCompra(
   const AAlbaran: TAlbaranCompraDistribucion;
   const ATitulo, AUsuario: string): Int64;
 
+procedure DescartarRepartoNuevo(AConexion: TUniConnection;
+  AIdDocumento: Int64; const ATitulo, AUsuario: string);
+
 function SqlBuscarDocumentoDistribucionAlbaranCompra: string;
 
 implementation
 
 uses
-  System.SysUtils,
+  System.SysUtils, Data.DB,
   inLibDocumentosTrabajo,
   inLibDocumentosTrabajoEstados,
   UniDataDocumentosTrabajoRepositorio,
@@ -158,6 +161,65 @@ begin
     if bTransaccionPropia and AConexion.InTransaction then
       AConexion.Rollback;
     raise;
+  end;
+end;
+
+procedure DescartarRepartoNuevo(AConexion: TUniConnection;
+  AIdDocumento: Int64; const ATitulo, AUsuario: string);
+var
+  Consulta: TUniQuery;
+  Propia: Boolean;
+begin
+  // Nunca se aplica a un documento reabierto. Si alguien lo ha usado
+  // desde que se creó, conservar el documento y sus relaciones.
+  Propia := not AConexion.InTransaction;
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := AConexion;
+    if Propia then
+      AConexion.StartTransaction;
+    try
+      Consulta.SQL.Text :=
+        'SELECT D.ID_DTR FROM fza_documentos_trabajo D ' +
+        'WHERE D.ID_DTR = :ID AND D.USUARIO_DTR = :USUARIO ' +
+        'AND D.TITULO_DTR = :TITULO AND D.ESTADO_DTR = ''CREADO'' ' +
+        'AND D.INSTANTE_MODIF = D.INSTANTE_ALTA ' +
+        'AND NOT EXISTS (SELECT 1 FROM fza_traspasos_propuestas ' +
+        '  WHERE ID_DTR_TRPRO = D.ID_DTR) ' +
+        'AND NOT EXISTS (SELECT 1 FROM fza_documentos_trabajo_compartidos ' +
+        '  WHERE ID_DTR_DTC = D.ID_DTR) ' +
+        'AND NOT EXISTS (SELECT 1 FROM fza_documentos_trabajo_celdas ' +
+        '  WHERE ID_DTR_DTRCEL = D.ID_DTR) ' +
+        'AND NOT EXISTS (SELECT 1 FROM fza_documentos_trabajo_lineas ' +
+        '  WHERE ID_DTR_DTL = D.ID_DTR AND (INSTANTE_MODIF <> INSTANTE_ALTA ' +
+        '    OR COALESCE(TIPO_DOCUMENTO_ORIGEN_DTL, '''') <> ''AB'' ' +
+        '    OR USUARIO_ALTA <> :USUARIO)) FOR UPDATE';
+      Consulta.ParamByName('ID').AsLargeInt := AIdDocumento;
+      Consulta.ParamByName('USUARIO').AsString := AUsuario;
+      Consulta.ParamByName('TITULO').AsString := ATitulo;
+      Consulta.Open;
+      if not Consulta.IsEmpty then
+      begin
+        Consulta.Close;
+        Consulta.SQL.Text :=
+          'DELETE FROM fza_documentos_trabajo_lineas WHERE ID_DTR_DTL = :ID';
+        Consulta.ParamByName('ID').AsLargeInt := AIdDocumento;
+        Consulta.ExecSQL;
+        Consulta.SQL.Text :=
+          'DELETE FROM fza_documentos_trabajo WHERE ID_DTR = :ID';
+        Consulta.ParamByName('ID').AsLargeInt := AIdDocumento;
+        Consulta.ExecSQL;
+      end;
+      Consulta.Close;
+      if Propia then
+        AConexion.Commit;
+    except
+      if Propia and AConexion.InTransaction then
+        AConexion.Rollback;
+      raise;
+    end;
+  finally
+    FreeAndNil(Consulta);
   end;
 end;
 

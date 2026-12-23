@@ -571,6 +571,9 @@ begin
     DataSet, 'FECHA_ALB', 'INSTANTE_MOVIMIENTO_ALB');
   ValidarAlmacenCabecera;
   ValidarClienteCabecera;
+  if DataSet.State = dsInsert then
+    ExigirIvaVigenteVenta(
+      CrearLecturasImpuestos(ConexionEscritura), unqryTablaG, 'ALB');
   if (unqryTablaG.FieldByName('NUMERO_ALB').AsString = '0') or
      (unqryTablaG.FieldByName('NUMERO_ALB').AsString = '') then
     GetCodigoAutoAlbaran;

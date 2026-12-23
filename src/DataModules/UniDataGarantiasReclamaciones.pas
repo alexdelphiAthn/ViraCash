@@ -99,7 +99,7 @@ type
     function DatosResguardo: TResguardoGarantia;
     function DatosImpreso(ATipo: TDocumentoReparacion;
       AMovimiento: Int64 = 0): TResguardoGarantia;
-    function DatosSerie(const ASerie: string): TDatosSerieGarantia;
+    function OpcionesSerie(const ASerie: string): TArray<TDatosSerieGarantia>;
     function Alta(const ADatos: TDatosSerieGarantia;
       const AMotivo: string): Int64;
     procedure CambiarEstado(AId: Int64;
@@ -517,9 +517,26 @@ end;
 
 procedure TdmGarantiasReclamaciones.TablaGBeforePost(DataSet: TDataSet);
 var
-  oModalidad: TField;
+  oModalidad, oEntrega, oRecepcion, oMotivo: TField;
+  sEstado: string;
 begin
   inherited unqryTablaGBeforePost(DataSet);
+  oEntrega := DataSet.FieldByName('FECHA_ENTREGA_CLI_GAR');
+  oRecepcion := DataSet.FieldByName('FECHA_RECEPCION_GAR');
+  if not oEntrega.IsNull then
+  begin
+    if not oRecepcion.IsNull and
+      (Trunc(oEntrega.AsDateTime) < Trunc(oRecepcion.AsDateTime)) then
+      raise EValidacionBBDD.Create(SErrorEntregaGarantiaAnterior);
+    sEstado := DataSet.FieldByName('ESTADO_GAR').AsString;
+    if (sEstado <> ESTADO_GARANTIA_RESUELTA) and
+      (sEstado <> ESTADO_GARANTIA_RECHAZADA) then
+      raise EValidacionBBDD.Create(SErrorEntregaGarantiaPendiente);
+  end;
+  oMotivo := DataSet.FieldByName('MOTIVO_GAR');
+  if (Trim(oMotivo.AsString) = '') and
+    (Trim(VarToStr(oMotivo.OldValue)) <> '') then
+    raise EValidacionBBDD.Create(SErrorFaltaMotivoGarantia);
   ValidarPagadorTrabajo(DataSet);
   oModalidad := DataSet.FieldByName('MODALIDAD_GAR');
   if not EsModalidadReparacion(oModalidad.AsString) then
@@ -627,7 +644,7 @@ function SqlTiendaResguardoGarantia: string;
 begin
   Result :=
     'SELECT E.RAZON_SOCIAL_EMP, E.NIF_EMP, E.EMAIL_EMP, ' +
-    '       A.NOMBRE_ALM_ALM, ' +
+    '       A.NOMBRE_ALM_ALM, K.ATR_CO, K.ATR_TAL, ' +
     '       COALESCE(NULLIF(A.DIRECCION_ALM, ''''), E.DIRECCION1_EMP) ' +
     '         AS DIRECCION, ' +
     '       CONCAT_WS('' '', A.CODIGO_POSTAL_ALM, A.POBLACION_ALM, ' +
@@ -635,6 +652,8 @@ begin
     '  FROM fza_garantias_reclamaciones G ' +
     '  JOIN fza_almacenes A ON A.CODIGO_ALM_ALM = G.CODIGO_ALM_GAR ' +
     '  JOIN fza_empresas E ON E.CODIGO_EMP_EMP = A.CODIGO_EMP_ALM ' +
+    '  LEFT JOIN vi_articulos_skus_etiquetas K ' +
+    '    ON K.CODIGO_UNIDAD_SKU = G.CODIGO_UNIDAD_GAR ' +
     ' WHERE G.ID_GAR = :ID';
 end;
 
@@ -694,6 +713,9 @@ begin
     oConsulta.Open;
     if oConsulta.IsEmpty then
       raise EValidacionBBDD.Create(SErrorTiendaResguardo);
+    Result.Sku := unqryTablaG.FieldByName('CODIGO_UNIDAD_GAR').AsString;
+    Result.Color := oConsulta.FieldByName('ATR_CO').AsString;
+    Result.Talla := oConsulta.FieldByName('ATR_TAL').AsString;
     Result.Empresa := oConsulta.FieldByName('RAZON_SOCIAL_EMP').AsString;
     Result.Nif := oConsulta.FieldByName('NIF_EMP').AsString;
     Result.Tienda := oConsulta.FieldByName('NOMBRE_ALM_ALM').AsString;
@@ -859,7 +881,7 @@ begin
     Result.Articulo := AConsulta.FieldByName('CODIGO_ART_SKU').AsString;
     Result.Descripcion := AConsulta.FieldByName('DESCRIPCION_ART').AsString;
     Result.TieneMeses :=
-      not AConsulta.FieldByName('MESES_GARANTIA_ART').IsNull;
+      AConsulta.FieldByName('MESES_GARANTIA_ART').AsInteger > 0;
     Result.MesesGarantia :=
       AConsulta.FieldByName('MESES_GARANTIA_ART').AsInteger;
     Result.Vendida := not AConsulta.FieldByName('FECHA_VENTA').IsNull;
@@ -886,20 +908,102 @@ begin
   end;
 end;
 
-// Si la serie está en varios SKU (no debería: es única), la primera.
-function TdmGarantiasReclamaciones.DatosSerie(
-  const ASerie: string): TDatosSerieGarantia;
+// A diferencia de la consulta de una serie, un lote puede tener varios
+// SKU y varias ventas por SKU. Conservar también los SKU sin venta.
+function TdmGarantiasReclamaciones.OpcionesSerie(
+  const ASerie: string): TArray<TDatosSerieGarantia>;
 var
   oConsulta: TUniQuery;
+  i: Integer;
 begin
+  Result := nil;
   oConsulta := TUniQuery.Create(nil);
   try
     oConsulta.Connection := unqryTablaG.Connection;
     oConsulta.SQL.Text :=
-      'CALL PRC_FZA_GARANTIAS_DATOS_SERIE(:SERIE, NULL)';
+      'SELECT DISTINCT L.CODIGO_UNIDAD_LOT, ' +
+      'L.LOTE_LOT, ' +
+      'K.CODIGO_ART_SKU, ' +
+      'A.DESCRIPCION_ART, ' +
+      'A.MESES_GARANTIA_ART, ' +
+      'V.TIPO_DOC_MOV AS TIPO_DOC_VENTA, ' +
+      'V.SERIE_DOC_MOV AS SERIE_DOC_VENTA, ' +
+      'V.NUMERO_DOC_MOV AS NUMERO_DOC_VENTA, ' +
+      'DATE(V.FECHA_MOV) AS FECHA_VENTA, ' +
+      'COALESCE(NULLIF(FS.CODIGO_CLI_FAC, ''''), ' +
+      'NULLIF(V.CODIGO_CLI_MOV, '''')) AS CODIGO_CLI, ' +
+      'C.RAZON_SOCIAL_CLI, ' +
+      'V.CODIGO_ALM_MOV AS CODIGO_ALM_VENTA, ' +
+      'IF(V.NUMERO_MOV IS NULL OR A.MESES_GARANTIA_ART IS NULL, NULL, ' +
+      'DATE(V.FECHA_MOV) + INTERVAL A.MESES_GARANTIA_ART MONTH) ' +
+      'AS FECHA_FIN_GARANTIA, ' +
+      'IF(V.NUMERO_MOV IS NOT NULL AND A.MESES_GARANTIA_ART IS NOT NULL ' +
+      'AND DATE(V.FECHA_MOV) + INTERVAL A.MESES_GARANTIA_ART MONTH ' +
+      '>= CURDATE(), ''S'', ''N'') AS ESEN_GARANTIA, ' +
+      'IF(EXISTS ( ' +
+      'SELECT 1 ' +
+      'FROM fza_movimientos_almacen D ' +
+      'WHERE D.CODIGO_UNIDAD_MOV = L.CODIGO_UNIDAD_LOT ' +
+      'AND D.LOTE_MOV = L.LOTE_LOT ' +
+      'AND D.ESACTIVO_MOV = ''S'' ' +
+      'AND D.TIPO_MOV = ''E'' ' +
+      'AND D.TIPO_DOC_MOV IN (''VE'', ''FC'', ''AV'') ' +
+      'AND D.FECHA_MOV >= V.FECHA_MOV), ''S'', ''N'') AS ESDEVUELTA, ' +
+      '(SELECT MIN(S.CODIGO_ALM_STK) ' +
+      'FROM fza_articulos_stockactual S ' +
+      'WHERE S.CODIGO_UNIDAD_STK = L.CODIGO_UNIDAD_LOT ' +
+      'AND S.LOTE_STK = L.LOTE_LOT ' +
+      'AND S.CANTIDAD_STK > 0) AS CODIGO_ALM_STOCK, ' +
+      '(SELECT COUNT(*) ' +
+      'FROM fza_garantias_reclamaciones G ' +
+      'WHERE G.LOTE_GAR = L.LOTE_LOT ' +
+      'AND G.CODIGO_UNIDAD_GAR = L.CODIGO_UNIDAD_LOT ' +
+      'AND G.ESTADO_GAR IN (''ABIERTA'', ''EN_SAT'')) ' +
+      'AS RECLAMACIONES_ABIERTAS ' +
+      'FROM fza_articulos_lotes L ' +
+      'LEFT JOIN fza_articulos_skus K ' +
+      'ON K.CODIGO_UNIDAD_SKU = L.CODIGO_UNIDAD_LOT ' +
+      'LEFT JOIN fza_articulos A ' +
+      'ON A.CODIGO_ART_ART = K.CODIGO_ART_SKU ' +
+      'LEFT JOIN fza_movimientos_almacen V ' +
+      'ON V.CODIGO_UNIDAD_MOV = L.CODIGO_UNIDAD_LOT ' +
+      'AND V.LOTE_MOV = L.LOTE_LOT ' +
+      'AND V.ESACTIVO_MOV = ''S'' AND V.TIPO_MOV = ''S'' ' +
+      'AND V.TIPO_DOC_MOV IN (''VE'', ''FC'', ''AV'') ' +
+      'LEFT JOIN fza_facturas_relaciones FR ' +
+      'ON FR.ID_FACREL = ( ' +
+      'SELECT MAX(R.ID_FACREL) ' +
+      'FROM fza_facturas_relaciones R ' +
+      'JOIN fza_facturas FN ' +
+      'ON FN.SERIE_FAC = R.SERIE_FAC_FACREL ' +
+      'AND FN.NUMERO_FAC = R.NUMERO_FAC_FACREL ' +
+      'WHERE V.TIPO_DOC_MOV IN (''VE'', ''FC'') ' +
+      'AND R.SERIE_FAC_ORIGEN_FACREL = V.SERIE_DOC_MOV ' +
+      'AND R.NUMERO_FAC_ORIGEN_FACREL = V.NUMERO_DOC_MOV ' +
+      'AND R.TIPO_RELACION_FACREL = ''SUSTITUYE'' ' +
+      'AND FN.CODIGO_EMP_FAC = V.CODIGO_EMP_MOV ' +
+      'AND COALESCE(FN.FASE_FAC, '''') NOT IN ( ' +
+      '''BORRADOR'', ''ERROR_BORRADOR'', ''CANCELADA'', ' +
+      '''SIN_VERIF_ANULADA'', ' +
+      '''VERIFACTU_ANULADA'', ''NOVERIFACTU_ANULADA'')) ' +
+      'LEFT JOIN fza_facturas FS ' +
+      'ON FS.SERIE_FAC = FR.SERIE_FAC_FACREL ' +
+      'AND FS.NUMERO_FAC = FR.NUMERO_FAC_FACREL ' +
+      'LEFT JOIN fza_clientes C ' +
+      'ON C.CODIGO_CLI_CLI = COALESCE(NULLIF(FS.CODIGO_CLI_FAC, ''''), ' +
+      'NULLIF(V.CODIGO_CLI_MOV, '''')) ' +
+      'WHERE L.LOTE_LOT = :SERIE ' +
+      'ORDER BY L.CODIGO_UNIDAD_LOT, FECHA_VENTA DESC, ' +
+      'SERIE_DOC_VENTA, NUMERO_DOC_VENTA ';
     oConsulta.ParamByName('SERIE').AsString := Trim(ASerie);
     oConsulta.Open;
-    Result := LeerDatosSerieGarantia(oConsulta);
+    while not oConsulta.Eof do
+    begin
+      i := Length(Result);
+      SetLength(Result, i + 1);
+      Result[i] := LeerDatosSerieGarantia(oConsulta);
+      oConsulta.Next;
+    end;
   finally
     FreeAndNil(oConsulta);
   end;
@@ -913,6 +1017,8 @@ var
   oConsulta: TUniQuery;
   bPropia: Boolean;
 begin
+  if Trim(AMotivo) = '' then
+    raise EValidacionBBDD.Create(SErrorFaltaMotivoGarantia);
   oConsulta := TUniQuery.Create(nil);
   try
     oConsulta.Connection := unqryTablaG.Connection;
@@ -961,6 +1067,7 @@ begin
       end;
       AsignarNumeroOrdenReparacion(oConsulta.Connection, Result,
         IdentidadSesion.Usuario);
+      Reparaciones.Fases.RegistrarInicial(Result, IdentidadSesion.Usuario);
       if bPropia then
         oConsulta.Connection.Commit;
     except

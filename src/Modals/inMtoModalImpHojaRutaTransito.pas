@@ -587,7 +587,7 @@ begin
       Cargas.Next;
     end;
     edtViaje.Text := FTransito + ' / ' +
-      FormatDateTime('yyyy-mm-dd hh:nn:ss', Now);
+      FormatDateTime('dd/mm/yyyy hh:nn:ss', Now);
   finally
     FreeAndNil(Cargas);
   end;

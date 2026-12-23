@@ -319,8 +319,9 @@
             Top = 152
             DataBinding.DataField = 'OBSERVACIONES_REMV'
             DataBinding.DataSource = dsTablaG
-            Properties.ReadOnly = True
-            TabOrder = 27
+              Properties.MaxLength = 1000
+              Properties.ReadOnly = True
+              TabOrder = 27
             Height = 30
             Width = 388
           end

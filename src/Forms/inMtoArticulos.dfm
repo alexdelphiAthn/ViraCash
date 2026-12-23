@@ -653,11 +653,11 @@
                 AlignSplitter = salTop
                 Control = pnlTopSkus
               end
-              object gbSkuAtributosBasicos: TcxGroupBox
+              object gbAtributosDelSku: TcxGroupBox
                 Left = 0
                 Top = 267
                 Align = alClient
-                Caption = ' Atributos del SKU + Atributo b'#225'sico (helper) '
+                Caption = ' Atributos del SKU y atributo b'#225'sico '
                 TabOrder = 2
                 Height = 158
                 Width = 1061

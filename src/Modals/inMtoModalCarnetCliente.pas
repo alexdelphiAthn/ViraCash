@@ -239,9 +239,9 @@ begin
         (FRegla.Plazo < 1) or (FRegla.Plazo > 2400)) then
       raise EValidacionBBDD.Create('Indica un plazo de 1 a 2400 ' +
         FUnidadPlazo.Caption + '.');
-    if FRegla.FamiliasCompra = '' then
+    if FRegla.Activa and (Trim(FRegla.FamiliasCompra) = '') then
       raise EValidacionBBDD.Create('Elige las familias que suman puntos.');
-    if FRegla.FamiliasCanje = '' then
+    if FRegla.Activa and (Trim(FRegla.FamiliasCanje) = '') then
       raise EValidacionBBDD.Create('Elige las familias para canjear el vale.');
     GuardarReglaCarnet(FConexion, FEmpresa, FRegla);
     ModalResult := mrOk;
@@ -288,7 +288,11 @@ begin
     ModalResult := mrOk;
   except
     on E: EValidacionBBDD do
+    begin
       ShowMessage_fza(Self, E.Message);
+      FCodigo.SetFocus;
+      FCodigo.SelectAll;
+    end;
   end;
 end;
 

@@ -168,6 +168,8 @@ begin
   CargarAlmacenesFiltro;
   LeerFiltrosPerfil;
   FRepositorioListado.ConfigurarListado(RecogerFiltros);
+  cxGrdDBTabPrinFASE_FAC.Width := ScaleValue(270);
+  txtFASE_FAC.Width := ScaleValue(340);
   PrepararPestanaPagosCaja;
 end;
 

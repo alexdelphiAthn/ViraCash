@@ -21,6 +21,7 @@ type
     Tipo: string;
     Origen: string;
     Destino: string;
+    NombreOrigen, NombreDestino: string;
     Empleado: string;
     Estado: string;
     Fecha: TDateTime;
@@ -32,7 +33,9 @@ type
     Sku: string;
     Lote: string;
     Descripcion: string;
-    CantidadPedida: Double;
+    CantidadPedida, CantidadServida: Double;
+    Motivo: string;
+    Atendida: Boolean;
     StockOrigen: Double;
     StockDestino: Double;
     CodigoProveedor: string;
@@ -46,6 +49,7 @@ type
     Serie: string;
     NumeroDocumento: string;
     FormatoDocumento: string;
+    EmpresaOrigen, EmpresaDestino: string;
     Origen: string;
     Destino: string;
     Empleado: string;

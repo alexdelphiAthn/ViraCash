@@ -43,6 +43,7 @@ type
     FieldArt               : string;
     FieldSku               : string;
     FieldCantidad          : string;
+    AvisoCantidadNegativa  : string;
     FieldPrecioBase        : string;
     FieldTotalUds          : string;
     FieldTotalLinea        : string;

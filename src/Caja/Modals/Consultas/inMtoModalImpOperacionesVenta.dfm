@@ -361,7 +361,7 @@
           Font.Style = [fsBold]
           Frame.Typ = []
           Memo.UTF8W = (
-            'Listado de operaciones de venta')
+            'Ventas (los pr'#233'stamos no suman)')
           ParentFont = False
         end
         object MemoDesde: TfrxMemoView

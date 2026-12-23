@@ -18,6 +18,7 @@ unit UniDataTarifas;
 interface
 
 uses
+  inLibMsgArticulos, inLibMsgComun, inLibErroresBBDD,
   inLibRegistroPantallas,
   System.SysUtils, System.Classes, System.Variants, UniDataGen, Data.DB,
   MemDS, DBAccess, Uni, inLibUser;
@@ -53,6 +54,8 @@ type
     //procedure GetCodigoAutoRetencion;
   end;
 
+procedure ValidarPrecioTarifa(DataSet: TDataSet);
+
 implementation
 
 uses
@@ -63,6 +66,20 @@ uses
 {$R *.dfm}
 
 procedure ForceReferenceToClass(C: TClass); begin end;
+
+procedure ValidarPrecioTarifa(DataSet: TDataSet);
+var
+  Desde, Hasta: TField;
+begin
+  if (DataSet.FieldByName('PRECIO_SALIDA_ARTTAR').AsCurrency < 0) or
+     (DataSet.FieldByName('PRECIO_FINAL_ARTTAR').AsCurrency < 0) then
+    raise EValidacionBBDD.Create(SPrecioVentaNegativo);
+  Desde := DataSet.FieldByName('FECHA_DESDE_ARTTAR');
+  Hasta := DataSet.FieldByName('FECHA_HASTA_ARTTAR');
+  if not Desde.IsNull and not Hasta.IsNull and
+     (Hasta.AsDateTime < Desde.AsDateTime) then
+    raise EValidacionBBDD.Create(SFechasPrecioInvertidas);
+end;
 
 procedure TdmTarifas.ActualizarDescuentoArticulo(APorcentaje: Double);
 var
@@ -108,7 +125,12 @@ end;
 procedure TdmTarifas.unqryTablaGAfterInsert(DataSet: TDataSet);
 begin
   inherited;
-  unqryTablaG.FindField('CODIGO_TAR_ARTTAR').AsString := '0';
+  DataSet.FieldByName('ESACTIVO_ARTTAR').AsString := 'S';
+  if DataSet = unqryTablaG then
+  begin
+    DataSet.FieldByName('ESIMP_INCL_TAR').AsString := 'N';
+    DataSet.FieldByName('CODIGO_TAR_ARTTAR').Clear;
+  end;
 end;
 
 procedure TdmTarifas.unqryArticulosTarifasAfterDelete(
@@ -177,6 +199,7 @@ begin
   PrecioFinal := RedondearACentimos(Precio * (1 -
     DataSet.FieldByName('PORCENTAJE_DTO_ARTTAR').AsFloat / 100));
   DataSet.FieldByName('PRECIO_FINAL_ARTTAR').AsCurrency := PrecioFinal;
+  ValidarPrecioTarifa(DataSet);
   DataSet.FieldByName('PRECIO_DTO_ARTTAR').AsCurrency := Precio - PrecioFinal;
   GetCodigoAutoFamilia;
   FArticuloTarifaAnteriorPrestaShop := '';
@@ -225,6 +248,13 @@ end;
 
 procedure TdmTarifas.unqryTablaGBeforeDelete(DataSet: TDataSet);
 begin
+  if ExisteFila('SELECT 1 FROM fza_presupuestos ' +
+    'WHERE TARIFA_ARTICULO_CLIENTE_PRE = :T',
+    [DataSet.FieldByName('CODIGO_TAR_ARTTAR').AsString]) or
+    ExisteFila('SELECT 1 FROM fza_presupuestos_lineas ' +
+    'WHERE CODIGO_TAR_PRELIN = :T',
+    [DataSet.FieldByName('CODIGO_TAR_ARTTAR').AsString]) then
+    raise EValidacionBBDD.Create(STarifaPresupuestos);
   inherited;
   FEncolarPrecioPrestaShop := EsTarifaPrestaShop(
     TUniQuery(DataSet).Connection,
@@ -296,6 +326,12 @@ procedure TdmTarifas.unqryTablaGBeforePost(DataSet: TDataSet);
 var
   sCodigoAnterior: string;
 begin
+  if Trim(DataSet.FieldByName('NOMBRE_TAR_TAR').AsString) = '' then
+    raise ECampoObligatorioBBDD.Create('NOMBRE_TAR_TAR',
+      SNombreTarifaRequerido);
+  if (DataSet.State = dsInsert) and
+     (Trim(DataSet.FieldByName('CODIGO_TAR_ARTTAR').AsString) = '') then
+    DataSet.FieldByName('CODIGO_TAR_ARTTAR').AsString := '0';
   inherited;
   FEncolarPrecioPrestaShop := False;
   GetCodigoAutoFamilia;

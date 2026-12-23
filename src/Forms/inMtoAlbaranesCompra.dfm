@@ -282,8 +282,15 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
                 TabOrder = 20
                 Visible = False
               end
+              object lblEstadoRecepcion: TcxLabel
+                Left = 8
+                Top = 56
+                Caption = ''
+                Transparent = True
+                TabOrder = 28
+              end
               object lblFacturaDestino: TcxLabel
-                Left = 640
+                Left = 688
                 Top = 12
                 Caption = 'Borrador o factura (N'#250'mero / Serie)'
                 TabOrder = 21
@@ -291,7 +298,7 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
                 Visible = False
               end
               object txtNUMERO_FAC_ALBC: TcxDBTextEdit
-                Left = 640
+                Left = 688
                 Top = 32
                 DataBinding.DataField = 'NUMERO_FAC_ALBC'
                 DataBinding.DataSource = dsTablaG
@@ -301,7 +308,7 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
                 Width = 90
               end
               object txtSERIE_FAC_ALBC: TcxDBTextEdit
-                Left = 740
+                Left = 788
                 Top = 32
                 DataBinding.DataField = 'SERIE_FAC_ALBC'
                 DataBinding.DataSource = dsTablaG
@@ -311,7 +318,7 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
                 Width = 80
               end
               object btnIrFacturaCreada: TcxButton
-                Left = 640
+                Left = 688
                 Top = 56
                 Width = 190
                 Height = 23
@@ -722,12 +729,19 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
                     DataBinding.FieldName = 'CANTIDAD_MOV'
                     Width = 90
                   end
+                  object colMovProvAlbcCosteUnitario: TcxGridDBColumn
+                    Caption = 'Coste unitario'
+                    DataBinding.FieldName = 'PRECIO_COSTE_UNITARIO_MOV'
+                    PropertiesClassName = 'TcxCurrencyEditProperties'
+                    Properties.DisplayFormat = '#,##0.000000 '#8364
+                    Width = 128
+                  end
                   object colMovProvAlbcPMP: TcxGridDBColumn
-                    Caption = 'PMP'
+                    Caption = 'PMP posterior'
                     DataBinding.FieldName = 'PRECIO_MEDIO_MOV'
                     PropertiesClassName = 'TcxCurrencyEditProperties'
-                    Properties.DisplayFormat = '#,##0.00 '#8364
-                    Width = 90
+                    Properties.DisplayFormat = '#,##0.000000 '#8364
+                    Width = 128
                   end
                   object colMovProvAlbcTOTAL: TcxGridDBColumn
                     Caption = 'Total coste'

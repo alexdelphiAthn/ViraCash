@@ -39,7 +39,8 @@ type
       AConsulta: TUniQuery;
       const ASolicitud: TSolicitudFacturacionCaja);
     function ContarCandidatasVenta(
-      const ASolicitud: TSolicitudFacturacionCaja): Integer;
+      const ASolicitud: TSolicitudFacturacionCaja;
+      out AExcluidasCliente: Integer): Integer;
     function ContarValesRecogidos(
       const ASolicitud: TSolicitudFacturacionCaja;
       out ASaldo: Currency): Integer;
@@ -305,7 +306,13 @@ resourcestring
   SErrorCabeceraProformaCajaNoCreada =
     'No se pudo crear la cabecera de la proforma de caja.';
   SDescripcionProformaCajaGenerada =
-    'Proforma %s/%s generada con %d operaciones y %d ajustes.';
+    'Proforma %s/%s generada con %d operaciones. Ajustes incluidos %d.';
+  SProformaConUnaOperacion =
+    'Proforma %s/%s generada con 1 operación. Ajustes incluidos %d.';
+  SProformaSinCandidatas = 'No hay ventas ni ajustes pendientes.';
+  SExcluidasCliente =
+    'VE solo incluye venta al contado sin cliente. ' +
+    'Tickets del período excluidos por cliente o NIF (%d).';
   SErrorFacturaTaDemasiadasLineas =
     'La factura TA de %s/%s tendría %d líneas; el máximo es 9999.';
   SErrorOperacionesTaSinLineas =
@@ -372,6 +379,25 @@ const
   SQL_EXCLUIR_OPERACION_FACTURADA_TV =
     ' AND NOT EXISTS (SELECT 1 FROM fza_facturas_traspasos_vendidos TV ' +
     ' WHERE TV.ID_OPCAJA_TA_FACTV = O.ID_OPCAJA) ';
+  // Lo recibido por tránsito se graba en la caja que lo recibe, que puede
+  // ser de otra empresa: la mercancía salió del almacén de la carga
+  // (FZ-ISSUE-2147).
+  SQL_ALMACEN_CARGA_TRASPASO =
+    '(SELECT TT.CODIGO_ALM_ORIGEN_TRTRA FROM fza_traspasos_transito TT ' +
+    ' JOIN fza_almacenes AO ' +
+    ' ON AO.CODIGO_ALM_ALM = TT.CODIGO_ALM_ORIGEN_TRTRA ' +
+    ' WHERE TT.SERIE_CARGA_TRTRA = O.SERIE_REF_ORIGEN_OPCAJA ' +
+    ' AND TT.NUMERO_CARGA_TRTRA = O.NUMERO_REF_ORIGEN_OPCAJA ' +
+    ' AND TT.CODIGO_ALM_TRANSITO_TRTRA = O.CODIGO_ALM_CONTRA_OPCAJA ' +
+    ' AND AO.CODIGO_EMP_ALM = O.CODIGO_EMP_OPCAJA LIMIT 1)';
+  SQL_ALMACEN_ORIGEN_TRASPASO =
+    'COALESCE(' + SQL_ALMACEN_CARGA_TRASPASO + ', O.CODIGO_ALM_OPCAJA)';
+  // Los arqueos unen líneas y ventas por almacén, caja y operación: con el
+  // almacén de la carga y la caja que recibe, la línea podría sumarse a una
+  // venta ajena. En ese caso queda sin caja; el movimiento la identifica.
+  SQL_CAJA_ORIGEN_TRASPASO =
+    'CASE WHEN ' + SQL_ALMACEN_ORIGEN_TRASPASO +
+    ' = O.CODIGO_ALM_OPCAJA THEN O.CODIGO_CAJA_OPCAJA END';
   SQL_REVISAR_PERIODO =
     'SELECT COALESCE(SUM(CASE WHEN FECHA_DESDE_FACPER = :DESDE ' +
     'AND FECHA_HASTA_FACPER = :HASTA THEN 1 ELSE 0 END), 0) ' +
@@ -532,8 +558,12 @@ const
     '1, :DESCRIPCION, ''N'', :IMPORTE, ''E'', 0, :IMPORTE, ' +
     ':IMPORTE, :IMPORTE, NOW(), NOW(), :USUARIO, :USUARIO)';
   SQL_CONTAR_CANDIDATAS_VENTA =
-    'SELECT COUNT(*) AS CANTIDAD FROM (' +
-    'SELECT O.ID_OPCAJA FROM fza_caja_operaciones O ' +
+    'SELECT COUNT(*) - COALESCE(SUM(X.CON_CLIENTE), 0) AS CANTIDAD, ' +
+    ' COALESCE(SUM(X.CON_CLIENTE), 0) AS EXCLUIDAS FROM (' +
+    'SELECT O.ID_OPCAJA, ' +
+    ' (COALESCE(NULLIF(TRIM(F.CODIGO_CLI_FAC), ''0''), '''') <> '''' OR ' +
+    ' COALESCE(TRIM(F.NIF_CLIENTE_FAC), '''') <> '''') AS CON_CLIENTE ' +
+    'FROM fza_caja_operaciones O ' +
     'JOIN fza_facturas F ON F.SERIE_FAC = O.SERIE_FAC_OPCAJA ' +
     ' AND F.NUMERO_FAC = O.NUMERO_FAC_OPCAJA ' +
     'WHERE O.TIPO_OPERACION_OPCAJA = ''VE'' ' +
@@ -542,8 +572,6 @@ const
     ' DATE(O.FECHA_OPERACION_OPCAJA)) BETWEEN :DESDE AND :HASTA ' +
     ' AND F.TIPO_FAC = ''SIMPLIFICADA'' ' +
     ' AND F.ESCONSOLIDADA_FAC = ''S'' ' +
-    ' AND COALESCE(NULLIF(TRIM(F.CODIGO_CLI_FAC), ''0''), '''') = '''' ' +
-    ' AND COALESCE(TRIM(F.NIF_CLIENTE_FAC), '''') = '''' ' +
     ' AND COALESCE(F.FASE_FAC, '''') NOT IN ' +
     ' (''RECTIFICADA'', ''CANCELADA'', ''SIN_VERIF_ANULADA'', ' +
     ' ''VERIFACTU_ANULADA'', ''NOVERIFACTU_ANULADA'') ' +
@@ -558,7 +586,7 @@ const
     ' WHERE P.ID_OPCAJA_PROCLIN = O.ID_OPCAJA ' +
     ' AND P.TIPO_VINCULO_PROCLIN = ''ORIGEN'') ' +
     'UNION ALL ' +
-    'SELECT DISTINCT P.ID_OPCAJA_PROCLIN ' +
+    'SELECT DISTINCT P.ID_OPCAJA_PROCLIN, 0 ' +
     'FROM fza_proformas_caja_lineas P ' +
     'JOIN fza_proformas_caja H ' +
     ' ON H.ID_PROCAJ = P.ID_PROCAJ_PROCLIN ' +
@@ -741,7 +769,7 @@ const
     'FROM fza_proformas_caja_lineas WHERE ID_PROCAJ_PROCLIN = :ID';
   SQL_GRUPOS_TRASPASO =
     'SELECT O.CODIGO_EMP_OPCAJA AS EMPRESA, ' +
-    'O.CODIGO_ALM_OPCAJA AS ALMACEN ' +
+    SQL_ALMACEN_ORIGEN_TRASPASO + ' AS ALMACEN ' +
     'FROM fza_caja_operaciones O ' +
     'WHERE O.TIPO_OPERACION_OPCAJA = ''TA'' ' +
     ' AND O.ESTRASPASO_OPCAJA = ''S'' ' +
@@ -759,8 +787,8 @@ const
     ' AND M.CODIGO_CAJA_DOC_MOV = O.CODIGO_CAJA_OPCAJA ' +
     ' AND M.NUMERO_OPERACION_DOC_MOV = O.NUMERO_OPERACION_OPCAJA) ' +
     SQL_EXCLUIR_OPERACION_FACTURADA_TV +
-    'GROUP BY O.CODIGO_EMP_OPCAJA, O.CODIGO_ALM_OPCAJA ' +
-    'ORDER BY O.CODIGO_EMP_OPCAJA, O.CODIGO_ALM_OPCAJA';
+    'GROUP BY EMPRESA, ALMACEN ' +
+    'ORDER BY EMPRESA, ALMACEN';
   SQL_CONTAR_LINEAS_TRASPASO =
     'SELECT COUNT(*) AS CANTIDAD FROM fza_caja_operaciones O ' +
     'JOIN fza_movimientos_almacen M ' +
@@ -771,7 +799,7 @@ const
     'WHERE O.TIPO_OPERACION_OPCAJA = ''TA'' ' +
     ' AND O.ESTRASPASO_OPCAJA = ''S'' ' +
     ' AND O.CODIGO_EMP_OPCAJA = :ORIGEN ' +
-    ' AND O.CODIGO_ALM_OPCAJA = :ALMACEN ' +
+    ' AND ' + SQL_ALMACEN_ORIGEN_TRASPASO + ' = :ALMACEN ' +
     ' AND O.CODIGO_EMP_CONTRA_OPCAJA = :EMPRESA_DESTINO ' +
     ' AND COALESCE(O.FECHA_OP_DIA_OPCAJA, ' +
     ' DATE(O.FECHA_OPERACION_OPCAJA)) BETWEEN :DESDE AND :HASTA ' +
@@ -1049,7 +1077,8 @@ const
     'M.PRECIO_COSTE_UNITARIO_MOV, 0) ' +
     'ELSE M.CANTIDAD_MOV * V.PRECIO_VALORADO_VTA END, 2), NOW(), NOW(), ' +
     ':USUARIO, :USUARIO, ' +
-    'O.CODIGO_ALM_OPCAJA, O.CODIGO_CAJA_OPCAJA, ' +
+    SQL_ALMACEN_ORIGEN_TRASPASO + ', ' +
+    SQL_CAJA_ORIGEN_TRASPASO + ', ' +
     'O.NUMERO_OPERACION_OPCAJA, M.NUMERO_MOV ' +
     'FROM fza_facturas_operaciones_caja X ' +
     'JOIN fza_caja_operaciones O ON O.ID_OPCAJA = X.ID_OPCAJA_FACOP ' +
@@ -1067,7 +1096,7 @@ const
     'WHERE X.SERIE_FAC_FACOP = :SERIE ' +
     ' AND X.NUMERO_FAC_FACOP = :NUMERO ' +
     ' AND O.CODIGO_EMP_OPCAJA = :ORIGEN ' +
-    ' AND O.CODIGO_ALM_OPCAJA = :ALMACEN ' +
+    ' AND ' + SQL_ALMACEN_ORIGEN_TRASPASO + ' = :ALMACEN ' +
     ' AND O.CODIGO_EMP_CONTRA_OPCAJA = :EMPRESA_DESTINO ' +
     ' AND M.TIPO_DOC_MOV = ''TA'' AND M.TIPO_MOV = ''S'' ' +
     ' AND M.ESACTIVO_MOV = ''S'' ' +
@@ -1090,7 +1119,7 @@ const
     'WHERE O.TIPO_OPERACION_OPCAJA = ''TA'' ' +
     ' AND O.ESTRASPASO_OPCAJA = ''S'' ' +
     ' AND O.CODIGO_EMP_OPCAJA = :ORIGEN ' +
-    ' AND O.CODIGO_ALM_OPCAJA = :ALMACEN ' +
+    ' AND ' + SQL_ALMACEN_ORIGEN_TRASPASO + ' = :ALMACEN ' +
     ' AND O.CODIGO_EMP_CONTRA_OPCAJA = :EMPRESA_DESTINO ' +
     ' AND COALESCE(O.FECHA_OP_DIA_OPCAJA, ' +
     ' DATE(O.FECHA_OPERACION_OPCAJA)) BETWEEN :DESDE AND :HASTA ' +
@@ -1145,7 +1174,7 @@ const
     'SELECT M.NUMERO_MOV, O.ID_OPCAJA, O.NUMERO_OPERACION_OPCAJA, ' +
     'M.LINEA_MOV, COALESCE(O.FECHA_OP_DIA_OPCAJA, ' +
     'DATE(O.FECHA_OPERACION_OPCAJA)) AS FECHA_OPERACION, ' +
-    'O.CODIGO_ALM_OPCAJA AS ALMACEN_ORIGEN, ' +
+    SQL_ALMACEN_ORIGEN_TRASPASO + ' AS ALMACEN_ORIGEN, ' +
     'COALESCE(NULLIF(M.CODIGO_ALM_CONTRA_MOV, ''''), ' +
     'O.CODIGO_ALM_CONTRA_OPCAJA, '''') AS ALMACEN_DESTINO, ' +
     'M.CODIGO_ART_MOV, M.CODIGO_UNIDAD_MOV, ' +
@@ -1329,7 +1358,8 @@ const
     'ROUND(ROUND(T.CANTIDAD * T.PRECIO, 2) * ' +
     '(1 + (' + SQL_PORCENTAJE_IVA_ARTICULO + ') / 100), 2), ' +
     'ROUND(T.CANTIDAD * T.PRECIO, 2), NOW(), NOW(), :USUARIO, :USUARIO, ' +
-    'O.CODIGO_ALM_OPCAJA, O.CODIGO_CAJA_OPCAJA, ' +
+    SQL_ALMACEN_ORIGEN_TRASPASO + ', ' +
+    SQL_CAJA_ORIGEN_TRASPASO + ', ' +
     'O.NUMERO_OPERACION_OPCAJA, M.NUMERO_MOV ' +
     'FROM (' + SQL_LINEAS_TRASPASO_VENDIDO_FACTURA + ') T ' +
     'JOIN fza_movimientos_almacen M ON M.NUMERO_MOV = T.NUMERO_MOV ' +
@@ -1594,7 +1624,8 @@ begin
 end;
 
 function TRepositorioFacturasProformaUniDAC.ContarCandidatasVenta(
-  const ASolicitud: TSolicitudFacturacionCaja): Integer;
+  const ASolicitud: TSolicitudFacturacionCaja;
+  out AExcluidasCliente: Integer): Integer;
 var
   oConsulta: TUniQuery;
 begin
@@ -1605,6 +1636,7 @@ begin
     AsignarSolicitud(oConsulta, ASolicitud);
     oConsulta.Open;
     Result := oConsulta.FieldByName('CANTIDAD').AsInteger;
+    AExcluidasCliente := oConsulta.FieldByName('EXCLUIDAS').AsInteger;
   finally
     FreeAndNil(oConsulta);
   end;
@@ -1954,6 +1986,7 @@ function TRepositorioFacturasProformaUniDAC.GenerarVenta(
   const ASolicitud: TSolicitudFacturacionCaja
 ): TResultadoFacturacionCaja;
 var
+  iExcluidas: Integer;
   iIdPeriodo: Int64;
   iIdProforma: Int64;
   sNumero: string;
@@ -1963,7 +1996,7 @@ begin
   Result := Default(TResultadoFacturacionCaja);
   iIdPeriodo := CrearPeriodo('VE', ASolicitud);
   try
-    if ContarCandidatasVenta(ASolicitud) > 0 then
+    if ContarCandidatasVenta(ASolicitud, iExcluidas) > 0 then
     begin
       sSerie := 'PVE-' + FormatDateTime('yyyy', ASolicitud.FechaHasta);
       oConsulta := TUniQuery.Create(nil);
@@ -2013,9 +2046,13 @@ begin
           if Result.CantidadOperaciones > 0 then
           begin
             Result.CantidadDocumentos := 1;
-            Result.Descripcion := Format(SDescripcionProformaCajaGenerada,
-              [sSerie, sNumero, Result.CantidadOperaciones,
-               Result.CantidadAjustes]);
+            if Result.CantidadOperaciones = 1 then
+              Result.Descripcion := Format(SProformaConUnaOperacion,
+                [sSerie, sNumero, Result.CantidadAjustes])
+            else
+              Result.Descripcion := Format(SDescripcionProformaCajaGenerada,
+                [sSerie, sNumero, Result.CantidadOperaciones,
+                 Result.CantidadAjustes]);
             ActualizarPeriodo(
               iIdPeriodo,
               'CERRADO',
@@ -2055,6 +2092,10 @@ begin
       ASolicitud.Usuario);
     raise;
   end;
+  if Result.Descripcion = '' then
+    Result.Descripcion := SProformaSinCandidatas;
+  Result.Descripcion := Result.Descripcion + sLineBreak +
+    Format(SExcluidasCliente, [iExcluidas]);
 end;
 
 function TRepositorioFacturasProformaUniDAC.GenerarValesRecogidos(

@@ -1,4 +1,4 @@
-unit inLibCarnetCliente;
+﻿unit inLibCarnetCliente;
 
 interface
 
@@ -14,8 +14,9 @@ type
 
   TValeCarnetCliente = record
     Codigo, Familias: string;
+    Cliente, Tienda, NombresFamilias: string;
     Puntos, Importe, Saldo: Currency;
-    Periodo: TDateTime;
+    Periodo, FechaEmision: TDateTime;
   end;
 
   TAjusteDevolucionCarnet = record
@@ -34,6 +35,7 @@ type
     ValeCanje: string;
     ImporteCanje: Currency;
     Ajustes: TArray<TAjusteDevolucionCarnet>;
+    function ImporteAjustes: Currency;
   end;
 
   TResumenCarnetTicket = record
@@ -58,6 +60,15 @@ implementation
 uses
   System.DateUtils, System.Math, System.SysUtils, System.StrUtils,
   inLibRedondeo;
+
+function TDatosCarnetCaja.ImporteAjustes: Currency;
+var
+  Ajuste: TAjusteDevolucionCarnet;
+begin
+  Result := 0;
+  for Ajuste in Ajustes do
+    Result := Result + Ajuste.Importe;
+end;
 
 function EsCodigoValeCarnet(const ACodigo: string): Boolean;
 begin

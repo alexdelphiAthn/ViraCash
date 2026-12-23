@@ -1470,22 +1470,100 @@ begin
       [ADatos.Serie]), mtWarning, [mbYes, mbNo], 0, mbNo) = mrYes;
 end;
 
+function ElegirVentaGarantia(AOwner: TForm;
+  const AOpciones: TArray<TDatosSerieGarantia>;
+  out ADatos: TDatosSerieGarantia): Boolean;
+var
+  oForm: TForm;
+  oLista: TListBox;
+  oBoton: TcxButton;
+  Datos: TDatosSerieGarantia;
+  sTexto: string;
+begin
+  Result := Length(AOpciones) = 1;
+  if Result then
+    ADatos := AOpciones[0]
+  else if Length(AOpciones) > 1 then
+  begin
+    oForm := TForm.CreateNew(AOwner);
+    try
+      oForm.Caption := Format(STituloElegirVentaGarantia, [AOpciones[0].Serie]);
+      oForm.Position := poOwnerFormCenter;
+      oForm.BorderStyle := bsDialog;
+      oForm.ClientWidth := 820;
+      oForm.ClientHeight := 360;
+      oLista := TListBox.Create(oForm);
+      oLista.Parent := oForm;
+      oLista.SetBounds(12, 12, 796, 286);
+      oLista.IntegralHeight := False;
+      for Datos in AOpciones do
+      begin
+        sTexto := Datos.Sku + ' · ' + Datos.Articulo + ' ' + Datos.Descripcion;
+        if Datos.Vendida then
+          sTexto := sTexto + ' · ' + Datos.DocumentoVenta + ' · ' +
+            DateToStr(Datos.FechaVenta) + ' · ' +
+            ClienteVentaGarantia(Datos.RazonSocialCliente)
+        else
+          sTexto := sTexto + ' · ' + SResumenSinVentaGarantia;
+        oLista.Items.Add(sTexto);
+        oLista.Canvas.Font.Assign(oLista.Font);
+        oLista.ScrollWidth := Max(oLista.ScrollWidth,
+          oLista.Canvas.TextWidth(sTexto) + 32);
+      end;
+      oLista.ItemIndex := -1;
+      oBoton := TcxButton.Create(oForm);
+      oBoton.Parent := oForm;
+      oBoton.SetBounds(554, 312, 120, 34);
+      oBoton.Default := True;
+      oBoton.Caption := SAceptarVentaGarantia;
+      oBoton.ModalResult := mrOk;
+      oBoton := TcxButton.Create(oForm);
+      oBoton.Parent := oForm;
+      oBoton.SetBounds(688, 312, 120, 34);
+      oBoton.Cancel := True;
+      oBoton.Caption := SCancelarVentaGarantia;
+      oBoton.ModalResult := mrCancel;
+      repeat
+        Result := oForm.ShowModal = mrOk;
+        if Result and (oLista.ItemIndex < 0) then
+          ShowMessage_fza(SErrorElegirVentaGarantia);
+      until not Result or (oLista.ItemIndex >= 0);
+      if Result then
+        ADatos := AOpciones[oLista.ItemIndex];
+    finally
+      oForm.Free;
+    end;
+  end;
+end;
+
+function PedirDatoGarantia(const APregunta, AError: string;
+  out AValor: string): Boolean;
+begin
+  AValor := '';
+  repeat
+    Result := InputQuery_fza(STituloNuevaReclamacion, APregunta, AValor);
+    AValor := Trim(AValor);
+    if Result and (AValor = '') then
+      ShowMessage_fza(AError);
+  until not Result or (AValor <> '');
+end;
+
 // Tras el alta se abre la ficha para completar el cliente y la recepción.
 procedure TfrmMtoGarantiasReclamaciones.DarDeAlta(const ASerie: string);
 var
+  Opciones: TArray<TDatosSerieGarantia>;
   Datos: TDatosSerieGarantia;
   sMotivo: string;
 begin
-  Datos := dmmGarantias.DatosSerie(ASerie);
-  if not Datos.Encontrada then
+  Opciones := dmmGarantias.OpcionesSerie(ASerie);
+  if Length(Opciones) = 0 then
     ShowMessage_fza(Format(SErrorSerieDesconocidaGarantia, [ASerie]))
-  else if ConfirmarAlta(Datos) then
+  else if ElegirVentaGarantia(Self, Opciones, Datos) and
+          ConfirmarAlta(Datos) then
   begin
-    sMotivo := '';
-    if InputQuery_fza(STituloNuevaReclamacion,
-         Format(SPreguntaMotivoReclamacion,
-           [Datos.Serie, Datos.Descripcion, ResumenSerie(Datos)]),
-         sMotivo) then
+    if PedirDatoGarantia(Format(SPreguntaMotivoReclamacion,
+         [Datos.Serie, Datos.Sku + ' · ' + Datos.Descripcion,
+          ResumenSerie(Datos)]), SErrorFaltaMotivoGarantia, sMotivo) then
     begin
       Refrescar(dmmGarantias.Alta(Datos, sMotivo));
       pcPantalla.ActivePage := tsFicha;
@@ -1497,10 +1575,9 @@ procedure TfrmMtoGarantiasReclamaciones.btnNuevaClick(Sender: TObject);
 var
   sSerie: string;
 begin
-  sSerie := '';
-  if InputQuery_fza(STituloNuevaReclamacion, SPreguntaSerieReclamacion,
-       sSerie) and (Trim(sSerie) <> '') then
-    DarDeAlta(Trim(sSerie));
+  if PedirDatoGarantia(SPreguntaSerieReclamacion, SErrorFaltaSerieGarantia,
+    sSerie) then
+    DarDeAlta(sSerie);
 end;
 
 procedure TfrmMtoGarantiasReclamaciones.btnFichaClick(Sender: TObject);

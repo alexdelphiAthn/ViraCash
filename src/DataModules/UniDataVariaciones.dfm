@@ -1,6 +1,8 @@
 ﻿inherited dmVariaciones: TdmVariaciones
   PixelsPerInch = 120
   inherited unqryTablaG: TUniQuery
+    BeforePost = unqryTablaGBeforePost
+    BeforeDelete = unqryTablaGBeforeDelete
     KeyFields = 'CODIGO_VAR'
     SQLInsert.Strings = (
       'INSERT INTO `fza_variaciones`'

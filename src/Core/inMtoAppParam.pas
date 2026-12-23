@@ -51,6 +51,7 @@ type
     Ignorados: Integer;
     CambioVerifactu: Boolean;
     CambioTrazabilidad: Boolean;
+    CambioRecogidas: Boolean;
   end;
   TfrmMtoAppParam = class(TFrmBase)
     JvInspectorDotNETPainter1: TJvInspectorDotNETPainter;
@@ -62,6 +63,8 @@ type
     Panel1: TPanel;
     edtBusqueda: TcxButtonEdit;
     cmbGrupoUsuario: TcxComboBox;
+    lblDestino: TLabel;
+    lblPrioridad: TLabel;
     btnGuardar: TcxButton;
     btnChangeId: TcxButton;
     procedure cxButtonEdit1PropertiesButtonClick(Sender: TObject;
@@ -69,6 +72,7 @@ type
     procedure edtBusquedaKeyDown(Sender: TObject; var Key: Word;
                                  Shift: TShiftState);
     procedure FormShow(Sender: TObject);
+    procedure edtBusquedaChange(Sender: TObject);
     procedure cmbGrupoUsuarioPropertiesChange(Sender: TObject);
     procedure btnGuardarClick(Sender: TObject);
     procedure btnChangeIdClick(Sender: TObject);
@@ -86,6 +90,7 @@ type
     FBools            : TList<PBoolean>;
     FInts             : TList<PInteger>;
     FStrs             : TList<PString>;
+    FAmbitos: TAmbitosAppParam;
     FValoresOriginales: TDictionary<string, string>;
     FParametrosEdicion: IParametrosEdicion;
     FRepositorioPersistencia: IRepositorioAppParam;
@@ -95,6 +100,17 @@ type
     // False hasta que el ámbito del desplegable se carga sin error: sin
     // carga correcta el inspector no se edita ni se guarda.
     FCargaCorrecta: Boolean;
+    // Ámbito cuyos valores muestra el inspector (-1 antes de la carga).
+    FIndiceAmbito: Integer;
+    FValidandoNumero: Boolean;
+    // True si la última validación rechazó un número: quien la provocó
+    // (guardar, cerrar o cambiar de ámbito) no sigue adelante.
+    FNumeroInvalido: Boolean;
+    procedure ValidarNumero(Sender: TObject; Item: TJvCustomInspectorItem;
+      var NewValue: string; var AllowChange: Boolean);
+    function IntervalosCorrectos: Boolean;
+    function ConfirmarCambiosPendientes(const APregunta: string): Boolean;
+    procedure SeleccionarAmbitoSinEvento(AIndice: Integer);
     procedure InspectorAntesCrearItem(Sender: TObject;
       Data: TJvCustomInspectorData;
       var ItemClass: TJvInspectorItemClass);
@@ -112,13 +128,11 @@ type
     procedure ResetearADefectos;
     function  ObtenerCategoria(const NombreCat: string)
                 : TJvInspectorCustomCategoryItem;
-    function  QuitarTildes(const Texto: string): string;
+    function AmbitoSeleccionado: string;
     function  BuscarItemPorNombre(ItemPadre: TJvCustomInspectorItem;
                 const Nombre: string): TJvCustomInspectorItem;
     procedure FiltrarVerticalGrid(Grid: TJvInspector; Texto: string);
     procedure AplicarBloqueoParametros;
-    function ObtenerGrupoUsuario(
-      const AUsuario: string): string;
     function UsuarioPuedeEditarParametro(const ANombre: string): Boolean;
     function NombreCategoriaInspector(
       const AParametro: TParamInfo): string;
@@ -224,6 +238,7 @@ type
 //                               Index: Integer);
   public
     procedure AplicarTraduccionActual; override;
+    function CloseQuery: Boolean; override;
     constructor Create(
       AOwner: TComponent;
       const AContexto: TContextoAutorizacionPantalla;
@@ -236,7 +251,7 @@ implementation
 
 uses
   inLibMensajesVcl, inLibInspectorSkin, inLibTemaAplicacion,
-  StrUtils, Vcl.Printers,
+  StrUtils, Vcl.Printers, inLibAppParam,
    dxSkinsLookAndFeelPainter,
    dxSkinsDefaultPainters, dxSkinsForm,
   FileCtrl, inLibPathTokens,               // SelectDirectory
@@ -247,7 +262,6 @@ uses
    inLibTraduccionesDescargaPersistenciaIntf,
    inMtoModalDescargaTraduccion, inLibLogIntf,
    inLibComprasSesionesCodigoArticulo,
-   UniDataAppParamGrupoUsuarioConsulta,
    UniDataConfiguracionPantalla,
    UniDataTraduccionesDescargaRepositorio,
    UniDataPrestaShopEncolado, inLibResplandorBordesVcl,
@@ -258,10 +272,47 @@ uses
    inLibMargenTarifa, inLibListasRegalos, inLibMsgListasRegalos;
 
 resourcestring
+  SAvisoMenusRecogida =
+    'Para mostrar Recogidas de materias primas, active las recogidas ' +
+    'en Trazabilidad y el régimen REAGP en Impuestos. Compruebe el ' +
+    'modo Yeti y la operativa de recogidas en Empresas. Reinicie ' +
+    'ViraCash para actualizar el menú.';
   SSolicitudSeleccionarCarpetaParametros =
     'Seleccione una carpeta';
   SDescripcionPersonalizacionParametrosAplicacion =
     'Personalización Parámetros Aplicación';
+  SNumeroParametroInvalido =
+    'Escriba un número entero en «%s». Se conserva el valor anterior.';
+  SNumeroParametroIntervalo =
+    '«%s» admite valores entre %d y %d. Se conserva el valor anterior.';
+  SNumeroParametroFueraIntervalo =
+    '«%s» vale %d y solo admite valores entre %d y %d. ' +
+    'Corríjalo antes de guardar.';
+  SPreguntaGuardarAlCerrarParametros =
+    '¿Desea guardar los cambios de los parámetros antes de cerrar?';
+  SPreguntaGuardarAlCambiarAmbito =
+    '¿Desea guardar los cambios de los parámetros de %s antes de ' +
+    'cambiar de usuario o grupo?';
+
+type
+  // Undo devuelve al editor en línea el valor vigente del parámetro.
+  TItemInspectorAcceso = class(TJvCustomInspectorItem);
+
+function ErrorNumeroParametro(
+  const ANombre, ADescripcion, ATexto: string): string;
+var
+  iMaximo: Integer;
+  iMinimo: Integer;
+  iNumero: Integer;
+begin
+  Result := '';
+  if not TryStrToInt(Trim(ATexto), iNumero) then
+    Result := Format(SNumeroParametroInvalido, [ADescripcion])
+  else if IntervaloParametroAplicacion(ANombre, iMinimo, iMaximo) and
+    ((iNumero < iMinimo) or (iNumero > iMaximo)) then
+    Result := Format(
+      SNumeroParametroIntervalo, [ADescripcion, iMinimo, iMaximo]);
+end;
 
 function EsParametroPrestaShop(const ANombre: string): Boolean;
 begin
@@ -339,14 +390,6 @@ begin
   inherited Create(AOwner, AContexto);
 end;
 
-function TfrmMtoAppParam.ObtenerGrupoUsuario(
-  const AUsuario: string): string;
-begin
-  Result := ConsultarGrupoUsuarioUniDAC(
-    ConexionPrincipal,
-    AUsuario);
-end;
-
 procedure RegistrarCambioConfiguracionVerifactuSeguro(
   const ARegistroLog: IRegistroLog;
   const AParametrosApp: IParametrosAplicacion;
@@ -382,7 +425,7 @@ begin
      SameText(ANombre, PARAMETRO_MOTOR_BASE_DATOS) then
     Result := SameText(IdentidadSesion.GrupoRaiz, 'S');
   if EsParametroInstalacionListas(ANombre) then
-    Result := Result and SameText(cmbGrupoUsuario.Text, oAll);
+    Result := Result and SameText(AmbitoSeleccionado, oAll);
 end;
 
 // -----------------------------------------------------------------------
@@ -413,8 +456,133 @@ begin
   JvInspector1.OnItemEdit := InspectorItemEdit;
   JvInspector1.BeforeItemCreate := InspectorAntesCrearItem;
   JvInspector1.OnItemValueChanged := InspectorItemValueChanged;
+  JvInspector1.OnItemValueChanging := ValidarNumero;
+  FIndiceAmbito := -1;
   FIdiomaInspectorAnterior := IDIOMA_ESPANOL;
 //  JvInspector1.OnEditButtonClick := InspectorEditButtonClick;
+end;
+
+// Un número mal escrito o fuera de su intervalo no llega al parámetro: se
+// avisa con una ventanita y el editor recupera el valor que tenía
+// (FZ-ISSUE-2085 y FZ-ISSUE-2086).
+procedure TfrmMtoAppParam.ValidarNumero(Sender: TObject;
+  Item: TJvCustomInspectorItem; var NewValue: string;
+  var AllowChange: Boolean);
+var
+  sError: string;
+begin
+  if Assigned(Item.Data) and (Item.Data.TypeInfo.Kind = tkInteger) then
+  begin
+    sError := ErrorNumeroParametro(
+      Item.Name, NombreSinOrigen(Item.DisplayName), NewValue);
+    AllowChange := sError = '';
+    if AllowChange then
+      NewValue := Trim(NewValue)
+    else
+    begin
+      FNumeroInvalido := True;
+      TItemInspectorAcceso(Item).Undo;
+      if not FValidandoNumero then
+      begin
+        FValidandoNumero := True;
+        try
+          ShowMessage_fza(sError);
+        finally
+          FValidandoNumero := False;
+        end;
+      end;
+    end;
+  end;
+end;
+
+// Los valores guardados antes de existir la validación pueden seguir fuera
+// de su intervalo: se piden corregidos antes de guardar.
+function TfrmMtoAppParam.IntervalosCorrectos: Boolean;
+var
+  aParametros: TArray<TParamInfo>;
+  iMaximo: Integer;
+  iMinimo: Integer;
+  iValor: Integer;
+  oItem: TJvCustomInspectorItem;
+  rParametro: TParamInfo;
+begin
+  Result := True;
+  aParametros := FParametrosEdicion.ListarDefiniciones;
+  for rParametro in aParametros do
+  begin
+    if Result and (rParametro.Tipo = tpInteger) and
+       IntervaloParametroAplicacion(
+         rParametro.Nombre, iMinimo, iMaximo) and
+       UsuarioPuedeEditarParametro(rParametro.Nombre) then
+    begin
+      oItem := BuscarItemPorNombre(JvInspector1.Root, rParametro.Nombre);
+      if Assigned(oItem) and Assigned(oItem.Data) and
+         (oItem.Data.TypeInfo.Kind = tkInteger) then
+      begin
+        iValor := oItem.Data.AsOrdinal;
+        if (iValor < iMinimo) or (iValor > iMaximo) then
+        begin
+          Result := False;
+          ShowMessage_fza(Format(
+            SNumeroParametroFueraIntervalo,
+            [NombreSinOrigen(oItem.DisplayName), iValor, iMinimo,
+             iMaximo]));
+        end;
+      end;
+    end;
+  end;
+end;
+
+// Cerrar o cambiar de ámbito con cambios sin guardar pregunta antes
+// (FZ-ISSUE-2087). Devuelve False si hay que quedarse donde se estaba.
+function TfrmMtoAppParam.ConfirmarCambiosPendientes(
+  const APregunta: string): Boolean;
+begin
+  Result := True;
+  if FCargaCorrecta and btnGuardar.Enabled and
+     not FCargandoParametros and not FProcesandoIdioma then
+  begin
+    FNumeroInvalido := False;
+    if HayCambiosPendientes and not FNumeroInvalido then
+    begin
+      case MessageDlg_fza(APregunta, mtConfirmation,
+        [mbYes, mbNo, mbCancel], 0, mbCancel) of
+        mrYes:
+          begin
+            btnGuardarClick(Self);
+            Result := not HayCambiosPendientes;
+          end;
+        mrNo:
+          Result := True;
+      else
+        Result := False;
+      end;
+    end;
+    Result := Result and not FNumeroInvalido;
+  end;
+end;
+
+function TfrmMtoAppParam.CloseQuery: Boolean;
+begin
+  Result := inherited CloseQuery;
+  if Result and cmbGrupoUsuario.DroppedDown then
+  begin
+    cmbGrupoUsuario.DroppedDown := False;
+    Result := False;
+  end
+  else if Result then
+    Result := ConfirmarCambiosPendientes(
+      SPreguntaGuardarAlCerrarParametros);
+end;
+
+procedure TfrmMtoAppParam.SeleccionarAmbitoSinEvento(AIndice: Integer);
+begin
+  cmbGrupoUsuario.Properties.OnChange := nil;
+  try
+    cmbGrupoUsuario.ItemIndex := AIndice;
+  finally
+    cmbGrupoUsuario.Properties.OnChange := cmbGrupoUsuarioPropertiesChange;
+  end;
 end;
 
 procedure TfrmMtoAppParam.FormKeyDown(Sender: TObject; var Key: Word;
@@ -432,6 +600,8 @@ begin
     actSalirExecute(Self);
   end
   else if (Key = VK_RETURN) and
+     not cmbGrupoUsuario.DroppedDown and
+     not cmbGrupoUsuario.Focused and not edtBusqueda.Focused and
      (not (ssCtrl in Shift)) and
      (not (ssAlt in Shift)) then
   begin
@@ -459,6 +629,7 @@ procedure TfrmMtoAppParam.FormDestroy(Sender: TObject);
 begin
   FCargandoParametros := True;
   JvInspector1.OnItemValueChanged := nil;
+  JvInspector1.OnItemValueChanging := nil;
   JvInspector1.Root.Clear;
   FParametrosEdicion := nil;
   FRepositorioPersistencia := nil;
@@ -539,6 +710,8 @@ begin
           (AParametro.ValorPorDefecto = '1');
         Result := TJvInspectorVarData.New(
           ACategoria, AParametro.Nombre, TypeInfo(Boolean), pBool);
+        if Result is TJvInspectorBooleanItem then
+          TJvInspectorBooleanItem(Result).ShowAsCheckBox := True;
       end;
     tpInteger:
       begin
@@ -838,7 +1011,10 @@ begin
         oItem := BuscarItemPorNombre(JvInspector1.Root, rParametro.Nombre);
         if Assigned(oItem) then
         begin
-          oItem.DisplayName := DescripcionParametroInspector(rParametro);
+          oItem.DisplayName := Copy(oItem.DisplayName, 1,
+            Length(oItem.DisplayName) -
+            Length(NombreSinOrigen(oItem.DisplayName))) +
+            DescripcionParametroInspector(rParametro);
           if Assigned(oItem.Parent) then
             oItem.Parent.DisplayName := NombreCategoriaInspector(rParametro);
         end;
@@ -1145,7 +1321,10 @@ begin
   begin
     ItemData := BuscarItemPorNombre(JvInspector1.Root, Param.Nombre);
     if ItemData <> nil then
+    begin
+      MostrarOrigen(ItemData, '', '');
       ItemData.DisplayValue := Param.ValorPorDefecto;
+    end;
   end;
 end;
 
@@ -1195,6 +1374,8 @@ var
   sValor: string;
 begin
   sValor := AValor;
+  if SameText(ANombre, 'appDirHistoricoCaja') then
+    sValor := RutaHistoricoCaja(sValor);
   if SameText(ANombre, PARAMETRO_MARGEN_TARIFAS_COEFICIENTE) then
     sValor := NombreModoCalculoPrecio(sValor);
   oItem := BuscarItemPorNombre(AInspector.Root, ANombre);
@@ -1247,8 +1428,12 @@ begin
     RegistrarValorApiHistorico(
       oValor.Subclave, oValor.Valor, AValoresApi);
     if not EsParametroInstalacionListas(oValor.Subclave) then
+    begin
       AplicarValorInspector(
         AInspector, oValor.Subclave, oValor.Valor);
+      MostrarOrigen(BuscarItemPorNombre(AInspector.Root, oValor.Subclave),
+        oValor.Origen, AmbitoSeleccionado);
+    end;
   end;
 end;
 
@@ -1302,8 +1487,12 @@ begin
       AplicarValoresPerfil(Grid, aValores, oValoresApi);
       for ValorInstalacion in ValoresInstalacion do
         if EsParametroInstalacionListas(ValorInstalacion.Subclave) then
+        begin
           AplicarValorInspector(Grid, ValorInstalacion.Subclave,
             ValorInstalacion.Valor);
+          MostrarOrigen(BuscarItemPorNombre(Grid.Root,
+            ValorInstalacion.Subclave), oAll, AmbitoSeleccionado);
+        end;
       AplicarValoresApiHistoricos(Grid, oValoresApi);
     finally
       Grid.EndUpdate;
@@ -1350,12 +1539,12 @@ begin
   // administradores editan todo. Sin una carga correcta nadie edita.
   bSoloLectura := (not FCargaCorrecta) or
                   ((IdentidadSesion.GrupoRaiz <> 'S') and
-                   (not SameText(cmbGrupoUsuario.Text,
+                   (not SameText(AmbitoSeleccionado,
                                  IdentidadSesion.Usuario)) and
-                   (not SameText(cmbGrupoUsuario.Text,
+                   (not SameText(AmbitoSeleccionado,
                                  IdentidadSesion.Grupo)));
   JvInspector1.ReadOnly := bSoloLectura;
-  AplicarBloqueoParametros;
+  FiltrarVerticalGrid(JvInspector1, edtBusqueda.Text);
   btnGuardar.Enabled := not bSoloLectura;
   actGuardar.Enabled := not bSoloLectura;
 end;
@@ -1388,6 +1577,7 @@ begin
   ACambios.Ignorados := 0;
   ACambios.CambioVerifactu := False;
   ACambios.CambioTrazabilidad := False;
+  ACambios.CambioRecogidas := False;
 end;
 
 procedure TfrmMtoAppParam.ClasificarCambioParametro(
@@ -1414,6 +1604,9 @@ begin
       ACambios.ValoresPerfil[
         High(ACambios.ValoresPerfil)].Valor := sValor;
       Inc(ACambios.Guardados);
+      if SameText(AItem.Name, PARAMETRO_RECOGIDAS) or
+         SameText(AItem.Name, 'appUsarReagp') then
+        ACambios.CambioRecogidas := True;
       if SameText(AItem.Name, PARAMETRO_GARANTIAS) or
          SameText(AItem.Name, PARAMETRO_REPARACIONES) or
          SameText(AItem.Name, PARAMETRO_TRAZABILIDAD_LOTES) or
@@ -1452,7 +1645,11 @@ var
   oValor: TValorPerfilAppParam;
 begin
   for oValor in AValores do
+  begin
     FValoresOriginales.AddOrSetValue(oValor.Subclave, oValor.Valor);
+    MostrarOrigen(BuscarItemPorNombre(JvInspector1.Root, oValor.Subclave),
+      AmbitoSeleccionado, AmbitoSeleccionado);
+  end;
 end;
 
 procedure TfrmMtoAppParam.GuardarCambiosPerfil(
@@ -1599,25 +1796,34 @@ begin
   if FCargandoParametros or FProcesandoIdioma then
     raise EInvalidOperation.Create(
       SCaptionCargandoDatosEspere);
+  FNumeroInvalido := False;
   JvInspector1.SaveValues;
-  ValidarFormulaCodigoArticulo;
-  ValidarPatronLoteRecepcion;
-  if not PuedeAbrirParametrosAplicacion(Permisos) then
-    ShowMessage_fza(SErrorPermisoGuardarParametros)
-  else if not FCargaCorrecta then
-    ShowMessage_fza(Format(
-      SErrorGuardarParametrosSinCarga,
-      [cmbGrupoUsuario.Text]))
-  else if cmbGrupoUsuario.ItemIndex >= 0 then
+  // Con un número rechazado el aviso ya se mostró: no se guarda a medias.
+  if not FNumeroInvalido then
   begin
-    sAmbito := cmbGrupoUsuario.Text;
-    InicializarCambiosParametros(oCambios);
-    ClasificarCambiosInspector(oCambios);
-    GuardarCambiosPerfil(sAmbito, oCambios.ValoresPerfil);
-    AplicarCambiosPrestaShopGuardados(
-      sAmbito,
-      oCambios.ValoresPerfil);
-    MostrarResultadoGuardado(sAmbito, oCambios);
+    ValidarFormulaCodigoArticulo;
+    ValidarPatronLoteRecepcion;
+    if not PuedeAbrirParametrosAplicacion(Permisos) then
+      ShowMessage_fza(SErrorPermisoGuardarParametros)
+    else if not FCargaCorrecta then
+      ShowMessage_fza(Format(
+        SErrorGuardarParametrosSinCarga,
+        [cmbGrupoUsuario.Text]))
+    else if not IntervalosCorrectos then
+      FNumeroInvalido := True
+    else if cmbGrupoUsuario.ItemIndex >= 0 then
+    begin
+      sAmbito := AmbitoSeleccionado;
+      InicializarCambiosParametros(oCambios);
+      ClasificarCambiosInspector(oCambios);
+      GuardarCambiosPerfil(sAmbito, oCambios.ValoresPerfil);
+      AplicarCambiosPrestaShopGuardados(
+        sAmbito,
+        oCambios.ValoresPerfil);
+      MostrarResultadoGuardado(sAmbito, oCambios);
+      if oCambios.CambioRecogidas then
+        ShowMessage_fza(SAvisoMenusRecogida);
+    end;
   end;
 end;
 
@@ -1668,40 +1874,33 @@ end;
 // EVENTOS DE FORMULARIO
 // -----------------------------------------------------------------------
 
+function TfrmMtoAppParam.AmbitoSeleccionado: string;
+begin
+  Result := '';
+  if (cmbGrupoUsuario.ItemIndex >= 0) and
+     (cmbGrupoUsuario.ItemIndex < Length(FAmbitos)) then
+    Result := FAmbitos[cmbGrupoUsuario.ItemIndex].Nombre;
+end;
+
 procedure TfrmMtoAppParam.FormShow(Sender: TObject);
 var
-  Ambitos: TCadenasAppParam;
-  s: string;
+  Opciones: TAmbitosAppParam;
 begin
   ConstruirInspector;
-  cmbGrupoUsuario.Properties.Items.Clear;
-  // Todo usuario gestiona sus propios parametros (IdentidadSesion.Usuario) y
-  // los de su
-  // grupo (IdentidadSesion.Grupo), y puede consultar los de 'Todos' (oAll) en
-  // modo
-  // solo lectura (lo aplica cmbGrupoUsuarioPropertiesChange).
-  cmbGrupoUsuario.Properties.Items.Add(IdentidadSesion.Usuario);
-  cmbGrupoUsuario.Properties.Items.Add(IdentidadSesion.Grupo);
-  cmbGrupoUsuario.Properties.Items.Add(oAll);
-  // Solo los administradores ven ademas la lista completa de usuarios y
-  // grupos del sistema (y pueden editarla).
+  Opciones := nil;
   if IdentidadSesion.GrupoRaiz = 'S' then
-  begin
-    Ambitos := FRepositorioPersistencia.ListarAmbitos;
-    for s in Ambitos do
-    begin
-      if cmbGrupoUsuario.Properties.Items.IndexOf(s) < 0 then
-      begin
-        cmbGrupoUsuario.Properties.Items.Add(s);
-      end;
-    end;
-  end;
-  cmbGrupoUsuario.Visible := True;
-  cmbGrupoUsuario.ItemIndex := 0;
+    Opciones := FRepositorioPersistencia.ListarAmbitos;
+  FAmbitos := PrepararAmbitos(cmbGrupoUsuario.Properties.Items,
+    IdentidadSesion.Usuario, IdentidadSesion.Grupo, oAll, Opciones);
   btnChangeId.Visible := False;
-  CargarParametrosAmbito(
-    IdentidadSesion.Usuario,
-    IdentidadSesion.Grupo);
+  cmbGrupoUsuario.Visible := True;
+  cmbGrupoUsuario.Properties.OnChange := nil;
+  try
+    cmbGrupoUsuario.ItemIndex := 0;
+  finally
+    cmbGrupoUsuario.Properties.OnChange := cmbGrupoUsuarioPropertiesChange;
+  end;
+  cmbGrupoUsuarioPropertiesChange(cmbGrupoUsuario);
   RestaurarLayout;
   EncajarFormularioAreaTrabajo(Self);
   if edtBusqueda.CanFocus then
@@ -1710,31 +1909,33 @@ end;
 
 procedure TfrmMtoAppParam.cmbGrupoUsuarioPropertiesChange(Sender: TObject);
 var
+  bCargar: Boolean;
+  iNuevo: Integer;
   sUsuario, sGrupo: string;
 begin
-  if cmbGrupoUsuario.ItemIndex >= 0 then
+  iNuevo := cmbGrupoUsuario.ItemIndex;
+  if (iNuevo >= 0) and (iNuevo < Length(FAmbitos)) then
   begin
-    case cmbGrupoUsuario.ItemIndex of
-      0: begin
-           sUsuario := IdentidadSesion.Usuario;
-           sGrupo := IdentidadSesion.Grupo;
-         end;
-      1: begin sUsuario := '';     sGrupo := IdentidadSesion.Grupo; end;
-      2: begin sUsuario := '';     sGrupo := oAll;   end;
-    else
-      begin
-        // Sujeto del desplegable completo (solo visible a administradores):
-        // se carga por su nombre tal cual.
-        sUsuario := cmbGrupoUsuario.Text;
-        sGrupo := ObtenerGrupoUsuario(sUsuario);
-        if sGrupo = '' then
-        begin
-          sGrupo := sUsuario;
-          sUsuario := '';
-        end;
-      end;
+    bCargar := True;
+    if (FIndiceAmbito >= 0) and (iNuevo <> FIndiceAmbito) then
+    begin
+      // Los cambios pendientes son del ámbito que se abandona: se vuelve
+      // a él para preguntar y, si procede, guardar allí.
+      SeleccionarAmbitoSinEvento(FIndiceAmbito);
+      bCargar := ConfirmarCambiosPendientes(Format(
+        SPreguntaGuardarAlCambiarAmbito, [AmbitoSeleccionado]));
+      if bCargar then
+        SeleccionarAmbitoSinEvento(iNuevo);
     end;
-    CargarParametrosAmbito(sUsuario, sGrupo);
+    if bCargar then
+    begin
+      sUsuario := '';
+      if FAmbitos[iNuevo].EsUsuario then
+        sUsuario := AmbitoSeleccionado;
+      sGrupo := FAmbitos[iNuevo].Grupo;
+      CargarParametrosAmbito(sUsuario, sGrupo);
+      FIndiceAmbito := iNuevo;
+    end;
   end;
 end;
 
@@ -1742,17 +1943,17 @@ procedure TfrmMtoAppParam.actGuardarExecute(Sender: TObject);
 begin
   inherited;
   btnGuardarClick(Sender);
-  Close;
+  if not FNumeroInvalido then
+    Close;
 end;
 
 procedure TfrmMtoAppParam.actSalirExecute(Sender: TObject);
 begin
   inherited;
-  // Solo pedimos confirmación si hay cambios reales sin guardar
-  if not HayCambiosPendientes then
-    Close
-  else if MessageDlg_fza(SPreguntaSalirSinGuardar,
-                     mtConfirmation, [mbYes, mbNo], 0) = mrYes then
+  // CloseQuery pregunta si hay cambios sin guardar, también con la X.
+  if cmbGrupoUsuario.DroppedDown then
+    cmbGrupoUsuario.DroppedDown := False
+  else
     Close;
 end;
 
@@ -1804,70 +2005,8 @@ begin
 end;
 
 procedure TfrmMtoAppParam.btnChangeIdClick(Sender: TObject);
-var
-  Ambitos: TCadenasAppParam;
-  usuarios: TStringList;
-  sAmbito: string;
-  sUsuario: string;
 begin
-  usuarios := TStringList.Create;
-  try
-    Ambitos := FRepositorioPersistencia.ListarAmbitos;
-    for sAmbito in Ambitos do
-    begin
-      usuarios.Add(sAmbito);
-    end;
-
-    if usuarios.Count = 0 then
-      ShowMessage_fza(SAvisoSinUsuariosParametrosGuardados)
-    else
-    begin
-      sUsuario := usuarios[0];
-      if InputQuery_fza(STituloCambiarUsuario,
-                        Format(SSolicitudCambiarUsuario, [usuarios.CommaText]),
-                        sUsuario) then
-      begin
-        if usuarios.IndexOf(sUsuario) < 0 then
-          ShowMessage_fza(Format(SErrorUsuarioNoEncontrado, [sUsuario]))
-        else
-        begin
-          CargarParametrosAmbito(
-            sUsuario,
-            ObtenerGrupoUsuario(sUsuario));
-          if cmbGrupoUsuario.Properties.Items.IndexOf(sUsuario) < 0 then
-            cmbGrupoUsuario.Properties.Items.Add(sUsuario);
-          cmbGrupoUsuario.ItemIndex :=
-            cmbGrupoUsuario.Properties.Items.IndexOf(sUsuario);
-        end;
-      end;
-    end;
-  finally
-    FreeAndNil(usuarios);
-  end;
-end;
-
-// -----------------------------------------------------------------------
-// FILTRADO Y BÚSQUEDA
-// -----------------------------------------------------------------------
-
-function TfrmMtoAppParam.QuitarTildes(const Texto: string): string;
-var
-  i: Integer;
-begin
-  Result := Texto;
-  for i := 1 to Length(Result) do
-    case Result[i] of
-      'á','à','ä','â': Result[i] := 'a';
-      'é','è','ë','ê': Result[i] := 'e';
-      'í','ì','ï','î': Result[i] := 'i';
-      'ó','ò','ö','ô': Result[i] := 'o';
-      'ú','ù','ü','û': Result[i] := 'u';
-      'Á','À','Ä','Â': Result[i] := 'A';
-      'É','È','Ë','Ê': Result[i] := 'E';
-      'Í','Ì','Ï','Î': Result[i] := 'I';
-      'Ó','Ò','Ö','Ô': Result[i] := 'O';
-      'Ú','Ù','Ü','Û': Result[i] := 'U';
-    end;
+  cmbGrupoUsuario.DroppedDown := True;
 end;
 
 function TfrmMtoAppParam.BuscarItemPorNombre(
@@ -1894,43 +2033,20 @@ begin
 end;
 
 procedure TfrmMtoAppParam.FiltrarVerticalGrid(Grid: TJvInspector;
-                                              Texto: string);
-var
-  TextoBusquedaLimpio: string;
-
-  function ProcesarFila(Row: TJvCustomInspectorItem): Boolean;
-  var
-    Coincide, HijoVisible: Boolean;
-    i: Integer;
-  begin
-    Coincide     := (Texto = '') or
-                    AnsiContainsText(QuitarTildes(Row.DisplayName),
-                                     TextoBusquedaLimpio);
-    HijoVisible  := False;
-    if Row is TJvInspectorCustomCategoryItem then
-      for i := 0 to Row.Count - 1 do
-        if ProcesarFila(Row.Items[i]) then HijoVisible := True;
-    Row.Visible := Coincide or HijoVisible;
-    if (Row is TJvInspectorCustomCategoryItem) and
-       HijoVisible and (Texto <> '') then
-      Row.Expanded := True;
-    Result := Row.Visible;
-  end;
-
-var
-  i: Integer;
+  Texto: string);
 begin
-  // FZ-ISSUE-1001: cerrar antes el editor en línea (aplica su valor); si
-  // su fila queda oculta, el control seguiría pintado suelto en la rejilla.
-  Grid.SelectedIndex := -1;
   Grid.BeginUpdate;
   try
-    TextoBusquedaLimpio := QuitarTildes(Texto);
-    for i := 0 to Grid.Root.Count - 1 do
-      ProcesarFila(Grid.Root.Items[i]);
+    AplicarBloqueoParametros;
   finally
     Grid.EndUpdate;
   end;
+  FiltrarInspector(Grid, Texto, True);
+end;
+
+procedure TfrmMtoAppParam.edtBusquedaChange(Sender: TObject);
+begin
+  FiltrarVerticalGrid(JvInspector1, edtBusqueda.Text);
 end;
 
 procedure TfrmMtoAppParam.cxButtonEdit1PropertiesButtonClick(

@@ -44,7 +44,7 @@ resourcestring
   SProformaModalidad =
     ' Modalidad ';
   SProformaModoVentas =
-    'Ventas (VE): proforma interna no fiscal';
+    'Ventas (VE): venta al contado sin cliente';
   SProformaModoTraspasos =
     'Traspasos (TA): borrador fiscal de Venta mayor';
   SProformaModoVendidos =
@@ -127,7 +127,7 @@ resourcestring
   STipoEfectoRecibo = 'Recibo domiciliado';
   STipoEfectoContado = 'Pago al contado';
   STipoEfectoTransferencia = 'Transferencia bancaria';
-  STipoEfectoPagare = 'Pagare';
+  STipoEfectoPagare = 'Pagaré';
   STipoEfectoConfirming = 'Confirming';
   // FZ-ISSUE-242: recalculo de la factura creada desde albaranes.
   SErrorRecalculoFacturaDesdeAlbaran =
@@ -833,7 +833,7 @@ resourcestring
   SFacturacionSimplificadosTrimestral =
     'Trimestral';
   SFacturacionSimplificadosMes =
-    'Mes (o un mes del trimestre)';
+    'Mes del período';
   SFacturacionSimplificadosAnyo =
     'Año';
   SFacturacionSimplificadosPeriodoInvalido =
@@ -967,13 +967,15 @@ resourcestring
     'La devolución de venta se representa mediante factura ' +
     'rectificativa.';
   STextoNifInvalidoFormatoEsperado12345678aFacturas =
-    'NIF invalido. Formato esperado: 12345678A';
+    'NIF inválido. Revise los ocho dígitos y la letra de control.';
+  SLetraNifIncorrecta =
+    'La letra de control del NIF no corresponde al número indicado.';
   STextoNieInvalidoFormatoEsperadoX1234567aFacturas =
-    'NIE invalido. Formato esperado: X1234567A';
+    'NIE inválido. Revise el número y la letra de control.';
   STextoCifInvalidoFormatoEsperadoA12345674Facturas =
-    'CIF invalido. Formato esperado: A12345674';
+    'CIF inválido. Revise el número y el carácter de control.';
   STextoNifNieOCifVacioONoFacturas =
-    'NIF, NIE o CIF vacio o no reconocido: ';
+    'NIF, NIE o CIF vacío o no reconocido: ';
   STextoSinFotoFacturas =
     'Sin foto';
   STextoDocumentoDeTrabajoFacturas =

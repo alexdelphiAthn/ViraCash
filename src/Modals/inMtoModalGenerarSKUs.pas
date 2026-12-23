@@ -165,7 +165,7 @@ implementation
 
 uses
   inLibCodigosSinBarra, inLibMensajesVcl,
-  inLibMsgArticulos, UniDataConfiguracionPantalla;
+  inLibMsgArticulos, UniDataConfiguracionPantalla, inLibErroresBBDD;
 
 const
   // La confirmación enumera los SKU; a partir de aquí solo los cuenta.
@@ -186,7 +186,14 @@ begin
     oFormulario.FRepositorio := ARepositorio;
     oFormulario.FCodigoArticulo := ACodigoArticulo;
     oFormulario.FTipoVariacion := ATipoVariacion;
-    oFormulario.ShowModal;
+    try
+      oFormulario.FDatos := ARepositorio.PrepararDatos(ACodigoArticulo,
+        ATipoVariacion);
+      oFormulario.ShowModal;
+    except
+      on E: EValidacionBBDD do
+        ShowMessage_fza(E.Message);
+    end;
     Result := oFormulario.FResultado;
   finally
     FreeAndNil(oFormulario);
@@ -197,7 +204,6 @@ procedure TfrmMtoModalGenerarSKUS.FormShow(Sender: TObject);
 begin
   inherited;
   ValidarDependenciaConfiguracion(FRepositorio, 'generación de SKU');
-  FDatos := FRepositorio.PrepararDatos(FCodigoArticulo, FTipoVariacion);
   FMaestro := FDatos.Maestro;
   FDetalle := FDatos.Detalle;
   dsMaestro.DataSet := FMaestro;

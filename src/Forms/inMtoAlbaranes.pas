@@ -935,7 +935,10 @@ begin
      FormatFloat('0.###', ADisponible), AAlmacen]);
   if Assigned(ParametrosCaja) and
      ParametrosCaja.GetBool('vgerChkStockOnly', False) then
-    raise Exception.Create(Format(SErrorStockInsuficienteLinea, [sDetalle]));
+  begin
+    ShowMessage_fza(Format(SErrorStockInsuficienteLinea, [sDetalle]));
+    Abort;
+  end;
   sAviso := '';
   if Assigned(ParametrosCaja) then
     sAviso := Trim(ParametrosCaja.GetString('vgerAvisoStockWarning', ''));
@@ -2036,6 +2039,10 @@ end;
 // almacen del albaran), numero, fecha y forma de pago (la del albaran).
 function TfrmMtoAlbaranes.SolicitarOpcionesFacturaAlbaran(
   out AOpciones: TOpcionesDocumento): Boolean;
+resourcestring
+  SAvisoClienteSinNif =
+    'El cliente del albarán no tiene NIF. Revise sus datos fiscales ' +
+    'antes de emitir la factura. ¿Desea continuar con el borrador?';
 var
   oConfig: TConfiguracionOpcionesDocumento;
   ds: TDataSet;
@@ -2060,9 +2067,13 @@ begin
   oConfig.Fijos := [codEmpresa];
   oConfig.PermiteNumeroManual := True;
   ConfigurarConsolidacionCreacion(oConfig, ParametrosApp);
-  Result := TfrmModalOpcionesDocumento.Solicitar(Self,
-    CrearLectorOpcionesDocumentoUniDAC(ConexionPrincipal), oConfig,
-    AOpciones);
+  Result := (Trim(ds.FieldByName('NIF_CLIENTE_ALB').AsString) <> '') or
+    (MessageDlg_fza(SAvisoClienteSinNif, mtWarning, [mbYes, mbNo],
+      0, mbNo) = mrYes);
+  if Result then
+    Result := TfrmModalOpcionesDocumento.Solicitar(Self,
+      CrearLectorOpcionesDocumentoUniDAC(ConexionPrincipal), oConfig,
+      AOpciones);
 end;
 
 procedure TfrmMtoAlbaranes.btnFacturarSeleccionadasClick(Sender: TObject);

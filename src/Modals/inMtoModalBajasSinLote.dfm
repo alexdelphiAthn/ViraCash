@@ -73,9 +73,25 @@ inherited frmModalBajasSinLote: TfrmModalBajasSinLote
     TabOrder = 9
     OnClick = RegistrarClick
   end
-  object lblEstado: TcxLabel
+  object lblObservaciones: TcxLabel
     Left = 16
-    Top = 66
+    Top = 67
+    Caption = 'Observaciones'
+    TabOrder = 25
+  end
+  object edtObservaciones: TcxTextEdit
+    Left = 116
+    Top = 65
+    Properties.MaxLength = 255
+    TabOrder = 8
+    Width = 764
+  end
+  object lblEstado: TcxLabel
+    Left = 158
+    Top = 100
+    AutoSize = False
+    Width = 722
+    Height = 22
     Caption = ''
     TabOrder = 10
   end
@@ -148,6 +164,15 @@ inherited frmModalBajasSinLote: TfrmModalBajasSinLote
     TabOrder = 20
     OnClick = BuscarClick
   end
+  object btnAnular: TcxButton
+    Left = 765
+    Top = 143
+    Width = 115
+    Height = 28
+    Caption = 'Anular baja'
+    TabOrder = 26
+    OnClick = AnularClick
+  end
   object gridBajas: TcxGrid
     Left = 16
     Top = 180
@@ -159,7 +184,7 @@ inherited frmModalBajasSinLote: TfrmModalBajasSinLote
       OptionsData.Inserting = False
       OptionsData.Deleting = False
       OptionsView.GroupByBox = False
-      OptionsView.ColumnAutoWidth = True
+      OptionsView.ColumnAutoWidth = False
       object colFecha: TcxGridColumn
         Caption = 'Fecha'
         DataBinding.ValueType = 'DateTime'
@@ -171,7 +196,7 @@ inherited frmModalBajasSinLote: TfrmModalBajasSinLote
       end
       object colSku: TcxGridColumn
         Caption = 'SKU'
-        Width = 228
+        Width = 152
       end
       object colMotivo: TcxGridColumn
         Caption = 'Motivo'
@@ -184,11 +209,19 @@ inherited frmModalBajasSinLote: TfrmModalBajasSinLote
       end
       object colUsuario: TcxGridColumn
         Caption = 'Usuario'
-        Width = 133
+        Width = 92
       end
       object colMovimiento: TcxGridColumn
         Caption = 'Movimiento'
         Width = 100
+      end
+      object colAnulada: TcxGridColumn
+        Caption = 'Anulada por mov.'
+        Width = 108
+      end
+      object colObservaciones: TcxGridColumn
+        Caption = 'Observaciones'
+        Width = 245
       end
     end
     object nivelBajas: TcxGridLevel
@@ -198,7 +231,7 @@ inherited frmModalBajasSinLote: TfrmModalBajasSinLote
   object lblTotales: TcxLabel
     Left = 16
     Top = 422
-    Caption = 'Totales por motivo y unidad'
+    Caption = 'Totales por motivo y unidad (sin anuladas)'
     TabOrder = 22
   end
   object lstTotales: TcxListBox

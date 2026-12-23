@@ -68,7 +68,7 @@ inherited frmPrintEfectosPago: TfrmPrintEfectosPago
           Font.Style = [fsBold]
           Frame.Typ = []
           Memo.UTF8W = (
-            'Listado de efectos pago')
+            'Listado de efectos de pago')
           ParentFont = False
         end
         object MemoFechaTitulo: TfrxMemoView
@@ -197,7 +197,7 @@ inherited frmPrintEfectosPago: TfrmPrintEfectosPago
           Font.Style = [fsBold]
           Frame.Typ = [ftBottom]
           Memo.UTF8W = (
-            'Situacion')
+            'Situaci'#243'n')
           ParentFont = False
         end
         object MemoHFecVto: TfrxMemoView

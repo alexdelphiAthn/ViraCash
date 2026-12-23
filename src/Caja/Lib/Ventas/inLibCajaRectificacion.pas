@@ -74,6 +74,8 @@ const
   CAMPO_MAXIMO_DEVOLUCION = 'MAXIMO_UNIDADES_DEVOLUCION';
 
 function QuedaAlgoPorDevolver(AOrigen: TDataSet): Boolean;
+function ResumenUnidadesDevolucion(AOrigen: TDataSet;
+  out ADevueltas, APendientes: Double): Boolean;
 
 function AvisoCantidadDevolucionLineaCaja(ALinea: TDataSet;
   ACantidad: Double): string;
@@ -577,20 +579,38 @@ begin
 end;
 
 // True si la venta no tiene líneas o alguna conserva unidades por devolver.
-function QuedaAlgoPorDevolver(
-  AOrigen: TDataSet): Boolean;
+function QuedaAlgoPorDevolver(AOrigen: TDataSet): Boolean;
+var
+  Devueltas, Pendientes: Double;
+begin
+  Result := ResumenUnidadesDevolucion(AOrigen, Devueltas, Pendientes);
+end;
+
+function ResumenUnidadesDevolucion(AOrigen: TDataSet;
+  out ADevueltas, APendientes: Double): Boolean;
 var
   oDevuelto: TDictionary<string, Double>;
+  Cantidad, Pendiente: Double;
 begin
+  ADevueltas := 0;
+  APendientes := 0;
   Result := AOrigen.IsEmpty;
   oDevuelto := TDictionary<string, Double>.Create;
   try
     AOrigen.First;
     while not AOrigen.Eof do
     begin
-      if (AOrigen.FieldByName('CANTIDAD_FACLIN').AsFloat <= 0) or
-         (CantidadPendienteLinea(AOrigen, oDevuelto) > 0) then
-        Result := True;
+      Cantidad := AOrigen.FieldByName('CANTIDAD_FACLIN').AsFloat;
+      if Cantidad <= 0 then
+        Result := True
+      else
+      begin
+        Pendiente := CantidadPendienteLinea(AOrigen, oDevuelto);
+        APendientes := APendientes + Pendiente;
+        ADevueltas := ADevueltas + Cantidad - Pendiente;
+        if Pendiente > 0 then
+          Result := True;
+      end;
       AOrigen.Next;
     end;
     AOrigen.First;

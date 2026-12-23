@@ -77,6 +77,7 @@ type
   private
     FRepositorio: IRepositorioConsultasCaja;
     FSeleccion: TTicketDevolucionSeleccionado;
+    FAlmacenActual: string;
     FEsApartado: TFunc<string, string, Boolean>;
     FCapturarVentaApp: Boolean;
     FAtajoHeredado: TShortCutEvent;
@@ -141,6 +142,7 @@ begin
     frm.FRepositorio := ARepositorio;
     frm.FEsApartado := AEsApartado;
     frm.txtEmpresa.Text := AEmpresaDefecto;
+    frm.FAlmacenActual := AAlmacenDefecto;
     frm.txtAlmacen.Text := AAlmacenDefecto;
     frm.txtCaja.Text := ACajaDefecto;
     if Assigned(AAlCapturarVentaApp) then
@@ -298,6 +300,7 @@ procedure TfrmModalDevolucionTicket.MostrarResultadoVigente(
 var
   Lineas: IResultadoConsultaCaja;
   Formato: string;
+  Devueltas, Pendientes: Double;
 begin
   if (ADataSet = nil) or ADataSet.IsEmpty then
     AvisarNoEncontrado
@@ -327,6 +330,7 @@ begin
       ADataSet.FieldByName('NUMERO_OPERACION_FAC').AsString;
     Formato := CrearFormatoDocumentoLecturas(ConexionPrincipal)
       .LeerFormatoEmpresa(FSeleccion.Empresa);
+    lblResultado.Style.TextColor := clGreen;
     lblResultado.Caption := FormatearMensajeDocumentos(
       Formato,
       SInfoTicketDevolucionCajaLocalizado,
@@ -346,12 +350,30 @@ begin
     begin
       Lineas := FRepositorio.ConsultarLineasFactura(
         FSeleccion.Serie, FSeleccion.Numero);
-      FSeleccion.Encontrado := QuedaAlgoPorDevolver(Lineas.DataSet);
+      FSeleccion.Encontrado := ResumenUnidadesDevolucion(
+        Lineas.DataSet, Devueltas, Pendientes);
       actAceptar.Enabled := FSeleccion.Encontrado;
       if not FSeleccion.Encontrado then
+      begin
+        lblResultado.Style.TextColor := clMaroon;
         lblResultado.Caption := FormatearMensajeDocumentos(Formato,
           SErrorDevolucionCajaSinPendiente,
           [FSeleccion.Serie, FSeleccion.Numero]);
+      end
+      else
+      begin
+        lblResultado.Caption := lblResultado.Caption + sLineBreak +
+          Format('Unidades ya devueltas: %s. Quedan por devolver: %s.',
+            [FormatFloat('0.###', Devueltas),
+             FormatFloat('0.###', Pendientes)]) + sLineBreak +
+          'En el cobro, indique en negativo la parte que devuelve en dinero' +
+          ' y escriba el resto en «Vale emitido».';
+        if (FSeleccion.Almacen <> '') and (FAlmacenActual <> '') and
+           not SameText(FSeleccion.Almacen, FAlmacenActual) then
+          lblResultado.Caption := lblResultado.Caption + sLineBreak +
+            Format('Al cerrar se traspasarán los artículos automáticamente' +
+              ' de %s a %s.', [FSeleccion.Almacen, FAlmacenActual]);
+      end;
     end;
   end;
 end;

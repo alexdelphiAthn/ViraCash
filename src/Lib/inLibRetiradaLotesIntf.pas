@@ -43,6 +43,7 @@ type
     Empleado: string;
     Usuario: string;
     Motivo: TMotivoRetiradaLote;
+    Observaciones: string;
     AlmacenDestino: string;
     Lineas: TArray<TLineaRetiradaLote>;
     Urgentes: TArray<TLineaRetiradaLote>;

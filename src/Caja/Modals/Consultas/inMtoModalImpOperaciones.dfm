@@ -570,7 +570,7 @@
           Font.Style = []
           Frame.Typ = []
           Memo.UTF8W = (
-            '[TotalesOperaciones."TIPO_OPERACION_OPCAJA"]')
+            '[TotalesOperaciones."TIPO_OPERACION_OPCAJA"] - [TotalesOperaciones."TIPO_INF"]')
           ParentFont = False
         end
         object MemoTNumOperaciones: TfrxMemoView
@@ -631,7 +631,7 @@
           Font.Style = [fsBold]
           Frame.Typ = [ftTop]
           Memo.UTF8W = (
-            'Total general')
+            'Operaciones distintas')
           ParentFont = False
         end
         object MemoTotNumOperaciones: TfrxMemoView
@@ -665,26 +665,7 @@
             '')
           ParentFont = False
         end
-        object MemoTotImporte: TfrxMemoView
-          Left = 900.000000000000000000
-          Top = 3.000000000000000000
-          Width = 147.000000000000000000
-          Height = 18.000000000000000000
-          DisplayFormat.DecimalSeparator = ','
-          DisplayFormat.FormatStr = '%2.2m'
-          DisplayFormat.Kind = fkNumeric
-          Font.Charset = DEFAULT_CHARSET
-          Font.Color = clBlack
-          Font.Height = -11
-          Font.Name = 'Arial'
-          Font.Style = [fsBold]
-          Frame.Typ = [ftTop]
-          HAlign = haRight
-          Memo.UTF8W = (
-            '[SUM(<TotalesOperaciones."IMPORTE_TOTAL_INF">,MasterDataTota' +
-            'lesOperaciones)]')
-          ParentFont = False
-        end
+
       end
       object PageFooter1: TfrxPageFooter
         Height = 18.000000000000000000

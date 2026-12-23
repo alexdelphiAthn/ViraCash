@@ -11,6 +11,7 @@
         ExplicitHeight = 484
         inherited cxGrdPrincipal: TcxGrid
           inherited cxGrdDBTabPrin: TcxGridDBTableView
+            OptionsData.Editing = False
             object dbcGrdDBTabPrinNUMERO_REMC: TcxGridDBColumn
               Caption = 'Número'
               DataBinding.FieldName = 'NUMERO_REMC'

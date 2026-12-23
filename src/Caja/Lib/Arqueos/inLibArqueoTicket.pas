@@ -141,6 +141,21 @@ uses
   inLibArqueoTicketPresentacion,
   inLibArqueoTicketPresentacionTermica;
 
+resourcestring
+  STiendaArqueo = 'Tienda %s';
+  STipoMixtoArqueo = 'Mixto';
+
+function TiendaArqueo(const ARepositorio: IRepositorioArqueoTicket;
+  const AArqueo: TArqueoCaja): string;
+var
+  Tienda: IAlmacenTicketArqueo;
+begin
+  Result := AArqueo.Almacen;
+  if Supports(ARepositorio, IAlmacenTicketArqueo, Tienda) then
+    Result := Tienda.NombreTienda(AArqueo.Empresa, AArqueo.Almacen);
+  Result := Format(STiendaArqueo, [Result]);
+end;
+
 // =============================================================================
 //   Helpers de formato
 // =============================================================================
@@ -500,12 +515,10 @@ const
   ANCHO_SERIE_Y_BASE = 16;
 var
   aLineas: TArray<TResumenSerieArqueo>;
-  dBase, dCuota, dTotal, dPorc: Currency;
-  sSerie, sBase: string;
+  dBase, dCuota, dTotal: Currency;
+  sSerie, sBase, sTipo: string;
   iLinea: Integer;
 begin
-  // El porcentaje de IVA efectivo es la cuota dividida por la base.
-  // Si la serie mezcla tipos de IVA, se muestra la media ponderada.
   aLineas := ARepositorio.ListarResumenSerie(
     AArqueo);
   if Length(aLineas) > 0 then
@@ -529,10 +542,12 @@ begin
       dBase := aLineas[iLinea].Base;
       dCuota := aLineas[iLinea].Cuota;
       dTotal := aLineas[iLinea].Total;
-      if dBase <> 0 then
-        dPorc := (dCuota / dBase) * 100
+      if aLineas[iLinea].TipoMaximo < 0 then
+        sTipo := '-'
+      else if aLineas[iLinea].TipoMinimo = aLineas[iLinea].TipoMaximo then
+        sTipo := FormatFloat('0.##', aLineas[iLinea].TipoMaximo)
       else
-        dPorc := 0;
+        sTipo := STipoMixtoArqueo;
       sSerie := aLineas[iLinea].Serie;
       sBase := FmtImp(dBase);
       if (sSerie <> '') and
@@ -543,7 +558,7 @@ begin
       end;
       ATicket.EscribirLinea(Format('%s%*s %5s %9s %9s',
         [sSerie, ANCHO_SERIE_Y_BASE - Length(sSerie), sBase,
-         FormatFloat('0.00', dPorc), FmtImp(dCuota), FmtImp(dTotal)]));
+         sTipo, FmtImp(dCuota), FmtImp(dTotal)]));
       Inc(iLinea);
     end;
   end;
@@ -596,6 +611,7 @@ begin
     Ticket.SaltarLineas(1);
     Ticket.Alinear(alCentro);
     Ticket.Negrita(True);
+    Ticket.EscribirLinea(TiendaArqueo(ARepositorioTicket, Arqueo));
     Ticket.EscribirLinea(Format(STicketArqueoCaja, [Arqueo.Caja]));
     Ticket.EscribirLinea(STicketPeriodoSeleccionado);
     Ticket.EscribirLinea(Format(STicketDesde,
@@ -756,6 +772,8 @@ begin
       oTicket,
       ARepositorioTicket,
       AArqueo.Empresa);
+    oTicket.Alinear(alCentro);
+    oTicket.EscribirLinea(TiendaArqueo(ARepositorioTicket, AArqueo));
     RenderizarPresentacionTicketArqueo(oTicket, aPresentacion);
     sComandosESC := oTicket.ObtenerComandos;
     sRutaPDF := GetUserFolderTickets + 'Recuento_' +

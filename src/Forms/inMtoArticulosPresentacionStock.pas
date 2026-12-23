@@ -58,7 +58,8 @@ type
 implementation
 
 uses
-  Winapi.Windows, System.Variants, System.Math, Data.DB, Vcl.Graphics,
+  Winapi.Windows, System.StrUtils, System.Variants, System.Math, Data.DB,
+  Vcl.Graphics,
   Vcl.Controls, cxGroupBox, cxLabel, cxEdit, dxCoreGraphics,
   inLibMsgArticulos,
   inLibStockConsultaPersistenciaIntf,
@@ -293,6 +294,14 @@ begin
     for iColumna := 0 to FVista.ColumnCount - 1 do
     begin
       oColumna := FVista.Columns[iColumna];
+      if StartsText(PREFIJO_VENTAS_CELDA_STOCK,
+           oColumna.DataBinding.FieldName) or
+         StartsText(PREFIJO_RECIBIR_CELDA_STOCK,
+           oColumna.DataBinding.FieldName) then
+      begin
+        oColumna.Visible := False;
+        oColumna.VisibleForCustomization := False;
+      end;
       oVentas := FVista.GetColumnByFieldName(
         PREFIJO_VENTAS_CELDA_STOCK + oColumna.DataBinding.FieldName);
       if oColumna.Visible and (oVentas <> nil) and
@@ -370,7 +379,9 @@ begin
         FVista.DataController.DisplayTexts[iRegistro, oColumna.Index]);
       iAncho := Max(iAncho, iTexto + iReserva);
     end;
-    oColumna.Width := iAncho;
+    oColumna.MinWidth := Max(iAncho - iReserva,
+      MulDiv(80, FVista.Control.CurrentPPI, 96));
+    oColumna.Width := Max(iAncho, oColumna.MinWidth);
   end;
 end;
 

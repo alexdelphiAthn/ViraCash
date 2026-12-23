@@ -973,6 +973,9 @@ var
       if Assigned(Campo) and (Campo.AsFloat <> 0) then
         Result := True;
     end;
+    Campo := ADatos.FindField('VIENE_DE_DEPOSITO');
+    if Assigned(Campo) and EsLineaConsultaDeposito(Campo.AsString) then
+      Result := False;
   end;
 
 begin

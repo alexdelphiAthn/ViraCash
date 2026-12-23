@@ -89,14 +89,14 @@ object frmLogon: TfrmLogon
       Top = 258
       Width = 329
       Height = 58
-      TabOrder = 1
+      TabOrder = 4
       object btnAceptar: TButton
         Left = 182
         Top = 11
         Width = 142
         Height = 30
         Caption = '&Aceptar (F12)'
-        TabOrder = 0
+        TabOrder = 1
         OnClick = btnAceptarClick
       end
       object btnSalir: TButton
@@ -105,7 +105,7 @@ object frmLogon: TfrmLogon
         Width = 141
         Height = 30
         Caption = '&Salir (Esc)'
-        TabOrder = 1
+        TabOrder = 0
         OnClick = btnSalirClick
       end
     end
@@ -123,7 +123,7 @@ object frmLogon: TfrmLogon
       Left = 15
       Top = 186
       Caption = 'Arranque sin login'
-      TabOrder = 2
+      TabOrder = 1
     end
     object btnConf: TcxButton
       Left = 120
@@ -143,7 +143,7 @@ object frmLogon: TfrmLogon
       Caption = '&Perfiles...'
       ParentShowHint = False
       ShowHint = True
-      TabOrder = 4
+      TabOrder = 2
       OnClick = btnPerfilesClick
     end
   end

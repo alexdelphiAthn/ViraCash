@@ -135,7 +135,8 @@ resourcestring
     'TV: emite la empresa de origen por lo vendido en destino. ' +
     'La propuesta de vales la emite la empresa con saldo a favor.';
   SPreguntaGenerarProformaVenta =
-    'Se generará una proforma interna no fiscal para VENTA CONTADO. ' +
+    'VE agrupa únicamente la venta al contado sin cliente. Los tickets ' +
+    'con cliente o NIF quedan fuera de esta proforma interna. ' +
     'No declarará IVA ni VeriFactu. ¿Desea continuar?';
   SPreguntaGenerarFacturaTraspaso =
     'Se generarán borradores de facturas normales por los traspasos TA. ' +

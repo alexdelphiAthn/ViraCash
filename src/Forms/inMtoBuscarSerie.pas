@@ -29,7 +29,7 @@ uses
   cxDataStorage, cxEdit, cxNavigator, cxDBData, cxGridLevel,
   cxGridCustomView, cxGridCustomTableView, cxGridTableView,
   cxGridDBTableView, cxGrid, cxContainer, cxLabel, cxTextEdit,
-  cxMaskEdit, cxButtons, cxCalendar, cxCurrencyEdit, cxSplitter, cxPC,
+  cxMaskEdit, cxButtons, cxDropDownEdit, cxCalendar, cxCurrencyEdit, cxSplitter, cxPC,
   dxSkinsCore, dxSkinscxPCPainter, dxScrollbarAnnotations, dxDateRanges,
   dxCore,
   UniDataBuscarSerie, inMtoGen;
@@ -43,6 +43,8 @@ type
     dmmSerie: TdmBuscarSerie;
     pnlBusqueda: TPanel;
     edtSerie: TcxTextEdit;
+    FCodigos: TcxComboBox;
+    FCargando: Boolean;
     lblResumen: TcxLabel;
     pnlReclamaciones: TPanel;
     splReclamaciones: TcxSplitter;
@@ -63,6 +65,9 @@ type
     function TextoGarantia(const AResultado: TResultadoBuscarSerie): string;
     function Resumen(const AResultado: TResultadoBuscarSerie): string;
     procedure btnBuscarClick(Sender: TObject);
+    procedure CambiarCodigo(Sender: TObject);
+    procedure LimpiarBusqueda(Sender: TObject);
+    procedure Consultar(const ASku: string);
     procedure edtSerieKeyDown(Sender: TObject; var Key: Word;
       Shift: TShiftState);
   protected
@@ -70,6 +75,7 @@ type
   public
     procedure CrearTablaPrincipal; override;
     procedure ResetForm; override;
+    function IsShortCut(var Message: TWMKey): Boolean; override;
     procedure BuscarSerie(const ASerie: string);
   end;
 
@@ -86,6 +92,10 @@ uses
   inLibGarantias;
 
 {$R *.dfm}
+
+resourcestring
+  SVerSerieSku = 'Seleccione el artículo o SKU del lote (%d disponibles).';
+  SIndicarSerie = 'Introduzca un lote o número de serie.';
 
 const
   FORMATO_FECHA = 'dd/mm/yyyy';
@@ -138,6 +148,14 @@ begin
   edtSerie.SetBounds(EscalarDpi(170), EscalarDpi(12), EscalarDpi(280),
     EscalarDpi(26));
   edtSerie.OnKeyDown := edtSerieKeyDown;
+  edtSerie.Properties.OnChange := LimpiarBusqueda;
+  FCodigos := TcxComboBox.Create(Self);
+  FCodigos.Parent := pnlBusqueda;
+  FCodigos.Visible := False;
+  FCodigos.SetBounds(EscalarDpi(584), EscalarDpi(12), EscalarDpi(280),
+    EscalarDpi(26));
+  FCodigos.Properties.DropDownListStyle := lsFixedList;
+  FCodigos.Properties.OnChange := CambiarCodigo;
   oBoton := TcxButton.Create(Self);
   oBoton.Parent := pnlBusqueda;
   oBoton.SetBounds(EscalarDpi(460), EscalarDpi(10), EscalarDpi(110),
@@ -196,16 +214,17 @@ var
   v: TcxGridDBTableView;
 begin
   v := cxGrdDBTabPrin;
-  FormatoFecha(CrearColumna(v, 'FECHA_MOV', SCaptionColHistFecha, 130));
-  CrearColumna(v, 'TIPO_DOC_MOV', SCaptionColHistDocumento, 50);
-  CrearColumna(v, 'SERIE_DOC_MOV', SCaptionColHistSerieDoc, 70);
+  v.OptionsView.ColumnAutoWidth := False;
+  FormatoFecha(CrearColumna(v, 'FECHA_MOV', SCaptionColHistFecha, 175));
+  CrearColumna(v, 'TIPO_DOC_MOV', SCaptionColHistDocumento, 115);
+  CrearColumna(v, 'SERIE_DOC_MOV', SCaptionColHistSerieDoc, 115);
   CrearColumna(v, 'NUMERO_DOC_MOV', SCaptionColHistNumeroDoc, 100);
   CrearColumna(v, 'SERIE_FAC_FACREL', SCaptionColHistSerieFactura, 120);
   CrearColumna(v, 'NUMERO_FAC_FACREL', SCaptionColHistNumeroFactura, 120);
-  CrearColumna(v, 'CODIGO_ALM_MOV', SCaptionColHistAlmacen, 70);
-  CrearColumna(v, 'CODIGO_ALM_CONTRA_MOV', SCaptionColHistContra, 90);
-  CrearColumna(v, 'TIPO_MOV', SCaptionColHistTipo, 40);
-  CrearColumna(v, 'CANTIDAD_MOV', SCaptionColHistCantidad, 70);
+  CrearColumna(v, 'CODIGO_ALM_MOV', SCaptionColHistAlmacen, 115);
+  CrearColumna(v, 'CODIGO_ALM_CONTRA_MOV', SCaptionColHistContra, 155);
+  CrearColumna(v, 'TIPO_MOV', SCaptionColHistTipo, 115);
+  CrearColumna(v, 'CANTIDAD_MOV', SCaptionColHistCantidad, 115);
   CrearColumna(v, 'CODIGO_UNIDAD_MOV', SCaptionColLotesSku, 140);
   CrearColumna(v, 'RAZON_SOCIAL_CLI', SCaptionColHistCliente, 200);
   CrearColumna(v, 'NOMBRE_PRV', SCaptionColHistProveedor, 200);
@@ -218,7 +237,7 @@ begin
   v := tvReclamaciones;
   CrearColumna(v, 'ID_GAR', SCaptionColReclamacion, 60);
   FormatoFecha(CrearColumna(v, 'FECHA_RECLAMACION_GAR',
-    SCaptionColHistFecha, 130));
+    SCaptionColHistFecha, 175));
   CrearColumna(v, 'LOTE_GAR', SCaptionColLotesLote, 150);
   // FZ-ISSUE-602: textos traducidos, no los códigos internos.
   CrearColumna(v, 'ESTADO_GAR', SCaptionColReclamacionEstado,
@@ -321,7 +340,7 @@ begin
       G.RazonSocialCliente, G.DocumentoVenta]);
     if G.Devuelta then
       Result := Result + ' ' + SResumenSerieDevuelta;
-    if G.TieneMeses then
+    if G.TieneMeses and (G.MesesGarantia > 0) then
     begin
       sEstado := SResumenSerieFueraGarantia;
       if G.EnGarantia then
@@ -342,7 +361,7 @@ begin
   Result := Format(SResumenSerieArticulo, [AResultado.Articulo,
     AResultado.Descripcion, AResultado.Sku]);
   if AResultado.Articulos > 1 then
-    Result := Result + sLineBreak + Format(SResumenSerieVariosArticulos,
+    Result := Result + sLineBreak + Format(SVerSerieSku,
       [AResultado.Articulos]);
   Result := Result + sLineBreak + TextoUbicacionSerie(AResultado);
   sGarantia := TextoGarantia(AResultado);
@@ -350,20 +369,83 @@ begin
     Result := Result + sLineBreak + sGarantia;
 end;
 
-procedure TfrmMtoBuscarSerie.BuscarSerie(const ASerie: string);
+procedure TfrmMtoBuscarSerie.LimpiarBusqueda(Sender: TObject);
+begin
+  if not FCargando and Assigned(dmmSerie) and
+     not (csDestroying in ComponentState) then
+  begin
+    FCodigos.Visible := False;
+    lblResumen.Caption := '';
+    dmmSerie.LimpiarResultados;
+  end;
+end;
+
+procedure TfrmMtoBuscarSerie.CambiarCodigo(Sender: TObject);
+begin
+  if not FCargando and FCodigos.Visible and (FCodigos.ItemIndex >= 0) then
+    Consultar(FCodigos.Text);
+end;
+
+procedure TfrmMtoBuscarSerie.Consultar(const ASku: string);
 var
   Resultado: TResultadoBuscarSerie;
+  Codigo: string;
 begin
-  edtSerie.Text := Trim(ASerie);
-  if edtSerie.Text <> '' then
-  begin
-    Resultado := dmmSerie.Buscar(edtSerie.Text, FConGarantias);
+  FCargando := True;
+  try
+    lblResumen.Caption := '';
+    Resultado := dmmSerie.Buscar(edtSerie.Text, FConGarantias, ASku);
     if Resultado.Encontrada then
-      lblResumen.Caption := Resumen(Resultado)
+    begin
+      lblResumen.Caption := Resumen(Resultado);
+      if ASku = '' then
+      begin
+        FCodigos.Properties.Items.BeginUpdate;
+        try
+          FCodigos.Properties.Items.Clear;
+          for Codigo in Resultado.Codigos do
+            FCodigos.Properties.Items.Add(Codigo);
+        finally
+          FCodigos.Properties.Items.EndUpdate;
+        end;
+        FCodigos.ItemIndex :=
+          FCodigos.Properties.Items.IndexOf(Resultado.Sku);
+        FCodigos.Visible := Resultado.Articulos > 1;
+      end;
+    end
     else
+    begin
+      FCodigos.Visible := False;
       lblResumen.Caption := Format(SInfoSerieNoEncontrada,
         [edtSerie.Text]);
+    end;
+  finally
+    FCargando := False;
   end;
+end;
+
+procedure TfrmMtoBuscarSerie.BuscarSerie(const ASerie: string);
+begin
+  edtSerie.Text := Trim(ASerie);
+  LimpiarBusqueda(Self);
+  if edtSerie.Text = '' then
+    lblResumen.Caption := SIndicarSerie
+  else
+    Consultar('');
+end;
+
+function TfrmMtoBuscarSerie.IsShortCut(var Message: TWMKey): Boolean;
+begin
+  Result := (Message.CharCode = VK_RETURN) and Assigned(edtSerie) and
+    edtSerie.ContainsControl(ActiveControl) and
+    (GetKeyState(VK_CONTROL) >= 0) and (GetKeyState(VK_MENU) >= 0);
+  if Result then
+  begin
+    BuscarSerie(edtSerie.Text);
+    edtSerie.SelectAll;
+  end
+  else
+    Result := inherited IsShortCut(Message);
 end;
 
 procedure TfrmMtoBuscarSerie.btnBuscarClick(Sender: TObject);

@@ -3,6 +3,7 @@
   Width = 386
   PixelsPerInch = 120
   inherited unqryTablaG: TUniQuery
+    BeforeDelete = unqryTablaGBeforeDelete
     Connection = dmConn.conUni
     SQL.Strings = (
       'select * from fza_proveedores')

@@ -20,11 +20,13 @@ uses
   System.SysUtils, Data.DB;
 
 type
-  EErrorBBDD = class(Exception);
-  // Permite que el dataset gestione el rechazo en OnPostError.
+  // Los errores del servidor descienden de EDatabaseError: TDataSet solo
+  // llama a OnPostError y OnDeleteError con esa clase, y ahí se revierte la
+  // transacción propia. Con otra base quedaba abierta y lo grabado después
+  // no se confirmaba (FZ-ISSUE-2142).
+  EErrorBBDD = class(EDatabaseError);
+  // El código de barras conserva su tratamiento propio en OnPostError.
   EClaveDuplicadaBBDD = class(EDatabaseError);
-  // El código de barras conserva su tratamiento en OnPostError. Los demás
-  // duplicados mantienen el contrato de EErrorBBDD fuera de mantenimientos.
   ERegistroDuplicadoBBDD = class(EErrorBBDD)
   public
     NombreDataSet: string;
@@ -48,7 +50,7 @@ type
   end;
 
   { Rechazo de negocio comunicado por SIGNAL SQLSTATE '45000'. }
-  EValidacionBBDD = class(Exception);
+  EValidacionBBDD = class(EDatabaseError);
   EDocumentoEliminadoBBDD = class(EValidacionBBDD);
 
   { Campo obligatorio sin rellenar. Se muestra como aviso de validación y
@@ -65,7 +67,7 @@ type
     deshecho por el propio motor. No es un fallo del dato ni de la petición:
     el mismo trabajo sale adelante al repetirlo, así que quien reintenta no
     debe gastar intentos ni dar la operación por perdida. }
-  EBloqueoBBDDTemporal = class(Exception)
+  EBloqueoBBDDTemporal = class(EDatabaseError)
   private
     FCodigo: Integer;
   public

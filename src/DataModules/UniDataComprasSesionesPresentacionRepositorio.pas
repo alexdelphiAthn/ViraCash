@@ -94,6 +94,18 @@ const
     '          ap.PRECIO_ULT_COMPRA_AP' +
     ' ORDER BY ap.REF_PROVEEDOR_AP';
   SQL_CONJUNTOS_TALLAS =
+    // Si el nombre termina en un intervalo de tallas que comienza en
+    // la primera talla real, presentar su extremo actual. No modificar
+    // el nombre del catálogo ni los textos sin intervalo.
+    'SELECT T.ID_AC, CASE WHEN T.ULTIMA IS NOT NULL AND ' +
+    ' SUBSTRING_INDEX(T.NOMBRE_AC, '' ('', -1) REGEXP ' +
+    ' ''^[^() -]+-[^() -]+[)]$'' AND ' +
+    ' LEFT(SUBSTRING_INDEX(T.NOMBRE_AC, '' ('', -1), ' +
+    ' CHAR_LENGTH(T.PRIMERA) + 1) = CONCAT(T.PRIMERA, ''-'') ' +
+    ' THEN CONCAT(LEFT(T.NOMBRE_AC, CHAR_LENGTH(T.NOMBRE_AC) - ' +
+    ' CHAR_LENGTH(SUBSTRING_INDEX(T.NOMBRE_AC, ''-'', -1))), ' +
+    ' T.ULTIMA, '')'') ELSE T.NOMBRE_AC END AS NOMBRE_AC, ' +
+    ' T.CANTIDAD_TALLAS, T.PRIMERA, T.ULTIMA FROM (' +
     'SELECT AC.ID_AC, AC.NOMBRE_AC, ' +
     '  (SELECT COUNT(*) FROM fza_atributos_conjuntos_det ACD ' +
     '    WHERE ACD.ID_AC_ACD = AC.ID_AC) AS CANTIDAD_TALLAS, ' +
@@ -119,7 +131,7 @@ const
     '        OR (AC.ID_VA_AC = ''TAL'' AND NOT EXISTS ( ' +
     '          SELECT 1 FROM VI_VARIACIONES_EJES EJ0 ' +
     '           WHERE EJ0.EJE_VA = ''P''))) ' +
-    ' ORDER BY AC.NOMBRE_AC';
+    ') T ORDER BY NOMBRE_AC';
   SQL_ROTULOS_VARIACION =
     'SELECT V.ROTULO_OTRO_VAR, V.ESCOLOR_BASICO_VAR ' +
     '  FROM fza_variaciones V ' +

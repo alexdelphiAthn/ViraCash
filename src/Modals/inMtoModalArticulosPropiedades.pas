@@ -93,6 +93,9 @@ type
     FModificado     : Boolean;
     FCargando       : Boolean;
     FAnchoLabel     : Integer;
+    FAlModificar: TNotifyEvent;
+    procedure Modificar(Sender: TObject);
+    procedure CapturarValores;
 
     function  TipoDesdeCadena(const ATipo: string): TTipoValorProp;
     function FaltaValorObligatorio(const ASlot: TSlotProp): Boolean;
@@ -127,6 +130,7 @@ type
     function Validar: string;
     procedure EnfocarPrimeraPropiedadPendiente;
     property Modificado: Boolean read FModificado;
+    property AlModificar: TNotifyEvent read FAlModificar write FAlModificar;
   end;
 
   TFilaUnidadProp = record
@@ -573,21 +577,11 @@ begin
   FCodigoArticulo := ACodigoArticulo;
 end;
 
-procedure TGestorPropiedades.CargarPropiedadesPorFamilia(
-                                                   const ACodigoFamilia:
-                                                   string);
+procedure TGestorPropiedades.CapturarValores;
 var
-  EstaVacia: Boolean;
   i: Integer;
-  idx: Integer;
-  oDefinicion: TDefinicionPropiedadArticulo;
-  oDefiniciones: TArray<TDefinicionPropiedadArticulo>;
-  oOpcion: TOpcionPropiedadArticulo;
-  oOpciones: TArray<TOpcionPropiedadArticulo>;
   S: TSlotProp;
 begin
-  if ACodigoFamilia <> '' then
-  begin
   for i := 0 to FSlots.Count - 1 do
   begin
     S := FSlots[i];
@@ -612,11 +606,27 @@ begin
           else
             S.ValorLibre := 'N';
       end;
-      S.OriginalIdValorPV  := S.IdValorPV;
-      S.OriginalValorLibre := S.ValorLibre;
     end;
     FSlots[i] := S;
   end;
+end;
+
+procedure TGestorPropiedades.CargarPropiedadesPorFamilia(
+                                                   const ACodigoFamilia:
+                                                   string);
+var
+  EstaVacia: Boolean;
+  i: Integer;
+  idx: Integer;
+  oDefinicion: TDefinicionPropiedadArticulo;
+  oDefiniciones: TArray<TDefinicionPropiedadArticulo>;
+  oOpcion: TOpcionPropiedadArticulo;
+  oOpciones: TArray<TOpcionPropiedadArticulo>;
+  S: TSlotProp;
+begin
+  if ACodigoFamilia <> '' then
+  begin
+  CapturarValores;
   for i := 0 to FSlots.Count - 1 do
   begin
     S := FSlots[i];
@@ -787,6 +797,7 @@ begin
         cb.ItemIndex := Idx;
         Break;
       end;
+  cb.Properties.OnEditValueChanged := Modificar;
   S.Ctrl := cb;
 end;
 
@@ -812,6 +823,7 @@ begin
   ed.Width  := ANCHO_CTRL;
   ed.Height := ALTO_FILA;
   ed.Text   := S.ValorLibre;
+  ed.Properties.OnEditValueChanged := Modificar;
   S.Ctrl := ed;
 end;
 
@@ -844,6 +856,7 @@ begin
   sp.Properties.IgnoreMaskBlank := True;
   sp.Properties.Alignment.Horz := taRightJustify;
   sp.Text := S.ValorLibre;
+  sp.Properties.OnEditValueChanged := Modificar;
   S.Ctrl := sp;
 end;
 
@@ -873,6 +886,7 @@ begin
   chk.Properties.DisplayUnchecked := '';
   chk.Properties.DisplayGrayed    := '';
   chk.Checked  := (S.ValorLibre = 'S') or (S.ValorLibre = '1');
+  chk.Properties.OnEditValueChanged := Modificar;
   S.Ctrl := chk;
 end;
 
@@ -895,6 +909,16 @@ begin
   btn.OnClick := BtnEliminarClick;
 end;
 
+procedure TGestorPropiedades.Modificar(Sender: TObject);
+begin
+  if not FCargando then
+  begin
+    if Assigned(FAlModificar) then
+      FAlModificar(Self);
+    FModificado := True;
+  end;
+end;
+
 procedure TGestorPropiedades.BtnEliminarClick(Sender: TObject);
 var
   idx: Integer;
@@ -906,10 +930,11 @@ begin
        [FSlots[idx].NombrePropiedad]),
        mtConfirmation, [mbYes, mbNo], 0) = mrYes) then
   begin
+    CapturarValores;
     S := FSlots[idx];
     S.Eliminar := True;
     FSlots[idx] := S;
-    FModificado := True;
+    Modificar(Self);
     TThread.ForceQueue(nil,
       procedure
       begin
@@ -1006,6 +1031,7 @@ begin
         if (dlg.ShowModal = mrOk) and
            (dlg.CodigosSeleccionados.Count > 0) then
         begin
+          CapturarValores;
           for cod in dlg.CodigosSeleccionados do
           begin
             if FServicios.Lectura.Buscar(cod, oDefinicion) then
@@ -1032,7 +1058,7 @@ begin
                   S.Opciones.Add(oOpcion.IdValor, oOpcion.Valor);
               end;
               FSlots.Add(S);
-              FModificado := True;
+              Modificar(Self);
             end;
           end;
           ReconstruirVista;

@@ -340,6 +340,8 @@ var
   oTipo: TTipoOpcionesDocumento;
   bConVacio: Boolean;
   sAlmacen: string;
+  Almacenes: TElementosOpcionesDocumento;
+  I, Total: Integer;
 begin
   sAlmacen := CodigoElegido(FAlmacenes, cbbAlmacen);
   if FCargando then
@@ -350,9 +352,20 @@ begin
     if oTipo.MueveStockOpcional or (not oTipo.AlmacenObligatorio) then
       bConVacio := True;
   end;
-  FAlmacenes := LlenarCombo(cbbAlmacen,
-    FLector.ListarAlmacenes(CodigoElegido(FEmpresas, cbbEmpresa)),
-    bConVacio);
+  Almacenes := FLector.ListarAlmacenes(CodigoElegido(FEmpresas, cbbEmpresa));
+  if FConfiguracion.SoloAlmacenEstandar then
+  begin
+    Total := 0;
+    for I := 0 to High(Almacenes) do
+      if MatchText(Almacenes[I].TipoUsoAlmacen,
+        ['', 'ESTANDAR', 'ESTANDARD', 'ESTÁNDAR']) then
+      begin
+        Almacenes[Total] := Almacenes[I];
+        Inc(Total);
+      end;
+    SetLength(Almacenes, Total);
+  end;
+  FAlmacenes := LlenarCombo(cbbAlmacen, Almacenes, bConVacio);
   ElegirCodigo(FAlmacenes, cbbAlmacen, sAlmacen);
 end;
 
@@ -446,7 +459,7 @@ begin
     sSerieAlmacen := FLector.ObtenerSerieAlmacen(
       CodigoElegido(FEmpresas, cbbEmpresa), oTipo.TipoContador,
       oTipo.Subtipo, CodigoElegido(FAlmacenes, cbbAlmacen));
-    if SameText(oTipo.TipoContador, 'PC') then
+    if MatchText(oTipo.TipoContador, ['PC', 'IN']) then
     begin
       Ejercicio := YearOf(dteFecha.Date);
       Disponibles := SeriesPedidoDelEjercicio(Disponibles, Ejercicio);
@@ -466,6 +479,11 @@ begin
         CodigoElegido(FEmpresas, cbbEmpresa));
     if SameText(oTipo.TipoContador, 'FC') then
     begin
+      if dteFecha.Date > 0 then
+      begin
+        Ejercicio := YearOf(dteFecha.Date);
+        Disponibles := SeriesPedidoDelEjercicio(Disponibles, Ejercicio);
+      end;
       if not MatchText(sSerieAlmacen, Disponibles) then
         sSerieAlmacen := '';
       if not MatchText(SeriePreferente, Disponibles) then
@@ -735,7 +753,7 @@ var
   Tipo: TTipoOpcionesDocumento;
 begin
   if not FCargando and (FEjercicioPropuesto <> 0) and TipoElegido(Tipo) and
-     MatchText(Tipo.TipoContador, ['AB', 'FP', 'PC']) and
+     MatchText(Tipo.TipoContador, ['AB', 'FP', 'PC', 'FC', 'IN']) and
      (dteFecha.Date > 0) and (YearOf(dteFecha.Date) <> FEjercicioPropuesto) and
      SameText(cbbSerie.Text, FUltimaSeriePropuesta) then
     ProponerSerie;

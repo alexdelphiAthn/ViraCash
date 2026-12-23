@@ -46,6 +46,12 @@ type
     lblTotales: TcxLabel;
     lstTotales: TcxListBox;
     btnCerrar: TcxButton;
+    lblObservaciones: TcxLabel;
+    edtObservaciones: TcxTextEdit;
+    btnAnular: TcxButton;
+    colAnulada: TcxGridColumn;
+    colObservaciones: TcxGridColumn;
+    procedure AnularClick(Sender: TObject);
     procedure StockClick(Sender: TObject);
     procedure RegistrarClick(Sender: TObject);
     procedure BuscarClick(Sender: TObject);
@@ -56,6 +62,9 @@ type
     FUsuario: string;
     procedure Inicializar(const AAlmacenActual: string);
     function AlmacenEntrada: string;
+    function ConsultarStock: Double;
+    procedure RegistrarBaja;
+    procedure CargarHistorial;
   protected
     procedure DoCreate; override;
   public
@@ -67,7 +76,8 @@ implementation
 
 uses
   System.SysUtils, System.UITypes, System.DateUtils,
-  System.Generics.Collections, Data.DB, Vcl.Dialogs,
+  System.Generics.Collections, System.Variants, Data.DB, Vcl.Dialogs,
+  inLibMensajesVcl,
   inLibRetiradaLotes, inLibMsgRetiradaLotes;
 
 {$R *.dfm}
@@ -134,19 +144,63 @@ begin
   Result := FAlmacenes[cboAlmacen.ItemIndex].Codigo;
 end;
 
-procedure TfrmModalBajasSinLote.StockClick(Sender: TObject);
+function TfrmModalBajasSinLote.ConsultarStock: Double;
 var
-  Almacen, Sku: string;
+  Almacen, Sku, Articulo: string;
+  ConLote: Double;
 begin
+  lblEstado.Caption := '';
   Almacen := AlmacenEntrada;
   Sku := Trim(edtSku.Text);
   if Sku = '' then
     raise EArgumentException.Create(SFaltaSkuBajaSinLote);
+  Result := FRepositorio.StockSinLote(Almacen, Sku, Articulo, ConLote);
   lblEstado.Caption := Format(SStockDisponibleBajaSinLote,
-    [Almacen, FRepositorio.StockSinLote(Almacen, Sku)]);
+    [Articulo, Almacen, Result, ConLote]);
+  lblEstado.Hint := lblEstado.Caption;
+  lblEstado.ShowHint := True;
+end;
+
+procedure TfrmModalBajasSinLote.StockClick(Sender: TObject);
+begin
+  try
+    ConsultarStock;
+  except
+    on E: EArgumentException do
+    begin
+      ShowMessage_fza(E.Message);
+      if cboAlmacen.ItemIndex < 0 then
+        cboAlmacen.SetFocus
+      else
+        edtSku.SetFocus;
+    end;
+  end;
 end;
 
 procedure TfrmModalBajasSinLote.RegistrarClick(Sender: TObject);
+begin
+  try
+    RegistrarBaja;
+  except
+    on E: EArgumentException do
+    begin
+      ShowMessage_fza(E.Message);
+      if cboMotivo.ItemIndex < 0 then
+        cboMotivo.SetFocus
+      else if cboAlmacen.ItemIndex < 0 then
+        cboAlmacen.SetFocus
+      else if E.Message = SFaltaDetalleBaja then
+        edtObservaciones.SetFocus
+      else if (Trim(edtSku.Text) = '') or
+        (E.Message = Format(SNoExisteSkuBaja, [Trim(edtSku.Text)])) then
+        edtSku.SetFocus
+      else
+        edtCantidad.SetFocus;
+    end;
+  end;
+end;
+
+procedure TfrmModalBajasSinLote.RegistrarBaja;
 var
   Orden: TOrdenRetiradaLotes;
   Linea: TLineaRetiradaLote;
@@ -162,6 +216,7 @@ begin
   if cboMotivo.ItemIndex < 0 then
     raise EArgumentException.Create(SErrorBajaSinLoteMotivo);
   Orden.Motivo := MOTIVOS_BAJA_SIN_LOTE[cboMotivo.ItemIndex];
+  Orden.Observaciones := Trim(edtObservaciones.Text);
   Linea.CodigoAlmacen := AlmacenEntrada;
   Linea.CodigoSku := Trim(edtSku.Text);
   if not TryStrToFloat(Trim(edtCantidad.Text), Linea.Cantidad) then
@@ -171,12 +226,17 @@ begin
   if Resultado <> '' then
     raise EArgumentException.Create(Resultado);
 
-  if MessageDlg(Format(SConfirmarBajaSinLote, [Linea.Cantidad, Linea.CodigoSku,
+  if Linea.Cantidad > ConsultarStock then
+    raise EArgumentException.CreateFmt(SErrorBajaSinLoteStock,
+      [Linea.CodigoSku]);
+  if MessageDlg_fza(Format(SConfirmarBajaSinLote,
+      [Linea.Cantidad, Linea.CodigoSku,
       Linea.CodigoAlmacen, TextoMotivoRetirada(Orden.Motivo)]),
-      mtConfirmation, [mbYes, mbNo], 0) = mrYes then
+      mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes then
   begin
     Orden := FRepositorio.Guardar(Orden);
     edtCantidad.Text := '';
+    edtObservaciones.Text := '';
     lblEstado.Caption := Format(SBajaSinLoteRegistrada,
       [Orden.Lineas[0].NumeroMovimiento]);
     if (dteDesde.Date > 0) and (dteHasta.Date >= dteDesde.Date) then
@@ -184,7 +244,49 @@ begin
   end;
 end;
 
+procedure TfrmModalBajasSinLote.AnularClick(Sender: TObject);
+var
+  Indice: Integer;
+  Almacen, Salida, Entrada, Sku: string;
+  Cantidad: Double;
+begin
+  try
+    Indice := tvBajas.DataController.FocusedRecordIndex;
+    if (Indice < 0) or (VarToStr(tvBajas.DataController.Values[
+       Indice, colAnulada.Index]) <> '') then
+      raise EArgumentException.Create(SElegirBajaActiva);
+    Almacen := VarToStr(tvBajas.DataController.Values[Indice, colAlmacen.Index]);
+    Salida := VarToStr(tvBajas.DataController.Values[Indice, colMovimiento.Index]);
+    Sku := VarToStr(tvBajas.DataController.Values[Indice, colSku.Index]);
+    Cantidad := tvBajas.DataController.Values[Indice, colCantidad.Index];
+    if MessageDlg_fza(Format(SConfirmarAnularBaja,
+       [Salida, Sku, Cantidad, Almacen]),
+       mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes then
+    begin
+      Entrada := FRepositorio.AnularBaja(Almacen, Salida, FUsuario);
+      lblEstado.Caption := Format(SAnuladaBaja, [Entrada]);
+      BuscarClick(Self);
+    end;
+  except
+    on E: EArgumentException do
+      ShowMessage_fza(E.Message);
+    on E: EDatabaseError do
+      ShowMessage_fza(E.Message);
+  end;
+end;
+
 procedure TfrmModalBajasSinLote.BuscarClick(Sender: TObject);
+begin
+  if (dteDesde.Date <= 0) or (dteHasta.Date < dteDesde.Date) then
+  begin
+    ShowMessage_fza(SFechasInvalidasBajaSinLote);
+    dteDesde.SetFocus;
+  end
+  else
+    CargarHistorial;
+end;
+
+procedure TfrmModalBajasSinLote.CargarHistorial;
 var
   Datos: TDataSet;
   Totales: TDictionary<string, Double>;
@@ -193,8 +295,6 @@ var
   Indice, FiltroMotivo: Integer;
   Cantidad, Suma: Double;
 begin
-  if (dteDesde.Date <= 0) or (dteHasta.Date < dteDesde.Date) then
-    raise EArgumentException.Create(SFechasInvalidasBajaSinLote);
   Almacen := '';
   if cboFiltroAlmacen.ItemIndex > 0 then
     Almacen := FAlmacenes[cboFiltroAlmacen.ItemIndex - 1].Codigo;
@@ -219,12 +319,14 @@ begin
         Datos.FieldByName('MOTIVO_LRET').AsInteger));
       Unidad := Datos.FieldByName('UNIDAD').AsString;
       Cantidad := Datos.FieldByName('CANTIDAD_LRET').AsFloat;
-      Clave := Motivo + ' · ' + Unidad;
-      if not Totales.TryGetValue(Clave, Suma) then
-        Suma := 0;
-      Totales.AddOrSetValue(Clave, Suma + Cantidad);
-      Claves.Add(Clave);
-
+      if Datos.FieldByName('NUMERO_MOV_DESTINO_LRET').AsString = '' then
+      begin
+        Clave := Motivo + ' · ' + Unidad;
+        if not Totales.TryGetValue(Clave, Suma) then
+          Suma := 0;
+        Totales.AddOrSetValue(Clave, Suma + Cantidad);
+        Claves.Add(Clave);
+      end;
       Indice := tvBajas.DataController.RecordCount;
       tvBajas.DataController.RecordCount := Indice + 1;
       tvBajas.DataController.Values[Indice, colFecha.Index] :=
@@ -239,6 +341,10 @@ begin
         Datos.FieldByName('USUARIO_ALTA').AsString;
       tvBajas.DataController.Values[Indice, colMovimiento.Index] :=
         Datos.FieldByName('NUMERO_MOV_LRET').AsString;
+      tvBajas.DataController.Values[Indice, colAnulada.Index] :=
+        Datos.FieldByName('NUMERO_MOV_DESTINO_LRET').AsString;
+      tvBajas.DataController.Values[Indice, colObservaciones.Index] :=
+        Datos.FieldByName('OBSERVACIONES_LRET').AsString;
       Datos.Next;
     end;
     for Clave in Claves do

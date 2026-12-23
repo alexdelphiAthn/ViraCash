@@ -37,6 +37,8 @@ type
     Caja: string;
     NumeroOperacion: string;
     Fecha: TDateTime;
+    // Instante de los movimientos: con fecha de hoy lleva la hora.
+    FechaMovimiento: TDateTime;
     MueveStock: Boolean;
     NumeroLineas: Integer;
     // FZ-ISSUE-322: la coherencia fiscal se comprueba al consolidar con los

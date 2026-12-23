@@ -140,7 +140,10 @@ type
     OnPendienteCancelado: TPuedeResolverEntradaPivoteVentaEvent;
     OnElegirArticulo      : TElegirArticuloPivoteVentaEvent;
     OnCrearLineaSku       : TCrearLineaPivoteVentaEvent;
+    ValidarBorradoLinea   : TDataSetNotifyEvent;
     OnBandaCambiada       : TBandaPivoteVentaEvent;
+    TabAPrimeraTalla: Boolean;
+    AvisoCantidadNegativa: string;
     AlRechazarCantidadPedida: procedure(ARecibida: Double) of object;
     AlLimitarCantidadServicio: procedure(ASolicitada, APendiente: Double)
       of object;
@@ -198,6 +201,8 @@ type
     FOnSalirEdicion   : TNotifyEvent;
     FEstado           : TEstadoGridPivoteVenta;
     function PuedeResolverEntrada: Boolean;
+    function ResolverCodigo(const AEntrada: string;
+      AAvisarSiFalta: Boolean): Boolean;
     function CdsLineas: TDataSet;
     function CampoTexto(ADs: TDataSet; const ACampo: string): string;
     function CampoFloat(ADs: TDataSet; const ACampo: string): Double;
@@ -348,6 +353,7 @@ begin
   oCfgPres.FieldPrecioBase := FCfg.FieldPrecioBase;
   oCfgPres.MaxColumnas := FCfg.MaxColumnas;
   oCfgPres.BandaUnica := FCfg.BandaUnica;
+  oCfgPres.TabAPrimeraTalla := FCfg.TabAPrimeraTalla;
   oCfgPres.UnidadesMedida := FCfg.UnidadesMedida;
   oCallbacks := Default(TCallbacksPresentacionPivoteVenta);
   oCallbacks.AlRecargar := AlRecargar;
@@ -1043,6 +1049,12 @@ begin
       PonerGuardando(True);
       try
         oDs.Filtered := False;
+        // Una talla vinculada debe impedir el borrado del grupo
+        // antes de que se retire la primera de sus líneas.
+        if Assigned(FCfg.ValidarBorradoLinea) then
+          for i := 0 to High(aLineas) do
+            if oDs.Locate(FCfg.FieldLinea, aLineas[i], []) then
+              FCfg.ValidarBorradoLinea(oDs);
         for i := 0 to High(aLineas) do
           if oDs.Locate(FCfg.FieldLinea, aLineas[i], []) then
           begin
@@ -1051,10 +1063,13 @@ begin
             oDs.Delete;
             Inc(Result);
           end;
-        oDs.Filtered := bFiltrado;
       finally
-        PonerGuardando(False);
-        oDs.EnableControls;
+        try
+          oDs.Filtered := bFiltrado;
+        finally
+          PonerGuardando(False);
+          oDs.EnableControls;
+        end;
       end;
     end;
   end;
@@ -1368,6 +1383,12 @@ end;
 
 function TGridPivoteVenta.ResolverEntrada(
   const AEntrada: string): Boolean;
+begin
+  Result := ResolverCodigo(AEntrada, True);
+end;
+
+function TGridPivoteVenta.ResolverCodigo(const AEntrada: string;
+  AAvisarSiFalta: Boolean): Boolean;
 var
   oValidador: IArticulosValidador;
   oRes: TArtResolucionEntrada;
@@ -1473,7 +1494,7 @@ begin
         Result := True;
       end;
     end
-    else
+    else if AAvisarSiFalta then
       ShowMessage_fza(Format(SErrorArticuloSkuNoEncontrado,
                          [Trim(AEntrada)]));
   end;
@@ -1489,14 +1510,24 @@ function TGridPivoteVenta.AlEditarCantidad(AClave: Int64;
 begin
   Result := True;
   if PuedeResolverEntrada then
-    Result := PersistirCantidadCelda(AClave, AValor, ABanda);
+  begin
+    if (ABanda = bpvPedida) and (AValor < 0) and
+       (FCfg.AvisoCantidadNegativa <> '') then
+    begin
+      ShowMessageDiferido_fza(FCfg.AvisoCantidadNegativa);
+      Result := False;
+    end
+    else
+      Result := PersistirCantidadCelda(AClave, AValor, ABanda);
+  end;
 end;
 
 function TGridPivoteVenta.AlResolverEntradaEditor(
   const AEntrada: string; out ATextoLinea: string;
   out ACancelada: Boolean): Boolean;
 begin
-  Result := ResolverEntrada(AEntrada);
+  // El editor muestra el error con el código y conserva el foco.
+  Result := ResolverCodigo(AEntrada, False);
   ACancelada := FEstado.EntradaCancelada;
   if ACancelada then
     ATextoLinea := ''

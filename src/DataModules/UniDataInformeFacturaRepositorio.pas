@@ -167,7 +167,12 @@ end;
 
 function SQLJoinOperacionCaja: string;
 begin
+  // Lo recibido por tránsito lleva en la línea el almacén de la carga; la
+  // operación que lo recibió se localiza por su movimiento.
   Result :=
+    'LEFT JOIN fza_movimientos_almacen MO ' +
+    'ON MO.NUMERO_MOV = L.NUMERO_MOV_FACLIN ' +
+    'AND MO.TIPO_DOC_MOV = ''TA'' ' +
     'LEFT JOIN (SELECT FO.ID_OPCAJA_FACOP, FO.SERIE_FAC_FACOP, ' +
     'FO.NUMERO_FAC_FACOP, O.NUMERO_OPERACION_OPCAJA, ' +
     'O.CODIGO_EMP_OPCAJA, O.CODIGO_ALM_OPCAJA, ' +
@@ -180,8 +185,10 @@ begin
     'ON OC.SERIE_FAC_FACOP = L.SERIE_FAC_FACLIN ' +
     'AND OC.NUMERO_FAC_FACOP = L.NUMERO_FAC_FACLIN ' +
     'AND OC.CODIGO_EMP_OPCAJA = L.CODIGO_EMP_FACLIN ' +
-    'AND OC.CODIGO_ALM_OPCAJA = L.CODIGO_ALM_FACLIN ' +
-    'AND OC.CODIGO_CAJA_OPCAJA = L.CODIGO_CAJA_FACLIN ' +
+    'AND OC.CODIGO_ALM_OPCAJA = ' +
+    'COALESCE(MO.CODIGO_ALM_DOC_MOV, L.CODIGO_ALM_FACLIN) ' +
+    'AND OC.CODIGO_CAJA_OPCAJA = ' +
+    'COALESCE(MO.CODIGO_CAJA_DOC_MOV, L.CODIGO_CAJA_FACLIN) ' +
     'AND OC.NUMERO_OPERACION_OPCAJA = ' +
     'L.NUMERO_OPERACION_FACLIN ';
 end;

@@ -355,7 +355,8 @@ type
     function ConstruirEntradaGrabacion:
       TEntradaGrabacionModalArqueo;
     function ConfirmarGrabacion(
-      const AEntrada: TEntradaGrabacionModalArqueo): Boolean;
+      const AEntrada: TEntradaGrabacionModalArqueo;
+      ADiferencia: Currency): Boolean;
     function DebeImprimirCierre: Boolean;
     procedure MostrarErrorPreparacion(
       const APreparacion: TResultadoPreparacionModalArqueo);
@@ -890,7 +891,7 @@ begin
   begin
     sAviso := Format(SAvisoArqueoCajaOperacionesSinCerrar,
       [iOperaciones,
-       FormatDateTime('dd/mm/yyyy hh:nn', dUltimoCierre)]);
+       FormatDateTime('dd/mm/yyyy hh:nn', IncSecond(dUltimoCierre))]);
     oAvisar :=
       procedure
       begin
@@ -1808,7 +1809,8 @@ begin
 end;
 
 function TfrmModalArqueo.ConfirmarGrabacion(
-  const AEntrada: TEntradaGrabacionModalArqueo): Boolean;
+  const AEntrada: TEntradaGrabacionModalArqueo;
+  ADiferencia: Currency): Boolean;
 var
   sDescuadres: string;
 begin
@@ -1830,9 +1832,10 @@ begin
          AEntrada.Solicitud.FechaDesde),
        FormatDateTime(
          'dd/mm/yyyy hh:nn:ss',
-         AEntrada.Solicitud.FechaHasta)])),
+         AEntrada.Solicitud.FechaHasta),
+       FormatFloat('+#,##0.00;-#,##0.00;0.00', ADiferencia)])),
     PChar(STituloConfirmarArqueoCaja),
-    MB_YESNO or MB_ICONQUESTION) = IDYES;
+    MB_YESNO or MB_ICONQUESTION or MB_DEFBUTTON2) = IDYES;
 end;
 
 function TfrmModalArqueo.DebeImprimirCierre: Boolean;
@@ -1932,7 +1935,8 @@ begin
       lblVendedorNombre.Caption := Preparacion.NombreVendedor;
     if not Preparacion.PuedeGrabar then
       MostrarErrorPreparacion(Preparacion)
-    else if ConfirmarGrabacion(Entrada) then
+    else if ConfirmarGrabacion(Entrada,
+      Preparacion.Plan.DiferenciaTotal) then
     begin
       try
         CodigoArqueo := PersistirArqueo(Entrada, Preparacion);

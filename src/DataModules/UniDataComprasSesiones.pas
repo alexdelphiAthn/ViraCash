@@ -333,7 +333,7 @@ uses
   inLibComprasSesionesReglas,
   inLibContadorLineas,
   UniDataContadorLineasRepositorio,
-  inLibComprasImpuestos, UniDataImpuestosRepositorio,
+  inLibArticulosGuardado, inLibComprasImpuestos, UniDataImpuestosRepositorio,
   inLibData, inLibDatasets, UniDataAlmacenesEmpresaRepositorio,
   inLibMsgCompras, inLibErroresBBDD,
   UniDataComprasSesionesPresentacionRepositorio,
@@ -1323,6 +1323,14 @@ end;
 
 procedure TdmComprasSesiones.AntesBorrarSesionBarras(DataSet: TDataSet);
 begin
+  if SameText(DataSet.FieldByName('ESTADO_SES').AsString, 'CERRADA') or
+     not DataSet.FieldByName('INSTANTE_MATERIALIZA_SES').IsNull or
+     ExisteFila('SELECT 1 FROM fza_compras_sesiones_documentos ' +
+       'WHERE SERIE_SES_SESDOC = :S AND NUMERO_SES_SESDOC = :N',
+       [DataSet.FieldByName('SERIE_SES').AsString,
+        DataSet.FieldByName('NUMERO_SES').AsString]) then
+    raise EValidacionBBDD.Create(SSesionConDocumentos);
+  ExigirSesionEditable;
   IniciarBorradoTransaccional;
   try
     // FZ-ISSUE-1094: sin FK en cascada, la sesión se lleva todo su detalle
@@ -1362,15 +1370,17 @@ begin
 end;
 
 procedure TdmComprasSesiones.ProponerSerieNuevaSesion;
+var
+  Serie: string;
 begin
-  // Una sesion guardada conserva su clave. En altas, la ubicacion puede
-  // cambiar despues del prerrelleno con los datos del usuario.
   if unqryTablaG.Active and (unqryTablaG.State = dsInsert) then
-    unqryTablaG.FieldByName('SERIE_SES').AsString := ObtenerSerieDefecto(
-      unqryTablaG.Connection,
-      unqryTablaG.FieldByName('CODIGO_EMP_SES').AsString,
-      'SE',
-      unqryTablaG.FieldByName('CODIGO_ALM_SES').AsString);
+  begin
+    Serie := Trim(ObtenerSerieDefecto(unqryTablaG.Connection,
+      unqryTablaG.FieldByName('CODIGO_EMP_SES').AsString, 'SE',
+      unqryTablaG.FieldByName('CODIGO_ALM_SES').AsString));
+    if Serie <> '' then
+      unqryTablaG.FieldByName('SERIE_SES').AsString := Serie;
+  end;
 end;
 
 procedure TdmComprasSesiones.unqryTablaGAfterInsert(DataSet: TDataSet);
@@ -1752,6 +1762,7 @@ end;
 procedure TdmComprasSesiones.unqrySesionLinBeforePost(DataSet: TDataSet);
 var
   LineaRepetida: Integer;
+  Aviso: string;
 begin
   ExigirSesionEditable;
   inherited;
@@ -1760,6 +1771,14 @@ begin
   PrepararLineaSesionParaPost(DataSet);
   NormalizarClasificacionLineaSesion;
   MarcarDuplicadoLineaSesion;
+  if not SameText(DataSet.FieldByName('ACCION_DUPLICADO_SESLIN').AsString,
+    'REUSAR') then
+  begin
+    Aviso := AvisoSimboloNombreArticulo(
+      DataSet.FieldByName('DESCRIPCION_SESLIN').AsString, PerfilesLectura);
+    if Aviso <> '' then
+      raise EValidacionBBDD.Create(Aviso);
+  end;
   LineaRepetida := BuscarColorRepetidoSesion(ConexionDatos,
     unqryTablaG.FieldByName('SERIE_SES').AsString,
     unqryTablaG.FieldByName('NUMERO_SES').AsString, DataSet);

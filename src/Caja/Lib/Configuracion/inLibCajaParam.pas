@@ -82,16 +82,16 @@ function CrearParametrosCaja(
   const AUsuario, AGrupo: string
 ): TServiciosParametrosCaja;
 
+const
+  cParametroEsperaDeteccionImpresora =
+    'vgerImpresoraEsperaSegundos';
+
 implementation
 
 uses
   System.SysUtils,
   inLibArqueoDesglose, inLibMsgCaja, inLibFTicket,
   inLibRetiradaLotesIntf, inLibMsgRetiradaLotes, inLibPlantillasTicketTexto;
-
-const
-  cParametroEsperaDeteccionImpresora =
-    'vgerImpresoraEsperaSegundos';
 
 function UsarAlmacenesTransito(
   const AParametros: IParametrosCaja): Boolean;

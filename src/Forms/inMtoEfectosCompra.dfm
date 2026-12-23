@@ -11,7 +11,15 @@ inherited frmMtoEfectosCompra: TfrmMtoEfectosCompra
         ExplicitHeight = 484
         inherited cxGrdPrincipal: TcxGrid
           inherited cxGrdDBTabPrin: TcxGridDBTableView
+            OptionsData.Appending = False
+            OptionsData.Editing = False
+            OptionsData.Inserting = False
             OptionsSelection.MultiSelect = True
+            object dbcGrdDBTabPrinEMPRESA_EFEC: TcxGridDBColumn
+              Caption = 'Empresa'
+              DataBinding.FieldName = 'EMPRESA_EFEC'
+              Width = 215
+            end
             object dbcGrdDBTabPrinNUMERO_FACC_EFEC: TcxGridDBColumn
               Caption = 'Borrador'
               DataBinding.FieldName = 'NUMERO_FACC_EFEC'
@@ -20,7 +28,7 @@ inherited frmMtoEfectosCompra: TfrmMtoEfectosCompra
             object dbcGrdDBTabPrinSERIE_FACC_EFEC: TcxGridDBColumn
               Caption = 'Serie'
               DataBinding.FieldName = 'SERIE_FACC_EFEC'
-              Width = 70
+              Width = 145
             end
             object dbcGrdDBTabPrinNUMERO_EFEC: TcxGridDBColumn
               Caption = 'Efecto'

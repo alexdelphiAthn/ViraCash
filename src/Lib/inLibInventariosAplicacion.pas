@@ -85,7 +85,7 @@ function CrearOperacionesImportacionInventario(
 implementation
 
 uses
-  inLibRedondeo,
+  inLibMsgArticulos, inLibRedondeo,
   System.Generics.Collections,
   System.Math,
   inLibInventariosEntrada,
@@ -287,6 +287,15 @@ begin
   end;
 end;
 
+procedure ValidarRecuentos(const ALineas: TLineasImportacionInventario);
+var
+  I: Integer;
+begin
+  for I := 0 to High(ALineas) do
+    if ALineas[I].Cantidad < 0 then
+      raise EArgumentOutOfRangeException.Create(SErrorRecuentoNegativo);
+end;
+
 function AplicarImportacionInventario(
   const ALineas: TLineasImportacionInventario;
   const AOperaciones: IOperacionesImportacionInventario):
@@ -294,6 +303,7 @@ function AplicarImportacionInventario(
 var
   iLinea: Integer;
 begin
+  ValidarRecuentos(ALineas);
   Result := Default(TResumenImportacionInventario);
   if not Assigned(AOperaciones) then
     raise EArgumentNilException.Create('AOperaciones');
@@ -542,6 +552,7 @@ var
   iLinea: Integer;
   iResultado: Integer;
 begin
+  ValidarRecuentos(ALineas);
   SetLength(Result, 0);
   for iLinea := 0 to High(ALineas) do
   begin
@@ -582,6 +593,7 @@ var
   iLinea: Integer;
   iResultado: Integer;
 begin
+  ValidarRecuentos(ALineas);
   SetLength(Result, 0);
   if ANuevas = nil then
     raise EArgumentNilException.Create('ANuevas');

@@ -49,6 +49,7 @@ type
     FieldPrecioBase   : string;
     MaxColumnas       : Integer;
     BandaUnica        : Boolean;
+    TabAPrimeraTalla  : Boolean;
     UnidadesMedida    : TUnidadesMedida;
   end;
   // Callbacks tipados hacia el coordinador: la presentación no decide
@@ -109,6 +110,7 @@ type
     FModelo             : TModeloPivoteVenta;
     FColLineaVista      : TcxGridDBColumn;
     FColArticulo        : TcxGridDBColumn;
+    FLineaResuelta      : string;
     FPropiedadesCantidad: TcxCurrencyEditProperties;
     FColColor           : TcxGridDBColumn;
     FColPestana         : TcxGridDBColumn;
@@ -181,6 +183,7 @@ type
     procedure ViewInitEdit(Sender: TcxCustomGridTableView;
                            AItem: TcxCustomGridTableItem;
                            AEdit: TcxCustomEdit);
+    procedure EnfocarPrimeraTalla;
     procedure ViewEditKeyDown(Sender: TcxCustomGridTableView;
                               AItem: TcxCustomGridTableItem;
                               AEdit: TcxCustomEdit; var Key: Word;
@@ -1105,7 +1108,15 @@ begin
 end;
 
 procedure TPresentacionPivoteVenta.FinalizarAlta;
+var
+  Datos: TDataSet;
 begin
+  // Al reconstruir la vista se puede volver al primer registro.
+  // Conservar la línea real resuelta antes de perder su posición.
+  Datos := CdsLineas;
+  if FCfg.TabAPrimeraTalla and Assigned(Datos) and Datos.Active and
+     not Datos.IsEmpty then
+    FLineaResuelta := Datos.FieldByName(FCfg.FieldLinea).AsString;
   FVista.FinalizarAlta;
 end;
 
@@ -1460,11 +1471,35 @@ begin
     TcxCustomTextEdit(AEdit).SelectAll;
 end;
 
+procedure TPresentacionPivoteVenta.EnfocarPrimeraTalla;
+var
+  Columna: TcxGridColumn;
+  Base, Registro: Integer;
+begin
+  if not FVista.AltaPendiente then
+  begin
+    if FLineaResuelta <> '' then
+      Base := FModelo.BaseDeLineaReal(FLineaResuelta)
+    else
+      Base := FModelo.ObtenerLineaBase(
+        LineaDesdeRecord(FCfg.View.Controller.FocusedRecord));
+    if (Base > 0) and BuscarColumnaTallaDesde(Base, 0, Columna) and
+       BuscarRecordPorLineaVista(
+         LineaVistaBandaPivoteVenta(Base, bpvPedida), Registro) then
+    begin
+      FCfg.View.DataController.FocusedRecordIndex := Registro;
+      FCfg.View.Controller.FocusedItem := Columna;
+      FCfg.View.Controller.EditingController.ShowEdit;
+    end;
+  end;
+end;
+
 procedure TPresentacionPivoteVenta.ViewEditKeyDown(
   Sender: TcxCustomGridTableView; AItem: TcxCustomGridTableItem;
   AEdit: TcxCustomEdit; var Key: Word; Shift: TShiftState);
 var
   sEntrada: string;
+  IrATalla: Boolean;
 begin
   if (AItem = FColArticulo) and
      ((Key = VK_F3) or
@@ -1476,12 +1511,25 @@ begin
   else if (Key = VK_RETURN) and
           GestionarEnterAAlbaranar(Sender, AItem) then
     Key := 0
-  else if (Key = VK_RETURN) and (AItem = FColArticulo) then
+  else if (AItem = FColArticulo) and
+          ((Key = VK_RETURN) or
+           (FCfg.TabAPrimeraTalla and (Key = VK_TAB) and (Shift = []))) then
   begin
-    sEntrada := Trim(VarToStr(AEdit.EditingValue));
+    IrATalla := Key = VK_TAB;
+    if AEdit is TcxCustomTextEdit then
+      sEntrada := Trim(TcxCustomTextEdit(AEdit).Text)
+    else
+      sEntrada := Trim(VarToStr(AEdit.EditingValue));
     if sEntrada <> '' then
+    begin
+      Key := 0;
+      FLineaResuelta := '';
       Sender.Controller.EditingController.HideEdit(True);
-    Key := 0;
+      if IrATalla and not Sender.Controller.EditingController.IsEditing then
+        EnfocarPrimeraTalla;
+    end
+    else if Key = VK_RETURN then
+      Key := 0;
   end;
 end;
 
@@ -1864,7 +1912,7 @@ begin
         DisplayValue := sTextoLinea;
     end;
     if Error then
-      ErrorText := SErrorArticuloSkuNoEncontradoSinDetalle;
+      ErrorText := Format(SErrorArticuloSkuNoEncontrado, [sEntrada]);
   end;
 end;
 

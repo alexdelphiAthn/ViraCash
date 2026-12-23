@@ -220,7 +220,9 @@
                   Navigator.Buttons.Cancel.Visible = True
                   Navigator.Visible = True
                   DataController.DataModeController.SmartRefresh = True
+                  OptionsBehavior.AlwaysShowEditor = True
                   OptionsBehavior.GoToNextCellOnEnter = True
+                  OptionsBehavior.ImmediateEditor = True
                   OptionsCustomize.ColumnGrouping = False
                   OptionsData.Appending = True
                   OptionsView.GroupByBox = False
@@ -252,6 +254,7 @@
                     Caption = 'Orden'
                     DataBinding.FieldName = 'ORDEN_VA'
                     PropertiesClassName = 'TcxSpinEditProperties'
+                    Properties.ImmediatePost = True
                     HeaderAlignmentHorz = taRightJustify
                     Width = 100
                   end

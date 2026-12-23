@@ -27,6 +27,7 @@ type
     Empresa: string;
     FechaDesde: TDateTime;
     FechaHastaExclusiva: TDateTime;
+    Serie, Cliente, Almacen: string;
     Familia: string;
     Proveedor: string;
     Temporada: string;

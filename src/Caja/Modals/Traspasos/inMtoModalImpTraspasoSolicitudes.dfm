@@ -468,7 +468,7 @@
         object HDescripcion: TfrxMemoView
           Left = 318.000000000000000000
           Top = 76.000000000000000000
-          Width = 300.000000000000000000
+          Width = 228.000000000000000000
           Height = 18.000000000000000000
           ShiftMode = smWhenOverlapped
           Font.Charset = DEFAULT_CHARSET
@@ -482,7 +482,7 @@
           ParentFont = False
         end
         object HPedida: TfrxMemoView
-          Left = 620.000000000000000000
+          Left = 548.000000000000000000
           Top = 76.000000000000000000
           Width = 70.000000000000000000
           Height = 18.000000000000000000
@@ -499,7 +499,7 @@
           ParentFont = False
         end
         object HServida: TfrxMemoView
-          Left = 692.000000000000000000
+          Left = 620.000000000000000000
           Top = 76.000000000000000000
           Width = 70.000000000000000000
           Height = 18.000000000000000000
@@ -516,7 +516,7 @@
           ParentFont = False
         end
         object HPendiente: TfrxMemoView
-          Left = 764.000000000000000000
+          Left = 692.000000000000000000
           Top = 76.000000000000000000
           Width = 70.000000000000000000
           Height = 18.000000000000000000
@@ -530,6 +530,23 @@
           HAlign = haRight
           Memo.UTF8W = (
             'Pendiente')
+          ParentFont = False
+        end
+        object HNoServida: TfrxMemoView
+          Left = 764.000000000000000000
+          Top = 76.000000000000000000
+          Width = 70.000000000000000000
+          Height = 18.000000000000000000
+          ShiftMode = smWhenOverlapped
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = clBlack
+          Font.Height = -8
+          Font.Name = 'Arial'
+          Font.Style = [fsBold]
+          Frame.Typ = [ftBottom]
+          HAlign = haRight
+          Memo.UTF8W = (
+            'No servida')
           ParentFont = False
         end
         object HAtendida: TfrxMemoView
@@ -635,7 +652,7 @@
         object DDescripcion: TfrxMemoView
           Left = 318.000000000000000000
           Top = 2.000000000000000000
-          Width = 300.000000000000000000
+          Width = 228.000000000000000000
           Height = 48.000000000000000000
           StretchMode = smActualHeight
           Font.Charset = DEFAULT_CHARSET
@@ -649,7 +666,7 @@
           ParentFont = False
         end
         object DPedida: TfrxMemoView
-          Left = 620.000000000000000000
+          Left = 548.000000000000000000
           Top = 2.000000000000000000
           Width = 70.000000000000000000
           Height = 48.000000000000000000
@@ -667,7 +684,7 @@
           ParentFont = False
         end
         object DServida: TfrxMemoView
-          Left = 692.000000000000000000
+          Left = 620.000000000000000000
           Top = 2.000000000000000000
           Width = 70.000000000000000000
           Height = 48.000000000000000000
@@ -685,7 +702,7 @@
           ParentFont = False
         end
         object DPendiente: TfrxMemoView
-          Left = 764.000000000000000000
+          Left = 692.000000000000000000
           Top = 2.000000000000000000
           Width = 70.000000000000000000
           Height = 48.000000000000000000
@@ -700,6 +717,24 @@
           HAlign = haRight
           Memo.UTF8W = (
             '[Solicitudes."CANTIDAD_PENDIENTE_TRSOLLIN"]')
+          ParentFont = False
+        end
+        object DNoServida: TfrxMemoView
+          Left = 764.000000000000000000
+          Top = 2.000000000000000000
+          Width = 70.000000000000000000
+          Height = 48.000000000000000000
+          DisplayFormat.FormatStr = '%g'
+          DisplayFormat.Kind = fkNumeric
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = clBlack
+          Font.Height = -9
+          Font.Name = 'Arial'
+          Font.Style = []
+          Frame.Typ = []
+          HAlign = haRight
+          Memo.UTF8W = (
+            '[Solicitudes."NO_SERVIDA_TRSOLLIN"]')
           ParentFont = False
         end
         object DAtendida: TfrxMemoView
@@ -743,7 +778,7 @@
         object MemoTotalSolicitud: TfrxMemoView
           Left = 318.000000000000000000
           Top = 1.000000000000000000
-          Width = 300.000000000000000000
+          Width = 228.000000000000000000
           Height = 17.000000000000000000
           Font.Charset = DEFAULT_CHARSET
           Font.Color = clBlack
@@ -757,7 +792,7 @@
           ParentFont = False
         end
         object MemoTotalPedida: TfrxMemoView
-          Left = 620.000000000000000000
+          Left = 548.000000000000000000
           Top = 1.000000000000000000
           Width = 70.000000000000000000
           Height = 17.000000000000000000
@@ -775,7 +810,7 @@
           ParentFont = False
         end
         object MemoTotalServida: TfrxMemoView
-          Left = 692.000000000000000000
+          Left = 620.000000000000000000
           Top = 1.000000000000000000
           Width = 70.000000000000000000
           Height = 17.000000000000000000
@@ -793,7 +828,7 @@
           ParentFont = False
         end
         object MemoTotalPendiente: TfrxMemoView
-          Left = 764.000000000000000000
+          Left = 692.000000000000000000
           Top = 1.000000000000000000
           Width = 70.000000000000000000
           Height = 17.000000000000000000
@@ -808,6 +843,24 @@
           HAlign = haRight
           Memo.UTF8W = (
             '[SUM(<Solicitudes."CANTIDAD_PENDIENTE_TRSOLLIN">,MasterData1)]')
+          ParentFont = False
+        end
+        object MemoTotalNoServida: TfrxMemoView
+          Left = 764.000000000000000000
+          Top = 1.000000000000000000
+          Width = 70.000000000000000000
+          Height = 17.000000000000000000
+          DisplayFormat.FormatStr = '%g'
+          DisplayFormat.Kind = fkNumeric
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = clBlack
+          Font.Height = -9
+          Font.Name = 'Arial'
+          Font.Style = [fsBold]
+          Frame.Typ = [ftTop]
+          HAlign = haRight
+          Memo.UTF8W = (
+            '[SUM(<Solicitudes."NO_SERVIDA_TRSOLLIN">,MasterData1)]')
           ParentFont = False
         end
       end

@@ -125,6 +125,8 @@ type
     // DataSource de la cabecera (dsTablaG del Mto), empujado por el
     // form via AsignarMaestroCabecera.
     FMaestroCabecera: TDataSource;
+    function ExisteFila(const ASQL: string;
+      const AValores: array of Variant): Boolean;
     procedure DoCreate; reintroduce; virtual;
     function GetOwnerForm<T: TComponent>: T;
     function HasOwnerForm: Boolean;
@@ -1773,6 +1775,25 @@ begin
     DataSet.Name,
     'BeforeInsert',
     '');
+end;
+
+function TdmBase.ExisteFila(const ASQL: string;
+  const AValores: array of Variant): Boolean;
+var
+  Consulta: TUniQuery;
+  I: Integer;
+begin
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := unqryTablaG.Connection;
+    Consulta.SQL.Text := ASQL + ' LIMIT 1';
+    for I := Low(AValores) to High(AValores) do
+      Consulta.Params[I].Value := AValores[I];
+    Consulta.Open;
+    Result := not Consulta.IsEmpty;
+  finally
+    Consulta.Free;
+  end;
 end;
 
 procedure TdmBase.unqryTablaGBeforePost(DataSet: TDataSet);

@@ -11,6 +11,9 @@
         ExplicitHeight = 484
         inherited cxGrdPrincipal: TcxGrid
           inherited cxGrdDBTabPrin: TcxGridDBTableView
+            OptionsData.Appending = False
+            OptionsData.Editing = False
+            OptionsData.Inserting = False
             OptionsSelection.CheckBoxVisibility = [cbvDataRow]
             OptionsSelection.MultiSelect = True
             object dbcGrdDBTabPrinNUMERO_FAC_EFV: TcxGridDBColumn
@@ -130,6 +133,15 @@
       Caption = 'Fusionar / compensar'
       TabOrder = 3
       OnClick = btnFusionarEfectosClick
+    end
+    object btnEditarVencimiento: TcxButton
+      Left = 0
+      Top = 300
+      Width = 137
+      Height = 44
+      Caption = 'Editar vencimiento'
+      TabOrder = 4
+      OnClick = btnEditarVencimientoClick
     end
   end
   inherited dsTablaG: TDataSource

@@ -24,7 +24,7 @@
             object dbcSerieSes: TcxGridDBColumn
               Caption = 'Serie'
               DataBinding.FieldName = 'SERIE_SES'
-              Width = 60
+              Width = 145
             end
             object dbcNumeroSes: TcxGridDBColumn
               Caption = 'N'#250'mero'
@@ -60,18 +60,18 @@
               Width = 90
             end
             object dbcTotalLineasSes: TcxGridDBColumn
-              Caption = 'Neto lineas'
+              Caption = 'Neto l'#237'neas sin IVA'
               DataBinding.FieldName = 'TOTAL_LINEAS_SES'
               PropertiesClassName = 'TcxCurrencyEditProperties'
               Properties.DisplayFormat = '#,##0.00 '#8364
-              Width = 110
+              Width = 155
             end
             object dbcTotalDocumentoSes: TcxGridDBColumn
-              Caption = 'Total doc.'
+              Caption = 'Total con IVA'
               DataBinding.FieldName = 'TOTAL_LIQUIDO_SES'
               PropertiesClassName = 'TcxCurrencyEditProperties'
               Properties.DisplayFormat = '#,##0.00 '#8364
-              Width = 110
+              Width = 148
             end
             object dbcCantidadPedidaSes: TcxGridDBColumn
               Caption = 'Pedidas'
@@ -84,7 +84,7 @@
               Width = 90
             end
             object dbcCantidadPendienteSes: TcxGridDBColumn
-              Caption = 'Pte. recibir'
+              Caption = 'Por recibir'
               DataBinding.FieldName = 'CANTIDAD_PENDIENTE_RECEPCION_SES'
               Width = 95
             end
@@ -298,7 +298,7 @@
                     Width = 170
                   end
                   object dbcLinTotalTallas: TcxGridDBColumn
-                    Caption = 'Total tallas'
+                    Caption = 'Unidades'
                     DataBinding.FieldName = 'TOTAL_UNIDADES_SESLIN'
                     PropertiesClassName = 'TcxSpinEditProperties'
                     Properties.Alignment.Horz = taRightJustify
@@ -1673,10 +1673,10 @@
                 Properties.CharCase = ecUpperCase
                 Properties.MaxLength = 12
                 TabOrder = 1
-                Width = 70
+                Width = 145
               end
               object lblNumero: TcxLabel
-                Left = 176
+                Left = 248
                 Top = 20
                 AutoSize = False
                 Caption = 'N'#250'mero'
@@ -1687,7 +1687,7 @@
                 Width = 64
               end
               object txtNumero: TcxDBTextEdit
-                Left = 244
+                Left = 316
                 Top = 20
                 DataBinding.DataField = 'NUMERO_SES'
                 DataBinding.DataSource = dsTablaG
@@ -1696,7 +1696,7 @@
                 Width = 58
               end
               object lblFecha: TcxLabel
-                Left = 316
+                Left = 388
                 Top = 20
                 AutoSize = False
                 Caption = 'Fecha'
@@ -1707,7 +1707,7 @@
                 Width = 56
               end
               object dteFecha: TcxDBDateEdit
-                Left = 380
+                Left = 452
                 Top = 20
                 DataBinding.DataField = 'FECHA_SES'
                 DataBinding.DataSource = dsTablaG
@@ -1715,7 +1715,7 @@
                 Width = 120
               end
               object lblFechaTopeRecepcion: TcxLabel
-                Left = 517
+                Left = 589
                 Top = 20
                 AutoSize = False
                 Caption = 'F.tope recep.'
@@ -1726,7 +1726,7 @@
                 Width = 102
               end
               object dteFechaTopeRecepcion: TcxDBDateEdit
-                Left = 627
+                Left = 699
                 Top = 20
                 DataBinding.DataField = 'FECHA_TOPE_RECEPCION_SES'
                 DataBinding.DataSource = dsTablaG
@@ -1800,6 +1800,7 @@
                 Properties.DropDownWidth = 480
                 Properties.IncrementalFiltering = True
                 Properties.KeyFieldNames = 'CODIGO_PRV_PRV'
+                Properties.PostPopupValueOnTab = True
                 Properties.IncrementalFilteringOptions = [ifoHighlightSearchText, ifoUseContainsOperator]
                 Properties.ListColumns = <
                   item
@@ -1865,6 +1866,9 @@
                 Width = 268
               end
               object chkFormatoDistribuido: TcxDBCheckBox
+                ParentShowHint = False
+                ShowHint = True
+                Hint = 'El formato se elige al crear la sesi'#243'n.'
                 Left = 380
                 Top = 107
                 Caption = 'Formato distribuido (por almac'#233'n)'

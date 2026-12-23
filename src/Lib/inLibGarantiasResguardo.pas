@@ -41,6 +41,9 @@ type
     Cliente: string;
     TelefonoCliente: string;
     Articulo: string;
+    Sku: string;
+    Color: string;
+    Talla: string;
     Descripcion: string;
     Modelo: string;
     Serie: string;
@@ -123,7 +126,9 @@ end;
 function FechaHoraResguardo(AFecha: TDateTime): string;
 begin
   Result := '';
-  if AFecha > 0 then
+  if Frac(AFecha) = 0 then
+    Result := FechaResguardo(AFecha)
+  else if AFecha > 0 then
     Result := FormatDateTime('dd/mm/yyyy hh:nn', AFecha);
 end;
 
@@ -132,6 +137,14 @@ procedure AgregarDato(ALineas: TStrings;
 begin
   if Trim(AValor) <> '' then
     ALineas.Add(ARotulo + ' ' + Trim(AValor));
+end;
+
+procedure AgregarVariante(ALineas: TStrings;
+  const ADatos: TResguardoGarantia);
+begin
+  AgregarDato(ALineas, SCaptionGarantiaSkuFicha, ADatos.Sku);
+  AgregarDato(ALineas, SCaptionColorGarantia, ADatos.Color);
+  AgregarDato(ALineas, SCaptionTallaGarantia, ADatos.Talla);
 end;
 
 procedure AgregarTienda(ALineas: TStrings;
@@ -234,6 +247,7 @@ begin
     stLineas.Add('');
     AgregarDato(stLineas, SCaptionGarantiaArticuloFicha, ADatos.Articulo);
     stLineas.Add(ADatos.Descripcion);
+    AgregarVariante(stLineas, ADatos);
     AgregarDato(stLineas, SCaptionGarantiaModeloFicha, ADatos.Modelo);
     AgregarDato(stLineas, SCaptionGarantiaSerieFicha, ADatos.Serie);
     if EsReparacion(ADatos) then
@@ -313,6 +327,7 @@ begin
       stTexto.Add(ADatos.Objeto)
     else
       AgregarDato(stTexto, '', ADatos.Descripcion);
+    AgregarVariante(stTexto, ADatos);
     AgregarDato(stTexto, SCaptionGarantiaModeloFicha, ADatos.Modelo);
     AgregarDato(stTexto, SCaptionGarantiaSerieFicha, ADatos.Serie);
     Result := Trim(stTexto.Text);

@@ -253,6 +253,7 @@ type
                                              AAlmacenesCsv: string;
                                        AFecha: TDateTime);
   protected
+    procedure NotificarGuardado; override;
     // F1 = alternar modo de entrada (KeyPreview de TfrmBase).
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
   public
@@ -369,6 +370,12 @@ begin
   FCargaMasiva := oContexto.CargaMasiva;
   FCargaOrigen := oContexto.CargaOrigen;
   FComponer := nil;
+end;
+
+procedure TfrmMtoDocumentosTrabajo.NotificarGuardado;
+begin
+  inherited;
+  dmmDocumentosTrabajo.ReposicionarAlta;
 end;
 
 procedure TfrmMtoDocumentosTrabajo.CrearTablaPrincipal;
@@ -660,6 +667,13 @@ begin
     CfgT.FieldFilaCel := 'ID_FILA_DTRCEL';
     CfgT.FieldAvPivotCel := 'ID_AV_PIVOT_DTRCEL';
     CfgT.FieldCantidadCel := 'CANTIDAD_DTRCEL';
+    CfgT.ValidarCantidadCelda :=
+      function(ACantidad: Double): Boolean
+      begin
+        Result := ACantidad >= 0;
+        if not Result then
+          ShowMessage_fza(SErrorCantidadNegativaDTR);
+      end;
     CfgT.FieldAlmacenCel := '';
     CfgT.IdFilaFijo := 1;
     CfgT.MaxColumnas := MAX_TALLAS_HORIZONTAL;
@@ -714,7 +728,8 @@ begin
   Col(STextoFamiliaFacturas, 'DESCRIPCION_FAM', 160, False);
   Col(STextoProveedorFacturas, 'NOMBRE_PRV', 180, False);
   Col(STextoTemporadaFacturas, 'TEMPORADA_ART', 110, False);
-  Columna := Col(STextoStockFacturas, 'CANTIDAD_STOCK_DTL', 80, False);
+  Col(SColumnaLoteDTR, 'LOTE_DTL', 90, False);
+  Columna := Col(SColumnaStockDTR, 'CANTIDAD_STOCK_DTL', 150, False);
   Columna.HeaderAlignmentHorz := taRightJustify;
   Columna := Col(STextoCantidadFacturas, 'CANTIDAD_DTL', 80,
     FModoEntradaSel <> mcsTallasInline);
@@ -1444,6 +1459,7 @@ end;
 function TfrmMtoDocumentosTrabajo.PrepararEnvio: Int64;
 var
   ds: TDataSet;
+  Negativa, SuperaStock: Boolean;
 begin
   Result := 0;
   if dmmDocumentosTrabajo <> nil then
@@ -1473,7 +1489,15 @@ begin
       else if dmmDocumentosTrabajo.unqryLineas.IsEmpty then
         ShowMessage_fza(SErrorDocumentoTrabajoSinLineasEnviar)
       else
-        Result := ds.FieldByName('ID_DTR').AsLargeInt;
+      begin
+        dmmDocumentosTrabajo.RevisarCantidadesEnvio(Negativa, SuperaStock);
+        if Negativa then
+          ShowMessage_fza(SErrorCantidadNegativaDTR)
+        else if not SuperaStock or
+          (MessageDlg_fza(SAvisoStockSuperadoDTR, mtWarning,
+             [mbYes, mbNo], 0, mbNo) = mrYes) then
+          Result := ds.FieldByName('ID_DTR').AsLargeInt;
+      end;
     end;
   end;
 end;

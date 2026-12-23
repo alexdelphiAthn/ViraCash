@@ -126,7 +126,7 @@ const
 
   // Pantallas de administración (FZ-ISSUE-028): un usuario que no es
   // administrador solo entra con concesión expresa a su usuario o grupo.
-  PERMISOS_ADMINISTRACION: array[0..14] of string = (
+  PERMISOS_ADMINISTRACION: array[0..40] of string = (
     'menu.mnuEditorPaginas',
     'menu.mnuDisenadorLlamadas',
     'menu.mnuLlamadasCliente',
@@ -141,21 +141,52 @@ const
     'menu.mnuProcesosAuxiliaresBBDD',
     'menu.mnuCambioCodigoCliente',
     'menu.mnuAjusteDepositos',
-    'menu.mnuBajasSinLote'
+    'menu.mnuBajasSinLote',
+    'menu.Empresas',
+    'menu.Almacenes',
+    'menu.Contadores',
+    'menu.IvasGrupos',
+    'menu.Ivas',
+    'menu.mnuListadoLibrosIva',
+    'menu.DistribucionTiendas',
+    'menu.ComprasSesiones',
+    'menu.mnuCrearArtculosyunpedidoounalbarn',
+    'menu.PedidosCompra',
+    'menu.AlbaranesCompra',
+    'menu.DevolucionesCompra',
+    'menu.FacturarAlbaranes1',
+    'menu.FacturasCompra',
+    'menu.ComprasDirectasTerceros',
+    'menu.EfectosCompra',
+    'menu.RemesasCompra',
+    'menu.CargarEfectos1',
+    'menu.mnuListadoDocsProveedor',
+    'menu.mnuListadoEfectosPago',
+    'menu.FormasdePago',
+    'menu.Formasdepago2',
+    'menu.SesionesCambioTarifa',
+    'menu.VerifactuCola',
+    'menu.PrestaShopCola',
+    'menu.VentasWsCola'
   );
   PERMISO_MENU_PARAMETROS_ENTORNO = 'menu.mnuParmetrosdeEntorno';
   // Mantenimientos de administración: entrar (menú) no autoriza a dar de
   // alta, modificar ni borrar; cada acción exige su propia concesión.
-  PANTALLAS_ADMINISTRACION: array[0..5] of string = (
+  PANTALLAS_ADMINISTRACION: array[0..7] of string = (
     'Usuarios',
     'Grupos',
     'UsuariosPerfiles',
     'Permisos',
     'PermisosTabla',
-    'GeneradorProcesos'
+    'GeneradorProcesos',
+    'Empresas',
+    'Almacenes'
   );
 
 procedure ActualizarPermisosAplicacion(const APermisos: IPermisosAplicacion);
+// Relee los permisos: un administrador puede haber desactivado al usuario
+// con la sesión abierta (FZ-ISSUE-2177).
+function UsuarioSesionVigente(const APermisos: IPermisosAplicacion): Boolean;
 function CodigoPermisoMto(const ACall: string;
                            AAccion: TAccionPermisoMto): string;
 function EsPermisoAdministracion(const ACodigo: string): Boolean;
@@ -186,6 +217,12 @@ var
 begin
   if Supports(APermisos, IActualizacionPermisosAplicacion, Actualizacion) then
     Actualizacion.Actualizar;
+end;
+
+function UsuarioSesionVigente(const APermisos: IPermisosAplicacion): Boolean;
+begin
+  ActualizarPermisosAplicacion(APermisos);
+  Result := Assigned(APermisos) and APermisos.Disponible;
 end;
 
 function CodigoPermisoAccionConsultoria(
@@ -285,7 +322,8 @@ begin
      EsCodigoPermisoAccionConsultoria(ACodigo) or
      SameText(ACodigo, PERMISO_PEDIDO_COMPRA_CANCELAR_PENDIENTE) then
     Result := paExigirConcesion
-  else if SameText(ACodigo, PERMISO_CAJA_CAMBIAR_HORA) or
+  else if SameText(ACodigo, PERMISO_CAJA_VER_COSTE) or
+    SameText(ACodigo, PERMISO_CAJA_CAMBIAR_HORA) or
     EndsText(CodigoPermisoMto('', apmEditarExcel), Trim(ACodigo)) then
     Result := paDenegar
   else
@@ -317,7 +355,7 @@ function PuedeTraspasarDesdeCaja(
   const APermisos: IPermisosAplicacion): Boolean;
 begin
   Result := Assigned(APermisos) and APermisos.TienePermiso(
-    PERMISO_MENU_DISTRIBUCION_TIENDAS, paDenegar);
+    PERMISO_MENU_DISTRIBUCION_TIENDAS, paExigirConcesion);
 end;
 
 end.

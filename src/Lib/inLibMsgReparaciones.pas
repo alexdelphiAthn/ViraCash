@@ -503,6 +503,11 @@ resourcestring
   SFaseCorreoResultadoNoGuardado = 'No se pudo guardar el resultado ' +
     'del aviso en el historial: %s';
   SFotosEditar = 'Editar foto o nota';
+  SFotosQuitar = 'Quitar';
+  SFotosSeleccionarQuitar = 'Seleccione primero una foto o nota.';
+  SFotosConfirmarQuitar =
+    '¿Quitar la foto o nota de %s, fase «%s»? Se conservará el original ' +
+    'y quedará registrada la retirada.';
   SFotosSeleccionar = 'Seleccione una foto o nota para editar.';
   SFotosNombreInvalido = 'Nombre de evidencia inválido.';
   SFotosEdicionConflicto = 'La entrada ha cambiado. Refresque y vuelva ' +
@@ -546,6 +551,8 @@ resourcestring
   SImpresoTransporte = 'Datos del envío';
   SImpresoFirmasTicket = 'Firma cliente / receptor' + #13#10#13#10 +
     'Firma taller';
+  SImpresoFirmaCliente = 'Firma cliente / receptor';
+  SImpresoFirmaTaller = 'Firma taller';
   SImpresoFirmas = 'Firma cliente / receptor             Firma taller';
   SImpresoAcuseRecepcion = 'Conserve este resguardo para la recogida. ' +
     'Compruebe el artículo y los accesorios descritos al depositarlo.';

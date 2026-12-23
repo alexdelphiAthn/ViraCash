@@ -47,6 +47,11 @@
               DataBinding.FieldName = 'NUMERO_DOC_MOV'
               Width = 100
             end
+            object colOperacionCaja: TcxGridDBColumn
+              DataBinding.FieldName = 'NUMERO_OPERACION_DOC_MOV'
+              Visible = False
+              VisibleForCustomization = False
+            end
             object cxGrdDBTabPrinLINEA_MOV: TcxGridDBColumn
               Caption = 'L'#237'nea'
               DataBinding.FieldName = 'LINEA_MOV'
@@ -249,6 +254,19 @@
               TabOrder = 3
               Transparent = True
             end
+            object lblFiltroEmpresa: TcxLabel
+              Left = 640
+              Top = 8
+              Caption = 'Empresa'
+              Transparent = True
+            end
+            object cboFiltroEmpresa: TcxComboBox
+              Left = 718
+              Top = 5
+              Width = 155
+              Properties.DropDownListStyle = lsFixedList
+              Properties.OnCloseUp = ccbFiltroAlmacenPropertiesCloseUp
+            end
             object ccbFiltroAlmacen: TcxCheckComboBox
               Left = 416
               Top = 5
@@ -257,7 +275,7 @@
               Properties.Items = <>
               Properties.OnCloseUp = ccbFiltroAlmacenPropertiesCloseUp
               TabOrder = 1
-              Width = 340
+              Width = 210
             end
           end
         end

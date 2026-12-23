@@ -18,12 +18,15 @@ unit UniDataUnidadesMedida;
 interface
 
 uses
+  inLibMsgComun, inLibErroresBBDD,
   inLibRegistroPantallas,
   System.SysUtils, System.Classes, UniDataGen, Data.DB, MemDS, DBAccess, Uni,
   inLibUser, UniDataConn;
 
 type
   TdmUnidadesMedida = class(TdmBase)
+    procedure unqryTablaGBeforePost(DataSet: TDataSet);
+    procedure unqryTablaGBeforeDelete(DataSet: TDataSet);
     procedure unqryTablaGAfterInsert(DataSet: TDataSet);
     procedure unqryTablaGAfterPost(DataSet: TDataSet);
   private
@@ -63,6 +66,22 @@ begin
   // se apliquen en documentos e informes sin reiniciar el programa.
   if Assigned(UnidadesMedida) then
     UnidadesMedida.Cargar;
+end;
+
+procedure TdmUnidadesMedida.unqryTablaGBeforePost(DataSet: TDataSet);
+begin
+  if DataSet.FieldByName('DECIMALES_UNIMED').AsInteger < 0 then
+    raise EValidacionBBDD.Create(SUnidadDecimales);
+  if DataSet.FieldByName('FACTOR_BASE_UNIMED').AsFloat <= 0 then
+    raise EValidacionBBDD.Create(SUnidadFactor);
+  inherited;
+end;
+
+procedure TdmUnidadesMedida.unqryTablaGBeforeDelete(DataSet: TDataSet);
+begin
+  if ExisteFila('SELECT 1 FROM fza_articulos WHERE TIPO_CANTIDAD_ART = :U',
+    [DataSet.FieldByName('CODIGO_UNIMED').AsString]) then
+    raise EValidacionBBDD.Create(SUnidadArticulos);
 end;
 
 initialization

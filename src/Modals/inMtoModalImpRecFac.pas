@@ -122,6 +122,22 @@ begin
     AjustarReciboCompra;
   end;
   AjustarRotulosReciboFactura(frxrprt1);
+  if not Assigned(FDatasetPagos) then
+  begin
+    Banda := frxrprt1.FindObject('MasterData1');
+    if (Banda is TfrxDataBand) and
+      (frxrprt1.FindObject('MemoEmisorRecibo') = nil) then
+    begin
+      oVista := TfrxMemoView.Create(Banda);
+      oVista.Name := 'MemoEmisorRecibo';
+      oVista.SetBounds(20, Banda.Height + 3, Banda.Width - 40, 32);
+      TfrxMemoView(oVista).Font.Size := 10;
+      TfrxMemoView(oVista).Font.Style := [fsBold];
+      TfrxMemoView(oVista).WordWrap := True;
+      TfrxMemoView(oVista).Text := 'Emisor  [Recibos."EMISOR_REC"]';
+      Banda.Height := Banda.Height + 38;
+    end;
+  end;
   // Efectos: un recibo por página (el diseño admite varios por hoja).
   Banda := frxrprt1.FindObject('MasterData1');
   if (FEsEfectosVenta or Assigned(FDatasetPagos)) and
@@ -244,16 +260,13 @@ end;
 procedure TfrmPrintRecFac.DescribirSelecciones(
   AResumen: TResumenSeleccionesInforme);
 begin
-  inherited;
-  AResumen.Anadir(STextoFacturaFacturas,
-    FCriteriosConsultados.Serie + '/' + FCriteriosConsultados.NumeroFactura);
-  if FCriteriosConsultados.ReciboActual then
+  if FCriteriosConsultados.EsEfectosCompra then
   begin
-    if FCriteriosConsultados.EsEfectosCompra or
-       FCriteriosConsultados.EsEfectosVenta then
-      AResumen.Anadir(rbActual.Caption, FCriteriosConsultados.Efectos)
-    else
-      AResumen.Anadir(STextoPlazoFacturas, FCriteriosConsultados.NumeroRecibo);
+    inherited;
+    AResumen.Anadir(STextoFacturaFacturas,
+      FCriteriosConsultados.Serie + '/' + FCriteriosConsultados.NumeroFactura);
+    if FCriteriosConsultados.ReciboActual then
+      AResumen.Anadir(rbActual.Caption, FCriteriosConsultados.Efectos);
   end;
 end;
 

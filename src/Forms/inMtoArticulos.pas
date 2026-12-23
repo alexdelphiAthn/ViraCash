@@ -42,7 +42,7 @@ uses
   cxDBExtLookupComboBox, cxListView, Vcl.AppEvnts, JvComponentBase, JvEnterTab,
   cxDBLabel, dxShellDialogs, inLibArticulosVariaciones, inMtoModalAceptCancel,
   cxCustomListBox, cxCheckListBox, System.UITypes, System.Types,
-  inLibArticulosGuardadoIntf,
+  inLibArticulosGuardadoIntf, inLibInteraccionDatosIntf,
   inLibArticulosInyeccion,
   inLibArticulosCodigosBarrasPersistenciaIntf,
   inLibArticulosPresentacionIntf,
@@ -210,7 +210,7 @@ type
     tvSkuMtoFECHA_ULT_COMPRA_SKUC: TcxGridDBColumn;
     cxgrdSkuMtoLevel: TcxGridLevel;
     splSkuAtributosBasicos: TcxSplitter;
-    gbSkuAtributosBasicos: TcxGroupBox;
+    gbAtributosDelSku: TcxGroupBox;
     cxgrdSkuAtributosBasicos: TcxGrid;
     tvSkuAtributosBasicos: TcxGridDBTableView;
     tvSkuAtributosBasicosID_VA_AV: TcxGridDBColumn;
@@ -526,6 +526,7 @@ type
     procedure AplicarEtiquetas; override;
     procedure TrasPrecargaAsync; override;
   private
+    FConfirmacionDatos: TConfirmarMensajeDatosEvent;
     FGestorProp  : TGestorPropiedades;
     // Alta: las propiedades esperan a que la ficha tenga Post (no hay
     // código de artículo con el que grabarlas hasta entonces).
@@ -586,6 +587,7 @@ type
     procedure MostrarZonaVariaciones(AVisible: Boolean);
     procedure OnAfterScrollArticulos(DataSet: TDataSet);
     procedure BtnAddPropClick(Sender: TObject);
+    procedure PropiedadesModificadas(Sender: TObject);
     function AltaArticuloEnCurso: Boolean;
     function CodigoArticuloStock: string;
     procedure ComprobarCodigoArticuloDiferido;
@@ -618,6 +620,7 @@ type
     procedure PestanaActivada; override;
     procedure ResetForm;  override;
     procedure PrepararBusquedaExterna(const ABusq: string); override;
+    function HayEditorGridModificado: Boolean; override;
     procedure AplicarLayoutInstanciaBusqueda; override;
     procedure ResolverArtSkuActivo(out ACodArt, ACodSku: string); override;
     function  DataSourcesParaFoto: TArray<TDataSource>; override;
@@ -630,6 +633,8 @@ type
     // Disponible = documentos pendientes del almacen; en el resto, lo de
     // siempre (cxGrdDBTabPrinDblClick).
     procedure tvStockDblClickPendiente(Sender: TObject);
+    function ConfirmarDatosArticulo(Sender: TObject;
+      const AMensaje: string): Boolean;
   public
     // Data module de ESTA instancia (campo de instancia, no variable
     // global, asi no se pisa cuando hay dos Mtos Articulos abiertos a
@@ -1477,15 +1482,20 @@ end;
 procedure TfrmMtoArticulos.btnNuevoArticuloClick(Sender: TObject);
 begin
   inherited;
-  if ( (dmmArticulos.unqryTablaG.State = dsInsert) or
-       (dmmArticulos.unqryTablaG.State = dsEdit)) then
-  begin
-    dmmArticulos.unqryTablaG.Post;
-  end;
-  dmmArticulos.unqryTablaG.Insert;
-  pcPantalla.Properties.ActivePage := tsFicha;
-  tsFicha.SetFocus;
-  txtCODIGO_ARTICULO.SetFocus;
+  if InsertarRegistroSinQuedarAMedias and txtCODIGO_ARTICULO.CanFocus then
+    txtCODIGO_ARTICULO.SetFocus;
+end;
+
+procedure TfrmMtoArticulos.PropiedadesModificadas(Sender: TObject);
+begin
+  if dsTablaG.State = dsBrowse then
+    dsTablaG.DataSet.Edit;
+end;
+
+function TfrmMtoArticulos.HayEditorGridModificado: Boolean;
+begin
+  Result := inherited HayEditorGridModificado or
+    (Assigned(FGestorProp) and FGestorProp.Modificado);
 end;
 
 procedure TfrmMtoArticulos.btnStockExportarExcelClick(Sender: TObject);
@@ -2011,11 +2021,31 @@ begin
   end;
 end;
 
+function TfrmMtoArticulos.ConfirmarDatosArticulo(Sender: TObject;
+  const AMensaje: string): Boolean;
+begin
+  // El editor se cierra durante BeforePost. Completar sólo la pintura
+  // pendiente de la rejilla antes de entrar en el diálogo modal.
+  if ((AMensaje = SPreguntaActivarTarifaConPrecio) or
+      (AMensaje = SPreguntaDesactivarTarifaSinPrecio)) and
+      cxgrdTarifas.HandleAllocated and cxgrdTarifas.Showing then
+    RedrawWindow(cxgrdTarifas.Handle, nil, 0,
+      RDW_ALLCHILDREN or RDW_INVALIDATE or RDW_NOERASE or RDW_UPDATENOW);
+  Result := FConfirmacionDatos(Sender, AMensaje);
+end;
+
 procedure TfrmMtoArticulos.CrearTablaPrincipal;
 begin
   FDependencias.Validar;
   inherited;
   dmmArticulos := tdmDataModule as TdmArticulos;
+  // El Post directo del navegador omite las propiedades fuera del maestro.
+  nvNavegador.Buttons.Post.OnClick := btnGrabarClick;
+  if Assigned(dmmArticulos.OnConfirmarMensaje) then
+  begin
+    FConfirmacionDatos := dmmArticulos.OnConfirmarMensaje;
+    dmmArticulos.OnConfirmarMensaje := ConfirmarDatosArticulo;
+  end;
   dmmArticulos.OnPrepararAlta := SolicitarDatosFormulaAlta;
   dmmArticulos.OnValidacionDatosArticulo := PresentarValidacionDatosArticulo;
   FPuedeCambiarMarcaWeb := Assigned(Permisos) and
@@ -2322,6 +2352,7 @@ begin
     FDependencias.Propiedades,
     IdentidadSesion.Usuario
   );
+  FGestorProp.AlModificar := PropiedadesModificadas;
 end;
 
 procedure TfrmMtoArticulos.InicializarPestanyaVariaciones;
@@ -2629,6 +2660,11 @@ begin
   if Assigned(lblProveedorAlta) then
     lblProveedorAlta.Visible := (dsTablaG.State = dsInsert) and
       (lblProveedorAlta.Caption <> '');
+  if (dsTablaG.State = dsBrowse) and not FGuardandoBasicos and
+     Assigned(FGestorProp) and FGestorProp.Modificado and
+     not dsTablaG.DataSet.IsEmpty then
+    FGestorProp.CargarPropiedades(
+      dsTablaG.DataSet.FieldByName('CODIGO_ART_ART').AsString);
   if Assigned(FPresAtributos) and (dsTablaG.State = dsBrowse) and
      not FGuardandoBasicos then
     FPresAtributos.CancelarCambios;
@@ -3097,6 +3133,9 @@ end;
 
 procedure TfrmMtoArticulos.PcDetailChange(Sender: TObject);
 begin
+  if (pcDetail.ActivePage = tsSkuMto) and
+     (Pos('(helper)', LowerCase(gbAtributosDelSku.Caption)) > 0) then
+    gbAtributosDelSku.Caption := SAtributosDelSku;
   if Assigned(dmmArticulos) then
   begin
     ActualizarCargaTarifas;

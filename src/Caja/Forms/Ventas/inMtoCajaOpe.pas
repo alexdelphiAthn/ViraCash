@@ -206,7 +206,7 @@ type
     function RecalcularLineaCaja(Sender: TObject;
       const ACopia: TCopiaLineaCaja): Boolean;
     function RejillaEnfocable: Boolean;
-    function EditandoTextoLinea: Boolean;
+    function AvisoCodigoManual(const ACodigo: string): string;
     function GetRejilla: TcxGrid;
     function GetVistaLineas: TcxGridDBTableView;
     function GetColumnaArticulo: TcxGridDBColumn;
@@ -378,6 +378,7 @@ type
     tvCantidadHistorico: TcxGridDBColumn;
     tvSaldoConsultaDeposito: TcxGridDBColumn;
     tvPrecioOriginalDeposito: TcxGridDBColumn;
+    tvTarifaLinea: TcxGridDBColumn;
     lblTotal: TcxLabel;
     btnF8: TcxButton;
     lblEliminar: TcxLabel;
@@ -516,6 +517,8 @@ type
     procedure tvPrecioUniGetDisplayText(Sender: TcxCustomGridTableItem;
       ARecord: TcxCustomGridRecord; var AText: string);
     procedure tvTotalGetDisplayText(Sender: TcxCustomGridTableItem;
+      ARecord: TcxCustomGridRecord; var AText: string);
+    procedure tvTarifaLineaGetDisplayText(Sender: TcxCustomGridTableItem;
       ARecord: TcxCustomGridRecord; var AText: string);
   private
     // Modo rectificación: ticket original que se rectifica (lo carga
@@ -783,7 +786,8 @@ uses
   inLibTrazabilidad, UniDataLotesRepositorio, inMtoModalSeleccionLote,
   inLibTrazabilidadDocumento, inLibVariacionesRotulos,
   UniDataPromocionConsultoriaTpv, inLibFaseCobroPersistenciaIntf,
-  UniDataFaseCobroRepositorio;
+  UniDataFaseCobroRepositorio,
+  inLibVentasImpuestos, UniDataImpuestosRepositorio;
 
 type
   TColumnaLoteCajaAcceso = class(TcxGridDBColumn);
@@ -849,6 +853,11 @@ begin
       Formulario.Caption := STituloTarifasCaja;
       Formulario.dsTablaG.DataSet := Consulta.DataSet;
       Formulario.ProcesarPerfiles;
+      // La lista abre sobre la tarifa del ticket: aceptar sin mirar no la
+      // cambia (FZ-ISSUE-2076). Si no está en la lista queda en la primera.
+      Consulta.DataSet.Locate('CODIGO_TAR',
+        Trim(DatosCaja.cdsCabecera.FieldByName(
+          'TARIFA_ARTICULO_CLIENTE_FAC').AsString), [loCaseInsensitive]);
       Formulario.ShowModal;
       if Formulario.sFicha = 'S' then
         AplicarTarifaCaja(Consulta.DataSet.FieldByName(
@@ -1844,8 +1853,9 @@ begin
     (DatosCaja.cdsLineas.State = dsInsert) and
     (Trim(DatosCaja.cdsLineas.FieldByName(
       'CODIGO_ART_FACLIN').AsString) = '') and
-    FDependenciasPantalla.ValidadorArticulos.ResolverCodigoBarras(
-      ACodigo).Encontrado;
+    (FDependenciasPantalla.ValidadorArticulos.ResolverCodigoBarras(
+      ACodigo).Encontrado or
+     (FEditorLineas.AvisoCodigoManual(ACodigo) <> ''));
   if Result then
   begin
     tmrBusq.Enabled := False;
@@ -1951,7 +1961,8 @@ procedure TfrmMtoOpeCaja.cxGrid1DBTableView1EditKeyDown(
 begin
   if not Assigned(FSubsanacion) then
   begin
-    if (Key = VK_RETURN) and (Shift = []) and (AItem = tvArticulo) and
+    if (Key in [VK_RETURN, VK_TAB]) and (Shift = []) and
+       (AItem = tvArticulo) and
        (AEdit is TcxCustomTextEdit) and
        DiferirLecturaArticulo(Trim(TcxCustomTextEdit(AEdit).Text)) then
       Key := 0
@@ -2171,6 +2182,9 @@ begin
   FCodigoEmpresa := AEmpresa;
   FCodigoAlmacen := AAlmacen;
   FCodigoCaja    := ACaja;
+  if Tag > 0 then
+    Caption := Format(STituloOperacionNCajaReal, [Tag, ACaja]) +
+      Format(SUbicacionVentaCaja, [AEmpresa, AAlmacen]);
   FFecha         := AFecha;
   FPresentacion.ReiniciarReloj;
   lblTipoRectificativa.Caption := '';
@@ -2877,72 +2891,69 @@ begin
   end;
 end;
 
-// True cuando el editor en linea tiene texto sin confirmar, es decir, el
-// cajero esta tecleando un codigo en la fila en blanco.
-function TEditorLineasCajaVcl.EditandoTextoLinea: Boolean;
+function TEditorLineasCajaVcl.AvisoCodigoManual(
+  const ACodigo: string): string;
 var
-  Editor: TcxCustomEdit;
+  Articulo: TArtResolucionEntrada;
 begin
-  Result := False;
-  if (tvLineasOpe.Controller.EditingController <> nil) and
-     tvLineasOpe.Controller.EditingController.IsEditing then
+  Result := '';
+  if (Trim(ACodigo) <> '') and (DatosCaja.cdsLineas.State = dsInsert) and
+     not FActualizandoDepositos and not ObtenerResolviendoPorScanner then
   begin
-    Editor := tvLineasOpe.Controller.EditingController.Edit;
-    if Editor is TcxCustomTextEdit then
-      Result := Trim(TcxCustomTextEdit(Editor).Text) <> ''
-    else if Assigned(Editor) then
-      Result := Trim(VarToStr(Editor.EditingValue)) <> '';
+    if Trim(DatosCaja.cdsCabecera.FieldByName(
+       'CODIGO_CAJERO_FAC').AsString) = '' then
+      Result := SErrorVendedorCajaNoAsignado
+    else
+    begin
+      Articulo := FValidadorArticulos.Resolver(UpperCase(Trim(ACodigo)));
+      if not Articulo.Encontrado then
+        Result := Format(SErrorCodigoBarrasVentaCajaNoEncontrado, [ACodigo])
+      else if Articulo.RequiereSku and (Trim(Articulo.CodigoSku) = '') then
+        Result := Format(SErrorArticuloCajaRequiereVariacion,
+          [Articulo.CodigoArticulo]);
+    end;
   end;
 end;
 
 procedure TEditorLineasCajaVcl.CancelarLinea;
 var
-  VieneDeDep: string;
-  bCancelar: Boolean;
-  bTecleando: Boolean;
+  Codigo, Origen: string;
+  FilaVacia, EsAlta: Boolean;
 begin
-  if (DatosCaja.cdsLineas.Active) then
+  if DatosCaja.cdsLineas.Active then
   begin
-    // La rejilla trabaja con el editor en linea abierto sobre la fila en
-    // blanco del final. Si se borra con el editor vivo, al cerrarse vuelca
-    // lo tecleado en la linea siguiente, asi que se cierra sin guardar.
-    bTecleando := EditandoTextoLinea;
-    if (tvLineasOpe.Controller.EditingController <> nil) and
-       tvLineasOpe.Controller.EditingController.IsEditing then
+    // Capturar la fila antes de cerrar el editor. Al cancelar un alta en
+    // blanco, el cursor del dataset vuelve a una línea anterior.
+    Codigo := Trim(DatosCaja.cdsLineas.FieldByName(
+      'CODIGO_ART_FACLIN').AsString);
+    Origen := DatosCaja.cdsLineas.FieldByName('VIENE_DE_DEPOSITO').AsString;
+    EsAlta := DatosCaja.cdsLineas.State = dsInsert;
+    FilaVacia := (Codigo = '') or
+      (Assigned(tvLineasOpe.Controller.FocusedRecord) and
+       tvLineasOpe.Controller.FocusedRecord.IsNewItemRecord);
+    if FilaVacia then
+    begin
       tvLineasOpe.Controller.EditingController.HideEdit(False);
-    bCancelar := True;
-    // Esa fila en blanco no es la linea que se quiere eliminar: se descarta
-    // y se borra la ultima linea real de la venta. Si habia un codigo a
-    // medio teclear, F8 se limita a limpiarlo.
-    if (DatosCaja.cdsLineas.State = dsInsert) and
-       (Trim(DatosCaja.cdsLineas.FieldByName(
-          'CODIGO_ART_FACLIN').AsString) = '') then
-    begin
-      DatosCaja.cdsLineas.Cancel;
-      if bTecleando then
-        bCancelar := False
-      else if not DatosCaja.cdsLineas.IsEmpty then
-        DatosCaja.cdsLineas.Last;
-    end;
-    // NUEVO: Bloqueo de borrado por atajo
-    if bCancelar and not DatosCaja.cdsLineas.IsEmpty then
-    begin
-      VieneDeDep :=
-        DatosCaja.cdsLineas.FieldByName('VIENE_DE_DEPOSITO').AsString;
-      if EsLineaDeposito(VieneDeDep) then
-      begin
-        ShowMessage_fza(SErrorLineaDepositoCajaNoCancelable);
-        bCancelar := False;
-      end;
-    end;
-    if bCancelar then
-    begin
       if DatosCaja.cdsLineas.State = dsInsert then
-        DatosCaja.cdsLineas.Cancel
-      else if not DatosCaja.cdsLineas.IsEmpty then
+        DatosCaja.cdsLineas.Cancel;
+      AsegurarLineaNueva;
+    end
+    else if EsLineaDeposito(Origen) then
+      ShowMessage_fza(SErrorLineaDepositoCajaNoCancelable)
+    else if MessageDlg_fza(Formulario, Format(SPreguntaBorrarLineaCaja,
+      [Codigo]), mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes then
+    begin
+      tvLineasOpe.Controller.EditingController.HideEdit(False);
+      if EsAlta then
       begin
-        // Delete intenta publicar la edición: descartar antes la cantidad
-        // que BeforePost acaba de rechazar por falta de stock (768).
+        if DatosCaja.cdsLineas.State = dsInsert then
+          DatosCaja.cdsLineas.Cancel;
+      end
+      else if not DatosCaja.cdsLineas.IsEmpty and
+              SameText(Codigo, Trim(DatosCaja.cdsLineas.FieldByName(
+                'CODIGO_ART_FACLIN').AsString)) then
+      begin
+        // No publicar una cantidad rechazada por falta de stock.
         if DatosCaja.cdsLineas.State = dsEdit then
           DatosCaja.cdsLineas.Cancel;
         DatosCaja.cdsLineas.Delete;
@@ -2950,8 +2961,8 @@ begin
       GridRecalc(ConexionPrincipal, FRepositorioFacturas, nil,
         tvLineasOpe, DatosCaja.cdsLineas, DatosCaja.cdsCabecera,
         ActualizarLabelTotal);
+      AsegurarLineaNueva;
     end;
-    AsegurarLineaNueva;
   end;
 end;
 
@@ -3004,7 +3015,9 @@ begin
   FSelectorAtributos.IniciarMedicionPopup;
   CodigoInput := VarToStr(DisplayValue);
   FArticuloResueltoEdicion := '';
-  if RellenarDatosArticuloEnDataset(CodigoInput) then
+  FMotivoRechazoArticulo := AvisoCodigoManual(CodigoInput);
+  if (FMotivoRechazoArticulo = '') and
+     RellenarDatosArticuloEnDataset(CodigoInput) then
   begin
     CodigoPadre  := DatosCaja.cdsLineas.FieldByName(
                                       'CODIGO_ART_FACLIN').AsString;
@@ -3089,7 +3102,8 @@ begin
     if FMotivoRechazoArticulo <> '' then
       ErrorText := FMotivoRechazoArticulo
     else
-      ErrorText := SErrorArticuloCajaNoEncontradoDescatalogado;
+      ErrorText := Format(SErrorCodigoBarrasVentaCajaNoEncontrado,
+        [CodigoInput]);
   end;
 end;
 
@@ -3184,18 +3198,23 @@ procedure TEditorLineasCajaVcl.CambiarDescuento(Sender: TObject);
 var
   Copia: TCopiaLineaCaja;
 begin
-  Copia := DatosCaja.CopiarLineaActual(CampoLineaEnfocado);
-  // Ponemos a 0 los precios finales para que CalcularLinea
-  // respete el descuento y calcule el precio en base a él.
-  if DatosCaja.cdsLineas.State in [dsEdit, dsInsert] then
+  if not ((Sender is TcxCustomEdit) and
+     PorcentajeDtoCajaFueraDeRango(
+       VarToStr(TcxCustomEdit(Sender).EditingValue))) then
   begin
-    DatosCaja.cdsLineas.FieldByName(
-      'PRECIO_VENTA_CIVA_ARTICULO_FACLIN').AsCurrency := 0;
-    DatosCaja.cdsLineas.FieldByName(
-      'PRECIO_VENTA_SIVA_ARTICULO_FACLIN').AsCurrency := 0;
+    Copia := DatosCaja.CopiarLineaActual(CampoLineaEnfocado);
+    // Ponemos a 0 los precios finales para que CalcularLinea
+    // respete el descuento y calcule el precio en base a él.
+    if DatosCaja.cdsLineas.State in [dsEdit, dsInsert] then
+    begin
+      DatosCaja.cdsLineas.FieldByName(
+        'PRECIO_VENTA_CIVA_ARTICULO_FACLIN').AsCurrency := 0;
+      DatosCaja.cdsLineas.FieldByName(
+        'PRECIO_VENTA_SIVA_ARTICULO_FACLIN').AsCurrency := 0;
+    end;
+    if RecalcularLineaCaja(Sender, Copia) then
+      ConfirmarTotalLineaCaja(Sender, Copia);
   end;
-  if RecalcularLineaCaja(Sender, Copia) then
-    ConfirmarTotalLineaCaja(Sender, Copia);
 end;
 
 procedure TEditorLineasCajaVcl.CambiarPrecioUnitario(Sender: TObject);
@@ -4953,6 +4972,9 @@ begin
   FAlmacenOrigenDev := '';
   FSkuPendienteVentaOrigen := '';
   FLineaPendienteVentaOrigen := '';
+  if DatosCaja.InfoTraspasoDevolucion <> '' then
+    MessageDlg_fza(DatosCaja.InfoTraspasoDevolucion,
+      mtInformation, [mbOK], 0);
   if AResultado.AvisoTrasGrabacion <> '' then
   begin
     MessageDlg_fza(Format(
@@ -5101,6 +5123,11 @@ var
   Codigo: string;
   Cajero: TField;
 begin
+  if not UsuarioSesionVigente(Permisos) then
+  begin
+    ShowMessage_fza(SErrorUsuarioNoVigenteCaja);
+    Abort;
+  end;
   Codigo := Trim(btnCodigoEmpleado.Text);
   Cajero := DatosCaja.cdsCabecera.FieldByName('CODIGO_CAJERO_FAC');
   if (Codigo <> '') and not SameText(Codigo, Trim(Cajero.AsString)) then
@@ -5113,7 +5140,10 @@ begin
       ShowMessage_fza(SErrorEmpleadoVentaCajaNoIndicado);
     if btnCodigoEmpleado.CanFocus then
       btnCodigoEmpleado.SetFocus;
-  end;
+  end
+  else
+    ExigirIvaVigenteVenta(CrearLecturasImpuestos(ConexionPrincipal),
+      DatosCaja.cdsCabecera, 'FAC');
 end;
 
 procedure TfrmMtoOpeCaja.btnF12Click(Sender: TObject);
@@ -5489,7 +5519,13 @@ begin
   // de añadir la línea en blanco de escaneo.
   FEditorLineas.PoblarAtributosLineasDeposito;
   MostrarModoCuentaCliente(True);
-  FEditorLineas.AsegurarLineaNueva;
+  if DatosCaja.cdsLineas.IsEmpty then
+    FEditorLineas.AsegurarLineaNueva
+  else
+  begin
+    DatosCaja.cdsLineas.First;
+    tvLineasOpe.Controller.TopRecordIndex := 0;
+  end;
   // El total se calcula al final, leyendo la memoria interna.
   Totales := TFacturaTotales.Create(
     ConexionPrincipal,
@@ -5609,6 +5645,20 @@ begin
   else if EsRegistroConsulta(ARecord) then
     AText := TextoImporteColumna(tvTotal,
       ValorRegistroFloat(ARecord, tvSaldoConsultaDeposito));
+end;
+
+// FZ-ISSUE-2077: la columna solo habla cuando la línea se cobra con una
+// tarifa distinta de la del ticket (prenda sin precio en la campaña).
+procedure TfrmMtoOpeCaja.tvTarifaLineaGetDisplayText(
+  Sender: TcxCustomGridTableItem; ARecord: TcxCustomGridRecord;
+  var AText: string);
+var
+  sTarifaTicket: string;
+begin
+  sTarifaTicket := Trim(DatosCaja.cdsCabecera.FieldByName(
+    'TARIFA_ARTICULO_CLIENTE_FAC').AsString);
+  if (sTarifaTicket = '') or SameText(Trim(AText), sTarifaTicket) then
+    AText := '';
 end;
 
 function TfrmMtoOpeCaja.CrearOperacionCajaHermana: TfrmMtoOpeCaja;
@@ -5908,6 +5958,7 @@ begin
   Estilo.EstilarBoton(btnAvisoSerieSimplificada, '', nil, 17, True);
   Estilo.EstilarBoton(btnF12, 'F12', lblCobro);
   Estilo.EstilarBoton(btnF3, 'F3', lblBuscar);
+  lblEliminar.Caption := 'Borrar línea';
   Estilo.EstilarBoton(btnF8, 'F8', lblEliminar);
   // FZ-ISSUE-1088: Eliminar no toma el foco, igual que la tecla F8. Si lo
   // tomara, el editor del codigo saldria de la celda y volveria a validar
@@ -6070,10 +6121,17 @@ end;
 
 procedure TfrmMtoOpeCaja.FormShortCut(var Msg: TWMKey; var Handled: Boolean);
 begin
-  if (Msg.CharCode = VK_F8) and (KeyDataToShiftState(Msg.KeyData) = []) then
+  if (Msg.CharCode in [VK_F5, VK_F8]) and
+     (KeyDataToShiftState(Msg.KeyData) = []) then
   begin
     Handled := True;
-    actEliminarLinea.Execute;
+    if not Assigned(FSubsanacion) then
+    begin
+      if Msg.CharCode = VK_F8 then
+        actEliminarLinea.Execute
+      else if btnF5.Enabled then
+        btnF5.Click;
+    end;
   end
   else if (Msg.CharCode in [VK_TAB, VK_RETURN]) and
      (KeyDataToShiftState(Msg.KeyData) = []) and
@@ -6248,6 +6306,17 @@ begin
   else
   begin
     FPresentacion.RestaurarLayout;
+    // Recuperar también ventanas guardadas cuando cabía una sola línea.
+    if WindowState = wsNormal then
+    begin
+      var Alto := MulDiv(196, CurrentPPI, 96) - cxgrdLineasOpe.Height;
+      var Limite := Monitor.WorkareaRect.Bottom;
+      if Alto > 0 then
+      begin
+        Height := Min(Height + Alto, Limite - Monitor.WorkareaRect.Top);
+        Top := Min(Top, Limite - Height);
+      end;
+    end;
     FPresentacion.ActualizarFoco;
   end;
 end;

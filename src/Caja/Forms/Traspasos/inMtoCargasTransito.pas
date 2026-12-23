@@ -25,6 +25,7 @@ uses
   inLibRegistroPantallas,
   Winapi.Windows, Winapi.Messages,
   System.SysUtils, System.Variants, System.Classes, System.UITypes,
+  System.Types,
   Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.ExtCtrls,
   Data.DB,
   cxClasses, cxGraphics, cxControls, cxLookAndFeels,
@@ -60,6 +61,11 @@ type
     edtReferencia: TcxTextEdit;
     grdIncidencias: TcxGrid;
     tvIncidencias: TcxGridDBTableView;
+    FComboPulsado: TcxComboBox;
+    procedure PulsarCombo(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
+    procedure SoltarCombo(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
     function EscalarDpi(AValor: Integer): Integer;
     procedure CrearControlesDinamicos;
     procedure CrearFiltros;
@@ -151,6 +157,34 @@ begin
   Result.Transparent := True;
 end;
 
+procedure TfrmMtoCargasTransito.PulsarCombo(Sender: TObject;
+  Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+var
+  Combo: TcxComboBox;
+begin
+  FComboPulsado := nil;
+  Combo := Sender as TcxComboBox;
+  if (Button = mbLeft) and not Combo.DroppedDown and
+     not Combo.Properties.ReadOnly and
+     (Length(Combo.ViewInfo.ButtonsInfo) > 0) and
+     Combo.ViewInfo.ButtonsInfo[0].VisibleBounds.Contains(Point(X, Y)) then
+    FComboPulsado := Combo;
+end;
+
+procedure TfrmMtoCargasTransito.SoltarCombo(Sender: TObject;
+  Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+var
+  Combo: TcxComboBox;
+begin
+  Combo := FComboPulsado;
+  FComboPulsado := nil;
+  if (Button = mbLeft) and Assigned(Combo) and (Sender = Combo) and
+     Combo.Focused and not Combo.DroppedDown and
+     (Length(Combo.ViewInfo.ButtonsInfo) > 0) and
+     Combo.ViewInfo.ButtonsInfo[0].VisibleBounds.Contains(Point(X, Y)) then
+    Combo.DroppedDown := True;
+end;
+
 function TfrmMtoCargasTransito.CrearCombo(
   AIzq, ATop, AAncho: Integer): TcxComboBox;
 begin
@@ -162,6 +196,8 @@ begin
   Result.Properties.DropDownListStyle := lsFixedList;
   Result.Properties.DropDownRows := 16;
   Result.Properties.OnChange := FiltroCambiado;
+  Result.OnMouseDown := PulsarCombo;
+  Result.OnMouseUp := SoltarCombo;
 end;
 
 function TfrmMtoCargasTransito.CrearBoton(AParent: TWinControl;
@@ -625,6 +661,8 @@ begin
     cbbEstadoRec.Top := EscalarDpi(142);
     cbbEstadoRec.Width := EscalarDpi(220);
     cbbEstadoRec.Properties.DropDownListStyle := lsFixedList;
+    cbbEstadoRec.OnMouseDown := PulsarCombo;
+    cbbEstadoRec.OnMouseUp := SoltarCombo;
     cbbEstadoRec.Properties.Items.AddStrings([SEstadoReclamacionPendiente,
       SEstadoReclamacionEnviada, SEstadoReclamacionAceptada,
       SEstadoReclamacionCobrada, SEstadoReclamacionRechazada]);

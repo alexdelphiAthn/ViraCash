@@ -1693,7 +1693,13 @@ begin
     '           X.ORDEN_PIVOTE, X.ORDEN_ALMACEN) - 1, 8, ''0''), ' +
     '       X.CODIGO_ARTICULO, X.CODIGO_SKU, X.CODIGO_ALMACEN, ' +
     '       X.LOTE, X.FECHA_CADUCIDAD, X.DESCRIPCION_ARTICULO, ' +
-    '       X.DESCRIPCION_SKU, 0, X.CANTIDAD, NOW(), ' +
+    '       X.DESCRIPCION_SKU, ' +
+    '       (SELECT COALESCE(SUM(S.CANTIDAD_STK), 0) ' +
+    '          FROM fza_articulos_stockactual S ' +
+    '         WHERE S.CODIGO_ALM_STK = X.CODIGO_ALMACEN ' +
+    '           AND S.CODIGO_UNIDAD_STK = X.CODIGO_SKU ' +
+    '           AND (COALESCE(X.LOTE, '''') = '''' OR S.LOTE_STK = X.LOTE)), ' +
+    '       X.CANTIDAD, NOW(), ' +
     '       :ETIQUETA_ORIGEN, :EMPRESA, :TIPO_DOCUMENTO, :SERIE, ' +
     '       :NUMERO, X.LINEA_DOCUMENTO, NOW(), :USUARIO, :USUARIO ' +
     '  FROM (' + ASqlLineas + ') X ' +

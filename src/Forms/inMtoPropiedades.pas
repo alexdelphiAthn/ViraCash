@@ -93,7 +93,6 @@ type
     procedure dsTablaGStateChange(Sender: TObject);
     procedure actGoArticuloExecute(Sender: TObject);
     procedure actGoArticuloUpdate(Sender: TObject);
-    procedure unqryValoresBeforePost(DataSet: TDataSet);
     procedure actAnadirValorExecute(Sender: TObject);
     procedure actBorrarValorExecute(Sender: TObject);
     procedure actValoresUpdate(Sender: TObject);
@@ -158,7 +157,6 @@ begin
 
   tvArticulos.DataController.DataSource := dmmPropiedades.dsArticulos;
   tvValores.DataController.DataSource   := dmmPropiedades.dsValores;
-  dmmPropiedades.unqryValores.BeforePost := unqryValoresBeforePost;
 end;
 
 procedure TfrmMtoPropiedades.ResetForm;
@@ -180,23 +178,6 @@ begin
   end
   else
     txtCODIGO.Properties.ReadOnly := True;
-end;
-
-procedure TfrmMtoPropiedades.unqryValoresBeforePost(DataSet: TDataSet);
-begin
-  if (DataSet.State = dsInsert) and
-     Assigned(dmmPropiedades) and
-     dmmPropiedades.unqryTablaG.Active and
-     not dmmPropiedades.unqryTablaG.IsEmpty then
-  begin
-    if DataSet.FieldByName('ID_PROP_PV').IsNull then
-      DataSet.FieldByName('ID_PROP_PV').AsString :=
-        dmmPropiedades.unqryTablaG.FieldByName('CODIGO_PROP_ARTPROP').AsString;
-    if (DataSet.FindField('ESACTIVO_PV') <> nil) and
-       DataSet.FieldByName('ESACTIVO_PV').IsNull then
-      DataSet.FieldByName('ESACTIVO_PV').AsString := 'S';
-  end;
-  ActualizarAuditoria(DataSet);
 end;
 
 function TfrmMtoPropiedades.EsTipoLista: Boolean;

@@ -71,7 +71,6 @@ type
     function  RedondearConCabecera(AImporte: Double): Double;
     function  SalidaParaDescuento: Double;
     function SalidaReferenciaLinea: Double;
-    procedure unqryLineasBeforePost(DataSet: TDataSet);
     procedure CalcularDescuento(ASalida, APorcentaje: Double;
       out AFinal, ADto, APorcentajeReal: Double);
     procedure GrabarDescuentos(const APorLinea: TDictionary<Integer, Double>);
@@ -122,6 +121,9 @@ type
     function RecalcularSesionActual(const AIdsLinea: TArray<Integer>;
       out AMensaje: string): Integer;
     function  AplicarSesionActual(out AMensaje: string): Integer;
+    // FZ-ISSUE-2074: False si «Dto. desde / hasta» de la tarifa destino
+    // deja fuera algún día de los periodos de la sesión.
+    function  FechasDescuentoCubrenPeriodos: Boolean;
   end;
 
 implementation
@@ -447,7 +449,6 @@ begin
   unqryLineas.ParamByName('TARIFA_ANTERIOR').AsString := '';
   unqryLineas.AfterOpen := unqryLineasAfterOpen;
   unqryLineas.BeforeDelete := unqryLineasBeforeDelete;
-  unqryLineas.BeforePost := unqryLineasBeforePost;
   unqryLineas.SQLDelete.Text :=
     'DELETE FROM fza_tarifas_cambios_lineas ' +
     'WHERE ID_TARCLIN = :Old_ID_TARCLIN ' +
@@ -667,16 +668,6 @@ begin
   unqryLineas.Filtered := iPeriodo <> 0;
 end;
 
-procedure RestaurarFechasPeriodo(DataSet: TDataSet);
-var
-  Campo: string;
-begin
-  for Campo in ['FECHA_DESDE_TARCP', 'FECHA_HASTA_TARCP'] do
-    if not VarIsNull(DataSet.FieldByName(Campo).OldValue) then
-      DataSet.FieldByName(Campo).Value :=
-        DataSet.FieldByName(Campo).OldValue;
-end;
-
 procedure TdmTarifasCambios.unqryPeriodosBeforePost(DataSet: TDataSet);
 var
   sError: string;
@@ -691,14 +682,10 @@ begin
   sError := ErrorVigenciaPeriodoTarifa(Vigencia,
     CargarVigenciasPeriodosTarifa(
       unqryTablaG.Connection as TUniConnection, SesionActual));
-  // Revalidación 944: un periodo no válido vuelve a sus fechas grabadas,
-  // para que la rejilla no quede atascada en edición. EValidacionBBDD se
-  // muestra como aviso, sin el diálogo de error inesperado.
+  // Conservar la edición para corregir sólo la fecha errónea.
+  // Esc permite cancelar la fila completa.
   if sError <> '' then
-  begin
-    RestaurarFechasPeriodo(DataSet);
     raise EValidacionBBDD.Create(sError);
-  end;
   if Trim(DataSet.FieldByName('NOMBRE_TARCP').AsString) = '' then
     DataSet.FieldByName('NOMBRE_TARCP').AsString :=
       Format(SNombrePeriodoTarifaDefecto, [Vigencia.Numero]);
@@ -847,6 +834,18 @@ begin
     FAjustandoPrecios := True;
     try
       Lineas := Sender.DataSet;
+      // Confirmar al salir de la celda, antes de recalcular el descuento.
+      if (Sender.FieldName = 'PRECIO_NUEVO_TARCLIN') and
+         (Lineas.State = dsEdit) and
+         (Lineas.FieldByName('ID_TARCP_TARCLIN').AsInteger <> 0) and
+         Assigned(OnConfirmarCambioSalidaRebajas) and
+         (not VarIsNull(Sender.OldValue)) and
+         (Abs(Sender.AsFloat - Double(Sender.OldValue)) >= 0.005) and
+         not OnConfirmarCambioSalidaRebajas() then
+      begin
+        Sender.Value := Sender.OldValue;
+        Exit;
+      end;
       dSalida := SalidaParaDescuento;
       if (dSalida > 0) and
          (LeerFloatLinea('PRECIO_NUEVO_TARCLIN') <= 0) then
@@ -978,31 +977,6 @@ begin
   end;
 end;
 
-// FZ-ISSUE-944: en rebajas cambiar la salida va contra la ley de consumo.
-// Se permite, pero se pide confirmacion; si no, se deshace.
-procedure TdmTarifasCambios.unqryLineasBeforePost(DataSet: TDataSet);
-var
-  Salida: TField;
-  Campo: string;
-begin
-  Salida := DataSet.FieldByName('PRECIO_NUEVO_TARCLIN');
-  if (DataSet.State = dsEdit) and
-     (DataSet.FieldByName('ID_TARCP_TARCLIN').AsInteger <> 0) and
-     Assigned(OnConfirmarCambioSalidaRebajas) and
-     (not VarIsNull(Salida.OldValue)) and
-     (Abs(Salida.AsFloat - Double(Salida.OldValue)) >= 0.005) then
-    if not OnConfirmarCambioSalidaRebajas() then
-    begin
-      // Se deshace entero: al cambiar la salida la linea recalcula el
-      // descuento y el final, que tambien vuelven a como estaban.
-      for Campo in ['PRECIO_NUEVO_TARCLIN', 'PRECIO_DTO_NUEVO_TARCLIN',
-        'PORCENTAJE_DTO_NUEVO_TARCLIN', 'PRECIO_FINAL_NUEVO_TARCLIN'] do
-        DataSet.FieldByName(Campo).Value :=
-          DataSet.FieldByName(Campo).OldValue;
-    end;
-end;
-
-// Un precio de SKU, talla o color impide probar sin concretar la variante.
 function TdmTarifasCambios.TienePreciosPorVariante(
   const AArticulo: string; AFecha: TDateTime): Boolean;
 var
@@ -2226,6 +2200,48 @@ begin
       FreeAndNil(qryLineas);
       FreeAndNil(qryExec);
       FreeAndNil(qryBusca);
+    end;
+  end;
+end;
+
+function TdmTarifasCambios.FechasDescuentoCubrenPeriodos: Boolean;
+var
+  dDesde, dHasta, dPrimero, dUltimo: TDateTime;
+  qryFechas: TUniQuery;
+begin
+  Result := True;
+  if unqryTablaG.Active and not unqryTablaG.IsEmpty then
+  begin
+    qryFechas := TUniQuery.Create(nil);
+    try
+      qryFechas.Connection := unqryTablaG.Connection as TUniConnection;
+      qryFechas.SQL.Text :=
+        'SELECT T.FECHA_DESDE_DTO_TAR, T.FECHA_HASTA_DTO_TAR, ' +
+        '       MIN(P.FECHA_DESDE_TARCP) AS PRIMER_DIA, ' +
+        '       MAX(P.FECHA_HASTA_TARCP) AS ULTIMO_DIA ' +
+        '  FROM fza_tarifas_cambios_periodos P ' +
+        '  JOIN fza_tarifas T ON T.CODIGO_TAR_ARTTAR = :TARIFA ' +
+        ' WHERE P.CODIGO_TARC_TARCP = :SESION ' +
+        ' GROUP BY T.FECHA_DESDE_DTO_TAR, T.FECHA_HASTA_DTO_TAR';
+      qryFechas.ParamByName('TARIFA').AsString :=
+        unqryTablaG.FieldByName('CODIGO_TAR_DESTINO_TARC').AsString;
+      qryFechas.ParamByName('SESION').AsInteger := SesionActual;
+      qryFechas.Open;
+      if not qryFechas.IsEmpty then
+      begin
+        // Sin fecha (nula o a cero) no hay límite por ese lado.
+        dDesde := qryFechas.FieldByName('FECHA_DESDE_DTO_TAR').AsDateTime;
+        dHasta := qryFechas.FieldByName('FECHA_HASTA_DTO_TAR').AsDateTime;
+        dPrimero := qryFechas.FieldByName('PRIMER_DIA').AsDateTime;
+        dUltimo := qryFechas.FieldByName('ULTIMO_DIA').AsDateTime;
+        Result :=
+          ((dDesde = 0) or (dPrimero = 0) or
+           (Trunc(dDesde) <= Trunc(dPrimero))) and
+          ((dHasta = 0) or (dUltimo = 0) or
+           (Trunc(dHasta) >= Trunc(dUltimo)));
+      end;
+    finally
+      FreeAndNil(qryFechas);
     end;
   end;
 end;
