@@ -476,12 +476,17 @@ begin
   begin
     ATicket.TextoColumnas(STicketDestinoFinal,
       TextoCodigoNombre(Carga.DestinoFinal, Carga.NombreDestinoFinal));
-    ATicket.TextoColumnas(STicketEmpresaOrigen,
+    // El nombre y el NIF no caben en media línea.
+    ATicket.EscribirLinea(STicketEmpresaOrigen);
+    ATicket.EscribirLinea(
       TextoCodigoNombre(Carga.EmpresaOrigen, Carga.NombreEmpresaOrigen));
     if Trim(Carga.EmpresaDestino) <> '' then
-      ATicket.TextoColumnas(STicketEmpresaDestino,
+    begin
+      ATicket.EscribirLinea(STicketEmpresaDestino);
+      ATicket.EscribirLinea(
         TextoCodigoNombre(Carga.EmpresaDestino,
           Carga.NombreEmpresaDestino));
+    end;
   end;
 end;
 

@@ -277,7 +277,8 @@ type
     FAlmacen      : string;
     FCaja         : string;
     FArqueoActual : TArqueoCaja;
-    FArqueoTarjetasPermitido: Boolean;
+    FPuedeVerImportes: Boolean;
+    FRecuentoSinPropuestas: Boolean;
     FEditarCambioPermitido: Boolean;
     FEmitirJustificanteCierre: Boolean;
     FActualizandoImportesCierre: Boolean;
@@ -338,6 +339,9 @@ type
     function ConstruirSolicitudResumen:
       TSolicitudResumenModalArqueo;
     function  FormatImporte(AValor: Currency): string;
+    procedure ConfigurarPermisosRecuento(AVerImportes, AVerResumen,
+      AContarTarjetas: Boolean);
+    function AvisarSinPermisoImportes: Boolean;
     procedure CargarRecuento(const AArqueo: TArqueoCaja);
     procedure ConfigurarDesglose;
     procedure AbrirDesgloseEfectivo;
@@ -409,6 +413,11 @@ uses
 resourcestring
   SCaptionGrabarArqueoSinJustificante =
     'Grabar Arqueo (F2)';
+  SPreguntaGrabarArqueoCiego =
+    'Se va a grabar el arqueo con los importes recontados.' + sLineBreak +
+    'Periodo del %s al %s.' + sLineBreak +
+    'Se cerrarán las operaciones pendientes del período indicado.' +
+    sLineBreak + sLineBreak + '¿Desea continuar?';
   SDescripcionEfectivoArqueo = 'Efectivo';
   SConceptoRetiradaBancoArqueo = 'Retirada banco';
   SConceptoRetiradaEncargadoArqueo = 'Retirada encargado';
@@ -470,8 +479,6 @@ begin
       frm.FechaPropertiesGetDayState;
     frm.dteFechaHasta.Properties.OnGetDayState :=
       frm.FechaPropertiesGetDayState;
-    frm.FArqueoTarjetasPermitido :=
-      frm.ParametrosCaja.GetBool('vgerArqueoTarjetas', False);
     frm.FEditarCambioPermitido :=
       frm.ParametrosCaja.GetBool('vgerArqueoEditarCambio', False);
     frm.FEmitirJustificanteCierre :=
@@ -505,49 +512,12 @@ begin
       frm.FechaRangoEditValueChanged;
     frm.dteFechaHasta.Properties.OnEditValueChanged :=
       frm.FechaRangoEditValueChanged;
-    if (not Assigned(frm.Permisos)) or
-       (not frm.Permisos.TienePermiso(
-         PERMISO_ARQUEO_VER_IMPORTES,
-         paPermitir)) then
-    begin
-      // El usuario introduce el recuento sin ver los importes del sistema.
-      frm.tvRecuentoSistema.Visible := False;
-      frm.tvRecuentoDiferencia.Visible := False;
-      // FZ-ISSUE-1099: arqueo ciego completo antes de grabar. «1_Arqueo»
-      // enseña el teórico (efectivo en caja, saldo a recontar...), la tira
-      // de caja las ventas y sus totales, y el histórico los arqueos
-      // anteriores. Solo queda el recuento; el justificante se ve al
-      // grabar.
-      frm.tsArqueo.TabVisible := False;
-      frm.pcArqueo.ActivePage := frm.tsRecuento;
-      frm.btnTiraCaja.Visible := False;
-      frm.actTiraCaja.Enabled := False;
-      frm.btnHistorico.Visible := False;
-      frm.actHistorico.Enabled := False;
-    end;
-    if frm.FArqueoTarjetasPermitido then
-    begin
-      // Arqueo ciego: no mostrar propuestas de efectivo ni de tarjetas.
-      frm.tvRecuentoSistema.Visible := False;
-      frm.tvRecuentoDiferencia.Visible := False;
-      frm.lblDesgloseEfectivo.Visible := False;
-      frm.lblRecTotalSistemaLbl.Visible := False;
-      frm.lblRecTotalSistema.Visible := False;
-      frm.lblRecDiferenciaLbl.Visible := False;
-      frm.lblRecDiferencia.Visible := False;
-    end;
-    frm.FPuedeVerResumen :=
-      Assigned(frm.Permisos) and
-      frm.Permisos.TienePermiso(
-        PERMISO_ARQUEO_VER_RESUMEN,
-        paPermitir);
-    if not frm.FPuedeVerResumen then
-    begin
-      frm.tsResumenes.TabVisible := False;
-      frm.tsMasDatos.TabVisible := False;
-      frm.btnImprimir.Visible := False;
-      frm.actImprimir.Enabled := False;
-    end;
+    frm.ConfigurarPermisosRecuento(
+      Assigned(frm.Permisos) and frm.Permisos.TienePermiso(
+        PERMISO_ARQUEO_VER_IMPORTES, paPermitir),
+      Assigned(frm.Permisos) and frm.Permisos.TienePermiso(
+        PERMISO_ARQUEO_VER_RESUMEN, paPermitir),
+      frm.ParametrosCaja.GetBool('vgerArqueoTarjetas', False));
     frm.ConfigurarDesglose;
     frm.Recalcular;
     frm.ShowModal;
@@ -1011,6 +981,15 @@ begin
   actHistoricoExecute(Sender);
 end;
 
+// FZ-ISSUE-2174: sin ver importes no hay tira ni histórico, y se dice.
+function TfrmModalArqueo.AvisarSinPermisoImportes: Boolean;
+begin
+  Result := FPuedeVerImportes;
+  if not Result then
+    MessageDlg_fza(SErrorPermisoImportesArqueoCaja, mtInformation,
+      [mbOK], 0);
+end;
+
 procedure TfrmModalArqueo.actHistoricoExecute(Sender: TObject);
 var
   Dependencias: TDependenciasArqueosHistoricosCaja;
@@ -1018,7 +997,7 @@ begin
   inherited;
   // Pantalla de histórico de arqueos de esta caja: reemite duplicados del
   // ticket o del cierre ya grabados, sin recalcular.
-  if (FConn <> nil) and FConn.Connected then
+  if AvisarSinPermisoImportes and (FConn <> nil) and FConn.Connected then
   begin
     Dependencias.Informes := FRepositorioInformes;
     Dependencias.Arqueo := FRepositorioArqueoCaja;
@@ -1053,7 +1032,8 @@ var
 begin
   inherited;
   bVerCoste := False;
-  bContinuar := (FConn <> nil) and FConn.Connected;
+  bContinuar := AvisarSinPermisoImportes and (FConn <> nil) and
+    FConn.Connected;
   if bContinuar then
   begin
     Series := TTiraCajaTicket.ObtenerSeries(
@@ -1322,6 +1302,42 @@ end;
 //   Recuento: formas de pago, retirada, dejo mañana
 // =============================================================================
 
+procedure TfrmModalArqueo.ConfigurarPermisosRecuento(
+  AVerImportes, AVerResumen, AContarTarjetas: Boolean);
+begin
+  // El recuento ciego tampoco propone el saldo de las tarjetas.
+  FPuedeVerImportes := AVerImportes;
+  FRecuentoSinPropuestas := AContarTarjetas or not AVerImportes;
+  FPuedeVerResumen := AVerImportes and AVerResumen;
+  if not AVerImportes then
+  begin
+    pcArqueo.ActivePage := tsRecuento;
+    tsArqueo.TabVisible := False;
+    pnlAnterior.Visible := False;
+    // Las teclas siguen activas para explicar por qué no están.
+    btnTiraCaja.Visible := False;
+    btnHistorico.Visible := False;
+  end;
+  if FRecuentoSinPropuestas then
+  begin
+    tvRecuentoSistema.Visible := False;
+    tvRecuentoSistema.VisibleForCustomization := False;
+    tvRecuentoDiferencia.Visible := False;
+    tvRecuentoDiferencia.VisibleForCustomization := False;
+    lblDesgloseEfectivo.Visible := False;
+    lblRecTotalSistemaLbl.Visible := False;
+    lblRecTotalSistema.Visible := False;
+    lblRecDiferenciaLbl.Visible := False;
+    lblRecDiferencia.Visible := False;
+  end;
+  if not FPuedeVerResumen then
+  begin
+    tsResumenes.TabVisible := False;
+    tsMasDatos.TabVisible := False;
+    btnImprimir.Visible := False;
+  end;
+end;
+
 procedure TfrmModalArqueo.CargarRecuento(const AArqueo: TArqueoCaja);
 var
   i, iRow, iAnterior: Integer;
@@ -1381,7 +1397,7 @@ begin
         tvRecuento.DataController.Values[
           iRow, tvRecuentoSistema.Index] :=
           Double(AArqueo.PagosPorForma[i].Importe);
-        if FArqueoTarjetasPermitido then
+        if FRecuentoSinPropuestas then
         begin
           tvRecuento.DataController.Values[
             iRow, tvRecuentoImporte.Index] := Double(0);
@@ -1406,7 +1422,7 @@ begin
   RecalcularTotalesRecuento;
   for iRow := 0 to tvRecuento.DataController.RecordCount - 1 do
     for iAnterior := 0 to High(aRecuentoAnterior) do
-      if ((iRow = 0) or FArqueoTarjetasPermitido) and
+      if ((iRow = 0) or FRecuentoSinPropuestas) and
         (VarToStr(tvRecuento.DataController.Values[
         iRow, tvRecuentoFP.Index]) =
         aRecuentoAnterior[iAnterior].CodigoFormaPago) then
@@ -1589,7 +1605,6 @@ begin
       DenominacionesArqueoPorDefecto));
   FDesglose := CrearDesgloseArqueo(FDenominaciones);
   btnDesgloseEfectivo.Visible := FRecuentoDetallado;
-  actDesglose.Enabled := FRecuentoDetallado;
 end;
 
 procedure TfrmModalArqueo.AbrirDesgloseEfectivo;
@@ -1600,7 +1615,7 @@ begin
          Self,
          FDenominaciones,
          FArqueoActual.EfectivoCaja,
-         tvRecuentoSistema.Visible,
+         not FRecuentoSinPropuestas,
          FDesglose) then
       AplicarDesgloseAlRecuento;
   end;
@@ -1659,7 +1674,11 @@ end;
 procedure TfrmModalArqueo.actDesgloseExecute(Sender: TObject);
 begin
   inherited;
-  AbrirDesgloseEfectivo;
+  if FRecuentoDetallado then
+    AbrirDesgloseEfectivo
+  else
+    MessageDlg_fza(SInfoDesgloseEfectivoDesactivado, mtInformation,
+      [mbOK], 0);
 end;
 
 procedure TfrmModalArqueo.txtRetiradaImportePropertiesChange(
@@ -1724,7 +1743,7 @@ var
   Formulario: TfrmMtoSearch;
   Resultado: IResultadoConsultaCaja;
 begin
-  Resultado := FRepositorioConsultas.ConsultarEmpleados;
+  Resultado := FRepositorioConsultas.ConsultarEmpleados(FAlmacen);
   Formulario := TfrmMtoSearch.Create(nil);
   try
     Formulario.Caption := STituloBusquedaEmpleadosCaja;
@@ -1812,30 +1831,31 @@ function TfrmModalArqueo.ConfirmarGrabacion(
   const AEntrada: TEntradaGrabacionModalArqueo;
   ADiferencia: Currency): Boolean;
 var
-  sDescuadres: string;
+  sDesde, sHasta, sDescuadres, sPregunta: string;
 begin
-  // FZ-ISSUE-1137: un faltante en una forma de pago compensado por un
-  // sobrante en otra (p. ej. el efectivo tecleado en la fila de Bitcoin)
-  // da diferencia total 0; se avisa antes de grabar, con «No» por defecto.
-  sDescuadres := DescuadresOcultosModalArqueo(AEntrada.Recuento);
-  Result := (sDescuadres = '') or
-    (MessageBox_fza(
-       PChar(Format(SAvisoDescuadreFormasPagoArqueoCaja, [sDescuadres])),
-       PChar(STituloConfirmarArqueoCaja),
-       MB_YESNO or MB_ICONWARNING or MB_DEFBUTTON2) = IDYES);
+  sDesde := FormatDateTime('dd/mm/yyyy hh:nn:ss',
+    AEntrada.Solicitud.FechaDesde);
+  sHasta := FormatDateTime('dd/mm/yyyy hh:nn:ss',
+    AEntrada.Solicitud.FechaHasta);
+  Result := True;
+  if not FPuedeVerImportes then
+    sPregunta := Format(SPreguntaGrabarArqueoCiego, [sDesde, sHasta])
+  else
+  begin
+    // FZ-ISSUE-1137. Dos descuadres pueden compensarse entre sí.
+    sDescuadres := DescuadresOcultosModalArqueo(AEntrada.Recuento);
+    if sDescuadres <> '' then
+      Result := MessageBox_fza(
+        PChar(Format(SAvisoDescuadreFormasPagoArqueoCaja, [sDescuadres])),
+        PChar(STituloConfirmarArqueoCaja),
+        MB_YESNO or MB_ICONWARNING or MB_DEFBUTTON2) = IDYES;
+    sPregunta := Format(SPreguntaGrabarArqueoCaja, [sDesde, sHasta,
+      FormatFloat('+#,##0.00;-#,##0.00;0.00', ADiferencia)]);
+  end;
   if Result then
-    Result := MessageBox_fza(
-    PChar(Format(
-      SPreguntaGrabarArqueoCaja,
-      [FormatDateTime(
-         'dd/mm/yyyy hh:nn:ss',
-         AEntrada.Solicitud.FechaDesde),
-       FormatDateTime(
-         'dd/mm/yyyy hh:nn:ss',
-         AEntrada.Solicitud.FechaHasta),
-       FormatFloat('+#,##0.00;-#,##0.00;0.00', ADiferencia)])),
-    PChar(STituloConfirmarArqueoCaja),
-    MB_YESNO or MB_ICONQUESTION or MB_DEFBUTTON2) = IDYES;
+    Result := MessageBox_fza(PChar(sPregunta),
+      PChar(STituloConfirmarArqueoCaja),
+      MB_YESNO or MB_ICONQUESTION or MB_DEFBUTTON2) = IDYES;
 end;
 
 function TfrmModalArqueo.DebeImprimirCierre: Boolean;
@@ -1942,6 +1962,13 @@ begin
         CodigoArqueo := PersistirArqueo(Entrada, Preparacion);
         if DebeImprimirCierre then
           ImprimirCierre(Entrada, Preparacion, CodigoArqueo);
+        // FZ-ISSUE-2214: la ventana se quedaba igual y no se sabía si la
+        // caja estaba cerrada.
+        MessageDlg_fza(Format(SInfoArqueoGrabado,
+          [CodigoArqueo, FormatDateTime('dd/mm/yyyy hh:nn',
+             Min(Entrada.Solicitud.FechaHasta, Now))]),
+          mtInformation, [mbOK], 0);
+        ModalResult := mrOk;
       except
         on E: EArqueoDesactualizado do
           MessageDlg_fza(E.Message, mtWarning, [mbOK], 0);

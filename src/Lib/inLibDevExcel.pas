@@ -30,6 +30,10 @@ uses
               const AValue: Variant;
               ABold: Boolean = False;
               AAlign: TdxSpreadSheetDataAlignHorz = ssahLeft);
+  // Códigos: W guarda como número los que solo llevan dígitos y pierden los
+  // ceros de delante.
+  procedure WTexto(Sheet: TdxSpreadSheetTableView; ARow, ACol: Integer;
+                   const ATexto: string);
   procedure WFormula(Sheet: TdxSpreadSheetTableView;ARow, ACol: Integer;
                      const AFormula: string;
                      AFormat: string = '');
@@ -61,6 +65,17 @@ uses
   begin
     TEscritorHojaCalculoDevEx.EscribirCeldaDx(Sheet, ARow, ACol, AValue,
       ABold, AAlign);
+  end;
+
+  procedure WTexto(Sheet: TdxSpreadSheetTableView; ARow, ACol: Integer;
+                   const ATexto: string);
+  var
+    Celda: TdxSpreadSheetCell;
+  begin
+    W(Sheet, ARow, ACol, ATexto);
+    Celda := Sheet.Cells[ARow, ACol];
+    Celda.Style.DataFormat.FormatCode := '@';
+    Celda.AsString := ATexto;
   end;
 
   procedure WFormula(Sheet: TdxSpreadSheetTableView;ARow, ACol: Integer;

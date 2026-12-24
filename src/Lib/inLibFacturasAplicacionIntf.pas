@@ -39,6 +39,8 @@ type
     // Fase SUBSANACION: editable con identidad (número, fecha, emisor)
     // y estructura de líneas fijas.
     Subsanando: Boolean;
+    // Ya emitida: la ficha la llama factura, no borrador.
+    Emitida: Boolean;
   end;
   TModoEntradaFactura = (
     mefAutomatico,

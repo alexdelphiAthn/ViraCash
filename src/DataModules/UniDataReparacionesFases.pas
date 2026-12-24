@@ -50,6 +50,8 @@ type
       const AUsuario: string);
     procedure RegistrarEntrega(AReparacion: Int64;
       const AUsuario: string);
+    procedure RegistrarAnulacion(AReparacion: Int64;
+      const AMotivo, AUsuario: string);
     function AvisoSeleccionado: TAvisoFaseReparacion;
     function IniciarAviso(const ACorreo: TCorreoFaseReparacion): string;
     procedure FinalizarAviso(const AId, AEstado, AResultado,
@@ -458,6 +460,31 @@ begin
     if bPropia then
       FConexion.Rollback;
     raise;
+  end;
+end;
+
+// La anulación se anota en el historial, pero no es una fase del catálogo:
+// no se puede elegir a mano y el expediente conserva la que tenía.
+procedure TDatosFasesReparacion.RegistrarAnulacion(AReparacion: Int64;
+  const AMotivo, AUsuario: string);
+var
+  oActual: TUniQuery;
+  rCambio: TCambioFaseReparacion;
+begin
+  oActual := Bloquear(AReparacion);
+  try
+    RegistrarInicial(AReparacion, AUsuario);
+    rCambio := Default(TCambioFaseReparacion);
+    rCambio.Reparacion := AReparacion;
+    rCambio.Anterior := oActual.FieldByName('CODIGO_ACTUAL').AsString;
+    rCambio.Nueva := FASE_REPARACION_ANULADO;
+    rCambio.Usuario := AUsuario;
+    rCambio.Observaciones := AMotivo;
+    InsertarHistorial(rCambio,
+      oActual.FieldByName('DESCRIPCION_GARFA').AsString,
+      SFaseReparacionAnulado);
+  finally
+    FreeAndNil(oActual);
   end;
 end;
 

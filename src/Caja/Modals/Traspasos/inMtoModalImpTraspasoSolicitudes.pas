@@ -105,7 +105,8 @@ implementation
 
 uses
   inLibFiltroUsuario, inLibTraspasoSolicitudesExcel,
-  inMtoPreviewExcel, inLibResumenSeleccionesCaja, inLibMsgCaja;
+  inMtoPreviewExcel, inLibResumenSeleccionesCaja, inLibMsgCaja,
+  inLibErroresBBDD, inLibMsgComun;
 
 {$R *.dfm}
 
@@ -287,7 +288,9 @@ var
   aUbicaciones: TUbicacionesInformeCaja;
   item: TcxCheckListBoxItem;
   oUbicacion: TUbicacionInformeCaja;
+  sEmpresaUsuario: string;
 begin
+  sEmpresaUsuario := EmpresaRestringida(ContextoSesion, ParametrosApp);
   if FEmpresasUbicacion = nil then
     FEmpresasUbicacion := TStringList.Create;
   if FAlmacenesUbicacion = nil then
@@ -302,22 +305,24 @@ begin
     FCajasUbicacion.Clear;
     aUbicaciones := FRepositorio.ListarUbicaciones;
     for oUbicacion in aUbicaciones do
-    begin
-      item := clbUbicaciones.Items.Add;
-      item.Text := Format(
-        '%s - %s  |  %s - %s  |  %s - %s',
-        [oUbicacion.Empresa, oUbicacion.NombreEmpresa,
-         oUbicacion.Almacen, oUbicacion.NombreAlmacen,
-         oUbicacion.Caja, oUbicacion.NombreCaja]);
-      item.State := cbsUnchecked;
-      if SameText(oUbicacion.Empresa, UbicacionSesion.Empresa) and
-         SameText(oUbicacion.Almacen, UbicacionSesion.Almacen) and
-         SameText(oUbicacion.Caja, UbicacionSesion.Caja) then
-        item.State := cbsChecked;
-      FEmpresasUbicacion.Add(oUbicacion.Empresa);
-      FAlmacenesUbicacion.Add(oUbicacion.Almacen);
-      FCajasUbicacion.Add(oUbicacion.Caja);
-    end;
+      if (sEmpresaUsuario = '') or
+         SameText(oUbicacion.Empresa, sEmpresaUsuario) then
+      begin
+        item := clbUbicaciones.Items.Add;
+        item.Text := Format(
+          '%s - %s  |  %s - %s  |  %s - %s',
+          [oUbicacion.Empresa, oUbicacion.NombreEmpresa,
+           oUbicacion.Almacen, oUbicacion.NombreAlmacen,
+           oUbicacion.Caja, oUbicacion.NombreCaja]);
+        item.State := cbsUnchecked;
+        if SameText(oUbicacion.Empresa, UbicacionSesion.Empresa) and
+           SameText(oUbicacion.Almacen, UbicacionSesion.Almacen) and
+           SameText(oUbicacion.Caja, UbicacionSesion.Caja) then
+          item.State := cbsChecked;
+        FEmpresasUbicacion.Add(oUbicacion.Empresa);
+        FAlmacenesUbicacion.Add(oUbicacion.Almacen);
+        FCajasUbicacion.Add(oUbicacion.Caja);
+      end;
   finally
     clbUbicaciones.Items.EndUpdate;
   end;
@@ -411,7 +416,8 @@ begin
     edtCaja.Text := UbicacionSesion.Caja;
     FRestringido := RestriccionEmpAlmCajaActiva(
       ContextoSesion,
-      ParametrosApp);
+      ParametrosApp) and
+      not RestriccionSoloEmpresa(ContextoSesion, ParametrosApp);
     tsUbicaciones.TabVisible := not FRestringido;
     if FRestringido then
       pcOpciones.ActivePage := tsEstados
@@ -497,7 +503,7 @@ begin
   if dteHasta.Date <= 0 then
     dteHasta.Date := Date;
   if dteHasta.Date < dteDesde.Date then
-    dteHasta.Date := dteDesde.Date;
+    raise EValidacionBBDD.Create(SErrorRangoFechasDocumentoNoValido);
   if (clbEstados.Items.Count > 0) and
      (NumeroEstadosMarcados = 0) then
     raise EArgumentException.Create(SSeleccioneEstadoSolicitud);

@@ -230,6 +230,21 @@ const
     'ORDER BY F.CODIGO_EMP_FAC, D.CODIGO_EMP_EMP, F.FECHA_FAC, ' +
     '  F.SERIE_FAC, F.NUMERO_FAC';
 
+  // Facturas internas que siguen en borrador: no tienen recibida.
+  SQL_BORRADORES_FACTURAS_INTERNAS =
+    'SELECT F.CODIGO_EMP_FAC AS EMISORA, D.CODIGO_EMP_EMP AS DESTINO, ' +
+    'F.SERIE_FAC, F.NUMERO_FAC, F.FECHA_FAC, ' +
+    'COALESCE(F.TOTAL_LIQUIDO_FAC, 0) AS EMITIDO, ' +
+    'NULL AS SERIE_FACC, NULL AS NUMERO_FACC, 0 AS RECIBIDO ' +
+    'FROM fza_facturas F ' +
+    'JOIN fza_empresas D ' +
+    '  ON D.CODIGO_CLI_TRASPASOS_EMP = F.CODIGO_CLI_FAC ' +
+    ' AND D.CODIGO_EMP_EMP <> F.CODIGO_EMP_FAC ' +
+    'WHERE COALESCE(F.ESCONSOLIDADA_FAC, ''N'') <> ''S'' ' +
+    '  AND F.FECHA_FAC BETWEEN :DESDE AND :HASTA ' +
+    'ORDER BY F.CODIGO_EMP_FAC, D.CODIGO_EMP_EMP, F.FECHA_FAC, ' +
+    '  F.SERIE_FAC, F.NUMERO_FAC';
+
 // Servicio que la consolidación llama tras emitir la factura.
 function CrearServicioFacturaRecibidaInternaUniDAC(
   AConexion: TUniConnection): IServicioFacturaRecibidaInterna;
@@ -238,6 +253,11 @@ function CrearServicioFacturaRecibidaInternaUniDAC(
 function CodigoProveedorEmpresa(const ACodigoEmpresa: string): string;
 
 function CargarCuadreFacturasInternas(
+  AConexion: TUniConnection;
+  ADesde, AHasta: TDateTime): TLineasCuadreFacturasInternas;
+
+// FZ-ISSUE-2158: facturas internas del periodo sin consolidar.
+function CargarBorradoresFacturasInternas(
   AConexion: TUniConnection;
   ADesde, AHasta: TDateTime): TLineasCuadreFacturasInternas;
 
@@ -256,7 +276,7 @@ function RegistrarRecibidasPendientes(
 // Texto del informe: una línea por factura con su estado (OK, SIN
 // RECIBIDA o DIFERENCIA) y los totales de cada pareja emisora-destino.
 function TextoCuadreFacturasInternas(
-  const ALineas: TLineasCuadreFacturasInternas;
+  const ALineas, ABorradores: TLineasCuadreFacturasInternas;
   ADesde, AHasta: TDateTime): string;
 
 implementation
@@ -512,8 +532,8 @@ begin
   Result := TServicioFacturaRecibidaInternaUniDAC.Create(AConexion);
 end;
 
-function CargarCuadreFacturasInternas(
-  AConexion: TUniConnection;
+function LeerFacturasInternas(
+  AConexion: TUniConnection; const ASql: string;
   ADesde, AHasta: TDateTime): TLineasCuadreFacturasInternas;
 var
   oConsulta: TUniQuery;
@@ -523,7 +543,7 @@ begin
   oConsulta := TUniQuery.Create(nil);
   try
     oConsulta.Connection := AConexion;
-    oConsulta.SQL.Text := SQL_CUADRE_FACTURAS_INTERNAS;
+    oConsulta.SQL.Text := ASql;
     oConsulta.ParamByName('DESDE').AsDate := Trunc(ADesde);
     oConsulta.ParamByName('HASTA').AsDate := Trunc(AHasta);
     oConsulta.Open;
@@ -548,6 +568,22 @@ begin
   finally
     FreeAndNil(oConsulta);
   end;
+end;
+
+function CargarCuadreFacturasInternas(
+  AConexion: TUniConnection;
+  ADesde, AHasta: TDateTime): TLineasCuadreFacturasInternas;
+begin
+  Result := LeerFacturasInternas(AConexion, SQL_CUADRE_FACTURAS_INTERNAS,
+    ADesde, AHasta);
+end;
+
+function CargarBorradoresFacturasInternas(
+  AConexion: TUniConnection;
+  ADesde, AHasta: TDateTime): TLineasCuadreFacturasInternas;
+begin
+  Result := LeerFacturasInternas(AConexion,
+    SQL_BORRADORES_FACTURAS_INTERNAS, ADesde, AHasta);
 end;
 
 function ContarSinRecibida(
@@ -612,8 +648,34 @@ begin
     Result := SEstadoCuadreOk;
 end;
 
+function TextoBorradoresInternos(
+  const ABorradores: TLineasCuadreFacturasInternas): string;
+var
+  iIndice: Integer;
+  cTotal : Currency;
+begin
+  Result := '';
+  if Length(ABorradores) > 0 then
+  begin
+    cTotal := 0;
+    Result := SCabeceraBorradoresInternos + sLineBreak;
+    for iIndice := 0 to High(ABorradores) do
+    begin
+      Result := Result + Format(SLineaBorradorInterno,
+        [ABorradores[iIndice].Emisora, ABorradores[iIndice].Destino,
+         ABorradores[iIndice].SerieEmitida,
+         ABorradores[iIndice].NumeroEmitida,
+         DateToStr(ABorradores[iIndice].Fecha),
+         Importe(ABorradores[iIndice].Emitido)]) + sLineBreak;
+      cTotal := cTotal + ABorradores[iIndice].Emitido;
+    end;
+    Result := Result + Format(SResumenBorradoresInternos,
+      [Length(ABorradores), Importe(cTotal)]);
+  end;
+end;
+
 function TextoCuadreFacturasInternas(
-  const ALineas: TLineasCuadreFacturasInternas;
+  const ALineas, ABorradores: TLineasCuadreFacturasInternas;
   ADesde, AHasta: TDateTime): string;
 var
   oTexto   : TStringList;
@@ -678,6 +740,8 @@ begin
     else
       oTexto.Add(Format(SResumenCuadreFacturasInternas,
         [Length(ALineas), iPendientes]));
+    oTexto.Add('');
+    oTexto.Add(TextoBorradoresInternos(ABorradores));
     Result := TrimRight(oTexto.Text);
   finally
     FreeAndNil(oTexto);

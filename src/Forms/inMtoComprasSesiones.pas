@@ -153,6 +153,8 @@ type
     btnImprimir: TcxButton;
     btnCrear: TcxButton;
     btnReintentarFotos: TcxButton;
+    pnlFotosProvisionales: TPanel;
+    btnQuitarFoto: TcxButton;
     btnRevertir: TcxButton;
     btnImportarPedido: TcxButton;
 
@@ -496,6 +498,7 @@ type
     FPestanasSesion: TPresentadorPestanasSesion;
     FProveedor: TCoordinadorProveedorSesion;
     FFotos: TCoordinadorFotosProvisionalesSesion;
+    FLineaBorrada: Integer;
     FNavegacion: TCoordinadorNavegacionComprasSesion;
     FImportadorOcr: TCoordinadorImportacionPedidoOcr;
     FVisorPedidoOriginal: TVisorPedidoOriginalSesion;
@@ -951,6 +954,7 @@ begin
   EntornoFotos.AccionFoto := actFotoArticulo;
   EntornoFotos.BotonAsignar := btnFoto;
   EntornoFotos.BotonDescargar := btnDescargarFotos;
+  EntornoFotos.BotonQuitar := btnQuitarFoto;
   EntornoFotos.DialogoFoto := dlgFoto;
   EntornoFotos.GrupoCabecera := gbCabecera;
   EntornoFotos.GrupoFoto := gbFotoProvisional;
@@ -960,6 +964,7 @@ begin
   EntornoFotos.PaginaPedidoOriginal := tsPedidoOriginal;
   EntornoFotos.PaginasDetalle := cxPageControl2;
   btnReintentarFotos.Caption := SCaptionReintentarFotosSesion;
+  btnQuitarFoto.Caption := SCaptionQuitarFotoSesion;
   EntornoFotos.PaginaFotos := tsFotosProvisionales;
   EntornoFotos.VistaFotos := tvFotosProvisionales;
   EntornoFotos.FuenteCabecera := dsTablaG;
@@ -1452,7 +1457,9 @@ begin
   dlgImportarPedido.Filter := SFiltroDocumentoPdfPedidoSesionCompra;
   dlgImportarPedido.Options := dlgImportarPedido.Options +
     [ofPathMustExist, ofFileMustExist];
-  if dlgImportarPedido.Execute then
+  if not TProcesoPedidoOcr.Instalado then
+    ShowMessage_fza(SAvisoLectorPedidosNoInstalado)
+  else if dlgImportarPedido.Execute then
   begin
     if (Dmm = nil) or Dmm.unqryTablaG.IsEmpty then
       raise Exception.Create(SErrorSesionCompraNoActiva);
@@ -2247,6 +2254,7 @@ begin
   // Limpiar SESCEL de la linea ANTES del delete. No hay FK cascade
   // en BBDD; el patron es delete-on-app. Idempotente.
   iLinea := DataSet.FieldByName('LINEA_SESLIN').AsInteger;
+  FLineaBorrada := iLinea;
   if iLinea > 0 then
   begin
     LogSes(Format('BeforeDelete: limpiando SESCEL linea=%d', [iLinea]));
@@ -2258,6 +2266,16 @@ procedure TfrmMtoComprasSesiones.unqrySesionLinAfterDeleteHook(
   DataSet: TDataSet);
 begin
   LogSes('AfterDelete: RefrescarTotalesSesion + RecalcularMaxColumnas');
+  if (FLineaBorrada > 0) and Assigned(FotosArticulos) then
+  begin
+    FotosArticulos.Sesion.EliminarLinea(
+      Dmm.unqryTablaG.FieldByName('SERIE_SES').AsString,
+      Dmm.unqryTablaG.FieldByName('NUMERO_SES').AsString,
+      FLineaBorrada);
+    FLineaBorrada := 0;
+    if FFotos <> nil then
+      FFotos.RefrescarLista;
+  end;
   Dmm.RefrescarTotalesSesion;
   RefrescarVisibilidadTipoIva;
   // Tras el delete el grid se repinta y borra los Values[] no ligados:
@@ -2780,6 +2798,9 @@ begin
         LogSes('  reversion OK, recargar cabecera y lineas');
         iLinea := Dmm.unqrySesionLin.FieldByName('LINEA_SESLIN').AsInteger;
         Dmm.unqryTablaG.Refresh;
+        // Los documentos creados se acaban de borrar.
+        if Dmm.unqrySesDocs.Active then
+          Dmm.unqrySesDocs.Refresh;
         Dmm.unqrySesionLin.DisableControls;
         try
           Dmm.unqrySesionLin.Close;

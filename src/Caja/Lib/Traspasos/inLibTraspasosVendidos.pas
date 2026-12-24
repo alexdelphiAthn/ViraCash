@@ -1037,6 +1037,7 @@ begin
       Result[iLinea].NumeroOperacion := ATraspasos[iIndice].NumeroOperacion;
       Result[iLinea].FechaOperacion := ATraspasos[iIndice].Fecha;
       Result[iLinea].Linea := ATraspasos[iIndice].Linea;
+      Result[iLinea].AlmacenOrigen := ATraspasos[iIndice].AlmacenOrigen;
       Result[iLinea].CodigoArticulo := ATraspasos[iIndice].CodigoArticulo;
       Result[iLinea].CodigoUnidad := ATraspasos[iIndice].CodigoUnidad;
       Result[iLinea].Descripcion := ATraspasos[iIndice].Descripcion;

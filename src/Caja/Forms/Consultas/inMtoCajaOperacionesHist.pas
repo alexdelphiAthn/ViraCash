@@ -164,6 +164,9 @@ type
       AVista: TcxGridDBTableView;
       const AColumnas: TArray<TColumnaDetalleCaja>);
     procedure CrearColumnaFotosOperacion;
+    procedure RotularTraspaso(Sender: TcxCustomGridTableItem;
+      ARecord: TcxCustomGridRecord; var AText: string);
+    procedure RotularTiposTraspaso;
     procedure ResolverArtSkuOperacionActiva(out ACodArt, ACodSku: string);
     procedure AplicarVisibilidadMiniaturas;
     procedure LimpiarFotosOperacion;
@@ -221,6 +224,8 @@ type
                              TdxSpreadSheetTableView;
     function  SanearNombreHojaExcel(const ANombre: string): string;
     function  ValorExcelCampo(AField: TField): Variant;
+    function  ValorExcelColumna(AColumna: TcxGridDBColumn;
+      AField: TField): Variant;
     procedure AplicarFormatoExcel(Sheet: TdxSpreadSheetTableView;
                                   ARow,
                                   ACol: Integer;
@@ -469,6 +474,7 @@ begin
     RestringirColumnas([
       FtvDetalleMovimientos.GetColumnByFieldName('PRECIO_MEDIO_MOV'),
       FtvDetalleMovimientos.GetColumnByFieldName('TOTAL_COSTE_MOV')]);
+  RotularTiposTraspaso;
   CrearColumnaFotosOperacion;
   // El check solo aparece si hay columna de miniaturas; arranca con lo
   // ultimo que grabo el usuario en su perfil, y marcado si no hay nada.
@@ -1285,6 +1291,18 @@ begin
   Result.Caption := sNombre;
 end;
 
+function TfrmMtoCajaOperacionesHist.ValorExcelColumna(
+  AColumna: TcxGridDBColumn; AField: TField): Variant;
+var
+  AlRotular: TcxGridGetDisplayTextEvent;
+begin
+  AlRotular := RotularTraspaso;
+  if TMethod(AColumna.OnGetDisplayText).Code = TMethod(AlRotular).Code then
+    Result := TextoTipoTraspaso(AField.AsString)
+  else
+    Result := ValorExcelCampo(AField);
+end;
+
 function TfrmMtoCajaOperacionesHist.ValorExcelCampo(AField: TField): Variant;
 begin
   Result := '';
@@ -1381,7 +1399,7 @@ begin
         W(Sheet, iRow, 0, Col.Caption, True);
         if Assigned(Campo) then
         begin
-          W(Sheet, iRow, 1, ValorExcelCampo(Campo));
+          W(Sheet, iRow, 1, ValorExcelColumna(Col, Campo));
           AplicarFormatoExcel(Sheet, iRow, 1, Campo);
         end;
         Inc(iRow);
@@ -1465,7 +1483,7 @@ begin
             Campo := ds.FindField(Col.DataBinding.FieldName);
             if Assigned(Campo) then
             begin
-              W(Sheet, iRow, iCol, ValorExcelCampo(Campo));
+              W(Sheet, iRow, iCol, ValorExcelColumna(Col, Campo));
               AplicarFormatoExcel(Sheet, iRow, iCol, Campo);
             end;
           end;
@@ -1737,6 +1755,33 @@ procedure TfrmMtoCajaOperacionesHist.chkVerMiniaturasPropertiesChange(
   Sender: TObject);
 begin
   AplicarVisibilidadMiniaturas;
+end;
+
+// FZ-ISSUE-1853: «TR» y «TA» se leen con su explicación, en la lista y en
+// las pestañas de la ficha.
+procedure TfrmMtoCajaOperacionesHist.RotularTraspaso(
+  Sender: TcxCustomGridTableItem; ARecord: TcxCustomGridRecord;
+  var AText: string);
+begin
+  AText := TextoTipoTraspaso(AText);
+end;
+
+procedure TfrmMtoCajaOperacionesHist.RotularTiposTraspaso;
+
+  procedure Rotular(AColumna: TcxGridDBColumn);
+  begin
+    if Assigned(AColumna) then
+    begin
+      AColumna.OnGetDisplayText := RotularTraspaso;
+      AColumna.MinWidth := ScaleValue(150);
+    end;
+  end;
+
+begin
+  Rotular(cxGrdDBTabPrinTIPO_OPERACION_OPCAJA);
+  Rotular(FtvDetalleOperacion.GetColumnByFieldName(
+    'TIPO_OPERACION_OPCAJA'));
+  Rotular(FtvDetalleMovimientos.GetColumnByFieldName('TIPO_DOC_MOV'));
 end;
 
 // Columna "Fotos" al final de la rejilla principal: la tira se engancha

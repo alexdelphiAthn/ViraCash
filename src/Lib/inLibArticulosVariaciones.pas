@@ -16,6 +16,7 @@ unit inLibArticulosVariaciones;
 interface
 
 uses
+  System.Classes,
   System.Generics.Collections,
   Vcl.Forms,
   cxDropDownEdit, cxCheckBox,
@@ -58,6 +59,7 @@ type
     procedure AsignarCodigoArticulo(const CodigoArticulo: string);
     function GuardarVariaciones: Boolean;
     function Validar: string;
+    procedure AsignarAlModificar(AEvento: TNotifyEvent);
     procedure ActualizarIdioma;
     property CodigoArticulo: string read GetCodigoArticulo;
     property Modificado: Boolean read GetModificado;
@@ -129,6 +131,11 @@ end;
 function TGestorVariaciones.Validar: string;
 begin
   Result := FServicio.Validar;
+end;
+
+procedure TGestorVariaciones.AsignarAlModificar(AEvento: TNotifyEvent);
+begin
+  FServicio.AsignarAlModificar(AEvento);
 end;
 
 function TGestorVariaciones.GetCodigoArticulo: string;

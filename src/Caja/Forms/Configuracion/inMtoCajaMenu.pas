@@ -116,12 +116,16 @@ type
     FTarjetas: TArray<TTarjetaMenuCaja>;
     FSelectedIndex: Integer;
     FTituloVentas: string;
+    // Caja y cierre del último aviso de venta tras el arqueo.
+    FUltimoCierreAvisado: string;
     procedure ActualizarAvisoVentas;
+    procedure AvisarVentaTrasArqueo;
     procedure MostrarFechaCaja;
     function ConfirmarFechaVenta: Boolean;
     function RotuloAlmacen: string;
     procedure CrearTarjetas;
     procedure MaquetarPantalla;
+    procedure AjustarAltoColas;
     procedure UbicarMeteorologia;
     procedure AbrirHistoricoMeteorologia(Sender: TObject);
     procedure AbrirObservacionesDia(Sender: TObject);
@@ -162,7 +166,7 @@ uses
   inLibMsgCaja, inLibTraducciones, inLibVentanaBarraTareas,
   inMtoModalMeteorologiaCaja, inMtoModalObservacionesCaja,
   inLibMeteorologiaCajaIntf, inLibMsgConfiguracion,
-  inLibCajasDefectoPersistenciaIntf;
+  inLibCajasDefectoPersistenciaIntf, inLibModalArqueoPersistenciaIntf;
 
 const
   // Identificador de aplicación propio: botón separado en la barra de
@@ -201,13 +205,24 @@ procedure MostrarMenuCaja(
   const APermisos: IPermisosAplicacion;
   const ADependencias: TDependenciasMenuCaja);
 var
+  bMostrada: Boolean;
   Formulario: TfrmMtoMenuCaja;
+  Visible: IOperacionCaja;
 begin
-  if BuscarOperacionCajaVisible <> nil then
-    ReactivarOperacionCajaVisible
+  Formulario := BuscarMenuCaja;
+  Visible := BuscarOperacionCajaVisible;
+  if Assigned(Visible) then
+  begin
+    // Con la visible vacía se vuelve a la venta que quedó pendiente.
+    bMostrada := Assigned(Formulario) and
+      not Visible.TieneTrabajoPendiente and
+      MostrarOperacionCajaPendiente(Formulario, Formulario.FEmpresa,
+        Formulario.FAlmacen, Formulario.FCaja);
+    if not bMostrada then
+      ReactivarOperacionCajaVisible;
+  end
   else
   begin
-    Formulario := BuscarMenuCaja;
     if Formulario = nil then
     begin
       Formulario := TfrmMtoMenuCaja.Create(
@@ -234,11 +249,9 @@ begin
   FDependenciasInyeccion := ADependencias;
   inherited Create(AOwner, APermisos);
   if Assigned(FDependenciasInyeccion.ConsultarEstadosColas) then
-  begin
-    ClientHeight := ClientHeight + MulDiv(24, CurrentPPI, 96);
     FIndicadoresColas := TIndicadoresColasVcl.CrearBarra(
-      Self, FDependenciasInyeccion.ConsultarEstadosColas);
-  end;
+      Self, FDependenciasInyeccion.ConsultarEstadosColas,
+      AjustarAltoColas);
   if Assigned(FDependenciasInyeccion.PartesMeteorologia) and
      Assigned(FDependenciasInyeccion.Meteorologia) then
   begin
@@ -441,8 +454,10 @@ begin
     if (Ubicacion.Empresa = '') or (Ubicacion.Almacen = '') or
        (Ubicacion.Caja = '') then
     begin
-      ShowMessage_fza(SErrorAsignarUbicacionCaja);
+      // FZ-ISSUE-2180: la caja se abría y la venta no se podía cobrar.
+      ShowMessage_fza(SErrorCajaSinUbicacion);
       bContinuar := False;
+      PostMessage(Self.Handle, WM_CLOSE, 0, 0);
     end
     else
       AplicarUbicacionCaja(Ubicacion);
@@ -831,7 +846,25 @@ begin
   rControles.Empresa := lblEmpresa;
   rControles.Tarjetas := FTarjetas;
   MaquetarMenuCaja(Self, rControles);
+  AjustarAltoColas;
   UbicarMeteorologia;
+end;
+
+// FZ-ISSUE-2398: la barra de las colas tapaba la línea de la caja. La
+// ventana crece lo que ocupa la barra, y solo mientras se ve.
+procedure TfrmMtoMenuCaja.AjustarAltoColas;
+var
+  iAltoBarra: Integer;
+begin
+  // Antes de maquetar, las posiciones son las del DFM y no sirven.
+  if Length(FTarjetas) > 0 then
+  begin
+    iAltoBarra := 0;
+    if Assigned(FIndicadoresColas) then
+      iAltoBarra := FIndicadoresColas.AltoVisible;
+    ClientHeight := lblEmpresa.BoundsRect.Bottom +
+      MulDiv(10, CurrentPPI, 96) + iAltoBarra;
+  end;
 end;
 
 procedure TfrmMtoMenuCaja.UbicarMeteorologia;
@@ -929,6 +962,37 @@ begin
   end;
 end;
 
+// FZ-ISSUE-2198: la caja ya se ha arqueado hoy y se vuelve a vender. Se
+// avisa una vez por cierre; la venta entra en el arqueo siguiente.
+procedure TfrmMtoMenuCaja.AvisarVentaTrasArqueo;
+var
+  dCierre: TDateTime;
+  sClave: string;
+  Solicitud: TSolicitudResumenModalArqueo;
+begin
+  if Assigned(FDependenciasInyeccion.Arqueo.Modal) then
+  begin
+    Solicitud := Default(TSolicitudResumenModalArqueo);
+    Solicitud.Empresa := FEmpresa;
+    Solicitud.Almacen := FAlmacen;
+    Solicitud.Caja := FCaja;
+    Solicitud.FechaDesde := DateOf(FFechaCaja);
+    Solicitud.FechaHasta := EndOfTheDay(FFechaCaja);
+    if FDependenciasInyeccion.Arqueo.Modal.UltimoCierreEnRango(
+         Solicitud, dCierre) then
+    begin
+      sClave := FEmpresa + '|' + FAlmacen + '|' + FCaja + '|' +
+        FormatDateTime('yyyymmddhhnnss', dCierre);
+      if sClave <> FUltimoCierreAvisado then
+      begin
+        FUltimoCierreAvisado := sClave;
+        ShowMessage_fza(Format(SAvisoVentaTrasArqueo,
+          [FCaja, FormatDateTime('dd/mm/yyyy hh:nn', dCierre)]));
+      end;
+    end;
+  end;
+end;
+
 procedure TfrmMtoMenuCaja.lblVentasClick(Sender: TObject);
 var
   oAnfitrion: IAnfitrionCajaVentanas;
@@ -940,17 +1004,10 @@ begin
     ShowMessage_fza(SErrorUsuarioNoVigenteCaja);
     Abort;
   end;
-  oOperacion := BuscarOperacionCajaPendiente(Self, nil,
-    FEmpresa, FAlmacen, FCaja);
-  if oOperacion <> nil then
+  if not MostrarOperacionCajaPendiente(Self, FEmpresa, FAlmacen, FCaja) and
+     ConfirmarFechaVenta then
   begin
-    oFormulario := oOperacion.FormularioCaja;
-    oFormulario.WindowState := wsNormal;
-    oFormulario.Show;
-    oFormulario.BringToFront;
-  end
-  else if ConfirmarFechaVenta then
-  begin
+    AvisarVentaTrasArqueo;
     oAnfitrion := ExigirAnfitrionCaja(Application.MainForm);
     oOperacion := oAnfitrion.CrearOperacionCaja(Application, Permisos);
     oFormulario := oOperacion.FormularioCaja;

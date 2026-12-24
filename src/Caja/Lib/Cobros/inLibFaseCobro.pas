@@ -108,6 +108,8 @@ type
 
   TValePromocional = record
     Codigo, Familia, Articulos, Pagina: string;
+    // Lo mismo con los nombres, para el ticket del cliente.
+    TextoFamilia, TextoArticulos: string;
     ReglaEmision: string;
     LineaCanje, ArticuloCanje, DescripcionCanje: string;
     Anulacion: Boolean;
@@ -175,6 +177,8 @@ type
     CanjePromocion: TValePromocional;
     Carnet: TDatosCarnetCaja;
     ResumenCarnet: TResumenCarnetTicket;
+    // Lo que falta por pagar de lo que se deja a crédito (FZ-ISSUE-2034).
+    PendienteAnticipo: Currency;
     PrendasReparacion: TArray<TPrendaVentaReparacion>;
     NombreReparacion: string;
     TelefonoReparacion: string;

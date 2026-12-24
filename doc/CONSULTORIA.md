@@ -15,7 +15,7 @@ independiente.
 
 ## Del diseñador a la ficha de Clientes
 
-1. **Consultoría ▸ Diseñador de consultoría…** abre la biblioteca. Se puede partir de **Nueva consultoría**, de una plantilla o de un borrador guardado en la base conectada. Al elegir **Nueva consultoría**, el diseñador abre **Datos y publicación…** para configurar el primer elemento. Si cancelas, el diseñador sigue abierto. Un proyecto agrupa elementos con nombre propio. Los tipos disponibles son pantalla, listado, modal, análisis, funcionalidad y origen de datos.
+1. **Consultoría ▸ Diseñador de consultoría…** abre la biblioteca, que enseña debajo las promociones publicadas que se están aplicando en caja. Se puede partir de **Nueva consultoría**, de una plantilla o de un borrador guardado en la base conectada. Al elegir **Nueva consultoría**, el diseñador abre **Datos y publicación…** para configurar el primer elemento. Si cancelas, el diseñador sigue abierto. Un proyecto agrupa elementos con nombre propio. Los tipos disponibles son pantalla, listado, modal, análisis, funcionalidad y origen de datos.
 2. En **Proyecto ▸ Datos y publicación…** se eligen el origen, los campos, su orden, el ancho y los rótulos independientes de la lista y de la ficha. El origen puede ser una tabla o vista accesible de la base actual, o un procedimiento declarado de lectura con parámetros de entrada. La edición de filas requiere una pantalla sobre tabla con clave primaria y el permiso correspondiente. Las vistas y los procedimientos se consultan en modo lectura.
 3. Cada elemento elige una unidad de entrada. La plantilla llama a `Consultoria.Mostrar(TLista.Create(Propietario))`. En el menú abre una ventana y en la ficha monta el formulario dentro de la pestaña. Para un destino en Clientes se selecciona el mantenimiento y se indica qué campo del detalle coincide con la clave maestra. Clientes es un destino registrado y puede elegirse con su ficha cerrada.
 4. **Guardar borrador** permite cerrar y volver a abrir el proyecto. **Publicar elemento…** entrega sólo el seleccionado. **Publicar proyecto completo…** presenta el conjunto para confirmarlo. El usuario final ejecuta la versión publicada sin recompilar ViraCash. Despublicar retira el acceso y conserva borradores, tablas y registros. Publicar un origen activa el uso de un objeto que ya existe en la base.
@@ -583,7 +583,9 @@ de fotos y las acciones de la cola son comunes.
 
 1. Crea un elemento de tipo **Funcionalidad** en **Proyecto → Datos y publicación…**. Deja vacíos el origen y el mantenimiento asociado.
 2. Abre **Proyecto → Promociones → Programar promoción del TPV…**. El diseñador crea y vincula la unidad Pascal `PromocionTPV`.
-3. Cambia el código de ejemplo y usa **Proyecto → Publicar elemento…**. El TPV ejecuta la regla automáticamente al abrir el cobro, con los artículos que quedan en el ticket en ese momento.
+3. Cambia el código de ejemplo por el de tu promoción.
+4. Abre **Proyecto → Promociones → Asignar artículos a la promoción…** y carga los artículos que entran en ella, o marca **Todos los artículos elegibles**. Una promoción nueva nace sin artículos y así no rebaja nada, aunque el código los nombre.
+5. Usa **Proyecto → Publicación → Publicar elemento…**. Si la promoción no tiene artículos, el programa avisa antes de publicarla. El TPV ejecuta la regla automáticamente al abrir el cobro, con los artículos que quedan en el ticket en ese momento.
 
 Para llevar cuatro unidades de una selección y pagar tres, indica los códigos de artículo y bonifica al 100 % la unidad más barata de cada grupo de cuatro.
 
@@ -593,7 +595,7 @@ begin
 end.
 ```
 
-Para descontar el 70 % a la unidad más cara de cada pareja, usa `Promocion.Grupos(2, 1, 70, '', True)` o `Promocion.Parejas(70, '', True)`. Una selección vacía incluye todos los artículos elegibles. Los grupos se forman por precio descendente. Las unidades sobrantes de un grupo incompleto siguen a su precio. Con `False` se bonifican las unidades más baratas del grupo.
+Para descontar el 70 % a la unidad más cara de cada pareja, usa `Promocion.Grupos(2, 1, 70, '', True)` o `Promocion.Parejas(70, '', True)`. Una selección vacía en el código incluye todos los artículos asignados a la promoción. Los grupos se forman por precio descendente. Las unidades sobrantes de un grupo incompleto siguen a su precio. Con `False` se bonifican las unidades más baratas del grupo.
 
 El script también puede recorrer las líneas de `1` a `Promocion.NumeroLineas` y leer `Articulo(i)`, `Cantidad(i)` y `Precio(i)`. El precio es unitario, con IVA y con los descuentos que ya tenga la línea. Para reglas propias usa `Descontar(i, unidades, porcentaje)`. La regla puede consultar también `Empresa`, `Almacen` y `Fecha`. Si coinciden varias promociones publicadas, el TPV aplica la que más reduce el total.
 

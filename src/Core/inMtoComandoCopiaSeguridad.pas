@@ -29,7 +29,6 @@ implementation
 
 uses
   System.Classes,
-  inLibCifrado,
   System.IOUtils,
   System.StrUtils,
   System.SysUtils,
@@ -130,18 +129,11 @@ function InterpretarSolicitudPrevia(
   const AParametros: TArray<string>;
   AInstante: TDateTime
 ): TSolicitudComandoCopiaSeguridad;
-var
-  ClavesValidacion: TClavesPredeterminadasCopiaSeguridad;
 begin
-  ClavesValidacion := Default(
-    TClavesPredeterminadasCopiaSeguridad);
-  ClavesValidacion.Contrasena := 'validacion';
-  ClavesValidacion.ClaveCifrada := CifrarAES(
-    ClavesValidacion.Contrasena);
   Result := InterpretarComandoCopiaSeguridad(
     AParametros,
     AInstante,
-    ClavesValidacion);
+    'validacion');
 end;
 
 procedure PrepararDirectorioCopia(const ARutaFichero: string);
@@ -213,64 +205,11 @@ begin
     AError := SysErrorMessage(GetLastError);
 end;
 
-function ObtenerValorOcultoSolicitud(
-  const ASolicitud: TSolicitudComandoCopiaSeguridad): string;
-var
-  iMarcador: Integer;
-  sPrefijo: string;
-  sSufijo: string;
-begin
-  Result := '';
-  iMarcador := Pos('***', ASolicitud.RutaRegistro);
-  if (iMarcador > 0) and
-     (PosEx('***', ASolicitud.RutaRegistro, iMarcador + 3) = 0) then
-  begin
-    sPrefijo := Copy(
-      ASolicitud.RutaRegistro,
-      1,
-      iMarcador - 1);
-    sSufijo := Copy(
-      ASolicitud.RutaRegistro,
-      iMarcador + 3,
-      MaxInt);
-    if StartsText(sPrefijo, ASolicitud.RutaDestino) and
-       EndsText(sSufijo, ASolicitud.RutaDestino) then
-    begin
-      Result := Copy(
-        ASolicitud.RutaDestino,
-        Length(sPrefijo) + 1,
-        Length(ASolicitud.RutaDestino) -
-          Length(sPrefijo) - Length(sSufijo));
-    end;
-  end;
-end;
-
 function OcultarDetalleSolicitud(
   const ADetalle: string;
   const ASolicitud: TSolicitudComandoCopiaSeguridad): string;
-var
-  sDirectorioDestino: string;
-  sDirectorioRegistro: string;
-  sValorOculto: string;
 begin
-  Result := ReplaceText(
-    ADetalle,
-    ASolicitud.RutaDestino,
-    ASolicitud.RutaRegistro);
-  sDirectorioDestino := ExcludeTrailingPathDelimiter(
-    ExtractFilePath(ASolicitud.RutaDestino));
-  sDirectorioRegistro := ExcludeTrailingPathDelimiter(
-    ExtractFilePath(ASolicitud.RutaRegistro));
-  if sDirectorioDestino <> sDirectorioRegistro then
-  begin
-    Result := ReplaceText(
-      Result,
-      sDirectorioDestino,
-      sDirectorioRegistro);
-  end;
-  sValorOculto := ObtenerValorOcultoSolicitud(ASolicitud);
-  if sValorOculto <> '' then
-    Result := ReplaceText(Result, sValorOculto, '***');
+  Result := ADetalle;
   if ASolicitud.Contrasena <> '' then
     Result := ReplaceText(Result, ASolicitud.Contrasena, '***');
 end;
@@ -316,7 +255,7 @@ begin
         0,
         Format(
           SInfoComandoCopiaSeguridadCompletado,
-          [ASolicitud.RutaRegistro]));
+          [ASolicitud.RutaDestino]));
     end
     else
       Result := CrearErrorPublicacion(sError, ASolicitud);
@@ -361,7 +300,7 @@ begin
       ARegistroLog.RegistrarInformacion(
         Format(
           SInfoComandoCopiaSeguridadDestino,
-          [ASolicitud.RutaRegistro]));
+          [ASolicitud.RutaDestino]));
       PrepararDirectorioCopia(ASolicitud.RutaDestino);
       sRutaTemporal := CrearRutaTemporalCopia(
         ASolicitud.RutaDestino);
@@ -503,17 +442,12 @@ function EjecutarConConexion(
   const ARegistroLog: IRegistroLog
 ): TResultadoComandoCopiaSeguridad;
 var
-  oClaves: TClavesPredeterminadasCopiaSeguridad;
   oSolicitud: TSolicitudComandoCopiaSeguridad;
 begin
-  oClaves := Default(TClavesPredeterminadasCopiaSeguridad);
-  oClaves.Contrasena := AConexion.Password;
-  oClaves.ClaveCifrada := CifrarAES(
-    oClaves.Contrasena);
   oSolicitud := InterpretarComandoCopiaSeguridad(
     AParametros,
     AInstante,
-    oClaves);
+    AConexion.Password);
   if oSolicitud.EsValida then
   begin
     Result := EjecutarSolicitudCopiaSeguridad(

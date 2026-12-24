@@ -126,7 +126,7 @@ const
 
   // Pantallas de administración (FZ-ISSUE-028): un usuario que no es
   // administrador solo entra con concesión expresa a su usuario o grupo.
-  PERMISOS_ADMINISTRACION: array[0..40] of string = (
+  PERMISOS_ADMINISTRACION: array[0..41] of string = (
     'menu.mnuEditorPaginas',
     'menu.mnuDisenadorLlamadas',
     'menu.mnuLlamadasCliente',
@@ -148,6 +148,7 @@ const
     'menu.IvasGrupos',
     'menu.Ivas',
     'menu.mnuListadoLibrosIva',
+    'menu.mnuLibroFacturasExpedidas',
     'menu.DistribucionTiendas',
     'menu.ComprasSesiones',
     'menu.mnuCrearArtculosyunpedidoounalbarn',
@@ -182,6 +183,19 @@ const
     'Empresas',
     'Almacenes'
   );
+  // Compras: documentos cuyo contenido son costes (FZ-ISSUE-2170). Los
+  // efectos y las remesas de pago siguen solo con su propio permiso.
+  PANTALLAS_DOCUMENTOS_COMPRA: array[0..8] of string = (
+    'ComprasSesiones',
+    'mnuCrearArtculosyunpedidoounalbarn',
+    'PedidosCompra',
+    'AlbaranesCompra',
+    'DevolucionesCompra',
+    'FacturarAlbaranes1',
+    'FacturasCompra',
+    'ComprasDirectasTerceros',
+    'mnuListadoDocsProveedor'
+  );
 
 procedure ActualizarPermisosAplicacion(const APermisos: IPermisosAplicacion);
 // Relee los permisos: un administrador puede haber desactivado al usuario
@@ -195,6 +209,12 @@ function EsPermisoAdministracion(const ACodigo: string): Boolean;
 function PermisoAusenteCodigo(const ACodigo: string): TPermisoAusente;
 function CodigoPermisoAccionConsultoria(const APagina, AAccion: string): string;
 function EsCodigoPermisoAccionConsultoria(const ACodigo: string): Boolean;
+// AMenu es el código del permiso («menu.X») y ALlamada, la pantalla.
+function EsDocumentoCompra(const AMenu, ALlamada: string): Boolean;
+// El menú y la navegación a una ficha requieren los mismos permisos. A los
+// documentos de compra solo entra quien puede ver costes.
+function PuedeAccederPantalla(const APermisos: IPermisosAplicacion;
+  const AMenu, ALlamada: string): Boolean;
 // Abrir y guardar Parámetros del entorno; la comparten la composición que
 // abre la pantalla y el propio formulario al guardar.
 function PuedeAbrirParametrosAplicacion(
@@ -328,6 +348,34 @@ begin
     Result := paDenegar
   else
     Result := paPermitir;
+end;
+
+function EsDocumentoCompra(const AMenu, ALlamada: string): Boolean;
+var
+  Pantalla: string;
+begin
+  Result := False;
+  for Pantalla in PANTALLAS_DOCUMENTOS_COMPRA do
+    if SameText(AMenu, 'menu.' + Pantalla) or
+       SameText(ALlamada, Pantalla) then
+      Result := True;
+end;
+
+function PuedeAccederPantalla(const APermisos: IPermisosAplicacion;
+  const AMenu, ALlamada: string): Boolean;
+var
+  Consulta: string;
+begin
+  Result := Assigned(APermisos);
+  if Result and (AMenu <> '') then
+    Result := APermisos.TienePermiso(AMenu, PermisoAusenteCodigo(AMenu));
+  if Result and (ALlamada <> '') then
+  begin
+    Consulta := CodigoPermisoMto(ALlamada, apmConsultar);
+    Result := APermisos.TienePermiso(Consulta, PermisoAusenteCodigo(Consulta));
+  end;
+  if Result and EsDocumentoCompra(AMenu, ALlamada) then
+    Result := PuedeVerCostes(APermisos);
 end;
 
 function PuedeAbrirParametrosAplicacion(

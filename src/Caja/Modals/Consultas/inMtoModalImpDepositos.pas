@@ -139,7 +139,11 @@ begin
     Caption := STextoExtractoDeCuentaDelClienteCaja;
   end;
   lblFechas.Caption := STextoTodasLasEmpresasYTiendasCaja;
-  lblFechas.Width := 260;
+  // La ayuda ocupa varias líneas: a la derecha empiezan los botones.
+  lblFechas.AutoSize := False;
+  lblFechas.Properties.WordWrap := True;
+  lblFechas.Width := bedAlmacen.Width;
+  lblFechas.Height := ScaleValue(66);
   lblDesde.Visible := False;
   lblHasta.Visible := False;
   dteDesde.Visible := False;

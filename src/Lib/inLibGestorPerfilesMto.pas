@@ -22,8 +22,8 @@ uses
 
 type
   TSolicitarDestinoPerfilMto = function(
-    const ADescripcion: string;
-    ADescripcionEditable: Boolean;
+    const AExplicacion: string;
+    ARestablecer: Boolean;
     out APermisos: string
   ): Boolean of object;
 
@@ -98,7 +98,7 @@ type
       const APermisos: string;
       APerfiles: TPerfilList);
     function GrabarLayout(const ADescripcion: string): Boolean;
-    procedure ResetearLayout(const ADescripcion: string);
+    function ResetearLayout(const ADescripcion: string): Boolean;
     procedure AbrirPerfiles(
       AVisible: Boolean;
       const ANombreDataModule: string);
@@ -511,11 +511,12 @@ begin
   end;
 end;
 
-procedure TGestorPerfilesMto.ResetearLayout(
-  const ADescripcion: string);
+function TGestorPerfilesMto.ResetearLayout(
+  const ADescripcion: string): Boolean;
 var
   sPermisos: string;
 begin
+  Result := False;
   if Assigned(FSolicitarDestino) and
      FSolicitarDestino(
        ADescripcion, True, sPermisos) then
@@ -531,6 +532,7 @@ begin
       sPermisos, ClaveAspecto);
     if Assigned(FBorrarGuias) then
       FBorrarGuias;
+    Result := True;
   end;
 end;
 

@@ -557,7 +557,13 @@ begin
   // las precargas de los Mto; los administradores quedan exentos y solo
   // ellos pueden editarlo (véase UsuarioPuedeEditarParametro).
   RegistrarParametro('Seguridad', 'appRestringirEmpAlmCaja',
-    'Restringir consultas a la empresa/almacén/caja del usuario',
+    'Restringir consultas de documentos y operaciones a la ' +
+    'empresa/almacén/caja del usuario (las existencias se ven de todas)',
+    tpBoolean, 'False');
+  // FZ-ISSUE-2216: para el grupo o el usuario de la central.
+  RegistrarParametro('Seguridad', 'appRestringirSoloEmpresa',
+    'Con las consultas restringidas, ver todos los almacenes y cajas de ' +
+    'la empresa del usuario (para la central)',
     tpBoolean, 'False');
 
   // --- Base de datos ---

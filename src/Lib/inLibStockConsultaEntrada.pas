@@ -38,6 +38,7 @@ type
     FRepositorio: IRepositorioEntradaStock;
     FValidador: IArticulosValidador;
     FVista: IVistaEntradaStock;
+    procedure SenalarPartidaLeida(const AResolucion: TArtResolucionEntrada);
   public
     constructor Create(
       const ARepositorio: IRepositorioEntradaStock;
@@ -64,6 +65,14 @@ begin
   FRepositorio := ARepositorio;
   FValidador := AValidador;
   FVista := AVista;
+end;
+
+procedure TAplicacionEntradaStock.SenalarPartidaLeida(
+  const AResolucion: TArtResolucionEntrada);
+begin
+  if AResolucion.Encontrado and (AResolucion.CodigoSku <> '') and
+     (AResolucion.Lote <> '') then
+    FVista.SenalarPartida(AResolucion.CodigoSku, AResolucion.Lote);
 end;
 
 procedure TAplicacionEntradaStock.ProcesarTexto(
@@ -97,9 +106,13 @@ begin
             Codigos.Add(Coincidencia.CodigoArticulo);
         end;
         if Codigos.Count = 1 then
+        begin
           FVista.AplicarArticulo(
             Coincidencias[0].CodigoArticulo,
-            Coincidencias[0].CodigoSku)
+            Coincidencias[0].CodigoSku);
+          if Coincidencias[0].CodigoSku <> '' then
+            SenalarPartidaLeida(FValidador.ResolverCodigoBarras(sEntrada));
+        end
         else
           FVista.MostrarCoincidencias(Coincidencias, sEntrada);
       finally
@@ -116,9 +129,12 @@ var
 begin
   Resolucion := FValidador.ResolverCodigoBarras(ACodigo);
   if Resolucion.Encontrado then
+  begin
     FVista.AplicarArticulo(
       Resolucion.CodigoArticulo,
-      Resolucion.CodigoSku)
+      Resolucion.CodigoSku);
+    SenalarPartidaLeida(Resolucion);
+  end
   else
     FVista.MostrarCodigoBarrasNoEncontrado(ACodigo);
 end;

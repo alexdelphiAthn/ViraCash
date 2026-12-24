@@ -1078,7 +1078,8 @@ begin
   Result := Assigned(Permisos) and
     Permisos.TienePermiso('menu.' + ACall, paPermitir) and
     Permisos.TienePermiso(CodigoPermisoMto(ACall, apmInsertar),
-      paPermitir);
+      paPermitir) and
+    (not EsDocumentoCompra('', ACall) or PuedeVerCostes(Permisos));
 end;
 
 procedure TfrmMtoDocumentosTrabajo.AbrirDocumentoDestino(

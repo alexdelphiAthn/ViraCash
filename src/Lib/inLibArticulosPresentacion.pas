@@ -21,6 +21,10 @@ uses
   inLibArticulosFiltro,
   inLibArticulosPresentacionIntf;
 
+const
+  // Prefijo de los codigos provisionales pendientes de rellenar.
+  PREFIJO_CODIGO_PENDIENTE = '_FAB_';
+
 type
   // Recuento de la verificacion de codigos de barras de un articulo.
   TResumenCodigosBarrasArticulo = record
@@ -67,8 +71,6 @@ uses
   inLibMsgArticulos;
 
 const
-  // Prefijo de los codigos provisionales pendientes de rellenar.
-  PREFIJO_CODIGO_PENDIENTE = '_FAB_';
   LONGITUD_HEX = 7;
   UMBRAL_LUMINANCIA_OSCURA = 128;
 
@@ -160,6 +162,16 @@ var
   oDetalle: TDetalleSkuTarifaArticulo;
   sTalla: string;
 
+  function TieneVariante(const ATalla: string): Boolean;
+  var
+    oFila: TDetalleSkuTarifaArticulo;
+  begin
+    Result := False;
+    for oFila in ADetalles do
+      if SameText(Trim(oFila.Talla), ATalla) then
+        Result := True;
+  end;
+
   procedure AnadirTalla(const ATalla: string);
   var
     iOpcion: Integer;
@@ -173,6 +185,7 @@ var
         Trim(ACodigoArticulo) + '/*/' + ATalla;
       AOpciones[iOpcion].Talla := ATalla;
       AOpciones[iOpcion].EsTalla := True;
+      AOpciones[iOpcion].SinVariante := not TieneVariante(ATalla);
     end;
   end;
 

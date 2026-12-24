@@ -188,6 +188,7 @@ type
     procedure SanearDescuentoTarifa;
     procedure ValidarCompraTarifa;
     procedure IncorporarProveedorTarifa;
+    procedure RestringirDetallesUsuario;
 
   public
     procedure PoblarCdsEtiquetasArtDesdeUniQuery;
@@ -261,6 +262,7 @@ type
     // FZ-ISSUE-172.
     OnCodigoBarrasRepetido: TAvisarCodigoBarrasRepetido;
     OnCodigoBarrasGs1: TAvisarCodigoBarrasGs1;
+    OnCodigoBarrasNoValido: TAvisarCodigoBarrasGs1;
     OnValidacionDatosArticulo: TNotificarValidacionArticulo;
     function CodigoArticuloExiste(const ACodigo: string): Boolean;
     // Siguiente código libre para un código repetido: si acaba en cifras,
@@ -304,7 +306,7 @@ uses
 
   System.Diagnostics,
   UniDataAperturaConsultas,
-  inLibCadenas, inLibDatasets,
+  inLibCadenas, inLibDatasets, inLibFiltroUsuario,
   inLibLogIntf,
   inLibPrestaShopColaSenal,
   UniDataPrestaShopEncolado,
@@ -313,6 +315,7 @@ uses
   UniDataTarifas, inLibMsgArticulos, inLibErroresBBDD,
   inLibTraspasosPendientesTexto,
   inLibTrazabilidad, inLibMsgTrazabilidad, inLibEAN13,
+  inLibArticulosPresentacion,
   UniDataStockConsultaRepositorio, inLibStockConsultaPersistenciaIntf;
 
 const
@@ -898,6 +901,15 @@ begin
     // genera ViraCash (21...) no avisan
     if Assigned(OnCodigoBarrasGs1) and EsCodigoGs1Asignado(fldCB.AsString) then
       OnCodigoBarrasGs1(fldCB.AsString);
+    // FZ-ISSUE-2339: se graba, porque puede ser un código propio, pero se
+    // avisa: con el dígito de control mal, el lector no lo lee.
+    if Assigned(OnCodigoBarrasNoValido) and
+       MatchText(Trim(DataSet.FieldByName('TIPO_CODIGO_CB').AsString),
+         ['', 'EAN13']) and
+       (Pos(PREFIJO_CODIGO_PENDIENTE, fldCB.AsString) <> 1) and
+       not EsEAN13Valido(fldCB.AsString) and
+       not EsEAN8Valido(fldCB.AsString) then
+      OnCodigoBarrasNoValido(fldCB.AsString);
   end;
   if fldSku <> nil then
   begin
@@ -1123,6 +1135,16 @@ var
   ProveedorExcluido: string;
 begin
   inherited;
+  // FZ-ISSUE-2341: avisar antes de que lo rechace la clave de la tabla.
+  if ((DataSet.State = dsInsert) or
+      (VarToStr(DataSet.FieldByName('CODIGO_PRV_PRV').OldValue) <>
+       DataSet.FieldByName('CODIGO_PRV_PRV').AsString)) and
+     ExisteFila('SELECT 1 FROM fza_articulos_proveedores ' +
+       'WHERE CODIGO_PRV_AP = :P AND CODIGO_ART_AP = :A',
+       [DataSet.FieldByName('CODIGO_PRV_PRV').AsString,
+        DataSet.FieldByName('CODIGO_ART_ART').AsString]) then
+    raise EValidacionBBDD.CreateFmt(SErrorProveedorRepetidoArticulo,
+      [DataSet.FieldByName('CODIGO_PRV_PRV').AsString]);
   // El modelo/referencia del proveedor entra en el codigo de articulo.
   QuitarBarraSkuCampo(DataSet, 'REF_PROVEEDOR');
   if DataSet.FieldByName('ESPROVEEDORPRINCIPAL').AsString = 'S' then
@@ -1580,7 +1602,16 @@ begin
   else
     unqryProveedoresArticulos.FindField(
       'ESPROVEEDORPRINCIPAL').AsString := 'N';
-  unqryProveedoresArticulos.Post;
+  try
+    unqryProveedoresArticulos.Post;
+  except
+    on EValidacionBBDD do
+    begin
+      // La fila la ha puesto el buscador: no queda a medias.
+      unqryProveedoresArticulos.Cancel;
+      raise;
+    end;
+  end;
 end;
 
 procedure TdmArticulos.AbrirMarcaReparacion(DataSet: TDataSet);
@@ -1630,6 +1661,33 @@ begin
   // El detalle de atributos sigue al SKU activo (master) para mostrar sólo
   // las filas del SKU posicionado en la rejilla superior.
   unqryDetallesAtributos.MasterSource := dsSkus;
+  RestringirDetallesUsuario;
+end;
+
+// FZ-ISSUE-2166: con las consultas restringidas, las ventas y los
+// movimientos de la ficha son solo los de la empresa y almacén del usuario.
+procedure TdmArticulos.RestringirDetallesUsuario;
+var
+  sFiltroAlmacen: string;
+  sFiltroVentas: string;
+begin
+  unqryMovimientosArticulos.SQL.Text := InyectarFiltroSql(
+    unqryMovimientosArticulos.SQL.Text,
+    SqlFiltroEmpAlmCaja(ContextoSesion, ParametrosApp,
+      'CODIGO_EMP_MOV', 'CODIGO_ALM_MOV', ''));
+  sFiltroVentas := SqlFiltroEmpAlmCaja(ContextoSesion, ParametrosApp,
+    'f.CODIGO_EMP_FAC', '', '');
+  // La vista de líneas no trae el almacén: se comprueba en la tabla.
+  sFiltroAlmacen := SqlFiltroEmpAlmCaja(ContextoSesion, ParametrosApp,
+    '', 'R.CODIGO_ALM_FACLIN', '');
+  if sFiltroAlmacen <> '' then
+    sFiltroVentas := sFiltroVentas +
+      ' AND EXISTS (SELECT 1 FROM fza_facturas_lineas R ' +
+      'WHERE R.SERIE_FAC_FACLIN = l.SERIE_FAC_FACLIN ' +
+      'AND R.NUMERO_FAC_FACLIN = l.NUMERO_FAC_FACLIN ' +
+      'AND R.LINEA_FACLIN = l.LINEA_FACLIN' + sFiltroAlmacen + ')';
+  unqryLinFacturasArticulos.SQL.Text := InyectarFiltroSql(
+    unqryLinFacturasArticulos.SQL.Text, sFiltroVentas);
 end;
 
 procedure TdmArticulos.AsignarMaestroCabecera(ADataSource: TDataSource);

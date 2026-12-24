@@ -67,7 +67,8 @@ resourcestring
     'Fecha de entrega: __________________________';
   SNotaHojaRutaTransito =
     'Documento de transporte, no factura. Al cambiar de empresa, la TA' +
-    ' se genera al recepcionar y se factura desde Facturas proforma.';
+    ' se genera al recepcionar y se factura desde Facturación entre ' +
+    'empresas.';
   SNotaCotejoHojaRuta =
     'Coteje por número de carga y SKU. En Recepcionar con incidencias ' +
     'anote las unidades recibidas, deterioradas y perdidas.';
@@ -1590,6 +1591,99 @@ resourcestring
     'Interacción de salida incompleta';
   SSeleccioneEstadoSolicitud =
     'Seleccione al menos un estado para generar el listado.';
+  SErrorCajaSinUbicacion =
+    'Su usuario no tiene empresa, almacén y caja asignados, y no puede ' +
+    'abrir la caja.' + sLineBreak +
+    'Un administrador se los puede poner en Otros > Usuarios, Grupos y ' +
+    'Perfiles > Usuarios, con «Almacén / Caja».';
+  SInfoArqueoGrabado =
+    'Arqueo %s grabado. La caja queda cerrada hasta el %s.' + sLineBreak +
+    'Lo que se venda a partir de ahora entrará en el arqueo siguiente.';
+  SAvisoVentaTrasArqueo =
+    'La caja %s ya está arqueada hasta el %s.' + sLineBreak +
+    'Las ventas que haga ahora entrarán en el arqueo siguiente: ' +
+    'recuerde grabar otro al terminar.';
+  SErrorPermisoImportesArqueoCaja =
+    'Su usuario hace el arqueo sin ver los importes del sistema. Por ' +
+    'eso no puede abrir la tira de caja ni los arqueos ' +
+    'anteriores.' + sLineBreak +
+    'Si los necesita, pídaselos a su encargado.';
+  SInfoDesgloseEfectivoDesactivado =
+    'El desglose de billetes y monedas está desactivado.' + sLineBreak +
+    'Se activa en Parámetros de Caja, con «Recuento detallado de ' +
+    'billetes y monedas».';
+  STextoDocumentoOrigenCaja =
+    'Documento de origen';
+  STextoUnidadesPrestadasCaja =
+    'Uds. prestadas';
+  STextoValorPrestadoCaja =
+    'Valor prestado';
+  SSinOperacionesPeriodoCaja =
+    'Sin operaciones en el periodo';
+  SNotaOrigenDevolucionCaja =
+    'Origen:';
+  SNotaPrestadoCaja =
+    'Uds. / valor:';
+  SCaptionDtoPromocionCobroCaja =
+    'Dto. con promo %s';
+  SCaptionDtoValePromocionalCobroCaja =
+    'Dto. con vale promocional';
+  SAvisoPromocionSinArticulos =
+    'La promoción «%s» no tiene artículos asignados: no rebajará ' +
+    'ninguna venta ni emitirá vales. Asígnelos en Proyecto > ' +
+    'Promociones > Asignar artículos a la promoción…';
+  SAvisoReposicionYaPedida =
+    'Ya hay reposiciones de las ventas de este periodo con estos ' +
+    'artículos:';
+  SDetalleReposicionYaPedida =
+    '%s: cantidad %s en %s';
+  SCaptionPromocionesPublicadas =
+    'Promociones publicadas: se aplican en caja';
+  SInfoSinPromocionesPublicadas =
+    'No hay ninguna promoción publicada';
+  SDetallePromocionPublicada =
+    '%s · proyecto %s · %s';
+  SPromocionTodosArticulos =
+    'todos los artículos';
+  SPromocionNumeroArticulos =
+    'artículos asignados: %d';
+  SPromocionNingunArticulo =
+    'sin artículos: no rebaja nada';
+  SBotonNuevaPromocion =
+    'Nueva promoción…';
+  STituloAsistentePromocion =
+    'Nueva promoción';
+  SEtiquetaNombrePromocion =
+    'Nombre de la promoción';
+  SEtiquetaUnidadesPromocion =
+    'Unidades que se lleva';
+  SEtiquetaPagadasPromocion =
+    'Unidades que paga';
+  SEtiquetaPorcentajePromocion =
+    'Descuento en las demás (%)';
+  SEtiquetaDesdePromocion =
+    'Desde (vacío: ya)';
+  SEtiquetaHastaPromocion =
+    'Hasta, incluido (vacío: sin fin)';
+  SAyudaAsistentePromocion =
+    'Lleva 3 y paga 2: 3, 2 y 100 %. Segunda unidad a mitad de precio: ' +
+    '2, 1 y 50 %. Rebaja del 20 %: 1, 0 y 20 %. El descuento se aplica ' +
+    'a las unidades más baratas. A continuación elegirá los artículos.';
+  SBotonArticulosAsistentePromocion =
+    'Elegir artículos…';
+  SErrorNombrePromocionVacio =
+    'Escriba un nombre para la promoción.';
+  SErrorNombrePromocionRepetido =
+    'Ya existe un proyecto llamado «%s». Escriba otro nombre.';
+  SErrorUnidadesPromocion =
+    'Las unidades que paga deben ser menos que las que se lleva.';
+  SErrorPorcentajePromocion =
+    'El descuento debe ser mayor que 0 y no pasar de 100.';
+  SErrorFechasPromocion =
+    'La fecha final no puede ser anterior a la inicial.';
+  SPreguntaPublicarPromocion =
+    'La promoción «%s» se ha guardado. ¿Desea publicarla para que se ' +
+    'aplique en caja?';
 
 implementation
 

@@ -53,6 +53,9 @@ procedure DescifrarCopiaSeguridadDesdeFichero(
   AOnEtapa: TEtapaAperturaCopiaEvent = nil);
 procedure DescifrarModeloDistribucion(
   const ARutaModelo, ARutaSql: string);
+// Carpeta temporal del usuario: lo que aún no está cifrado no debe pasar por
+// la carpeta de destino, que puede ser de red.
+function CrearRutaTemporalPrivada(const APrefijo: string): string;
 function DesempaquetarCopiaSeguridadZip(
   const ADatos: TBytes
 ): TBytes;
@@ -461,6 +464,13 @@ begin
     sDirectorio := GetCurrentDir;
   Result := TPath.Combine(
     sDirectorio,
+    APrefijo + TGUID.NewGuid.ToString + '.tmp');
+end;
+
+function CrearRutaTemporalPrivada(const APrefijo: string): string;
+begin
+  Result := TPath.Combine(
+    TPath.GetTempPath,
     APrefijo + TGUID.NewGuid.ToString + '.tmp');
 end;
 
@@ -875,12 +885,8 @@ begin
     raise ECifradoCopia.Create(SErrorContrasenaCopiaVacia);
   end;
   sRutaDestinoCompleta := ExpandFileName(ARutaDestino);
-  sRutaZip := CrearRutaTemporalJuntoA(
-    sRutaDestinoCompleta,
-    'viracash_zip_');
-  sRutaCifrado := CrearRutaTemporalJuntoA(
-    sRutaDestinoCompleta,
-    'viracash_cifrado_');
+  sRutaZip := CrearRutaTemporalPrivada('viracash_zip_');
+  sRutaCifrado := CrearRutaTemporalPrivada('viracash_cifrado_');
   sRutaSobre := CrearRutaTemporalJuntoA(
     sRutaDestinoCompleta,
     'viracash_sobre_');

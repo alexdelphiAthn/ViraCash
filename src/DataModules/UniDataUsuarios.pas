@@ -22,6 +22,8 @@ uses
   inLibUser, UniDataConn;
 
 type
+  TConfirmarUsuario = reference to function(const AUsuario: string): Boolean;
+
   TdmUsuarios = class(TdmBase)
     unqryGrupos: TUniQuery;
     dsGrupos: TDataSource;
@@ -30,8 +32,14 @@ type
     procedure unqryTablaGBeforePost(DataSet: TDataSet);
     procedure unqryTablaGAfterInsert(DataSet: TDataSet);
     procedure unqryTablaGAfterPost(DataSet: TDataSet);
+    procedure unqryTablaGBeforeDelete(DataSet: TDataSet);
     procedure DataModuleCreate(Sender: TObject);
   private
+    FAvisarSinUbicacion: Boolean;
+    FConfirmarDesactivarPropio: TConfirmarUsuario;
+    function EsGrupoAdministrador(const AGrupo: string): Boolean;
+    function HayOtroAdministrador(const AUsuario: string): Boolean;
+    procedure ValidarPerdidaAcceso(ADataSet: TDataSet);
     procedure ValidarUbicacionDefecto(ADataSet: TDataSet);
     function UsuarioEsGrupo(sUsuario:string):boolean;
   public
@@ -40,12 +48,15 @@ type
     // FZ-ISSUE-1023: la razón social viene del JOIN de vi_usuarios y no se
     // graba (SQLUpdate solo toca fza_usuarios); se alinea con la empresa.
     procedure ActualizarRazonSocialEmpresa;
+    // La pantalla pregunta antes de que alguien desactive su usuario.
+    property ConfirmarDesactivarPropio: TConfirmarUsuario
+      read FConfirmarDesactivarPropio write FConfirmarDesactivarPropio;
   end;
 
 implementation
 
 uses
-  System.Variants, inLibCadenas, inLibMsgConfiguracion,
+  System.Variants, inLibCadenas, inLibErroresBBDD, inLibMsgConfiguracion,
   inLibContextoSesionIntf, UniDataUbicacionSesion;
 
 {%CLASSGROUP 'Vcl.Controls.TControl'}
@@ -138,6 +149,84 @@ procedure TdmUsuarios.unqryTablaGAfterPost(DataSet: TDataSet);
 begin
   // La consulta de refresco relee las columnas derivadas de vi_usuarios.
   unqryTablaG.RefreshRecord;
+  if FAvisarSinUbicacion then
+  begin
+    FAvisarSinUbicacion := False;
+    NotificarError(Format(SAvisoUsuarioSinUbicacion,
+      [DataSet.FieldByName('USUARIO_USU').AsString]));
+  end;
+end;
+
+// FZ-ISSUE-2183: al borrarlo se perdía quién hizo sus operaciones, y otro
+// usuario con el mismo nombre parecía su autor.
+procedure TdmUsuarios.unqryTablaGBeforeDelete(DataSet: TDataSet);
+const
+  SQL_USOS: array[0..5] of string = (
+    'SELECT 1 FROM fza_caja_operaciones WHERE USUARIO_ALTA = :U',
+    'SELECT 1 FROM fza_caja_arqueos WHERE USUARIO_ALTA = :U',
+    'SELECT 1 FROM fza_facturas WHERE USUARIO_ALTA = :U',
+    'SELECT 1 FROM fza_albaranes WHERE USUARIO_ALTA = :U',
+    'SELECT 1 FROM fza_albaranes_compra WHERE USUARIO_ALTA = :U',
+    'SELECT 1 FROM fza_facturas_compra WHERE USUARIO_ALTA = :U');
+var
+  sSql: string;
+  sUsuario: string;
+begin
+  sUsuario := DataSet.FieldByName('USUARIO_USU').AsString;
+  if (DataSet.FieldByName('ESACTIVO_USU').AsString = 'S') and
+     EsGrupoAdministrador(DataSet.FieldByName('GRUPO_USU').AsString) and
+     not HayOtroAdministrador(sUsuario) then
+    raise EValidacionBBDD.CreateFmt(SErrorUnicoAdministrador, [sUsuario]);
+  for sSql in SQL_USOS do
+  begin
+    if ExisteFila(sSql, [sUsuario]) then
+      raise EValidacionBBDD.CreateFmt(SErrorBorrarUsuarioConOperaciones,
+        [sUsuario]);
+  end;
+end;
+
+function TdmUsuarios.EsGrupoAdministrador(const AGrupo: string): Boolean;
+begin
+  Result := ExisteFila('SELECT 1 FROM fza_usuarios_grupos ' +
+    'WHERE GRUPO_USUGRP = :G AND ESGRUPOADMINISTRADOR_USUGRP = ''S''',
+    [AGrupo]);
+end;
+
+function TdmUsuarios.HayOtroAdministrador(const AUsuario: string): Boolean;
+begin
+  Result := ExisteFila('SELECT 1 FROM fza_usuarios U ' +
+    'JOIN fza_usuarios_grupos G ON G.GRUPO_USUGRP = U.GRUPO_USU ' +
+    'WHERE U.ESACTIVO_USU = ''S'' ' +
+    'AND G.ESGRUPOADMINISTRADOR_USUGRP = ''S'' ' +
+    'AND U.USUARIO_USU <> :U', [AUsuario]);
+end;
+
+// FZ-ISSUE-2256: un administrador se desactivaba a sí mismo sin aviso, y con
+// uno solo el programa quedaba sin nadie que lo gestionara.
+procedure TdmUsuarios.ValidarPerdidaAcceso(ADataSet: TDataSet);
+var
+  bEraActivo: Boolean;
+  bSigueActivo: Boolean;
+  oGrupo: TField;
+  sUsuario: string;
+begin
+  if ADataSet.State = dsEdit then
+  begin
+    sUsuario := ADataSet.FieldByName('USUARIO_USU').AsString;
+    oGrupo := ADataSet.FieldByName('GRUPO_USU');
+    bEraActivo :=
+      VarToStr(ADataSet.FieldByName('ESACTIVO_USU').OldValue) = 'S';
+    bSigueActivo := ADataSet.FieldByName('ESACTIVO_USU').AsString = 'S';
+    if bEraActivo and EsGrupoAdministrador(VarToStr(oGrupo.OldValue)) and
+       not (bSigueActivo and EsGrupoAdministrador(oGrupo.AsString)) and
+       not HayOtroAdministrador(sUsuario) then
+      raise EValidacionBBDD.CreateFmt(SErrorUnicoAdministrador, [sUsuario]);
+    if bEraActivo and not bSigueActivo and
+       SameText(sUsuario, IdentidadSesion.Usuario) and
+       Assigned(FConfirmarDesactivarPropio) and
+       not FConfirmarDesactivarPropio(sUsuario) then
+      Abort;
+  end;
 end;
 
 procedure TdmUsuarios.ValidarUbicacionDefecto(ADataSet: TDataSet);
@@ -179,10 +268,11 @@ var
   bError:Boolean;
 begin
   inherited;
-  // Insert vacío (accidental): cancelar sin error
+  // FZ-ISSUE-2184: Grabar un alta vacía no hacía nada ni decía qué faltaba.
   if (DataSet.State = dsInsert) and
      (Trim(unqryTablaG.FindField('USUARIO_USU').AsString) = '') then
-    Abort;
+    raise ECampoObligatorioBBDD.Create('USUARIO_USU',
+      Format(SErrorBBDDCampoObligatorio, [SEtiquetaNombreUsuario]));
   bError := False;
   sUsuario := Trim(unqryTablaG.FindField('USUARIO_USU').AsString);
   if (sUsuario = '') or
@@ -218,8 +308,14 @@ begin
     Abort;
   if DataSet = unqryTablaG then
   begin
+    ValidarPerdidaAcceso(DataSet);
     ValidarUbicacionDefecto(DataSet);
     ActualizarRazonSocialEmpresa;
+    // FZ-ISSUE-2180: sin tienda se podía preparar la venta y no cobrarla.
+    FAvisarSinUbicacion := (DataSet.State = dsInsert) and
+      ((Trim(DataSet.FieldByName('EMPRESA_DEFECTO_USU').AsString) = '') or
+       (Trim(DataSet.FieldByName('ALMACEN_DEFECTO_USU').AsString) = '') or
+       (Trim(DataSet.FieldByName('CAJA_DEFECTO_USU').AsString) = ''));
   end;
 end;
 

@@ -21,6 +21,8 @@ interface
 const
   PARAMETRO_LISTAS_REGALOS = 'appListasRegalos';
   PARAMETRO_CLAVE_LISTAS_REGALOS = 'appPrestaShopClaveListasRegalos';
+  // Fila de fza_winforms que crean sus scripts.
+  PANTALLA_LISTAS_REGALOS = 'ListasRegalosPrestaShop';
 
   ESTADO_LISTA_ABIERTA = 'ABIERTA';
   ESTADO_LISTA_CERRADA = 'CERRADA';

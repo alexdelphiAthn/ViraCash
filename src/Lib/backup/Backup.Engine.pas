@@ -168,6 +168,9 @@ type
     FExcludeTables: TStringList;
     FDataFilters: TStringList;
     FOnProgress: TBackupProgressEvent;
+    FEtapa: string;
+    FPasoEtapa: Integer;
+    FTotalEtapas: Integer;
     FFilasGlobalTotal: Integer;
     FFilasProcesadas: Integer;
     procedure BackupTables;
@@ -205,6 +208,7 @@ uses
 
 const
   BYTES_ENTRE_PROGRESO_RESTAURACION = 4 * 1024 * 1024;
+  FILAS_ENTRE_AVISOS = 2000;
   CABECERA_COPIA_VIRACASH = '-- Backup generado:';
   CABECERA_BASE_DATOS_VIRACASH = '-- Base de datos:';
   IDENTIFICADOR_COPIA_VIRACASH = '-- FZAM_COPIA_SEGURIDAD_SQL';
@@ -1273,6 +1277,9 @@ end;
 procedure TDBBackupEngine.DoProgress(const AEtapa: string;
                                      APaso, ATotal: Integer);
 begin
+  FEtapa := AEtapa;
+  FPasoEtapa := APaso;
+  FTotalEtapas := ATotal;
   if Assigned(FOnProgress) then
     FOnProgress(AEtapa, APaso, ATotal,
                 FFilasProcesadas, FFilasGlobalTotal);
@@ -1281,6 +1288,9 @@ end;
 procedure TDBBackupEngine.RegistrarFilaDatos;
 begin
   Inc(FFilasProcesadas);
+  // Una tabla grande tarda minutos: que la barra avance dentro de ella.
+  if FFilasProcesadas mod FILAS_ENTRE_AVISOS = 0 then
+    DoProgress(FEtapa, FPasoEtapa, FTotalEtapas);
 end;
 
 procedure TDBBackupEngine.ContarFilasTotal;

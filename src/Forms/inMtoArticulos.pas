@@ -588,6 +588,7 @@ type
     procedure OnAfterScrollArticulos(DataSet: TDataSet);
     procedure BtnAddPropClick(Sender: TObject);
     procedure PropiedadesModificadas(Sender: TObject);
+    procedure EdicionArticuloCancelada(DataSet: TDataSet);
     function AltaArticuloEnCurso: Boolean;
     function CodigoArticuloStock: string;
     procedure ComprobarCodigoArticuloDiferido;
@@ -600,6 +601,9 @@ type
     procedure AvisarCodigoBarrasRepetido(
       const AExistente: TCodigoBarrasRepetido);
     procedure AvisarCodigoBarrasGs1(const ACodigo: string);
+    procedure AvisarCodigoBarrasNoValido(const ACodigo: string);
+    // El dataset está grabando: el aviso se deja para después.
+    procedure AvisarTrasGrabar(const AMensaje: string);
   protected
     procedure AplicarBusquedaLista(const ABusqueda: string); override;
     function PrepararFichaDesdeListaFiltrada: Boolean; override;
@@ -684,7 +688,7 @@ uses
   inMtoModalMovimientosArticuloColor,
   UniDataFiltroArticulosRepositorio,
   inMtoArticulosNavegacionFacturasVcl,
-  inLibMenuColumnasRejillaVcl,
+  inLibMenuColumnasRejillaVcl, inLibFiltroUsuario,
   System.Diagnostics,   // TStopwatch
   inLibMsgArticulos, inLibMsgComun, inLibErroresBBDD, inLibArticulosGuardado;
 
@@ -695,13 +699,15 @@ var
   oConsulta, oConsultaHorizontal: TDataSet;
   aInfoTallas: TArray<TInfoColumna>;
   aTallas: TArray<string>;
-  sArticulo, sSku: string;
+  sArticulo, sFiltro, sSku: string;
   i: Integer;
 begin
   if dsTablaG.DataSet.Active and not dsTablaG.DataSet.IsEmpty and
     (dsTablaG.DataSet.State <> dsInsert) then
   begin
     ResolverArtSkuActivo(sArticulo, sSku);
+    sFiltro := SqlFiltroEmpAlmCaja(ContextoSesion, ParametrosApp,
+      'M.CODIGO_EMP_MOV', 'M.CODIGO_ALM_MOV', '');
     // Mismas tallas y orden de columnas que la consulta de stock (Ctrl+U).
     aInfoTallas := CrearServiciosStockConsultaUniDAC(
       ConexionPrincipal).Pivote.ListarTallas(sArticulo, nil);
@@ -710,10 +716,10 @@ begin
       aTallas[i] := aInfoTallas[i].Texto;
     oConsultaHorizontal := nil;
     oConsulta := ConsultarMovimientosArticuloColor(ConexionPrincipal,
-      sArticulo);
+      sArticulo, sFiltro);
     try
       oConsultaHorizontal := ConsultarMovimientosArticuloHorizontal(
-        ConexionPrincipal, sArticulo, aTallas);
+        ConexionPrincipal, sArticulo, aTallas, sFiltro);
       TfrmModalMovimientosArticuloColor.Ejecutar(Self, oConsulta,
         oConsultaHorizontal, aTallas, sArticulo,
         dsTablaG.DataSet.FieldByName('DESCRIPCION_ART').AsString, sSku);
@@ -1495,7 +1501,8 @@ end;
 function TfrmMtoArticulos.HayEditorGridModificado: Boolean;
 begin
   Result := inherited HayEditorGridModificado or
-    (Assigned(FGestorProp) and FGestorProp.Modificado);
+    (Assigned(FGestorProp) and FGestorProp.Modificado) or
+    (Assigned(FGestorVar) and FGestorVar.Modificado);
 end;
 
 procedure TfrmMtoArticulos.btnStockExportarExcelClick(Sender: TObject);
@@ -2069,6 +2076,7 @@ begin
     ConfirmarDesactivacionWebArticulo);
   dmmArticulos.OnCodigoBarrasRepetido := AvisarCodigoBarrasRepetido;
   dmmArticulos.OnCodigoBarrasGs1 := AvisarCodigoBarrasGs1;
+  dmmArticulos.OnCodigoBarrasNoValido := AvisarCodigoBarrasNoValido;
   FCodigosBarrasPersistencia :=
     CrearArticulosCodigosBarrasPersistenciaUniDAC(ConexionPrincipal);
   pmColorSkus.OnPopup := AjustarMenuColorSkus;
@@ -2430,6 +2438,20 @@ begin
     FDependencias.Variaciones,
     IdentidadSesion.Usuario
   );
+  FGestorVar.AsignarAlModificar(PropiedadesModificadas);
+  dmmArticulos.unqryTablaG.AfterCancel := EdicionArticuloCancelada;
+end;
+
+// Las colecciones elegidas y no grabadas vuelven a lo que tiene el artículo.
+procedure TfrmMtoArticulos.EdicionArticuloCancelada(DataSet: TDataSet);
+begin
+  if Assigned(FGestorVar) and FGestorVar.Modificado and
+     not DataSet.IsEmpty then
+  begin
+    FGestorVar.CargarVariaciones(
+      DataSet.FieldByName('CODIGO_ART_ART').AsString);
+    ActualizarVisibilidadVariaciones;
+  end;
 end;
 
 procedure TfrmMtoArticulos.BtnAddPropClick(Sender: TObject);
@@ -2850,15 +2872,24 @@ end;
 // FZ-ISSUE-307: informativo y diferido (fuera del BeforePost); la fila
 // se graba igual.
 procedure TfrmMtoArticulos.AvisarCodigoBarrasGs1(const ACodigo: string);
-var
-  sCodigo: string;
 begin
-  sCodigo := ACodigo;
+  AvisarTrasGrabar(Format(SAvisoCodigoBarrasGs1, [ACodigo]));
+end;
+
+procedure TfrmMtoArticulos.AvisarCodigoBarrasNoValido(const ACodigo: string);
+begin
+  AvisarTrasGrabar(Format(SAvisoCodigoBarrasNoValido, [ACodigo]));
+end;
+
+procedure TfrmMtoArticulos.AvisarTrasGrabar(const AMensaje: string);
+var
+  sMensaje: string;
+begin
+  sMensaje := AMensaje;
   TThread.ForceQueue(nil,
     procedure
     begin
-      MessageDlg_fza(Format(SAvisoCodigoBarrasGs1, [sCodigo]),
-        mtInformation, [mbOK], 0);
+      MessageDlg_fza(sMensaje, mtInformation, [mbOK], 0);
     end);
 end;
 
@@ -2870,8 +2901,10 @@ begin
     dmmArticulos.AsignarConfirmacionDesactivacionWeb(nil);
     dmmArticulos.OnCodigoBarrasRepetido := nil;
     dmmArticulos.OnCodigoBarrasGs1 := nil;
+    dmmArticulos.OnCodigoBarrasNoValido := nil;
     dmmArticulos.OnValidacionDatosArticulo := nil;
     dmmArticulos.OnPrepararAlta := nil;
+    dmmArticulos.unqryTablaG.AfterCancel := nil;
   end;
   FAplicacionGuardado := nil;
   FCodigosBarrasPersistencia := nil;

@@ -171,7 +171,8 @@ type
     constructor Create(AOwner: TComponent); override;
     function CrearListaEmpresasCabecera: TDataSource;
     function CrearListaAlmacenesCabecera(
-      AExcluirDepositos: Boolean = False): TDataSource;
+      AExcluirDepositos: Boolean = False;
+      ARestringirUsuario: Boolean = False): TDataSource;
     // FZ-ISSUE-255: confirma un total de línea antes de que llegue al
     // dataset (matriz de tallas). True si no hay vigilancia.
     function ConfirmarTotalLineaPendiente(ATotalNuevo: Currency): Boolean;
@@ -212,6 +213,11 @@ type
     // para cablear los MasterSource de sus detalles.
     procedure AsignarMaestroCabecera(ADataSource: TDataSource); virtual;
     function UsaCambiosDiferidos: Boolean; virtual;
+    // Rellena los atributos de las líneas a partir de su SKU. El usuario no
+    // ha tocado nada: si las líneas se graban con el documento, no quedan
+    // como cambios pendientes (FZ-ISSUE-2349).
+    procedure RellenarAtributosLineas(ALineas: TUniQuery;
+      const ASufijo: string);
     procedure PrepararCambiosDocumento; virtual;
     procedure GrabarCambiosDocumento; virtual;
     procedure AplicarCambiosDiferidos; virtual;
@@ -309,6 +315,7 @@ uses
   Vcl.Forms, System.Variants, System.DateUtils, System.StrUtils,
   Datasnap.DBClient, Datasnap.Provider, CRAccess,
   UniDataAlmacenesEmpresaRepositorio, inLibErroresBBDD,
+  inLibLineaSku, UniDataArticulosAtributosRepositorio,
   inLibMsgComun, inLibRegistroLogNulo,
   inLibDatasets, inLibFiltroUsuario, inLibMtoGenAplicacion,
   inLibPrestaShopColaSenal,
@@ -818,7 +825,7 @@ begin
 end;
 
 function TdmBase.CrearListaAlmacenesCabecera(
-  AExcluirDepositos: Boolean): TDataSource;
+  AExcluirDepositos, ARestringirUsuario: Boolean): TDataSource;
 var
   Consulta: TUniQuery;
 begin
@@ -841,6 +848,9 @@ begin
   if AExcluirDepositos then
     Consulta.SQL.Add('AND UPPER(TRIM(COALESCE(A.TIPO_USO_ALM, ''''))) ' +
       'NOT IN (''DEPÓSITO'', ''DEPOSITO'')');
+  if ARestringirUsuario then
+    Consulta.SQL.Add(SqlFiltroEmpAlmCaja(ContextoSesion, ParametrosApp,
+      'A.CODIGO_EMP_ALM', 'A.CODIGO_ALM_ALM', ''));
   Consulta.SQL.Add('ORDER BY COALESCE(A.ORDEN_ALM, 2147483647), ' +
     'A.CODIGO_ALM_ALM');
   Consulta.Open;
@@ -1813,6 +1823,18 @@ end;
 function TdmBase.UsaCambiosDiferidos: Boolean;
 begin
   Result := False;
+end;
+
+procedure TdmBase.RellenarAtributosLineas(ALineas: TUniQuery;
+  const ASufijo: string);
+var
+  bHabiaCambios: Boolean;
+begin
+  bHabiaCambios := ALineas.UpdatesPending;
+  DesempaquetarAtributosLineasSku(ALineas, ASufijo,
+    TRepositorioArticulosAtributos.Create(ALineas.Connection));
+  if ALineas.CachedUpdates and not bHabiaCambios then
+    ALineas.CommitUpdates;
 end;
 
 procedure TdmBase.PrepararCambiosDocumento;

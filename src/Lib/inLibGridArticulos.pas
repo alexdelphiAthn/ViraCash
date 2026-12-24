@@ -94,6 +94,8 @@ type
     FColAtributo: array[1..5] of TcxGridDBColumn;
     // Nombre del atributo de cada columna; el Caption va traducido.
     FNombreAtributoColumna: array[1..5] of string;
+    // Mínimo del tipo de columna (con o sin paleta), sin contar el título.
+    FMinimoTipoAtributo: array[1..5] of Integer;
     FUsarCombosAtributos: Boolean;
     FAtributosDesdeSku: Boolean;
     FMostrarCodigoPadre: Boolean;
@@ -343,7 +345,7 @@ type
 implementation
 
 uses
-  Datasnap.DBClient,
+  System.Math, Datasnap.DBClient,
   cxGeometry, dxDPIAwareUtils,
   inLibMensajesVcl,
   inLibMsgArticulos,
@@ -355,6 +357,8 @@ const
   // impide que ColumnAutoWidth la estreche al repartir el ancho del grid.
   ANCHO_COL_ATRIBUTO = 90;
   ANCHO_MIN_COL_ATRIBUTO = 20;
+  // Márgenes del título y botón del filtro de la cabecera.
+  ANCHO_ADORNOS_TITULO = 32;
   ANCHO_COL_ATRIBUTO_PALETA = 130;
   ANCHO_MIN_COL_ATRIBUTO_PALETA = 110;
 
@@ -1818,6 +1822,7 @@ begin
     Col.Caption := '-';
     Col.Visible := False;
     Col.MinWidth := EscalarAncho(ANCHO_MIN_COL_ATRIBUTO);
+    FMinimoTipoAtributo[i] := Col.MinWidth;
     Col.Width := EscalarAncho(ANCHO_COL_ATRIBUTO);
     if FUsarCombosAtributos then
     begin
@@ -1874,9 +1879,9 @@ begin
 end;
 
 // El host (facturas, pedidos...) pone el nombre del atributo en la cabecera
-// por su cuenta, asi que se decide por la cabecera actual. El minimo hace de
-// marca: solo se toca el ancho cuando la columna cambia de tipo, y se respeta
-// el que el usuario le haya dado despues.
+// por su cuenta, asi que se decide por la cabecera actual. El minimo del tipo
+// hace de marca: solo se toca el ancho cuando la columna cambia de tipo, y se
+// respeta el que el usuario le haya dado despues. El título siempre cabe.
 procedure TGridArticulosLineas.AjustarAnchoColumnaAtributo(
   AColumna: TcxGridDBColumn; AConPaleta: Boolean);
 var
@@ -1889,11 +1894,16 @@ begin
     iAncho := EscalarAncho(ANCHO_COL_ATRIBUTO_PALETA);
     iMinimo := EscalarAncho(ANCHO_MIN_COL_ATRIBUTO_PALETA);
   end;
-  if AColumna.MinWidth <> iMinimo then
+  if FMinimoTipoAtributo[AColumna.Tag] <> iMinimo then
   begin
+    FMinimoTipoAtributo[AColumna.Tag] := iMinimo;
     AColumna.MinWidth := iMinimo;
     AColumna.Width := iAncho;
   end;
+  iMinimo := Max(iMinimo, EscalarAncho(ANCHO_ADORNOS_TITULO) +
+    cxTextWidth((FView.Control as TcxGrid).Font, AColumna.Caption));
+  if AColumna.MinWidth <> iMinimo then
+    AColumna.MinWidth := iMinimo;
 end;
 
 // Pinta el swatch de color en la celda de atributo si el valor casa con la
@@ -1970,6 +1980,9 @@ begin
           FNombreAtributoColumna[i] := Atribs[i - 1].NombreAtributo;
           Col.Caption := TraducirRotuloAtributoVariacion(
             Atribs[i - 1].NombreAtributo);
+          AjustarAnchoColumnaAtributo(Col,
+            (not FNombresAtributosGenericos) and
+            EsAtributoConPaleta(FConn, Atribs[i - 1].NombreAtributo));
           if FUsarCombosAtributos then
             FGlifoSwatch.MostrarBoton(
               Col.Properties,

@@ -22,6 +22,7 @@ type
     FCodigo: string;
     FUsuario: string;
     FPuedeEditar: Boolean;
+    FPendiente: Boolean;
     procedure CambiarTipo(Sender: TObject);
     procedure Anadir(Sender: TObject);
     procedure Quitar(Sender: TObject);
@@ -34,6 +35,8 @@ type
       const AUsuario: string); reintroduce;
     procedure AplicarTextos;
     procedure Cargar(const ATarifa: string; APuedeEditar: Boolean);
+    procedure GuardarPendiente;
+    property Pendiente: Boolean read FPendiente;
   end;
 
 implementation
@@ -41,7 +44,8 @@ implementation
 uses
   System.SysUtils, System.Variants, Winapi.Windows,
   Vcl.Controls, Vcl.ExtCtrls, Vcl.Forms,
-  cxGridLevel, cxGridCustomTableView, cxTextEdit, inLibMsgArticulos;
+  cxGridLevel, cxGridCustomTableView, cxTextEdit, inLibMsgArticulos,
+  inLibDesplegableRaton;
 
 procedure Limites(AControl: TControl; X, Y, Ancho, Alto, Ppi: Integer);
 begin
@@ -120,6 +124,9 @@ begin
   FHasta.Name := 'cmbPeriodoHasta';
   FHasta.Parent := Cabecera;
   Limites(FHasta, 380, 112, 160, 28, Ppi);
+  AsegurarAperturaConRaton(FTipo);
+  AsegurarAperturaConRaton(FDesde);
+  AsegurarAperturaConRaton(FHasta);
   FAnadir := TcxButton.Create(Self);
   FAnadir.Name := 'btnPeriodoAnadir';
   FAnadir.Parent := Cabecera;
@@ -263,6 +270,9 @@ begin
     Nuevos[High(Nuevos)] := Periodo;
     ValidarPeriodosTarifa(Nuevos);
     FPeriodos := Nuevos;
+    FPendiente := True;
+    FAyudaGuardada := False;
+    FAyuda.Caption := SPeriodicidadAyuda;
     MostrarRangos;
   end;
 end;
@@ -278,6 +288,9 @@ begin
     for I := Posicion to High(FPeriodos) - 1 do
       FPeriodos[I] := FPeriodos[I + 1];
     SetLength(FPeriodos, Length(FPeriodos) - 1);
+    FPendiente := True;
+    FAyudaGuardada := False;
+    FAyuda.Caption := SPeriodicidadAyuda;
     MostrarRangos;
   end;
 end;
@@ -287,6 +300,18 @@ begin
   if FPuedeEditar then
   begin
     FRepositorio.Guardar(FCodigo, FPeriodos, FUsuario);
+    FPendiente := False;
+    FAyudaGuardada := True;
+    FAyuda.Caption := SPeriodicidadGuardada;
+  end;
+end;
+
+procedure TEditorPeriodicidadTarifa.GuardarPendiente;
+begin
+  if FPendiente then
+  begin
+    FRepositorio.Guardar(FCodigo, FPeriodos, FUsuario);
+    FPendiente := False;
     FAyudaGuardada := True;
     FAyuda.Caption := SPeriodicidadGuardada;
   end;
@@ -326,14 +351,17 @@ end;
 procedure TEditorPeriodicidadTarifa.Cargar(const ATarifa: string;
   APuedeEditar: Boolean);
 begin
-  if FCodigo <> ATarifa then
+  // Al grabar, la tabla puede quedar un momento sin registro: los rangos
+  // pendientes se conservan hasta que se guarden.
+  if (FCodigo <> ATarifa) and not (FPendiente and (ATarifa = '')) then
   begin
+    FPendiente := False;
     FAyudaGuardada := False;
     FCodigo := ATarifa;
     FPeriodos := FRepositorio.Cargar(FCodigo);
     MostrarRangos;
   end;
-  FPuedeEditar := APuedeEditar and (FCodigo <> '') and
+  FPuedeEditar := APuedeEditar and (ATarifa <> '') and
     FRepositorio.Disponible;
   if not FRepositorio.Disponible then
     FAyuda.Caption := SPeriodicidadNoDisponible

@@ -39,11 +39,12 @@ procedure MaterializarArticulosSesion(
   const AUsuario: string;
   const AOpcionesTarifa: TOpcionesTarifaSesion);
 
-procedure MigrarFotosArticulosSesion(
+// Devuelve las fotos que siguen en la sesión.
+function MigrarFotosArticulosSesion(
   ADM: TdmComprasSesiones;
   AFotos: TFotosArticulos;
   const ALecturas: ILecturasArticulosMaterializacion;
-  const AUsuario: string);
+  const AUsuario: string): Integer;
 
 implementation
 uses
@@ -941,11 +942,45 @@ begin
     sCodigoProveedor, AUsuario, AOpcionesTarifa);
 end;
 
-procedure MigrarFotosArticulosSesion(
+// Parte del SKU común al color de la línea, ART/COLOR. Vacía si el
+// artículo no tiene ningún SKU de ese color.
+function UnidadColorLineaSesion(AConn: TUniConnection;
+  const ALecturas: ILecturasArticulosMaterializacion;
+  const ASerie, ANumero, ACodigoArt: string; ALinea: Integer): string;
+var
+  oConsulta: TUniQuery;
+  sColor: string;
+begin
+  Result := '';
+  sColor := NormalizarValorCodigoSku(
+    ALecturas.ObtenerColorLinea(ASerie, ANumero, ALinea).Texto);
+  if sColor <> '' then
+  begin
+    oConsulta := TUniQuery.Create(nil);
+    try
+      oConsulta.Connection := AConn;
+      oConsulta.SQL.Text :=
+        'SELECT 1 FROM fza_articulos_skus ' +
+        ' WHERE CODIGO_ART_SKU = :art ' +
+        '   AND (CODIGO_UNIDAD_SKU = :uni ' +
+        '    OR LEFT(CODIGO_UNIDAD_SKU, CHAR_LENGTH(:uni) + 1) = ' +
+        '       CONCAT(:uni, ''/'')) LIMIT 1';
+      oConsulta.ParamByName('art').AsString := ACodigoArt;
+      oConsulta.ParamByName('uni').AsString := ACodigoArt + '/' + sColor;
+      oConsulta.Open;
+      if not oConsulta.IsEmpty then
+        Result := ACodigoArt + '/' + sColor;
+    finally
+      FreeAndNil(oConsulta);
+    end;
+  end;
+end;
+
+function MigrarFotosArticulosSesion(
   ADM: TdmComprasSesiones;
   AFotos: TFotosArticulos;
   const ALecturas: ILecturasArticulosMaterializacion;
-  const AUsuario: string);
+  const AUsuario: string): Integer;
 var
   oLineas: TLineasArticuloMaterializacion;
   sSerieSesion: string;
@@ -953,6 +988,7 @@ var
   sCodigoArt: string;
   iIndice: Integer;
 begin
+  Result := 0;
   if Assigned(AFotos) then
   begin
     sSerieSesion := ADM.unqryTablaG.FieldByName('SERIE_SES').AsString;
@@ -966,8 +1002,12 @@ begin
       else
         sCodigoArt := oLineas[iIndice].CodigoArticuloTentativo;
       AFotos.Sesion.Migrar(sSerieSesion, sNumeroSesion,
-        oLineas[iIndice].Linea, sCodigoArt, AUsuario);
+        oLineas[iIndice].Linea, sCodigoArt,
+        UnidadColorLineaSesion(ADM.unqryTablaG.Connection, ALecturas,
+          sSerieSesion, sNumeroSesion, sCodigoArt,
+          oLineas[iIndice].Linea), AUsuario);
     end;
+    Result := AFotos.Sesion.Pendientes(sSerieSesion, sNumeroSesion);
   end;
 end;
 

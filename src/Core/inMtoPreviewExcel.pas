@@ -128,8 +128,9 @@ uses
   inLibIdiomaConsultoria, inLibMensajesVcl, inLibGlobalVar, System.Hash,
   System.Character, cxDropDownEdit, inMtoModalGenImpSave,
   UniDataImpresionRepositorio, inLibPosicionFormulario, cxGridExportLink,
-  cxGridCustomTableView, cxGridDBDataDefinitions, inLibDevExp, inLibInformeTabular,
-  inLibHojaCalculoDevEx;
+  cxGridCustomTableView, cxGridTableView, cxDataStorage,
+  cxGridDBDataDefinitions, inLibDevExp, inLibInformeTabular,
+  inLibHojaCalculoDevEx, System.RegularExpressions, System.Math;
 
 type
   TSesionPreviewExcelMto = class(TSesionPreviewExcel)
@@ -528,6 +529,20 @@ begin
     Result := inherited ShowModal;
 end;
 
+// Formato de Excel para AValor: sin los decimales opcionales («.##») cuando
+// no tiene ninguno que enseñar.
+function FormatoSinComaSuelta(const AFormato: string;
+  AValor: Double): string;
+var
+  oDecimales: TMatch;
+begin
+  Result := AFormato;
+  oDecimales := TRegEx.Match(AFormato, '\.(#+)(?![0#])');
+  if oDecimales.Success and
+     (Frac(SimpleRoundTo(AValor, -oDecimales.Groups[1].Length)) = 0) then
+    Result := TRegEx.Replace(AFormato, '\.#+(?![0#])', '');
+end;
+
 procedure MostrarExcelDeRejilla(AOwner: TfrmBase; ARejilla: TcxGrid;
   const AInforme, ANombreArchivo: string;
   ADatos: TDataSet; AFormatoNativo: Boolean);
@@ -541,6 +556,44 @@ var
   oMantenimiento: IAutorizacionExcelMto;
   oFuente: TFuenteExcelPersonalizado;
   i: Integer;
+
+  // FZ-ISSUE-1853: el formato nativo exporta el valor guardado. Las columnas
+  // de texto que la pantalla explica («TA (entre empresas)») llevan al Excel
+  // lo que se ve. Con grupos, las filas de la hoja no se corresponden.
+  procedure EscribirTextosVisibles(AHoja: TdxSpreadSheetTableView;
+    APrimeraFila: Integer);
+  var
+    oCelda: TdxSpreadSheetCell;
+    oRegistro: TcxCustomGridRecord;
+    iHoja, iItem, iRegistro: Integer;
+    sGuardado, sVisible: string;
+  begin
+    iHoja := 0;
+    for iItem := 0 to oVista.VisibleItemCount - 1 do
+    begin
+      oColumna := oVista.VisibleItems[iItem];
+      if oColumna.ActuallyVisible then
+      begin
+        if Assigned(oColumna.OnGetDisplayText) and
+           (oColumna.DataBinding.ValueTypeClass = TcxStringValueType) then
+          for iRegistro := 0 to oVista.ViewData.RecordCount - 1 do
+          begin
+            oRegistro := oVista.ViewData.Records[iRegistro];
+            oCelda := AHoja.Cells[APrimeraFila + iRegistro, iHoja];
+            sGuardado := VarToStr(oRegistro.Values[oColumna.Index]);
+            if oRegistro.IsData and Assigned(oCelda) and
+               (oCelda.AsString = sGuardado) then
+            begin
+              sVisible := oRegistro.DisplayTexts[oColumna.Index];
+              oColumna.OnGetDisplayText(oColumna, oRegistro, sVisible);
+              if sVisible <> sGuardado then
+                oCelda.AsString := sVisible;
+            end;
+          end;
+        Inc(iHoja);
+      end;
+    end;
+  end;
 
   procedure MarcarTitulosRejilla(AHoja: TdxSpreadSheetTableView);
   var
@@ -565,6 +618,9 @@ var
         end;
         if iColumna = Length(aColumnas) then
         begin
+          if AFormatoNativo and (oVista is TcxGridTableView) and
+             (TcxGridTableView(oVista).GroupedColumnCount = 0) then
+            EscribirTextosVisibles(AHoja, iFila + 1);
           MarcarSeccionDocumentoExcel(AHoja, sdeTitulosListado, iFila, iFila);
           MarcarSeccionDocumentoExcel(AHoja, sdeDetalleListado,
             iFila + 1, AHoja.Dimensions.Bottom);
@@ -585,11 +641,40 @@ var
     end;
   end;
 
+  // FZ-ISSUE-2380: la hoja exportada se llama «stream» y «#,##0.##» enseña
+  // la coma de los decimales aunque no los haya («2,»).
+  procedure AcabarHoja(AHoja: TdxSpreadSheetTableView);
+  var
+    oCelda: TdxSpreadSheetCell;
+    iFila, iColumna: Integer;
+    sFormato, sNombre: string;
+  begin
+    if Assigned(AHoja) then
+    begin
+      sNombre := Trim(TRegEx.Replace(AOwner.Caption, '[\[\]:*?/\\'']+', ' '));
+      if sNombre <> '' then
+        AHoja.Caption := Trim(Copy(sNombre, 1, 31));
+      for iFila := 0 to AHoja.Dimensions.Bottom do
+        for iColumna := 0 to AHoja.Dimensions.Right do
+        begin
+          oCelda := AHoja.Cells[iFila, iColumna];
+          if Assigned(oCelda) and oCelda.IsNumericValue then
+          begin
+            sFormato := FormatoSinComaSuelta(
+              oCelda.Style.DataFormat.FormatCode, oCelda.AsFloat);
+            if sFormato <> oCelda.Style.DataFormat.FormatCode then
+              oCelda.Style.DataFormat.FormatCode := sFormato;
+          end;
+        end;
+    end;
+  end;
+
 begin
   oMantenimiento := AutorizacionExcelOrigen(AOwner);
   if Assigned(oMantenimiento) and not oMantenimiento.PuedeExportar then
     Exit;
   aColumnas := nil;
+  oVista := nil;
   if ARejilla.FocusedView is TcxCustomGridTableView then
   begin
     oVista := TcxCustomGridTableView(ARejilla.FocusedView);
@@ -619,6 +704,7 @@ begin
     finally
       oFlujo.Free;
     end;
+    AcabarHoja(oVisor.dxSpreadSheet1.ActiveSheetAsTable);
     oFuente := FuenteExcel('Datos', ADatos, aColumnas);
     MarcarTitulosRejilla(oVisor.dxSpreadSheet1.ActiveSheetAsTable);
     if oFuente.HojaExportada <> '' then

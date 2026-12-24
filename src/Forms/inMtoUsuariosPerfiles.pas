@@ -32,6 +32,9 @@ uses
   cxSpinEdit, cxDBEdit, cxCalendar, cxBlobEdit, dxScrollbarAnnotations, dxCore,
   cxRadioGroup, Vcl.AppEvnts, JvComponentBase, JvEnterTab, dxShellDialogs;
 
+const
+  WM_RECOLOCAR_PERFILES = WM_APP + 276;
+
 type
   TfrmMtoUsuariosPerfiles = class(TfrmMtoGen)
     cxGrdDBTabPrinUSUARIO_GRUPO_PERFILES: TcxGridDBColumn;
@@ -42,7 +45,11 @@ type
     cxGrdDBTabPrinTYPE_BLOB_PERFILES: TcxGridDBColumn;
     cxGrdDBTabPrinVALUE_BLOB_PERFILES: TcxGridDBColumn;
   private
-    { Private declarations }
+    procedure AlEditarPerfil(Sender: TcxCustomGridTableView;
+      AItem: TcxCustomGridTableItem; var AAllow: Boolean);
+    procedure DespuesDeBorrar(DataSet: TDataSet);
+    procedure RecolocarPerfiles(var Mensaje: TMessage);
+      message WM_RECOLOCAR_PERFILES;
   public
     dmmUsuariosPerfiles: TdmUsuariosPerfiles;
     procedure CrearTablaPrincipal; override;
@@ -66,6 +73,39 @@ begin
   dmmUsuariosPerfiles := tdmDataModule as TdmUsuariosPerfiles;
   dsTablaG.DataSet := dmmUsuariosPerfiles.unqryTablaG;
   pkFieldName := 'USUARIO_GRUPO_USUPER;KEY_USUPER;SUBKEY_USUPER';
+  cxGrdDBTabPrin.OnEditing := AlEditarPerfil;
+  dsTablaG.DataSet.AfterDelete := DespuesDeBorrar;
+end;
+
+procedure TfrmMtoUsuariosPerfiles.AlEditarPerfil(
+  Sender: TcxCustomGridTableView; AItem: TcxCustomGridTableItem;
+  var AAllow: Boolean);
+begin
+  if dsTablaG.State = dsBrowse then
+    AAllow := AAllow and not dmmUsuariosPerfiles.EsConsultaInterna;
+end;
+
+procedure TfrmMtoUsuariosPerfiles.DespuesDeBorrar(DataSet: TDataSet);
+begin
+  // Esperar a que la rejilla haya recalculado las filas del filtro.
+  if HandleAllocated then
+    PostMessage(Handle, WM_RECOLOCAR_PERFILES, 0, 0);
+end;
+
+procedure TfrmMtoUsuariosPerfiles.RecolocarPerfiles(var Mensaje: TMessage);
+var
+  Filas: TcxGridRowsViewInfo;
+  Alto: Integer;
+begin
+  if (dsTablaG.State = dsBrowse) and
+     (cxGrdDBTabPrin.Controller.TopRecordIndex > 0) then
+  begin
+    Filas := cxGrdDBTabPrin.ViewInfo.RecordsViewInfo;
+    Alto := Filas.CommonDataRowHeight;
+    if (Alto > 0) and (cxGrdDBTabPrin.ViewData.RowCount <=
+       (Filas.Bounds.Bottom - Filas.Bounds.Top) div Alto) then
+      cxGrdDBTabPrin.Controller.TopRecordIndex := 0;
+  end;
 end;
 
 procedure TfrmMtoUsuariosPerfiles.ResetForm;

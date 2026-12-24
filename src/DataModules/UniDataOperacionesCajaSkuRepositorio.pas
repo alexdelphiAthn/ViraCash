@@ -13,15 +13,20 @@ unit UniDataOperacionesCajaSkuRepositorio;
 interface
 
 uses
-  Uni, inLibOperacionesCajaSkuPersistenciaIntf;
+  Uni, inLibContextoSesionIntf, inLibParametrosIntf,
+  inLibOperacionesCajaSkuPersistenciaIntf;
 
+// El contexto limita la consulta si el usuario tiene las consultas
+// restringidas a su empresa, almacén y caja.
 function CrearRepositorioOperacionesCajaSkuUniDAC(
-  AConexion: TUniConnection): IRepositorioOperacionesCajaSku;
+  AConexion: TUniConnection;
+  const AContexto: IContextoSesionAplicacion;
+  const AParametros: IParametrosAplicacion): IRepositorioOperacionesCajaSku;
 
 implementation
 
 uses
-  System.SysUtils, Data.DB;
+  System.SysUtils, Data.DB, inLibFiltroUsuario;
 
 const
   SQL_OPERACIONES_SKU =
@@ -85,6 +90,9 @@ const
     'ON A.CODIGO_ART_ART = D.CODIGO_ART_DEP ' +
     'WHERE O.TIPO_OPERACION_OPCAJA = ''DE'' ' +
     'AND D.CODIGO_UNIDAD_DEP = :SKU) X ' +
+    'WHERE (:EMPRESA = '''' OR X.CODIGO_EMP_OPCAJA = :EMPRESA) ' +
+    'AND (:ALMACEN = '''' OR X.CODIGO_ALM_OPCAJA = :ALMACEN) ' +
+    'AND (:CAJA = '''' OR X.CODIGO_CAJA_OPCAJA = :CAJA) ' +
     'ORDER BY X.FECHA_OPERACION DESC, ' +
     'CAST(X.NUMERO_OPERACION AS UNSIGNED) DESC, X.TIPO_OPERACION';
 
@@ -105,8 +113,12 @@ type
     IRepositorioOperacionesCajaSku)
   private
     FConexion: TUniConnection;
+    FContexto: IContextoSesionAplicacion;
+    FParametros: IParametrosAplicacion;
   public
-    constructor Create(AConexion: TUniConnection);
+    constructor Create(AConexion: TUniConnection;
+      const AContexto: IContextoSesionAplicacion;
+      const AParametros: IParametrosAplicacion);
     function ConsultarOperaciones(
       const ACodigoSku: string): IConsultaOperacionesCajaSku;
   end;
@@ -129,12 +141,18 @@ begin
 end;
 
 constructor TRepositorioOperacionesCajaSkuUniDAC.Create(
-  AConexion: TUniConnection);
+  AConexion: TUniConnection;
+  const AContexto: IContextoSesionAplicacion;
+  const AParametros: IParametrosAplicacion);
 begin
   inherited Create;
   if AConexion = nil then
     raise EArgumentNilException.Create('AConexion');
+  if AContexto = nil then
+    raise EArgumentNilException.Create('AContexto');
   FConexion := AConexion;
+  FContexto := AContexto;
+  FParametros := AParametros;
 end;
 
 function TRepositorioOperacionesCajaSkuUniDAC.ConsultarOperaciones(
@@ -147,6 +165,12 @@ begin
     Consulta.Connection := FConexion;
     Consulta.SQL.Text := SQL_OPERACIONES_SKU;
     Consulta.ParamByName('SKU').AsString := ACodigoSku;
+    Consulta.ParamByName('EMPRESA').AsString := EmpresaRestringida(
+      FContexto, FParametros);
+    Consulta.ParamByName('ALMACEN').AsString := AlmacenRestringido(
+      FContexto, FParametros);
+    Consulta.ParamByName('CAJA').AsString := CajaRestringida(
+      FContexto, FParametros);
     Consulta.Open;
     Result := TConsultaOperacionesCajaSkuUniDAC.Create(Consulta);
   except
@@ -156,9 +180,12 @@ begin
 end;
 
 function CrearRepositorioOperacionesCajaSkuUniDAC(
-  AConexion: TUniConnection): IRepositorioOperacionesCajaSku;
+  AConexion: TUniConnection;
+  const AContexto: IContextoSesionAplicacion;
+  const AParametros: IParametrosAplicacion): IRepositorioOperacionesCajaSku;
 begin
-  Result := TRepositorioOperacionesCajaSkuUniDAC.Create(AConexion);
+  Result := TRepositorioOperacionesCajaSkuUniDAC.Create(AConexion, AContexto,
+    AParametros);
 end;
 
 end.

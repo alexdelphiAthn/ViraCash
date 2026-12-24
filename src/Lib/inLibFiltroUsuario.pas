@@ -26,6 +26,11 @@ uses
 function RestriccionEmpAlmCajaActiva(
   const AContextoSesion: IContextoSesionAplicacion;
   const AParametrosApp: IParametrosAplicacion): Boolean;
+// True si la restricción del usuario llega a toda su empresa, no solo a su
+// almacén y su caja: la central que dirige varias tiendas (FZ-ISSUE-2216).
+function RestriccionSoloEmpresa(
+  const AContextoSesion: IContextoSesionAplicacion;
+  const AParametrosApp: IParametrosAplicacion): Boolean;
 // Valores a los que queda restringido el usuario. Devuelven '' cuando la
 // restricción no está activa o cuando el usuario no tiene ese defecto
 // asignado en fza_usuarios (esa dimensión no se filtra).
@@ -86,6 +91,16 @@ begin
               AParametrosApp.GetBool('appRestringirEmpAlmCaja', False);
 end;
 
+function RestriccionSoloEmpresa(
+  const AContextoSesion: IContextoSesionAplicacion;
+  const AParametrosApp: IParametrosAplicacion): Boolean;
+begin
+  // Un usuario sin empresa quedaría sin límite: conserva el de su almacén.
+  Result := RestriccionEmpAlmCajaActiva(AContextoSesion, AParametrosApp) and
+    (AContextoSesion.Ubicacion.Empresa <> '') and
+    AParametrosApp.GetBool('appRestringirSoloEmpresa', False);
+end;
+
 function EmpresaRestringida(
   const AContextoSesion: IContextoSesionAplicacion;
   const AParametrosApp: IParametrosAplicacion): string;
@@ -100,7 +115,8 @@ function AlmacenRestringido(
   const AContextoSesion: IContextoSesionAplicacion;
   const AParametrosApp: IParametrosAplicacion): string;
 begin
-  if RestriccionEmpAlmCajaActiva(AContextoSesion, AParametrosApp) then
+  if RestriccionEmpAlmCajaActiva(AContextoSesion, AParametrosApp) and
+     not RestriccionSoloEmpresa(AContextoSesion, AParametrosApp) then
     Result := AContextoSesion.Ubicacion.Almacen
   else
     Result := '';
@@ -110,7 +126,8 @@ function CajaRestringida(
   const AContextoSesion: IContextoSesionAplicacion;
   const AParametrosApp: IParametrosAplicacion): string;
 begin
-  if RestriccionEmpAlmCajaActiva(AContextoSesion, AParametrosApp) then
+  if RestriccionEmpAlmCajaActiva(AContextoSesion, AParametrosApp) and
+     not RestriccionSoloEmpresa(AContextoSesion, AParametrosApp) then
     Result := AContextoSesion.Ubicacion.Caja
   else
     Result := '';
@@ -149,10 +166,22 @@ begin
     Ubicacion := AContextoSesion.Ubicacion;
     if (AColEmpresa <> '') and (Ubicacion.Empresa <> '') then
       Result := Result + Fragmento(AColEmpresa, Ubicacion.Empresa);
-    if (AColAlmacen <> '') and (Ubicacion.Almacen <> '') then
-      Result := Result + Fragmento(AColAlmacen, Ubicacion.Almacen);
-    if (AColCaja <> '') and (Ubicacion.Caja <> '') then
-      Result := Result + Fragmento(AColCaja, Ubicacion.Caja);
+    if RestriccionSoloEmpresa(AContextoSesion, AParametrosApp) then
+    begin
+      // Sin columna de empresa, la da el almacén.
+      if (AColEmpresa = '') and (AColAlmacen <> '') then
+        Result := Result + ' AND (' + AColAlmacen + ' IN ' +
+          '(SELECT CODIGO_ALM_ALM FROM fza_almacenes ' +
+          'WHERE CODIGO_EMP_ALM = ' + QuotedStr(Ubicacion.Empresa) + ')' +
+          ' OR ' + AColAlmacen + ' IS NULL)';
+    end
+    else
+    begin
+      if (AColAlmacen <> '') and (Ubicacion.Almacen <> '') then
+        Result := Result + Fragmento(AColAlmacen, Ubicacion.Almacen);
+      if (AColCaja <> '') and (Ubicacion.Caja <> '') then
+        Result := Result + Fragmento(AColCaja, Ubicacion.Caja);
+    end;
   end;
 end;
 

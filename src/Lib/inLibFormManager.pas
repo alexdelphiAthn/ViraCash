@@ -86,7 +86,10 @@ type
                          AObtenerTitulo: TFunc<string> = nil);
     // Solo navegacion: conserva el ciclo de vida propio de Caja.
     procedure RegistrarVentanaExterna(AForm: TForm);
-    procedure ActualizarTitulos;
+    // Con ACall, solo las ventanas de esa pantalla.
+    procedure ActualizarTitulos(const ACall: string = '');
+    // Ventanas abiertas de una pantalla que admite varias.
+    function InstanciasAbiertas(const ACall: string): Integer;
     function FindFormByCaption(const ATitle: string): TForm;
     // Ventana registrada con esa clave; nil si no hay ninguna.
     function FormPorClave(const AClave: string): TForm;
@@ -271,16 +274,29 @@ begin
   end;
 end;
 
-procedure TEmbeddedFormManager.ActualizarTitulos;
+function TEmbeddedFormManager.InstanciasAbiertas(
+  const ACall: string): Integer;
+var
+  sClave: string;
+begin
+  Result := 0;
+  for sClave in FClaves.Keys do
+    if sClave.StartsWith(ACall + '#') then
+      Inc(Result);
+end;
+
+procedure TEmbeddedFormManager.ActualizarTitulos(const ACall: string);
 var
   oFormulario: TForm;
   ObtenerTitulo: TFunc<string>;
   oRegistro: TRegistroVentanaGestionada;
 begin
   for oFormulario in FForms do
-    if FTitulos.TryGetValue(oFormulario, ObtenerTitulo) then
+    if ((ACall = '') or
+        ClaveDeForm(oFormulario).StartsWith(ACall + '#')) and
+       FTitulos.TryGetValue(oFormulario, ObtenerTitulo) then
     begin
-      oFormulario.Caption := ObtenerTitulo();
+      oFormulario.Caption := StripHotkey(ObtenerTitulo());
       if FVentanas.TryGetValue(oFormulario, oRegistro) then
         oRegistro.Pestana.Caption := oFormulario.Caption + ' ';
     end;
@@ -398,6 +414,7 @@ var
   aVentanas: TArray<TForm>;
   iIndice: Integer;
   bVolverAnterior: Boolean;
+  sClave: string;
 begin
   if (AForm <> nil) and (PPointer(AForm)^ <> nil) then
   begin
@@ -435,6 +452,7 @@ begin
         ParentTab := AForm.Parent;
         if FVentanas.TryGetValue(AForm, oRegistro) then
           ParentTab := oRegistro.Pestana;
+        sClave := ClaveDeForm(AForm);
         FForms.Remove(AForm);
         QuitarClave(AForm);
         FContratos.Remove(AForm);
@@ -448,6 +466,9 @@ begin
         if (ParentTab <> nil) and (ParentTab is TcxTabSheet) and
            not (csDestroying in ParentTab.ComponentState) then
           FreeAndNil(ParentTab);
+        // FZ-ISSUE-2070: la que se queda sola pierde el número.
+        if not ALiberarAhora and sClave.Contains('#') then
+          ActualizarTitulos(sClave.Substring(0, sClave.IndexOf('#')));
         if bVolverAnterior then
         begin
           if Assigned(oAnterior) then

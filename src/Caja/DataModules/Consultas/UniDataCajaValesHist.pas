@@ -27,6 +27,8 @@ type
     EmisionDesde: TDateTime;
     EmisionHasta: TDateTime;
     Almacenes: TArray<string>;
+    // Añade los vales ya canjeados en la fecha de corte.
+    IncluirCanjeados: Boolean;
   end;
 
   TdmCajaValesHist = class(TdmBase)
@@ -85,7 +87,9 @@ begin
     // La operación VR identifica el instante de caja de ese canje.
     oConsulta.SQL.Text :=
       'WITH VALES AS (' +
-      ' SELECT V.CODIGO_VL, V.CODIGO_ALM_EMI_VL, V.FECHA_EMISION_VL,' +
+      ' SELECT V.CODIGO_VL, V.CODIGO_EMP_EMI_VL, V.CODIGO_ALM_EMI_VL,' +
+      '        V.FECHA_EMISION_VL, V.CODIGO_EMP_RED_VL,' +
+      '        V.CODIGO_ALM_RED_VL,' +
       '        V.IMPORTE_NOMINAL_VL, V.ESTADO_VL,' +
       '        COALESCE((SELECT MAX(O.FECHA_OPERACION_OPCAJA)' +
       '          FROM fza_caja_operaciones O' +
@@ -99,12 +103,32 @@ begin
       ' WHERE V.CODIGO_EMP_EMI_VL = :EMPRESA' +
       '   AND V.FECHA_EMISION_VL < :LIMITE' +
       '   AND V.ESTADO_VL IN (''PENDIENTE'', ''REDIMIDO'')' +
-      sFiltros + ')' +
-      ' SELECT CODIGO_VL, CODIGO_ALM_EMI_VL, FECHA_EMISION_VL,' +
-      '        IMPORTE_NOMINAL_VL' +
-      ' FROM VALES WHERE FECHA_CANJE >= :LIMITE' +
-      '    OR (FECHA_CANJE IS NULL AND ESTADO_VL = ''PENDIENTE'')' +
-      ' ORDER BY CODIGO_ALM_EMI_VL, FECHA_EMISION_VL, CODIGO_VL';
+      sFiltros + '), SALDOS AS (' +
+      ' SELECT VALES.*, CASE WHEN FECHA_CANJE >= :LIMITE' +
+      '     OR (FECHA_CANJE IS NULL AND ESTADO_VL = ''PENDIENTE'')' +
+      '   THEN 1 ELSE 0 END AS ESPENDIENTE' +
+      ' FROM VALES)' +
+      ' SELECT S.CODIGO_VL, S.CODIGO_ALM_EMI_VL, S.FECHA_EMISION_VL,' +
+      '        S.IMPORTE_NOMINAL_VL,' +
+      '        COALESCE(NULLIF(TRIM(E.RAZON_SOCIAL_EMP), ''''),' +
+      '          S.CODIGO_EMP_EMI_VL) AS EMPRESA_EMISORA,' +
+      '        S.IMPORTE_NOMINAL_VL * (1 - S.ESPENDIENTE)' +
+      '          AS IMPORTE_CANJEADO,' +
+      '        S.IMPORTE_NOMINAL_VL * S.ESPENDIENTE AS IMPORTE_PENDIENTE,' +
+      '        CASE WHEN S.ESPENDIENTE = 1 THEN '''' ELSE' +
+      '          CONCAT_WS('' / '', COALESCE(' +
+      '            NULLIF(TRIM(R.RAZON_SOCIAL_EMP), ''''),' +
+      '            S.CODIGO_EMP_RED_VL), S.CODIGO_ALM_RED_VL)' +
+      '          END AS LUGAR_CANJE' +
+      ' FROM SALDOS S' +
+      ' LEFT JOIN fza_empresas E' +
+      '   ON E.CODIGO_EMP_EMP = S.CODIGO_EMP_EMI_VL' +
+      ' LEFT JOIN fza_empresas R' +
+      '   ON R.CODIGO_EMP_EMP = S.CODIGO_EMP_RED_VL' +
+      ' WHERE :CANJEADOS = 1 OR S.ESPENDIENTE = 1' +
+      ' ORDER BY S.CODIGO_ALM_EMI_VL, S.FECHA_EMISION_VL, S.CODIGO_VL';
+    oConsulta.ParamByName('CANJEADOS').AsInteger :=
+      Ord(AFiltros.IncluirCanjeados);
     oConsulta.ParamByName('EMPRESA').AsString := AEmpresa;
     oConsulta.ParamByName('LIMITE').AsDateTime :=
       IncDay(DateOf(AFiltros.Corte));

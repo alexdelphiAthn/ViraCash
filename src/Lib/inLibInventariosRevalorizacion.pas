@@ -31,6 +31,9 @@ type
 
   TLineaBaseRevalorizacionInventario = record
     Linea: string;
+    // Almacén del que sale el género; vacío en un inventario, que es de un
+    // solo almacén.
+    AlmacenOrigen: string;
     CodigoArticulo: string;
     CodigoUnidad: string;
     Lote: string;

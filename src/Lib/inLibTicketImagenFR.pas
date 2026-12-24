@@ -745,6 +745,7 @@ begin
         oAnexo := TTicketTermico.Create('');
         if AnexarPaginasFastReport(oVale.FInforme, oAnexo) then
         begin
+          oAnexo.ImprimirCodigoValePromocional(ACodigo);
           ATicket.EscribirTexto(oAnexo.ObtenerComandos);
           Result := True;
         end;

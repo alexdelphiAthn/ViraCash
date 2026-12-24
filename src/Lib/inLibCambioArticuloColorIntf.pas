@@ -27,9 +27,30 @@ type
     mcacIntegracionExterna
   );
 
+  { Lo que se puede comprobar antes de pedir la confirmación. }
+  TReparoCambioArticuloColor = (
+    rcacNinguno,
+    rcacFaltaAntiguo,
+    rcacFaltaNuevo,
+    rcacIguales,
+    rcacConBarra,
+    rcacAntiguoNoExiste,
+    rcacNuevoDesactivado
+  );
+
+  { Artículo o color que corresponde a lo que se ha escrito. }
+  TFichaCodigoCambio = record
+    EsRegistrado: Boolean;
+    EsActivo: Boolean;
+    Descripcion: string;
+    Variantes: Integer;
+  end;
+
   TResultadoCambioArticuloColor = record
     Motivo: TMotivoCambioArticuloColor;
+    { Variantes (SKU) cambiadas y las existencias que tenían. }
     UnidadesAfectadas: Integer;
+    Existencias: Double;
     Detalle: string;
     IdOperacion: string;
     class function Correcto(
@@ -90,6 +111,8 @@ type
     function RevertirOperacion(
       const AIdOperacion, AUsuario: string):
       TResultadoReversionHistorico;
+    function ConsultarArticulo(const ACodigo: string): TFichaCodigoCambio;
+    function ConsultarColor(const AColor: string): TFichaCodigoCambio;
   end;
 
   IServicioCambioArticuloColor = interface
@@ -109,6 +132,14 @@ type
     function RevertirOperacion(
       const AIdOperacion, AUsuario: string):
       TResultadoReversionHistorico;
+    function ConsultarArticulo(const ACodigo: string): TFichaCodigoCambio;
+    function ConsultarColor(const AColor: string): TFichaCodigoCambio;
+    function ComprobarArticulo(
+      const AArticuloAntiguo, AArticuloNuevo: string):
+      TReparoCambioArticuloColor;
+    function ComprobarColor(
+      const AColorAntiguo, AColorNuevo: string):
+      TReparoCambioArticuloColor;
   end;
 
 implementation
@@ -119,6 +150,7 @@ class function TResultadoCambioArticuloColor.Correcto(
 begin
   Result.Motivo := mcacNinguno;
   Result.UnidadesAfectadas := AUnidadesAfectadas;
+  Result.Existencias := 0;
   Result.Detalle := '';
   Result.IdOperacion := AIdOperacion;
 end;
@@ -129,6 +161,7 @@ class function TResultadoCambioArticuloColor.Error(
 begin
   Result.Motivo := AMotivo;
   Result.UnidadesAfectadas := 0;
+  Result.Existencias := 0;
   Result.Detalle := ADetalle;
   Result.IdOperacion := '';
 end;

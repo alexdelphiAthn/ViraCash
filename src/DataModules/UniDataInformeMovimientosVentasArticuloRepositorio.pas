@@ -12,7 +12,7 @@ function CrearRepositorioInformeMovimientosVentasArticuloUniDAC(
 implementation
 
 uses
-  System.SysUtils, Data.DB;
+  System.SysUtils, System.StrUtils, System.Classes, Data.DB, Datasnap.DBClient;
 
 const
   FILAS_POR_BLOQUE_INFORME = 1000;
@@ -132,6 +132,50 @@ begin
   end;
 end;
 
+// El informe permite plantillas personalizadas. Los campos protegidos se
+// conservan sin datos para que tampoco se puedan leer desde otra plantilla.
+function MovimientosSinCostes(
+  AOrigen: TDataSet): IResultadoInformeMovimientosVentasArticulo;
+var
+  Datos: TClientDataSet;
+  I: Integer;
+  Campo: TField;
+begin
+  Datos := TClientDataSet.Create(nil);
+  try
+    Datos.FieldDefs.Assign(AOrigen.FieldDefs);
+    for I := 0 to Datos.FieldDefs.Count - 1 do
+      Datos.FieldDefs[I].Attributes := Datos.FieldDefs[I].Attributes -
+        [Data.DB.faRequired, Data.DB.faReadonly];
+    Datos.CreateDataSet;
+    Datos.LogChanges := False;
+    for I := 0 to Datos.FieldCount - 1 do
+    begin
+      Campo := Datos.Fields[I];
+      Campo.Required := False;
+      Campo.ReadOnly := False;
+      Campo.Visible := not MatchText(Campo.FieldName,
+        ['COSTE_ART', 'IMP_ENT_TOT', 'IMP_COSTE', 'BENEFICIO', 'VENTA_ENT',
+         'PCT_BNFCO', 'VENT_ENT', 'MARGEN1', 'MARGEN2']);
+    end;
+    AOrigen.First;
+    while not AOrigen.Eof do
+    begin
+      Datos.Append;
+      for I := 0 to Datos.FieldCount - 1 do
+        if Datos.Fields[I].Visible then
+          Datos.Fields[I].Value := AOrigen.Fields[I].Value;
+      Datos.Post;
+      AOrigen.Next;
+    end;
+    Datos.First;
+    Result := TResultadoInformeMovimientosVentasArticuloUniDAC.Create(Datos);
+    Datos := nil;
+  finally
+    Datos.Free;
+  end;
+end;
+
 function TRepositorioInformeMovimientosVentasArticuloUniDAC.Preparar(
   const ACriterios: TCriteriosInformeMovimientosVentasArticulo
 ): IResultadoInformeMovimientosVentasArticulo;
@@ -177,7 +221,9 @@ begin
       oConsulta.ParamByName('pCONIMP').AsString := 'S'
     else
       oConsulta.ParamByName('pCONIMP').AsString := 'N';
-    if ACriterios.UsarOrden then
+    if ACriterios.UsarOrden and
+       (ACriterios.VerCostes or
+        not (ACriterios.Orden in ORDENES_CON_COSTE_MOV_VENTAS)) then
       oConsulta.ParamByName('pORDEN').AsString :=
         CodigoOrden(ACriterios.Orden)
     else
@@ -196,11 +242,16 @@ begin
       oConsulta.ParamByName('pEMPRESA').AsString := ACriterios.Empresa;
     end;
     oConsulta.Open;
-    Result :=
-      TResultadoInformeMovimientosVentasArticuloUniDAC.Create(oConsulta);
-  except
+    if ACriterios.VerCostes then
+    begin
+      Result :=
+        TResultadoInformeMovimientosVentasArticuloUniDAC.Create(oConsulta);
+      oConsulta := nil;
+    end
+    else
+      Result := MovimientosSinCostes(oConsulta);
+  finally
     FreeAndNil(oConsulta);
-    raise;
   end;
 end;
 

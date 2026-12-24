@@ -277,10 +277,24 @@ begin
     oConsulta.ParamByName('PRENDA').AsLargeInt := APrenda;
     oConsulta.ParamByName('USUARIO').AsString := Copy(AUsuario,1,50);
     oConsulta.Execute;
+    // El SKU y la unidad solo se añaden si los hay: la unidad, cuando la
+    // línea del ticket tiene varias piezas.
     oConsulta.SQL.Text := 'UPDATE fza_garantias_reclamaciones G ' +
       'SET G.DESCRIPCION_OBJETO_GAR=LEFT((SELECT GROUP_CONCAT(DISTINCT ' +
-      'CONCAT(P.DESCRIPCION_GARPRE,'' ['',P.CODIGO_UNIDAD_SKU_GARPRE, ' +
-      '''] unidad '',P.UNIDAD_GARPRE) ORDER BY P.ID_GARPRE SEPARATOR ''; '') '+
+      'CONCAT_WS('' '',NULLIF(TRIM(P.DESCRIPCION_GARPRE),''''), ' +
+      'CASE WHEN COALESCE(P.CODIGO_UNIDAD_SKU_GARPRE,'''')='''' THEN NULL ' +
+      'WHEN COALESCE(TRIM(P.DESCRIPCION_GARPRE),'''')='''' ' +
+      'THEN P.CODIGO_UNIDAD_SKU_GARPRE ' +
+      'ELSE CONCAT(''['',P.CODIGO_UNIDAD_SKU_GARPRE,'']'') END, ' +
+      'IF(P.UNIDAD_GARPRE>1 OR EXISTS(SELECT 1 FROM ' +
+      'fza_facturas_lineas L LEFT JOIN fza_unidades_medida U ' +
+      'ON U.CODIGO_UNIMED=L.TIPO_CANTIDAD_ARTICULO_FACLIN ' +
+      'WHERE L.SERIE_FAC_FACLIN=P.SERIE_FAC_GARPRE ' +
+      'AND L.NUMERO_FAC_FACLIN=P.NUMERO_FAC_GARPRE ' +
+      'AND L.LINEA_FACLIN=P.LINEA_FACLIN_GARPRE ' +
+      'AND L.CANTIDAD_FACLIN>1 AND COALESCE(U.DECIMALES_UNIMED,0)=0), ' +
+      'CONCAT(''unidad '',P.UNIDAD_GARPRE),NULL)) ' +
+      'ORDER BY P.ID_GARPRE SEPARATOR ''; '') ' +
       'FROM fza_reparaciones_prendas P JOIN ' +
       'fza_reparaciones_prendas_trabajos T ON T.ID_GARPRE_GARPT=P.ID_GARPRE '+
       'WHERE T.ID_GAR_GARPT=G.ID_GAR),200),G.REFERENCIA_OBJETO_GAR=NULL ' +

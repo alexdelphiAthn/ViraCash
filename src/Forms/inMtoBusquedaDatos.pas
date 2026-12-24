@@ -17,7 +17,8 @@ unit inMtoBusquedaDatos;
 interface
 
 uses
-  Winapi.Windows, System.SysUtils, System.Classes, System.Diagnostics,
+  Winapi.Windows, Winapi.Messages, System.SysUtils, System.Classes,
+  System.Diagnostics,
   System.Variants, System.UITypes, Vcl.Controls, Vcl.Forms, Vcl.ExtCtrls,
   Vcl.Graphics, Data.DB, System.Generics.Collections, System.Math,
   cxControls, cxContainer, cxEdit, cxGroupBox, cxLabel, cxMemo, cxTextEdit,
@@ -34,6 +35,24 @@ uses
   inLibFotoMiniaturaMtoVcl, inLibFotosMiniaturasGridVcl, inLibPermisosIntf;
 
 type
+  // Lo que se buscaba al abrir la ficha de un artículo, para repetirlo al
+  // volver. Vive en la ventana desde la que se busca (FZ-ISSUE-2301).
+  TUltimaBusquedaDatos = class(TComponent)
+  public
+    Pendiente: Boolean;
+    Campo: Integer;
+    Coincidencia: Integer;
+    Estado: Integer;
+    Stock: Integer;
+    Limite: Integer;
+    DistinguirMayusculas: Boolean;
+    Valor: string;
+    Familias: string;
+    Proveedor: Variant;
+    Temporada: string;
+    Unidad: string;
+  end;
+
   TDependenciasBusquedaDatos = record
     Repositorio: IRepositorioBusquedaDatos;
     Documentos: TRepositoriosDocumentosTrabajo;
@@ -114,6 +133,8 @@ type
     FFotoLateral: TMiniaturaFotoMto;
     FFotosRejilla: TTiraMiniaturasFotosGrid;
     FRutasFamilia: TDictionary<string, string>;
+    FBuscando: Boolean;
+    FUltimaBusqueda: TUltimaBusquedaDatos;
     procedure InicializarListas;
     procedure CargarFiltrosPrecarga;
     procedure CargarCombo(
@@ -135,7 +156,12 @@ type
     procedure PopupGridPopup(Sender: TObject);
     procedure MenuAgregarDocumentoClick(Sender: TObject);
     procedure Buscar;
-    function PrepararConsulta: Boolean;
+    function PrepararConsulta(
+      out AConsulta: IConsultaBusquedaDatos): Boolean;
+    function AbrirConsulta(
+      const AConsulta: IConsultaBusquedaDatos): Boolean;
+    procedure RecordarBusqueda;
+    procedure RepetirBusqueda;
     procedure ActualizarContador;
     procedure ConfigurarColumna(const ACampo, ATitulo: string;
       AAncho: Integer; AVisible: Boolean);
@@ -159,6 +185,7 @@ type
     procedure DestroyWnd; override;
   public
     function CloseQuery: Boolean; override;
+    function IsShortCut(var Message: TWMKey): Boolean; override;
     constructor Create(
       AOwner: TComponent;
       const ADependencias: TDependenciasBusquedaDatos); reintroduce;
@@ -183,6 +210,7 @@ type
 implementation
 
 uses
+  System.Threading, inLibVentanaEspera,
   inLibMensajesVcl, inLibFamiliasArbolVcl,
   inMtoModalSelFamiliasArbol,
   inLibShowMto, inLibAtributosPaleta, inLibMsgComun, inLibMsgArticulos, Uni,
@@ -265,6 +293,7 @@ class procedure TfrmMtoBusquedaDatos.Ejecutar(
   AParentForm: TCustomForm);
 var
   frm: TfrmMtoBusquedaDatos;
+  i: Integer;
   sCodigoArt: string;
   swApertura: TStopwatch;
 begin
@@ -273,6 +302,15 @@ begin
   frm := TfrmMtoBusquedaDatos.Create(AOwner, ADependencias);
   try
     frm.FCronometroApertura := swApertura;
+    if Assigned(AOwner) then
+    begin
+      for i := 0 to AOwner.ComponentCount - 1 do
+        if AOwner.Components[i] is TUltimaBusquedaDatos then
+          frm.FUltimaBusqueda :=
+            TUltimaBusquedaDatos(AOwner.Components[i]);
+      if frm.FUltimaBusqueda = nil then
+        frm.FUltimaBusqueda := TUltimaBusquedaDatos.Create(AOwner);
+    end;
     if Assigned(AParentForm) then
       frm.PopupParent := AParentForm;
     frm.ShowModal;
@@ -296,7 +334,7 @@ end;
 // se ejecuta con los datos aun en pie.
 function TfrmMtoBusquedaDatos.CloseQuery: Boolean;
 begin
-  Result := inherited CloseQuery;
+  Result := not FBuscando and inherited CloseQuery;
   if Result and (sFicha = 'S') and
      Assigned(dsTablaG.DataSet) and
      dsTablaG.DataSet.Active and
@@ -304,6 +342,73 @@ begin
   begin
     FCodigoArticuloElegido :=
       dsTablaG.DataSet.FieldByName('CODIGO_ART_ART').AsString;
+    RecordarBusqueda;
+  end;
+end;
+
+// Intro en el texto busca, como dice su ayuda y como hace un lector de
+// códigos de barras. Sin esto pasa al campo siguiente (FZ-ISSUE-2302).
+function TfrmMtoBusquedaDatos.IsShortCut(var Message: TWMKey): Boolean;
+begin
+  Result := False;
+  if (Message.CharCode = VK_RETURN) and
+     (KeyDataToShiftState(Message.KeyData) = []) and
+     edtValor.Focused then
+  begin
+    Result := True;
+    Buscar;
+    edtValor.SelectAll;
+  end
+  else
+    Result := inherited IsShortCut(Message);
+end;
+
+procedure TfrmMtoBusquedaDatos.RecordarBusqueda;
+begin
+  if Assigned(FUltimaBusqueda) then
+  begin
+    FUltimaBusqueda.Pendiente := True;
+    FUltimaBusqueda.Campo := cbbCampo.ItemIndex;
+    FUltimaBusqueda.Coincidencia := cbbCoincidencia.ItemIndex;
+    FUltimaBusqueda.Estado := cbbEstado.ItemIndex;
+    FUltimaBusqueda.Stock := cbbStock.ItemIndex;
+    FUltimaBusqueda.Limite := cbbLimite.ItemIndex;
+    FUltimaBusqueda.DistinguirMayusculas :=
+      chkDistinguirMayusculas.Checked;
+    FUltimaBusqueda.Valor := edtValor.Text;
+    FUltimaBusqueda.Familias := FFamiliasCsv;
+    FUltimaBusqueda.Proveedor := cbbProveedor.EditValue;
+    FUltimaBusqueda.Temporada := cbbTemporada.Text;
+    FUltimaBusqueda.Unidad :=
+      dsTablaG.DataSet.FieldByName('CODIGO_UNIDAD_SKU').AsString;
+  end;
+end;
+
+// Al volver de la ficha, la misma lista y en el mismo artículo.
+procedure TfrmMtoBusquedaDatos.RepetirBusqueda;
+begin
+  if Assigned(FUltimaBusqueda) and FUltimaBusqueda.Pendiente then
+  begin
+    FUltimaBusqueda.Pendiente := False;
+    cbbCampo.ItemIndex := FUltimaBusqueda.Campo;
+    ActualizarInterfazCampo;
+    cbbCoincidencia.ItemIndex := FUltimaBusqueda.Coincidencia;
+    cbbEstado.ItemIndex := FUltimaBusqueda.Estado;
+    cbbStock.ItemIndex := FUltimaBusqueda.Stock;
+    cbbLimite.ItemIndex := FUltimaBusqueda.Limite;
+    chkDistinguirMayusculas.Checked :=
+      FUltimaBusqueda.DistinguirMayusculas;
+    edtValor.Text := FUltimaBusqueda.Valor;
+    FFamiliasCsv := FUltimaBusqueda.Familias;
+    ActualizarResumenFamilias;
+    cbbProveedor.EditValue := FUltimaBusqueda.Proveedor;
+    cbbTemporada.ItemIndex :=
+      cbbTemporada.Properties.Items.IndexOf(FUltimaBusqueda.Temporada);
+    Buscar;
+    if Assigned(dsTablaG.DataSet) and dsTablaG.DataSet.Active and
+       dsTablaG.DataSet.Locate('CODIGO_UNIDAD_SKU',
+         FUltimaBusqueda.Unidad, []) and cxGrdPrincipal.CanFocus then
+      cxGrdPrincipal.SetFocus;
   end;
 end;
 
@@ -473,6 +578,7 @@ begin
     sw.ElapsedMilliseconds);
   if edtValor.CanFocus then
     edtValor.SetFocus;
+  RepetirBusqueda;
 end;
 
 procedure TfrmMtoBusquedaDatos.InicializarListas;
@@ -826,6 +932,7 @@ var
   swTotal: TStopwatch;
   swTramo: TStopwatch;
   bConsultaPreparada: Boolean;
+  oConsulta: IConsultaBusquedaDatos;
   msPreparar: Int64;
   msConsulta: Int64;
   msColumnas: Int64;
@@ -838,13 +945,18 @@ begin
   Screen.Cursor := crHourGlass;
   try
     swTramo := TStopwatch.StartNew;
-    bConsultaPreparada := PrepararConsulta;
+    bConsultaPreparada := PrepararConsulta(oConsulta);
     msPreparar := swTramo.ElapsedMilliseconds;
     if bConsultaPreparada then
     begin
       swTramo := TStopwatch.StartNew;
-      dsTablaG.DataSet.Open;
+      bConsultaPreparada := AbrirConsulta(oConsulta);
       msConsulta := swTramo.ElapsedMilliseconds;
+    end;
+    if bConsultaPreparada then
+    begin
+      FResultadoBusqueda := oConsulta;
+      dsTablaG.DataSet := FResultadoBusqueda.DataSet;
       if not FColumnasCreadas then
       begin
         swTramo := TStopwatch.StartNew;
@@ -872,6 +984,63 @@ begin
   end;
 end;
 
+// Fuera del hilo de la pantalla, con aviso y Cancelar si tarda
+// (FZ-ISSUE-2299). False si se cancela.
+function TfrmMtoBusquedaDatos.AbrirConsulta(
+  const AConsulta: IConsultaBusquedaDatos): Boolean;
+const
+  ESPERA_SIN_AVISO_MS = 400;
+var
+  bAviso: Boolean;
+  oTarea: ITask;
+  oVentana: IVentanaEspera;
+  sError: string;
+  sw: TStopwatch;
+begin
+  sError := '';
+  bAviso := False;
+  oVentana := CrearVentanaProcesoSegundoPlano(
+    BoundsRect, CurrentPPI, Caption);
+  sw := TStopwatch.StartNew;
+  FBuscando := True;
+  try
+    oTarea := TTask.Run(
+      procedure
+      begin
+        try
+          AConsulta.Abrir;
+        except
+          on E: Exception do
+            sError := E.Message;
+        end;
+      end);
+    EsperarTareaAtendiendoMensajes(oTarea,
+      procedure
+      begin
+        if not bAviso and (sw.ElapsedMilliseconds > ESPERA_SIN_AVISO_MS) then
+        begin
+          bAviso := True;
+          oVentana.Mostrar(SCaptionBuscandoArticulos);
+          oVentana.PermitirCancelar(True);
+        end;
+        if bAviso and oVentana.Cancelado then
+          AConsulta.Cancelar;
+      end);
+    Result := not (bAviso and oVentana.Cancelado);
+  finally
+    FBuscando := False;
+    if bAviso then
+      oVentana.Ocultar;
+  end;
+  if not Result then
+    lblResultados.Caption := SCaptionBusquedaArticulosCancelada
+  else if sError <> '' then
+  begin
+    RegistroLog.RegistrarError('BusquedaDatos.Buscar: ' + sError);
+    raise Exception.Create(sError);
+  end;
+end;
+
 function TfrmMtoBusquedaDatos.PuedeAccionMto(
   AAccion: TAccionPermisoMto): Boolean;
 begin
@@ -886,7 +1055,8 @@ begin
   Result := False;
 end;
 
-function TfrmMtoBusquedaDatos.PrepararConsulta: Boolean;
+function TfrmMtoBusquedaDatos.PrepararConsulta(
+  out AConsulta: IConsultaBusquedaDatos): Boolean;
 var
   oCriterios: TCriteriosBusquedaDatos;
   sHexObjetivo: string;
@@ -940,9 +1110,7 @@ begin
     FRutasFamilia.Clear;
     if Assigned(FFotosRejilla) then
       FFotosRejilla.Limpiar;
-    FResultadoBusqueda :=
-      FRepositorioPersistencia.PrepararBusqueda(oCriterios);
-    dsTablaG.DataSet := FResultadoBusqueda.DataSet;
+    AConsulta := FRepositorioPersistencia.PrepararBusqueda(oCriterios);
   end;
 end;
 

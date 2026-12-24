@@ -49,6 +49,10 @@ type
   public
     { Public declarations }
     sFicha:string;
+    // Guardar o restablecer el diseño de una pantalla: sin nombre que
+    // escribir y diciendo qué se va a hacer (FZ-ISSUE-2377).
+    procedure PrepararDiseno(const APantalla, AExplicacion: string;
+      ARestablecer: Boolean);
     property ConservarIndicePermiso: Boolean read FConservarIndicePermiso
       write FConservarIndicePermiso;
   end;
@@ -81,14 +85,20 @@ function TSolicitudPermisoLayoutMto.Solicitar(
   out APermisos: string): Boolean;
 var
   oFormulario: TfrmModalGenImpSave;
+  sPantalla: string;
 begin
   Result := False;
   APermisos := '';
+  sPantalla := AFormKey;
+  if Assigned(Screen.ActiveCustomForm) then
+    sPantalla := Screen.ActiveCustomForm.Caption;
   oFormulario := TfrmModalGenImpSave.Create(Application);
   try
-    oFormulario.edtNombreOrigen.Text := AFormKey;
-    oFormulario.edtDescripcion.Enabled := False;
-    oFormulario.edtDescripcion.Text := ADescripcion;
+    if ADescripcion = STextoResetearLayout then
+      oFormulario.PrepararDiseno(
+        sPantalla, STextoRestablecerDiseno, True)
+    else
+      oFormulario.PrepararDiseno(sPantalla, ADescripcion, False);
     oFormulario.ShowModal;
     if oFormulario.sFicha = 'S' then
     begin
@@ -98,6 +108,32 @@ begin
   finally
     FreeAndNil(oFormulario);
   end;
+end;
+
+procedure TfrmModalGenImpSave.PrepararDiseno(
+  const APantalla, AExplicacion: string; ARestablecer: Boolean);
+
+  procedure Rotular(AEtiqueta: TcxLabel; AControl: TControl;
+    const ATexto: string);
+  begin
+    AEtiqueta.Caption := ATexto;
+    AEtiqueta.Left := AControl.Left - AEtiqueta.Width - ScaleValue(8);
+  end;
+
+begin
+  if ARestablecer then
+  begin
+    Caption := STituloRestablecerDiseno;
+    btnGuardar.Caption := SCaptionRestablecerDiseno;
+  end
+  else
+    Caption := STituloGuardarDiseno;
+  Rotular(lbl1, edtNombreOrigen, SCaptionPantallaDiseno);
+  edtNombreOrigen.Text := APantalla;
+  edtDescripcion.Enabled := False;
+  edtDescripcion.Visible := False;
+  lbl2.Caption := AExplicacion;
+  Rotular(lbl3, cbbPermisos, SCaptionUsuarioOGrupoDiseno);
 end;
 
 procedure TfrmModalGenImpSave.btnCancelarClick(Sender: TObject);

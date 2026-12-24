@@ -655,8 +655,9 @@
     TabOrder = 4
     ExplicitWidth = 1182
     object lblPreviewInfo: TcxLabel
-      Left = 12
-      Top = 4
+      Left = 0
+      Top = 0
+      Align = alTop
       Caption = '0 art'#237'culos'
       TabOrder = 1
       Transparent = True

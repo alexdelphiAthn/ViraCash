@@ -317,11 +317,13 @@ begin
       '                    AND L2.LINEA_ALBCLIN > L.LINEA_ALBCLIN) ' +
       '       ) X ' +
       'ON DUPLICATE KEY UPDATE ' +
-      '  PRECIO_ULT_COMPRA_AP = IF(VALUES(FECHA_VALIDEZ_AP) >= ' +
-      '    IFNULL(FECHA_VALIDEZ_AP, ''1000-01-01''), ' +
+      // FZ-ISSUE-1838: la sesión de compra guarda la hora y el albarán no;
+      // el del mismo día es posterior y también cuenta.
+      '  PRECIO_ULT_COMPRA_AP = IF(DATE(VALUES(FECHA_VALIDEZ_AP)) >= ' +
+      '    DATE(IFNULL(FECHA_VALIDEZ_AP, ''1000-01-01'')), ' +
       '    VALUES(PRECIO_ULT_COMPRA_AP), PRECIO_ULT_COMPRA_AP), ' +
-      '  REF_PROVEEDOR_AP = IF(VALUES(FECHA_VALIDEZ_AP) >= ' +
-      '    IFNULL(FECHA_VALIDEZ_AP, ''1000-01-01''), ' +
+      '  REF_PROVEEDOR_AP = IF(DATE(VALUES(FECHA_VALIDEZ_AP)) >= ' +
+      '    DATE(IFNULL(FECHA_VALIDEZ_AP, ''1000-01-01'')), ' +
       '    COALESCE(VALUES(REF_PROVEEDOR_AP), REF_PROVEEDOR_AP), ' +
       '    REF_PROVEEDOR_AP), ' +
       '  FECHA_VALIDEZ_AP = GREATEST(IFNULL(FECHA_VALIDEZ_AP, ' +

@@ -1,4 +1,4 @@
 ﻿inherited frmMtoFacturasProforma: TfrmMtoFacturasProforma
-  Caption = 'Facturas proforma'
+  Caption = 'Facturaci'#243'n entre empresas'
   OnCreate = FormCreate
 end

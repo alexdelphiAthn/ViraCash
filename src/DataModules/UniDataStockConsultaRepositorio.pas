@@ -77,6 +77,8 @@ type
       const ASolicitud: TSolicitudPivoteStock;
       const ATallas: TArray<TInfoColumna>): string;
     function CampoCantidadStock(AEstado: TEstadoStock): string;
+    // SKU, ALM y CANTIDAD que falta por entregar de los pedidos de venta.
+    function SqlPendienteServir(const ACodigoArticulo: string): string;
     function EstadoBaseSelectFor(
       const ASolicitud: TSolicitudPivoteStock;
       AEstado: TEstadoStock): string;
@@ -756,11 +758,49 @@ begin
       Result := 'STK.CANTIDAD_SAL_ALBVENTA_STK';
     esEntradaAlbEntrada:
       Result := 'STK.CANTIDAD_ENT_ALBENTRADA_STK';
-    esPdteServir:
-      Result := 'STK.CANTIDAD_PTE_SERVIR_STK';
   else
     Result := '0';
   end;
+end;
+
+// FZ-ISSUE-1860: nadie sumaba CANTIDAD_PTE_SERVIR_STK al grabar un pedido y
+// salía siempre 0. Se calcula con las líneas de los pedidos sin terminar. El
+// SKU de la línea es su unidad; en los pedidos web y en los antiguos puede
+// estar en la referencia o en el código de barras. Con un solo SKU en el
+// artículo no hace falta que la línea lo diga.
+function TRepositorioStockConsultaUniDAC.SqlPendienteServir(
+  const ACodigoArticulo: string): string;
+const
+  SKU_ARTICULO =
+    '(SELECT MIN(K.CODIGO_UNIDAD_SKU) FROM fza_articulos_skus K ' +
+    'WHERE K.CODIGO_ART_SKU = L.CODIGO_ART_PEDLIN ';
+begin
+  Result :=
+    'SELECT X.SKU, X.ALM, SUM(X.CANTIDAD) AS CANTIDAD ' +
+    '  FROM (SELECT COALESCE(' +
+    SKU_ARTICULO +
+    'AND K.CODIGO_UNIDAD_SKU = NULLIF(L.CODIGO_UNIDAD_PEDLIN, '''')), ' +
+    SKU_ARTICULO +
+    'AND K.CODIGO_UNIDAD_SKU = NULLIF(L.CODIGOPRODPS_PEDLIN, '''')), ' +
+    SKU_ARTICULO +
+    'AND K.CODIGO_UNIDAD_SKU IN (SELECT CB.CODIGO_UNIDAD_CB ' +
+    'FROM fza_codigos_barras CB WHERE CB.CODIGO_BARRAS_CB = ' +
+    'NULLIF(L.CODBAR_ART_PEDLIN, ''''))), ' +
+    SKU_ARTICULO + 'HAVING COUNT(*) = 1)) AS SKU, ' +
+    '       COALESCE(NULLIF(L.CODIGO_ALMACEN_PEDLIN, ''''), ' +
+    '                P.CODIGO_ALM_PED) AS ALM, ' +
+    '       COALESCE(L.CANTIDAD_PEDLIN, 0) - ' +
+    '       COALESCE(L.CANTIDAD_ENTREGADA_PEDLIN, 0) AS CANTIDAD ' +
+    '  FROM fza_pedidos_lineas L ' +
+    '  JOIN fza_pedidos P ON P.SERIE_PED = L.SERIE_PED_PEDLIN ' +
+    '   AND P.NUMERO_PED = L.NUMERO_PED_PEDLIN ' +
+    ' WHERE L.CODIGO_ART_PEDLIN = ' + QuotedStr(ACodigoArticulo) +
+    '   AND COALESCE(L.CANTIDAD_PEDLIN, 0) > ' +
+    '       COALESCE(L.CANTIDAD_ENTREGADA_PEDLIN, 0) ' +
+    '   AND UPPER(COALESCE(P.ESTADO_PED, '''')) NOT IN (''ENTREGADO'', ' +
+    '''CANCELADO'', ''CANCELADA'', ''ANULADO'', ''ANULADA'')) X ' +
+    ' WHERE X.SKU IS NOT NULL ' +
+    ' GROUP BY X.SKU, X.ALM';
 end;
 
 function TRepositorioStockConsultaUniDAC.AtributosSql(
@@ -822,6 +862,19 @@ begin
       QuotedStr(ASolicitud.CodigoArticulo) +
       '   AND PDR.CODIGO_ALM_PDR IN (' + sAlmacenes + ') ' +
       ' GROUP BY SKU.CODIGO_UNIDAD_SKU, PDR.CODIGO_ALM_PDR'
+  else if AEstado = esPdteServir then
+    Result := CSelSku +
+      '       PS.ALM AS ALM, ' +
+      '       SUM(PS.CANTIDAD) AS CANTIDAD, ' +
+      '       ' + sEstado + ' AS ESTADO_NUM ' +
+      '  FROM fza_articulos_skus SKU ' +
+      '  JOIN (' + SqlPendienteServir(ASolicitud.CodigoArticulo) + ') PS ' +
+      '    ON PS.SKU = SKU.CODIGO_UNIDAD_SKU ' +
+      sAtributos +
+      ' WHERE SKU.CODIGO_ART_SKU = ' +
+      QuotedStr(ASolicitud.CodigoArticulo) +
+      '   AND PS.ALM IN (' + sAlmacenes + ') ' +
+      ' GROUP BY SKU.CODIGO_UNIDAD_SKU, PS.ALM'
   else if AEstado in [esPdteTraspasar, esPdteRecTraspaso] then
   begin
     // FZ-ISSUE-251: vi_articulos_pdte_traspaso (script 766).
@@ -843,12 +896,12 @@ begin
       ' GROUP BY SKU.CODIGO_UNIDAD_SKU, V.CODIGO_ALM_ALM';
   end
   else if AEstado = esDisponible then
-    // La vista da un pendiente por SKU y almacén, no por lote.
+    // Los dos pendientes van por SKU y almacén, no por lote.
     Result := CSelSku +
       '       STK.CODIGO_ALM_STK AS ALM, ' +
       '       GREATEST(LEAST(0, SUM(STK.CANTIDAD_STK)), ' +
       '         SUM(STK.CANTIDAD_STK) - ' +
-      '         SUM(COALESCE(STK.CANTIDAD_PTE_SERVIR_STK, 0)) - ' +
+      '         MAX(COALESCE(PS.CANTIDAD, 0)) - ' +
       '         MAX(COALESCE(V.CANTIDAD_PTE_TRASPASAR, 0))) AS CANTIDAD, ' +
       '       ' + sEstado + ' AS ESTADO_NUM ' +
       '  FROM fza_articulos_skus SKU ' +
@@ -857,6 +910,9 @@ begin
       '  LEFT JOIN vi_articulos_pdte_traspaso V ' +
       '    ON V.CODIGO_UNIDAD_SKU = STK.CODIGO_UNIDAD_STK ' +
       '   AND V.CODIGO_ALM_ALM = STK.CODIGO_ALM_STK ' +
+      '  LEFT JOIN (' + SqlPendienteServir(ASolicitud.CodigoArticulo) +
+      ') PS ON PS.SKU = STK.CODIGO_UNIDAD_STK ' +
+      '   AND PS.ALM = STK.CODIGO_ALM_STK ' +
       sAtributos +
       ' WHERE SKU.CODIGO_ART_SKU = ' +
       QuotedStr(ASolicitud.CodigoArticulo) +

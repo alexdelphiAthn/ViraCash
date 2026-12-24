@@ -237,12 +237,21 @@ procedure TImpresorVentaVcl.Imprimir(
   const ASolicitud: TSolicitudImpresionVenta;
   ARutasPdf: TStrings);
 var
+  rContexto: TContextoOperacionTicketCaja;
   ResultadoApertura: TResultadoAperturaCajon;
 begin
   case ASolicitud.TipoImpresion of
     tiConTicket:
       if not ImprimirTicketFastReport(ASolicitud, ARutasPdf) then
       begin
+        rContexto.Empresa := ASolicitud.CodigoEmpresa;
+        rContexto.Almacen := ASolicitud.CodigoAlmacen;
+        rContexto.Caja := ASolicitud.CodigoCaja;
+        rContexto.Operacion := ASolicitud.NumeroOperacion;
+        ASolicitud.DatosCobro.PendienteAnticipo := PendienteAnticipoTicket(
+          FRepositorioTicketsCaja, rContexto,
+          FRepositorioTicketsCaja.ListarLineasTicket(
+            ASolicitud.SerieFactura, ASolicitud.NumeroFactura));
         ASolicitud.DatosCobro.ResumenCarnet := LeerCarnetTicket(FConexion,
           ASolicitud.CodigoEmpresa, ASolicitud.SerieFactura,
           ASolicitud.NumeroFactura);

@@ -52,6 +52,10 @@ type
     FrgModo: TcxRadioGroup;       // 0 = Entre fechas, 1 = Por acumulados
     FrgDetalle: TcxRadioGroup;    // 0 = Simplificado, 1 = Desglosado
     FclbBandas: TcxCheckListBox;  // qué bandas mostrar (sin marcar = todas)
+    // Alto de la letra de la columna de bandas en el formato.
+    FAltoLetraBanda: Integer;
+    // Reduce la letra lo justo para que el nombre de la banda quepa.
+    procedure AjustarLetraBanda(AMemo: TfrxMemoView; AEsAviso: Boolean);
     // Crea los radios de modo/detalle y la pestaña de bandas.
     procedure CrearControlesModo;
     procedure CargarBandas;
@@ -62,6 +66,7 @@ type
     // Handler de OnBeforePrint del report: mantiene el refresco de fotos del
     // base y oculta las bandas de grupo de los niveles no usados.
     procedure ReportBeforePrint(Component: TfrxReportComponent);
+    procedure ReportAfterPrint(Component: TfrxReportComponent);
     // Precarga en bloque las fotos de los artículos del resultado (1 consulta).
     procedure PrecargarFotosArticulos;
     // Muestra el visor de Excel sobre el modal.
@@ -70,6 +75,7 @@ type
     procedure AvisarProgresoExcel(AFila, ATotal: Integer);
   protected
     function FiltrosUsados: TFiltrosReport; override;
+    function AbarcaTodasLasEmpresas: Boolean; override;
     procedure DescribirSelecciones(
       AResumen: TResumenSeleccionesInforme); override;
     procedure DoShow; override;
@@ -86,13 +92,19 @@ implementation
 {$R *.dfm}
 
 uses
-  System.StrUtils, inLibMsgArticulos, inLibMsgComun,
+  System.StrUtils, System.Math, inLibMsgArticulos, inLibMsgComun,
   inLibBalanceTallasExcel, inLibBalanceAvisos,
   UniDataDecimalesArticulo, inLibBalanceCantidadesInforme,
   dxSpreadSheet, inLibFotos, UniDataInformeBalanceTallasRepositorio,
-  inLibResumenSeleccionesVcl, UniDataColumnasDocumentoRepositorio;
+  inLibResumenSeleccionesVcl, UniDataColumnasDocumentoRepositorio,
+  inLibPermisosIntf;
 
 { TfrmPrintBalanceTallas }
+
+function TfrmPrintBalanceTallas.AbarcaTodasLasEmpresas: Boolean;
+begin
+  Result := True;
+end;
 
 function TfrmPrintBalanceTallas.FiltrosUsados: TFiltrosReport;
 begin
@@ -287,6 +299,7 @@ begin
   criterios.Nivel2 := NivelN(1);
   criterios.Nivel3 := NivelN(2);
   criterios.NivelFamilia := NivelFamilia;
+  criterios.VerCostes := PuedeVerCostes(Permisos);
   if FRepositorioBalance = nil then
     FRepositorioBalance := CrearRepositorioInformeBalanceTallasUniDAC(
       ConexionPrincipal);
@@ -331,6 +344,8 @@ begin
   // nuestro, que encadena las fotos y además oculta las bandas de grupo de los
   // niveles inactivos (sin esto, FastReport pinta una banda vacía por nivel).
   frxrprt1.OnBeforePrint := ReportBeforePrint;
+  frxrprt1.OnAfterPrint := ReportAfterPrint;
+  AnularGrupoFamiliaBalance(frxrprt1);
   // Precarga de fotos a nivel artículo en UNA consulta: el handler de fotos
   // El servicio de fotos las toma de la caché y no hace un SELECT por artículo
   // (antes era un N+1 con muchas fotos).
@@ -375,6 +390,55 @@ begin
   end;
 end;
 
+procedure TfrmPrintBalanceTallas.AjustarLetraBanda(AMemo: TfrxMemoView;
+  AEsAviso: Boolean);
+const
+  // Con menos no se lee (FZ-ISSUE-2229).
+  ALTO_MINIMO = 9;
+
+  procedure PonerAlto(AAlto: Integer);
+  var
+    i: Integer;
+  begin
+    AMemo.Font.Height := -AAlto;
+    // Las filas de aviso toman la letra de su formato en rojo.
+    for i := 0 to AMemo.Highlights.Count - 1 do
+      AMemo.Highlights[i].Font.Height := -AAlto;
+  end;
+
+  function Ancho: Integer;
+  var
+    i: Integer;
+  begin
+    Result := cxTextWidth(AMemo.Font, AMemo.Text);
+    if AEsAviso then
+      for i := 0 to AMemo.Highlights.Count - 1 do
+        Result := Max(Result,
+          cxTextWidth(AMemo.Highlights[i].Font, AMemo.Text));
+  end;
+
+var
+  iAlto: Integer;
+begin
+  if FAltoLetraBanda = 0 then
+    FAltoLetraBanda := Abs(AMemo.Font.Height);
+  iAlto := FAltoLetraBanda;
+  PonerAlto(iAlto);
+  while (iAlto > ALTO_MINIMO) and
+        (Ancho > AMemo.Width - 2 * AMemo.GapX) do
+  begin
+    Dec(iAlto);
+    PonerAlto(iAlto);
+  end;
+end;
+
+procedure TfrmPrintBalanceTallas.ReportAfterPrint(
+  Component: TfrxReportComponent);
+begin
+  if FResultadoBalance <> nil then
+    UnirTitulosBalance(frxrprt1, Component, FResultadoBalance.DataSet);
+end;
+
 procedure TfrmPrintBalanceTallas.ReportBeforePrint(
   Component: TfrxReportComponent);
 var
@@ -392,9 +456,14 @@ begin
      SameText(Component.Name, 'MemoBanda') and
      (FResultadoBalance <> nil) and FResultadoBalance.DataSet.Active and
      not FResultadoBalance.DataSet.IsEmpty then
-    TfrxMemoView(Component).Text := EtiquetaBandaBalance(
+  begin
+    TfrxMemoView(Component).Text := EtiquetaCortaBandaBalance(
       FResultadoBalance.DataSet.FieldByName('BANDA').AsString,
       FResultadoBalance.DataSet.FieldByName('ETIQUETA_BANDA').AsString);
+    AjustarLetraBanda(TfrxMemoView(Component), MatchText(
+      FResultadoBalance.DataSet.FieldByName('BANDA').AsString,
+      ['AVIFAC', 'SINMOV']));
+  end;
   // FZ-ISSUE-533: esta cabecera pertenece al artículo actual. El nombre
   // del memo permanece estable aunque FastReport cambie su texto.
   if (Component is TfrxMemoView) and
@@ -482,7 +551,7 @@ begin
     IniciarEspera(SCaptionEsperaGenerandoHojaCalculo);
     ExportarBalanceTallasExcel(
       fPreview.dxSpreadSheet1, FResultadoBalance.DataSet, FotosArticulos,
-      AvisarProgresoExcel, LineasResumenSelecciones,
+      AvisarProgresoExcel, LineasResumenSelecciones + [TextoAvisosBalance],
       CrearDecimalesArticuloUniDAC(ConexionPrincipal, UnidadesMedida),
       FUnidadArticuloBalance);
     TerminarEspera;

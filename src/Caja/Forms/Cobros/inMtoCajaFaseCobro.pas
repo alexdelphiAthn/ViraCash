@@ -196,6 +196,7 @@ type
     FTipoImpresion: TTipoImpresionTicket;
     // Rótulo de «Imp dto. Lineal» ya traducido (FZ-ISSUE-1138).
     FCaptionDtoLineal: string;
+    FOrigenDescuento: string;
     FDatosCobro: TDatosFaseCobro;
     FRepositorioPersistencia: IRepositorioFaseCobro;
     FRepositorioVales: IRepositorioInformesCaja;
@@ -275,6 +276,7 @@ type
     procedure ConfirmarValeEmitido;
     function ActualizarImportesDevolucion: Boolean;
     procedure MostrarDescuentoLineal(ABruto, ADescuento: Currency);
+    procedure RotularOrigenDescuento;
     procedure CargarComboSeries;
     procedure AjustarFormatoEditorActivo;
     procedure ActualizarInterfaz;
@@ -292,6 +294,8 @@ type
     procedure MemTablePagosAfterPost(DataSet: TDataSet);
     procedure FMemTablePagosBeforePost(DataSet: TDataSet);
     procedure AplicarEstiloCaja;
+    procedure PulsarTotales(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
     procedure DibujarIconoEmail;
     function GetEnviarEmail: Boolean;
   public
@@ -305,6 +309,9 @@ type
     property TipoImpresion: TTipoImpresionTicket read FTipoImpresion;
     property EnviarEmail: Boolean read GetEnviarEmail;
     property EmailEnvio: string read FEmailEnvio;
+    // Promoción o vale que rebaja la venta; vacío si no hay.
+    property OrigenDescuento: string read FOrigenDescuento
+      write FOrigenDescuento;
     procedure Configurar(const AEntrada: TEntradaFaseCobro);
     procedure ConfigurarValePromocional(const ARotulo: string;
       AAlPedirVale: TNotifyEvent);
@@ -337,7 +344,11 @@ uses
   UniDataOpcionesDocumentoRepositorio, Uni,
      UniDataCaja, inLibDocumentoFiscal, inLibCorreoTickets, inLibMsgCaja,
   inLibCajaEstiloVcl, inLibMsgSubsanacionCaja, inLibMsgTickets,
-  inLibAvisoHuecosNumeracion, inLibCajaParam, System.StrUtils;
+  inLibAvisoHuecosNumeracion, inLibCajaParam, System.StrUtils,
+  System.Types;
+
+type
+  TControlConRaton = class(TControl);
 
 // FormatFloat admite tres secciones: positivo, negativo y cero. Poniendo en
 // la del cero un literal vacío ('' entre comillas simples) el importe a cero
@@ -1219,12 +1230,22 @@ var
   Etiqueta: TcxLabel;
   Botones: TArray<TcxButton>;
   Teclas: TArray<TcxButton>;
+  Bloqueable: TcxCustomEdit;
   I: Integer;
 begin
   AdaptarLogotipoCaja(cxImage1);
   Estilo := TEstiloCaja.Create(Self);
   QuitarBiselesCaja([pnlLogoLeft, pnlContenedor]);
-  ConvertirPanelEnTarjetaCaja(pnlTotales, EscalarCaja(Self, 4));
+  // Un recuadro bloqueado no recibe el ratón: el clic llega a su tarjeta.
+  TControlConRaton(ConvertirPanelEnTarjetaCaja(pnlTotales,
+    EscalarCaja(Self, 4))).OnMouseDown := PulsarTotales;
+  for Bloqueable in TArray<TcxCustomEdit>.Create(txtPorcenDtoLineal,
+    txtTotalDtoLineal, txtPorcenDtoGlobal) do
+  begin
+    Bloqueable.StyleDisabled.Color := MezclaCaja(
+      TColoresCaja.Actuales.Texto, TColoresCaja.Actuales.Tarjeta, 15);
+    Bloqueable.StyleDisabled.TextColor := TColoresCaja.Actuales.Texto;
+  end;
   FTarjetaCuenta := ConvertirPanelEnTarjetaCaja(pnlCuenta,
     EscalarCaja(Self, 4));
   FTarjetaVales := ConvertirPanelEnTarjetaCaja(pnlCambioVales,
@@ -1259,6 +1280,21 @@ begin
   end;
   Estilo.EstilarBoton(btnValePromocional, '', nil, 20);
   ColocarBotonesCobro;
+end;
+
+// FZ-ISSUE-2386: al pulsar un descuento bloqueado por el depósito, el foco
+// seguía en las formas de pago y lo escrito acababa en Efectivo.
+procedure TfrmMtoCajaFaseCobro.PulsarTotales(Sender: TObject;
+  Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+var
+  Recuadro: TControl;
+begin
+  if FHayLineasDeposito then
+    for Recuadro in TArray<TControl>.Create(txtPorcenDtoLineal,
+      txtTotalDtoLineal, txtPorcenDtoGlobal) do
+      if not Recuadro.Enabled and
+         PtInRect(Recuadro.BoundsRect, Point(X, Y)) then
+        ShowMessage_fza(SErrorDescuentoArticuloDeposito);
 end;
 
 procedure TfrmMtoCajaFaseCobro.DibujarIconoEmail;
@@ -1723,10 +1759,11 @@ begin
     FDatosCobro.CargarDatosFactura(TotalesFactura);
     // FZ-ISSUE-1013: el abono del anticipo de un apartado (ACUENTA, -1)
     // no es una prenda: no resta en la suma de unidades del cobro.
+    // FZ-ISSUE-2125: el ajuste de una promoción tampoco lo es.
     txtCantidadLineas.Text := ResumenCantidadesPorTipo(
       TotalesFactura.Lineas, 'CANTIDAD_FACLIN',
       'TIPO_CANTIDAD_ARTICULO_FACLIN', 'CODIGO_ART_FACLIN',
-      ['ACUENTA', 'ANTICIPO'], UnidadesMedida);
+      ['ACUENTA', 'ANTICIPO', CODIGO_AJUSTE_PROMOCION_TPV], UnidadesMedida);
     txtCantidadLineas.Hint := txtCantidadLineas.Text;
     txtCantidadLineas.ShowHint := True;
     // El resumen mixto puede exceder el ancho del campo. Mostrar el
@@ -1791,7 +1828,28 @@ begin
         (ADescuento / ABruto) * 100)
     else
       txtPorcenDtoLineal.Text := '0 %';
+    if (FOrigenDescuento <> '') and (ADescuento > 0) then
+      RotularOrigenDescuento;
   end;
+end;
+
+// FZ-ISSUE-2122: el rótulo dice qué promoción rebaja la venta. Si no cabe
+// se corta, y el nombre completo queda en la ayuda.
+procedure TfrmMtoCajaFaseCobro.RotularOrigenDescuento;
+var
+  sRotulo: string;
+  iAncho: Integer;
+begin
+  sRotulo := FOrigenDescuento;
+  iAncho := txtPorcenDtoLineal.Left - lblImporteDtoLineal.Left -
+    EscalarCaja(Self, 8);
+  while (Length(sRotulo) > 1) and
+        (cxTextWidth(lblImporteDtoLineal.Style.GetVisibleFont, sRotulo) >
+          iAncho) do
+    sRotulo := TrimRight(Copy(sRotulo, 1, Length(sRotulo) - 2)) + '…';
+  lblImporteDtoLineal.Caption := sRotulo;
+  lblImporteDtoLineal.Hint := FOrigenDescuento;
+  lblImporteDtoLineal.ShowHint := True;
 end;
 
 procedure TfrmMtoCajaFaseCobro.AplicarValesOrigenSiProcede;

@@ -349,7 +349,7 @@ begin
       APropuesta.FechaEntrada);
   end;
   if (sBase = '') and not bPreguntar then
-    raise EValidacionBBDD.Create(SErrorDatoPatronLoteRecepcion);
+    raise EDatoCabeceraPendienteBBDD.Create(SErrorDatoPatronLoteRecepcion);
   if Length(sBase) > LONGITUD_MAXIMA_LOTE_REPOSICION then
   begin
     if not bPreguntar then

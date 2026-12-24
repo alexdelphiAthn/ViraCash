@@ -71,7 +71,7 @@ type
     cxGrdDBTabPrinESACTIVO_EMPL: TcxGridDBColumn;
     procedure dsTablaGStateChange(Sender: TObject);
   private
-    { Private declarations }
+    procedure CrearColumnaTienda;
   public
     dmmEmpleados: TdmEmpleados;
     procedure CrearTablaPrincipal; override;
@@ -80,11 +80,37 @@ type
 
 implementation
 
+uses
+  inLibMsgConfiguracion;
+
 {$R *.dfm}
 
 procedure ForceReferenceToClass(C: TClass); begin end;
 
 { TfrmMtoEmpleados }
+
+// FZ-ISSUE-2194: la caja enseña primero los empleados de su tienda.
+procedure TfrmMtoEmpleados.CrearColumnaTienda;
+var
+  oColumna: TcxGridDBColumn;
+  oPropiedades: TcxLookupComboBoxProperties;
+begin
+  oColumna := cxGrdDBTabPrin.CreateColumn;
+  oColumna.Name := 'cxGrdDBTabPrinCODIGO_ALM_EMPL';
+  oColumna.DataBinding.FieldName := 'CODIGO_ALM_EMPL';
+  oColumna.Caption := SCaptionTiendaEmpleado;
+  oColumna.Width := 170;
+  oColumna.Index := cxGrdDBTabPrinNOMBRE_EMPL.Index + 1;
+  oColumna.PropertiesClass := TcxLookupComboBoxProperties;
+  oPropiedades := TcxLookupComboBoxProperties(oColumna.Properties);
+  oPropiedades.KeyFieldNames := 'CODIGO_ALM_ALM';
+  oPropiedades.ListFieldNames := 'TEXTO_ALMACEN';
+  oPropiedades.ListOptions.ShowHeader := False;
+  oPropiedades.ListSource :=
+    dmmEmpleados.CrearListaAlmacenesCabecera(True);
+  // Suprimir deja al empleado sin tienda.
+  oPropiedades.ClearKey := VK_DELETE;
+end;
 
 procedure TfrmMtoEmpleados.CrearTablaPrincipal;
 begin
@@ -94,6 +120,7 @@ begin
   // FZ-ISSUE-1086: el empleado se da de alta en la rejilla. Con Tab se pasa
   // a la celda siguiente (nombre) en vez de salir al buscador.
   cxGrdDBTabPrin.OptionsBehavior.FocusCellOnTab := True;
+  CrearColumnaTienda;
 end;
 
 procedure TfrmMtoEmpleados.ResetForm;

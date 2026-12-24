@@ -105,6 +105,10 @@ type
     procedure RecortarTextosDetalle;
     procedure AjustarDescuentoSubtotales;
     procedure AnadirColumnaHora;
+    // Bajo el documento: el ticket de origen o lo que se ha prestado.
+    procedure AnadirNotasDocumento;
+    // Aviso para un período sin operaciones. Vacío si las hay.
+    function AvisoSinOperaciones: string;
     function FocoEnUbicaciones: Boolean;
     procedure CMDialogKey(var Msg: TCMDialogKey); message CM_DIALOGKEY;
     procedure ExportarExcelDatos;
@@ -148,7 +152,7 @@ uses
   inLibFiltroUsuario, inLibMsgCaja, inLibResumenSeleccionesCaja,
   frBaseGraphicsTypes, UniDataColumnasDocumentoRepositorio,
   inMtoPreviewExcel, inLibInformeTabularExcel, inLibMsgComun,
-  inLibMensajesVcl;
+  inLibMensajesVcl, inLibTraduccionesInforme;
 
 {$R *.dfm}
 
@@ -214,6 +218,7 @@ begin
     ColumnaInforme('CODIGO_CAJA_OPCAJA', STextoCajaCaja, 0.5),
     ColumnaInforme('NUMERO_OPERACION_OPCAJA', STextoOperacionCaja, 0.9),
     ColumnaInforme('DOCUMENTO', STextoDocumentoCaja, 1.6),
+    ColumnaInforme('DOCUMENTO_ORIGEN', STextoDocumentoOrigenCaja, 1.4),
     ColumnaInforme('LINEA_FACLIN', STextoLineaCaja, 0.5),
     ColumnaInforme('ARTICULO', STextoArticuloCaja, 1),
     ColumnaInforme('COLOR', STextoColorAromaCaja, 1),
@@ -228,7 +233,11 @@ begin
     ColumnaInforme('NETO_ARTICULO', STextoNetoArticuloCaja, 0.8, '%2.2n'),
     ColumnaInforme('INGRESOS', STextoIngresosCaja, 0.8, '%2.2n'),
     ColumnaInforme('VENDEDOR', STextoVendedorCaja, 0.8),
-    ColumnaInforme('FORMA_PAGO', STextoFormaDePagoCaja, 1)];
+    ColumnaInforme('FORMA_PAGO', STextoFormaDePagoCaja, 1),
+    ColumnaInforme('UNIDADES_PRESTADAS', STextoUnidadesPrestadasCaja,
+      0.8, '%g'),
+    ColumnaInforme('VALOR_PRESTADO', STextoValorPrestadoCaja,
+      0.8, '%2.2n')];
 end;
 
 procedure TfrmPrintOperacionesVenta.ExportarExcelDatos;
@@ -261,9 +270,22 @@ end;
 
 procedure TfrmPrintOperacionesVenta.ConstruirExcelNativo(
   AControl: TdxSpreadSheet);
+var
+  aResumen: TArray<string>;
 begin
+  aResumen := LineasResumenSelecciones;
+  if AvisoSinOperaciones <> '' then
+    aResumen := aResumen + [AvisoSinOperaciones];
   ExportarInformeTabularExcel(AControl, FDatos, Caption, ColumnasExcel,
-    LineasResumenSelecciones);
+    aResumen);
+end;
+
+// FZ-ISSUE-2243: sin operaciones solo salían las cabeceras.
+function TfrmPrintOperacionesVenta.AvisoSinOperaciones: string;
+begin
+  Result := '';
+  if Assigned(FDatos) and FDatos.Active and FDatos.IsEmpty then
+    Result := SSinOperacionesPeriodoCaja;
 end;
 
 function TfrmPrintOperacionesVenta.CloseQuery: Boolean;
@@ -352,7 +374,9 @@ begin
   lblFiltroCopa.Caption := FRotuloEjeCopa;
   AnadirColumnaHora;
   RecortarTextosDetalle;
+  AnadirNotasDocumento;
   AjustarDescuentoSubtotales;
+  PonerLeyendaInforme(frxrprt1, 'MemoSinOperaciones', AvisoSinOperaciones);
   frxrprt1.OnBeginDoc := IniciarDocumentoOperacionesVenta;
   frxrprt1.OnBeforePrint := ReportBeforePrintConColor;
 end;
@@ -395,6 +419,37 @@ begin
   AgregarMemo('MemoHDocumento', 'MemoHHoraOperacion', STituloHoraOperacion);
   AgregarMemo('MemoDocumento', 'MemoHoraOperacion',
     '[' + fxdsVentas.UserName + '."HORA_OPERACION"]');
+end;
+
+procedure TfrmPrintOperacionesVenta.AnadirNotasDocumento;
+var
+  oObjeto: TfrxComponent;
+  oMemo: TfrxMemoView;
+  sDatos: string;
+begin
+  sDatos := fxdsVentas.UserName;
+  oObjeto := frxrprt1.FindObject('MemoDocumento');
+  // Un diseño propio con otro contenido se respeta.
+  if (oObjeto is TfrxMemoView) and
+     SameText(Trim(TfrxMemoView(oObjeto).Text),
+       '[' + sDatos + '."DOCUMENTO"]') then
+  begin
+    oMemo := TfrxMemoView(oObjeto);
+    oMemo.DataField := '';
+    oMemo.Text := Format(
+      '[%0:s."DOCUMENTO"][IIF(<%0:s."DOCUMENTO_ORIGEN"> = '''', '''', ' +
+      '#13#10 + %1:s + '' '' + <%0:s."DOCUMENTO_ORIGEN">)]' +
+      '[IIF(<%0:s."ES_PRESTAMO"> = 1, #13#10 + %2:s + '' '' + ' +
+      'FloatToStr(<%0:s."UNIDADES_PRESTADAS">) + '' / '' + ' +
+      'FormatFloat(''#,##0.00'', <%0:s."VALOR_PRESTADO">), '''')]',
+      [sDatos, QuotedStr(SNotaOrigenDevolucionCaja),
+       QuotedStr(SNotaPrestadoCaja)]);
+    oMemo.WordWrap := True;
+    oMemo.StretchMode := smActualHeight;
+    AjustarFuenteTextoInforme(oMemo);
+    if oMemo.Parent is TfrxBand then
+      TfrxBand(oMemo.Parent).Stretched := True;
+  end;
 end;
 
 procedure TfrmPrintOperacionesVenta.AjustarDescuentoSubtotales;
@@ -714,7 +769,9 @@ var
   sAlmacen: string;
   sCaja: string;
   sEmpresa: string;
+  sEmpresaUsuario: string;
 begin
+  sEmpresaUsuario := EmpresaRestringida(ContextoSesion, ParametrosApp);
   if FEmpresasUbicacion = nil then
     FEmpresasUbicacion := TStringList.Create;
   if FAlmacenesUbicacion = nil then
@@ -733,21 +790,24 @@ begin
       sEmpresa := Ubicacion.Empresa;
       sAlmacen := Ubicacion.Almacen;
       sCaja := Ubicacion.Caja;
-      item := clbUbicaciones.Items.Add;
-      item.Text := Format(
-        '%s - %s  |  %s - %s  |  %s - %s',
-        [sAlmacen, Ubicacion.NombreAlmacen, sCaja, Ubicacion.NombreCaja,
-         sEmpresa, Ubicacion.NombreEmpresa]);
-      item.State := cbsUnchecked;
-      if SameText(sEmpresa, FCajaActiva.Empresa) and
-         SameText(sAlmacen, FCajaActiva.Almacen) and
-         SameText(sCaja, FCajaActiva.Caja) then
+      if (sEmpresaUsuario = '') or SameText(sEmpresa, sEmpresaUsuario) then
       begin
-        item.State := cbsChecked;
+        item := clbUbicaciones.Items.Add;
+        item.Text := Format(
+          '%s - %s  |  %s - %s  |  %s - %s',
+          [sAlmacen, Ubicacion.NombreAlmacen, sCaja, Ubicacion.NombreCaja,
+           sEmpresa, Ubicacion.NombreEmpresa]);
+        item.State := cbsUnchecked;
+        if SameText(sEmpresa, FCajaActiva.Empresa) and
+           SameText(sAlmacen, FCajaActiva.Almacen) and
+           SameText(sCaja, FCajaActiva.Caja) then
+        begin
+          item.State := cbsChecked;
+        end;
+        FEmpresasUbicacion.Add(sEmpresa);
+        FAlmacenesUbicacion.Add(sAlmacen);
+        FCajasUbicacion.Add(sCaja);
       end;
-      FEmpresasUbicacion.Add(sEmpresa);
-      FAlmacenesUbicacion.Add(sAlmacen);
-      FCajasUbicacion.Add(sCaja);
     end;
   finally
     clbUbicaciones.Items.EndUpdate;
@@ -776,7 +836,8 @@ begin
     edtCaja.Text := FCajaActiva.Caja;
     FRestringido := RestriccionEmpAlmCajaActiva(
       ContextoSesion,
-      ParametrosApp);
+      ParametrosApp) and
+      not RestriccionSoloEmpresa(ContextoSesion, ParametrosApp);
     ClientWidth := 1040;
     pcOpciones.Width := ClientWidth - pcOpciones.Left - pnl1.Width - 6;
     clbUbicaciones.Width := pcOpciones.Width - 32;

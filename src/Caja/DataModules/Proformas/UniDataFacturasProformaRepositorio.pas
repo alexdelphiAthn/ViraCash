@@ -198,6 +198,12 @@ type
       AIdProforma: Int64;
       const AOpciones: TOpcionesDocumento;
       const AUsuario: string): string;
+    // Serie con la que saldría la factura de cada almacén si no se elige
+    // otra; vacía si el almacén no tiene ninguna vigente.
+    function SeriesPorAlmacen(
+      const AEmpresa: string;
+      const AAlmacenes: TArray<string>;
+      const AFecha: TDateTime): TArray<string>;
   end;
 
 function ConsultarConciliacionEfectivoEmpresas(AConexion: TUniConnection;
@@ -207,6 +213,7 @@ implementation
 
 uses
   inLibMsgCaja,
+  inLibMsgFacturas,
   System.SysUtils,
   System.Generics.Collections,
   inLibFacturas,
@@ -352,9 +359,6 @@ resourcestring
     'devoluciones de lo ya facturado (neto %s). Amplía el periodo para ' +
     'compensarlas con ventas posteriores o emite una rectificativa de la ' +
     'factura original.';
-  SDescripcionProformaValesGenerada =
-    'Propuesta de vales %s/%s: %d canjes, %d en sentido inverso. ' +
-    'Saldo neto: %s.';
   SErrorProformaValesNoDisponible =
     'La propuesta de vales no existe o ya se convirtió en factura.';
   SErrorProformaValesSinSaldo =
@@ -552,11 +556,11 @@ const
     'DESCRIPCION_ARTICULO_FACLIN, ESIMP_INCL_TARIFA_FACLIN, ' +
     'PRECIO_VENTA_SIVA_ARTICULO_FACLIN, TIPO_IVA_ARTICULO_FACLIN, ' +
     'PORCENTAJE_IVA_FACLIN, PRECIO_VENTA_CIVA_ARTICULO_FACLIN, ' +
-    'TOTAL_FACLIN, TOTAL_FAC_SIVA_FACLIN, ' +
+    'PRECIO_SALIDA_FACLIN, TOTAL_FACLIN, TOTAL_FAC_SIVA_FACLIN, ' +
     'INSTANTE_ALTA, INSTANTE_MODIF, USUARIO_ALTA, USUARIO_MODIF) ' +
     'VALUES (:NUMERO, :SERIE, :EMISOR, :LINEA, ''SERVICIO'', ''Uds'', ' +
     '1, :DESCRIPCION, ''N'', :IMPORTE, ''E'', 0, :IMPORTE, ' +
-    ':IMPORTE, :IMPORTE, NOW(), NOW(), :USUARIO, :USUARIO)';
+    ':IMPORTE, :IMPORTE, :IMPORTE, NOW(), NOW(), :USUARIO, :USUARIO)';
   SQL_CONTAR_CANDIDATAS_VENTA =
     'SELECT COUNT(*) - COALESCE(SUM(X.CON_CLIENTE), 0) AS CANTIDAD, ' +
     ' COALESCE(SUM(X.CON_CLIENTE), 0) AS EXCLUIDAS FROM (' +
@@ -924,6 +928,7 @@ const
     'M.CODIGO_UNIDAD_MOV, ' +
     'LEFT(COALESCE(M.DESCRIPCION_ARTICULO_MOV, A.DESCRIPCION_ART, ''''), ' +
     '100) AS DESCRIPCION, M.CANTIDAD_MOV, ' +
+    SQL_ALMACEN_ORIGEN_TRASPASO + ' AS ALMACEN_ORIGEN, ' +
     'COALESCE(M.PRECIO_COSTE_UNITARIO_MOV, 0) AS COSTE_MOVIMIENTO, ' +
     SQL_PRECIOS_REFERENCIA_TRASPASO +
     SQL_ORIGEN_TRASPASOS_PENDIENTES +
@@ -961,6 +966,7 @@ const
     'INSERT INTO fza_facturas (' +
     'NUMERO_FAC, SERIE_FAC, FECHA_FAC, ESCONSOLIDADA_FAC, ' +
     'TIPO_FAC, ESMUEVE_STOCK_FAC, FASE_FAC, CODIGO_EMP_FAC, ' +
+    'CODIGO_ALM_FAC, ' +
     'RAZON_SOCIAL_EMPRESA_FAC, NIF_EMPRESA_FAC, ' +
     'MOVIL_EMPRESA_FAC, EMAIL_EMPRESA_FAC, DIRECCION1_EMPRESA_FAC, ' +
     'DIRECCION2_EMPRESA_FAC, POBLACION_EMPRESA_FAC, ' +
@@ -987,7 +993,8 @@ const
     'ESDESCRIPCIONES_AMP_FAC, ESFECHADEENTREGA_FAC, ' +
     'INSTANTE_ALTA, INSTANTE_MODIF, USUARIO_ALTA, USUARIO_MODIF) ' +
     'SELECT :NUMERO, :SERIE, :FECHA_FACTURA, ''N'', ''NORMAL'', ''N'', ' +
-    '''BORRADOR'', E.CODIGO_EMP_EMP, E.RAZON_SOCIAL_EMP, E.NIF_EMP, ' +
+    '''BORRADOR'', E.CODIGO_EMP_EMP, NULLIF(:ALMACEN_FACTURA, ''''), ' +
+    'E.RAZON_SOCIAL_EMP, E.NIF_EMP, ' +
     'E.MOVIL_EMP, E.EMAIL_EMP, E.DIRECCION1_EMP, E.DIRECCION2_EMP, ' +
     'E.POBLACION_EMP, E.PROVINCIA_EMP, E.CODIGO_PAI_EMP, ' +
     'E.NOMBRE_PAI_EMP, E.CODIGO_POSTAL_EMP, E.ESRETENCIONES_EMP, ' +
@@ -1038,7 +1045,8 @@ const
     'DESCRIPCION_ARTICULO_FACLIN, ESIMP_INCL_TARIFA_FACLIN, ' +
     'PRECIO_VENTA_SIVA_ARTICULO_FACLIN, TIPO_IVA_ARTICULO_FACLIN, ' +
     'PORCENTAJE_IVA_FACLIN, PRECIO_VENTA_CIVA_ARTICULO_FACLIN, ' +
-    'TOTAL_FACLIN, TOTAL_FAC_SIVA_FACLIN, INSTANTE_ALTA, ' +
+    'PRECIO_SALIDA_FACLIN, TOTAL_FACLIN, TOTAL_FAC_SIVA_FACLIN, ' +
+    'INSTANTE_ALTA, ' +
     'INSTANTE_MODIF, USUARIO_ALTA, USUARIO_MODIF, CODIGO_ALM_FACLIN, ' +
     'CODIGO_CAJA_FACLIN, NUMERO_OPERACION_FACLIN, NUMERO_MOV_FACLIN) ' +
     'SELECT :NUMERO, :SERIE, :ORIGEN, ' +
@@ -1062,6 +1070,7 @@ const
     ' WHEN ''S'' THEN I.PORCENTAJE_SUPERREDUCIDO_IVA ' +
     ' WHEN ''E'' THEN I.PORCENTAJE_EXENTO_IVA ' +
     ' ELSE I.PORCENTAJE_NORMAL_IVA END) / 100), ' +
+    'COALESCE(V.PRECIO_VALORADO_VTA, M.PRECIO_COSTE_UNITARIO_MOV, 0), ' +
     // Importes de linea a centimos, como la cabecera (ver TV).
     'ROUND(ROUND(CASE WHEN V.PRECIO_VALORADO_VTA IS NULL THEN ' +
     'COALESCE(M.TOTAL_COSTE_MOV, M.CANTIDAD_MOV * ' +
@@ -1339,7 +1348,8 @@ const
     'DESCRIPCION_ARTICULO_FACLIN, ESIMP_INCL_TARIFA_FACLIN, ' +
     'PRECIO_VENTA_SIVA_ARTICULO_FACLIN, TIPO_IVA_ARTICULO_FACLIN, ' +
     'PORCENTAJE_IVA_FACLIN, PRECIO_VENTA_CIVA_ARTICULO_FACLIN, ' +
-    'TOTAL_FACLIN, TOTAL_FAC_SIVA_FACLIN, INSTANTE_ALTA, ' +
+    'PRECIO_SALIDA_FACLIN, TOTAL_FACLIN, TOTAL_FAC_SIVA_FACLIN, ' +
+    'INSTANTE_ALTA, ' +
     'INSTANTE_MODIF, USUARIO_ALTA, USUARIO_MODIF, CODIGO_ALM_FACLIN, ' +
     'CODIGO_CAJA_FACLIN, NUMERO_OPERACION_FACLIN, NUMERO_MOV_FACLIN) ' +
     'SELECT :NUMERO, :SERIE, :ORIGEN, ' +
@@ -1353,6 +1363,7 @@ const
     'END, 100), ''N'', T.PRECIO, COALESCE(A.TIPO_IVA_ART, ''N''), ' +
     SQL_PORCENTAJE_IVA_ARTICULO + ', ' +
     'T.PRECIO * (1 + (' + SQL_PORCENTAJE_IVA_ARTICULO + ') / 100), ' +
+    'T.PRECIO, ' +
     // El precio valorado conserva 4 decimales; los importes de la linea
     // van a centimos, como la cabecera, para que las lineas sumen igual.
     'ROUND(ROUND(T.CANTIDAD * T.PRECIO, 2) * ' +
@@ -1936,6 +1947,21 @@ begin
   end;
 end;
 
+function TRepositorioFacturasProformaUniDAC.SeriesPorAlmacen(
+  const AEmpresa: string;
+  const AAlmacenes: TArray<string>;
+  const AFecha: TDateTime): TArray<string>;
+var
+  iAlmacen: Integer;
+begin
+  SetLength(Result, Length(AAlmacenes));
+  for iAlmacen := 0 to High(AAlmacenes) do
+  begin
+    Result[iAlmacen] :=
+      BuscarSerieFactura(AEmpresa, AAlmacenes[iAlmacen], AFecha);
+  end;
+end;
+
 // La serie elegida en el diálogo común manda; sin ella, la del almacén.
 function TRepositorioFacturasProformaUniDAC.SerieFacturaSolicitud(
   const ASolicitud: TSolicitudFacturacionCaja;
@@ -2166,9 +2192,11 @@ begin
           ActualizarPeriodo(
             iIdPeriodo, 'CERRADO', Result, oSolicitud.Usuario);
           Result.Descripcion := Format(
-            SDescripcionProformaValesGenerada,
-            [sSerie, sNumero, Result.CantidadOperaciones,
-             iInversos, FormatCurr('#,##0.00', vTotal)]);
+            SDescripcionProformaValesDeuda,
+            [sSerie, sNumero, oSolicitud.CodigoEmpresaDestino,
+             FormatCurr('#,##0.00', vTotal),
+             oSolicitud.CodigoEmpresaOrigen,
+             Result.CantidadOperaciones, iInversos]);
           FConexion.Commit;
         end
         else
@@ -2249,6 +2277,8 @@ begin
       AsignarSolicitud(oConsulta, oSolicitud);
       oConsulta.ParamByName('ORIGEN').AsString :=
         oSolicitud.CodigoEmpresaOrigen;
+      // La compensación de vales no sale de ningún almacén.
+      oConsulta.ParamByName('ALMACEN_FACTURA').AsString := '';
       oConsulta.ParamByName('SERIE').AsString := sSerie;
       oConsulta.ParamByName('NUMERO').AsString := sNumero;
       oConsulta.ParamByName('COMENTARIO').AsString := Format(
@@ -2396,6 +2426,7 @@ begin
       oConsulta.SQL.Text := SQL_INSERTAR_FACTURA_TA;
       AsignarSolicitud(oConsulta, ASolicitud);
       oConsulta.ParamByName('ORIGEN').AsString := AEmpresaOrigen;
+      oConsulta.ParamByName('ALMACEN_FACTURA').AsString := AAlmacenOrigen;
       oConsulta.ParamByName('SERIE').AsString := ASerie;
       oConsulta.ParamByName('NUMERO').AsString := ANumero;
       oConsulta.ParamByName('COMENTARIO').AsString := Format(
@@ -2509,6 +2540,8 @@ begin
         oConsulta.FieldByName('FECHA_OPERACION').AsDateTime;
       Result[iLinea].Linea :=
         oConsulta.FieldByName('LINEA_MOV').AsString;
+      Result[iLinea].AlmacenOrigen :=
+        oConsulta.FieldByName('ALMACEN_ORIGEN').AsString;
       Result[iLinea].CodigoArticulo :=
         oConsulta.FieldByName('CODIGO_ART_MOV').AsString;
       Result[iLinea].CodigoUnidad :=
@@ -3051,6 +3084,7 @@ begin
       oConsulta.SQL.Text := SQL_INSERTAR_FACTURA_TA;
       AsignarSolicitud(oConsulta, ASolicitud);
       oConsulta.ParamByName('ORIGEN').AsString := AEmpresaOrigen;
+      oConsulta.ParamByName('ALMACEN_FACTURA').AsString := AAlmacenOrigen;
       oConsulta.ParamByName('SERIE').AsString := sSerie;
       oConsulta.ParamByName('NUMERO').AsString := sNumero;
       oConsulta.ParamByName('COMENTARIO').AsString := Format(

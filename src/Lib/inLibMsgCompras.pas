@@ -133,6 +133,21 @@ resourcestring
   SAvisoFotosSesionPendientes =
     'La sesión está grabada, pero quedan fotos por migrar: %s. ' +
     'Puede reintentarlo desde Fotos provisionales.';
+  SAvisoUnaFotoSesionSinSitio =
+    'La sesión está grabada, pero queda 1 foto en «Fotos provisionales»: ' +
+    'su artículo y su color ya tienen foto, o su línea ya no existe. ' +
+    'Si no la necesita, quítela de ahí.';
+  SAvisoFotosSesionSinSitio =
+    'La sesión está grabada, pero quedan %d fotos en «Fotos ' +
+    'provisionales»: su artículo y su color ya tienen foto, o su línea ' +
+    'ya no existe. Si no las necesita, quítelas de ahí.';
+  SCaptionQuitarFotoSesion = 'Quitar foto';
+  SPreguntaQuitarFotoSesion = '¿Quitar la foto de la línea %d?';
+  SErrorFotoSesionNoSeleccionada = 'Seleccione la foto que quiere quitar.';
+  SAvisoLectorPedidosNoInstalado =
+    'La lectura de pedidos en PDF no está instalada en este equipo. ' +
+    'Pida al administrador que la instale. Mientras tanto, puede ' +
+    'escribir las líneas a mano.';
   SCaptionReintentarFotosSesion =
     'Reintentar migración de fotos';
   SInfoFotosSesionMigradas =
@@ -248,7 +263,7 @@ resourcestring
     'No se puede borrar el efecto: pertenece a una remesa. Quítalo desde ' +
     'Remesas de pago.';
   SErrorBorrarEfectoCompraPagado =
-    'No se puede borrar el efecto: tiene pago o conciliación registrada.';
+    'No se puede borrar el efecto: tiene un pago registrado.';
   SPreguntaCompensarEfectosCompra =
     '¿Procesar la selección? Si contiene abonos, se aplicarán a un ' +
     'efecto pendiente del mismo proveedor. Si todos son positivos, ' +
@@ -278,8 +293,7 @@ resourcestring
   SAvisoGenerarEfectosFacturaAbierta =
     'Cierre la factura o el abono antes de generar sus efectos.';
   SErrorFusionarEfectosCompraEstado =
-    'Solo se pueden fusionar efectos pendientes, sin pagos, sin remesa y ' +
-    'sin conciliación previa.';
+    'Solo se pueden fusionar efectos pendientes, sin pagos y sin remesa.';
   SErrorFusionarEfectosCompraOrigen =
     'Solo se pueden fusionar efectos de la misma empresa y proveedor.';
   SErrorFusionarEfectosCompraSinPendiente =
@@ -311,12 +325,12 @@ resourcestring
   SPreguntaCerrarFacturaCompra =
     '¿Cerrar la factura? Quedará como definitiva para pagos y libros.';
   SPreguntaReabrirFacturaCompra =
-    '¿Reabrir la factura? Volverá a ser un borrador.';
+    '¿Reabrir la factura? Quedará abierta y se podrá modificar.';
   // FZ-ISSUE-750: el recibo REAGP no es una factura.
   SPreguntaCerrarReciboCompra =
     '¿Cerrar el recibo? Quedará como definitivo para pagos y libros.';
   SPreguntaReabrirReciboCompra =
-    '¿Reabrir el recibo? Volverá a ser un borrador.';
+    '¿Reabrir el recibo? Quedará abierto y se podrá modificar.';
   // FZ-ISSUE-751: la cabecera de un documento cerrado es de solo lectura.
   SErrorFacturaCompraSinProveedor =
     'Indique el proveedor antes de guardar.';
@@ -342,7 +356,7 @@ resourcestring
     'Cancelar: seguir editando.';
   SErrorBorrarFacturaCompraEfectosPagados =
     'No se puede borrar la factura: tiene efectos pagados, remesados o ' +
-    'conciliados.';
+    'compensados.';
   SPreguntaBorrarFacturaCompra =
     '¿Borrar la factura de compra %s / %s?' + sLineBreak +
     'Se eliminarán sus líneas y efectos, y se desmarcarán los albaranes ' +
@@ -827,9 +841,9 @@ resourcestring
     'Generados %d efecto(s) de pago.';
   SAvisoEfectosPagoNoGenerados =
     'No se pueden generar efectos para este documento porque ya tiene ' +
-    'efectos con pagos, conciliados o remesados.';
+    'efectos pagados, compensados o remesados.';
   SErrorGenerarEfectosPagoSinBorrador =
-    'No hay borrador activo (o hubo un error al generar).';
+    'No hay ninguna factura abierta (o hubo un error al generar).';
   SErrorEfectoCompraNoSeleccionado =
     'Selecciona un efecto en la rejilla de la pestaña Efectos.';
   SPreguntaEliminarLineaFacturaCompra =
@@ -924,8 +938,8 @@ resourcestring
     'No hay efectos cargados.';
   SErrorEfectoRemesaCompraNoSeleccionado =
     'Selecciona un efecto de la remesa.';
-  SCaptionQuitarEfectoRemesaCompra = 'Quitar efecto';
-  SCaptionRechazarEfectoRemesaCompra = 'Registrar rechazo';
+  SCaptionQuitarEfectoRemesaCompra = '&Quitar efecto';
+  SCaptionRechazarEfectoRemesaCompra = 'Registrar recha&zo';
   SPreguntaRechazarEfectoRemesaCompra =
     '¿Registrar el rechazo bancario del efecto seleccionado? ' +
     'Volverá a quedar pendiente para otra remesa.';
@@ -945,16 +959,16 @@ resourcestring
     'El efecto seleccionado no tiene importe pendiente.';
   STextoEfectoPendienteRemesaCompra =
     'Efecto %d - pendiente %.2f';
-  SInfoEfectoRemesaCompraConciliado = 'Efecto conciliado.';
+  SInfoEfectoRemesaCompraConciliado = 'Pago registrado.';
   SErrorConciliarEfectoRemesaCompra =
-    'No se pudo conciliar el efecto.';
+    'No se pudo registrar el pago.';
   SErrorRemesaCompraSinImportePendiente =
     'La remesa no tiene importe pendiente.';
   STextoRemesaCompraPendiente = 'Remesa pendiente %.2f';
   SInfoEfectosRemesaCompraConciliados =
-    'Conciliados %d efecto(s).';
+    'Pago registrado. Efectos: %d.';
   SErrorConciliarRemesaCompra =
-    'No se pudo conciliar la remesa.';
+    'No se pudo registrar el pago de la remesa.';
   SErrorBancoPagoNoSeleccionado =
     'Selecciona un banco de pago.';
   // Fichero de transferencias SEPA de remesas de pago
@@ -1013,7 +1027,7 @@ resourcestring
     'presentación. ¿Generarlo de nuevo?';
   SInfoSepaRemesaCompraGenerada =
     'Fichero de transferencias generado: %d pago(s) por %s.%s' +
-    'La remesa queda GENERADA. Súbalo a la banca electrónica y concilie ' +
+    'La remesa queda GENERADA. Súbalo a la banca electrónica y registre ' +
     'los pagos cuando el banco los cargue.';
   SErrorGenerarSepaRemesaCompra =
     'No se pudo generar el fichero de transferencias: %s';
@@ -1034,7 +1048,7 @@ resourcestring
     'anúlelo allí antes. ¿Reabrir la remesa?';
   SInfoRemesaCompraReabierta = 'Remesa reabierta.';
   SErrorRemesaCompraNoGenerada =
-    'Solo se puede reabrir una remesa GENERADA sin pagos conciliados.';
+    'Solo se puede reabrir una remesa GENERADA sin pagos registrados.';
   SFiltroArchivoSepaRemesaCompra = 'Transferencias SEPA XML (*.xml)|*.xml';
   SNombreArchivoSepaRemesaCompra = 'remesa_pago_%s_%s';
   SErrorTipoDocumentoSesionNoSeleccionado =
@@ -1584,6 +1598,35 @@ resourcestring
   SLineasDocumentoCompra = 'Líneas del documento';
   SPagosDelEfecto = 'Pagos del efecto';
   SCaptionAgricultorAlbaran = 'Agricultor';
+  SPeriodoFechasLibresLibrosIva =
+    'Fechas libres';
+  SSinFacturasPeriodoLibrosIva =
+    'Sin facturas en el periodo';
+  SAvisoSinNifProveedorLibrosIva =
+    'Hay %d factura(s) de compra en el libro de IVA soportado sin NIF ' +
+    'del proveedor, dato obligatorio del libro registro. Pon el NIF en ' +
+    'la ficha del proveedor y en cada factura:';
+  SAvisoFacturaCompraSinNifProveedor =
+    'La factura se ha grabado sin el NIF del proveedor, que es ' +
+    'obligatorio en el libro de IVA soportado. Pon el NIF en la ficha ' +
+    'del proveedor y en la factura.';
+  SErrorKitProveedorRepetido =
+    'El kit %s ya existe en este proveedor. Escriba otro código.';
+  SErrorTallaKitProveedorRepetida =
+    'La talla %s ya está en el kit.';
+  SErrorTallaKitProveedorAjena =
+    'La talla %0:s no es del sistema de tallas del kit. Sus tallas ' +
+    'son: %1:s.';
+  SErrorCantidadKitProveedorNegativa =
+    'La cantidad de la talla %s no puede ser negativa.';
+  SPreguntaBorrarTallaKitProveedor =
+    '¿Borrar la talla %s del kit?';
+  SErrorRetencionProveedorFueraDeRango =
+    'La retención del proveedor debe estar entre 0 y 100 %%. Se ha ' +
+    'escrito %s.';
+  STicketsSustituidosLibrosIva =
+    'Tickets que no figuran en el libro porque los sustituye una ' +
+    'factura';
 
 implementation
 

@@ -33,12 +33,17 @@ type
     lblArticuloNuevo: TcxLabel;
     txtArticuloNuevo: TcxTextEdit;
     btnCambiarArticulo: TcxButton;
+    lblFichaArticuloAntiguo: TcxLabel;
+    lblFichaArticuloNuevo: TcxLabel;
     gbColor: TcxGroupBox;
     lblColorAntiguo: TcxLabel;
     txtColorAntiguo: TcxTextEdit;
     lblColorNuevo: TcxLabel;
     txtColorNuevo: TcxTextEdit;
     btnCambiarColor: TcxButton;
+    lblFichaColorAntiguo: TcxLabel;
+    lblFichaColorNuevo: TcxLabel;
+    tmrFichas: TTimer;
     lblAdvertencia: TcxLabel;
     pnlBotones: TPanel;
     btnHistorico: TcxButton;
@@ -53,6 +58,8 @@ type
     procedure actCambiarColorExecute(Sender: TObject);
     procedure actHistoricoExecute(Sender: TObject);
     procedure actCerrarExecute(Sender: TObject);
+    procedure CodigoChange(Sender: TObject);
+    procedure tmrFichasTimer(Sender: TObject);
   private
     FServicio: IServicioCambioArticuloColor;
     FConsultaHistorico: IConsultaCambioArticuloColorHistorico;
@@ -63,6 +70,23 @@ type
       const AOrigen, ADestino: string): Boolean;
     function ConfirmarFusionColor(
       const AOrigen, ADestino: string): Boolean;
+    function MensajeReparo(
+      AReparo: TReparoCambioArticuloColor;
+      const AAnterior, ANuevo: string;
+      AEsArticulo: Boolean): string;
+    function EsCorrectoAntesDePreguntar(
+      AReparo: TReparoCambioArticuloColor;
+      AAntiguo, ANuevo: TcxTextEdit;
+      AEsArticulo: Boolean): Boolean;
+    function TextoFichaAntigua(
+      const ACodigo: string;
+      const AFicha: TFichaCodigoCambio;
+      AEsArticulo: Boolean): string;
+    function TextoFichaNueva(
+      const ACodigo: string;
+      const AFicha: TFichaCodigoCambio;
+      AEsArticulo: Boolean): string;
+    procedure MostrarFichas;
     function MensajeResultado(
       const AResultado: TResultadoCambioArticuloColor): string;
     function TipoMensajeResultado(
@@ -162,6 +186,134 @@ begin
     0) = mrYes;
 end;
 
+function TfrmModalCambioArticuloColor.MensajeReparo(
+  AReparo: TReparoCambioArticuloColor;
+  const AAnterior, ANuevo: string;
+  AEsArticulo: Boolean): string;
+begin
+  case AReparo of
+    rcacFaltaAntiguo:
+      if AEsArticulo then
+        Result := SErrorCambioArticuloFaltaAntiguo
+      else
+        Result := SErrorCambioColorFaltaAntiguo;
+    rcacFaltaNuevo:
+      if AEsArticulo then
+        Result := SErrorCambioArticuloFaltaNuevo
+      else
+        Result := SErrorCambioColorFaltaNuevo;
+    rcacIguales:
+      Result := SErrorCambioCodigosIguales;
+    rcacConBarra:
+      Result := SErrorCambioCodigoConBarra;
+    rcacAntiguoNoExiste:
+      if AEsArticulo then
+        Result := Format(SErrorCambioArticuloAntiguoNoExiste, [AAnterior])
+      else
+        Result := Format(SErrorCambioColorAntiguoNoExiste, [AAnterior]);
+    rcacNuevoDesactivado:
+      if AEsArticulo then
+        Result := Format(SErrorCambioArticuloNuevoDesactivado, [ANuevo])
+      else
+        Result := Format(SErrorCambioColorNuevoDesactivado, [ANuevo]);
+  else
+    Result := '';
+  end;
+end;
+
+// FZ-ISSUE-2404: avisa de lo que falta antes de pedir la confirmación y
+// deja el cursor donde hay que corregir.
+function TfrmModalCambioArticuloColor.EsCorrectoAntesDePreguntar(
+  AReparo: TReparoCambioArticuloColor;
+  AAntiguo, ANuevo: TcxTextEdit;
+  AEsArticulo: Boolean): Boolean;
+begin
+  Result := AReparo = rcacNinguno;
+  if not Result then
+  begin
+    MessageDlg_fza(
+      MensajeReparo(
+        AReparo,
+        Trim(AAntiguo.Text),
+        Trim(ANuevo.Text),
+        AEsArticulo),
+      mtWarning,
+      [mbOK],
+      0);
+    if AReparo in [rcacFaltaAntiguo, rcacAntiguoNoExiste] then
+      AAntiguo.SetFocus
+    else
+      ANuevo.SetFocus;
+  end;
+end;
+
+function TfrmModalCambioArticuloColor.TextoFichaAntigua(
+  const ACodigo: string;
+  const AFicha: TFichaCodigoCambio;
+  AEsArticulo: Boolean): string;
+begin
+  if ACodigo = '' then
+    Result := ''
+  else if not AFicha.EsActivo then
+    Result := SInfoCambioCodigoNoExiste
+  else if AEsArticulo then
+    Result := AFicha.Descripcion
+  else
+    Result := Format(SInfoCambioColorVariantes, [AFicha.Variantes]);
+end;
+
+function TfrmModalCambioArticuloColor.TextoFichaNueva(
+  const ACodigo: string;
+  const AFicha: TFichaCodigoCambio;
+  AEsArticulo: Boolean): string;
+begin
+  if ACodigo = '' then
+    Result := ''
+  else if AFicha.EsActivo and AEsArticulo then
+    Result := Format(SInfoCambioArticuloSeFusiona, [AFicha.Descripcion])
+  else if AFicha.EsActivo then
+    Result := SInfoCambioColorSeFusiona
+  else if AFicha.EsRegistrado then
+    Result := SInfoCambioCodigoDesactivado
+  else if AEsArticulo then
+    Result := SInfoCambioCodigoLibre
+  else
+    Result := SInfoCambioColorLibre;
+end;
+
+procedure TfrmModalCambioArticuloColor.MostrarFichas;
+var
+  sAntiguo: string;
+  sNuevo: string;
+begin
+  sAntiguo := Trim(txtArticuloAntiguo.Text);
+  sNuevo := Trim(txtArticuloNuevo.Text);
+  lblFichaArticuloAntiguo.Caption := TextoFichaAntigua(
+    sAntiguo, FServicio.ConsultarArticulo(sAntiguo), True);
+  lblFichaArticuloNuevo.Caption := TextoFichaNueva(
+    sNuevo, FServicio.ConsultarArticulo(sNuevo), True);
+  sAntiguo := Trim(txtColorAntiguo.Text);
+  sNuevo := Trim(txtColorNuevo.Text);
+  lblFichaColorAntiguo.Caption := TextoFichaAntigua(
+    sAntiguo, FServicio.ConsultarColor(sAntiguo), False);
+  lblFichaColorNuevo.Caption := TextoFichaNueva(
+    sNuevo, FServicio.ConsultarColor(sNuevo), False);
+end;
+
+procedure TfrmModalCambioArticuloColor.CodigoChange(Sender: TObject);
+begin
+  // Espera a que se deje de escribir para no consultar en cada tecla.
+  tmrFichas.Enabled := False;
+  tmrFichas.Enabled := True;
+end;
+
+procedure TfrmModalCambioArticuloColor.tmrFichasTimer(Sender: TObject);
+begin
+  tmrFichas.Enabled := False;
+  if Assigned(FServicio) then
+    MostrarFichas;
+end;
+
 procedure TfrmModalCambioArticuloColor.CambiarArticulo;
 var
   oResultado: TResultadoCambioArticuloColor;
@@ -170,7 +322,10 @@ var
 begin
   sAnterior := Trim(txtArticuloAntiguo.Text);
   sNuevo := Trim(txtArticuloNuevo.Text);
-  if ConfirmarCambio(STipoArticuloCambio, sAnterior, sNuevo) then
+  if EsCorrectoAntesDePreguntar(
+       FServicio.ComprobarArticulo(sAnterior, sNuevo),
+       txtArticuloAntiguo, txtArticuloNuevo, True) and
+     ConfirmarCambio(STipoArticuloCambio, sAnterior, sNuevo) then
   begin
     try
       Screen.Cursor := crHourGlass;
@@ -217,7 +372,10 @@ var
 begin
   sAnterior := Trim(txtColorAntiguo.Text);
   sNuevo := Trim(txtColorNuevo.Text);
-  if ConfirmarCambio(STipoColorCambio, sAnterior, sNuevo) then
+  if EsCorrectoAntesDePreguntar(
+       FServicio.ComprobarColor(sAnterior, sNuevo),
+       txtColorAntiguo, txtColorNuevo, False) and
+     ConfirmarCambio(STipoColorCambio, sAnterior, sNuevo) then
   begin
     try
       Screen.Cursor := crHourGlass;
@@ -263,7 +421,8 @@ begin
     mcacNinguno:
       Result := Format(
         SInfoCambioCorrecto,
-        [AResultado.UnidadesAfectadas]);
+        [AResultado.UnidadesAfectadas,
+         FormatFloat('#,##0.###', AResultado.Existencias)]);
     mcacDatosInvalidos:
       Result := SErrorDatosCambioInvalidos;
     mcacOrigenNoExiste:

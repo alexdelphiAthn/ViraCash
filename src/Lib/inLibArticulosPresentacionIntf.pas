@@ -46,6 +46,8 @@ type
     HexColor: string;
     Talla: string;
     EsTalla: Boolean;
+    // Talla de la colección que el artículo no tiene (FZ-ISSUE-2345).
+    SinVariante: Boolean;
   end;
   TOpcionesSkuTarifaArticulo = TArray<TOpcionSkuTarifaArticulo>;
 

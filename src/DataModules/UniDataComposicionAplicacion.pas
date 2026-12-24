@@ -410,6 +410,7 @@ begin
   oSql := CrearSqlPantalla(ANombrePantalla);
   Result := CrearRepositoriosOperacionesPantallaUniDAC(
     FDmConn.conUni,
+    FContextoSesion,
     FServiciosParametrosApp.Lectura,
     FServiciosParametrosCaja.Lectura,
     FRegistroLog,

@@ -34,6 +34,7 @@ type
     lblCodigos: TcxLabel;
     procedure CodigosCambiados(Sender: TObject);
   private
+    FInexistentes: string;
     function NumeroArticulosPreview(ASoloPendientes: Boolean): Integer;
   protected
     FCodigoTarc    : Integer;
@@ -44,6 +45,8 @@ type
     procedure LimpiarFiltrosExtra; override;
     function RecogerFiltros: TFiltrosCargaMasivaArticulos; override;
     function TextoResumenPreview(ANumeroRegistros: Integer): string; override;
+    function ContarPendientesPreview(out ATextoSinPendientes: string):
+      Integer; override;
     function ContextoCargaMasiva: TContextoCargaMasivaArticulos; override;
     function  TextoConfirmacion(ANumPendientes: Integer): string; override;
     function  TextoExito(ANumInsertados: Integer): string; override;
@@ -129,6 +132,10 @@ begin
         Result.TextoArticulo := Result.TextoArticulo + ',';
       Result.TextoArticulo := Result.TextoArticulo + Trim(Codigo);
     end;
+  FInexistentes := '';
+  if Result.TextoArticulo <> '' then
+    FInexistentes := ConsultasCargaMasiva.CodigosInexistentes(
+      Result.TextoArticulo);
   if (Trim(edCodigos.Text) <> '') and (Result.TextoArticulo = '') then
   begin
     edCodigos.SetFocus;
@@ -198,6 +205,19 @@ function TfrmModalCargarSesionTarifa.TextoResumenPreview(
   ANumeroRegistros: Integer): string;
 begin
   Result := inherited TextoResumenPreview(NumeroArticulosPreview(False));
+  if FInexistentes <> '' then
+    Result := Result + ' · ' +
+      Format(SAvisoCodigosInexistentesSesionTarifa, [FInexistentes]);
+end;
+
+function TfrmModalCargarSesionTarifa.ContarPendientesPreview(
+  out ATextoSinPendientes: string): Integer;
+begin
+  Result := inherited ContarPendientesPreview(ATextoSinPendientes);
+  if (Result = 0) and (FInexistentes <> '') then
+    ATextoSinPendientes :=
+      Format(SAvisoCodigosInexistentesSesionTarifa, [FInexistentes]) +
+      sLineBreak + sLineBreak + ATextoSinPendientes;
 end;
 
 function TfrmModalCargarSesionTarifa.TextoConfirmacion(
@@ -205,13 +225,21 @@ function TfrmModalCargarSesionTarifa.TextoConfirmacion(
 begin
   Result := Format(SPreguntaConfirmarCargaSesionTarifa,
                    [NumeroArticulosPreview(True)]);
+  if FInexistentes <> '' then
+    Result := Format(SAvisoCodigosInexistentesSesionTarifa,
+      [FInexistentes]) + sLineBreak + sLineBreak + Result;
 end;
 
 function TfrmModalCargarSesionTarifa.TextoExito(
   ANumInsertados: Integer): string;
+var
+  iArticulos: Integer;
 begin
-  Result := Format(SInfoArticulosCargadosSesionTarifa,
-    [NumeroArticulosPreview(True)]);
+  iArticulos := NumeroArticulosPreview(True);
+  if iArticulos = 1 then
+    Result := SInfoUnArticuloCargadoSesionTarifa
+  else
+    Result := Format(SInfoArticulosCargadosSesionTarifa, [iArticulos]);
 end;
 
 function TfrmModalCargarSesionTarifa.TextoExcluirYaCargados: string;

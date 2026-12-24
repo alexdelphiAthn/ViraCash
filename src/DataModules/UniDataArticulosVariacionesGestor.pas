@@ -70,6 +70,8 @@ type
     FUsuario: string;
     FSlots: TList<TSlotVariacionUniDAC>;
     FModificado: Boolean;
+    FAlModificar: TNotifyEvent;
+    procedure ColeccionCambiada(Sender: TObject);
     procedure LimpiarAtributos;
     procedure PintarVariaciones;
     function LeerSeleccion: TDictionary<string, Integer>;
@@ -100,6 +102,7 @@ type
     function Validar: string;
     function ObtenerCodigoArticulo: string;
     function EstaModificado: Boolean;
+    procedure AsignarAlModificar(AEvento: TNotifyEvent);
     procedure ActualizarIdioma;
   end;
 
@@ -364,7 +367,9 @@ begin
       'WHERE ID_VA_AC = :atributo ' +
       // FZ-ISSUE-449: la coleccion depende solo de su atributo; ya
       // no tiene tipo de variacion (ID_VAR_AC queda sin uso).
-      '  AND ESACTIVO_AC = ''S'' ' +
+      // La que ya tiene el artículo sale aunque esté desactivada: sin
+      // ella, grabar la ficha se la quitaba.
+      '  AND (ESACTIVO_AC = ''S'' OR ID_AC = :asignada) ' +
       'ORDER BY NOMBRE_AC';
     for Indice := 0 to FSlots.Count - 1 do
     begin
@@ -373,6 +378,8 @@ begin
       ConsultaOpciones.Close;
       ConsultaOpciones.ParamByName('atributo').AsString :=
         Slot.IdAtributo;
+      ConsultaOpciones.ParamByName('asignada').AsInteger :=
+        Slot.IdConjunto;
       ConsultaOpciones.Open;
       while not ConsultaOpciones.Eof do
       begin
@@ -468,6 +475,29 @@ begin
     Inc(Indice);
   end;
   ASlot.Control := Combo;
+  Combo.Properties.OnChange := ColeccionCambiada;
+end;
+
+// La lista no está enlazada a la tabla: sin este aviso la ficha no entra en
+// edición y el cambio se pierde al salir (FZ-ISSUE-2354).
+procedure TGestorArticulosVariacionesUniDAC.ColeccionCambiada(
+  Sender: TObject);
+var
+  rSlot: TSlotVariacionUniDAC;
+  bCambiada: Boolean;
+begin
+  bCambiada := False;
+  for rSlot in FSlots do
+    if Assigned(rSlot.Control) and (rSlot.Control = Sender) and
+       (rSlot.Control.ItemIndex >= 0) then
+      bCambiada := Integer(NativeInt(rSlot.Control.Properties.Items.Objects[
+        rSlot.Control.ItemIndex])) <> rSlot.IdConjunto;
+  if bCambiada then
+  begin
+    FModificado := True;
+    if Assigned(FAlModificar) then
+      FAlModificar(Self);
+  end;
 end;
 
 function TGestorArticulosVariacionesUniDAC.Validar: string;
@@ -572,6 +602,12 @@ end;
 function TGestorArticulosVariacionesUniDAC.EstaModificado: Boolean;
 begin
   Result := FModificado;
+end;
+
+procedure TGestorArticulosVariacionesUniDAC.AsignarAlModificar(
+  AEvento: TNotifyEvent);
+begin
+  FAlModificar := AEvento;
 end;
 
 function CrearGestorArticulosVariacionesUniDAC(

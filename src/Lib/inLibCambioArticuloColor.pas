@@ -46,6 +46,11 @@ type
     function DatosValidos(
       const AAnterior, ANuevo, AUsuario: string;
       ALongitudMaxima: Integer): Boolean;
+    function ReparoEnTextos(
+      const AAnterior, ANuevo: string): TReparoCambioArticuloColor;
+    function ReparoEnFichas(
+      const AAnterior, ANuevo: TFichaCodigoCambio):
+      TReparoCambioArticuloColor;
   public
     constructor Create(
       const ARepositorio: IRepositorioCambioArticuloColor);
@@ -64,6 +69,14 @@ type
     function RevertirOperacion(
       const AIdOperacion, AUsuario: string):
       TResultadoReversionHistorico;
+    function ConsultarArticulo(const ACodigo: string): TFichaCodigoCambio;
+    function ConsultarColor(const AColor: string): TFichaCodigoCambio;
+    function ComprobarArticulo(
+      const AArticuloAntiguo, AArticuloNuevo: string):
+      TReparoCambioArticuloColor;
+    function ComprobarColor(
+      const AColorAntiguo, AColorNuevo: string):
+      TReparoCambioArticuloColor;
   end;
 
 constructor TServicioCambioArticuloColor.Create(
@@ -232,6 +245,69 @@ begin
       crhNoEncontrada,
       SErrorOperacionHistoricaInvalida);
   end;
+end;
+
+function TServicioCambioArticuloColor.ReparoEnTextos(
+  const AAnterior, ANuevo: string): TReparoCambioArticuloColor;
+begin
+  if AAnterior = '' then
+    Result := rcacFaltaAntiguo
+  else if ANuevo = '' then
+    Result := rcacFaltaNuevo
+  else if SameText(AAnterior, ANuevo) then
+    Result := rcacIguales
+  else if Pos(SEPARADOR_SKU, AAnterior + ANuevo) > 0 then
+    Result := rcacConBarra
+  else
+    Result := rcacNinguno;
+end;
+
+function TServicioCambioArticuloColor.ReparoEnFichas(
+  const AAnterior, ANuevo: TFichaCodigoCambio): TReparoCambioArticuloColor;
+begin
+  if not AAnterior.EsActivo then
+    Result := rcacAntiguoNoExiste
+  else if ANuevo.EsRegistrado and not ANuevo.EsActivo then
+    Result := rcacNuevoDesactivado
+  else
+    Result := rcacNinguno;
+end;
+
+function TServicioCambioArticuloColor.ConsultarArticulo(
+  const ACodigo: string): TFichaCodigoCambio;
+begin
+  Result := Default(TFichaCodigoCambio);
+  if Trim(ACodigo) <> '' then
+    Result := FRepositorio.ConsultarArticulo(Trim(ACodigo));
+end;
+
+function TServicioCambioArticuloColor.ConsultarColor(
+  const AColor: string): TFichaCodigoCambio;
+begin
+  Result := Default(TFichaCodigoCambio);
+  if Trim(AColor) <> '' then
+    Result := FRepositorio.ConsultarColor(Trim(AColor));
+end;
+
+function TServicioCambioArticuloColor.ComprobarArticulo(
+  const AArticuloAntiguo, AArticuloNuevo: string):
+  TReparoCambioArticuloColor;
+begin
+  Result := ReparoEnTextos(Trim(AArticuloAntiguo), Trim(AArticuloNuevo));
+  if Result = rcacNinguno then
+    Result := ReparoEnFichas(
+      ConsultarArticulo(AArticuloAntiguo),
+      ConsultarArticulo(AArticuloNuevo));
+end;
+
+function TServicioCambioArticuloColor.ComprobarColor(
+  const AColorAntiguo, AColorNuevo: string): TReparoCambioArticuloColor;
+begin
+  Result := ReparoEnTextos(Trim(AColorAntiguo), Trim(AColorNuevo));
+  if Result = rcacNinguno then
+    Result := ReparoEnFichas(
+      ConsultarColor(AColorAntiguo),
+      ConsultarColor(AColorNuevo));
 end;
 
 function CrearServicioCambioArticuloColor(

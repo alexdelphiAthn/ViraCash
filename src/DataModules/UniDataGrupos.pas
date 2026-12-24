@@ -29,6 +29,9 @@ type
     procedure DataModuleCreate(Sender: TObject);
     procedure InicializarGrupo(DataSet: TDataSet);
   private
+    function NombreCompartido(const AGrupo: string): Boolean;
+    procedure ValidarGrupo(DataSet: TDataSet);
+    procedure BorrarPermisosGrupo(DataSet: TDataSet);
     procedure ComprobarGrupoSinUsuarios(DataSet: TDataSet);
     procedure ValidarMiembro(DataSet: TDataSet);
     procedure ConfirmarSalidaMiembro(DataSet: TDataSet);
@@ -44,6 +47,22 @@ implementation
 
 uses
   System.Diagnostics, inLibErroresBBDD, inLibMsgConfiguracion;
+
+resourcestring
+  SGrupoSinNombre = 'Indica el nombre del grupo.';
+  SGrupoDuplicado = 'Ya existe un grupo con ese nombre.';
+  SGrupoNombreCompartido =
+    'El nombre está reservado para Todos o pertenece a un usuario. ' +
+    'Elige otro nombre de grupo.';
+  SGrupoPermisosPrevios =
+    'Hay permisos anteriores a nombre de «%s». Revísalos en ' +
+    'Permisos (tabla) antes de usar ese nombre.';
+  SPreguntaNuevoGrupo =
+    '«%s» heredará los permisos de Todos y los accesos predeterminados. ' +
+    'Revisa Permisos antes de añadir usuarios. ¿Crear el grupo?';
+  SPreguntaNuevoGrupoAdministrador =
+    'Los miembros de «%s» tendrán acceso de administrador. ' +
+    '¿Crear el grupo?';
 
 const
   // Usuarios que se nombran en el aviso de un grupo que no se puede borrar.
@@ -68,13 +87,80 @@ begin
   inherited;
   unqryUsuariosGrupo.Connection := ConexionPrincipal;
   unqryTablaG.Connection := ConexionPrincipal;
-  unqryTablaG.BeforeDelete := ComprobarGrupoSinUsuarios;
+  unqryTablaG.BeforePost := ValidarGrupo;
+  unqryTablaG.BeforeDelete := BorrarPermisosGrupo;
+  unqryTablaG.AfterDelete := ConfirmarBorradoTransaccional;
+  unqryTablaG.OnDeleteError := ErrorBorradoTransaccional;
   unqryUsuariosGrupo.SQLInsert.Text := SQL_ANADIR_MIEMBRO;
   unqryUsuariosGrupo.SQLDelete.Text := SQL_SACAR_MIEMBRO;
   unqryUsuariosGrupo.BeforePost := ValidarMiembro;
   unqryUsuariosGrupo.AfterPost := RefrescarMiembro;
   unqryUsuariosGrupo.BeforeDelete := ConfirmarSalidaMiembro;
   // unqryUsuariosGrupo.Open movido a AbrirDetalles.
+end;
+
+// Los permisos usan el mismo campo para usuarios, grupos y Todos.
+function TdmGrupos.NombreCompartido(const AGrupo: string): Boolean;
+begin
+  Result := SameText(AGrupo, 'Todos') or
+    ExisteFila('SELECT 1 FROM fza_usuarios WHERE USUARIO_USU = :N',
+      [AGrupo]);
+end;
+
+procedure TdmGrupos.ValidarGrupo(DataSet: TDataSet);
+var
+  Grupo, Pregunta: string;
+begin
+  if DataSet.State = dsInsert then
+  begin
+    Grupo := Trim(DataSet.FieldByName('GRUPO_USUGRP').AsString);
+    if Grupo = '' then
+      raise EValidacionBBDD.Create(SGrupoSinNombre);
+    if ExisteFila('SELECT 1 FROM fza_usuarios_grupos ' +
+      'WHERE GRUPO_USUGRP = :G', [Grupo]) then
+      raise EValidacionBBDD.Create(SGrupoDuplicado);
+    if NombreCompartido(Grupo) then
+      raise EValidacionBBDD.Create(SGrupoNombreCompartido);
+    if ExisteFila('SELECT 1 FROM fza_permisos ' +
+      'WHERE USUARIO_GRUPO_PERM = :G', [Grupo]) then
+      raise EValidacionBBDD.CreateFmt(SGrupoPermisosPrevios, [Grupo]);
+    DataSet.FieldByName('GRUPO_USUGRP').AsString := Grupo;
+    if DataSet.FieldByName('ESGRUPOADMINISTRADOR_USUGRP').AsString = 'S' then
+      Pregunta := SPreguntaNuevoGrupoAdministrador
+    else
+      Pregunta := SPreguntaNuevoGrupo;
+    if not SolicitarConfirmacion(Format(Pregunta, [Grupo])) then
+      Abort;
+  end;
+  unqryTablaGBeforePost(DataSet);
+end;
+
+procedure TdmGrupos.BorrarPermisosGrupo(DataSet: TDataSet);
+var
+  Grupo: string;
+  Consulta: TUniQuery;
+begin
+  Grupo := Trim(DataSet.FieldByName('GRUPO_USUGRP').AsString);
+  IniciarBorradoTransaccional;
+  try
+    ComprobarGrupoSinUsuarios(DataSet);
+    if not NombreCompartido(Grupo) then
+    begin
+      Consulta := TUniQuery.Create(nil);
+      try
+        Consulta.Connection := unqryTablaG.Connection;
+        Consulta.SQL.Text :=
+          'DELETE FROM fza_permisos WHERE USUARIO_GRUPO_PERM = :G';
+        Consulta.ParamByName('G').AsString := Grupo;
+        Consulta.ExecSQL;
+      finally
+        Consulta.Free;
+      end;
+    end;
+  except
+    RevertirBorradoTransaccional;
+    raise;
+  end;
 end;
 
 // Un grupo borrado con usuarios dejaba cuentas activas fuera de la lista
@@ -96,7 +182,7 @@ begin
       'SELECT USUARIO_USU ' +
       '  FROM fza_usuarios ' +
       ' WHERE GRUPO_USU = :GRUPO ' +
-      ' ORDER BY USUARIO_USU';
+      ' ORDER BY USUARIO_USU FOR UPDATE';
     oConsulta.ParamByName('GRUPO').AsString := sGrupo;
     oConsulta.Open;
     while not oConsulta.Eof do

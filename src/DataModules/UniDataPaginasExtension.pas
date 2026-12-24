@@ -58,6 +58,8 @@ type
     function UsaFastReport: Boolean;
     function EsMantenimientoCompleto: Boolean;
     function EsPromocionTpv: Boolean;
+    // Publicada así no actúa sobre ningún artículo.
+    function PromocionSinArticulos: Boolean;
     function ClavePermiso: string;
     function TieneConfiguracionMenu: Boolean;
     function TienePantallaPropia: Boolean;
@@ -206,6 +208,12 @@ end;
 function TPaginaExtension.UsaFastReport: Boolean;
 begin
   Result := not SameText(MotorImpresion, 'DevExpress');
+end;
+
+function TPaginaExtension.PromocionSinArticulos: Boolean;
+begin
+  Result := EsPromocionTpv and LimitarArticulosPromocion and
+    (Trim(ArticulosPromocion) = '');
 end;
 
 function TPaginaExtension.EsPromocionTpv: Boolean;

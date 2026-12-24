@@ -225,8 +225,10 @@ begin
       AResultado.Numero;
     oPedido.unqryPedidosLineas.Open;
     oPedido.CalcularTotalesPedido;
-    if oPedido.unqryTablaG.State in dsEditModes then
-      oPedido.unqryTablaG.Post;
+    // FZ-ISSUE-2128: el reparto del céntimo cambia líneas, que el pedido
+    // guarda en diferido: se graban junto con la cabecera.
+    oPedido.GrabarCambiosDocumento;
+    oPedido.ConfirmarCambiosDiferidos;
   finally
     oPedido.Free;
   end;

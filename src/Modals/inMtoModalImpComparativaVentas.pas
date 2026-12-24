@@ -39,6 +39,7 @@ type
     procedure ValidarFiltro(const AFiltro: TFiltroComparativaVentas);
     procedure DoShow; override;
     function FiltrosUsados: TFiltrosReport; override;
+    function AbarcaTodasLasEmpresas: Boolean; override;
     procedure DescribirSelecciones(
       AResumen: TResumenSeleccionesInforme); override;
   public
@@ -54,13 +55,21 @@ uses
   System.Threading, inLibVentanaEspera,
   cxLabel, cxTextEdit, cxEdit,
   inLibComparativaVentas, inLibComparativaVentasInforme,
-  inLibInformeTabular, UniDataComparativaVentasRepositorio;
+  inLibInformeTabular, inLibFiltroUsuario,
+  UniDataComparativaVentasRepositorio;
 
 {$R *.dfm}
 
 function TfrmPrintComparativaVentas.FiltrosUsados: TFiltrosReport;
 begin
   Result := [frFechas, frAlmacenes, frFamilias, frProveedores, frArticulos];
+end;
+
+// FZ-ISSUE-2236: como los demás informes de Almacén, suma las empresas que
+// el usuario puede consultar y deja elegirlas.
+function TfrmPrintComparativaVentas.AbarcaTodasLasEmpresas: Boolean;
+begin
+  Result := True;
 end;
 
 procedure TfrmPrintComparativaVentas.CrearControles;
@@ -156,8 +165,14 @@ begin
   end;
   Result.DesdeAnterior := FDesdeAnterior.Date;
   Result.HastaAnterior := FHastaAnterior.Date;
-  Result.Empresa := UbicacionSesion.Empresa;
-  Result.Almacenes := CSVAlmacenes;
+  Result.Empresa := CSVEmpresas;
+  if Result.Empresa = '' then
+    Result.Empresa := UbicacionSesion.Empresa;
+  // La empresa ya limita la consulta. Sin almacenes marcados, tampoco se
+  // pierden las facturas que no tienen almacén.
+  Result.Almacenes := CSVAlmacenesMarcados;
+  if Result.Almacenes = '' then
+    Result.Almacenes := AlmacenRestringido(ContextoSesion, ParametrosApp);
   Result.Familias := CSVFamilias;
   Result.Articulos := CSVArticulos;
   Result.Proveedores := CSVProveedores;
@@ -276,7 +291,9 @@ begin
   inherited;
   DescribirFiltro(AResumen, FTemporadasP1);
   DescribirFiltro(AResumen, FTemporadasP2);
-  AResumen.Anadir(SInformeEmpresa, FFiltro.Empresa);
+  // Con varias empresas ya las enumera el resumen común.
+  if not VariasEmpresas then
+    AResumen.Anadir(SInformeEmpresa, FFiltro.Empresa);
   AResumen.Anadir(SInformeSegundoPeriodo, DateToStr(FFiltro.DesdeAnterior) +
     ' - ' + DateToStr(FFiltro.HastaAnterior));
   AResumen.Anadir(SInformeCriterio,

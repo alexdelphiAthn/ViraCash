@@ -9,8 +9,8 @@
 {  Copyright (c) Alejandro Laorden Hidalgo. Todos los derechos reservados.     }
 {                                                                              }
 {  Descripción:                                                                }
-{    Mantenimiento de grupos de zona de IVA.                                   }
-{    Agrupa zonas para aplicar regimenes fiscales por cliente.                 }
+{    Mantenimiento de zonas de IVA.                                            }
+{    Cada empresa tiene asignada la zona cuyos tipos de IVA aplica.            }
 {******************************************************************************}
 unit inMtoIvasGrupos;
 

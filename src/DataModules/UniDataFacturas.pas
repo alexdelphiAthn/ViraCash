@@ -332,10 +332,8 @@ public
 implementation
 
 uses
-  UniDataArticulosAtributosRepositorio,
   UniDataPropiedadesLineasDocumento,
   inLibTicketLotes,
-  inLibLineaSku,
   UniDataValoresAutomaticosRepositorio,
 
   System.Diagnostics,
@@ -1611,7 +1609,7 @@ begin
     else
     begin
       RegistrarAdvertencia(SErrorTipoIvaFactura, False);
-      fPorcen := unqryLinFac.FindField('PORCENTAJE_IVAN_FAC').AsCurrency;
+      fPorcen := FindField('PORCENTAJE_IVAN_FAC').AsCurrency;
       unqryLinFac.FindField('TIPO_IVA_ARTICULO_FACLIN').AsString := 'N';
     end;
   end;
@@ -1668,8 +1666,7 @@ begin
     if bReadOnlyLineas then
       unqryLinFac.ReadOnly := False;
     try
-      DesempaquetarAtributosLineasSku(unqryLinFac, 'FACLIN',
-        TRepositorioArticulosAtributos.Create(unqryLinFac.Connection));
+      RellenarAtributosLineas(unqryLinFac, 'FACLIN');
     finally
       unqryLinFac.ReadOnly := bReadOnlyLineas;
       FDesempaquetandoAtributos := False;

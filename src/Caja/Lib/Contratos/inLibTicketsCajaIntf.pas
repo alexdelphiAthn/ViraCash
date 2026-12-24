@@ -134,6 +134,8 @@ type
     Lote: string;
     FechaCaducidad: TDate;
     EsSerie: Boolean;
+    // FZ-ISSUE-2123: promoción que rebaja la línea y su importe.
+    Promocion: string;
   end;
 
   TPagoTicketCaja = record
@@ -150,6 +152,7 @@ type
     ImporteNominal: Currency;
     Pin: string;
     FamiliaPromocion, ArticulosPromocion, PaginaPromocion: string;
+    TextoFamilia, TextoArticulos: string;
     AnulacionPromocion: Boolean;
   end;
 

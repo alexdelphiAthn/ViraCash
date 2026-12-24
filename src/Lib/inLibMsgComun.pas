@@ -109,6 +109,9 @@ resourcestring
   SClassRttiNotFnd = 'Clase %s no encontrada en rtti. ' +
                             'Hay un error al crear el formulario';
   SLocateNotFnd = 'El dato o datos %s no se han encontrado en %s';
+  SLocateSinPermiso =
+    'No puede ver %s en %s: su usuario solo consulta los datos de su ' +
+    'empresa, almacén y caja, y este puede ser de otra.';
   SResWinFNotFnd = '%s no encontrada en las tabla del sistema' +
                             ' fza_winforms';
   SAdvMsg = 'Mensaje Advertencia';
@@ -194,16 +197,17 @@ resourcestring
   SErrorCodigoIva =
     '%s no es un valor de registro válido para el campo Código de IVA';
   SErrorGrupoIvaNoExiste =
-    '%s no es un valor válido o no existe para grupo de IVAS';
-  SErrorRangoFechasIva =
-    'Error de Rango en las fechas. Error en la fecha.O se han establecido ' +
-    'dos periodos activos en el mismo periodo para la zona %s';
+    '%s no es una zona de IVA válida o no existe';
   SErrorDescripcionGrupoIva =
     '%s no es un valor de registro válido para el campo Descripción de ' +
-    'Grupos de IVA';
+    'Zonas de IVA';
   SErrorCodigoGrupoIva =
-    '%s no es un valor de registro válido para el campo Código de Grupos ' +
+    '%s no es un valor de registro válido para el campo Código de Zonas ' +
     'de IVA';
+  SErrorZonaIvaSinDescripcion =
+    'Falta la descripción de la zona de IVA.' + #13#10 +
+    'Escríbala o pulse Cancelar. Con el código 0 se asigna el siguiente ' +
+    'número libre.';
   SErrorZonaIvaPredeterminadaExistente =
     'La zona de IVA por defecto es %s - %s.' + #13#10 +
     'Desmárquela y grabe antes de marcar otra.';
@@ -250,8 +254,17 @@ resourcestring
     'Digito Control del IBAN Inválido';
   STextoResetearLayout = 'Resetear Layout';
   SInfoLayoutReseteado =
-    'Layout reseteado.' + sLineBreak +
-    'Se aplicará la próxima vez que abra el formulario.';
+    'Diseño restablecido.' + sLineBreak +
+    'Lo verá la próxima vez que abra esta pantalla.';
+  STituloGuardarDiseno = 'Guardar diseño';
+  STituloRestablecerDiseno = 'Restablecer diseño';
+  SCaptionRestablecerDiseno = '&Restablecer';
+  SCaptionPantallaDiseno = 'Pantalla';
+  SCaptionUsuarioOGrupoDiseno = 'Usuario o grupo';
+  STextoGuardarDiseno =
+    'Se guardarán las columnas, sus anchos y su orden.';
+  STextoRestablecerDiseno =
+    'Se borrará el diseño guardado de esta pantalla.';
   SErrorAccesoFicheroLog =
     'No se puede acceder a %s. Faltan permisos.';
   SErrorCrearMutexLog = 'Error al crear mutex: %s';
@@ -305,15 +318,15 @@ resourcestring
     'Indique una dirección de correo electrónico.';
   SErrorEnviarCorreoOperacion =
     'No se ha podido enviar el correo.' + sLineBreak + '%s';
-  SInfoEfectoConciliado = 'Efecto conciliado.';
-  SErrorConciliarEfecto = 'No se pudo conciliar el efecto.';
+  SInfoEfectoConciliado = 'Cobro o pago registrado.';
+  SErrorConciliarEfecto = 'No se pudo registrar el cobro o el pago.';
   SErrorEfectoNoSeleccionado =
     'Selecciona un efecto en la rejilla.';
   SErrorCarteraEfectosNoAbierta =
     'No hay cartera de efectos abierta.';
   SPreguntaFusionarEfectos =
     '¿Fusionar o compensar los efectos seleccionados?';
-  SInfoEfectosConciliados = 'Efectos conciliados en %s.';
+  SInfoEfectosConciliados = 'Efectos fusionados o compensados en %s.';
   SErrorFusionarEfectos =
     'No se pudieron fusionar los efectos.';
   SErrorContadorSerieEmpresa =
@@ -402,6 +415,8 @@ resourcestring
     'Limpiar todos los filtros?';
   SPreguntaPrevisualizarAddBlock =
     'No has previsualizado. Previsualizar ahora?';
+  SPreguntaConfirmarUnArticuloAddBlock =
+    'Se va a insertar 1 artículo. ¿Continuar?';
   SPreguntaConfirmarAddBlock =
     'Se van a insertar %d artículos. ¿Continuar?';
   SErrorCertificadoNoSeleccionado =
@@ -483,7 +498,7 @@ resourcestring
   SPreguntaEliminarGuia =
     '¿Eliminar la guía "%s"?';
   SErrorImporteConciliadoNoValido =
-    'El importe conciliado debe ser mayor que 0.';
+    'El importe debe ser mayor que 0.';
   SErrorImporteConciliadoSuperaPendiente =
     'El importe no puede superar el pendiente.';
   SErrorNombreFormatoWizardNoIndicado =
@@ -539,6 +554,8 @@ resourcestring
   SCaptionLineasTallasHoriz = 'Líneas [Tallas horiz.]';
   SCaptionLineasDesglose = 'Líneas [Desglose]';
   SCaptionAnadirDocumentoTrabajo = 'Añadir a Documento de Trabajo...';
+  SCaptionBuscandoArticulos = 'Buscando artículos...';
+  SCaptionBusquedaArticulosCancelada = 'Búsqueda cancelada';
   SCaptionSeleccioneFiltrosBuscar =
     'Seleccione los filtros y pulse Buscar';
   SCaptionColorObjetivo = 'Color objetivo';
@@ -1141,6 +1158,37 @@ resourcestring
 
   STotalPendienteCuenta =
     'TOTAL PENDIENTE: %s';
+  SErrorPorcentajeIvaFueraRango =
+    'Los porcentajes de IVA y de recargo deben estar entre 0 y 100.';
+  SErrorPeriodoIvaRepetido =
+    'La zona %s ya tiene otro tipo de IVA en esas fechas.' + sLineBreak +
+    'Revise «Validez Desde» y «Validez Hasta», o cierre antes el ' +
+    'periodo anterior.';
+  SCaptionEmpresasFiltroInforme =
+    'Empresas';
+  SErrorSerieEmpresaSinTipo =
+    'Elija el tipo de documento de la serie %s.';
+  SErrorSerieEmpresaTipoInexistente =
+    'El tipo de documento %s no existe. Elíjalo en la lista.';
+  SErrorSerieEmpresaAlmacenInexistente =
+    'El almacén %s no existe. Elíjalo en la lista o deje la casilla ' +
+    'vacía.';
+  SErrorSerieEmpresaCajaInexistente =
+    'La caja %s no existe en el almacén indicado. Elíjala en la lista ' +
+    'o deje la casilla vacía.';
+  SErrorSerieEmpresaFechas =
+    'La fecha «Desde» (%s) es posterior a la fecha «Hasta» (%s).';
+  SErrorSerieEmpresaRepetida =
+    'La serie %s ya está dada de alta en esas fechas para el mismo ' +
+    'tipo de documento, almacén y caja.';
+  SErrorSerieEmpresaDosPorDefecto =
+    'La serie %s ya está marcada «Por defecto» para el mismo tipo de ' +
+    'documento, almacén y caja. Quítele antes la marca o póngale una ' +
+    'fecha «Hasta» ya pasada.';
+  SErrorProveedorConArticulos =
+    'No se puede borrar el proveedor %s: lo usan %d artículos (por ' +
+    'ejemplo, %s). Quítelo antes de esos artículos o, si ya no trabaja ' +
+    'con él, desmarque «Activo» en su ficha.';
 
 implementation
 

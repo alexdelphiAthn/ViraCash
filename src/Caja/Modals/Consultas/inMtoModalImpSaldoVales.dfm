@@ -1,7 +1,7 @@
 ﻿inherited frmPrintSaldoVales: TfrmPrintSaldoVales
   BorderStyle = bsDialog
   Caption = 'Vales pendientes a fecha de corte'
-  ClientHeight = 188
+  ClientHeight = 218
   ClientWidth = 578
   inherited pnl1: TPanel
     inherited btnPDF: TcxButton

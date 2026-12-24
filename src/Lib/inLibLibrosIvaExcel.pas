@@ -27,12 +27,14 @@ type
 
 // ALiquidacion (FZ-ISSUE-372, opcional): una fila por empresa de
 // SqlLiquidacionLibrosIva; con ella se añade la hoja «Liquidación».
+// ANotas (FZ-ISSUE-2283): líneas de texto al final de la hoja de detalle.
 procedure ExportarLibrosIvaExcel(
   AControl: TdxSpreadSheet;
   const ADetalle, AResumen: TDataSet;
   const ACabecera: TCabeceraLibrosIvaExcel;
   const ASelecciones: TArray<string> = nil;
-  const ALiquidacion: TDataSet = nil);
+  const ALiquidacion: TDataSet = nil;
+  const ANotas: TArray<string> = nil);
 
 implementation
 
@@ -154,6 +156,7 @@ type
     FCabecera: TCabeceraLibrosIvaExcel;
     FResumenPorDocumento: Boolean;
     FSelecciones: TArray<string>;
+    FNotas: TArray<string>;
     FHoja: TdxSpreadSheetTableView;
     FFila: Integer;
     FFilaPrimerDato: Integer;
@@ -171,6 +174,7 @@ type
       ANegrita, ABordeSuperior, ABordeInferior: Boolean);
     procedure EscribirTitulo(const ATitulo: string; AColumnaMaxima: Integer);
     procedure EscribirSinDatos(AColumnaMaxima: Integer);
+    procedure EscribirNotas(AColumnaMaxima: Integer);
     procedure ReiniciarTotales;
     procedure EscribirCabeceraBloque;
     procedure EscribirLineaDetalle;
@@ -187,7 +191,8 @@ type
       const ADetalle, AResumen: TDataSet;
       const ACabecera: TCabeceraLibrosIvaExcel;
       const ASelecciones: TArray<string>;
-      const ALiquidacion: TDataSet);
+      const ALiquidacion: TDataSet;
+      const ANotas: TArray<string>);
     procedure Ejecutar;
   end;
 
@@ -195,7 +200,8 @@ constructor TExportadorLibrosIvaExcel.Create(AControl: TdxSpreadSheet;
   const ADetalle, AResumen: TDataSet;
   const ACabecera: TCabeceraLibrosIvaExcel;
   const ASelecciones: TArray<string>;
-  const ALiquidacion: TDataSet);
+  const ALiquidacion: TDataSet;
+  const ANotas: TArray<string>);
 begin
   inherited Create;
   FControl := AControl;
@@ -206,6 +212,7 @@ begin
   FResumenPorDocumento := Assigned(FResumen) and
     Assigned(FResumen.FindField('TIPO_DOC'));
   FSelecciones := ASelecciones;
+  FNotas := ANotas;
 end;
 
 function TExportadorLibrosIvaExcel.Texto(ADatos: TDataSet;
@@ -314,6 +321,19 @@ begin
   FHoja.Cells[FFila, 0].Style.Font.Style := [fsItalic];
   PintarCuadro(FHoja, FFila, 0, FFila, AColumnaMaxima, sscbsThin);
   Inc(FFila);
+end;
+
+procedure TExportadorLibrosIvaExcel.EscribirNotas(AColumnaMaxima: Integer);
+var
+  i: Integer;
+begin
+  for i := 0 to High(FNotas) do
+  begin
+    // La primera línea es el título.
+    W(FHoja, FFila, 0, FNotas[i], i = 0);
+    Merge(FHoja, FFila, 0, AColumnaMaxima + 1, 1);
+    Inc(FFila);
+  end;
 end;
 
 procedure TExportadorLibrosIvaExcel.ReiniciarTotales;
@@ -463,6 +483,7 @@ begin
     end
     else
       EscribirSinDatos(COL_MAXIMA);
+    EscribirNotas(COL_MAXIMA);
     FHoja.Columns[COL_FECHA].Size := 80;
     FHoja.Columns[COL_DOCUMENTO].Size := 110;
     FHoja.Columns[COL_TIPO_DOC].Size := 95;
@@ -750,12 +771,13 @@ procedure ExportarLibrosIvaExcel(
   const ADetalle, AResumen: TDataSet;
   const ACabecera: TCabeceraLibrosIvaExcel;
   const ASelecciones: TArray<string>;
-  const ALiquidacion: TDataSet);
+  const ALiquidacion: TDataSet;
+  const ANotas: TArray<string>);
 var
   oExportador: TExportadorLibrosIvaExcel;
 begin
   oExportador := TExportadorLibrosIvaExcel.Create(AControl, ADetalle,
-    AResumen, ACabecera, ASelecciones, ALiquidacion);
+    AResumen, ACabecera, ASelecciones, ALiquidacion, ANotas);
   try
     oExportador.Ejecutar;
   finally

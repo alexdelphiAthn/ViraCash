@@ -199,10 +199,8 @@ type
 implementation
 
 uses
-  UniDataArticulosAtributosRepositorio,
   System.StrUtils, System.Variants, inLibDatasets, inLibMsgComun,
   UniDataPropiedadesLineasDocumento,
-  inLibLineaSku,
   inLibTrazabilidadAlta, UniDataDescuentosVenta, UniDataPedidosAlbaranLotes,
   inLibValoresAutomaticos, UniDataValoresAutomaticosRepositorio,
   UniDataVendedoresRepositorio,
@@ -663,8 +661,7 @@ end;
 
 procedure TdmPedidos.DesempaquetarAtributosLineas;
 begin
-  DesempaquetarAtributosLineasSku(unqryPedidosLineas, 'PEDLIN',
-    TRepositorioArticulosAtributos.Create(unqryPedidosLineas.Connection));
+  RellenarAtributosLineas(unqryPedidosLineas, 'PEDLIN');
 end;
 
 procedure TdmPedidos.DataModuleDestroy(Sender: TObject);

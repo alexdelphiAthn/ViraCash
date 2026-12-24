@@ -95,6 +95,7 @@ begin
     Result[iLinea] := Default(TLineaBaseRevalorizacionInventario);
     Result[iLinea].Clave := ClaveValoracionLineaTraspaso(ALineas[iLinea]);
     Result[iLinea].Linea := EtiquetaLineaTraspaso(ALineas[iLinea]);
+    Result[iLinea].AlmacenOrigen := ALineas[iLinea].AlmacenOrigen;
     Result[iLinea].CodigoArticulo := ALineas[iLinea].CodigoArticulo;
     Result[iLinea].CodigoUnidad := ALineas[iLinea].CodigoUnidad;
     Result[iLinea].Descripcion := ALineas[iLinea].Descripcion;

@@ -264,7 +264,8 @@ begin
     Consulta := NuevaConsulta;
     try
       Consulta.SQL.Text :=
-        'SELECT DIMINUTIVO_TICKET_EMPL' +
+        'SELECT COALESCE(NULLIF(TRIM(DIMINUTIVO_TICKET_EMPL), ''''),' +
+        '       NOMBRE_EMPL) AS DIMINUTIVO_TICKET_EMPL' +
         '  FROM fza_empleados' +
         ' WHERE CODIGO_EMPL = :COD';
       Consulta.ParamByName('COD').AsString := ACodigoEmpleado;

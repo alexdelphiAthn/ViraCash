@@ -88,6 +88,8 @@ type
     function  ValidarAntesDePrevisualizar(out AMensaje: string): Boolean;
     override;
     function ContextoCargaMasiva: TContextoCargaMasivaArticulos; override;
+    function ContarPendientesPreview(out ATextoSinPendientes: string):
+      Integer; override;
     function  TextoConfirmacion(ANumPendientes: Integer): string; override;
     function  TextoExito(ANumInsertados: Integer): string; override;
     function  TextoExcluirYaCargados: string; override;
@@ -98,6 +100,8 @@ type
                                 override;
 
   private
+    FSinPrecioOrigen: Integer;
+    function DescuentoValido: Boolean;
     procedure CargarTarifas;
     function  ObtenerCodigoTarifaActual: string;
     function  ObtenerCodigoTarifaOrigen: string;
@@ -291,6 +295,8 @@ begin
     AMensaje := SErrorTarifasAddBlockCoincidentes
   else if chkAjustarPrecio.Checked and (spnMultiplo.Value <= 0) then
     AMensaje := SErrorMultiploAjusteAddBlockNoValido
+  else if not DescuentoValido then
+    AMensaje := SErrorPorcentajeDescuentoLoteSesionTarifa
   else
   begin
     Result := True;
@@ -305,11 +311,55 @@ begin
   Result.CodigoTarifaOrigen := ObtenerCodigoTarifaOrigen;
 end;
 
+function TfrmModalAddBlockTarifa.DescuentoValido: Boolean;
+begin
+  Result := (spnPorcenDto.Value >= 0) and (spnPorcenDto.Value <= 100);
+end;
+
+// El descuento puede cambiar después de previsualizar: se vuelve a mirar.
+// Los artículos sin precio en la tarifa de origen no se cargan a cero.
+function TfrmModalAddBlockTarifa.ContarPendientesPreview(
+  out ATextoSinPendientes: string): Integer;
+begin
+  FSinPrecioOrigen := 0;
+  Result := 0;
+  if not DescuentoValido then
+    ATextoSinPendientes := SErrorPorcentajeDescuentoLoteSesionTarifa
+  else
+  begin
+    Result := inherited ContarPendientesPreview(ATextoSinPendientes);
+    if (Result > 0) and (ObtenerCodigoTarifaOrigen <> '') then
+    begin
+      DatosPreview.DisableControls;
+      try
+        DatosPreview.First;
+        while not DatosPreview.Eof do
+        begin
+          if (DatosPreview.FieldByName('YA_CARGADO').AsString <> 'S') and
+             (DatosPreview.FieldByName('PRECIO_SALIDA_ORIG').AsFloat = 0) and
+             (DatosPreview.FieldByName('PRECIO_FINAL_ORIG').AsFloat = 0) then
+            Inc(FSinPrecioOrigen);
+          DatosPreview.Next;
+        end;
+        DatosPreview.First;
+      finally
+        DatosPreview.EnableControls;
+      end;
+      Dec(Result, FSinPrecioOrigen);
+      if Result = 0 then
+        ATextoSinPendientes := SAvisoNingunPrecioOrigenAddBlock;
+    end;
+  end;
+end;
+
 function TfrmModalAddBlockTarifa.TextoConfirmacion(
   ANumPendientes: Integer): string;
 begin
   Result := Format(SPreguntaConfirmarTarifaAddBlock,
                    [ANumPendientes, ObtenerCodigoTarifaActual]);
+  if FSinPrecioOrigen > 0 then
+    Result := Format(SAvisoSinPrecioOrigenAddBlock, [FSinPrecioOrigen]) +
+      sLineBreak + sLineBreak + Result;
 end;
 
 function TfrmModalAddBlockTarifa.TextoExito(ANumInsertados: Integer): string;

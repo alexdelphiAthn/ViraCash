@@ -43,6 +43,7 @@ type
     FArticuloTarifaBorradoPrestaShop: string;
     FEncolarArticuloTarifaPrestaShop: Boolean;
     FEncolarPrecioPrestaShop: Boolean;
+    procedure BorrarPreciosYPeriodosTarifa(const ACodigoTarifa: string);
     function CampoPrecioPrestaShopCambiado(
       DataSet: TDataSet): Boolean;
     function EsTarifaPrestaShop(
@@ -59,7 +60,8 @@ procedure ValidarPrecioTarifa(DataSet: TDataSet);
 implementation
 
 uses
-  UniDataPrestaShopEncolado, inLibRedondeo;
+  UniDataPrestaShopEncolado, UniDataTarifasPeriodicidadRepositorio,
+  inLibRedondeo;
 
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
@@ -221,14 +223,58 @@ end;
 procedure TdmTarifas.unqryTablaGAfterDelete(DataSet: TDataSet);
 begin
   try
-    if FEncolarPrecioPrestaShop then
-      EncolarTodosWebPrestaShop(
-        TUniQuery(DataSet).Connection,
-        True,
-        False,
-        IdentidadSesion.Usuario);
+    try
+      if FEncolarPrecioPrestaShop then
+        EncolarTodosWebPrestaShop(
+          TUniQuery(DataSet).Connection,
+          True,
+          False,
+          IdentidadSesion.Usuario);
+    except
+      RevertirBorradoTransaccional;
+      raise;
+    end;
+    ConfirmarBorradoTransaccional(DataSet);
   finally
     FEncolarPrecioPrestaShop := False;
+  end;
+end;
+
+// Sin su tarifa, los precios quedarían sin pantalla desde la que quitarlos;
+// los periodos y la aplicación del descuento los heredaría otra tarifa
+// creada con el mismo código.
+procedure TdmTarifas.BorrarPreciosYPeriodosTarifa(
+  const ACodigoTarifa: string);
+var
+  Consulta: TUniQuery;
+begin
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := unqryTablaG.Connection;
+    Consulta.SQL.Text :=
+      'DELETE FROM fza_articulos_tarifas WHERE CODIGO_TAR_ARTTAR = :TARIFA';
+    Consulta.ParamByName('TARIFA').AsString := ACodigoTarifa;
+    Consulta.ExecSQL;
+    // Las bases sin la actualización 727 no tienen la tabla de periodos.
+    if CrearRepositorioPeriodicidadTarifa(Consulta.Connection).Disponible then
+    begin
+      Consulta.SQL.Text :=
+        'DELETE FROM fza_tarifas_periodos WHERE CODIGO_TAR_TPER = :TARIFA';
+      Consulta.ParamByName('TARIFA').AsString := ACodigoTarifa;
+      Consulta.ExecSQL;
+    end;
+    Consulta.SQL.Text :=
+      'DELETE FROM fza_tarifas_descuento_valores ' +
+      'WHERE CODIGO_TAR_TARDVA = :TARIFA';
+    Consulta.ParamByName('TARIFA').AsString := ACodigoTarifa;
+    Consulta.ExecSQL;
+    Consulta.SQL.Text :=
+      'DELETE FROM fza_tarifas_descuento_condiciones ' +
+      'WHERE CODIGO_TAR_TARDCO = :TARIFA';
+    Consulta.ParamByName('TARIFA').AsString := ACodigoTarifa;
+    Consulta.ExecSQL;
+  finally
+    FreeAndNil(Consulta);
   end;
 end;
 
@@ -260,6 +306,14 @@ begin
     TUniQuery(DataSet).Connection,
     DataSet.FieldByName('CODIGO_TAR_ARTTAR').AsString,
     '');
+  IniciarBorradoTransaccional;
+  try
+    BorrarPreciosYPeriodosTarifa(
+      DataSet.FieldByName('CODIGO_TAR_ARTTAR').AsString);
+  except
+    RevertirBorradoTransaccional;
+    raise;
+  end;
 end;
 
 function TdmTarifas.CampoPrecioPrestaShopCambiado(
@@ -299,6 +353,7 @@ end;
 procedure TdmTarifas.DataModuleCreate(Sender: TObject);
 begin
   inherited;
+  unqryTablaG.OnDeleteError := ErrorBorradoTransaccional;
   unstrdprcContador.Connection := ConexionPrincipal;
   unqryArticulosTarifas.Connection := ConexionPrincipal;
   unqryArticulosTarifas.Open;

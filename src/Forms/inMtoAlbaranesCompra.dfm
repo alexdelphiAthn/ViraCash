@@ -99,7 +99,7 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
               Width = 90
             end
             object dbcGrdAlbcTOTAL_LINEAS_ALBC: TcxGridDBColumn
-              Caption = 'Neto lineas'
+              Caption = 'Neto l'#237'neas'
               DataBinding.FieldName = 'TOTAL_LINEAS_ALBC'
               PropertiesClassName = 'TcxCurrencyEditProperties'
               Properties.DisplayFormat = '#,##0.00 '#8364

@@ -78,8 +78,9 @@ uses
 resourcestring
   SEfectoCobradoAPendiente = 'El efecto ya tiene un cobro registrado. ' +
     'Márquelo primero como Devuelto y después como Pendiente.';
-  SEfectoNoDisponible = 'No se puede conciliar el efecto. Puede haberse ' +
-    'eliminado o haber cambiado de estado. Revise la cartera actualizada.';
+  SEfectoNoDisponible = 'No se puede registrar el cobro. El efecto puede ' +
+    'haberse eliminado o haber cambiado de estado. Revise la cartera ' +
+    'actualizada.';
   STituloRegistrarCobroEfectoFactura =
     'Efecto %d - vto %s - pendiente %.2f';
 

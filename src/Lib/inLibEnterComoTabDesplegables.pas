@@ -28,7 +28,7 @@ function EsDesplegableAbierto(AControl: TWinControl): Boolean;
 implementation
 
 uses
-  cxDropDownEdit;
+  cxContainer, cxDropDownEdit;
 
 function EsDesplegableAbierto(AControl: TWinControl): Boolean;
 var
@@ -38,10 +38,11 @@ begin
   Control := AControl;
   while (not Result) and (Control <> nil) do
   begin
-    // El calendario y la calculadora reciben el foco en una ventana
-    // independiente. Su editor no aparece en la cadena de Parent.
-    if Control is TcxCustomEditPopupWindow then
-      Result := TcxCustomEditPopupWindow(Control).IsVisible
+    // El calendario, la calculadora y el filtro de una columna reciben el
+    // foco en una ventana independiente. Su editor no aparece en la cadena
+    // de Parent.
+    if Control is TcxCustomPopupWindow then
+      Result := TcxCustomPopupWindow(Control).IsVisible
     else if Control is TcxCustomDropDownEdit then
       Result := TcxCustomDropDownEdit(Control).DroppedDown;
     Control := Control.Parent;

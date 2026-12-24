@@ -180,6 +180,8 @@ begin
         Result[Indice].Total := Result[Indice].Total + Linea.Total;
         Result[Indice].TotalBruto :=
           Result[Indice].TotalBruto + Linea.TotalBruto;
+        if Result[Indice].Promocion = '' then
+          Result[Indice].Promocion := Linea.Promocion;
       end
       else
       begin

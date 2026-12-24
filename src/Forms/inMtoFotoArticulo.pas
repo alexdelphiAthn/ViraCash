@@ -1401,14 +1401,16 @@ begin
   FCodigoSku := ACodUnidad;
   FFotosColeccion := nil;
   FIndiceFoto := -1;
-  FUltimaInfo.Clear;
-  if ACodArtTentativo <> '' then
+  // La foto cargada en la línea manda sobre la del artículo.
+  FUltimaInfo := FotosArticulos.Sesion.Resolver(
+    ASerieSesion, ANumeroSesion, ALinea, ACodUnidad);
+  FFotoDefinitivaSesion := False;
+  if (not FUltimaInfo.Encontrada) and (ACodArtTentativo <> '') then
+  begin
     FUltimaInfo := FotosArticulos.Resolver(
       ACodArtTentativo, ACodUnidad);
-  FFotoDefinitivaSesion := FUltimaInfo.Encontrada;
-  if not FFotoDefinitivaSesion then
-    FUltimaInfo := FotosArticulos.Sesion.Resolver(
-      ASerieSesion, ANumeroSesion, ALinea, ACodUnidad);
+    FFotoDefinitivaSesion := FUltimaInfo.Encontrada;
+  end;
   // Solo se despliegan al entrar inicialmente en el modo sesión. Las
   // resincronizaciones posteriores deben respetar la elección del usuario.
   PrepararControlesSesion(bEntrandoModoSesion);

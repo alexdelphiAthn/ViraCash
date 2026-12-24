@@ -36,7 +36,7 @@ type
     procedure DataModuleCreate(Sender: TObject);
     procedure unqryTablaGBeforePost(DataSet: TDataSet);
   private
-    { Private declarations }
+    procedure ValidarPlazos(ADatos: TDataSet);
   public
     procedure GetCodigoAutoFormasdePago;
     //procedure GetCodigoAutoRetencion;
@@ -188,12 +188,29 @@ begin
   end;
 end;
 
+// FZ-ISSUE-2163: se guardaban plazos y días negativos, y un anticipo
+// mayor de 100 se cambiaba a 100 sin decirlo.
+procedure TdmFormasdePago.ValidarPlazos(ADatos: TDataSet);
+var
+  dAnticipo: Double;
+begin
+  if (ADatos.FieldByName('N_PLAZOS_FORMA_PAGO_FP').AsInteger < 0) or
+     (ADatos.FieldByName(
+       'N_DIAS_ENTRE_PLAZOS_FORMA_PAGO_FP').AsInteger < 0) then
+    raise EValidacionBBDD.Create(SErrorFormaPagoPlazosNegativos);
+  dAnticipo := ADatos.FieldByName(
+    'PORCENTAJE_ANTICIPO_FORMA_PAGO_FP').AsFloat;
+  if (dAnticipo < 0) or (dAnticipo > 100) then
+    raise EValidacionBBDD.Create(SErrorFormaPagoAnticipo);
+end;
+
 procedure TdmFormasdePago.unqryTablaGBeforePost(DataSet: TDataSet);
 begin
   inherited;
   if Trim(DataSet.FieldByName('DESCRIPCION_FORMA_PAGO_FP').AsString) = '' then
     raise ECampoObligatorioBBDD.Create('DESCRIPCION_FORMA_PAGO_FP',
       Format(SErrorBBDDCampoObligatorio, [SEtiquetaNombreFormaPago]));
+  ValidarPlazos(DataSet);
   NormalizarCodigoFacturaeFormaPago(DataSet);
   GetCodigoAutoFormasdePago;
 end;

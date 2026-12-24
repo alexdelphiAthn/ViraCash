@@ -705,7 +705,8 @@ var
   oValor: TDictValue;
 begin
   if FPrecargaAceptada and SolicitarDestinoPerfilMto(
-    Self, Name, SDescripcionGuardarPrecargaCompras, False, sPermisos) then
+    Self, Caption, SDescripcionGuardarPrecargaCompras, False,
+    sPermisos) then
   begin
     sSeleccion := SerializarSeleccionPrecarga(
       FPrecargaCompras.SeriesSeleccionadas);

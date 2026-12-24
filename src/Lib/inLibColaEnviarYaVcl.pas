@@ -19,12 +19,37 @@ unit inLibColaEnviarYaVcl;
 interface
 
 uses
-  System.SysUtils, cxGridDBTableView, inLibColaEnviarYa, inLibLogIntf;
+  System.SysUtils, System.Classes, Vcl.ExtCtrls, cxGridDBTableView,
+  inLibColaEnviarYa, inLibLogIntf;
 
 type
   // Reactiva los identificadores y devuelve cuántas filas cambiaron
   TEjecutarEnviarYa = reference to function(
     const AIds: TArray<Int64>): Integer;
+  // Filas que el proceso aún no ha intentado enviar
+  TQuedanEnviarYa = reference to function(
+    const AIds: TArray<Int64>): Integer;
+
+  // FZ-ISSUE-2394: el envío va en otro hilo. Refresca la pantalla según
+  // avanza, en vez de dejar la fila como pendiente hasta que se pulse
+  // Actualizar.
+  TSeguimientoEnviarYa = class(TComponent)
+  private
+    FTemporizador: TTimer;
+    FIds: TArray<Int64>;
+    FQuedan: TQuedanEnviarYa;
+    FRefrescar: TProc;
+    FRegistroLog: IRegistroLog;
+    FComprobaciones: Integer;
+    FPendientes: Integer;
+    procedure Comprobar(Sender: TObject);
+  public
+    constructor Create(AOwner: TComponent); override;
+    destructor Destroy; override;
+    procedure Seguir(const AIds: TArray<Int64>;
+      const AQuedan: TQuedanEnviarYa; const ARefrescar: TProc;
+      const ARegistroLog: IRegistroLog);
+  end;
 
 // Filas sobre las que actúa: las seleccionadas si hay más de una; si no,
 // todas las que muestra la vista (con su filtro).
@@ -34,13 +59,96 @@ function FilasColaEnviarYa(AVista: TcxGridDBTableView;
 function EnviarYaColaDesdeVista(AVista: TcxGridDBTableView;
   const ADefinicion: TDefinicionColaEnviarYa; const ANombreCola: string;
   const AEjecutar: TEjecutarEnviarYa; const ADespertarHilo: TProc;
-  const ARefrescar: TProc; const ARegistroLog: IRegistroLog): Integer;
+  const ARefrescar: TProc; const AQuedan: TQuedanEnviarYa;
+  const ARegistroLog: IRegistroLog): Integer;
 
 implementation
 
 uses
   System.UITypes, System.Variants, Data.DB, Vcl.Controls, Vcl.Forms,
   Vcl.Dialogs, cxGridTableView, inLibMensajesVcl, inLibMsgIntegraciones;
+
+const
+  // Una comprobación por segundo. Si el proceso sigue ocupado, queda el
+  // refresco periódico de cada pantalla.
+  MAXIMO_COMPROBACIONES = 90;
+
+constructor TSeguimientoEnviarYa.Create(AOwner: TComponent);
+begin
+  inherited Create(AOwner);
+  FTemporizador := TTimer.Create(Self);
+  FTemporizador.Enabled := False;
+  FTemporizador.Interval := 1000;
+  FTemporizador.OnTimer := Comprobar;
+end;
+
+destructor TSeguimientoEnviarYa.Destroy;
+begin
+  FreeAndNil(FTemporizador);
+  FQuedan := nil;
+  FRefrescar := nil;
+  FRegistroLog := nil;
+  inherited;
+end;
+
+procedure TSeguimientoEnviarYa.Seguir(const AIds: TArray<Int64>;
+  const AQuedan: TQuedanEnviarYa; const ARefrescar: TProc;
+  const ARegistroLog: IRegistroLog);
+begin
+  FTemporizador.Enabled := False;
+  FIds := AIds;
+  FQuedan := AQuedan;
+  FRefrescar := ARefrescar;
+  FRegistroLog := ARegistroLog;
+  FComprobaciones := 0;
+  FPendientes := Length(AIds);
+  FTemporizador.Enabled := True;
+end;
+
+procedure TSeguimientoEnviarYa.Comprobar(Sender: TObject);
+var
+  bSeguir: Boolean;
+  iQuedan: Integer;
+begin
+  FTemporizador.Enabled := False;
+  Inc(FComprobaciones);
+  bSeguir := False;
+  try
+    iQuedan := FQuedan(FIds);
+    if iQuedan < FPendientes then
+      FRefrescar();
+    FPendientes := iQuedan;
+    bSeguir := (iQuedan > 0) and
+      (FComprobaciones < MAXIMO_COMPROBACIONES);
+  except
+    // Es un temporizador: el fallo se anota y la pantalla sigue.
+    on E: Exception do
+      if Assigned(FRegistroLog) then
+        FRegistroLog.RegistrarError(
+          'No se pudo refrescar la cola tras «Enviar ya»: ' + E.Message);
+  end;
+  FTemporizador.Enabled := bSeguir;
+end;
+
+function TextoConfirmarEnviarYa(AFilas: Integer): string;
+begin
+  if AFilas = 1 then
+    Result := SConfirmarEnviarYaColaUna
+  else
+    Result := Format(SConfirmarEnviarYaCola, [AFilas]);
+end;
+
+function SeguimientoDe(AVentana: TComponent): TSeguimientoEnviarYa;
+var
+  iComponente: Integer;
+begin
+  Result := nil;
+  for iComponente := 0 to AVentana.ComponentCount - 1 do
+    if AVentana.Components[iComponente] is TSeguimientoEnviarYa then
+      Result := TSeguimientoEnviarYa(AVentana.Components[iComponente]);
+  if Result = nil then
+    Result := TSeguimientoEnviarYa.Create(AVentana);
+end;
 
 function ValorTexto(const AValor: Variant): string;
 begin
@@ -98,7 +206,8 @@ end;
 function EnviarYaColaDesdeVista(AVista: TcxGridDBTableView;
   const ADefinicion: TDefinicionColaEnviarYa; const ANombreCola: string;
   const AEjecutar: TEjecutarEnviarYa; const ADespertarHilo: TProc;
-  const ARefrescar: TProc; const ARegistroLog: IRegistroLog): Integer;
+  const ARefrescar: TProc; const AQuedan: TQuedanEnviarYa;
+  const ARegistroLog: IRegistroLog): Integer;
 var
   aIds: TArray<Int64>;
   oCursorAnterior: TCursor;
@@ -112,7 +221,7 @@ begin
     ADefinicion.CampoId, ADefinicion.CampoEstado));
   if Length(aIds) = 0 then
     ShowMessage_fza(SInfoEnviarYaColaSinFilas)
-  else if MessageDlg_fza(Format(SConfirmarEnviarYaCola, [Length(aIds)]),
+  else if MessageDlg_fza(TextoConfirmarEnviarYa(Length(aIds)),
             mtConfirmation, [mbYes, mbNo], 0, mbYes) = mrYes then
   begin
     oCursorAnterior := Screen.Cursor;
@@ -128,7 +237,12 @@ begin
       if Assigned(ADespertarHilo) then
         ADespertarHilo();
       if Assigned(ARefrescar) then
+      begin
         ARefrescar();
+        if Assigned(AQuedan) then
+          SeguimientoDe(AVista.Owner).Seguir(aIds, AQuedan, ARefrescar,
+            ARegistroLog);
+      end;
     finally
       Screen.Cursor := oCursorAnterior;
     end;

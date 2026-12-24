@@ -21,6 +21,11 @@ uses
   System.SysUtils, inLibReparaciones;
 
 type
+  TClienteReparacion = record
+    Nombre: string;
+    Telefono: string;
+  end;
+
   // La operación no cabe en la situación actual del expediente o de la
   // línea (otro puesto lo cambió o la pantalla estaba desfasada).
   EFaseReparacion = class(Exception);
@@ -31,6 +36,9 @@ type
     // Operarios activos y proveedores externos activos con su modo de
     // liquidación.
     function Ejecutores: TArray<TEjecutorServicio>;
+    // False si el código no existe.
+    function BuscarCliente(const ACodigo: string;
+      out ACliente: TClienteReparacion): Boolean;
   end;
 
   IRepositorioReparaciones = interface

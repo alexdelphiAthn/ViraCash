@@ -244,6 +244,10 @@ begin
           iIdIntento, sPeticion, sRespuesta, sError);
         mPeticion.Lines.Text := sPeticion;
         mRespuesta.Lines.Text := sRespuesta;
+        // FZ-ISSUE-2394: hay errores previos a la primera llamada HTTP.
+        if (iIdIntento = 0) and not dsTablaG.DataSet.IsEmpty then
+          sError := dsTablaG.DataSet.FieldByName(
+            'MENSAJE_ERROR_VWSC').AsString;
         mError.Lines.Text := sError;
       except
         on E: Exception do
@@ -319,6 +323,11 @@ begin
     procedure
     begin
       btnActualizarClick(Self);
+    end,
+    function(const AIds: TArray<Int64>): Integer
+    begin
+      Result := QuedanEnviarYaCola(
+        dmmVentasWsCola.unqryTablaG.Connection, oDefinicion, AIds);
     end,
     RegistroLog);
 end;

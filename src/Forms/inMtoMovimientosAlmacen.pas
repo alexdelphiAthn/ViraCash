@@ -84,6 +84,11 @@ type
     colOperacionCaja: TcxGridDBColumn;
     procedure RotularDocumento(Sender: TcxCustomGridTableItem;
       ARecord: TcxCustomGridRecord; var AText: string);
+    function DocumentoLegible(ARecord: TcxCustomGridRecord): string;
+    procedure RotularSerieDocumento(Sender: TcxCustomGridTableItem;
+      ARecord: TcxCustomGridRecord; var AText: string);
+    procedure RotularNumeroMovimiento(Sender: TcxCustomGridTableItem;
+      ARecord: TcxCustomGridRecord; var AText: string);
     procedure Action1Execute(Sender: TObject);
     procedure btnIraArticuloClick(Sender: TObject);
     procedure btnIrDocumentoClick(Sender: TObject);
@@ -144,11 +149,33 @@ uses
   UniDataRetiradaLotesRepositorio, inLibRetiradaLotes,
   inLibMsgRetiradaLotes,
   inLibWin, inLibUser, inLibShowMto, inLibGridCantidad,
-  inLibMsgArticulos, inLibMsgComun, inLibTrazabilidad,
-  UniDataMovimientosAlmacenRepositorio,
-  UniDataDestinoFacturaRepositorio, inLibPermisosIntf;
+  inLibMsgArticulos, inLibMsgComun, inLibMsgFacturas, inLibTrazabilidad,
+  UniDataMovimientosAlmacenRepositorio, UniDataAlmacenesEmpresaRepositorio,
+  UniDataDestinoFacturaRepositorio, inLibPermisosIntf,
+  System.RegularExpressions;
 
 {$R *.dfm}
+
+// Claves de 20 caracteres que genera el programa: inventarios (IVE, IVS,
+// IND), cambios de lote (LTE, LTS) y depósitos (DP). No son para leerlas.
+function EsClaveInterna(const ATexto: string): Boolean;
+begin
+  Result := TRegEx.IsMatch(ATexto,
+    '^(IVE|IVS|IND|LTE|LTS|DPS?)[0-9A-F]{12,}$', [roIgnoreCase]);
+end;
+
+// Nombre de los traspasos de depósito, que llevan una marca en la serie.
+// Vacío en los demás documentos.
+function NombreTraspasoDeposito(const ASerie: string): string;
+begin
+  Result := '';
+  if SameText(ASerie, SERIE_ALTA_DEPOSITO) then
+    Result := SAltaDepositoMovimiento
+  else if SameText(ASerie, SERIE_RETORNO_DEPOSITO) then
+    Result := SRetornoDepositoMovimiento
+  else if SameText(ASerie, SERIE_CAMBIO_DEPOSITO) then
+    Result := SCambioDepositoMovimiento;
+end;
 
 procedure ForceReferenceToClass(C: TClass); begin end;
 
@@ -435,11 +462,31 @@ begin
       DataSourcesParaFoto, actFotoArticulo);
 end;
 
+// Número del documento o, si es una clave interna, la referencia o la
+// operación de caja. Vacío cuando no hay nada que se pueda leer.
+function TfrmMtoMovimientosAlmacen.DocumentoLegible(
+  ARecord: TcxCustomGridRecord): string;
+
+  function Legible(AColumna: TcxGridDBColumn): string;
+  begin
+    Result := Trim(VarToStr(ARecord.Values[AColumna.Index]));
+    if (Result = '0') or EsClaveInterna(Result) then
+      Result := '';
+  end;
+
+begin
+  Result := Legible(cxGrdDBTabPrinNRO_DOC_MOV);
+  if Result = '' then
+    Result := Legible(cxGrdDBTabPrinNRO_DOC_REF_MOV);
+  if Result = '' then
+    Result := Legible(colOperacionCaja);
+end;
+
 procedure TfrmMtoMovimientosAlmacen.RotularDocumento(
   Sender: TcxCustomGridTableItem; ARecord: TcxCustomGridRecord;
   var AText: string);
 var
-  Tipo, Referencia: string;
+  Tipo, Referencia, Deposito, Movimiento: string;
 begin
   if Assigned(ARecord) and ARecord.IsData then
   begin
@@ -459,22 +506,57 @@ begin
     end
     else if Sender = cxGrdDBTabPrinTIPO_DOC_MOV then
     begin
-      if SameText(Tipo, 'ALTADEP') then
-        AText := SAltaDepositoMovimiento;
+      Deposito := NombreTraspasoDeposito(VarToStr(
+        ARecord.Values[cxGrdDBTabPrinSERIE_DOC_MOV.Index]));
+      if Deposito <> '' then
+        AText := Deposito
+      else
+        AText := TextoTipoTraspaso(AText);
     end
-    else if (AText = '') or (Copy(AText, 1, 3) = 'IVE') or
-       (Copy(AText, 1, 3) = 'DPS') then
+    else if (AText = '') or EsClaveInterna(AText) then
     begin
-      Referencia := VarToStr(
-        ARecord.Values[cxGrdDBTabPrinNRO_DOC_REF_MOV.Index]);
-      if Referencia = '' then
-        Referencia := VarToStr(ARecord.Values[colOperacionCaja.Index]);
-      if (Referencia <> '') and (Referencia <> '0') then
-        AText := Referencia
-      else if AText <> '' then
-        AText := Format(SReferenciaMovimiento,
-          [VarToStr(ARecord.Values[cxGrdDBTabPrinNUMERO_MOV.Index])]);
+      Referencia := DocumentoLegible(ARecord);
+      Movimiento := VarToStr(ARecord.Values[cxGrdDBTabPrinNUMERO_MOV.Index]);
+      if (Referencia = '') and (AText <> '') and
+         not EsClaveInterna(Movimiento) then
+        Referencia := Format(SReferenciaMovimiento, [Movimiento]);
+      AText := Referencia;
     end;
+  end;
+end;
+
+procedure TfrmMtoMovimientosAlmacen.RotularSerieDocumento(
+  Sender: TcxCustomGridTableItem; ARecord: TcxCustomGridRecord;
+  var AText: string);
+begin
+  // La marca del depósito ya se lee en el tipo de documento.
+  if NombreTraspasoDeposito(AText) <> '' then
+    AText := '';
+end;
+
+procedure TfrmMtoMovimientosAlmacen.RotularNumeroMovimiento(
+  Sender: TcxCustomGridTableItem; ARecord: TcxCustomGridRecord;
+  var AText: string);
+var
+  Serie, Origen, Documento: string;
+begin
+  // Estos movimientos no tienen número propio: se identifican con el
+  // documento y la línea de los que salen.
+  if Assigned(ARecord) and ARecord.IsData and EsClaveInterna(AText) then
+  begin
+    Serie := VarToStr(ARecord.Values[cxGrdDBTabPrinSERIE_DOC_MOV.Index]);
+    Documento := DocumentoLegible(ARecord);
+    Origen := NombreTraspasoDeposito(Serie);
+    if Origen = '' then
+    begin
+      Origen := VarToStr(ARecord.Values[cxGrdDBTabPrinTIPO_DOC_MOV.Index]);
+      if Documento = '' then
+        Documento := Serie
+      else
+        Documento := Serie + '.' + Documento;
+    end;
+    AText := Trim(Origen + ' ' + Documento) + '/' +
+      VarToStr(ARecord.Values[cxGrdDBTabPrinLINEA_MOV.Index]);
   end;
 end;
 
@@ -497,7 +579,10 @@ begin
   cxGrdDBTabPrin.OptionsData.Deleting := False;
   cxGrdDBTabPrin.Navigator.Buttons.Delete.Visible := False;
   cxGrdDBTabPrinTIPO_DOC_MOV.OnGetDisplayText := RotularDocumento;
+  cxGrdDBTabPrinTIPO_DOC_MOV.MinWidth := ScaleValue(150);
   cxGrdDBTabPrinNRO_DOC_MOV.OnGetDisplayText := RotularDocumento;
+  cxGrdDBTabPrinSERIE_DOC_MOV.OnGetDisplayText := RotularSerieDocumento;
+  cxGrdDBTabPrinNUMERO_MOV.OnGetDisplayText := RotularNumeroMovimiento;
   cxGrdDBTabPrinPRECIO_MEDIO_MOV.Caption := SPmpDespuesMovimiento;
   FormatoCoste(cxGrdDBTabPrinPRECIO_MEDIO_MOV, 265);
   FormatoCoste(cxGrdDBTabPrinTOTAL_COSTE_MOV, 150);

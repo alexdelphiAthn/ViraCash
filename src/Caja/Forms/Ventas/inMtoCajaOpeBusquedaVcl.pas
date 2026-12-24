@@ -41,6 +41,7 @@ type
     Rejilla: TcxGrid;
     VistaLineas: TcxGridDBTableView;
     BotonEmpleado: TcxButtonEdit;
+    CodigoAlmacen: string;
     BotonCliente: TcxButtonEdit;
     ConfirmarCliente: TConsultaCodigoBusquedaCajaVcl;
     ParametrosCaja: IParametrosCaja;
@@ -178,7 +179,8 @@ var
   oFormulario: TfrmMtoSearch;
 begin
   AContexto.Validar;
-  oConsulta := AContexto.RepositorioConsultas.ConsultarEmpleados;
+  oConsulta := AContexto.RepositorioConsultas.ConsultarEmpleados(
+    AContexto.CodigoAlmacen);
   oFormulario := TfrmMtoSearch.Create(nil);
   try
     oFormulario.Name := 'frmMtoEmpCajSearch';

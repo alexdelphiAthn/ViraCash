@@ -15,6 +15,9 @@ uses
 function CompletarDatosResumenBalance(AConexion: TUniConnection;
   AOrigen: TDataSet; const ACriterios: TCriteriosInformeBalanceSinTallas):
   TClientDataSet;
+// Copia de un balance sin sus costes. Los campos se conservan vacíos para
+// que tampoco los lea el Excel ni una plantilla personalizada.
+function BalanceSinCostes(AOrigen: TDataSet): TClientDataSet;
 
 implementation
 
@@ -86,20 +89,24 @@ begin
   end;
 end;
 
-procedure CopiarBalance(AOrigen: TDataSet; ADestino: TClientDataSet);
+procedure CopiarBalance(AOrigen: TDataSet; ADestino: TClientDataSet;
+  AConResumen: Boolean = True);
 var
   i: Integer;
   oMarca: TBookmark;
 begin
   ADestino.FieldDefs.Assign(AOrigen.FieldDefs);
-  ADestino.FieldDefs.Add('PTE_RECIBIR_RESUMEN', ftFloat);
-  ADestino.FieldDefs.Add('COSTE_SALIDAS_RESUMEN', ftCurrency);
-  // FZ-ISSUE-899: nulos salvo en los complementos de un balance entre
-  // fechas; el resumen los usa solo cuando vienen informados.
-  ADestino.FieldDefs.Add('ENT_UDS_RESUMEN', ftFloat);
-  ADestino.FieldDefs.Add('ENT_COSTE_RESUMEN', ftCurrency);
-  ADestino.FieldDefs.Add('REG_UDS_RESUMEN', ftFloat);
-  ADestino.FieldDefs.Add('REG_COSTE_RESUMEN', ftCurrency);
+  if AConResumen then
+  begin
+    ADestino.FieldDefs.Add('PTE_RECIBIR_RESUMEN', ftFloat);
+    ADestino.FieldDefs.Add('COSTE_SALIDAS_RESUMEN', ftCurrency);
+    // FZ-ISSUE-899: nulos salvo en los complementos de un balance entre
+    // fechas; el resumen los usa solo cuando vienen informados.
+    ADestino.FieldDefs.Add('ENT_UDS_RESUMEN', ftFloat);
+    ADestino.FieldDefs.Add('ENT_COSTE_RESUMEN', ftCurrency);
+    ADestino.FieldDefs.Add('REG_UDS_RESUMEN', ftFloat);
+    ADestino.FieldDefs.Add('REG_COSTE_RESUMEN', ftCurrency);
+  end;
   for i := 0 to ADestino.FieldDefs.Count - 1 do
     ADestino.FieldDefs[i].Attributes :=
       ADestino.FieldDefs[i].Attributes -
@@ -119,8 +126,11 @@ begin
       ADestino.Append;
       for i := 0 to AOrigen.FieldCount - 1 do
         ADestino.Fields[i].Value := AOrigen.Fields[i].Value;
-      ADestino.FieldByName('PTE_RECIBIR_RESUMEN').AsFloat := 0;
-      ADestino.FieldByName('COSTE_SALIDAS_RESUMEN').AsCurrency := 0;
+      if AConResumen then
+      begin
+        ADestino.FieldByName('PTE_RECIBIR_RESUMEN').AsFloat := 0;
+        ADestino.FieldByName('COSTE_SALIDAS_RESUMEN').AsCurrency := 0;
+      end;
       ADestino.Post;
       AOrigen.Next;
     end;
@@ -248,6 +258,35 @@ begin
   finally
     oProveedores.Free;
     oConsulta.Free;
+  end;
+end;
+
+// En las bandas de venta el precio y el importe son de venta, no de coste.
+function BalanceSinCostes(AOrigen: TDataSet): TClientDataSet;
+begin
+  Result := TClientDataSet.Create(nil);
+  try
+    CopiarBalance(AOrigen, Result, False);
+    Result.LogChanges := False;
+    Result.First;
+    while not Result.Eof do
+    begin
+      Result.Edit;
+      Result.FieldByName('COSTE_ART').Clear;
+      Result.FieldByName('EXIFIN_IMP').Clear;
+      if (Result.FieldByName('ES_COSTE').AsInteger = 1) and
+         (Result.FieldByName('BANDA').AsString <> 'SALALB') then
+      begin
+        Result.FieldByName('PRECIO').Clear;
+        Result.FieldByName('IMPORTE').Clear;
+      end;
+      Result.Post;
+      Result.Next;
+    end;
+    Result.First;
+  except
+    Result.Free;
+    raise;
   end;
 end;
 

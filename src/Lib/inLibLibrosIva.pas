@@ -21,8 +21,13 @@ const
   CPeriodoIvaUltimoTrimestre = 4;
   CPeriodoIvaPrimerMes = 5;
   CPeriodoIvaUltimoMes = 16;
+  // FZ-ISSUE-2121: el usuario ha cambiado las fechas a mano.
+  CPeriodoIvaFechasLibres = 17;
 
 function NombreLibroIva(const ACodigo: string): string;
+// Con un solo libro la liquidación del periodo no es correcta. Una lista
+// vacía significa todos los libros.
+function IncluyeLosDosLibrosIva(const ALibros: string): Boolean;
 function NombresPeriodosLibrosIva: TArray<string>;
 procedure RangoPeriodoLibrosIva(AEjercicio, APeriodo: Integer;
   out ADesde, AHasta: TDateTime);
@@ -66,6 +71,16 @@ begin
     Result := SLibroIvaSoportado
   else
     Result := ACodigo;
+end;
+
+function IncluyeLosDosLibrosIva(const ALibros: string): Boolean;
+var
+  sLibros: string;
+begin
+  sLibros := ',' + ALibros + ',';
+  Result := (ALibros = '') or
+    (sLibros.Contains(',' + CLibroIvaRepercutido + ',') and
+     sLibros.Contains(',' + CLibroIvaSoportado + ','));
 end;
 
 function NombresPeriodosLibrosIva: TArray<string>;

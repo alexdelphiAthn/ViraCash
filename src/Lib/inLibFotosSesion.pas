@@ -40,6 +40,8 @@ type
     function ClaveNombreSesion(const ASerieSesion,
       ANumeroSesion: string; ALinea: Integer;
       const ACodigoUnidad: string): string;
+    function NombreLibre(const ASerieSesion, ANumeroSesion,
+      AClave: string; AIndice: Integer): string;
   public
     constructor Create(AAlmacenamiento: TAlmacenamientoFotos);
     procedure AsignarRepositorios(
@@ -60,8 +62,15 @@ type
       AHorario: Boolean; const AUsuario: string): TFotoInfo;
     procedure Eliminar(const ASerieSesion, ANumeroSesion: string;
       ALinea: Integer; const ACodigoUnidad: string);
+    procedure EliminarLinea(const ASerieSesion, ANumeroSesion: string;
+      ALinea: Integer);
+    // Si el artículo ya tiene foto, la de la línea pasa a su color
+    // (AUnidadColor). Si tampoco cabe ahí, se queda en la sesión.
     procedure Migrar(const ASerieSesion, ANumeroSesion: string;
-      ALinea: Integer; const ACodigoArticulo, AUsuario: string);
+      ALinea: Integer; const ACodigoArticulo, AUnidadColor,
+      AUsuario: string);
+    function Pendientes(const ASerieSesion,
+      ANumeroSesion: string): Integer;
   end;
 
 implementation
@@ -113,6 +122,23 @@ begin
   end;
 end;
 
+// Al renumerar las líneas, cada foto conserva el nombre de la línea que
+// tenía: sin mirarlo, la foto nueva de otra línea la sobrescribiría.
+function TSesionFotos.NombreLibre(const ASerieSesion, ANumeroSesion,
+  AClave: string; AIndice: Integer): string;
+var
+  iIndice: Integer;
+begin
+  iIndice := AIndice;
+  Result := FAlmacenamiento.ComponerNombre(AClave, iIndice);
+  while FRepositorioSesion.NombreFotoSesionEnUso(
+    ASerieSesion, ANumeroSesion, Result) do
+  begin
+    Inc(iIndice);
+    Result := FAlmacenamiento.ComponerNombre(AClave, iIndice);
+  end;
+end;
+
 function TSesionFotos.Guardar(const ASerieSesion,
   ANumeroSesion: string; ALinea: Integer;
   const ACodigoArticuloTentativo, ACodigoUnidad,
@@ -150,7 +176,7 @@ begin
     if iIndice < 1 then
       iIndice := 1;
   end;
-  sNombreNuevo := FAlmacenamiento.ComponerNombre(
+  sNombreNuevo := NombreLibre(ASerieSesion, ANumeroSesion,
     sClave, iIndice);
   FAlmacenamiento.GuardarCopias(AFicheroOrigen, sNombreNuevo);
   FRepositorioSesion.GuardarFotoSesion(
@@ -211,7 +237,7 @@ begin
       aMetadatos[iFoto].CodigoUnidad :=
         ASolicitudes[iFoto].CodigoUnidad;
       aMetadatos[iFoto].Nombre :=
-        FAlmacenamiento.ComponerNombre(sClave, 1);
+        NombreLibre(ASerieSesion, ANumeroSesion, sClave, 1);
       aMetadatos[iFoto].Extension :=
         FAlmacenamiento.ExtensionOrigen(
           ASolicitudes[iFoto].FicheroOrigen);
@@ -315,7 +341,8 @@ begin
   iIndice := FAlmacenamiento.ExtraerIndice(sNombreAnterior) + 1;
   if iIndice < 1 then
     iIndice := 1;
-  sNombreNuevo := FAlmacenamiento.ComponerNombre(sClave, iIndice);
+  sNombreNuevo := NombreLibre(ASerieSesion, ANumeroSesion,
+    sClave, iIndice);
   FAlmacenamiento.RotarCopias(
     sNombreAnterior, sNombreNuevo, AHorario);
   FRepositorioSesion.GuardarFotoSesion(
@@ -364,9 +391,34 @@ begin
   end;
 end;
 
+// Las fotos de una línea borrada no se quedan sueltas (FZ-ISSUE-2370).
+procedure TSesionFotos.EliminarLinea(const ASerieSesion,
+  ANumeroSesion: string; ALinea: Integer);
+var
+  oFoto: TMetadatosFotoSesion;
+  aFotos: TArray<TMetadatosFotoSesion>;
+begin
+  aFotos := FRepositorioSesion.BuscarFotosSesionLinea(
+    ASerieSesion, ANumeroSesion, ALinea);
+  if Length(aFotos) > 0 then
+  begin
+    FRepositorioSesion.EliminarFotosSesionLinea(
+      ASerieSesion, ANumeroSesion, ALinea);
+    for oFoto in aFotos do
+      FAlmacenamiento.BorrarCopias(oFoto.Nombre);
+  end;
+end;
+
+function TSesionFotos.Pendientes(const ASerieSesion,
+  ANumeroSesion: string): Integer;
+begin
+  Result := FRepositorioSesion.ContarFotosSesion(
+    ASerieSesion, ANumeroSesion);
+end;
+
 procedure TSesionFotos.Migrar(const ASerieSesion,
   ANumeroSesion: string; ALinea: Integer;
-  const ACodigoArticulo, AUsuario: string);
+  const ACodigoArticulo, AUnidadColor, AUsuario: string);
 var
   aOrigen      : TArray<TMetadatosFotoSesion>;
   oDestino     : TMetadatosFotoPersistida;
@@ -377,6 +429,7 @@ var
   sNombreNuevo : string;
   iIndice      : Integer;
   iFoto        : Integer;
+  bOcupada     : Boolean;
 begin
   if (ASerieSesion <> '') and (ANumeroSesion <> '') and
      (ALinea > 0) and (Trim(ACodigoArticulo) <> '') then
@@ -388,8 +441,15 @@ begin
       sCodigoUnidad := aOrigen[iFoto].CodigoUnidad;
       sNombreOrigen := aOrigen[iFoto].Nombre;
       sExtension := aOrigen[iFoto].Extension;
-      if not FRepositorioEdicion.BuscarFotoEditable(
-        ACodigoArticulo, sCodigoUnidad, oDestino) then
+      bOcupada := FRepositorioEdicion.BuscarFotoEditable(
+        ACodigoArticulo, sCodigoUnidad, oDestino);
+      if bOcupada and (sCodigoUnidad = '') and (AUnidadColor <> '') then
+      begin
+        sCodigoUnidad := AUnidadColor;
+        bOcupada := FRepositorioEdicion.BuscarFotoEditable(
+          ACodigoArticulo, sCodigoUnidad, oDestino);
+      end;
+      if not bOcupada then
       begin
         sClave := FAlmacenamiento.ClaveNombre(
           ACodigoArticulo, sCodigoUnidad);
@@ -407,10 +467,11 @@ begin
           sNombreNuevo,
           sExtension,
           AUsuario);
+        FRepositorioSesion.EliminarFotoSesion(
+          ASerieSesion, ANumeroSesion, ALinea,
+          aOrigen[iFoto].CodigoUnidad);
+        FAlmacenamiento.BorrarCopias(sNombreOrigen);
       end;
-      FRepositorioSesion.EliminarFotoSesion(
-        ASerieSesion, ANumeroSesion, ALinea, sCodigoUnidad);
-      FAlmacenamiento.BorrarCopias(sNombreOrigen);
     end;
   end;
 end;

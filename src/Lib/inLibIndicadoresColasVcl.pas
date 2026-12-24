@@ -49,14 +49,18 @@ type
     procedure ActualizarHint(const APosicion: TPoint);
     function HintCola(ATipo: TTipoColaEstado): string;
   public
+    // AAlCambiarBarra se llama cada vez que la barra aparece o se oculta.
     class function CrearBarra(AFormulario: TWinControl;
-      const AConsultar: TConsultarEstadosColas): TIndicadoresColasVcl;
+      const AConsultar: TConsultarEstadosColas;
+      const AAlCambiarBarra: TProc = nil): TIndicadoresColasVcl;
     constructor Create(AOwner: TComponent; ABarra: TStatusBar;
       const AConsultar: TConsultarEstadosColas;
       const AAjustar: TProc;
       const AAbrirCola: TProc<TTipoColaEstado> = nil;
       APanelFinal: TStatusPanel = nil); reintroduce;
     destructor Destroy; override;
+    // Lo que ocupa la barra; 0 si no se ve.
+    function AltoVisible: Integer;
   end;
 
 implementation
@@ -72,7 +76,8 @@ const
 
 class function TIndicadoresColasVcl.CrearBarra(
   AFormulario: TWinControl;
-  const AConsultar: TConsultarEstadosColas): TIndicadoresColasVcl;
+  const AConsultar: TConsultarEstadosColas;
+  const AAlCambiarBarra: TProc): TIndicadoresColasVcl;
 var
   oBarra: TStatusBar;
   oPanelFinal: TStatusPanel;
@@ -90,6 +95,7 @@ begin
   Result := TIndicadoresColasVcl.Create(AFormulario, oBarra, AConsultar,
     procedure
     var
+      bVisible: Boolean;
       iPanel: Integer;
     begin
       oBarra.Canvas.Font.Assign(oBarra.Font);
@@ -97,8 +103,21 @@ begin
         oBarra.Panels[iPanel].Width :=
           oBarra.Canvas.TextWidth(oBarra.Panels[iPanel].Text) +
           MulDiv(16, oBarra.CurrentPPI, 96);
-      oBarra.Visible := oBarra.Panels.Count > 1;
+      bVisible := oBarra.Panels.Count > 1;
+      if bVisible <> oBarra.Visible then
+      begin
+        oBarra.Visible := bVisible;
+        if Assigned(AAlCambiarBarra) then
+          AAlCambiarBarra();
+      end;
     end, nil, oPanelFinal);
+end;
+
+function TIndicadoresColasVcl.AltoVisible: Integer;
+begin
+  Result := 0;
+  if Assigned(FBarra) and FBarra.Visible then
+    Result := FBarra.Height;
 end;
 
 constructor TIndicadoresColasVcl.Create(AOwner: TComponent;

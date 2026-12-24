@@ -2076,7 +2076,7 @@
               Margins.Top = 4
               Margins.Right = 4
               Margins.Bottom = 4
-              Caption = 'Canal de IVA'
+              Caption = 'Zona de IVA'
               Properties.Alignment.Horz = taRightJustify
               TabOrder = 10
               Transparent = True

@@ -85,6 +85,7 @@ begin
   (cxGrdDBTabPrinGRUPO_ZONA_IVA.Properties as
                      TcxLookupComboBoxProperties).ListSource := dmmIvas.dsZonas;
   pkFieldName := 'CODIGO_IVA';
+  cxGrdDBTabPrin.OptionsBehavior.FocusCellOnTab := True;
 end;
 
 procedure TfrmMtoIvas.ResetForm;

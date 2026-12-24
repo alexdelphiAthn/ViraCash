@@ -53,7 +53,7 @@ type
     function ResolverSerieDocumento(
       const AEmpresa, ATipoDocumento, AAlmacen,
       ASerieAlternativa: string): string;
-    procedure MigrarFotosConfirmadas(const AUsuario: string);
+    function MigrarFotosConfirmadas(const AUsuario: string): Integer;
     procedure MaterializarArticulos(
       const AUsuario: string;
       const AOpcionesTarifa: TOpcionesTarifaSesion);
@@ -166,13 +166,13 @@ begin
     AUsuario,
     AOpcionesTarifa);
 end;
-procedure TPersistenciaMaterializacionComprasSesiones.
-  MigrarFotosConfirmadas(const AUsuario: string);
+function TPersistenciaMaterializacionComprasSesiones.
+  MigrarFotosConfirmadas(const AUsuario: string): Integer;
 begin
   if FConexion.InTransaction then
     raise Exception.Create(
       STextoLasFotosProvisionalesRequierenConfirmarLaTransaccionCompras);
-  MigrarFotosArticulosSesion(
+  Result := MigrarFotosArticulosSesion(
     FDataModule, FFotos, FLecturas.Articulos, AUsuario);
 end;
 function TPersistenciaMaterializacionComprasSesiones.

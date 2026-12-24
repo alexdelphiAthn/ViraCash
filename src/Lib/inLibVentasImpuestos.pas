@@ -45,6 +45,11 @@ procedure PrepararLineaFiscalVenta(
 procedure RecalcularTotalLineaVenta(ALinea: TDataSet;
   const ASufijoLinea, ACampoTotalLinea: string);
 
+// El usuario ha escrito el precio sin IVA en una línea con impuestos
+// incluidos: recalcula el precio con IVA, que es el que manda.
+procedure AplicarPrecioSinIvaTecleado(ALinea: TDataSet;
+  const ASufijoLinea: string);
+
 // True si AField es uno de los campos de la linea de venta de los que
 // depende su total (cantidad, precios, impuestos incluidos).
 function EsCampoImporteLineaVenta(AField: TField;
@@ -473,6 +478,17 @@ begin
       CampoFloat(ALinea, 'PRECIO_VENTA_CIVA_ARTICULO_' + ASufijoLinea),
       CampoFloat(ALinea, 'PORCENTAJE_IVA_' + ASufijoLinea),
       EsSi(ALinea, 'ESIMP_INCL_TARIFA_' + ASufijoLinea)));
+end;
+
+procedure AplicarPrecioSinIvaTecleado(ALinea: TDataSet;
+  const ASufijoLinea: string);
+begin
+  // Con impuestos incluidos manda el PVP: se obtiene del precio tecleado.
+  if Assigned(ALinea) and (ALinea.State in dsEditModes) and
+     EsSi(ALinea, 'ESIMP_INCL_TARIFA_' + ASufijoLinea) then
+    PonerFloat(ALinea, 'PRECIO_VENTA_CIVA_ARTICULO_' + ASufijoLinea,
+      CampoFloat(ALinea, 'PRECIO_VENTA_SIVA_ARTICULO_' + ASufijoLinea) *
+      (1 + CampoFloat(ALinea, 'PORCENTAJE_IVA_' + ASufijoLinea) / 100));
 end;
 
 function EsCampoImporteLineaVenta(AField: TField;

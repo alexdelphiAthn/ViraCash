@@ -177,6 +177,10 @@ resourcestring
   SSincroRegaloRechazado =
     'Regalo web de %s para la lista %s rechazado: %s';
   SEsperaSincronizacionListas = 'Sincronizando listas con PrestaShop...';
+  SErrorListasRegalosSinInstalar =
+    'No se pueden activar las listas de regalos: no están instaladas ' +
+    'en esta base de datos. Avise al administrador para que aplique ' +
+    'sus scripts.';
 
 implementation
 

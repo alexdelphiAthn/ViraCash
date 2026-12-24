@@ -227,17 +227,31 @@ begin
   Result.ExtendedInsertRows := 500;
 end;
 
+// FZ-ISSUE-2400: el script lleva toda la base sin cifrar. Solo se escribe
+// junto al destino si la copia pedida es ese mismo texto.
 function CrearRutaScriptBackup(
-  const ARutaFichero: string): string;
-var
-  sDirectorio: string;
+  const ARutaFichero: string;
+  AModo: TModoProteccionCopia): string;
 begin
-  sDirectorio := ExtractFilePath(ARutaFichero);
-  if sDirectorio = '' then
-    sDirectorio := GetCurrentDir;
-  Result := TPath.Combine(
-    sDirectorio,
-    'viracash_sql_' + TGUID.NewGuid.ToString + '.tmp');
+  if AModo = mpcTextoPlano then
+    Result := TPath.Combine(
+      ExtractFilePath(ARutaFichero),
+      'viracash_sql_' + TGUID.NewGuid.ToString + '.tmp')
+  else
+    Result := CrearRutaTemporalPrivada('viracash_sql_');
+end;
+
+// Restos de una copia o restauración que no pudo terminar (apagón, cierre
+// forzado). Los de otra en marcha son de hoy o están abiertos.
+procedure BorrarTemporalesAbandonados;
+var
+  sRuta: string;
+begin
+  for sRuta in TDirectory.GetFiles(TPath.GetTempPath, 'viracash_*_{*}.tmp') do
+  begin
+    if TFile.GetLastWriteTime(sRuta) < Now - 1 then
+      System.SysUtils.DeleteFile(sRuta);
+  end;
 end;
 
 function CrearRutaSalidaTemporal(
@@ -255,9 +269,7 @@ end;
 
 function CrearRutaScriptRestauracionTemporal: string;
 begin
-  Result := TPath.Combine(
-    TPath.GetTempPath,
-    'viracash_restauracion_' + TGUID.NewGuid.ToString + '.tmp');
+  Result := CrearRutaTemporalPrivada('viracash_restauracion_');
 end;
 
 function EsScriptCopiaSeguridadCompleto(
@@ -412,7 +424,8 @@ begin
     oIncluirTablas := TStringList.Create;
     oExcluirTablas := TStringList.Create;
     oFiltrosDatos := TStringList.Create;
-    sRutaScript := CrearRutaScriptBackup(sRutaDestino);
+    BorrarTemporalesAbandonados;
+    sRutaScript := CrearRutaScriptBackup(sRutaDestino, AModo);
     oFiltrosDatos.Values['fza_traducciones'] :=
       APersistencia.ObtenerFiltroTraducciones;
     oWriter := TScriptWriter.Create(sRutaScript);

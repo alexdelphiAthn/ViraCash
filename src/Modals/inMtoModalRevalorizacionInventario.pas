@@ -57,6 +57,7 @@ type
     Titulo: string;
     Explicacion: string;
     CaptionAceptar: string;
+    CaptionLinea: string;
     CaptionUnidades: string;
     CaptionPrecioActual: string;
     CaptionPrecioSimulado: string;
@@ -123,6 +124,8 @@ type
     FActualizando: Boolean;
     FLineasLimitadasPorVenta: Integer;
     FColumnaIndiceBase: TcxGridDBColumn;
+    FColumnaLinea: TcxGridDBColumn;
+    FColumnaAlmacen: TcxGridDBColumn;
     FColumnaLote: TcxGridDBColumn;
     FColumnaUnidadesAnteriores: TcxGridDBColumn;
     FColumnaUnidadesFinales: TcxGridDBColumn;
@@ -144,6 +147,9 @@ type
     procedure MarcarLineas(AMarcar: Boolean);
     function ObtenerLineasVisibles: TArray<Boolean>;
     procedure LimpiarCamposCalculados;
+    function ContarLineasMarcadas: Integer;
+    function HayAlmacenes: Boolean;
+    procedure AjustarAnchoColumnas;
     procedure LimpiarResumen;
     procedure InvalidarSimulacion;
     function TipoSeleccionado: TTipoRevalorizacionInventario;
@@ -207,6 +213,7 @@ const
   CAMPO_APLICAR = 'APLICAR';
   CAMPO_INDICE_BASE = 'INDICE_BASE';
   CAMPO_LINEA = 'LINEA';
+  CAMPO_ALMACEN = 'ALMACEN';
   CAMPO_ARTICULO = 'ARTICULO';
   CAMPO_SKU = 'SKU';
   CAMPO_LOTE = 'LOTE';
@@ -310,7 +317,8 @@ begin
   cdsSimulacion.FieldDefs.Clear;
   cdsSimulacion.FieldDefs.Add(CAMPO_APLICAR, ftBoolean);
   cdsSimulacion.FieldDefs.Add(CAMPO_INDICE_BASE, ftInteger);
-  cdsSimulacion.FieldDefs.Add(CAMPO_LINEA, ftWideString, 30);
+  cdsSimulacion.FieldDefs.Add(CAMPO_LINEA, ftWideString, 60);
+  cdsSimulacion.FieldDefs.Add(CAMPO_ALMACEN, ftWideString, 30);
   cdsSimulacion.FieldDefs.Add(CAMPO_ARTICULO, ftWideString, 50);
   cdsSimulacion.FieldDefs.Add(CAMPO_SKU, ftWideString, 100);
   cdsSimulacion.FieldDefs.Add(CAMPO_LOTE, ftWideString, LONGITUD_MAXIMA_LOTE);
@@ -377,7 +385,13 @@ begin
     0,
     False);
   FColumnaIndiceBase.Visible := False;
-  CrearColumna(
+  FColumnaAlmacen := CrearColumna(
+    tvSimulacion,
+    CAMPO_ALMACEN,
+    SCaptionColAlmacenOrigenRevalorizacion,
+    110,
+    False);
+  FColumnaLinea := CrearColumna(
     tvSimulacion,
     CAMPO_LINEA,
     SCaptionColLineaRevalorizacionInventario,
@@ -497,6 +511,8 @@ begin
       MostrarLoteRevalorizacion(FLineasBase, FOpciones.ModoYeti);
     FColumnaLote.VisibleForCustomization := FColumnaLote.Visible;
     FColumnaLote.Options.Filtering := FColumnaLote.Visible;
+    FColumnaAlmacen.Visible := HayAlmacenes;
+    FColumnaAlmacen.VisibleForCustomization := FColumnaAlmacen.Visible;
     cdsSimulacion.EmptyDataSet;
     for iLinea := 0 to High(FLineasBase) do
     begin
@@ -506,6 +522,8 @@ begin
       cdsSimulacion.FieldByName(CAMPO_INDICE_BASE).AsInteger := iLinea;
       cdsSimulacion.FieldByName(CAMPO_LINEA).AsString :=
         FLineasBase[iLinea].Linea;
+      cdsSimulacion.FieldByName(CAMPO_ALMACEN).AsString :=
+        FLineasBase[iLinea].AlmacenOrigen;
       cdsSimulacion.FieldByName(CAMPO_ARTICULO).AsString :=
         FLineasBase[iLinea].CodigoArticulo;
       cdsSimulacion.FieldByName(CAMPO_SKU).AsString :=
@@ -539,7 +557,39 @@ begin
     cdsSimulacion.EnableControls;
     FActualizando := False;
   end;
+  AjustarAnchoColumnas;
   InvalidarSimulacion;
+end;
+
+function TfrmModalRevalorizacionInventario.HayAlmacenes: Boolean;
+var
+  iLinea: Integer;
+begin
+  Result := False;
+  for iLinea := 0 to High(FLineasBase) do
+  begin
+    if FLineasBase[iLinea].AlmacenOrigen <> '' then
+      Result := True;
+  end;
+end;
+
+// El rótulo y el número del traspaso se leen enteros: cada columna mide al
+// menos lo que pide su contenido (FZ-ISSUE-2138).
+procedure TfrmModalRevalorizacionInventario.AjustarAnchoColumnas;
+var
+  iColumna: Integer;
+  iAncho: Integer;
+begin
+  for iColumna := 0 to tvSimulacion.ColumnCount - 1 do
+  begin
+    if tvSimulacion.Columns[iColumna].Visible then
+    begin
+      iAncho := tvSimulacion.Columns[iColumna].Width;
+      tvSimulacion.Columns[iColumna].ApplyBestFit;
+      if tvSimulacion.Columns[iColumna].Width < iAncho then
+        tvSimulacion.Columns[iColumna].Width := iAncho;
+    end;
+  end;
 end;
 
 procedure TfrmModalRevalorizacionInventario.MarcarLineas(
@@ -641,11 +691,32 @@ begin
   end;
 end;
 
+function TfrmModalRevalorizacionInventario.ContarLineasMarcadas: Integer;
+var
+  oCopia: TClientDataSet;
+begin
+  Result := 0;
+  oCopia := TClientDataSet.Create(nil);
+  try
+    // Sobre una copia: no mueve la fila en la que está el usuario.
+    oCopia.CloneCursor(cdsSimulacion, True);
+    oCopia.First;
+    while not oCopia.Eof do
+    begin
+      if oCopia.FieldByName(CAMPO_APLICAR).AsBoolean then
+        Inc(Result);
+      oCopia.Next;
+    end;
+  finally
+    FreeAndNil(oCopia);
+  end;
+end;
+
 procedure TfrmModalRevalorizacionInventario.LimpiarResumen;
 begin
   lblNumeroLineas.Caption := Format(
     SFormatoLineasRevalorizacionInventario,
-    [0]);
+    [ContarLineasMarcadas]);
   curTotalAnterior.EditValue := Null;
   curTotalSimulado.EditValue := Null;
   curTotalDiferencia.EditValue := Null;
@@ -893,6 +964,8 @@ begin
     lblExplicacion.Caption := FOpciones.Explicacion;
   if FOpciones.CaptionAceptar <> '' then
     btnPreparar.Caption := FOpciones.CaptionAceptar;
+  if FOpciones.CaptionLinea <> '' then
+    FColumnaLinea.Caption := FOpciones.CaptionLinea;
   if FOpciones.CaptionUnidades <> '' then
     FColumnaUnidadesAnteriores.Caption := FOpciones.CaptionUnidades;
   if FOpciones.CaptionPrecioActual <> '' then
@@ -1062,7 +1135,7 @@ begin
     Result := MessageDlg_fza(
       Format(SAvisoLineasBajoMargenMinimoRevalorizacion,
         [iLineas, TextoMargenMinimo]),
-      mtWarning, [mbYes, mbNo], 0) = mrYes;
+      mtWarning, [mbYes, mbNo], 0, mbNo) = mrYes;
 end;
 
 function TfrmModalRevalorizacionInventario.BaseSeleccionada:

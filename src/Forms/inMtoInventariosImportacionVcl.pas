@@ -97,7 +97,7 @@ type
       const ARefrescar: TProc;
       const AMensajes: TMensajesImportacionInventario);
     procedure Ejecutar(
-      APuedeEditar: Boolean;
+      APuedeEditar, AVerCostes: Boolean;
       const AInventario: TClaveInventario);
   end;
 
@@ -114,6 +114,11 @@ uses
   inLibInventariosAplicacion,
   inMtoModalScriptLog;
 
+
+resourcestring
+  SPmpNoPermitido =
+    'Sin permiso para ver costes no puede cargar precios medios. ' +
+    'Deje la columna de PMP nuevo vacía e importe el recuento de nuevo.';
 
 constructor TImportadorRecuentoInventarioVcl.Create(
   APropietario: TComponent;
@@ -444,12 +449,13 @@ begin
 end;
 
 procedure TImportadorRecuentoInventarioVcl.Ejecutar(
-  APuedeEditar: Boolean;
+  APuedeEditar, AVerCostes: Boolean;
   const AInventario: TClaveInventario);
 var
   IdentidadExcel: TIdentidadImportacionInventario;
   Lineas: TLineasImportacionInventario;
   Incidencias: TStringList;
+  I: Integer;
   EsExcel: Boolean;
   Importar: Boolean;
   Mensaje: string;
@@ -476,7 +482,15 @@ begin
              Mensaje) then
         begin
           Importar := True;
-          if EsExcel then
+          if not AVerCostes then
+            for I := 0 to High(Lineas) do
+              if Lineas[I].TienePrecioMedio then
+              begin
+                Importar := False;
+                ShowMessage_fza(SPmpNoPermitido);
+                Break;
+              end;
+          if Importar and EsExcel then
             Importar := ValidarIdentidadExcel(
               IdentidadExcel,
               AInventario,

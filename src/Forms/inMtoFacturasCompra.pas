@@ -60,6 +60,7 @@ const
   CANT_ATRIB_MAX  = 5;
   NOMBRE_PANTALLA_FACTURAS_COMPRA = 'frmMtoFacturasCompra';
   WM_REVISAR_ENTER_AS_TAB_FACTURA_COMPRA = WM_APP + 253;
+  WM_AVISAR_SIN_NIF_FACTURA_COMPRA = WM_APP + 276;
 
 type
   TfrmMtoFacturasCompra = class(TfrmMtoDocumento)
@@ -259,6 +260,8 @@ type
     // AfterPost del módulo de datos (lotes de la línea y totales): el
     // hook lo encadena, como en albaranes y devoluciones de compra.
     FAfterPostLineasOriginal: TDataSetNotifyEvent;
+    // Última factura de la que se ha avisado que no lleva NIF.
+    FFacturaAvisadaSinNif: string;
     FImpresionVerticalAbierta: Boolean;
     FGenerandoEfectos: Boolean;
     procedure ValidarProveedorDirecto(Sender: TObject;
@@ -288,6 +291,9 @@ type
     procedure ActualizarSelectorEmisor;
     procedure ActualizarCantidadTotal(DataSet: TDataSet = nil);
     procedure unqryLineasAfterPostHook(DataSet: TDataSet);
+    procedure AvisarSinNifProveedor;
+    procedure WMAvisarSinNif(var AMensaje: TMessage);
+      message WM_AVISAR_SIN_NIF_FACTURA_COMPRA;
     procedure LineaBorrada(DataSet: TDataSet);
     procedure TallaEditValueChangedHook(Sender: TObject);
     procedure TallaValidateHook(Sender: TObject; var DisplayValue: Variant;
@@ -1083,7 +1089,34 @@ begin
     inherited;
     if Assigned(FPivote) and FPivote.Activo then
       FPivote.RecargarYRepublicar;
+    AvisarSinNifProveedor;
   end;
+end;
+
+// FZ-ISSUE-2244: el NIF es obligatorio en el libro de IVA soportado. Se
+// avisa una vez por factura, ya grabada.
+procedure TfrmMtoFacturasCompra.AvisarSinNifProveedor;
+var
+  oFactura: TDataSet;
+  sFactura: string;
+begin
+  oFactura := dmmFacturasCompra.unqryTablaG;
+  if (oFactura.State = dsBrowse) and (not oFactura.IsEmpty) then
+  begin
+    sFactura := oFactura.FieldByName('SERIE_FACC').AsString + '/' +
+      oFactura.FieldByName('NUMERO_FACC').AsString;
+    if (Trim(oFactura.FieldByName('NIF_PRV_FACC').AsString) = '') and
+       (sFactura <> FFacturaAvisadaSinNif) then
+    begin
+      FFacturaAvisadaSinNif := sFactura;
+      ShowMessage_fza(SAvisoFacturaCompraSinNifProveedor);
+    end;
+  end;
+end;
+
+procedure TfrmMtoFacturasCompra.WMAvisarSinNif(var AMensaje: TMessage);
+begin
+  AvisarSinNifProveedor;
 end;
 
 // Actualiza la cabecera y delega el modo al navegar entre facturas.
@@ -1342,6 +1375,10 @@ begin
   ActualizarCantidadTotal;
   if Assigned(FPivote) and FPivote.Activo then
     FPivote.RecargarYRepublicar;
+  // En un alta normal la cabecera y la línea se graban solas, sin pasar
+  // por Grabar. El aviso espera a que termine este guardado.
+  if HandleAllocated then
+    PostMessage(Handle, WM_AVISAR_SIN_NIF_FACTURA_COMPRA, 0, 0);
 end;
 
 // Al cambiar de linea con foco actualizamos los captions de las columnas
@@ -2218,6 +2255,12 @@ begin
     if dsTablaG.DataSet.State in dsEditModes then
       dsTablaG.DataSet.Post;
     bCerrar := not FacturaCerrada;
+    // Al cerrar se vuelve a avisar: es la última ocasión de corregirlo.
+    if bCerrar then
+    begin
+      FFacturaAvisadaSinNif := '';
+      AvisarSinNifProveedor;
+    end;
     if MessageDlg_fza(PreguntaCambioEstadoFactura(bCerrar), mtConfirmation,
          [mbYes, mbNo], 0, mbNo) = mrYes then
       try

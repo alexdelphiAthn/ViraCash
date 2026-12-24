@@ -377,6 +377,11 @@ resourcestring
   SPreguntaEntregarSinCobro =
     'No se ha indicado el ticket de cobro. ¿Entregar sin cobrar?';
   SPreguntaMotivoAnulacion = 'Motivo de la anulación:';
+  SErrorFaltaMotivoAnulacion =
+    'Escriba el motivo de la anulación. La reparación no se ha anulado.';
+  SAvisoClienteReparacionNoExiste =
+    'El cliente %s no existe. Si no tiene ficha, deje el código vacío y ' +
+    'escriba su nombre.';
   SPreguntaBorrarLinea = '¿Borrar la línea seleccionada?';
   SPreguntaIncidenciaLinea = '¿Qué hay que corregir?';
   SPreguntaImportePresupuesto = 'Importe del presupuesto (con impuestos):';

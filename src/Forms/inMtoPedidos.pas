@@ -114,6 +114,30 @@ type
     lblMovEmp: TcxLabel;
     txtEMAIL_EMPRESA_PED: TcxDBTextEdit;
     lblEmailEmp: TcxLabel;
+    lblDireccionEmp: TcxLabel;
+    lblDireccion2Emp: TcxLabel;
+    lblPoblacionEmp: TcxLabel;
+    lblProvinciaEmp: TcxLabel;
+    lblCodPostalEmp: TcxLabel;
+    lblPaisEmp: TcxLabel;
+    lblRazonSocialFiscal: TcxLabel;
+    lblNifFiscal: TcxLabel;
+    lblEmailFiscal: TcxLabel;
+    lblMovilFiscal: TcxLabel;
+    lblDireccionFiscal: TcxLabel;
+    lblDireccion2Fiscal: TcxLabel;
+    lblPoblacionFiscal: TcxLabel;
+    lblProvinciaFiscal: TcxLabel;
+    lblCodPostalFiscal: TcxLabel;
+    lblPaisFiscal: TcxLabel;
+    lblNombreEnvio: TcxLabel;
+    lblMovilEnvio: TcxLabel;
+    lblDireccionEnvio: TcxLabel;
+    lblDireccion2Envio: TcxLabel;
+    lblPoblacionEnvio: TcxLabel;
+    lblProvinciaEnvio: TcxLabel;
+    lblCodPostalEnvio: TcxLabel;
+    lblPaisEnvio: TcxLabel;
     txtDIRECCION1_EMPRESA_PED: TcxDBTextEdit;
     txtDIRECCION2_EMPRESA_PED: TcxDBTextEdit;
     txtPOBLACION_EMPRESA_PED: TcxDBTextEdit;
@@ -373,6 +397,9 @@ type
   public
     dmmPedidos: TdmPedidos;
     destructor Destroy; override;
+    // El módulo de datos confirma el borrado con su propio mensaje: el
+    // guardián no hace además la pregunta genérica (FZ-ISSUE-2271).
+    function ContarHijosActivos: Integer; override;
     procedure CrearTablaPrincipal; override;
     procedure AplicarEtiquetas; override;
   end;
@@ -385,6 +412,7 @@ uses
   inLibMensajesVcl,
   inLibDevExp,
   inMtoModalImportarPedidosPS, inLibGridCantidad,
+  inLibGridPrecioSinIva,
   inMtoModalOpcionesDocumento, inLibMsgOpcionesDocumento,
   UniDataOpcionesDocumentoRepositorio, inLibSeleccionAlmacenPersistenciaIntf,
   inMtoModalDocsCreados, inLibGenBusq,
@@ -397,6 +425,7 @@ uses
   inLibColumnasSku, inLibColumnasDocumento,
   inLibFormatoMonetario,
   UniDataColumnasDocumentoRepositorio, UniDataGen,
+  inLibGestorGuardianBorradoMto,
   inLibErroresBBDD,
   inLibValidacionDocumento, inLibPresentacionDocumento,
   inLibMsgArticulos, inLibMsgVentas, inLibMsgConfiguracion,
@@ -695,6 +724,11 @@ begin
   Result := nil;
   if Assigned(dmmPedidos) then
     Result := dmmPedidos.unqryPedidosLineas;
+end;
+
+function TfrmMtoPedidos.ContarHijosActivos: Integer;
+begin
+  Result := cBorradoConConfirmacionPropia;
 end;
 
 procedure TfrmMtoPedidos.AplicarEtiquetas;
@@ -1545,6 +1579,7 @@ procedure TfrmMtoPedidos.CrearColumnasHostPedido;
   end;
 var
   ColCant, ColTipo, ColLinea, ColAAlbaranar, ColImpIncl: TcxGridDBColumn;
+  ColPrecioSinIva: TcxGridDBColumn;
   PropiedadesCheck: TcxCheckBoxProperties;
 begin
   // Columnas propias del pedido tras el ClearItems del contrato.
@@ -1566,8 +1601,10 @@ begin
     Col(SCaptionColumnaPedidoPendiente,
       'CANTIDAD_PENDIENTE_PEDLIN', 90, False);
   end;
-  FormatearColumnaMonetaria(Col(SCaptionColumnaPedidoPrecioSinIva,
-    'PRECIO_VENTA_SIVA_ARTICULO_PEDLIN', 90, True));
+  ColPrecioSinIva := Col(SCaptionColumnaPedidoPrecioSinIva,
+    'PRECIO_VENTA_SIVA_ARTICULO_PEDLIN', 90, True);
+  FormatearColumnaMonetaria(ColPrecioSinIva);
+  VincularPrecioSinIvaGrid(ColPrecioSinIva, 'PEDLIN');
   FormatearColumnaMonetaria(Col(SCaptionColumnaPedidoPrecioConIva,
     'PRECIO_VENTA_CIVA_ARTICULO_PEDLIN', 90, True));
   FormatearColumnaMonetaria(Col(SCaptionColumnaPedidoPrecioSalida,

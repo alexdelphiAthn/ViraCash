@@ -21,7 +21,8 @@ unit inLibLotesLineaDocumento;
 interface
 
 uses
-  Data.DB, inLibTrazabilidad, inLibLotesPersistenciaIntf,
+  System.Generics.Collections, Data.DB, inLibTrazabilidad,
+  inLibLotesPersistenciaIntf,
   inLibLotesVisualIntf, inLibAsignacionLoteLectura;
 
 type
@@ -91,6 +92,9 @@ type
     // pide a las siguientes partidas.
     UnidadesOtrasLineas: TUnidadesOtrasLineasEvent;
     PermitirLoteEnSalida: Boolean;
+    // FZ-ISSUE-2348: campo que distingue las líneas que no tienen número
+    // hasta grabar el documento (traspasos). Vacío, vale el de la línea.
+    CampoIdentidad: string;
   end;
 
   TLotesLineasDocumento = class
@@ -102,6 +106,17 @@ type
     FCopiando: Boolean;
     // Lote que acaba de elegir ElegirLote: su Post no lo vuelve a validar.
     FLoteElegido: string;
+    // El botón de la columna acaba de elegir «(sin lote)» para la línea.
+    FSinLoteElegido: Boolean;
+    // Líneas que ya han contestado «(sin lote)», con su SKU y su almacén: al
+    // recalcular el documento se vuelven a grabar y no se pregunta otra vez.
+    FSinLote: TDictionary<string, string>;
+    FRespuestaSinLote: string;
+    function ClaveLinea(ALinea: TDataSet): string;
+    function RespuestaSinLote(ALinea: TDataSet;
+      const AAlmacen: string): string;
+    function YaElegidaSinLote(ALinea: TDataSet;
+      const AAlmacen: string): Boolean;
     procedure CopiarLineaConAsignaciones(ALinea: TDataSet;
       const AAsignaciones: TArray<TAsignacionLote>);
     // Las series o lotes de más: copiando la línea (CopiarLineasPendientes)
@@ -116,6 +131,8 @@ type
       const ADocumento: TDocumentoLineaLote;
       const ATrazabilidad: TTrazabilidadArticulo;
       AForzarSelector: Boolean = False): Boolean;
+    function EsSalidaSinLoteElegida(ALinea: TDataSet;
+      const ATrazabilidad: TTrazabilidadArticulo): Boolean;
     procedure ComprobarLoteTecleado(ALinea: TDataSet;
       const ADocumento: TDocumentoLineaLote;
       const ATrazabilidad: TTrazabilidadArticulo; const ALote: string);
@@ -125,11 +142,18 @@ type
     procedure Rechazar(const AMensaje: string);
     function DisponiblesNetos(ALinea: TDataSet;
       const ACodigoAlmacen: string): TLotesDisponibles;
+    // Existencias de cada lote más las unidades que ya sacó esta línea, si
+    // está grabada y se llevó las últimas de su partida.
+    function DisponiblesConLinea(ALinea: TDataSet;
+      const ACodigoAlmacen: string): TLotesDisponibles;
+    function PartidaDeLinea(ALinea: TDataSet;
+      out ACatalogo: TLoteCatalogo): Boolean;
     procedure LimitarPartidaReposicion(ALinea: TDataSet;
       const ADocumento: TDocumentoLineaLote;
       const ATrazabilidad: TTrazabilidadArticulo; const ALote: string);
   public
     constructor Create(const AConfig: TConfiguracionLotesLineas);
+    destructor Destroy; override;
     // BeforePost de la línea. Si la línea no vale, avisa y lanza EAbort.
     procedure AntesDePostLinea(ALinea: TDataSet;
       const ADocumento: TDocumentoLineaLote);
@@ -180,7 +204,7 @@ implementation
 
 uses
   System.SysUtils, System.Classes, System.Math, System.Variants,
-  System.Generics.Collections, inLibArticulosValidadorIntf,
+  inLibArticulosValidadorIntf,
   inLibMsgTrazabilidad, inLibLecturaGs1Pendiente, inLibErroresBBDD;
 
 const
@@ -397,6 +421,7 @@ begin
   if not Assigned(AConfig.Avisar) then
     raise EArgumentNilException.Create('Avisar');
   FConfig := AConfig;
+  FSinLote := TDictionary<string, string>.Create;
 end;
 
 function TotalAsignaciones(
@@ -469,6 +494,47 @@ begin
     Result := Result + [rLote];
     Result[High(Result)].Cantidad := Max(0, rLote.Cantidad -
       FConfig.UnidadesOtrasLineas(ALinea, sSku, rLote.Lote));
+  end;
+end;
+
+function TLotesLineasDocumento.PartidaDeLinea(ALinea: TDataSet;
+  out ACatalogo: TLoteCatalogo): Boolean;
+var
+  sLote: string;
+begin
+  sLote := NormalizarLote(TextoCampo(ALinea, FConfig.Campos.Lote));
+  Result := (sLote <> '') and FConfig.Repositorio.BuscarLote(
+    TextoCampo(ALinea, FConfig.Campos.Sku), sLote, ACatalogo) and
+    ACatalogo.EsReposicion;
+end;
+
+function TLotesLineasDocumento.DisponiblesConLinea(ALinea: TDataSet;
+  const ACodigoAlmacen: string): TLotesDisponibles;
+var
+  bQuedan: Boolean;
+  rCatalogo: TLoteCatalogo;
+  rLote, rPropio: TLoteDisponible;
+  sLote: string;
+begin
+  Result := FConfig.Repositorio.Disponibles(
+    TextoCampo(ALinea, FConfig.Campos.Sku), ACodigoAlmacen);
+  if not LoteCambiado(ALinea, FConfig.Campos) and
+     PartidaDeLinea(ALinea, rCatalogo) then
+  begin
+    sLote := NormalizarLote(TextoCampo(ALinea, FConfig.Campos.Lote));
+    bQuedan := False;
+    for rLote in Result do
+      bQuedan := bQuedan or SameText(rLote.Lote, sLote);
+    if not bQuedan then
+    begin
+      rPropio := Default(TLoteDisponible);
+      rPropio.Lote := sLote;
+      rPropio.FechaCaducidad := rCatalogo.FechaCaducidad;
+      rPropio.Cantidad := Abs(
+        ALinea.FieldByName(FConfig.Campos.Cantidad).AsFloat);
+      rPropio.EsReposicion := True;
+      Result := Result + [rPropio];
+    end;
   end;
 end;
 
@@ -560,6 +626,13 @@ begin
        not HayReposicionDisponible(rContexto.Disponibles) then
       Rechazar(Format(SErrorPartidasAgotadasDocumento,
         [rResolucion.CodigoSku, rContexto.CodigoAlmacen]));
+  end
+  else if AForzarSelector and ATrazabilidad.EsPartidaReposicion and
+          (rContexto.Sentido = sllSalida) then
+  begin
+    rContexto.UsarDisponibles := True;
+    rContexto.Disponibles := DisponiblesConLinea(ALinea,
+      rContexto.CodigoAlmacen);
   end;
   if AForzarSelector then
   begin
@@ -624,6 +697,54 @@ begin
   end;
 end;
 
+destructor TLotesLineasDocumento.Destroy;
+begin
+  FreeAndNil(FSinLote);
+  inherited;
+end;
+
+function TLotesLineasDocumento.ClaveLinea(ALinea: TDataSet): string;
+var
+  sCampo: string;
+begin
+  sCampo := FConfig.Campos.Linea;
+  if FConfig.CampoIdentidad <> '' then
+    sCampo := FConfig.CampoIdentidad;
+  Result := TextoCampo(ALinea, FConfig.CampoSerie) + '|' +
+    TextoCampo(ALinea, FConfig.CampoNumero) + '|' +
+    TextoCampo(ALinea, sCampo);
+end;
+
+function TLotesLineasDocumento.RespuestaSinLote(ALinea: TDataSet;
+  const AAlmacen: string): string;
+begin
+  Result := TextoCampo(ALinea, FConfig.Campos.Sku) + '|' + Trim(AAlmacen);
+end;
+
+function TLotesLineasDocumento.YaElegidaSinLote(ALinea: TDataSet;
+  const AAlmacen: string): Boolean;
+var
+  sRespuesta: string;
+begin
+  // Con los cambios sin aplicar, el valor anterior de una línea nueva está
+  // vacío: por eso se guarda la respuesta.
+  Result := (ALinea.State = dsEdit) and
+    (not LoteCambiado(ALinea, FConfig.Campos) or
+     (FSinLote.TryGetValue(ClaveLinea(ALinea), sRespuesta) and
+      SameText(sRespuesta, RespuestaSinLote(ALinea, AAlmacen))));
+end;
+
+// EsPartidaReposicion sin lote: el artículo no lleva trazabilidad y solo se
+// ha preguntado porque quedan partidas. «(sin lote)» es una respuesta válida
+// y la línea sale de las existencias sin lote (FZ-ISSUE-2275).
+function TLotesLineasDocumento.EsSalidaSinLoteElegida(ALinea: TDataSet;
+  const ATrazabilidad: TTrazabilidadArticulo): Boolean;
+begin
+  Result := ATrazabilidad.EsPartidaReposicion and
+    (SentidoLinea(ALinea) = sllSalida) and
+    (NormalizarLote(TextoCampo(ALinea, FConfig.Campos.Lote)) = '');
+end;
+
 procedure TLotesLineasDocumento.ComprobarLoteTecleado(ALinea: TDataSet;
   const ADocumento: TDocumentoLineaLote;
   const ATrazabilidad: TTrazabilidadArticulo; const ALote: string);
@@ -641,7 +762,11 @@ begin
   rResolucion.CodigoArticulo := TextoCampo(ALinea, FConfig.Campos.Articulo);
   rResolucion.CodigoSku := TextoCampo(ALinea, FConfig.Campos.Sku);
   rResolucion.Lote := ALote;
-  rResolucion.FechaCaducidad := FechaCampo(ALinea, FConfig.Campos.Caducidad);
+  // En una salida la fecha es la del catálogo; la de la línea puede ser
+  // la del lote que tenía antes.
+  if SentidoLinea(ALinea) <> sllSalida then
+    rResolucion.FechaCaducidad := FechaCampo(ALinea,
+      FConfig.Campos.Caducidad);
   rContexto := Contexto(ALinea, ADocumento, ATrazabilidad);
   // La serie repetida en el documento la comprueba AntesDePostLinea.
   rContexto.SeriesDocumento := [];
@@ -656,7 +781,6 @@ begin
           ATrazabilidad.EsPartidaReposicion and
           (rContexto.Sentido = sllSalida)) then
     FConfig.Avisar(rDecision.Aviso);
-  // La caducidad del lote que sale la pone el catálogo.
   oCaducidad := ALinea.FindField(FConfig.Campos.Caducidad);
   if Assigned(oCaducidad) and oCaducidad.IsNull and
      (Length(rDecision.Asignaciones) > 0) and
@@ -704,6 +828,17 @@ begin
               Trunc(rCatalogo.FechaCaducidad) then
         Rechazar(Format(SErrorLoteCaducidadContradictoria,
           [ALote, DateToStr(rCatalogo.FechaCaducidad)]));
+    end
+    // FZ-ISSUE-2152: la caducidad del lote que sale la pone el catálogo,
+    // también al cambiar el lote de una línea que ya tenía fecha.
+    else if not bEntrada and Assigned(oCaducidad) and
+            LoteCambiado(ALinea, FConfig.Campos) then
+    begin
+      if rCatalogo.FechaCaducidad = SIN_FECHA then
+        LimpiarCampo(ALinea, FConfig.Campos.Caducidad)
+      else if oCaducidad.IsNull or (Trunc(oCaducidad.AsDateTime) <>
+                                    Trunc(rCatalogo.FechaCaducidad)) then
+        oCaducidad.AsDateTime := rCatalogo.FechaCaducidad;
     end;
   end;
 end;
@@ -721,6 +856,7 @@ var
   sLote: string;
 begin
   FPendientes := [];
+  FRespuestaSinLote := '';
   FUltimaLinea := ALinea;
   sArticulo := TextoCampo(ALinea, FConfig.Campos.Articulo);
   if Assigned(FConfig.Lectura) and
@@ -779,8 +915,18 @@ begin
     end;
     if bConRegla and (sLote = '') then
     begin
-      if not DecidirSinLote(ALinea, ADocumento, rTrazabilidad) then
+      if not FSinLoteElegido and
+         not (EsSalidaSinLoteElegida(ALinea, rTrazabilidad) and
+              YaElegidaSinLote(ALinea, ADocumento.CodigoAlmacen)) and
+         not DecidirSinLote(ALinea, ADocumento, rTrazabilidad) then
         Rechazar('');
+      if EsSalidaSinLoteElegida(ALinea, rTrazabilidad) then
+      begin
+        oModo := mtNinguna;
+        rTrazabilidad.EsPartidaReposicion := False;
+        FRespuestaSinLote := RespuestaSinLote(ALinea,
+          ADocumento.CodigoAlmacen);
+      end;
     end
     else if bConRegla and LoteCambiado(ALinea, FConfig.Campos) and
             not SameText(sLote, FLoteElegido) and
@@ -852,6 +998,14 @@ var
 begin
   aPendientes := FPendientes;
   FPendientes := [];
+  if Assigned(FUltimaLinea) then
+  begin
+    // El número de la línea nueva se pone al grabarla.
+    if FRespuestaSinLote <> '' then
+      FSinLote.AddOrSetValue(ClaveLinea(FUltimaLinea), FRespuestaSinLote)
+    else
+      FSinLote.Remove(ClaveLinea(FUltimaLinea));
+  end;
   DarDeAltaPendientes(FUltimaLinea, FPendienteCodigo, aPendientes);
 end;
 
@@ -907,6 +1061,7 @@ var
   aPendientes: TArray<TAsignacionLote>;
   oModo: TModoTrazabilidad;
   rTrazabilidad: TTrazabilidadArticulo;
+  rCatalogo: TLoteCatalogo;
   bEditada: Boolean;
   bElegido: Boolean;
   sArticulo: string;
@@ -929,12 +1084,21 @@ begin
          ADocumento.CodigoAlmacen) then
       rTrazabilidad.Modo := mtLote;
     oModo := FConfig.Activacion.ModoEfectivo(rTrazabilidad.Modo);
-    if (oModo = mtNinguna) and (SentidoLinea(ALinea) = sllSalida) and
-       RequierePartidaReposicion(TextoCampo(ALinea, FConfig.Campos.Sku),
-         ADocumento.CodigoAlmacen) then
+    if (oModo = mtNinguna) and (SentidoLinea(ALinea) = sllSalida) then
     begin
-      oModo := mtLote;
-      rTrazabilidad.EsPartidaReposicion := True;
+      // La línea puede llevar la última partida: sigue pudiendo cambiarse.
+      if RequierePartidaReposicion(TextoCampo(ALinea, FConfig.Campos.Sku),
+           ADocumento.CodigoAlmacen) or
+         (not Assigned(FConfig.UnidadesOtrasLineas) and
+          PartidaDeLinea(ALinea, rCatalogo)) then
+      begin
+        oModo := mtLote;
+        rTrazabilidad.EsPartidaReposicion := True;
+      end
+      else
+        FConfig.Avisar(Format(SAvisoSinPartidasLinea,
+          [TextoCampo(ALinea, FConfig.Campos.Sku),
+           ADocumento.CodigoAlmacen]));
     end;
     FPendientes := [];
     if RequiereLote(oModo) then
@@ -958,10 +1122,12 @@ begin
         sCodigo := FPendienteCodigo;
         FLoteElegido := NormalizarLote(TextoCampo(ALinea,
                                                   FConfig.Campos.Lote));
+        FSinLoteElegido := EsSalidaSinLoteElegida(ALinea, rTrazabilidad);
         try
           ALinea.Post;
         finally
           FLoteElegido := '';
+          FSinLoteElegido := False;
         end;
         // F-LOTEC-013: en la factura de compra, copiando la línea (la
         // rejilla descarta las líneas en blanco que daría el lector).

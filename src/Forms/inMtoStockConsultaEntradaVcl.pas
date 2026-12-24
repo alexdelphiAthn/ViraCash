@@ -24,6 +24,8 @@ uses
 type
   TAplicarArticuloEntradaStock = reference to procedure(
     const ACodigoArticulo, ACodigoSku: string);
+  TSenalarPartidaEntradaStock = reference to procedure(
+    const ACodigoSku, ALote: string);
   TMostrarCoincidenciasEntradaStock = reference to procedure(
     const ACoincidencias: TCoincidenciasEntradaStock;
     const AEntrada: string);
@@ -32,6 +34,7 @@ type
 
   TCallbacksVistaEntradaStock = record
     AplicarArticulo: TAplicarArticuloEntradaStock;
+    SenalarPartida: TSenalarPartidaEntradaStock;
     MostrarCoincidencias: TMostrarCoincidenciasEntradaStock;
     MostrarTextoNoEncontrado: TMostrarEntradaStockNoEncontrada;
     MostrarCodigoBarrasNoEncontrado: TMostrarEntradaStockNoEncontrada;
@@ -63,6 +66,7 @@ type
     constructor Create(const ACallbacks: TCallbacksVistaEntradaStock);
     procedure AplicarArticulo(
       const ACodigoArticulo, ACodigoSku: string);
+    procedure SenalarPartida(const ACodigoSku, ALote: string);
     procedure MostrarCoincidencias(
       const ACoincidencias: TCoincidenciasEntradaStock;
       const AEntrada: string);
@@ -93,6 +97,12 @@ procedure TVistaEntradaStockVcl.AplicarArticulo(
   const ACodigoArticulo, ACodigoSku: string);
 begin
   FCallbacks.AplicarArticulo(ACodigoArticulo, ACodigoSku);
+end;
+
+procedure TVistaEntradaStockVcl.SenalarPartida(
+  const ACodigoSku, ALote: string);
+begin
+  FCallbacks.SenalarPartida(ACodigoSku, ALote);
 end;
 
 procedure TVistaEntradaStockVcl.MostrarCoincidencias(

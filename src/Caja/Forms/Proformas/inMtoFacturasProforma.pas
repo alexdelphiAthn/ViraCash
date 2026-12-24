@@ -91,14 +91,22 @@ type
       AModalidad: TModalidadFacturacionCaja;
       const ASolicitud: TSolicitudFacturacionCaja;
       out AValoracion: TValoracionTraspasos;
-      out ASinPendientes: Boolean): Boolean;
+      out ASinPendientes: Boolean;
+      out AAlmacenes: TArray<string>): Boolean;
     procedure EjecutarGeneracion(
       AModalidad: TModalidadFacturacionCaja;
       const ASolicitud: TSolicitudFacturacionCaja;
       const AValoracion: TValoracionTraspasos);
     function TipoFacturaOpcionesDocumento: TTipoOpcionesDocumento;
     function SolicitarOpcionesFacturasTraspaso(
-      var ASolicitud: TSolicitudFacturacionCaja): Boolean;
+      var ASolicitud: TSolicitudFacturacionCaja;
+      const AAlmacenes: TArray<string>): Boolean;
+    // Propone la serie si todos los almacenes usan la misma; si no, la
+    // deja vacía y dice cuál llevará cada uno (FZ-ISSUE-2150).
+    procedure ProponerSerieFacturas(
+      const ASolicitud: TSolicitudFacturacionCaja;
+      const AAlmacenes: TArray<string>;
+      var AConfiguracion: TConfiguracionOpcionesDocumento);
     function ConfigurarConversionVales(
       const APropuesta: TOpcionesDocumento
     ): TConfiguracionOpcionesDocumento;
@@ -148,8 +156,8 @@ resourcestring
     'Lo devuelto en la tienda se resta de lo facturado. ¿Desea continuar?';
   SPreguntaGenerarProformaVales =
     'Se creará una propuesta no fiscal entre las dos empresas. Los vales ' +
-    'recogidos por la empresa A y emitidos por B suman; los recogidos por ' +
-    'B y emitidos por A restan.';
+    'recogidos por la empresa %0:s y emitidos por la %1:s suman; los ' +
+    'recogidos por la %1:s y emitidos por la %0:s restan.';
   SPreguntaConvertirProformaVales =
     'Se creará un borrador de factura normal por el saldo neto de esta ' +
     'propuesta. Revise su tratamiento fiscal antes de consolidarlo. ' +
@@ -230,7 +238,8 @@ uses
   inLibFacturasProforma, inMtoModalImpFacturasProforma,
   inMtoModalOpcionesDocumento, inLibMsgOpcionesDocumento,
   UniDataOpcionesDocumentoRepositorio,
-  inLibFormatoMonetario, System.Math, dxCoreGraphics,
+  inLibFormatoMonetario, System.Math, System.StrUtils, dxCoreGraphics,
+  inLibMsgArticulos,
   inLibFacturasProformaValoracion,
   inLibInformeSimulacionValoracion,
   inMtoModalRevalorizacionInventario,
@@ -370,7 +379,7 @@ begin
     chkCargarVales.Parent := pnlFacturacion;
     chkCargarVales.Left := EscalarDpi(12);
     chkCargarVales.Top := EscalarDpi(185);
-    chkCargarVales.Width := EscalarDpi(210);
+    chkCargarVales.Width := EscalarDpi(824);
     // Sin fondo propio ni estilo nativo, para que lo pinte el skin.
     chkCargarVales.Transparent := True;
     chkCargarVales.Style.LookAndFeel.NativeStyle := False;
@@ -502,7 +511,7 @@ begin
   chkCargarVales.Enabled := ObtenerModalidad = mfcTraspasoVendido;
   if Assigned(btnConciliacion) then
     btnConciliacion.Enabled := cbbEmpresaDestino.Enabled;
-  if chkCargarVales.Enabled and chkCargarVales.Checked then
+  if chkCargarVales.Enabled then
   begin
     lblEmpresaOrigen.Caption := SProformaEmpresaOrigen;
     lblEmpresaDestino.Caption := SProformaEmpresaDestino;
@@ -625,6 +634,7 @@ end;
 function TfrmMtoFacturasProforma.ConfirmarGeneracion(
   AModalidad: TModalidadFacturacionCaja): Boolean;
 var
+  oSolicitud: TSolicitudFacturacionCaja;
   sPregunta: string;
 begin
   sPregunta := SPreguntaGenerarProformaVenta;
@@ -634,8 +644,12 @@ begin
     sPregunta := SPreguntaGenerarFacturaTraspasoVendido;
   if (AModalidad = mfcTraspasoVendido) and
      chkCargarVales.Checked then
+  begin
+    oSolicitud := PrepararSolicitud;
     sPregunta := sPregunta + sLineBreak + sLineBreak +
-      SPreguntaGenerarProformaVales;
+      Format(SPreguntaGenerarProformaVales, [
+        oSolicitud.CodigoEmpresaOrigen, oSolicitud.CodigoEmpresaDestino]);
+  end;
   Result := MessageDlg_fza(
     sPregunta, mtConfirmation, [mbYes, mbNo], 0) = mrYes;
 end;
@@ -706,8 +720,10 @@ function TfrmMtoFacturasProforma.ValorarTraspasos(
   AModalidad: TModalidadFacturacionCaja;
   const ASolicitud: TSolicitudFacturacionCaja;
   out AValoracion: TValoracionTraspasos;
-  out ASinPendientes: Boolean): Boolean;
+  out ASinPendientes: Boolean;
+  out AAlmacenes: TArray<string>): Boolean;
 var
+  iLinea    : Integer;
   oLineas   : TLineasTraspasoPendientes;
   oOpciones : TOpcionesRevalorizacionInventario;
   oResultado: TResultadoRevalorizacionInventario;
@@ -731,6 +747,13 @@ begin
   // que facturar; el periodo vacío no se guarda (FZ-ISSUE-026).
   Result := Length(oLineas) = 0;
   ASinPendientes := Result;
+  AAlmacenes := nil;
+  for iLinea := 0 to High(oLineas) do
+  begin
+    if (oLineas[iLinea].AlmacenOrigen <> '') and
+       not MatchText(oLineas[iLinea].AlmacenOrigen, AAlmacenes) then
+      AAlmacenes := AAlmacenes + [oLineas[iLinea].AlmacenOrigen];
+  end;
   if not Result then
   begin
     oOpciones := Default(TOpcionesRevalorizacionInventario);
@@ -748,6 +771,11 @@ begin
     oOpciones.PreseleccionarTodas := True;
     oOpciones.MostrarMargenMinimo := True;
     oOpciones.EscalaMargenMinimo := EscalaMargenMinimoTraspasos;
+    // Con un solo porcentaje se propone tal cual en su campo; con tramos,
+    // el campo queda a 0 y manda la antigüedad de cada línea.
+    oOpciones.MargenMinimo :=
+      MargenMinimoUnico(oOpciones.EscalaMargenMinimo);
+    oOpciones.CaptionLinea := SCaptionColTraspasoLineaRevalorizacion;
     oOpciones.ImportesACentimos := True;
     sFormato := SFormatoIdentificacionValoracionTraspasos;
     if AModalidad = mfcTraspasoVendido then
@@ -857,8 +885,41 @@ end;
 // Fecha, forma de pago y serie de las facturas TA/TV. Puede salir una
 // factura por almacén: la serie vacía deja la de cada almacén y el número
 // sale siempre del contador.
+procedure TfrmMtoFacturasProforma.ProponerSerieFacturas(
+  const ASolicitud: TSolicitudFacturacionCaja;
+  const AAlmacenes: TArray<string>;
+  var AConfiguracion: TConfiguracionOpcionesDocumento);
+var
+  aSeries: TArray<string>;
+  bMismaSerie: Boolean;
+  iAlmacen: Integer;
+  sDetalle: string;
+  sSerie: string;
+begin
+  aSeries := dmmFacturasProforma.SeriesPorAlmacen(ParametrosApp,
+    ASolicitud.CodigoEmpresaOrigen, AAlmacenes, ASolicitud.FechaHasta);
+  bMismaSerie := Length(aSeries) > 0;
+  sDetalle := '';
+  for iAlmacen := 0 to High(aSeries) do
+  begin
+    sSerie := aSeries[iAlmacen];
+    if (sSerie = '') or not SameText(sSerie, aSeries[0]) then
+      bMismaSerie := False;
+    if sSerie = '' then
+      sSerie := STextoAlmacenSinSerieFactura;
+    if sDetalle <> '' then
+      sDetalle := sDetalle + '; ';
+    sDetalle := sDetalle + AAlmacenes[iAlmacen] + ', ' + sSerie;
+  end;
+  if bMismaSerie then
+    AConfiguracion.Propuesta.Serie := aSeries[0]
+  else if sDetalle <> '' then
+    AConfiguracion.Aviso := Format(SAvisoSeriesFacturasTraspaso, [sDetalle]);
+end;
+
 function TfrmMtoFacturasProforma.SolicitarOpcionesFacturasTraspaso(
-  var ASolicitud: TSolicitudFacturacionCaja): Boolean;
+  var ASolicitud: TSolicitudFacturacionCaja;
+  const AAlmacenes: TArray<string>): Boolean;
 var
   oConfig: TConfiguracionOpcionesDocumento;
   oOpciones: TOpcionesDocumento;
@@ -874,6 +935,7 @@ begin
     codFormaPago];
   oConfig.Fijos := [codEmpresa];
   oConfig.SerieOpcional := True;
+  ProponerSerieFacturas(ASolicitud, AAlmacenes, oConfig);
   Result := TfrmModalOpcionesDocumento.Solicitar(Self,
     CrearLectorOpcionesDocumentoUniDAC(ConexionPrincipal), oConfig,
     oOpciones);
@@ -892,6 +954,7 @@ var
   oSolicitud : TSolicitudFacturacionCaja;
   oValoracion: TValoracionTraspasos;
   bSinPendientes: Boolean;
+  aAlmacenes: TArray<string>;
 begin
   eModalidad := ObtenerModalidad;
   oSolicitud := PrepararSolicitud;
@@ -911,9 +974,10 @@ begin
         // generación avisa directamente (y carga los vales si procede).
         if not (eModalidad in [mfcTraspaso, mfcTraspasoVendido]) or
            (ValorarTraspasos(eModalidad, oSolicitud, oValoracion,
-              bSinPendientes) and
+              bSinPendientes, aAlmacenes) and
             (bSinPendientes or
-             SolicitarOpcionesFacturasTraspaso(oSolicitud))) then
+             SolicitarOpcionesFacturasTraspaso(oSolicitud,
+               aAlmacenes))) then
           EjecutarGeneracion(eModalidad, oSolicitud, oValoracion);
       end;
     except
@@ -1032,6 +1096,7 @@ end;
 procedure TfrmMtoFacturasProforma.btnCuadreInternasClick(Sender: TObject);
 var
   aLineas   : TLineasCuadreFacturasInternas;
+  aBorradores: TLineasCuadreFacturasInternas;
   iSin      : Integer;
   sResultado: string;
   oCuadre: TfrmModalMensajeTexto;
@@ -1041,12 +1106,14 @@ begin
   try
     aLineas := CargarCuadreFacturasInternas(ConexionPrincipal,
       dteDesde.Date, dteHasta.Date);
+    aBorradores := CargarBorradoresFacturasInternas(ConexionPrincipal,
+      dteDesde.Date, dteHasta.Date);
     iSin := ContarSinRecibida(aLineas);
     oCuadre := TfrmModalMensajeTexto.Create(Self);
     try
       oCuadre.Caption := STituloCuadreFacturasInternas;
       oCuadre.mTexto.Text := TextoCuadreFacturasInternas(
-        aLineas, dteDesde.Date, dteHasta.Date);
+        aLineas, aBorradores, dteDesde.Date, dteHasta.Date);
       if iSin > 0 then
       begin
         oCuadre.Constraints.MinWidth := oCuadre.Width;
@@ -1073,8 +1140,8 @@ begin
       TfrmModalMensajeTexto.Mostrar(Self,
         STituloRecibidasRegistradas,
         sResultado + sLineBreak + sLineBreak +
-        TextoCuadreFacturasInternas(aLineas, dteDesde.Date,
-          dteHasta.Date));
+        TextoCuadreFacturasInternas(aLineas, aBorradores,
+          dteDesde.Date, dteHasta.Date));
     end;
   except
     on E: Exception do

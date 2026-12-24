@@ -51,6 +51,7 @@ type
     // combo la necesita desde el primer momento.
     unqryPaises: TUniQuery;
     dsPaises: TDataSource;
+    procedure ComprobarArticulosProveedor(const ACodigo: string);
     procedure unqryTablaGBeforeDelete(DataSet: TDataSet);
     procedure unqryTablaGAfterInsert(DataSet: TDataSet);
     procedure unqryTablaGBeforePost(DataSet: TDataSet);
@@ -70,6 +71,8 @@ type
       ATipo: TDocumentoCompraProveedor): TDataSource;
     procedure ValidarDatosObligatorios;
     function CrearConsultaDocumento: TDataSource;
+    function ExisteKit(const AKit: string): Boolean;
+    procedure ValidarTallaKit(ATalla: TField);
     procedure PrepararConsultasDocumento(ATipo: TDocumentoCompraProveedor;
       AFacturasOrdinarias, AComprasDirectas: Boolean);
   public
@@ -80,6 +83,7 @@ type
     procedure GetCodigoAutoProveedor;
     procedure ValidarIbanProveedor;
     procedure ValidarCoeficientePvp;
+    procedure ValidarRetencion;
     function CoeficienteNuevoBajoCoste: Boolean;
     function ProveedorUsaVies: Boolean;
     procedure ActualizarIvaExentoIntracomunitarioPorPais(
@@ -436,6 +440,84 @@ begin
   end;
 end;
 
+// La clave es nueva si la fila se está creando o si se ha cambiado.
+function CambiaClaveKit(ACampo: TField): Boolean;
+begin
+  Result := (ACampo.DataSet.State = dsInsert) or
+    not SameText(VarToStr(ACampo.OldValue), ACampo.AsString);
+end;
+
+procedure RechazarCampoKit(ACampo: TField; const AMensaje: string);
+begin
+  ACampo.FocusControl;
+  raise EValidacionBBDD.Create(AMensaje);
+end;
+
+function TdmProveedores.ExisteKit(const AKit: string): Boolean;
+var
+  oConsulta: TUniQuery;
+begin
+  oConsulta := TUniQuery.Create(nil);
+  try
+    oConsulta.Connection := ConexionPrincipal;
+    oConsulta.SQL.Text :=
+      'SELECT 1 FROM fza_proveedores_kits ' +
+      ' WHERE CODIGO_PRV_PRVKIT = :prv AND CODIGO_PRVKIT = :kit LIMIT 1';
+    oConsulta.ParamByName('prv').AsString :=
+      unqryKits.FieldByName('CODIGO_PRV_PRVKIT').AsString;
+    oConsulta.ParamByName('kit').AsString := AKit;
+    oConsulta.Open;
+    Result := not oConsulta.IsEmpty;
+  finally
+    FreeAndNil(oConsulta);
+  end;
+end;
+
+// La talla no puede repetirse y, si el kit lleva sistema de tallas, tiene
+// que ser una de las suyas.
+procedure TdmProveedores.ValidarTallaKit(ATalla: TField);
+var
+  oConsulta: TUniQuery;
+  sTallas: string;
+begin
+  oConsulta := TUniQuery.Create(nil);
+  try
+    oConsulta.Connection := ConexionPrincipal;
+    oConsulta.SQL.Text :=
+      'SELECT 1 FROM fza_proveedores_kits_det ' +
+      ' WHERE CODIGO_PRV_PRVKITD = :prv ' +
+      '   AND CODIGO_PRVKIT_PRVKITD = :kit ' +
+      '   AND VALOR_DESTINO_PRVKITD = :talla LIMIT 1';
+    oConsulta.ParamByName('prv').AsString :=
+      unqryKitsDet.FieldByName('CODIGO_PRV_PRVKITD').AsString;
+    oConsulta.ParamByName('kit').AsString :=
+      unqryKitsDet.FieldByName('CODIGO_PRVKIT_PRVKITD').AsString;
+    oConsulta.ParamByName('talla').AsString := ATalla.AsString;
+    oConsulta.Open;
+    if not oConsulta.IsEmpty then
+      RechazarCampoKit(ATalla,
+        Format(SErrorTallaKitProveedorRepetida, [ATalla.AsString]));
+    oConsulta.Close;
+    oConsulta.SQL.Text :=
+      'SELECT GROUP_CONCAT(AV.AV ORDER BY ACD.ORDEN_ACD SEPARATOR '', '') ' +
+      '       AS TALLAS, SUM(AV.AV = :talla) AS COINCIDEN ' +
+      '  FROM fza_atributos_conjuntos_det ACD ' +
+      '  JOIN fza_atributos_valores AV ON AV.ID_AV = ACD.ID_AV_ACD ' +
+      ' WHERE ACD.ID_AC_ACD = :ac';
+    oConsulta.ParamByName('talla').AsString := ATalla.AsString;
+    oConsulta.ParamByName('ac').AsInteger :=
+      unqryKits.FieldByName('ID_AC_TALLAS_PRVKIT').AsInteger;
+    oConsulta.Open;
+    sTallas := oConsulta.FieldByName('TALLAS').AsString;
+    if (sTallas <> '') and
+       (oConsulta.FieldByName('COINCIDEN').AsInteger = 0) then
+      RechazarCampoKit(ATalla,
+        Format(SErrorTallaKitProveedorAjena, [ATalla.AsString, sTallas]));
+  finally
+    FreeAndNil(oConsulta);
+  end;
+end;
+
 procedure TdmProveedores.unqryKitsBeforePost(DataSet: TDataSet);
 begin
   inherited;
@@ -443,6 +525,12 @@ begin
     SErrorCodigoKitProveedorObligatorio);
   ExigirCampoObligatorio(unqryKits.FieldByName('NOMBRE_PRVKIT'),
     SErrorNombreKitProveedorObligatorio);
+  // Repetidos con su nombre: el índice de la tabla da un error genérico.
+  if CambiaClaveKit(unqryKits.FieldByName('CODIGO_PRVKIT')) and
+     ExisteKit(unqryKits.FieldByName('CODIGO_PRVKIT').AsString) then
+    RechazarCampoKit(unqryKits.FieldByName('CODIGO_PRVKIT'),
+      Format(SErrorKitProveedorRepetido,
+        [unqryKits.FieldByName('CODIGO_PRVKIT').AsString]));
   unqryKits.FieldByName('USUARIO_MODIF').AsString    := IdentidadSesion.Usuario;
   unqryKits.FieldByName('INSTANTE_MODIF').AsDateTime := Now;
 end;
@@ -519,6 +607,12 @@ begin
   inherited;
   ExigirCampoObligatorio(unqryKitsDet.FieldByName('VALOR_DESTINO_PRVKITD'),
     SErrorTallaDestinoKitProveedorObligatoria);
+  if CambiaClaveKit(unqryKitsDet.FieldByName('VALOR_DESTINO_PRVKITD')) then
+    ValidarTallaKit(unqryKitsDet.FieldByName('VALOR_DESTINO_PRVKITD'));
+  if unqryKitsDet.FieldByName('CANTIDAD_PRVKITD').AsFloat < 0 then
+    RechazarCampoKit(unqryKitsDet.FieldByName('CANTIDAD_PRVKITD'),
+      Format(SErrorCantidadKitProveedorNegativa,
+        [unqryKitsDet.FieldByName('VALOR_DESTINO_PRVKITD').AsString]));
   unqryKitsDet.FieldByName('USUARIO_MODIF').AsString := IdentidadSesion.Usuario;
   unqryKitsDet.FieldByName('INSTANTE_MODIF').AsDateTime := Now;
 end;
@@ -721,6 +815,17 @@ begin
       [-Maximo, Maximo]);
 end;
 
+// FZ-ISSUE-2338: la casilla cambiaba 150 por 100 y grababa sin avisar.
+procedure TdmProveedores.ValidarRetencion;
+var
+  Campo: TField;
+begin
+  Campo := unqryTablaG.FindField('PORCENTAJE_RETENCION_PRV');
+  if (Campo <> nil) and ((Campo.AsFloat < 0) or (Campo.AsFloat > 100)) then
+    raise EValidacionBBDD.CreateFmt(SErrorRetencionProveedorFueraDeRango,
+      [Campo.AsString]);
+end;
+
 function TdmProveedores.CoeficienteNuevoBajoCoste: Boolean;
 var
   Campo: TField;
@@ -740,6 +845,7 @@ begin
   inherited;
   ValidarDatosObligatorios;
   ValidarCoeficientePvp;
+  ValidarRetencion;
   ValidarIbanProveedor;
   if unqryTablaG.FindField('PAIS_PRV') <> nil then
   begin
@@ -762,6 +868,32 @@ begin
     'WHERE CODIGO_PRV_SES = :C',
     [DataSet.FieldByName('CODIGO_PRV_PRV').AsString]) then
     raise EValidacionBBDD.Create(SProveedorEnSesiones);
+  ComprobarArticulosProveedor(
+    DataSet.FieldByName('CODIGO_PRV_PRV').AsString);
+end;
+
+// FZ-ISSUE-2342: el artículo se quedaba con un proveedor sin nombre.
+procedure TdmProveedores.ComprobarArticulosProveedor(const ACodigo: string);
+var
+  oConsulta: TUniQuery;
+begin
+  oConsulta := TUniQuery.Create(nil);
+  try
+    oConsulta.Connection := unqryTablaG.Connection;
+    oConsulta.SQL.Text :=
+      'SELECT COUNT(*) AS NUMERO, MIN(AP.CODIGO_ART_AP) AS EJEMPLO ' +
+      '  FROM fza_articulos_proveedores AP ' +
+      '  JOIN fza_articulos ART ON ART.CODIGO_ART_ART = AP.CODIGO_ART_AP ' +
+      ' WHERE AP.CODIGO_PRV_AP = :CODIGO';
+    oConsulta.ParamByName('CODIGO').AsString := ACodigo;
+    oConsulta.Open;
+    if oConsulta.FieldByName('NUMERO').AsInteger > 0 then
+      raise EValidacionBBDD.CreateFmt(SErrorProveedorConArticulos,
+        [ACodigo, oConsulta.FieldByName('NUMERO').AsInteger,
+         oConsulta.FieldByName('EJEMPLO').AsString]);
+  finally
+    oConsulta.Free;
+  end;
 end;
 
 initialization

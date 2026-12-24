@@ -246,6 +246,8 @@ type
       AVista: TcxGridDBTableView);
     procedure LiberarModoEntrada;
     procedure ConfigurarGridSegunModo;
+    function AjustarColumnasAtender: Integer;
+    procedure AmpliarVentanaAtender;
     function ModoPermiteCargaManual: Boolean;
     function ModoPermiteAltaManual: Boolean;
     function PuedeBorrarLinea: Boolean;
@@ -371,6 +373,11 @@ type
     function ConfirmarEmpresas(const AOrigen, ADestino: string): Boolean;
     function ElegirEstadoPropuesta: Boolean;
     function ConfirmarStockSolicitud(const AAlmacenOrigen: string): Boolean;
+    // Sin existencias en el origen o ya pedido: pregunta antes de emitir.
+    function ConfirmarReposicion(const AAlmacenOrigen: string;
+      const ADesde, AHasta: TDateTime): Boolean;
+    // La operación y el documento, que es lo que enseña Movimientos.
+    function ReferenciaTraspasoGrabado(const AOperacion: string): string;
     procedure EnviarSolicitud;
     function ValidarEmpleadoActual(
       out ACodigo, ANombre: string): Boolean;
@@ -1422,6 +1429,62 @@ begin
     else
       FColUds.Caption := SCaptionColUdsTraspaso;
   end;
+  if FModo = mtAtender then
+    AjustarColumnasAtender;
+end;
+
+// Al atender hay más columnas: ni los rótulos ni el código del artículo
+// deben salir cortados. Devuelve el ancho que piden todas las visibles.
+function TfrmMtoOpeTraspaso.AjustarColumnasAtender: Integer;
+var
+  oColumna: TcxGridDBColumn;
+  iAdornos, iAncho, iColumna, iFila: Integer;
+begin
+  Result := 0;
+  iAdornos := EscalarCaja(Self, 32);
+  for iColumna := 0 to FView.ColumnCount - 1 do
+  begin
+    oColumna := FView.Columns[iColumna];
+    if oColumna.Visible then
+    begin
+      iAncho := oColumna.MinWidth;
+      if oColumna.Caption <> '' then
+        iAncho := Max(iAncho, iAdornos +
+          cxTextWidth(Font, oColumna.Caption));
+      if SameText(oColumna.DataBinding.FieldName, 'CODIGO_ART') or
+         (oColumna.Tag > 0) then
+        for iFila := 0 to FView.ViewData.RecordCount - 1 do
+          iAncho := Max(iAncho, iAdornos + cxTextWidth(Font,
+            FView.ViewData.Records[iFila].DisplayTexts[oColumna.Index]));
+      // El mínimo de los atributos lo lleva la rejilla de artículos. El
+      // sobrante se reparte según el ancho: cada una parte del suyo.
+      if oColumna.Tag = 0 then
+        oColumna.MinWidth := iAncho;
+      oColumna.Width := iAncho;
+      Inc(Result, iAncho);
+    end;
+  end;
+end;
+
+// La última columna quedaba fuera de la ventana: crece hasta que quepan
+// todas o hasta el ancho de la pantalla (FZ-ISSUE-2270).
+procedure TfrmMtoOpeTraspaso.AmpliarVentanaAtender;
+var
+  rArea: TRect;
+  iAncho, iFalta: Integer;
+begin
+  if FModo = mtAtender then
+  begin
+    iFalta := AjustarColumnasAtender + EscalarCaja(Self, 40) -
+      FGrid.ClientWidth;
+    if (iFalta > 0) and (Parent = nil) and (WindowState = wsNormal) then
+    begin
+      rArea := Monitor.WorkareaRect;
+      iAncho := Min(Width + iFalta, Max(Width, rArea.Width));
+      SetBounds(Max(rArea.Left, Min(Left - (iAncho - Width) div 2,
+        rArea.Right - iAncho)), Top, iAncho, Height);
+    end;
+  end;
 end;
 
 function TfrmMtoOpeTraspaso.ModoPermiteCargaManual: Boolean;
@@ -2460,6 +2523,7 @@ begin
   else if EmpleadoValido and
           ObtenerOrigenReposicion(sOrigen) and
           ObtenerRangoReposicion(dtDesde, dtHasta) and
+          ConfirmarReposicion(sOrigen, dtDesde, dtHasta) and
            FDatos.GrabarReposicionAuto(
              sOrigen, dtDesde, dtHasta, bComoSolicitud, sNumero,
              sSerie) then
@@ -5109,6 +5173,7 @@ begin
         PonerCantidadesSolicitudACero;
       ActualizarTotal;
       TitularAtributosLineasCargadas;
+      AmpliarVentanaAtender;
     end
     else
       ShowMessage_fza(SErrorCargarSolicitudTraspaso);
@@ -5353,6 +5418,63 @@ begin
       mtWarning, [mbYes, mbNo], 0, mbNo) = mrYes);
 end;
 
+// Una reposición puede llevar cientos de líneas: el mensaje enseña las
+// primeras y cuántas quedan, para que los botones no se salgan de la pantalla.
+function RecortarAvisoReposicion(const AAviso: string): string;
+const
+  MAX_LINEAS = 15;
+var
+  i, iLineas: Integer;
+  oLineas: TStringList;
+begin
+  Result := AAviso;
+  oLineas := TStringList.Create;
+  try
+    oLineas.Text := AAviso;
+    iLineas := oLineas.Count;
+    // La primera es el título. Una sola línea de más ocupa lo que su resto.
+    if iLineas > MAX_LINEAS + 2 then
+    begin
+      Result := '';
+      for i := 0 to MAX_LINEAS do
+        Result := Result + oLineas[i] + sLineBreak;
+      Result := Result + Format(STextoRestoCodigosSku,
+        [iLineas - MAX_LINEAS - 1]) + sLineBreak;
+    end;
+  finally
+    FreeAndNil(oLineas);
+  end;
+end;
+
+function TfrmMtoOpeTraspaso.ConfirmarReposicion(
+  const AAlmacenOrigen: string; const ADesde, AHasta: TDateTime): Boolean;
+var
+  sAviso, sYaPedido: string;
+begin
+  sAviso := RecortarAvisoReposicion(
+    FDatos.ObtenerAvisoStockOrigen(AAlmacenOrigen));
+  sYaPedido := RecortarAvisoReposicion(
+    FDatos.ObtenerAvisoReposicionRepetida(ADesde, AHasta));
+  if (sAviso <> '') and (sYaPedido <> '') then
+    sAviso := sAviso + sLineBreak;
+  sAviso := sAviso + sYaPedido;
+  Result := (sAviso = '') or
+    (MessageDlg_fza(sAviso + sLineBreak + SPreguntaContinuarSolicitud,
+      mtWarning, [mbYes, mbNo], 0, mbNo) = mrYes);
+end;
+
+function TfrmMtoOpeTraspaso.ReferenciaTraspasoGrabado(
+  const AOperacion: string): string;
+var
+  rDocumento: TContextoGrabacionTraspaso;
+begin
+  rDocumento := FDatos.UltimoDocumentoGrabado;
+  Result := AOperacion;
+  if rDocumento.NumeroDocumento <> '' then
+    Result := Format('%s (%s/%s)', [AOperacion, rDocumento.SerieDocumento,
+      rDocumento.NumeroDocumento]);
+end;
+
 procedure TfrmMtoOpeTraspaso.EnviarSolicitud;
 var
   sNum, sSer, sOrigen: string;
@@ -5425,7 +5547,8 @@ var
 begin
   // Buscador de empleados (mismos datos y rejilla que la caja). Al elegir
   // uno,// su codigo va al campo y se valida para mostrar el nombre.
-  Consulta := FRepositorioConsultas.ConsultarEmpleados;
+  Consulta := FRepositorioConsultas.ConsultarEmpleados(
+    FDatos.cdsCabecera.FieldByName('CODIGO_ALM_ORIGEN').AsString);
   Datos := Consulta.DataSet;
   if BusquedaVisual.EjecutarBusquedaDataSet(
        STituloBusquedaEmpleadoTraspaso,
@@ -5588,7 +5711,8 @@ begin
             FDatos.GrabarTraspaso(sDestino, sNumOp, sNumSol, sSerSol) then
           begin
               AvisarSerieGenerica(FDatos.UltimoDocumentoGrabado.SerieDocumento);
-              ShowMessage_fza(Format(SInfoSolicitudTraspasoAtendida, [sNumOp]));
+              ShowMessage_fza(Format(SInfoSolicitudTraspasoAtendida,
+                [ReferenciaTraspasoGrabado(sNumOp)]));
             if AConTicket then
               TTraspasoTicket.ImprimirTraspaso(
                 PreviewTicket,
@@ -5627,12 +5751,14 @@ begin
         AvisarSerieGenerica(FDatos.UltimoDocumentoGrabado.SerieDocumento);
         if FDestinoFinalCarga <> '' then
           ShowMessage_fza(Format(SInfoCargaTransitoGrabada,
-            [sNumOp, sCarga, FDestinoFinalCarga]))
+            [ReferenciaTraspasoGrabado(sNumOp), sCarga,
+             FDestinoFinalCarga]))
         else if IdPropuesta > 0 then
           ShowMessage_fza(Format(SPropuestaTraspasoConfirmada,
-            [IdPropuesta, sNumOp]))
+            [IdPropuesta, ReferenciaTraspasoGrabado(sNumOp)]))
         else
-          ShowMessage_fza(Format(SInfoTraspasoGrabado, [sNumOp]));
+          ShowMessage_fza(Format(SInfoTraspasoGrabado,
+            [ReferenciaTraspasoGrabado(sNumOp)]));
         if AConTicket then
           TTraspasoTicket.ImprimirTraspaso(
             PreviewTicket,

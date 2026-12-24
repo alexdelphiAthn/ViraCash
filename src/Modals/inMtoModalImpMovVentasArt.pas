@@ -97,10 +97,15 @@ type
     procedure ConfigurarDetalleArticuloAtributos;
     // Precarga en bloque las fotos de los artículos del resultado (1 consulta).
     procedure PrecargarFotosArticulos;
+    // True si las entradas del informe son las de toda la cadena.
+    function EntradasDeTodaLaCadena: Boolean;
+    // Qué significa cada columna y qué importes llevan impuestos.
+    function LeyendaColumnas: string;
     // Ruta de la miniatura de un artículo para el Excel ('' sin foto).
     function RutaFotoArticulo(const ACodigoArticulo: string): string;
   protected
     function FiltrosUsados: TFiltrosReport; override;
+    function AbarcaTodasLasEmpresas: Boolean; override;
     procedure AlmacenesCambiados; override;
     procedure AgrupacionesCambiadas; override;
     procedure DescribirSelecciones(
@@ -121,12 +126,12 @@ implementation
 uses
   System.Math, System.StrUtils, System.Threading,
   inLibMovVentasArtExcel, inLibMsgVentas, inLibInformeTabularExcel,
-  inLibMsgComun, inLibConexionesIntf,
+  inLibMsgComun, inLibConexionesIntf, inLibPermisosIntf,
   inLibHojaCalculoIntf, inLibHojaCalculoDevEx, dxSpreadSheet,
   inLibFotos, inLibFotosTipos, inLibVentanaEspera,
   inLibComprasImpuestos, UniDataImpuestosRepositorio,
   UniDataInformeMovimientosVentasArticuloRepositorio,
-  inLibResumenSeleccionesVcl;
+  inLibResumenSeleccionesVcl, inLibTraduccionesInforme;
 
 const
   // Registros por lote al generar la hoja de cálculo; entre lotes se
@@ -137,6 +142,11 @@ type
   TModoAgrupacionMovVentas = (mamArticulos, mamProveedores, mamFamilias);
 
 { TfrmPrintMovVentasArt }
+
+function TfrmPrintMovVentasArt.AbarcaTodasLasEmpresas: Boolean;
+begin
+  Result := True;
+end;
 
 function TfrmPrintMovVentasArt.FiltrosUsados: TFiltrosReport;
 begin
@@ -191,9 +201,11 @@ begin
     FchkEntradasGlobales.Parent := TabFechas;
     FchkEntradasGlobales.Left := FchkIniCompras.Left;
     FchkEntradasGlobales.Top := 72;
-    FchkEntradasGlobales.Width := 210;
+    FchkEntradasGlobales.Width := 390;
     FchkEntradasGlobales.Caption :=
-      SCaptionEntradasGlobalesMovimientosVentas;
+      SCaptionEntradasTodosAlmacenesMovVentas;
+    FchkEntradasGlobales.Hint := SAyudaEntradasTodosAlmacenesMovVentas;
+    FchkEntradasGlobales.ShowHint := True;
     FchkEntradasGlobales.Checked := True;
     FchkEntradasGlobales.Properties.OnEditValueChanged :=
       chkEntradasGlobalesChange;
@@ -319,6 +331,7 @@ procedure TfrmPrintMovVentasArt.CrearControlesOrdenacion;
 var
   lblPeriodo: TcxLabel;
   oItem: TcxCheckListBoxItem;
+  Orden: TOrdenMovVentasArt;
 begin
   FclbOrden := CrearTabChecklist(STituloOrdenacionMovimientosVentas,
     SCaptionSeleccioneOrdenMovimientosVentas);
@@ -356,6 +369,15 @@ begin
   oItem.Text := SOrdenPorcentajeVendidoMovimientosVentas;
   oItem := FclbOrden.Items.Add;
   oItem.Text := SOrdenPorcentajeVentasMovimientosVentas;
+  if not PuedeVerCostes(Permisos) then
+  begin
+    for Orden in ORDENES_CON_COSTE_MOV_VENTAS do
+    begin
+      FclbOrden.Items[Ord(Orden)].Checked := False;
+      FclbOrden.Items[Ord(Orden)].Enabled := False;
+    end;
+    FclbOrden.Items[Ord(omvaUnidadesVenta)].Checked := True;
+  end;
   FclbOrden.OnClickCheck := OrdenClickCheck;
   FclbOrden.Hint := SHintOrdenDetalleMovimientosVentas;
   FclbOrden.ShowHint := True;
@@ -400,6 +422,7 @@ begin
     FAjustandoEntradasGlobales := True;
     try
       FchkEntradasGlobales.Checked := CSVAlmacenes = '';
+      FchkEntradasGlobales.Enabled := AlmacenesPermitidos = '';
     finally
       FAjustandoEntradasGlobales := False;
     end;
@@ -436,7 +459,8 @@ begin
   if FclbOrden <> nil then
     for iOrden := Ord(Low(TOrdenMovVentasArt)) to
       Ord(High(TOrdenMovVentasArt)) do
-      if (not Result) and FclbOrden.Items[iOrden].Checked then
+      if (not Result) and FclbOrden.Items[iOrden].Enabled and
+         FclbOrden.Items[iOrden].Checked then
       begin
         AOrden := TOrdenMovVentasArt(iOrden);
         Result := True;
@@ -457,7 +481,12 @@ begin
       FchkIniCompras.Caption, DateToStr(FdteIniCompras.Date))
   else
     AnadirCasilla(AResumen, FchkIniCompras);
-  AnadirCasilla(AResumen, FchkEntradasGlobales);
+  // FZ-ISSUE-2233: lo que se ha aplicado, no el estado de la casilla.
+  if EntradasDeTodaLaCadena then
+    AResumen.Anadir(SCaptionEntradasMovVentas, SEntradasTodaCadenaMovVentas)
+  else
+    AResumen.Anadir(SCaptionEntradasMovVentas,
+      SEntradasAlmacenesInformeMovVentas);
   AnadirCasilla(AResumen, FchkSoloVentas);
   AnadirCasilla(AResumen, FchkConImpuestos);
   if OrdenSeleccionado(eOrden) then
@@ -474,6 +503,29 @@ begin
   AResumen.Anadir(
     SResumenSeleccionesTarifa,
     ParametrosCaja.TarifaDefecto);
+end;
+
+function TfrmPrintMovVentasArt.EntradasDeTodaLaCadena: Boolean;
+begin
+  // Al agrupar por almacén, cada uno lleva siempre sus entradas.
+  Result := (AlmacenesPermitidos = '') and
+    ((FchkEntradasGlobales = nil) or FchkEntradasGlobales.Checked) and
+    (not MatchText('ALM', NivelesAgrupacion));
+end;
+
+// FZ-ISSUE-2237: las cabeceras van abreviadas para que quepan.
+function TfrmPrintMovVentasArt.LeyendaColumnas: string;
+begin
+  Result := SLeyendaUnidadesEntradaMovVentas;
+  if not EntradasDeTodaLaCadena then
+    Result := Result + ' ' + SLeyendaTraspasosEntradaMovVentas;
+  Result := Result + ' ' + SLeyendaUnidadesVentaMovVentas;
+  if PuedeVerCostes(Permisos) then
+    Result := Result + sLineBreak + SLeyendaCostesMovVentas;
+  if (FchkConImpuestos <> nil) and FchkConImpuestos.Checked then
+    Result := Result + sLineBreak + SLeyendaImportesConIvaMovVentas
+  else
+    Result := Result + sLineBreak + SLeyendaImportesSinIvaMovVentas;
 end;
 
 procedure TfrmPrintMovVentasArt.preparar_consulta;
@@ -496,8 +548,9 @@ begin
     FchkIniCompras.Checked and (FdteIniCompras <> nil);
   if criterios.UsarInicioCompras then
     criterios.InicioCompras := FdteIniCompras.Date;
-  criterios.EntradasGlobales := (FchkEntradasGlobales = nil) or
-    FchkEntradasGlobales.Checked;
+  // Las entradas globales son de toda la cadena.
+  criterios.EntradasGlobales := (AlmacenesPermitidos = '') and
+    ((FchkEntradasGlobales = nil) or FchkEntradasGlobales.Checked);
   criterios.Almacenes := CSVAlmacenes;
   criterios.Familias := CSVFamilias;
   criterios.Proveedores := CSVProveedores;
@@ -511,6 +564,7 @@ begin
     FchkSoloVentas.Checked;
   criterios.ConImpuestos := (FchkConImpuestos <> nil) and
     FchkConImpuestos.Checked;
+  criterios.VerCostes := PuedeVerCostes(Permisos);
   criterios.UsarOrden := OrdenSeleccionado(criterios.Orden);
   criterios.OrdenDescendente := (FrgSentidoOrden <> nil) and
     (FrgSentidoOrden.ItemIndex = 0);
@@ -600,6 +654,22 @@ begin
   end;
 end;
 
+procedure OcultarCostesMovVentas(AInforme: TfrxReport);
+var
+  Prefijo, Sufijo: string;
+  Memo: TfrxComponent;
+begin
+  for Prefijo in ['MemoH', 'Memo', 'MemoGF1', 'MemoGF2', 'MemoGF3',
+      'MemoRS'] do
+    for Sufijo in ['ImpEnt', 'ImpCos', 'Benef', 'PctBnf', 'VtaEnt',
+        'VentEnt', 'Marg1', 'Marg2'] do
+    begin
+      Memo := AInforme.FindObject(Prefijo + Sufijo);
+      if Memo is TfrxMemoView then
+        TfrxMemoView(Memo).Visible := False;
+    end;
+end;
+
 procedure TfrmPrintMovVentasArt.AfterReportLoaded;
 var
   Titulo: TfrxComponent;
@@ -618,6 +688,10 @@ begin
   CompletarPromediosPrecios;
   ActualizarFormulasPorcentajes;
   IncluirDetalleOcultoEnAcumulados;
+  if not PuedeVerCostes(Permisos) then
+    OcultarCostesMovVentas(frxrprt1);
+  PonerLeyendaInforme(frxrprt1, 'LeyendaColumnasMovVentas',
+    LeyendaColumnas);
   // Sustituimos el OnBeforePrint del base (fotos) por el nuestro, que encadena
   // las fotos y oculta las bandas de grupo de los niveles inactivos.
   frxrprt1.OnBeforePrint := ReportBeforePrint;
@@ -790,6 +864,12 @@ begin
     Porcentaje(Campo('VENTA_ENT'), Campo('IMP_ENT_TOT')));
   PonerFormula('MemoPctVdto',
     Porcentaje(Campo('UDS_VENTA'), Campo('UNI_ENT_TOT')));
+  // El denominador es el del grupo más interno: sin agrupar coincide con
+  // el total del informe.
+  if Assigned(fxdsMovVentas.DataSet) and
+    Assigned(fxdsMovVentas.DataSet.FindField('UDS_VENTA_G3')) then
+    PonerFormula('MemoPctVlast',
+      Porcentaje(Campo('UDS_VENTA'), Campo('UDS_VENTA_G3')));
   PonerFormula('MemoRSPctVlast',
     Format('[IIF(%s<>0,100,0)]', [Suma('UDS_VENTA')]));
   PonerFormula('MemoHPctVdto', '% Vdo');
@@ -1096,7 +1176,7 @@ begin
     oDatos,
     aNiveles,
     fnRutaFoto,
-    LineasResumenSelecciones);
+    LineasResumenSelecciones + [LeyendaColumnas]);
   iNumeroFilas := oDatos.RecordCount;
   sTotalFilas := FormatFloat('#,##0', iNumeroFilas);
   iLotesExcel := 0;

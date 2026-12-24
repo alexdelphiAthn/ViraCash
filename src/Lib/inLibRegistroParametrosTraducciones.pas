@@ -516,8 +516,15 @@ begin
   ARegistrar(
     'inMtoAppParam.Parametros.appRestringirEmpAlmCaja.Descrip' +
     'cion',
-    'Restringir consultas a la empresa/almacén/caja del usuar' +
-    'io',
+    'Restringir consultas de documentos y operaciones a la em' +
+    'presa/almacén/caja del usuario (las existencias se ven d' +
+    'e todas)',
+    'src/Lib/inLibAppParam.pas');
+  ARegistrar(
+    'inMtoAppParam.Parametros.appRestringirSoloEmpresa.Descri' +
+    'pcion',
+    'Con las consultas restringidas, ver todos los almacenes ' +
+    'y cajas de la empresa del usuario (para la central)',
     'src/Lib/inLibAppParam.pas');
   ARegistrar(
     'inMtoAppParam.Parametros.Categoria.Basededatos',

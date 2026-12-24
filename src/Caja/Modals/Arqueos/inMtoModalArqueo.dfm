@@ -77,7 +77,7 @@
       Top = 18
       Width = 82
       Height = 35
-      Caption = 'Calc (F5)'
+      Caption = 'Recalcular (F5)'
       TabOrder = 2
       OnClick = btnRecalcularClick
     end

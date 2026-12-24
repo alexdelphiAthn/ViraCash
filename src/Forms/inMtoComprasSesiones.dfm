@@ -24,6 +24,7 @@
             object dbcSerieSes: TcxGridDBColumn
               Caption = 'Serie'
               DataBinding.FieldName = 'SERIE_SES'
+              MinWidth = 100
               Width = 145
             end
             object dbcNumeroSes: TcxGridDBColumn
@@ -1535,21 +1536,37 @@
               ExplicitTop = 0
               ExplicitWidth = 0
               ExplicitHeight = 370
-              object btnReintentarFotos: TcxButton
+              object pnlFotosProvisionales: TPanel
                 Left = 0
                 Top = 0
                 Width = 1082
-                Height = 30
+                Height = 38
                 Align = alTop
-                Caption = 'Reintentar migraci'#243'n de fotos'
+                BevelOuter = bvNone
                 TabOrder = 1
-                OnClick = btnReintentarFotosClick
+                object btnQuitarFoto: TcxButton
+                  Left = 4
+                  Top = 4
+                  Width = 150
+                  Height = 30
+                  Caption = 'Quitar foto'
+                  TabOrder = 0
+                end
+                object btnReintentarFotos: TcxButton
+                  Left = 160
+                  Top = 4
+                  Width = 260
+                  Height = 30
+                  Caption = 'Reintentar migraci'#243'n de fotos'
+                  TabOrder = 1
+                  OnClick = btnReintentarFotosClick
+                end
               end
               object cxgrdFotosProvisionales: TcxGrid
                 Left = 0
-                Top = 30
+                Top = 38
                 Width = 1082
-                Height = 380
+                Height = 372
                 Align = alClient
                 TabOrder = 0
                 ExplicitHeight = 340

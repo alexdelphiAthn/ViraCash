@@ -630,6 +630,7 @@ procedure TDatosInformeDocumento.ConfigurarLineas(
 var
   sSufijo, sPrecio, sVariante, sTallas, sDetalle: string;
   sDescuento, sModelo, sOrden, sTalla, sEsTalla, sProveedor: string;
+  sTotal: string;
 begin
   sSufijo := '_' + AConfig.PrefijoLineas;
   sModelo := 'L.CODIGO_ART' + sSufijo;
@@ -655,6 +656,12 @@ begin
       'AS DECIMAL(12,3)) ELSE LINEA END, LINEA';
   end;
   sPrecio := PrecioLinea(AConfig);
+  sTotal := 'ROUND(CANTIDAD' + sSufijo + ' * ' + sPrecio + ', 2)';
+  // El total guardado es el de la pantalla y lleva el ajuste de céntimos
+  // que cuadra las líneas con la base.
+  if (AConfig.Sentido = sdVenta) and
+     (AConfig.TipoDocumento = tdPresupuesto) then
+    sTotal := 'COALESCE(TOTAL' + sSufijo + ', ' + sTotal + ')';
   sDescuento := '';
   if (AConfig.Sentido = sdVenta) and
     (AConfig.TipoDocumento in [tdPresupuesto, tdPedido]) then
@@ -703,8 +710,7 @@ begin
     'CANTIDAD' + sSufijo + ' AS CANTIDAD, ' + sPrecio +
     ' AS PRECIO, ' + sDescuento +
     'PORCENTAJE_IVA' + sSufijo + ' AS IVA, ' +
-    'ROUND(CANTIDAD' + sSufijo + ' * ' + sPrecio +
-    ', 2) AS TOTAL FROM ' + AConfig.TablaLineas + ' L' +
+    sTotal + ' AS TOTAL FROM ' + AConfig.TablaLineas + ' L' +
     ' WHERE ' + AConfig.CampoSerieLinea + ' = :SERIE AND ' +
     AConfig.CampoNumeroLinea + ' = :NUMERO ORDER BY ' + sOrden;
 end;

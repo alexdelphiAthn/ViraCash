@@ -189,7 +189,7 @@ implementation
 
 uses
   System.Math, System.Variants, inLibMensajesVcl,
-  uGenericIfThen, inLibMsgArticulos;
+  uGenericIfThen, inLibMsgArticulos, inLibDesplegableRaton;
 
 type
   TControlFuentePropiedades = class(TControl);
@@ -798,6 +798,7 @@ begin
         Break;
       end;
   cb.Properties.OnEditValueChanged := Modificar;
+  AsegurarAperturaConRaton(cb);
   S.Ctrl := cb;
 end;
 
@@ -1404,6 +1405,7 @@ begin
         for Idx := 1 to cb.Properties.Items.Count - 1 do
           if Integer(cb.Properties.Items.Objects[Idx]) = AIdValor then
             cb.ItemIndex := Idx;
+      AsegurarAperturaConRaton(cb);
       F.Ctrl := cb;
     end;
     tvpTextoLibre:

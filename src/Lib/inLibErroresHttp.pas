@@ -25,6 +25,10 @@ function EsFalloTemporalTransporteHttp(
   const AError: Exception): Boolean;
 function EsEstadoHttpTemporal(
   AEstado: Integer): Boolean;
+// La RTL antepone su propio texto en inglés al de Windows, que ya viene en
+// el idioma del equipo: «Error sending data: (12029) No se pudo…». Devuelve
+// desde el código.
+function DetalleFalloTransporteHttp(const AMensaje: string): string;
 
 implementation
 
@@ -68,6 +72,16 @@ begin
             (AEstado = 502) or
             (AEstado = 503) or
             (AEstado = 504);
+end;
+
+function DetalleFalloTransporteHttp(const AMensaje: string): string;
+var
+  iCodigo: Integer;
+begin
+  Result := Trim(AMensaje);
+  iCodigo := Pos(': (', Result);
+  if iCodigo > 0 then
+    Result := Copy(Result, iCodigo + 2);
 end;
 
 end.

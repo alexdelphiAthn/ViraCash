@@ -100,6 +100,7 @@ type
     FEstado: IEstadoCola;
     FUsuario: string;
     FAvisoConfiguracion: Boolean;
+    function SegundosCiclo: Integer;
     procedure EsperarCiclo;
     procedure EsperarSegundos(ASegundos: Integer);
     procedure ProcesarPendientes;
@@ -131,6 +132,7 @@ type
 
 const
   CSegundosReintentoSinConexion = 300;
+  CFilasPorLectura = 10;
   cContenidoBase64Omitido =
     '[OMITIDO DEL HISTORIAL: CONTENIDO BINARIO/BASE64]';
   cContenidoSensibleOmitido =
@@ -534,15 +536,17 @@ begin
   end;
 end;
 
-procedure THiloVentasWsCola.EsperarCiclo;
-var
-  iSegundos: Integer;
+function THiloVentasWsCola.SegundosCiclo: Integer;
 begin
-  iSegundos :=
+  Result :=
     FParametrosApp.GetInt('appVentasWsSegundosCiclo', 60);
-  if iSegundos < 5 then
-    iSegundos := 5;
-  EsperarSegundos(iSegundos);
+  if Result < 5 then
+    Result := 5;
+end;
+
+procedure THiloVentasWsCola.EsperarCiclo;
+begin
+  EsperarSegundos(SegundosCiclo);
 end;
 
 procedure THiloVentasWsCola.EsperarSegundos(ASegundos: Integer);
@@ -567,6 +571,7 @@ end;
 procedure THiloVentasWsCola.ProcesarPendientes;
 var
   aPendientes: TArray<Int64>;
+  bSeguir: Boolean;
   iIndice: Integer;
   iHorasIncidencias: Integer;
 begin
@@ -591,16 +596,20 @@ begin
         FRegistradorIntentos := FSesion.RegistradorIntentos;
       end;
       FRepositorio.ReencolarProcesandoCaducadas;
-      aPendientes := FRepositorio.BuscarPendientes(10);
-      iIndice := 0;
-      while TVentasWsCola.Activa(FParametrosCaja) and
-            (iIndice <= High(aPendientes)) and (not Terminated) and
-            (not FContextoSesion.CerrandoAplicacion) do
-      begin
-        if not ProcesarFila(aPendientes[iIndice]) then
-          Break;
-        Inc(iIndice);
-      end;
+      // FZ-ISSUE-2396: envía todas las que tocan, no solo las diez
+      // primeras. La que falla queda aplazada y no se vuelve a leer.
+      repeat
+        aPendientes := FRepositorio.BuscarPendientes(CFilasPorLectura);
+        bSeguir := True;
+        iIndice := 0;
+        while bSeguir and (iIndice <= High(aPendientes)) do
+        begin
+          bSeguir := TVentasWsCola.Activa(FParametrosCaja) and
+            (not DebeCancelarEnvio) and
+            ProcesarFila(aPendientes[iIndice]);
+          Inc(iIndice);
+        end;
+      until (not bSeguir) or (Length(aPendientes) < CFilasPorLectura);
       if not DebeCancelarEnvio then
       begin
         iHorasIncidencias := HorasIncidenciasColas(FParametrosApp);
@@ -672,6 +681,7 @@ begin
       on E: EConexionHttpTemporal do
       begin
         GuardarError(AIdCola, E.Message, oFila.Intentos, False);
+        FRepositorio.AplazarPendientes(SegundosCiclo, E.Message, FUsuario);
         Result := False;
       end;
       on E: EPeticionHttpCancelada do
@@ -702,7 +712,7 @@ begin
   oIntento := Default(TIntentoVentasWsCola);
   oIntento.IdCola := AIdCola;
   oIntento.IdEvento := AFila.IdEvento;
-  oIntento.NumeroIntento := AFila.Intentos + 1;
+  oIntento.NumeroIntento := AFila.IntentosHechos + 1;
   oIntento.MetodoHttp := 'POST';
   oIntento.RecursoHttp := 'ventas/eventos.php';
   oIntento.Peticion := PeticionParaHistorial(AContenido);

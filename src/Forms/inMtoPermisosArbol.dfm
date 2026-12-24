@@ -117,7 +117,7 @@
           Left = 0
           Top = 338
           Width = 957
-          Height = 176
+          Height = 196
           Align = alBottom
           BevelOuter = bvNone
           TabOrder = 2
@@ -158,7 +158,7 @@
             Top = 72
             Caption = 'Modo de copia'
             TabOrder = 2
-            Height = 96
+            Height = 116
             Width = 470
           end
           object chkSoloMenu: TcxCheckBox

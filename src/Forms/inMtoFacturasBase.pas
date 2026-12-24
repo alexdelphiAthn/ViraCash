@@ -19,7 +19,8 @@ interface
 uses
   inLibPivoteVentaCalculo,
   Windows, Messages, SysUtils, Variants, Classes, Graphics, Controls, Forms,
-  Dialogs, inMtoDocumento, cxGraphics, cxControls, cxLookAndFeels,
+  Dialogs, inMtoDocumento, cxGraphics, dxDPIAwareUtils, cxControls,
+  cxLookAndFeels,
   cxLookAndFeelPainters, cxStyles, dxSkinsCore, dxSkinBlue,  System.StrUtils,
   dxSkinscxPCPainter, cxCustomData, cxFilter, cxData, cxDataStorage,
   cxEdit, cxNavigator, DB, cxDBData, cxContainer, System.UITypes,
@@ -604,6 +605,14 @@ type
     FTextoCliente, FTextoFormaPago, FTextoAlmacen: TColor;
     FAsignadosCliente, FAsignadosFormaPago,
       FAsignadosAlmacen: TcxContainerStyleValues;
+    // Títulos de la ficha mientras es borrador, ya traducidos.
+    FTitulosBorrador: TArray<string>;
+    FTitulosEmitida: Boolean;
+    FTituloLineasInicial: string;
+    function LeerTitulosFicha: TArray<string>;
+    procedure EscribirTitulosFicha(const ATitulos: TArray<string>);
+    procedure AplicarTitulosEmision(AEmitida: Boolean);
+    procedure AplicarTituloLineasEmision;
     procedure PrepararAvisosReferencias;
     procedure PrepararVentanaReferencias;
     procedure ActualizarVentanaReferencias;
@@ -626,6 +635,8 @@ type
     procedure ConfigurarTrazabilidadVenta;
     procedure ConstruirModoEntrada;
     procedure CrearColumnasHostFactura;
+    procedure AjustarColumnasATitulo;
+    function FacturaSinVencimientos: Boolean;
     procedure cxgrdLineasFacturaEnter(Sender: TObject);
     procedure cxgrdLineasFacturaExit(Sender: TObject);
     // Salida del editor de articulo/atributo/SKU: restaura el EnterAsTab
@@ -1161,6 +1172,7 @@ begin
           Configuracion,
           Controles);
         AFormulario.AplicarBloqueoSubsanacion(AEstado.Subsanando);
+        AFormulario.AplicarTitulosEmision(AEstado.Emitida);
       end;
     oOperacionesVista.AplicarModoEntrada :=
       procedure(AModo: TModoEntradaFactura)
@@ -1380,6 +1392,12 @@ begin
   Result.LookupAtributos :=
     AFormulario.FDependenciasInyeccion.Lineas.Articulos.Atributos;
   Result.UsarCombosAtributos := True;
+  // FZ-ISSUE-2091: como en pedidos y albaranes. Al repartir el ancho de la
+  // ventana, los títulos se cortaban por mucho que se ensancharan.
+  Result.DesplazamientoHorizontal := True;
+  // FZ-ISSUE-2154: Color y Talla salen del SKU de la línea; los campos de
+  // atributos se vacían al cancelar y no se rellenan si no se puede editar.
+  Result.AtributosDesdeSku := True;
   Result.BuscarSoloPadresEnDesglose := True;
   if AFormulario.dmmFacturas.unqryTablaG.FindField(
     'CODIGO_ALM_FAC') <> nil then
@@ -1449,6 +1467,22 @@ begin
           ListarNombresAtributosGlobales);
     end;
   end;
+  AFormulario.AplicarTituloLineasEmision;
+end;
+
+// Sin permiso de costes la columna queda sin dato: esta rejilla se rehace al
+// cambiar de modo y la disposición guardada podría volver a mostrarla.
+procedure RestringirUltimaCompraFactura(AFormulario: TfrmMtoFacturasBase);
+var
+  oColumna: TcxGridDBColumn;
+begin
+  oColumna := AFormulario.ctbPRECIO_ULT_COMPRA_FACTURA_LINEA;
+  if Assigned(oColumna) and not PuedeVerCostes(AFormulario.Permisos) then
+  begin
+    oColumna.DataBinding.FieldName := '';
+    oColumna.Visible := False;
+    oColumna.VisibleForCustomization := False;
+  end;
 end;
 
 procedure AsignarColumnasFacturaVcl(
@@ -1468,6 +1502,7 @@ begin
     AColumnas.RazonSocialProveedor;
   AFormulario.ctbPRECIO_ULT_COMPRA_FACTURA_LINEA :=
     AColumnas.PrecioUltimaCompra;
+  RestringirUltimaCompraFactura(AFormulario);
   AFormulario.ctbDESCRIPCION_ARTICULO_FACTURA_LINEA :=
     AColumnas.DescripcionArticulo;
   AFormulario.ctbTIPO_CANTIDAD_ARTICULO_FACTURA_LINEA :=
@@ -2097,6 +2132,11 @@ begin
     CrearConfiguracionDocumento(tdFactura, sdVenta));
   AsignarVistaLineasDocumento(tvLineasFactura);
   inherited;
+  RestringirUltimaCompraFactura(Self);
+  if not PuedeVerCostes(Permisos) then
+    RestringirColumnas([
+      tvMovimientosFac.GetColumnByFieldName('PRECIO_MEDIO_MOV'),
+      tvMovimientosFac.GetColumnByFieldName('TOTAL_COSTE_MOV')]);
   // Otros, la menos usada, va la última.
   tsOtros.PageIndex := pcDetail.PageCount - 1;
   dmmFacturas := TdmFacturas(AsegurarDataModuleDocumento(
@@ -2646,9 +2686,97 @@ function TfrmMtoFacturasBase.AbrirListadoAlCrear: Boolean;
 begin
   Result := True;
 end;
-procedure TfrmMtoFacturasBase.AplicarEtiquetas;
+
+// FZ-ISSUE-2092: una factura emitida se seguía llamando «borrador».
+function TfrmMtoFacturasBase.LeerTitulosFicha: TArray<string>;
 begin
+  Result := [tsCabecera.Caption, lblNroFactura.Caption,
+    lblSerieFactura.Caption, lblTipoFactura.Caption,
+    lblVendedorFactura.Caption, lblFaseFactura.Caption,
+    chkConsolidada.Caption];
+end;
+
+procedure TfrmMtoFacturasBase.EscribirTitulosFicha(
+  const ATitulos: TArray<string>);
+begin
+  tsCabecera.Caption := ATitulos[0];
+  lblNroFactura.Caption := ATitulos[1];
+  lblSerieFactura.Caption := ATitulos[2];
+  lblTipoFactura.Caption := ATitulos[3];
+  lblVendedorFactura.Caption := ATitulos[4];
+  lblFaseFactura.Caption := ATitulos[5];
+  chkConsolidada.Caption := ATitulos[6];
+end;
+
+procedure TfrmMtoFacturasBase.AplicarTitulosEmision(AEmitida: Boolean);
+begin
+  if Length(FTitulosBorrador) = 0 then
+    FTitulosBorrador := LeerTitulosFicha;
+  if AEmitida <> FTitulosEmitida then
+  begin
+    FTitulosEmitida := AEmitida;
+    if AEmitida then
+      EscribirTitulosFicha([SCaptionCabeceraFacturaEmitida,
+        SCaptionNumeroFacturaEmitida, SCaptionSerieFacturaEmitida,
+        SCaptionTipoFacturaEmitida, SCaptionVendedorFacturaEmitida,
+        SCaptionFaseFacturaEmitida, SCaptionFacturaEstaEmitida])
+    else
+      EscribirTitulosFicha(FTitulosBorrador);
+    AplicarTituloLineasEmision;
+  end;
+end;
+
+// El título de las líneas depende además del modo de entrada.
+procedure TfrmMtoFacturasBase.AplicarTituloLineasEmision;
+var
+  aBorrador, aEmitida: TArray<string>;
+  bConModo: Boolean;
+  i: Integer;
+  sTitulo: string;
+begin
+  aBorrador := [SCaptionTabLineasBorradorSku,
+    SCaptionTabLineasBorradorDesglose,
+    SCaptionTabLineasBorradorTallasHoriz];
+  aEmitida := [SCaptionTabLineasFacturaSku,
+    SCaptionTabLineasFacturaDesglose,
+    SCaptionTabLineasFacturaTallasHoriz];
+  sTitulo := tsLineasFactura.Caption;
+  bConModo := False;
+  for i := 0 to High(aBorrador) do
+  begin
+    if (sTitulo = aBorrador[i]) or (sTitulo = aEmitida[i]) then
+    begin
+      bConModo := True;
+      if FTitulosEmitida then
+        tsLineasFactura.Caption := aEmitida[i]
+      else
+        tsLineasFactura.Caption := aBorrador[i];
+    end;
+  end;
+  // Hasta entrar en las líneas la pestaña lleva el título del diseño.
+  if not bConModo then
+  begin
+    if FTitulosEmitida and (sTitulo <> SCaptionTabLineasFactura) then
+    begin
+      FTituloLineasInicial := sTitulo;
+      tsLineasFactura.Caption := SCaptionTabLineasFactura;
+    end
+    else if not FTitulosEmitida and
+            (sTitulo = SCaptionTabLineasFactura) then
+      tsLineasFactura.Caption := FTituloLineasInicial;
+  end;
+end;
+
+procedure TfrmMtoFacturasBase.AplicarEtiquetas;
+var
+  bEmitida: Boolean;
+begin
+  // La traducción se aplica sobre los títulos de borrador.
+  bEmitida := FTitulosEmitida;
+  AplicarTitulosEmision(False);
   inherited;
+  FTitulosBorrador := LeerTitulosFicha;
+  AplicarTitulosEmision(bEmitida);
   // Corrige también los perfiles que guardaron el nombre técnico del país.
   dbcGrdDBTabPrinNOMBRE_PAIS_CLIENTE_FACTURA.Caption :=
     SCaptionPaisClienteBorrador;
@@ -2656,6 +2784,8 @@ begin
   // desde el perfil (por defecto visibles). Reimponemos nuestras reglas.
   if Assigned(FPresentadorLineas) then
     FPresentadorLineas.ReaplicarVisibilidad;
+  // También antes de entrar en la rejilla, con las columnas del diseño.
+  AjustarColumnasATitulo;
   AplicarOrigenCobrosFacturaVcl(Self);
   // La traducción repone los títulos del DFM (&4_Otros...).
   NumerarPestanasAtajo(pcDetail);
@@ -2957,7 +3087,12 @@ begin
 end;
 
 procedure TfrmMtoFacturasBase.cxgrdLineasFacturaEnter(Sender: TObject);
+var
+  bEnCelda: Boolean;
 begin
+  // FZ-ISSUE-2275: antes de tocar la rejilla, con las columnas como las ve
+  // quien pulsa.
+  bEnCelda := PulsandoCeldaDocumento(tvLineasFactura);
   if Assigned(FPresentadorLineas) and
      FPresentadorLineas.AsegurarCabeceraPersistida then
   begin
@@ -2966,7 +3101,8 @@ begin
     if not FColsModoConstruido then
       ConstruirModoEntrada;
     FPresentadorLineas.AsegurarPrimeraLinea;
-    if Assigned(FModoEntrada) and dmmFacturas.PermiteEditarFactura then
+    if Assigned(FModoEntrada) and dmmFacturas.PermiteEditarFactura and
+       not bEnCelda then
       FModoEntrada.MostrarEditor;
   end;
 end;
@@ -3277,6 +3413,8 @@ begin
     // Reglas de visibilidad e ImpIncl sobre las columnas recreadas.
     FPresentadorLineas.ReaplicarVisibilidad;
     dmmFacturas.dsLinFacStateChange(dmmFacturas.dsLinFac);
+    // Al final: hasta aquí cambian los títulos y se añaden columnas.
+    AjustarColumnasATitulo;
     if oErrorAtributos <> nil then
       raise oErrorAtributos;
   end;
@@ -3313,6 +3451,25 @@ begin
       end);
 end;
 
+// FZ-ISSUE-2091: los títulos cortados dejaban dos columnas «Precio Ud.»
+// iguales. Solo ensancha: una anchura menor que el título no se respeta.
+procedure TfrmMtoFacturasBase.AjustarColumnasATitulo;
+const
+  MARGEN_TITULO_COLUMNA = 24;
+var
+  i, iAncho: Integer;
+  oEstilo: TcxViewParams;
+begin
+  for i := 0 to tvLineasFactura.ColumnCount - 1 do
+  begin
+    tvLineasFactura.Columns[i].Styles.GetHeaderParams(oEstilo);
+    iAncho := cxTextWidth(oEstilo.Font, tvLineasFactura.Columns[i].Caption) +
+      dxGetScaleFactor(cxgrdLineasFactura).Apply(MARGEN_TITULO_COLUMNA);
+    if tvLineasFactura.Columns[i].Width < iAncho then
+      tvLineasFactura.Columns[i].Width := iAncho;
+  end;
+end;
+
 procedure TfrmMtoFacturasBase.
   btnCODIGO_EMPRESA_FACTURAPropertiesEditValueChanged(
   Sender: TObject);
@@ -3331,15 +3488,31 @@ begin
   end;
 end;
 
+// Factura de venta mayor con forma de pago e importe y sin efectos.
+function TfrmMtoFacturasBase.FacturaSinVencimientos: Boolean;
+var
+  oFactura: TDataSet;
+begin
+  oFactura := dsTablaG.DataSet;
+  Result := (Trim(oFactura.FieldByName('FORMA_PAGO_FAC').AsString) <> '') and
+    (oFactura.FieldByName('TOTAL_LIQUIDO_FAC').AsCurrency <> 0);
+  if Result then
+  begin
+    dmmFacturas.RefrescarEfectosVenta;
+    Result := dmmFacturas.unqryEfectosVenta.IsEmpty and
+      (not SameText(oFactura.FieldByName('TIPO_FAC').AsString,
+         'RECTIFICATIVA') or
+       not AbonoConCarteraResuelta(ConexionPrincipal,
+         oFactura.FieldByName('SERIE_FAC').AsString,
+         oFactura.FieldByName('NUMERO_FAC').AsString));
+  end;
+end;
+
 procedure TfrmMtoFacturasBase.btnConsolidarClick(Sender: TObject);
-resourcestring
-  SAvisoFacturaConsolidadaSinEfectos =
-    'La factura se ha consolidado sin vencimientos. Usa Generar efectos ' +
-    'en la pestaña Efectos para registrarlos.';
 var
   oFactura: TDataSet;
   sSerie, sNumero: string;
-  bAvisar: Boolean;
+  bAvisar, bSeguir: Boolean;
 begin
   dmmFacturas.CompletarClienteBorrador;
   oFactura := dsTablaG.DataSet;
@@ -3351,20 +3524,28 @@ begin
     sSerie := oFactura.FieldByName('SERIE_FAC').AsString;
     sNumero := oFactura.FieldByName('NUMERO_FAC').AsString;
   end;
-  TCoordinadorConsolidacionFacturaVcl.Ejecutar(
-    CrearContextoConsolidacionFacturaVcl(Self));
+  bSeguir := True;
+  // FZ-ISSUE-2156: se avisa mientras la factura aún se puede cambiar. Los
+  // efectos de un abono solo se generan una vez emitido: ese avisa después.
+  if bAvisar and not SameText(oFactura.FieldByName('TIPO_FAC').AsString,
+    'RECTIFICATIVA') then
+  begin
+    bAvisar := False;
+    if FacturaSinVencimientos then
+      bSeguir := MessageDlg_fza(SPreguntaConsolidarSinEfectos,
+        mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes;
+    if not bSeguir and tsRecibos.TabVisible then
+      pcDetail.ActivePage := tsRecibos;
+  end;
+  if bSeguir then
+    TCoordinadorConsolidacionFacturaVcl.Ejecutar(
+      CrearContextoConsolidacionFacturaVcl(Self));
   if bAvisar and oFactura.Active and not oFactura.IsEmpty and
      SameText(oFactura.FieldByName('SERIE_FAC').AsString, sSerie) and
      SameText(oFactura.FieldByName('NUMERO_FAC').AsString, sNumero) and
-     (oFactura.FieldByName('ESCONSOLIDADA_FAC').AsString = 'S') and
-     (Trim(oFactura.FieldByName('FORMA_PAGO_FAC').AsString) <> '') and
-     (oFactura.FieldByName('TOTAL_LIQUIDO_FAC').AsCurrency <> 0) then
+     (oFactura.FieldByName('ESCONSOLIDADA_FAC').AsString = 'S') then
   begin
-    dmmFacturas.RefrescarEfectosVenta;
-    if dmmFacturas.unqryEfectosVenta.IsEmpty and
-       (not SameText(oFactura.FieldByName('TIPO_FAC').AsString,
-         'RECTIFICATIVA') or not AbonoConCarteraResuelta(
-           ConexionPrincipal, sSerie, sNumero)) then
+    if FacturaSinVencimientos then
       ShowMessage_fza(SAvisoFacturaConsolidadaSinEfectos);
   end;
 end;

@@ -43,6 +43,7 @@
       'FROM vi_contadores'
       '')
     Active = True
+    AfterInsert = unqryTablaGAfterInsert
     Left = 24
   end
 end

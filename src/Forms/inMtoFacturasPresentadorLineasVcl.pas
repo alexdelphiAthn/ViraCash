@@ -536,6 +536,7 @@ end;
 procedure TPresentadorLineasFacturaVcl.AplicarEdicionPrecios(
   Sender: TObject);
 var
+  bIncluidos: Boolean;
   dsLineas: TDataSource;
 begin
   if Assigned(FContexto.DataModule) then
@@ -543,21 +544,26 @@ begin
     dsLineas := FContexto.DataModule.dsLinFac;
     if dsLineas.State in [dsEdit, dsInsert, dsBrowse] then
     begin
-      // Factura con impuestos incluidos: solo es editable el c/IVA.
-      if SameText(dsLineas.DataSet.FieldByName(fimpcl).AsString, 'S') then
+      bIncluidos := SameText(
+        dsLineas.DataSet.FieldByName(fimpcl).AsString, 'S');
+      // FZ-ISSUE-2090: con impuestos incluidos también se puede escribir
+      // el precio sin IVA; el PVP se calcula a partir de él.
+      if bIncluidos then
       begin
-        FColumnas.PrecioSinIva.Properties.ReadOnly := True;
+        FColumnas.PrecioSinIva.Properties.ReadOnly := False;
         FColumnas.PrecioConIva.Properties.ReadOnly := False;
-        FColumnas.TotalSinIva.Visible := False;
-        FColumnas.TotalConIva.Visible := True;
       end
       else
       begin
         FColumnas.PrecioConIva.Properties.ReadOnly := True;
         FColumnas.PrecioSinIva.Properties.ReadOnly := False;
-        FColumnas.TotalSinIva.Visible := True;
-        FColumnas.TotalConIva.Visible := False;
       end;
+      // FZ-ISSUE-2091: los dos totales a la vista. Cambiar de columna según
+      // la línea enfocada hacía que la misma columna cambiara de título.
+      FColumnas.TotalSinIva.Visible := True;
+      FColumnas.TotalConIva.Visible := True;
+      FColumnas.TotalSinIva.Properties.ReadOnly := bIncluidos;
+      FColumnas.TotalConIva.Properties.ReadOnly := not bIncluidos;
     end;
   end;
 end;

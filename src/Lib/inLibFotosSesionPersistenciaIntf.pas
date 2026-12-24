@@ -63,6 +63,10 @@ type
     procedure EliminarFotosSesionLinea(
       const ASerieSesion, ANumeroSesion: string;
       ALinea: Integer);
+    function ContarFotosSesion(
+      const ASerieSesion, ANumeroSesion: string): Integer;
+    function NombreFotoSesionEnUso(
+      const ASerieSesion, ANumeroSesion, ANombre: string): Boolean;
   end;
 
 implementation

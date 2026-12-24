@@ -65,6 +65,8 @@ type
     ActualizarReloj: TActualizarRelojCierreCaja;
     LeerFecha: TLeerFechaCierreCaja;
     PresentarResultado: TPresentarResultadoCierreCaja;
+    // Vuelve a pintar el total de la venta que queda detrás del cobro.
+    RefrescarTotal: TProc;
     ValidarEmpleado: TValidarEmpleadoCierreCaja;
     ValidarLotes: TProc;
     ConfirmarLotesDevolucion: TProc;
@@ -95,6 +97,7 @@ type
       out AFormulario: TfrmMtoCajaFaseCobro;
       out ATotales: TFacturaTotales;
       const AAplicarPromocion: TFunc<TDatosCarnetCaja>;
+      const AOrigenDescuento: TFunc<string>;
       AAlPedirVale: TNotifyEvent): Boolean; static;
     class function ConstruirSolicitud(
       const AContexto: TContextoCierreVentaCajaVcl;
@@ -157,7 +160,7 @@ uses
   inLibFormatoDocumento, UniDataFormatoDocumentoRepositorio,
   inLibMsgComun,
   System.UITypes, System.Generics.Collections, Vcl.Dialogs,
-  inLibIdiomaConsultoria, inLibFaseCobro,
+  inLibIdiomaConsultoria, inLibFaseCobro, inLibPromocionTicket,
   inLibCajaLotes,
   inLibErroresBBDD, inLibMensajesVcl, inLibMsgCaja,
   inLibCajaVentaOperacion, inLibCajaDescuentos,
@@ -186,6 +189,7 @@ type
     function AdmitePromocion: Boolean;
     procedure PedirVale(Sender: TObject);
     function CalcularPromocion: TDatosCarnetCaja;
+    function OrigenDescuento: string;
     procedure RestaurarPromocion;
     procedure EnfocarAtributo(AOrden: Integer);
     function ConfirmarDevolucionConValeCanjeado: Boolean;
@@ -410,6 +414,8 @@ begin
       FRespaldoPromocion.Capturar(TClientDataSet(FContexto.Cabecera), oLineas);
       FPromocionAplicada := True;
       AplicarPromocionTpv(oLineas, aDescuentos);
+      if Assigned(FContexto.RefrescarTotal) then
+        FContexto.RefrescarTotal();
     end;
   end
   else if (FContexto.Lineas is TClientDataSet) and
@@ -441,6 +447,17 @@ begin
   Result := FCarnet;
 end;
 
+// FZ-ISSUE-2122: qué ha rebajado la venta al abrir el cobro.
+function TSesionCierreVentaCajaVcl.OrigenDescuento: string;
+begin
+  Result := '';
+  if FCanje.Codigo <> '' then
+    Result := SCaptionDtoValePromocionalCobroCaja
+  else if NombrePromocionRegla(FReglaDescuentoPromocion) <> '' then
+    Result := Format(SCaptionDtoPromocionCobroCaja,
+      [NombrePromocionRegla(FReglaDescuentoPromocion)]);
+end;
+
 procedure TSesionCierreVentaCajaVcl.RestaurarPromocion;
 begin
   if FPromocionAplicada then
@@ -448,6 +465,8 @@ begin
     FRespaldoPromocion.Restaurar(TClientDataSet(FContexto.Cabecera),
       TClientDataSet(FContexto.Lineas));
     FPromocionAplicada := False;
+    if Assigned(FContexto.RefrescarTotal) then
+      FContexto.RefrescarTotal();
   end;
 end;
 
@@ -514,7 +533,7 @@ begin
       repeat
         Result := TCoordinadorCierreVentaCajaVcl.PrepararFaseCobro(
           FContexto, FFormulario, FTotales, CalcularPromocion,
-          oAlPedirVale);
+          OrigenDescuento, oAlPedirVale);
         bPedirVale := Assigned(FFormulario) and
           (FFormulario.ModalResult = mrRetry);
         if bPedirVale then
@@ -865,6 +884,7 @@ class function TCoordinadorCierreVentaCajaVcl.PrepararFaseCobro(
   out AFormulario: TfrmMtoCajaFaseCobro;
   out ATotales: TFacturaTotales;
   const AAplicarPromocion: TFunc<TDatosCarnetCaja>;
+  const AOrigenDescuento: TFunc<string>;
   AAlPedirVale: TNotifyEvent): Boolean;
 var
   Documento: TDocumentoOrigenDevolucionCaja;
@@ -916,6 +936,7 @@ begin
       AContexto.Propietario,
       AContexto.DependenciasFaseCobro);
     AFormulario.DatosCobro.Carnet := Carnet;
+    AFormulario.OrigenDescuento := AOrigenDescuento();
     ConfigurarFaseCobro(AContexto, AFormulario, ATotales);
     AFormulario.ConfigurarValePromocional(
       TextoConsultoria('Vale promocional…'), AAlPedirVale);

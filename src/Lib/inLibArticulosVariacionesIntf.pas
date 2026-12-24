@@ -16,7 +16,7 @@ unit inLibArticulosVariacionesIntf;
 interface
 
 uses
-  Vcl.Forms;
+  System.Classes, Vcl.Forms;
 
 type
   ILecturaSkuArticulosVariaciones = interface
@@ -52,6 +52,8 @@ type
     function Validar: string;
     function ObtenerCodigoArticulo: string;
     function EstaModificado: Boolean;
+    // Avisa cuando el usuario elige otra colección en algún atributo.
+    procedure AsignarAlModificar(AEvento: TNotifyEvent);
     procedure ActualizarIdioma;
   end;
   IArticulosVariaciones = interface

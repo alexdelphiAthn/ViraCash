@@ -1578,7 +1578,6 @@
                 Top = 104
                 DataBinding.DataField = 'PORCENTAJE_RETENCION_PRV'
                 DataBinding.DataSource = dsTablaG
-                Properties.MaxValue = 100.000000000000000000
                 Properties.ValueType = vtFloat
                 TabOrder = 6
                 Width = 100

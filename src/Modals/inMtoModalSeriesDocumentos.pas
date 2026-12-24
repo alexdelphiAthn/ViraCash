@@ -37,8 +37,8 @@ type
     cbbCaja: TcxLookupComboBox;
     lblSerieTokenizada: TcxLabel;
     txtSerieTokenizada: TcxTextEdit;
+    lblIncluirToken: TcxLabel;
     lblLeyendaTokens: TcxLabel;
-    lblCalendario: TcxLabel;
     lblSerieFija: TcxLabel;
     lblLeyendaSubtipos: TcxLabel;
     btnAceptar: TcxButton;

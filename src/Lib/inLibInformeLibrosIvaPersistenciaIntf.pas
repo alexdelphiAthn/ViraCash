@@ -59,6 +59,16 @@ type
   // FZ-ISSUE-733: misma forma para las facturas aún ABIERTAS (borradores).
   TFacturasAbiertasLibrosIva = TFacturasSinNumeroProveedorLibrosIva;
 
+  // FZ-ISSUE-2283: ticket fuera del libro y la factura que lo sustituye.
+  TTicketSustituidoLibrosIva = record
+    Empresa: string;
+    Ticket: string;
+    Fecha: TDateTime;
+    Factura: string;
+  end;
+
+  TTicketsSustituidosLibrosIva = TArray<TTicketSustituidoLibrosIva>;
+
   IResultadoInformeLibrosIva = interface
     ['{3E0B7D52-61C4-4B8A-9C1F-8A2D5E7F4B10}']
     function Detalle: TDataSet;
@@ -78,11 +88,18 @@ type
     function ListarFacturasSinNumeroProveedor(
       const ACriterios: TCriteriosInformeLibrosIva
     ): TFacturasSinNumeroProveedorLibrosIva;
+    // FZ-ISSUE-2244: las que no llevan el NIF del proveedor.
+    function ListarFacturasSinNifProveedor(
+      const ACriterios: TCriteriosInformeLibrosIva
+    ): TFacturasSinNumeroProveedorLibrosIva;
     // FZ-ISSUE-733: facturas de compra del libro soportado que siguen
     // ABIERTAS (borradores sin cerrar). Entran en el libro igualmente.
     function ListarFacturasAbiertas(
       const ACriterios: TCriteriosInformeLibrosIva
     ): TFacturasAbiertasLibrosIva;
+    function ListarTicketsSustituidos(
+      const ACriterios: TCriteriosInformeLibrosIva
+    ): TTicketsSustituidosLibrosIva;
   end;
 
 implementation

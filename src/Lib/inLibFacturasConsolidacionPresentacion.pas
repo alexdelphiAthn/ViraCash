@@ -40,6 +40,8 @@ function PrepararConsolidacionFactura(
   const AValidacion: TResultadoOperacionFactura;
   const ASerie, ANumero: string
 ): TPreparacionConsolidacionFactura;
+var
+  sPregunta: string;
 begin
   Result := Default(TPreparacionConsolidacionFactura);
   if not AValidacion.Exito then
@@ -49,9 +51,13 @@ begin
   else
   begin
     Result.EsValida := True;
+    // FZ-ISSUE-2092: sin Verifactu no se lanza nada fiscalmente.
+    sPregunta := SPreguntaLanzarBorradorFiscal;
+    if AValidacion.SinVerifactu then
+      sPregunta := SPreguntaEmitirFacturaSinVerifactu;
     Result.PreguntaConfirmacion := FormatearMensajeDocumentos(
       AValidacion.FormatoDocumento,
-      SPreguntaLanzarBorradorFiscal,
+      sPregunta,
       [ASerie, ANumero]);
   end;
 end;

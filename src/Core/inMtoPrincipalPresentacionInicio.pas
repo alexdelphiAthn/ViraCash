@@ -51,6 +51,7 @@ type
     FAnchoCompacto: Integer;
     FAnchoBarraEstado: Integer;
     FAltoBarraEstado: Integer;
+    FAltoPie: Integer;
     FEstadoNormal: TWindowState;
     FLimitesNormales: TRect;
     FBordeNormal: TFormBorderStyle;
@@ -86,7 +87,9 @@ type
     procedure CentrarFondo;
     procedure ActualizarFondo;
     procedure ConfigurarModoVentanas(const AModo: string);
-    procedure AjustarTamanoPrincipal(AAnchoBarra, AAltoBarra: Integer);
+    // AAltoPie: lo que ocupa el progreso de una operación, si se ve.
+    procedure AjustarTamanoPrincipal(
+      AAnchoBarra, AAltoBarra, AAltoPie: Integer);
     property Compacta: Boolean read FCompacta;
     procedure CerrarSplash(AMinimoMs: Integer);
     procedure AplicarTitulo(
@@ -514,12 +517,13 @@ begin
     finally
       FAjustandoTamano := False;
     end;
-    AjustarTamanoPrincipal(FAnchoBarraEstado, FAltoBarraEstado);
+    AjustarTamanoPrincipal(
+      FAnchoBarraEstado, FAltoBarraEstado, FAltoPie);
   end;
 end;
 
 procedure TPresentacionInicioPrincipal.AjustarTamanoPrincipal(
-  AAnchoBarra, AAltoBarra: Integer);
+  AAnchoBarra, AAltoBarra, AAltoPie: Integer);
 var
   Principal: TForm;
   Area, Item: TRect;
@@ -530,6 +534,7 @@ begin
     FAnchoBarraEstado := AAnchoBarra;
   if AAltoBarra > 0 then
     FAltoBarraEstado := AAltoBarra;
+  FAltoPie := AAltoPie;
   if not FAjustandoTamano and (FAnchoBarraEstado > 0) and
      (FAltoBarraEstado > 0) and (FOwner is TForm) then
   begin
@@ -547,7 +552,10 @@ begin
       Ancho := Min(Area.Width, Max(FAnchoBarraEstado,
         AnchoMenu + Principal.ScaleValue(16)) +
         Principal.Width - Principal.ClientWidth);
-      Alto := FAltoBarraEstado + Principal.Height - Principal.ClientHeight;
+      // FZ-ISSUE-2400: con ventanas sueltas, la principal se queda en el
+      // menú y la barra de estado; el progreso de la copia no cabía.
+      Alto := FAltoBarraEstado + FAltoPie +
+        Principal.Height - Principal.ClientHeight;
       FAjustandoTamano := True;
       try
         if FCompacta then

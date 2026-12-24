@@ -146,6 +146,7 @@ type
     // LineaActualPendientePartida (el pie se repinta a menudo).
     FSkuPartidaConsultado: string;
     FPidePartidaConsultado: Boolean;
+    FUltimaIdentidadLinea: Integer;
     // FZ-ISSUE-324: unidad de medida por artículo (cache de la sesión)
     FUnidadesArticulo: TDictionary<string, TUnidadLineaTicketTraspaso>;
     FConsultaUnidad: TUniQuery;
@@ -397,6 +398,10 @@ type
     // Devuelve el detalle de las lineas que superan el stock del almacen.
     // Vacio indica que todas disponen de stock suficiente.
     function ObtenerAvisoStockOrigen(const AAlmacenOrigen: string): string;
+    // Artículos que ya están en otra reposición de las ventas del periodo.
+    // Vacío si no hay ninguno.
+    function ObtenerAvisoReposicionRepetida(
+      const ADesde, AHasta: TDateTime): string;
     // Graba el traspaso directo: par salida+entrada por línea + operación
     // de caja TR/AT, todo en una transacción. Devuelve el nº de operación.
     function GrabarTraspaso(const AAlmacenDestino: string;
@@ -546,6 +551,10 @@ uses
   UniDataResolutorSkuRecuento,
   inLibLineaSku, inLibArticulosAtributosIntf,
   UniDataArticulosAtributosRepositorio, UniDataTraspasoOpeRepositorio;
+
+const
+  // Distingue las líneas en memoria; no se graba ni se muestra.
+  CAMPO_IDENTIDAD_LINEA = 'IDENTIDAD_LINEA';
 
 resourcestring
   SErrorRecepcionSinUnidades =
@@ -802,7 +811,8 @@ begin
   if Assigned(AConfig.Lectura) then
   begin
     rConfig := AConfig;
-  rConfig.PermitirLoteEnSalida := True;
+    rConfig.PermitirLoteEnSalida := True;
+    rConfig.CampoIdentidad := CAMPO_IDENTIDAD_LINEA;
     rConfig.DesglosarLinea :=
       procedure(ALinea: TDataSet;
         const AAsignaciones: TArray<TAsignacionLote>)
@@ -862,7 +872,8 @@ begin
       begin
         ALinea.Append;
         for oCampo in ALinea.Fields do
-          oCampo.Value := aValores[oCampo.Index];
+          if not SameText(oCampo.FieldName, CAMPO_IDENTIDAD_LINEA) then
+            oCampo.Value := aValores[oCampo.Index];
         ALinea.FieldByName('CANTIDAD').AsFloat := rAsignacion.Cantidad;
         ALinea.FieldByName('CANTIDAD_PEDIDA').AsFloat :=
           rAsignacion.Cantidad;
@@ -1239,6 +1250,8 @@ begin
   Add('UNIDAD', ftString, 20);
   Add('DECIMALES_UNIDAD', ftInteger, 0);
   Add('ESUNIDADES', ftString, 1);
+  // FZ-ISSUE-2348: las líneas dadas de alta a mano no llevan LINEA.
+  Add(CAMPO_IDENTIDAD_LINEA, ftInteger, 0);
   cdsLineas.CreateDataSet;
   cdsLineas.FieldByName('STOCK_DESTINO').Alignment := taCenter;
   cdsLineas.FieldByName('STOCK_ORIGEN').Alignment := taCenter;
@@ -1265,6 +1278,9 @@ end;
 procedure TdmTraspaso.cdsLineasNewRecord(DataSet: TDataSet);
 begin
   DataSet.FieldByName('CANTIDAD').AsFloat := 1;
+  Inc(FUltimaIdentidadLinea);
+  DataSet.FieldByName(CAMPO_IDENTIDAD_LINEA).AsInteger :=
+    FUltimaIdentidadLinea;
 end;
 
 procedure TdmTraspaso.CargarNombresAlmacenes(
@@ -1782,6 +1798,67 @@ begin
   Result := AvisoStockOrigenEnFecha(AAlmacenOrigen, 0);
 end;
 
+function TdmTraspaso.ObtenerAvisoReposicionRepetida(
+  const ADesde, AHasta: TDateTime): string;
+var
+  oConsulta: TUniQuery;
+  oSkus: TStringList;
+  sSku: string;
+begin
+  Result := '';
+  oSkus := TStringList.Create;
+  oConsulta := TUniQuery.Create(nil);
+  try
+    oSkus.CaseSensitive := False;
+    cdsLineas.First;
+    while not cdsLineas.Eof do
+    begin
+      if cdsLineas.FieldByName('CANTIDAD').AsFloat > 0 then
+        oSkus.Add(Trim(cdsLineas.FieldByName('CODIGO_UNIDAD').AsString));
+      cdsLineas.Next;
+    end;
+    cdsLineas.First;
+    oConsulta.Connection := FConexion;
+    // Vale cualquier origen: es la misma venta pedida dos veces.
+    oConsulta.SQL.Text :=
+      'SELECT L.CODIGO_UNIDAD_TRSOLLIN AS SKU, ' +
+      '  SUM(L.CANTIDAD_PEDIDA_TRSOLLIN) AS PEDIDAS, ' +
+      '  GROUP_CONCAT(DISTINCT CONCAT(S.SERIE_TRSOL, ''/'', ' +
+      '    S.NUMERO_TRSOL) ORDER BY S.SERIE_TRSOL, S.NUMERO_TRSOL ' +
+      '    SEPARATOR '', '') AS DOCUMENTOS ' +
+      'FROM fza_traspasos_solicitudes S ' +
+      'JOIN fza_traspasos_solicitudes_lineas L ' +
+      '  ON L.SERIE_TRSOL_TRSOLLIN = S.SERIE_TRSOL ' +
+      ' AND L.NUMERO_TRSOL_TRSOLLIN = S.NUMERO_TRSOL ' +
+      'WHERE S.CODIGO_ALM_DESTINO_TRSOL = :DESTINO ' +
+      '  AND S.INSTANTE_VENTAS_DESDE_TRSOL < :HASTA ' +
+      '  AND S.INSTANTE_VENTAS_HASTA_TRSOL > :DESDE ' +
+      '  AND S.ESTADO_TRSOL NOT IN (''CANCELADA'', ''DENEGADO TOTAL'') ' +
+      '  AND L.CANTIDAD_PEDIDA_TRSOLLIN > 0 ' +
+      'GROUP BY L.CODIGO_UNIDAD_TRSOLLIN ' +
+      'ORDER BY L.CODIGO_UNIDAD_TRSOLLIN';
+    oConsulta.ParamByName('DESTINO').AsString :=
+      cdsCabecera.FieldByName('CODIGO_ALM_ORIGEN').AsString;
+    oConsulta.ParamByName('DESDE').AsDateTime := ADesde;
+    oConsulta.ParamByName('HASTA').AsDateTime := AHasta;
+    oConsulta.Open;
+    while not oConsulta.Eof do
+    begin
+      sSku := oConsulta.FieldByName('SKU').AsString;
+      if oSkus.IndexOf(sSku) >= 0 then
+        Result := Result + Format(SDetalleReposicionYaPedida, [sSku,
+          FormatFloat('0.###', oConsulta.FieldByName('PEDIDAS').AsFloat),
+          oConsulta.FieldByName('DOCUMENTOS').AsString]) + sLineBreak;
+      oConsulta.Next;
+    end;
+  finally
+    FreeAndNil(oConsulta);
+    FreeAndNil(oSkus);
+  end;
+  if Result <> '' then
+    Result := SAvisoReposicionYaPedida + sLineBreak + Result;
+end;
+
 const
   MAX_CLAVES_POR_CONSULTA_TRASPASO = 128;
 
@@ -1909,7 +1986,8 @@ begin
       begin
         Acumular(sSku, dCant);
         // Una solicitud sin partida indicada deja elegir al servir.
-        if (FModo <> mtSolicitar) or (AFecha <> 0) or (sLote <> '') then
+        if not (FModo in [mtSolicitar, mtReposicion]) or (AFecha <> 0) or
+           (sLote <> '') then
           Acumular(sSku + #9 + sLote, dCant);
       end;
       cdsLineas.Next;
@@ -1974,8 +2052,12 @@ begin
     'FROM fza_empleados ' +
     'WHERE (CODIGO_EMPL = :BUS OR DIMINUTIVO_TICKET_EMPL = :BUS ' +
     'OR NOMBRE_EMPL = :BUS) AND ESACTIVO_EMPL = ''S'' ' +
-    'ORDER BY (CODIGO_EMPL = :BUS) DESC, CODIGO_EMPL LIMIT 1';
+    'ORDER BY (CODIGO_EMPL = :BUS) DESC, ' +
+    '(COALESCE(CODIGO_ALM_EMPL, '''') = :ALMACEN) DESC, ' +
+    'CODIGO_EMPL LIMIT 1';
   qryAux.ParamByName('BUS').AsString := ABusqueda;
+  qryAux.ParamByName('ALMACEN').AsString :=
+    cdsCabecera.FieldByName('CODIGO_ALM_ORIGEN').AsString;
   qryAux.Open;
   try
     if not qryAux.IsEmpty then
@@ -3255,7 +3337,9 @@ begin
   Result.Numero := QryTrx.FieldByName('NUMERO_CARGA_TRTRA').AsString;
   Result.MotivoAnterior :=
     QryTrx.FieldByName('MOTIVO_DESBLOQUEO_TRTRA').AsString;
-  Result.ConIncidencias := QryTrx.FieldByName('CON_INCIDENCIAS').AsBoolean;
+  // EXISTS llega como número: AsBoolean fallaba siempre (FZ-ISSUE-2215).
+  Result.ConIncidencias :=
+    QryTrx.FieldByName('CON_INCIDENCIAS').AsInteger <> 0;
   QryTrx.Close;
 end;
 

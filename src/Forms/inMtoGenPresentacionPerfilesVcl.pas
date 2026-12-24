@@ -17,8 +17,8 @@ uses
 
 function SolicitarDestinoPerfilMto(
   APropietario: TComponent;
-  const ANombreOrigen, ADescripcion: string;
-  ADescripcionEditable: Boolean;
+  const APantalla, AExplicacion: string;
+  ARestablecer: Boolean;
   out APermisos: string): Boolean;
 
 implementation
@@ -29,8 +29,8 @@ uses
 
 function SolicitarDestinoPerfilMto(
   APropietario: TComponent;
-  const ANombreOrigen, ADescripcion: string;
-  ADescripcionEditable: Boolean;
+  const APantalla, AExplicacion: string;
+  ARestablecer: Boolean;
   out APermisos: string): Boolean;
 var
   Formulario: TfrmModalGenImpSave;
@@ -39,9 +39,7 @@ begin
   APermisos := '';
   Formulario := TfrmModalGenImpSave.Create(APropietario);
   try
-    Formulario.edtNombreOrigen.Text := ANombreOrigen;
-    Formulario.edtDescripcion.Text := ADescripcion;
-    Formulario.edtDescripcion.Enabled := ADescripcionEditable;
+    Formulario.PrepararDiseno(APantalla, AExplicacion, ARestablecer);
     Formulario.ShowModal;
     if Formulario.sFicha = 'S' then
     begin

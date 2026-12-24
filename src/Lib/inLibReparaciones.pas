@@ -519,6 +519,7 @@ end;
 function TextoFaseActualReparacion(const ASituacion, AFase: string): string;
 begin
   if (ASituacion = FASE_REPARACION_RECHAZADO) or
+     (ASituacion = FASE_REPARACION_ANULADO) or
      (ASituacion = FASE_REPARACION_RECLAMACION_RECHAZADA) then
     Result := TextoFaseReparacion(ASituacion)
   else

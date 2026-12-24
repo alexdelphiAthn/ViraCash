@@ -10,7 +10,7 @@
 {                                                                              }
 {  Descripción:                                                                }
 {    Reglas del cliente al que se emiten las facturas internas entre           }
-{    empresas (TPV > Facturas proforma, modalidades TA y TV): su código y si   }
+{    empresas (Facturación entre empresas, modalidades TA y TV): su código y si}
 {    se le practican retenciones de IRPF al crearlo. Sin VCL ni SQL.           }
 {******************************************************************************}
 unit inLibClienteTraspasosEmpresa;

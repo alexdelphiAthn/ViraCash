@@ -6,7 +6,8 @@ uses
   System.Classes, UniDataPaginasExtension;
 
 function EditarArticulosPromocion(AOwner: TComponent;
-  ARepositorio: TRepositorioPaginas; var APagina: TPaginaExtension): Boolean;
+  ARepositorio: TRepositorioPaginas; var APagina: TPaginaExtension;
+  AOfrecerVale: Boolean = True): Boolean;
 
 implementation
 
@@ -278,7 +279,8 @@ begin
 end;
 
 function EditarArticulosPromocion(AOwner: TComponent;
-  ARepositorio: TRepositorioPaginas; var APagina: TPaginaExtension): Boolean;
+  ARepositorio: TRepositorioPaginas; var APagina: TPaginaExtension;
+  AOfrecerVale: Boolean): Boolean;
 var
   oVentana: TfrmArticulosPromocion;
 begin
@@ -286,6 +288,7 @@ begin
   try
     oVentana.FRepositorio := ARepositorio;
     oVentana.Preparar(APagina);
+    oVentana.FEmitirVale.Visible := AOfrecerVale;
     Result := oVentana.ShowModal = mrOk;
     if Result then
     begin

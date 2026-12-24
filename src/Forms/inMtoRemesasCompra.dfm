@@ -492,7 +492,7 @@
       Top = 150
       Width = 137
       Height = 40
-      Caption = 'Añadir efecto'
+      Caption = '&Añadir efecto'
       TabOrder = 2
       OnClick = btnAnadirEfectoClick
     end
@@ -501,7 +501,7 @@
       Top = 196
       Width = 137
       Height = 40
-      Caption = 'Quitar efecto'
+      Caption = '&Quitar efecto'
       TabOrder = 3
       OnClick = btnQuitarEfectoClick
     end
@@ -510,7 +510,7 @@
       Top = 242
       Width = 137
       Height = 40
-      Caption = 'Conciliar efecto'
+      Caption = '&Registrar pago'
       TabOrder = 4
       OnClick = btnPagarEfectoClick
     end
@@ -519,7 +519,7 @@
       Top = 288
       Width = 137
       Height = 40
-      Caption = 'Conciliar remesa'
+      Caption = '&Pagar remesa'
       TabOrder = 5
       OnClick = btnPagarRemesaClick
     end
@@ -528,7 +528,7 @@
       Top = 334
       Width = 137
       Height = 40
-      Caption = 'Asignar banco'
+      Caption = 'Asig&nar banco'
       TabOrder = 6
       OnClick = btnAsignarBancoClick
     end
@@ -537,7 +537,7 @@
       Top = 380
       Width = 137
       Height = 40
-      Caption = 'Fecha cargo'
+      Caption = 'Fec&ha cargo'
       TabOrder = 7
       OnClick = btnFechaCargoClick
     end
@@ -546,7 +546,7 @@
       Top = 426
       Width = 137
       Height = 40
-      Caption = 'Generar SEPA'
+      Caption = 'G&enerar SEPA'
       TabOrder = 8
       OnClick = btnGenerarSepaClick
     end
@@ -555,7 +555,7 @@
       Top = 472
       Width = 137
       Height = 40
-      Caption = 'Reabrir remesa'
+      Caption = 'Reabr&ir remesa'
       TabOrder = 9
       OnClick = btnReabrirRemesaClick
     end

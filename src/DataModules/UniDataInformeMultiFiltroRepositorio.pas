@@ -18,7 +18,8 @@ uses
 
 function CrearRepositorioInformeMultiFiltroUniDAC(
   AConexion: TUniConnection;
-  const AEmpresaAlmacenes: string = ''): IRepositorioInformeMultiFiltro;
+  const AEmpresaAlmacenes: string = '';
+  const AAlmacenUnico: string = ''): IRepositorioInformeMultiFiltro;
 
 implementation
 
@@ -27,10 +28,13 @@ uses
 
 const
   SQL_ALMACENES =
-    'SELECT CODIGO_ALM_ALM AS COD, NOMBRE_ALM_ALM AS NOM ' +
+    'SELECT CODIGO_ALM_ALM AS COD, NOMBRE_ALM_ALM AS NOM, ' +
+    'CODIGO_EMP_ALM AS EMP, RAZON_SOCIAL_EMP AS NOM_EMP ' +
     'FROM fza_almacenes ' +
+    'LEFT JOIN fza_empresas ON CODIGO_EMP_EMP = CODIGO_EMP_ALM ' +
     'WHERE ESACTIVO_ALM = ''S'' ' +
     'AND (:EMPRESA = '''' OR CODIGO_EMP_ALM = :EMPRESA) ' +
+    'AND (:ALMACEN = '''' OR CODIGO_ALM_ALM = :ALMACEN) ' +
     'ORDER BY ORDEN_ALM, CODIGO_ALM_ALM';
   SQL_FAMILIAS =
     'SELECT CODIGO_FAM_FAM AS COD, ' +
@@ -92,11 +96,12 @@ type
   private
     FConexion: TUniConnection;
     FEmpresaAlmacenes: string;
+    FAlmacenUnico: string;
     function LeerOpciones(
       AConsulta: TUniQuery): TOpcionesInformeMultiFiltro;
   public
     constructor Create(AConexion: TUniConnection;
-      const AEmpresaAlmacenes: string);
+      const AEmpresaAlmacenes, AAlmacenUnico: string);
     function ListarAlmacenes: TOpcionesInformeMultiFiltro;
     function ListarFamilias: TFamiliasInformeMultiFiltro;
     function ListarProveedores(
@@ -108,11 +113,12 @@ type
 
 constructor TRepositorioInformeMultiFiltroUniDAC.Create(
   AConexion: TUniConnection;
-  const AEmpresaAlmacenes: string);
+  const AEmpresaAlmacenes, AAlmacenUnico: string);
 begin
   inherited Create;
   FConexion := AConexion;
   FEmpresaAlmacenes := Trim(AEmpresaAlmacenes);
+  FAlmacenUnico := Trim(AAlmacenUnico);
 end;
 
 function TRepositorioInformeMultiFiltroUniDAC.LeerOpciones(
@@ -128,6 +134,12 @@ begin
     SetLength(Result, iOpcion + 1);
     Result[iOpcion].Codigo := AConsulta.FieldByName('COD').AsString;
     Result[iOpcion].Nombre := AConsulta.FieldByName('NOM').AsString;
+    if AConsulta.FindField('EMP') <> nil then
+    begin
+      Result[iOpcion].Empresa := AConsulta.FieldByName('EMP').AsString;
+      Result[iOpcion].NombreEmpresa :=
+        AConsulta.FieldByName('NOM_EMP').AsString;
+    end;
     AConsulta.Next;
   end;
 end;
@@ -142,6 +154,7 @@ begin
     oConsulta.Connection := FConexion;
     oConsulta.SQL.Text := SQL_ALMACENES;
     oConsulta.ParamByName('EMPRESA').AsString := FEmpresaAlmacenes;
+    oConsulta.ParamByName('ALMACEN').AsString := FAlmacenUnico;
     Result := LeerOpciones(oConsulta);
   finally
     FreeAndNil(oConsulta);
@@ -230,10 +243,11 @@ end;
 
 function CrearRepositorioInformeMultiFiltroUniDAC(
   AConexion: TUniConnection;
-  const AEmpresaAlmacenes: string): IRepositorioInformeMultiFiltro;
+  const AEmpresaAlmacenes, AAlmacenUnico: string):
+  IRepositorioInformeMultiFiltro;
 begin
   Result := TRepositorioInformeMultiFiltroUniDAC.Create(
-    AConexion, AEmpresaAlmacenes);
+    AConexion, AEmpresaAlmacenes, AAlmacenUnico);
 end;
 
 end.

@@ -647,6 +647,12 @@ resourcestring
     'La sesión VentasWs no tiene repositorio';
   STextoLaSesionVentaswsNoTieneSerializadorIntegraciones =
     'La sesión VentasWs no tiene serializador';
+  SConfirmarEnviarYaColaUna =
+    'Se enviará ahora 1 fila pendiente o con error. Si tiene error, ' +
+    'vuelve a pendientes. ¿Continuar?';
+  SErrorSinConexionViraCashApi =
+    'No se pudo conectar con el servicio web de ViraCash. Se volverá a ' +
+    'intentar automáticamente. Detalle: %s';
 
 implementation
 

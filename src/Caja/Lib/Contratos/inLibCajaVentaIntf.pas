@@ -106,9 +106,11 @@ type
       const ACodigoArticulo: string): IResultadoConsultaCaja;
     function ConsultarClientes: IResultadoConsultaCaja;
     function ConsultarTarifas: IResultadoConsultaCaja;
-    function ConsultarEmpleados: IResultadoConsultaCaja;
+    // Primero los de la tienda AAlmacen (FZ-ISSUE-2194).
+    function ConsultarEmpleados(
+      const AAlmacen: string): IResultadoConsultaCaja;
     function BuscarEmpleado(
-      const ATexto: string;
+      const ATexto, AAlmacen: string;
       out AEmpleado: TEmpleadoCaja): Boolean;
     function ObtenerCliente(
       const ACodigo: string;

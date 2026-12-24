@@ -1246,7 +1246,7 @@ inherited frmPrintEfectosPago: TfrmPrintEfectosPago
           Frame.Typ = []
           HAlign = haRight
           Memo.UTF8W = (
-            'Pagina [Page#] de [TotalPages#]')
+            'P'#225'gina [Page#] de [TotalPages#]')
           ParentFont = False
         end
       end

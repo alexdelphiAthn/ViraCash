@@ -32,6 +32,9 @@ uses
   cxGridCustomTableView, cxGridTableView, cxGridDBTableView, cxGrid,
   inLibCargaEfectosRemesaPersistenciaIntf;
 
+const
+  WM_ABRIR_REMESAS = WM_USER + 1804;
+
 type
   TfrmModalCargarEfectosRemesa = class(TfrmBase)
     pnlTop:          TPanel;
@@ -76,6 +79,13 @@ type
     FConfirmado: Boolean;
     FRemSerie: string;
     FRemNumero: string;
+    FFlechaRemesaPulsada: Boolean;
+    function EnFlechaRemesa(X, Y: Integer): Boolean;
+    procedure PulsarRemesa(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
+    procedure SoltarRemesa(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
+    procedure WMAbrirRemesas(var Msg: TMessage); message WM_ABRIR_REMESAS;
     procedure EmpresaCambiada(Sender: TObject);
     procedure ActualizarModo;
     procedure ActualizarRotulos;
@@ -117,6 +127,9 @@ uses
   UniDataConfiguracionPantalla;
 
 {$R *.dfm}
+
+type
+  TDesplegableAcceso = class(TcxCustomDropDownEdit);
 
 procedure ForceReferenceToClass(C: TClass); begin end;
 
@@ -191,6 +204,8 @@ begin
   Configurar(tcerCompra);
   btnEmpresa.Text := UbicacionSesion.Empresa;
   btnEmpresa.Properties.OnChange := EmpresaCambiada;
+  cbbRemExistente.OnMouseDown := PulsarRemesa;
+  cbbRemExistente.OnMouseUp := SoltarRemesa;
 end;
 
 procedure TfrmModalCargarEfectosRemesa.Configurar(
@@ -300,6 +315,38 @@ begin
     CargarRemesasAbiertas(Trim(btnEmpresa.Text));
 end;
 
+function TfrmModalCargarEfectosRemesa.EnFlechaRemesa(X, Y: Integer): Boolean;
+begin
+  Result := (Length(cbbRemExistente.ViewInfo.ButtonsInfo) > 0) and
+    cbbRemExistente.ViewInfo.ButtonsInfo[0].VisibleBounds.Contains(
+      Point(X, Y));
+end;
+
+procedure TfrmModalCargarEfectosRemesa.PulsarRemesa(Sender: TObject;
+  Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+begin
+  // Con la lista abierta, el mismo clic en la flecha solo la cierra.
+  FFlechaRemesaPulsada := (Button = mbLeft) and EnFlechaRemesa(X, Y) and
+    not TDesplegableAcceso(cbbRemExistente).IsHotAndPopup;
+end;
+
+procedure TfrmModalCargarEfectosRemesa.SoltarRemesa(Sender: TObject;
+  Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+begin
+  if (Button = mbLeft) and FFlechaRemesaPulsada and EnFlechaRemesa(X, Y) then
+    PostMessage(Handle, WM_ABRIR_REMESAS, 0, 0);
+  FFlechaRemesaPulsada := False;
+end;
+
+// La flecha no siempre llegaba a abrir la lista (FZ-ISSUE-1804). Se revisa
+// al terminar el clic, cuando la apertura normal ya ha tenido su turno.
+procedure TfrmModalCargarEfectosRemesa.WMAbrirRemesas(var Msg: TMessage);
+begin
+  if cbbRemExistente.Focused and cbbRemExistente.Enabled and
+     not cbbRemExistente.DroppedDown then
+    cbbRemExistente.DroppedDown := True;
+end;
+
 procedure TfrmModalCargarEfectosRemesa.rgModoPropertiesEditValueChanged(
   Sender: TObject);
 begin
@@ -311,7 +358,9 @@ procedure TfrmModalCargarEfectosRemesa.CargarRemesasAbiertas(
 var
   Remesa: TRemesaAbierta;
   Remesas: TRemesasAbiertas;
+  Elegida: string;
 begin
+  Elegida := cbbRemExistente.Text;
   FRemSeries.Clear;
   FRemNumeros.Clear;
   cbbRemExistente.Properties.Items.Clear;
@@ -327,6 +376,9 @@ begin
       Remesa.Serie + ' / ' + Remesa.Numero + '   (' +
       FormatDateTime('dd/mm/yyyy', Remesa.Fecha) + ')');
   end;
+  // Volver a cargar la lista no quita la remesa ya elegida.
+  cbbRemExistente.ItemIndex :=
+    cbbRemExistente.Properties.Items.IndexOf(Elegida);
 end;
 
 procedure TfrmModalCargarEfectosRemesa.PrepararRemesaExistente(const AEmp,

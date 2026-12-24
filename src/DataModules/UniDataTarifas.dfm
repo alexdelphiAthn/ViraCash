@@ -23,8 +23,8 @@
     StoredProcName = 'PRC_GET_NEXT_CONT'
     SQL.Strings = (
       
-        'CALL PRC_GET_NEXT_CONT(:pTipoDoc, @pcont); SELECT CAST(@pcont AS' +
-        ' SIGNED) AS '#39'@pcont'#39)
+        'CALL PRC_GET_NEXT_CONT(:pTipoDoc, :pUSUARIO_MODIF, @pcont); SELE' +
+        'CT CAST(@pcont AS SIGNED) AS '#39'@pcont'#39)
     Connection = dmConn.conUni
     Left = 8
     Top = 84
@@ -34,6 +34,13 @@
         Name = 'pTipoDoc'
         ParamType = ptInput
         Size = 2
+        Value = nil
+      end
+      item
+        DataType = ftString
+        Name = 'pUSUARIO_MODIF'
+        ParamType = ptInput
+        Size = 100
         Value = nil
       end
       item

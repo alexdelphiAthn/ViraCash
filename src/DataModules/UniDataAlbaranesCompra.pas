@@ -121,6 +121,7 @@ type
     // F-LOTEC-013: lote o serie de las líneas (nil = sin
     // trazabilidad, como siempre).
     FLotesLineas: TLotesLineasDocumento;
+    FAlConfirmarLineas: TNotifyEvent;
     procedure GrabarAltaConLineaPendiente;
     procedure CancelarLineaVaciaDiferida;
     procedure AsignarNumeroLineaAlbaranCompra(DataSet: TDataSet);
@@ -159,6 +160,7 @@ type
     function ReservarRevisionRecepcion(const ASerie, ANumero: string): Int64;
     procedure IniciarEscrituraRecepcion(DataSet: TDataSet);
     procedure ConfirmarEscrituraRecepcion(DataSet: TDataSet);
+    procedure NotificarLineasConfirmadas;
     procedure CancelarEscrituraRecepcion(DataSet: TDataSet);
     procedure ErrorEscrituraRecepcion(DataSet: TDataSet; E: EDatabaseError;
       var Action: TDataAction);
@@ -174,6 +176,9 @@ type
       write FDiferirRecogida;
     procedure LineaCircuitoBeforeDelete(DataSet: TDataSet);
     destructor Destroy; override;
+    // Se han guardado líneas, con sus movimientos, fuera de Grabar.
+    property AlConfirmarLineas: TNotifyEvent read FAlConfirmarLineas
+      write FAlConfirmarLineas;
     function UsaCambiosDiferidos: Boolean; override;
     procedure ConfirmarCambiosDiferidos; override;
     procedure RestaurarCambiosDiferidos; override;
@@ -1863,6 +1868,7 @@ begin
     CancelarEscrituraRecepcion(DataSet);
     raise;
   end;
+  NotificarLineasConfirmadas;
 end;
 
 procedure TdmAlbaranesCompra.unqryAlbaranesCompraLineasAfterDelete(
@@ -2319,6 +2325,7 @@ begin
     begin
       FReorganizacionPendiente := False;
       GuardarTotalesTrasCambiarLineas;
+      NotificarLineasConfirmadas;
     end;
   end;
 end;
@@ -2771,6 +2778,15 @@ begin
   end;
 end;
 
+// FZ-ISSUE-2084: dentro de Grabar la transacción sigue abierta y es el
+// propio guardado del documento quien avisa.
+procedure TdmAlbaranesCompra.NotificarLineasConfirmadas;
+begin
+  if Assigned(FAlConfirmarLineas) and not FDesempaquetandoAtributos and
+     (FReorganizandoLineas = 0) and not ConexionEscritura.InTransaction then
+    FAlConfirmarLineas(Self);
+end;
+
 function TdmAlbaranesCompra.UsaCambiosDiferidos: Boolean;
 begin
   Result := True;
@@ -2797,6 +2813,10 @@ procedure TdmAlbaranesCompra.DespuesConfirmarGuardadoDocumento(
 begin
   inherited;
   ReleerIvaLineasRecalculadas;
+  // FZ-ISSUE-2084: al modificar una línea, el documento confirma después
+  // de guardarla; antes la transacción seguía abierta y no se avisaba.
+  if ADatos = unqryAlbaranesCompraLineas then
+    NotificarLineasConfirmadas;
 end;
 
 procedure TdmAlbaranesCompra.CancelarEscrituraRecepcion(DataSet: TDataSet);

@@ -39,6 +39,9 @@ type
     ['{6E1B4C7A-0D2F-49B8-9C31-5A70F4E2D118}']
     function Cargar(
       const ACodigoArticulo, ATarifa, ACodigoSku: string): TInfoCabeceraStock;
+    function CargarPartida(
+      const ACodigoSku, ALote: string;
+      const AAlmacenes: TArray<string>): TPartidaLeidaStock;
   end;
 
   // Capacidades que la consulta de stock necesita del exterior. Los
@@ -110,6 +113,9 @@ type
     constructor Create(AConexion: TUniConnection);
     function Cargar(
       const ACodigoArticulo, ATarifa, ACodigoSku: string): TInfoCabeceraStock;
+    function CargarPartida(
+      const ACodigoSku, ALote: string;
+      const AAlmacenes: TArray<string>): TPartidaLeidaStock;
   end;
 
 constructor TLectorInfoCabeceraStockUniData.Create(
@@ -124,6 +130,14 @@ function TLectorInfoCabeceraStockUniData.Cargar(
 begin
   Result := CargarInfoCabeceraStock(FConexion, ACodigoArticulo, ATarifa,
     ACodigoSku);
+end;
+
+function TLectorInfoCabeceraStockUniData.CargarPartida(
+  const ACodigoSku, ALote: string;
+  const AAlmacenes: TArray<string>): TPartidaLeidaStock;
+begin
+  Result := CargarPartidaLeidaStock(FConexion, ACodigoSku, ALote,
+    AAlmacenes);
 end;
 
 class function TContextoDependenciasStockConsulta.Crear(

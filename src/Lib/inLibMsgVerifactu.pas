@@ -555,6 +555,29 @@ resourcestring
     'El expedidor delegado debe ser D (destinatario) o T (tercero).';
   STextoElTipoVeriFactuDeLaRectificativaVerifactu =
     'El tipo VERI*FACTU de la rectificativa no es válido.';
+  SAvisoDeclaracionResponsableSinConexion =
+    'No se ha podido descargar la declaración responsable de la ' +
+    'versión %s.' + sLineBreak +
+    '' + sLineBreak +
+    'La primera vez hace falta conexión a internet. Después queda ' +
+    'guardada en este equipo y se puede consultar sin ' +
+    'conexión.' + sLineBreak +
+    '' + sLineBreak +
+    'Compruebe la conexión y vuelva a abrir esta ventana. Si hay ' +
+    'conexión y sigue sin aparecer, avise al servicio técnico: el ' +
+    'detalle está en el registro del programa.';
+  SInfoFacturaVerifactuPendiente =
+    'Factura %s\%s en VERIFACTU_PENDIENTE: el QR ya puede imprimirse y ' +
+    'el envío a la AEAT queda en la cola Verifactu.';
+  SInfoFacturaSiiPendiente =
+    'Factura %s\%s emitida: el envío al SII queda en la cola de envíos.';
+  SInfoFacturaNoVerifactuRegistrada =
+    'Factura %s\%s registrada y firmada en NO VERI*FACTU.';
+  SInfoFacturaSinVerifactuEmitida =
+    'Factura %s\%s emitida en modo SIN VERIFACTU.';
+  SErrorSinConexionAeat =
+    'No se pudo conectar con la AEAT. Se volverá a intentar ' +
+    'automáticamente. Detalle: %s';
 
 implementation
 

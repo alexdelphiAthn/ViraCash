@@ -79,6 +79,7 @@ type
       const AConfiguracion: TConfiguracionOpcionesDocumento);
     procedure TraducirTextos;
     procedure CrearCamposPropios;
+    procedure AsegurarListasConRaton;
     procedure CamposPropiosCambiados(Sender: TObject);
     procedure ColocarAviso(var ATop: Integer);
     procedure CargarEmpresas;
@@ -111,7 +112,8 @@ type
 implementation
 
 uses
-  inLibMensajesVcl, inLibOpcionesDocumento, inLibMsgOpcionesDocumento;
+  inLibMensajesVcl, inLibOpcionesDocumento, inLibMsgOpcionesDocumento,
+  inLibDesplegableRaton;
 
 {$R *.dfm}
 
@@ -193,6 +195,16 @@ begin
   end;
 end;
 
+// Alguna vez el primer clic en la flecha solo da el foco a la lista.
+procedure TfrmModalOpcionesDocumento.AsegurarListasConRaton;
+var
+  i: Integer;
+begin
+  for i := 0 to ComponentCount - 1 do
+    if Components[i] is TcxCustomDropDownEdit then
+      AsegurarAperturaConRaton(TcxCustomDropDownEdit(Components[i]));
+end;
+
 procedure TfrmModalOpcionesDocumento.Preparar(
   const ALector: ILectorOpcionesDocumento;
   const AConfiguracion: TConfiguracionOpcionesDocumento);
@@ -208,6 +220,7 @@ begin
     // que pisaria los asignados en el constructor.
     TraducirTextos;
     CrearCamposPropios;
+    AsegurarListasConRaton;
     FConsolidar := TcxCheckBox.Create(Self);
     FConsolidar.Parent := Self;
     FConsolidar.Name := 'chkConsolidarAlCrear';
@@ -236,7 +249,17 @@ begin
         (not AConfiguracion.SerieSoloLista or
          (cbbSerie.Properties.Items.IndexOf(AConfiguracion.Propuesta.Serie) >= 0))) or
        AConfiguracion.SerieOpcional then
-      cbbSerie.Text := AConfiguracion.Propuesta.Serie
+    begin
+      cbbSerie.Text := AConfiguracion.Propuesta.Serie;
+      // La serie que trae propuesta un documento de serie opcional se
+      // vuelve a proponer si la fecha cambia de ejercicio.
+      if AConfiguracion.SerieOpcional and
+         (AConfiguracion.Propuesta.Serie <> '') then
+      begin
+        FUltimaSeriePropuesta := AConfiguracion.Propuesta.Serie;
+        FEjercicioPropuesto := YearOf(dteFecha.Date);
+      end;
+    end
     else
       ProponerSerie;
   finally

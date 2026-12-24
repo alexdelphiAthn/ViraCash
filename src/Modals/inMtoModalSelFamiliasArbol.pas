@@ -68,7 +68,8 @@ uses
 const
   ANCHO_MODAL = 620;
   ALTO_MODAL = 560;
-  ALTO_CABECERA = 60;
+  ALTO_AYUDA = 36;
+  ALTO_CABECERA = 82;
   MARGEN = 6;
   ALTO_CONTROL = 28;
   ANCHO_BUSCADOR = 360;
@@ -136,6 +137,11 @@ begin
   lblAyuda.Transparent := True;
   lblAyuda.Left := ScaleValue(MARGEN);
   lblAyuda.Top := ScaleValue(MARGEN);
+  // No cabe en una línea (FZ-ISSUE-2302).
+  lblAyuda.AutoSize := False;
+  lblAyuda.Properties.WordWrap := True;
+  lblAyuda.Width := ScaleValue(ANCHO_MODAL - 2 * MARGEN);
+  lblAyuda.Height := ScaleValue(ALTO_AYUDA);
   lblAyuda.Caption := SCaptionDobleClicMarcaFamilia;
   FedtBuscar := TcxTextEdit.Create(Self);
   FedtBuscar.Parent := pnlTop;

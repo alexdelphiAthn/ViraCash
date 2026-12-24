@@ -82,6 +82,7 @@ type
     function TextoCodigoNombre(const ACodigo, ANombre: string): string;
     procedure EscribirFecha(AFila, AColumna: Integer; ACampo: TField);
     procedure IncrustarFoto(AFila: Integer; const ACodArt, ACodSku: string);
+    procedure EscribirCodigo(AColumna: Integer; const ACodigo: string);
     procedure EscribirCabeceraDocumento;
     procedure EscribirCabeceraLineas;
     procedure EscribirLinea;
@@ -234,9 +235,9 @@ begin
   W(FHoja, FFila, 7, FCabecera.FieldByName(fusuarioDtr).AsString);
   Inc(FFila);
   W(FHoja, FFila, 0, STextoEmpresaFacturas, True);
-  W(FHoja, FFila, 1, FCabecera.FieldByName(fcodEmpDtr).AsString);
+  EscribirCodigo(1, FCabecera.FieldByName(fcodEmpDtr).AsString);
   W(FHoja, FFila, 3, STextoAlmacenFacturas2, True);
-  W(FHoja, FFila, 4, FCabecera.FieldByName(fcodAlmDtr).AsString);
+  EscribirCodigo(4, FCabecera.FieldByName(fcodAlmDtr).AsString);
   W(FHoja, FFila, 6, STextoFechaFacturas, True);
   EscribirFecha(FFila, 7, FCabecera.FindField(finstanteDtr));
   Inc(FFila, 2);
@@ -285,18 +286,19 @@ begin
   end;
 end;
 
+// Los códigos van como texto: la hoja quitaba los ceros de delante.
+procedure TExportadorDocumentoTrabajo.EscribirCodigo(AColumna: Integer;
+  const ACodigo: string);
+var
+  Celda: TdxSpreadSheetCell;
+begin
+  W(FHoja, FFila, AColumna, ACodigo);
+  Celda := FHoja.Cells[FFila, AColumna];
+  Celda.Style.DataFormat.FormatCode := '@';
+  Celda.AsString := ACodigo;
+end;
+
 procedure TExportadorDocumentoTrabajo.EscribirLinea;
-  procedure EscribirCodigo(AColumna: Integer; const ACampo: string);
-  var
-    Celda: TdxSpreadSheetCell;
-    Codigo: string;
-  begin
-    Codigo := FLineas.FieldByName(ACampo).AsString;
-    W(FHoja, FFila, AColumna, Codigo);
-    Celda := FHoja.Cells[FFila, AColumna];
-    Celda.Style.DataFormat.FormatCode := '@';
-    Celda.AsString := Codigo;
-  end;
 begin
   FHoja.CreateCell(FFila, COL_FOTO);
   IncrustarFoto(FFila,
@@ -304,9 +306,9 @@ begin
                 FLineas.FieldByName(fcodUnidadDtl).AsString);
   W(FHoja, FFila, COL_LINEA,
     FLineas.FieldByName(flineaDtl).AsString, False, ssahCenter);
-  EscribirCodigo(COL_ARTICULO, fcodArtDtl);
-  EscribirCodigo(COL_SKU, fcodUnidadDtl);
-  EscribirCodigo(COL_ALMACEN, fcodAlmDtl);
+  EscribirCodigo(COL_ARTICULO, FLineas.FieldByName(fcodArtDtl).AsString);
+  EscribirCodigo(COL_SKU, FLineas.FieldByName(fcodUnidadDtl).AsString);
+  EscribirCodigo(COL_ALMACEN, FLineas.FieldByName(fcodAlmDtl).AsString);
   W(FHoja, FFila, COL_DESCRIPCION_ART,
     FLineas.FieldByName(fdescripcionArtDtl).AsString);
   if FLineas.FindField(frefProveedor) <> nil then

@@ -273,7 +273,7 @@ uses
 resourcestring
   SErrorImporteEfectosCompra =
     'La factura suma %m y los efectos de pago suman %m. ' +
-    'El borrador sigue abierto. Revise los importes o retire los efectos ' +
+    'La factura sigue abierta. Revise los importes o retire los efectos ' +
     'pendientes en Efectos de pago y vuelva a generarlos tras el cierre.';
   SAdjuntoCompraFormato = 'Selecciona un PDF o una imagen PNG, JPG, TIFF o BMP.';
   SAdjuntoCompraTamano = 'El archivo debe tener contenido y un máximo de 10 MB.';

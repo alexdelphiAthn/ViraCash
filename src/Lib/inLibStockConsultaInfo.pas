@@ -28,7 +28,9 @@ type
     Codigo: string;
     Nombre: string;
     CodigoUnidad: string;
+    PrecioSalida: Double;
     PrecioFinal: Double;
+    TieneDescuento: Boolean;
   end;
   TProveedorInfoStock = record
     Codigo: string;
@@ -50,6 +52,11 @@ type
     Tarifas: TArray<TTarifaInfoStock>;
     Proveedores: TArray<TProveedorInfoStock>;
     PreciosUnidad: TArray<string>;
+  end;
+  TPartidaLeidaStock = record
+    Lote: string;
+    Talla: string;
+    Existencias: Double;
   end;
 
 function FormatearInfoCabeceraStock(

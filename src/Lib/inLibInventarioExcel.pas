@@ -61,7 +61,8 @@ type
 
 procedure ExportarInventarioExcel(
   ASheetControl: TdxSpreadSheet;
-  const QMaster, QLineas: TDataSet);
+  const QMaster, QLineas: TDataSet;
+  AVerCostes: Boolean);
 function ColumnasInventarioExcel: TColumnasInformeTabular;
 
 // Lee la hoja a traves del lector (ILectorHojaCalculo). Busca las columnas
@@ -190,7 +191,7 @@ begin
 end;
 
 procedure EscribirTitulosInventario(AHoja: TdxSpreadSheetTableView;
-  var AFila: Integer);
+  var AFila: Integer; AVerCostes: Boolean);
 var
   aColumnas: TColumnasInformeTabular;
   iColumna: Integer;
@@ -198,7 +199,9 @@ var
 begin
   Inc(AFila, 2);
   aColumnas := ColumnasInventarioExcel;
-  for iColumna := 0 to COL_MAX do
+  if not AVerCostes then
+    Delete(aColumnas, COL_PMP, COL_COSTE - COL_PMP + 1);
+  for iColumna := 0 to High(aColumnas) do
   begin
     eAlineacion := ssahCenter;
     if (iColumna >= COL_TEOR) and (iColumna <= COL_COSTE) then
@@ -218,9 +221,10 @@ end;
 procedure EscribirLineaInventario(
   AHoja: TdxSpreadSheetTableView;
   const ALineas: TDataSet;
-  AFila: Integer);
+  AFila: Integer; AVerCostes: Boolean);
 var
   dValor: Double;
+  ColFecha: Integer;
 begin
   WTexto(AHoja, AFila, COL_LINEA,
     ALineas.FieldByName('LINEA_INVLIN').AsString);
@@ -247,26 +251,33 @@ begin
   WFormula(AHoja, AFila, COL_DIF,
     '=' + GetRef(AFila, COL_FISIC) + '-' + GetRef(AFila, COL_TEOR),
     '0');
-  dValor := ALineas.FieldByName('PRECIO_MEDIO_INVLIN').AsFloat;
-  W(AHoja, AFila, COL_PMP, dValor, False, ssahRight);
-  AHoja.Cells[AFila, COL_PMP].Style.DataFormat.FormatCode := FMT_EUR;
-  dValor := ALineas.FieldByName('PRECIO_MEDIO_NUEVO_INVLIN').AsFloat;
-  W(AHoja, AFila, COL_PMPN, dValor, False, ssahRight);
-  AHoja.Cells[AFila, COL_PMPN].Style.DataFormat.FormatCode := FMT_EUR;
-  dValor :=
-    ALineas.FieldByName('TOTAL_COSTE_DIFERENCIA_INVLIN').AsFloat;
-  W(AHoja, AFila, COL_COSTE, dValor, False, ssahRight);
-  AHoja.Cells[AFila, COL_COSTE].Style.DataFormat.FormatCode := FMT_EUR;
+  if AVerCostes then
+  begin
+    dValor := ALineas.FieldByName('PRECIO_MEDIO_INVLIN').AsFloat;
+    W(AHoja, AFila, COL_PMP, dValor, False, ssahRight);
+    AHoja.Cells[AFila, COL_PMP].Style.DataFormat.FormatCode := FMT_EUR;
+    dValor := ALineas.FieldByName('PRECIO_MEDIO_NUEVO_INVLIN').AsFloat;
+    W(AHoja, AFila, COL_PMPN, dValor, False, ssahRight);
+    AHoja.Cells[AFila, COL_PMPN].Style.DataFormat.FormatCode := FMT_EUR;
+    dValor :=
+      ALineas.FieldByName('TOTAL_COSTE_DIFERENCIA_INVLIN').AsFloat;
+    W(AHoja, AFila, COL_COSTE, dValor, False, ssahRight);
+    AHoja.Cells[AFila, COL_COSTE].Style.DataFormat.FormatCode := FMT_EUR;
+  end;
+  if AVerCostes then
+    ColFecha := COL_FECHA_RECUENTO
+  else
+    ColFecha := COL_PMP;
   if (ALineas.FindField('FECHA_RECUENTO_INVLIN') <> nil) and
      (not ALineas.FieldByName('FECHA_RECUENTO_INVLIN').IsNull) and
      (Frac(ALineas.FieldByName(
        'FECHA_RECUENTO_INVLIN').AsDateTime) <> 0) then
   begin
-    W(AHoja, AFila, COL_FECHA_RECUENTO,
+    W(AHoja, AFila, ColFecha,
       ALineas.FieldByName('FECHA_RECUENTO_INVLIN').AsDateTime,
       False,
       ssahCenter);
-    AHoja.Cells[AFila, COL_FECHA_RECUENTO].Style.DataFormat.FormatCode :=
+    AHoja.Cells[AFila, ColFecha].Style.DataFormat.FormatCode :=
       'dd/mm/yyyy hh:mm:ss';
   end;
 end;
@@ -275,7 +286,7 @@ procedure EscribirLineasInventario(
   AHoja: TdxSpreadSheetTableView;
   const ALineas: TDataSet;
   var AFila: Integer;
-  out AFilaInicial, AFilaFinal: Integer);
+  out AFilaInicial, AFilaFinal: Integer; AVerCostes: Boolean);
 begin
   Inc(AFila);
   AFilaInicial := AFila;
@@ -287,7 +298,7 @@ begin
       ALineas.First;
       while not ALineas.Eof do
       begin
-        EscribirLineaInventario(AHoja, ALineas, AFila);
+        EscribirLineaInventario(AHoja, ALineas, AFila, AVerCostes);
         Inc(AFila);
         ALineas.Next;
       end;
@@ -301,7 +312,7 @@ end;
 procedure EscribirTotalesInventario(
   AHoja: TdxSpreadSheetTableView;
   var AFila: Integer;
-  AFilaInicial, AFilaFinal: Integer);
+  AFilaInicial, AFilaFinal: Integer; AVerCostes: Boolean);
 var
   iColumna: Integer;
 begin
@@ -322,11 +333,14 @@ begin
       '=SUM(' + GetRef(AFilaInicial, COL_DIF) + ':' +
       GetRef(AFilaFinal, COL_DIF) + ')', '0');
     AHoja.Cells[AFila, COL_DIF].Style.Font.Style := [fsBold];
-    WFormula(AHoja, AFila, COL_COSTE,
-      '=SUM(' + GetRef(AFilaInicial, COL_COSTE) + ':' +
-      GetRef(AFilaFinal, COL_COSTE) + ')', FMT_EUR);
-    AHoja.Cells[AFila, COL_COSTE].Style.Font.Style := [fsBold];
-    AHoja.Cells[AFila, COL_COSTE].Style.Font.Size := 13;
+    if AVerCostes then
+    begin
+      WFormula(AHoja, AFila, COL_COSTE,
+        '=SUM(' + GetRef(AFilaInicial, COL_COSTE) + ':' +
+        GetRef(AFilaFinal, COL_COSTE) + ')', FMT_EUR);
+      AHoja.Cells[AFila, COL_COSTE].Style.Font.Style := [fsBold];
+      AHoja.Cells[AFila, COL_COSTE].Style.Font.Size := 13;
+    end;
     for iColumna := COL_DESC to COL_MAX do
     begin
       if AHoja.Cells[AFila, iColumna] <> nil then
@@ -336,7 +350,8 @@ begin
   end;
 end;
 
-procedure AjustarAnchosInventario(AHoja: TdxSpreadSheetTableView);
+procedure AjustarAnchosInventario(AHoja: TdxSpreadSheetTableView;
+  AVerCostes: Boolean);
 begin
   AHoja.Columns[COL_LINEA].Size := 50;
   AHoja.Columns[COL_ART].Size := 100;
@@ -347,15 +362,21 @@ begin
   AHoja.Columns[COL_TEOR].Size := 70;
   AHoja.Columns[COL_FISIC].Size := 75;
   AHoja.Columns[COL_DIF].Size := 70;
-  AHoja.Columns[COL_PMP].Size := 80;
-  AHoja.Columns[COL_PMPN].Size := 80;
-  AHoja.Columns[COL_COSTE].Size := 90;
-  AHoja.Columns[COL_FECHA_RECUENTO].Size := 145;
+  if AVerCostes then
+  begin
+    AHoja.Columns[COL_PMP].Size := 80;
+    AHoja.Columns[COL_PMPN].Size := 80;
+    AHoja.Columns[COL_COSTE].Size := 90;
+    AHoja.Columns[COL_FECHA_RECUENTO].Size := 145;
+  end
+  else
+    AHoja.Columns[COL_PMP].Size := 145;
 end;
 
 procedure ExportarInventarioExcel(
   ASheetControl: TdxSpreadSheet;
-  const QMaster, QLineas: TDataSet);
+  const QMaster, QLineas: TDataSet;
+  AVerCostes: Boolean);
 var
   oHoja: TdxSpreadSheetTableView;
   iFila: Integer;
@@ -369,14 +390,15 @@ begin
   oHoja.BeginUpdate;
   try
     EscribirCabeceraInventario(oHoja, QMaster, iFila);
-    EscribirTitulosInventario(oHoja, iFila);
+    EscribirTitulosInventario(oHoja, iFila, AVerCostes);
     MarcarSeccionDocumentoExcel(oHoja, sdeTitulosListado, iFila, iFila);
     EscribirLineasInventario(
       oHoja,
       QLineas,
       iFila,
       iFilaInicial,
-      iFilaFinal);
+      iFilaFinal,
+      AVerCostes);
     MarcarFilasArticulosExcel(oHoja, iFilaInicial, iFilaFinal);
     MarcarSeccionDocumentoExcel(oHoja, sdeDetalleListado,
       iFilaInicial, iFilaFinal);
@@ -384,10 +406,12 @@ begin
       oHoja,
       iFila,
       iFilaInicial,
-      iFilaFinal);
-    RegistrarListadoTabularExcel(ASheetControl, QLineas,
-      ColumnasInventarioExcel, iFilaInicial - 1, iFilaInicial, iFilaFinal);
-    AjustarAnchosInventario(oHoja);
+      iFilaFinal,
+      AVerCostes);
+    if AVerCostes then
+      RegistrarListadoTabularExcel(ASheetControl, QLineas,
+        ColumnasInventarioExcel, iFilaInicial - 1, iFilaInicial, iFilaFinal);
+    AjustarAnchosInventario(oHoja, AVerCostes);
   finally
     oHoja.EndUpdate;
   end;

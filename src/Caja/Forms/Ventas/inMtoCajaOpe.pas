@@ -154,6 +154,7 @@ type
     ResolviendoPorScanner: TConsultaBooleanaCajaVcl;
     LectorLeyendoTrama: TConsultaBooleanaCajaVcl;
     ObtenerAlmacen: TConsultaTextoCajaVcl;
+    ArticuloNoAdmitido: TConsultaTextoCajaVcl;
   end;
   TEditorLineasCajaVcl = class
   private
@@ -178,6 +179,7 @@ type
     FResolviendoPorScanner: TConsultaBooleanaCajaVcl;
     FLectorLeyendoTrama: TConsultaBooleanaCajaVcl;
     FObtenerAlmacen: TConsultaTextoCajaVcl;
+    FArticuloNoAdmitido: TConsultaTextoCajaVcl;
     FResultadoBusquedaIncremental: IResultadoConsultaCaja;
     FBusqueda: TBusquedaEditorLineasCajaVcl;
     FInteraccion: TInteraccionEditorLineasCajaVcl;
@@ -456,6 +458,8 @@ type
     procedure btnCodigoEmpleadoExit(Sender: TObject);
     procedure cxGrid1DBTableView1InitEdit(Sender: TcxCustomGridTableView;
       AItem: TcxCustomGridTableItem; AEdit: TcxCustomEdit);
+    procedure tvArticuloGetDisplayText(Sender: TcxCustomGridTableItem;
+      ARecord: TcxCustomGridRecord; var AText: string);
     procedure cxGrid1DBTableView1EditKeyDown(Sender: TcxCustomGridTableView;
       AItem: TcxCustomGridTableItem; AEdit: TcxCustomEdit; var Key: Word;
       Shift: TShiftState);
@@ -551,6 +555,8 @@ type
     FClienteCarnet: string;
     FEmpresaOrigenDev: string;
     FAlmacenOrigenDev: string;
+    // El ticket devuelto es de otra empresa y ya está cargado entero.
+    FTicketOtraEmpresaCargado: Boolean;
     FSkuPendienteVentaOrigen: string;
     FLineaPendienteVentaOrigen: string;
     FPreguntandoVentaOrigen: Boolean;
@@ -646,6 +652,7 @@ type
     procedure WMRecargarLineasCaja(var Msg: TMessage);
                                        message WM_RECARGAR_LINEAS_CAJA;
     procedure ProcesarLecturaScanner(const ACodigo: string);
+    function MotivoArticuloNoAdmitido: string;
     function DiferirLecturaArticulo(const ACodigo: string): Boolean;
     procedure IniciarConfirmacionStockLectura;
     procedure ConfirmarStockLectura;
@@ -786,6 +793,7 @@ uses
   inLibTrazabilidad, UniDataLotesRepositorio, inMtoModalSeleccionLote,
   inLibTrazabilidadDocumento, inLibVariacionesRotulos,
   UniDataPromocionConsultoriaTpv, inLibFaseCobroPersistenciaIntf,
+  inLibEnterComoTabDesplegables,
   UniDataFaseCobroRepositorio,
   inLibVentasImpuestos, UniDataImpuestosRepositorio;
 
@@ -1261,6 +1269,7 @@ begin
   Result.Rejilla := AFormulario.cxgrdLineasOpe;
   Result.VistaLineas := AFormulario.tvLineasOpe;
   Result.BotonEmpleado := AFormulario.btnCodigoEmpleado;
+  Result.CodigoAlmacen := AFormulario.FCodigoAlmacen;
   Result.BotonCliente := AFormulario.btnCodigoCliente;
   Result.ConfirmarCliente := AFormulario.ConfirmarCodigoCliente;
   Result.ParametrosCaja := AFormulario.ParametrosCaja;
@@ -1408,6 +1417,7 @@ begin
       Result := AFormulario.FFecha;
     end;
   Result.PresentarResultado := AFormulario.ProcesarResultadoCierre;
+  Result.RefrescarTotal := AFormulario.RefrescarTotalOperacion;
   Result.DependenciasFaseCobro :=
     AFormulario.FDependenciasPantalla.FaseCobro;
 end;
@@ -1561,6 +1571,7 @@ begin
   FResolviendoPorScanner := AServicios.ResolviendoPorScanner;
   FLectorLeyendoTrama := AServicios.LectorLeyendoTrama;
   FObtenerAlmacen := AServicios.ObtenerAlmacen;
+  FArticuloNoAdmitido := AServicios.ArticuloNoAdmitido;
   ContextoBusqueda := Default(TContextoBusquedaEditorLineasCajaVcl);
   ContextoBusqueda.Formulario := AControles.Formulario;
   ContextoBusqueda.DatosCaja := AServicios.DatosCaja;
@@ -1770,6 +1781,7 @@ begin
     begin
       Result := AFormulario.FCodigoAlmacen;
     end;
+  Servicios.ArticuloNoAdmitido := AFormulario.MotivoArticuloNoAdmitido;
   AFormulario.FEditorLineas := TEditorLineasCajaVcl.Create(
     Controles, Servicios);
   AFormulario.FEditorLineas.Inicializar;
@@ -1955,6 +1967,16 @@ begin
     FEditorLineas.ComprobarEdicion(Sender, AItem, AAllow);
 end;
 
+// FZ-ISSUE-2125: el ajuste de una promoción no es un artículo; basta con
+// su descripción, sin el código interno.
+procedure TfrmMtoOpeCaja.tvArticuloGetDisplayText(
+  Sender: TcxCustomGridTableItem; ARecord: TcxCustomGridRecord;
+  var AText: string);
+begin
+  if SameText(AText, CODIGO_AJUSTE_PROMOCION_TPV) then
+    AText := '';
+end;
+
 procedure TfrmMtoOpeCaja.cxGrid1DBTableView1EditKeyDown(
   Sender: TcxCustomGridTableView; AItem: TcxCustomGridTableItem;
   AEdit: TcxCustomEdit; var Key: Word; Shift: TShiftState);
@@ -2115,7 +2137,9 @@ function TfrmMtoOpeCaja.CargarSkuExterno(const ASku: string;
   ACaducidad: TDateTime): Boolean;
 begin
   Result := False;
-  if not Assigned(FSubsanacion) then
+  if MotivoArticuloNoAdmitido <> '' then
+    ShowMessage_fza(MotivoArticuloNoAdmitido)
+  else if not Assigned(FSubsanacion) then
   begin
   // Fila en blanco lista y en edicion, como tras una lectura.
   FEditorLineas.AsegurarLineaNueva;
@@ -2807,8 +2831,19 @@ begin
      Assigned(FEntrada.Aplicacion) then
     if EsCodigoCarnet(ACodigo) then
       ConfirmarCodigoCliente(ACodigo)
+    else if MotivoArticuloNoAdmitido <> '' then
+      ShowMessage_fza(MotivoArticuloNoAdmitido)
     else
       FEntrada.Aplicacion.Procesar(ACodigo);
+end;
+
+// FZ-ISSUE-2133: con el ticket de otra empresa ya cargado, otra prenda
+// dejaría la venta sin poder cobrarse. Se avisa al leerla, no al cobrar.
+function TfrmMtoOpeCaja.MotivoArticuloNoAdmitido: string;
+begin
+  Result := '';
+  if FTicketOtraEmpresaCargado then
+    Result := SErrorDevolucionOtraEmpresaConVenta;
 end;
 
 // FZ-ISSUE-618: un lector sin trama STX/ETX teclea el código y el Intro
@@ -2900,10 +2935,11 @@ begin
   if (Trim(ACodigo) <> '') and (DatosCaja.cdsLineas.State = dsInsert) and
      not FActualizandoDepositos and not ObtenerResolviendoPorScanner then
   begin
-    if Trim(DatosCaja.cdsCabecera.FieldByName(
-       'CODIGO_CAJERO_FAC').AsString) = '' then
+    Result := FArticuloNoAdmitido();
+    if (Result = '') and (Trim(DatosCaja.cdsCabecera.FieldByName(
+       'CODIGO_CAJERO_FAC').AsString) = '') then
       Result := SErrorVendedorCajaNoAsignado
-    else
+    else if Result = '' then
     begin
       Articulo := FValidadorArticulos.Resolver(UpperCase(Trim(ACodigo)));
       if not Articulo.Encontrado then
@@ -2998,7 +3034,11 @@ end;
 
 function TEditorLineasCajaVcl.BuscarArticulo: string;
 begin
-  Result := FBusqueda.BuscarArticulo;
+  Result := '';
+  if FArticuloNoAdmitido() <> '' then
+    ShowMessage_fza(FArticuloNoAdmitido())
+  else
+    Result := FBusqueda.BuscarArticulo;
 end;
 
 procedure TEditorLineasCajaVcl.ValidarArticulo(Sender: TObject;
@@ -4235,7 +4275,11 @@ end;
 
 procedure TfrmMtoOpeCaja.CargarDevolucionTicket(
   const ASeleccion: TOrigenDevolucionCajaVcl);
+var
+  Cliente: TClienteCaja;
+  sCliente, sTarifa: string;
 begin
+  sTarifa := DatosCaja.GetTarifaDefault;
   // Carga los artículos del ticket en negativo; el usuario borra las
   // líneas que no se devuelvan.
   FSerieOrigenDev := ASeleccion.Serie;
@@ -4251,6 +4295,20 @@ begin
     tmrMantenerOriginales);
   FSerieOrigenDev := FSerieRectifica;
   FNumeroOrigenDev := FNumeroRectifica;
+  // FZ-ISSUE-2132: lo devuelto conserva el precio de su ticket, pero lo que
+  // se añada después va a la tarifa de esta tienda (o del cliente).
+  sCliente := Trim(
+    DatosCaja.cdsCabecera.FieldByName('CODIGO_CLI_FAC').AsString);
+  if (sCliente <> '') and
+     FDependencias.RepositorioConsultas.ObtenerCliente(sCliente, Cliente) then
+    sTarifa := DatosCaja.TarifaInicialCliente(Cliente.TarifaArticulo);
+  if sTarifa <> '' then
+  begin
+    DatosCaja.cdsCabecera.Edit;
+    DatosCaja.cdsCabecera.FieldByName(
+      'TARIFA_ARTICULO_CLIENTE_FAC').AsString := sTarifa;
+    lblTarifa.Caption := sTarifa;
+  end;
   GridRecalc(
     ConexionPrincipal, FLecturas.RepositorioFacturas, nil,
     tvLineasOpe,
@@ -4258,6 +4316,8 @@ begin
     DatosCaja.cdsCabecera,
     ActualizarLabelTotal);
   FEditorLineas.AsegurarLineaNueva;
+  FTicketOtraEmpresaCargado :=
+    not SameText(ASeleccion.Empresa, FCodigoEmpresa);
 end;
 
 procedure TfrmMtoOpeCaja.CargarApartadoTicket(
@@ -4869,7 +4929,7 @@ begin
     Encontrado :=
       (Trim(sCodigo) <> '') and
       FDependencias.RepositorioConsultas.BuscarEmpleado(
-        Trim(sCodigo), Empleado);
+        Trim(sCodigo), FCodigoAlmacen, Empleado);
     // Se permite dejarlo vacío al perder el foco (FZ-ISSUE-785).
     // La venta lo exige al cobrar.
     if Trim(sCodigo) = '' then
@@ -4970,6 +5030,7 @@ begin
   FClienteCarnet := '';
   FEmpresaOrigenDev := '';
   FAlmacenOrigenDev := '';
+  FTicketOtraEmpresaCargado := False;
   FSkuPendienteVentaOrigen := '';
   FLineaPendienteVentaOrigen := '';
   if DatosCaja.InfoTraspasoDevolucion <> '' then
@@ -6081,7 +6142,11 @@ end;
 
 function TfrmMtoOpeCaja.IsShortCut(var Message: TWMKey): Boolean;
 begin
-  if (Message.CharCode = VK_ESCAPE) and Assigned(FEditorLineas) and
+  // FZ-ISSUE-2160: con una lista abierta, Escape solo cierra la lista.
+  if (Message.CharCode = VK_ESCAPE) and
+     EsDesplegableAbierto(Screen.ActiveControl) then
+    Result := False
+  else if (Message.CharCode = VK_ESCAPE) and Assigned(FEditorLineas) and
      not Assigned(FSubsanacion) and
      (DatosCaja.cdsLineas.State = dsEdit) then
   begin

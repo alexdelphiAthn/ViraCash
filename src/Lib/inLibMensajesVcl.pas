@@ -93,7 +93,8 @@ implementation
 
 uses
   System.SysUtils, System.Math, Vcl.Forms, Vcl.StdCtrls,
-  Vcl.Menus, Vcl.Controls, inLibPosicionFormulario, inLibFuenteInterfaz;
+  Vcl.Graphics, Vcl.Menus, Vcl.Controls, inLibPosicionFormulario,
+  inLibFuenteInterfaz;
 
 type
   TOrdenBotones = array of TMsgDlgBtn;
@@ -345,6 +346,66 @@ begin
   end;
 end;
 
+// FZ-ISSUE-2100: DrawText partía palabras con tilde («all» / «í»). Las
+// líneas que no caben se cortan aquí, siempre por un espacio.
+function PartirLineaMensaje(ACanvas: TCanvas; const ALinea: string;
+  AAncho: Integer): string;
+var
+  sActual, sPalabra: string;
+begin
+  Result := '';
+  sActual := '';
+  for sPalabra in ALinea.Split([' ']) do
+  begin
+    if sActual = '' then
+      sActual := sPalabra
+    else if ACanvas.TextWidth(sActual + ' ' + sPalabra) <= AAncho then
+      sActual := sActual + ' ' + sPalabra
+    else
+    begin
+      Result := Result + sActual + sLineBreak;
+      sActual := sPalabra;
+    end;
+  end;
+  Result := Result + sActual;
+end;
+
+function PartirMensaje(const AMensaje: string): string;
+var
+  aLineas: TArray<string>;
+  i, iAncho: Integer;
+  oLienzo: TBitmap;
+begin
+  Result := AMensaje;
+  oLienzo := TBitmap.Create;
+  try
+    oLienzo.Canvas.Font := Screen.MessageFont;
+    // CreateMessageDialog admite media pantalla: se deja un margen.
+    iAncho := Screen.Width div 2 - 40;
+    aLineas := AMensaje.Replace(#13#10, #10).Split([#10]);
+    for i := 0 to High(aLineas) do
+      if oLienzo.Canvas.TextWidth(aLineas[i]) > iAncho then
+        aLineas[i] := PartirLineaMensaje(oLienzo.Canvas, aLineas[i],
+          iAncho);
+    if Length(aLineas) > 0 then
+      Result := string.Join(sLineBreak, aLineas);
+  finally
+    FreeAndNil(oLienzo);
+  end;
+end;
+
+procedure QuitarAjusteAutomatico(ADialogo: TForm);
+var
+  i: Integer;
+begin
+  for i := 0 to ADialogo.ComponentCount - 1 do
+    if ADialogo.Components[i] is TLabel then
+    begin
+      TLabel(ADialogo.Components[i]).WordWrap := False;
+      TLabel(ADialogo.Components[i]).AutoSize := True;
+    end;
+end;
+
 function CrearDialogo(const AMensaje: string; ATipo: TMsgDlgType;
   ABotones: TMsgDlgButtons; ABotonPorDefecto: TMsgDlgBtn;
   AContextoAyuda: Longint): TForm;
@@ -356,7 +417,8 @@ begin
     procedure
     begin
       oDialogo := CreateMessageDialog(
-        AMensaje, ATipo, ABotones, ABotonPorDefecto);
+        PartirMensaje(AMensaje), ATipo, ABotones, ABotonPorDefecto);
+      QuitarAjusteAutomatico(oDialogo);
     end);
   Result := oDialogo;
   Result.HelpContext := AContextoAyuda;

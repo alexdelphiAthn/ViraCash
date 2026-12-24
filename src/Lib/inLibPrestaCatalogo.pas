@@ -738,8 +738,8 @@ begin
     begin
       if EsFalloTemporalTransporteHttp(E) then
         raise EConexionHttpTemporal.CreateFmt(SErrorTransportePresta,
-          [sMetodo, ARecurso,
-           OcultarSecreto(E.Message, FAutenticador.Username)]);
+          [sMetodo, ARecurso, DetalleFalloTransporteHttp(
+           OcultarSecreto(E.Message, FAutenticador.Username))]);
       raise ETransportePresta.CreateFmt(SErrorTransportePresta,
         [sMetodo, ARecurso,
          OcultarSecreto(E.Message, FAutenticador.Username)]);
@@ -788,8 +788,8 @@ begin
     begin
       if EsFalloTemporalTransporteHttp(E) then
         raise EConexionHttpTemporal.CreateFmt(SErrorTransportePresta,
-          [sMetodo, ARecurso,
-           OcultarSecreto(E.Message, FAutenticador.Username)]);
+          [sMetodo, ARecurso, DetalleFalloTransporteHttp(
+           OcultarSecreto(E.Message, FAutenticador.Username))]);
       raise ETransportePresta.CreateFmt(SErrorTransportePresta,
         [sMetodo, ARecurso,
          OcultarSecreto(E.Message, FAutenticador.Username)]);

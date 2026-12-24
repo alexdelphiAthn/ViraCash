@@ -79,6 +79,8 @@ type
     NumeroOperacion   : string;
     FechaOperacion    : TDateTime;
     Linea             : string;
+    // Sale una factura por cada almacén de origen.
+    AlmacenOrigen     : string;
     CodigoArticulo    : string;
     CodigoUnidad      : string;
     Descripcion       : string;

@@ -48,8 +48,10 @@ type
     function EjecutarConsultarStock(
       const ASql, ACodigoArticulo: string):
       IResultadoConsultaCaja;
+    function EjecutarConsultarEmpleados(
+      const ASql, AAlmacen: string): IResultadoConsultaCaja;
     function EjecutarBuscarEmpleado(
-      const ASql, ATexto: string;
+      const ASql, ATexto, AAlmacen: string;
       out AEmpleado: TEmpleadoCaja): Boolean;
     function EjecutarObtenerCliente(
       const ASql, ACodigo: string;
@@ -93,9 +95,10 @@ type
       const ACodigoArticulo: string): IResultadoConsultaCaja;
     function ConsultarClientes: IResultadoConsultaCaja;
     function ConsultarTarifas: IResultadoConsultaCaja;
-    function ConsultarEmpleados: IResultadoConsultaCaja;
+    function ConsultarEmpleados(
+      const AAlmacen: string): IResultadoConsultaCaja;
     function BuscarEmpleado(
-      const ATexto: string;
+      const ATexto, AAlmacen: string;
       out AEmpleado: TEmpleadoCaja): Boolean;
     function ObtenerCliente(
       const ACodigo: string;
@@ -302,22 +305,32 @@ const
     'WHERE ESACTIVO_CLI = ''S'' ' +
     'ORDER BY RAZON_SOCIAL_CLI';
   SQL_CONSULTAR_EMPLEADOS =
-    'SELECT CODIGO_EMPL AS `Código de Empleado`, ' +
-    'COALESCE(NULLIF(TRIM(NOMBRE_EMPL), ''''), ' +
-    'NULLIF(TRIM(DIMINUTIVO_TICKET_EMPL), ''''), CODIGO_EMPL) ' +
-    'AS `Nombre de Empleado` ' +
-    'FROM fza_empleados ' +
-    'WHERE ESACTIVO_EMPL = ''S'' ' +
-    'AND CODIGO_EMPL IS NOT NULL ' +
-    'ORDER BY CODIGO_EMPL';
+    'SELECT E.CODIGO_EMPL AS `Código de Empleado`, ' +
+    'COALESCE(NULLIF(TRIM(E.NOMBRE_EMPL), ''''), ' +
+    'NULLIF(TRIM(E.DIMINUTIVO_TICKET_EMPL), ''''), E.CODIGO_EMPL) ' +
+    'AS `Nombre de Empleado`, ' +
+    'COALESCE(NULLIF(TRIM(A.NOMBRE_ALM_ALM), ''''), ' +
+    'E.CODIGO_ALM_EMPL) AS `Tienda` ' +
+    'FROM fza_empleados E ' +
+    'LEFT JOIN fza_almacenes A ON A.CODIGO_ALM_ALM = E.CODIGO_ALM_EMPL ' +
+    'WHERE E.ESACTIVO_EMPL = ''S'' ' +
+    'AND E.CODIGO_EMPL IS NOT NULL ' +
+    // Los de la tienda, los que no tienen ninguna y los de las demás.
+    'ORDER BY CASE WHEN E.CODIGO_ALM_EMPL = :ALMACEN THEN 0 ' +
+    'WHEN COALESCE(E.CODIGO_ALM_EMPL, '''') = '''' THEN 1 ELSE 2 END, ' +
+    'E.CODIGO_EMPL';
   SQL_BUSCAR_EMPLEADO =
-    'SELECT CODIGO_EMPL, DIMINUTIVO_TICKET_EMPL ' +
+    'SELECT CODIGO_EMPL, ' +
+    'COALESCE(NULLIF(TRIM(DIMINUTIVO_TICKET_EMPL), ''''), ' +
+    'NULLIF(TRIM(NOMBRE_EMPL), ''''), CODIGO_EMPL) ' +
+    'AS DIMINUTIVO_TICKET_EMPL ' +
     'FROM fza_empleados ' +
     'WHERE ESACTIVO_EMPL = ''S'' ' +
     'AND CODIGO_EMPL IS NOT NULL ' +
     'AND (CODIGO_EMPL LIKE :TOKEN ' +
     'OR DIMINUTIVO_TICKET_EMPL LIKE :TOKEN) ' +
     'ORDER BY (CONCAT(''%'', CODIGO_EMPL, ''%'') = :TOKEN) DESC, ' +
+    '(COALESCE(CODIGO_ALM_EMPL, '''') = :ALMACEN) DESC, ' +
     'CODIGO_EMPL ASC LIMIT 1';
   SQL_OBTENER_CLIENTE =
     'SELECT ESACTIVO_CLI, RAZON_SOCIAL_CLI, NIF_CLI, MOVIL_CLI, ' +
@@ -530,8 +543,8 @@ begin
     'RepositorioConsultasCaja',
     'ConsultarEmpleados',
     SQL_CONSULTAR_EMPLEADOS,
-    '',
-    'Código de Empleado,Nombre de Empleado',
+    'ALMACEN',
+    'Código de Empleado,Nombre de Empleado,Tienda',
     tssSelect,
     pesPerfilLecturaConFallback);
 end;
@@ -542,7 +555,7 @@ begin
     'RepositorioConsultasCaja',
     'BuscarEmpleado',
     SQL_BUSCAR_EMPLEADO,
-    'TOKEN',
+    'TOKEN,ALMACEN',
     'CODIGO_EMPL,DIMINUTIVO_TICKET_EMPL',
     tssSelect,
     pesPerfilLecturaConFallback);
@@ -773,8 +786,27 @@ begin
   end;
 end;
 
+function TRepositorioConsultasCaja.EjecutarConsultarEmpleados(
+  const ASql, AAlmacen: string): IResultadoConsultaCaja;
+var
+  oConsulta: TUniQuery;
+begin
+  oConsulta := TUniQuery.Create(nil);
+  try
+    oConsulta.Connection := FConexion;
+    oConsulta.SQL.Text := ASql;
+    oConsulta.ParamByName('ALMACEN').AsString := AAlmacen;
+    oConsulta.Open;
+    ValidarCamposResultadoSql(DefinicionConsultarEmpleados, oConsulta);
+    Result := TConsultaCaja.Create(oConsulta);
+    oConsulta := nil;
+  finally
+    FreeAndNil(oConsulta);
+  end;
+end;
+
 function TRepositorioConsultasCaja.EjecutarBuscarEmpleado(
-  const ASql, ATexto: string;
+  const ASql, ATexto, AAlmacen: string;
   out AEmpleado: TEmpleadoCaja): Boolean;
 var
   oConsulta: TUniQuery;
@@ -791,6 +823,7 @@ begin
       oConsulta.Connection := FConexion;
       oConsulta.SQL.Text := ASql;
       oConsulta.ParamByName('TOKEN').AsString := sToken;
+      oConsulta.ParamByName('ALMACEN').AsString := AAlmacen;
       oConsulta.Open;
       ValidarCamposResultadoSql(
         DefinicionBuscarEmpleado,
@@ -1065,8 +1098,8 @@ begin
   Result := oResultado;
 end;
 
-function TRepositorioConsultasCaja.ConsultarEmpleados:
-  IResultadoConsultaCaja;
+function TRepositorioConsultasCaja.ConsultarEmpleados(
+  const AAlmacen: string): IResultadoConsultaCaja;
 var
   oDefinicion: TDefinicionSql;
   oResultado: IResultadoConsultaCaja;
@@ -1078,16 +1111,14 @@ begin
     FCatalogoSql,
     procedure(const ASql: string)
     begin
-      oResultado := EjecutarConsulta(
-        oDefinicion,
-        ASql);
+      oResultado := EjecutarConsultarEmpleados(ASql, AAlmacen);
     end,
     FIncidenciasSql);
   Result := oResultado;
 end;
 
 function TRepositorioConsultasCaja.BuscarEmpleado(
-  const ATexto: string;
+  const ATexto, AAlmacen: string;
   out AEmpleado: TEmpleadoCaja): Boolean;
 var
   bEncontrado: Boolean;
@@ -1105,6 +1136,7 @@ begin
       bEncontrado := EjecutarBuscarEmpleado(
         ASql,
         ATexto,
+        AAlmacen,
         oEmpleado);
     end,
     FIncidenciasSql);

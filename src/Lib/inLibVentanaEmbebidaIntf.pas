@@ -86,6 +86,9 @@ type
     // False cancela la apertura (lista sin el filtro elegido).
     function PrepararPrecarga(
       ARol: TRolAperturaMantenimiento): Boolean;
+    // True si la lista se limita a la empresa, el almacén o la caja del
+    // usuario: un dato puede existir y no estar en ella.
+    function ConsultaRestringida: Boolean;
   end;
 
 // La instancia 1 se reserva a busqueda; las listas empiezan por la 2.

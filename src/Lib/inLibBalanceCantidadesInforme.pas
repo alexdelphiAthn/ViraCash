@@ -23,7 +23,21 @@ function PrepararIndiceCantidadesBalance(ADatos: TDataSet;
 procedure AplicarCantidadBalance(AComponente: TfrxReportComponent;
   ADatos: TDataSet; AIndice: TIndiceCantidadesBalance);
 
+// El título de un grupo no se queda solo al pie de la página: va con los
+// que lleva dentro, la cabecera del artículo y su primera fila. Se decide al
+// acabar el grupo anterior, porque FastReport mira StartNewPage antes de
+// OnBeforePrint (FZ-ISSUE-2383).
+procedure UnirTitulosBalance(AInforme: TfrxReport;
+  AComponente: TfrxReportComponent; ADatos: TDataSet);
+// La banda de familia no se imprime nunca, pero al cambiar tapaba el salto
+// de la cabecera del artículo: FastReport solo mira el del grupo más externo
+// de los que cambian. Pasa a cambiar solo con el nivel que la contiene.
+procedure AnularGrupoFamiliaBalance(AInforme: TfrxReport);
+
 function EtiquetaBandaBalance(const ACodigo, APredeterminado: string): string;
+// En el balance por tallas el nombre de la fila solo tiene 80 píxeles.
+function EtiquetaCortaBandaBalance(
+  const ACodigo, APredeterminado: string): string;
 function RotuloEjeBalanceTraducido(const ARotulo: string): string;
 
 implementation
@@ -59,6 +73,23 @@ begin
     Result := SCaptionOtrosMovimientosBalanceTallas;
   if SameText(ACodigo, 'SALALB') then
     Result := SCaptionAlbaranVentaBalanceTallas;
+  // FZ-ISSUE-2229: el mismo nombre en los dos balances y en su leyenda.
+  if SameText(ACodigo, 'AVIFAC') then
+    Result := SCaptionDiferenciaFacturadoBalance;
+  if SameText(ACodigo, 'SINMOV') then
+    Result := SCaptionStockSinMovimientosBalance;
+end;
+
+function EtiquetaCortaBandaBalance(
+  const ACodigo, APredeterminado: string): string;
+begin
+  Result := EtiquetaBandaBalance(ACodigo, APredeterminado);
+  if SameText(ACodigo, 'EXIINI') then
+    Result := SCaptionExistenciasInicialesCortoBalance;
+  if SameText(ACodigo, 'EXIFIN') then
+    Result := SCaptionExistenciasFinalesCortoBalance;
+  if SameText(ACodigo, 'SINMOV') then
+    Result := SCaptionStockSinMovimientosCortoBalance;
 end;
 
 function RotuloEjeBalanceTraducido(const ARotulo: string): string;
@@ -125,6 +156,50 @@ begin
         Format('MemoGF%dCdad', [iNivel])) then
         AComponente.Visible := AIndice.GrupoSumable(
           CodigosGrupo(ADatos), iNivel);
+  end;
+end;
+
+procedure AnularGrupoFamiliaBalance(AInforme: TfrxReport);
+var
+  oBanda: TfrxComponent;
+begin
+  oBanda := AInforme.FindObject('GroupHeaderFam');
+  if oBanda is TfrxGroupHeader then
+    TfrxGroupHeader(oBanda).Condition := 'Balance."GRUPO3_COD"';
+end;
+
+procedure UnirTitulosBalance(AInforme: TfrxReport;
+  AComponente: TfrxReportComponent; ADatos: TDataSet);
+const
+  TITULOS: array[1..4] of string = ('GroupHeaderG1', 'GroupHeaderG2',
+    'GroupHeaderG3', 'GroupHeaderArt');
+var
+  iTitulo: Integer;
+  nNecesario: Extended;
+  oBanda: TfrxComponent;
+  bEnUso: Boolean;
+begin
+  if (AComponente is TfrxGroupHeader) or (AComponente is TfrxGroupFooter) then
+  begin
+    nNecesario := 0;
+    // La primera fila ocupa el doble cuando el color o el lote no caben.
+    oBanda := AInforme.FindObject('MasterData1');
+    if oBanda is TfrxBand then
+      nNecesario := 2 * TfrxBand(oBanda).Height;
+    for iTitulo := High(TITULOS) downto Low(TITULOS) do
+    begin
+      oBanda := AInforme.FindObject(TITULOS[iTitulo]);
+      bEnUso := (iTitulo = High(TITULOS)) or (ADatos.FieldByName(
+        Format('GRUPO%d_ETIQ', [iTitulo])).AsString <> '');
+      if (oBanda is TfrxBand) and bEnUso then
+      begin
+        nNecesario := nNecesario + TfrxBand(oBanda).Height;
+        // Impreso el primer título, los demás siguen en su misma página.
+        TfrxBand(oBanda).StartNewPage :=
+          (AComponente is TfrxGroupFooter) and
+          (AInforme.Engine.FreeSpace < nNecesario);
+      end;
+    end;
   end;
 end;
 

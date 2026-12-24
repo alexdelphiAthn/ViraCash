@@ -121,6 +121,10 @@ resourcestring
   SCaptionStockLotesAgrupados = 'Agrupados';
   SCaptionStockLotesPorPartida = 'Por partida';
   SCaptionStockExistenciasPorPartida = 'Existencias por partida';
+  SAvisoPartidaLeidaTallaStock =
+    'Lote %s, talla %s. Existencias en los almacenes marcados: %s';
+  SAvisoPartidaLeidaStock =
+    'Lote %s. Existencias en los almacenes marcados: %s';
 
 implementation
 

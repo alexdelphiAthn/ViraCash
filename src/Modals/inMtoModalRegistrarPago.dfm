@@ -1,5 +1,5 @@
 ﻿inherited frmModalRegistrarPago: TfrmModalRegistrarPago
-  Caption = 'Conciliar efecto'
+  Caption = 'Registrar cobro o pago'
   ClientHeight = 240
   ClientWidth = 360
   StyleElements = [seFont, seClient, seBorder]
@@ -38,7 +38,7 @@
     object lblImporte: TcxLabel
       Left = 170
       Top = 48
-      Caption = 'Importe conciliado'
+      Caption = 'Importe'
       Transparent = True
     end
     object curImporte: TcxCurrencyEdit

@@ -33,6 +33,7 @@ type
     class function EntreComillas(const AValor: string): string; static;
     class function LeerSalidaProceso(const AFichero: string): string; static;
   public
+    class function Instalado: Boolean; static;
     class function Ejecutar(const AFicheroPdf: string;
       const AProcesarMensajes: TProc): TResultadoProcesoPedidoOcr; static;
     class procedure EliminarTrabajo(
@@ -68,6 +69,12 @@ resourcestring
 const
   cNombreEjecutableOcr = 'ExtraerPedidoAlbionTesseract.exe';
   cCarpetaTemporalOcr = 'ViraCashPedidoOcr';
+
+class function TProcesoPedidoOcr.Instalado: Boolean;
+begin
+  Result := TFile.Exists(TPath.Combine(
+    TPath.GetDirectoryName(ParamStr(0)), cNombreEjecutableOcr));
+end;
 
 class function TProcesoPedidoOcr.CrearDirectorioTrabajo: string;
 var

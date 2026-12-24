@@ -60,6 +60,8 @@ type
     procedure CambiarParametroLineas(const AParametro, AValor: string);
     procedure GrabarLineaPendiente;
     procedure BloquearSesionEditable(AConsulta: TUniQuery; ASesion: Integer);
+    procedure CompletarCosteVariantes(const ACondicion: string);
+    function ContarLineasAplicar(const ACondicion: string): Integer;
     procedure AsignarParametrosLineaExcel(AConsulta: TUniQuery;
       const ALinea: TLineaSesionTarifaExcel);
     procedure CompletarDescuentoLineaExcel(AConsulta: TUniQuery;
@@ -100,12 +102,14 @@ type
     function  AnadirPeriodo: Integer;
     procedure EliminarPeriodoActual;
     function  SincronizarPeriodos: Boolean;
-    function  TotalLineasSesion: Integer;
     function RutaFamiliaLineaActual: string;
     procedure RellenarPreciosPartida;
     function ActualizarCostesLineas(const AIds: TArray<Integer>): Integer;
     function EliminarLineasSesion(const AIds: TArray<Integer>): Integer;
     procedure DescomponerLinea(AId: Integer; ANivel: TNivelDescomposicionTarifa);
+    // Añade un texto por cada fila del Excel cuyo artículo no existe.
+    procedure ComprobarArticulosExcel(const ALineas: TLineasSesionTarifaExcel;
+      AIncidencias: TStrings);
     procedure ImportarLineasExcel(const ALineas: TLineasSesionTarifaExcel;
       out ANuevas, AActualizadas: Integer);
     procedure AbrirDetalles; override;
@@ -113,6 +117,9 @@ type
       APorcentaje: Double);
     // FZ-ISSUE-944: lineas de periodo (rebajas) con la salida cambiada.
     function  LineasPeriodoConSalidaCambiada: Integer;
+    function  LineasConPrecioCero: Integer;
+    // Solo las marcadas en «Incluir en tarifa», las que se aplican.
+    function  LineasIncluidas: Integer;
     // SKU de la sesion para etiquetar, entre comillas y separados por comas.
     function  SkusEtiquetasSesionCsv(AUnoPorArticulo: Boolean): string;
     // Se llama al grabar una linea de periodo con la salida cambiada; si
@@ -763,28 +770,6 @@ begin
   end;
 end;
 
-function TdmTarifasCambios.TotalLineasSesion: Integer;
-var
-  qry: TUniQuery;
-begin
-  Result := 0;
-  if SesionActual <> 0 then
-  begin
-    qry := TUniQuery.Create(nil);
-    try
-      qry.Connection := unqryTablaG.Connection;
-      qry.SQL.Text :=
-        'SELECT COUNT(*) AS CANTIDAD FROM fza_tarifas_cambios_lineas ' +
-        'WHERE CODIGO_TARC_TARCLIN = :CODIGO';
-      qry.ParamByName('CODIGO').AsInteger := SesionActual;
-      qry.Open;
-      Result := qry.FieldByName('CANTIDAD').AsInteger;
-    finally
-      FreeAndNil(qry);
-    end;
-  end;
-end;
-
 function TdmTarifasCambios.RutaFamiliaLineaActual: string;
 begin
   Result := '';
@@ -951,6 +936,26 @@ begin
 end;
 
 function TdmTarifasCambios.LineasPeriodoConSalidaCambiada: Integer;
+begin
+  Result := ContarLineasAplicar(
+    'ID_TARCP_TARCLIN <> 0 AND ' + SQL_SALIDA_REFERENCIA + ' > 0 ' +
+    'AND ABS(COALESCE(PRECIO_NUEVO_TARCLIN, 0) - ' +
+    SQL_SALIDA_REFERENCIA + ') >= 0.005');
+end;
+
+function TdmTarifasCambios.LineasConPrecioCero: Integer;
+begin
+  Result := ContarLineasAplicar(
+    'COALESCE(PRECIO_FINAL_NUEVO_TARCLIN, 0) < 0.005');
+end;
+
+function TdmTarifasCambios.LineasIncluidas: Integer;
+begin
+  Result := ContarLineasAplicar('1 = 1');
+end;
+
+function TdmTarifasCambios.ContarLineasAplicar(
+  const ACondicion: string): Integer;
 var
   qry: TUniQuery;
 begin
@@ -964,9 +969,7 @@ begin
       qry.SQL.Text :=
         'SELECT COUNT(*) AS CANTIDAD FROM fza_tarifas_cambios_lineas ' +
         'WHERE CODIGO_TARC_TARCLIN = :CODIGO AND ESAPLICAR_TARCLIN = ''S'' ' +
-        'AND ID_TARCP_TARCLIN <> 0 AND ' + SQL_SALIDA_REFERENCIA + ' > 0 ' +
-        'AND ABS(COALESCE(PRECIO_NUEVO_TARCLIN, 0) - ' +
-        SQL_SALIDA_REFERENCIA + ') >= 0.005';
+        'AND ' + ACondicion;
       qry.ParamByName('CODIGO').AsInteger :=
         unqryTablaG.FieldByName('CODIGO_TARC').AsInteger;
       qry.Open;
@@ -1343,6 +1346,7 @@ var
   Sesion: Integer;
   Articulo, Unidad, SqlVariantes, MensajeSinVariantes: string;
   TransaccionPropia: Boolean;
+  UltimaLinea: Int64;
 begin
   Sesion := SesionActual;
   if Sesion = 0 then
@@ -1394,6 +1398,12 @@ begin
         raise EValidacionBBDD.Create(MensajeSinVariantes);
       Consulta.Close;
 
+      Consulta.SQL.Text :=
+        'SELECT MAX(ID_TARCLIN) FROM fza_tarifas_cambios_lineas';
+      Consulta.Open;
+      UltimaLinea := Consulta.Fields[0].AsLargeInt;
+      Consulta.Close;
+
       // Cada periodo aporta sus propios precios y conserva las variantes
       // que ya estaban preparadas en la sesión.
       Consulta.SQL.Text := Format(SQL_INSERTAR_VARIANTES, [SqlVariantes,
@@ -1406,6 +1416,7 @@ begin
       Consulta.ParamByName('ORIGINAL').AsString := Unidad;
       Consulta.ParamByName('USUARIO').AsString := IdentidadSesion.Usuario;
       Consulta.Execute;
+      CompletarCosteVariantes(Format('L.ID_TARCLIN > %d', [UltimaLinea]));
 
       Consulta.SQL.Text := 'DELETE L FROM fza_tarifas_cambios_lineas L ' +
         'WHERE ' + SQL_LINEA_GENERAL;
@@ -1434,6 +1445,81 @@ begin
     Consulta.Free;
   end;
   unqryLineas.Refresh;
+end;
+
+// Las líneas elegidas y las del mismo artículo y variante en otros periodos.
+function CondicionMismasLineas(const AIds: TArray<Integer>): string;
+var
+  Id: Integer;
+begin
+  Result := '';
+  for Id in AIds do
+  begin
+    if Result <> '' then
+      Result := Result + ',';
+    Result := Result + IntToStr(Id);
+  end;
+  Result := '(L.CODIGO_ART_TARCLIN, L.CODIGO_UNIDAD_SKU_TARCLIN) IN ' +
+    '(SELECT E.CODIGO_ART_TARCLIN, E.CODIGO_UNIDAD_SKU_TARCLIN FROM (' +
+    'SELECT CODIGO_ART_TARCLIN, CODIGO_UNIDAD_SKU_TARCLIN ' +
+    'FROM fza_tarifas_cambios_lineas WHERE ID_TARCLIN IN (' + Result +
+    ')) E)';
+end;
+
+// FZ-ISSUE-2263: un color o una talla («ART/*/38») no es un SKU y su línea
+// se quedaba con el coste del artículo. Toma el de su última compra, el
+// mismo que enseña Tarifas del artículo.
+procedure TdmTarifasCambios.CompletarCosteVariantes(
+  const ACondicion: string);
+var
+  Actualiza: TUniQuery;
+  Coste: Double;
+  Repositorio: IRepositorioMargen;
+  Variantes: TUniQuery;
+begin
+  Repositorio := CrearRepositorioMargenUniDAC(unqryTablaG.Connection);
+  Actualiza := nil;
+  Variantes := TUniQuery.Create(nil);
+  try
+    Actualiza := TUniQuery.Create(nil);
+    Actualiza.Connection := unqryTablaG.Connection;
+    Actualiza.SQL.Text :=
+      'UPDATE fza_tarifas_cambios_lineas L ' +
+      'SET L.PRECIO_COSTE_TARCLIN = :COSTE ' +
+      'WHERE L.CODIGO_TARC_TARCLIN = :SESION ' +
+      'AND L.CODIGO_ART_TARCLIN = :ART ' +
+      'AND L.CODIGO_UNIDAD_SKU_TARCLIN = :UNIDAD AND ' + ACondicion;
+    Variantes.Connection := unqryTablaG.Connection;
+    Variantes.SQL.Text :=
+      'SELECT DISTINCT L.CODIGO_ART_TARCLIN, L.CODIGO_UNIDAD_SKU_TARCLIN ' +
+      'FROM fza_tarifas_cambios_lineas L ' +
+      'WHERE L.CODIGO_TARC_TARCLIN = :SESION ' +
+      'AND COALESCE(L.CODIGO_UNIDAD_SKU_TARCLIN, '''') ' +
+      'NOT IN ('''', L.CODIGO_ART_TARCLIN) ' +
+      'AND NOT EXISTS (SELECT 1 FROM fza_articulos_skus S ' +
+      'WHERE S.CODIGO_UNIDAD_SKU = L.CODIGO_UNIDAD_SKU_TARCLIN) ' +
+      'AND ' + ACondicion;
+    Variantes.ParamByName('SESION').AsInteger := SesionActual;
+    Variantes.Open;
+    while not Variantes.Eof do
+    begin
+      Coste := Repositorio.UltimaCompra(Variantes.Fields[0].AsString,
+        Variantes.Fields[1].AsString).Coste;
+      if Coste > 0 then
+      begin
+        Actualiza.ParamByName('COSTE').AsFloat := Coste;
+        Actualiza.ParamByName('SESION').AsInteger := SesionActual;
+        Actualiza.ParamByName('ART').AsString := Variantes.Fields[0].AsString;
+        Actualiza.ParamByName('UNIDAD').AsString :=
+          Variantes.Fields[1].AsString;
+        Actualiza.Execute;
+      end;
+      Variantes.Next;
+    end;
+  finally
+    Actualiza.Free;
+    Variantes.Free;
+  end;
 end;
 
 function TdmTarifasCambios.ActualizarCostesLineas(
@@ -1475,6 +1561,7 @@ begin
         Consulta.ParamByName('ID' + IntToStr(I)).AsInteger := AIds[I];
       Consulta.Execute;
       Result := Consulta.RowsAffected;
+      CompletarCosteVariantes(CondicionMismasLineas(AIds));
       unqryLineas.Refresh;
     finally
       Consulta.Free;
@@ -1688,6 +1775,31 @@ begin
   end;
 end;
 
+procedure TdmTarifasCambios.ComprobarArticulosExcel(
+  const ALineas: TLineasSesionTarifaExcel; AIncidencias: TStrings);
+var
+  iLinea: Integer;
+  oConsulta: TUniQuery;
+begin
+  oConsulta := TUniQuery.Create(nil);
+  try
+    oConsulta.Connection := unqryTablaG.Connection;
+    oConsulta.SQL.Text :=
+      'SELECT 1 FROM fza_articulos WHERE CODIGO_ART_ART = :ART LIMIT 1';
+    for iLinea := 0 to High(ALineas) do
+    begin
+      oConsulta.Close;
+      oConsulta.ParamByName('ART').AsString := ALineas[iLinea].Articulo;
+      oConsulta.Open;
+      if oConsulta.IsEmpty then
+        AIncidencias.Add(Format(SIncidenciaArticuloSesionTarifaExcel,
+          [ALineas[iLinea].Fila, ALineas[iLinea].Articulo]));
+    end;
+  finally
+    FreeAndNil(oConsulta);
+  end;
+end;
+
 procedure TdmTarifasCambios.ImportarLineasExcel(
   const ALineas: TLineasSesionTarifaExcel;
   out ANuevas, AActualizadas: Integer);
@@ -1836,10 +1948,18 @@ begin
   AMensaje := '';
   if (not unqryTablaG.Active) or unqryTablaG.IsEmpty then
     AMensaje := SErrorTarifasCambiosSinSesionActiva
+  // FZ-ISSUE-2260: volvía a borrador con sus precios aún en la tarifa.
+  else if SesionAplicada then
+    AMensaje := SErrorSesionTarifaAplicadaNoCalcular
   else if (not unqryLineas.Active) or unqryLineas.IsEmpty then
     AMensaje := SErrorTarifasCambiosSesionSinLineas
   else if Length(AIdsLinea) = 0 then
     AMensaje := SErrorSeleccionVaciaSesionTarifa
+  // FZ-ISSUE-2262: -150 % dejaba los artículos a 0 €.
+  else if SameText(ParametrosCalculoActual.TipoAplicacion,
+    'INCREMENTO_PORCENTUAL') and
+    (ParametrosCalculoActual.ValorAplicacion < -100) then
+    AMensaje := SErrorRebajaTarifaMayorCien
   else
   begin
     SincronizarPeriodos;

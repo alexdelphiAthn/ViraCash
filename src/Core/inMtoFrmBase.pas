@@ -84,6 +84,10 @@ type
     jvntrstb1: TJvEnterAsTab;
     procedure FormCreate(Sender: TObject);
   private
+    // Los textos de DevExpress son comunes a todo el programa: aquí se
+    // anota con qué traducciones e idioma están puestos ahora.
+    class var FIdiomaDevExpress: string;
+  private
     FPermisos: IPermisosAplicacion;
     FConexiones: IServicioConexiones;
     FAuditoriaDatos: IServicioAuditoriaDatos;
@@ -1342,16 +1346,27 @@ begin
 end;
 
 procedure TfrmBase.AplicarIdiomaDevExpress;
+var
+  sIdioma: string;
 begin
-  Localizer1.OnTranslate := TraducirDevExpress;
-  if not Localizer1.Active then
-    Localizer1.Active := True;
-  if Assigned(FTraducciones) and
-     SameText(FTraducciones.Idioma, IDIOMA_INGLES) then
-    Localizer1.LanguageIndex := -1
-  else
-    Localizer1.Locale := 1034;
-  Localizer1.Translate;
+  sIdioma := Format('%p', [Pointer(FTraducciones)]);
+  if Assigned(FTraducciones) then
+    sIdioma := sIdioma + FTraducciones.Idioma;
+  // FZ-ISSUE-2381: traducir avisa a todos los controles abiertos, y el campo
+  // a medio escribir vuelve a su valor anterior. Solo si hay algo que cambiar.
+  if sIdioma <> FIdiomaDevExpress then
+  begin
+    Localizer1.OnTranslate := TraducirDevExpress;
+    if not Localizer1.Active then
+      Localizer1.Active := True;
+    if Assigned(FTraducciones) and
+       SameText(FTraducciones.Idioma, IDIOMA_INGLES) then
+      Localizer1.LanguageIndex := -1
+    else
+      Localizer1.Locale := 1034;
+    Localizer1.Translate;
+    FIdiomaDevExpress := sIdioma;
+  end;
 end;
 
 procedure TfrmBase.TraducirDevExpress(

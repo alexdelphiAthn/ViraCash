@@ -137,8 +137,6 @@ resourcestring
     'Hay una operación en curso moviendo datos.' + sLineBreak +
     sLineBreak + '¿Desea abandonar la operación en curso?';
   SOperacionCancelada = 'Operación cancelada.';
-  SCopiaSeguridadGuardada =
-    'La copia se guardó exitosamente';
   SProgresoGuardandoCopiaTextoPlano =
     'Guardando copia en texto plano';
   SProgresoComprimiendoCopiaZip =
@@ -285,10 +283,6 @@ resourcestring
     'Sólo un administrador puede restaurar una copia desde la aplicación.';
   SErrorOperacionRestauracionEnCurso =
     'Hay otra operación en curso. Espere a que termine antes de restaurar.';
-  SPreguntaConfirmarRestauracionAdministrativa =
-    'Se va a restaurar la siguiente copia:' + sLineBreak + sLineBreak +
-    '%s' + sLineBreak + sLineBreak +
-    'La base de datos actual será reemplazada. ¿Desea continuar?';
   SErrorCambiarNifTransaccionActiva =
     'Termine la operación en curso antes de cambiar el NIF de la empresa.';
   SAvisoGuardarNifFueraDelCierre =
@@ -374,8 +368,6 @@ resourcestring
     'falta registrar su pantalla.' + sLineBreak +
     'Aplique los scripts de actualización pendientes o avise al ' +
     'administrador.';
-  SInfoCopiaSeguridadGuardada =
-    'La copia se guardó exitosamente.';
   SAvisoRestauracionCancelada =
     'Operación cancelada. La base de datos puede haber quedado ' +
     'parcialmente modificada.';
@@ -383,16 +375,6 @@ resourcestring
     'Hubo problemas al ejecutar el script.' + sLineBreak + '%s';
   SPreguntaSalirAplicacion =
     '¿Quiere salir de la aplicación ViraCash?';
-  SPreguntaCopiaSeguridadAntesDDL =
-    'ATENCIÓN: El script contiene sentencias DDL (modifican la estructura ' +
-    'de la base de datos).' + sLineBreak +
-    'En MySQL/MariaDB, estos cambios provocan un guardado automático y ' +
-    'NO son reversibles en caso de error.' + sLineBreak + sLineBreak +
-    '¿Deseas realizar una copia de seguridad antes de continuar?';
-  SPreguntaCopiaAntesRestaurarCifrada =
-    'La copia puede reemplazar datos y estructura de la base de ' +
-    'datos.' + sLineBreak + sLineBreak +
-    '¿Deseas realizar una copia de seguridad antes de continuar?';
   SInfoScriptCancelado =
     'Operación cancelada. El script no se ejecutará.';
   SErrorAbrirDireccion =
@@ -773,6 +755,115 @@ resourcestring
     'preguntará con cuál abrirse.';
   SInfoSinPerfilesArranque =
     'No hay perfiles de conexión en %s.';
+  SErrorContrasenaUsuarioCorta =
+    'La contraseña debe tener al menos %d caracteres.';
+  SAvisoUsuarioSinUbicacion =
+    'El usuario %s no tiene empresa, almacén y caja por defecto, y no ' +
+    'podrá vender.' + sLineBreak +
+    'Si va a usar el TPV, asígneselos con «Almacén / Caja».';
+  SErrorBorrarUsuarioConOperaciones =
+    'No se puede borrar el usuario %s: hay ventas, arqueos o ' +
+    'documentos hechos con él.' + sLineBreak +
+    'Para que deje de entrar, desmarque «Activo» y grabe.';
+  SErrorBorrarEmpleadoConOperaciones =
+    'No se puede borrar el empleado %s: tiene ventas, arqueos o ' +
+    'documentos a su nombre.' + sLineBreak +
+    'Para que deje de aparecer en la caja, desmarque «Activo» y grabe.';
+  SErrorContadorNegativo =
+    'El contador es el próximo número que se usará: no puede ser ' +
+    'negativo.';
+  SErrorContadorSinDigitos =
+    'Indique cuántos dígitos tendrá el número: 1 o más.';
+  SErrorFormaPagoPlazosNegativos =
+    'El número de plazos y los días entre plazos no pueden ser ' +
+    'negativos.';
+  SErrorFormaPagoAnticipo =
+    'El porcentaje de anticipo debe estar entre 0 y 100.';
+  SErrorPermisoCostesAbrirPantalla =
+    'Para abrir %s hace falta el permiso de ver costes.';
+  SEtiquetaNombreEmpleado =
+    'Nombre';
+  SEtiquetaNombreUsuario =
+    'Nombre de usuario';
+  SHintNombreUsuarioFijo =
+    'El nombre solo se escribe al dar de alta. Para cambiarlo, crea ' +
+    'otro usuario y desactiva este.';
+  SPreguntaDesactivarUsuarioPropio =
+    'Vas a desactivar tu propio usuario (%s). Cuando salgas del ' +
+    'programa no podrás volver a entrar con él.' + sLineBreak +
+    '' + sLineBreak +
+    '¿Continuar?';
+  SErrorUnicoAdministrador =
+    '%s es el único administrador activo. Si pierde el acceso, nadie ' +
+    'podrá gestionar el programa.' + sLineBreak +
+    'Antes, activa otro usuario de un grupo administrador.';
+  SErrorContadorFaltanDatos =
+    'Rellena estos datos del contador: %s.';
+  SEtiquetaTipoDocumentoContador =
+    'Tipo de documento';
+  SEtiquetaEmpresaContador =
+    'Empresa';
+  SEtiquetaSerieContador =
+    'Serie';
+  SHintContadorPorDefecto =
+    'Serie que se propone cuando la empresa no tiene una propia para ' +
+    'ese documento. Las propias se ponen en la pestaña Series de ' +
+    'Empresas.';
+  SInfoParametroGuardado =
+    'Se ha guardado 1 parámetro para %s.';
+  SErrorFaltanRazonSocialNifEmpresa =
+    'Faltan la razón social y el NIF de la empresa.';
+  SErrorFaltaNifEmpresa =
+    'Falta el NIF de la empresa.';
+  SAyudaNifObligatorioEmpresa =
+    'Obligatorio en las empresas españolas';
+  SCaptionTiendaEmpleado =
+    'Tienda';
+  SAvisoParametroSoloTodos =
+    'Este valor es el mismo para toda la instalación. Para cambiarlo, ' +
+    'elija «Todos» en el desplegable de usuario o grupo.';
+  SAvisoParametroSoloAdministrador =
+    'Solo un administrador puede cambiar este valor.';
+  SInfoCopiaSeguridadGuardadaEn =
+    'La copia de seguridad está guardada en:' + sLineBreak +
+    '%s' + sLineBreak +
+    '' + sLineBreak +
+    'Para recuperarla hará falta la contraseña que tiene ahora la base ' +
+    'de datos.';
+  SProgresoCopiaSeguridadEnCurso =
+    'Haciendo la copia de seguridad: %d %%   ·   %s';
+  SPreguntaCopiaAntesReemplazarBase =
+    'Se va a reemplazar la base de datos «%s» del servidor «%s» con ' +
+    'esta copia:' + sLineBreak +
+    '' + sLineBreak +
+    '%s' + sLineBreak +
+    'Fecha del archivo: %s' + sLineBreak +
+    '' + sLineBreak +
+    'Lo que hay ahora en esa base se perderá. ¿Quiere guardar antes ' +
+    'una copia de seguridad?';
+  SPreguntaCopiaAntesEjecutarScript =
+    'Se va a ejecutar en la base de datos «%s» del servidor «%s» este ' +
+    'script:' + sLineBreak +
+    '' + sLineBreak +
+    '%s' + sLineBreak +
+    'Fecha del archivo: %s' + sLineBreak +
+    '' + sLineBreak +
+    'El script cambia la estructura de la base y esos cambios no se ' +
+    'pueden deshacer. ¿Quiere guardar antes una copia de seguridad?';
+  SPreguntaConfirmarReemplazarBase =
+    'Se va a reemplazar la base de datos «%s» del servidor «%s» con ' +
+    'esta copia:' + sLineBreak +
+    '' + sLineBreak +
+    '%s' + sLineBreak +
+    'Fecha del archivo: %s' + sLineBreak +
+    '' + sLineBreak +
+    'Lo que hay ahora en esa base se perderá. ¿Quiere continuar?';
+  SBotonHacerCopiaYSeguir =
+    'Hacer copia y seguir';
+  SBotonSeguirSinCopia =
+    'Seguir sin copia';
+  SBotonReemplazarBase =
+    'Reemplazar la base';
 implementation
 
 end.

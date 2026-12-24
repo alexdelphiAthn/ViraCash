@@ -60,6 +60,10 @@ uses
   inLibMensajesVcl,
   inLibMsgConfiguracion;
 
+const
+  // FZ-ISSUE-2182: se aceptaba una contraseña de un solo carácter.
+  LONGITUD_MINIMA_CONTRASENA = 4;
+
 procedure TfrmModalGenPass.AjustarControles;
 var
   iMargen: Integer;
@@ -120,6 +124,13 @@ begin
   if edtPassword.Text = '' then
   begin
     ShowMessage_fza(SErrorContrasenaUsuarioVacia);
+    if edtPassword.CanFocus then
+      edtPassword.SetFocus;
+  end
+  else if Length(edtPassword.Text) < LONGITUD_MINIMA_CONTRASENA then
+  begin
+    ShowMessage_fza(Format(SErrorContrasenaUsuarioCorta,
+      [LONGITUD_MINIMA_CONTRASENA]));
     if edtPassword.CanFocus then
       edtPassword.SetFocus;
   end

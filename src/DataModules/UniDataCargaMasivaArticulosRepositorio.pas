@@ -29,7 +29,8 @@ uses
   System.SysUtils, System.Classes, System.Generics.Collections, System.Math,
   Data.DB, inLibCargaMasivaArticulosReglas, UniDataRectificativasSql,
   UniDataPrestaShopEncolado, inLibPrestaShopColaSenal,
-  UniDataDocumentosTrabajoCargaOrigenSql, UniDataProveedoresTexto;
+  UniDataDocumentosTrabajoCargaOrigenSql, UniDataProveedoresTexto,
+  inLibMsgArticulos;
 
 resourcestring
   // FZ-ISSUE-306: un inventario de solo negativos no se mezcla con cargas
@@ -92,7 +93,8 @@ const
     'WHERE v.ESACTIVO_PV = ''S'' AND v.ID_PROP_PV = :PROP ' +
     'ORDER BY v.ORDEN_PV IS NULL, v.ORDEN_PV, v.PV, v.ID_PV_ARTPROP';
   SQL_ALMACENES =
-    'SELECT CODIGO_ALM_ALM, NOMBRE_ALM_ALM FROM fza_almacenes ' +
+    'SELECT CODIGO_ALM_ALM, NOMBRE_ALM_ALM, CODIGO_EMP_ALM ' +
+    'FROM fza_almacenes ' +
     'WHERE ESACTIVO_ALM = ''S'' AND (TIPO_USO_ALM IN ' +
     '(''ESTANDAR'', ''ESTANDARD'', ''DEPOSITO'') OR TIPO_USO_ALM IS NULL) ' +
     'ORDER BY ORDEN_ALM, NOMBRE_ALM_ALM';
@@ -311,6 +313,7 @@ type
     function ListarPropiedades: TPropiedadesCargaMasiva;
     function ListarAlmacenes: TAlmacenesCargaMasiva;
     function ListarTarifas: TTarifasCargaMasiva;
+    function CodigosInexistentes(const ACodigos: string): string;
     function Previsualizar(
       const AFiltros: TFiltrosCargaMasivaArticulos;
       const AContexto: TContextoCargaMasivaArticulos
@@ -474,6 +477,8 @@ begin
         oConsulta.FieldByName('CODIGO_ALM_ALM').AsString;
       Result[iPosicion].Nombre :=
         oConsulta.FieldByName('NOMBRE_ALM_ALM').AsString;
+      Result[iPosicion].Empresa :=
+        oConsulta.FieldByName('CODIGO_EMP_ALM').AsString;
       oConsulta.Next;
     end;
   finally
@@ -501,6 +506,34 @@ begin
         oConsulta.FieldByName('NOMBRE_TAR_TAR').AsString;
       oConsulta.Next;
     end;
+  finally
+    FreeAndNil(oConsulta);
+  end;
+end;
+
+function TServicioCargaMasivaArticulosUniDAC.CodigosInexistentes(
+  const ACodigos: string): string;
+var
+  oConsulta: TUniQuery;
+  sCodigo: string;
+begin
+  Result := '';
+  oConsulta := CrearConsulta(
+    'SELECT 1 FROM fza_articulos WHERE CODIGO_ART_ART = :CODIGO LIMIT 1');
+  try
+    for sCodigo in ACodigos.Split([',']) do
+      if Trim(sCodigo) <> '' then
+      begin
+        oConsulta.Close;
+        oConsulta.ParamByName('CODIGO').AsString := Trim(sCodigo);
+        oConsulta.Open;
+        if oConsulta.IsEmpty then
+        begin
+          if Result <> '' then
+            Result := Result + ', ';
+          Result := Result + Trim(sCodigo);
+        end;
+      end;
   finally
     FreeAndNil(oConsulta);
   end;
@@ -587,7 +620,12 @@ begin
           'AND ((:P_INV_SOLO_NEGATIVOS = 0 AND s.CANTIDAD_STK > 0) ' +
           'OR (:P_INV_SOLO_NEGATIVOS = 1 AND s.CANTIDAD_STK < 0))) ' +
           'AS NUM_SKUS_CON_STOCK, ' +
-          '(SELECT AVG(s.PRECIO_MEDIO_STK) ' +
+          // FZ-ISSUE-2220: media por unidades; la simple de las tallas solo
+          // queda si ninguna tiene existencias.
+          '(SELECT COALESCE(SUM(IF(s.CANTIDAD_STK > 0, ' +
+          's.CANTIDAD_STK * s.PRECIO_MEDIO_STK, 0)) / ' +
+          'NULLIF(SUM(IF(s.CANTIDAD_STK > 0, s.CANTIDAD_STK, 0)), 0), ' +
+          'AVG(s.PRECIO_MEDIO_STK)) ' +
           'FROM fza_articulos_stockactual s LEFT JOIN fza_articulos_skus sk ' +
           'ON sk.CODIGO_UNIDAD_SKU = s.CODIGO_UNIDAD_STK ' +
           'WHERE COALESCE(sk.CODIGO_ART_SKU, s.CODIGO_UNIDAD_STK) = ' +
@@ -1485,6 +1523,10 @@ var
   sArticulo: string;
   iCodigo: Integer;
 begin
+  if (AParametros.PorcentajeDescuento < 0) or
+     (AParametros.PorcentajeDescuento > 100) then
+    raise EArgumentException.Create(
+      SErrorPorcentajeDescuentoLoteSesionTarifa);
   Result.NumeroLineas := 0;
   Result.NumeroArticulos := 0;
   SetLength(Result.CodigosArticulo, 0);
@@ -1498,10 +1540,13 @@ begin
       oDatos.First;
       while not oDatos.Eof do
       begin
-        if oDatos.FieldByName('YA_CARGADO').AsString <> 'S' then
+        dOrigenSalida := oDatos.FieldByName('PRECIO_SALIDA_ORIG').AsFloat;
+        dOrigenFinal := oDatos.FieldByName('PRECIO_FINAL_ORIG').AsFloat;
+        // Al copiar de otra tarifa, sin precio de origen no se carga a cero.
+        if (oDatos.FieldByName('YA_CARGADO').AsString <> 'S') and
+           ((AParametros.CodigoTarifaOrigen = '') or
+            (dOrigenSalida <> 0) or (dOrigenFinal <> 0)) then
         begin
-          dOrigenSalida := oDatos.FieldByName('PRECIO_SALIDA_ORIG').AsFloat;
-          dOrigenFinal := oDatos.FieldByName('PRECIO_FINAL_ORIG').AsFloat;
           CalcularPreciosTarifa(
             dOrigenSalida,
             dOrigenFinal,

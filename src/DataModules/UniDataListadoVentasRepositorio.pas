@@ -21,6 +21,7 @@ function CrearRepositorioListadoVentasUniDAC(
 implementation
 
 uses
+  UniDataConsultaCancelable,
   inLibMsgComun,
   System.Classes, System.SysUtils, Data.DB, UniDataRectificativasSql,
   UniDataProveedoresTexto;
@@ -47,20 +48,8 @@ const
 
 type
   TConsultaListadoVentasUniDAC = class(
-    TInterfacedObject,
+    TConsultaCancelableUniDAC,
     IConsultaListadoVentas)
-  private
-    FConexion: TUniConnection;
-    FConsulta: TUniQuery;
-    FCancelada: Integer;
-    FAbriendo: Integer;
-    FUltimoCorte: UInt64;
-  public
-    constructor Create(AConexion: TUniConnection; AConsulta: TUniQuery);
-    destructor Destroy; override;
-    procedure Abrir;
-    procedure Cancelar;
-    function DataSet: TDataSet;
   end;
 
   TRepositorioListadoVentasUniDAC = class(
@@ -197,7 +186,20 @@ begin
     Anyadir('          ''''), NULLIF(fl.ATTR2_VALOR_FACLIN, ''''),');
     Anyadir('          NULLIF(fl.ATTR3_VALOR_FACLIN, ''''),');
     Anyadir('          NULLIF(fl.ATTR4_VALOR_FACLIN, ''''),');
-    Anyadir('          NULLIF(fl.ATTR5_VALOR_FACLIN, '''')), ''''))');
+    Anyadir('          NULLIF(fl.ATTR5_VALOR_FACLIN, '''')), ''''),');
+    // El TPV no copia los atributos en la línea: se leen del SKU vendido.
+    Anyadir('         (SELECT GROUP_CONCAT(av.AV ORDER BY va.ORDEN_VA,');
+    Anyadir('            av.ORDEN_AV SEPARATOR '' / '')');
+    Anyadir('            FROM fza_atributos_sku sa');
+    Anyadir('            JOIN fza_atributos_valores av');
+    Anyadir('              ON av.ID_AV = sa.ID_AV_SA');
+    Anyadir('            LEFT JOIN fza_articulos_skus sk');
+    Anyadir('              ON sk.CODIGO_UNIDAD_SKU = sa.CODIGO_UNIDAD_SKU_SA');
+    Anyadir('            LEFT JOIN fza_variaciones_atributos va');
+    Anyadir('              ON va.ID_VAR_VA = sk.CODIGO_VAR_SKU');
+    Anyadir('             AND va.ID_ATB_VA = av.ID_VA_AV');
+    Anyadir('           WHERE sa.CODIGO_UNIDAD_SKU_SA =');
+    Anyadir('                 fl.CODIGO_UNIDAD_FACLIN), '''')');
     Anyadir('         AS DESCRIPCION_VARIACION_FACLIN,');
     Anyadir('       COALESCE(ap.`REF_PROVEEDOR_AP`, '''')');
     Anyadir('         AS `REF_PROVEEDOR`,');
@@ -331,59 +333,6 @@ begin
   finally
     FreeAndNil(Lineas);
   end;
-end;
-
-constructor TConsultaListadoVentasUniDAC.Create(AConexion: TUniConnection;
-  AConsulta: TUniQuery);
-begin
-  inherited Create;
-  FConexion := AConexion;
-  FConsulta := AConsulta;
-end;
-
-destructor TConsultaListadoVentasUniDAC.Destroy;
-begin
-  FConsulta.Free;
-  FConexion.Free;
-  inherited;
-end;
-
-procedure TConsultaListadoVentasUniDAC.Abrir;
-begin
-  if AtomicCmpExchange(FCancelada, 0, 0) = 0 then
-  begin
-    FConexion.Connect;
-    AtomicExchange(FAbriendo, 1);
-    try
-      if AtomicCmpExchange(FCancelada, 0, 0) = 0 then
-      begin
-        FConsulta.Open;
-        FConsulta.Last;
-        FConsulta.First;
-      end;
-    finally
-      AtomicExchange(FAbriendo, 0);
-    end;
-  end;
-end;
-
-procedure TConsultaListadoVentasUniDAC.Cancelar;
-var
-  iAhora: UInt64;
-begin
-  AtomicExchange(FCancelada, 1);
-  iAhora := TThread.GetTickCount64;
-  if (AtomicCmpExchange(FAbriendo, 0, 0) <> 0) and
-     ((FUltimoCorte = 0) or (iAhora - FUltimoCorte >= 1000)) then
-  begin
-    FUltimoCorte := iAhora;
-    FConsulta.BreakExec;
-  end;
-end;
-
-function TConsultaListadoVentasUniDAC.DataSet: TDataSet;
-begin
-  Result := FConsulta;
 end;
 
 constructor TRepositorioListadoVentasUniDAC.Create(AConexion: TUniConnection);

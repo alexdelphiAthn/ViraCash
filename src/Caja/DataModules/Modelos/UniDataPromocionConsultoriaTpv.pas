@@ -45,6 +45,10 @@ function PrepararCanjePromocion(AConexion: TUniConnection; ALineas: TDataSet;
 procedure RegistrarValesPromocion(AConexion: TUniConnection;
   const AEmpresa, ASerie, ANumero: string;
   const AVales: TArray<TValePromocional>; const ACanje: TValePromocional);
+// Nombres de la familia y de los artículos que admite un vale.
+procedure DescribirValePromocion(AConexion: TUniConnection;
+  const AFamilia, AArticulos: string;
+  out ATextoFamilia, ATextoArticulos: string);
 function LeerValesPromocionEmitidos(AConexion: TUniConnection;
   const ASerie, ANumero: string): TArray<TValePromocional>;
 function LeerValesPromocionAnulados(AConexion: TUniConnection;
@@ -69,6 +73,7 @@ uses
   System.Generics.Collections, UniDataPaginasExtension, UniDataRectificativasSql,
   inLibPromocionConsultoria,
   inLibCajaDescuentos, inLibRedondeo, inLibFacturas, inLibErroresBBDD,
+  inLibEAN13,
   inLibIdiomaConsultoria, inLibCajaRectificacion, inLibCajaVentaOperacion,
   inLibCajaVentaIntf, UniDataCajaConsultasRepositorio;
 
@@ -90,6 +95,101 @@ begin
     Result := TextoConsultoria(Result);
 end;
 
+function ConsultaVales(AConexion: TUniConnection; const ASql: string):
+  TUniQuery;
+begin
+  Result := TUniQuery.Create(nil);
+  Result.Connection := AConexion;
+  Result.SQL.Text := ASql;
+end;
+
+// Los vales emitidos antes de FZ-ISSUE-2126 llevan 32 letras y números.
+function EsCodigoValePromocion(const ACodigo: string): Boolean;
+begin
+  Result := (Length(ACodigo) = 32) or EsEAN13Valido(ACodigo);
+end;
+
+// Código EAN-13 de uso interno (prefijo 28) con diez cifras al azar: se lee
+// con el lector o se teclea, y no se puede deducir de otro vale.
+function NuevoCodigoValePromocion(AConexion: TUniConnection): string;
+const
+  PREFIJO_VALE = '28';
+var
+  oConsulta: TUniQuery;
+  rAzar: TGUID;
+  nAzar: Int64;
+  i: Integer;
+  bExiste: Boolean;
+begin
+  oConsulta := ConsultaVales(AConexion,
+    'SELECT 1 FROM fza_caja_vales_promocion WHERE CODIGO_VPROM=:codigo');
+  try
+    repeat
+      rAzar := TGUID.NewGuid;
+      nAzar := 0;
+      for i := 1 to 7 do
+        nAzar := nAzar * 256 + rAzar.D4[i];
+      Result := PREFIJO_VALE + Format('%.10d', [nAzar mod 10000000000]);
+      Result := Result + CalcularDigitoEAN13(Result);
+      oConsulta.Close;
+      oConsulta.ParamByName('codigo').AsString := Result;
+      oConsulta.Open;
+      bExiste := not oConsulta.IsEmpty;
+    until not bExiste;
+  finally
+    oConsulta.Free;
+  end;
+end;
+
+// FZ-ISSUE-2127: el cliente lee el nombre con su código detrás. Con muchos
+// artículos solo van los códigos, para no alargar el ticket.
+procedure DescribirValePromocion(AConexion: TUniConnection;
+  const AFamilia, AArticulos: string;
+  out ATextoFamilia, ATextoArticulos: string);
+const
+  MAXIMO_CON_NOMBRE = 15;
+
+  function NombreConCodigo(const ASql, ACodigo: string): string;
+  var
+    oConsulta: TUniQuery;
+  begin
+    Result := ACodigo;
+    oConsulta := ConsultaVales(AConexion, ASql);
+    try
+      oConsulta.ParamByName('codigo').AsString := ACodigo;
+      oConsulta.Open;
+      if Trim(oConsulta.Fields[0].AsString) <> '' then
+        Result := Trim(oConsulta.Fields[0].AsString) + ' (' + ACodigo + ')';
+    finally
+      oConsulta.Free;
+    end;
+  end;
+
+var
+  oArticulos: TStringList;
+  i: Integer;
+begin
+  ATextoFamilia := '';
+  ATextoArticulos := '';
+  if AFamilia <> '' then
+    ATextoFamilia := NombreConCodigo('SELECT NOMBRE_FAM_FAM ' +
+      'FROM fza_articulos_familias WHERE CODIGO_FAM_FAM = :codigo',
+      AFamilia);
+  oArticulos := TStringList.Create;
+  try
+    oArticulos.StrictDelimiter := True;
+    oArticulos.CommaText := AArticulos;
+    if oArticulos.Count <= MAXIMO_CON_NOMBRE then
+      for i := 0 to oArticulos.Count - 1 do
+        oArticulos[i] := NombreConCodigo('SELECT DESCRIPCION_ART ' +
+          'FROM fza_articulos WHERE CODIGO_ART_ART = :codigo',
+          oArticulos[i]);
+    ATextoArticulos := string.Join(', ', oArticulos.ToStringArray);
+  finally
+    oArticulos.Free;
+  end;
+end;
+
 function SerializarEmision(const APagina: TPaginaExtension;
   const ALineas: TArray<TLineaPromocionTpv>;
   const AClaves: TArray<string>; const AAlmacen: string;
@@ -102,6 +202,7 @@ begin
   Emision := TJSONObject.Create;
   try
     Emision.AddPair('proyecto', APagina.Proyecto);
+    Emision.AddPair('nombre', APagina.Nombre);
     Emision.AddPair('articulos', APagina.ArticulosPromocion);
     Emision.AddPair('limitar', APagina.LimitarArticulosPromocion);
     Emision.AddPair('vale', APagina.EmitirValePromocion);
@@ -180,7 +281,7 @@ var
   oConsultaFamilia: TUniQuery;
   nMejor, nDescuento: Currency;
   i, iVale: Integer;
-  sCodigo, sEmision: string;
+  sEmision: string;
   oRestriccion: TRestriccionValePromocion;
 begin
   Result := nil;
@@ -246,11 +347,12 @@ begin
           begin
             iVale := Length(AVales);
             SetLength(AVales, iVale + 1);
-            sCodigo := TGUID.NewGuid.ToString;
-            AVales[iVale].Codigo :=
-              StringReplace(Copy(sCodigo, 2, 36), '-', '', [rfReplaceAll]);
+            AVales[iVale].Codigo := NuevoCodigoValePromocion(AConexion);
             AVales[iVale].Familia := oRestriccion.Familia;
             AVales[iVale].Articulos := oRestriccion.Articulos;
+            DescribirValePromocion(AConexion, oRestriccion.Familia,
+              oRestriccion.Articulos, AVales[iVale].TextoFamilia,
+              AVales[iVale].TextoArticulos);
             AVales[iVale].Pagina := oPagina.Id;
             AVales[iVale].ReglaEmision := sEmision;
           end;
@@ -272,14 +374,6 @@ begin
       oPromocion.Free;
     end;
   end;
-end;
-
-function ConsultaVales(AConexion: TUniConnection; const ASql: string):
-  TUniQuery;
-begin
-  Result := TUniQuery.Create(nil);
-  Result.Connection := AConexion;
-  Result.SQL.Text := ASql;
 end;
 
 function LeerValesPromocionEmitidos(AConexion: TUniConnection;
@@ -309,6 +403,8 @@ begin
       oVale.Familia := oConsulta.Fields[1].AsString;
       oVale.Articulos := oConsulta.Fields[2].AsString;
       oVale.Pagina := oConsulta.Fields[3].AsString;
+      DescribirValePromocion(AConexion, oVale.Familia, oVale.Articulos,
+        oVale.TextoFamilia, oVale.TextoArticulos);
       Result := Result + [oVale];
       oConsulta.Next;
     end;
@@ -330,7 +426,7 @@ begin
   Result := rcpCodigoInexistente;
   AVale := Default(TValePromocional);
   ADescuentos := nil;
-  if Length(ACodigo) = 32 then
+  if EsCodigoValePromocion(ACodigo) then
   begin
     oConsulta := ConsultaVales(AConexion,
       'SELECT FAMILIA_VPROM, PAGINA_VPROM, ARTICULOS_VPROM, ' +
@@ -557,7 +653,7 @@ procedure AnularValePromocionManual(AConexion: TUniConnection;
 var
   Q: TUniQuery;
 begin
-  if (Length(Trim(ACodigo)) <> 32) or (Trim(AEmpresa) = '') or
+  if not EsCodigoValePromocion(Trim(ACodigo)) or (Trim(AEmpresa) = '') or
      (Trim(AMotivo) = '') or (Length(Trim(AMotivo)) > 255) or
      (Trim(AUsuario) = '') then
     raise EValidacionBBDD.Create(TextoConsultoria(

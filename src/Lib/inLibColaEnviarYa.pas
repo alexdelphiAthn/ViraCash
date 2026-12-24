@@ -61,6 +61,9 @@ function IntentosTrasEnviarYa(AEsError: Boolean;
 // izquierda a derecha con los valores ya asignados.
 function SqlEnviarYa(const ADefinicion: TDefinicionColaEnviarYa;
   const AIds: TArray<Int64>): string;
+// Cuenta las filas de AIds que el proceso aún no ha intentado enviar
+function SqlQuedanEnviarYa(const ADefinicion: TDefinicionColaEnviarYa;
+  const AIds: TArray<Int64>): string;
 
 implementation
 
@@ -216,6 +219,21 @@ begin
     'AND ' + ADefinicion.CampoEstado + ' IN (' +
     ListaTextos(ADefinicion.EstadosPendientes + [ADefinicion.EstadoError]) +
     ')';
+end;
+
+function SqlQuedanEnviarYa(const ADefinicion: TDefinicionColaEnviarYa;
+  const AIds: TArray<Int64>): string;
+begin
+  if Length(AIds) = 0 then
+    raise EArgumentException.Create('AIds');
+  Result :=
+    'SELECT COUNT(*) FROM ' + ADefinicion.Tabla +
+    ' WHERE ' + ADefinicion.CampoId + ' IN (' + ListaIds(AIds) + ') ' +
+    'AND (' + ADefinicion.CampoEstado + ' LIKE ''PROCESANDO%'' OR (' +
+    ADefinicion.CampoEstado + ' IN (' +
+    ListaTextos(ADefinicion.EstadosPendientes) + ') AND (' +
+    ADefinicion.CampoProximoIntento + ' IS NULL OR ' +
+    ADefinicion.CampoProximoIntento + ' <= NOW())))';
 end;
 
 end.

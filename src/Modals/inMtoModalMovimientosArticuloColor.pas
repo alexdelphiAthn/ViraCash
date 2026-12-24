@@ -102,6 +102,7 @@ type
     procedure PrepararVistaHorizontal(ADatos: TDataSet;
       const ATallas: TArray<string>);
     procedure AlternarVista;
+    procedure OcultarCostes(AVista: TcxGridDBTableView);
     procedure OrdenarMovimientosPorFecha(AVista: TcxGridDBTableView);
   protected
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
@@ -126,7 +127,7 @@ uses
   inLibAtributosPaleta, inLibStockConsultaPresentacionPivote,
   inLibShowMto, inLibMensajesVcl,
   UniDataDestinoFacturaRepositorio,
-  inLibMsgArticulos;
+  inLibMsgArticulos, inLibPermisosIntf;
 
 {$R *.dfm}
 
@@ -236,6 +237,11 @@ begin
     oFormulario.PrepararColumnas;
     oFormulario.dsMovimientos.DataSet := ADatos;
     oFormulario.PrepararVistaHorizontal(ADatosHorizontal, ATallas);
+    if not PuedeVerCostes(oFormulario.Permisos) then
+    begin
+      oFormulario.OcultarCostes(oFormulario.tvMovimientos);
+      oFormulario.OcultarCostes(oFormulario.FVistaHorizontal);
+    end;
     oFormulario.FEstiloVenta := TcxStyle.Create(oFormulario);
     oFormulario.FEstiloVenta.TextColor := clMaroon;
     oFormulario.FEstiloVenta.Font.Assign(oFormulario.Font);
@@ -528,7 +534,8 @@ begin
   FDestino := DestinoSeleccionado(ADocumento);
   case FDestino.Estado of
     edmValido:
-      ModalResult := mrOk;
+      if ComprobarAccesoMto(Owner.Owner, FDestino.Pantalla) then
+        ModalResult := mrOk;
     edmSinDocumento:
       ShowMessage_fza(SSinDocumentoMovimientosArticulo);
     edmCajaSinClave:
@@ -703,6 +710,23 @@ begin
     oColumna.PropertiesClass := TcxCurrencyEditProperties;
     TcxCurrencyEditProperties(oColumna.Properties).DisplayFormat :=
       AFormato;
+  end;
+end;
+
+procedure TfrmModalMovimientosArticuloColor.OcultarCostes(
+  AVista: TcxGridDBTableView);
+const
+  CAMPOS_COSTE: array[0..1] of string = (
+    'PRECIO_COSTE_UNITARIO_MOV', 'TOTAL_COSTE_MOV');
+var
+  sCampo: string;
+  oColumna: TcxGridDBColumn;
+begin
+  for sCampo in CAMPOS_COSTE do
+  begin
+    oColumna := AVista.GetColumnByFieldName(sCampo);
+    oColumna.Visible := False;
+    oColumna.VisibleForCustomization := False;
   end;
 end;
 

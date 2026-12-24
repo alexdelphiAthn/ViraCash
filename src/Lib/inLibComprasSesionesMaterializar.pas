@@ -346,12 +346,18 @@ end;
 
 function TMaterializadorComprasSesiones.ReintentarFotos(
   const AUsuario: string; out AAviso: string): Boolean;
+var
+  iPendientes: Integer;
 begin
   Result := False;
   AAviso := '';
   try
-    FPersistencia.MigrarFotosConfirmadas(AUsuario);
-    Result := True;
+    iPendientes := FPersistencia.MigrarFotosConfirmadas(AUsuario);
+    Result := iPendientes = 0;
+    if iPendientes = 1 then
+      AAviso := SAvisoUnaFotoSesionSinSitio
+    else if iPendientes > 1 then
+      AAviso := Format(SAvisoFotosSesionSinSitio, [iPendientes]);
   except
     on E: Exception do
       AAviso := Format(SAvisoFotosSesionPendientes, [E.Message]);

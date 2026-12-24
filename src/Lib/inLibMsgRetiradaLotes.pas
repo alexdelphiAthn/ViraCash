@@ -98,6 +98,9 @@ resourcestring
     'Almacén %s · %s · %g' + sLineBreak + '%s · %s';
   SConfirmarBajaSinLote = '¿Dar de baja %g de %s en %s por %s?';
   SBajaSinLoteRegistrada = 'Baja registrada. Movimiento %s.';
+  SAvisoRetiradaSinAlmacenTaras =
+    'Esta empresa no tiene ningún almacén de taras activo. Crea uno en ' +
+    'Almacenes, con el uso «Taras», para poder retirar lotes.';
 
 implementation
 

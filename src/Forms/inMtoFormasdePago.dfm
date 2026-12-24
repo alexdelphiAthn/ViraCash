@@ -77,7 +77,6 @@
               PropertiesClassName = 'TcxSpinEditProperties'
               Properties.DisplayFormat = '0.00 %'
               Properties.EditFormat = '0.00 %'
-              Properties.MaxValue = 100.000000000000000000
               Properties.ValueType = vtFloat
               Width = 92
             end
@@ -288,10 +287,8 @@
                 Top = 135
                 DataBinding.DataField = 'PORCENTAJE_ANTICIPO_FORMA_PAGO_FP'
                 DataBinding.DataSource = dsTablaG
-                Properties.AssignedValues.MinValue = True
                 Properties.DisplayFormat = '0.00 %'
                 Properties.EditFormat = '0.00 %'
-                Properties.MaxValue = 100.000000000000000000
                 TabOrder = 5
                 Width = 106
               end

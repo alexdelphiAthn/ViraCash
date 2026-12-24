@@ -341,6 +341,13 @@ begin
       raise;
     end;
     unqryTablaG.CommitUpdates;
+    // El detalle guarda en memoria los atributos de todos los tipos: sin
+    // releerlo, un tipo nuevo con el mismo código los heredaba.
+    if unqryAtributosVariacion.Active then
+    begin
+      unqryAtributosVariacion.CancelUpdates;
+      unqryAtributosVariacion.Refresh;
+    end;
     FAtributosLeidos := False;
     FAtributosAntesDeEditar := nil;
     FAtributosParaConfirmar := nil;

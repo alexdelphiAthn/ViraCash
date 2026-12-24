@@ -496,6 +496,7 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <DCCReference Include="src\DataModules\UniDataMtoConsultoria.pas"/>
         <DCCReference Include="src\Lib\inLibFichaConsultoria.pas"/>
         <DCCReference Include="src\Modals\inMtoModalArticulosPromocion.pas"/>
+        <DCCReference Include="src\Modals\inMtoModalAsistentePromocion.pas"/>
         <DCCReference Include="src\Lib\inLibCarnetCliente.pas"/>
         <DCCReference Include="src\Caja\DataModules\Modelos\UniDataCarnetCliente.pas"/>
         <DCCReference Include="src\Modals\inMtoModalCarnetCliente.pas"/>
@@ -1348,6 +1349,7 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <DCCReference Include="src\Lib\inLibMargenPersistenciaIntf.pas"/>
         <DCCReference Include="src\Lib\inLibMargenTarifa.pas"/>
         <DCCReference Include="src\Lib\inLibTicketLotes.pas"/>
+        <DCCReference Include="src\Lib\inLibPromocionTicket.pas"/>
         <DCCReference Include="src\Lib\inLibTicketDesgloseIva.pas"/>
         <DCCReference Include="src\Lib\inLibPropuestaTraspasoLotes.pas"/>
         <DCCReference Include="src\DataModules\UniDataPedidosAlbaranLotes.pas"/>
@@ -1392,6 +1394,7 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <DCCReference Include="src\Lib\inLibMovimientosSkuPersistenciaIntf.pas"/>
         <DCCReference Include="src\DataModules\UniDataMovimientosSkuRepositorio.pas"/>
         <DCCReference Include="src\Lib\inLibListadoVentasPersistenciaIntf.pas"/>
+        <DCCReference Include="src\DataModules\UniDataConsultaCancelable.pas"/>
         <DCCReference Include="src\DataModules\UniDataListadoVentasRepositorio.pas"/>
         <DCCReference Include="src\Lib\inLibFacturacionTicketPersistenciaIntf.pas"/>
         <DCCReference Include="src\DataModules\UniDataFacturacionTicketRepositorio.pas"/>
@@ -1568,6 +1571,7 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <DCCReference Include="src\Lib\inLibPrecioUnidad.pas"/>
         <DCCReference Include="src\DataModules\UniDataPrecioUnidad.pas"/>
         <DCCReference Include="src\Lib\inLibGridCantidad.pas"/>
+        <DCCReference Include="src\Lib\inLibGridPrecioSinIva.pas"/>
         <DCCReference Include="src\Lib\inLibTotalMaximoLinea.pas"/>
         <DCCReference Include="src\DataModules\UniDataTotalMaximoLinea.pas"/>
         <DCCReference Include="src\Core\inMtoAppParam.pas">
@@ -1936,6 +1940,7 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <DCCReference Include="src\Lib\inLibGridTallasInline.pas"/>
         <DCCReference Include="src\Lib\inLibAvisoTallasHorizontalVcl.pas"/>
         <DCCReference Include="src\Lib\inLibEnterComoTabDesplegables.pas"/>
+        <DCCReference Include="src\Lib\inLibDesplegableRaton.pas"/>
         <DCCReference Include="src\Lib\inLibSeparadorDecimalTeclado.pas"/>
         <DCCReference Include="src\Lib\inLibRedondeo.pas"/>
         <DCCReference Include="src\DataModules\UniDataDecimalesArticulo.pas"/>

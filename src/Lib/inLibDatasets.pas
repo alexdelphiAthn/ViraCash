@@ -510,8 +510,35 @@ begin
     ADataSet.UpdateRecord;
 end;
 
-// MariaDB une los componentes de la clave con guiones. Comparar la
+// MariaDB une los componentes de la clave con guiones, en el orden del
+// índice, que puede no ser el de los campos (FZ-ISSUE-2145). Comparar la
 // clave completa permite que el propio código contenga guiones.
+function ClaveFormadaPor(const AValores: TArray<string>;
+  const AClave: string): Boolean;
+var
+  Resto: TArray<string>;
+  I: Integer;
+begin
+  if Length(AValores) = 1 then
+    Result := AValores[0] = AClave
+  else
+  begin
+    Result := False;
+    I := 0;
+    while not Result and (I <= High(AValores)) do
+    begin
+      if AClave.StartsWith(AValores[I] + '-') then
+      begin
+        Resto := Copy(AValores);
+        Delete(Resto, I, 1);
+        Result := ClaveFormadaPor(Resto,
+          AClave.Substring(Length(AValores[I]) + 1));
+      end;
+      Inc(I);
+    end;
+  end;
+end;
+
 function CoincideClave(const ACampos: TArray<TField>;
   const AClave: string): Boolean;
 var
@@ -521,7 +548,7 @@ begin
   SetLength(Valores, Length(ACampos));
   for I := 0 to High(ACampos) do
     Valores[I] := ACampos[I].AsString;
-  Result := string.Join('-', Valores) = AClave;
+  Result := (Length(Valores) > 0) and ClaveFormadaPor(Valores, AClave);
 end;
 
 function LocalizarDuplicadoPendiente(ADatos: TUniQuery;

@@ -34,6 +34,8 @@ type
     FEjecutores: TArray<TEjecutorServicio>;
     FId: Int64;
     FCargando: Boolean;
+    // Código del que salen el nombre y el teléfono que se ven.
+    FClienteMostrado: string;
     FModalidadElegida: Boolean;
     FModalidad: TcxComboBox;
     FTipo: TcxComboBox;
@@ -78,6 +80,8 @@ type
     procedure Mostrar;
     procedure MostrarEjecutor;
     procedure TipoCambiado(Sender: TObject);
+    function CompletarCliente: Boolean;
+    procedure ClienteElegido(Sender: TObject);
     procedure ModalidadCambiada(Sender: TObject);
     procedure Recoger;
     procedure RecogerEjecutor;
@@ -249,6 +253,7 @@ begin
   FCliente := CrearTexto(SRotuloCodigoClienteReparacion, 1, 0, 20);
   FNombre := CrearTexto(SRotuloClienteReparacion, 1, 1, 200);
   FTelefono := CrearTexto(SRotuloTelefonoReparacion, 1, 2, 40);
+  FCliente.OnExit := ClienteElegido;
   FFabricante := CrearTexto(SRotuloFabricanteReparacion, 1, 3, 20);
   CrearRotulo(SRotuloEntregaAproximada, 1, 4);
   FPrevista := TcxDateEdit.Create(Self);
@@ -329,6 +334,8 @@ begin
     FCliente.Text := FReparacion.Cliente;
     FNombre.Text := FReparacion.NombreCliente;
     FTelefono.Text := FReparacion.TelefonoCliente;
+    if FNombre.Text <> '' then
+      FClienteMostrado := FReparacion.Cliente;
     FFabricante.Text := FReparacion.Fabricante;
     if FReparacion.FechaPrevista > 0 then
       FPrevista.Date := FReparacion.FechaPrevista
@@ -367,6 +374,38 @@ begin
         FTipos[FTipo.ItemIndex - 1]);
     Mostrar;
   end;
+end;
+
+// Otro código trae otro nombre y otro teléfono. Sin código (o con el 0, el
+// de mostrador) se conserva lo escrito: es un cliente sin ficha.
+// False si el código no existe.
+function TfrmModalReparacion.CompletarCliente: Boolean;
+var
+  rCliente: TClienteReparacion;
+  sCodigo: string;
+begin
+  Result := True;
+  sCodigo := Trim(FCliente.Text);
+  if (sCodigo <> '') and (sCodigo <> '0') and
+     (sCodigo <> FClienteMostrado) then
+  begin
+    Result := FCatalogo.BuscarCliente(sCodigo, rCliente);
+    if Result or (FClienteMostrado <> '') then
+    begin
+      FNombre.Text := rCliente.Nombre;
+      FTelefono.Text := rCliente.Telefono;
+    end;
+    FClienteMostrado := '';
+    if Result then
+      FClienteMostrado := sCodigo;
+  end;
+end;
+
+procedure TfrmModalReparacion.ClienteElegido(Sender: TObject);
+begin
+  if (ActiveControl <> btnCancelar) and not CompletarCliente then
+    ShowMessage_fza(Format(SAvisoClienteReparacionNoExiste,
+      [Trim(FCliente.Text)]));
 end;
 
 // En garantía y cortesía el cliente no paga.
@@ -465,9 +504,13 @@ function TfrmModalReparacion.Grabar: Boolean;
 var
   sError: string;
 begin
+  sError := '';
+  if not CompletarCliente then
+    sError := Format(SAvisoClienteReparacionNoExiste, [Trim(FCliente.Text)]);
   Recoger;
   FReparacion := NormalizarCobroReparacion(FReparacion);
-  sError := ValidarReparacionNueva(FReparacion);
+  if sError = '' then
+    sError := ValidarReparacionNueva(FReparacion);
   Result := sError = '';
   if not Result then
     ShowMessage_fza(sError);

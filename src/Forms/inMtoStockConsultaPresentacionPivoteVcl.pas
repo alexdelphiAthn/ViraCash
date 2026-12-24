@@ -138,6 +138,7 @@ type
       AMostrarPartidas: Boolean = False);
     function ListarTallas(const ACodigoArticulo: string;
       const AColores: TArray<string>): TArray<TInfoColumna>;
+    procedure SituarPartida(const ATalla, ALote: string);
     procedure LeerCeldaEnfocada(var AEstado: TEstadoCeldaStock);
     function TallaEnfocada(out ATalla: string): Boolean;
     function GrupoEnfocado(out AGrupo: string): Boolean;
@@ -670,6 +671,69 @@ begin
     Fila := FVista.ViewData.Records[i] as TcxGridMasterDataRow;
     if Fila.DetailGridViewHasData[0] then
       Fila.Expand(False);
+  end;
+end;
+
+// Sitúa la rejilla en la talla y, con el detalle por lote abierto, en la
+// primera fila de ese lote (mejor si tiene existencias de esa talla).
+procedure TPresentadorPivoteStock.SituarPartida(const ATalla, ALote: string);
+var
+  Fila, FilaLote: TcxGridMasterDataRow;
+  Detalle, DetalleLote: TcxGridDBTableView;
+  ColumnaLote, ColumnaTalla: TcxGridDBColumn;
+  i, iDato, iDatoLote: Integer;
+  sCampo: string;
+  bConExistencias: Boolean;
+  vCantidad: Variant;
+begin
+  sCampo := CAMPO_TOTAL_PIVOTE_STOCK;
+  for i := 0 to High(FTallas) do
+    if (ATalla <> '') and SameText(FTallas[i].Codigo, ATalla) then
+      sCampo := CampoTallaPivoteStock(i);
+  FilaLote := nil;
+  DetalleLote := nil;
+  iDatoLote := -1;
+  bConExistencias := False;
+  if Assigned(FNivelPartidas) and FNivelPartidas.Visible then
+    for i := 0 to FVista.ViewData.RecordCount - 1 do
+    begin
+      Fila := FVista.ViewData.Records[i] as TcxGridMasterDataRow;
+      if Fila.Expanded and
+         (Fila.ActiveDetailGridView is TcxGridDBTableView) then
+      begin
+        Detalle := TcxGridDBTableView(Fila.ActiveDetailGridView);
+        ColumnaLote := Detalle.GetColumnByFieldName('LOTE');
+        ColumnaTalla := Detalle.GetColumnByFieldName(sCampo);
+        if (ColumnaLote <> nil) and (ColumnaTalla <> nil) then
+          for iDato := 0 to Detalle.DataController.RecordCount - 1 do
+            if SameText(ALote, VarToStr(
+                 Detalle.DataController.Values[
+                   iDato, ColumnaLote.Index])) then
+            begin
+              vCantidad := Detalle.DataController.Values[
+                iDato, ColumnaTalla.Index];
+              if (FilaLote = nil) or ((not bConExistencias) and
+                 (VarToStrDef(vCantidad, '0') <> '0')) then
+              begin
+                FilaLote := Fila;
+                DetalleLote := Detalle;
+                iDatoLote := iDato;
+                bConExistencias := VarToStrDef(vCantidad, '0') <> '0';
+              end;
+            end;
+      end;
+    end;
+  if FilaLote <> nil then
+    FVista.Controller.FocusedRecord := FilaLote;
+  ColumnaTalla := FVista.GetColumnByFieldName(sCampo);
+  if ColumnaTalla <> nil then
+    FVista.Controller.FocusedColumn := ColumnaTalla;
+  if DetalleLote <> nil then
+  begin
+    DetalleLote.DataController.FocusedRecordIndex := iDatoLote;
+    DetalleLote.Controller.FocusedColumn :=
+      DetalleLote.GetColumnByFieldName(sCampo);
+    DetalleLote.Controller.MakeFocusedRecordVisible;
   end;
 end;
 

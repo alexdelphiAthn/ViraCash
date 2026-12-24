@@ -35,6 +35,8 @@ type
     FormatoDocumento: string;
     Exito: Boolean;
     Mensaje: string;
+    // La factura se emite sin registro fiscal: no se envía nada.
+    SinVerifactu: Boolean;
     class function Correcto: TResultadoOperacionFactura; static;
     class function Error(
       const AMensaje: string): TResultadoOperacionFactura; static;
@@ -279,6 +281,7 @@ begin
   Result.FormatoDocumento := '';
   Result.Exito := True;
   Result.Mensaje := '';
+  Result.SinVerifactu := False;
 end;
 
 class function TResultadoOperacionFactura.Error(
@@ -287,6 +290,7 @@ begin
   Result.FormatoDocumento := '';
   Result.Exito := False;
   Result.Mensaje := AMensaje;
+  Result.SinVerifactu := False;
 end;
 
 class function TResultadoBorradoFactura.Permitir:

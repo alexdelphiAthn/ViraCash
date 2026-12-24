@@ -59,6 +59,7 @@ type
     FBeforeDeleteOrig: TDataSetNotifyEvent;
     FInstalado: Boolean;
     FDesactivandoPorBorrado: Boolean;
+    FConfirmandoBorrado: Boolean;
     function PreguntarAccionBorrado: TAccionBorrado;
     procedure AntesDeInsertar(DataSet: TDataSet);
     procedure AntesDeEditar(DataSet: TDataSet);
@@ -75,6 +76,9 @@ type
       ADescripcionHijos: TDescripcionHijosMto;
       AConfirmacionPersonalizada: TDescripcionHijosMto = nil);
     procedure Instalar;
+    // El módulo de datos está validando y confirmando un borrado: su
+    // pregunta debe proponer «No» (FZ-ISSUE-2271).
+    property ConfirmandoBorrado: Boolean read FConfirmandoBorrado;
     procedure ComprobarPermisoGrabar(AEstado: TDataSetState);
   end;
 
@@ -222,7 +226,14 @@ begin
         end;
       abContinuar:
         if Assigned(FBeforeDeleteOrig) then
-          FBeforeDeleteOrig(DataSet);
+        begin
+          FConfirmandoBorrado := True;
+          try
+            FBeforeDeleteOrig(DataSet);
+          finally
+            FConfirmandoBorrado := False;
+          end;
+        end;
     end;
   end;
 end;

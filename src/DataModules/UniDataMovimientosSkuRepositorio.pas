@@ -13,10 +13,15 @@ unit UniDataMovimientosSkuRepositorio;
 interface
 
 uses
-  Uni, inLibMovimientosSkuPersistenciaIntf;
+  Uni, inLibContextoSesionIntf, inLibParametrosIntf,
+  inLibMovimientosSkuPersistenciaIntf;
 
+// El contexto limita la consulta si el usuario tiene las consultas
+// restringidas a su empresa, almacén y caja.
 function CrearRepositorioMovimientosSkuUniDAC(
-  AConexion: TUniConnection): IRepositorioMovimientosSku;
+  AConexion: TUniConnection;
+  const AContexto: IContextoSesionAplicacion;
+  const AParametros: IParametrosAplicacion): IRepositorioMovimientosSku;
 
 implementation
 
@@ -24,6 +29,7 @@ uses
   System.SysUtils,
   System.StrUtils,
   Data.DB,
+  inLibFiltroUsuario,
   inLibPrestaShopColaSenal;
 
 const
@@ -40,6 +46,10 @@ const
     '  ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS SALDO_STOCK ' +
     'FROM fza_movimientos_almacen m ' +
     'WHERE m.CODIGO_UNIDAD_MOV = :SKU ' +
+    'AND (:EMPRESA = '''' OR m.CODIGO_EMP_MOV = :EMPRESA ' +
+    ' OR m.CODIGO_EMP_MOV IS NULL) ' +
+    'AND (:ALMACEN = '''' OR m.CODIGO_ALM_MOV = :ALMACEN ' +
+    ' OR m.CODIGO_ALM_MOV IS NULL) ' +
     'ORDER BY m.FECHA_MOV DESC, m.NUMERO_MOV DESC';
 
 type
@@ -59,8 +69,12 @@ type
     IRepositorioMovimientosSku)
   private
     FConexion: TUniConnection;
+    FContexto: IContextoSesionAplicacion;
+    FParametros: IParametrosAplicacion;
   public
-    constructor Create(AConexion: TUniConnection);
+    constructor Create(AConexion: TUniConnection;
+      const AContexto: IContextoSesionAplicacion;
+      const AParametros: IParametrosAplicacion);
     function ConsultarMovimientos(
       const ACodigoSku: string): IConsultaMovimientosSku;
     function ReconstruirStock: string;
@@ -84,12 +98,18 @@ begin
 end;
 
 constructor TRepositorioMovimientosSkuUniDAC.Create(
-  AConexion: TUniConnection);
+  AConexion: TUniConnection;
+  const AContexto: IContextoSesionAplicacion;
+  const AParametros: IParametrosAplicacion);
 begin
   inherited Create;
   if AConexion = nil then
     raise EArgumentNilException.Create('AConexion');
+  if AContexto = nil then
+    raise EArgumentNilException.Create('AContexto');
   FConexion := AConexion;
+  FContexto := AContexto;
+  FParametros := AParametros;
 end;
 
 function TRepositorioMovimientosSkuUniDAC.ConsultarMovimientos(
@@ -102,6 +122,10 @@ begin
     Consulta.Connection := FConexion;
     Consulta.SQL.Text := SQL_MOVIMIENTOS_SKU;
     Consulta.ParamByName('SKU').AsString := ACodigoSku;
+    Consulta.ParamByName('EMPRESA').AsString := EmpresaRestringida(
+      FContexto, FParametros);
+    Consulta.ParamByName('ALMACEN').AsString := AlmacenRestringido(
+      FContexto, FParametros);
     Consulta.Open;
     Result := TConsultaMovimientosSkuUniDAC.Create(Consulta);
   except
@@ -131,9 +155,12 @@ begin
 end;
 
 function CrearRepositorioMovimientosSkuUniDAC(
-  AConexion: TUniConnection): IRepositorioMovimientosSku;
+  AConexion: TUniConnection;
+  const AContexto: IContextoSesionAplicacion;
+  const AParametros: IParametrosAplicacion): IRepositorioMovimientosSku;
 begin
-  Result := TRepositorioMovimientosSkuUniDAC.Create(AConexion);
+  Result := TRepositorioMovimientosSkuUniDAC.Create(AConexion, AContexto,
+    AParametros);
 end;
 
 end.

@@ -58,7 +58,9 @@ implementation
 uses
   inLibDir, inLibVerifactu, inLibFormatoDocumento,
   inLibMsgTickets, inLibTraducciones, inLibTipoCantidad, inLibTrazabilidad,
-  inLibTicketDesgloseIva, inLibTicketLotes, Datasnap.DBClient;
+  inLibTicketDesgloseIva, inLibTicketLotes, inLibPromocionTicket,
+  inLibGenerarTicketBD,
+  Datasnap.DBClient;
 
 type
   TImpresorTicketVenta = class
@@ -110,6 +112,7 @@ type
     procedure EscribirCabecera;
     procedure EscribirArticulos;
     procedure EscribirLoteArticulo;
+    procedure EscribirPromocionArticulo;
     procedure EscribirResumenImportes;
     procedure EscribirPagosYCambio;
     procedure EscribirValeEmitido;
@@ -366,6 +369,20 @@ begin
   end;
 end;
 
+// FZ-ISSUE-2123: qué línea rebaja la promoción, con su nombre e importe.
+procedure TImpresorTicketVenta.EscribirPromocionArticulo;
+var
+  sTexto: string;
+begin
+  if not FSinPrecios then
+  begin
+    sTexto := TextoPromocionLineaTicket(FDatosCobro.ReglaDescuentoPromocion,
+      FLineas.FieldByName('LINEA_FACLIN').AsString, N_CHAR_LIN);
+    if sTexto <> '' then
+      FTicket.EscribirLinea(sTexto);
+  end;
+end;
+
 procedure TImpresorTicketVenta.EscribirArticulos;
 var
   sArticulo, sUnidad, sUnidades, sPrecio, sDescripcion: string;
@@ -429,6 +446,7 @@ begin
         FTicket.RegistrarArticulo(iInicio, sArticulo, sDescripcion,
           Trim(sUnidades), sPrecio, sNeto, sUnitario);
         EscribirLoteArticulo;
+        EscribirPromocionArticulo;
         FLineas.Next;
       end;
     finally
@@ -462,6 +480,7 @@ begin
   FTicket.TextoColumnas(
     STicketACobrar,
     Format('%.2f', [FCabecera.TotalLiquido]) + ' €', N_CHAR_LIN, cfTotal);
+  EscribirPendienteAnticipo(FTicket, FDatosCobro.PendienteAnticipo);
   FTicket.Negrita(False);
 end;
 
@@ -575,8 +594,8 @@ begin
       if oVale.Anulacion then
         FTicket.EscribirValePromocionalAnulado(oVale.Codigo)
       else
-        FTicket.EscribirValePromocional(oVale.Codigo, oVale.Familia,
-        oVale.Articulos, oVale.Pagina);
+        FTicket.EscribirValePromocional(oVale.Codigo,
+          oVale.TextoFamilia, oVale.TextoArticulos, oVale.Pagina);
   end;
   FTicket.MarcarSeccion(svImpuestos);
   if not FSinPrecios then

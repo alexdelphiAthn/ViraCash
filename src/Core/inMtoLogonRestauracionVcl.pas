@@ -97,6 +97,7 @@ end;
 class procedure TCoordinadorLogonRestauracionVcl.Ejecutar(
   const AContexto: TContextoLogonRestauracionVcl);
 var
+  bArchivoElegido: Boolean;
   bContinuar: Boolean;
   oSolicitud: TSolicitudRestauracionConexion;
   sContrasena: string;
@@ -108,22 +109,26 @@ begin
       SErrorServicioRestauracionNoDisponible);
   end;
   oSolicitud := Default(TSolicitudRestauracionConexion);
+  oSolicitud.RutaFichero := AContexto.RutaFichero;
   sContrasena := AContexto.ContrasenaConexion;
+  bArchivoElegido := True;
+  bContinuar := True;
+  // FZ-ISSUE-2401: cancelar aquí termina la operación.
   if AContexto.RutaFichero = '' then
   begin
-    sContrasena := InputBox_fza(SGetPassBBDD, '', '');
-    ConfigurarDialogo(AContexto.Dialogo);
-    bContinuar := AContexto.Dialogo.Execute;
+    sContrasena := '';
+    bContinuar := InputQuery_fza(SGetPassBBDD, '', sContrasena);
     if bContinuar then
-      oSolicitud.RutaFichero := AContexto.Dialogo.FileName;
-  end
-  else
-  begin
-    bContinuar := True;
-    oSolicitud.RutaFichero := AContexto.RutaFichero;
+    begin
+      ConfigurarDialogo(AContexto.Dialogo);
+      bArchivoElegido := AContexto.Dialogo.Execute;
+      if bArchivoElegido then
+        oSolicitud.RutaFichero := AContexto.Dialogo.FileName;
+    end;
   end;
-  AContexto.EstablecerContrasena(sContrasena);
   if bContinuar then
+    AContexto.EstablecerContrasena(sContrasena);
+  if bContinuar and bArchivoElegido then
   begin
     bContinuar := SolicitarContrasenaCopia(
       AContexto.Dialogo,
@@ -147,7 +152,7 @@ begin
         AContexto.OnFinalizar);
     end;
   end
-  else if AContexto.RutaFichero = '' then
+  else if bContinuar then
     ShowMessage_fza(SCargaScriptCancelada);
 end;
 

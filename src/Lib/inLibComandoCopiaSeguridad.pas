@@ -27,16 +27,11 @@ type
     eccsExtension,
     eccsClave
   );
-  TClavesPredeterminadasCopiaSeguridad = record
-    ClaveCifrada: string;
-    Contrasena: string;
-  end;
   TSolicitudComandoCopiaSeguridad = record
     EsComando: Boolean;
     EsValida: Boolean;
     Error: TErrorComandoCopiaSeguridad;
     RutaDestino: string;
-    RutaRegistro: string;
     Contrasena: string;
   end;
 
@@ -50,11 +45,18 @@ function ResolverPlantillaCopiaSeguridad(
   const APlantilla: string;
   AInstante: TDateTime
 ): string;
-function CodificarClaveCifradaParaRuta(
-  const AClaveCifrada: string
-): string;
+// Solo para la copia que se envía a soporte: su contraseña es de un solo uso
+// y no es la de la base de datos.
 function IncluirClaveCifradaEnRutaCopia(
   const ARuta, AClaveCifrada: string
+): string;
+// FZ-ISSUE-2399: el nombre de las copias llevaba delante la contraseña de la
+// base cifrada. Se quita si la ruta elegida la trae de una copia anterior.
+function QuitarClaveDeRutaCopia(const ARuta: string): string;
+// Prefijo, base y fecha: copiaseguridad_tienda_2026-12-24_13-53-12.crypt.
+function NombreCopiaSeguridad(
+  const APrefijo, ABaseDatos: string;
+  AInstante: TDateTime
 ): string;
 function ValidarRutaDestinoCopia(
   const ARuta: string
@@ -62,8 +64,7 @@ function ValidarRutaDestinoCopia(
 function InterpretarComandoCopiaSeguridad(
   const AParametros: TArray<string>;
   AInstante: TDateTime;
-  const AClavesPredeterminadas:
-    TClavesPredeterminadasCopiaSeguridad
+  const AContrasena: string
 ): TSolicitudComandoCopiaSeguridad;
 
 implementation
@@ -76,6 +77,8 @@ uses
 const
   CONMUTADOR_COPIA_SEGURIDAD = 'copiaseguridad';
   MARCADOR_CLAVE = 'CLAVE';
+  EXTENSION_COPIA = '.crypt';
+  NOMBRE_COPIA_PREDETERMINADO = 'copiaseguridad';
   MAXIMA_LONGITUD_RUTA = 259;
   DIAS_SEMANA: array[1..7] of string = (
     'domingo',
@@ -307,62 +310,82 @@ begin
   end;
 end;
 
-function IntentarExtraerMarcadorClave(
-  const ARuta: string;
-  out ARutaRegistro: string): Boolean;
+// La clave cifrada va entre los dos primeros guiones bajos del nombre.
+function FinMarcadorClave(const ANombre: string): Integer;
 var
-  iFinMarcador: Integer;
-  sMarcador: string;
-  sNombre: string;
-  sNombreRegistro: string;
+  iFin: Integer;
 begin
-  sMarcador := '';
-  ARutaRegistro := ARuta;
-  Result := False;
-  sNombre := ExtractFileName(ARuta);
-  if (sNombre <> '') and (sNombre[1] = '_') then
+  Result := 0;
+  if (ANombre <> '') and (ANombre[1] = '_') then
   begin
-    iFinMarcador := PosEx('_', sNombre, 2);
-    Result := iFinMarcador > 2;
-    if Result then
-    begin
-      sMarcador := Copy(sNombre, 2, iFinMarcador - 2);
-      Result := TieneFormatoClaveCifradaRuta(sMarcador);
-      if Result then
-      begin
-        sNombreRegistro := '_***_' +
-          Copy(sNombre, iFinMarcador + 1, MaxInt);
-        ARutaRegistro := ExtractFilePath(ARuta) +
-          sNombreRegistro;
-      end
-    end;
+    iFin := PosEx('_', ANombre, 2);
+    if (iFin > 2) and
+       TieneFormatoClaveCifradaRuta(Copy(ANombre, 2, iFin - 2)) then
+      Result := iFin;
   end;
 end;
 
-function SustituirMarcadorClave(
-  const ARuta, AClaveCifrada: string): string;
+function QuitarClaveDeRutaCopia(const ARuta: string): string;
 var
-  iFinMarcador: Integer;
   sNombre: string;
 begin
   sNombre := ExtractFileName(ARuta);
-  iFinMarcador := PosEx('_', sNombre, 2);
-  Result := ExtractFilePath(ARuta) + '_' +
-    CodificarClaveCifradaParaRuta(AClaveCifrada) + '_' +
-    Copy(sNombre, iFinMarcador + 1, MaxInt);
+  Result := ExtractFilePath(ARuta) +
+    Copy(sNombre, FinMarcadorClave(sNombre) + 1, MaxInt);
 end;
 
 function IncluirClaveCifradaEnRutaCopia(
   const ARuta, AClaveCifrada: string): string;
 var
-  sRutaRegistro: string;
+  sRuta: string;
 begin
-  if IntentarExtraerMarcadorClave(ARuta, sRutaRegistro) then
-    Result := SustituirMarcadorClave(ARuta, AClaveCifrada)
-  else
-    Result := ExtractFilePath(ARuta) + '_' +
-      CodificarClaveCifradaParaRuta(AClaveCifrada) + '_' +
-      ExtractFileName(ARuta);
+  sRuta := QuitarClaveDeRutaCopia(ARuta);
+  Result := ExtractFilePath(sRuta) + '_' +
+    CodificarClaveCifradaParaRuta(AClaveCifrada) + '_' +
+    ExtractFileName(sRuta);
+end;
+
+function NombreCopiaSeguridad(
+  const APrefijo, ABaseDatos: string;
+  AInstante: TDateTime): string;
+var
+  iIndice: Integer;
+  sBase: string;
+begin
+  sBase := Trim(ABaseDatos);
+  for iIndice := 1 to Length(sBase) do
+  begin
+    if not (sBase[iIndice].IsLetterOrDigit or
+            CharInSet(sBase[iIndice], ['-', '_', '.'])) then
+      sBase[iIndice] := '-';
+  end;
+  Result := APrefijo;
+  if sBase <> '' then
+    Result := Result + '_' + sBase;
+  Result := Result +
+    FormatDateTime('_yyyy-mm-dd_hh-nn-ss', AInstante) + EXTENSION_COPIA;
+end;
+
+// Las tareas programadas antes de quitar la clave pueden llevarla en el
+// nombre, ya cifrada o con el comodín CLAVE.
+function QuitarClaveDeRutaComando(const ARuta: string): string;
+var
+  sLimpio: string;
+  sNombre: string;
+  sRuta: string;
+begin
+  sRuta := QuitarClaveDeRutaCopia(ARuta);
+  sNombre := ExtractFileName(sRuta);
+  sLimpio := ReemplazarToken(sNombre, MARCADOR_CLAVE, '');
+  if sLimpio <> sNombre then
+  begin
+    sLimpio := StringReplace(sLimpio, '__', '_', [rfReplaceAll]);
+    if StartsStr('_', sLimpio) then
+      Delete(sLimpio, 1, 1);
+    if ChangeFileExt(sLimpio, '') = '' then
+      sLimpio := NOMBRE_COPIA_PREDETERMINADO + sLimpio;
+  end;
+  Result := ExtractFilePath(sRuta) + sLimpio;
 end;
 
 function ContieneCaracterRutaNoValido(const ARuta: string): Boolean;
@@ -445,101 +468,14 @@ begin
   begin
     Result := eccsRuta;
   end
-  else if not SameText(ExtractFileExt(ARuta), '.crypt') then
+  else if not SameText(ExtractFileExt(ARuta), EXTENSION_COPIA) then
     Result := eccsExtension;
-end;
-
-procedure AplicarMarcadorLiteral(
-  const AClavePredeterminada: string;
-  var ASolicitud: TSolicitudComandoCopiaSeguridad;
-  out AClaveCifrada: string);
-begin
-  AClaveCifrada := AClavePredeterminada;
-  if (ASolicitud.Contrasena <> '') and
-     (AClaveCifrada <> '') then
-  begin
-    ASolicitud.RutaDestino := ReemplazarToken(
-      ASolicitud.RutaDestino,
-      MARCADOR_CLAVE,
-      CodificarClaveCifradaParaRuta(AClaveCifrada));
-  end;
-end;
-
-procedure AplicarMarcadorCifrado(
-  const AClavePredeterminada: string;
-  var ASolicitud: TSolicitudComandoCopiaSeguridad;
-  out AClaveCifrada: string);
-begin
-  AClaveCifrada := AClavePredeterminada;
-  if (ASolicitud.Contrasena <> '') and
-     (AClaveCifrada <> '') then
-  begin
-    ASolicitud.RutaDestino := SustituirMarcadorClave(
-      ASolicitud.RutaDestino,
-      AClaveCifrada);
-  end;
-end;
-
-procedure ResolverClaveSolicitud(
-  const AClavesPredeterminadas:
-    TClavesPredeterminadasCopiaSeguridad;
-  var ASolicitud: TSolicitudComandoCopiaSeguridad);
-var
-  bMarcadorLiteral: Boolean;
-  bTieneMarcador: Boolean;
-  sClaveCifrada: string;
-  sRutaRegistroLiteral: string;
-begin
-  ASolicitud.Contrasena := AClavesPredeterminadas.Contrasena;
-  sRutaRegistroLiteral := ReemplazarToken(
-    ASolicitud.RutaDestino,
-    MARCADOR_CLAVE,
-    '***');
-  bMarcadorLiteral :=
-    sRutaRegistroLiteral <> ASolicitud.RutaDestino;
-  bTieneMarcador := False;
-  if bMarcadorLiteral then
-    ASolicitud.RutaRegistro := sRutaRegistroLiteral
-  else
-  begin
-    bTieneMarcador := IntentarExtraerMarcadorClave(
-      ASolicitud.RutaDestino,
-      ASolicitud.RutaRegistro);
-  end;
-  sClaveCifrada := '';
-  if bMarcadorLiteral then
-  begin
-    AplicarMarcadorLiteral(
-      AClavesPredeterminadas.ClaveCifrada,
-      ASolicitud,
-      sClaveCifrada);
-  end
-  else if bTieneMarcador then
-  begin
-    AplicarMarcadorCifrado(
-      AClavesPredeterminadas.ClaveCifrada,
-      ASolicitud,
-      sClaveCifrada);
-  end
-  else
-  begin
-    sClaveCifrada := AClavesPredeterminadas.ClaveCifrada;
-    ASolicitud.RutaDestino := IncluirClaveCifradaEnRutaCopia(
-      ASolicitud.RutaDestino, sClaveCifrada);
-    IntentarExtraerMarcadorClave(
-      ASolicitud.RutaDestino, ASolicitud.RutaRegistro);
-  end;
-  if ASolicitud.Contrasena = '' then
-    ASolicitud.Error := eccsClave;
-  if sClaveCifrada = '' then
-    ASolicitud.Error := eccsClave;
 end;
 
 function InterpretarComandoCopiaSeguridad(
   const AParametros: TArray<string>;
   AInstante: TDateTime;
-  const AClavesPredeterminadas:
-    TClavesPredeterminadasCopiaSeguridad
+  const AContrasena: string
 ): TSolicitudComandoCopiaSeguridad;
 var
   aParametrosComando: TArray<string>;
@@ -553,12 +489,11 @@ begin
     if EsSintaxisComandoCopiaSeguridadValida(AParametros) then
     begin
       Result.RutaDestino := ResolverPlantillaCopiaSeguridad(
-        Trim(aParametrosComando[1]),
+        QuitarClaveDeRutaComando(Trim(aParametrosComando[1])),
         AInstante);
-      Result.RutaRegistro := Result.RutaDestino;
-      ResolverClaveSolicitud(
-        AClavesPredeterminadas,
-        Result);
+      Result.Contrasena := AContrasena;
+      if AContrasena = '' then
+        Result.Error := eccsClave;
       if Result.Error = eccsNinguno then
         Result.Error := ValidarRutaDestinoCopia(Result.RutaDestino);
       Result.EsValida := Result.Error = eccsNinguno;

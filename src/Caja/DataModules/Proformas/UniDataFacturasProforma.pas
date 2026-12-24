@@ -43,6 +43,11 @@ type
     function CrearRepositorio(
       const AParametrosApp: IParametrosAplicacion
     ): IRepositorioFacturasProforma;
+    function SeriesPorAlmacen(
+      const AParametrosApp: IParametrosAplicacion;
+      const AEmpresa: string;
+      const AAlmacenes: TArray<string>;
+      const AFecha: TDateTime): TArray<string>;
     procedure RefrescarDocumentos;
     function ScriptsEsquemaPendientes: string;
   end;
@@ -184,7 +189,7 @@ begin
     '       M.CODIGO_EMP_DESTINO_FACOP AS CODIGO_EMPRESA_DESTINO, ' +
     '       COALESCE(NULLIF(F.RAZON_SOCIAL_CLIENTE_FAC, ''''), ' +
     '                ED.RAZON_SOCIAL_EMP) AS EMPRESA_DESTINO, ' +
-    '       M.ESTADO_FACOP AS ESTADO_DOCUMENTO, ' +
+    '       F.FASE_FAC AS ESTADO_DOCUMENTO, ' +
     '       F.TOTAL_BASES_FAC AS TOTAL_BASE, ' +
     '       F.TOTAL_IMPUESTOS_FAC AS TOTAL_IMPUESTOS, ' +
     '       F.TOTAL_LIQUIDO_FAC AS TOTAL_DOCUMENTO, ' +
@@ -207,7 +212,7 @@ begin
     '          F.RAZON_SOCIAL_EMPRESA_FAC, EO.RAZON_SOCIAL_EMP, ' +
     '          M.CODIGO_EMP_DESTINO_FACOP, ' +
     '          F.RAZON_SOCIAL_CLIENTE_FAC, ED.RAZON_SOCIAL_EMP, ' +
-    '          M.ESTADO_FACOP, F.TOTAL_BASES_FAC, ' +
+    '          F.FASE_FAC, F.TOTAL_BASES_FAC, ' +
     '          F.TOTAL_IMPUESTOS_FAC, F.TOTAL_LIQUIDO_FAC ';
 end;
 
@@ -332,6 +337,23 @@ begin
   Result := TRepositorioFacturasProformaUniDAC.Create(
     unqryTablaG.Connection,
     AParametrosApp);
+end;
+
+function TdmFacturasProforma.SeriesPorAlmacen(
+  const AParametrosApp: IParametrosAplicacion;
+  const AEmpresa: string;
+  const AAlmacenes: TArray<string>;
+  const AFecha: TDateTime): TArray<string>;
+var
+  oRepositorio: TRepositorioFacturasProformaUniDAC;
+  oReferencia: IRepositorioFacturasProforma;
+begin
+  oRepositorio := TRepositorioFacturasProformaUniDAC.Create(
+    unqryTablaG.Connection,
+    AParametrosApp);
+  // La referencia libera el repositorio al salir.
+  oReferencia := oRepositorio;
+  Result := oRepositorio.SeriesPorAlmacen(AEmpresa, AAlmacenes, AFecha);
 end;
 
 procedure TdmFacturasProforma.RefrescarDocumentos;

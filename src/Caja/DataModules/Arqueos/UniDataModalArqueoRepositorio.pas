@@ -129,7 +129,8 @@ begin
   // reales de las líneas, para que cuadre con la pestaña Arqueo.
   Result := EjecutarResumen(
     ' SELECT ' +
-    '   COALESCE(e.DIMINUTIVO_TICKET_EMPL, ' +
+    '   COALESCE(NULLIF(TRIM(e.DIMINUTIVO_TICKET_EMPL), ''''), ' +
+    '            NULLIF(TRIM(e.NOMBRE_EMPL), ''''), ' +
     '            o.CODIGO_EMPLEADO_OPCAJA, ''?'') AS EMPLEADO, ' +
     '   COALESCE(SUM((SELECT SUM(l.CANTIDAD_FACLIN) ' +
     '     FROM fza_facturas_lineas l ' +
@@ -157,7 +158,7 @@ begin
       'o.SERIE_FAC_OPCAJA',
       'o.NUMERO_FAC_OPCAJA') +
     '  GROUP BY o.CODIGO_EMPLEADO_OPCAJA, ' +
-    '           e.DIMINUTIVO_TICKET_EMPL ' +
+    '           e.DIMINUTIVO_TICKET_EMPL, e.NOMBRE_EMPL ' +
     '  ORDER BY o.CODIGO_EMPLEADO_OPCAJA',
     ASolicitud);
 end;
@@ -345,7 +346,8 @@ begin
     try
       oConsulta.Connection := FConexion;
       oConsulta.SQL.Text :=
-        'SELECT COALESCE(NOMBRE_EMPL, DIMINUTIVO_TICKET_EMPL, ' +
+        'SELECT COALESCE(NULLIF(TRIM(NOMBRE_EMPL), ''''), ' +
+        '                NULLIF(TRIM(DIMINUTIVO_TICKET_EMPL), ''''), ' +
         '                CODIGO_EMPL) AS NOMBRE ' +
         '  FROM fza_empleados ' +
         ' WHERE CODIGO_EMPL = :CODIGO ' +

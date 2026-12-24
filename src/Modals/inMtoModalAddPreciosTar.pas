@@ -188,6 +188,8 @@ begin
         oItem.Text := Format(SInfoTallaCualquierColorTarifa,
           [FOpcionesSkus[i].CodigoSku, FOpcionesSkus[i].Talla]);
     end;
+    if FOpcionesSkus[i].SinVariante then
+      oItem.Text := Format(SInfoTallaSinVarianteTarifa, [oItem.Text]);
     if FOpcionesSkus[i].EsTalla then
       oItem.ImageIndex := -1
     else

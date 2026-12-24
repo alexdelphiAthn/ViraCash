@@ -220,14 +220,20 @@ begin
     'JOIN (SELECT 0 AS ES_ALTA UNION ALL SELECT 1) rol ' +
     'ON rol.ES_ALTA = 0 OR (:pINCLUIR_CREDITO = ''S'' ' +
     'AND o.TIPO_OPERACION_OPCAJA = ''DE'') ' +
+    // FZ-ISSUE-2185: la devolución de una venta de otra empresa se emite
+    // en la caja 99 de esa empresa, pero se reembolsa en esta caja.
     'LEFT JOIN fza_facturas f ' +
-    'ON f.CODIGO_EMP_FAC = o.CODIGO_EMP_OPCAJA ' +
-    'AND f.CODIGO_ALM_FAC = o.CODIGO_ALM_OPCAJA ' +
-    'AND f.CODIGO_CAJA_FAC = o.CODIGO_CAJA_OPCAJA ' +
-    'AND f.SERIE_FAC = o.SERIE_FAC_OPCAJA ' +
+    'ON f.SERIE_FAC = o.SERIE_FAC_OPCAJA ' +
     'AND f.NUMERO_FAC = o.NUMERO_FAC_OPCAJA ' +
+    'AND ((f.CODIGO_EMP_FAC = o.CODIGO_EMP_OPCAJA ' +
+    'AND f.CODIGO_ALM_FAC = o.CODIGO_ALM_OPCAJA ' +
+    'AND f.CODIGO_CAJA_FAC = o.CODIGO_CAJA_OPCAJA) ' +
+    'OR (f.CODIGO_EMP_FAC <> o.CODIGO_EMP_OPCAJA ' +
+    'AND f.CODIGO_CAJA_FAC = ''99'' ' +
+    'AND o.TIPO_OPERACION_OPCAJA = ''DV'')) ' +
     'LEFT JOIN fza_empresas e ' +
-    'ON e.CODIGO_EMP_EMP = o.CODIGO_EMP_OPCAJA ' +
+    'ON e.CODIGO_EMP_EMP = ' +
+    'COALESCE(f.CODIGO_EMP_FAC, o.CODIGO_EMP_OPCAJA) ' +
     'WHERE o.CODIGO_EMP_OPCAJA = :pEMP ' +
     'AND o.CODIGO_ALM_OPCAJA = :pALM ' +
     'AND o.CODIGO_CAJA_OPCAJA = :pCAJA ' +

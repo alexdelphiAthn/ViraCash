@@ -10,7 +10,7 @@
 {  SPDX-License-Identifier: MPL-2.0                                            }
 {  Descripción:                                                                }
 {    Consulta de la cola de PrestaShop, operaciones HTTP y respuestas.         }
-{    Es una pantalla de diagnóstico sin acciones de edición ni reintento.      }
+{    Es una pantalla de diagnóstico: no edita; «Enviar ya» reintenta.          }
 {******************************************************************************}
 unit inMtoPrestaShopCola;
 
@@ -253,6 +253,10 @@ begin
           iIdEvento, sPeticion, sRespuesta, sError);
         mPeticion.Lines.Text := sPeticion;
         mRespuesta.Lines.Text := sRespuesta;
+        // FZ-ISSUE-2394: hay errores previos a la primera llamada HTTP.
+        if (iIdEvento = 0) and not dsTablaG.DataSet.IsEmpty then
+          sError := dsTablaG.DataSet.FieldByName(
+            'MENSAJE_ERROR_PSCOLA').AsString;
         mError.Lines.Text := sError;
       except
         on E: Exception do
@@ -316,6 +320,11 @@ begin
     procedure
     begin
       btnActualizarClick(Self);
+    end,
+    function(const AIds: TArray<Int64>): Integer
+    begin
+      Result := QuedanEnviarYaCola(
+        dmmPrestaShopCola.unqryTablaG.Connection, oDefinicion, AIds);
     end,
     RegistroLog);
 end;

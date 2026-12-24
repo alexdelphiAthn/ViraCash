@@ -34,6 +34,8 @@ type
     Dialogo: TFileOpenDialog;
     CasoUso: ICasoUsoCopiasSeguridad;
     RutaCopias: string;
+    BaseDatos: string;
+    Servidor: string;
     Visible: Boolean;
     EsAdministrador: Boolean;
     ComprobarDDL: TComprobarDDLRestauracion;
@@ -61,11 +63,13 @@ type
 function SolicitarNuevaContrasenaCopia(
   AOwner: TComponent;
   out AContrasena: string): Boolean;
+function FechaFicheroCopia(const ARutaFichero: string): string;
 
 implementation
 
 uses
   inLibMensajesVcl,
+  System.IOUtils,
   System.SysUtils,
   System.UITypes,
   inMtoModalContrasenaCopia,
@@ -80,6 +84,15 @@ begin
   Result := TfrmModalContrasenaCopia.SolicitarNueva(
     AOwner,
     AContrasena);
+end;
+
+function FechaFicheroCopia(const ARutaFichero: string): string;
+begin
+  Result := '-';
+  if FileExists(ARutaFichero) then
+    Result := FormatDateTime(
+      'dd/mm/yyyy hh:nn',
+      TFile.GetLastWriteTime(ARutaFichero));
 end;
 
 class procedure TCoordinadorRestauracionCopiasVcl.ConfigurarDialogo(
@@ -162,21 +175,30 @@ begin
     ExtractFileExt(ARutaFichero),
     '.zip');
   bRequiereCopia := bCopiaCompleta;
-  sPregunta := SPreguntaCopiaAntesRestaurarCifrada;
+  sPregunta := SPreguntaCopiaAntesReemplazarBase;
   if not bCopiaCompleta then
   begin
     bRequiereCopia := AContexto.ComprobarDDL(
       LeerCabeceraSql(ARutaFichero));
-    sPregunta := SPreguntaCopiaSeguridadAntesDDL;
+    sPregunta := SPreguntaCopiaAntesEjecutarScript;
   end;
   Result := True;
   if bRequiereCopia then
   begin
-    iRespuesta := MessageDlg_fza(
-      sPregunta,
+    // FZ-ISSUE-2402: qué base, en qué servidor y con qué archivo. «No»
+    // significaba seguir sin copia: cada botón dice lo que hace.
+    iRespuesta := MessageDlgTextos_fza(
+      AContexto.Owner,
+      Format(
+        sPregunta,
+        [AContexto.BaseDatos,
+         AContexto.Servidor,
+         ARutaFichero,
+         FechaFicheroCopia(ARutaFichero)]),
       mtWarning,
       [mbYes, mbNo, mbCancel],
-      0);
+      [SBotonHacerCopiaYSeguir, SBotonSeguirSinCopia, ''],
+      mbYes);
     case iRespuesta of
       mrYes:
         Result := AContexto.SolicitarCopiaPrevia(

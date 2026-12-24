@@ -49,7 +49,8 @@ type
     function ResolverSerieDocumento(
       const AEmpresa, ATipoDocumento, AAlmacen,
       ASerieAlternativa: string): string;
-    procedure MigrarFotosConfirmadas(const AUsuario: string);
+    // Devuelve las fotos que siguen en la sesión.
+    function MigrarFotosConfirmadas(const AUsuario: string): Integer;
     procedure MaterializarArticulos(
       const AUsuario: string;
       const AOpcionesTarifa: TOpcionesTarifaSesion);

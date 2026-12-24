@@ -283,7 +283,8 @@ end;
 function SqlResumenEmpleado: string;
 begin
   Result :=
-    'SELECT COALESCE(e.DIMINUTIVO_TICKET_EMPL, ' +
+    'SELECT COALESCE(NULLIF(TRIM(e.DIMINUTIVO_TICKET_EMPL), ''''), ' +
+    'NULLIF(TRIM(e.NOMBRE_EMPL), ''''), ' +
     'o.CODIGO_EMPLEADO_OPCAJA, ''?'') AS EMPLEADO, ' +
     'COUNT(DISTINCT o.NUMERO_OPERACION_OPCAJA) AS OPS, ' +
     'COALESCE(SUM(o.IMPORTE_TOTAL_OPCAJA), 0) AS NETO ' +
@@ -302,7 +303,8 @@ begin
       'o.CODIGO_EMP_OPCAJA',
       'o.SERIE_FAC_OPCAJA',
       'o.NUMERO_FAC_OPCAJA') +
-    'GROUP BY o.CODIGO_EMPLEADO_OPCAJA, e.DIMINUTIVO_TICKET_EMPL ' +
+    'GROUP BY o.CODIGO_EMPLEADO_OPCAJA, e.DIMINUTIVO_TICKET_EMPL, ' +
+    'e.NOMBRE_EMPL ' +
     'ORDER BY NETO DESC';
 end;
 
@@ -391,7 +393,7 @@ end;
 function SqlCierreHistorico: string;
 begin
   Result :=
-    'SELECT *, COALESCE(e.NOMBRE_EMPL, ' +
+    'SELECT *, COALESCE(NULLIF(TRIM(e.NOMBRE_EMPL), ''''), ' +
     'e.DIMINUTIVO_TICKET_EMPL, '''') AS NOMBRE_VENDEDOR ' +
     'FROM fza_caja_arqueos a ' +
     'LEFT JOIN fza_empleados e ' +
@@ -436,7 +438,8 @@ const
     'FECHA_DESDE_ARQ,FECHA_HASTA_ARQ,CANTIDAD_VENTAS_ARQ,' +
     'TOTAL_EFECTIVO_INGRESOS_ARQ,TOTAL_EFECTIVO_ENTRADAS_ARQ,' +
     'TOTAL_EFECTIVO_SALIDAS_ARQ,TOTAL_EFECTIVO_ANTERIOR_ARQ,' +
-    'TOTAL_EFECTIVO_CAJA_ARQ,OBSERVACIONES_ARQ,' +
+    'TOTAL_EFECTIVO_CAJA_ARQ,TOTAL_VALES_RECOGIDOS_ARQ,' +
+    'TOTAL_VALES_EMITIDOS_ARQ,OBSERVACIONES_ARQ,' +
     'CODIGO_EMPLEADO_ARQ,NOMBRE_VENDEDOR';
 begin
   SetLength(Result, 11);
@@ -1057,6 +1060,10 @@ begin
         oQuery.FieldByName('TOTAL_EFECTIVO_ANTERIOR_ARQ').AsCurrency;
       Result.Arqueo.EfectivoCaja :=
         oQuery.FieldByName('TOTAL_EFECTIVO_CAJA_ARQ').AsCurrency;
+      Result.Arqueo.ValesRecogidos :=
+        oQuery.FieldByName('TOTAL_VALES_RECOGIDOS_ARQ').AsCurrency;
+      Result.Arqueo.ValesEmitidos :=
+        oQuery.FieldByName('TOTAL_VALES_EMITIDOS_ARQ').AsCurrency;
       Result.Observaciones :=
         oQuery.FieldByName('OBSERVACIONES_ARQ').AsString;
       sVendedor := Trim(

@@ -40,6 +40,7 @@ type
     NivelFamilia: Integer;
     SoloVentas: Boolean;
     ConImpuestos: Boolean;
+    VerCostes: Boolean;
     UsarOrden: Boolean;
     Orden: TOrdenMovVentasArt;
     OrdenDescendente: Boolean;
@@ -60,6 +61,11 @@ type
       const ACriterios: TCriteriosInformeMovimientosVentasArticulo
     ): IResultadoInformeMovimientosVentasArticulo;
   end;
+
+const
+  ORDENES_CON_COSTE_MOV_VENTAS = [omvaImporteEntrada, omvaImporteCoste,
+    omvaBeneficio, omvaPorcentajeBeneficio, omvaVentaEntrada,
+    omvaPorcentajeVentaEntrada, omvaMargen1, omvaMargen2];
 
 implementation
 

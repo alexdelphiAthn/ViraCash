@@ -403,6 +403,8 @@ begin
   end
   else if TItemAcceso(Item).IsCategory then
     Canvas.Font.Color := PainterSkin.DefaultVGridCategoryTextColor
+  else if Item.ReadOnly then
+    Canvas.Font.Color := PainterSkin.DefaultEditorTextColor(True)
   else
     Canvas.Font.Color := PainterSkin.DefaultVGridContentTextColor;
 end;
@@ -412,6 +414,9 @@ begin
   inherited ApplyValueFont;
   if (Item <> nil) and TItemAcceso(Item).IsCategory then
     Canvas.Font.Color := PainterSkin.DefaultVGridCategoryTextColor
+  // FZ-ISSUE-2392: lo que no se puede cambiar aquí se ve atenuado.
+  else if (Item <> nil) and Item.ReadOnly then
+    Canvas.Font.Color := PainterSkin.DefaultEditorTextColor(True)
   else
     Canvas.Font.Color := PainterSkin.DefaultVGridContentTextColor;
 end;

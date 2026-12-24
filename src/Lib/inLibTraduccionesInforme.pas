@@ -28,6 +28,11 @@ function ExpresionesInformeConservadas(
 // Los memos añadidos en ejecución también necesitan una fuente con CJK.
 procedure AjustarFuenteTextoInforme(AMemo: TfrxCustomMemoView);
 
+// Pone una leyenda al pie del título del informe. Si el formato ya la
+// trae, la actualiza. Con el texto vacío, la quita.
+procedure PonerLeyendaInforme(AInforme: TfrxReport;
+  const ANombre, ATexto: string);
+
 procedure TraducirInformeFastReport(
   AInforme: TfrxReport;
   AInstancia: TComponent;
@@ -62,6 +67,57 @@ procedure AjustarFuenteTextoInforme(AMemo: TfrxCustomMemoView);
 begin
   if (AMemo <> nil) and ContieneCaracteresCjk(AMemo.Text) then
     AMemo.Font.Name := FUENTE_CJK;
+end;
+
+procedure PonerLeyendaInforme(AInforme: TfrxReport;
+  const ANombre, ATexto: string);
+const
+  ALTO_MINIMO_LEYENDA = 30;
+var
+  oTitulo, oExistente: TfrxComponent;
+  oBanda: TfrxReportTitle;
+  oLeyenda: TfrxMemoView;
+begin
+  oTitulo := nil;
+  oExistente := nil;
+  if AInforme <> nil then
+  begin
+    oTitulo := AInforme.FindObject('ReportTitle1');
+    oExistente := AInforme.FindObject(ANombre);
+  end;
+  if ATexto = '' then
+    FreeAndNil(oExistente)
+  else if oTitulo is TfrxReportTitle then
+  begin
+    oBanda := TfrxReportTitle(oTitulo);
+    oLeyenda := nil;
+    if oExistente = nil then
+    begin
+      oLeyenda := TfrxMemoView.Create(oBanda);
+      oLeyenda.Name := ANombre;
+      oLeyenda.Left := 0;
+      oLeyenda.Top := oBanda.Height;
+      oLeyenda.Width := oBanda.Width;
+      oLeyenda.Height := ALTO_MINIMO_LEYENDA;
+      oLeyenda.Font.Name := 'Arial';
+      oLeyenda.Font.Size := 8;
+    end
+    else if oExistente is TfrxMemoView then
+      oLeyenda := TfrxMemoView(oExistente);
+    if (oLeyenda <> nil) and (oLeyenda.Parent = oBanda) then
+    begin
+      oLeyenda.Text := ATexto;
+      // También adapta leyendas ya guardadas con la fuente latina.
+      AjustarFuenteTextoInforme(oLeyenda);
+      oLeyenda.WordWrap := True;
+      oLeyenda.StretchMode := smActualHeight;
+      if oLeyenda.CalcHeight > oLeyenda.Height then
+        oLeyenda.Height := oLeyenda.CalcHeight;
+      oBanda.Stretched := True;
+      if oBanda.Height < oLeyenda.Top + oLeyenda.Height then
+        oBanda.Height := oLeyenda.Top + oLeyenda.Height;
+    end;
+  end;
 end;
 
 function ExpresionSinCambiosDeCalculo(const AOriginal,

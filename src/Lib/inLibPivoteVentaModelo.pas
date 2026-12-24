@@ -100,6 +100,9 @@ type
     FHayTipoCantidadEspecial: Boolean;
     FGruposSinConjunto  : TList<Integer>;
     FTallasRecortadas   : TDictionary<string, Integer>;
+    // Cantidades escritas que aún no se pueden grabar (falta un dato de la
+    // cabecera). Se conservan al recargar.
+    FEnEspera           : TDictionary<Int64, Double>;
     procedure RegistrarBandasGrupo(ALineaRepr: Integer);
     // FZ-ISSUE-410: clave del grupo donde cabe la línea. Si otra línea
     // real ya ocupa su talla en el grupo artículo+color+precio, pasa a
@@ -161,6 +164,14 @@ type
                                 ABanda: TBandaPivoteVenta): Double;
     property PendienteCancelado: Boolean read FPendienteCancelado
       write FPendienteCancelado;
+    procedure PonerEnEspera(AClave: Int64; ACantidad: Double);
+    procedure QuitarDeEspera(AClave: Int64);
+    procedure QuitarGrupoDeEspera(ALineaBase: Integer);
+    procedure VaciarEspera;
+    function HayEnEspera: Boolean;
+    // Primero las celdas que ya tienen línea: al crear otra talla se borra
+    // la línea a cero que sostiene el grupo.
+    function CantidadesEnEspera: TArray<TPair<Int64, Double>>;
     function PendienteBaseCelda(AClave: Int64): Double;
     function PendienteCelda(AClave: Int64): Double;
     function AAlbaranarCelda(AClave: Int64): Double;
@@ -184,6 +195,9 @@ type
     // Líneas reales distintas del grupo: una por talla o la única
     // "sin talla".
     function BaseDeLineaReal(const ALinea: string): Integer;
+    // Celda que ocupa una línea real. False si no está en la vista.
+    function ClaveDeLineaReal(const ALinea: string;
+                              out AClave: Int64): Boolean;
     function LineasRealesDeGrupo(ALineaBase: Integer): TArray<string>;
     function GruposSinConjunto: TArray<Integer>;
     // Artículos de la última carga con más tallas de las que caben en
@@ -194,6 +208,8 @@ type
     property AgruparSinPrecio: Boolean
       read FAgruparSinPrecio write FAgruparSinPrecio;
     property BandaUnica: Boolean read FBandaUnica;
+    // Las líneas van a más de un almacén.
+    function Repartido: Boolean;
     property HayColor: Boolean read FHayColor;
     property HayTipoCantidadEspecial: Boolean
       read FHayTipoCantidadEspecial;
@@ -241,10 +257,12 @@ begin
     TDictionary<Integer, TValoresTallaPivoteVenta>.Create;
   FGruposSinConjunto := TList<Integer>.Create;
   FTallasRecortadas := TDictionary<string, Integer>.Create;
+  FEnEspera := TDictionary<Int64, Double>.Create;
 end;
 
 destructor TModeloPivoteVenta.Destroy;
 begin
+  FreeAndNil(FEnEspera);
   FreeAndNil(FTallasRecortadas);
   FreeAndNil(FGruposSinConjunto);
   FreeAndNil(FPosConjuntos);
@@ -276,6 +294,23 @@ begin
   FTallasRecortadas.Clear;
   FHayColor := False;
   FHayTipoCantidadEspecial := False;
+end;
+
+function TModeloPivoteVenta.Repartido: Boolean;
+var
+  oGrupo: TGrupoPivoteVenta;
+  sAlmacen: string;
+begin
+  Result := False;
+  sAlmacen := '';
+  for oGrupo in FGrupos.Values do
+    if oGrupo.Almacen <> '' then
+    begin
+      if sAlmacen = '' then
+        sAlmacen := oGrupo.Almacen
+      else if not SameText(sAlmacen, oGrupo.Almacen) then
+        Result := True;
+    end;
 end;
 
 procedure TModeloPivoteVenta.RegistrarBandasGrupo(ALineaRepr: Integer);
@@ -794,13 +829,79 @@ begin
     bpvPedida:
       begin
         Celda(AClave, oCelda);
-        Result := oCelda.Pedida;
+        if not FEnEspera.TryGetValue(AClave, Result) then
+          Result := oCelda.Pedida;
       end;
     bpvEntregada:
       Result := AAlbaranarCelda(AClave);
   else
     Result := PendienteCelda(AClave);
   end;
+end;
+
+procedure TModeloPivoteVenta.PonerEnEspera(AClave: Int64;
+  ACantidad: Double);
+begin
+  FEnEspera.AddOrSetValue(AClave, ACantidad);
+end;
+
+procedure TModeloPivoteVenta.QuitarDeEspera(AClave: Int64);
+begin
+  FEnEspera.Remove(AClave);
+end;
+
+procedure TModeloPivoteVenta.QuitarGrupoDeEspera(ALineaBase: Integer);
+var
+  iClave: Int64;
+begin
+  for iClave in FEnEspera.Keys.ToArray do
+    if LineaBaseDesdeClaveCelda(iClave) = ALineaBase then
+      FEnEspera.Remove(iClave);
+end;
+
+procedure TModeloPivoteVenta.VaciarEspera;
+begin
+  FEnEspera.Clear;
+end;
+
+function TModeloPivoteVenta.ClaveDeLineaReal(const ALinea: string;
+  out AClave: Int64): Boolean;
+var
+  oPar: TPair<Int64, TCeldaPivoteVenta>;
+begin
+  Result := False;
+  AClave := 0;
+  if ALinea <> '' then
+    for oPar in FCeldas do
+      if SameText(oPar.Value.Linea, ALinea) then
+      begin
+        AClave := oPar.Key;
+        Result := True;
+      end;
+end;
+
+function TModeloPivoteVenta.HayEnEspera: Boolean;
+begin
+  Result := FEnEspera.Count > 0;
+end;
+
+function TModeloPivoteVenta.CantidadesEnEspera:
+  TArray<TPair<Int64, Double>>;
+var
+  aSinLinea: TArray<TPair<Int64, Double>>;
+  oCelda: TCeldaPivoteVenta;
+  oPar: TPair<Int64, Double>;
+begin
+  Result := nil;
+  aSinLinea := nil;
+  for oPar in FEnEspera do
+  begin
+    if Celda(oPar.Key, oCelda) then
+      Result := Result + [oPar]
+    else
+      aSinLinea := aSinLinea + [oPar];
+  end;
+  Result := Result + aSinLinea;
 end;
 
 function TModeloPivoteVenta.PendienteBaseCelda(AClave: Int64): Double;

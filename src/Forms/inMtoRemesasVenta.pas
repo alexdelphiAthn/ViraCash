@@ -102,6 +102,7 @@ type
     btnAsignarBanco: TcxButton;
     btnFechaCobro: TcxButton;
     btnGenerarSepa: TcxButton;
+    btnReabrirRemesa: TcxButton;
     dbcGrdDBTabPrinTOTAL_COBRADO_REMV: TcxGridDBColumn;
     dbcGrdDBTabPrinTOTAL_PENDIENTE_REMV: TcxGridDBColumn;
     procedure btnAnadirEfectoClick(Sender: TObject);
@@ -111,6 +112,7 @@ type
     procedure btnAsignarBancoClick(Sender: TObject);
     procedure btnFechaCobroClick(Sender: TObject);
     procedure btnGenerarSepaClick(Sender: TObject);
+    procedure btnReabrirRemesaClick(Sender: TObject);
     procedure dteFECHA_CARGO_REMVClick(Sender: TObject);
     procedure cbbBancoCobroRemesaPropertiesInitPopup(Sender: TObject);
   private
@@ -123,6 +125,7 @@ type
     function EliminarRemesaActual: Boolean;
     procedure nvNavegadorButtonsButtonClick(Sender: TObject;
       AButtonIndex: Integer; var ADone: Boolean);
+    function CuentasClientesCompletas: Boolean;
     function BancoRemesaAsignado: Boolean;
     function PedirFechaCobroRemesa(
       AInformar: Boolean = True): Boolean;
@@ -288,7 +291,7 @@ begin
   else if not dmmRemesasVenta.Editable then
     ShowMessage_fza(SErrorRemesaVentaNoEditable)
   else if MessageDlg_fza(SPreguntaEliminarRemesaVenta,
-          mtConfirmation, [mbYes, mbNo], 0) = mrYes then
+          mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes then
   begin
     if dmmRemesasVenta.EliminarRemesa then
     begin
@@ -319,6 +322,9 @@ begin
   btnAsignarBanco.Enabled := bEditable;
   btnFechaCobro.Enabled := bEditable;
   btnGenerarSepa.Enabled := bEditable;
+  btnReabrirRemesa.Enabled := RemesaSeleccionada and
+    dmmRemesasVenta.RemesaGenerada and
+    (not dmmRemesasVenta.RemesaTieneCobro);
   cbbBancoCobroRemesa.Enabled := bEditable;
   memOBSERVACIONES_REMV.Properties.ReadOnly := not (bEditable and
     SameText(dmmRemesasVenta.unqryTablaG.FieldByName(
@@ -588,6 +594,40 @@ begin
   end;
 end;
 
+// FZ-ISSUE-2096: la falta de IBAN se avisa al pulsar el botón, no después
+// de pedir los mandatos y el nombre del fichero.
+function TfrmMtoRemesasVenta.CuentasClientesCompletas: Boolean;
+var
+  sClientes: string;
+begin
+  sClientes := dmmRemesasVenta.ClientesSinIban;
+  Result := sClientes = '';
+  if not Result then
+    MessageDlg_fza(Format(SAvisoClientesSinIbanRemesaVenta, [sClientes]),
+      mtWarning, [mbOK], 0);
+end;
+
+procedure TfrmMtoRemesasVenta.btnReabrirRemesaClick(Sender: TObject);
+begin
+  inherited;
+  if RemesaSeleccionada then
+    dmmRemesasVenta.RefrescarDatos;
+  if not RemesaSeleccionada then
+    ShowMessage_fza(SErrorRemesaVentaNoSeleccionada)
+  else if (not dmmRemesasVenta.RemesaGenerada) or
+          dmmRemesasVenta.RemesaTieneCobro then
+    ShowMessage_fza(SErrorRemesaVentaNoGenerada)
+  else if MessageDlg_fza(SPreguntaReabrirRemesaVenta, mtWarning,
+          [mbYes, mbNo], 0, mbNo) = mrYes then
+  begin
+    if dmmRemesasVenta.ReabrirRemesa then
+      ShowMessage_fza(SInfoRemesaVentaReabierta)
+    else
+      ShowMessage_fza(SErrorRemesaVentaNoGenerada);
+    ActualizarBancoCobro;
+  end;
+end;
+
 procedure TfrmMtoRemesasVenta.btnGenerarSepaClick(Sender: TObject);
 var
   bSeguir: Boolean;
@@ -606,7 +646,7 @@ begin
     ShowMessage_fza(SErrorRemesaVentaNoEditable)
   else if not BancoRemesaAsignado then
     ShowMessage_fza(SErrorBancoCobroRemesaNoAsignado)
-  else
+  else if CuentasClientesCompletas then
   begin
     bSeguir := True;
     FechaCargo := dmmRemesasVenta.unqryTablaG.FieldByName('FECHA_CARGO_REMV');

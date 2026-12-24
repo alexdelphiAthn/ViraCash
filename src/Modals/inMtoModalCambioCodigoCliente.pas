@@ -121,7 +121,7 @@ begin
     eccTransaccionActiva:
       Result := SCambioClienteTransaccion;
   else
-    Result := SCambioClienteEsquema;
+    Result := SCambioClienteEsquema + AResultado.Detalle;
   end;
 end;
 

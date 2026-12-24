@@ -155,6 +155,9 @@ type
     FEventosLector: TApplicationEvents;
     FArticuloConPartidas: Boolean;
     FMostrarPorLote: Boolean;
+    // Última partida leída; vacía cuando la consulta no viene de su código.
+    FSkuPartidaLeida: string;
+    FLotePartidaLeida: string;
     FTemporizadorCargaDiferida: TTimer;
     FUnidadFotoPendiente: string;
     FFotoPendiente: Boolean;
@@ -165,6 +168,7 @@ type
     procedure FormShortCut(var Msg: TWMKey; var Handled: Boolean);
     procedure LectorCodigoLeido(Sender: TObject;
               const ACodigo: string);
+    function AvisoCeldaStock(const AConTallas: string): string;
     procedure MenuAgregarDocClick(Sender: TObject);
     procedure CrearPresentadores;
     procedure AbrirArticuloConsultado;
@@ -185,6 +189,8 @@ type
     function  EstadoFilaEnfocada: TEstadoStock;
     procedure MostrarTraspasosPendientes;
     procedure RecargarConsulta;
+    procedure SenalarPartida(const ACodigoSku, ALote: string);
+    procedure MostrarPartidaLeida;
     procedure MostrarError(const AMsg: string);
     procedure btnArtKeyDown(Sender: TObject; var Key: Word;
               Shift: TShiftState);
@@ -224,7 +230,7 @@ uses
   inLibRegistroPantallas,
   inLibPerfilesUsuarioIntf,
   inLibStockCeldaDocumento,
-  inLibStockConsultaInfo,
+  inLibStockConsultaInfo, inLibArticulosResolverIntf,
   inLibStockConsultaEntrada,
   inLibStockConsultaPresentacionPivote,
   inMtoStockConsultaEntradaVcl,
@@ -302,7 +308,10 @@ begin
   if Formulario = nil then
     Formulario := CrearPantallaInyectada(
       TfrmStockConsulta,
-      Application) as TfrmStockConsulta;
+      Application) as TfrmStockConsulta
+  else
+    // El filtro de la vez anterior haría creer que no hay existencias.
+    Formulario.FFiltrosLista.CargarAlmacenes;
   // Cada apertura empieza en existencias; el detalle se elige en pantalla.
   Formulario.FMostrarPorLote := False;
   Formulario.FEstados.AplicarModo(False);
@@ -457,6 +466,11 @@ begin
     procedure(const ACodigoArticulo, ACodigoSku: string)
     begin
       SetArticuloSku(ACodigoArticulo, ACodigoSku);
+    end;
+  Callbacks.SenalarPartida :=
+    procedure(const ACodigoSku, ALote: string)
+    begin
+      SenalarPartida(ACodigoSku, ALote);
     end;
   Callbacks.MostrarCoincidencias :=
     procedure(const ACoincidencias: TCoincidenciasEntradaStock;
@@ -758,13 +772,23 @@ begin
   grdStock.PopupMenu := FPopMenuStock;
 end;
 
+// FZ-ISSUE-2212: un artículo sin tallas no tiene columnas de talla que
+// elegir; se pide la cantidad.
+function TfrmStockConsulta.AvisoCeldaStock(const AConTallas: string): string;
+begin
+  Result := AConTallas;
+  if Length(FPivote.Tallas) = 0 then
+    Result := SErrorCantidadStockNoSeleccionada;
+end;
+
 procedure TfrmStockConsulta.MenuAgregarDocClick(Sender: TObject);
 var
   Linea: TDocTrabajoLineaOrigen;
   sMensaje: string;
 begin
   if Assigned(grdStock.FocusedView) and grdStock.FocusedView.IsDetail then
-    AvisarCeldaDocumentoTrabajo(SErrorCeldaTallaStockNoSeleccionada)
+    AvisarCeldaDocumentoTrabajo(
+      AvisoCeldaStock(SErrorCeldaTallaStockNoSeleccionada))
   else if ResolverCeldaDocumentoTrabajo(Linea, sMensaje) then
   begin
     try
@@ -900,11 +924,11 @@ begin
     AMensaje := SErrorArticuloStockNoSeleccionadoOperaciones
   else if (Assigned(grdStock.FocusedView) and
            grdStock.FocusedView.IsDetail) or not FPivote.HayFilaEnfocada then
-    AMensaje := SErrorCeldaTallaStockNoSeleccionada
+    AMensaje := AvisoCeldaStock(SErrorCeldaTallaStockNoSeleccionada)
   else if not FPivote.HayColumnaEnfocada then
-    AMensaje := SErrorCeldaTallaStockNoSeleccionada
+    AMensaje := AvisoCeldaStock(SErrorCeldaTallaStockNoSeleccionada)
   else if not FPivote.TallaEnfocada(sTalla) then
-    AMensaje := SErrorColumnaTallaStockNoSeleccionada
+    AMensaje := AvisoCeldaStock(SErrorColumnaTallaStockNoSeleccionada)
   else if not FPivote.GrupoEnfocado(sGrupo) then
     AMensaje := SErrorFilaStockNoIdentificada;
   if AMensaje = '' then
@@ -1162,6 +1186,8 @@ begin
   MostrarRutaFamilia(memFamiliaArticulo, '');
   FPropsPorColorCargadas := False;
   FPropsPorColor.Limpiar;
+  FSkuPartidaLeida := '';
+  FLotePartidaLeida := '';
   FVista.FijarArticulo(ACodArt, ACodSku);
   FVista.ActualizandoArticulo := True;
   try
@@ -1225,7 +1251,12 @@ begin
       MostrarError(E.Message);
   end;
   if bArticuloEncontrado then
-    ProgramarFoto(ACodSku);
+    ProgramarFoto(ACodSku)
+  else if FVista.HayArticulo then
+    // FZ-ISSUE-2340: al salir de la casilla no sale la ventanita; sin este
+    // texto la pantalla quedaba en blanco.
+    mInfoCabecera.Lines.Text := Format(
+      SErrorEntradaStockNoEncontrada, [ACodArt]);
 end;
 
 procedure TfrmStockConsulta.AjustarFotoCabecera;
@@ -1337,6 +1368,27 @@ begin
   end;
 end;
 
+// FZ-ISSUE-2343: el precio que se cobraría hoy. Fuera de las fechas, la
+// periodicidad o la condición del descuento se cobra el de salida.
+procedure AplicarDescuentosDelDia(const AResolver: IArticulosResolver;
+  const ACodigoArticulo, ACodigoSku: string; var AInfo: TInfoCabeceraStock);
+var
+  i: Integer;
+  sUnidad: string;
+begin
+  if Assigned(AResolver) then
+    for i := 0 to High(AInfo.Tarifas) do
+      if AInfo.Tarifas[i].TieneDescuento then
+      begin
+        sUnidad := AInfo.Tarifas[i].CodigoUnidad;
+        if sUnidad = '' then
+          sUnidad := ACodigoSku;
+        if not AResolver.DescuentoTarifaAplicable(
+             AInfo.Tarifas[i].Codigo, ACodigoArticulo, sUnidad, Date) then
+          AInfo.Tarifas[i].PrecioFinal := AInfo.Tarifas[i].PrecioSalida;
+      end;
+end;
+
 // Bloque de info de la cabecera (propiedades + tarifas vigentes +
 // proveedores). El formato lo decide inLibStockConsultaInfo.
 procedure TfrmStockConsulta.CargarInfoCabecera;
@@ -1348,6 +1400,8 @@ begin
   begin
     Info := FDependencias.InfoCabecera.Cargar(FVista.CodigoArticulo,
       ParametrosCaja.TarifaDefecto, FVista.CodigoSku);
+    AplicarDescuentosDelDia(FDependencias.ResolverArticulos,
+      FVista.CodigoArticulo, FVista.CodigoSku, Info);
     mInfoCabecera.Lines.Text := FormatearInfoCabeceraStock(Info,
       ParametrosCaja.TarifaDefecto, FVista.VerCoste,
       FFiltrosLista.AlmacenesSeleccionados);
@@ -1361,6 +1415,40 @@ begin
     MostrarRutaFamilia(memFamiliaArticulo, Info.RutaFamilia);
   end;
   mInfoCabecera.SelStart := 0;
+end;
+
+// ---------------------------------------------------------------------------
+//  Partida leída
+// ---------------------------------------------------------------------------
+procedure TfrmStockConsulta.SenalarPartida(const ACodigoSku, ALote: string);
+begin
+  FSkuPartidaLeida := ACodigoSku;
+  FLotePartidaLeida := ALote;
+  FMostrarPorLote := FArticuloConPartidas;
+  RecargarConsulta;
+end;
+
+// El letrero dice la partida y su saldo aunque la rejilla oculte los ceros.
+procedure TfrmStockConsulta.MostrarPartidaLeida;
+var
+  Partida: TPartidaLeidaStock;
+  sTexto: string;
+begin
+  Partida := FDependencias.InfoCabecera.CargarPartida(
+    FSkuPartidaLeida, FLotePartidaLeida,
+    FFiltrosLista.AlmacenesSeleccionados);
+  if Partida.Talla <> '' then
+    sTexto := Format(SAvisoPartidaLeidaTallaStock,
+      [Partida.Lote, Partida.Talla,
+       FormatFloat('#,##0.##', Partida.Existencias)])
+  else
+    sTexto := Format(SAvisoPartidaLeidaStock,
+      [Partida.Lote, FormatFloat('#,##0.##', Partida.Existencias)]);
+  lblLetreroTemp.Caption := sTexto;
+  lblLetreroTemp.Hint := sTexto;
+  lblLetreroTemp.Visible := True;
+  AjustarFotoCabecera;
+  FPivote.SituarPartida(Partida.Talla, Partida.Lote);
 end;
 
 // ---------------------------------------------------------------------------
@@ -1419,6 +1507,8 @@ begin
             Solicitud));
           Solicitud.Pestana := FPestanas.CodigoSeleccionado;
           FPivote.Consultar(Solicitud, Tallas, FMostrarPorLote);
+          if FLotePartidaLeida <> '' then
+            MostrarPartidaLeida;
         end
         else
           FPestanas.Ocultar;
@@ -1538,6 +1628,9 @@ var
   sCodUnidad: string;
 begin
   sCodUnidad := FVista.CodigoSku;
+  // Al elegir color a mano el letrero vuelve a ser el del color.
+  FSkuPartidaLeida := '';
+  FLotePartidaLeida := '';
   iColor := lstColores.ItemIndex;
   // La clave ARTICULO/COLOR permite resolver primero la foto propia del
   // color y recurrir a la foto general del articulo cuando no exista.

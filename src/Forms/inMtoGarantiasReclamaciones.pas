@@ -2350,16 +2350,24 @@ end;
 procedure TfrmMtoGarantiasReclamaciones.btnAnularReparacionClick(
   Sender: TObject);
 var
-  sMotivo: string;
+  sMotivos: TArray<string>;
 begin
-  sMotivo := '';
+  sMotivos := [''];
   if HayReclamacion and InputQuery_fza(STituloAnularReparacion,
-    SPreguntaMotivoAnulacion, sMotivo) and (Trim(sMotivo) <> '') then
+    [SPreguntaMotivoAnulacion], sMotivos,
+    function(const AValores: array of string): Boolean
+    begin
+      // Sin motivo no se anula: se avisa y la ventana sigue abierta.
+      Result := Trim(AValores[0]) <> '';
+      if not Result then
+        ShowMessage_fza(SErrorFaltaMotivoAnulacion);
+    end) then
     EjecutarReparacion(
       procedure
       begin
-        dmmGarantias.Reparaciones.Reparaciones.Anular(IdActual, sMotivo,
+        dmmGarantias.Reparaciones.Reparaciones.Anular(IdActual, sMotivos[0],
           dmmGarantias.IdentidadSesion.Usuario);
+        dmmGarantias.Reparaciones.Fases.Refrescar;
       end);
 end;
 

@@ -194,7 +194,8 @@ type
       AButtonIndex: Integer);
     procedure tvLineasUdsFisicasPropertiesValidate(Sender: TObject;
       var DisplayValue: Variant; var ErrorText: TCaption; var Error: Boolean);
-    procedure tvLineasGetCellHint(Sender: TcxCustomGridTableView;
+    procedure tvLineasGetCellHint(Sender: TcxCustomGridTableItem;
+      ARecord: TcxCustomGridRecord;
       ACellViewInfo: TcxGridTableDataCellViewInfo; const MousePos: TPoint;
       var AHintText: TCaption; var AIsHintMultiLine: Boolean;
       var AHintTextRect: TRect);
@@ -208,6 +209,8 @@ type
     procedure tvLineasEditKeyDown(Sender: TcxCustomGridTableView;
       AItem: TcxCustomGridTableItem; AEdit: TcxCustomEdit;
       var Key: Word; Shift: TShiftState);
+    function EsCeldaSobranteSinCoste(
+      AViewInfo: TcxGridTableDataCellViewInfo): Boolean;
     procedure tvLineasCustomDrawCell(Sender: TcxCustomGridTableView;
       ACanvas: TcxCanvas; AViewInfo: TcxGridTableDataCellViewInfo;
       var ADone: Boolean);
@@ -322,7 +325,9 @@ type
     function ElegirRecuentoLibreApp: Int64;
     // Recarga de grids tras aplicar el inventario en background.
     procedure RefrescarTrasAplicarInventario(const AMensaje: string);
+    function ResumenAplicarInventario: string;
     // Muestra (o cambia de fase) la ventana de espera del inventario.
+    procedure RecalcularInventario(AAvisarSiempre: Boolean);
     procedure MostrarEsperaInventario(const AFase: string);
     procedure OcultarEsperaInventario;
     function AsegurarCabeceraPersistidaParaLineas: Boolean;
@@ -688,12 +693,27 @@ begin
     cbbCODIGO_EMPRESA_INVENTARIO.Properties.ListSource :=
                                                       dmmInventarios.dsEmpresas;
     VincularAlmacenCabecera(cbbCODIGO_ALMACEN_INVENTARIO,
-      cbbCODIGO_EMPRESA_INVENTARIO, dmmInventarios.CrearListaAlmacenesCabecera);
+      cbbCODIGO_EMPRESA_INVENTARIO,
+      dmmInventarios.CrearListaAlmacenesCabecera(False, True));
     cbbSERIE_INVENTARIO.Properties.ListSource := dmmInventarios.dsSeries;
   finally
     FRefrescandoLookupsCabecera := False;
   end;
   tvMovs.DataController.DataSource   := dmmInventarios.dsMovsRegul;
+  if not PuedeVerCostes(Permisos) then
+  begin
+    RestringirColumnas([tvMovsPRECIO, tvMovsCOSTE]);
+    // El descuadre en euros va a coste: dividido por las unidades lo da.
+    RestringirCampos(['TOTAL_EUROS_DIFERENCIA_INV']);
+    lblTotalEuros.Visible := False;
+    curTOTAL_EUROS_DIFERENCIA_INV.Visible := False;
+    // Las columnas de diseño se destruyen al crear el modo de entrada.
+    tvLineasPMP_ACTUAL.Visible := False;
+    tvLineasPMP_NUEVO.Visible := False;
+    tvLineasPMP_CORREGIDO.Visible := False;
+    tvLineasDIF_COSTE.Visible := False;
+    actRevalorizarPmp.Visible := False;
+  end;
   dmmInventarios.cdsLineas.AfterInsert := cdsLineasAfterInsertHook;
   // Letrero de espera (hilo propio) mientras se cargan las lineas de un
   // inventario grande: la carga bloquea el hilo principal varios segundos.
@@ -754,6 +774,8 @@ begin
   inherited;
   actRevalorizarPmp.Caption := SCaptionRevalorizarPmpInventario;
   actRevalorizarPmp.Hint := SHintRevalorizarPmpInventario;
+  btnEliminarRegularizacion.Hint := SHintEliminarRegularizacionInventario;
+  btnEliminarRegularizacion.ShowHint := True;
   FProcesandoAtributo := False;
   FInicializandoCombo := False;
   FRefrescandoLookupsCabecera := False;
@@ -1109,7 +1131,8 @@ begin
   if Assigned(btnAplicar) then
     btnAplicar.Enabled := PuedeEditar;
   actRevalorizarPmp.Enabled :=
-    PuedeEditar and (pcDetail.ActivePage = tsDetalle);
+    PuedeEditar and (pcDetail.ActivePage = tsDetalle) and
+    PuedeVerCostes(Permisos);
   if Assigned(dmmInventarios) and not (csDestroying in ComponentState) and
      (pcDetail.ActivePage = tsMovsRegul) then
     ActualizarLoteMovimientos;
@@ -1277,6 +1300,13 @@ begin
   // El guardian de estado (PuedeEditar) se conserva: los modos no
   // enganchan OnEditing salvo tallas distribuido (aqui no aplica).
   tvLineas.OnEditing := tvLineasEditing;
+  // FZ-ISSUE-2199: al desmontar el modo anterior se pierde el pintado, y
+  // las ayudas van por columna, que acaban de nacer.
+  tvLineas.OnCustomDrawCell := tvLineasCustomDrawCell;
+  AplicarContrasteSeleccionInactiva;
+  tvLineas.OptionsBehavior.CellHints := True;
+  for i := 0 to tvLineas.ColumnCount - 1 do
+    tvLineas.Columns[i].OnGetCellHint := tvLineasGetCellHint;
   // Mantener el acelerador del caption original ('&1. Detalle...').
   tsDetalle.Caption := CaptionDetalleInventario(
     DetectarModoColumnasSku(Cfg));
@@ -1298,6 +1328,7 @@ begin
     tvLineas,
     tvLineasUdsFisicasPropertiesValidate,
     UnidadesMedida,
+    PuedeVerCostes(Permisos),
     ActivacionVisualReposicion(ConexionPrincipal,
       ParametrosApp).AlgunModoActivo,
     function: TArray<string>
@@ -1578,7 +1609,8 @@ end;
 procedure TfrmMtoInventarios.actRevalorizarPmpExecute(Sender: TObject);
 begin
   inherited;
-  EjecutarRevalorizacionPmp;
+  if PuedeVerCostes(Permisos) then
+    EjecutarRevalorizacionPmp;
 end;
 
 procedure TfrmMtoInventarios.EjecutarRevalorizacionPmp;
@@ -1753,7 +1785,43 @@ begin
            TcxGridColumn(AViewInfo.Item).Caption),
          sCodArt) then
       ADone := True;
+  end
+  else if EsCeldaSobranteSinCoste(AViewInfo) then
+  begin
+    ACanvas.Brush.Color := $00C0C0FF;
+    ACanvas.Font.Color := clMaroon;
   end;
+end;
+
+// FZ-ISSUE-2199: «PMP nuevo» de una línea que añade existencias sin coste.
+function TfrmMtoInventarios.EsCeldaSobranteSinCoste(
+  AViewInfo: TcxGridTableDataCellViewInfo): Boolean;
+
+  function Valor(const ACampo: string): Double;
+  var
+    oColumna: TcxGridDBColumn;
+    vValor: Variant;
+  begin
+    Result := 0;
+    oColumna := tvLineas.GetColumnByFieldName(ACampo);
+    if oColumna <> nil then
+    begin
+      // Los decimales llegan como FMTBcd, que VarIsNumeric no reconoce.
+      vValor := AViewInfo.GridRecord.Values[oColumna.Index];
+      if not (VarIsNull(vValor) or VarIsEmpty(vValor)) then
+        Result := vValor;
+    end;
+  end;
+
+begin
+  Result := (AViewInfo.Item is TcxGridDBColumn) and
+    SameText(TcxGridDBColumn(AViewInfo.Item).DataBinding.FieldName,
+      'PRECIO_MEDIO_NUEVO_INVLIN') and
+    (AViewInfo.GridRecord <> nil) and AViewInfo.GridRecord.IsData;
+  if Result then
+    Result := (Valor('PRECIO_MEDIO_NUEVO_INVLIN') = 0) and
+      (Valor('CANTIDAD_FISICA_INVLIN') > 0) and
+      (Valor('CANTIDAD_FISICA_INVLIN') > Valor('CANTIDAD_TEORICA_INVLIN'));
 end;
 
 procedure TfrmMtoInventarios.tvLineasInitEdit(Sender: TcxCustomGridTableView;
@@ -2021,10 +2089,12 @@ begin
     Almacen := dmmInventarios.CodigoAlmacen;
   if FGestorColumnas.MostrarAtributos then
     Codigo := BuscarArticuloInventario(
-      FDependencias.Busquedas, BusquedaVisual, nil)
+      FDependencias.Busquedas, BusquedaVisual, nil,
+      PuedeVerCostes(Permisos))
   else
     Codigo := BuscarSkuInventario(
-      FDependencias.Busquedas, BusquedaVisual, Almacen, Self);
+      FDependencias.Busquedas, BusquedaVisual, Almacen, Self,
+      PuedeVerCostes(Permisos));
   if Codigo <> '' then
   begin
     Resolved := Codigo;
@@ -2137,14 +2207,17 @@ begin
   end;
 end;
 
-procedure TfrmMtoInventarios.tvLineasGetCellHint(Sender: TcxCustomGridTableView;
+procedure TfrmMtoInventarios.tvLineasGetCellHint(
+  Sender: TcxCustomGridTableItem; ARecord: TcxCustomGridRecord;
   ACellViewInfo: TcxGridTableDataCellViewInfo; const MousePos: TPoint;
   var AHintText: TCaption; var AIsHintMultiLine: Boolean;
   var AHintTextRect: TRect);
 begin
   // Tooltip por campo: sigue vivo tras el ClearItems del contrato de
   // entrada, que destruye las columnas del dfm.
-  if ACellViewInfo.Item is TcxGridDBColumn then
+  if EsCeldaSobranteSinCoste(ACellViewInfo) then
+    AHintText := SHintSobranteSinCosteInventario
+  else if ACellViewInfo.Item is TcxGridDBColumn then
     AHintText := HintCeldaInventario(
       TcxGridDBColumn(ACellViewInfo.Item).DataBinding.FieldName);
 end;
@@ -2154,35 +2227,40 @@ end;
 // ============================================================================
 
 procedure TfrmMtoInventarios.btnRecalcularClick(Sender: TObject);
+begin
+  if PuedeEditar and
+     (MessageDlg_fza(SPreguntaRecalcularInventario,
+       mtConfirmation, [mbYes, mbNo], 0) = mrYes) then
+    RecalcularInventario(True);
+end;
+
+// Recalcula sin preguntar. Con AAvisarSiempre a False solo avisa si hay
+// costes que revisar.
+procedure TfrmMtoInventarios.RecalcularInventario(AAvisarSiempre: Boolean);
 var
   iCostesPropuestos: Integer;
   iSinCoste: Integer;
   sMensaje: string;
 begin
-  if not PuedeEditar then
-    Exit;
-  if MessageDlg_fza(SPreguntaRecalcularInventario,
-       mtConfirmation, [mbYes, mbNo], 0) = mrYes then
-  begin
-    Screen.Cursor := crHourGlass;
-    try
-      iCostesPropuestos := dmmInventarios.RecalcularTeorico;
-      iSinCoste := dmmInventarios.ContarSobrantesSinCoste;
-    finally
-      Screen.Cursor := crDefault;
-    end;
-    // FZ-ISSUE-619: avisar de los sobrantes valorados con el coste
-    // conocido del SKU y de los que siguen sin coste.
-    sMensaje := SInfoRecalculoInventario;
-    if iCostesPropuestos > 0 then
-      sMensaje := sMensaje + sLineBreak + sLineBreak +
-        Format(SInfoCostesSobrantesPropuestosInventario,
-          [iCostesPropuestos]);
-    if iSinCoste > 0 then
-      sMensaje := sMensaje + sLineBreak + sLineBreak +
-        Format(SAvisoSobrantesSinCosteInventario, [iSinCoste]);
-    ShowMessage_fza(sMensaje);
+  Screen.Cursor := crHourGlass;
+  try
+    iCostesPropuestos := dmmInventarios.RecalcularTeorico;
+    iSinCoste := dmmInventarios.ContarSobrantesSinCoste;
+  finally
+    Screen.Cursor := crDefault;
   end;
+  // FZ-ISSUE-619: avisar de los sobrantes valorados con el coste
+  // conocido del SKU y de los que siguen sin coste.
+  sMensaje := SInfoRecalculoInventario;
+  if iCostesPropuestos > 0 then
+    sMensaje := sMensaje + sLineBreak + sLineBreak +
+      Format(SInfoCostesSobrantesPropuestosInventario,
+        [iCostesPropuestos]);
+  if iSinCoste > 0 then
+    sMensaje := sMensaje + sLineBreak + sLineBreak +
+      Format(SAvisoSobrantesSinCosteInventario, [iSinCoste]);
+  if AAvisarSiempre or (iCostesPropuestos > 0) or (iSinCoste > 0) then
+    ShowMessage_fza(sMensaje);
 end;
 
 procedure TfrmMtoInventarios.MostrarEsperaInventario(const AFase: string);
@@ -2238,6 +2316,30 @@ begin
     tvLineas.DataController.PostEditingData;
 end;
 
+// Sin permiso de costes solo se dice la diferencia en unidades.
+function TfrmMtoInventarios.ResumenAplicarInventario: string;
+var
+  iSinRecuento: Integer;
+  sUnidades: string;
+begin
+  sUnidades := FormatFloat('+#,##0.####;-#,##0.####;0',
+    dmmInventarios.unqryTablaG.FieldByName(
+      'TOTAL_UNIDADES_DIFERENCIA_INV').AsCurrency);
+  if PuedeVerCostes(Permisos) then
+    Result := Format(SResumenAplicarInventario, [sUnidades,
+      FormatFloat('+#,##0.00;-#,##0.00;0.00',
+        dmmInventarios.unqryTablaG.FieldByName(
+          'TOTAL_EUROS_DIFERENCIA_INV').AsCurrency)])
+  else
+    Result := Format(SResumenAplicarInventarioUnidades, [sUnidades]);
+  // FZ-ISSUE-2189: el recuento empieza en 0 y no distingue lo no contado.
+  iSinRecuento := dmmInventarios.ContarLineasRecuentoCero;
+  if iSinRecuento > 0 then
+    Result := Result + sLineBreak + sLineBreak +
+      Format(SAvisoLineasRecuentoCeroInventario, [iSinRecuento]) +
+      sLineBreak;
+end;
+
 procedure TfrmMtoInventarios.btnAplicarClick(Sender: TObject);
 var
   bAplicable, bRefrescar: Boolean;
@@ -2281,14 +2383,7 @@ begin
       end;
       if bAplicable then
         bAplicable := MessageDlg_fza(
-          Format(SResumenAplicarInventario, [
-            FormatFloat('+#,##0.####;-#,##0.####;0',
-              dmmInventarios.unqryTablaG.FieldByName(
-                'TOTAL_UNIDADES_DIFERENCIA_INV').AsCurrency),
-            FormatFloat('+#,##0.00;-#,##0.00;0.00',
-              dmmInventarios.unqryTablaG.FieldByName(
-                'TOTAL_EUROS_DIFERENCIA_INV').AsCurrency)]) +
-          sLineBreak + SPreguntaAplicarInventario,
+          ResumenAplicarInventario + sLineBreak + SPreguntaAplicarInventario,
           mtWarning, [mbYes, mbNo], 0, mbNo) = mrYes;
     except
       on E: EInventarioNoAbierto do
@@ -2528,7 +2623,9 @@ end;
 procedure TfrmMtoInventarios.btnExportarInvClick(Sender: TObject);
 var
   fPreview: TfrmMtoPreviewExcel;
+  VerCostes: Boolean;
 begin
+  VerCostes := PuedeVerCostes(Permisos);
   if not PuedeExportar then
     Abort;
   if dmmInventarios.unqryTablaG.IsEmpty then
@@ -2550,14 +2647,15 @@ begin
           [dmmInventarios.unqryTablaG.FieldByName('SERIE_INV').AsString,
            dmmInventarios.unqryTablaG.FieldByName('NUMERO_INV').AsString]);
         ExportarInventarioExcel(fPreview.dxSpreadSheet1,
-          dmmInventarios.unqryTablaG, dmmInventarios.cdsLineas);
+          dmmInventarios.unqryTablaG, dmmInventarios.cdsLineas, VerCostes);
         Screen.Cursor := crDefault;
-        fPreview.HabilitarPersonalizacion('Informes/Inventario',
-          [FuenteExcelDesdeDatos('Cabecera', dmmInventarios.unqryTablaG,
-             nil, True),
-           FuenteExcelDesdeDatos('Lineas', dmmInventarios.cdsLineas,
-             ColumnasInventarioExcel)],
-          Caption);
+        if VerCostes then
+          fPreview.HabilitarPersonalizacion('Informes/Inventario',
+            [FuenteExcelDesdeDatos('Cabecera', dmmInventarios.unqryTablaG,
+               nil, True),
+             FuenteExcelDesdeDatos('Lineas', dmmInventarios.cdsLineas,
+               ColumnasInventarioExcel)],
+            Caption);
         fPreview.ShowModal;
       finally
         FreeAndNil(fPreview);
@@ -2714,7 +2812,8 @@ begin
            Format(SPreguntaRecalcularTrasCargarBloqueInventario,
              [res.NumLineas, res.NumArticulos]),
            mtConfirmation, [mbYes, mbNo], 0) = mrYes) then
-        btnRecalcularDetalleClick(nil);
+        // FZ-ISSUE-2190: ya se ha dicho que sí; no se vuelve a preguntar.
+        RecalcularInventario(False);
     end;
   end;
 end;
@@ -2722,7 +2821,7 @@ end;
 procedure TfrmMtoInventarios.btnCargarExcelClick(Sender: TObject);
 begin
   FImportadorRecuento.Ejecutar(
-    PuedeEditar,
+    PuedeEditar, PuedeVerCostes(Permisos),
     ClaveInventarioActual);
 end;
 

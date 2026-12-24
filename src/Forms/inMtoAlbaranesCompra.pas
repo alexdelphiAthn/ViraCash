@@ -60,6 +60,7 @@ const
   WM_REVISAR_ENTER_AS_TAB_ALBARAN_COMPRA = WM_APP + 252;
   WM_CANCELAR_RECEPCION_CON_RATON = WM_APP + 253;
   WM_REFRESCAR_IVA_LINEAS_ALBC = WM_APP + 274;
+  WM_AVISAR_VENTAS_POSTERIORES_ALBC = WM_APP + 275;
 
 type
   TfrmMtoAlbaranesCompra = class(TfrmMtoDocumento)
@@ -257,6 +258,7 @@ type
   private
     FAfterPostLineasOriginal: TDataSetNotifyEvent;
     FAfterOpenLineasOriginal: TDataSetNotifyEvent;
+    FAntesDesplazarOriginal: TDataSetNotifyEvent;
     // === CONTRATO DE ENTRADA ColumnSKUcxGrid ===
     // F1 cicla Auto (desglose) -> SKU -> Tallas horizontal, con el
     // MISMO pivote tallashorped de venta (BANDA UNICA: Cantidad) sobre
@@ -277,6 +279,10 @@ type
     FCancelarRecepcionPendiente: Boolean;
     FMostrandoIvaPrevio: Boolean;
     FRefrescoIvaPendiente: Boolean;
+    // FZ-ISSUE-2084: albarán y número de ventas del último aviso.
+    FAvisoVentasPendiente: Boolean;
+    FClaveVentasAvisadas: string;
+    FVentasAvisadas: Integer;
     // El alta en curso ya reconstruyo la vista de tallas (FZ-ISSUE-035).
     FAltaModoReconstruida: Boolean;
     FLectorDocumento: TLectorDocumento;
@@ -362,6 +368,12 @@ type
                                   ACompleto: Boolean);
     procedure PivoteVentaCrearLineaSku(const ACodigoSku: string);
     procedure PivoteVentaBandaCambiada(ABanda: TBandaPivoteVenta);
+    procedure EditarCabeceraIncompleta;
+    procedure ConfirmarCantidadesEnEspera;
+    function HayEditorGridModificado: Boolean; override;
+    procedure DescartarCambiosDePantalla; override;
+    procedure PrepararGuardado; override;
+    procedure AntesDesplazarHook(DataSet: TDataSet);
     // Rotulo de modo en la pestania de lineas, como en ventas.
     procedure ActualizarCaptionModoLineas;
     procedure ActualizarBloqueoRecepcion;
@@ -375,6 +387,10 @@ type
       message WM_CANCELAR_RECEPCION_CON_RATON;
     procedure WMRefrescarIvaLineas(var Msg: TMessage);
       message WM_REFRESCAR_IVA_LINEAS_ALBC;
+    procedure LineasAlbaranConfirmadas(Sender: TObject);
+    procedure WMAvisarVentasPosteriores(var Msg: TMessage);
+      message WM_AVISAR_VENTAS_POSTERIORES_ALBC;
+    function ContarVentasPosteriores(out AAvisadas: Boolean): Integer;
     // Color/Talla visibles con nombres globales en desglose,
     // mismo paso que pedidos de compra.
     procedure MostrarColumnasAtributoGlobalesAlbc;
@@ -1065,6 +1081,8 @@ begin
     dmmAlbaranesCompra.unqryAlbaranesCompraLineas.AfterOpen;
   dmmAlbaranesCompra.unqryAlbaranesCompraLineas.AfterOpen :=
                                              unqryLineasAfterOpenHook;
+  FAntesDesplazarOriginal := dmmAlbaranesCompra.unqryTablaG.BeforeScroll;
+  dmmAlbaranesCompra.unqryTablaG.BeforeScroll := AntesDesplazarHook;
   FMostrarAtributos := False;
   RefrescarVisibilidadTallas;
   RefrescarVisibilidadAtributos;
@@ -1168,6 +1186,7 @@ begin
   dmmAlbaranesCompra := TdmAlbaranesCompra(
     AsegurarDataModuleDocumento(
       Self, tdmDataModule, TdmAlbaranesCompra));
+  dmmAlbaranesCompra.AlConfirmarLineas := LineasAlbaranConfirmadas;
   ConfigurarTablaPrincipalDocumento(
     dmmAlbaranesCompra, dsTablaG, tvLineasAlbaran,
     dmmAlbaranesCompra.dsAlbaranesCompraLineas,
@@ -1607,6 +1626,7 @@ end;
 
 procedure TfrmMtoAlbaranesCompra.ConfirmarRecepcion;
 begin
+  ConfirmarCantidadesEnEspera;
   dmmAlbaranesCompra.ConfirmarRecepcion;
 end;
 
@@ -1791,17 +1811,68 @@ begin
   pcAlbaran.ActivePage := tsLineasAlbaran;
 end;
 
+// Ventas ya hechas con fecha posterior al albarán. AAvisadas indica si ya
+// se dijo ese número en este albarán. Lo anota antes de mostrar nada: el
+// aviso atiende mensajes y podría repetirse encima de sí mismo.
+function TfrmMtoAlbaranesCompra.ContarVentasPosteriores(
+  out AAvisadas: Boolean): Integer;
+var
+  sClave: string;
+begin
+  Result := 0;
+  AAvisadas := False;
+  if Assigned(dmmAlbaranesCompra) and
+     dmmAlbaranesCompra.unqryTablaG.Active and
+     not dmmAlbaranesCompra.unqryTablaG.IsEmpty and
+     (dmmAlbaranesCompra.unqryTablaG.State <> dsInsert) then
+  begin
+    sClave :=
+      dmmAlbaranesCompra.unqryTablaG.FieldByName('SERIE_ALBC').AsString +
+      #0 +
+      dmmAlbaranesCompra.unqryTablaG.FieldByName('NUMERO_ALBC').AsString;
+    if FClaveVentasAvisadas <> sClave then
+      FVentasAvisadas := 0;
+    Result := dmmAlbaranesCompra.VentasPosterioresAlAlbaran;
+    AAvisadas := Result <= FVentasAvisadas;
+    FClaveVentasAvisadas := sClave;
+    FVentasAvisadas := Result;
+  end;
+end;
+
+// La línea se guarda sola al salir de ella. El aviso espera a que la
+// rejilla termine de cambiar de fila.
+procedure TfrmMtoAlbaranesCompra.LineasAlbaranConfirmadas(Sender: TObject);
+begin
+  if not FAvisoVentasPendiente and HandleAllocated and
+     not (csDestroying in ComponentState) then
+    FAvisoVentasPendiente := PostMessage(Handle,
+      WM_AVISAR_VENTAS_POSTERIORES_ALBC, 0, 0);
+end;
+
+procedure TfrmMtoAlbaranesCompra.WMAvisarVentasPosteriores(
+  var Msg: TMessage);
+var
+  bAvisadas: Boolean;
+  iVentas: Integer;
+begin
+  FAvisoVentasPendiente := False;
+  if not (csDestroying in ComponentState) then
+  begin
+    iVentas := ContarVentasPosteriores(bAvisadas);
+    if (iVentas > 0) and not bAvisadas then
+      ShowMessage_fza(GetParentForm(Self),
+        Format(SAvisoAlbaranCompraRecalculaVentas, [iVentas]));
+  end;
+end;
+
 // FZ-ISSUE-2084: si el albarán queda fechado antes de ventas ya hechas de
 // sus artículos, el guardado avisa de que su coste se recalcula.
 procedure TfrmMtoAlbaranesCompra.NotificarGuardado;
 var
+  bAvisadas: Boolean;
   iVentas: Integer;
 begin
-  iVentas := 0;
-  if Assigned(dmmAlbaranesCompra) and
-     dmmAlbaranesCompra.unqryTablaG.Active and
-     not dmmAlbaranesCompra.unqryTablaG.IsEmpty then
-    iVentas := dmmAlbaranesCompra.VentasPosterioresAlAlbaran;
+  iVentas := ContarVentasPosteriores(bAvisadas);
   if iVentas > 0 then
     ShowMessage_fza(GetParentForm(Self),
       Format(SAvisoAlbaranCompraRecalculaVentas, [iVentas]))
@@ -2145,6 +2216,9 @@ begin
      not EsDesplegableAbierto(Screen.ActiveControl) and
      CancelarEdicionConEscape then
     Key := 0;
+  if (Key = VK_F1) and (Shift = []) and
+     (pcAlbaran.ActivePage = tsLineasAlbaran) then
+    ConfirmarCantidadesEnEspera;
   if not FModoRecogida then
     ProcesarTeclaCambioModoDocumento(
       Key, Shift, (pcAlbaran.ActivePage = tsLineasAlbaran) and
@@ -2249,6 +2323,7 @@ begin
     CfgPV.AgruparSinPrecio := True;
     CfgPV.AgruparPorAlmacen := True;
     CfgPV.OnBandaCambiada := PivoteVentaBandaCambiada;
+    CfgPV.AlEsperarDatoCabecera := EditarCabeceraIncompleta;
     FModoEntrada := CrearModoEntradaGridPivoteVenta(Cfg, CfgPV);
   end
   else
@@ -2451,6 +2526,60 @@ procedure TfrmMtoAlbaranesCompra.PivoteVentaBandaCambiada(
   ABanda: TBandaPivoteVenta);
 begin
   ActualizarCaptionModoLineas;
+end;
+
+// Una cantidad espera la referencia del proveedor: el albarán queda en
+// edición para poder escribirla, grabar o cancelar.
+procedure TfrmMtoAlbaranesCompra.EditarCabeceraIncompleta;
+begin
+  if dmmAlbaranesCompra.unqryTablaG.State = dsBrowse then
+    dmmAlbaranesCompra.unqryTablaG.Edit;
+end;
+
+procedure TfrmMtoAlbaranesCompra.ConfirmarCantidadesEnEspera;
+var
+  Pivote: IPivoteVentaCantidadesEnEspera;
+begin
+  if Supports(FModoEntrada, IPivoteVentaCantidadesEnEspera, Pivote) then
+    Pivote.ConfirmarCantidadesEnEspera;
+end;
+
+// FZ-ISSUE-2346: en «Tallas horiz.» las cantidades que esperan un dato de
+// la cabecera no están en los datos y se perdían al salir sin preguntar.
+function TfrmMtoAlbaranesCompra.HayEditorGridModificado: Boolean;
+var
+  Pivote: IPivoteVentaCantidadesEnEspera;
+begin
+  Result := inherited HayEditorGridModificado or
+    (Supports(FModoEntrada, IPivoteVentaCantidadesEnEspera, Pivote) and
+     Pivote.HayCantidadesEnEspera);
+end;
+
+// FZ-ISSUE-2347: al cancelar la cabecera se intentaban grabar.
+procedure TfrmMtoAlbaranesCompra.DescartarCambiosDePantalla;
+var
+  Pivote: IPivoteVentaCantidadesEnEspera;
+begin
+  inherited;
+  if Supports(FModoEntrada, IPivoteVentaCantidadesEnEspera, Pivote) then
+    Pivote.DescartarCantidadesEnEspera;
+end;
+
+procedure TfrmMtoAlbaranesCompra.PrepararGuardado;
+begin
+  inherited;
+  // Con la referencia recién escrita ya en la cabecera.
+  ConfirmarCantidadesEnEspera;
+end;
+
+// Cambiar de albarán no puede perder las cantidades en espera: se graban
+// o, si sigue faltando la referencia, se avisa y no se cambia.
+procedure TfrmMtoAlbaranesCompra.AntesDesplazarHook(DataSet: TDataSet);
+begin
+  if Assigned(FAntesDesplazarOriginal) then
+    FAntesDesplazarOriginal(DataSet);
+  if not (csDestroying in ComponentState) then
+    ConfirmarCantidadesEnEspera;
 end;
 
 procedure TfrmMtoAlbaranesCompra.TallaEditValueChangedHook(Sender: TObject);

@@ -32,6 +32,12 @@ uses
   Data.DB;
 
 const
+  // %s: la columna de coste, solo para quien puede verla.
+  SQL_COSTE_ARTICULOS_INVENTARIO =
+    '    v.PRECIO_ULT_COMPRA,'                            + sLineBreak;
+  SQL_COSTE_SKUS_INVENTARIO =
+    '     , IFNULL(STK.PRECIO_MEDIO_STK, 0) AS PRECIO_MEDIO_STK ' +
+                                                             sLineBreak;
   SQL_BUSQUEDA_ARTICULOS_INVENTARIO =
     'SELECT'                                              + sLineBreak +
     '    v.CODIGO_ART_ART,'                               + sLineBreak +
@@ -40,7 +46,7 @@ const
     '    pv.PV                       AS TEMPORADA,'       + sLineBreak +
     '    v.RAZON_SOCIAL_PROVEEDOR,'                       + sLineBreak +
     '    v.REF_PROVEEDOR,'                                + sLineBreak +
-    '    v.PRECIO_ULT_COMPRA,'                            + sLineBreak +
+    '%s' +
     '    v.PRECIO_FINAL_ARTTAR,'                          + sLineBreak +
     '    v.TIPO_CANTIDAD_ART'                             + sLineBreak +
     'FROM vi_art_busquedas v'                             + sLineBreak +
@@ -59,9 +65,8 @@ const
     '       GROUP_CONCAT(AV.AV ORDER BY COALESCE(VA.ORDEN_VA, 999), ' +
     '                    AV.ORDEN_AV SEPARATOR '' / '') AS ATRIBUTOS,' +
                                                              sLineBreak +
-    '       IFNULL(STK.CANTIDAD_STK, 0) AS CANTIDAD_STK,'  + sLineBreak +
-    '       IFNULL(STK.PRECIO_MEDIO_STK, 0) AS PRECIO_MEDIO_STK ' +
-                                                             sLineBreak +
+    '       IFNULL(STK.CANTIDAD_STK, 0) AS CANTIDAD_STK'   + sLineBreak +
+    '%s' +
     '  FROM fza_articulos_skus SK'                         + sLineBreak +
     '  JOIN fza_articulos A'                               + sLineBreak +
     '    ON A.CODIGO_ART_ART = SK.CODIGO_ART_SKU'          + sLineBreak +
@@ -121,9 +126,10 @@ type
     FConexion: TUniConnection;
   public
     constructor Create(AConexion: TUniConnection);
-    function ConsultarArticulos: IResultadoConsultaInventario;
-    function ConsultarSkus(
-      const ACodigoAlmacen: string): IResultadoConsultaInventario;
+    function ConsultarArticulos(
+      AConCostes: Boolean): IResultadoConsultaInventario;
+    function ConsultarSkus(const ACodigoAlmacen: string;
+      AConCostes: Boolean): IResultadoConsultaInventario;
   end;
 
   TRecuentoRemotoInventarioUniDAC = class(
@@ -161,15 +167,20 @@ begin
   FConexion := AConexion;
 end;
 
-function TBusquedasInventarioUniDAC.ConsultarArticulos:
-  IResultadoConsultaInventario;
+function TBusquedasInventarioUniDAC.ConsultarArticulos(
+  AConCostes: Boolean): IResultadoConsultaInventario;
 var
   oConsulta: TUniQuery;
+  sCoste: string;
 begin
+  sCoste := '';
+  if AConCostes then
+    sCoste := SQL_COSTE_ARTICULOS_INVENTARIO;
   oConsulta := TUniQuery.Create(nil);
   try
     oConsulta.Connection := FConexion;
-    oConsulta.SQL.Text := SQL_BUSQUEDA_ARTICULOS_INVENTARIO;
+    oConsulta.SQL.Text := Format(
+      SQL_BUSQUEDA_ARTICULOS_INVENTARIO, [sCoste]);
     oConsulta.Open;
   except
     FreeAndNil(oConsulta);
@@ -179,14 +190,20 @@ begin
 end;
 
 function TBusquedasInventarioUniDAC.ConsultarSkus(
-  const ACodigoAlmacen: string): IResultadoConsultaInventario;
+  const ACodigoAlmacen: string;
+  AConCostes: Boolean): IResultadoConsultaInventario;
 var
   oConsulta: TUniQuery;
+  sCoste: string;
 begin
+  sCoste := '';
+  if AConCostes then
+    sCoste := SQL_COSTE_SKUS_INVENTARIO;
   oConsulta := TUniQuery.Create(nil);
   try
     oConsulta.Connection := FConexion;
-    oConsulta.SQL.Text := SQL_BUSQUEDA_SKUS_INVENTARIO;
+    oConsulta.SQL.Text := Format(
+      SQL_BUSQUEDA_SKUS_INVENTARIO, [sCoste]);
     oConsulta.ParamByName('ALMACEN').AsString := ACodigoAlmacen;
     oConsulta.Open;
   except

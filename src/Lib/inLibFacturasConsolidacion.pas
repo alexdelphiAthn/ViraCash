@@ -40,7 +40,7 @@ function CrearCasoUsoConsolidacionFactura(
 implementation
 
 uses
-  inLibFormatoDocumentoLecturasIntf,
+  inLibFormatoDocumentoLecturasIntf, inLibVerifactuTipos,
   System.SysUtils,
   inLibMsgFacturas, inLibMsgVentas, inLibFacturasValidacionCabecera,
   inLibPrestaShopColaSenal;
@@ -221,6 +221,7 @@ begin
     ANumero,
     False);
   Result := Evaluar(ASerie, ANumero, Datos);
+  Result.SinVerifactu := FServicioEmision.Modo = mvSinVerifactu;
 end;
 
 function TCasoUsoConsolidacionFactura.Consolidar(

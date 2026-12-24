@@ -405,6 +405,7 @@ uses
   UniDataMtoConsultoria in 'src\DataModules\UniDataMtoConsultoria.pas',
   inLibFichaConsultoria in 'src\Lib\inLibFichaConsultoria.pas',
   inMtoModalArticulosPromocion in 'src\Modals\inMtoModalArticulosPromocion.pas',
+  inMtoModalAsistentePromocion in 'src\Modals\inMtoModalAsistentePromocion.pas',
   inLibCarnetCliente in 'src\Lib\inLibCarnetCliente.pas',
   UniDataCarnetCliente in
                         'src\Caja\DataModules\Modelos\UniDataCarnetCliente.pas',
@@ -976,6 +977,7 @@ uses
   inLibMargenPersistenciaIntf in 'src\Lib\inLibMargenPersistenciaIntf.pas',
   inLibMargenTarifa in 'src\Lib\inLibMargenTarifa.pas',
   inLibTicketLotes in 'src\Lib\inLibTicketLotes.pas',
+  inLibPromocionTicket in 'src\Lib\inLibPromocionTicket.pas',
   inLibTicketDesgloseIva in 'src\Lib\inLibTicketDesgloseIva.pas',
   inLibPropuestaTraspasoLotes in 'src\Lib\inLibPropuestaTraspasoLotes.pas',
   UniDataPedidosAlbaranLotes in 'src\DataModules\UniDataPedidosAlbaranLotes.pas',
@@ -1020,6 +1022,7 @@ uses
   inLibMovimientosSkuPersistenciaIntf in 'src\Lib\inLibMovimientosSkuPersistenciaIntf.pas',
   UniDataMovimientosSkuRepositorio in 'src\DataModules\UniDataMovimientosSkuRepositorio.pas',
   inLibListadoVentasPersistenciaIntf in 'src\Lib\inLibListadoVentasPersistenciaIntf.pas',
+  UniDataConsultaCancelable in 'src\DataModules\UniDataConsultaCancelable.pas',
   UniDataListadoVentasRepositorio in 'src\DataModules\UniDataListadoVentasRepositorio.pas',
   inLibFacturacionTicketPersistenciaIntf in 'src\Lib\inLibFacturacionTicketPersistenciaIntf.pas',
   UniDataFacturacionTicketRepositorio in 'src\DataModules\UniDataFacturacionTicketRepositorio.pas',
@@ -1162,6 +1165,7 @@ uses
   inLibPrecioUnidad in 'src\Lib\inLibPrecioUnidad.pas',
   UniDataPrecioUnidad in 'src\DataModules\UniDataPrecioUnidad.pas',
   inLibGridCantidad in 'src\Lib\inLibGridCantidad.pas',
+  inLibGridPrecioSinIva in 'src\Lib\inLibGridPrecioSinIva.pas',
   inLibTotalMaximoLinea in 'src\Lib\inLibTotalMaximoLinea.pas',
   UniDataTotalMaximoLinea in 'src\DataModules\UniDataTotalMaximoLinea.pas',
   inMtoAppParam in 'src\Core\inMtoAppParam.pas' {frmMtoAppParam},
@@ -1366,6 +1370,7 @@ uses
   inLibGridTallasInline in 'src\Lib\inLibGridTallasInline.pas',
   inLibAvisoTallasHorizontalVcl in 'src\Lib\inLibAvisoTallasHorizontalVcl.pas',
   inLibEnterComoTabDesplegables in 'src\Lib\inLibEnterComoTabDesplegables.pas',
+  inLibDesplegableRaton in 'src\Lib\inLibDesplegableRaton.pas',
   inLibSeparadorDecimalTeclado in 'src\Lib\inLibSeparadorDecimalTeclado.pas',
   inLibRedondeo in 'src\Lib\inLibRedondeo.pas',
   UniDataDecimalesArticulo in 'src\DataModules\UniDataDecimalesArticulo.pas',
@@ -1733,6 +1738,7 @@ begin
     AFabricaConexiones,
     ARegistroLog, ARutaIni);
   try
+    frmLogon.AparecerDelante := AForzarCredenciales;
     if ARutaRestauracionAdministrativa <> '' then
     begin
       frmLogon.PrepararRestauracionAdministrativa(

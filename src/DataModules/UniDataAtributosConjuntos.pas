@@ -421,6 +421,7 @@ var
   bTextoCambiado: Boolean;
   iIdActual: Integer;
   iIdConjunto: Integer;
+  iIdNuevo: Integer;
   sIdAtributo: string;
   sTexto: string;
 begin
@@ -460,8 +461,15 @@ begin
   begin
     IniciarTransaccionDetalle;
     try
-      DataSet.FieldByName('ID_AV_ACD').AsInteger := ObtenerValorColeccion(
+      iIdNuevo := ObtenerValorColeccion(
         sIdAtributo, sTexto, DataSet.FieldByName('ORDEN_ACD').AsInteger);
+      // Escribir otro texto encima es quitar el valor de la colección: se
+      // comprueba lo mismo que al borrarlo (FZ-ISSUE-2352).
+      if (iIdActual > 0) and (iIdNuevo <> iIdActual) and
+         ExisteFila(SQL_VALOR_CON_SKU, [iIdConjunto, iIdActual]) then
+        raise EValidacionBBDD.CreateFmt(SErrorCambiarValorColeccionEnUso,
+          [VarToStr(DataSet.FieldByName('AV').OldValue)]);
+      DataSet.FieldByName('ID_AV_ACD').AsInteger := iIdNuevo;
     except
       TerminarTransaccionDetalle(False);
       raise;

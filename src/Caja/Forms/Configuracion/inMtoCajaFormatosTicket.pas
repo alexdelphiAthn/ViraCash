@@ -205,10 +205,10 @@ begin
                 if oVale.Anulacion then
                   ATicket.EscribirValePromocionalAnulado(oVale.Codigo)
                 else if not AnexarValePromocionalFastReport(oFormatos, sGrupo,
-                  ATicket, oVale.Pagina, oVale.Codigo, oVale.Familia,
-                  oVale.Articulos, sTituloVale, sMensajeVale) then
-                  ATicket.EscribirValePromocional(oVale.Codigo, oVale.Familia,
-                    oVale.Articulos, oVale.Pagina);
+                  ATicket, oVale.Pagina, oVale.Codigo, oVale.TextoFamilia,
+                  oVale.TextoArticulos, sTituloVale, sMensajeVale) then
+                  ATicket.EscribirValePromocional(oVale.Codigo,
+                    oVale.TextoFamilia, oVale.TextoArticulos, oVale.Pagina);
             end) then
             raise Exception.CreateFmt(SFormatoTicketSinPaginas, [sFormato]);
           sRutaPdf := GetUserFolderTickets + 'Ticket_' +

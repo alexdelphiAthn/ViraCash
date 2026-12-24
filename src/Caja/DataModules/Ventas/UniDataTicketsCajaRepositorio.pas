@@ -108,11 +108,12 @@ function CrearRepositoriosTicketsCaja(
 implementation
 
 uses
-  inLibTicketLotes,
+  inLibTicketLotes, inLibPromocionTicket,
   System.Generics.Collections, Data.DB, inLibTrazabilidad,
   inLibCatalogoSqlEjecucion,
   UniDataCatalogoSqlValidacion,
-  UniDataGenerarTicketRepositorio, UniDataCarnetCliente;
+  UniDataGenerarTicketRepositorio, UniDataCarnetCliente,
+  UniDataPromocionConsultoriaTpv;
 
 const
   SQL_EMPRESA_RESGUARDO =
@@ -217,6 +218,7 @@ const
     'COALESCE(emp.FORMATO_DOCUMENTO_EMP, ' +
     '''Serie.NroDocumento'') AS FORMATO_DOCUMENTO_EMP, ' +
     'COALESCE(NULLIF(TRIM(empl.DIMINUTIVO_TICKET_EMPL), ''''), ' +
+    'NULLIF(TRIM(empl.NOMBRE_EMPL), ''''), ' +
     'o.CODIGO_EMPLEADO_OPCAJA) AS DIMINUTIVO_TICKET_EMPL, ' +
     SQL_CAMPOS_CLIENTE_IMPRESION +
     'FROM fza_caja_operaciones o ' +
@@ -242,7 +244,10 @@ const
     'PRECIO_VENTA_SIVA_ARTICULO_FACLIN, ' +
     'PRECIO_VENTA_CIVA_ARTICULO_FACLIN, TIPO_IVA_ARTICULO_FACLIN, ' +
     'PORCENTAJE_IVA_FACLIN, CODIGO_TAR_FACLIN, ' +
-    'ESIMP_INCL_TARIFA_FACLIN ' +
+    'ESIMP_INCL_TARIFA_FACLIN, LINEA_FACLIN, ' +
+    '(SELECT F.REGLA_PROMOCION_TPV_FAC FROM fza_facturas F ' +
+    'WHERE F.SERIE_FAC = SERIE_FAC_FACLIN ' +
+    'AND F.NUMERO_FAC = NUMERO_FAC_FACLIN) AS REGLA_PROMOCION ' +
     'FROM fza_facturas_lineas ' +
     'WHERE SERIE_FAC_FACLIN = :SERIE ' +
     'AND NUMERO_FAC_FACLIN = :NRO ' +
@@ -1101,6 +1106,9 @@ begin
         oLinea.Descripcion :=
           oQuery.FieldByName(
             'DESCRIPCION_ARTICULO_FACLIN').AsString;
+        oLinea.Promocion := TextoPromocionLineaTicket(
+          oQuery.FieldByName('REGLA_PROMOCION').AsString,
+          oQuery.FieldByName('LINEA_FACLIN').AsString, N_CHAR_LIN);
         oLinea.Lote := Trim(oQuery.FieldByName('LOTE_FACLIN').AsString);
         oLinea.FechaCaducidad := 0;
         if not oQuery.FieldByName('FECHA_CADUCIDAD_FACLIN').IsNull then
@@ -1202,6 +1210,9 @@ begin
         oVale.AnulacionPromocion := oQuery.FieldByName('CONTRAVALE').AsInteger <> 0;
         oVale.ArticulosPromocion :=
           oQuery.FieldByName('ARTICULOS_VPROM').AsString;
+        DescribirValePromocion(FConexion, oVale.FamiliaPromocion,
+          oVale.ArticulosPromocion, oVale.TextoFamilia,
+          oVale.TextoArticulos);
         oLista.Add(oVale);
         oQuery.Next;
       end;

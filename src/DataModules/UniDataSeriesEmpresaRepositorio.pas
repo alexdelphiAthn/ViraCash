@@ -15,8 +15,40 @@ interface
 uses
   Uni, inLibSeriesEmpresaPersistenciaIntf;
 
+type
+  TDatosSerieEmpresa = record
+    Codigo: string;
+    Empresa: string;
+    Almacen: string;
+    Caja: string;
+    Tipo: string;
+    Subtipo: string;
+    Serie: string;
+    SerieTokenizada: string;
+    EsDefecto: Boolean;
+    // Cero: sin fecha.
+    FechaDesde: TDateTime;
+    FechaHasta: TDateTime;
+    // El dato es nuevo o ha cambiado. Una serie antigua sin tipo, o de un
+    // almacén que ya no existe, se puede seguir corrigiendo por partes.
+    ComprobarTipo: Boolean;
+    ComprobarUbicacion: Boolean;
+  end;
+
 function CrearRepositorioSeriesEmpresaUniDAC(
   AConexion: TUniConnection): IRepositorioSeriesEmpresa;
+
+// FZ-ISSUE-2324: rechaza con un aviso las series sin tipo, con tipo,
+// almacén o caja inexistentes, con las fechas al revés, repetidas o que
+// dejarían dos series por defecto para lo mismo.
+procedure ValidarSerieEmpresa(AConexion: TUniConnection;
+  const ASerie: TDatosSerieEmpresa);
+
+// Códigos para los desplegables de la pestaña Series.
+function AlmacenesSerieEmpresa(AConexion: TUniConnection;
+  const AEmpresa: string): TArray<string>;
+function CajasSerieEmpresa(AConexion: TUniConnection;
+  const AEmpresa, AAlmacen: string): TArray<string>;
 
 // FZ-ISSUE-371: fza_facturas (y los demás documentos) tienen la clave
 // NUMERO + SERIE sin empresa, mientras los contadores van por empresa: el
@@ -38,7 +70,7 @@ implementation
 
 uses
   System.SysUtils, Data.DB, UniDataValoresAutomaticosRepositorio,
-  inLibMsgComun;
+  inLibErroresBBDD, inLibMsgComun;
 
 procedure AsegurarContadoresEmpresa(AConexion: TUniConnection;
   const AEmpresa, AUsuario: string);
@@ -296,6 +328,176 @@ function TRepositorioSeriesEmpresaUniDAC.EmpresaQueUsaSerie(
 begin
   Result := UniDataSeriesEmpresaRepositorio.EmpresaQueUsaSerie(
     FConexion, AEmpresa, ASerie, ASerieTokenizada, '', '');
+end;
+
+function PrimerValorSerie(AConexion: TUniConnection; const ASql: string;
+  const AValores: array of string): string;
+var
+  Consulta: TUniQuery;
+  i: Integer;
+begin
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := AConexion;
+    Consulta.SQL.Text := ASql;
+    for i := 0 to High(AValores) do
+      Consulta.Params[i].AsString := AValores[i];
+    Consulta.Open;
+    Result := '';
+    if not Consulta.IsEmpty then
+      Result := Consulta.Fields[0].AsString;
+  finally
+    FreeAndNil(Consulta);
+  end;
+end;
+
+function CodigosSerie(AConexion: TUniConnection; const ASql: string;
+  const AValores: array of string): TArray<string>;
+var
+  Consulta: TUniQuery;
+  i: Integer;
+begin
+  Result := nil;
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := AConexion;
+    Consulta.SQL.Text := ASql;
+    for i := 0 to High(AValores) do
+      Consulta.Params[i].AsString := AValores[i];
+    Consulta.Open;
+    while not Consulta.Eof do
+    begin
+      Result := Result + [Consulta.Fields[0].AsString];
+      Consulta.Next;
+    end;
+  finally
+    FreeAndNil(Consulta);
+  end;
+end;
+
+function AlmacenesSerieEmpresa(AConexion: TUniConnection;
+  const AEmpresa: string): TArray<string>;
+begin
+  Result := CodigosSerie(AConexion,
+    'SELECT CODIGO_ALM_ALM FROM fza_almacenes ' +
+    'WHERE CODIGO_EMP_ALM = :EMP AND ESACTIVO_ALM = ''S'' ' +
+    'ORDER BY CODIGO_ALM_ALM', [AEmpresa]);
+end;
+
+function CajasSerieEmpresa(AConexion: TUniConnection;
+  const AEmpresa, AAlmacen: string): TArray<string>;
+begin
+  Result := CodigosSerie(AConexion,
+    'SELECT DISTINCT C.CODIGO_CAJA_ALMCAJ FROM fza_almacenes_cajas C ' +
+    'JOIN fza_almacenes A ON A.CODIGO_ALM_ALM = C.CODIGO_ALM_ALMCAJ ' +
+    'WHERE A.CODIGO_EMP_ALM = :EMP ' +
+    'AND (:ALM = '''' OR C.CODIGO_ALM_ALMCAJ = :ALM) ' +
+    'ORDER BY C.CODIGO_CAJA_ALMCAJ', [AEmpresa, AAlmacen]);
+end;
+
+// Otra serie de la misma empresa, tipo, almacén, caja y subtipo que
+// cumpla ACondicion y coincida algún día con ASerie.
+function OtraSerieIgualAmbito(AConexion: TUniConnection;
+  const ASerie: TDatosSerieEmpresa; const ACondicion: string;
+  const AValores: TArray<string>): string;
+const
+  SQL_MISMO_AMBITO =
+    'SELECT EMPSER FROM fza_empresas_series ' +
+    'WHERE CODIGO_EMP_EMPSER = :EMP AND CODIGO_SERIE_EMPSER <> :CODIGO ' +
+    'AND TIPO_DOC_EMPSER = :TIPO ' +
+    'AND IFNULL(CODIGO_ALM_EMPSER, '''') = :ALMACEN ' +
+    'AND IFNULL(CODIGO_CAJA_EMPSER, '''') = :CAJA ' +
+    'AND IFNULL(SUBTIPO_EMPSER, '''') = :SUBTIPO ' +
+    'AND IFNULL(FECHA_DESDE_EMPSER, ''1900-01-01'') <= :HASTA ' +
+    'AND IFNULL(FECHA_HASTA_EMPSER, ''9999-12-31'') >= :DESDE AND ';
+var
+  sDesde: string;
+  sHasta: string;
+begin
+  sDesde := '1900-01-01';
+  if ASerie.FechaDesde <> 0 then
+    sDesde := FormatDateTime('yyyy-mm-dd', ASerie.FechaDesde);
+  sHasta := '9999-12-31';
+  if ASerie.FechaHasta <> 0 then
+    sHasta := FormatDateTime('yyyy-mm-dd', ASerie.FechaHasta);
+  Result := PrimerValorSerie(AConexion,
+    SQL_MISMO_AMBITO + ACondicion + ' LIMIT 1',
+    TArray<string>.Create(ASerie.Empresa, ASerie.Codigo, ASerie.Tipo,
+      ASerie.Almacen, ASerie.Caja, ASerie.Subtipo, sHasta, sDesde) +
+      AValores);
+end;
+
+procedure ValidarTipoSerieEmpresa(AConexion: TUniConnection;
+  const ASerie: TDatosSerieEmpresa);
+begin
+  if ASerie.Tipo = '' then
+    raise EValidacionBBDD.CreateFmt(SErrorSerieEmpresaSinTipo,
+      [ASerie.Serie]);
+  if PrimerValorSerie(AConexion,
+       'SELECT T.TIPO FROM (' +
+       'SELECT CODIGO_TIPO_DOCUMENTO_TD AS TIPO FROM fza_tipos_documentos ' +
+       'UNION SELECT TIPO_DOC_CON FROM fza_contadores ' +
+       'UNION SELECT ''VE'' UNION SELECT ''DE'' UNION SELECT ''DV'' ' +
+       'UNION SELECT ''TR'' UNION SELECT ''TA'' UNION SELECT ''TP'' ' +
+       'UNION SELECT ''TS'' UNION SELECT ''OV'') T ' +
+       'WHERE T.TIPO = :TIPO LIMIT 1', [ASerie.Tipo]) = '' then
+    raise EValidacionBBDD.CreateFmt(SErrorSerieEmpresaTipoInexistente,
+      [ASerie.Tipo]);
+end;
+
+procedure ValidarUbicacionSerieEmpresa(AConexion: TUniConnection;
+  const ASerie: TDatosSerieEmpresa);
+begin
+  if (ASerie.Almacen <> '') and (PrimerValorSerie(AConexion,
+       'SELECT CODIGO_ALM_ALM FROM fza_almacenes ' +
+       'WHERE CODIGO_ALM_ALM = :ALM', [ASerie.Almacen]) = '') then
+    raise EValidacionBBDD.CreateFmt(SErrorSerieEmpresaAlmacenInexistente,
+      [ASerie.Almacen]);
+  if (ASerie.Caja <> '') and (PrimerValorSerie(AConexion,
+       'SELECT CODIGO_CAJA_ALMCAJ FROM fza_almacenes_cajas ' +
+       'WHERE CODIGO_CAJA_ALMCAJ = :CAJA ' +
+       'AND (:ALM = '''' OR CODIGO_ALM_ALMCAJ = :ALM) LIMIT 1',
+       [ASerie.Caja, ASerie.Almacen]) = '') then
+    raise EValidacionBBDD.CreateFmt(SErrorSerieEmpresaCajaInexistente,
+      [ASerie.Caja]);
+end;
+
+procedure ValidarSerieEmpresa(AConexion: TUniConnection;
+  const ASerie: TDatosSerieEmpresa);
+var
+  sOtra: string;
+begin
+  if AConexion = nil then
+    raise EArgumentNilException.Create('AConexion');
+  if ASerie.ComprobarTipo then
+    ValidarTipoSerieEmpresa(AConexion, ASerie);
+  if ASerie.ComprobarUbicacion then
+    ValidarUbicacionSerieEmpresa(AConexion, ASerie);
+  if (ASerie.FechaDesde <> 0) and (ASerie.FechaHasta <> 0) and
+     (ASerie.FechaDesde > ASerie.FechaHasta) then
+    raise EValidacionBBDD.CreateFmt(SErrorSerieEmpresaFechas,
+      [DateToStr(ASerie.FechaDesde), DateToStr(ASerie.FechaHasta)]);
+  if ASerie.Tipo <> '' then
+  begin
+    sOtra := OtraSerieIgualAmbito(AConexion, ASerie,
+      '(EMPSER = :SERIE OR (:TOKENIZADA <> '''' ' +
+      'AND IFNULL(SERIE_TOKENIZADA_EMPSER, '''') = :TOKENIZADA))',
+      [ASerie.Serie, ASerie.SerieTokenizada]);
+    if sOtra <> '' then
+      raise EValidacionBBDD.CreateFmt(SErrorSerieEmpresaRepetida, [sOtra]);
+    // Una serie ya terminada no compite: se cierra la vieja poniéndole
+    // «Hasta» y se marca la nueva.
+    if ASerie.EsDefecto and
+       ((ASerie.FechaHasta = 0) or (ASerie.FechaHasta >= Date)) then
+    begin
+      sOtra := OtraSerieIgualAmbito(AConexion, ASerie,
+        'ESDEFECTO_EMPSER = ''S'' AND (FECHA_HASTA_EMPSER IS NULL ' +
+        'OR FECHA_HASTA_EMPSER >= CURDATE())', []);
+      if sOtra <> '' then
+        raise EValidacionBBDD.CreateFmt(SErrorSerieEmpresaDosPorDefecto,
+          [sOtra]);
+    end;
+  end;
 end;
 
 function CrearRepositorioSeriesEmpresaUniDAC(

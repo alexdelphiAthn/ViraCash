@@ -250,6 +250,9 @@ resourcestring
   SEtiquetaImpresionLote = 'Lote:';
   SEtiquetaImpresionSerie = 'N.º de serie:';
   SEtiquetaImpresionCaducidad = 'Cad.:';
+  SAvisoSinPartidasLinea =
+    'No quedan partidas de %0:s con existencias en el almacén %1:s: no ' +
+    'hay ningún lote que elegir.';
 
 implementation
 

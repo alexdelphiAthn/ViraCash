@@ -23,6 +23,8 @@ type
   TResultadoCambioCliente = record
     Estado: TEstadoCambioCliente;
     Referencias: Int64;
+    // Columnas que impiden el cambio, una por línea.
+    Detalle: string;
   end;
 
   TDuplicadoCliente = record

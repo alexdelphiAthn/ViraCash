@@ -79,7 +79,7 @@
         Width = 170
       end
       object colUnidades: TcxGridColumn
-        Caption = 'Unidades'
+        Caption = 'Variantes'
         HeaderAlignmentHorz = taRightJustify
         Options.Editing = False
         Width = 75

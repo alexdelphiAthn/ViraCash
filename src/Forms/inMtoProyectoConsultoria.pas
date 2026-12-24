@@ -38,14 +38,16 @@ uses
   System.UITypes, System.Math, System.Actions, Vcl.Menus, Vcl.ExtCtrls,
   Vcl.Dialogs, Vcl.ActnList, Vcl.AppEvnts, Vcl.ComCtrls,
   cxButtons, cxDropDownEdit, cxEdit, cxGridDBTableView, cxLabel,
+  cxListBox,
   fIDEEditor, atScript, atScripter, atPascal,
   inMtoConsultoriaLlamadas, inMtoDisenadorPaginas, inMtoPaginaExtension,
-  inMtoFrmBase, inLibMensajesVcl, inLibIdiomaConsultoria,
+  inMtoFrmBase, inLibMensajesVcl, inLibIdiomaConsultoria, inLibMsgCaja,
   inLibTextosProyecto, inMtoIdiomasProyecto, inLibFichaConsultoria,
   inLibLiteralesProyecto,
   inMtoConsultoriaMto, inLibErroresBBDD,
   FormDesigner, inLibDisenoPantallaConsultoria, inLibPromocionConsultoria,
-  inMtoModalArticulosPromocion, inLibAyudaConsultoria,
+  inMtoModalArticulosPromocion, inMtoModalAsistentePromocion,
+  inLibAyudaConsultoria,
   inMtoEditorColumnasConsultoria, inLibEditorCodigoConsultoria,
   inLibMenusScripter, inLibEnlacesConsultoria, inLibFotos, inMtoGen;
 
@@ -1399,7 +1401,9 @@ var
   Seleccion, Candidatas: TArray<TPaginaExtension>;
   Destinos: TStringList;
   i, j: Integer;
-  Accion, Texto: string;
+  Accion, Texto, SinArticulos: string;
+  Tipo: TMsgDlgType;
+  PorDefecto: TMsgDlgBtn;
 begin
   Grupo := (TMenuItem(Sender).Tag and 2) <> 0;
   Activar := (TMenuItem(Sender).Tag and 1) <> 0;
@@ -1436,6 +1440,7 @@ begin
   else
   begin
     Texto := '';
+    SinArticulos := '';
     for i := 0 to High(Seleccion) do
     begin
       if Activar then
@@ -1450,9 +1455,20 @@ begin
           end;
         end;
       Texto := Texto + sLineBreak + Seleccion[i].Nombre;
+      if Activar and Seleccion[i].PromocionSinArticulos then
+        SinArticulos := SinArticulos + sLineBreak + sLineBreak +
+          Format(SAvisoPromocionSinArticulos, [Seleccion[i].Nombre]);
     end;
-    if MessageDlg_fza(Accion + Texto,
-      mtConfirmation,[mbYes,mbNo],0) = mrYes then
+    // FZ-ISSUE-2298: sin artículos asignados se publicaba sin decir nada.
+    Tipo := mtConfirmation;
+    PorDefecto := mbYes;
+    if SinArticulos <> '' then
+    begin
+      Tipo := mtWarning;
+      PorDefecto := mbNo;
+    end;
+    if MessageDlg_fza(Accion + Texto + SinArticulos,
+      Tipo, [mbYes, mbNo], 0, PorDefecto) = mrYes then
     begin
       try
         FRepo.CambiarPublicacion(Seleccion, Activar);
@@ -1994,20 +2010,74 @@ begin
     Result := Minimo;
 end;
 
+// FZ-ISSUE-2116: qué se está aplicando en caja, sin abrir cada proyecto.
+procedure ListarPromocionesPublicadas(ARepo: TRepositorioPaginas;
+  ALista: TStrings);
+var
+  rPromocion: TPaginaExtension;
+  sArticulos, sProyecto: string;
+begin
+  for rPromocion in ARepo.PromocionesTpvPublicadas do
+  begin
+    if rPromocion.PromocionSinArticulos then
+      sArticulos := SPromocionNingunArticulo
+    else if rPromocion.LimitarArticulosPromocion then
+      sArticulos := Format(SPromocionNumeroArticulos,
+        [Length(rPromocion.ArticulosPromocion.Split([',']))])
+    else
+      sArticulos := SPromocionTodosArticulos;
+    sProyecto := rPromocion.Grupo;
+    if sProyecto = '' then
+      sProyecto := rPromocion.Nombre;
+    ALista.Add(Format(SDetallePromocionPublicada,
+      [rPromocion.Nombre, sProyecto, sArticulos]));
+  end;
+  if ALista.Count = 0 then
+    ALista.Add(SInfoSinPromocionesPublicadas);
+end;
+
 function ElegirProyecto(AOwner: TComponent; Repo: TRepositorioPaginas;
   out P: TPaginaExtension; out Elementos: TArray<TPaginaExtension>): Boolean;
 var
   F: TfrmBase;
   Lista: TcxComboBox;
-  Abrir, Cancelar: TcxButton;
+  Rotulo: TcxLabel;
+  Promociones: TcxListBox;
+  Abrir, Cancelar, Nueva: TcxButton;
   Paginas: TArray<TPaginaExtension>;
-  Borrador, Ayuda: TPaginaExtension;
+  Ayuda: TPaginaExtension;
   Estado, RotuloAbrir, RotuloCancelar: string;
   Grupos: TStringList;
   InicioBorradores: Integer;
-  i, Margen, Hueco, AnchoAbrir, AnchoCancelar, AnchoBotones: Integer;
+  i, Margen, Hueco, AnchoAbrir, AnchoCancelar, AnchoNueva: Integer;
+  AnchoBotones, Respuesta: Integer;
+
+  procedure CargarProyectos;
+  var
+    Borrador: TPaginaExtension;
+    Nombre: string;
+  begin
+    Paginas := Repo.Borradores;
+    Grupos.Clear;
+    while Lista.Properties.Items.Count > InicioBorradores do
+      Lista.Properties.Items.Delete(InicioBorradores);
+    for Borrador in Paginas do
+    begin
+      Nombre := Borrador.Grupo;
+      if Nombre = '' then
+        Nombre := Borrador.Nombre;
+      if Grupos.IndexOf(Nombre) < 0 then
+      begin
+        Grupos.Add(Nombre);
+        Lista.Properties.Items.Add(Nombre);
+      end;
+    end;
+    Lista.ItemIndex := 0;
+    Promociones.Items.Clear;
+    ListarPromocionesPublicadas(Repo, Promociones.Items);
+  end;
+
 begin
-  Paginas := Repo.Borradores;
   F := TfrmBase.Create(AOwner);
   Grupos := TStringList.Create;
   try
@@ -2021,11 +2091,14 @@ begin
     AnchoAbrir := AnchoBotonRotulo(F, RotuloAbrir, F.ScaleValue(115));
     AnchoCancelar := AnchoBotonRotulo(F, RotuloCancelar,
       F.ScaleValue(120));
-    AnchoBotones := AnchoAbrir + Hueco + AnchoCancelar + 2 * Margen;
+    AnchoNueva := AnchoBotonRotulo(F, SBotonNuevaPromocion,
+      F.ScaleValue(115));
+    AnchoBotones := AnchoNueva + 2 * Hueco + AnchoAbrir + AnchoCancelar +
+      2 * Margen;
     F.ClientWidth := F.ScaleValue(490);
     if F.ClientWidth < AnchoBotones then
       F.ClientWidth := AnchoBotones;
-    F.ClientHeight := F.ScaleValue(108);
+    F.ClientHeight := F.ScaleValue(230);
     Lista := TcxComboBox.Create(F);
     Lista.Parent := F;
     Lista.SetBounds(Margen, F.ScaleValue(12), F.ClientWidth - 2 * Margen,
@@ -2037,33 +2110,47 @@ begin
     Lista.Properties.Items.Add(TextoConsultoria(
       'Plantilla de canales de venta · monitor de cola'));
     InicioBorradores := Lista.Properties.Items.Count;
-    for Borrador in Paginas do
-    begin
-      Estado := Borrador.Grupo;
-      if Estado = '' then Estado := Borrador.Nombre;
-      if Grupos.IndexOf(Estado) < 0 then
-      begin
-        Grupos.Add(Estado);
-        Lista.Properties.Items.Add(Estado);
-      end;
-    end;
-    Lista.ItemIndex := 0;
+    Rotulo := TcxLabel.Create(F);
+    Rotulo.Parent := F;
+    Rotulo.Transparent := True;
+    Rotulo.Left := Margen;
+    Rotulo.Top := F.ScaleValue(52);
+    Rotulo.Caption := SCaptionPromocionesPublicadas;
+    Promociones := TcxListBox.Create(F);
+    Promociones.Parent := F;
+    Promociones.SetBounds(Margen, F.ScaleValue(74),
+      F.ClientWidth - 2 * Margen, F.ScaleValue(96));
+    Promociones.TabStop := False;
+    CargarProyectos;
+    Nueva := TcxButton.Create(F);
+    Nueva.Parent := F;
+    Nueva.SetBounds(Margen, F.ScaleValue(182), AnchoNueva, F.ScaleValue(33));
+    Nueva.Caption := SBotonNuevaPromocion;
+    Nueva.ModalResult := mrRetry;
     Abrir := TcxButton.Create(F);
     Abrir.Parent := F;
     Abrir.SetBounds(
       F.ClientWidth - Margen - AnchoCancelar - Hueco - AnchoAbrir,
-      F.ScaleValue(60), AnchoAbrir, F.ScaleValue(33));
+      F.ScaleValue(182), AnchoAbrir, F.ScaleValue(33));
     Abrir.Caption := RotuloAbrir;
     Abrir.Default := True;
     Abrir.ModalResult := mrOk;
     Cancelar := TcxButton.Create(F);
     Cancelar.Parent := F;
     Cancelar.SetBounds(F.ClientWidth - Margen - AnchoCancelar,
-      F.ScaleValue(60), AnchoCancelar, F.ScaleValue(33));
+      F.ScaleValue(182), AnchoCancelar, F.ScaleValue(33));
     Cancelar.Caption := RotuloCancelar;
     Cancelar.Cancel := True;
     Cancelar.ModalResult := mrCancel;
-    Result := F.ShowModal = mrOk;
+    // FZ-ISSUE-2115: el asistente crea la promoción sin pasar por el
+    // diseñador y vuelve aquí con la lista al día.
+    repeat
+      Respuesta := F.ShowModal;
+      if (Respuesta = mrRetry) and
+        CrearPromocionConAsistente(AOwner, Repo, Plantilla(False)) then
+        CargarProyectos;
+    until Respuesta <> mrRetry;
+    Result := Respuesta = mrOk;
     if Result then
       if Lista.ItemIndex in [2, 3] then
       begin

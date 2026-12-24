@@ -68,6 +68,10 @@ type
     procedure EliminarFotosSesionLinea(
       const ASerieSesion, ANumeroSesion: string;
       ALinea: Integer);
+    function ContarFotosSesion(
+      const ASerieSesion, ANumeroSesion: string): Integer;
+    function NombreFotoSesionEnUso(
+      const ASerieSesion, ANumeroSesion, ANombre: string): Boolean;
   end;
 
 function LeerMetadatosSesion(
@@ -338,6 +342,48 @@ begin
     oConsulta.ParamByName('n').AsString := ANumeroSesion;
     oConsulta.ParamByName('l').AsInteger := ALinea;
     oConsulta.ExecSQL;
+  finally
+    FreeAndNil(oConsulta);
+  end;
+end;
+
+function TRepositorioSesionFotosUniDAC.NombreFotoSesionEnUso(
+  const ASerieSesion, ANumeroSesion, ANombre: string): Boolean;
+var
+  oConsulta: TUniQuery;
+begin
+  oConsulta := NuevaConsulta;
+  try
+    oConsulta.SQL.Text :=
+      'SELECT 1 FROM fza_compras_sesiones_fotos ' +
+      ' WHERE SERIE_SES_CSF  = :s ' +
+      '   AND NUMERO_SES_CSF = :n ' +
+      '   AND NOMBRE_FOT_CSF = :nombre LIMIT 1';
+    oConsulta.ParamByName('s').AsString := ASerieSesion;
+    oConsulta.ParamByName('n').AsString := ANumeroSesion;
+    oConsulta.ParamByName('nombre').AsString := ANombre;
+    oConsulta.Open;
+    Result := not oConsulta.IsEmpty;
+  finally
+    FreeAndNil(oConsulta);
+  end;
+end;
+
+function TRepositorioSesionFotosUniDAC.ContarFotosSesion(
+  const ASerieSesion, ANumeroSesion: string): Integer;
+var
+  oConsulta: TUniQuery;
+begin
+  oConsulta := NuevaConsulta;
+  try
+    oConsulta.SQL.Text :=
+      'SELECT COUNT(*) FROM fza_compras_sesiones_fotos ' +
+      ' WHERE SERIE_SES_CSF  = :s ' +
+      '   AND NUMERO_SES_CSF = :n';
+    oConsulta.ParamByName('s').AsString := ASerieSesion;
+    oConsulta.ParamByName('n').AsString := ANumeroSesion;
+    oConsulta.Open;
+    Result := oConsulta.Fields[0].AsInteger;
   finally
     FreeAndNil(oConsulta);
   end;

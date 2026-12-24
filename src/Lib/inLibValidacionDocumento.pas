@@ -302,6 +302,7 @@ procedure AsegurarCabeceraPersistidaDocumento(
 var
   bCancelarLinea: Boolean;
   bDebePublicar: Boolean;
+  bLineaEnCurso: Boolean;
   bRecrearLinea: Boolean;
   oCampoEstado: TField;
   sNumero: string;
@@ -316,8 +317,14 @@ begin
     AValidarCabecera;
   sNumero := Trim(ACabecera.FieldByName(
     AConfiguracion.CampoNumeroCabecera).AsString);
-  bDebePublicar := (ACabecera.State in dsEditModes) or
-    (sNumero = '') or (sNumero = '0');
+  // Guardar una cabecera ya existente suelta la línea que se está
+  // escribiendo: se grababa a medias y lo siguiente iba a otra línea
+  // (FZ-ISSUE-2273). Sus cambios esperan a Grabar.
+  bLineaEnCurso := (ACabecera.State = dsEdit) and Assigned(ALineas) and
+    ALineas.Active and (ALineas.State in dsEditModes) and
+    not LineaDocumentoVacia(ALineas, AConfiguracion);
+  bDebePublicar := (sNumero = '') or (sNumero = '0') or
+    ((ACabecera.State in dsEditModes) and not bLineaEnCurso);
   bRecrearLinea := False;
   if bDebePublicar then
   begin

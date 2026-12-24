@@ -365,6 +365,8 @@ type
     FRepositorioSeriesEmpresa: IRepositorioSeriesEmpresa;
     FLoginSolicitadoPorNif: Boolean;
     procedure ConfigurarTiposSerie(const Tipos: TTiposDocumentoEmpresa);
+    procedure AlmacenesSerieInitPopup(Sender: TObject);
+    procedure CajasSerieInitPopup(Sender: TObject);
     procedure ValidarCambioNif(Sender: TObject);
     procedure ReabrirLoginTrasCambioNif(Sender: TObject);
     procedure GrabarSerieEnEdicion;
@@ -382,7 +384,7 @@ type
 implementation
 
 uses
-  inLibTrazabilidad, inLibBotonesDetalle, cxImageComboBox,
+  System.StrUtils, inLibTrazabilidad, inLibBotonesDetalle, cxImageComboBox,
   inLibEnterComoTabDesplegables,
   inLibMensajesVcl,
   inLibErroresBBDD, inLibMsgConfiguracion,
@@ -907,11 +909,24 @@ begin
     tsRetenciones.TabVisible := False;
 end;
 
+procedure MarcarObligatorio(AEtiqueta: TcxLabel);
+const
+  MARCA_OBLIGATORIO = ' *';
+begin
+  if not EndsStr(MARCA_OBLIGATORIO, AEtiqueta.Caption) then
+    AEtiqueta.Caption := AEtiqueta.Caption + MARCA_OBLIGATORIO;
+end;
+
 procedure TfrmMtoEmpresas.AplicarEtiquetas;
 begin
   inherited;
   // La traducción repone el título del DFM (&6_Otros, &7_Bancos...).
   NumerarPestanasAtajo(pcPestana);
+  // Obligatorios, como el país en Clientes (FZ-ISSUE-2387).
+  MarcarObligatorio(lblNombre);
+  MarcarObligatorio(lblNif);
+  lblNif.Hint := SAyudaNifObligatorioEmpresa;
+  lblNif.ShowHint := True;
 end;
 
 procedure TfrmMtoEmpresas.tvBancosCellClick(
@@ -1003,9 +1018,34 @@ begin
     if Nombre <> '' then
       Opcion.Description := Tipo.Codigo + ' - ' + Nombre;
   end;
+  // FZ-ISSUE-2324: almacén y caja se eligen en una lista.
+  dbmSeriesCODIGO_ALMACEN_SERIE.PropertiesClass := TcxComboBoxProperties;
+  (dbmSeriesCODIGO_ALMACEN_SERIE.Properties as TcxComboBoxProperties).
+    OnInitPopup := AlmacenesSerieInitPopup;
+  dbmSeriesCODIGO_CAJA_SERIE.PropertiesClass := TcxComboBoxProperties;
+  (dbmSeriesCODIGO_CAJA_SERIE.Properties as TcxComboBoxProperties).
+    OnInitPopup := CajasSerieInitPopup;
   dbmSeriesTIPODOC_SERIE.MinWidth := ScaleValue(270);
   tvSeriesESDEFECTO_EMPSER.MinWidth := ScaleValue(105);
   dbmSeriesFECHA_HASTA_SERIE.MinWidth := ScaleValue(112);
+end;
+
+procedure TfrmMtoEmpresas.AlmacenesSerieInitPopup(Sender: TObject);
+var
+  oCodigos: TStrings;
+begin
+  oCodigos := (Sender as TcxComboBox).ActiveProperties.Items;
+  oCodigos.Clear;
+  oCodigos.AddStrings(dmmEmpresas.AlmacenesSerie);
+end;
+
+procedure TfrmMtoEmpresas.CajasSerieInitPopup(Sender: TObject);
+var
+  oCodigos: TStrings;
+begin
+  oCodigos := (Sender as TcxComboBox).ActiveProperties.Items;
+  oCodigos.Clear;
+  oCodigos.AddStrings(dmmEmpresas.CajasSerie);
 end;
 
 procedure TfrmMtoEmpresas.PcPestanaChange(Sender: TObject);

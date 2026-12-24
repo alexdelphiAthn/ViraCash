@@ -1244,7 +1244,7 @@
                   Top = 5
                   Width = 160
                   Height = 26
-                  Caption = 'Conciliar efecto'
+                  Caption = 'Registrar pago'
                   TabOrder = 1
                   OnClick = btnRegistrarPagoClick
                 end

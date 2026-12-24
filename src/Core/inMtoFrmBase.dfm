@@ -16,7 +16,6 @@ object frmBase: TfrmBase
   OnCreate = FormCreate
   TextHeight = 18
   object Localizer1: TcxLocalizer
-    Active = True
     FileName = 'CXLOCALIZATION.res'
     StorageType = lstResource
     Left = 352

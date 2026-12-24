@@ -24,6 +24,11 @@ function CargarInfoCabeceraStock(
   const ACodigoArticulo: string;
   const ATarifa: string = 'PVP';
   const ACodigoSku: string = ''): TInfoCabeceraStock;
+// Talla del SKU y existencias de su lote en los almacenes indicados.
+function CargarPartidaLeidaStock(
+  AConexion: TUniConnection;
+  const ACodigoSku, ALote: string;
+  const AAlmacenes: TArray<string>): TPartidaLeidaStock;
 
 implementation
 
@@ -120,9 +125,12 @@ var
 begin
   AConsulta.SQL.Text :=
     'SELECT AT.CODIGO_TAR_ARTTAR, T.NOMBRE_TAR_TAR, ' +
-    '       AT.CODIGO_UNIDAD_ARTTAR, AT.PRECIO_FINAL_ARTTAR ' +
+    '       AT.CODIGO_UNIDAD_ARTTAR, AT.PRECIO_FINAL_ARTTAR, ' +
+    '       AT.PRECIO_SALIDA_ARTTAR, ' +
+    '       COALESCE(AT.PORCENTAJE_DTO_ARTTAR, 0) <> 0 OR ' +
+    '       COALESCE(AT.PRECIO_DTO_ARTTAR, 0) <> 0 AS CON_DESCUENTO ' +
     '  FROM fza_articulos_tarifas AT ' +
-    '  LEFT JOIN fza_tarifas T ' +
+    '  JOIN fza_tarifas T ' +
     '    ON T.CODIGO_TAR_ARTTAR = AT.CODIGO_TAR_ARTTAR ' +
     ' WHERE AT.CODIGO_ART_ARTTAR = :art ' +
     '   AND AT.ESACTIVO_ARTTAR = ''S'' ' +
@@ -163,6 +171,10 @@ begin
       AConsulta.FieldByName('CODIGO_UNIDAD_ARTTAR').AsString;
     AInfo.Tarifas[i].PrecioFinal :=
       AConsulta.FieldByName('PRECIO_FINAL_ARTTAR').AsFloat;
+    AInfo.Tarifas[i].PrecioSalida :=
+      AConsulta.FieldByName('PRECIO_SALIDA_ARTTAR').AsFloat;
+    AInfo.Tarifas[i].TieneDescuento :=
+      AConsulta.FieldByName('CON_DESCUENTO').AsInteger <> 0;
     Inc(i);
     AConsulta.Next;
   end;
@@ -240,6 +252,63 @@ begin
     AConsulta.Next;
   end;
   AConsulta.Close;
+end;
+
+function CargarPartidaLeidaStock(
+  AConexion: TUniConnection;
+  const ACodigoSku, ALote: string;
+  const AAlmacenes: TArray<string>): TPartidaLeidaStock;
+var
+  Consulta: TUniQuery;
+  i: Integer;
+  sAlmacenes: string;
+begin
+  Result := Default(TPartidaLeidaStock);
+  Result.Lote := ALote;
+  sAlmacenes := '';
+  for i := 0 to High(AAlmacenes) do
+  begin
+    if i > 0 then
+      sAlmacenes := sAlmacenes + ', ';
+    sAlmacenes := sAlmacenes + ':ALM' + IntToStr(i);
+  end;
+  // Sin almacenes marcados no hay existencias que contar.
+  if sAlmacenes = '' then
+    sAlmacenes := 'NULL';
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := AConexion;
+    Consulta.SQL.Text :=
+      'SELECT (SELECT AV.AV ' +
+      '          FROM fza_atributos_sku SA ' +
+      '          JOIN fza_atributos_valores AV ON AV.ID_AV = SA.ID_AV_SA ' +
+      '          JOIN VI_VARIACIONES_EJES EJE ' +
+      '            ON EJE.ID_VAR_VA = SKU.CODIGO_VAR_SKU ' +
+      '           AND EJE.ID_ATB_VA = AV.ID_VA_AV ' +
+      '           AND EJE.EJE_VA = ''P'' ' +
+      '         WHERE SA.CODIGO_UNIDAD_SKU_SA = SKU.CODIGO_UNIDAD_SKU ' +
+      '         LIMIT 1) AS TALLA, ' +
+      '       (SELECT COALESCE(SUM(STK.CANTIDAD_STK), 0) ' +
+      '          FROM fza_articulos_stockactual STK ' +
+      '         WHERE STK.CODIGO_UNIDAD_STK = SKU.CODIGO_UNIDAD_SKU ' +
+      '           AND STK.LOTE_STK = :LOTE ' +
+      '           AND STK.CODIGO_ALM_STK IN (' + sAlmacenes + ')) ' +
+      '         AS EXISTENCIAS ' +
+      '  FROM fza_articulos_skus SKU ' +
+      ' WHERE SKU.CODIGO_UNIDAD_SKU = :SKU';
+    Consulta.ParamByName('LOTE').AsString := ALote;
+    Consulta.ParamByName('SKU').AsString := ACodigoSku;
+    for i := 0 to High(AAlmacenes) do
+      Consulta.ParamByName('ALM' + IntToStr(i)).AsString := AAlmacenes[i];
+    Consulta.Open;
+    if not Consulta.IsEmpty then
+    begin
+      Result.Talla := Consulta.FieldByName('TALLA').AsString;
+      Result.Existencias := Consulta.FieldByName('EXISTENCIAS').AsFloat;
+    end;
+  finally
+    FreeAndNil(Consulta);
+  end;
 end;
 
 function CargarInfoCabeceraStock(

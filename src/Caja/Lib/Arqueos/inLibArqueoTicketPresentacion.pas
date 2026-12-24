@@ -309,6 +309,22 @@ begin
   AgregarSeparador(APresentacion);
 end;
 
+// FZ-ISSUE-2205: quien cierra sin ver el resumen comprueba aquí los vales.
+procedure AgregarValesSistema(
+  var APresentacion: TPresentacionTicketArqueo;
+  const AArqueo: TArqueoCaja);
+begin
+  AgregarColumnas(
+    APresentacion,
+    STicketLineaValesEmitidos,
+    FormatearImportePresentacion(AArqueo.ValesEmitidos));
+  AgregarColumnas(
+    APresentacion,
+    STicketLineaValesRecogidos,
+    FormatearImportePresentacion(AArqueo.ValesRecogidos));
+  AgregarSeparador(APresentacion);
+end;
+
 procedure AgregarRecuento(
   var APresentacion: TPresentacionTicketArqueo;
   const ALineas: TArray<TArqueoRecuentoLinea>);
@@ -521,6 +537,7 @@ begin
   AgregarDatosCierre(Result, ADatos);
   AgregarDesgloseBilletes(Result, ADatos.DesgloseBilletes);
   AgregarEfectivoSistema(Result, ADatos.Arqueo);
+  AgregarValesSistema(Result, ADatos.Arqueo);
   AgregarRecuento(Result, ADatos.Lineas);
   AgregarTotales(Result, ADatos);
   AgregarRetiradaYObservaciones(Result, ADatos);

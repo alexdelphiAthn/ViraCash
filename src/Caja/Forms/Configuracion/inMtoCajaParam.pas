@@ -800,8 +800,11 @@ begin
       ShowMessage_fza(SCaducidadInactiva);
     if GuardadosCount > 0 then
     begin
-      ShowMessage_fza(Format(SInfoParametrosCajaGuardados,
-                         [GuardadosCount, sUsuarioGrupo]));
+      if GuardadosCount = 1 then
+        ShowMessage_fza(Format(SInfoParametroGuardado, [sUsuarioGrupo]))
+      else
+        ShowMessage_fza(Format(SInfoParametrosCajaGuardados,
+                           [GuardadosCount, sUsuarioGrupo]));
       if (sUsuarioGrupo = IdentidadSesion.Usuario) or
          (sUsuarioGrupo = IdentidadSesion.Grupo) or
          (sUsuarioGrupo = oAll) then

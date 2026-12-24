@@ -101,9 +101,40 @@ begin
     ' :TEMPORADAS) > 0)';
 end;
 
+// FZ-ISSUE-2235: las líneas guardan más decimales que el documento y su
+// suma puede separarse un céntimo del total impreso. La diferencia de
+// redondeo se lleva a la línea de mayor importe de cada factura, y así el
+// informe suma lo mismo que los documentos y que sus partes al filtrar.
+function SqlRedondeoDocumento(const ACampoLinea: string): string;
+begin
+  Result :=
+    ' LEFT JOIN (SELECT LR.SERIE_FAC_FACLIN, LR.NUMERO_FAC_FACLIN,' +
+    ' SUM(LR.' + ACampoLinea + ') SUMA, COUNT(*) LINEAS,' +
+    ' SUBSTRING_INDEX(GROUP_CONCAT(LR.LINEA_FACLIN' +
+    ' ORDER BY ABS(LR.' + ACampoLinea + ') DESC, LR.LINEA_FACLIN),' +
+    ' '','', 1) LINEA' +
+    ' FROM fza_facturas FR JOIN fza_facturas_lineas LR' +
+    ' ON LR.SERIE_FAC_FACLIN = FR.SERIE_FAC' +
+    ' AND LR.NUMERO_FAC_FACLIN = FR.NUMERO_FAC' +
+    ' WHERE FR.CODIGO_EMP_FAC = :EMPRESA' +
+    ' AND FR.FECHA_FAC >= :DESDE AND FR.FECHA_FAC < :HASTA' +
+    ' GROUP BY LR.SERIE_FAC_FACLIN, LR.NUMERO_FAC_FACLIN) RD' +
+    ' ON RD.SERIE_FAC_FACLIN = FL.SERIE_FAC_FACLIN' +
+    ' AND RD.NUMERO_FAC_FACLIN = FL.NUMERO_FAC_FACLIN' +
+    ' AND RD.LINEA = FL.LINEA_FACLIN';
+end;
+
+// Importe de la línea con la diferencia de redondeo de su factura. Una
+// diferencia mayor que un céntimo por línea no es redondeo y no se toca.
+function SqlImporteRedondeado(const ACampoLinea, ATotal: string): string;
+begin
+  Result := 'FL.' + ACampoLinea + ' + IF(ABS(' + ATotal + ' - RD.SUMA)' +
+    ' <= 0.01 * RD.LINEAS, ' + ATotal + ' - RD.SUMA, 0)';
+end;
+
 function SqlComparativaVentas(ACriterio: TCriterioComparativaVentas): string;
 var
-  sFecha, sImporte, sAlmacen, sUnidades: string;
+  sFecha, sImporte, sAlmacen, sUnidades, sCampoLinea, sTotal: string;
   bCaja: Boolean;
 begin
   bCaja := ACriterio = ccvIngresosCaja;
@@ -126,9 +157,24 @@ begin
     ' WHERE R.SERIE_FAC_FACREL = F.SERIE_FAC' +
     ' AND R.NUMERO_FAC_FACREL = F.NUMERO_FAC' +
     ' AND R.TIPO_RELACION_FACREL = ''SUSTITUYE''))';
-  sImporte := 'FL.TOTAL_FAC_SIVA_FACLIN';
+  // FZ-ISSUE-2236: la rectificativa de una devolución admitida por otra
+  // empresa es de la que la emite, no de la tienda que recoge la prenda.
+  sAlmacen := 'IF(F.CODIGO_CAJA_FAC = ''99''' +
+    ' AND COALESCE(F.CODIGO_ALM_FAC, '''') <> ''''' +
+    ' AND EXISTS (SELECT 1 FROM fza_almacenes AE' +
+    ' WHERE AE.CODIGO_ALM_ALM = FL.CODIGO_ALM_FACLIN' +
+    ' AND AE.CODIGO_EMP_ALM <> F.CODIGO_EMP_FAC),' +
+    ' F.CODIGO_ALM_FAC, ' + sAlmacen + ')';
+  sCampoLinea := 'TOTAL_FAC_SIVA_FACLIN';
+  sTotal := 'F.TOTAL_BASES_FAC';
   if ACriterio = ccvFacturadoConImpuestos then
-    sImporte := 'FL.TOTAL_FACLIN';
+  begin
+    sCampoLinea := 'TOTAL_FACLIN';
+    // Sin descontar la retención, que no rebaja la venta.
+    sTotal := '(F.TOTAL_BASES_FAC + F.TOTAL_IMPUESTOS_FAC)';
+  end;
+  sImporte := 'COALESCE(' + SqlImporteRedondeado(sCampoLinea, sTotal) +
+    ', FL.' + sCampoLinea + ')';
   if bCaja then
   begin
     sFecha := 'O.FECHA_OPERACION_OPCAJA';
@@ -137,8 +183,11 @@ begin
     // es una línea contable (ACUENTA, cantidad -1). Si entraba en el
     // reparto, lo cobrado cambiaba al filtrar por artículo (la línea queda
     // fuera del filtro) y la prenda perdía su unidad. Lo cobrado se
-    // reparte solo entre las líneas de mercancía.
-    sImporte := 'IF(COALESCE(FL.CODIGO_ART_FACLIN, '''') = ''ACUENTA'', 0,' +
+    // reparte solo entre las líneas de mercancía. El anticipo cobrado
+    // aparte (ANTICIPO) sí entra en el reparto, para no cargar su importe
+    // a las prendas del mismo ticket, pero no suma como venta.
+    sImporte := 'IF(COALESCE(FL.CODIGO_ART_FACLIN, '''') IN' +
+      ' (''ACUENTA'', ''ANTICIPO''), 0,' +
       ' COALESCE((SELECT SUM(P.IMPORTE_ENTREGADO_PAGO' +
       ' - P.IMPORTE_CAMBIO_PAGO) FROM fza_caja_pagos P' +
       ' WHERE P.CODIGO_EMP_PAGO = O.CODIGO_EMP_OPCAJA' +
@@ -161,7 +210,9 @@ begin
     ' ON FL.SERIE_FAC_FACLIN = F.SERIE_FAC' +
     ' AND FL.NUMERO_FAC_FACLIN = F.NUMERO_FAC';
   if bCaja then
-    Result := Result + SqlOrigenIngresosComparativa;
+    Result := Result + SqlOrigenIngresosComparativa
+  else
+    Result := Result + SqlRedondeoDocumento(sCampoLinea);
   Result := Result +
     ' WHERE F.CODIGO_EMP_FAC = :EMPRESA' +
     ' AND ' + sFecha + ' >= :DESDE AND ' + sFecha + ' < :HASTA' +
@@ -181,9 +232,14 @@ begin
     ' ''NOVERIFACTU_ANULADA'')' +
     SQLExcluirVentaRetirada(
       'F.CODIGO_EMP_FAC', 'F.SERIE_FAC', 'F.NUMERO_FAC');
+  // FZ-ISSUE-2234: una factura interna (el cliente es el de traspasos de
+  // otra empresa del grupo) mueve mercancía entre tiendas, no es venta.
   if not bCaja then
     Result := Result + SQLExcluirTicketSustituido(
-      'F.CODIGO_EMP_FAC', 'F.SERIE_FAC', 'F.NUMERO_FAC');
+      'F.CODIGO_EMP_FAC', 'F.SERIE_FAC', 'F.NUMERO_FAC') +
+      ' AND NOT EXISTS (SELECT 1 FROM fza_empresas EI' +
+      ' WHERE EI.CODIGO_CLI_TRASPASOS_EMP = F.CODIGO_CLI_FAC' +
+      ' AND EI.CODIGO_EMP_EMP <> F.CODIGO_EMP_FAC)';
   Result := Result + ' GROUP BY DATE(' + sFecha + ') ORDER BY FECHA_DIA';
 end;
 
@@ -237,6 +293,7 @@ var
   oConsulta: TUniQuery;
   oLista: TList<TVentaDiariaComparativa>;
   oVenta: TVentaDiariaComparativa;
+  sEmpresa: string;
 begin
   if AtomicCmpExchange(FCancelada, 0, 0) <> 0 then
     Abort;
@@ -251,7 +308,6 @@ begin
     oConexion.Connect;
     oConsulta.Connection := oConexion;
     oConsulta.SQL.Text := SqlComparativaVentas(AFiltro.Criterio);
-    oConsulta.ParamByName('EMPRESA').AsString := AFiltro.Empresa;
     oConsulta.ParamByName('DESDE').AsDateTime := Trunc(ADesde);
     oConsulta.ParamByName('HASTA').AsDateTime := IncDay(Trunc(AHasta));
     oConsulta.ParamByName('ALMACENES').AsString := AFiltro.Almacenes;
@@ -264,16 +320,23 @@ begin
     else
       oConsulta.ParamByName('TEMPORADAS').AsString := AFiltro.Temporadas;
     AnotarConsulta(oConsulta);
-    if AtomicCmpExchange(FCancelada, 0, 0) <> 0 then
-      Abort;
-    oConsulta.Open;
-    while not oConsulta.Eof do
+    // Un día con ventas de varias empresas sale una vez por cada una; el
+    // informe las suma al emparejar los períodos.
+    for sEmpresa in AFiltro.Empresa.Split([',']) do
     begin
-      oVenta.Fecha := oConsulta.FieldByName('FECHA_DIA').AsDateTime;
-      oVenta.Venta := oConsulta.FieldByName('VENTA').AsCurrency;
-      oVenta.Unidades := oConsulta.FieldByName('UNIDADES').AsFloat;
-      oLista.Add(oVenta);
-      oConsulta.Next;
+      if AtomicCmpExchange(FCancelada, 0, 0) <> 0 then
+        Abort;
+      oConsulta.Close;
+      oConsulta.ParamByName('EMPRESA').AsString := sEmpresa;
+      oConsulta.Open;
+      while not oConsulta.Eof do
+      begin
+        oVenta.Fecha := oConsulta.FieldByName('FECHA_DIA').AsDateTime;
+        oVenta.Venta := oConsulta.FieldByName('VENTA').AsCurrency;
+        oVenta.Unidades := oConsulta.FieldByName('UNIDADES').AsFloat;
+        oLista.Add(oVenta);
+        oConsulta.Next;
+      end;
     end;
     Result := oLista.ToArray;
   finally

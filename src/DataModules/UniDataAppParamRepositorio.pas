@@ -52,12 +52,31 @@ type
     procedure GuardarValores(
       const AUsuarioGrupo, AFormulario: string;
       const AValores: TValoresPerfilAppParam);
+    function PantallaRegistrada(const ALlamada: string): Boolean;
   end;
 
 constructor TRepositorioAppParamUniDAC.Create(AConexion: TUniConnection);
 begin
   inherited Create;
   FConexion := AConexion;
+end;
+
+function TRepositorioAppParamUniDAC.PantallaRegistrada(
+  const ALlamada: string): Boolean;
+var
+  oConsulta: TUniQuery;
+begin
+  oConsulta := TUniQuery.Create(nil);
+  try
+    oConsulta.Connection := FConexion;
+    oConsulta.SQL.Text :=
+      'SELECT CALL_WINF FROM fza_winforms WHERE CALL_WINF = :LLAMADA';
+    oConsulta.ParamByName('LLAMADA').AsString := ALlamada;
+    oConsulta.Open;
+    Result := not oConsulta.IsEmpty;
+  finally
+    FreeAndNil(oConsulta);
+  end;
 end;
 
 function TRepositorioAppParamUniDAC.ListarConsulta(

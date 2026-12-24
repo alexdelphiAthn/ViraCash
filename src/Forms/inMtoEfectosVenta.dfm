@@ -16,6 +16,11 @@
             OptionsData.Inserting = False
             OptionsSelection.CheckBoxVisibility = [cbvDataRow]
             OptionsSelection.MultiSelect = True
+            object dbcGrdDBTabPrinEMPRESA_EFV: TcxGridDBColumn
+              Caption = 'Empresa'
+              DataBinding.FieldName = 'EMPRESA_EFV'
+              Width = 215
+            end
             object dbcGrdDBTabPrinNUMERO_FAC_EFV: TcxGridDBColumn
               Caption = 'Borrador'
               DataBinding.FieldName = 'NUMERO_FAC_EFV'
@@ -121,7 +126,7 @@
       Top = 200
       Width = 137
       Height = 44
-      Caption = 'Conciliar efecto'
+      Caption = '&Registrar cobro'
       TabOrder = 2
       OnClick = btnRegistrarCobroClick
     end
@@ -130,7 +135,7 @@
       Top = 250
       Width = 137
       Height = 44
-      Caption = 'Fusionar / compensar'
+      Caption = 'F&usionar / compensar'
       TabOrder = 3
       OnClick = btnFusionarEfectosClick
     end
@@ -139,7 +144,7 @@
       Top = 300
       Width = 137
       Height = 44
-      Caption = 'Editar vencimiento'
+      Caption = '&Editar vencimiento'
       TabOrder = 4
       OnClick = btnEditarVencimientoClick
     end

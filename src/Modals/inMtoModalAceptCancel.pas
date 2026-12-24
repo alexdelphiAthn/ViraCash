@@ -41,15 +41,40 @@ type
     procedure Action2Execute(Sender: TObject);
     procedure FormShow(Sender: TObject);
   private
-    { Private declarations }
+    procedure CMDialogKey(var Message: TCMDialogKey);
+      message CM_DIALOGKEY;
   public
     sFicha:String;
+    function IsShortCut(var Message: TWMKey): Boolean; override;
     { Public declarations }
   end;
 
 implementation
 
+uses
+  inLibEnterComoTabDesplegables;
+
 {$R *.dfm}
+
+// El botón Cancelar atiende Esc antes que la ventana. Con una lista
+// abierta, la tecla es para cerrar la lista.
+procedure TfrmModalAceptCancel.CMDialogKey(var Message: TCMDialogKey);
+begin
+  if (Message.CharCode = VK_ESCAPE) and
+     EsDesplegableAbierto(Screen.ActiveControl) then
+    Message.Result := 0
+  else
+    inherited;
+end;
+
+// Action2 también tiene Esc como atajo y se atiende todavía antes.
+function TfrmModalAceptCancel.IsShortCut(var Message: TWMKey): Boolean;
+begin
+  Result := False;
+  if (Message.CharCode <> VK_ESCAPE) or
+     not EsDesplegableAbierto(Screen.ActiveControl) then
+    Result := inherited IsShortCut(Message);
+end;
 
 procedure TfrmModalAceptCancel.Action1Execute(Sender: TObject);
 begin

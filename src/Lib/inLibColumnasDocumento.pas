@@ -120,6 +120,10 @@ procedure ActualizarFocoLineaDocumento(
   ACargarAtributos: TAccionDocumento);
 procedure ConfigurarEdicionExcelLineasDocumento(
   AVista: TcxGridDBTableView);
+// Se está pulsando con el ratón la celda de una línea que ya existe. Al
+// entrar así en la rejilla manda esa celda: llevar el foco al artículo
+// desplaza las columnas y el clic acaba en otra.
+function PulsandoCeldaDocumento(AVista: TcxGridDBTableView): Boolean;
 procedure EntrarGridLineasDocumento(
   AFormulario: TForm; AConstruido, AReconstruir: Boolean;
   var AModoEntrada: IModoEntradaGrid;
@@ -239,7 +243,8 @@ implementation
 
 uses
   System.SysUtils, System.StrUtils, System.Math, System.UITypes,
-  Winapi.Windows, Vcl.Graphics, Vcl.Dialogs, inLibMensajesVcl,
+  Winapi.Windows, Vcl.Graphics, Vcl.Controls, Vcl.Dialogs,
+  inLibMensajesVcl,
   cxDataStorage, cxButtonEdit, cxDropDownEdit, cxLookupEdit,
   cxDBLookupComboBox, cxLookupDBGrid,
   cxGraphics, dxCoreGraphics, inLibAtributosPaleta,
@@ -633,6 +638,17 @@ begin
     AVista.OptionsBehavior.GoToNextCellOnEnter := True;
     AVista.OptionsSelection.CellSelect := True;
   end;
+end;
+
+function PulsandoCeldaDocumento(AVista: TcxGridDBTableView): Boolean;
+var
+  oDatos: TDataSet;
+begin
+  oDatos := AVista.DataController.DataSet;
+  Result := (GetKeyState(VK_LBUTTON) < 0) and AVista.Site.HandleAllocated and
+    Assigned(oDatos) and oDatos.Active and (oDatos.State <> dsInsert) and
+    (AVista.GetHitTest(AVista.Site.ScreenToClient(Mouse.CursorPos)) is
+      TcxGridRecordCellHitTest);
 end;
 
 procedure EntrarGridLineasDocumento(

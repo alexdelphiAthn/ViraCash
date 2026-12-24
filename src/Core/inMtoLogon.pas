@@ -51,6 +51,9 @@ uses
   inLibLogonAplicacionIntf,
   inLibArranqueAplicacion, inLibLogIntf;
 
+const
+  WM_PONER_DELANTE = WM_APP + 41;
+
 type
   TfrmLogon = class(TfrmBase, IPasosPreparacionLogon)
     lblUsuario: TcxLabel;
@@ -137,6 +140,7 @@ type
     FConexionSinCredencial: Boolean;
     FResultadoInicioSesion: TResultadoInicioSesion;
     FResultadoLicencia: TResultadoLicenciaAplicacion;
+    FAparecerDelante: Boolean;
     FRutaRestauracionAdministrativa: string;
     FCasoUsoRestauracion: ICasoUsoRestauracionConexion;
     FConexionLogon: TUniConnection;
@@ -211,8 +215,11 @@ type
       APorComparacion: Boolean = False;
       AModeloLocal: Boolean = False): Boolean;
     function CrearCopiaPreviaAlArrancar(out ARutaCopia: string): Boolean;
+    procedure PonerDelante(var AMensaje: TMessage);
+      message WM_PONER_DELANTE;
   protected
     procedure CreateParams(var Params: TCreateParams); override;
+    procedure DoShow; override;
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
   public
     constructor Create(
@@ -231,6 +238,8 @@ type
       read FResultadoInicioSesion;
     property ResultadoLicencia: TResultadoLicenciaAplicacion
       read FResultadoLicencia;
+    property AparecerDelante: Boolean
+      read FAparecerDelante write FAparecerDelante;
   end;
 
 implementation
@@ -276,10 +285,10 @@ uses
       inMtoModalGenPass,
       inLibCopiasSeguridad,
       inLibComandoCopiaSeguridad,
-      inLibCifrado,
       inLibRestauracionCopiasConexion,
       UniDataRestauracionCopiasConexion,
       inMtoLogonRestauracionVcl,
+      inMtoRestauracionCopiasVcl,
       inLibLogonAplicacion,
       inLibProteccionDatosFacturacion,
       UniDataLogonRepositorio,
@@ -324,8 +333,6 @@ resourcestring
     '«Recordar Contraseña».';
   SErrorConfirmarArranqueAutomatico =
     'No se ha podido guardar el arranque automático en este perfil.';
-  SNombreArchivoCopiaSeguridadLogon =
-    'copiaseguridad%s';
   SEncabezadoRestauracionCopiaSeguridadLogon =
     '-- RESTAURACIÓN DE COPIA DE SEGURIDAD --';
   SMensajeLicenciaEstablecida = 'Licencia establecida.';
@@ -342,6 +349,26 @@ begin
   inherited;
   Params.ExStyle   := Params.ExStyle or WS_EX_APPWINDOW;
   Params.WndParent := 0;
+end;
+
+// FZ-ISSUE-2184: al cambiar de usuario, el programa nuevo abría la entrada
+// detrás de la ventana que hubiera delante. Se espera a que esté visible.
+procedure TfrmLogon.DoShow;
+begin
+  inherited;
+  if FAparecerDelante then
+    PostMessage(Handle, WM_PONER_DELANTE, 0, 0);
+end;
+
+procedure TfrmLogon.PonerDelante(var AMensaje: TMessage);
+const
+  SIN_MOVER = SWP_NOMOVE or SWP_NOSIZE;
+begin
+  // Windows puede negar el primer plano a un programa recién abierto: pasar
+  // un instante por «siempre visible» la deja delante igualmente.
+  SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SIN_MOVER);
+  SetWindowPos(Handle, HWND_NOTOPMOST, 0, 0, 0, 0, SIN_MOVER);
+  SetForegroundWindow(Handle);
 end;
 
 constructor TfrmLogon.Create(
@@ -1609,7 +1636,8 @@ begin
   begin
     RegistroLog.RegistrarInformacion(
       edtUser.Text + ' Guardó copia exitosamente');
-    ShowMessage_fza(SCopiaSeguridadGuardada);
+    ShowMessage_fza(Format(SInfoCopiaSeguridadGuardadaEn,
+      [saveDialog.FileName]));
   end
   else
   begin
@@ -1730,10 +1758,8 @@ begin
   oTipoFichero.DisplayName := SCaptionFiltroCopiasCifradas;
   oTipoFichero.FileMask := '*.crypt';
   saveDialog.FileTypeIndex := 1;
-  saveDialog.FileName := IncluirClaveCifradaEnRutaCopia(
-    Format(SNombreArchivoCopiaSeguridadLogon,
-      [FormatDateTime('_dd_mm_yyyy_HH_nn_ss', Now)]) + '.crypt',
-    CifrarAES(FConexionLogon.Password));
+  saveDialog.FileName := NombreCopiaSeguridad(
+    'copiaseguridad', FConexionLogon.Database, Now);
 end;
 
 procedure TfrmLogon.btnCopiaSeguridadClick(Sender: TObject);
@@ -1748,9 +1774,8 @@ begin
   ConfigurarDialogoCopiaProtegida;
   if saveDialog.Execute then
   begin
-    saveDialog.FileName := IncluirClaveCifradaEnRutaCopia(
-      ChangeFileExt(saveDialog.FileName, '.crypt'),
-      CifrarAES(FConexionLogon.Password));
+    saveDialog.FileName := QuitarClaveDeRutaCopia(
+      ChangeFileExt(saveDialog.FileName, '.crypt'));
     if FileExists(savedialog.FileName) then
     begin
       iButtonSel := MessageDlg_fza(SPreguntaReemplazarFichero,
@@ -1890,13 +1915,18 @@ begin
           begin
             RegistroLog.RegistrarInformacion(
               'Administrador revalidado para restaurar una copia.');
-            if MessageDlg_fza(
+            if MessageDlgTextos_fza(
+                 Self,
                  Format(
-                   SPreguntaConfirmarRestauracionAdministrativa,
-                   [FRutaRestauracionAdministrativa]),
+                   SPreguntaConfirmarReemplazarBase,
+                   [edtNomBD.Text,
+                    edtHostName.Text,
+                    FRutaRestauracionAdministrativa,
+                    FechaFicheroCopia(FRutaRestauracionAdministrativa)]),
                  mtWarning,
-                 [mbYes, mbNo],
-                 0) = mrYes then
+                 [mbYes, mbCancel],
+                 [SBotonReemplazarBase, ''],
+                 mbCancel) = mrYes then
             begin
               IniciarRestauracionAdministrativa;
             end
@@ -2237,17 +2267,14 @@ begin
   ConfigurarDialogoCopiaProtegida(
     Trim(ParametrosApp.GetPath('appDirCopiasSeguridad')));
   saveDialog.Options := saveDialog.Options + [fdoOverwritePrompt];
-  saveDialog.FileName := IncluirClaveCifradaEnRutaCopia(
-    'viracash_antes_actualizacion_' +
-    FormatDateTime('yyyymmdd_hhnnss', Now) + '.crypt',
-    CifrarAES(ConexionPrincipal.Password));
+  saveDialog.FileName := NombreCopiaSeguridad(
+    'viracash_antes_actualizacion', ConexionPrincipal.Database, Now);
   // La copia se solicita desde el modal de actualizacion: el login esta
   // deshabilitado mientras ese modal sigue abierto.
   if saveDialog.Execute(GetActiveWindow) then
   begin
-    sRuta := IncluirClaveCifradaEnRutaCopia(
-      ChangeFileExt(saveDialog.FileName, '.crypt'),
-      CifrarAES(ConexionPrincipal.Password));
+    sRuta := QuitarClaveDeRutaCopia(
+      ChangeFileExt(saveDialog.FileName, '.crypt'));
     if not SameText(sRuta, saveDialog.FileName) and FileExists(sRuta) then
     begin
       if MessageDlg_fza(SPreguntaReemplazarFichero,

@@ -23,6 +23,10 @@ uses
 function EjecutarEnviarYaCola(AConexion: TUniConnection;
   const ADefinicion: TDefinicionColaEnviarYa; const AIds: TArray<Int64>;
   AMaxIntentos: Integer; const AUsuario: string): Integer;
+// Filas de AIds que el proceso aún no ha intentado enviar
+function QuedanEnviarYaCola(AConexion: TUniConnection;
+  const ADefinicion: TDefinicionColaEnviarYa;
+  const AIds: TArray<Int64>): Integer;
 
 implementation
 
@@ -46,6 +50,27 @@ begin
       Qry.ParamByName('USUARIO').AsString := AUsuario;
       Qry.Execute;
       Result := Qry.RowsAffected;
+    finally
+      FreeAndNil(Qry);
+    end;
+  end;
+end;
+
+function QuedanEnviarYaCola(AConexion: TUniConnection;
+  const ADefinicion: TDefinicionColaEnviarYa;
+  const AIds: TArray<Int64>): Integer;
+var
+  Qry: TUniQuery;
+begin
+  Result := 0;
+  if Length(AIds) > 0 then
+  begin
+    Qry := TUniQuery.Create(nil);
+    try
+      Qry.Connection := AConexion;
+      Qry.SQL.Text := SqlQuedanEnviarYa(ADefinicion, AIds);
+      Qry.Open;
+      Result := Qry.Fields[0].AsInteger;
     finally
       FreeAndNil(Qry);
     end;

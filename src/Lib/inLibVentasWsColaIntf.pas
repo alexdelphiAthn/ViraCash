@@ -26,7 +26,10 @@ type
     Serie: string;
     Numero: string;
     TipoEvento: string;
+    // Los que cuentan para pasar a ERROR
     Intentos: Integer;
+    // Todos los hechos, también los que no encontraron conexión
+    IntentosHechos: Integer;
     Contenido: string;
   end;
   // Alta de eventos en la cola: lo que necesita quien factura,
@@ -71,6 +74,11 @@ type
       AEsperaSegundos: Integer;
       const AMensaje, AUsuario: string;
       AConsumirIntento: Boolean = True);
+    // Sin conexión con el servicio no se prueba una a una: el resto de
+    // las que tocaba enviar anota el motivo y espera al ciclo siguiente.
+    procedure AplazarPendientes(
+      AEsperaSegundos: Integer;
+      const AMensaje, AUsuario: string);
   end;
   ISesionVentasWs = interface
     ['{06E365D5-63CF-48D0-9D6E-165A815DBB77}']

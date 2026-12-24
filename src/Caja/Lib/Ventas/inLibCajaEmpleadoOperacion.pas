@@ -19,9 +19,10 @@ uses
   inLibCajaVentaIntf;
 
 // Resuelve lo tecleado a un empleado activo de fza_empleados.
+// Si lo tecleado vale para varios, el de la tienda AAlmacen.
 function ResolverEmpleadoOperacionCaja(
   const AConsultas: IRepositorioConsultasCaja;
-  const AEntrada: string;
+  const AEntrada, AAlmacen: string;
   out AEmpleado: TEmpleadoCaja): Boolean;
 
 // Código que se propone al abrir la operación: el empleado por defecto de
@@ -39,12 +40,12 @@ uses
 
 function ResolverEmpleadoOperacionCaja(
   const AConsultas: IRepositorioConsultasCaja;
-  const AEntrada: string;
+  const AEntrada, AAlmacen: string;
   out AEmpleado: TEmpleadoCaja): Boolean;
 begin
   AEmpleado := Default(TEmpleadoCaja);
   Result := Assigned(AConsultas) and (Trim(AEntrada) <> '') and
-    AConsultas.BuscarEmpleado(Trim(AEntrada), AEmpleado) and
+    AConsultas.BuscarEmpleado(Trim(AEntrada), AAlmacen, AEmpleado) and
     (Trim(AEmpleado.Codigo) <> '');
   if not Result then
     AEmpleado := Default(TEmpleadoCaja);
@@ -60,7 +61,7 @@ begin
   Result := '';
   if ARellenarEmpleadoDefecto and
      ResolverEmpleadoOperacionCaja(
-       AConsultas, AEmpleadoDefecto, oEmpleado) and
+       AConsultas, AEmpleadoDefecto, '', oEmpleado) and
      SameText(Trim(oEmpleado.Codigo), Trim(AEmpleadoDefecto)) then
     Result := oEmpleado.Codigo;
 end;

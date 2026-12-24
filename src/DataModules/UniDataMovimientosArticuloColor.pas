@@ -16,12 +16,14 @@ uses
   Uni;
 
 // Devuelve una consulta abierta de solo lectura. El llamador la libera.
+// AFiltro: restricción del usuario sobre M ( AND M.CODIGO_ALM_MOV = ...).
 function ConsultarMovimientosArticuloColor(AConexion: TUniConnection;
-  const ACodigoArticulo: string): TUniQuery;
+  const ACodigoArticulo: string; const AFiltro: string = ''): TUniQuery;
 // Igual, en horizontal: ATallas (orden de ListarTallas de la consulta de
 // stock) se vuelcan en las columnas CampoTallaPivoteStock(i).
 function ConsultarMovimientosArticuloHorizontal(AConexion: TUniConnection;
-  const ACodigoArticulo: string; const ATallas: TArray<string>): TUniQuery;
+  const ACodigoArticulo: string; const ATallas: TArray<string>;
+  const AFiltro: string = ''): TUniQuery;
 
 implementation
 
@@ -151,15 +153,25 @@ begin
   end;
 end;
 
+// El saldo se calcula aparte: lleva la misma restricción que las filas.
+function SqlMovimientosArticuloColor(const AFiltro: string): string;
+begin
+  Result := StringReplace(SQL_MOVIMIENTOS_ARTICULO_COLOR,
+    ':ARTICULO_SALDOS)', ':ARTICULO_SALDOS' +
+    StringReplace(AFiltro, 'M.', 'X.', [rfReplaceAll]) + ')', []) + AFiltro;
+end;
+
 function ConsultarMovimientosArticuloColor(AConexion: TUniConnection;
-  const ACodigoArticulo: string): TUniQuery;
+  const ACodigoArticulo: string; const AFiltro: string): TUniQuery;
 begin
   Result := AbrirConsultaMovimientos(AConexion, ACodigoArticulo,
-    SQL_MOVIMIENTOS_ARTICULO_COLOR + SQL_ORDEN_MOVIMIENTOS_ARTICULO_COLOR);
+    SqlMovimientosArticuloColor(AFiltro) +
+    SQL_ORDEN_MOVIMIENTOS_ARTICULO_COLOR);
 end;
 
 function ConsultarMovimientosArticuloHorizontal(AConexion: TUniConnection;
-  const ACodigoArticulo: string; const ATallas: TArray<string>): TUniQuery;
+  const ACodigoArticulo: string; const ATallas: TArray<string>;
+  const AFiltro: string): TUniQuery;
 var
   sColumnasTalla: string;
   i: Integer;
@@ -171,7 +183,7 @@ begin
       [QuotedStr(ATallas[i]), CampoTallaPivoteStock(i)]);
   Result := AbrirConsultaMovimientos(AConexion, ACodigoArticulo,
     SQL_COLUMNAS_HORIZONTAL_MOVIMIENTOS + sColumnasTalla +
-    ' FROM (' + SQL_MOVIMIENTOS_ARTICULO_COLOR + ') B' +
+    ' FROM (' + SqlMovimientosArticuloColor(AFiltro) + ') B' +
     SQL_GRUPO_HORIZONTAL_MOVIMIENTOS +
     SQL_ORDEN_MOVIMIENTOS_ARTICULO_COLOR);
 end;

@@ -285,7 +285,7 @@ uses
   inLibVerificacionNifAeat, inLibVerificacionNifRoi,
   inMtoVerificacionNifVcl,
   UniDataDestinoFacturaRepositorio, inLibUnitForm, inLibComprasDirectas,
-  inLibFormatoMonetario;
+  inLibFormatoMonetario, inLibPermisosIntf;
 
 {$R *.dfm}
 
@@ -765,6 +765,8 @@ begin
   chkESDESCRIPCION_BLANCO_PRV.Caption :=
     SComprasDejarDescripcionBlanco;
   tvArticulos.DataController.DataSource := FDmmProveedores.dsArticulos;
+  if not PuedeVerCostes(Permisos) then
+    RestringirColumnas([cxgrdbclmnArticulosPRECIO_ULT_COMPRA]);
   tvLinFac.DataController.DataSource :=
     FDmmProveedores.dsLinFacturasArticulos;
   // Pestaña Compras: kits de cantidades por talla. Cada kit lleva su
@@ -772,6 +774,9 @@ begin
   // que Articulos/Ventas.
   tvKits.DataController.DataSource    := FDmmProveedores.dsKits;
   tvKitsDet.DataController.DataSource := FDmmProveedores.dsKitsDet;
+  // La rejilla ya pregunta antes de borrar; el navegador lo repetía.
+  tvKits.Navigator.Buttons.ConfirmDelete := False;
+  tvKitsDet.Navigator.Buttons.ConfirmDelete := False;
   TcxLookupComboBoxProperties(dbcKitSistema.Properties).ListSource :=
     FDmmProveedores.dsConjuntosTallas;
   // Sistema de tallas por defecto del proveedor (cabecera): se copia a la
@@ -927,7 +932,13 @@ begin
   if FDmmProveedores.unqryKitsDet.State = dsInsert then
     FDmmProveedores.unqryKitsDet.Cancel
   else if not FDmmProveedores.unqryKitsDet.IsEmpty then
-    FDmmProveedores.unqryKitsDet.Delete;
+  begin
+    if MessageDlg_fza(Format(SPreguntaBorrarTallaKitProveedor,
+         [FDmmProveedores.unqryKitsDet.FieldByName(
+            'VALOR_DESTINO_PRVKITD').AsString]),
+         mtConfirmation, [mbYes, mbNo], 0) = mrYes then
+      FDmmProveedores.unqryKitsDet.Delete;
+  end;
 end;
 
 procedure TfrmMtoProveedores.cxdbtxtdt16PropertiesChange(Sender: TObject);

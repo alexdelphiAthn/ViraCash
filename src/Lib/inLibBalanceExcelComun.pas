@@ -114,6 +114,8 @@ type
     FFila: Integer;
     FEsConTallas: Boolean;
     FHayLotes: Boolean;
+    // Sin permiso de costes, el importe de las existencias llega vacío.
+    FConCostes: Boolean;
     FTitulo: string;
     FColCantidad: Integer;
     FColPrecio: Integer;
@@ -559,8 +561,9 @@ begin
     if FGrupoCompatibilidad[ANivel].Sumable then
       EscribirNumero(FColCantidad, FGrupoExistenciasCantidad[ANivel],
         FormatoCantidadTotal, False);
-    EscribirNumero(FColImporte, FGrupoExistenciasImporte[ANivel],
-      FMT_EUR_HZ, False);
+    if FConCostes then
+      EscribirNumero(FColImporte, FGrupoExistenciasImporte[ANivel],
+        FMT_EUR_HZ, False);
     EscribirSuma(FGrupoFilas[ANivel], FColVentas, FMT_EUR_HZ);
     FormatearFila(CL_GRUPO_T, True, True, False);
     Inc(FFila);
@@ -703,10 +706,12 @@ begin
   end;
   EscribirNumero(FColCantidad,
     FDatos.FieldByName(fcantidad).AsFloat, sFormatoCantidad, True);
-  EscribirNumero(FColPrecio,
-    FDatos.FieldByName(fprecio).AsFloat, FMT_EUR, False);
-  EscribirNumero(FColImporte,
-    FDatos.FieldByName(fimporte).AsFloat, FMT_EUR, False);
+  if not FDatos.FieldByName(fprecio).IsNull then
+    EscribirNumero(FColPrecio,
+      FDatos.FieldByName(fprecio).AsFloat, FMT_EUR, False);
+  if not FDatos.FieldByName(fimporte).IsNull then
+    EscribirNumero(FColImporte,
+      FDatos.FieldByName(fimporte).AsFloat, FMT_EUR, False);
   dVentas := FDatos.FieldByName(fventas).AsFloat;
   EscribirNumero(FColVentas, dVentas, FMT_EUR, True);
   ResaltarAviso(FDatos.FieldByName(fbanda).AsString);
@@ -748,6 +753,7 @@ begin
     FDatos.DisableControls;
     try
       FDatos.First;
+      FConCostes := not FDatos.FieldByName(fexifimp).IsNull;
       while not FDatos.Eof do
       begin
         sFamilia := FDatos.FieldByName(fcodfam).AsString;
@@ -777,8 +783,9 @@ begin
       if FTotalCompatibilidad.Sumable then
         EscribirNumero(FColCantidad,
           FTotalExistenciasCantidad, FormatoCantidadTotal, False);
-      EscribirNumero(FColImporte,
-        FTotalExistenciasImporte, FMT_EUR_HZ, False);
+      if FConCostes then
+        EscribirNumero(FColImporte,
+          FTotalExistenciasImporte, FMT_EUR_HZ, False);
       EscribirNumero(FColVentas, FTotalVentas, FMT_EUR_HZ, False);
       FormatearFila(CL_GRUPO_H, True, True, True);
       Inc(FFila);

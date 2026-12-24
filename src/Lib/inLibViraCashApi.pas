@@ -384,7 +384,9 @@ begin
           on E: Exception do
           begin
             if EsFalloTemporalTransporteHttp(E) then
-              raise EConexionHttpTemporal.Create(E.Message);
+              raise EConexionHttpTemporal.CreateFmt(
+                SErrorSinConexionViraCashApi,
+                [DetalleFalloTransporteHttp(E.Message)]);
             raise;
           end;
         end;

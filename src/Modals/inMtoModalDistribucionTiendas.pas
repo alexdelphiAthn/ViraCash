@@ -143,6 +143,8 @@ type
     function GrupoEnfocado: Integer;
     function PropuestaEnfocada(
       out APropuesta: TPropuestaTraspaso): Boolean;
+    function PropuestaElegida(
+      out APropuesta: TPropuestaTraspaso): Boolean;
     procedure ReconstruirCuadrante;
     procedure VolcarCuadrante;
     function ValorCelda(const AAlmacen, ASku: string): Variant;
@@ -1514,13 +1516,54 @@ begin
     iConfirmadas, Length(APropuestas)]) + sIncidencias);
 end;
 
+// Guardar el reparto puede cambiar o retirar propuestas y recarga la lista:
+// se pregunta antes y la elegida se vuelve a buscar por su número.
+function TfrmModalDistribucionTiendas.PropuestaElegida(
+  out APropuesta: TPropuestaTraspaso): Boolean;
+var
+  bEncontrada: Boolean;
+  i: Integer;
+  iPropuesta: Integer;
+begin
+  Result := PropuestaEnfocada(APropuesta);
+  if Result then
+  begin
+    if tvReparto.Controller.IsEditing then
+      tvReparto.Controller.EditingController.HideEdit(True);
+    Result := not tvReparto.Controller.IsEditing;
+  end;
+  if Result and FModelo.Modificado then
+  begin
+    iPropuesta := APropuesta.IdPropuesta;
+    Result := (MessageDlg_fza(
+      Format(SPreguntaGuardarRepartoPropuesta, [iPropuesta]),
+      mtConfirmation, [mbYes, mbNo], 0) = mrYes) and GuardarCambios;
+    if Result then
+    begin
+      bEncontrada := False;
+      for i := 0 to High(FPropuestas) do
+      begin
+        if FPropuestas[i].IdPropuesta = iPropuesta then
+        begin
+          APropuesta := FPropuestas[i];
+          bEncontrada := True;
+        end;
+      end;
+      if not bEncontrada then
+        ShowMessage_fza(Format(
+          SInfoPropuestaRetiradaAlGuardar, [iPropuesta]));
+      Result := bEncontrada;
+    end;
+  end;
+end;
+
 procedure TfrmModalDistribucionTiendas.btnConfirmarPropuestaClick(
   Sender: TObject);
 var
   Propuesta: TPropuestaTraspaso;
 begin
   inherited;
-  if GuardarSiHaceFalta and PropuestaEnfocada(Propuesta) then
+  if PropuestaElegida(Propuesta) then
   begin
     if not Propuesta.EstaPendiente then
       ShowMessage_fza(Format(
@@ -1560,7 +1603,7 @@ var
   Propuesta: TPropuestaTraspaso;
 begin
   inherited;
-  if GuardarSiHaceFalta and PropuestaEnfocada(Propuesta) then
+  if PropuestaElegida(Propuesta) then
   begin
     if not Propuesta.EstaPendiente then
       ShowMessage_fza(Format(

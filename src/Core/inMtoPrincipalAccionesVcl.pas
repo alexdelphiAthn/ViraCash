@@ -43,10 +43,12 @@ procedure MostrarCambioCodigoCliente(AOwner: TComponent;
 procedure MostrarDeclaracionVerifactu(AOwner: TComponent);
 procedure MostrarAyudaWeb(AOwner: TComponent;
   const ATitulo, AUrl: string);
-procedure MostrarBalanceAlmacenHorizontal;
-procedure MostrarBalanceAlmacenSinTallas;
-procedure MostrarMovimientosVentasArticulos;
-procedure MostrarComparativaVentas;
+// Con AOwner la ventana recibe los permisos de quien la abre: sin ellos
+// no enseña los costes a nadie.
+procedure MostrarBalanceAlmacenHorizontal(AOwner: TComponent);
+procedure MostrarBalanceAlmacenSinTallas(AOwner: TComponent);
+procedure MostrarMovimientosVentasArticulos(AOwner: TComponent);
+procedure MostrarComparativaVentas(AOwner: TComponent);
 procedure MostrarAcercaDe(
   AOwner: TComponent;
   const ARegistroLog: IRegistroLog);
@@ -242,11 +244,11 @@ begin
   TfrmModalAyudaWeb.Ejecutar(AOwner, ATitulo, AUrl);
 end;
 
-procedure MostrarBalanceAlmacenHorizontal;
+procedure MostrarBalanceAlmacenHorizontal(AOwner: TComponent);
 var
   Formulario: TfrmPrintBalanceTallas;
 begin
-  Formulario := TfrmPrintBalanceTallas.Create(Application);
+  Formulario := TfrmPrintBalanceTallas.Create(AOwner);
   try
     Formulario.NombreIconoMenu := 'mnuBalanceAlmacenHorizontal';
     Formulario.ShowModal;
@@ -255,11 +257,11 @@ begin
   end;
 end;
 
-procedure MostrarBalanceAlmacenSinTallas;
+procedure MostrarBalanceAlmacenSinTallas(AOwner: TComponent);
 var
   Formulario: TfrmPrintBalanceSinTallas;
 begin
-  Formulario := TfrmPrintBalanceSinTallas.Create(Application);
+  Formulario := TfrmPrintBalanceSinTallas.Create(AOwner);
   try
     Formulario.NombreIconoMenu := 'mnuBalanceAlmacenSinTallas';
     Formulario.ShowModal;
@@ -268,11 +270,11 @@ begin
   end;
 end;
 
-procedure MostrarComparativaVentas;
+procedure MostrarComparativaVentas(AOwner: TComponent);
 var
   Formulario: TfrmPrintComparativaVentas;
 begin
-  Formulario := TfrmPrintComparativaVentas.Create(Application);
+  Formulario := TfrmPrintComparativaVentas.Create(AOwner);
   try
     Formulario.NombreIconoMenu := 'mnuComparativaVentas';
     Formulario.ShowModal;
@@ -281,11 +283,11 @@ begin
   end;
 end;
 
-procedure MostrarMovimientosVentasArticulos;
+procedure MostrarMovimientosVentasArticulos(AOwner: TComponent);
 var
   Formulario: TfrmPrintMovVentasArt;
 begin
-  Formulario := TfrmPrintMovVentasArt.Create(Application);
+  Formulario := TfrmPrintMovVentasArt.Create(AOwner);
   try
     Formulario.NombreIconoMenu := 'mnuMovVentasArt';
     Formulario.ShowModal;

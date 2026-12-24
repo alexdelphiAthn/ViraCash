@@ -22,6 +22,7 @@ type
     Hasta: TDateTime;
     DesdeAnterior: TDateTime;
     HastaAnterior: TDateTime;
+    // Una empresa o varias separadas por comas (FZ-ISSUE-2236).
     Empresa: string;
     Almacenes: string;
     Familias: string;

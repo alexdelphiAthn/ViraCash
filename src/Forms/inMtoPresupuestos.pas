@@ -344,6 +344,7 @@ uses
   inLibMensajesVcl,
   inLibDevExp,
   inLibGridCantidad,
+  inLibGridPrecioSinIva,
   inLibGenBusq, inLibShowMto, inLibFiltroUsuario,
   UniDataDestinoFacturaRepositorio,
   inMtoFacturasConsolidacionVcl,
@@ -1076,6 +1077,7 @@ begin
   ColCad := Col(SCaptionCaducidadPresupuesto, 'FECHA_CADUCIDAD_PRELIN', 90,
     True);
   FormatearColumnaMonetaria(ColPrecioSinIva);
+  VincularPrecioSinIvaGrid(ColPrecioSinIva, 'PRELIN');
   FormatearColumnaMonetaria(ColPrecioConIva);
   FormatearColumnaMonetaria(ColTotal);
   bHayTrazables := False;

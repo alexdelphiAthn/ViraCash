@@ -106,6 +106,13 @@ type
     // True si la última validación rechazó un número: quien la provocó
     // (guardar, cerrar o cambiar de ámbito) no sigue adelante.
     FNumeroInvalido: Boolean;
+    procedure AjustarColumnaNombres(Sender: TObject);
+    procedure MostrarNombreCompleto(Sender: TObject; Shift: TShiftState;
+      X, Y: Integer);
+    procedure AvisarNoEditable(AItem: TJvCustomInspectorItem);
+    procedure InspectorSoltarRaton(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
+    procedure InspectorPulsarTecla(Sender: TObject; var Key: Char);
     procedure ValidarNumero(Sender: TObject; Item: TJvCustomInspectorItem;
       var NewValue: string; var AllowChange: Boolean);
     function IntervalosCorrectos: Boolean;
@@ -144,6 +151,7 @@ type
       const ANombre: string);
     procedure ValidarFormulaCodigoArticulo;
     procedure ValidarPatronLoteRecepcion;
+    procedure ValidarListasRegalos;
     procedure AgregarParametroInspector(const AParametro: TParamInfo);
     procedure ConfigurarVisibilidadParametro(
       AItem: TJvCustomInspectorItem);
@@ -251,7 +259,7 @@ implementation
 
 uses
   inLibMensajesVcl, inLibInspectorSkin, inLibTemaAplicacion,
-  StrUtils, Vcl.Printers, inLibAppParam,
+  StrUtils, System.Math, Vcl.Printers, inLibAppParam,
    dxSkinsLookAndFeelPainter,
    dxSkinsDefaultPainters, dxSkinsForm,
   FileCtrl, inLibPathTokens,               // SelectDirectory
@@ -422,6 +430,7 @@ begin
      EsParametroPrestaShop(ANombre) or
      EsParametroInstalacionListas(ANombre) or
      SameText(ANombre, 'appRestringirEmpAlmCaja') or
+     SameText(ANombre, 'appRestringirSoloEmpresa') or
      SameText(ANombre, PARAMETRO_MOTOR_BASE_DATOS) then
     Result := SameText(IdentidadSesion.GrupoRaiz, 'S');
   if EsParametroInstalacionListas(ANombre) then
@@ -431,6 +440,91 @@ end;
 // -----------------------------------------------------------------------
 // CICLO DE VIDA
 // -----------------------------------------------------------------------
+
+// FZ-ISSUE-2167: aprovechar la anchura al maximizar sin tapar los valores
+// ni reducir una anchura mayor elegida por el usuario.
+procedure TfrmMtoAppParam.AjustarColumnaNombres(Sender: TObject);
+var
+  i, j, iAncho, iDisponible: Integer;
+  oCategoria: TJvCustomInspectorItem;
+begin
+  iAncho := JvInspector1.Divider;
+  iDisponible := JvInspector1.ClientWidth - MulDiv(320, CurrentPPI, 96);
+  Canvas.Font.Assign(JvInspectorDotNETPainter1.NameFont);
+  for i := 0 to JvInspector1.Root.Count - 1 do
+  begin
+    oCategoria := JvInspector1.Root.Items[i];
+    for j := 0 to oCategoria.Count - 1 do
+      iAncho := Max(iAncho, Canvas.TextWidth(
+        oCategoria.Items[j].DisplayName) + MulDiv(60, CurrentPPI, 96));
+  end;
+  if iDisponible > MulDiv(150, CurrentPPI, 96) then
+    JvInspector1.Divider := Min(iAncho, iDisponible);
+end;
+
+// El nombre que no cabe se lee entero al dejar el ratón encima.
+procedure TfrmMtoAppParam.MostrarNombreCompleto(Sender: TObject;
+  Shift: TShiftState; X, Y: Integer);
+var
+  i: Integer;
+  oItem: TJvCustomInspectorItem;
+  sNombre: string;
+begin
+  sNombre := '';
+  Canvas.Font.Assign(JvInspectorDotNETPainter1.NameFont);
+  for i := JvInspector1.TopIndex to JvInspector1.VisibleCount - 1 do
+  begin
+    oItem := JvInspector1.VisibleItems[i];
+    if (X < JvInspector1.Divider) and
+       PtInRect(oItem.Rects[iprItem], Point(X, Y)) and
+       (Canvas.TextWidth(oItem.DisplayName) + MulDiv(40, CurrentPPI, 96) >
+        JvInspector1.Divider) then
+      sNombre := oItem.DisplayName;
+  end;
+  if JvInspector1.Hint <> sNombre then
+  begin
+    Application.CancelHint;
+    JvInspector1.Hint := sNombre;
+  end;
+end;
+
+// FZ-ISSUE-2392: un valor que no se puede cambiar no abría el editor ni
+// decía por qué.
+procedure TfrmMtoAppParam.AvisarNoEditable(AItem: TJvCustomInspectorItem);
+begin
+  if FCargaCorrecta and Assigned(AItem) and
+     not (AItem is TJvInspectorCustomCategoryItem) and
+     (AItem.ReadOnly or JvInspector1.ReadOnly) then
+  begin
+    if EsParametroInstalacionListas(AItem.Name) and
+       SameText(IdentidadSesion.GrupoRaiz, 'S') then
+      ShowMessage_fza(SAvisoParametroSoloTodos)
+    else
+      ShowMessage_fza(SAvisoParametroSoloAdministrador);
+  end;
+end;
+
+procedure TfrmMtoAppParam.InspectorSoltarRaton(Sender: TObject;
+  Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+var
+  i: Integer;
+  oItem: TJvCustomInspectorItem;
+begin
+  oItem := nil;
+  for i := JvInspector1.TopIndex to JvInspector1.VisibleCount - 1 do
+    if PtInRect(JvInspector1.VisibleItems[i].Rects[iprValueArea],
+         Point(X, Y)) then
+      oItem := JvInspector1.VisibleItems[i];
+  if Button = mbLeft then
+    AvisarNoEditable(oItem);
+end;
+
+procedure TfrmMtoAppParam.InspectorPulsarTecla(Sender: TObject;
+  var Key: Char);
+begin
+  if Key >= ' ' then
+    AvisarNoEditable(JvInspector1.Selected);
+end;
 
 procedure TfrmMtoAppParam.FormCreate(Sender: TObject);
 var
@@ -457,6 +551,10 @@ begin
   JvInspector1.BeforeItemCreate := InspectorAntesCrearItem;
   JvInspector1.OnItemValueChanged := InspectorItemValueChanged;
   JvInspector1.OnItemValueChanging := ValidarNumero;
+  JvInspector1.ShowHint := True;
+  JvInspector1.OnMouseMove := MostrarNombreCompleto;
+  JvInspector1.OnMouseUp := InspectorSoltarRaton;
+  JvInspector1.OnKeyPress := InspectorPulsarTecla;
   FIndiceAmbito := -1;
   FIdiomaInspectorAnterior := IDIOMA_ESPANOL;
 //  JvInspector1.OnEditButtonClick := InspectorEditButtonClick;
@@ -1569,6 +1667,25 @@ begin
   end;
 end;
 
+// FZ-ISSUE-2391: sin sus scripts la opción salía en el menú y no se podía
+// abrir. Un valor que ya estuviera activado no impide guardar lo demás.
+procedure TfrmMtoAppParam.ValidarListasRegalos;
+var
+  oItem: TJvCustomInspectorItem;
+  sOriginal: string;
+begin
+  oItem := BuscarItemPorNombre(JvInspector1.Root, PARAMETRO_LISTAS_REGALOS);
+  if not FValoresOriginales.TryGetValue(
+    PARAMETRO_LISTAS_REGALOS, sOriginal) then
+    sOriginal := '';
+  if Assigned(oItem) and UsuarioPuedeEditarParametro(oItem.Name) and
+     SameText(ValorInspectorParaGuardar(oItem), 'True') and
+     not SameText(sOriginal, 'True') and
+     not FRepositorioPersistencia.PantallaRegistrada(
+       PANTALLA_LISTAS_REGALOS) then
+    raise EValidacionBBDD.Create(SErrorListasRegalosSinInstalar);
+end;
+
 procedure TfrmMtoAppParam.InicializarCambiosParametros(
   var ACambios: TCambiosAppParam);
 begin
@@ -1770,9 +1887,13 @@ procedure TfrmMtoAppParam.MostrarResultadoGuardado(
 begin
   if ACambios.Guardados > 0 then
   begin
-    ShowMessage_fza(Format(
-      SInfoParametrosGuardados,
-      [ACambios.Guardados, AmbitoMensajeGuardado(AAmbito, ACambios)]));
+    if ACambios.Guardados = 1 then
+      ShowMessage_fza(Format(SInfoParametroGuardado,
+        [AmbitoMensajeGuardado(AAmbito, ACambios)]))
+    else
+      ShowMessage_fza(Format(
+        SInfoParametrosGuardados,
+        [ACambios.Guardados, AmbitoMensajeGuardado(AAmbito, ACambios)]));
     RecargarParametrosGuardados(AAmbito, ACambios);
     RegistrarCambioVerifactuGuardado(AAmbito, ACambios);
     if ACambios.Ignorados > 0 then
@@ -1803,6 +1924,7 @@ begin
   begin
     ValidarFormulaCodigoArticulo;
     ValidarPatronLoteRecepcion;
+    ValidarListasRegalos;
     if not PuedeAbrirParametrosAplicacion(Permisos) then
       ShowMessage_fza(SErrorPermisoGuardarParametros)
     else if not FCargaCorrecta then
@@ -1903,6 +2025,8 @@ begin
   cmbGrupoUsuarioPropertiesChange(cmbGrupoUsuario);
   RestaurarLayout;
   EncajarFormularioAreaTrabajo(Self);
+  Panel1.OnResize := AjustarColumnaNombres;
+  AjustarColumnaNombres(Self);
   if edtBusqueda.CanFocus then
     edtBusqueda.SetFocus;
 end;

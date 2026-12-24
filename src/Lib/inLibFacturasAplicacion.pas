@@ -313,6 +313,8 @@ begin
     Estado.PuedeImprimir := ASolicitud.EstadoDatos <> edfSinDatos
   else
     Estado.PuedeImprimir := not Estado.Editable;
+  Estado.Emitida := ASolicitud.Consolidada and
+    not (ASolicitud.EstadoDatos in [edfSinDatos, edfInsertando]);
   FVista.AplicarEstado(Estado);
 end;
 

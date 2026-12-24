@@ -30,12 +30,18 @@ uses
 const
   TABLA_CLIENTES = 'fza_clientes';
   fCodigo = 'CODIGO_CLI_CLI';
-  REFERENCIAS_CLIENTE: array[0..17] of string = (
+  // Toda columna nueva con el código de cliente tiene que estar aquí.
+  REFERENCIAS_CLIENTE: array[0..22] of string = (
     'fza_albaranes|CODIGO_CLI_ALB',
+    'fza_albaranes_compra|CODIGO_CLI_ALBC',
     'fza_almacenes|CODIGO_CLI_ALM',
+    'fza_caja_carnet_puntos|CODIGO_CLI_CAPUN',
+    'fza_caja_carnet_vales|CODIGO_CLI_CAVAL',
     'fza_caja_operaciones|CODIGO_CLI_OPCAJA',
     'fza_caja_vales|CODIGO_CLI_VL',
     'fza_clientes|CODIGO_CLI_CLI',
+    'fza_clientes_carnets|CODIGO_CLI_CACLI',
+    'fza_clientes_llamadas|CODIGO_CLI_CLLAM',
     'fza_clientes_medidas|CODIGO_CLI_CLMED',
     'fza_depositos_cliente|CODIGO_CLI_DEP',
     'fza_efectos_venta|CODIGO_CLI_EFV',
@@ -62,7 +68,7 @@ type
   private
     FConexion: TUniConnection;
     function ReferenciasCompatibles(out AReferencias:
-      TReferenciasCliente): Boolean;
+      TReferenciasCliente; out ANoCompatibles: string): Boolean;
     procedure BloquearReferencias(const AReferencias: TReferenciasCliente);
     function ExisteCodigo(const ATabla, ACampo, ACodigo: string): Boolean;
     function DestinoOcupado(const AReferencias: TReferenciasCliente;
@@ -98,14 +104,15 @@ begin
 end;
 
 function TCambioCodigoClienteUniDAC.ReferenciasCompatibles(
-  out AReferencias: TReferenciasCliente): Boolean;
+  out AReferencias: TReferenciasCliente;
+  out ANoCompatibles: string): Boolean;
 var
   oConsulta: TUniQuery;
   oReferencias: TList<TReferenciaCliente>;
   rReferencia: TReferenciaCliente;
   bMaestro: Boolean;
 begin
-  Result := True;
+  ANoCompatibles := '';
   bMaestro := False;
   oReferencias := TList<TReferenciaCliente>.Create;
   oConsulta := TUniQuery.Create(nil);
@@ -131,15 +138,17 @@ begin
       rReferencia.Tabla := oConsulta.Fields[0].AsString;
       rReferencia.Campo := oConsulta.Fields[1].AsString;
       rReferencia.TieneInstante := oConsulta.Fields[5].AsInteger <> 0;
-      Result := Result and ReferenciaConocida(rReferencia.Tabla,
+      if not (ReferenciaConocida(rReferencia.Tabla,
         rReferencia.Campo) and SameText(oConsulta.Fields[2].AsString,
         'varchar') and (oConsulta.Fields[3].AsInteger >= 20)
-        and SameText(oConsulta.Fields[4].AsString, 'InnoDB');
+        and SameText(oConsulta.Fields[4].AsString, 'InnoDB')) then
+        ANoCompatibles := ANoCompatibles + sLineBreak +
+          rReferencia.Tabla + '.' + rReferencia.Campo;
       bMaestro := bMaestro or SameText(rReferencia.Tabla, TABLA_CLIENTES);
       oReferencias.Add(rReferencia);
       oConsulta.Next;
     end;
-    Result := Result and bMaestro;
+    Result := (ANoCompatibles = '') and bMaestro;
     AReferencias := oReferencias.ToArray;
   finally
     FreeAndNil(oConsulta);
@@ -270,14 +279,18 @@ function TCambioCodigoClienteUniDAC.Cambiar(
   const AAnterior, ANuevo, AUsuario: string): TResultadoCambioCliente;
 var
   aReferencias: TReferenciasCliente;
+  sNoCompatibles: string;
 begin
   Result := Default(TResultadoCambioCliente);
   if not DatosCambioClienteValidos(AAnterior, ANuevo, AUsuario) then
     Result.Estado := eccDatosInvalidos
   else if FConexion.InTransaction then
     Result.Estado := eccTransaccionActiva
-  else if not ReferenciasCompatibles(aReferencias) then
-    Result.Estado := eccEsquemaNoCompatible
+  else if not ReferenciasCompatibles(aReferencias, sNoCompatibles) then
+  begin
+    Result.Estado := eccEsquemaNoCompatible;
+    Result.Detalle := sNoCompatibles;
+  end
   else
   begin
     FConexion.ExecSQL('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE', []);
@@ -301,16 +314,23 @@ function TCambioCodigoClienteUniDAC.Comprobar(
   const AAnterior, ANuevo, AUsuario: string): TResultadoCambioCliente;
 var
   aReferencias: TReferenciasCliente;
+  sNoCompatibles: string;
 begin
   // Lectura previa a la confirmación; Cambiar repite la comprobación
-  // con las referencias bloqueadas.
+  // con las referencias bloqueadas. FZ-ISSUE-2405: primero los dos
+  // códigos, para que su aviso no lo tape el del esquema.
   Result := Default(TResultadoCambioCliente);
   if not DatosCambioClienteValidos(AAnterior, ANuevo, AUsuario) then
     Result.Estado := eccDatosInvalidos
-  else if not ReferenciasCompatibles(aReferencias) then
-    Result.Estado := eccEsquemaNoCompatible
   else if not ExisteCodigo(TABLA_CLIENTES, fCodigo, Trim(AAnterior)) then
     Result.Estado := eccOrigenNoExiste
+  else if ExisteCodigo(TABLA_CLIENTES, fCodigo, Trim(ANuevo)) then
+    Result.Estado := eccDestinoOcupado
+  else if not ReferenciasCompatibles(aReferencias, sNoCompatibles) then
+  begin
+    Result.Estado := eccEsquemaNoCompatible;
+    Result.Detalle := sNoCompatibles;
+  end
   else if DestinoOcupado(aReferencias, Trim(ANuevo)) then
     Result.Estado := eccDestinoOcupado;
 end;

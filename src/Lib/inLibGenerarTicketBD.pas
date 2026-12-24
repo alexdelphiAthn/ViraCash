@@ -45,6 +45,15 @@ procedure ImprimirTicketDesdeBD(
   AImprimirLotes: Boolean = False;
   const AParametrosCaja: IParametrosCaja = nil;
   ADuplicado: Boolean = False);
+// Lo que queda por pagar de las prendas que la operación deja a crédito, si
+// la factura cobra un anticipo; 0 en otro caso. Es el saldo al emitirlo: una
+// reimpresión lo conserva aunque se haya cobrado después.
+function PendienteAnticipoTicket(
+  const ARepositorio: IRepositorioTicketsVentaCaja;
+  const AContexto: TContextoOperacionTicketCaja;
+  const ALineas: TArray<TLineaTicketCaja>): Currency;
+procedure EscribirPendienteAnticipo(ATicket: TTicketTermico;
+  APendiente: Currency);
 procedure ImprimirRecordatorio(
   const APreview: IPreviewTicket;
   const ARepositorio: IRepositorioRecordatoriosCaja;
@@ -676,6 +685,46 @@ begin
     FTicket.EscribirLinea(Linea, cfCliente);
 end;
 
+function PendienteAnticipoTicket(
+  const ARepositorio: IRepositorioTicketsVentaCaja;
+  const AContexto: TContextoOperacionTicketCaja;
+  const ALineas: TArray<TLineaTicketCaja>): Currency;
+var
+  bAnticipo: Boolean;
+  oResguardos: IRepositorioResguardosCaja;
+  rDeposito: TDepositoResguardoTicketCaja;
+  rEntrega: TEntregaResguardoTicketCaja;
+  rLinea: TLineaTicketCaja;
+begin
+  Result := 0;
+  bAnticipo := False;
+  for rLinea in ALineas do
+    if SameText(rLinea.CodigoUnidad, 'ANTICIPO') and (rLinea.Total > 0) then
+      bAnticipo := True;
+  if bAnticipo and
+     Supports(ARepositorio, IRepositorioResguardosCaja, oResguardos) then
+  begin
+    for rDeposito in oResguardos.ListarNuevosDepositosResguardo(AContexto) do
+      Result := Result + rDeposito.TotalPvp;
+    for rEntrega in oResguardos.ListarEntregasResguardo(AContexto) do
+      if rEntrega.TipoOperacion = 'DE' then
+        Result := Result - rEntrega.Importe;
+    if Result < 0 then
+      Result := 0;
+  end;
+end;
+
+procedure EscribirPendienteAnticipo(ATicket: TTicketTermico;
+  APendiente: Currency);
+begin
+  if APendiente > 0 then
+  begin
+    ATicket.EscribirLinea('ANTICIPO · COPIA PARA EL CLIENTE');
+    ATicket.TextoColumnas('Pendiente al dejar a cuenta',
+      FormatFloat('#,##0.00', APendiente) + ' €');
+  end;
+end;
+
 procedure TGeneradorTicketVenta.EscribirLineas;
 var
   i: Integer;
@@ -684,9 +733,7 @@ var
   iInicio: Integer;
   cBruto, cDescuento: Currency;
   oLineas: TArray<TLineaTicketCaja>;
-  EsAnticipo: Boolean;
-  Resguardos: IRepositorioResguardosCaja;
-  Pendiente: Currency;
+  cPendiente: Currency;
 begin
   if FTieneFactura then
   begin
@@ -697,15 +744,13 @@ begin
     oLineas := FConfiguracion.Repositorio.ListarLineasTicket(
       FCabecera.SerieFactura,
       FCabecera.NumeroFactura);
+    cPendiente := PendienteAnticipoTicket(FConfiguracion.Repositorio,
+      FContexto, oLineas);
     oLineas := AgruparLotesTicket(oLineas, FConfiguracion.ImprimirLotes);
     cBruto := 0;
-    EsAnticipo := False;
     for i := 0 to High(oLineas) do
     begin
       cBruto := cBruto + oLineas[i].TotalBruto;
-      if SameText(oLineas[i].CodigoUnidad, 'ANTICIPO') and
-         (oLineas[i].Total > 0) then
-        EsAnticipo := True;
       if Assigned(FConfiguracion.Unidades) then
         sCantidad := FConfiguracion.Unidades.Formatear(
           oLineas[i].Cantidad,
@@ -732,6 +777,8 @@ begin
         FConfiguracion.ImprimirLotes, oLineas[i].EsSerie) then
         FTicket.EscribirLinea(Copy(TextoLoteTicket(oLineas[i].Lote,
           oLineas[i].FechaCaducidad, oLineas[i].EsSerie), 1, 42));
+      if oLineas[i].Promocion <> '' then
+        FTicket.EscribirLinea(oLineas[i].Promocion);
     end;
     FTicket.LineaSeparadora('-');
     FTicket.SaltarLineas(1);
@@ -752,25 +799,7 @@ begin
       STicketACobrar,
       FormatFloat('#,##0.00', FCabecera.TotalLiquido) + ' €',
       N_CHAR_LIN, cfTotal);
-    // El saldo al emitir el anticipo es informativo. Una reimpresión
-    // conserva el saldo de esa operación aunque se haya cobrado después.
-    if EsAnticipo and Supports(FConfiguracion.Repositorio,
-       IRepositorioResguardosCaja, Resguardos) then
-    begin
-      Pendiente := 0;
-      for var Deposito in Resguardos.ListarNuevosDepositosResguardo(
-        FContexto) do
-        Pendiente := Pendiente + Deposito.TotalPvp;
-      for var Entrega in Resguardos.ListarEntregasResguardo(FContexto) do
-        if Entrega.TipoOperacion = 'DE' then
-          Pendiente := Pendiente - Entrega.Importe;
-      if Pendiente > 0 then
-      begin
-        FTicket.EscribirLinea('ANTICIPO · COPIA PARA EL CLIENTE');
-        FTicket.TextoColumnas('Pendiente al dejar a cuenta',
-          FormatFloat('#,##0.00', Pendiente) + ' €');
-      end;
-    end;
+    EscribirPendienteAnticipo(FTicket, cPendiente);
     FTicket.Negrita(False);
   end;
 end;
@@ -832,7 +861,7 @@ begin
        (oVales[i].ArticulosPromocion <> '') then
     begin
       FTicket.EscribirValePromocional(oVales[i].Codigo,
-        oVales[i].FamiliaPromocion, oVales[i].ArticulosPromocion,
+        oVales[i].TextoFamilia, oVales[i].TextoArticulos,
         oVales[i].PaginaPromocion);
     end
     else

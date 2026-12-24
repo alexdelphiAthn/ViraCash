@@ -623,6 +623,10 @@
         ShortCut = 57393
         OnClick = mnuFacturacionSimplificadosClick
       end
+      object mnuFacturacionEmpresasMayor: TMenuItem
+        Caption = 'Facturaci'#243'n entre empresas'
+        OnClick = mnuFacturacionEmpresasMayorClick
+      end
       object mnuGarantiasReclamaciones: TMenuItem
         Caption = 'Reclamaciones de garant'#237'a'
         ShortCut = 57417
@@ -734,7 +738,7 @@
         OnClick = MenuGenericoClick
       end
       object mnuFacturasProforma: TMenuItem
-        Caption = 'Facturas proforma'
+        Caption = 'Facturaci'#243'n entre empresas'
         ShortCut = 57423
         OnClick = MenuGenericoClick
       end
@@ -815,7 +819,7 @@
       Caption = 'Otros'
       object mnuParmetrosdeEntorno: TMenuItem
         Caption = 'Par'#225'metros del entorno'
-        ShortCut = 16505
+        ShortCut = 24697
         OnClick = mnuParmetrosdeEntornoClick
       end
       object mnuColasEnvios: TMenuItem
@@ -840,7 +844,7 @@
         Caption = '-'
       end
       object mnuGruposdeIVA: TMenuItem
-        Caption = 'Grupos de IVA'
+        Caption = 'Zonas de IVA'
         ShortCut = 16463
         OnClick = MenuGenericoClick
       end
@@ -917,7 +921,7 @@
       end
       object mnuCambioCodigoCliente: TMenuItem
         Caption = 'Cambio de código de cliente'
-        ShortCut = 57459
+        ShortCut = 57396
         OnClick = mnuCambioCodigoClienteClick
       end
       object mnuAjusteMovimientos: TMenuItem

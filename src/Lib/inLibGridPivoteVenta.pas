@@ -81,6 +81,16 @@ type
     procedure CancelarEdicionPendiente;
   end;
 
+  // Cantidades que no se pueden grabar hasta completar la cabecera. El host
+  // que asigna AlEsperarDatoCabecera las confirma aquí al grabar.
+  IPivoteVentaCantidadesEnEspera = interface
+    ['{7C0B5D3E-92A4-4E61-8F1D-35B86A20C9D7}']
+    // Las graba; si el dato sigue sin estar, lanza el aviso.
+    procedure ConfirmarCantidadesEnEspera;
+    procedure DescartarCantidadesEnEspera;
+    function HayCantidadesEnEspera: Boolean;
+  end;
+
   TGridPivoteVentaConfig = record
     Conexion              : TUniConnection;
     Usuario               : string;
@@ -144,6 +154,9 @@ type
     OnBandaCambiada       : TBandaPivoteVentaEvent;
     TabAPrimeraTalla: Boolean;
     AvisoCantidadNegativa: string;
+    // Opcional: una cantidad que necesita un dato de la cabecera queda en
+    // la celda, con un solo aviso, y se graba con el documento.
+    AlEsperarDatoCabecera: procedure of object;
     AlRechazarCantidadPedida: procedure(ARecibida: Double) of object;
     AlLimitarCantidadServicio: procedure(ASolicitada, APendiente: Double)
       of object;
@@ -162,6 +175,7 @@ uses
   inLibArticulosAtributosIntf,
   inLibArticulosValidadorIntf,
   inLibAvisoTallasHorizontalVcl,
+  inLibErroresBBDD,
   inLibLogIntf,
   inLibGridPivoteVentaPresentacion, inLibGridPivoteVentaVista,
   inLibMsgArticulos,
@@ -187,7 +201,8 @@ type
   TGridPivoteVenta = class(TInterfacedObject, IModoEntradaGrid,
                            IPivoteVentaAlbaranar,
                            IPivoteVentaBorrarGrupo,
-                           IPivoteVentaAnadirLinea)
+                           IPivoteVentaAnadirLinea,
+                           IPivoteVentaCantidadesEnEspera)
   private
     FConfig           : TConfigColumnasSku;
     FCfg              : TGridPivoteVentaConfig;
@@ -200,6 +215,13 @@ type
     FOnEntrarEdicion  : TNotifyEvent;
     FOnSalirEdicion   : TNotifyEvent;
     FEstado           : TEstadoGridPivoteVenta;
+    // Líneas de la fila cuyo precio se ha escrito a mano, con su documento.
+    FPreciosEscritos  : TList<string>;
+    // Línea provisional borrada -> la que ocupa su sitio, hasta recargar.
+    FLineasSustituidas: TDictionary<string, string>;
+    function ClavePrecioEscrito(const ALinea: string): string;
+    procedure AnotarPrecioEscrito(const ALinea: string);
+    function HayPrecioEscrito(const ALineas: TArray<string>): Boolean;
     function PuedeResolverEntrada: Boolean;
     function ResolverCodigo(const AEntrada: string;
       AAvisarSiFalta: Boolean): Boolean;
@@ -242,6 +264,19 @@ type
     // la línea queda como estaba.
     function PersistirCantidadCelda(AClave: Int64; AValor: Double;
                                     ABanda: TBandaPivoteVenta): Boolean;
+    // La parte de PersistirCantidadCelda que escribe, sin recargar.
+    function GrabarCantidadCelda(AClave: Int64; AValor: Double;
+                                 ABanda: TBandaPivoteVenta): Boolean;
+    procedure DejarEnEspera(AClave: Int64; AValor: Double;
+                            const AAviso: string);
+    // Un código leído que no se puede grabar todavía: la línea queda a cero
+    // y sus unidades, en espera en la casilla de su talla.
+    function DejarLineaACero(ADs: TDataSet; out ALinea: string): Double;
+    procedure DejarLineaEnEspera(const ALinea: string; AUnidades: Double;
+                                 const AAviso: string);
+    // Graba las cantidades en espera del grupo, o todas si es 0. No recarga:
+    // las claves dependen de las líneas cargadas.
+    procedure GrabarEnEspera(ALineaBase: Integer);
     // Borra las lineas SKU reales del grupo ALineaBase (sin recargar
     // el pivote). Devuelve el numero de lineas borradas.
     function BorrarLineasGrupo(ALineaBase: Integer): Integer;
@@ -281,6 +316,9 @@ type
     function BorrarGrupoActual: Integer;
     procedure AnadirLineaNueva;
     procedure CancelarEdicionPendiente;
+    procedure ConfirmarCantidadesEnEspera;
+    procedure DescartarCantidadesEnEspera;
+    function HayCantidadesEnEspera: Boolean;
     function ResolverEntrada(const AEntrada: string): Boolean;
   end;
 constructor TRegistroPivoteVenta.Create(
@@ -319,6 +357,8 @@ var
   oCallbacks: TCallbacksPresentacionPivoteVenta;
 begin
   inherited Create;
+  FPreciosEscritos := TList<string>.Create;
+  FLineasSustituidas := TDictionary<string, string>.Create;
   FConfig := AConfig;
   FRegistroEventos := TRegistroPivoteVenta.Create(FConfig.RegistroLog);
   FConfig.Modo := mcsTallasHorPed;
@@ -351,6 +391,8 @@ begin
   oCfgPres.FieldTotalUdsGrupo := FCfg.FieldTotalUdsGrupo;
   oCfgPres.FieldImporteLinea := FCfg.FieldImporteLinea;
   oCfgPres.FieldPrecioBase := FCfg.FieldPrecioBase;
+  if FCfg.AgruparPorAlmacen then
+    oCfgPres.FieldAlmacen := FCfg.FieldAlmacen;
   oCfgPres.MaxColumnas := FCfg.MaxColumnas;
   oCfgPres.BandaUnica := FCfg.BandaUnica;
   oCfgPres.TabAPrimeraTalla := FCfg.TabAPrimeraTalla;
@@ -377,6 +419,8 @@ begin
   FreeAndNil(FPresentacion);
   FreeAndNil(FModelo);
   FreeAndNil(FRegistroEventos);
+  FreeAndNil(FPreciosEscritos);
+  FreeAndNil(FLineasSustituidas);
   inherited;
 end;
 
@@ -552,6 +596,7 @@ begin
   if (oDs <> nil) and oDs.Active then
   begin
     CargarCachePivot;
+    FLineasSustituidas.Clear;
     FPresentacion.PublicarTodo;
   end;
 end;
@@ -757,11 +802,45 @@ begin
   end;
 end;
 
+function TGridPivoteVenta.ClavePrecioEscrito(const ALinea: string): string;
+var
+  oCabecera: TDataSet;
+begin
+  Result := Trim(ALinea);
+  oCabecera := nil;
+  if Assigned(FCfg.SourceMaster) then
+    oCabecera := FCfg.SourceMaster.DataSet;
+  if Assigned(oCabecera) and oCabecera.Active then
+    Result := CampoTexto(oCabecera, FCfg.FieldSerieMaster) + '|' +
+      CampoTexto(oCabecera, FCfg.FieldNumeroMaster) + '|' + Result;
+end;
+
+procedure TGridPivoteVenta.AnotarPrecioEscrito(const ALinea: string);
+var
+  sClave: string;
+begin
+  sClave := ClavePrecioEscrito(ALinea);
+  if not FPreciosEscritos.Contains(sClave) then
+    FPreciosEscritos.Add(sClave);
+end;
+
+function TGridPivoteVenta.HayPrecioEscrito(
+  const ALineas: TArray<string>): Boolean;
+var
+  sLinea: string;
+begin
+  Result := False;
+  for sLinea in ALineas do
+    Result := Result or
+      FPreciosEscritos.Contains(ClavePrecioEscrito(sLinea));
+end;
+
 function TGridPivoteVenta.PrecioDeGrupo(ALineaBase: Integer;
   out APrecio: Double): Boolean;
 var
   oDs: TDataSet;
   aLineas: TArray<string>;
+  sNueva: string;
 begin
   Result := False;
   APrecio := 0;
@@ -770,11 +849,16 @@ begin
      (oDs.FindField(FCfg.FieldPrecioBase) <> nil) then
   begin
     aLineas := FModelo.LineasRealesDeGrupo(ALineaBase);
-    if (Length(aLineas) > 0) and
-       oDs.Locate(FCfg.FieldLinea, aLineas[0], []) then
+    if Length(aLineas) > 0 then
     begin
-      APrecio := CampoFloat(oDs, FCfg.FieldPrecioBase);
-      Result := True;
+      Result := oDs.Locate(FCfg.FieldLinea, aLineas[0], []);
+      // Con dos tallas en espera, la primera ya ha borrado la línea
+      // provisional: el precio está en la que la sustituye.
+      if not Result and
+         FLineasSustituidas.TryGetValue(aLineas[0], sNueva) then
+        Result := oDs.Locate(FCfg.FieldLinea, sNueva, []);
+      if Result then
+        APrecio := CampoFloat(oDs, FCfg.FieldPrecioBase);
     end;
   end;
 end;
@@ -794,7 +878,10 @@ begin
        (CampoFloat(ADs, FCfg.FieldCantidadPedida) = 0) and
        (CampoFloat(ADs, FCfg.FieldCantidadEntregada) = 0) and
        (CantidadServicio(ADs) = 0) then
+    begin
       ADs.Delete;
+      FLineasSustituidas.AddOrSetValue(sLinea, ALineaNueva);
+    end;
 end;
 
 function TGridPivoteVenta.CrearLineaDesdeCelda(AClave: Int64;
@@ -805,7 +892,7 @@ var
   rPrecioGrupo: Double;
   oGrupo: TGrupoPivoteVenta;
   rDescuentoGrupo: Double;
-  bFiltrado, bPrecioGrupo: Boolean;
+  bFiltrado, bPrecioEscrito, bPrecioGrupo: Boolean;
   aLineasGrupo: TArray<string>;
 begin
   Result := False;
@@ -821,14 +908,14 @@ begin
       oDs.Filtered := False;
       // En ventas se conserva el precio del grupo (FZ-ISSUE-410).
       // En compras, cada talla usa el coste resuelto por su documento
-      // y no hereda el de otra talla (FZ-ISSUE-635).
+      // y no hereda el de otra talla (FZ-ISSUE-635), salvo que el precio
+      // de la fila se haya escrito a mano o que el documento no tenga
+      // ninguno para esa talla (FZ-ISSUE-2273).
       aLineasGrupo := FModelo.LineasRealesDeGrupo(
         LineaBaseDesdeClaveCelda(AClave));
-      rPrecioGrupo := 0;
-      bPrecioGrupo := not FCfg.AgruparSinPrecio;
-      if bPrecioGrupo then
-        bPrecioGrupo := PrecioDeGrupo(
-          LineaBaseDesdeClaveCelda(AClave), rPrecioGrupo);
+      bPrecioEscrito := HayPrecioEscrito(aLineasGrupo);
+      bPrecioGrupo := PrecioDeGrupo(
+        LineaBaseDesdeClaveCelda(AClave), rPrecioGrupo);
       rDescuentoGrupo := 0;
       if FModelo.Grupo(LineaBaseDesdeClaveCelda(AClave), oGrupo) then
         rDescuentoGrupo := oGrupo.PorcentajeDto;
@@ -845,7 +932,8 @@ begin
         // nueva pertenece al destino de la fila en la que se escribió.
         if oGrupo.Almacen <> '' then
           PonerTexto(oDs, FCfg.FieldAlmacen, oGrupo.Almacen);
-        if bPrecioGrupo then
+        if bPrecioGrupo and (not FCfg.AgruparSinPrecio or bPrecioEscrito or
+           (CampoFloat(oDs, FCfg.FieldPrecioBase) = 0)) then
           PonerFloat(oDs, FCfg.FieldPrecioBase, rPrecioGrupo);
         if FCfg.CampoPorcentajeDto <> '' then
           oDs.FieldByName(FCfg.CampoPorcentajeDto).AsFloat :=
@@ -858,6 +946,8 @@ begin
         Result := ALineaReal <> '';
         if Result then
         begin
+          if bPrecioEscrito then
+            AnotarPrecioEscrito(ALineaReal);
           BorrarSemillasGrupo(oDs, aLineasGrupo, ALineaReal);
           // El cursor vuelve a la línea creada.
           oDs.Locate(FCfg.FieldLinea, ALineaReal, []);
@@ -968,7 +1058,7 @@ begin
   end;
 end;
 
-function TGridPivoteVenta.PersistirCantidadCelda(AClave: Int64;
+function TGridPivoteVenta.GrabarCantidadCelda(AClave: Int64;
   AValor: Double; ABanda: TBandaPivoteVenta): Boolean;
 var
   oDs: TDataSet;
@@ -977,51 +1067,146 @@ var
   iLineaFoco: Integer;
   bFiltrado: Boolean;
 begin
-  if FModelo.PendienteCancelado and (ABanda <> bpvPedida) then
-    Exit(False);
   Result := True;
-  if not FEstado.GuardandoCantidad then
-  begin
-    oDs := CdsLineas;
-    iLineaFoco := LineaBaseDesdeClaveCelda(AClave);
-    PonerGuardando(True);
-    try
-      if FModelo.Celda(AClave, oCelda) then
-      begin
-        sLineaReal := oCelda.Linea;
-        bFiltrado := oDs.Filtered;
-        oDs.DisableControls;
+  oDs := CdsLineas;
+  iLineaFoco := LineaBaseDesdeClaveCelda(AClave);
+  PonerGuardando(True);
+  try
+    if FModelo.Celda(AClave, oCelda) then
+    begin
+      sLineaReal := oCelda.Linea;
+      bFiltrado := oDs.Filtered;
+      oDs.DisableControls;
+      try
+        oDs.Filtered := False;
         try
-          oDs.Filtered := False;
           try
-            try
-              GrabarCantidadEnLineaReal(oDs, sLineaReal, AValor, ABanda);
-            except
-              // Volver a filtrar intentaría grabar la línea rechazada.
-              if oDs.State in dsEditModes then
-                oDs.Cancel;
-              if not (ExceptObject is EAbort) then
-                raise;
-              Result := False;
-            end;
-          finally
-            oDs.Filtered := bFiltrado;
+            GrabarCantidadEnLineaReal(oDs, sLineaReal, AValor, ABanda);
+          except
+            // Volver a filtrar intentaría grabar la línea rechazada.
+            if oDs.State in dsEditModes then
+              oDs.Cancel;
+            if not (ExceptObject is EAbort) then
+              raise;
+            Result := False;
           end;
-          LocalizarLineaRealPivote(oDs, FCfg.FieldLinea, iLineaFoco);
         finally
-          oDs.EnableControls;
+          oDs.Filtered := bFiltrado;
         end;
-      end
-      else if ABanda = bpvPedida then
-        Result := CrearLineaNuevaConfirmada(AClave, AValor)
-      else
-        MessageDlg_fza(SInfoLineaPedidoTallaNoExiste,
-                   mtInformation, [mbOk], 0);
-    finally
-      PonerGuardando(False);
+        LocalizarLineaRealPivote(oDs, FCfg.FieldLinea, iLineaFoco);
+      finally
+        oDs.EnableControls;
+      end;
+    end
+    else if ABanda = bpvPedida then
+      Result := CrearLineaNuevaConfirmada(AClave, AValor)
+    else
+      MessageDlg_fza(SInfoLineaPedidoTallaNoExiste,
+                 mtInformation, [mbOk], 0);
+  finally
+    PonerGuardando(False);
+  end;
+end;
+
+function TGridPivoteVenta.PersistirCantidadCelda(AClave: Int64;
+  AValor: Double; ABanda: TBandaPivoteVenta): Boolean;
+begin
+  Result := (ABanda = bpvPedida) or not FModelo.PendienteCancelado;
+  if Result and not FEstado.GuardandoCantidad then
+  begin
+    Result := GrabarCantidadCelda(AClave, AValor, ABanda);
+    if ABanda = bpvPedida then
+    begin
+      FModelo.QuitarDeEspera(AClave);
+      // Al recargar, la fila puede quedar a nombre de otra línea.
+      GrabarEnEspera(LineaBaseDesdeClaveCelda(AClave));
     end;
     RecargarYPublicar;
   end;
+end;
+
+// La celda se quedaba en edición y volvía a avisar cada vez que perdía el
+// foco, sin dejar escribir el dato que faltaba (FZ-ISSUE-2273).
+procedure TGridPivoteVenta.DejarEnEspera(AClave: Int64; AValor: Double;
+  const AAviso: string);
+var
+  bPrimera: Boolean;
+begin
+  bPrimera := not FModelo.HayEnEspera;
+  FModelo.PonerEnEspera(AClave, AValor);
+  FCfg.AlEsperarDatoCabecera();
+  if bPrimera then
+    ShowMessageDiferido_fza(AAviso);
+end;
+
+function TGridPivoteVenta.DejarLineaACero(ADs: TDataSet;
+  out ALinea: string): Double;
+begin
+  if ADs.State = dsInsert then
+  begin
+    Result := CampoFloat(ADs, FCfg.FieldCantidadPedida);
+    PonerFloat(ADs, FCfg.FieldCantidadPedida, 0);
+    ADs.Post;
+  end
+  else
+  begin
+    // El código ya estaba en el documento: se le sumaba una unidad.
+    Result := 1;
+    ADs.Cancel;
+  end;
+  ALinea := CampoTexto(ADs, FCfg.FieldLinea);
+end;
+
+procedure TGridPivoteVenta.DejarLineaEnEspera(const ALinea: string;
+  AUnidades: Double; const AAviso: string);
+var
+  iClave: Int64;
+begin
+  if FModelo.ClaveDeLineaReal(ALinea, iClave) then
+  begin
+    DejarEnEspera(iClave, AUnidades +
+      FModelo.ValorCantidadBanda(iClave, bpvPedida), AAviso);
+    RecargarYPublicar;
+  end;
+end;
+
+procedure TGridPivoteVenta.GrabarEnEspera(ALineaBase: Integer);
+var
+  oPar: TPair<Int64, Double>;
+begin
+  for oPar in FModelo.CantidadesEnEspera do
+    if (ALineaBase = 0) or
+       (LineaBaseDesdeClaveCelda(oPar.Key) = ALineaBase) then
+    begin
+      GrabarCantidadCelda(oPar.Key, oPar.Value, bpvPedida);
+      FModelo.QuitarDeEspera(oPar.Key);
+    end;
+end;
+
+procedure TGridPivoteVenta.ConfirmarCantidadesEnEspera;
+begin
+  if FModelo.HayEnEspera and not FEstado.GuardandoCantidad then
+  begin
+    try
+      GrabarEnEspera(0);
+    finally
+      RecargarYPublicar;
+    end;
+  end;
+end;
+
+procedure TGridPivoteVenta.DescartarCantidadesEnEspera;
+begin
+  if FModelo.HayEnEspera then
+  begin
+    FModelo.VaciarEspera;
+    RecargarYPublicar;
+  end;
+end;
+
+function TGridPivoteVenta.HayCantidadesEnEspera: Boolean;
+begin
+  Result := FModelo.HayEnEspera;
 end;
 
 function TGridPivoteVenta.BorrarLineasGrupo(
@@ -1063,6 +1248,7 @@ begin
             oDs.Delete;
             Inc(Result);
           end;
+        FModelo.QuitarGrupoDeEspera(ALineaBase);
       finally
         try
           oDs.Filtered := bFiltrado;
@@ -1084,6 +1270,7 @@ end;
 
 procedure TGridPivoteVenta.CancelarEdicionPendiente;
 begin
+  FModelo.VaciarEspera;
   FPresentacion.FinalizarAlta;
   RecargarYPublicar;
 end;
@@ -1393,8 +1580,8 @@ var
   oValidador: IArticulosValidador;
   oRes: TArtResolucionEntrada;
   oDs: TDataSet;
-  sSku, sLinea: string;
-  rPrecio: Double;
+  sAviso, sSku, sLinea: string;
+  rEnEspera, rPrecio: Double;
   bPrecio, bLineaVacia, bSeguir, bSemillaHorizontal: Boolean;
   bLineaPropia: Boolean;
 begin
@@ -1445,52 +1632,70 @@ begin
           bPrecio := True;
         end;
         oDs := CdsLineas;
+        rEnEspera := 0;
         bLineaPropia := FCfg.AnadirLineaNoAcumula and
           FPresentacion.AltaPendiente and (not bSemillaHorizontal);
-        if (not bLineaPropia) and
-           LocalizarLineaSku(sSku, rPrecio, bPrecio, sLinea) then
-        begin
-          oDs.Filtered := False;
-          if not bSemillaHorizontal then
+        try
+          if (not bLineaPropia) and
+             LocalizarLineaSku(sSku, rPrecio, bPrecio, sLinea) then
           begin
-            if not (oDs.State in dsEditModes) then
-              oDs.Edit;
-            PonerFloat(oDs, FCfg.FieldCantidadPedida,
-              CampoFloat(oDs, FCfg.FieldCantidadPedida) + 1);
-            oDs.Post;
-          end;
-        end
-        else
-        begin
-          if Assigned(FCfg.OnCrearLineaSku) then
-          begin
-            if oDs.Filtered then
-              oDs.Filtered := False;
-            bLineaVacia := (oDs.State = dsInsert) and
-              (CampoTexto(oDs, FCfg.FieldArt) = '') and
-              (CampoTexto(oDs, FCfg.FieldSku) = '');
-            if not bLineaVacia then
-              oDs.Append;
-            // Algunos hosts completan y publican la linea dentro del
-            // callback; los campos requeridos deben preceder a ese Post.
-            PrepararLineaSku(oDs, oRes.CodigoArticulo, sSku);
-            FCfg.OnCrearLineaSku(sSku);
-            if oDs.State in dsEditModes then
+            oDs.Filtered := False;
+            if not bSemillaHorizontal then
             begin
-              if bSemillaHorizontal then
-              begin
-                // La fila enlazada sostiene el grupo hasta que se edita
-                // una talla; totales y movimientos ignoran cantidades cero.
-                PonerFloat(oDs, FCfg.FieldCantidadPedida, 0);
-                PonerFloat(oDs, FCfg.FieldCantidadEntregada, 0);
-                PonerFloat(oDs, FCfg.FieldCantidadAAlbaranar, 0);
-              end;
+              if not (oDs.State in dsEditModes) then
+                oDs.Edit;
+              PonerFloat(oDs, FCfg.FieldCantidadPedida,
+                CampoFloat(oDs, FCfg.FieldCantidadPedida) + 1);
               oDs.Post;
             end;
+          end
+          else
+          begin
+            if Assigned(FCfg.OnCrearLineaSku) then
+            begin
+              if oDs.Filtered then
+                oDs.Filtered := False;
+              bLineaVacia := (oDs.State = dsInsert) and
+                (CampoTexto(oDs, FCfg.FieldArt) = '') and
+                (CampoTexto(oDs, FCfg.FieldSku) = '');
+              if not bLineaVacia then
+                oDs.Append;
+              // Algunos hosts completan y publican la linea dentro del
+              // callback; los campos requeridos deben preceder a ese Post.
+              PrepararLineaSku(oDs, oRes.CodigoArticulo, sSku);
+              FCfg.OnCrearLineaSku(sSku);
+              if oDs.State in dsEditModes then
+              begin
+                if bSemillaHorizontal then
+                begin
+                  // La fila enlazada sostiene el grupo hasta que se edita
+                  // una talla; totales y movimientos ignoran cantidades
+                  // cero.
+                  PonerFloat(oDs, FCfg.FieldCantidadPedida, 0);
+                  PonerFloat(oDs, FCfg.FieldCantidadEntregada, 0);
+                  PonerFloat(oDs, FCfg.FieldCantidadAAlbaranar, 0);
+                end;
+                oDs.Post;
+              end;
+            end;
+          end;
+        except
+          // La línea se quedaba sin grabar en el editor y cada cambio de
+          // foco volvía a leer el código y sumaba otra unidad
+          // (FZ-ISSUE-2282).
+          on E: EDatoCabeceraPendienteBBDD do
+          begin
+            if not Assigned(FCfg.AlEsperarDatoCabecera) or
+               not (oDs.State in dsEditModes) then
+              raise;
+            sAviso := E.Message;
+            rEnEspera := DejarLineaACero(oDs, sLinea);
           end;
         end;
         FPresentacion.FinalizarAlta;
         RecargarYPublicar;
+        if rEnEspera > 0 then
+          DejarLineaEnEspera(sLinea, rEnEspera, sAviso);
         Result := True;
       end;
     end
@@ -1518,7 +1723,19 @@ begin
       Result := False;
     end
     else
-      Result := PersistirCantidadCelda(AClave, AValor, ABanda);
+    begin
+      try
+        Result := PersistirCantidadCelda(AClave, AValor, ABanda);
+      except
+        on E: EDatoCabeceraPendienteBBDD do
+        begin
+          if not Assigned(FCfg.AlEsperarDatoCabecera) or
+             (ABanda <> bpvPedida) then
+            raise;
+          DejarEnEspera(AClave, AValor, E.Message);
+        end;
+      end;
+    end;
   end;
 end;
 
@@ -1574,6 +1791,7 @@ var
   oCampo: TField;
   aLineas: TArray<string>;
   i: Integer;
+  rPrecioAnterior: Double;
   bFiltrado: Boolean;
 begin
   oDs := CdsLineas;
@@ -1601,9 +1819,14 @@ begin
         for i := 0 to High(aLineas) do
           if oDs.Locate(FCfg.FieldLinea, aLineas[i], []) then
           begin
+            rPrecioAnterior := CampoFloat(oDs, FCfg.FieldPrecioBase);
             oDs.Edit;
             try
               oCampo.Value := AValor;
+              if SameText(ACampo, FCfg.FieldPrecioBase) or
+                 (CampoFloat(oDs, FCfg.FieldPrecioBase) <>
+                  rPrecioAnterior) then
+                AnotarPrecioEscrito(aLineas[i]);
               oDs.Post;
             except
               if oDs.State in dsEditModes then

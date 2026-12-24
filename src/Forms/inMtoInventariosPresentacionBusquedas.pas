@@ -26,12 +26,14 @@ uses
 function BuscarArticuloInventario(
   const ABusquedas: IBusquedasInventario;
   const ABusquedaVisual: IBusquedaVisual;
-  AFormularioPadre: TCustomForm): string;
+  AFormularioPadre: TCustomForm;
+  AConCostes: Boolean): string;
 function BuscarSkuInventario(
   const ABusquedas: IBusquedasInventario;
   const ABusquedaVisual: IBusquedaVisual;
   const ACodigoAlmacen: string;
-  AFormularioPadre: TCustomForm): string;
+  AFormularioPadre: TCustomForm;
+  AConCostes: Boolean): string;
 
 implementation
 
@@ -62,13 +64,14 @@ end;
 function BuscarArticuloInventario(
   const ABusquedas: IBusquedasInventario;
   const ABusquedaVisual: IBusquedaVisual;
-  AFormularioPadre: TCustomForm): string;
+  AFormularioPadre: TCustomForm;
+  AConCostes: Boolean): string;
 var
   oResultado: IResultadoConsultaInventario;
   oDatos: TDataSet;
 begin
   Result := '';
-  oResultado := ABusquedas.ConsultarArticulos;
+  oResultado := ABusquedas.ConsultarArticulos(AConCostes);
   oDatos := oResultado.DataSet;
   ConfigurarCampoBusqueda(oDatos.FindField('CODIGO_ART_ART'),
     SCaptionCodigoBusquedaInventario, '');
@@ -98,13 +101,14 @@ function BuscarSkuInventario(
   const ABusquedas: IBusquedasInventario;
   const ABusquedaVisual: IBusquedaVisual;
   const ACodigoAlmacen: string;
-  AFormularioPadre: TCustomForm): string;
+  AFormularioPadre: TCustomForm;
+  AConCostes: Boolean): string;
 var
   oResultado: IResultadoConsultaInventario;
   oDatos: TDataSet;
 begin
   Result := '';
-  oResultado := ABusquedas.ConsultarSkus(ACodigoAlmacen);
+  oResultado := ABusquedas.ConsultarSkus(ACodigoAlmacen, AConCostes);
   oDatos := oResultado.DataSet;
   ConfigurarCampoBusqueda(oDatos.FindField('CODIGO_UNIDAD_SKU'),
     SCaptionSkuBusquedaInventario, '');

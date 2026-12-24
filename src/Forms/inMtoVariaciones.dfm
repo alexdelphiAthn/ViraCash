@@ -221,6 +221,7 @@
                   Navigator.Visible = True
                   DataController.DataModeController.SmartRefresh = True
                   OptionsBehavior.AlwaysShowEditor = True
+                  OptionsBehavior.FocusCellOnTab = True
                   OptionsBehavior.GoToNextCellOnEnter = True
                   OptionsBehavior.ImmediateEditor = True
                   OptionsCustomize.ColumnGrouping = False

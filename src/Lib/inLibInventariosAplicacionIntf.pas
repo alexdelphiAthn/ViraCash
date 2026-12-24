@@ -150,9 +150,11 @@ type
 
   IBusquedasInventario = interface
     ['{D5A1F082-6C39-4B7E-A0D2-8F41C6B93E57}']
-    function ConsultarArticulos: IResultadoConsultaInventario;
-    function ConsultarSkus(
-      const ACodigoAlmacen: string): IResultadoConsultaInventario;
+    // Sin costes, la consulta no trae última compra ni precio medio.
+    function ConsultarArticulos(
+      AConCostes: Boolean): IResultadoConsultaInventario;
+    function ConsultarSkus(const ACodigoAlmacen: string;
+      AConCostes: Boolean): IResultadoConsultaInventario;
   end;
 
 implementation

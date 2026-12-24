@@ -205,7 +205,7 @@ var
   formulario: TfrmMtoSearch;
   oResultado: IResultadoConsultaCaja;
 begin
-  oResultado := FRepositorioConsultas.ConsultarEmpleados;
+  oResultado := FRepositorioConsultas.ConsultarEmpleados(FAlmacen);
   formulario := TfrmMtoSearch.Create(nil);
   try
     formulario.Caption := STituloBusquedaEmpleados;
@@ -240,7 +240,7 @@ var
   oEmpleado: TEmpleadoCaja;
 begin
   Result := ResolverEmpleadoOperacionCaja(
-    FRepositorioConsultas, btnEmpleado.Text, oEmpleado);
+    FRepositorioConsultas, btnEmpleado.Text, FAlmacen, oEmpleado);
   FCodigoEmpleado := oEmpleado.Codigo;
   if Result then
     lblEmpleadoNombre.Caption := oEmpleado.Nombre

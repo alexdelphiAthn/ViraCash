@@ -157,6 +157,10 @@ function BuscarOperacionCajaVacia: IOperacionCaja;
 function BuscarOperacionCajaPendiente(APropietario,
   AExcluir: TCustomForm; const AEmpresa, AAlmacen,
   ACaja: string): IOperacionCaja;
+// Trae la venta pendiente de la caja y oculta la operación vacía que
+// tuviera delante. False si no hay ninguna pendiente.
+function MostrarOperacionCajaPendiente(APropietario: TCustomForm;
+  const AEmpresa, AAlmacen, ACaja: string): Boolean;
 function BuscarOperacionCajaVisible: IOperacionCaja;
 procedure ReactivarOperacionCajaVisible;
 function HayOperacionesCajaPendientes: Boolean;
@@ -225,6 +229,33 @@ begin
       if (Result = nil) or
          (Formulario.Tag < Result.FormularioCaja.Tag) then
         Result := Operacion;
+  end;
+end;
+
+// FZ-ISSUE-2271: F5 oculta la operación que se deja a medias. Al entrar
+// en Ventas se quedaba delante la siguiente, aunque estuviera vacía.
+function MostrarOperacionCajaPendiente(APropietario: TCustomForm;
+  const AEmpresa, AAlmacen, ACaja: string): Boolean;
+var
+  Formulario, Vacia: TCustomForm;
+  Pendiente, Visible: IOperacionCaja;
+begin
+  Pendiente := BuscarOperacionCajaPendiente(APropietario, nil,
+    AEmpresa, AAlmacen, ACaja);
+  Result := Assigned(Pendiente);
+  if Result then
+  begin
+    Vacia := nil;
+    Visible := BuscarOperacionCajaVisible;
+    if Assigned(Visible) and not Visible.TieneTrabajoPendiente then
+      Vacia := Visible.FormularioCaja;
+    Formulario := Pendiente.FormularioCaja;
+    Formulario.WindowState := wsNormal;
+    Formulario.Show;
+    Formulario.BringToFront;
+    if Assigned(Vacia) and (Vacia <> Formulario) and
+       (Vacia.PopupParent = APropietario) then
+      Vacia.Hide;
   end;
 end;
 

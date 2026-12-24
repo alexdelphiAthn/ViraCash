@@ -12,7 +12,7 @@ implementation
 
 uses
   System.SysUtils, Data.DB, System.Generics.Collections,
-  UniDataBalanceUnidades;
+  UniDataBalanceUnidades, UniDataBalanceComplementos;
 
 type
   TResultadoInformeBalanceTallasUniDAC = class(
@@ -80,6 +80,7 @@ function TRepositorioInformeBalanceTallasUniDAC.Preparar(
 ): IResultadoInformeBalanceTallas;
 var
   oConsulta: TUniQuery;
+  oDatos: TDataSet;
 begin
   oConsulta := TUniQuery.Create(nil);
   try
@@ -104,11 +105,22 @@ begin
     oConsulta.ParamByName('pN3').AsString := ACriterios.Nivel3;
     oConsulta.ParamByName('pNFAM').AsInteger := ACriterios.NivelFamilia;
     oConsulta.Open;
-    Result := TResultadoInformeBalanceTallasUniDAC.Create(
-      oConsulta, PrecargarUnidadesBalance(FConexion, oConsulta));
-  except
+    if ACriterios.VerCostes then
+    begin
+      oDatos := oConsulta;
+      oConsulta := nil;
+    end
+    else
+      oDatos := BalanceSinCostes(oConsulta);
+    try
+      Result := TResultadoInformeBalanceTallasUniDAC.Create(
+        oDatos, PrecargarUnidadesBalance(FConexion, oDatos));
+    except
+      oDatos.Free;
+      raise;
+    end;
+  finally
     FreeAndNil(oConsulta);
-    raise;
   end;
 end;
 

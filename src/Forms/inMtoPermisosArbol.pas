@@ -90,7 +90,6 @@ type
     procedure AgregarConsultoria;
     procedure AnadirAccionesPantalla(AParent: TcxTreeListNode;
                                      const ACall: string);
-    function  EsPantallaMto(const AUnitForm: string): Boolean;
     function  NuevoNodo(AParent: TcxTreeListNode;
                         const ANombre, ACodigo: string): TcxTreeListNode;
     function  TituloCategoria(const ACodigo: string): string;
@@ -121,6 +120,7 @@ type
     procedure tlPermisosKeyDown(Sender: TObject; var Key: Word;
                                 Shift: TShiftState);
   public
+    class function EsPantallaMto(const AUnitForm: string): Boolean; static;
     procedure CrearTablaPrincipal; override;
     procedure ResetForm; override;
     destructor Destroy; override;
@@ -130,7 +130,7 @@ implementation
 
 uses
   inLibMensajesVcl,
-  System.StrUtils, System.Rtti, inLibMsgConfiguracion,
+  System.StrUtils, System.Rtti, System.Types, inLibMsgConfiguracion,
   UniDataPermisosAdminRepositorio, UniDataPaginasExtension,
   inLibIdiomaConsultoria, inLibFichaConsultoria;
 
@@ -161,8 +161,8 @@ begin
   pnlTopPage.Visible  := False;
   btnGrabar.Visible   := False;
   btnCancelar.Visible := False;
-  lblTablaOrigen.Visible := False;
-  lblEditMode.Visible := False;
+  pnlDataSetName.Visible := False;
+  pnStateDataSet.Visible := False;
   btnPermitirRama.Hint := SHintPermitirRama;
   btnDenegarRama.Hint := SHintDenegarRama;
   btnHeredarRama.Hint := SHintHeredarRama;
@@ -422,7 +422,8 @@ begin
   end;
 end;
 
-function TfrmMtoPermisosArbol.EsPantallaMto(const AUnitForm: string): Boolean;
+class function TfrmMtoPermisosArbol.EsPantallaMto(
+  const AUnitForm: string): Boolean;
 var
   ctx: TRttiContext;
   lType: TRttiType;
@@ -532,10 +533,7 @@ begin
   begin
     cbbSujeto.ItemIndex := 0;
     cbbOrigen.ItemIndex := 0;
-    if Length(FSujetos) > 1 then
-      cbbDestino.ItemIndex := 1
-    else
-      cbbDestino.ItemIndex := 0;
+    cbbDestino.ItemIndex := -1;
   end;
 end;
 
@@ -925,7 +923,8 @@ begin
         sFiltro := SInfoAlcanceTodosPermisos;
       msg := Format(SPreguntaCopiarPermisos,
                     [org.Nombre, dst.Nombre, sModo, sFiltro]);
-      if MessageDlg_fza(msg, mtConfirmation, [mbYes, mbNo], 0) = mrYes then
+      if MessageDlg_fza(msg, mtConfirmation, [mbYes, mbNo], 0,
+        mbNo) = mrYes then
       begin
         Screen.Cursor := crHourGlass;
         try
@@ -951,8 +950,9 @@ procedure TfrmMtoPermisosArbol.tlPermisosMouseUp(Sender: TObject;
 begin
   if Button = mbLeft then
   begin
+    FtlPermisos.HitTest.Recalculate(Point(X, Y));
     if (FtlPermisos.HitTest.HitColumn = FColPermitido) and
-       (FtlPermisos.HitTest.HitNode = FtlPermisos.FocusedNode) then
+       Assigned(FtlPermisos.HitTest.HitNode) then
       AlternarHoja(FtlPermisos.HitTest.HitNode);
   end;
 end;

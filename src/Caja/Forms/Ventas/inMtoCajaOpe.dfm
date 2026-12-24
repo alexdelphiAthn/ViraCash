@@ -638,6 +638,7 @@
             Properties.ListFieldItem = dbtvBusqINPUT_BUSQUEDA
             Properties.OnCloseUp = tvArticuloPropertiesCloseUp
             Properties.OnValidate = tvArticuloPropertiesValidate
+            OnGetDisplayText = tvArticuloGetDisplayText
             OnGetProperties = tvArticuloGetProperties
             Width = 135
           end

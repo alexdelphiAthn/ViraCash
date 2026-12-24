@@ -715,6 +715,15 @@ begin
   Result := Result + ')';
 end;
 
+const
+  // Empresa, almacén y caja del documento (véase FZ-ISSUE-2239).
+  SQL_EMPRESA_EMISORA =
+    'COALESCE(rx.CODIGO_EMP_FAC, o.CODIGO_EMP_OPCAJA)';
+  SQL_ALMACEN_EMISOR =
+    'COALESCE(rx.CODIGO_ALM_FAC, o.CODIGO_ALM_OPCAJA)';
+  SQL_CAJA_EMISORA =
+    'COALESCE(rx.CODIGO_CAJA_FAC, o.CODIGO_CAJA_OPCAJA)';
+
 procedure TRepositorioInformesCajaUniDAC.AnadirCabeceraOperacionesVenta(
   ALineas: TStrings);
 begin
@@ -723,13 +732,15 @@ begin
     ' AS HORA_OPERACION,');
   ALineas.Add('       DATE(:pDESDE) AS FECHA_DESDE,');
   ALineas.Add('       DATE(:pHASTA) AS FECHA_HASTA,');
-  ALineas.Add('       o.CODIGO_EMP_OPCAJA,');
-  ALineas.Add('       o.CODIGO_ALM_OPCAJA,');
-  ALineas.Add('       o.CODIGO_CAJA_OPCAJA,');
-  ALineas.Add('       CONCAT(o.CODIGO_EMP_OPCAJA, ''/'',');
-  ALineas.Add('              o.CODIGO_ALM_OPCAJA, ''/'',');
-  ALineas.Add('              o.CODIGO_CAJA_OPCAJA) AS CLAVE_CAJA,');
-  ALineas.Add('       o.NUMERO_OPERACION_OPCAJA,');
+  ALineas.Add('       ' + SQL_EMPRESA_EMISORA + ' AS CODIGO_EMP_OPCAJA,');
+  ALineas.Add('       ' + SQL_ALMACEN_EMISOR + ' AS CODIGO_ALM_OPCAJA,');
+  ALineas.Add('       ' + SQL_CAJA_EMISORA + ' AS CODIGO_CAJA_OPCAJA,');
+  ALineas.Add('       CONCAT(' + SQL_EMPRESA_EMISORA + ', ''/'',');
+  ALineas.Add('              ' + SQL_ALMACEN_EMISOR + ', ''/'',');
+  ALineas.Add('              ' + SQL_CAJA_EMISORA + ') AS CLAVE_CAJA,');
+  ALineas.Add('       COALESCE(rx.NUMERO_OPERACION_FAC,');
+  ALineas.Add('         o.NUMERO_OPERACION_OPCAJA)');
+  ALineas.Add('         AS NUMERO_OPERACION_OPCAJA,');
   ALineas.Add('       fl.LINEA_FACLIN,');
   ALineas.Add('       fl.CODIGO_ART_FACLIN AS ARTICULO,');
 end;
@@ -828,7 +839,7 @@ begin
   // FZ-ISSUE-1136: en un cambio todas las líneas cuelgan de la fila VE;
   // la línea devuelta se identifica como DV. La aplicación de anticipos
   // sigue siendo parte del documento de venta.
-  ALineas.Add('       CONCAT_WS(''.'', o.CODIGO_EMP_OPCAJA,');
+  ALineas.Add('       CONCAT_WS(''.'', ' + SQL_EMPRESA_EMISORA + ',');
   ALineas.Add('                 CASE WHEN o.TIPO_OPERACION_OPCAJA IN');
   ALineas.Add('                        (''VE'', ''DV'')');
   ALineas.Add('                       AND COALESCE(fl.TOTAL_FACLIN, 0) < 0');
@@ -842,6 +853,17 @@ begin
   ALineas.Add('   (SELECT a.TIPO_CANTIDAD_ART FROM fza_articulos a');
   ALineas.Add('    WHERE a.CODIGO_ART_ART = fl.CODIGO_ART_FACLIN), '''')');
   ALineas.Add('   AS UNIDAD_CANTIDAD,');
+  // FZ-ISSUE-2240: ticket o factura que rectifica la devolución.
+  ALineas.Add(' COALESCE((SELECT GROUP_CONCAT(DISTINCT');
+  ALineas.Add('     CONCAT_WS(''.'', ro.SERIE_FAC_ORIGEN_FACREL,');
+  ALineas.Add('       ro.NUMERO_FAC_ORIGEN_FACREL)');
+  ALineas.Add('     ORDER BY ro.ID_FACREL SEPARATOR '', '')');
+  ALineas.Add('    FROM fza_facturas_relaciones ro');
+  ALineas.Add('    WHERE ro.SERIE_FAC_FACREL = o.SERIE_FAC_OPCAJA');
+  ALineas.Add('      AND ro.NUMERO_FAC_FACREL = o.NUMERO_FAC_OPCAJA');
+  ALineas.Add('      AND ro.TIPO_RELACION_FACREL = ''RECTIFICA''), '''')');
+  ALineas.Add('   AS DOCUMENTO_ORIGEN,');
+  ALineas.Add(' 0 AS UNIDADES_PRESTADAS, 0 AS VALOR_PRESTADO,');
   // FZ-ISSUE-1126: los totales del informe no suman los préstamos.
   ALineas.Add(' 0 AS ES_PRESTAMO');
 end;
@@ -854,6 +876,14 @@ begin
   ALineas.Add('    ON fl.SERIE_FAC_FACLIN = o.SERIE_FAC_OPCAJA');
   ALineas.Add('   AND fl.NUMERO_FAC_FACLIN = o.NUMERO_FAC_OPCAJA');
   ALineas.Add('   AND fl.CODIGO_EMP_FACLIN = o.CODIGO_EMP_OPCAJA');
+  // FZ-ISSUE-2239: la devolución de una venta de otra empresa la emite
+  // esa empresa en la caja 99 de su tienda. El documento figura allí.
+  ALineas.Add('  LEFT JOIN fza_facturas rx');
+  ALineas.Add('    ON rx.SERIE_FAC = o.SERIE_FAC_OPCAJA');
+  ALineas.Add('   AND rx.NUMERO_FAC = o.NUMERO_FAC_OPCAJA');
+  ALineas.Add('   AND rx.CODIGO_EMP_FAC <> o.CODIGO_EMP_OPCAJA');
+  ALineas.Add('   AND rx.CODIGO_CAJA_FAC = ''99''');
+  ALineas.Add('   AND o.TIPO_OPERACION_OPCAJA = ''DV''');
   AnadirProveedorOperacionesVenta(ALineas);
 end;
 
@@ -1030,20 +1060,20 @@ begin
   ALineas.Add('   fl.CODIGO_CAJA_DEP), fl.NUMERO_OPERACION_DEP,');
   ALineas.Add(' fl.ID_DEPOSITO_DEP, fl.CODIGO_ART_FACLIN AS ARTICULO,');
   AnadirAtributosOperacionesVenta(ALineas);
-  ALineas.Add(' fl.CANTIDAD_ORIGINAL_DEP AS CANTIDAD,');
-  ALineas.Add(' ROUND(fl.PRECIO_VENTA_DEP *');
-  ALineas.Add('   fl.CANTIDAD_ORIGINAL_DEP, 2) AS BRUTO,');
-  ALineas.Add(' 0 AS PORCENTAJE_DTO,');
-  ALineas.Add(' ROUND(fl.PRECIO_VENTA_DEP *');
-  ALineas.Add('   fl.CANTIDAD_ORIGINAL_DEP, 2)');
-  ALineas.Add('   AS NETO_ARTICULO,');
+  // FZ-ISSUE-2241: el préstamo no es venta. Su cantidad y su valor van en
+  // columnas propias para que las de venta sumen lo mismo que los totales.
+  ALineas.Add(' 0 AS CANTIDAD, 0 AS BRUTO,');
+  ALineas.Add(' 0 AS PORCENTAJE_DTO, 0 AS NETO_ARTICULO,');
   ALineas.Add(' 0 AS INGRESOS, fl.VENDEDOR,');
   ALineas.Add(' ''CREDITO'' AS FORMA_PAGO,');
   ALineas.Add(' CONCAT(''PRÉSTAMO (no suma) '', ' +
     'fl.ID_DEPOSITO_DEP) AS DOCUMENTO,');
   ALineas.Add(' COALESCE((SELECT a.TIPO_CANTIDAD_ART FROM fza_articulos a');
   ALineas.Add('   WHERE a.CODIGO_ART_ART = fl.CODIGO_ART_FACLIN), '''')');
-  ALineas.Add('   AS UNIDAD_CANTIDAD,');
+  ALineas.Add('   AS UNIDAD_CANTIDAD, '''' AS DOCUMENTO_ORIGEN,');
+  ALineas.Add(' fl.CANTIDAD_ORIGINAL_DEP AS UNIDADES_PRESTADAS,');
+  ALineas.Add(' ROUND(fl.PRECIO_VENTA_DEP *');
+  ALineas.Add('   fl.CANTIDAD_ORIGINAL_DEP, 2) AS VALOR_PRESTADO,');
   ALineas.Add(' fl.ES_PRESTAMO');
   ALineas.Add(' FROM (SELECT d.ID_DEPOSITO_DEP, d.CODIGO_EMP_DEP,');
   ALineas.Add(' d.CODIGO_ALM_DEP, d.CODIGO_CAJA_DEP, d.NUMERO_OPERACION_DEP,');
@@ -1104,10 +1134,21 @@ function TRepositorioInformesCajaUniDAC.ConstruirSqlOperacionesVenta(
   const ASolicitud: TSolicitudOperacionesVentaCaja): string;
 var
   slSQL: TStringList;
-  FiltroUbicaciones: string;
+  FiltroUbicaciones, FiltroVentas: string;
   FiltrarDetalle: Boolean;
 begin
   FiltroUbicaciones := ConstruirFiltroUbicaciones(ASolicitud.Ubicaciones);
+  FiltroVentas := FiltroUbicaciones;
+  // Las operaciones de un arqueo son las de la caja que lo grabó.
+  if ASolicitud.CodigoArqueo = '' then
+  begin
+    FiltroVentas := StringReplace(FiltroVentas, 'o.CODIGO_EMP_OPCAJA',
+      SQL_EMPRESA_EMISORA, [rfReplaceAll]);
+    FiltroVentas := StringReplace(FiltroVentas, 'o.CODIGO_ALM_OPCAJA',
+      SQL_ALMACEN_EMISOR, [rfReplaceAll]);
+    FiltroVentas := StringReplace(FiltroVentas, 'o.CODIGO_CAJA_OPCAJA',
+      SQL_CAJA_EMISORA, [rfReplaceAll]);
+  end;
   FiltrarDetalle := (ASolicitud.Talla <> '') or
     (ASolicitud.Color <> '') or (ASolicitud.Copa <> '') or
     (ASolicitud.CodigoEmpleado <> '');
@@ -1121,7 +1162,7 @@ begin
     AnadirOrigenOperacionesVenta(slSQL);
     AnadirColoresOperacionesVenta(slSQL);
     AnadirPagosOperacionesVenta(slSQL);
-    AnadirFiltrosOperacionesVenta(slSQL, FiltroUbicaciones);
+    AnadirFiltrosOperacionesVenta(slSQL, FiltroVentas);
     if ASolicitud.NombreAtributo <> '' then
       slSQL.Add(SqlFiltroAtributoOperacion);
     if ASolicitud.CodigoArqueo <> '' then

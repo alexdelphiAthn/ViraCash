@@ -126,6 +126,17 @@ begin
       FAlmacenes[Indice].Nombre);
   if Length(FAlmacenes) = 1 then
     FDestino.ItemIndex := 0;
+  if Length(FAlmacenes) = 0 then
+  begin
+    FDestino.Visible := False;
+    Etiqueta := TcxLabel.Create(Self);
+    Etiqueta.Parent := Cabecera;
+    Etiqueta.AutoSize := False;
+    Etiqueta.Properties.WordWrap := True;
+    Etiqueta.Caption := SAvisoRetiradaSinAlmacenTaras;
+    Etiqueta.SetBounds(ScaleValue(120), ScaleValue(42), ScaleValue(680),
+      ScaleValue(38));
+  end;
   Etiqueta := TcxLabel.Create(Self);
   Etiqueta.Parent := Cabecera;
   Etiqueta.Caption := SDestinoTicketRetirada;
@@ -208,6 +219,8 @@ begin
     Result := False;
     try
       Recoger;
+      if Length(FAlmacenes) = 0 then
+        raise Exception.Create(SAvisoRetiradaSinAlmacenTaras);
       Error := ValidarOrdenRetirada(FOrden);
       if Error <> '' then
         raise Exception.Create(Error);

@@ -68,6 +68,7 @@ type
     procedure ExportarExcelBalance(Sender: TObject);
     // Handler de OnBeforePrint: fotos + ocultar bandas de grupo inactivas.
     procedure ReportBeforePrint(Component: TfrxReportComponent);
+    procedure ReportAfterPrint(Component: TfrxReportComponent);
     procedure FormatearCantidadBalance(AMemo: TfrxMemoView);
     // Precarga en bloque las fotos de los artículos del resultado (1 consulta).
     procedure PrecargarFotosArticulos;
@@ -77,6 +78,7 @@ type
     procedure AvisarProgresoExcel(AFila, ATotal: Integer);
   protected
     function FiltrosUsados: TFiltrosReport; override;
+    function AbarcaTodasLasEmpresas: Boolean; override;
     procedure DescribirSelecciones(
       AResumen: TResumenSeleccionesInforme); override;
     procedure DoShow; override;
@@ -100,9 +102,15 @@ uses
   dxSpreadSheet, inLibFotos,
   UniDataInformeBalanceSinTallasRepositorio,
   inLibBalanceResumenInforme, inLibInformeTabular,
-  inLibResumenSeleccionesVcl, UniDataColumnasDocumentoRepositorio;
+  inLibResumenSeleccionesVcl, UniDataColumnasDocumentoRepositorio,
+  inLibPermisosIntf;
 
 { TfrmPrintBalanceSinTallas }
+
+function TfrmPrintBalanceSinTallas.AbarcaTodasLasEmpresas: Boolean;
+begin
+  Result := True;
+end;
 
 function TfrmPrintBalanceSinTallas.FiltrosUsados: TFiltrosReport;
 begin
@@ -174,6 +182,8 @@ begin
   FchkResumen.SetBounds(500, 16, 430, 28);
   FchkResumen.Caption := SInformeResumenColumnas;
   FchkResumen.Properties.OnEditValueChanged := CambiarResumen;
+  // El resumen compara costes y resultado: sin ese permiso no se ofrece.
+  FchkResumen.Visible := PuedeVerCostes(Permisos);
 end;
 
 procedure TfrmPrintBalanceSinTallas.CambiarResumen(Sender: TObject);
@@ -340,6 +350,7 @@ begin
   criterios.Nivel2 := NivelN(1);
   criterios.Nivel3 := NivelN(2);
   criterios.NivelFamilia := NivelFamilia;
+  criterios.VerCostes := PuedeVerCostes(Permisos);
   if FRepositorioBalance = nil then
     FRepositorioBalance := CrearRepositorioInformeBalanceSinTallasUniDAC(
       ConexionPrincipal);
@@ -369,6 +380,7 @@ begin
     CrearInformeTabular(frxrprt1, FInformeResumen,
       SInformeTituloResumenBalance, ColumnasResumenBalance);
     frxrprt1.OnBeforePrint := nil;
+    frxrprt1.OnAfterPrint := nil;
   end
   else
   begin
@@ -381,10 +393,13 @@ begin
     // movimientos) salen en rojo.
     ResaltarAvisosBalance(frxrprt1, fxdsBalance);
     MostrarLotesBalance(frxrprt1, fxdsBalance, FResultadoBalance.DataSet);
+    ExplicarAvisosBalance(frxrprt1);
     // Sustituimos el OnBeforePrint del base (fotos) por el nuestro, que
     // encadena
     // las fotos y oculta las bandas de grupo de los niveles inactivos.
     frxrprt1.OnBeforePrint := ReportBeforePrint;
+    frxrprt1.OnAfterPrint := ReportAfterPrint;
+    AnularGrupoFamiliaBalance(frxrprt1);
     // Precarga de fotos a nivel artículo en UNA consulta (evita el N+1).
     PrecargarFotosArticulos;
   end;
@@ -426,6 +441,13 @@ begin
       FreeAndNil(slCod);
     end;
   end;
+end;
+
+procedure TfrmPrintBalanceSinTallas.ReportAfterPrint(
+  Component: TfrxReportComponent);
+begin
+  if FResultadoBalance <> nil then
+    UnirTitulosBalance(frxrprt1, Component, FResultadoBalance.DataSet);
 end;
 
 procedure TfrmPrintBalanceSinTallas.ReportBeforePrint(
@@ -563,7 +585,7 @@ begin
     IniciarEspera(SCaptionEsperaGenerandoHojaCalculo);
     ExportarBalanceSinTallasExcel(
       fPreview.dxSpreadSheet1, FResultadoBalance.DataSet, FotosArticulos,
-      AvisarProgresoExcel, LineasResumenSelecciones,
+      AvisarProgresoExcel, LineasResumenSelecciones + [TextoAvisosBalance],
       CrearDecimalesArticuloUniDAC(ConexionPrincipal, UnidadesMedida),
       FUnidadArticuloBalance);
     TerminarEspera;

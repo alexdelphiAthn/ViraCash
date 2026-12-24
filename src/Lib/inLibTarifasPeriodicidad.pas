@@ -40,7 +40,7 @@ function CumplePeriodicidadTarifa(const APeriodos: TPeriodosTarifa;
 implementation
 
 uses
-  System.SysUtils, System.DateUtils, inLibMsgArticulos;
+  System.SysUtils, System.DateUtils, inLibErroresBBDD, inLibMsgArticulos;
 
 function TarifaInicialConPeriodicidad(const ABase, APromocional: string;
   const ARepositorio: IRepositorioPeriodicidadTarifa;
@@ -122,8 +122,7 @@ begin
     Result := Mes * 100 + Dia;
   end;
   if not DiaValido(ATipo, Result) then
-    raise EArgumentException.Create(
-      SPeriodicidadErrorDia);
+    raise EValidacionBBDD.Create(SPeriodicidadErrorDia);
 end;
 
 function TextoDiaPeriodo(ATipo: TTipoPeriodoTarifa; AValor: Integer): string;
@@ -154,12 +153,12 @@ begin
   begin
     if not DiaValido(APeriodos[I].Tipo, APeriodos[I].Desde) or
        not DiaValido(APeriodos[I].Tipo, APeriodos[I].Hasta) then
-      raise EArgumentException.Create(SPeriodicidadErrorRango);
+      raise EValidacionBBDD.Create(SPeriodicidadErrorRango);
     for J := 0 to I - 1 do
       if (APeriodos[I].Tipo = APeriodos[J].Tipo) and
          (APeriodos[I].Desde = APeriodos[J].Desde) and
          (APeriodos[I].Hasta = APeriodos[J].Hasta) then
-        raise EArgumentException.Create(SPeriodicidadErrorDuplicado);
+        raise EValidacionBBDD.Create(SPeriodicidadErrorDuplicado);
   end;
 end;
 

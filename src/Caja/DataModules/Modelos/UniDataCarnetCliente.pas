@@ -651,7 +651,7 @@ end;
 procedure ReducirPrecioCarnet(ALineas: TDataSet; AImporte: Currency);
 var
   nCantidad: Double;
-  nTotal, nPrecio: Currency;
+  nTotal, nPrecio, nObtenido: Currency;
 begin
   if AImporte > 0 then
   begin
@@ -659,14 +659,17 @@ begin
     nTotal := RedondearDecimales(nCantidad *
       ALineas.FieldByName(fpreciva).AsCurrency, 2) - AImporte;
     nPrecio := nTotal / nCantidad;
-    if (nTotal < 0) or
-       (RedondearDecimales(nPrecio * nCantidad, 2) <> nTotal) then
+    // FZ-ISSUE-1916: se compara como Currency. Un Double con céntimos no
+    // coincide con el mismo importe en Currency.
+    nObtenido := RedondearDecimales(nPrecio * nCantidad, 2);
+    if (nTotal < 0) or (nObtenido <> nTotal) then
       raise EValidacionBBDD.Create(
         'No se puede repartir el importe del carnet en esta línea.');
     ALineas.Edit;
     AplicarPrecioRepartido(ALineas, nPrecio);
-    if RedondearDecimales(Abs(ALineas.FieldByName(ftotciva).AsCurrency),
-      2) <> nTotal then
+    nObtenido := RedondearDecimales(
+      Abs(ALineas.FieldByName(ftotciva).AsCurrency), 2);
+    if nObtenido <> nTotal then
       raise EValidacionBBDD.Create(
         'El importe final del carnet difiere del calculado para esta línea.');
     ALineas.Post;

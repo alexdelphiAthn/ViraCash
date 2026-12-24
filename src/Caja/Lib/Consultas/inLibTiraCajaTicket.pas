@@ -51,12 +51,14 @@ type
                                             IRepositorioTiraCajaTicket;
                                             const AEmpresa, AAlmacen,
                                                   ACaja, AOperacion: string);
-    class procedure EscribirFormasPago(ATicket: TTicketTermico;
-                                       const ARepositorio:
-                                       IRepositorioTiraCajaTicket;
-                                       const AEmpresa, AAlmacen,
-                                             ACaja, AOperacion: string);
-    class procedure EscribirOperacion(
+    // Devuelven los pagos de la operación, para totalizarlos al final.
+    class function EscribirFormasPago(ATicket: TTicketTermico;
+                                      const ARepositorio:
+                                      IRepositorioTiraCajaTicket;
+                                      const AEmpresa, AAlmacen,
+                                            ACaja, AOperacion: string):
+                                      TArray<TFormaPagoTiraCaja>;
+    class function EscribirOperacion(
                                       const AParametrosApp:
                                       IParametrosAplicacion;
                                       ATicket: TTicketTermico;
@@ -64,7 +66,8 @@ type
                                       IRepositorioTiraCajaTicket;
                                       const AOperacion:
                                       TOperacionTiraCaja;
-                                      AImprimirQR: Boolean);
+                                      AImprimirQR: Boolean):
+                                      TArray<TFormaPagoTiraCaja>;
     // Render de una operación de traspaso saliente (cursor maestro
     // posicionado):
     // cabecera (referencia + fecha) + almacén destino + detalle de artículos
@@ -146,6 +149,9 @@ uses
   inLibDevExcel, inLibHojaCalculoDevEx,
   inLibMsgTickets, inLibMsgCaja;
 
+const
+  CODIGO_VALE_TIRA = 'VALE';
+
 type
   TImpresorTiraCajaTicket = class
   private
@@ -182,6 +188,10 @@ type
     FTotalGastos      : Currency;
     FTotalDepositos   : Currency;
     FTotalCobrado     : Currency;
+    FNumeroVentasCaja : Integer;
+    FNumeroDevoluciones: Integer;
+    // Neto cobrado por cada forma de pago en las ventas de la tira.
+    FFormasPago       : TArray<TFormaPagoTiraCaja>;
     constructor Create(
       const AParametrosApp: IParametrosAplicacion;
       const APreview: IPreviewTicket;
@@ -200,6 +210,11 @@ type
     procedure EscribirCabecera;
     procedure EscribirCabeceraGrupo(const AGrupo: string);
     procedure EscribirSubtotalGrupo(const AGrupo: string);
+    procedure EscribirRecuentoVentas;
+    procedure AcumularFormasPago(
+      const AFormasPago: TArray<TFormaPagoTiraCaja>);
+    procedure EscribirTotalesFormasPago;
+    procedure ContarVenta(const AOperacion: TOperacionTiraCaja);
     procedure RenderizarOperacion(
       const AOperacion: TOperacionTiraCaja);
     procedure EscribirOperaciones;
@@ -321,22 +336,22 @@ begin
   end;
 end;
 
-class procedure TTiraCajaTicket.EscribirFormasPago(
+class function TTiraCajaTicket.EscribirFormasPago(
   ATicket: TTicketTermico;
   const ARepositorio: IRepositorioTiraCajaTicket;
-  const AEmpresa, AAlmacen, ACaja, AOperacion: string);
+  const AEmpresa, AAlmacen, ACaja, AOperacion: string):
+  TArray<TFormaPagoTiraCaja>;
 var
-  aFormasPago: TArray<TFormaPagoTiraCaja>;
   oFormaPago: TFormaPagoTiraCaja;
   dCambio: Currency;
 begin
   dCambio := 0;
-  aFormasPago := ARepositorio.ListarFormasPago(
+  Result := ARepositorio.ListarFormasPago(
     AEmpresa,
     AAlmacen,
     ACaja,
     AOperacion);
-  for oFormaPago in aFormasPago do
+  for oFormaPago in Result do
   begin
     dCambio := dCambio + oFormaPago.ImporteCambio;
     if oFormaPago.ImporteEntregado <> 0 then
@@ -352,14 +367,15 @@ end;
 //   Bloque de una operación (cursor AOpe posicionado en la fila)
 // =============================================================================
 
-class procedure TTiraCajaTicket.EscribirOperacion(
+class function TTiraCajaTicket.EscribirOperacion(
   const AParametrosApp: IParametrosAplicacion;
   ATicket: TTicketTermico;
   const ARepositorio: IRepositorioTiraCajaTicket;
   const AOperacion: TOperacionTiraCaja;
-  AImprimirQR: Boolean);
+  AImprimirQR: Boolean): TArray<TFormaPagoTiraCaja>;
 var
   sEmp, sAlm, sCaja, sOpe, sSerie, sNumFac, sNif, sQR: string;
+  sReferencia, sTienda: string;
   dFechaOpe, dFechaFac: TDateTime;
   dLiquido: Currency;
 begin
@@ -385,16 +401,17 @@ begin
            sNumFac)]),
       '_'));
   // Operación, fecha/hora, empresa y Tda.almacén-caja.
-  ATicket.EscribirLinea(
-    Format(
-      '%s %s %s',
-      [sOpe,
-       FormatDateTime('dd/mm/yy hh:nn:ss', dFechaOpe),
-       Format(
-         STicketFormatoTienda,
-         [LPad(sEmp, 3),
-          LPad(sAlm, 3),
-          LPad(sCaja, 2)])]));
+  sReferencia := sOpe + ' ' +
+    FormatDateTime('dd/mm/yy hh:nn:ss', dFechaOpe);
+  sTienda := Format(STicketFormatoTienda,
+    [LPad(sEmp, 3), LPad(sAlm, 3), LPad(sCaja, 2)]);
+  if Length(sReferencia) + Length(sTienda) < N_CHAR_LIN then
+    ATicket.EscribirLinea(sReferencia + ' ' + sTienda)
+  else
+  begin
+    ATicket.EscribirLinea(sReferencia);
+    ATicket.EscribirLinea(sTienda);
+  end;
   // Líneas del ticket con su precio.
   EscribirLineasArticulos(
     ATicket,
@@ -407,7 +424,7 @@ begin
   ATicket.Negrita(True);
   ATicket.TextoColumnas(STicketAPagar, FmtImp(dLiquido));
   ATicket.Negrita(False);
-  EscribirFormasPago(
+  Result := EscribirFormasPago(
     ATicket,
     ARepositorio,
     sEmp,
@@ -695,6 +712,9 @@ begin
   FTotalGastos := 0;
   FTotalDepositos := 0;
   FTotalCobrado := 0;
+  FNumeroVentasCaja := 0;
+  FNumeroDevoluciones := 0;
+  FFormasPago := nil;
 end;
 
 procedure TImpresorTiraCajaTicket.EscribirCabecera;
@@ -807,11 +827,98 @@ begin
   end
   else
   begin
-    FTicket.TextoColumnas(STicketOperaciones, IntToStr(FNumeroVentas));
+    EscribirRecuentoVentas;
     FTicket.Negrita(True);
     FTicket.TextoColumnas(
       STicketTotalVentasSinSigno, TTiraCajaTicket.FmtImp(FTotalVentas));
     FTicket.Negrita(False);
+  end;
+end;
+
+// FZ-ISSUE-2213: el arqueo cuenta solo las ventas y la tira, todos los
+// documentos. Con el desglose se ve de dónde sale cada número.
+procedure TImpresorTiraCajaTicket.EscribirRecuentoVentas;
+var
+  iOtras: Integer;
+begin
+  FTicket.TextoColumnas(STicketOperaciones, IntToStr(FNumeroVentas));
+  iOtras := FNumeroVentas - FNumeroVentasCaja - FNumeroDevoluciones;
+  if FNumeroVentasCaja <> FNumeroVentas then
+  begin
+    FTicket.TextoColumnas(STicketNumeroVentas, IntToStr(FNumeroVentasCaja));
+    if FNumeroDevoluciones > 0 then
+      FTicket.TextoColumnas(STicketNumeroDevoluciones,
+        IntToStr(FNumeroDevoluciones));
+    if iOtras > 0 then
+      FTicket.TextoColumnas(STicketNumeroOtrasOperaciones,
+        IntToStr(iOtras));
+  end;
+end;
+
+procedure TImpresorTiraCajaTicket.ContarVenta(
+  const AOperacion: TOperacionTiraCaja);
+begin
+  Inc(FNumeroVentas);
+  if AOperacion.TipoOperacion = 'VE' then
+    Inc(FNumeroVentasCaja)
+  else if AOperacion.TipoOperacion = 'DV' then
+    Inc(FNumeroDevoluciones);
+end;
+
+// Los vales recogidos y los emitidos se separan: sumados se anularían.
+procedure TImpresorTiraCajaTicket.AcumularFormasPago(
+  const AFormasPago: TArray<TFormaPagoTiraCaja>);
+var
+  bEncontrada: Boolean;
+  i: Integer;
+  dNeto: Currency;
+  oForma: TFormaPagoTiraCaja;
+begin
+  for oForma in AFormasPago do
+  begin
+    dNeto := oForma.ImporteEntregado - oForma.ImporteCambio;
+    if dNeto <> 0 then
+    begin
+      bEncontrada := False;
+      i := 0;
+      while (i <= High(FFormasPago)) and not bEncontrada do
+      begin
+        bEncontrada := (FFormasPago[i].Codigo = oForma.Codigo) and
+          ((oForma.Codigo <> CODIGO_VALE_TIRA) or
+           ((FFormasPago[i].ImporteEntregado < 0) = (dNeto < 0)));
+        if bEncontrada then
+          FFormasPago[i].ImporteEntregado :=
+            FFormasPago[i].ImporteEntregado + dNeto;
+        Inc(i);
+      end;
+      if not bEncontrada then
+      begin
+        FFormasPago := FFormasPago + [oForma];
+        i := High(FFormasPago);
+        FFormasPago[i].ImporteEntregado := dNeto;
+        FFormasPago[i].ImporteCambio := 0;
+        if (oForma.Codigo = CODIGO_VALE_TIRA) and (dNeto < 0) then
+          FFormasPago[i].Descripcion := STicketLineaValesEmitidos
+        else if oForma.Codigo = CODIGO_VALE_TIRA then
+          FFormasPago[i].Descripcion := STicketLineaValesRecogidos;
+      end;
+    end;
+  end;
+end;
+
+procedure TImpresorTiraCajaTicket.EscribirTotalesFormasPago;
+var
+  oForma: TFormaPagoTiraCaja;
+begin
+  if Length(FFormasPago) > 0 then
+  begin
+    FTicket.LineaSeparadora('-');
+    FTicket.Negrita(True);
+    FTicket.EscribirLinea(STicketResumenFormaPago);
+    FTicket.Negrita(False);
+    for oForma in FFormasPago do
+      FTicket.TextoColumnas(Trim(oForma.Descripcion),
+        TTiraCajaTicket.FmtImp(oForma.ImporteEntregado));
   end;
 end;
 
@@ -856,10 +963,10 @@ begin
   end
   else
   begin
-    TTiraCajaTicket.EscribirOperacion(
-      FParametrosApp, FTicket, FRepositorio, AOperacion, FImprimirQR);
+    AcumularFormasPago(TTiraCajaTicket.EscribirOperacion(
+      FParametrosApp, FTicket, FRepositorio, AOperacion, FImprimirQR));
     FTotalVentas := FTotalVentas + AOperacion.TotalLiquido;
-    Inc(FNumeroVentas);
+    ContarVenta(AOperacion);
   end;
 end;
 
@@ -927,6 +1034,7 @@ begin
     if FNumeroDepositos > 0 then
       EscribirSubtotalGrupo('DEP');
   end;
+  EscribirTotalesFormasPago;
   FTicket.SaltarLineas(1);
   FTicket.Alinear(alCentro);
   FTicket.EscribirLinea(FormatDateTime('dd/mm/yyyy hh:nn:ss', Now));

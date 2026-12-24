@@ -181,10 +181,9 @@ resourcestring
     'No se puede borrar el efecto: pertenece a una remesa. Quítalo desde ' +
     'Remesas de cobro.';
   SErrorBorrarEfectoVentaCobrado =
-    'No se puede borrar el efecto: tiene cobro o conciliación registrada.';
+    'No se puede borrar el efecto: tiene un cobro registrado.';
   SErrorFusionarEfectosVentaEstado =
-    'Solo se pueden fusionar efectos pendientes, sin cobros, sin remesa y ' +
-    'sin conciliación previa.';
+    'Solo se pueden fusionar efectos pendientes, sin cobros y sin remesa.';
   SErrorFusionarEfectosVentaOrigen =
     'Solo se pueden fusionar efectos de la misma empresa y cliente.';
   SErrorFusionarEfectosVentaSinPendiente =
@@ -226,8 +225,9 @@ resourcestring
     'el pedido.';
   SErrorRemesaVentaNoSeleccionada = 'Selecciona una remesa.';
   SErrorRemesaVentaNoEditable =
-    'La remesa ya tiene una orden SEPA o su estado impide modificarla. ' +
-    'Si necesita el XML, utilice el fichero original.';
+    'La remesa ya tiene generado el fichero SEPA, o su estado no permite ' +
+    'cambiarla. Si no tiene cobros, pulse «Reabrir remesa» para ' +
+    'modificarla o generar otro fichero.';
   SErrorFechaCargoSepaPasada =
     'La fecha de cargo debe ser hoy o posterior. Indique una nueva fecha.';
   SErrorArchivoSepaYaExiste =
@@ -548,16 +548,16 @@ resourcestring
     'El efecto seleccionado no tiene importe pendiente.';
   STextoEfectoPendienteRemesaVenta =
     'Efecto %d - pendiente %.2f';
-  SInfoEfectoRemesaVentaConciliado = 'Efecto conciliado.';
+  SInfoEfectoRemesaVentaConciliado = 'Cobro registrado.';
   SErrorConciliarEfectoRemesaVenta =
-    'No se pudo conciliar el efecto.';
+    'No se pudo registrar el cobro.';
   SErrorRemesaVentaSinImportePendiente =
     'La remesa no tiene importe pendiente.';
   STextoRemesaVentaPendiente = 'Remesa pendiente %.2f';
   SInfoEfectosRemesaVentaConciliados =
-    'Conciliados %d efecto(s).';
+    'Cobro registrado. Efectos: %d.';
   SErrorConciliarRemesaVenta =
-    'No se pudo conciliar la remesa.';
+    'No se pudo registrar el cobro de la remesa.';
   SAvisoBancoCobroSinIban =
     'El banco seleccionado no tiene IBAN. Indíquelo en Empresas > Bancos.';
   SErrorBancoCobroNoSeleccionado =
@@ -766,7 +766,7 @@ resourcestring
   SErrorEmpresaSinIvaVigente =
     'La empresa %s no tiene un tipo de IVA vigente el %s, y la venta ' +
     'saldría sin IVA.' + sLineBreak +
-    'Revise su canal de IVA en Empresas y las fechas en Impuesto IVA.';
+    'Revise su zona de IVA en Empresas y las fechas en Impuesto IVA.';
   SCaptionColumnaPedidoLinea = 'Línea';
   SCaptionColumnaPedidoDescripcion = 'Descripción';
   SCaptionColumnaPedidoPedida = 'Pedida';
@@ -809,6 +809,50 @@ resourcestring
     '¿Borrar la línea?';
   SInfoSinSkusVisibles = 'El filtro no deja ningún SKU visible para cargar.';
   SCaptionElegirLoteVenta = 'Elegir lote';
+  SPreguntaReabrirRemesaVenta =
+    'Al reabrir la remesa, el fichero SEPA generado deja de valer. Si ' +
+    'ya lo subió al banco, anúlelo allí antes.' + sLineBreak +
+    '¿Reabrir la remesa?';
+  SInfoRemesaVentaReabierta =
+    'Remesa reabierta. Ya puede cambiarla y generar otro fichero.';
+  SErrorRemesaVentaNoGenerada =
+    'Solo se puede reabrir una remesa GENERADA que no tenga cobros.';
+  SAvisoClientesSinIbanRemesaVenta =
+    'No se puede generar la orden SEPA porque faltan cuentas ' +
+    'bancarias.' + sLineBreak +
+    'Indique el IBAN en la ficha de estos clientes:' + sLineBreak +
+    '' + sLineBreak +
+    '%s';
+  SCaptionEntradasTodosAlmacenesMovVentas =
+    'Contar las entradas de todos los almacenes';
+  SAyudaEntradasTodosAlmacenesMovVentas =
+    'Marcada: Uni.Ent. e Imp.Ent. suman lo comprado para todos los ' +
+    'almacenes, sin traspasos. Sin marcar: solo los almacenes del ' +
+    'informe, con los traspasos que reciben. Al agrupar por almacén, ' +
+    'cada uno muestra siempre sus entradas.';
+  SCaptionEntradasMovVentas =
+    'Entradas';
+  SEntradasTodaCadenaMovVentas =
+    'De todos los almacenes, sin traspasos';
+  SEntradasAlmacenesInformeMovVentas =
+    'De los almacenes del informe, con traspasos';
+  SLeyendaUnidadesEntradaMovVentas =
+    'Uni.Ent.: unidades recibidas de compras.';
+  SLeyendaTraspasosEntradaMovVentas =
+    'Incluye los traspasos recibidos.';
+  SLeyendaUnidadesVentaMovVentas =
+    '% Vdo: unidades vendidas sobre unidades de entrada. % Vtas: ' +
+    'unidades vendidas sobre las de su grupo.';
+  SLeyendaCostesMovVentas =
+    'Imp.Ent.: coste de las entradas. Venta-Ent: venta menos entradas. ' +
+    'Ven/Ent: venta sobre entradas. % Bnf: beneficio sobre venta. ' +
+    'Margen 1: beneficio sobre coste de lo vendido. Margen 2: ' +
+    'Venta-Ent sobre entradas.';
+  SLeyendaImportesConIvaMovVentas =
+    'Los importes de venta llevan los impuestos incluidos.';
+  SLeyendaImportesSinIvaMovVentas =
+    'Los importes de venta van sin impuestos; P. Salida y P. Final ' +
+    'siempre los incluyen.';
 
 implementation
 

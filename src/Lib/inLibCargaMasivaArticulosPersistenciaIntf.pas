@@ -135,6 +135,7 @@ type
   TAlmacenCargaMasiva = record
     Codigo: string;
     Nombre: string;
+    Empresa: string;
   end;
 
   TTarifaCargaMasiva = record
@@ -160,6 +161,8 @@ type
     function ListarPropiedades: TPropiedadesCargaMasiva;
     function ListarAlmacenes: TAlmacenesCargaMasiva;
     function ListarTarifas: TTarifasCargaMasiva;
+    // Códigos separados por comas; devuelve los que no existen.
+    function CodigosInexistentes(const ACodigos: string): string;
     function Previsualizar(
       const AFiltros: TFiltrosCargaMasivaArticulos;
       const AContexto: TContextoCargaMasivaArticulos

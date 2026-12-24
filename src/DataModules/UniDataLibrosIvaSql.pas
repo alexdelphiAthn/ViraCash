@@ -24,16 +24,20 @@ function SqlEmpresasLibrosIva: string;
 function SqlDetalleLibrosIva(ASoloExpedidas: Boolean = False): string;
 function SqlResumenLibrosIva(AgruparTipo: Boolean = False): string;
 // FZ-ISSUE-372: cuadro de liquidación por empresa.
-function SqlLiquidacionLibrosIva: string;
+function SqlLiquidacionLibrosIva(AConLosDosLibros: Boolean): string;
 // FZ-ISSUE-632: facturas del libro soportado sin n.º de fra. proveedor.
 function SqlSoportadoSinNumeroProveedorLibrosIva: string;
+// FZ-ISSUE-2244: facturas del libro soportado sin NIF del proveedor.
+function SqlSoportadoSinNifProveedorLibrosIva: string;
 // FZ-ISSUE-733: facturas del libro soportado aún ABIERTAS.
 function SqlSoportadoAbiertasLibrosIva: string;
+// FZ-ISSUE-2283: tickets fuera del libro porque una factura los sustituye.
+function SqlTicketsSustituidosLibrosIva(ASoloExpedidas: Boolean): string;
 
 implementation
 
 uses
-  UniDataRectificativasSql;
+  System.StrUtils, UniDataRectificativasSql;
 
 const
   CTramos =
@@ -59,6 +63,40 @@ begin
     ', 0), 2)';
 end;
 
+// Ningún tramo del documento tiene base, IVA ni recargo.
+function SinImportes(const AAlias, ASufijo: string): string;
+const
+  IMPORTES: array[0..2] of string =
+    ('TOTAL_BASEI_IVA', 'TOTAL_IVA', 'TOTAL_RE');
+  TIPOS: array[0..3] of string = ('N', 'R', 'S', 'E');
+var
+  sImporte, sTipo: string;
+begin
+  Result := '';
+  for sImporte in IMPORTES do
+    for sTipo in TIPOS do
+      Result := Result + IfThen(Result = '', '', ' AND ') +
+        'ROUND(COALESCE(' + AAlias + '.' + sImporte + sTipo + ASufijo +
+        ', 0), 2) = 0';
+end;
+
+// Facturas emitidas del periodo, antes de quitar los tickets sustituidos.
+function FiltroEmitidas: string;
+begin
+  Result :=
+    'WHERE F.FECHA_FAC >= :pDESDE ' +
+    '  AND F.FECHA_FAC <= :pHASTA ' +
+    '  AND (:pEMP = '''' OR FIND_IN_SET(F.CODIGO_EMP_FAC, :pEMP)) ' +
+    '  AND (:pLIB = '''' OR FIND_IN_SET(''REP'', :pLIB)) ' +
+    '  AND (:pALM = '''' OR FIND_IN_SET(F.CODIGO_ALM_FAC, :pALM)) ' +
+    '  AND COALESCE(F.FASE_FAC, '''') NOT IN ' +
+    '    (''BORRADOR'', ''ERROR_BORRADOR'', ''CANCELADA'') ' +
+    // Sin fase: histórico emitido sin SIF o borrador pendiente con él.
+    '  AND (COALESCE(F.FASE_FAC, '''') <> '''' OR :pSINFASE = ''S'') ' +
+    SQLExcluirVentaRetirada('F.CODIGO_EMP_FAC', 'F.SERIE_FAC',
+      'F.NUMERO_FAC');
+end;
+
 function SqlRepercutido: string;
 begin
   Result :=
@@ -80,21 +118,14 @@ begin
     '  ' + Importe('F', 'TOTAL_IVA', '_FAC') + ' AS CUOTA_IVA, ' +
     '  ' + Tramo('F', 'PORCENTAJE_RE', '_FAC') + ' AS PORC_RE, ' +
     '  ' + Importe('F', 'TOTAL_RE', '_FAC') + ' AS CUOTA_RE, ' +
-    '  0 AS PROPORCION_INVERSION ' +
+    '  0 AS PROPORCION_INVERSION, ' +
+    // FZ-ISSUE-2119: una factura de importe cero (un cambio de talla) se
+    // anota con una línea a cero para no dejar huecos en la numeración.
+    '  (T.ORD = 1 AND ' + SinImportes('F', '_FAC') + ') AS ESCERO ' +
     'FROM fza_facturas F ' +
     CTramos +
     'LEFT JOIN fza_empresas E ON E.CODIGO_EMP_EMP = F.CODIGO_EMP_FAC ' +
-    'WHERE F.FECHA_FAC >= :pDESDE ' +
-    '  AND F.FECHA_FAC <= :pHASTA ' +
-    '  AND (:pEMP = '''' OR FIND_IN_SET(F.CODIGO_EMP_FAC, :pEMP)) ' +
-    '  AND (:pLIB = '''' OR FIND_IN_SET(''REP'', :pLIB)) ' +
-    '  AND (:pALM = '''' OR FIND_IN_SET(F.CODIGO_ALM_FAC, :pALM)) ' +
-    '  AND COALESCE(F.FASE_FAC, '''') NOT IN ' +
-    '    (''BORRADOR'', ''ERROR_BORRADOR'', ''CANCELADA'') ' +
-    // Sin fase: histórico emitido sin SIF o borrador pendiente con él.
-    '  AND (COALESCE(F.FASE_FAC, '''') <> '''' OR :pSINFASE = ''S'') ' +
-    SQLExcluirVentaRetirada('F.CODIGO_EMP_FAC', 'F.SERIE_FAC',
-      'F.NUMERO_FAC') +
+    FiltroEmitidas +
     // FZ-ISSUE-388: el ticket convertido en factura normal no se anota
     // además de la factura que lo sustituye.
     SQLExcluirTicketSustituido('F.CODIGO_EMP_FAC', 'F.SERIE_FAC',
@@ -153,7 +184,7 @@ begin
     '  ' + Importe('C', 'TOTAL_IVA', '_FACC') + ', ' +
     '  ' + Tramo('C', 'PORCENTAJE_RE', '_FACC') + ', ' +
     '  ' + Importe('C', 'TOTAL_RE', '_FACC') + ', ' +
-    '  ' + Inversion + ' ' +
+    '  ' + Inversion + ', 0 ' +
     'FROM fza_facturas_compra C ' +
     CTramos +
     'LEFT JOIN fza_empresas E ON E.CODIGO_EMP_EMP = C.CODIGO_EMP_FACC ' +
@@ -201,7 +232,7 @@ begin
     '  ROUND(C.TOTAL_BASES_FACC * (' + ProporcionAnterior + '), 2), ' +
     '  ROUND(C.TOTAL_COMPENSACION_FACC * (' + ProporcionPagada + '), 2) - ' +
     '  ROUND(C.TOTAL_COMPENSACION_FACC * (' + ProporcionAnterior + '), 2), ' +
-    '  0, 0, 0 FROM fza_facturas_compra C ' +
+    '  0, 0, 0, 0 FROM fza_facturas_compra C ' +
     'JOIN (SELECT D.SERIE, D.NUMERO, D.FECHA, D.IMPORTE, ' +
     '  SUM(D.IMPORTE) OVER (PARTITION BY D.SERIE, D.NUMERO ORDER BY D.FECHA ' +
     '  ROWS UNBOUNDED PRECEDING) AS ACUMULADO ' +
@@ -237,7 +268,8 @@ begin
     '  IF(D.CUOTA_RE = 0, 0, D.PORC_RE) AS PORC_RE, D.CUOTA_RE, ' +
     '  D.PROPORCION_INVERSION ' +
     'FROM (' + sLibros + ') D ' +
-    'WHERE D.BASE <> 0 OR D.CUOTA_IVA <> 0 OR D.CUOTA_RE <> 0';
+    'WHERE D.BASE <> 0 OR D.CUOTA_IVA <> 0 OR D.CUOTA_RE <> 0 ' +
+    '  OR D.ESCERO = 1';
 end;
 
 function SqlEmpresasLibrosIva: string;
@@ -311,7 +343,7 @@ end;
 // el IVA soportado deducible. La empresa acogida al recargo de
 // equivalencia (ESIVA_RECARGO_COMPRAS_EMP) no liquida: su IVA y recargo
 // soportados no son deducibles y el resultado queda a 0.
-function SqlLiquidacionLibrosIva: string;
+function SqlLiquidacionLibrosIva(AConLosDosLibros: Boolean): string;
 const
   CEnRecargo =
     'COALESCE(MAX(ER.ESIVA_RECARGO_COMPRAS_EMP), ''N'') = ''S''';
@@ -333,22 +365,34 @@ begin
     CReRepercutido + ' - ' + CIvaSoportado + ') AS RESULTADO ' +
     'FROM (' + SqlTramos + ') L ' +
     'LEFT JOIN fza_empresas ER ON ER.CODIGO_EMP_EMP = L.EMPRESA ' +
+    IfThen(AConLosDosLibros, '', 'WHERE 1 = 0 ') +
     'GROUP BY L.EMPRESA ' +
     'ORDER BY L.EMPRESA';
 end;
 
-// FZ-ISSUE-632: una fila por factura del libro soportado (mismas filas que
-// el detalle) cuya columna «N.º fra. proveedor» saldría vacía.
-function SqlSoportadoSinNumeroProveedorLibrosIva: string;
+// Una fila por factura del libro soportado (mismas filas que el detalle)
+// con el dato indicado vacío.
+function SqlSoportadoSinDato(const ACampo: string): string;
 begin
   Result :=
     'SELECT L.EMPRESA, L.SERIE, L.NUMERO, ' +
     '  MAX(L.FECHA) AS FECHA, MAX(L.NOMBRE) AS NOMBRE ' +
     'FROM (' + SqlTramos + ') L ' +
     'WHERE L.LIBRO = ''SOP'' ' +
-    '  AND L.DOC_EXTERNO = '''' ' +
+    '  AND TRIM(L.' + ACampo + ') = '''' ' +
     'GROUP BY L.EMPRESA, L.SERIE, L.NUMERO ' +
     'ORDER BY L.EMPRESA, MAX(L.FECHA), L.SERIE, L.NUMERO';
+end;
+
+// FZ-ISSUE-632: la columna «N.º fra. proveedor» saldría vacía.
+function SqlSoportadoSinNumeroProveedorLibrosIva: string;
+begin
+  Result := SqlSoportadoSinDato('DOC_EXTERNO');
+end;
+
+function SqlSoportadoSinNifProveedorLibrosIva: string;
+begin
+  Result := SqlSoportadoSinDato('NIF');
 end;
 
 // FZ-ISSUE-733: facturas del libro soportado que siguen ABIERTAS.
@@ -364,6 +408,31 @@ begin
     '  AND COALESCE(C.ESTADO_FACC, '''') = ''ABIERTA'' ' +
     'GROUP BY L.EMPRESA, L.SERIE, L.NUMERO ' +
     'ORDER BY L.EMPRESA, MAX(L.FECHA), L.SERIE, L.NUMERO';
+end;
+
+// Los que quita SQLExcluirTicketSustituido, con su factura.
+function SqlTicketsSustituidosLibrosIva(ASoloExpedidas: Boolean): string;
+begin
+  Result :=
+    'SELECT F.CODIGO_EMP_FAC AS EMPRESA, F.FECHA_FAC AS FECHA, ' +
+    '  CONCAT(F.SERIE_FAC, ''/'', F.NUMERO_FAC) AS TICKET, ' +
+    '  CONCAT(N.SERIE_FAC, ''/'', N.NUMERO_FAC) AS FACTURA ' +
+    'FROM fza_facturas F ' +
+    'JOIN fza_facturas_relaciones R ' +
+    '  ON R.SERIE_FAC_ORIGEN_FACREL = F.SERIE_FAC ' +
+    ' AND R.NUMERO_FAC_ORIGEN_FACREL = F.NUMERO_FAC ' +
+    ' AND R.TIPO_RELACION_FACREL = ''SUSTITUYE'' ' +
+    'JOIN fza_facturas N ON N.SERIE_FAC = R.SERIE_FAC_FACREL ' +
+    ' AND N.NUMERO_FAC = R.NUMERO_FAC_FACREL ' +
+    ' AND N.CODIGO_EMP_FAC = F.CODIGO_EMP_FAC ' +
+    ' AND COALESCE(N.FASE_FAC, '''') NOT IN (''BORRADOR'', ' +
+    '   ''ERROR_BORRADOR'', ''CANCELADA'', ''SIN_VERIF_ANULADA'', ' +
+    '   ''VERIFACTU_ANULADA'', ''NOVERIFACTU_ANULADA'') ' +
+    FiltroEmitidas;
+  if ASoloExpedidas then
+    Result := Result + ' AND (:pSERIE = '''' OR F.SERIE_FAC = :pSERIE) ';
+  Result := Result +
+    'ORDER BY F.CODIGO_EMP_FAC, F.SERIE_FAC, F.NUMERO_FAC';
 end;
 
 end.

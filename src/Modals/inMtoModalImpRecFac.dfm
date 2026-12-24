@@ -1,13 +1,13 @@
 ﻿inherited frmPrintRecFac: TfrmPrintRecFac
   Caption = 'Imprimir Recibos'
   ClientHeight = 253
-  ClientWidth = 570
+  ClientWidth = 670
   StyleElements = [seFont, seClient, seBorder]
   ExplicitWidth = 450
   ExplicitHeight = 292
   TextHeight = 19
   inherited pnl1: TPanel
-    Left = 426
+    Left = 526
     Height = 253
     StyleElements = [seFont, seClient, seBorder]
     ExplicitLeft = 288
@@ -45,11 +45,11 @@
     Properties.Items = <>
     TabOrder = 4
     Height = 177
-    Width = 408
+    Width = 508
     object rbActual: TcxRadioButton
       Left = 14
       Top = 28
-      Width = 378
+      Width = 478
       Height = 40
       WordWrap = True
       Caption = 'Imprimir recibo actual'
@@ -61,7 +61,7 @@
     object rbRangoFechas: TcxRadioButton
       Left = 14
       Top = 76
-      Width = 378
+      Width = 478
       Height = 36
       Caption = 'Imprimir todos los recibos de este borrador'
       TabOrder = 1
@@ -306,9 +306,9 @@
         end
         object Memo14: TfrxMemoView
           AllowVectorExport = True
-          Left = 35.354360000000000000
+          Left = 27.795300000000000000
           Top = 113.385900000000000000
-          Width = 79.370130000000000000
+          Width = 160.000000000000000000
           Height = 18.897650000000000000
           Font.Charset = DEFAULT_CHARSET
           Font.Color = clBlack
@@ -316,7 +316,6 @@
           Font.Name = 'Arial'
           Font.Style = []
           Frame.Typ = []
-          HAlign = haRight
           Memo.UTF8W = (
             'SON EUROS')
           ParentFont = False
@@ -832,9 +831,9 @@
         end
         object Memo14: TfrxMemoView
           AllowVectorExport = True
-          Left = 35.354360000000000000
+          Left = 27.795300000000000000
           Top = 113.385900000000000000
-          Width = 79.370130000000000000
+          Width = 160.000000000000000000
           Height = 18.897650000000000000
           Font.Charset = DEFAULT_CHARSET
           Font.Color = clBlack
@@ -842,7 +841,6 @@
           Font.Name = 'Arial'
           Font.Style = []
           Frame.Typ = []
-          HAlign = haRight
           Memo.UTF8W = (
             'SON EUROS')
           ParentFont = False

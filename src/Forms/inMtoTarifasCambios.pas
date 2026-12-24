@@ -306,8 +306,6 @@ uses
 
 resourcestring
   SIncluirEnTarifa = 'Incluir en tarifa';
-  SVariacionRebaja = 'Variación % (− para rebaja)';
-  SDestinoRebaja = 'Final (mantiene salida)';
   SPreguntaCalcularIncluidas =
     'No hay filas marcadas. ¿Calcular las %d líneas incluidas que ' +
     'cumplen el filtro actual?';
@@ -323,9 +321,7 @@ function TextoOpcionTarifa(const ACampo, AValor: string;
   APeriodo: Boolean): string;
 begin
   if APeriodo and (ACampo = 'CAMPO_DESTINO_TARC') then
-    Result := SDestinoRebaja
-  else if AValor = 'INCREMENTO_PORCENTUAL' then
-    Result := SVariacionRebaja
+    Result := TextoValorDocumento('CAMPO_DESTINO_TARCP', AValor)
   else
     Result := TextoValorDocumento(ACampo, AValor);
 end;
@@ -970,10 +966,21 @@ begin
        'PRECIO_FIJO']);
     FormatoImporte(CrearColumna(tvPeriodos, 'VALOR_APLICACION_TARCP',
       @SCaptionCambioValor, 80), '0.00');
-    ColumnaOpciones(CrearColumna(tvPeriodos, 'CAMPO_ORIGEN_TARCP',
-      @SCaptionCambioCampoOrigen, 140), 'CAMPO_ORIGEN_TARC',
-      ['PRECIO_ORIGEN', 'PRECIO_COSTE', 'PRECIO_DESTINO_ACTUAL',
-       'PRECIO_FINAL_ANTERIOR']);
+    if PuedeVerCostes(Permisos) then
+      ColumnaOpciones(CrearColumna(tvPeriodos, 'CAMPO_ORIGEN_TARCP',
+        @SCaptionCambioCampoOrigen, 140), 'CAMPO_ORIGEN_TARC',
+        ['PRECIO_ORIGEN', 'PRECIO_COSTE', 'PRECIO_DESTINO_ACTUAL',
+         'PRECIO_FINAL_ANTERIOR'])
+    else
+    begin
+      ColumnaOpciones(CrearColumna(tvPeriodos, 'CAMPO_ORIGEN_TARCP',
+        @SCaptionCambioCampoOrigen, 140), 'CAMPO_ORIGEN_TARC',
+        ['PRECIO_ORIGEN', 'PRECIO_DESTINO_ACTUAL',
+         'PRECIO_FINAL_ANTERIOR']);
+      TcxImageComboBoxProperties(tvPeriodos.GetColumnByFieldName(
+        'CAMPO_ORIGEN_TARCP').Properties).DefaultDescription :=
+        TextoOpcionTarifa('CAMPO_ORIGEN_TARC', 'PRECIO_COSTE', True);
+    end;
     ColumnaOpciones(CrearColumna(tvPeriodos, 'CAMPO_DESTINO_TARCP',
       @SCaptionCambioCampoDestino, 180), 'CAMPO_DESTINO_TARC',
       ['AMBOS', 'PRECIO_SALIDA', 'PRECIO_FINAL']);
@@ -1425,6 +1432,9 @@ begin
     @SCaptionCambioCoste, 90), FMT_EUROS);
   tvTarifasArticulo.GetColumnByFieldName(
     'PRECIO_COSTE_ARTTAR').OnGetDisplayText := MostrarCosteTarifaArticulo;
+  if not PuedeVerCostes(Permisos) then
+    RestringirColumnas([
+      tvTarifasArticulo.GetColumnByFieldName('PRECIO_COSTE_ARTTAR')]);
   FormatoImporte(CrearColumna(tvTarifasArticulo, 'PRECIO_SALIDA_ARTTAR',
     @SCaptionTarifaArticuloSalida, 100), FMT_EUROS);
   FormatoImporte(CrearColumna(tvTarifasArticulo, 'PORCENTAJE_DTO_ARTTAR',
@@ -1565,6 +1575,8 @@ begin
     Lectura.CodigoSku := '';
   if sTexto = '' then
     AError := SErrorPruebaPrecioSinSku
+  else if not Lectura.Encontrado and (Pos('/*/', sTexto) > 0) then
+    AError := Format(SErrorPruebaPrecioFaltaColor, [sTexto])
   else if not Lectura.Encontrado then
     AError := Format(SErrorPruebaPrecioNoEncontrado, [sTexto])
   else if (Lectura.CodigoSku = '') and
@@ -1674,8 +1686,14 @@ procedure TfrmMtoTarifasCambios.ConfigurarCombos;
 begin
   AgregarOpcion(cbbCampoOrigen,
     'CAMPO_ORIGEN_TARC', 'PRECIO_ORIGEN');
-  AgregarOpcion(cbbCampoOrigen,
-    'CAMPO_ORIGEN_TARC', 'PRECIO_COSTE');
+  // Sin ver costes no se puede partir de ellos: copiarlos los enseñaría.
+  // Una sesión que ya los use lo sigue diciendo.
+  if PuedeVerCostes(Permisos) then
+    AgregarOpcion(cbbCampoOrigen,
+      'CAMPO_ORIGEN_TARC', 'PRECIO_COSTE')
+  else
+    cbbCampoOrigen.Properties.DefaultDescription := TextoOpcionTarifa(
+      'CAMPO_ORIGEN_TARC', 'PRECIO_COSTE', False);
   AgregarOpcion(cbbCampoOrigen,
     'CAMPO_ORIGEN_TARC', 'PRECIO_DESTINO_ACTUAL');
   AgregarOpcion(cbbCampoOrigen,
@@ -1773,7 +1791,8 @@ begin
   dmmTarifasCambios.unqryPeriodos.MasterSource := dsTablaG;
   tvPeriodos.DataController.DataSource := dmmTarifasCambios.dsPeriodos;
   dmmTarifasCambios.dsPeriodos.OnDataChange := dsPeriodosDataChange;
-  btnActualizarCostes.Enabled := PuedeAccionMto(apmModificar);
+  btnActualizarCostes.Enabled := PuedeAccionMto(apmModificar) and
+    PuedeVerCostes(Permisos);
   btnDescomponerPorColor.Enabled := PuedeAccionMto(apmModificar);
   btnDescomponerPorTalla.Enabled := btnDescomponerPorColor.Enabled;
   btnEliminarLineas.Enabled := PuedeAccionMto(apmBorrar);
@@ -1969,7 +1988,11 @@ begin
   begin
     CrearColumna(tvLineas, 'ESTADO_TARCLIN', @SCaptionCambioTarifaEstado, 90);
     CrearColumna(tvLineas, 'CODIGO_ART_TARCLIN', @SCaptionCambioArticulo, 140);
-    CrearColumna(tvLineas, 'ESAPLICAR_TARCLIN', @SIncluirEnTarifa, 115);
+    // Casilla propia: la del margen solo selecciona líneas (FZ-ISSUE-2290).
+    oStock := CrearColumna(tvLineas, 'ESAPLICAR_TARCLIN', @SIncluirEnTarifa,
+      115);
+    ColumnaSiNo(oStock);
+    TcxCheckBoxProperties(oStock.Properties).ImmediatePost := True;
     CrearColumna(tvLineas, 'CODIGO_UNIDAD_SKU_TARCLIN',
       @SCaptionColSku, 160).Options.Editing := False;
     CrearColumna(tvLineas, 'DESCRIPCION_ART', @SCaptionCambioDescripcion, 240);
@@ -1977,6 +2000,9 @@ begin
                    @SCaptionCambioPrecioOrigen, 90), FMT_EUROS);
     FormatoImporte(CrearColumna(tvLineas, 'PRECIO_COSTE_TARCLIN',
                    @SCaptionCambioCoste, 90), FMT_EUROS);
+    if not PuedeVerCostes(Permisos) then
+      RestringirColumnas([
+        tvLineas.GetColumnByFieldName('PRECIO_COSTE_TARCLIN')]);
     FormatoImporte(CrearColumna(tvLineas, 'PRECIO_SALIDA_ACTUAL_TARCLIN',
                    @SCaptionCambioSalidaActual, 100), FMT_EUROS);
     FormatoImporte(CrearColumna(tvLineas, 'PRECIO_FINAL_ACTUAL_TARCLIN',
@@ -2154,20 +2180,26 @@ var
   iLineas         : Integer;
   iLineasAplicadas: Integer;
   iSalidaCambiada : Integer;
+  iPrecioCero     : Integer;
 begin
   if Assigned(dmmTarifasCambios) and GrabarCabeceraSiNecesario then
   begin
     // Con periodos se aplican todos, no solo el que se ve.
     dmmTarifasCambios.SincronizarPeriodos;
-    iLineas := dmmTarifasCambios.TotalLineasSesion;
+    iLineas := dmmTarifasCambios.LineasIncluidas;
     iSalidaCambiada := dmmTarifasCambios.LineasPeriodoConSalidaCambiada;
+    iPrecioCero := dmmTarifasCambios.LineasConPrecioCero;
     // Las lineas sin precio se aplican a cero junto con las demas.
     // FZ-ISSUE-944: rebajas con la salida cambiada, contra la ley de consumo.
     if (iSalidaCambiada > 0) and
       (MessageDlg_fza(Format(SAvisoAplicarSalidaCambiadaRebajas,
         [iSalidaCambiada]), mtWarning, [mbYes, mbNo], 0, mbNo) <> mrYes) then
       Exit
-    else if MessageDlg_fza(Format(SPreguntaAplicarSesionTarifa,
+    else if (iPrecioCero > 0) and
+      (MessageDlg_fza(Format(SPreguntaAplicarTarifaPreciosCero,
+        [iPrecioCero]), mtWarning, [mbYes, mbNo], 0, mbNo) <> mrYes) then
+      Exit
+    else if MessageDlg_fza(Format(SPreguntaAplicarSesionTarifaIncluidas,
                               [iLineas]),
                        mtConfirmation, [mbYes, mbNo], 0) = mrYes then
     begin
@@ -2250,12 +2282,14 @@ begin
       fPreview.DialogoGuardar.FileName := Format(SNombreArchivoSesionTarifa,
         [dsTablaG.DataSet.FieldByName('CODIGO_TARC').AsInteger]);
       ExportarSesionTarifaExcel(fPreview.dxSpreadSheet1,
-        dsTablaG.DataSet, dmmTarifasCambios.unqryLineas);
+        dsTablaG.DataSet, dmmTarifasCambios.unqryLineas,
+        PuedeVerCostes(Permisos));
       Screen.Cursor := crDefault;
       fPreview.HabilitarPersonalizacion('Informes/SesionTarifas',
         [FuenteExcelDesdeDatos('Cabecera', dsTablaG.DataSet, nil, True),
          FuenteExcelDesdeDatos('Lineas', dmmTarifasCambios.unqryLineas)],
-        Caption, ScriptBaseSesionTarifaExcel(dmmTarifasCambios.unqryLineas));
+        Caption, ScriptBaseSesionTarifaExcel(dmmTarifasCambios.unqryLineas,
+          PuedeVerCostes(Permisos)));
       fPreview.ShowModal;
     finally
       Screen.Cursor := crDefault;
@@ -2266,8 +2300,11 @@ end;
 
 function TfrmMtoTarifasCambios.LeerExcelSesion(const AArchivo: string;
   out ALineas: TLineasSesionTarifaExcel): Boolean;
+const
+  MAX_INCIDENCIAS = 15;
 var
   Hoja: TdxSpreadSheet;
+  iTotal: Integer;
   Incidencias: TStringList;
   sMensaje: string;
 begin
@@ -2277,9 +2314,20 @@ begin
     Hoja.LoadFromFile(AArchivo);
     ImportarSesionTarifaDesdeSheet(CrearLectorDevEx(Hoja), ALineas,
       Incidencias, sMensaje);
+    if Incidencias.Count = 0 then
+      dmmTarifasCambios.ComprobarArticulosExcel(ALineas, Incidencias);
     if Incidencias.Count > 0 then
+    begin
+      SetLength(ALineas, 0);
+      iTotal := Incidencias.Count;
+      while Incidencias.Count > MAX_INCIDENCIAS do
+        Incidencias.Delete(Incidencias.Count - 1);
+      if iTotal > MAX_INCIDENCIAS then
+        Incidencias.Add(Format(SIncidenciasRestantesSesionTarifaExcel,
+          [iTotal - MAX_INCIDENCIAS]));
       ShowMessage_fza(Format(SErrorCargarExcelSesionTarifa,
-        [Incidencias.Text]))
+        [Incidencias.Text]));
+    end
     else if sMensaje <> '' then
       ShowMessage_fza(sMensaje);
     Result := Length(ALineas) > 0;
@@ -2618,7 +2666,7 @@ procedure TfrmMtoTarifasCambios.btnActualizarCostesClick(Sender: TObject);
 var
   Ids: TArray<Integer>;
 begin
-  if PuedeAccionMto(apmModificar) and GrabarCabeceraSiNecesario then
+  if btnActualizarCostes.Enabled and GrabarCabeceraSiNecesario then
   begin
     Ids := IdsLineasSeleccionadas;
     if Length(Ids) = 0 then

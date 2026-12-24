@@ -72,10 +72,15 @@ type
 // espera se coloca justo encima de ella y se oculta mientras esa ventana
 // se minimiza o se esconde, en vez de quedarse sobre todas las
 // aplicaciones. Con 0 se comporta como una ventana suelta.
+//
+// ADialogo es el cuadro que lanza el trabajo. Mientras tenga delante un
+// aviso se espera al usuario, no al trabajo: la ventana se esconde y su
+// cronómetro se detiene (FZ-ISSUE-2271).
 function CrearVentanaEspera(
   const AReferencia: TRect;
   APixelesPorPulgada: Integer;
-  AVentanaVigilada: HWND = 0): IVentanaEspera;
+  AVentanaVigilada: HWND = 0;
+  ADialogo: HWND = 0): IVentanaEspera;
 
 // Ventana de un proceso que corre por su cuenta: se puede minimizar y
 // mover, sale en la barra de tareas con ATitulo, enseña en un cuadro con
@@ -207,6 +212,7 @@ type
     FReferencia: TRect;
     FPixelesPorPulgada: Integer;
     FVentanaVigilada: HWND;
+    FDialogo: HWND;
     FEstilo: TEstiloVentanaEspera;
     FMaqueta: TMaquetaEspera;
     FTitulo: string;
@@ -222,6 +228,7 @@ type
     FDetalle: string;
     FTiempo: string;
     FInicio: UInt64;
+    FInicioPausa: UInt64;
     FCancelado: Integer;
     FCreada: TEvent;
     function Escalar(AValor: Integer): Integer;
@@ -242,9 +249,11 @@ type
     procedure InvalidarTextos;
     procedure ReiniciarTiempo;
     procedure ActualizarTiempo;
+    procedure DetenerTiempo;
     procedure InvalidarTiempo;
     procedure Cancelar;
     function VentanaVigiladaUtilizable: Boolean;
+    function DialogoConAviso: Boolean;
     procedure AjustarAVentanaVigilada;
   protected
     procedure Execute; override;
@@ -252,7 +261,7 @@ type
     constructor Create(
       const AReferencia: TRect;
       APixelesPorPulgada: Integer;
-      AVentanaVigilada: HWND;
+      AVentanaVigilada, ADialogo: HWND;
       AEstilo: TEstiloVentanaEspera;
       const ATitulo: string);
     destructor Destroy; override;
@@ -278,7 +287,7 @@ type
     constructor Create(
       const AReferencia: TRect;
       APixelesPorPulgada: Integer;
-      AVentanaVigilada: HWND;
+      AVentanaVigilada, ADialogo: HWND;
       AEstilo: TEstiloVentanaEspera;
       const ATitulo: string);
     destructor Destroy; override;
@@ -343,7 +352,7 @@ end;
 constructor THiloVentanaEspera.Create(
   const AReferencia: TRect;
   APixelesPorPulgada: Integer;
-  AVentanaVigilada: HWND;
+  AVentanaVigilada, ADialogo: HWND;
   AEstilo: TEstiloVentanaEspera;
   const ATitulo: string);
 begin
@@ -351,6 +360,7 @@ begin
   FReferencia := AReferencia;
   FPixelesPorPulgada := Max(APixelesPorPulgada, PIXELES_POR_PULGADA_BASE);
   FVentanaVigilada := AVentanaVigilada;
+  FDialogo := ADialogo;
   FEstilo := AEstilo;
   FTitulo := ATitulo;
   if AEstilo = eveProcesoSegundoPlano then
@@ -601,6 +611,7 @@ end;
 procedure THiloVentanaEspera.ReiniciarTiempo;
 begin
   FInicio := GetTickCount64;
+  FInicioPausa := 0;
   FTiempo := TextoTiempoEspera(0);
   InvalidarTiempo;
 end;
@@ -609,12 +620,24 @@ procedure THiloVentanaEspera.ActualizarTiempo;
 var
   sTiempo: string;
 begin
+  if FInicioPausa <> 0 then
+  begin
+    // Lo que ha estado abierto el aviso no cuenta como espera.
+    FInicio := FInicio + (GetTickCount64 - FInicioPausa);
+    FInicioPausa := 0;
+  end;
   sTiempo := TextoTiempoEspera(GetTickCount64 - FInicio);
   if sTiempo <> FTiempo then
   begin
     FTiempo := sTiempo;
     InvalidarTiempo;
   end;
+end;
+
+procedure THiloVentanaEspera.DetenerTiempo;
+begin
+  if FInicioPausa = 0 then
+    FInicioPausa := GetTickCount64;
 end;
 
 procedure THiloVentanaEspera.InvalidarTiempo;
@@ -685,6 +708,14 @@ begin
      not IsIconic(FVentanaVigilada));
 end;
 
+// La VCL deshabilita las ventanas del programa mientras muestra un cuadro
+// modal: si el diálogo se ve pero no admite entrada, tiene un aviso delante.
+function THiloVentanaEspera.DialogoConAviso: Boolean;
+begin
+  Result := (FDialogo <> 0) and IsWindowVisible(FDialogo) and
+    not IsWindowEnabled(FDialogo);
+end;
+
 // Iguala la visibilidad de la espera a la de la ventana que espera y,
 // cuando se ve, la coloca justo encima de ella. Se llama desde el
 // temporizador mientras la espera esta pedida. Si el usuario la ha
@@ -697,7 +728,8 @@ var
 begin
   if not IsIconic(FVentana) then
   begin
-    bDebeVerse := FMostrada and VentanaVigiladaUtilizable;
+    bDebeVerse := FMostrada and VentanaVigiladaUtilizable and
+      not DialogoConAviso;
     if bDebeVerse <> IsWindowVisible(FVentana) then
     begin
       if bDebeVerse then
@@ -790,7 +822,10 @@ begin
     WM_TIMER:
       if AWParam = ID_TEMPORIZADOR_VIGILANCIA then
       begin
-        ActualizarTiempo;
+        if DialogoConAviso then
+          DetenerTiempo
+        else
+          ActualizarTiempo;
         AjustarAVentanaVigilada;
       end;
     WM_ESPERA_FASE:
@@ -839,13 +874,14 @@ end;
 constructor TVentanaEspera.Create(
   const AReferencia: TRect;
   APixelesPorPulgada: Integer;
-  AVentanaVigilada: HWND;
+  AVentanaVigilada, ADialogo: HWND;
   AEstilo: TEstiloVentanaEspera;
   const ATitulo: string);
 begin
   inherited Create;
   FHilo := THiloVentanaEspera.Create(
-    AReferencia, APixelesPorPulgada, AVentanaVigilada, AEstilo, ATitulo);
+    AReferencia, APixelesPorPulgada, AVentanaVigilada, ADialogo, AEstilo,
+    ATitulo);
   FHilo.Start;
 end;
 
@@ -940,10 +976,10 @@ end;
 function CrearVentanaEspera(
   const AReferencia: TRect;
   APixelesPorPulgada: Integer;
-  AVentanaVigilada: HWND): IVentanaEspera;
+  AVentanaVigilada, ADialogo: HWND): IVentanaEspera;
 begin
   Result := TVentanaEspera.Create(
-    AReferencia, APixelesPorPulgada, AVentanaVigilada,
+    AReferencia, APixelesPorPulgada, AVentanaVigilada, ADialogo,
     eveAcompaniaVentana, '');
 end;
 
@@ -953,7 +989,7 @@ function CrearVentanaProcesoSegundoPlano(
   const ATitulo: string): IVentanaEspera;
 begin
   Result := TVentanaEspera.Create(
-    AReferencia, APixelesPorPulgada, 0,
+    AReferencia, APixelesPorPulgada, 0, 0,
     eveProcesoSegundoPlano, ATitulo);
 end;
 

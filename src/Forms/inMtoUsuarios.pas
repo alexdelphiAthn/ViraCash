@@ -68,6 +68,12 @@ type
     procedure btnSetCajaClick(Sender: TObject);
   private
     FRepositorioCajasDefecto: IRepositorioCajasDefecto;
+    procedure PonerAyudaNombre;
+    procedure AyudaNombreUsuario(Sender: TcxCustomGridTableItem;
+      ARecord: TcxCustomGridRecord;
+      ACellViewInfo: TcxGridTableDataCellViewInfo;
+      const AMousePos: TPoint; var AHintText: TCaption;
+      var AIsHintMultiLine: Boolean; var AHintTextRect: TRect);
   public
     dmmUsuarios: TdmUsuarios;
     constructor Create(
@@ -83,7 +89,8 @@ type
 implementation
 
 uses
-  inLibWin, inMtoModalGenPass, inMtoModalCajDef, inLibMsgConfiguracion;
+  System.UITypes, inLibWin, inLibMensajesVcl, inMtoModalGenPass,
+  inMtoModalCajDef, inLibMsgConfiguracion;
 
 {$R *.dfm}
 
@@ -110,6 +117,23 @@ begin
   cxGrdDBTabPrin.OptionsBehavior.ColumnHeaderHints := True;
   cxgrdbclmnGrdDBTabPrinESGRUPOADMINISTRADOR_GRUPO.HeaderHint :=
     SHintUsuarioAdministradorSegunGrupo;
+  PonerAyudaNombre;
+end;
+
+procedure TfrmMtoUsuarios.PonerAyudaNombre;
+begin
+  cxGrdDBTabPrinUSUARIO_USUARIO.HeaderHint := SHintNombreUsuarioFijo;
+end;
+
+// FZ-ISSUE-2184: el nombre no se dejaba cambiar y no se decía por qué.
+procedure TfrmMtoUsuarios.AyudaNombreUsuario(Sender: TcxCustomGridTableItem;
+  ARecord: TcxCustomGridRecord;
+  ACellViewInfo: TcxGridTableDataCellViewInfo;
+  const AMousePos: TPoint; var AHintText: TCaption;
+  var AIsHintMultiLine: Boolean; var AHintTextRect: TRect);
+begin
+  if dsTablaG.State <> dsInsert then
+    AHintText := SHintNombreUsuarioFijo;
 end;
 
 procedure TfrmMtoUsuarios.btnSetPassClick(Sender: TObject);
@@ -201,6 +225,19 @@ begin
   // FZ-ISSUE-397: el usuario se da de alta en la rejilla. Con Tab se pasa
   // a la celda siguiente (grupo) en vez de salir al buscador.
   cxGrdDBTabPrin.OptionsBehavior.FocusCellOnTab := True;
+  // Al ir a Grabar, la rejilla descartaba el alta sin tocar y no se avisaba
+  // de lo que faltaba.
+  cxGrdDBTabPrin.OptionsData.CancelOnExit := False;
+  cxGrdDBTabPrin.OptionsBehavior.CellHints := True;
+  PonerAyudaNombre;
+  cxGrdDBTabPrinUSUARIO_USUARIO.OnGetCellHint := AyudaNombreUsuario;
+  dmmUsuarios.ConfirmarDesactivarPropio :=
+    function(const AUsuario: string): Boolean
+    begin
+      Result := MessageDlg_fza(
+        Format(SPreguntaDesactivarUsuarioPropio, [AUsuario]),
+        mtWarning, [mbYes, mbNo], 0, mbNo) = mrYes;
+    end;
 end;
 
 procedure TfrmMtoUsuarios.ResetForm;

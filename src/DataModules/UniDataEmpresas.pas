@@ -87,6 +87,8 @@ type
     procedure ValidarSerieTokenizada;
     procedure ValidarSerieBase;
     procedure ValidarSerieOtraEmpresa;
+    function SerieHaCambiado(const ACampo: string): Boolean;
+    procedure ValidarDatosSerie;
     { Private declarations }
   public
     function NifCambiadoEnEdicion: Boolean;
@@ -112,6 +114,9 @@ type
     procedure AbrirDetalles; override;
     procedure AsegurarRetencionesAbierta;
     procedure AsegurarSeriesAbierta;
+    // Códigos para los desplegables de almacén y caja de la serie.
+    function AlmacenesSerie: TArray<string>;
+    function CajasSerie: TArray<string>;
     procedure AsegurarBancosAbierta;
     procedure AsegurarHistoriaFacturacionAbierta;
     property CrearClienteAlGrabar: Boolean
@@ -302,6 +307,7 @@ begin
   bSinErrores := True;
   ValidarSerieTokenizada;
   ValidarSerieBase;
+  ValidarDatosSerie;
   ValidarSerieOtraEmpresa;
 //    if (State = dsEdit) then
 //      sCodigoSerie := FindField('CODIGO_SERIE_EMPSER').AsString
@@ -451,6 +457,16 @@ begin
     'ESTOKENS_CALENDARIO_NATURAL_EMP').AsString := 'N';
 end;
 
+// Dato de la serie nuevo, o distinto del que está grabado.
+function TdmEmpresas.SerieHaCambiado(const ACampo: string): Boolean;
+var
+  oCampo: TField;
+begin
+  oCampo := unqrySeries.FieldByName(ACampo);
+  Result := (unqrySeries.State = dsInsert) or
+    (Trim(VarToStr(oCampo.OldValue)) <> Trim(oCampo.AsString));
+end;
+
 procedure TdmEmpresas.ValidarSerieTokenizada;
 var
   sSerieTokenizada: string;
@@ -463,17 +479,20 @@ begin
   begin
     if not EsSerieTokenizadaValida(sSerieTokenizada) then
     begin
-      raise ERangeError.CreateFmt(
+      raise EValidacionBBDD.CreateFmt(
         SErrorSerieTokenizadaEmpresa,
         [sSerieTokenizada]);
     end;
     if unqryTablaG.FieldByName(
          'ESTOKENS_CALENDARIO_NATURAL_EMP').AsString <> 'S' then
     begin
-      raise ERangeError.Create(
+      raise EValidacionBBDD.Create(
         SErrorSerieTokenizadaCalendarioNoNatural);
     end;
-    if Trim(unqrySeries.FieldByName('EMPSER').AsString) = '' then
+    // FZ-ISSUE-2326: los documentos usan la plantilla. Si cambia, la serie
+    // base se recalcula; si no, la pantalla enseñaba la antigua.
+    if (Trim(unqrySeries.FieldByName('EMPSER').AsString) = '') or
+       SerieHaCambiado('SERIE_TOKENIZADA_EMPSER') then
       unqrySeries.FieldByName('EMPSER').AsString :=
         ResolverSerieTokenizada(sSerieTokenizada, Date);
   end;
@@ -494,6 +513,49 @@ begin
   if sSimbolo <> '' then
     raise EValidacionBBDD.CreateFmt(SErrorSerieEmpresaSimbolo,
       [sSerie, sSimbolo]);
+end;
+
+procedure TdmEmpresas.ValidarDatosSerie;
+var
+  rSerie: TDatosSerieEmpresa;
+
+  function Texto(const ACampo: string): string;
+  begin
+    Result := Trim(unqrySeries.FieldByName(ACampo).AsString);
+  end;
+
+begin
+  rSerie := Default(TDatosSerieEmpresa);
+  rSerie.Codigo := Texto('CODIGO_SERIE_EMPSER');
+  rSerie.Empresa := Texto('CODIGO_EMP_EMPSER');
+  rSerie.Almacen := Texto('CODIGO_ALM_EMPSER');
+  rSerie.Caja := Texto('CODIGO_CAJA_EMPSER');
+  rSerie.Tipo := Texto('TIPO_DOC_EMPSER');
+  rSerie.Subtipo := Texto('SUBTIPO_EMPSER');
+  rSerie.Serie := Texto('EMPSER');
+  rSerie.SerieTokenizada := Texto('SERIE_TOKENIZADA_EMPSER');
+  rSerie.EsDefecto := Texto('ESDEFECTO_EMPSER') = 'S';
+  rSerie.FechaDesde :=
+    unqrySeries.FieldByName('FECHA_DESDE_EMPSER').AsDateTime;
+  rSerie.FechaHasta :=
+    unqrySeries.FieldByName('FECHA_HASTA_EMPSER').AsDateTime;
+  rSerie.ComprobarTipo := SerieHaCambiado('TIPO_DOC_EMPSER');
+  rSerie.ComprobarUbicacion := SerieHaCambiado('CODIGO_ALM_EMPSER') or
+    SerieHaCambiado('CODIGO_CAJA_EMPSER');
+  ValidarSerieEmpresa(ConexionPrincipal, rSerie);
+end;
+
+function TdmEmpresas.AlmacenesSerie: TArray<string>;
+begin
+  Result := AlmacenesSerieEmpresa(ConexionPrincipal,
+    unqryTablaG.FieldByName('CODIGO_EMP_EMP').AsString);
+end;
+
+function TdmEmpresas.CajasSerie: TArray<string>;
+begin
+  Result := CajasSerieEmpresa(ConexionPrincipal,
+    unqryTablaG.FieldByName('CODIGO_EMP_EMP').AsString,
+    Trim(unqrySeries.FieldByName('CODIGO_ALM_EMPSER').AsString));
 end;
 
 // FZ-ISSUE-371: el texto de la serie (o su plantilla) no puede estar en
@@ -1035,6 +1097,35 @@ var
   sCodigoAnterior: string;
   sCodigoEmpresa: String;
   sFormatoDocumento: string;
+  procedure ExigirDatosObligatorios;
+  var
+    bEsEspana, bFaltaNif, bFaltaNombre: Boolean;
+    sCampo, sMensaje: string;
+  begin
+    bEsEspana := PaisEsEspana(
+      unqryTablaG.FieldByName('CODIGO_PAI_EMP').AsString,
+      unqryTablaG.FieldByName('NOMBRE_PAI_EMP').AsString);
+    bFaltaNif := bEsEspana and
+      (Trim(unqryTablaG.FieldByName('NIF_EMP').AsString) = '');
+    bFaltaNombre :=
+      unqryTablaG.FieldByName('RAZON_SOCIAL_EMP').AsString = '';
+    if bFaltaNombre or bFaltaNif then
+    begin
+      sCampo := 'RAZON_SOCIAL_EMP';
+      if bFaltaNombre and bFaltaNif then
+        sMensaje := SErrorFaltanRazonSocialNifEmpresa
+      else if bFaltaNombre then
+        sMensaje := Format(SErrorBBDDCampoObligatorio,
+          [SEtiquetaRazonSocialEmpresa])
+      else
+      begin
+        sCampo := 'NIF_EMP';
+        sMensaje := SErrorFaltaNifEmpresa;
+      end;
+      unqryTablaG.FieldByName(sCampo).FocusControl;
+      raise ECampoObligatorioBBDD.Create(sCampo, sMensaje);
+    end;
+  end;
   function FindField(const ANombre: string): TField;
   begin
     Result := unqryTablaG.FindField(ANombre);
@@ -1049,12 +1140,7 @@ begin
   FindField('RAZON_SOCIAL_EMP').AsString :=
     Trim(FindField('RAZON_SOCIAL_EMP').AsString);
   // Validar antes de grabar detalles también en altas (FZ-ISSUE-845).
-  if Trim(FindField('RAZON_SOCIAL_EMP').AsString) = '' then
-  begin
-    FindField('RAZON_SOCIAL_EMP').FocusControl;
-    raise ECampoObligatorioBBDD.Create('RAZON_SOCIAL_EMP',
-      Format(SErrorBBDDCampoObligatorio, [SEtiquetaRazonSocialEmpresa]));
-  end;
+  ExigirDatosObligatorios;
   if PaisEsEspana(FindField('CODIGO_PAI_EMP').AsString,
       FindField('NOMBRE_PAI_EMP').AsString) and
      not DocumentoFiscalValido(FindField('NIF_EMP').AsString) then

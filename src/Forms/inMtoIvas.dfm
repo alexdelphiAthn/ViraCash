@@ -42,7 +42,6 @@
               PropertiesClassName = 'TcxSpinEditProperties'
               Properties.DisplayFormat = '0.00 %'
               Properties.EditFormat = '0.00 %'
-              Properties.MaxValue = 100.000000000000000000
               Width = 102
             end
             object cxGrdDBTabPrinPORCENNORMAL_RE_IVA: TcxGridDBColumn
@@ -51,7 +50,6 @@
               PropertiesClassName = 'TcxSpinEditProperties'
               Properties.DisplayFormat = '0.00 %'
               Properties.EditFormat = '0.00 %'
-              Properties.MaxValue = 100.000000000000000000
               Width = 121
             end
             object cxGrdDBTabPrinPORCENREDUCIDO_IVA: TcxGridDBColumn
@@ -60,7 +58,6 @@
               PropertiesClassName = 'TcxSpinEditProperties'
               Properties.DisplayFormat = '0.00 %'
               Properties.EditFormat = '0.00 %'
-              Properties.MaxValue = 100.000000000000000000
               Width = 123
             end
             object cxGrdDBTabPrinPORCENREDUCIDO_RE_IVA: TcxGridDBColumn
@@ -69,7 +66,6 @@
               PropertiesClassName = 'TcxSpinEditProperties'
               Properties.DisplayFormat = '0.00 %'
               Properties.EditFormat = '0.00 %'
-              Properties.MaxValue = 100.000000000000000000
               Width = 158
             end
             object cxGrdDBTabPrinPORCENSUPERREDUCIDO_IVA: TcxGridDBColumn
@@ -78,7 +74,6 @@
               PropertiesClassName = 'TcxSpinEditProperties'
               Properties.DisplayFormat = '0.00 %'
               Properties.EditFormat = '0.00 %'
-              Properties.MaxValue = 100.000000000000000000
               Width = 170
             end
             object cxGrdDBTabPrinPORCENSUPERREDUCIDO_RE_IVA: TcxGridDBColumn
@@ -87,7 +82,6 @@
               PropertiesClassName = 'TcxSpinEditProperties'
               Properties.DisplayFormat = '0.00 %'
               Properties.EditFormat = '0.00 %'
-              Properties.MaxValue = 100.000000000000000000
               Width = 213
             end
             object cxGrdDBTabPrinPORCENEXENTO_IVA: TcxGridDBColumn
@@ -96,7 +90,6 @@
               PropertiesClassName = 'TcxSpinEditProperties'
               Properties.DisplayFormat = '0.00 %'
               Properties.EditFormat = '0.00 %'
-              Properties.MaxValue = 100.000000000000000000
               Width = 88
             end
             object cxGrdDBTabPrinPORCENEXENTO_RE_IVA: TcxGridDBColumn
@@ -105,7 +98,6 @@
               PropertiesClassName = 'TcxSpinEditProperties'
               Properties.DisplayFormat = '0.00 %'
               Properties.EditFormat = '0.00 %'
-              Properties.MaxValue = 100.000000000000000000
               Width = 129
             end
             object cxGrdDBTabPrinFECHA_DESDE_IVA: TcxGridDBColumn

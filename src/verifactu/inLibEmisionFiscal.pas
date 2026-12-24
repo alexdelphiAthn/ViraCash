@@ -278,7 +278,7 @@ function TEstrategiaEmisionVerifactu.MensajeConsolidacion(
 begin
   Result := FormatearMensajeDocumentos(
     ASolicitud.FormatoDocumento,
-    SInfoBorradorVerifactuPendiente,
+    SInfoFacturaVerifactuPendiente,
     [ASolicitud.Serie, ASolicitud.Numero]);
 end;
 
@@ -297,7 +297,7 @@ function TEstrategiaEmisionSii.MensajeConsolidacion(
 begin
   Result := FormatearMensajeDocumentos(
     ASolicitud.FormatoDocumento,
-    SInfoBorradorSiiPendiente,
+    SInfoFacturaSiiPendiente,
     [ASolicitud.Serie, ASolicitud.Numero]);
 end;
 
@@ -341,7 +341,7 @@ function TEstrategiaEmisionNoVerifactu.MensajeConsolidacion(
 begin
   Result := FormatearMensajeDocumentos(
     ASolicitud.FormatoDocumento,
-    SInfoBorradorNoVerifactuRegistrado,
+    SInfoFacturaNoVerifactuRegistrada,
     [ASolicitud.Serie, ASolicitud.Numero]);
 end;
 
@@ -377,7 +377,7 @@ function TEstrategiaEmisionSinVerifactu.MensajeConsolidacion(
 begin
   Result := FormatearMensajeDocumentos(
     ASolicitud.FormatoDocumento,
-    SInfoBorradorSinVerifactuEmitido,
+    SInfoFacturaSinVerifactuEmitida,
     [ASolicitud.Serie, ASolicitud.Numero]);
 end;
 

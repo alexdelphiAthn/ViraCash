@@ -56,6 +56,7 @@ function CrearRepositoriosRemesasPantallaUniDAC(
   const AServiciosSql: TServiciosSqlPantalla): IRepositoriosRemesasPantalla;
 function CrearRepositoriosOperacionesPantallaUniDAC(
   AConexion: TUniConnection;
+  const AContextoSesion: IContextoSesionAplicacion;
   const AParametrosApp: IParametrosAplicacion;
   const AParametrosCaja: IParametrosCaja;
   const ARegistroLog: IRegistroLog;
@@ -170,6 +171,7 @@ end;
 
 function CrearRepositoriosOperacionesPantallaUniDAC(
   AConexion: TUniConnection;
+  const AContextoSesion: IContextoSesionAplicacion;
   const AParametrosApp: IParametrosAplicacion;
   const AParametrosCaja: IParametrosCaja;
   const ARegistroLog: IRegistroLog;
@@ -178,6 +180,7 @@ function CrearRepositoriosOperacionesPantallaUniDAC(
 begin
   Result := TRepositoriosOperacionesPantallaUniDAC.Create(
     AConexion,
+    AContextoSesion,
     AParametrosApp,
     AParametrosCaja,
     ARegistroLog,

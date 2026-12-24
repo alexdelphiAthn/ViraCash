@@ -189,6 +189,9 @@ begin
 end;
 
 procedure TfrmPrintEfectosPago.CrearControlesCobros;
+const
+  COLUMNA_DESDE = 274;
+  COLUMNA_HASTA = 462;
 var
   oEtiqueta: TcxLabel;
   Buscar: TcxButton;
@@ -217,14 +220,15 @@ var
   end;
 
 begin
-  Rotulo(204, 16, SVtoDesde);
+  // La primera columna deja sitio al rótulo completo del cliente.
+  Rotulo(COLUMNA_DESDE, 16, SVtoDesde);
   FVtoDesde := TcxDateEdit.Create(Self);
   FVtoDesde.Parent := TabFechas;
-  FVtoDesde.SetBounds(204, 38, 160, 23);
-  Rotulo(392, 16, SVtoHasta);
+  FVtoDesde.SetBounds(COLUMNA_DESDE, 38, 160, 23);
+  Rotulo(COLUMNA_HASTA, 16, SVtoHasta);
   FVtoHasta := TcxDateEdit.Create(Self);
   FVtoHasta.Parent := TabFechas;
-  FVtoHasta.SetBounds(392, 38, 160, 23);
+  FVtoHasta.SetBounds(COLUMNA_HASTA, 38, 160, 23);
   Rotulo(16, 78, SClienteInformeCobros);
   FtxtCliente := TcxTextEdit.Create(Self);
   FtxtCliente.Parent := TabFechas;
@@ -237,14 +241,14 @@ begin
   Buscar.Hint := SBuscarCliente;
   Buscar.ShowHint := True;
   Buscar.OnClick := BuscarClienteCobros;
-  FSituacionCobro := Lista(204, STextoSituacionComun,
+  FSituacionCobro := Lista(COLUMNA_DESDE, STextoSituacionComun,
     ['Todas', 'Pendiente', 'Vencido', 'Devuelto', 'Remesado']);
-  FRemesaCobro := Lista(392, STextoRemesaComun,
+  FRemesaCobro := Lista(COLUMNA_HASTA, STextoRemesaComun,
     ['Todas', 'Con remesa', 'Sin remesa']);
   oEtiqueta := TcxLabel.Create(Self);
   oEtiqueta.Parent := TabFechas;
   oEtiqueta.AutoSize := False;
-  oEtiqueta.SetBounds(16, 145, 536, 70);
+  oEtiqueta.SetBounds(16, 145, 606, 70);
   oEtiqueta.Properties.WordWrap := True;
   oEtiqueta.Caption := SLimiteHistoricoCobros;
 end;

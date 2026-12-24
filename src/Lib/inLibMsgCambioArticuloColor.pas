@@ -45,7 +45,8 @@ resourcestring
   STipoArticuloCambio = 'artículo';
   STipoColorCambio = 'color';
   SInfoCambioCorrecto =
-    'El cambio se ha completado correctamente. Unidades afectadas: %d.';
+    'El cambio se ha completado correctamente.' + sLineBreak +
+    sLineBreak + 'Variantes cambiadas: %d. Existencias: %s.';
   SErrorDatosCambioInvalidos =
     'Los datos introducidos no son válidos. Revise los valores antiguo y ' +
     'nuevo.';
@@ -89,6 +90,42 @@ resourcestring
     'No se ha podido confirmar el estado final de la operación. Compruebe ' +
     'el resultado antes de volver a intentarlo.' + sLineBreak + sLineBreak +
     '%s';
+  SErrorCambioArticuloFaltaAntiguo =
+    'Escriba el código del artículo que quiere cambiar.';
+  SErrorCambioArticuloFaltaNuevo =
+    'Escriba el código nuevo del artículo.';
+  SErrorCambioColorFaltaAntiguo =
+    'Escriba el color que quiere cambiar.';
+  SErrorCambioColorFaltaNuevo =
+    'Escriba el color nuevo.';
+  SErrorCambioCodigosIguales =
+    'El valor nuevo es igual al antiguo: no hay nada que cambiar.';
+  SErrorCambioCodigoConBarra =
+    'La barra "/" no se puede usar en el código ni en el color, porque ' +
+    'separa las partes de cada variante.';
+  SErrorCambioArticuloAntiguoNoExiste =
+    'No hay ningún artículo activo con el código "%s".';
+  SErrorCambioColorAntiguoNoExiste =
+    'No hay ningún color activo que se llame "%s".';
+  SErrorCambioArticuloNuevoDesactivado =
+    'El código "%s" es de un artículo desactivado y no se puede usar. ' +
+    'Elija otro.';
+  SErrorCambioColorNuevoDesactivado =
+    'El color "%s" está desactivado y no se puede usar. Elija otro.';
+  SInfoCambioCodigoNoExiste =
+    'No existe.';
+  SInfoCambioCodigoLibre =
+    'Código libre.';
+  SInfoCambioColorLibre =
+    'Color nuevo.';
+  SInfoCambioCodigoDesactivado =
+    'Está desactivado: no se puede usar.';
+  SInfoCambioArticuloSeFusiona =
+    'Ya existe: %s. Se fusionarán.';
+  SInfoCambioColorSeFusiona =
+    'Ya existe. Se fusionarán.';
+  SInfoCambioColorVariantes =
+    'Variantes con este color: %d';
 
 implementation
 

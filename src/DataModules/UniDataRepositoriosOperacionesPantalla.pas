@@ -17,7 +17,7 @@ interface
 
 uses
   Uni, inLibCatalogoSqlIntf,
-  inLibParametrosIntf, inLibLogIntf,
+  inLibParametrosIntf, inLibLogIntf, inLibContextoSesionIntf,
   inLibConsultaFacturasOperacionesPersistenciaIntf,
   inLibVentasCalendarioIntf, inLibEmisionFiscalIntf,
   inLibCajaArticulosOperacionIntf,
@@ -45,12 +45,14 @@ type
     TAdaptadorRepositoriosPantallaUniDAC,
     IRepositoriosOperacionesPantalla)
   private
+    FContextoSesion: IContextoSesionAplicacion;
     FParametrosApp: IParametrosAplicacion;
     FParametrosCaja: IParametrosCaja;
     FRegistroLog: IRegistroLog;
   public
     constructor Create(
       AConexionPrincipal: TUniConnection;
+      const AContextoSesion: IContextoSesionAplicacion;
       const AParametrosApp: IParametrosAplicacion;
       const AParametrosCaja: IParametrosCaja;
       const ARegistroLog: IRegistroLog;
@@ -82,6 +84,7 @@ uses
 
 constructor TRepositoriosOperacionesPantallaUniDAC.Create(
   AConexionPrincipal: TUniConnection;
+  const AContextoSesion: IContextoSesionAplicacion;
   const AParametrosApp: IParametrosAplicacion;
   const AParametrosCaja: IParametrosCaja;
   const ARegistroLog: IRegistroLog;
@@ -90,6 +93,7 @@ constructor TRepositoriosOperacionesPantallaUniDAC.Create(
 begin
   inherited Create(
     AConexionPrincipal, ACatalogoSql, AIncidenciasSql);
+  FContextoSesion := AContextoSesion;
   FParametrosApp := AParametrosApp;
   FParametrosCaja := AParametrosCaja;
   FRegistroLog := ARegistroLog;
@@ -100,6 +104,7 @@ begin
   FRegistroLog := nil;
   FParametrosCaja := nil;
   FParametrosApp := nil;
+  FContextoSesion := nil;
   inherited;
 end;
 
@@ -140,7 +145,7 @@ function TRepositoriosOperacionesPantallaUniDAC.
   AConexion: TUniConnection): IRepositorioOperacionesCajaSku;
 begin
   Result := CrearRepositorioOperacionesCajaSkuUniDAC(
-    Conexion(AConexion));
+    Conexion(AConexion), FContextoSesion, FParametrosApp);
 end;
 
 function TRepositoriosOperacionesPantallaUniDAC.
@@ -148,7 +153,7 @@ function TRepositoriosOperacionesPantallaUniDAC.
   AConexion: TUniConnection): IRepositorioMovimientosSku;
 begin
   Result := CrearRepositorioMovimientosSkuUniDAC(
-    Conexion(AConexion));
+    Conexion(AConexion), FContextoSesion, FParametrosApp);
 end;
 
 end.

@@ -128,6 +128,7 @@ type
     procedure ActualizarBancoPago;
     procedure actCrearRemesaExecute(Sender: TObject);
     procedure actEliminarRemesaExecute(Sender: TObject);
+    procedure PrepararListaBancos(Sender: TObject);
     procedure dsTablaGDataChangeHook(Sender: TObject; Field: TField);
     procedure nvNavegadorButtonsButtonClick(Sender: TObject;
       AButtonIndex: Integer; var ADone: Boolean);
@@ -188,6 +189,13 @@ begin
   end;
 end;
 
+// Al abrirla, para que la cabecera salga ya en el idioma de la pantalla.
+procedure TfrmMtoRemesasCompra.PrepararListaBancos(Sender: TObject);
+begin
+  cbbBancoPagoRemesa.Properties.ListColumns[0].Caption :=
+    lblBancoPago.Caption;
+end;
+
 procedure TfrmMtoRemesasCompra.CrearTablaPrincipal;
 begin
   inherited;
@@ -202,6 +210,7 @@ begin
     dmmRemesasCompra.dsBancosEmpresa;
   cbbBancoPagoRemesa.Properties.KeyFieldNames := 'CODIGO_EMPBAN';
   cbbBancoPagoRemesa.Properties.ListFieldNames := 'BANCO_VIEW_EMPBAN';
+  cbbBancoPagoRemesa.Properties.OnInitPopup := PrepararListaBancos;
   dsTablaG.OnDataChange := dsTablaGDataChangeHook;
   ActualizarBancoPago;
   // La vista solo actualiza observaciones. El borrado sigue siendo manual.
@@ -294,7 +303,7 @@ begin
   else if dmmRemesasCompra.RemesaGenerada then
     ShowMessage_fza(SErrorRemesaCompraGenerada)
   else if MessageDlg_fza(SPreguntaEliminarRemesaCompra,
-          mtConfirmation, [mbYes, mbNo], 0) = mrYes then
+          mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes then
   begin
     if dmmRemesasCompra.EliminarRemesa then
     begin

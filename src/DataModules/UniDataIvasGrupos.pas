@@ -196,10 +196,12 @@ var
 begin
   inherited;
   FEncolarPrecioPrestaShop := False;
-  // Insert vacío (accidental): cancelar sin error
+  if Trim(unqryTablaG.FindField('DESCRIPCION_IVA_IVAGRP').AsString) = '' then
+    raise EValidacionBBDD.Create(SErrorZonaIvaSinDescripcion);
+  // Sin código, el alta toma el siguiente número libre.
   if (DataSet.State = dsInsert) and
-     (Trim(unqryTablaG.FindField('DESCRIPCION_IVA_IVAGRP').AsString) = '') then
-    Abort;
+     (Trim(unqryTablaG.FindField('IVA_IVAGRP').AsString) = '') then
+    unqryTablaG.FindField('IVA_IVAGRP').AsString := '0';
   sCodigo := Trim(unqryTablaG.FindField('IVA_IVAGRP').AsString);
   sDescripcion :=
     Trim(unqryTablaG.FindField('DESCRIPCION_IVA_IVAGRP').AsString);

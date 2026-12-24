@@ -416,6 +416,9 @@ begin
   tsPerfil.TabVisible := False;
   ConfigurarFuentesDetalle;
   ConfigurarEdicion;
+  if not PuedeVerCostes(Permisos) then
+    RestringirColumnas([tvMovimientosPRECIO_MEDIO_MOV,
+      tvMovimientosTOTAL_COSTE_MOV]);
 end;
 
 procedure TfrmMtoTraspasoSolicitudesHist.AplicarEtiquetas;

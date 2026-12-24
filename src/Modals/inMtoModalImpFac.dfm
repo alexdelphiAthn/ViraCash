@@ -1021,7 +1021,10 @@
           Memo.UTF8W = (
             
               '[FormatFloat('#39'0.######'#39', <Lineas Facturas."CANTIDAD_FACLIN">)] [' +
-              'Lineas Facturas."TIPO_CANTIDAD_ARTICULO_FACLIN"]')
+              'IIF((<Lineas Facturas."CANTIDAD_FACLIN"> = 1) and ' +
+              '(<Lineas Facturas."TIPO_CANTIDAD_ARTICULO_FACLIN"> = ' +
+              #39'Uds'#39'), '#39'Ud'#39', ' +
+              '<Lineas Facturas."TIPO_CANTIDAD_ARTICULO_FACLIN">)]')
           ParentFont = False
           Formats = <
             item

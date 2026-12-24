@@ -90,6 +90,7 @@ procedure CrearColumnasDocumentoInventario(
   AVista: TcxGridDBTableView;
   AValidarEdicion: TcxEditValidateEvent;
   AUnidades: TUnidadesMedida;
+  AVerCostes: Boolean;
   AConLotes: Boolean = False;
   const AObtenerPartidas: TFunc<TArray<string>> = nil;
   AValidarLote: TcxEditValidateEvent = nil);
@@ -98,7 +99,9 @@ implementation
 
 uses
   System.Classes,
+  System.Math,
   cxDropDownEdit,
+  cxGrid,
   cxGraphics,
   dxCoreGraphics,
   cxCalendar,
@@ -116,11 +119,17 @@ function CrearColumnaDocumentoInventario(
   AVista: TcxGridDBTableView;
   const ACaption, ACampo: string;
   AAncho: Integer; AEditable: Boolean): TcxGridDBColumn;
+const
+  // Hueco de la flecha de ordenar y del botón de filtro.
+  MARGEN_CABECERA = 'WWW';
 begin
   Result := AVista.CreateColumn as TcxGridDBColumn;
   Result.Caption := ACaption;
   Result.DataBinding.FieldName := ACampo;
-  Result.Width := AAncho;
+  // FZ-ISSUE-2223: con el ancho fijo, «PMP actual», «PMP nuevo» y «PMP
+  // manual» salían cortadas y no se distinguían.
+  Result.Width := Max(AAncho, cxTextWidth(
+    (AVista.Control as TcxGrid).Font, ACaption + MARGEN_CABECERA));
   Result.Options.Editing := AEditable;
   Result.HeaderAlignmentHorz := taRightJustify;
 end;
@@ -196,7 +205,7 @@ procedure CrearColumnasDocumentoInventario(
   AVista: TcxGridDBTableView;
   AValidarEdicion: TcxEditValidateEvent;
   AUnidades: TUnidadesMedida;
-  AConLotes: Boolean;
+  AVerCostes, AConLotes: Boolean;
   const AObtenerPartidas: TFunc<TArray<string>>;
   AValidarLote: TcxEditValidateEvent);
 var
@@ -222,23 +231,27 @@ begin
   oRecuento.PropertiesClass := TcxTextEditProperties;
   TcxTextEditProperties(oRecuento.Properties).OnValidate :=
     AValidarEdicion;
-  ConfigurarColumnaEuros(CrearColumnaDocumentoInventario(AVista,
-    SCaptionPmpActualInventario, 'PRECIO_MEDIO_INVLIN', 85, False));
-  oPmp := CrearColumnaDocumentoInventario(AVista,
-    SCaptionPmpNuevoInventario, 'PRECIO_MEDIO_NUEVO_INVLIN', 85, True);
-  ConfigurarColumnaEuros(oPmp);
-  TcxCurrencyEditProperties(oPmp.Properties).OnValidate := AValidarEdicion;
-  oPmpCorregido := CrearColumnaDocumentoInventario(AVista,
-    SCaptionPmpManualInventario, 'ESPRECIO_MEDIO_CORREGIDO_INVLIN', 75, True);
-  oPmpCorregido.PropertiesClass := TcxCheckBoxProperties;
-  TcxCheckBoxProperties(oPmpCorregido.Properties).ValueChecked := 'S';
-  TcxCheckBoxProperties(oPmpCorregido.Properties).ValueUnchecked := 'N';
+  if AVerCostes then
+  begin
+    ConfigurarColumnaEuros(CrearColumnaDocumentoInventario(AVista,
+      SCaptionPmpActualInventario, 'PRECIO_MEDIO_INVLIN', 85, False));
+    oPmp := CrearColumnaDocumentoInventario(AVista,
+      SCaptionPmpNuevoInventario, 'PRECIO_MEDIO_NUEVO_INVLIN', 85, True);
+    ConfigurarColumnaEuros(oPmp);
+    TcxCurrencyEditProperties(oPmp.Properties).OnValidate := AValidarEdicion;
+    oPmpCorregido := CrearColumnaDocumentoInventario(AVista,
+      SCaptionPmpManualInventario, 'ESPRECIO_MEDIO_CORREGIDO_INVLIN', 75, True);
+    oPmpCorregido.PropertiesClass := TcxCheckBoxProperties;
+    TcxCheckBoxProperties(oPmpCorregido.Properties).ValueChecked := 'S';
+    TcxCheckBoxProperties(oPmpCorregido.Properties).ValueUnchecked := 'N';
+  end;
   oDiferencia := CrearColumnaDocumentoInventario(AVista,
     SCaptionDiferenciaUnidadesInventario, 'CANTIDAD_DIFERENCIA_INVLIN', 80,
       False);
-  ConfigurarColumnaEuros(CrearColumnaDocumentoInventario(AVista,
-    SCaptionDiferenciaCosteInventario, 'TOTAL_COSTE_DIFERENCIA_INVLIN', 90,
-      False));
+  if AVerCostes then
+    ConfigurarColumnaEuros(CrearColumnaDocumentoInventario(AVista,
+      SCaptionDiferenciaCosteInventario, 'TOTAL_COSTE_DIFERENCIA_INVLIN',
+      90, False));
   CrearColumnaDocumentoInventario(AVista,
     SCaptionUnidadesRegularizadasInventario, 'UDS_REGULARIZADAS', 80, False);
   // FZ-ISSUE-423: nace con la fecha de la cabecera y se puede cambiar,

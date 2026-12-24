@@ -44,8 +44,11 @@ type
 
 procedure ExportarSesionTarifaExcel(
   ASheetControl: TdxSpreadSheet;
-  const ACabecera, ALineas: TDataSet);
-function ScriptBaseSesionTarifaExcel(const ALineas: TDataSet): string;
+  const ACabecera, ALineas: TDataSet; AConCostes: Boolean = True);
+// Sin costes, su columna queda en su sitio y vacía: al importar, un importe
+// vacío no cambia nada.
+function ScriptBaseSesionTarifaExcel(const ALineas: TDataSet;
+  AConCostes: Boolean = True): string;
 
 // Si hay incidencias, ALineas queda vacia (no se importa nada a medias) y
 // AIncidencias recoge un texto por valor incorrecto.
@@ -121,10 +124,10 @@ begin
   Merge(AHoja, AFila, 2, 4, 1);
   Inc(AFila);
   W(AHoja, AFila, 0, SCaptionTarifaOrigenExcelSesionTarifa, True);
-  W(AHoja, AFila, 1,
+  WTexto(AHoja, AFila, 1,
     ACabecera.FieldByName('CODIGO_TAR_ORIGEN_TARC').AsString);
   W(AHoja, AFila, 3, SCaptionTarifaDestinoExcelSesionTarifa, True);
-  W(AHoja, AFila, 4,
+  WTexto(AHoja, AFila, 4,
     ACabecera.FieldByName('CODIGO_TAR_DESTINO_TARC').AsString);
   Inc(AFila);
   W(AHoja, AFila, 0, SCaptionEstadoExcelSesionTarifa, True);
@@ -156,7 +159,8 @@ end;
 procedure EscribirLineaSesion(
   AHoja: TdxSpreadSheetTableView;
   const ALineas: TDataSet;
-  AFila: Integer);
+  AFila: Integer;
+  AConCostes: Boolean);
 var
   Campo: TField;
   Celda: TdxSpreadSheetCell;
@@ -165,9 +169,9 @@ var
 begin
   W(AHoja, AFila, COL_APLICAR,
     ALineas.FieldByName(CAMPO_APLICAR).AsString, False, ssahCenter);
-  W(AHoja, AFila, COL_ARTICULO,
+  WTexto(AHoja, AFila, COL_ARTICULO,
     ALineas.FieldByName(CAMPO_ARTICULO).AsString);
-  W(AHoja, AFila, COL_SKU,
+  WTexto(AHoja, AFila, COL_SKU,
     ALineas.FieldByName(CAMPO_SKU).AsString);
   Campo := ALineas.FindField(CAMPO_DESCRIPCION);
   if Assigned(Campo) then
@@ -178,7 +182,7 @@ begin
   begin
     Campo := ALineas.FieldByName(CAMPOS_IMPORTE[Importe]);
     iColumna := ColumnaImporte(Importe);
-    if not Campo.IsNull then
+    if (not Campo.IsNull) and (AConCostes or (Importe <> istCoste)) then
       W(AHoja, AFila, iColumna, Campo.AsFloat, False, ssahRight)
     else if Importe in [istDtoActual, istPorcDtoActual] then
       W(AHoja, AFila, iColumna, 0, False, ssahRight);
@@ -205,7 +209,7 @@ end;
 
 procedure ExportarSesionTarifaExcel(
   ASheetControl: TdxSpreadSheet;
-  const ACabecera, ALineas: TDataSet);
+  const ACabecera, ALineas: TDataSet; AConCostes: Boolean);
 var
   oHoja: TdxSpreadSheetTableView;
   iFila, iTitulo: Integer;
@@ -230,7 +234,7 @@ begin
         while not ALineas.Eof do
         begin
           Inc(iFila);
-          EscribirLineaSesion(oHoja, ALineas, iFila);
+          EscribirLineaSesion(oHoja, ALineas, iFila, AConCostes);
           ALineas.Next;
         end;
       finally
@@ -249,7 +253,8 @@ begin
   end;
 end;
 
-function ScriptBaseSesionTarifaExcel(const ALineas: TDataSet): string;
+function ScriptBaseSesionTarifaExcel(const ALineas: TDataSet;
+  AConCostes: Boolean): string;
 const
   EscribirLineas = '''
     procedure EscribirLineas;
@@ -362,9 +367,13 @@ begin
         if ES_PORCENTAJE[eImporte] then
           sFormato := FMT_PORC;
         sCero := BoolToStr(eImporte in [istDtoActual, istPorcDtoActual], True);
-        oDetalle.AppendLine('  EscribirImporte(Fila, ' + sColumna +
-          ', Registro, ' + QuotedStr(CAMPOS_IMPORTE[eImporte]) + ',');
-        oDetalle.AppendLine('    ' + QuotedStr(sFormato) + ', ' + sCero + ');');
+        if AConCostes or (eImporte <> istCoste) then
+        begin
+          oDetalle.AppendLine('  EscribirImporte(Fila, ' + sColumna +
+            ', Registro, ' + QuotedStr(CAMPOS_IMPORTE[eImporte]) + ',');
+          oDetalle.AppendLine('    ' + QuotedStr(sFormato) + ', ' + sCero +
+            ');');
+        end;
       end;
       oTitulos.AppendLine('end;');
       oDetalle.Append('end;');

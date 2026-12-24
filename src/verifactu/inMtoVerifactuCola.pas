@@ -296,6 +296,11 @@ begin
       if dsTablaG.DataSet.Active then
         dsTablaG.DataSet.Refresh;
     end,
+    function(const AIds: TArray<Int64>): Integer
+    begin
+      Result := QuedanEnviarYaCola(
+        dmmVerifactuCola.unqryTablaG.Connection, oDefinicion, AIds);
+    end,
     RegistroLog);
 end;
 

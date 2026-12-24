@@ -143,6 +143,7 @@ type
     FResumen: TArray<string>;
     FRutasFoto: TDictionary<string, string>;
     FDatos: TDataSet;
+    FVerCostes: Boolean;
     FEstado: TEstadoExportacionMovVentas;
     FFila: Integer;
     FFilaTitulos: Integer;
@@ -270,6 +271,8 @@ begin
   FEscritor := AEscritor;
   FFormateador := AFormateador;
   FDatos := ADatos;
+  FVerCostes := Assigned(FDatos.FindField('IMP_COSTE')) and
+    FDatos.FieldByName('IMP_COSTE').Visible;
   FFilasDetalle := TList<Integer>.Create;
   FSubtotales := TList<Integer>.Create;
   FNumeroDetallesTalla := TDictionary<string, Integer>.Create;
@@ -327,6 +330,15 @@ end;
 function TExportadorMovVentasArt.ColumnaExcel(AColumna: Integer): Integer;
 begin
   Result := AColumna + FDesplazamientoColumnas;
+  if not FVerCostes then
+    case AColumna of
+      COL_IMPENT, COL_IMPCOS..COL_MARG2:
+        Result := -1;
+      COL_UDSVTA, COL_IMPVTA:
+        Dec(Result);
+      COL_PCTVDTO..COL_MAX:
+        Dec(Result, 1 + COL_MARG2 - COL_IMPCOS + 1);
+    end;
 end;
 
 procedure TExportadorMovVentasArt.EscribirValor(AColumna: Integer;
@@ -408,9 +420,10 @@ begin
   begin
     if iColumna > COL_ART then
       EscribirValor(iColumna, Titulos[iColumna - COL_UNIENT], True);
-    if iColumna > COL_ART then
+    if (iColumna > COL_ART) and (ColumnaExcel(iColumna) >= 0) then
       FFormateador.Alinear(FFila, ColumnaExcel(iColumna), acDerecha);
-    if FEscritor.CeldaExiste(FFila, ColumnaExcel(iColumna)) then
+    if (ColumnaExcel(iColumna) >= 0) and
+       FEscritor.CeldaExiste(FFila, ColumnaExcel(iColumna)) then
     begin
       FFormateador.FondoCelda(FFila, ColumnaExcel(iColumna), CL_CABECERA);
       FFormateador.BordeCelda(
@@ -484,7 +497,8 @@ begin
       FMT_EUR, False);
   for iColumna := -FDesplazamientoColumnas to COL_MAX do
   begin
-    if FEscritor.CeldaExiste(FFila, ColumnaExcel(iColumna)) then
+    if (ColumnaExcel(iColumna) >= 0) and
+       FEscritor.CeldaExiste(FFila, ColumnaExcel(iColumna)) then
     begin
       FFormateador.Negrita(FFila, ColumnaExcel(iColumna));
       FFormateador.FondoCelda(FFila, ColumnaExcel(iColumna), AColorFondo);
@@ -514,7 +528,8 @@ begin
     FFormateador.TamanoFuente(FFila, ColumnaExcel(COL_ART), 12);
     for iColumna := -FDesplazamientoColumnas to COL_MAX do
     begin
-      if FEscritor.CeldaExiste(FFila, ColumnaExcel(iColumna)) then
+      if (ColumnaExcel(iColumna) >= 0) and
+       FEscritor.CeldaExiste(FFila, ColumnaExcel(iColumna)) then
       begin
         FFormateador.FondoCelda(FFila, ColumnaExcel(iColumna), CL_GRUPO_H);
         FFormateador.BordeCelda(
@@ -830,7 +845,8 @@ begin
     FFormateador.AnchoColumna(COL_FOTO, ANCHO_FOTO + 8);
   FFormateador.AnchoColumna(ColumnaExcel(COL_ART), 240);
   for iColumna := COL_UNIENT to COL_MAX do
-    FFormateador.AnchoColumna(ColumnaExcel(iColumna), 72);
+    if ColumnaExcel(iColumna) >= 0 then
+      FFormateador.AnchoColumna(ColumnaExcel(iColumna), 72);
 end;
 
 procedure TExportadorMovVentasArt.LiberarRecursos;
@@ -996,6 +1012,11 @@ begin
   // línea. Un formato de detalle puede tener ese campo desmarcado.
   if FResumenAgrupado then
     ACampos[0] := 'DETALLE_GRUPO';
+  if not FVerCostes then
+  begin
+    Delete(ACampos, COL_IMPCOS - 1, COL_MARG2 - COL_IMPCOS + 1);
+    Delete(ACampos, COL_IMPENT - 1, 1);
+  end;
   if FDesplazamientoColumnas = 0 then
     ACampos := ['FOTO'] + ACampos;
   AFilaTitulos := FFilaTitulos;

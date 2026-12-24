@@ -291,6 +291,7 @@
             DataBinding.DataSource = dsTablaG
             Properties.ReadOnly = True
             TabOrder = 4
+            Visible = False
             Width = 185
           end
           object chkTraspasoSolicitud: TcxDBCheckBox

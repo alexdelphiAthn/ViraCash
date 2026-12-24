@@ -228,10 +228,11 @@ type
     function ListaFiltradaVacia: Boolean;
     function FotoArticuloVisible: Boolean;
     function SolicitarDestinoPerfil(
-      const ADescripcion: string;
-      ADescripcionEditable: Boolean;
+      const AExplicacion: string;
+      ARestablecer: Boolean;
       out APermisos: string): Boolean;
     procedure MoverRegistroGridFiltrado(AAvanzar: Boolean);
+    procedure SituarTrasBorrar(AFila: Integer);
     procedure ConfirmarEdicionNavegador;
     procedure NavegadorButtonClick(Sender: TObject;
                                    AButtonIndex: Integer;
@@ -259,6 +260,9 @@ type
     function PrepararFichaDesdeListaFiltrada: Boolean; virtual;
     function HayEdicionesPendientes: Boolean;
     function HayEditorGridModificado: Boolean; virtual;
+    // Lo que la pantalla guarda fuera de los datos y cuenta como cambio en
+    // HayEditorGridModificado: se olvida antes de cancelar el documento.
+    procedure DescartarCambiosDePantalla; virtual;
     // Para pantallas cuyo artículo / SKU depende de la pestaña activa:
     // el visor Ctrl+F vuelve a preguntarlo si sigue a este Mto.
     procedure RefrescarFotoArticulo;
@@ -383,6 +387,7 @@ type
     function LocalizarYEnfocar(const ABusq: string): Boolean;
     function PrepararPrecarga(
       ARol: TRolAperturaMantenimiento): Boolean; virtual;
+    function ConsultaRestringida: Boolean;
     procedure AplicarLayoutInstanciaBusqueda; virtual;
     procedure ResolverArtSkuActivo(out ACodArt, ACodSku: string); virtual;
     procedure ResolverArtSkuStock(out ACodArt, ACodSku: string); override;
@@ -891,7 +896,10 @@ begin
     mrYes:
       Result := dcGuardar;
     mrNo:
-      Result := dcDescartar;
+      begin
+        DescartarCambiosDePantalla;
+        Result := dcDescartar;
+      end;
   else
     Result := dcCancelar;
   end;
@@ -929,10 +937,17 @@ begin
   end;
 end;
 
+procedure TfrmMtoGen.DescartarCambiosDePantalla;
+begin
+  // Por defecto, todos los cambios están en los datos.
+end;
+
 function TfrmMtoGen.ConfirmarDescarteParaRefrescar: Boolean;
 begin
   Result := MessageDlg_fza(SPreguntaDescartarCambiosParaRefrescar,
     mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes;
+  if Result then
+    DescartarCambiosDePantalla;
   if Result and not ((tdmDataModule is TdmBase) and
     TdmBase(tdmDataModule).HayCambiosDiferidosDocumento) then
     CancelarGridsFormulario(Self);
@@ -1038,14 +1053,16 @@ end;
 procedure TfrmMtoGen.sbGrabarGridClick(Sender: TObject);
 begin
   inherited;
-  if FGestorPerfiles.GrabarLayout('Grabar Grids') then
+  if FGestorPerfiles.GrabarLayout(STextoGuardarDiseno) then
     NotificarAspectoGuardado;
 end;
 
 procedure TfrmMtoGen.sbResetGridClick(Sender: TObject);
 begin
   inherited;
-  FGestorPerfiles.ResetearLayout('Reset Grids');
+  // La lista abierta conserva sus columnas: se avisa (FZ-ISSUE-2378).
+  if FGestorPerfiles.ResetearLayout(STextoRestablecerDiseno) then
+    ShowMessage_fza(SInfoLayoutReseteado);
 end;
 
 procedure TfrmMtoGen.sbBestFitClick(Sender: TObject);
@@ -1427,9 +1444,14 @@ end;
 
 function TfrmMtoGen.ConfirmarMensajeDesdeDM(Sender: TObject;
   const AMensaje: string): Boolean;
+var
+  oBoton: TMsgDlgBtn;
 begin
+  oBoton := mbYes;
+  if Assigned(FGuardianBorrado) and FGuardianBorrado.ConfirmandoBorrado then
+    oBoton := mbNo;
   Result := MessageDlg_fza(
-    AMensaje, mtConfirmation, [mbYes, mbNo], 0) = mrYes;
+    AMensaje, mtConfirmation, [mbYes, mbNo], 0, oBoton) = mrYes;
 end;
 
 procedure TfrmMtoGen.CrearTablaPrincipal;
@@ -1529,9 +1551,8 @@ begin
   sCall := CallPantalla;
   if sCall <> '' then
   begin
-    // Consultar/buscar: solo se quita el buscador global. NO se bloquea la
-    // apertura ni la carga, asi se puede llegar a una ficha navegando
-    // desde otro Mto (Ctrl+R, ir a factura...).
+    // ShowMto comprueba la consulta antes de abrir o reactivar la ficha.
+    // Una ventana ya abierta también debe deshabilitar la búsqueda.
     if not PuedeAccionMto(apmConsultar) then
     begin
       edtBusqGlobal.Visible   := False;
@@ -1701,6 +1722,11 @@ end;
 function TfrmMtoGen.SqlRestriccionUsuario: string;
 begin
   Result := '';
+end;
+
+function TfrmMtoGen.ConsultaRestringida: Boolean;
+begin
+  Result := Trim(SqlRestriccionUsuario) <> '';
 end;
 
 procedure TfrmMtoGen.AbrirTablaPrincipalSincrono;
@@ -2943,6 +2969,7 @@ begin
       end;
       mrNo:
       begin
+        DescartarCambiosDePantalla;
         CancelarGridsFormulario(Self, True);
         ObtenerModeloMantenimiento.Cancelar;
         Result := True;
@@ -3000,13 +3027,18 @@ begin
     ADone := True;
     ConfirmarEdicionNavegador;
   end
-  else if VolverAListaAlDescartarCabecera and
-    (AButtonIndex in [NBDI_DELETE, NBDI_CANCEL]) then
+  else if (AButtonIndex = NBDI_DELETE) and
+          (VolverAListaAlDescartarCabecera or
+           ControladorMantenimiento.PuedeEliminar) then
   begin
     ADone := True;
-    if AButtonIndex = NBDI_DELETE then
-      actEliminarRegistroExecute(Sender)
-    else if Assigned(btnCancelar.OnClick) then
+    actEliminarRegistroExecute(Sender);
+  end
+  else if VolverAListaAlDescartarCabecera and
+          (AButtonIndex = NBDI_CANCEL) then
+  begin
+    ADone := True;
+    if Assigned(btnCancelar.OnClick) then
       btnCancelar.OnClick(btnCancelar);
   end;
 end;
@@ -3052,11 +3084,38 @@ begin
 end;
 
 procedure TfrmMtoGen.actEliminarRegistroExecute(Sender: TObject);
+var
+  iFila: Integer;
 begin
   if not ListaFiltradaVacia and ControladorMantenimiento.PuedeEliminar then
   begin
+    iFila := -1;
+    if Assigned(cxGrdDBTabPrin) then
+      iFila := cxGrdDBTabPrin.DataController.FocusedRowIndex;
     ControladorMantenimiento.Eliminar;
+    SituarTrasBorrar(iFila);
     if VolverAListaAlDescartarCabecera and tsLista.TabVisible then
+      pcPantalla.ActivePage := tsLista;
+  end;
+end;
+
+// FZ-ISSUE-2164 y 2184: tras borrar se quedaba en el registro que tocara en
+// la consulta, aunque no cumpliera la búsqueda, y otro clic apuntaba a él.
+// Pasa a la fila que ocupa su sitio en la lista; si no queda ninguna, vuelve
+// a la lista.
+procedure TfrmMtoGen.SituarTrasBorrar(AFila: Integer);
+var
+  iUltimaFila: Integer;
+begin
+  if (AFila >= 0) and Assigned(cxGrdDBTabPrin) and
+     (cxGrdDBTabPrin.GroupedColumnCount = 0) then
+  begin
+    iUltimaFila := cxGrdDBTabPrin.DataController.RowCount - 1;
+    if AFila > iUltimaFila then
+      AFila := iUltimaFila;
+    if AFila >= 0 then
+      cxGrdDBTabPrin.DataController.FocusedRowIndex := AFila
+    else if FiltroGridActivo and tsLista.TabVisible then
       pcPantalla.ActivePage := tsLista;
   end;
 end;
@@ -3557,15 +3616,15 @@ begin
 end;
 
 function TfrmMtoGen.SolicitarDestinoPerfil(
-  const ADescripcion: string;
-  ADescripcionEditable: Boolean;
+  const AExplicacion: string;
+  ARestablecer: Boolean;
   out APermisos: string): Boolean;
 begin
   Result := SolicitarDestinoPerfilMto(
     Application,
-    ClavePerfilAspecto,
-    ADescripcion,
-    ADescripcionEditable,
+    Caption,
+    AExplicacion,
+    ARestablecer,
     APermisos);
 end;
 

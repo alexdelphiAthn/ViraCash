@@ -23,7 +23,7 @@ function CrearRepositorioInformeLibrosIvaUniDAC(
 implementation
 
 uses
-  System.SysUtils, Data.DB, UniDataLibrosIvaSql;
+  System.SysUtils, Data.DB, UniDataLibrosIvaSql, inLibLibrosIva;
 
 type
   TResultadoInformeLibrosIvaUniDAC = class(
@@ -54,12 +54,18 @@ type
     function Preparar(
       const ACriterios: TCriteriosInformeLibrosIva
     ): IResultadoInformeLibrosIva;
+    function ListarFacturasSinNifProveedor(
+      const ACriterios: TCriteriosInformeLibrosIva
+    ): TFacturasSinNumeroProveedorLibrosIva;
     function ListarFacturasSinNumeroProveedor(
       const ACriterios: TCriteriosInformeLibrosIva
     ): TFacturasSinNumeroProveedorLibrosIva;
     function ListarFacturasAbiertas(
       const ACriterios: TCriteriosInformeLibrosIva
     ): TFacturasAbiertasLibrosIva;
+    function ListarTicketsSustituidos(
+      const ACriterios: TCriteriosInformeLibrosIva
+    ): TTicketsSustituidosLibrosIva;
     function ListarFacturas(const ASql: string;
       const ACriterios: TCriteriosInformeLibrosIva
     ): TFacturasSinNumeroProveedorLibrosIva;
@@ -171,7 +177,8 @@ begin
     oResumen := Abrir(SqlResumenLibrosIva(ACriterios.SoloExpedidas),
       ACriterios);
     if not ACriterios.SoloExpedidas then
-      oLiquidacion := Abrir(SqlLiquidacionLibrosIva, ACriterios);
+      oLiquidacion := Abrir(SqlLiquidacionLibrosIva(
+        IncluyeLosDosLibrosIva(ACriterios.Libros)), ACriterios);
   except
     FreeAndNil(oResumen);
     FreeAndNil(oDetalle);
@@ -189,11 +196,44 @@ begin
     ACriterios);
 end;
 
+function TRepositorioInformeLibrosIvaUniDAC.ListarFacturasSinNifProveedor(
+  const ACriterios: TCriteriosInformeLibrosIva
+): TFacturasSinNumeroProveedorLibrosIva;
+begin
+  Result := ListarFacturas(SqlSoportadoSinNifProveedorLibrosIva,
+    ACriterios);
+end;
+
 function TRepositorioInformeLibrosIvaUniDAC.ListarFacturasAbiertas(
   const ACriterios: TCriteriosInformeLibrosIva
 ): TFacturasAbiertasLibrosIva;
 begin
   Result := ListarFacturas(SqlSoportadoAbiertasLibrosIva, ACriterios);
+end;
+
+function TRepositorioInformeLibrosIvaUniDAC.ListarTicketsSustituidos(
+  const ACriterios: TCriteriosInformeLibrosIva
+): TTicketsSustituidosLibrosIva;
+var
+  oConsulta: TUniQuery;
+  rTicket: TTicketSustituidoLibrosIva;
+begin
+  Result := nil;
+  oConsulta := Abrir(SqlTicketsSustituidosLibrosIva(
+    ACriterios.SoloExpedidas), ACriterios);
+  try
+    while not oConsulta.Eof do
+    begin
+      rTicket.Empresa := oConsulta.FieldByName('EMPRESA').AsString;
+      rTicket.Ticket := oConsulta.FieldByName('TICKET').AsString;
+      rTicket.Fecha := oConsulta.FieldByName('FECHA').AsDateTime;
+      rTicket.Factura := oConsulta.FieldByName('FACTURA').AsString;
+      Result := Result + [rTicket];
+      oConsulta.Next;
+    end;
+  finally
+    FreeAndNil(oConsulta);
+  end;
 end;
 
 function TRepositorioInformeLibrosIvaUniDAC.ListarFacturas(

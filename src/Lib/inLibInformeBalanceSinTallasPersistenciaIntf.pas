@@ -22,6 +22,7 @@ type
     Nivel2: string;
     Nivel3: string;
     NivelFamilia: Integer;
+    VerCostes: Boolean;
   end;
 
   IResultadoInformeBalanceSinTallas = interface

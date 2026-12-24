@@ -126,6 +126,8 @@ type
     colMovTalla: TcxGridDBColumn;
     colMovPMP: TcxGridDBColumn;
     colMovCoste: TcxGridDBColumn;
+    colOpeTipo: TcxGridDBColumn;
+    colMovTipoDoc: TcxGridDBColumn;
     procedure FormCreate(Sender: TObject);
     procedure FormShow(Sender: TObject);
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
@@ -236,6 +238,8 @@ type
     FLayout: TLayoutLoader;
     FVentasCal: TVentasCalendarioCache;
     procedure AplicarEstiloCaja;
+    procedure RotularTraspaso(Sender: TcxCustomGridTableItem;
+      ARecord: TcxCustomGridRecord; var AText: string);
     procedure dtpFechaGetDayState(Sender: TObject; ADate: TDateTime;
       AState: TCustomDrawState; AFont: TFont; var ABackgroundColor: TColor);
   end;
@@ -377,6 +381,10 @@ begin
   cxViewDep.DataController.DataSource     := FdmConsulta.dsDepositos;
   cxViewFacCab.DataController.DataSource  := FdmConsulta.dsFactura;
   cxViewFacLin.DataController.DataSource  := FdmConsulta.dsFacturaLin;
+  colOpeTipo.OnGetDisplayText := RotularTraspaso;
+  colMovTipoDoc.OnGetDisplayText := RotularTraspaso;
+  colOpeTipo.MinWidth := ScaleValue(150);
+  colMovTipoDoc.MinWidth := ScaleValue(150);
   FdmConsulta.dsMaestro.OnDataChange    := OnMaestroDataChange;
   FdmConsulta.dsMovimientos.OnDataChange := OnMovimientoDataChange;
   tmrBusqueda.Enabled  := False;
@@ -388,6 +396,12 @@ begin
   chkVerMiniaturas.Visible := Assigned(FFotosOperacion);
   chkVerMiniaturas.Checked := True;
   AplicarEstiloCaja;
+end;
+
+procedure TfrmConsultaOpe.RotularTraspaso(Sender: TcxCustomGridTableItem;
+  ARecord: TcxCustomGridRecord; var AText: string);
+begin
+  AText := TextoTipoTraspaso(AText);
 end;
 
 // Mismo aspecto que el menú y la operación de caja: textos en Source Sans 3,

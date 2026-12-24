@@ -1496,7 +1496,7 @@ begin
     // oculta a proposito mientras se prepara el informe.
     FVentanaEspera := CrearVentanaEspera(
       RectanguloReferenciaEspera, Self.CurrentPPI,
-      Application.MainFormHandle);
+      Application.MainFormHandle, Self.Handle);
   FVentanaEspera.Mostrar(AFase);
 end;
 

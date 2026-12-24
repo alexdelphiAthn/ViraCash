@@ -97,8 +97,10 @@ const
     'fza_articulos_skus|CODIGO_ART_SKU';
   REFERENCIA_ARTICULO_PROVEEDOR =
     'fza_articulos_proveedores|CODIGO_ART_AP';
+  REFERENCIA_LOTES =
+    'fza_articulos_lotes|CODIGO_UNIDAD_LOT';
 
-  REFERENCIAS_ARTICULO: array[0..30] of string = (
+  REFERENCIAS_ARTICULO: array[0..35] of string = (
     'fza_articulos_atributos_basicos|CODIGO_ART_AAB',
     'fza_articulos_conjuntos_asign|CODIGO_ART_ACA',
     'fza_articulos_fotos|CODIGO_ART_FOT',
@@ -129,10 +131,17 @@ const
     'fza_traspasos_propuestas_lineas|CODIGO_ART_TRPROLIN',
     'fza_traspasos_solicitudes_lineas|CODIGO_ART_TRSOLLIN',
     'inv_catalogo|codigo_articulo',
-    'inv_eventos|codigo_articulo'
+    'inv_eventos|codigo_articulo',
+    'fza_presupuestos_lineas|CODIGO_ART_PRELIN',
+    'fza_traspasos_transito_incidencias|CODIGO_ART_TRTINC',
+    'fza_lotes_retiradas|CODIGO_ART_LRET',
+    'fza_garantias_reclamaciones|CODIGO_ART_GAR',
+    'fza_garantias_tipos|CODIGO_ART_GARTIP'
   );
 
-  REFERENCIAS_UNIDAD: array[0..27] of string = (
+  // FZ-ISSUE-2403: los lotes van con su SKU; sin ellos el artículo pierde
+  // la entrada, el proveedor y la temporada de cada partida.
+  REFERENCIAS_UNIDAD: array[0..38] of string = (
     'fza_articulos_fotos|CODIGO_UNIDAD_FOT',
     'fza_articulos_pdte_recibir|CODIGO_UNIDAD_PDR',
     'fza_articulos_propiedades|CODIGO_UNIDAD_ARTPROP',
@@ -160,17 +169,29 @@ const
     'fza_traspasos_propuestas_lineas|CODIGO_UNIDAD_TRPROLIN',
     'fza_traspasos_solicitudes_lineas|CODIGO_UNIDAD_TRSOLLIN',
     'inv_catalogo|codigo_unidad',
-    'inv_eventos|codigo_unidad'
+    'inv_eventos|codigo_unidad',
+    REFERENCIA_LOTES,
+    'fza_presupuestos_lineas|CODIGO_UNIDAD_PRELIN',
+    'fza_traspasos_transito_incidencias|CODIGO_UNIDAD_TRTINC',
+    'fza_lotes_retiradas|CODIGO_UNIDAD_LRET',
+    'fza_clasificaciones_lote|SKU_CLA',
+    'fza_clasificaciones_lote_lineas|SKU_CLIN',
+    'fza_envases_lote|SKU_ENV',
+    'fza_garantias_reclamaciones|CODIGO_UNIDAD_GAR',
+    'fza_garantias_lineas|CODIGO_UNIDAD_GARLIN',
+    'fza_trufa_devoluciones|SKU',
+    'fza_trufa_stock_grupo|SKU'
   );
 
-  REFERENCIAS_ATRIBUTOS: array[0..6] of string = (
+  REFERENCIAS_ATRIBUTOS: array[0..7] of string = (
     'fza_albaranes_compra_lineas|CODIGO_UNIDAD_ALBCLIN|ALBCLIN',
     'fza_albaranes_lineas|CODIGO_UNIDAD_ALBLIN|ALBLIN',
     'fza_devoluciones_compra_lineas|CODIGO_UNIDAD_DEVCLIN|DEVCLIN',
     'fza_documentos_trabajo_lineas|CODIGO_UNIDAD_DTL|DTL',
     'fza_facturas_compra_lineas|CODIGO_UNIDAD_FACCLIN|FACCLIN',
     'fza_pedidos_compra_lineas|CODIGO_UNIDAD_PEDCLIN|PEDCLIN',
-    'fza_pedidos_lineas|CODIGO_UNIDAD_PEDLIN|PEDLIN'
+    'fza_pedidos_lineas|CODIGO_UNIDAD_PEDLIN|PEDLIN',
+    'fza_presupuestos_lineas|CODIGO_UNIDAD_PRELIN|PRELIN'
   );
 
 type
@@ -243,6 +264,12 @@ type
     function HayMapaColorReferenciasAmbiguo(
       const AColorAntiguo, AColorNuevo: string): Boolean;
     function NumeroSkuMapa: Integer;
+    function ExistenciasMapa: Double;
+    function CambioValidado: TResultadoCambioArticuloColor;
+    function HayColisionClave(
+      const ATabla, ACampoUnidad: string;
+      const AOtrosCampos: array of string): Boolean;
+    function HayCaducidadesDistintas: Boolean;
     function MapaArticuloEsCompleto(
       const AArticuloAntiguo: string): Boolean;
     function MapaColorEsCompleto(
@@ -298,6 +325,8 @@ type
       const AArticuloAntiguo: string): Boolean;
     function VerificarCambioColor(
       const AColorAntiguo: string): Boolean;
+    function ConsultarArticulo(const ACodigo: string): TFichaCodigoCambio;
+    function ConsultarColor(const AColor: string): TFichaCodigoCambio;
   end;
 
   TRepositorioCambioArticuloColorUniDAC = class(
@@ -340,6 +369,7 @@ type
       const AArticuloOrigen, AArticuloDestino, AUsuario: string);
     procedure ConsolidarCodigosBarras(const AUsuario: string);
     procedure ConsolidarBloqueos(const AUsuario: string);
+    procedure ConsolidarLotes(const AUsuario: string);
     function ProcedimientoPmpFusionDisponible: Boolean;
     procedure RecalcularPmpDestinos;
     procedure ConsolidarReferenciasUnidad(const AUsuario: string);
@@ -386,6 +416,8 @@ type
     function RevertirOperacion(
       const AIdOperacion, AUsuario: string):
       TResultadoReversionHistorico;
+    function ConsultarArticulo(const ACodigo: string): TFichaCodigoCambio;
+    function ConsultarColor(const AColor: string): TFichaCodigoCambio;
   end;
 
 constructor TAccesoCambioArticuloColorUniDAC.Create(
@@ -1137,6 +1169,122 @@ begin
     []);
 end;
 
+// Pares o unidades en existencias de los SKU que se van a cambiar.
+function TValidadorCambioArticuloColorUniDAC.ExistenciasMapa: Double;
+var
+  oConsulta: TUniQuery;
+begin
+  oConsulta := TUniQuery.Create(nil);
+  try
+    oConsulta.Connection := FConexion;
+    oConsulta.SQL.Text :=
+      'SELECT COALESCE(SUM(stock.`CANTIDAD_STK`), 0) FROM ' +
+      '`fza_articulos_stockactual` stock JOIN `' + TABLA_TEMPORAL +
+      '` mapa ON mapa.`ORIGEN` = stock.`CODIGO_UNIDAD_STK` ' +
+      'WHERE mapa.`ES_SKU` = ''S''';
+    oConsulta.Open;
+    Result := oConsulta.Fields[0].AsFloat;
+  finally
+    oConsulta.Free;
+  end;
+end;
+
+function TValidadorCambioArticuloColorUniDAC.CambioValidado:
+  TResultadoCambioArticuloColor;
+begin
+  Result := TResultadoCambioArticuloColor.Correcto(NumeroSkuMapa);
+  Result.Existencias := ExistenciasMapa;
+end;
+
+// Filas del origen que chocarían con otra del destino en una clave única.
+function TValidadorCambioArticuloColorUniDAC.HayColisionClave(
+  const ATabla, ACampoUnidad: string;
+  const AOtrosCampos: array of string): Boolean;
+var
+  sCampo: string;
+  sSql: string;
+begin
+  Result := False;
+  if CampoExiste(ATabla, ACampoUnidad) then
+  begin
+    sSql := 'SELECT 1 FROM `' + ATabla + '` origen JOIN `' +
+      TABLA_TEMPORAL + '` mapa ON mapa.`ORIGEN` = origen.`' +
+      ACampoUnidad + '` JOIN `' + ATabla + '` destino ON destino.`' +
+      ACampoUnidad + '` = mapa.`DESTINO`';
+    for sCampo in AOtrosCampos do
+      sSql := sSql + ' AND destino.`' + sCampo + '` = origen.`' +
+        sCampo + '`';
+    Result := Existe(sSql + ' LIMIT 1', [], []);
+  end;
+end;
+
+// Un mismo lote no puede tener dos fechas de caducidad.
+function TValidadorCambioArticuloColorUniDAC.HayCaducidadesDistintas:
+  Boolean;
+begin
+  Result := Existe(
+    'SELECT 1 FROM `fza_articulos_lotes` origen JOIN `' +
+    TABLA_TEMPORAL + '` mapa ON mapa.`ORIGEN` = ' +
+    'origen.`CODIGO_UNIDAD_LOT` JOIN `fza_articulos_lotes` destino ON ' +
+    'destino.`CODIGO_UNIDAD_LOT` = mapa.`DESTINO` AND ' +
+    'destino.`LOTE_LOT` = origen.`LOTE_LOT` WHERE ' +
+    'destino.`FECHA_CADUCIDAD_LOT` <> origen.`FECHA_CADUCIDAD_LOT` ' +
+    'LIMIT 1',
+    [],
+    []);
+end;
+
+function TValidadorCambioArticuloColorUniDAC.ConsultarArticulo(
+  const ACodigo: string): TFichaCodigoCambio;
+var
+  oConsulta: TUniQuery;
+begin
+  Result := Default(TFichaCodigoCambio);
+  oConsulta := TUniQuery.Create(nil);
+  try
+    oConsulta.Connection := FConexion;
+    oConsulta.SQL.Text :=
+      'SELECT articulo.`DESCRIPCION_ART`, articulo.`ESACTIVO_ART`, ' +
+      '(SELECT COUNT(*) FROM `fza_articulos_skus` sku WHERE ' +
+      'sku.`CODIGO_ART_SKU` = articulo.`CODIGO_ART_ART`) `VARIANTES` ' +
+      'FROM `fza_articulos` articulo WHERE ' +
+      'articulo.`CODIGO_ART_ART` = :CODIGO';
+    oConsulta.ParamByName('CODIGO').AsString := ACodigo;
+    oConsulta.Open;
+    Result.EsRegistrado := not oConsulta.IsEmpty;
+    if Result.EsRegistrado then
+    begin
+      Result.EsActivo := SameText(
+        Trim(oConsulta.FieldByName('ESACTIVO_ART').AsString),
+        'S');
+      Result.Descripcion := Trim(
+        oConsulta.FieldByName('DESCRIPCION_ART').AsString);
+      Result.Variantes := oConsulta.FieldByName('VARIANTES').AsInteger;
+    end;
+  finally
+    oConsulta.Free;
+  end;
+end;
+
+function TValidadorCambioArticuloColorUniDAC.ConsultarColor(
+  const AColor: string): TFichaCodigoCambio;
+begin
+  Result := Default(TFichaCodigoCambio);
+  Result.EsRegistrado := ColorRegistrado(AColor);
+  if Result.EsRegistrado then
+  begin
+    Result.EsActivo := ExisteColor(AColor);
+    Result.Descripcion := AColor;
+    Result.Variantes := EscalarEntero(
+      'SELECT COUNT(DISTINCT sa.`CODIGO_UNIDAD_SKU_SA`) FROM ' +
+      '`fza_atributos_sku` sa JOIN `fza_atributos_valores` av ON ' +
+      'av.`ID_AV` = sa.`ID_AV_SA` WHERE av.`ID_VA_AV` = ''CO'' AND ' +
+      'TRIM(av.`AV`) = TRIM(:COLOR)',
+      ['COLOR'],
+      [AColor]);
+  end;
+end;
+
 function TValidadorCambioArticuloColorUniDAC.MapaArticuloEsCompleto(
   const AArticuloAntiguo: string): Boolean;
 var
@@ -1292,6 +1440,8 @@ begin
       [],
       []);
   end;
+  if Result then
+    Result := not HayCaducidadesDistintas;
 end;
 
 function TValidadorCambioArticuloColorUniDAC.
@@ -1369,6 +1519,11 @@ begin
       [],
       []);
   end;
+  Result := Result or
+    HayColisionClave('fza_trufa_devoluciones', 'SKU',
+      ['EMPRESA', 'LOTE']) or
+    HayColisionClave('fza_trufa_stock_grupo', 'SKU', ['ID_GRUPO']) or
+    HayColisionClave('fza_trufa_stock_grupo', 'SKU', ['LOTE']);
 end;
 
 function TValidadorCambioArticuloColorUniDAC.HayVentasArticulo(
@@ -1839,7 +1994,8 @@ begin
        (REFERENCIAS_UNIDAD[i] <> REFERENCIA_STOCK) and
        (REFERENCIAS_UNIDAD[i] <> REFERENCIA_TARIFAS) and
        (REFERENCIAS_UNIDAD[i] <> REFERENCIA_BARRAS) and
-       (REFERENCIAS_UNIDAD[i] <> REFERENCIA_BLOQUEOS) then
+       (REFERENCIAS_UNIDAD[i] <> REFERENCIA_BLOQUEOS) and
+       (REFERENCIAS_UNIDAD[i] <> REFERENCIA_LOTES) then
     begin
       SepararReferencia(REFERENCIAS_UNIDAD[i], sTabla, sCampo);
       if CampoExiste(sTabla, sCampo) then
@@ -2249,6 +2405,16 @@ begin
     [AUsuario]);
 end;
 
+// FZ-ISSUE-2403: si el destino ya tiene ese lote, se unen las dos fichas.
+procedure TRepositorioCambioArticuloColorUniDAC.ConsolidarLotes(
+  const AUsuario: string);
+begin
+  Ejecutar(
+    'CALL PRC_FZA_CAMBIO_UNIDADES_LOTES(:USUARIO)',
+    ['USUARIO'],
+    [AUsuario]);
+end;
+
 function TRepositorioCambioArticuloColorUniDAC.
   ProcedimientoPmpFusionDisponible: Boolean;
 begin
@@ -2373,6 +2539,8 @@ begin
   ConsolidarCostes(AUsuario);
   ConsolidarCodigosBarras(AUsuario);
   ConsolidarBloqueos(AUsuario);
+  // Antes de recalcular: el coste de una partida depende de su lote.
+  ConsolidarLotes(AUsuario);
   ActualizarReferenciasUnidad(AUsuario);
   RecalcularPmpDestinos;
 end;
@@ -3323,7 +3491,7 @@ begin
              HayDestinoEnReferencias(REFERENCIAS_UNIDAD)) then
       Result := TResultadoCambioArticuloColor.Error(mcacColisionUnidades)
     else
-      Result := TResultadoCambioArticuloColor.Correcto(NumeroSkuMapa);
+      Result := CambioValidado;
   end;
 end;
 
@@ -3417,7 +3585,7 @@ begin
             HayDestinoEnReferencias(REFERENCIAS_UNIDAD) then
       Result := TResultadoCambioArticuloColor.Error(mcacColisionUnidades)
     else
-      Result := TResultadoCambioArticuloColor.Correcto(NumeroSkuMapa);
+      Result := CambioValidado;
   end;
 end;
 
@@ -3707,6 +3875,18 @@ begin
   finally
     oHistorico.Free;
   end;
+end;
+
+function TRepositorioCambioArticuloColorUniDAC.ConsultarArticulo(
+  const ACodigo: string): TFichaCodigoCambio;
+begin
+  Result := FValidador.ConsultarArticulo(ACodigo);
+end;
+
+function TRepositorioCambioArticuloColorUniDAC.ConsultarColor(
+  const AColor: string): TFichaCodigoCambio;
+begin
+  Result := FValidador.ConsultarColor(AColor);
 end;
 
 function CrearRepositorioCambioArticuloColorUniDAC(

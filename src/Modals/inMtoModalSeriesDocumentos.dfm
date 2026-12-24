@@ -94,17 +94,16 @@
       TabOrder = 2
       Width = 180
     end
-    object lblLeyendaTokens: TcxLabel
+    object lblIncluirToken: TcxLabel
       Left = 16
       Top = 150
-      Caption =
-        'Incluya al menos un token. Ejemplo QC1.yy'
+      Caption = 'Incluya al menos un token. Ejemplo QC1.yy'
       Style.TextColor = clGrayText
       Style.Font.Size = 8
       TabOrder = 10
       Transparent = True
     end
-    object lblCalendario: TcxLabel
+    object lblLeyendaTokens: TcxLabel
       Left = 16
       Top = 174
       Caption =

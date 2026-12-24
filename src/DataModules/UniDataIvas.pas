@@ -40,6 +40,8 @@ type
       AConexion: TUniConnection;
       const AGrupoActual, AGrupoAnterior: string): Boolean;
     function ExisteGrupoZonaIVA(sCodigoGrupo:String):Boolean;
+    procedure ValidarPorcentajes;
+    function CodigoRepetido: Boolean;
   public
     procedure GetCodigoAutoIva;
     procedure AbrirDetalles; override;
@@ -50,7 +52,7 @@ implementation
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
 uses
-  inLibCadenas, inLibDatasets, System.Diagnostics,
+  inLibCadenas, inLibDatasets, inLibErroresBBDD, System.Diagnostics,
   inLibMsgComun, UniDataPrestaShopEncolado;
 
 {$R *.dfm}
@@ -111,6 +113,13 @@ begin
     '');
 end;
 
+function TdmIvas.CodigoRepetido: Boolean;
+begin
+  Result := (unqryTablaG.State = dsInsert) and
+    ExisteFila('SELECT 1 FROM fza_ivas WHERE CODIGO_IVA = :CODIGO',
+      [Trim(unqryTablaG.FieldByName('CODIGO_IVA').AsString)]);
+end;
+
 function TdmIvas.CampoPrecioPrestaShopCambiado(
   DataSet: TDataSet): Boolean;
 
@@ -149,6 +158,23 @@ begin
      SameText(Trim(AGrupoAnterior), sGrupoPrestaShop));
 end;
 
+// FZ-ISSUE-2112: un porcentaje negativo llegaba a la base y salía como
+// error técnico, y uno mayor de 100 se cambiaba a 100 sin decirlo.
+procedure TdmIvas.ValidarPorcentajes;
+var
+  oCampo: TField;
+begin
+  for oCampo in unqryTablaG.Fields do
+  begin
+    if oCampo.FieldName.StartsWith('PORCENTAJE_') and
+       ((oCampo.AsFloat < 0) or (oCampo.AsFloat > 100)) then
+    begin
+      oCampo.FocusControl;
+      raise EValidacionBBDD.Create(SErrorPorcentajeIvaFueraRango);
+    end;
+  end;
+end;
+
 procedure TdmIvas.unqryTablaGBeforePost(DataSet: TDataSet);
 var
   sGrupoAnterior: string;
@@ -162,6 +188,7 @@ begin
   if (DataSet.State = dsInsert) and
      (Trim(unqryTablaG.FindField('CODIGO_IVA').AsString) = '') then
     Abort;
+  ValidarPorcentajes;
   bError := False;
   sCodigo := Trim(unqryTablaG.FindField('CODIGO_IVA').AsString);
   if (sCodigo = '') or
@@ -199,13 +226,16 @@ begin
         unqrySol.ParamByName('CODIGO_PROPIO').AsString := '';
       unqrySol.Open;
     end;
+    // Con el código repetido, el dato que hay que corregir es ese: avisa
+    // el control de claves repetidas (FZ-ISSUE-2108).
     if not bError and
+       not CodigoRepetido and
        not ExistePeriodoUnico(
          unqrySol,
          unqryTablaG.FindField('FECHA_DESDE_IVA'),
          unqryTablaG.FindField('FECHA_HASTA_IVA')) then
     begin
-      raise ERangeError.CreateFmt(SErrorRangoFechasIva,
+      raise EValidacionBBDD.CreateFmt(SErrorPeriodoIvaRepetido,
         [unqryTablaG.FindField('DESCRIPCION_IVA_IVAGRP').AsString]);
     end;
     if Assigned(unqrySol) then

@@ -1679,7 +1679,7 @@ begin
     ReconstruirModoEntradaEnAltaDocumento(
       Field, dmmDevolucionesCompra.unqryDevolucionesCompraLineas,
       dsTablaG, FColsModoConstruido, FModoEntradaSel,
-      FAltaModoReconstruida, ConstruirModoEntrada);
+      FAltaModoReconstruida, ConstruirModoEntrada, True);
     ActualizarModoEntradaAlNavegarDocumento(
       Field, dmmDevolucionesCompra.unqryDevolucionesCompraLineas,
       dsTablaG, FColsModoConstruido, FModoEntradaSel,

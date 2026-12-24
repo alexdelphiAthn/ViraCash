@@ -356,6 +356,13 @@ resourcestring
     'Unidades';
   STextoTotalesPorPropuestaDistribucionTiendas =
     'Totales por propuesta';
+  SPreguntaGuardarRepartoPropuesta =
+    'El reparto tiene cambios sin guardar. Al guardarlos pueden ' +
+    'cambiar las propuestas de traspaso.' + sLineBreak +
+    '¿Guardarlos y seguir con la propuesta %d?';
+  SInfoPropuestaRetiradaAlGuardar =
+    'La propuesta %d ya no existe: al guardar el reparto se ha quedado ' +
+    'sin unidades.';
 
 implementation
 

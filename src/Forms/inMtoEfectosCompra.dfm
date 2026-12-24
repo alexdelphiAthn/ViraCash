@@ -116,7 +116,7 @@ inherited frmMtoEfectosCompra: TfrmMtoEfectosCompra
       Top = 200
       Width = 137
       Height = 44
-      Caption = 'Conciliar efecto'
+      Caption = '&Registrar pago'
       TabOrder = 2
       OnClick = btnRegistrarPagoClick
     end
@@ -125,7 +125,7 @@ inherited frmMtoEfectosCompra: TfrmMtoEfectosCompra
       Top = 250
       Width = 137
       Height = 44
-      Caption = 'Fusionar / compensar'
+      Caption = 'F&usionar / compensar'
       TabOrder = 3
       OnClick = btnFusionarEfectosClick
     end
@@ -134,7 +134,7 @@ inherited frmMtoEfectosCompra: TfrmMtoEfectosCompra
       Top = 300
       Width = 137
       Height = 44
-      Caption = 'Editar vencimiento'
+      Caption = '&Editar vencimiento'
       TabOrder = 4
       OnClick = btnEditarVencimientoClick
     end

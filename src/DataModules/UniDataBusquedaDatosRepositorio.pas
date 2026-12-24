@@ -22,7 +22,8 @@ function CrearRepositorioBusquedaDatosUniDAC(
 implementation
 
 uses
-  System.SysUtils, Data.DB, UniDataProveedoresTexto,
+  System.SysUtils, System.StrUtils, Data.DB, UniDataProveedoresTexto,
+  UniDataConsultaCancelable,
   UniDataSeleccionFamiliaRepositorio;
 
 const
@@ -114,6 +115,25 @@ const
     'GROUP BY CODIGO_UNIDAD_STK) stk ' +
     'ON stk.CODIGO_UNIDAD_STK = eti.CODIGO_UNIDAD_SKU ' +
     'WHERE 1 = 1';
+  // FZ-ISSUE-2299: la vista calcula atributos, propiedades y medidas de
+  // todo el catálogo antes de filtrar. Primero se buscan los artículos en
+  // las tablas y después se pide a la vista solo esos.
+  SQL_CANDIDATOS =
+    'SELECT sku.CODIGO_ART_SKU FROM fza_articulos_skus sku ' +
+    'JOIN fza_articulos art ON art.CODIGO_ART_ART = sku.CODIGO_ART_SKU ' +
+    'WHERE 1 = 1';
+  SQL_STOCK_CANDIDATO =
+    'COALESCE((SELECT SUM(ST.CANTIDAD_STK) ' +
+    'FROM fza_articulos_stockactual ST ' +
+    'WHERE ST.CODIGO_UNIDAD_STK = sku.CODIGO_UNIDAD_SKU), 0)';
+  // El mismo valor que ATR_CO y ATR_TAL en la vista.
+  SQL_EJE_CANDIDATO =
+    '(SELECT MAX(AV.AV) FROM fza_atributos_sku SA ' +
+    'JOIN fza_atributos_valores AV ON AV.ID_AV = SA.ID_AV_SA ' +
+    'JOIN vi_variaciones_ejes EJ ON EJ.ID_VAR_VA = sku.CODIGO_VAR_SKU ' +
+    'AND EJ.EJE_VA = ''%s'' AND EJ.ID_ATB_VA = AV.ID_VA_AV ' +
+    'WHERE SA.CODIGO_UNIDAD_SKU_SA = sku.CODIGO_UNIDAD_SKU)';
+  PARAMETRO_ARTICULO = 'ARTICULO';
 
 type
   TResultadoBusquedaDatosUniDAC = class(
@@ -127,6 +147,19 @@ type
     function DataSet: TDataSet;
   end;
 
+  // Antes de abrir la consulta, la limita a los artículos candidatos.
+  TConsultaBusquedaDatosUniDAC = class(
+    TConsultaCancelableUniDAC,
+    IResultadoBusquedaDatos,
+    IConsultaBusquedaDatos)
+  private
+    FCandidatos: TUniQuery;
+  protected
+    procedure Preparar; override;
+  public
+    destructor Destroy; override;
+  end;
+
   TRepositorioBusquedaDatosUniDAC = class(
     TInterfacedObject,
     IRepositorioBusquedaDatos)
@@ -136,6 +169,15 @@ type
       const ASql: string): TOpcionesBusquedaDatos;
     function NombreParametroFamilia(AIndice: Integer): string;
     function ExpresionCampo(ACampo: Integer): string;
+    function ExpresionCandidato(ACampo: Integer): string;
+    function CrearCandidatos(AConexion: TUniConnection;
+      const ACriterios: TCriteriosBusquedaDatos): TUniQuery;
+    function CondicionValor(const ACriterios: TCriteriosBusquedaDatos;
+      const ACampo, AUnidad: string;
+      var AValor: string; out AParametro: string): string;
+    procedure AsignarFamilias(AConsulta: TUniQuery;
+      const AFamilias: string);
+    function ListaFamilias(const AFamilias: string): string;
     function ConstruirDistanciaColor: string;
     procedure PrepararConsultaBase(
       AConsulta: TUniQuery;
@@ -172,7 +214,7 @@ type
       const AValor: string): string;
     function PrepararBusqueda(
       const ACriterios: TCriteriosBusquedaDatos
-    ): IResultadoBusquedaDatos;
+    ): IConsultaBusquedaDatos;
   end;
 
 constructor TResultadoBusquedaDatosUniDAC.Create(ADataSet: TDataSet);
@@ -190,6 +232,60 @@ end;
 function TResultadoBusquedaDatosUniDAC.DataSet: TDataSet;
 begin
   Result := FDataSet;
+end;
+
+destructor TConsultaBusquedaDatosUniDAC.Destroy;
+begin
+  FreeAndNil(FCandidatos);
+  inherited;
+end;
+
+procedure TConsultaBusquedaDatosUniDAC.Preparar;
+var
+  aArticulos: TArray<string>;
+  oLista: TStringBuilder;
+  sArticulo: string;
+  i, iArticulo: Integer;
+begin
+  if Assigned(FCandidatos) then
+    AbrirCancelable(FCandidatos);
+  if Assigned(FCandidatos) and FCandidatos.Active then
+  begin
+    aArticulos := [];
+    while not FCandidatos.Eof do
+    begin
+      // Llegan por orden de artículo.
+      sArticulo := FCandidatos.Fields[0].AsString;
+      if (Length(aArticulos) = 0) or
+         (aArticulos[High(aArticulos)] <> sArticulo) then
+        aArticulos := aArticulos + [sArticulo];
+      FCandidatos.Next;
+    end;
+    FCandidatos.Close;
+    oLista := TStringBuilder.Create;
+    try
+      for i := 0 to High(aArticulos) do
+      begin
+        if i > 0 then
+          oLista.Append(', ');
+        oLista.Append(':' + PARAMETRO_ARTICULO).Append(i);
+      end;
+      if Length(aArticulos) = 0 then
+        oLista.Append('NULL');
+      Consulta.SQL[0] := Consulta.SQL[0] +
+        ' AND eti.CODIGO_ART_ART IN (' + oLista.ToString + ')';
+    finally
+      oLista.Free;
+    end;
+    // Van seguidos y en orden: buscarlos por nombre uno a uno sería lento.
+    iArticulo := 0;
+    for i := 0 to Consulta.Params.Count - 1 do
+      if StartsText(PARAMETRO_ARTICULO, Consulta.Params[i].Name) then
+      begin
+        Consulta.Params[i].AsString := aArticulos[iArticulo];
+        Inc(iArticulo);
+      end;
+  end;
 end;
 
 constructor TRepositorioBusquedaDatosUniDAC.Create(
@@ -386,6 +482,109 @@ begin
   end;
 end;
 
+// Los mismos campos, leídos de las tablas. Vacío: ese campo solo lo da la
+// vista y la búsqueda no se puede adelantar.
+function TRepositorioBusquedaDatosUniDAC.ExpresionCandidato(
+  ACampo: Integer): string;
+begin
+  case ACampo of
+    CAMPO_ARTICULO:
+      Result := 'sku.CODIGO_ART_SKU';
+    CAMPO_SKU:
+      Result := 'sku.CODIGO_UNIDAD_SKU';
+    CAMPO_DESCRIPCION:
+      Result := 'art.DESCRIPCION_ART';
+    CAMPO_TALLA:
+      Result := Format(SQL_EJE_CANDIDATO, ['P']);
+    CAMPO_COLOR:
+      Result := Format(SQL_EJE_CANDIDATO, ['F']);
+    CAMPO_CODIGO_BARRAS:
+      // La condición del código de barras no usa la columna.
+      Result := 'sku.CODIGO_UNIDAD_SKU';
+    else
+      Result := '';
+  end;
+end;
+
+function TRepositorioBusquedaDatosUniDAC.ListaFamilias(
+  const AFamilias: string): string;
+var
+  iFamilia: Integer;
+begin
+  Result := '';
+  for iFamilia := 0 to High(CodigosFamiliaDesdeCsv(AFamilias)) do
+  begin
+    if Result <> '' then
+      Result := Result + ', ';
+    Result := Result + ':' + NombreParametroFamilia(iFamilia);
+  end;
+end;
+
+procedure TRepositorioBusquedaDatosUniDAC.AsignarFamilias(
+  AConsulta: TUniQuery; const AFamilias: string);
+var
+  iFamilia: Integer;
+  aCodigos: TArray<string>;
+begin
+  aCodigos := CodigosFamiliaDesdeCsv(AFamilias);
+  for iFamilia := 0 to High(aCodigos) do
+    AConsulta.ParamByName(
+      NombreParametroFamilia(iFamilia)).AsString := aCodigos[iFamilia];
+end;
+
+// nil si algún filtro solo lo puede resolver la vista. Las condiciones han
+// de ser las mismas que las de la búsqueda: con otras, el límite de filas
+// dejaría artículos fuera.
+function TRepositorioBusquedaDatosUniDAC.CrearCandidatos(
+  AConexion: TUniConnection;
+  const ACriterios: TCriteriosBusquedaDatos): TUniQuery;
+var
+  sCampo, sFamilias, sParametro, sValor: string;
+begin
+  Result := nil;
+  sValor := Trim(ACriterios.Valor);
+  sCampo := ExpresionCandidato(ACriterios.Campo);
+  if (ACriterios.Temporada = '') and
+     (ACriterios.Campo <> CAMPO_PROXIMIDAD_COLOR) and
+     ((sValor = '') or (sCampo <> '')) then
+  begin
+    Result := TUniQuery.Create(nil);
+    Result.Connection := AConexion;
+    Result.ReadOnly := True;
+    Result.UniDirectional := True;
+    Result.SQL.Text := SQL_CANDIDATOS;
+    if ACriterios.Estado = 0 then
+      Result.SQL.Add('AND art.ESACTIVO_ART = ''S'' ' +
+        'AND sku.ESACTIVO_SKU = ''S''')
+    else if ACriterios.Estado = 2 then
+      Result.SQL.Add('AND (COALESCE(art.ESACTIVO_ART, ''N'') <> ''S'' ' +
+        'OR COALESCE(sku.ESACTIVO_SKU, ''N'') <> ''S'')');
+    if ACriterios.Stock = 1 then
+      Result.SQL.Add('AND ' + SQL_STOCK_CANDIDATO + ' > 0')
+    else if ACriterios.Stock = 2 then
+      Result.SQL.Add('AND ' + SQL_STOCK_CANDIDATO + ' <= 0');
+    sFamilias := ListaFamilias(ACriterios.Familias);
+    if sFamilias <> '' then
+      Result.SQL.Add('AND art.CODIGO_FAM_ART IN (' + sFamilias + ')');
+    if ACriterios.Proveedor <> '' then
+      Result.SQL.Add('AND EXISTS (SELECT 1 FROM ' +
+        'fza_articulos_proveedores AP ' +
+        'WHERE AP.CODIGO_ART_AP = sku.CODIGO_ART_SKU ' +
+        'AND AP.ESPROVEEDORPRINCIPAL_AP = ''S'' ' +
+        'AND AP.CODIGO_PRV_AP = :PROVEEDOR)');
+    if sValor <> '' then
+      Result.SQL.Add('AND ' + CondicionValor(ACriterios, sCampo,
+        'sku.CODIGO_UNIDAD_SKU', sValor, sParametro));
+    Result.SQL.Add('ORDER BY sku.CODIGO_ART_SKU');
+    Result.SQL.Add('LIMIT ' + IntToStr(ACriterios.Limite));
+    AsignarFamilias(Result, ACriterios.Familias);
+    if ACriterios.Proveedor <> '' then
+      Result.ParamByName('PROVEEDOR').AsString := ACriterios.Proveedor;
+    if sValor <> '' then
+      Result.ParamByName('BUSQUEDA').AsString := sParametro;
+  end;
+end;
+
 function TRepositorioBusquedaDatosUniDAC.ConstruirDistanciaColor: string;
 var
   sAzul: string;
@@ -450,27 +649,64 @@ procedure TRepositorioBusquedaDatosUniDAC.AplicarFiltrosCatalogo(
   AConsulta: TUniQuery;
   const ACriterios: TCriteriosBusquedaDatos);
 var
-  iFamilia: Integer;
   sLista: string;
-  aFamilias: TArray<string>;
 begin
-  aFamilias := CodigosFamiliaDesdeCsv(ACriterios.Familias);
-  if Length(aFamilias) > 0 then
-  begin
-    sLista := '';
-    for iFamilia := 0 to Length(aFamilias) - 1 do
-    begin
-      if sLista <> '' then
-        sLista := sLista + ', ';
-      sLista := sLista + ':' + NombreParametroFamilia(iFamilia);
-    end;
-    AConsulta.SQL.Add(
-      'AND eti.CODIGO_FAM_ART IN (' + sLista + ')');
-  end;
+  sLista := ListaFamilias(ACriterios.Familias);
+  if sLista <> '' then
+    AConsulta.SQL.Add('AND eti.CODIGO_FAM_ART IN (' + sLista + ')');
   if ACriterios.Proveedor <> '' then
     AConsulta.SQL.Add('AND eti.CODIGO_PRV_PRV = :PROVEEDOR');
   if ACriterios.Temporada <> '' then
     AConsulta.SQL.Add('AND eti.PROP_TEMPORADA = :TEMPORADA');
+end;
+
+// Condición sobre el texto buscado, con el parámetro :BUSQUEDA.
+function TRepositorioBusquedaDatosUniDAC.CondicionValor(
+  const ACriterios: TCriteriosBusquedaDatos;
+  const ACampo, AUnidad: string;
+  var AValor: string; out AParametro: string): string;
+var
+  bNegada: Boolean;
+  sBarras, sOperador: string;
+
+  function Texto(const AExpresion: string): string;
+  begin
+    if ACriterios.DistinguirMayusculas then
+      Result := 'BINARY COALESCE(' + AExpresion + ', '''')'
+    else
+      Result := 'UPPER(COALESCE(' + AExpresion + ', ''''))';
+  end;
+
+begin
+  if not ACriterios.DistinguirMayusculas then
+    AValor := UpperCase(AValor);
+  bNegada := ACriterios.Coincidencia = 4;
+  sOperador := ' LIKE :BUSQUEDA';
+  AParametro := '%' + AValor + '%';
+  case ACriterios.Coincidencia of
+    1:
+      AParametro := AValor + '%';
+    2:
+      begin
+        sOperador := ' = :BUSQUEDA';
+        AParametro := AValor;
+      end;
+    3:
+      AParametro := '%' + AValor;
+  end;
+  // Todos los códigos de barras del SKU, también los de sus partidas: la
+  // vista solo enseña el principal (FZ-ISSUE-2300).
+  sBarras := AUnidad + ' IN (SELECT CB.CODIGO_UNIDAD_CB ' +
+    'FROM fza_codigos_barras CB WHERE ' +
+    Texto('CB.CODIGO_BARRAS_CB') + sOperador + ')';
+  if ACriterios.Campo = CAMPO_CODIGO_BARRAS then
+    Result := sBarras
+  else if ACriterios.Campo = CAMPO_TODOS then
+    Result := '(' + Texto(ACampo) + sOperador + ' OR ' + sBarras + ')'
+  else
+    Result := Texto(ACampo) + sOperador;
+  if bNegada then
+    Result := 'NOT (' + Result + ')';
 end;
 
 procedure TRepositorioBusquedaDatosUniDAC.AplicarFiltroValor(
@@ -479,51 +715,15 @@ procedure TRepositorioBusquedaDatosUniDAC.AplicarFiltroValor(
   AProximidad: Boolean;
   var AValor: string;
   out AParametro: string);
-var
-  sCampo: string;
 begin
   AParametro := AValor;
   if AProximidad then
-  begin
     AConsulta.SQL.Add(
-      'AND pal.HEX_ATB REGEXP ''^#?[0-9A-Fa-f]{6}$''');
-  end
+      'AND pal.HEX_ATB REGEXP ''^#?[0-9A-Fa-f]{6}$''')
   else if AValor <> '' then
-  begin
-    sCampo := ExpresionCampo(ACriterios.Campo);
-    if ACriterios.DistinguirMayusculas then
-      sCampo := 'BINARY COALESCE(' + sCampo + ', '''')'
-    else
-    begin
-      sCampo := 'UPPER(COALESCE(' + sCampo + ', ''''))';
-      AValor := UpperCase(AValor);
-    end;
-    AParametro := AValor;
-    case ACriterios.Coincidencia of
-      0:
-        begin
-          AConsulta.SQL.Add('AND ' + sCampo + ' LIKE :BUSQUEDA');
-          AParametro := '%' + AValor + '%';
-        end;
-      1:
-        begin
-          AConsulta.SQL.Add('AND ' + sCampo + ' LIKE :BUSQUEDA');
-          AParametro := AValor + '%';
-        end;
-      2:
-        AConsulta.SQL.Add('AND ' + sCampo + ' = :BUSQUEDA');
-      3:
-        begin
-          AConsulta.SQL.Add('AND ' + sCampo + ' LIKE :BUSQUEDA');
-          AParametro := '%' + AValor;
-        end;
-      4:
-        begin
-          AConsulta.SQL.Add('AND ' + sCampo + ' NOT LIKE :BUSQUEDA');
-          AParametro := '%' + AValor + '%';
-        end;
-    end;
-  end;
+    AConsulta.SQL.Add('AND ' + CondicionValor(ACriterios,
+      ExpresionCampo(ACriterios.Campo), 'eti.CODIGO_UNIDAD_SKU',
+      AValor, AParametro));
 end;
 
 procedure TRepositorioBusquedaDatosUniDAC.AplicarOrdenYLimite(
@@ -551,17 +751,9 @@ procedure TRepositorioBusquedaDatosUniDAC.AsignarParametrosBusqueda(
   const ACriterios: TCriteriosBusquedaDatos;
   AProximidad: Boolean;
   const AValor, AParametro: string);
-var
-  iFamilia: Integer;
-  aFamilias: TArray<string>;
 begin
   AConsulta.ParamByName('ALMACEN_DOC').AsString := ACriterios.Almacen;
-  aFamilias := CodigosFamiliaDesdeCsv(ACriterios.Familias);
-  for iFamilia := 0 to Length(aFamilias) - 1 do
-  begin
-    AConsulta.ParamByName(
-      NombreParametroFamilia(iFamilia)).AsString := aFamilias[iFamilia];
-  end;
+  AsignarFamilias(AConsulta, ACriterios.Familias);
   if ACriterios.Proveedor <> '' then
     AConsulta.ParamByName('PROVEEDOR').AsString := ACriterios.Proveedor;
   if ACriterios.Temporada <> '' then
@@ -578,18 +770,27 @@ end;
 
 function TRepositorioBusquedaDatosUniDAC.PrepararBusqueda(
   const ACriterios: TCriteriosBusquedaDatos
-): IResultadoBusquedaDatos;
+): IConsultaBusquedaDatos;
 var
   bProximidad: Boolean;
+  oConexion: TUniConnection;
   oConsulta: TUniQuery;
+  oResultado: TConsultaBusquedaDatosUniDAC;
   sParametro: string;
   sValor: string;
 begin
+  Result := nil;
   bProximidad := ACriterios.Campo = CAMPO_PROXIMIDAD_COLOR;
   sValor := Trim(ACriterios.Valor);
-  oConsulta := TUniQuery.Create(nil);
+  oConsulta := nil;
+  // Cancelar puede cortar la conexión: la sesión principal se conserva.
+  oConexion := TUniConnection.Create(nil);
   try
+    oConexion.Assign(FConexion);
+    oConexion.LoginPrompt := False;
+    oConsulta := TUniQuery.Create(nil);
     PrepararConsultaBase(oConsulta, bProximidad);
+    oConsulta.Connection := oConexion;
     AplicarFiltrosDisponibilidad(oConsulta, ACriterios);
     AplicarFiltrosCatalogo(oConsulta, ACriterios);
     AplicarFiltroValor(
@@ -605,10 +806,20 @@ begin
       bProximidad,
       sValor,
       sParametro);
-    Result := TResultadoBusquedaDatosUniDAC.Create(oConsulta);
+    oResultado := TConsultaBusquedaDatosUniDAC.Create(
+      oConexion, oConsulta);
+    Result := oResultado;
     oConsulta := nil;
-  finally
-    FreeAndNil(oConsulta);
+    oResultado.FCandidatos := CrearCandidatos(oConexion, ACriterios);
+    oConexion := nil;
+  except
+    // Lo que ya es del resultado lo libera él.
+    if Result = nil then
+    begin
+      FreeAndNil(oConsulta);
+      FreeAndNil(oConexion);
+    end;
+    raise;
   end;
 end;
 

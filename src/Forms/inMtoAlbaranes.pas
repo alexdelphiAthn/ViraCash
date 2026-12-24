@@ -374,6 +374,7 @@ uses
   inLibMensajesVcl,
   inLibDevExp,
   inMtoModalFacturarAlbaranesFechas, inLibGridCantidad,
+  inLibGridPrecioSinIva,
   inMtoModalOpcionesDocumento,
   inLibMsgOpcionesDocumento, UniDataOpcionesDocumentoRepositorio,
   inLibGenBusq, inLibShowMto, inLibFiltroUsuario,
@@ -1061,6 +1062,7 @@ begin
     'FECHA_CADUCIDAD_ALBLIN', 90, True);
   Col(SCaptionColumnaAlbaranFacturada, 'ESFACTURADA_ALBLIN', 60, False);
   FormatearColumnaMonetaria(ColPrecioSinIva);
+  VincularPrecioSinIvaGrid(ColPrecioSinIva, 'ALBLIN');
   FormatearColumnaMonetaria(ColPrecioConIva);
   FormatearColumnaMonetaria(ColTotal);
   // Lote / caducidad solo aplican a articulos trazables y el DM los
@@ -1301,6 +1303,10 @@ begin
   cxgrdLineasAlbaran.OnExit := cxgrdLineasAlbaranExit;
   tvFacturas.DataController.DataSource      := dmmAlbaranes.dsFacturas;
   tvMovimientos.DataController.DataSource   := dmmAlbaranes.dsMovimientosAlb;
+  if not PuedeVerCostes(Permisos) then
+    RestringirColumnas([
+      tvMovimientos.GetColumnByFieldName('PRECIO_MEDIO_MOV'),
+      tvMovimientos.GetColumnByFieldName('TOTAL_COSTE_MOV')]);
   cbbTotalesFORMA_PAGO_ALB.Properties.ListSource := dmmAlbaranes.dsFormasPago;
   cbbCODIGO_VENDEDOR_ALB.Properties.ListSource := dmmAlbaranes.dsVendedores;
   DesactivarEnterAsTabEnCombo(btnCODIGO_EMP_ALB);

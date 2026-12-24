@@ -95,7 +95,7 @@ implementation
 
 uses
   inLibMensajesVcl,
-  inLibUser, inLibMsgArticulos;
+  inLibUser, inLibMsgArticulos, inLibPermisosIntf;
 
 class function TfrmModalAddBlockInventario.Ejecutar(
   AOwner: TComponent;
@@ -154,6 +154,11 @@ begin
   inherited;
   Self.Caption := STituloAnadirBloqueInventario;
 
+  if not PuedeVerCostes(Permisos) then
+  begin
+    colPrevPMPActual.Visible := False;
+    colPrevPMPActual.VisibleForCustomization := False;
+  end;
   // En inventario el stock importa siempre — lo activamos por defecto
   chkSoloConStock.Checked := True;
 
@@ -240,10 +245,11 @@ end;
 function TfrmModalAddBlockInventario.TextoExito(
   ANumInsertados: Integer): string;
 begin
+  // FZ-ISSUE-2190: con stock, el inventario dice cuántas líneas entran en la
+  // misma pregunta con la que ofrece calcular el teórico.
+  Result := '';
   if chkSoloNegativos.Checked then
-    Result := Format(SInfoLineasNegativos, [ANumInsertados])
-  else
-    Result := Format(SInfoLineasInventarioAddBlock, [ANumInsertados]);
+    Result := Format(SInfoLineasNegativos, [ANumInsertados]);
 end;
 
 function TfrmModalAddBlockInventario.TextoExcluirYaCargados: string;

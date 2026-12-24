@@ -39,6 +39,7 @@
       'FROM vi_usuarios'
       '')
     BeforePost = unqryTablaGBeforePost
+    BeforeDelete = unqryTablaGBeforeDelete
     AfterInsert = unqryTablaGAfterInsert
     AfterPost = unqryTablaGAfterPost
     Left = 24

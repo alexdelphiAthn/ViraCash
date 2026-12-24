@@ -295,7 +295,7 @@ implementation
 uses
   inLibMensajesVcl,
   inLibUser, inLibMsgArticulos, inLibMsgComun,
-  UniDataConfiguracionPantalla, inLibGridCantidad;
+  UniDataConfiguracionPantalla, inLibGridCantidad, inLibFiltroUsuario;
 
 constructor TfrmModalAddBlockBase.Create(
   AOwner: TComponent;
@@ -338,13 +338,18 @@ end;
 function TfrmModalAddBlockBase.TextoConfirmacion(
   ANumPendientes: Integer): string;
 begin
-  Result := Format(SPreguntaConfirmarAddBlock,
-                   [ANumPendientes]);
+  if ANumPendientes = 1 then
+    Result := SPreguntaConfirmarUnArticuloAddBlock
+  else
+    Result := Format(SPreguntaConfirmarAddBlock, [ANumPendientes]);
 end;
 
 function TfrmModalAddBlockBase.TextoExito(ANumInsertados: Integer): string;
 begin
-  Result := Format(SInfoArticulosAnadidosAddBlock, [ANumInsertados]);
+  if ANumInsertados = 1 then
+    Result := SInfoArticuloAnadidoAddBlock
+  else
+    Result := Format(SInfoArticulosAnadidosAddBlock, [ANumInsertados]);
 end;
 
 function TfrmModalAddBlockBase.TextoExcluirYaCargados: string;
@@ -547,21 +552,37 @@ var
   aAlmacenes: TAlmacenesCargaMasiva;
   oAlmacen: TAlmacenCargaMasiva;
   it: TcxCheckListBoxItem;
+  sAlmacenUsuario: string;
+  sEmpresaUsuario: string;
 begin
   chkLstAlmacenes.Items.Clear;
   chkLstAlmacenesVentas.Items.Clear;
   FCodigosAlmacenesVentas.Clear;
+  sAlmacenUsuario := '';
+  sEmpresaUsuario := '';
+  if Assigned(ContextoSesion) then
+  begin
+    sAlmacenUsuario := AlmacenRestringido(ContextoSesion, ParametrosApp);
+    sEmpresaUsuario := EmpresaRestringida(ContextoSesion, ParametrosApp);
+  end;
   aAlmacenes := FServicios.Consultas.ListarAlmacenes;
   for oAlmacen in aAlmacenes do
   begin
-    it := chkLstAlmacenes.Items.Add;
-    it.Text := oAlmacen.Codigo + ' - ' + oAlmacen.Nombre;
-    it.ItemObject := TStringList.Create;
-    TStringList(it.ItemObject).Add(oAlmacen.Codigo);
+    // Con las consultas restringidas, solo los almacenes del usuario.
+    if ((sEmpresaUsuario = '') or
+        SameText(oAlmacen.Empresa, sEmpresaUsuario)) and
+       ((sAlmacenUsuario = '') or
+        SameText(oAlmacen.Codigo, sAlmacenUsuario)) then
+    begin
+      it := chkLstAlmacenes.Items.Add;
+      it.Text := oAlmacen.Codigo + ' - ' + oAlmacen.Nombre;
+      it.ItemObject := TStringList.Create;
+      TStringList(it.ItemObject).Add(oAlmacen.Codigo);
 
-    it := chkLstAlmacenesVentas.Items.Add;
-    it.Text := oAlmacen.Codigo + ' - ' + oAlmacen.Nombre;
-    FCodigosAlmacenesVentas.Add(oAlmacen.Codigo);
+      it := chkLstAlmacenesVentas.Items.Add;
+      it.Text := oAlmacen.Codigo + ' - ' + oAlmacen.Nombre;
+      FCodigosAlmacenesVentas.Add(oAlmacen.Codigo);
+    end;
   end;
   PreseleccionarAlmacenVentasSesion;
 end;
@@ -1082,6 +1103,7 @@ var
   codigos    : TArray<string>;
   pendientes : Integer;
   bContinuar : Boolean;
+  sExito: string;
   sSinPendientes: string;
 begin
   btnAceptar.ModalResult := mrNone;
@@ -1117,7 +1139,9 @@ begin
     FBaseResultado.Aceptado         := True;
     FBaseResultado.NumInsertados    := numIns;
     FBaseResultado.ArticulosCodigos := codigos;
-    ShowMessage_fza(TextoExito(numIns));
+    sExito := TextoExito(numIns);
+    if sExito <> '' then
+      ShowMessage_fza(sExito);
     btnAceptar.ModalResult := mrOk;
     Self.ModalResult := mrOk;
   end;

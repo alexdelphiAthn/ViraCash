@@ -33,6 +33,7 @@ uses
 
 type
   TfrmMtoEfectosVenta = class(TfrmMtoGen)
+    dbcGrdDBTabPrinEMPRESA_EFV: TcxGridDBColumn;
     dbcGrdDBTabPrinNUMERO_FAC_EFV: TcxGridDBColumn;
     dbcGrdDBTabPrinSERIE_FAC_EFV: TcxGridDBColumn;
     dbcGrdDBTabPrinNUMERO_EFV: TcxGridDBColumn;

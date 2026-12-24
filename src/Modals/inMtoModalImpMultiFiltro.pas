@@ -88,6 +88,10 @@ type
     FdteHasta       : TcxDateEdit;
     FFiltros        : TObjectList<TFiltroChecklist>;
     FfcAlmacenes    : TFiltroChecklist;
+    // FZ-ISSUE-2230: marcar una empresa marca sus almacenes. Solo se ve si
+    // el informe reúne almacenes de varias empresas.
+    FfcEmpresas     : TFiltroChecklist;
+    FAlmacenes      : TOpcionesInformeMultiFiltro;
     FfcProveedores  : TFiltroChecklist;
     FfcTemporadas   : TFiltroChecklist;
     FfcArticulos    : TFiltroChecklist;
@@ -119,6 +123,12 @@ type
       const AOpciones: TOpcionesInformeMultiFiltro);
     procedure RefiltrarChecklist(AFc: TFiltroChecklist);
     procedure CargarFiltros;
+    procedure CargarFiltroAlmacenes;
+    function  EmpresasDeAlmacenes(ASoloIncluidos: Boolean):
+      TOpcionesInformeMultiFiltro;
+    procedure MarcarAlmacenesEmpresa(const AEmpresa: string;
+      AMarcar: Boolean);
+    procedure DescribirEmpresas(AResumen: TResumenSeleccionesInforme);
     function  CodigoDeItem(const AText: string): string;
     function  FiltroPorClb(AClb: TObject): TFiltroChecklist;
     function  FiltroPorEdt(AEdt: TObject): TFiltroChecklist;
@@ -156,6 +166,17 @@ type
     function FiltrosUsados: TFiltrosReport; virtual;
     function UsaFechaCorte: Boolean; virtual;
     function EmpresaAlmacenes: string; virtual;
+    // True si el informe no se limita ya a la empresa de la sesión.
+    function AbarcaTodasLasEmpresas: Boolean; virtual;
+    // CSV de los únicos almacenes que puede consultar el usuario. Vacío si
+    // no tiene límite.
+    function AlmacenesPermitidos: string;
+    // True si la lista de almacenes reúne varias empresas.
+    function VariasEmpresas: Boolean;
+    // CSV de las empresas de los almacenes que entran en el informe.
+    function CSVEmpresas: string;
+    // CSV de los almacenes marcados. Vacío si no se ha marcado ninguno.
+    function CSVAlmacenesMarcados: string;
     // Aviso tras marcar o desmarcar un almacén (FZ-ISSUE-935).
     procedure AlmacenesCambiados; virtual;
     // SQL de proveedores. Los informes de documentos pueden usar otra fuente
@@ -211,10 +232,13 @@ implementation
 uses
   inLibPersonalizarExcel,
   System.DateUtils, inLibMsgComun, UniDataInformeMultiFiltroRepositorio,
-  inLibMenuIconos, inMtoPreviewExcel, inLibInformeTabularExcel;
+  inLibMenuIconos, inMtoPreviewExcel, inLibInformeTabularExcel,
+  inLibFiltroUsuario;
 
 const
   MAX_NIVELES_AGRUPACION = 3;
+  // Ningún almacén tiene este código: el informe sale vacío.
+  SIN_ALMACENES_PERMITIDOS = '#';
 
 procedure TfrmPrintMultiFiltro.ExportarExcelTabular(ADatos: TDataSet;
   const ATitulo, ANombreArchivo: string;
@@ -292,7 +316,32 @@ end;
 
 function TfrmPrintMultiFiltro.EmpresaAlmacenes: string;
 begin
-  Result := '';
+  Result := EmpresaRestringida(ContextoSesion, ParametrosApp);
+end;
+
+function TfrmPrintMultiFiltro.AbarcaTodasLasEmpresas: Boolean;
+begin
+  Result := False;
+end;
+
+function TfrmPrintMultiFiltro.AlmacenesPermitidos: string;
+var
+  i: Integer;
+begin
+  Result := AlmacenRestringido(ContextoSesion, ParametrosApp);
+  if (Result = '') and AbarcaTodasLasEmpresas and
+     (EmpresaRestringida(ContextoSesion, ParametrosApp) <> '') then
+  begin
+    if FfcAlmacenes <> nil then
+      for i := 0 to FfcAlmacenes.Fuente.Count - 1 do
+      begin
+        if Result <> '' then
+          Result := Result + ',';
+        Result := Result + CodigoDeItem(FfcAlmacenes.Fuente[i]);
+      end;
+    if Result = '' then
+      Result := SIN_ALMACENES_PERMITIDOS;
+  end;
 end;
 
 procedure TfrmPrintMultiFiltro.DoShow;
@@ -318,7 +367,11 @@ begin
   if frFechas in fs then
     CrearTabFechas;
   if frAlmacenes in fs then
+  begin
+    if AbarcaTodasLasEmpresas then
+      FfcEmpresas := CrearTabFiltro(SCaptionEmpresasFiltroInforme);
     FfcAlmacenes := CrearTabFiltro(SCaptionAlmacenesFiltroInforme);
+  end;
   if frFamilias in fs then
     CrearTabFamiliasArbol;
   if frProveedores in fs then
@@ -637,8 +690,9 @@ procedure TfrmPrintMultiFiltro.CargarFiltros;
 begin
   if FRepositorioFiltros = nil then
     FRepositorioFiltros := CrearRepositorioInformeMultiFiltroUniDAC(
-      ConexionPrincipal, EmpresaAlmacenes);
-  CargarFiltro(FfcAlmacenes, FRepositorioFiltros.ListarAlmacenes);
+      ConexionPrincipal, EmpresaAlmacenes,
+      AlmacenRestringido(ContextoSesion, ParametrosApp));
+  CargarFiltroAlmacenes;
   // Familias va como árbol (jerarquía padre→subfamilias), no como checklist.
   CargarFamiliasArbol;
   CargarFiltro(FfcProveedores,
@@ -648,6 +702,90 @@ begin
   // Artículos activos (código + descripción). La lista puede ser larga: el
   // buscador de la pestaña acota las filas visibles. Sin marcar nada = todos.
   CargarFiltro(FfcArticulos, FRepositorioFiltros.ListarArticulos);
+end;
+
+procedure TfrmPrintMultiFiltro.CargarFiltroAlmacenes;
+var
+  aEmpresas: TOpcionesInformeMultiFiltro;
+  i: Integer;
+begin
+  FAlmacenes := FRepositorioFiltros.ListarAlmacenes;
+  if FfcEmpresas <> nil then
+  begin
+    aEmpresas := EmpresasDeAlmacenes(False);
+    CargarFiltro(FfcEmpresas, aEmpresas);
+    TcxTabSheet(FfcEmpresas.Clb.Parent).TabVisible := Length(aEmpresas) > 1;
+    if Length(aEmpresas) > 1 then
+      for i := 0 to High(FAlmacenes) do
+        FAlmacenes[i].Nombre := FAlmacenes[i].Nombre +
+          ' (' + FAlmacenes[i].NombreEmpresa + ')';
+  end;
+  CargarFiltro(FfcAlmacenes, FAlmacenes);
+end;
+
+// Empresas de los almacenes de la lista; con ASoloIncluidos, las de los que
+// entran en el informe (los marcados o, sin marcar ninguno, todos).
+function TfrmPrintMultiFiltro.EmpresasDeAlmacenes(ASoloIncluidos: Boolean):
+  TOpcionesInformeMultiFiltro;
+var
+  i, j: Integer;
+  bNueva: Boolean;
+  Empresa: TOpcionInformeMultiFiltro;
+begin
+  Result := nil;
+  for i := 0 to High(FAlmacenes) do
+  begin
+    bNueva := (not ASoloIncluidos) or (FfcAlmacenes.Marcados.Count = 0) or
+      (FfcAlmacenes.Marcados.IndexOf(FAlmacenes[i].Codigo) >= 0);
+    for j := 0 to High(Result) do
+      bNueva := bNueva and (Result[j].Codigo <> FAlmacenes[i].Empresa);
+    if bNueva then
+    begin
+      Empresa := Default(TOpcionInformeMultiFiltro);
+      Empresa.Codigo := FAlmacenes[i].Empresa;
+      Empresa.Nombre := FAlmacenes[i].NombreEmpresa;
+      Result := Result + [Empresa];
+    end;
+  end;
+end;
+
+function TfrmPrintMultiFiltro.VariasEmpresas: Boolean;
+begin
+  Result := (FfcEmpresas <> nil) and
+    (Length(EmpresasDeAlmacenes(False)) > 1);
+end;
+
+function TfrmPrintMultiFiltro.CSVEmpresas: string;
+var
+  Empresa: TOpcionInformeMultiFiltro;
+begin
+  Result := '';
+  if FfcAlmacenes <> nil then
+    for Empresa in EmpresasDeAlmacenes(True) do
+      if Empresa.Codigo <> '' then
+      begin
+        if Result <> '' then
+          Result := Result + ',';
+        Result := Result + Empresa.Codigo;
+      end;
+end;
+
+procedure TfrmPrintMultiFiltro.MarcarAlmacenesEmpresa(
+  const AEmpresa: string; AMarcar: Boolean);
+var
+  i, iMarcado: Integer;
+begin
+  for i := 0 to High(FAlmacenes) do
+    if FAlmacenes[i].Empresa = AEmpresa then
+    begin
+      iMarcado := FfcAlmacenes.Marcados.IndexOf(FAlmacenes[i].Codigo);
+      if AMarcar and (iMarcado < 0) then
+        FfcAlmacenes.Marcados.Add(FAlmacenes[i].Codigo)
+      else if (not AMarcar) and (iMarcado >= 0) then
+        FfcAlmacenes.Marcados.Delete(iMarcado);
+    end;
+  RefiltrarChecklist(FfcAlmacenes);
+  AlmacenesCambiados;
 end;
 
 function TfrmPrintMultiFiltro.FiltroPorClb(AClb: TObject): TFiltroChecklist;
@@ -697,7 +835,9 @@ begin
         fc.Marcados.Delete(idx);
     end;
     if fc = FfcAlmacenes then
-      AlmacenesCambiados;
+      AlmacenesCambiados
+    else if fc = FfcEmpresas then
+      MarcarAlmacenesEmpresa(cod, ANewState = cbsChecked);
   end;
 end;
 
@@ -1051,12 +1191,39 @@ begin
   // Deshabilitadas (p. ej. balance por acumulados) no se aplican.
   if (FdteDesde <> nil) and FdteDesde.Enabled then
     AResumen.AnadirRangoFechas(SCaptionTabFechas, FechaDesde, FechaHasta);
-  DescribirFiltro(AResumen, FfcAlmacenes);
+  DescribirEmpresas(AResumen);
+  if (FfcAlmacenes <> nil) and (AlmacenesPermitidos <> '') and
+     (CSVDe(FfcAlmacenes) = '') then
+    AResumen.Anadir(SCaptionAlmacenesFiltroInforme, AlmacenesPermitidos)
+  else
+    DescribirFiltro(AResumen, FfcAlmacenes);
   DescribirFamilias(AResumen);
   DescribirFiltro(AResumen, FfcProveedores);
   DescribirFiltro(AResumen, FfcTemporadas);
   DescribirFiltro(AResumen, FfcArticulos);
   DescribirAgrupacion(AResumen);
+end;
+
+// El informe dice qué empresas suma cuando la lista reúne varias.
+procedure TfrmPrintMultiFiltro.DescribirEmpresas(
+  AResumen: TResumenSeleccionesInforme);
+var
+  i: Integer;
+  aIncluidas: TOpcionesInformeMultiFiltro;
+  oTextos: TStringList;
+begin
+  if (FfcEmpresas <> nil) and (Length(EmpresasDeAlmacenes(False)) > 1) then
+  begin
+    aIncluidas := EmpresasDeAlmacenes(True);
+    oTextos := TStringList.Create;
+    try
+      for i := 0 to High(aIncluidas) do
+        oTextos.Add(aIncluidas[i].Codigo + ' - ' + aIncluidas[i].Nombre);
+      AResumen.AnadirLista(SCaptionEmpresasFiltroInforme, oTextos);
+    finally
+      FreeAndNil(oTextos);
+    end;
+  end;
 end;
 
 // Se listan los marcados aunque lo estén todos: la consulta filtra por
@@ -1128,9 +1295,17 @@ begin
   end;
 end;
 
+function TfrmPrintMultiFiltro.CSVAlmacenesMarcados: string;
+begin
+  Result := CSVDe(FfcAlmacenes);
+end;
+
 function TfrmPrintMultiFiltro.CSVAlmacenes: string;
 begin
   Result := CSVDe(FfcAlmacenes);
+  // «Todos» son todos los que el usuario puede consultar.
+  if Result = '' then
+    Result := AlmacenesPermitidos;
 end;
 
 // CSV de las familias marcadas en el árbol (incluye las marcadas en

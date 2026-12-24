@@ -123,6 +123,7 @@ type
     Devoluciones1: TMenuItem;
     FacturarAlbaranes1: TMenuItem;
     mnuFacturacionSimplificados: TMenuItem;
+    mnuFacturacionEmpresasMayor: TMenuItem;
     Facturas1: TMenuItem;
     mnuComprasDirectasTerceros: TMenuItem;
     EfectosCompra1: TMenuItem;
@@ -307,6 +308,7 @@ type
     procedure Sesiones1Click(Sender: TObject);
     procedure FacturarAlbaranes1Click(Sender: TObject);
     procedure mnuFacturacionSimplificadosClick(Sender: TObject);
+    procedure mnuFacturacionEmpresasMayorClick(Sender: TObject);
     procedure CargarEfectos1Click(Sender: TObject);
     procedure Formasdepago2Click(Sender: TObject);
     procedure mnuTarifasClick(Sender: TObject);
@@ -373,6 +375,7 @@ type
     FAccesoAutomatico: Boolean;
     FMarcaSesion: string;
     FRutaRestauracionPendiente: string;
+    FRutaCopiaEnCurso: string;
     FFalloCargaPermisosAvisado: Boolean;
     FIdentidadBarra: TIdentidadSesion;
     FMenusOcultosPorPermisos: TDictionary<TMenuItem, Boolean>;
@@ -441,6 +444,7 @@ type
       AConsultarVigencia: Boolean = True): Boolean;
     procedure AvisarFalloCargaPermisos(const ADetalle: string);
     procedure ConfigurarTiposDestinoCopia;
+    procedure IniciarCopiaSeguridad(const ARutaFichero: string);
     function SolicitarDestinoCopia(
       out ARutaFichero: string
     ): Boolean;
@@ -479,6 +483,7 @@ type
     procedure TerminarPorFinSesionWindows(AIndicadores: LPARAM);
     procedure SolicitarCancelarOperacionEnCurso;
     procedure ApplicationEvents1Idle(Sender: TObject; var Done: Boolean);
+    function AltoProgresoOperacion: Integer;
     procedure AjustarBarraEstado;
     function GetParametrosAppEdicion: IParametrosEdicion;
     function GetParametrosCajaEdicion: IParametrosEdicion;
@@ -580,7 +585,6 @@ uses
   inLibFirmaEjecutableVcl,
   inLibCopiasSeguridadReglas,
   inLibComandoCopiaSeguridad,
-  inLibCifrado,
   inLibVentanaBarraTareas,
   inLibDir,
   inMtoCajaMenu,
@@ -617,6 +621,8 @@ begin
   Result.CasoUso := AFormulario.FCoordinadorOperaciones;
   Result.RutaCopias := AFormulario.ParametrosApp.GetPath(
     'appDirCopiasSeguridad');
+  Result.BaseDatos := AFormulario.ConexionPrincipal.Database;
+  Result.Servidor := AFormulario.ConexionPrincipal.Server;
   Result.EsAdministrador :=
     AFormulario.ContextoSesion.Identidad.EsAdministrador;
   Result.Visible := AFormulario.mnuEjecutarScript.Visible and
@@ -665,8 +671,6 @@ resourcestring
   SBotonCancelarCierrePrestaShop = 'Cancelar cierre';
   SPistaCancelarCierrePrestaShop =
     'Mantiene ViraCash abierto y reanuda el consumo de la cola.';
-  SNombreArchivoCopiaSeguridad =
-    'copiaseguridad%s';
   SEncabezadoRestauracionCopiaSeguridad =
     '-- RESTAURACIÓN DE COPIA DE SEGURIDAD --';
   SInfoReinicioRestauracion =
@@ -762,13 +766,21 @@ begin
   end;
 end;
 
+function TfrmMtoPrincipal.AltoProgresoOperacion: Integer;
+begin
+  Result := 0;
+  if Assigned(FProgressBar) and FProgressBar.Visible then
+    Result := pnlPPBottom.Height;
+end;
+
 procedure TfrmMtoPrincipal.AjustarBarraEstado;
 begin
   JvStatusBar1.SizeGrip := not (
     Assigned(FPresentacionInicio) and FPresentacionInicio.Compacta);
   if Assigned(FPresentacionInicio) then
     FPresentacionInicio.AjustarTamanoPrincipal(
-      AnchoNecesarioBarraEstado(JvStatusBar1), JvStatusBar1.Height);
+      AnchoNecesarioBarraEstado(JvStatusBar1), JvStatusBar1.Height,
+      AltoProgresoOperacion);
   if not JvStatusBar1.SizeGrip then
     AjustarPanelesBarraEstado(JvStatusBar1, [], [0, 1, 2, 3], True)
   else
@@ -1205,10 +1217,8 @@ function TfrmMtoPrincipal.SolicitarDestinoCopia(
   out ARutaFichero: string): Boolean;
 var
   sExtension: string;
-  sClaveCifrada: string;
 begin
   ARutaFichero := '';
-  sClaveCifrada := CifrarAES(ConexionPrincipal.Password);
   sExtension := TPoliticaCopiasSeguridad.ExtensionModo(mpcCifrada);
   saveDialog.Title := STituloGuardarCopiaSeguridad;
   saveDialog.DefaultExtension := Copy(sExtension, 2, MaxInt);
@@ -1217,15 +1227,13 @@ begin
   saveDialog.Options := saveDialog.Options +
     [fdoStrictFileTypes, fdoOverwritePrompt];
   ConfigurarTiposDestinoCopia;
-  saveDialog.FileName := IncluirClaveCifradaEnRutaCopia(
-    Format(SNombreArchivoCopiaSeguridad,
-      [FormatDateTime('_dd_mm_yyyy_HH_nn_ss', Now)]) + sExtension,
-    sClaveCifrada);
+  saveDialog.FileName := NombreCopiaSeguridad(
+    'copiaseguridad', ConexionPrincipal.Database, Now);
   Result := saveDialog.Execute;
   if Result then
   begin
-    ARutaFichero := IncluirClaveCifradaEnRutaCopia(
-      ChangeFileExt(saveDialog.FileName, sExtension), sClaveCifrada);
+    ARutaFichero := QuitarClaveDeRutaCopia(
+      ChangeFileExt(saveDialog.FileName, sExtension));
     if not SameText(ARutaFichero, saveDialog.FileName) and
        FileExists(ARutaFichero) then
       Result := MessageDlg_fza(SPreguntaReemplazarFichero,
@@ -1233,6 +1241,13 @@ begin
     if not Result then
       ARutaFichero := '';
   end;
+end;
+
+procedure TfrmMtoPrincipal.IniciarCopiaSeguridad(
+  const ARutaFichero: string);
+begin
+  FRutaCopiaEnCurso := ARutaFichero;
+  FCoordinadorOperaciones.IniciarCopia(ARutaFichero, '');
 end;
 
 procedure TfrmMtoPrincipal.CopiasdeSeguridad1Click(Sender: TObject);
@@ -1243,11 +1258,7 @@ begin
     RegistroLog.RegistrarAviso(
       'Intento de copia de seguridad sin permiso')
   else if SolicitarDestinoCopia(sRutaFichero) then
-  begin
-    FCoordinadorOperaciones.IniciarCopia(
-      sRutaFichero,
-      '');
-  end;
+    IniciarCopiaSeguridad(sRutaFichero);
 end;
 
 // validar iban online https://www.iban.com
@@ -1761,13 +1772,18 @@ begin
     Result := IdentidadSesion.GrupoRaiz = 'S'
   else
   begin
-    if AItem = mnuLibroFacturasExpedidas then
-      AItem := mnuListadoLibrosIva
-    else if AItem = mnuValeCarnetCaja then
-      AItem := mnuMenuCaja;
+    if AItem = mnuValeCarnetCaja then
+      AItem := mnuMenuCaja
+    else if AItem = mnuFacturacionEmpresasMayor then
+      AItem := mnuFacturasProforma;
     sCodigo := FComposicion.RegistroPantallas.CodigoMenu(AItem);
-    Result := (sCodigo = '') or (Assigned(Permisos) and
-      Permisos.TienePermiso(sCodigo, PermisoAusenteCodigo(sCodigo)));
+    Result := PuedeAccederPantalla(Permisos, sCodigo,
+      FComposicion.RegistroPantallas.CallRegistrado(AItem));
+    // FZ-ISSUE-2169: facturar entre empresas es tarea de la central. Un
+    // usuario limitado a su tienda necesita el permiso concedido.
+    if Result and (AItem = mnuFacturasProforma) and
+       (AlmacenRestringido(ContextoSesion, ParametrosApp) <> '') then
+      Result := Permisos.TienePermiso(sCodigo, paDenegar);
   end;
 end;
 
@@ -1775,6 +1791,8 @@ procedure TfrmMtoPrincipal.ActualizarProgreso(
   const AEtapa: string;
   APaso, ATotal: Integer;
   AFilaGlobal, AFilasGlobalTotal: Integer);
+var
+  iPorcentaje: Integer;
 begin
   if Assigned(FProgressBar) and FProgressBar.Visible then
   begin
@@ -1784,11 +1802,21 @@ begin
       FProgressBar.Position := AFilaGlobal;
       FProgresoBarraTareas.Valor(AFilaGlobal, AFilasGlobalTotal);
     end;
-    if ATotal > 0 then
-      FProgressLabel.Caption :=
-        Format('%s  %d / %d', [AEtapa, APaso, ATotal])
+    // Con un solo paso (comprimir y cifrar) no se sabe cuánto falta.
+    if AFilasGlobalTotal > 1 then
+    begin
+      iPorcentaje := Trunc(100 * (AFilaGlobal / AFilasGlobalTotal));
+      // Se cuentan antes de empezar: pueden entrar filas mientras tanto.
+      if iPorcentaje > 100 then
+        iPorcentaje := 100;
+      FProgressLabel.Caption := Format(SProgresoCopiaSeguridadEnCurso,
+        [iPorcentaje, Format('%s  %d / %d', [AEtapa, APaso, ATotal])]);
+    end
     else
+    begin
       FProgressLabel.Caption := AEtapa;
+      FProgresoBarraTareas.Indeterminado;
+    end;
     FProgressBar.Update;
     FProgressLabel.Update;
   end;
@@ -1811,6 +1839,7 @@ begin
   if Assigned(FProgresoBarraTareas) then
     FProgresoBarraTareas.Quitar;
   pnlPPBottom.Visible := False;
+  AjustarBarraEstado;
   if ATipo = toaCopiaSeguridad then
     FResultadoUltimaCopia := AResultado;
   bCopiaPreviaRestauracion :=
@@ -1837,7 +1866,8 @@ begin
     if AResultado = rcsCancelada then
       ShowMessage_fza(SOperacionCancelada)
     else if AResultado = rcsCompletada then
-      ShowMessage_fza(SInfoCopiaSeguridadGuardada)
+      ShowMessage_fza(Format(SInfoCopiaSeguridadGuardadaEn,
+        [FRutaCopiaEnCurso]))
     else
       ShowMessage_fza(Format(SErrorCrearCopiaSeguridad, [AError]));
   end
@@ -1925,6 +1955,7 @@ begin
   FProgressLabel.Visible := True;
   FProgressBar.Visible := True;
   pnlPPBottom.Visible := True;
+  AjustarBarraEstado;
   FProgressBar.Position := 0;
   FProgressLabel.Caption := SCaptionPreparando;
   FProgressBar.Update;
@@ -1946,7 +1977,7 @@ var
   hSinEvento: THandle;
 begin
   FResultadoUltimaCopia := rcsFallida;
-  FCoordinadorOperaciones.IniciarCopia(ARutaFichero, '');
+  IniciarCopiaSeguridad(ARutaFichero);
   hSinEvento := 0;
   // El llamador necesita el resultado antes de aplicar el script.
   // La exportación y el cifrado los ejecuta el worker, nunca la UI.
@@ -2095,6 +2126,8 @@ begin
       sParametros := sParametros + ' /restaurar "' +
         FRutaRestauracionPendiente + '"';
     end;
+    // El programa nuevo puede ponerse delante al pedir la contraseña.
+    AllowSetForegroundWindow(DWORD(-1));
     iResultado := ShellExecute(
       0,
       'open',
@@ -2970,9 +3003,7 @@ begin
     try
       if oPreparacion.RutaCopiaPrevia <> '' then
       begin
-        FCoordinadorOperaciones.IniciarCopia(
-          oPreparacion.RutaCopiaPrevia,
-          '');
+        IniciarCopiaSeguridad(oPreparacion.RutaCopiaPrevia);
       end
       else
         PrepararReinicioRestauracion;
@@ -3072,7 +3103,8 @@ end;
 procedure TfrmMtoPrincipal.mnuListadoLibrosIvaClick(Sender: TObject);
 begin
   inherited;
-  MostrarListadoLibrosIva(Self);
+  if PuedeAbrirMenu(mnuListadoLibrosIva) then
+    MostrarListadoLibrosIva(Self);
 end;
 
 procedure TfrmMtoPrincipal.mnuLibroFacturasExpedidasClick(Sender: TObject);
@@ -3472,6 +3504,13 @@ begin
     ShowMto(Self, 'Facturas', sNumero + ',' + sSerie);
 end;
 
+procedure TfrmMtoPrincipal.mnuFacturacionEmpresasMayorClick(
+  Sender: TObject);
+begin
+  // La misma pantalla que en el menú TPV (FZ-ISSUE-2135).
+  MenuGenericoClick(mnuFacturasProforma);
+end;
+
 procedure TfrmMtoPrincipal.CargarEfectos1Click(Sender: TObject);
 begin
   inherited;
@@ -3496,6 +3535,10 @@ end;
 
 procedure TfrmMtoPrincipal.mnuCerrarSesionClick(Sender: TObject);
 begin
+  // FZ-ISSUE-2249: el programa vuelve a la pantalla de entrada. Se
+  // diferencia de «Invocar login» en que siempre pide la contraseña.
+  FReiniciando := True;
+  FRelanzarLoginPendiente := True;
   CerrarConOrigen(ocCerrarSesion);
 end;
 
@@ -3624,7 +3667,7 @@ begin
   // con foto. El usuario filtra modo (entre fechas / acumulados), nivel de
   // detalle, fechas, almacén y familia en el propio modal.
   if mnuBalanceAlmacenHorizontal.Visible then
-    MostrarBalanceAlmacenHorizontal;
+    MostrarBalanceAlmacenHorizontal(Self);
 end;
 
 procedure TfrmMtoPrincipal.mnuBalanceAlmacenSinTallasClick(Sender: TObject);
@@ -3634,13 +3677,13 @@ begin
   // tallables que el informe horizontal deja fuera. Mismos filtros, modos,
   // bandas y agrupaciones.
   if mnuBalanceAlmacenSinTallas.Visible then
-    MostrarBalanceAlmacenSinTallas;
+    MostrarBalanceAlmacenSinTallas(Self);
 end;
 
 procedure TfrmMtoPrincipal.mnuComparativaVentasClick(Sender: TObject);
 begin
   if mnuComparativaVentas.Visible then
-    MostrarComparativaVentas;
+    MostrarComparativaVentas(Self);
 end;
 
 procedure TfrmMtoPrincipal.mnuMovVentasArtClick(Sender: TObject);
@@ -3649,8 +3692,8 @@ begin
   // fechas: una fila por artículo (o por artículo+almacén si se agrupa por
   // almacén) con las magnitudes de compra/venta del periodo y dos márgenes.
   // Mismos filtros que el balance más la fecha "Inicio compras".
-  if mnuMovVentasArt.Visible then
-    MostrarMovimientosVentasArticulos;
+  if mnuMovVentasArt.Visible and PuedeAbrirMenu(mnuMovVentasArt) then
+    MostrarMovimientosVentasArticulos(Self);
 end;
 
 // Foto flotante transversal: cuando el usuario cambia de pestana

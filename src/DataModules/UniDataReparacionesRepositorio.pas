@@ -55,6 +55,8 @@ type
     // ICatalogoReparaciones
     function Tipos(const ACategoria: string): TArray<TTipoServicio>;
     function Ejecutores: TArray<TEjecutorServicio>;
+    function BuscarCliente(const ACodigo: string;
+      out ACliente: TClienteReparacion): Boolean;
     // IRepositorioReparaciones
     function Alta(const AReparacion: TReparacionNueva): Int64;
     function GuardarLinea(const ALinea: TLineaReparacion): Int64;
@@ -395,6 +397,30 @@ begin
     Result := oLista.ToArray;
   finally
     FreeAndNil(oLista);
+    FreeAndNil(oConsulta);
+  end;
+end;
+
+function TRepositorioReparacionesUniDAC.BuscarCliente(
+  const ACodigo: string; out ACliente: TClienteReparacion): Boolean;
+var
+  oConsulta: TUniQuery;
+begin
+  ACliente := Default(TClienteReparacion);
+  oConsulta := NuevaConsulta(
+    'SELECT RAZON_SOCIAL_CLI, COALESCE(NULLIF(TRIM(MOVIL_CLI), ''''), ' +
+    '       TELEFONO_CLI, '''') AS TELEFONO ' +
+    '  FROM fza_clientes WHERE CODIGO_CLI_CLI = :CLIENTE');
+  try
+    oConsulta.ParamByName('CLIENTE').AsString := Trim(ACodigo);
+    oConsulta.Open;
+    Result := not oConsulta.IsEmpty;
+    if Result then
+    begin
+      ACliente.Nombre := oConsulta.FieldByName('RAZON_SOCIAL_CLI').AsString;
+      ACliente.Telefono := oConsulta.FieldByName('TELEFONO').AsString;
+    end;
+  finally
     FreeAndNil(oConsulta);
   end;
 end;
@@ -1023,6 +1049,7 @@ procedure TRepositorioReparacionesUniDAC.Anular(AReparacion: Int64;
   const AMotivo, AUsuario: string);
 var
   oConsulta: TUniQuery;
+  oFases: TDatosFasesReparacion;
   bLiquidada: Boolean;
 begin
   EnTransaccion(
@@ -1047,6 +1074,12 @@ begin
         Ejecutar(oConsulta, AReparacion, SErrorAnularReparacion);
       finally
         FreeAndNil(oConsulta);
+      end;
+      oFases := TDatosFasesReparacion.CreateDatos(nil, FConexion);
+      try
+        oFases.RegistrarAnulacion(AReparacion, Trim(AMotivo), AUsuario);
+      finally
+        FreeAndNil(oFases);
       end;
     end);
 end;

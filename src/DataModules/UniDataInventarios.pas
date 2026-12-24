@@ -170,6 +170,7 @@ type
     // recalculados: no es un cambio de inventario y no debe recargar nada.
     FRefrescandoTotalesCabecera: Boolean;
     procedure ValidarAlmacenNoTransito(DataSet: TDataSet);
+    procedure ValidarAlmacenUsuario(DataSet: TDataSet);
     procedure BloquearInventarioParaRevalorizacion;
     procedure CargarUnidadesArticulosInventario;
     function UnidadArticulo(const ACodigoArticulo: string): string;
@@ -336,6 +337,8 @@ type
     // Devuelve las líneas con sobrante sin PMP en el almacén a las que se
     // ha propuesto el coste conocido del SKU (FZ-ISSUE-619).
     function RecalcularTeorico: Integer;
+    // Líneas con existencias y recuento 0: al aplicar quedarán a cero.
+    function ContarLineasRecuentoCero: Integer;
     // FZ-ISSUE-619: líneas guardadas con sobrante (física > teórica) cuyo
     // PMP nuevo es 0: entrarían al almacén a coste 0.
     function ContarSobrantesSinCoste(
@@ -418,6 +421,7 @@ uses
   inLibRecuentoSkuNormalizacion,
   UniDataResolutorSkuRecuento,
   UniDataValoresAutomaticosRepositorio,  // ObtenerSerieDefecto por almacén
+  inLibFiltroUsuario,
   UniDataImpuestosRepositorio;  // factor de coste de la empresa en recargo
 
 {%CLASSGROUP 'Vcl.Controls.TControl'}
@@ -1014,7 +1018,7 @@ var
 begin
   // Validación de usuario antes de auditoría, contadores o escrituras.
   if Trim(DataSet.FieldByName('SERIE_INV').AsString) = '' then
-    raise EValidacionBBDD.Create(SErrorSerieInventarioObligatoria);
+    raise EValidacionBBDD.Create(SErrorInventarioSinSerie);
   oSerie := TUniQuery.Create(nil);
   try
     oSerie.Connection := unqryTablaG.Connection;
@@ -1044,6 +1048,7 @@ begin
     if Trim(campoRecuento.AsString) = '' then
       campoRecuento.AsString := 'N';
   ValidarAlmacenNoTransito(DataSet);
+  ValidarAlmacenUsuario(DataSet);
   // Forzamos campos de auditoría
   if DataSet.State = dsInsert then
   begin
@@ -1101,6 +1106,26 @@ begin
   finally
     oConsulta.Free;
   end;
+end;
+
+// FZ-ISSUE-2175: con las consultas restringidas no se inventaría el almacén
+// de otra tienda, tampoco escribiendo su código a mano.
+procedure TdmInventarios.ValidarAlmacenUsuario(DataSet: TDataSet);
+var
+  sAlmacen, sAlmacenUsuario: string;
+  sEmpresa, sEmpresaUsuario: string;
+begin
+  sEmpresaUsuario := EmpresaRestringida(ContextoSesion, ParametrosApp);
+  sAlmacenUsuario := AlmacenRestringido(ContextoSesion, ParametrosApp);
+  sEmpresa := Trim(DataSet.FieldByName('CODIGO_EMP_INV').AsString);
+  sAlmacen := Trim(DataSet.FieldByName('CODIGO_ALM_INV').AsString);
+  if (sAlmacen <> '') and
+     (((sEmpresaUsuario <> '') and
+       not SameText(sEmpresaUsuario, sEmpresa)) or
+      ((sAlmacenUsuario <> '') and
+       not SameText(sAlmacenUsuario, sAlmacen))) then
+    raise EValidacionBBDD.CreateFmt(SErrorInventarioAlmacenRestringido,
+      [sAlmacen]);
 end;
 
 function TdmInventarios.ExistenLineasParaNumero(DataSet: TDataSet;
@@ -2634,6 +2659,33 @@ begin
       ' IFNULL(ESPRECIO_MEDIO_CORREGIDO_INVLIN, ''N'') <> ''S''))';
     oConsulta.ParamByName('PROVISIONAL').AsInteger :=
       Ord(AIncluirProvisionales);
+    oConsulta.ParamByName('EMPRESA').AsString := FCodigoEmpresa;
+    oConsulta.ParamByName('ALMACEN').AsString := FCodigoAlmacen;
+    oConsulta.ParamByName('SERIE').AsString := FSerie;
+    oConsulta.ParamByName('NUMERO').AsString := FNumero;
+    oConsulta.Open;
+    Result := oConsulta.FieldByName('NUM_LINEAS').AsInteger;
+  finally
+    FreeAndNil(oConsulta);
+  end;
+end;
+
+function TdmInventarios.ContarLineasRecuentoCero: Integer;
+var
+  oConsulta: TUniQuery;
+begin
+  oConsulta := TUniQuery.Create(nil);
+  try
+    oConsulta.Connection := ConexionEscritura;
+    oConsulta.SQL.Text :=
+      'SELECT COUNT(*) AS NUM_LINEAS ' +
+      '  FROM fza_inventarios_lineas ' +
+      ' WHERE CODIGO_EMP_INVLIN = :EMPRESA ' +
+      '   AND CODIGO_ALM_INVLIN = :ALMACEN ' +
+      '   AND SERIE_INV_INVLIN = :SERIE ' +
+      '   AND NUMERO_INV_INVLIN = :NUMERO ' +
+      '   AND CANTIDAD_FISICA_INVLIN = 0 ' +
+      '   AND CANTIDAD_TEORICA_INVLIN > 0';
     oConsulta.ParamByName('EMPRESA').AsString := FCodigoEmpresa;
     oConsulta.ParamByName('ALMACEN').AsString := FCodigoAlmacen;
     oConsulta.ParamByName('SERIE').AsString := FSerie;

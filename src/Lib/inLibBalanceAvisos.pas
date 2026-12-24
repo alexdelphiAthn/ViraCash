@@ -61,6 +61,9 @@ procedure ResaltarAvisosBalance(AInforme: TfrxReport;
 // Explica los avisos en la cabecera, incluidas las plantillas guardadas.
 procedure ExplicarAvisosBalance(AInforme: TfrxReport);
 
+// La misma explicación, para la hoja de cálculo.
+function TextoAvisosBalance: string;
+
 implementation
 
 uses
@@ -73,47 +76,31 @@ const
   ESPACIO_SIN_CORTE = #160;
 
 procedure ExplicarAvisosBalance(AInforme: TfrxReport);
+const
+  NOMBRE_LEYENDA = 'LeyendaAvisosBalance';
 var
-  oCabecera, oExistente: TfrxComponent;
-  oLeyenda: TfrxMemoView;
+  oExistente: TfrxComponent;
+  sTexto: string;
 begin
   if AInforme <> nil then
   begin
-    oCabecera := AInforme.FindObject('ReportTitle1');
-    oExistente := AInforme.FindObject('LeyendaAvisosBalance');
-    if oCabecera is TfrxReportTitle then
-    begin
-      oLeyenda := nil;
-      if oExistente = nil then
-      begin
-        oLeyenda := TfrxMemoView.Create(oCabecera);
-        oLeyenda.Name := 'LeyendaAvisosBalance';
-        oLeyenda.Left := 0;
-        oLeyenda.Top := TfrxReportTitle(oCabecera).Height;
-        oLeyenda.Width := TfrxReportTitle(oCabecera).Width;
-        oLeyenda.Height := 30;
-        oLeyenda.Font.Name := 'Arial';
-        oLeyenda.Font.Size := 8;
-        oLeyenda.Text := SLeyendaAvisosBalance;
-      end
-      else if oExistente is TfrxMemoView then
-        oLeyenda := TfrxMemoView(oExistente);
-      if (oLeyenda <> nil) and (oLeyenda.Parent = oCabecera) then
-      begin
-        // También adapta leyendas ya guardadas con la fuente latina.
-        AjustarFuenteTextoInforme(oLeyenda);
-        oLeyenda.WordWrap := True;
-        oLeyenda.StretchMode := smActualHeight;
-        if oLeyenda.CalcHeight > oLeyenda.Height then
-          oLeyenda.Height := oLeyenda.CalcHeight;
-        TfrxReportTitle(oCabecera).Stretched := True;
-        if TfrxReportTitle(oCabecera).Height <
-           oLeyenda.Top + oLeyenda.Height then
-          TfrxReportTitle(oCabecera).Height :=
-            oLeyenda.Top + oLeyenda.Height;
-      end;
-    end;
+    sTexto := TextoAvisosBalance;
+    // Se respeta la leyenda que el usuario haya escrito en su formato;
+    // la que llevaba el programa se actualiza (FZ-ISSUE-2229).
+    oExistente := AInforme.FindObject(NOMBRE_LEYENDA);
+    if (oExistente is TfrxMemoView) and
+       (Trim(TfrxMemoView(oExistente).Text) <>
+        Trim(SLeyendaAvisosBalance)) then
+      sTexto := TfrxMemoView(oExistente).Text;
+    PonerLeyendaInforme(AInforme, NOMBRE_LEYENDA, sTexto);
   end;
+end;
+
+function TextoAvisosBalance: string;
+begin
+  Result := SLeyendaDiferenciaFacturadoBalance + sLineBreak +
+    SLeyendaDiferenciaEntreAlmacenesBalance + sLineBreak +
+    SLeyendaStockSinMovimientosBalance;
 end;
 
 function EsBandaAvisoBalance(const ABanda: string): Boolean;

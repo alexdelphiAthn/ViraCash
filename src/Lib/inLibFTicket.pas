@@ -136,6 +136,8 @@ type
     procedure EscribirValePromocionalAnulado(const ACodigo: string);
     procedure EscribirValePromocionalCanjeado(
       const ACodigo, ALinea, AArticulo, ADescripcion: string);
+    // Código de barras del vale promocional; QR en los de 32 caracteres.
+    procedure ImprimirCodigoValePromocional(const ACodigo: string);
     procedure EscribirValePromocional(const ACodigo, AFamilia,
       AArticulos: string; const APaginaPromocion: string = '');
     procedure EscribirTexto(const ATexto: string);
@@ -184,7 +186,8 @@ type
 implementation
 
 uses
-  System.Character, Winapi.Windows, inLibMsgFacturas, inLibMsgTickets;
+  System.Character, Winapi.Windows, inLibMsgFacturas, inLibMsgTickets,
+  inLibEAN13;
 
 const
   ESC = #27;
@@ -642,6 +645,15 @@ begin
   end;
 end;
 
+procedure TTicketTermico.ImprimirCodigoValePromocional(
+  const ACodigo: string);
+begin
+  if EsEAN13Valido(ACodigo) then
+    ImprimirEAN13Nativo(ACodigo)
+  else if ACodigo <> '' then
+    ImprimirQRNativo(ACodigo, 4, 49);
+end;
+
 procedure TTicketTermico.EscribirValePromocional(const ACodigo, AFamilia,
   AArticulos: string; const APaginaPromocion: string);
 var
@@ -663,6 +675,7 @@ begin
   Negrita(True);
   EscribirTextoAjustado(ACodigo);
   Negrita(False);
+  ImprimirCodigoValePromocional(ACodigo);
   SaltarLineas(1);
   Alinear(alIzquierda);
   if AArticulos <> '' then

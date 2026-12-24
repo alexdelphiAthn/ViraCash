@@ -49,6 +49,8 @@ type
     procedure GuardarValores(
       const AUsuarioGrupo, AFormulario: string;
       const AValores: TValoresPerfilAppParam);
+    // False si faltan los scripts que dan de alta la pantalla.
+    function PantallaRegistrada(const ALlamada: string): Boolean;
   end;
 
 implementation

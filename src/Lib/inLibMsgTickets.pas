@@ -175,7 +175,7 @@ resourcestring
   STicketDevoluciones = '− Devoluciones';
   STicketTotalVentas = '= TOTAL VENTAS';
   STicketCobros = 'COBROS';
-  STicketValesRecogidos = '  Vales recogidos';
+  STicketValesRecogidos = '− Vales recogidos';
   STicketValesEmitidos = '+ Vales emitidos';
   STicketCobrosClientes = '+ Cobros clientes';
   STicketPendienteCobro = '− Pendiente cobro';
@@ -256,7 +256,7 @@ resourcestring
   STicketGastosPorCaja = '-GASTOS POR CAJA-';
   STicketVentasCreditoDepositos =
     '-VENTAS A CREDITO (DEPOSITOS)-';
-  STicketVentasFacturadas = '-VENTAS FACTURADAS-';
+  STicketVentasFacturadas = '-VENTAS Y DEVOLUCIONES-';
   STicketTraspasos = 'TRASPASOS';
   STicketSubtotalCoste = 'SUBTOTAL (coste)';
   STicketIngresos = 'INGRESOS';
@@ -266,8 +266,8 @@ resourcestring
   STicketSubtotalVenta = 'SUBTOTAL VENTA';
   STicketSubtotalCobrado = 'SUBTOTAL COBRADO';
   STicketTotalVentasSinSigno = 'TOTAL VENTAS';
-  STicketArqueoCajaHora = '-ARQUEO CAJA %s HORA %s-';
-  STicketArqueoCajaDia = '-ARQUEO CAJA %s DIA %s HORA %s-';
+  STicketArqueoCajaHora = '-TIRA DE CAJA %s HORA %s-';
+  STicketArqueoCajaDia = '-TIRA DE CAJA %s DIA %s HORA %s-';
   STicketArqueoTotalDia = 'TOTAL DIA %s';
   STicketArqueoImporte = 'IMPORTE';
   STicketArqueoDto = 'DTO';
@@ -280,6 +280,18 @@ resourcestring
     'ORDEN: POR TIPO DE DOCUMENTO';
   STicketSinOperaciones = 'Sin operaciones';
   STicketResumen = '-RESUMEN-';
+  STicketPromocionLinea =
+    'Promoción';
+  STicketLineaValesEmitidos =
+    'Vales emitidos';
+  STicketLineaValesRecogidos =
+    'Vales recogidos';
+  STicketNumeroVentas =
+    '  Ventas';
+  STicketNumeroDevoluciones =
+    '  Devoluciones';
+  STicketNumeroOtrasOperaciones =
+    '  Cobros y otras';
 
 implementation
 

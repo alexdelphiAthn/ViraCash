@@ -25,6 +25,9 @@ type
   TOpcionInformeMultiFiltro = record
     Codigo: string;
     Nombre: string;
+    // Solo en los almacenes: empresa a la que pertenecen.
+    Empresa: string;
+    NombreEmpresa: string;
   end;
 
   TOpcionesInformeMultiFiltro = TArray<TOpcionInformeMultiFiltro>;

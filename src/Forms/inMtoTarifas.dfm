@@ -162,7 +162,7 @@
               Width = 322
             end
             object chkActivo: TcxDBCheckBox
-              Properties.NullStyle = nssChecked
+              Properties.NullStyle = nssUnchecked
               Left = 79
               Top = 78
               Caption = 'Activo'

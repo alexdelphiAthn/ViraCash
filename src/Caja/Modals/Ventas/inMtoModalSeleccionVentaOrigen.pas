@@ -99,7 +99,7 @@ implementation
 {$R *.dfm}
 
 uses
-  inLibMensajesVcl,
+  inLibMensajesVcl, inLibFiltroUsuario,
   inLibMsgCaja, inLibMsgTrazabilidad;
 
 procedure ForceReferenceToClass(C: TClass); begin end;
@@ -165,6 +165,16 @@ end;
 
 procedure TfrmModalSeleccionVentaOrigen.FormShow(Sender: TObject);
 begin
+  // FZ-ISSUE-2211: con las consultas restringidas no se listan ventas de
+  // otras tiendas. Con el ticket en la mano se localiza por su número.
+  chkOtrasEmpresas.Visible :=
+    EmpresaRestringida(ContextoSesion, ParametrosApp) = '';
+  chkOtrosAlmacenes.Visible :=
+    AlmacenRestringido(ContextoSesion, ParametrosApp) = '';
+  if not chkOtrasEmpresas.Visible then
+    chkOtrasEmpresas.Checked := False;
+  if not chkOtrosAlmacenes.Visible then
+    chkOtrosAlmacenes.Checked := False;
   CargarVentas;
   if cxgrdVentas.CanFocus then
     cxgrdVentas.SetFocus;

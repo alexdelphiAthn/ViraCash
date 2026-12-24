@@ -19,8 +19,8 @@
       Top = 38
       Caption = 
         'Se a'#241'adir'#225' una l'#237'nea por cada SKU con stock>0 en el almac'#233'n del ' +
-        'inventario. Las cantidades te'#243'ricas se calcular'#225'n despu'#233's pulsan' +
-        'do "Recalcular te'#243'rico/PMP".'
+        'inventario. Al terminar se ofrece calcular las cantidades te'#243'ric' +
+        'as y el PMP.'
       Style.TextColor = clNavy
       TabOrder = 1
       Transparent = True

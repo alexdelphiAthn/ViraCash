@@ -17,6 +17,7 @@ interface
 
 function TituloColumnaProforma(const ACampo: string): string;
 function EsCampoValorDocumento(const ACampo: string): Boolean;
+function TextoTipoTraspaso(const ATipo: string): string;
 function TextoValorDocumento(const ACampo, AValor: string): string;
 
 resourcestring
@@ -27,8 +28,16 @@ resourcestring
     'La factura original tiene cobros por %.2f EUR. Se ha creado un efecto ' +
     'de devolución pendiente por ese importe.';
   SAvisoAbonoTotalCobroBloqueado =
-    'La factura está abonada en su totalidad. No se puede conciliar este ' +
+    'La factura está abonada en su totalidad. No se puede registrar este ' +
     'cobro.';
+  SPreguntaConsolidarSinEfectos =
+    'La factura no tiene vencimientos y no quedará nada pendiente de ' +
+    'cobro. Se crean con «Generar efectos», en la pestaña Efectos.' +
+    #13#10 +
+    '¿Consolidar sin vencimientos?';
+  SAvisoFacturaConsolidadaSinEfectos =
+    'La factura se ha consolidado sin vencimientos. Use «Generar ' +
+    'efectos», en la pestaña Efectos, para crearlos.';
   SAvisoAbonoTotalCarteraResuelta =
     'Los efectos de esta factura se gestionan con el abono total. ' +
     'No se pueden volver a generar los vencimientos.';
@@ -48,9 +57,11 @@ resourcestring
   SProformaModoTraspasos =
     'Traspasos (TA): borrador fiscal de Venta mayor';
   SProformaModoVendidos =
-    'Traspasados y vendidos (TV): sólo lo vendido en destino';
+    'Traspasados y vendidos (TV): borrador fiscal de Venta mayor con lo ' +
+    'vendido en destino';
   SProformaCargarVales =
-    'Cargar vales';
+    'Cargar vales: con TV, añade una propuesta no fiscal con los vales ' +
+    'que emitió una empresa y canjeó la otra';
   SProformaGenerar =
     'Generar documentos';
   SProformaRefrescar =
@@ -68,9 +79,9 @@ resourcestring
   SProformaEmpresaB =
     'Empresa B';
   SProformaAyudaVales =
-    'TV factura lo vendido en destino. Cargar vales crea además ' +
-    'una propuesta no fiscal: canjes de A de vales de B suman y ' +
-    'los canjes de B de vales de A restan.';
+    'TV crea borradores fiscales con lo vendido en destino. «Cargar ' +
+    'vales» crea además una propuesta no fiscal: la empresa que emitió ' +
+    'los vales debe su importe a la empresa que los canjeó.';
   SProformaColTipo =
     'Tipo';
   SProformaColIdPeriodo =
@@ -107,12 +118,13 @@ resourcestring
   SEstadoDocumentoEntregado = 'ENTREGADO';
   SEstadoDocumentoConvertido = 'CONVERTIDO';
   SEstadoDocumentoCerrado = 'CERRADO';
+  SEstadoPeriodoGenerado = 'GENERADO';
   SEstadoDocumentoCerrada = 'CERRADA';
   SEstadoDocumentoPendiente = 'PENDIENTE';
   SEstadoDocumentoRemesado = 'REMESADO';
   SEstadoDocumentoPagado = 'PAGADO';
   SEstadoDocumentoCobrado = 'COBRADO';
-  SEstadoDocumentoConciliado = 'CONCILIADO';
+  SEstadoDocumentoConciliado = 'COMPENSADO';
   SEstadoDocumentoDevuelto = 'DEVUELTO';
   SEstadoDocumentoAnulado = 'ANULADO';
   SEstadoDocumentoEnviada = 'ENVIADA';
@@ -186,7 +198,7 @@ resourcestring
     '¿Borrar la factura %s / %s?' + sLineBreak +
     'Se eliminarán sus líneas, recibos/efectos y movimientos de stock.';
   SErrorBorrarBorradorEfectosCobrados =
-    'El borrador tiene efectos de cobro cobrados, conciliados o remesados. ' +
+    'El borrador tiene efectos de cobro cobrados, compensados o remesados. ' +
     'No puede borrarse.';
   SErrorInsertarLineasCabeceraFactura =
     'No se puede insertar líneas sin grabar primero la cabecera: %s';
@@ -1136,6 +1148,52 @@ resourcestring
     'Totales por tercero';
   STextoSelectDeLineasSinFromFacturas =
     'SELECT de líneas sin FROM';
+  SCabeceraBorradoresInternos =
+    'Facturas internas en borrador (sin emitir; no entran en el ' +
+    'cuadre):';
+  SLineaBorradorInterno =
+    '%s -> %s  %s/%s  %s  importe %s';
+  SResumenBorradoresInternos =
+    'Borradores sin consolidar: %d, por un total de %s.';
+  SDescripcionProformaValesDeuda =
+    'Propuesta de vales %s/%s: la empresa %s debe %s € a la ' +
+    'empresa %s.' + sLineBreak +
+    'Vales canjeados: %d; en sentido inverso: %d.' + sLineBreak +
+    'Las devoluciones pagadas en efectivo por cuenta de la otra ' +
+    'empresa no se incluyen: están en «Conciliación de efectivo».';
+  SValorTarifaVariacionPorcentual =
+    'Variación % (− para rebaja)';
+  SValorTarifaFinalMantieneSalida =
+    'Final (mantiene salida)';
+  STipoTraspasoMismaEmpresa =
+    'TR (misma empresa)';
+  STipoTraspasoEntreEmpresas =
+    'TA (entre empresas)';
+  SPreguntaEmitirFacturaSinVerifactu =
+    '¿Emitir la factura %s\%s? Dejará de ser un borrador y ya no se ' +
+    'podrá editar. En modo SIN VERIFACTU no se envía nada a la AEAT.';
+  SCaptionCabeceraFacturaEmitida =
+    '&Cabecera Factura ';
+  SCaptionNumeroFacturaEmitida =
+    'Nro Factura';
+  SCaptionSerieFacturaEmitida =
+    'Serie Factura';
+  SCaptionTipoFacturaEmitida =
+    'Tipo Factura';
+  SCaptionVendedorFacturaEmitida =
+    'Vendedor Factura';
+  SCaptionFaseFacturaEmitida =
+    'Fase Factura';
+  SCaptionFacturaEstaEmitida =
+    'La factura está emitida';
+  SCaptionTabLineasFacturaSku =
+    '&1_Lineas de Factura [SKU]';
+  SCaptionTabLineasFacturaDesglose =
+    '&1_Lineas de Factura [Desglose]';
+  SCaptionTabLineasFacturaTallasHoriz =
+    '&1_Lineas de Factura [Tallas horiz.]';
+  SCaptionTabLineasFactura =
+    '&1_Lineas de Factura';
 
 implementation
 
@@ -1200,6 +1258,15 @@ begin
     Result := SProformaColImpuestos
   else if ACampo = 'TOTAL_DOCUMENTO' then
     Result := SProformaColTotal;
+end;
+
+function TextoTipoTraspaso(const ATipo: string): string;
+begin
+  Result := ATipo;
+  if SameText(Trim(ATipo), 'TR') then
+    Result := STipoTraspasoMismaEmpresa
+  else if SameText(Trim(ATipo), 'TA') then
+    Result := STipoTraspasoEntreEmpresas;
 end;
 
 function EsCampoValorDocumento(const ACampo: string): Boolean;
@@ -1286,6 +1353,9 @@ begin
     else if AValor = 'RECHAZADA' then Result := SEstadoSolicitudRechazada
     else if AValor = 'PARCIAL' then
       Result := SCaptionModoSolicitudRechazadaParcial;
+    if Result = AnsiUpperCase(Result) then
+      Result := Copy(Result, 1, 1) +
+        AnsiLowerCase(Copy(Result, 2, Length(Result)));
   end
   else if SameText(ACampo, 'TIPO_FAC') then
   begin
@@ -1328,7 +1398,10 @@ begin
   else if SameText(ACampo, 'CAMPO_DESTINO_TARC') or
           SameText(ACampo, 'CAMPO_DESTINO_TARCP') then
   begin
-    if AValor = 'AMBOS' then Result := SValorTarifaAmbos
+    // En un periodo de rebajas la salida no cambia: solo el precio final.
+    if SameText(ACampo, 'CAMPO_DESTINO_TARCP') then
+      Result := SValorTarifaFinalMantieneSalida
+    else if AValor = 'AMBOS' then Result := SValorTarifaAmbos
     else if AValor = 'PRECIO_SALIDA' then Result := SValorTarifaPrecioSalida
     else if AValor = 'PRECIO_FINAL' then Result := SValorTarifaPrecioFinal;
   end
@@ -1339,7 +1412,7 @@ begin
     else if AValor = 'INCREMENTO_LINEAL' then
       Result := SValorTarifaIncrementoLineal
     else if AValor = 'INCREMENTO_PORCENTUAL' then
-      Result := SValorTarifaIncrementoPorcentual
+      Result := SValorTarifaVariacionPorcentual
     else if AValor = 'PRECIO_FIJO' then Result := SValorTarifaPrecioFijo;
   end
   else if EsCampoEstadoDocumento(ACampo) then
@@ -1351,6 +1424,13 @@ begin
     else if AValor = 'REPOSICION' then Result := SEstadoSolicitudReposicion
     else if AValor = 'SIN_VERIFACTU' then
       Result := SFaseFacturaSinVerifactu
+    else if AValor = 'VERIFACTU_OK' then
+      Result := SFaseFacturaVerifactuAceptada
+    // El periodo se cierra al generar sus documentos, que siguen siendo
+    // borradores: CERRADO se entendía como factura emitida.
+    else if SameText(ACampo, 'ESTADO_PERIODO') and
+            (AValor = 'CERRADO') then
+      Result := SEstadoPeriodoGenerado
     else if AValor = 'ABIERTA' then Result := SEstadoDocumentoAbierta
     else if AValor = 'ABIERTO' then Result := SEstadoDocumentoAbierto
     else if AValor = 'APLICADO' then

@@ -35,6 +35,8 @@ type
     ['{F9D42E58-D01D-497C-924C-A9F9C94D0B15}']
     procedure AplicarArticulo(
       const ACodigoArticulo, ACodigoSku: string);
+    // El código leído es de una partida: señala su talla y su lote.
+    procedure SenalarPartida(const ACodigoSku, ALote: string);
     procedure MostrarCoincidencias(
       const ACoincidencias: TCoincidenciasEntradaStock;
       const AEntrada: string);

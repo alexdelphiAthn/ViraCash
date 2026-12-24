@@ -3944,7 +3944,10 @@ begin
     SQLStr := '';
     if TipoEntidad = 'EMPLEADOS' then
     begin
-      SQLStr := 'SELECT DIMINUTIVO_TICKET_EMPL ' +
+      SQLStr := 'SELECT COALESCE(' +
+                'NULLIF(TRIM(DIMINUTIVO_TICKET_EMPL), ''''), ' +
+                'NULLIF(TRIM(NOMBRE_EMPL), ''''), CODIGO_EMPL) ' +
+                'AS DIMINUTIVO_TICKET_EMPL ' +
                 '  FROM fza_empleados ' +
                 ' WHERE CODIGO_EMPL = :COD';
       FieldToGet := 'DIMINUTIVO_TICKET_EMPL';

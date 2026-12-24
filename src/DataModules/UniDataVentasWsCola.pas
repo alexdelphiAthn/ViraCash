@@ -78,6 +78,9 @@ type
       AEsperaSegundos: Integer;
       const AMensaje, AUsuario: string;
       AConsumirIntento: Boolean = True);
+    procedure AplazarPendientes(
+      AEsperaSegundos: Integer;
+      const AMensaje, AUsuario: string);
   end;
 
 procedure CamposPdf(
@@ -349,7 +352,9 @@ begin
     Qry.SQL.Text :=
       ' SELECT ID_EVENTO_VWSC, CODIGO_EMP_VWSC, SERIE_FAC_VWSC, ' +
       ' NUMERO_FAC_VWSC, TIPO_EVENTO_VWSC, ' +
-      ' CONTADOR_INTENTOS_VWSC, CONTENIDO_JSON_VWSC ' +
+      ' CONTADOR_INTENTOS_VWSC, CONTENIDO_JSON_VWSC, ' +
+      ' (SELECT COUNT(*) FROM fza_ventas_ws_cola_intentos ' +
+      '   WHERE ID_VWSC_VWSCI = ID_VWSC) AS INTENTOS_HECHOS ' +
       ' FROM fza_ventas_ws_cola WHERE ID_VWSC = :ID';
     Qry.ParamByName('ID').AsLargeInt := AIdCola;
     Qry.Open;
@@ -363,6 +368,8 @@ begin
         Qry.FieldByName('TIPO_EVENTO_VWSC').AsString;
       Result.Intentos :=
         Qry.FieldByName('CONTADOR_INTENTOS_VWSC').AsInteger;
+      Result.IntentosHechos :=
+        Qry.FieldByName('INTENTOS_HECHOS').AsInteger;
       Result.Contenido :=
         Qry.FieldByName('CONTENIDO_JSON_VWSC').AsString;
     end;
@@ -444,6 +451,32 @@ begin
     Qry.ParamByName('MENSAJE').AsString := AMensaje;
     Qry.ParamByName('USUARIO').AsString := AUsuario;
     Qry.ParamByName('ID').AsLargeInt := AIdCola;
+    Qry.Execute;
+  finally
+    FreeAndNil(Qry);
+  end;
+end;
+
+procedure TRepositorioVentasWsColaUniDAC.AplazarPendientes(
+  AEsperaSegundos: Integer;
+  const AMensaje, AUsuario: string);
+var
+  Qry: TUniQuery;
+begin
+  Qry := NuevaConsulta;
+  try
+    Qry.SQL.Text :=
+      ' UPDATE fza_ventas_ws_cola SET ' +
+      ' INSTANTE_PROXIMO_INTENTO_VWSC = ' +
+      ' DATE_ADD(NOW(), INTERVAL :ESPERA SECOND), ' +
+      ' MENSAJE_ERROR_VWSC = :MENSAJE, INSTANTE_MODIF = NOW(), ' +
+      ' USUARIO_MODIF = :USUARIO ' +
+      ' WHERE ESTADO_VWSC = ''PENDIENTE'' ' +
+      '   AND (INSTANTE_PROXIMO_INTENTO_VWSC IS NULL ' +
+      '        OR INSTANTE_PROXIMO_INTENTO_VWSC <= NOW()) ';
+    Qry.ParamByName('ESPERA').AsInteger := AEsperaSegundos;
+    Qry.ParamByName('MENSAJE').AsString := AMensaje;
+    Qry.ParamByName('USUARIO').AsString := AUsuario;
     Qry.Execute;
   finally
     FreeAndNil(Qry);

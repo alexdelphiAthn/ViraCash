@@ -66,6 +66,13 @@ type
     function DataSet: TDataSet;
   end;
 
+  // Se abre en segundo plano y se puede cancelar.
+  IConsultaBusquedaDatos = interface(IResultadoBusquedaDatos)
+    ['{2F4D7C1B-93A6-4E58-8B07-6C1D5E9A3F42}']
+    procedure Abrir;
+    procedure Cancelar;
+  end;
+
   IRepositorioBusquedaDatos = interface
     ['{4B8BEED3-A565-4CD9-933C-DB3A218D4488}']
     // Familias activas con su padre, para pintarlas como arbol.
@@ -78,7 +85,7 @@ type
       const AValor: string): string;
     function PrepararBusqueda(
       const ACriterios: TCriteriosBusquedaDatos
-    ): IResultadoBusquedaDatos;
+    ): IConsultaBusquedaDatos;
   end;
 
 implementation

@@ -1244,6 +1244,9 @@ begin
         else if Assigned(FPivote) and FPivote.Activo then
           FPivote.RecargarYRepublicar;
       end;
+      // Los albaranes se modifican en su ficha: al volver cambia su total.
+      if dmmPedidosCompra.unqryAlbaranesPedc.Active then
+        dmmPedidosCompra.unqryAlbaranesPedc.Refresh;
       RefrescarCantidadAAlbaranar;
     end;
   end;

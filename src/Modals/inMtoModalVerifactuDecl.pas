@@ -425,8 +425,12 @@ begin
     FWebDeclaracion.Visible := False;
   mDeclaracion.Visible := True;
   mDeclaracion.BringToFront;
-  mDeclaracion.Lines.Text := Format(SErrorDescargarDeclaracionResponsable,
-    [oVersion, AMensaje]);
+  // El detalle técnico, al registro: en pantalla, qué hacer.
+  if Assigned(RegistroLog) then
+    RegistroLog.RegistrarAviso(Format(SErrorDescargarDeclaracionResponsable,
+      [oVersion, AMensaje]));
+  mDeclaracion.Lines.Text := Format(SAvisoDeclaracionResponsableSinConexion,
+    [oVersion]);
   mDeclaracion.SelStart := 0;
 end;
 

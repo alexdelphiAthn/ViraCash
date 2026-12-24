@@ -40,6 +40,10 @@ function AnalizarEscalaMargenMinimo(
   const ATexto: string): TEscalaMargenMinimo;
 function TextoEscalaMargenMinimo(
   const AEscala: TEscalaMargenMinimo): string;
+// Porcentaje común a cualquier antigüedad; 0 si la escala está vacía o
+// tiene varios tramos.
+function MargenMinimoUnico(
+  const AEscala: TEscalaMargenMinimo): Currency;
 // Margen que corresponde a una antigüedad: el del tramo más alto que no la
 // supera. Con AMargenForzado > 0 manda ese y la escala se ignora.
 function MargenMinimoLinea(
@@ -95,6 +99,7 @@ uses
   System.Math,
   System.SysUtils,
   System.Generics.Collections,
+  inLibMsgArticulos,
   inLibRedondeo;
 
 function LeerNumero(
@@ -185,10 +190,18 @@ begin
   begin
     if Result <> '' then
       Result := Result + '; ';
-    Result := Result +
-      IntToStr(AEscala[iTramo].DesdeMeses) + ':' +
-      FormatFloat('0.##', AEscala[iTramo].Porcentaje);
+    Result := Result + Format(STextoTramoMargenMinimo,
+      [AEscala[iTramo].DesdeMeses,
+       FormatFloat('0.##', AEscala[iTramo].Porcentaje)]);
   end;
+end;
+
+function MargenMinimoUnico(
+  const AEscala: TEscalaMargenMinimo): Currency;
+begin
+  Result := 0;
+  if (Length(AEscala) = 1) and (AEscala[0].DesdeMeses = 0) then
+    Result := AEscala[0].Porcentaje;
 end;
 
 function MargenMinimoLinea(

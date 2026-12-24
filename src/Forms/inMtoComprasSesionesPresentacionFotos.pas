@@ -37,6 +37,8 @@ type
     Linea: Integer;
     CodigoArticulo: string;
     CodigoUnidad: string;
+    // ART/COLOR: para enseñar la foto definitiva de ese color.
+    UnidadColor: string;
   end;
 
   TEntornoFotosProvisionalesSesion = record
@@ -44,6 +46,7 @@ type
     AccionFoto: TCustomAction;
     BotonAsignar: TcxButton;
     BotonDescargar: TcxButton;
+    BotonQuitar: TcxButton;
     DialogoFoto: TOpenDialog;
     GrupoCabecera: TcxGroupBox;
     GrupoFoto: TcxGroupBox;
@@ -75,6 +78,9 @@ type
     procedure ConfigurarDialogo;
     procedure AsignarFoto(Sender: TObject);
     procedure DescargarFotos(Sender: TObject);
+    procedure QuitarFoto(Sender: TObject);
+    procedure TeclaFotos(Sender: TObject; var Key: Word;
+      Shift: TShiftState);
     procedure EjecutarAccionFoto(Sender: TObject);
     procedure FotoSesionModificada(Sender: TObject);
     procedure FotosDataChange(Sender: TObject; Field: TField);
@@ -119,7 +125,9 @@ function EvaluarSeleccionFotoSesion(
 implementation
 
 uses
+  Winapi.Windows,
   inLibMensajesVcl,
+  inLibComprasSesionesReglas,
   Vcl.Controls, Vcl.Forms,
   Vcl.Imaging.pngimage,
   inLibFotosNube,
@@ -169,7 +177,8 @@ begin
       SErrorPropietarioFotosSesionNoDisponible);
   end;
   if (AccionFoto = nil) or (BotonAsignar = nil) or
-     (BotonDescargar = nil) or (DialogoFoto = nil) or
+     (BotonDescargar = nil) or (BotonQuitar = nil) or
+     (DialogoFoto = nil) or
      (GrupoCabecera = nil) or (GrupoFoto = nil) or
      (Imagen = nil) or (Etiqueta = nil) or
      (PaginasFicha = nil) or (PaginaPedidoOriginal = nil) or
@@ -249,6 +258,8 @@ begin
   FEntorno.AccionFoto.OnExecute := EjecutarAccionFoto;
   FEntorno.BotonAsignar.OnClick := AsignarFoto;
   FEntorno.BotonDescargar.OnClick := DescargarFotos;
+  FEntorno.BotonQuitar.OnClick := QuitarFoto;
+  FEntorno.VistaFotos.OnKeyDown := TeclaFotos;
   FEntorno.VistaFotos.OnFocusedRecordChanged :=
     FotoEnfocadaCambiada;
   FEntorno.FuenteFotos.OnDataChange := FotosDataChange;
@@ -262,6 +273,8 @@ begin
     FEntorno.AccionFoto.OnExecute := nil;
     FEntorno.BotonAsignar.OnClick := nil;
     FEntorno.BotonDescargar.OnClick := nil;
+    FEntorno.BotonQuitar.OnClick := nil;
+    FEntorno.VistaFotos.OnKeyDown := nil;
     FEntorno.VistaFotos.OnFocusedRecordChanged := nil;
     FEntorno.FuenteFotos.OnDataChange := nil;
     FEventosConectados := False;
@@ -305,6 +318,16 @@ begin
     AFuente.DataSet.Active and not AFuente.DataSet.IsEmpty;
 end;
 
+function UnidadColor(const AArticulo, AColor: string): string;
+var
+  sColor: string;
+begin
+  Result := '';
+  sColor := SanearColorSku(AColor);
+  if (AArticulo <> '') and (sColor <> '') then
+    Result := AArticulo + '/' + sColor;
+end;
+
 function TCoordinadorFotosProvisionalesSesion.ObtenerSeleccion(
   AUsarFotoActiva: Boolean): TSeleccionFotoSesion;
 var
@@ -326,6 +349,8 @@ begin
         'CODIGO_ART_TENTATIVO_CSF').AsString;
       Result.CodigoUnidad := Datos.FieldByName(
         'CODIGO_UNIDAD_CSF').AsString;
+      Result.UnidadColor := UnidadColor(Result.CodigoArticulo,
+        Datos.FieldByName('COLOR_TEXTO_SESLIN').AsString);
     end
     else if DataSetDisponible(FEntorno.FuenteLineas) then
     begin
@@ -333,6 +358,8 @@ begin
       Result.Linea := Datos.FieldByName('LINEA_SESLIN').AsInteger;
       Result.CodigoArticulo := Datos.FieldByName(
         'CODIGO_ART_TENTATIVO_SESLIN').AsString;
+      Result.UnidadColor := UnidadColor(Result.CodigoArticulo,
+        Datos.FieldByName('COLOR_TEXTO_SESLIN').AsString);
     end;
   end;
 end;
@@ -361,24 +388,22 @@ var
   Ruta: string;
   Info: TFotoInfo;
   ImagenPng: TPngImage;
-  Definitiva: Boolean;
 begin
-  Info.Clear;
-  Definitiva := ASeleccion.CodigoArticulo <> '';
-  if Definitiva then
+  // La foto cargada en la línea manda sobre la que ya tuviera el
+  // artículo (FZ-ISSUE-2369).
+  Info := FEntorno.Fotos.Sesion.Resolver(
+    ASeleccion.Serie,
+    ASeleccion.Numero,
+    ASeleccion.Linea,
+    ASeleccion.CodigoUnidad);
+  if (not Info.Encontrada) and (ASeleccion.CodigoArticulo <> '') then
   begin
-    Info := FEntorno.Fotos.Resolver(
-      ASeleccion.CodigoArticulo,
-      ASeleccion.CodigoUnidad);
-  end;
-  Definitiva := Info.Encontrada;
-  if not Definitiva then
-  begin
-    Info := FEntorno.Fotos.Sesion.Resolver(
-      ASeleccion.Serie,
-      ASeleccion.Numero,
-      ASeleccion.Linea,
-      ASeleccion.CodigoUnidad);
+    if ASeleccion.CodigoUnidad <> '' then
+      Info := FEntorno.Fotos.Resolver(ASeleccion.CodigoArticulo,
+        ASeleccion.CodigoUnidad)
+    else
+      Info := FEntorno.Fotos.Resolver(ASeleccion.CodigoArticulo,
+        ASeleccion.UnidadColor);
   end;
   if Info.Encontrada then
   begin
@@ -597,6 +622,43 @@ begin
             [E.Message]));
         end;
       end;
+    end;
+  end;
+end;
+
+procedure TCoordinadorFotosProvisionalesSesion.TeclaFotos(
+  Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  if (Key = VK_DELETE) and (Shift = []) then
+  begin
+    Key := 0;
+    QuitarFoto(Sender);
+  end;
+end;
+
+procedure TCoordinadorFotosProvisionalesSesion.QuitarFoto(
+  Sender: TObject);
+var
+  Datos: TDataSet;
+  iLinea: Integer;
+  sUnidad: string;
+begin
+  if not DataSetDisponible(FEntorno.FuenteFotos) then
+    PublicarMensaje(SErrorFotoSesionNoSeleccionada)
+  else
+  begin
+    Datos := FEntorno.FuenteFotos.DataSet;
+    iLinea := Datos.FieldByName('LINEA_CSF').AsInteger;
+    sUnidad := Datos.FieldByName('CODIGO_UNIDAD_CSF').AsString;
+    if MessageDlg_fza(Format(SPreguntaQuitarFotoSesion, [iLinea]),
+         mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes then
+    begin
+      FEntorno.Fotos.Sesion.Eliminar(
+        Datos.FieldByName('SERIE_SES_CSF').AsString,
+        Datos.FieldByName('NUMERO_SES_CSF').AsString,
+        iLinea,
+        sUnidad);
+      RefrescarLista;
     end;
   end;
 end;

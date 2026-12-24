@@ -47,6 +47,8 @@ type
     FieldTotalUdsGrupo: string;
     FieldImporteLinea : string;
     FieldPrecioBase   : string;
+    // Con valor, la columna se acerca al artículo si hay varios almacenes.
+    FieldAlmacen      : string;
     MaxColumnas       : Integer;
     BandaUnica        : Boolean;
     TabAPrimeraTalla  : Boolean;
@@ -130,6 +132,8 @@ type
     FTimerRecarga       : TTimer;
     // Artículo cuyo atributo titula FColColor (FZ-ISSUE-436).
     FArticuloEjeFila    : string;
+    // Sitio original de la columna Almacén mientras está junto al artículo.
+    FIndiceAlmacen      : Integer;
     procedure RefrescarPestanas;
     procedure CambiarPestana(const ACodigo: string);
     function CdsLineas: TDataSet;
@@ -156,6 +160,8 @@ type
       AMostrarProvisional: Boolean = False);
     procedure AplicarVisibilidadTallas;
     procedure AplicarVisibilidadTipoCantidad;
+    function ColocarAlmacenRepartido: TcxGridDBColumn;
+    function BloqueColumnas: TArray<TcxGridDBColumn>;
     procedure ColocarBloqueColumnas;
     procedure ActualizarCaptionsLineaActiva;
     procedure ActualizarCaptionEjeFila(const AArticulo: string);
@@ -258,8 +264,10 @@ type
 implementation
 
 uses
+  cxDBLookupComboBox,
   inLibMsgComun,
-  inLibAtributosPaleta, inLibMsgArticulos, inLibDevExp, inLibPestanasEje;
+  inLibAtributosPaleta, inLibMsgArticulos, inLibDevExp, inLibPestanasEje,
+  inLibGeneracionSkus;
 
 function EventosDataSetPivoteIguales(const AEventoUno,
   AEventoDos: TDataSetNotifyEvent): Boolean;
@@ -335,6 +343,7 @@ procedure TPresentacionPivoteVenta.Montar;
 begin
   FScrollInicialPendiente := True;
   FAnchosInicialesPendientes := True;
+  FIndiceAlmacen := -1;
   // SKU y desglose pueden dejarlo activo: las tallas necesitan scroll,
   // no comprimir todas las columnas para encajarlas en el ancho del grid.
   FCfg.View.OptionsView.ColumnAutoWidth := False;
@@ -585,6 +594,9 @@ begin
     BotonArticulo.Kind := bkEllipsis;
     PropiedadesArticulo.OnButtonClick := ArticuloButtonClick;
     PropiedadesArticulo.OnValidate := ArticuloValidate;
+    // Sin MaxLength toma el tamaño del campo de artículo (20) y corta los
+    // SKU largos (FZ-ISSUE-2274).
+    PropiedadesArticulo.MaxLength := LONGITUD_MAXIMA_CODIGO_SKU;
     FColColor := FCfg.View.CreateColumn;
     FColColor.Caption := SCaptionColColor;
     PrepararAnchoColumna(FColColor, 125);
@@ -760,9 +772,59 @@ begin
   ActualizarCaptionsLineaActiva;
 end;
 
+// FZ-ISSUE-2384: con líneas para varios almacenes, su columna va junto al
+// artículo y con el nombre; si no, donde la creó el documento.
+function TPresentacionPivoteVenta.ColocarAlmacenRepartido: TcxGridDBColumn;
+var
+  oColumna: TcxGridDBColumn;
+  bRepartido: Boolean;
+begin
+  Result := nil;
+  oColumna := nil;
+  if FCfg.FieldAlmacen <> '' then
+    oColumna := FCfg.View.GetColumnByFieldName(FCfg.FieldAlmacen);
+  if oColumna <> nil then
+  begin
+    bRepartido := FModelo.Repartido;
+    if bRepartido then
+      Result := oColumna;
+    if bRepartido <> (FIndiceAlmacen >= 0) then
+    begin
+      if bRepartido then
+        FIndiceAlmacen := oColumna.Index
+      else
+      begin
+        oColumna.Index := FIndiceAlmacen;
+        FIndiceAlmacen := -1;
+      end;
+      // La lista enseña el código (0) o el nombre (1).
+      if oColumna.Properties is TcxLookupComboBoxProperties then
+        TcxLookupComboBoxProperties(oColumna.Properties).ListFieldIndex :=
+          Ord(bRepartido);
+      if not FAnchosInicialesPendientes then
+        oColumna.ApplyBestFit;
+    end;
+  end;
+end;
+
+function TPresentacionPivoteVenta.BloqueColumnas: TArray<TcxGridDBColumn>;
+var
+  oAlmacen, oTalla: TcxGridDBColumn;
+begin
+  Result := [FColLineaVista, FColArticulo];
+  oAlmacen := ColocarAlmacenRepartido;
+  if oAlmacen <> nil then
+    Result := Result + [oAlmacen];
+  Result := Result + [FColColor, FColPestana, FColTipoCantidad];
+  for oTalla in FColumnasTallas do
+    if oTalla <> nil then
+      Result := Result + [oTalla];
+end;
+
 procedure TPresentacionPivoteVenta.ColocarBloqueColumnas;
 var
-  i, iBase, iDestino: Integer;
+  aBloque: TArray<TcxGridDBColumn>;
+  i, iBase: Integer;
   bColocado: Boolean;
 begin
   // El bloque de entrada del pivote va SIEMPRE delante de las columnas
@@ -775,43 +837,19 @@ begin
     iBase := 1;
     if FCfg.View.ColumnCount <= 1 then
       iBase := 0;
-    bColocado := (FColLineaVista.Index = iBase) and
-                 (FColArticulo.Index = iBase + 1) and
-                 (FColColor.Index = iBase + 2) and
-                 (FColPestana.Index = iBase + 3) and
-                 (FColTipoCantidad.Index = iBase + 4);
-    if bColocado then
-    begin
-      for i := 0 to High(FColumnasTallas) do
-        if (FColumnasTallas[i] <> nil) and
-           (FColumnasTallas[i].Index <> iBase + 5 + i) then
-          bColocado := False;
-    end;
+    aBloque := BloqueColumnas;
+    bColocado := True;
+    for i := 0 to High(aBloque) do
+      if aBloque[i].Index <> iBase + i then
+        bColocado := False;
     if not bColocado then
     begin
       FCfg.View.BeginUpdate;
       try
         // Asignación en orden de destino ascendente: cada Index
         // inserta la columna en su posición final.
-        iDestino := iBase;
-        FColLineaVista.Index := iDestino;
-        Inc(iDestino);
-        FColArticulo.Index := iDestino;
-        Inc(iDestino);
-        FColColor.Index := iDestino;
-        Inc(iDestino);
-        FColPestana.Index := iDestino;
-        Inc(iDestino);
-        FColTipoCantidad.Index := iDestino;
-        Inc(iDestino);
-        for i := 0 to High(FColumnasTallas) do
-        begin
-          if FColumnasTallas[i] <> nil then
-          begin
-            FColumnasTallas[i].Index := iDestino;
-            Inc(iDestino);
-          end;
-        end;
+        for i := 0 to High(aBloque) do
+          aBloque[i].Index := iBase + i;
       finally
         FCfg.View.EndUpdate;
       end;

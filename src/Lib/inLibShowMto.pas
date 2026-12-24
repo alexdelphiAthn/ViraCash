@@ -43,6 +43,9 @@ type
     function AbrirPantallaConsultoria(const ACall, AClave: string): TForm;
   end;
 
+  // Para validar el destino antes de cerrar una consulta modal.
+  function ComprobarAccesoMto(AOwner: TComponent;
+    const ACall: string): Boolean;
   procedure ShowMto(AOwner: TComponent;
                     ACall:String;
                     ABusq:string = '';
@@ -189,6 +192,24 @@ type
     Rol: TRolAperturaMantenimiento;
   end;
 
+// En los documentos de compra puede faltar solo el permiso de ver costes:
+// el aviso lo dice, porque el del menú puede estar concedido.
+procedure AvisarPantallaDenegada(
+  const AContexto: TContextoAperturaPantalla);
+var
+  Aviso: string;
+  Proveedor: IProveedorPermisosAplicacion;
+begin
+  Aviso := SErrorPermisoAbrirPantalla;
+  if EsDocumentoCompra(AContexto.Pantalla.PermisoMenu,
+       AContexto.Pantalla.Call) and
+     Supports(AContexto.Anfitrion, IProveedorPermisosAplicacion,
+       Proveedor) and
+     not PuedeVerCostes(Proveedor.Permisos) then
+    Aviso := SErrorPermisoCostesAbrirPantalla;
+  ShowMessageFmt_fza(Aviso, [AContexto.Pantalla.Caption]);
+end;
+
 function ResolverPantallaAccesible(
   const AContexto: TContextoAperturaPantalla;
   const ACall: string): Boolean;
@@ -205,6 +226,7 @@ begin
   begin
     AContexto.RegistroLog.RegistrarAviso(
       'Intento de acceso a menú oculto: ' + ACall);
+    AvisarPantallaDenegada(AContexto);
     Result := False;
   end
   else if Assigned(AContexto.Pantalla.mnMenuItem) and
@@ -213,9 +235,7 @@ begin
     // Los atajos pueden abrir pantallas sin pasar por el menú.
     AContexto.RegistroLog.RegistrarAviso(
       'Intento de acceso a menú desactivado: ' + ACall);
-    ShowMessageFmt_fza(
-      SErrorPermisoAbrirPantalla,
-      [AContexto.Pantalla.Caption]);
+    AvisarPantallaDenegada(AContexto);
     Result := False;
   end
   else if Supports(AContexto.Anfitrion, IProveedorPermisosAplicacion,
@@ -226,12 +246,29 @@ begin
     Codigo := AContexto.Pantalla.PermisoMenu;
     if Codigo = '' then
       Codigo := 'menu.' + AContexto.Pantalla.Call;
-    Result := Assigned(Permisos) and
-      Permisos.TienePermiso(Codigo, PermisoAusenteCodigo(Codigo));
+    Result := PuedeAccederPantalla(Permisos, Codigo,
+      AContexto.Pantalla.Call);
     if not Result then
-      ShowMessageFmt_fza(SErrorPermisoAbrirPantalla,
-        [AContexto.Pantalla.Caption]);
+      AvisarPantallaDenegada(AContexto);
   end;
+end;
+
+function PrepararAccesoMto(AOwner: TComponent; const ACall: string;
+  out AContexto: TContextoAperturaPantalla): Boolean;
+begin
+  AContexto.Anfitrion := ExigirAnfitrionPantallas(AOwner);
+  AContexto.RegistroLog := ExigirRegistroLog(AOwner);
+  AContexto.Pantalla :=
+    AContexto.Anfitrion.RegistroPantallas.GetElement(ACall);
+  Result := ResolverPantallaAccesible(AContexto, ACall);
+end;
+
+function ComprobarAccesoMto(AOwner: TComponent;
+  const ACall: string): Boolean;
+var
+  Contexto: TContextoAperturaPantalla;
+begin
+  Result := PrepararAccesoMto(AOwner, ACall, Contexto);
 end;
 
 function CalcularNumeroInstancia(
@@ -337,6 +374,7 @@ function CrearMantenimiento(
 var
   bBusquedaTemporal: Boolean;
   oClaseFormulario: TFormClass;
+  oGestor: TEmbeddedFormManager;
   oPantalla: TfzaForm;
   sSufijoTitulo: string;
 begin
@@ -379,6 +417,7 @@ begin
       bBusquedaTemporal := PrepararModoBusqueda(
         AContexto, ADestino, Result);
       try
+        oGestor := AContexto.Gestor;
         oPantalla := AContexto.Pantalla;
         sSufijoTitulo := Copy(ADestino.Titulo,
           Length(StripHotkey(oPantalla.Caption)) + 1, MaxInt);
@@ -388,8 +427,13 @@ begin
           IconoPestanaPantalla(AContexto.Pantalla),
           function: string
           begin
-            Result := StripHotkey(oPantalla.Caption) + sSufijoTitulo;
+            Result := StripHotkey(oPantalla.Caption);
+            // El número solo distingue ventanas abiertas a la vez.
+            if oGestor.InstanciasAbiertas(oPantalla.Call) > 1 then
+              Result := Result + sSufijoTitulo;
           end);
+        if sSufijoTitulo = '' then
+          oGestor.ActualizarTitulos(oPantalla.Call);
         if Assigned(AContexto.Pantalla.mnMenuItem) then
           AContexto.Gestor.AsignarRecursoIcono(ADestino.Formulario,
             AContexto.Pantalla.mnMenuItem.Name);
@@ -429,8 +473,12 @@ begin
       AMantenimiento.AbrirTablaPrincipal(True);
       if not AMantenimiento.LocalizarYEnfocar(AContexto.Busqueda) then
       begin
-        ShowMessageFmt_fza(SLocateNotFnd,
-          [AContexto.Busqueda, AContexto.Pantalla.Caption]);
+        if AMantenimiento.ConsultaRestringida then
+          ShowMessageFmt_fza(SLocateSinPermiso,
+            [AContexto.Busqueda, StripHotkey(AContexto.Pantalla.Caption)])
+        else
+          ShowMessageFmt_fza(SLocateNotFnd,
+            [AContexto.Busqueda, StripHotkey(AContexto.Pantalla.Caption)]);
       end;
     end
     else
@@ -450,14 +498,10 @@ var
   PuedeMostrar: Boolean;
   CursorAnterior: TCursor;
 begin
-  oContexto.Anfitrion := ExigirAnfitrionPantallas(AOwner);
-  oContexto.RegistroLog := ExigirRegistroLog(AOwner);
-  oContexto.Gestor := oContexto.Anfitrion.GestorVentanas;
-  oContexto.Pantalla :=
-    oContexto.Anfitrion.RegistroPantallas.GetElement(ACall);
-  oContexto.Busqueda := ABusq;
-  if ResolverPantallaAccesible(oContexto, ACall) then
+  if PrepararAccesoMto(AOwner, ACall, oContexto) then
   begin
+    oContexto.Gestor := oContexto.Anfitrion.GestorVentanas;
+    oContexto.Busqueda := ABusq;
     oDestino := ResolverDestinoApertura(oContexto);
     PuedeMostrar := True;
     if Assigned(oDestino.Formulario) then

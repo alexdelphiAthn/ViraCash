@@ -48,7 +48,12 @@ type
     FclbLibros: TcxCheckListBox;
     FseEjercicio: TcxSpinEdit;
     FcbPeriodo: TcxComboBox;
+    FAplicandoPeriodo: Boolean;
     FSerie: TcxTextEdit;
+    // FZ-ISSUE-2283: título y una línea por ticket sustituido.
+    FNotas: TArray<string>;
+    procedure CargarNotas;
+    procedure PonerNotas;
     procedure AvisarDescuadres;
     function Repositorio: IRepositorioInformeLibrosIva;
     function Ejercicio: Integer;
@@ -59,6 +64,11 @@ type
     procedure CargarLibros;
     procedure AplicarPeriodo;
     procedure PeriodoCambiado(Sender: TObject);
+    // FZ-ISSUE-2121: fechas distintas de las del periodo = fechas libres.
+    procedure FechaCambiada(Sender: TObject);
+    function PeriodoLibre: Boolean;
+    // Lleva a la página siguiente el título que se quedaría sin su tabla.
+    procedure ReportAfterPrintLibros(Component: TfrxReportComponent);
     function CriteriosActuales: TCriteriosInformeLibrosIva;
   protected
     function FiltrosUsados: TFiltrosReport; override;
@@ -80,7 +90,7 @@ uses
   UniDataInformeLibrosIvaRepositorio,
   inLibLibrosIva, inLibLibrosIvaExcel, inLibVerifactu,
   inLibResumenSeleccionesVcl, inMtoPreviewExcel, inLibMensajesVcl,
-  inLibMsgComun;
+  inLibMsgComun, inLibTraduccionesInforme;
 
 const
   // FZ-ISSUE-632: facturas sin n.º de proveedor listadas en el aviso.
@@ -189,9 +199,10 @@ begin
   FcbPeriodo.Top := 92;
   FcbPeriodo.Width := 200;
   FcbPeriodo.Properties.DropDownListStyle := lsFixedList;
-  FcbPeriodo.Properties.DropDownRows := 17;
+  FcbPeriodo.Properties.DropDownRows := 18;
   for sNombre in NombresPeriodosLibrosIva do
     FcbPeriodo.Properties.Items.Add(sNombre);
+  FcbPeriodo.Properties.Items.Add(SPeriodoFechasLibresLibrosIva);
   FcbPeriodo.ItemIndex := PeriodoDeFechaLibrosIva(Date, True);
   FseEjercicio.Properties.OnChange := PeriodoCambiado;
   FcbPeriodo.Properties.OnChange := PeriodoCambiado;
@@ -208,11 +219,22 @@ begin
     FSerie.SetBounds(lblSerie.Left, FseEjercicio.Top, 180, FseEjercicio.Height);
   end;
   AplicarPeriodo;
+  DteDesde.Properties.OnEditValueChanged := FechaCambiada;
+  DteHasta.Properties.OnEditValueChanged := FechaCambiada;
+end;
+
+function TfrmPrintLibrosIva.PeriodoLibre: Boolean;
+begin
+  Result := (FcbPeriodo <> nil) and
+    (FcbPeriodo.ItemIndex = CPeriodoIvaFechasLibres);
 end;
 
 function TfrmPrintLibrosIva.Ejercicio: Integer;
 begin
-  Result := FseEjercicio.Value;
+  if PeriodoLibre then
+    Result := YearOf(FechaDesde)
+  else
+    Result := FseEjercicio.Value;
 end;
 
 procedure TfrmPrintLibrosIva.AplicarPeriodo;
@@ -221,11 +243,30 @@ var
   dHasta: TDateTime;
 begin
   if (FseEjercicio <> nil) and (FcbPeriodo <> nil) and
-     (FcbPeriodo.ItemIndex >= 0) then
+     (FcbPeriodo.ItemIndex >= 0) and (not PeriodoLibre) then
   begin
     RangoPeriodoLibrosIva(Ejercicio, FcbPeriodo.ItemIndex, dDesde, dHasta);
-    DteDesde.Date := dDesde;
-    DteHasta.Date := dHasta;
+    FAplicandoPeriodo := True;
+    try
+      DteDesde.Date := dDesde;
+      DteHasta.Date := dHasta;
+    finally
+      FAplicandoPeriodo := False;
+    end;
+  end;
+end;
+
+procedure TfrmPrintLibrosIva.FechaCambiada(Sender: TObject);
+var
+  dDesde: TDateTime;
+  dHasta: TDateTime;
+begin
+  if (not FAplicandoPeriodo) and (not PeriodoLibre) then
+  begin
+    RangoPeriodoLibrosIva(Ejercicio, FcbPeriodo.ItemIndex, dDesde, dHasta);
+    if (Trunc(DteDesde.Date) <> Trunc(dDesde)) or
+       (Trunc(DteHasta.Date) <> Trunc(dHasta)) then
+      FcbPeriodo.ItemIndex := CPeriodoIvaFechasLibres;
   end;
 end;
 
@@ -242,7 +283,7 @@ var
   dHasta: TDateTime;
 begin
   RangoPeriodoLibrosIva(Ejercicio, FcbPeriodo.ItemIndex, dDesde, dHasta);
-  if (Trunc(FechaDesde) = Trunc(dDesde)) and
+  if (not PeriodoLibre) and (Trunc(FechaDesde) = Trunc(dDesde)) and
      (Trunc(FechaHasta) = Trunc(dHasta)) then
     Result := Format(SFormatoPeriodoLibrosIva, [Ejercicio, FcbPeriodo.Text])
   else
@@ -370,6 +411,8 @@ begin
     try
       AgregarFacturasAviso(oMensaje, SAvisoSinNumeroProveedorLibrosIva,
         Repositorio.ListarFacturasSinNumeroProveedor(CriteriosActuales));
+      AgregarFacturasAviso(oMensaje, SAvisoSinNifProveedorLibrosIva,
+        Repositorio.ListarFacturasSinNifProveedor(CriteriosActuales));
       AgregarFacturasAviso(oMensaje, SAvisoFacturasAbiertasLibrosIva,
         Repositorio.ListarFacturasAbiertas(CriteriosActuales));
       if oMensaje.Count > 0 then
@@ -425,16 +468,132 @@ begin
     ShowMessage_fza(Format(SDescuadresExpedidas, [iTotal]) + sAviso);
 end;
 
+// Explica los huecos que dejan en la numeración los tickets que una
+// factura sustituye.
+procedure TfrmPrintLibrosIva.CargarNotas;
+var
+  rTicket: TTicketSustituidoLibrosIva;
+begin
+  FNotas := nil;
+  for rTicket in Repositorio.ListarTicketsSustituidos(CriteriosActuales) do
+  begin
+    if FNotas = nil then
+      FNotas := [STicketsSustituidosLibrosIva];
+    FNotas := FNotas + [Format('%s   %s   %s   →   %s', [rTicket.Empresa,
+      FormatDateTime('dd/mm/yyyy', rTicket.Fecha), rTicket.Ticket,
+      rTicket.Factura])];
+  end;
+end;
+
+// Al final del informe, también con los formatos guardados.
+procedure TfrmPrintLibrosIva.PonerNotas;
+const
+  NOMBRE_NOTAS = 'MemoTicketsSustituidos';
+  NOMBRE_BANDA = 'ResumenTicketsSustituidos';
+var
+  oObjeto: TfrxComponent;
+  oTitulo: TfrxComponent;
+  oBanda: TfrxReportSummary;
+  oNotas: TfrxMemoView;
+  i: Integer;
+begin
+  frxrprt1.FindObject(NOMBRE_NOTAS).Free;
+  frxrprt1.FindObject(NOMBRE_BANDA).Free;
+  oTitulo := frxrprt1.FindObject('ReportTitle1');
+  if (FNotas <> nil) and (oTitulo is TfrxReportTitle) then
+  begin
+    oBanda := nil;
+    for i := 0 to oTitulo.Parent.Objects.Count - 1 do
+    begin
+      oObjeto := TfrxComponent(oTitulo.Parent.Objects[i]);
+      if oObjeto is TfrxReportSummary then
+        oBanda := TfrxReportSummary(oObjeto);
+    end;
+    if oBanda = nil then
+    begin
+      oBanda := TfrxReportSummary.Create(oTitulo.Parent);
+      oBanda.Name := NOMBRE_BANDA;
+      oBanda.Height := 0;
+    end;
+    oNotas := TfrxMemoView.Create(oBanda);
+    oNotas.Name := NOMBRE_NOTAS;
+    oNotas.SetBounds(0, oBanda.Height + 12, TfrxReportTitle(oTitulo).Width,
+      16);
+    oNotas.Font.Name := 'Arial';
+    oNotas.Font.Size := 8;
+    oNotas.Text := string.Join(sLineBreak, FNotas);
+    AjustarFuenteTextoInforme(oNotas);
+    oNotas.WordWrap := True;
+    oNotas.StretchMode := smActualHeight;
+    oBanda.Height := oNotas.Top + oNotas.Height;
+    oBanda.Stretched := True;
+    oBanda.AllowSplit := True;
+  end;
+end;
+
 procedure TfrmPrintLibrosIva.preparar_consulta;
 begin
   inherited;
   FResultado := Repositorio.Preparar(CriteriosActuales);
+  CargarNotas;
   fxdsLibrosIva.UpdateBounds;
   fxdsResumenIva.UpdateBounds;
   fxdsLiquidacionIva.UpdateBounds;
 end;
 
+// El título de un libro y su cabecera van con su primera factura. Se decide
+// al terminar el bloque anterior: FastReport mira StartNewPage antes de
+// OnBeforePrint, y ahí el cambio solo valía para el bloque siguiente.
+procedure TfrmPrintLibrosIva.ReportAfterPrintLibros(
+  Component: TfrxReportComponent);
+
+  function Alto(const ANombre: string): Extended;
+  var
+    oBanda: TfrxComponent;
+  begin
+    Result := 0;
+    oBanda := frxrprt1.FindObject(ANombre);
+    if oBanda is TfrxBand then
+      Result := TfrxBand(oBanda).Height;
+  end;
+
+  // ABandas: el título que puede saltar y lo que debe ir con él.
+  procedure ReservarSitio(const ABandas: array of string);
+  var
+    nNecesario: Extended;
+    oTitulo: TfrxComponent;
+    sBanda: string;
+  begin
+    nNecesario := 0;
+    for sBanda in ABandas do
+      nNecesario := nNecesario + Alto(sBanda);
+    oTitulo := frxrprt1.FindObject(ABandas[0]);
+    if oTitulo is TfrxBand then
+      TfrxBand(oTitulo).StartNewPage :=
+        frxrprt1.Engine.FreeSpace < nNecesario;
+  end;
+
+begin
+  if SameText(Component.Name, 'GroupFooterLibro') then
+  begin
+    ReservarSitio(['GroupHeaderEmpresa', 'GroupHeaderLibro', 'MasterData1']);
+    ReservarSitio(['GroupHeaderLibro', 'MasterData1']);
+  end
+  else if SameText(Component.Name, 'GroupFooterResumen') then
+    ReservarSitio(['GroupHeaderResumen', 'MasterData2']);
+end;
+
 procedure TfrmPrintLibrosIva.AfterReportLoaded;
+
+  procedure UnirTituloConTabla(const ANombre: string);
+  var
+    oBanda: TfrxComponent;
+  begin
+    oBanda := frxrprt1.FindObject(ANombre);
+    if oBanda is TfrxDataBand then
+      TfrxDataBand(oBanda).KeepHeader := True;
+  end;
+
 begin
   inherited;
   fxdsLibrosIva.DataSet := FResultado.Detalle;
@@ -444,6 +603,19 @@ begin
   frxrprt1.DataSets.Add(fxdsLibrosIva);
   frxrprt1.DataSets.Add(fxdsResumenIva);
   frxrprt1.DataSets.Add(fxdsLiquidacionIva);
+  // FZ-ISSUE-2121: sin facturas salía una hoja en blanco, y un título
+  // podía quedarse solo al pie de la página. También en los formatos
+  // guardados.
+  if FResultado.Detalle.IsEmpty then
+    PonerLeyendaInforme(frxrprt1, 'MemoSinFacturas',
+      SSinFacturasPeriodoLibrosIva)
+  else
+    PonerLeyendaInforme(frxrprt1, 'MemoSinFacturas', '');
+  PonerNotas;
+  UnirTituloConTabla('MasterData2');
+  UnirTituloConTabla('MasterData3');
+  frxrprt1.OnBeforePrint := ReportBeforePrintConQR;
+  frxrprt1.OnAfterPrint := ReportAfterPrintLibros;
 end;
 
 // Excel nativo DevExpress en lugar de la exportación XLSX de FastReport:
@@ -451,6 +623,7 @@ end;
 procedure TfrmPrintLibrosIva.btnExcelNativoClick(Sender: TObject);
 var
   oPreview: TfrmMtoPreviewExcel;
+  oLiquidacion: TDataSet;
   rCabecera: TCabeceraLibrosIvaExcel;
 begin
   AvisarAntesDeConsulta;
@@ -459,6 +632,10 @@ begin
   PausarMedicionDatos;
   if FSoloExpedidas then
     AvisarDescuadres;
+  // Sin los dos libros no hay liquidación, ni su hoja.
+  oLiquidacion := nil;
+  if IncluyeLosDosLibrosIva(CriteriosActuales.Libros) then
+    oLiquidacion := FResultado.Liquidacion;
   rCabecera.Periodo := TextoPeriodo;
   rCabecera.FechaDesde := Trunc(FechaDesde);
   rCabecera.FechaHasta := Trunc(FechaHasta);
@@ -482,7 +659,8 @@ begin
           FResultado.Resumen,
           rCabecera,
           LineasResumenSelecciones,
-          FResultado.Liquidacion);
+          oLiquidacion,
+          FNotas);
       finally
         Screen.Cursor := crDefault;
       end;

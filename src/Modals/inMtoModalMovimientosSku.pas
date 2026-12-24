@@ -256,9 +256,15 @@ end;
 
 procedure TfrmModalMovimientosSku.btnIrMovimientosClick(
   Sender: TObject);
+var
+  Numero: string;
 begin
-  if MovimientoSeleccionado(FNumeroNavegacion) then
+  if MovimientoSeleccionado(Numero) and
+     ComprobarAccesoMto(Application.MainForm, 'MovimientosAlmacen') then
+  begin
+    FNumeroNavegacion := Numero;
     ModalResult := mrOk;
+  end;
 end;
 
 procedure TfrmModalMovimientosSku.btnCerrarClick(Sender: TObject);

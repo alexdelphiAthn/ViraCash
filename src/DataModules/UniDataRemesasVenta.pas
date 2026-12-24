@@ -64,6 +64,10 @@ type
     function RegistrarCobroRemesa(AFecha: TDateTime; AImporte: Double;
       const ATipo, AReferencia: string): Integer;
     function RemesaTieneCobro: Boolean;
+    function RemesaGenerada: Boolean;
+    function ReabrirRemesa: Boolean;
+    // Clientes con efectos pendientes en la remesa y sin cuenta bancaria.
+    function ClientesSinIban: string;
   end;
 
 implementation
@@ -221,6 +225,7 @@ begin
     q.SQL.Text :=
       'SELECT COUNT(e.NUMERO_EFV) AS EFECTOS, ' +
       '       COALESCE(r.TOTAL_REMV, 0) AS TOTAL, ' +
+      '       COALESCE(r.ARCHIVO_REMV, '''') AS ARCHIVO, ' +
       '       COALESCE(SUM(COALESCE(e.IMPORTE_PENDIENTE_EFV, 0)), 0) ' +
       '         AS PENDIENTE ' +
       '  FROM fza_remesas_venta r ' +
@@ -229,7 +234,7 @@ begin
       '   AND e.NUMERO_REMV_EFV = r.NUMERO_REMV ' +
       ' WHERE r.SERIE_REMV = :serie ' +
       '   AND r.NUMERO_REMV = :numero ' +
-      ' GROUP BY r.TOTAL_REMV';
+      ' GROUP BY r.TOTAL_REMV, r.ARCHIVO_REMV';
     q.ParamByName('serie').AsString := ASerie;
     q.ParamByName('numero').AsString := ANumero;
     q.Open;
@@ -238,6 +243,9 @@ begin
     fPendiente := q.FieldByName('PENDIENTE').AsFloat;
     fCargado := fTotal - fPendiente;
     sEstado := 'ABIERTA';
+    // Sin cobros, una remesa con fichero SEPA sigue GENERADA.
+    if Trim(q.FieldByName('ARCHIVO').AsString) <> '' then
+      sEstado := 'GENERADA';
     if iEfectos > 0 then
     begin
       if fPendiente <= 0.0001 then
@@ -279,20 +287,6 @@ begin
     q.ExecSQL;
   finally
     FreeAndNil(q);
-  end;
-end;
-
-function SoloAlfanumericoSepa(const AValor: string): string;
-var
-  i: Integer;
-  sValor: string;
-begin
-  Result := '';
-  sValor := UpperCase(Trim(AValor));
-  for i := 1 to Length(sValor) do
-  begin
-    if CharInSet(sValor[i], ['A'..'Z', '0'..'9']) then
-      Result := Result + sValor[i];
   end;
 end;
 
@@ -735,6 +729,96 @@ begin
       unqryTablaG.FieldByName('ARCHIVO_REMV').AsString);
 end;
 
+// ENVIADA es el nombre que tenía el estado antes de FZ-ISSUE-2095.
+function TdmRemesasVenta.RemesaGenerada: Boolean;
+var
+  sEstado: string;
+begin
+  Result := False;
+  if unqryTablaG.Active and (not unqryTablaG.IsEmpty) then
+  begin
+    sEstado := unqryTablaG.FieldByName('ESTADO_REMV').AsString;
+    Result := SameText(sEstado, 'GENERADA') or SameText(sEstado, 'ENVIADA');
+  end;
+end;
+
+function TdmRemesasVenta.ReabrirRemesa: Boolean;
+var
+  q: TUniQuery;
+begin
+  Result := False;
+  if RemesaGenerada and (not RemesaTieneCobro) then
+  begin
+    q := TUniQuery.Create(nil);
+    try
+      q.Connection := ConexionPrincipal;
+      q.SQL.Text :=
+        'UPDATE fza_remesas_venta ' +
+        '   SET ESTADO_REMV = ''ABIERTA'', ' +
+        '       ARCHIVO_REMV = NULL, ' +
+        '       INSTANTE_MODIF = NOW(), ' +
+        '       USUARIO_MODIF = :usuario ' +
+        ' WHERE SERIE_REMV = :serie ' +
+        '   AND NUMERO_REMV = :numero ' +
+        '   AND ESTADO_REMV IN (''GENERADA'', ''ENVIADA'') ' +
+        '   AND NOT EXISTS (SELECT 1 FROM fza_efectos_venta e ' +
+        '         WHERE e.SERIE_REMV_EFV = SERIE_REMV ' +
+        '           AND e.NUMERO_REMV_EFV = NUMERO_REMV ' +
+        '           AND ABS(COALESCE(e.IMPORTE_COBRADO_EFV, 0)) > 0.0001)';
+      q.ParamByName('usuario').AsString := IdentidadSesion.Usuario;
+      q.ParamByName('serie').AsString :=
+        unqryTablaG.FieldByName('SERIE_REMV').AsString;
+      q.ParamByName('numero').AsString :=
+        unqryTablaG.FieldByName('NUMERO_REMV').AsString;
+      q.ExecSQL;
+      Result := q.RowsAffected > 0;
+    finally
+      FreeAndNil(q);
+    end;
+    if Result then
+      RefrescarDatos;
+  end;
+end;
+
+function TdmRemesasVenta.ClientesSinIban: string;
+var
+  q: TUniQuery;
+begin
+  Result := '';
+  q := TUniQuery.Create(nil);
+  try
+    q.Connection := ConexionPrincipal;
+    q.SQL.Text :=
+      'SELECT DISTINCT e.CODIGO_CLI_EFV, ' +
+      '       COALESCE(NULLIF(cli.RAZON_SOCIAL_CLI, ''''), ' +
+      '                e.RAZON_SOCIAL_CLI_EFV, '''') AS NOMBRE_CLI ' +
+      '  FROM fza_efectos_venta e ' +
+      '  LEFT JOIN fza_clientes cli ' +
+      '    ON cli.CODIGO_CLI_CLI = e.CODIGO_CLI_EFV ' +
+      ' WHERE e.SERIE_REMV_EFV = :serie ' +
+      '   AND e.NUMERO_REMV_EFV = :numero ' +
+      '   AND COALESCE(e.IMPORTE_PENDIENTE_EFV, e.IMPORTE_EFV, 0) > 0 ' +
+      '   AND TRIM(COALESCE(NULLIF(e.IBAN_EFV, ''''), ' +
+      '         cli.IBAN_CLI, '''')) = '''' ' +
+      ' ORDER BY NOMBRE_CLI';
+    q.ParamByName('serie').AsString :=
+      unqryTablaG.FieldByName('SERIE_REMV').AsString;
+    q.ParamByName('numero').AsString :=
+      unqryTablaG.FieldByName('NUMERO_REMV').AsString;
+    q.Open;
+    while not q.Eof do
+    begin
+      if Result <> '' then
+        Result := Result + sLineBreak;
+      Result := Result + Trim(q.FieldByName('CODIGO_CLI_EFV').AsString +
+        '  ' + q.FieldByName('NOMBRE_CLI').AsString);
+      q.Next;
+    end;
+  finally
+    FreeAndNil(q);
+  end;
+end;
+
 procedure TdmRemesasVenta.ComprobarEditable;
 begin
   if not unqryTablaG.Active or unqryTablaG.IsEmpty then
@@ -746,7 +830,6 @@ end;
 
 procedure TdmRemesasVenta.CargarDatosSepa(var ADatos: TDatosSepaRemesaVenta);
 var
-  dFechaRemesa: TDateTime;
   i: Integer;
   q: TUniQuery;
   sCodigoCliente: string;
@@ -793,7 +876,6 @@ begin
       'TIPO_SECUENCIA_SEPA_REMV'));
     if ADatos.TipoSecuencia = '' then
       ADatos.TipoSecuencia := 'RCUR';
-    dFechaRemesa := ValorCampoFechaSepa(q, 'FECHA_REMV', Date);
     q.Close;
     q.SQL.Text :=
       'SELECT e.CODIGO_CLI_EFV, ' +
@@ -801,8 +883,7 @@ begin
       '                NULLIF(e.RAZON_SOCIAL_CLI_EFV, ''''), ' +
       '                e.CODIGO_CLI_EFV) AS NOMBRE_CLI, ' +
       '       cli.ID_MANDATO_SEPA_CLI, ' +
-      '       cli.FECHA_FIRMA_MANDATO_SEPA_CLI, ' +
-      '       MIN(e.FECHA_EMISION_EFV) AS FECHA_SUGERIDA ' +
+      '       cli.FECHA_FIRMA_MANDATO_SEPA_CLI ' +
       '  FROM fza_efectos_venta e ' +
       '  LEFT JOIN fza_clientes cli ' +
       '    ON cli.CODIGO_CLI_CLI = e.CODIGO_CLI_EFV ' +
@@ -829,14 +910,10 @@ begin
       ADatos.Clientes[i].NombreCliente := ValorCampoStrSepa(q, 'NOMBRE_CLI');
       ADatos.Clientes[i].IdMandato := UpperCase(ValorCampoStrSepa(q,
         'ID_MANDATO_SEPA_CLI'));
-      if ADatos.Clientes[i].IdMandato = '' then
-        ADatos.Clientes[i].IdMandato := 'CLI-' +
-          SoloAlfanumericoSepa(sCodigoCliente);
+      // FZ-ISSUE-2094: sin mandato firmado no se propone ninguno. El
+      // diálogo no deja generar el fichero hasta que se escriba.
       ADatos.Clientes[i].FechaFirma := ValorCampoFechaSepa(q,
         'FECHA_FIRMA_MANDATO_SEPA_CLI', 0);
-      if ADatos.Clientes[i].FechaFirma <= 0 then
-        ADatos.Clientes[i].FechaFirma := ValorCampoFechaSepa(q,
-          'FECHA_SUGERIDA', dFechaRemesa);
       Inc(i);
       q.Next;
     end;
@@ -970,7 +1047,7 @@ begin
       q.SQL.Text :=
         'UPDATE fza_remesas_venta ' +
         '   SET ARCHIVO_REMV = :archivo, NORMA_REMV = ''19.14'', ' +
-        '       ESTADO_REMV = ''ENVIADA'', INSTANTE_MODIF = NOW(), ' +
+        '       ESTADO_REMV = ''GENERADA'', INSTANTE_MODIF = NOW(), ' +
         '       USUARIO_MODIF = :usuario ' +
         ' WHERE SERIE_REMV = :serie AND NUMERO_REMV = :numero';
       q.ParamByName('archivo').AsString := Archivo;
