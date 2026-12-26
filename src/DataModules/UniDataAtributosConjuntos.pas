@@ -83,22 +83,6 @@ uses
   UniDataAperturaConsultas, inLibCodigosSinBarra, inLibErroresBBDD,
   inLibMsgArticulos, UniDataAtributosSkuEnlace;
 
-resourcestring
-  SErrorGrabarColeccionAntesValores =
-    'Graba primero los datos de la colección antes de modificar sus valores.';
-  SErrorValorRepetidoColeccion =
-    'Ese valor ya está incluido en la colección.';
-  SErrorColeccionValoresOtroAtributo =
-    'La colección contiene valores de otro atributo. ' +
-    'Elimina primero sus valores antes de cambiar el atributo.';
-  SErrorAtributoColeccionObligatorio =
-    'Indica el atributo de la colección antes de añadir valores.';
-  SErrorColeccionEnUso =
-    'La colección está en uso: tiene artículos asignados o SKU con ' +
-    'sus valores. No se puede borrar; desactívala en su lugar.';
-  SErrorValorColeccionEnUso =
-    'Hay SKU que usan este valor. No se puede quitar de la colección.';
-
 const
   // Si el maestro ya tiene el texto repetido (BLANCO 101 y 9201), manda el
   // activo, luego el que llevan SKU y por último el más antiguo.

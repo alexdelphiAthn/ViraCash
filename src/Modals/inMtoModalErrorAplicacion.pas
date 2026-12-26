@@ -47,6 +47,10 @@ type
     edtTelefono: TcxTextEdit;
     lblDescripcion: TcxLabel;
     mDescripcion: TcxMemo;
+    chkPantallazo: TcxCheckBox;
+    btnVerPantallazo: TcxButton;
+    chkLog: TcxCheckBox;
+    btnVerLog: TcxButton;
     chkEnviarCopia: TcxCheckBox;
     lblEstadoLog: TcxLabel;
     pnlBotones: TPanel;
@@ -85,6 +89,8 @@ type
     procedure CopiarDetalleClick(Sender: TObject);
     procedure EnviarErrorClick(Sender: TObject);
     procedure SalirAplicacionClick(Sender: TObject);
+    procedure VerPantallazoClick(Sender: TObject);
+    procedure VerLogClick(Sender: TObject);
   public
     constructor Create;
     destructor Destroy; override;
@@ -98,6 +104,8 @@ type
     function Telefono: string;
     function Descripcion: string;
     function EnviarCopiaSeguridad: Boolean;
+    function EnviarPantallazo: Boolean;
+    function EnviarLog: Boolean;
     procedure AplicarEstado(
       const AEstado: TEstadoVistaErrorAplicacion);
   end;
@@ -187,6 +195,8 @@ begin
   FAcciones.CopiarDetalle := nil;
   FAcciones.EnviarError := nil;
   FAcciones.SalirAplicacion := nil;
+  FAcciones.VerPantallazo := nil;
+  FAcciones.VerLog := nil;
   FreeAndNil(FFormulario);
   inherited;
 end;
@@ -209,6 +219,13 @@ begin
   FFormulario.chkEnviarCopia.Caption := AConfiguracion.TextoEnviarCopia;
   FFormulario.chkEnviarCopia.Enabled := AConfiguracion.PuedeEnviar;
   FFormulario.chkEnviarCopia.OnClick := CambiarCopiaSeguridadClick;
+  FFormulario.chkPantallazo.Caption :=
+    AConfiguracion.TextoAdjuntarPantallazo;
+  FFormulario.chkLog.Caption := AConfiguracion.TextoAdjuntarLog;
+  FFormulario.btnVerPantallazo.Caption := AConfiguracion.TextoVerAdjunto;
+  FFormulario.btnVerLog.Caption := AConfiguracion.TextoVerAdjunto;
+  FFormulario.btnVerPantallazo.OnClick := VerPantallazoClick;
+  FFormulario.btnVerLog.OnClick := VerLogClick;
   FFormulario.btnActivarLog.OnClick := ActivarLogClick;
   FFormulario.btnCopiar.OnClick := CopiarDetalleClick;
   FFormulario.btnEnviar.OnClick := EnviarErrorClick;
@@ -258,6 +275,17 @@ begin
   Result := FFormulario.chkEnviarCopia.Checked;
 end;
 
+function TVistaErrorAplicacionVcl.EnviarPantallazo: Boolean;
+begin
+  Result := FFormulario.chkPantallazo.Enabled and
+    FFormulario.chkPantallazo.Checked;
+end;
+
+function TVistaErrorAplicacionVcl.EnviarLog: Boolean;
+begin
+  Result := FFormulario.chkLog.Enabled and FFormulario.chkLog.Checked;
+end;
+
 procedure TVistaErrorAplicacionVcl.AplicarEstado(
   const AEstado: TEstadoVistaErrorAplicacion);
 begin
@@ -272,6 +300,10 @@ begin
       FFormulario.lblEstadoLog.Style.TextColor := clMaroon;
   end;
   FFormulario.btnEnviar.Enabled := AEstado.PuedeEnviar;
+  FFormulario.chkPantallazo.Enabled := AEstado.HayPantallazo;
+  FFormulario.btnVerPantallazo.Enabled := AEstado.HayPantallazo;
+  FFormulario.chkLog.Enabled := AEstado.HayLog;
+  FFormulario.btnVerLog.Enabled := AEstado.HayLog;
   FFormulario.btnActivarLog.Visible := AEstado.ActivarLogVisible;
   FFormulario.btnActivarLog.Enabled := AEstado.ActivarLogHabilitado;
   FFormulario.AjustarTextos;
@@ -301,6 +333,18 @@ procedure TVistaErrorAplicacionVcl.EnviarErrorClick(Sender: TObject);
 begin
   if Assigned(FAcciones.EnviarError) then
     FAcciones.EnviarError();
+end;
+
+procedure TVistaErrorAplicacionVcl.VerPantallazoClick(Sender: TObject);
+begin
+  if Assigned(FAcciones.VerPantallazo) then
+    FAcciones.VerPantallazo();
+end;
+
+procedure TVistaErrorAplicacionVcl.VerLogClick(Sender: TObject);
+begin
+  if Assigned(FAcciones.VerLog) then
+    FAcciones.VerLog();
 end;
 
 procedure TVistaErrorAplicacionVcl.SalirAplicacionClick(

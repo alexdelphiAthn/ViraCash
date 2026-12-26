@@ -32,6 +32,18 @@
     Properties.MaxLength = 53
     Properties.OnChange = CambiarNombreProyecto
   end
+  object lblAvisoNombre: TcxLabel
+    Left = 16
+    Top = 64
+    Transparent = True
+    Visible = False
+  end
+  object lblAvisoGrupo: TcxLabel
+    Left = 420
+    Top = 64
+    Transparent = True
+    Visible = False
+  end
   object pcEditor: TcxPageControl
     Left = 16
     Top = 85

@@ -703,25 +703,6 @@ begin
 end;
 
 
-resourcestring
-  SErrorImportarPedidoSesionCompra =
-    'No se pudo importar el pedido: %s';
-  SAvisoPedidoOriginalConservado =
-    'El PDF se ha conservado en Pedido original como guía. ' +
-    'Puede introducir las líneas manualmente.';
-  SFiltroDocumentoPdfPedidoSesionCompra =
-    'Documento PDF (*.pdf)|*.pdf';
-  SErrorImportacionOcrSesionConLineas =
-    'La importación OCR requiere una sesión sin líneas.';
-  SErrorUsuarioSinEmpresaImportacionOcr =
-    'El usuario actual no tiene empresa asignada.';
-  SErrorUsuarioSinAlmacenImportacionOcr =
-    'El usuario actual no tiene almacén asignado.';
-  SErrorEmpresaSinSerieSesionesImportacionOcr =
-    'La empresa %s no tiene una serie de sesiones configurada.';
-  SErrorGuardarSesionAntesImportacionOcr =
-    'No se pudo guardar la sesión antes de importar el pedido.';
-
 procedure ForceReferenceToClass(C: TClass); begin end;
 
 constructor TfrmMtoComprasSesiones.Create(
@@ -1759,6 +1740,11 @@ begin
   Dmm.unqrySesionLin.AfterCancel  := unqrySesionLinAfterCancelHook;
   Dmm.unqrySesionLin.BeforeDelete := unqrySesionLinBeforeDeleteHook;
   Dmm.unqrySesionLin.AfterDelete  := unqrySesionLinAfterDeleteHook;
+  Dmm.AlBorrarFotosSesion :=
+    procedure(ANombres: TArray<string>)
+    begin
+      FotosArticulos.Sesion.BorrarFicherosSinUso(ANombres);
+    end;
   // Cualquier re-fetch (Refresh explicito, master/detail, navegador)
   // resetea los Values[] no-bound: se recargan tras el re-fetch.
   Dmm.unqrySesionLin.AfterRefresh := unqrySesionLinRecargarTallasHook;
@@ -2785,7 +2771,7 @@ begin
     ShowMessage_fza(SErrorSesionNoCerradaParaReversion);
   end
   else if MessageDlg_fza(SPreguntaRevertirSesionCompra,
-    mtConfirmation, [mbYes, mbNo], 0) <> mrYes then
+    mtWarning, [mbYes, mbNo], 0, mbNo) <> mrYes then
     LogSes('  cancelado por el usuario')
   else
   begin

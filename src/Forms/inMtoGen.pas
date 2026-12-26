@@ -202,6 +202,7 @@ type
     FVentanaSeparada: TPresentacionVentanaSeparada;
     FCambiandoContenedor: Boolean;
     FConsultandoCierre: Boolean;
+    FModulosOcultos: TArray<TPair<TDataModule, string>>;
     FEmpresaDestinoCierre: string;
     FRefrescandoDatos: Boolean;
     FActivandoFichaDesdeDM: Boolean;
@@ -213,6 +214,7 @@ type
     procedure GuardarAlCerrarMantenimiento;
     function ConfirmarDescarteParaRefrescar: Boolean;
     procedure InicializarMantenimiento;
+    procedure MostrarNombresModulos;
     procedure AjustarBarraLateral;
     procedure PrepararDesplazamientoBarraLateral;
     procedure ActualizarAltoBarraLateral(Sender: TObject);
@@ -251,6 +253,7 @@ type
   protected
     property RefrescandoDatos: Boolean read FRefrescandoDatos;
     procedure Loaded; override;
+    procedure PrepararCarga; override;
     procedure RecuperarDocumentoEliminado(const AAviso: string = '');
     procedure PrepararAltaRegistro; virtual;
     function InsertarRegistroSinQuedarAMedias: Boolean;
@@ -292,6 +295,7 @@ type
     procedure MostrarControl(AControl: TWinControl);
     procedure EnfocarCampo(ACampo: TField);
     function FocoEnEditorTexto: Boolean;
+    function FocoEnBusquedaLista: Boolean;
     function PuedeCambiarRegistroPorTecla(
       ADesdeFicha: Boolean = False): Boolean;
     procedure MoverFocoGridBloque(AAvanzar: Boolean);
@@ -404,6 +408,7 @@ type
     procedure TrasErrorPrecargaAsync(const AError: string); virtual;
     function SqlRestriccionUsuario: string; virtual;
   public
+    procedure AfterConstruction; override;
     destructor Destroy; override;
     function PuedeExportar: Boolean;
     function PuedeEditarExcel: Boolean;
@@ -1448,7 +1453,9 @@ var
   oBoton: TMsgDlgBtn;
 begin
   oBoton := mbYes;
-  if Assigned(FGuardianBorrado) and FGuardianBorrado.ConfirmandoBorrado then
+  if (Assigned(FGuardianBorrado) and
+      FGuardianBorrado.ConfirmandoBorrado) or
+     ((Sender is TdmBase) and TdmBase(Sender).ConfirmandoBorrado) then
     oBoton := mbNo;
   Result := MessageDlg_fza(
     AMensaje, mtConfirmation, [mbYes, mbNo], 0, oBoton) = mrYes;
@@ -1788,6 +1795,8 @@ destructor TfrmMtoGen.Destroy;
 var
   bTareasVivas: Boolean;
 begin
+  // Si la ventana no ha llegado a crearse.
+  MostrarNombresModulos;
   // Los iconos se retiran antes de que desaparezca el colaborador.
   if Assigned(FVentanaSeparada) and HandleAllocated then
     FVentanaSeparada.DestruirManejador(Handle);
@@ -1948,7 +1957,13 @@ begin
     // Ambos navegadores deben pasar por la confirmación del mantenimiento
     // antes de que su refresco nativo fuerce un Post.
     if Assigned(cxGrdDBTabPrin) then
+    begin
       cxGrdDBTabPrin.Navigator.Buttons.Refresh.OnClick := actRefrescarExecute;
+      // FZ-ISSUE-2540: el filtro de una columna con fecha y hora compara
+      // días completos. Sin esto, «menor o igual que 24/12» dejaba fuera
+      // todo lo ocurrido el 24 después de las 00:00.
+      cxGrdDBTabPrin.DateTimeHandling.IgnoreTimeForFiltering := True;
+    end;
     if Assigned(nvNavegador) then
       nvNavegador.Buttons.Refresh.OnClick := actRefrescarExecute;
   end;
@@ -1962,6 +1977,47 @@ begin
     Result := False
   else
     Result := inherited HandleCreateException;
+end;
+
+// FZ-ISSUE-2381: el diseño enlaza sus datos por el nombre del módulo. Con
+// otra ventana de la misma pantalla abierta, ese nombre llevaba a los datos
+// de la otra: los recorría y cancelaba lo que se estuviera editando. Mientras
+// se crea esta ventana, los módulos de las demás no se encuentran.
+procedure TfrmMtoGen.PrepararCarga;
+var
+  i: Integer;
+  oModulo: TDataModule;
+begin
+  inherited;
+  for i := 0 to Screen.DataModuleCount - 1 do
+  begin
+    oModulo := Screen.DataModules[i];
+    if (oModulo.Owner is TfrmMtoGen) and (oModulo.Name <> '') then
+    begin
+      FModulosOcultos := FModulosOcultos +
+        [TPair<TDataModule, string>.Create(oModulo, oModulo.Name)];
+      oModulo.Name := '';
+    end;
+  end;
+end;
+
+procedure TfrmMtoGen.MostrarNombresModulos;
+var
+  rModulo: TPair<TDataModule, string>;
+begin
+  for rModulo in FModulosOcultos do
+    rModulo.Key.Name := rModulo.Value;
+  FModulosOcultos := nil;
+end;
+
+// OnCreate ya ha creado aquí el módulo de datos propio.
+procedure TfrmMtoGen.AfterConstruction;
+begin
+  try
+    inherited;
+  finally
+    MostrarNombresModulos;
+  end;
 end;
 
 procedure TfrmMtoGen.InicializarMantenimiento;
@@ -2002,6 +2058,10 @@ begin
     SolicitarDestinoPerfil, RecogerPerfilesParticulares,
     ResetearGridPerfil, FGestorGuias.BorrarGuias, ClavePerfilAspecto);
   FGestorGuias.AlAceptarSeleccion := SeleccionGuiasAceptada;
+  // FZ-ISSUE-2451: Intro busca. Con «Intro como Tab» saltaba al siguiente
+  // control sin llegar a FormKeyDown.
+  edtBusqGlobal.OnEnter := DesactivarEnterAsTabTemporal;
+  edtBusqGlobal.OnExit := RestaurarEnterAsTabTemporal;
   FInteraccionFiltros := TInteraccionFiltrosMtoVcl.Create(
     Self.Owner,
     Self.Name,
@@ -2470,7 +2530,13 @@ begin
   begin
     Key := 0;
     tmrBusqGlobalTimer(edtBusqGlobal);
-    edtBusqGlobal.SelectAll;
+    // FZ-ISSUE-2451: con resultados sigue en la lista; sin ellos, en el
+    // buscador para corregir el texto.
+    if (pcPantalla.ActivePage = tsLista) and cxgrdPrincipal.CanFocus and
+       (cxGrdDBTabPrin.DataController.RowCount > 0) then
+      cxgrdPrincipal.SetFocus
+    else
+      edtBusqGlobal.SelectAll;
   end
   // RETURN sin control activo -> simular Tab. Los modificadores se respetan:
   // Ctrl+Enter es el ClickKey estandar de los EditButton y Alt+Enter tampoco
@@ -2869,6 +2935,18 @@ begin
   end;
 end;
 
+// El buscador recibe el foco al abrir y es de una línea: AvPág o Ctrl+Fin
+// no le sirven y mueven la lista que tiene debajo (FZ-ISSUE-2451).
+function TfrmMtoGen.FocoEnBusquedaLista: Boolean;
+var
+  oControl: TWinControl;
+begin
+  oControl := ControlConFoco;
+  Result := Assigned(oControl) and Assigned(edtBusqGlobal) and
+    (pcPantalla.ActivePage = tsLista) and
+    ((oControl = edtBusqGlobal) or edtBusqGlobal.ContainsControl(oControl));
+end;
+
 function TfrmMtoGen.PuedeCambiarRegistroPorTecla(
   ADesdeFicha: Boolean): Boolean;
 var
@@ -2888,7 +2966,7 @@ begin
                 not HayDetalleEnEdicion;
     end
     else
-      Result := not FocoEnEditorTexto;
+      Result := FocoEnBusquedaLista or not FocoEnEditorTexto;
   end;
 end;
 
@@ -3235,6 +3313,12 @@ end;
 procedure TfrmMtoGen.actEditarRegistroExecute(Sender: TObject);
 begin
   ControladorMantenimiento.Editar;
+  // FZ-ISSUE-2451: si la lista es de solo lectura, los campos están en la
+  // ficha. Las listas que se editan en sus celdas se quedan donde están.
+  if (dsTablaG.State = dsEdit) and (pcPantalla.ActivePage = tsLista) and
+     tsFicha.TabVisible and tsFicha.Enabled and
+     not cxGrdDBTabPrin.OptionsData.Editing then
+    pcPantalla.ActivePage := tsFicha;
 end;
 
 procedure TfrmMtoGen.actGrabarRegistroUpdate(Sender: TObject);

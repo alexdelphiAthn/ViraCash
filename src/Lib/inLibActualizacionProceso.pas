@@ -1856,41 +1856,31 @@ function RevertirScripts(
 var
   aSinRollback: TArray<string>;
   iIndice: Integer;
-  iSin: Integer;
   sDetalle: string;
 begin
   Result := True;
-  aSinRollback := nil;
+  aSinRollback := AEstado.ScriptsSinReversion;
   for iIndice := High(AEstado.Aplicados) downto Low(AEstado.Aplicados) do
   begin
-    if SameText(
+    if Result and AEstado.TieneReversion(iIndice) and
+       SameText(
          AEstado.Aplicados[iIndice].Resultado,
          cResultadoScriptActualizacionOk) then
     begin
-      if (Trim(AEstado.Aplicados[iIndice].RutaRollback) = '') or
-         not TFile.Exists(AEstado.Aplicados[iIndice].RutaRollback) then
-      begin
-        iSin := Length(aSinRollback);
-        SetLength(aSinRollback, iSin + 1);
-        aSinRollback[iSin] := AEstado.Aplicados[iIndice].Nombre;
-      end
-      else if Result then
-      begin
-        AInteraccion.Progreso(
-          Format(
-            SInfoRevirtiendoScriptActualizacion,
-            [AEstado.Aplicados[iIndice].Nombre]),
-          -1);
-        Result := EjecutarScriptActualizacion(
-          AConexion,
-          AEstado.Aplicados[iIndice].RutaRollback,
-          '',
-          sDetalle);
-        if not Result then
-          AResultado.Mensaje := Format(
-            SErrorRevertirScriptActualizacion,
-            [AEstado.Aplicados[iIndice].Nombre, sDetalle]);
-      end;
+      AInteraccion.Progreso(
+        Format(
+          SInfoRevirtiendoScriptActualizacion,
+          [AEstado.Aplicados[iIndice].Nombre]),
+        -1);
+      Result := EjecutarScriptActualizacion(
+        AConexion,
+        AEstado.Aplicados[iIndice].RutaRollback,
+        '',
+        sDetalle);
+      if not Result then
+        AResultado.Mensaje := Format(
+          SErrorRevertirScriptActualizacion,
+          [AEstado.Aplicados[iIndice].Nombre, sDetalle]);
     end;
   end;
   if Result and (Length(aSinRollback) > 0) then
@@ -1944,12 +1934,14 @@ begin
     raise EArgumentException.Create(SErrorInteraccionActualizacionIncompleta);
   Estado := LeerEstadoActualizacion;
   Result.Version := Estado.VersionDestino;
-  if not Estado.SePuedeRevertir then
-    Result.Mensaje := SErrorSinActualizacionRevertible
-  else if Estado.HayScriptsAplicados and
-    not Estado.CorrespondeABase(AContexto.Conexion.Server,
-      AContexto.Conexion.Port, AContexto.Conexion.Database) then
-    Result.Mensaje := SErrorPendientesOtraBase
+  // FZ-ISSUE-2432: no tener nada que revertir no es un error.
+  if not Estado.SePuedeRevertirEn(AContexto.Conexion.Server,
+       AContexto.Conexion.Port, AContexto.Conexion.Database) then
+  begin
+    Result.Ok := True;
+    Result.Cancelado := True;
+    Result.Mensaje := SErrorSinActualizacionRevertible;
+  end
   else if not AInteraccion.ConfirmarReversion(Estado) then
   begin
     Result.Ok := True;

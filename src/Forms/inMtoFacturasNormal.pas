@@ -137,6 +137,7 @@ begin
     oDialogo.Title := STituloEmitirEDoc;
     oDialogo.Filter := SCaptionFiltroFacturae;
     oDialogo.DefaultExt := 'xsig';
+    oDialogo.Options := oDialogo.Options + [ofOverwritePrompt];
     oDialogo.FileName := NombreArchivoFacturae(sSerie, sNumero);
     if oDialogo.Execute then
     begin

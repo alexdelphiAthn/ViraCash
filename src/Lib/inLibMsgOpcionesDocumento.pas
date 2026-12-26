@@ -169,6 +169,14 @@ resourcestring
     'Crear borrador de factura';
   STituloFacturasAlbaranesOpcionesDocumento =
     'Facturas de los albaranes';
+  SCaptionAlmacenDocumentoCreado =
+    'Almacén';
+  SCaptionNumeroDocumentoCreado =
+    'Número';
+  SCaptionSerieDocumentoCreado =
+    'Serie';
+  SCaptionTipoDocumentoCreado =
+    'Tipo';
 
 implementation
 

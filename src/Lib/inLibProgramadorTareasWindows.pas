@@ -338,6 +338,8 @@ begin
     on E: Exception do
     begin
       Result.Mensaje := MensajeErrorCom(E);
+      Result.AccesoDenegado := (E is EOleSysError) and
+        (EOleSysError(E).ErrorCode = E_ACCESSDENIED);
       Trazar('Operacion fallida: ' + Result.Mensaje);
     end;
   end;
@@ -376,6 +378,8 @@ begin
     on E: Exception do
     begin
       Result.Mensaje := MensajeErrorCom(E);
+      Result.AccesoDenegado := (E is EOleSysError) and
+        (EOleSysError(E).ErrorCode = E_ACCESSDENIED);
       Trazar('Operacion fallida: ' + Result.Mensaje);
     end;
   end;

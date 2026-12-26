@@ -129,11 +129,6 @@ begin
 end;
 
 procedure TdmEfectosVenta.unqryTablaGBeforeDelete(DataSet: TDataSet);
-resourcestring
-  SPreguntaBorrarEfecto =
-    'El documento %s/%s quedará sin este vencimiento de %s €. ' +
-    'Su importe seguirá pendiente en el documento y desaparecerá ' +
-    'de la cartera. ¿Desea eliminarlo?';
 var
   dImporteCobrado: Double;
   sConciliado: string;
@@ -160,7 +155,7 @@ begin
     NotificarAdvertencia(SErrorBorrarEfectoVentaCobrado);
     Abort;
   end;
-  if not SolicitarConfirmacion(Format(SPreguntaBorrarEfecto,
+  if not SolicitarConfirmacion(Format(SPreguntaBorrarEfectoVenta,
     [DataSet.FieldByName('SERIE_FAC_EFV').AsString,
      DataSet.FieldByName('NUMERO_FAC_EFV').AsString,
      FormatCurr('#,##0.00',
@@ -170,10 +165,6 @@ end;
 
 procedure TdmEfectosVenta.BloquearOrigenesFusion(
   AConsulta: TUniQuery; ACantidad: Integer);
-resourcestring
-  SFusionSoloEmitidas =
-    'La fusión requiere facturas emitidas y vigentes. Compruebe si ' +
-    'alguna de las seleccionadas aún es un borrador.';
 begin
   AConsulta.SQL.Text := 'SELECT F.SERIE_FAC FROM fza_facturas F ' +
     'JOIN tmp_efv_fusion T ON T.SERIE_FAC=F.SERIE_FAC ' +
@@ -184,7 +175,7 @@ begin
     'ORDER BY F.SERIE_FAC,F.NUMERO_FAC FOR UPDATE';
   AConsulta.Open;
   if AConsulta.RecordCount <> ACantidad then
-    raise EValidacionFusionEfectos.Create(SFusionSoloEmitidas);
+    raise EValidacionFusionEfectos.Create(SErrorFusionSoloFacturasEmitidas);
   AConsulta.Close;
   AConsulta.SQL.Text := 'SELECT E.NUMERO_EFV FROM fza_efectos_venta E ' +
     'JOIN tmp_efv_fusion T ON T.SERIE_FAC=E.SERIE_FAC_EFV ' +

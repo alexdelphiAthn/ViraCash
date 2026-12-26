@@ -46,7 +46,7 @@ uses
   inLibDevExcel,
   inLibHojaCalculoIntf, inLibHojaCalculoDevEx, inLibInformeTabularExcel,
   inLibResumenSeleccionesHoja,
-  inLibLibrosIva;
+  inLibLibrosIva, inLibMsgFacturas;
 
 const
   COL_FECHA = 0;
@@ -94,56 +94,6 @@ const
   FORMATO_IMPORTE = '#,##0.00;-#,##0.00';
   FORMATO_PORCENTAJE = '0.00';
   FORMATO_FECHA = 'dd/mm/yyyy';
-
-resourcestring
-  SNombreHojaLibrosIva = 'Libros de IVA';
-  SNombreHojaResumenLibrosIva = 'Resumen por tipo';
-  STituloLibrosIva = 'LIBROS DE IVA';
-  STituloResumenLibrosIva = 'LIBROS DE IVA - RESUMEN POR TIPO';
-  STituloFacturasExpedidas = 'LIBRO DE FACTURAS EXPEDIDAS';
-  STituloResumenFacturasExpedidas = 'RESUMEN POR TIPO DE FACTURA E IVA';
-  SClienteExpedidas = 'Cliente';
-  SRectificaExpedidas = 'Rectifica a';
-  STotalGeneralExpedidas = 'TOTAL GENERAL';
-  SEtiquetaPeriodoLibrosIva = 'Periodo:';
-  SEtiquetaHastaLibrosIva = 'a';
-  SColFechaLibrosIva = 'Fecha';
-  SColDocumentoLibrosIva = 'Factura';
-  SColTipoDocLibrosIva = 'Tipo';
-  SColNifLibrosIva = 'NIF';
-  SColNombreLibrosIva = 'Cliente / proveedor';
-  SColDocExternoLibrosIva = 'Nº factura proveedor';
-  SColTipoIvaLibrosIva = 'Tramo';
-  SColPorcIvaLibrosIva = '% IVA';
-  SColBaseLibrosIva = 'Base imponible';
-  SColCuotaIvaLibrosIva = 'Cuota IVA';
-  SColPorcReLibrosIva = '% RE';
-  SColCuotaReLibrosIva = 'Cuota RE';
-  SColTotalLibrosIva = 'Total';
-  SColBaseInversionLibrosIva = 'Base bienes de inversión';
-  SColIvaInversionLibrosIva = 'IVA bienes de inversión';
-  SColEmpresaLibrosIva = 'Empresa';
-  SColLibroLibrosIva = 'Libro';
-  SColDocumentosLibrosIva = 'Facturas';
-  SSinDatosLibrosIva = 'Sin facturas en el periodo';
-  SFormatoBloqueLibrosIva = '%s %s - %s';
-  SFormatoTotalLibrosIva = 'TOTAL %s';
-  SFormatoTotalResumenLibrosIva = 'TOTAL %s %s';
-  SNombreHojaLiquidacionLibrosIva = 'Liquidación';
-  STituloLiquidacionLibrosIva = 'LIBROS DE IVA - LIQUIDACIÓN';
-  SColRazonSocialLibrosIva = 'Razón social';
-  SColIvaRepercutidoLibrosIva = 'IVA repercutido';
-  SColReRepercutidoLibrosIva = 'RE repercutido';
-  SColIvaSoportadoLibrosIva = 'IVA soportado';
-  SColReSoportadoLibrosIva = 'RE soportado';
-  SColIvaDeducibleLibrosIva = 'IVA deducible';
-  SColResultadoLibrosIva = 'Resultado';
-  SColObservacionLibrosIva = 'Observaciones';
-  SObservacionRecargoLibrosIva =
-    'Recargo de equivalencia: sin liquidación; el IVA y el recargo ' +
-    'soportados no son deducibles';
-  SObservacionIngresarLibrosIva = 'A ingresar';
-  SObservacionCompensarLibrosIva = 'A compensar o devolver';
 
 type
   TExportadorLibrosIvaExcel = class
@@ -301,7 +251,7 @@ begin
   FHoja.Cells[FFila, 0].Style.Font.Color := clWhite;
   FormatearFila(FFila, AColumnaMaxima, COLOR_TITULO, True, False, False);
   Inc(FFila);
-  W(FHoja, FFila, 0, SEtiquetaPeriodoLibrosIva, True);
+  W(FHoja, FFila, 0, SEtiquetaPeriodoHojaLibrosIva, True);
   W(FHoja, FFila, 1, FCabecera.Periodo);
   Merge(FHoja, FFila, 1, 2, 1);
   EscribirFecha(FFila, 3, FCabecera.FechaDesde);

@@ -53,8 +53,10 @@ type
     procedure unqryTablaGBeforeDelete(DataSet: TDataSet);
     procedure unqryTablaGAfterPost(DataSet: TDataSet);
   private
+    FClienteBorrado: string;
     procedure GuardarParametrosEDocCliente(ADataSet: TDataSet);
     procedure GuardarClienteVarios(ADataSet: TDataSet);
+    procedure EliminarDireccionesCliente(ADataSet: TDataSet);
   public
     procedure GetCodigoAutoCliente;
     procedure CrearDataSetEtiquetas(iNroEspaciosBlanco: Integer;
@@ -79,7 +81,7 @@ uses
   inLibClientesAltaRapida, inLibCorreoValidacion,
   UniDataClientesCoincidencias, inLibClientesCoincidencias,
   UniDataValoresAutomaticosRepositorio,
-  UniDataVendedoresRepositorio,
+  UniDataVendedoresRepositorio, UniDataDireccionesCliente,
 
   System.Diagnostics,
   System.Variants,
@@ -137,6 +139,7 @@ begin
   ConfigurarCabeceraDocumento('fza_clientes', 'CODIGO_CLI_CLI', True,
     False, ['RESULTADO_VERIFICACION_NIF_CLI',
       'INSTANTE_VERIFICACION_NIF_CLI']);
+  unqryTablaG.AfterDelete := EliminarDireccionesCliente;
   // Solo asignaciones de Connection y MasterSource. Los .Open se han
   // movido a AbrirDetalles (callback main thread con overlay visible)
   // para no congelar la UI durante la creacion del data module.
@@ -457,6 +460,25 @@ begin
      (not SolicitarConfirmacion(
        SPreguntaBorrarClienteConFacturas)) then
       Abort;
+  FClienteBorrado := DataSet.FieldByName('CODIGO_CLI_CLI').AsString;
+end;
+
+// Otro cliente dado de alta con el mismo código no debe heredarlas.
+procedure TdmClientes.EliminarDireccionesCliente(ADataSet: TDataSet);
+var
+  oRepositorio: TRepositorioDireccionesCliente;
+begin
+  if FClienteBorrado <> '' then
+  begin
+    oRepositorio := TRepositorioDireccionesCliente.Create(
+      unqryTablaG.Connection, '');
+    try
+      oRepositorio.EliminarTodas(FClienteBorrado);
+      FClienteBorrado := '';
+    finally
+      FreeAndNil(oRepositorio);
+    end;
+  end;
 end;
 
 procedure TdmClientes.unqryTablaGBeforePost(DataSet: TDataSet);

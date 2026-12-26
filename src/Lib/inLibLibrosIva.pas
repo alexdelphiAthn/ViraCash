@@ -39,29 +39,7 @@ implementation
 
 uses
   System.SysUtils, System.DateUtils,
-  inLibInformeLibrosIvaPersistenciaIntf;
-
-resourcestring
-  SLibroIvaRepercutido = 'IVA repercutido (ventas)';
-  SLibroIvaSoportado = 'IVA soportado (compras)';
-  SPeriodoIvaEjercicio = 'Ejercicio completo';
-  SPeriodoIvaTrimestre = '%dT - %s trimestre';
-  SPeriodoIvaOrdinal1 = '1.er';
-  SPeriodoIvaOrdinal2 = '2.º';
-  SPeriodoIvaOrdinal3 = '3.er';
-  SPeriodoIvaOrdinal4 = '4.º';
-  SPeriodoIvaEnero = 'Enero';
-  SPeriodoIvaFebrero = 'Febrero';
-  SPeriodoIvaMarzo = 'Marzo';
-  SPeriodoIvaAbril = 'Abril';
-  SPeriodoIvaMayo = 'Mayo';
-  SPeriodoIvaJunio = 'Junio';
-  SPeriodoIvaJulio = 'Julio';
-  SPeriodoIvaAgosto = 'Agosto';
-  SPeriodoIvaSeptiembre = 'Septiembre';
-  SPeriodoIvaOctubre = 'Octubre';
-  SPeriodoIvaNoviembre = 'Noviembre';
-  SPeriodoIvaDiciembre = 'Diciembre';
+  inLibInformeLibrosIvaPersistenciaIntf, inLibMsgFacturas;
 
 function NombreLibroIva(const ACodigo: string): string;
 begin

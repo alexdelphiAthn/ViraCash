@@ -33,6 +33,7 @@ type
   private
     FAjustandoPrecios: Boolean;
     FReferenciasCoste: TDictionary<string, Double>;
+    FNombresTarifa: TDictionary<string, string>;
     function  CampoCabecera(const ACampo: string): TField;
     function  LeerFloatLinea(const ACampo: string): Double;
     function  PrecioBaseLinea(const ACampoOrigen: string): Double;
@@ -50,7 +51,6 @@ type
       AConsultaUnico: TUniQuery;
       out AEncoloPrestaShop: Boolean): Boolean;
     function SesionActual: Integer;
-    function SesionAplicada: Boolean;
     procedure ConfigurarConsultaPeriodos;
     procedure unqryPeriodosBeforePost(DataSet: TDataSet);
     procedure RefrescarTrasCambioPeriodos(APeriodo: Integer);
@@ -88,6 +88,9 @@ type
     unqryTarifasArticulo: TUniQuery;
     dsTarifasArticulo: TDataSource;
     unqryAlmacenesStock: TUniQuery;
+    // Para la Lista: también si la tarifa ya no está activa. Sin nombre,
+    // el código.
+    function NombreTarifa(const ACodigo: string): string;
     function TienePreciosPorVariante(const AArticulo: string;
       AFecha: TDateTime): Boolean;
     procedure AbrirTarifasArticulo;
@@ -127,6 +130,8 @@ type
     var OnConfirmarCambioSalidaRebajas: TFunc<Boolean>;
     function RecalcularSesionActual(const AIdsLinea: TArray<Integer>;
       out AMensaje: string): Integer;
+    // True si la sesión abierta ya se aplicó a la tarifa.
+    function SesionAplicada: Boolean;
     function  AplicarSesionActual(out AMensaje: string): Integer;
     // FZ-ISSUE-2074: False si «Dto. desde / hasta» de la tarifa destino
     // deja fuera algún día de los periodos de la sesión.
@@ -145,14 +150,6 @@ uses
   UniDataSeleccionFamiliaRepositorio, UniDataTarifasPrecioSql;
 
 {$R *.dfm}
-
-resourcestring
-  SErrorTarifasCambiosSinSesionActiva =
-    'No hay ninguna sesion activa.';
-  SErrorTarifasCambiosSesionSinLineas =
-    'La sesion no tiene lineas.';
-  SErrorTarifasCambiosSesionAplicada =
-    'La sesion ya esta aplicada.';
 
 const
   fstockactual = 'STOCK_ACTUAL';
@@ -362,13 +359,42 @@ begin
   dsTarifasArticulo := TDataSource.Create(Self);
   dsTarifasArticulo.DataSet := unqryTarifasArticulo;
   FReferenciasCoste := TDictionary<string, Double>.Create;
+  FNombresTarifa := TDictionary<string, string>.Create;
   ConfigurarQueries;
+end;
+
+function TdmTarifasCambios.NombreTarifa(const ACodigo: string): string;
+var
+  oConsulta: TUniQuery;
+  sNombre: string;
+begin
+  Result := ACodigo;
+  if FNombresTarifa.TryGetValue(ACodigo, sNombre) then
+    Result := sNombre
+  else if ACodigo <> '' then
+  begin
+    oConsulta := TUniQuery.Create(nil);
+    try
+      oConsulta.Connection := unqryTablaG.Connection;
+      oConsulta.SQL.Text := 'SELECT NOMBRE_TAR_TAR FROM fza_tarifas ' +
+        'WHERE CODIGO_TAR_ARTTAR = :CODIGO';
+      oConsulta.ParamByName('CODIGO').AsString := ACodigo;
+      oConsulta.Open;
+      sNombre := Trim(oConsulta.FieldByName('NOMBRE_TAR_TAR').AsString);
+    finally
+      oConsulta.Free;
+    end;
+    if sNombre <> '' then
+      Result := sNombre;
+    FNombresTarifa.Add(ACodigo, Result);
+  end;
 end;
 
 procedure TdmTarifasCambios.DataModuleDestroy(Sender: TObject);
 begin
   CancelarEjecucionActiva;
   FreeAndNil(FReferenciasCoste);
+  FreeAndNil(FNombresTarifa);
   if Assigned(unqryTarifasArticulo) then
   begin
     unqryTarifasArticulo.Close;

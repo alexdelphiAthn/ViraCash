@@ -31,9 +31,9 @@ resourcestring
   SErrorPresupuestoVentaNoInicializado =
     'No está inicializado el presupuesto.';
   SErrorArticuloNoSeleccionadoBuscarSkusPresupuestoVenta =
-    'Selecciona un artículo antes de buscar sus SKUs.';
+    'Seleccione un artículo antes de buscar sus SKUs.';
   SErrorCrearSeleccionarPresupuestoAntesLineas =
-    'Crea o selecciona un presupuesto antes de añadir líneas.';
+    'Cree o seleccione un presupuesto antes de añadir líneas.';
   SPreguntaAbrirSeriesPresupuestoVenta =
     'No hay series de presupuestos de venta mayor (tipo PV) para la empresa ' +
     '"%s".' + sLineBreak +
@@ -230,6 +230,10 @@ resourcestring
     'Albarán de compra';
   SNombreFacturaVenta =
     'Factura de venta';
+  SAvisoClientePresupuestoObligatorio =
+    'Indique el cliente del presupuesto.';
+  SErrorValidezPresupuesto =
+    'La fecha de validez no puede ser anterior a la del presupuesto.';
 
 implementation
 

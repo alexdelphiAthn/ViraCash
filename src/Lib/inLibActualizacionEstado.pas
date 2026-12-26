@@ -67,6 +67,13 @@ type
       const ABase: string): Boolean;
     function HayScriptsAplicados: Boolean;
     function SePuedeRevertir: Boolean;
+    function TieneReversion(AAplicado: Integer): Boolean;
+    // Los aplicados cuyos cambios se quedan al revertir, del último al
+    // primero.
+    function ScriptsSinReversion: TArray<string>;
+    // Además, sus scripts se aplicaron en esta misma base.
+    function SePuedeRevertirEn(const AServidor: string; APuerto: Integer;
+      const ABase: string): Boolean;
     procedure AnadirEjecutable(
       const ARuta, ARutaAnterior, ASha256: string);
     procedure AnadirAplicado(
@@ -548,6 +555,33 @@ begin
   Result := Existe and
     not SameText(Estado, cEstadoActualizacionRevertida) and
     ((Length(Ejecutables) > 0) or HayScriptsAplicados);
+end;
+
+function TEstadoActualizacion.TieneReversion(AAplicado: Integer): Boolean;
+begin
+  Result := (Trim(Aplicados[AAplicado].RutaRollback) <> '') and
+    TFile.Exists(Aplicados[AAplicado].RutaRollback);
+end;
+
+function TEstadoActualizacion.ScriptsSinReversion: TArray<string>;
+var
+  iIndice: Integer;
+begin
+  Result := nil;
+  for iIndice := High(Aplicados) downto Low(Aplicados) do
+  begin
+    if SameText(Aplicados[iIndice].Resultado,
+         cResultadoScriptActualizacionOk) and
+       not TieneReversion(iIndice) then
+      Result := Result + [Aplicados[iIndice].Nombre];
+  end;
+end;
+
+function TEstadoActualizacion.SePuedeRevertirEn(const AServidor: string;
+  APuerto: Integer; const ABase: string): Boolean;
+begin
+  Result := SePuedeRevertir and (not HayScriptsAplicados or
+    CorrespondeABase(AServidor, APuerto, ABase));
 end;
 
 procedure TEstadoActualizacion.AnadirEjecutable(

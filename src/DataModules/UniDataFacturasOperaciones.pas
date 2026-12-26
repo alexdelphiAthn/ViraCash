@@ -1291,10 +1291,16 @@ begin
           'ON p.CODIGO_FP_FP = f.FORMA_PAGO_FAC ' +
           'WHERE f.SERIE_FAC = :SERIE AND f.NUMERO_FAC = :NUMERO ' +
           'AND f.ESCONSOLIDADA_FAC = ''S'' AND f.TIPO_FAC = ''NORMAL'' ' +
-          'AND f.TOTAL_LIQUIDO_FAC > 0 ' +
+          'AND ((f.TOTAL_LIQUIDO_FAC > 0 ' +
           'AND COALESCE(p.ESACTIVO_FORMA_PAGO_FP, ''S'') = ''S'' ' +
           'AND COALESCE(p.ESCONTADO_FORMA_PAGO_FP, ''N'') <> ''S'' ' +
-          'AND COALESCE(p.N_PLAZOS_FORMA_PAGO_FP, 0) > 0 ' +
+          'AND COALESCE(p.N_PLAZOS_FORMA_PAGO_FP, 0) > 0) ' +
+          // FZ-ISSUE-2247: entre empresas nadie cobra en el momento. Sale
+          // con CONTADO si no se elige otra forma, y queda pendiente.
+          'OR (f.TOTAL_LIQUIDO_FAC <> 0 AND EXISTS (' +
+          'SELECT 1 FROM fza_empresas d ' +
+          'WHERE d.CODIGO_CLI_TRASPASOS_EMP = f.CODIGO_CLI_FAC ' +
+          'AND d.CODIGO_EMP_EMP <> f.CODIGO_EMP_FAC))) ' +
           'FOR UPDATE';
         Consulta.ParamByName('SERIE').AsString := ASerie;
         Consulta.ParamByName('NUMERO').AsString := ANumero;

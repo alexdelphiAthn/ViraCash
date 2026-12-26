@@ -838,6 +838,15 @@
                   TabOrder = 7
                   Width = 150
                 end
+                object btnElegirDireccionEnvio: TcxButton
+                  Left = 492
+                  Top = 40
+                  Width = 260
+                  Height = 32
+                  Caption = 'Elegir direcci'#243'n del cliente'
+                  TabOrder = 8
+                  OnClick = btnElegirDireccionEnvioClick
+                end
               end
             end
           end

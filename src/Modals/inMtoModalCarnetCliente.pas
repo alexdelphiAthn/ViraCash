@@ -15,10 +15,10 @@ implementation
 
 uses
   System.Classes, System.SysUtils, System.StrUtils, System.UITypes,
-  Data.DB, Vcl.Controls, Vcl.Forms, Vcl.Graphics,
+  Data.DB, Vcl.Controls, Vcl.Dialogs, Vcl.Forms, Vcl.Graphics,
   cxButtons, cxCheckBox, cxDropDownEdit, cxLabel, cxTextEdit,
   inLibCarnetCliente, inLibErroresBBDD, inLibFamiliasArbol,
-  inLibMensajesVcl, inLibFTicket, inMtoFrmBase, inMtoGenSearch,
+  inLibMensajesVcl, inLibMsgCaja, inLibFTicket, inMtoFrmBase, inMtoGenSearch,
   inMtoModalSelFamiliasArbol, inMtoPreviewTicket, UniDataCarnetCliente,
   UniDataBusquedaDatosRepositorio;
 
@@ -62,6 +62,8 @@ type
   private
     FCliente, FNombre, FCarnetActual: string;
     FCodigo: TcxTextEdit;
+    function CambioConfirmado: Boolean;
+    procedure Retirar(Sender: TObject);
     procedure Guardar(Sender: TObject);
   public
     constructor Create(AConexion: TUniConnection;
@@ -273,8 +275,41 @@ begin
   FCodigo.Properties.AutoSelect := True;
   Etiqueta('Los carnets físicos llevan un código que empieza por VC-C-.',
     16, 124);
+  if FCarnetActual <> '' then
+    Boton(SCaptionRetirarCarnet, 16, ClientHeight - 44, 148, Retirar);
   Botonera('Asociar carnet', Guardar);
   ActiveControl := FCodigo;
+end;
+
+// FZ-ISSUE-2422: el carnet actual deja de valer, así que se pregunta.
+function TDialogoAsignarCarnet.CambioConfirmado: Boolean;
+var
+  sNuevo: string;
+begin
+  sNuevo := UpperCase(Trim(FCodigo.Text));
+  if (FCarnetActual <> '') and (sNuevo = '') then
+    raise EValidacionBBDD.Create(SAvisoCarnetVacio);
+  Result := (FCarnetActual = '') or SameText(FCarnetActual, sNuevo) or
+    (MessageDlg_fza(Self, Format(SPreguntaSustituirCarnet,
+      [FNombre, FCarnetActual, sNuevo]), mtConfirmation, [mbYes, mbNo], 0,
+      mbNo) = mrYes);
+end;
+
+procedure TDialogoAsignarCarnet.Retirar(Sender: TObject);
+begin
+  if MessageDlg_fza(Self, Format(SPreguntaRetirarCarnet,
+    [FCarnetActual, FNombre]), mtConfirmation, [mbYes, mbNo], 0,
+    mbNo) = mrYes then
+  begin
+    try
+      RetirarCarnetCliente(FConexion, FCliente, FCarnetActual);
+      ShowMessage_fza(Self, Format(SAvisoCarnetRetirado, [FNombre]));
+      ModalResult := mrOk;
+    except
+      on E: EValidacionBBDD do
+        ShowMessage_fza(Self, E.Message);
+    end;
+  end;
 end;
 
 procedure TDialogoAsignarCarnet.Guardar(Sender: TObject);
@@ -282,10 +317,13 @@ var
   sCodigo: string;
 begin
   try
-    sCodigo := GuardarCarnetCliente(FConexion, FCliente, FCodigo.Text,
-      FCarnetActual);
-    ShowMessage_fza(Self, Format('Carnet de %s: %s', [FNombre, sCodigo]));
-    ModalResult := mrOk;
+    if CambioConfirmado then
+    begin
+      sCodigo := GuardarCarnetCliente(FConexion, FCliente, FCodigo.Text,
+        FCarnetActual);
+      ShowMessage_fza(Self, Format('Carnet de %s: %s', [FNombre, sCodigo]));
+      ModalResult := mrOk;
+    end;
   except
     on E: EValidacionBBDD do
     begin
@@ -339,6 +377,27 @@ begin
   end;
 end;
 
+// FZ-ISSUE-2423: antes de convertir los puntos se dice de quién son y
+// cuánto valen; un vale pendiente se enseña sin emitir otro.
+function EmisionConfirmada(AConexion: TUniConnection;
+  const AVale: TValeCarnetCliente; const ACliente: string): Boolean;
+var
+  sNombre: string;
+begin
+  sNombre := NombreClienteCarnet(AConexion, ACliente);
+  if AVale.EsNuevo then
+    Result := MessageDlg_fza(Format(SPreguntaEmitirValeCarnet,
+      [sNombre, ACliente, FormatCurr('#,##0.##', AVale.Puntos),
+       FormatCurr('#,##0.00', AVale.Importe)]), mtConfirmation,
+      [mbYes, mbNo], 0, mbNo) = mrYes
+  else
+  begin
+    ShowMessage_fza(Format(SAvisoValeCarnetPendiente, [sNombre, ACliente,
+      FormatCurr('#,##0.00', AVale.Saldo)]));
+    Result := True;
+  end;
+end;
+
 procedure EmitirValeCarnetConsultoria(AConexion: TUniConnection;
   const AEmpresa: string; APedirCodigoCarnet: Boolean);
 var
@@ -362,13 +421,17 @@ begin
       end;
     end;
     rResumen := Default(TResumenCarnetTicket);
+    sCliente := Trim(sCliente);
     rResumen.Emitido := SolicitarValeCarnet(AConexion, AEmpresa,
-      Trim(sCliente));
+      sCliente, True);
     if rResumen.Emitido.Codigo = '' then
       ShowMessage_fza('El cliente no tiene un vale disponible ni puntos ' +
         'suficientes cuyo plazo de emisión haya vencido.')
-    else
+    else if EmisionConfirmada(AConexion, rResumen.Emitido, sCliente) then
     begin
+      if rResumen.Emitido.EsNuevo then
+        rResumen.Emitido := SolicitarValeCarnet(AConexion, AEmpresa,
+          sCliente);
       oTicket := TTicketTermico.Create('DEBUG');
       try
         oTicket.Inicializar;

@@ -126,6 +126,11 @@ function LeerCabeceraFactura(
 
 function FormatearTituloFacturaCaja(const ATipo, ADocumento: string): string;
 
+// FZ-ISSUE-2460: el título en una línea o, si no cabe, con el número del
+// documento en la siguiente.
+function LineasTituloTicket(const ATitulo: string;
+  AAnchoLinea: Integer): TArray<string>;
+
 // Lineas del ticket (maximo AAnchoLinea caracteres) que identifican la
 // factura rectificada o sustituida. Vacio si no hay referencia.
 function LineasReferenciaRectificacion(
@@ -265,6 +270,22 @@ begin
   else if SameText(Trim(ATipo), 'NORMAL') then
     Plantilla := STicketFacturaNumero;
   Result := Format(Plantilla, [ADocumento]);
+end;
+
+function LineasTituloTicket(const ATitulo: string;
+  AAnchoLinea: Integer): TArray<string>;
+var
+  iCorte: Integer;
+  sTitulo: string;
+begin
+  Result := nil;
+  sTitulo := Trim(ATitulo);
+  iCorte := 0;
+  if Length(sTitulo) > AAnchoLinea then
+    iCorte := LastDelimiter(' ', sTitulo);
+  if iCorte > 0 then
+    AnadirTextoPartido(Result, Copy(sTitulo, 1, iCorte - 1), AAnchoLinea);
+  AnadirTextoPartido(Result, Copy(sTitulo, iCorte + 1, MaxInt), AAnchoLinea);
 end;
 
 function ImporteBrutoLineaTicket(ALinea: TDataSet): Currency;

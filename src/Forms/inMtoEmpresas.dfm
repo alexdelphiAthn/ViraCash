@@ -775,7 +775,7 @@
                       Width = 131
                     end
                     object tvFacturacionRAZONSOCIAL_CLIENTE_FACTURA: TcxGridDBColumn
-                      Caption = 'Raz'#243'n Social Clietne'
+                      Caption = 'Raz'#243'n Social Cliente'
                       DataBinding.FieldName = 'RAZON_SOCIAL_CLIENTE_FAC'
                       Width = 189
                     end
@@ -1512,7 +1512,7 @@
                       Properties.NullStyle = nssUnchecked
                       Properties.ValueChecked = 'S'
                       Properties.ValueUnchecked = 'N'
-                      Width = 70
+                      Width = 120
                     end
                     object tvBancosESDEFECTO_PAGO_EMPBAN: TcxGridDBColumn
                       Caption = 'Def. Pago'
@@ -1521,7 +1521,7 @@
                       Properties.NullStyle = nssUnchecked
                       Properties.ValueChecked = 'S'
                       Properties.ValueUnchecked = 'N'
-                      Width = 70
+                      Width = 120
                     end
                     object tvBancosESACTIVO_EMPBAN: TcxGridDBColumn
                       Caption = 'Activo'

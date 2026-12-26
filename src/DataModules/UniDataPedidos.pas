@@ -26,7 +26,8 @@ uses
   inLibPresta, frCoreClasses,
   inLibArticulosValidadorIntf,
   UniDataArticulosValidadorRepositorio,
-  inLibVentasPantallaCrearAlbaran, inLibLotesVisualIntf;
+  inLibVentasPantallaCrearAlbaran, inLibLotesVisualIntf,
+  inLibDireccionesCliente;
 
 type
   // Datos que comparten los pasos de la creacion de un albaran desde
@@ -87,6 +88,9 @@ type
     // NUM_ATRIBUTOS_PEDLIN troceando el SKU (CODIGO_UNIDAD_PEDLIN) de
     // cada linea que aun los tenga vacios (idempotente por linea).
     procedure DesempaquetarAtributosLineas;
+    // Vuelve a leer el pedido mostrado, sus líneas y sus albaranes. No hace
+    // nada con cambios sin grabar.
+    function RecargarPedidoSinCambios: Boolean;
     procedure GetCodigoAutoPedido;
     procedure CalcularTotalesPedido;
     // Numero total de prendas (suma CANTIDAD_PEDLIN de todas las lineas).
@@ -94,6 +98,7 @@ type
     function TotalPrendasPedido: Double;
     procedure CopiarEmpresaaPedido(DataSet: TDataSet);
     procedure CopiarClienteaPedido(DataSet: TDataSet);
+    procedure CopiarDireccionEnvio(const ADireccion: TDireccionCliente);
     function BuscarEmpresa(const ACodigo: string): Boolean;
     function BuscarAlmacen(const ACodigo: string): Boolean;
     function ClienteExiste(const ACodigo: string): Boolean;
@@ -160,6 +165,11 @@ type
     FAplicandoDescuento: Boolean;
     FGuardandoPedido: Boolean;
     FReleerCabeceraTrasRollback: Boolean;
+    // Cliente al que corresponde la dirección de envío que se edita.
+    FClienteEnvio: string;
+    procedure RecordarClienteEnvio(DataSet: TDataSet);
+    function EnvioVacio: Boolean;
+    procedure ProponerDireccionEnvio(const ACliente: string);
     procedure PrepararLineaAntesDeGuardar(DataSet: TDataSet);
     procedure AplicarEstadoLineaAntesDeGuardar(DataSet: TDataSet);
     procedure AplicarAuditoriaLineaAntesDeGuardar(DataSet: TDataSet);
@@ -215,7 +225,8 @@ uses
   inLibDocumento, inLibDocumentoIntf, inLibLogIntf,
   inLibPedidosVentaPresentacionReglas,
   UniDataPedidosPrestaShopEscrituras,
-  UniDataPedidosVentaFlujoEdicion, UniDataClientesRepositorio;
+  UniDataPedidosVentaFlujoEdicion, UniDataClientesRepositorio,
+  UniDataDireccionesCliente;
 
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
@@ -328,6 +339,7 @@ var
   Cantidades: TDictionary<string, Currency>;
   Consulta: TUniQuery;
   Linea: TPair<string, Currency>;
+  Claves: TArray<string>;
   Pedida, Entregada, Pendiente, Solicitada: Currency;
   i: Integer;
 begin
@@ -340,11 +352,16 @@ begin
         Cantidades.TryGetValue(Linea.Key, Solicitada);
         Cantidades.AddOrSetValue(Linea.Key, Solicitada + Linea.Value);
       end;
-    SetLength(Result, Cantidades.Count);
+    // El diccionario no guarda el orden: las líneas del albarán siguen el
+    // de las del pedido.
+    Claves := Cantidades.Keys.ToArray;
+    TArray.Sort<string>(Claves);
+    SetLength(Result, Length(Claves));
     Consulta.Connection := AConexion;
-    i := 0;
-    for Linea in Cantidades do
+    for i := 0 to High(Claves) do
     begin
+      Linea := TPair<string, Currency>.Create(Claves[i],
+        Cantidades[Claves[i]]);
       Consulta.Close;
       Consulta.SQL.Text := 'SELECT CANTIDAD_PEDLIN FROM fza_pedidos_lineas ' +
         'WHERE SERIE_PED_PEDLIN = :SERIE AND NUMERO_PED_PEDLIN = :NUMERO ' +
@@ -376,7 +393,6 @@ begin
           [Linea.Key, CurrToStr(Pendiente), CurrToStr(Linea.Value)]);
       Result[i] := TPair<string, Currency>.Create(Linea.Key,
         Entregada + Linea.Value);
-      Inc(i);
     end;
   finally
     Consulta.Free;
@@ -512,6 +528,7 @@ begin
   unqryTablaG.AfterDelete := ConfirmarBorradoTransaccional;
   unqryTablaG.OnDeleteError := ErrorBorradoTransaccional;
   unqryTablaG.AfterPost            := unqryTablaGAfterPost;
+  unqryTablaG.AfterEdit            := RecordarClienteEnvio;
   unqryTablaG.SQLRefresh.Text      :=
     'SELECT * FROM vi_pedidos ' +
     ' WHERE NUMERO_PED = :NUMERO_PED ' +
@@ -664,6 +681,27 @@ begin
   RellenarAtributosLineas(unqryPedidosLineas, 'PEDLIN');
 end;
 
+function TdmPedidos.RecargarPedidoSinCambios: Boolean;
+begin
+  Result := unqryTablaG.Active and (not unqryTablaG.IsEmpty) and
+    (unqryTablaG.State = dsBrowse) and unqryPedidosLineas.Active and
+    (unqryPedidosLineas.State = dsBrowse) and
+    (not unqryPedidosLineas.UpdatesPending) and
+    // Si otro puesto lo ha borrado, la pestaña se queda como estaba.
+    ExisteFila('SELECT 1 FROM fza_pedidos WHERE SERIE_PED = :P1 AND ' +
+      'NUMERO_PED = :P2',
+      [unqryTablaG.FieldByName('SERIE_PED').AsString,
+       unqryTablaG.FieldByName('NUMERO_PED').AsString]);
+  if Result then
+  begin
+    unqryTablaG.RefreshRecord;
+    unqryPedidosLineas.Close;
+    unqryPedidosLineas.Open;
+    if unqryAlbaranes.Active then
+      unqryAlbaranes.Refresh;
+  end;
+end;
+
 procedure TdmPedidos.DataModuleDestroy(Sender: TObject);
 begin
   if Assigned(unqryPedidosLineas) and unqryPedidosLineas.Active then
@@ -752,6 +790,7 @@ var
   end;
 begin
   inherited;
+  FClienteEnvio := '';
   FieldByName('FECHA_PED').AsDateTime := Date;
     if Trim(UbicacionSesion.Empresa) <> '' then
       FieldByName('CODIGO_EMP_PED').AsString := UbicacionSesion.Empresa
@@ -1120,7 +1159,8 @@ end;
 procedure TdmPedidos.unqryPedidosLineasAfterPost(DataSet: TDataSet);
 begin
   inherited;
-  CalcularTotalesPedido;
+  if not RellenandoAtributos then
+    CalcularTotalesPedido;
 end;
 
 procedure TdmPedidos.unqryPedidosLineasAfterDelete(DataSet: TDataSet);
@@ -1298,12 +1338,6 @@ begin
 end;
 
 procedure TdmPedidos.RecalcularEntregasLinea;
-resourcestring
-  SCantidadNegativa = 'La cantidad pedida no puede ser negativa.';
-  SCantidadEntregada =
-    'La cantidad pedida no puede ser inferior a la ya entregada.';
-  SAvisoCantidadPendiente =
-    'La cantidad a albaranar supera el pendiente. Se ajustará a %s.';
 var
   fCant, fEntr, fPend, fAAlbaranar: Double;
   function FieldByName(const ANombre: string): TField;
@@ -1317,12 +1351,12 @@ var
 begin
   fCant := FieldByName('CANTIDAD_PEDLIN').AsFloat;
   if fCant < 0 then
-    raise EValidacionBBDD.Create(SCantidadNegativa);
+    raise EValidacionBBDD.Create(SErrorCantidadPedidaNegativa);
     if FindField('CANTIDAD_ENTREGADA_PEDLIN') <> nil then
     begin
       fEntr := FieldByName('CANTIDAD_ENTREGADA_PEDLIN').AsFloat;
     if fEntr > fCant then
-      raise EValidacionBBDD.Create(SCantidadEntregada);
+      raise EValidacionBBDD.Create(SErrorCantidadPedidaMenorEntregada);
     if fEntr < 0 then
     begin
       FieldByName('CANTIDAD_ENTREGADA_PEDLIN').AsFloat := 0;
@@ -1338,7 +1372,7 @@ begin
           fAAlbaranar := 0;
         if fAAlbaranar > fPend then
         begin
-          NotificarAdvertencia(Format(SAvisoCantidadPendiente,
+          NotificarAdvertencia(Format(SAvisoAlbaranarSuperaPendiente,
             [FormatFloat('0.###', fPend)]));
           fAAlbaranar := fPend;
         end;
@@ -1741,6 +1775,68 @@ begin
   ProponerVendedorCliente(DataSet, unqryTablaG, 'CODIGO_VENDEDOR_PED');
   AplicarPorcentajesIvaVenta(
     CrearLecturasImpuestos(ConexionEscritura), unqryTablaG, 'PED');
+  ProponerDireccionEnvio(DataSet.FindField('CODIGO_CLI_CLI').AsString);
+end;
+
+procedure TdmPedidos.RecordarClienteEnvio(DataSet: TDataSet);
+begin
+  FClienteEnvio := Trim(DataSet.FieldByName('CODIGO_CLI_PED').AsString);
+  if FClienteEnvio = '0' then
+    FClienteEnvio := '';
+end;
+
+function TdmPedidos.EnvioVacio: Boolean;
+begin
+  Result := Trim(
+    unqryTablaG.FieldByName('NOMBRE_CLI_ENVIO_PED').AsString +
+    unqryTablaG.FieldByName('DIRECCION1_CLIENTE_ENVIO_PED').AsString +
+    unqryTablaG.FieldByName('POBLACION_CLIENTE_ENVIO_PED').AsString) = '';
+end;
+
+// FZ-ISSUE-2329: propone la dirección preferente sin pisar la escrita a
+// mano. Si cambia el cliente, la del anterior no puede quedarse.
+procedure TdmPedidos.ProponerDireccionEnvio(const ACliente: string);
+var
+  oRepositorio: TRepositorioDireccionesCliente;
+  rDireccion: TDireccionCliente;
+  bOtroCliente: Boolean;
+  bHayPreferente: Boolean;
+begin
+  bOtroCliente := (FClienteEnvio <> '') and
+    not SameText(FClienteEnvio, Trim(ACliente));
+  FClienteEnvio := Trim(ACliente);
+  if bOtroCliente or EnvioVacio then
+  begin
+    oRepositorio := TRepositorioDireccionesCliente.Create(
+      unqryTablaG.Connection, '');
+    try
+      bHayPreferente := oRepositorio.Preferente(FClienteEnvio, rDireccion);
+    finally
+      FreeAndNil(oRepositorio);
+    end;
+    if bOtroCliente or bHayPreferente then
+      CopiarDireccionEnvio(rDireccion);
+  end;
+end;
+
+procedure TdmPedidos.CopiarDireccionEnvio(
+  const ADireccion: TDireccionCliente);
+  procedure Asignar(const ACampo, AValor: string);
+  begin
+    unqryTablaG.FieldByName(ACampo).AsString := AValor;
+  end;
+begin
+  if not (unqryTablaG.State in dsEditModes) then
+    unqryTablaG.Edit;
+  Asignar('NOMBRE_CLI_ENVIO_PED', ADireccion.Destinatario);
+  Asignar('MOVIL_CLIENTE_ENVIO_PED', ADireccion.Movil);
+  Asignar('DIRECCION1_CLIENTE_ENVIO_PED', ADireccion.Direccion1);
+  Asignar('DIRECCION2_CLIENTE_ENVIO_PED', ADireccion.Direccion2);
+  Asignar('POBLACION_CLIENTE_ENVIO_PED', ADireccion.Poblacion);
+  Asignar('PROVINCIA_CLIENTE_ENVIO_PED', ADireccion.Provincia);
+  Asignar('CODIGO_POSTAL_CLIENTE_ENVIO_PED', ADireccion.CodigoPostal);
+  Asignar('CODIGO_PAI_CLIENTE_ENVIO_PED', ADireccion.CodigoPais);
+  Asignar('NOMBRE_PAI_CLIENTE_ENVIO_PED', ADireccion.Pais);
 end;
 
 procedure TdmPedidos.CopiarFormaPagoPedidoAAlbaran(const ASeriePed,

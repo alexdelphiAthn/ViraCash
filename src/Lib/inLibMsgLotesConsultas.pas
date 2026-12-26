@@ -125,6 +125,9 @@ resourcestring
     'Lote %s, talla %s. Existencias en los almacenes marcados: %s';
   SAvisoPartidaLeidaStock =
     'Lote %s. Existencias en los almacenes marcados: %s';
+  SInfoElegirSkuLoteSerie =
+    'Seleccione el artículo o SKU del lote (%d disponibles).';
+  SInfoIntroducirLoteSerie = 'Introduzca un lote o número de serie.';
 
 implementation
 

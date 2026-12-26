@@ -278,30 +278,6 @@ const
   // Clave del check en el perfil de la pantalla.
   cPerfilVerMiniaturas = 'oVerMiniaturasGrid';
 
-resourcestring
-  SFormatoNombreArchivoOperacionCaja = 'Operacion_Caja_%s_%s_%s_%s';
-  SNombreHojaExcelGenerica = 'Hoja';
-  SNombreHojaResumenOperacionCaja = 'Resumen';
-  STituloResumenOperacionCaja = 'OPERACIÓN DE CAJA';
-  SMensajeSinOperacionCajaSeleccionada = 'Sin operación seleccionada';
-  SNombreHojaDetalleOperacionCaja = 'Operación';
-  STituloDetalleOperacionCaja = 'Detalle de operación';
-  SNombreHojaPagosOperacionCaja = 'Pagos';
-  STituloPagosOperacionCaja = 'Pagos de la operación';
-  SNombreHojaValesOperacionCaja = 'Vales';
-  STituloValesOperacionCaja = 'Vales de la operación';
-  SNombreHojaMovimientosOperacionCaja = 'Movimientos';
-  STituloMovimientosOperacionCaja = 'Movimientos de almacén';
-  SNombreHojaClienteOperacionCaja = 'Cliente';
-  STituloClienteOperacionCaja = 'Cliente de la operación';
-  SNombreHojaDepositosOperacionCaja = 'Depósitos';
-  STituloDepositosOperacionCaja = 'Depósitos de la operación';
-  SNombreHojaBorradorOperacionCaja = 'Borrador';
-  STituloBorradorOperacionCaja = 'Cabecera del borrador';
-  SNombreHojaLineasBorradorOperacionCaja = 'Líneas borrador';
-  STituloLineasBorradorOperacionCaja = 'Líneas del borrador';
-  SDescripcionGuardarPrecargaOperacionesCaja = 'Guardar precarga';
-
 procedure ForceReferenceToClass(C: TClass); begin end;
 
 { TfrmMtoCajaOperacionesHist }

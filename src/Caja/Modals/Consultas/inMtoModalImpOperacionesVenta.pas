@@ -156,17 +156,6 @@ uses
 
 {$R *.dfm}
 
-resourcestring
-  SElegirCajaListado = 'Marque al menos una caja para el listado.';
-  SRangoListado = 'La fecha final debe ser igual o posterior a la inicial.';
-  STituloHoraOperacion = 'Hora';
-  STituloBuscarFiltroVentas = 'Buscar %s';
-  SColumnaDescripcionFiltroVentas = 'Descripción';
-  SColumnaCodigoArqueoFiltroVentas = 'Código de arqueo';
-  SAvisoSinOpcionesFiltroVentas = 'No hay valores disponibles para este filtro.';
-  SAvisoAtributoInformeIncompleto =
-    'Indique el nombre y el valor del atributo para aplicar ese filtro.';
-
 const
   // Títulos de los dos ejes en el formato del informe.
   TITULO_EJE_COLOR = 'Color';
@@ -212,7 +201,7 @@ class function TfrmPrintOperacionesVenta.ColumnasExcel:
 begin
   Result := [
     ColumnaInforme('FECHA_DIA', STextoFechaCaja, 1),
-    ColumnaInforme('HORA_OPERACION', STituloHoraOperacion, 0.65),
+    ColumnaInforme('HORA_OPERACION', SColumnaHoraOperacionVentas, 0.65),
     ColumnaInforme('CODIGO_EMP_OPCAJA', STextoEmpresaCaja, 0.6),
     ColumnaInforme('CODIGO_ALM_OPCAJA', STextoAlmacenCaja, 0.6),
     ColumnaInforme('CODIGO_CAJA_OPCAJA', STextoCajaCaja, 0.5),
@@ -416,7 +405,8 @@ const
   end;
 
 begin
-  AgregarMemo('MemoHDocumento', 'MemoHHoraOperacion', STituloHoraOperacion);
+  AgregarMemo('MemoHDocumento', 'MemoHHoraOperacion',
+    SColumnaHoraOperacionVentas);
   AgregarMemo('MemoDocumento', 'MemoHoraOperacion',
     '[' + fxdsVentas.UserName + '."HORA_OPERACION"]');
 end;
@@ -1011,7 +1001,7 @@ begin
     Result.FechaHasta := Date;
   if Result.FechaHasta < Result.FechaDesde then
   begin
-    ShowMessage_fza(SRangoListado);
+    ShowMessage_fza(SAvisoRangoFechasListadoVentas);
     Abort;
   end;
   Result.Talla := Trim(edtFiltroTalla.Text);
@@ -1024,7 +1014,7 @@ begin
   SetLength(Result.Ubicaciones, 0);
   if not FRestringido and (NumeroUbicacionesMarcadas = 0) then
   begin
-    ShowMessage_fza(SElegirCajaListado);
+    ShowMessage_fza(SAvisoElegirCajaListadoVentas);
     Abort;
   end;
   if FRestringido then

@@ -359,6 +359,9 @@ type
     function LineasCancelables: TDataSet; override;
   public
     dmmAlbaranes: TdmAlbaranes;
+    // El borrado lo confirma el data module con el número del albarán: sin
+    // la pregunta genérica, que salía antes (FZ-ISSUE-2549).
+    function ContarHijosActivos: Integer; override;
     destructor Destroy; override;
     procedure AplicarEtiquetas; override;
     procedure CrearTablaPrincipal; override;
@@ -368,6 +371,7 @@ type
 implementation
 
 uses
+  inLibGestorGuardianBorradoMto,
   UniDataTrufaClasificacion, inLibReagpVcl, UniDataReposicionAutomatica,
   inLibErroresBBDD,
   inMtoModalImpDocumento,
@@ -395,13 +399,6 @@ uses
   inLibTrazabilidadDocumento, inLibTrazabilidadDocumentoUniDAC;
 
 {$R *.dfm}
-
-resourcestring
-  STituloBuscarArticulosLineasAlbaran =
-    'Búsqueda de Artículos en Líneas de Albarán';
-  STituloBuscarSkusAlbaran = 'SKUs del artículo %s';
-  STituloBuscarEmpresasAlbaran = 'Búsqueda de Empresas en Albaranes';
-  STituloBuscarClientesAlbaran = 'Búsqueda de Clientes en Albaranes';
 
 procedure ForceReferenceToClass(C: TClass); begin end;
 
@@ -1274,6 +1271,11 @@ begin
     Result := dmmAlbaranes.unqryAlbaranesLineas;
 end;
 
+function TfrmMtoAlbaranes.ContarHijosActivos: Integer;
+begin
+  Result := cBorradoConConfirmacionPropia;
+end;
+
 procedure TfrmMtoAlbaranes.CrearTablaPrincipal;
 begin
   InicializarDocumento(
@@ -2045,10 +2047,6 @@ end;
 // almacen del albaran), numero, fecha y forma de pago (la del albaran).
 function TfrmMtoAlbaranes.SolicitarOpcionesFacturaAlbaran(
   out AOpciones: TOpcionesDocumento): Boolean;
-resourcestring
-  SAvisoClienteSinNif =
-    'El cliente del albarán no tiene NIF. Revise sus datos fiscales ' +
-    'antes de emitir la factura. ¿Desea continuar con el borrador?';
 var
   oConfig: TConfiguracionOpcionesDocumento;
   ds: TDataSet;
@@ -2074,7 +2072,7 @@ begin
   oConfig.PermiteNumeroManual := True;
   ConfigurarConsolidacionCreacion(oConfig, ParametrosApp);
   Result := (Trim(ds.FieldByName('NIF_CLIENTE_ALB').AsString) <> '') or
-    (MessageDlg_fza(SAvisoClienteSinNif, mtWarning, [mbYes, mbNo],
+    (MessageDlg_fza(SPreguntaAlbaranClienteSinNif, mtWarning, [mbYes, mbNo],
       0, mbNo) = mrYes);
   if Result then
     Result := TfrmModalOpcionesDocumento.Solicitar(Self,

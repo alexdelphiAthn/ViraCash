@@ -27,16 +27,16 @@ resourcestring
   SInfoFilaPedidoCompraSinPendientes =
     'La fila seleccionada no tiene cantidades pendientes de recibir.';
   SProveedorObligatorioPedidoCompra =
-    'Selecciona un proveedor antes de grabar el pedido.';
+    'Seleccione un proveedor antes de grabar el pedido.';
   SProveedorObligatorioAlbaranCompra =
-    'Selecciona un proveedor antes de grabar el albarán.';
+    'Seleccione un proveedor antes de grabar el albarán.';
   SFechaPrevistaAnteriorPedido =
     'La fecha prevista no puede ser anterior a la fecha del pedido.';
   SCantidadPedidaNegativa =
     'La cantidad pedida no puede ser negativa.';
   SCantidadAlbaranCompraNegativa =
     'La cantidad recibida no puede ser negativa. Para devolver mercancía, ' +
-    'usa Devoluciones a proveedor.';
+    'use Devoluciones a proveedor.';
   SAvisoLineasAlbaranGrabadas =
     'Las líneas confirmadas ya están guardadas. Cancelar solo descarta ' +
     'los cambios pendientes. Los movimientos de stock ya realizados ' +
@@ -167,8 +167,8 @@ resourcestring
   SAvisoAlmacenDestinoAlbaranCompraObligatorio =
     'Debe seleccionar el almacén destino del albarán de compra.';
   SAvisoAlbaranCompraFacturado =
-    'No se puede borrar el albarán de compra: ya está facturado. Borra o ' +
-    'deshaz primero la factura de compra vinculada.';
+    'No se puede borrar el albarán de compra: ya está facturado. Borre o ' +
+    'deshaga primero la factura de compra vinculada.';
   SAvisoSkuLineaRecogida =
     'Indique un SKU válido en la línea de recogida o descártela con Esc.';
   SAvisoNumeracionRecogidaDescartada =
@@ -194,19 +194,19 @@ resourcestring
     'contador AB de la serie %s y empresa %s.';
   SErrorCambiarFormatoSesion =
     'No se puede cambiar el formato distribuido de una sesión ya creada. ' +
-    'Crea una sesión nueva con el modo deseado.';
+    'Cree una sesión nueva con el modo deseado.';
   SErrorCambiarProveedorSesionConFormula =
     'No se puede cambiar el proveedor porque la sesión ya tiene líneas y ' +
     'la fórmula del código usa ModeloProv o CodProv. Cree una sesión nueva ' +
     'o elimine primero sus líneas.';
   SErrorEmpresaSesionObligatoria =
-    'Selecciona una empresa antes de grabar la sesión.';
+    'Seleccione una empresa antes de grabar la sesión.';
   SErrorProveedorSesionObligatorio =
-    'Selecciona un proveedor antes de grabar la sesión.';
+    'Seleccione un proveedor antes de grabar la sesión.';
   SErrorSerieSesionObligatoria =
-    'Teclea una serie antes de grabar la sesión (p.ej. %s-SE-1).';
+    'Teclee una serie antes de grabar la sesión (p.ej. %s-SE-1).';
   SErrorContadorSesion =
-    'No se pudo obtener el siguiente número. Revisa que exista una fila ' +
+    'No se pudo obtener el siguiente número. Revise que exista una fila ' +
     'en fza_contadores para (TIPO_DOC=SE, EMPRESA=%s, SERIE=%s) o que el ' +
     'SP PRC_GET_NEXT_CONT_FACT_SERIE esté disponible.';
   SErrorCodigoSerieEmpresa =
@@ -215,20 +215,20 @@ resourcestring
   SErrorAlmacenSalidaDevolucionCompra =
     'Debe seleccionar el almacén de salida de la devolución.';
   SErrorProveedorDevolucionCompraObligatorio =
-    'Selecciona un proveedor antes de grabar la devolución.';
+    'Seleccione un proveedor antes de grabar la devolución.';
   SErrorAlmacenDepositoDevolucionCompra =
     'El almacén %s es de depósitos de clientes y no admite devoluciones ' +
     'a proveedor.';
   SErrorLoteSalidaDevolucionCompra =
-    'Selecciona el lote de salida antes de devolver existencias al proveedor.';
+    'Seleccione el lote de salida antes de devolver existencias al proveedor.';
   SAvisoDevolucionCompraFacturada =
-    'No se puede borrar la devolución de compra: ya está facturada. Borra ' +
-    'o deshaz primero la factura de compra vinculada.';
+    'No se puede borrar la devolución de compra: ya está facturada. Borre ' +
+    'o deshaga primero la factura de compra vinculada.';
   SPreguntaBorrarDevolucionCompra =
     '¿Borrar la devolución de compra %s / %s?' + sLineBreak +
     'Se eliminarán sus líneas y se revertirán los movimientos de stock.';
   SErrorCabeceraDevolucionCompraSinGrabar =
-    'Graba la cabecera de la devolución antes de guardar líneas.';
+    'Grabe la cabecera de la devolución antes de guardar líneas.';
   SErrorOrigenRecepcionNoDisponible =
     'La línea recibida ya no está disponible para esta devolución.';
   SErrorOrigenRecepcionCantidadPositiva = 'Indique una cantidad positiva.';
@@ -260,7 +260,7 @@ resourcestring
     'No se pudo obtener un número de devolución de compra válido. Revise ' +
     'el contador DC de la serie %s y empresa %s.';
   SErrorBorrarEfectoCompraRemesado =
-    'No se puede borrar el efecto: pertenece a una remesa. Quítalo desde ' +
+    'No se puede borrar el efecto: pertenece a una remesa. Quítelo desde ' +
     'Remesas de pago.';
   SErrorBorrarEfectoCompraPagado =
     'No se puede borrar el efecto: tiene un pago registrado.';
@@ -300,7 +300,7 @@ resourcestring
     'Los efectos seleccionados no tienen importe pendiente.';
   SErrorCerrarFacturaCompraSinLineas =
     'No se puede cerrar la factura: no tiene líneas con cantidad mayor que ' +
-    '0. Añade líneas antes de cerrar.';
+    '0. Añada líneas antes de cerrar.';
   // FZ-ISSUE-733: cierre y reapertura de borradores de compra.
   SErrorCerrarFacturaCompraSinRefProveedor =
     'No se puede cerrar la factura: falta la Ref. proveedor (el número ' +
@@ -318,10 +318,10 @@ resourcestring
     'Reabrir';
   SAvisoCerrarCompraSinEfectos =
     'Este documento se cerrará sin vencimientos. Después de cerrarlo, ' +
-    'pulsa Generar efectos en la pestaña Efectos para registrarlos.';
+    'pulse Generar efectos en la pestaña Efectos para registrarlos.';
   SAvisoCerrarCompraSinRecibos =
     'Este documento se cerrará sin vencimientos. Después de cerrarlo, ' +
-    'pulsa «%s» en la pestaña «%s» para registrarlos.';
+    'pulse «%s» en la pestaña «%s» para registrarlos.';
   SPreguntaCerrarFacturaCompra =
     '¿Cerrar la factura? Quedará como definitiva para pagos y libros.';
   SPreguntaReabrirFacturaCompra =
@@ -362,7 +362,7 @@ resourcestring
     'Se eliminarán sus líneas y efectos, y se desmarcarán los albaranes ' +
     'vinculados.';
   SErrorCabeceraFacturaCompraSinGrabar =
-    'Graba la cabecera de la factura antes de guardar líneas.';
+    'Grabe la cabecera de la factura antes de guardar líneas.';
   SErrorContadorFacturaCompra =
     'No se pudo obtener un número de factura de compra válido. Revise el ' +
     'contador FP de la serie %s y empresa %s.';
@@ -375,9 +375,9 @@ resourcestring
     'No se pudo obtener un número de pedido de compra válido. Revise el ' +
     'contador PC de la serie %s y empresa %s.';
   SErrorProveedorKitsNoSeleccionado =
-    'Selecciona un proveedor antes de crear kits.';
+    'Seleccione un proveedor antes de crear kits.';
   SErrorProveedorKitsSinGrabar =
-    'Graba el proveedor antes de crear kits.';
+    'Grabe el proveedor antes de crear kits.';
   SErrorCodigoKitProveedorObligatorio =
     'El kit necesita un código (p. ej. CURVA-STD).';
   SErrorNombreKitProveedorObligatorio =
@@ -391,19 +391,19 @@ resourcestring
     'El margen sobre venta debe ser inferior al 90 %.';
   SPreguntaCoeficientePvpBajoCoste =
     'Con un coeficiente PVP del %s %%, el precio de venta queda por ' +
-    'debajo del coste. Para duplicar el coste, escribe 200 %%.' +
-    sLineBreak + sLineBreak + '¿Quieres guardar el coeficiente indicado?';
+    'debajo del coste. Para duplicar el coste, escriba 200 %%.' +
+    sLineBreak + sLineBreak + '¿Quiere guardar el coeficiente indicado?';
   SErrorNifProveedorFacturacionDirecta =
     'Introduzca el NIF del proveedor: es obligatorio con «Facturación ' +
     'directa».';
   SErrorKitProveedorNoSeleccionadoParaTallas =
-    'Crea o selecciona un kit antes de añadir tallas.';
+    'Cree o seleccione un kit antes de añadir tallas.';
   SErrorTallaDestinoKitProveedorObligatoria =
     'La fila del kit necesita la talla destino (p. ej. 38, M).';
   SErrorKitProveedorNoSeleccionado =
-    'Selecciona o crea un kit primero.';
+    'Seleccione o cree un kit primero.';
   SErrorSistemaTallasKitProveedorObligatorio =
-    'El kit no tiene sistema de tallas. Asigna uno en la columna "Sistema ' +
+    'El kit no tiene sistema de tallas. Asigne uno en la columna "Sistema ' +
     'tallas" para poder generar sus tallas.';
   SErrorCodigoAutomaticoProveedor =
     'No se pudo generar el código automático del proveedor.';
@@ -412,7 +412,7 @@ resourcestring
   SErrorPrefijoEanSesionLargo =
     'PREFIJO_EAN_SES demasiado largo: %s';
   SErrorColorBasicoMaterializacionNoExiste =
-    'No existe el color básico CODIGO_ATB=%s. Créalo en Mto Atributos ' +
+    'No existe el color básico CODIGO_ATB=%s. Créelo en Mto Atributos ' +
     'Básicos antes de materializar.';
   SErrorAlmacenSesionParaAlbaranCompra =
     'Falta CODIGO_ALM_SES en la cabecera de la sesión para generar el ' +
@@ -426,7 +426,7 @@ resourcestring
   SAvisoSelectorConjuntoFilaNoImplementado =
     'El selector de valores del conjunto fila aún no está implementado.' +
     sLineBreak + sLineBreak +
-    'Mientras tanto, en la cabecera deja vacío el campo "Conjunto fila" ' +
+    'Mientras tanto, en la cabecera deje vacío el campo "Conjunto fila" ' +
     'para teclear los colores libremente.';
   STituloNuevaFilaCompra = 'Nueva fila';
   SSolicitudNombreFilaCompra =
@@ -457,9 +457,9 @@ resourcestring
     'para generar movimientos.';
   SErrorSesionCompraNoActiva = 'No hay sesión activa.';
   SErrorLineaSesionSinNumero =
-    'La línea aún no tiene número. Graba la sesión primero.';
+    'La línea aún no tiene número. Grabe la sesión primero.';
   SErrorSistemaTallasLineaSesionObligatorio =
-    'La línea no tiene sistema de tallas. Asígnale uno en la columna ' +
+    'La línea no tiene sistema de tallas. Asígnele uno en la columna ' +
     '"Sistema tallas" antes de aplicar el kit.';
   SErrorSistemaTallasTecleadoNoValido =
     'El sistema de tallas «%s» no existe o no es único. ' +
@@ -467,16 +467,16 @@ resourcestring
   SErrorKitProveedorNoExiste =
     'El kit %s no existe para el proveedor %s.';
   SErrorKitSinSistemaTallas =
-    'El kit %s no tiene sistema de tallas. Asígnaselo en Proveedores, ' +
+    'El kit %s no tiene sistema de tallas. Asígneselo en Proveedores, ' +
     'pestaña Compras, para poder comprobar que coincide con el de la línea.';
   SErrorTallajeKitNoCoincide =
     'El tallaje del kit no coincide con el de la línea: kit = "%s", línea ' +
-    '= "%s". Cambia el sistema de tallas de la línea o elige un kit de su ' +
+    '= "%s". Cambie el sistema de tallas de la línea o elija un kit de su ' +
     'mismo tallaje.';
   SErrorGestorTallasNoInicializado =
     'Gestor de tallas no inicializado.';
   SErrorKitSinTallasDefinidas =
-    'El kit %s no tiene tallas definidas. Complétalo en Proveedores, ' +
+    'El kit %s no tiene tallas definidas. Complételo en Proveedores, ' +
     'pestaña Compras.';
   SAvisoTallasKitSinCorrespondencia =
     'Tallas del kit sin correspondencia en el sistema de la línea (no ' +
@@ -507,7 +507,7 @@ resourcestring
   STipoIncidenciaDuplicadoInterno = 'DUP_INTRA';
   SErrorCodigoDuplicadoInternoSesion =
     'Código %s repetido dentro de la sesión (primera vez en línea %d). ' +
-    'Marca esta línea como REUSAR o cambia el código.';
+    'Marque esta línea como REUSAR o cambie el código.';
   STipoIncidenciaDuplicado = 'DUPLICADO';
   // Habla de artículos, no de la tabla (FZ-ISSUE-740).
   SErrorCodigoDuplicadoSesion =
@@ -562,7 +562,7 @@ resourcestring
   STipoIncidenciaSistemaTallas = 'SISTEMA_TALLAS';
   SErrorLineaMatrizSinSistemaTallas =
     'Línea MATRIZ sin sistema de tallas (código %s).';
-  SErrorColorCompraNoSeleccionado = 'Selecciona un color.';
+  SErrorColorCompraNoSeleccionado = 'Seleccione un color.';
   SErrorConexionResolverColorCompra =
     'No hay conexión para resolver el color.';
   SErrorColorBasicoCompraNoExiste =
@@ -576,11 +576,11 @@ resourcestring
     sLineBreak + sLineBreak + '%s' + sLineBreak +
     'Se mantiene la vista plana (línea por SKU).';
   SErrorActivarTallasHorizontalesParaColor =
-    'Activa las tallas en horizontal antes de elegir color.';
+    'Active las tallas en horizontal antes de elegir color.';
   SErrorLineaActivaColorNoDisponible =
     'No hay una línea activa para cambiar el color.';
   SErrorColorCompraConCantidades =
-    'El color se elige antes de introducir cantidades. Crea una línea de ' +
+    'El color se elige antes de introducir cantidades. Cree una línea de ' +
     'color nueva para no mezclar tallas.';
   SErrorConsultaLineasCompraNoAbierta =
     'No está abierta la consulta de líneas.';
@@ -592,10 +592,10 @@ resourcestring
     'No hay líneas pendientes de recibir para el almacén "%s" en el pedido ' +
     '%s/%s.';
   SErrorAlmacenPedidoCompraNoSeleccionado =
-    'Debes seleccionar un almacén.';
+    'Debe seleccionar un almacén.';
   SPedidoCompraConRecepcionesNoBorrable =
     'No se puede borrar el pedido de compra %s / %s: tiene albaranes ' +
-    'vinculados. Borra primero los albaranes correspondientes.';
+    'vinculados. Borre primero los albaranes correspondientes.';
   SErrorPedidoCompraSinCantidadesRecibir =
     'No hay cantidades "A recibir" tecleadas para el almacén "%s" en el ' +
     'pedido %s/%s.';
@@ -612,7 +612,7 @@ resourcestring
   SInfoAlbaranCompraCreado =
     'Albarán %s/%s creado correctamente (%d líneas, %s unidades).';
   SErrorAlbaranCompraDestinoNoSeleccionado =
-    'Debes seleccionar el albarán de destino.';
+    'Debe seleccionar el albarán de destino.';
   SInfoLineasIncorporadasAlbaranCompra =
     'Líneas incorporadas al albarán %s/%s.';
   SErrorIncorporarLineasAlbaranCompra =
@@ -625,11 +625,11 @@ resourcestring
   SErrorActivarTallasHorizontalesCompra =
     'No se puede activar tallas en horizontal:' +
     sLineBreak + sLineBreak + '%s' + sLineBreak +
-    'Asigna un sistema de tallas o elimina la línea.';
+    'Asigne un sistema de tallas o elimine la línea.';
   SErrorAlbaranCompraNoAbierto =
     'No está abierto el albarán de compra.';
   SErrorArticuloNoSeleccionadoBuscarSkusAlbaranCompra =
-    'Selecciona un artículo antes de buscar sus SKUs.';
+    'Seleccione un artículo antes de buscar sus SKUs.';
   SErrorAlbaranCompraNoInicializado =
     'No está inicializado el albarán de compra.';
   STextoAlbaranCompra = 'un albarán';
@@ -649,9 +649,9 @@ resourcestring
     'Las líneas %s tienen artículos con variaciones sin SKU asignado. ' +
     '¿Grabar de todas formas?';
   SErrorAlbaranCompraNecesarioElegirEmpresa =
-    'Crea o selecciona un albarán de compra antes de elegir la empresa.';
+    'Cree o seleccione un albarán de compra antes de elegir la empresa.';
   SErrorAlbaranCompraNecesarioElegirProveedor =
-    'Crea o selecciona un albarán de compra antes de elegir el proveedor.';
+    'Cree o seleccione un albarán de compra antes de elegir el proveedor.';
   SAvisoAlbaranCompraSinPedido =
     'Este albarán no procede de ningún pedido de compra.';
   SAvisoAlbaranCompraSinFactura =
@@ -669,9 +669,9 @@ resourcestring
     '¿Borrar la propiedad?';
   SPreguntaBorrarKitPlantillaCompra = '¿Borrar el kit?';
   SErrorGrabarAltaSesionAntesContinuar =
-    'Graba la sesión nueva antes de continuar con esta operación.';
+    'Grabe la sesión nueva antes de continuar con esta operación.';
   SErrorCabeceraSesionAntesLineas =
-    'Crea y graba la cabecera de la sesión antes de añadir líneas.';
+    'Cree y grabe la cabecera de la sesión antes de añadir líneas.';
   SErrorSesionSinDocumentosCreados =
     'La sesión no tiene documentos creados.';
   SErrorMantenimientoTipoDocumentoNoDisponible =
@@ -682,12 +682,12 @@ resourcestring
     'Se dan de alta en Empresas -> Series. ¿Abrir el mantenimiento de ' +
     'Empresas ahora?';
   SErrorSesionElegirProveedorNoSeleccionada =
-    'Crea o selecciona una sesión antes de elegir el proveedor.';
+    'Cree o seleccione una sesión antes de elegir el proveedor.';
   SErrorProveedorSesionSinKits =
     'El proveedor de la sesión no tiene kits definidos. Se crean en ' +
     'Proveedores, pestaña Compras.';
   SErrorKitProveedorDesplegableNoSeleccionado =
-    'Elige un kit del proveedor en el desplegable.';
+    'Elija un kit del proveedor en el desplegable.';
   SPreguntaBorrarLineaSesionCompra =
     '¿Borrar la línea seleccionada?';
   SPreguntaDescartarEdicionLineaSesionCompra =
@@ -744,8 +744,9 @@ resourcestring
     'el pedido ya fue recibido o si hay ventas u otras salidas ' +
     'posteriores de stock.' +
     sLineBreak + sLineBreak +
-    'Los artículos / SKUs / códigos de barras se conservan ' +
-    '(re-materializar es idempotente).' + sLineBreak + sLineBreak +
+    'Los artículos, sus tallas y colores y los códigos de barras se ' +
+    'conservan: al volver a crear los documentos no se duplican.' +
+    sLineBreak + sLineBreak +
     '¿Continuar?';
   SInfoSesionRevertida = 'Sesión revertida. Estado: BORRADOR.';
   SErrorRevertirSesionCompra =
@@ -757,17 +758,17 @@ resourcestring
     '(ID_VA_AC=''TAL'').';
   SErrorCambiarSistemaTallasModeloExistente =
     'El sistema de tallas no se puede cambiar en un modelo que ya existe: ' +
-    'queda fijado al del artículo. Solo puedes añadir colores o tallas ' +
+    'queda fijado al del artículo. Solo puede añadir colores o tallas ' +
     'nuevos.';
   SAvisoArticuloSesionSinTallaje =
     'El artículo %s no tiene sistema de tallas: sus unidades van en la ' +
-    'columna Uds. Para repartirlas por talla, asígnale un tallaje en su ' +
+    'columna Uds. Para repartirlas por talla, asígnele un tallaje en su ' +
     'ficha.';
   SErrorColoresBasicosSesionNoDisponibles =
     'No hay colores básicos cargados en fza_atributos_basicos para ' +
     'ID_VA=''CO''.';
   SErrorEfectosCompraFusionInsuficientes =
-    'Selecciona dos o más efectos impagados.';
+    'Seleccione dos o más efectos impagados.';
   SPreguntaAbrirSeriesDevolucionCompra =
     'No hay series de devoluciones a proveedor (tipo DC) para la empresa ' +
     '"%s".' + sLineBreak +
@@ -780,11 +781,11 @@ resourcestring
   SErrorDevolucionCompraNoActiva =
     'No hay devolución de compra activa.';
   SErrorProveedorDevolucionFilaNoSeleccionado =
-    'Selecciona un proveedor antes de devolver la fila.';
+    'Seleccione un proveedor antes de devolver la fila.';
   SErrorAlmacenDevolucionFilaNoSeleccionado =
-    'Selecciona el almacén de salida antes de devolver el stock.';
+    'Seleccione el almacén de salida antes de devolver el stock.';
   SErrorColorDevolucionFilaNoSeleccionado =
-    'Selecciona el color de la fila antes de devolver su stock.';
+    'Seleccione el color de la fila antes de devolver su stock.';
   SCaptionDevolverLoteCompleto = 'Devolver todo el lote';
   SCaptionDevolverArticuloCompleto = 'Todo el artículo en stock';
   SPreguntaCodigoLoteDevolucion = 'Código del lote de reposición';
@@ -796,7 +797,7 @@ resourcestring
   SErrorDevolverStockCompletoNoEditable =
     'La devolución ya no se puede modificar. Actualiza la ficha.';
   SErrorDevolverStockCompletoSinEspacio =
-    'La devolución no admite tantas líneas. Crea otra devolución.';
+    'La devolución no admite tantas líneas. Cree otra devolución.';
   SInfoDevolverStockCompleto =
     'Se han añadido %d líneas a la devolución.';
   SPreguntaGrabarDevolucionCompraSinSku =
@@ -805,9 +806,9 @@ resourcestring
   SErrorDevolucionCompraNoAbierta =
     'No está abierta la devolución de compra.';
   SErrorDevolucionCompraElegirEmpresaNoSeleccionada =
-    'Crea o selecciona una devolución de compra antes de elegir la empresa.';
+    'Cree o seleccione una devolución de compra antes de elegir la empresa.';
   SErrorDevolucionCompraElegirProveedorNoSeleccionada =
-    'Crea o selecciona una devolución de compra antes de elegir el ' +
+    'Cree o seleccione una devolución de compra antes de elegir el ' +
     'proveedor.';
   SPreguntaEliminarLineaDevolucionCompra =
     '¿Está seguro de que desea eliminar esta línea?';
@@ -817,11 +818,11 @@ resourcestring
     'Se dan de alta en Empresas -> Series. ¿Abrir el mantenimiento de ' +
     'Empresas ahora?';
   SErrorProveedorNoSeleccionadoBuscarArticulosFacturaCompra =
-    'Selecciona un proveedor antes de buscar artículos.';
+    'Seleccione un proveedor antes de buscar artículos.';
   SErrorFacturaCompraNoAbierta =
     'No está abierta la factura de compra.';
   SErrorArticuloNoSeleccionadoBuscarSkusFacturaCompra =
-    'Selecciona un artículo antes de buscar sus SKUs.';
+    'Seleccione un artículo antes de buscar sus SKUs.';
   SErrorFacturaCompraSinImpresionActiva =
     'No hay factura de compra activa que imprimir.';
   SAvisoEtiquetasBorradorCompraPendientes =
@@ -834,7 +835,7 @@ resourcestring
   SAvisoImpresionCompraSinNif =
     'El documento se imprimirá sin NIF del proveedor o emisor.';
   SErrorFacturaCompraElegirProveedorNoSeleccionada =
-    'Crea o selecciona una factura de compra antes de elegir el proveedor.';
+    'Cree o seleccione una factura de compra antes de elegir el proveedor.';
   SInfoGeneracionEfectosPagoCancelada =
     'Generación de efectos cancelada.';
   SInfoEfectosPagoGenerados =
@@ -845,27 +846,27 @@ resourcestring
   SErrorGenerarEfectosPagoSinBorrador =
     'No hay ninguna factura abierta (o hubo un error al generar).';
   SErrorEfectoCompraNoSeleccionado =
-    'Selecciona un efecto en la rejilla de la pestaña Efectos.';
+    'Seleccione un efecto en la rejilla de la pestaña Efectos.';
   SPreguntaEliminarLineaFacturaCompra =
     '¿Está seguro de que desea eliminar esta línea?';
   SErrorProveedorNoSeleccionadoBuscarArticulosPedidoCompra =
-    'Selecciona un proveedor antes de buscar artículos.';
+    'Seleccione un proveedor antes de buscar artículos.';
   SErrorPedidoCompraNoAbierto =
     'No está abierto el pedido de compra.';
   SErrorProveedorObligatorioLineasPedidoCompra =
-    'Selecciona un proveedor antes de añadir líneas al pedido.';
+    'Seleccione un proveedor antes de añadir líneas al pedido.';
   SErrorEmpresaTecleadaNoExiste =
-    'No existe la empresa «%s». Elígela de la lista.';
+    'No existe la empresa «%s». Elíjala de la lista.';
   SErrorProveedorTecleadoNoExiste =
-    'No existe el proveedor «%s». Elígelo de la lista o búscalo ' +
+    'No existe el proveedor «%s». Elíjalo de la lista o búsquelo ' +
     'con la lupa.';
   SErrorArticuloNoSeleccionadoBuscarSkusPedidoCompra =
-    'Selecciona un artículo antes de buscar sus SKUs.';
+    'Seleccione un artículo antes de buscar sus SKUs.';
   SErrorPedidoCompraNoInicializado =
     'No está inicializado el pedido de compra.';
   STextoPedidoCompra = 'un pedido';
   SErrorExpandirRecibidosNoActivo =
-    'Activa "Expandir recibidos" antes de usar este atajo.';
+    'Active "Expandir recibidos" antes de usar este atajo.';
   SInfoTallasPendientesRecibirNoDisponibles =
     'No hay tallas pendientes de recibir en la fila activa.';
   SInfoPedidoCompraSinPendientesRecibir =
@@ -879,20 +880,20 @@ resourcestring
     'Las líneas %s tienen artículos con variaciones sin SKU asignado. ' +
     '¿Grabar de todas formas?';
   SErrorPedidoCompraNecesarioElegirEmpresa =
-    'Crea o selecciona un pedido de compra antes de elegir la empresa.';
+    'Cree o seleccione un pedido de compra antes de elegir la empresa.';
   SErrorPedidoCompraNecesarioElegirProveedor =
-    'Crea o selecciona un pedido de compra antes de elegir el proveedor.';
+    'Cree o seleccione un pedido de compra antes de elegir el proveedor.';
   SErrorTallasHorizontalesNecesariasElegirColor =
-    'Activa las tallas en horizontal antes de elegir color.';
+    'Active las tallas en horizontal antes de elegir color.';
   SErrorArticuloNoSeleccionadoElegirColorPedidoCompra =
-    'Selecciona un artículo antes de elegir color.';
+    'Seleccione un artículo antes de elegir color.';
   SErrorArticuloPedidoCompraSinColoresBasicos =
     'El artículo "%s" no tiene colores básicos activos en sus SKUs.';
   SPreguntaEliminarLineaPedidoCompra =
     '¿Está seguro de que desea eliminar esta línea?';
   SAvisoAltaCompraSinSeries =
     'No hay series vigentes de tipo %s para la empresa %s.' +
-    sLineBreak + 'Puedes configurarlas en Empresas > Series.';
+    sLineBreak + 'Puede configurarlas en Empresas > Series.';
   SPreguntaAbrirSeriesPedidoCompra =
     'No hay series de pedidos de compra (tipo PC) para la empresa "%s".' +
     sLineBreak +
@@ -903,14 +904,14 @@ resourcestring
   SAvisoPedidoCompraEliminadoRecepcion =
     'Otro puesto ha borrado el pedido de compra %s/%s.';
   SAvisoPedidoCompraReducidoRecepcion =
-    'El pendiente del pedido %s/%s ha cambiado. Revisa las tallas afectadas.';
+    'El pendiente del pedido %s/%s ha cambiado. Revise las tallas afectadas.';
   SDetallePedidoCompraReducidoRecepcion =
     'Línea %s (%s): marcadas %s, disponibles %s.';
   SConfirmarRecepcionPedidoCompraReducida =
-    '¿Recibir solo las cantidades disponibles? Puedes registrar el exceso ' +
+    '¿Recibir solo las cantidades disponibles? Puede registrar el exceso ' +
     'en un albarán de compra aparte o cancelar esta recepción.';
   SErrorPedidoCompraLineaCambioRecepcion =
-    'La línea %s del pedido ha cambiado. Vuelve a preparar la recepción.';
+    'La línea %s del pedido ha cambiado. Vuelva a preparar la recepción.';
   SErrorPedidoCompraNoActivoCrearAlbaran =
     'No hay un pedido seleccionado.';
   // FZ-ISSUE-1133: pedido existente sin nada que recibir.
@@ -923,7 +924,7 @@ resourcestring
     'Error al crear el albarán: %s';
   SPreguntaBorrarKitProveedor =
     '¿Borrar el kit seleccionado y todas sus tallas?';
-  SErrorRemesaCompraNoSeleccionada = 'Selecciona una remesa.';
+  SErrorRemesaCompraNoSeleccionada = 'Seleccione una remesa.';
   SErrorEliminarRemesaCompraConCargo =
     'No se puede eliminar una remesa con cargo realizado.';
   SPreguntaEliminarRemesaCompra =
@@ -937,7 +938,7 @@ resourcestring
   SErrorEfectosRemesaCompraNoCargados =
     'No hay efectos cargados.';
   SErrorEfectoRemesaCompraNoSeleccionado =
-    'Selecciona un efecto de la remesa.';
+    'Seleccione un efecto de la remesa.';
   SCaptionQuitarEfectoRemesaCompra = '&Quitar efecto';
   SCaptionRechazarEfectoRemesaCompra = 'Registrar recha&zo';
   SPreguntaRechazarEfectoRemesaCompra =
@@ -970,7 +971,7 @@ resourcestring
   SErrorConciliarRemesaCompra =
     'No se pudo registrar el pago de la remesa.';
   SErrorBancoPagoNoSeleccionado =
-    'Selecciona un banco de pago.';
+    'Seleccione un banco de pago.';
   // Fichero de transferencias SEPA de remesas de pago
   // (inLibSepaRemesasCompra, UniDataSepaRemesasCompraRepositorio):
   SErrorRemesaCompraSepaSinEfectos =
@@ -1052,9 +1053,9 @@ resourcestring
   SFiltroArchivoSepaRemesaCompra = 'Transferencias SEPA XML (*.xml)|*.xml';
   SNombreArchivoSepaRemesaCompra = 'remesa_pago_%s_%s';
   SErrorTipoDocumentoSesionNoSeleccionado =
-    'Marca al menos uno: Albarán y/o Pedido.';
+    'Marque al menos uno: Albarán y/o Pedido.';
   SErrorAlmacenDestinoSesionNoIndicado =
-    'Indica un almacén destino.';
+    'Indique un almacén destino.';
   SErrorFacturaCompraExportarNoPreparada =
     'No hay factura de compra preparada para exportar.';
   // R02 - Pestaña de líneas de documentos de compra
@@ -1070,7 +1071,7 @@ resourcestring
   SCaptionDestinoArticulo = 'artículo';
   SCaptionDestinoSku = 'SKU %s';
   SErrorLineaSesionDescargarFotosNoSeleccionada =
-    'Selecciona o crea una línea antes de descargar fotos.';
+    'Seleccione o cree una línea antes de descargar fotos.';
   SErrorLineaSesionSinCodigoArticulo =
     'La línea activa no tiene código de artículo.';
   SErrorDescargarFotosArticulo =
@@ -1079,7 +1080,7 @@ resourcestring
   SInfoFotosArticuloDescargadas =
     'Descargadas %d foto(s) del artículo %s.';
   SErrorLineaSesionAsignarFotoNoSeleccionada =
-    'Selecciona o crea una línea antes de asignar foto.';
+    'Seleccione o cree una línea antes de asignar foto.';
   SInfoFotoLineaSesionAsignada =
     'Foto asignada a la línea %d.';
   SErrorAsignarFotoSesion = 'No se pudo asignar la foto.';
@@ -1191,10 +1192,10 @@ resourcestring
   SRotuloSistemaPivoteVariacionSesion = 'Sistema tallas';
   SRotuloOtroValorFilaVariacionSesion = 'Otro %s';
   SErrorVariacionSesionObligatoria =
-    'Hay varios tipos de variación: elige el de la sesión en Datos ' +
+    'Hay varios tipos de variación: elija el de la sesión en Datos ' +
     'cabecera antes de grabarla.';
   SErrorVariacionSesionMaterializar =
-    'La sesión %s/%s no tiene tipo de variación. Elígelo en Datos ' +
+    'La sesión %s/%s no tiene tipo de variación. Elíjalo en Datos ' +
     'cabecera antes de crear los artículos.';
   // Títulos de los modales de incidencias y error al materializar una
   // sesión de compra (FZ-ISSUE-727).
@@ -1204,7 +1205,7 @@ resourcestring
     'No se pudo materializar la sesión:';
   SAvisoLineasSesionOtraVariacion =
     'La sesión tiene %d línea(s) con colecciones del tipo de variación ' +
-    'anterior. Revisa su «%s».';
+    'anterior. Revise su «%s».';
   SCaptionPaginaPedidoOriginal = 'Página %d de %d · %.0f%%';
   SCaptionSinPaginasPedidoOriginal = 'Sin páginas TIFF importadas';
   SCaptionColumnaPedidoARecibir = 'A recibir';
@@ -1290,7 +1291,7 @@ resourcestring
   SCaptionSesionVariacionDefecto = 'Variación por defecto';
   // %s = nombre del atributo en pestañas.
   SAvisoSinValoresPestanaSesion =
-    'No hay valores de %s para repetir la línea: dalos de alta en la ' +
+    'No hay valores de %s para repetir la línea: delos de alta en la ' +
     'colección del atributo.';
 
 resourcestring
@@ -1559,25 +1560,25 @@ resourcestring
 resourcestring
   SCaptionPesoBrutoCompra = 'Peso bruto';
   SCaptionTaraCompra = 'Tara';
-  SErrorTaraSinPesoBruto = 'Indica el peso bruto para registrar la tara.';
+  SErrorTaraSinPesoBruto = 'Indique el peso bruto para registrar la tara.';
   SErrorPesosAlbaranInvalidos =
     'El peso bruto debe ser positivo y la tara debe ser menor que el bruto.';
 
 resourcestring
   SAlbaranCompraSinFecha =
-    'Indica la fecha de cada albarán de compra antes de facturar el lote.';
+    'Indique la fecha de cada albarán de compra antes de facturar el lote.';
   SAlbaranReagpSinCanalAgrario =
-    'Asigna un canal de IVA agrario al albarán REAGP antes de facturarlo.';
+    'Asigne un canal de IVA agrario al albarán REAGP antes de facturarlo.';
   SAlbaranOrdinarioCanalAgrario =
     'El albarán es ordinario y tiene un canal de IVA agrario. ' +
-    'Corrige el canal y vuelve a grabar el albarán antes de facturarlo.';
+    'Corrija el canal y vuelva a grabar el albarán antes de facturarlo.';
   SErrorCanalIvaAlbaranOrdinario =
     'Seleccione un canal de IVA de régimen general para el albarán.';
   SBorradorReagpSinCanalAgrario =
     'El borrador REAGP debe conservar el canal de IVA agrario del albarán.';
   SSinSerieFacturacionAlbaranesCompra =
     'No hay una serie de factura de compra válida para esta empresa ' +
-    'y modalidad. Configúrala en Empresas > Series antes de crear el borrador.';
+    'y modalidad. Configúrela en Empresas > Series antes de crear el borrador.';
   SIdentidadFacturaCompraConDetalle =
     'No se puede cambiar la serie ni el número de una compra que ya ' +
     'tiene líneas, albaranes o efectos vinculados.';
@@ -1586,7 +1587,7 @@ resourcestring
   SCanalAgricolaNoVigente =
     'No hay un canal de IVA agrario vigente en la fecha del documento.';
   SSeleccioneCanalAgricola =
-    'Selecciona el canal de IVA agrario correspondiente a esta entrega.';
+    'Seleccione el canal de IVA agrario correspondiente a esta entrega.';
   SCanalAgricolaReciboGuardado =
     'El canal de IVA agrario de un recibo ya guardado no se puede cambiar.';
   SCanalIvaAgrario = 'Canal de IVA agrario';
@@ -1604,12 +1605,14 @@ resourcestring
     'Sin facturas en el periodo';
   SAvisoSinNifProveedorLibrosIva =
     'Hay %d factura(s) de compra en el libro de IVA soportado sin NIF ' +
-    'del proveedor, dato obligatorio del libro registro. Pon el NIF en ' +
-    'la ficha del proveedor y en cada factura:';
+    'del proveedor, dato obligatorio del libro registro. Ponga el NIF en ' +
+    'la ficha del proveedor y vuelva a grabar cada factura (si está ' +
+    'cerrada, ábrala antes). Facturas:';
   SAvisoFacturaCompraSinNifProveedor =
     'La factura se ha grabado sin el NIF del proveedor, que es ' +
-    'obligatorio en el libro de IVA soportado. Pon el NIF en la ficha ' +
-    'del proveedor y en la factura.';
+    'obligatorio en el libro de IVA soportado.' + sLineBreak +
+    'Ponga el NIF en la ficha del proveedor y vuelva a grabar la ' +
+    'factura. Si está cerrada, ábrala antes.';
   SErrorKitProveedorRepetido =
     'El kit %s ya existe en este proveedor. Escriba otro código.';
   SErrorTallaKitProveedorRepetida =
@@ -1627,6 +1630,168 @@ resourcestring
   STicketsSustituidosLibrosIva =
     'Tickets que no figuran en el libro porque los sustituye una ' +
     'factura';
+  SPdfFondoProveedor =
+    'Incluir el fondo';
+  SErrorImporteEfectosCompra =
+    'La factura suma %m y los efectos de pago suman %m. ' +
+    'La factura sigue abierta. Revise los importes o retire los efectos ' +
+    'pendientes en Efectos de pago y vuelva a generarlos tras el cierre.';
+  SAvisoLineasBorradasRecalculanVentas =
+    'Las líneas borradas cambian el coste y el margen de ventas ya ' +
+    'hechas de sus artículos (%d). Se recalculan con el nuevo precio ' +
+    'medio, también en días ya revisados.';
+  SAdjuntoCompraFormato =
+    'Seleccione un PDF o una imagen PNG, JPG, TIFF o BMP.';
+  SAdjuntoCompraTamano =
+    'El archivo debe tener contenido y un máximo de 10 MB.';
+  SAdjuntoCompraGuarda =
+    'Guarde el documento antes de adjuntar archivos.';
+  SAdjuntoCompraNoExiste =
+    'El archivo ya no está disponible en este documento.';
+  SAdjuntoCompraBorrado =
+    'El documento tiene archivos adjuntos y no se puede borrar.';
+  SAdjuntoCompraSinVisor =
+    'No se pudo abrir la copia del archivo.';
+  STituloBuscarArticulosFacturaCompra =
+    'Búsqueda de artículos';
+  STituloBuscarSkusFacturaCompra =
+    'SKUs del artículo %s';
+  STituloBuscarProveedoresFacturaCompra =
+    'Búsqueda de proveedores';
+  STituloLibroFacturasExpedidas =
+    'Libro de facturas expedidas';
+  SConsultarLibroFacturasExpedidas =
+    'Consultar / Excel';
+  SSerieExpedidas =
+    'Serie (vacío para todas)';
+  SEtiquetaSerieExpedidas =
+    'Serie';
+  SDescuadresExpedidas =
+    'Facturas cuyo importe no coincide con la suma de las bases y ' +
+    'cuotas menos las retenciones (%d). Revise los datos de origen.';
+  SLineaDescuadreExpedidas =
+    '%s   Factura %s €   Libro %s €';
+  STituloBuscarArticulosAlbaranCompra = 'Búsqueda de artículos';
+  STituloBuscarSkusAlbaranCompra = 'SKUs del artículo %s';
+  STituloBuscarEmpresasAlbaranCompra = 'Búsqueda de empresas';
+  STituloBuscarProveedoresAlbaranCompra = 'Búsqueda de proveedores';
+  SErrorImportarPedidoSesionCompra =
+    'No se pudo importar el pedido: %s';
+  SAvisoPedidoOriginalConservado =
+    'El PDF se ha conservado en Pedido original como guía. ' +
+    'Puede introducir las líneas manualmente.';
+  SFiltroDocumentoPdfPedidoSesionCompra =
+    'Documento PDF (*.pdf)|*.pdf';
+  SErrorImportacionOcrSesionConLineas =
+    'La importación OCR requiere una sesión sin líneas.';
+  SErrorUsuarioSinEmpresaImportacionOcr =
+    'El usuario actual no tiene empresa asignada.';
+  SErrorUsuarioSinAlmacenImportacionOcr =
+    'El usuario actual no tiene almacén asignado.';
+  SErrorEmpresaSinSerieSesionesImportacionOcr =
+    'La empresa %s no tiene una serie de sesiones configurada.';
+  SErrorGuardarSesionAntesImportacionOcr =
+    'No se pudo guardar la sesión antes de importar el pedido.';
+  SFiltroImagenFotosSesion =
+    'Imágenes (*.png;*.jpg;*.jpeg;*.webp;*.avif;*.bmp)|' +
+    '*.png;*.jpg;*.jpeg;*.webp;*.avif;*.bmp';
+  SErrorImportacionOcrSesionNoBorrador =
+    'Solo se puede importar sobre una sesión en borrador.';
+  SErrorImportacionOcrProveedorNoSeleccionado =
+    'Seleccione el proveedor de la sesión antes de importar.';
+  SErrorImportacionOcrDirectorioFotosNoConfigurado =
+    'El parámetro appDirFotos no está configurado.';
+  SErrorLineaOcrSinModelo = 'La línea OCR %d no tiene modelo.';
+  SErrorTallasOcrNoEncontradas =
+    'Ningún sistema de hasta %d posiciones contiene las tallas ' +
+    'del modelo %s: %s.';
+  SErrorReservarLineasImportacionOcr =
+    'No se pudo reservar el bloque de líneas de la sesión.';
+  SArticuloNoCreadoEncontrado = 'Artículo no creado/encontrado.';
+  STituloBuscarProveedoresSesionCompra = 'Búsqueda de proveedores';
+  SAvisoCambiarVariacionLinea =
+    'Cambiar la variación borra las cantidades y los precios por talla ' +
+    'de esta línea. ¿Continuar?';
+  SCabeceraSistemaSelectorTallas = 'Sistema';
+  SCabeceraDesdeSelectorTallas = 'Desde';
+  SCabeceraHastaSelectorTallas = 'Hasta';
+  STituloBuscarArticulosDevolucionCompra = 'Búsqueda de artículos';
+  STituloBuscarSkusDevolucionCompra = 'SKUs del artículo %s';
+  STituloBuscarEmpresasDevolucionCompra = 'Búsqueda de empresas';
+  STituloBuscarProveedoresDevolucionCompra = 'Búsqueda de proveedores';
+  STituloRegistrarPagoEfectoCompra = 'Efecto %d - pendiente %.2f';
+  STituloEditarVencimientoEfectoCompra = 'Editar vencimiento del efecto';
+  SCaptionFechaVencimientoEfectoCompra = 'Vencimiento';
+  SCaptionReferenciaEfectoCompra = 'Referencia del documento';
+  SAvisoReferenciaEfectoCompraLarga =
+    'La referencia admite hasta %d caracteres.';
+  SCaptionImporteVencimientoEfectoCompra =
+    'Importe (la diferencia pasa a otro plazo pendiente)';
+  SAvisoDatosVencimientoEfectoCompra =
+    'Introduzca una fecha y un importe válidos.';
+  SAvisoEfectoCompraNoPendiente =
+    'Seleccione un efecto pendiente, sin pagos ni remesa.';
+  STituloBuscarArticulosPedidoCompra = 'Búsqueda de artículos';
+  STituloBuscarSkusPedidoCompra = 'SKUs del artículo %s';
+  STituloBuscarEmpresasPedidoCompra = 'Búsqueda de empresas';
+  STituloBuscarProveedoresPedidoCompra = 'Búsqueda de proveedores';
+  SErrorSesionCompraDuplicada =
+    'La sesión %s-%s ya existe: es de la empresa %s.' + sLineBreak +
+    '' + sLineBreak +
+    'Elija otra serie para la empresa %s (p.ej. %s-SE-1).';
+  SErrorResolverAltaSesion =
+    'Grabe o cancele la sesión nueva antes de cambiar de registro.';
+  SErrorTransaccionAltaSesion =
+    'Se ha perdido la transacción de la sesión nueva. Cancele el alta ' +
+    'para volver a empezar.';
+  SErrorReprogramarEfectoCompraCambiado =
+    'El efecto ya cambió o no está pendiente y sin remesar. Actualice ' +
+    'la lista.';
+  SErrorReprogramarImporteCompra =
+    'El importe debe mantener el signo y tener como máximo dos ' +
+    'decimales.';
+  SErrorReprogramarCompraSinPlazo =
+    'El ajuste necesita otro plazo pendiente de la misma factura que ' +
+    'pueda absorber la diferencia.';
+  SErrorVencimientoCompraAnterior =
+    'El vencimiento no puede ser anterior a la fecha de factura (%s).';
+  SErrorNumeroAlbaranCompraExistente =
+    'Ya existe el albarán de compra %s/%s.';
+  SEtiquetaAlmacenDestinoAlbaranCompra =
+    'ALMACÉN DESTINO';
+  STituloPreviewAlbaranCompra =
+    'ALBARÁN DE COMPRA';
+  SEtiquetaAlmacenDestinoAlbaranCompraVertical =
+    'ALMACÉN DESTINO';
+  STituloPreviewAlbaranCompraVertical =
+    'ALBARÁN DE COMPRA';
+  SEtiquetaAlmacenSalidaDevolucionCompra =
+    'ALMACÉN SALIDA';
+  STituloPreviewDevolucionCompra =
+    'DEVOLUCIÓN A PROVEEDOR';
+  SEtiquetaAlmacenSalidaDevolucionCompraVertical =
+    'ALMACÉN SALIDA';
+  STituloPreviewDevolucionCompraVertical =
+    'DEVOLUCIÓN A PROVEEDOR';
+  SEtiquetaAlmacenDestinoFacturaCompra =
+    'ALMACÉN DESTINO';
+  STituloPreviewFacturaCompra =
+    'FACTURA DE COMPRA';
+  SEtiquetaAlmacenDestinoFacturaCompraVertical =
+    'ALMACÉN DESTINO';
+  STituloPreviewFacturaCompraVertical =
+    'FACTURA DE COMPRA';
+  SEtiquetaEmpresaSesionCompra =
+    'EMPRESA';
+  STituloPreviewSesionCompra =
+    'SESIÓN DE COMPRA';
+  SSerieCompraOtraEmpresa =
+    'La serie %s es de la empresa %s y la factura es de la empresa %s. ' +
+    'Elija en «Serie» una de esta empresa: %s.';
+  SSerieCompraEmpresaSinSeries =
+    'La serie %s es de la empresa %s, y la empresa %s no tiene ninguna ' +
+    'otra para facturas de compra (tipo FP). Se dan de alta en ' +
+    'Empresas -> Series.';
 
 implementation
 

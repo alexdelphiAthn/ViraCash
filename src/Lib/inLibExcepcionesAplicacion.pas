@@ -31,6 +31,7 @@ implementation
 uses
   inLibMensajesVcl,
   Winapi.Windows,
+  Winapi.ShellAPI,
   System.Classes,
   System.SysUtils,
   System.UITypes,
@@ -86,6 +87,7 @@ type
       E: Exception);
     procedure MostrarValidacion(E: Exception);
     procedure SalirAplicacionClick(Sender: TObject);
+    procedure VerAdjunto(const ARuta: string);
   public
     constructor Create(
       const AContextoSesion: IContextoSesionAplicacion;
@@ -394,6 +396,16 @@ begin
     begin
       EnviarDesarrolladorClick(nil);
     end;
+  Acciones.VerPantallazo :=
+    procedure
+    begin
+      VerAdjunto(FEvidencia.RutaPantallazo);
+    end;
+  Acciones.VerLog :=
+    procedure
+    begin
+      VerAdjunto(FEvidencia.RutaLog);
+    end;
   Acciones.SalirAplicacion :=
     procedure
     begin
@@ -410,6 +422,9 @@ begin
   Configuracion.TextoEnviar := SCaptionEnviarDesarrollador;
   Configuracion.TextoActivarLog := SCaptionActivarLogCompleto;
   Configuracion.TextoEnviarCopia := SCaptionEnviarCopiaSeguridadError;
+  Configuracion.TextoAdjuntarPantallazo := SCaptionAdjuntarPantallazoError;
+  Configuracion.TextoAdjuntarLog := SCaptionAdjuntarLogError;
+  Configuracion.TextoVerAdjunto := SCaptionVerAdjuntoError;
   Configuracion.PuedeEnviar := Assigned(FServicioEnvioErrores);
   Configuracion.Acciones := Acciones;
   FVista.Configurar(Configuracion);
@@ -417,6 +432,8 @@ begin
   FEstadoVista.Evidencias := SCaptionDetalleErrorCabecera + ' ' +
     SInfoEvidenciasError;
   FEstadoVista.PuedeEnviar := Assigned(FServicioEnvioErrores);
+  FEstadoVista.HayPantallazo := FileExists(FEvidencia.RutaPantallazo);
+  FEstadoVista.HayLog := FileExists(FEvidencia.RutaLog);
   FEstadoVista.ActivarLogVisible :=
     Assigned(FServicioEnvioErrores) and
     not FEvidencia.Log.Completo;
@@ -441,6 +458,8 @@ begin
     FEstadoVista.EstadoLog := SInfoCopiaSeguridadError;
     FEstadoVista.NivelEstado := nevaInformacion;
     FEstadoVista.ActivarLogVisible := False;
+    // Con la copia no se manda el LOG.
+    FEstadoVista.HayLog := False;
   end
   else
   begin
@@ -449,11 +468,25 @@ begin
     FEstadoVista.Evidencias := SCaptionDetalleErrorCabecera + ' ' +
       SInfoEvidenciasError;
     ActualizarEstadoLog;
+    FEstadoVista.HayLog := FileExists(FEvidencia.RutaLog);
     FEstadoVista.ActivarLogVisible :=
       Assigned(FServicioEnvioErrores) and
       not FEvidencia.Log.Completo;
   end;
   AplicarEstadoVista;
+end;
+
+// FZ-ISSUE-2428: el pantallazo y el LOG pueden llevar datos de clientes.
+// Se abren con el programa que tenga Windows para verlos antes de enviar.
+procedure TGestorExcepcionesAplicacion.VerAdjunto(const ARuta: string);
+begin
+  if FileExists(ARuta) and
+     (ShellExecute(Application.ActiveFormHandle, 'open', PChar(ARuta), nil,
+       nil, SW_SHOWNORMAL) <= 32) and
+     (ShellExecute(Application.ActiveFormHandle, 'openas', PChar(ARuta), nil,
+       nil, SW_SHOWNORMAL) <= 32) then
+    MessageDlg_fza(Format(SErrorVerAdjuntoError, [ARuta]), mtWarning,
+      [mbOk], 0);
 end;
 
 procedure TGestorExcepcionesAplicacion.AplicarEstadoVista;
@@ -577,7 +610,9 @@ begin
   else
   begin
     bEnviarCopia := FVista.EnviarCopiaSeguridad;
-    if bEnviarCopia then
+    FEvidencia.SinPantallazo := not FVista.EnviarPantallazo;
+    FEvidencia.SinLog := not FVista.EnviarLog;
+    if bEnviarCopia or FEvidencia.SinLog then
       bContinuar := True
     else
       bContinuar := PreguntarActivacionLog;

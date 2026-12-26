@@ -326,8 +326,8 @@ resourcestring
     'de las empresas.' + sLineBreak + sLineBreak +
     '%s' + sLineBreak + sLineBreak +
     'Mientras no se registre, las facturas con VERI*FACTU darán error al ' +
-    'emitirse. Comprueba la conexión a Internet (una VPN o un cortafuegos ' +
-    'pueden impedirla) y vuelve a abrir el programa, o genéralo desde ' +
+    'emitirse. Compruebe la conexión a Internet (una VPN o un cortafuegos ' +
+    'pueden impedirla) y vuelva a abrir el programa, o genérelo desde ' +
     'Archivo > Empresas.';
   SInfoExportacionNoVerifactuGenerada =
     'Exportación NO VERI*FACTU generada:' + sLineBreak +
@@ -578,6 +578,34 @@ resourcestring
   SErrorSinConexionAeat =
     'No se pudo conectar con la AEAT. Se volverá a intentar ' +
     'automáticamente. Detalle: %s';
+  STipoEventoLogInformacion =
+    'Información';
+  STipoEventoLogEnCola =
+    'En cola';
+  STipoEventoLogEnvioAceptado =
+    'Envío aceptado';
+  STipoEventoLogEnvioError =
+    'Envío con error';
+  STipoEventoLogInicioNoVerifactu =
+    'Inicio NO VERI*FACTU';
+  STipoEventoLogFinNoVerifactu =
+    'Fin NO VERI*FACTU';
+  STipoEventoLogCambioConfiguracion =
+    'Cambio de configuración';
+  STipoEventoLogExportarFacturas =
+    'Exportación de facturas';
+  STipoEventoLogExportarEventos =
+    'Exportación de eventos';
+  STipoEventoLogIncidenciaCertificado =
+    'Incidencia de certificado';
+  STipoEventoLogIncidenciaReloj =
+    'Incidencia de reloj';
+  STipoEventoLogOtro =
+    'Otro';
+  SAvisoEstadoColaVerifactuSoloLectura =
+    'El estado no se cambia a mano: una factura solo queda como ' +
+    'enviada cuando Hacienda la acepta. Para volver a enviar una fila, ' +
+    'selecciónela y pulse «Enviar ya».';
 
 implementation
 

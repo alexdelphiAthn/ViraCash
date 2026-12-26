@@ -22,7 +22,8 @@ function CrearRepositorioBusquedaDatosUniDAC(
 implementation
 
 uses
-  System.SysUtils, System.StrUtils, Data.DB, UniDataProveedoresTexto,
+  System.Classes, System.SysUtils, System.StrUtils, Data.DB,
+  UniDataProveedoresTexto,
   UniDataConsultaCancelable,
   UniDataSeleccionFamiliaRepositorio;
 

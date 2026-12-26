@@ -142,6 +142,8 @@ begin
                        [AResultado.ErrorProcedimiento]);
     ephNoComparable:
       Result := SIntegridadProcedimientoNoComparable;
+    ephDefinidorSinPermiso:
+      Result := SIntegridadProcedimientoDefinidorSinPermiso;
   else
     aApartados := nil;
     for eApartado := Low(TApartadoHuella) to High(TApartadoHuella) do
@@ -179,8 +181,14 @@ begin
   if not oResultado.CodigoComprobado then
     ALineas.Add(SIntegridadCodigoNoComprobado);
   if oResultado.ElementosSinPermiso > 0 then
+  begin
     ALineas.Add(Format(SIntegridadSinPermiso,
                        [oResultado.ElementosSinPermiso]));
+    ALineas.Add(SIntegridadPermisosNecesarios);
+    ALineas.Add(SentenciasPermisosIntegridad(
+      AComprobacion.Contexto.Usuario,
+      AComprobacion.Contexto.VersionServidor));
+  end;
   if oResultado.HayAjustesIndices then
     ALineas.Add(SIntegridadAjustesIndices);
   ALineas.Add(TextoProcedimiento(oResultado));
@@ -322,7 +330,8 @@ const
     'OTRA_VERSION',
     'DISTINTO',
     'CON_ERROR',
-    'NO_COMPARABLE');
+    'NO_COMPARABLE',
+    'DEFINIDOR_SIN_PERMISO');
 begin
   Result := Format(
     'Integridad del esquema: %s; base %s; huella %s; modelo %s; ' +

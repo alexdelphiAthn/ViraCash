@@ -28,13 +28,12 @@ procedure ValidarCamposResultadoSql(
 implementation
 
 uses
-  System.SysUtils, System.Classes;
+  System.SysUtils, System.Classes,
+  inLibMsgSql;
 
 resourcestring
   SErrorDataSetSqlNoConfigurado =
     'El dataset de la operación SQL %s no está configurado.';
-  SErrorCamposResultadoSql =
-    'La operación SQL %s no devuelve los campos obligatorios [%s].';
 
 procedure ValidarCamposResultadoSql(
   const ADefinicion: TDefinicionSql;

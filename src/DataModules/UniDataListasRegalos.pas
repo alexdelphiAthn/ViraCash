@@ -44,6 +44,9 @@ type
     procedure TablaGNewRecord(DataSet: TDataSet);
     procedure TablaGBeforeEdit(DataSet: TDataSet);
     procedure TablaGBeforePost(DataSet: TDataSet);
+    procedure ValidarCliente(ACampo: TField);
+    procedure ValidarCorreos(ACampo: TField);
+    procedure ConfirmarCierrePrevisto(DataSet: TDataSet);
     procedure TablaGAfterPost(DataSet: TDataSet);
     procedure TablaGBeforeDelete(DataSet: TDataSet);
     procedure LineasBeforeEdit(DataSet: TDataSet);
@@ -58,6 +61,8 @@ type
     function ListaAbierta: Boolean;
     function CodigoLista: string;
     procedure RefrescarLista;
+    // Clientes para el buscador de la ficha. La libera quien la pide.
+    function ClientesBusqueda: TUniQuery;
     // ACodigoLeido: código de SKU o código de barras.
     function AgregarLinea(const ACodigoLeido: string;
       ACantidad: Integer): Integer;
@@ -78,6 +83,7 @@ implementation
 
 uses
   System.Variants, inLibErroresBBDD, inLibMsgListasRegalos,
+  inLibCorreoValidacion,
   inLibListasRegalosPrestaShop, UniDataListasRegalosSincronizacion;
 
 {%CLASSGROUP 'Vcl.Controls.TControl'}
@@ -359,11 +365,103 @@ begin
       'Lista de ' + Trim(DataSet.FieldByName('NOMBRE_TITULARES_LRG').AsString);
 end;
 
+function TdmListasRegalos.ClientesBusqueda: TUniQuery;
+begin
+  Result := TUniQuery.Create(nil);
+  Result.Connection := unqryTablaG.Connection;
+  Result.ReadOnly := True;
+  Result.SQL.Text := 'SELECT CODIGO_CLI_CLI, RAZON_SOCIAL_CLI ' +
+    'FROM fza_clientes ORDER BY RAZON_SOCIAL_CLI, CODIGO_CLI_CLI';
+end;
+
+// El campo queda con el código tal como está en la ficha del cliente.
+procedure TdmListasRegalos.ValidarCliente(ACampo: TField);
+var
+  oConsulta: TUniQuery;
+begin
+  if Trim(ACampo.AsString) <> '' then
+  begin
+    oConsulta := TUniQuery.Create(nil);
+    try
+      oConsulta.Connection := unqryTablaG.Connection;
+      oConsulta.SQL.Text := 'SELECT CODIGO_CLI_CLI FROM fza_clientes ' +
+        'WHERE CODIGO_CLI_CLI = :CODIGO';
+      oConsulta.ParamByName('CODIGO').AsString := Trim(ACampo.AsString);
+      oConsulta.Open;
+      if oConsulta.IsEmpty then
+        raise ECampoObligatorioBBDD.Create(ACampo.FieldName,
+          Format(SErrorClienteListaNoExiste, [Trim(ACampo.AsString)]));
+      if ACampo.AsString <> oConsulta.Fields[0].AsString then
+        ACampo.AsString := oConsulta.Fields[0].AsString;
+    finally
+      oConsulta.Free;
+    end;
+  end;
+end;
+
+// Los titulares suelen ser dos: se admiten varios correos.
+procedure TdmListasRegalos.ValidarCorreos(ACampo: TField);
+var
+  sCorreo: string;
+begin
+  for sCorreo in ACampo.AsString.Split([';', ',']) do
+    if (Trim(sCorreo) <> '') and not EmailDocumentoValido(Trim(sCorreo)) then
+      raise ECampoObligatorioBBDD.Create(ACampo.FieldName,
+        Format(SErrorCorreoListaNoValido, [Trim(sCorreo)]));
+end;
+
+// Solo pregunta al poner o cambiar las fechas, no cada vez que se graba una
+// lista cuyo cierre ya ha pasado.
+procedure TdmListasRegalos.ConfirmarCierrePrevisto(DataSet: TDataSet);
+var
+  oCierre, oEvento: TField;
+  sAviso: string;
+
+  function Cambia(ACampo: TField): Boolean;
+  begin
+    Result := (DataSet.State = dsInsert) or
+      not VarSameValue(ACampo.OldValue, ACampo.NewValue);
+  end;
+
+begin
+  oCierre := DataSet.FieldByName('FECHA_CADUCIDAD_LRG');
+  oEvento := DataSet.FieldByName('FECHA_EVENTO_LRG');
+  sAviso := '';
+  if not oCierre.IsNull and (Cambia(oCierre) or Cambia(oEvento)) then
+  begin
+    if Trunc(oCierre.AsDateTime) < Date then
+      sAviso := Format(SAvisoCierreListaPasado,
+        [DateToStr(oCierre.AsDateTime)]) + sLineBreak;
+    if not oEvento.IsNull and
+       (Trunc(oCierre.AsDateTime) < Trunc(oEvento.AsDateTime)) then
+      sAviso := sAviso + Format(SAvisoCierreListaAntesEvento,
+        [DateToStr(oCierre.AsDateTime), DateToStr(oEvento.AsDateTime)]) +
+        sLineBreak;
+    if (sAviso <> '') and
+       SolicitarConfirmacion(sAviso + SPreguntaCorregirCierreLista) then
+    begin
+      oCierre.FocusControl;
+      Abort;
+    end;
+  end;
+end;
+
 procedure TdmListasRegalos.TablaGBeforePost(DataSet: TDataSet);
+var
+  cBonificacion: Currency;
 begin
   inherited unqryTablaGBeforePost(DataSet);
   if Trim(DataSet.FieldByName('NOMBRE_TITULARES_LRG').AsString) = '' then
-    raise EValidacionBBDD.Create(SErrorListaSinTitulares);
+    raise ECampoObligatorioBBDD.Create('NOMBRE_TITULARES_LRG',
+      SErrorListaSinTitulares);
+  ValidarCliente(DataSet.FieldByName('CODIGO_CLI_LRG'));
+  ValidarCorreos(DataSet.FieldByName('EMAIL_TITULARES_LRG'));
+  cBonificacion :=
+    DataSet.FieldByName('PORCENTAJE_BONIFICACION_LRG').AsCurrency;
+  if (cBonificacion < 0) or (cBonificacion > 100) then
+    raise ECampoObligatorioBBDD.Create('PORCENTAJE_BONIFICACION_LRG',
+      SErrorBonificacionListaFueraRango);
+  ConfirmarCierrePrevisto(DataSet);
   if DataSet.State = dsInsert then
     CrearLista(DataSet);
 end;
@@ -489,6 +587,7 @@ begin
     ':PRECIO, :USUARIO, @LINEA_LRG, @RESULTADO_LRG)',
     [CodigoLista, sSku, ACantidad, PrecioSku(sSku)], '@RESULTADO_LRG')[0];
   RefrescarLista;
+  FLineas.Locate('CODIGO_SKU_LRGLIN', sSku, []);
 end;
 
 function TdmListasRegalos.CambiarCantidadLinea(ALinea,

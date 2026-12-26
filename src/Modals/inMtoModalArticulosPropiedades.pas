@@ -211,10 +211,6 @@ begin
     AValor := FloatToStr(dValor);
 end;
 
-resourcestring
-  STituloPropiedadPorSku = '%s por SKU';
-  STituloPropiedadPorColor = '%s por color';
-
 const
   ALTO_FILA      = 26;
   MARGEN_V       = 6;

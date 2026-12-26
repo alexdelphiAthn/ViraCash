@@ -78,12 +78,13 @@ type
     procedure Preparar;
     function ObtenerServiciosLectura: TServiciosLecturaBBDD;
     function ObtenerServiciosSql: TServiciosSqlBBDD;
-    function ObtenerFiltroTraducciones: string;
   end;
 
   TPersistenciaRestauracionBackupUniDAC = class(
     TPersistenciaBackupBase,
     IPersistenciaRestauracionBackup)
+  private
+    function ColumnasBinarias(const ANombreTabla: string): TArray<string>;
   public
     procedure PrepararDestino;
     procedure EjecutarSentencia(const ASentencia: string);
@@ -179,31 +180,6 @@ begin
   Result := CrearServiciosSqlMySQL;
 end;
 
-function TPersistenciaCopiaBackupUniDAC.
-  ObtenerFiltroTraducciones: string;
-var
-  oConsulta: TUniQuery;
-begin
-  Result := '1 = 0';
-  oConsulta := TUniQuery.Create(nil);
-  try
-    oConsulta.Connection := Conexion;
-    oConsulta.SQL.Text :=
-      'SELECT COUNT(*) AS TOTAL' +
-      '  FROM INFORMATION_SCHEMA.COLUMNS' +
-      ' WHERE TABLE_SCHEMA = DATABASE()' +
-      '   AND TABLE_NAME = ''fza_traducciones''' +
-      '   AND COLUMN_NAME = ''ESDESCARGADA_TRAD''';
-    oConsulta.Open;
-    if oConsulta.FieldByName('TOTAL').AsInteger > 0 then
-    begin
-      Result := '`ESDESCARGADA_TRAD` = ''S''';
-    end;
-  finally
-    FreeAndNil(oConsulta);
-  end;
-end;
-
 procedure TPersistenciaRestauracionBackupUniDAC.PrepararDestino;
 var
   sBaseDatos: string;
@@ -258,12 +234,16 @@ begin
         '     AND T.TABLE_COLLATION <> ''utf8mb4_spanish_ci'') ' +
         '     OR EXISTS (SELECT 1 ' +
         '          FROM INFORMATION_SCHEMA.COLUMNS C ' +
-        '         WHERE C.TABLE_SCHEMA = T.TABLE_SCHEMA ' +
+        // Con la base puesta aquí también, el servidor no recorre todas
+        // las demás: en uno con 181 pasaba de 50 segundos a menos de uno.
+        '         WHERE C.TABLE_SCHEMA = DATABASE() ' +
         '           AND C.TABLE_NAME = T.TABLE_NAME ' +
         '           AND C.CHARACTER_SET_NAME IS NOT NULL ' +
         '           AND (C.CHARACTER_SET_NAME <> ''utf8mb4'' ' +
-        '             OR C.COLLATION_NAME <> ' +
-        '                ''utf8mb4_spanish_ci''))) ' +
+        // Las columnas utf8mb4_bin distinguen mayúsculas a propósito:
+        // códigos de carnet y de vales (FZ-ISSUE-2556).
+        '             OR C.COLLATION_NAME NOT IN ' +
+        '                (''utf8mb4_spanish_ci'', ''utf8mb4_bin'')))) ' +
         ' ORDER BY T.TABLE_NAME';
       oConsulta.Open;
       while not oConsulta.Eof do
@@ -281,13 +261,53 @@ begin
   end;
 end;
 
+// Definición, tal como la escribe el servidor, de las columnas que
+// distinguen mayúsculas en una tabla que por defecto no lo hace.
+function TPersistenciaRestauracionBackupUniDAC.ColumnasBinarias(
+  const ANombreTabla: string): TArray<string>;
+var
+  oConsulta: TUniQuery;
+  oLineas: TStringList;
+  sLinea: string;
+begin
+  Result := nil;
+  oLineas := nil;
+  oConsulta := TUniQuery.Create(nil);
+  try
+    oLineas := TStringList.Create;
+    oConsulta.Connection := Conexion;
+    oConsulta.SQL.Text := 'SHOW CREATE TABLE ' +
+      DelimitarIdentificador(ANombreTabla);
+    oConsulta.Open;
+    oLineas.Text := oConsulta.Fields[1].AsString;
+    for sLinea in oLineas do
+    begin
+      if Trim(sLinea).StartsWith('`') and
+         sLinea.Contains(' COLLATE utf8mb4_bin') then
+        Result := Result + [Trim(sLinea).TrimRight([','])];
+    end;
+  finally
+    oLineas.Free;
+    oConsulta.Free;
+  end;
+end;
+
 procedure TPersistenciaRestauracionBackupUniDAC.NormalizarTabla(
   const ANombreTabla: string);
+var
+  aBinarias: TArray<string>;
+  sTabla: string;
 begin
-  Conexion.ExecSQL(
-    'ALTER TABLE ' + DelimitarIdentificador(ANombreTabla) +
+  sTabla := 'ALTER TABLE ' + DelimitarIdentificador(ANombreTabla);
+  aBinarias := ColumnasBinarias(ANombreTabla);
+  // La conversión alcanza a todas las columnas: las que distinguen
+  // mayúsculas se devuelven después a como estaban.
+  Conexion.ExecSQL(sTabla +
     ' CONVERT TO CHARACTER SET utf8mb4 ' +
     'COLLATE utf8mb4_spanish_ci');
+  if Length(aBinarias) > 0 then
+    Conexion.ExecSQL(sTabla + ' MODIFY COLUMN ' +
+      string.Join(', MODIFY COLUMN ', aBinarias));
 end;
 
 procedure TPersistenciaRestauracionBackupUniDAC.ValidarEstructura;

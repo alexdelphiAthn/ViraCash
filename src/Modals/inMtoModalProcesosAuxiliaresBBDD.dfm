@@ -1,5 +1,5 @@
 ﻿inherited frmModalProcesosAuxiliaresBBDD: TfrmModalProcesosAuxiliaresBBDD
-  Caption = 'Operaciones auxiliares tablas, vistas y procedimientos almacenados'
+  Caption = 'Procesos auxiliares BBDD'
   ClientHeight = 800
   ClientWidth = 1200
   Position = poMainFormCenter

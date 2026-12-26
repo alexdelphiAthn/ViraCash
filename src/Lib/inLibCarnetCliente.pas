@@ -17,6 +17,8 @@ type
     Cliente, Tienda, NombresFamilias: string;
     Puntos, Importe, Saldo: Currency;
     Periodo, FechaEmision: TDateTime;
+    // Recién emitido, no uno anterior pendiente de canjear.
+    EsNuevo: Boolean;
   end;
 
   TAjusteDevolucionCarnet = record

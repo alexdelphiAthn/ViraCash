@@ -275,7 +275,8 @@ type
     procedure AplicarValesOrigenSiProcede;
     procedure ConfirmarValeEmitido;
     function ActualizarImportesDevolucion: Boolean;
-    procedure MostrarDescuentoLineal(ABruto, ADescuento: Currency);
+    procedure MostrarDescuentoLineal(ABruto, ADescuento,
+                                     ATotal: Currency);
     procedure RotularOrigenDescuento;
     procedure CargarComboSeries;
     procedure AjustarFormatoEditorActivo;
@@ -335,8 +336,8 @@ implementation
 {$R *.dfm}
 
 uses
-  inLibControladorVentaTpv,
-  inLibTipoCantidad, inLibMensajesVcl, inLibRedondeo,
+  dxCoreGraphics, inLibControladorVentaTpv,
+  inLibTipoCantidad, inLibMensajesVcl, inLibRedondeo, inLibFaseCobroCalculo,
   UniDataFaseCobroRepositorio,
   inLibCarnetCliente,
   inMtoCajaSeleccionVale, inMtoModalOpcionesDocumento,
@@ -1776,7 +1777,8 @@ begin
     txtBrutoLineas.Value := RedondearACentimos(
       TotalesFactura.Totales.TotalBruto);
     MostrarDescuentoLineal(TotalesFactura.Totales.TotalBruto,
-      TotalesFactura.Totales.TotalDescuentosLineas);
+      TotalesFactura.Totales.TotalDescuentosLineas,
+      TotalesFactura.Totales.TotalLiquido);
     FDatosCobro.Recalcular;
   end;
 end;
@@ -1790,11 +1792,12 @@ end;
 // la diferencia del cambio: «-30 %» y «-6,00» no se entendían. Se rotula
 // «Dto. devuelto» con el importe en positivo (suma + dto. devuelto = total)
 // y sin porcentaje. El resto de casos, como siempre.
-procedure TfrmMtoCajaFaseCobro.MostrarDescuentoLineal(ABruto,
-  ADescuento: Currency);
+procedure TfrmMtoCajaFaseCobro.MostrarDescuentoLineal(ABruto, ADescuento,
+  ATotal: Currency);
 var
-  ImporteCarnet: Currency;
+  ImporteCarnet, Visible: Currency;
 begin
+  Visible := DescuentoQueCuadra(ABruto, ADescuento, ATotal);
   if FCaptionDtoLineal = '' then
     FCaptionDtoLineal := lblImporteDtoLineal.Caption;
   ImporteCarnet := FDatosCobro.Carnet.ImporteAjustes;
@@ -1810,20 +1813,25 @@ begin
     begin
       lblImporteDtoLineal.Caption := 'Dto. con vale del carnet';
       txtPorcenDtoLineal.Text := FormatCurr('0.00 €', ImporteCarnet);
-      txtTotalDtoLineal.Value := RedondearACentimos(ADescuento);
+      txtTotalDtoLineal.Value := Visible;
     end;
   end
   else if (ADescuento < 0) and (ABruto >= 0) then
   begin
     lblImporteDtoLineal.Caption := SCaptionDtoDevueltoCobroCaja;
-    txtTotalDtoLineal.Value := RedondearACentimos(-ADescuento);
+    txtTotalDtoLineal.Value := -Visible;
     txtPorcenDtoLineal.Text := '';
   end
   else
   begin
     lblImporteDtoLineal.Caption := FCaptionDtoLineal;
-    txtTotalDtoLineal.Value := RedondearACentimos(ADescuento);
-    if ABruto <> 0 then
+    txtTotalDtoLineal.Value := Visible;
+    // FZ-ISSUE-2461: con importes de más de dos decimales salía 99,96 %
+    // aunque el descuento que se ve fuera igual a la suma.
+    if (RedondearACentimos(ABruto) <> 0) and
+       (RedondearACentimos(Visible) = RedondearACentimos(ABruto)) then
+      txtPorcenDtoLineal.Text := '100 %'
+    else if ABruto <> 0 then
       txtPorcenDtoLineal.Text := FormatFloat('0.## %',
         (ADescuento / ABruto) * 100)
     else

@@ -52,6 +52,7 @@ type
     unqryPaises: TUniQuery;
     dsPaises: TDataSource;
     procedure ComprobarArticulosProveedor(const ACodigo: string);
+    procedure ComprobarDocumentosProveedor(const ACodigo: string);
     procedure unqryTablaGBeforeDelete(DataSet: TDataSet);
     procedure unqryTablaGAfterInsert(DataSet: TDataSet);
     procedure unqryTablaGBeforePost(DataSet: TDataSet);
@@ -868,8 +869,49 @@ begin
     'WHERE CODIGO_PRV_SES = :C',
     [DataSet.FieldByName('CODIGO_PRV_PRV').AsString]) then
     raise EValidacionBBDD.Create(SProveedorEnSesiones);
+  ComprobarDocumentosProveedor(
+    DataSet.FieldByName('CODIGO_PRV_PRV').AsString);
   ComprobarArticulosProveedor(
     DataSet.FieldByName('CODIGO_PRV_PRV').AsString);
+end;
+
+// Los documentos de compra se quedarían con un proveedor que no existe.
+procedure TdmProveedores.ComprobarDocumentosProveedor(const ACodigo: string);
+
+  procedure Comprobar(const ATabla, ASerie, ANumero, AProveedor,
+    ATexto: string);
+  var
+    oConsulta: TUniQuery;
+  begin
+    oConsulta := TUniQuery.Create(nil);
+    try
+      oConsulta.Connection := unqryTablaG.Connection;
+      oConsulta.SQL.Text := Format(
+        'SELECT CONCAT(%0:s, ''/'', %1:s) AS DOCUMENTO FROM %2:s ' +
+        ' WHERE %3:s = :CODIGO ORDER BY %0:s, %1:s LIMIT 1',
+        [ASerie, ANumero, ATabla, AProveedor]);
+      oConsulta.ParamByName('CODIGO').AsString := ACodigo;
+      oConsulta.Open;
+      if not oConsulta.IsEmpty then
+        raise EValidacionBBDD.CreateFmt(SErrorProveedorConDocumentos,
+          [ACodigo, Format(ATexto,
+            [oConsulta.FieldByName('DOCUMENTO').AsString])]);
+    finally
+      oConsulta.Free;
+    end;
+  end;
+
+begin
+  Comprobar('fza_pedidos_compra', 'SERIE_PEDC', 'NUMERO_PEDC',
+    'CODIGO_PRV_PEDC', SPedidoDelProveedor);
+  Comprobar('fza_albaranes_compra', 'SERIE_ALBC', 'NUMERO_ALBC',
+    'CODIGO_PRV_ALBC', SAlbaranDelProveedor);
+  Comprobar('fza_facturas_compra', 'SERIE_FACC', 'NUMERO_FACC',
+    'CODIGO_PRV_FACC', SFacturaDelProveedor);
+  Comprobar('fza_devoluciones_compra', 'SERIE_DEVC', 'NUMERO_DEVC',
+    'CODIGO_PRV_DEVC', SDevolucionDelProveedor);
+  Comprobar('fza_efectos_compra', 'SERIE_FACC_EFEC', 'NUMERO_FACC_EFEC',
+    'CODIGO_PRV_EFEC', SEfectoDelProveedor);
 end;
 
 // FZ-ISSUE-2342: el artículo se quedaba con un proveedor sin nombre.

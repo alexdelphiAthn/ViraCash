@@ -155,7 +155,6 @@ uses
 
 resourcestring
   SNombreArchivoOrdenSepaRemesaVenta = 'remesa_cobro_%s_%s';
-  SFiltroArchivoOrdenSepa = 'Orden SEPA XML (*.xml)|*.xml';
 
 constructor TfrmMtoRemesasVenta.Create(
   AOwner: TComponent;

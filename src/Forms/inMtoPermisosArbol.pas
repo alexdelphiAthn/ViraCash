@@ -83,6 +83,8 @@ type
     procedure ConstruirArbol;
     procedure AgregarNodosMenu(AParent: TcxTreeListNode; AItem: TMenuItem;
                                AWinf: TfzaWinF);
+    procedure AgregarPantallaSubmenu(AParent: TcxTreeListNode;
+      AItem: TMenuItem; AWinf: TfzaWinF);
     procedure AgregarExcelSinMenu(ARegistro: TfzaWinF);
     procedure AnadirPermisosExcel(AParent: TcxTreeListNode;
       const ACall: string);
@@ -280,8 +282,36 @@ begin
           AnadirAccionesPantalla(node, sCall);
       end;
     end;
+    AgregarPantallaSubmenu(node, AItem, AWinf);
     for i := 0 to AItem.Count - 1 do
       AgregarNodosMenu(node, AItem.Items[i], AWinf);
+  end;
+end;
+
+// FZ-ISSUE-2496: «Compras > Sesiones» es un submenú y también la pantalla que
+// abre su opción. Su permiso va en la rama, no en «Menús no visibles».
+procedure TfrmMtoPermisosArbol.AgregarPantallaSubmenu(
+  AParent: TcxTreeListNode; AItem: TMenuItem; AWinf: TfzaWinF);
+var
+  oPantalla: TfzaForm;
+  iCodigo: Integer;
+  sCall, sCodigo, sNombre: string;
+begin
+  oPantalla := nil;
+  sCall := '';
+  if (AItem.Count > 0) and Assigned(AWinf) then
+    sCall := AWinf.CallRegistrado(AItem);
+  if sCall <> '' then
+    oPantalla := AWinf.GetElement(sCall);
+  if Assigned(oPantalla) and EsPantallaMto(oPantalla.UnitForm) then
+  begin
+    sCodigo := AWinf.CodigoMenu(AItem);
+    sNombre := oPantalla.Caption;
+    for iCodigo := 0 to High(FCatalogo) do
+      if SameText(FCatalogo[iCodigo].Codigo, sCodigo) and
+         (FCatalogo[iCodigo].Descripcion <> '') then
+        sNombre := FCatalogo[iCodigo].Descripcion;
+    AnadirAccionesPantalla(NuevoNodo(AParent, sNombre, sCodigo), sCall);
   end;
 end;
 
@@ -659,7 +689,11 @@ var
       p := 0;
       t := 0;
       Contar(N, p, t);
-      N.Values[cIdxPermitido] := Null;
+      // FZ-ISSUE-2508: a medias solo si es una parte de la rama.
+      if (p > 0) and (p < t) then
+        N.Values[cIdxPermitido] := Null
+      else
+        N.Values[cIdxPermitido] := p > 0;
       if t > 0 then
         N.Texts[cIdxEstado] := Format(SEstadoResumenPermisos, [p, t])
       else

@@ -991,6 +991,9 @@ begin
   AnadirBotonesDetalle(tvRetenciones);
   // Series y bancos ya tienen su botón «Añadir ...» propio.
   AnadirBotonesDetalle(tvSeries, [bdBorrar]);
+  // El módulo de datos pregunta con el nombre de la cuenta.
+  tvBancos.OptionsData.DeletingConfirmation := False;
+  tvBancos.Navigator.Buttons.ConfirmDelete := False;
   AnadirBotonesDetalle(tvBancos, [bdBorrar]);
 end;
 

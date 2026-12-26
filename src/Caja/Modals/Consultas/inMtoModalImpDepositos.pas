@@ -88,6 +88,7 @@ type
       AOwner: TComponent;
       const ADependencias: TDependenciasInformeCaja); reintroduce;
       overload;
+    procedure InformeTraducido; override;
     procedure ConfigurarCuenta(const ACliente: string; AResumen: Boolean);
     procedure preparar_consulta; override;
   end;
@@ -99,11 +100,7 @@ implementation
 uses
   inLibMsgCaja,
   inLibInformeTabular, inLibInformeTabularExcel,
-  inMtoModalCajDef, inLibCuentaClientesInforme;
-
-resourcestring
-  SFiltrarTienda = 'En blanco incluye todas las tiendas';
-  STiendaOpcional = 'Tienda (opcional)';
+  inMtoModalCajDef, inLibCuentaClientesInforme, inLibTraduccionesInforme;
 
 { TfrmPrintDepositos }
 
@@ -155,8 +152,8 @@ begin
   bedAlmacen.Visible := AResumen;
   if AResumen then
   begin
-    lblFechas.Caption := SFiltrarTienda;
-    lblAlmacen.Caption := STiendaOpcional;
+    lblFechas.Caption := SInfoTiendaVaciaDepositos;
+    lblAlmacen.Caption := SCaptionTiendaOpcionalDepositos;
   end;
   lblCaja.Visible := False;
   bedCaja.Visible := False;
@@ -266,6 +263,30 @@ begin
   fxdsDepositos.UpdateBounds;
 end;
 
+// El estado se imprime en el idioma de la sesión, también con los formatos
+// guardados, que piden el código.
+procedure TfrmPrintDepositos.InformeTraducido;
+const
+  ESTADO = '[Depositos."ESTADO_DEP"]';
+var
+  iObjeto: Integer;
+  oMemo: TfrxMemoView;
+begin
+  inherited;
+  for iObjeto := 0 to frxrprt1.AllObjects.Count - 1 do
+    if TObject(frxrprt1.AllObjects[iObjeto]) is TfrxMemoView then
+    begin
+      oMemo := TfrxMemoView(frxrprt1.AllObjects[iObjeto]);
+      if Trim(string(oMemo.Text)) = ESTADO then
+      begin
+        oMemo.Text := '[Depositos."ESTADO_TEXTO_INF"]';
+        AjustarFuenteDatoInforme(oMemo, STextoEstadoCaja);
+      end
+      else if FEsCuenta and (oMemo.Name = 'DatoESTADO') then
+        AjustarFuenteDatoInforme(oMemo, STextoEstadoCaja);
+    end;
+end;
+
 procedure TfrmPrintDepositos.DescribirSelecciones(
   AResumen: TResumenSeleccionesInforme);
 begin
@@ -316,7 +337,7 @@ begin
        ColumnaInforme('CANTIDAD_INF', STextoCantidadPdteCaja, 1, '%g'),
        ColumnaInforme('IMPORTE_INF', STextoImporteCaja, 1, '%n'),
        ColumnaInforme('IMPORTE_ANTICIPO_DEP', STextoAnticipoCaja, 1, '%n'),
-       ColumnaInforme('ESTADO_DEP', STextoEstadoCaja, 1),
+       ColumnaInforme('ESTADO_TEXTO_INF', STextoEstadoCaja, 1),
        ColumnaInforme('NUMERO_OPERACION_DEP', STextoOperacionCaja, 1)],
       Selecciones);
   end

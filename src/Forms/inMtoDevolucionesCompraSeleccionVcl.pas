@@ -58,10 +58,6 @@ uses
   inLibMsgCompras,
   UniDataImpuestosRepositorio;
 
-resourcestring
-  STituloBuscarEmpresasDevolucionCompra = 'Búsqueda de empresas';
-  STituloBuscarProveedoresDevolucionCompra = 'Búsqueda de proveedores';
-
 function SolicitarCantidadOrigenRecepcion(const ASku: string;
   APendiente: Double; out ACantidad: Double): Boolean;
 var

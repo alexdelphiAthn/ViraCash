@@ -47,11 +47,6 @@ const
   // Ancho de MOTIVO_ARQREA.
   LONGITUD_MOTIVO_REAPERTURA = 500;
 
-resourcestring
-  SSoloUltimoCierre =
-    'Solo se puede reabrir el último cierre de esta caja. Actualice la lista.';
-  SMotivoReapertura = 'Indique el motivo de la reapertura del cierre.';
-
 
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
@@ -63,7 +58,7 @@ procedure TdmCajaArqueosHist.SolicitarReapertura(const AMotivo: string);
 begin
   FMotivo := Trim(AMotivo);
   if FMotivo = '' then
-    raise EValidacionBBDD.Create(SMotivoReapertura);
+    raise EValidacionBBDD.Create(SErrorMotivoReaperturaArqueo);
   FCierre := unqryTablaG.FieldByName('CODIGO_ARQ').AsString;
 end;
 
@@ -74,7 +69,7 @@ var
 begin
   if (FMotivo = '') or
      (FCierre <> DataSet.FieldByName('CODIGO_ARQ').AsString) then
-    raise EValidacionBBDD.Create(SMotivoReapertura);
+    raise EValidacionBBDD.Create(SErrorMotivoReaperturaArqueo);
   Motivo := FMotivo;
   FMotivo := '';
   IniciarBorradoTransaccional;
@@ -95,7 +90,7 @@ begin
         DataSet.FieldByName('CODIGO_CAJA_ARQ').AsString;
       Consulta.Open;
       if Consulta.IsEmpty or (Consulta.Fields[0].AsString <> FCierre) then
-        raise EValidacionBBDD.Create(SSoloUltimoCierre);
+        raise EValidacionBBDD.Create(SErrorReabrirSoloUltimoArqueo);
     finally
       Consulta.Free;
     end;

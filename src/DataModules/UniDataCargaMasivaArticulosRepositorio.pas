@@ -32,19 +32,6 @@ uses
   UniDataDocumentosTrabajoCargaOrigenSql, UniDataProveedoresTexto,
   inLibMsgArticulos;
 
-resourcestring
-  // FZ-ISSUE-306: un inventario de solo negativos no se mezcla con cargas
-  // normales (su recuento y su regularización son distintos).
-  SErrorInventarioSoloNegativosSinScript =
-    'Falta el script 20261007_inventario_solo_negativos.sql: sin él la ' +
-    'regularización no respetaría la carga de solo negativos.';
-  SErrorInventarioConLineasNormales =
-    'Este inventario ya tiene líneas de una carga normal. Carga los ' +
-    'negativos en un inventario nuevo.';
-  SErrorInventarioDeSoloNegativos =
-    'Este inventario es de solo negativos. Haz la carga normal en un ' +
-    'inventario nuevo.';
-
 const
   // FZ-ISSUE-306: marca del inventario de solo negativos (script 794).
   SQL_EXISTE_MARCA_SOLO_NEGATIVOS =

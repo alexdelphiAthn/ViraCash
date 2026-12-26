@@ -127,10 +127,6 @@ uses
   inLibMensajesVcl,
   inLibMsgArticulos;
 
-resourcestring
-  SCaptionExcluirArticulosYaEnTarifa =
-    'Excluir articulos ya en la tarifa';
-
 // ============================================================================
 //   API publica
 // ============================================================================
@@ -355,8 +351,12 @@ end;
 function TfrmModalAddBlockTarifa.TextoConfirmacion(
   ANumPendientes: Integer): string;
 begin
-  Result := Format(SPreguntaConfirmarTarifaAddBlock,
-                   [ANumPendientes, ObtenerCodigoTarifaActual]);
+  if ANumPendientes = 1 then
+    Result := Format(SPreguntaConfirmarUnArticuloTarifaAddBlock,
+                     [ObtenerCodigoTarifaActual])
+  else
+    Result := Format(SPreguntaConfirmarTarifaAddBlock,
+                     [ANumPendientes, ObtenerCodigoTarifaActual]);
   if FSinPrecioOrigen > 0 then
     Result := Format(SAvisoSinPrecioOrigenAddBlock, [FSinPrecioOrigen]) +
       sLineBreak + sLineBreak + Result;
@@ -364,8 +364,11 @@ end;
 
 function TfrmModalAddBlockTarifa.TextoExito(ANumInsertados: Integer): string;
 begin
-  Result := Format(SInfoArticulosTarifaAddBlockAnadidos,
-                   [ANumInsertados]);
+  if ANumInsertados = 1 then
+    Result := SInfoArticuloTarifaAddBlockAnadido
+  else
+    Result := Format(SInfoArticulosTarifaAddBlockAnadidos,
+                     [ANumInsertados]);
 end;
 
 function TfrmModalAddBlockTarifa.TextoExcluirYaCargados: string;

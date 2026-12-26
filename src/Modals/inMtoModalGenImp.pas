@@ -187,6 +187,8 @@ type
     procedure EnviarCorreoDocumento(
       ATipo: TTipoDocumentoCorreo;
       const ASerie, ANumero: string); virtual;
+    // Lo que ocupa abajo la casilla «Enviar por email»; 0 si no la hay.
+    function AltoCasillaCorreoDocumento: Integer;
     procedure EnviarCorreoDocumentoPreparado(
       ATipo: TTipoDocumentoCorreo;
       const ASerie, ANumero, ANombreDocumento, AEmail: string;
@@ -253,6 +255,9 @@ type
       ASelector: TObject);
     procedure preparar_consulta; virtual; abstract;
     procedure AfterReportLoaded; virtual;
+    // Hook tras traducir el diseño: rótulos que el código cambia y que la
+    // traducción del diseño repondría (FZ-ISSUE-2533).
+    procedure InformeTraducido; virtual;
     // OnBeforePrint del report: encadena la sustitución de fotos
     // (foto300/foto600/fotoReal) con la del QR tributario Verifactu
     // ('qrverifactu') en cada iteración del informe
@@ -338,19 +343,13 @@ uses
   inLibFormatoCantidadesInforme,
   inLibVentasPantallaIntf, inLibCorreoDocumentoVcl,
   UniDataVentasPantallaComposicion, UniDataCorreoDocumento,
-  inLibResumenSeleccionesFrx, inLibPreviewExcel, inLibMsgCompras;
+  inLibResumenSeleccionesFrx, inLibPreviewExcel, inLibMsgCompras,
+  inMtoDialogoPdfInforme;
 
 {$R *.dfm}
 
 resourcestring
   SDescripcionFormatoPredeterminado = 'Predet: %s';
-  SErrorDocumentoNoEnviadoCorreo =
-    'No se pudo enviar el documento (%s) por correo electrónico.';
-  SErrorPdfTemporalCorreoDocumento =
-    'No se pudo generar el PDF del documento (%s) para enviarlo por ' +
-    'correo electrónico.';
-  SErrorDocumentoCorreoNoEncontrado =
-    'No se encuentra el documento %s en la base de datos.';
 
 destructor TfrmPrint.Destroy;
 begin
@@ -381,6 +380,7 @@ procedure TfrmPrint.DoShow;
 begin
   PrepararCasillaCorreoDocumento;
   inherited;
+  frxpdfxprtPedWeb.CustomExportDialogClass := TDialogoPdfInforme;
   if not PermiteGenerarExcel then
     btnExcel.Visible := False;
 end;
@@ -410,6 +410,13 @@ begin
     FCasillaCorreoDocumento.Properties.OnEditValueChanged :=
       CasillaCorreoDocumentoCambiada;
   end;
+end;
+
+function TfrmPrint.AltoCasillaCorreoDocumento: Integer;
+begin
+  Result := 0;
+  if Assigned(FCasillaCorreoDocumento) then
+    Result := FCasillaCorreoDocumento.Height + ScaleValue(12);
 end;
 
 procedure TfrmPrint.DesmarcarCasillaCorreoDocumento;
@@ -2227,9 +2234,14 @@ begin
         Self,
         Traducciones,
         FInformeEsPersonalizado);
+      InformeTraducido;
     end;
     FInformeTraducido := True;
   end;
+end;
+
+procedure TfrmPrint.InformeTraducido;
+begin
 end;
 
 function TfrmPrint.TraducirContenidoInforme: Boolean;

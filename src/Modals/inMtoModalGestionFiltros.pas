@@ -129,13 +129,7 @@ uses
   UniDataConfiguracionPantalla;
 
 resourcestring
-  SInfoFiltroSinCondiciones = '(sin condiciones)';
   SNombreCopiaFiltro = '%s - copia';
-  STituloCompartirFiltroUsuario = 'Compartir filtro con usuario';
-  STituloCompartirFiltroGrupo = 'Compartir filtro con grupo';
-  SInfoFiltroTodosUsuarios = 'Todos los usuarios';
-  SInfoFiltroGrupo = 'Grupo: %s';
-  SInfoFiltroUsuario = 'Usuario: %s';
 
 type
   TcxFilterControlAcceso = class(TcxFilterControl)

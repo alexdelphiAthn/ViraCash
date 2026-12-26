@@ -49,16 +49,19 @@ type
     Existe: Boolean;
     Habilitada: Boolean;
     EsDeEstaInstalacion: Boolean;
+    EsDeOtroPerfil: Boolean;
     RequiereSesionIniciada: Boolean;
     Configuracion: TConfiguracionServicioOffLine;
     Cuenta: string;
     Ejecutable: string;
+    Perfil: string;
     Sentencia: string;
     ProximaEjecucion: string;
     Error: string;
   end;
   TResultadoServicioOffLine = record
     Ok: Boolean;
+    AccesoDenegado: Boolean;
     Mensaje: string;
   end;
   IProgramadorServiciosOffLine = interface

@@ -37,9 +37,6 @@ implementation
 uses
   System.Variants, inLibErroresBBDD, inLibMsgConfiguracion;
 
-resourcestring
-  SEtiquetaCodigoEmpleado = 'Código empleado';
-
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
 {$R *.dfm}

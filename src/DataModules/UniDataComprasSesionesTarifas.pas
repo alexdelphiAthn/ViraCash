@@ -21,13 +21,15 @@ interface
 uses
   Uni,
   inLibComprasSesionesIntf,
-  inLibComprasSesionesPreciosTalla;
+  inLibComprasSesionesPreciosTalla,
+  UniDataImpuestosRepositorio;
 
 const
   SQL_IVA_COSTE_SESION =
-    ' LEFT JOIN vi_ivas_empresa V ' +
-    '   ON V.CODIGO_EMP_EMP = S.CODIGO_EMP_SES ' +
-    '  AND V.ESDEFAULT_IVA_IVAGRP = ''S'' ';
+    ' LEFT JOIN fza_ivas V ' +
+    '   ON V.CODIGO_IVA = ' + SQL_CODIGO_IVA_COMPRA_INI +
+    'S.CODIGO_EMP_SES' + SQL_CODIGO_IVA_COMPRA_MED +
+    'S.FECHA_SES' + SQL_CODIGO_IVA_COMPRA_FIN;
 
   SQL_FACTOR_COSTE_SESION =
     'CASE WHEN IFNULL(S.ESIVA_EXENTO_INTRACOMUNITARIO_SES, ''N'') <> ''S'' ' +

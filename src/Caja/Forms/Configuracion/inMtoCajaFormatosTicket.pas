@@ -73,15 +73,6 @@ uses
   UniDataImpresionRepositorio, UniDataCarnetCliente, inLibCarnetCliente,
   inLibTicketsCajaIntf, UniDataTicketsCajaRepositorio;
 
-resourcestring
-  SFormatoTicketNoEncontrado =
-    'No se encuentra el formato de ticket "%s".';
-  SFormatoTicketSinPaginas =
-    'El formato de ticket "%s" no ha generado ninguna página.';
-  SAvisoTicketFastReport =
-    'No se pudo imprimir el ticket con el formato "%s": %s' + sLineBreak +
-    'Se imprime el ticket de texto.';
-
 function CrearTicketFormatoCaja(
   AConexion: TUniConnection;
   const AParametrosCaja: IParametrosCaja;

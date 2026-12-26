@@ -206,6 +206,7 @@ type
     function  NivelFamilia: Integer;
     procedure SeleccionarAgrupaciones(const ACodigos: array of string);
     procedure AgrupacionesCambiadas; virtual;
+    function Escalar(AMedida: Integer): Integer;
     // Para que el descendiente añada controles propios (modo/detalle) sobre
     // la pestaña de fechas o gestione su habilitado.
     property TabFechas: TcxTabSheet read FtsFechas;
@@ -231,7 +232,8 @@ implementation
 
 uses
   inLibPersonalizarExcel,
-  System.DateUtils, inLibMsgComun, UniDataInformeMultiFiltroRepositorio,
+  System.DateUtils, System.Math, inLibMsgComun, inLibMsgVentas,
+  UniDataInformeMultiFiltroRepositorio,
   inLibMenuIconos, inMtoPreviewExcel, inLibInformeTabularExcel,
   inLibFiltroUsuario;
 
@@ -385,6 +387,13 @@ begin
     FpcFiltros.ActivePageIndex := 0;
 end;
 
+// Medida de un control creado con la ventana ya abierta: la VCL no lo
+// escala, aunque la letra sí sale con el tamaño de la pantalla.
+function TfrmPrintMultiFiltro.Escalar(AMedida: Integer): Integer;
+begin
+  Result := MulDiv(AMedida, CurrentPPI, USER_DEFAULT_SCREEN_DPI);
+end;
+
 procedure TfrmPrintMultiFiltro.CrearIconoInforme;
 const
   TAMANO_ICONO_96_DPI = 48;
@@ -465,7 +474,7 @@ begin
     lblD.Visible := False;
     FdteDesde.Visible := False;
     FdteDesde.Enabled := False;
-    lblH.Caption := 'Fecha de corte';
+    lblH.Caption := SCorteInformeCobros;
     lblH.Top := 16;
     FdteHasta.Top := 38;
   end;
@@ -919,20 +928,16 @@ begin
   pnl := TPanel.Create(Self);
   pnl.Parent     := ts;
   pnl.Align      := alRight;
-  pnl.Width      := 100;
+  pnl.Width      := Escalar(100);
   pnl.BevelOuter := bvNone;
   btnSubir := TcxButton.Create(Self);
   btnSubir.Parent  := pnl;
-  btnSubir.Left    := 10;
-  btnSubir.Top     := 10;
-  btnSubir.Width   := 80;
+  btnSubir.SetBounds(Escalar(10), Escalar(10), Escalar(80), Escalar(25));
   btnSubir.Caption := SCaptionSubir;
   btnSubir.OnClick := AgrupSubirClick;
   btnBajar := TcxButton.Create(Self);
   btnBajar.Parent  := pnl;
-  btnBajar.Left    := 10;
-  btnBajar.Top     := 42;
-  btnBajar.Width   := 80;
+  btnBajar.SetBounds(Escalar(10), Escalar(42), Escalar(80), Escalar(25));
   btnBajar.Caption := SCaptionBajar;
   btnBajar.OnClick := AgrupBajarClick;
   if AConNivelFamilia then
@@ -940,14 +945,17 @@ begin
     lblNivel := TcxLabel.Create(Self);
     lblNivel.Parent      := pnl;
     lblNivel.Transparent := True;
-    lblNivel.Left        := 10;
-    lblNivel.Top         := 86;
+    lblNivel.Left        := Escalar(10);
+    lblNivel.Top         := Escalar(82);
     lblNivel.Caption     := SCaptionNivelFamilia;
+    // FZ-ISSUE-2448: el panel se ensancha si el rótulo no cabe.
+    pnl.Width := Max(pnl.Width, lblNivel.Left + lblNivel.Width +
+      Escalar(10));
     FseNivelFam := TcxSpinEdit.Create(Self);
     FseNivelFam.Parent             := pnl;
-    FseNivelFam.Left               := 10;
-    FseNivelFam.Top                := 106;
-    FseNivelFam.Width              := 80;
+    FseNivelFam.Left               := Escalar(10);
+    FseNivelFam.Top                := Escalar(106);
+    FseNivelFam.Width              := Escalar(80);
     FseNivelFam.Properties.MinValue := 0;
     FseNivelFam.Properties.MaxValue := 20;
     FseNivelFam.Value              := 1;

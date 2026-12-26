@@ -65,7 +65,14 @@ function ObtenerCategoriaInspector(AInspector: TJvInspector;
 
 function PrepararAmbitos(AItems: TStrings; const AUsuario, AGrupo,
   ATodos: string; const AOtrasOpciones: TAmbitosAppParam): TAmbitosAppParam;
+type
+  TOrigenInspector = (oiNinguno, oiPropio, oiGrupo, oiTodos, oiInicial);
+
 function NombreSinOrigen(const ANombre: string): string;
+// La marca que lleva un nombre, para volver a ponerla en otro idioma.
+function OrigenMostrado(const ANombre: string): TOrigenInspector;
+procedure PonerOrigen(AItem: TJvCustomInspectorItem;
+  AOrigen: TOrigenInspector);
 procedure MostrarOrigen(AItem: TJvCustomInspectorItem;
   const AOrigen, AAmbito: string);
 procedure FiltrarInspector(AGrid: TJvInspector; const ATexto: string;
@@ -76,7 +83,8 @@ implementation
 uses
   System.SysUtils, System.StrUtils,
   Winapi.Windows, Winapi.Messages, Vcl.StdCtrls, Vcl.Controls,
-  cxLookAndFeels, cxLookAndFeelPainters;
+  cxLookAndFeels, cxLookAndFeelPainters, inLibMsgComun,
+  inLibMsgConfiguracion;
 
 type
   TInspectorAcceso = class(TJvCustomInspector);
@@ -171,14 +179,6 @@ begin
   Result.DisplayName := ATexto;
 end;
 
-resourcestring
-  SUsuarioPerfil = 'Usuario · ';
-  SGrupoPerfil = 'Grupo · ';
-  SPerfilPropio = '[Propio] ';
-  SPerfilGrupo = '[Grupo] ';
-  SPerfilTodos = '[Todos] ';
-  SPerfilInicial = '[Inicial] ';
-
 function PrepararAmbitos(AItems: TStrings; const AUsuario, AGrupo,
   ATodos: string; const AOtrasOpciones: TAmbitosAppParam): TAmbitosAppParam;
 var
@@ -203,7 +203,7 @@ begin
     SetLength(Opciones, Length(AOtrasOpciones) + 3);
     Agregar(AUsuario, AGrupo, SUsuarioPerfil + AUsuario, True);
     Agregar(AGrupo, AGrupo, SGrupoPerfil + AGrupo, False);
-    Agregar(ATodos, ATodos, ATodos, False);
+    Agregar(ATodos, ATodos, SPermisoFormatoTodos, False);
     for Opcion in AOtrasOpciones do
       if not SameText(Opcion.Nombre, ATodos) then
       begin
@@ -224,33 +224,61 @@ begin
   end;
 end;
 
-function NombreSinOrigen(const ANombre: string): string;
-var
-  Prefijo: string;
+function MarcaOrigen(AOrigen: TOrigenInspector): string;
 begin
-  Result := ANombre;
-  for Prefijo in TArray<string>.Create(SPerfilPropio, SPerfilGrupo,
-    SPerfilTodos, SPerfilInicial) do
-    if Result.StartsWith(Prefijo) then
-      Result := Copy(Result, Length(Prefijo) + 1);
+  case AOrigen of
+    oiPropio:
+      Result := SPerfilPropio;
+    oiGrupo:
+      Result := SPerfilGrupo;
+    oiTodos:
+      Result := SPerfilTodos;
+    oiInicial:
+      Result := SPerfilInicial;
+  else
+    Result := '';
+  end;
+end;
+
+function OrigenMostrado(const ANombre: string): TOrigenInspector;
+var
+  Origen: TOrigenInspector;
+begin
+  Result := oiNinguno;
+  for Origen := oiPropio to oiInicial do
+    if ANombre.StartsWith(MarcaOrigen(Origen)) then
+      Result := Origen;
+end;
+
+function NombreSinOrigen(const ANombre: string): string;
+begin
+  Result := Copy(ANombre,
+    Length(MarcaOrigen(OrigenMostrado(ANombre))) + 1);
+end;
+
+procedure PonerOrigen(AItem: TJvCustomInspectorItem;
+  AOrigen: TOrigenInspector);
+begin
+  AItem.DisplayName := MarcaOrigen(AOrigen) +
+    NombreSinOrigen(AItem.DisplayName);
 end;
 
 procedure MostrarOrigen(AItem: TJvCustomInspectorItem;
   const AOrigen, AAmbito: string);
 var
-  Prefijo: string;
+  Origen: TOrigenInspector;
 begin
   if Assigned(AItem) then
   begin
     if AOrigen = '' then
-      Prefijo := SPerfilInicial
+      Origen := oiInicial
     else if SameText(AOrigen, AAmbito) then
-      Prefijo := SPerfilPropio
+      Origen := oiPropio
     else if SameText(AOrigen, 'Todos') then
-      Prefijo := SPerfilTodos
+      Origen := oiTodos
     else
-      Prefijo := SPerfilGrupo;
-    AItem.DisplayName := Prefijo + NombreSinOrigen(AItem.DisplayName);
+      Origen := oiGrupo;
+    PonerOrigen(AItem, Origen);
   end;
 end;
 
@@ -503,10 +531,6 @@ begin
       TListBox(Acceso.ListBox).Font.Color := Texto;
   end;
 end;
-
-resourcestring
-  SValorLogicoSi = 'Sí';
-  SValorLogicoNo = 'No';
 
 procedure TJvInspectorSkinPainter.DoPaint;
 var

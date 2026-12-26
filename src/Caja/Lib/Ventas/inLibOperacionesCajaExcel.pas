@@ -46,7 +46,8 @@ uses
   dxSpreadSheetGraphics, dxCoreGraphics, dxHashUtils,
   inLibDevExcel,
   inLibHojaCalculoIntf, inLibHojaCalculoDevEx,
-  inLibResumenSeleccionesHoja, inLibPersonalizarExcel;
+  inLibResumenSeleccionesHoja, inLibPersonalizarExcel,
+  inLibMsgCaja;
 
 const
   COL_OPERACION = 0;
@@ -65,24 +66,6 @@ const
   FORMATO_IMPORTE = '#,##0.00" €";-#,##0.00" €"';
   FORMATO_FECHA_HORA = 'dd/mm/yyyy hh:mm';
   FORMATO_FECHA = 'dd/mm/yyyy';
-
-resourcestring
-  SNombreHojaOperacionesCaja = 'Operaciones de caja';
-  STituloListadoOperacionesCaja = 'OPERACIONES DE CAJA';
-  SEtiquetaPeriodoOperacionesCaja = 'Periodo:';
-  SEtiquetaHastaOperacionesCaja = 'a';
-  SEtiquetaUbicacionOperacionesCaja = 'Empresa / almacén / caja:';
-  SColOperacionOperacionesCaja = 'Operación';
-  SColFechaOperacionesCaja = 'Fecha';
-  SColTipoOperacionesCaja = 'Tipo';
-  SColEmpleadoOperacionesCaja = 'Empleado';
-  SColClienteOperacionesCaja = 'Cliente';
-  SColSerieOperacionesCaja = 'Serie';
-  SColFacturaOperacionesCaja = 'Factura';
-  SColConceptoOperacionesCaja = 'Concepto';
-  SColImporteOperacionesCaja = 'Importe';
-  SSinOperacionesCaja = 'Sin operaciones en el periodo';
-  STotalOperacionesCaja = 'TOTAL (%d operaciones)';
 
 type
   TExportadorOperacionesCajaExcel = class

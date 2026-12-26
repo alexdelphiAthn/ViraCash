@@ -63,6 +63,8 @@ procedure AsegurarDeclaracionResponsableSif(
   const AParametrosApp: IParametrosAplicacion;
   const AVersion: string;
   const ARegistroLog: IRegistroLog = nil);
+function CargarDeclaracionInstaladaSif(const AVersion: string;
+  const ARegistroLog: IRegistroLog = nil): string;
 procedure ValidarInstalacionSif(const ANumero, AVersion, ACodigoSif,
                                 ANombreEmpresa, ANifEmpresa: string);
 function TraducirErrorInstalacionSif(const ACodigo,
@@ -478,6 +480,34 @@ begin
   end;
 end;
 
+function RutaDeclaracionInstaladaSif(const AVersion: string): string;
+begin
+  // La deja el instalador: <programa>\declaraciones_sif\FZ.
+  Result := TPath.Combine(ExtractFilePath(ParamStr(0)), 'declaraciones_sif');
+  Result := TPath.Combine(Result, cCodigoSifViraCash);
+  Result := TPath.Combine(Result, NombreArchivoDeclaracionSif(AVersion));
+end;
+
+// FZ-ISSUE-2529: la declaración de la versión instalada se puede ver sin
+// conexión y sin referencia del servicio. Solo vale la de esta versión.
+function CargarDeclaracionInstaladaSif(const AVersion: string;
+  const ARegistroLog: IRegistroLog): string;
+var
+  sRuta: string;
+begin
+  Result := '';
+  sRuta := RutaDeclaracionInstaladaSif(AVersion);
+  if TFile.Exists(sRuta) then
+  begin
+    Result := TFile.ReadAllText(sRuta, TEncoding.UTF8);
+    if not DeclaracionCoincideSifVersion(Result, AVersion) then
+      Result := ''
+    else
+      RegistrarEstadoDeclaracionSif(
+        AVersion, 'instalacion', ARegistroLog);
+  end;
+end;
+
 procedure GuardarDeclaracionCacheSif(const AVersion, AHtml,
   AOrigen: string; const ARegistroLog: IRegistroLog);
 var
@@ -551,6 +581,8 @@ begin
   begin
     try
       Result := CargarDeclaracionCacheSif(AVersion, ARegistroLog);
+      if Result = '' then
+        Result := CargarDeclaracionInstaladaSif(AVersion, ARegistroLog);
     except
       on E: Exception do
       begin
@@ -588,6 +620,8 @@ var
   sHtml: string;
 begin
   sHtml := CargarDeclaracionCacheSif(AVersion, ARegistroLog);
+  if sHtml = '' then
+    sHtml := CargarDeclaracionInstaladaSif(AVersion, ARegistroLog);
   if sHtml = '' then
     sHtml := ObtenerDeclaracionResponsableSif(
       AParametrosApp, AVersion, ARegistroLog);

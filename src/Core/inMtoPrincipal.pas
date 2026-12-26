@@ -287,7 +287,6 @@ type
     mnuPermisosTabla: TMenuItem;
     Acercade1: TMenuItem;
     mnuManualWeb: TMenuItem;
-    mnuForoSoporte: TMenuItem;
     mnuErroresEnvios: TMenuItem;
     mnuComprobarActualizaciones: TMenuItem;
     mnuComprobarIntegridad: TMenuItem;
@@ -336,7 +335,6 @@ type
     procedure FormShow(Sender: TObject);
     procedure mnuAcercadeClick(Sender: TObject);
     procedure mnuManualWebClick(Sender: TObject);
-    procedure mnuForoSoporteClick(Sender: TObject);
     procedure mnuComprobarActualizacionesClick(Sender: TObject);
     procedure mnuComprobarIntegridadClick(Sender: TObject);
     procedure mnuAbrirCarpetaLogClick(Sender: TObject);
@@ -378,6 +376,7 @@ type
     FRutaCopiaEnCurso: string;
     FFalloCargaPermisosAvisado: Boolean;
     FIdentidadBarra: TIdentidadSesion;
+    FPanelModoDemo: TStatusPanel;
     FMenusOcultosPorPermisos: TDictionary<TMenuItem, Boolean>;
     FGestorExcepciones: IGestorExcepcionesAplicacion;
     FFabricaConexiones: IFabricaConexionesUniDAC;
@@ -484,6 +483,7 @@ type
     procedure SolicitarCancelarOperacionEnCurso;
     procedure ApplicationEvents1Idle(Sender: TObject; var Done: Boolean);
     function AltoProgresoOperacion: Integer;
+    procedure ActualizarTextoModoDemo;
     procedure AjustarBarraEstado;
     function GetParametrosAppEdicion: IParametrosEdicion;
     function GetParametrosCajaEdicion: IParametrosEdicion;
@@ -580,6 +580,7 @@ uses
   inLibFiltrosGuardadosIntf,
   inLibRegistroPantallas,
   inLibMsgCaja,
+  inLibMsgCambioArticuloColor,
   inLibMsgComun,
   inLibMsgConfiguracion,
   inLibFirmaEjecutableVcl,
@@ -646,37 +647,6 @@ end;
 
 const
   URL_MANUAL_WEB = 'https://viracash.net/manual/index.html';
-  URL_FORO_SOPORTE = 'https://foro.veryverifactu.com/';
-
-resourcestring
-  SAccesoAutomaticoSesion = 'Acceso automático';
-  SErrorAbrirCarpetaLog =
-    'No se pudo abrir la carpeta de registros "%s". Código: %d.';
-  SErrorPantallaNoHeredaFrmBase =
-    'La pantalla registrada no hereda de TfrmBase.';
-  SErrorCerrarPantallasCambioArticuloColor =
-    'Antes de cambiar un artículo o color debe cerrar todas las pantallas ' +
-    'de trabajo abiertas.';
-  STituloCierreColaPrestaShop =
-    'PrestaShop está enviando un artículo';
-  STextoCierreColaPrestaShop =
-    'Esta instancia está procesando un artículo de la cola de PrestaShop. ' +
-    'Elija cómo desea cerrar ViraCash.';
-  SBotonEsperarCierrePrestaShop = 'Esperar';
-  SPistaEsperarCierrePrestaShop =
-    'Finaliza únicamente el artículo actual y después cierra.';
-  SBotonForzarCierrePrestaShop = 'Cerrar de todos modos';
-  SPistaForzarCierrePrestaShop =
-    'Espera la petición HTTP actual, reencola el artículo y después cierra.';
-  SBotonCancelarCierrePrestaShop = 'Cancelar cierre';
-  SPistaCancelarCierrePrestaShop =
-    'Mantiene ViraCash abierto y reanuda el consumo de la cola.';
-  SEncabezadoRestauracionCopiaSeguridad =
-    '-- RESTAURACIÓN DE COPIA DE SEGURIDAD --';
-  SInfoReinicioRestauracion =
-    'ViraCash se reiniciará para restaurar la copia sin conexiones ni ' +
-    'procesos activos. Identifíquese de nuevo como administrador para ' +
-    'continuar.';
 
 type
   TClaseFrmBase = class of TfrmBase;
@@ -909,6 +879,16 @@ begin
   inherited;
   if Assigned(FormManager) then
     FormManager.ActualizarTitulos;
+  if Assigned(FPanelModoDemo) then
+  begin
+    ActualizarTextoModoDemo;
+    AjustarBarraEstado;
+  end;
+end;
+
+procedure TfrmMtoPrincipal.ActualizarTextoModoDemo;
+begin
+  FPanelModoDemo.Text := Format(SModoDemo, [LIMITE_FACTURAS_DEMO_DIA]);
 end;
 
 procedure TfrmMtoPrincipal.CrearInfraestructuraAplicacion;
@@ -1160,16 +1140,14 @@ end;
 procedure TfrmMtoPrincipal.PresentarAplicacion(
   const AIdentidad: TIdentidadSesion;
   const AUbicacion: TUbicacionSesion);
-var
-  AvisoDemo: TStatusPanel;
 begin
   if ParametrosApp.Licencia.Comprobada and
      EstadoLicenciaEsDemo(ParametrosApp.Licencia.Estado) then
   begin
-    AvisoDemo := JvStatusBar1.Panels.Add;
+    FPanelModoDemo := JvStatusBar1.Panels.Add;
     // Dejar el panel del reloj al final.
-    AvisoDemo.Index := JvStatusBar1.Panels.Count - 2;
-    AvisoDemo.Text := Format(SModoDemo, [LIMITE_FACTURAS_DEMO_DIA]);
+    FPanelModoDemo.Index := JvStatusBar1.Panels.Count - 2;
+    ActualizarTextoModoDemo;
   end;
   ActualizarEstadoSesion(AIdentidad, AUbicacion);
   ConfigurarPresentacionPrincipal;
@@ -1779,6 +1757,12 @@ begin
     sCodigo := FComposicion.RegistroPantallas.CodigoMenu(AItem);
     Result := PuedeAccederPantalla(Permisos, sCodigo,
       FComposicion.RegistroPantallas.CallRegistrado(AItem));
+    // FZ-ISSUE-2496: la opción abre la pantalla de Sesiones, registrada en
+    // el submenú. Sin ese permiso no se ofrece.
+    if Result and (AItem = mnuCrearArtculosyunpedidoounalbarn) then
+      Result := PuedeAccederPantalla(Permisos,
+        FComposicion.RegistroPantallas.CodigoMenu(Sesiones1),
+        FComposicion.RegistroPantallas.CallRegistrado(Sesiones1));
     // FZ-ISSUE-2169: facturar entre empresas es tarea de la central. Un
     // usuario limitado a su tienda necesita el permiso concedido.
     if Result and (AItem = mnuFacturasProforma) and
@@ -1881,6 +1865,7 @@ begin
     else
     begin
       LogForm := TfrmMtoModalScriptLog.Create(Self);
+      LogForm.Caption := STituloProgresoRecuperacionCopia;
       LogForm.LogMemo.Lines.Add(
         SEncabezadoRestauracionCopiaSeguridad);
       LogForm.LogMemo.Lines.Add(
@@ -1892,9 +1877,9 @@ begin
       end;
       LogForm.Show;
       if AResultado = rcsCompletada then
-        ShowMessage_fza(SScriptEjecutado)
+        ShowMessage_fza(SInfoCopiaRecuperada)
       else
-        ShowMessage_fza(Format(SErrorEjecutarScript, [AError]));
+        ShowMessage_fza(Format(SErrorRestaurarCopiaSeguridad, [AError]));
     end;
   end;
   if bReiniciarRestauracion then
@@ -1918,7 +1903,8 @@ begin
          SPreguntaCancelarOperacion,
          mtWarning,
          [mbYes, mbNo],
-         0) = mrYes then
+         0,
+         mbNo) = mrYes then
     begin
       FCoordinadorOperaciones.SolicitarCancelacion;
     end;
@@ -2005,7 +1991,8 @@ procedure TfrmMtoPrincipal.PrepararReinicioRestauracion;
 begin
   if FRutaRestauracionPendiente <> '' then
   begin
-    ShowMessage_fza(SInfoReinicioRestauracion);
+    ShowMessage_fza(
+      TextoReinicioRestauracion(FRutaRestauracionPendiente));
     FReiniciando := True;
     FRelanzarLoginPendiente := True;
     CerrarConOrigen(ocReinicioRestauracion);
@@ -3136,12 +3123,6 @@ begin
   MostrarAcercaDe(Self, RegistroLog);
 end;
 
-procedure TfrmMtoPrincipal.mnuForoSoporteClick(Sender: TObject);
-begin
-  inherited;
-  AbrirUrlAyuda(mnuForoSoporte.Caption, URL_FORO_SOPORTE);
-end;
-
 // Los servicios off line programan tareas de Windows para toda la
 // instalacion: solo el administrador los toca.
 procedure TfrmMtoPrincipal.mnuServiciosOffLineClick(Sender: TObject);
@@ -3152,8 +3133,8 @@ begin
   Entorno := Default(TEntornoServiciosOffLine);
   Entorno.RutaEjecutable := ExpandFileName(ParamStr(0));
   Entorno.PerfilIni := PerfilIniServiciosOffLine(
-    ParamStr(0),
-    ParamStr(1));
+    FRutaIniSesion,
+    GetUserFolder);
   Entorno.Usuario := UsuarioWindowsActual;
   Entorno.CarpetaCopiasPredeterminada := ParametrosApp.GetPath(
     'appDirCopiasSeguridad');
@@ -3174,7 +3155,9 @@ begin
   mnuServiciosOffLine.Visible := bAdministrador;
   mnuServiciosOffLine.Enabled := bAdministrador;
   mnuRevertirActualizacion.Enabled := bAdministrador and
-    LeerEstadoActualizacion.SePuedeRevertir;
+    Assigned(ConexionPrincipal) and
+    LeerEstadoActualizacion.SePuedeRevertirEn(ConexionPrincipal.Server,
+      ConexionPrincipal.Port, ConexionPrincipal.Database);
 end;
 
 procedure TfrmMtoPrincipal.RestaurarCopiaPreviaActualizacion(

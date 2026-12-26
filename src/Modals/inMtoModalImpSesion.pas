@@ -63,14 +63,13 @@ type
 implementation
 
 uses
-  inMtoPreviewExcel, inLibDocCompraExcel;
+  inMtoPreviewExcel, inLibDocCompraExcel,
+  inLibMsgCompras;
 
 {$R *.dfm}
 
 resourcestring
   SNombreArchivoSesionCompra = 'Sesion_%s_%s';
-  STituloPreviewSesionCompra = 'SESION DE COMPRA';
-  SEtiquetaEmpresaSesionCompra = 'EMPRESA';
 
 procedure TfrmPrintSesion.btnExcelClick(Sender: TObject);
 var

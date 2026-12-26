@@ -189,14 +189,6 @@ type
   // Acceso a CloseUp (protegido) para aceptar el elemento marcado.
   TDesplegableAcceso = class(TcxCustomDropDownEdit);
 
-resourcestring
-  SAvisoCambiarVariacionLinea =
-    'Cambiar la variación borra las cantidades y los precios por talla ' +
-    'de esta línea. ¿Continuar?';
-  SCabeceraSistemaSelectorTallas = 'Sistema';
-  SCabeceraDesdeSelectorTallas = 'Desde';
-  SCabeceraHastaSelectorTallas = 'Hasta';
-
 const
   // Ancho del desplegable del combo de sistema de tallaje.
   cAnchoSelectorTallas = 420;

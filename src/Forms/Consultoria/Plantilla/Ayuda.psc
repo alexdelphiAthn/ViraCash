@@ -4,5 +4,5 @@ uses Dialogs;
 // Se publica con su propia unidad de entrada y comparte las unidades del proyecto.
 begin
   ShowMessage(Idiomas.Texto('ayuda.proyecto',
-    'Elige un elemento en Proyecto > Elementos del proyecto.'));
+    'Elija un elemento en Proyecto > Elementos > Elementos del proyecto.'));
 end.

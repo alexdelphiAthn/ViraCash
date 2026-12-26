@@ -64,6 +64,9 @@ type
     function ValidarPivotePosible(var AMensaje: string): Boolean;
     procedure Activar;
     procedure Desactivar;
+    // Al cambiar de vista las columnas se destruyen, y otra nueva puede
+    // ocupar la misma memoria: Color pasaba por una talla (FZ-ISSUE-2495).
+    procedure OlvidarColumnas;
     procedure RecargarYRepublicar;
     function PuedeExpandir: Boolean;
     procedure Expandir;
@@ -174,6 +177,12 @@ begin
   FPresentacion.Desactivar;
   FEdicion.Limpiar;
   FCorrespondencia.Limpiar;
+end;
+
+procedure TGridPivoteCompra.OlvidarColumnas;
+begin
+  FPresentacion.OlvidarColumnas;
+  FEdicion.OlvidarColumnas;
 end;
 
 procedure TGridPivoteCompra.RecargarYRepublicar;

@@ -58,14 +58,13 @@ type
 implementation
 
 uses
-  inMtoPreviewExcel, inLibDocCompraExcel, inLibComprasDirectasInforme;
+  inMtoPreviewExcel, inLibDocCompraExcel, inLibComprasDirectasInforme,
+  inLibMsgCompras;
 
 {$R *.dfm}
 
 resourcestring
   SNombreArchivoDevolucionCompra = 'DevCompra_%s_%s';
-  STituloPreviewDevolucionCompra = 'DEVOLUCION A PROVEEDOR';
-  SEtiquetaAlmacenSalidaDevolucionCompra = 'ALMACEN SALIDA';
 
 procedure TfrmPrintDevCompra.btnExcelClick(Sender: TObject);
 var

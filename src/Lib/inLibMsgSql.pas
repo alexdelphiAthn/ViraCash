@@ -35,6 +35,12 @@ resourcestring
   SErrorMotorConexionPendiente =
     'El motor %s está previsto por el contrato, pero su adaptador de ' +
     'conexión todavía no está implementado.';
+  SErrorCamposResultadoSql =
+    'La operación SQL %s no devuelve los campos obligatorios [%s].';
+  SErrorMariaDbPlanEjecucionVacio =
+    'MariaDB ha devuelto un plan de ejecución vacío';
+  SErrorMariaDbSinPlanEjecucion =
+    'MariaDB no ha devuelto un plan de ejecución';
 
 implementation
 

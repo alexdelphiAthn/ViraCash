@@ -41,16 +41,8 @@ implementation
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
 uses
-  System.StrUtils, inLibErroresBBDD;
-
-resourcestring
-  SConsultaInterna = 'Las consultas internas son de solo lectura.';
-  SFaltaDestinatario = 'Indica un usuario, un grupo o Todos.';
-  SFaltaPantalla = 'Indica la pantalla del perfil.';
-  SFaltaAjuste = 'Indica el ajuste del perfil.';
-  SDestinatarioInexistente = 'No existe un usuario o grupo llamado «%s».';
-  SPerfilDuplicado = 'Ya existe ese ajuste para la pantalla y el ' +
-    'destinatario indicados.';
+  System.StrUtils, inLibErroresBBDD,
+  inLibMsgConfiguracion;
 
 {$R *.dfm}
 
@@ -79,7 +71,7 @@ end;
 procedure TdmUsuariosPerfiles.ComprobarEditable(DataSet: TDataSet);
 begin
   if EsConsultaInterna then
-    raise EValidacionBBDD.Create(SConsultaInterna);
+    raise EValidacionBBDD.Create(SErrorConsultaInternaSoloLectura);
 end;
 
 procedure TdmUsuariosPerfiles.AntesDeEditar(DataSet: TDataSet);
@@ -107,17 +99,18 @@ begin
   Pantalla := Trim(DataSet.FieldByName('KEY_USUPER').AsString);
   Ajuste := Trim(DataSet.FieldByName('SUBKEY_USUPER').AsString);
   if Destinatario = '' then
-    raise EValidacionBBDD.Create(SFaltaDestinatario);
+    raise EValidacionBBDD.Create(SErrorPerfilSinDestinatario);
   if Pantalla = '' then
-    raise EValidacionBBDD.Create(SFaltaPantalla);
+    raise EValidacionBBDD.Create(SErrorPerfilSinPantalla);
   if Ajuste = '' then
-    raise EValidacionBBDD.Create(SFaltaAjuste);
+    raise EValidacionBBDD.Create(SErrorPerfilSinAjuste);
   if SameText(Destinatario, 'Todos') then
     Destinatario := 'Todos'
   else if not ExisteFila('SELECT 1 FROM fza_usuarios WHERE USUARIO_USU = :U',
     [Destinatario]) and not ExisteFila('SELECT 1 FROM fza_usuarios_grupos ' +
     'WHERE GRUPO_USUGRP = :G', [Destinatario]) then
-    raise EValidacionBBDD.CreateFmt(SDestinatarioInexistente, [Destinatario]);
+    raise EValidacionBBDD.CreateFmt(SErrorDestinatarioPerfilInexistente,
+      [Destinatario]);
   if DataSet.State = dsInsert then
     Duplicado := ExisteFila(SQL_BUSCAR, [Destinatario, Pantalla, Ajuste])
   else
@@ -125,7 +118,7 @@ begin
       [Destinatario, Pantalla, Ajuste, FDestinatarioAnterior,
        FPantallaAnterior, FAjusteAnterior]);
   if Duplicado then
-    raise EValidacionBBDD.Create(SPerfilDuplicado);
+    raise EValidacionBBDD.Create(SErrorPerfilDuplicado);
   DataSet.FieldByName('USUARIO_GRUPO_USUPER').AsString := Destinatario;
   DataSet.FieldByName('KEY_USUPER').AsString := Pantalla;
   DataSet.FieldByName('SUBKEY_USUPER').AsString := Ajuste;

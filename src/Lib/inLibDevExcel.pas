@@ -47,7 +47,7 @@ uses
 implementation
 
 uses
-  inLibHojaCalculoDevEx, inLibHojaCalculoUtil;
+  dxHashUtils, inLibHojaCalculoDevEx, inLibHojaCalculoUtil;
 
 // Unidad transitoria (Fase 1): migrar a IEscritorHojaCalculo.
 

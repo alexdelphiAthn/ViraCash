@@ -1004,10 +1004,6 @@
         Caption = 'Manual web'
         OnClick = mnuManualWebClick
       end
-      object mnuForoSoporte: TMenuItem
-        Caption = 'Foro de soporte'
-        OnClick = mnuForoSoporteClick
-      end
       object mnuErroresEnvios: TMenuItem
         Caption = 'Env'#237'o de errores'
         ShortCut = 57463

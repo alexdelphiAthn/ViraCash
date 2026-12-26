@@ -98,16 +98,6 @@ const
 
 {$R *.dfm}
 
-resourcestring
-  STituloLibroFacturasExpedidas = 'Libro de facturas expedidas';
-  SConsultarLibroFacturasExpedidas = 'Consultar / Excel';
-  SSerieExpedidas = 'Serie (vacío para todas)';
-  SEtiquetaSerie = 'Serie';
-  SDescuadresExpedidas =
-    'Facturas cuyo importe no coincide con la suma de las bases y cuotas ' +
-    'menos las retenciones (%d). Revise los datos de origen.';
-  SLineaDescuadreExpedidas = '%s   Factura %s €   Libro %s €';
-
 { TfrmPrintLibrosIva }
 
 procedure TfrmPrintLibrosIva.ConfigurarExpedidas;
@@ -333,7 +323,7 @@ begin
   if FcbPeriodo <> nil then
     AResumen.Anadir(SEtiquetaPeriodoLibrosIva, TextoPeriodo);
   if Assigned(FSerie) and (Trim(FSerie.Text) <> '') then
-    AResumen.Anadir(SEtiquetaSerie, Trim(FSerie.Text));
+    AResumen.Anadir(SEtiquetaSerieExpedidas, Trim(FSerie.Text));
   inherited;
   if FSoloExpedidas then
     AResumen.Anadir(STituloEmpresasLibrosIva, UbicacionSesion.Empresa)

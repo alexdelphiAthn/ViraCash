@@ -96,9 +96,8 @@ procedure CalcularDistribucionEfectivoModalArqueo(
 
 implementation
 
-resourcestring
-  SErrorPreparacionArqueoNoValida =
-    'El arqueo no está preparado para su grabación.';
+uses
+  inLibMsgCaja;
 
 function CalcularEfectivoDejado(
   AEfectivoRecontado: Currency;

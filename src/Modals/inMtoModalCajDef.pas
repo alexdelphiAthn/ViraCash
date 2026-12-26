@@ -152,6 +152,16 @@ begin
     else
       tvAlmacenesCajas.Controller.GoToLast(True);
     Key := 0;
+  end
+  // FZ-ISSUE-2450: en la lista, Intro acepta la caja marcada.
+  else if (Shift = []) and (Key = VK_RETURN) and
+          Assigned(Screen.ActiveControl) and
+          ((Screen.ActiveControl = cxgrdAlmacenCajas) or
+           cxgrdAlmacenCajas.ContainsControl(Screen.ActiveControl)) then
+  begin
+    Key := 0;
+    if CajaSeleccionada <> '' then
+      btnAceptarClick(Sender);
   end;
 end;
 

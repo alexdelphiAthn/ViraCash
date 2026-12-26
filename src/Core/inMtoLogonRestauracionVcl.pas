@@ -24,6 +24,15 @@ type
   TEstablecerContrasenaConexion = reference to procedure(
     const AContrasena: string);
   TMostrarPreparacionRestauracion = reference to procedure;
+  // Permisos que faltan a la cuenta, como sentencias; vacío si no falta.
+  TPermisosQueFaltanRestauracion = reference to function(
+    const AContrasena: string): string;
+  // Por qué no se puede conectar con esa contraseña; vacío si se puede.
+  TComprobarConexionRestauracion = reference to function(
+    const AContrasena: string): string;
+  // Lo que se va a restaurar o ejecutar, ya elegido.
+  TFicheroRestauracionElegido = reference to procedure(
+    const ARutaFichero: string);
   TContextoLogonRestauracionVcl = record
     Dialogo: TFileOpenDialog;
     CasoUso: ICasoUsoRestauracionConexion;
@@ -38,7 +47,10 @@ type
     OnProgreso: TProgresoCopiaSeguridadEvent;
     OnFinalizar: TFinalizarCopiaSeguridadEvent;
     EstablecerContrasena: TEstablecerContrasenaConexion;
+    FicheroElegido: TFicheroRestauracionElegido;
     MostrarPreparacion: TMostrarPreparacionRestauracion;
+    PermisosQueFaltan: TPermisosQueFaltanRestauracion;
+    ComprobarConexion: TComprobarConexionRestauracion;
   end;
   TCoordinadorLogonRestauracionVcl = class
   private
@@ -49,7 +61,13 @@ type
       const ARutaFichero: string;
       out AContrasena: string
     ): Boolean; static;
+    class function ConfirmarSinPermisos(
+      const AContexto: TContextoLogonRestauracionVcl;
+      const ARutaFichero, AContrasena: string): Boolean; static;
   public
+    class function ObtenerContrasenaConexion(
+      const AContexto: TContextoLogonRestauracionVcl;
+      out AContrasena: string): Boolean; static;
     class procedure Ejecutar(
       const AContexto: TContextoLogonRestauracionVcl); static;
   end;
@@ -59,7 +77,9 @@ implementation
 uses
   inLibMensajesVcl,
   System.SysUtils,
+  System.UITypes,
   inMtoModalContrasenaCopia,
+  inMtoRestauracionCopiasVcl,
   inLibDir,
   inLibMsgComun,
   inLibMsgConfiguracion;
@@ -94,11 +114,58 @@ begin
   end;
 end;
 
+// FZ-ISSUE-2552: con una cuenta sin esos permisos la copia se recupera,
+// pero el programa no arranca. Se dice antes de tocar la base.
+class function TCoordinadorLogonRestauracionVcl.ConfirmarSinPermisos(
+  const AContexto: TContextoLogonRestauracionVcl;
+  const ARutaFichero, AContrasena: string): Boolean;
+var
+  sPermisos: string;
+begin
+  sPermisos := '';
+  if Assigned(AContexto.PermisosQueFaltan) and
+     not EsScriptSql(ARutaFichero) then
+    sPermisos := AContexto.PermisosQueFaltan(AContrasena);
+  Result := sPermisos = '';
+  if not Result then
+    Result := MessageDlgTextos_fza(
+      AContexto.Dialogo.Owner,
+      Format(SPreguntaRecuperarSinPermisos, [sPermisos]),
+      mtWarning,
+      [mbYes, mbCancel],
+      [SBotonRecuperarCopia, ''],
+      mbCancel) = mrYes;
+end;
+
+// FZ-ISSUE-2569: vale la contraseña escrita en el panel; solo se pide si
+// falta. Al panel pasa si con ella se puede conectar.
+class function TCoordinadorLogonRestauracionVcl.ObtenerContrasenaConexion(
+  const AContexto: TContextoLogonRestauracionVcl;
+  out AContrasena: string): Boolean;
+var
+  sError: string;
+begin
+  AContrasena := AContexto.ContrasenaConexion;
+  Result := (AContrasena <> '') or
+    InputContrasena_fza(SGetPassBBDD, AContrasena);
+  if Result then
+  begin
+    sError := '';
+    if Assigned(AContexto.ComprobarConexion) then
+      sError := AContexto.ComprobarConexion(AContrasena);
+    Result := sError = '';
+    if Result then
+      AContexto.EstablecerContrasena(AContrasena)
+    else
+      ShowMessage_fza(sError);
+  end;
+end;
+
 class procedure TCoordinadorLogonRestauracionVcl.Ejecutar(
   const AContexto: TContextoLogonRestauracionVcl);
 var
-  bArchivoElegido: Boolean;
   bContinuar: Boolean;
+  bDesdeAcceso: Boolean;
   oSolicitud: TSolicitudRestauracionConexion;
   sContrasena: string;
   sContrasenaCopia: string;
@@ -111,29 +178,38 @@ begin
   oSolicitud := Default(TSolicitudRestauracionConexion);
   oSolicitud.RutaFichero := AContexto.RutaFichero;
   sContrasena := AContexto.ContrasenaConexion;
-  bArchivoElegido := True;
-  bContinuar := True;
-  // FZ-ISSUE-2401: cancelar aquí termina la operación.
-  if AContexto.RutaFichero = '' then
+  // Desde Otros > Recuperar copia llega ya elegida y confirmada.
+  bDesdeAcceso := AContexto.RutaFichero = '';
+  if not bDesdeAcceso then
+    AContexto.EstablecerContrasena(sContrasena);
+  // FZ-ISSUE-2401: sin contraseña termina la operación.
+  if (not bDesdeAcceso) or
+     ObtenerContrasenaConexion(AContexto, sContrasena) then
   begin
-    sContrasena := '';
-    bContinuar := InputQuery_fza(SGetPassBBDD, '', sContrasena);
-    if bContinuar then
+    bContinuar := True;
+    if bDesdeAcceso then
     begin
       ConfigurarDialogo(AContexto.Dialogo);
-      bArchivoElegido := AContexto.Dialogo.Execute;
-      if bArchivoElegido then
+      bContinuar := AContexto.Dialogo.Execute;
+      if bContinuar then
         oSolicitud.RutaFichero := AContexto.Dialogo.FileName;
     end;
-  end;
-  if bContinuar then
-    AContexto.EstablecerContrasena(sContrasena);
-  if bContinuar and bArchivoElegido then
-  begin
-    bContinuar := SolicitarContrasenaCopia(
-      AContexto.Dialogo,
-      oSolicitud.RutaFichero,
-      sContrasenaCopia);
+    if bContinuar then
+      bContinuar := SolicitarContrasenaCopia(
+        AContexto.Dialogo,
+        oSolicitud.RutaFichero,
+        sContrasenaCopia);
+    if bContinuar and bDesdeAcceso then
+      bContinuar := ConfirmarRestauracion(
+        AContexto.Dialogo.Owner,
+        AContexto.BaseDatos,
+        AContexto.Host,
+        oSolicitud.RutaFichero);
+    if bContinuar then
+      bContinuar := ConfirmarSinPermisos(
+        AContexto,
+        oSolicitud.RutaFichero,
+        sContrasena);
     if bContinuar then
     begin
       oSolicitud.Host := AContexto.Host;
@@ -144,16 +220,20 @@ begin
       oSolicitud.ContrasenaCopia := sContrasenaCopia;
       oSolicitud.AdministradorAutenticado :=
         AContexto.AdministradorAutenticado;
+      if Assigned(AContexto.FicheroElegido) then
+        AContexto.FicheroElegido(oSolicitud.RutaFichero);
       AContexto.MostrarPreparacion();
       AContexto.CasoUso.Ejecutar(
         oSolicitud,
         AContexto.OnPrepararWorker,
         AContexto.OnProgreso,
         AContexto.OnFinalizar);
-    end;
-  end
-  else if bContinuar then
-    ShowMessage_fza(SCargaScriptCancelada);
+    end
+    // FZ-ISSUE-2554: se cancele donde se cancele, se dice.
+    else
+      ShowMessage_fza(TextoRestauracionCancelada(
+        oSolicitud.RutaFichero));
+  end;
 end;
 
 end.

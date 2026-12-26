@@ -91,12 +91,6 @@ uses
   inLibMsgArticulos, inLibMsgComun,
   UniDataConfiguracionPantalla;
 
-resourcestring
-  STituloFiltroDemasiadosArticulos =
-    'Demasiados artículos - acotar la carga';
-  SCaptionTemporadaFiltroArticulos = 'Temporada';
-  SCaptionProveedorFiltroArticulos = 'Proveedor';
-
 constructor TfrmModalFiltroArt.Create(AOwner: TComponent);
 begin
   // CreateNew: sin .dfm, montamos la UI a mano en ConstruirUI.

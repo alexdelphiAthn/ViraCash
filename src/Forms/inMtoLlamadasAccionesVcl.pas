@@ -48,11 +48,6 @@ uses
   cxGridDBTableView, dxPrintUtils, dxPSCore, dxPScxGridLnk, dxPrnDlg, dxPreVw,
   inLibMensajesVcl, inLibMsgScripter, inMtoVistaLlamadas;
 
-resourcestring
-  SConfirmarBorrar = '¿Borrar la llamada seleccionada?';
-  SCliente = 'El cliente de una llamada existente no se puede cambiar.';
-  SImpresion = 'Falta el permiso de impresión de llamadas.';
-
 constructor TAccionesLlamadas.Create(ARepositorio: TRepositorioLlamadas);
 begin
   inherited Create;
@@ -233,7 +228,7 @@ begin
   else
   begin
     if not ClienteEditable and not SameText(rDatos.Cliente, FClienteEdicion) then
-      raise EArgumentException.Create(SCliente);
+      raise EArgumentException.Create(SErrorCambiarClienteLlamada);
     rDatos.Telefono := ATelefono;
     rDatos.Motivo := AMotivo;
     rDatos.Resultado := AResultado;
@@ -245,7 +240,7 @@ end;
 procedure TAccionesLlamadas.Borrar;
 begin
   if Seleccionar and
-    (MessageDlg_fza(SConfirmarBorrar, mtConfirmation, [mbYes, mbNo], 0)
+    (MessageDlg_fza(SPreguntaBorrarLlamada, mtConfirmation, [mbYes, mbNo], 0)
       = mrYes) then
   begin
     FRepositorio.Borrar(FId, FVersion);
@@ -261,7 +256,7 @@ var
   oVista: TcxGridDBTableView;
 begin
   if not Puede('imprimir') then
-    raise EInvalidOpException.Create(SImpresion);
+    raise EInvalidOpException.Create(SErrorPermisoImprimirLlamadas);
   oImpresora := TdxComponentPrinter.Create(nil);
   try
     oRejilla := ARejilla as TcxGrid;

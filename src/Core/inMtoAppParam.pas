@@ -27,7 +27,7 @@ uses
   cxDropDownEdit, Vcl.Menus, Vcl.StdCtrls, cxButtons,
   JvComponentBase, JvInspector, JvExControls, System.Actions,
   Vcl.ActnList, dxSkinsCore, System.UITypes, inLibParametrosIntf,
-  inLibAppParamPersistenciaIntf, inLibPermisosIntf;
+  inLibAppParamPersistenciaIntf, inLibPermisosIntf, inLibInspectorSkin;
 
 type
   PBoolean = ^Boolean;
@@ -97,6 +97,8 @@ type
     FCargandoParametros: Boolean;
     FIdiomaInspectorAnterior: string;
     FProcesandoIdioma: Boolean;
+    // Idioma de la sesión si no se guarda el que se está probando.
+    FIdiomaSesion: string;
     // False hasta que el ámbito del desplegable se carga sin error: sin
     // carga correcta el inspector no se edita ni se guarda.
     FCargaCorrecta: Boolean;
@@ -209,6 +211,7 @@ type
     procedure GuardarLayout;
     procedure RestaurarLayout;
     procedure AplicarIdiomaInterfaz(const AIdioma: string);
+    procedure RestaurarIdiomaSesion;
     function EsIdiomaDescargable(const AIdioma: string): Boolean;
     function ValorParametroInspector(
       const ANombre, ADefecto: string): string;
@@ -244,6 +247,9 @@ type
     // Handler para el botón de selección de carpeta
 //    procedure OnDirButtonClick(Sender: TObject;
 //                               Index: Integer);
+    procedure LlenarAmbitos(const AOpciones: TAmbitosAppParam);
+    function OrigenesParametros: TArray<TOrigenInspector>;
+    procedure PonerOrigenes(const AOrigenes: TArray<TOrigenInspector>);
   public
     procedure AplicarTraduccionActual; override;
     function CloseQuery: Boolean; override;
@@ -258,7 +264,7 @@ implementation
 {$R *.dfm}
 
 uses
-  inLibMensajesVcl, inLibInspectorSkin, inLibTemaAplicacion,
+  System.Types, inLibMensajesVcl, inLibTemaAplicacion,
   StrUtils, System.Math, Vcl.Printers, inLibAppParam,
    dxSkinsLookAndFeelPainter,
    dxSkinsDefaultPainters, dxSkinsForm,
@@ -279,32 +285,37 @@ uses
    inLibTraduccionesFastReport,
    inLibMargenTarifa, inLibListasRegalos, inLibMsgListasRegalos;
 
-resourcestring
-  SAvisoMenusRecogida =
-    'Para mostrar Recogidas de materias primas, active las recogidas ' +
-    'en Trazabilidad y el régimen REAGP en Impuestos. Compruebe el ' +
-    'modo Yeti y la operativa de recogidas en Empresas. Reinicie ' +
-    'ViraCash para actualizar el menú.';
-  SSolicitudSeleccionarCarpetaParametros =
-    'Seleccione una carpeta';
-  SDescripcionPersonalizacionParametrosAplicacion =
-    'Personalización Parámetros Aplicación';
-  SNumeroParametroInvalido =
-    'Escriba un número entero en «%s». Se conserva el valor anterior.';
-  SNumeroParametroIntervalo =
-    '«%s» admite valores entre %d y %d. Se conserva el valor anterior.';
-  SNumeroParametroFueraIntervalo =
-    '«%s» vale %d y solo admite valores entre %d y %d. ' +
-    'Corríjalo antes de guardar.';
-  SPreguntaGuardarAlCerrarParametros =
-    '¿Desea guardar los cambios de los parámetros antes de cerrar?';
-  SPreguntaGuardarAlCambiarAmbito =
-    '¿Desea guardar los cambios de los parámetros de %s antes de ' +
-    'cambiar de usuario o grupo?';
-
 type
   // Undo devuelve al editor en línea el valor vigente del parámetro.
   TItemInspectorAcceso = class(TJvCustomInspectorItem);
+
+  // FZ-ISSUE-2515: enseña el modo traducido y guarda el valor de siempre.
+  TInspectorModoPrecio = class(TJvInspectorStringItem)
+  protected
+    function GetDisplayValue: string; override;
+    procedure SetDisplayValue(const Value: string); override;
+  end;
+
+function TInspectorModoPrecio.GetDisplayValue: string;
+begin
+  Result := inherited GetDisplayValue;
+  if SameText(Result, MODO_CALCULO_PRECIO_COEFICIENTE) then
+    Result := SModoPrecioCoeficiente
+  else if SameText(Result, MODO_CALCULO_PRECIO_MARGEN) then
+    Result := SModoPrecioMargen;
+end;
+
+procedure TInspectorModoPrecio.SetDisplayValue(const Value: string);
+var
+  sValor: string;
+begin
+  sValor := Value;
+  if SameText(Value, SModoPrecioCoeficiente) then
+    sValor := MODO_CALCULO_PRECIO_COEFICIENTE
+  else if SameText(Value, SModoPrecioMargen) then
+    sValor := MODO_CALCULO_PRECIO_MARGEN;
+  inherited SetDisplayValue(sValor);
+end;
 
 function ErrorNumeroParametro(
   const ANombre, ADescripcion, ATexto: string): string;
@@ -333,7 +344,9 @@ procedure TfrmMtoAppParam.InspectorAntesCrearItem(
   var ItemClass: TJvInspectorItemClass);
 begin
   if SameText(Data.Name, PARAMETRO_DEGRADADO_BORDES) then
-    ItemClass := TInspectorDegradadoBordes;
+    ItemClass := TInspectorDegradadoBordes
+  else if SameText(Data.Name, PARAMETRO_MARGEN_TARIFAS_COEFICIENTE) then
+    ItemClass := TInspectorModoPrecio;
 end;
 
 function TfrmMtoAppParam.DescripcionParametroInspector(
@@ -557,6 +570,8 @@ begin
   JvInspector1.OnKeyPress := InspectorPulsarTecla;
   FIndiceAmbito := -1;
   FIdiomaInspectorAnterior := IDIOMA_ESPANOL;
+  if Assigned(Traducciones) then
+    FIdiomaSesion := Traducciones.Idioma;
 //  JvInspector1.OnEditButtonClick := InspectorEditButtonClick;
 end;
 
@@ -658,6 +673,8 @@ begin
     end;
     Result := Result and not FNumeroInvalido;
   end;
+  if Result then
+    RestaurarIdiomaSesion;
 end;
 
 function TfrmMtoAppParam.CloseQuery: Boolean;
@@ -1079,10 +1096,13 @@ end;
 procedure TfrmMtoAppParam.AplicarIdiomaInterfaz(
   const AIdioma: string);
 var
+  aOrigenes: TArray<TOrigenInspector>;
   iFormulario: Integer;
 begin
   if Assigned(Traducciones) then
   begin
+    // Las marcas de origen se reconocen por su texto: se leen antes.
+    aOrigenes := OrigenesParametros;
     Traducciones.EstablecerIdioma(AIdioma);
     Traducciones.Recargar;
     AplicarIdiomaFastReport(Traducciones.Idioma);
@@ -1091,6 +1111,93 @@ begin
       if Screen.Forms[iFormulario] is TfrmBase then
         TfrmBase(Screen.Forms[iFormulario]).AplicarTraduccionActual;
     end;
+    PonerOrigenes(aOrigenes);
+    if Length(FAmbitos) > 0 then
+    begin
+      LlenarAmbitos(FAmbitos);
+      SeleccionarAmbitoSinEvento(FIndiceAmbito);
+    end;
+  end;
+end;
+
+// El idioma se aplica al elegirlo para poder verlo. Si no se guarda, la
+// sesión vuelve al que tenía (FZ-ISSUE-2474).
+procedure TfrmMtoAppParam.RestaurarIdiomaSesion;
+begin
+  if Assigned(Traducciones) and (FIdiomaSesion <> '') and
+     not SameText(Traducciones.Idioma, FIdiomaSesion) then
+  begin
+    FProcesandoIdioma := True;
+    try
+      try
+        AplicarIdiomaInterfaz(FIdiomaSesion);
+      except
+        on E: Exception do
+        begin
+          RegistroLog.RegistrarError(
+            'Vuelta al idioma ' + FIdiomaSesion + ': ' + E.Message);
+          ShowMessage_fza(Format(
+            SErrorSeleccionIdiomaNoAplicado,
+            [FIdiomaSesion, E.Message]));
+        end;
+      end;
+    finally
+      FProcesandoIdioma := False;
+    end;
+  end;
+end;
+
+function TfrmMtoAppParam.OrigenesParametros: TArray<TOrigenInspector>;
+var
+  aParametros: TArray<TParamInfo>;
+  i: Integer;
+  oItem: TJvCustomInspectorItem;
+begin
+  Result := nil;
+  if Assigned(FParametrosEdicion) then
+  begin
+    aParametros := FParametrosEdicion.ListarDefiniciones;
+    SetLength(Result, Length(aParametros));
+    for i := 0 to High(aParametros) do
+    begin
+      Result[i] := oiNinguno;
+      oItem := BuscarItemPorNombre(JvInspector1.Root,
+        aParametros[i].Nombre);
+      if Assigned(oItem) then
+        Result[i] := OrigenMostrado(oItem.DisplayName);
+    end;
+  end;
+end;
+
+procedure TfrmMtoAppParam.PonerOrigenes(
+  const AOrigenes: TArray<TOrigenInspector>);
+var
+  aParametros: TArray<TParamInfo>;
+  i: Integer;
+  oItem: TJvCustomInspectorItem;
+begin
+  if Length(AOrigenes) > 0 then
+  begin
+    aParametros := FParametrosEdicion.ListarDefiniciones;
+    for i := 0 to High(AOrigenes) do
+    begin
+      oItem := BuscarItemPorNombre(JvInspector1.Root,
+        aParametros[i].Nombre);
+      if Assigned(oItem) then
+        PonerOrigen(oItem, AOrigenes[i]);
+    end;
+  end;
+end;
+
+procedure TfrmMtoAppParam.LlenarAmbitos(
+  const AOpciones: TAmbitosAppParam);
+begin
+  cmbGrupoUsuario.Properties.OnChange := nil;
+  try
+    FAmbitos := PrepararAmbitos(cmbGrupoUsuario.Properties.Items,
+      IdentidadSesion.Usuario, IdentidadSesion.Grupo, oAll, AOpciones);
+  finally
+    cmbGrupoUsuario.Properties.OnChange := cmbGrupoUsuarioPropertiesChange;
   end;
 end;
 
@@ -1310,8 +1417,8 @@ procedure TfrmMtoAppParam.GetModosCalculoPrecioList(
   Sender: TJvCustomInspectorItem; Strings: TStrings);
 begin
   Strings.Clear;
-  Strings.Add(MODO_CALCULO_PRECIO_MARGEN);
-  Strings.Add(MODO_CALCULO_PRECIO_COEFICIENTE);
+  Strings.Add(SModoPrecioMargen);
+  Strings.Add(SModoPrecioCoeficiente);
 end;
 
 procedure TfrmMtoAppParam.GetMotoresBaseDatosList(
@@ -1843,6 +1950,8 @@ begin
     FParametrosEdicion.Recargar(
       IdentidadSesion.Usuario,
       IdentidadSesion.Grupo);
+    if Assigned(Traducciones) then
+      FIdiomaSesion := Traducciones.Idioma;
     // El degradado de los bordes sí cambia en caliente, en todas las
     // ventanas abiertas.
     for I := 0 to Screen.FormCount - 1 do
@@ -2012,8 +2121,7 @@ begin
   Opciones := nil;
   if IdentidadSesion.GrupoRaiz = 'S' then
     Opciones := FRepositorioPersistencia.ListarAmbitos;
-  FAmbitos := PrepararAmbitos(cmbGrupoUsuario.Properties.Items,
-    IdentidadSesion.Usuario, IdentidadSesion.Grupo, oAll, Opciones);
+  LlenarAmbitos(Opciones);
   btnChangeId.Visible := False;
   cmbGrupoUsuario.Visible := True;
   cmbGrupoUsuario.Properties.OnChange := nil;

@@ -443,7 +443,8 @@ begin
     Format(SPreguntaBorrarFactura, [ASerie, ANumero]),
     mtConfirmation,
     [mbYes, mbNo],
-    0) = mrYes;
+    0,
+    mbNo) = mrYes;
 end;
 
 end.

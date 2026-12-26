@@ -601,6 +601,24 @@ begin
     AConfig.PrefijoLineas + ' LIMIT 1), ' + AAtributo + ')';
 end;
 
+// Valor de un atributo de la línea. Recién metida en vista SKU aún no los
+// tiene separados: se toman de su SKU (FZ-ISSUE-2129).
+function AtributoLinea(const AConfig: TConfiguracionDocumento;
+  AIndice: Integer): string;
+var
+  sArticulo, sResto, sSku: string;
+begin
+  sArticulo := 'L.CODIGO_ART_' + AConfig.PrefijoLineas;
+  sSku := 'L.CODIGO_UNIDAD_' + AConfig.PrefijoLineas;
+  sResto := 'SUBSTRING(' + sSku + ', CHAR_LENGTH(' + sArticulo + ') + 2)';
+  Result := Format('(CASE WHEN COALESCE(TRIM(L.ATTR1_VALOR_%0:s), '''') = ' +
+    ''''' AND LEFT(%1:s, CHAR_LENGTH(%2:s) + 1) = CONCAT(%2:s, ''/'') ' +
+    'AND CHAR_LENGTH(%3:s) - CHAR_LENGTH(REPLACE(%3:s, ''/'', '''')) >= ' +
+    '%4:d THEN SUBSTRING_INDEX(SUBSTRING_INDEX(%3:s, ''/'', %5:d), ' +
+    '''/'', -1) ELSE L.ATTR%5:d_VALOR_%0:s END)',
+    [AConfig.PrefijoLineas, sSku, sArticulo, sResto, AIndice - 1, AIndice]);
+end;
+
 // Variante en el orden de atributos de la variacion (ATTR1..ATTR5, p. ej.
 // color / talla). En una linea con varias tallas se omite el valor que
 // es una de esas tallas: va en el desglose.
@@ -612,8 +630,7 @@ begin
   Result := 'CONCAT_WS('' / ''';
   for iAtributo := 1 to 5 do
   begin
-    sAtributo := 'L.ATTR' + IntToStr(iAtributo) + '_VALOR_' +
-      AConfig.PrefijoLineas;
+    sAtributo := AtributoLinea(AConfig, iAtributo);
     Result := Result + ', CASE WHEN ' + VariasTallas(AConfig) +
       ' AND EXISTS (SELECT 1' + CeldasLinea(AConfig) + ' AND V.AV = ' +
       sAtributo + ') THEN NULL ELSE NULLIF(TRIM(' +
@@ -658,10 +675,12 @@ begin
   sPrecio := PrecioLinea(AConfig);
   sTotal := 'ROUND(CANTIDAD' + sSufijo + ' * ' + sPrecio + ', 2)';
   // El total guardado es el de la pantalla y lleva el ajuste de céntimos
-  // que cuadra las líneas con la base.
+  // que cuadra las líneas con la base. Se redondea porque los pedidos de
+  // las tiendas en línea lo guardan con seis decimales.
   if (AConfig.Sentido = sdVenta) and
-     (AConfig.TipoDocumento = tdPresupuesto) then
-    sTotal := 'COALESCE(TOTAL' + sSufijo + ', ' + sTotal + ')';
+     (AConfig.TipoDocumento in [tdPresupuesto, tdPedido, tdAlbaran]) then
+    sTotal := 'COALESCE(NULLIF(ROUND(TOTAL' + sSufijo + ', 2), 0), ' +
+      sTotal + ')';
   sDescuento := '';
   if (AConfig.Sentido = sdVenta) and
     (AConfig.TipoDocumento in [tdPresupuesto, tdPedido]) then

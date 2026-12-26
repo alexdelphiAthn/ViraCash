@@ -129,9 +129,6 @@ uses
   inLibPresentacionDocumento,
   UniDataComprasSesionesOperaciones;
 
-resourcestring
-  STituloBuscarProveedoresSesionCompra = 'Busqueda de proveedores';
-
 const
   // Eje de variacion de color en fza_atributos_valores.
   cIdVaColor = 'CO';

@@ -56,12 +56,13 @@ type
 
     procedure FormCreate(Sender: TObject);
     procedure chkSoloNegativosClick(Sender: TObject);
+    procedure chkSoloConStockPropertiesChange(Sender: TObject);
 
   protected
     FResultadoInv : TAddBlockInventarioResult;
     FEmpresa, FAlmacen, FSerie, FNro: string;
     FSoloConStockAnterior: Boolean;
-    FNotaCargaNormal: string;
+    procedure ActualizarNotaCarga;
 
     function RecogerFiltros: TFiltrosCargaMasivaArticulos; override;
 
@@ -162,7 +163,6 @@ begin
   // En inventario el stock importa siempre — lo activamos por defecto
   chkSoloConStock.Checked := True;
 
-  FNotaCargaNormal := lblNotaCarga.Caption;
   FResultadoInv.Aceptado := False;
 end;
 
@@ -182,6 +182,23 @@ begin
   end;
 end;
 
+// FZ-ISSUE-2586: la nota dice lo que va a entrar, como la pregunta final.
+procedure TfrmModalAddBlockInventario.ActualizarNotaCarga;
+begin
+  if chkSoloNegativos.Checked then
+    lblNotaCarga.Caption := SNotaCargaNegativos
+  else if chkSoloConStock.Checked then
+    lblNotaCarga.Caption := SNotaCargaInventarioConStock
+  else
+    lblNotaCarga.Caption := SNotaCargaInventarioTodos;
+end;
+
+procedure TfrmModalAddBlockInventario.chkSoloConStockPropertiesChange(
+  Sender: TObject);
+begin
+  ActualizarNotaCarga;
+end;
+
 procedure TfrmModalAddBlockInventario.chkSoloNegativosClick(
   Sender: TObject);
 begin
@@ -189,15 +206,14 @@ begin
   begin
     FSoloConStockAnterior := chkSoloConStock.Checked;
     chkSoloConStock.Checked := False;
-    lblNotaCarga.Caption := SNotaCargaNegativos;
     colPrevSkusConStock.Caption := SSkusNegativos;
   end
   else
   begin
     chkSoloConStock.Checked := FSoloConStockAnterior;
-    lblNotaCarga.Caption := FNotaCargaNormal;
     colPrevSkusConStock.Caption := SSkusConStock;
   end;
+  ActualizarNotaCarga;
   chkSoloConStock.Enabled := not chkSoloNegativos.Checked;
   if Assigned(DatosPreview) and DatosPreview.Active then
     DatosPreview.Close;
@@ -233,6 +249,13 @@ begin
   if chkSoloNegativos.Checked then
     Result := Format(SPreguntaConfirmarNegativos,
       [ANumPendientes, FEmpresa, FAlmacen, FSerie, FNro])
+  // FZ-ISSUE-2519: con un solo artículo, en singular.
+  else if (ANumPendientes = 1) and chkSoloConStock.Checked then
+    Result := Format(SPreguntaConfirmarUnArticuloInventarioAddBlock,
+      [FEmpresa, FAlmacen, FSerie, FNro])
+  else if ANumPendientes = 1 then
+    Result := Format(SPreguntaConfirmarUnArticuloInventarioAddBlockTodos,
+      [FEmpresa, FAlmacen, FSerie, FNro])
   else if chkSoloConStock.Checked then
     Result := Format(SPreguntaConfirmarInventarioAddBlock,
       [ANumPendientes, FEmpresa, FAlmacen, FSerie, FNro])

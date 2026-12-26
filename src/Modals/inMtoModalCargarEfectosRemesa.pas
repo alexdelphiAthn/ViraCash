@@ -122,7 +122,7 @@ type
 implementation
 
 uses
-  inLibMensajesVcl,
+  System.Types, inLibMensajesVcl,
   inLibUser, inLibGenBusq, inLibMsgVentas,
   UniDataConfiguracionPantalla;
 

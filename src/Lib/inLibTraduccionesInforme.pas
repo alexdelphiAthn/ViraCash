@@ -28,6 +28,10 @@ function ExpresionesInformeConservadas(
 // Los memos añadidos en ejecución también necesitan una fuente con CJK.
 procedure AjustarFuenteTextoInforme(AMemo: TfrxCustomMemoView);
 
+// Lo mismo si el memo enseña un dato: ATexto es un valor de ejemplo.
+procedure AjustarFuenteDatoInforme(AMemo: TfrxCustomMemoView;
+  const ATexto: string);
+
 // Pone una leyenda al pie del título del informe. Si el formato ya la
 // trae, la actualiza. Con el texto vacío, la quita.
 procedure PonerLeyendaInforme(AInforme: TfrxReport;
@@ -63,10 +67,17 @@ begin
       Exit(True);
 end;
 
+procedure AjustarFuenteDatoInforme(AMemo: TfrxCustomMemoView;
+  const ATexto: string);
+begin
+  if (AMemo <> nil) and ContieneCaracteresCjk(ATexto) then
+    AMemo.Font.Name := FUENTE_CJK;
+end;
+
 procedure AjustarFuenteTextoInforme(AMemo: TfrxCustomMemoView);
 begin
-  if (AMemo <> nil) and ContieneCaracteresCjk(AMemo.Text) then
-    AMemo.Font.Name := FUENTE_CJK;
+  if AMemo <> nil then
+    AjustarFuenteDatoInforme(AMemo, AMemo.Text);
 end;
 
 procedure PonerLeyendaInforme(AInforme: TfrxReport;
@@ -120,6 +131,20 @@ begin
   end;
 end;
 
+// Textos que el informe de los libros de IVA enseña desde una fórmula.
+function EsTextoVisibleFormula(const ARotulo: string): Boolean;
+const
+  TEXTOS: array[0..4] of string = ('IVA REPERCUTIDO (ventas)',
+    'IVA SOPORTADO (compras)', 'Recargo eq.: sin liquidación',
+    'A ingresar', 'A compensar');
+var
+  i: Integer;
+begin
+  Result := False;
+  for i := Low(TEXTOS) to High(TEXTOS) do
+    Result := Result or (ARotulo = QuotedStr(TEXTOS[i]));
+end;
+
 function ExpresionSinCambiosDeCalculo(const AOriginal,
   ATraduccion: string): Boolean;
 var
@@ -138,7 +163,10 @@ begin
         Originales[Indice].Index - 1));
       // Solo rótulos fiscales visibles conocidos. Los formatos numéricos,
       // códigos, condiciones, campos y funciones siguen siendo idénticos.
-      if TRegEx.IsMatch(Rotulo,
+      if (EsTextoVisibleFormula(Rotulo) and
+        TRegEx.IsMatch(Traducidas[Indice].Value,
+          '^''[\p{L}\s.:()（）：，]+''$')) or
+        TRegEx.IsMatch(Rotulo,
         '^''\s*(Normal\s+Base|Reducido\s+Base|Super red\.\s+Base|' +
         'IVA|RE|Retencion IRPF|CIF:)\s*''$') and
         TRegEx.IsMatch(Traducidas[Indice].Value, '^''[\p{L}\s.:]+''$') and

@@ -16,6 +16,19 @@ unit inLibMsgLogon;
 interface
 
 resourcestring
+  SAvisoReautenticacion =
+    'La sesión se cerró o quedó bloqueada. Introduzca su contraseña.';
+  SAvisoOpcionesArranqueAutomatico =
+    'Para activar «Arranque sin login», marque «Recordar Usuario» y ' +
+    '«Recordar Contraseña».';
+  SErrorConfirmarArranqueAutomatico =
+    'No se ha podido guardar el arranque automático en este perfil.';
+  SEncabezadoRestauracionCopiaSeguridadLogon =
+    '-- RESTAURACIÓN DE COPIA DE SEGURIDAD --';
+  SMensajeLicenciaEstablecida = 'Licencia establecida.';
+  SMensajeLicenciaSinNifEmpresa =
+    'No hay NIF de empresa configurado.';
+  SFormatoMensajeCopiaDemo = 'Copia DEMO. %s';
   SErrorBaseDatosAutenticacionNoDisponible =
     'La base de datos de autenticación no está disponible.';
   SErrorUsuarioInactivoLogon =
@@ -53,6 +66,14 @@ resourcestring
   SUbicacionCajaInexistente = '- Caja "%s" (almacén "%s")';
   SCaptionProcesandoProgresoLogon = 'Procesando';
   SFormatoProgresoTotalLogon = 'Total: %s / %s (%d%%)';
+  SErrorBaseSinTablasLogon =
+    'La base de datos «%s» está vacía o no es de ViraCash: le faltan ' +
+    'sus tablas.' + sLineBreak +
+    '' + sLineBreak +
+    'Pulse «Configurar Base de Datos» para comprobar el nombre o para ' +
+    'recuperar una copia de seguridad con «Restaurar Copia».';
+  STituloDesbloquearSesion =
+    'Desbloquear %s - %s';
 
 implementation
 

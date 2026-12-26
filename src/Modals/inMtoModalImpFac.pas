@@ -168,17 +168,6 @@ uses
 
 {$R TicketCaja.res}
 
-resourcestring
-  SErrorServicioCorreoFacturaNoDisponible =
-    'No está disponible el servicio de envío de facturas por correo.';
-  SInfoFacturaEnviadaCorreo =
-    'Factura enviada por correo electrónico a %s.';
-  SErrorFacturaNoEnviadaCorreo =
-    'No se pudo enviar la factura por correo electrónico.';
-  SErrorPdfTemporalCorreoFactura =
-    'No se pudo generar el PDF temporal para enviar la factura por ' +
-    'correo electrónico.';
-
 { TfrmPrintFac }
 
 procedure TfrmPrintFac.ConfigurarRotulosFacturaEmitida;

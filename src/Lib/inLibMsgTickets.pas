@@ -292,6 +292,20 @@ resourcestring
     '  Devoluciones';
   STicketNumeroOtrasOperaciones =
     '  Cobros y otras';
+  SFormatoTicketNoEncontrado =
+    'No se encuentra el formato de ticket "%s".';
+  SFormatoTicketSinPaginas =
+    'El formato de ticket "%s" no ha generado ninguna página.';
+  SAvisoTicketFastReport =
+    'No se pudo imprimir el ticket con el formato "%s": %s' + sLineBreak +
+    'Se imprime el ticket de texto.';
+  STicketTiendaArqueo = 'Tienda %s';
+  STicketTipoMixtoArqueo = 'Mixto';
+  STicketCargaPendiente = 'CARGA EN TRÁNSITO';
+  STicketRecepcionPendiente = 'PENDIENTE DE RECEPCIÓN';
+  STicketDetalleServidas = 'Servidas %s    No servidas %s';
+  STicketMotivoRechazoSolicitud = 'Motivo de rechazo %s';
+  STicketStockActualDuplicado = 'Stock actual al imprimir el duplicado';
 
 implementation
 

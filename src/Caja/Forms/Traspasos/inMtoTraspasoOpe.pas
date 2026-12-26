@@ -489,6 +489,9 @@ type
     // de DevExpress, que puede consumirlo como tecla de ayuda.
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
   public
+    // F5 también es el atajo de «Menú de Caja» en el menú principal, que lo
+    // atendía antes de que llegase a KeyDown (FZ-ISSUE-2551).
+    function IsShortCut(var Message: TWMKey): Boolean; override;
     function CloseQuery: Boolean; override;
     // Reaplicar las traducciones (cambio de idioma) devuelve los textos del
     // catálogo, que pueden traer atajos antiguos (FZ-ISSUE-339).
@@ -546,23 +549,6 @@ const
   // Espera maxima al contar los traspasos de la app: sin red la caja no
   // se puede quedar colgada al cambiar de modo.
   TIEMPO_MAXIMO_TRASPASOS_APP_MS = 3000;
-
-resourcestring
-  SAvisoSerieGenericaTraspaso =
-    'Se ha usado la serie genérica %s. Revise las series de esta tienda ' +
-    'y ejercicio en Empresas.';
-  SGrabarSinTicket = 'F11 Grabar sin ticket';
-  SDenegarSolicitud = 'F4 Denegar solicitud';
-  STotalExistencias = 'Total';
-  SJustificanteRecepcion =
-    '¿Desea el justificante de cada recepción con los artículos recibidos?';
-  SDejarRestoTransito = 'Dejar el resto en tránsito';
-  SRecepcionParcial =
-    'Recepción parcial de %s. Operaciones %s. El resto sigue en tránsito.';
-  SAvisoPermisoTransito =
-    'Para devolver, cambiar el destino o dar por perdida una carga ' +
-    'necesita el permiso caja.transito.desbloquear.';
-  SAtajosDeEstaVentana = '  (atajos de esta ventana)';
 
 const
   ALTO_CABECERA_NORMAL_96_DPI = 89;
@@ -659,9 +645,9 @@ begin
     TextoBotonConAtajo(btnModoSolicitar.Caption, 'F6');
   btnModoAtender.Caption :=
     TextoBotonConAtajo(btnModoAtender.Caption, 'F7');
-  btnF11.Caption := SGrabarSinTicket;
+  btnF11.Caption := SCaptionGrabarTraspasoSinTicket;
   if FModo = mtAtender then
-    btnF8.Caption := SDenegarSolicitud
+    btnF8.Caption := SCaptionDenegarSolicitudTraspaso
   else
     btnF8.Caption := 'F8 ' + Trim(
       StringReplace(SCaptionMenuBorrarLinea, '&', '', [rfReplaceAll]));
@@ -1723,7 +1709,7 @@ begin
         FStockView.Columns[i].DataBinding.FieldName);
       if Assigned(Fld) and (SameText(Fld.FieldName, 'Stock_Total') or
          SameText(Fld.FieldName, 'Stock Total')) then
-        FStockView.Columns[i].Caption := STotalExistencias;
+        FStockView.Columns[i].Caption := SCaptionTotalExistenciasTraspaso;
             if (Fld <> nil) and
                (Fld.DataType in [ftSmallint, ftInteger, ftWord, ftLargeint,
                 ftFloat, ftCurrency, ftBCD, ftFMTBcd]) and
@@ -3192,7 +3178,8 @@ begin
           ShowMessage_fza(Format(SInfoCargasTransitoRecibidas,
             [Length(aOperaciones), string.Join(', ', aOperaciones)]));
           if (Length(FDatos.UltimasRecepciones) > 0) and
-             (MessageDlg_fza(SJustificanteRecepcion, mtConfirmation,
+             (MessageDlg_fza(SPreguntaJustificanteRecepcionTransito,
+               mtConfirmation,
                [mbYes, mbNo], 0) = mrYes) then
             for Recepcion in FDatos.UltimasRecepciones do
               TTraspasoTicket.ImprimirTraspasoDesdeBD(PreviewTicket,
@@ -3234,7 +3221,7 @@ begin
   oDialogo := TForm.CreateNew(Self);
   try
     oDialogo.Caption := Format(STituloCargasTransitoPendientes,
-      [TextoAlmacen(FAlmacen)]) + SAtajosDeEstaVentana;
+      [TextoAlmacen(FAlmacen)]) + SSufijoAtajosVentanaTransito;
     DimensionarModal(oDialogo, 900, 420);
     oDialogo.OnKeyDown := ModalRecepcionTransitoKeyDown;
     oPanelBotones := CrearPanelBotonesSolicitudes(oDialogo);
@@ -3379,7 +3366,7 @@ begin
       // FZ-ISSUE-923: una carga en transito la recibe la caja del destino;
       // un almacen de taras no tiene caja y solo admite traspaso directo.
       Result := False;
-      ShowMessage_fza(SErrorNuevoDestinoTransitoNoValido);
+      ShowMessage_fza(SErrorTransitoDestinoTaras);
     end
     else
     begin
@@ -3592,7 +3579,7 @@ begin
         Linea.CantidadDeteriorada - Linea.CantidadPerdida > 0.0000005 then
         Parcial := True;
     if Parcial then
-      ShowMessage_fza(Format(SRecepcionParcial,
+      ShowMessage_fza(Format(SInfoRecepcionParcialTransito,
         [ACarga.Documento, string.Join(', ', aOperaciones)]))
     else
       ShowMessage_fza(Format(SInfoCargaTransitoRecibidaIncidencias,
@@ -3679,7 +3666,7 @@ begin
   FCasillaParcial.Parent := oPanel;
   FCasillaParcial.SetBounds(EscalarCaja(Self, 320), EscalarCaja(Self, 8),
     EscalarCaja(Self, 320), EscalarCaja(Self, 24));
-  FCasillaParcial.Caption := SDejarRestoTransito;
+  FCasillaParcial.Caption := SCaptionDejarRestoTransito;
   FCasillaParcial.Transparent := True;
   FCasillaParcial.Checked := False;
   FCasillaIncidenciasReparto.Properties.OnEditValueChanged :=
@@ -4077,13 +4064,13 @@ begin
   oDialogo := TForm.CreateNew(Self);
   try
     oDialogo.Caption := Format(STituloCargasEnviadasTransito,
-      [TextoAlmacen(FAlmacen)]) + SAtajosDeEstaVentana;
+      [TextoAlmacen(FAlmacen)]) + SSufijoAtajosVentanaTransito;
     DimensionarModal(oDialogo, 1100, 420);
     if not FPuedeDesbloquearTransito then
     begin
       Aviso := TcxLabel.Create(oDialogo);
       Aviso.Parent := oDialogo;
-      Aviso.Caption := SAvisoPermisoTransito;
+      Aviso.Caption := SAvisoPermisoDesbloquearTransito;
       Aviso.Properties.WordWrap := True;
       Aviso.Align := alTop;
     end;
@@ -5407,18 +5394,7 @@ begin
   AbrirHistoricoSolicitudes(AAlmacen, ATitulo);
 end;
 
-function TfrmMtoOpeTraspaso.ConfirmarStockSolicitud(
-  const AAlmacenOrigen: string): Boolean;
-var
-  sAviso: string;
-begin
-  sAviso := FDatos.ObtenerAvisoStockOrigen(AAlmacenOrigen);
-  Result := (sAviso = '') or
-    (MessageDlg_fza(sAviso + sLineBreak + SPreguntaContinuarSolicitud,
-      mtWarning, [mbYes, mbNo], 0, mbNo) = mrYes);
-end;
-
-// Una reposición puede llevar cientos de líneas: el mensaje enseña las
+// Una petición puede llevar cientos de líneas: el mensaje enseña las
 // primeras y cuántas quedan, para que los botones no se salgan de la pantalla.
 function RecortarAvisoReposicion(const AAviso: string): string;
 const
@@ -5444,6 +5420,18 @@ begin
   finally
     FreeAndNil(oLineas);
   end;
+end;
+
+function TfrmMtoOpeTraspaso.ConfirmarStockSolicitud(
+  const AAlmacenOrigen: string): Boolean;
+var
+  sAviso: string;
+begin
+  sAviso := RecortarAvisoReposicion(
+    FDatos.ObtenerAvisoStockOrigen(AAlmacenOrigen));
+  Result := (sAviso = '') or
+    (MessageDlg_fza(sAviso + sLineBreak + SPreguntaContinuarSolicitud,
+      mtWarning, [mbYes, mbNo], 0, mbNo) = mrYes);
 end;
 
 function TfrmMtoOpeTraspaso.ConfirmarReposicion(
@@ -5835,6 +5823,20 @@ begin
     EmitirReposicion
   else
     EjecutarTraspaso(True);
+end;
+
+function TfrmMtoOpeTraspaso.IsShortCut(var Message: TWMKey): Boolean;
+var
+  Tecla: Word;
+begin
+  Result := inherited IsShortCut(Message);
+  if not Result and (Message.CharCode = VK_F5) and
+     (KeyDataToShiftState(Message.KeyData) = []) then
+  begin
+    Tecla := Message.CharCode;
+    KeyDown(Tecla, []);
+    Result := True;
+  end;
 end;
 
 procedure TfrmMtoOpeTraspaso.KeyDown(var Key: Word; Shift: TShiftState);

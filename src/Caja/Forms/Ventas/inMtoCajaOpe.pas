@@ -91,6 +91,8 @@ const
   WM_AVISO_TARIFA_DEFECTO_CAJA = WM_APP + 111;
   // La busqueda modal se abre cuando termina la apertura del combo.
   WM_BUSCAR_ARTICULO_VACIO_CAJA = WM_APP + 112;
+  // FZ-ISSUE-2078: Intro con la lista de sugerencias abierta.
+  WM_CONFIRMAR_ARTICULO_CAJA = WM_APP + 113;
 type
   TServiciosLecturaOperacionCaja = record
     ConsultaStock: IResultadoConsultaCaja;
@@ -583,6 +585,7 @@ type
     procedure AplicarEstiloCaja;
     procedure AplicarTarifaCaja(const ASolicitada: string);
     function ConfirmarCodigoCliente(const ACodigo: string): Boolean;
+    function CarnetSinLeer(const ACliente: string): Boolean;
     function CodigoClienteAsignado: string;
     function CodigoClientePendiente: Boolean;
     procedure MostrarModoCuentaCliente(AActivar: Boolean);
@@ -638,6 +641,9 @@ type
     procedure WMAvanzarAtribCaja(var Msg: TMessage);
                                        message WM_AVANZAR_ATRIB_CAJA;
     procedure EnfocarAtributoPendiente(AOrden: Integer);
+    function ListaArticulosAbierta: Boolean;
+    procedure WMConfirmarArticulo(var Msg: TMessage);
+                                  message WM_CONFIRMAR_ARTICULO_CAJA;
     procedure WMAbrirPopupAv(var Msg: TMessage);
                                        message WM_ABRIR_POPUP_AV;
     procedure WMConfirmarAtribCaja(var Msg: TMessage);
@@ -2087,6 +2093,34 @@ begin
   FEditorLineas.EnfocarArticulo;
 end;
 
+function TfrmMtoOpeCaja.ListaArticulosAbierta: Boolean;
+var
+  Edicion: TcxGridEditingController;
+begin
+  Edicion := tvLineasOpe.Controller.EditingController;
+  Result := Edicion.IsEditing and (Edicion.EditingItem = tvArticulo) and
+    (Edicion.Edit is TcxCustomDropDownEdit) and
+    TcxCustomDropDownEdit(Edicion.Edit).DroppedDown;
+end;
+
+// El desplegable se queda con el Intro que lo cierra y la rejilla no se
+// entera: el código quedaba escrito y sin cargar. Cerrado ya, se confirma
+// como cualquier otro Intro.
+procedure TfrmMtoOpeCaja.WMConfirmarArticulo(var Msg: TMessage);
+var
+  Edicion: TcxGridEditingController;
+  Tecla: Word;
+begin
+  Edicion := tvLineasOpe.Controller.EditingController;
+  if Edicion.IsEditing and (Edicion.EditingItem = tvArticulo) and
+     not ListaArticulosAbierta then
+  begin
+    Tecla := VK_RETURN;
+    cxGrid1DBTableView1EditKeyDown(tvLineasOpe, tvArticulo, Edicion.Edit,
+      Tecla, []);
+  end;
+end;
+
 procedure TfrmMtoOpeCaja.WMAbrirPopupAv(var Msg: TMessage);
 begin
   FEditorLineas.AbrirPopupAtributo;
@@ -2216,7 +2250,6 @@ begin
   lblTipoRectificativa.Visible := False;
   EstilarCampoCaja(lblTipoRectificativa, 17, True);
   lblTipoRectificativa.Style.BorderColor := TColoresCaja.Actuales.Acento;
-  lblTipoRectificativa.Style.TextColor := TColoresCaja.Actuales.Acento;
 
   if Assigned(DatosCaja) then
   begin
@@ -3056,7 +3089,16 @@ begin
   CodigoInput := VarToStr(DisplayValue);
   FArticuloResueltoEdicion := '';
   FMotivoRechazoArticulo := AvisoCodigoManual(CodigoInput);
-  if (FMotivoRechazoArticulo = '') and
+  if Trim(CodigoInput) = '' then
+  begin
+    // FZ-ISSUE-2434: una celda vacía no se busca ni frena el cobro. La
+    // línea que ya tenía artículo lo conserva (se quita con F8).
+    tmrBusq.Enabled := False;
+    DisplayValue := DatosCaja.cdsLineas.FieldByName(
+      'CODIGO_ART_FACLIN').AsString;
+    Error := False;
+  end
+  else if (FMotivoRechazoArticulo = '') and
      RellenarDatosArticuloEnDataset(CodigoInput) then
   begin
     CodigoPadre  := DatosCaja.cdsLineas.FieldByName(
@@ -3938,7 +3980,9 @@ begin
         DatosCaja.OnAtributoPendiente(Pendiente);
     end;
   end;
-  if AAllow and (DatosCaja.cdsLineas.State = dsInsert) then
+  // FZ-ISSUE-2427: otra celda de la misma línea nueva no la abandona.
+  if AAllow and (DatosCaja.cdsLineas.State = dsInsert) and
+     (ARecord <> Sender.Controller.FocusedRecord) then
   begin
     CodArticulo := DatosCaja.cdsLineas.FieldByName(
                                       'CODIGO_ART_FACLIN').AsString;
@@ -4003,6 +4047,25 @@ begin
     begin
       // No permitimos tocar absolutamente nada de la línea del abono
       AAllow := False;
+    end;
+    // FZ-ISSUE-2435: el editor enseñaría el código interno del ajuste.
+    if (AItem = tvArticulo) and
+       (SameText(DatosCaja.cdsLineas.FieldByName(
+          'CODIGO_ART_FACLIN').AsString, CODIGO_AJUSTE_PROMOCION_TPV) or
+        (Assigned(Sender.Controller.FocusedRecord) and
+         Sender.Controller.FocusedRecord.IsData and
+         SameText(VarToStr(Sender.Controller.FocusedRecord.Values[
+           AItem.Index]), CODIGO_AJUSTE_PROMOCION_TPV))) then
+      AAllow := False;
+    // FZ-ISSUE-2427: sin artículo no hay nada que cambiar; se empieza por
+    // él.
+    if AAllow and (AItem <> tvArticulo) and
+       (DatosCaja.cdsLineas.State = dsInsert) and
+       (Trim(DatosCaja.cdsLineas.FieldByName(
+          'CODIGO_ART_FACLIN').AsString) = '') then
+    begin
+      AAllow := False;
+      SolicitarFocoArticuloLineaNueva;
     end;
   end;
 end;
@@ -4756,9 +4819,18 @@ begin
     ConfirmarCodigoCliente(btnCodigoCliente.Text);
 end;
 
+// FZ-ISSUE-2421: con el programa de puntos activo, solo suma la compra si
+// se ha leído el carnet.
+function TfrmMtoOpeCaja.CarnetSinLeer(const ACliente: string): Boolean;
+begin
+  Result := (ACliente <> '') and not SameText(ACliente, FClienteCarnet) and
+    LeerReglaCarnet(ConexionPrincipal, FCodigoEmpresa).Activa and
+    (CarnetDeCliente(ConexionPrincipal, ACliente) <> '');
+end;
+
 function TfrmMtoOpeCaja.ConfirmarCodigoCliente(const ACodigo: string): Boolean;
 var
-  sCodigo, sClienteCarnet, sError: string;
+  sCodigo, sClienteCarnet, sError, sAvisoCarnet: string;
   Totales: TFacturaTotales;
   Cliente: TClienteCaja;
 begin
@@ -4770,6 +4842,7 @@ begin
     sCodigo := Trim(ACodigo);
     sClienteCarnet := '';
     sError := '';
+    sAvisoCarnet := '';
     if EsCodigoCarnet(sCodigo) then
     begin
       sClienteCarnet := BuscarClienteCarnet(ConexionPrincipal, sCodigo);
@@ -4813,6 +4886,16 @@ begin
       lblNombreCliente.Caption := Cliente.RazonSocial;
       if sClienteCarnet <> '' then
         FClienteCarnet := sClienteCarnet;
+      if FClienteCarnet <> '' then
+        lblNombreCliente.Caption := Cliente.RazonSocial + ' · ' +
+          SCaptionCarnetLeido
+      else if CarnetSinLeer(sCodigo) then
+      begin
+        lblNombreCliente.Caption := Cliente.RazonSocial + ' · ' +
+          SCaptionCarnetSinLeer;
+        sAvisoCarnet := Format(SAvisoClienteConCarnet,
+          [Cliente.RazonSocial]);
+      end;
       // El cliente de Varios no tiene cuenta. Sus apartados se completan
       // por F4 con el ticket.
       if (Cliente.EsClienteVarios <> 'S') and
@@ -4855,6 +4938,8 @@ begin
       end;
     end;
     Result := True;
+    if sAvisoCarnet <> '' then
+      ShowMessageDiferido_fza(sAvisoCarnet);
   finally
     try
       btnCodigoCliente.EditValue := CodigoClienteAsignado;
@@ -6010,8 +6095,8 @@ begin
   EstilarCampoCaja(lblNombreCliente, 17);
   EstilarCampoCaja(lblTarifa, 14);
   EstilarCampoCaja(lblFechaCaja, 14);
+  // FZ-ISSUE-2443: el texto, con el color normal; el de acento no se leía.
   EstilarCampoCaja(lblTipoRectificativa, 17, True);
-  lblTipoRectificativa.Style.TextColor := TColoresCaja.Actuales.Acento;
   lblTipoRectificativa.Style.BorderColor := TColoresCaja.Actuales.Acento;
   Estilo.EstilarRejilla(tvLineasOpe);
   Estilo.EstilarRejilla(dbtvStock);
@@ -6223,6 +6308,8 @@ begin
   // El lector resetea su estado, captura si la rejilla editaba y cierra la
   // lectura por velocidad (consume el VK_RETURN si era una rafaga del lector).
   FEntrada.Lector.KeyDown(Key, Shift);
+  if (Key = VK_RETURN) and (Shift = []) and ListaArticulosAbierta then
+    PostMessage(Handle, WM_CONFIRMAR_ARTICULO_CAJA, 0, 0);
   if (Key = VK_F5) then
   begin
     Key := 0;

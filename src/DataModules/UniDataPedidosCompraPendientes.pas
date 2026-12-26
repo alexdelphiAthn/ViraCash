@@ -379,7 +379,9 @@ begin
   end;
 end;
 
-// Recalcula ESTADO_PEDC en funcion de la cantidad pendiente total.
+// Recalcula ESTADO_PEDC en funcion de la cantidad pendiente total. Lo
+// pendiente se mide línea a línea: lo recibido de más en una no completa
+// otra (FZ-ISSUE-2415).
 // Reglas:
 //   * Pedido sin lineas o cancelado por el usuario: no se toca.
 //   * Recibido por completo: RECIBIDO; si está facturado, FACTURADO.
@@ -390,7 +392,7 @@ procedure RecalcularEstadoPedido(AConn: TUniConnection;
                                         AUsuario: string);
 var
   q: TUniQuery;
-  rPedida, rRecibida: Double;
+  rPedida, rRecibida, rPendiente: Double;
   sEstado, sEstadoActual: string;
 begin
   q := TUniQuery.Create(nil);
@@ -398,7 +400,9 @@ begin
     q.Connection := AConn;
     q.SQL.Text :=
       'SELECT IFNULL(SUM(CANTIDAD_PEDCLIN),0)           AS PEDIDA, ' +
-      '       IFNULL(SUM(CANTIDAD_RECIBIDA_PEDCLIN),0)  AS RECIBIDA ' +
+      '       IFNULL(SUM(CANTIDAD_RECIBIDA_PEDCLIN),0)  AS RECIBIDA, ' +
+      '       IFNULL(SUM(GREATEST(CANTIDAD_PEDCLIN - ' +
+      '         IFNULL(CANTIDAD_RECIBIDA_PEDCLIN,0),0)),0) AS PENDIENTE ' +
       '  FROM fza_pedidos_compra_lineas ' +
       ' WHERE SERIE_PEDC_PEDCLIN  = :s ' +
       '   AND NUMERO_PEDC_PEDCLIN = :n';
@@ -407,6 +411,7 @@ begin
     q.Open;
     rPedida   := q.FieldByName('PEDIDA').AsFloat;
     rRecibida := q.FieldByName('RECIBIDA').AsFloat;
+    rPendiente := q.FieldByName('PENDIENTE').AsFloat;
     q.Close;
     q.SQL.Text :=
       'SELECT ESTADO_PEDC FROM fza_pedidos_compra ' +
@@ -424,7 +429,7 @@ begin
       begin
         if rPedida <= 0 then
           sEstado := 'ABIERTO'
-        else if rRecibida + 0.000001 >= rPedida then
+        else if rPendiente <= 0.000001 then
         begin
           sEstado := 'RECIBIDO';
           if PedidoCompraFacturado(AConn, ASeriePedc, ANumPedc) then
@@ -632,8 +637,8 @@ begin
   try
     q.Connection := AConn;
     q.SQL.Text :=
-      'SELECT IFNULL(SUM(CANTIDAD_PEDCLIN - ' +
-      '              IFNULL(CANTIDAD_RECIBIDA_PEDCLIN,0)),0) AS PEND ' +
+      'SELECT IFNULL(SUM(GREATEST(CANTIDAD_PEDCLIN - ' +
+      '         IFNULL(CANTIDAD_RECIBIDA_PEDCLIN,0),0)),0) AS PEND ' +
       '  FROM fza_pedidos_compra_lineas ' +
       ' WHERE SERIE_PEDC_PEDCLIN  = :s ' +
       '   AND NUMERO_PEDC_PEDCLIN = :n';

@@ -138,9 +138,16 @@ Su configuración ignorada por Git exige variables de proceso, activa
 `CFG_DB_SOLO_LECTURA=true` y `CFG_ACTUALIZAR_ULTIMO_LOGIN=false`.
 Esa configuración no se copia al servidor del cliente.
 
-La contraseña se compara con el MD5 heredado que ya usa ViraCash. No es un
-mecanismo moderno: el endpoint no empeora el formato existente, pero se
-recomienda migrar las contraseñas cuando la aplicación principal lo permita.
+Las contraseñas se comprueban en los dos formatos que puede haber en la base:
+el actual de ViraCash, con sal propia de cada usuario y cálculo lento
+(PBKDF2-HMAC-SHA256, valores que empiezan por `VC1$`), y el MD5 antiguo de los
+usuarios que el programa todavía no ha convertido. La cuenta tiene que ser la
+misma que hace `src/Lib/inLibClaveUsuario.pas`.
+
+> **Actualiza este servidor antes que el programa.** ViraCash convierte las
+> contraseñas en cuanto alguien inicia sesión con la versión nueva. Un servidor
+> de Control U anterior no entiende el formato nuevo y rechaza a los usuarios
+> convertidos aunque su contraseña sea correcta. Este admite los dos.
 
 Aunque el servidor esté en la LAN, se recomienda HTTPS. Con HTTP el usuario,
 la contraseña y el token pueden verse desde la red local.

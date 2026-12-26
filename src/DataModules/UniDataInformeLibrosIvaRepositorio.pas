@@ -23,7 +23,8 @@ function CrearRepositorioInformeLibrosIvaUniDAC(
 implementation
 
 uses
-  System.SysUtils, Data.DB, UniDataLibrosIvaSql, inLibLibrosIva;
+  System.SysUtils, Data.DB, UniDataLibrosIvaSql, inLibLibrosIva,
+  inLibMsgFacturas;
 
 type
   TResultadoInformeLibrosIvaUniDAC = class(
@@ -139,6 +140,16 @@ end;
 
 function TRepositorioInformeLibrosIvaUniDAC.Abrir(const ASql: string;
   const ACriterios: TCriteriosInformeLibrosIva): TUniQuery;
+
+  procedure PonerTipo(AConsulta: TUniQuery; const ACodigo: string);
+  var
+    oParametro: TUniParam;
+  begin
+    oParametro := AConsulta.FindParam('pTIPO_' + ACodigo);
+    if Assigned(oParametro) then
+      oParametro.AsString := TextoValorDocumento('TIPO_FAC', ACodigo);
+  end;
+
 begin
   Result := TUniQuery.Create(nil);
   try
@@ -155,6 +166,10 @@ begin
       Result.ParamByName('pSINFASE').AsString := 'S'
     else
       Result.ParamByName('pSINFASE').AsString := 'N';
+    PonerTipo(Result, 'NORMAL');
+    PonerTipo(Result, 'SIMPLIFICADA');
+    PonerTipo(Result, 'RECTIFICATIVA');
+    PonerTipo(Result, 'COMPRA');
     Result.Open;
   except
     FreeAndNil(Result);

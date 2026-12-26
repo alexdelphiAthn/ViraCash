@@ -12,13 +12,56 @@
 {    Apertura con el ratón de los desplegables DevExpress. La lista se pide    }
 {    con un mensaje en cola y un clic rápido en la flecha puede descartarlo:   }
 {    el campo queda azul y la lista no sale (FZ-ISSUE-1645, 2286 y 2351).      }
+{    También los botones «…» que se atienden al soltar aunque el editor haya   }
+{    perdido la pulsación por el camino (FZ-ISSUE-2275 y 2524).                }
 {******************************************************************************}
 unit inLibDesplegableRaton;
 
 interface
 
 uses
-  cxDropDownEdit;
+  System.Classes, Vcl.Controls,
+  cxContainer, cxEdit, cxButtonEdit, cxDBEdit, cxDropDownEdit;
+
+type
+  TPulsacionBoton = record
+    Boton: Integer;
+    Izquierdo: Boolean;
+    Atendida: Boolean;
+    // Se pulsó en ese botón y nadie lo ha atendido todavía.
+    function Pendiente(ABoton: Integer): Boolean;
+  end;
+
+  TBotonRatonEditProperties = class(TcxButtonEditProperties)
+  public
+    class function GetContainerClass: TcxContainerClass; override;
+  end;
+
+  // Para las columnas de una rejilla: PropertiesClass de la columna.
+  TBotonRatonEdit = class(TcxButtonEdit)
+  private
+    FPulsacion: TPulsacionBoton;
+  protected
+    procedure DoButtonClick(AButtonVisibleIndex: Integer); override;
+    procedure MouseDown(Button: TMouseButton; Shift: TShiftState;
+      X, Y: Integer); override;
+    procedure MouseUp(Button: TMouseButton; Shift: TShiftState;
+      X, Y: Integer); override;
+  public
+    class function GetPropertiesClass: TcxCustomEditPropertiesClass; override;
+  end;
+
+  // Para las fichas.
+  TBotonRatonDBEdit = class(TcxDBButtonEdit)
+  private
+    FPulsacion: TPulsacionBoton;
+  protected
+    procedure DoButtonClick(AButtonVisibleIndex: Integer); override;
+    procedure MouseDown(Button: TMouseButton; Shift: TShiftState;
+      X, Y: Integer); override;
+    procedure MouseUp(Button: TMouseButton; Shift: TShiftState;
+      X, Y: Integer); override;
+  end;
 
 // Si al soltar la flecha la lista no se ha abierto, la abre. Respeta los
 // eventos que ya tuviera el editor. Llamar una vez, tras prepararlo.
@@ -27,7 +70,7 @@ procedure AsegurarAperturaConRaton(AEditor: TcxCustomDropDownEdit);
 implementation
 
 uses
-  Winapi.Windows, System.Classes, System.Types, Vcl.Controls, Vcl.ExtCtrls;
+  Winapi.Windows, System.Types, Vcl.ExtCtrls;
 
 const
   // El clic que cierra la lista llega al editor justo después del cierre.
@@ -136,6 +179,90 @@ end;
 procedure AsegurarAperturaConRaton(AEditor: TcxCustomDropDownEdit);
 begin
   TAperturaConRaton.Crear(AEditor);
+end;
+
+{ TPulsacionBoton }
+
+function TPulsacionBoton.Pendiente(ABoton: Integer): Boolean;
+begin
+  Result := Izquierdo and not Atendida and (ABoton >= 0) and
+    (ABoton = Boton);
+end;
+
+{ TBotonRatonEditProperties }
+
+class function TBotonRatonEditProperties.GetContainerClass:
+  TcxContainerClass;
+begin
+  Result := TBotonRatonEdit;
+end;
+
+{ TBotonRatonEdit }
+
+class function TBotonRatonEdit.GetPropertiesClass:
+  TcxCustomEditPropertiesClass;
+begin
+  Result := TBotonRatonEditProperties;
+end;
+
+procedure TBotonRatonEdit.DoButtonClick(AButtonVisibleIndex: Integer);
+begin
+  FPulsacion.Atendida := True;
+  inherited;
+end;
+
+procedure TBotonRatonEdit.MouseDown(Button: TMouseButton; Shift: TShiftState;
+  X, Y: Integer);
+begin
+  FPulsacion.Boton := ButtonVisibleIndexAt(Point(X, Y));
+  FPulsacion.Izquierdo := Button = mbLeft;
+  FPulsacion.Atendida := False;
+  inherited;
+end;
+
+procedure TBotonRatonEdit.MouseUp(Button: TMouseButton; Shift: TShiftState;
+  X, Y: Integer);
+var
+  iBoton: Integer;
+begin
+  inherited;
+  iBoton := ButtonVisibleIndexAt(Point(X, Y));
+  if (Button = mbLeft) and FPulsacion.Pendiente(iBoton) and Enabled and
+     ActiveProperties.Buttons[
+       ViewInfo.ButtonsInfo[iBoton].ButtonIndex].Enabled then
+    DoButtonClick(iBoton);
+  FPulsacion.Izquierdo := False;
+end;
+
+{ TBotonRatonDBEdit }
+
+procedure TBotonRatonDBEdit.DoButtonClick(AButtonVisibleIndex: Integer);
+begin
+  FPulsacion.Atendida := True;
+  inherited;
+end;
+
+procedure TBotonRatonDBEdit.MouseDown(Button: TMouseButton; Shift: TShiftState;
+  X, Y: Integer);
+begin
+  FPulsacion.Boton := ButtonVisibleIndexAt(Point(X, Y));
+  FPulsacion.Izquierdo := Button = mbLeft;
+  FPulsacion.Atendida := False;
+  inherited;
+end;
+
+procedure TBotonRatonDBEdit.MouseUp(Button: TMouseButton; Shift: TShiftState;
+  X, Y: Integer);
+var
+  iBoton: Integer;
+begin
+  inherited;
+  iBoton := ButtonVisibleIndexAt(Point(X, Y));
+  if (Button = mbLeft) and FPulsacion.Pendiente(iBoton) and Enabled and
+     ActiveProperties.Buttons[
+       ViewInfo.ButtonsInfo[iBoton].ButtonIndex].Enabled then
+    DoButtonClick(iBoton);
+  FPulsacion.Izquierdo := False;
 end;
 
 end.

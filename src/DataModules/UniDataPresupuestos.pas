@@ -278,9 +278,6 @@ begin
 end;
 
 procedure TdmPresupuestos.unqryTablaGBeforePost(DataSet: TDataSet);
-resourcestring
-  SErrorValidezPresupuesto =
-    'La fecha de validez no puede ser anterior a la del presupuesto.';
 begin
   inherited;
   // En presupuestos la ficha edita la fecha y conserva la hora anterior.
@@ -505,8 +502,6 @@ end;
 // ficha. Un código que no existe no (FZ-ISSUE-301). Solo al crearlo o al
 // cambiar el cliente.
 procedure TdmPresupuestos.ValidarClienteCabecera;
-resourcestring
-  SClienteObligatorio = 'Indique el cliente del presupuesto.';
 var
   oCampo: TField;
   sCliente: string;
@@ -520,7 +515,7 @@ begin
     sCliente := Trim(oCampo.AsString);
     if (sCliente = '') or (sCliente = '0') then
     begin
-      NotificarAdvertencia(SClienteObligatorio);
+      NotificarAdvertencia(SAvisoClientePresupuestoObligatorio);
       Abort;
     end;
     bValidar := ((unqryTablaG.State <> dsEdit) or

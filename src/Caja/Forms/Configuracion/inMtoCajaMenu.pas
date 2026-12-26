@@ -123,6 +123,7 @@ type
     procedure MostrarFechaCaja;
     function ConfirmarFechaVenta: Boolean;
     function RotuloAlmacen: string;
+    procedure MostrarUbicacionCaja;
     procedure CrearTarjetas;
     procedure MaquetarPantalla;
     procedure AjustarAltoColas;
@@ -143,6 +144,9 @@ type
       AOwner: TComponent;
       const APermisos: IPermisosAplicacion;
       const ADependencias: TDependenciasMenuCaja); reintroduce; overload;
+    // Cambiar el idioma con la ventana abierta dejaba las tarjetas en el
+    // anterior y el pie sin empresa ni caja (FZ-ISSUE-2546).
+    procedure AplicarTraduccionActual; override;
     procedure ActualizarFechaCaja(AFechaCaja: TDateTime);
     function FechaOperacionCaja(const AEmpresa, AAlmacen,
       ACaja: string): TDateTime;
@@ -585,7 +589,7 @@ begin
   else
   begin
     lblFecha.Style.TextColor := clRed;
-    lblFecha.Caption := 'Fecha de venta' + sLineBreak +
+    lblFecha.Caption := SCaptionFechaVentaCaja + sLineBreak +
       DateToStr(FFechaCaja);
   end;
 end;
@@ -595,8 +599,7 @@ begin
   Result := SameDate(FFechaCaja, Date);
   if not Result then
   begin
-    Result := MessageDlg_fza(Self, Format(
-      'Hoy es %s. ¿Deseas abrir Ventas con fecha %s?',
+    Result := MessageDlg_fza(Self, Format(SPreguntaAbrirVentasOtraFecha,
       [DateToStr(Date), DateToStr(FFechaCaja)]), mtWarning,
       [mbYes, mbNo], 0, mbNo) = mrYes;
     if not Result then
@@ -673,14 +676,44 @@ begin
   end;
 end;
 
+procedure TfrmMtoMenuCaja.MostrarUbicacionCaja;
+begin
+  lblEmpresa.Caption := Format(SCaptionEmpresaAlmacenCaja,
+    [FEmpresa, RotuloAlmacen, FCaja]);
+end;
+
+procedure TfrmMtoMenuCaja.AplicarTraduccionActual;
+var
+  oTarjeta: TTarjetaMenuCaja;
+begin
+  // El rótulo de Ventas puede enseñar la venta pendiente: se repone para
+  // que lo que se guarde sea el título ya traducido.
+  if Length(FTarjetas) > 0 then
+    lblVentas.Caption := FTituloVentas;
+  inherited;
+  // Al crear la ventana aún no hay tarjetas, y FormCreate pone los textos.
+  if Length(FTarjetas) > 0 then
+  begin
+    FTituloVentas := lblVentas.Caption;
+    for oTarjeta in FTarjetas do
+    begin
+      oTarjeta.Hint := oTarjeta.EtiquetaTitulo.Hint;
+      oTarjeta.Invalidate;
+    end;
+    calMes.ConfigurarIdioma(Traducciones);
+    MostrarFechaCaja;
+    MostrarUbicacionCaja;
+    ActualizarAvisoVentas;
+  end;
+end;
+
 procedure TfrmMtoMenuCaja.AplicarUbicacionCaja(
   const AUbicacion: TUbicacionSesion);
 begin
   FEmpresa := AUbicacion.Empresa;
   FAlmacen := AUbicacion.Almacen;
   FCaja := AUbicacion.Caja;
-  lblEmpresa.Caption := Format(SCaptionEmpresaAlmacenCaja,
-    [FEmpresa, RotuloAlmacen, FCaja]);
+  MostrarUbicacionCaja;
   RecargarCalendario;
   if Assigned(FMeteorologia) then
     FMeteorologia.EstablecerAlmacen(FEmpresa, FAlmacen);
@@ -954,7 +987,7 @@ begin
     Pendiente := BuscarOperacionCajaPendiente(Self, nil,
       FEmpresa, FAlmacen, FCaja);
     if Assigned(Pendiente) then
-      lblVentas.Caption := Format('Venta %d pendiente',
+      lblVentas.Caption := Format(STituloVentaPendienteCaja,
         [Pendiente.FormularioCaja.Tag])
     else
       lblVentas.Caption := FTituloVentas;

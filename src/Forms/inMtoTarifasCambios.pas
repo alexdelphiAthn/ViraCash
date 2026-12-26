@@ -171,6 +171,8 @@ type
     procedure ActualizarTarifaAnterior;
     procedure cbbTarifaAnteriorChange(Sender: TObject);
     procedure CrearColumnasCabecera;
+    procedure TextoTarifaLista(Sender: TcxCustomGridTableItem;
+      ARecordIndex: Integer; var AText: string);
     procedure CrearColumnasLineas;
     function  Esc(AValor: Integer): Integer;
     function  AnchoTexto(const ATexto: string): Integer;
@@ -303,15 +305,6 @@ uses
   inMtoModalArtTar, inLibDevExp, inLibMsgComun;
 
 {$R *.dfm}
-
-resourcestring
-  SIncluirEnTarifa = 'Incluir en tarifa';
-  SPreguntaCalcularIncluidas =
-    'No hay filas marcadas. ¿Calcular las %d líneas incluidas que ' +
-    'cumplen el filtro actual?';
-  SAvisoLineaSinProveedorPrincipal =
-    'El artículo de la línea no tiene proveedor principal.';
-  SAvisoLineaSinFamilia = 'El artículo de la línea no tiene familia.';
 
 const
   FMT_EUROS = ',0.00 ' + #8364 + ';-,0.00 ' + #8364;
@@ -1951,7 +1944,26 @@ begin
   end;
 end;
 
+// La sesión guarda el código de la tarifa; la Lista enseña su nombre, como
+// la ficha (FZ-ISSUE-2579).
+procedure TfrmMtoTarifasCambios.TextoTarifaLista(
+  Sender: TcxCustomGridTableItem; ARecordIndex: Integer; var AText: string);
+begin
+  if Assigned(dmmTarifasCambios) then
+    AText := dmmTarifasCambios.NombreTarifa(AText);
+end;
+
 procedure TfrmMtoTarifasCambios.CrearColumnasCabecera;
+
+  procedure ColumnaTarifa(const ACampo: string; ATitulo: PResStringRec);
+  var
+    oColumna: TcxGridDBColumn;
+  begin
+    oColumna := CrearColumna(cxGrdDBTabPrin, ACampo, ATitulo, 120);
+    oColumna.OnGetDataText := TextoTarifaLista;
+    oColumna.Options.SortByDisplayText := isbtOn;
+  end;
+
 begin
   if cxGrdDBTabPrin.ColumnCount = 0 then
   begin
@@ -1959,11 +1971,10 @@ begin
     CrearColumna(cxGrdDBTabPrin, 'NOMBRE_TARC', @SCaptionCambioTarifaNombre, 220);
     CrearColumna(cxGrdDBTabPrin, 'FECHA_TARC', @SCaptionCambioTarifaFecha, 90);
     CrearColumna(cxGrdDBTabPrin, 'ESTADO_TARC', @SCaptionCambioTarifaEstado, 100);
-    CrearColumna(cxGrdDBTabPrin, 'CODIGO_TAR_ORIGEN_TARC',
-                 @SCaptionCambioTarifaOrigen, 120);
-    CrearColumna(cxGrdDBTabPrin, 'CODIGO_TAR_DESTINO_TARC',
-                 @SCaptionCambioTarifaDestino, 120);
-    CrearColumna(cxGrdDBTabPrin, 'TIPO_APLICACION_TARC', @SCaptionCambioAplicacion, 150);
+    ColumnaTarifa('CODIGO_TAR_ORIGEN_TARC', @SCaptionCambioTarifaOrigen);
+    ColumnaTarifa('CODIGO_TAR_DESTINO_TARC', @SCaptionCambioTarifaDestino);
+    CrearColumna(cxGrdDBTabPrin, 'TIPO_APLICACION_TARC',
+      @SCaptionCambioAplicacion, 150);
     CrearColumna(cxGrdDBTabPrin, 'VALOR_APLICACION_TARC', @SCaptionCambioValor, 90);
   end;
 end;
@@ -1989,7 +2000,8 @@ begin
     CrearColumna(tvLineas, 'ESTADO_TARCLIN', @SCaptionCambioTarifaEstado, 90);
     CrearColumna(tvLineas, 'CODIGO_ART_TARCLIN', @SCaptionCambioArticulo, 140);
     // Casilla propia: la del margen solo selecciona líneas (FZ-ISSUE-2290).
-    oStock := CrearColumna(tvLineas, 'ESAPLICAR_TARCLIN', @SIncluirEnTarifa,
+    oStock := CrearColumna(tvLineas, 'ESAPLICAR_TARCLIN',
+      @SCaptionIncluirEnTarifaCambios,
       115);
     ColumnaSiNo(oStock);
     TcxCheckBoxProperties(oStock.Properties).ImmediatePost := True;
@@ -2147,6 +2159,7 @@ end;
 procedure TfrmMtoTarifasCambios.btnCalcularClick(Sender: TObject);
 var
   sMensaje : string;
+  sPregunta: string;
   iLineas  : Integer;
   Ids: TArray<Integer>;
 begin
@@ -2156,8 +2169,12 @@ begin
     if Length(Ids) = 0 then
     begin
       Ids := IdsIncluidasFiltradas;
+      if Length(Ids) = 1 then
+        sPregunta := SPreguntaCalcularLineaIncluida
+      else
+        sPregunta := Format(SPreguntaCalcularLineasIncluidas, [Length(Ids)]);
       if (Length(Ids) > 0) and
-         (MessageDlg_fza(Format(SPreguntaCalcularIncluidas, [Length(Ids)]),
+         (MessageDlg_fza(sPregunta,
            mtConfirmation, [mbYes, mbNo], 0, mbNo) <> mrYes) then
         Exit;
     end;
@@ -2181,12 +2198,20 @@ var
   iLineasAplicadas: Integer;
   iSalidaCambiada : Integer;
   iPrecioCero     : Integer;
+  sPregunta       : string;
 begin
-  if Assigned(dmmTarifasCambios) and GrabarCabeceraSiNecesario then
+  // FZ-ISSUE-2566: preguntaba y, tras contestar «Sí», decía que no se podía.
+  if Assigned(dmmTarifasCambios) and dmmTarifasCambios.SesionAplicada then
+    ShowMessage_fza(SErrorTarifasCambiosSesionAplicada)
+  else if Assigned(dmmTarifasCambios) and GrabarCabeceraSiNecesario then
   begin
     // Con periodos se aplican todos, no solo el que se ve.
     dmmTarifasCambios.SincronizarPeriodos;
     iLineas := dmmTarifasCambios.LineasIncluidas;
+    if iLineas = 1 then
+      sPregunta := SPreguntaAplicarLineaSesionTarifaIncluida
+    else
+      sPregunta := Format(SPreguntaAplicarSesionTarifaIncluidas, [iLineas]);
     iSalidaCambiada := dmmTarifasCambios.LineasPeriodoConSalidaCambiada;
     iPrecioCero := dmmTarifasCambios.LineasConPrecioCero;
     // Las lineas sin precio se aplican a cero junto con las demas.
@@ -2199,8 +2224,7 @@ begin
       (MessageDlg_fza(Format(SPreguntaAplicarTarifaPreciosCero,
         [iPrecioCero]), mtWarning, [mbYes, mbNo], 0, mbNo) <> mrYes) then
       Exit
-    else if MessageDlg_fza(Format(SPreguntaAplicarSesionTarifaIncluidas,
-                              [iLineas]),
+    else if MessageDlg_fza(sPregunta,
                        mtConfirmation, [mbYes, mbNo], 0) = mrYes then
     begin
       iLineasAplicadas := dmmTarifasCambios.AplicarSesionActual(sMensaje);
@@ -2208,6 +2232,9 @@ begin
         ShowMessage_fza(Format(SErrorAplicarSesionTarifa, [sMensaje]))
       else if iLineasAplicadas = 0 then
         ShowMessage_fza(SInfoSesionTarifaSinCambios)
+      else if iLineasAplicadas = 1 then
+        ShowMessage_fza(SInfoLineaSesionTarifaAplicada +
+          AvisoRebajasSinConfigurar)
       else
         ShowMessage_fza(Format(SInfoLineasSesionTarifaAplicadas,
                            [iLineasAplicadas]) + AvisoRebajasSinConfigurar);

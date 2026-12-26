@@ -78,9 +78,11 @@ type
     FOnActivarFicha: TNotifyEvent;
     FOnNotificarMensaje: TNotificarMensajeDatosEvent;
     FOnConfirmarMensaje: TConfirmarMensajeDatosEvent;
+    FConfirmandoBorrado: Boolean;
     FBorradoTransaccionPropia: Boolean;
     FVigilanteTotalLinea: TVigilanteTotalMaximoLinea;
     FCabeceraDocumento: TRegistrosDocumento;
+    FRellenandoAtributos: Boolean;
     FDetallesDocumento: TArray<TRegistrosDocumento>;
     FGuardasDocumentoInstaladas: Boolean;
     FClaveDocumentoDesactualizado: TArray<Variant>;
@@ -135,6 +137,8 @@ type
     procedure NotificarAdvertencia(const AMensaje: string);
     procedure NotificarError(const AMensaje: string);
     function SolicitarConfirmacion(const AMensaje: string): Boolean;
+    // La pantalla la muestra con «No» marcado: un Intro no borra.
+    function SolicitarConfirmacionBorrado(const AMensaje: string): Boolean;
     procedure EjecutarContadorDocumento(AProcedimiento: TUniStoredProc);
     procedure ConfigurarCabeceraDocumento(const ATabla, AClaves: string;
       AReleerTrasGrabar: Boolean = False;
@@ -213,6 +217,8 @@ type
     // para cablear los MasterSource de sus detalles.
     procedure AsignarMaestroCabecera(ADataSource: TDataSource); virtual;
     function UsaCambiosDiferidos: Boolean; virtual;
+    // Se están completando color y talla: no es un cambio del documento.
+    property RellenandoAtributos: Boolean read FRellenandoAtributos;
     // Rellena los atributos de las líneas a partir de su SKU. El usuario no
     // ha tocado nada: si las líneas se graban con el documento, no quedan
     // como cambios pendientes (FZ-ISSUE-2349).
@@ -241,6 +247,7 @@ type
       read FOnNotificarMensaje write FOnNotificarMensaje;
     property OnConfirmarMensaje: TConfirmarMensajeDatosEvent
       read FOnConfirmarMensaje write FOnConfirmarMensaje;
+    property ConfirmandoBorrado: Boolean read FConfirmandoBorrado;
     function CrearConexionTrabajo(
       AOwner: TComponent;
       AUso: TUsoConexionTrabajo
@@ -928,6 +935,17 @@ begin
       'Confirmación de datos sin presentador: ' + AMensaje);
 end;
 
+function TdmBase.SolicitarConfirmacionBorrado(
+  const AMensaje: string): Boolean;
+begin
+  FConfirmandoBorrado := True;
+  try
+    Result := SolicitarConfirmacion(AMensaje);
+  finally
+    FConfirmandoBorrado := False;
+  end;
+end;
+
 procedure TdmBase.VigilarTotalMaximoLinea(ALineas: TUniQuery;
   const ACampoTotal: string);
 begin
@@ -1191,7 +1209,9 @@ begin
     end;
     if Assigned(Registro.AntesGrabar) then
       Registro.AntesGrabar(ADatos);
-    if ADatos <> unqryTablaG then
+    // FZ-ISSUE-2440: al mirar un documento solo se completan en pantalla
+    // las tallas y colores; el almacén se comprueba al cambiarlo.
+    if (ADatos <> unqryTablaG) and not FRellenandoAtributos then
       ValidarAlmacenesDocumento(Conexion, unqryTablaG, ADatos);
   except
     if Registro.TransaccionPropia then
@@ -1830,11 +1850,20 @@ procedure TdmBase.RellenarAtributosLineas(ALineas: TUniQuery;
 var
   bHabiaCambios: Boolean;
 begin
-  bHabiaCambios := ALineas.UpdatesPending;
-  DesempaquetarAtributosLineasSku(ALineas, ASufijo,
-    TRepositorioArticulosAtributos.Create(ALineas.Connection));
-  if ALineas.CachedUpdates and not bHabiaCambios then
-    ALineas.CommitUpdates;
+  // Al refrescar el documento la cabecera avisa con las líneas cerradas.
+  if ALineas.Active then
+  begin
+    bHabiaCambios := ALineas.UpdatesPending;
+    FRellenandoAtributos := True;
+    try
+      DesempaquetarAtributosLineasSku(ALineas, ASufijo,
+        TRepositorioArticulosAtributos.Create(ALineas.Connection));
+    finally
+      FRellenandoAtributos := False;
+    end;
+    if ALineas.CachedUpdates and not bHabiaCambios then
+      ALineas.CommitUpdates;
+  end;
 end;
 
 procedure TdmBase.PrepararCambiosDocumento;

@@ -90,7 +90,7 @@ implementation
 
 uses
   System.UITypes, inLibWin, inLibMensajesVcl, inMtoModalGenPass,
-  inMtoModalCajDef, inLibMsgConfiguracion;
+  inMtoModalCajDef, inLibMsgConfiguracion, inLibClaveUsuario;
 
 {$R *.dfm}
 
@@ -153,8 +153,9 @@ begin
       if ((dsTablaG.DataSet.State <> dsInsert) and
           (dsTablaG.DataSet.State <> dsEdit)) then
         dsTablaG.DataSet.Edit;
+      // Con sal y cálculo lento (FZ-ISSUE-2537).
       dmmUsuarios.unqryTablaG.FieldByName('PASSWORD_USU').AsString :=
-        sMd5(sContrasenaNueva);
+        ProtegerClaveUsuario(sContrasenaNueva);
       // La contraseña queda en edición hasta Grabar o Cancelar.
     finally
       sContrasenaNueva := '';

@@ -107,17 +107,6 @@ uses
 
 procedure ForceReferenceToClass(C: TClass); begin end;
 
-resourcestring
-  SErrorReprogramarEfectoCambio =
-    'El efecto ya cambió o no está pendiente y sin remesar. Actualiza la lista.';
-  SErrorReprogramarSinPlazo =
-    'El ajuste necesita otro plazo pendiente de la misma factura ' +
-    'que pueda absorber la diferencia.';
-  SErrorVencimientoCompraAnterior =
-    'El vencimiento no puede ser anterior a la fecha de factura (%s).';
-  SErrorReprogramarImporte =
-    'El importe debe mantener el signo y tener como máximo dos decimales.';
-
 procedure ReprogramarEfectoCompra(AConexion: TUniConnection;
   const AUsuario: string; const ACambio: TReprogramacionEfectoCompra);
 var
@@ -167,7 +156,7 @@ var
 
 begin
   if AConexion.InTransaction then
-    raise EValidacionBBDD.Create(SErrorReprogramarEfectoCambio);
+    raise EValidacionBBDD.Create(SErrorReprogramarEfectoCompraCambiado);
 
   CambiarFecha := DateOf(ACambio.FechaNueva) <> DateOf(ACambio.FechaAnterior);
   CambiarReferencia := ACambio.ReferenciaNueva <> ACambio.ReferenciaAnterior;
@@ -177,7 +166,7 @@ begin
       (Sign(ACambio.ImporteNuevo) <> Sign(ACambio.ImporteAnterior)) or
       (Frac(ACambio.ImporteNuevo * 100) <> 0) or
       (Frac(ACambio.ImporteAnterior * 100) <> 0)) then
-    raise EValidacionBBDD.Create(SErrorReprogramarImporte);
+    raise EValidacionBBDD.Create(SErrorReprogramarImporteCompra);
 
   oLectura := TUniQuery.Create(nil);
   oEscritura := TUniQuery.Create(oLectura);
@@ -241,9 +230,9 @@ begin
       end;
       oLectura.Close;
       if not bEfectoVigente then
-        raise EValidacionBBDD.Create(SErrorReprogramarEfectoCambio);
+        raise EValidacionBBDD.Create(SErrorReprogramarEfectoCompraCambiado);
       if (dDiferencia <> 0) and (iOtroEfecto = 0) then
-        raise EValidacionBBDD.Create(SErrorReprogramarSinPlazo);
+        raise EValidacionBBDD.Create(SErrorReprogramarCompraSinPlazo);
       if iOtroEfecto <> 0 then
         ActualizarPlazo(iOtroEfecto, dNuevoOtroImporte, True);
       if (dDiferencia <> 0) or CambiarFecha or CambiarReferencia then

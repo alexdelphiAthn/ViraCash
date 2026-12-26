@@ -96,6 +96,7 @@ type
       const ACantidad: Double; AFefo: Boolean): TContextoLoteLectura;
     function ModoArticulo(const AArticulo: string): TModoTrazabilidad;
     function CompensaDevoluciones: Boolean;
+    function EsLoteReposicion(const ASku, ALote: string): Boolean;
     function LotesDevueltos(const ASku: string; ACantidad: Double;
       AExcluir: TDataSet): TArray<TAsignacionLote>;
     function UnidadesTicket(const ASku, ALote: string;
@@ -257,6 +258,16 @@ begin
     FConfig.CompensarDevoluciones();
 end;
 
+function TTrazabilidadEntradaCaja.EsLoteReposicion(
+  const ASku, ALote: string): Boolean;
+var
+  Catalogo: TLoteCatalogo;
+begin
+  Result := (Trim(ALote) <> '') and
+    FConfig.Repositorio.BuscarLote(ASku, Trim(ALote), Catalogo) and
+    Catalogo.EsReposicion;
+end;
+
 function TTrazabilidadEntradaCaja.LotesDevueltos(const ASku: string;
   ACantidad: Double; AExcluir: TDataSet): TArray<TAsignacionLote>;
 var
@@ -381,9 +392,10 @@ begin
   // en el almacén se vende con lote (neto de lo que ya lleva el ticket).
   if (FConfig.Activacion.ModoEfectivo(Datos.Modo) = mtLote) or
      ((FConfig.Activacion.ModoEfectivo(Datos.Modo) = mtNinguna) and
-      (Trim(AResolucion.Lote) = '') and
-      SalidaPideLoteReposicion(FConfig.Activacion, FConfig.Repositorio,
-        AResolucion.CodigoSku, Datos.CodigoAlmacen)) then
+      (((Trim(AResolucion.Lote) = '') and
+        SalidaPideLoteReposicion(FConfig.Activacion, FConfig.Repositorio,
+          AResolucion.CodigoSku, Datos.CodigoAlmacen)) or
+       EsLoteReposicion(AResolucion.CodigoSku, AResolucion.Lote))) then
   begin
     Lotes := FConfig.Repositorio.Disponibles(AResolucion.CodigoSku,
       Datos.CodigoAlmacen);
@@ -424,6 +436,11 @@ begin
       if (Trim(Resolucion.Lote) <> '') and
          (DisponibleLeido + 0.000001 < ACantidad) then
       begin
+        // FZ-ISSUE-2420: primero el motivo y, al aceptarlo, los demás
+        // lotes. Antes se apuntaba el agotado y se preguntaba al grabar.
+        FConfig.Avisar(Format(SAvisoLoteSinStockSuficiente,
+          [Trim(Resolucion.Lote), FormatFloat('#,##0.###',
+           DisponibleLeido)]));
         Resolucion.Lote := '';
         Resolucion.FechaCaducidad := SIN_FECHA;
         Datos.AsignarFefo := False;
@@ -661,6 +678,8 @@ procedure TTrazabilidadEntradaCaja.EscribirLote(
 var
   rAsignacion: TAsignacionLote;
 begin
+  // El lote ya está decidido: el de la etiqueta no debe volver a contar.
+  DescartarLecturaGs1;
   // Cada lectura es una unidad: la cantidad de la línea no cambia aquí.
   rAsignacion := AAsignacion;
   rAsignacion.Cantidad := 0;
@@ -986,7 +1005,7 @@ var
   CantidadNeta: Double;
 begin
   sLote := Trim(ALinea.FieldByName(CAMPO_LOTE_CAJA).AsString);
-  if (sLote = '') and TomarLecturaReposicion(
+  if (sLote = '') and not FDecisionEnCurso and TomarLecturaReposicion(
       ALinea.FieldByName(CAMPO_SKU_CAJA).AsString,
       FConfig.Repositorio, sLote) then
     ALinea.FieldByName(CAMPO_LOTE_CAJA).AsString := sLote;

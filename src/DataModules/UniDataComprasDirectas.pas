@@ -233,6 +233,35 @@ begin
     end;
 end;
 
+// Dice de qué empresa es la serie y cuáles valen (FZ-ISSUE-2593).
+procedure RechazarSerieOcupada(AConexion: TUniConnection;
+  ACabecera: TDataSet; AModalidad: TModalidadCompraDirecta;
+  const AEmpresaSerie: string);
+var
+  oSeries: TStringList;
+  sEmpresa, sSerie: string;
+begin
+  sEmpresa := Trim(ACabecera.FieldByName(fempresa).AsString);
+  sSerie := Trim(ACabecera.FieldByName(fserie).AsString);
+  if SameText(Trim(AEmpresaSerie), sEmpresa) then
+    raise EValidacionBBDD.CreateFmt(SSerieCompraCompartida, [sSerie]);
+  oSeries := TStringList.Create;
+  try
+    CargarSeriesModalidadCompra(AConexion, sEmpresa, AModalidad, oSeries,
+      ACabecera.FieldByName('CODIGO_PRV_FACC').AsString);
+    if oSeries.IndexOf(sSerie) >= 0 then
+      oSeries.Delete(oSeries.IndexOf(sSerie));
+    if oSeries.Count = 0 then
+      raise EValidacionBBDD.CreateFmt(SSerieCompraEmpresaSinSeries,
+        [sSerie, Trim(AEmpresaSerie), sEmpresa]);
+    raise EValidacionBBDD.CreateFmt(SSerieCompraOtraEmpresa,
+      [sSerie, Trim(AEmpresaSerie), sEmpresa,
+       string.Join(', ', oSeries.ToStringArray)]);
+  finally
+    FreeAndNil(oSeries);
+  end;
+end;
+
 procedure ValidarReservaSerie(AConexion: TUniConnection;
   ACabecera: TDataSet; AModalidad: TModalidadCompraDirecta);
 var
@@ -242,7 +271,8 @@ begin
   try
     oConsulta.Connection := AConexion;
     oConsulta.SQL.Text :=
-      'SELECT 1 FROM vi_empresas_series V JOIN fza_empresas_series S ' +
+      'SELECT V.CODIGO_EMP_EMPSER FROM vi_empresas_series V ' +
+      'JOIN fza_empresas_series S ' +
       'ON S.CODIGO_SERIE_EMPSER = V.CODIGO_SERIE_EMPSER ' +
       'WHERE V.EMPSER = :SERIE ' +
       'AND V.TIPO_DOC_EMPSER = ''FP'' AND ' +
@@ -250,7 +280,8 @@ begin
       '(CASE WHEN V.SUBTIPO_EMPSER IN (''AUTOFAC'', ''REAGP'') ' +
       'THEN V.SUBTIPO_EMPSER ELSE '''' END) <> :SUBTIPO OR ' +
       '(:SUBTIPO = ''AUTOFAC'' AND ' +
-      'COALESCE(S.CODIGO_PRV_EMPSER, '''') <> :PROVEEDOR)) LIMIT 1';
+      'COALESCE(S.CODIGO_PRV_EMPSER, '''') <> :PROVEEDOR)) ' +
+      'ORDER BY V.CODIGO_EMP_EMPSER = :EMPRESA LIMIT 1';
     oConsulta.ParamByName('SERIE').AsString :=
       ACabecera.FieldByName(fserie).AsString;
     oConsulta.ParamByName('EMPRESA').AsString :=
@@ -260,8 +291,8 @@ begin
       ACabecera.FieldByName('CODIGO_PRV_FACC').AsString;
     oConsulta.Open;
     if not oConsulta.IsEmpty then
-      raise EValidacionBBDD.CreateFmt(SSerieCompraCompartida,
-        [ACabecera.FieldByName(fserie).AsString]);
+      RechazarSerieOcupada(AConexion, ACabecera, AModalidad,
+        oConsulta.Fields[0].AsString);
   finally
     FreeAndNil(oConsulta);
   end;
@@ -294,10 +325,11 @@ begin
     end;
     oConsulta.Connection := AConexion;
     oConsulta.SQL.Text :=
-      'SELECT 1 FROM fza_facturas_compra WHERE SERIE_FACC = :SERIE ' +
+      'SELECT CODIGO_EMP_FACC FROM fza_facturas_compra ' +
+      'WHERE SERIE_FACC = :SERIE ' +
       'AND (MODALIDAD_FACC <> :MODALIDAD OR CODIGO_EMP_FACC <> :EMPRESA ' +
       'OR (:MODALIDAD = ''AUTOFAC'' AND CODIGO_PRV_FACC <> :PROVEEDOR)) ' +
-      'LIMIT 1';
+      'ORDER BY CODIGO_EMP_FACC = :EMPRESA LIMIT 1';
     oConsulta.ParamByName('SERIE').AsString :=
       ACabecera.FieldByName(fserie).AsString;
     oConsulta.ParamByName('MODALIDAD').AsString :=
@@ -308,8 +340,8 @@ begin
       ACabecera.FieldByName('CODIGO_PRV_FACC').AsString;
     oConsulta.Open;
     if not oConsulta.IsEmpty then
-      raise EValidacionBBDD.CreateFmt(SSerieCompraCompartida,
-        [ACabecera.FieldByName(fserie).AsString]);
+      RechazarSerieOcupada(AConexion, ACabecera, AModalidad,
+        oConsulta.Fields[0].AsString);
   finally
     FreeAndNil(oConsulta);
     FreeAndNil(oSeries);

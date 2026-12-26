@@ -53,24 +53,10 @@ function CambiaDineroArqueoVenta(AOriginal, ANuevo: Currency;
 function EsRootParaCambiarArqueo(
   const APermisos: IPermisosAplicacion): Boolean;
 
-resourcestring
-  SArqueoVentaRequiereRoot =
-    'Para cambiar el importe de una venta con arqueo cerrado se necesita ' +
-    'permiso root (administrador).';
-  SArqueoVentaSustitutivaConfirmar =
-    'La sustitutiva anula el ticket original, también su cobro, y ese ' +
-    'ticket pertenece a un arqueo cerrado. Se borrará el cierre actual ' +
-    '(%s) al guardar. Tendrá que realizar de nuevo el cierre de caja. ' +
-    '¿Desea continuar?';
-  SArqueoVentaConfirmar =
-    'El importe económico de la venta cambia y pertenece a un arqueo ' +
-    'cerrado. Se borrará el cierre actual (%s) al guardar. Tendrá que ' +
-    'realizar de nuevo el cierre de caja. ¿Desea continuar?';
-  SArqueoVentaSinConfirmar =
-    'El arqueo cerrado ha cambiado o falta confirmar su eliminación. ' +
-    'Vuelva a guardar y confirme que tendrá que repetir el cierre.';
-
 implementation
+
+uses
+  inLibMsgCaja;
 
 function CambiaDineroArqueoVenta(AOriginal, ANuevo: Currency;
   AModo: TModoCambioArqueoVenta): Boolean;

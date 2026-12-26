@@ -31,6 +31,8 @@ type
     CambiarCopiaSeguridad: TProc;
     CopiarDetalle: TProc;
     EnviarError: TProc;
+    VerPantallazo: TProc;
+    VerLog: TProc;
     SalirAplicacion: TProc;
   end;
 
@@ -45,6 +47,9 @@ type
     TextoEnviar: string;
     TextoActivarLog: string;
     TextoEnviarCopia: string;
+    TextoAdjuntarPantallazo: string;
+    TextoAdjuntarLog: string;
+    TextoVerAdjunto: string;
     PuedeEnviar: Boolean;
     Acciones: TAccionesVistaErrorAplicacion;
   end;
@@ -54,6 +59,8 @@ type
     EstadoLog: string;
     NivelEstado: TNivelEstadoVistaErrorAplicacion;
     PuedeEnviar: Boolean;
+    HayPantallazo: Boolean;
+    HayLog: Boolean;
     ActivarLogVisible: Boolean;
     ActivarLogHabilitado: Boolean;
   end;
@@ -70,6 +77,8 @@ type
     function Telefono: string;
     function Descripcion: string;
     function EnviarCopiaSeguridad: Boolean;
+    function EnviarPantallazo: Boolean;
+    function EnviarLog: Boolean;
     procedure AplicarEstado(
       const AEstado: TEstadoVistaErrorAplicacion);
   end;

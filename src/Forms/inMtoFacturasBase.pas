@@ -686,12 +686,13 @@ type
 implementation
 
 uses
-  UniDataReposicionAutomatica,
+  cxGeometry, dxCoreGraphics, UniDataReposicionAutomatica,
   inLibFormatoDocumento, UniDataFormatoDocumentoRepositorio,
   inLibMensajesVcl,
   inLibComboPais,
   inLibCalculadoraVcl,
   inLibWin,
+  UniDataFacturaRecibidaInterna,
   UniDataFacturasOperaciones, inLibMsgComun, inLibMsgFacturas,
   inLibMsgVentas,
   inLibImpuestosComun,
@@ -725,12 +726,6 @@ uses
   inLibPresentacionDocumento, inMtoModalAyudaWeb,
   inLibTrazabilidad, inLibAsignacionLoteLectura, inLibLotesLineaDocumento,
   inLibTrazabilidadDocumento, inLibTrazabilidadDocumentoUniDAC;
-
-resourcestring
-  STituloBuscarClientesBorradoresFactura =
-    'Búsqueda de Clientes en Borradores';
-  STituloBuscarEmpresasBorradoresFactura =
-    'Búsqueda de Empresas en Borradores';
 
 function CrearContextoConsolidacionFacturaVcl(
   AFormulario: TfrmMtoFacturasBase
@@ -3531,7 +3526,9 @@ begin
     'RECTIFICATIVA') then
   begin
     bAvisar := False;
-    if FacturaSinVencimientos then
+    // La factura entre empresas crea su cobro al consolidarse.
+    if FacturaSinVencimientos and
+       not EsFacturaEntreEmpresas(ConexionPrincipal, sSerie, sNumero) then
       bSeguir := MessageDlg_fza(SPreguntaConsolidarSinEfectos,
         mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes;
     if not bSeguir and tsRecibos.TabVisible then

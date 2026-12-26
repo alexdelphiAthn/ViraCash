@@ -48,7 +48,10 @@ type
     ephConError,
     // Distinto, pero el usuario no ve todo el catálogo y el procedimiento
     // (SQL SECURITY DEFINER) sí: no se puede concluir nada.
-    ephNoComparable);
+    ephNoComparable,
+    // El programa ha podido comprobarlo todo y el procedimiento no: la
+    // cuenta que lo creó no lee mysql.user (FZ-ISSUE-2552).
+    ephDefinidorSinPermiso);
 
   TResultadoIntegridad = record
     Estado: TEstadoIntegridad;
@@ -145,6 +148,10 @@ function ComprobarIntegridadEsquema(
   AIdeal: TEsquemaIdeal): TComprobacionIntegridad;
 function IntegridadPermiteArranque(
   const AComprobacion: TComprobacionIntegridad): Boolean;
+// Lo que ejecuta el administrador del servidor para que la cuenta (la que
+// devuelve CURRENT_USER) pueda comprobar los procedimientos y definidores.
+function SentenciasPermisosIntegridad(
+  const ACuenta, AVersionServidor: string): string;
 
 implementation
 
@@ -166,7 +173,24 @@ begin
     AComprobacion.Resultado.CodigoComprobado and
     (AComprobacion.Resultado.ElementosSinPermiso = 0) and
     (AComprobacion.Resultado.Procedimiento in
-      [ephNoInstalado, ephCoherente]);
+      [ephNoInstalado, ephCoherente, ephDefinidorSinPermiso]);
+end;
+
+function SentenciasPermisosIntegridad(
+  const ACuenta, AVersionServidor: string): string;
+var
+  iArroba: Integer;
+  sCuenta: string;
+  sRutinas: string;
+begin
+  iArroba := LastDelimiter('@', ACuenta);
+  sCuenta := QuotedStr(Copy(ACuenta, 1, iArroba - 1)) + '@' +
+    QuotedStr(Copy(ACuenta, iArroba + 1, MaxInt));
+  sRutinas := 'GRANT SHOW_ROUTINE ON *.* TO ';
+  if Pos('mariadb', LowerCase(AVersionServidor)) > 0 then
+    sRutinas := 'GRANT SELECT ON mysql.proc TO ';
+  Result := sRutinas + sCuenta + ';' + sLineBreak +
+    'GRANT SELECT (User, Host) ON mysql.user TO ' + sCuenta + ';';
 end;
 
 function CitarJson(const ATexto: string): string;
@@ -729,6 +753,9 @@ begin
       AResultado.Procedimiento := ephCoherente
     else if AResultado.ElementosSinPermiso > 0 then
       AResultado.Procedimiento := ephNoComparable
+    else if AResultado.ApartadosProcedimientoDistintos =
+              [ahDefinidores] then
+      AResultado.Procedimiento := ephDefinidorSinPermiso
     else
       AResultado.Procedimiento := ephDistinto;
   end;

@@ -403,10 +403,6 @@ uses
 
 {$R *.dfm}
 
-resourcestring
-  STituloBuscarArticulosDevolucionCompra = 'Búsqueda de artículos';
-  STituloBuscarSkusDevolucionCompra = 'SKUs del artículo %s';
-
 type
   TfrmMtoDevolucionesCompraInyectada = class(TfrmMtoDevolucionesCompra)
   private
@@ -1666,6 +1662,9 @@ begin
     RefrescarAlmacenesCabecera;
     ActualizarBotonesStockCompleto;
   end;
+  if Assigned(Field) and SameText(Field.FieldName, 'CODIGO_EMP_DEVC') and
+     Assigned(dmmDevolucionesCompra) then
+    dmmDevolucionesCompra.ProponerSerieAlElegirEmpresa;
   // Refrescar el rotulo del proveedor al navegar entre devoluciones
   // (Field=nil) o al cambiar CODIGO_PRV_DEVC tecleado directamente.
   if (Field = nil) or SameText(Field.FieldName, 'CODIGO_PRV_DEVC') then
@@ -1826,12 +1825,18 @@ end;
 // celda a celda (combinado con FocusCellOnTab del grid en el DFM) y lo
 // reactiva al salir. Misma logica que en Sesiones.
 procedure TfrmMtoDevolucionesCompra.cxgrdLineasDevolucionEnter(Sender: TObject);
+var
+  bEnCelda: Boolean;
 begin
+  // Antes de tocar la rejilla: ir al artículo la desplaza y el clic caería
+  // en otra celda.
+  bEnCelda := PulsandoCeldaDocumento(tvLineasDevolucion);
   inherited;
   DesactivarEnterAsTabTemporal(Sender);
   EntrarGridLineasDocumento(
     Self, FColsModoConstruido, False, FModoEntrada,
-    AsegurarPrimeraLineaDevolucionCompra, ConstruirModoEntrada);
+    AsegurarPrimeraLineaDevolucionCompra, ConstruirModoEntrada,
+    not bEnCelda);
 end;
 
 procedure TfrmMtoDevolucionesCompra.cxgrdLineasDevolucionExit(Sender: TObject);
@@ -1920,6 +1925,8 @@ begin
     FModoEntradaSel := mcsSku;
   PrepararReconstruccionModoDocumento(tvLineasDevolucion, ds,
     FModoEntrada, FTallaColumns, FAtribColumns, FColColorPivot);
+  if Assigned(FPivote) then
+    FPivote.OlvidarColumnas;
   // Solo el DESGLOSE liga columnas a ATTRn: desempaquetar SKU->ATTR
   // (columnas reales _DEVCLIN; idempotente por linea). SKU y tallas
   // horizontal derivan del propio SKU: sin posts al navegar.

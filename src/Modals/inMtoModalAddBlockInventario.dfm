@@ -39,6 +39,7 @@
     inherited chkSoloConStock: TcxCheckBox
       Left = 494
       Top = 6
+      Properties.OnChange = chkSoloConStockPropertiesChange
       ExplicitLeft = 494
       ExplicitTop = 6
     end

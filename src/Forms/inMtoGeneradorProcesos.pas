@@ -177,6 +177,7 @@ type
     procedure btnRefreshClick(Sender: TObject);
     procedure cxdbtxtdtNOMBRE_METADATOPropertiesChange(Sender: TObject);
     procedure btnVerDatosClick(Sender: TObject);
+    procedure GuardarSiTieneNombre;
     procedure btnEjecutarClick(Sender: TObject);
     procedure btnExportarExcelClick(Sender: TObject);
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
@@ -211,6 +212,7 @@ type
     procedure CrearTablaPrincipal; override;
     procedure ResetForm; override;
   protected
+    procedure PrepararGuardado; override;
     function PermitirNavegacionTeclas: Boolean; override;
   private
     FFindDialog: TFindDialog;
@@ -303,17 +305,7 @@ uses
 {$R *.dfm}
 
 resourcestring
-  SOperacionEdicionTablaProtegida = 'EDICION';
   SNombreComandoScript = 'Command%d';
-  SFaseEjecutarProceso = 'Ejecutando el proceso...';
-  STituloProcesoGenerador = 'Proceso %d';
-  SNombreComandoProceso = 'Proceso %d / Command%d';
-  SAvisoProcesoTerminado = '-- Proceso %d:';
-  SErrorProcesoGenerador = '-- [ERROR] Proceso %d: %s';
-  SAvisoMaximoProcesos = 'Ya hay %d procesos en marcha. Espere a ' +
-    'que termine alguno antes de lanzar otro.';
-  SAvisoProcesosEnMarcha = 'Hay procesos en marcha. Cancélelos o ' +
-    'espere a que terminen antes de cerrar la pantalla.';
 
 procedure TfrmMtoGeneradorProcesos.ActionCortarExecute(Sender: TObject);
 begin
@@ -1285,8 +1277,7 @@ var
   Script: string;
 begin
   inherited;
-  if dsTablaG.DataSet.State in [dsInsert, dsEdit] then
-    dsTablaG.DataSet.Post;
+  GuardarSiTieneNombre;
   if syndtEstructura.Focused then
     EditorActivo := syndtEstructura
   else
@@ -1320,11 +1311,28 @@ end;
 procedure TfrmMtoGeneradorProcesos.btnVerDatosClick(Sender: TObject);
 begin
   inherited;
-  if ((dsTablaG.DataSet.State = dsInsert) or
-      (dsTablaG.DataSet.State = dsEdit)
-     ) then
+  GuardarSiTieneNombre;
+end;
+
+// Una consulta suelta se puede ejecutar sin guardarla: hasta que tenga
+// nombre se queda en edición (FZ-ISSUE-2409).
+procedure TfrmMtoGeneradorProcesos.GuardarSiTieneNombre;
+begin
+  if (dsTablaG.DataSet.State in dsEditModes) and
+     dmmGeneradorProcesos.TieneNombre then
     dsTablaG.DataSet.Post;
- end;
+end;
+
+procedure TfrmMtoGeneradorProcesos.PrepararGuardado;
+begin
+  inherited;
+  if (dsTablaG.DataSet.State in dsEditModes) and
+     dmmGeneradorProcesos.TieneNombre and
+     dmmGeneradorProcesos.NombreRepetido and
+     (MessageDlg_fza(SPreguntaNombreProcesoRepetido, mtConfirmation,
+       [mbYes, mbNo], 0, mbNo) <> mrYes) then
+    Abort;
+end;
 
 procedure TfrmMtoGeneradorProcesos.btnRefreshClick(Sender: TObject);
 begin

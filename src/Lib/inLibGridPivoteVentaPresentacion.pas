@@ -161,6 +161,9 @@ type
     procedure AplicarVisibilidadTallas;
     procedure AplicarVisibilidadTipoCantidad;
     function ColocarAlmacenRepartido: TcxGridDBColumn;
+    procedure MostrarAlmacen(Sender: TcxCustomGridTableItem;
+      ARecord: TcxCustomGridRecord; var AText: string);
+    procedure SoltarColumnaAlmacen;
     function BloqueColumnas: TArray<TcxGridDBColumn>;
     procedure ColocarBloqueColumnas;
     procedure ActualizarCaptionsLineaActiva;
@@ -368,6 +371,7 @@ begin
     FCfg.View.OnEditKeyDown := nil;
     FCfg.View.OnFocusedRecordChanged := nil;
     FCfg.View.OnCustomDrawCell := nil;
+    SoltarColumnaAlmacen;
   end;
   if FPestanas <> nil then
     FPestanas.Ocultar;
@@ -785,6 +789,7 @@ begin
     oColumna := FCfg.View.GetColumnByFieldName(FCfg.FieldAlmacen);
   if oColumna <> nil then
   begin
+    oColumna.OnGetDisplayText := MostrarAlmacen;
     bRepartido := FModelo.Repartido;
     if bRepartido then
       Result := oColumna;
@@ -804,6 +809,28 @@ begin
       if not FAnchosInicialesPendientes then
         oColumna.ApplyBestFit;
     end;
+  end;
+end;
+
+// FZ-ISSUE-2417: la lista solo tiene los almacenes que se pueden elegir. De
+// los demás (de tránsito, inactivos o de otra empresa) se enseña el código.
+procedure TPresentacionPivoteVenta.MostrarAlmacen(
+  Sender: TcxCustomGridTableItem; ARecord: TcxCustomGridRecord;
+  var AText: string);
+begin
+  if (Trim(AText) = '') and Assigned(ARecord) and ARecord.IsData then
+    AText := VarToStr(ARecord.Values[Sender.Index]);
+end;
+
+procedure TPresentacionPivoteVenta.SoltarColumnaAlmacen;
+var
+  oColumna: TcxGridDBColumn;
+begin
+  if FCfg.FieldAlmacen <> '' then
+  begin
+    oColumna := FCfg.View.GetColumnByFieldName(FCfg.FieldAlmacen);
+    if oColumna <> nil then
+      oColumna.OnGetDisplayText := nil;
   end;
 end;
 

@@ -65,6 +65,10 @@ type
   function ResolverCallFactura(
     const AResolutor: IResolutorDestinoFactura;
     const ANumero, ASerie: string): string;
+  // Abre la factura de la fila activa. Si no hay ninguna, lo dice.
+  procedure AbrirFacturaDataSet(AOwner: TComponent;
+    const AResolutor: IResolutorDestinoFactura; ADataSet: TDataSet;
+    const ACampoSerie, ACampoNumero: string);
   // Crea el data module de la pantalla desde el registro de clases. El
   // cableado con el form (FCurrentForm, dsTablaG, SQL de perfil) vive
   // ahora en TfrmMtoGen.CrearTablaPrincipal.
@@ -579,6 +583,26 @@ begin
   Result := 'Facturas';
   if Assigned(AResolutor) then
     Result := AResolutor.Resolver(ANumero, ASerie);
+end;
+
+procedure AbrirFacturaDataSet(AOwner: TComponent;
+  const AResolutor: IResolutorDestinoFactura; ADataSet: TDataSet;
+  const ACampoSerie, ACampoNumero: string);
+var
+  sNumero: string;
+  sSerie: string;
+begin
+  sNumero := CodigoMtoDataSet(ADataSet, ACampoNumero);
+  sSerie := CodigoMtoDataSet(ADataSet, ACampoSerie);
+  if (sNumero <> '') and (sSerie <> '') then
+    ShowMto(AOwner, ResolverCallFactura(AResolutor, sNumero, sSerie),
+      sNumero + ',' + sSerie)
+  // FZ-ISSUE-2411: sin documento, el botón parecía no funcionar.
+  else if Assigned(ADataSet) and ADataSet.Active and
+          not ADataSet.IsEmpty then
+    ShowMessage_fza(SAvisoFilaSinFactura)
+  else
+    ShowMessage_fza(SAvisoListaVaciaSinDocumento);
 end;
 
 end.

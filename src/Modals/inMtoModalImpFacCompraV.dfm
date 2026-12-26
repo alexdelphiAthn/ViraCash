@@ -257,7 +257,7 @@
           AllowVectorExport = True
           Left = 0.000000000000000000
           Top = 92.000000000000000000
-          Width = 360.000000000000000000
+          Width = 280.000000000000000000
           Height = 18.000000000000000000
           DataSet = dmFacturasCompra.fxdsCabFacc
           DataSetName = 'Factura'
@@ -274,9 +274,9 @@
         end
         object MemoFechaV: TfrxMemoView
           AllowVectorExport = True
-          Left = 360.000000000000000000
+          Left = 280.000000000000000000
           Top = 92.000000000000000000
-          Width = 200.000000000000000000
+          Width = 150.000000000000000000
           Height = 18.000000000000000000
           DataSet = dmFacturasCompra.fxdsCabFacc
           DataSetName = 'Factura'
@@ -295,9 +295,9 @@
         end
         object MemoRefPrvV: TfrxMemoView
           AllowVectorExport = True
-          Left = 560.000000000000000000
+          Left = 430.000000000000000000
           Top = 92.000000000000000000
-          Width = 158.000000000000000000
+          Width = 288.000000000000000000
           Height = 18.000000000000000000
           DataSet = dmFacturasCompra.fxdsCabFacc
           DataSetName = 'Factura'

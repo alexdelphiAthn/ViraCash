@@ -111,6 +111,7 @@ uses
   inLibCorreoTickets,
   inLibLineaComandos,
   inLibMsgConfiguracion,
+  inLibMsgVentas,
   inLibSalidaComandos,
   inLibVerifactu,
   inMtoModalImpFac,
@@ -196,19 +197,10 @@ const
   SALIDA_COMANDO_IMPRESION_SESION = 8;
 
 resourcestring
-  SErrorNombreComandoImprimirFacturasBloqueado =
-    'El nombre está bloqueado por otro proceso.';
   SEstadoCorreoFacturaSinEmail = 'SIN EMAIL';
   SEstadoCorreoFacturaError = 'ERROR';
   SEstadoCorreoFacturaEnviado = 'ENVIADO';
   SDetalleCorreoFacturaSinEmail = 'EMAIL_CLIENTE_FAC vacío';
-  SErrorListaComandoImprimirFacturas =
-    'Lista de facturas no válida: %s.';
-  SErrorDirectorioComandoImprimirFacturas =
-    'No se puede preparar el directorio de destino "%s".';
-  SErrorFormatoComandoImprimirFacturas =
-    'El formato de factura "%s" no existe o no está disponible para ' +
-    'el usuario actual.';
   SErrorFacturaNoEncontradaComando =
     'La factura %s no existe.';
   SErrorFacturaFueraAmbitoComando =
@@ -218,27 +210,6 @@ resourcestring
     'El usuario %s no tiene permiso para imprimir la factura %s.';
   SErrorTipoFacturaComando =
     'La factura %s tiene un tipo no admitido: %s.';
-  SErrorFacturaNoAutorizadaComando =
-    'La factura %s no está disponible o el usuario %s no está autorizado ' +
-    'para imprimirla.';
-  SErrorFacturaNoConsolidadaComando =
-    'La factura %s no está consolidada y VeriFactu ONLINE está activo.';
-  SErrorPrepararFacturaComando =
-    'No se pudieron obtener los datos de impresión de la factura %s.';
-  SErrorExportarFacturaComando =
-    'No se pudo generar el PDF de la factura %s en "%s".';
-  SErrorPublicarFacturaComando =
-    'No se pudo publicar el PDF de la factura %s en "%s": %s.';
-  SErrorColisionNombrePdfComando =
-    'Las facturas del lote producen el mismo nombre de salida: "%s".';
-  SErrorBloqueoNombrePdfComando =
-    'Otro proceso está generando el mismo PDF o no se pudo bloquear su ' +
-    'nombre de salida: "%s". %s';
-  SErrorSesionComandoImprimirFacturas =
-    'No se ha iniciado sesión. La autenticación fue cancelada o no pudo ' +
-    'completarse.';
-  SErrorServiciosComandoImprimirFacturas =
-    'La sesión o los servicios necesarios para imprimir no están disponibles.';
   SInfoDetectadoComandoImprimirFacturas =
     'Detectado /imprimirfacturas. Se valida la sintaxis antes del inicio de ' +
     'sesión.';
@@ -307,25 +278,8 @@ resourcestring
     'No se pudo eliminar el PDF temporal "%s": %s.';
   SInfoPdfFacturaComando =
     'PDF generado y comprobado para %s: %s (%d bytes).';
-  SInfoLoteParcialComandoImprimirFacturas =
-    ' Antes del error se completaron %d de %d PDF.';
   SInfoCerrarImpresorComandoImprimirFacturas =
     'Se liberan el impresor y el módulo de datos del lote.';
-  SInfoFinComandoImprimirFacturas =
-    'Generados %d PDF de factura en "%s" con el usuario %s.';
-  SErrorSinImpresoraLoteFacturas =
-    'No hay ninguna impresora de documentos disponible.';
-  SErrorImpresoraLoteFacturasNoExiste =
-    'La impresora de documentos "%s" no está disponible.';
-  SErrorIniciarLoteImpresionFacturas =
-    'No se pudo iniciar la impresión por lotes: %s';
-  SErrorLoteImpresionFacturasEnCurso =
-    'Ya hay una impresión por lotes en curso.';
-  SErrorLoteImpresionFacturasCerrando =
-    'No se puede iniciar la impresión por lotes porque la aplicación se ' +
-    'está cerrando.';
-  SErrorImprimirFacturaLote =
-    'No se pudo enviar la factura %s a la impresora "%s".';
   SInfoInicioLoteImpresionFacturas =
     'Se inicia en segundo plano la impresión de %d facturas filtradas.';
   SInfoOmitirFacturaNoConsolidadaLote =
@@ -343,8 +297,6 @@ resourcestring
     'No se pudo enviar por correo la factura %s a %s: %s';
   SErrorPrepararCorreoFacturaLote =
     'No se pudo generar el PDF temporal para enviar por correo la factura %s.';
-  SErrorInesperadoLotePdfFacturas =
-    'Se produjo un error inesperado durante el lote de PDF: %s: %s.';
 
 var
   GBloqueoLoteImpresionFacturas: TCriticalSection;

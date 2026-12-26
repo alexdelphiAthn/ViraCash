@@ -79,6 +79,8 @@ type
     procedure IntentoDataChange(Sender: TObject; Field: TField);
     procedure LimpiarContenido;
     procedure MostrarErrorDetalle(const AContexto, AError: string);
+    function MotivoColaParada: string;
+    procedure EnviarYa;
   public
     destructor Destroy; override;
     procedure CrearTablaPrincipal; override;
@@ -91,7 +93,8 @@ implementation
 uses
   inLibPermisosIntf, inLibRegistroPantallas, inLibShowMto,
   UniDataDestinoFacturaRepositorio, inLibColaEnviarYa,
-  inLibColaEnviarYaVcl, inLibColasSenal, UniDataColaEnviarYa;
+  inLibColaEnviarYaVcl, inLibColasSenal, UniDataColaEnviarYa,
+  inLibMensajesVcl, inLibMsgIntegraciones, inLibViraCashApi;
 
 {$R *.dfm}
 
@@ -275,31 +278,43 @@ begin
 end;
 
 procedure TfrmMtoVentasWsCola.btnIrADocumentoClick(Sender: TObject);
-var
-  sCall: string;
-  sNumero: string;
-  sSerie: string;
 begin
-  sNumero := '';
-  sSerie := '';
-  if Assigned(dsTablaG.DataSet) and dsTablaG.DataSet.Active and
-     not dsTablaG.DataSet.IsEmpty then
-  begin
-    sNumero := dsTablaG.DataSet.FieldByName(
-      'NUMERO_FAC_VWSC').AsString;
-    sSerie := dsTablaG.DataSet.FieldByName('SERIE_FAC_VWSC').AsString;
-  end;
-  if (sNumero <> '') and (sSerie <> '') then
-  begin
-    sCall := ResolverCallFactura(
-      CrearResolutorDestinoFacturaUniDAC(ConexionPrincipal),
-      sNumero,
-      sSerie);
-    ShowMto(Self.Owner, sCall, sNumero + ',' + sSerie);
-  end;
+  AbrirFacturaDataSet(Self.Owner,
+    CrearResolutorDestinoFacturaUniDAC(ConexionPrincipal),
+    dsTablaG.DataSet, 'SERIE_FAC_VWSC', 'NUMERO_FAC_VWSC');
+end;
+
+// FZ-ISSUE-2482: sin esto el hilo no envía nada y solo quedaba escrito en
+// el registro. La dirección no falta nunca: vacía, se usa la del programa.
+function TfrmMtoVentasWsCola.MotivoColaParada: string;
+var
+  bSinToken, bSinReferencia: Boolean;
+begin
+  Result := '';
+  bSinToken := TClienteViraCashApi.Token(ParametrosApp) = '';
+  bSinReferencia := TClienteViraCashApi.Referencia(ParametrosApp) = '';
+  if not ParametrosCaja.GetBool('vgerEnviarVentasWS', False) then
+    Result := SErrorVentasWsDesactivado
+  else if bSinToken and bSinReferencia then
+    Result := SErrorVentasWsSinTokenNiReferencia
+  else if bSinToken then
+    Result := SErrorVentasWsSinToken
+  else if bSinReferencia then
+    Result := SErrorVentasWsSinReferencia;
 end;
 
 procedure TfrmMtoVentasWsCola.btnEnviarYaClick(Sender: TObject);
+var
+  sMotivo: string;
+begin
+  sMotivo := MotivoColaParada;
+  if sMotivo <> '' then
+    ShowMessage_fza(sMotivo)
+  else
+    EnviarYa;
+end;
+
+procedure TfrmMtoVentasWsCola.EnviarYa;
 var
   oDefinicion: TDefinicionColaEnviarYa;
   iMaxIntentos: Integer;

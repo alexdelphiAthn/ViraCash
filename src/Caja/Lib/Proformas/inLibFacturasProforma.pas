@@ -66,28 +66,13 @@ type
       const AUsuario: string): string;
   end;
 
-resourcestring
-  SErrorRepositorioFacturacionCajaNoDisponible =
-    'No está disponible el repositorio de facturación de caja.';
-  SErrorPeriodoFacturacionCajaObligatorio =
-    'Debe indicar las fechas inicial y final del periodo.';
-  SErrorPeriodoFacturacionCajaInvalido =
-    'La fecha inicial no puede ser posterior a la fecha final.';
-  SErrorEmpresaOrigenFacturacionCajaObligatoria =
-    'Debe seleccionar una empresa emisora.';
-  SErrorEmpresaDestinoFacturacionCajaObligatoria =
-    'Debe seleccionar una empresa destino.';
-  SErrorEmpresasTraspasoFacturacionCajaIguales =
-    'La empresa emisora y la empresa destino deben ser distintas.';
-  SErrorUsuarioFacturacionCajaObligatorio =
-    'No se ha podido identificar al usuario que genera los documentos.';
-  SErrorModalidadFacturacionCajaInvalida =
-    'La modalidad de facturación de caja no es válida.';
-
 function EsModalidadTraspaso(
   AModalidad: TModalidadFacturacionCaja): Boolean;
 
 implementation
+
+uses
+  inLibMsgFacturas;
 
 function EsModalidadTraspaso(
   AModalidad: TModalidadFacturacionCaja): Boolean;

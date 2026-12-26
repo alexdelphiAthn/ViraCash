@@ -21,7 +21,8 @@ unit inLibMensajesVcl;
 interface
 
 uses
-  Winapi.Windows, System.UITypes, System.Classes, Vcl.Dialogs;
+  Winapi.Windows, System.UITypes, System.Classes, Vcl.Dialogs,
+  Vcl.Graphics;
 
 const
   NOMBRE_FUENTE_MENSAJES = 'Source Sans 3';
@@ -79,6 +80,9 @@ function InputQuery_fza(const ATitulo: string;
   const APreguntas: array of string; var AValores: array of string;
   const AValidar: TInputCloseQueryFunc): Boolean; overload;
 function InputBox_fza(const ATitulo, APregunta, AValorDefecto: string): string;
+// Pide una contraseña: lo escrito sale como puntos. False al cancelar.
+function InputContrasena_fza(const ATitulo: string;
+  out AContrasena: string): Boolean;
 
 // Traducción entre los indicadores MB_* y el diálogo de la VCL. Públicas
 // para poder probarlas sin mostrar ventanas.
@@ -88,12 +92,16 @@ function BotonPorDefectoDeIndicadores(AIndicadores: Longint): TMsgDlgBtn;
 function BotonPorDefectoDeBotones(ABotones: TMsgDlgButtons): TMsgDlgBtn;
 function ResultadoDeMessageBox(AResultadoModal: Integer;
   AIndicadores: Longint): Integer;
+// Parte por los espacios las líneas que pasen de AAncho. Con Windows en
+// UTF-8, DevExpress las parte detrás de cualquier letra con tilde.
+function PartirTextoPorEspacios(ACanvas: TCanvas; const ATexto: string;
+  AAncho: Integer): string;
 
 implementation
 
 uses
   System.SysUtils, System.Math, Vcl.Forms, Vcl.StdCtrls,
-  Vcl.Graphics, Vcl.Menus, Vcl.Controls, inLibPosicionFormulario,
+  Vcl.Menus, Vcl.Controls, inLibPosicionFormulario,
   inLibFuenteInterfaz;
 
 type
@@ -297,6 +305,8 @@ begin
 end;
 
 procedure TAjusteCuadroEntrada.ActivarFormulario(Sender: TObject);
+var
+  I: Integer;
 begin
   if Assigned(FAlActivarAnterior) then
     FAlActivarAnterior(Sender);
@@ -304,6 +314,11 @@ begin
      (Screen.ActiveForm.ClassName = 'TInputQueryForm') then
   begin
     FDialogo := Screen.ActiveForm;
+    // InputQuery oculta las contraseñas con asteriscos.
+    for I := 0 to FDialogo.ControlCount - 1 do
+      if (FDialogo.Controls[I] is TEdit) and
+         (TEdit(FDialogo.Controls[I]).PasswordChar <> #0) then
+        TEdit(FDialogo.Controls[I]).PasswordChar := #9679;
     FAlRedimensionarAnterior := FDialogo.OnResize;
     FDialogo.OnResize := AjustarAlto;
     AjustarAlto(FDialogo);
@@ -370,25 +385,31 @@ begin
   Result := Result + sActual;
 end;
 
-function PartirMensaje(const AMensaje: string): string;
+function PartirTextoPorEspacios(ACanvas: TCanvas; const ATexto: string;
+  AAncho: Integer): string;
 var
   aLineas: TArray<string>;
-  i, iAncho: Integer;
+  i: Integer;
+begin
+  Result := ATexto;
+  aLineas := ATexto.Replace(#13#10, #10).Split([#10]);
+  for i := 0 to High(aLineas) do
+    if ACanvas.TextWidth(aLineas[i]) > AAncho then
+      aLineas[i] := PartirLineaMensaje(ACanvas, aLineas[i], AAncho);
+  if Length(aLineas) > 0 then
+    Result := string.Join(sLineBreak, aLineas);
+end;
+
+function PartirMensaje(const AMensaje: string): string;
+var
   oLienzo: TBitmap;
 begin
-  Result := AMensaje;
   oLienzo := TBitmap.Create;
   try
     oLienzo.Canvas.Font := Screen.MessageFont;
     // CreateMessageDialog admite media pantalla: se deja un margen.
-    iAncho := Screen.Width div 2 - 40;
-    aLineas := AMensaje.Replace(#13#10, #10).Split([#10]);
-    for i := 0 to High(aLineas) do
-      if oLienzo.Canvas.TextWidth(aLineas[i]) > iAncho then
-        aLineas[i] := PartirLineaMensaje(oLienzo.Canvas, aLineas[i],
-          iAncho);
-    if Length(aLineas) > 0 then
-      Result := string.Join(sLineBreak, aLineas);
+    Result := PartirTextoPorEspacios(oLienzo.Canvas, AMensaje,
+      Screen.Width div 2 - 40);
   finally
     FreeAndNil(oLienzo);
   end;
@@ -639,6 +660,17 @@ function InputBox_fza(const ATitulo, APregunta, AValorDefecto: string): string;
 begin
   Result := AValorDefecto;
   InputQuery_fza(ATitulo, APregunta, Result);
+end;
+
+function InputContrasena_fza(const ATitulo: string;
+  out AContrasena: string): Boolean;
+const
+  // InputQuery no enseña lo escrito si la pregunta empieza por un carácter
+  // de control.
+  PREGUNTA_OCULTA = #31' ';
+begin
+  AContrasena := '';
+  Result := InputQuery_fza(ATitulo, PREGUNTA_OCULTA, AContrasena);
 end;
 
 end.

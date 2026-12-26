@@ -24,10 +24,8 @@ implementation
 
 uses
   System.SysUtils, inLibTrazabilidad, inLibEAN13,
-  inLibArticulosCodigosBarras, UniDataArticulosCodigosBarrasRepositorio;
-
-resourcestring
-  SErrorIdentidadCodigoLote = 'El código requiere un SKU y un lote válido.';
+  inLibArticulosCodigosBarras, UniDataArticulosCodigosBarrasRepositorio,
+  inLibMsgArticulos;
 
 function BloquearSkuTrazable(AConsulta: TUniQuery;
   const ASku, ALote: string; const AParametros: IParametros): Boolean;

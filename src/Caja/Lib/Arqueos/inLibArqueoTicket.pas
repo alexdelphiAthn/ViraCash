@@ -141,10 +141,6 @@ uses
   inLibArqueoTicketPresentacion,
   inLibArqueoTicketPresentacionTermica;
 
-resourcestring
-  STiendaArqueo = 'Tienda %s';
-  STipoMixtoArqueo = 'Mixto';
-
 function TiendaArqueo(const ARepositorio: IRepositorioArqueoTicket;
   const AArqueo: TArqueoCaja): string;
 var
@@ -153,7 +149,7 @@ begin
   Result := AArqueo.Almacen;
   if Supports(ARepositorio, IAlmacenTicketArqueo, Tienda) then
     Result := Tienda.NombreTienda(AArqueo.Empresa, AArqueo.Almacen);
-  Result := Format(STiendaArqueo, [Result]);
+  Result := Format(STicketTiendaArqueo, [Result]);
 end;
 
 // =============================================================================
@@ -547,7 +543,7 @@ begin
       else if aLineas[iLinea].TipoMinimo = aLineas[iLinea].TipoMaximo then
         sTipo := FormatFloat('0.##', aLineas[iLinea].TipoMaximo)
       else
-        sTipo := STipoMixtoArqueo;
+        sTipo := STicketTipoMixtoArqueo;
       sSerie := aLineas[iLinea].Serie;
       sBase := FmtImp(dBase);
       if (sSerie <> '') and

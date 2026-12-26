@@ -104,6 +104,9 @@ type
   public
     destructor Destroy; override;
     function ShowModal: Integer; override;
+    // Guarda la hoja en ARuta. Si no se puede escribir ahí, avisa y
+    // devuelve False.
+    function GuardarExcelEn(const ARuta: string): Boolean;
     procedure HabilitarPersonalizacion(const AInforme: string;
       const AFuentes: TFuentesExcelPersonalizado;
       const AOrigenNombreFormato: string = '';
@@ -222,6 +225,7 @@ var
   oFormato: TFormatoExcel;
   sFormato: string;
   sExt: string;
+  bPendiente: Boolean;
   oDialogo: TFileSaveDialog;
   oTipoFichero: TFileTypeItem;
 begin
@@ -245,6 +249,9 @@ begin
     else if Assigned(ParametrosApp) then
       oDialogo.DefaultFolder := ParametrosApp.GetPath('appDirExcel');
     oDialogo.DefaultExtension := sExt;
+    // Creado aquí nace sin opciones y reemplazaba sin preguntar
+    // (FZ-ISSUE-2576).
+    oDialogo.Options := oDialogo.Options + [fdoOverWritePrompt];
     oTipoFichero := oDialogo.FileTypes.Add;
     oTipoFichero.DisplayName :=
       Format(SCaptionFiltroArchivo, [sExt]);
@@ -253,18 +260,41 @@ begin
     if SameText(ExtractFileExt(oDialogo.FileName), '.xlsx') or
        SameText(ExtractFileExt(oDialogo.FileName), '.xls') then
       oDialogo.FileName := ChangeFileExt(oDialogo.FileName, '.' + sExt);
-    if oDialogo.Execute(Self.Handle) and PuedeGenerarExcel then
+    bPendiente := True;
+    while bPendiente and oDialogo.Execute(Self.Handle) and
+          PuedeGenerarExcel do
     begin
-      RestaurarProteccionExcel;
-      try
-        dxSpreadSheet1.SaveToFile(oDialogo.FileName);
-      finally
-        AplicarPermisosExcel;
+      bPendiente := not GuardarExcelEn(oDialogo.FileName);
+      if bPendiente then
+      begin
+        // Vuelve a preguntar en la misma carpeta y con el mismo nombre.
+        oDialogo.DefaultFolder := ExtractFileDir(oDialogo.FileName);
+        oDialogo.FileName := ExtractFileName(oDialogo.FileName);
       end;
     end;
   finally
     FreeAndNil(oDialogo);
   end;
+end;
+
+// FZ-ISSUE-2567: con el Excel anterior abierto en otro programa salía la
+// ventana de error técnico. False si hay que elegir otro nombre.
+function TfrmMtoPreviewExcel.GuardarExcelEn(const ARuta: string): Boolean;
+begin
+  Result := True;
+  RestaurarProteccionExcel;
+  try
+    try
+      dxSpreadSheet1.SaveToFile(ARuta);
+    except
+      on EFileStreamError do
+        Result := False;
+    end;
+  finally
+    AplicarPermisosExcel;
+  end;
+  if not Result then
+    ShowMessage_fza(Format(SErrorGuardarExcelOcupado, [ARuta]));
 end;
 
 procedure TfrmMtoPreviewExcel.FormCreate(Sender: TObject);

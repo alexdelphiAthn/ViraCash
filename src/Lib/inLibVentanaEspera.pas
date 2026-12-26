@@ -499,16 +499,38 @@ begin
   SendMessage(FBoton, WM_SETFONT, WPARAM(FFuente), 1);
 end;
 
+// Centrada sobre la referencia y siempre entera dentro del monitor. Con
+// la ventana principal reducida a su barra, se centra en la pantalla.
+function PosicionVentanaEspera(const AReferencia: TRect; AAncho,
+  AAlto: Integer): TPoint;
+var
+  oMonitor: TMonitorInfo;
+begin
+  Result.X := AReferencia.Left + (AReferencia.Width - AAncho) div 2;
+  Result.Y := AReferencia.Top + (AReferencia.Height - AAlto) div 2;
+  oMonitor.cbSize := SizeOf(oMonitor);
+  if GetMonitorInfo(
+       MonitorFromRect(@AReferencia, MONITOR_DEFAULTTONEAREST),
+       @oMonitor) then
+  begin
+    if AReferencia.Height < AAlto then
+      Result.Y := oMonitor.rcWork.Top +
+        (oMonitor.rcWork.Height - AAlto) div 2;
+    Result.X := Max(oMonitor.rcWork.Left,
+      Min(Result.X, oMonitor.rcWork.Right - AAncho));
+    Result.Y := Max(oMonitor.rcWork.Top,
+      Min(Result.Y, oMonitor.rcWork.Bottom - AAlto));
+  end;
+end;
+
 procedure THiloVentanaEspera.Colocar;
 var
   iAncho: Integer;
   iAlto: Integer;
   iAnchoCliente: Integer;
   iAltoCliente: Integer;
-  iIzquierda: Integer;
-  iArriba: Integer;
   oMarco: TRect;
-  oMonitor: TMonitorInfo;
+  oPosicion: TPoint;
 begin
   // La maqueta esta medida sobre el area de trabajo: con barra de titulo
   // la ventana crece por fuera, pero los controles no se mueven.
@@ -520,19 +542,8 @@ begin
     DWORD(GetWindowLongPtr(FVentana, GWL_EXSTYLE)));
   iAncho := oMarco.Width;
   iAlto := oMarco.Height;
-  iIzquierda := FReferencia.Left + (FReferencia.Width - iAncho) div 2;
-  iArriba := FReferencia.Top + (FReferencia.Height - iAlto) div 2;
-  oMonitor.cbSize := SizeOf(oMonitor);
-  if GetMonitorInfo(
-       MonitorFromRect(@FReferencia, MONITOR_DEFAULTTONEAREST),
-       @oMonitor) then
-  begin
-    iIzquierda := Max(oMonitor.rcWork.Left,
-      Min(iIzquierda, oMonitor.rcWork.Right - iAncho));
-    iArriba := Max(oMonitor.rcWork.Top,
-      Min(iArriba, oMonitor.rcWork.Bottom - iAlto));
-  end;
-  SetWindowPos(FVentana, HWND_TOP, iIzquierda, iArriba, iAncho, iAlto,
+  oPosicion := PosicionVentanaEspera(FReferencia, iAncho, iAlto);
+  SetWindowPos(FVentana, HWND_TOP, oPosicion.X, oPosicion.Y, iAncho, iAlto,
     SWP_NOACTIVATE);
   if FTexto <> 0 then
     MoveWindow(FTexto, Escalar(FMaqueta.Margen),
@@ -724,6 +735,7 @@ procedure THiloVentanaEspera.AjustarAVentanaVigilada;
 var
   bDebeVerse: Boolean;
   hAnterior: HWND;
+  oPosicion: TPoint;
   oReferencia, oVentana: TRect;
 begin
   if not IsIconic(FVentana) then
@@ -749,9 +761,9 @@ begin
         hAnterior := HWND_TOP;
       GetWindowRect(FVentanaVigilada, oReferencia);
       GetWindowRect(FVentana, oVentana);
-      SetWindowPos(FVentana, hAnterior,
-        oReferencia.Left + (oReferencia.Width - oVentana.Width) div 2,
-        oReferencia.Top + (oReferencia.Height - oVentana.Height) div 2,
+      oPosicion := PosicionVentanaEspera(oReferencia, oVentana.Width,
+        oVentana.Height);
+      SetWindowPos(FVentana, hAnterior, oPosicion.X, oPosicion.Y,
         0, 0, SWP_NOSIZE or SWP_NOACTIVATE or SWP_NOOWNERZORDER);
     end;
   end;

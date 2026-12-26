@@ -248,6 +248,8 @@ type
     FMiniaturaFoto: TMiniaturaFotoMto;
     FInicializandoCombo: Boolean;
     FRefrescandoLookupsCabecera: Boolean;
+    // Inventario cuyas líneas enseña la rejilla.
+    FClaveRejillaLineas: string;
     // Numero de lineas a partir del cual el desempaquetado necesita
     // feedback visual (por debajo es imperceptible).
     FUmbralProgresoDesempaquetado: Integer;
@@ -335,6 +337,9 @@ type
     // ASoloSiCambiaClave=True (navegacion): no recarga si cdsLineas ya
     // tiene las lineas del inventario activo.
     procedure CargarLineasYRefrescar(ASoloSiCambiaClave: Boolean = False);
+    // Al releer la cabecera del mismo inventario, la rejilla de líneas se
+    // queda donde estaba (FZ-ISSUE-2492).
+    procedure RefrescarLineasSinMover;
     procedure InicializarImportadorRecuento;
     // Guion comun de las cargas masivas: confirmar, ejecutar y refrescar.
     procedure EjecutarCargaMasiva(const APregunta: string;
@@ -922,7 +927,16 @@ begin
   end;
 end;
 procedure TfrmMtoInventarios.cxgrdLineasEnter(Sender: TObject);
+var
+  bEnCelda: Boolean;
+  iIzquierda: Integer;
+  iPrimeraFila: Integer;
 begin
+  // Antes de tocar la rejilla: ir al artículo la desplaza y el clic caería
+  // en otra celda.
+  bEnCelda := PulsandoCeldaDocumento(tvLineas);
+  iIzquierda := tvLineas.Controller.LeftPos;
+  iPrimeraFila := tvLineas.Controller.TopRecordIndex;
   inherited;
   DesactivarEnterAsTabTemporal(Sender);
   AsegurarPrimeraLineaInventario;
@@ -937,8 +951,14 @@ begin
     ConstruirModoEntrada;
   // Contrato activo: al entrar en el grid, editor en la celda de
   // entrada del modo (sustituye al despliegue de la columna clasica).
-  if (FModoEntrada <> nil) and PuedeEditar then
+  if (FModoEntrada <> nil) and PuedeEditar and not bEnCelda then
     FModoEntrada.MostrarEditor;
+  // Guardar la cabecera al entrar devuelve la rejilla al principio.
+  if bEnCelda then
+  begin
+    tvLineas.Controller.TopRecordIndex := iPrimeraFila;
+    tvLineas.Controller.LeftPos := iIzquierda;
+  end;
 end;
 procedure TfrmMtoInventarios.cxgrdLineasExit(Sender: TObject);
 var
@@ -1108,9 +1128,36 @@ begin
       // Detalle esta visible (navegacion entre inventarios desde la ficha
       // o entrada desde la lista). El AfterScroll del data module suele
       // haberlas cargado ya: solo si la clave es otra.
-      if pcDetail.ActivePage = tsDetalle then
-        CargarLineasYRefrescar(True);
+      // Empezar a escribir en la cabecera también avisa, pero el inventario
+      // es el mismo y volver a montar la rejilla la llevaba al principio.
+      if (pcDetail.ActivePage = tsDetalle) and (dsTablaG.State <> dsEdit) then
+        RefrescarLineasSinMover;
     end;
+  end;
+end;
+
+procedure TfrmMtoInventarios.RefrescarLineasSinMover;
+var
+  sClave: string;
+  bMismo: Boolean;
+  iIzquierda, iPrimeraFila: Integer;
+begin
+  sClave := '';
+  if dsTablaG.DataSet.Active and not dsTablaG.DataSet.IsEmpty then
+    sClave := string.Join('|', [
+      dsTablaG.DataSet.FieldByName('CODIGO_EMP_INV').AsString,
+      dsTablaG.DataSet.FieldByName('CODIGO_ALM_INV').AsString,
+      dsTablaG.DataSet.FieldByName('SERIE_INV').AsString,
+      dsTablaG.DataSet.FieldByName('NUMERO_INV').AsString]);
+  bMismo := (sClave <> '') and (sClave = FClaveRejillaLineas);
+  iIzquierda := tvLineas.Controller.LeftPos;
+  iPrimeraFila := tvLineas.Controller.TopRecordIndex;
+  CargarLineasYRefrescar(True);
+  FClaveRejillaLineas := sClave;
+  if bMismo then
+  begin
+    tvLineas.Controller.TopRecordIndex := iPrimeraFila;
+    tvLineas.Controller.LeftPos := iIzquierda;
   end;
 end;
 function TfrmMtoInventarios.EstadoActual: string;
@@ -2774,6 +2821,19 @@ begin
   dlgAbrir.Filter := SFiltroArchivoImportacionInventario;
 end;
 
+// FZ-ISSUE-2519: con un solo artículo o una sola línea, en singular.
+function TextoRecalcularTrasCargar(ANumLineas, ANumArticulos: Integer): string;
+begin
+  if ANumArticulos <> 1 then
+    Result := Format(SPreguntaRecalcularTrasCargarBloqueInventario,
+      [ANumLineas, ANumArticulos])
+  else if ANumLineas <> 1 then
+    Result := Format(SPreguntaRecalcularTrasCargarUnArticuloInventario,
+      [ANumLineas])
+  else
+    Result := SPreguntaRecalcularTrasCargarUnaLineaInventario;
+end;
+
 procedure TfrmMtoInventarios.btnCargarClick(Sender: TObject);
 var
   res: TAddBlockInventarioResult;
@@ -2809,8 +2869,7 @@ begin
       pcDetail.ActivePage := tsDetalle;
       CargarLineasYRefrescar;
       if (not res.SoloNegativos) and (MessageDlg_fza(
-           Format(SPreguntaRecalcularTrasCargarBloqueInventario,
-             [res.NumLineas, res.NumArticulos]),
+           TextoRecalcularTrasCargar(res.NumLineas, res.NumArticulos),
            mtConfirmation, [mbYes, mbNo], 0) = mrYes) then
         // FZ-ISSUE-2190: ya se ha dicho que sí; no se vuelve a preguntar.
         RecalcularInventario(False);

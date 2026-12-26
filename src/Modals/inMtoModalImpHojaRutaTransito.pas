@@ -7,7 +7,7 @@ unit inMtoModalImpHojaRutaTransito;
 interface
 
 uses
-  dxSpreadSheet,
+  dxSpreadSheet, cxButtons,
   Winapi.Windows, Winapi.Messages, System.SysUtils, System.Classes,
   System.Types,
   Vcl.Controls, cxCheckBox, cxLabel, Data.DB, Uni,
@@ -30,10 +30,14 @@ type
     FExportar: Boolean;
     FInicializado: Boolean;
     FIdsCargas: TArray<Int64>;
+    // Origen y destino de cada carga: comparten albarán de entrega.
+    FGruposCargas: TArray<string>;
     FCargasConsultadas: TArray<Int64>;
     edtViaje: TcxTextEdit;
     clbCargas: TcxCheckListBox;
+    btnSubirCarga, btnBajarCarga: TcxButton;
     procedure CrearSeleccionViaje;
+    procedure MoverCargaClick(Sender: TObject);
     procedure MensajesListaCargas(var Mensaje: TMessage);
     procedure CargarCargasViaje;
     function CargasSeleccionadas: TArray<Int64>;
@@ -130,13 +134,25 @@ begin
   Texto.Frame.Color := COLOR_LINEA_RUTA;
 end;
 
+// Recuadro para apuntar los bultos a mano.
+procedure CrearBultosRuta(ABanda: TfrxBand; const ANombre, ARotulo: string;
+  ATop, AAlto: Extended);
+var
+  Texto: TfrxMemoView;
+begin
+  Texto := CajaRuta(ABanda, ANombre, 0, ATop, 350, AAlto);
+  Texto.Text := ARotulo;
+  Texto.GapX := 10;
+  Texto.GapY := 6;
+end;
+
 procedure CrearSujetoRuta(ABanda: TfrxBand;
-  const APrefijo, ARotulo, AEmpresa, AAlmacen: string;
+  const APrefijo, ARotulo, AEmpresa, AAlmacen, ADireccion: string;
   AIzq, ATop: Extended);
 var
   Texto: TfrxMemoView;
 begin
-  CajaRuta(ABanda, APrefijo+'Caja', AIzq, ATop, 350, 114);
+  CajaRuta(ABanda, APrefijo+'Caja', AIzq, ATop, 350, 138);
   Texto := AgregarMemo(ABanda, APrefijo+'Rotulo', ARotulo,
     AIzq, ATop, 350, 24, True);
   Texto.Color := COLOR_FONDO_RUTA;
@@ -148,7 +164,9 @@ begin
     AIzq+10, ATop+32, 330, 34, True);
   Texto.Font.Size := 10;
   AgregarMemo(ABanda, APrefijo+'Almacen', AAlmacen,
-    AIzq+10, ATop+72, 330, 34);
+    AIzq+10, ATop+68, 330, 32);
+  AgregarMemo(ABanda, APrefijo+'Direccion', ADireccion,
+    AIzq+10, ATop+102, 330, 32);
 end;
 
 procedure CrearTitulosTablaRuta(ABanda: TfrxBand);
@@ -165,7 +183,7 @@ begin
   for I := 0 to High(Titulos) do
   begin
     Texto := AgregarMemo(ABanda, 'ColumnaRuta'+IntToStr(I), Titulos[I],
-      IZQUIERDAS[I], 276, ANCHOS[I], 26, True);
+      IZQUIERDAS[I], 300, ANCHOS[I], 26, True);
     Texto.Color := COLOR_FONDO_RUTA;
     Texto.Font.Size := 8;
     Texto.GapX := 5;
@@ -186,22 +204,24 @@ var
 begin
   Banda := TfrxGroupHeader.Create(APagina);
   Banda.Name := 'CabeceraDestino';
-  Banda.Height := 302;
+  Banda.Height := 326;
   Banda.Top := 20;
   Banda.Condition := 'Ruta."GRUPO"';
   Banda.StartNewPage := True;
   Banda.ReprintOnNewPage := True;
   CrearTituloRuta(Banda,'[TITULO_ALBARAN]');
   CrearSujetoRuta(Banda,'Emisor','[CAP_ENTREGA]',
-    '[Ruta."ENTREGA"]','[CAP_ORIGEN]: [Ruta."ORIGEN"]',0,78);
+    '[Ruta."ENTREGA"]','[CAP_ORIGEN]: [Ruta."ORIGEN"]',
+    '[Ruta."DIRECCION_ORIGEN"]',0,78);
   CrearSujetoRuta(Banda,'Receptor','[CAP_RECIBE]',
-    '[Ruta."RECIBE"]','[CAP_DESTINO]: [Ruta."DESTINO"]',368,78);
+    '[Ruta."RECIBE"]','[CAP_DESTINO]: [Ruta."DESTINO"]',
+    '[Ruta."DIRECCION_DESTINO"]',368,78);
   Texto := AgregarMemo(Banda,'TransitoRuta',
-    '[CAP_TRANSITO] [Ruta."TRANSITO"]',0,204,718,26,True);
+    '[CAP_TRANSITO] [Ruta."TRANSITO"]',0,228,718,26,True);
   Texto.Color := COLOR_FONDO_RUTA;
   Texto.GapX := 8;
   Texto.GapY := 6;
-  Texto := AgregarMemo(Banda,'NotaCotejo','[NOTA_COTEJO]',0,240,718,28);
+  Texto := AgregarMemo(Banda,'NotaCotejo','[NOTA_COTEJO]',0,264,718,28);
   Texto.Font.Size := 8;
   Texto.Font.Color := COLOR_TENUE_RUTA;
   CrearTitulosTablaRuta(Banda);
@@ -319,6 +339,7 @@ begin
   Texto.HAlign := haRight;
   Texto.GapX := 10;
   Texto.GapY := 8;
+  CrearBultosRuta(PieDestino,'BultosRuta','[CAP_BULTOS]:',12,34);
   Texto := AgregarMemo(PieDestino,'NotaFiscalRuta','[NOTA_FISCAL]',
     0,62,718,38);
   Texto.Font.Size := 8;
@@ -362,6 +383,9 @@ begin
   Texto('CAP_TARAS', SCaptionTarasHojaRuta);
   Texto('CAP_PERDIDAS', SCaptionPerdidasHojaRuta);
   Texto('CAP_TOTAL', SCaptionTotalHojaRuta);
+  Texto('CAP_BULTOS', SCaptionBultosHojaRuta);
+  Texto('CAP_TOTAL_VIAJE', SCaptionTotalViajeHojaRuta);
+  Texto('CAP_BULTOS_VIAJE', SCaptionBultosViajeHojaRuta);
   Texto('NOTA_COTEJO', SNotaCotejoHojaRuta);
   Texto('NOTA_FISCAL', SNotaHojaRutaTransito);
   Texto('FIRMA', STextoFirmaHojaRuta.Replace('_','').Trim);
@@ -382,6 +406,7 @@ var
   Carga: TfrxGroupHeader;
   Detalle: TfrxMasterData;
   Total: TfrxGroupFooter;
+  Viaje: TfrxReportSummary;
   Texto: TfrxMemoView;
 begin
   Titulo := TfrxReportTitle.Create(APagina);
@@ -397,24 +422,26 @@ begin
   Carga := TfrxGroupHeader.Create(APagina);
   Carga.Name := 'CargaViaje';
   Carga.Top := 140;
-  Carga.Height := 158;
+  Carga.Height := 182;
   Carga.Condition := 'Ruta."ID_CARGA"';
   Texto := AgregarMemo(Carga,'ReferenciaCargaViaje',
     '[CAP_CARGA] [Ruta."ID_CARGA"] / [Ruta."DOCUMENTO"] / ' +
     '[CAP_OPERACION] [Ruta."OPERACION"]',0,0,718,22,True);
   Texto.Font.Color := COLOR_TENUE_RUTA;
   CrearSujetoRuta(Carga,'EmisorViaje','[CAP_ENTREGA]',
-    '[Ruta."ENTREGA"]','[CAP_ORIGEN]: [Ruta."ORIGEN"]',0,30);
+    '[Ruta."ENTREGA"]','[CAP_ORIGEN]: [Ruta."ORIGEN"]',
+    '[Ruta."DIRECCION_ORIGEN"]',0,30);
   CrearSujetoRuta(Carga,'ReceptorViaje','[CAP_RECIBE]',
-    '[Ruta."RECIBE"]','[CAP_DESTINO]: [Ruta."DESTINO"]',368,30);
+    '[Ruta."RECIBE"]','[CAP_DESTINO]: [Ruta."DESTINO"]',
+    '[Ruta."DIRECCION_DESTINO"]',368,30);
   Detalle := TfrxMasterData.Create(APagina);
   Detalle.Name := 'DetalleViaje';
-  Detalle.Top := 320;
+  Detalle.Top := 344;
   Detalle.Height := 0;
   Detalle.DataSet := ADataset;
   Total := TfrxGroupFooter.Create(APagina);
   Total.Name := 'TotalCargaViaje';
-  Total.Top := 340;
+  Total.Top := 364;
   Total.Height := 40;
   Texto := AgregarMemo(Total,'UnidadesViaje',
     '[CAP_TOTAL]: [SUM(<Ruta."UNIDADES">,DetalleViaje)]',400,0,318,26,True);
@@ -422,6 +449,20 @@ begin
   Texto.Color := COLOR_FONDO_RUTA;
   Texto.GapX := 8;
   Texto.GapY := 6;
+  CrearBultosRuta(Total,'BultosCargaViaje','[CAP_BULTOS]:',0,26);
+  Viaje := TfrxReportSummary.Create(APagina);
+  Viaje.Name := 'ResumenViaje';
+  Viaje.Top := 420;
+  Viaje.Height := 46;
+  CrearBultosRuta(Viaje,'BultosViaje','[CAP_BULTOS_VIAJE]:',8,32);
+  Texto := AgregarMemo(Viaje,'TotalViaje',
+    '[CAP_TOTAL_VIAJE]: [SUM(<Ruta."UNIDADES">,DetalleViaje)]',
+    368,8,350,32,True);
+  Texto.HAlign := haRight;
+  Texto.Color := COLOR_FONDO_RUTA;
+  Texto.Font.Size := 10;
+  Texto.GapX := 8;
+  Texto.GapY := 8;
   CrearPiePaginaRuta(APagina,'PiePaginaViaje');
 end;
 
@@ -495,6 +536,47 @@ begin
   FIndiceClicCarga := -1;
   clbCargas.SetBounds(ScaleValue(12), ScaleValue(100),
     ScaleValue(700), ScaleValue(286));
+  btnSubirCarga := TcxButton.Create(Self);
+  btnSubirCarga.Name := 'btnSubirCarga';
+  btnBajarCarga := TcxButton.Create(Self);
+  btnBajarCarga.Name := 'btnBajarCarga';
+  btnSubirCarga.Parent := Self;
+  btnBajarCarga.Parent := Self;
+  btnSubirCarga.Caption := SCaptionSubir;
+  btnBajarCarga.Caption := SCaptionBajar;
+  btnSubirCarga.Tag := -1;
+  btnBajarCarga.Tag := 1;
+  btnSubirCarga.OnClick := MoverCargaClick;
+  btnBajarCarga.OnClick := MoverCargaClick;
+end;
+
+// FZ-ISSUE-2438: el conductor reparte en el orden de la lista.
+procedure TfrmPrintHojaRutaTransito.MoverCargaClick(Sender: TObject);
+var
+  Origen, Destino: Integer;
+  Id: Int64;
+  Grupo, Texto: string;
+  Estado: TcxCheckBoxState;
+begin
+  Origen := clbCargas.ItemIndex;
+  Destino := Origen + (Sender as TcxButton).Tag;
+  if (Origen >= 0) and (Destino >= 0) and
+     (Destino < clbCargas.Items.Count) then
+  begin
+    Id := FIdsCargas[Origen];
+    FIdsCargas[Origen] := FIdsCargas[Destino];
+    FIdsCargas[Destino] := Id;
+    Grupo := FGruposCargas[Origen];
+    FGruposCargas[Origen] := FGruposCargas[Destino];
+    FGruposCargas[Destino] := Grupo;
+    Texto := clbCargas.Items[Origen].Text;
+    Estado := clbCargas.Items[Origen].State;
+    clbCargas.Items[Origen].Text := clbCargas.Items[Destino].Text;
+    clbCargas.Items[Origen].State := clbCargas.Items[Destino].State;
+    clbCargas.Items[Destino].Text := Texto;
+    clbCargas.Items[Destino].State := Estado;
+    clbCargas.ItemIndex := Destino;
+  end;
 end;
 
 procedure TfrmPrintHojaRutaTransito.MensajesListaCargas(
@@ -538,15 +620,21 @@ end;
 
 procedure TfrmPrintHojaRutaTransito.Resize;
 var
-  Margen, Ancho: Integer;
+  Margen, Ancho, Alto: Integer;
 begin
   inherited;
   if (clbCargas <> nil) and (edtViaje <> nil) then
   begin
     Margen := ScaleValue(12);
     Ancho := ClientWidth - pnl1.Width - Margen * 2;
+    // «Enviar por email» va abajo del todo (FZ-ISSUE-2487).
+    Alto := ClientHeight - AltoCasillaCorreoDocumento;
     clbCargas.SetBounds(Margen, ScaleValue(100), Ancho,
-      ClientHeight - ScaleValue(148));
+      Alto - ScaleValue(148));
+    btnSubirCarga.SetBounds(Margen, Alto - ScaleValue(40),
+      ScaleValue(110), ScaleValue(28));
+    btnBajarCarga.SetBounds(Margen + ScaleValue(118),
+      Alto - ScaleValue(40), ScaleValue(110), ScaleValue(28));
     edtViaje.Width := Ancho - ScaleValue(78);
     FEtiquetaAyuda.Width := Ancho;
   end;
@@ -578,6 +666,8 @@ begin
         (FIdsCargas[High(FIdsCargas)]<>Id) then
       begin
         FIdsCargas := FIdsCargas + [Id];
+        FGruposCargas := FGruposCargas +
+          [Cargas.FieldByName('GRUPO').AsString];
         Item := clbCargas.Items.Add;
         Item.Text := Cargas.FieldByName('DOCUMENTO').AsString + ' / ' +
           Cargas.FieldByName('ORIGEN').AsString + ' > ' +
@@ -593,14 +683,24 @@ begin
   end;
 end;
 
+// En el orden de la lista, con las cargas del mismo origen y destino
+// seguidas: van en un solo albarán y se entregan en la misma parada.
 function TfrmPrintHojaRutaTransito.CargasSeleccionadas: TArray<Int64>;
 var
-  I: Integer;
+  I, J: Integer;
+  Puestas: TArray<Boolean>;
 begin
   Result := nil;
+  SetLength(Puestas, clbCargas.Items.Count);
   for I := 0 to clbCargas.Items.Count-1 do
-    if clbCargas.Items[I].State = cbsChecked then
-      Result := Result + [FIdsCargas[I]];
+    if not Puestas[I] and (clbCargas.Items[I].State = cbsChecked) then
+      for J := I to clbCargas.Items.Count-1 do
+        if (clbCargas.Items[J].State = cbsChecked) and
+           (FGruposCargas[J] = FGruposCargas[I]) then
+        begin
+          Puestas[J] := True;
+          Result := Result + [FIdsCargas[J]];
+        end;
 end;
 
 procedure TfrmPrintHojaRutaTransito.AvisarAntesDeConsulta;
@@ -740,6 +840,7 @@ begin
      ColumnaInforme('ORIGEN', STextoOrigenComun, 2),
      ColumnaInforme('RECIBE', STextoEmpresaDestinoComun, 2),
      ColumnaInforme('DESTINO', STextoDestinoComun, 2),
+     ColumnaInforme('DIRECCION_DESTINO', STextoDireccionComun, 3),
      ColumnaInforme('ID_CARGA', STextoCargaComun, 1),
      ColumnaInforme('DOCUMENTO', STextoDocumentoComun, 1),
      ColumnaInforme('OPERACION', STextoOperacionComun, 1),

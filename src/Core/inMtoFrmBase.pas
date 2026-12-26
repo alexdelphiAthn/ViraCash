@@ -191,6 +191,8 @@ type
       var Message: TWMQueryEndSession); message WM_QUERYENDSESSION;
   protected
     procedure Loaded; override;
+    // Se llama justo antes de cargar el diseño de la ventana.
+    procedure PrepararCarga; virtual;
     /// Nivel del parámetro appDegradadoBordes (suave si aún no hay
     /// parámetros).
     function IntensidadDegradadoBordes: TIntensidadResplandor;
@@ -342,7 +344,7 @@ uses
   inLibRegistroLogNulo, inLibMsgComun, inLibTraducciones,
   inLibPosicionFormulario, inLibEditorCodigoSkin, System.Math,
   cxLookAndFeelPainters, inLibFuenteInterfaz,
-  inLibEnterComoTabDesplegables;
+  inLibEnterComoTabDesplegables, inLibLineasEtiquetasVcl;
 
 {$R *.dfm}
 
@@ -524,6 +526,7 @@ constructor TfrmBase.Create(AOwner: TComponent);
 begin
   FPermisos := nil;
   HeredarServicios(AOwner, True);
+  PrepararCarga;
   inherited Create(AOwner);
 end;
 
@@ -533,7 +536,12 @@ constructor TfrmBase.Create(
 begin
   FPermisos := APermisos;
   HeredarServicios(AOwner, False);
+  PrepararCarga;
   inherited Create(AOwner);
+end;
+
+procedure TfrmBase.PrepararCarga;
+begin
 end;
 
 constructor TfrmBase.CreateNew(AOwner: TComponent; Dummy: Integer);
@@ -1493,6 +1501,7 @@ begin
   AplicarContrasteSeleccionInactiva;
   // SynEdit, TTreeView y TScrollBar no los pinta el skin.
   AplicarSkinEditoresCodigo(Self);
+  PartirLineasEtiquetas(Self);
   if not ReagpEnUso(ParametrosApp) then
     OcultarControlesReagp(Self);
   FRegistroLog.RegistrarEvento(

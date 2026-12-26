@@ -408,7 +408,6 @@ procedure GenerarCopia(
 var
   oEngine: TDBBackupEngine;
   oExcluirTablas: TStringList;
-  oFiltrosDatos: TStringList;
   oIncluirTablas: TStringList;
   oWriter: IScriptWriter;
   sRutaDestino: string;
@@ -417,17 +416,13 @@ begin
   oEngine := nil;
   oIncluirTablas := nil;
   oExcluirTablas := nil;
-  oFiltrosDatos := nil;
   sRutaDestino := ExpandFileName(ARutaFichero);
   sRutaScript := '';
   try
     oIncluirTablas := TStringList.Create;
     oExcluirTablas := TStringList.Create;
-    oFiltrosDatos := TStringList.Create;
     BorrarTemporalesAbandonados;
     sRutaScript := CrearRutaScriptBackup(sRutaDestino, AModo);
-    oFiltrosDatos.Values['fza_traducciones'] :=
-      APersistencia.ObtenerFiltroTraducciones;
     oWriter := TScriptWriter.Create(sRutaScript);
     oEngine := TDBBackupEngine.Create(
       APersistencia.ObtenerServiciosLectura,
@@ -435,8 +430,7 @@ begin
       APersistencia.ObtenerServiciosSql,
       CrearOpcionesBackup,
       oIncluirTablas,
-      oExcluirTablas,
-      oFiltrosDatos);
+      oExcluirTablas);
     try
       oEngine.OnProgress := AOnProgreso;
       oEngine.GenerateBackup;
@@ -461,7 +455,6 @@ begin
     begin
       System.SysUtils.DeleteFile(sRutaScript);
     end;
-    FreeAndNil(oFiltrosDatos);
     FreeAndNil(oExcluirTablas);
     FreeAndNil(oIncluirTablas);
   end;
@@ -648,7 +641,12 @@ begin
   else
   begin
     FResultado := rcsFallida;
-    FError := E.ClassName + ': ' + E.Message;
+    // FZ-ISSUE-2568: ese motivo lo da Windows, y salía en inglés.
+    if E is EEncodingError then
+      FError := SErrorCopiaDatosNoLegibles + sLineBreak + sLineBreak +
+        SInfoBaseSinCambiosCopia
+    else
+      FError := E.ClassName + ': ' + E.Message;
   end;
 end;
 
@@ -730,7 +728,7 @@ var
 begin
   oFlujo := CrearFlujoRestauracion;
   try
-    FProgresoEtapa := STextoPreparandoLaBaseDeDatosComun;
+    FProgresoEtapa := STextoComprobandoArchivoCopia;
     FPosicion := 0;
     FTotal := 0;
     Synchronize(SyncProgreso);
@@ -740,7 +738,12 @@ begin
       ActualizarProgresoSQL,
       FLogBuffer);
     try
+      // Un .sql suelto es un script; lo demás, una copia (FZ-ISSUE-2558).
+      oEjecutor.EsCopia := FModo <> mpcTextoPlano;
       try
+        oEjecutor.ComprobarTextoLegible(oFlujo);
+        FProgresoEtapa := STextoPreparandoLaBaseDeDatosComun;
+        Synchronize(SyncProgreso);
         oEjecutor.Ejecutar(oFlujo);
       finally
         FErrores := oEjecutor.Errores;
@@ -842,6 +845,12 @@ begin
         FError := SErrorRestauracionNoFinalizada;
       end;
     end;
+    // Con la copia a medias, la base ya no es la de antes ni la recuperada.
+    // Un .sql suelto es un script, no una copia: no la reemplaza.
+    if (FResultado = rcsFallida) and (FModo <> mpcTextoPlano) and
+       (FSentenciasEjecutadas > 0) then
+      FError := FError + sLineBreak + sLineBreak +
+        SErrorRestauracionBaseIncompleta;
     Synchronize(SyncFinalizar);
   end;
 end;

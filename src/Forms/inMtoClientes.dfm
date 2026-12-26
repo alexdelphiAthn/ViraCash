@@ -935,17 +935,28 @@ inherited frmMtoClientes: TfrmMtoClientes
                     Top = 259
                     DataBinding.DataField = 'CODIGO_EMPBAN_CLI'
                     DataBinding.DataSource = dsTablaG
+                    Properties.DropDownSizeable = True
+                    Properties.DropDownWidth = 570
                     Properties.KeyFieldNames = 'CODIGO_EMPBAN'
                     Properties.ListColumns = <
                       item
                         Caption = 'Cuenta'
                         MinWidth = 40
+                        Width = 200
                         FieldName = 'NOMBRE_EMPBAN'
                       end
                       item
                         Caption = 'IBAN'
+                        Fixed = True
                         MinWidth = 40
+                        Width = 270
                         FieldName = 'IBAN_EMPBAN'
+                      end
+                      item
+                        Caption = 'Empresa'
+                        MinWidth = 40
+                        Width = 80
+                        FieldName = 'CODIGO_EMP_EMPBAN'
                       end>
                     Properties.ListSource = dmClientes.dsEmpresasBancos
                     TabOrder = 22

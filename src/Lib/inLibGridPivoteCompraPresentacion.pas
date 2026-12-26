@@ -62,6 +62,7 @@ type
     destructor Destroy; override;
     procedure Activar;
     procedure Desactivar;
+    procedure OlvidarColumnas;
     procedure Recargar;
     procedure Expandir;
     procedure Contraer;
@@ -745,6 +746,13 @@ begin
   ACanvas.Brush.Style := bsSolid;
 end;
 
+procedure TPresentacionPivoteCompra.OlvidarColumnas;
+begin
+  FCfg.ColumnasTallas := nil;
+  FCfg.ColColorPivot := nil;
+  FCfg.ColColorProveedorPivot := nil;
+end;
+
 procedure TPresentacionPivoteCompra.EditingCeldaTalla(
   Sender: TcxCustomGridTableView; AItem: TcxCustomGridTableItem;
   var AAllow: Boolean);
@@ -784,7 +792,7 @@ begin
       end;
       oCampo := FCfg.SourceLineas.FindField(FCfg.FieldLinea);
       if (iLinea <= 0) and (oCampo <> nil) then
-        iLinea := oCampo.AsInteger;
+        iLinea := StrToIntDef(oCampo.AsString, 0);
       if iLinea > 0 then
       begin
         if FCache.SinTalla.ContainsKey(iLinea) then

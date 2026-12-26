@@ -75,15 +75,6 @@ uses
   inLibFacturasCobrosPresentacion, inLibMsgFacturas, inLibMsgComun,
   inLibMsgVentas;
 
-resourcestring
-  SEfectoCobradoAPendiente = 'El efecto ya tiene un cobro registrado. ' +
-    'Márquelo primero como Devuelto y después como Pendiente.';
-  SEfectoNoDisponible = 'No se puede registrar el cobro. El efecto puede ' +
-    'haberse eliminado o haber cambiado de estado. Revise la cartera ' +
-    'actualizada.';
-  STituloRegistrarCobroEfectoFactura =
-    'Efecto %d - vto %s - pendiente %.2f';
-
 class function TCoordinadorCobrosFacturaVcl.HayCabecera(
   const AContexto: TContextoCobrosFacturaVcl): Boolean;
 begin
@@ -263,7 +254,7 @@ begin
             else if iResultado = -3 then
               ShowMessage_fza(SAvisoAbonoTotalCobroBloqueado)
             else
-              ShowMessage_fza(SEfectoNoDisponible);
+              ShowMessage_fza(SAvisoEfectoCobroNoDisponible);
             if Assigned(AContexto.RefrescarEfectos) then
               AContexto.RefrescarEfectos();
           end;
@@ -307,7 +298,7 @@ begin
          > 0) or
        SameText(AContexto.Efectos.FieldByName('ESCONCILIADO_EFV').AsString,
          'S')) then
-      ShowMessage_fza(SEfectoCobradoAPendiente)
+      ShowMessage_fza(SAvisoEfectoCobradoAPendiente)
     else if AContexto.Aplicacion.CambiarEstado(Solicitud) then
       ShowMessage_fza(AMensajeCorrecto)
     else

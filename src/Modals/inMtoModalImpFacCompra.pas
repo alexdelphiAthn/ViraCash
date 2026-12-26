@@ -65,8 +65,6 @@ uses
 
 resourcestring
   SNombreArchivoFacturaCompra = 'FacCompra_%s_%s';
-  STituloPreviewFacturaCompra = 'FACTURA DE COMPRA';
-  SEtiquetaAlmacenDestinoFacturaCompra = 'ALMACEN DESTINO';
 
 procedure TfrmPrintFacCompra.btnExcelClick(Sender: TObject);
 var

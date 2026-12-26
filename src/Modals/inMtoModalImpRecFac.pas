@@ -30,7 +30,7 @@ uses
   System.Actions, Vcl.ActnList, frxSmartMemo, frLocalization, frLanguageSpanish,
   frxExportBaseImageSettingsDialog, frCoreClasses,
   inLibInformeRecibosFacturaPersistenciaIntf, frxDBSet,
-  inLibResumenSeleccionesInforme;
+  System.Generics.Collections, inLibResumenSeleccionesInforme;
 
 type
   TfrmPrintRecFac = class(TfrmPrint)
@@ -50,6 +50,11 @@ type
     FEfectos: string;
     FConsultaPagos: TUniQuery;
     FDatasetPagos: TfrxDBDataset;
+    // Rótulos que cambian en el recibo de compra, por nombre de objeto.
+    FRotulosCompra: TDictionary<string, string>;
+    function RotuloCompra(const ATexto: string): string;
+    procedure ApuntarRotuloCompra(AMemo: TfrxMemoView);
+    procedure PonerRotulosCompra;
   protected
     procedure DoShow; override;
     procedure ConstruirExcelNativo(AControl: TdxSpreadSheet); override;
@@ -59,6 +64,7 @@ type
   public
     procedure preparar_consulta; override;
     procedure AfterReportLoaded; override;
+    procedure InformeTraducido; override;
     // FZ-ISSUE-102.14: recibos de efectos de cobro de venta mayor.
     // AEfectos = CSV de NUMERO_EFV seleccionados (opción «actual»).
     procedure PrepararEfectosVenta(const AEfectos: string);
@@ -68,6 +74,7 @@ type
     { Private declarations }
   public
     dmFac: TdmFacturas;
+    destructor Destroy; override;
     { Public declarations }
   end;
 
@@ -76,11 +83,82 @@ implementation
 uses
   inLibInformeTabular, inLibInformeTabularExcel,
   UniDataInformeRecibosFacturaRepositorio, inLibMsgFacturas,
-  inLibInformeDocumento;
+  inLibMsgPresupuestos,
+  inLibInformeDocumento, inLibTraduccionesInforme;
 
 {$R *.dfm}
 
 { TfrmPrintRecFac }
+
+destructor TfrmPrintRecFac.Destroy;
+begin
+  FreeAndNil(FRotulosCompra);
+  inherited;
+end;
+
+// El diseño es el del recibo de venta: quien firma es el que paga. En el de
+// compra firma el que cobra.
+function TfrmPrintRecFac.RotuloCompra(const ATexto: string): string;
+begin
+  Result := '';
+  if Pos('DOMICILIO Y NOMBRE', ATexto) > 0 then
+    Result := STextoBeneficiarioDelPagoFacturas
+  else if Pos('CONFORME, EL LIBRADO', ATexto) > 0 then
+    Result := STextoRecibiElBeneficiarioFacturas
+  // FZ-ISSUE-749: sin cuenta no hay «<IBAN>» que mostrar.
+  else if Pos('<IBAN>', ATexto) > 0 then
+    Result := Format(
+      '[IIF(<Recibos."IBAN_CLI_REC"> <> '''', %s, '''')]',
+      [QuotedStr(SRotuloPagaderoEnReciboCompra)]);
+end;
+
+// Al cambiar de formato, un objeto con el mismo nombre puede ser otro.
+procedure TfrmPrintRecFac.ApuntarRotuloCompra(AMemo: TfrxMemoView);
+var
+  sActual: string;
+  sRotulo: string;
+begin
+  sActual := Trim(string(AMemo.Text));
+  sRotulo := RotuloCompra(sActual);
+  if sRotulo <> '' then
+    FRotulosCompra.AddOrSetValue(AMemo.Name, sRotulo)
+  else if FRotulosCompra.TryGetValue(AMemo.Name, sRotulo) and
+     (sActual <> sRotulo) then
+    FRotulosCompra.Remove(AMemo.Name);
+end;
+
+procedure TfrmPrintRecFac.PonerRotulosCompra;
+var
+  oMemo: TfrxMemoView;
+  oObjeto: TfrxComponent;
+  oRotulo: TPair<string, string>;
+begin
+  for oRotulo in FRotulosCompra do
+  begin
+    oObjeto := frxrprt1.FindObject(oRotulo.Key);
+    if oObjeto is TfrxMemoView then
+    begin
+      oMemo := TfrxMemoView(oObjeto);
+      oMemo.Text := oRotulo.Value;
+      AjustarFuenteTextoInforme(oMemo);
+      // En otros idiomas la firma puede no caber en su hueco.
+      if Pos('[', oRotulo.Value) = 0 then
+        while (Abs(oMemo.Font.Height) > 9) and
+              (oMemo.CalcWidth > oMemo.Width) do
+          oMemo.Font.Height := -(Abs(oMemo.Font.Height) - 1);
+    end;
+  end;
+end;
+
+// FZ-ISSUE-2581: la traducción del diseño devolvía los rótulos del recibo
+// de venta.
+procedure TfrmPrintRecFac.InformeTraducido;
+begin
+  inherited;
+  if Assigned(FDatasetPagos) then
+    PonerRotulosCompra;
+  EncajarRotulosRecibo(frxrprt1);
+end;
 
 procedure TfrmPrintRecFac.AfterReportLoaded;
 var
@@ -93,6 +171,8 @@ begin
     RebindReportDataSetsByDataModule(frxrprt1, dmFac);
   if Assigned(FDatasetPagos) then
   begin
+    if FRotulosCompra = nil then
+      FRotulosCompra := TDictionary<string, string>.Create;
     frxrprt1.DataSets.Clear;
     frxrprt1.DataSets.Add(FDatasetPagos);
     for iIndice := 0 to frxrprt1.AllObjects.Count - 1 do
@@ -108,17 +188,9 @@ begin
           oVista.DataSet := FDatasetPagos;
       end;
       if Banda is TfrxMemoView then
-      begin
-        if Pos('DOMICILIO Y NOMBRE', string(TfrxMemoView(Banda).Text)) > 0 then
-          TfrxMemoView(Banda).Text := STextoBeneficiarioDelPagoFacturas;
-        if Pos('CONFORME, EL LIBRADO', string(TfrxMemoView(Banda).Text)) > 0 then
-          TfrxMemoView(Banda).Text := STextoRecibiElBeneficiarioFacturas;
-        // FZ-ISSUE-749: sin cuenta no hay «<IBAN>» que mostrar.
-        if Pos('<IBAN>', string(TfrxMemoView(Banda).Text)) > 0 then
-          TfrxMemoView(Banda).Text :=
-            '[IIF(<Recibos."IBAN_CLI_REC"> <> '''', ''PAGADERO EN:'', '''')]';
-      end;
+        ApuntarRotuloCompra(TfrxMemoView(Banda));
     end;
+    PonerRotulosCompra;
     AjustarReciboCompra;
   end;
   AjustarRotulosReciboFactura(frxrprt1);
@@ -134,7 +206,9 @@ begin
       TfrxMemoView(oVista).Font.Size := 10;
       TfrxMemoView(oVista).Font.Style := [fsBold];
       TfrxMemoView(oVista).WordWrap := True;
-      TfrxMemoView(oVista).Text := 'Emisor  [Recibos."EMISOR_REC"]';
+      TfrxMemoView(oVista).Text := SInformeEmisorDocumento +
+        '  [Recibos."EMISOR_REC"]';
+      AjustarFuenteTextoInforme(TfrxMemoView(oVista));
       Banda.Height := Banda.Height + 38;
     end;
   end;

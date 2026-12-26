@@ -45,6 +45,17 @@
       TabOrder = 2
       OnClick = btnRecargarClick
     end
+    object lblCarga: TcxLabel
+      Left = 340
+      Top = 9
+      Anchors = [akLeft, akTop, akRight]
+      AutoSize = False
+      Properties.Alignment.Vert = taVCenter
+      Transparent = True
+      Height = 34
+      Width = 636
+      AnchorY = 26
+    end
     object btnSalir: TcxButton
       Left = 988
       Top = 9
@@ -75,8 +86,10 @@
     Height = 668
     Align = alClient
     TabOrder = 2
+    OnContentLoading = navegadorRecibeContenido
     OnCreateWebViewCompleted = navegadorCreado
     OnHistoryChanged = navegadorHistorial
+    OnNavigationCompleted = navegadorTerminaNavegacion
     OnNavigationStarting = navegadorIniciaNavegacion
     OnNewWindowRequested = navegadorNuevaVentana
   end

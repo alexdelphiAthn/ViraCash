@@ -58,6 +58,7 @@ type
       AValidador: TValidadorPivoteCompra;
       APresentacion: TPresentacionPivoteCompra);
     procedure Limpiar;
+    procedure OlvidarColumnas;
     function IterarARecibirPorAlmacen(const ACodigoAlmacen: string)
       : TArray<TCeldaARecibir>;
     procedure LimpiarARecibirParaAlmacen(const ACodigoAlmacen: string);
@@ -100,6 +101,13 @@ begin
   FPresentacion := APresentacion;
   FActualizando := False;
   FGuardando := False;
+end;
+
+procedure TEdicionPivoteCompra.OlvidarColumnas;
+begin
+  FCfg.ColumnasTallas := nil;
+  FCfg.ColColorPivot := nil;
+  FCfg.ColColorProveedorPivot := nil;
 end;
 
 procedure TEdicionPivoteCompra.Limpiar;

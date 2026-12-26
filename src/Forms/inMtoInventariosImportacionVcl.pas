@@ -115,11 +115,6 @@ uses
   inMtoModalScriptLog;
 
 
-resourcestring
-  SPmpNoPermitido =
-    'Sin permiso para ver costes no puede cargar precios medios. ' +
-    'Deje la columna de PMP nuevo vacía e importe el recuento de nuevo.';
-
 constructor TImportadorRecuentoInventarioVcl.Create(
   APropietario: TComponent;
   ADialogo: TOpenDialog;
@@ -487,7 +482,7 @@ begin
               if Lineas[I].TienePrecioMedio then
               begin
                 Importar := False;
-                ShowMessage_fza(SPmpNoPermitido);
+                ShowMessage_fza(SAvisoPmpInventarioNoPermitido);
                 Break;
               end;
           if Importar and EsExcel then

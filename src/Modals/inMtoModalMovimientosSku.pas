@@ -86,10 +86,6 @@ uses
 {$R *.dfm}
 
 resourcestring
-  SMovimientosSkuAyuda =
-    'E = entrada   S = salida';
-  SMovimientoSkuResultado = '1 movimiento';
-  SMovimientosSkuResultado = '%d movimientos';
   SErrorRepositorioMovimientosSkuNoDisponible =
     'No está disponible la consulta de movimientos por SKU.';
 

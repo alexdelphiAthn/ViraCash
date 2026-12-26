@@ -37,7 +37,8 @@ implementation
 uses
   System.SysUtils, Data.DB, DBAccess,
   DAScript, UniScript, inLibMsgConexion, inLibMsgLogon,
-  inLibNuevoEquipo, inLibProteccionDatosFacturacion, inLibWin;
+  inLibNuevoEquipo, inLibProteccionDatosFacturacion, inLibWin,
+  inLibClaveUsuario, System.Diagnostics;
 
 const
   SQL_AUTENTICAR =
@@ -51,6 +52,25 @@ const
   SQL_ULTIMO_LOGIN =
     'UPDATE fza_usuarios SET ULTIMO_LOGIN_USU = :Instante ' +
     'WHERE USUARIO_USU = :Usuario';
+  SQL_ULTIMO_LOGIN_Y_CLAVE =
+    'UPDATE fza_usuarios SET ULTIMO_LOGIN_USU = :Instante, ' +
+    'PASSWORD_USU = :Clave WHERE USUARIO_USU = :Usuario';
+  SQL_LONGITUD_CLAVE =
+    'SELECT CHARACTER_MAXIMUM_LENGTH FROM INFORMATION_SCHEMA.COLUMNS ' +
+    'WHERE TABLE_SCHEMA = :BBDD AND TABLE_NAME = ''fza_usuarios'' ' +
+    'AND COLUMN_NAME = ''PASSWORD_USU''';
+  // La que pone el script de la protección de claves. En una base con la
+  // columna anterior todavía pueden entrar versiones que no entienden la
+  // clave protegida: ahí se sigue guardando como antes.
+  LONGITUD_CLAVE_CON_PROTECCION = 255;
+  SQL_CLAVES_ANTIGUAS =
+    'SELECT USUARIO_USU, PASSWORD_USU FROM fza_usuarios ' +
+    'WHERE CHAR_LENGTH(PASSWORD_USU) = 32';
+  SQL_PROTEGER_CLAVE =
+    'UPDATE fza_usuarios SET PASSWORD_USU = :Nueva ' +
+    'WHERE USUARIO_USU = :Usuario AND PASSWORD_USU = :Antigua';
+  // Lo más que alarga un inicio de sesión proteger las claves antiguas.
+  MILISEGUNDOS_PROTEGER_CLAVES = 3000;
   SQL_VALIDAR_USUARIO_NUEVO_EQUIPO =
     'SELECT U.PASSWORD_USU AS CONTRASENA, ' +
     'COALESCE(U.ESACTIVO_USU, ''N'') AS ACTIVO, ' +
@@ -71,6 +91,8 @@ const
   SQL_EXISTE_ESQUEMA =
     'SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA ' +
     'WHERE SCHEMA_NAME = :BBDD';
+  // ER_NO_SUCH_TABLE, igual en MariaDB y MySQL.
+  cErrorTablaInexistente = 1146;
   USUARIO_AUDITORIA_NUEVO_EQUIPO = 'Mantenimiento';
   { Debe coincidir con Administrador en factuzam_demo.sql. Sólo limita la
     marca automática del instalador; el conmutador manual no la exige. }
@@ -84,6 +106,8 @@ type
   private
     FFabricaConexiones: IFabricaConexionesUniDAC;
     FConexion: TUniConnection;
+    function BaseAdmiteClavesProtegidas: Boolean;
+    procedure ProtegerClavesAntiguas;
   public
     constructor Create(
       const AFabricaConexiones: IFabricaConexionesUniDAC);
@@ -155,7 +179,8 @@ function TRepositorioLogonUniDAC.Autenticar(
 var
   oConsulta: TUniQuery;
   sClaveEsperada: string;
-  sClaveIntroducida: string;
+  bClaveCorrecta: Boolean;
+  bProteger: Boolean;
 begin
   if not FConexion.Connected then
     raise ERepositorioLogonNoDisponible.Create(
@@ -175,23 +200,24 @@ begin
       if not oConsulta.IsEmpty then
       begin
         sClaveEsperada := oConsulta.FieldByName('PASSWORD_USU').AsString;
-        sClaveIntroducida := '';
-        if AContrasena <> '' then
-          sClaveIntroducida := sMd5(AContrasena);
-        if (sClaveIntroducida = sClaveEsperada) and
+        // Sin clave solo se entra en una cuenta que no la tiene.
+        bClaveCorrecta :=
+          ((AContrasena = '') and (sClaveEsperada = '')) or
+          ClaveUsuarioCoincide(AContrasena, sClaveEsperada);
+        if bClaveCorrecta and
            (oConsulta.FieldByName('ACTIVO').AsString <> 'S') then
           Result := TResultadoAutenticacionLogon.Crear(
             ealNoDisponible, SErrorUsuarioInactivoLogon)
         // Una cuenta sin contraseña quedaba abierta a cualquiera
         // (FZ-ISSUE-2201). Un administrador sí entra: puede ser el único
         // que hay para ponérsela.
-        else if (sClaveIntroducida = sClaveEsperada) and
+        else if bClaveCorrecta and
                 (sClaveEsperada = '') and
                 (oConsulta.FieldByName(
                   'ESGRUPOADMINISTRADOR_USUGRP').AsString <> 'S') then
           Result := TResultadoAutenticacionLogon.Crear(
             ealNoDisponible, SErrorUsuarioSinContrasenaLogon)
-        else if sClaveIntroducida = sClaveEsperada then
+        else if bClaveCorrecta then
         begin
           Result := TResultadoAutenticacionLogon.Crear(
             ealAutenticado,
@@ -206,10 +232,22 @@ begin
             'ALMACEN_DEFECTO_USU').AsString;
           Result.Caja := oConsulta.FieldByName('CAJA_DEFECTO_USU').AsString;
           oConsulta.Close;
-          oConsulta.SQL.Text := SQL_ULTIMO_LOGIN;
+          // FZ-ISSUE-2537: la clave que seguía con el resumen antiguo, o
+          // con menos iteraciones, se guarda ya con sal y cálculo lento.
+          bProteger := BaseAdmiteClavesProtegidas;
+          if bProteger and ClaveUsuarioDebeRenovarse(sClaveEsperada) then
+          begin
+            oConsulta.SQL.Text := SQL_ULTIMO_LOGIN_Y_CLAVE;
+            oConsulta.ParamByName('Clave').AsString :=
+              ClaveUsuarioRenovada(AContrasena, sClaveEsperada);
+          end
+          else
+            oConsulta.SQL.Text := SQL_ULTIMO_LOGIN;
           oConsulta.ParamByName('Instante').AsDateTime := Now;
           oConsulta.ParamByName('Usuario').AsString := AUsuario;
           oConsulta.ExecSQL;
+          if bProteger then
+            ProtegerClavesAntiguas;
         end;
       end;
     except
@@ -217,12 +255,75 @@ begin
       begin
         if not FConexion.Connected then
           raise ERepositorioLogonNoDisponible.Create(E.Message)
+        // FZ-ISSUE-2555: salía el mensaje del servidor, en inglés.
+        else if (E is EDAError) and
+                (EDAError(E).ErrorCode = cErrorTablaInexistente) then
+          raise ERepositorioLogonNoDisponible.Create(Format(
+            SErrorBaseSinTablasLogon, [FConexion.Database]))
         else
           raise ERepositorioLogonError.Create(E.Message);
       end;
     end;
   finally
     oConsulta.Free;
+  end;
+end;
+
+function TRepositorioLogonUniDAC.BaseAdmiteClavesProtegidas: Boolean;
+var
+  oConsulta: TUniQuery;
+begin
+  oConsulta := TUniQuery.Create(nil);
+  try
+    oConsulta.Connection := FConexion;
+    oConsulta.SQL.Text := SQL_LONGITUD_CLAVE;
+    oConsulta.ParamByName('BBDD').AsString := FConexion.Database;
+    oConsulta.Open;
+    Result := (not oConsulta.IsEmpty) and
+      (oConsulta.Fields[0].AsLargeInt >= LONGITUD_CLAVE_CON_PROTECCION);
+  finally
+    oConsulta.Free;
+  end;
+end;
+
+procedure TRepositorioLogonUniDAC.ProtegerClavesAntiguas;
+var
+  oCambio: TUniQuery;
+  oLectura: TUniQuery;
+  oReloj: TStopwatch;
+  sGuardada: string;
+begin
+  // FZ-ISSUE-2537: las claves de los demás usuarios no esperan a que cada
+  // uno vuelva a entrar. Con muchos usuarios se reparte entre varios
+  // inicios de sesión para no alargar este.
+  oReloj := TStopwatch.StartNew;
+  oCambio := TUniQuery.Create(nil);
+  oLectura := TUniQuery.Create(nil);
+  try
+    oCambio.Connection := FConexion;
+    oCambio.SQL.Text := SQL_PROTEGER_CLAVE;
+    oLectura.Connection := FConexion;
+    oLectura.SQL.Text := SQL_CLAVES_ANTIGUAS;
+    oLectura.Open;
+    while (not oLectura.Eof) and
+          (oReloj.ElapsedMilliseconds < MILISEGUNDOS_PROTEGER_CLAVES) do
+    begin
+      sGuardada := oLectura.FieldByName('PASSWORD_USU').AsString;
+      if EsResumenAntiguoClaveUsuario(sGuardada) then
+      begin
+        oCambio.ParamByName('Nueva').AsString :=
+          ProtegerResumenAntiguo(sGuardada);
+        oCambio.ParamByName('Usuario').AsString :=
+          oLectura.FieldByName('USUARIO_USU').AsString;
+        // Si otro puesto la ha cambiado entretanto, no se pisa.
+        oCambio.ParamByName('Antigua').AsString := sGuardada;
+        oCambio.ExecSQL;
+      end;
+      oLectura.Next;
+    end;
+  finally
+    oLectura.Free;
+    oCambio.Free;
   end;
 end;
 
@@ -233,6 +334,7 @@ var
   bTransaccionPropia: Boolean;
   oConsulta: TUniQuery;
   sContrasenaCifrada: string;
+  sDemoGuardada: string;
 begin
   if not FConexion.Connected then
     raise ERepositorioLogonNoDisponible.Create(
@@ -243,9 +345,10 @@ begin
     raise EArgumentException.Create('AUsuario');
   if AContrasenaNueva = '' then
     raise EArgumentException.Create('AContrasenaNueva');
-  sContrasenaCifrada := sMd5(AContrasenaNueva);
+  // De la clave inicial de la demo solo se conoce su resumen antiguo.
   if AExigirContrasenaDemoInicial and
-     SameText(sContrasenaCifrada, HASH_CONTRASENA_INICIAL_DEMO) then
+     SameText(ResumenAntiguoClaveUsuario(AContrasenaNueva),
+       HASH_CONTRASENA_INICIAL_DEMO) then
   begin
     raise ERepositorioLogonError.Create(
       SErrorContrasenaNuevoEquipoDebeDiferirDemo);
@@ -261,12 +364,31 @@ begin
         { Las condiciones de activo y administrador forman parte del UPDATE;
           no se concede el restablecimiento a partir de una comprobación
           anterior que pudiera quedar obsoleta. }
+        // La inicial de la demo puede estar ya protegida con su sal: se
+        // exige el valor exacto que hay guardado, si es esa clave.
+        sDemoGuardada := HASH_CONTRASENA_INICIAL_DEMO;
+        if AExigirContrasenaDemoInicial then
+        begin
+          oConsulta.SQL.Text := SQL_VALIDAR_USUARIO_NUEVO_EQUIPO;
+          oConsulta.ParamByName('Usuario').AsString := AUsuario;
+          oConsulta.Open;
+          if (not oConsulta.IsEmpty) and ResumenAntiguoCoincide(
+               HASH_CONTRASENA_INICIAL_DEMO,
+               oConsulta.FieldByName('CONTRASENA').AsString) then
+            sDemoGuardada := oConsulta.FieldByName('CONTRASENA').AsString;
+          oConsulta.Close;
+        end;
+        if BaseAdmiteClavesProtegidas then
+          sContrasenaCifrada := ProtegerClaveUsuario(AContrasenaNueva)
+        else
+          sContrasenaCifrada := ResumenAntiguoClaveUsuario(
+            AContrasenaNueva);
         oConsulta.SQL.Text := SQL_ESTABLECER_CONTRASENA_NUEVO_EQUIPO;
         if AExigirContrasenaDemoInicial then
         begin
           oConsulta.SQL.Add(SQL_EXIGIR_CONTRASENA_INICIAL_DEMO);
           oConsulta.ParamByName('ContrasenaDemoInicial').AsString :=
-            HASH_CONTRASENA_INICIAL_DEMO;
+            sDemoGuardada;
         end;
         oConsulta.ParamByName('Contrasena').AsString :=
           sContrasenaCifrada;
@@ -293,14 +415,12 @@ begin
             SErrorUsuarioNuevoEquipoNoAutorizado,
             [AUsuario]);
         end;
-        if not SameText(
-                 oConsulta.FieldByName('CONTRASENA').AsString,
-                 sContrasenaCifrada) then
+        if not ClaveUsuarioCoincide(AContrasenaNueva,
+                 oConsulta.FieldByName('CONTRASENA').AsString) then
         begin
           if AExigirContrasenaDemoInicial and
-             not SameText(
-               oConsulta.FieldByName('CONTRASENA').AsString,
-               HASH_CONTRASENA_INICIAL_DEMO) then
+             not ResumenAntiguoCoincide(HASH_CONTRASENA_INICIAL_DEMO,
+               oConsulta.FieldByName('CONTRASENA').AsString) then
           begin
             raise ENuevoEquipoDemoYaPreparado.Create(
               SAvisoNuevoEquipoDemoYaPreparado);

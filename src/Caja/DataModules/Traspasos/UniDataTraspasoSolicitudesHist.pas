@@ -54,19 +54,12 @@ type
 
 implementation
 
+uses
+  inLibMsgCaja;
+
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
 {$R *.dfm}
-
-resourcestring
-  SErrorEdicionSolicitudTraspasoNoAutorizada =
-    'Solo un administrador puede modificar una solicitud del histórico.';
-  SErrorAltaSolicitudTraspasoNoPermitida =
-    'El histórico no permite crear solicitudes de traspaso.';
-  SErrorBorradoSolicitudTraspasoNoPermitido =
-    'El histórico no permite eliminar solicitudes de traspaso.';
-  SErrorCampoSolicitudTraspasoNoEditable =
-    'El campo %s no se puede modificar desde el histórico.';
 
 procedure TdmTraspasoSolicitudesHist.AbrirDetalles;
 begin

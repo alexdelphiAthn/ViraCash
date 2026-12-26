@@ -36,6 +36,7 @@ type
     toatBorrarTabla
   );
   TTipoOtraAccionAuxiliar = (
+    toaaTitulo,
     toaaVerMetadatos,
     toaaEditarTabla,
     toaaRegenerarTabla,
@@ -144,6 +145,9 @@ type
       AEditar: Boolean);
     procedure ActualizarAcciones;
     procedure ActualizarListaOtrasAcciones;
+    procedure AgregarTituloAcciones(const ATexto: string);
+    procedure AjustarAnchoAcciones;
+    procedure lstOtrasAccionesClick(Sender: TObject);
     procedure AgregarOtraAccion(
       const ATexto: string;
       AAccion: TTipoOtraAccionAuxiliar);
@@ -212,7 +216,7 @@ type
 implementation
 
 uses
-  inLibMensajesVcl,
+  inLibMensajesVcl, Winapi.Windows, System.Math,
   System.Generics.Collections, System.StrUtils, System.UITypes,
   Vcl.Clipbrd, Vcl.Dialogs,
   inLibDevExp, inLibMsgComun, inLibMsgConfiguracion,
@@ -340,11 +344,14 @@ end;
 procedure TfrmModalProcesosAuxiliaresBBDD.CrearSelector;
 var
   oItem: TcxRadioGroupItem;
+  iLinea: Integer;
 begin
+  Canvas.Font := Font;
+  iLinea := Canvas.TextHeight('Áj');
   pnlSelector := TPanel.Create(Self);
   pnlSelector.Parent := Self;
   pnlSelector.Align := alTop;
-  pnlSelector.Height := 92;
+  pnlSelector.Height := 4 * iLinea + 26;
   pnlSelector.BevelOuter := bvNone;
   lblSelector := TcxLabel.Create(Self);
   lblSelector.Parent := pnlSelector;
@@ -353,7 +360,9 @@ begin
   lblSelector.Transparent := True;
   rgTipoObjeto := TcxRadioGroup.Create(Self);
   rgTipoObjeto.Parent := pnlSelector;
-  rgTipoObjeto.SetBounds(12, 28, ClientWidth - 24, 58);
+  // FZ-ISSUE-2410: el marco reserva sitio para un título; con un alto
+  // fijo, la fila salía cortada por abajo.
+  rgTipoObjeto.SetBounds(12, iLinea + 12, ClientWidth - 24, 3 * iLinea);
   rgTipoObjeto.Anchors := [akLeft, akTop, akRight];
   rgTipoObjeto.Properties.Columns := 3;
   oItem := rgTipoObjeto.Properties.Items.Add;
@@ -612,6 +621,7 @@ begin
     256,
     pnlAcciones.Height - 84);
   lstOtrasAcciones.Anchors := [akLeft, akTop, akRight, akBottom];
+  lstOtrasAcciones.OnClick := lstOtrasAccionesClick;
   lstOtrasAcciones.OnDblClick := lstOtrasAccionesDblClick;
   btnEjecutarOtraAccion := TcxButton.Create(Self);
   btnEjecutarOtraAccion.Parent := pnlAcciones;
@@ -1024,6 +1034,32 @@ begin
   end;
 end;
 
+// Título dentro de la lista: no es una operación y no se puede ejecutar.
+procedure TfrmModalProcesosAuxiliaresBBDD.AgregarTituloAcciones(
+  const ATexto: string);
+begin
+  if not FSoloConsulta then
+  begin
+    FOtrasAcciones := FOtrasAcciones + [toaaTitulo];
+    lstOtrasAcciones.Items.Add(ATexto);
+  end;
+end;
+
+// El panel crece hasta que la operación más larga se lee entera.
+procedure TfrmModalProcesosAuxiliaresBBDD.AjustarAnchoAcciones;
+var
+  i: Integer;
+  iAncho: Integer;
+begin
+  Canvas.Font := lstOtrasAcciones.Style.GetVisibleFont;
+  iAncho := 0;
+  for i := 0 to lstOtrasAcciones.Items.Count - 1 do
+    iAncho := Max(iAncho, Canvas.TextWidth(lstOtrasAcciones.Items[i]));
+  Inc(iAncho, 24 + 2 * GetSystemMetrics(SM_CXVSCROLL));
+  if iAncho > pnlAcciones.Width then
+    pnlAcciones.Width := iAncho;
+end;
+
 procedure TfrmModalProcesosAuxiliaresBBDD.ActualizarListaOtrasAcciones;
 var
   aObjetos: TArray<string>;
@@ -1089,15 +1125,6 @@ begin
       AgregarOtraAccion(
         SAccionCalcularChecksumProcesosAuxiliaresBBDD,
         toaaCalcularChecksum);
-      if not bSeleccionProtegida then
-      begin
-        AgregarOtraAccion(
-          SAccionVaciarTablaProcesosAuxiliaresBBDD,
-          toaaVaciarTabla);
-        AgregarOtraAccion(
-          SAccionBorrarTablaProcesosAuxiliaresBBDD,
-          toaaBorrarTabla);
-      end;
     end
     else if (iSeleccionados > 0) and
             (TipoObjetoActivo = tombVista) then
@@ -1158,9 +1185,23 @@ begin
     if (TipoObjetoActivo = tombTabla) and Assigned(FCompararLocal) then
       AgregarOtraAccion(SAccionCompararAplicarLocalProcesosAuxiliaresBBDD,
         toaaCompararAplicarLocal);
+    // Aparte y al final: no se pueden confundir con una consulta.
+    if (iSeleccionados > 0) and (TipoObjetoActivo = tombTabla) and
+       not bSeleccionProtegida then
+    begin
+      AgregarTituloAcciones(
+        STituloOperacionesBorranDatosProcesosAuxiliaresBBDD);
+      AgregarOtraAccion(
+        SAccionVaciarTablaProcesosAuxiliaresBBDD,
+        toaaVaciarTabla);
+      AgregarOtraAccion(
+        SAccionBorrarTablaProcesosAuxiliaresBBDD,
+        toaaBorrarTabla);
+    end;
   finally
     lstOtrasAcciones.Items.EndUpdate;
   end;
+  AjustarAnchoAcciones;
   if lstOtrasAcciones.Count > 0 then
     lstOtrasAcciones.ItemIndex := 0;
 end;
@@ -1171,7 +1212,10 @@ begin
   Result := (lstOtrasAcciones.ItemIndex >= 0) and
     (lstOtrasAcciones.ItemIndex < Length(FOtrasAcciones));
   if Result then
+  begin
     AAccion := FOtrasAcciones[lstOtrasAcciones.ItemIndex];
+    Result := AAccion <> toaaTitulo;
+  end;
 end;
 
 procedure TfrmModalProcesosAuxiliaresBBDD.MostrarResultadoOperacion(
@@ -1441,6 +1485,7 @@ begin
         oDialogo.DefaultExt := 'sql';
         oDialogo.Filter := SFiltroScriptSqlProcesosAuxiliaresBBDD;
         oDialogo.FileName := cNombreArchivoObjetosProcesosAuxiliaresBBDD;
+        oDialogo.Options := oDialogo.Options + [ofOverwritePrompt];
         if oDialogo.Execute then
           oLineas.SaveToFile(oDialogo.FileName, TEncoding.UTF8);
       finally
@@ -1651,11 +1696,13 @@ begin
       SAvisoCopiaPreviaProcesosAuxiliaresBBDD;
   sMensaje := sMensaje + sLineBreak + sLineBreak +
     SConfirmarContinuarProcesosAuxiliaresBBDD;
-  Result := MessageDlg_fza(
-    sMensaje,
-    mtWarning,
-    [mbYes, mbNo],
-    0) = mrYes;
+  // Lo que cambia la base no se confirma con un Intro de más.
+  if ARequiereCopia then
+    Result := MessageDlg_fza(sMensaje, mtWarning, [mbYes, mbNo], 0,
+      mbNo) = mrYes
+  else
+    Result := MessageDlg_fza(sMensaje, mtWarning, [mbYes, mbNo],
+      0) = mrYes;
   if Result and ARequiereCopia then
     Result := CrearCopiaSeguridad;
 end;
@@ -1928,6 +1975,12 @@ procedure TfrmModalProcesosAuxiliaresBBDD.btnEjecutarOtraAccionClick(
   Sender: TObject);
 begin
   EjecutarOtraAccion;
+end;
+
+procedure TfrmModalProcesosAuxiliaresBBDD.lstOtrasAccionesClick(
+  Sender: TObject);
+begin
+  ActualizarAcciones;
 end;
 
 procedure TfrmModalProcesosAuxiliaresBBDD.lstOtrasAccionesDblClick(

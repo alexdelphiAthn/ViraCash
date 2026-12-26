@@ -111,11 +111,6 @@ uses
 
 {$R *.dfm}
 
-resourcestring
-  SClienteNoExiste = 'No existe el cliente %s. Revise el código.';
-  SErrorCargaDepositosCliente =
-    'No se pudieron cargar los depósitos de clientes.';
-
 procedure ForceReferenceToClass(C: TClass); begin end;
 
 { TfrmMtoDepositosCliente }
@@ -282,7 +277,7 @@ begin
       AbrirCuenta(Codigo, False);
       Exit;
     end;
-    ShowMessage_fza(Format(SClienteNoExiste, [Codigo]));
+    ShowMessage_fza(Format(SAvisoClienteDepositoNoExiste, [Codigo]));
   end;
 end;
 

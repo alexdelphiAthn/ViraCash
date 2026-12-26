@@ -455,6 +455,7 @@ type
     FRepositorioClientes: IRepositorioClientes;
     FVerificacionNif: TComponent;
     FTabMedidas: TcxTabSheet;
+    FTabDirecciones: TcxTabSheet;
     procedure CrearAccesoMedidas;
     procedure InstalarVerificacionNif;
   public
@@ -473,6 +474,7 @@ implementation
 uses
   inLibMensajesVcl,
   inMtoModalMedidasCliente,
+  inMtoModalDireccionesCliente,
   inLibComboPais,
   inLibWin,
   inLibUser,
@@ -772,6 +774,14 @@ end;
 
 procedure TfrmMtoClientes.CrearAccesoMedidas;
 begin
+  // FZ-ISSUE-2329: además del domicilio fiscal, las direcciones de envío.
+  if FTabDirecciones = nil then
+    FTabDirecciones := CrearPestanaDirecciones(Self, pcPestanas, dsTablaG,
+      CampoClaveCliente,
+      function: Boolean
+      begin
+        Result := PuedeAccionMto(apmModificar);
+      end);
   if FTabMedidas = nil then
     FTabMedidas := CrearPestanaMedidas(Self, pcPestanas, dsTablaG,
       CampoClaveCliente);

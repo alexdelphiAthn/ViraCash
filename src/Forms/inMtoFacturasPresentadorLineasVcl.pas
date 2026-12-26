@@ -170,10 +170,6 @@ uses
   inLibPresentacionDocumento,
   inLibVerifactu;
 
-resourcestring
-  STituloBuscarArticulosLineasBorradoresFactura =
-    'Búsqueda de Artículos en Lineas de Borradores';
-
 type
   // Adaptadores de puerto: el presentador núcleo solo ve estas dos
   // interfaces estrechas, nunca la rejilla ni el formulario.

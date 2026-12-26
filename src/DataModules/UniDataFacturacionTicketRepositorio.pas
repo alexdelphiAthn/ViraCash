@@ -41,13 +41,6 @@ uses
   inLibFacturasProformaIntf, UniDataRectificativasSql,
   inLibClientesAltaRapida, inLibErroresBBDD;
 
-resourcestring
-  SErrorTicketConIvaClienteExento =
-    'El ticket %s/%s ya se emitió con IVA. No se puede canjear por ' +
-    'una factura exenta con el mismo importe. Revise la venta original.';
-  SErrorNumeroFacturaTicketExistente =
-    'Ya existe la factura %s/%s.';
-
 const
   SQL_ORIGEN_CANJE_DISPONIBLE =
     ' AND t.ESCONSOLIDADA_FAC = ''S'' ' +

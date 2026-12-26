@@ -103,6 +103,10 @@ resourcestring
     'Servicio «%s» quitado del Programador de tareas.';
   SErrorInstalarServicioOffLine =
     'No se pudo instalar «%s»: %s';
+  SAyudaServicioOffLineSinAcceso =
+    'Escriba en esta ventana la contraseña de la cuenta %s (la contraseña, ' +
+    'no el PIN) y pulse Instalar otra vez: con ella no hace falta el ' +
+    'permiso de administrador.';
   SErrorQuitarServicioOffLine =
     'No se pudo quitar «%s»: %s';
   SErrorPlanServiciosOffLineNoValido =
@@ -120,6 +124,12 @@ resourcestring
   SDescripcionTareaPreciosServiciosOffLine =
     'Recálculo de stock y precios medios pendientes de ViraCash ' +
     '(perfil %s).';
+  SEstadoServicioOffLineOtroPerfil =
+    'Ojo: la tarea instalada trabaja con el perfil %s, no con el de ' +
+    'esta sesión; vuelva a instalarla si quiere que use este.';
+  SAvisoPermisoServicioOffLine =
+    'Windows no deja cambiar ni quitar «%s» sin el permiso de ' +
+    'administrador. Pulse Instalar otra vez y concédalo.';
 
 implementation
 

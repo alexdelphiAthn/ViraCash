@@ -262,6 +262,50 @@ comprobar($stock['stock_total'] === 7.0, 'suma de stock');
 $jsonDetalle = json_encode(detalle_como_objeto($stock['detalle']), JSON_THROW_ON_ERROR);
 comprobar(str_starts_with($jsonDetalle, '{'), 'detalle siempre es objeto JSON');
 comprobar(str_contains($jsonDetalle, '"38"'), 'talla numerica conserva su clave');
+
+// Claves de usuario: el formato nuevo de ViraCash y el MD5 antiguo.
+$claveDePrueba = 'Árbol-ñ 7';
+$protegida = static fn (string $clave, int $iteraciones, string $sal): string =>
+    'VC1$' . $iteraciones . '$' . base64_encode($sal) . '$' .
+    base64_encode(hash_pbkdf2(
+        'sha256', strtoupper(md5($clave)), $sal, $iteraciones, 32, true
+    ));
+$valor = $protegida($claveDePrueba, 10000, '0123456789abcdef');
+comprobar(clave_usuario_coincide($claveDePrueba, $valor), 'clave protegida correcta');
+comprobar(!clave_usuario_coincide('otra', $valor), 'clave protegida incorrecta');
+comprobar(!clave_usuario_coincide('', $valor), 'clave vacia no entra');
+comprobar(!clave_usuario_coincide($claveDePrueba, ''), 'usuario sin clave no entra');
+comprobar(
+    clave_usuario_coincide($claveDePrueba, md5($claveDePrueba)),
+    'clave antigua sigue valiendo'
+);
+comprobar(
+    !clave_usuario_coincide(md5($claveDePrueba), md5($claveDePrueba)),
+    'el MD5 guardado no sirve de clave'
+);
+comprobar(
+    !clave_usuario_coincide($claveDePrueba, $protegida($claveDePrueba, 10, '0123456789abcdef')),
+    'pocas iteraciones no se admiten'
+);
+comprobar(!clave_usuario_coincide($claveDePrueba, $valor . "\n"), 'valor con resto no vale');
+comprobar(!clave_usuario_coincide($claveDePrueba, 'VC1$10000$%%$%%'), 'valor danado no vale');
+// Las que el programa guardaba cambiando por «?» lo que no es ASCII.
+comprobar(
+    hash_password_anterior('Árbol-ñ 7') === '5815B143444C03966A673AEBF915C345',
+    'el resumen anterior es el del programa'
+);
+comprobar(hash_password_anterior('abc') === '', 'sin letras especiales no hay otro');
+comprobar(
+    clave_usuario_coincide('Árbol-ñ 7', '5815B143444C03966A673AEBF915C345') &&
+    clave_usuario_coincide('Árbol-ñ 7', $protegida('?rbol-? 7', 10000, '0123456789abcdef')),
+    'clave con tildes guardada antes'
+);
+comprobar(
+    clave_usuario_coincide('Árbol', $protegida('Árbol', 10000, '0123456789abcdef')) &&
+    !clave_usuario_coincide('Órbol', $protegida('Árbol', 10000, '0123456789abcdef')) &&
+    !clave_usuario_coincide('中文', $protegida('密码', 10000, '0123456789abcdef')),
+    'clave nueva distingue las tildes'
+);
 $stockConResumenDuplicado = transformar_filas_stock([
     [
         'Codigo' => 'VEST-FLOR/AZUL',

@@ -724,6 +724,7 @@
     BeforeInsert = unqryRetencionesBeforeInsert
     OnNewRecord = unqryBancosNewRecord
     BeforePost = unqryBancosBeforePost
+    BeforeDelete = unqryBancosBeforeDelete
     Left = 360
     Top = 24
     ParamData = <

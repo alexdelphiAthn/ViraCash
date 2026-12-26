@@ -60,7 +60,9 @@ const
   CANT_ATRIB_MAX  = 5;
   NOMBRE_PANTALLA_FACTURAS_COMPRA = 'frmMtoFacturasCompra';
   WM_REVISAR_ENTER_AS_TAB_FACTURA_COMPRA = WM_APP + 253;
-  WM_AVISAR_SIN_NIF_FACTURA_COMPRA = WM_APP + 276;
+  // FZ-ISSUE-2244: el 276 es DXM_SKINS_CHILDCHANGED de DevExpress y, con
+  // tema, la ventana no recibía el aviso.
+  WM_AVISAR_SIN_NIF_FACTURA_COMPRA = WM_APP + 676;
 
 type
   TfrmMtoFacturasCompra = class(TfrmMtoDocumento)
@@ -292,6 +294,9 @@ type
     procedure ActualizarCantidadTotal(DataSet: TDataSet = nil);
     procedure unqryLineasAfterPostHook(DataSet: TDataSet);
     procedure AvisarSinNifProveedor;
+    function PuedeTomarNifProveedor: Boolean;
+    procedure ActualizarGrabarFactura(Sender: TObject);
+    procedure GrabarFacturaExecute(Sender: TObject);
     procedure WMAvisarSinNif(var AMensaje: TMessage);
       message WM_AVISAR_SIN_NIF_FACTURA_COMPRA;
     procedure LineaBorrada(DataSet: TDataSet);
@@ -401,13 +406,6 @@ uses
   inMtoFacturasCompraPagosVcl, UniDataEfectosCompra;
 
 {$R *.dfm}
-
-resourcestring
-  SAdjuntoCompraSinVisor = 'No se pudo abrir la copia del archivo.';
-
-  STituloBuscarArticulosFacturaCompra = 'Búsqueda de artículos';
-  STituloBuscarSkusFacturaCompra = 'SKUs del artículo %s';
-  STituloBuscarProveedoresFacturaCompra = 'Búsqueda de proveedores';
 
 type
   TfrmMtoFacturasCompraInyectada = class(TfrmMtoFacturasCompra)
@@ -617,6 +615,8 @@ begin
   // de pivote recarga y republica. cxGrid pierde los Values[] no-bound al
   // cambiar el record activo.
   dsTablaG.OnDataChange := dsTablaGDataChangeHook;
+  actGrabarRegistro.OnUpdate := ActualizarGrabarFactura;
+  actGrabarRegistro.OnExecute := GrabarFacturaExecute;
   btnImprimirH.Visible := not EsReciboAgricola(dsTablaG.DataSet);
   ActualizarFacturaRectificada;
   // Pintar el rotulo del proveedor de la factura enfocada al abrir el form.
@@ -1086,6 +1086,7 @@ begin
     if Assigned(FPivote) and FPivote.Activo and
        not FPivote.Expandido then
       FPivote.PersistirCantidadesPendientes;
+    dmmFacturasCompra.CompletarNifProveedor;
     inherited;
     if Assigned(FPivote) and FPivote.Activo then
       FPivote.RecargarYRepublicar;
@@ -1114,6 +1115,41 @@ begin
   end;
 end;
 
+// FZ-ISSUE-2477: el aviso pide poner el NIF en la ficha y volver a grabar.
+// La factura ya está grabada y sin cambios, así que Grabar se deja activo.
+function TfrmMtoFacturasCompra.PuedeTomarNifProveedor: Boolean;
+var
+  oFactura: TDataSet;
+begin
+  Result := False;
+  if Assigned(dmmFacturasCompra) then
+  begin
+    oFactura := dmmFacturasCompra.unqryTablaG;
+    Result := (oFactura.State = dsBrowse) and (not oFactura.IsEmpty) and
+      (Trim(oFactura.FieldByName('NIF_PRV_FACC').AsString) = '') and
+      (Trim(oFactura.FieldByName('CODIGO_PRV_FACC').AsString) <> '') and
+      (CampoEmisorCompra(oFactura) = 'CODIGO_PRV_FACC') and
+      (not FacturaCerrada) and PuedeAccionMto(apmModificar);
+  end;
+end;
+
+procedure TfrmMtoFacturasCompra.ActualizarGrabarFactura(Sender: TObject);
+begin
+  // Un solo cambio: apagarlo y encenderlo entre pulsar y soltar el ratón
+  // hacía perder el clic (FZ-ISSUE-2531).
+  if PuedeTomarNifProveedor then
+    TAction(Sender).Enabled := True
+  else
+    actGrabarRegistroUpdate(Sender);
+end;
+
+procedure TfrmMtoFacturasCompra.GrabarFacturaExecute(Sender: TObject);
+begin
+  ActualizarGrabarFactura(actGrabarRegistro);
+  if actGrabarRegistro.Enabled then
+    btnGrabarClick(Sender);
+end;
+
 procedure TfrmMtoFacturasCompra.WMAvisarSinNif(var AMensaje: TMessage);
 begin
   AvisarSinNifProveedor;
@@ -1139,6 +1175,9 @@ begin
     dmmFacturasCompra.RefrescarAlmacenes(
       dmmFacturasCompra.unqryTablaG.FieldByName(
         'CODIGO_EMP_FACC').AsString);
+  if Assigned(Field) and SameText(Field.FieldName, 'CODIGO_EMP_FACC') and
+     Assigned(dmmFacturasCompra) then
+    dmmFacturasCompra.ProponerSerieAlElegirEmpresa;
   // Refrescar el rotulo del proveedor al navegar entre facturas (Field=nil)
   // o al cambiar CODIGO_PRV_FACC tecleado directamente en el ButtonEdit.
   if (Field = nil) or SameText(Field.FieldName, 'CODIGO_PRV_FACC') or
@@ -1420,13 +1459,34 @@ end;
 // celda a celda (combinado con FocusCellOnTab del grid en el DFM) y lo
 // reactiva al salir. Misma logica que en Sesiones.
 procedure TfrmMtoFacturasCompra.cxgrdLineasFacturaEnter(Sender: TObject);
+var
+  bEnCelda: Boolean;
+  iIzquierda: Integer;
+  iPrimeraFila: Integer;
 begin
+  // Antes de tocar la rejilla: ir al artículo la desplaza y el clic caería
+  // en otra celda.
+  bEnCelda := PulsandoCeldaDocumento(tvLineasFactura);
+  iIzquierda := tvLineasFactura.Controller.LeftPos;
+  iPrimeraFila := tvLineasFactura.Controller.TopRecordIndex;
   inherited;
   DesactivarEnterAsTabTemporal(Sender);
   if not FacturaCerrada then
+  begin
     EntrarGridLineasDocumento(
       Self, FColsModoConstruido, False, FModoEntrada,
-      AsegurarPrimeraLineaFacturaCompra, ConstruirModoEntrada);
+      AsegurarPrimeraLineaFacturaCompra, ConstruirModoEntrada,
+      not bEnCelda);
+    // Si se acaba de guardar la cabecera, las tallas se han rehecho y aún no
+    // hay filas: MostrarEditor las carga y se vuelve a donde se pulsó.
+    if bEnCelda and Assigned(FModoEntrada) and
+       not PulsandoCeldaDocumento(tvLineasFactura) then
+    begin
+      FModoEntrada.MostrarEditor;
+      tvLineasFactura.Controller.TopRecordIndex := iPrimeraFila;
+      tvLineasFactura.Controller.LeftPos := iIzquierda;
+    end;
+  end;
 end;
 
 procedure TfrmMtoFacturasCompra.cxgrdLineasFacturaExit(Sender: TObject);
@@ -1500,6 +1560,8 @@ begin
     begin
   PrepararReconstruccionModoDocumento(tvLineasFactura, ds,
     FModoEntrada, FTallaColumns, FAtribColumns, FColColorPivot);
+  if Assigned(FPivote) then
+    FPivote.OlvidarColumnas;
   // Solo el DESGLOSE liga columnas a ATTRn: desempaquetar SKU->ATTR
   // (columnas reales _FACCLIN; idempotente por linea). SKU y tallas
   // horizontal derivan del propio SKU: sin posts al navegar.
@@ -2256,7 +2318,9 @@ begin
       dsTablaG.DataSet.Post;
     bCerrar := not FacturaCerrada;
     // Al cerrar se vuelve a avisar: es la última ocasión de corregirlo.
-    if bCerrar then
+    // Si la ficha ya tiene el NIF no falta: se toma al cerrar
+    // (FZ-ISSUE-2578).
+    if bCerrar and not dmmFacturasCompra.PuedeCompletarNifProveedor then
     begin
       FFacturaAvisadaSinNif := '';
       AvisarSinNifProveedor;

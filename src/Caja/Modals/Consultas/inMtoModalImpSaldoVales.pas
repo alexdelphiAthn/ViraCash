@@ -55,55 +55,31 @@ uses
   cxDateUtils, cxEdit, cxLookAndFeelPainters, cxMaskEdit,
   frxClass, frCoreClasses, frBaseGraphicsTypes,
   inLibInformeTabularExcel, inLibMensajesVcl,
-  inLibMsgComun;
+  inLibMsgCaja, inLibMsgComun;
 
 {$R *.dfm}
-
-resourcestring
-  STituloSaldoVales = 'Vales pendientes a fecha de corte';
-  STituloCuadreVales = 'Saldo de vales a fecha de corte';
-  SIncluirCanjeados = 'Incluir también los vales ya canjeados';
-  SEmpresaEmisora = 'Empresa emisora';
-  SEmitidoVales = 'Emitido';
-  SCanjeadoVales = 'Canjeado';
-  SLugarCanje = 'Canjeado en';
-  SFechaSaldoVales = 'Fecha de corte';
-  SFechaSaldoValesInvalida = 'Introduce una fecha de corte válida.';
-  SEmisionDesdeSaldoVales = 'Emisión desde (opcional)';
-  SEmisionHastaSaldoVales = 'Emisión hasta (opcional)';
-  STodosAlmacenesSaldoVales = 'Todos los almacenes';
-  SFechaEmisionInvalida = 'Introduce fechas de emisión válidas (dd/mm/aaaa).';
-  SRangoEmisionInvalido = 'La emisión desde debe ser anterior o igual a hasta.';
-  SEmisionDesdeResumen = 'Emisión desde';
-  SEmisionHastaResumen = 'Emisión hasta';
-  SAlmacenesSaldoValesResumen = 'Almacenes emisores';
-  SVale = 'Vale';
-  SFechaEmisionVale = 'Fecha de emisión';
-  SHojaVales = 'Vales';
-  SAlmacenSaldoVales = 'Almacén emisor';
-  SImporteSaldoVales = 'Saldo pendiente';
-  STotalesSaldoVales = 'Totales por almacén';
-
 
 function TfrmPrintSaldoVales.TituloInforme: string;
 begin
   if FCanjeados.Checked then
-    Result := STituloCuadreVales
+    Result := STituloCuadreValesCorte
   else
-    Result := STituloSaldoVales;
+    Result := STituloValesPendientesCorte;
 end;
 
 function TfrmPrintSaldoVales.ColumnasVales: TColumnasInformeTabular;
 begin
-  Result := [ColumnaInforme('CODIGO_VL', SVale, 2),
-    ColumnaInforme('EMPRESA_EMISORA', SEmpresaEmisora, 2),
+  Result := [ColumnaInforme('CODIGO_VL', SCaptionValeSaldoVales, 2),
+    ColumnaInforme('EMPRESA_EMISORA', SCaptionEmpresaEmisoraVale, 2),
     ColumnaInforme('CODIGO_ALM_EMI_VL', SAlmacenSaldoVales, 1),
     ColumnaInforme('FECHA_EMISION_VL', SFechaEmisionVale, 1)];
   if FCanjeados.Checked then
     Result := Result + [
-      ColumnaInforme('LUGAR_CANJE', SLugarCanje, 2),
-      ColumnaInforme('IMPORTE_NOMINAL_VL', SEmitidoVales, 1, '%n'),
-      ColumnaInforme('IMPORTE_CANJEADO', SCanjeadoVales, 1, '%n')];
+      ColumnaInforme('LUGAR_CANJE', SCaptionLugarCanjeVale, 2),
+      ColumnaInforme('IMPORTE_NOMINAL_VL', SCaptionImporteEmitidoVales, 1,
+        '%n'),
+      ColumnaInforme('IMPORTE_CANJEADO', SCaptionImporteCanjeadoVales, 1,
+        '%n')];
   Result := Result + [
     ColumnaInforme('IMPORTE_PENDIENTE', SImporteSaldoVales, 1, '%n')];
 end;
@@ -119,7 +95,7 @@ begin
   PopupMode := pmExplicit;
   PopupParent := AOwner;
   Position := poOwnerFormCenter;
-  Caption := STituloSaldoVales;
+  Caption := STituloValesPendientesCorte;
   UsarFormatoOriginal := True;
   btnVistaPreliminar.Visible := APuedeImprimir;
   btnImprimir.Visible := APuedeImprimir;
@@ -156,7 +132,7 @@ begin
   FCanjeados.SetBounds(ScaleValue(16), ScaleValue(178), ScaleValue(384),
     ScaleValue(26));
   FCanjeados.Transparent := True;
-  FCanjeados.Caption := SIncluirCanjeados;
+  FCanjeados.Caption := SCaptionIncluirValesCanjeados;
   ActiveControl := FFechaCorte;
 
   FDatosInforme := TfrxDBDataset.Create(Self);
@@ -218,7 +194,7 @@ begin
   if Sender = FFechaCorte then
     ErrorText := SFechaSaldoValesInvalida
   else
-    ErrorText := SFechaEmisionInvalida;
+    ErrorText := SErrorFechaEmisionValesInvalida;
 
   sTexto := Trim(TcxDateEdit(Sender).Text);
   if VarIsType(DisplayValue, varDate) then
@@ -255,7 +231,7 @@ begin
   if (FEmisionDesde.Date <> NullDate) and (FEmisionHasta.Date <> NullDate)
     and (FEmisionDesde.Date > FEmisionHasta.Date) then
   begin
-    ShowMessage_fza(SRangoEmisionInvalido);
+    ShowMessage_fza(SErrorRangoEmisionValesInvalido);
     FEmisionHasta.SetFocus;
     Abort;
   end;
@@ -298,7 +274,7 @@ begin
     AResumen.Anadir(SAlmacenesSaldoValesResumen,
       string.Join(', ', FFiltros.Almacenes));
   if FFiltros.IncluirCanjeados then
-    AResumen.Anadir(SHojaVales, SIncluirCanjeados);
+    AResumen.Anadir(SNombreHojaSaldoVales, SCaptionIncluirValesCanjeados);
 end;
 
 procedure TfrmPrintSaldoVales.ConstruirExcelNativo(AControl: TdxSpreadSheet);
@@ -308,7 +284,7 @@ var
   rColumna: TColumnaInformeTabular;
 begin
   aResumen := LineasResumenSelecciones;
-  aTotales := [ColumnaInforme('EMPRESA_EMISORA', SEmpresaEmisora, 2),
+  aTotales := [ColumnaInforme('EMPRESA_EMISORA', SCaptionEmpresaEmisoraVale, 2),
     ColumnaInforme('CODIGO_ALM_EMI_VL', SAlmacenSaldoVales, 2)];
   for rColumna in ColumnasVales do
     if rColumna.Numerica then
@@ -316,7 +292,8 @@ begin
   AControl.ClearAll;
   AnadirResumenInformeTabularExcel(AControl, FConsulta, STotalesSaldoVales,
     aTotales, '', True, aResumen);
-  AnadirHojaInformeTabularExcel(AControl, FConsulta, SHojaVales, ColumnasVales,
+  AnadirHojaInformeTabularExcel(AControl, FConsulta, SNombreHojaSaldoVales,
+    ColumnasVales,
     True, TituloInforme, aResumen);
 end;
 
@@ -356,8 +333,8 @@ var
     oTotal.Font.Style := [fsBold];
     oTotal.HAlign := haRight;
     if FCanjeados.Checked then
-      oTotal.Text := AEtiqueta + '   ' + SEmitidoVales +
-        Total('IMPORTE_NOMINAL_VL') + '   ' + SCanjeadoVales +
+      oTotal.Text := AEtiqueta + '   ' + SCaptionImporteEmitidoVales +
+        Total('IMPORTE_NOMINAL_VL') + '   ' + SCaptionImporteCanjeadoVales +
         Total('IMPORTE_CANJEADO') + '   ' + SImporteSaldoVales +
         Total('IMPORTE_PENDIENTE')
     else

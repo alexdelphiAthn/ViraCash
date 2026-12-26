@@ -51,6 +51,7 @@ type
     procedure unqrySeriesAfterPost(DataSet: TDataSet);
     procedure unqrySeriesAfterInsert(DataSet: TDataSet);
     procedure unqryBancosBeforePost(DataSet: TDataSet);
+    procedure unqryBancosBeforeDelete(DataSet: TDataSet);
     procedure unqryBancosNewRecord(DataSet: TDataSet);
     procedure unqryTablaGAfterDelete(DataSet: TDataSet);
     procedure unqryTablaGBeforeDelete(DataSet: TDataSet);
@@ -141,12 +142,6 @@ uses
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
 {$R *.dfm}
-
-resourcestring
-  SEtiquetaRazonSocialEmpresa = 'Razón Social';
-  SErrorFormatoDocumentoConComa =
-    'El formato de documentos no puede contener una coma. La coma está ' +
-    'reservada para separar facturas en los procesos por lotes.';
 
 const
   // Separadores habituales en series (INFOR.26, A/26) que la lista general
@@ -351,6 +346,20 @@ begin
   DataSet.FindField('ESDEFECTO_PAGO_EMPBAN').AsString  := 'N';
 end;
 
+// La pregunta dice qué cuenta se borra: puede haber varias con el mismo
+// nombre.
+procedure TdmEmpresas.unqryBancosBeforeDelete(DataSet: TDataSet);
+var
+  sCuenta: string;
+begin
+  inherited;
+  sCuenta := Trim(DataSet.FieldByName('NOMBRE_EMPBAN').AsString + ' ' +
+    DataSet.FieldByName('IBAN_EMPBAN').AsString);
+  if not SolicitarConfirmacionBorrado(
+    Format(SPreguntaBorrarCuentaEmpresa, [sCuenta])) then
+    Abort;
+end;
+
 procedure TdmEmpresas.unqryBancosBeforePost(DataSet: TDataSet);
 var
   sIban, sCCC, sBanco, sDC, sCuenta: string;
@@ -365,7 +374,7 @@ begin
       SameText(DataSet.FieldByName('ESDEFECTO_PAGO_EMPBAN').AsString,
         'S')) then
   begin
-    NotificarAdvertencia(SInfoCuentaEmpresaSinIban);
+    NotificarAdvertencia(SAvisoIbanCuentaObligatorio);
     Abort;
   end;
   if sIban <> '' then

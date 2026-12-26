@@ -15,8 +15,8 @@ independiente.
 
 ## Del diseñador a la ficha de Clientes
 
-1. **Consultoría ▸ Diseñador de consultoría…** abre la biblioteca, que enseña debajo las promociones publicadas que se están aplicando en caja. Se puede partir de **Nueva consultoría**, de una plantilla o de un borrador guardado en la base conectada. Al elegir **Nueva consultoría**, el diseñador abre **Datos y publicación…** para configurar el primer elemento. Si cancelas, el diseñador sigue abierto. Un proyecto agrupa elementos con nombre propio. Los tipos disponibles son pantalla, listado, modal, análisis, funcionalidad y origen de datos.
-2. En **Proyecto ▸ Datos y publicación…** se eligen el origen, los campos, su orden, el ancho y los rótulos independientes de la lista y de la ficha. El origen puede ser una tabla o vista accesible de la base actual, o un procedimiento declarado de lectura con parámetros de entrada. La edición de filas requiere una pantalla sobre tabla con clave primaria y el permiso correspondiente. Las vistas y los procedimientos se consultan en modo lectura.
+1. **Consultoría ▸ Diseñador de consultoría…** abre la biblioteca, que enseña debajo las promociones publicadas con sus fechas y avisa de las que todavía no se aplican y de las que ya han terminado. Se puede partir de **Nueva consultoría**, de una plantilla o de un borrador guardado en la base conectada. Al elegir **Nueva consultoría**, el diseñador abre **Datos y publicación…** para configurar el primer elemento. Si cancelas, el diseñador sigue abierto. Un proyecto agrupa elementos con nombre propio. Los tipos disponibles son pantalla, listado, modal, análisis, funcionalidad y origen de datos.
+2. En **Proyecto ▸ Datos y publicación…** se eligen el origen, los campos, su orden, el ancho y los rótulos independientes de la lista y de la ficha. El origen puede ser una tabla o vista accesible de la base actual, o un procedimiento declarado de lectura con parámetros de entrada. La edición de filas requiere una pantalla sobre tabla con clave primaria y el permiso correspondiente. Las vistas y los procedimientos se consultan en modo lectura. El nombre se puede cambiar mientras la página no esté publicada; los permisos ya concedidos pasan al nombre nuevo. El nombre del proyecto queda fijado al guardarlo por primera vez.
 3. Cada elemento elige una unidad de entrada. La plantilla llama a `Consultoria.Mostrar(TLista.Create(Propietario))`. En el menú abre una ventana y en la ficha monta el formulario dentro de la pestaña. Para un destino en Clientes se selecciona el mantenimiento y se indica qué campo del detalle coincide con la clave maestra. Clientes es un destino registrado y puede elegirse con su ficha cerrada.
 4. **Guardar borrador** permite cerrar y volver a abrir el proyecto. **Publicar elemento…** entrega sólo el seleccionado. **Publicar proyecto completo…** presenta el conjunto para confirmarlo. El usuario final ejecuta la versión publicada sin recompilar ViraCash. Despublicar retira el acceso y conserva borradores, tablas y registros. Publicar un origen activa el uso de un objeto que ya existe en la base.
 
@@ -580,6 +580,10 @@ de fotos y las acciones de la cola son comunes.
    operación y se relanzan las incidencias corregidas.
 
 ## Promociones programables del TPV
+
+Para un 3×2, una segunda unidad rebajada o un porcentaje de descuento no hace falta programar. En **Consultoría ▸ Diseñador de consultoría…**, el botón **Nueva promoción…** pide el nombre, las unidades que se lleva el cliente, las que paga, el descuento en las demás y las fechas, deja elegir los artículos y ofrece publicarla. Crea un proyecto con su unidad `PromocionTPV`, que después se puede abrir y ampliar en el diseñador. En cada ticket se descuenta solo una promoción, la que más rebaja: si un ticket cumple varias, no se suman.
+
+Para otras condiciones:
 
 1. Crea un elemento de tipo **Funcionalidad** en **Proyecto → Datos y publicación…**. Deja vacíos el origen y el mantenimiento asociado.
 2. Abre **Proyecto → Promociones → Programar promoción del TPV…**. El diseñador crea y vincula la unidad Pascal `PromocionTPV`.

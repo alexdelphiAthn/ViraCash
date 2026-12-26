@@ -16,6 +16,91 @@ unit inLibMsgVentas;
 interface
 
 resourcestring
+  SErrorNombreComandoImprimirFacturasBloqueado =
+    'El nombre está bloqueado por otro proceso.';
+  SErrorListaComandoImprimirFacturas =
+    'Lista de facturas no válida: %s.';
+  SErrorDirectorioComandoImprimirFacturas =
+    'No se puede preparar el directorio de destino "%s".';
+  SErrorFormatoComandoImprimirFacturas =
+    'El formato de factura "%s" no existe o no está disponible para ' +
+    'el usuario actual.';
+  SErrorFacturaNoAutorizadaComando =
+    'La factura %s no está disponible o el usuario %s no está autorizado ' +
+    'para imprimirla.';
+  SErrorFacturaNoConsolidadaComando =
+    'La factura %s no está consolidada y VeriFactu ONLINE está activo.';
+  SErrorPrepararFacturaComando =
+    'No se pudieron obtener los datos de impresión de la factura %s.';
+  SErrorExportarFacturaComando =
+    'No se pudo generar el PDF de la factura %s en "%s".';
+  SErrorPublicarFacturaComando =
+    'No se pudo publicar el PDF de la factura %s en "%s": %s.';
+  SErrorColisionNombrePdfComando =
+    'Las facturas del lote producen el mismo nombre de salida: "%s".';
+  SErrorBloqueoNombrePdfComando =
+    'Otro proceso está generando el mismo PDF o no se pudo bloquear su ' +
+    'nombre de salida: "%s". %s';
+  SErrorSesionComandoImprimirFacturas =
+    'No se ha iniciado sesión. La autenticación fue cancelada o no pudo ' +
+    'completarse.';
+  SErrorServiciosComandoImprimirFacturas =
+    'La sesión o los servicios necesarios para imprimir no están disponibles.';
+  SInfoLoteParcialComandoImprimirFacturas =
+    ' Antes del error se completaron %d de %d PDF.';
+  SInfoFinComandoImprimirFacturas =
+    'Generados %d PDF de factura en "%s" con el usuario %s.';
+  SErrorSinImpresoraLoteFacturas =
+    'No hay ninguna impresora de documentos disponible.';
+  SErrorImpresoraLoteFacturasNoExiste =
+    'La impresora de documentos "%s" no está disponible.';
+  SErrorIniciarLoteImpresionFacturas =
+    'No se pudo iniciar la impresión por lotes: %s';
+  SErrorLoteImpresionFacturasEnCurso =
+    'Ya hay una impresión por lotes en curso.';
+  SErrorLoteImpresionFacturasCerrando =
+    'No se puede iniciar la impresión por lotes porque la aplicación se ' +
+    'está cerrando.';
+  SErrorImprimirFacturaLote =
+    'No se pudo enviar la factura %s a la impresora "%s".';
+  SErrorInesperadoLotePdfFacturas =
+    'Se produjo un error inesperado durante el lote de PDF: %s: %s.';
+  STituloTotalesInformeEfectosPago = 'Totales';
+  STituloTiposInformeEfectosPago = 'Tipos de efecto';
+  STituloSituacionesInformeEfectosPago = 'Situación efectos';
+  STituloBancosInformeEfectosPago = 'Bancos remesa';
+  SCaptionAlmacenesInformeEfectosPago = 'Almacenes';
+  SCaptionFechasInformeEfectosPago = 'Fechas';
+  SCaptionProveedoresInformeEfectosPago = 'Proveedores';
+  STituloInformeCobros = 'Listado de efectos de cobro';
+  SCorteInformeCobros = 'Fecha de corte';
+  SClienteInformeCobros = 'Cliente (vacío para todos)';
+  SCaptionBuscarClienteInformeCobros = 'Buscar cliente';
+  SCaptionVencimientoDesdeInformeCobros = 'Vencimiento desde';
+  SCaptionVencimientoHastaInformeCobros = 'Vencimiento hasta';
+  SErrorClienteInformeCobrosNoExiste =
+    'El cliente %s no existe. Revise el código o pulse Buscar.';
+  SErrorIntervaloVencimientoInformeCobros =
+    'El vencimiento final es anterior al inicial.';
+  SSituacionTodasInformeCobros = 'Todas';
+  SSituacionPendienteInformeCobros = 'Pendiente';
+  SSituacionVencidoInformeCobros = 'Vencido';
+  SSituacionDevueltoInformeCobros = 'Devuelto';
+  SSituacionRemesadoInformeCobros = 'Remesado';
+  SRemesaTodasInformeCobros = 'Todas';
+  SConRemesaInformeCobros = 'Con remesa';
+  SSinRemesaInformeCobros = 'Sin remesa';
+  SHistoricoInformeCobros = 'Histórico';
+  SColClienteInformeCobros = 'Cliente';
+  SCabeceraClienteInformeCobros = 'Cliente';
+  SColCobradoInformeCobros = 'Cobrado';
+  SColNumeroEfectoInformeCobros = 'N.º de efecto';
+  SColNombreClienteInformeCobros = 'Nombre del cliente';
+  SColBrutoInformeCobros = 'Bruto';
+  SHojaEfectosInformeCobros = 'Efectos';
+  SHojaTotalesInformeCobros = 'Totales por cliente';
+  SLimiteHistoricoCobros = 'Las devoluciones registradas después del ' +
+    'corte pueden haber borrado la fecha del cobro original.';
   STituloDevolucionCliente = 'Registrar devolución al cliente';
   SInfoDevolucionClienteRegistrada = 'Devolución al cliente registrada.';
   SAvisoAbonoVentaNoEmitido =
@@ -223,7 +308,7 @@ resourcestring
   SAvisoClientePedidoNoExiste =
     'El cliente %s no existe. Seleccione un cliente válido antes de guardar ' +
     'el pedido.';
-  SErrorRemesaVentaNoSeleccionada = 'Selecciona una remesa.';
+  SErrorRemesaVentaNoSeleccionada = 'Seleccione una remesa.';
   SErrorRemesaVentaNoEditable =
     'La remesa ya tiene generado el fichero SEPA, o su estado no permite ' +
     'cambiarla. Si no tiene cobros, pulse «Reabrir remesa» para ' +
@@ -274,7 +359,7 @@ resourcestring
   SErrorConexionGenerarRemesaSepa =
     'No hay conexión para generar la remesa SEPA.';
   SErrorArchivoSalidaSepaNoIndicado =
-    'Indica el archivo de salida SEPA.';
+    'Indique el archivo de salida SEPA.';
   SErrorRemesaSinFechaCobro =
     'La remesa no tiene fecha de cobro.';
   SErrorBancoCobroRemesaNoEncontrado =
@@ -298,7 +383,7 @@ resourcestring
   SErrorAlbaranVentaNoInicializado =
     'No está inicializado el albarán.';
   SErrorCrearSeleccionarAlbaranAntesLineas =
-    'Crea o selecciona un albarán antes de añadir líneas.';
+    'Cree o seleccione un albarán antes de añadir líneas.';
   SPreguntaEliminarLineaAlbaranVenta =
     '¿Está seguro de que desea eliminar esta línea?';
   SErrorAlbaranVentaSinLineas =
@@ -318,7 +403,7 @@ resourcestring
     'Este albarán no tiene borrador creado.';
   SInfoIbanValidado = 'IBAN Validado OK';
   SErrorEfectosVentaFusionInsuficientes =
-    'Selecciona dos o más efectos sin cobrar.';
+    'Seleccione dos o más efectos sin cobrar.';
   SErrorDocumentoTrabajoNoSeleccionadoListado =
     'Seleccione un Documento de Trabajo antes de sacar el listado.';
   SErrorDocumentoTrabajoSinGrabarListado =
@@ -438,7 +523,7 @@ resourcestring
   SInfoAlbaranCompraDocumentoTrabajoCreado =
     'Albarán de compra %s/%s creado ABIERTO con %d líneas.' + sLineBreak +
     'Aún no se ha generado la entrada de stock.' + sLineBreak +
-    'Guarda el albarán para generar la entrada de stock.';
+    'Guarde el albarán para generar la entrada de stock.';
   STituloEnviarDevolucionCompraDocumentoTrabajo =
     'Enviar a devolución a proveedor';
   SErrorContadorDevolucionCompraDocumentoTrabajo =
@@ -448,12 +533,12 @@ resourcestring
     'Devolución a proveedor %s/%s creada ABIERTA con %d líneas.' +
     sLineBreak +
     'Aún no se ha generado la salida de stock.' + sLineBreak +
-    'Guarda la devolución para generar la salida de stock.';
+    'Guarde la devolución para generar la salida de stock.';
   SErrorEmpresaDocumentoTrabajoNoExiste =
     'No existe la empresa %s del Documento de Trabajo.';
   SErrorVentaTpvNoAbiertaDocumentoTrabajo =
     'La venta TPV no está abierta.' + sLineBreak +
-    'Abre Caja > Ventas y repite "Enviar a... > Venta TPV" para volcar ' +
+    'Abra Caja > Ventas y repita "Enviar a... > Venta TPV" para volcar ' +
     'los SKUs en la operación en curso.';
   SInfoLineasDocumentoTrabajoVolcadasTpv =
     '%d líneas volcadas a la venta TPV.';
@@ -478,7 +563,7 @@ resourcestring
   SErrorPedidoVentaNoInicializado =
     'No está inicializado el pedido.';
   SErrorCrearSeleccionarPedidoAntesLineas =
-    'Crea o selecciona un pedido antes de añadir líneas.';
+    'Cree o seleccione un pedido antes de añadir líneas.';
   SPreguntaEliminarLineaPedidoVentaConTallas =
     '¿Está seguro de que desea eliminar esta línea (todas sus tallas)?';
   SPreguntaEliminarLineaPedidoVenta =
@@ -508,7 +593,7 @@ resourcestring
   SErrorCrearAlbaranDesdePedidoVenta =
     'No se pudo crear el albarán.';
   SErrorBancoPagoRemesaNoAsignado =
-    'Asigna primero el banco de pago de la remesa.';
+    'Asigne primero el banco de pago de la remesa.';
   SInfoBancoPagoRemesaAsignado =
     'Banco de pago asignado.';
   SErrorAsignarBancoPagoRemesa =
@@ -533,7 +618,7 @@ resourcestring
   SErrorEfectosRemesaVentaNoCargados =
     'No hay efectos cargados.';
   SErrorEfectoRemesaVentaNoSeleccionado =
-    'Selecciona un efecto de la remesa.';
+    'Seleccione un efecto de la remesa.';
   SErrorQuitarEfectosRemesaVentaConCobro =
     'No se pueden quitar efectos de una remesa con cobro realizado.';
   SPreguntaQuitarEfectoRemesaVenta =
@@ -543,7 +628,7 @@ resourcestring
   SErrorQuitarEfectoRemesaVenta =
     'No se pudo quitar el efecto.';
   SErrorBancoCobroRemesaNoAsignado =
-    'Asigna primero el banco de cobro de la remesa.';
+    'Asigne primero el banco de cobro de la remesa.';
   SErrorEfectoRemesaVentaSinPendiente =
     'El efecto seleccionado no tiene importe pendiente.';
   STextoEfectoPendienteRemesaVenta =
@@ -561,7 +646,7 @@ resourcestring
   SAvisoBancoCobroSinIban =
     'El banco seleccionado no tiene IBAN. Indíquelo en Empresas > Bancos.';
   SErrorBancoCobroNoSeleccionado =
-    'Selecciona un banco de cobro.';
+    'Seleccione un banco de cobro.';
   SInfoBancoCobroRemesaAsignado =
     'Banco de cobro asignado.';
   SErrorAsignarBancoCobroRemesa =
@@ -603,13 +688,13 @@ resourcestring
   SErrorInsertarLineasDocumentoTrabajoAddBlock =
     'Error al insertar líneas del documento: ';
   SErrorEmpresaEfectosRemesaNoIndicada =
-    'Indica la empresa.';
+    'Indique la empresa.';
   SInfoEfectosPendientesRemesaNoEncontrados =
     'No hay efectos pendientes sin remesar para esa empresa.';
   SErrorEfectosRemesaNoSeleccionados =
-    'Marca al menos un efecto (Ctrl/Mayus+clic).';
+    'Marque al menos un efecto (Ctrl/Mayus+clic).';
   SErrorRemesaExistenteNoSeleccionada =
-    'Elige la remesa existente.';
+    'Elija la remesa existente.';
   SInfoEfectosCargadosRemesa =
     'Cargados %d efecto(s) en la remesa %s / %s.' + sLineBreak +
     'Omitidos (ya remesados o %s): %d.';
@@ -627,13 +712,13 @@ resourcestring
   SInfoEfectoOmitidoSinRemesa =
     'Efecto %s/%s n.º %d: ya no está disponible para remesar.';
   SErrorSerieAlbaranSesionNoIndicada =
-    'Indica la serie del albarán.';
+    'Indique la serie del albarán.';
   SErrorSeriePedidoSesionNoIndicada =
-    'Indica la serie del pedido.';
+    'Indique la serie del pedido.';
   SInfoAlbaranesPendientesProveedorNoEncontrados =
     'No hay albaranes pendientes de crear borrador para ese proveedor.';
   SErrorBorradorAlbaranesExistenteNoSeleccionado =
-    'Elige el borrador existente al que incorporar los albaranes.';
+    'Elija el borrador existente al que incorporar los albaranes.';
   SInfoAlbaranesGeneradosEnBorrador =
     'Generados %d albarán(es) en el borrador %s / %s.' + sLineBreak +
     'Omitidos (ya asociados o incompatibles): %d.';
@@ -648,17 +733,17 @@ resourcestring
   SInfoImportacionPedidosFinalizada =
     'Importación finalizada. Pedidos importados: %d. Errores: %d.';
   SErrorAlmacenPedidoNoSeleccionado =
-    'Selecciona un almacén.';
+    'Seleccione un almacén.';
   SInfoAlbaranesIncorporarNoDisponibles =
     'No hay albaranes a los que incorporar; crea uno nuevo.';
   SErrorSerieAlbaranPedidoNoIndicada =
-    'Indica la serie del albarán.';
+    'Indique la serie del albarán.';
   SErrorAlmacenAlbaranNoSeleccionado =
-    'Selecciona un almacén.';
+    'Seleccione un almacén.';
   SErrorAlbaranDestinoNoSeleccionado =
-    'Selecciona el albarán al que añadir las líneas.';
+    'Seleccione el albarán al que añadir las líneas.';
   SErrorCodigoAcreedorSepaNoIndicado =
-    'Indica el código acreedor SEPA.';
+    'Indique el código acreedor SEPA.';
   SErrorLongitudCodigoAcreedorSepa =
     'El código acreedor SEPA no puede superar 35 caracteres.';
   SErrorFormatoCodigoAcreedorSepaNoValido =
@@ -853,6 +938,170 @@ resourcestring
   SLeyendaImportesSinIvaMovVentas =
     'Los importes de venta van sin impuestos; P. Salida y P. Final ' +
     'siempre los incluyen.';
+  SAjusteDepositosTodos =
+    'Todos';
+  SAjusteDepositosEntradaOriginal =
+    'Entrada original';
+  SAjusteDepositosEntradaCambio =
+    'Cambio de almacén';
+  SAjusteDepositosSinResultados =
+    'No hay depósitos abiertos con estos filtros.';
+  SAjusteDepositosAbiertos =
+    'Depósitos abiertos: %d. Marque los que quiera trasladar.';
+  SAjusteDepositosTrasladados =
+    'Depósitos trasladados: %d.';
+  SAjusteDepositosConfirmar =
+    'Depósitos que se van a trasladar: %d.' + sLineBreak +
+    'Desde: %s' + sLineBreak +
+    'Hasta: %s' + sLineBreak +
+    '' + sLineBreak +
+    'Se registrará una salida en el almacén de origen y una entrada en ' +
+    'el de destino. ¿Continuar?';
+  SAjusteDepositosFaltaOrigen =
+    'Elija el almacén de origen.';
+  SAjusteDepositosFaltaDestino =
+    'Elija el almacén de destino.';
+  SAjusteDepositosDestinoIgual =
+    'El almacén de destino debe ser distinto del de origen.';
+  SAjusteDepositosFaltaSeleccion =
+    'Marque al menos un depósito.';
+  SAjusteDepositosFechas =
+    'Revise las fechas: la inicial no puede faltar ni ser posterior a ' +
+    'la final.';
+  SAjusteDepositosModificado =
+    'El depósito %s ha cambiado desde la búsqueda. Pulse Buscar de ' +
+    'nuevo.';
+  SAjusteDepositosSinExistencias =
+    'En el almacén %s no hay existencias suficientes de %s para ' +
+    'trasladar el depósito %s.';
+  SAjusteDepositosDestinoInactivo =
+    'El almacén de destino tiene que ser un almacén de depósito activo.';
+  SAjusteDepositosSinEmpresa =
+    'Seleccione una empresa para cambiar el almacén de los depósitos.';
+  STituloDireccionesCliente =
+    'Direcciones de envío';
+  STituloDireccionCliente =
+    'Dirección de envío';
+  STituloElegirDireccionEnvio =
+    'Elegir dirección de envío';
+  SAvisoDireccionesSinCliente =
+    'Guarde o elija un cliente para ver sus direcciones de envío.';
+  SInfoSinDireccionesCliente =
+    'Este cliente no tiene direcciones de envío.';
+  SBotonDireccionNueva =
+    'Nueva dirección';
+  SBotonDireccionModificar =
+    'Modificar';
+  SBotonDireccionEliminar =
+    'Eliminar';
+  SBotonDireccionPreferente =
+    'Marcar como preferente';
+  SCampoDireccionNombre =
+    'Nombre de la dirección';
+  SCampoDireccionPreferente =
+    'Preferente';
+  SCampoDireccionDestinatario =
+    'Destinatario';
+  SCampoDireccionMovil =
+    'Móvil';
+  SCampoDireccionCalle =
+    'Dirección';
+  SCampoDireccionCalle2 =
+    'Dirección (continuación)';
+  SCampoDireccionCodigoPostal =
+    'Código postal';
+  SCampoDireccionPoblacion =
+    'Población';
+  SCampoDireccionProvincia =
+    'Provincia';
+  SCampoDireccionPais =
+    'País';
+  SNombreDomicilioFiscal =
+    'Domicilio fiscal';
+  SErrorDireccionSinNombre =
+    'Indique un nombre para la dirección, por ejemplo «Tienda» o ' +
+    '«Almacén».';
+  SErrorDireccionSinCalle =
+    'Indique la dirección.';
+  SErrorDireccionSinPoblacion =
+    'Indique la población.';
+  SErrorDireccionNombreRepetido =
+    'Este cliente ya tiene una dirección llamada «%s».';
+  SErrorDireccionPaisDesconocido =
+    'El país «%s» no está en la lista de países. Escriba su nombre o ' +
+    'su código de dos letras.';
+  SPreguntaEliminarDireccionCliente =
+    '¿Eliminar la dirección «%s»? Los pedidos que ya la usan no ' +
+    'cambian.';
+  SAvisoPedidoSinClienteDireccion =
+    'Elija primero el cliente del pedido.';
+  STituloBuscarArticulosLineasAlbaran =
+    'Búsqueda de Artículos en Líneas de Albarán';
+  STituloBuscarSkusAlbaran = 'SKUs del artículo %s';
+  STituloBuscarEmpresasAlbaran = 'Búsqueda de Empresas en Albaranes';
+  STituloBuscarClientesAlbaran = 'Búsqueda de Clientes en Albaranes';
+  SPreguntaAlbaranClienteSinNif =
+    'El cliente del albarán no tiene NIF. Revise sus datos fiscales ' +
+    'antes de emitir la factura. ¿Desea continuar con el borrador?';
+  STituloRegistrarCobroEfectoVenta = 'Efecto %d - pendiente %.2f';
+  STituloEditarVencimientoEfectoVenta = 'Editar vencimiento del efecto';
+  SCaptionFechaVencimientoEfectoVenta = 'Vencimiento';
+  SCaptionReferenciaEfectoVenta = 'Referencia del documento';
+  SAvisoDatosVencimientoEfectoVenta =
+    'Indique una fecha válida y hasta 100 caracteres.';
+  SAvisoEfectoVentaNoPendiente =
+    'Seleccione un efecto pendiente, sin cobro ni remesa.';
+  SAvisoEfectoVentaModificado =
+    'El efecto ha cambiado o ya no es editable. Revíselo.';
+  STituloBuscarArticulosLineasPedido =
+    'Búsqueda de Artículos en Líneas de Pedido';
+  STituloBuscarSkusPedido = 'SKUs del artículo %s';
+  STituloBuscarEmpresasPedido = 'Búsqueda de Empresas en Pedidos';
+  STituloBuscarClientesPedido = 'Búsqueda de Clientes en Pedidos';
+  SFiltroArchivoOrdenSepa = 'Orden SEPA XML (*.xml)|*.xml';
+  SErrorFusionSoloFacturasEmitidas =
+    'La fusión requiere facturas emitidas y vigentes. Compruebe si ' +
+    'alguna de las seleccionadas aún es un borrador.';
+  SPreguntaBorrarEfectoVenta =
+    'El documento %s/%s quedará sin este vencimiento de %s €. Su ' +
+    'importe seguirá pendiente en el documento y desaparecerá de la ' +
+    'cartera. ¿Desea eliminarlo?';
+  SAvisoAlbaranarSuperaPendiente =
+    'La cantidad a albaranar supera el pendiente. Se ajustará a %s.';
+  SErrorCantidadPedidaMenorEntregada =
+    'La cantidad pedida no puede ser inferior a la ya entregada.';
+  SErrorCantidadPedidaNegativa =
+    'La cantidad pedida no puede ser negativa.';
+  STituloBusquedaArticulosPivoteVenta =
+    'Búsqueda de artículos';
+  STituloDatosSepaRemesa =
+    'Datos SEPA de la remesa';
+  SBorradorInformeCobros =
+    'Borrador';
+  SColPendienteInformeCobros =
+    'Pendiente';
+  SSinBancoRemesaEfectosPago =
+    'Sin banco remesa';
+  STipoNoDefinidoEfectosPago =
+    'No definido';
+  SGrupoAlmacenEfectosPago =
+    'ALMACÉN';
+  SGrupoFechaEfectosPago =
+    'FECHA';
+  SGrupoProveedorEfectosPago =
+    'PVDOR.';
+  SGrupoBancoEfectosPago =
+    'BANCO REM.';
+  SGrupoSituacionEfectosPago =
+    'SITUACIÓN';
+  SGrupoTipoEfectosPago =
+    'TIPO EFECTO';
+  SFechaVencimientoEfectosPago =
+    'Fecha vencimiento';
+  SColumnaGrupoEfectosPago =
+    'Grupo %d';
+  SHojaEfectosPago =
+    'Efectos';
 
 implementation
 

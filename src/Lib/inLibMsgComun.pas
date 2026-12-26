@@ -16,6 +16,10 @@ unit inLibMsgComun;
 interface
 
 resourcestring
+  SErrorCopiarTextoPortapapeles =
+    'No se pudo copiar el texto al portapapeles: %s';
+  SBotonCancelarMensajeTexto = 'Cancelar';
+  SBotonEnviarMensajeTexto = 'Enviar';
   SPreguntaCambioRegistro =
     'Hay cambios pendientes. ¿Desea guardarlos antes de continuar?';
   SAyudaActivoAlmacen =
@@ -177,7 +181,7 @@ resourcestring
     'La entidad %s del IBAN no está en el catálogo. Se conserva el banco ' +
     'seleccionado. Revise la cuenta en Empresas > Bancos.';
   SInfoCuentaEmpresaSinIban =
-    'La cuenta seleccionada no tiene IBAN. Complétalo en Empresas > Bancos.';
+    'La cuenta seleccionada no tiene IBAN. Indíquelo en Empresas > Bancos.';
   SErrorIbanEmpresa =
     'IBAN no válido para el banco de la empresa: %s';
   SErrorRazonSocialEmpresa =
@@ -278,9 +282,9 @@ resourcestring
   SErrorLetraDniIncorrecta =
     'Letra DNI Incorrecta. Correcta %s';
   SErrorCrearSeleccionarDocumentoAntesLineas =
-    'Crea o selecciona %s antes de añadir líneas.';
+    'Cree o seleccione %s antes de añadir líneas.';
   SErrorCrearSeleccionarDocumentoAntesTallas =
-    'Crea o selecciona %s antes de activar tallas.';
+    'Cree o seleccione %s antes de activar tallas.';
   SDepuracionComponenteNoTcxLabel =
     '%s is not TcxLabel';
   SDepuracionComponenteNoTcxTabSheet =
@@ -321,7 +325,7 @@ resourcestring
   SInfoEfectoConciliado = 'Cobro o pago registrado.';
   SErrorConciliarEfecto = 'No se pudo registrar el cobro o el pago.';
   SErrorEfectoNoSeleccionado =
-    'Selecciona un efecto en la rejilla.';
+    'Seleccione un efecto en la rejilla.';
   SErrorCarteraEfectosNoAbierta =
     'No hay cartera de efectos abierta.';
   SPreguntaFusionarEfectos =
@@ -333,7 +337,7 @@ resourcestring
     'No se pudo obtener el siguiente código del contador "ES" para la ' +
     'nueva serie.';
   SErrorEmpresaCrearSeriesNoSeleccionada =
-    'Selecciona una empresa antes de crear sus series.';
+    'Seleccione una empresa antes de crear sus series.';
   SSerieEmpresaCompraFA = 'Factura de compra (contador FP)';
   SContadorEmpresaCompraFP = 'Contador de compra (serie FA)';
   SInfoSeriesEmpresaCreadas =
@@ -358,7 +362,7 @@ resourcestring
   SInfoTextoNoEncontrado = 'Texto no encontrado.';
   STituloBusquedaGlobal = 'Búsqueda Global';
   SSolicitudTextoBusquedaGlobal =
-    'Introduce el texto a buscar en todos los procesos:';
+    'Introduzca el texto a buscar en todos los procesos:';
   SInfoProcesosBusquedaNoEncontrados =
     'No se encontraron procesos que contengan: %s';
   SErrorDatosCopiarNoDisponibles = 'No hay datos que copiar.';
@@ -380,16 +384,16 @@ resourcestring
   SErrorConexionPrincipalNoDisponible =
     'No está disponible la conexión principal.';
   SPreguntaEliminarRegistro =
-    '¿Estás seguro de que deseas eliminar este registro?';
+    '¿Seguro que desea eliminar este registro?';
   STituloConfirmarEliminacion = 'Confirmar eliminación';
   SPreguntaEliminarRegistroConHijos =
     'Hay %d %s vinculados a este registro.' + sLineBreak + sLineBreak +
-    'No se recomienda eliminarlo: se rompera la relacion con' + sLineBreak +
+    'No se recomienda eliminarlo: se romperá la relación con' + sLineBreak +
     'los registros hijos.' + sLineBreak + sLineBreak +
-    '¿Deseas eliminarlo de todas formas?';
+    '¿Desea eliminarlo de todas formas?';
   SAvisoDesactivarRegistroConHijos =
     'Hay %d %s vinculados a este registro.' + sLineBreak + sLineBreak +
-    'No se recomienda eliminarlo. Te sugerimos DESACTIVARLO' + sLineBreak +
+    'No se recomienda eliminarlo. Le sugerimos DESACTIVARLO' + sLineBreak +
     'para conservar el histórico.';
   SAvisoDesactivarRegistroSinHijos =
     'Este registro puede DESACTIVARSE en lugar de eliminarse' + sLineBreak +
@@ -412,9 +416,9 @@ resourcestring
   SInfoFiltroSobrescrito = 'Filtro sobrescrito correctamente.';
   SInfoFiltroGuardado = 'Filtro guardado correctamente.';
   SPreguntaLimpiarFiltrosAddBlock =
-    'Limpiar todos los filtros?';
+    '¿Limpiar todos los filtros?';
   SPreguntaPrevisualizarAddBlock =
-    'No has previsualizado. Previsualizar ahora?';
+    'Todavía no ha previsualizado los artículos. ¿Previsualizar ahora?';
   SPreguntaConfirmarUnArticuloAddBlock =
     'Se va a insertar 1 artículo. ¿Continuar?';
   SPreguntaConfirmarAddBlock =
@@ -478,19 +482,19 @@ resourcestring
   STituloConfirmarBorradoFiltro =
     'Confirmar borrado';
   SInfoFiltroCompartidoGrupo =
-    'Filtro compartido con tu grupo (%s).';
+    'Filtro compartido con su grupo (%s).';
   SInfoFiltroCompartidoTodos =
     'Filtro compartido con todos los usuarios.';
   SErrorNombreFiltroNoIndicado =
     'Indique un nombre para el filtro.';
   SErrorCodigoGuiaNoIndicado =
-    'Escribe un código para la guía.';
+    'Escriba un código para la guía.';
   SErrorTablaExternaGuiaNoSeleccionada =
-    'Selecciona una tabla externa.';
+    'Seleccione una tabla externa.';
   SErrorCampoMasterGuiaNoSeleccionado =
-    'Selecciona el campo master.';
+    'Seleccione el campo master.';
   SErrorCampoDetailGuiaNoSeleccionado =
-    'Selecciona el campo detail (de la tabla).';
+    'Seleccione el campo detail (de la tabla).';
   SInfoGuiaAnadida =
     'Guía "%s" añadida: %s.%s → %s';
   SInfoGuiasEliminarNoEncontradas =
@@ -506,15 +510,15 @@ resourcestring
   SErrorNombreFormatoWizardNoModificado =
     'Escriba un nombre nuevo para el formato.';
   SErrorDatasetMasterWizardNoSeleccionado =
-    '1) Selecciona el dataset master (cabecera o detalle) en la lista de la ' +
+    '1) Seleccione el dataset master (cabecera o detalle) en la lista de la ' +
     'izquierda.';
   SErrorCamposMasterWizardNoSeleccionados =
-    '2) Marca al menos un campo del master (Master fields).';
+    '2) Marque al menos un campo del master (Master fields).';
   SErrorTablaExternaWizardNoSeleccionada =
-    '3) Selecciona la tabla o vista externa que quieres ligar.';
+    '3) Seleccione la tabla o vista externa que quiere ligar.';
   SErrorCamposTablaExternaWizardNoSeleccionados =
-    '4) Selecciona el campo (o campos) de la tabla externa que se cruzan con ' +
-    'el master. Para seleccionar varios usa Ctrl o Mayus; el orden de ' +
+    '4) Seleccione el campo (o campos) de la tabla externa que se cruzan con ' +
+    'el master. Para seleccionar varios use Ctrl o Mayus; el orden de ' +
     'seleccion determina el pareo con los Master fields (k=1,2,...).';
   SErrorSerieDocumentoNoIndicada =
     'Introduzca la serie.';
@@ -547,6 +551,10 @@ resourcestring
   SCaptionEsperaExportandoFilas = 'Exportando fila %s de %s';
   SCaptionVersion = 'Versión %s';
   STituloGuardarExcel = 'Guardar Excel';
+  SErrorGuardarExcelOcupado =
+    'No se ha podido guardar «%s». Puede que esté abierto en otro programa ' +
+    'o que no tenga permiso para escribir en esa carpeta. Ciérrelo o elija ' +
+    'otro nombre.';
   SCaptionFiltroTodosArchivos = 'Todos los archivos';
   SCaptionFiltroArchivo = 'Archivo %s';
   // R02 - Búsqueda de datos y pestañas de líneas
@@ -666,8 +674,8 @@ resourcestring
   SCaptionTelefonoContactoError = 'Teléfono de contacto:';
   SCaptionDescripcionError = '¿Qué estaba haciendo cuando ocurrió?';
   SInfoEvidenciasError =
-    'Se adjuntarán el detalle técnico, el pantallazo de ViraCash y el ' +
-    'tramo reciente del LOG.';
+    'Se adjuntarán el detalle técnico y lo que esté marcado abajo. ' +
+    'Puede verlo antes de enviar.';
   SInfoEvidenciasCopiaError =
     'Se adjuntarán el detalle técnico, el pantallazo de ViraCash y una ' +
     'copia de seguridad protegida.';
@@ -719,18 +727,17 @@ resourcestring
   SCaptionAyudaWebAdelante = 'Adelante';
   SCaptionAyudaWebRecargar = 'Recargar';
   SInfoAyudaWebCargando = 'Abriendo ayuda...';
+  SInfoAyudaWebCargandoPagina = 'Cargando…';
+  SCaptionAyudaWebReintentar = 'Reintentar';
+  SErrorAyudaWebCargar =
+    'No se ha podido cargar la página.' + sLineBreak +
+    'Compruebe la conexión a Internet y pulse «Reintentar».';
   SErrorAyudaWebIniciar =
     'No se ha podido iniciar el visor web (código %s).' + sLineBreak +
     'Compruebe que Microsoft Edge WebView2 Runtime está instalado y que ' +
     'ViraCash puede escribir en la carpeta temporal del usuario.' +
     sLineBreak +
     'Después pulse Recargar o contacte con su administrador.';
-  SAvisoFirmaEjecutable =
-    'Este ejecutable de ViraCash no lleva la firma digital de Alejandro ' +
-    'Laorden Hidalgo (certificado de validación extendida).' +
-    sLineBreak + sLineBreak + '%s' + sLineBreak + sLineBreak +
-    'Si no lo ha instalado usted o su distribuidor, no lo use y póngase ' +
-    'en contacto con el soporte.';
   SFirmaEjecutableSinFirma = 'El fichero %s no está firmado.';
   SFirmaEjecutableNoValida =
     'La firma de %s no es válida (código %s): el fichero puede haber sido ' +
@@ -761,7 +768,7 @@ resourcestring
   SReferenciaInstalacionCorreoFaltante =
     '  - Referencia global de la instalación';
   SErrorParametrosCorreoNoConfigurados =
-    'Configura primero estos parámetros (Parámetros de la aplicación -> ' +
+    'Configure primero estos parámetros (Parámetros de la aplicación -> ' +
     'Servicios web):' + #13#10 + '%s';
   SAccionBorrarEmpresa = 'borrar';
   SAccionEditarEmpresa = 'editar';
@@ -1189,6 +1196,222 @@ resourcestring
     'No se puede borrar el proveedor %s: lo usan %d artículos (por ' +
     'ejemplo, %s). Quítelo antes de esos artículos o, si ya no trabaja ' +
     'con él, desmarque «Activo» en su ficha.';
+  SErrorProveedorConDocumentos =
+    'No se puede borrar el proveedor %s porque aparece en documentos de ' +
+    'compra (por ejemplo, %s). Si ya no trabaja con él, desmarque ' +
+    '«Activo» en su ficha.';
+  SPedidoDelProveedor = 'el pedido %s';
+  SAlbaranDelProveedor = 'el albarán %s';
+  SFacturaDelProveedor = 'la factura %s';
+  SDevolucionDelProveedor = 'la devolución %s';
+  SEfectoDelProveedor = 'el efecto de pago de la factura %s';
+  SAvisoFilaSinFactura =
+    'Esta línea no lleva ninguna factura: no hay documento que abrir.';
+  SAvisoListaVaciaSinDocumento =
+    'La lista está vacía: no hay ningún documento que abrir.';
+  SAvisoListaVaciaSinArticulo =
+    'La lista está vacía: no hay ningún artículo que abrir.';
+  SCaptionAdjuntarPantallazoError =
+    'Adjuntar el pantallazo';
+  SCaptionAdjuntarLogError =
+    'Adjuntar el LOG reciente';
+  SCaptionVerAdjuntoError =
+    'Ver';
+  SErrorVerAdjuntoError =
+    'No se puede abrir el archivo %s.';
+  SPdfFirmaTitulo =
+    'Firma';
+  SPdfFirmaDigital =
+    'Firma digital';
+  SPdfFirmaDocumento =
+    'Firmar el documento';
+  SPdfFirmaLugar =
+    'Lugar';
+  SPdfFirmaMotivo =
+    'Motivo';
+  SPdfFirmaContacto =
+    'Contacto';
+  SPdfFirmaCertificado =
+    'Certificado';
+  SPdfFirmaArchivo =
+    'Archivo:';
+  SPdfFirmaContrasena =
+    'Contraseña';
+  SPdfFirmaGuardarContrasena =
+    'Guardar la contraseña';
+  SPdfFirmaAvisoContrasena =
+    '¡Atención! Guardar la contraseña puede no ser seguro.';
+  SPdfFirmaInformacion =
+    'Información adicional';
+  SPdfFirmaDescripcion =
+    'Descripción';
+  SPdfFirmaRellenar =
+    'Autorrellenar';
+  SPdfFirmaPropiedades =
+    'Propiedades de la firma';
+  SPdfFirmaBotonPropiedades =
+    'Propiedades...';
+  SPdfFirmaBotonCertificado =
+    'Certificado...';
+  SPdfFirmaFormato =
+    'Formato';
+  SPdfFirmaMetodo =
+    'Método';
+  SPdfFirmaSeparada =
+    'Firma separada';
+  SPdfFirmaIncluida =
+    'Firma incluida';
+  SPdfFirmaCadena =
+    'Cadena de certificados';
+  SPdfFirmaElegir =
+    'Seleccionar certificado';
+  SPdfFirmaAlmacen =
+    'Origen del certificado';
+  SPdfFirmaArchivoPfx =
+    'Archivo PFX';
+  SPdfFirmaSinMayusculas =
+    'No distinguir mayúsculas';
+  SPdfFirmaTitular =
+    'Titular';
+  SPdfFirmaEmisor =
+    'Emisor';
+  SPdfFirmaCaducados =
+    'Admitir certificados caducados';
+  SPdfFirmaSoloGost =
+    'Solo certificados GOST';
+  SPdfFirmaVentana =
+    'Firma y certificado';
+  SPdfFirmaMetodoFirma =
+    'Método de firma';
+  SPdfFirmaSelloTiempo =
+    'Sello de tiempo';
+  SPdfFirmaBotonVentana =
+    'Propiedades y certificado...';
+  SPdfFirmaApartadoFirma =
+    '--- Firma ---';
+  SPdfFirmaApartadoCertificado =
+    '--- Certificado ---';
+  SPdfFirmaSinCertificado =
+    '<Sin certificado>';
+  SPdfFirmaEncontrados =
+    'Certificados encontrados';
+  SPdfFirmaAutofirmado =
+    'Autofirmado';
+  SPdfFirmaValidez =
+    'Validez';
+  SPdfFirmaAnadir =
+    'Añadir una firma';
+  SPdfFirmaNombreObjeto =
+    'Nombre del objeto de firma';
+  SPdfFirmaPredeterminada =
+    'Predeterminada';
+  SPdfFirmaSinDefinir =
+    'sin definir';
+  SPdfFirmaInvisible =
+    'invisible';
+  SPdfFirmaVisible =
+    'visible';
+  SPdfFirmaVacia =
+    'vacía';
+  SPdfFirmaErrorVentana =
+    'No se pudo firmar el PDF';
+  SPdfFirmaGuardarRegistro =
+    'Guardar el registro';
+  SPdfFirmaIgnorarCertificado =
+    'Ignorar el certificado';
+  SPdfFirmaErrorSinCertificado =
+    'No hay ningún certificado elegido';
+  SPdfFirmaErrorArchivoNoExiste =
+    'No se encuentra el archivo del certificado';
+  SPdfFirmaErrorArchivoSinIndicar =
+    'Falta indicar el archivo del certificado';
+  SPdfFirmaErrorCertificadoNoExiste =
+    'No se encuentra el certificado';
+  SPdfFirmaErrorPfxNoExiste =
+    'No se encuentra el archivo PFX';
+  SPdfFirmaErrorPfxSinIndicar =
+    'Falta indicar el archivo PFX';
+  SPdfFirmaErrorContrasena =
+    'La contraseña no es correcta';
+  SPdfFirmaErrorTsa =
+    'La dirección del sello de tiempo (TSA) no es correcta';
+  SPdfFirmaErrorLeerCertificado =
+    'No se puede leer el certificado';
+  SPdfFirmaErrorArchivoNoValido =
+    'El archivo de certificado no es válido';
+  SPdfFirmaErrorPreparar =
+    'No se pudo preparar la firma';
+  SPdfFirmaErrorCalcular =
+    'No se pudo calcular la firma';
+  SPdfFirmaErrorVarios =
+    'Hay varios certificados que coinciden con la búsqueda';
+  SPdfFirmaErrorFirmar =
+    'No se pudo firmar. Compruebe la contraseña.';
+  SPdfFirmaErrorFormato =
+    'El método Fast Report solo admite el formato CADES_BES';
+  SPdfFirmaErrorMetodoPfx =
+    'El método Fast Report necesita el certificado en un archivo PFX';
+  SAvisoFirmaEjecutableTitular =
+    'Este ejecutable de ViraCash no lleva la firma digital de %s ' +
+    '(certificado de validación extendida).' + sLineBreak +
+    '' + sLineBreak +
+    '%s' + sLineBreak +
+    '' + sLineBreak +
+    'Si no lo ha instalado usted o su distribuidor, no lo use y ' +
+    'póngase en contacto con el soporte.';
+  SErrorDocumentoCorreoNoEncontrado =
+    'No se encuentra el documento %s en la base de datos.';
+  SErrorDocumentoNoEnviadoCorreo =
+    'No se pudo enviar el documento (%s) por correo electrónico.';
+  SErrorPdfTemporalCorreoDocumento =
+    'No se pudo generar el PDF del documento (%s) para enviarlo por ' +
+    'correo electrónico.';
+  SInfoFiltroGrupo =
+    'Grupo: %s';
+  SInfoFiltroSinCondiciones =
+    '(sin condiciones)';
+  SInfoFiltroTodosUsuarios =
+    'Todos los usuarios';
+  SInfoFiltroUsuario =
+    'Usuario: %s';
+  STituloCompartirFiltroGrupo =
+    'Compartir filtro con grupo';
+  STituloCompartirFiltroUsuario =
+    'Compartir filtro con usuario';
+  SInfoFormularioGridGuias =
+    'Formulario: %s';
+  STituloGuiasGrid =
+    'Guías del grid';
+  SInfoSeleccionarCamposRelacionGuia =
+    '  (seleccione los campos master y detail)';
+  SInfoSeleccionarTablaGuia =
+    'Seleccione una tabla.';
+  SInfoDatasetInformeSinCampos =
+    '%s  (sin campos)';
+  SInfoDatasetInformeSinNombre =
+    '(sin nombre)';
+  SInfoInformeFormato =
+    'Informe: %s   ·   Formato: %s';
+  SInfoInformeFormatoGlobal =
+    'Informe: %s   ·   Formato: (global)';
+  SInfoReportGuiasNoDisponible =
+    '(Informe no disponible)';
+  STituloGuiasInforme =
+    'Guías del informe';
+  SItemNuevoFormatoWizard =
+    '<< Nuevo formato >>';
+  SSubtituloPasoFormatoWizard =
+    'Elija un formato existente o cree uno nuevo. El nombre y el ' +
+    'permiso quedan fijados durante toda la edición.';
+  SSubtituloPasoGuiasWizard =
+    'Consulte los datasets disponibles del informe y configure las ' +
+    'guías auxiliares que se ligarán al formato.';
+  STituloPasoFormatoWizard =
+    'Paso 1 de 2 — Formato a editar';
+  STituloPasoGuiasWizard =
+    'Paso 2 de 2 — Guías de datos';
+  SAvisoIbanCuentaObligatorio =
+    'Falta el IBAN de la cuenta. Escríbalo antes de guardarla.';
 
 implementation
 

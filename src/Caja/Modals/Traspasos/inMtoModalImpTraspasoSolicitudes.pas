@@ -71,6 +71,7 @@ type
   private
     FAlmacenesUbicacion: TStringList;
     FCajasUbicacion: TStringList;
+    FEstados: TEstadosSolicitudTraspasoCaja;
     FEmpresasUbicacion: TStringList;
     FInicializado: Boolean;
     FPuedeExportar: Boolean;
@@ -106,7 +107,7 @@ implementation
 uses
   inLibFiltroUsuario, inLibTraspasoSolicitudesExcel,
   inMtoPreviewExcel, inLibResumenSeleccionesCaja, inLibMsgCaja,
-  inLibErroresBBDD, inLibMsgComun;
+  inLibErroresBBDD, inLibMsgComun, inLibMsgFacturas;
 
 {$R *.dfm}
 
@@ -264,18 +265,18 @@ end;
 
 procedure TfrmPrintTraspasoSolicitudes.CargarEstados;
 var
-  aEstados: TEstadosSolicitudTraspasoCaja;
   item: TcxCheckListBoxItem;
   sEstado: string;
 begin
   clbEstados.Items.BeginUpdate;
   try
     clbEstados.Items.Clear;
-    aEstados := FRepositorio.ListarEstadosSolicitudesTraspaso;
-    for sEstado in aEstados do
+    // El filtro usa el código y la lista enseña su texto (FZ-ISSUE-2548).
+    FEstados := FRepositorio.ListarEstadosSolicitudesTraspaso;
+    for sEstado in FEstados do
     begin
       item := clbEstados.Items.Add;
-      item.Text := sEstado;
+      item.Text := TextoValorDocumento('ESTADO_TRSOL', sEstado);
       item.State := cbsChecked;
     end;
   finally
@@ -347,7 +348,7 @@ begin
   oEstados := TStringList.Create;
   try
     for sEstado in oSolicitud.Estados do
-      oEstados.Add(sEstado);
+      oEstados.Add(TextoValorDocumento('ESTADO_TRSOL', sEstado));
     AResumen.AnadirLista(tsEstados.Caption, oEstados);
   finally
     FreeAndNil(oEstados);
@@ -398,7 +399,7 @@ begin
       begin
         SetLength(Result.Estados, Length(Result.Estados) + 1);
         Result.Estados[High(Result.Estados)] :=
-          clbEstados.Items[iEstado].Text;
+          FEstados[iEstado];
       end;
     end;
   end;

@@ -35,6 +35,10 @@ type
     SerieRecibida : string;
     NumeroRecibida: string;
     Recibido      : Currency;
+    // Género traspasado que factura: base y coste con el que entró.
+    TieneGenero   : Boolean;
+    BaseGenero    : Currency;
+    CosteGenero   : Currency;
   end;
 
   TLineasCuadreFacturasInternas = TArray<TLineaCuadreFacturaInterna>;
@@ -60,6 +64,30 @@ const
   SQL_DOCUMENTO_PROVEEDOR_RECIBIDA =
     'COALESCE(NULLIF(TRIM(C.DOC_EXTERNO_FACC), ''''), ' +
     'TRIM(C.REF_PROVEEDOR_FACC))';
+
+  // Coste con el que entró en la empresa destino el género de las líneas de
+  // la emitida (alias F), y su base facturada. Cada línea de TA y TV guarda
+  // el movimiento de salida del traspaso (FZ-ISSUE-2157).
+  SQL_LINEAS_GENERO_INTERNO =
+    'FROM fza_facturas_lineas L ' +
+    'JOIN fza_movimientos_almacen M ' +
+    ' ON M.NUMERO_MOV = L.NUMERO_MOV_FACLIN AND M.TIPO_DOC_MOV = ''TA'' ' +
+    'WHERE L.SERIE_FAC_FACLIN = F.SERIE_FAC ' +
+    ' AND L.NUMERO_FAC_FACLIN = F.NUMERO_FAC';
+  SQL_COSTE_GENERO_INTERNO =
+    '(SELECT SUM(L.TOTAL_FAC_SIVA_FACLIN) ' +
+    SQL_LINEAS_GENERO_INTERNO + ') AS BASE_GENERO, ' +
+    '(SELECT SUM(L.CANTIDAD_FACLIN * COALESCE((' +
+    ' SELECT E.PRECIO_COSTE_UNITARIO_MOV FROM fza_movimientos_almacen E ' +
+    ' WHERE E.TIPO_DOC_MOV = ''TA'' AND E.TIPO_MOV = ''E'' ' +
+    ' AND E.ESACTIVO_MOV = ''S'' ' +
+    ' AND E.SERIE_DOC_MOV = M.SERIE_DOC_MOV ' +
+    ' AND E.NUMERO_DOC_MOV = M.NUMERO_DOC_MOV ' +
+    ' AND E.LINEA_MOV = M.LINEA_MOV ' +
+    ' AND E.CODIGO_ALM_MOV = M.CODIGO_ALM_CONTRA_MOV ' +
+    ' AND E.CODIGO_UNIDAD_MOV = M.CODIGO_UNIDAD_MOV LIMIT 1), ' +
+    ' M.PRECIO_COSTE_UNITARIO_MOV, 0)) ' +
+    SQL_LINEAS_GENERO_INTERNO + ') AS COSTE_GENERO';
 
   // Vale también la registrada a mano. Una cancelada no cuenta.
   SQL_RECIBIDA_EXISTENTE =
@@ -109,7 +137,8 @@ const
     '  AND NOT EXISTS (SELECT 1 FROM fza_proveedores X ' +
     '    WHERE X.CODIGO_PRV_PRV = :PROVEEDOR)';
 
-  // Mismos importes que la emitida: la recibida es su espejo.
+  // Mismos importes que la emitida: la recibida es su espejo. La nota va a
+  // OBSERVACIONES_FACC, el campo que enseña la ficha (FZ-ISSUE-2522).
   SQL_INSERTAR_RECIBIDA =
     'INSERT INTO fza_facturas_compra (' +
     'NUMERO_FACC, SERIE_FACC, FECHA_FACC, FECHA_VALOR_FACC, ESTADO_FACC, ' +
@@ -137,7 +166,8 @@ const
     'PORCENTAJE_RETENCION_FACC, TOTAL_RETENCION_FACC, ' +
     'TOTAL_BRUTO_FACC, TOTAL_BASES_FACC, TOTAL_IMPUESTOS_FACC, ' +
     'TOTAL_FACC, TOTAL_LIQUIDO_FACC, FORMA_PAGO_FACC, ' +
-    'CONTADOR_LINEAS_FACC, COMENTARIOS_FACC, ESPIVOTE_HORIZONTAL_FACC, ' +
+    'CONTADOR_LINEAS_FACC, OBSERVACIONES_FACC, ' +
+    'ESPIVOTE_HORIZONTAL_FACC, ' +
     'INSTANTE_ALTA, INSTANTE_MODIF, USUARIO_ALTA, USUARIO_MODIF) ' +
     'SELECT :NUMERO, :SERIE, F.FECHA_FAC, F.FECHA_FAC, ''CERRADA'', ' +
     ':DOCUMENTO, :DOCUMENTO, D.CODIGO_EMP_EMP, :ALMACEN, ' +
@@ -213,7 +243,8 @@ const
     'F.SERIE_FAC, F.NUMERO_FAC, F.FECHA_FAC, ' +
     'COALESCE(F.TOTAL_LIQUIDO_FAC, 0) AS EMITIDO, ' +
     'C.SERIE_FACC, C.NUMERO_FACC, ' +
-    'COALESCE(C.TOTAL_LIQUIDO_FACC, 0) AS RECIBIDO ' +
+    'COALESCE(C.TOTAL_LIQUIDO_FACC, 0) AS RECIBIDO, ' +
+    SQL_COSTE_GENERO_INTERNO + ' ' +
     'FROM fza_facturas F ' +
     'JOIN fza_empresas D ' +
     '  ON D.CODIGO_CLI_TRASPASOS_EMP = F.CODIGO_CLI_FAC ' +
@@ -235,7 +266,8 @@ const
     'SELECT F.CODIGO_EMP_FAC AS EMISORA, D.CODIGO_EMP_EMP AS DESTINO, ' +
     'F.SERIE_FAC, F.NUMERO_FAC, F.FECHA_FAC, ' +
     'COALESCE(F.TOTAL_LIQUIDO_FAC, 0) AS EMITIDO, ' +
-    'NULL AS SERIE_FACC, NULL AS NUMERO_FACC, 0 AS RECIBIDO ' +
+    'NULL AS SERIE_FACC, NULL AS NUMERO_FACC, 0 AS RECIBIDO, ' +
+    SQL_COSTE_GENERO_INTERNO + ' ' +
     'FROM fza_facturas F ' +
     'JOIN fza_empresas D ' +
     '  ON D.CODIGO_CLI_TRASPASOS_EMP = F.CODIGO_CLI_FAC ' +
@@ -248,6 +280,11 @@ const
 // Servicio que la consolidación llama tras emitir la factura.
 function CrearServicioFacturaRecibidaInternaUniDAC(
   AConexion: TUniConnection): IServicioFacturaRecibidaInterna;
+
+// El cliente de la factura es el de traspasos de otra empresa.
+function EsFacturaEntreEmpresas(
+  AConexion: TUniConnection;
+  const ASerie, ANumero: string): Boolean;
 
 // 'P_' + código de la empresa emisora.
 function CodigoProveedorEmpresa(const ACodigoEmpresa: string): string;
@@ -275,19 +312,26 @@ function RegistrarRecibidasPendientes(
 
 // Texto del informe: una línea por factura con su estado (OK, SIN
 // RECIBIDA o DIFERENCIA) y los totales de cada pareja emisora-destino.
+// Con AVerCostes añade la diferencia con el coste del género.
 function TextoCuadreFacturasInternas(
   const ALineas, ABorradores: TLineasCuadreFacturasInternas;
-  ADesde, AHasta: TDateTime): string;
+  ADesde, AHasta: TDateTime;
+  AVerCostes: Boolean): string;
 
 implementation
 
 uses
   System.SysUtils,
   System.Classes,
+  System.Math,
   Data.DB,
   inLibDocumento,
   inLibDocumentoIntf,
+  inLibIBAN,
   inLibMsgFacturas,
+  inLibSeleccionBancoEmpresaPersistenciaIntf,
+  UniDataEfectosCompraGeneracion,
+  UniDataSeleccionBancoEmpresaRepositorio,
   UniDataValoresAutomaticosRepositorio,
   UniDataClienteTraspasosEmpresaRepositorio;
 
@@ -299,13 +343,51 @@ type
     function CrearConsulta(const ASql: string): TUniQuery;
     function SiguienteNumero(
       const ASerie, AEmpresa, AUsuario: string): string;
+    function NotaCosteGenero(const ASerie, ANumero: string): string;
+    procedure BuscarCuentaPago(
+      const AEmpresa: string;
+      out ACodigo, AIban: string);
+    function GenerarPago(
+      const ASerie, ANumero, ADestino, AUsuario: string): string;
+    // La serie y el número salen vacíos si la recibida ya existía.
     function Grabar(
-      const ASerie, ANumero, AEmisora, ADestino, AUsuario: string): string;
+      const ASerie, ANumero, AEmisora, ADestino, AUsuario: string;
+      out ASerieNueva, ANumeroNuevo: string): string;
   public
     constructor Create(AConexion: TUniConnection);
     procedure PrepararAntesDeEmitir(const ASerie, ANumero: string);
     function Registrar(const ASerie, ANumero, AUsuario: string): string;
   end;
+
+function Importe(AValor: Currency): string;
+begin
+  Result := FormatCurr('#,##0.00', AValor);
+end;
+
+// A céntimos, para que la diferencia sea la de los importes que se leen.
+function ImporteRedondeado(ACampo: TField): Currency;
+begin
+  Result := SimpleRoundTo(ACampo.AsCurrency, -2);
+end;
+
+function EsFacturaEntreEmpresas(
+  AConexion: TUniConnection;
+  const ASerie, ANumero: string): Boolean;
+var
+  oConsulta: TUniQuery;
+begin
+  oConsulta := TUniQuery.Create(nil);
+  try
+    oConsulta.Connection := AConexion;
+    oConsulta.SQL.Text := SQL_FACTURA_INTERNA;
+    oConsulta.ParamByName('SERIE_EMITIDA').AsString := ASerie;
+    oConsulta.ParamByName('NUMERO_EMITIDA').AsString := ANumero;
+    oConsulta.Open;
+    Result := not oConsulta.IsEmpty;
+  finally
+    FreeAndNil(oConsulta);
+  end;
+end;
 
 function CodigoProveedorEmpresa(const ACodigoEmpresa: string): string;
 begin
@@ -403,8 +485,97 @@ begin
       [ASerie, AEmpresa]);
 end;
 
+// Lo que la factura cobra de más o de menos respecto al coste con el que
+// el género ya había entrado por el traspaso. No revaloriza existencias.
+function TServicioFacturaRecibidaInternaUniDAC.NotaCosteGenero(
+  const ASerie, ANumero: string): string;
+var
+  oConsulta: TUniQuery;
+  cBase    : Currency;
+  cCoste   : Currency;
+begin
+  Result := '';
+  oConsulta := CrearConsulta('SELECT ' + SQL_COSTE_GENERO_INTERNO +
+    ' FROM fza_facturas F WHERE F.SERIE_FAC = :SERIE_EMITIDA ' +
+    'AND F.NUMERO_FAC = :NUMERO_EMITIDA');
+  try
+    oConsulta.ParamByName('SERIE_EMITIDA').AsString := ASerie;
+    oConsulta.ParamByName('NUMERO_EMITIDA').AsString := ANumero;
+    oConsulta.Open;
+    if not oConsulta.FieldByName('BASE_GENERO').IsNull then
+    begin
+      cBase := ImporteRedondeado(oConsulta.FieldByName('BASE_GENERO'));
+      cCoste := ImporteRedondeado(oConsulta.FieldByName('COSTE_GENERO'));
+      if cBase <> cCoste then
+        Result := ' ' + Format(SComentarioCosteRecibidaInterna,
+          [Importe(cBase), Importe(cCoste), Importe(cBase - cCoste)]);
+    end;
+  finally
+    FreeAndNil(oConsulta);
+  end;
+end;
+
+// La única cuenta de la empresa o la que tenga por defecto para pagos. Sin
+// ella, el efecto queda sin cuenta y se le pone en Efectos de pago.
+procedure TServicioFacturaRecibidaInternaUniDAC.BuscarCuentaPago(
+  const AEmpresa: string;
+  out ACodigo, AIban: string);
+var
+  oCuentas: IConsultaBancosEmpresa;
+  oBancos : TDataSet;
+  oErrores: TStringList;
+begin
+  ACodigo := '';
+  AIban := '';
+  oCuentas := CrearRepositorioSeleccionBancoEmpresaUniDAC(FConexion).
+    ConsultarCuentas(AEmpresa, ubePago);
+  oBancos := oCuentas.DataSet;
+  if not oBancos.IsEmpty then
+  begin
+    oBancos.First;
+    if (oBancos.RecordCount = 1) or
+       (oBancos.FieldByName('ESDEFECTO_PAGO_EMPBAN').AsString = 'S') then
+    begin
+      oErrores := TStringList.Create;
+      try
+        if TIBAN.ValidarIBAN(
+             Trim(oBancos.FieldByName('IBAN_EMPBAN').AsString),
+             oErrores) then
+        begin
+          ACodigo := oBancos.FieldByName('CODIGO_EMPBAN').AsString;
+          AIban := Trim(oBancos.FieldByName('IBAN_EMPBAN').AsString);
+        end;
+      finally
+        FreeAndNil(oErrores);
+      end;
+    end;
+  end;
+end;
+
+// FZ-ISSUE-2247: la recibida nace cerrada y con su pago pendiente. Si no se
+// puede crear, la factura ya registrada se conserva y se avisa del motivo.
+function TServicioFacturaRecibidaInternaUniDAC.GenerarPago(
+  const ASerie, ANumero, ADestino, AUsuario: string): string;
+var
+  sCuenta: string;
+  sIban  : string;
+begin
+  Result := '';
+  try
+    BuscarCuentaPago(ADestino, sCuenta, sIban);
+    if GenerarEfectosFacturaCompraUniDAC(FConexion, ASerie, ANumero,
+         AUsuario, sCuenta, sIban) > 0 then
+      Result := ' ' + SInfoPagoRecibidaInterna;
+  except
+    on E: Exception do
+      Result := ' ' + Format(SAvisoPagoRecibidaInternaNoCreado,
+        [E.Message]);
+  end;
+end;
+
 function TServicioFacturaRecibidaInternaUniDAC.Grabar(
-  const ASerie, ANumero, AEmisora, ADestino, AUsuario: string): string;
+  const ASerie, ANumero, AEmisora, ADestino, AUsuario: string;
+  out ASerieNueva, ANumeroNuevo: string): string;
 var
   oConsulta : TUniQuery;
   sProveedor: string;
@@ -413,6 +584,8 @@ var
   sNumero   : string;
   sAlmacen  : string;
 begin
+  ASerieNueva := '';
+  ANumeroNuevo := '';
   sProveedor := CodigoProveedorEmpresa(AEmisora);
   sDocumento := DocumentoEmitido(ASerie, ANumero);
   oConsulta := CrearConsulta(SQL_RECIBIDA_EXISTENTE);
@@ -472,7 +645,8 @@ begin
       oConsulta.ParamByName('SERIE_EMITIDA').AsString := ASerie;
       oConsulta.ParamByName('NUMERO_EMITIDA').AsString := ANumero;
       oConsulta.ParamByName('COMENTARIO').AsString := Format(
-        SComentarioRecibidaInterna, [AEmisora, sDocumento]);
+        SComentarioRecibidaInterna, [AEmisora, sDocumento]) +
+        NotaCosteGenero(ASerie, ANumero);
       oConsulta.ParamByName('USUARIO').AsString := AUsuario;
       oConsulta.Execute;
       oConsulta.SQL.Text := SQL_INSERTAR_LINEAS_RECIBIDA;
@@ -485,6 +659,8 @@ begin
     finally
       FreeAndNil(oConsulta);
     end;
+    ASerieNueva := sSerie;
+    ANumeroNuevo := sNumero;
     Result := Format(SInfoRecibidaInternaRegistrada,
       [ADestino, sSerie, sNumero]);
   end;
@@ -496,6 +672,8 @@ var
   oConsulta: TUniQuery;
   sEmisora : string;
   sDestino : string;
+  sSerie   : string;
+  sNumero  : string;
   bPropia  : Boolean;
 begin
   Result := '';
@@ -515,7 +693,8 @@ begin
     if bPropia then
       FConexion.StartTransaction;
     try
-      Result := Grabar(ASerie, ANumero, sEmisora, sDestino, AUsuario);
+      Result := Grabar(ASerie, ANumero, sEmisora, sDestino, AUsuario,
+        sSerie, sNumero);
       if bPropia then
         FConexion.Commit;
     except
@@ -523,6 +702,8 @@ begin
         FConexion.Rollback;
       raise;
     end;
+    if sNumero <> '' then
+      Result := Result + GenerarPago(sSerie, sNumero, sDestino, AUsuario);
   end;
 end;
 
@@ -562,6 +743,12 @@ begin
       oLinea.NumeroRecibida :=
         oConsulta.FieldByName('NUMERO_FACC').AsString;
       oLinea.Recibido := oConsulta.FieldByName('RECIBIDO').AsCurrency;
+      oLinea.TieneGenero :=
+        not oConsulta.FieldByName('BASE_GENERO').IsNull;
+      oLinea.BaseGenero := ImporteRedondeado(
+        oConsulta.FieldByName('BASE_GENERO'));
+      oLinea.CosteGenero := ImporteRedondeado(
+        oConsulta.FieldByName('COSTE_GENERO'));
       Result := Result + [oLinea];
       oConsulta.Next;
     end;
@@ -632,9 +819,22 @@ begin
   end;
 end;
 
-function Importe(AValor: Currency): string;
+// Facturas cuyo género entró en la empresa destino a otro coste.
+function TextoCosteGenero(
+  const ALineas: TLineasCuadreFacturasInternas): string;
+var
+  oLinea: TLineaCuadreFacturaInterna;
 begin
-  Result := FormatCurr('#,##0.00', AValor);
+  Result := '';
+  for oLinea in ALineas do
+    if oLinea.TieneGenero and (oLinea.BaseGenero <> oLinea.CosteGenero) then
+      Result := Result + sLineBreak + Format(SLineaCosteFacturaInterna,
+        [oLinea.Emisora, oLinea.Destino, oLinea.SerieEmitida,
+         oLinea.NumeroEmitida, Importe(oLinea.BaseGenero),
+         Importe(oLinea.CosteGenero),
+         Importe(oLinea.BaseGenero - oLinea.CosteGenero)]);
+  if Result <> '' then
+    Result := SCabeceraCosteFacturasInternas + Result;
 end;
 
 function EstadoCuadre(const ALinea: TLineaCuadreFacturaInterna): string;
@@ -676,7 +876,8 @@ end;
 
 function TextoCuadreFacturasInternas(
   const ALineas, ABorradores: TLineasCuadreFacturasInternas;
-  ADesde, AHasta: TDateTime): string;
+  ADesde, AHasta: TDateTime;
+  AVerCostes: Boolean): string;
 var
   oTexto   : TStringList;
   iIndice  : Integer;
@@ -741,6 +942,11 @@ begin
       oTexto.Add(Format(SResumenCuadreFacturasInternas,
         [Length(ALineas), iPendientes]));
     oTexto.Add('');
+    if AVerCostes and (TextoCosteGenero(ALineas) <> '') then
+    begin
+      oTexto.Add(TextoCosteGenero(ALineas));
+      oTexto.Add('');
+    end;
     oTexto.Add(TextoBorradoresInternos(ABorradores));
     Result := TrimRight(oTexto.Text);
   finally

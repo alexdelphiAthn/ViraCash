@@ -33,7 +33,9 @@ uses
   cxRadioGroup, Vcl.AppEvnts, JvComponentBase, JvEnterTab, dxShellDialogs;
 
 const
-  WM_RECOLOCAR_PERFILES = WM_APP + 276;
+  // FZ-ISSUE-2210: fuera del rango de DevExpress, que con tema se quedaba
+  // el mensaje.
+  WM_RECOLOCAR_PERFILES = WM_APP + 677;
 
 type
   TfrmMtoUsuariosPerfiles = class(TfrmMtoGen)

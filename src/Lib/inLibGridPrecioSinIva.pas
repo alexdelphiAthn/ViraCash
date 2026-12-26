@@ -26,7 +26,7 @@ procedure VincularPrecioSinIvaGrid(AColumna: TcxGridDBColumn;
 implementation
 
 uses
-  System.Classes, Data.DB, cxEdit, inLibVentasImpuestos;
+  cxGridTableView, System.Classes, Data.DB, cxEdit, inLibVentasImpuestos;
 
 type
   TPrecioSinIvaGrid = class(TComponent)

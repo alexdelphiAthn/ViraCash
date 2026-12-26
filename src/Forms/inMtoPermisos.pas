@@ -110,7 +110,9 @@ var
     Codigo, Llamada: string;
     Accion: TAccionPermisoMto;
   begin
-    if (AElemento.Count = 0) and (AElemento.Caption <> '-') then
+    if ((AElemento.Count = 0) or
+        (Registro.CallRegistrado(AElemento) <> '')) and
+       (AElemento.Caption <> '-') then
     begin
       Codigo := Registro.CodigoMenu(AElemento);
       if Codigo <> '' then

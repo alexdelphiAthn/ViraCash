@@ -22,10 +22,14 @@ function CodigoReglaPromocion(const ARegla: TReglaPromocion): string;
 function CrearPromocionConAsistente(AOwner: TComponent;
   ARepositorio: TRepositorioPaginas; const APlantilla: string): Boolean;
 
+// Fechas de una promoción y si se aplica en AHoy. Vacío, sin fechas.
+function VigenciaPromocion(const AProyecto: string; AHoy: TDateTime): string;
+
 implementation
 
 uses
-  System.SysUtils, System.Variants, System.JSON, System.UITypes, Vcl.Forms,
+  System.SysUtils, System.Variants, System.JSON, System.UITypes,
+  System.RegularExpressions, System.StrUtils, Vcl.Forms,
   Vcl.Controls, Vcl.Dialogs, cxButtons, cxCalendar, cxControls, cxLabel,
   cxSpinEdit, cxTextEdit, inMtoFrmBase, inMtoModalArticulosPromocion,
   inLibIdiomaConsultoria, inLibMensajesVcl, inLibMsgCaja,
@@ -78,6 +82,90 @@ begin
     sLineBreak;
 end;
 
+// Lee la regla que escribió el asistente. Si el código se ha cambiado a
+// mano devuelve False: sus fechas pueden significar otra cosa.
+function LeerReglaPromocion(const ACodigo: string;
+  out ARegla: TReglaPromocion): Boolean;
+
+  function SinEspacios(const ATexto: string): string;
+  begin
+    Result := TRegEx.Replace(ATexto, '\s+', '');
+  end;
+
+  function Fecha(const AComparacion: string): TDateTime;
+  var
+    oFecha: TMatch;
+  begin
+    Result := 0;
+    oFecha := TRegEx.Match(ACodigo, 'Promocion\.Fecha\s*' + AComparacion +
+      '\s*EncodeDate\((\d+),\s*(\d+),\s*(\d+)\)');
+    if oFecha.Success then
+      Result := EncodeDate(StrToInt(oFecha.Groups[1].Value),
+        StrToInt(oFecha.Groups[2].Value), StrToInt(oFecha.Groups[3].Value));
+  end;
+
+var
+  oGrupos: TMatch;
+begin
+  ARegla := Default(TReglaPromocion);
+  oGrupos := TRegEx.Match(ACodigo,
+    'Promocion\.Grupos\((\d+),\s*(\d+),\s*([\d.]+),');
+  Result := oGrupos.Success;
+  if Result then
+  begin
+    ARegla.UnidadesGrupo := StrToInt(oGrupos.Groups[1].Value);
+    ARegla.UnidadesPagadas := ARegla.UnidadesGrupo -
+      StrToInt(oGrupos.Groups[2].Value);
+    ARegla.Porcentaje := StrToFloat(oGrupos.Groups[3].Value,
+      TFormatSettings.Invariant);
+    ARegla.Desde := Fecha('>=');
+    ARegla.Hasta := Fecha('<');
+    if ARegla.Hasta > 0 then
+      ARegla.Hasta := ARegla.Hasta - 1;
+    Result := SinEspacios(CodigoReglaPromocion(ARegla)) =
+      SinEspacios(ACodigo);
+  end;
+end;
+
+function VigenciaPromocion(const AProyecto: string; AHoy: TDateTime): string;
+var
+  oArchivos, oCodigo: TJSONValue;
+  rRegla: TReglaPromocion;
+  sCodigo: string;
+begin
+  Result := '';
+  sCodigo := '';
+  oArchivos := TJSONObject.ParseJSONValue(AProyecto);
+  try
+    if oArchivos is TJSONObject then
+    begin
+      // GetValue<string> tomaría el punto del nombre por una ruta.
+      oCodigo := TJSONObject(oArchivos).Values[
+        LowerCase(UnidadPromocionTpv) + '.psc'];
+      if Assigned(oCodigo) then
+        sCodigo := oCodigo.Value;
+    end;
+  finally
+    oArchivos.Free;
+  end;
+  if LeerReglaPromocion(sCodigo, rRegla) then
+  begin
+    if (rRegla.Desde > 0) and (rRegla.Hasta > 0) then
+      Result := Format(SVigenciaPromocionEntre,
+        [DateToStr(rRegla.Desde), DateToStr(rRegla.Hasta)])
+    else if rRegla.Desde > 0 then
+      Result := Format(SVigenciaPromocionDesde, [DateToStr(rRegla.Desde)])
+    else if rRegla.Hasta > 0 then
+      Result := Format(SVigenciaPromocionHasta, [DateToStr(rRegla.Hasta)]);
+    if rRegla.Desde > AHoy then
+      Result := Format(SVigenciaPromocionFutura, [Result])
+    else if (rRegla.Hasta > 0) and (rRegla.Hasta < Trunc(AHoy)) then
+      Result := Format(SVigenciaPromocionTerminada, [Result]);
+  end
+  else if ContainsText(sCodigo, 'Promocion.Fecha') then
+    Result := SVigenciaPromocionPropia;
+end;
+
 procedure TfrmAsistentePromocion.Preparar;
 const
   ALTO_FILA = 34;
@@ -120,7 +208,7 @@ begin
   BorderStyle := bsDialog;
   Position := poScreenCenter;
   ClientWidth := ScaleValue(ANCHO);
-  ClientHeight := ScaleValue(356);
+  ClientHeight := ScaleValue(380);
   iFila := 0;
   FNombre := TcxTextEdit.Create(Self);
   FNombre.Properties.MaxLength := LongitudNombreConsultoria;
@@ -142,18 +230,18 @@ begin
   oAyuda.AutoSize := False;
   oAyuda.Properties.WordWrap := True;
   oAyuda.SetBounds(ScaleValue(12), ScaleValue(18 + iFila * ALTO_FILA),
-    ScaleValue(ANCHO - 24), ScaleValue(84));
+    ScaleValue(ANCHO - 24), ScaleValue(108));
   oAyuda.Caption := SAyudaAsistentePromocion;
   FSiguiente := TcxButton.Create(Self);
   FSiguiente.Parent := Self;
-  FSiguiente.SetBounds(ScaleValue(168), ScaleValue(312), ScaleValue(170),
+  FSiguiente.SetBounds(ScaleValue(168), ScaleValue(336), ScaleValue(170),
     ScaleValue(33));
   FSiguiente.Caption := SBotonArticulosAsistentePromocion;
   FSiguiente.Default := True;
   FSiguiente.OnClick := Aceptar;
   oCancelar := TcxButton.Create(Self);
   oCancelar.Parent := Self;
-  oCancelar.SetBounds(ScaleValue(346), ScaleValue(312), ScaleValue(112),
+  oCancelar.SetBounds(ScaleValue(346), ScaleValue(336), ScaleValue(112),
     ScaleValue(33));
   oCancelar.Caption := TextoConsultoria('Cancelar');
   oCancelar.Cancel := True;

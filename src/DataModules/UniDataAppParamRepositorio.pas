@@ -25,7 +25,7 @@ function LeerTemporadaDefectoUniDAC(AConexion: TUniConnection;
 implementation
 
 uses
-  System.SysUtils;
+  Data.DB, System.SysUtils;
 
 type
   TRepositorioAppParamUniDAC = class(

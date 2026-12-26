@@ -13,7 +13,7 @@
     Left = 0
     Top = 0
     Width = 844
-    Height = 234
+    Height = 268
     Align = alTop
     BevelOuter = bvNone
     TabOrder = 0
@@ -68,17 +68,49 @@
       Height = 48
       Width = 820
     end
+    object chkPantallazo: TcxCheckBox
+      Left = 12
+      Top = 166
+      Caption = 'Adjuntar el pantallazo'
+      State = cbsChecked
+      TabOrder = 3
+      Width = 230
+    end
+    object btnVerPantallazo: TcxButton
+      Left = 248
+      Top = 164
+      Width = 80
+      Height = 28
+      Caption = 'Ver'
+      TabOrder = 4
+    end
+    object chkLog: TcxCheckBox
+      Left = 360
+      Top = 166
+      Caption = 'Adjuntar el LOG reciente'
+      State = cbsChecked
+      TabOrder = 5
+      Width = 230
+    end
+    object btnVerLog: TcxButton
+      Left = 596
+      Top = 164
+      Width = 80
+      Height = 28
+      Caption = 'Ver'
+      TabOrder = 6
+    end
     object chkEnviarCopia: TcxCheckBox
       Left = 12
-      Top = 164
+      Top = 198
       Anchors = [akLeft, akTop, akRight]
       Caption = 'Enviar copia de seguridad protegida (ZIP)'
-      TabOrder = 3
+      TabOrder = 7
       Width = 820
     end
     object lblEstadoLog: TcxLabel
       Left = 12
-      Top = 190
+      Top = 224
       Anchors = [akLeft, akTop, akRight]
       AutoSize = False
       Properties.WordWrap = True
@@ -145,7 +177,7 @@
   end
   object mDetalle: TcxMemo [2]
     Left = 0
-    Top = 234
+    Top = 268
     Align = alClient
     Properties.ReadOnly = True
     Properties.ScrollBars = ssBoth
@@ -157,7 +189,7 @@
     Style.Font.Style = []
     Style.IsFontAssigned = True
     TabOrder = 2
-    Height = 378
+    Height = 344
     Width = 844
   end
 end

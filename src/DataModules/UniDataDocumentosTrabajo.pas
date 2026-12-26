@@ -1405,13 +1405,6 @@ begin
   end;
 end;
 
-resourcestring
-  SErrorOrigenLineaManualDTR =
-    'Indica el almacén del documento para poder guardar la línea manual.';
-  SErrorSkuYaEnOrigenDTR =
-    'El SKU %s ya figura en el almacén %s para el mismo lote. ' +
-    'Modifica la cantidad de la línea existente.';
-
 procedure TdmDocumentosTrabajo.CompletarOrigenLineaManual(Datos: TDataSet);
 var
   Consulta: TUniQuery;

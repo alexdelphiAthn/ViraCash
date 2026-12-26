@@ -195,7 +195,7 @@ resourcestring
     'El borrador está en fase %s: ya se ha lanzado a Verifactu y no puede ' +
     'borrarse. Use Anular registro fiscal o emita una rectificativa.';
   SPreguntaBorrarFactura =
-    '¿Borrar la factura %s / %s?' + sLineBreak +
+    '¿Borrar el borrador %s / %s?' + sLineBreak +
     'Se eliminarán sus líneas, recibos/efectos y movimientos de stock.';
   SErrorBorrarBorradorEfectosCobrados =
     'El borrador tiene efectos de cobro cobrados, compensados o remesados. ' +
@@ -303,7 +303,9 @@ resourcestring
   SErrorLimiteDemoFacturas =
     'Límite DEMO.' + sLineBreak + sLineBreak +
     'Ya se han emitido %d facturas el día %s.' + sLineBreak +
-    'El límite de la copia DEMO es %d facturas al día.';
+    'El límite de la copia DEMO es %d facturas al día.' + sLineBreak +
+    'Para activar el programa, pida la licencia a su distribuidor o al ' +
+    'soporte de ViraCash.';
   SErrorPreviewTicketNoRegistrado =
     'No se ha registrado el previsualizador de tickets.';
   SErrorRecalcularTotalesFactura =
@@ -743,6 +745,45 @@ resourcestring
     'La factura recibida ya estaba registrada en la empresa %s: %s/%s.';
   SComentarioRecibidaInterna =
     'Factura interna recibida de la empresa %s (%s).';
+  SComentarioCosteRecibidaInterna =
+    'Género facturado por %s € y recibido en el traspaso a un coste de ' +
+    '%s €. La diferencia, %s €, no cambia el coste ni el precio medio.';
+  SInfoPagoRecibidaInterna =
+    'Queda pendiente en Efectos de pago.';
+  SAvisoPagoRecibidaInternaNoCreado =
+    'No se pudo crear su efecto de pago: %s';
+  SCabeceraCosteFacturasInternas =
+    'Facturado frente al coste con el que entró el género. La factura no ' +
+    'cambia ese coste ni el precio medio:';
+  SLineaCosteFacturaInterna =
+    '%s -> %s  %s/%s  facturado %s  coste %s  diferencia %s';
+  SCaptionSaldoEmpresas =
+    'Saldo entre empresas';
+  SCabeceraSaldoEmpresas =
+    'Lo que se deben las empresas %s y %s por los documentos del %s al %s.';
+  STituloSaldoFacturas =
+    'Facturas entre empresas pendientes de pago:';
+  STituloSaldoVales =
+    'Vales emitidos por una empresa y canjeados en la otra, sin facturar:';
+  STituloSaldoEfectivo =
+    'Efectivo devuelto o cobrado por cuenta de la otra empresa:';
+  SLineaSaldoEmpresas =
+    '%s  %s  %s debe %s € a %s';
+  SInfoSaldoEmpresasNada =
+    'Nada pendiente.';
+  STotalSaldoEmpresa =
+    'En total, %s debe %s € a %s.';
+  SResultadoSaldoEmpresas =
+    'Resultado: %s debe %s € a %s.';
+  SResultadoSaldoEmpresasCero =
+    'Resultado: ninguna empresa debe dinero a la otra.';
+  STituloSaldoTraspasos =
+    'Género traspasado sin facturar (no está en el saldo):';
+  SLineaSaldoTraspasos =
+    'De %s a %s. Operaciones: %d. Unidades: %s.';
+  SNotaSaldoEfectivo =
+    'Estos movimientos de efectivo no se marcan como pagados. Elija un ' +
+    'periodo que no incluya los que ya se hayan liquidado.';
   SCaptionBotonCuadreFacturasInternas =
     'Cuadre facturas internas';
   STituloCuadreFacturasInternas =
@@ -1194,6 +1235,354 @@ resourcestring
     '&1_Lineas de Factura [Tallas horiz.]';
   SCaptionTabLineasFactura =
     '&1_Lineas de Factura';
+  SCaptionConciliacionEfectivoCaja = 'Conciliación de efectivo';
+  SConciliacionCajaSoloConsulta = 'Consulta de movimientos no facturables.';
+  SConciliacionCabeceraPeriodo = 'Período del %s al %s';
+  SConciliacionCabeceraEmpresas = 'Empresa origen %s · Empresa destino %s';
+  SErrorConciliacionCajaEmpresas =
+    'Seleccione dos empresas distintas y un periodo válido.';
+  SInfoConciliacionCajaVacia =
+    'No hay compensaciones de efectivo entre estas empresas en el periodo.';
+  SAyudaEmisoraTraspasoVendido =
+    'TV: emite la empresa de origen por lo vendido en destino. ' +
+    'La propuesta de vales la emite la empresa con saldo a favor.';
+  SPreguntaGenerarProformaVenta =
+    'VE agrupa únicamente la venta al contado sin cliente. Los tickets ' +
+    'con cliente o NIF quedan fuera de esta proforma interna. ' +
+    'No declarará IVA ni VeriFactu. ¿Desea continuar?';
+  SPreguntaGenerarFacturaTraspaso =
+    'Se generarán borradores de facturas normales por los traspasos TA. ' +
+    'El IVA y VeriFactu se declararán al consolidarlos en Venta mayor. ' +
+    '¿Desea continuar?';
+  SPreguntaGenerarFacturaTraspasoVendido =
+    'Se generarán borradores de facturas normales sólo por las unidades ' +
+    'traspasadas que la tienda destino ya ha vendido dentro del periodo. ' +
+    'Lo devuelto en la tienda se resta de lo facturado. ¿Desea continuar?';
+  SPreguntaGenerarProformaVales =
+    'Se creará una propuesta no fiscal entre las dos empresas. Los vales ' +
+    'recogidos por la empresa %0:s y emitidos por la %1:s suman; los ' +
+    'recogidos por la %1:s y emitidos por la %0:s restan.';
+  SPreguntaConvertirProformaVales =
+    'Se creará un borrador de factura normal por el saldo neto de esta ' +
+    'propuesta. Revise su tratamiento fiscal antes de consolidarlo. ' +
+    '¿Desea continuar?';
+  SInfoSeleccionarProformaVales =
+    'Seleccione una propuesta de vales para convertirla.';
+  SInfoFacturaValesGenerada =
+    'Borrador de factura normal creado: %s.';
+  SInfoSinOperacionesFacturacionCaja =
+    'No hay operaciones ni ajustes pendientes para el periodo indicado.';
+  SInfoResultadoFacturacionCaja =
+    'Documentos generados: %d. Operaciones incluidas: %d. Ajustes: %d.';
+  SInfoSeleccionarProformaCaja =
+    'Debe seleccionar una proforma de venta para imprimirla.';
+  SInfoImprimirFacturaTraspaso =
+    'Las facturas de traspasos TA se imprimen desde Venta mayor.';
+  SInfoPeriodoFacturacionCajaSinDocumento =
+    'El registro de periodo seleccionado no tiene un documento imprimible.';
+  SErrorReferenciaProformaCajaInvalida =
+    'No se ha podido identificar la proforma seleccionada.';
+  SErrorCargaHistorialFacturasProforma =
+    'No se ha podido cargar el historial de documentos y periodos: ' +
+    'la lista vacía no significa que no haya nada facturado.' +
+    sLineBreak + sLineBreak + '%s';
+  SErrorEsquemaFacturasProforma =
+    'Falta aplicar a la base de datos, en este orden:' + sLineBreak +
+    '%s' + sLineBreak + sLineBreak + 'Error de la consulta: %s';
+  SAvisoPeriodoFacturacionCajaDuplicado =
+    'Ya existe un registro con el mismo periodo, ámbito empresarial ' +
+    'y modalidad.';
+  SAvisoPeriodoFacturacionCajaSolapado =
+    'El periodo indicado se solapa con otro registro de facturación.';
+  SInfoIdempotenciaFacturacionCaja =
+    'Las operaciones e ítems ya vinculados no volverán a facturarse.';
+  SPreguntaContinuarPeriodoFacturacionCaja =
+    '¿Desea revisar igualmente las operaciones pendientes y continuar?';
+  STituloValoracionTraspasos =
+    'Valoración de los traspasos a facturar';
+  STextoValoracionTraspasos =
+    'Los traspasos no pueden facturarse al precio de compra. Elija la base ' +
+    '(PMP de la empresa emisora o precio de última compra), indique el ' +
+    'porcentaje y simule: las líneas marcadas se facturarán al precio ' +
+    'simulado y el resto a su precio base. Si cancela no se genera ' +
+    'ninguna factura.';
+  SCaptionGenerarConPreciosValorados =
+    'Generar facturas con estos precios';
+  SCaptionUnidadesValoracionTraspasos = 'Unidades';
+  SCaptionPrecioBaseValoracionTraspasos = 'PMP empresa';
+  SCaptionPrecioValoradoValoracionTraspasos = 'Precio valorado';
+  STituloInformeValoracionTraspasos =
+    'Valoración simulada de traspasos';
+  SFormatoIdentificacionValoracionTraspasos =
+    'Traspasos de %s a %s del %s al %s';
+  SInfoValoracionTraspasosCancelada =
+    'Generación cancelada: no se ha facturado ningún traspaso.';
+  STituloValoracionTraspasosVendidos =
+    'Valoración de lo traspasado y vendido';
+  STextoValoracionTraspasosVendidos =
+    'Cada línea son las unidades que la tienda destino ha vendido de un ' +
+    'traspaso y que todavía no se le han facturado. Elija la base (PMP de ' +
+    'la empresa emisora o precio de última compra), indique el porcentaje y ' +
+    'simule: las líneas marcadas se facturarán al precio simulado y el ' +
+    'resto a su precio base. Si cancela no se genera ninguna factura.';
+  SCaptionUnidadesValoracionTraspasosVendidos = 'Uds. vendidas';
+  STituloInformeValoracionTraspasosVendidos =
+    'Valoración simulada de lo traspasado y vendido';
+  SFormatoIdentificacionValoracionTraspasosVendidos =
+    'Traspasado y vendido de %s en %s del %s al %s';
+  SErrorEmpresaSinClienteTraspasos =
+    'La empresa %s no tiene cliente de traspasos (o ya no existe). ' +
+    'Elíjalo o créelo en su ficha de Empresas, pestaña Más datos, con ' +
+    '"Crear cliente de traspaso entre empresas".';
+  SErrorTotalesFacturaTraspaso =
+    'No se pudieron calcular los totales de la factura %s/%s: %s';
+  SErrorGeneracionProformaDuplicada =
+    'Ya existe una generación con el mismo periodo y modalidad.';
+  SErrorPeriodoGeneracionProformaSolapado =
+    'El periodo se solapa con una generación anterior.';
+  SErrorSerieFacturaCajaNoDisponible =
+    'No existe una serie FC NORMAL activa para la empresa %s.';
+  SErrorNumeroFacturaCajaExistente =
+    'Ya existe la factura %s/%s.';
+  SErrorCabeceraProformaCajaNoCreada =
+    'No se pudo crear la cabecera de la proforma de caja.';
+  SDescripcionProformaCajaGenerada =
+    'Proforma %s/%s generada con %d operaciones. Ajustes incluidos %d.';
+  SProformaConUnaOperacion =
+    'Proforma %s/%s generada con 1 operación. Ajustes incluidos %d.';
+  SProformaSinCandidatas = 'No hay ventas ni ajustes pendientes.';
+  SExcluidasCliente =
+    'VE solo incluye venta al contado sin cliente. ' +
+    'Tickets del período excluidos por cliente o NIF (%d).';
+  SErrorFacturaTaDemasiadasLineas =
+    'La factura TA de %s/%s tendría %d líneas; el máximo es 9999.';
+  SErrorOperacionesTaSinLineas =
+    'Las operaciones TA reservadas no tienen líneas activas.';
+  SErrorCantidadLineasTaNoCoincide =
+    'Se esperaban %d líneas TA y se han generado %d.';
+  SErrorFacturaTaNoCreada =
+    'No se pudo crear la factura TA de la empresa %s.';
+  SDescripcionBorradoresFacturasTaGenerados =
+    '%d borradores de facturas TA con %d operaciones.';
+  SErrorLineasTaSinValorar =
+    'Hay %d líneas de traspasos pendientes sin valorar (traspasos nuevos o ' +
+    'modificados desde la simulación). Vuelva a pulsar Generar para ' +
+    'valorarlas con las cifras actuales.';
+  SErrorLineasTvSinValorar =
+    'Hay %d traspasos con unidades vendidas sin valorar (ventas o traspasos ' +
+    'nuevos desde la simulación). Vuelva a pulsar Generar para valorarlos ' +
+    'con las cifras actuales.';
+  SComentarioFacturaTraspaso =
+    'Factura interna TA. Periodo %s a %s';
+  SComentarioFacturaTraspasoVendido =
+    'Factura interna TV: traspasado y vendido en destino. Periodo %s a %s';
+  SPrefijoDevolucionFacturaTraspasoVendido =
+    'DEVOLUCIÓN: ';
+  SDescripcionFacturasTraspasoVendidoGeneradas =
+    '%d borradores de facturas TV con %d operaciones de traspaso y %d ' +
+    'ajustes por devolución.';
+  // FZ-ISSUE-368
+  SAvisoGeneracionParcialFacturacionCaja =
+    'Generación incompleta: se crearon %d facturas, pero el proceso se ' +
+    'detuvo%s:' + sLineBreak + '%s' + sLineBreak + sLineBreak +
+    'El periodo queda como PARCIAL. Corrija la causa y vuelva a generar ' +
+    'el mismo periodo: sólo se facturará lo que falta.';
+  SAlmacenGeneracionParcialFacturacionCaja = ' en el almacén %s';
+  SAvisoTvNegativaNoFacturada =
+    'Almacén %s: no se crea la factura TV porque en el periodo sólo hay ' +
+    'devoluciones de lo ya facturado (neto %s). Amplíe el periodo para ' +
+    'compensarlas con ventas posteriores o emita una rectificativa de la ' +
+    'factura original.';
+  SErrorProformaValesNoDisponible =
+    'La propuesta de vales no existe o ya se convirtió en factura.';
+  SErrorProformaValesSinSaldo =
+    'El saldo neto es cero. No hay importe que pasar a factura.';
+  SErrorFacturaValesDemasiadasLineas =
+    'La propuesta contiene más de 9999 vales y no cabe en una factura.';
+  SErrorFacturaValesSinCliente =
+    'La empresa destinataria no tiene un cliente de traspasos válido.';
+  SErrorFacturaValesNoCreada =
+    'No se pudo crear el borrador de factura de vales.';
+  SErrorFacturaValesLineas =
+    'No se han podido trasladar todos los vales a la factura.';
+  SErrorTotalesFacturaVales =
+    'El total de las líneas no coincide con el saldo neto de los vales. ' +
+    'No se ha convertido la propuesta.';
+  SComentarioFacturaVales =
+    'Compensación de vales entre empresas. Propuesta %s/%s.';
+  SLibroIvaRepercutido = 'IVA repercutido (ventas)';
+  SLibroIvaSoportado = 'IVA soportado (compras)';
+  SPeriodoIvaEjercicio = 'Ejercicio completo';
+  SPeriodoIvaTrimestre = '%dT - %s trimestre';
+  SPeriodoIvaOrdinal1 = '1.er';
+  SPeriodoIvaOrdinal2 = '2.º';
+  SPeriodoIvaOrdinal3 = '3.er';
+  SPeriodoIvaOrdinal4 = '4.º';
+  SPeriodoIvaEnero = 'Enero';
+  SPeriodoIvaFebrero = 'Febrero';
+  SPeriodoIvaMarzo = 'Marzo';
+  SPeriodoIvaAbril = 'Abril';
+  SPeriodoIvaMayo = 'Mayo';
+  SPeriodoIvaJunio = 'Junio';
+  SPeriodoIvaJulio = 'Julio';
+  SPeriodoIvaAgosto = 'Agosto';
+  SPeriodoIvaSeptiembre = 'Septiembre';
+  SPeriodoIvaOctubre = 'Octubre';
+  SPeriodoIvaNoviembre = 'Noviembre';
+  SPeriodoIvaDiciembre = 'Diciembre';
+  SNombreHojaLibrosIva = 'Libros de IVA';
+  SNombreHojaResumenLibrosIva = 'Resumen por tipo';
+  STituloLibrosIva = 'LIBROS DE IVA';
+  STituloResumenLibrosIva = 'LIBROS DE IVA - RESUMEN POR TIPO';
+  STituloFacturasExpedidas = 'LIBRO DE FACTURAS EXPEDIDAS';
+  STituloResumenFacturasExpedidas = 'RESUMEN POR TIPO DE FACTURA E IVA';
+  SClienteExpedidas = 'Cliente';
+  SRectificaExpedidas = 'Rectifica a';
+  STotalGeneralExpedidas = 'TOTAL GENERAL';
+  SEtiquetaPeriodoHojaLibrosIva = 'Periodo:';
+  SEtiquetaHastaLibrosIva = 'a';
+  SColFechaLibrosIva = 'Fecha';
+  SColDocumentoLibrosIva = 'Factura';
+  SColTipoDocLibrosIva = 'Tipo';
+  SColNifLibrosIva = 'NIF';
+  SColNombreLibrosIva = 'Cliente / proveedor';
+  SColDocExternoLibrosIva = 'Nº factura proveedor';
+  SColTipoIvaLibrosIva = 'Tramo';
+  SColPorcIvaLibrosIva = '% IVA';
+  SColBaseLibrosIva = 'Base imponible';
+  SColCuotaIvaLibrosIva = 'Cuota IVA';
+  SColPorcReLibrosIva = '% RE';
+  SColCuotaReLibrosIva = 'Cuota RE';
+  SColTotalLibrosIva = 'Total';
+  SColBaseInversionLibrosIva = 'Base bienes de inversión';
+  SColIvaInversionLibrosIva = 'IVA bienes de inversión';
+  SColEmpresaLibrosIva = 'Empresa';
+  SColLibroLibrosIva = 'Libro';
+  SColDocumentosLibrosIva = 'Facturas';
+  SSinDatosLibrosIva = 'Sin facturas en el periodo';
+  SFormatoBloqueLibrosIva = '%s %s - %s';
+  SFormatoTotalLibrosIva = 'TOTAL %s';
+  SFormatoTotalResumenLibrosIva = 'TOTAL %s %s';
+  SNombreHojaLiquidacionLibrosIva = 'Liquidación';
+  STituloLiquidacionLibrosIva = 'LIBROS DE IVA - LIQUIDACIÓN';
+  SColRazonSocialLibrosIva = 'Razón social';
+  SColIvaRepercutidoLibrosIva = 'IVA repercutido';
+  SColReRepercutidoLibrosIva = 'RE repercutido';
+  SColIvaSoportadoLibrosIva = 'IVA soportado';
+  SColReSoportadoLibrosIva = 'RE soportado';
+  SColIvaDeducibleLibrosIva = 'IVA deducible';
+  SColResultadoLibrosIva = 'Resultado';
+  SColObservacionLibrosIva = 'Observaciones';
+  SObservacionRecargoLibrosIva =
+    'Recargo de equivalencia: sin liquidación; el IVA y el recargo ' +
+    'soportados no son deducibles';
+  SObservacionIngresarLibrosIva = 'A ingresar';
+  SObservacionCompensarLibrosIva = 'A compensar o devolver';
+  SErrorRepositorioFacturacionCajaNoDisponible =
+    'No está disponible el repositorio de facturación de caja.';
+  SErrorPeriodoFacturacionCajaObligatorio =
+    'Debe indicar las fechas inicial y final del periodo.';
+  SErrorPeriodoFacturacionCajaInvalido =
+    'La fecha inicial no puede ser posterior a la fecha final.';
+  SErrorEmpresaOrigenFacturacionCajaObligatoria =
+    'Debe seleccionar una empresa emisora.';
+  SErrorEmpresaDestinoFacturacionCajaObligatoria =
+    'Debe seleccionar una empresa destino.';
+  SErrorEmpresasTraspasoFacturacionCajaIguales =
+    'La empresa emisora y la empresa destino deben ser distintas.';
+  SErrorUsuarioFacturacionCajaObligatorio =
+    'No se ha podido identificar al usuario que genera los documentos.';
+  SErrorModalidadFacturacionCajaInvalida =
+    'La modalidad de facturación de caja no es válida.';
+  SIdProformaNoValido =
+    'No se ha indicado una proforma interna válida para imprimir.';
+  SFormatoNombreArchivoProforma =
+    'Proforma_%s_%s_%s';
+  SEstadoDocumentoEmitida =
+    'EMITIDA';
+  STipoFacturaRectificativa =
+    'RECTIFICATIVA';
+  STipoFacturaCompra =
+    'COMPRA';
+  STituloSaldoBorradores =
+    'Borradores sin consolidar (no están en el saldo):';
+  SAvisoEfectosBorradorProtegidos =
+    'No se puede cambiar el cobro del borrador mientras tenga efectos ' +
+    'que no se pueden reemplazar. Revise la pestaña Efectos.';
+  SPreguntaRetirarEfectosBorrador =
+    'Este cambio deja obsoletos los efectos de cobro pendientes. ' +
+    'Si guarda, se retirarán. Puede volver a generarlos desde la ' +
+    'pestaña Efectos. ¿Desea guardar el cambio?';
+  STituloSeleccionarCarpetaFacturas = 'Seleccione una carpeta';
+  SResumenCorreosLoteFacturas =
+    'Emails enviados: %d. Sin email: %d. Errores de envío: %d.';
+  SErrorPrepararCarpetaTrabajoLoteFacturas =
+    'No se puede preparar la carpeta "%s".';
+  STituloBuscarClientesBorradoresFactura =
+    'Búsqueda de Clientes en Borradores';
+  STituloBuscarEmpresasBorradoresFactura =
+    'Búsqueda de Empresas en Borradores';
+  SAvisoEfectoCobradoAPendiente = 'El efecto ya tiene un cobro registrado. ' +
+    'Márquelo primero como Devuelto y después como Pendiente.';
+  SAvisoEfectoCobroNoDisponible =
+    'No se puede registrar el cobro. El efecto puede ' +
+    'haberse eliminado o haber cambiado de estado. Revise la cartera ' +
+    'actualizada.';
+  STituloRegistrarCobroEfectoFactura =
+    'Efecto %d - vto %s - pendiente %.2f';
+  STituloBuscarArticulosLineasBorradoresFactura =
+    'Búsqueda de Artículos en Líneas de Borradores';
+  SErrorNumeroFacturaTicketExistente =
+    'Ya existe la factura %s/%s.';
+  SErrorTicketConIvaClienteExento =
+    'El ticket %s/%s ya se emitió con IVA. No se puede canjear por una ' +
+    'factura exenta con el mismo importe. Revise la venta original.';
+  SAvisoCanjeTicket =
+    'Se emitirá una factura en sustitución del ticket %s.';
+  SConfirmarCanjeSinVencimientos =
+    'La factura se emitirá sin vencimientos. Si el ticket ya está ' +
+    'cobrado, elija una forma de pago al contado para evitar crear ' +
+    'cobros pendientes.' + sLineBreak +
+    '' + sLineBreak +
+    'Si queda pendiente la factura completa, puede registrar sus ' +
+    'vencimientos en Ventas Mayor > Borradores > Efectos > Generar ' +
+    'efectos.' + sLineBreak +
+    '' + sLineBreak +
+    '';
+  SInfoFacturaCanjeEmitida =
+    'Se ha emitido la factura %s\%s en sustitución del ticket %s\%s en ' +
+    'modo fiscal %s (F3).';
+  SAvisoSinPrestamosRevision =
+    'No hay préstamos que retirar de esta revisión.';
+  SPreguntaEmitirFacturaCanje =
+    '¿Desea emitir la factura ahora?';
+  SPreguntaImprimirFacturaCanje =
+    '¿Desea imprimir la factura?';
+  SResumenCanjeTicket =
+    'Se emitirá una factura en sustitución del ticket %s.' + sLineBreak +
+    'Cliente  %s - %s' + sLineBreak +
+    'NIF  %s' + sLineBreak +
+    'Importe  %s' + sLineBreak +
+    'Serie  %s    Fecha  %s' + sLineBreak +
+    '' + sLineBreak +
+    '';
+  SInfoTotalUnTicket =
+    '1 ticket. Total factura: %s';
+  SErrorFacturaNoEnviadaCorreo =
+    'No se pudo enviar la factura por correo electrónico.';
+  SErrorPdfTemporalCorreoFactura =
+    'No se pudo generar el PDF temporal para enviar la factura por ' +
+    'correo electrónico.';
+  SErrorServicioCorreoFacturaNoDisponible =
+    'No está disponible el servicio de envío de facturas por correo.';
+  SInfoFacturaEnviadaCorreo =
+    'Factura enviada por correo electrónico a %s.';
+  SEstadoDocumentoGenerada =
+    'GENERADA';
+  SRotuloPagaderoEnReciboCompra =
+    'PAGADERO EN:';
+  SCaptionCodigoFormaPagoCobros =
+    'Código forma de pago';
 
 implementation
 
@@ -1220,6 +1609,7 @@ begin
     SameText(ACampo, 'ESTADO_REMC') or
     SameText(ACampo, 'ESTADO_DOCUMENTO') or
     SameText(ACampo, 'ESTADO_PERIODO') or
+    SameText(ACampo, 'ESTADO_DEP') or
     SameText(ACampo, 'ESTADO_VL');
 end;
 
@@ -1360,7 +1750,10 @@ begin
   else if SameText(ACampo, 'TIPO_FAC') then
   begin
     if AValor = 'NORMAL' then Result := STipoFacturaNormal
-    else if AValor = 'SIMPLIFICADA' then Result := STipoFacturaSimplificada;
+    else if AValor = 'SIMPLIFICADA' then Result := STipoFacturaSimplificada
+    else if AValor = 'RECTIFICATIVA' then
+      Result := STipoFacturaRectificativa
+    else if AValor = 'COMPRA' then Result := STipoFacturaCompra;
   end
   else if SameText(ACampo, 'FASE_FAC') then
   begin
@@ -1376,7 +1769,12 @@ begin
   begin
     if AValor = 'APLICADA' then Result := SValorTarifaAplicada
     else if AValor = 'BORRADOR' then Result := SEstadoDocumentoBorrador
-    else if AValor = 'PENDIENTE' then Result := SEstadoDocumentoPendiente;
+    else if AValor = 'PENDIENTE' then Result := SEstadoDocumentoPendiente
+    else if AValor = 'SIN CAMBIOS' then Result := SValorTarifaSinCambios;
+    // Todos escritos igual: unos venían en mayúsculas y otros no.
+    if Result = AnsiUpperCase(Result) then
+      Result := Copy(Result, 1, 1) +
+        AnsiLowerCase(Copy(Result, 2, Length(Result)));
   end
   else if SameText(ACampo, 'ESAPLICAR_TARCLIN') or
           SameText(ACampo, 'ESCONSOLIDADA_FAC') or
@@ -1441,6 +1839,7 @@ begin
     else if AValor = 'CONVERTIDO' then Result := SEstadoDocumentoConvertido
     else if AValor = 'CERRADO' then Result := SEstadoDocumentoCerrado
     else if AValor = 'FACTURADA' then Result := SEstadoDocumentoFacturada
+    else if AValor = 'EMITIDA' then Result := SEstadoDocumentoEmitida
     else if AValor = 'CERRADA' then Result := SEstadoDocumentoCerrada
     else if AValor = 'PENDIENTE' then Result := SEstadoDocumentoPendiente
     else if AValor = 'REMESADO' then Result := SEstadoDocumentoRemesado
@@ -1452,6 +1851,7 @@ begin
     else if AValor = 'REDIMIDO' then Result := SEstadoValeRedimido
     else if AValor = 'CADUCADO' then Result := SEstadoValeCaducado
     else if AValor = 'ENVIADA' then Result := SEstadoDocumentoEnviada
+    else if AValor = 'GENERADA' then Result := SEstadoDocumentoGenerada
     else if AValor = 'CARGADA' then Result := SEstadoDocumentoCargada
     else if AValor = 'PARCIAL' then Result := SEstadoDocumentoParcial;
   end

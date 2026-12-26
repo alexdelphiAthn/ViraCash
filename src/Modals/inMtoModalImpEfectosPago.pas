@@ -87,6 +87,7 @@ type
     procedure ConfigurarCobros;
     procedure preparar_consulta; override;
     procedure AfterReportLoaded; override;
+    procedure InformeTraducido; override;
   end;
 
 implementation
@@ -96,27 +97,9 @@ implementation
 uses
   inLibMsgComun, inMtoGenSearch, UniDataClientesRepositorio, inLibMensajesVcl,
   inLibInformeTabular, inLibInformeTabularExcel,
-  inLibMsgFacturas, UniDataInformeEfectosPagoRepositorio,
+  inLibMsgFacturas, inLibMsgVentas, inLibTraduccionesInforme,
+  UniDataInformeEfectosPagoRepositorio,
   inLibResumenSeleccionesVcl;
-
-resourcestring
-  STituloTotalesInformeEfectosPago = 'Totales';
-  STituloTiposInformeEfectosPago = 'Tipos de efecto';
-  STituloSituacionesInformeEfectosPago = 'Situación efectos';
-  STituloBancosInformeEfectosPago = 'Bancos remesa';
-  SCaptionAlmacenesInformeEfectosPago = 'Almacenes';
-  SCaptionFechasInformeEfectosPago = 'Fechas';
-  SCaptionProveedoresInformeEfectosPago = 'Proveedores';
-  STituloInformeCobros = 'Listado de efectos de cobro';
-  SCorteInformeCobros = 'Fecha de corte';
-  SClienteInformeCobros = 'Cliente (vacío para todos)';
-  SBuscarCliente = 'Buscar cliente';
-  SVtoDesde = 'Vencimiento desde';
-  SVtoHasta = 'Vencimiento hasta';
-  SNoCliente = 'El cliente %s no existe. Revise el código o pulse Buscar.';
-  SIntervaloInvalido = 'El vencimiento final es anterior al inicial.';
-  SLimiteHistoricoCobros = 'Las devoluciones registradas después del ' +
-    'corte pueden haber borrado la fecha del cobro original.';
 
 { TfrmPrintEfectosPago }
 
@@ -174,7 +157,7 @@ begin
     Busqueda := TfrmMtoSearch.Create(nil);
     try
       Busqueda.Name := 'frmMtoCliSearch';
-      Busqueda.Caption := SBuscarCliente;
+      Busqueda.Caption := SCaptionBuscarClienteInformeCobros;
       Busqueda.dsTablaG.DataSet := Clientes;
       Busqueda.ProcesarPerfiles;
       Busqueda.ShowModal;
@@ -221,11 +204,11 @@ var
 
 begin
   // La primera columna deja sitio al rótulo completo del cliente.
-  Rotulo(COLUMNA_DESDE, 16, SVtoDesde);
+  Rotulo(COLUMNA_DESDE, 16, SCaptionVencimientoDesdeInformeCobros);
   FVtoDesde := TcxDateEdit.Create(Self);
   FVtoDesde.Parent := TabFechas;
   FVtoDesde.SetBounds(COLUMNA_DESDE, 38, 160, 23);
-  Rotulo(COLUMNA_HASTA, 16, SVtoHasta);
+  Rotulo(COLUMNA_HASTA, 16, SCaptionVencimientoHastaInformeCobros);
   FVtoHasta := TcxDateEdit.Create(Self);
   FVtoHasta.Parent := TabFechas;
   FVtoHasta.SetBounds(COLUMNA_HASTA, 38, 160, 23);
@@ -238,13 +221,16 @@ begin
   Buscar.Parent := TabFechas;
   Buscar.SetBounds(144, 100, 32, 25);
   Buscar.Caption := '...';
-  Buscar.Hint := SBuscarCliente;
+  Buscar.Hint := SCaptionBuscarClienteInformeCobros;
   Buscar.ShowHint := True;
   Buscar.OnClick := BuscarClienteCobros;
   FSituacionCobro := Lista(COLUMNA_DESDE, STextoSituacionComun,
-    ['Todas', 'Pendiente', 'Vencido', 'Devuelto', 'Remesado']);
+    [SSituacionTodasInformeCobros, SSituacionPendienteInformeCobros,
+     SSituacionVencidoInformeCobros, SSituacionDevueltoInformeCobros,
+     SSituacionRemesadoInformeCobros]);
   FRemesaCobro := Lista(COLUMNA_HASTA, STextoRemesaComun,
-    ['Todas', 'Con remesa', 'Sin remesa']);
+    [SRemesaTodasInformeCobros, SConRemesaInformeCobros,
+     SSinRemesaInformeCobros]);
   oEtiqueta := TcxLabel.Create(Self);
   oEtiqueta.Parent := TabFechas;
   oEtiqueta.AutoSize := False;
@@ -451,15 +437,15 @@ begin
   if FEsCobros then
   begin
     AResumen.Anadir(SCorteInformeCobros, DateToStr(FechaHasta));
-    AResumen.Anadir('Histórico', SLimiteHistoricoCobros);
+    AResumen.Anadir(SHistoricoInformeCobros, SLimiteHistoricoCobros);
     if FVtoDesde.Text <> '' then
-      AResumen.Anadir(SVtoDesde, FVtoDesde.Text);
+      AResumen.Anadir(SCaptionVencimientoDesdeInformeCobros, FVtoDesde.Text);
     if FVtoHasta.Text <> '' then
-      AResumen.Anadir(SVtoHasta, FVtoHasta.Text);
+      AResumen.Anadir(SCaptionVencimientoHastaInformeCobros, FVtoHasta.Text);
     AResumen.Anadir(STextoSituacionComun, FSituacionCobro.Text);
     AResumen.Anadir(STextoRemesaComun, FRemesaCobro.Text);
     if Trim(FtxtCliente.Text) <> '' then
-      AResumen.Anadir('Cliente', Trim(FtxtCliente.Text));
+      AResumen.Anadir(SColClienteInformeCobros, Trim(FtxtCliente.Text));
   end
   else
   begin
@@ -498,13 +484,14 @@ begin
     if (Trim(FtxtCliente.Text) <> '') and
       not ExisteClienteCodigo(ConexionPrincipal, Trim(FtxtCliente.Text)) then
     begin
-      ShowMessage_fza(Format(SNoCliente, [Trim(FtxtCliente.Text)]));
+      ShowMessage_fza(Format(SErrorClienteInformeCobrosNoExiste,
+        [Trim(FtxtCliente.Text)]));
       Abort;
     end;
     if (FVtoDesde.Date > 0) and (FVtoHasta.Date > 0) and
       (FVtoDesde.Date > FVtoHasta.Date) then
     begin
-      ShowMessage_fza(SIntervaloInvalido);
+      ShowMessage_fza(SErrorIntervaloVencimientoInformeCobros);
       Abort;
     end;
     FResultadoEfectos := PrepararInformeCobrosPendientes(ConexionPrincipal,
@@ -555,6 +542,33 @@ begin
     RotularFechaElegida;
 end;
 
+// El diseño es el del listado de pagos: su traducción ponía «Proveedor» y
+// «Pagado» también en el de cobros (FZ-ISSUE-2533).
+procedure TfrmPrintEfectosPago.InformeTraducido;
+const
+  // Datos que ya llegan traducidos: en chino necesitan su letra.
+  DATOS: array[0..5] of string = ('MemoSituacion', 'MemoEfecto',
+    'MemoBanco', 'MemoGrupo1', 'MemoGrupo2', 'MemoGrupo3');
+var
+  oDato: TfrxComponent;
+  sNombre: string;
+begin
+  inherited;
+  if FEsCobros then
+    RotularInformeCobros
+  else
+  begin
+    // La traducción del formato repone «Fecha vencimiento».
+    RotularFechaElegida;
+    for sNombre in DATOS do
+    begin
+      oDato := frxrprt1.FindObject(sNombre);
+      if oDato is TfrxMemoView then
+        AjustarFuenteDatoInforme(TfrxMemoView(oDato), STextoSituacionComun);
+    end;
+  end;
+end;
+
 procedure TfrmPrintEfectosPago.RotularInformeCobros;
 var
   Indice: Integer;
@@ -577,17 +591,25 @@ var
   begin
     oComponente := frxrprt1.FindObject(ANombre);
     if oComponente is TfrxMemoView then
+    begin
       TfrxMemoView(oComponente).Memo.Text := ATexto;
+      AjustarFuenteTextoInforme(TfrxMemoView(oComponente));
+    end;
   end;
 begin
   PonerTexto('MemoTitulo', STituloInformeCobros);
   PonerTexto('MemoFechaTitulo', SCorteInformeCobros + ' ' +
     DateToStr(FechaHasta));
-  PonerTexto('MemoHPvdor', 'Cliente');
-  PonerTexto('MemoHPagado', 'Cobrado');
-  PonerTexto('MemoHNro', 'N.º de efecto');
-  PonerTexto('MemoHDias', 'Días');
-  PonerTexto('MemoHSituacion', 'Situación');
+  PonerTexto('MemoHPvdor', SCabeceraClienteInformeCobros);
+  PonerTexto('MemoHPagado', SColCobradoInformeCobros);
+  PonerTexto('MemoHPendiente', SColPendienteInformeCobros);
+  PonerTexto('MemoHNro', SColNumeroEfectoInformeCobros);
+  PonerTexto('MemoHDias', STextoDiasComun);
+  PonerTexto('MemoHSituacion', STextoSituacionComun);
+  Objeto := frxrprt1.FindObject('MemoSituacion');
+  if Objeto is TfrxMemoView then
+    AjustarFuenteDatoInforme(TfrxMemoView(Objeto),
+      SSituacionPendienteInformeCobros);
   AjustarColumna('MemoHEfecto', 130, 82);
   AjustarColumna('MemoEfecto', 130, 82);
   AjustarColumna('MemoHAlm', 214, 34);
@@ -610,16 +632,23 @@ end;
 procedure TfrmPrintEfectosPago.RotularFechaElegida;
 var
   oRotulo: TfrxComponent;
-  iTipoFecha: Integer;
+  sTexto: string;
 begin
   oRotulo := frxrprt1.FindObject('MemoFechaTitulo');
   if (oRotulo is TfrxMemoView) and (FrgTipoFecha <> nil) then
   begin
-    iTipoFecha := FrgTipoFecha.ItemIndex;
-    if (iTipoFecha >= 0) and
-       (iTipoFecha < FrgTipoFecha.Properties.Items.Count) then
-      TfrxMemoView(oRotulo).Memo.Text := Trim(SCaptionGrupoFecha) + ' ' +
-        AnsiLowerCase(FrgTipoFecha.Properties.Items[iTipoFecha].Caption);
+    case FrgTipoFecha.ItemIndex of
+      0: sTexto := STextoFechaDocumentoComun;
+      1: sTexto := STextoFechaValorComun;
+      2: sTexto := SFechaVencimientoEfectosPago;
+    else
+      sTexto := '';
+    end;
+    if sTexto <> '' then
+    begin
+      TfrxMemoView(oRotulo).Memo.Text := sTexto;
+      AjustarFuenteTextoInforme(TfrxMemoView(oRotulo));
+    end;
   end;
 end;
 
@@ -685,36 +714,39 @@ begin
   if FEsCobros then
   begin
     AnadirHojaInformeTabularExcel(AControl, FResultadoEfectos.DataSet,
-      'Efectos',
+      SHojaEfectosInformeCobros,
       [ColumnaInforme('IDENTIFICADOR_EFECTO', STextoEfectoComun, 1),
        ColumnaInforme('TIPO_EFECTO_EFEC', STextoTipoComun, 1),
        ColumnaInforme('CODIGO_ALM_EFEC', STextoAlmacenComun, 1),
-       ColumnaInforme('CODIGO_PRV_EFEC', 'Cliente', 1),
-       ColumnaInforme('PROVEEDOR_EFEC', 'Nombre del cliente', 1),
+       ColumnaInforme('CODIGO_PRV_EFEC', SColClienteInformeCobros, 1),
+       ColumnaInforme('PROVEEDOR_EFEC', SColNombreClienteInformeCobros, 1),
        ColumnaInforme('SITUACION_EFEC', STextoSituacionComun, 1),
        ColumnaInforme('FECHA_FILTRO_EFEC', SCorteInformeCobros, 1),
        ColumnaInforme('FECHA_VENCIMIENTO_EFEC', STextoVencimientoComun, 1),
        ColumnaInforme('DIAS_EFEC', STextoDiasComun, 1, '%g'),
        ColumnaInforme('FECHA_DOCUMENTO_EFEC', STextoFechaDocumentoComun, 1),
        ColumnaInforme('FECHA_VALOR_EFEC', STextoFechaValorComun, 1),
-       ColumnaInforme('IMPORTE_BRUTO_EFEC', 'Bruto', 1, '%n'),
-       ColumnaInforme('IMPORTE_PAGADO_EFEC', 'Cobrado', 1, '%n'),
-       ColumnaInforme('IMPORTE_PENDIENTE_EFEC', STextoPendienteComun, 1, '%n'),
+       ColumnaInforme('IMPORTE_BRUTO_EFEC', SColBrutoInformeCobros, 1, '%n'),
+       ColumnaInforme('IMPORTE_PAGADO_EFEC', SColCobradoInformeCobros, 1,
+         '%n'),
+       ColumnaInforme('IMPORTE_PENDIENTE_EFEC', SColPendienteInformeCobros,
+         1, '%n'),
        ColumnaInforme('IMPORTE_COMPENSADO_EFEC', STextoCompensadoComun, 1, '%n'),
        ColumnaInforme('REMESA_EFEC', STextoRemesaComun, 1),
        ColumnaInforme('BANCO_REMESA_EFEC', STextoBancoRemesaComun, 1)],
       False, Caption, Selecciones);
     AnadirResumenInformeTabularExcel(AControl, FResultadoEfectos.DataSet,
-      'Totales por cliente',
-      [ColumnaInforme('GRUPO1_ETIQ', 'Cliente', 2),
-       ColumnaInforme('IMPORTE_PENDIENTE_EFEC', STextoPendienteComun, 1, '%n')],
+      SHojaTotalesInformeCobros,
+      [ColumnaInforme('GRUPO1_ETIQ', SColClienteInformeCobros, 2),
+       ColumnaInforme('IMPORTE_PENDIENTE_EFEC', SColPendienteInformeCobros,
+         1, '%n')],
       '', True, Selecciones);
   end
   else
   begin
     if (FchkSoloTotales = nil) or (not FchkSoloTotales.Checked) then
       AnadirHojaInformeTabularExcel(AControl, FResultadoEfectos.DataSet,
-        'Efectos',
+        SHojaEfectosPago,
         [ColumnaInforme('IDENTIFICADOR_EFECTO', STextoEfectoComun, 1),
          ColumnaInforme('TIPO_EFECTO_EFEC', STextoTipoComun, 1),
          ColumnaInforme('CODIGO_ALM_EFEC', STextoAlmacenComun, 1),
@@ -747,7 +779,7 @@ begin
     begin
       aGrupos := aGrupos + [ColumnaInforme(
         Format('GRUPO%d_ETIQ', [iNivel]),
-        Format('Grupo %d', [iNivel]), 2)];
+        Format(SColumnaGrupoEfectosPago, [iNivel]), 2)];
       AnadirResumenInformeTabularExcel(AControl, FResultadoEfectos.DataSet,
         Format(STextoTotalesNivelDComun, [iNivel]), aGrupos + aImportes,
         '', True, Selecciones);

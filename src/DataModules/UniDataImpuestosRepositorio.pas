@@ -53,6 +53,27 @@ const
     'WHERE EF.CODIGO_EMP_EMP = ';
   SQL_FACTOR_COSTE_COMPRA_EMPRESA_FIN =
     ' LIMIT 1), 1)';
+  // Código del tipo de IVA de una compra (FZ-ISSUE-2279), con la regla del
+  // alta manual: el de la zona de la empresa vigente en la fecha y, si la
+  // zona es agraria, el general por defecto. Devuelve uno como mucho, para
+  // que una zona con varios periodos no repita filas. Se compone así:
+  //   INI + <empresa> + MED + <fecha> + FIN
+  SQL_CODIGO_IVA_COMPRA_INI =
+    '(SELECT IC.CODIGO_IVA FROM fza_empresas EC ' +
+    'JOIN fza_ivas_grupos ZC ON ZC.IVA_IVAGRP = EC.GRUPO_ZONA_IVA_EMP ' +
+    'JOIN fza_ivas_grupos GC ' +
+    'ON IFNULL(GC.ESIVAAGRICOLA_IVA_IVAGRP, ''N'') <> ''S'' ' +
+    'AND (GC.IVA_IVAGRP = ZC.IVA_IVAGRP ' +
+    'OR (IFNULL(ZC.ESIVAAGRICOLA_IVA_IVAGRP, ''N'') = ''S'' ' +
+    'AND GC.ESDEFAULT_IVA_IVAGRP = ''S'')) ' +
+    'JOIN fza_ivas IC ON IC.IVA_IVAGRP = GC.IVA_IVAGRP ' +
+    'WHERE EC.CODIGO_EMP_EMP = ';
+  SQL_CODIGO_IVA_COMPRA_MED =
+    ' AND DATE(';
+  SQL_CODIGO_IVA_COMPRA_FIN =
+    ') BETWEEN IC.FECHA_DESDE_IVA ' +
+    'AND IFNULL(IC.FECHA_HASTA_IVA, ''9999-12-31'') ' +
+    'ORDER BY IC.FECHA_DESDE_IVA DESC, IC.CODIGO_IVA DESC LIMIT 1) ';
 
 function CrearLecturasImpuestos(
   AConexion: TUniConnection): ILecturasImpuestos;

@@ -12,14 +12,14 @@ resourcestring
   SCircuitoSinOrden = 'Sin orden seleccionada';
   SCircuitoDocumentoNoDisponible =
     'No se encuentra esa línea de documento para el destinatario de la ' +
-    'orden. Revisa serie, número y línea.';
+    'orden. Revise serie, número y línea.';
   SCircuitoImporteDocumento =
     'El importe supera lo disponible en esa línea del documento.';
   SCircuitoDatosDocumento =
-    'Indica un destinatario válido, la serie, una fecha válida y un ' +
+    'Indique un destinatario válido, la serie, una fecha válida y un ' +
     'importe y cantidad mayores que cero.';
   SCircuitoEmpresaExterna = 'Proveedor externo';
-  SCircuitoCampoFormato = 'Revisa el formato del campo «%s».';
+  SCircuitoCampoFormato = 'Revise el formato del campo «%s».';
   SCircuitoColTotal = 'Total';
   SCircuitoColCliente = 'Cliente';
   SCircuitoColAseguradora = 'Aseguradora';
@@ -119,30 +119,30 @@ resourcestring
   SCircuitoUtilizado = 'Cantidad utilizada acumulada';
   SCircuitoDevuelto = 'Cantidad devuelta del consumo acumulado';
   SCircuitoOrigen = 'Referencia de procedencia / albarán';
-  SCircuitoSeleccionar = 'Selecciona un concepto de la orden.';
-  SCircuitoSeleccionarTiempo = 'Selecciona una sesión activa de trabajo.';
-  SCircuitoBooleano = 'Escribe S o N en las opciones de aceptación.';
-  SCircuitoFormato = 'Revisa el formato de los importes, cantidades y fechas.';
-  SCircuitoAcuerdoInvalido = 'Revisa porcentajes, límite y franquicia.';
-  SCircuitoFaltaAutorizacion = 'Indica la referencia de autorización.';
+  SCircuitoSeleccionar = 'Seleccione un concepto de la orden.';
+  SCircuitoSeleccionarTiempo = 'Seleccione una sesión activa de trabajo.';
+  SCircuitoBooleano = 'Escriba S o N en las opciones de aceptación.';
+  SCircuitoFormato = 'Revise el formato de los importes, cantidades y fechas.';
+  SCircuitoAcuerdoInvalido = 'Revise porcentajes, límite y franquicia.';
+  SCircuitoFaltaAutorizacion = 'Indique la referencia de autorización.';
   SCircuitoRepartoInvalido = 'El reparto no puede superar el concepto.';
   SCircuitoTiempoInvalido =
-    'Indica operario, tarea y un intervalo de tiempo válido, ' +
+    'Indique operario, tarea y un intervalo de tiempo válido, ' +
     'sin fechas futuras.';
-  SCircuitoMotivoCorreccion = 'Indica el motivo de la corrección.';
+  SCircuitoMotivoCorreccion = 'Indique el motivo de la corrección.';
   SCircuitoMaterialInvalido =
-    'Revisa la procedencia (ALMACEN, COMPRA, CLIENTE o EXTERNO), la unidad ' +
+    'Revise la procedencia (ALMACEN, COMPRA, CLIENTE o EXTERNO), la unidad ' +
     'y que las cantidades no sean negativas.';
   SCircuitoDevueltoSupera =
     'La cantidad devuelta no puede superar la cantidad utilizada.';
   SCircuitoEntregaInvalida =
-    'Indica proveedor y objeto; lo enviado debe ser mayor que cero y lo ' +
+    'Indique proveedor y objeto; lo enviado debe ser mayor que cero y lo ' +
     'recibido no puede superarlo.';
   SCircuitoConflicto =
     'La orden ha cambiado o está cerrada. Refresca antes de continuar.';
   SCircuitoTiempoSolapado = 'El operario ya tiene tiempo en ese intervalo.';
-  SCircuitoNoManoObra = 'Selecciona una línea de mano de obra.';
-  SCircuitoNoMaterial = 'Selecciona una línea de material.';
+  SCircuitoNoManoObra = 'Seleccione una línea de mano de obra.';
+  SCircuitoNoMaterial = 'Seleccione una línea de material.';
   SCircuitoDocumentado =
     'Hay importes documentados. Conserva el reparto o corrige los documentos.';
   SCircuitoPendiente =
@@ -150,16 +150,16 @@ resourcestring
     'las sesiones de trabajo abiertas y las entregas externas.';
   SCircuitoFaltaEsquema = 'Actualiza el esquema del circuito de órdenes.';
   SCircuitoAlmacenDocumento =
-    'Selecciona un almacén TALLER activo y compatible con la orden.';
+    'Seleccione un almacén TALLER activo y compatible con la orden.';
   SCircuitoProveedorLinea =
-    'El concepto no está asignado a ese proveedor. Indica la empresa ' +
-    'externa en «Lo hace» de la línea (Ficha > Trabajos) o usa su proveedor.';
+    'El concepto no está asignado a ese proveedor. Indique la empresa ' +
+    'externa en «Lo hace» de la línea (Ficha > Trabajos) o use su proveedor.';
   SCircuitoSinAseguradora =
     'La orden no tiene aseguradora pagadora. Indícala en Ficha > ' +
     'Albaranes (Cliente de facturación / pagador) antes de crear el ' +
     'albarán de la aseguradora.';
   SCircuitoCobroExistente =
-    'La orden tiene cobro o ticket vinculado. Revisa ese documento antes ' +
+    'La orden tiene cobro o ticket vinculado. Revise ese documento antes ' +
     'de emitir otro albarán de venta.';
 
 implementation

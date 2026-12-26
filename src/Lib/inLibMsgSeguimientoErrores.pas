@@ -56,6 +56,16 @@ resourcestring
     'No se pudo consultar la incidencia.';
   SSeguimientoIncidenciaActualizado =
     'Estado actualizado correctamente.';
+  SErrorComunicarResultadoScriptRemoto =
+    'El script se ejecutó, pero no se pudo comunicar el resultado: %s';
+  SErrorHuellaScriptRemotoNoCoincide =
+    'La huella SHA-256 del script no coincide.';
+  SErrorScriptRemotoNoPendiente =
+    'No hay un script pendiente.';
+  SErrorScriptRemotoVacio =
+    'El script propuesto está vacío.';
+  SErrorSeleccionarEnvioError =
+    'Seleccione un envío de error.';
 
 implementation
 

@@ -45,10 +45,6 @@ uses
   UniDataPedidosCompraRecepcionLotes, inLibPrestaShopColaSenal,
   inLibErroresBBDD;
 
-resourcestring
-  SErrorNumeroAlbaranCompraExistente =
-    'Ya existe el albarán de compra %s/%s.';
-
 type
   TCreacionAlbaranPedidoCompraUniDAC = class(
     TInterfacedObject, ICreacionAlbaranPedidoCompra)

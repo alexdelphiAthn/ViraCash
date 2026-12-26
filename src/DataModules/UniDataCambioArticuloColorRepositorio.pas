@@ -30,52 +30,13 @@ uses
   System.SysUtils,
   System.Classes,
   Data.DB,
-  inLibErroresBBDD;
+  inLibErroresBBDD,
+  inLibMsgCambioArticuloColor;
 
 resourcestring
-  SErrorIdentidadArticuloOrigenDestinoCoincidente =
-    'Origen y destino son la misma identidad para la base de datos.';
-  SErrorArticuloDestinoFusionNoExiste =
-    'El artículo destino de la fusión no existe.';
-  SErrorCodigoArticuloDestinoReservadoHistorico =
-    'El código de artículo destino está reservado por un histórico.';
-  SErrorSkuArticuloNoComienzaCodigoAntiguo =
-    'Hay SKU que no comienzan por el código de artículo antiguo.';
-  SErrorUnidadesArticuloFueraMapaCambio =
-    'Hay unidades del artículo antiguo fuera del mapa de cambio.';
-  SErrorDatosMaestrosArticulosIncompatibles =
-    'Los artículos tienen datos maestros incompatibles.';
-  SErrorIdentidadColorOrigenDestinoCoincidente =
-    'Origen y destino son el mismo color para la base de datos.';
-  SErrorColorOrigenIdentidadesActivas =
-    'El color origen tiene más de una identidad activa.';
-  SErrorColorDestinoFusionNoExiste =
-    'El color destino de la fusión no existe.';
-  SErrorColorDestinoIdentidadesActivas =
-    'El color destino tiene más de una identidad activa.';
-  SErrorColorDestinoReservadoHistorico =
-    'El color destino está reservado por un histórico.';
-  SErrorReferenciaParcialMultiplesDestinosColor =
-    'Una referencia parcial admite más de un destino de color.';
-  SErrorSkuSegmentoColorFueraCatalogo =
-    'Hay SKU cuyo segmento de color no coincide con el catálogo.';
-  SErrorUnidadesDocumentosColorFueraMapaCambio =
-    'Hay unidades o documentos de color fuera del mapa de cambio.';
-  SErrorInstantaneasColorAmbiguas =
-    'Hay instantáneas cuyo atributo de color es ambiguo.';
-  SErrorDatosSkuColoresIncompatibles =
-    'Los SKU de los colores tienen datos incompatibles.';
-  SErrorProcedimientoRecalcularPmpNoDisponible =
-    'No está instalado PRC_FZA_FUSION_RECALCULAR_PMP con la firma requerida.';
-  SErrorTransaccionCambioArticuloColorActiva =
-    'Ya existe una transacción activa en la conexión.';
-  SErrorReferenciasCodigoArticuloAntiguoPersisten =
-    'Persisten referencias al código de artículo antiguo.';
   SDetalleCambioArticuloColorCompletado =
     'SKU origen inactivos; costes conservados; tarifa más reciente y PMP ' +
     'histórico recalculado.';
-  SErrorReferenciasColorAntiguoPersisten =
-    'Persisten referencias al color antiguo.';
 
 const
   TABLA_TEMPORAL = 'tmp_fza_cambio_unidades';
@@ -2006,6 +1967,13 @@ end;
 
 procedure TRepositorioCambioArticuloColorUniDAC.CrearArticuloDestino(
   const AAnterior, ANuevo, AUsuario: string);
+const
+  // FZ-ISSUE-2403: sin ellos el artículo nuevo quedaba sin trazabilidad,
+  // aunque sus lotes sí pasaran.
+  CAMPOS_TRAZABILIDAD =
+    '`TIPO_TRAZABILIDAD_ART`, `ESCADUCIDAD_ART`, ' +
+    '`DIAS_AVISO_CADUCIDAD_ART`, `MESES_GARANTIA_ART`, ' +
+    '`ESSERVICIO_REPARACION_ART`';
 begin
   Ejecutar(
     'INSERT INTO `fza_articulos` (`CODIGO_ART_ART`, `ESACTIVO_ART`, ' +
@@ -2013,13 +1981,14 @@ begin
     '`TIPO_IVA_ART`, `ESACTIVO_FIJO_ART`, `TIPO_CANTIDAD_ART`, ' +
     '`ESVARIACION_ART`, `ESTRAZABLE_ART`, `ORDEN_ART`, ' +
     '`INSTANTE_MODIF`, `INSTANTE_ALTA`, `USUARIO_ALTA`, ' +
-    '`USUARIO_MODIF`, `TIPO_VARIACION_ART`) SELECT :NUEVO, ''S'', ' +
+    '`USUARIO_MODIF`, `TIPO_VARIACION_ART`, ' + CAMPOS_TRAZABILIDAD +
+    ') SELECT :NUEVO, ''S'', ' +
     '`ESWEB_ART`, `TIPO_ART`, `DESCRIPCION_ART`, `CODIGO_FAM_ART`, ' +
     '`TIPO_IVA_ART`, `ESACTIVO_FIJO_ART`, `TIPO_CANTIDAD_ART`, ' +
     '`ESVARIACION_ART`, `ESTRAZABLE_ART`, `ORDEN_ART`, ' +
     'CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, :USUARIO, :USUARIO, ' +
-    '`TIPO_VARIACION_ART` FROM `fza_articulos` WHERE ' +
-    '`CODIGO_ART_ART` = :ANTERIOR',
+    '`TIPO_VARIACION_ART`, ' + CAMPOS_TRAZABILIDAD +
+    ' FROM `fza_articulos` WHERE `CODIGO_ART_ART` = :ANTERIOR',
     ['ANTERIOR', 'NUEVO', 'USUARIO'],
     [AAnterior, ANuevo, AUsuario]);
 end;

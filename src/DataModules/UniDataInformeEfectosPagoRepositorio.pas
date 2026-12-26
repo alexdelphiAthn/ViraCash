@@ -19,8 +19,38 @@ function PrepararInformeCobrosPendientes(AConexion: TUniConnection;
 implementation
 
 uses
-  inLibMsgComun,
+  inLibMsgComun, inLibMsgVentas, inLibMsgFacturas,
   System.SysUtils, System.Classes, System.DateUtils, Data.DB;
+
+const
+  ESTADOS_EFECTO: array[0..6] of string = ('PENDIENTE', 'PARCIAL',
+    'PAGADO', 'REMESADO', 'DEVUELTO', 'ANULADO', 'CONCILIADO');
+  // Descripciones estándar: las que escribe el usuario no se traducen.
+  TIPOS_EFECTO: array[0..4] of string = ('Recibo domiciliado',
+    'Pago al contado', 'Transferencia bancaria', 'Pagare', 'Confirming');
+
+// La expresión con cada valor conocido cambiado por su texto en pantalla.
+function ValorTraducidoSql(const AExpresion, APrefijo: string;
+  const AValores: array of string): string;
+var
+  iValor: Integer;
+begin
+  Result := 'CASE ' + AExpresion;
+  for iValor := 0 to High(AValores) do
+    Result := Result + ' WHEN ' + QuotedStr(AValores[iValor]) +
+      ' THEN :' + APrefijo + IntToStr(iValor);
+  Result := Result + ' ELSE ' + AExpresion + ' END';
+end;
+
+procedure PonerValoresTraducidos(AConsulta: TUniQuery;
+  const APrefijo, ACampo: string; const AValores: array of string);
+var
+  iValor: Integer;
+begin
+  for iValor := 0 to High(AValores) do
+    AConsulta.ParamByName(APrefijo + IntToStr(iValor)).AsString :=
+      TextoValorDocumento(ACampo, AValores[iValor]);
+end;
 
 type
   TResultadoInformeEfectosPagoUniDAC = class(
@@ -123,6 +153,7 @@ end;
 function TRepositorioInformeEfectosPagoUniDAC.ListarTipos:
   TOpcionesInformeEfectosPago;
 var
+  iOpcion: Integer;
   oConsulta: TUniQuery;
 begin
   oConsulta := TUniQuery.Create(nil);
@@ -138,6 +169,9 @@ begin
       'WHERE COALESCE(e.CODIGO_TEFE_EFEC, '''') <> '''' ' +
       'ORDER BY NOM, COD';
     Result := LeerOpciones(oConsulta);
+    for iOpcion := 0 to High(Result) do
+      Result[iOpcion].Nombre := TextoValorDocumento(
+        'DESCRIPCION_TEFE_VIEW_EFEC', Result[iOpcion].Nombre);
   finally
     FreeAndNil(oConsulta);
   end;
@@ -146,6 +180,7 @@ end;
 function TRepositorioInformeEfectosPagoUniDAC.ListarSituaciones:
   TOpcionesInformeEfectosPago;
 var
+  iOpcion: Integer;
   oConsulta: TUniQuery;
 begin
   oConsulta := TUniQuery.Create(nil);
@@ -157,6 +192,9 @@ begin
       'COALESCE(NULLIF(ESTADO_EFEC, ''''), ''PENDIENTE'') AS NOM ' +
       'FROM fza_efectos_compra ORDER BY COD';
     Result := LeerOpciones(oConsulta);
+    for iOpcion := 0 to High(Result) do
+      Result[iOpcion].Nombre := TextoValorDocumento('ESTADO_EFEC',
+        Result[iOpcion].Codigo);
   finally
     FreeAndNil(oConsulta);
   end;
@@ -180,7 +218,7 @@ begin
       'COALESCE(NULLIF(b.NOMBRE_BAN, ''''), ' +
       'NULLIF(eb.NOMBRE_EMPBAN, ''''), ' +
       'NULLIF(e.CODIGO_EMPBAN_EFEC, ''''), ' +
-      '''Sin banco remesa'') AS NOM FROM fza_efectos_compra e ' +
+      ':TX_SIN_BANCO) AS NOM FROM fza_efectos_compra e ' +
       'LEFT JOIN fza_empresas_bancos eb ' +
       'ON eb.CODIGO_EMPBAN = e.CODIGO_EMPBAN_EFEC ' +
       'LEFT JOIN fza_bancos b ON b.CODIGO_BAN = eb.CODIGO_BAN_EMPBAN '
@@ -188,17 +226,19 @@ begin
     sSql := sSql +
       'COALESCE(NULLIF(eb.NOMBRE_EMPBAN, ''''), ' +
       'NULLIF(e.CODIGO_EMPBAN_EFEC, ''''), ' +
-      '''Sin banco remesa'') AS NOM FROM fza_efectos_compra e ' +
+      ':TX_SIN_BANCO) AS NOM FROM fza_efectos_compra e ' +
       'LEFT JOIN fza_empresas_bancos eb ' +
       'ON eb.CODIGO_EMPBAN = e.CODIGO_EMPBAN_EFEC '
   else
     sSql := sSql +
       'COALESCE(NULLIF(e.CODIGO_EMPBAN_EFEC, ''''), ' +
-      '''Sin banco remesa'') AS NOM FROM fza_efectos_compra e ';
+      ':TX_SIN_BANCO) AS NOM FROM fza_efectos_compra e ';
   oConsulta := TUniQuery.Create(nil);
   try
     oConsulta.Connection := FConexion;
     oConsulta.SQL.Text := sSql + 'ORDER BY NOM, COD';
+    oConsulta.ParamByName('TX_SIN_BANCO').AsString :=
+      SSinBancoRemesaEfectosPago;
     Result := LeerOpciones(oConsulta);
   finally
     FreeAndNil(oConsulta);
@@ -241,7 +281,7 @@ begin
   else if SameText(ACodigo, 'BANCO') then
     Result := 'D.CODIGO_BANCO_REMESA'
   else if SameText(ACodigo, 'ESTADO') then
-    Result := 'D.SITUACION_EFEC'
+    Result := 'D.SITUACION_COD_EFEC'
   else if SameText(ACodigo, 'TEFE') then
     Result := 'COALESCE(NULLIF(D.CODIGO_TEFE_EFEC, ''''), ''-'')'
   else
@@ -252,19 +292,19 @@ function TRepositorioInformeEfectosPagoUniDAC.GrupoEtiquetaSql(
   const ACodigo: string): string;
 begin
   if SameText(ACodigo, 'ALM') then
-    Result := 'CONCAT(''ALMACEN '', ' + GrupoCodigoSql('ALM') + ')'
+    Result := 'CONCAT(:GR_ALM, '' '', ' + GrupoCodigoSql('ALM') + ')'
   else if SameText(ACodigo, 'FECHA') then
-    Result := 'CONCAT(''FECHA '', DATE_FORMAT(D.FECHA_FILTRO_EFEC, ' +
+    Result := 'CONCAT(:GR_FECHA, '' '', DATE_FORMAT(D.FECHA_FILTRO_EFEC, ' +
       '''%d/%m/%Y''))'
   else if SameText(ACodigo, 'PRV') then
-    Result := 'CONCAT(''PVDOR. '', D.CODIGO_PRV_EFEC, '' '', ' +
+    Result := 'CONCAT(:GR_PRV, '' '', D.CODIGO_PRV_EFEC, '' '', ' +
       'D.PROVEEDOR_EFEC)'
   else if SameText(ACodigo, 'BANCO') then
-    Result := 'CONCAT(''BANCO REM. '', D.BANCO_REMESA_EFEC)'
+    Result := 'CONCAT(:GR_BANCO, '' '', D.BANCO_REMESA_EFEC)'
   else if SameText(ACodigo, 'ESTADO') then
-    Result := 'CONCAT(''SITUACION '', D.SITUACION_EFEC)'
+    Result := 'CONCAT(:GR_ESTADO, '' '', D.SITUACION_EFEC)'
   else if SameText(ACodigo, 'TEFE') then
-    Result := 'CONCAT(''TIPO EFECTO '', D.TIPO_EFECTO_EFEC)'
+    Result := 'CONCAT(:GR_TEFE, '' '', D.TIPO_EFECTO_EFEC)'
   else
     Result := '''''';
 end;
@@ -301,8 +341,9 @@ begin
     Anadir('SELECT CONCAT(E.SERIE_FACC_EFEC, ''.'', E.NUMERO_FACC_EFEC,');
     Anadir('       ''/'', LPAD(E.NUMERO_EFEC, 3, ''0'')) ' +
       'AS IDENTIFICADOR_EFECTO,');
-    Anadir('COALESCE(NULLIF(E.DESCRIPCION_TEFE_VIEW_EFEC, ''''), ' +
-      '''No definido'') AS TIPO_EFECTO_EFEC,');
+    Anadir(ValorTraducidoSql('COALESCE(NULLIF(' +
+      'E.DESCRIPCION_TEFE_VIEW_EFEC, ''''), :TX_SIN_TIPO)', 'TT',
+      TIPOS_EFECTO) + ' AS TIPO_EFECTO_EFEC,');
     Anadir('COALESCE(NULLIF(F.CODIGO_ALM_FACC, ''''), '''') ' +
       'AS CODIGO_ALM_EFEC,');
     Anadir('COALESCE(NULLIF(E.CODIGO_PRV_EFEC, ''''), '''') ' +
@@ -311,7 +352,9 @@ begin
       'NULLIF(E.RAZON_SOCIAL_PRV_EFEC, ''''), E.CODIGO_PRV_EFEC) ' +
       'AS PROVEEDOR_EFEC,');
     Anadir('COALESCE(NULLIF(E.ESTADO_EFEC, ''''), ''PENDIENTE'') ' +
-      'AS SITUACION_EFEC,');
+      'AS SITUACION_COD_EFEC,');
+    Anadir(ValorTraducidoSql('COALESCE(NULLIF(E.ESTADO_EFEC, ''''), ' +
+      '''PENDIENTE'')', 'TE', ESTADOS_EFECTO) + ' AS SITUACION_EFEC,');
     Anadir('E.FECHA_VENCIMIENTO_EFEC,');
     Anadir('COALESCE(E.FECHA_FACTURA_VIEW_EFEC, F.FECHA_FACC) ' +
       'AS FECHA_DOCUMENTO_EFEC,');
@@ -359,15 +402,15 @@ begin
     if bEmpresasBancos and bBancos then
       Anadir('COALESCE(NULLIF(B.NOMBRE_BAN, ''''), ' +
         'NULLIF(EB.NOMBRE_EMPBAN, ''''), ' +
-        'NULLIF(E.CODIGO_EMPBAN_EFEC, ''''), ''Sin banco remesa'') ' +
+        'NULLIF(E.CODIGO_EMPBAN_EFEC, ''''), :TX_SIN_BANCO) ' +
         'AS BANCO_REMESA_EFEC,')
     else if bEmpresasBancos then
       Anadir('COALESCE(NULLIF(EB.NOMBRE_EMPBAN, ''''), ' +
-        'NULLIF(E.CODIGO_EMPBAN_EFEC, ''''), ''Sin banco remesa'') ' +
+        'NULLIF(E.CODIGO_EMPBAN_EFEC, ''''), :TX_SIN_BANCO) ' +
         'AS BANCO_REMESA_EFEC,')
     else
       Anadir('COALESCE(NULLIF(E.CODIGO_EMPBAN_EFEC, ''''), ' +
-        '''Sin banco remesa'') AS BANCO_REMESA_EFEC,');
+        ':TX_SIN_BANCO) AS BANCO_REMESA_EFEC,');
     Anadir('COALESCE(NULLIF(E.REFERENCIA_DOCUMENTO_EFEC, ''''), ' +
       'NULLIF(E.DOC_EXTERNO_EFEC, ''''), CONCAT(E.SERIE_FACC_EFEC, ''/'', ' +
       'E.NUMERO_FACC_EFEC)) AS REFERENCIA_EFEC');
@@ -388,7 +431,7 @@ begin
     Anadir('AND (:pALM = '''' OR FIND_IN_SET(D.CODIGO_ALM_EFEC, :pALM))');
     Anadir('AND (:pPRV = '''' OR FIND_IN_SET(D.CODIGO_PRV_EFEC, :pPRV))');
     Anadir('AND (:pTIP = '''' OR FIND_IN_SET(D.CODIGO_TEFE_EFEC, :pTIP))');
-    Anadir('AND (:pEST = '''' OR FIND_IN_SET(D.SITUACION_EFEC, :pEST))');
+    Anadir('AND (:pEST = '''' OR FIND_IN_SET(D.SITUACION_COD_EFEC, :pEST))');
     Anadir('AND (:pBAN = '''' OR FIND_IN_SET(D.CODIGO_BANCO_REMESA, :pBAN))');
     Anadir('AND (:pNUMDESDE = '''' OR ' +
       'D.IDENTIFICADOR_EFECTO >= :pNUMDESDE)');
@@ -397,9 +440,9 @@ begin
     Anadir('AND (:pMODOEST = 3 OR (:pMODOEST = 0 AND ' +
       'ABS(D.IMPORTE_PENDIENTE_EFEC) <= 0.0001) ' +
       'OR (:pMODOEST = 1 AND ' +
-      'D.SITUACION_EFEC = ''DEVUELTO'') OR (:pMODOEST = 2 AND ' +
+      'D.SITUACION_COD_EFEC = ''DEVUELTO'') OR (:pMODOEST = 2 AND ' +
       'ABS(D.IMPORTE_PENDIENTE_EFEC) > 0.0001 ' +
-      'AND D.SITUACION_EFEC NOT IN ' +
+      'AND D.SITUACION_COD_EFEC NOT IN ' +
       '(''PAGADO'', ''ANULADO'', ''CONCILIADO'')))');
     Anadir('ORDER BY GRUPO1_COD, GRUPO2_COD, GRUPO3_COD, ' +
       'D.FECHA_VENCIMIENTO_EFEC, D.IDENTIFICADOR_EFECTO');
@@ -414,6 +457,14 @@ function TRepositorioInformeEfectosPagoUniDAC.Preparar(
 ): IResultadoInformeEfectosPago;
 var
   oConsulta: TUniQuery;
+
+  // El rótulo solo está en la consulta si se agrupa por ese dato.
+  procedure PonerGrupo(const ANombre, ATexto: string);
+  begin
+    if oConsulta.Params.FindParam(ANombre) <> nil then
+      oConsulta.ParamByName(ANombre).AsString := ATexto;
+  end;
+
 begin
   if Trim(ACriterios.Empresa) = '' then
     raise EArgumentException.Create(STextoDebeIndicarLaEmpresaDeSesionComun);
@@ -421,6 +472,19 @@ begin
   try
     oConsulta.Connection := FConexion;
     oConsulta.SQL.Text := ConstruirSql(ACriterios);
+    PonerValoresTraducidos(oConsulta, 'TE', 'ESTADO_EFEC', ESTADOS_EFECTO);
+    PonerValoresTraducidos(oConsulta, 'TT', 'DESCRIPCION_TEFE_VIEW_EFEC',
+      TIPOS_EFECTO);
+    oConsulta.ParamByName('TX_SIN_BANCO').AsString :=
+      SSinBancoRemesaEfectosPago;
+    oConsulta.ParamByName('TX_SIN_TIPO').AsString :=
+      STipoNoDefinidoEfectosPago;
+    PonerGrupo('GR_ALM', SGrupoAlmacenEfectosPago);
+    PonerGrupo('GR_FECHA', SGrupoFechaEfectosPago);
+    PonerGrupo('GR_PRV', SGrupoProveedorEfectosPago);
+    PonerGrupo('GR_BANCO', SGrupoBancoEfectosPago);
+    PonerGrupo('GR_ESTADO', SGrupoSituacionEfectosPago);
+    PonerGrupo('GR_TEFE', SGrupoTipoEfectosPago);
     oConsulta.ParamByName('pEMPRESA').AsString := ACriterios.Empresa;
     oConsulta.ParamByName('pDESDE').AsDateTime := ACriterios.FechaDesde;
     oConsulta.ParamByName('pHASTA').AsDateTime := ACriterios.FechaHasta;
@@ -496,10 +560,11 @@ begin
       '       AND O.NUMERO_EFV_CONCILIACION_EFV = E.NUMERO_EFV)))' +
       ' SELECT CONCAT_WS(''/'', SERIE_FAC_EFV, NUMERO_FAC_EFV,' +
       '   NUMERO_EFV) AS IDENTIFICADOR_EFECTO,' +
-      ' COALESCE(DESCRIPCION_TEFE, CODIGO_TEFE_EFV) AS TIPO_EFECTO_EFEC,' +
+      ' ' + ValorTraducidoSql('COALESCE(DESCRIPCION_TEFE, ' +
+      'CODIGO_TEFE_EFV)', 'TT', TIPOS_EFECTO) + ' AS TIPO_EFECTO_EFEC,' +
       ' CODIGO_ALM_FAC AS CODIGO_ALM_EFEC, CODIGO_CLI_EFV AS CODIGO_PRV_EFEC,' +
       ' RAZON_SOCIAL_CLI_EFV AS PROVEEDOR_EFEC,' +
-      ' :CORTE AS FECHA_FILTRO_EFEC,' +
+      ' CAST(:CORTE AS DATE) AS FECHA_FILTRO_EFEC,' +
       ' COALESCE(FECHA_FAC, FECHA_EMISION_EFV) AS FECHA_DOCUMENTO_EFEC,' +
       ' FECHA_VENCIMIENTO_EFV AS FECHA_VENCIMIENTO_EFEC,' +
       ' IF(FECHA_COBRO_EFV < :LIMITE, FECHA_COBRO_EFV, NULL) AS FECHA_VALOR_EFEC,' +
@@ -509,9 +574,10 @@ begin
       ' SALDO_CORTE AS IMPORTE_PENDIENTE_EFEC,' +
       ' SALDO_CORTE AS IMPORTE_PENDIENTE_BRUTO_EFEC,' +
       ' 0 AS IMPORTE_COMPENSADO_EFEC,' +
-      ' CONCAT(IF(ESCONSOLIDADA_FAC = ''S'', '''', ''Borrador - ''),' +
-      ' ELT(ESTADO_CORTE, ''Pendiente'', ''Vencido'', ''Devuelto'',' +
-      ' ''Remesado'')) AS SITUACION_EFEC,' +
+      ' CONCAT(IF(ESCONSOLIDADA_FAC = ''S'', '''',' +
+      ' CONCAT(:TX_BORRADOR, '' - '')),' +
+      ' ELT(ESTADO_CORTE, :TX_PENDIENTE, :TX_VENCIDO, :TX_DEVUELTO,' +
+      ' :TX_REMESADO)) AS SITUACION_EFEC,' +
       ' CONCAT_WS(''/'', NULLIF(NULLIF(TRIM(SERIE_REMV_EFV), ''-''), ''''),' +
       '   NULLIF(NUMERO_REMV_EFV, '''')) AS REMESA_EFEC,' +
       ' CODIGO_EMPBAN_EFV AS BANCO_REMESA_EFEC,' +
@@ -528,6 +594,17 @@ begin
       ' AND (:HASTA IS NULL OR FECHA_VENCIMIENTO_EFV <= :HASTA)' +
       ' ORDER BY GRUPO1_COD, FECHA_VENCIMIENTO_EFV, SERIE_FAC_EFV,' +
       ' NUMERO_FAC_EFV, NUMERO_EFV';
+    PonerValoresTraducidos(oConsulta, 'TT', 'DESCRIPCION_TEFE_VIEW_EFV',
+      TIPOS_EFECTO);
+    oConsulta.ParamByName('TX_BORRADOR').AsString := SBorradorInformeCobros;
+    oConsulta.ParamByName('TX_PENDIENTE').AsString :=
+      SSituacionPendienteInformeCobros;
+    oConsulta.ParamByName('TX_VENCIDO').AsString :=
+      SSituacionVencidoInformeCobros;
+    oConsulta.ParamByName('TX_DEVUELTO').AsString :=
+      SSituacionDevueltoInformeCobros;
+    oConsulta.ParamByName('TX_REMESADO').AsString :=
+      SSituacionRemesadoInformeCobros;
     oConsulta.ParamByName('EMPRESA').AsString := AEmpresa;
     oConsulta.ParamByName('CLIENTE').AsString := Trim(ACliente);
     oConsulta.ParamByName('CORTE').AsDateTime := DateOf(AFecha);

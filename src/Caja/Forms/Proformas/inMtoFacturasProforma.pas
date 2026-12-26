@@ -58,6 +58,7 @@ type
     btnConvertir        : TcxButton;
     btnCuadreInternas   : TcxButton;
     btnConciliacion     : TcxButton;
+    btnSaldo            : TcxButton;
     lblExplicacion      : TcxLabel;
     function EscalarDpi(AValor: Integer): Integer;
     function CrearEtiqueta(const ATexto: string; AIzq, ATop: Integer):
@@ -119,6 +120,9 @@ type
     procedure btnConvertirClick(Sender: TObject);
     procedure btnCuadreInternasClick(Sender: TObject);
     procedure btnConciliacionClick(Sender: TObject);
+    procedure btnSaldoClick(Sender: TObject);
+    function HayDosEmpresas(
+      const ASolicitud: TSolicitudFacturacionCaja): Boolean;
     procedure rgModalidadPropertiesEditValueChanged(Sender: TObject);
   protected
     procedure CrearControlesDinamicos;
@@ -129,103 +133,6 @@ type
     procedure ResetForm; override;
     procedure AplicarTraduccionActual; override;
   end;
-
-resourcestring
-  SCaptionConciliacionEfectivoCaja = 'Conciliación de efectivo';
-  SConciliacionCajaSoloConsulta = 'Consulta de movimientos no facturables.';
-  SConciliacionCabeceraPeriodo = 'Período del %s al %s';
-  SConciliacionCabeceraEmpresas = 'Empresa origen %s · Empresa destino %s';
-  SErrorConciliacionCajaEmpresas =
-    'Seleccione dos empresas distintas y un periodo válido.';
-  SInfoConciliacionCajaVacia =
-    'No hay compensaciones de efectivo entre estas empresas en el periodo.';
-  SAyudaEmisoraTraspasoVendido =
-    'TV: emite la empresa de origen por lo vendido en destino. ' +
-    'La propuesta de vales la emite la empresa con saldo a favor.';
-  SPreguntaGenerarProformaVenta =
-    'VE agrupa únicamente la venta al contado sin cliente. Los tickets ' +
-    'con cliente o NIF quedan fuera de esta proforma interna. ' +
-    'No declarará IVA ni VeriFactu. ¿Desea continuar?';
-  SPreguntaGenerarFacturaTraspaso =
-    'Se generarán borradores de facturas normales por los traspasos TA. ' +
-    'El IVA y VeriFactu se declararán al consolidarlos en Venta mayor. ' +
-    '¿Desea continuar?';
-  SPreguntaGenerarFacturaTraspasoVendido =
-    'Se generarán borradores de facturas normales sólo por las unidades ' +
-    'traspasadas que la tienda destino ya ha vendido dentro del periodo. ' +
-    'Lo devuelto en la tienda se resta de lo facturado. ¿Desea continuar?';
-  SPreguntaGenerarProformaVales =
-    'Se creará una propuesta no fiscal entre las dos empresas. Los vales ' +
-    'recogidos por la empresa %0:s y emitidos por la %1:s suman; los ' +
-    'recogidos por la %1:s y emitidos por la %0:s restan.';
-  SPreguntaConvertirProformaVales =
-    'Se creará un borrador de factura normal por el saldo neto de esta ' +
-    'propuesta. Revise su tratamiento fiscal antes de consolidarlo. ' +
-    '¿Desea continuar?';
-  SInfoSeleccionarProformaVales =
-    'Seleccione una propuesta de vales para convertirla.';
-  SInfoFacturaValesGenerada =
-    'Borrador de factura normal creado: %s.';
-  SInfoSinOperacionesFacturacionCaja =
-    'No hay operaciones ni ajustes pendientes para el periodo indicado.';
-  SInfoResultadoFacturacionCaja =
-    'Documentos generados: %d. Operaciones incluidas: %d. Ajustes: %d.';
-  SInfoSeleccionarProformaCaja =
-    'Debe seleccionar una proforma de venta para imprimirla.';
-  SInfoImprimirFacturaTraspaso =
-    'Las facturas de traspasos TA se imprimen desde Venta mayor.';
-  SInfoPeriodoFacturacionCajaSinDocumento =
-    'El registro de periodo seleccionado no tiene un documento imprimible.';
-  SErrorReferenciaProformaCajaInvalida =
-    'No se ha podido identificar la proforma seleccionada.';
-  SErrorCargaHistorialFacturasProforma =
-    'No se ha podido cargar el historial de documentos y periodos: ' +
-    'la lista vacía no significa que no haya nada facturado.' +
-    sLineBreak + sLineBreak + '%s';
-  SErrorEsquemaFacturasProforma =
-    'Falta aplicar a la base de datos, en este orden:' + sLineBreak +
-    '%s' + sLineBreak + sLineBreak + 'Error de la consulta: %s';
-  SAvisoPeriodoFacturacionCajaDuplicado =
-    'Ya existe un registro con el mismo periodo, ámbito empresarial ' +
-    'y modalidad.';
-  SAvisoPeriodoFacturacionCajaSolapado =
-    'El periodo indicado se solapa con otro registro de facturación.';
-  SInfoIdempotenciaFacturacionCaja =
-    'Las operaciones e ítems ya vinculados no volverán a facturarse.';
-  SPreguntaContinuarPeriodoFacturacionCaja =
-    '¿Desea revisar igualmente las operaciones pendientes y continuar?';
-  STituloValoracionTraspasos =
-    'Valoración de los traspasos a facturar';
-  STextoValoracionTraspasos =
-    'Los traspasos no pueden facturarse al precio de compra. Elige la base ' +
-    '(PMP de la empresa emisora o precio de última compra), indica el ' +
-    'porcentaje y simula: las líneas marcadas se facturarán al precio ' +
-    'simulado y el resto a su precio base. Si cancelas no se genera ' +
-    'ninguna factura.';
-  SCaptionGenerarConPreciosValorados =
-    'Generar facturas con estos precios';
-  SCaptionUnidadesValoracionTraspasos = 'Unidades';
-  SCaptionPrecioBaseValoracionTraspasos = 'PMP empresa';
-  SCaptionPrecioValoradoValoracionTraspasos = 'Precio valorado';
-  STituloInformeValoracionTraspasos =
-    'Valoración simulada de traspasos';
-  SFormatoIdentificacionValoracionTraspasos =
-    'Traspasos de %s a %s del %s al %s';
-  SInfoValoracionTraspasosCancelada =
-    'Generación cancelada: no se ha facturado ningún traspaso.';
-  STituloValoracionTraspasosVendidos =
-    'Valoración de lo traspasado y vendido';
-  STextoValoracionTraspasosVendidos =
-    'Cada línea son las unidades que la tienda destino ha vendido de un ' +
-    'traspaso y que todavía no se le han facturado. Elige la base (PMP de ' +
-    'la empresa emisora o precio de última compra), indica el porcentaje y ' +
-    'simula: las líneas marcadas se facturarán al precio simulado y el ' +
-    'resto a su precio base. Si cancelas no se genera ninguna factura.';
-  SCaptionUnidadesValoracionTraspasosVendidos = 'Uds. vendidas';
-  STituloInformeValoracionTraspasosVendidos =
-    'Valoración simulada de lo traspasado y vendido';
-  SFormatoIdentificacionValoracionTraspasosVendidos =
-    'Traspasado y vendido de %s en %s del %s al %s';
 
 const
   cParamMargenMinimoTraspasos = 'appMargenMinimoTraspasos';
@@ -246,7 +153,9 @@ uses
   inLibComprasSesionesIntf, inMtoModalDocsCreados,
   inMtoFacturasConsolidacionVcl, UniDataDestinoFacturaRepositorio,
   inMtoModalMensajeTexto, inLibMsgFacturas, UniDataFacturaRecibidaInterna,
-  UniDataFacturasProformaRepositorio, inMtoPreviewExcel,
+  UniDataFacturasProformaRepositorio, UniDataSaldoEmpresas,
+  inLibPermisosIntf,
+  inMtoPreviewExcel,
   inLibInformeTabular, inLibInformeTabularExcel;
 
 {$R *.dfm}
@@ -275,6 +184,7 @@ begin
     btnConvertir.Caption := SProformaConvertir;
     btnCuadreInternas.Caption := SCaptionBotonCuadreFacturasInternas;
     btnConciliacion.Caption := SCaptionConciliacionEfectivoCaja;
+    btnSaldo.Caption := SCaptionSaldoEmpresas;
     ActualizarEstadoEmpresaDestino;
     for I := 0 to cxGrdDBTabPrin.ColumnCount - 1 do
       cxGrdDBTabPrin.Columns[I].Caption := TituloColumnaProforma(
@@ -401,6 +311,8 @@ begin
       SCaptionBotonCuadreFacturasInternas, 304, btnCuadreInternasClick);
     btnConciliacion := CrearBotonBarraDerecha(
       SCaptionConciliacionEfectivoCaja, 350, btnConciliacionClick);
+    btnSaldo := CrearBotonBarraDerecha(
+      SCaptionSaldoEmpresas, 396, btnSaldoClick);
     lblExplicacion := TcxLabel.Create(Self);
     lblExplicacion.Parent := pnlFacturacion;
     lblExplicacion.Left := EscalarDpi(12);
@@ -511,6 +423,8 @@ begin
   chkCargarVales.Enabled := ObtenerModalidad = mfcTraspasoVendido;
   if Assigned(btnConciliacion) then
     btnConciliacion.Enabled := cbbEmpresaDestino.Enabled;
+  if Assigned(btnSaldo) then
+    btnSaldo.Enabled := cbbEmpresaDestino.Enabled;
   if chkCargarVales.Enabled then
   begin
     lblEmpresaOrigen.Caption := SProformaEmpresaOrigen;
@@ -1029,6 +943,30 @@ end;
 // en las fechas del periodo de la pantalla.
 // FZ-ISSUE-389: si falta alguna recibida, ofrece registrarla aquí mismo y
 // vuelve a mostrar el cuadre.
+function TfrmMtoFacturasProforma.HayDosEmpresas(
+  const ASolicitud: TSolicitudFacturacionCaja): Boolean;
+begin
+  Result := (ASolicitud.CodigoEmpresaOrigen <> '') and
+    (ASolicitud.CodigoEmpresaDestino <> '') and
+    not SameText(ASolicitud.CodigoEmpresaOrigen,
+      ASolicitud.CodigoEmpresaDestino) and
+    (ASolicitud.FechaDesde > 0) and
+    (ASolicitud.FechaHasta >= ASolicitud.FechaDesde);
+end;
+
+procedure TfrmMtoFacturasProforma.btnSaldoClick(Sender: TObject);
+var
+  Solicitud: TSolicitudFacturacionCaja;
+begin
+  Solicitud := PrepararSolicitud;
+  if not HayDosEmpresas(Solicitud) then
+    ShowMessage_fza(SErrorConciliacionCajaEmpresas)
+  else
+    TfrmModalMensajeTexto.Mostrar(Self, SCaptionSaldoEmpresas,
+      TextoSaldoEmpresas(CargarSaldoEmpresas(ConexionPrincipal,
+        Solicitud)));
+end;
+
 procedure TfrmMtoFacturasProforma.btnConciliacionClick(Sender: TObject);
 var
   Solicitud: TSolicitudFacturacionCaja;
@@ -1037,11 +975,7 @@ var
   Vista: TfrmMtoPreviewExcel;
 begin
   Solicitud := PrepararSolicitud;
-  if (Solicitud.CodigoEmpresaOrigen = '') or
-     (Solicitud.CodigoEmpresaDestino = '') or
-     SameText(Solicitud.CodigoEmpresaOrigen, Solicitud.CodigoEmpresaDestino) or
-     (Solicitud.FechaDesde <= 0) or
-     (Solicitud.FechaHasta < Solicitud.FechaDesde) then
+  if not HayDosEmpresas(Solicitud) then
     ShowMessage_fza(SErrorConciliacionCajaEmpresas)
   else
   begin
@@ -1113,7 +1047,8 @@ begin
     try
       oCuadre.Caption := STituloCuadreFacturasInternas;
       oCuadre.mTexto.Text := TextoCuadreFacturasInternas(
-        aLineas, aBorradores, dteDesde.Date, dteHasta.Date);
+        aLineas, aBorradores, dteDesde.Date, dteHasta.Date,
+        PuedeVerCostes(Permisos));
       if iSin > 0 then
       begin
         oCuadre.Constraints.MinWidth := oCuadre.Width;
@@ -1141,7 +1076,7 @@ begin
         STituloRecibidasRegistradas,
         sResultado + sLineBreak + sLineBreak +
         TextoCuadreFacturasInternas(aLineas, aBorradores,
-          dteDesde.Date, dteHasta.Date));
+          dteDesde.Date, dteHasta.Date, PuedeVerCostes(Permisos)));
     end;
   except
     on E: Exception do

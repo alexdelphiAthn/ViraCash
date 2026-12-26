@@ -41,12 +41,6 @@ uses
   System.StrUtils, System.Variants, cxEdit, inLibMsgCaja, inLibCajaTipos,
   inLibErroresBBDD;
 
-resourcestring
-  SFormaUsada = 'La forma de pago %s tiene cobros o arqueos. ' +
-    'Puede desactivarla para conservar su historial.';
-  SFormaDuplicada = 'Ya existe la forma de pago %s. Elija otro código.';
-  SComisionNegativa = 'El porcentaje de comisión debe ser cero o positivo.';
-
 {$R *.dfm}
 
 procedure ForceReferenceToClass(C: TClass); begin end;
@@ -80,7 +74,7 @@ begin
     Consulta.ParamByName('Recuento').AsString := ACodigo;
     Consulta.Open;
     if not Consulta.IsEmpty then
-      raise EValidacionBBDD.CreateFmt(SFormaUsada, [ACodigo]);
+      raise EValidacionBBDD.CreateFmt(SErrorFormaPagoCajaUsada, [ACodigo]);
   finally
     Consulta.Free;
   end;
@@ -102,7 +96,7 @@ begin
   if Trim(DataSet.FieldByName('DESCRIPCION_FORMA_PAGO_CFP').AsString) = '' then
     raise EValidacionBBDD.Create(SErrorDescripcionFormaPagoCajaObligatoria);
   if DataSet.FieldByName('PORCENTAJE_COMISION_FORMA_PAGO_CFP').AsFloat < 0 then
-    raise EValidacionBBDD.Create(SComisionNegativa);
+    raise EValidacionBBDD.Create(SErrorComisionFormaPagoNegativa);
   Anterior := VarToStr(DataSet.FieldByName('CODIGO_FP_CFP').OldValue);
   if (DataSet.State = dsInsert) or not SameText(Codigo, Anterior) then
   begin
@@ -116,7 +110,7 @@ begin
       Consulta.ParamByName('Codigo').AsString := Codigo;
       Consulta.Open;
       if not Consulta.IsEmpty then
-        raise EValidacionBBDD.CreateFmt(SFormaDuplicada, [Codigo]);
+        raise EValidacionBBDD.CreateFmt(SErrorFormaPagoCajaDuplicada, [Codigo]);
     finally
       Consulta.Free;
     end;

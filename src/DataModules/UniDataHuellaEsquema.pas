@@ -57,6 +57,9 @@ type
 
 function CrearLectorCatalogoEsquemaUniDAC(
   AConexion: TUniConnection): ILectorCatalogoEsquema;
+// Sentencias que dan a la cuenta conectada los permisos que necesita la
+// comprobación de integridad del arranque; vacío si ya los tiene.
+function PermisosIntegridadQueFaltan(AConexion: TUniConnection): string;
 
 implementation
 
@@ -115,6 +118,38 @@ begin
     raise EArgumentNilException.Create('AConexion');
   inherited Create;
   FConexion := AConexion;
+end;
+
+function PermisosIntegridadQueFaltan(AConexion: TUniConnection): string;
+var
+  oConsulta: TUniQuery;
+begin
+  Result := '';
+  oConsulta := TUniQuery.Create(nil);
+  try
+    oConsulta.Connection := AConexion;
+    // information_schema solo enseña lo que la cuenta puede leer. En MySQL
+    // no hay mysql.proc: hace falta el permiso general SHOW_ROUTINE.
+    oConsulta.SQL.Text :=
+      ' SELECT CURRENT_USER() AS CUENTA, VERSION() AS VERSION_SERVIDOR, ' +
+      '        (SELECT COUNT(*) FROM information_schema.TABLES U ' +
+      '          WHERE U.TABLE_SCHEMA = ''mysql'' ' +
+      '            AND U.TABLE_NAME = ''user'') AS USUARIOS, ' +
+      '        (SELECT COUNT(*) FROM information_schema.TABLES P ' +
+      '          WHERE P.TABLE_SCHEMA = ''mysql'' ' +
+      '            AND P.TABLE_NAME = ''proc'') + ' +
+      '        (SELECT COUNT(*) FROM information_schema.USER_PRIVILEGES G ' +
+      '          WHERE G.PRIVILEGE_TYPE IN (''SELECT'', ''SHOW_ROUTINE'')) ' +
+      '          AS RUTINAS ';
+    oConsulta.Open;
+    if (oConsulta.FieldByName('USUARIOS').AsInteger = 0) or
+       (oConsulta.FieldByName('RUTINAS').AsInteger = 0) then
+      Result := SentenciasPermisosIntegridad(
+        oConsulta.FieldByName('CUENTA').AsString,
+        oConsulta.FieldByName('VERSION_SERVIDOR').AsString);
+  finally
+    oConsulta.Free;
+  end;
 end;
 
 class function TLectorCatalogoEsquemaUniDAC.SqlContexto: string;

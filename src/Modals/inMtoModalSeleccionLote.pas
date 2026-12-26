@@ -77,6 +77,8 @@ type
     function ValidarSeleccion: Boolean;
     function RecogerAsignaciones: TArray<TAsignacionLote>;
     procedure MostrarAviso(const ATexto: string);
+    procedure ValidarCantidad(Sender: TObject; var DisplayValue: Variant;
+      var ErrorText: TCaption; var Error: Boolean);
     procedure ActualizarPie(Sender: TObject);
     procedure tvLotesGetContentStyle(Sender: TcxCustomGridTableView;
       ARecord: TcxCustomGridRecord; AItem: TcxCustomGridTableItem;
@@ -132,6 +134,8 @@ const
   ANCHO_DIAS = 60;
   ANCHO_CANTIDAD = 100;
   FORMATO_CANTIDAD = '#,##0.###';
+  // Un código de barras tiene 8 cifras o más; ninguna línea, tantas unidades.
+  CANTIDAD_MINIMA_LECTURA = 10000000;
   COLOR_CADUCADO = TColor($000000C8);
   COLOR_PROXIMO = TColor($00007FE0);
   SEPARADOR_LISTA = ', ';
@@ -408,6 +412,7 @@ begin
     FORMATO_CANTIDAD;
   TcxCurrencyEditProperties(colCantidad.Properties).EditFormat :=
     FORMATO_CANTIDAD;
+  colCantidad.Properties.OnValidate := ValidarCantidad;
   colCantidad.Options.Editing := True;
   colCantidad.Options.Focusing := True;
   bMostrarCaducidad := (FParametros.Modo = mtLote) and
@@ -633,6 +638,27 @@ begin
   lblAviso.Caption := ATexto;
 end;
 
+// FZ-ISSUE-2420: la siguiente etiqueta, leída con esta ventana abierta,
+// se escribía como cantidad.
+procedure TfrmModalSeleccionLote.ValidarCantidad(Sender: TObject;
+  var DisplayValue: Variant; var ErrorText: TCaption; var Error: Boolean);
+var
+  Cantidad: Double;
+  Fila: Integer;
+  Texto: string;
+begin
+  Texto := StringReplace(Trim(VarToStr(DisplayValue)),
+    FormatSettings.ThousandSeparator, '', [rfReplaceAll]);
+  Fila := tvLotes.Controller.FocusedRecordIndex;
+  if TryStrToFloat(Texto, Cantidad) and
+     (Abs(Cantidad) >= CANTIDAD_MINIMA_LECTURA) and (Fila >= 0) then
+  begin
+    DisplayValue := tvLotes.DataController.Values[Fila, colCantidad.Index];
+    Error := False;
+    MostrarAviso(SAvisoCodigoEnCantidadLote);
+  end;
+end;
+
 procedure TfrmModalSeleccionLote.ActualizarPie(Sender: TObject);
 begin
   if Assigned(lblPie) then
@@ -759,7 +785,7 @@ end;
 // y el lector de la pantalla que lo abre no ve sus teclas.
 procedure TfrmModalSeleccionLote.KeyPress(var Key: Char);
 begin
-  if EsSerie and (Key = #2) then
+  if Key = #2 then
   begin
     FLeyendoTrama := True;
     FTrama := '';
@@ -770,7 +796,10 @@ begin
     if Key = #3 then
     begin
       FLeyendoTrama := False;
-      LeerSerie(FTrama);
+      if EsSerie then
+        LeerSerie(FTrama)
+      else
+        MostrarAviso(SAvisoCodigoEnCantidadLote);
       FTrama := '';
       edtLeerSerie.Text := '';
     end

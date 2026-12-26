@@ -16,6 +16,20 @@ unit inLibMsgIntegraciones;
 interface
 
 resourcestring
+  STituloCierreColaPrestaShop =
+    'PrestaShop está enviando un artículo';
+  STextoCierreColaPrestaShop =
+    'Esta instancia está procesando un artículo de la cola de PrestaShop. ' +
+    'Elija cómo desea cerrar ViraCash.';
+  SBotonEsperarCierrePrestaShop = 'Esperar';
+  SPistaEsperarCierrePrestaShop =
+    'Finaliza únicamente el artículo actual y después cierra.';
+  SBotonForzarCierrePrestaShop = 'Cerrar de todos modos';
+  SPistaForzarCierrePrestaShop =
+    'Espera la petición HTTP actual, reencola el artículo y después cierra.';
+  SBotonCancelarCierrePrestaShop = 'Cancelar cierre';
+  SPistaCancelarCierrePrestaShop =
+    'Mantiene ViraCash abierto y reanuda el consumo de la cola.';
   SErrorPendientesOtraBase =
     'Los scripts guardados pertenecen a otra base de datos o no tienen ' +
     'identificado su destino. Use Comprobar actualizaciones para ' +
@@ -653,6 +667,199 @@ resourcestring
   SErrorSinConexionViraCashApi =
     'No se pudo conectar con el servicio web de ViraCash. Se volverá a ' +
     'intentar automáticamente. Detalle: %s';
+  SAvisoSinConexionActualizaciones =
+    'No hay conexión con el servicio de actualizaciones. Versión ' +
+    'instalada: %s. El programa funciona con normalidad; pulse ' +
+    '«Reintentar» cuando vuelva la conexión.';
+  SErrorVentasWsDesactivado =
+    'El envío de ventas está desactivado y no saldrá nada de ' +
+    'la cola.' + sLineBreak +
+    'Active «Enviar ventas completas al webservice de respaldo» en ' +
+    'Parámetros de Caja, apartado «Servicios web».';
+  SErrorVentasWsSinToken =
+    'Falta la clave del servicio web y no saldrá nada de la ' +
+    'cola.' + sLineBreak +
+    'Rellene «API key / token de la instalación» en Parámetros del ' +
+    'entorno, apartado «Servicios web».';
+  SErrorVentasWsSinReferencia =
+    'Falta la referencia de la instalación y no saldrá nada ' +
+    'de la cola.' + sLineBreak +
+    'Rellene «Referencia global de la instalación» en Parámetros del ' +
+    'entorno, apartado «Servicios web».';
+  SErrorVentasWsSinTokenNiReferencia =
+    'Faltan la clave del servicio web y la referencia de la ' +
+    'instalación, y no saldrá nada de la cola.' + sLineBreak +
+    'Rellene «API key / token de la instalación» y «Referencia global ' +
+    'de la instalación» en Parámetros del entorno, apartado «Servicios ' +
+    'web».';
+  SUrlApiPrestaVacia =
+    'La URL de la API de PrestaShop no puede estar vacía.';
+  SUrlApiPrestaInvalida =
+    'La URL de la API de PrestaShop no es válida.';
+  SUrlApiPrestaNoSegura =
+    'La API de PrestaShop debe usar HTTPS.';
+  SUrlApiPrestaConCredenciales =
+    'La URL de la API de PrestaShop no puede contener credenciales.';
+  SUrlApiPrestaConConsulta =
+    'La URL de la API de PrestaShop no puede contener consulta ni ancla.';
+  SClaveApiPrestaVacia =
+    'La clave de la API de PrestaShop no puede estar vacía.';
+  STransportePrestaNoAsignado =
+    'El transporte de PrestaShop no está asignado.';
+  SErrorTransportePresta =
+    'No se pudo ejecutar %s sobre %s: %s.';
+  SValorPrestaPositivo =
+    '%s debe ser mayor que cero.';
+  SValorPrestaNoNegativo =
+    '%s no puede ser negativo.';
+  SReferenciaPrestaVacia =
+    'La referencia de PrestaShop no puede estar vacía.';
+  SDecimalPrestaInvalido =
+    '%s no contiene un decimal válido.';
+  SCampoPrestaAusente =
+    'falta el campo %s';
+  SEnteroPrestaInvalido =
+    'el campo %s no contiene un entero válido';
+  SPrecioPrestaInvalido =
+    'El precio de producto no puede ser negativo, infinito ni NaN.';
+  SImpactoPrestaInvalido =
+    'El impacto de precio no puede ser infinito ni NaN.';
+  SXmlPrestaVacio =
+    'el documento XML está vacío';
+  SXmlPrestaNoValido =
+    'el documento XML no se pudo interpretar';
+  SNodoPrestaAusente =
+    'falta el nodo %s';
+  SRespuestaStockIncoherente =
+    'el stock no corresponde al producto y atributo solicitados';
+  SRespuestaCombinacionIncoherente =
+    'la combinación no corresponde al producto solicitado';
+  SRespuestaStockTiendaIncoherente =
+    'el stock no corresponde al producto y tienda solicitados';
+  SIdentificadorPrestaInvalido =
+    'el campo %s debe contener un identificador válido';
+  SEstadoActivoPrestaInvalido =
+    'el campo active no contiene 0 ni 1';
+  SEstadoActivoProductoNoVerificado =
+    'PrestaShop no confirmó el estado activo del producto %d.';
+  SRespuestaPrestaAjena =
+    'Respuesta HTTP %d a %s sobre %s no reconocida como de PrestaShop ' +
+    '(redirección, servicio saturado o cuerpo no XML).';
+  STransporteAltaPrestaNoAsignado =
+    'El transporte de alta de PrestaShop no está asignado.';
+  SDatoAltaPrestaVacio =
+    '%s no puede estar vacío.';
+  SDatoAltaPrestaLargo =
+    '%s supera los %d caracteres permitidos por PrestaShop.';
+  SIdAltaPrestaPositivo =
+    '%s debe ser mayor que cero.';
+  SIdAltaPrestaNoNegativo =
+    '%s no puede ser negativo.';
+  SPrecioAltaPrestaInvalido =
+    '%s no puede ser infinito ni NaN.';
+  SPrecioProductoAltaPrestaInvalido =
+    'El precio de producto no puede ser negativo.';
+  STipoGrupoAltaPrestaInvalido =
+    'El tipo de grupo debe ser select, radio o color.';
+  SValorAtributoAltaPrestaAusente =
+    'La combinación debe tener al menos un valor de atributo.';
+  SImagenAltaPrestaAusente =
+    'No existe la imagen que se quiere publicar: %s.';
+  SImagenAltaPrestaTipoInvalido =
+    'La imagen debe tener formato JPG, JPEG, PNG o GIF.';
+  SXmlAltaPrestaVacio =
+    'el documento XML está vacío';
+  SXmlAltaPrestaNoValido =
+    'el documento XML no se pudo interpretar';
+  SNodoAltaPrestaAusente =
+    'falta el nodo %s';
+  SIdAltaPrestaInvalido =
+    'el identificador devuelto no es válido';
+  SValidacionAltaPresta =
+    'PrestaShop rechazó el alta (HTTP 400 al ejecutar POST sobre %s): ' +
+    '%s. Revise los datos del artículo; la cola no lo reintentará.';
+  SValidacionAltaPrestaSinDetalle =
+    'sin detalle del error';
+  SConfiguracionColaPrestaShopIncompleta =
+    'Cola PrestaShop pendiente: faltan URL, API key, empresa, tarifa o ' +
+    'identificador de tienda en la configuración efectiva de la sesión.';
+  SDestinoPrestaShopEnConflicto =
+    'Cola PrestaShop detenida: otro perfil activo usa la misma URL y ' +
+    'tienda con empresa, tarifa o permisos de sincronización distintos.';
+  SSesionPrestaShopNoCreada =
+    'La fábrica no creó la sesión de cola PrestaShop.';
+  SRepositorioPrestaShopNoCreado =
+    'La sesión de cola PrestaShop no tiene repositorio.';
+  SRepositorioAltaPrestaShopNoCreado =
+    'La sesión de cola PrestaShop no tiene repositorio para altas.';
+  STrabajoPrestaShopNoReclamado =
+    'No se pudo leer el artículo reclamado de la cola PrestaShop.';
+  SLeasePrestaShopPerdido =
+    'La reclamación del artículo PrestaShop dejó de estar vigente.';
+  SPrecioProductoPrestaShopAusente =
+    'El artículo %s no tiene precio base vigente.';
+  SPrecioProductoNoVerificado =
+    'PrestaShop no confirmó el precio del producto %d.';
+  SPrecioCombinacionNoVerificado =
+    'PrestaShop no confirmó el impacto de precio de la combinación %d.';
+  SStockPrestaShopNoVerificado =
+    'PrestaShop no confirmó el stock %d.';
+  SProductoPrestaShopNoEncontradoSinAlta =
+    'No existe en PrestaShop un producto único con reference="%s". ' +
+    'La creación de artículos está desactivada; no se envió ningún cambio.';
+  SProductoPrestaShopNoEncontradoTrasAlta =
+    'El alta no dejó un producto único con reference="%s". ' +
+    'No se envió ningún cambio posterior.';
+  SConfiguracionFiscalPrestaShopInvalida =
+    'No existe una regla fiscal PrestaShop válida para el tipo de IVA %s.';
+  SRecursoPrestaShopNoEncontrado =
+    'No existe en PrestaShop la correspondencia %s del artículo con ' +
+    'reference="%s". Se detuvo el envío; revise la correspondencia antes ' +
+    'de reintentar.';
+  SProductoPrestaShopAmbiguo =
+    'PrestaShop devolvió %d productos para reference="%s". La referencia ' +
+    'debe identificar un único producto; no se envió ningún cambio.';
+  SRecursoPrestaShopAmbiguo =
+    'PrestaShop devolvió %d correspondencias %s para el artículo con ' +
+    'reference="%s". Se detuvo el envío; revise la correspondencia antes ' +
+    'de reintentar.';
+  SErrorCrearServicioGastosTransporte =
+    'No se pudo crear el servicio GASTOS_T.';
+  SErrorArticuloGastosTransporteInactivo =
+    'El artículo GASTOS_T existe, pero está inactivo.';
+  SErrorCodigoGastosTransporteNoServicio =
+    'El código GASTOS_T ya existe y no es un servicio.';
+  SErrorServicioGastosTransporteIvaNoNormal =
+    'El servicio GASTOS_T debe tener IVA normal (tipo N).';
+  SErrorServicioGastosTransporteConVariaciones =
+    'El servicio GASTOS_T no puede tener variaciones.';
+  SErrorServicioGastosTransporteTrazable =
+    'El servicio GASTOS_T no puede ser trazable.';
+  SErrorCrearSkuGastosTransporte =
+    'No se pudo crear el SKU GASTOS_T.';
+  SErrorSkuGastosTransporteOtroArticulo =
+    'El SKU GASTOS_T ya está asociado a otro artículo.';
+  SErrorSkuGastosTransporteConVariacion =
+    'El SKU GASTOS_T debe ser un SKU simple, sin variación.';
+  SErrorSkuGastosTransporteInactivo =
+    'El SKU GASTOS_T existe, pero está inactivo.';
+  SErrorConfiguracionIvaPedidoPrestaShopNoEncontrada =
+    'No se encontró una configuración de IVA vigente para la empresa ' +
+    'en la fecha del pedido de PrestaShop.';
+  SDetalleScriptsNoReversibles =
+    'NO SE PUEDEN DESHACER: %d. No traen script de reversión y sus ' +
+    'cambios se quedarán en la base de datos:';
+  SAvisoScriptsNoReversibles =
+    'Scripts que no se pueden deshacer: %d. Sus cambios se quedarán en ' +
+    'la base de datos; están en el detalle anterior.';
+  SAvisoConfiguracionPrestaShopCambiada =
+    'La configuración de PrestaShop ha cambiado. Pulse «Conectar y ' +
+    'listar» antes de importar.';
+  SAvisoConfiguracionPrestaShopIncompleta =
+    'Configure la URL y la clave de PrestaShop en Parámetros del ' +
+    'entorno.';
+  SAvisoPrestaShopNoConectado =
+    'Pulse «Conectar y listar» antes de importar pedidos.';
 
 implementation
 

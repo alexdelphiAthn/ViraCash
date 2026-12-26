@@ -202,6 +202,11 @@ type
     FMaximoServirPorSkuDefecto: Double;
     FFiltrarStockAlmacenVentaDefecto: Boolean;
     FStockMaximoAlmacenVentaDefecto: Double;
+    FTodosConfirmado: Boolean;
+    // FZ-ISSUE-2459: códigos marcados, se vean o no en la rejilla.
+    FProveedoresMarcados: TStringList;
+    FPropiedadesMarcadas: TStringList;
+    FRecolocandoMarcas: Boolean;
 
     // === HOOKS para descendientes ============================================
 
@@ -277,6 +282,16 @@ type
     procedure SetNodoChecked(ANode: TcxTreeListNode; AValue: Boolean);
     procedure PropagarCheckHijos(ANode: TcxTreeListNode; AValue: Boolean);
     procedure ActualizarContadores;
+    procedure VaciarPreview;
+    function CrearListaMarcas: TStringList;
+    procedure GuardarMarcas(AVista: TcxGridDBTableView;
+      AColumna: TcxGridDBColumn; AMarcas: TStringList);
+    procedure RecuperarMarcas(AVista: TcxGridDBTableView;
+      AColumna: TcxGridDBColumn; AMarcas: TStringList);
+    procedure FiltrarProveedores(const ATexto: string);
+    function ConfirmarSinFiltros(
+      const AFiltros: TFiltrosCargaMasivaArticulos): Boolean;
+    procedure CargarPreview(const AFiltros: TFiltrosCargaMasivaArticulos);
 
   public
     constructor Create(
@@ -365,9 +380,12 @@ end;
 function TfrmModalAddBlockBase.TextoResumenPreview(
   ANumeroRegistros: Integer): string;
 begin
-  Result := Format(
-    SCaptionArticulosCoincidenFiltro,
-    [ANumeroRegistros]);
+  if ANumeroRegistros = 1 then
+    Result := SCaptionArticuloCoincideFiltro
+  else
+    Result := Format(
+      SCaptionArticulosCoincidenFiltro,
+      [ANumeroRegistros]);
 end;
 
 // ============================================================================
@@ -382,6 +400,8 @@ begin
   FPropagandoCheck    := False;
   ValidarServiciosCargaMasiva(FServicios);
   FCodigosPropiedades := TStringList.Create;
+  FProveedoresMarcados := CrearListaMarcas;
+  FPropiedadesMarcadas := CrearListaMarcas;
   FCodigosAlmacenesVentas := TStringList.Create;
   FDsFamilias     := TDataSource.Create(Self);
   FDsProveedores  := TDataSource.Create(Self);
@@ -424,6 +444,8 @@ var
   i: Integer;
 begin
   chkLstAlmacenes.OnEditValueChanged := nil;
+  tvProveedores.OnSelectionChanged := nil;
+  tvPropValores.OnSelectionChanged := nil;
   // Liberar los TStringList que cuelgan de los items del CheckListBox
   for i := 0 to chkLstAlmacenes.Items.Count - 1 do
     if chkLstAlmacenes.Items[i].ItemObject is TStringList then
@@ -433,6 +455,8 @@ begin
     end;
 
   FreeAndNil(FCodigosPropiedades);
+  FreeAndNil(FProveedoresMarcados);
+  FreeAndNil(FPropiedadesMarcadas);
   FreeAndNil(FCodigosAlmacenesVentas);
   if Assigned(FDsFamilias) then
     FDsFamilias.DataSet := nil;
@@ -536,15 +560,75 @@ end;
 procedure TfrmModalAddBlockBase.CargarValoresPropiedad(
   const ACodigoPropiedad: string);
 begin
-  FDsPropValores.DataSet := nil;
-  FPropValores := nil;
-  FConsultaPropValores :=
-    FServicios.Consultas.ConsultarValoresPropiedad(ACodigoPropiedad);
-  FPropValores := FConsultaPropValores.DataSet;
-  FDsPropValores.DataSet := FPropValores;
-  tvPropValores.DataController.DataSource := FDsPropValores;
-  // Al filtrar una propiedad queda un único grupo; debe mostrar sus valores.
-  tvPropValores.DataController.Groups.FullExpand;
+  GuardarMarcas(tvPropValores, colPropIdValor, FPropiedadesMarcadas);
+  FRecolocandoMarcas := True;
+  try
+    FDsPropValores.DataSet := nil;
+    FPropValores := nil;
+    FConsultaPropValores :=
+      FServicios.Consultas.ConsultarValoresPropiedad(ACodigoPropiedad);
+    FPropValores := FConsultaPropValores.DataSet;
+    FDsPropValores.DataSet := FPropValores;
+    tvPropValores.DataController.DataSource := FDsPropValores;
+    // Al filtrar una propiedad queda un único grupo; debe mostrar sus
+    // valores.
+    tvPropValores.DataController.Groups.FullExpand;
+    RecuperarMarcas(tvPropValores, colPropIdValor, FPropiedadesMarcadas);
+  finally
+    FRecolocandoMarcas := False;
+  end;
+end;
+
+function TfrmModalAddBlockBase.CrearListaMarcas: TStringList;
+begin
+  Result := TStringList.Create;
+  Result.Sorted := True;
+  Result.Duplicates := dupIgnore;
+end;
+
+// La rejilla recuerda las marcas por posición: al buscar otro proveedor o
+// cambiar de propiedad pasaban a la fila que ocupaba su sitio.
+procedure TfrmModalAddBlockBase.GuardarMarcas(AVista: TcxGridDBTableView;
+  AColumna: TcxGridDBColumn; AMarcas: TStringList);
+var
+  i: Integer;
+  iMarca: Integer;
+  oRegistro: TcxCustomGridRecord;
+begin
+  if not FRecolocandoMarcas then
+  begin
+    for i := 0 to AVista.DataController.RecordCount - 1 do
+    begin
+      iMarca := AMarcas.IndexOf(
+        VarToStr(AVista.DataController.Values[i, AColumna.Index]));
+      if iMarca >= 0 then
+        AMarcas.Delete(iMarca);
+    end;
+    for i := 0 to AVista.Controller.SelectedRecordCount - 1 do
+    begin
+      oRegistro := AVista.Controller.SelectedRecords[i];
+      if oRegistro.IsData and
+         (not VarIsNull(oRegistro.Values[AColumna.Index])) then
+        AMarcas.Add(VarToStr(oRegistro.Values[AColumna.Index]));
+    end;
+  end;
+end;
+
+procedure TfrmModalAddBlockBase.RecuperarMarcas(AVista: TcxGridDBTableView;
+  AColumna: TcxGridDBColumn; AMarcas: TStringList);
+var
+  i: Integer;
+  oRegistro: TcxCustomGridRecord;
+begin
+  AVista.DataController.ClearSelection;
+  if AMarcas.Count > 0 then
+    for i := 0 to AVista.ViewData.RecordCount - 1 do
+    begin
+      oRegistro := AVista.ViewData.Records[i];
+      if oRegistro.IsData and (AMarcas.IndexOf(
+           VarToStr(oRegistro.Values[AColumna.Index])) >= 0) then
+        AVista.DataController.ChangeRowSelection(i, True);
+    end;
 end;
 
 procedure TfrmModalAddBlockBase.CargarAlmacenes;
@@ -696,12 +780,14 @@ end;
 procedure TfrmModalAddBlockBase.btnQuitarSelProveedoresClick(Sender: TObject);
 begin
   tvProveedores.DataController.ClearSelection;
+  FProveedoresMarcados.Clear;
   ActualizarContadores;
 end;
 
 procedure TfrmModalAddBlockBase.btnQuitarSelPropiedadesClick(Sender: TObject);
 begin
   tvPropValores.DataController.ClearSelection;
+  FPropiedadesMarcadas.Clear;
   ActualizarContadores;
 end;
 
@@ -733,24 +819,36 @@ begin
   begin
     cod := FCodigosPropiedades[idx];
     CargarValoresPropiedad(cod);
+    ActualizarContadores;
   end;
 end;
 
 procedure TfrmModalAddBlockBase.edtFiltroProveedorPropertiesChange(
   Sender: TObject);
-var
-  txt: string;
 begin
-  txt := Trim(edtFiltroProveedor.Text);
-  if txt = '' then
+  GuardarMarcas(tvProveedores, colProvCodigo, FProveedoresMarcados);
+  FRecolocandoMarcas := True;
+  try
+    FiltrarProveedores(Trim(edtFiltroProveedor.Text));
+    RecuperarMarcas(tvProveedores, colProvCodigo, FProveedoresMarcados);
+  finally
+    FRecolocandoMarcas := False;
+  end;
+  ActualizarContadores;
+end;
+
+procedure TfrmModalAddBlockBase.FiltrarProveedores(const ATexto: string);
+begin
+  if ATexto = '' then
     FProveedores.Filtered := False
   else
   begin
-    // Busca en la razon social y en el nombre comercial.
+    // Busca en el código, la razón social y el nombre comercial.
     FProveedores.Filter :=
-      Format('(RAZON_SOCIAL_PRV LIKE ''%%%0:s%%'') OR ' +
+      Format('(CODIGO_PRV_PRV LIKE ''%%%0:s%%'') OR ' +
+             '(RAZON_SOCIAL_PRV LIKE ''%%%0:s%%'') OR ' +
              '(NOMBRE_MOSTRADO_PRV LIKE ''%%%0:s%%'')',
-             [StringReplace(txt, '''', '''''', [rfReplaceAll])]);
+             [StringReplace(ATexto, '''', '''''', [rfReplaceAll])]);
     FProveedores.Filtered := True;
   end;
 end;
@@ -787,6 +885,8 @@ begin
     btnQuitarSelFamiliasClick(nil);
     tvProveedores.DataController.ClearSelection;
     tvPropValores.DataController.ClearSelection;
+    FProveedoresMarcados.Clear;
+    FPropiedadesMarcadas.Clear;
     cbxPropiedad.ItemIndex := 0;
     CargarValoresPropiedad('');
     edtFiltroProveedor.Text := '';
@@ -802,11 +902,16 @@ begin
     PreseleccionarAlmacenVentasSesion;
     for i := 0 to chkLstAlmacenes.Items.Count - 1 do
       chkLstAlmacenes.Items[i].Checked := False;
-    if Assigned(FDatosPreview) and FDatosPreview.Active then
-      FDatosPreview.Close;
-    lblPreviewInfo.Caption := SCaptionCeroArticulos;
+    VaciarPreview;
     ActualizarContadores;
   end;
+end;
+
+procedure TfrmModalAddBlockBase.VaciarPreview;
+begin
+  if Assigned(FDatosPreview) and FDatosPreview.Active then
+    FDatosPreview.Close;
+  lblPreviewInfo.Caption := SCaptionCeroArticulos;
 end;
 
 procedure TfrmModalAddBlockBase.ActualizarContadores;
@@ -874,49 +979,20 @@ end;
 
 function TfrmModalAddBlockBase.
   RecogerCodigosProveedoresSeleccionados: TArray<string>;
-var
-  lst: TList<string>;
-  i: Integer;
-  Registro: TcxCustomGridRecord;
 begin
-  lst := TList<string>.Create;
-  try
-    for i := 0 to tvProveedores.Controller.SelectedRecordCount - 1 do
-    begin
-      Registro := tvProveedores.Controller.SelectedRecords[i];
-      if Registro.IsData then
-        lst.Add(VarToStr(Registro.Values[colProvCodigo.Index]));
-    end;
-    Result := lst.ToArray;
-  finally
-    FreeAndNil(lst);
-  end;
+  GuardarMarcas(tvProveedores, colProvCodigo, FProveedoresMarcados);
+  Result := FProveedoresMarcados.ToStringArray;
 end;
 
 function TfrmModalAddBlockBase.
   RecogerIdsValorPropiedadSeleccionados: TArray<Integer>;
 var
-  lst: TList<Integer>;
   i: Integer;
-  Registro: TcxCustomGridRecord;
-  v: Variant;
 begin
-  lst := TList<Integer>.Create;
-  try
-    for i := 0 to tvPropValores.Controller.SelectedRecordCount - 1 do
-    begin
-      Registro := tvPropValores.Controller.SelectedRecords[i];
-      if Registro.IsData then
-      begin
-        v := Registro.Values[colPropIdValor.Index];
-        if not VarIsNull(v) then
-          lst.Add(v);
-      end;
-    end;
-    Result := lst.ToArray;
-  finally
-    FreeAndNil(lst);
-  end;
+  GuardarMarcas(tvPropValores, colPropIdValor, FPropiedadesMarcadas);
+  SetLength(Result, FPropiedadesMarcadas.Count);
+  for i := 0 to FPropiedadesMarcadas.Count - 1 do
+    Result[i] := StrToInt(FPropiedadesMarcadas[i]);
 end;
 
 function TfrmModalAddBlockBase.
@@ -975,6 +1051,7 @@ end;
 function TfrmModalAddBlockBase.RecogerFiltros:
   TFiltrosCargaMasivaArticulos;
 begin
+  Result := Default(TFiltrosCargaMasivaArticulos);
   Result.SoloActivos := chkSoloActivos.Checked;
   Result.ExcluirYaCargados := chkExcluirYaCargados.Checked;
   Result.SoloConStock := chkSoloConStock.Checked;
@@ -1023,8 +1100,38 @@ end;
 //   PREVIEW Y ACEPTAR
 // ============================================================================
 
+// FZ-ISSUE-2459: sin nada marcado salen todos los artículos. Se pregunta
+// una vez; con «No» se vacía la lista, que ya no era la de los filtros.
+function TfrmModalAddBlockBase.ConfirmarSinFiltros(
+  const AFiltros: TFiltrosCargaMasivaArticulos): Boolean;
+begin
+  if (Length(AFiltros.CodigosFamilia) > 0) or
+     (Length(AFiltros.CodigosProveedor) > 0) or
+     (Length(AFiltros.IdsValorPropiedad) > 0) or
+     (AFiltros.Temporada <> '') or
+     (AFiltros.TextoArticulo <> '') or
+     AFiltros.AplicarFechaAlta or
+     AFiltros.FiltrarVentas or
+     AFiltros.SoloConStock or
+     AFiltros.SoloNegativos then
+  begin
+    FTodosConfirmado := False;
+    Result := True;
+  end
+  else
+  begin
+    if not FTodosConfirmado then
+      FTodosConfirmado := MessageDlg_fza(SPreguntaSinFiltrosAddBlock,
+        mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes;
+    Result := FTodosConfirmado;
+    if not Result then
+      VaciarPreview;
+  end;
+end;
+
 procedure TfrmModalAddBlockBase.btnPrevisualizarClick(Sender: TObject);
 var
+  rFiltros: TFiltrosCargaMasivaArticulos;
   sMensaje: string;
 begin
   if not ValidarAntesDePrevisualizar(sMensaje) then
@@ -1048,32 +1155,40 @@ begin
   end
   else
   begin
-    Screen.Cursor := crHourGlass;
-    try
-      FDsPreview.DataSet := nil;
-      FDatosPreview := nil;
-      FConsultaPreview := FServicios.Consultas.Previsualizar(
-        RecogerFiltros,
-        ContextoCargaMasiva);
-      FDatosPreview := FConsultaPreview.DataSet;
-      FDsPreview.DataSet := FDatosPreview;
-      tvPreview.DataController.DataSource := FDsPreview;
-      // FZ-ISSUE-324: el stock con los decimales de la unidad (kg: 3)
-      if (FColPrevUnidad = nil) and
-         (FDatosPreview.FindField('TIPO_CANTIDAD_ART') <> nil) then
-      begin
-        FColPrevUnidad := tvPreview.CreateColumn;
-        FColPrevUnidad.DataBinding.FieldName := 'TIPO_CANTIDAD_ART';
-        FColPrevUnidad.Visible := False;
-        VincularCantidadGrid(colPrevStock, FColPrevUnidad, UnidadesMedida,
-          False);
-      end;
-      ConfigurarPreviewExtra;
-      lblPreviewInfo.Caption := TextoResumenPreview(
-        FDatosPreview.RecordCount);
-    finally
-      Screen.Cursor := crDefault;
+    rFiltros := RecogerFiltros;
+    if ConfirmarSinFiltros(rFiltros) then
+      CargarPreview(rFiltros);
+  end;
+end;
+
+procedure TfrmModalAddBlockBase.CargarPreview(
+  const AFiltros: TFiltrosCargaMasivaArticulos);
+begin
+  Screen.Cursor := crHourGlass;
+  try
+    FDsPreview.DataSet := nil;
+    FDatosPreview := nil;
+    FConsultaPreview := FServicios.Consultas.Previsualizar(
+      AFiltros,
+      ContextoCargaMasiva);
+    FDatosPreview := FConsultaPreview.DataSet;
+    FDsPreview.DataSet := FDatosPreview;
+    tvPreview.DataController.DataSource := FDsPreview;
+    // FZ-ISSUE-324: el stock con los decimales de la unidad (kg: 3)
+    if (FColPrevUnidad = nil) and
+       (FDatosPreview.FindField('TIPO_CANTIDAD_ART') <> nil) then
+    begin
+      FColPrevUnidad := tvPreview.CreateColumn;
+      FColPrevUnidad.DataBinding.FieldName := 'TIPO_CANTIDAD_ART';
+      FColPrevUnidad.Visible := False;
+      VincularCantidadGrid(colPrevStock, FColPrevUnidad, UnidadesMedida,
+        False);
     end;
+    ConfigurarPreviewExtra;
+    lblPreviewInfo.Caption := TextoResumenPreview(
+      FDatosPreview.RecordCount);
+  finally
+    Screen.Cursor := crDefault;
   end;
 end;
 

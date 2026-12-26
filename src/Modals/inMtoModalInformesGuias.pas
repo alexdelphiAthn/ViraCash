@@ -40,16 +40,10 @@ type
 
 implementation
 
-{$R *.dfm}
+uses
+  inLibMsgComun;
 
-resourcestring
-  SInfoReportGuiasNoDisponible = '(Report no disponible)';
-  STituloGuiasInforme = 'Guías del informe';
-  SInfoInformeFormatoGlobal =
-    'Informe: %s   ·   Formato: (global)';
-  SInfoInformeFormato = 'Informe: %s   ·   Formato: %s';
-  SInfoDatasetInformeSinNombre = '(sin nombre)';
-  SInfoDatasetInformeSinCampos = '%s  (sin campos)';
+{$R *.dfm}
 
 procedure TfrmModalInformesGuias.CargarCamposMaster;
 var

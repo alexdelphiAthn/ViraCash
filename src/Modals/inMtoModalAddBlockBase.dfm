@@ -386,7 +386,7 @@
           Left = 8
           Top = 8
           Caption = 
-            'Marca uno o varios almacenes para acotar el filtro "S'#243'lo con stock". Si no marcas ninguno y activas el filtro, no se incluir'#225' ning'#250'n art'#237'culo.'
+            'Marque uno o varios almacenes para acotar el filtro '#171'S'#243'lo art'#237'culos con stock'#187'. Si no marca ninguno y activa el filtro, no se incluir'#225' ning'#250'n art'#237'culo.'
           TabOrder = 3
           Transparent = True
         end

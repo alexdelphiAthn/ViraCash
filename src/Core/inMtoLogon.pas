@@ -142,6 +142,10 @@ type
     FResultadoLicencia: TResultadoLicenciaAplicacion;
     FAparecerDelante: Boolean;
     FRutaRestauracionAdministrativa: string;
+    FPanelAbiertoPorProgreso: Boolean;
+    // Lo elegido es un .sql: se ejecuta, no se restaura (FZ-ISSUE-2486).
+    FEjecutandoScript: Boolean;
+    FRestaurandoCopia: Boolean;
     FCasoUsoRestauracion: ICasoUsoRestauracionConexion;
     FConexionLogon: TUniConnection;
     FRepositorioLogon: IRepositorioLogon;
@@ -152,6 +156,7 @@ type
     procedure MostrarPerfilEnUso;
     function FaltaContrasenaBBDD(E: Exception): Boolean;
     function MensajeErrorConexionBBDD(E: Exception): string;
+    function MensajeEstructuraBBDD(const ADetalle: string): string;
     procedure EnfocarContrasenaBBDD;
     function ConectarServidorLogon: Boolean;
     function ValidarEstructuraLogon: Boolean;
@@ -180,6 +185,7 @@ type
     procedure ConfirmarConfiguracionConexionVerificada;
     procedure DescartarConfiguracionConexionPendiente;
     procedure SetIniValues(AAccesoValidado: Boolean);
+    procedure AjustarAltoVentana;
     procedure BloquearPantallaOperacion;
     procedure DesbloquearPantallaOperacion;
     procedure RecolocarBarraProgreso;
@@ -198,11 +204,14 @@ type
     procedure BackupFinalizar(AResultado: TResultadoCopiaSeguridad;
                               const AError: string;
                               ALogBuffer: TStringList);
+    procedure SubirScript(const ACredencial: string);
     procedure ConfigurarDialogoCopiaProtegida(const ACarpeta: string = '');
     procedure RestoreFinalizar(AResultado: TResultadoCopiaSeguridad;
                                const AError: string;
                                ALogBuffer: TStringList);
     procedure PrepararWorkerRestauracion(AWorker: TThread);
+    function PermisosQueFaltan(const ACredencial: string): string;
+    function ErrorConexionServidor(const ACredencial: string): string;
     function ConexionAplicacionPreparada: Boolean;
     function LicenciaAplicacionPreparada: Boolean;
     function ProcesarLicenciaAplicacion(const AEmpresa: string): Boolean;
@@ -294,6 +303,7 @@ uses
       UniDataLogonRepositorio,
       UniDataTraduccionesRepositorio,
       UniDataDBStructureRepositorio,
+      UniDataHuellaEsquema,
       UniDataLicenciaAplicacionRepositorio;
 
 function CrearContextoLogonRestauracionVcl(
@@ -310,35 +320,30 @@ begin
     AFormulario.PrepararWorkerRestauracion;
   Result.OnProgreso := AFormulario.WorkerProgreso;
   Result.OnFinalizar := AFormulario.RestoreFinalizar;
+  Result.ContrasenaConexion := AFormulario.edtPassBD.Text;
+  Result.PermisosQueFaltan := AFormulario.PermisosQueFaltan;
+  Result.ComprobarConexion := AFormulario.ErrorConexionServidor;
   Result.EstablecerContrasena :=
     procedure(const AContrasena: string)
     begin
       AFormulario.edtPassBD.Text := AContrasena;
     end;
+  Result.FicheroElegido :=
+    procedure(const ARutaFichero: string)
+    begin
+      AFormulario.FEjecutandoScript := EsScriptSql(ARutaFichero);
+    end;
   Result.MostrarPreparacion :=
     procedure
     begin
-      AFormulario.MostrarBarraProgreso(
-        SCaptionPreparandoRestauracion);
+      if AFormulario.FEjecutandoScript then
+        AFormulario.MostrarBarraProgreso(SCaptionPreparandoScript)
+      else
+        AFormulario.MostrarBarraProgreso(SCaptionPreparandoRestauracion);
     end;
 end;
 
 {$R *.dfm}
-
-resourcestring
-  SAvisoReautenticacion =
-    'La sesión se cerró o quedó bloqueada. Introduzca su contraseña.';
-  SAvisoOpcionesArranqueAutomatico =
-    'Para activar «Arranque sin login», marque «Recordar Usuario» y ' +
-    '«Recordar Contraseña».';
-  SErrorConfirmarArranqueAutomatico =
-    'No se ha podido guardar el arranque automático en este perfil.';
-  SEncabezadoRestauracionCopiaSeguridadLogon =
-    '-- RESTAURACIÓN DE COPIA DE SEGURIDAD --';
-  SMensajeLicenciaEstablecida = 'Licencia establecida.';
-  SMensajeLicenciaSinNifEmpresa =
-    'No hay NIF de empresa configurado.';
-  SFormatoMensajeCopiaDemo = 'Copia DEMO. %s';
 
 // Mientras no existe la ventana principal, la VCL asigna esta ventana
 // a la ventana oculta de la aplicacion: se queda sin boton propio en la
@@ -487,12 +492,21 @@ end;
 
 procedure TfrmLogon.btnSubirScriptClick(Sender: TObject);
 var
-  bScriptEjecutado: Boolean;
   sCredencial: string;
+begin
+  // Igual que al recuperar una copia: vale la contraseña del panel.
+  if TCoordinadorLogonRestauracionVcl.ObtenerContrasenaConexion(
+       CrearContextoLogonRestauracionVcl(Self),
+       sCredencial) then
+    SubirScript(sCredencial);
+end;
+
+procedure TfrmLogon.SubirScript(const ACredencial: string);
+var
+  bScriptEjecutado: Boolean;
   oPerfilFormulario: TPerfilConexion;
   oPerfilAdministrativo: TPerfilConexion;
 begin
-  sCredencial := InputBox_fza(SSolicitudPassBBDD, '', '');
   DescartarConfiguracionConexionPendiente;
   try
     oPerfilFormulario := CrearPerfilConexionFormulario(
@@ -502,7 +516,7 @@ begin
         oPerfilFormulario);
     ConectarPerfilTemporal(
       oPerfilAdministrativo,
-      sCredencial,
+      ACredencial,
       False);
     if ExisteEsquemaLogonUniDAC(
          FConexionLogon,
@@ -510,7 +524,7 @@ begin
     begin
       ConectarPerfilTemporal(
         oPerfilFormulario,
-        sCredencial,
+        ACredencial,
         True);
     end;
     opendialog.Title := STituloCargarScript;
@@ -593,7 +607,7 @@ begin
   pnlBBDD.Visible := False;
   Self.ClientWidth :=
     pnlButtons.Left + pnlButtons.Width + pnlButtons.Left;
-  Self.ClientHeight := pnlButtons.Top + pnlButtons.Height + pnlLogin.Top;
+  AjustarAltoVentana;
   {$IFDEF DEBUG}
     RegistroLog.RegistrarInformacion('Arrancando en modo Debug');
   {$ENDIF}
@@ -799,6 +813,30 @@ begin
            (EUniError(E).ErrorCode = 2005)));
 end;
 
+// FZ-ISSUE-2589: el instalador de MariaDB en Windows crea cuentas que
+// admiten contraseña o el usuario de Windows. Si la contraseña no vale, el
+// error que llega es el del segundo intento, escrito por Windows.
+function RechazoIdentidadWindows(E: Exception): Boolean;
+const
+  CODIGOS: array[0..4] of Cardinal = (
+    $80090303,  // SEC_E_TARGET_UNKNOWN
+    $80090308,  // SEC_E_INVALID_TOKEN
+    $8009030C,  // SEC_E_LOGON_DENIED
+    $8009030E,  // SEC_E_NO_CREDENTIALS
+    $80090311); // SEC_E_NO_AUTHENTICATING_AUTHORITY
+var
+  iCodigo: Cardinal;
+  sTexto: string;
+begin
+  Result := False;
+  for iCodigo in CODIGOS do
+  begin
+    sTexto := SysErrorMessage(iCodigo).TrimRight(['.', ' ']);
+    if (sTexto <> '') and (Pos(sTexto, E.Message) > 0) then
+      Result := True;
+  end;
+end;
+
 function TfrmLogon.MensajeErrorConexionServidor(E: Exception): string;
 var
   iCodigo: Integer;
@@ -815,13 +853,31 @@ begin
     Result := SErrorAccesoBaseLogon
   else if FaltaContrasenaBBDD(E) then
     Result := SErrorConexionSinContrasenaBBDD
-  else if (iCodigo = 1045) or (Pos('access denied', sError) > 0) then
+  else if (iCodigo = 1045) or (Pos('access denied', sError) > 0) or
+          RechazoIdentidadWindows(E) then
     Result := SErrorCredencialesLogon
   else
     Result := SErrorConexionServidorBBDD;
-  sBoton := StringReplace(btnConf.Caption, '&', '', [rfReplaceAll]);
-  Result := Result + sLineBreak + sLineBreak +
-    Format(SRevisarConexionLogon, [sBoton]);
+  // Con el panel abierto no hace falta mandar a él.
+  if not pnlBBDD.Visible then
+  begin
+    sBoton := StringReplace(btnConf.Caption, '&', '', [rfReplaceAll]);
+    Result := Result + sLineBreak + sLineBreak +
+      Format(SRevisarConexionLogon, [sBoton]);
+  end;
+end;
+
+// FZ-ISSUE-2571: los botones se nombran como se leen, en cada idioma.
+function TfrmLogon.MensajeEstructuraBBDD(const ADetalle: string): string;
+
+  function Rotulo(ABoton: TcxButton): string;
+  begin
+    Result := StringReplace(ABoton.Caption, '&', '', [rfReplaceAll]);
+  end;
+
+begin
+  Result := Format(SAvisoEstructuraBBDD, [ADetalle, Rotulo(btnConf),
+    Rotulo(btnSubirScript), Rotulo(btnRecover)]);
 end;
 
 function TfrmLogon.MensajeErrorConexionBBDD(E: Exception): string;
@@ -877,8 +933,7 @@ begin
   begin
     RegistroLog.RegistrarError('Estructura BBDD no válida: ' +
                           CheckResult.FormattedMessage);
-    ShowMessage_fza(Format(SErrorEstructuraBBDD,
-                       [CheckResult.FormattedMessage]));
+    ShowMessage_fza(MensajeEstructuraBBDD(CheckResult.FormattedMessage));
     DesactivarArranqueAutomatico;
     if not pnlBBDD.Visible then
       btnConfClick(Self);
@@ -1082,8 +1137,8 @@ begin
       begin
         RegistroLog.RegistrarError('Estructura BBDD no válida: ' +
                               CheckResult.FormattedMessage);
-        ShowMessage_fza(Format(SErrorEstructuraBBDD,
-                           [CheckResult.FormattedMessage]));
+        ShowMessage_fza(
+          MensajeEstructuraBBDD(CheckResult.FormattedMessage));
         DesactivarArranqueAutomatico;
         if not pnlBBDD.Visible then
           btnConfClick(Self);
@@ -1256,6 +1311,21 @@ begin
     FClicsEditor := 0;
 end;
 
+// FZ-ISSUE-2454: el panel de la base de datos es más alto que el acceso.
+// Durante una operación manda la barra de progreso.
+procedure TfrmLogon.AjustarAltoVentana;
+var
+  iAlto: Integer;
+begin
+  if not FEnOperacionLarga then
+  begin
+    iAlto := pnlButtons.Top + pnlButtons.Height + pnlLogin.Top;
+    if pnlBBDD.Visible and (iAlto < pnlBBDD.Top + pnlBBDD.Height) then
+      iAlto := pnlBBDD.Top + pnlBBDD.Height;
+    ClientHeight := iAlto;
+  end;
+end;
+
 procedure TfrmLogon.btnConfClick(Sender: TObject);
 begin
   if (pnlBBDD.Visible = True) then
@@ -1268,6 +1338,7 @@ begin
     pnlBBDD.Visible := True;
     ClientWidth := pnlBBDD.Left + pnlBBDD.Width + pnlButtons.Left;
   end;
+  AjustarAltoVentana;
 end;
 
 procedure TfrmLogon.BloquearPantallaOperacion;
@@ -1298,6 +1369,7 @@ end;
 procedure TfrmLogon.DesbloquearPantallaOperacion;
 begin
   FEnOperacionLarga := False;
+  FRestaurandoCopia := False;
   Screen.Cursor := crDefault;
   btnAceptar.Enabled := True;
   btnSalir.Enabled := True;
@@ -1397,6 +1469,13 @@ end;
 
 procedure TfrmLogon.MostrarBarraProgreso(const ATextoInicial: string);
 begin
+  // La barra vive en el panel de la base de datos. Desde Otros > Recuperar
+  // copia está cerrado y no se veía nada (FZ-ISSUE-2557).
+  if not pnlBBDD.Visible then
+  begin
+    FPanelAbiertoPorProgreso := True;
+    btnConfClick(Self);
+  end;
   if not FEnOperacionLarga then
   begin
     FAlturaClienteSinProgreso := ClientHeight;
@@ -1502,6 +1581,9 @@ begin
   FAlturaClienteSinProgreso := 0;
   FPpiSinProgreso := 0;
   DesbloquearPantallaOperacion;
+  if FPanelAbiertoPorProgreso and pnlBBDD.Visible then
+    btnConfClick(Self);
+  FPanelAbiertoPorProgreso := False;
 end;
 
 function TfrmLogon.PorcentajeProgreso(AValor, ATotal: Integer): Integer;
@@ -1559,13 +1641,18 @@ begin
 end;
 
 procedure TfrmLogon.SolicitarCancelarOperacionEnCurso;
+var
+  sPregunta: string;
 begin
   if FEnOperacionLarga then
   begin
+    sPregunta := SPreguntaCancelarOperacion;
+    if FRestaurandoCopia then
+      sPregunta := SPreguntaCancelarRestauracion;
     if FCancelaOperacionSolicitada then
       ShowMessage_fza(SCancelacionSolicitada)
-    else if MessageDlg_fza(SPreguntaCancelarOperacion,
-                       mtWarning, [mbYes, mbNo], 0) = mrYes then
+    else if MessageDlg_fza(sPregunta, mtWarning, [mbYes, mbNo], 0,
+                       mbNo) = mrYes then
     begin
       FCancelaOperacionSolicitada := True;
       if Assigned(FWorkerOperacion) then
@@ -1651,21 +1738,34 @@ procedure TfrmLogon.RestoreFinalizar(
   const AError: string; ALogBuffer: TStringList);
 var
   LogForm: TfrmMtoModalScriptLog;
+  sCabecera, sCancelada, sError, sHecho: string;
 begin
   FWorkerOperacion := nil;
   FCancelaOperacionSolicitada := False;
   OcultarBarraProgreso;
+  sCabecera := SEncabezadoRestauracionCopiaSeguridadLogon;
+  sCancelada := SRestauracionCancelada;
+  sError := SErrorRestaurarCopiaSeguridad;
+  sHecho := SInfoCopiaRecuperada;
+  if FEjecutandoScript then
+  begin
+    sHecho := SScriptSuccess;
+    sCabecera := SEncabezadoEjecucionScript;
+    sCancelada := SAvisoRestauracionCancelada;
+    sError := SErrorEjecutarScript;
+  end;
   if AResultado = rcsCancelada then
   begin
     if ALogBuffer <> nil then
       FreeAndNil(ALogBuffer);
-    ShowMessage_fza(SRestauracionCancelada);
+    ShowMessage_fza(sCancelada);
   end
   else
   begin
     LogForm := TfrmMtoModalScriptLog.Create(Self);
-    LogForm.LogMemo.Lines.Add(
-      SEncabezadoRestauracionCopiaSeguridadLogon);
+    if not FEjecutandoScript then
+      LogForm.Caption := STituloProgresoRecuperacionCopia;
+    LogForm.LogMemo.Lines.Add(sCabecera);
     LogForm.LogMemo.Lines.Add(
       '-------------------------------------------------');
     if ALogBuffer <> nil then
@@ -1675,11 +1775,11 @@ begin
     end;
     LogForm.Show;
     if AResultado = rcsCompletada then
-      ShowMessage_fza(SScriptSuccess)
+      ShowMessage_fza(sHecho)
     else
     begin
       RegistroLog.RegistrarError('Error en restauración: ' + AError);
-      ShowMessage_fza(Format(SErrorRestaurarCopiaSeguridad, [AError]));
+      ShowMessage_fza(Format(sError, [AError]));
     end;
   end;
   ReiniciarServiciosLogonTrasRestauracion;
@@ -1733,11 +1833,66 @@ begin
   PrepararLogon;
 end;
 
+// Lo que tendría que ejecutar el administrador del servidor para que el
+// programa arranque con esta cuenta. Si no se puede mirar no se avisa: la
+// propia recuperación dirá qué falla al conectar.
+function TfrmLogon.PermisosQueFaltan(const ACredencial: string): string;
+var
+  oConexion: TUniConnection;
+begin
+  Result := '';
+  oConexion := FFabricaConexiones.CrearConexion(nil);
+  try
+    try
+      FFabricaConexiones.ConectarTemporal(oConexion,
+        FFabricaConexiones.CrearPerfilAdministrativo(
+          CrearPerfilConexionFormulario(edtNomBD.Text)), ACredencial);
+      Result := PermisosIntegridadQueFaltan(oConexion);
+      oConexion.RemoveFromPool;
+    except
+      on E: Exception do
+        RegistroLog.RegistrarAviso(
+          'No se han podido mirar los permisos de la cuenta: ' + E.Message);
+    end;
+  finally
+    oConexion.Free;
+  end;
+end;
+
+// Conecta al servidor sin abrir ninguna base: la de destino puede no
+// existir todavía, porque la recuperación la crea.
+function TfrmLogon.ErrorConexionServidor(const ACredencial: string): string;
+var
+  oConexion: TUniConnection;
+begin
+  Result := '';
+  oConexion := FFabricaConexiones.CrearConexion(nil);
+  try
+    try
+      FFabricaConexiones.ConectarTemporal(oConexion,
+        FFabricaConexiones.CrearPerfilAdministrativo(
+          CrearPerfilConexionFormulario('')), ACredencial);
+      oConexion.RemoveFromPool;
+    except
+      on E: Exception do
+      begin
+        RegistroLog.RegistrarError(E.Message);
+        FConexionSinCredencial := ACredencial = '';
+        Result := MensajeErrorConexionServidor(E);
+      end;
+    end;
+  finally
+    oConexion.Free;
+  end;
+end;
+
 procedure TfrmLogon.PrepararWorkerRestauracion(
   AWorker: TThread);
 begin
   FCancelaOperacionSolicitada := False;
   FWorkerOperacion := AWorker;
+  // FZ-ISSUE-2570: abandonarla deja la base incompleta; un script, no.
+  FRestaurandoCopia := not FEjecutandoScript;
 end;
 
 procedure TfrmLogon.ConfigurarDialogoCopiaProtegida(
@@ -1915,23 +2070,21 @@ begin
           begin
             RegistroLog.RegistrarInformacion(
               'Administrador revalidado para restaurar una copia.');
-            if MessageDlgTextos_fza(
+            if ConfirmarRestauracion(
                  Self,
-                 Format(
-                   SPreguntaConfirmarReemplazarBase,
-                   [edtNomBD.Text,
-                    edtHostName.Text,
-                    FRutaRestauracionAdministrativa,
-                    FechaFicheroCopia(FRutaRestauracionAdministrativa)]),
-                 mtWarning,
-                 [mbYes, mbCancel],
-                 [SBotonReemplazarBase, ''],
-                 mbCancel) = mrYes then
+                 edtNomBD.Text,
+                 edtHostName.Text,
+                 FRutaRestauracionAdministrativa) then
             begin
               IniciarRestauracionAdministrativa;
             end
             else
+            begin
+              // FZ-ISSUE-2582: se cancele donde se cancele, se dice.
+              ShowMessage_fza(TextoRestauracionCancelada(
+                FRutaRestauracionAdministrativa));
               FRutaRestauracionAdministrativa := '';
+            end;
           end
           else
           begin

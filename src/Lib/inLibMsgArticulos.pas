@@ -78,6 +78,7 @@ SLeyendaAvisosBalance =
     'Stock sin movimientos: existencias sin movimientos que las justifiquen. ' +
     'Las filas rojas son diferencias para revisar, no ventas adicionales.';
   SValorTarifaAplicada = 'Aplicada';
+  SValorTarifaSinCambios = 'Sin cambios';
   SValorTarifaPrecioOrigen = 'Precio de origen';
   SValorTarifaPrecioCoste = 'Precio de coste';
   SValorTarifaPrecioDestinoActual = 'Precio de destino actual';
@@ -183,13 +184,13 @@ SLeyendaAvisosBalance =
     'No se pueden grabar dos precios para una tarifa activa en fechas ' +
     'concurrentes para el artículo/SKU %s';
   SErrorAtributoBasicoObligatorio =
-    'Indica el atributo (CO para color, TAL para talla, etc.).';
+    'Indique el atributo (CO para color, TAL para talla, etc.).';
   SErrorCodigoAtributoBasicoObligatorio =
     'El código del atributo básico es obligatorio.';
   SErrorNombreAtributoBasicoObligatorio =
     'El nombre del atributo básico es obligatorio.';
   SErrorValorColeccionAtributosObligatorio =
-    'Escribe el valor que quieres añadir a la colección.';
+    'Escriba el valor que quiere añadir a la colección.';
   SColumnaLoteDTR = 'Lote';
   SColumnaStockDTR = 'Stock (lote si se indica)';
   SErrorCantidadNegativaDTR =
@@ -207,9 +208,9 @@ SLeyendaAvisosBalance =
   SErrorFamiliaPadreIgualHija =
     '%s no puede ser padre e hijo a la vez. Revise campo Familia Padre';
   SErrorSerieInventarioNoValidaEmpresa =
-    'Selecciona una serie de inventario válida para la empresa %s.';
+    'Seleccione una serie de inventario válida para la empresa %s.';
   SErrorNumeroInventarioConLineas =
-    'Ese número de inventario ya tiene líneas grabadas. Usa otro número.';
+    'Ese número de inventario ya tiene líneas grabadas. Use otro número.';
   SErrorInventarioAlmacenTransito =
     'El almacén %s es de tránsito: solo se usa en traspasos y no se ' +
     'inventaría. Elija otro almacén.';
@@ -218,7 +219,7 @@ SLeyendaAvisosBalance =
     'consultas limitadas a su tienda.';
   SErrorContadorLineasInventarioNoInstalado =
     'No se puede reservar la línea del inventario: falta la columna ' +
-    'fza_inventarios.CONTADOR_LINEAS_INV. Ejecuta el script DESARROLLOS EN ' +
+    'fza_inventarios.CONTADOR_LINEAS_INV. Ejecute el script DESARROLLOS EN ' +
     'CURSO\inventarios_contador_lineas.sql.';
   SErrorCabeceraInventarioSinGrabarParaReserva =
     'No se puede reservar la línea: graba primero la cabecera del ' +
@@ -229,14 +230,14 @@ SLeyendaAvisosBalance =
   SErrorActualizarContadorLineasInventario =
     'No se ha podido actualizar el contador de líneas del inventario.';
   SErrorEmpresaCabeceraInventarioObligatoria =
-    'La cabecera del inventario no tiene empresa. Selecciona una empresa ' +
+    'La cabecera del inventario no tiene empresa. Seleccione una empresa ' +
     'antes de añadir líneas.';
   SErrorAlmacenCabeceraInventarioObligatorio =
-    'La cabecera del inventario no tiene almacén. Selecciona un almacén ' +
+    'La cabecera del inventario no tiene almacén. Seleccione un almacén ' +
     'antes de añadir líneas.';
   SErrorSerieCabeceraInventarioObligatoria =
-    'La cabecera del inventario no tiene serie. Vuelve a la pestaña ' +
-    'Cabecera, selecciona una serie y vuelve a intentar grabar la línea.';
+    'La cabecera del inventario no tiene serie. Vuelva a la pestaña ' +
+    'Cabecera, seleccione una serie y vuelva a intentar grabar la línea.';
   SErrorNumeroCabeceraInventarioObligatorio =
     'La cabecera del inventario no tiene número. Graba primero la cabecera ' +
     'para que el sistema asigne el número.';
@@ -246,21 +247,21 @@ SLeyendaAvisosBalance =
     'elimina la línea.';
   SPreguntaCrearSkuInventario =
     'El SKU "%s" no existe en la base de datos.' + sLineBreak + sLineBreak +
-    '¿Quieres crearlo automáticamente con los atributos seleccionados y ' +
+    '¿Quiere crearlo automáticamente con los atributos seleccionados y ' +
     'guardar la línea?' + sLineBreak + sLineBreak +
     'Sí: se crea el SKU (fza_articulos_skus + fza_atributos_sku) y se ' +
     'graba la línea.' + sLineBreak +
-    'No: no se graba. Cambia los atributos a una combinación válida o ' +
-    'pulsa "- Eliminar línea".';
+    'No: no se graba. Cambie los atributos a una combinación válida o ' +
+    'pulse "- Eliminar línea".';
   SErrorSkuInventarioNoExiste =
-    'SKU "%s" no existe. La línea no se ha grabado. Cambia los atributos o ' +
-    'elimina la línea.';
+    'SKU "%s" no existe. La línea no se ha grabado. Cambie los atributos o ' +
+    'elimine la línea.';
   SErrorEliminarLineasInventarioNoAbierto =
     'No se pueden eliminar líneas: el inventario no está ABIERTO';
   SErrorAnadirLineaCabeceraInventario =
     'No se puede añadir una línea: la cabecera del inventario no se ha ' +
     'podido grabar.' + sLineBreak + '%s' + sLineBreak +
-    'Completa los datos obligatorios de la cabecera y vuelve a intentarlo.';
+    'Complete los datos obligatorios de la cabecera y vuelva a intentarlo.';
   SErrorRecalcularInventarioNoAbierto =
     'Solo se puede recalcular un inventario en estado ABIERTO';
   SErrorAplicarInventarioNoAbierto =
@@ -268,7 +269,7 @@ SLeyendaAvisosBalance =
   SAvisoInventarioAplicadoOtroPuesto =
     'Otro puesto ya ha regularizado este inventario.';
   SErrorAplicarInventarioSinLineas =
-    'No se puede aplicar un inventario sin líneas. Añade al menos una línea ' +
+    'No se puede aplicar un inventario sin líneas. Añada al menos una línea ' +
     'con diferencia de cantidad o de coste antes de regularizar.';
   SErrorEliminarRegularizacionInventarioNoAplicado =
     'Solo se puede eliminar la regularización de un inventario APLICADO';
@@ -285,7 +286,7 @@ SLeyendaAvisosBalance =
     'No se ha podido crear el SKU %s.';
   SAvisoEdicionMovimientoAlmacen =
     'No se permite %s movimientos de almacén manualmente.' + sLineBreak +
-    'Usa el proceso correspondiente (albarán, factura, traspaso, ' +
+    'Use el proceso correspondiente (albarán, factura, traspaso, ' +
     'regularización de inventario...).';
   SErrorLineaPedidoSinArticulo =
     'La línea del pedido no tiene artículo; no se puede guardar.';
@@ -361,7 +362,7 @@ SLeyendaAvisosBalance =
   SErrorArticuloDocumentoTrabajoNoActivo =
     'No hay artículo activo para agregar.';
   SErrorArticuloDocumentoTrabajoVariosSkus =
-    'El artículo tiene varios SKUs. Selecciona una unidad concreta.';
+    'El artículo tiene varios SKUs. Seleccione una unidad concreta.';
   SErrorArticuloNoExiste =
     'No existe el artículo "%s"';
   SErrorEntradaArticuloVacia = 'Entrada vacía.';
@@ -376,7 +377,7 @@ SLeyendaAvisosBalance =
   SErrorLineasDocumentoNoEditables =
     'Las líneas de este documento no admiten cambios.';
   SAvisoArticuloRequiereSku =
-    'El artículo "%s" tiene SKUs (talla/color). Indica un SKU concreto ' +
+    'El artículo "%s" tiene SKUs (talla/color). Indique un SKU concreto ' +
     'antes de continuar.';
   SErrorArticuloVariacionSinSkusActivos =
     'El artículo "%s" no tiene tallas/colores (SKU) activos para vender.';
@@ -385,22 +386,22 @@ SLeyendaAvisosBalance =
   SErrorSkuNoPerteneceArticulo =
     'El SKU "%s" no pertenece a "%s" o no está activo.';
   SErrorLineaArticuloSesionNoSeleccionada =
-    'Selecciona o crea una línea de artículo primero.';
+    'Seleccione o cree una línea de artículo primero.';
   SErrorCodigoArticuloResolverObligatorio =
     'Falta código de artículo.';
   SErrorArticuloResolverNoExiste =
     'No existe el artículo "%s".';
   SAvisoArticuloResolverRequiereSku =
-    'El artículo "%s" tiene SKUs. Indica uno para obtener precio definitivo.';
+    'El artículo "%s" tiene SKUs. Indique uno para obtener precio definitivo.';
   STextoArticuloInactivoSesion = ' (inactivo)';
   SErrorCodigoBarrasNoNumerico =
     'El código de barras contiene caracteres no numéricos.';
   SErrorImportarImagenCodec =
     'No se puede importar %s en este equipo: falta el codec "%s".' +
     sLineBreak + sLineBreak +
-    'Instálalo gratis desde Microsoft Store y reintenta.' +
+    'Instálelo gratis desde Microsoft Store y reintente.' +
     sLineBreak + sLineBreak +
-    'Alternativa: guarda la imagen en PNG o JPG y vuelve a subirla.' +
+    'Alternativa: guarde la imagen en PNG o JPG y vuelva a subirla.' +
     sLineBreak + sLineBreak +
     'Error original: %s';
   SErrorGuardarFotoSinCodigoArticulo =
@@ -426,7 +427,7 @@ SLeyendaAvisosBalance =
   STextoParametroCarpetaFotosNube =
     '  - Carpeta de fotos (appDirFotos)';
   SErrorParametrosFotosNubeFaltantes =
-    'Configura primero estos parámetros (Parámetros de la aplicación -> ' +
+    'Configure primero estos parámetros (Parámetros de la aplicación -> ' +
     'Servicios web):' + sLineBreak + '%s';
   SErrorServidorFotosNubeHttp =
     'El servidor respondió con código %d.';
@@ -448,7 +449,7 @@ SLeyendaAvisosBalance =
     'La cantidad queda a cero. ¿Borrar la línea del SKU?';
   SAvisoSistemaTallasSuperaMaximo =
     'El sistema de tallas seleccionado tiene %d valores; el máximo admitido ' +
-    'es %d. Elige un sistema con menos tallas o reduce el conjunto antes de ' +
+    'es %d. Elija un sistema con menos tallas o reduzca el conjunto antes de ' +
     'usarlo aquí.';
   STextoParametroUrlInventarioNube =
     '  - URL general del servicio web';
@@ -457,7 +458,7 @@ SLeyendaAvisosBalance =
   STextoParametroReferenciaInventarioNube =
     '  - Referencia global de la instalación';
   SErrorParametrosInventarioNubeFaltantes =
-    'Configura primero estos parámetros (Parámetros de la aplicación -> ' +
+    'Configure primero estos parámetros (Parámetros de la aplicación -> ' +
     'Servicios web):' + sLineBreak + '%s';
   SErrorServidorInventarioNubeHttp =
     'El servidor respondió con código %d.';
@@ -468,9 +469,9 @@ SLeyendaAvisosBalance =
   SErrorArticuloCursoSinSistemaTallas =
     'El artículo en curso no tiene sistema de tallas asignado.';
   SErrorAltaSeleccionarArticuloConTallas =
-    'En alta, selecciona primero un artículo con sistema de tallas.';
+    'En alta, seleccione primero un artículo con sistema de tallas.';
   SErrorArticuloNoSeleccionadoBuscarSkusAlbaranVenta =
-    'Selecciona un artículo antes de buscar sus SKUs.';
+    'Seleccione un artículo antes de buscar sus SKUs.';
   SPreguntaGrabarAlbaranVentaCantidadCero =
     'Las líneas %s tienen cantidad 0: no mueven stock ni suman importe.' +
     sLineBreak + '¿Grabar el albarán igualmente?';
@@ -483,11 +484,11 @@ SLeyendaAvisosBalance =
   SErrorStockInsuficienteLinea =
     'No hay stock suficiente. %s';
   SErrorProveedorNoSeleccionadoBuscarArticulos =
-    'Selecciona un proveedor antes de buscar artículos.';
+    'Seleccione un proveedor antes de buscar artículos.';
   SAvisoArticuloCreadoOtroProveedor =
     'Este artículo se creó con otro proveedor';
   SErrorArticuloNoSeleccionadoElegirColor =
-    'Selecciona un artículo antes de elegir color.';
+    'Seleccione un artículo antes de elegir color.';
   SErrorArticuloSinColoresBasicosActivos =
     'El artículo "%s" no tiene colores básicos activos en sus SKUs.';
   SErrorCambiarTipoVariacionConSkus =
@@ -497,9 +498,9 @@ SLeyendaAvisosBalance =
     'El artículo debe tener asignado un "Tipo de variación" y estar ' +
     'guardado para poder generar SKUs.';
   SErrorPrecioTarifaNoSeleccionado =
-    'Selecciona primero un precio de tarifa.';
+    'Seleccione primero un precio de tarifa.';
   SErrorPrecioTarifaNoGuardado =
-    'Esta fila aún no tiene precio guardado en la tarifa. Pulsa primero ' +
+    'Esta fila aún no tiene precio guardado en la tarifa. Pulse primero ' +
     '"Añadir precio" para crear el registro.';
   SPreguntaCerrarPreciosSolapados =
     'Estas %d combinaciones ya tienen precio en el periodo elegido:' +
@@ -508,7 +509,7 @@ SLeyendaAvisosBalance =
   SAvisoPreciosSolapadosNoCreados =
     'No se han creado %d combinaciones porque ya tienen precio en ' +
     'el periodo elegido:'#13#10#13#10'%s'#13#10#13#10 +
-    'Revisa las fechas de vigencia de esos precios y vuelve a añadirlos.';
+    'Revise las fechas de vigencia de esos precios y vuelva a añadirlos.';
   SAvisoRevisionArticulo = 'Revisión requerida: %s';
   SErrorGuardarPropiedadesArticulo =
     'Error al guardar propiedades: %s';
@@ -582,23 +583,23 @@ SLeyendaAvisosBalance =
   SInfoSkusColorActualizados =
     '%d SKU con el valor de fila "%s" se han %s.';
   SErrorLineaSesionAsignarFamiliaNoSeleccionada =
-    'Añade una línea (o ponte sobre una) para asignarle familia.';
+    'Añada una línea (o póngase sobre una) para asignarle familia.';
   SErrorContadorInventarioDocumentoTrabajo =
     'El contador de inventarios no ha devuelto número para la serie %s.';
   SInfoInventarioDocumentoTrabajoCreado =
     'Inventario %s/%s creado en almacén %s con %d líneas del documento.' +
     sLineBreak +
-    'Abre Inventarios y usa "Recalcular teórico/PMP" para fijar teóricos ' +
+    'Abra Inventarios y use "Recalcular teórico/PMP" para fijar teóricos ' +
     'y costes.';
   SInfoCambioTarifasDocumentoTrabajoCreado =
     'Sesión de cambio de tarifas %d creada en BORRADOR con los artículos ' +
     'del documento.' + sLineBreak +
-    'Abre "Cambios de tarifa" para elegir tarifas, regla de cálculo y ' +
+    'Abra "Cambios de tarifa" para elegir tarifas, regla de cálculo y ' +
     'aplicar.';
   SErrorFilaDevolucionStockNoSeleccionada =
-    'Selecciona una fila antes de devolver su stock.';
+    'Seleccione una fila antes de devolver su stock.';
   SErrorArticuloDevolucionFilaNoSeleccionado =
-    'Selecciona un artículo en la fila antes de devolver su stock.';
+    'Seleccione un artículo en la fila antes de devolver su stock.';
   SErrorStockDevolucionFilaNoDisponible =
     'No hay stock positivo para el artículo/color de la fila en el almacén ' +
     'de salida.';
@@ -608,16 +609,16 @@ SLeyendaAvisosBalance =
   SInfoStockFilaDevolucionPreparado =
     'Se han preparado %d líneas de la fila con el stock actual.';
   SErrorProveedorNoSeleccionadoBuscarArticulosDevolucion =
-    'Selecciona un proveedor antes de buscar artículos.';
+    'Seleccione un proveedor antes de buscar artículos.';
   SErrorArticuloNoSeleccionadoBuscarSkusDevolucion =
-    'Selecciona un artículo antes de buscar sus SKUs.';
+    'Seleccione un artículo antes de buscar sus SKUs.';
   SErrorFotoArticuloNoActivoDescargar =
     'No hay artículo activo para descargar fotos.';
   SErrorFotoArticuloNoActivo = 'No hay artículo activo.';
   SErrorGuardarFotoArticulo =
     'No se pudo guardar la foto: %s';
   SErrorFotoSkuNoActivo =
-    'No hay SKU activo. Usa "Cambiar foto del artículo".';
+    'No hay SKU activo. Use "Cambiar foto del artículo".';
   SErrorNivelAtributosFotoNoSeleccionado =
     'No hay nivel de atributos seleccionado en el combo.';
   SPreguntaEliminarFotoActual = '¿Eliminar la foto actual?';
@@ -641,22 +642,22 @@ SLeyendaAvisosBalance =
     'Leídas %d líneas del CSV.';
   SErrorMigracionRecuentoInventariosNoAplicada =
     'La base de datos no tiene aplicada la migración de recuento remoto de ' +
-    'inventarios. Ejecuta el script DESARROLLOS EN ' +
+    'inventarios. Ejecute el script DESARROLLOS EN ' +
     'CURSO\recuento_inventarios_factuzam.sql.';
   SErrorGrabarCabeceraInventarioAutomaticamente =
     'No se ha podido grabar automáticamente la cabecera del inventario:' +
     sLineBreak + '%s' + sLineBreak + sLineBreak +
-    'Completa los datos en la pestaña Cabecera y vuelve a intentar añadir ' +
+    'Complete los datos en la pestaña Cabecera y vuelva a intentar añadir ' +
     'la línea.';
   SErrorGrabarCabeceraInventarioAutomaticamenteDetalle =
     'No se ha podido grabar automáticamente la cabecera del inventario:' +
     sLineBreak + '%s' + sLineBreak + sLineBreak +
-    'Completa los datos en la pestaña Cabecera y vuelve a entrar en ' +
+    'Complete los datos en la pestaña Cabecera y vuelva a entrar en ' +
     'Detalle.';
   SErrorGrabarLineasInventarioCambioPestana =
     'No se han podido grabar los cambios de las líneas del inventario:' +
     sLineBreak + '%s' + sLineBreak + sLineBreak +
-    'Corrige la línea o pulsa Esc para descartarla antes de cambiar de ' +
+    'Corrija la línea o pulse Esc para descartarla antes de cambiar de ' +
     'pestaña.';
   SErrorInventarioNoAbiertoEditar =
     'El inventario no está ABIERTO. No se puede editar.';
@@ -706,7 +707,7 @@ SLeyendaAvisosBalance =
   SPreguntaEliminarLineaInventario =
     '¿Eliminar la línea seleccionada?';
   SErrorEliminarRegularizacionInventarioEstado =
-    'Solo puedes eliminar la regularización de un inventario APLICADO.';
+    'Solo puede eliminar la regularización de un inventario APLICADO.';
   SPreguntaEliminarRegularizacionInventario =
     'Esto BORRARÁ todos los movimientos generados por este inventario,' +
     sLineBreak +
@@ -727,11 +728,11 @@ SLeyendaAvisosBalance =
   SErrorInventarioDebeEstarAbierto =
     'El inventario debe estar ABIERTO.';
   SErrorFamiliaInventarioNoSeleccionada =
-    'Selecciona primero una familia.';
+    'Seleccione primero una familia.';
   SPreguntaCargarFamiliaInventario =
     '¿Cargar todos los SKUs de la familia "%s" al inventario?';
   SErrorProveedorInventarioNoSeleccionado =
-    'Selecciona primero un proveedor.';
+    'Seleccione primero un proveedor.';
   SPreguntaCargarProveedorInventario =
     '¿Cargar todos los SKUs del proveedor "%s" al inventario?';
   SPreguntaCompletarInventario =
@@ -745,12 +746,12 @@ SLeyendaAvisosBalance =
     'Esto cargará TODOS los SKUs con stock al inventario, ' + sLineBreak +
     'con cantidad física = teórica. ¿Continuar?';
   SErrorInventarioNoSeleccionado =
-    'Selecciona primero un inventario.';
+    'Seleccione primero un inventario.';
   SPreguntaGuardarInventarioEnEdicion =
     'El inventario está en edición. ¿Guardar antes?';
   SPreguntaRecalcularTrasCargarBloqueInventario =
     'Se añadieron %d líneas (%d artículos distintos).' + sLineBreak +
-    '¿Quieres calcular ahora las cantidades teóricas y PMP?';
+    '¿Quiere calcular ahora las cantidades teóricas y el PMP?';
   SErrorArchivoImportacionInventarioNoExiste =
     'El archivo no existe.';
   SErrorImportacionInventarioSinDatos =
@@ -764,8 +765,8 @@ SLeyendaAvisosBalance =
   STituloIncidenciasImportacionInventario =
     'Incidencias en la importación del inventario';
   STextoIncidenciasImportacionInventario =
-    'No se ha importado ninguna línea. Corrige estas incidencias en el ' +
-    'archivo y vuelve a intentarlo:';
+    'No se ha importado ninguna línea. Corrija estas incidencias en el ' +
+    'archivo y vuelva a intentarlo:';
   SFormatoIncidenciaCantidadImportacionInventario =
     'Fila %d | SKU: "%s" | Cantidad: "%s" | Debe ser un número válido ' +
     'mayor o igual que cero.';
@@ -797,12 +798,12 @@ SLeyendaAvisosBalance =
     'Fecha y hora del recuento';
   STextoFechaHoraRecuentoInventario =
     'El Excel no incluye la fecha y hora de recuento para todas las ' +
-    'líneas. Indica el instante que se aplicará solo a las líneas sin ' +
+    'líneas. Indique el instante que se aplicará solo a las líneas sin ' +
     'ese dato.';
   SErrorRecuentoNegativo =
     'El recuento físico debe ser cero o mayor.';
   SErrorFechaHoraRecuentoInventarioNoIndicada =
-    'Indica una fecha y hora de recuento válidas.';
+    'Indique una fecha y hora de recuento válidas.';
   SEtiquetaFechaHoraRecuentoInventario =
     'Fecha y hora de recuento:';
   STextoAceptarFechaHoraRecuentoInventario = 'Aceptar';
@@ -838,8 +839,8 @@ SLeyendaAvisosBalance =
   SErrorRecogerRecuentoInventarioNoAbierto =
     'Solo se puede recoger sobre un inventario ABIERTO.';
   SInfoRecuentoInventarioRecogido =
-    'Recuento recogido: %d lecturas, %d SKUs. Revisa las físicas y APLICA ' +
-    'cuando quieras.';
+    'Recuento recogido: %d lecturas, %d SKUs. Revise las físicas y APLIQUE ' +
+    'cuando quiera.';
   SErrorRecogerRecuentoInventario = 'No se pudo recoger: %s';
   SAvisoRecuentoInventarioNoAsignados =
     '%d lectura(s) del móvil no corresponden a ningún artículo y no se ' +
@@ -851,7 +852,7 @@ SLeyendaAvisosBalance =
   STituloRevalorizacionInventario =
     'Revalorizar PMP del inventario';
   STextoRevalorizacionInventario =
-    'Selecciona las líneas y simula el cambio antes de prepararlo. Se usa ' +
+    'Seleccione las líneas y simule el cambio antes de prepararlo. Se usa ' +
     'el PMP guardado en el inventario y se comprueba de nuevo contra el ' +
     'Kardex al confirmar. La vista previa no aplica la valoración; las ' +
     'existencias solo cambiarán al pulsar Regularizar.';
@@ -868,7 +869,7 @@ SLeyendaAvisosBalance =
     'Quitar toda la selección';
   SCaptionPrepararPmpRevalorizacionInventario = 'Preparar PMP simulados';
   SInfoSimulacionPendienteRevalorizacionInventario =
-    'Pulsa Simular para actualizar la vista previa.';
+    'Pulse Simular para actualizar la vista previa.';
   SCaptionColAplicarRevalorizacionInventario = 'Aplicar';
   SCaptionColLineaRevalorizacionInventario = 'Línea';
   SCaptionColCantidadTeoricaRevalorizacionInventario = 'Uds. anteriores';
@@ -899,7 +900,7 @@ SLeyendaAvisosBalance =
   SCaptionCosteYaDevaluadoRevalorizacion =
     'El coste ya está devaluado en inventario';
   SHintCosteYaDevaluadoRevalorizacion =
-    'Marca esto cuando el PMP venga de una apreciación o depreciación de ' +
+    'Marque esto cuando el PMP venga de una apreciación o depreciación de ' +
     'inventario: la rebaja por temporada ya está en el coste y no debe ' +
     'restarse otra vez con los tramos de antigüedad.';
   SCaptionColAntiguedadRevalorizacion = 'Antig. (meses)';
@@ -934,20 +935,20 @@ SLeyendaAvisosBalance =
     'Sin serie, la factura de cada almacén lleva la suya: %s.';
   STextoAlmacenSinSerieFactura = 'ninguna';
   SErrorPorcentajeRevalorizacionInventario =
-    'Indica un porcentaje mayor que cero. En una depreciación no puede ' +
+    'Indique un porcentaje mayor que cero. En una depreciación no puede ' +
     'superar el 100 %.';
   SErrorSeleccionRevalorizacionInventario =
-    'Selecciona al menos una línea para realizar la simulación.';
+    'Seleccione al menos una línea para realizar la simulación.';
   SErrorLineaRevalorizacionInventarioNoEncontrada =
     'La línea %s ya no existe en el inventario.';
   SErrorDatosRevalorizacionInventarioCambiados =
-    'Los datos de la línea %s han cambiado desde la simulación. Vuelve a ' +
+    'Los datos de la línea %s han cambiado desde la simulación. Vuelva a ' +
     'pulsar Valorar para calcularla con las cifras actuales.';
   SErrorAplicarRevalorizacionInventario =
     'No se pudo preparar la apreciación/depreciación:' + sLineBreak + '%s';
   SInfoRevalorizacionInventarioPreparada =
-    'Se han preparado %d PMP nuevos con las cifras comprobadas. Revisa el ' +
-    'resultado y pulsa Regularizar para trasladarlos al Kardex.';
+    'Se han preparado %d PMP nuevos con las cifras comprobadas. Revise el ' +
+    'resultado y pulse Regularizar para trasladarlos al Kardex.';
   SCaptionBaseRevalorizacionInventario = 'Base del cálculo';
   SCaptionBasePrecioMedioRevalorizacionInventario = 'PMP';
   SCaptionBaseUltimaCompraRevalorizacionInventario = 'Última compra';
@@ -961,13 +962,13 @@ SLeyendaAvisosBalance =
   SAvisoSinPrecioBaseRevalorizacionInventario =
     '%d líneas tienen a 0 el precio base del cálculo (PMP o última ' +
     'compra): el porcentaje no puede revalorizarlas y su precio ' +
-    'simulado queda en 0. Revisa su coste antes de preparar los PMP.';
+    'simulado queda en 0. Revise su coste antes de preparar los PMP.';
   SAvisoLimiteRegistrosMovimientosAlmacen =
     'La selección cargaría %s registros, demasiados para mostrarlos de una ' +
     'vez.' + sLineBreak +
-    'Acota los filtros (años / almacenes) y vuelve a intentarlo.';
+    'Acote los filtros (años / almacenes) y vuelva a intentarlo.';
   SErrorArticuloNoSeleccionadoBuscarSkusPedidoVenta =
-    'Selecciona un artículo antes de buscar sus SKUs.';
+    'Seleccione un artículo antes de buscar sus SKUs.';
   SPreguntaGrabarPedidoVentaSinSku =
     'Las líneas %s tienen artículos con variaciones sin SKU asignado. ' +
     '¿Grabar de todas formas?';
@@ -1042,11 +1043,11 @@ SLeyendaAvisosBalance =
   SInfoArticulosRelacionadosStockNoDisponibles =
     'No hay otros artículos con stock para este filtrado.';
   SErrorTarifaNoSeleccionada =
-    'Selecciona primero una tarifa.';
+    'Seleccione primero una tarifa.';
   SPreguntaGuardarTarifaAntesContinuar =
     'La tarifa actual está en edición. ¿Guardar antes de continuar?';
   SErrorSesionTarifaNoSeleccionada =
-    'Selecciona o crea primero una sesión.';
+    'Seleccione o cree primero una sesión.';
   SInfoLineaSesionTarifaRecalculada = '1 línea recalculada.';
   SInfoLineasSesionTarifaRecalculadas =
     '%d líneas recalculadas.';
@@ -1075,10 +1076,10 @@ SLeyendaAvisosBalance =
   SAvisoRebajasMientrasTanto =
     'Mientras tanto hay que elegir la tarifa en cada ticket.';
   SErrorAlmacenesSoloStockAddBlock =
-    'Has activado "Solo con stock" pero no hay almacenes seleccionados en ' +
-    'la pestaña Almacenes.';
+    'Ha marcado «Sólo artículos con stock», pero no hay ningún almacén ' +
+    'marcado en la pestaña Almacenes.';
   SErrorAlmacenesVentasAddBlock =
-    'Selecciona al menos un almacén de ventas para aplicar el filtro ' +
+    'Seleccione al menos un almacén de ventas para aplicar el filtro ' +
     'de histórico de ventas.';
   SInfoArticulosYaCargadosAddBlock =
     'Todos los artículos del filtro ya están cargados. Nada que insertar.';
@@ -1100,17 +1101,30 @@ SLeyendaAvisosBalance =
   SErrorInsertarLineasInventarioAddBlock =
     'Error al insertar líneas de inventario: ';
   SErrorTarifaDestinoAddBlockNoSeleccionada =
-    'Selecciona la tarifa destino antes de previsualizar.';
+    'Seleccione la tarifa destino antes de previsualizar.';
   SErrorTarifaOrigenAddBlockNoSeleccionada =
-    'Selecciona la tarifa origen para copiar precios.';
+    'Seleccione la tarifa origen para copiar precios.';
   SErrorTarifasAddBlockCoincidentes =
     'La tarifa origen no puede ser la misma que la tarifa destino.';
   SErrorMultiploAjusteAddBlockNoValido =
-    'El multiplo del ajuste debe ser mayor que 0.';
+    'El múltiplo del ajuste debe ser mayor que 0.';
   SPreguntaConfirmarTarifaAddBlock =
     'Se van a insertar %d artículos en la tarifa "%s". ¿Continuar?';
   SInfoArticulosTarifaAddBlockAnadidos =
     '%d artículos añadidos a la tarifa correctamente.';
+  // FZ-ISSUE-2519: con un solo artículo, en singular.
+  SPreguntaConfirmarUnArticuloTarifaAddBlock =
+    'Se va a insertar 1 artículo en la tarifa "%s". ¿Continuar?';
+  SInfoArticuloTarifaAddBlockAnadido =
+    '1 artículo añadido a la tarifa correctamente.';
+  SPreguntaConfirmarUnArticuloInventarioAddBlock =
+    'Se va a añadir 1 artículo al inventario %s/%s/%s/%s.' + sLineBreak +
+    'El artículo generará una línea por cada SKU con stock>0.' +
+    sLineBreak + sLineBreak + '¿Continuar?';
+  SPreguntaConfirmarUnArticuloInventarioAddBlockTodos =
+    'Se va a añadir 1 artículo al inventario %s/%s/%s/%s.' + sLineBreak +
+    'El artículo generará una línea por cada SKU, tenga o no stock.' +
+    sLineBreak + sLineBreak + '¿Continuar?';
   SErrorInsertarTarifaAddBlock =
     'Error al insertar: ';
   SPreguntaQuitarPropiedadArticulo =
@@ -1149,10 +1163,12 @@ SLeyendaAvisosBalance =
   SErrorGuardarCambiosMargen =
     'No se han podido guardar los cambios: ';
   SErrorProveedorPrincipalCosteNoAsignado =
-    'El artículo no tiene un proveedor marcado como principal. Asigna uno ' +
+    'El artículo no tiene un proveedor marcado como principal. Asigne uno ' +
     'en la pestaña Proveedores antes de guardar el coste.';
   SPreguntaConfirmarCargaSesionTarifa =
     'Se van a cargar %d artículos en la sesión. ¿Continuar?';
+  SPreguntaConfirmarCargaUnArticuloTarifa =
+    'Se va a cargar 1 artículo en la sesión. ¿Continuar?';
   SInfoArticulosCargadosSesionTarifa =
     '%d artículos cargados en la sesión.';
   SInfoUnArticuloCargadoSesionTarifa =
@@ -1205,13 +1221,13 @@ SLeyendaAvisosBalance =
   SEtiquetaOrdenDeSku =
     'Orden de "%s":';
   SErrorValorNuevoSkuNoValido =
-    'Indica el nombre del valor y un orden entero mayor o igual que 0 ' +
+    'Indique el nombre del valor y un orden entero mayor o igual que 0 ' +
     '(10, 20, 30...).';
   SNotaOrdenGlobalValorSku =
     'ATENCIÓN: el orden %d será global y afectará a todos los artículos ' +
     'que usen este valor en el futuro.';
   SErrorDimensionSkuNoSeleccionada =
-    'Selecciona arriba la dimensión (color, talla...) a la que quieres ' +
+    'Seleccione arriba la dimensión (color, talla...) a la que quiere ' +
     'añadir el valor.';
   SInfoValorSkuYaListado =
     'El valor "%s" ya estaba en la lista de "%s". Se ha marcado para ' +
@@ -1245,7 +1261,7 @@ SLeyendaAvisosBalance =
   STituloCambiarOrdenAtributoSku =
     'Cambiar orden';
   SErrorOrdenAtributoSkuNoValido =
-    'Introduce un número entero mayor que 0.';
+    'Introduzca un número entero mayor que 0.';
   // R02 - Textos de controles de artículos en ejecución
   STituloSeleccionTarifasArticulo =
     'Seleccione Tarifas a incorporar al artículo';
@@ -1322,6 +1338,12 @@ SLeyendaAvisosBalance =
     'Para recalcularlos, crea una sesión nueva.';
   SErrorSesionTarifaAplicadaNoBorrarLineas =
     'La sesión ya está aplicada; no se pueden borrar sus líneas.';
+  SErrorTarifasCambiosSinSesionActiva =
+    'No hay ninguna sesión activa.';
+  SErrorTarifasCambiosSesionSinLineas =
+    'La sesión no tiene líneas.';
+  SErrorTarifasCambiosSesionAplicada =
+    'La sesión ya está aplicada.';
   SErrorTarifasCambiosSesionAplicadaLote =
     'La sesión ya está aplicada; no se pueden cambiar sus descuentos.';
   SCaptionMarcarTodoSesionTarifa = 'Seleccionar todo';
@@ -1329,7 +1351,7 @@ SLeyendaAvisosBalance =
   SCaptionDescomponerTarifaPorColor = 'Descomponer por color';
   SCaptionDescomponerTarifaPorTalla = 'Descomponer por talla';
   SErrorDescomponerTarifaSeleccioneLinea =
-    'Selecciona una sola línea general del artículo.';
+    'Seleccione una sola línea general del artículo.';
   SErrorDescomponerTarifaLineaNoGeneral =
     'Solo se puede descomponer la línea general del artículo.';
   SErrorDescomponerTarifaSinColores =
@@ -1339,7 +1361,7 @@ SLeyendaAvisosBalance =
   SInfoLineaTarifaSinCambios = 'El precio y el descuento ya estaban vigentes.';
   SInfoSesionTarifaSinCambios = 'La sesión no ha generado cambios en la tarifa.';
   SErrorSeleccionVaciaSesionTarifa =
-    'Selecciona al menos una línea para realizar la operación en lote.';
+    'Seleccione al menos una línea para realizar la operación en lote.';
   SCaptionDescuentoLoteSesionTarifa = 'Descuento en lote';
   STituloDescuentoLoteSesionTarifa = 'Descuento en lote';
   SPreguntaPorcentajeDescuentoLoteSesionTarifa =
@@ -1506,16 +1528,15 @@ SLeyendaAvisosBalance =
     'del recuento antes de regularizar el inventario.';
   // FZ-ISSUE-619: sobrantes de SKU sin precio medio en el almacén.
   SInfoCostesSobrantesPropuestosInventario =
-    '%d líneas con sobrante no tenían precio medio en el almacén: se ' +
-    'valoran con el coste conocido del SKU (PMP de la empresa, última ' +
-    'compra o precio de coste del artículo). Puedes cambiarlo en ' +
-    '«PMP nuevo».';
+    'Líneas con sobrante sin precio medio en el almacén: %d. Se valoran ' +
+    'con el coste conocido del SKU (PMP de la empresa, última compra o ' +
+    'precio de coste del artículo). Puede cambiarlo en «PMP nuevo».';
   SAvisoSobrantesSinCosteInventario =
-    '%d líneas con sobrante siguen sin coste: el SKU no tiene PMP en la ' +
-    'empresa, ni compras, ni precio de coste. Indica su «PMP nuevo» ' +
-    'antes de regularizar o entrarán al almacén a coste 0.';
+    'Líneas con sobrante que siguen sin coste: %d. El SKU no tiene PMP ' +
+    'en la empresa, ni compras, ni precio de coste. Indique su «PMP ' +
+    'nuevo» antes de regularizar o entrarán al almacén a coste 0.';
   SPreguntaSobrantesSinCosteInventario =
-    '%d líneas con sobrante no tienen coste («PMP nuevo» 0,00): sus ' +
+    'Líneas con sobrante sin coste («PMP nuevo» 0,00): %d. Sus ' +
     'unidades entrarán al almacén a coste 0 y bajarán el valor del ' +
     'stock.' + sLineBreak + sLineBreak +
     '¿Regularizar el inventario de todos modos?';
@@ -1740,7 +1761,7 @@ resourcestring
   SCaptionCambioCodigo =
     'Código';
   SCaptionCambioAplicacion =
-    'Aplicacion';
+    'Aplicación';
   SCaptionCambioArticulo =
     'Artículo';
   SCaptionCambioDescripcion =
@@ -1771,7 +1792,7 @@ resourcestring
   SCaptionTarifaArticuloDto = 'Descuento';
   SCaptionTarifaArticuloFinal = 'Final';
   SCaptionStockAlmacenes = 'Stock Almacenes';
-  SAvisoStockSeleccionarAlmacen = 'Selecciona uno o varios almacenes.';
+  SAvisoStockSeleccionarAlmacen = 'Seleccione uno o varios almacenes.';
   SCaptionCambioSalidaNueva =
     'Salida nueva';
   SCaptionCambioDtoNuevo =
@@ -1795,15 +1816,15 @@ resourcestring
   SCaptionPruebaPrecioCalcular =
     'Calcular precio';
   SAyudaPruebaPrecio =
-    'Calcula el precio como la caja, con tus parámetros de caja. ' +
+    'Calcula el precio como la caja, con sus parámetros de caja. ' +
     'Sin tarifa: la de un ticket sin cliente.';
   SErrorPruebaPrecioSinSku =
-    'Indica un artículo, SKU o código de barras.';
+    'Indique un artículo, SKU o código de barras.';
   SErrorPruebaPrecioNoEncontrado =
     'No se encuentra "%s".';
   SErrorPruebaPrecioRequiereSku =
     'El artículo "%s" tiene precios por SKU, talla o color: ' +
-    'indica el SKU completo.';
+    'indique el SKU completo.';
   SPruebaPrecioArticulo =
     'Artículo: %s · SKU: %s · %s';
   SPruebaPrecioTarifaTicket =
@@ -1868,7 +1889,7 @@ resourcestring
     '¿Eliminar el periodo %d «%s»? Es el último: sus líneas vuelven a ' +
     'la sesión, que deja de ser por periodos.';
   SErrorPeriodoTarifaNoSeleccionado =
-    'Selecciona un periodo.';
+    'Seleccione un periodo.';
   SErrorPeriodoTarifaSinFechas =
     'El periodo %d necesita fecha desde y fecha hasta.';
   SErrorPeriodoTarifaFechasInvertidas =
@@ -2443,13 +2464,13 @@ resourcestring
   SLeyendaDiferenciaEntreAlmacenesBalance =
     'Un +1 en un almacén y un -1 en otro es normal al devolver en otra ' +
     'tienda: sumando los almacenes queda en cero. Si no queda en cero, ' +
-    'revisa las facturas y los movimientos del artículo.';
+    'revise las facturas y los movimientos del artículo.';
   SLeyendaStockSinMovimientosBalance =
     'Stock sin movimientos: existencias que no tienen movimientos que ' +
     'las justifiquen. Las filas rojas son diferencias para revisar, no ' +
     'ventas adicionales.';
   SErrorPruebaPrecioFaltaColor =
-    '«%s» vale para todos los colores de esa talla. Escribe el SKU con ' +
+    '«%s» vale para todos los colores de esa talla. Escriba el SKU con ' +
     'su color, por ejemplo ARTÍCULO/COLOR/TALLA.';
   SPreguntaAplicarSesionTarifaIncluidas =
     'Se aplicarán a la tarifa destino los precios de la rejilla (%d ' +
@@ -2483,6 +2504,109 @@ resourcestring
     'Exist. final';
   SInfoTallaSinVarianteTarifa =
     '%s - el artículo no la tiene';
+  SAvisoBusquedaSinArticulo =
+    'No hay ningún artículo que abrir. Cambie los criterios y vuelva a ' +
+    'buscar.';
+  SPreguntaSinFiltrosAddBlock =
+    'No hay ningún filtro marcado (familias, proveedores, propiedades, ' +
+    'ventas ni fecha de alta): la lista traerá todos los ' +
+    'artículos.' + sLineBreak +
+    '¿Continuar?';
+  SCaptionArticuloCoincideFiltro =
+    '1 artículo coincide con el filtro';
+  SInfoLineaSesionTarifaAplicada =
+    '1 línea aplicada.';
+  SPreguntaAplicarLineaSesionTarifaIncluida =
+    'Se aplicará a la tarifa destino el precio de la rejilla (1 línea, ' +
+    'la marcada en «Incluir en tarifa»). ¿Continuar?';
+  SErrorGrabarColeccionAntesValores =
+    'Grabe primero los datos de la colección antes de modificar sus valores.';
+  SErrorValorRepetidoColeccion =
+    'Ese valor ya está incluido en la colección.';
+  SErrorColeccionValoresOtroAtributo =
+    'La colección contiene valores de otro atributo. ' +
+    'Elimine primero sus valores antes de cambiar el atributo.';
+  SErrorAtributoColeccionObligatorio =
+    'Indique el atributo de la colección antes de añadir valores.';
+  SErrorColeccionEnUso =
+    'La colección está en uso: tiene artículos asignados o SKU con ' +
+    'sus valores. No se puede borrar; desactívela en su lugar.';
+  SErrorValorColeccionEnUso =
+    'Hay SKU que usan este valor. No se puede quitar de la colección.';
+  SAvisoPmpInventarioNoPermitido =
+    'Sin permiso para ver costes no puede cargar precios medios. ' +
+    'Deje la columna de PMP nuevo vacía e importe el recuento de nuevo.';
+  SCaptionIncluirEnTarifaCambios = 'Incluir en tarifa';
+  SPreguntaCalcularLineasIncluidas =
+    'No hay filas marcadas. ¿Calcular las %d líneas incluidas que ' +
+    'cumplen el filtro actual?';
+  SAvisoLineaSinProveedorPrincipal =
+    'El artículo de la línea no tiene proveedor principal.';
+  SAvisoLineaSinFamilia = 'El artículo de la línea no tiene familia.';
+  SPreguntaCalcularLineaIncluida =
+    'No hay filas marcadas. ¿Calcular la única línea incluida que ' +
+    'cumple el filtro actual?';
+  SErrorInventarioConLineasNormales =
+    'Este inventario ya tiene líneas de una carga normal. Cargue los ' +
+    'negativos en un inventario nuevo.';
+  SErrorInventarioDeSoloNegativos =
+    'Este inventario es de solo negativos. Haga la carga normal en un ' +
+    'inventario nuevo.';
+  SErrorInventarioSoloNegativosSinScript =
+    'Falta el script 20261007_inventario_solo_negativos.sql: sin él la ' +
+    'regularización no respetaría la carga de solo negativos.';
+  SErrorIdentidadCodigoLote =
+    'El código requiere un SKU y un lote válido.';
+  SErrorOrigenLineaManualDTR =
+    'Indique el almacén del documento para poder guardar la línea ' +
+    'manual.';
+  SErrorSkuYaEnOrigenDTR =
+    'El SKU %s ya figura en el almacén %s para el mismo lote. ' +
+    'Modifique la cantidad de la línea existente.';
+  SErrorPoliticaSinValorNoValida =
+    'Política no admitida para artículos sin valor de propiedad: %s';
+  SErrorPropiedadCondicionNoValida =
+    'La propiedad debe existir, estar activa y ser de tipo LISTA';
+  SErrorTarifaCondicionNoExiste =
+    'La tarifa seleccionada ya no existe';
+  SErrorTarifaCondicionObligatoria =
+    'Seleccione una tarifa antes de guardar la condición de descuento';
+  SErrorValorCondicionNoPertenece =
+    'El valor %d no está activo o no pertenece a la propiedad %s';
+  SCaptionExcluirArticulosYaEnTarifa =
+    'Excluir artículos ya en la tarifa';
+  STituloPropiedadPorColor =
+    '%s por color';
+  STituloPropiedadPorSku =
+    '%s por SKU';
+  SInfoSkuMargenNoDisponible =
+    '(sin SKU)';
+  SCaptionProveedorFiltroArticulos =
+    'Proveedor';
+  SCaptionTemporadaFiltroArticulos =
+    'Temporada';
+  STituloFiltroDemasiadosArticulos =
+    'Demasiados artículos - acotar la carga';
+  SMovimientoSkuResultado =
+    '1 movimiento';
+  SMovimientosSkuAyuda =
+    'E = entrada   S = salida';
+  SMovimientosSkuResultado =
+    '%d movimientos';
+  SPreguntaRecalcularTrasCargarUnaLineaInventario =
+    'Se añadió 1 línea (1 artículo).' + sLineBreak +
+    '¿Quiere calcular ahora las cantidades teóricas y el PMP?';
+  SPreguntaRecalcularTrasCargarUnArticuloInventario =
+    'Se añadieron %d líneas (1 artículo).' + sLineBreak +
+    '¿Quiere calcular ahora las cantidades teóricas y el PMP?';
+  SNotaCargaInventarioConStock =
+    'Se añadirá una línea por cada SKU con stock>0 en el almacén del ' +
+    'inventario. Al terminar se ofrece calcular las cantidades ' +
+    'teóricas y el PMP.';
+  SNotaCargaInventarioTodos =
+    'Se añadirá una línea por cada SKU, tenga o no stock en el almacén ' +
+    'del inventario. Al terminar se ofrece calcular las cantidades ' +
+    'teóricas y el PMP.';
 
 implementation
 

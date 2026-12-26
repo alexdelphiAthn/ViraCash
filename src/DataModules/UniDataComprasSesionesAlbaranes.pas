@@ -41,7 +41,7 @@ uses
   UniDataComprasSesionesArticulos, UniDataComprasSesionesColores,
   UniDataComprasSesionesDocumentosComun, UniDataComprasSesionesOperaciones,
   UniDataPedidosCompraAlbaranComun, UniDataPedidosCompraPendientes,
-  inLibTrazabilidad;
+  UniDataImpuestosRepositorio, inLibTrazabilidad;
 
 const
   // F-LOTEC-013: líneas del albarán creado sin lote de artículos trazables.
@@ -299,8 +299,8 @@ begin
   end;
 end;
 
-// Rellena los % IVA en la CABECERA del albaran desde vi_ivas_empresa
-// (resuelve el IVA por defecto del grupo de la empresa de la cabecera).
+// Rellena los % IVA en la CABECERA del albaran con el tipo vigente en su
+// fecha para la zona de la empresa (FZ-ISSUE-2279), como el alta manual.
 // El INSERT inicial deja esos campos a 0; la sesion aporta el tipo efectivo,
 // pero los porcentajes se resuelven desde el IVA de cabecera.
 procedure AsignarIvaCabeceraAlbaranCompra(AConn: TUniConnection;
@@ -313,9 +313,10 @@ begin
     q.Connection := AConn;
     q.SQL.Text :=
       'UPDATE fza_albaranes_compra C ' +
-      '  JOIN vi_ivas_empresa V ' +
-      '    ON V.CODIGO_EMP_EMP = C.CODIGO_EMP_ALBC ' +
-      '   AND V.ESDEFAULT_IVA_IVAGRP = ''S'' ' +
+      '  JOIN fza_ivas V ' +
+      '    ON V.CODIGO_IVA = ' + SQL_CODIGO_IVA_COMPRA_INI +
+      'C.CODIGO_EMP_ALBC' + SQL_CODIGO_IVA_COMPRA_MED +
+      'IFNULL(C.FECHA_ALBC, CURRENT_DATE)' + SQL_CODIGO_IVA_COMPRA_FIN +
       '   SET C.CODIGO_IVA_ALBC      = V.CODIGO_IVA, ' +
       '       C.PORCENTAJE_IVAN_ALBC = CASE WHEN ' +
       'IFNULL(C.ESIVA_EXENTO_INTRACOMUNITARIO_ALBC, ''N'') = ''S'' THEN 0 ' +

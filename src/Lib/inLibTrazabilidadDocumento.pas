@@ -74,7 +74,8 @@ implementation
 uses
   System.Classes, cxCalendar, cxEdit, cxButtonEdit, cxGridTableView,
   cxCustomData, cxGridCustomTableView,
-  inLibArticulosValidadorIntf, inLibMsgTrazabilidad, inLibLecturaGs1Pendiente;
+  inLibArticulosValidadorIntf, inLibDesplegableRaton, inLibMsgTrazabilidad,
+  inLibLecturaGs1Pendiente;
 
 const
   // Medidas a 96 ppp.
@@ -158,7 +159,7 @@ begin
   oBoton := TBotonElegirLote.Create(AColumna);
   oBoton.FVista := AVista;
   oBoton.FElegir := AElegir;
-  AColumna.PropertiesClass := TcxButtonEditProperties;
+  AColumna.PropertiesClass := TBotonRatonEditProperties;
   TcxButtonEditProperties(AColumna.Properties).OnButtonClick :=
     oBoton.Pulsado;
 end;

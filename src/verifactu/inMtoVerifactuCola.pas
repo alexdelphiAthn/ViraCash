@@ -12,8 +12,8 @@
 {    Cola de envíos Verifactu.                                                 }
 {    Consulta del estado de fza_verifactu_cola (pendientes, enviadas y         }
 {    errores del envío de registros de facturación a la AEAT). La cola la      }
-{    alimenta el sistema (inLibVerifactuCola): aquí solo se edita el estado    }
-{    (e intentos / próximo intento) en el grid, sin insertar ni borrar filas   }
+{    alimenta el sistema (inLibVerifactuCola): aquí solo se editan los         }
+{    intentos y el próximo intento en el grid, sin insertar ni borrar filas    }
 {    y sin ficha de detalle. Ctrl+Alt+F / Ctrl+Mayús+F y el botón lateral      }
 {    "Ir a Documento" saltan a la factura, normal o simplificada, resuelta     }
 {    automáticamente según su TIPO_FAC.                                        }
@@ -74,6 +74,7 @@ type
     FAfterRefreshPrevio: TDataSetNotifyEvent;
     procedure RefrescarColaActiva(Sender: TObject);
     procedure AnadirColumnaSistema;
+    procedure BloquearEstado;
     procedure CargarFueraDePlazo;
     procedure TablaAfterOpen(DataSet: TDataSet);
     procedure TablaAfterRefresh(DataSet: TDataSet);
@@ -89,12 +90,17 @@ type
 implementation
 
 uses
+  dxCoreGraphics,
   inLibWin, inLibShowMto, UniDataDestinoFacturaRepositorio,
   inLibMsgVerifactu, inLibColaEnviarYa, inLibColaEnviarYaVcl,
   inLibColasSenal, UniDataColaEnviarYa, inLibVerifactu,
-  inLibVerifactuTipos;
+  inLibVerifactuTipos, System.Math;
 
 {$R *.dfm}
+
+const
+  // Márgenes de la celda de la columna Sistema, a escala del 100 %.
+  MARGEN_SISTEMA = 12;
 
 procedure ForceReferenceToClass(C: TClass); begin end;
 
@@ -132,8 +138,8 @@ begin
   dmmVerifactuCola := tdmDataModule as TdmVerifactuCola;
   pkFieldName := 'ID_VFCOLA';
   // La cola la alimenta el sistema (inLibVerifactuCola.EncolarFactura) y el
-  // data module solo define SQLUpdate (estado / intentos / próximo intento):
-  // no se permite insertar ni borrar filas a mano, solo editar el estado.
+  // data module solo define SQLUpdate (intentos / próximo intento): no se
+  // permite insertar ni borrar filas a mano, ni cambiar el estado.
   nvNavegador.Buttons.Insert.Visible := False;
   nvNavegador.Buttons.Append.Visible := False;
   nvNavegador.Buttons.Delete.Visible := False;
@@ -160,6 +166,8 @@ begin
   FEstiloFueraDePlazo := TcxStyle.Create(Self);
   FEstiloFueraDePlazo.TextColor := clRed;
   cxGrdDBTabPrin.Styles.OnGetContentStyle := VistaGetContentStyle;
+  cxGrdDBTabPrinESTADO_VFCOLA.HeaderHint :=
+    SAvisoEstadoColaVerifactuSoloLectura;
   if dsTablaG.DataSet <> nil then
   begin
     FAfterOpenPrevio := dsTablaG.DataSet.AfterOpen;
@@ -169,6 +177,7 @@ begin
     if dsTablaG.DataSet.Active then
     begin
       AnadirColumnaSistema;
+      BloquearEstado;
       CargarFueraDePlazo;
     end;
   end;
@@ -201,9 +210,25 @@ begin
     oColumna.HeaderHint := Format(SAvisoColaSiiFueraDePlazo,
       [ParametrosApp.GetInt('appSiiDiasAvisoPlazo', 3)]);
     oColumna.Options.Editing := False;
-    oColumna.Width := 90;
+    // La columna nace con la pantalla ya escalada y su ancho no seguía
+    // la escala: al 125 % cortaba «VERIFACTU» (FZ-ISSUE-2541).
+    oColumna.Width := Max(Round(90 * cxGrdPrincipal.ScaleFactor),
+      cxTextWidth(cxGrdPrincipal.Font, 'VERIFACTU') +
+      Round(MARGEN_SISTEMA * cxGrdPrincipal.ScaleFactor));
     oColumna.Index := cxGrdDBTabPrinTIPO_OPERACION_VFCOLA.Index + 1;
   end;
+end;
+
+procedure TfrmMtoVerifactuCola.BloquearEstado;
+var
+  oEstado: TField;
+begin
+  // FZ-ISSUE-2539: una fila solo pasa a ENVIADA cuando Hacienda la acepta.
+  // El estado lo cambian el proceso de envío y «Enviar ya», nunca la
+  // rejilla; tampoco lo graba el SQLUpdate del módulo de datos.
+  oEstado := dsTablaG.DataSet.FindField('ESTADO_VFCOLA');
+  if oEstado <> nil then
+    oEstado.ReadOnly := True;
 end;
 
 procedure TfrmMtoVerifactuCola.CargarFueraDePlazo;
@@ -223,6 +248,7 @@ begin
   if Assigned(FAfterOpenPrevio) then
     FAfterOpenPrevio(DataSet);
   AnadirColumnaSistema;
+  BloquearEstado;
   CargarFueraDePlazo;
 end;
 
@@ -250,22 +276,11 @@ begin
 end;
 
 procedure TfrmMtoVerifactuCola.btnIrADocumentoClick(Sender: TObject);
-var
-  sSerie, sNumero, sCall: string;
-  ds: TDataSet;
 begin
   inherited;
-  ds := dsTablaG.DataSet;
-  if (ds <> nil) and ds.Active and (not ds.IsEmpty) then
-  begin
-    sSerie  := ds.FieldByName('SERIE_FAC_VFCOLA').AsString;
-    sNumero := ds.FieldByName('NUMERO_FAC_VFCOLA').AsString;
-    sCall := ResolverCallFactura(
-      CrearResolutorDestinoFacturaUniDAC(ConexionPrincipal),
-      sNumero,
-      sSerie);
-    ShowMto(Self.Owner, sCall, sNumero + ',' + sSerie);
-  end;
+  AbrirFacturaDataSet(Self.Owner,
+    CrearResolutorDestinoFacturaUniDAC(ConexionPrincipal),
+    dsTablaG.DataSet, 'SERIE_FAC_VFCOLA', 'NUMERO_FAC_VFCOLA');
 end;
 
 procedure TfrmMtoVerifactuCola.btnEnviarYaClick(Sender: TObject);

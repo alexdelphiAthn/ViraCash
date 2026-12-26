@@ -184,6 +184,7 @@ type
     procedure CreateWnd; override;
     procedure DestroyWnd; override;
   public
+    procedure AvisarSinFila; override;
     function CloseQuery: Boolean; override;
     function IsShortCut(var Message: TWMKey): Boolean; override;
     constructor Create(
@@ -265,6 +266,7 @@ begin
   FRepositoriosDocumentos := ADependencias.Documentos;
   FResolverArticulos := ADependencias.ResolverArticulos;
   inherited Create(AOwner);
+  ExigirFilaSeleccionada := True;
 end;
 
 destructor TfrmMtoBusquedaDatos.Destroy;
@@ -328,6 +330,17 @@ begin
     ShowMto(AOwner, 'Articulos', sCodigoArt);
 end;
 
+// FZ-ISSUE-2419: F12 sin resultados cerraba la búsqueda sin decir nada.
+procedure TfrmMtoBusquedaDatos.AvisarSinFila;
+begin
+  if not FBuscando then
+  begin
+    ShowMessage_fza(SAvisoBusquedaSinArticulo);
+    if edtValor.CanFocus then
+      edtValor.SetFocus;
+  end;
+end;
+
 // TfrmMtoGen.FormClose pone a nil dsTablaG.DataSet, y ese OnClose corre
 // dentro de ShowModal: quien abre esta ventana ya no puede leer la fila
 // elegida al recuperar el control. Se guarda aqui, que es lo ultimo que
@@ -350,7 +363,6 @@ end;
 // códigos de barras. Sin esto pasa al campo siguiente (FZ-ISSUE-2302).
 function TfrmMtoBusquedaDatos.IsShortCut(var Message: TWMKey): Boolean;
 begin
-  Result := False;
   if (Message.CharCode = VK_RETURN) and
      (KeyDataToShiftState(Message.KeyData) = []) and
      edtValor.Focused then

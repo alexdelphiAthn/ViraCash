@@ -41,16 +41,10 @@ implementation
 
 uses
   System.StrUtils, System.Variants, inLibPermisosAdmin,
-  UniDataPermisosAdminRepositorio, inLibErroresBBDD;
+  UniDataPermisosAdminRepositorio, inLibErroresBBDD,
+  inLibMsgConfiguracion;
 
 {$R *.dfm}
-
-resourcestring
-  SValorPermisoInvalido = 'El valor del permiso debe ser S o N.';
-  SSujetoPermisoInvalido =
-    'Elige un usuario o grupo existente, o selecciona Todos.';
-  SCodigoPermisoInvalido = 'Elige un código de permiso de la lista.';
-  SPermisoRepetido = 'El permiso «%s» ya existe para «%s».';
 
 function CodigoEstructurado(const ACodigo: string): Boolean;
 begin
@@ -86,7 +80,7 @@ begin
         'WHERE USUARIO_USU = :U) OR EXISTS (SELECT 1 FROM ' +
         'fza_usuarios_grupos WHERE GRUPO_USUGRP = :G)',
         [ASujeto, ASujeto])) then
-    raise EValidacionBBDD.Create(SSujetoPermisoInvalido);
+    raise EValidacionBBDD.Create(SErrorSujetoPermisoNoValido);
 end;
 
 procedure TdmPermisosGrupo.unqryTablaGBeforePost(DataSet: TDataSet);
@@ -98,18 +92,18 @@ begin
   Codigo := DataSet.FieldByName('CODIGO_PERM');
   Valor := DataSet.FieldByName('VALOR_PERM');
   if (Valor.AsString <> 'S') and (Valor.AsString <> 'N') then
-    raise EValidacionBBDD.Create(SValorPermisoInvalido);
+    raise EValidacionBBDD.Create(SErrorValorPermisoNoValido);
   ValidarSujeto(Sujeto.AsString);
   if not CodigoEstructurado(Codigo.AsString) or
      not MatchText(Codigo.AsString, FCodigos) then
-    raise EValidacionBBDD.Create(SCodigoPermisoInvalido);
+    raise EValidacionBBDD.Create(SErrorCodigoPermisoNoValido);
   ClaveNueva := (DataSet.State = dsInsert) or
     not SameText(Sujeto.AsString, VarToStr(Sujeto.OldValue)) or
     not SameText(Codigo.AsString, VarToStr(Codigo.OldValue));
   if ClaveNueva and ExisteFila('SELECT 1 FROM fza_permisos ' +
     'WHERE USUARIO_GRUPO_PERM = :S AND CODIGO_PERM = :C',
     [Sujeto.AsString, Codigo.AsString]) then
-    raise EValidacionBBDD.CreateFmt(SPermisoRepetido,
+    raise EValidacionBBDD.CreateFmt(SErrorPermisoRepetido,
       [Codigo.AsString, Sujeto.AsString]);
   inherited;
 end;
@@ -149,7 +143,8 @@ begin
         ValidarSujeto(Sujeto);
         Clave := Sujeto + #9 + Codigo;
         if Claves.IndexOf(Clave) >= 0 then
-          raise EValidacionBBDD.CreateFmt(SPermisoRepetido, [Codigo, Sujeto]);
+          raise EValidacionBBDD.CreateFmt(SErrorPermisoRepetido,
+            [Codigo, Sujeto]);
         Claves.Add(Clave);
         unqryTablaG.Next;
       end;

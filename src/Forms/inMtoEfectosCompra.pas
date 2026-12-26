@@ -91,9 +91,6 @@ end;
 
 {$R *.dfm}
 
-resourcestring
-  STituloRegistrarPagoEfectoCompra = 'Efecto %d - pendiente %.2f';
-
 procedure ForceReferenceToClass(C: TClass); begin end;
 
 function TfrmMtoEfectosCompra.PuedeAccionMto(

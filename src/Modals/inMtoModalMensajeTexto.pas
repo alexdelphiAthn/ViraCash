@@ -59,17 +59,12 @@ implementation
 
 uses
   inLibMensajesVcl,
+  inLibMsgComun,
   inLibPosicionFormulario,
   System.SysUtils,
   System.UITypes,
   Vcl.Clipbrd,
   Vcl.Dialogs;
-
-resourcestring
-  SErrorCopiarTextoPortapapeles =
-    'No se pudo copiar el texto al portapapeles: %s';
-  SBotonCancelarMensajeTexto = 'Cancelar';
-  SBotonEnviarMensajeTexto = 'Enviar';
 
 procedure TfrmModalMensajeTexto.btnCopiarClick(Sender: TObject);
 begin

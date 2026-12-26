@@ -35,12 +35,16 @@ implementation
 
 uses
   Winapi.Windows,
+  Winapi.Messages,
+  Winapi.DwmApi,
   System.Classes,
+  System.Generics.Collections,
   System.IOUtils,
   System.JSON,
   System.Net.HttpClient,
   System.Net.Mime,
   System.SysUtils,
+  System.Types,
   System.Zip,
   Vcl.Forms,
   Vcl.Graphics,
@@ -65,6 +69,7 @@ const
   cMaximoLogAdjunto = 8 * 1024 * 1024;
   cMaximoCopiaAdjunta = 200 * 1024 * 1024;
   cPrintWindowContenidoCompleto = 2;
+  cEsperaDibujoVentana = 2000;
 
 type
   TServicioEnvioErrores = class(
@@ -78,6 +83,8 @@ type
     FRepositorioDatosEmpresa: IRepositorioDatosEmpresaError;
     FRepositorioErroresEnvios: IRepositorioErroresEnvios;
     function CapturarPantallazo: string;
+    procedure PintarVentana(AVentana: HWND; ADestino: TBitmap;
+      const AZona: TRect);
     function CopiarLogReciente(const ARutaOrigen: string): string;
     function CrearRutaTemporal(const AExtension: string): string;
     function LeerRespuesta(const AContenido: string;
@@ -199,60 +206,144 @@ begin
     'ViraCash_Error_' + sIdentificador + AExtension);
 end;
 
+// Lo que se ve de la ventana: Windows cuenta también el borde invisible
+// con el que se cambia de tamaño. DWM no aplica la escala de la pantalla:
+// si sus medidas se salen de la ventana, están en otra escala y no valen.
+function ZonaVisible(AVentana: HWND): TRect;
+var
+  rVisible: TRect;
+begin
+  GetWindowRect(AVentana, Result);
+  if Succeeded(DwmGetWindowAttribute(AVentana, DWMWA_EXTENDED_FRAME_BOUNDS,
+    @rVisible, SizeOf(rVisible))) and (not rVisible.IsEmpty) and
+     Result.Contains(rVisible) then
+    Result := rVisible;
+end;
+
+// Solo ventanas de ViraCash que se estén viendo. Las transparentes al
+// ratón son sombras y resplandores.
+function AnotarVentanaVisible(AVentana: HWND; ALista: LPARAM): BOOL; stdcall;
+var
+  iProceso: DWORD;
+begin
+  GetWindowThreadProcessId(AVentana, iProceso);
+  if (iProceso = GetCurrentProcessId) and IsWindowVisible(AVentana) and
+     (not IsIconic(AVentana)) and
+     (GetWindowLongPtr(AVentana, GWL_EXSTYLE) and WS_EX_TRANSPARENT = 0) and
+     (not ZonaVisible(AVentana).IsEmpty) then
+    TList<HWND>(ALista).Add(AVentana);
+  Result := True;
+end;
+
+// Una imagen de un solo color no enseña nada. Se comparan los octetos de
+// tres en tres (24 bits) y se deja en cuanto hay uno distinto.
+function EsImagenLisa(AImagen: TBitmap): Boolean;
+var
+  aFila, aPrimera: PByte;
+  iFila, iOcteto: Integer;
+begin
+  Result := True;
+  iFila := 0;
+  aPrimera := nil;
+  if (AImagen.Width > 0) and (AImagen.Height > 0) then
+    aPrimera := AImagen.ScanLine[0];
+  while Result and Assigned(aPrimera) and (iFila < AImagen.Height) do
+  begin
+    aFila := AImagen.ScanLine[iFila];
+    iOcteto := 0;
+    while Result and (iOcteto < AImagen.Width * 3) do
+    begin
+      Result := aFila[iOcteto] = aPrimera[iOcteto mod 3];
+      Inc(iOcteto);
+    end;
+    Inc(iFila);
+  end;
+end;
+
+procedure TServicioEnvioErrores.PintarVentana(AVentana: HWND;
+  ADestino: TBitmap; const AZona: TRect);
+var
+  oVentana: TBitmap;
+  rVentana, rVisible: TRect;
+  iResultado: DWORD_PTR;
+begin
+  rVisible := ZonaVisible(AVentana);
+  GetWindowRect(AVentana, rVentana);
+  oVentana := TBitmap.Create;
+  try
+    oVentana.PixelFormat := pf24bit;
+    oVentana.SetSize(rVentana.Width, rVentana.Height);
+    // FZ-ISSUE-2505: nunca se copia de la pantalla, que enseñaría también
+    // las ventanas de otros programas que estén encima. Si Windows no la
+    // imprime, se dibuja ella misma. El lienzo se bloquea porque la VCL
+    // suelta los que están libres al acabar cada mensaje.
+    // FZ-ISSUE-2547: con el contenido completo, algunos Windows responden
+    // que sí y devuelven la ventana en blanco. Se mira lo que ha salido.
+    oVentana.Canvas.Lock;
+    try
+      if not (ImprimirVentana(AVentana, oVentana.Canvas.Handle,
+        cPrintWindowContenidoCompleto) and not EsImagenLisa(oVentana)) and
+         not (ImprimirVentana(AVentana, oVentana.Canvas.Handle, 0) and
+              not EsImagenLisa(oVentana)) then
+        SendMessageTimeout(AVentana, WM_PRINT,
+          WPARAM(oVentana.Canvas.Handle),
+          PRF_CHILDREN or PRF_CLIENT or PRF_ERASEBKGND or PRF_NONCLIENT,
+          SMTO_ABORTIFHUNG, cEsperaDibujoVentana, @iResultado);
+    finally
+      oVentana.Canvas.Unlock;
+    end;
+    BitBlt(ADestino.Canvas.Handle, rVisible.Left - AZona.Left,
+      rVisible.Top - AZona.Top, rVisible.Width, rVisible.Height,
+      oVentana.Canvas.Handle, rVisible.Left - rVentana.Left,
+      rVisible.Top - rVentana.Top, SRCCOPY);
+  finally
+    FreeAndNil(oVentana);
+  end;
+end;
+
+// FZ-ISSUE-2481: todas las ventanas abiertas, una sobre otra como en la
+// pantalla. La principal sola es el menú y minimizada no enseña nada.
 function TServicioEnvioErrores.CapturarPantallazo: string;
 var
-  Bitmap: TBitmap;
-  DCVentana: HDC;
-  Formulario: TCustomForm;
-  Png: TPngImage;
-  Rectangulo: TRect;
-  bCapturado: Boolean;
+  oCaptura: TBitmap;
+  oPng: TPngImage;
+  oVentanas: TList<HWND>;
+  rZona: TRect;
+  i: Integer;
 begin
   Result := '';
-  Formulario := Application.MainForm;
-  if Assigned(Formulario) and
-     IsWindow(Formulario.Handle) and
-     GetWindowRect(Formulario.Handle, Rectangulo) then
-  begin
-    Bitmap := TBitmap.Create;
-    Png := TPngImage.Create;
-    try
-      Bitmap.PixelFormat := pf24bit;
-      Bitmap.SetSize(
-        Rectangulo.Right - Rectangulo.Left,
-        Rectangulo.Bottom - Rectangulo.Top);
-      bCapturado := ImprimirVentana(
-        Formulario.Handle,
-        Bitmap.Canvas.Handle,
-        cPrintWindowContenidoCompleto);
-      if not bCapturado then
-      begin
-        DCVentana := GetDC(0);
-        try
-          bCapturado := BitBlt(
-            Bitmap.Canvas.Handle,
-            0,
-            0,
-            Bitmap.Width,
-            Bitmap.Height,
-            DCVentana,
-            Rectangulo.Left,
-            Rectangulo.Top,
-            SRCCOPY);
-        finally
-          ReleaseDC(0, DCVentana);
-        end;
-      end;
-      if bCapturado then
-      begin
+  oVentanas := TList<HWND>.Create;
+  try
+    // EnumWindows las da de delante a atrás.
+    EnumWindows(@AnotarVentanaVisible, LPARAM(oVentanas));
+    rZona := TRect.Empty;
+    for i := 0 to oVentanas.Count - 1 do
+      if i = 0 then
+        rZona := ZonaVisible(oVentanas[i])
+      else
+        rZona := TRect.Union(rZona, ZonaVisible(oVentanas[i]));
+    rZona := TRect.Intersect(rZona, Screen.DesktopRect);
+    if not rZona.IsEmpty then
+    begin
+      oCaptura := TBitmap.Create;
+      oPng := TPngImage.Create;
+      try
+        oCaptura.PixelFormat := pf24bit;
+        oCaptura.Canvas.Brush.Color := clGray;
+        oCaptura.SetSize(rZona.Width, rZona.Height);
+        oCaptura.Canvas.FillRect(Rect(0, 0, rZona.Width, rZona.Height));
+        for i := oVentanas.Count - 1 downto 0 do
+          PintarVentana(oVentanas[i], oCaptura, rZona);
+        oPng.Assign(oCaptura);
         Result := CrearRutaTemporal('.png');
-        Png.Assign(Bitmap);
-        Png.SaveToFile(Result);
+        oPng.SaveToFile(Result);
+      finally
+        FreeAndNil(oPng);
+        FreeAndNil(oCaptura);
       end;
-    finally
-      FreeAndNil(Png);
-      FreeAndNil(Bitmap);
     end;
+  finally
+    FreeAndNil(oVentanas);
   end;
 end;
 
@@ -294,6 +385,7 @@ function TServicioEnvioErrores.Preparar(
   const AClaseError, AMensajeError,
   ADetalleError: string): TEvidenciaError;
 begin
+  Result := Default(TEvidenciaError);
   Result.InstanteError := Now;
   Result.ClaseError := AClaseError;
   Result.MensajeError := AMensajeError;
@@ -515,7 +607,8 @@ procedure TServicioEnvioErrores.AnadirArchivos(
   AFormulario: TMultipartFormData;
   const AEvidencia: TEvidenciaError);
 begin
-  if FileExists(AEvidencia.RutaPantallazo) then
+  if not AEvidencia.SinPantallazo and
+     FileExists(AEvidencia.RutaPantallazo) then
   begin
     AFormulario.AddFile(
       'pantallazo',
@@ -529,7 +622,7 @@ begin
       AEvidencia.RutaCopiaSeguridad,
       'application/zip');
   end
-  else if FileExists(AEvidencia.RutaLog) then
+  else if not AEvidencia.SinLog and FileExists(AEvidencia.RutaLog) then
   begin
     AFormulario.AddFile(
       'log',

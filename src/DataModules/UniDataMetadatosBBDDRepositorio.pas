@@ -29,13 +29,8 @@ implementation
 uses
   inLibMsgComun,
   System.SysUtils, Data.DB,
-  inLibPlanEjecucionMariaDB, inLibProteccionDatosFacturacion;
-
-resourcestring
-  SErrorMariaDbSinPlanEjecucion =
-    'MariaDB no ha devuelto un plan de ejecución';
-  SErrorMariaDbPlanEjecucionVacio =
-    'MariaDB ha devuelto un plan de ejecución vacío';
+  inLibPlanEjecucionMariaDB, inLibProteccionDatosFacturacion,
+  inLibMsgSql;
 
 type
   TCatalogoMetadatosBBDDUniDAC = class(

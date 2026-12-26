@@ -152,6 +152,7 @@ uses
   inLibSerieTokenizada in 'src\Lib\inLibSerieTokenizada.pas',
   inLibCifrado in 'src\Lib\inLibCifrado.pas',
   inLibCifradoCopias in 'src\Lib\inLibCifradoCopias.pas',
+  inLibClaveUsuario in 'src\Lib\inLibClaveUsuario.pas',
   inLibComandoCopiaSeguridad in 'src\Lib\inLibComandoCopiaSeguridad.pas',
   inMtoComandoCopiaSeguridad in 'src\Core\inMtoComandoCopiaSeguridad.pas',
   inLibComandoRecalculosStock in 'src\Lib\inLibComandoRecalculosStock.pas',
@@ -208,6 +209,10 @@ uses
   UniDataMedidasCliente in 'src\DataModules\UniDataMedidasCliente.pas',
   inMtoModalMedidasCliente in 'src\Modals\inMtoModalMedidasCliente.pas',
   inMtoModalImpMedidasCliente in 'src\Modals\inMtoModalImpMedidasCliente.pas',
+  inLibDireccionesCliente in 'src\Lib\inLibDireccionesCliente.pas',
+  UniDataDireccionesCliente in 'src\DataModules\UniDataDireccionesCliente.pas',
+  inMtoModalDireccionesCliente in 'src\Modals\inMtoModalDireccionesCliente.pas',
+  inMtoDialogoPdfInforme in 'src\Modals\inMtoDialogoPdfInforme.pas',
   inLibDibujoMedidas in 'src\Lib\inLibDibujoMedidas.pas',
   inLibMsgVentas in 'src\Lib\inLibMsgVentas.pas',
   inLibMsgCompras in 'src\Lib\inLibMsgCompras.pas',
@@ -956,6 +961,7 @@ uses
     'src\Lib\inLibProcesoGeneradorEnMarcha.pas',
   inLibWebView2Loader in 'src\Lib\inLibWebView2Loader.pas',
   inLibMensajesVcl in 'src\Lib\inLibMensajesVcl.pas',
+  inLibLineasEtiquetasVcl in 'src\Lib\inLibLineasEtiquetasVcl.pas',
   DelphiZXIngQRCode in 'src\Lib3par\DelphiZXIngQRCode.pas',
   uDJMSepa in 'src\Lib3par\uDJMSepa.pas',
   uDJMSepa1914XML in 'src\Lib3par\uDJMSepa1914XML.pas',
@@ -1591,6 +1597,8 @@ uses
   inLibClienteTraspasosEmpresa in 'src\Lib\inLibClienteTraspasosEmpresa.pas',
   UniDataClienteTraspasosEmpresaRepositorio in 'src\DataModules\UniDataClienteTraspasosEmpresaRepositorio.pas',
   UniDataFacturaRecibidaInterna in 'src\DataModules\UniDataFacturaRecibidaInterna.pas',
+  UniDataEfectosCompraGeneracion in 'src\DataModules\UniDataEfectosCompraGeneracion.pas',
+  UniDataSaldoEmpresas in 'src\Caja\DataModules\Proformas\UniDataSaldoEmpresas.pas',
   UniDataFacturasProformaRepositorio in 'src\Caja\DataModules\Proformas\UniDataFacturasProformaRepositorio.pas',
   UniDataFacturasProforma in 'src\Caja\DataModules\Proformas\UniDataFacturasProforma.pas' {dmFacturasProforma: TdmFacturasProforma},
   inMtoFacturasProforma in 'src\Caja\Forms\Proformas\inMtoFacturasProforma.pas' {frmMtoFacturasProforma},
@@ -1850,10 +1858,7 @@ begin
     Include(JclStackTrackingOptions, stStack);
     Include(JclStackTrackingOptions, stStaticModuleList);
     JclStartExceptionTracking;
-    TdxDiacriticStringOptions.ComparisonMode :=
-      TdxDiacriticStringComparisonMode.Insensitive;
-    TdxDiacriticStringOptions.NormalizationMode :=
-      TdxDiacriticStringNormalizationMode.System;
+    ActivarBusquedaSinAcentos;
     Application.Initialize;
     Application.DefaultFont.Name := NombreFuenteInterfaz;
     Application.DefaultFont.Height := -15;

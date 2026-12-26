@@ -43,8 +43,8 @@ resourcestring
   SCaptionHojaRutaTransito =
     'Hoja de ruta';
   STextoAyudaHojaRuta =
-    'Indique el viaje y marque sus cargas. Una hoja de ruta y un ' +
-    'albarán por origen y destino.';
+    'Indique el viaje, marque sus cargas y ordénelas con «Subir» y ' +
+    '«Bajar». Una hoja de ruta y un albarán por origen y destino.';
   SErrorHojaRutaSinCargas =
     'No hay mercancía pendiente en este almacén de tránsito.';
   SErrorHojaRutaSinTransito =
@@ -86,7 +86,7 @@ resourcestring
   SEstadoSolicitudNoAplica = 'NO APLICA';
   SEstadoSolicitudCancelada = 'CANCELADA';
   SEstadoSolicitudCerrada = 'CERRADA';
-  SEstadoSolicitudReposicion = 'REPOSICION';
+  SEstadoSolicitudReposicion = 'REPOSICIÓN';
   SEstadoSolicitudRechazada = 'RECHAZADA';
   SCaptionModoSolicitudPendiente = 'Pendiente';
   SCaptionModoSolicitudAuto = 'Auto';
@@ -128,7 +128,7 @@ resourcestring
   SErrorOperacionCajaNoEncontrada =
     'No se ha encontrado la operación en la caja especificada.';
   SErrorCuentaClienteCajaCambiada =
-    'La cuenta del cliente ha cambiado. Vuelve a cargarla con F2.';
+    'La cuenta del cliente ha cambiado. Vuelva a cargarla con F2.';
   STituloOperacionesCajaStock = 'Operaciones de caja';
   SErrorConexionOperacionesCajaSkuNoDisponible =
     'No hay una conexión disponible para la consulta.';
@@ -218,24 +218,24 @@ resourcestring
   SErrorContextoSesionTraspasoNoConfigurado =
     'No se ha configurado el contexto de sesión del módulo de traspasos.';
   SErrorSkuTraspasoIncompleto =
-    'El artículo "%s" no tiene el SKU completo (elige color/talla). SKU: "%s"';
+    'El artículo "%s" no tiene el SKU completo (elija color/talla). SKU: "%s"';
   SErrorSkuTraspasoNoDisponible =
-    'El SKU "%s" del artículo "%s" no existe o está inactivo. Revisa el ' +
-    'catálogo o, si procede de una solicitud, deniega la línea.';
+    'El SKU "%s" del artículo "%s" no existe o está inactivo. Revise el ' +
+    'catálogo o, si procede de una solicitud, deniegue la línea.';
   SErrorArticuloSkuTraspasoNoCoincide =
     'La línea del artículo "%s" no corresponde al SKU "%s" (artículo real ' +
-    '"%s"). Borra la línea y vuelve a introducirlo.';
+    '"%s"). Borre la línea y vuelva a introducirlo.';
   SInfoFechaStockTraspaso = 'Disponibilidad a fecha de caja: %s';
   SErrorStockTraspasoInsuficiente =
     'No hay stock suficiente en el almacén origen (%s):' + sLineBreak + '%s';
   SErrorLineasTraspasoNoDisponibles =
     'No hay líneas que traspasar.';
   SErrorAlmacenDestinoTraspasoNoSeleccionado =
-    'Selecciona el almacén destino.';
+    'Seleccione el almacén destino.';
   SErrorAlmacenesTraspasoCoincidentes =
     'Origen y destino no pueden ser el mismo almacén.';
   SErrorAlmacenOrigenReposicionNoSeleccionado =
-    'Selecciona el almacén origen de la reposición.';
+    'Seleccione el almacén origen de la reposición.';
   SErrorRangoVentasReposicionNoValido =
     'El intervalo de ventas debe tener fecha y hora válidas y el inicio ' +
     'debe ser anterior al final.';
@@ -244,22 +244,22 @@ resourcestring
   SErrorLineasSolicitudTraspasoNoDisponibles =
     'No hay líneas que solicitar.';
   SErrorAlmacenOrigenSolicitudNoSeleccionado =
-    'Selecciona el almacén al que solicitas.';
+    'Seleccione el almacén al que solicita.';
   SErrorSolicitudTraspasoMismoAlmacen =
-    'No puedes solicitarte a ti mismo.';
+    'No puede solicitarse a sí mismo.';
   SErrorFacturaAbonarNoVigente =
     'No hay una factura vigente inequívoca para abonar esta venta. ' +
-    'Comprueba la factura que sustituyó al ticket y su estado.';
+    'Compruebe la factura que sustituyó al ticket y su estado.';
   SErrorDevolucionDocumentoSustituido =
-    'Esta venta tiene una factura que la sustituye. Vuelve a cargar la ' +
+    'Esta venta tiene una factura que la sustituye. Vuelva a cargar la ' +
     'devolución para abonar la factura vigente.';
   SErrorSolicitudTraspasoNoCargada =
     'No hay solicitud cargada que denegar.';
   SErrorLineaSolicitudTraspasoNoActualizada =
     'No se ha podido actualizar la línea "%s" de la solicitud %s/%s.';
   SErrorImpresoraTicketsCajaNoConfigurada =
-    'No hay impresora de tickets configurada en parámetros ' +
-    '(vgerDefPrinter); no se puede abrir el cajón.';
+    'No se ha abierto el cajón: esta caja no tiene impresora de tickets. ' +
+    'Se elige en Parámetros de Caja, en «Nombre impresora de tickets».';
   SErrorContextoImpresoraCajaNoProporcionado =
     'No se ha proporcionado el contexto para la impresora de caja.';
   SErrorReferenciaPagoCajaNoIndicada =
@@ -307,13 +307,13 @@ resourcestring
   SErrorHoraCajaNoValida =
     'Hora no válida. Use HH:MM.';
   SErrorUbicacionCajaBuscarOperacionesNoAsignada =
-    'No hay empresa/almacén/caja asignados. Selecciona una caja antes de ' +
+    'No hay empresa/almacén/caja asignados. Seleccione una caja antes de ' +
     'buscar operaciones.';
   SErrorUbicacionCajaArqueoNoAsignada =
-    'No hay empresa/almacén/caja asignados. Selecciona una caja antes de ' +
+    'No hay empresa/almacén/caja asignados. Seleccione una caja antes de ' +
     'hacer arqueo.';
   SErrorUbicacionCajaTraspasoNoAsignada =
-    'No hay empresa/almacén/caja asignados. Selecciona una caja antes de ' +
+    'No hay empresa/almacén/caja asignados. Seleccione una caja antes de ' +
     'hacer traspasos.';
   SErrorRectificacionCajaNoAdmiteBorrador =
     'Cierre esta rectificación con un ticket rectificativo.';
@@ -380,7 +380,7 @@ resourcestring
   SAvisoLimiteOperacionesCaja =
     'La selección cargaría %s registros, demasiados para mostrarlos de una ' +
     'vez.' + sLineBreak +
-    'Acota los filtros (años / almacenes) y vuelve a intentarlo.';
+    'Acote los filtros (años / almacenes) y vuelva a intentarlo.';
   SErrorOperacionCajaExportarNoSeleccionada =
     'No hay ninguna operación seleccionada para exportar.';
   SErrorSkuVentaCajaNoExiste =
@@ -446,7 +446,7 @@ resourcestring
   SErrorEmpleadoCajaNoEncontrado =
     'No se encontró ningún empleado válido.';
   SErrorEmpleadoVentaCajaNoIndicado =
-    'Indica el empleado que atiende la venta antes de cobrar.';
+    'Indique el empleado que atiende la venta antes de cobrar.';
   SErrorUsuarioNoVigenteCaja =
     'Su usuario está desactivado o no tiene grupo, y no puede vender ni ' +
     'cobrar.' + sLineBreak + 'Avise a un administrador.';
@@ -481,13 +481,13 @@ resourcestring
   SInfoSolicitudTraspasoEnviada =
     'Solicitud %s/%s enviada.';
   SErrorEmpleadoTraspasoNoIndicado =
-    'Indica el empleado responsable del traspaso.';
+    'Indique el empleado responsable del traspaso.';
   SErrorEmpleadoTraspasoNoEncontrado =
     'Empleado no encontrado: %s';
   SErrorSolicitudTraspasoAtenderNoCargada =
     'Carga primero una solicitud (botón Cargar solicitud).';
   SErrorMotivoLineasTraspasoNoIndicado =
-    'Indica el motivo en las líneas que no sirves enteras (a 0 o por ' +
+    'Indique el motivo en las líneas que no sirve enteras (a 0 o por ' +
     'debajo de lo pedido).';
   SInfoSolicitudTraspasoAtendida =
     'Solicitud atendida. Traspaso %s grabado.';
@@ -1091,7 +1091,7 @@ resourcestring
   // FZ-ISSUE-352: ventas preparadas con la app (F4 ▸ Importar venta).
   SCaptionImportarVentaAppCaja = 'Importar venta de web';
   SErrorVentaAppVentaNoNueva =
-    'Abre una venta nueva para importar la venta de la app.';
+    'Abra una venta nueva para importar la venta de la app.';
   SErrorVentaAppYaCargada =
     'Esta venta de la app ya está cargada en el TPV. Grábala o vacía ' +
     'las líneas para importar otra.';
@@ -1099,8 +1099,8 @@ resourcestring
     'Deja vacía la venta antes de importar una de la app.';
   SInfoVentaAppSinPendientes = 'No hay ventas de la app pendientes.';
   SErrorVentaAppSinConexion =
-    'No se han podido consultar las ventas de la app. Comprueba la ' +
-    'conexión a Internet y vuelve a intentarlo.' + sLineBreak +
+    'No se han podido consultar las ventas de la app. Compruebe la ' +
+    'conexión a Internet y vuelva a intentarlo.' + sLineBreak +
     sLineBreak + '%s';
   SPreguntaVentaAppImportar =
     'Venta %d de %d:' + sLineBreak + '%s' + sLineBreak + sLineBreak +
@@ -1110,7 +1110,7 @@ resourcestring
   SErrorVentaAppNingunaLinea =
     'No se ha podido cargar ninguna línea de la venta de la app:';
   SInfoVentaAppCargada =
-    'Venta de la app cargada (%d líneas). Revisa las líneas y cobra: se ' +
+    'Venta de la app cargada (%d líneas). Revise las líneas y cobre: se ' +
     'dará por recogida al grabar el ticket; si no se graba, sigue ' +
     'pendiente.';
   SAvisoVentaAppLineasOmitidas =
@@ -1127,7 +1127,7 @@ resourcestring
     'cargada sin grabar:' + sLineBreak + '%s' + sLineBreak +
     'Seguirá reservada para este TPV.';
   SDetalleStockLoteTraspasoInsuficiente =
-    '  %s, lote %s: pides %s, hay %s';
+    '  %s, lote %s: pide %s, hay %s';
   SCaptionHoyCalendarioCaja = 'Hoy';
   STituloMisPeticionesTraspaso = 'Mis peticiones';
   SCaptionAtajoMisPeticionesTraspaso = 'May+F7';
@@ -1223,8 +1223,8 @@ resourcestring
   SBotonCancelarPeticion = 'Cancelar petición';
   SPreguntaCancelarPeticion = '¿Cancelar la petición %s/%s?';
   SErrorCancelarPeticion =
-    'Solo puedes cancelar peticiones de tu almacén que sigan pendientes ' +
-    'y no se hayan servido. Actualiza la lista y comprueba su estado.';
+    'Solo puede cancelar peticiones de su almacén que sigan pendientes ' +
+    'y no se hayan servido. Actualice la lista y compruebe su estado.';
   SInfoPeticionCancelada = 'Petición cancelada.';
   SErrorSolicitudTraspasoNoPendiente =
     'La solicitud ya no está pendiente o no corresponde a estos almacenes.';
@@ -1638,7 +1638,8 @@ resourcestring
   SDetalleReposicionYaPedida =
     '%s: cantidad %s en %s';
   SCaptionPromocionesPublicadas =
-    'Promociones publicadas: se aplican en caja';
+    'Promociones publicadas. En cada ticket se descuenta solo una: la ' +
+    'que más rebaja';
   SInfoSinPromocionesPublicadas =
     'No hay ninguna promoción publicada';
   SDetallePromocionPublicada =
@@ -1668,7 +1669,8 @@ resourcestring
   SAyudaAsistentePromocion =
     'Lleva 3 y paga 2: 3, 2 y 100 %. Segunda unidad a mitad de precio: ' +
     '2, 1 y 50 %. Rebaja del 20 %: 1, 0 y 20 %. El descuento se aplica ' +
-    'a las unidades más baratas. A continuación elegirá los artículos.';
+    'a las unidades más baratas. En cada ticket se descuenta solo una ' +
+    'promoción, la que más rebaja. A continuación elegirá los artículos.';
   SBotonArticulosAsistentePromocion =
     'Elegir artículos…';
   SErrorNombrePromocionVacio =
@@ -1684,6 +1686,288 @@ resourcestring
   SPreguntaPublicarPromocion =
     'La promoción «%s» se ha guardado. ¿Desea publicarla para que se ' +
     'aplique en caja?';
+  SAvisoClienteConCarnet =
+    '%s tiene carnet de puntos. Lea el carnet para que esta compra ' +
+    'sume puntos.';
+  SCaptionCarnetLeido =
+    'carnet leído';
+  SCaptionCarnetSinLeer =
+    'carnet sin leer';
+  SCaptionRetirarCarnet =
+    'Retirar carnet';
+  SAvisoCarnetVacio =
+    'El campo está vacío. Escriba el carnet nuevo o pulse «Retirar ' +
+    'carnet» para quitar el actual.';
+  SPreguntaSustituirCarnet =
+    '%s ya tiene el carnet %s. Si sigue, pasará a usar el %s y el ' +
+    'anterior dejará de valer. ¿Cambiarlo?';
+  SPreguntaRetirarCarnet =
+    'El carnet %s de %s dejará de valer. Los puntos y los vales se ' +
+    'conservan, pero para usarlos hará falta asociar otro carnet. ' +
+    '¿Retirarlo?';
+  SAvisoCarnetRetirado =
+    '%s ya no tiene carnet.';
+  SPreguntaEmitirValeCarnet =
+    'Se va a crear un vale nuevo para %s (cliente %s). Gasta %s puntos ' +
+    'y vale %s €. ¿Crearlo?';
+  SAvisoValeCarnetPendiente =
+    '%s (cliente %s) ya tiene un vale sin gastar, con un saldo de %s ' +
+    '€. No se crea otro: se muestra ese.';
+  SAvisoValeCarnetSinTicket =
+    'Con esta compra se ha creado un vale de %s € para %s. Como no se ' +
+    'imprime el ticket, puede imprimir el vale en TPV > Emitir o ' +
+    'consultar vale del carnet.';
+  SCaptionBultosHojaRuta =
+    'Bultos';
+  SCaptionTotalViajeHojaRuta =
+    'Total de unidades del viaje';
+  SCaptionBultosViajeHojaRuta =
+    'Bultos del viaje';
+  STextoPagoCorregido =
+    'corregido';
+  SVigenciaPromocionDesde =
+    'desde el %s';
+  SVigenciaPromocionHasta =
+    'hasta el %s';
+  SVigenciaPromocionEntre =
+    'del %s al %s';
+  SVigenciaPromocionFutura =
+    '%s: todavía no se aplica';
+  SVigenciaPromocionTerminada =
+    '%s: ya ha terminado';
+  SVigenciaPromocionPropia =
+    'con fechas en su código';
+  SAvisoCajonVentaSinImpresora =
+    'La venta ya está cobrada y guardada; no hay que ' +
+    'repetirla.' + sLineBreak +
+    'No se ha abierto el cajón porque esta caja no tiene impresora de ' +
+    'tickets. Se elige en Parámetros de Caja, en «Nombre impresora de ' +
+    'tickets».';
+  SErrorLineaVentaSinDescripcion =
+    'Falta la descripción del artículo %s.' + sLineBreak +
+    'Escríbala o pulse Escape para deshacer los cambios de la línea.';
+  SErrorTransitoDestinoTaras =
+    'A un almacén de taras se traspasa directamente, sin pasar por un ' +
+    'tránsito.' + sLineBreak +
+    'Desmarque «Usar almacén de tránsito» o elija otro almacén destino.';
+  SErrorDejarCuentaSinClienteAsignado =
+    'No se puede dejar en cuenta sin cliente asignado.';
+  SErrorClienteNoPermiteDejarCuenta =
+    'El cliente no tiene permitido dejar cantidades en cuenta.';
+  SErrorLimiteCreditoExcedido =
+    'Límite de crédito excedido.' + sLineBreak +
+    'Deuda actual: %m' + sLineBreak +
+    'Nueva deuda: %m' + sLineBreak +
+    'Límite: %m';
+  SErrorImporteValeNoPositivo =
+    'El importe del vale no puede ser cero o menor que cero.';
+  SErrorDejarImporteCuentaSinCliente =
+    'No se puede dejar importe en cuenta sin cliente.';
+  SErrorClienteNoPermiteImporteCuenta =
+    'El cliente no permite dejar cantidades en cuenta.';
+  SErrorDevolucionIncompleta =
+    'Devolución incompleta. Falta por devolver al cliente: %m';
+  SErrorDevolucionExcesiva =
+    'Se devuelve más de lo debido. Sobran: %m';
+  SErrorDevolucionExcesivaVale =
+    'Se devuelve más de lo debido. Sobran: %m' + sLineBreak +
+    'Lo pagado con vale en el ticket de origen (%m) se devuelve en vale.';
+  SErrorPagoNoIndicado = 'No se ha indicado ningún pago.';
+  SErrorApartadoSinEntregaCuenta =
+    'Para apartar prendas el cliente tiene que dejar algo a cuenta.';
+  SErrorApartadoSinContacto =
+    'Indique el nombre de quien aparta las prendas.';
+  SAdvertenciaCobroIncompleto =
+    'Cobro incompleto. Pendiente: %m' + sLineBreak +
+    'Para dejar el pendiente en cuenta, pulse A cuenta / crédito (F7).';
+  SErrorLimitePagoEfectivo =
+    'No se puede cobrar en efectivo %m.' + sLineBreak + sLineBreak +
+    'La Ley 7/2012 (art. 7, en la redacción de la Ley 11/2021) prohíbe ' +
+    'pagar en efectivo operaciones de %m o más cuando una de las partes ' +
+    'es empresario o profesional.' + sLineBreak + sLineBreak +
+    'El efectivo en euros no puede llegar a %m: cobre el resto (%m como ' +
+    'mínimo) con tarjeta, transferencia u otra forma de pago.';
+  SNombreHojaOperacionesCaja = 'Operaciones de caja';
+  STituloListadoOperacionesCaja = 'OPERACIONES DE CAJA';
+  SEtiquetaPeriodoOperacionesCaja = 'Periodo:';
+  SEtiquetaHastaOperacionesCaja = 'a';
+  SEtiquetaUbicacionOperacionesCaja = 'Empresa / almacén / caja:';
+  SColOperacionOperacionesCaja = 'Operación';
+  SColFechaOperacionesCaja = 'Fecha';
+  SColTipoOperacionesCaja = 'Tipo';
+  SColEmpleadoOperacionesCaja = 'Empleado';
+  SColClienteOperacionesCaja = 'Cliente';
+  SColSerieOperacionesCaja = 'Serie';
+  SColFacturaOperacionesCaja = 'Factura';
+  SColConceptoOperacionesCaja = 'Concepto';
+  SColImporteOperacionesCaja = 'Importe';
+  SSinOperacionesCaja = 'Sin operaciones en el periodo';
+  STotalOperacionesCaja = 'TOTAL (%d operaciones)';
+  SFormatoNombreArchivoOperacionCaja = 'Operacion_Caja_%s_%s_%s_%s';
+  SNombreHojaExcelGenerica = 'Hoja';
+  SNombreHojaResumenOperacionCaja = 'Resumen';
+  STituloResumenOperacionCaja = 'OPERACIÓN DE CAJA';
+  SMensajeSinOperacionCajaSeleccionada = 'Sin operación seleccionada';
+  SNombreHojaDetalleOperacionCaja = 'Operación';
+  STituloDetalleOperacionCaja = 'Detalle de operación';
+  SNombreHojaPagosOperacionCaja = 'Pagos';
+  STituloPagosOperacionCaja = 'Pagos de la operación';
+  SNombreHojaValesOperacionCaja = 'Vales';
+  STituloValesOperacionCaja = 'Vales de la operación';
+  SNombreHojaMovimientosOperacionCaja = 'Movimientos';
+  STituloMovimientosOperacionCaja = 'Movimientos de almacén';
+  SNombreHojaClienteOperacionCaja = 'Cliente';
+  STituloClienteOperacionCaja = 'Cliente de la operación';
+  SNombreHojaDepositosOperacionCaja = 'Depósitos';
+  STituloDepositosOperacionCaja = 'Depósitos de la operación';
+  SNombreHojaBorradorOperacionCaja = 'Borrador';
+  STituloBorradorOperacionCaja = 'Cabecera del borrador';
+  SNombreHojaLineasBorradorOperacionCaja = 'Líneas borrador';
+  STituloLineasBorradorOperacionCaja = 'Líneas del borrador';
+  SDescripcionGuardarPrecargaOperacionesCaja = 'Guardar precarga';
+  STituloValesPendientesCorte = 'Vales pendientes a fecha de corte';
+  STituloCuadreValesCorte = 'Saldo de vales a fecha de corte';
+  SCaptionIncluirValesCanjeados = 'Incluir también los vales ya canjeados';
+  SCaptionEmpresaEmisoraVale = 'Empresa emisora';
+  SCaptionImporteEmitidoVales = 'Emitido';
+  SCaptionImporteCanjeadoVales = 'Canjeado';
+  SCaptionLugarCanjeVale = 'Canjeado en';
+  SFechaSaldoVales = 'Fecha de corte';
+  SFechaSaldoValesInvalida = 'Introduzca una fecha de corte válida.';
+  SEmisionDesdeSaldoVales = 'Emisión desde (opcional)';
+  SEmisionHastaSaldoVales = 'Emisión hasta (opcional)';
+  STodosAlmacenesSaldoVales = 'Todos los almacenes';
+  SErrorFechaEmisionValesInvalida =
+    'Introduzca fechas de emisión válidas (dd/mm/aaaa).';
+  SErrorRangoEmisionValesInvalido =
+    'La emisión desde debe ser anterior o igual a hasta.';
+  SEmisionDesdeResumen = 'Emisión desde';
+  SEmisionHastaResumen = 'Emisión hasta';
+  SAlmacenesSaldoValesResumen = 'Almacenes emisores';
+  SCaptionValeSaldoVales = 'Vale';
+  SFechaEmisionVale = 'Fecha de emisión';
+  SNombreHojaSaldoVales = 'Vales';
+  SAlmacenSaldoVales = 'Almacén emisor';
+  SImporteSaldoVales = 'Saldo pendiente';
+  STotalesSaldoVales = 'Totales por almacén';
+  STituloVentaPendienteCaja =
+    'Venta %d pendiente';
+  SCaptionFechaVentaCaja =
+    'Fecha de venta';
+  SPreguntaAbrirVentasOtraFecha =
+    'Hoy es %s. ¿Desea abrir Ventas con fecha %s?';
+  SErrorReabrirSoloUltimoArqueo =
+    'Solo se puede reabrir el último cierre de esta caja. Actualice la lista.';
+  SErrorMotivoReaperturaArqueo =
+    'Indique el motivo de la reapertura del cierre.';
+  SErrorPreparacionArqueoNoValida =
+    'El arqueo no está preparado para su grabación.';
+  SErrorFormaPagoCajaUsada = 'La forma de pago %s tiene cobros o arqueos. ' +
+    'Puede desactivarla para conservar su historial.';
+  SErrorFormaPagoCajaDuplicada =
+    'Ya existe la forma de pago %s. Elija otro código.';
+  SErrorComisionFormaPagoNegativa =
+    'El porcentaje de comisión debe ser cero o positivo.';
+  SErrorRecepcionSinUnidades =
+    'Indique alguna unidad recibida, deteriorada o perdida.';
+  SErrorCargaTransitoModificada =
+    'El saldo de la carga ha cambiado. Vuelva a abrir la recepción.';
+  SErrorCantidadLineaStockTraspaso =
+    'La cantidad de %s (%s) supera el stock del origen (%s).';
+  SDetalleStockTraspasoInsuficiente =
+    '  %s: pide %s, hay %s'#13#10;
+  // FZ-ISSUE-1022
+  SErrorNumeroTraspasoOcupado =
+    'No hay número libre en la serie %s para el traspaso %s: ' +
+    'revise su contador.';
+  SAvisoTraspasoOcupado =
+    'No se ha grabado el traspaso porque coincide con otra operación. ' +
+    'Vuelva a intentar la grabación.';
+  SAvisoDocumentoPropuestaModificado =
+    'El documento de trabajo ha cambiado. Revise el reparto antes de ' +
+    'confirmar la propuesta.';
+  SAvisoPropuestaDesfasadaCerrada =
+    'El documento de trabajo ha cambiado. Se ha cerrado la parte pendiente ' +
+    'de la propuesta y se ha liberado su reserva. Revise el reparto.';
+  SErrorEdicionSolicitudTraspasoNoAutorizada =
+    'Solo un administrador puede modificar una solicitud del histórico.';
+  SErrorAltaSolicitudTraspasoNoPermitida =
+    'El histórico no permite crear solicitudes de traspaso.';
+  SErrorBorradoSolicitudTraspasoNoPermitido =
+    'El histórico no permite eliminar solicitudes de traspaso.';
+  SErrorCampoSolicitudTraspasoNoEditable =
+    'El campo %s no se puede modificar desde el histórico.';
+  SDetalleCierreArqueoHist = 'Arqueo %s    Empresa %s    Tienda %s    Caja %s' +
+    sLineBreak + 'Del %s al %s    Vendedor %s' +
+    sLineBreak + 'Retirada %s    Fondo %s    Diferencia %s';
+  STituloReabrirArqueo = 'Reabrir el último arqueo';
+  SPedirMotivoReabrirArqueo = 'Motivo para reabrir el cierre %s';
+  SPreguntaReabrirArqueo =
+    '¿Reabrir el cierre %s de la tienda %s, caja %s? ' +
+    'Se liberarán las operaciones, se eliminará el recuento y se ' +
+    'anulará la retirada de este cierre. Deberá volver a cerrar la caja.';
+  SInfoPulseCargarPagosCaja =
+    'Seleccione los filtros y pulse Cargar para ver los pagos.';
+  SInfoSinPagosCajaFiltros = 'No hay pagos para los filtros elegidos.';
+  SCargandoPagosHistoricos = 'Cargando pagos de caja...';
+  SAvisoSerieGenericaTraspaso =
+    'Se ha usado la serie genérica %s. Revise las series de esta tienda ' +
+    'y ejercicio en Empresas.';
+  SCaptionGrabarTraspasoSinTicket = 'F11 Grabar sin ticket';
+  SCaptionDenegarSolicitudTraspaso = 'F4 Denegar solicitud';
+  SCaptionTotalExistenciasTraspaso = 'Total';
+  SPreguntaJustificanteRecepcionTransito =
+    '¿Desea el justificante de cada recepción con los artículos recibidos?';
+  SCaptionDejarRestoTransito = 'Dejar el resto en tránsito';
+  SInfoRecepcionParcialTransito =
+    'Recepción parcial de %s. Operaciones %s. El resto sigue en tránsito.';
+  SAvisoPermisoDesbloquearTransito =
+    'Para devolver, cambiar el destino o dar por perdida una carga ' +
+    'necesita el permiso caja.transito.desbloquear.';
+  SSufijoAtajosVentanaTransito = '  (atajos de esta ventana)';
+  SArqueoVentaRequiereRoot =
+    'Para cambiar el importe de una venta con arqueo cerrado se necesita ' +
+    'permiso root (administrador).';
+  SArqueoVentaSustitutivaConfirmar =
+    'La sustitutiva anula el ticket original, también su cobro, y ese ' +
+    'ticket pertenece a un arqueo cerrado. Se borrará el cierre actual ' +
+    '(%s) al guardar. Tendrá que realizar de nuevo el cierre de caja. ' +
+    '¿Desea continuar?';
+  SArqueoVentaConfirmar =
+    'El importe económico de la venta cambia y pertenece a un arqueo ' +
+    'cerrado. Se borrará el cierre actual (%s) al guardar. Tendrá que ' +
+    'realizar de nuevo el cierre de caja. ¿Desea continuar?';
+  SArqueoVentaSinConfirmar =
+    'El arqueo cerrado ha cambiado o falta confirmar su eliminación. ' +
+    'Vuelva a guardar y confirme que tendrá que repetir el cierre.';
+  SCaptionNoServidaSolicitud = 'No servida';
+  SCaptionGrabarArqueoSinJustificante =
+    'Grabar Arqueo (F2)';
+  SPreguntaGrabarArqueoCiego =
+    'Se va a grabar el arqueo con los importes recontados.' + sLineBreak +
+    'Periodo del %s al %s.' + sLineBreak +
+    'Se cerrarán las operaciones pendientes del período indicado.' +
+    sLineBreak + sLineBreak + '¿Desea continuar?';
+  SInfoTiendaVaciaDepositos = 'En blanco incluye todas las tiendas';
+  SCaptionTiendaOpcionalDepositos = 'Tienda (opcional)';
+  SAvisoElegirCajaListadoVentas = 'Marque al menos una caja para el listado.';
+  SAvisoRangoFechasListadoVentas =
+    'La fecha final debe ser igual o posterior a la inicial.';
+  SColumnaHoraOperacionVentas = 'Hora';
+  STituloBuscarFiltroVentas = 'Buscar %s';
+  SColumnaDescripcionFiltroVentas = 'Descripción';
+  SColumnaCodigoArqueoFiltroVentas = 'Código de arqueo';
+  SAvisoSinOpcionesFiltroVentas =
+    'No hay valores disponibles para este filtro.';
+  SAvisoAtributoInformeIncompleto =
+    'Indique el nombre y el valor del atributo para aplicar ese filtro.';
+  SAvisoClienteDepositoNoExiste = 'No existe el cliente %s. Revise el código.';
+  SErrorCargaDepositosCliente =
+    'No se pudieron cargar los depósitos de clientes.';
+  SCobroParcialExtractoCaja =
+    'COBRO PARCIAL';
+  SCierreVentaExtractoCaja =
+    'CIERRE EN VENTA';
 
 implementation
 

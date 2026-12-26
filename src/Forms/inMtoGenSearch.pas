@@ -81,6 +81,8 @@ type
   public
     FConfigAlta: TConfigAltaRapida;
     sFicha:string;
+    // Se ha pulsado Aceptar y no hay ninguna fila que aceptar.
+    procedure AvisarSinFila; virtual;
     property ExigirFilaSeleccionada: Boolean read FExigirFilaSeleccionada
       write FExigirFilaSeleccionada;
     property TituloBusqueda: string read FTituloBusqueda
@@ -283,7 +285,13 @@ begin
   begin
     sFicha := 'S';
     PostMessage(Handle, WM_CLOSE, 0, 0);
-  end;
+  end
+  else
+    AvisarSinFila;
+end;
+
+procedure TfrmMtoSearch.AvisarSinFila;
+begin
 end;
 
 procedure TfrmMtoSearch.btnCancelarClick(Sender: TObject);

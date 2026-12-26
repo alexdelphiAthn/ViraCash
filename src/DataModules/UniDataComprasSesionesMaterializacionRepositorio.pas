@@ -457,9 +457,7 @@ const
     '   AND S.NUMERO_SES = L.NUMERO_SES_SESLIN ' +
     '  LEFT JOIN fza_empresas E ' +
     '    ON E.CODIGO_EMP_EMP = S.CODIGO_EMP_SES ' +
-    '  LEFT JOIN vi_ivas_empresa V ' +
-    '    ON V.CODIGO_EMP_EMP = S.CODIGO_EMP_SES ' +
-    '   AND V.ESDEFAULT_IVA_IVAGRP = ''S'' ' +
+    SQL_IVA_COSTE_SESION +
     ' WHERE C.SERIE_SES_SESCEL = :s ' +
     '   AND C.NUMERO_SES_SESCEL = :n ' +
     '   AND C.CANTIDAD_SESCEL > 0 ' +

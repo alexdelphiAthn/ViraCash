@@ -143,9 +143,6 @@ resourcestring
     'No se proporcionaron todos los datasets de fotos de la sesion.';
   SErrorServicioFotosSesionNoDisponible =
     'No se proporciono el servicio de fotos de la sesion.';
-  SFiltroImagenFotosSesion =
-    'Imagenes (*.png;*.jpg;*.jpeg;*.webp;*.avif;*.bmp)|' +
-    '*.png;*.jpg;*.jpeg;*.webp;*.avif;*.bmp';
 
 function TextoAsignacionFotoSesion(const ACodigoUnidad: string): string;
 begin

@@ -110,7 +110,6 @@ uses
   inLibShowMto;
 
 resourcestring
-  SArticuloNoCreadoEncontrado = 'Artículo no creado/encontrado.';
   SErrorPropietarioNavegacionSesionNoDisponible =
     'No se proporciono el propietario de la navegacion de la sesion.';
   SErrorControlesNavegacionSesionNoDisponibles =

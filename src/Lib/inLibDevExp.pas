@@ -128,6 +128,8 @@ uses
   // Numera las pestañas visibles según su orden real (&1_, &2_...) para
   // Alt+número. Quita antes el prefijo que traiga el DFM o la traducción.
   procedure NumerarPestanasAtajo(APestanas: TcxPageControl);
+  // Las búsquedas y los filtros de las rejillas no distinguen acentos.
+  procedure ActivarBusquedaSinAcentos;
 
 implementation
 
@@ -143,6 +145,17 @@ uses
 resourcestring
   SCaptionFiltroArchivoExportacion =
     'Archivo %s';
+
+// FZ-ISSUE-2272: el modo «System» de DevExpress falla con los textos de más de
+// 1.024 letras: compara lo que quedó en memoria de la comparación anterior, y
+// la rejilla enseñaba filas que no contenían lo buscado.
+procedure ActivarBusquedaSinAcentos;
+begin
+  TdxDiacriticStringOptions.ComparisonMode :=
+    TdxDiacriticStringComparisonMode.Insensitive;
+  TdxDiacriticStringOptions.NormalizationMode :=
+    TdxDiacriticStringNormalizationMode.Fast;
+end;
 
 type
   // El constructor de filtros crea el editor a través de sus propiedades
@@ -391,6 +404,7 @@ begin
     saveDialog.Title := STituloGuardarListadoExcel;
     saveDialog.DefaultFolder := AParametrosApp.GetPath('appDirExcel');
     saveDialog.DefaultExtension := sExt;
+    saveDialog.Options := saveDialog.Options + [fdoOverWritePrompt];
     oTipoFichero := saveDialog.FileTypes.Add;
     oTipoFichero.DisplayName :=
       Format(SCaptionFiltroArchivoExportacion, [sExt]);

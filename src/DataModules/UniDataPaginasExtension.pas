@@ -40,6 +40,8 @@ type
     AtajoPantalla: Word;
     PosicionMenu: Integer;
     ArticulosPromocion, CodigoTicketPromocion: string;
+    // La lista que espera mientras la promoción vale para todos.
+    ArticulosPromocionGuardados: string;
     LimitarArticulosPromocion, EmitirValePromocion: Boolean;
     // Un selector por campo; puede haber varios campos con selector.
     Referencias: TArray<TReferenciaPagina>;
@@ -78,6 +80,7 @@ type
     function Consulta(const ASql: string): TUniQuery;
     function Listar(Borrador, SoloDisponibles: Boolean;
       AFiltrarPermisos: Boolean = True): TArray<TPaginaExtension>;
+    procedure TrasladarPermisos(const AAnterior, ANuevo: string);
     procedure GuardarEstado(var APagina: TPaginaExtension; Modo: Integer);
     procedure BloquearRegistroPantallas;
     procedure RetirarRegistroPantalla(const APagina: TPaginaExtension);
@@ -329,7 +332,9 @@ begin
     J.AddPair('antesGuardar', Script);
     J.AddPair('menu', Menu);
     if LimitarArticulosPromocion then
-      J.AddPair('articulosPromocion', ArticulosPromocion);
+      J.AddPair('articulosPromocion', ArticulosPromocion)
+    else if ArticulosPromocionGuardados <> '' then
+      J.AddPair('articulosPromocionGuardados', ArticulosPromocionGuardados);
     if CodigoTicketPromocion <> '' then
       J.AddPair('codigoTicketPromocion', CodigoTicketPromocion);
     if EmitirValePromocion then
@@ -424,6 +429,8 @@ begin
       J.GetValue<Boolean>('emitirValePromocion', False);
     Result.LimitarArticulosPromocion :=
       J.TryGetValue<string>('articulosPromocion', Result.ArticulosPromocion);
+    Result.ArticulosPromocionGuardados :=
+      J.GetValue<string>('articulosPromocionGuardados', '');
     if J.TryGetValue<TJSONObject>('pantallaPropia', Pantalla) then
     begin
       Result.TituloPantalla := Pantalla.GetValue<string>('titulo', '');
@@ -826,11 +833,13 @@ begin
   begin
     ColumnaNombre := 'r.ROUTINE_NAME';
     SQL := 'SELECT r.ROUTINE_NAME FROM information_schema.ROUTINES r ' +
+      'LEFT JOIN (SELECT DISTINCT SPECIFIC_NAME ' +
+      'FROM information_schema.PARAMETERS ' +
+      'WHERE SPECIFIC_SCHEMA=DATABASE() AND ROUTINE_TYPE=''PROCEDURE'' ' +
+      'AND PARAMETER_MODE<>''IN'') p ON p.SPECIFIC_NAME=r.ROUTINE_NAME ' +
       'WHERE r.ROUTINE_SCHEMA=DATABASE() AND r.ROUTINE_TYPE=''PROCEDURE'' ' +
-      'AND r.SQL_DATA_ACCESS IN (''READS SQL DATA'',''NO SQL'') AND NOT EXISTS ' +
-      '(SELECT 1 FROM information_schema.PARAMETERS p WHERE ' +
-      'p.SPECIFIC_SCHEMA=r.ROUTINE_SCHEMA AND p.SPECIFIC_NAME=r.ROUTINE_NAME ' +
-      'AND p.ROUTINE_TYPE=r.ROUTINE_TYPE AND p.PARAMETER_MODE<>''IN'')';
+      'AND r.SQL_DATA_ACCESS IN (''READS SQL DATA'',''NO SQL'') ' +
+      'AND p.SPECIFIC_NAME IS NULL';
   end
   else if ANombre <> '' then
   begin
@@ -846,12 +855,16 @@ begin
   end
   else
   begin
+    // FZ-ISSUE-2413: las columnas se leen una sola vez. Correlacionada las
+    // recorría por cada tabla y el diseñador tardaba en abrirse desde 15
+    // segundos hasta un minuto.
     ColumnaNombre := 't.TABLE_NAME';
     SQL := 'SELECT t.TABLE_NAME FROM information_schema.TABLES t ' +
-      'WHERE t.TABLE_SCHEMA=DATABASE() AND t.TABLE_TYPE=:tipo AND EXISTS ' +
-      '(SELECT 1 FROM information_schema.COLUMNS c WHERE ' +
-      'c.TABLE_SCHEMA=t.TABLE_SCHEMA AND c.TABLE_NAME=t.TABLE_NAME ' +
-      'AND FIND_IN_SET(''select'',c.PRIVILEGES)>0)';
+      'INNER JOIN (SELECT DISTINCT TABLE_NAME ' +
+      'FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() ' +
+      'AND FIND_IN_SET(''select'',PRIVILEGES)>0) c ' +
+      'ON c.TABLE_NAME=t.TABLE_NAME ' +
+      'WHERE t.TABLE_SCHEMA=DATABASE() AND t.TABLE_TYPE=:tipo';
   end;
   if ANombre <> '' then
     SQL := SQL + ' AND ' + ColumnaNombre + '=:origen';
@@ -1146,6 +1159,30 @@ begin
   end;
 end;
 
+// Los permisos de uso se guardan con el nombre del elemento: al cambiarlo
+// van con él (FZ-ISSUE-2412).
+procedure TRepositorioPaginas.TrasladarPermisos(const AAnterior,
+  ANuevo: string);
+var
+  Q: TUniQuery;
+begin
+  if not SameText(AAnterior, ANuevo) then
+  begin
+    Q := Consulta('UPDATE IGNORE fza_permisos SET CODIGO_PERM=' +
+      'CONCAT(:nuevo,SUBSTRING(CODIGO_PERM,CHAR_LENGTH(:anterior)+1)),' +
+      'INSTANTE_MODIF=NOW(),USUARIO_MODIF=:usr ' +
+      'WHERE LEFT(CODIGO_PERM,CHAR_LENGTH(:anterior))=:anterior');
+    try
+      Q.ParamByName('anterior').AsString := 'consultoria.' + AAnterior + '.';
+      Q.ParamByName('nuevo').AsString := 'consultoria.' + ANuevo + '.';
+      Q.ParamByName('usr').AsString := FUsuario;
+      Q.ExecSQL;
+    finally
+      Q.Free;
+    end;
+  end;
+end;
+
 procedure TRepositorioPaginas.GuardarEstado(var APagina: TPaginaExtension; Modo: Integer);
 var
   Q: TUniQuery;
@@ -1175,6 +1212,9 @@ begin
     finally
       Q.Free;
     end;
+    if Publicado = '' then
+      TrasladarPermisos(TPaginaExtension.Leer(APagina.Id, Borrador,
+        APagina.Version).ClavePermiso, APagina.ClavePermiso);
   end;
   Borrador := APagina.Serializar;
   case Modo of

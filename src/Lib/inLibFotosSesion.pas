@@ -64,6 +64,9 @@ type
       ALinea: Integer; const ACodigoUnidad: string);
     procedure EliminarLinea(const ASerieSesion, ANumeroSesion: string;
       ALinea: Integer);
+    // Ficheros de una sesión ya borrada de la base. Se quedan los que use
+    // otra foto.
+    procedure BorrarFicherosSinUso(const ANombres: TArray<string>);
     // Si el artículo ya tiene foto, la de la línea pasa a su color
     // (AUnidadColor). Si tampoco cabe ahí, se queda en la sesión.
     procedure Migrar(const ASerieSesion, ANumeroSesion: string;
@@ -407,6 +410,16 @@ begin
     for oFoto in aFotos do
       FAlmacenamiento.BorrarCopias(oFoto.Nombre);
   end;
+end;
+
+procedure TSesionFotos.BorrarFicherosSinUso(
+  const ANombres: TArray<string>);
+var
+  sNombre: string;
+begin
+  for sNombre in ANombres do
+    if not FRepositorioSesion.NombreFotoEnUso(sNombre) then
+      FAlmacenamiento.BorrarCopias(sNombre);
 end;
 
 function TSesionFotos.Pendientes(const ASerieSesion,

@@ -45,20 +45,12 @@ implementation
 uses
   System.Hash,
   UniScript,
-  inLibSeguimientoErrores;
+  inLibSeguimientoErrores,
+  inLibMsgSeguimientoErrores;
 
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
 {$R *.dfm}
-
-resourcestring
-  SErrorSeleccionarEnvioError = 'Seleccione un envío de error.';
-  SErrorScriptRemotoNoPendiente = 'No hay un script pendiente.';
-  SErrorScriptRemotoVacio = 'El script propuesto está vacío.';
-  SErrorHuellaScriptRemotoNoCoincide =
-    'La huella SHA-256 del script no coincide.';
-  SErrorComunicarResultadoScriptRemoto =
-    'El script se ejecutó, pero no se pudo comunicar el resultado: %s';
 
 procedure TdmErroresEnvios.ConfigurarVisibilidad(
   const AUsuario: string;

@@ -630,14 +630,14 @@ begin
   FTicket.SaltarLineas(1);
   FTicket.Negrita(True);
   if FTieneFactura then
-    FTicket.EscribirLinea(
-      FormatearTituloFacturaCaja(
-        FCabecera.TipoFactura, FDocumentoFactura), cfDocumento)
+    sLinea := FormatearTituloFacturaCaja(
+      FCabecera.TipoFactura, FDocumentoFactura)
   else
-    FTicket.EscribirLinea(
-      Format(
-        STicketOperacionNumero,
-        [FConfiguracion.NumeroOperacion]), cfDocumento);
+    sLinea := Format(
+      STicketOperacionNumero,
+      [FConfiguracion.NumeroOperacion]);
+  for sLinea in LineasTituloTicket(sLinea, N_CHAR_LIN) do
+    FTicket.EscribirLinea(sLinea, cfDocumento);
   FTicket.Negrita(False);
   // FZ-ISSUE-200: misma referencia que en la impresion inmediata.
   if FTieneFactura then

@@ -53,6 +53,7 @@ type
     FUnidadArticuloBalance: TUnidadArticuloBalance;
     FRepositorioBalance: IRepositorioInformeBalanceSinTallas;
     FResultadoBalance: IResultadoInformeBalanceSinTallas;
+    FAltoLetraBanda: Integer;
     // Decimales de la unidad de cada artículo, con caché (FZ-ISSUE-298).
     FDecimalesArticulo: TDecimalesArticulo;
     FrgModo: TcxRadioGroup;       // 0 = Entre fechas, 1 = Por acumulados
@@ -145,10 +146,10 @@ begin
   begin
     FrgModo := TcxRadioGroup.Create(Self);
     FrgModo.Parent  := TabFechas;
-    FrgModo.Left    := 220;
-    FrgModo.Top     := 12;
-    FrgModo.Width   := 210;
-    FrgModo.Height  := 80;
+    FrgModo.Left    := Escalar(220);
+    FrgModo.Top     := Escalar(12);
+    FrgModo.Width   := Escalar(210);
+    FrgModo.Height  := Escalar(80);
     FrgModo.Caption := SCaptionGrupoModo;
     FrgModo.Properties.Items.Add.Caption := SCaptionModoEntreFechas;
     FrgModo.Properties.Items.Add.Caption := SCaptionModoPorAcumulados;
@@ -156,10 +157,10 @@ begin
     FrgModo.Properties.OnEditValueChanged := rgConfigChange;
     FrgDetalle := TcxRadioGroup.Create(Self);
     FrgDetalle.Parent  := TabFechas;
-    FrgDetalle.Left    := 220;
-    FrgDetalle.Top     := 100;
-    FrgDetalle.Width   := 210;
-    FrgDetalle.Height  := 80;
+    FrgDetalle.Left    := Escalar(220);
+    FrgDetalle.Top     := Escalar(100);
+    FrgDetalle.Width   := Escalar(210);
+    FrgDetalle.Height  := Escalar(80);
     FrgDetalle.Caption := SCaptionGrupoDetalle;
     FrgDetalle.Properties.Items.Add.Caption := SCaptionModoSimplificado;
     FrgDetalle.Properties.Items.Add.Caption := SCaptionModoDesglosado;
@@ -179,7 +180,8 @@ begin
      SCaptionTemporadaBalanceSinTallas], True);
   FchkResumen := TcxCheckBox.Create(Self);
   FchkResumen.Parent := TabFechas;
-  FchkResumen.SetBounds(500, 16, 430, 28);
+  FchkResumen.SetBounds(Escalar(500), Escalar(16), Escalar(380),
+    Escalar(28));
   FchkResumen.Caption := SInformeResumenColumnas;
   FchkResumen.Properties.OnEditValueChanged := CambiarResumen;
   // El resumen compara costes y resultado: sin ese permiso no se ofrece.
@@ -453,8 +455,9 @@ end;
 procedure TfrmPrintBalanceSinTallas.ReportBeforePrint(
   Component: TfrxReportComponent);
 var
-  sNom : string;
+  sNom, sBanda: string;
   nivel: Integer;
+  oMemo: TfrxMemoView;
 begin
   FotosArticulos.HandlerReportBeforePrint(Component);
   if FResultadoBalance <> nil then
@@ -465,9 +468,21 @@ begin
      SameText(Component.Name, 'MemoBanda') and
      (FResultadoBalance <> nil) and FResultadoBalance.DataSet.Active and
      not FResultadoBalance.DataSet.IsEmpty then
-    TfrxMemoView(Component).Text := EtiquetaBandaBalance(
-      FResultadoBalance.DataSet.FieldByName('BANDA').AsString,
+  begin
+    sBanda := FResultadoBalance.DataSet.FieldByName('BANDA').AsString;
+    oMemo := TfrxMemoView(Component);
+    oMemo.Text := EtiquetaBandaBalance(sBanda,
       FResultadoBalance.DataSet.FieldByName('ETIQUETA_BANDA').AsString);
+    // FZ-ISSUE-2229: en dos líneas, la segunda quedaba fuera de la fila.
+    oMemo.WordWrap := False;
+    if not AjustarLetraBanda(oMemo, EsBandaAvisoBalance(sBanda),
+         FAltoLetraBanda) then
+    begin
+      oMemo.Text := EtiquetaCortaBandaBalance(sBanda, oMemo.Text);
+      AjustarLetraBanda(oMemo, EsBandaAvisoBalance(sBanda),
+        FAltoLetraBanda);
+    end;
+  end;
   // FZ-ISSUE-533: esta cabecera pertenece al artículo actual. El nombre
   // del memo permanece estable aunque FastReport cambie su texto.
   if (Component is TfrxMemoView) and
@@ -585,7 +600,8 @@ begin
     IniciarEspera(SCaptionEsperaGenerandoHojaCalculo);
     ExportarBalanceSinTallasExcel(
       fPreview.dxSpreadSheet1, FResultadoBalance.DataSet, FotosArticulos,
-      AvisarProgresoExcel, LineasResumenSelecciones + [TextoAvisosBalance],
+      AvisarProgresoExcel, LineasResumenSelecciones +
+      TextoAvisosBalance.Split([sLineBreak]),
       CrearDecimalesArticuloUniDAC(ConexionPrincipal, UnidadesMedida),
       FUnidadArticuloBalance);
     TerminarEspera;

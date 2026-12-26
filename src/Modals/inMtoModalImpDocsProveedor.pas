@@ -69,7 +69,6 @@ type
 implementation
 
 uses
-  frxExportPDFDialog, System.Types,
   inLibInformeTabular, inLibInformeTabularExcel,
   UniDataDocsProveedor,
   UniDataInformeDocumentosProveedorRepositorio,
@@ -78,60 +77,6 @@ uses
   inLibMsgCompras, inLibMsgOpcionesDocumento;
 
 {$R *.dfm}
-
-type
-  TDialogoPdfProveedor = class(TfrxPDFExportDialog)
-  private
-    procedure DibujarEstandar(Control: TWinControl; Index: Integer;
-      Rect: TRect; State: TOwnerDrawState);
-  protected
-    procedure InitControlsFromFilter(
-      ExportFilter: TfrxBaseDialogExportFilter); override;
-  end;
-
-procedure TDialogoPdfProveedor.DibujarEstandar(Control: TWinControl;
-  Index: Integer; Rect: TRect; State: TOwnerDrawState);
-var
-  Texto: string;
-begin
-  // El exportador necesita el nombre original al interpretar el estándar.
-  if Index >= 0 then
-    Texto := PDFStandardComboBox.Items[Index]
-  else
-    Texto := PDFStandardComboBox.Text;
-  if SameText(Texto, 'None') then
-    Texto := SPdfSinEstandarProveedor;
-  PDFStandardComboBox.Canvas.FillRect(Rect);
-  PDFStandardComboBox.Canvas.TextRect(Rect, Rect.Left + 2, Rect.Top, Texto);
-end;
-
-procedure TDialogoPdfProveedor.InitControlsFromFilter(
-  ExportFilter: TfrxBaseDialogExportFilter);
-var
-  I, Margen, InicioDerecha: Integer;
-  Control: TControl;
-begin
-  PDFStandardComboBox.OnDrawItem := DibujarEstandar;
-  PDFStandardComboBox.Style := Vcl.StdCtrls.csOwnerDrawFixed;
-  inherited InitControlsFromFilter(ExportFilter);
-  OpenCB.Caption := SPdfAbrirProveedor;
-  PrintOptCB.Caption := SPdfImpresionProveedor;
-  IFormsCB.Caption := SPdfFormularioProveedor;
-  PartialCB.Caption := SPdfParcialProveedor;
-  Margen := MulDiv(100, CurrentPPI, 96);
-  InicioDerecha := PrintOptCB.Left;
-  ClientWidth := ClientWidth + 2 * Margen;
-  GroupQuality.Width := GroupQuality.Width + 2 * Margen;
-  OpenCB.Width := OpenCB.Width + 2 * Margen;
-  for I := 0 to GroupQuality.ControlCount - 1 do
-  begin
-    Control := GroupQuality.Controls[I];
-    if Control.Left >= InicioDerecha then
-      Control.Left := Control.Left + Margen;
-    if Control is TCheckBox then
-      Control.Width := Control.Width + Margen;
-  end;
-end;
 
 { TfrmPrintDocsProveedor }
 
@@ -155,7 +100,6 @@ procedure TfrmPrintDocsProveedor.DoShow;
 begin
   inherited;
   btnExcel.OnClick := btnExcelNativoClick;
-  frxpdfxprtPedWeb.CustomExportDialogClass := TDialogoPdfProveedor;
   if not FInicializado then
   begin
     Caption := Format('%s (%s %s)', [Caption,

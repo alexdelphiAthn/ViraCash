@@ -50,11 +50,16 @@ type
     property OnProcesoCambiado: TNotifyEvent
       read FOnProcesoCambiado write FOnProcesoCambiado;
     procedure GetCodigoAutoGeneradorProcesos;
+    function TieneNombre: Boolean;
+    // Hay otro proceso guardado con el mismo nombre.
+    function NombreRepetido: Boolean;
     //procedure GetCodigoAutoRetencion;
   end;
 
 implementation
 
+uses
+  inLibErroresBBDD, inLibMsgConfiguracion;
 
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
@@ -110,9 +115,42 @@ end;
 procedure TdmGeneradorProcesos.unqryTablaGBeforePost(DataSet: TDataSet);
 begin
   inherited;
+  // FZ-ISSUE-2409: sin nombre no hay forma de reconocerlo en la lista.
+  if Trim(unqryTablaG.FieldByName(
+       'NOMBRE_GENERADOR_PROCESO_GP').AsString) = '' then
+    raise ECampoObligatorioBBDD.Create('NOMBRE_GENERADOR_PROCESO_GP',
+      SFaltaNombreProceso);
   GetCodigoAutoGeneradorProcesos;
 //  DataSet.FieldByName('PROCESO_GENERADOR_PROCESO_GP').AsString :=
 //     (GetOwnerForm<TfrmMtoGeneradorProcesos>).SynEdit1.Text;
+end;
+
+function TdmGeneradorProcesos.TieneNombre: Boolean;
+begin
+  Result := Trim(unqryTablaG.FieldByName(
+    'NOMBRE_GENERADOR_PROCESO_GP').AsString) <> '';
+end;
+
+function TdmGeneradorProcesos.NombreRepetido: Boolean;
+var
+  oConsulta: TUniQuery;
+begin
+  oConsulta := TUniQuery.Create(nil);
+  try
+    oConsulta.Connection := unqryTablaG.Connection;
+    oConsulta.SQL.Text :=
+      'SELECT 1 FROM fza_generadorprocesos ' +
+      ' WHERE TRIM(NOMBRE_GENERADOR_PROCESO_GP) = :NOMBRE ' +
+      '   AND CODIGO_GENERADOR_PROCESO_GP <> :CODIGO LIMIT 1';
+    oConsulta.ParamByName('NOMBRE').AsString := Trim(
+      unqryTablaG.FieldByName('NOMBRE_GENERADOR_PROCESO_GP').AsString);
+    oConsulta.ParamByName('CODIGO').AsString :=
+      unqryTablaG.FieldByName('CODIGO_GENERADOR_PROCESO_GP').AsString;
+    oConsulta.Open;
+    Result := not oConsulta.IsEmpty;
+  finally
+    FreeAndNil(oConsulta);
+  end;
 end;
 
 initialization

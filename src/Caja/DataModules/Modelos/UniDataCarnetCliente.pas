@@ -19,8 +19,14 @@ function CarnetDeCliente(AConexion: TUniConnection;
 function ConsultarClientesParaCarnet(AConexion: TUniConnection): TUniQuery;
 function GuardarCarnetCliente(AConexion: TUniConnection;
   const ACliente, ACarnet, ACarnetMostrado: string): string;
+procedure RetirarCarnetCliente(AConexion: TUniConnection;
+  const ACliente, ACarnetMostrado: string);
+// Con ASoloConsultar devuelve el vale que se emitiría sin guardar nada.
 function SolicitarValeCarnet(AConexion: TUniConnection;
-  const AEmpresa, ACliente: string): TValeCarnetCliente;
+  const AEmpresa, ACliente: string;
+  ASoloConsultar: Boolean = False): TValeCarnetCliente;
+function NombreClienteCarnet(AConexion: TUniConnection;
+  const ACliente: string): string;
 function PrepararCanjeCarnet(AConexion: TUniConnection; ALineas: TDataSet;
   const AEmpresa, ACliente, ACodigo: string;
   out AImporte: Currency): TResultadoCanjeCarnet;
@@ -352,6 +358,51 @@ begin
   end;
 end;
 
+procedure RetirarCarnetCliente(AConexion: TUniConnection;
+  const ACliente, ACarnetMostrado: string);
+var
+  Q: TUniQuery;
+begin
+  AConexion.StartTransaction;
+  try
+    BloquearCliente(AConexion, ACliente, False);
+    Q := Consulta(AConexion, 'DELETE FROM fza_clientes_carnets ' +
+      'WHERE CODIGO_CLI_CACLI=:cli AND CODIGO_CACLI=:codigo');
+    try
+      Q.ParamByName('cli').AsString := ACliente;
+      Q.ParamByName('codigo').AsString := ACarnetMostrado;
+      Q.Execute;
+      if Q.RowsAffected = 0 then
+        raise EValidacionBBDD.Create('El carnet del cliente ha cambiado. ' +
+          'Vuelve a seleccionar el cliente para ver su carnet actual.');
+    finally
+      Q.Free;
+    end;
+    AConexion.Commit;
+  except
+    AConexion.Rollback;
+    raise;
+  end;
+end;
+
+function NombreClienteCarnet(AConexion: TUniConnection;
+  const ACliente: string): string;
+var
+  Q: TUniQuery;
+begin
+  Result := '';
+  Q := Consulta(AConexion, 'SELECT RAZON_SOCIAL_CLI FROM fza_clientes ' +
+    'WHERE CODIGO_CLI_CLI=:cli');
+  try
+    Q.ParamByName('cli').AsString := ACliente;
+    Q.Open;
+    if not Q.IsEmpty then
+      Result := Q.Fields[0].AsString;
+  finally
+    Q.Free;
+  end;
+end;
+
 function ValeActual(Q: TUniQuery): TValeCarnetCliente;
 begin
   Result := Default(TValeCarnetCliente);
@@ -484,6 +535,7 @@ begin
     if (nPuntos < ARegla.Umbral) or
        (ImporteValeCarnet(nPuntos, ARegla.EurosPorPunto) = 0) then
       Exit;
+    Result.EsNuevo := True;
     Result.Puntos := nPuntos;
     Result.Periodo := dPeriodo;
     Result.Importe := ImporteValeCarnet(nPuntos, ARegla.EurosPorPunto);
@@ -595,7 +647,8 @@ begin
 end;
 
 function SolicitarValeCarnet(AConexion: TUniConnection;
-  const AEmpresa, ACliente: string): TValeCarnetCliente;
+  const AEmpresa, ACliente: string;
+  ASoloConsultar: Boolean): TValeCarnetCliente;
 begin
   AConexion.StartTransaction;
   try
@@ -607,7 +660,10 @@ begin
       True);
     if Result.Codigo <> '' then
       CompletarValeImpreso(AConexion, AEmpresa, Result);
-    AConexion.Commit;
+    if ASoloConsultar then
+      AConexion.Rollback
+    else
+      AConexion.Commit;
   except
     AConexion.Rollback;
     raise;

@@ -266,6 +266,7 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <DCCReference Include="src\Lib\inLibSerieTokenizada.pas"/>
         <DCCReference Include="src\Lib\inLibCifrado.pas"/>
         <DCCReference Include="src\Lib\inLibCifradoCopias.pas"/>
+        <DCCReference Include="src\Lib\inLibClaveUsuario.pas"/>
         <DCCReference Include="src\Lib\inLibComandoCopiaSeguridad.pas"/>
         <DCCReference Include="src\Core\inMtoComandoCopiaSeguridad.pas"/>
         <DCCReference Include="src\Lib\inLibComandoRecalculosStock.pas"/>
@@ -318,6 +319,10 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <DCCReference Include="src\DataModules\UniDataMedidasCliente.pas"/>
         <DCCReference Include="src\Modals\inMtoModalMedidasCliente.pas"/>
         <DCCReference Include="src\Modals\inMtoModalImpMedidasCliente.pas"/>
+        <DCCReference Include="src\Lib\inLibDireccionesCliente.pas"/>
+        <DCCReference Include="src\DataModules\UniDataDireccionesCliente.pas"/>
+        <DCCReference Include="src\Modals\inMtoModalDireccionesCliente.pas"/>
+        <DCCReference Include="src\Modals\inMtoDialogoPdfInforme.pas"/>
         <DCCReference Include="src\Lib\inLibDibujoMedidas.pas"/>
         <DCCReference Include="src\Lib\inLibMsgVentas.pas"/>
         <DCCReference Include="src\Lib\inLibMsgCompras.pas"/>
@@ -1328,6 +1333,7 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <DCCReference Include="src\Lib\inLibProcesoGeneradorEnMarcha.pas"/>
         <DCCReference Include="src\Lib\inLibWebView2Loader.pas"/>
         <DCCReference Include="src\Lib\inLibMensajesVcl.pas"/>
+        <DCCReference Include="src\Lib\inLibLineasEtiquetasVcl.pas"/>
         <DCCReference Include="src\Lib3par\DelphiZXIngQRCode.pas"/>
         <DCCReference Include="src\Lib3par\uDJMSepa.pas"/>
         <DCCReference Include="src\Lib3par\uDJMSepa1914XML.pas"/>
@@ -2192,6 +2198,8 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <DCCReference Include="src\Lib\inLibClienteTraspasosEmpresa.pas"/>
         <DCCReference Include="src\DataModules\UniDataClienteTraspasosEmpresaRepositorio.pas"/>
         <DCCReference Include="src\DataModules\UniDataFacturaRecibidaInterna.pas"/>
+        <DCCReference Include="src\DataModules\UniDataEfectosCompraGeneracion.pas"/>
+        <DCCReference Include="src\Caja\DataModules\Proformas\UniDataSaldoEmpresas.pas"/>
         <DCCReference Include="src\Caja\DataModules\Proformas\UniDataFacturasProformaRepositorio.pas"/>
         <DCCReference Include="src\Caja\DataModules\Proformas\UniDataFacturasProforma.pas">
             <Form>dmFacturasProforma</Form>

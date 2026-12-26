@@ -87,7 +87,7 @@ uses
   System.StrUtils, System.Net.URLClient, System.Variants,
   System.Generics.Collections,
   Xml.XMLIntf, Xml.XMLDoc, REST.Client, REST.Types,
-  REST.Authenticator.Basic, inLibErroresHttp;
+  REST.Authenticator.Basic, inLibErroresHttp, inLibMsgIntegraciones;
 
 const
   CNombreProductos = 'products';
@@ -97,61 +97,6 @@ const
   CNombreStocks = 'stock_availables';
   CNombreStock = 'stock_available';
   CNamespaceXlink = 'http://www.w3.org/1999/xlink';
-
-resourcestring
-  SUrlApiPrestaVacia =
-    'La URL de la API de PrestaShop no puede estar vacía.';
-  SUrlApiPrestaInvalida =
-    'La URL de la API de PrestaShop no es válida.';
-  SUrlApiPrestaNoSegura =
-    'La API de PrestaShop debe usar HTTPS.';
-  SUrlApiPrestaConCredenciales =
-    'La URL de la API de PrestaShop no puede contener credenciales.';
-  SUrlApiPrestaConConsulta =
-    'La URL de la API de PrestaShop no puede contener consulta ni ancla.';
-  SClaveApiPrestaVacia =
-    'La clave de la API de PrestaShop no puede estar vacía.';
-  STransportePrestaNoAsignado =
-    'El transporte de PrestaShop no está asignado.';
-  SErrorTransportePresta =
-    'No se pudo ejecutar %s sobre %s: %s.';
-  SValorPrestaPositivo =
-    '%s debe ser mayor que cero.';
-  SValorPrestaNoNegativo =
-    '%s no puede ser negativo.';
-  SReferenciaPrestaVacia =
-    'La referencia de PrestaShop no puede estar vacía.';
-  SDecimalPrestaInvalido =
-    '%s no contiene un decimal válido.';
-  SCampoPrestaAusente =
-    'falta el campo %s';
-  SEnteroPrestaInvalido =
-    'el campo %s no contiene un entero válido';
-  SPrecioPrestaInvalido =
-    'El precio de producto no puede ser negativo, infinito ni NaN.';
-  SImpactoPrestaInvalido =
-    'El impacto de precio no puede ser infinito ni NaN.';
-  SXmlPrestaVacio =
-    'el documento XML está vacío';
-  SXmlPrestaNoValido =
-    'el documento XML no se pudo interpretar';
-  SNodoPrestaAusente =
-    'falta el nodo %s';
-  SRespuestaStockIncoherente =
-    'el stock no corresponde al producto y atributo solicitados';
-  SRespuestaCombinacionIncoherente =
-    'la combinación no corresponde al producto solicitado';
-  SRespuestaStockTiendaIncoherente =
-    'el stock no corresponde al producto y tienda solicitados';
-  SIdentificadorPrestaInvalido =
-    'el campo %s debe contener un identificador válido';
-  SEstadoActivoPrestaInvalido =
-    'el campo active no contiene 0 ni 1';
-  SEstadoActivoProductoNoVerificado =
-    'PrestaShop no confirmó el estado activo del producto %d.';
-  SRespuestaPrestaAjena =
-    'Respuesta HTTP %d a %s sobre %s no reconocida como de PrestaShop ' +
-    '(redirección, servicio saturado o cuerpo no XML).';
 
 type
   TTransporteRestPresta = class(TInterfacedObject, ITransportePresta,

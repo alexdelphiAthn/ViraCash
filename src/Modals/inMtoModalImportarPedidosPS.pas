@@ -80,16 +80,8 @@ uses
   inLibImportacionPedidos,
   inLibPrestaShopPedidosAdaptador,
   UniDataImportacionPedidos,
-  inMtoImportacionPedidosVcl;
-
-resourcestring
-  SConfiguracionPrestaShopIncompleta =
-    'Configura la URL y la clave de PrestaShop en Parámetros de Entorno.';
-  SConfiguracionPrestaShopCambiada =
-    'La configuración de PrestaShop ha cambiado. Pulsa Conectar y listar ' +
-    'antes de importar.';
-  SPrestaShopNoConectado =
-    'Pulsa Conectar y listar antes de importar pedidos.';
+  inMtoImportacionPedidosVcl,
+  inLibMsgIntegraciones;
 
 function CrearContextoImportacionPedidosVcl(
   AFormulario: TfrmModalImportarPedidosPS
@@ -125,7 +117,7 @@ begin
   Result := LeerConfiguracion(FBaseURL, FApiKey);
   FConfiguracionCargada := Result;
   if not Result then
-    ShowMessage_fza(SConfiguracionPrestaShopIncompleta);
+    ShowMessage_fza(SAvisoConfiguracionPrestaShopIncompleta);
 end;
 
 function TfrmModalImportarPedidosPS.ConfiguracionSigueVigente: Boolean;
@@ -135,14 +127,14 @@ var
 begin
   Result := False;
   if not FConfiguracionCargada then
-    ShowMessage_fza(SPrestaShopNoConectado)
+    ShowMessage_fza(SAvisoPrestaShopNoConectado)
   else if not LeerConfiguracion(sBaseURLActual, sApiKeyActual) then
-    ShowMessage_fza(SConfiguracionPrestaShopIncompleta)
+    ShowMessage_fza(SAvisoConfiguracionPrestaShopIncompleta)
   else if (sBaseURLActual <> FBaseURL) or
           (sApiKeyActual <> FApiKey) then
   begin
     FConfiguracionCargada := False;
-    ShowMessage_fza(SConfiguracionPrestaShopCambiada);
+    ShowMessage_fza(SAvisoConfiguracionPrestaShopCambiada);
   end
   else
     Result := True;

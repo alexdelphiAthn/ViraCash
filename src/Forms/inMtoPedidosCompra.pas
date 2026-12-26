@@ -372,6 +372,9 @@ type
     FAccionesPivote: IPivoteVentaAlbaranar;
     FModoEntradaSel: TModoColumnasSku;
     FColsModoConstruido: Boolean;
+    // Se entra en las líneas pinchando una celda: las columnas no se
+    // mueven hasta que el clic haya llegado a ella.
+    FEntrandoEnCelda: Boolean;
     FLectorDocumento: TLectorDocumento;
     // Guarda de reentrada del rebuild: el Desempaquetar/Post de la
     // construccion recalcula totales de cabecera y dispara
@@ -466,12 +469,6 @@ uses
   UniDataModoTallas, UniDataColumnasSkuServicios;
 
 {$R *.dfm}
-
-resourcestring
-  STituloBuscarArticulosPedidoCompra = 'Búsqueda de artículos';
-  STituloBuscarSkusPedidoCompra = 'SKUs del artículo %s';
-  STituloBuscarEmpresasPedidoCompra = 'Búsqueda de empresas';
-  STituloBuscarProveedoresPedidoCompra = 'Búsqueda de proveedores';
 
 type
   TfrmMtoPedidosCompraInyectada = class(TfrmMtoPedidosCompra)
@@ -1552,7 +1549,7 @@ procedure TfrmMtoPedidosCompra.BestFitConSwatch;
 var
   i: Integer;
 begin
-  if (tvLineasPedido <> nil) and
+  if (tvLineasPedido <> nil) and (not FEntrandoEnCelda) and
      not (FColsModoConstruido and
           (FModoEntradaSel in [mcsTallasInline, mcsTallasHorPed])) then
   begin
@@ -1988,17 +1985,25 @@ end;
 
 procedure TfrmMtoPedidosCompra.cxgrdLineasPedidoEnter(Sender: TObject);
 begin
-  inherited;
-  DesactivarEnterAsTabTemporal(Sender);
-  ConfigurarEdicionExcelLineasDocumento(tvLineasPedido);
-  EntrarGridLineasDocumento(
-    Self, FColsModoConstruido,
-    FColsModoConstruido and
-    (FModoEntradaSel = mcsTallasInline) and
-    Assigned(dmmPedidosCompra) and
-    dmmPedidosCompra.HayLineasSinPivotar,
-    FModoEntrada, AsegurarPrimeraLineaPedidoCompra,
-    ConstruirModoEntrada, False);
+  // FZ-ISSUE-2446: entrar guarda la cabecera y recarga las líneas. Si
+  // entonces se ajustan los anchos, el clic cae en otra columna.
+  FEntrandoEnCelda := FColsModoConstruido and
+    PulsandoCeldaDocumento(tvLineasPedido);
+  try
+    inherited;
+    DesactivarEnterAsTabTemporal(Sender);
+    ConfigurarEdicionExcelLineasDocumento(tvLineasPedido);
+    EntrarGridLineasDocumento(
+      Self, FColsModoConstruido,
+      FColsModoConstruido and
+      (FModoEntradaSel = mcsTallasInline) and
+      Assigned(dmmPedidosCompra) and
+      dmmPedidosCompra.HayLineasSinPivotar,
+      FModoEntrada, AsegurarPrimeraLineaPedidoCompra,
+      ConstruirModoEntrada, False);
+  finally
+    FEntrandoEnCelda := False;
+  end;
 end;
 
 procedure TfrmMtoPedidosCompra.cxgrdLineasPedidoExit(Sender: TObject);
@@ -2218,6 +2223,8 @@ begin
   colLineaPedcARecibir := nil;
   PrepararReconstruccionModoDocumento(tvLineasPedido, ds,
     FModoEntrada, FTallaColumns, FAtribColumns, FColColorPivot);
+  if Assigned(FPivote) then
+    FPivote.OlvidarColumnas;
   FColColorProveedorPivot := nil;
   Cfg := CrearConfigColumnasSkuDocumento(
     CrearServiciosColumnasSkuUniDAC(

@@ -48,6 +48,8 @@ type
     procedure btnDeleteFormatoClick(Sender: TObject);
     procedure btnSalirClick(Sender: TObject);
     procedure FormCreate(Sender: TObject);
+    procedure BotonMouseUp(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
   private
     FEliminador: IEliminadorFormatoImpresion;
     { Private declarations }
@@ -62,6 +64,9 @@ type
   end;
 
 implementation
+
+uses
+  System.Types;
 
 {$R *.dfm}
 
@@ -123,6 +128,19 @@ begin
 //  PostMessage(Handle, WM_CLOSE, 0, 0);
 end;
 
+// FZ-ISSUE-2344: si Windows retira la captura del ratón entre pulsar y
+// soltar, el botón no recibe el clic. Al soltar encima se elige igual.
+procedure TfrmMtoModalGenImpEle.BotonMouseUp(Sender: TObject;
+  Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+var
+  oBoton: TcxButton;
+begin
+  oBoton := Sender as TcxButton;
+  if (Button = mbLeft) and (ModalResult = mrNone) and
+     oBoton.ClientRect.Contains(Point(X, Y)) then
+    oBoton.Click;
+end;
+
 procedure TfrmMtoModalGenImpEle.FormClose(Sender: TObject;
   var Action: TCloseAction);
 begin
@@ -134,6 +152,8 @@ procedure TfrmMtoModalGenImpEle.FormCreate(Sender: TObject);
 begin
   inherited;
   Self.Position := poScreenCenter;
+  btnSelectFormato.OnMouseUp := BotonMouseUp;
+  btnUsarOriginal.OnMouseUp := BotonMouseUp;
   sElegido := 'Predeterminado';
   sFicha:= 'O';
 end;

@@ -533,6 +533,7 @@ type
     procedure AtenderOperacionSinNovedad;
     procedure DeterminarSiRequiereFactura;
     procedure ValidarSolicitud;
+    procedure ValidarLimiteDemo;
     procedure ValidarPartidasDevolucion;
     procedure ValidarDevolucionPendiente(ABloquearOrigen: Boolean = False);
     procedure AjustarCobroParcial;
@@ -2118,10 +2119,21 @@ begin
          FormatDateTime('dd/mm/yyyy', FCabecera.Fecha)]);
   end;
   if FRequiereFactura then
-    ValidarLimiteDemoFacturas(FDataModule.FConexion,
-      FDataModule.FParametrosApp.Licencia, FEmpresaEmisora, FCabecera.Fecha);
+    ValidarLimiteDemo;
   ValidarPartidasDevolucion;
   ValidarDevolucionPendiente;
+end;
+
+// FZ-ISSUE-2465: reintentar no quita el límite, así que solo se avisa.
+procedure TGrabacionFacturaCaja.ValidarLimiteDemo;
+begin
+  try
+    ValidarLimiteDemoFacturas(FDataModule.FConexion,
+      FDataModule.FParametrosApp.Licencia, FEmpresaEmisora, FCabecera.Fecha);
+  except
+    on E: EValidacionBBDD do
+      raise EGrabacionVentaCaja.Create(E.Message, False);
+  end;
 end;
 
 // Validación de los lotes y números de serie de la devolución.
@@ -4161,7 +4173,14 @@ var
   sAviso, Sku: string;
 begin
   if DataSet.FieldByName('DESCRIPCION_ARTICULO_FACLIN').AsString = '' then
+  begin
+    // La fila en blanco se descarta sin más. Con artículo hay que decirlo:
+    // F12 no hacía nada y la caja parecía colgada (FZ-ISSUE-2479).
+    if Trim(DataSet.FieldByName('CODIGO_ART_FACLIN').AsString) <> '' then
+      raise EValidacionBBDD.CreateFmt(SErrorLineaVentaSinDescripcion,
+        [Trim(DataSet.FieldByName('CODIGO_ART_FACLIN').AsString)]);
     Abort;
+  end;
   if not EsLineaConsultaDeposito(
     DataSet.FieldByName('VIENE_DE_DEPOSITO').AsString) then
   begin

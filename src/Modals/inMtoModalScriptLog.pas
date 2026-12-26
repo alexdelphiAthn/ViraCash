@@ -111,7 +111,7 @@ begin
   if FOperacionEnCurso then
   begin
     Result := MessageDlg_fza(SPreguntaCancelarOperacion,
-                         mtWarning, [mbYes, mbNo], 0) = mrYes;
+                         mtWarning, [mbYes, mbNo], 0, mbNo) = mrYes;
     if Result then
     begin
       FOperacionEnCurso := False;
@@ -172,6 +172,7 @@ begin
     dlg.Title := STituloGuardarLogComo;
     dlg.DefaultExt := FExtensionFichero;
     dlg.Filter := FFiltroFichero;
+    dlg.Options := dlg.Options + [ofOverwritePrompt];
     dlg.FileName := FPrefijoFichero +
                      FormatDateTime('yyyy_mm_dd_HH_nn_ss', Now);
     if dlg.Execute then

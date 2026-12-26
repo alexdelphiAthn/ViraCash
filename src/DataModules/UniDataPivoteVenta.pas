@@ -36,10 +36,8 @@ uses
   UniDataGridArticulosRepositorio,
   UniDataAtributosSkuEnlace,
   inLibResolucionSku,
-  UniDataResolucionSku;
-
-resourcestring
-  STituloBusquedaArticulosPivoteVenta = 'Búsqueda de artículos';
+  UniDataResolucionSku,
+  inLibMsgVentas;
 
 type
   TContextoRepositorioPivoteVenta = record

@@ -32,7 +32,11 @@ type
     FUnidadesMedida: TUnidadesMedida;
     FPreviewTicket: IPreviewTicket;
     FLecturasImpresionTicket: ILecturasImpresionTicket;
+    FAvisadoCajonSinImpresora: Boolean;
+    procedure AbrirCajonVenta;
     procedure ImprimirResguardosReparacion(
+      const ASolicitud: TSolicitudImpresionVenta);
+    procedure AvisarValeCarnetSinTicket(
       const ASolicitud: TSolicitudImpresionVenta);
     procedure ImprimirFacturaA4(
       const ASerie, ANumero: string);
@@ -66,7 +70,7 @@ uses
   UniDataReparacionesVentaTpv, inLibReparaciones, inLibGarantiasResguardo,
   frxClass,
   inLibFormatoDocumento, UniDataFormatoDocumentoRepositorio,
-  inLibMensajesVcl,
+  inLibMensajesVcl, inLibMsgCaja, inLibCarnetCliente,
   System.SysUtils, System.UITypes, Data.DB, Vcl.Forms, Vcl.Dialogs,
   UniDataFacturas, inMtoModalImpFac,
   inLibCorreoTickets,
@@ -233,12 +237,45 @@ begin
   end;
 end;
 
+// FZ-ISSUE-2458: la venta ya está hecha, y hay que decirlo para que nadie
+// la repita. Una tienda sin impresora no lo lee en cada cobro.
+procedure TImpresorVentaVcl.AbrirCajonVenta;
+var
+  rApertura: TResultadoAperturaCajon;
+begin
+  rApertura := AbrirCajonTrasVenta(FParametrosCaja);
+  if rApertura.Estado = eacSinImpresora then
+  begin
+    if not FAvisadoCajonSinImpresora then
+    begin
+      FAvisadoCajonSinImpresora := True;
+      MessageDlg_fza(SAvisoCajonVentaSinImpresora, mtInformation, [mbOK], 0);
+    end;
+  end
+  else if not rApertura.Correcto then
+    MessageDlg_fza(rApertura.Mensaje, mtWarning, [mbOK], 0);
+end;
+
+// FZ-ISSUE-2423: el vale sale impreso en el ticket. Sin ticket nadie se
+// enteraba de que existía.
+procedure TImpresorVentaVcl.AvisarValeCarnetSinTicket(
+  const ASolicitud: TSolicitudImpresionVenta);
+var
+  rCarnet: TResumenCarnetTicket;
+begin
+  rCarnet := LeerCarnetTicket(FConexion, ASolicitud.CodigoEmpresa,
+    ASolicitud.SerieFactura, ASolicitud.NumeroFactura);
+  if rCarnet.Emitido.Codigo <> '' then
+    ShowMessage_fza(Format(SAvisoValeCarnetSinTicket,
+      [FormatCurr('#,##0.00', rCarnet.Emitido.Importe),
+       NombreClienteCarnet(FConexion, rCarnet.Emitido.Cliente)]));
+end;
+
 procedure TImpresorVentaVcl.Imprimir(
   const ASolicitud: TSolicitudImpresionVenta;
   ARutasPdf: TStrings);
 var
   rContexto: TContextoOperacionTicketCaja;
-  ResultadoApertura: TResultadoAperturaCajon;
 begin
   case ASolicitud.TipoImpresion of
     tiConTicket:
@@ -326,22 +363,15 @@ begin
           FParametrosCaja);
       end;
     tiSinTicket:
+    begin
+      AvisarValeCarnetSinTicket(ASolicitud);
       // FZ-ISSUE-395: la apertura acompaña al cobro, así que no depende
       // del permiso de abrir el cajón sin venta, y solo se intenta si
       // algún pago es de una forma de pago que abre el cajón.
       if (not Assigned(ASolicitud.DatosCobro)) or
          ASolicitud.DatosCobro.AlgunPagoAbreCajon then
-      begin
-        ResultadoApertura := AbrirCajonTrasVenta(FParametrosCaja);
-        if not ResultadoApertura.Correcto then
-        begin
-          MessageDlg_fza(
-            ResultadoApertura.Mensaje,
-            mtWarning,
-            [mbOK],
-            0);
-        end;
-      end;
+        AbrirCajonVenta;
+    end;
   end;
   ImprimirResguardosReparacion(ASolicitud);
 end;

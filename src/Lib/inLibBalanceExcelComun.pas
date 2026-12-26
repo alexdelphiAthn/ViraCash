@@ -49,7 +49,8 @@ uses
   Vcl.Graphics, cxGraphics, dxSpreadSheetCore, dxSpreadSheetTypes,
   dxSpreadSheetContainers, dxSpreadSheetGraphics, dxSpreadSheetStyles,
   dxHashUtils, dxGDIPlusClasses, inLibDevExcel, inLibHojaCalculoIntf,
-  inLibHojaCalculoDevEx, inLibBalanceAvisos, inLibResumenSeleccionesHoja;
+  inLibHojaCalculoDevEx, inLibBalanceAvisos, inLibResumenSeleccionesHoja,
+  inLibBalanceCantidadesInforme;
 
 type
   TBandaTotal = class
@@ -492,7 +493,8 @@ begin
     if not FBandas.TryGetValue(sCodigo, oBanda) then
     begin
       oBanda := TBandaTotal.Create;
-      oBanda.Etiqueta := FDatos.FieldByName(fetibanda).AsString;
+      oBanda.Etiqueta := EtiquetaBandaBalance(sCodigo,
+        FDatos.FieldByName(fetibanda).AsString);
       FBandas.Add(sCodigo, oBanda);
       FOrdenBandas.Add(sCodigo);
     end;
@@ -689,8 +691,10 @@ var
   dExistenciasCantidad: Double;
   dExistenciasImporte: Double;
 begin
-  W(FHoja, FFila, COL_BANDA,
-    FDatos.FieldByName(fetibanda).AsString);
+  // FZ-ISSUE-2229: los mismos nombres que en el informe y en la leyenda.
+  W(FHoja, FFila, COL_BANDA, EtiquetaBandaBalance(
+    FDatos.FieldByName(fbanda).AsString,
+    FDatos.FieldByName(fetibanda).AsString));
   // El color del artículo coincide con sus documentos y etiquetas.
   W(FHoja, FFila, COL_COLOR, ColorConLoteBalance(FDatos));
   FHayLotes := FHayLotes or (LoteFilaBalance(FDatos) <> '');

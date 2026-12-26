@@ -233,7 +233,10 @@ begin
   FLista.ExtendedSelect := True;
   FLista.Sorted := True;
   FLista.Items.StrictDelimiter := True;
-  FLista.Items.CommaText := APagina.ArticulosPromocion;
+  if APagina.LimitarArticulosPromocion then
+    FLista.Items.CommaText := APagina.ArticulosPromocion
+  else
+    FLista.Items.CommaText := APagina.ArticulosPromocionGuardados;
   FLista.OnClick := Actualizar;
   FTodos.Properties.OnChange := Actualizar;
   Actualizar(nil);
@@ -293,7 +296,15 @@ begin
     if Result then
     begin
       APagina.LimitarArticulosPromocion := not oVentana.FTodos.Checked;
-      APagina.ArticulosPromocion := oVentana.FLista.Items.CommaText;
+      // FZ-ISSUE-2436: con «Todos» la lista no se aplica, pero se guarda
+      // por si se vuelve a limitar.
+      APagina.ArticulosPromocion := '';
+      APagina.ArticulosPromocionGuardados := '';
+      if APagina.LimitarArticulosPromocion then
+        APagina.ArticulosPromocion := oVentana.FLista.Items.CommaText
+      else
+        APagina.ArticulosPromocionGuardados :=
+          oVentana.FLista.Items.CommaText;
       APagina.EmitirValePromocion := oVentana.FEmitirVale.Checked;
       APagina.CodigoTicketPromocion := Trim(oVentana.FCodigoTicket.Text);
     end;

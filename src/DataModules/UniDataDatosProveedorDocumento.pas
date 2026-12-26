@@ -26,6 +26,12 @@ uses
 // (se usa su conexion) en dsInsert o dsEdit.
 procedure CopiarDatosProveedorDocumento(ADataSet: TDataSet;
   const ASufijo: string);
+// El NIF que falta en el documento se toma de la ficha si ya está puesto.
+// Lo demás sigue siendo la foto del documento (FZ-ISSUE-2477).
+procedure CompletarNifProveedorDocumento(ADataSet: TDataSet;
+  const ASufijo: string);
+function NifFichaProveedor(AConexion: TUniConnection;
+  const ACodigo: string): string;
 function RetencionDefectoProveedor(AConexion: TUniConnection;
   const ACodigo: string): Currency;
 // Igual para la empresa compradora: RAZON_SOCIAL_EMPRESA_<ASufijo>...
@@ -153,6 +159,40 @@ begin
     finally
       oConsulta.Free;
     end;
+  end;
+end;
+
+function NifFichaProveedor(AConexion: TUniConnection;
+  const ACodigo: string): string;
+var
+  oConsulta: TUniQuery;
+begin
+  oConsulta := TUniQuery.Create(nil);
+  try
+    oConsulta.Connection := AConexion;
+    oConsulta.SQL.Text := 'SELECT NIF_PRV FROM fza_proveedores ' +
+      'WHERE CODIGO_PRV_PRV = :CODIGO';
+    oConsulta.ParamByName('CODIGO').AsString := Trim(ACodigo);
+    oConsulta.Open;
+    Result := Trim(oConsulta.FieldByName('NIF_PRV').AsString);
+  finally
+    oConsulta.Free;
+  end;
+end;
+
+procedure CompletarNifProveedorDocumento(ADataSet: TDataSet;
+  const ASufijo: string);
+var
+  Campo: TField;
+  sNif: string;
+begin
+  Campo := ADataSet.FieldByName('NIF_PRV_' + ASufijo);
+  if Trim(Campo.AsString) = '' then
+  begin
+    sNif := NifFichaProveedor(TUniQuery(ADataSet).Connection,
+      ADataSet.FieldByName('CODIGO_PRV_' + ASufijo).AsString);
+    if sNif <> '' then
+      Campo.AsString := sNif;
   end;
 end;
 

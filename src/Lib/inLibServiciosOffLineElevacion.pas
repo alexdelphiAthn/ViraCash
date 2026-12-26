@@ -32,6 +32,16 @@ type
     Credencial: TCredencialServiciosOffLine;
     Operaciones: TArray<TOperacionServicioOffLine>;
   end;
+  TRespuestaPermisoServicios = (
+    rpsConcedido,
+    rpsRechazado,
+    rpsError
+  );
+  // Abre ViraCash con permiso de administrador para aplicar el plan y
+  // espera a que termine.
+  TLanzadorPlanServicios = reference to function(
+    const ARutaPlan: string;
+    out AError: string): TRespuestaPermisoServicios;
 
 procedure AnadirOperacionServiciosOffLine(
   var APlan: TPlanServiciosOffLine;
@@ -41,10 +51,23 @@ function AplicarPlanServiciosOffLine(
   const AProgramador: IProgramadorServiciosOffLine;
   const APlan: TPlanServiciosOffLine;
   out AMensajes: TArray<string>): Boolean;
-function EjecutarPlanServiciosOffLineElevado(
+// Aplica el plan pidiendo el permiso de administrador si hace falta: sin
+// contraseña, siempre; con ella, solo para lo que Windows deniegue, como
+// cambiar una tarea que instaló un administrador (FZ-ISSUE-2562).
+function AplicarPlanServiciosOffLineConPermiso(
+  const AProgramador: IProgramadorServiciosOffLine;
   const APlan: TPlanServiciosOffLine;
+  const ALanzador: TLanzadorPlanServicios;
   out AMensajes: TArray<string>;
   out AError: string): Boolean;
+function LanzarInstanciaElevadaServicios(
+  const ARutaPlan: string;
+  out AError: string): TRespuestaPermisoServicios;
+// Lo que hace la instancia con permiso: aplica el plan y deja escrito el
+// resultado.
+function ProcesarPlanServiciosOffLine(
+  const ARutaPlan: string;
+  const AProgramador: IProgramadorServiciosOffLine): Boolean;
 procedure ProcesarArranqueServiciosOffLineElevado;
 
 implementation
@@ -59,6 +82,120 @@ uses
   inLibMsgServiciosOffLine,
   inLibProgramadorTareasWindows,
   inLibServiciosOffLine;
+
+const
+  PREFIJO_CLAVE_COMPARTIDA = 'Local\ViraCash_ServiciosOffLine_';
+  LONGITUD_CLAVE_COMPARTIDA = 512;
+  // Solo quien la crea, los administradores y el sistema.
+  PERMISOS_CLAVE_COMPARTIDA = 'D:P(A;;GA;;;OW)(A;;GA;;;BA)(A;;GA;;;SY)';
+  REVISION_PERMISOS = 1;
+
+type
+  // La contraseña llega a la instancia con permiso por memoria: nunca se
+  // escribe en el plan ni en la línea de órdenes.
+  TClaveCompartida = class
+  private
+    FMapa: THandle;
+    FNombre: string;
+    procedure Escribir(const AClave: string);
+  public
+    constructor Create(const AClave: string);
+    destructor Destroy; override;
+    class function Leer(const ANombre: string): string;
+    property Nombre: string read FNombre;
+  end;
+
+function ConvertStringSecurityDescriptorToSecurityDescriptor(
+  ATexto: PChar;
+  ARevision: DWORD;
+  out ADescriptor: Pointer;
+  ALongitud: PDWORD): BOOL; stdcall; external 'advapi32.dll'
+  name 'ConvertStringSecurityDescriptorToSecurityDescriptorW';
+
+constructor TClaveCompartida.Create(const AClave: string);
+var
+  oDescriptor: Pointer;
+  rSeguridad: TSecurityAttributes;
+begin
+  inherited Create;
+  if Length(AClave) >= LONGITUD_CLAVE_COMPARTIDA then
+    raise EArgumentOutOfRangeException.Create(
+      SErrorPlanServiciosOffLineNoValido);
+  FNombre := PREFIJO_CLAVE_COMPARTIDA + TGUID.NewGuid.ToString;
+  if not ConvertStringSecurityDescriptorToSecurityDescriptor(
+    PERMISOS_CLAVE_COMPARTIDA,
+    REVISION_PERMISOS,
+    oDescriptor,
+    nil) then
+    RaiseLastOSError;
+  try
+    rSeguridad := Default(TSecurityAttributes);
+    rSeguridad.nLength := SizeOf(rSeguridad);
+    rSeguridad.lpSecurityDescriptor := oDescriptor;
+    FMapa := CreateFileMapping(
+      INVALID_HANDLE_VALUE,
+      @rSeguridad,
+      PAGE_READWRITE,
+      0,
+      LONGITUD_CLAVE_COMPARTIDA * SizeOf(Char),
+      PChar(FNombre));
+    if FMapa = 0 then
+      RaiseLastOSError;
+  finally
+    LocalFree(HLOCAL(oDescriptor));
+  end;
+  Escribir(AClave);
+end;
+
+destructor TClaveCompartida.Destroy;
+begin
+  if FMapa <> 0 then
+  begin
+    Escribir('');
+    CloseHandle(FMapa);
+  end;
+  inherited;
+end;
+
+procedure TClaveCompartida.Escribir(const AClave: string);
+var
+  pTexto: PChar;
+begin
+  pTexto := MapViewOfFile(FMapa, FILE_MAP_WRITE, 0, 0, 0);
+  if pTexto <> nil then
+  begin
+    ZeroMemory(pTexto, LONGITUD_CLAVE_COMPARTIDA * SizeOf(Char));
+    if AClave <> '' then
+      Move(PChar(AClave)^, pTexto^, Length(AClave) * SizeOf(Char));
+    UnmapViewOfFile(pTexto);
+  end
+  else if AClave <> '' then
+    RaiseLastOSError;
+end;
+
+class function TClaveCompartida.Leer(const ANombre: string): string;
+var
+  hMapa: THandle;
+  pTexto: PChar;
+begin
+  if not ANombre.StartsWith(PREFIJO_CLAVE_COMPARTIDA) then
+    raise EArgumentException.Create(SErrorPlanServiciosOffLineNoValido);
+  hMapa := OpenFileMapping(FILE_MAP_READ, False, PChar(ANombre));
+  if hMapa = 0 then
+    RaiseLastOSError;
+  try
+    pTexto := MapViewOfFile(hMapa, FILE_MAP_READ, 0, 0, 0);
+    if pTexto = nil then
+      RaiseLastOSError;
+    try
+      SetString(Result, pTexto, StrLen(pTexto));
+    finally
+      UnmapViewOfFile(pTexto);
+    end;
+  finally
+    CloseHandle(hMapa);
+  end;
+end;
 
 function RutaResultadoPlanServicios(const ARutaPlan: string): string;
 begin
@@ -108,9 +245,11 @@ function AplicarOperacionServiciosOffLine(
   const AProgramador: IProgramadorServiciosOffLine;
   const APlan: TPlanServiciosOffLine;
   const AOperacion: TOperacionServicioOffLine;
-  var AMensajes: TArray<string>): Boolean;
+  var AMensajes: TArray<string>;
+  out ADenegada: Boolean): Boolean;
 var
   Resultado: TResultadoServicioOffLine;
+  sMensaje: string;
   sNombre: string;
 begin
   sNombre := NombreTareaServicioOffLine(
@@ -143,9 +282,17 @@ begin
     end
     else
     begin
-      AnadirMensaje(AMensajes, Format(
+      sMensaje := Format(
         SErrorInstalarServicioOffLine,
-        [sNombre, Resultado.Mensaje]));
+        [sNombre, Resultado.Mensaje]);
+      // FZ-ISSUE-2562: Windows puede rechazarla también con el permiso de
+      // administrador dado; hay que decir cómo seguir.
+      if Resultado.AccesoDenegado and
+         (ModoAccesoServiciosOffLine(APlan.Credencial) <> masContrasena) then
+        sMensaje := sMensaje + '. ' + Format(
+          SAyudaServicioOffLineSinAcceso,
+          [APlan.Credencial.Usuario]);
+      AnadirMensaje(AMensajes, sMensaje);
     end;
   end
   else
@@ -163,6 +310,7 @@ begin
         [sNombre, Resultado.Mensaje]));
     end;
   end;
+  ADenegada := Resultado.AccesoDenegado;
   Result := Resultado.Ok;
 end;
 
@@ -171,6 +319,7 @@ function AplicarPlanServiciosOffLine(
   const APlan: TPlanServiciosOffLine;
   out AMensajes: TArray<string>): Boolean;
 var
+  bDenegada: Boolean;
   iIndice: Integer;
 begin
   Result := True;
@@ -181,8 +330,50 @@ begin
              AProgramador,
              APlan,
              APlan.Operaciones[iIndice],
-             AMensajes) then
+             AMensajes,
+             bDenegada) then
       Result := False;
+  end;
+end;
+
+// Aplica el plan sin pedir permiso. Lo que Windows deniega no se cuenta
+// como fallo: queda en ADenegado para repetirlo con él.
+function AplicarPlanSinPermiso(
+  const AProgramador: IProgramadorServiciosOffLine;
+  const APlan: TPlanServiciosOffLine;
+  out ADenegado: TPlanServiciosOffLine;
+  out AMensajes: TArray<string>): Boolean;
+var
+  aTextos: TArray<string>;
+  bDenegada: Boolean;
+  bHecha: Boolean;
+  rOperacion: TOperacionServicioOffLine;
+begin
+  Result := True;
+  AMensajes := nil;
+  ADenegado := APlan;
+  ADenegado.Operaciones := nil;
+  for rOperacion in APlan.Operaciones do
+  begin
+    aTextos := nil;
+    bHecha := AplicarOperacionServiciosOffLine(
+      AProgramador,
+      APlan,
+      rOperacion,
+      aTextos,
+      bDenegada);
+    if bDenegada then
+    begin
+      AnadirOperacionServiciosOffLine(
+        ADenegado,
+        rOperacion.Instalar,
+        rOperacion.Configuracion);
+    end
+    else
+    begin
+      AMensajes := AMensajes + aTextos;
+      Result := Result and bHecha;
+    end;
   end;
 end;
 
@@ -227,6 +418,7 @@ end;
 function GuardarPlanServiciosOffLine(
   const ARutaPlan: string;
   const APlan: TPlanServiciosOffLine;
+  const ANombreClave: string;
   out AError: string): Boolean;
 var
   iIndice: Integer;
@@ -241,6 +433,7 @@ begin
     try
       oPlan.AddPair('perfil', APlan.Entorno.PerfilIni);
       oPlan.AddPair('usuario_tarea', APlan.Credencial.Usuario);
+      oPlan.AddPair('clave_en', ANombreClave);
       oLista := TJSONArray.Create;
       for iIndice := Low(APlan.Operaciones) to
                      High(APlan.Operaciones) do
@@ -293,6 +486,7 @@ var
   oJson: TJSONValue;
   oLista: TJSONValue;
   oPlan: TJSONObject;
+  sNombreClave: string;
 begin
   Result := False;
   AError := '';
@@ -308,11 +502,15 @@ begin
         oPlan := TJSONObject(oJson);
         APlan.Entorno.RutaEjecutable := ExpandFileName(ParamStr(0));
         APlan.Entorno.PerfilIni := TextoPlanServicios(oPlan, 'perfil');
-        // La contrasena nunca viaja en el plan: la instancia elevada
-        // registra siempre en modo S4U.
         APlan.Credencial.Usuario := TextoPlanServicios(
           oPlan,
           'usuario_tarea');
+        // El plan solo dice donde esta la contrasena. Sin ella se
+        // registra en modo S4U.
+        sNombreClave := TextoPlanServicios(oPlan, 'clave_en');
+        if sNombreClave <> '' then
+          APlan.Credencial.Contrasena := TClaveCompartida.Leer(
+            sNombreClave);
         oLista := oPlan.GetValue('operaciones');
         if oLista is TJSONArray then
         begin
@@ -443,14 +641,14 @@ end;
 
 function LanzarInstanciaElevadaServicios(
   const ARutaPlan: string;
-  out AError: string): Boolean;
+  out AError: string): TRespuestaPermisoServicios;
 var
   iCodigo: DWORD;
   Informacion: TShellExecuteInfo;
   sParametros: string;
   sRutaActual: string;
 begin
-  Result := False;
+  Result := rpsError;
   AError := '';
   sRutaActual := ExpandFileName(ParamStr(0));
   sParametros := '/' + CONMUTADOR_SERVICIOS_OFF_LINE + '="' +
@@ -466,7 +664,10 @@ begin
   if not ShellExecuteEx(@Informacion) then
   begin
     if GetLastError = ERROR_CANCELLED then
-      AError := SErrorElevacionServiciosOffLineRechazada
+    begin
+      Result := rpsRechazado;
+      AError := SErrorElevacionServiciosOffLineRechazada;
+    end
     else
       AError := SysErrorMessage(GetLastError);
   end
@@ -474,7 +675,7 @@ begin
   begin
     WaitForSingleObject(Informacion.hProcess, INFINITE);
     if GetExitCodeProcess(Informacion.hProcess, iCodigo) then
-      Result := True
+      Result := rpsConcedido
     else
       AError := SysErrorMessage(GetLastError);
     CloseHandle(Informacion.hProcess);
@@ -483,28 +684,106 @@ end;
 
 function EjecutarPlanServiciosOffLineElevado(
   const APlan: TPlanServiciosOffLine;
+  const ALanzador: TLanzadorPlanServicios;
+  out ARespuesta: TRespuestaPermisoServicios;
   out AMensajes: TArray<string>;
   out AError: string): Boolean;
 var
+  oClave: TClaveCompartida;
+  sNombreClave: string;
   sPlan: string;
 begin
+  Result := False;
+  ARespuesta := rpsError;
   AMensajes := nil;
   sPlan := RutaTemporalPlanServicios;
-  Result := GuardarPlanServiciosOffLine(sPlan, APlan, AError);
-  if Result then
-  begin
-    if LanzarInstanciaElevadaServicios(sPlan, AError) then
-      Result := LeerResultadoPlanServiciosOffLine(
-        sPlan,
-        AMensajes,
-        AError)
-    else
-      Result := False;
+  oClave := nil;
+  try
+    try
+      sNombreClave := '';
+      if APlan.Credencial.Contrasena <> '' then
+      begin
+        oClave := TClaveCompartida.Create(APlan.Credencial.Contrasena);
+        sNombreClave := oClave.Nombre;
+      end;
+      if GuardarPlanServiciosOffLine(
+           sPlan,
+           APlan,
+           sNombreClave,
+           AError) then
+        ARespuesta := ALanzador(sPlan, AError);
+      if ARespuesta = rpsConcedido then
+        Result := LeerResultadoPlanServiciosOffLine(
+          sPlan,
+          AMensajes,
+          AError);
+    except
+      on E: Exception do
+        AError := E.Message;
+    end;
+  finally
+    oClave.Free;
   end;
   if TFile.Exists(sPlan) then
     DeleteFile(PChar(sPlan));
   if TFile.Exists(RutaResultadoPlanServicios(sPlan)) then
     DeleteFile(PChar(RutaResultadoPlanServicios(sPlan)));
+end;
+
+function AplicarPlanServiciosOffLineConPermiso(
+  const AProgramador: IProgramadorServiciosOffLine;
+  const APlan: TPlanServiciosOffLine;
+  const ALanzador: TLanzadorPlanServicios;
+  out AMensajes: TArray<string>;
+  out AError: string): Boolean;
+var
+  aTextos: TArray<string>;
+  bElevado: Boolean;
+  eRespuesta: TRespuestaPermisoServicios;
+  rDenegado: TPlanServiciosOffLine;
+  rOperacion: TOperacionServicioOffLine;
+begin
+  AError := '';
+  if ProcesoElevado then
+    Result := AplicarPlanServiciosOffLine(AProgramador, APlan, AMensajes)
+  else if ModoAccesoServiciosOffLine(APlan.Credencial) <>
+          masContrasena then
+  begin
+    Result := EjecutarPlanServiciosOffLineElevado(
+      APlan,
+      ALanzador,
+      eRespuesta,
+      AMensajes,
+      AError);
+  end
+  else
+  begin
+    Result := AplicarPlanSinPermiso(
+      AProgramador,
+      APlan,
+      rDenegado,
+      AMensajes);
+    if Length(rDenegado.Operaciones) > 0 then
+    begin
+      bElevado := EjecutarPlanServiciosOffLineElevado(
+        rDenegado,
+        ALanzador,
+        eRespuesta,
+        aTextos,
+        AError);
+      Result := Result and bElevado;
+      AMensajes := AMensajes + aTextos;
+      if eRespuesta = rpsRechazado then
+      begin
+        AError := '';
+        for rOperacion in rDenegado.Operaciones do
+          AnadirMensaje(AMensajes, Format(
+            SAvisoPermisoServicioOffLine,
+            [NombreTareaServicioOffLine(
+              rOperacion.Configuracion.Servicio)]));
+      end;
+    end;
+  end;
 end;
 
 // FindCmdLineSwitch solo se come el separador ':' del valor pegado,
@@ -517,12 +796,27 @@ begin
   Result := Trim(Result);
 end;
 
-procedure ProcesarArranqueServiciosOffLineElevado;
+function ProcesarPlanServiciosOffLine(
+  const ARutaPlan: string;
+  const AProgramador: IProgramadorServiciosOffLine): Boolean;
 var
   aMensajes: TArray<string>;
-  bOk: Boolean;
   Plan: TPlanServiciosOffLine;
   sError: string;
+begin
+  aMensajes := nil;
+  Result := CargarPlanServiciosOffLine(ARutaPlan, Plan, sError);
+  if Result then
+    Result := AplicarPlanServiciosOffLine(AProgramador, Plan, aMensajes);
+  GuardarResultadoPlanServiciosOffLine(
+    ARutaPlan,
+    Result,
+    aMensajes,
+    sError);
+end;
+
+procedure ProcesarArranqueServiciosOffLineElevado;
+var
   sPlan: string;
 begin
   sPlan := '';
@@ -530,21 +824,9 @@ begin
      (ValorConmutadorPlan(sPlan) <> '') then
   begin
     sPlan := ValorConmutadorPlan(sPlan);
-    aMensajes := nil;
-    bOk := CargarPlanServiciosOffLine(sPlan, Plan, sError);
-    if bOk then
-    begin
-      bOk := AplicarPlanServiciosOffLine(
-        TProgramadorServiciosOffLineWindows.Create,
-        Plan,
-        aMensajes);
-    end;
-    GuardarResultadoPlanServiciosOffLine(
-      sPlan,
-      bOk,
-      aMensajes,
-      sError);
-    if bOk then
+    if ProcesarPlanServiciosOffLine(
+         sPlan,
+         TProgramadorServiciosOffLineWindows.Create) then
       Halt(0)
     else
       Halt(1);

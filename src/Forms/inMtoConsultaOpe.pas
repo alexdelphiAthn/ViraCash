@@ -552,13 +552,21 @@ end;
 function TfrmConsultaOpe.IsShortCut(var Message: TWMKey): Boolean;
 var
   Tecla: Word;
+  iAtajo: TShortCut;
 begin
   // El menu general tambien usa Ctrl+R. Consumirlo antes de OnKeyDown
-  // conserva el articulo seleccionado en Buscar/Modificar.
-  if ShortCutFromMessage(Message) = ShortCut(Ord('R'), [ssCtrl]) then
+  // conserva el articulo seleccionado en Buscar/Modificar. Con F5 pasa lo
+  // mismo: alli es «Menú de Caja» y aqui refresca.
+  iAtajo := ShortCutFromMessage(Message);
+  Tecla := Message.CharCode;
+  if iAtajo = ShortCut(Ord('R'), [ssCtrl]) then
   begin
-    Tecla := Message.CharCode;
     FormKeyDown(Self, Tecla, [ssCtrl]);
+    Result := True;
+  end
+  else if iAtajo = ShortCut(VK_F5, []) then
+  begin
+    FormKeyDown(Self, Tecla, []);
     Result := True;
   end
   else

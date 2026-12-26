@@ -120,6 +120,20 @@ resourcestring
   SNombreVistaInvalido = 'Indique un nombre válido para la vista.';
   SVistaYaExiste = 'Ya existe una vista con ese nombre. Elija otro.';
   SVistaIlegible = 'No se puede leer esta vista del historial.';
+  SPreguntaBorrarLlamada = '¿Borrar la llamada seleccionada?';
+  SErrorCambiarClienteLlamada =
+    'El cliente de una llamada existente no se puede cambiar.';
+  SErrorPermisoImprimirLlamadas = 'Falta el permiso de impresión de llamadas.';
+  SErrorClienteLlamadaNoValido =
+    'El cliente indicado no existe o pertenece a otra ficha.';
+  SErrorLlamadaModificada =
+    'La llamada ha cambiado. Actualice la lista y vuelva a abrirla.';
+  SErrorVersionLlamadasAnterior =
+    'Otro operario ha publicado una versión más reciente.';
+  SErrorDatosLlamadaNoValidos =
+    'Indique un cliente, una fecha y un motivo válidos.';
+  SErrorFaltaPermisoLlamadas =
+    'Falta el permiso %s.';
 
 implementation
 

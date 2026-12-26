@@ -57,17 +57,12 @@ uses
   inMtoModalFacRec, inMtoModalImpFac, inMtoModalFacturarTicket;
 
 resourcestring
-  STituloSeleccionarCarpetaFacturas = 'Seleccione una carpeta';
-  SResumenCorreosLoteFacturas =
-    'Emails enviados: %d. Sin email: %d. Errores de envío: %d.';
   SInfoEmailNoSolicitadoLoteFacturas = 'Email solicitado: No';
   SInfoEmailSolicitadoLoteFacturas = 'Email solicitado: Sí';
   SInfoEmailsEnviadosLoteFacturas = 'Emails enviados: %d';
   SInfoSinEmailClienteLoteFacturas = 'Sin EMAIL_CLIENTE_FAC: %d';
   SInfoErroresEnvioLoteFacturas = 'Errores de envío: %d';
   SInfoDetalleEnviosLoteFacturas = 'Detalle de envíos:';
-  SErrorPrepararCarpetaTrabajoLoteFacturas =
-    'No se puede preparar la carpeta "%s".';
 
 type
   TCoordinadorImpresionFacturaVcl = class

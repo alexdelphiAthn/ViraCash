@@ -135,11 +135,26 @@ function RedondearImporteDivisa(AImporte: Double;
 function ImporteEurosDeImporteDivisa(AImporteDivisa, AFactor: Double;
   APendienteEuros: Currency; AEsCripto: Boolean): Currency;
 
+// Descuento que se enseña en el cobro: suma menos descuento es el total.
+function DescuentoQueCuadra(ABruto, ADescuento, ATotal: Currency): Currency;
+
 implementation
 
 uses
   inLibRedondeo,
   System.Math, System.SysUtils;
+
+// FZ-ISSUE-2491: al redondear la suma, el descuento y el total cada uno por
+// su lado podía sobrar un céntimo en pantalla.
+function DescuentoQueCuadra(ABruto, ADescuento, ATotal: Currency): Currency;
+const
+  MARGEN = 0.02;
+begin
+  Result := RedondearACentimos(ADescuento);
+  // Con los impuestos aparte, el total no es la suma menos el descuento.
+  if (Result <> 0) and (Abs(ABruto - ADescuento - ATotal) <= MARGEN) then
+    Result := RedondearACentimos(ABruto) - RedondearACentimos(ATotal);
+end;
 
 function RedondearImporteDivisa(AImporte: Double;
   AEsCripto: Boolean): Double;

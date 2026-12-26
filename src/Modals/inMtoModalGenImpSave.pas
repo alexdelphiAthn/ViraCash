@@ -116,8 +116,13 @@ procedure TfrmModalGenImpSave.PrepararDiseno(
   procedure Rotular(AEtiqueta: TcxLabel; AControl: TControl;
     const ATexto: string);
   begin
+    // FZ-ISSUE-2418: el ancho automático se calculaba antes de aplicar la
+    // letra definitiva. Se usa todo el hueco hasta el margen.
+    AEtiqueta.AutoSize := False;
+    AEtiqueta.Properties.Alignment.Horz := taRightJustify;
     AEtiqueta.Caption := ATexto;
-    AEtiqueta.Left := AControl.Left - AEtiqueta.Width - ScaleValue(8);
+    AEtiqueta.Left := ScaleValue(8);
+    AEtiqueta.Width := AControl.Left - ScaleValue(16);
   end;
 
 begin

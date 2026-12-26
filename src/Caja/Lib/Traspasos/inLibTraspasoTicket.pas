@@ -156,13 +156,6 @@ uses
   System.Math, System.DateUtils,
   inLibFormatoDocumento, inLibMsgTickets;
 
-resourcestring
-  STicketCargaPendiente = 'CARGA EN TRÁNSITO';
-  STicketRecepcionPendiente = 'PENDIENTE DE RECEPCIÓN';
-  SDetalleServidas = 'Servidas %s    No servidas %s';
-  SMotivoSolicitud = 'Motivo de rechazo %s';
-  SStockActualSolicitud = 'Stock actual al imprimir el duplicado';
-
 function UnidadLineaTicketDesconocida: TUnidadLineaTicketTraspaso;
 begin
   Result := Default(TUnidadLineaTicketTraspaso);
@@ -644,12 +637,12 @@ begin
         UnidadLineaTicketDesconocida);
       ImprimirLoteSerie(ATicket, ALineas[iLinea].Lote, 0);
       if ALineas[iLinea].Atendida then
-        ATicket.EscribirLinea(Format(SDetalleServidas, [
+        ATicket.EscribirLinea(Format(STicketDetalleServidas, [
           FormatFloat('0.###', ALineas[iLinea].CantidadServida),
           FormatFloat('0.###', Max(0.0, ALineas[iLinea].CantidadPedida -
             ALineas[iLinea].CantidadServida))]));
       if ALineas[iLinea].Motivo <> '' then
-        ATicket.EscribirLinea(Format(SMotivoSolicitud,
+        ATicket.EscribirLinea(Format(STicketMotivoRechazoSolicitud,
           [ALineas[iLinea].Motivo]));
     end;
     Inc(iLinea);
@@ -668,7 +661,7 @@ begin
     bEsReposicion, ADuplicado);
   ATicket.MarcarSeccion(svArticulos);
   if ADuplicado then
-    ATicket.EscribirLinea(SStockActualSolicitud);
+    ATicket.EscribirLinea(STicketStockActualDuplicado);
   ImprimirLineasSolicitud(ATicket, ALineas, bEsReposicion);
   ATicket.MarcarSeccion(svCobro);
   ATicket.MarcarSeccion(svVales);

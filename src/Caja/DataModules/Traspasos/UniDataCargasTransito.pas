@@ -138,6 +138,18 @@ begin
   Result := Result + ') ';
 end;
 
+// Dirección, código postal y población, provincia y teléfono del almacén,
+// sin lo que falte en su ficha.
+function SqlDireccionAlmacen(const AAlias: string): string;
+begin
+  Result :=
+    ' CONCAT_WS('', '', NULLIF(TRIM(' + AAlias + '.DIRECCION_ALM), ''''), ' +
+    ' NULLIF(TRIM(CONCAT_WS('' '', ' + AAlias + '.CODIGO_POSTAL_ALM, ' +
+    AAlias + '.POBLACION_ALM)), ''''), ' +
+    ' NULLIF(TRIM(' + AAlias + '.PROVINCIA_ALM), ''''), ' +
+    ' NULLIF(TRIM(' + AAlias + '.TELEFONO_ALM), '''')) ';
+end;
+
 function SqlCamposHojaRuta: string;
 begin
   Result :=
@@ -157,6 +169,8 @@ begin
       ' D.NOMBRE_ALM_ALM) AS DESTINO, ' +
       ' CONCAT_WS('' - '', T.CODIGO_ALM_ORIGEN_TRTRA, ' +
       ' O.NOMBRE_ALM_ALM) AS ORIGEN, ' +
+      SqlDireccionAlmacen('O') + ' AS DIRECCION_ORIGEN, ' +
+      SqlDireccionAlmacen('D') + ' AS DIRECCION_DESTINO, ' +
       ' CONCAT(T.TIPO_DOC_CARGA_TRTRA, '' '', ' +
       ' T.SERIE_CARGA_TRTRA, ''/'', T.NUMERO_CARGA_TRTRA) AS DOCUMENTO, ' +
       ' T.NUMERO_OPERACION_CARGA_TRTRA AS OPERACION, ' +
@@ -226,9 +240,11 @@ begin
         Parametros := Parametros + ',';
       Parametros := Parametros + ':CARGA' + IntToStr(I);
     end;
-    AConsulta.SQL.Text := StringReplace(AConsulta.SQL.Text,
+    // Las cargas salen en el orden elegido para el viaje.
+    AConsulta.SQL.Text := StringReplace(StringReplace(AConsulta.SQL.Text,
       ' HAVING UNIDADES', ' AND T.ID_TRTRA IN (' + Parametros +
-      ') HAVING UNIDADES', []);
+      ') HAVING UNIDADES', []), ' ORDER BY GRUPO, T.ID_TRTRA',
+      ' ORDER BY FIELD(T.ID_TRTRA, ' + Parametros + ')', []);
     for I := 0 to High(AIds) do
       AConsulta.ParamByName('CARGA' + IntToStr(I)).AsLargeInt := AIds[I];
   end;

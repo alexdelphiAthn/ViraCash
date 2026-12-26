@@ -28,6 +28,10 @@ procedure CrearInformeDocumento(AInforme: TfrxReport;
 procedure AjustarFormatoBasesFactura(AInforme: TfrxReport);
 procedure AjustarRotulosReciboFactura(AInforme: TfrxReport);
 
+// Después de traducir: los rótulos caben en su casilla y el importe en
+// letra empieza donde acaba el suyo.
+procedure EncajarRotulosRecibo(AInforme: TfrxReport);
+
 implementation
 
 uses
@@ -126,8 +130,72 @@ begin
          (Pos('<IBAN>', string(TfrxMemoView(Componente).Text)) > 0) then
         TfrxMemoView(Componente).Text :=
           '[IIF(<Recibos."IBAN_CLI_REC"> <> '''', ' +
-          '''PAGADERO EN:'', '''')]';
+          QuotedStr(SRotuloPagaderoEnReciboCompra) + ', '''')]';
     end;
+end;
+
+procedure EncajarRotulosRecibo(AInforme: TfrxReport);
+const
+  SEPARACION = 6;
+  ALTO_MINIMO = 9;
+  // Rótulos de una línea y la casilla que marca hasta dónde pueden llegar.
+  ROTULOS: array[0..2] of string = ('Memo3', 'Memo8', 'Memo20');
+  CASILLAS: array[0..2] of string = ('Memo1', 'Memo7', 'Memo7');
+var
+  iRotulo: Integer;
+  dDerecha: Extended;
+  dInicio: Extended;
+  oCasilla: TfrxComponent;
+  oImporte: TfrxComponent;
+  oRotulo: TfrxComponent;
+
+  function AnchoTexto(AMemo: TfrxMemoView): Extended;
+  var
+    bAjuste: Boolean;
+  begin
+    bAjuste := AMemo.WordWrap;
+    AMemo.WordWrap := False;
+    Result := AMemo.CalcWidth;
+    AMemo.WordWrap := bAjuste;
+  end;
+
+begin
+  if AInforme <> nil then
+  begin
+    for iRotulo := Low(ROTULOS) to High(ROTULOS) do
+    begin
+      oRotulo := AInforme.FindObject(ROTULOS[iRotulo]);
+      oCasilla := AInforme.FindObject(CASILLAS[iRotulo]);
+      if (oRotulo is TfrxMemoView) and (oCasilla is TfrxMemoView) and
+         (Pos('[', string(TfrxMemoView(oRotulo).Text)) = 0) then
+      begin
+        dDerecha := oCasilla.Left + oCasilla.Width - SEPARACION;
+        if (AnchoTexto(TfrxMemoView(oRotulo)) > oRotulo.Width) and
+           (oRotulo.Left + oRotulo.Width < dDerecha) then
+          oRotulo.Width := dDerecha - oRotulo.Left;
+        while (Abs(TfrxMemoView(oRotulo).Font.Height) > ALTO_MINIMO) and
+              (AnchoTexto(TfrxMemoView(oRotulo)) > oRotulo.Width) do
+          TfrxMemoView(oRotulo).Font.Height :=
+            -(Abs(TfrxMemoView(oRotulo).Font.Height) - 1);
+      end;
+    end;
+    oRotulo := AInforme.FindObject('Memo14');
+    oImporte := AInforme.FindObject('FacturasIMPORTE_LETRA1');
+    if (oRotulo is TfrxMemoView) and (oImporte is TfrxMemoView) and
+       (Abs(oRotulo.Top - oImporte.Top) < oRotulo.Height) and
+       (oRotulo.Left < oImporte.Left) then
+    begin
+      dInicio := oRotulo.Left + AnchoTexto(TfrxMemoView(oRotulo)) +
+        SEPARACION;
+      dDerecha := oImporte.Left + oImporte.Width;
+      if (dInicio > oImporte.Left) and (dInicio < dDerecha) then
+      begin
+        oImporte.Left := dInicio;
+        oImporte.Width := dDerecha - dInicio;
+        oRotulo.Width := dInicio - oRotulo.Left;
+      end;
+    end;
+  end;
 end;
 
 const

@@ -178,7 +178,7 @@
           Properties.WordWrap = True
           TabOrder = 9
           Transparent = True
-          Height = 46
+          Height = 62
           Width = 648
         end
       end
@@ -230,7 +230,7 @@
           Properties.WordWrap = True
           TabOrder = 5
           Transparent = True
-          Height = 46
+          Height = 84
           Width = 648
         end
       end

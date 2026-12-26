@@ -66,6 +66,7 @@ type
     FSolicitarCopiaPrevia: TSolicitarCopiaPreviaActualizacion;
     FAlArrancar: Boolean;
     FErrorMostrado: Boolean;
+    FSinConexion: Boolean;
     function TextoScriptsFaltantes(
       const AFaltantes: TArray<TScriptFaltante>): string;
     function TextoEstadoReversion(
@@ -80,6 +81,7 @@ type
     function RevisarMotorBaseDatos: Boolean;
     procedure EjecutarProceso;
     procedure MostrarErrorProceso;
+    procedure AjustarAlturaEstado;
     procedure MensajeEjecutarActualizacion(
       var AMensaje: TMessage); message cMensajeEjecutarActualizacion;
     procedure WMSysCommand(
@@ -130,6 +132,7 @@ uses
   System.IOUtils,
   inLibActualizacionServicio,
   inLibAppParamPersistenciaIntf,
+  inLibErroresHttp,
   inLibMensajesVcl,
   inLibMsgIntegraciones,
   inLibPerfilesUsuarioIntf,
@@ -406,6 +409,7 @@ end;
 function TfrmModalActualizacion.TextoEstadoReversion(
   const AEstado: TEstadoActualizacion): string;
 var
+  aSinReversion: TArray<string>;
   iIndice: Integer;
 begin
   Result := Format(
@@ -415,6 +419,13 @@ begin
      AEstado.Instante,
      Length(AEstado.Ejecutables),
      Length(AEstado.Aplicados)]);
+  // Antes de la lista completa, lo que no tiene vuelta atrás.
+  aSinReversion := AEstado.ScriptsSinReversion;
+  if Length(aSinReversion) > 0 then
+    Result := Result + sLineBreak + sLineBreak +
+      Format(SDetalleScriptsNoReversibles, [Length(aSinReversion)]) +
+      sLineBreak + '  ' + string.Join(sLineBreak + '  ', aSinReversion) +
+      sLineBreak;
   for iIndice := Low(AEstado.Aplicados) to High(AEstado.Aplicados) do
     Result := Result + sLineBreak +
       Format(
@@ -429,13 +440,23 @@ end;
 
 function TfrmModalActualizacion.ConfirmarReversion(
   const AEstado: TEstadoActualizacion): Boolean;
+var
+  iSinReversion: Integer;
+  sPregunta: string;
 begin
   TfrmModalMensajeTexto.Mostrar(Self, TextoEstadoReversion(AEstado));
+  sPregunta := Format(SPreguntaRevertirActualizacion,
+    [AEstado.VersionOrigen]);
+  iSinReversion := Length(AEstado.ScriptsSinReversion);
+  if iSinReversion > 0 then
+    sPregunta := sPregunta + sLineBreak + sLineBreak +
+      Format(SAvisoScriptsNoReversibles, [iSinReversion]);
   Result := MessageDlg_fza(Self,
-    Format(SPreguntaRevertirActualizacion, [AEstado.VersionOrigen]),
+    sPregunta,
     mtWarning,
     [mbYes, mbNo],
-    0) = mrYes;
+    0,
+    mbNo) = mrYes;
 end;
 
 function TfrmModalActualizacion.ConsultarRestaurarCopia(
@@ -454,7 +475,8 @@ begin
        Format(SPreguntaRestaurarCopiaPrevia, [ARutaCopia]),
        mtWarning,
        [mbYes, mbNo],
-       0) = mrYes);
+       0,
+       mbNo) = mrYes);
   if (Trim(ARutaCopia) = '') or not TFile.Exists(ARutaCopia) then
     MessageDlg_fza(Self,
       SAvisoSinCopiaPreviaParaRevertir,
@@ -621,24 +643,55 @@ begin
   end;
 end;
 
+// FZ-ISSUE-2429: el aviso ocupa más de las dos líneas del hueco, según el
+// idioma. La ventana crece lo que falte.
+procedure TfrmModalActualizacion.AjustarAlturaEstado;
+var
+  iCrece: Integer;
+  rTexto: TRect;
+  sTexto: string;
+begin
+  sTexto := lblEstado.Caption;
+  Canvas.Font.Assign(lblEstado.Style.GetVisibleFont);
+  rTexto := Rect(0, 0, lblEstado.Width - ScaleValue(8), 0);
+  DrawText(Canvas.Handle, PChar(sTexto), Length(sTexto), rTexto,
+    DT_CALCRECT or DT_WORDBREAK or DT_NOPREFIX);
+  iCrece := rTexto.Height + ScaleValue(6) - lblEstado.Height;
+  if iCrece > 0 then
+  begin
+    ClientHeight := ClientHeight + iCrece;
+    lblEstado.Height := lblEstado.Height + iCrece;
+    prgProceso.Top := prgProceso.Top + iCrece;
+    btnReintentar.Top := btnReintentar.Top + iCrece;
+    btnCompararModelo.Top := btnCompararModelo.Top + iCrece;
+    btnDetalle.Top := btnDetalle.Top + iCrece;
+    btnCerrar.Top := btnCerrar.Top + iCrece;
+  end;
+end;
+
 procedure TfrmModalActualizacion.MostrarErrorProceso;
 begin
-  lblEstado.Caption := SErrorActualizacionDetenida;
+  if FSinConexion then
+    lblEstado.Caption := Format(SAvisoSinConexionActualizaciones,
+      [FContexto.VersionInstalada])
+  else
+    lblEstado.Caption := SErrorActualizacionDetenida;
+  AjustarAlturaEstado;
   btnReintentar.Visible := (FModo in [mpaComprobar, mpaCompararModelo]) and
     not FResultado.RequiereSalir and not FResultado.SolicitaRestaurarCopia;
-  btnCompararModelo.Visible := btnReintentar.Visible;
+  btnCompararModelo.Visible := btnReintentar.Visible and not FSinConexion;
   btnDetalle.Visible := True;
   btnCerrar.Visible := True;
   RegistroLog.RegistrarError(
     'Actualización de la aplicación: ' + FResultado.Mensaje);
   FErrorMostrado := True;
-  btnDetalleClick(nil);
+  if not FSinConexion then
+    btnDetalleClick(nil);
 end;
 
 procedure TfrmModalActualizacion.btnDetalleClick(Sender: TObject);
 begin
-  TfrmModalMensajeTexto.Mostrar(Self, STituloComprobarActualizaciones,
-    FResultado.Mensaje);
+  TfrmModalMensajeTexto.Mostrar(Self, Caption, FResultado.Mensaje);
 end;
 
 procedure TfrmModalActualizacion.btnReintentarClick(Sender: TObject);
@@ -647,6 +700,7 @@ begin
   begin
     FProcesando := True;
     FErrorMostrado := False;
+    FSinConexion := False;
     FResultado := Default(TResultadoActualizacion);
     btnReintentar.Visible := False;
     btnCompararModelo.Visible := False;
@@ -705,7 +759,13 @@ begin
     on E: Exception do
     begin
       FResultado.Ok := False;
-      FResultado.Mensaje := E.Message;
+      // FZ-ISSUE-2429: solo la consulta inicial deja salir el fallo de
+      // red; todavía no se ha descargado ni aplicado nada.
+      FSinConexion := EsFalloTemporalTransporteHttp(E);
+      if FSinConexion then
+        FResultado.Mensaje := DetalleFalloTransporteHttp(E.Message)
+      else
+        FResultado.Mensaje := E.Message;
     end;
   end;
   FProcesando := False;

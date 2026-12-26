@@ -155,17 +155,6 @@ uses
   UniDataConn, inLibUser, inLibGlobalVar,
   inLibMsgComun, UniDataWizardEditarRepositorio;
 
-resourcestring
-  SItemNuevoFormatoWizard = '<< Nuevo formato >>';
-  STituloPasoFormatoWizard = 'Paso 1 de 2 — Formato a editar';
-  SSubtituloPasoFormatoWizard =
-    'Elige un formato existente o crea uno nuevo. ' +
-    'El nombre y el permiso quedan fijados durante toda la edición.';
-  STituloPasoGuiasWizard = 'Paso 2 de 2 — Guías de datos';
-  SSubtituloPasoGuiasWizard =
-    'Consulta los datasets disponibles del informe y configura ' +
-    'las guías auxiliares que se ligarán al formato.';
-
 procedure TfrmModalWizardEditar.FormCreate(Sender: TObject);
 begin
   inherited;

@@ -223,30 +223,6 @@ type
   end;
 
 resourcestring
-  SConfiguracionPrestaShopIncompleta =
-    'Cola PrestaShop pendiente: faltan URL, API key, empresa, tarifa o ' +
-    'identificador de tienda en la configuración efectiva de la sesión.';
-  SDestinoPrestaShopEnConflicto =
-    'Cola PrestaShop detenida: otro perfil activo usa la misma URL y ' +
-    'tienda con empresa, tarifa o permisos de sincronización distintos.';
-  SSesionPrestaShopNoCreada =
-    'La fábrica no creó la sesión de cola PrestaShop.';
-  SRepositorioPrestaShopNoCreado =
-    'La sesión de cola PrestaShop no tiene repositorio.';
-  SRepositorioAltaPrestaShopNoCreado =
-    'La sesión de cola PrestaShop no tiene repositorio para altas.';
-  STrabajoPrestaShopNoReclamado =
-    'No se pudo leer el artículo reclamado de la cola PrestaShop.';
-  SLeasePrestaShopPerdido =
-    'La reclamación del artículo PrestaShop dejó de estar vigente.';
-  SPrecioProductoPrestaShopAusente =
-    'El artículo %s no tiene precio base vigente.';
-  SPrecioProductoNoVerificado =
-    'PrestaShop no confirmó el precio del producto %d.';
-  SPrecioCombinacionNoVerificado =
-    'PrestaShop no confirmó el impacto de precio de la combinación %d.';
-  SStockPrestaShopNoVerificado =
-    'PrestaShop no confirmó el stock %d.';
   STrabajoPrestaShopReencolado =
     'Artículo PrestaShop %d reencolado sin consumir intento.';
   STrabajoPrestaShopNoLiberado =
@@ -254,25 +230,6 @@ resourcestring
     'estaba vigente.';
   SBarridoPrestaShopOmitido =
     'Barrido de respaldo PrestaShop omitido: %s';
-  SProductoPrestaShopNoEncontradoSinAlta =
-    'No existe en PrestaShop un producto único con reference="%s". ' +
-    'La creación de artículos está desactivada; no se envió ningún cambio.';
-  SProductoPrestaShopNoEncontradoTrasAlta =
-    'El alta no dejó un producto único con reference="%s". ' +
-    'No se envió ningún cambio posterior.';
-  SConfiguracionFiscalPrestaShopInvalida =
-    'No existe una regla fiscal PrestaShop válida para el tipo de IVA %s.';
-  SRecursoPrestaShopNoEncontrado =
-    'No existe en PrestaShop la correspondencia %s del artículo con ' +
-    'reference="%s". Se detuvo el envío; revise la correspondencia antes ' +
-    'de reintentar.';
-  SProductoPrestaShopAmbiguo =
-    'PrestaShop devolvió %d productos para reference="%s". La referencia ' +
-    'debe identificar un único producto; no se envió ningún cambio.';
-  SRecursoPrestaShopAmbiguo =
-    'PrestaShop devolvió %d correspondencias %s para el artículo con ' +
-    'reference="%s". Se detuvo el envío; revise la correspondencia antes ' +
-    'de reintentar.';
 
 function PrecioDiferente(AActual, ADeseado: Double): Boolean;
 begin
@@ -1076,13 +1033,13 @@ begin
       if ConfiguracionCompleta(oConfiguracion) then
         FEstado.Publicar(acIncidencia, SDestinoPrestaShopEnConflicto)
       else
-        FEstado.Publicar(acIncidencia, SConfiguracionPrestaShopIncompleta);
+        FEstado.Publicar(acIncidencia, SConfiguracionColaPrestaShopIncompleta);
       if Assigned(FRegistroLog) then
       begin
         if ConfiguracionCompleta(oConfiguracion) then
           FRegistroLog.RegistrarAviso(SDestinoPrestaShopEnConflicto)
         else
-          FRegistroLog.RegistrarAviso(SConfiguracionPrestaShopIncompleta);
+          FRegistroLog.RegistrarAviso(SConfiguracionColaPrestaShopIncompleta);
       end;
       FAvisoConfiguracion := True;
     end;

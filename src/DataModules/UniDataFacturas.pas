@@ -670,13 +670,39 @@ begin
                 '   AND TIPO_DOC_CON = ''FC''                 ' +
                 '   AND EMPRESA_CON = :EMPRESA) candidatas ' +
     'WHERE NOT EXISTS (' + SQLSeriesEnOtraEmpresa(
-      'candidatas.SERIE_CON', ':EMPRESA', '''FC''', '''-''') + ')';
+      'candidatas.SERIE_CON', ':EMPRESA', '''FC''', '''-''') + ') ' +
+    // La primera es la que se propone: la del cliente; después, las que
+    // tienen contador activo, y de esas la del almacén de la sesión.
+    'ORDER BY EXISTS (SELECT 1 FROM vi_clientes ' +
+    '  WHERE CODIGO_CLI_CLI = :CLIENTE ' +
+    '    AND SERIE_CON_CLI = candidatas.SERIE_CON) DESC, ' +
+    'EXISTS (SELECT 1 FROM fza_contadores ' +
+    '  WHERE TIPO_DOC_CON = ''FC'' AND EMPRESA_CON = :EMPRESA ' +
+    '    AND SERIE_CON = candidatas.SERIE_CON ' +
+    '    AND ESACTIVO_CON = ''S'') DESC, ' +
+    'COALESCE((SELECT MAX(CASE ' +
+    '    WHEN CODIGO_ALM_EMPSER = :ALMACEN AND :ALMACEN <> '''' THEN 6 ' +
+    '    WHEN COALESCE(CODIGO_ALM_EMPSER, '''') = '''' THEN 3 ' +
+    '    ELSE 0 END + ' +
+    '    CASE WHEN ESDEFECTO_EMPSER = ''S'' THEN 2 ELSE 1 END) ' +
+    '  FROM vi_empresas_series ' +
+    '  WHERE CODIGO_EMP_EMPSER = :EMPRESA AND TIPO_DOC_EMPSER = ''FC'' ' +
+    '    AND EMPSER = candidatas.SERIE_CON ' +
+    '    AND (SUBTIPO_EMPSER = :SUBTIPO ' +
+    '         OR COALESCE(SUBTIPO_EMPSER, '''') = '''') ' +
+    '    AND (FECHA_DESDE_EMPSER IS NULL ' +
+    '         OR FECHA_DESDE_EMPSER <= :FECHA) ' +
+    '    AND (FECHA_HASTA_EMPSER IS NULL ' +
+    '         OR FECHA_HASTA_EMPSER >= :FECHA)), 0) DESC, ' +
+    'candidatas.SERIE_CON';
   unqrySeriesEditCombo.Prepare;
   unqrySeriesEditCombo.Params.ParamByName('EMPRESA').AsSTring := sEmpresa;
   unqrySeriesEditCombo.Params.ParamByName('FECHA').AsDateTime := dtFecha;
   unqrySeriesEditCombo.Params.ParamByName('CLIENTE').AsString := sCliente;
   unqrySeriesEditCombo.Params.ParamByName('SUBTIPO').AsString :=
     FTipoFacturaDefecto;
+  unqrySeriesEditCombo.Params.ParamByName('ALMACEN').AsString :=
+    Trim(UbicacionSesion.Almacen);
   if unqrySeriesEditCombo.Active then
     unqrySeriesEditCombo.Close;
   unqrySeriesEditCombo.Open;
@@ -1558,7 +1584,7 @@ begin
                         '   AND CODIGO_EMP_EMP = :pEMPRESA ' +
                         '   AND FECHA_DESDE_IVA <= :pFECHA ' +
                         '   AND (FECHA_HASTA_IVA IS NULL ' +
-                        '       OR FECHA_HASTA_IVA > :pFECHA)' +
+                        '       OR FECHA_HASTA_IVA >= :pFECHA)' +
                         ' LIMIT 1;';
     qryIVAAG.ParamByName('pAGRICOLA').AsString := 'S';
     qryIVAAG.ParamByName('pFECHA').AsDateTime :=
@@ -1577,7 +1603,7 @@ begin
                           '   AND ESDEFAULT_IVA_IVAGRP = :pDEFAULT ' +
                           '   AND FECHA_DESDE_IVA <= :pFECHA ' +
                           '   AND ( FECHA_HASTA_IVA IS NULL ' +
-                          '        OR FECHA_HASTA_IVA > :pFECHA)' +
+                          '        OR FECHA_HASTA_IVA >= :pFECHA)' +
                           ' LIMIT 1;';
       qryIVAAG.ParamByName('pAGRICOLA').AsString := 'S';
       qryIVAAG.ParamByName('pDEFAULT').AsString := 'S';
@@ -2488,14 +2514,6 @@ begin
 end;
 
 procedure TdmFacturas.GestionarEfectosDelBorrador(ADataSet: TDataSet);
-resourcestring
-  SAvisoEfectosBorradorProtegidos =
-    'No se puede cambiar el cobro del borrador mientras tenga efectos ' +
-    'que no se pueden reemplazar. Revisa la pestaña Efectos.';
-  SPreguntaRetirarEfectosBorrador =
-    'Este cambio deja obsoletos los efectos de cobro pendientes. ' +
-    'Si guardas, se retirarán. Puedes volver a generarlos desde la ' +
-    'pestaña Efectos. ¿Quieres guardar el cambio?';
 const
   FILTRO_EFECTOS = ' WHERE SERIE_FAC_EFV = :SERIE ' +
     'AND NUMERO_FAC_EFV = :NUMERO';

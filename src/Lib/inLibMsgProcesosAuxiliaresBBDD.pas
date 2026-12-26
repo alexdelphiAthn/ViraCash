@@ -17,8 +17,7 @@ unit inLibMsgProcesosAuxiliaresBBDD;
 interface
 
 resourcestring
-  SCaptionProcesosAuxiliaresBBDD =
-    'Operaciones auxiliares tablas, vistas y procedimientos almacenados';
+  SCaptionProcesosAuxiliaresBBDD = 'Procesos auxiliares BBDD';
   SCaptionTipoObjetoProcesosAuxiliaresBBDD =
     'Tipo de objeto de base de datos';
   SCaptionTablasProcesosAuxiliaresBBDD = '&Tablas';
@@ -91,7 +90,7 @@ resourcestring
   SAccionCompararAplicarLocalProcesosAuxiliaresBBDD =
     'Comparar y aplicar script local…';
   SCaptionTablasConsultaProcesosAuxiliaresBBDD =
-    'Operaciones auxiliares de tablas (consulta)';
+    'Procesos auxiliares BBDD (consulta)';
   SAccionCompararEsquemaProcesosAuxiliaresBBDD =
     'Comparar esquema con el modelo';
   SAccionRefrescarMetadatosProcesosAuxiliaresBBDD =
@@ -199,6 +198,8 @@ resourcestring
     'descartará sus filas.%s%sRevísela con cuidado: una SELECT puede ' +
     'invocar funciones almacenadas con efectos laterales.%s%sLa ' +
     'ejecución se limitará a %d segundos. ¿Desea continuar?';
+  STituloOperacionesBorranDatosProcesosAuxiliaresBBDD =
+    'Borran datos y no se pueden deshacer:';
 
 implementation
 

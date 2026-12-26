@@ -23,7 +23,8 @@ implementation
 
 uses
   System.SysUtils, Data.DB,
-  UniDataPrestaShopEncolado, inLibPrestaShopColaSenal;
+  UniDataPrestaShopEncolado, inLibPrestaShopColaSenal,
+  inLibMsgArticulos;
 
 const
   SQL_CARGAR_CONDICION =
@@ -79,16 +80,6 @@ const
 resourcestring
   SErrorConexionCondicionesDescuento =
     'La conexión es obligatoria para editar condiciones de descuento';
-  SErrorTarifaCondicionObligatoria =
-    'Seleccione una tarifa antes de guardar la condición de descuento';
-  SErrorTarifaCondicionNoExiste =
-    'La tarifa seleccionada ya no existe';
-  SErrorPropiedadCondicionNoValida =
-    'La propiedad debe existir, estar activa y ser de tipo LISTA';
-  SErrorValorCondicionNoPertenece =
-    'El valor %d no está activo o no pertenece a la propiedad %s';
-  SErrorPoliticaSinValorNoValida =
-    'Política no admitida para artículos sin valor de propiedad: %s';
   SErrorTransaccionCondicionActiva =
     'No se puede guardar la condición dentro de otra transacción activa';
 

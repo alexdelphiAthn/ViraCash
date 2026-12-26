@@ -64,6 +64,15 @@ function SolicitarNuevaContrasenaCopia(
   AOwner: TComponent;
   out AContrasena: string): Boolean;
 function FechaFicheroCopia(const ARutaFichero: string): string;
+// Un .sql se ejecuta; lo demás es una copia que se restaura.
+function EsScriptSql(const ARutaFichero: string): Boolean;
+function TextoReinicioRestauracion(const ARutaFichero: string): string;
+function TextoRestauracionCancelada(const ARutaFichero: string): string;
+// Última pregunta antes de empezar: un .sql se ejecuta sobre la base y una
+// copia la reemplaza entera.
+function ConfirmarRestauracion(
+  AOwner: TComponent;
+  const ABaseDatos, AServidor, ARutaFichero: string): Boolean;
 
 implementation
 
@@ -93,6 +102,53 @@ begin
     Result := FormatDateTime(
       'dd/mm/yyyy hh:nn',
       TFile.GetLastWriteTime(ARutaFichero));
+end;
+
+function EsScriptSql(const ARutaFichero: string): Boolean;
+begin
+  Result := SameText(ExtractFileExt(ARutaFichero), '.sql');
+end;
+
+function TextoReinicioRestauracion(const ARutaFichero: string): string;
+begin
+  Result := SInfoReinicioRestauracion;
+  if EsScriptSql(ARutaFichero) then
+    Result := SInfoReinicioScript;
+end;
+
+function TextoRestauracionCancelada(const ARutaFichero: string): string;
+begin
+  Result := SInfoCopiaNoRecuperada;
+  if EsScriptSql(ARutaFichero) then
+    Result := SInfoScriptCancelado;
+end;
+
+function ConfirmarRestauracion(
+  AOwner: TComponent;
+  const ABaseDatos, AServidor, ARutaFichero: string): Boolean;
+var
+  sBoton: string;
+  sPregunta: string;
+begin
+  sPregunta := SPreguntaConfirmarReemplazarBase;
+  sBoton := SBotonReemplazarBase;
+  if EsScriptSql(ARutaFichero) then
+  begin
+    sPregunta := SPreguntaConfirmarEjecutarScript;
+    sBoton := SBotonEjecutarScript;
+  end;
+  Result := MessageDlgTextos_fza(
+    AOwner,
+    Format(
+      sPregunta,
+      [ABaseDatos,
+       AServidor,
+       ARutaFichero,
+       FechaFicheroCopia(ARutaFichero)]),
+    mtWarning,
+    [mbYes, mbCancel],
+    [sBoton, ''],
+    mbCancel) = mrYes;
 end;
 
 class procedure TCoordinadorRestauracionCopiasVcl.ConfigurarDialogo(
@@ -207,7 +263,7 @@ begin
         Result := False;
     end;
     if not Result then
-      ShowMessage_fza(SInfoScriptCancelado);
+      ShowMessage_fza(TextoRestauracionCancelada(ARutaFichero));
   end;
 end;
 

@@ -42,8 +42,11 @@ type
     esoHora
   );
 
+// FZ-ISSUE-2590: el perfil de la sesión abierta, no el de la línea de
+// órdenes. Si está en la carpeta de perfiles basta su nombre; si no, va
+// la ruta completa.
 function PerfilIniServiciosOffLine(
-  const AEjecutable, AParametro: string): string;
+  const ARutaIniSesion, ACarpetaPerfiles: string): string;
 function EsPerfilServiciosOffLineValido(
   const APerfil: string): Boolean;
 function NombreTareaServicioOffLine(
@@ -99,12 +102,17 @@ const
   SALTO_XML = #13#10;
 
 function PerfilIniServiciosOffLine(
-  const AEjecutable, AParametro: string): string;
+  const ARutaIniSesion, ACarpetaPerfiles: string): string;
 begin
-  if EsParametroPerfilValido(AParametro) then
-    Result := Trim(AParametro)
-  else
-    Result := ChangeFileExt(ExtractFileName(AEjecutable), '.ini');
+  Result := Trim(ARutaIniSesion);
+  if Result <> '' then
+  begin
+    Result := ExpandFileName(Result);
+    if SameFileName(
+         ExtractFilePath(Result),
+         IncludeTrailingPathDelimiter(ACarpetaPerfiles)) then
+      Result := ExtractFileName(Result);
+  end;
 end;
 
 function EsPerfilServiciosOffLineValido(
@@ -138,11 +146,19 @@ begin
   Result := Result + Trim(AConfiguracion.NombreFichero);
 end;
 
+// Un nombre corriente va sin comillas, como en las tareas ya instaladas.
+function EntrecomillarPerfilOffLine(const APerfil: string): string;
+begin
+  Result := APerfil;
+  if LastDelimiter(' \', Result) > 0 then
+    Result := '"' + Result + '"';
+end;
+
 function ArgumentosServicioOffLine(
   const AConfiguracion: TConfiguracionServicioOffLine;
   const AEntorno: TEntornoServiciosOffLine): string;
 begin
-  Result := AEntorno.PerfilIni + ' ';
+  Result := EntrecomillarPerfilOffLine(AEntorno.PerfilIni) + ' ';
   if AConfiguracion.Servicio = soCopiaSeguridad then
   begin
     Result := Result + CONMUTADOR_COPIA_OFF_LINE + ' "' +
@@ -174,7 +190,7 @@ var
   sRuta: string;
 begin
   Result := esoNinguno;
-  if Trim(AEntorno.PerfilIni) = '' then
+  if not EsPerfilServiciosOffLineValido(AEntorno.PerfilIni) then
     Result := esoPerfil
   else if Trim(AEntorno.RutaEjecutable) = '' then
     Result := esoEjecutable
@@ -436,6 +452,27 @@ begin
   end;
 end;
 
+// El perfil es el primer argumento, con comillas o sin ellas.
+function PerfilArgumentosServicioOffLine(
+  const AArgumentos: string): string;
+var
+  iFin: Integer;
+begin
+  Result := Trim(AArgumentos);
+  if Result.StartsWith('"') then
+  begin
+    Delete(Result, 1, 1);
+    iFin := Pos('"', Result);
+  end
+  else
+    iFin := Pos(' ', Result);
+  if iFin > 0 then
+    Result := Copy(Result, 1, iFin - 1);
+  // Una tarea sin perfil empieza por el conmutador.
+  if not EsPerfilServiciosOffLineValido(Result) then
+    Result := '';
+end;
+
 procedure InterpretarRutaCopiaServicioOffLine(
   const AArgumentos: string;
   var AConfiguracion: TConfiguracionServicioOffLine);
@@ -444,7 +481,10 @@ var
   iInicio: Integer;
   sRuta: string;
 begin
-  iInicio := Pos('"', AArgumentos);
+  // La ruta va detrás del conmutador: el perfil puede llevar comillas.
+  iInicio := Pos(CONMUTADOR_COPIA_OFF_LINE, LowerCase(AArgumentos));
+  if iInicio > 0 then
+    iInicio := PosEx('"', AArgumentos, iInicio);
   iFin := 0;
   if iInicio > 0 then
     iFin := PosEx('"', AArgumentos, iInicio + 1);
@@ -482,6 +522,9 @@ begin
   Result.EsDeEstaInstalacion := SameText(
     Trim(Result.Ejecutable),
     Trim(AEntorno.RutaEjecutable));
+  Result.Perfil := PerfilArgumentosServicioOffLine(sArgumentos);
+  Result.EsDeOtroPerfil := (Result.Perfil <> '') and
+    not SameText(Result.Perfil, Trim(AEntorno.PerfilIni));
   InterpretarHoraTareaServicioOffLine(
     ValorElementoXml(AXml, 'StartBoundary'),
     Result.Configuracion);

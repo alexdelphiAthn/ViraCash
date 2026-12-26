@@ -502,7 +502,7 @@
                 Properties.KeyFieldNames = 'CODIGO'
                 Properties.ListColumns = <
                   item
-                    Caption = 'Nombre Pais'
+                    Caption = 'Nombre Pa'#237's'
                     FieldName = 'NOMBRE'
                   end>
                 Properties.ListOptions.CaseInsensitive = True
@@ -576,7 +576,7 @@
               end
             end
             object tsArticulos: TcxTabSheet
-              Caption = '&2_Articulos'
+              Caption = '&2_Art'#237'culos'
               ImageIndex = 3
               ExplicitLeft = 0
               ExplicitTop = 0
@@ -830,7 +830,7 @@
                     Width = 59
                   end
                   object cxgrdbclmnLinFacLINEA_FACTURA_LINEA: TcxGridDBColumn
-                    Caption = 'Nro Linea'
+                    Caption = 'Nro L'#237'nea'
                     DataBinding.FieldName = 'LINEA_FACLIN'
                     Width = 96
                   end
@@ -896,7 +896,7 @@
                     Width = 120
                   end
                   object cxgrdbclmnLinFacTOTAL_FACTURA_LINEA: TcxGridDBColumn
-                    Caption = 'Total Linea'
+                    Caption = 'Total L'#237'nea'
                     DataBinding.FieldName = 'TOTAL_FACLIN'
                     PropertiesClassName = 'TcxCurrencyEditProperties'
                     Options.Editing = False
@@ -1594,22 +1594,29 @@
                 Top = 61
                 DataBinding.DataField = 'CODIGO_EMPBAN_PRV'
                 DataBinding.DataSource = dsTablaG
+                Properties.DropDownSizeable = True
+                Properties.DropDownWidth = 740
                 Properties.KeyFieldNames = 'CODIGO_EMPBAN'
                 Properties.ListColumns = <
                   item
                     Caption = 'Cuenta'
+                    Width = 200
                     FieldName = 'NOMBRE_EMPBAN'
                   end
                   item
                     Caption = 'IBAN'
+                    Fixed = True
+                    Width = 270
                     FieldName = 'IBAN_EMPBAN'
                   end
                   item
                     Caption = 'Banco'
+                    Width = 170
                     FieldName = 'NOMBRE_BAN_VIEW_EMPBAN'
                   end
                   item
                     Caption = 'Empresa'
+                    Width = 80
                     FieldName = 'CODIGO_EMP_EMPBAN'
                   end>
                 TabOrder = 3
@@ -1737,7 +1744,7 @@
     Left = 424
     Top = 248
     object actArticulos: TAction
-      Caption = 'Articulos'
+      Caption = 'Art'#237'culos'
       ShortCut = 16466
       OnExecute = actArticulosExecute
     end

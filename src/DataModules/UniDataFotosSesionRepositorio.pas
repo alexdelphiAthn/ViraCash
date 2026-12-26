@@ -24,7 +24,7 @@ function CrearRepositorioSesionFotosUniDAC(
 implementation
 
 uses
-  System.SysUtils;
+  Data.DB, System.SysUtils;
 
 const
   fcodunidadses = 'CODIGO_UNIDAD_CSF';
@@ -72,6 +72,7 @@ type
       const ASerieSesion, ANumeroSesion: string): Integer;
     function NombreFotoSesionEnUso(
       const ASerieSesion, ANumeroSesion, ANombre: string): Boolean;
+    function NombreFotoEnUso(const ANombre: string): Boolean;
   end;
 
 function LeerMetadatosSesion(
@@ -342,6 +343,26 @@ begin
     oConsulta.ParamByName('n').AsString := ANumeroSesion;
     oConsulta.ParamByName('l').AsInteger := ALinea;
     oConsulta.ExecSQL;
+  finally
+    FreeAndNil(oConsulta);
+  end;
+end;
+
+function TRepositorioSesionFotosUniDAC.NombreFotoEnUso(
+  const ANombre: string): Boolean;
+var
+  oConsulta: TUniQuery;
+begin
+  oConsulta := NuevaConsulta;
+  try
+    oConsulta.SQL.Text :=
+      'SELECT EXISTS(SELECT 1 FROM fza_compras_sesiones_fotos ' +
+      '               WHERE NOMBRE_FOT_CSF = :nombre) ' +
+      '    OR EXISTS(SELECT 1 FROM fza_articulos_fotos ' +
+      '               WHERE NOMBRE_FOT_FOT = :nombre) AS EN_USO';
+    oConsulta.ParamByName('nombre').AsString := ANombre;
+    oConsulta.Open;
+    Result := oConsulta.FieldByName('EN_USO').AsInteger <> 0;
   finally
     FreeAndNil(oConsulta);
   end;

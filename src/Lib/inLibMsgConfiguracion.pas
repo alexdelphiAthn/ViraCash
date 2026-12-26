@@ -16,6 +16,15 @@ unit inLibMsgConfiguracion;
 interface
 
 resourcestring
+  SAccesoAutomaticoSesion = 'Acceso automático';
+  SErrorCalculoClaveUsuario =
+    'No se ha podido calcular la protección de la contraseña (código %d).';
+  SErrorAbrirCarpetaLog =
+    'No se pudo abrir la carpeta de registros "%s". Código: %d.';
+  SErrorPantallaNoHeredaFrmBase =
+    'La pantalla registrada no hereda de TfrmBase.';
+  SEncabezadoRestauracionCopiaSeguridad =
+    '-- RESTAURACIÓN DE COPIA DE SEGURIDAD --';
   SCategoriaParametrosHeredados = 'Otros (Heredados de BD)';
   SDescripcionParametroHeredado = 'Parámetro sin descripción';
   SDegradadoBordesSin = 'Sin degradado';
@@ -26,7 +35,7 @@ resourcestring
   SErrorDecryptPass = 'Falló en la lectura y desencriptación' +
                                   ' de password.';
   SErrorAuthPass = 'El usuario o la contraseña no son correctos.';
-  SIndicarUsuarioLogon = 'Escribe el nombre de usuario.';
+  SIndicarUsuarioLogon = 'Escriba el nombre de usuario.';
   SAvisoPerfilSoloLectura =
     'El perfil es de solo lectura. Puedes entrar, pero los cambios de ' +
     'conexión y las preferencias de acceso no se guardarán. Para ' +
@@ -47,7 +56,7 @@ resourcestring
                             ' de actualización?';
   SNoConnBBDD = 'No hay conexión con la bbdd';
   SConnSuccBBDD = 'La conexión se estableció exitosamente.';
-  SGetPassBBDD = 'Escriba password de la BBDD';
+  SGetPassBBDD = 'Escriba la contraseña de la base de datos';
   SConnFailBBDD = 'Conexión fallida. Usuario, password, ' +
                            'host, puerto o Nombre de la BBDD no es válido.';
   SErrorSentenciaScript =
@@ -55,7 +64,6 @@ resourcestring
     '%s' + sLineBreak + sLineBreak +
     'Detalle del error: %s' + sLineBreak + sLineBreak +
     '¿Deseas ignorar el error y continuar con el script?';
-  SSolicitudPassBBDD = 'Introduzca password de la BBDD';
   SScriptEjecutado = 'El script se ejecutó exitosamente';
   SScriptNoEjecutado = 'El script no fue ejecutado';
   SEstadoBBDDConectado = 'Conectado';
@@ -63,17 +71,13 @@ resourcestring
   SErrorConexionServidorBBDD =
     'No se ha podido establecer la conexión con la base de datos.';
   SErrorConexionSinContrasenaBBDD =
-    'Falta la contraseña de la base de datos. Escríbela en el campo ' +
-    'Contraseña de la configuración y pulsa Probar Conexión.';
+    'Falta la contraseña de la base de datos. Escríbala en el campo ' +
+    'Contraseña de la configuración y pulse Probar Conexión.';
   SErrorAccesoBaseLogon =
     'La base de datos no existe o el usuario no tiene permiso para abrirla.';
   SErrorCredencialesLogon =
     'El servidor ha rechazado el usuario o la contraseña de la conexión.';
   SRevisarConexionLogon = 'Revise los datos de conexión en «%s».';
-  SErrorEstructuraBBDD =
-    '%s' + sLineBreak + sLineBreak +
-    'Puede usar "Subir script" para crear/actualizar la base de datos, ' +
-    'o "Recuperar copia" para restaurar un backup.';
   SErrorConexionBBDD =
     'No se pudo conectar a la base de datos "%s":' + sLineBreak + '%s';
   SErrorInicioAutomatico =
@@ -274,6 +278,13 @@ resourcestring
     'parcialmente restaurada.';
   SErrorRestaurarCopiaSeguridad =
     'Hubo problemas al restaurar la copia.' + sLineBreak + '%s';
+  SErrorRestauracionBaseIncompleta =
+    'La base de datos ha quedado incompleta: no trabaje con ella. Vuelva a ' +
+    'recuperar una copia que esté bien.';
+  SErrorCopiaDatosNoLegibles =
+    'El archivo tiene datos que no se pueden leer como texto. Suele pasar ' +
+    'con las copias hechas con otro programa. Si se hizo con mariadb-dump ' +
+    'o mysqldump, repita la copia con la opción --hex-blob.';
   SErrorContrasenaCopiaVacia =
     'La contraseña de la copia no puede estar vacía.';
   SErrorTipoRestauracionNoPermitido =
@@ -293,11 +304,9 @@ resourcestring
   SPreguntaReemplazarFichero =
     '¿Desea reemplazar el fichero existente?';
   SCopiaSeguridadCancelada = 'La copia se canceló';
-  SCargaScriptCancelada = 'Se canceló la carga del script.';
   SUsuarioNoExiste = 'El nombre de usuario no existe';
   SDescripcionParametroIdioma =
-    'Idioma de la interfaz (es-ES, en-GB, ca-ES o zh-CN; ' +
-    'qps-ploc para pruebas)';
+    'Idioma de la interfaz (qps-ploc es solo para pruebas)';
   SErrorSeleccionIdiomaNoAplicado =
     'No se pudo aplicar el idioma %s:' + sLineBreak + '%s';
   SErrorProveedorEdicionParametrosNoConfigurado =
@@ -385,7 +394,7 @@ resourcestring
   SErrorBBDDCamposObligatorios =
     'Hay campos obligatorios sin rellenar.';
   SErrorBBDDCampoObligatorio =
-    'Rellena el campo «%s»: es obligatorio para poder grabar.';
+    'Rellene el campo «%s»: es obligatorio para poder grabar.';
   SErrorBBDDCampoDesconocido =
     'Campo desconocido en la consulta SQL: %s';
   SErrorBBDDTablaNoExiste =
@@ -402,7 +411,7 @@ resourcestring
   SErrorBBDDCredencialesIncorrectas =
     'Acceso denegado: usuario o contraseña incorrectos.';
   SErrorBBDDConexionServidor =
-    'No se puede conectar al servidor MySQL. Comprueba la red y el puerto.';
+    'No se puede conectar al servidor MySQL. Compruebe la red y el puerto.';
   SErrorBBDDConexionPerdida =
     'La conexión con el servidor MySQL se ha perdido.';
   SErrorBBDDConexionPerdidaConsulta =
@@ -444,6 +453,8 @@ resourcestring
   SPreguntaCambiarUsuarioGrupo =
     'El usuario %s está en el grupo %s.' + sLineBreak +
     '¿Pasarlo al grupo %s?';
+  SPreguntaBorrarCuentaEmpresa =
+    '¿Borrar la cuenta bancaria «%s»?';
   SPreguntaSacarUsuarioGrupo =
     '¿Sacar a %s del grupo %s?' + sLineBreak +
     'Su cuenta no se borra, pero se queda sin permisos hasta que se le ' +
@@ -467,7 +478,7 @@ resourcestring
     'No se pudo desencriptar la copia. Revise la contraseña o seleccione ' +
     'un fichero SQL sin cifrar.';
   SErrorLimitePeticionesCripto =
-    'Rate limit alcanzado (429). Espera un momento.';
+    'Rate limit alcanzado (429). Espere un momento.';
   SErrorRestauracionNoFinalizada =
     'La restauración no finalizó correctamente.';
   SErrorDialogoPermisosLayoutNoRegistrado =
@@ -506,26 +517,26 @@ resourcestring
     'Detalle: %s' + sLineBreak + sLineBreak +
     '¿Desea ignorar el error y continuar con el script?';
   SErrorPermisoInsertarRegistro =
-    'No tienes permiso para insertar registros en esta pantalla.';
+    'No tiene permiso para insertar registros en esta pantalla.';
   SErrorPermisoModificarRegistro =
-    'No tienes permiso para modificar registros en esta pantalla.';
+    'No tiene permiso para modificar registros en esta pantalla.';
   SUsuarioAdministradorSegunGrupo = 'Administrador según grupo';
   SHintUsuarioAdministradorSegunGrupo =
     'Campo de solo lectura. Se actualiza al cambiar el grupo del usuario.';
   SErrorPermisoGuardarRegistro =
-    'No tienes permiso para guardar este registro.';
+    'No tiene permiso para guardar este registro.';
   SErrorPermisoBorrarRegistro =
-    'No tienes permiso para borrar registros en esta pantalla.';
+    'No tiene permiso para borrar registros en esta pantalla.';
   SErrorPermisoAbrirPantalla =
-    'No tienes permiso para abrir %s.';
+    'No tiene permiso para abrir %s.';
   SErrorPermisoAbrirParametros =
-    'No tienes permiso para abrir los parámetros del entorno.';
+    'No tiene permiso para abrir los parámetros del entorno.';
   SErrorPermisoGuardarParametros =
-    'No tienes permiso para guardar los parámetros del entorno.';
+    'No tiene permiso para guardar los parámetros del entorno.';
   SErrorNodoPermisosNoSeleccionado =
-    'Selecciona primero un nodo del arbol.';
+    'Seleccione primero un nodo del arbol.';
   SErrorOrigenDestinoPermisosNoSeleccionados =
-    'Selecciona un origen y un destino.';
+    'Seleccione un origen y un destino.';
   SErrorOrigenDestinoPermisosIguales =
     'El origen y el destino no pueden ser el mismo.';
   SInfoModoReemplazarPermisos =
@@ -789,8 +800,8 @@ resourcestring
     'El nombre solo se escribe al dar de alta. Para cambiarlo, crea ' +
     'otro usuario y desactiva este.';
   SPreguntaDesactivarUsuarioPropio =
-    'Vas a desactivar tu propio usuario (%s). Cuando salgas del ' +
-    'programa no podrás volver a entrar con él.' + sLineBreak +
+    'Va a desactivar su propio usuario (%s). Cuando salga del ' +
+    'programa no podrá volver a entrar con él.' + sLineBreak +
     '' + sLineBreak +
     '¿Continuar?';
   SErrorUnicoAdministrador =
@@ -798,7 +809,7 @@ resourcestring
     'podrá gestionar el programa.' + sLineBreak +
     'Antes, activa otro usuario de un grupo administrador.';
   SErrorContadorFaltanDatos =
-    'Rellena estos datos del contador: %s.';
+    'Rellene estos datos del contador: %s.';
   SEtiquetaTipoDocumentoContador =
     'Tipo de documento';
   SEtiquetaEmpresaContador =
@@ -864,6 +875,211 @@ resourcestring
     'Seguir sin copia';
   SBotonReemplazarBase =
     'Reemplazar la base';
+  SPreguntaConfirmarEjecutarScript =
+    'Se va a ejecutar en la base de datos «%s» del servidor «%s» este ' +
+    'script:' + sLineBreak +
+    '' + sLineBreak +
+    '%s' + sLineBreak +
+    'Fecha del archivo: %s' + sLineBreak +
+    '' + sLineBreak +
+    'Los cambios que haga el script no se pueden deshacer. ¿Quiere ' +
+    'continuar?';
+  SBotonEjecutarScript =
+    'Ejecutar el script';
+  SFaltaNombreProceso =
+    'Escriba el nombre del proceso.';
+  SUsuarioPerfil = 'Usuario · ';
+  SGrupoPerfil = 'Grupo · ';
+  SPerfilPropio = '[Propio] ';
+  SPerfilGrupo = '[Grupo] ';
+  SPerfilTodos = '[Todos] ';
+  SPerfilInicial = '[Inicial] ';
+  SValorLogicoSi = 'Sí';
+  SValorLogicoNo = 'No';
+  SPreguntaNombreProcesoRepetido =
+    'Ya hay otro proceso con ese nombre. ¿Quiere guardarlo igualmente?';
+  SAvisoNombrePaginaPublicada =
+    'Publicada: retire la publicación para cambiarlo.';
+  SAvisoNombreProyectoGuardado =
+    'No se cambia una vez guardado.';
+  SPreguntaGuardarAlCerrarParametros =
+    '¿Desea guardar los cambios de los parámetros antes de cerrar?';
+  SPreguntaGuardarAlCambiarAmbito =
+    '¿Desea guardar los cambios de los parámetros de %s antes de ' +
+    'cambiar de usuario o grupo?';
+  SNumeroParametroInvalido =
+    'Escriba un número entero en «%s». Se conserva el valor anterior.';
+  SNumeroParametroIntervalo =
+    '«%s» admite valores entre %d y %d. Se conserva el valor anterior.';
+  SNumeroParametroFueraIntervalo =
+    '«%s» vale %d y solo admite valores entre %d y %d. Corríjalo antes ' +
+    'de guardar.';
+  SAvisoMenusRecogida =
+    'Para mostrar Recogidas de materias primas, active las recogidas ' +
+    'en Trazabilidad y el régimen REAGP en Impuestos. Compruebe el ' +
+    'modo Yeti y la operativa de recogidas en Empresas. Reinicie ' +
+    'ViraCash para actualizar el menú.';
+  SSolicitudSeleccionarCarpetaParametros =
+    'Seleccione una carpeta';
+  SDescripcionPersonalizacionParametrosAplicacion =
+    'Personalización Parámetros Aplicación';
+  SNumeroCajaInvalido =
+    'Escriba un número entero válido para «%s».';
+  SNumeroCajaNegativo =
+    '«%s» no admite un número negativo.';
+  SNumeroCajaIntervalo =
+    '«%s» admite valores entre %d y %d.';
+  SPreguntaGuardarAlCerrarCaja =
+    '¿Desea guardar los cambios de los parámetros de Caja antes de ' +
+    'cerrar?';
+  SCanjeEmpresa =
+    'Esta empresa (TODOS)';
+  SCanjeAlmacen =
+    'Este almacén (ALMACEN)';
+  SCanjeCaja =
+    'Esta caja (CAJA)';
+  SCanjeGrupo =
+    'Todas las empresas (GRUPO)';
+  SCanjeVales =
+    'Canjear vales de';
+  SDiasVale =
+    'Días de validez (si se activa la caducidad)';
+  SCaducidadInactiva =
+    'La caducidad por defecto está desactivada. Los días indicados ' +
+    'solo se aplican si activa «Caducidad por defecto en vale».';
+  SMotorVistaPrevia =
+    'DEBUG (vista previa sin imprimir)';
+  SDescripcionPersonalizacionParametrosCaja =
+    'Personalización Parámetros Caja';
+  SInfoReinicioRestauracion =
+    'ViraCash se reiniciará para restaurar la copia sin conexiones ni ' +
+    'procesos activos. Identifíquese de nuevo como administrador para ' +
+    'continuar.';
+  SInfoReinicioScript =
+    'ViraCash se reiniciará para ejecutar el script sin conexiones ni ' +
+    'procesos activos. Identifíquese de nuevo como administrador para ' +
+    'continuar.';
+  SEncabezadoEjecucionScript =
+    '-- EJECUCIÓN DE SCRIPT --';
+  SCaptionPreparandoScript =
+    'Preparando el script...';
+  STituloProgresoRecuperacionCopia =
+    'Progreso de la recuperación de la copia';
+  SInfoCopiaRecuperada =
+    'La copia de seguridad se ha recuperado correctamente.';
+  SModoPrecioMargen =
+    'Margen';
+  SModoPrecioCoeficiente =
+    'Coeficiente';
+  SInfoCopiaNoRecuperada =
+    'No se ha recuperado ninguna copia.';
+  SPreguntaRecuperarSinPermisos =
+    'Esta cuenta de la base de datos puede recuperar la copia, pero ' +
+    'después ViraCash no arrancará con ella: le falta permiso para ' +
+    'comprobar los procedimientos y sus propietarios.' + sLineBreak +
+    '' + sLineBreak +
+    'Pida antes al administrador del servidor que ejecute:' + sLineBreak +
+    '' + sLineBreak +
+    '%s' + sLineBreak +
+    '' + sLineBreak +
+    '¿Quiere recuperar la copia de todas formas?';
+  SBotonRecuperarCopia =
+    'Recuperar la copia';
+  SGrupoSinNombre = 'Indique el nombre del grupo.';
+  SGrupoDuplicado = 'Ya existe un grupo con ese nombre.';
+  SGrupoNombreCompartido =
+    'El nombre está reservado para Todos o pertenece a un usuario. ' +
+    'Elija otro nombre de grupo.';
+  SGrupoPermisosPrevios =
+    'Hay permisos anteriores a nombre de «%s». Revíselos en ' +
+    'Permisos (tabla) antes de usar ese nombre.';
+  SPreguntaNuevoGrupo =
+    '«%s» heredará los permisos de Todos y los accesos predeterminados. ' +
+    'Revise Permisos antes de añadir usuarios. ¿Crear el grupo?';
+  SPreguntaNuevoGrupoAdministrador =
+    'Los miembros de «%s» tendrán acceso de administrador. ' +
+    '¿Crear el grupo?';
+  SOperacionEdicionTablaProtegida = 'EDICIÓN';
+  SFaseEjecutarProceso = 'Ejecutando el proceso...';
+  STituloProcesoGenerador = 'Proceso %d';
+  SNombreComandoProceso = 'Proceso %d / Command%d';
+  SAvisoProcesoTerminado = '-- Proceso %d:';
+  SErrorProcesoGenerador = '-- [ERROR] Proceso %d: %s';
+  SAvisoMaximoProcesos = 'Ya hay %d procesos en marcha. Espere a ' +
+    'que termine alguno antes de lanzar otro.';
+  SAvisoProcesosEnMarcha = 'Hay procesos en marcha. Cancélelos o ' +
+    'espere a que terminen antes de cerrar la pantalla.';
+  SPreguntaCancelarRestauracion =
+    'Se está recuperando una copia de seguridad.' + sLineBreak +
+    '' + sLineBreak +
+    'Si abandona ahora, la base de datos quedará incompleta y no se ' +
+    'podrá trabajar con ella hasta recuperar otra vez una ' +
+    'copia.' + sLineBreak +
+    '' + sLineBreak +
+    '¿Desea abandonar la recuperación?';
+  SAvisoEstructuraBBDD =
+    '%s' + sLineBreak +
+    '' + sLineBreak +
+    'En «%s» puede usar «%s» para crear o actualizar la base de datos, ' +
+    'o «%s» para recuperar una copia de seguridad.';
+  SErrorAlmacenRelacionadoNoExiste =
+    '%s: el almacén %s no existe';
+  SErrorAlmacenRelacionadoPropio =
+    '%s no puede ser el propio almacén';
+  SErrorAlmacenRelacionadoTransito =
+    '%s no puede ser otro almacén de tránsito';
+  SErrorAlmacenWebNoValido =
+    'Solo un almacén activo, físico y de tipo ESTANDAR puede marcarse ' +
+    '«En web»';
+  SEtiquetaAlmacenDestinoTransito =
+    'Almacén destino';
+  SEtiquetaAlmacenOrigenTransito =
+    'Almacén origen';
+  SEtiquetaCodigoAlmacen =
+    'Código almacén';
+  SEtiquetaCodigoCajaAlmacen =
+    'Código caja';
+  SEtiquetaCodigoPadreAlmacen =
+    'Código padre';
+  SEtiquetaDescripcionCajaAlmacen =
+    'Descripción';
+  SErrorOrigenDestinoSoloTransito =
+    'Almacén origen y destino solo se usan en almacenes de tránsito: ' +
+    'vacíelos o cambie el tipo de uso';
+  SErrorTransitoConCajas =
+    'El almacén %s tiene cajas: bórrelas antes de pasarlo a tránsito';
+  SEtiquetaCodigoEmpleado =
+    'Código empleado';
+  SErrorFormatoDocumentoConComa =
+    'El formato de documentos no puede contener una coma. La coma está ' +
+    'reservada para separar facturas en los procesos por lotes.';
+  SEtiquetaRazonSocialEmpresa =
+    'Razón Social';
+  SErrorCodigoPermisoNoValido =
+    'Elija un código de permiso de la lista.';
+  SErrorPermisoRepetido =
+    'El permiso «%s» ya existe para «%s».';
+  SErrorSujetoPermisoNoValido =
+    'Elija un usuario o grupo existente, o seleccione Todos.';
+  SErrorValorPermisoNoValido =
+    'El valor del permiso debe ser S o N.';
+  SErrorConsultaInternaSoloLectura =
+    'Las consultas internas son de solo lectura.';
+  SErrorDestinatarioPerfilInexistente =
+    'No existe un usuario o grupo llamado «%s».';
+  SErrorPerfilSinAjuste =
+    'Indique el ajuste del perfil.';
+  SErrorPerfilSinDestinatario =
+    'Indique un usuario, un grupo o Todos.';
+  SErrorPerfilSinPantalla =
+    'Indique la pantalla del perfil.';
+  SErrorPerfilDuplicado =
+    'Ya existe ese ajuste para la pantalla y el destinatario indicados.';
+  STextoComprobandoArchivoCopia =
+    'Comprobando el archivo';
+  SInfoBaseSinCambiosCopia =
+    'La base de datos sigue como estaba.';
+
 implementation
 
 end.

@@ -55,7 +55,6 @@ type
     // Alto de la letra de la columna de bandas en el formato.
     FAltoLetraBanda: Integer;
     // Reduce la letra lo justo para que el nombre de la banda quepa.
-    procedure AjustarLetraBanda(AMemo: TfrxMemoView; AEsAviso: Boolean);
     // Crea los radios de modo/detalle y la pestaña de bandas.
     procedure CrearControlesModo;
     procedure CargarBandas;
@@ -136,10 +135,10 @@ begin
   begin
     FrgModo := TcxRadioGroup.Create(Self);
     FrgModo.Parent  := TabFechas;
-    FrgModo.Left    := 220;
-    FrgModo.Top     := 12;
-    FrgModo.Width   := 210;
-    FrgModo.Height  := 80;
+    FrgModo.Left    := Escalar(220);
+    FrgModo.Top     := Escalar(12);
+    FrgModo.Width   := Escalar(210);
+    FrgModo.Height  := Escalar(80);
     FrgModo.Caption := SCaptionGrupoModo;
     FrgModo.Properties.Items.Add.Caption := SCaptionModoEntreFechas;
     FrgModo.Properties.Items.Add.Caption := SCaptionModoPorAcumulados;
@@ -147,10 +146,10 @@ begin
     FrgModo.Properties.OnEditValueChanged := rgConfigChange;
     FrgDetalle := TcxRadioGroup.Create(Self);
     FrgDetalle.Parent  := TabFechas;
-    FrgDetalle.Left    := 220;
-    FrgDetalle.Top     := 100;
-    FrgDetalle.Width   := 210;
-    FrgDetalle.Height  := 80;
+    FrgDetalle.Left    := Escalar(220);
+    FrgDetalle.Top     := Escalar(100);
+    FrgDetalle.Width   := Escalar(210);
+    FrgDetalle.Height  := Escalar(80);
     FrgDetalle.Caption := SCaptionGrupoDetalle;
     FrgDetalle.Properties.Items.Add.Caption := SCaptionModoSimplificado;
     FrgDetalle.Properties.Items.Add.Caption := SCaptionModoDesglosado;
@@ -390,48 +389,6 @@ begin
   end;
 end;
 
-procedure TfrmPrintBalanceTallas.AjustarLetraBanda(AMemo: TfrxMemoView;
-  AEsAviso: Boolean);
-const
-  // Con menos no se lee (FZ-ISSUE-2229).
-  ALTO_MINIMO = 9;
-
-  procedure PonerAlto(AAlto: Integer);
-  var
-    i: Integer;
-  begin
-    AMemo.Font.Height := -AAlto;
-    // Las filas de aviso toman la letra de su formato en rojo.
-    for i := 0 to AMemo.Highlights.Count - 1 do
-      AMemo.Highlights[i].Font.Height := -AAlto;
-  end;
-
-  function Ancho: Integer;
-  var
-    i: Integer;
-  begin
-    Result := cxTextWidth(AMemo.Font, AMemo.Text);
-    if AEsAviso then
-      for i := 0 to AMemo.Highlights.Count - 1 do
-        Result := Max(Result,
-          cxTextWidth(AMemo.Highlights[i].Font, AMemo.Text));
-  end;
-
-var
-  iAlto: Integer;
-begin
-  if FAltoLetraBanda = 0 then
-    FAltoLetraBanda := Abs(AMemo.Font.Height);
-  iAlto := FAltoLetraBanda;
-  PonerAlto(iAlto);
-  while (iAlto > ALTO_MINIMO) and
-        (Ancho > AMemo.Width - 2 * AMemo.GapX) do
-  begin
-    Dec(iAlto);
-    PonerAlto(iAlto);
-  end;
-end;
-
 procedure TfrmPrintBalanceTallas.ReportAfterPrint(
   Component: TfrxReportComponent);
 begin
@@ -462,7 +419,7 @@ begin
       FResultadoBalance.DataSet.FieldByName('ETIQUETA_BANDA').AsString);
     AjustarLetraBanda(TfrxMemoView(Component), MatchText(
       FResultadoBalance.DataSet.FieldByName('BANDA').AsString,
-      ['AVIFAC', 'SINMOV']));
+      ['AVIFAC', 'SINMOV']), FAltoLetraBanda);
   end;
   // FZ-ISSUE-533: esta cabecera pertenece al artículo actual. El nombre
   // del memo permanece estable aunque FastReport cambie su texto.
@@ -551,7 +508,8 @@ begin
     IniciarEspera(SCaptionEsperaGenerandoHojaCalculo);
     ExportarBalanceTallasExcel(
       fPreview.dxSpreadSheet1, FResultadoBalance.DataSet, FotosArticulos,
-      AvisarProgresoExcel, LineasResumenSelecciones + [TextoAvisosBalance],
+      AvisarProgresoExcel, LineasResumenSelecciones +
+      TextoAvisosBalance.Split([sLineBreak]),
       CrearDecimalesArticuloUniDAC(ConexionPrincipal, UnidadesMedida),
       FUnidadArticuloBalance);
     TerminarEspera;

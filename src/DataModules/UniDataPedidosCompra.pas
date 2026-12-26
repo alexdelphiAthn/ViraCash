@@ -1134,6 +1134,7 @@ var
   Filtrado: Boolean;
   Lineas: TUniQuery;
   Pedida, Recibida, Pendiente: Double;
+  PedidaLinea, RecibidaLinea: Double;
   UltimaLinea: Integer;
 begin
   // Tab puede publicar varias tallas. La vista solo conoce los datos
@@ -1146,6 +1147,7 @@ begin
     unqryTablaG.FieldByName('CONTADOR_LINEAS_PEDC').AsString, 0);
   Pedida := 0;
   Recibida := 0;
+  Pendiente := 0;
   Marca := Lineas.GetBookmark;
   Filtrado := Lineas.Filtered;
   Lineas.DisableControls;
@@ -1156,9 +1158,13 @@ begin
     begin
       UltimaLinea := Max(UltimaLinea, StrToIntDef(
         Lineas.FieldByName('LINEA_PEDCLIN').AsString, 0));
-      Pedida := Pedida + Lineas.FieldByName('CANTIDAD_PEDCLIN').AsFloat;
-      Recibida := Recibida +
+      PedidaLinea := Lineas.FieldByName('CANTIDAD_PEDCLIN').AsFloat;
+      RecibidaLinea :=
         Lineas.FieldByName('CANTIDAD_RECIBIDA_PEDCLIN').AsFloat;
+      Pedida := Pedida + PedidaLinea;
+      Recibida := Recibida + RecibidaLinea;
+      // Lo recibido de más en una línea no completa otra (FZ-ISSUE-2415).
+      Pendiente := Pendiente + Max(0.0, PedidaLinea - RecibidaLinea);
       Lineas.Next;
     end;
   finally
@@ -1170,7 +1176,6 @@ begin
   end;
   AsignarCampoTextoSiEditable(unqryTablaG, 'CONTADOR_LINEAS_PEDC',
     Format('%.8d', [UltimaLinea]));
-  Pendiente := Max(0.0, Pedida - Recibida);
   AsignarCampoCalculadoEnCliente(
     unqryTablaG.FieldByName('CANTIDAD_PEDIDA_PEDC'), Pedida);
   AsignarCampoCalculadoEnCliente(

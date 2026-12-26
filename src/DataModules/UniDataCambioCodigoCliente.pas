@@ -31,7 +31,7 @@ const
   TABLA_CLIENTES = 'fza_clientes';
   fCodigo = 'CODIGO_CLI_CLI';
   // Toda columna nueva con el código de cliente tiene que estar aquí.
-  REFERENCIAS_CLIENTE: array[0..22] of string = (
+  REFERENCIAS_CLIENTE: array[0..23] of string = (
     'fza_albaranes|CODIGO_CLI_ALB',
     'fza_albaranes_compra|CODIGO_CLI_ALBC',
     'fza_almacenes|CODIGO_CLI_ALM',
@@ -41,6 +41,7 @@ const
     'fza_caja_vales|CODIGO_CLI_VL',
     'fza_clientes|CODIGO_CLI_CLI',
     'fza_clientes_carnets|CODIGO_CLI_CACLI',
+    'fza_clientes_direcciones|CODIGO_CLI_CLDIR',
     'fza_clientes_llamadas|CODIGO_CLI_CLLAM',
     'fza_clientes_medidas|CODIGO_CLI_CLMED',
     'fza_depositos_cliente|CODIGO_CLI_DEP',
@@ -67,6 +68,8 @@ type
   TCambioCodigoClienteUniDAC = class(TInterfacedObject, ICambioCodigoCliente)
   private
     FConexion: TUniConnection;
+    procedure LeerTablas(AMotores: TDictionary<string, string>;
+      AConInstante: TList<string>);
     function ReferenciasCompatibles(out AReferencias:
       TReferenciasCliente; out ANoCompatibles: string): Boolean;
     procedure BloquearReferencias(const AReferencias: TReferenciasCliente);
@@ -103,10 +106,51 @@ begin
     Result := Result or SameText(sReferencia, ATabla + '|' + ACampo);
 end;
 
+// Motor de cada tabla y cuáles tienen instante de modificación. Se lee
+// aparte: unidas en una consulta, MariaDB abre cada tabla muchas veces y
+// tarda medio minuto (FZ-ISSUE-2405).
+procedure TCambioCodigoClienteUniDAC.LeerTablas(
+  AMotores: TDictionary<string, string>; AConInstante: TList<string>);
+var
+  oConsulta: TUniQuery;
+begin
+  oConsulta := TUniQuery.Create(nil);
+  try
+    oConsulta.Connection := FConexion;
+    oConsulta.SQL.Text :=
+      'SELECT TABLE_NAME, ENGINE FROM INFORMATION_SCHEMA.TABLES' +
+      ' WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE=''BASE TABLE''' +
+      ' AND LEFT(TABLE_NAME,4)=''fza_''';
+    oConsulta.Open;
+    while not oConsulta.Eof do
+    begin
+      AMotores.AddOrSetValue(oConsulta.Fields[0].AsString,
+        oConsulta.Fields[1].AsString);
+      oConsulta.Next;
+    end;
+    oConsulta.Close;
+    oConsulta.SQL.Text :=
+      'SELECT TABLE_NAME FROM INFORMATION_SCHEMA.COLUMNS' +
+      ' WHERE TABLE_SCHEMA=DATABASE()' +
+      ' AND COLUMN_NAME=''INSTANTE_MODIF''';
+    oConsulta.Open;
+    while not oConsulta.Eof do
+    begin
+      AConInstante.Add(oConsulta.Fields[0].AsString);
+      oConsulta.Next;
+    end;
+  finally
+    FreeAndNil(oConsulta);
+  end;
+end;
+
 function TCambioCodigoClienteUniDAC.ReferenciasCompatibles(
   out AReferencias: TReferenciasCliente;
   out ANoCompatibles: string): Boolean;
 var
+  oMotores: TDictionary<string, string>;
+  oConInstante: TList<string>;
+  sMotor: string;
   oConsulta: TUniQuery;
   oReferencias: TList<TReferenciaCliente>;
   rReferencia: TReferenciaCliente;
@@ -115,43 +159,46 @@ begin
   ANoCompatibles := '';
   bMaestro := False;
   oReferencias := TList<TReferenciaCliente>.Create;
+  oMotores := TDictionary<string, string>.Create;
+  oConInstante := TList<string>.Create;
   oConsulta := TUniQuery.Create(nil);
   try
+    LeerTablas(oMotores, oConInstante);
     oConsulta.Connection := FConexion;
     oConsulta.SQL.Text :=
-      'SELECT C.TABLE_NAME, C.COLUMN_NAME, C.DATA_TYPE,' +
-      ' C.CHARACTER_MAXIMUM_LENGTH, T.ENGINE,' +
-      ' (M.COLUMN_NAME IS NOT NULL) TIENE_INSTANTE' +
-      ' FROM INFORMATION_SCHEMA.COLUMNS C' +
-      ' JOIN INFORMATION_SCHEMA.TABLES T' +
-      ' ON T.TABLE_SCHEMA=C.TABLE_SCHEMA AND T.TABLE_NAME=C.TABLE_NAME' +
-      ' LEFT JOIN INFORMATION_SCHEMA.COLUMNS M' +
-      ' ON M.TABLE_SCHEMA=DATABASE() AND M.TABLE_NAME=C.TABLE_NAME' +
-      ' AND M.COLUMN_NAME=''INSTANTE_MODIF''' +
-      ' WHERE C.TABLE_SCHEMA=DATABASE() AND T.TABLE_TYPE=''BASE TABLE''' +
-      ' AND LEFT(C.TABLE_NAME,4)=''fza_''' +
-      ' AND C.COLUMN_NAME REGEXP ''^CODIGO_(CLI_|CLIENTE($|_))''' +
-      ' ORDER BY C.TABLE_NAME,C.COLUMN_NAME';
+      'SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE,' +
+      ' CHARACTER_MAXIMUM_LENGTH FROM INFORMATION_SCHEMA.COLUMNS' +
+      ' WHERE TABLE_SCHEMA=DATABASE()' +
+      ' AND COLUMN_NAME REGEXP ''^CODIGO_(CLI_|CLIENTE($|_))''' +
+      ' ORDER BY TABLE_NAME, COLUMN_NAME';
     oConsulta.Open;
     while not oConsulta.Eof do
     begin
       rReferencia.Tabla := oConsulta.Fields[0].AsString;
       rReferencia.Campo := oConsulta.Fields[1].AsString;
-      rReferencia.TieneInstante := oConsulta.Fields[5].AsInteger <> 0;
-      if not (ReferenciaConocida(rReferencia.Tabla,
-        rReferencia.Campo) and SameText(oConsulta.Fields[2].AsString,
-        'varchar') and (oConsulta.Fields[3].AsInteger >= 20)
-        and SameText(oConsulta.Fields[4].AsString, 'InnoDB')) then
-        ANoCompatibles := ANoCompatibles + sLineBreak +
-          rReferencia.Tabla + '.' + rReferencia.Campo;
-      bMaestro := bMaestro or SameText(rReferencia.Tabla, TABLA_CLIENTES);
-      oReferencias.Add(rReferencia);
+      // Las vistas no están entre las tablas y no se cambian.
+      if oMotores.TryGetValue(rReferencia.Tabla, sMotor) then
+      begin
+        rReferencia.TieneInstante := oConInstante.Contains(
+          rReferencia.Tabla);
+        if not (ReferenciaConocida(rReferencia.Tabla,
+          rReferencia.Campo) and SameText(oConsulta.Fields[2].AsString,
+          'varchar') and (oConsulta.Fields[3].AsInteger >= 20)
+          and SameText(sMotor, 'InnoDB')) then
+          ANoCompatibles := ANoCompatibles + sLineBreak +
+            rReferencia.Tabla + '.' + rReferencia.Campo;
+        bMaestro := bMaestro or
+          SameText(rReferencia.Tabla, TABLA_CLIENTES);
+        oReferencias.Add(rReferencia);
+      end;
       oConsulta.Next;
     end;
     Result := (ANoCompatibles = '') and bMaestro;
     AReferencias := oReferencias.ToArray;
   finally
     FreeAndNil(oConsulta);
+    FreeAndNil(oConInstante);
+    FreeAndNil(oMotores);
     FreeAndNil(oReferencias);
   end;
 end;

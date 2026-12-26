@@ -67,6 +67,8 @@ type
       const ASerieSesion, ANumeroSesion: string): Integer;
     function NombreFotoSesionEnUso(
       const ASerieSesion, ANumeroSesion, ANombre: string): Boolean;
+    // En cualquier sesión o artículo.
+    function NombreFotoEnUso(const ANombre: string): Boolean;
   end;
 
 implementation

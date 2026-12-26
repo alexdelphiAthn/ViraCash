@@ -95,7 +95,8 @@ implementation
 uses
   inLibPermisosIntf, inLibPrestaCatalogo, inLibRegistroPantallas,
   inLibShowMto, inLibColaEnviarYa, inLibColaEnviarYaVcl,
-  inLibPrestaShopColaSenal, UniDataColaEnviarYa;
+  inLibPrestaShopColaSenal, UniDataColaEnviarYa, inLibMensajesVcl,
+  inLibMsgComun;
 
 {$R *.dfm}
 
@@ -287,13 +288,11 @@ procedure TfrmMtoPrestaShopCola.btnIrAArticuloClick(Sender: TObject);
 var
   sArticulo: string;
 begin
-  sArticulo := '';
-  if Assigned(dsTablaG.DataSet) and dsTablaG.DataSet.Active and
-     not dsTablaG.DataSet.IsEmpty then
-    sArticulo := dsTablaG.DataSet.FieldByName(
-      'CODIGO_ART_PSCOLA').AsString;
+  sArticulo := CodigoMtoDataSet(dsTablaG.DataSet, 'CODIGO_ART_PSCOLA');
   if sArticulo <> '' then
-    ShowMto(Self.Owner, 'Articulos', sArticulo);
+    ShowMto(Self.Owner, 'Articulos', sArticulo)
+  else
+    ShowMessage_fza(SAvisoListaVaciaSinArticulo);
 end;
 
 procedure TfrmMtoPrestaShopCola.btnEnviarYaClick(Sender: TObject);

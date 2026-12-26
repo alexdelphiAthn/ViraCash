@@ -122,6 +122,13 @@ type
     // trazabilidad, como siempre).
     FLotesLineas: TLotesLineasDocumento;
     FAlConfirmarLineas: TNotifyEvent;
+    // Ventas ya hechas a las que cambia el coste lo que se está borrando
+    // y lo ya borrado sin avisar todavía (FZ-ISSUE-2480).
+    FVentasBorrando: TStringList;
+    FVentasBorradas: TStringList;
+    procedure AnotarVentasBorrando(const ASku: string);
+    procedure ConfirmarVentasBorrando;
+    procedure CabeceraAfterDelete(DataSet: TDataSet);
     procedure GrabarAltaConLineaPendiente;
     procedure CancelarLineaVaciaDiferida;
     procedure AsignarNumeroLineaAlbaranCompra(DataSet: TDataSet);
@@ -202,6 +209,8 @@ type
     procedure DescartarAltaVaciaSinConfirmar;
     function TieneEntradasStock: Boolean;
     function VentasPosterioresAlAlbaran: Integer;
+    // Las de las líneas borradas desde la última vez que se preguntó.
+    function TomarVentasLineasBorradas: Integer;
     procedure ConfirmarRecepcion;
     procedure ExigirRecepcionEditable;
     function RecepcionObsoleta: Boolean;
@@ -497,6 +506,10 @@ begin
   FRevisionesConfirmadas := TDictionary<string, Int64>.Create;
   FRevisionesPendientes := TDictionary<string, Int64>.Create;
   FTiposIvaPrevisualizados := TDictionary<string, string>.Create;
+  FVentasBorrando := TStringList.Create;
+  FVentasBorradas := TStringList.Create;
+  FVentasBorradas.Sorted := True;
+  FVentasBorradas.Duplicates := dupIgnore;
   unqryTablaG.BeforeEdit := ValidarEdicionRecepcion;
   unqryTablaG.AfterEdit := ActualizarPropuestaLoteCampo;
   unqryTablaG.AfterScroll := RestablecerPropuestaLoteCampo;
@@ -508,7 +521,7 @@ begin
   unqryAlbaranesCompraLineas.OnPostError := ErrorEscrituraRecepcion;
   unqryTablaG.OnPostError := ErrorEscrituraRecepcion;
   // FZ-ISSUE-154: el borrado de la cabecera, todo o nada.
-  unqryTablaG.AfterDelete := ConfirmarBorradoTransaccional;
+  unqryTablaG.AfterDelete := CabeceraAfterDelete;
   unqryTablaG.OnDeleteError := ErrorBorradoTransaccional;
   unqryTablaG.Connection                := ConexionPrincipal;
   unqryTablaG.KeyFields                 := 'NUMERO_ALBC;SERIE_ALBC';
@@ -1439,6 +1452,7 @@ begin
         q.Connection, sSerie, sNumero, IdentidadSesion.Usuario);
       if not FDescartandoAltaVacia then
         ReservarRevisionRecepcion(sSerie, sNumero);
+      AnotarVentasBorrando('');
       RevertirRecepcionAlbaranCompra(q.Connection, sSerie, sNumero,
         IdentidadSesion.Usuario);
       q.SQL.Text :=
@@ -1784,6 +1798,8 @@ begin
   FreeAndNil(FRevisionesPendientes);
   FreeAndNil(FRevisionesConfirmadas);
   FreeAndNil(FLotesLineas);
+  FreeAndNil(FVentasBorrando);
+  FreeAndNil(FVentasBorradas);
   inherited;
 end;
 
@@ -1883,6 +1899,13 @@ begin
     CancelarEscrituraRecepcion(DataSet);
     raise;
   end;
+  ConfirmarVentasBorrando;
+end;
+
+procedure TdmAlbaranesCompra.CabeceraAfterDelete(DataSet: TDataSet);
+begin
+  ConfirmarBorradoTransaccional(DataSet);
+  ConfirmarVentasBorrando;
 end;
 
 procedure TdmAlbaranesCompra.GetCodigoAutoAlbaranCompra;
@@ -2266,6 +2289,19 @@ begin
   end;
 end;
 
+const
+  // Entradas del albarán con ventas posteriores del mismo SKU y almacén.
+  SQL_VENTAS_POSTERIORES =
+    '  FROM fza_movimientos_almacen D ' +
+    '  JOIN fza_movimientos_almacen V ' +
+    '    ON V.CODIGO_ALM_MOV = D.CODIGO_ALM_MOV ' +
+    '   AND V.CODIGO_UNIDAD_MOV = D.CODIGO_UNIDAD_MOV ' +
+    '   AND V.ESACTIVO_MOV = ''S'' AND V.TIPO_DOC_MOV = ''VE'' ' +
+    '   AND V.TIPO_MOV = ''S'' AND V.FECHA_MOV > D.FECHA_MOV ' +
+    ' WHERE D.TIPO_DOC_MOV = :TIPO AND D.SERIE_DOC_MOV = :SERIE ' +
+    '   AND D.NUMERO_DOC_MOV = :NUMERO AND D.ESACTIVO_MOV = ''S'' ' +
+    '   AND D.TIPO_MOV = ''E'' AND D.CANTIDAD_MOV <> 0';
+
 // FZ-ISSUE-2084: ventas ya registradas, de los mismos SKU y almacén, con
 // fecha posterior a las entradas de este albarán. El recálculo cronológico
 // del precio medio les cambia el coste.
@@ -2278,15 +2314,7 @@ begin
     oConsulta.Connection := unqryTablaG.Connection;
     oConsulta.SQL.Text :=
       'SELECT COUNT(DISTINCT V.SERIE_DOC_MOV, V.NUMERO_DOC_MOV) VENTAS ' +
-      '  FROM fza_movimientos_almacen D ' +
-      '  JOIN fza_movimientos_almacen V ' +
-      '    ON V.CODIGO_ALM_MOV = D.CODIGO_ALM_MOV ' +
-      '   AND V.CODIGO_UNIDAD_MOV = D.CODIGO_UNIDAD_MOV ' +
-      '   AND V.ESACTIVO_MOV = ''S'' AND V.TIPO_DOC_MOV = ''VE'' ' +
-      '   AND V.TIPO_MOV = ''S'' AND V.FECHA_MOV > D.FECHA_MOV ' +
-      ' WHERE D.TIPO_DOC_MOV = :TIPO AND D.SERIE_DOC_MOV = :SERIE ' +
-      '   AND D.NUMERO_DOC_MOV = :NUMERO AND D.ESACTIVO_MOV = ''S'' ' +
-      '   AND D.TIPO_MOV = ''E'' AND D.CANTIDAD_MOV <> 0';
+      SQL_VENTAS_POSTERIORES;
     oConsulta.ParamByName('TIPO').AsString := 'AC';
     oConsulta.ParamByName('SERIE').AsString :=
       unqryTablaG.FieldByName('SERIE_ALBC').AsString;
@@ -2297,6 +2325,57 @@ begin
   finally
     FreeAndNil(oConsulta);
   end;
+end;
+
+// Se miran antes de borrar: después ya no quedan las entradas. Con ASku
+// vacío, las de todo el albarán.
+procedure TdmAlbaranesCompra.AnotarVentasBorrando(const ASku: string);
+var
+  oConsulta: TUniQuery;
+begin
+  FVentasBorrando.Clear;
+  // Al reorganizar, las líneas se borran para volver a escribirse.
+  if FReorganizandoLineas = 0 then
+  begin
+    oConsulta := TUniQuery.Create(nil);
+    try
+      oConsulta.Connection := ConexionEscritura;
+      oConsulta.SQL.Text :=
+        'SELECT DISTINCT V.SERIE_DOC_MOV, V.NUMERO_DOC_MOV ' +
+        SQL_VENTAS_POSTERIORES + ' AND (:SKU = '''' OR ' +
+        'D.CODIGO_UNIDAD_MOV = :SKU OR LEFT(D.CODIGO_UNIDAD_MOV, ' +
+        'CHAR_LENGTH(:SKU) + 1) = CONCAT(:SKU, ''/''))';
+      oConsulta.ParamByName('TIPO').AsString := 'AC';
+      oConsulta.ParamByName('SERIE').AsString :=
+        unqryTablaG.FieldByName('SERIE_ALBC').AsString;
+      oConsulta.ParamByName('NUMERO').AsString :=
+        unqryTablaG.FieldByName('NUMERO_ALBC').AsString;
+      oConsulta.ParamByName('SKU').AsString := ASku;
+      oConsulta.Open;
+      while not oConsulta.Eof do
+      begin
+        FVentasBorrando.Add(oConsulta.Fields[0].AsString + '/' +
+          oConsulta.Fields[1].AsString);
+        oConsulta.Next;
+      end;
+    finally
+      FreeAndNil(oConsulta);
+    end;
+  end;
+end;
+
+procedure TdmAlbaranesCompra.ConfirmarVentasBorrando;
+begin
+  FVentasBorradas.AddStrings(FVentasBorrando);
+  FVentasBorrando.Clear;
+  if FVentasBorradas.Count > 0 then
+    NotificarLineasConfirmadas;
+end;
+
+function TdmAlbaranesCompra.TomarVentasLineasBorradas: Integer;
+begin
+  Result := FVentasBorradas.Count;
+  FVentasBorradas.Clear;
 end;
 
 procedure TdmAlbaranesCompra.IniciarReorganizacionLineas;
@@ -2592,11 +2671,20 @@ begin
 end;
 
 procedure TdmAlbaranesCompra.LineaCircuitoBeforeDelete(DataSet: TDataSet);
+var
+  sSku: string;
 begin
   ExigirDocumentoOrdenEditable(ConexionEscritura,
     DataSet.FieldByName('SERIE_ALBC_ALBCLIN').AsString,
     DataSet.FieldByName('NUMERO_ALBC_ALBCLIN').AsString, True);
   RecordarPedidoLinea(DataSet);
+  // Sin SKU, el artículo no tiene variaciones y se mueve con su código.
+  sSku := Trim(DataSet.FieldByName('CODIGO_UNIDAD_ALBCLIN').AsString);
+  if sSku = '' then
+    sSku := Trim(DataSet.FieldByName('CODIGO_ART_ALBCLIN').AsString);
+  FVentasBorrando.Clear;
+  if sSku <> '' then
+    AnotarVentasBorrando(sSku);
   IniciarEscrituraRecepcion(DataSet);
 end;
 

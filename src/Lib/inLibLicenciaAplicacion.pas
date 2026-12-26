@@ -82,7 +82,7 @@ implementation
 
 uses
   inLibMsgComun,
-  IniFiles, Math, System.Hash,
+  IniFiles, Math, System.Hash, inLibErroresBBDD,
   inLibConfiguracionIni, inLibDir, inLibMsgConfiguracion,
   inLibMsgFacturas;
 
@@ -190,9 +190,10 @@ begin
     iFacturas := ContarFacturasDemoDia(ARepositorio, AFecha);
     if iFacturas >= LIMITE_FACTURAS_DEMO_DIA then
     begin
-      raise Exception.Create(Format(SErrorLimiteDemoFacturas,
+      // FZ-ISSUE-2465: es un aviso, no un fallo del programa.
+      raise EValidacionBBDD.CreateFmt(SErrorLimiteDemoFacturas,
         [iFacturas, FormatDateTime('dd/mm/yyyy', AFecha),
-         LIMITE_FACTURAS_DEMO_DIA]));
+         LIMITE_FACTURAS_DEMO_DIA]);
     end;
   end;
 end;

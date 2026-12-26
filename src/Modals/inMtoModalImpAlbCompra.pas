@@ -57,14 +57,14 @@ type
 implementation
 
 uses
-  inMtoPreviewExcel, inLibDocCompraExcel, inLibComprasDirectasInforme, UniDataTrufaClasificacion;
+  inMtoPreviewExcel, inLibDocCompraExcel, inLibComprasDirectasInforme,
+  UniDataTrufaClasificacion,
+  inLibMsgCompras;
 
 {$R *.dfm}
 
 resourcestring
   SNombreArchivoAlbaranCompra = 'AlbCompra_%s_%s';
-  STituloPreviewAlbaranCompra = 'ALBARAN DE COMPRA';
-  SEtiquetaAlmacenDestinoAlbaranCompra = 'ALMACEN DESTINO';
 
 procedure TfrmPrintAlbCompra.btnExcelClick(Sender: TObject);
 var

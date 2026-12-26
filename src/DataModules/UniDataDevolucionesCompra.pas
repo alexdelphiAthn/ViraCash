@@ -85,6 +85,9 @@ type
     FTransaccionLineaPropia: Boolean;
     FNivelPostLinea: Integer;
     FBorrandoLinea: Boolean;
+    // Empresa para la que se propuso la serie del alta.
+    FEmpresaSerieAlta: string;
+    function SerieAlta(const AEmpresa, AAlmacen: string): string;
     procedure IniciarTransaccionLinea;
     procedure ConfirmarTransaccionLinea;
     procedure CancelarTransaccionLinea;
@@ -142,6 +145,8 @@ type
                                         AFecha: TDateTime);
     procedure OpenTables;
     procedure RefrescarAlmacenes(const ACodigoEmpresa: string);
+    // En un alta, la serie sigue a la empresa (FZ-ISSUE-2593).
+    procedure ProponerSerieAlElegirEmpresa;
     function TieneLineasOrigenRecepcion: Boolean;
     // Override: abre las queries detalle tras unqryTablaG. Llamada
     // desde TfrmMtoGen.AbrirTablaPrincipalAsync.
@@ -376,10 +381,55 @@ begin
   ValidarCabeceraDevolucion;
 end;
 
-procedure TdmDevolucionesCompra.unqryTablaGAfterInsert(DataSet: TDataSet);
+// FZ-ISSUE-1003: con el almacen de salida, como el albaran de compra; sin
+// el se proponia la primera serie DC de la empresa, aunque fuera de otra
+// tienda.
+function TdmDevolucionesCompra.SerieAlta(
+  const AEmpresa, AAlmacen: string): string;
 var
-  sSerie, TipoContador: string;
+  TipoContador: string;
   Series: TStringList;
+begin
+  TipoContador := CrearConfiguracionDocumento(tdDevolucion, sdCompra)
+    .TipoContador;
+  Result := ObtenerSerieDefectoConContador(ConexionEscritura, AEmpresa,
+    TipoContador, AAlmacen);
+  if (Result = '') or (Result = '-') then
+    Result := ObtenerSerieDefecto(ConexionEscritura, AEmpresa,
+      TipoContador, AAlmacen);
+  Series := TStringList.Create;
+  try
+    CargarSeriesEmpresa(ConexionEscritura, AEmpresa, TipoContador, Series);
+    if Series.IndexOf(Result) < 0 then
+    begin
+      Result := '';
+      if Series.Count > 0 then
+        Result := Series[0];
+    end;
+  finally
+    Series.Free;
+  end;
+  if Result = '-' then
+    Result := '';
+end;
+
+procedure TdmDevolucionesCompra.ProponerSerieAlElegirEmpresa;
+var
+  sEmpresa: string;
+begin
+  if unqryTablaG.Active and (unqryTablaG.State = dsInsert) then
+  begin
+    sEmpresa := Trim(unqryTablaG.FieldByName('CODIGO_EMP_DEVC').AsString);
+    if not SameText(sEmpresa, FEmpresaSerieAlta) then
+    begin
+      unqryTablaG.FieldByName('SERIE_DEVC').AsString := SerieAlta(sEmpresa,
+        unqryTablaG.FieldByName('CODIGO_ALM_DEVC').AsString);
+      FEmpresaSerieAlta := sEmpresa;
+    end;
+  end;
+end;
+
+procedure TdmDevolucionesCompra.unqryTablaGAfterInsert(DataSet: TDataSet);
   function FieldByName(const ANombre: string): TField;
   begin
     Result := unqryTablaG.FieldByName(ANombre);
@@ -391,35 +441,9 @@ var
 begin
   inherited;
   FieldByName('NUMERO_DEVC').AsString := '0';
-    // Serie por defecto: buscar en fza_empresas_series para TIPO_DOC='DC'
-    // FZ-ISSUE-1003: con el almacen de la sesion (el de salida que se
-    // propone abajo), como el albaran de compra; sin el se proponia la
-    // primera serie DC de la empresa, aunque fuera de otra tienda.
-  TipoContador := CrearConfiguracionDocumento(tdDevolucion, sdCompra)
-    .TipoContador;
-  sSerie := ObtenerSerieDefectoConContador(ConexionEscritura,
-    UbicacionSesion.Empresa, TipoContador,
+  FEmpresaSerieAlta := Trim(UbicacionSesion.Empresa);
+  FieldByName('SERIE_DEVC').AsString := SerieAlta(FEmpresaSerieAlta,
     UbicacionSesion.Almacen);
-  if (sSerie = '') or (sSerie = '-') then
-    sSerie := ObtenerSerieDefecto(ConexionEscritura, UbicacionSesion.Empresa,
-      TipoContador, UbicacionSesion.Almacen);
-  Series := TStringList.Create;
-  try
-    CargarSeriesEmpresa(ConexionEscritura, UbicacionSesion.Empresa,
-      TipoContador, Series);
-    if Series.IndexOf(sSerie) < 0 then
-    begin
-      sSerie := '';
-      if Series.Count > 0 then
-        sSerie := Series[0];
-    end;
-  finally
-    Series.Free;
-  end;
-  if sSerie = '-' then
-    sSerie := '';
-  if FindField('SERIE_DEVC') <> nil then
-    FieldByName('SERIE_DEVC').AsString := sSerie;
     FieldByName('INSTANTE_MOVIMIENTO_DEVC').AsDateTime := Now;
     FieldByName('FECHA_DEVC').AsDateTime :=
       Trunc(FieldByName('INSTANTE_MOVIMIENTO_DEVC').AsDateTime);

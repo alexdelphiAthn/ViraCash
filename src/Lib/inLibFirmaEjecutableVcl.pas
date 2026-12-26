@@ -59,7 +59,8 @@ begin
     if DebeAvisarFirma(ARuta, AResultado) and
        not Application.Terminated then
       MessageDlg_fza(
-        Format(SAvisoFirmaEjecutable, [sTexto]),
+        Format(SAvisoFirmaEjecutableTitular,
+          [cTitularFirmaViraCash, sTexto]),
         mtWarning,
         [mbOk],
         0);

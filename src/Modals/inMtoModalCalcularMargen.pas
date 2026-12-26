@@ -124,9 +124,6 @@ uses
   inLibMensajesVcl,
   inLibMsgArticulos, UniDataConfiguracionPantalla;
 
-resourcestring
-  SInfoSkuMargenNoDisponible = '(sin SKU)';
-
 // ============================================================================
 //   API pública
 // ============================================================================

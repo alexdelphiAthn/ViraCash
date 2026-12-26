@@ -380,6 +380,10 @@ begin
     'Modo de ventanas: MDI o SDI sin fondo (requiere reiniciar)',
     'src/Lib/inLibAppParam.pas');
   ARegistrar(
+    'inMtoAppParam.Parametros.appMaximizarMantenimientos.Descripcion',
+    'Abrir los mantenimientos maximizados',
+    'src/Lib/inLibAppParam.pas');
+  ARegistrar(
     'inMtoAppParam.Parametros.appDegradadoBordes.Descripcion',
     'Degradado en los bordes de las ventanas',
     'src/Lib/inLibAppParam.pas');

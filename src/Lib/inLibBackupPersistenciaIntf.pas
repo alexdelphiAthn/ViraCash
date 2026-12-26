@@ -24,7 +24,6 @@ type
     procedure Preparar;
     function ObtenerServiciosLectura: TServiciosLecturaBBDD;
     function ObtenerServiciosSql: TServiciosSqlBBDD;
-    function ObtenerFiltroTraducciones: string;
   end;
 
   IPersistenciaRestauracionBackup = interface

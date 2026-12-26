@@ -30,6 +30,10 @@ type
 function CrearServicioSubsanacionCajaUniDAC(AConexion: TUniConnection;
   const ADependencias: TDependenciasSubsanacionCaja): IServicioSubsanacionCaja;
 
+// Condición SQL: el cobro del alias APago no es una compensación ni está
+// compensado por una corrección posterior.
+function SqlCobroVigente(const APago: string): string;
+
 implementation
 
 uses
@@ -200,6 +204,20 @@ begin
     Result := ['VERIFACTU_OK', 'VERIFACTU_PROCESADO', 'VERIFACTU_DUPLICADO',
       'VERIFACTU_SUBSANADO', 'VERIFACTU_ACEPT_ERR', 'SII_PROCESADO',
       'SII_ACEPT_ERR', 'SII_DUPLICADO', 'SII_MODIFICADO'];
+end;
+
+function SqlCobroVigente(const APago: string): string;
+begin
+  Result := StringReplace(
+    '(COALESCE(@.TIPO_CORRECCION_PAGO, '''') <> ''N'' AND NOT EXISTS (' +
+    'SELECT 1 FROM fza_caja_pagos cor ' +
+    'WHERE cor.CODIGO_EMP_PAGO = @.CODIGO_EMP_PAGO ' +
+    'AND cor.CODIGO_ALM_PAGO = @.CODIGO_ALM_PAGO ' +
+    'AND cor.CODIGO_CAJA_PAGO = @.CODIGO_CAJA_PAGO ' +
+    'AND cor.SERIE_OPERACION_PAGO = @.SERIE_OPERACION_PAGO ' +
+    'AND cor.NUMERO_OPERACION_PAGO = @.NUMERO_OPERACION_PAGO ' +
+    'AND cor.NUMERO_LINEA_ORIGEN_PAGO = @.NUMERO_LINEA_PAGO ' +
+    'AND cor.TIPO_CORRECCION_PAGO = ''N''))', '@', APago, [rfReplaceAll]);
 end;
 
 function ClaveCobro(ASerie: string; ALinea: Integer): string;

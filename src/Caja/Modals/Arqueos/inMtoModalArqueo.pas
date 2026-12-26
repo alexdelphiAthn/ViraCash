@@ -411,13 +411,6 @@ uses
   inLibCajaEstiloVcl;
 
 resourcestring
-  SCaptionGrabarArqueoSinJustificante =
-    'Grabar Arqueo (F2)';
-  SPreguntaGrabarArqueoCiego =
-    'Se va a grabar el arqueo con los importes recontados.' + sLineBreak +
-    'Periodo del %s al %s.' + sLineBreak +
-    'Se cerrarán las operaciones pendientes del período indicado.' +
-    sLineBreak + sLineBreak + '¿Desea continuar?';
   SDescripcionEfectivoArqueo = 'Efectivo';
   SConceptoRetiradaBancoArqueo = 'Retirada banco';
   SConceptoRetiradaEncargadoArqueo = 'Retirada encargado';

@@ -114,11 +114,6 @@ uses
   inLibUser, inLibMsgComun,
   UniDataConfiguracionPantalla;
 
-resourcestring
-  SInfoSeleccionarTablaGuia = 'Selecciona una tabla.';
-  SInfoSeleccionarCamposRelacionGuia =
-    '  (selecciona campo master y detail)';
-
 constructor TfrmModalGuiasBase.Create(
   AOwner: TComponent;
   const ARepositorio: IRepositorioGuias);

@@ -112,17 +112,6 @@ uses
   inLibWin, inMtoModalImpArqueos, inLibFiltroUsuario, inLibMsgCaja,
   inLibArqueoTicket, inLibMsgMeteorologiaCaja, inLibMensajesVcl;
 
-resourcestring
-  SDetalleCierre = 'Arqueo %s    Empresa %s    Tienda %s    Caja %s' +
-    sLineBreak + 'Del %s al %s    Vendedor %s' +
-    sLineBreak + 'Retirada %s    Fondo %s    Diferencia %s';
-  STituloReapertura = 'Reabrir el último arqueo';
-  SPedirMotivoCierre = 'Motivo para reabrir el cierre %s';
-  SPreguntaReapertura =
-    '¿Reabrir el cierre %s de la tienda %s, caja %s? ' +
-    'Se liberarán las operaciones, se eliminará el recuento y se ' +
-    'anulará la retirada de este cierre. Deberá volver a cerrar la caja.';
-
 {$R *.dfm}
 
 procedure ForceReferenceToClass(C: TClass); begin end;
@@ -238,11 +227,11 @@ var
   Motivo, Codigo: string;
 begin
   Codigo := dsTablaG.DataSet.FieldByName('CODIGO_ARQ').AsString;
-  if not InputQuery_fza(STituloReapertura,
-    Format(SPedirMotivoCierre, [Codigo]), Motivo) then
+  if not InputQuery_fza(STituloReabrirArqueo,
+    Format(SPedirMotivoReabrirArqueo, [Codigo]), Motivo) then
     Abort;
   dmmCajaArqueosHist.SolicitarReapertura(Motivo);
-  Result := Format(SPreguntaReapertura, [Codigo,
+  Result := Format(SPreguntaReabrirArqueo, [Codigo,
     dsTablaG.DataSet.FieldByName('CODIGO_ALM_ARQ').AsString,
     dsTablaG.DataSet.FieldByName('CODIGO_CAJA_ARQ').AsString]);
 end;
@@ -314,7 +303,7 @@ begin
   if not Assigned(D) or not D.Active or D.IsEmpty then
     memCierre.Clear
   else
-    memCierre.Text := Format(SDetalleCierre, [
+    memCierre.Text := Format(SDetalleCierreArqueoHist, [
       D.FieldByName('CODIGO_ARQ').AsString,
       D.FieldByName('CODIGO_EMP_ARQ').AsString,
       D.FieldByName('CODIGO_ALM_ARQ').AsString,

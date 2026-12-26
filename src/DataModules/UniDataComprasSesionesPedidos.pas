@@ -38,7 +38,8 @@ uses
   inLibMsgCompras,
   UniDataComprasSesionesArticulos, UniDataComprasSesionesColores,
   UniDataComprasSesionesDocumentosComun,
-  UniDataComprasSesionesOperaciones, UniDataPedidosCompraPendientes;
+  UniDataComprasSesionesOperaciones, UniDataPedidosCompraPendientes,
+  UniDataImpuestosRepositorio;
 procedure InsertarPedidoCompraCabecera(AConn: TUniConnection;
                                         ADM: TdmComprasSesiones;
                                         const ASeriePedc, ANumPedc,
@@ -307,9 +308,10 @@ begin
     q.Connection := AConn;
     q.SQL.Text :=
       'UPDATE fza_pedidos_compra C ' +
-      '  JOIN vi_ivas_empresa V ' +
-      '    ON V.CODIGO_EMP_EMP = C.CODIGO_EMP_PEDC ' +
-      '   AND V.ESDEFAULT_IVA_IVAGRP = ''S'' ' +
+      '  JOIN fza_ivas V ' +
+      '    ON V.CODIGO_IVA = ' + SQL_CODIGO_IVA_COMPRA_INI +
+      'C.CODIGO_EMP_PEDC' + SQL_CODIGO_IVA_COMPRA_MED +
+      'IFNULL(C.FECHA_PEDC, CURRENT_DATE)' + SQL_CODIGO_IVA_COMPRA_FIN +
       '   SET C.CODIGO_IVA_PEDC      = V.CODIGO_IVA, ' +
       '       C.PORCENTAJE_IVAN_PEDC = CASE WHEN ' +
       'IFNULL(C.ESIVA_EXENTO_INTRACOMUNITARIO_PEDC, ''N'') = ''S'' THEN 0 ' +

@@ -28,7 +28,8 @@ unit inLibGridArticulos;
 interface
 
 uses
-  Winapi.Windows, System.SysUtils, System.Classes, System.Variants,
+  Winapi.Windows, Winapi.Messages,
+  System.SysUtils, System.Classes, System.Variants,
   System.Types,
   System.StrUtils, System.Generics.Collections, Data.DB, Uni, Vcl.Controls,
   Vcl.Dialogs, Vcl.ExtCtrls, Vcl.Forms, Vcl.Graphics, Vcl.StdCtrls,
@@ -134,6 +135,10 @@ type
     // Sigue activo durante SafePassFocus: DevExpress devuelve el foco al
     // grid antes de ejecutar OnCloseUp.
     FComboAtributoEnCurso: Boolean;
+    // Lista desplegada cuyo teclado se vigila (ver VigilarListaCombo).
+    FComboVigilado: TcxCustomComboBox;
+    FListaVigilada: TWinControl;
+    FListaWindowProcOriginal: TWndMethod;
     // Evita que el OnEnter reprograme el selector mientras lo estamos
     // abriendo desde el temporizador.
     FAbriendoSelector: Boolean;
@@ -225,6 +230,11 @@ type
     procedure AtributoEnter(Sender: TObject);
     procedure AtributoComboInitPopup(Sender: TObject);
     procedure AtributoComboPopup(Sender: TObject);
+    procedure VigilarListaCombo(ACombo: TcxCustomComboBox);
+    procedure DejarDeVigilarListaCombo;
+    procedure ListaComboWindowProc(var Message: TMessage);
+    function ConfirmarTextoBuscado: Boolean;
+    function ValorBuscadoCombo(out AValor: string): Boolean;
     procedure AtributoComboDrawItem(AControl: TcxCustomComboBox;
       ACanvas: TcxCanvas; AIndex: Integer; const ARect: TRect;
       AState: TOwnerDrawState);
@@ -345,7 +355,7 @@ type
 implementation
 
 uses
-  System.Math, Datasnap.DBClient,
+  dxCoreGraphics, System.Math, Datasnap.DBClient,
   cxGeometry, dxDPIAwareUtils,
   inLibMensajesVcl,
   inLibMsgArticulos,
@@ -365,6 +375,10 @@ const
 type
   // Acceso al OnExit protegido del sitio y de los editores del cxGrid.
   THackWinCtrl = class(TWinControl);
+
+  // Acceso a la lista desplegada del combo y a lo escrito en su buscador.
+  TAccesoComboAtributo = class(TcxCustomComboBox);
+  TAccesoListaAtributo = class(TcxComboBoxLookupData);
 
 function MetodosIguales(const AEventoUno,
   AEventoDos: TMethod): Boolean;
@@ -866,6 +880,7 @@ begin
               E.Message);
       end;
     end;
+    DejarDeVigilarListaCombo;
     oInitEdit := ViewInitEdit;
     if MetodosIguales(
          TMethod(FView.OnInitEdit), TMethod(oInitEdit)) then
@@ -1239,6 +1254,111 @@ procedure TGridArticulosLineas.AtributoComboPopup(Sender: TObject);
 begin
   FComboAtributoEnCurso := True;
   SolicitarDesactivarEnterAsTab(Sender);
+  if Sender is TcxCustomComboBox then
+    VigilarListaCombo(TcxCustomComboBox(Sender));
+end;
+
+// FZ-ISSUE-2416: lo que se teclea va al buscador de la lista, no al combo.
+// Al cerrarla con Tab o Intro, DevExpress lo borra sin elegir la fila que
+// queda, así que esas dos teclas se atienden antes de que la cierre.
+procedure TGridArticulosLineas.VigilarListaCombo(
+  ACombo: TcxCustomComboBox);
+begin
+  DejarDeVigilarListaCombo;
+  FListaVigilada := TAccesoComboAtributo(ACombo).PopupWindow;
+  if Assigned(FListaVigilada) then
+  begin
+    FComboVigilado := ACombo;
+    FListaWindowProcOriginal := FListaVigilada.WindowProc;
+    FListaVigilada.WindowProc := ListaComboWindowProc;
+  end;
+end;
+
+procedure TGridArticulosLineas.DejarDeVigilarListaCombo;
+var
+  oVigilante: TWndMethod;
+begin
+  if Assigned(FListaVigilada) then
+  begin
+    oVigilante := ListaComboWindowProc;
+    if MetodosIguales(
+         TMethod(FListaVigilada.WindowProc), TMethod(oVigilante)) then
+      FListaVigilada.WindowProc := FListaWindowProcOriginal;
+  end;
+  FListaVigilada := nil;
+  FComboVigilado := nil;
+end;
+
+procedure TGridArticulosLineas.ListaComboWindowProc(
+  var Message: TMessage);
+begin
+  if (Message.Msg = CM_CHILDKEY) and
+     ((Message.WParam = VK_TAB) or (Message.WParam = VK_RETURN)) and
+     (GetKeyState(VK_SHIFT) >= 0) and (GetKeyState(VK_CONTROL) >= 0) and
+     (GetKeyState(VK_MENU) >= 0) and ConfirmarTextoBuscado then
+    Message.Result := 1
+  else
+  begin
+    if Message.Msg = WM_DESTROY then
+      DejarDeVigilarListaCombo;
+    FListaWindowProcOriginal(Message);
+  end;
+end;
+
+// Da la tecla por atendida si se había escrito o marcado algo. Si no basta
+// para saber qué valor es, la lista sigue abierta y no se pierde lo escrito.
+function TGridArticulosLineas.ConfirmarTextoBuscado: Boolean;
+var
+  bHayValor: Boolean;
+  oCombo: TcxCustomComboBox;
+  sValor: string;
+begin
+  Result := False;
+  oCombo := FComboVigilado;
+  if Assigned(oCombo) and oCombo.DroppedDown then
+  begin
+    bHayValor := ValorBuscadoCombo(sValor);
+    Result := bHayValor or (TAccesoListaAtributo(
+      TAccesoComboAtributo(oCombo).LookupData).SearchText <> '');
+    if bHayValor then
+    begin
+      ProgramarConfirmacionCombo(ObtenerOrdenEditorCombo(oCombo), sValor);
+      oCombo.DroppedDown := False;
+    end;
+  end;
+end;
+
+// La fila a la que se ha ido con las flechas; si no, la que coincide con lo
+// escrito; si no, la única que queda.
+function TGridArticulosLineas.ValorBuscadoCombo(
+  out AValor: string): Boolean;
+var
+  i: Integer;
+  oLista: TAccesoListaAtributo;
+  sMarcada: string;
+begin
+  oLista := TAccesoListaAtributo(
+    TAccesoComboAtributo(FComboVigilado).LookupData);
+  AValor := '';
+  // Al abrir viene marcado el valor de la línea: ese no lo elige nadie.
+  if (oLista.ItemIndex >= 0) and
+     (oLista.GetFilteredItemIndex(oLista.ItemIndex) >= 0) then
+  begin
+    sMarcada := oLista.GetFilteredItem(
+      oLista.GetFilteredItemIndex(oLista.ItemIndex));
+    if not SameText(Trim(sMarcada), Trim(FComboVigilado.Text)) then
+      AValor := sMarcada;
+  end;
+  if (AValor = '') and (oLista.SearchText <> '') then
+  begin
+    for i := 0 to oLista.GetFilteredItemCount - 1 do
+      if SameText(Trim(oLista.GetFilteredItem(i)),
+           Trim(oLista.SearchText)) then
+        AValor := oLista.GetFilteredItem(i);
+    if (AValor = '') and (oLista.GetFilteredItemCount = 1) then
+      AValor := oLista.GetFilteredItem(0);
+  end;
+  Result := AValor <> '';
 end;
 
 procedure TGridArticulosLineas.CargarOpcionesCombo(
@@ -1437,6 +1557,7 @@ end;
 
 procedure TGridArticulosLineas.AtributoComboCloseUp(Sender: TObject);
 begin
+  DejarDeVigilarListaCombo;
   FComboAtributoEnCurso := False;
   if Assigned(FTimerEnterAsTab) then
   begin

@@ -25,7 +25,8 @@ implementation
 uses
   System.SysUtils, Data.DB,
   UniDataRectificativasSql, inLibArqueoIntf,
-  UniDataFaseCobroRepositorio, UniDataArqueoBitacora;
+  UniDataFaseCobroRepositorio, UniDataArqueoBitacora,
+  UniDataCajaSubsanacionRepositorio, inLibMsgFacturas, inLibMsgCaja;
 
 const
   SQL_LINEA_ANTICIPO_OPERACION =
@@ -68,8 +69,11 @@ type
       const AUbicaciones: TUbicacionesInformeCaja): string;
     function ConstruirFiltroEstadosSolicitudes(
       const AEstados: TEstadosSolicitudTraspasoCaja): string;
+    function ConstruirTextoEstadoSolicitud(
+      ANumeroEstados: Integer): string;
     function ConstruirSqlSolicitudesTraspaso(
-      const AFiltroUbicaciones, AFiltroEstados: string): string;
+      const AFiltroUbicaciones, AFiltroEstados,
+      AEstadoConTexto: string): string;
     procedure AnadirCabeceraOperacionesVenta(ALineas: TStrings);
     procedure AnadirAtributosOperacionesVenta(ALineas: TStrings);
     procedure AnadirImportesOperacionesVenta(ALineas: TStrings);
@@ -171,6 +175,22 @@ begin
   FConexion := AConexion;
 end;
 
+// Textos en el idioma de la sesión, en las consultas que los piden.
+procedure PonerTextosDeposito(AConsulta: TUniQuery);
+
+  procedure Poner(const ANombre, ATexto: string);
+  begin
+    if AConsulta.Params.FindParam(ANombre) <> nil then
+      AConsulta.ParamByName(ANombre).AsString := ATexto;
+  end;
+
+begin
+  Poner('TX_PENDIENTE', TextoValorDocumento('ESTADO_DEP', 'PENDIENTE'));
+  Poner('TX_CERRADO', TextoValorDocumento('ESTADO_DEP', 'CERRADO'));
+  Poner('TX_COBRO', SCobroParcialExtractoCaja);
+  Poner('TX_CIERRE', SCierreVentaExtractoCaja);
+end;
+
 function TRepositorioInformesCajaUniDAC.EjecutarInforme(
   const ASql: string;
   const ASolicitud: TSolicitudInformeCaja
@@ -187,6 +207,7 @@ begin
     oConsulta.ParamByName('CAJA').AsString := ASolicitud.Caja;
     oConsulta.ParamByName('DESDE').AsDateTime := ASolicitud.FechaDesde;
     oConsulta.ParamByName('HASTA').AsDateTime := ASolicitud.FechaHasta;
+    PonerTextosDeposito(oConsulta);
     oConsulta.Open;
     Result := TResultadoInformeCajaUniDAC.Create(oConsulta);
     oConsulta := nil;
@@ -274,7 +295,10 @@ begin
     Sql := 'SELECT * FROM (' +
       'SELECT ' + Cabecera +
       'D.ID_DEPOSITO_DEP AS DEPOSITO, ' +
-      'D.FECHA_CREACION_DEP AS FECHA, D.ESTADO_DEP AS ESTADO, ' +
+      'D.FECHA_CREACION_DEP AS FECHA, CASE D.ESTADO_DEP ' +
+      'WHEN ''PENDIENTE'' THEN :TX_PENDIENTE ' +
+      'WHEN ''CERRADO'' THEN :TX_CERRADO ELSE D.ESTADO_DEP END ' +
+      'AS ESTADO, ' +
       'COALESCE(D.PRECIO_VENTA_DEP, 0) * ' +
       'COALESCE(D.CANTIDAD_ORIGINAL_DEP, D.CANTIDAD_PENDIENTE_DEP, 1) ' +
       'AS IMPORTE, ' +
@@ -285,7 +309,7 @@ begin
       ' UNION ALL ' +
       'SELECT ' + Cabecera +
       'D.ID_DEPOSITO_DEP AS DEPOSITO, O.FECHA_OPERACION_OPCAJA AS FECHA, ' +
-      '''COBRO PARCIAL'' AS ESTADO, ' +
+      ':TX_COBRO AS ESTADO, ' +
       'NULL AS IMPORTE, ' +
       'O.IMPORTE_TOTAL_OPCAJA AS ENTREGADO, ' +
       'CASE WHEN D.ESTADO_DEP = ''PENDIENTE'' THEN ' +
@@ -296,7 +320,7 @@ begin
       // ese mismo cierre consume lo ya entregado. No sumar otros pagos.
       ' UNION ALL SELECT ' + Cabecera +
       'D.ID_DEPOSITO_DEP AS DEPOSITO, MIN(O.FECHA_OPERACION_OPCAJA) AS FECHA, ' +
-      '''CIERRE EN VENTA'' AS ESTADO, NULL AS IMPORTE, ' +
+      ':TX_CIERRE AS ESTADO, NULL AS IMPORTE, ' +
       'SUM(O.IMPORTE_TOTAL_OPCAJA) AS ENTREGADO, 0 AS PENDIENTE, ' +
       'D.FECHA_CREACION_DEP AS FECHA_DEPOSITO, 2 AS ORDEN ' +
       OrigenCierres + ExcluirAnuladas +
@@ -314,6 +338,7 @@ begin
       Consulta.ParamByName('TIENDA').AsString := Trim(ATienda)
     else
       Consulta.ParamByName('TIPO_CB').AsString := TipoOpCobroCuenta;
+    PonerTextosDeposito(Consulta);
     Consulta.Open;
     Result := TResultadoInformeCajaUniDAC.Create(Consulta);
     Consulta := nil;
@@ -361,6 +386,10 @@ begin
     '       ROUND(COALESCE(d.PRECIO_VENTA_DEP, 0) * ' +
     '             COALESCE(d.CANTIDAD_ORIGINAL_DEP, ' +
     '                      d.CANTIDAD_PENDIENTE_DEP, 1), 2) AS IMPORTE_INF, ' +
+    // ESTADO_DEP sigue llevando el código: el total lo compara.
+    '       CASE d.ESTADO_DEP WHEN ''PENDIENTE'' THEN :TX_PENDIENTE ' +
+    '            WHEN ''CERRADO'' THEN :TX_CERRADO ' +
+    '            ELSE d.ESTADO_DEP END AS ESTADO_TEXTO_INF, ' +
     SQL_PERIODO_INFORME +
     '  FROM fza_depositos_cliente d ' +
     ' WHERE d.CODIGO_EMP_DEP = :EMPRESA ' +
@@ -942,7 +971,9 @@ begin
   ALineas.Add('  LEFT JOIN (');
   ALineas.Add('    SELECT p.CODIGO_EMP_PAGO, p.CODIGO_ALM_PAGO,');
   ALineas.Add('           p.CODIGO_CAJA_PAGO, p.NUMERO_OPERACION_PAGO,');
-  ALineas.Add('           GROUP_CONCAT(DISTINCT p.CODIGO_FP_CFP');
+  // FZ-ISSUE-2442: un cobro corregido no parece un pago mixto.
+  ALineas.Add('           GROUP_CONCAT(DISTINCT IF(' + SqlCobroVigente('p'));
+  ALineas.Add('             , p.CODIGO_FP_CFP, NULL)');
   ALineas.Add('             ORDER BY p.CODIGO_FP_CFP SEPARATOR '', '')');
   ALineas.Add('             AS FORMAS_PAGO,');
   ALineas.Add('           SUM(p.IMPORTE_ENTREGADO_PAGO -');
@@ -1370,9 +1401,32 @@ begin
   end;
 end;
 
+// Expresión que cambia cada código de estado por su texto. Los códigos y los
+// textos van en los parámetros pCODIGO_ESTADOn y pTEXTO_ESTADOn.
+function TRepositorioInformesCajaUniDAC.ConstruirTextoEstadoSolicitud(
+  ANumeroEstados: Integer): string;
+var
+  iEstado: Integer;
+  sSufijo: string;
+begin
+  Result := 's.ESTADO_TRSOL';
+  if ANumeroEstados > 0 then
+  begin
+    Result := 'CASE s.ESTADO_TRSOL';
+    for iEstado := 0 to ANumeroEstados - 1 do
+    begin
+      sSufijo := IntToStr(iEstado);
+      Result := Result + ' WHEN :pCODIGO_ESTADO' + sSufijo +
+        ' THEN :pTEXTO_ESTADO' + sSufijo;
+    end;
+    Result := Result + ' ELSE s.ESTADO_TRSOL END';
+  end;
+end;
+
 function TRepositorioInformesCajaUniDAC.
   ConstruirSqlSolicitudesTraspaso(
-  const AFiltroUbicaciones, AFiltroEstados: string): string;
+  const AFiltroUbicaciones, AFiltroEstados,
+  AEstadoConTexto: string): string;
 var
   slSQL: TStringList;
 begin
@@ -1387,7 +1441,8 @@ begin
     slSQL.Add('       s.FECHA_TRSOL,');
     slSQL.Add('       s.INSTANTE_ALTA,');
     slSQL.Add('       s.TIPO_TRSOL,');
-    slSQL.Add('       s.ESTADO_TRSOL,');
+    // FZ-ISSUE-2548: el listado enseña el texto del estado, no su código.
+    slSQL.Add('       ' + AEstadoConTexto + ' AS ESTADO_TRSOL,');
     slSQL.Add('       s.INSTANTE_VENTAS_DESDE_TRSOL,');
     slSQL.Add('       s.INSTANTE_VENTAS_HASTA_TRSOL,');
     slSQL.Add('       s.CODIGO_EMP_TRSOL,');
@@ -1526,18 +1581,29 @@ function TRepositorioInformesCajaUniDAC.
   const ASolicitud: TSolicitudTraspasosInformeCaja
 ): IResultadoInformeCaja;
 var
+  aEstados: TEstadosSolicitudTraspasoCaja;
   iEstado: Integer;
   iUbicacion: Integer;
   oConsulta: TUniQuery;
   sSufijo: string;
 begin
+  aEstados := ListarEstadosSolicitudesTraspaso;
   oConsulta := TUniQuery.Create(nil);
   try
     oConsulta.Connection := FConexion;
     oConsulta.SQL.Text := ConstruirSqlSolicitudesTraspaso(
       ConstruirFiltroUbicacionesSolicitudes(
         ASolicitud.Ubicaciones),
-      ConstruirFiltroEstadosSolicitudes(ASolicitud.Estados));
+      ConstruirFiltroEstadosSolicitudes(ASolicitud.Estados),
+      ConstruirTextoEstadoSolicitud(Length(aEstados)));
+    for iEstado := 0 to High(aEstados) do
+    begin
+      sSufijo := IntToStr(iEstado);
+      oConsulta.ParamByName('pCODIGO_ESTADO' + sSufijo).AsString :=
+        aEstados[iEstado];
+      oConsulta.ParamByName('pTEXTO_ESTADO' + sSufijo).AsString :=
+        TextoValorDocumento('ESTADO_TRSOL', aEstados[iEstado]);
+    end;
     oConsulta.ParamByName('pDESDE').AsDateTime :=
       Trunc(ASolicitud.FechaDesde);
     oConsulta.ParamByName('pHASTA').AsDateTime :=

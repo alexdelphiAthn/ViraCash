@@ -49,13 +49,6 @@ implementation
 uses
   System.SysUtils, inLibMsgScripter;
 
-resourcestring
-  SPermiso = 'Falta el permiso %s.';
-  SDatos = 'Indique un cliente, una fecha y un motivo válidos.';
-  SCliente = 'El cliente indicado no existe o pertenece a otra ficha.';
-  SConflicto = 'La llamada ha cambiado. Actualice la lista y vuelva a abrirla.';
-  SConflictoProyecto = 'Otro operario ha publicado una versión más reciente.';
-
 constructor TRepositorioLlamadas.Create(AConexion: TUniConnection;
   const APermisos: IPermisosAplicacion; const AUsuario, ACliente: string);
 begin
@@ -76,7 +69,7 @@ end;
 procedure TRepositorioLlamadas.Exigir(const ACodigo: string);
 begin
   if not Permitido(ACodigo) then
-    raise EInvalidOpException.CreateFmt(SPermiso, [ACodigo]);
+    raise EInvalidOpException.CreateFmt(SErrorFaltaPermisoLlamadas, [ACodigo]);
 end;
 
 procedure TRepositorioLlamadas.ExigirEditor;
@@ -136,9 +129,9 @@ begin
      (ADatos.Fecha <= 0) or (Length(ADatos.Motivo) > 255) or
      (Length(ADatos.Cliente) > 20) or (Length(ADatos.Telefono) > 40) or
      (Length(ADatos.Resultado) > 500) then
-    raise EArgumentException.Create(SDatos);
+    raise EArgumentException.Create(SErrorDatosLlamadaNoValidos);
   if (FCliente <> '') and not SameText(FCliente, ADatos.Cliente) then
-    raise EArgumentException.Create(SCliente);
+    raise EArgumentException.Create(SErrorClienteLlamadaNoValido);
   if AId = 0 then
     oConsulta := Consulta('INSERT INTO fza_clientes_llamadas' +
       ' (CODIGO_CLI_CLLAM,FECHA_CLLAM,TELEFONO_CLLAM,MOTIVO_CLLAM,' +
@@ -171,9 +164,9 @@ begin
     oConsulta.ExecSQL;
     if oConsulta.RowsAffected <> 1 then
       if AId = 0 then
-        raise EArgumentException.Create(SCliente)
+        raise EArgumentException.Create(SErrorClienteLlamadaNoValido)
       else
-        raise EInvalidOpException.Create(SConflicto);
+        raise EInvalidOpException.Create(SErrorLlamadaModificada);
   finally
     oConsulta.Free;
   end;
@@ -197,7 +190,7 @@ begin
     oConsulta.ParamByName('VER').AsInteger := AVersion;
     oConsulta.ExecSQL;
     if oConsulta.RowsAffected <> 1 then
-      raise EInvalidOpException.Create(SConflicto);
+      raise EInvalidOpException.Create(SErrorLlamadaModificada);
   finally
     oConsulta.Free;
   end;
@@ -286,7 +279,7 @@ begin
       oConsulta.ParamByName('VER').AsInteger := AVersion;
     oConsulta.ExecSQL;
     if oConsulta.RowsAffected <> 1 then
-      raise EInvalidOpException.Create(SConflictoProyecto);
+      raise EInvalidOpException.Create(SErrorVersionLlamadasAnterior);
   finally
     oConsulta.Free;
   end;

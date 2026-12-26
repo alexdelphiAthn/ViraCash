@@ -557,31 +557,10 @@ const
   CAMPO_IDENTIDAD_LINEA = 'IDENTIDAD_LINEA';
 
 resourcestring
-  SErrorRecepcionSinUnidades =
-    'Indique alguna unidad recibida, deteriorada o perdida.';
-  SErrorCargaModificada =
-    'El saldo de la carga ha cambiado. Vuelva a abrir la recepción.';
-  SErrorCantidadLineaStockTraspaso =
-    'La cantidad de %s (%s) supera el stock del origen (%s).';
-  SDetalleStockTraspasoInsuficiente =
-    '  %s: pides %s, hay %s'#13#10;
   SDireccionPeticionEnviada =
     'Enviada';
   SDireccionPeticionRecibida =
     'Recibida';
-  // FZ-ISSUE-1022
-  SErrorNumeroTraspasoOcupado =
-    'No hay número libre en la serie %s para el traspaso %s: ' +
-    'revise su contador.';
-  SAvisoTraspasoOcupado =
-    'No se ha grabado el traspaso porque coincide con otra operación. ' +
-    'Vuelva a intentar la grabación.';
-  SAvisoDocumentoPropuestaModificado =
-    'El documento de trabajo ha cambiado. Revise el reparto antes de ' +
-    'confirmar la propuesta.';
-  SAvisoPropuestaDesfasadaCerrada =
-    'El documento de trabajo ha cambiado. Se ha cerrado la parte pendiente ' +
-    'de la propuesta y se ha liberado su reserva. Revise el reparto.';
 
 constructor TdmTraspaso.Create(
   AOwner: TComponent;
@@ -3585,7 +3564,7 @@ begin
         if (AReparto[j].CantidadCargada > 0) and
            (Abs(AReparto[j].CantidadCargada - Result[i].CantidadCargada)
              > TOLERANCIA_UNIDADES_TRANSITO) then
-          raise EValidacionTraspaso.Create(SErrorCargaModificada);
+          raise EValidacionTraspaso.Create(SErrorCargaTransitoModificada);
         Inc(iEncontradas);
         Result[i].PermitirParcial := AReparto[j].PermitirParcial;
         Result[i].CantidadRecibida := AReparto[j].CantidadRecibida;
@@ -3719,7 +3698,7 @@ begin
       QryTrx.ParamByName('MOV').AsString := ASalidas[High(ASalidas)];
       QryTrx.ExecSQL;
       if QryTrx.RowsAffected <> 1 then
-        raise EValidacionTraspaso.Create(SErrorCargaModificada);
+        raise EValidacionTraspaso.Create(SErrorCargaTransitoModificada);
       if AContexto.AlmacenDestino <> '' then
         InsertarMovimientoAlmacen(QryTrx, AContexto.TipoDocumento,
           AContexto.SerieDocumento, AContexto.NumeroDocumento, sLinea,

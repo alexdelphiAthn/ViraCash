@@ -48,22 +48,6 @@ implementation
 uses
   System.Diagnostics, inLibErroresBBDD, inLibMsgConfiguracion;
 
-resourcestring
-  SGrupoSinNombre = 'Indica el nombre del grupo.';
-  SGrupoDuplicado = 'Ya existe un grupo con ese nombre.';
-  SGrupoNombreCompartido =
-    'El nombre está reservado para Todos o pertenece a un usuario. ' +
-    'Elige otro nombre de grupo.';
-  SGrupoPermisosPrevios =
-    'Hay permisos anteriores a nombre de «%s». Revísalos en ' +
-    'Permisos (tabla) antes de usar ese nombre.';
-  SPreguntaNuevoGrupo =
-    '«%s» heredará los permisos de Todos y los accesos predeterminados. ' +
-    'Revisa Permisos antes de añadir usuarios. ¿Crear el grupo?';
-  SPreguntaNuevoGrupoAdministrador =
-    'Los miembros de «%s» tendrán acceso de administrador. ' +
-    '¿Crear el grupo?';
-
 const
   // Usuarios que se nombran en el aviso de un grupo que no se puede borrar.
   MAXIMO_USUARIOS_AVISO = 10;
@@ -255,7 +239,7 @@ end;
 
 procedure TdmGrupos.ConfirmarSalidaMiembro(DataSet: TDataSet);
 begin
-  if not SolicitarConfirmacion(Format(SPreguntaSacarUsuarioGrupo,
+  if not SolicitarConfirmacionBorrado(Format(SPreguntaSacarUsuarioGrupo,
        [DataSet.FieldByName('USUARIO_USU').AsString,
         unqryTablaG.FieldByName('GRUPO_USUGRP').AsString])) then
     Abort;

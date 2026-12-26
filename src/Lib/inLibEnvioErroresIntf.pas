@@ -79,6 +79,9 @@ type
     RutaPantallazo: string;
     RutaLog: string;
     RutaCopiaSeguridad: string;
+    // Lo que el usuario ha decidido no mandar.
+    SinPantallazo: Boolean;
+    SinLog: Boolean;
     Log: TEvidenciasLog;
   end;
 

@@ -59,6 +59,7 @@ type
     procedure btnVerificarNoVerifactuClick(Sender: TObject);
   private
     dmmVerifactuLog: TdmVerifactuLog;
+    procedure NombrarTiposEvento;
   public
     procedure CrearTablaPrincipal; override;
     procedure ResetForm; override;
@@ -71,7 +72,7 @@ uses
   inLibWin, inLibShowMto, UniDataDestinoFacturaRepositorio,
   inLibMsgVerifactu, inLibVerifactuNoVerifactuExport,
   inLibVerifactuNoVerifactuVerify,
-  UniDataVerifactuNoVerifactuExport;
+  UniDataVerifactuNoVerifactuExport, inLibVerifactu, cxImageComboBox;
 
 {$R *.dfm}
 
@@ -119,30 +120,50 @@ begin
   actDoc.ActionList := alMtoGen;
   actDoc.ShortCut   := ShortCut(Ord('F'), [ssCtrl, ssShift]);
   actDoc.OnExecute  := btnIrADocumentoClick;
+  NombrarTiposEvento;
+end;
+
+procedure TfrmMtoVerifactuLog.NombrarTiposEvento;
+var
+  oTipos: TcxImageComboBoxProperties;
+
+  procedure Tipo(AValor: Integer; const ANombre: string);
+  var
+    oTipo: TcxImageComboBoxItem;
+  begin
+    oTipo := oTipos.Items.Add;
+    oTipo.Value := AValor;
+    oTipo.Description := ANombre;
+  end;
+
+begin
+  // FZ-ISSUE-2541: la columna enseñaba el número del tipo (2, 3, 4...).
+  // Con la lista, el filtro de la columna también ofrece los nombres.
+  cxGrdDBTabPrinTIPO_EVENTO_LOG.PropertiesClass :=
+    TcxImageComboBoxProperties;
+  oTipos := cxGrdDBTabPrinTIPO_EVENTO_LOG.Properties as
+    TcxImageComboBoxProperties;
+  oTipos.DefaultDescription := STipoEventoLogOtro;
+  Tipo(cEventoVerifactuInfo, STipoEventoLogInformacion);
+  Tipo(cEventoVerifactuEncolado, STipoEventoLogEnCola);
+  Tipo(cEventoVerifactuEnvioOk, STipoEventoLogEnvioAceptado);
+  Tipo(cEventoVerifactuEnvioError, STipoEventoLogEnvioError);
+  Tipo(cEventoNoVerifactuInicio, STipoEventoLogInicioNoVerifactu);
+  Tipo(cEventoNoVerifactuFin, STipoEventoLogFinNoVerifactu);
+  Tipo(cEventoNoVerifactuCambioConfig, STipoEventoLogCambioConfiguracion);
+  Tipo(cEventoNoVerifactuExportFact, STipoEventoLogExportarFacturas);
+  Tipo(cEventoNoVerifactuExportEventos, STipoEventoLogExportarEventos);
+  Tipo(cEventoNoVerifactuIncidenciaCert,
+    STipoEventoLogIncidenciaCertificado);
+  Tipo(cEventoNoVerifactuIncidenciaReloj, STipoEventoLogIncidenciaReloj);
 end;
 
 procedure TfrmMtoVerifactuLog.btnIrADocumentoClick(Sender: TObject);
-var
-  sSerie, sNumero, sCall: string;
-  ds: TDataSet;
 begin
   inherited;
-  ds := dsTablaG.DataSet;
-  if (ds <> nil) and ds.Active and (not ds.IsEmpty) then
-  begin
-    sSerie  := ds.FieldByName('SERIE_FAC_LOG').AsString;
-    sNumero := ds.FieldByName('NUMERO_FAC_LOG').AsString;
-    // Muchos eventos (info, errores de cola) no llevan factura: solo se
-    // navega cuando la línea tiene serie y número.
-    if (Trim(sSerie) <> '') and (Trim(sNumero) <> '') then
-    begin
-      sCall := ResolverCallFactura(
-        CrearResolutorDestinoFacturaUniDAC(ConexionPrincipal),
-        sNumero,
-        sSerie);
-      ShowMto(Self.Owner, sCall, sNumero + ',' + sSerie);
-    end;
-  end;
+  AbrirFacturaDataSet(Self.Owner,
+    CrearResolutorDestinoFacturaUniDAC(ConexionPrincipal),
+    dsTablaG.DataSet, 'SERIE_FAC_LOG', 'NUMERO_FAC_LOG');
 end;
 
 procedure TfrmMtoVerifactuLog.btnExportarNoVerifactuClick(Sender: TObject);
@@ -159,6 +180,7 @@ begin
     oDialogo.InitialDir := TPath.GetDocumentsPath;
     oDialogo.Filter := SFiltroArchivoXmlNoVerifactu;
     oDialogo.DefaultExt := 'xml';
+    oDialogo.Options := oDialogo.Options + [ofOverwritePrompt];
     oDialogo.FileName := Format(
       SNombreArchivoExportacionNoVerifactu,
       [FormatDateTime('yyyymmdd_hhnnss', Now)]);

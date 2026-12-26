@@ -35,10 +35,8 @@ implementation
 {$R *.dfm}
 
 uses
-  System.UITypes, inLibGlobalVar;
-
-resourcestring
-  STituloDesbloquearSesion = 'Desbloquear %s - %s';
+  System.UITypes, inLibGlobalVar,
+  inLibMsgLogon;
 
 procedure TfrmModalBloqueoSesion.Preparar(
   const AUsuario, APerfil: string;

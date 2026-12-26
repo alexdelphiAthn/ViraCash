@@ -106,8 +106,8 @@ manuales realizados desde `utlTraduc` se conservan en ejecuciones normales;
 Las traducciones que llegan desde el webservice se identifican mediante
 `ESDESCARGADA_TRAD = 'S'`. La migración idempotente
 `DESARROLLOS EN CURSO/traducciones_descargadas_d26.sql` añade esta marca.
-Las copias de seguridad incluyen únicamente los idiomas descargados; el
-español base y los catálogos de trabajo no se duplican en el backup.
+La marca solo distingue de dónde vino el texto: las copias de seguridad
+incluyen todas las filas, porque al recuperarlas la tabla se crea de nuevo.
 
 Los catálogos existentes se exportan sin credenciales incrustadas mediante
 `DESARROLLOS EN CURSO/exportar_traduccion_descarga.py`. Los paquetes

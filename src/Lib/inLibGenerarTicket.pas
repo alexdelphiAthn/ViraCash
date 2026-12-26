@@ -300,12 +300,11 @@ begin
   FTicket.SaltarLineas(1);
   FTicket.Negrita(True);
   if FSinPrecios then
-    FTicket.EscribirLinea(
-      Format(STicketRegaloNumero, [FDocumento]), cfDocumento)
+    Linea := Format(STicketRegaloNumero, [FDocumento])
   else
-    FTicket.EscribirLinea(
-      FormatearTituloFacturaCaja(FCabecera.TipoFactura, FDocumento),
-      cfDocumento);
+    Linea := FormatearTituloFacturaCaja(FCabecera.TipoFactura, FDocumento);
+  for Linea in LineasTituloTicket(Linea, N_CHAR_LIN) do
+    FTicket.EscribirLinea(Linea, cfDocumento);
   FTicket.Negrita(False);
   EscribirReferenciaRectificacion;
   FTicket.SaltarLineas(1);
@@ -383,6 +382,22 @@ begin
   end;
 end;
 
+// FZ-ISSUE-2437: la factura del apartado se graba con el concepto
+// ANTICIPO, no con la prenda; el papel del cobro y su duplicado dicen lo
+// mismo.
+function ArticuloLineaTicket(ALineas: TDataSet): string;
+var
+  Accion: TField;
+begin
+  Result := ALineas.FieldByName('CODIGO_UNIDAD_FACLIN').AsString;
+  Accion := ALineas.FindField('ACCION_DEPOSITO');
+  if Assigned(Accion) and
+     ((Accion.AsString = 'NUEVO_DEP') or
+      (Accion.AsString = 'AUMENTAR_DEP')) and
+     (ALineas.FieldByName('TOTAL_FACLIN').AsCurrency > 0) then
+    Result := 'ANTICIPO';
+end;
+
 procedure TImpresorTicketVenta.EscribirArticulos;
 var
   sArticulo, sUnidad, sUnidades, sPrecio, sDescripcion: string;
@@ -396,6 +411,10 @@ begin
   FDescuentoLineas := 0;
   Original := FLineas;
   Presentacion := PrepararLineasTicket(FLineas, FImprimirLotes);
+  // FZ-ISSUE-2490: en una devolución, el ajuste de la promoción iba delante
+  // en el papel del cobro y detrás en su duplicado, que ya sale por número.
+  if Assigned(Presentacion.FindField('LINEA_FACLIN')) then
+    Presentacion.IndexFieldNames := 'LINEA_FACLIN';
   FLineas := Presentacion;
   try
     FTicket.LineaSeparadora('-');
@@ -407,7 +426,7 @@ begin
       FLineas.First;
       while not FLineas.Eof do
       begin
-        sArticulo := FLineas.FieldByName('CODIGO_UNIDAD_FACLIN').AsString;
+        sArticulo := ArticuloLineaTicket(FLineas);
         sUnidad := '';
         if FLineas.FindField('TIPO_CANTIDAD_ARTICULO_FACLIN') <> nil then
           sUnidad := FLineas.FieldByName(

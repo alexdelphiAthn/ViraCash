@@ -87,9 +87,6 @@ implementation
 uses
   System.SysUtils, inLibMsgFacturas;
 
-resourcestring
-  SCaptionCodigoFormaPagoCobros = 'Código forma de pago';
-
 const
   CAMPOS_VISIBILIDAD_DETALLE: TCamposCobroFactura = [
     ccfLocalidad,

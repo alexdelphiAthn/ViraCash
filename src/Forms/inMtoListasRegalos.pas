@@ -41,6 +41,9 @@ type
   private
     FControlesCreados: Boolean;
     FCodigosEstado: TArray<string>;
+    // La lista abierta en la ficha ya no cumple el filtro: se vuelve a
+    // consultar al regresar a la pestaña Lista.
+    FFiltroPendiente: Boolean;
     dmmListas: TdmListasRegalos;
     FDesplazamiento: TcxScrollBox;
     FContenidoFicha: TcxGroupBox;
@@ -56,6 +59,7 @@ type
     pcDetalle: TcxPageControl;
     tsLineas: TcxTabSheet;
     tsRegalos: TcxTabSheet;
+    edtTitulares: TcxDBTextEdit;
     edtSku: TcxTextEdit;
     edtCantidad: TcxSpinEdit;
     tvLineas: TcxGridDBTableView;
@@ -110,7 +114,17 @@ type
       ARecord: TcxCustomGridRecord; var AText: string);
     function EstadoFiltro: string;
     function HayLista: Boolean;
-    function ListaGrabada: Boolean;
+    function ListaGrabada(const AAviso: string): Boolean;
+    function CantidadConfirmada(ACantidad: Integer;
+      const AArticulo: string): Boolean;
+    procedure AgregarArticuloLeido;
+    procedure edtSkuKeyPress(Sender: TObject; var Key: Char);
+    // F3 busca, como en las celdas de artículo.
+    procedure TeclaClienteLista(Sender: TObject; var Key: Word;
+      Shift: TShiftState);
+    procedure BuscarClienteLista(Sender: TObject; AButtonIndex: Integer);
+    function HayListaEditable: Boolean;
+    procedure PestanaCambiada(Sender: TObject);
     function HayFila(ADatos: TDataSet; const AAviso: string): Boolean;
     procedure MostrarResultado(AResultado: Integer);
     procedure FiltroCambiado(Sender: TObject);
@@ -122,6 +136,7 @@ type
     procedure btnEntregarRegaloClick(Sender: TObject);
     procedure btnAnularRegaloClick(Sender: TObject);
   protected
+    procedure KeyDown(var Key: Word; Shift: TShiftState); override;
     procedure ChangeScale(M, D: Integer; isDpiChange: Boolean); override;
     function DoMouseWheel(Shift: TShiftState; WheelDelta: Integer;
       MousePos: TPoint): Boolean; override;
@@ -139,9 +154,10 @@ implementation
 {$R *.dfm}
 
 uses
-  System.Math, inLibMensajesVcl, inLibListasRegalos,
+  System.Math, inLibMensajesVcl, inLibDesplegableRaton, inLibListasRegalos,
   inLibListasRegalosSincronizacion,
-  inLibMsgListasRegalos, inLibGestorGuardianBorradoMto;
+  inLibMsgListasRegalos, inLibMsgVentas, inLibGestorGuardianBorradoMto,
+  inLibPermisosIntf, dxCoreGraphics;
 
 const
   CAMPO_CODIGO = 'CODIGO_LRG';
@@ -155,6 +171,10 @@ const
   TOP_PRIMERA_FILA = 24;
   FILAS_CABECERA = 9;
   ANCHO_GRUPO_DATOS = 470;
+  // Márgenes y botón de filtro de una cabecera de columna.
+  MARGEN_CABECERA = 36;
+  // Por encima se pregunta: suele ser un código leído en Cantidad.
+  MAX_CANTIDAD_SIN_PREGUNTAR = 20;
 
 procedure TfrmMtoListasRegalos.FormCreate(Sender: TObject);
 begin
@@ -292,7 +312,9 @@ begin
   Result := AVista.CreateColumn;
   Result.DataBinding.FieldName := ACampo;
   Result.Caption := ATitulo;
-  Result.Width := EscalarDpi(AAncho);
+  // El título cabe en una línea también en los otros idiomas.
+  Result.Width := Max(EscalarDpi(AAncho),
+    cxTextWidth(Font, ATitulo) + EscalarDpi(MARGEN_CABECERA));
   Result.Options.Editing := False;
 end;
 
@@ -537,6 +559,7 @@ end;
 procedure TfrmMtoListasRegalos.CrearGrupoTitulares;
 var
   oMensaje: TcxDBMemo;
+  oCliente: TcxDBButtonEdit;
 begin
   grpTitulares := TcxGroupBox.Create(Self);
   grpTitulares.Parent := pnlCabecera;
@@ -544,8 +567,14 @@ begin
   grpTitulares.Caption := SGrupoTitularesLista;
   grpTitulares.AlignWithMargins := True;
   grpTitulares.OnResize := AjustarEditores;
-  CrearTexto(grpTitulares, SRotuloListaTitulares, 'NOMBRE_TITULARES_LRG', 0);
-  CrearTexto(grpTitulares, SRotuloListaCliente, 'CODIGO_CLI_LRG', 1);
+  edtTitulares := CrearTexto(grpTitulares, SRotuloListaTitulares,
+    'NOMBRE_TITULARES_LRG', 0);
+  oCliente := TBotonRatonDBEdit.Create(Self);
+  Colocar(grpTitulares, SRotuloListaCliente, oCliente, 1);
+  oCliente.DataBinding.DataSource := dsTablaG;
+  oCliente.DataBinding.DataField := 'CODIGO_CLI_LRG';
+  oCliente.Properties.OnButtonClick := BuscarClienteLista;
+  oCliente.OnKeyDown := TeclaClienteLista;
   CrearTexto(grpTitulares, SRotuloListaEmail, 'EMAIL_TITULARES_LRG', 2);
   CrearTexto(grpTitulares, SRotuloListaMovil, 'MOVIL_TITULARES_LRG', 3);
   CrearOpciones(grpTitulares, SRotuloListaEntrega, 'TIPO_ENTREGA_LRG', 4,
@@ -594,6 +623,10 @@ begin
   edtSku.Left := EscalarDpi(180);
   edtSku.Top := EscalarDpi(10);
   edtSku.Width := EscalarDpi(220);
+  // El lector termina cada código con Intro: añade y se queda en el campo.
+  edtSku.OnEnter := DesactivarEnterAsTabTemporal;
+  edtSku.OnExit := RestaurarEnterAsTabTemporal;
+  edtSku.OnKeyPress := edtSkuKeyPress;
   CrearEtiqueta(oBarra, SRotuloListaCantidad, 412, 14);
   edtCantidad := TcxSpinEdit.Create(Self);
   edtCantidad.Parent := oBarra;
@@ -666,6 +699,7 @@ begin
   CrearPestanaLineas;
   CrearPestanaRegalos;
   pcDetalle.ActivePage := tsLineas;
+  pcPantalla.OnChange := PestanaCambiada;
   AjustarEditores(grpDatos);
   AjustarEditores(grpTitulares);
 end;
@@ -770,12 +804,81 @@ begin
     ShowMessage_fza(SInfoListaSinSeleccion);
 end;
 
-// Las operaciones de la ficha trabajan sobre la lista ya grabada.
-function TfrmMtoListasRegalos.ListaGrabada: Boolean;
+// Las operaciones de la ficha trabajan sobre la lista ya grabada. El foco
+// sale del botón: el Intro que cierra el aviso no vuelve a pulsarlo.
+function TfrmMtoListasRegalos.ListaGrabada(const AAviso: string): Boolean;
 begin
-  Result := HayLista and not (dsTablaG.State in dsEditModes);
-  if HayLista and not Result then
-    ShowMessage_fza(SInfoListaGrabarAntes);
+  Result := False;
+  if dsTablaG.State in dsEditModes then
+  begin
+    if edtTitulares.CanFocus then
+      edtTitulares.SetFocus;
+    ShowMessage_fza(AAviso);
+  end
+  else
+    Result := HayLista;
+end;
+
+function TfrmMtoListasRegalos.CantidadConfirmada(ACantidad: Integer;
+  const AArticulo: string): Boolean;
+begin
+  Result := (ACantidad <= MAX_CANTIDAD_SIN_PREGUNTAR) or
+    (MessageDlg_fza(Format(SPreguntaCantidadAltaLista,
+      [ACantidad, AArticulo]), mtConfirmation, [mbYes, mbNo], 0,
+      mbNo) = mrYes);
+end;
+
+procedure TfrmMtoListasRegalos.PestanaCambiada(Sender: TObject);
+begin
+  pcPantallaChange(Sender);
+  if FFiltroPendiente and (pcPantalla.ActivePage = tsLista) and
+     (dsTablaG.State = dsBrowse) then
+  begin
+    FFiltroPendiente := False;
+    FiltroCambiado(nil);
+  end;
+end;
+
+procedure TfrmMtoListasRegalos.TeclaClienteLista(Sender: TObject;
+  var Key: Word; Shift: TShiftState);
+begin
+  if (Key = VK_F3) and (Shift = []) then
+  begin
+    Key := 0;
+    BuscarClienteLista(Sender, 0);
+  end;
+end;
+
+procedure TfrmMtoListasRegalos.BuscarClienteLista(Sender: TObject;
+  AButtonIndex: Integer);
+var
+  oClientes: TDataSet;
+begin
+  if HayListaEditable then
+  begin
+    oClientes := dmmListas.ClientesBusqueda;
+    try
+      if BusquedaVisual.EjecutarBusquedaDataSet(STituloBusquedaClientes,
+        oClientes, 'frmMtoCliListasRegalosSearch', Self) and
+        not oClientes.IsEmpty then
+      begin
+        dsTablaG.DataSet.Edit;
+        dsTablaG.DataSet.FieldByName('CODIGO_CLI_LRG').AsString :=
+          oClientes.FieldByName('CODIGO_CLI_CLI').AsString;
+      end;
+    finally
+      oClientes.Free;
+    end;
+  end
+  else
+    ShowMessage_fza(SInfoListaClienteFijo);
+end;
+
+// Una lista nueva sin grabar también admite cliente.
+function TfrmMtoListasRegalos.HayListaEditable: Boolean;
+begin
+  Result := PuedeAccionMto(apmModificar) and dsTablaG.DataSet.Active and
+    ((dsTablaG.State in dsEditModes) or dmmListas.ListaAbierta);
 end;
 
 function TfrmMtoListasRegalos.HayFila(ADatos: TDataSet;
@@ -827,54 +930,123 @@ procedure TfrmMtoListasRegalos.btnCerrarListaClick(Sender: TObject);
 var
   oCierre: TResultadoCierreLista;
 begin
-  if ListaGrabada and (MessageDlg_fza(Format(SConfirmarCerrarLista,
+  if ListaGrabada(SInfoListaGrabarAntesOperar) and
+    (MessageDlg_fza(Format(SConfirmarCerrarLista,
     [dmmListas.CodigoLista, FormatFloat(FORMATO_IMPORTE,
       dmmListas.unqryTablaG.FieldByName('IMPORTE_REGALADO').AsFloat)]),
     mtConfirmation, [mbYes, mbNo], 0) = mrYes) then
   begin
     oCierre := dmmListas.Cerrar;
     if oCierre.Resultado = RESULTADO_LRG_CORRECTO then
+    begin
+      FFiltroPendiente := True;
       ShowMessage_fza(Format(SInfoListaCerrada,
         [FormatFloat(FORMATO_IMPORTE, oCierre.TotalRegalado),
-         FormatFloat(FORMATO_IMPORTE, oCierre.Bonificacion)]))
+         FormatFloat(FORMATO_IMPORTE, oCierre.Bonificacion)]));
+    end
     else
       MostrarResultado(oCierre.Resultado);
   end;
 end;
 
 procedure TfrmMtoListasRegalos.btnAnularListaClick(Sender: TObject);
+var
+  iResultado: Integer;
 begin
-  if ListaGrabada and (MessageDlg_fza(Format(SConfirmarAnularLista,
-    [dmmListas.CodigoLista]), mtConfirmation, [mbYes, mbNo], 0) = mrYes) then
-    MostrarResultado(dmmListas.Anular);
+  if ListaGrabada(SInfoListaGrabarAntesOperar) then
+  begin
+    if dsTablaG.DataSet.FieldByName('ESTADO_LRG').AsString =
+       ESTADO_LISTA_ANULADA then
+      ShowMessage_fza(Format(SInfoListaYaAnulada, [dmmListas.CodigoLista]))
+    else if MessageDlg_fza(Format(SConfirmarAnularLista,
+      [dmmListas.CodigoLista]), mtConfirmation, [mbYes, mbNo], 0,
+      mbNo) = mrYes then
+    begin
+      iResultado := dmmListas.Anular;
+      if iResultado = RESULTADO_LRG_CORRECTO then
+      begin
+        FFiltroPendiente := True;
+        ShowMessage_fza(Format(SInfoListaAnulada, [dmmListas.CodigoLista]));
+      end
+      else
+        MostrarResultado(iResultado);
+    end;
+  end;
 end;
 
 procedure TfrmMtoListasRegalos.btnAgregarLineaClick(Sender: TObject);
 begin
-  if ListaGrabada and (Trim(edtSku.Text) <> '') then
+  AgregarArticuloLeido;
+end;
+
+// Como el buscador de la lista: la ventana atiende el Intro antes que nadie.
+procedure TfrmMtoListasRegalos.KeyDown(var Key: Word; Shift: TShiftState);
+begin
+  if (Key = VK_RETURN) and (Shift = []) and edtSku.Focused then
   begin
-    MostrarResultado(dmmListas.AgregarLinea(edtSku.Text,
-      edtCantidad.Value));
-    edtSku.Clear;
-    edtCantidad.Value := 1;
-    edtSku.SetFocus;
+    Key := 0;
+    AgregarArticuloLeido;
+  end
+  else
+    inherited;
+end;
+
+procedure TfrmMtoListasRegalos.edtSkuKeyPress(Sender: TObject;
+  var Key: Char);
+begin
+  if Key = #13 then
+    Key := #0;
+end;
+
+// Pase lo que pase el cursor queda en el código, con el texto marcado: la
+// lectura siguiente lo sustituye. Sumar a un artículo que ya estaba no
+// avisa, porque el aviso se comería esa lectura; se ve en su línea.
+procedure TfrmMtoListasRegalos.AgregarArticuloLeido;
+var
+  iResultado: Integer;
+  sCodigo: string;
+begin
+  sCodigo := Trim(edtSku.Text);
+  if ListaGrabada(SInfoListaGrabarAntes) and (sCodigo <> '') then
+  begin
+    try
+      if CantidadConfirmada(edtCantidad.Value, sCodigo) then
+      begin
+        iResultado := dmmListas.AgregarLinea(sCodigo, edtCantidad.Value);
+        if iResultado in [RESULTADO_LRG_CORRECTO,
+          RESULTADO_LRG_CON_MATIZ] then
+          edtSku.Clear
+        else
+          MostrarResultado(iResultado);
+      end;
+    finally
+      edtCantidad.Value := 1;
+      edtSku.SetFocus;
+      edtSku.SelectAll;
+    end;
   end;
 end;
 
 procedure TfrmMtoListasRegalos.btnCambiarCantidadClick(Sender: TObject);
 var
   sValor: string;
+  iCantidad: Integer;
   oLineas: TDataSet;
 begin
   oLineas := dmmListas.Lineas;
-  if ListaGrabada and HayFila(oLineas, SInfoLineaSinSeleccion) then
+  if ListaGrabada(SInfoListaGrabarAntesOperar) and
+     HayFila(oLineas, SInfoLineaSinSeleccion) then
   begin
     sValor := oLineas.FieldByName('CANTIDAD_DESEADA_LRGLIN').AsString;
     if InputQuery_fza(SCaptionListaCambiarCantidad, SPreguntaCantidadLinea,
       sValor) then
-      MostrarResultado(dmmListas.CambiarCantidadLinea(
-        oLineas.FieldByName('LINEA_LRGLIN').AsInteger,
-        StrToIntDef(Trim(sValor), -1)));
+    begin
+      iCantidad := StrToIntDef(Trim(sValor), -1);
+      if CantidadConfirmada(iCantidad,
+        oLineas.FieldByName('CODIGO_SKU_LRGLIN').AsString) then
+        MostrarResultado(dmmListas.CambiarCantidadLinea(
+          oLineas.FieldByName('LINEA_LRGLIN').AsInteger, iCantidad));
+    end;
   end;
 end;
 

@@ -21,12 +21,17 @@ uses
 
 function ObtenerParametrosLineaComandos: TArray<string>;
 function NormalizarConmutador(const AParametro: string): string;
+// El nombre de un perfil .ini o su ruta completa. Una ruta a medias no
+// vale: dependería de la carpeta en la que arranque el proceso.
 function EsParametroPerfilValido(const AParametro: string): Boolean;
 function ObtenerValorConmutador(
   const AParametros: TArray<string>;
   const ANombre: string): string;
 
 implementation
+
+uses
+  System.IOUtils;
 
 function ObtenerParametrosLineaComandos: TArray<string>;
 var
@@ -49,6 +54,14 @@ begin
   end;
 end;
 
+function EsRutaCompleta(const ARuta: string): Boolean;
+begin
+  Result := (Length(ARuta) > 3) and
+            (ARuta.StartsWith('\\') or
+             (CharInSet(ARuta[1], ['A'..'Z', 'a'..'z']) and
+              (Copy(ARuta, 2, 2) = ':\')));
+end;
+
 function EsParametroPerfilValido(const AParametro: string): Boolean;
 var
   sParametro: string;
@@ -56,7 +69,9 @@ begin
   sParametro := Trim(AParametro);
   Result := (sParametro <> '') and
             not CharInSet(sParametro[1], ['/', '-']) and
-            SameText(ExtractFileName(sParametro), sParametro) and
+            TPath.HasValidPathChars(sParametro, False) and
+            (SameText(ExtractFileName(sParametro), sParametro) or
+             EsRutaCompleta(sParametro)) and
             SameText(ExtractFileExt(sParametro), '.ini');
 end;
 

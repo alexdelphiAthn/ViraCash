@@ -100,6 +100,8 @@ type
     FEstado: IEstadoCola;
     FUsuario: string;
     FAvisoConfiguracion: Boolean;
+    // El ciclo lo ha pedido alguien con «Enviar ya».
+    FEnvioPedido: Boolean;
     function SegundosCiclo: Integer;
     procedure EsperarCiclo;
     procedure EsperarSegundos(ASegundos: Integer);
@@ -558,11 +560,14 @@ begin
     ASegundos := 300;
   iPasos := ASegundos * 10;
   iPaso := 0;
+  FEnvioPedido := False;
   // FZ-ISSUE-310: «Enviar ya» de la pantalla de la cola corta la espera
   while (iPaso < iPasos) and (not Terminated) and
         (not FContextoSesion.CerrandoAplicacion) do
   begin
-    if EsperarProcesadoCola(ccsVentasWs, 100) = wrSignaled then
+    FEnvioPedido :=
+      EsperarProcesadoCola(ccsVentasWs, 100) = wrSignaled;
+    if FEnvioPedido then
       Break;
     Inc(iPaso);
   end;
@@ -681,8 +686,13 @@ begin
       on E: EConexionHttpTemporal do
       begin
         GuardarError(AIdCola, E.Message, oFila.Intentos, False);
-        FRepositorio.AplazarPendientes(SegundosCiclo, E.Message, FUsuario);
-        Result := False;
+        // FZ-ISSUE-2396: «Enviar ya» prueba todas las que ha anunciado.
+        // En el ciclo automático basta con una: si no hay conexión, las
+        // demás esperan sin gastar el tiempo de cada una.
+        Result := FEnvioPedido;
+        if not Result then
+          FRepositorio.AplazarPendientes(SegundosCiclo, E.Message,
+            FUsuario);
       end;
       on E: EPeticionHttpCancelada do
       begin

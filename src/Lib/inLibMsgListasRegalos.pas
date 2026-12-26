@@ -123,6 +123,11 @@ resourcestring
   SConfirmarAnularLista = '¿Anular la lista %s?';
   SInfoListaCerrada =
     'Lista cerrada. Regalado: %s. Bonificación para los titulares: %s.';
+  SInfoListaAnulada = 'Lista %s anulada.';
+  SInfoListaYaAnulada = 'La lista %s ya está anulada.';
+  SInfoListaClienteFijo =
+    'El cliente solo se puede cambiar en una lista abierta y con permiso ' +
+    'para modificarla.';
   SInfoListaSinSeleccion = 'Seleccione una lista.';
   SInfoRegaloSinSeleccion = 'Seleccione un regalo.';
   SInfoLineaSinSeleccion = 'Seleccione un artículo de la lista.';
@@ -181,6 +186,24 @@ resourcestring
     'No se pueden activar las listas de regalos: no están instaladas ' +
     'en esta base de datos. Avise al administrador para que aplique ' +
     'sus scripts.';
+  SInfoListaGrabarAntesOperar =
+    'Grabe antes los cambios de la lista.';
+  SPreguntaCantidadAltaLista =
+    'Va a poner %d unidades de «%s» en la lista. ¿Es correcto?';
+  SErrorClienteListaNoExiste =
+    'No existe ningún cliente con el código «%s». Búsquelo con el ' +
+    'botón del campo Cliente o déjelo vacío.';
+  SErrorCorreoListaNoValido =
+    'El correo «%s» no es válido. Escríbalo completo, por ejemplo ' +
+    'nombre@dominio.es. Si pone varios, sepárelos con punto y coma.';
+  SErrorBonificacionListaFueraRango =
+    'La bonificación tiene que estar entre 0 y 100.';
+  SAvisoCierreListaPasado =
+    'El cierre previsto (%s) ya ha pasado.';
+  SAvisoCierreListaAntesEvento =
+    'El cierre previsto (%s) es anterior a la fecha del evento (%s).';
+  SPreguntaCorregirCierreLista =
+    '¿Quiere corregirlo antes de grabar la lista?';
 
 implementation
 

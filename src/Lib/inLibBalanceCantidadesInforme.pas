@@ -39,11 +39,59 @@ function EtiquetaBandaBalance(const ACodigo, APredeterminado: string): string;
 function EtiquetaCortaBandaBalance(
   const ACodigo, APredeterminado: string): string;
 function RotuloEjeBalanceTraducido(const ARotulo: string): string;
+// Reduce la letra hasta que el nombre de la fila cabe en una línea. False
+// si ni con la más pequeña cabe.
+function AjustarLetraBanda(AMemo: TfrxMemoView; AEsAviso: Boolean;
+  var AAltoOriginal: Integer): Boolean;
 
 implementation
 
 uses
-  System.SysUtils, inLibMsgArticulos;
+  System.Classes, System.SysUtils, System.Math, Vcl.Graphics, cxGraphics,
+  dxCoreGraphics, inLibMsgArticulos;
+
+function AjustarLetraBanda(AMemo: TfrxMemoView; AEsAviso: Boolean;
+  var AAltoOriginal: Integer): Boolean;
+const
+  // Con menos no se lee (FZ-ISSUE-2229).
+  ALTO_MINIMO = 9;
+
+  procedure PonerAlto(AAlto: Integer);
+  var
+    i: Integer;
+  begin
+    AMemo.Font.Height := -AAlto;
+    // Las filas de aviso toman la letra de su formato en rojo.
+    for i := 0 to AMemo.Highlights.Count - 1 do
+      AMemo.Highlights[i].Font.Height := -AAlto;
+  end;
+
+  function Ancho: Integer;
+  var
+    i: Integer;
+  begin
+    Result := cxTextWidth(AMemo.Font, AMemo.Text);
+    if AEsAviso then
+      for i := 0 to AMemo.Highlights.Count - 1 do
+        Result := Max(Result,
+          cxTextWidth(AMemo.Highlights[i].Font, AMemo.Text));
+  end;
+
+var
+  iAlto: Integer;
+begin
+  if AAltoOriginal = 0 then
+    AAltoOriginal := Abs(AMemo.Font.Height);
+  iAlto := AAltoOriginal;
+  PonerAlto(iAlto);
+  while (iAlto > ALTO_MINIMO) and
+        (Ancho > AMemo.Width - 2 * AMemo.GapX) do
+  begin
+    Dec(iAlto);
+    PonerAlto(iAlto);
+  end;
+  Result := Ancho <= AMemo.Width - 2 * AMemo.GapX;
+end;
 
 function EtiquetaBandaBalance(
   const ACodigo, APredeterminado: string): string;

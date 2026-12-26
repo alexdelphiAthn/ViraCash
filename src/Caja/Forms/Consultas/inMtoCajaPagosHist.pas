@@ -198,9 +198,6 @@ uses
 {$R *.dfm}
 
 resourcestring
-  SPulseCargar = 'Seleccione los filtros y pulse Cargar para ver los pagos.';
-  SPagosVacios = 'No hay pagos para los filtros elegidos.';
-  SCargandoPagosHistoricos = 'Cargando pagos de caja...';
   SDescripcionGuardarPrecargaPagosCaja =
     'Guardar precarga';
 
@@ -270,7 +267,8 @@ begin
                  'SERIE_OPERACION_PAGO;NUMERO_OPERACION_PAGO;NUMERO_LINEA_PAGO';
   btnToggleFiltrosCaja.Caption := SCaptionFiltrosCargaExpandido;
   LeerFiltrosPerfil;
-  cxGrdDBTabPrin.OptionsView.NoDataToDisplayInfoText := SPulseCargar;
+  cxGrdDBTabPrin.OptionsView.NoDataToDisplayInfoText :=
+    SInfoPulseCargarPagosCaja;
   rFiltros := FiltrosSesion;
   rFiltros.SinFilas := True;
   FRepositorioPersistencia.PrepararConsulta(rFiltros);
@@ -403,10 +401,12 @@ begin
       end;
       oVentana.PermitirCancelar(False);
       if not oVentana.Cancelado and (sError = '') then
-        cxGrdDBTabPrin.OptionsView.NoDataToDisplayInfoText := SPagosVacios
+        cxGrdDBTabPrin.OptionsView.NoDataToDisplayInfoText :=
+          SInfoSinPagosCajaFiltros
       else
       begin
-        cxGrdDBTabPrin.OptionsView.NoDataToDisplayInfoText := SPulseCargar;
+        cxGrdDBTabPrin.OptionsView.NoDataToDisplayInfoText :=
+          SInfoPulseCargarPagosCaja;
         rFiltros := FiltrosSesion;
         rFiltros.SinFilas := True;
         FRepositorioPersistencia.PrepararConsulta(rFiltros);

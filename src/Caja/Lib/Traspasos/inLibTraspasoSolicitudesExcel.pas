@@ -38,10 +38,8 @@ uses
   dxHashUtils, dxGDIPlusClasses, dxSmartImage,
   inLibDevExcel, inLibFotosTipos,
   inLibHojaCalculoIntf, inLibHojaCalculoDevEx, inLibInformeTabularExcel,
-  inLibResumenSeleccionesHoja;
-
-resourcestring
-  SNoServida = 'No servida';
+  inLibResumenSeleccionesHoja,
+  inLibMsgCaja;
 
 const
   COL_FOTO = 0;
@@ -215,7 +213,7 @@ begin
     ssahRight);
   W(FHoja, FFila, COL_PENDIENTE, STextoPendienteDistribucionTiendas, True,
     ssahRight);
-  W(FHoja, FFila, COL_NO_SERVIDA, SNoServida, True, ssahRight);
+  W(FHoja, FFila, COL_NO_SERVIDA, SCaptionNoServidaSolicitud, True, ssahRight);
   W(FHoja, FFila, COL_ATENDIDA, STextoAtendidaDistribucionTiendas, True,
     ssahCenter);
   W(FHoja, FFila, COL_MOTIVO, STextoMotivoDeRechazoDistribucionTiendas, True);

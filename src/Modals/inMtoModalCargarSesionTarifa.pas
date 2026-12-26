@@ -222,9 +222,14 @@ end;
 
 function TfrmModalCargarSesionTarifa.TextoConfirmacion(
   ANumPendientes: Integer): string;
+var
+  iArticulos: Integer;
 begin
-  Result := Format(SPreguntaConfirmarCargaSesionTarifa,
-                   [NumeroArticulosPreview(True)]);
+  iArticulos := NumeroArticulosPreview(True);
+  if iArticulos = 1 then
+    Result := SPreguntaConfirmarCargaUnArticuloTarifa
+  else
+    Result := Format(SPreguntaConfirmarCargaSesionTarifa, [iArticulos]);
   if FInexistentes <> '' then
     Result := Format(SAvisoCodigosInexistentesSesionTarifa,
       [FInexistentes]) + sLineBreak + sLineBreak + Result;

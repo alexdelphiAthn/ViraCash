@@ -6,8 +6,72 @@ require_once __DIR__ . DIRECTORY_SEPARATOR . 'comun.php';
 
 function hash_password_factuzam(string $password): string
 {
-    // Equivale a sMd5(UTF8Encode(...)) de la aplicacion Delphi actual.
+    // MD5 de la clave entera, en UTF-8.
     return strtoupper(md5($password));
+}
+
+/**
+ * MD5 que guardaba el programa hasta ahora: cambiaba por «?» lo que no es
+ * ASCII. Vacio si la clave no lleva nada de eso, porque es igual al otro.
+ */
+function hash_password_anterior(string $password): string
+{
+    if (preg_match('/[^\x00-\x7F]/', $password) !== 1) {
+        return '';
+    }
+    // Fuera del plano basico, Delphi usa dos caracteres.
+    $texto = preg_replace(
+        ['/[\x{10000}-\x{10FFFF}]/u', '/[^\x00-\x7F]/u'],
+        ['??', '?'],
+        $password
+    );
+    return $texto === null ? '' : strtoupper(md5($texto));
+}
+
+/**
+ * Comprueba una clave con el valor guardado en fza_usuarios.PASSWORD_USU.
+ *
+ * El programa la guarda como VC1$<iteraciones>$<sal>$<resumen>, con
+ * PBKDF2-HMAC-SHA256 sobre el MD5 antiguo en mayusculas. Tiene que hacer la
+ * misma cuenta que src/Lib/inLibClaveUsuario.pas. Tambien admite el MD5 solo,
+ * de los usuarios que el programa aun no ha convertido.
+ */
+function clave_usuario_coincide(string $password, string $guardada): bool
+{
+    if ($password === '' || $guardada === '') {
+        return false;
+    }
+    if (resumen_clave_coincide(hash_password_factuzam($password), $guardada)) {
+        return true;
+    }
+    $anterior = hash_password_anterior($password);
+    return $anterior !== '' && resumen_clave_coincide($anterior, $guardada);
+}
+
+function resumen_clave_coincide(string $antiguo, string $guardada): bool
+{
+    if (preg_match('/^[0-9A-Fa-f]{32}$/D', $guardada) === 1) {
+        return hash_equals(strtoupper($guardada), $antiguo);
+    }
+    if (preg_match(
+        '/^VC1\$([0-9]{1,8})\$([A-Za-z0-9+\/]+={0,2})\$([A-Za-z0-9+\/]+={0,2})$/D',
+        $guardada,
+        $partes
+    ) !== 1) {
+        return false;
+    }
+    $iteraciones = (int) $partes[1];
+    $sal = base64_decode($partes[2], true);
+    $resumen = base64_decode($partes[3], true);
+    if ($iteraciones < 10000 || $iteraciones > 10000000 ||
+        $sal === false || strlen($sal) < 16 ||
+        $resumen === false || strlen($resumen) !== 32) {
+        return false;
+    }
+    return hash_equals(
+        $resumen,
+        hash_pbkdf2('sha256', $antiguo, $sal, $iteraciones, 32, true)
+    );
 }
 
 function base64url_codificar(string $datos): string

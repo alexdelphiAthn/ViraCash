@@ -14,6 +14,7 @@ type
     cmbClase, cmbEntrada, cmbEvento, cmbSelector: TcxComboBox;
     cmbMotor, cmbPresentacion: TcxComboBox;
     edtNombre, edtGrupo: TcxTextEdit;
+    lblAvisoNombre, lblAvisoGrupo: TcxLabel;
     lstCampos: TcxCheckListBox;
     chkMenu: TcxCheckBox;
     lblMaestro, lblCampos: TcxLabel;
@@ -44,14 +45,18 @@ type
     FCargando: Boolean;
     FSugerirNombreProyecto: Boolean;
     FVersion: Integer;
+    FOcupados: TArray<string>;
+    procedure ValidarNombre(const ANombre: string);
     procedure Preparar;
     procedure CargarOrigenes;
     procedure CargarCampos;
     procedure AnadirDestino(const Titulo, Clase, Clave: string);
     procedure ActualizarPresentacion;
   public
-    class function Ejecutar(AOwner: TComponent; Repo: TRepositorioPaginas; var Pagina: TPaginaExtension):
-      Boolean; static;
+    // AOcupados: nombres de los demás elementos del proyecto.
+    class function Ejecutar(AOwner: TComponent;
+      Repo: TRepositorioPaginas; var Pagina: TPaginaExtension;
+      const AOcupados: TArray<string> = nil): Boolean; static;
   end;
 
 function EditarPaginasExtension(Anfitrion: TfrmBase): Boolean;
@@ -63,7 +68,8 @@ uses
   System.SysUtils, System.StrUtils, System.JSON, Vcl.Dialogs, Vcl.Forms, inMtoGen, inMtoPaginaExtension, inMtoProyectoConsultoria,
   inLibRegistroPantallas, inLibIdiomaConsultoria, inMtoSelectorConsultoria,
   inMtoDetallesConsultoria, Vcl.Menus, System.UITypes, cxSpinEdit,
-  inLibMensajesVcl, inLibErroresBBDD, inLibMenuIconos, Winapi.Windows;
+  inLibMensajesVcl, inLibErroresBBDD, inLibMenuIconos, Winapi.Windows,
+  inLibMsgConfiguracion;
 
 {$R *.dfm}
 
@@ -80,7 +86,8 @@ begin
 end;
 
 class function TfrmDisenadorPaginas.Ejecutar(AOwner: TComponent;
-  Repo: TRepositorioPaginas; var Pagina: TPaginaExtension): Boolean;
+  Repo: TRepositorioPaginas; var Pagina: TPaginaExtension;
+  const AOcupados: TArray<string>): Boolean;
 var
   F: TfrmDisenadorPaginas;
 begin
@@ -90,6 +97,7 @@ begin
   try
     F.FRepo := Repo;
     F.FPagina := Pagina;
+    F.FOcupados := AOcupados;
     F.FAnfitriones := TStringList.Create;
     F.FClaves := TStringList.Create;
     try
@@ -201,7 +209,14 @@ begin
         edtGrupo.Text := P.Nombre
       else
         edtGrupo.Text := P.Grupo;
-      edtGrupo.Properties.ReadOnly := (P.Version > 0) and (P.Grupo <> '');
+      // FZ-ISSUE-2412: lo que no se puede cambiar sale apagado y con el
+      // motivo debajo. El borrador sí admite otro nombre.
+      edtGrupo.Enabled := (P.Version = 0) or (P.Grupo = '');
+      lblAvisoGrupo.Caption := SAvisoNombreProyectoGuardado;
+      lblAvisoGrupo.Visible := not edtGrupo.Enabled;
+      edtNombre.Enabled := not P.Publicada;
+      lblAvisoNombre.Caption := SAvisoNombrePaginaPublicada;
+      lblAvisoNombre.Visible := P.Publicada;
       cmbClase.ItemIndex := IndexText(P.Clase, ClasesPagina);
       CambiarClase(nil);
       if P.UsaFastReport then
@@ -211,7 +226,6 @@ begin
       cmbEntrada.ItemIndex := cmbEntrada.Properties.Items.IndexOf(P.Entrada);
       cmbEvento.ItemIndex := cmbEvento.Properties.Items.IndexOf(P.AntesGuardar);
       cmbSelector.ItemIndex := cmbSelector.Properties.Items.IndexOf(P.Selectores);
-      edtNombre.Properties.ReadOnly := FVersion <> 0;
       cmbTipo.ItemIndex := IndexText(P.Tipo, TiposOrigen);
       CargarOrigenes;
       cmbOrigen.ItemIndex := cmbOrigen.Properties.Items.IndexOf(P.Origen);
@@ -709,6 +723,25 @@ begin
     lblMaestro.Caption := '';
 end;
 
+// FZ-ISSUE-2414: antes no se avisaba hasta guardar y, mientras, la lista
+// enseñaba dos elementos iguales.
+procedure TfrmDisenadorPaginas.ValidarNombre(const ANombre: string);
+var
+  sError: string;
+begin
+  sError := '';
+  if ANombre = '' then
+    sError := 'Falta el nombre.'
+  else if MatchText(ANombre, FOcupados) then
+    sError := 'Ese nombre ya pertenece a otro elemento del proyecto.';
+  if sError <> '' then
+  begin
+    if edtNombre.CanFocus then
+      edtNombre.SetFocus;
+    raise EValidacionBBDD.Create(TextoConsultoria(sError));
+  end;
+end;
+
 procedure TfrmDisenadorPaginas.Publicar(Sender: TObject);
 var
   P: TPaginaExtension;
@@ -721,6 +754,7 @@ begin
   P := Default(TPaginaExtension);
   P.Version := FVersion;
   P.Nombre := Trim(edtNombre.Text);
+  ValidarNombre(P.Nombre);
   P.Tipo := CodigoElegido(cmbTipo.ItemIndex, TiposOrigen);
   P.Origen := cmbOrigen.Text;
   P.SoloOrigen := CodigoElegido(cmbClase.ItemIndex, ClasesPagina) = 'Origen de datos';

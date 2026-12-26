@@ -35,11 +35,13 @@ ejecutar_endpoint(function (): void {
     );
     $consulta->execute(['usuario' => $usuario]);
     $fila = $consulta->fetch();
-    $esperada = is_array($fila)
-        ? strtoupper((string) ($fila['PASSWORD_USU'] ?? ''))
-        : str_repeat('0', 32);
-    $introducida = hash_password_factuzam($password);
-    $correcta = strlen($esperada) === 32 && hash_equals($esperada, $introducida);
+    // Si el usuario no existe se hace la misma cuenta con un valor que no
+    // puede coincidir: el tiempo de respuesta no dice que usuarios hay.
+    $guardada = is_array($fila)
+        ? (string) ($fila['PASSWORD_USU'] ?? '')
+        : 'VC1$600000$' . base64_encode(random_bytes(16)) . '$' .
+            base64_encode(random_bytes(32));
+    $correcta = clave_usuario_coincide($password, $guardada);
     if (!is_array($fila) || !$correcta) {
         usleep(random_int(120000, 240000));
         abortar_api(401, 'CREDENCIALES_INVALIDAS', 'Usuario o contrasena no validos.');

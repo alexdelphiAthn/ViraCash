@@ -60,7 +60,9 @@ const
   WM_REVISAR_ENTER_AS_TAB_ALBARAN_COMPRA = WM_APP + 252;
   WM_CANCELAR_RECEPCION_CON_RATON = WM_APP + 253;
   WM_REFRESCAR_IVA_LINEAS_ALBC = WM_APP + 274;
-  WM_AVISAR_VENTAS_POSTERIORES_ALBC = WM_APP + 275;
+  // FZ-ISSUE-2084: DevExpress usa de WM_APP + 100 a WM_APP + 580. El 275
+  // es DXM_SKINS_POSTREDRAW: con tema, la ventana no recibía el aviso.
+  WM_AVISAR_VENTAS_POSTERIORES_ALBC = WM_APP + 675;
 
 type
   TfrmMtoAlbaranesCompra = class(TfrmMtoDocumento)
@@ -370,9 +372,6 @@ type
     procedure PivoteVentaBandaCambiada(ABanda: TBandaPivoteVenta);
     procedure EditarCabeceraIncompleta;
     procedure ConfirmarCantidadesEnEspera;
-    function HayEditorGridModificado: Boolean; override;
-    procedure DescartarCambiosDePantalla; override;
-    procedure PrepararGuardado; override;
     procedure AntesDesplazarHook(DataSet: TDataSet);
     // Rotulo de modo en la pestania de lineas, como en ventas.
     procedure ActualizarCaptionModoLineas;
@@ -398,6 +397,9 @@ type
     // F1 = ciclar el modo de entrada (KeyPreview de TfrmBase),
     // mismo atajo que pedidos/facturas de venta y pedidos de compra.
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
+    function HayEditorGridModificado: Boolean; override;
+    procedure DescartarCambiosDePantalla; override;
+    procedure PrepararGuardado; override;
     function LineasCancelables: TDataSet; override;
     function RecepcionPendiente: Boolean; virtual;
     function PreguntarCancelarRecepcion: TModalResult; virtual;
@@ -463,12 +465,6 @@ uses
   UniDataColumnasSkuServicios, UniDataModoTallas;
 
 {$R *.dfm}
-
-resourcestring
-  STituloBuscarArticulosAlbaranCompra = 'Búsqueda de artículos';
-  STituloBuscarSkusAlbaranCompra = 'SKUs del artículo %s';
-  STituloBuscarEmpresasAlbaranCompra = 'Búsqueda de empresas';
-  STituloBuscarProveedoresAlbaranCompra = 'Búsqueda de proveedores';
 
 type
   TfrmMtoAlbaranesCompraInyectada = class(TfrmMtoAlbaranesCompra)
@@ -1853,13 +1849,17 @@ procedure TfrmMtoAlbaranesCompra.WMAvisarVentasPosteriores(
   var Msg: TMessage);
 var
   bAvisadas: Boolean;
-  iVentas: Integer;
+  iVentas, iBorradas: Integer;
 begin
   FAvisoVentasPendiente := False;
   if not (csDestroying in ComponentState) then
   begin
+    iBorradas := dmmAlbaranesCompra.TomarVentasLineasBorradas;
     iVentas := ContarVentasPosteriores(bAvisadas);
-    if (iVentas > 0) and not bAvisadas then
+    if iBorradas > 0 then
+      ShowMessage_fza(GetParentForm(Self),
+        Format(SAvisoLineasBorradasRecalculanVentas, [iBorradas]))
+    else if (iVentas > 0) and not bAvisadas then
       ShowMessage_fza(GetParentForm(Self),
         Format(SAvisoAlbaranCompraRecalculaVentas, [iVentas]));
   end;
@@ -1870,14 +1870,20 @@ end;
 procedure TfrmMtoAlbaranesCompra.NotificarGuardado;
 var
   bAvisadas: Boolean;
-  iVentas: Integer;
+  iVentas, iBorradas: Integer;
 begin
+  iBorradas := dmmAlbaranesCompra.TomarVentasLineasBorradas;
   iVentas := ContarVentasPosteriores(bAvisadas);
   if iVentas > 0 then
     ShowMessage_fza(GetParentForm(Self),
       Format(SAvisoAlbaranCompraRecalculaVentas, [iVentas]))
   else
+  begin
     inherited NotificarGuardado;
+    if iBorradas > 0 then
+      ShowMessage_fza(GetParentForm(Self),
+        Format(SAvisoLineasBorradasRecalculanVentas, [iBorradas]));
+  end;
 end;
 
 procedure TfrmMtoAlbaranesCompra.btnGrabarClick(Sender: TObject);
@@ -2254,6 +2260,8 @@ begin
   try
   PrepararReconstruccionModoDocumento(tvLineasAlbaran, ds,
     FModoEntrada, FTallaColumns, FAtribColumns, FColColorPivot);
+  if Assigned(FPivote) then
+    FPivote.OlvidarColumnas;
   FEdicionModo := nil;
   // Solo el DESGLOSE liga columnas a ATTRn: desempaquetar SKU->ATTR
   // (columnas reales _ALBCLIN; idempotente por linea). SKU y tallas

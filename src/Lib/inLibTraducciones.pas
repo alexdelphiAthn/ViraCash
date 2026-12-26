@@ -830,8 +830,10 @@ var
   Clave: string;
   ClaseRaiz: TClass;
   Encontrado: Boolean;
+  bEsTitulo: Boolean;
 begin
   Result := ATextoPredeterminado;
+  bEsTitulo := (ARuta = '') and SameText(APropiedad, 'Caption');
   FBloqueo.Acquire;
   try
     if SameText(FIdioma, IDIOMA_PSEUDO) then
@@ -849,9 +851,12 @@ begin
         if ARuta <> '' then
           Clave := Clave + '.' + ARuta;
         Clave := Clave + '.' + APropiedad;
-        Encontrado := FTextos.TryGetValue(
-          LowerCase(Trim(Clave)),
-          Result);
+        // FZ-ISSUE-2408: el título de la ventana base («frmBase») no vale
+        // para las que heredan de ella y no tienen el suyo traducido.
+        if not (bEsTitulo and SameText(ClaseRaiz.ClassName, 'TfrmBase')) then
+          Encontrado := FTextos.TryGetValue(
+            LowerCase(Trim(Clave)),
+            Result);
         if not Encontrado then
           ClaseRaiz := ClaseRaiz.ClassParent;
       end;

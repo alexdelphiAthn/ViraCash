@@ -97,9 +97,10 @@ type
       const AEstado: TEstadoServicioOffLine;
       AMensajes: TStrings);
     procedure AplicarCambios;
-    procedure AplicarPlan(
+    // Dice si se ha aplicado; lo ocurrido queda en AMensajes.
+    function AplicarPlan(
       const APlan: TPlanServiciosOffLine;
-      AMensajes: TStrings);
+      AMensajes: TStrings): Boolean;
     procedure CargarEstado;
     procedure Configurar(
       const AProgramador: IProgramadorServiciosOffLine;
@@ -235,6 +236,12 @@ begin
       SEstadoServicioOffLineOtroEjecutable,
       [AEstado.Ejecutable]);
   end;
+  if AEstado.Existe and AEstado.EsDeOtroPerfil then
+  begin
+    Result := Result + ' ' + Format(
+      SEstadoServicioOffLineOtroPerfil,
+      [AEstado.Perfil]);
+  end;
 end;
 
 function TfrmModalServiciosOffLine.ConfiguracionEnPantalla(
@@ -308,7 +315,8 @@ begin
     else
       AnadirOperacionServiciosOffLine(APlan, True, Configuracion);
   end
-  else if AEstado.Existe and
+  // Con un aviso pendiente no se va a aplicar nada: no se pregunta.
+  else if AEstado.Existe and (AMensajes.Count = 0) and
           (MessageDlg_fza(
              Format(SPreguntaQuitarServicioOffLine, [sNombre]),
              mtConfirmation,
@@ -317,12 +325,12 @@ begin
     AnadirOperacionServiciosOffLine(APlan, False, Configuracion);
 end;
 
-// Con contrasena la tarea se registra desde aqui; sin ella hace
-// falta elevacion, porque el Programador solo acepta S4U desde un
-// proceso de administrador.
-procedure TfrmModalServiciosOffLine.AplicarPlan(
+// Con contrasena la tarea se registra desde aqui, salvo que Windows lo
+// deniegue; sin ella hace falta elevacion, porque el Programador solo
+// acepta S4U desde un proceso de administrador.
+function TfrmModalServiciosOffLine.AplicarPlan(
   const APlan: TPlanServiciosOffLine;
-  AMensajes: TStrings);
+  AMensajes: TStrings): Boolean;
 var
   aTextos: TArray<string>;
   iIndice: Integer;
@@ -330,16 +338,12 @@ var
 begin
   aTextos := nil;
   sError := '';
-  if (ModoAccesoServiciosOffLine(APlan.Credencial) =
-      masContrasena) or ProcesoElevado then
-    AplicarPlanServiciosOffLine(FProgramador, APlan, aTextos)
-  else
-  begin
-    EjecutarPlanServiciosOffLineElevado(
-      APlan,
-      aTextos,
-      sError);
-  end;
+  Result := AplicarPlanServiciosOffLineConPermiso(
+    FProgramador,
+    APlan,
+    LanzarInstanciaElevadaServicios,
+    aTextos,
+    sError);
   for iIndice := Low(aTextos) to High(aTextos) do
     AMensajes.Add(aTextos[iIndice]);
   if sError <> '' then
@@ -354,7 +358,11 @@ procedure TfrmModalServiciosOffLine.AplicarCambios;
 var
   oMensajes: TStringList;
   Plan: TPlanServiciosOffLine;
+  bAplicado: Boolean;
+  eTipo: TMsgDlgType;
 begin
+  bAplicado := False;
+  eTipo := mtWarning;
   Plan := Default(TPlanServiciosOffLine);
   Plan.Entorno := FEntorno;
   Plan.Credencial := CredencialEnPantalla;
@@ -372,20 +380,30 @@ begin
       chkPrecios.Checked,
       FEstadoPrecios,
       oMensajes);
-    if Length(Plan.Operaciones) = 0 then
+    // FZ-ISSUE-2433: con un dato por corregir no se instala nada y la
+    // ventana conserva lo escrito.
+    if oMensajes.Count = 0 then
     begin
-      if oMensajes.Count = 0 then
+      if Length(Plan.Operaciones) = 0 then
+      begin
         oMensajes.Add(SAvisoSinCambiosServiciosOffLine);
-    end
-    else if Plan.Credencial.Usuario = '' then
-      oMensajes.Add(SErrorUsuarioServiciosOffLine)
-    else
-      AplicarPlan(Plan, oMensajes);
-    MessageDlg_fza(oMensajes.Text, mtInformation, [mbOK], 0);
+        eTipo := mtInformation;
+      end
+      else if Plan.Credencial.Usuario = '' then
+        oMensajes.Add(SErrorUsuarioServiciosOffLine)
+      else
+      begin
+        bAplicado := AplicarPlan(Plan, oMensajes);
+        if bAplicado then
+          eTipo := mtInformation;
+      end;
+    end;
+    MessageDlg_fza(Trim(oMensajes.Text), eTipo, [mbOK], 0);
   finally
     FreeAndNil(oMensajes);
   end;
-  CargarEstado;
+  if bAplicado then
+    CargarEstado;
 end;
 
 procedure TfrmModalServiciosOffLine.btnInstalarClick(Sender: TObject);

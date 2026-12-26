@@ -94,6 +94,8 @@ type
     FProyectoEliminado: Boolean;
     FMostrarDatosAlAbrir: Boolean;
     FUltimoGuardado, FGrupo: string;
+    // Unidades del proyecto la última vez que se recogió el código.
+    FUnidades: string;
     FElementos: TArray<TPaginaExtension>;
     FIndice, FVersionProyecto: Integer;
     FDatosAcciones: TDataSet;
@@ -122,6 +124,8 @@ type
     procedure ActivarEntrada(Proyecto: TProyectoScripter; const P: TPaginaExtension);
     procedure GuardarConjunto;
     function EstadoEdicion: string;
+    function UnidadesProyecto: string;
+    function HayCambiosSinGuardar: Boolean;
     procedure CrearMenu(Sender: TObject);
     procedure MostrarDatosIniciales(Sender: TObject);
     procedure NuevoFormulario(Sender: TObject);
@@ -140,6 +144,7 @@ type
     procedure TeclaEliminarDelDiseno(var AMensaje: TMsg;
       var ATratado: Boolean);
     procedure ActualizarTitulo;
+    function NombresElementos(AExcepto: Integer): TArray<string>;
     function ConfigurarElemento: Boolean;
     procedure Datos(Sender: TObject);
     procedure Guardar(Sender: TObject);
@@ -731,9 +736,9 @@ begin
       Recurso := 'CONS_' + UpperCase(StringReplace(Recurso,'.','_',[rfReplaceAll]));
       J.AddPair(LowerCase(Nombre), TextoPlantilla(Recurso));
     end;
-    if Ejemplo then
-      J.AddPair(ClaveIdiomasProyecto, TJSONObject.ParseJSONValue(
-        TextoPlantilla('CONS_IDIOMAS_EJEMPLO')));
+    // FZ-ISSUE-2573: la ayuda va en los dos y tiene que salir traducida.
+    J.AddPair(ClaveIdiomasProyecto, TJSONObject.ParseJSONValue(
+      TextoPlantilla('CONS_IDIOMAS_EJEMPLO')));
     Result := J.ToJSON;
   finally
     J.Free;
@@ -873,6 +878,7 @@ begin
   begin
     ActualizarTitulo;
     FProyecto.AlCrearEditor := CrearMenu;
+    FUnidades := UnidadesProyecto;
   end;
 end;
 
@@ -1107,9 +1113,21 @@ begin
   end;
 end;
 
+// Nombres de los elementos del proyecto, menos el indicado.
+function TConsultoriaTMS.NombresElementos(AExcepto: Integer): TArray<string>;
+var
+  i: Integer;
+begin
+  Result := nil;
+  for i := 0 to High(FElementos) do
+    if i <> AExcepto then
+      Result := Result + [Trim(FElementos[i].Nombre)];
+end;
+
 function TConsultoriaTMS.ConfigurarElemento: Boolean;
 begin
-  Result := TfrmDisenadorPaginas.Ejecutar(Self,FRepo,FPagina);
+  Result := TfrmDisenadorPaginas.Ejecutar(Self, FRepo, FPagina,
+    NombresElementos(FIndice));
   if Result then
   begin
     if Length(FElementos) = 0 then
@@ -1149,12 +1167,16 @@ end;
 
 procedure TConsultoriaTMS.Datos(Sender: TObject);
 var
-  oAnterior: TPaginaExtension;
+  oOriginal, oAnterior: TPaginaExtension;
 begin
   RecogerCodigo;
+  // FZ-ISSUE-2520: al cancelar no queda ni lo leído del diseño.
+  oOriginal := FPagina;
   LeerListaDisenada(FPagina, FProyecto.Archivos);
   oAnterior := FPagina;
-  if ConfigurarElemento and FPagina.EsMantenimientoCompleto and
+  if not ConfigurarElemento then
+    FPagina := oOriginal
+  else if FPagina.EsMantenimientoCompleto and
     (FPagina.UnidadPantalla <> '') then
     if (FPagina.Campos <> oAnterior.Campos) or
       (FPagina.RotulosLista <> oAnterior.RotulosLista) or
@@ -1179,11 +1201,38 @@ begin
     FPagina.Proyecto := FProyecto.Archivos.ToJSON;
 end;
 
-procedure TConsultoriaTMS.RecogerCodigo;
+function TConsultoriaTMS.UnidadesProyecto: string;
+var
+  i: Integer;
 begin
+  Result := '';
+  for i := 0 to FProyecto.IDE.Files.Count - 1 do
+    Result := Result + FProyecto.IDE.Files[i].UnitName + ';';
+end;
+
+function TConsultoriaTMS.HayCambiosSinGuardar: Boolean;
+var
+  i: Integer;
+begin
+  Result := (FProyecto.Archivos.ToJSON <> FPagina.Proyecto) or
+    (EstadoEdicion <> FUltimoGuardado) or (UnidadesProyecto <> FUnidades);
+  for i := 0 to FProyecto.IDE.Files.Count - 1 do
+    Result := Result or FProyecto.IDE.Files[i].Modified;
+end;
+
+procedure TConsultoriaTMS.RecogerCodigo;
+var
+  bCambios: Boolean;
+begin
+  bCambios := HayCambiosSinGuardar;
   if not FProyecto.IDE.DlgSaveAll then
     Abort;
   FPagina.Proyecto := FProyecto.Archivos.ToJSON;
+  FUnidades := UnidadesProyecto;
+  // FZ-ISSUE-2520: el editor reescribe con su formato los archivos que
+  // nadie ha tocado. Eso solo no es un cambio que haya que guardar.
+  if not bCambios then
+    FUltimoGuardado := EstadoEdicion;
 end;
 
 function TConsultoriaTMS.EstadoEdicion: string;
@@ -1244,7 +1293,7 @@ begin
     for i := 0 to High(Copia) do
       Nombres.Add(Trim(Copia[i].Nombre));
     for i := 0 to High(Copia) do
-      if Copia[i].Version = 0 then
+      if not Copia[i].Publicada then
       begin
         Nombres.Delete(Nombres.IndexOf(Trim(Copia[i].Nombre)));
         CompletarNombre(Copia[i].Nombre,Format(TextoConsultoria('Nombre del elemento %d (%s)'),
@@ -1289,7 +1338,8 @@ begin
   P.Entrada := 'Inicio';
   P.Menu := True;
   P.Proyecto := FProyecto.Archivos.ToJSON;
-  if TfrmDisenadorPaginas.Ejecutar(Self,FRepo,P) then
+  FElementos[FIndice] := FPagina;
+  if TfrmDisenadorPaginas.Ejecutar(Self, FRepo, P, NombresElementos(-1)) then
   begin
     FElementos[FIndice] := FPagina;
     FIndice := Length(FElementos);
@@ -1520,7 +1570,7 @@ begin
       '¿Eliminar definitivamente %s?'), [sObjetivo]) + sLineBreak +
       TextoConsultoria('Se retirará del menú y se borrará su diseño. ' +
         'Las tablas y sus registros se conservarán.'),
-      mtConfirmation, [mbYes, mbNo], 0) = mrYes then
+      mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes then
     begin
       if not bProyecto then
         RecogerCodigo;
@@ -1968,6 +2018,7 @@ var
   Ejemplo, Archivos: TJSONObject;
   Par: TJSONPair;
   Paginas: TJSONArray;
+  Idiomas: TJSONObject;
   Proyecto: string;
   i: Integer;
 begin
@@ -1981,8 +2032,10 @@ begin
         Archivos.RemovePair(Par.JsonString.Value).Free;
         Archivos.AddPair(Par.JsonString.Value, TextoPlantilla(Par.JsonValue.Value));
       end;
-      Archivos.AddPair(ClaveIdiomasProyecto,
-        Ejemplo.GetValue<TJSONObject>('idiomas').Clone as TJSONObject);
+      Idiomas := CatalogoProyecto(Archivos);
+      for Par in Ejemplo.GetValue<TJSONObject>('idiomas') do
+        Idiomas.AddPair(Par.JsonString.Value,
+          Par.JsonValue.Clone as TJSONValue);
       Proyecto := Archivos.ToJSON;
     finally
       Archivos.Free;
@@ -2015,7 +2068,7 @@ procedure ListarPromocionesPublicadas(ARepo: TRepositorioPaginas;
   ALista: TStrings);
 var
   rPromocion: TPaginaExtension;
-  sArticulos, sProyecto: string;
+  sArticulos, sNombre, sProyecto, sVigencia: string;
 begin
   for rPromocion in ARepo.PromocionesTpvPublicadas do
   begin
@@ -2029,8 +2082,13 @@ begin
     sProyecto := rPromocion.Grupo;
     if sProyecto = '' then
       sProyecto := rPromocion.Nombre;
+    // FZ-ISSUE-2456: la que empieza otro día no se aplica todavía.
+    sNombre := rPromocion.Nombre;
+    sVigencia := VigenciaPromocion(rPromocion.Proyecto, Date);
+    if sVigencia <> '' then
+      sNombre := sNombre + ' (' + sVigencia + ')';
     ALista.Add(Format(SDetallePromocionPublicada,
-      [rPromocion.Nombre, sProyecto, sArticulos]));
+      [sNombre, sProyecto, sArticulos]));
   end;
   if ALista.Count = 0 then
     ALista.Add(SInfoSinPromocionesPublicadas);
@@ -2095,7 +2153,7 @@ begin
       F.ScaleValue(115));
     AnchoBotones := AnchoNueva + 2 * Hueco + AnchoAbrir + AnchoCancelar +
       2 * Margen;
-    F.ClientWidth := F.ScaleValue(490);
+    F.ClientWidth := F.ScaleValue(640);
     if F.ClientWidth < AnchoBotones then
       F.ClientWidth := AnchoBotones;
     F.ClientHeight := F.ScaleValue(230);

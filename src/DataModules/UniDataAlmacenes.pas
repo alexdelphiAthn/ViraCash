@@ -75,26 +75,6 @@ uses
   inLibErroresBBDD, inLibMsgConfiguracion,
   UniDataPrestaShopEncolado, UniDataUbicacionSesion;
 
-resourcestring
-  SAlmacenWebNoValido =
-    'Solo un almacén activo, físico y de tipo ESTANDAR puede ' +
-    'marcarse En web';
-  SAlmacenRelacionadoNoExiste = '%s: el almacén %s no existe';
-  SAlmacenRelacionadoPropio = '%s no puede ser el propio almacén';
-  SAlmacenRelacionadoTransito =
-    '%s no puede ser otro almacén de tránsito';
-  SOrigenDestinoSoloTransito =
-    'Almacén origen y destino solo se usan en almacenes de tránsito: ' +
-    'vacíelos o cambie el tipo de uso';
-  SEtiquetaAlmacenOrigen = 'Almacén origen';
-  SEtiquetaAlmacenDestino = 'Almacén destino';
-  SEtiquetaCodigoPadre = 'Código padre';
-  SEtiquetaCodigoAlmacen = 'Código almacén';
-  SEtiquetaCodigoCaja = 'Código caja';
-  SEtiquetaDescripcionCaja = 'Descripción';
-  STransitoConCajas =
-    'El almacén %s tiene cajas: bórrelas antes de pasarlo a tránsito';
-
 const
   TIPO_USO_TRANSITO = 'TRÁNSITO';
   TIPO_USO_TRANSITO_SIN_TILDE = 'TRANSITO';
@@ -152,13 +132,13 @@ begin
   begin
     if SameText(sCodigo,
          Trim(ADataSet.FieldByName('CODIGO_ALM_ALM').AsString)) then
-      raise EValidacionBBDD.CreateFmt(SAlmacenRelacionadoPropio,
+      raise EValidacionBBDD.CreateFmt(SErrorAlmacenRelacionadoPropio,
         [AEtiqueta]);
     if not TipoUsoAlmacen(ADataSet, sCodigo, sTipoUso) then
-      raise EValidacionBBDD.CreateFmt(SAlmacenRelacionadoNoExiste,
+      raise EValidacionBBDD.CreateFmt(SErrorAlmacenRelacionadoNoExiste,
         [AEtiqueta, sCodigo]);
     if (not APermitirTransito) and EsTipoUsoTransito(sTipoUso) then
-      raise EValidacionBBDD.CreateFmt(SAlmacenRelacionadoTransito,
+      raise EValidacionBBDD.CreateFmt(SErrorAlmacenRelacionadoTransito,
         [AEtiqueta]);
   end;
 end;
@@ -173,13 +153,13 @@ begin
   if bConOrigenDestino and
      (not EsTipoUsoTransito(
        ADataSet.FieldByName('TIPO_USO_ALM').AsString)) then
-    raise EValidacionBBDD.Create(SOrigenDestinoSoloTransito);
+    raise EValidacionBBDD.Create(SErrorOrigenDestinoSoloTransito);
   ValidarAlmacenRelacionado(ADataSet, 'ORIGEN_ACTUAL_ALM',
-    SEtiquetaAlmacenOrigen, False);
+    SEtiquetaAlmacenOrigenTransito, False);
   ValidarAlmacenRelacionado(ADataSet, 'DESTINO_ACTUAL_ALM',
-    SEtiquetaAlmacenDestino, False);
+    SEtiquetaAlmacenDestinoTransito, False);
   ValidarAlmacenRelacionado(ADataSet, 'CODIGO_PADRE_ALM',
-    SEtiquetaCodigoPadre, True);
+    SEtiquetaCodigoPadreAlmacen, True);
 end;
 
 // Tránsito y taller pueden custodiar unidades de varias empresas.
@@ -234,7 +214,7 @@ begin
        not EsTipoUsoTransito(VarToStr(
          ADataSet.FieldByName('TIPO_USO_ALM').OldValue)) and
        AlmacenTieneCajas(sAlmacen) then
-      raise EValidacionBBDD.CreateFmt(STransitoConCajas, [sAlmacen]);
+      raise EValidacionBBDD.CreateFmt(SErrorTransitoConCajas, [sAlmacen]);
   end;
 end;
 
@@ -326,8 +306,8 @@ var
 begin
   if DataSet = qryAlmacenesCajas then
   begin
-    ExigirCampo(DataSet, 'CODIGO_CAJA_ALMCAJ', SEtiquetaCodigoCaja);
-    ExigirCampo(DataSet, 'DESCRIPCION_ALMCAJ', SEtiquetaDescripcionCaja);
+    ExigirCampo(DataSet, 'CODIGO_CAJA_ALMCAJ', SEtiquetaCodigoCajaAlmacen);
+    ExigirCampo(DataSet, 'DESCRIPCION_ALMCAJ', SEtiquetaDescripcionCajaAlmacen);
   end;
   if DataSet = unqryTablaG then
   begin
@@ -376,7 +356,7 @@ begin
       'ESTANDAR');
   if SameText(DataSet.FieldByName('ESWEB_ALM').AsString, 'S') and
      (not bAlmacenWebValido) then
-    raise EValidacionBBDD.Create(SAlmacenWebNoValido);
+    raise EValidacionBBDD.Create(SErrorAlmacenWebNoValido);
   ValidarAlmacenesRelacionados(DataSet);
   ValidarTransitoCompartido(DataSet);
 end;

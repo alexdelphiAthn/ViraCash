@@ -1,11 +1,14 @@
-unit UniDataAjusteDepositos;
+﻿unit UniDataAjusteDepositos;
 
 interface
 
 uses
-  Uni;
+  System.SysUtils, Uni;
 
 type
+  // Aviso para quien usa la pantalla: un dato por corregir, no una avería.
+  EAjusteDepositos = class(Exception);
+
   TTipoMovimientoDeposito = (tmdTodos, tmdEntradaInicial, tmdCambioAlmacen);
 
   TFiltroAjusteDepositos = record
@@ -26,7 +29,11 @@ type
     Movimiento: string;
     Fecha: TDateTime;
     Tienda: string;
+    Cliente: string;
+    Nombre: string;
     Articulo: string;
+    Descripcion: string;
+    Unidad: string;
     Sku: string;
     Lote: string;
     Caducidad: TDateTime;
@@ -60,8 +67,8 @@ type
 implementation
 
 uses
-  UniDataReposicionAutomatica,
-  System.SysUtils, System.Generics.Collections, Data.DB,
+  UniDataReposicionAutomatica, inLibMsgVentas,
+  System.StrUtils, System.Generics.Collections, Data.DB,
   System.Generics.Defaults,
   inLibMovimientosAlmacenAplicacion, UniDataMovimientosAlmacenRepositorio,
   UniDataAlmacenesEmpresaRepositorio;
@@ -73,13 +80,11 @@ const
     'AND (:TIENDA = '''' OR CODIGO_PADRE_ALM = :TIENDA ' +
     ' OR COALESCE(TRIM(CODIGO_PADRE_ALM), '''') = '''') ';
 
-resourcestring
-  SDepositoModificado = 'El depósito %s ya no coincide con la selección.';
-  SStockInsuficiente = 'Stock insuficiente para el depósito %s en %s.';
-  SDestinoInvalido = 'El almacén de destino debe ser un depósito activo.';
-  STraspasoInvalido = 'Selecciona depósitos y un destino distinto del origen.';
-  SEmpresaNecesaria = 'Selecciona una empresa para ajustar los depósitos.';
-  SFiltroInvalido = 'Selecciona el almacén de origen y un rango válido.';
+  // La ficha del cliente y la del artículo solo hacen falta en la lista: al
+  // trasladar no hay que bloquearlas.
+  SQL_FICHAS_DEPOSITO =
+    'LEFT JOIN fza_clientes C ON C.CODIGO_CLI_CLI = D.CODIGO_CLI_DEP ' +
+    'LEFT JOIN fza_articulos A ON A.CODIGO_ART_ART = D.CODIGO_ART_DEP ';
 
 constructor TRepositorioAjusteDepositos.Create(AConexion: TUniConnection;
   const AEmpresa, ATiendaRestringida: string);
@@ -89,7 +94,7 @@ begin
   FEmpresa := Trim(AEmpresa);
   FTiendaRestringida := Trim(ATiendaRestringida);
   if FEmpresa = '' then
-    raise EArgumentException.Create(SEmpresaNecesaria);
+    raise EAjusteDepositos.Create(SAjusteDepositosSinEmpresa);
 end;
 
 function TRepositorioAjusteDepositos.ListarAlmacenes:
@@ -133,9 +138,10 @@ var
   Deposito: TDepositoAjustable;
   Depositos: TList<TDepositoAjustable>;
 begin
-  if (AFiltro.Origen = '') or (AFiltro.Desde <= 0) or
-     (AFiltro.Hasta < AFiltro.Desde) then
-    raise EArgumentException.Create(SFiltroInvalido);
+  if AFiltro.Origen = '' then
+    raise EAjusteDepositos.Create(SAjusteDepositosFaltaOrigen);
+  if (AFiltro.Desde <= 0) or (AFiltro.Hasta < AFiltro.Desde) then
+    raise EAjusteDepositos.Create(SAjusteDepositosFechas);
   Depositos := TList<TDepositoAjustable>.Create;
   Consulta := TUniQuery.Create(nil);
   try
@@ -144,8 +150,15 @@ begin
       'SELECT D.ID_DEPOSITO_DEP, D.CODIGO_ALM_DEP, D.CODIGO_ART_DEP, ' +
       'D.CODIGO_UNIDAD_DEP, M.LOTE_MOV, M.FECHA_CADUCIDAD_MOV, ' +
       'COALESCE(D.CANTIDAD_PENDIENTE_DEP, 1) AS CANTIDAD, ' +
-      'M.NUMERO_MOV, M.FECHA_MOV, M.SERIE_DOC_MOV ' +
+      'M.NUMERO_MOV, M.FECHA_MOV, M.SERIE_DOC_MOV, D.CODIGO_CLI_DEP, ' +
+      IfThen(AId = '',
+        'COALESCE(NULLIF(TRIM(D.NOMBRE_CONTACTO_DEP), ''''), ' +
+        'C.RAZON_SOCIAL_CLI, '''') AS NOMBRE, ' +
+        'COALESCE(A.DESCRIPCION_ART, '''') AS DESCRIPCION, ' +
+        'COALESCE(A.TIPO_CANTIDAD_ART, '''') AS UNIDAD ',
+        ''''' AS NOMBRE, '''' AS DESCRIPCION, '''' AS UNIDAD ') +
       'FROM fza_depositos_cliente D ' +
+      IfThen(AId = '', SQL_FICHAS_DEPOSITO, '') +
       'JOIN fza_movimientos_almacen M ON M.NUMERO_MOV = ' +
       SqlMovimientoCustodiaDeposito(AId <> '') +
       'WHERE D.CODIGO_EMP_DEP = :EMPRESA AND D.ESTADO_DEP = ''PENDIENTE'' ' +
@@ -180,7 +193,11 @@ begin
       Deposito.Movimiento := Consulta.FieldByName('NUMERO_MOV').AsString;
       Deposito.Fecha := Consulta.FieldByName('FECHA_MOV').AsDateTime;
       Deposito.Tienda := Consulta.FieldByName('CODIGO_ALM_DEP').AsString;
+      Deposito.Cliente := Consulta.FieldByName('CODIGO_CLI_DEP').AsString;
+      Deposito.Nombre := Consulta.FieldByName('NOMBRE').AsString;
       Deposito.Articulo := Consulta.FieldByName('CODIGO_ART_DEP').AsString;
+      Deposito.Descripcion := Consulta.FieldByName('DESCRIPCION').AsString;
+      Deposito.Unidad := Consulta.FieldByName('UNIDAD').AsString;
       Deposito.Sku := Consulta.FieldByName('CODIGO_UNIDAD_DEP').AsString;
       Deposito.Lote := Consulta.FieldByName('LOTE_MOV').AsString;
       Deposito.Caducidad := Consulta.FieldByName('FECHA_CADUCIDAD_MOV')
@@ -221,7 +238,7 @@ begin
     Consulta.ParamByName('TIENDA').AsString := FTiendaRestringida;
     Consulta.Open;
     if Consulta.IsEmpty then
-      raise Exception.CreateFmt(SDepositoModificado, [AId]);
+      raise EAjusteDepositos.CreateFmt(SAjusteDepositosModificado, [AId]);
   finally
     Consulta.Free;
   end;
@@ -242,7 +259,7 @@ begin
     Consulta.ParamByName('DESTINO').AsString := ADestino;
     Consulta.Open;
     if Consulta.IsEmpty then
-      raise Exception.Create(SDestinoInvalido);
+      raise EAjusteDepositos.Create(SAjusteDepositosDestinoInactivo);
   finally
     Consulta.Free;
   end;
@@ -268,7 +285,8 @@ begin
     if Consulta.IsEmpty or
        (Consulta.FieldByName('CANTIDAD_STK').AsFloat + 0.000001 <
         ADeposito.Cantidad) then
-      raise Exception.CreateFmt(SStockInsuficiente, [ADeposito.Id, AOrigen]);
+      raise EAjusteDepositos.CreateFmt(SAjusteDepositosSinExistencias,
+        [AOrigen, ADeposito.Sku, ADeposito.Id]);
     Result := Consulta.FieldByName('COSTE').AsCurrency;
   finally
     Consulta.Free;
@@ -308,9 +326,12 @@ var
   Deposito, Vigente: TDepositoAjustable;
   Movimiento: TMovimientoAlmacenEscritura;
 begin
-  if (Length(ASeleccion) = 0) or (ADestino = '') or
-     SameText(AFiltro.Origen, ADestino) then
-    raise EArgumentException.Create(STraspasoInvalido);
+  if ADestino = '' then
+    raise EAjusteDepositos.Create(SAjusteDepositosFaltaDestino);
+  if SameText(AFiltro.Origen, ADestino) then
+    raise EAjusteDepositos.Create(SAjusteDepositosDestinoIgual);
+  if Length(ASeleccion) = 0 then
+    raise EAjusteDepositos.Create(SAjusteDepositosFaltaSeleccion);
   Seleccion := Copy(ASeleccion);
   TArray.Sort<TDepositoAjustable>(Seleccion,
     TComparer<TDepositoAjustable>.Construct(
@@ -332,7 +353,8 @@ begin
       if (Length(Vigentes) <> 1) or
          (Vigentes[0].Movimiento <> Deposito.Movimiento) or
          (Vigentes[0].Cantidad <> Deposito.Cantidad) then
-        raise Exception.CreateFmt(SDepositoModificado, [Deposito.Id]);
+        raise EAjusteDepositos.CreateFmt(SAjusteDepositosModificado,
+          [Deposito.Id]);
       Vigente := Vigentes[0];
       Movimiento := Default(TMovimientoAlmacenEscritura);
       Movimiento.TipoDocumento := 'TR';

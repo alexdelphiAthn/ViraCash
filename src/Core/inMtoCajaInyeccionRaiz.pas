@@ -84,7 +84,7 @@ type
 implementation
 
 uses
-  Vcl.Forms, Vcl.Controls, inMtoInformesPersonalizadosTickets,
+  Vcl.Forms, Vcl.Controls, Vcl.Menus, inMtoInformesPersonalizadosTickets,
   cxPC,
   inLibRegistroPantallas,
   inLibFormManager,
@@ -325,7 +325,8 @@ begin
     Gestor.EmbedForm(
       Formulario,
       Mantenimiento,
-      ATitulo,
+      // El título sale del menú, que le pone el «&» de su atajo.
+      StripHotkey(ATitulo),
       CLAVE_HISTORICO,
       True,
       AIconoPestana);

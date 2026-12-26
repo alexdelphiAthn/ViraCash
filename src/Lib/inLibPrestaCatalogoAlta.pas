@@ -61,7 +61,7 @@ uses
   System.SysUtils, System.Math, System.NetEncoding,
   System.Variants, System.Generics.Collections,
   Xml.XMLIntf, Xml.XMLDoc,
-  inLibPrestaCatalogo;
+  inLibMsgIntegraciones, inLibPrestaCatalogo;
 
 const
   CNamespaceXlink = 'http://www.w3.org/1999/xlink';
@@ -75,43 +75,6 @@ const
   CProducto = 'product';
   CCombinaciones = 'combinations';
   CCombinacion = 'combination';
-
-resourcestring
-  STransporteAltaPrestaNoAsignado =
-    'El transporte de alta de PrestaShop no está asignado.';
-  SDatoAltaPrestaVacio =
-    '%s no puede estar vacío.';
-  SDatoAltaPrestaLargo =
-    '%s supera los %d caracteres permitidos por PrestaShop.';
-  SIdAltaPrestaPositivo =
-    '%s debe ser mayor que cero.';
-  SIdAltaPrestaNoNegativo =
-    '%s no puede ser negativo.';
-  SPrecioAltaPrestaInvalido =
-    '%s no puede ser infinito ni NaN.';
-  SPrecioProductoAltaPrestaInvalido =
-    'El precio de producto no puede ser negativo.';
-  STipoGrupoAltaPrestaInvalido =
-    'El tipo de grupo debe ser select, radio o color.';
-  SValorAtributoAltaPrestaAusente =
-    'La combinación debe tener al menos un valor de atributo.';
-  SImagenAltaPrestaAusente =
-    'No existe la imagen que se quiere publicar: %s.';
-  SImagenAltaPrestaTipoInvalido =
-    'La imagen debe tener formato JPG, JPEG, PNG o GIF.';
-  SXmlAltaPrestaVacio =
-    'el documento XML está vacío';
-  SXmlAltaPrestaNoValido =
-    'el documento XML no se pudo interpretar';
-  SNodoAltaPrestaAusente =
-    'falta el nodo %s';
-  SIdAltaPrestaInvalido =
-    'el identificador devuelto no es válido';
-  SValidacionAltaPresta =
-    'PrestaShop rechazó el alta (HTTP 400 al ejecutar POST sobre %s): ' +
-    '%s. Revise los datos del artículo; la cola no lo reintentará.';
-  SValidacionAltaPrestaSinDetalle =
-    'sin detalle del error';
 
 function EscaparXml(const AValor: string): string;
 begin

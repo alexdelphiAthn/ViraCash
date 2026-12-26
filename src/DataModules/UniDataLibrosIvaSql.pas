@@ -280,6 +280,19 @@ begin
     'ORDER BY IF(ESACTIVO_EMP = ''S'', 0, 1), ORDEN_EMP, CODIGO_EMP_EMP';
 end;
 
+// El tipo sale en el idioma del programa, también en los formatos de
+// impresión guardados: FastReport lee el valor del campo tal cual.
+function SqlTipoDocumento: string;
+begin
+  Result :=
+    'CASE L.TIPO_DOC ' +
+    '  WHEN ''NORMAL'' THEN :pTIPO_NORMAL ' +
+    '  WHEN ''SIMPLIFICADA'' THEN :pTIPO_SIMPLIFICADA ' +
+    '  WHEN ''RECTIFICATIVA'' THEN :pTIPO_RECTIFICATIVA ' +
+    '  WHEN ''COMPRA'' THEN :pTIPO_COMPRA ' +
+    '  ELSE L.TIPO_DOC END AS TIPO_DOC';
+end;
+
 function SqlDetalleLibrosIva(ASoloExpedidas: Boolean): string;
 var
   sDocumento, sFactura: string;
@@ -306,7 +319,8 @@ begin
   end;
   Result :=
     'SELECT L.EMPRESA, L.RAZON_SOCIAL_EMPRESA, L.LIBRO, L.FECHA, ' +
-    '  CONCAT(L.SERIE, ''/'', L.NUMERO) AS DOCUMENTO, L.TIPO_DOC, ' +
+    '  CONCAT(L.SERIE, ''/'', L.NUMERO) AS DOCUMENTO, ' +
+    SqlTipoDocumento + ', ' +
     '  L.NIF, L.NOMBRE, ' + sDocumento + 'L.TIPO_IVA, L.PORC_IVA, ' +
     '  L.BASE, L.CUOTA_IVA, L.PORC_RE, L.CUOTA_RE, ' +
     '  L.BASE + L.CUOTA_IVA + L.CUOTA_RE AS TOTAL, ' +
@@ -319,13 +333,18 @@ end;
 
 function SqlResumenLibrosIva(AgruparTipo: Boolean): string;
 var
-  sTipo: string;
+  sTipo, sTipoVisible: string;
 begin
   sTipo := '';
+  sTipoVisible := '';
   if AgruparTipo then
+  begin
     sTipo := ', L.TIPO_DOC';
+    sTipoVisible := ', ' + SqlTipoDocumento;
+  end;
   Result :=
-    'SELECT L.EMPRESA, L.LIBRO, L.PORC_IVA, L.PORC_RE' + sTipo + ', ' +
+    'SELECT L.EMPRESA, L.LIBRO, L.PORC_IVA, L.PORC_RE' + sTipoVisible +
+    ', ' +
     '  (L.TIPO_IVA = ''REAGP'') AS ESREAGP, ' +
     '  COUNT(DISTINCT CONCAT(L.SERIE, ''/'', L.NUMERO)) AS DOCUMENTOS, ' +
     '  SUM(L.BASE) AS BASE, SUM(L.CUOTA_IVA) AS CUOTA_IVA, ' +

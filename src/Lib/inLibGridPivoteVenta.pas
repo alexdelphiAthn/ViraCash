@@ -95,6 +95,9 @@ type
     Conexion              : TUniConnection;
     Usuario               : string;
     SourceMaster          : TDataSource;
+    // El formulario no vuelve a montar el modo al pasar de documento: la
+    // rejilla se recarga sola.
+    SeguirDocumento       : Boolean;
     SourceLineas          : TDataSource;
     FieldSerieMaster      : string;
     FieldNumeroMaster     : string;
@@ -193,6 +196,25 @@ type
     procedure RegistrarAdvertencia(const AMensaje: string);
   end;
 
+  // Avisa cuando la cabecera pasa a otro documento: las líneas llegan
+  // releídas sin abrir ni grabar nada, y la rejilla no se enteraba.
+  TSeguidorDocumentoPivote = class(TDataLink)
+  private
+    FAlta: Boolean;
+    FClave: string;
+    FLeerClave: TFunc<string>;
+    FAlCambiar: TProc;
+    procedure Comprobar;
+  protected
+    procedure DataSetChanged; override;
+    procedure DataSetScrolled(Distance: Integer); override;
+    procedure RecordChanged(Field: TField); override;
+  public
+    constructor Create(const ALeerClave: TFunc<string>;
+      const AAlCambiar: TProc);
+    procedure Seguir(AFuente: TDataSource);
+  end;
+
   TEstadoGridPivoteVenta = record
     GuardandoCantidad: Boolean;
     EntradaCancelada: Boolean;
@@ -210,6 +232,7 @@ type
     FModelo           : TModeloPivoteVenta;
     FAvisoTallas      : IAvisoTallasHorizontal;
     FPresentacion     : TPresentacionPivoteVenta;
+    FSeguidorDocumento: TSeguidorDocumentoPivote;
     FRegistroEventos  : TRegistroPivoteVenta;
     FOnResuelto       : TSkuResueltoEvent;
     FOnEntrarEdicion  : TNotifyEvent;
@@ -219,6 +242,7 @@ type
     FPreciosEscritos  : TList<string>;
     // Línea provisional borrada -> la que ocupa su sitio, hasta recargar.
     FLineasSustituidas: TDictionary<string, string>;
+    function ClaveDocumento: string;
     function ClavePrecioEscrito(const ALinea: string): string;
     procedure AnotarPrecioEscrito(const ALinea: string);
     function HayPrecioEscrito(const ALineas: TArray<string>): Boolean;
@@ -343,6 +367,61 @@ begin
   if Assigned(FRegistroLog) then
     FRegistroLog.RegistrarAviso(AMensaje);
 end;
+{ TSeguidorDocumentoPivote }
+
+constructor TSeguidorDocumentoPivote.Create(
+  const ALeerClave: TFunc<string>; const AAlCambiar: TProc);
+begin
+  inherited Create;
+  FLeerClave := ALeerClave;
+  FAlCambiar := AAlCambiar;
+end;
+
+procedure TSeguidorDocumentoPivote.Seguir(AFuente: TDataSource);
+begin
+  DataSource := nil;
+  FClave := FLeerClave();
+  FAlta := Assigned(AFuente) and (AFuente.State = dsInsert);
+  DataSource := AFuente;
+end;
+
+// Un documento nuevo recibe su número mientras se escribe la primera
+// línea: es el mismo documento y no hay que rehacer la rejilla.
+procedure TSeguidorDocumentoPivote.Comprobar;
+var
+  sClave: string;
+  bAlta, bCambia: Boolean;
+begin
+  if Active then
+  begin
+    sClave := FLeerClave();
+    bAlta := DataSet.State = dsInsert;
+    if bAlta then
+      bCambia := not FAlta
+    else
+      bCambia := sClave <> FClave;
+    FAlta := bAlta;
+    FClave := sClave;
+    if bCambia then
+      FAlCambiar();
+  end;
+end;
+
+procedure TSeguidorDocumentoPivote.DataSetChanged;
+begin
+  Comprobar;
+end;
+
+procedure TSeguidorDocumentoPivote.DataSetScrolled(Distance: Integer);
+begin
+  Comprobar;
+end;
+
+procedure TSeguidorDocumentoPivote.RecordChanged(Field: TField);
+begin
+  Comprobar;
+end;
+
 function CrearModoEntradaGridPivoteVenta(
   const AConfig: TConfigColumnasSku;
   const ACfgPivote: TGridPivoteVentaConfig): IModoEntradaGrid;
@@ -412,9 +491,20 @@ begin
   oCallbacks.AlLogWarning := FRegistroEventos.RegistrarAdvertencia;
   FPresentacion := TPresentacionPivoteVenta.Create(oCfgPres,
     oCallbacks, FModelo);
+  FSeguidorDocumento := TSeguidorDocumentoPivote.Create(
+    function: string
+    begin
+      Result := ClaveDocumento;
+    end,
+    procedure
+    begin
+      FPresentacion.ArmarRecarga;
+    end);
 end;
+
 destructor TGridPivoteVenta.Destroy;
 begin
+  FreeAndNil(FSeguidorDocumento);
   // La presentación restaura sus eventos antes de liberar el modelo.
   FreeAndNil(FPresentacion);
   FreeAndNil(FModelo);
@@ -574,10 +664,13 @@ begin
   // que la recreacion del gestor en la version monolitica.
   FModelo.InvalidarPosiciones;
   FPresentacion.Montar;
+  if FCfg.SeguirDocumento then
+    FSeguidorDocumento.Seguir(FCfg.SourceMaster);
 end;
 
 procedure TGridPivoteVenta.Desmontar;
 begin
+  FSeguidorDocumento.Seguir(nil);
   FPresentacion.Desmontar;
 end;
 
@@ -802,17 +895,22 @@ begin
   end;
 end;
 
-function TGridPivoteVenta.ClavePrecioEscrito(const ALinea: string): string;
+function TGridPivoteVenta.ClaveDocumento: string;
 var
   oCabecera: TDataSet;
 begin
-  Result := Trim(ALinea);
+  Result := '';
   oCabecera := nil;
   if Assigned(FCfg.SourceMaster) then
     oCabecera := FCfg.SourceMaster.DataSet;
   if Assigned(oCabecera) and oCabecera.Active then
     Result := CampoTexto(oCabecera, FCfg.FieldSerieMaster) + '|' +
-      CampoTexto(oCabecera, FCfg.FieldNumeroMaster) + '|' + Result;
+      CampoTexto(oCabecera, FCfg.FieldNumeroMaster) + '|';
+end;
+
+function TGridPivoteVenta.ClavePrecioEscrito(const ALinea: string): string;
+begin
+  Result := ClaveDocumento + Trim(ALinea);
 end;
 
 procedure TGridPivoteVenta.AnotarPrecioEscrito(const ALinea: string);

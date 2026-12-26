@@ -45,6 +45,7 @@
                 'PROCESANDO'
                 'ENVIADA'
                 'ERROR')
+              Options.Editing = False
               Width = 110
             end
             object cxGrdDBTabPrinCONTADOR_INTENTOS_VFCOLA: TcxGridDBColumn

@@ -82,12 +82,6 @@ uses
 
 {$R *.dfm}
 
-resourcestring
-  SCaptionTipoDocumentoCreado = 'Tipo';
-  SCaptionSerieDocumentoCreado = 'Serie';
-  SCaptionNumeroDocumentoCreado = 'Número';
-  SCaptionAlmacenDocumentoCreado = 'Almacén';
-
 class function TfrmModalDocsCreados.Seleccionar(
   AOwner: TComponent;
   const ADocumentos: TDocumentosMaterializados;

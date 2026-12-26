@@ -140,6 +140,14 @@ resourcestring
   SIntegridadApartadoDefinidores = 'Definidores';
   SIntegridadApartadoCodigo = 'Código de procedimientos';
   SIntegridadApartadoIndices = 'Índices';
+  SIntegridadPermisosNecesarios =
+    'Para poder comprobarlos, el administrador del servidor debe ' +
+    'ejecutar:';
+  SIntegridadProcedimientoDefinidorSinPermiso =
+    'El programa ha comprobado los definidores y están bien. ' +
+    'PRC_FZA_HUELLA_ESQUEMA no da el mismo resultado en ese apartado: ' +
+    'suele pasar cuando la cuenta que lo creó, la que recuperó la ' +
+    'copia, no puede leer mysql.user.';
 
 implementation
 

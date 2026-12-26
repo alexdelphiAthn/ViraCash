@@ -201,8 +201,12 @@ type
                         // a otra sesion o proveedor.
     FGeneracionesCodigoArticulo: TDictionary<string,
       TGeneracionCodigoArticuloSesion>;
+    FFotosSesionBorrada: TArray<string>;
+    FAlBorrarFotosSesion: TProc<TArray<string>>;
+    FEmpresaSerieSesion: string;
     function ConexionDatos: TUniConnection;
     function ConexionNumeracion: TUniConnection;
+    procedure NumerarSesion(const AEmpresa, ASerie: string);
     function ReservarContadorFamilia(const AFamilia: string;
       out ACodigo: string): Boolean;
     procedure AntesDesplazarAltaSesion(DataSet: TDataSet);
@@ -255,6 +259,9 @@ type
       var AValores: TValoresFormulaCodigoArticuloSesion): string;
     function VariacionInicialSesion: string;
     procedure AsegurarVariacionSesion(ADataSet: TDataSet);
+    function NombresFotosSesion(const ASerie,
+      ANumero: string): TArray<string>;
+    procedure DespuesBorrarSesion(DataSet: TDataSet);
   public
     // F-LOTEC-013: interruptores leídos por la ficha de sesiones (todo
     // apagado por defecto: la materialización no toca lotes).
@@ -299,6 +306,9 @@ type
     procedure CancelarCambiosDiferidosDocumento; override;
     property OnDescartarAltaSesion: TNotifyEvent
       read FOnDescartarAltaSesion write FOnDescartarAltaSesion;
+    // Con la sesión ya borrada en la base, los nombres de sus fotos.
+    property AlBorrarFotosSesion: TProc<TArray<string>>
+      read FAlBorrarFotosSesion write FAlBorrarFotosSesion;
     function HayCambiosDiferidosDocumento: Boolean; override;
     procedure AplicarKitAFila(const AIdKit: string;
                               const ALineaID: Integer;
@@ -348,11 +358,6 @@ const
   fdescripcionblanco = 'ESDESCRIPCION_BLANCO_SES';
 
 resourcestring
-  SErrorResolverAltaSesion =
-    'Graba o cancela la sesión nueva antes de cambiar de registro.';
-  SErrorTransaccionAltaSesion =
-    'Se ha perdido la transacción de la sesión nueva. Cancela el alta ' +
-    'para volver a empezar.';
   SErrorImportacionOcrConUnidadTrabajoActiva =
     'La importación OCR ya tiene una unidad de trabajo activa';
   SErrorImportacionOcrSinUnidadTrabajoActiva =
@@ -1307,7 +1312,7 @@ procedure TdmComprasSesiones.DataModuleCreate(Sender: TObject);
 begin
   inherited;
   unqryTablaG.BeforeDelete := AntesBorrarSesionBarras;
-  unqryTablaG.AfterDelete := ConfirmarBorradoTransaccional;
+  unqryTablaG.AfterDelete := DespuesBorrarSesion;
   unqryTablaG.OnDeleteError := ErrorBorradoTransaccional;
   FGeneracionesCodigoArticulo :=
     TDictionary<string, TGeneracionCodigoArticuloSesion>.Create;
@@ -1333,6 +1338,9 @@ begin
   ExigirSesionEditable;
   IniciarBorradoTransaccional;
   try
+    FFotosSesionBorrada := NombresFotosSesion(
+      DataSet.FieldByName('SERIE_SES').AsString,
+      DataSet.FieldByName('NUMERO_SES').AsString);
     // FZ-ISSUE-1094: sin FK en cascada, la sesión se lleva todo su detalle
     // (líneas, celdas, códigos de barras...) en la misma transacción.
     BorrarDetalleSesion(unqryTablaG.Connection,
@@ -1342,6 +1350,45 @@ begin
     RevertirBorradoTransaccional;
     raise;
   end;
+end;
+
+function TdmComprasSesiones.NombresFotosSesion(const ASerie,
+  ANumero: string): TArray<string>;
+var
+  oConsulta: TUniQuery;
+begin
+  Result := nil;
+  oConsulta := TUniQuery.Create(nil);
+  try
+    oConsulta.Connection := unqryTablaG.Connection;
+    oConsulta.SQL.Text :=
+      'SELECT DISTINCT NOMBRE_FOT_CSF FROM fza_compras_sesiones_fotos ' +
+      ' WHERE SERIE_SES_CSF = :SERIE AND NUMERO_SES_CSF = :NUMERO';
+    oConsulta.ParamByName('SERIE').AsString := ASerie;
+    oConsulta.ParamByName('NUMERO').AsString := ANumero;
+    oConsulta.Open;
+    while not oConsulta.Eof do
+    begin
+      Result := Result + [oConsulta.Fields[0].AsString];
+      oConsulta.Next;
+    end;
+  finally
+    FreeAndNil(oConsulta);
+  end;
+end;
+
+// Los ficheros no se pueden recuperar: se borran con el borrado ya
+// confirmado en la base.
+procedure TdmComprasSesiones.DespuesBorrarSesion(DataSet: TDataSet);
+var
+  aFotos: TArray<string>;
+begin
+  ConfirmarBorradoTransaccional(DataSet);
+  aFotos := FFotosSesionBorrada;
+  FFotosSesionBorrada := nil;
+  if (Length(aFotos) > 0) and Assigned(FAlBorrarFotosSesion) and
+     not unqryTablaG.Connection.InTransaction then
+    FAlBorrarFotosSesion(aFotos);
 end;
 
 procedure TdmComprasSesiones.RefrescarAlmacenes(
@@ -1371,15 +1418,55 @@ end;
 
 procedure TdmComprasSesiones.ProponerSerieNuevaSesion;
 var
-  Serie: string;
+  Empresa, Serie: string;
 begin
   if unqryTablaG.Active and (unqryTablaG.State = dsInsert) then
   begin
-    Serie := Trim(ObtenerSerieDefecto(unqryTablaG.Connection,
-      unqryTablaG.FieldByName('CODIGO_EMP_SES').AsString, 'SE',
+    Empresa := Trim(unqryTablaG.FieldByName('CODIGO_EMP_SES').AsString);
+    Serie := Trim(ObtenerSerieDefecto(unqryTablaG.Connection, Empresa, 'SE',
       unqryTablaG.FieldByName('CODIGO_ALM_SES').AsString));
-    if Serie <> '' then
+    // Una empresa sin series no se queda con la de la anterior: se pide
+    // al guardar (FZ-ISSUE-2574).
+    if (Serie <> '') or not SameText(Empresa, FEmpresaSerieSesion) then
       unqryTablaG.FieldByName('SERIE_SES').AsString := Serie;
+    FEmpresaSerieSesion := Empresa;
+  end;
+end;
+
+// El número se cuenta por empresa, pero la sesión se identifica solo por
+// serie y número: si otra empresa ya usa esa serie, pueden coincidir.
+procedure TdmComprasSesiones.NumerarSesion(const AEmpresa, ASerie: string);
+var
+  oConsulta: TUniQuery;
+  oNumero: TField;
+  sNumero: string;
+begin
+  oNumero := unqryTablaG.FieldByName('NUMERO_SES');
+  GetCodigoAutoSesion;
+  sNumero := oNumero.AsString;
+  if sNumero = '' then
+    raise Exception.Create(Format(SErrorContadorSesion,
+                                  [AEmpresa, ASerie]));
+  oConsulta := TUniQuery.Create(nil);
+  try
+    oConsulta.Connection := unqryTablaG.Connection;
+    oConsulta.SQL.Text :=
+      'SELECT CODIGO_EMP_SES FROM fza_compras_sesiones ' +
+      ' WHERE SERIE_SES = :SERIE AND NUMERO_SES = :NUMERO';
+    oConsulta.ParamByName('SERIE').AsString := ASerie;
+    oConsulta.ParamByName('NUMERO').AsString := sNumero;
+    oConsulta.Open;
+    if not oConsulta.IsEmpty then
+    begin
+      // Sin número, la serie que se elija después toma el suyo.
+      oNumero.Clear;
+      unqryTablaG.FieldByName('SERIE_SES').FocusControl;
+      raise EValidacionBBDD.Create(Format(SErrorSesionCompraDuplicada,
+        [ASerie, sNumero, oConsulta.Fields[0].AsString, AEmpresa,
+         AEmpresa]));
+    end;
+  finally
+    FreeAndNil(oConsulta);
   end;
 end;
 
@@ -1499,17 +1586,17 @@ begin
     if sEmpresa = '' then
       raise EValidacionBBDD.Create(SErrorEmpresaSesionObligatoria);
     if sSerie = '' then
+    begin
+      DataSet.FieldByName('SERIE_SES').FocusControl;
       raise EValidacionBBDD.Create(
         Format(SErrorSerieSesionObligatoria, [sEmpresa]));
+    end;
+    NumerarSesion(sEmpresa, sSerie);
     // Si el usuario teclea una serie que no existe en fza_empresas_series,
-    // la creamos al vuelo para que el SP PRC_GET_NEXT_CONT_FACT_SERIE
-    // pueda devolver el contador. Asi el usuario no tiene que ir antes
-    // a Mantenimiento > Empresas > 4_Series.
+    // la creamos al vuelo: asi no tiene que ir antes a Mantenimiento >
+    // Empresas > 4_Series. Despues de numerar, para no apuntarle a la
+    // empresa una serie que no ha podido usar.
     AsegurarSerieEnEmpresasSeries(sEmpresa, sSerie);
-    GetCodigoAutoSesion;
-    if unqryTablaG.FieldByName('NUMERO_SES').AsString = '' then
-      raise Exception.Create(Format(SErrorContadorSesion,
-                                    [sEmpresa, sSerie]));
   end;
   RefrescarTotalesSesion;
   unqryTablaG.FieldByName('USUARIO_MODIF').AsString  := IdentidadSesion.Usuario;

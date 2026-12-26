@@ -107,6 +107,8 @@ type
     // salida nueva), 'ABRIR' (revertir mov. existentes) o ''.
     FTransicionEstadoFacc: string;
     FEsCompraDirecta: Boolean;
+    // Empresa para la que se propuso la serie del alta.
+    FEmpresaSerieAlta: string;
     FProveedoresDirectosBusqueda: TUniQuery;
     // True mientras DesempaquetarAtributosLineas postea lineas: cambio
     // puramente descriptivo que NO debe disparar la logica fiscal ni
@@ -122,6 +124,7 @@ type
     FMovimientosFacc: TUniQuery;
     FDsMovimientosFacc: TDataSource;
     procedure AsignarCompraDirecta(AValor: Boolean);
+    function SerieAlta(const AEmpresa: string): string;
     function MueveStockAlCerrar(DataSet: TDataSet): Boolean;
     procedure ValidarCierreConStock(DataSet: TDataSet);
     procedure AplicarTransicionStock(DataSet: TDataSet);
@@ -159,6 +162,8 @@ type
     // FZ-ISSUE-745: en compras directas, la serie del proveedor se ve
     // desde que se elige, no solo al grabar.
     procedure ProponerSerieAlElegirProveedor;
+    // En un alta, la serie sigue a la empresa (FZ-ISSUE-2593).
+    procedure ProponerSerieAlElegirEmpresa;
     // Rótulo de un proveedor que existe pero no tiene facturación directa
     // (la lista de la pantalla solo trae los que sí); '' en otro caso.
     function TextoProveedorSinFacturacionDirecta(
@@ -173,6 +178,10 @@ type
     // (FZ-ISSUE-733).
     function FacturaActualSinEfectos: Boolean;
     function FacturaActualTieneNifImpresion: Boolean;
+    // Con la factura abierta y sin cambios, prepara el NIF que le faltaba
+    // si la ficha del proveedor ya lo tiene (FZ-ISSUE-2477).
+    procedure CompletarNifProveedor;
+    function PuedeCompletarNifProveedor: Boolean;
     function FacturaActualTieneEfectosBloqueados: Boolean;
     procedure CambiarEstadoFactura(ACerrar: Boolean);
     function FacturaGuardadaParaAdjuntos: Boolean;
@@ -234,8 +243,6 @@ type
   private
     // Conexion por la que salen la transaccion, los bloqueos y las
     // lecturas de la operacion: la misma que usan los datasets.
-    procedure CompletarDatosBancariosEfectos(
-      const ASerie, ANumero, ACodEmpban, AIbanEmp: string);
     function ConexionEscritura: TUniConnection;
     procedure AsignarClaveAdjunto(AConsulta: TUniQuery);
     procedure BloquearFacturaParaAdjuntos(const ASerie, ANumero: string);
@@ -262,6 +269,7 @@ uses
   UniDataComprasAgricultores,
   inLibComprasDirectas, UniDataComprasDirectasFiscal, inLibErroresBBDD,
   inLibRedondeo, inLibVerifactu, inLibTrazabilidad,
+  UniDataEfectosCompraGeneracion,
   UniDataFacturasCompraMovimientos, UniDataPedidosCompraPendientes,
   UniDataInformeDocumento, inLibConexionesIntf, inLibFiltroUsuario,
   System.StrUtils;
@@ -269,17 +277,6 @@ uses
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
 {$R *.dfm}
-
-resourcestring
-  SErrorImporteEfectosCompra =
-    'La factura suma %m y los efectos de pago suman %m. ' +
-    'La factura sigue abierta. Revise los importes o retire los efectos ' +
-    'pendientes en Efectos de pago y vuelva a generarlos tras el cierre.';
-  SAdjuntoCompraFormato = 'Selecciona un PDF o una imagen PNG, JPG, TIFF o BMP.';
-  SAdjuntoCompraTamano = 'El archivo debe tener contenido y un máximo de 10 MB.';
-  SAdjuntoCompraGuarda = 'Guarda el documento antes de adjuntar archivos.';
-  SAdjuntoCompraNoExiste = 'El archivo ya no está disponible en este documento.';
-  SAdjuntoCompraBorrado = 'El documento tiene archivos adjuntos y no se puede borrar.';
 
 function TdmFacturasCompra.ConexionEscritura: TUniConnection;
 begin
@@ -499,45 +496,6 @@ begin
       'CODIGO_EMP_FACC', 'CODIGO_ALM_FACC');
 end;
 
-procedure TdmFacturasCompra.CompletarDatosBancariosEfectos(
-  const ASerie, ANumero, ACodEmpban, AIbanEmp: string);
-var
-  qStamp: TUniQuery;
-begin
-  qStamp := TUniQuery.Create(nil);
-  try
-    qStamp.Connection := ConexionEscritura;
-    qStamp.SQL.Text :=
-      'UPDATE fza_efectos_compra E LEFT JOIN fza_proveedores P ' +
-      'ON P.CODIGO_PRV_PRV = E.CODIGO_PRV_EFEC ' +
-      'SET E.CODIGO_EMPBAN_EFEC = IF(:banco <> '''', :banco, ' +
-      'E.CODIGO_EMPBAN_EFEC), ' +
-      'E.IBAN_EMP_EFEC = IF(:banco <> '''', :iban, E.IBAN_EMP_EFEC), ' +
-      'E.IBAN_EFEC = COALESCE(NULLIF(TRIM(E.IBAN_EFEC), ''''), ' +
-      'NULLIF(UPPER(REPLACE(TRIM(P.IBAN_PRV), '' '', '''')), '''')) ' +
-      'WHERE E.SERIE_FACC_EFEC = :serie ' +
-      'AND E.NUMERO_FACC_EFEC = :numero';
-    qStamp.ParamByName('banco').AsString  := ACodEmpban;
-    qStamp.ParamByName('iban').AsString   := AIbanEmp;
-    qStamp.ParamByName('serie').AsString  := ASerie;
-    qStamp.ParamByName('numero').AsString := ANumero;
-    qStamp.ExecSQL;
-    qStamp.SQL.Text :=
-      'UPDATE fza_efectos_compra SET ' +
-      'ENTIDAD_EFEC = SUBSTRING(IBAN_EFEC, 5, 4), ' +
-      'OFICINA_EFEC = SUBSTRING(IBAN_EFEC, 9, 4), ' +
-      'DIGITO_CONTROL_EFEC = SUBSTRING(IBAN_EFEC, 13, 2), ' +
-      'CUENTA_EFEC = SUBSTRING(IBAN_EFEC, 15, 10) ' +
-      'WHERE SERIE_FACC_EFEC = :serie AND NUMERO_FACC_EFEC = :numero ' +
-      'AND IBAN_EFEC REGEXP ''^ES[0-9]{22}$''';
-    qStamp.ParamByName('serie').AsString := ASerie;
-    qStamp.ParamByName('numero').AsString := ANumero;
-    qStamp.ExecSQL;
-  finally
-    FreeAndNil(qStamp);
-  end;
-end;
-
 function TdmFacturasCompra.NotaStockFactura: string;
 var
   Consulta: TUniQuery;
@@ -601,9 +559,7 @@ end;
 function TdmFacturasCompra.GenerarEfectos(const ACodEmpban: string = '';
                                           const AIbanEmp: string = ''): Integer;
 var
-  sp: TUniStoredProc;
   sSerie, sNumero: string;
-  bTransaccionPropia: Boolean;
 begin
   Result := -1;
   if (unqryTablaG <> nil) and unqryTablaG.Active and
@@ -617,36 +573,8 @@ begin
     end;
     sSerie  := unqryTablaG.FieldByName('SERIE_FACC').AsString;
     sNumero := unqryTablaG.FieldByName('NUMERO_FACC').AsString;
-    bTransaccionPropia := not ConexionEscritura.InTransaction;
-    if bTransaccionPropia then
-      ConexionEscritura.StartTransaction;
-    try
-      sp := TUniStoredProc.Create(nil);
-      try
-        sp.Connection     := ConexionEscritura;
-        sp.StoredProcName := 'PRC_EFEC_GENERAR_DESDE_FACTURA';
-        sp.Params.Clear;
-        sp.Params.CreateParam(ftString,  'p_SERIE',     ptInput);
-        sp.Params.CreateParam(ftString,  'p_NUMERO',    ptInput);
-        sp.Params.CreateParam(ftString,  'p_USUARIO',   ptInput);
-        sp.Params.CreateParam(ftInteger, 'p_RESULTADO', ptOutput);
-        sp.ParamByName('p_SERIE').AsString   := sSerie;
-        sp.ParamByName('p_NUMERO').AsString  := sNumero;
-        sp.ParamByName('p_USUARIO').AsString := IdentidadSesion.Usuario;
-        sp.ExecProc;
-        Result := sp.ParamByName('p_RESULTADO').AsInteger;
-      finally
-        FreeAndNil(sp);
-      end;
-      if Result > 0 then
-        CompletarDatosBancariosEfectos(sSerie, sNumero, ACodEmpban, AIbanEmp);
-      if bTransaccionPropia then
-        ConexionEscritura.Commit;
-    except
-      if bTransaccionPropia and ConexionEscritura.InTransaction then
-        ConexionEscritura.Rollback;
-      raise;
-    end;
+    Result := GenerarEfectosFacturaCompraUniDAC(ConexionEscritura, sSerie,
+      sNumero, IdentidadSesion.Usuario, ACodEmpban, AIbanEmp);
     // Refrescar la rejilla de efectos.
     if Assigned(unqryEfectos) then
     begin
@@ -792,9 +720,44 @@ begin
   end;
 end;
 
-procedure TdmFacturasCompra.unqryTablaGAfterInsert(DataSet: TDataSet);
+function TdmFacturasCompra.SerieAlta(const AEmpresa: string): string;
+begin
+  // Serie por defecto: buscar en fza_empresas_series para TIPO_DOC='FP'
+  Result := ObtenerSerieDefecto(ConexionEscritura, AEmpresa,
+    CrearConfiguracionDocumento(tdFactura, sdCompra).TipoContador);
+  if Result = '' then
+    Result := 'C1';
+end;
+
+procedure TdmFacturasCompra.ProponerSerieAlElegirEmpresa;
 var
-  sSerie: string;
+  oSeries: TStringList;
+  sEmpresa: string;
+begin
+  if unqryTablaG.Active and (unqryTablaG.State = dsInsert) and
+     (ModalidadCompra(unqryTablaG.FieldByName(
+        'MODALIDAD_FACC').AsString) = mcdOrdinaria) then
+  begin
+    sEmpresa := Trim(unqryTablaG.FieldByName('CODIGO_EMP_FACC').AsString);
+    if not SameText(sEmpresa, FEmpresaSerieAlta) then
+    begin
+      oSeries := TStringList.Create;
+      try
+        // La que ya sea de la empresa nueva se respeta.
+        CargarSeriesCompra(oSeries);
+        if oSeries.IndexOf(Trim(unqryTablaG.FieldByName(
+             'SERIE_FACC').AsString)) < 0 then
+          unqryTablaG.FieldByName('SERIE_FACC').AsString :=
+            SerieAlta(sEmpresa);
+      finally
+        FreeAndNil(oSeries);
+      end;
+      FEmpresaSerieAlta := sEmpresa;
+    end;
+  end;
+end;
+
+procedure TdmFacturasCompra.unqryTablaGAfterInsert(DataSet: TDataSet);
   function FieldByName(const ANombre: string): TField;
   begin
     Result := unqryTablaG.FieldByName(ANombre);
@@ -820,19 +783,8 @@ begin
   if FEsCompraDirecta then
     FieldByName('MODALIDAD_FACC').AsString := 'AUTOFAC';
   FieldByName('NUMERO_FACC').AsString := '0';
-    // Serie por defecto: buscar en fza_empresas_series para TIPO_DOC='FP'
-    sSerie := ObtenerSerieDefecto(
-      ConexionEscritura,
-      UbicacionSesion.Empresa,
-      CrearConfiguracionDocumento(
-        tdFactura, sdCompra).TipoContador);
-    if FindField('SERIE_FACC') <> nil then
-    begin
-      if sSerie <> '' then
-        FieldByName('SERIE_FACC').AsString := sSerie
-      else
-        FieldByName('SERIE_FACC').AsString := 'C1';
-    end;
+    FEmpresaSerieAlta := Trim(UbicacionSesion.Empresa);
+    FieldByName('SERIE_FACC').AsString := SerieAlta(FEmpresaSerieAlta);
     FieldByName('FECHA_FACC').AsDateTime := Date;
     if FindField('ESTADO_FACC') <> nil then
       FieldByName('ESTADO_FACC').AsString := 'ABIERTA';
@@ -1003,6 +955,7 @@ begin
     if not EsReciboAgricola(DataSet) then
       DataSet.FieldByName('CODIGO_CLI_FACC').Clear;
     CopiarDatosProveedorDocumento(DataSet, 'FACC');
+    CompletarNifProveedorDocumento(DataSet, 'FACC');
     if (DataSet.State = dsInsert) and
        DataSet.FieldByName('PORCENTAJE_RETENCION_FACC').IsNull then
       DataSet.FieldByName('PORCENTAJE_RETENCION_FACC').AsCurrency :=
@@ -1310,6 +1263,27 @@ begin
     finally
       Consulta.Free;
     end;
+  end;
+end;
+
+// La factura está sin NIF y la ficha de su proveedor ya lo tiene.
+function TdmFacturasCompra.PuedeCompletarNifProveedor: Boolean;
+begin
+  Result := (unqryTablaG.State = dsBrowse) and (not unqryTablaG.IsEmpty) and
+    (CampoEmisorCompra(unqryTablaG) = 'CODIGO_PRV_FACC') and
+    (Trim(unqryTablaG.FieldByName('NIF_PRV_FACC').AsString) = '') and
+    not SameText(Trim(unqryTablaG.FieldByName('ESTADO_FACC').AsString),
+      'CERRADA') and
+    (NifFichaProveedor(ConexionEscritura,
+      unqryTablaG.FieldByName('CODIGO_PRV_FACC').AsString) <> '');
+end;
+
+procedure TdmFacturasCompra.CompletarNifProveedor;
+begin
+  if PuedeCompletarNifProveedor then
+  begin
+    unqryTablaG.Edit;
+    CompletarNifProveedorDocumento(unqryTablaG, 'FACC');
   end;
 end;
 

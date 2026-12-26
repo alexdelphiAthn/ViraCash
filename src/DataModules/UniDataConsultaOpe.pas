@@ -150,7 +150,8 @@ implementation
 uses
   inLibMsgComun, UniDataRectificativasSql, inLibReimpresionOperacionCaja,
   UniDataFacturasListado, UniDataVerifactuEsquema,
-  UniDataFormatoDocumentoRepositorio;
+  UniDataFormatoDocumentoRepositorio, inLibMsgCaja,
+  UniDataCajaSubsanacionRepositorio;
 
 const
   // Cliente de mostrador con el que se emiten las ventas anonimas.
@@ -236,15 +237,20 @@ begin
 end;
 
 // Codigos de las formas de pago usadas en la operacion, sin repetir y
-// separados por comas (por ejemplo 'EFE, TARJ'). La subconsulta se
+// separados por comas (por ejemplo 'EFE, TARJ'). Un cobro corregido no
+// cuenta, pero se señala: 'TARJ (corregido)'. La subconsulta se
 // correlaciona con las cuatro columnas de agrupacion del maestro, asi
 // que devuelve un unico valor por fila del grid.
 function TdmConsultaOpe.SqlFormasPagoMaestro: string;
 begin
   Result :=
-    '       (SELECT GROUP_CONCAT(DISTINCT p.CODIGO_FP_CFP '           +
+    '       (SELECT CONCAT(GROUP_CONCAT(DISTINCT IF(' +
+    SqlCobroVigente('p') + ', p.CODIGO_FP_CFP, NULL) ' +
     '                            ORDER BY p.CODIGO_FP_CFP '           +
-    '                            SEPARATOR '', '') '                  +
+    '                            SEPARATOR '', ''), '                 +
+    '               IF(SUM(COALESCE(p.TIPO_CORRECCION_PAGO, '''') '   +
+    '                      = ''N'') > 0, '                            +
+    QuotedStr(' (' + STextoPagoCorregido + ')') + ', '''')) '         +
     '          FROM fza_caja_pagos p '                                +
     '         WHERE p.CODIGO_EMP_PAGO  = o.CODIGO_EMP_OPCAJA '        +
     '           AND p.CODIGO_ALM_PAGO  = o.CODIGO_ALM_OPCAJA '        +

@@ -168,6 +168,7 @@ type
     txtPROVINCIA_CLIENTE_ENVIO_PED: TcxDBTextEdit;
     txtCODIGO_POSTAL_CLIENTE_ENVIO_PED: TcxDBTextEdit;
     txtNOMBRE_PAI_CLIENTE_ENVIO_PED: TcxDBTextEdit;
+    btnElegirDireccionEnvio: TcxButton;
 
     // Totales
     lblTotalBases: TcxLabel;
@@ -261,6 +262,7 @@ type
                                                 AButtonIndex: Integer);
     procedure btnCODIGO_CLIPropertiesButtonClick(Sender: TObject;
                                                 AButtonIndex: Integer);
+    procedure btnElegirDireccionEnvioClick(Sender: TObject);
     procedure btnCODIGO_EMPPropertiesEditValueChanged(Sender: TObject);
     procedure cbbTarifaPedidoPropertiesChange(Sender: TObject);
     procedure btnCODIGO_CLIPropertiesEditValueChanged(Sender: TObject);
@@ -397,6 +399,9 @@ type
   public
     dmmPedidos: TdmPedidos;
     destructor Destroy; override;
+    // FZ-ISSUE-2502: otra pestaña (Albaranes) puede haber cambiado lo
+    // entregado del pedido que se está viendo.
+    procedure PestanaActivada; override;
     // El módulo de datos confirma el borrado con su propio mensaje: el
     // guardián no hace además la pregunta genérica (FZ-ISSUE-2271).
     function ContarHijosActivos: Integer; override;
@@ -431,17 +436,11 @@ uses
   inLibMsgArticulos, inLibMsgVentas, inLibMsgConfiguracion,
   inLibPermisosIntf,
   inMtoPedidosPresentacionArticuloVcl,
+  inLibDireccionesCliente, inMtoModalDireccionesCliente,
   // Composicion del puerto de persistencia del pivote (V2).
   UniDataPivoteVenta, UniDataVentasPantallaComposicion;
 
 {$R *.dfm}
-
-resourcestring
-  STituloBuscarArticulosLineasPedido =
-    'Búsqueda de Artículos en Líneas de Pedido';
-  STituloBuscarSkusPedido = 'SKUs del artículo %s';
-  STituloBuscarEmpresasPedido = 'Búsqueda de Empresas en Pedidos';
-  STituloBuscarClientesPedido = 'Búsqueda de Clientes en Pedidos';
 
 procedure ForceReferenceToClass(C: TClass); begin end;
 
@@ -813,11 +812,23 @@ begin
   end;
 end;
 
+procedure TfrmMtoPedidos.PestanaActivada;
+begin
+  inherited;
+  if Assigned(dmmPedidos) and dmmPedidos.RecargarPedidoSinCambios and
+     Assigned(FPivoteAlbaranar) then
+    FPivoteAlbaranar.RecargarYPublicar;
+end;
+
 procedure TfrmMtoPedidos.unqryLineasAfterOpenHook(DataSet: TDataSet);
 begin
   if Assigned(FOldLineasAfterOpen) then
     FOldLineasAfterOpen(DataSet);
   AsegurarModoEntradaLineas(False);
+  // Refrescar la ficha y volver a ella reabren las líneas cuando la
+  // cabecera ya ha avisado del cambio.
+  if FColsModoConstruido and (FModoEntradaSel <> mcsSku) then
+    dmmPedidos.DesempaquetarAtributosLineas;
   ActualizarLabelPrendas;
 end;
 
@@ -944,6 +955,21 @@ begin
       FBuscandoDatosCabecera := False;
     end;
   end;
+end;
+
+procedure TfrmMtoPedidos.btnElegirDireccionEnvioClick(Sender: TObject);
+var
+  sCliente: string;
+  rDireccion: TDireccionCliente;
+begin
+  inherited;
+  sCliente := Trim(dmmPedidos.unqryTablaG.FieldByName(
+    'CODIGO_CLI_PED').AsString);
+  if (sCliente = '') or (sCliente = '0') then
+    ShowMessage_fza(SAvisoPedidoSinClienteDireccion)
+  else if TfrmModalDireccionesCliente.Elegir(Self, sCliente,
+    rDireccion) then
+    dmmPedidos.CopiarDireccionEnvio(rDireccion);
 end;
 
 procedure TfrmMtoPedidos.DesactivarEnterAsTabEnCombo(
@@ -1494,6 +1520,7 @@ begin
   Result.Conexion := dmmPedidos.unqryTablaG.Connection;
   Result.Usuario := IdentidadSesion.Usuario;
   Result.SourceMaster := dsTablaG;
+  Result.SeguirDocumento := True;
   Result.SourceLineas := dmmPedidos.dsPedidosLineas;
   Result.FieldSerieMaster := 'SERIE_PED';
   Result.FieldNumeroMaster := 'NUMERO_PED';

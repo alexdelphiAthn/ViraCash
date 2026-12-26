@@ -93,10 +93,6 @@ uses
 
 {$R *.dfm}
 
-resourcestring
-  SVerSerieSku = 'Seleccione el artículo o SKU del lote (%d disponibles).';
-  SIndicarSerie = 'Introduzca un lote o número de serie.';
-
 const
   FORMATO_FECHA = 'dd/mm/yyyy';
   FORMATO_FECHA_HORA = 'dd/mm/yyyy hh:nn';
@@ -361,7 +357,7 @@ begin
   Result := Format(SResumenSerieArticulo, [AResultado.Articulo,
     AResultado.Descripcion, AResultado.Sku]);
   if AResultado.Articulos > 1 then
-    Result := Result + sLineBreak + Format(SVerSerieSku,
+    Result := Result + sLineBreak + Format(SInfoElegirSkuLoteSerie,
       [AResultado.Articulos]);
   Result := Result + sLineBreak + TextoUbicacionSerie(AResultado);
   sGarantia := TextoGarantia(AResultado);
@@ -429,7 +425,7 @@ begin
   edtSerie.Text := Trim(ASerie);
   LimpiarBusqueda(Self);
   if edtSerie.Text = '' then
-    lblResumen.Caption := SIndicarSerie
+    lblResumen.Caption := SInfoIntroducirLoteSerie
   else
     Consultar('');
 end;

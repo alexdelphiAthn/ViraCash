@@ -490,11 +490,14 @@ var
 begin
   RegistrarClaseBanda;
   for Banda := Low(TBanda) to High(TBanda) do
+    // FZ-ISSUE-2518: deshabilitada, para que al cerrar un formulario la VCL
+    // no active una de sus bandas: al destruirla, Windows pasaba delante la
+    // ventana de otro programa.
     if FVentanas[Banda] = 0 then
       FVentanas[Banda] := CreateWindowEx(WS_EX_LAYERED or
         WS_EX_TRANSPARENT or WS_EX_TOOLWINDOW or WS_EX_NOACTIVATE,
-        CLASE_BANDA, '', WS_POPUP, 0, 0, 0, 0, APropietario, 0,
-        HInstance, nil);
+        CLASE_BANDA, '', WS_POPUP or WS_DISABLED, 0, 0, 0, 0, APropietario,
+        0, HInstance, nil);
 end;
 
 procedure TResplandorBordesVentana.PintarBanda(ABanda: TBanda;

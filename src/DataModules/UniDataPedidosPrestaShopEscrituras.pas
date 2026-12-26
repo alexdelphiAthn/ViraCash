@@ -73,32 +73,8 @@ implementation
 
 uses
   System.SysUtils,
+  inLibMsgIntegraciones,
   UniDataImpuestosRepositorio;
-
-resourcestring
-  SErrorCrearServicioGastosTransporte =
-    'No se pudo crear el servicio GASTOS_T.';
-  SErrorArticuloGastosTransporteInactivo =
-    'El artículo GASTOS_T existe, pero está inactivo.';
-  SErrorCodigoGastosTransporteNoServicio =
-    'El código GASTOS_T ya existe y no es un servicio.';
-  SErrorServicioGastosTransporteIvaNoNormal =
-    'El servicio GASTOS_T debe tener IVA normal (tipo N).';
-  SErrorServicioGastosTransporteConVariaciones =
-    'El servicio GASTOS_T no puede tener variaciones.';
-  SErrorServicioGastosTransporteTrazable =
-    'El servicio GASTOS_T no puede ser trazable.';
-  SErrorCrearSkuGastosTransporte =
-    'No se pudo crear el SKU GASTOS_T.';
-  SErrorSkuGastosTransporteOtroArticulo =
-    'El SKU GASTOS_T ya está asociado a otro artículo.';
-  SErrorSkuGastosTransporteConVariacion =
-    'El SKU GASTOS_T debe ser un SKU simple, sin variación.';
-  SErrorSkuGastosTransporteInactivo =
-    'El SKU GASTOS_T existe, pero está inactivo.';
-  SErrorConfiguracionIvaPedidoPrestaShopNoEncontrada =
-    'No se encontró una configuración de IVA vigente para la empresa ' +
-    'en la fecha del pedido de PrestaShop.';
 
 function PorcentajeTipoIva(
   const ATipoIva: string;

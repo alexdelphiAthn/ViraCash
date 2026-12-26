@@ -34,11 +34,10 @@ type
 
 implementation
 
-{$R *.dfm}
+uses
+  inLibMsgComun;
 
-resourcestring
-  STituloGuiasGrid = 'Guías del grid';
-  SInfoFormularioGridGuias = 'Formulario: %s';
+{$R *.dfm}
 
 procedure TfrmModalGridGuias.CargarCamposMaster;
 var

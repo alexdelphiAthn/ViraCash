@@ -256,6 +256,7 @@ begin
   AddSuf('fza_reparaciones_medidas', 'RCMED');
   AddSuf('fza_clientes_medidas_valores', 'CMVAL');
   AddSuf('fza_clientes_medidas', 'CLMED');
+  AddSuf('fza_clientes_direcciones', 'CLDIR');
   AddSuf('fza_reparaciones_cambios_trabajo', 'RCTRA');
   AddSuf('fza_clientes_medidas_magnitudes', 'CMM');
   AddSuf('fza_codigos_barras',                  'CB');

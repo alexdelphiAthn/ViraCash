@@ -253,6 +253,11 @@ resourcestring
   SAvisoSinPartidasLinea =
     'No quedan partidas de %0:s con existencias en el almacén %1:s: no ' +
     'hay ningún lote que elegir.';
+  SAvisoLineaSinArticuloLote =
+    'Elija antes el artículo de la línea, con su talla y color si los tiene.';
+  SAvisoCodigoEnCantidadLote =
+    'Eso parece un código de barras, no una cantidad. Acepte o cancele ' +
+    'esta ventana y vuelva a leer la etiqueta.';
 
 implementation
 

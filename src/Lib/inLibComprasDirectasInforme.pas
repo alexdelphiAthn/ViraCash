@@ -161,10 +161,14 @@ begin
         Memo := TfrxMemoView(Objeto);
         Memo.DataField := '';
         Memo.AllowExpressions := False;
+        // FZ-ISSUE-2521: partida en dos líneas, la referencia no se veía.
+        Memo.WordWrap := False;
         if SameText(Memo.Name, 'MemoRefPrvV') then
           Memo.Text := 'Ref. prov.: ' + Referencia
         else
           Memo.Text := Referencia;
+        while (Memo.CalcWidth > Memo.Width) and (Memo.Font.Size > 6) do
+          Memo.Font.Size := Memo.Font.Size - 1;
       end;
     end;
   end;

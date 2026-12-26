@@ -63,13 +63,13 @@
       Properties.Buttons = <>
       Properties.OnChange = edtBuscarPropertiesChange
       TabOrder = 1
-      Width = 460
+      Width = 350
     end
     object chkVerTodos: TcxCheckBox
-      Left = 816
+      Left = 706
       Top = 16
       Hint = 'Muestra tambi'#233'n operaciones canceladas, anuladas y rectificadas por sustituci'#243'n'
-      Caption = 'Ver todos'
+      Caption = 'Ver anuladas y canceladas'
       ParentShowHint = False
       Properties.OnChange = chkVerTodosPropertiesChange
       ShowHint = True
@@ -89,7 +89,7 @@
       Width = 190
     end
     object btnRefrescar: TcxButton
-      Left = 764
+      Left = 654
       Top = 14
       Width = 32
       Height = 28

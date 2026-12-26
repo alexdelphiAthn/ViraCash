@@ -94,9 +94,6 @@ end;
 
 {$R *.dfm}
 
-resourcestring
-  STituloRegistrarCobroEfectoVenta = 'Efecto %d - pendiente %.2f';
-
 procedure ForceReferenceToClass(C: TClass); begin end;
 
 function TfrmMtoEfectosVenta.PuedeAccionMto(
@@ -106,13 +103,6 @@ begin
 end;
 
 procedure TfrmMtoEfectosVenta.btnEditarVencimientoClick(Sender: TObject);
-resourcestring
-  STitulo = 'Editar vencimiento del efecto';
-  SFecha = 'Vencimiento';
-  SReferencia = 'Referencia del documento';
-  SDatosInvalidos = 'Indique una fecha válida y hasta 100 caracteres.';
-  SNoPendiente = 'Seleccione un efecto pendiente, sin cobro ni remesa.';
-  SModificado = 'El efecto ha cambiado o ya no es editable. Revíselo.';
 var
   Datos: TDataSet;
   Valores: array[0..1] of string;
@@ -125,24 +115,26 @@ begin
       not SameText(Datos.FieldByName('ESTADO_EFV').AsString, 'PENDIENTE') or
       (Datos.FieldByName('IMPORTE_COBRADO_EFV').AsCurrency <> 0) or
       (Datos.FieldByName('NUMERO_REMV_EFV').AsString <> '') then
-      ShowMessage_fza(SNoPendiente)
+      ShowMessage_fza(SAvisoEfectoVentaNoPendiente)
     else
     begin
       Valores[0] := Datos.FieldByName('FECHA_VENCIMIENTO_EFV').AsString;
       Valores[1] := Datos.FieldByName('REFERENCIA_DOCUMENTO_EFV').AsString;
-      if InputQuery(STitulo, [SFecha, SReferencia], Valores,
+      if InputQuery(STituloEditarVencimientoEfectoVenta,
+        [SCaptionFechaVencimientoEfectoVenta, SCaptionReferenciaEfectoVenta],
+        Valores,
         function(const Val: array of string): Boolean
         begin
           Result := TryStrToDate(Val[0], Fecha) and
             (Fecha >= EncodeDate(1000, 1, 1)) and (Length(Val[1]) <= 100);
           if not Result then
-            ShowMessage_fza(SDatosInvalidos);
+            ShowMessage_fza(SAvisoDatosVencimientoEfectoVenta);
         end) then
       begin
         if Datos.State = dsEdit then
           Datos.Cancel;
         if not dmmEfectosVenta.EditarVencimiento(Fecha, Trim(Valores[1])) then
-          ShowMessage_fza(SModificado);
+          ShowMessage_fza(SAvisoEfectoVentaModificado);
       end;
     end;
   end;

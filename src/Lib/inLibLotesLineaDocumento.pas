@@ -1068,10 +1068,11 @@ var
   sCodigo: string;
 begin
   sArticulo := TextoCampo(ALinea, FConfig.Campos.Articulo);
-  if Assigned(FConfig.Lectura) and
-     Assigned(FConfig.Repositorio) and Assigned(FConfig.Selector) and
-     (sArticulo <> '') and (TextoCampo(ALinea, FConfig.Campos.Sku) <> '')
-  then
+  // El botón «…» no puede quedarse callado (FZ-ISSUE-2275).
+  if (sArticulo = '') or (TextoCampo(ALinea, FConfig.Campos.Sku) = '') then
+    FConfig.Avisar(SAvisoLineaSinArticuloLote)
+  else if Assigned(FConfig.Lectura) and
+     Assigned(FConfig.Repositorio) and Assigned(FConfig.Selector) then
   begin
     rTrazabilidad := FConfig.Lectura.Leer(sArticulo);
     if FConfig.PermitirLoteEnSalida and FConfig.Activacion.Lotes and
@@ -1099,7 +1100,9 @@ begin
         FConfig.Avisar(Format(SAvisoSinPartidasLinea,
           [TextoCampo(ALinea, FConfig.Campos.Sku),
            ADocumento.CodigoAlmacen]));
-    end;
+    end
+    else if not RequiereLote(oModo) then
+      FConfig.Avisar(SAvisoArticuloSinTrazabilidad);
     FPendientes := [];
     if RequiereLote(oModo) then
     begin

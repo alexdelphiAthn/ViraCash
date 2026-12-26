@@ -64,16 +64,10 @@ type
 implementation
 
 uses
-  inLibMsgCaja,
+  inLibMsgCaja, inLibMsgFacturas,
   inLibPersonalizarExcel, inLibInformeTabularExcel, inLibHojaCalculoDevEx;
 
 {$R *.dfm}
-
-resourcestring
-  SIdProformaNoValido =
-    'No se ha indicado una proforma interna válida para imprimir.';
-  SFormatoNombreArchivoProforma =
-    'Proforma_%s_%s_%s';
 
 function SanearNombreArchivo(const AOriginal: string): string;
 var

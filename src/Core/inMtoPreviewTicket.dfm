@@ -97,6 +97,7 @@
     end
   end
   object SaveDialog1: TSaveDialog
+    Options = [ofOverwritePrompt, ofHideReadOnly, ofEnableSizing]
     Left = 344
     Top = 560
   end

@@ -134,25 +134,6 @@ uses
   inLibTrazabilidad, inLibPosicionFormulario, inLibPlantillasTicketTexto,
   inLibMsgConfiguracion;
 
-resourcestring
-  SNumeroCajaInvalido = 'Escriba un número entero válido para «%s».';
-  SNumeroCajaNegativo = '«%s» no admite un número negativo.';
-  SNumeroCajaIntervalo = '«%s» admite valores entre %d y %d.';
-  SPreguntaGuardarAlCerrarCaja =
-    '¿Desea guardar los cambios de los parámetros de Caja antes de cerrar?';
-  SCanjeEmpresa = 'Esta empresa (TODOS)';
-  SCanjeAlmacen = 'Este almacén (ALMACEN)';
-  SCanjeCaja = 'Esta caja (CAJA)';
-  SCanjeGrupo = 'Todas las empresas (GRUPO)';
-  SCanjeVales = 'Canjear vales de';
-  SDiasVale = 'Días de validez (si se activa la caducidad)';
-  SCaducidadInactiva =
-    'La caducidad por defecto está desactivada. Los días indicados ' +
-    'solo se aplican si activa «Caducidad por defecto en vale».';
-  SMotorVistaPrevia = 'DEBUG (vista previa sin imprimir)';
-  SDescripcionPersonalizacionParametrosCaja =
-    'Personalización Parámetros Caja';
-
 function TextoParaCaja(const ANombre, AValor: string): string;
 begin
   Result := AValor;

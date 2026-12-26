@@ -54,9 +54,6 @@ uses
   inLibMensajesVcl,
   Vcl.Dialogs, inLibMsgComun, inLibMsgVentas;
 
-resourcestring
-  STituloDatosSepaRemesa = 'Datos SEPA de la remesa';
-
 function LimpiarValorSepa(const AValor: string): string;
 begin
   Result := UpperCase(Trim(AValor));

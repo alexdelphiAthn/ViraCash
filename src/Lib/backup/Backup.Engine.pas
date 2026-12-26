@@ -18,6 +18,7 @@ interface
 uses
   Core_Interfaces, Backup.Types, System.Classes,
   System.SysUtils, System.StrUtils, System.Diagnostics,
+  System.RegularExpressions,
   inLibBackupPersistenciaIntf;
 
 type
@@ -50,6 +51,22 @@ type
     ReversionParcial: Boolean;
   end;
 
+  // Lee línea a línea sin perder el salto con el que acaba cada una.
+  TLectorLineasSql = class
+  private
+    FLector: TStreamReader;
+    FBuffer: TCharArray;
+    FPosicion: Integer;
+    FLeidos: Integer;
+    function HayCaracter: Boolean;
+  public
+    constructor Create(AFlujo: TStream);
+    destructor Destroy; override;
+    function LeerLinea(out ALinea, ASalto: string): Boolean;
+    // Lee el tramo siguiente sin usarlo; False al acabar el archivo.
+    function SaltarTramo: Boolean;
+  end;
+
   TEjecutorRestauracionSQL = class
   private
     FPersistencia: IPersistenciaRestauracionBackup;
@@ -71,6 +88,7 @@ type
     FUltimaPosicionNotificada: Int64;
     FPrimerError: string;
     FIndicesDiferidos: TStringList;
+    FEsCopia: Boolean;
     FEsCopiaViraCash: Boolean;
     FCopiaViraCashConMarcadores: Boolean;
     FFinCopiaViraCashDetectado: Boolean;
@@ -88,8 +106,9 @@ type
     procedure DetectarCabeceraCopiaViraCash(const ALinea: string);
     procedure DetectarFinCopiaViraCash(const ALinea: string);
     procedure NotificarProgreso(AForzar: Boolean = False);
-    procedure ProcesarLectura(ALector: TStreamReader);
-    procedure ProcesarLinea(const ALinea: string);
+    procedure ProcesarLectura(ALector: TLectorLineasSql);
+    procedure ProcesarLinea(const ALinea, ASalto: string);
+    function SaltoEnCadena(const ASalto: string): string;
     procedure ProcesarComentarioBloque(
       const ALinea: string; var AIndice: Integer);
     procedure ProcesarCadena(
@@ -149,9 +168,13 @@ type
       AOnProgreso: TProgresoRestauracionBackupEvent;
       ALog: TStrings;
       ABytesEntreConfirmaciones: Int64 = 64 * 1024 * 1024);
+    // Falla si el archivo tiene bytes que no son texto. Se llama antes de
+    // Ejecutar, para no empezar a cambiar la base (FZ-ISSUE-2594).
+    procedure ComprobarTextoLegible(AFlujo: TStream);
     procedure Ejecutar(AFlujo: TStream);
     property SentenciasEjecutadas: Integer read FSentenciasEjecutadas;
     property Errores: Integer read FErrores;
+    property EsCopia: Boolean read FEsCopia write FEsCopia;
     property PrimerError: string read FPrimerError;
   end;
 
@@ -198,6 +221,11 @@ type
 
 function CrearFabricaPersistenciaBackupPredeterminada:
   IFabricaPersistenciaBackup;
+
+// Quita DEFINER=<cuenta> de la cabecera de una vista, rutina, disparador o
+// evento. Entiende la forma normal y la de mysqldump y mariadb-dump, que
+// la parte en comentarios ejecutables: /*!50017 DEFINER=...*/.
+function SentenciaSinPropietario(const ASentencia: string): string;
 
 implementation
 
@@ -302,6 +330,46 @@ begin
   end;
 end;
 
+function SentenciaSinPropietario(const ASentencia: string): string;
+const
+  CARACTERES_CABECERA = 2048;
+  SEPARADOR = '(?:\s|/\*M?!\d*|\*/)';
+  PARTE_CUENTA =
+    '(?:`(?:``|[^`])*`|' +
+    '''(?:''''|\\.|[^''\\])*''|' +
+    '"(?:""|\\.|[^"\\])*"|' +
+    '[A-Z0-9_$%.\-]+)';
+  PATRON =
+    '\A' + SEPARADOR + '*CREATE' + SEPARADOR + '+' +
+    '(?:OR' + SEPARADOR + '+REPLACE' + SEPARADOR + '+)?' +
+    '(?:ALGORITHM\s*=\s*(?:UNDEFINED|MERGE|TEMPTABLE)' + SEPARADOR + '+)?' +
+    '(?<propietario>DEFINER\s*=\s*' +
+    '(?:CURRENT_(?:USER|ROLE)(?:\s*\(\s*\))?|' +
+    PARTE_CUENTA + '(?:\s*@\s*' + PARTE_CUENTA + ')?))' +
+    '(?=' + SEPARADOR + '+' +
+    '(?:SQL\s+SECURITY\s+(?:DEFINER|INVOKER)' + SEPARADOR + '+)?' +
+    '(?:AGGREGATE' + SEPARADOR + '+)?' +
+    '(?:VIEW|PROCEDURE|FUNCTION|TRIGGER|EVENT|PACKAGE)\b)';
+var
+  oCoincidencia: TMatch;
+  oPropietario: TGroup;
+  sCabecera: string;
+begin
+  Result := ASentencia;
+  // Los datos pasan por aquí: solo se mira el principio, y con la
+  // expresión solo si puede haber un propietario.
+  sCabecera := Copy(ASentencia, 1, CARACTERES_CABECERA);
+  if ContainsText(sCabecera, 'DEFINER') then
+  begin
+    oCoincidencia := TRegEx.Match(sCabecera, PATRON, [roIgnoreCase]);
+    if oCoincidencia.Success then
+    begin
+      oPropietario := oCoincidencia.Groups['propietario'];
+      Delete(Result, oPropietario.Index, oPropietario.Length);
+    end;
+  end;
+end;
+
 function EsComentarioEjecutableInicial(
   const ASentencia: string): Boolean;
 var
@@ -381,6 +449,22 @@ begin
   end;
 end;
 
+procedure TEjecutorRestauracionSQL.ComprobarTextoLegible(AFlujo: TStream);
+var
+  iInicio: Int64;
+  oLector: TLectorLineasSql;
+begin
+  iInicio := AFlujo.Position;
+  oLector := TLectorLineasSql.Create(AFlujo);
+  try
+    while oLector.SaltarTramo do
+      ComprobarCancelacion;
+  finally
+    FreeAndNil(oLector);
+  end;
+  AFlujo.Position := iInicio;
+end;
+
 procedure TEjecutorRestauracionSQL.Inicializar(AFlujo: TStream);
 begin
   FFlujo := AFlujo;
@@ -410,7 +494,7 @@ begin
   begin
     FLog.Add(
       ' -- El DDL de MariaDB puede confirmar cambios de forma implícita;');
-    FLog.Add(' -- la restauración no promete rollback transaccional.');
+    FLog.Add(' -- si algo falla, lo ya ejecutado puede no deshacerse.');
   end;
 end;
 
@@ -553,17 +637,25 @@ begin
     (Copy(ALinea, AIndice, Length(FDelimitador)) = FDelimitador);
 end;
 
+// Solo cuenta el principio: los datos y las rutinas también pueden llevar
+// escritas las palabras CREATE y VIEW (FZ-ISSUE-2552).
 function TEjecutorRestauracionSQL.EsCreacionVista(
   const ASentencia: string): Boolean;
 var
-  sSentencia: string;
+  iVista: Integer;
+  sInicio: string;
 begin
-  sSentencia := UpperCase(ASentencia);
-  sSentencia := StringReplace(sSentencia, #13, ' ', [rfReplaceAll]);
-  sSentencia := StringReplace(sSentencia, #10, ' ', [rfReplaceAll]);
-  Result :=
-    (Pos('CREATE ', sSentencia) > 0) and
-    (Pos(' VIEW ', sSentencia) > 0);
+  sInicio := UpperCase(Copy(
+    QuitarComentariosInicialesNoEjecutables(ASentencia), 1, 512));
+  sInicio := StringReplace(sInicio, #13, ' ', [rfReplaceAll]);
+  sInicio := StringReplace(sInicio, #10, ' ', [rfReplaceAll]);
+  sInicio := StringReplace(sInicio, #9, ' ', [rfReplaceAll]);
+  // mysqldump la escribe como /*!50001 CREATE ... VIEW ...
+  if StartsText('/*!', sInicio) then
+    sInicio := Copy(sInicio, Pos(' ', sInicio) + 1, MaxInt);
+  iVista := Pos(' VIEW ', sInicio);
+  Result := StartsText('CREATE ', sInicio) and (iVista > 0) and
+    (Pos('(', Copy(sInicio, 1, iVista)) = 0);
 end;
 
 function TEjecutorRestauracionSQL.EsInsercionDatos(
@@ -741,7 +833,11 @@ end;
 procedure TEjecutorRestauracionSQL.ProcesarCadena(
   const ALinea: string; var AIndice: Integer);
 begin
-  FSentencia.Append(ALinea[AIndice]);
+  // Una barra al final de la línea solo protege el salto: no se envía junto
+  // al salto escrito como \r o \n.
+  if (ALinea[AIndice] <> '\') or (AIndice < Length(ALinea)) or
+     (FDelimitador <> ';') then
+    FSentencia.Append(ALinea[AIndice]);
   if (ALinea[AIndice] = '\') and (AIndice < Length(ALinea)) then
   begin
     FSentencia.Append(ALinea[AIndice + 1]);
@@ -822,8 +918,22 @@ begin
   end;
 end;
 
+// FZ-ISSUE-2506: dentro de un texto el salto es parte del dato. Al enviar la
+// sentencia, UniDAC convierte todos los saltos en CR+LF; escritos como \r y
+// \n llegan los que había. El cuerpo de las rutinas, que usa otro
+// delimitador, se guarda como texto y no se toca.
+function TEjecutorRestauracionSQL.SaltoEnCadena(
+  const ASalto: string): string;
+begin
+  Result := ASalto;
+  if (FDelimitador = ';') and (FCaracterCadena <> '`') then
+    Result := StringReplace(
+      StringReplace(ASalto, #13, '\r', [rfReplaceAll]),
+      #10, '\n', [rfReplaceAll]);
+end;
+
 procedure TEjecutorRestauracionSQL.ProcesarLinea(
-  const ALinea: string);
+  const ALinea, ASalto: string);
 var
   bFinalizarLinea: Boolean;
   iIndice: Integer;
@@ -845,10 +955,10 @@ begin
       bFinalizarLinea := ProcesarContenidoNormal(ALinea, iIndice);
     end;
   end;
-  if FSentencia.Length > 0 then
-  begin
+  if FEnCadena then
+    FSentencia.Append(SaltoEnCadena(ASalto))
+  else if FSentencia.Length > 0 then
     FSentencia.AppendLine;
-  end;
 end;
 
 procedure TEjecutorRestauracionSQL.NormalizarColaciones;
@@ -884,6 +994,7 @@ procedure TEjecutorRestauracionSQL.EjecutarEnPersistencia(
 var
   oReloj: TStopwatch;
   sResumen: string;
+  sSentencia: string;
 begin
   ComprobarCancelacion;
   if AContabilizar then
@@ -892,7 +1003,14 @@ begin
   try
     if EsCreacionVista(ASentencia) then
       NormalizarColaciones;
-    FPersistencia.EjecutarSentencia(ASentencia);
+    // FZ-ISSUE-2585: una copia de mysqldump pone cada rutina a nombre de
+    // quien la hizo. Una cuenta sin permisos generales no puede, y la
+    // recuperación se paraba con la base ya reemplazada. Las copias de
+    // ViraCash tampoco lo llevan. Un script se ejecuta como está escrito.
+    sSentencia := ASentencia;
+    if FEsCopia then
+      sSentencia := SentenciaSinPropietario(ASentencia);
+    FPersistencia.EjecutarSentencia(sSentencia);
     if AContabilizar and Assigned(FLog) and
        ((FSentenciasEjecutadas mod 250) = 0) then
     begin
@@ -1158,16 +1276,76 @@ begin
   FTieneContenidoEjecutable := False;
 end;
 
+constructor TLectorLineasSql.Create(AFlujo: TStream);
+const
+  CARACTERES_POR_LECTURA = 32768;
+begin
+  inherited Create;
+  FLector := TStreamReader.Create(AFlujo, TEncoding.UTF8, True);
+  SetLength(FBuffer, CARACTERES_POR_LECTURA);
+end;
+
+destructor TLectorLineasSql.Destroy;
+begin
+  FreeAndNil(FLector);
+  inherited Destroy;
+end;
+
+function TLectorLineasSql.HayCaracter: Boolean;
+begin
+  if FPosicion >= FLeidos then
+  begin
+    FPosicion := 0;
+    FLeidos := FLector.Read(FBuffer, 0, Length(FBuffer));
+  end;
+  Result := FPosicion < FLeidos;
+end;
+
+function TLectorLineasSql.SaltarTramo: Boolean;
+begin
+  Result := HayCaracter;
+  FPosicion := FLeidos;
+end;
+
+function TLectorLineasSql.LeerLinea(out ALinea, ASalto: string): Boolean;
+var
+  iInicio: Integer;
+  sTramo: string;
+begin
+  ALinea := '';
+  ASalto := '';
+  Result := HayCaracter;
+  while (ASalto = '') and HayCaracter do
+  begin
+    iInicio := FPosicion;
+    while (FPosicion < FLeidos) and
+          not CharInSet(FBuffer[FPosicion], [#10, #13]) do
+      Inc(FPosicion);
+    SetString(sTramo, PChar(@FBuffer[iInicio]), FPosicion - iInicio);
+    ALinea := ALinea + sTramo;
+    if FPosicion < FLeidos then
+    begin
+      ASalto := FBuffer[FPosicion];
+      Inc(FPosicion);
+      if (ASalto = #13) and HayCaracter and (FBuffer[FPosicion] = #10) then
+      begin
+        ASalto := #13#10;
+        Inc(FPosicion);
+      end;
+    end;
+  end;
+end;
+
 procedure TEjecutorRestauracionSQL.ProcesarLectura(
-  ALector: TStreamReader);
+  ALector: TLectorLineasSql);
 var
   sLinea: string;
   sNuevoDelimitador: string;
+  sSalto: string;
 begin
-  while not ALector.EndOfStream do
+  while ALector.LeerLinea(sLinea, sSalto) do
   begin
     ComprobarCancelacion;
-    sLinea := ALector.ReadLine;
     Inc(FLineasLeidas);
     DetectarCabeceraCopiaViraCash(sLinea);
     DetectarFinCopiaViraCash(sLinea);
@@ -1181,7 +1359,7 @@ begin
     else if not ((FSentencia.Length = 0) and
                  EsLineaIgnorable(sLinea)) then
     begin
-      ProcesarLinea(sLinea);
+      ProcesarLinea(sLinea, sSalto);
     end;
     NotificarProgreso;
   end;
@@ -1189,7 +1367,8 @@ end;
 
 procedure TEjecutorRestauracionSQL.Ejecutar(AFlujo: TStream);
 var
-  oLector: TStreamReader;
+  oLector: TLectorLineasSql;
+  sFinal: string;
 begin
   if not Assigned(AFlujo) then
   begin
@@ -1205,7 +1384,7 @@ begin
     FIndicesDiferidos := TStringList.Create;
     FSavepointsActivos := TStringList.Create;
     FSentencia := TStringBuilder.Create;
-    oLector := TStreamReader.Create(AFlujo, TEncoding.UTF8, True);
+    oLector := TLectorLineasSql.Create(AFlujo);
     try
       NotificarProgreso(True);
       ProcesarLectura(oLector);
@@ -1235,9 +1414,11 @@ begin
       NotificarProgreso(True);
       if Assigned(FLog) then
       begin
-        FLog.Add(Format(
-          ' -- Restauración SQL completada. Sentencias ejecutadas: %d',
-          [FSentenciasEjecutadas]));
+        sFinal := ' -- Script completado. Sentencias ejecutadas: %d';
+        if FEsCopia or FEsCopiaViraCash then
+          sFinal :=
+            ' -- Restauración SQL completada. Sentencias ejecutadas: %d';
+        FLog.Add(Format(sFinal, [FSentenciasEjecutadas]));
       end;
     finally
       FreeAndNil(oLector);

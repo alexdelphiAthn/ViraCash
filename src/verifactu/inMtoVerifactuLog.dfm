@@ -24,7 +24,7 @@
             object cxGrdDBTabPrinTIPO_EVENTO_LOG: TcxGridDBColumn
               Caption = 'Tipo'
               DataBinding.FieldName = 'TIPO_EVENTO_LOG'
-              Width = 60
+              Width = 170
             end
             object cxGrdDBTabPrinDESCRIPCION_LOG: TcxGridDBColumn
               Caption = 'Evento'

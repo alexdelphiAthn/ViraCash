@@ -65,7 +65,10 @@ type
     FConsultaHistorico: IConsultaCambioArticuloColorHistorico;
     FUsuario: string;
     function ConfirmarCambio(
-      const ATipo, AOrigen, ADestino: string): Boolean;
+      const ATipo, AOrigen, ADestino, AAvisoFusion: string): Boolean;
+    function AvisoFusion(
+      const ACodigo: string;
+      AEsArticulo: Boolean): string;
     function ConfirmarFusionArticulo(
       const AOrigen, ADestino: string): Boolean;
     function ConfirmarFusionColor(
@@ -87,6 +90,7 @@ type
       const AFicha: TFichaCodigoCambio;
       AEsArticulo: Boolean): string;
     procedure MostrarFichas;
+    function CodigoConDescripcion(const ACodigo: string): string;
     function MensajeResultado(
       const AResultado: TResultadoCambioArticuloColor): string;
     function TipoMensajeResultado(
@@ -124,7 +128,8 @@ begin
     Format(SPreguntaFusionarArticulo, [ADestino, AOrigen]),
     mtWarning,
     [mbYes, mbNo],
-    0) = mrYes;
+    0,
+    mbNo) = mrYes;
 end;
 
 function TfrmModalCambioArticuloColor.ConfirmarFusionColor(
@@ -134,7 +139,8 @@ begin
     Format(SPreguntaFusionarColor, [ADestino, AOrigen]),
     mtWarning,
     [mbYes, mbNo],
-    0) = mrYes;
+    0,
+    mbNo) = mrYes;
 end;
 
 class procedure TfrmModalCambioArticuloColor.Ejecutar(
@@ -169,8 +175,25 @@ begin
   Position := poMainFormCenter;
 end;
 
+// Vacío si el código nuevo está libre. Uno desactivado no llega aquí.
+function TfrmModalCambioArticuloColor.AvisoFusion(
+  const ACodigo: string;
+  AEsArticulo: Boolean): string;
+begin
+  Result := '';
+  if AEsArticulo then
+  begin
+    if FServicio.ConsultarArticulo(ACodigo).EsActivo then
+      Result := Format(SAvisoCambioArticuloFusiona, [ACodigo]);
+  end
+  else if FServicio.ConsultarColor(ACodigo).EsActivo then
+    Result := Format(SAvisoCambioColorFusiona, [ACodigo]);
+  if Result <> '' then
+    Result := sLineBreak + sLineBreak + Result;
+end;
+
 function TfrmModalCambioArticuloColor.ConfirmarCambio(
-  const ATipo, AOrigen, ADestino: string): Boolean;
+  const ATipo, AOrigen, ADestino, AAvisoFusion: string): Boolean;
 var
   sPregunta: string;
 begin
@@ -180,10 +203,11 @@ begin
   if SameText(ATipo, STipoColorCambio) then
     sPregunta := sPregunta + SAdvertenciaCambioColor;
   Result := MessageDlg_fza(
-    sPregunta,
+    sPregunta + AAvisoFusion,
     mtConfirmation,
     [mbYes, mbNo],
-    0) = mrYes;
+    0,
+    mbNo) = mrYes;
 end;
 
 function TfrmModalCambioArticuloColor.MensajeReparo(
@@ -314,6 +338,18 @@ begin
     MostrarFichas;
 end;
 
+// «ZQ139A - Zapato de salón»: lo que se cambia, sin dudas.
+function TfrmModalCambioArticuloColor.CodigoConDescripcion(
+  const ACodigo: string): string;
+var
+  sDescripcion: string;
+begin
+  Result := ACodigo;
+  sDescripcion := FServicio.ConsultarArticulo(ACodigo).Descripcion;
+  if sDescripcion <> '' then
+    Result := Result + ' - ' + sDescripcion;
+end;
+
 procedure TfrmModalCambioArticuloColor.CambiarArticulo;
 var
   oResultado: TResultadoCambioArticuloColor;
@@ -325,7 +361,9 @@ begin
   if EsCorrectoAntesDePreguntar(
        FServicio.ComprobarArticulo(sAnterior, sNuevo),
        txtArticuloAntiguo, txtArticuloNuevo, True) and
-     ConfirmarCambio(STipoArticuloCambio, sAnterior, sNuevo) then
+     ConfirmarCambio(STipoArticuloCambio,
+       CodigoConDescripcion(sAnterior), CodigoConDescripcion(sNuevo),
+       AvisoFusion(sNuevo, True)) then
   begin
     try
       Screen.Cursor := crHourGlass;
@@ -375,7 +413,8 @@ begin
   if EsCorrectoAntesDePreguntar(
        FServicio.ComprobarColor(sAnterior, sNuevo),
        txtColorAntiguo, txtColorNuevo, False) and
-     ConfirmarCambio(STipoColorCambio, sAnterior, sNuevo) then
+     ConfirmarCambio(STipoColorCambio, sAnterior, sNuevo,
+       AvisoFusion(sNuevo, False)) then
   begin
     try
       Screen.Cursor := crHourGlass;

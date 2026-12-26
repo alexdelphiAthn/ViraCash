@@ -283,46 +283,9 @@ uses
   Vcl.Dialogs, System.UITypes, inLibMsgCaja;
 
 resourcestring
-  SErrorDejarCuentaSinClienteAsignado =
-    'No se puede dejar en cuenta sin cliente asignado.';
-  SErrorClienteNoPermiteDejarCuenta =
-    'El cliente no tiene permitido dejar cantidades en cuenta.';
-  SErrorLimiteCreditoExcedido =
-    'Límite de crédito excedido.' + sLineBreak +
-    'Deuda actual: %m' + sLineBreak +
-    'Nueva deuda: %m' + sLineBreak +
-    'Límite: %m';
-  SErrorImporteValeNoPositivo =
-    'El importe del vale no puede ser cero o menor que cero.';
-  SErrorDejarImporteCuentaSinCliente =
-    'No se puede dejar importe en cuenta sin cliente.';
-  SErrorClienteNoPermiteImporteCuenta =
-    'El cliente no permite dejar cantidades en cuenta.';
   SErrorValeNoDisponible =
     'El vale introducido (%s) no existe en la base de datos o ha sido ' +
     'recogido o anulado.';
-  SErrorDevolucionIncompleta =
-    'Devolución incompleta. Falta por devolver al cliente: %m';
-  SErrorDevolucionExcesiva =
-    'Se devuelve más de lo debido. Sobran: %m';
-  SErrorDevolucionExcesivaVale =
-    'Se devuelve más de lo debido. Sobran: %m' + sLineBreak +
-    'Lo pagado con vale en el ticket de origen (%m) se devuelve en vale.';
-  SErrorPagoNoIndicado = 'No se ha indicado ningún pago.';
-  SErrorApartadoSinEntregaCuenta =
-    'Para apartar prendas el cliente tiene que dejar algo a cuenta.';
-  SErrorApartadoSinContacto =
-    'Indique el nombre de quien aparta las prendas.';
-  SAdvertenciaCobroIncompleto =
-    'Cobro incompleto. Pendiente: %m' + sLineBreak +
-    'Para dejar el pendiente en cuenta, pulse A cuenta / crédito (F7).';
-  SErrorLimitePagoEfectivo =
-    'No se puede cobrar en efectivo %m.' + sLineBreak + sLineBreak +
-    'La Ley 7/2012 (art. 7, en la redacción de la Ley 11/2021) prohíbe ' +
-    'pagar en efectivo operaciones de %m o más cuando una de las partes ' +
-    'es empresario o profesional.' + sLineBreak + sLineBreak +
-    'El efectivo en euros no puede llegar a %m: cobre el resto (%m como ' +
-    'mínimo) con tarjeta, transferencia u otra forma de pago.';
 
 const
   // Límite legal de pago en efectivo (Ley 7/2012, art. 7): se prohíben los
