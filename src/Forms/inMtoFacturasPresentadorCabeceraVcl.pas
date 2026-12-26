@@ -233,6 +233,8 @@ begin
     else if FContexto.Cabecera.DataSet.State = dsEdit then
       Situacion.Edicion := ecfEditando;
     Controles := CalcularControlesCabeceraFactura(Situacion);
+    FContexto.Numero.Enabled := Controles.NumeroSerieEditables;
+    FContexto.Serie.Enabled := Controles.NumeroSerieEditables;
     FContexto.Numero.Properties.ReadOnly :=
       not Controles.NumeroSerieEditables;
     FContexto.Serie.Properties.ReadOnly :=

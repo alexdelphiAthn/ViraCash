@@ -120,6 +120,8 @@ type
     function IntervalosCorrectos: Boolean;
     function ConfirmarCambiosPendientes(const APregunta: string): Boolean;
     procedure SeleccionarAmbitoSinEvento(AIndice: Integer);
+    procedure InspectorAntesEditar(Sender: TObject;
+      Item: TJvCustomInspectorItem; Edit: TCustomEdit);
     procedure InspectorAntesCrearItem(Sender: TObject;
       Data: TJvCustomInspectorData;
       var ItemClass: TJvInspectorItemClass);
@@ -289,12 +291,47 @@ type
   // Undo devuelve al editor en línea el valor vigente del parámetro.
   TItemInspectorAcceso = class(TJvCustomInspectorItem);
 
+  TInspectorDatoPrivado = class(TJvInspectorStringItem)
+  private
+    FDibujando: Boolean;
+  protected
+    function GetDisplayValue: string; override;
+  public
+    procedure DrawValue(const ACanvas: TCanvas); override;
+  end;
+
   // FZ-ISSUE-2515: enseña el modo traducido y guarda el valor de siempre.
   TInspectorModoPrecio = class(TJvInspectorStringItem)
   protected
     function GetDisplayValue: string; override;
     procedure SetDisplayValue(const Value: string); override;
   end;
+
+function TInspectorDatoPrivado.GetDisplayValue: string;
+begin
+  // JVCL usa DisplayValue también para cargar y deshacer en el editor.
+  Result := inherited GetDisplayValue;
+  if (FDibujando or not Editing) and (Result <> '') then
+    Result := '********';
+end;
+
+procedure TInspectorDatoPrivado.DrawValue(const ACanvas: TCanvas);
+begin
+  FDibujando := True;
+  try
+    inherited;
+  finally
+    FDibujando := False;
+  end;
+end;
+
+procedure TfrmMtoAppParam.InspectorAntesEditar(Sender: TObject;
+  Item: TJvCustomInspectorItem; Edit: TCustomEdit);
+begin
+  // Antes de que JVCL haga visible el editor y le asigne el valor.
+  if (Item is TInspectorDatoPrivado) and (Edit is TEdit) then
+    TEdit(Edit).PasswordChar := '*';
+end;
 
 function TInspectorModoPrecio.GetDisplayValue: string;
 begin
@@ -346,7 +383,11 @@ begin
   if SameText(Data.Name, PARAMETRO_DEGRADADO_BORDES) then
     ItemClass := TInspectorDegradadoBordes
   else if SameText(Data.Name, PARAMETRO_MARGEN_TARIFAS_COEFICIENTE) then
-    ItemClass := TInspectorModoPrecio;
+    ItemClass := TInspectorModoPrecio
+  else if SameText(Data.Name, 'appPrestaShopApiKey') or
+          SameText(Data.Name, 'appPrestaShopUrl') or
+          SameText(Data.Name, 'appPrestaShopClaveListasRegalos') then
+    ItemClass := TInspectorDatoPrivado;
 end;
 
 function TfrmMtoAppParam.DescripcionParametroInspector(
@@ -562,6 +603,7 @@ begin
   AplicarPintorSkin(JvInspector1, JvInspectorDotNETPainter1);
   JvInspector1.OnItemEdit := InspectorItemEdit;
   JvInspector1.BeforeItemCreate := InspectorAntesCrearItem;
+  JvInspector1.BeforeEdit := InspectorAntesEditar;
   JvInspector1.OnItemValueChanged := InspectorItemValueChanged;
   JvInspector1.OnItemValueChanging := ValidarNumero;
   JvInspector1.ShowHint := True;
@@ -743,6 +785,7 @@ end;
 procedure TfrmMtoAppParam.FormDestroy(Sender: TObject);
 begin
   FCargandoParametros := True;
+  JvInspector1.BeforeEdit := nil;
   JvInspector1.OnItemValueChanged := nil;
   JvInspector1.OnItemValueChanging := nil;
   JvInspector1.Root.Clear;
@@ -1814,8 +1857,11 @@ begin
   sValor := ValorInspectorParaGuardar(AItem);
   EsCambioReal := True;
   if FValoresOriginales.ContainsKey(AItem.Name) then
-    EsCambioReal := not SameText(
-      FValoresOriginales[AItem.Name], sValor);
+    if AItem is TInspectorDatoPrivado then
+      EsCambioReal := FValoresOriginales[AItem.Name] <> sValor
+    else
+      EsCambioReal := not SameText(
+        FValoresOriginales[AItem.Name], sValor);
   if EsCambioReal then
   begin
     if UsuarioPuedeEditarParametro(AItem.Name) then
@@ -2226,8 +2272,14 @@ begin
             ValorActual := '';
           if UsuarioPuedeEditarParametro(ParamItem.Name) and
              FValoresOriginales.ContainsKey(ParamItem.Name) then
-            Result := Result or not SameText(
-              FValoresOriginales[ParamItem.Name], ValorActual)
+          begin
+            if ParamItem is TInspectorDatoPrivado then
+              Result := Result or
+                (FValoresOriginales[ParamItem.Name] <> ValorActual)
+            else
+              Result := Result or not SameText(
+                FValoresOriginales[ParamItem.Name], ValorActual);
+          end
           else if UsuarioPuedeEditarParametro(ParamItem.Name) then
             Result := Result or (ValorActual <> '');
         end;

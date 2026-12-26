@@ -662,10 +662,8 @@ type
       out AClave: TClaveOperacionSubsanacionCaja): Boolean;
     procedure SubsanarFacturaDeCaja;
     function CrearContextoSubsanacion: TContextoSubsanacionFacturaVcl;
-    // Identidad (fecha, emisor) y resto de la cabecera bloqueados
-    // mientras se subsana: sólo datos del cliente, cantidades y precios.
-    procedure AplicarBloqueoSubsanacion(ASubsanando: Boolean);
   protected
+    procedure AplicarEdicionCabecera(AEditable, ASubsanando: Boolean); virtual;
     procedure DoHide; override;
     function EmpresaDocumentoPendiente: string; override;
     // F1 = alternar modo de entrada (KeyPreview de TfrmBase).
@@ -1166,7 +1164,8 @@ begin
         TPresentacionEstadoFiscalFactura.Aplicar(
           Configuracion,
           Controles);
-        AFormulario.AplicarBloqueoSubsanacion(AEstado.Subsanando);
+        AFormulario.AplicarEdicionCabecera(
+          AEstado.Editable, AEstado.Subsanando);
         AFormulario.AplicarTitulosEmision(AEstado.Emitida);
       end;
     oOperacionesVista.AplicarModoEntrada :=
@@ -2635,14 +2634,21 @@ begin
         dmmFacturas.unqryTablaG.Cancel;
     end;
 end;
-procedure TfrmMtoFacturasBase.AplicarBloqueoSubsanacion(
-  ASubsanando: Boolean);
+procedure TfrmMtoFacturasBase.AplicarEdicionCabecera(
+  AEditable, ASubsanando: Boolean);
 begin
+  btnCODIGO_CLIENTE.Enabled := AEditable;
+  btnCODIGO_EMPRESA_FACTURA.Enabled := AEditable and not ASubsanando;
+  cbbAlmacenFactura.Enabled := btnCODIGO_EMPRESA_FACTURA.Enabled;
+  dteFECHA_FACTURA.Enabled := btnCODIGO_EMPRESA_FACTURA.Enabled;
+  chkMueveStock.Enabled := AEditable and not ASubsanando;
+  txtNRO_FACTURA.Enabled := dsTablaG.State = dsInsert;
+  cbbSerieFactura.Enabled := txtNRO_FACTURA.Enabled;
   // El usuario puede corregir los datos del cliente para el registro.
   // El presentador y el data module protegen las líneas y los importes.
   dteFECHA_FACTURA.Properties.ReadOnly := ASubsanando;
   btnCODIGO_EMPRESA_FACTURA.Properties.ReadOnly := ASubsanando;
-  btnUpdateEmpresa.Enabled := not ASubsanando;
+  btnUpdateEmpresa.Enabled := btnCODIGO_EMPRESA_FACTURA.Enabled;
   cbbFORMAPAGO.Properties.ReadOnly := ASubsanando;
   cbbTipoOperVerifactu.Properties.ReadOnly := ASubsanando;
   mmodbComentarios.Properties.ReadOnly := ASubsanando;
@@ -2905,14 +2911,6 @@ begin
      Assigned(FPresentadorLineas) then
   begin
     FPresentadorCabecera.ActualizarBloqueoEdicion;
-    if SameText(TipoFacturaFiltro, 'SIMPLIFICADA') and
-      Assigned(dsTablaG.DataSet) and dsTablaG.DataSet.Active then
-    begin
-      btnCODIGO_CLIENTE.Enabled := not SameText(
-        dsTablaG.DataSet.FieldByName('ESCONSOLIDADA_FAC').AsString, 'S');
-      btnCODIGO_EMPRESA_FACTURA.Enabled := btnCODIGO_CLIENTE.Enabled;
-      cbbAlmacenFactura.Enabled := btnCODIGO_CLIENTE.Enabled;
-    end;
     ActualizarBotonResolverIncidenciaVcl(
       btnVerifactuResolverIncidencia,
       TipoFacturaFiltro,

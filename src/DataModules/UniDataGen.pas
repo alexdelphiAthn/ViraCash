@@ -35,6 +35,7 @@ type
     AntesGrabar: TDataSetNotifyEvent;
     DespuesGrabar: TDataSetNotifyEvent;
     ErrorGrabar: TDataSetErrorEvent;
+    ValidandoPost: Boolean;
     TransaccionPropia: Boolean;
     ReleerTrasGrabar: Boolean;
     ProtegerInsercion: Boolean;
@@ -79,6 +80,7 @@ type
     FOnNotificarMensaje: TNotificarMensajeDatosEvent;
     FOnConfirmarMensaje: TConfirmarMensajeDatosEvent;
     FConfirmandoBorrado: Boolean;
+    FBorradoConfirmado: Boolean;
     FBorradoTransaccionPropia: Boolean;
     FVigilanteTotalLinea: TVigilanteTotalMaximoLinea;
     FCabeceraDocumento: TRegistrosDocumento;
@@ -248,6 +250,9 @@ type
     property OnConfirmarMensaje: TConfirmarMensajeDatosEvent
       read FOnConfirmarMensaje write FOnConfirmarMensaje;
     property ConfirmandoBorrado: Boolean read FConfirmandoBorrado;
+    // La pantalla ya ha preguntado si se borra el registro.
+    property BorradoConfirmado: Boolean
+      read FBorradoConfirmado write FBorradoConfirmado;
     function CrearConexionTrabajo(
       AOwner: TComponent;
       AUso: TUsoConexionTrabajo
@@ -927,8 +932,11 @@ end;
 function TdmBase.SolicitarConfirmacion(
   const AMensaje: string): Boolean;
 begin
-  Result := False;
-  if Assigned(FOnConfirmarMensaje) then
+  Result := FBorradoConfirmado;
+  if Result then
+    FRegistroLog.RegistrarInformacion(
+      'Ya confirmado en pantalla: ' + AMensaje)
+  else if Assigned(FOnConfirmarMensaje) then
     Result := FOnConfirmarMensaje(Self, AMensaje)
   else
     FRegistroLog.RegistrarAviso(
@@ -1186,6 +1194,10 @@ var
   ProtegerInsercion, Edicion: Boolean;
 begin
   Registro := BuscarRegistroDocumento(ADatos);
+  // Un diálogo de validación puede provocar otro Post del mismo dataset.
+  // No sobrescribir la propiedad de la transacción del primer intento.
+  if Registro.ValidandoPost then
+    Abort;
   Conexion := unqryTablaG.Connection;
   Edicion := ADatos.State = dsEdit;
   ProtegerInsercion := (ADatos.State = dsInsert) and Registro.ProtegerInsercion;
@@ -1208,7 +1220,14 @@ begin
         ComprobarRegistroDocumento(Registro^, True);
     end;
     if Assigned(Registro.AntesGrabar) then
-      Registro.AntesGrabar(ADatos);
+    begin
+      Registro.ValidandoPost := True;
+      try
+        Registro.AntesGrabar(ADatos);
+      finally
+        Registro.ValidandoPost := False;
+      end;
+    end;
     // FZ-ISSUE-2440: al mirar un documento solo se completan en pantalla
     // las tallas y colores; el almacén se comprueba al cambiarlo.
     if (ADatos <> unqryTablaG) and not FRellenandoAtributos then

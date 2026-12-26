@@ -137,20 +137,9 @@ type
 implementation
 
 uses
-  inLibArqueoBitacora,
+  inLibArqueoBitacora, inLibMsgCaja,
   inLibArqueoTicketPresentacion,
   inLibArqueoTicketPresentacionTermica;
-
-function TiendaArqueo(const ARepositorio: IRepositorioArqueoTicket;
-  const AArqueo: TArqueoCaja): string;
-var
-  Tienda: IAlmacenTicketArqueo;
-begin
-  Result := AArqueo.Almacen;
-  if Supports(ARepositorio, IAlmacenTicketArqueo, Tienda) then
-    Result := Tienda.NombreTienda(AArqueo.Empresa, AArqueo.Almacen);
-  Result := Format(STicketTiendaArqueo, [Result]);
-end;
 
 // =============================================================================
 //   Helpers de formato
@@ -246,6 +235,10 @@ begin
   ATicket.EscribirLinea(STicketLineasArticulos);
   ATicket.Negrita(False);
   ATicket.TextoColumnas(STicketBruto, FmtImp(AArqueo.BrutoLineas));
+  ATicket.TextoColumnas('  ' + STicketDescuento,
+    FmtImp(AArqueo.DescuentosLineas));
+  ATicket.TextoColumnas('  ' + UpperCase(STextoNetoCaja),
+    FmtImp(AArqueo.NetoLineas));
 
   ATicket.SaltarLineas(1);
   ATicket.Negrita(True);
@@ -607,7 +600,8 @@ begin
     Ticket.SaltarLineas(1);
     Ticket.Alinear(alCentro);
     Ticket.Negrita(True);
-    Ticket.EscribirLinea(TiendaArqueo(ARepositorioTicket, Arqueo));
+    Ticket.EscribirLinea(RotuloTiendaArqueo(ARepositorioTicket,
+      Arqueo.Empresa, Arqueo.Almacen));
     Ticket.EscribirLinea(Format(STicketArqueoCaja, [Arqueo.Caja]));
     Ticket.EscribirLinea(STicketPeriodoSeleccionado);
     Ticket.EscribirLinea(Format(STicketDesde,
@@ -769,7 +763,8 @@ begin
       ARepositorioTicket,
       AArqueo.Empresa);
     oTicket.Alinear(alCentro);
-    oTicket.EscribirLinea(TiendaArqueo(ARepositorioTicket, AArqueo));
+    oTicket.EscribirLinea(RotuloTiendaArqueo(ARepositorioTicket,
+      AArqueo.Empresa, AArqueo.Almacen));
     RenderizarPresentacionTicketArqueo(oTicket, aPresentacion);
     sComandosESC := oTicket.ObtenerComandos;
     sRutaPDF := GetUserFolderTickets + 'Recuento_' +

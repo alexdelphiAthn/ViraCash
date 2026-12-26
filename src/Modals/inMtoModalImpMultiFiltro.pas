@@ -191,7 +191,8 @@ type
     // Helpers para checklists "planos" SIN buscador (p. ej. la pestaña de
     // bandas del balance, pequeña): se crea uno y se lee su selección.
     function CrearTabChecklist(const ACaption: string;
-      const AAyuda: string = ''): TcxCheckListBox;
+      const AAyuda: string = '';
+      AAyudaEnDosLineas: Boolean = False): TcxCheckListBox;
     function  SeleccionadosCSV(AClb: TcxCheckListBox): string;
     // Pestaña de agrupaciones: dimensiones (código + etiqueta) que se pueden
     // marcar y reordenar. AConNivelFamilia añade un spin de nivel de familia.
@@ -605,7 +606,7 @@ end;
 // de ayuda y el cvfStatesString, pero no lleva fuente/marcados ni OnClickCheck:
 // SeleccionadosCSV lee directamente el State de cada ítem.
 function TfrmPrintMultiFiltro.CrearTabChecklist(const ACaption: string;
-  const AAyuda: string): TcxCheckListBox;
+  const AAyuda: string; AAyudaEnDosLineas: Boolean): TcxCheckListBox;
 var
   ts : TcxTabSheet;
   lbl: TcxLabel;
@@ -617,6 +618,13 @@ begin
   lbl.Parent      := ts;
   lbl.Align       := alTop;
   lbl.Transparent := True;
+  // FZ-ISSUE-2601: una ayuda larga se parte en dos líneas; no se corta.
+  if AAyudaEnDosLineas then
+  begin
+    lbl.AutoSize := False;
+    lbl.Properties.WordWrap := True;
+    lbl.Height := Escalar(32);
+  end;
   if AAyuda <> '' then
     lbl.Caption := AAyuda
   else

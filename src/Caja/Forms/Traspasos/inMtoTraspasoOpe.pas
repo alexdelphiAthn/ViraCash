@@ -538,6 +538,7 @@ uses
   inLibDevExp,
   inLibPosicionFormulario,
   inLibMsgDistribucionTiendas, inMtoModalSeleccionPropuestaTraspaso,
+  inLibPropuestaTraspasoLotes,
   inLibInformePropuestasTraspaso,
   inLibAsignacionLoteLectura, inLibLotesLineaDocumento,
   inLibLecturaGs1Pendiente,
@@ -4426,6 +4427,8 @@ end;
 procedure TfrmMtoOpeTraspaso.btnConfirmarPropuestaClick(Sender: TObject);
 var
   Seleccion: TResultadoSeleccionPropuesta;
+  IdRecepcion: Int64;
+  Avisos: string;
 begin
   Seleccion := TfrmModalSeleccionPropuestaTraspaso.Ejecutar(
     Self, FDatos.CrearRepositorioPropuestas, FAlmacen,
@@ -4433,14 +4436,24 @@ begin
   if Seleccion.Cargar then
   begin
     AplicarModo(mtTraspaso);
-    CargarLineasExternas(Seleccion.Lineas);
+    // FZ-ISSUE-2621: cada línea sale ya con su lote; se puede cambiar.
+    IdRecepcion := FDatos.IdRecepcionPropuesta(
+      Seleccion.Propuesta.IdDocumento);
+    CargarLineasExternas(LineasCargaPorLote(Seleccion.Lineas, FAlmacen,
+      function(const ALinea: TLineaCargaTraspaso): TRepartoLotesPropuesta
+      begin
+        Result := FDatos.RepartirLineaPropuesta(IdRecepcion,
+          ALinea.CodigoArticulo, ALinea.CodigoSku, FAlmacen,
+          ALinea.Cantidad);
+      end, Avisos));
     cboDestino.ItemIndex :=
       FComboCodigos.IndexOf(Seleccion.Propuesta.AlmacenDestino);
     cboDestino.Properties.ReadOnly := True;
     FDatos.VincularPropuesta(Seleccion.Propuesta.IdPropuesta);
     FPropuestaCargada := Seleccion.Propuesta;
     ShowMessage_fza(Format(SInfoPropuestaCargadaEnTraspaso, [
-      Seleccion.Propuesta.IdPropuesta, Seleccion.Propuesta.AlmacenDestino]));
+      Seleccion.Propuesta.IdPropuesta, Seleccion.Propuesta.AlmacenDestino]) +
+      Avisos);
   end
   else
     // En el selector se pueden rechazar propuestas: si no queda ninguna

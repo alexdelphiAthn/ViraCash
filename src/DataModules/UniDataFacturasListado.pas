@@ -29,10 +29,6 @@ const
     '      WHEN c.ESTADO_VFCOLA = ''ENVIADA'' THEN ''SII_OK'' ' +
     '      WHEN c.ESTADO_VFCOLA = ''ERROR'' THEN ''SII_ERROR'' ' +
     '      ELSE ''SII_PENDIENTE'' END ELSE ';
-  SQL_FASE_FISCAL_LISTADO =
-    SQL_FASE_FISCAL_INICIO + 'v.FASE_FAC' + SQL_FASE_FISCAL_SII +
-    'v.FASE_FAC' + SQL_FASE_FISCAL_ESTADOS +
-    'v.FASE_FAC END AS FASE_PRESENTACION_FAC, ';
   SQL_ENLACE_COLA_LISTADO =
     ' LEFT JOIN fza_verifactu_cola c ON c.ID_VFCOLA = (' +
     ' SELECT MAX(uc.ID_VFCOLA) FROM fza_verifactu_cola uc ' +
@@ -65,6 +61,12 @@ uses
   inLibVerifactuEsquemaIntf,
   UniDataVerifactuEsquema;
 
+function SQLTextoFase(const AFase: string): string;
+begin
+  Result := 'REPLACE(REPLACE(' + AFase +
+    ', ''SIN_VERIFACTU'', ''Sin Verifactu''), ''_'', '' '')';
+end;
+
 function SQLFaseTicket(const ASerie, ANumero, AFase: string): string;
 begin
   // La sustitución se presenta sin cambiar la fase fiscal del original.
@@ -75,8 +77,7 @@ begin
     ' AND rs.NUMERO_FAC_ORIGEN_FACREL = ' + ANumero +
     ' AND rs.TIPO_RELACION_FACREL = ''SUSTITUYE'' ' +
     'ORDER BY rs.SERIE_FAC_FACREL, rs.NUMERO_FAC_FACREL LIMIT 1), ' +
-    'REPLACE(REPLACE(' + AFase +
-    ', ''SIN_VERIFACTU'', ''Sin Verifactu''), ''_'', '' ''))';
+    SQLTextoFase(AFase) + ')';
 end;
 
 function SQLFaseFiscalPresentacion(const ACampoFase: string): string;
@@ -162,7 +163,8 @@ begin
   // factura (PENDIENTE/PROCESANDO/ENVIADA/ERROR; NULL si nunca se encoló).
   Result :=
     'SELECT v.*, c.ESTADO_VFCOLA, ' +
-    SQL_FASE_FISCAL_LISTADO +
+    SQLTextoFase(SQLFaseFiscalPresentacion('v.FASE_FAC')) +
+    ' AS FASE_PRESENTACION_FAC, ' +
     SQL_CAMPOS_RECTIFICADA_LISTADO +
     '  FROM vi_facturas v ' +
     SQL_ENLACE_RECTIFICADA_LISTADO +
@@ -177,7 +179,7 @@ function TPreparadorListadoFacturasUniDAC.SentenciaSinEstadoCola(
 begin
   Result :=
     'SELECT v.*, '''' AS ESTADO_VFCOLA, ' +
-    'v.FASE_FAC AS FASE_PRESENTACION_FAC, ' +
+    SQLTextoFase('v.FASE_FAC') + ' AS FASE_PRESENTACION_FAC, ' +
     SQL_CAMPOS_RECTIFICADA_LISTADO +
     '  FROM vi_facturas v ' +
     SQL_ENLACE_RECTIFICADA_LISTADO +

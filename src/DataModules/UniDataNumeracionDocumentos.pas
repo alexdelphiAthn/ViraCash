@@ -10,7 +10,7 @@ unit UniDataNumeracionDocumentos;
 interface
 
 uses
-  System.SysUtils, System.Classes, Uni, inLibLogIntf;
+  System.SysUtils, System.Classes, Uni, inLibLogIntf, inLibDocumentoIntf;
 
 type
   ERecuperacionNumeracion = class(Exception);
@@ -37,6 +37,16 @@ procedure GuardarConRecuperacionNumeracion(AConexion: TUniConnection;
   AModulo: TDataModule; const ATrabajo: TProc);
 procedure EjecutarConEsperaBloqueoCorta(AConexion: TUniConnection;
   const ATrabajo: TProc; const ARegistroLog: IRegistroLog);
+
+// FZ-ISSUE-2608: la cabecera está grabada y no tiene ninguna línea.
+function DocumentoSinLineas(AConexion: TUniConnection;
+  const AConfiguracion: TConfiguracionDocumento;
+  const ASerie, ANumero: string): Boolean;
+// Tras borrar un documento, su número vuelve a ser el siguiente. Si otro
+// puesto ha cogido ya uno posterior no se toca nada y devuelve False.
+function DevolverNumeroDocumento(AConexion: TUniConnection;
+  const AConfiguracion: TConfiguracionDocumento;
+  const AEmpresa, ASerie, ANumero, AUsuario: string): Boolean;
 
 implementation
 
@@ -167,6 +177,67 @@ begin
         Result.Numero := 'NUMERO_ALBC';
         Result.TipoContador := 'AB';
       end;
+  end;
+end;
+
+function DocumentoSinLineas(AConexion: TUniConnection;
+  const AConfiguracion: TConfiguracionDocumento;
+  const ASerie, ANumero: string): Boolean;
+var
+  Consulta: TUniQuery;
+begin
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := AConexion;
+    Consulta.SQL.Text :=
+      'SELECT 1 FROM ' + AConfiguracion.TablaCabecera +
+      ' WHERE ' + AConfiguracion.CampoSerieCabecera + ' = :SERIE AND ' +
+      AConfiguracion.CampoNumeroCabecera + ' = :NUMERO ' +
+      'AND NOT EXISTS (SELECT 1 FROM ' + AConfiguracion.TablaLineas +
+      ' WHERE ' + AConfiguracion.CampoSerieLinea + ' = :SERIE AND ' +
+      AConfiguracion.CampoNumeroLinea + ' = :NUMERO)';
+    Consulta.ParamByName('SERIE').AsString := ASerie;
+    Consulta.ParamByName('NUMERO').AsString := ANumero;
+    Consulta.Open;
+    Result := not Consulta.IsEmpty;
+  finally
+    FreeAndNil(Consulta);
+  end;
+end;
+
+function DevolverNumeroDocumento(AConexion: TUniConnection;
+  const AConfiguracion: TConfiguracionDocumento;
+  const AEmpresa, ASerie, ANumero, AUsuario: string): Boolean;
+var
+  Consulta: TUniQuery;
+  Numero: Int64;
+begin
+  Result := False;
+  if TryStrToInt64(Trim(ANumero), Numero) and (Numero > 0) then
+  begin
+    Consulta := TUniQuery.Create(nil);
+    try
+      Consulta.Connection := AConexion;
+      Consulta.SQL.Text :=
+        'UPDATE fza_contadores SET CON = :NUMERO, ' +
+        'USUARIO_MODIF = :USUARIO, INSTANTE_MODIF = NOW() ' +
+        'WHERE TIPO_DOC_CON = :TIPO AND EMPRESA_CON = :EMPRESA ' +
+        'AND SERIE_CON = :SERIE AND CON = :SIGUIENTE ' +
+        'AND NOT EXISTS (SELECT 1 FROM ' + AConfiguracion.TablaCabecera +
+        ' WHERE ' + AConfiguracion.CampoSerieCabecera + ' = :SERIE AND ' +
+        AConfiguracion.CampoNumeroCabecera + ' = :TEXTO)';
+      Consulta.ParamByName('NUMERO').AsLargeInt := Numero;
+      Consulta.ParamByName('SIGUIENTE').AsLargeInt := Numero + 1;
+      Consulta.ParamByName('USUARIO').AsString := AUsuario;
+      Consulta.ParamByName('TIPO').AsString := AConfiguracion.TipoContador;
+      Consulta.ParamByName('EMPRESA').AsString := AEmpresa;
+      Consulta.ParamByName('SERIE').AsString := ASerie;
+      Consulta.ParamByName('TEXTO').AsString := ANumero;
+      Consulta.Execute;
+      Result := Consulta.RowsAffected = 1;
+    finally
+      FreeAndNil(Consulta);
+    end;
   end;
 end;
 

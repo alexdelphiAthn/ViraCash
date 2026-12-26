@@ -258,6 +258,8 @@ type
     function BuscarArticuloAlbaran: string;
     function BuscarSkuAlbaran(const ACodigoArt: string): string;
     function ArticuloLineaActivaAlbaran: string;
+  private
+    FMotivoArticuloRechazado: string;
     function AplicarArticuloAlbaran(const ACodigoArt: string;
       ASkuCompleto: Boolean = False): Boolean;
     procedure AplicarLineaNoCatalogo(const ACodigoArt: string);
@@ -583,7 +585,9 @@ procedure TfrmMtoPresupuestos.AplicarPrecioArticuloLinea(
   ADataSet: TDataSet;
   const AResultado: TResultadoArticuloAlbaranVenta);
 begin
-  if AResultado.Precio.EsImpIncl then
+  if AResultado.Precio.IncluyeImpuestos(
+       dmmPresupuestos.unqryTablaG.FieldByName(
+         'ESIMP_INCL_TARIFA_CLIENTE_PRE').AsString) then
     AsignarStringLinea(ADataSet, 'ESIMP_INCL_TARIFA_PRELIN', 'S')
   else
     AsignarStringLinea(ADataSet, 'ESIMP_INCL_TARIFA_PRELIN', 'N');
@@ -673,8 +677,17 @@ begin
           (not ASkuCompleto or not Resultado.Datos.RequiereSku);
         if Result then
           CompletarAplicacionArticuloLinea(DataSetLineas, Resultado)
-        else if not ASkuCompleto and (Resultado.Mensaje <> '') then
-          MessageDlg_fza(Resultado.Mensaje, mtWarning, [mbOk], 0);
+        else
+        begin
+          // El artículo existe, pero le falta la talla o el color
+          // (FZ-ISSUE-2609): no es un código desconocido.
+          FMotivoArticuloRechazado := Resultado.Mensaje;
+          if Resultado.Preparado and Resultado.Datos.RequiereSku then
+            FMotivoArticuloRechazado := Format(SAvisoArticuloRequiereSku,
+              [Resultado.Datos.CodigoArticulo]);
+          if not ASkuCompleto and (Resultado.Mensaje <> '') then
+            MessageDlg_fza(Resultado.Mensaje, mtWarning, [mbOk], 0);
+        end;
       finally
         FAplicandoArticulo := False;
       end;
@@ -1079,6 +1092,7 @@ begin
   FormatearColumnaMonetaria(ColPrecioSinIva);
   VincularPrecioSinIvaGrid(ColPrecioSinIva, 'PRELIN');
   FormatearColumnaMonetaria(ColPrecioConIva);
+  VincularPrecioConIvaGrid(ColPrecioConIva, 'PRELIN');
   FormatearColumnaMonetaria(ColTotal);
   bHayTrazables := False;
   ds := dmmPresupuestos.unqryAlbaranesLineas;
@@ -1617,12 +1631,15 @@ begin
         (Trim(Lineas.FieldByName('DESCRIPCION_ARTICULO_PRELIN').AsString)
           = '')) then
     begin
+      FMotivoArticuloRechazado := '';
       if AplicarArticuloAlbaran(sCodigo, True) then
         DisplayValue := Lineas.FieldByName('CODIGO_UNIDAD_PRELIN').AsString
       else
       begin
         Error := True;
-        ErrorText := Format(SErrorArticuloEntradaNoEncontrado, [sCodigo]);
+        ErrorText := FMotivoArticuloRechazado;
+        if ErrorText = '' then
+          ErrorText := Format(SErrorArticuloEntradaNoEncontrado, [sCodigo]);
       end;
     end;
   end;
@@ -1646,7 +1663,7 @@ begin
       oConfiguracion := ConfiguracionPersistenciaDocumento(
         SErrorCrearSeleccionarPresupuestoAntesLineas);
       oConfiguracion.RecrearLineaVacia := True;
-      AsegurarCabeceraPersistidaDocumento(Cabecera,
+      GrabarCabeceraPorLineas(Cabecera,
         dmmPresupuestos.unqryAlbaranesLineas, oConfiguracion, nil);
     end;
   end;
@@ -1716,12 +1733,11 @@ end;
 procedure TfrmMtoPresupuestos.btnImprimirClick(Sender: TObject);
 begin
   inherited;
-  if PuedeImprimir then
-  begin
-    dmmPresupuestos.GuardarDocumento;
+  // El diálogo confirma las ediciones pendientes. Una consulta no debe
+  // recalcular ni grabar el presupuesto con los tipos de IVA de hoy.
+  if PuedeImprimir and Assigned(dmmPresupuestos) then
     TfrmPrintDocumento.Ejecutar(Self, tdPresupuesto, sdVenta,
-      dmmPresupuestos.unqryTablaG);
-  end;
+      dmmPresupuestos.unqryTablaG, dmmPresupuestos.unqryAlbaranesLineas);
 end;
 
 procedure TfrmMtoPresupuestos.CrearAccionesPresupuesto;

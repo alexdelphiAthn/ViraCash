@@ -31,7 +31,8 @@ uses
   dxSkinsCore, dxSkinBlue, dxSkinsDefaultPainters, dxSkinscxPCPainter,
   dxScrollbarAnnotations, dxDateRanges, dxCore, cxGroupBox, cxMemo,
   cxSplitter, cxListView, System.Generics.Collections,
-  UniDataTarifasCambios, inLibTarifasCambiosExcel, inMtoGen,
+  inLibCalculoVenta, UniDataTarifasCambios, inLibTarifasCambiosExcel,
+  inMtoGen,
   inLibCargaMasivaArticulosPersistenciaIntf, inLibPermisosIntf,
   inLibSimulacionPrecioCaja, inLibFotoMiniaturaMtoVcl, UniDataArticulos,
   inMtoArticulosPresentacionStock, inLibPestanasEjeVcl;
@@ -275,6 +276,9 @@ type
     procedure MostrarPeriodos(AVisible: Boolean);
   public
     dmmTarifasCambios: TdmTarifasCambios;
+    property AlmacenesStock: string read FAlmacenesStock;
+    function PasarPropuestaSesion(const Plan: TPlanVenta;
+      const Articulos: TArticulosVenta; Aplicar: Boolean): Boolean;
     function TextoConfirmacionBorrado: string; override;
     function IsShortCut(var Message: TWMKey): Boolean; override;
     function ProcesarBorradoContextual: Boolean;
@@ -295,6 +299,7 @@ type
 implementation
 
 uses
+  UniDataPropuestaSesionVenta,
   inLibPersonalizarExcel, inLibFamiliasArbolVcl,
   dxSpreadSheet,
   inLibMensajesVcl, inLibShowMto, inLibHojaCalculoDevEx, inMtoPreviewExcel,
@@ -2185,6 +2190,51 @@ begin
       ShowMessage_fza(SInfoLineaSesionTarifaRecalculada)
     else
       ShowMessage_fza(Format(SInfoLineasSesionTarifaRecalculadas, [iLineas]));
+  end;
+end;
+
+function TfrmMtoTarifasCambios.PasarPropuestaSesion(
+  const Plan: TPlanVenta; const Articulos: TArticulosVenta;
+  Aplicar: Boolean): Boolean;
+var
+  Sesion: Integer;
+  Pregunta: string;
+begin
+  Result := False;
+  if not PuedeAccionMtoVigente(apmModificar) or
+    not PuedeAccionMto(apmInsertar) or not PuedeVerCostes(Permisos) then
+    raise Exception.Create('No tienes permiso para guardar la sesión.');
+  if not Assigned(dmmTarifasCambios) or not Assigned(dsTablaG.DataSet) or
+    (dsTablaG.DataSet.State <> dsBrowse) or
+    (dmmTarifasCambios.unqryPeriodos.State in dsEditModes) or
+    (dmmTarifasCambios.unqryLineas.State in dsEditModes) then
+    raise Exception.Create('Termina la edición de la sesión abierta.');
+  Pregunta := Format('¿Crear una sesión con %d líneas de %s a %s?',
+    [Length(Articulos), Plan.Origen, Plan.Destino]);
+  if Aplicar then
+    Pregunta := Pregunta + sLineBreak +
+      'ViraCash pedirá confirmación antes de aplicar los precios.'
+  else
+    Pregunta := Pregunta + sLineBreak + 'Quedará como borrador.';
+  if MessageDlg_fza(Pregunta, mtConfirmation, [mbYes, mbNo],
+    0, mbNo) = mrYes then
+  begin
+    Screen.Cursor := crHourGlass;
+    try
+      Sesion := CrearSesionVenta(dmmTarifasCambios, Plan, Articulos);
+      Result := True;
+      dsTablaG.DataSet.Refresh;
+    finally
+      Screen.Cursor := crDefault;
+    end;
+    if not dsTablaG.DataSet.Locate('CODIGO_TARC', Sesion, []) then
+      ShowMessage_fza(Format('Sesión %d guardada. Revisa los filtros ' +
+        'de la lista para abrirla.', [Sesion]))
+    else if Aplicar and
+      (dsTablaG.DataSet.FieldByName('CODIGO_TARC').AsInteger = Sesion) then
+      btnAplicarClick(Self)
+    else
+      ShowMessage_fza(Format('Sesión %d guardada como borrador.', [Sesion]));
   end;
 end;
 

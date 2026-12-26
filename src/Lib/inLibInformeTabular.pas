@@ -23,6 +23,8 @@ type
     Formato: string;
     FormatoExcel: string;
     CampoUnidadExcel: string;
+    // Con máscara de origen se conserva la unidad en detalle y totales.
+    CampoMascaraUnidadExcel: string;
   end;
   TColumnasInformeTabular = TArray<TColumnaInformeTabular>;
 
@@ -32,7 +34,7 @@ const
 
 function ColumnaInforme(const ACampo, ATitulo: string; APeso: Double;
   const AFormato: string = ''; const AFormatoExcel: string = '';
-  const ACampoUnidadExcel: string = ''):
+  const ACampoUnidadExcel: string = ''; const ACampoMascara: string = ''):
   TColumnaInformeTabular;
 procedure CrearInformeTabular(AInforme: TfrxReport; ADatos: TfrxDBDataset;
   const ATitulo: string; const AColumnas: TColumnasInformeTabular;
@@ -47,7 +49,7 @@ uses
   frBaseGraphicsTypes;
 
 function ColumnaInforme(const ACampo, ATitulo: string; APeso: Double;
-  const AFormato, AFormatoExcel, ACampoUnidadExcel: string):
+  const AFormato, AFormatoExcel, ACampoUnidadExcel, ACampoMascara: string):
   TColumnaInformeTabular;
 begin
   Result.Campo := ACampo;
@@ -57,6 +59,7 @@ begin
   Result.Formato := AFormato;
   Result.FormatoExcel := AFormatoExcel;
   Result.CampoUnidadExcel := ACampoUnidadExcel;
+  Result.CampoMascaraUnidadExcel := ACampoMascara;
 end;
 
 function CrearMemo(ABanda: TfrxBand; const ANombre, ATexto: string;

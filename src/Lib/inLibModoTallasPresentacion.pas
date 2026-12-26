@@ -160,7 +160,8 @@ type
 implementation
 
 uses
-  dxCoreGraphics, inLibMsgArticulos, UniDataAlmacenesEmpresaRepositorio;
+  dxCoreGraphics, inLibMsgArticulos, UniDataAlmacenesEmpresaRepositorio,
+  inLibVariacionesRotulos;
 
 type
   // Acceso a OnExit (protegido en TWinControl) de los editores
@@ -557,7 +558,7 @@ begin
   begin
     if (FColAtributo[i] <> nil) and (ANombres[i] <> '') then
     begin
-      FColAtributo[i].Caption := ANombres[i];
+      FColAtributo[i].Caption := TraducirRotuloAtributoVariacion(ANombres[i]);
       FColAtributo[i].Visible := True;
       // Ancho SOLO creciente para que el valor quepa con su swatch.
       // BestFit no sirve aqui: mide sin el cuadrado del custom draw y

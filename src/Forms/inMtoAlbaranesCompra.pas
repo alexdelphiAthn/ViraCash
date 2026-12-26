@@ -1632,6 +1632,7 @@ var
 begin
   sClave := AlbaranClaveActual;
   // Se descarta primero la fila a medias, sin postearla al borrar.
+  DescartarCambiosDePantalla;
   inherited btnCancelarClick(Self);
   actEliminarRegistroExecute(Self);
   Result := AlbaranClaveActual <> sClave;
@@ -1656,6 +1657,9 @@ var
   DatosVista: TDataSet;
 begin
   tvLineasAlbaran.Controller.EditingController.HideEdit(False);
+  // La cancelación de la cabecera desplaza el cursor. Descartar antes
+  // las tallas sin lote para que AntesDesplazarHook no las confirme.
+  DescartarCambiosDePantalla;
   DatosVista := tvLineasAlbaran.DataController.DataSet;
   if Assigned(DatosVista) and (DatosVista.State in dsEditModes) then
     tvLineasAlbaran.DataController.Cancel;

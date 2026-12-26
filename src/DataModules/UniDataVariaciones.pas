@@ -50,11 +50,14 @@ type
     FAtributosAntesDeEditar: TAtributosEjeVariacion;
     FAtributosParaConfirmar: TAtributosEjeVariacion;
     FVariacionAtributos: string;
+    FCodigoAltaEnCache: string;
     FVariacionBorrada: string;
     FAtributosLeidos: Boolean;
     FIdAtributoAntesDeEditar: string;
     FNuevaCabeceraEnCache: Boolean;
     procedure ValidarCodigoNuevo;
+    procedure ComprobarTipoSinUso(const ACodigo: string);
+    procedure ComprobarAtributoSinUso(const ACodigo: string);
     function LeerOtrosAtributosVariacion(const AVariacion,
       AExcluido: string): TAtributosEjeVariacion;
     function AtributosConFilaEditada(
@@ -212,6 +215,9 @@ begin
   inherited;
   if Trim(DataSet.FieldByName(fidatb).AsString) = '' then
     raise EValidacionBBDD.Create(SErrorCodigoAtributoVariacionObligatorio);
+  if (DataSet.State = dsEdit) and
+     (FIdAtributoAntesDeEditar <> DataSet.FieldByName(fidatb).AsString) then
+    ComprobarAtributoSinUso(FIdAtributoAntesDeEditar);
   // La posición definitiva se comprueba al guardar el tipo completo.
   if DataSet.FieldByName(fordenva).AsInteger < 1 then
     DataSet.FieldByName(fordenva).AsInteger := 1;
@@ -242,11 +248,23 @@ begin
   FIdAtributoAntesDeEditar := DataSet.FieldByName(fidatb).AsString;
 end;
 
-procedure TdmVariaciones.PrepararBorradoAtributo(DataSet: TDataSet);
+procedure TdmVariaciones.ComprobarAtributoSinUso(const ACodigo: string);
 begin
   if ExisteFila('SELECT 1 FROM fza_atributos_conjuntos ' +
-    'WHERE ID_VA_AC = :A', [DataSet.FieldByName(fidatb).AsString]) then
+    'WHERE ID_VA_AC = :A', [ACodigo]) or
+    ExisteFila('SELECT 1 FROM fza_articulos_conjuntos_asign ' +
+    'WHERE ID_VA_ACA = :A', [ACodigo]) then
     raise EValidacionBBDD.Create(SAtributoEnColecciones);
+  if ExisteFila('SELECT 1 FROM fza_atributos_valores ' +
+    'WHERE ID_VA_AV = :A', [ACodigo]) or
+    ExisteFila('SELECT 1 FROM fza_atributos_basicos ' +
+    'WHERE ID_VA_ATB = :A', [ACodigo]) then
+    raise EValidacionBBDD.Create(SCodigoConReferencias);
+end;
+
+procedure TdmVariaciones.PrepararBorradoAtributo(DataSet: TDataSet);
+begin
+  ComprobarAtributoSinUso(DataSet.FieldByName(fidatb).AsString);
   PrepararCambioAtributos(DataSet);
   FIdAtributoAntesDeEditar := DataSet.FieldByName(fidatb).AsString;
 end;
@@ -304,7 +322,9 @@ begin
   begin
     unqryTablaG.ApplyUpdates;
     unqryTablaG.CommitUpdates;
-  end;
+  end
+  else
+    FCodigoAltaEnCache := DataSet.FieldByName('CODIGO_VAR').AsString;
 end;
 
 procedure TdmVariaciones.unqryTablaGAfterDelete(DataSet: TDataSet);
@@ -426,23 +446,44 @@ begin
     raise EValidacionBBDD.Create(SVariacionRepetida);
 end;
 
+procedure TdmVariaciones.ComprobarTipoSinUso(const ACodigo: string);
+begin
+  if ExisteFila('SELECT 1 FROM fza_articulos ' +
+    'WHERE TIPO_VARIACION_ART = :V', [ACodigo]) or
+    ExisteFila('SELECT 1 FROM fza_articulos_skus ' +
+    'WHERE CODIGO_VAR_SKU = :V', [ACodigo]) then
+    raise EValidacionBBDD.Create(SVariacionConArticulos);
+end;
+
 procedure TdmVariaciones.unqryTablaGBeforePost(DataSet: TDataSet);
+var
+  Anterior: string;
 begin
   ValidarCodigoNuevo;
+  if DataSet.State = dsEdit then
+  begin
+    if FNuevaCabeceraEnCache then
+      Anterior := FCodigoAltaEnCache
+    else
+      Anterior := DataSet.FieldByName('CODIGO_VAR').OldValue;
+    if Anterior <> DataSet.FieldByName('CODIGO_VAR').AsString then
+    begin
+      ComprobarTipoSinUso(Anterior);
+      // El detalle local puede tener atributos aún sin guardar.
+      if unqryAtributosVariacion.UpdatesPending or
+         (unqryAtributosVariacion.State in dsEditModes) or
+         ExisteFila('SELECT 1 FROM fza_variaciones_atributos ' +
+           'WHERE ID_VAR_VA = :V', [Anterior]) then
+        raise EValidacionBBDD.Create(SCodigoConReferencias);
+    end;
+  end;
   inherited;
 end;
 
 procedure TdmVariaciones.unqryTablaGBeforeDelete(DataSet: TDataSet);
-var
-  Codigo: string;
 begin
-  Codigo := DataSet.FieldByName('CODIGO_VAR').AsString;
-  if ExisteFila('SELECT 1 FROM fza_articulos ' +
-    'WHERE TIPO_VARIACION_ART = :V', [Codigo]) or
-    ExisteFila('SELECT 1 FROM fza_articulos_skus ' +
-    'WHERE CODIGO_VAR_SKU = :V', [Codigo]) then
-    raise EValidacionBBDD.Create(SVariacionConArticulos);
-  FVariacionBorrada := Codigo;
+  FVariacionBorrada := DataSet.FieldByName('CODIGO_VAR').AsString;
+  ComprobarTipoSinUso(FVariacionBorrada);
 end;
 
 initialization

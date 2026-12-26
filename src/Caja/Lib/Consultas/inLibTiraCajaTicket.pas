@@ -147,7 +147,7 @@ uses
   dxSpreadSheetTypes, dxSpreadSheetStyles, dxHashUtils,
   inLibDir, inLibFormatoDocumento, inLibVerifactu,
   inLibDevExcel, inLibHojaCalculoDevEx,
-  inLibMsgTickets, inLibMsgCaja;
+  inLibMsgTickets, inLibMsgCaja, inLibArqueoTicketIntf;
 
 const
   CODIGO_VALE_TIRA = 'VALE';
@@ -160,6 +160,7 @@ type
     FRepositorio      : IRepositorioTiraCajaTicket;
     FEmpresa          : string;
     FAlmacen          : string;
+    FRotuloTienda     : string;
     FCaja             : string;
     FFechaDesde       : TDate;
     FFechaHasta       : TDate;
@@ -729,6 +730,7 @@ begin
   FTicket.Negrita(True);
   FTicket.EscribirLinea(Format(STicketArqueoCajaHora,
     [FCaja, FormatDateTime('hh:nn', Now)]));
+  FTicket.EscribirLinea(FRotuloTienda);
   FTicket.EscribirLinea(Format(STicketDel,
     [FormatDateTime('dd/mm/yy hh:nn', FFechaDesde)]));
   FTicket.EscribirLinea(Format(STicketAl,
@@ -1052,6 +1054,7 @@ begin
   FTicket.EscribirLinea(Format(STicketArqueoCajaDia,
     [TTiraCajaTicket.LPad(FCaja, 2), FormatDateTime('dd/mm/yy', ADia),
      AHora]));
+  FTicket.EscribirLinea(FRotuloTienda);
   FTicket.SaltarLineas(1);
 end;
 
@@ -1183,6 +1186,7 @@ end;
 procedure TImpresorTiraCajaTicket.Ejecutar;
 begin
   InicializarAcumuladores;
+  FRotuloTienda := RotuloTiendaArqueo(FRepositorio, FEmpresa, FAlmacen);
   FTicket := TTicketTermico.Create(FNombreImpresora, nil, ttTiraCaja);
   try
     FTicket.Inicializar;
@@ -1382,6 +1386,8 @@ procedure TExportadorTiraCajaExcel.EscribirCabecera;
 begin
   W(FHoja, 0, COL_EXCEL_TIPO,
     Format(SFormatoTituloTiraCajaExcel, [FCaja]), True);
+  W(FHoja, 4, COL_EXCEL_TIPO,
+    RotuloTiendaArqueo(FRepositorio, FEmpresa, FAlmacen), True);
   W(FHoja, 1, COL_EXCEL_TIPO,
     Format(SFormatoPeriodoTiraCajaExcel,
       [FormatDateTime('dd/mm/yyyy hh:nn', FFechaDesde),

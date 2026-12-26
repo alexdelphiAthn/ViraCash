@@ -1024,6 +1024,11 @@ begin
     FCodigoArticuloSkuBorrado,
     IdentidadSesion.Usuario);
   FCodigoArticuloSkuBorrado := '';
+  // Los códigos de barras del SKU se borran con él: la pestaña 4_CB los
+  // seguía enseñando hasta reabrir la ficha (FZ-ISSUE-2610).
+  if unqryVariacionesArticulos.Active and
+     (unqryVariacionesArticulos.State = dsBrowse) then
+    unqryVariacionesArticulos.Refresh;
 end;
 
 procedure TdmArticulos.unqryDetallesAtributosBeforePost(DataSet: TDataSet);

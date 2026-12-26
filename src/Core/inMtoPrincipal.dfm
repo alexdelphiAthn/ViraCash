@@ -471,11 +471,6 @@
           ShortCut = 57409
           OnClick = MenuGenericoClick
         end
-        object mnuTarifas: TMenuItem
-          Caption = 'Tarifas'
-          ShortCut = 16468
-          OnClick = mnuTarifasClick
-        end
         object mnuFamilias: TMenuItem
           Caption = 'Familias'
           ShortCut = 16462
@@ -815,6 +810,27 @@
         end
       end
     end
+    object mnuGestionTarifas: TMenuItem
+      Caption = 'Tarifas'
+      object mnuTarifas: TMenuItem
+        Caption = 'Definición de tarifas'
+        ShortCut = 16468
+        OnClick = mnuTarifasClick
+      end
+      object mnuSesionesCambioTarifa: TMenuItem
+        Caption = 'Sesiones de tarifas'
+        ShortCut = 24659
+        OnClick = MenuGenericoClick
+      end
+      object mnuCalculoTarifas: TMenuItem
+        Caption = 'Cálculo de tarifas'
+        OnClick = CalculoTarifasClick
+      end
+      object mnuTarifasEspecialesRebajas: TMenuItem
+        Caption = 'Tarifas especiales de rebajas'
+        OnClick = CalculoTarifasClick
+      end
+    end
     object Utilidades1: TMenuItem
       Caption = 'Otros'
       object mnuParmetrosdeEntorno: TMenuItem
@@ -931,11 +947,6 @@
           ShortCut = 57395
           OnClick = mnuAjusteDepositosClick
         end
-      end
-      object mnuSesionesCambioTarifa: TMenuItem
-        Caption = 'Sesiones de cambio de tarifa'
-        ShortCut = 24659
-        OnClick = MenuGenericoClick
       end
       object mnuGeneradorProcesos: TMenuItem
         Caption = 'Generador de Procesos'

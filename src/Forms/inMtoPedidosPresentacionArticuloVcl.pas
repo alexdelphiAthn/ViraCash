@@ -262,6 +262,9 @@ begin
     begin
       oPrecio := ResolverPrecioArticuloPedido(
         AContexto, oDatos, sTarifa, dFecha);
+      oPrecio.EsImpIncl := oPrecio.IncluyeImpuestos(
+        AContexto.Cabecera.FieldByName(
+          'ESIMP_INCL_TARIFA_CLIENTE_PED').AsString);
       AplicarDatosArticuloPedido(
         AContexto.Lineas, oResolucion, oDatos, oPrecio, sTarifa);
       PrepararFiscalidadLineaPedido(AContexto);

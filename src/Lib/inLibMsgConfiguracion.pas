@@ -292,6 +292,9 @@ resourcestring
     'scripts cifrados (*.crypt).';
   SErrorRestauracionRequiereAdministrador =
     'Sólo un administrador puede restaurar una copia desde la aplicación.';
+  SAvisoCopiaConOperacionEnCurso =
+    'Ya hay una copia o una restauración en curso. Espere a que termine ' +
+    'antes de hacer otra copia.';
   SErrorOperacionRestauracionEnCurso =
     'Hay otra operación en curso. Espere a que termine antes de restaurar.';
   SErrorCambiarNifTransaccionActiva =
@@ -658,6 +661,13 @@ resourcestring
     'Esta fila agrupa permisos. Use los botones de rama para cambiarlos.';
   SInfoSoloGrupoUsuario =
     'Este permiso solo se concede directamente a un usuario o grupo.';
+  SInfoReservadoAdministradorPermisos =
+    'Esta opción está reservada a los grupos administradores: no se puede ' +
+    'conceder ni denegar.';
+  SOrigenReservadoAdministradorPermisos =
+    'Reservado a los administradores';
+  SOrigenDefectoSalvoTiendaPermisos =
+    'Por defecto (permitido, salvo a usuarios limitados a su tienda)';
   SSujetoTodosPermisos =
     'Todos (valores por defecto)';
   SSujetoGrupoAdminPermisos =

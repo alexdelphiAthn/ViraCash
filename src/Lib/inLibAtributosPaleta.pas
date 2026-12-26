@@ -309,7 +309,8 @@ function SeleccionarAvConPaleta(AConexion: TUniConnection;
 implementation
 
 uses
-  cxContainer, cxGeometry, cxTextEdit, cxEditRepositoryItems;
+  cxContainer, cxGeometry, cxTextEdit, cxEditRepositoryItems,
+  inLibVariacionesRotulos;
 
 type
   // Celda de la lista que pinta el HEX como cuadradito, sin texto.
@@ -1006,11 +1007,17 @@ function IdVaDeNombreAtributo(AConexion: TUniConnection;
                               const ANombre: string): string;
 var
   Dict: TDictionary<string, string>;
+  oPar: TPair<string, string>;
 begin
   Result := '';
   Dict := ObtenerMapaAtributosGlobal(AConexion);
-  if (Dict <> nil) and (Trim(ANombre) <> '') then
-    Dict.TryGetValue(UpperCase(Trim(ANombre)), Result);
+  if (Dict <> nil) and (Trim(ANombre) <> '') and
+     (not Dict.TryGetValue(UpperCase(Trim(ANombre)), Result)) then
+    // FZ-ISSUE-2604: el rótulo de la columna puede venir traducido.
+    for oPar in Dict do
+      if (Result = '') and SameText(Trim(ANombre),
+         TraducirRotuloAtributoVariacion(oPar.Key)) then
+        Result := oPar.Value;
 end;
 
 function PintarCeldaSwatchColorDeSkuSiAplica(

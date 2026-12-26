@@ -5341,6 +5341,12 @@ begin
       SRotuloValorFilaSku);
   ARegistrar(
     'inLibMsgVentas.' +
+    'SAyudaTotalesInformeEfectosPago',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.
+      SAyudaTotalesInformeEfectosPago);
+  ARegistrar(
+    'inLibMsgVentas.' +
     'SHojaEfectosPago',
     'src/Lib/inLibMsgVentas.pas',
     @inLibMsgVentas.
@@ -13378,6 +13384,12 @@ begin
       SAvisoClientePresupuestoObligatorio);
   ARegistrar(
     'inLibMsgPresupuestos.' +
+    'SFechaPresupuestoInvalida',
+    'src/Lib/inLibMsgPresupuestos.pas',
+    @inLibMsgPresupuestos.
+      SFechaPresupuestoInvalida);
+  ARegistrar(
+    'inLibMsgPresupuestos.' +
     'SPresupuestoSinPrecio',
     'src/Lib/inLibMsgPresupuestos.pas',
     @inLibMsgPresupuestos.
@@ -14069,6 +14081,22 @@ begin
     'src/Lib/inLibMsgConfiguracion.pas',
     @inLibMsgConfiguracion.
       SInfoSoloGrupoUsuario);
+  ARegistrar('inLibMsgConfiguracion.SInfoReservadoAdministradorPermisos',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SInfoReservadoAdministradorPermisos);
+  ARegistrar('inLibMsgConfiguracion.SOrigenReservadoAdministradorPermisos',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SOrigenReservadoAdministradorPermisos);
+  ARegistrar('inLibMsgConfiguracion.SOrigenDefectoSalvoTiendaPermisos',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SOrigenDefectoSalvoTiendaPermisos);
+  ARegistrar('inLibMsgConfiguracion.SAvisoCopiaConOperacionEnCurso',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SAvisoCopiaConOperacionEnCurso);
   ARegistrar(
     'inLibMsgConfiguracion.' +
     'SInfoSoloRamaPermisos',
@@ -15947,6 +15975,12 @@ begin
     'src/Lib/inLibMsgComun.pas',
     @inLibMsgComun.
       SNombreColeccionRepetido);
+  ARegistrar(
+    'inLibMsgComun.' +
+    'SCodigoConReferencias',
+    'src/Lib/inLibMsgComun.pas',
+    @inLibMsgComun.
+      SCodigoConReferencias);
   ARegistrar(
     'inLibMsgComun.' +
     'SAtributoEnColecciones',
@@ -18987,6 +19021,14 @@ begin
     'src/Lib/inLibMsgArticulos.pas',
     @inLibMsgArticulos.
       SErrorPropiedadObligatoriaFamilia);
+  ARegistrar('inLibMsgArticulos.SErrorPropiedadSinValor',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.
+      SErrorPropiedadSinValor);
+  ARegistrar('inLibMsgArticulos.SErrorPropiedadesSinValor',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.
+      SErrorPropiedadesSinValor);
   ARegistrar('inLibMsgArticulos.SErrorPropiedadesObligatoriasFamilia',
     'src/Lib/inLibMsgArticulos.pas',
     @inLibMsgArticulos.SErrorPropiedadesObligatoriasFamilia);
@@ -22697,6 +22739,10 @@ begin
     'src/Lib/inLibMsgCompras.pas',
     @inLibMsgCompras.
       SErrorActivarTallasHorizontalesParaColor);
+  ARegistrar('inLibMsgCompras.SAvisoArticuloYaEnTallasHorizontal',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.
+      SAvisoArticuloYaEnTallasHorizontal);
   ARegistrar(
     'inLibMsgCompras.' +
     'SErrorLineaActivaColorNoDisponible',
@@ -25237,6 +25283,12 @@ begin
       SCaptionTabFamilias);
   ARegistrar(
     'inLibMsgComun.' +
+    'SAyudaFamiliasCarnet',
+    'src/Lib/inLibMsgComun.pas',
+    @inLibMsgComun.
+      SAyudaFamiliasCarnet);
+  ARegistrar(
+    'inLibMsgComun.' +
     'SCaptionDobleClicMarcaFamilia',
     'src/Lib/inLibMsgComun.pas',
     @inLibMsgComun.
@@ -25441,16 +25493,16 @@ begin
       SInfoEvidenciasError);
   ARegistrar(
     'inLibMsgComun.' +
-    'SInfoEvidenciasCopiaError',
+    'SAdjuntosConCopia',
     'src/Lib/inLibMsgComun.pas',
     @inLibMsgComun.
-      SInfoEvidenciasCopiaError);
+      SAdjuntosConCopia);
   ARegistrar(
     'inLibMsgComun.' +
-    'SInfoCopiaSeguridadError',
+    'SPreparacionZipSoporte',
     'src/Lib/inLibMsgComun.pas',
     @inLibMsgComun.
-      SInfoCopiaSeguridadError);
+      SPreparacionZipSoporte);
   ARegistrar(
     'inLibMsgComun.' +
     'SInfoPreparandoCopiaSeguridadError',
@@ -31331,6 +31383,12 @@ begin
       SPreguntaBorrarPedidoVenta);
   ARegistrar(
     'inLibMsgVentas.' +
+    'SPreguntaEliminarDocumentoSinLineas',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.
+      SPreguntaEliminarDocumentoSinLineas);
+  ARegistrar(
+    'inLibMsgVentas.' +
     'SErrorCabeceraPedidoSinGrabar',
     'src/Lib/inLibMsgVentas.pas',
     @inLibMsgVentas.
@@ -32609,6 +32667,10 @@ begin
     'src/Lib/inLibMsgVentas.pas',
     @inLibMsgVentas.
       STituloBusquedaClientes);
+  ARegistrar('inLibMsgVentas.SAvisoSinPermisoConsultarClientes',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.
+      SAvisoSinPermisoConsultarClientes);
   ARegistrar(
     'inLibMsgVentas.' +
     'SCaptionFiltrarInicioCompras',
@@ -37777,6 +37839,48 @@ begin
       SAvisoTurnoColaNoLiberado);
   ARegistrar(
     'inLibMsgServiciosOffLine.' +
+    'SAvisoServicioOffLinePideContrasena',
+    'src/Lib/inLibMsgServiciosOffLine.pas',
+    @inLibMsgServiciosOffLine.
+      SAvisoServicioOffLinePideContrasena);
+  ARegistrar(
+    'inLibMsgServiciosOffLine.' +
+    'SCaptionUsuarioServiciosOffLineSinAdmin',
+    'src/Lib/inLibMsgServiciosOffLine.pas',
+    @inLibMsgServiciosOffLine.
+      SCaptionUsuarioServiciosOffLineSinAdmin);
+  ARegistrar(
+    'inLibMsgServiciosOffLine.' +
+    'SEstadoServicioOffLineSinArrancar',
+    'src/Lib/inLibMsgServiciosOffLine.pas',
+    @inLibMsgServiciosOffLine.
+      SEstadoServicioOffLineSinArrancar);
+  ARegistrar(
+    'inLibMsgServiciosOffLine.' +
+    'SEstadoServicioOffLineSinInicio',
+    'src/Lib/inLibMsgServiciosOffLine.pas',
+    @inLibMsgServiciosOffLine.
+      SEstadoServicioOffLineSinInicio);
+  ARegistrar(
+    'inLibMsgServiciosOffLine.' +
+    'SInfoServicioOffLineInicioConcedido',
+    'src/Lib/inLibMsgServiciosOffLine.pas',
+    @inLibMsgServiciosOffLine.
+      SInfoServicioOffLineInicioConcedido);
+  ARegistrar(
+    'inLibMsgServiciosOffLine.' +
+    'SAvisoServicioOffLineSinInicioDenegado',
+    'src/Lib/inLibMsgServiciosOffLine.pas',
+    @inLibMsgServiciosOffLine.
+      SAvisoServicioOffLineSinInicioDenegado);
+  ARegistrar(
+    'inLibMsgServiciosOffLine.' +
+    'SAvisoServicioOffLineSinInicio',
+    'src/Lib/inLibMsgServiciosOffLine.pas',
+    @inLibMsgServiciosOffLine.
+      SAvisoServicioOffLineSinInicio);
+  ARegistrar(
+    'inLibMsgServiciosOffLine.' +
     'SAvisoPermisoServicioOffLine',
     'src/Lib/inLibMsgServiciosOffLine.pas',
     @inLibMsgServiciosOffLine.
@@ -38051,6 +38155,24 @@ begin
     'src/Lib/inLibMsgServiciosOffLine.pas',
     @inLibMsgServiciosOffLine.
       SErrorElevacionServiciosOffLine);
+  ARegistrar(
+    'inLibMsgServiciosOffLine.' +
+    'SErrorElevacionQuitarServiciosOffLine',
+    'src/Lib/inLibMsgServiciosOffLine.pas',
+    @inLibMsgServiciosOffLine.
+      SErrorElevacionQuitarServiciosOffLine);
+  ARegistrar(
+    'inLibMsgServiciosOffLine.' +
+    'SErrorElevacionCambiosServiciosOffLine',
+    'src/Lib/inLibMsgServiciosOffLine.pas',
+    @inLibMsgServiciosOffLine.
+      SErrorElevacionCambiosServiciosOffLine);
+  ARegistrar(
+    'inLibMsgServiciosOffLine.' +
+    'SErrorElevacionCambiosServiciosOffLineRechazada',
+    'src/Lib/inLibMsgServiciosOffLine.pas',
+    @inLibMsgServiciosOffLine.
+      SErrorElevacionCambiosServiciosOffLineRechazada);
   ARegistrar(
     'inLibMsgServiciosOffLine.' +
     'SDescripcionTareaCopiaServiciosOffLine',
@@ -39081,6 +39203,14 @@ begin
     'src/Lib/inLibMsgDistribucionTiendas.pas',
     @inLibMsgDistribucionTiendas.
       SInfoPropuestaCargadaEnTraspaso);
+  ARegistrar('inLibMsgDistribucionTiendas.SAvisoCargaPropuestaLoteCaducado',
+    'src/Lib/inLibMsgDistribucionTiendas.pas',
+    @inLibMsgDistribucionTiendas.
+      SAvisoCargaPropuestaLoteCaducado);
+  ARegistrar('inLibMsgDistribucionTiendas.SAvisoCargaPropuestaSinLote',
+    'src/Lib/inLibMsgDistribucionTiendas.pas',
+    @inLibMsgDistribucionTiendas.
+      SAvisoCargaPropuestaSinLote);
   ARegistrar(
     'inLibMsgDistribucionTiendas.' +
     'SPreguntaEstadoPropuestaTraspasada',
@@ -40781,6 +40911,12 @@ begin
     'SConfirmarEnviarYaCola',
     'src/Lib/inLibMsgIntegraciones.pas',
     @inLibMsgIntegraciones.SConfirmarEnviarYaCola);
+  ARegistrar(
+    'inLibMsgIntegraciones.' +
+    'SAvisoColaPrestaShopParada',
+    'src/Lib/inLibMsgIntegraciones.pas',
+    @inLibMsgIntegraciones.
+      SAvisoColaPrestaShopParada);
   ARegistrar(
     'inLibMsgIntegraciones.' +
     'SInfoEnviarYaColaSinFilas',
@@ -44140,6 +44276,14 @@ begin
   ARegistrar('inLibMsgGarantias.SAvisoGarantiaNoAcreditada',
     'src/Lib/inLibMsgGarantias.pas',
     @inLibMsgGarantias.SAvisoGarantiaNoAcreditada);
+  ARegistrar('inLibMsgGarantias.SAvisoGarantiaSinVenta',
+    'src/Lib/inLibMsgGarantias.pas',
+    @inLibMsgGarantias.
+      SAvisoGarantiaSinVenta);
+  ARegistrar('inLibMsgGarantias.SAvisoGarantiaSinMeses',
+    'src/Lib/inLibMsgGarantias.pas',
+    @inLibMsgGarantias.
+      SAvisoGarantiaSinMeses);
 
   ARegistrar('inLibMsgReparaciones.SReparacionSinTrabajos',
     'src/Lib/inLibMsgReparaciones.pas',

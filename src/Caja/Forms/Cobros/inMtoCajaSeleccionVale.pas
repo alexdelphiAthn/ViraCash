@@ -101,9 +101,11 @@ type
     FValeSeleccionado: TValeSeleccionado;
     FRepositorioPersistencia: IRepositorioInformesCaja;
     FResultado: IResultadoInformeCaja;
+    FExigirPin: Boolean;
     procedure SoltarRatonBuscar(Sender: TObject; Button: TMouseButton;
       Shift: TShiftState; X, Y: Integer);
     procedure LimpiarVales(Sender: TObject);
+    function RequierePin: Boolean;
     procedure CargarVales(const AFiltro: string);
     procedure ActualizarBotonAceptar;
     procedure AvisarValeNoDisponible(const ACodigo: string;
@@ -245,14 +247,9 @@ begin
 end;
 
 procedure TfrmMtoCajaSeleccionVale.FormShow(Sender: TObject);
-var
-  bPinObligatorio: Boolean;
 begin
   inherited;
-  bPinObligatorio :=
-    ParametrosCaja.GetBool('vgerRecuperaValePIN', False);
-  lblPin.Visible := bPinObligatorio;
-  edtPin.Visible := bPinObligatorio;
+  FExigirPin := ParametrosCaja.GetBool('vgerRecuperaValePIN', False);
   LimpiarVales(Self);
   if edtBuscar.CanFocus then
     edtBuscar.SetFocus;
@@ -283,6 +280,12 @@ begin
   ClientWidth := Min(iAncho, Monitor.WorkareaRect.Width - ScaleValue(32));
 end;
 
+function TfrmMtoCajaSeleccionVale.RequierePin: Boolean;
+begin
+  Result := FExigirPin or
+    Trim(edtBuscar.Text).StartsWith(PREFIJO_VALE_ANTERIOR, True);
+end;
+
 procedure TfrmMtoCajaSeleccionVale.LimpiarVales(Sender: TObject);
 begin
   if not (csDestroying in ComponentState) then
@@ -291,6 +294,8 @@ begin
     dsVales.DataSet := nil;
     FResultado := nil;
     btnAceptar.Enabled := False;
+    lblPin.Visible := RequierePin;
+    edtPin.Visible := lblPin.Visible;
     if (Sender = edtBuscar) and (edtPin.Text <> '') then
       edtPin.Text := '';
   end;
@@ -308,8 +313,7 @@ begin
     ShowMessage_fza(lblBuscar.Caption);
     edtBuscar.SetFocus;
   end
-  else if ParametrosCaja.GetBool('vgerRecuperaValePIN', False) and
-          (sPin = '') then
+  else if RequierePin and (sPin = '') then
   begin
     ShowMessage_fza(SErrorPinValeCajaNoIndicado);
     edtPin.SetFocus;

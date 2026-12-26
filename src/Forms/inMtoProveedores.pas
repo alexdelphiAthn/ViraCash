@@ -762,6 +762,8 @@ procedure TfrmMtoProveedores.CrearTablaPrincipal;
 begin
   inherited;
   FDmmProveedores := tdmDataModule as TdmProveedores;
+  ProtegerDetalles([FDmmProveedores.unqryKits,
+    FDmmProveedores.unqryKitsDet]);
   chkESDESCRIPCION_BLANCO_PRV.Caption :=
     SComprasDejarDescripcionBlanco;
   tvArticulos.DataController.DataSource := FDmmProveedores.dsArticulos;
@@ -903,6 +905,7 @@ begin
     FDmmProveedores.unqryKits.Cancel
   else if not FDmmProveedores.unqryKits.IsEmpty then
   begin
+    ComprobarPermisoDetalle(apmBorrar);
     if MessageDlg_fza(SPreguntaBorrarKitProveedor,
                   mtConfirmation, [mbYes, mbNo], 0) = mrYes then
       FDmmProveedores.unqryKits.Delete;
@@ -912,6 +915,7 @@ end;
 procedure TfrmMtoProveedores.btnGenerarTallasKitClick(Sender: TObject);
 begin
   inherited;
+  ComprobarPermisoDetalle(apmInsertar);
   // Una fila de detalle por cada talla del sistema del kit (cantidad 0).
   FDmmProveedores.GenerarTallasKitActual;
 end;
@@ -933,6 +937,7 @@ begin
     FDmmProveedores.unqryKitsDet.Cancel
   else if not FDmmProveedores.unqryKitsDet.IsEmpty then
   begin
+    ComprobarPermisoDetalle(apmBorrar);
     if MessageDlg_fza(Format(SPreguntaBorrarTallaKitProveedor,
          [FDmmProveedores.unqryKitsDet.FieldByName(
             'VALOR_DESTINO_PRVKITD').AsString]),

@@ -63,6 +63,8 @@ type
       AClb: TcxCheckListBox;
       const AOpciones: TOpcionesInformeEfectosPago);
     procedure CargarTotales;
+    procedure TotalesClickCheck(Sender: TObject; AIndex: Integer;
+      APrevState, ANewState: TcxCheckBoxState);
     procedure CargarTiposEfecto;
     procedure CargarSituaciones;
     procedure CargarBancosRemesa;
@@ -100,6 +102,10 @@ uses
   inLibMsgFacturas, inLibMsgVentas, inLibTraduccionesInforme,
   UniDataInformeEfectosPagoRepositorio,
   inLibResumenSeleccionesVcl;
+
+const
+  // FZ-ISSUE-2601: la consulta y el informe agrupan por tres niveles.
+  MAX_NIVELES_TOTALES = 3;
 
 { TfrmPrintEfectosPago }
 
@@ -244,14 +250,16 @@ var
   lblDesde: TcxLabel;
   lblHasta: TcxLabel;
 begin
+  // FZ-ISSUE-2597: con la pantalla al 125 % la letra crecía y las
+  // posiciones no, y un rótulo tapaba el final del otro.
   if TabFechas <> nil then
   begin
     FrgTipoFecha := TcxRadioGroup.Create(Self);
     FrgTipoFecha.Parent := TabFechas;
-    FrgTipoFecha.Left := 190;
-    FrgTipoFecha.Top := 12;
-    FrgTipoFecha.Width := 155;
-    FrgTipoFecha.Height := 116;
+    FrgTipoFecha.Left := Escalar(190);
+    FrgTipoFecha.Top := Escalar(12);
+    FrgTipoFecha.Width := Escalar(155);
+    FrgTipoFecha.Height := Escalar(116);
     FrgTipoFecha.Caption := SCaptionGrupoFecha;
     FrgTipoFecha.Properties.Items.Add.Caption := SCaptionFechaDocumento;
     FrgTipoFecha.Properties.Items.Add.Caption := SCaptionFechaValor;
@@ -260,10 +268,10 @@ begin
     FrgTipoFecha.ItemIndex := 2;
     FrgSituacion := TcxRadioGroup.Create(Self);
     FrgSituacion.Parent := TabFechas;
-    FrgSituacion.Left := 355;
-    FrgSituacion.Top := 12;
-    FrgSituacion.Width := 150;
-    FrgSituacion.Height := 140;
+    FrgSituacion.Left := Escalar(355);
+    FrgSituacion.Top := Escalar(12);
+    FrgSituacion.Width := Escalar(150);
+    FrgSituacion.Height := Escalar(140);
     FrgSituacion.Caption := SCaptionGrupoSituacion;
     FrgSituacion.Properties.Items.Add.Caption := SCaptionSituacionPagados;
     FrgSituacion.Properties.Items.Add.Caption :=
@@ -275,33 +283,35 @@ begin
     lblDesde := TcxLabel.Create(Self);
     lblDesde.Parent := TabFechas;
     lblDesde.Transparent := True;
-    lblDesde.Left := 16;
-    lblDesde.Top := 132;
+    lblDesde.Left := Escalar(16);
+    lblDesde.Top := Escalar(132);
     lblDesde.Caption := SCaptionNumEfectoDesde;
     FtxtNumeroDesde := TcxTextEdit.Create(Self);
     FtxtNumeroDesde.Parent := TabFechas;
-    FtxtNumeroDesde.Left := 16;
-    FtxtNumeroDesde.Top := 154;
-    FtxtNumeroDesde.Width := 160;
+    FtxtNumeroDesde.Left := Escalar(16);
+    FtxtNumeroDesde.Top := Escalar(154);
+    FtxtNumeroDesde.Width := Escalar(160);
     lblHasta := TcxLabel.Create(Self);
     lblHasta.Parent := TabFechas;
     lblHasta.Transparent := True;
-    lblHasta.Left := 190;
-    lblHasta.Top := 132;
+    lblHasta.Left := Escalar(190);
+    lblHasta.Top := Escalar(132);
     lblHasta.Caption := SCaptionNumEfectoHasta;
     FtxtNumeroHasta := TcxTextEdit.Create(Self);
     FtxtNumeroHasta.Parent := TabFechas;
-    FtxtNumeroHasta.Left := 190;
-    FtxtNumeroHasta.Top := 154;
-    FtxtNumeroHasta.Width := 160;
+    FtxtNumeroHasta.Left := Escalar(190);
+    FtxtNumeroHasta.Top := Escalar(154);
+    FtxtNumeroHasta.Width := Escalar(160);
     FchkSoloTotales := TcxCheckBox.Create(Self);
     FchkSoloTotales.Parent := TabFechas;
-    FchkSoloTotales.Left := 355;
-    FchkSoloTotales.Top := 154;
-    FchkSoloTotales.Width := 170;
+    FchkSoloTotales.Left := Escalar(355);
+    FchkSoloTotales.Top := Escalar(154);
+    FchkSoloTotales.Width := Escalar(170);
     FchkSoloTotales.Caption := SCaptionMostrarSoloTotales;
   end;
-  FclbTotales := CrearTabChecklist(STituloTotalesInformeEfectosPago);
+  FclbTotales := CrearTabChecklist(STituloTotalesInformeEfectosPago,
+    Format(SAyudaTotalesInformeEfectosPago, [MAX_NIVELES_TOTALES]), True);
+  FclbTotales.OnClickCheck := TotalesClickCheck;
   CargarTotales;
   FclbTipos := CrearTabChecklist(STituloTiposInformeEfectosPago);
   CargarTiposEfecto;
@@ -364,6 +374,26 @@ begin
   end;
 end;
 
+procedure TfrmPrintEfectosPago.TotalesClickCheck(Sender: TObject;
+  AIndex: Integer; APrevState, ANewState: TcxCheckBoxState);
+var
+  i: Integer;
+  iMarcados: Integer;
+begin
+  // FZ-ISSUE-2601: el cuarto nivel se nombraba en la línea de selección
+  // y el informe no agrupaba por él. Ya no se puede marcar.
+  if (ANewState = cbsChecked) and (AIndex >= 0) and
+     (AIndex < FclbTotales.Items.Count) then
+  begin
+    iMarcados := 0;
+    for i := 0 to FclbTotales.Items.Count - 1 do
+      if (i <> AIndex) and (FclbTotales.Items[i].State = cbsChecked) then
+        Inc(iMarcados);
+    if iMarcados >= MAX_NIVELES_TOTALES then
+      FclbTotales.Items[AIndex].State := cbsUnchecked;
+  end;
+end;
+
 procedure TfrmPrintEfectosPago.CargarTiposEfecto;
 begin
   CargarChecklist(FclbTipos, FRepositorioEfectos.ListarTipos);
@@ -421,6 +451,8 @@ begin
       sl.StrictDelimiter := True;
       sl.Delimiter := ',';
       sl.DelimitedText := sCsv;
+      while sl.Count > MAX_NIVELES_TOTALES do
+        sl.Delete(sl.Count - 1);
       SetLength(Result, sl.Count);
       for i := 0 to sl.Count - 1 do
         Result[i] := sl[i];

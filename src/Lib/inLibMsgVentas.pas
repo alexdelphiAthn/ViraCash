@@ -263,7 +263,7 @@ resourcestring
   SErrorDestinoCompartidoObligatorio =
     'Indique el usuario o grupo con el que se comparte.';
   SErrorBorrarEfectoVentaRemesado =
-    'No se puede borrar el efecto: pertenece a una remesa. Quítalo desde ' +
+    'No se puede borrar el efecto: pertenece a una remesa. Quítelo desde ' +
     'Remesas de cobro.';
   SErrorBorrarEfectoVentaCobrado =
     'No se puede borrar el efecto: tiene un cobro registrado.';
@@ -294,6 +294,10 @@ resourcestring
     '¿Borrar el pedido de venta %s / %s?' + sLineBreak +
     'Se eliminarán sus líneas y se descontará el pendiente de servir en ' +
     'stock.';
+  SPreguntaEliminarDocumentoSinLineas =
+    'El documento %s se ha quedado guardado sin ninguna línea.' +
+    sLineBreak + '¿Quiere eliminarlo? Si es el último de su serie, su ' +
+    'número volverá a utilizarse.';
   SErrorCabeceraPedidoSinGrabar =
     'Graba la cabecera del pedido antes de guardar líneas.';
   SErrorAsignarLineaPedido =
@@ -778,6 +782,9 @@ resourcestring
   SCaptionBuscandoAlbaranes = 'Buscando albaranes...';
   SCaptionAlbaranesEncontrados = 'Albaranes encontrados: %d';
   STituloBusquedaClientes = 'Búsqueda de Clientes';
+  SAvisoSinPermisoConsultarClientes =
+    'No tiene permiso para consultar la lista de clientes. Escriba el ' +
+    'código del cliente.';
   // R10 - Informes y listados de ventas
   SCaptionFiltrarInicioCompras = 'Calcular entradas desde';
   SCaptionEntradasGlobalesMovimientosVentas = 'Entradas globales';
@@ -1102,6 +1109,9 @@ resourcestring
     'Grupo %d';
   SHojaEfectosPago =
     'Efectos';
+  SAyudaTotalesInformeEfectosPago =
+    'Marque hasta %d niveles para agrupar y totalizar. Si no marca ' +
+    'ninguno, agrupa por banco de remesa.';
 
 implementation
 

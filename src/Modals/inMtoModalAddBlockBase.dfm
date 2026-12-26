@@ -723,6 +723,51 @@
     Align = alBottom
     BevelOuter = bvNone
     TabOrder = 5
+    object lblArticuloDesde: TcxLabel
+      Left = 12
+      Top = 10
+      Caption = 'C'#243'digo de art'#237'culo desde'
+      FocusControl = edArticuloDesde
+      TabOrder = 0
+      Transparent = True
+    end
+    object edArticuloDesde: TcxTextEdit
+      Left = 196
+      Top = 9
+      Hint = 'C'#243'digo inicial incluido. En blanco, sin l'#237'mite inferior.'
+      ParentShowHint = False
+      Properties.OnChange = IntervaloArticulosCambiado
+      ShowHint = True
+      TabOrder = 1
+      Width = 180
+    end
+    object lblArticuloHasta: TcxLabel
+      Left = 392
+      Top = 10
+      Caption = 'Hasta'
+      FocusControl = edArticuloHasta
+      TabOrder = 2
+      Transparent = True
+    end
+    object edArticuloHasta: TcxTextEdit
+      Left = 448
+      Top = 9
+      Hint = 'C'#243'digo final incluido. En blanco, sin l'#237'mite superior.'
+      ParentShowHint = False
+      Properties.OnChange = IntervaloArticulosCambiado
+      ShowHint = True
+      TabOrder = 3
+      Width = 180
+    end
+    object btnPrevisualizarIntervalo: TcxButton
+      Left = 640
+      Top = 8
+      Width = 166
+      Height = 28
+      Caption = 'Previsualizar (Intro)'
+      TabOrder = 4
+      OnClick = btnPrevisualizarClick
+    end
     object btnAceptar: TcxButton
       Left = 960
       Top = 8
@@ -730,7 +775,7 @@
       Height = 28
       Caption = '&Aceptar'
       Default = True
-      TabOrder = 0
+      TabOrder = 5
       OnClick = btnAceptarClick
     end
     object btnCancelar: TcxButton
@@ -740,7 +785,7 @@
       Height = 28
       Cancel = True
       Caption = '&Cancelar'
-      TabOrder = 1
+      TabOrder = 6
       OnClick = btnCancelarClick
     end
   end

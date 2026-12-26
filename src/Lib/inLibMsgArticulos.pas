@@ -1137,6 +1137,12 @@ SLeyendaAvisosBalance =
     'La propiedad "%s" es obligatoria para esta familia.';
   SErrorPropiedadesObligatoriasFamilia =
     'Faltan estas propiedades obligatorias de la familia:%s';
+  SErrorPropiedadSinValor =
+    'Falta el valor de la propiedad "%s". Elíjalo o quite la propiedad ' +
+    'antes de grabar.';
+  SErrorPropiedadesSinValor =
+    'Faltan los valores de estas propiedades. Elíjalos o quite las ' +
+    'propiedades antes de grabar:%s';
   SErrorPrecioCosteMargenNoValido =
     'El precio de coste debe ser mayor que cero.';
   // Margen de las tarifas: sobre venta o coeficiente (FZ-ISSUE-315).

@@ -223,6 +223,13 @@ function PuedeAbrirParametrosAplicacion(
 // siempre; el resto, solo con concesión de 'caja.verCoste'.
 function PuedeVerCostes(const APermisos: IPermisosAplicacion): Boolean;
 function PuedeCambiarHoraCaja(const APermisos: IPermisosAplicacion): Boolean;
+// FZ-ISSUE-2617: recorrer la lista de clientes desde otra pantalla exige el
+// mismo permiso que la suya.
+function PuedeConsultarClientes(
+  const APermisos: IPermisosAplicacion): Boolean;
+// FZ-ISSUE-2618: opciones que no dependen solo de su permiso.
+function EsMenuReservadoAdministrador(const ACodigo: string): Boolean;
+function EsMenuLimitadoPorTienda(const ACodigo: string): Boolean;
 function PuedeTraspasarDesdeCaja(
   const APermisos: IPermisosAplicacion): Boolean;
 
@@ -397,6 +404,27 @@ function PuedeCambiarHoraCaja(const APermisos: IPermisosAplicacion): Boolean;
 begin
   Result := Assigned(APermisos) and APermisos.TienePermiso(
     PERMISO_CAJA_CAMBIAR_HORA, PermisoAusenteCodigo(PERMISO_CAJA_CAMBIAR_HORA));
+end;
+
+function PuedeConsultarClientes(
+  const APermisos: IPermisosAplicacion): Boolean;
+var
+  Codigo: string;
+begin
+  Codigo := CodigoPermisoMto('Clientes', apmConsultar);
+  Result := Assigned(APermisos) and
+    APermisos.TienePermiso(Codigo, PermisoAusenteCodigo(Codigo));
+end;
+
+function EsMenuReservadoAdministrador(const ACodigo: string): Boolean;
+begin
+  Result := SameText(ACodigo, 'menu.mnuInformesPersonalizadosTickets');
+end;
+
+function EsMenuLimitadoPorTienda(const ACodigo: string): Boolean;
+begin
+  Result := SameText(ACodigo, 'menu.FacturasProforma') or
+    SameText(ACodigo, 'menu.mnuFacturasProforma');
 end;
 
 function PuedeTraspasarDesdeCaja(

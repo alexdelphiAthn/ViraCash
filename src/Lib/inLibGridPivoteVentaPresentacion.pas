@@ -156,6 +156,7 @@ type
     procedure AjustarAnchoDibujo(AColumna: TcxGridColumn;
       AMargen: Integer; ANegrita: Boolean);
     procedure AjustarAnchosIniciales;
+    procedure AjustarAnchoTallasMixtas;
     procedure AplicarVisibilidadColor(
       AMostrarProvisional: Boolean = False);
     procedure AplicarVisibilidadTallas;
@@ -248,6 +249,7 @@ type
     // camino que el botón de añadir del navegador.
     procedure IniciarAltaLinea;
     procedure FinalizarAlta;
+    procedure EnfocarLineaReal(const ALinea: string);
     // Hay un alta abierta con «Añadir línea» que aún no se ha resuelto.
     function AltaPendiente: Boolean;
     procedure MostrarArticuloProvisional(const AArticulo: string);
@@ -267,7 +269,7 @@ type
 implementation
 
 uses
-  cxDBLookupComboBox,
+  cxDBLookupComboBox, dxCoreGraphics,
   inLibMsgComun,
   inLibAtributosPaleta, inLibMsgArticulos, inLibDevExp, inLibPestanasEje,
   inLibGeneracionSkus;
@@ -281,6 +283,8 @@ end;
 
 const
   ANCHO_COLUMNA_TALLA_TRES_CANT = 62;
+  MARGEN_CELDA_TALLA = 4;
+  SEPARACION_TALLA_CANTIDAD = 6;
 
 type
   THackWinControl = class(TWinControl);
@@ -739,6 +743,85 @@ begin
   end;
 end;
 
+procedure TPresentacionPivoteVenta.AjustarAnchoTallasMixtas;
+var
+  aAnchos: TArray<Integer>;
+  aMixtas: TArray<Boolean>;
+  aPosiciones: TValoresTallaPivoteVenta;
+  oGrupo: TGrupoPivoteVenta;
+  oColumna: TcxGridColumn;
+  rParametros: TcxViewParams;
+  oFuente, oNegrita: TFont;
+  oCantidad: TFont;
+  iVista, iLinea, i, iAncho, iMargen: Integer;
+  iClave: Int64;
+  dCantidad: Double;
+  eBanda: TBandaPivoteVenta;
+begin
+  // La cabecera cambia con el foco. Reservar ambos textos al publicar
+  // las líneas, incluso si ahora la talla larga está en la cabecera.
+  if (FModelo.LineasVista.Count > 1) and (Length(FColumnasTallas) > 0) then
+  begin
+    SetLength(aAnchos, Length(FColumnasTallas));
+    SetLength(aMixtas, Length(FColumnasTallas));
+    iMargen := 2 * EscalarAncho(MARGEN_CELDA_TALLA) +
+      EscalarAncho(SEPARACION_TALLA_CANTIDAD) + 2;
+    oNegrita := nil;
+    oFuente := TFont.Create;
+    try
+      FColumnasTallas[0].Styles.GetContentParams(nil, rParametros);
+      oNegrita := TFont.Create;
+      oNegrita.Assign(rParametros.Font);
+      oNegrita.Style := [fsBold];
+      oFuente.Assign(rParametros.Font);
+      oFuente.Style := [];
+      oFuente.Size := oFuente.Size - 2;
+      for iVista in FModelo.LineasVista do
+      begin
+        iLinea := FModelo.ObtenerLineaBase(iVista);
+        if FModelo.Grupo(iLinea, oGrupo) and (not oGrupo.SinTalla) and
+           (oGrupo.IdAc <> 0) then
+        begin
+          aPosiciones := FModelo.PosicionesConjunto(oGrupo.IdAc);
+          eBanda := FModelo.BandaDesdeLinea(iVista);
+          if eBanda = bpvPedida then
+            oCantidad := rParametros.Font
+          else
+            oCantidad := oNegrita;
+          for i := 0 to High(aPosiciones) do
+            if (i < Length(aAnchos)) and FColumnasTallas[i].Visible then
+            begin
+              if aPosiciones[i].Valor <> FColumnasTallas[i].Caption then
+                aMixtas[i] := True;
+              iClave := ClaveCeldaPivoteVenta(iLinea, aPosiciones[i].IdAv);
+              dCantidad := FModelo.ValorCantidadBanda(iClave, eBanda);
+              iAncho := cxTextWidth(oFuente, aPosiciones[i].Valor) +
+                iMargen;
+              if (dCantidad <> 0) or (eBanda <> bpvPedida) then
+                Inc(iAncho, cxTextWidth(oCantidad,
+                  TextoCantidadCelda(dCantidad, oGrupo.TipoCantidad)));
+              if iAncho > aAnchos[i] then
+                aAnchos[i] := iAncho;
+            end;
+        end;
+      end;
+    finally
+      oNegrita.Free;
+      oFuente.Free;
+    end;
+    for i := 0 to High(aAnchos) do
+    begin
+      oColumna := FColumnasTallas[i];
+      if (oColumna.BestFitMaxWidth > 0) and
+         (aAnchos[i] > oColumna.BestFitMaxWidth) then
+        aAnchos[i] := oColumna.BestFitMaxWidth;
+      if aMixtas[i] and (aAnchos[i] > oColumna.Width) and
+         TcxCustomGridTableItemAccess.CanHorzSize(oColumna) then
+        oColumna.Width := aAnchos[i];
+    end;
+  end;
+end;
+
 procedure TPresentacionPivoteVenta.AplicarVisibilidadTipoCantidad;
 begin
   if FColTipoCantidad <> nil then
@@ -1134,6 +1217,7 @@ begin
     FCfg.View.DataController.FocusedRecordIndex := iRegistro;
   ActualizarCaptionsLineaActiva;
   AjustarAnchosIniciales;
+  AjustarAnchoTallasMixtas;
 end;
 
 function TPresentacionPivoteVenta.EnfocarEditorArticulo: Boolean;
@@ -1536,6 +1620,21 @@ begin
     TcxCustomTextEdit(AEdit).SelectAll;
 end;
 
+procedure TPresentacionPivoteVenta.EnfocarLineaReal(const ALinea: string);
+var
+  Base, Registro: Integer;
+begin
+  // La fila provisional desaparece al publicar. Buscar de nuevo la fila
+  // del artículo en la vista, que puede agrupar varias líneas reales.
+  Base := FModelo.BaseDeLineaReal(ALinea);
+  if (Base > 0) and BuscarRecordPorLineaVista(
+    LineaVistaBandaPivoteVenta(Base, bpvPedida), Registro) then
+  begin
+    FLineaResuelta := ALinea;
+    FCfg.View.DataController.FocusedRecordIndex := Registro;
+  end;
+end;
+
 procedure TPresentacionPivoteVenta.EnfocarPrimeraTalla;
 var
   Columna: TcxGridColumn;
@@ -1840,20 +1939,25 @@ begin
   if ABanda <> bpvPedida then
     ACanvas.Font.Style := [fsBold];
   oRectTexto := AViewInfo.Bounds;
-  InflateRect(oRectTexto, -4, 0);
+  InflateRect(oRectTexto, -EscalarAncho(MARGEN_CELDA_TALLA), 0);
   ACanvas.Brush.Style := bsClear;
   DrawText(ACanvas.Handle, PChar(sTexto), Length(sTexto), oRectTexto,
            DT_RIGHT or DT_VCENTER or DT_SINGLELINE);
   if ATalla <> '' then
   begin
-    // Talla propia de la fila, pequena y atenuada a la izquierda.
+    // FZ-ISSUE-2635. Si se estrecha la columna, recortar solo la talla.
+    if sTexto <> '' then
+      Dec(oRectTexto.Right, cxTextWidth(ACanvas.Font, sTexto) +
+        EscalarAncho(SEPARACION_TALLA_CANTIDAD));
     cColorTexto := ACanvas.Font.Color;
     ACanvas.Font.Style := [];
     ACanvas.Font.Size := ACanvas.Font.Size - 2;
     if not AViewInfo.GridRecord.Selected then
       ACanvas.Font.Color := clGrayText;
-    DrawText(ACanvas.Handle, PChar(ATalla), Length(ATalla), oRectTexto,
-             DT_LEFT or DT_VCENTER or DT_SINGLELINE or DT_END_ELLIPSIS);
+    if oRectTexto.Right > oRectTexto.Left then
+      DrawText(ACanvas.Handle, PChar(ATalla), Length(ATalla), oRectTexto,
+        DT_LEFT or DT_VCENTER or DT_SINGLELINE or DT_END_ELLIPSIS or
+        DT_NOPREFIX);
     ACanvas.Font.Color := cColorTexto;
   end;
   ACanvas.Brush.Style := bsSolid;

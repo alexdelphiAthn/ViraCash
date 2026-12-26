@@ -53,13 +53,19 @@ function AplicarPlanServiciosOffLine(
   out AMensajes: TArray<string>): Boolean;
 // Aplica el plan pidiendo el permiso de administrador si hace falta: sin
 // contraseña, siempre; con ella, solo para lo que Windows deniegue, como
-// cambiar una tarea que instaló un administrador (FZ-ISSUE-2562).
+// cambiar una tarea que instaló un administrador (FZ-ISSUE-2562). Si la
+// cuenta no es administradora, sin contraseña no instala nada: lo dice sin
+// pedir el permiso.
 function AplicarPlanServiciosOffLineConPermiso(
   const AProgramador: IProgramadorServiciosOffLine;
   const APlan: TPlanServiciosOffLine;
   const ALanzador: TLanzadorPlanServicios;
   out AMensajes: TArray<string>;
   out AError: string): Boolean;
+// AError con lo que se intentaba: instalar, quitar o las dos cosas.
+function MensajeErrorPlanServiciosOffLine(
+  const APlan: TPlanServiciosOffLine;
+  const AError: string): string;
 function LanzarInstanciaElevadaServicios(
   const ARutaPlan: string;
   out AError: string): TRespuestaPermisoServicios;
@@ -241,17 +247,20 @@ begin
   AMensajes[iUltimo] := AMensaje;
 end;
 
+// Si para terminar hace falta el permiso de administrador, AAvisoPermiso
+// trae lo que hay que decir cuando no se concede.
 function AplicarOperacionServiciosOffLine(
   const AProgramador: IProgramadorServiciosOffLine;
   const APlan: TPlanServiciosOffLine;
   const AOperacion: TOperacionServicioOffLine;
   var AMensajes: TArray<string>;
-  out ADenegada: Boolean): Boolean;
+  out AAvisoPermiso: string): Boolean;
 var
   Resultado: TResultadoServicioOffLine;
   sMensaje: string;
   sNombre: string;
 begin
+  AAvisoPermiso := '';
   sNombre := NombreTareaServicioOffLine(
     AOperacion.Configuracion.Servicio);
   Resultado := Default(TResultadoServicioOffLine);
@@ -273,12 +282,31 @@ begin
       AOperacion.Configuracion,
       APlan.Entorno,
       APlan.Credencial);
-    if Resultado.Ok then
+    if Resultado.Ok and Resultado.InicioPorLotesDenegado then
+    begin
+      AnadirMensaje(AMensajes, Format(
+        SAvisoServicioOffLineSinInicioDenegado,
+        [sNombre, APlan.Credencial.Usuario]));
+    end
+    else if Resultado.Ok and Resultado.SinInicioPorLotes then
+    begin
+      // FZ-ISSUE-2595: está registrada, pero Windows no la arrancará
+      // hasta que un administrador dé el permiso a la cuenta.
+      AAvisoPermiso := Format(
+        SAvisoServicioOffLineSinInicio,
+        [sNombre, APlan.Credencial.Usuario]);
+      AnadirMensaje(AMensajes, AAvisoPermiso);
+    end
+    else if Resultado.Ok then
     begin
       AnadirMensaje(AMensajes, Format(
         SInfoServicioOffLineInstalado,
         [sNombre, HoraTareaServicioOffLine(
           AOperacion.Configuracion)]));
+      if Resultado.InicioPorLotesConcedido then
+        AnadirMensaje(AMensajes, Format(
+          SInfoServicioOffLineInicioConcedido,
+          [APlan.Credencial.Usuario]));
     end
     else
     begin
@@ -310,8 +338,9 @@ begin
         [sNombre, Resultado.Mensaje]));
     end;
   end;
-  ADenegada := Resultado.AccesoDenegado;
-  Result := Resultado.Ok;
+  if Resultado.AccesoDenegado then
+    AAvisoPermiso := Format(SAvisoPermisoServicioOffLine, [sNombre]);
+  Result := Resultado.Ok and not Resultado.SinInicioPorLotes;
 end;
 
 function AplicarPlanServiciosOffLine(
@@ -319,8 +348,8 @@ function AplicarPlanServiciosOffLine(
   const APlan: TPlanServiciosOffLine;
   out AMensajes: TArray<string>): Boolean;
 var
-  bDenegada: Boolean;
   iIndice: Integer;
+  sAviso: string;
 begin
   Result := True;
   AMensajes := nil;
@@ -331,25 +360,28 @@ begin
              APlan,
              APlan.Operaciones[iIndice],
              AMensajes,
-             bDenegada) then
+             sAviso) then
       Result := False;
   end;
 end;
 
-// Aplica el plan sin pedir permiso. Lo que Windows deniega no se cuenta
-// como fallo: queda en ADenegado para repetirlo con él.
+// Aplica el plan sin pedir permiso. Lo que necesita el de administrador no
+// se cuenta como fallo: queda en ADenegado para repetirlo con él, y en
+// AAvisos lo que hay que decir si no se concede.
 function AplicarPlanSinPermiso(
   const AProgramador: IProgramadorServiciosOffLine;
   const APlan: TPlanServiciosOffLine;
   out ADenegado: TPlanServiciosOffLine;
+  out AAvisos: TArray<string>;
   out AMensajes: TArray<string>): Boolean;
 var
   aTextos: TArray<string>;
-  bDenegada: Boolean;
   bHecha: Boolean;
   rOperacion: TOperacionServicioOffLine;
+  sAviso: string;
 begin
   Result := True;
+  AAvisos := nil;
   AMensajes := nil;
   ADenegado := APlan;
   ADenegado.Operaciones := nil;
@@ -361,9 +393,10 @@ begin
       APlan,
       rOperacion,
       aTextos,
-      bDenegada);
-    if bDenegada then
+      sAviso);
+    if sAviso <> '' then
     begin
+      AnadirMensaje(AAvisos, sAviso);
       AnadirOperacionServiciosOffLine(
         ADenegado,
         rOperacion.Instalar,
@@ -730,6 +763,73 @@ begin
     DeleteFile(PChar(RutaResultadoPlanServicios(sPlan)));
 end;
 
+// FZ-ISSUE-2562: sin contraseña, a una cuenta que no es administradora no
+// se le puede instalar nada: el permiso lo daría otra cuenta, y a esa
+// Windows no le deja programar sin contraseña tareas de la primera. Se
+// dice sin pedirlo. Quitar sí se puede: queda en APedido.
+function ApartarInstalacionesSinContrasena(
+  const APlan: TPlanServiciosOffLine;
+  out APedido: TPlanServiciosOffLine;
+  var AMensajes: TArray<string>): Boolean;
+var
+  rOperacion: TOperacionServicioOffLine;
+begin
+  Result := True;
+  APedido := APlan;
+  if APlan.Entorno.CuentaNoAdministradora then
+  begin
+    APedido.Operaciones := nil;
+    for rOperacion in APlan.Operaciones do
+    begin
+      if rOperacion.Instalar then
+      begin
+        Result := False;
+        AnadirMensaje(AMensajes, Format(
+          SAvisoServicioOffLinePideContrasena,
+          [NombreTareaServicioOffLine(
+             rOperacion.Configuracion.Servicio),
+           APlan.Credencial.Usuario]));
+      end
+      else
+      begin
+        AnadirOperacionServiciosOffLine(
+          APedido,
+          rOperacion.Instalar,
+          rOperacion.Configuracion);
+      end;
+    end;
+  end;
+end;
+
+function PlanContiene(const APlan: TPlanServiciosOffLine;
+  AInstalar: Boolean): Boolean;
+var
+  rOperacion: TOperacionServicioOffLine;
+begin
+  Result := False;
+  for rOperacion in APlan.Operaciones do
+    Result := Result or (rOperacion.Instalar = AInstalar);
+end;
+
+function MensajeErrorPlanServiciosOffLine(
+  const APlan: TPlanServiciosOffLine;
+  const AError: string): string;
+var
+  aApartados: TArray<string>;
+  rPedido: TPlanServiciosOffLine;
+begin
+  rPedido := APlan;
+  // Lo que no se llegó a pedir ya lleva su propio aviso.
+  if ModoAccesoServiciosOffLine(APlan.Credencial) <> masContrasena then
+    ApartarInstalacionesSinContrasena(APlan, rPedido, aApartados);
+  if not PlanContiene(rPedido, False) then
+    Result := Format(SErrorElevacionServiciosOffLine, [AError])
+  else if PlanContiene(rPedido, True) then
+    Result := Format(SErrorElevacionCambiosServiciosOffLine, [AError])
+  else
+    Result := Format(SErrorElevacionQuitarServiciosOffLine, [AError]);
+end;
+
 function AplicarPlanServiciosOffLineConPermiso(
   const AProgramador: IProgramadorServiciosOffLine;
   const APlan: TPlanServiciosOffLine;
@@ -737,11 +837,12 @@ function AplicarPlanServiciosOffLineConPermiso(
   out AMensajes: TArray<string>;
   out AError: string): Boolean;
 var
+  aAvisos: TArray<string>;
   aTextos: TArray<string>;
   bElevado: Boolean;
   eRespuesta: TRespuestaPermisoServicios;
   rDenegado: TPlanServiciosOffLine;
-  rOperacion: TOperacionServicioOffLine;
+  rPedido: TPlanServiciosOffLine;
 begin
   AError := '';
   if ProcesoElevado then
@@ -749,12 +850,35 @@ begin
   else if ModoAccesoServiciosOffLine(APlan.Credencial) <>
           masContrasena then
   begin
-    Result := EjecutarPlanServiciosOffLineElevado(
+    // FZ-ISSUE-2562: lo que sin contraseña no puede salir, no se pide.
+    AMensajes := nil;
+    Result := ApartarInstalacionesSinContrasena(
       APlan,
-      ALanzador,
-      eRespuesta,
-      AMensajes,
-      AError);
+      rPedido,
+      AMensajes);
+    if Length(rPedido.Operaciones) > 0 then
+    begin
+      bElevado := EjecutarPlanServiciosOffLineElevado(
+        rPedido,
+        ALanzador,
+        eRespuesta,
+        aTextos,
+        AError);
+      Result := Result and bElevado;
+      AMensajes := AMensajes + aTextos;
+      // FZ-ISSUE-2596: sin el permiso queda otra salida, y hay que
+      // decirla.
+      if eRespuesta = rpsRechazado then
+      begin
+        // FZ-ISSUE-2607: el motivo de siempre habla de dejar tareas
+        // preparadas, y aquí también se quitan.
+        if PlanContiene(rPedido, False) then
+          AError := SErrorElevacionCambiosServiciosOffLineRechazada;
+        AError := Trim(AError + ' ' + Format(
+          SAyudaServicioOffLineSinAcceso,
+          [APlan.Credencial.Usuario]));
+      end;
+    end;
   end
   else
   begin
@@ -762,6 +886,7 @@ begin
       AProgramador,
       APlan,
       rDenegado,
+      aAvisos,
       AMensajes);
     if Length(rDenegado.Operaciones) > 0 then
     begin
@@ -773,15 +898,10 @@ begin
         AError);
       Result := Result and bElevado;
       AMensajes := AMensajes + aTextos;
+      if eRespuesta <> rpsConcedido then
+        AMensajes := AMensajes + aAvisos;
       if eRespuesta = rpsRechazado then
-      begin
         AError := '';
-        for rOperacion in rDenegado.Operaciones do
-          AnadirMensaje(AMensajes, Format(
-            SAvisoPermisoServicioOffLine,
-            [NombreTareaServicioOffLine(
-              rOperacion.Configuracion.Servicio)]));
-      end;
     end;
   end;
 end;

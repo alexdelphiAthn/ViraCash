@@ -18,13 +18,13 @@ interface
 uses
   System.SysUtils,
   Data.DB, Uni,
-  inLibTiraCajaTicketIntf,
+  inLibTiraCajaTicketIntf, inLibArqueoTicketIntf,
   inLibCatalogoSqlIntf;
 
 type
   TRepositorioTiraCajaTicket = class(
     TInterfacedObject,
-    IRepositorioTiraCajaTicket)
+    IRepositorioTiraCajaTicket, IAlmacenTicketArqueo)
   private
     FConexion: TUniConnection;
     FCatalogoSql: ICatalogoSql;
@@ -45,6 +45,7 @@ type
       const ACatalogoSql: ICatalogoSql = nil;
       const AIncidenciasSql: IRegistroIncidenciasSql = nil);
     class function DefinicionesSql: TDefinicionesSql;
+    function NombreTienda(const AEmpresa, AAlmacen: string): string;
     function ObtenerEmpresa(
       const AEmpresa: string): TEmpresaTiraCajaTicket;
     function ListarLineasVenta(
@@ -75,7 +76,7 @@ implementation
 
 uses
   System.Generics.Collections, System.StrUtils,
-  UniDataRectificativasSql,
+  UniDataRectificativasSql, UniDataArqueoTicketRepositorio,
   inLibCatalogoSqlEjecucion,
   UniDataCatalogoSqlValidacion;
 
@@ -458,6 +459,12 @@ begin
   AQuery.ParamByName('pCAJA').AsString := ACaja;
   AQuery.ParamByName('pFDESDE').AsDateTime := AFechaDesde;
   AQuery.ParamByName('pFHASTA').AsDateTime := AFechaHasta;
+end;
+
+function TRepositorioTiraCajaTicket.NombreTienda(
+  const AEmpresa, AAlmacen: string): string;
+begin
+  Result := NombreTiendaTicket(FConexion, AEmpresa, AAlmacen);
 end;
 
 function TRepositorioTiraCajaTicket.ObtenerEmpresa(

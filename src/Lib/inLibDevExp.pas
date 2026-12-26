@@ -128,6 +128,9 @@ uses
   // Numera las pestañas visibles según su orden real (&1_, &2_...) para
   // Alt+número. Quita antes el prefijo que traiga el DFM o la traducción.
   procedure NumerarPestanasAtajo(APestanas: TcxPageControl);
+  // El título de una pestaña sin su número, venga como «&5_Título» o, de
+  // una traducción, como «5 Título(&5)».
+  function TituloPestanaSinNumero(const ATitulo: string): string;
   // Las búsquedas y los filtros de las rejillas no distinguen acentos.
   procedure ActivarBusquedaSinAcentos;
 
@@ -1643,23 +1646,35 @@ begin
   end;
 end;
 
+function TituloPestanaSinNumero(const ATitulo: string): string;
+var
+  iLargo: Integer;
+begin
+  Result := ATitulo;
+  iLargo := Length(Result);
+  if (iLargo >= 3) and (Result[1] = '&') and
+     CharInSet(Result[2], ['0'..'9']) and (Result[3] = '_') then
+    Delete(Result, 1, 3)
+  // FZ-ISSUE-2602: el mismo número delante y, al final, como atajo.
+  else if (iLargo > 6) and CharInSet(Result[1], ['0'..'9']) and
+          (Result[2] = ' ') and
+          (Copy(Result, iLargo - 3, 4) = '(&' + Result[1] + ')') then
+    Result := Trim(Copy(Result, 3, iLargo - 6));
+end;
+
 procedure NumerarPestanasAtajo(APestanas: TcxPageControl);
 var
   iPestana: Integer;
   iNumero: Integer;
-  sTitulo: string;
 begin
   iNumero := 0;
   for iPestana := 0 to APestanas.PageCount - 1 do
     if APestanas.Pages[iPestana].TabVisible then
     begin
       Inc(iNumero);
-      sTitulo := APestanas.Pages[iPestana].Caption;
-      if (Length(sTitulo) >= 3) and (sTitulo[1] = '&') and
-         CharInSet(sTitulo[2], ['0'..'9']) and (sTitulo[3] = '_') then
-        Delete(sTitulo, 1, 3);
       APestanas.Pages[iPestana].Caption :=
-        '&' + IntToStr(iNumero) + '_' + sTitulo;
+        '&' + IntToStr(iNumero) + '_' +
+        TituloPestanaSinNumero(APestanas.Pages[iPestana].Caption);
     end;
 end;
 

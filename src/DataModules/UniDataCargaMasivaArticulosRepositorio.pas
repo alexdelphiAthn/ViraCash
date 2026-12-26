@@ -1010,6 +1010,17 @@ begin
   end;
 end;
 
+procedure AnadirFiltroCodigoArticulo(
+  ASql: TStrings;
+  const AFiltros: TFiltrosCargaMasivaArticulos;
+  const ACampo: string);
+begin
+  if AFiltros.ArticuloDesde <> '' then
+    ASql.Add('AND ' + ACampo + ' >= :P_ART_DESDE');
+  if AFiltros.ArticuloHasta <> '' then
+    ASql.Add('AND ' + ACampo + ' <= :P_ART_HASTA');
+end;
+
 function TServicioCargaMasivaArticulosUniDAC.ConstruirSqlPreviewDocumento(
   const AFiltros: TFiltrosCargaMasivaArticulos): string;
 var
@@ -1029,6 +1040,7 @@ begin
   try
     AnadirOrigenPreviewDocumento(
       oSql, AFiltros, sAlmacenesStock, sAlmacenesVenta);
+    AnadirFiltroCodigoArticulo(oSql, AFiltros, 'A.CODIGO_ART_ART');
     if AFiltros.SoloActivos then
     begin
       oSql.Add('AND A.ESACTIVO_ART = ''S''');
@@ -1266,6 +1278,7 @@ begin
     AnadirOrigenPreviewArticulos(
       oSql, sAlmacenes, ColumnasExtra(AContexto),
       ExpresionYaCargado(AContexto), UnionesPreviewArticulos(AContexto));
+    AnadirFiltroCodigoArticulo(oSql, AFiltros, 'a.CODIGO_ART_ART');
     if AFiltros.SoloActivos then
       oSql.Add('AND a.ESACTIVO_ART = ''S''');
     if AContexto.Modo = mcPromocion then
@@ -1375,6 +1388,8 @@ begin
     'P_STOCK_MAXIMO_ALMACEN_VENTA',
     AFiltros.StockMaximoAlmacenVenta);
   Cadena('P_TEMPORADA', AFiltros.Temporada);
+  Cadena('P_ART_DESDE', AFiltros.ArticuloDesde);
+  Cadena('P_ART_HASTA', AFiltros.ArticuloHasta);
   Cadena('P_CODIGOS_EXACTOS', AFiltros.TextoArticulo);
   Cadena('P_BUSCAR_CODIGO', AFiltros.TextoArticulo);
   Cadena('P_BUSCAR_DESCRIPCION', AFiltros.TextoArticulo);

@@ -45,6 +45,9 @@ type
     procedure DetenerTrasTrabajoActual;
   end;
 
+function SincronizacionPrestaShopActiva(
+  const AParametros: IParametrosAplicacion): Boolean;
+
 implementation
 
 uses
@@ -439,10 +442,16 @@ begin
 end;
 
 function THiloPrestaShopCola.ColaActiva: Boolean;
+begin
+  Result := SincronizacionPrestaShopActiva(FParametrosApp);
+end;
+
+function SincronizacionPrestaShopActiva(
+  const AParametros: IParametrosAplicacion): Boolean;
 var
   sValor: string;
 begin
-  sValor := Trim(FParametrosApp.GetString(
+  sValor := Trim(AParametros.GetString(
     'appPrestaShopSincronizarStockPrecios',
     'False'));
   Result := SameText(sValor, 'True') or

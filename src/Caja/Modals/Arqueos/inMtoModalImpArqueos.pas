@@ -37,7 +37,8 @@ uses
   frLocalization, frLanguageSpanish, frxExportBaseImageSettingsDialog,
   frCoreClasses, inLibInformesCajaPersistenciaIntf,
   inLibCajasDefectoPersistenciaIntf, inLibCajaPantallaInyeccion,
-  inLibResumenSeleccionesInforme, cxCheckBox, inLibArqueoBitacora;
+  inLibResumenSeleccionesInforme, cxCheckBox, inLibArqueoBitacora,
+  inLibContextoSesionIntf;
 
 type
   TfrmPrintArqueos = class(TfrmPrint)
@@ -65,6 +66,7 @@ type
     // del usuario) una sola vez al abrir; evita pisarlos en el ciclo
     // Hide/Show que hacen los botones del padre (Imprimir / PDF / etc.).
     FInicializado: Boolean;
+    FCajaActiva: TUbicacionSesion;
     FRepositorioPersistencia: IRepositorioInformesCaja;
     FRepositorioCajasDefecto: IRepositorioCajasDefecto;
     FResultado: IResultadoInformeCaja;
@@ -116,6 +118,8 @@ begin
   ADependencias.Validar;
   FRepositorioPersistencia := ADependencias.Repositorio;
   FRepositorioCajasDefecto := ADependencias.CajasDefecto;
+  if Assigned(ADependencias.ObtenerUbicacionCaja) then
+    FCajaActiva := ADependencias.ObtenerUbicacionCaja();
   inherited Create(AOwner);
 end;
 
@@ -213,9 +217,11 @@ begin
   begin
     dteDesde.Date   := EncodeDate(YearOf(Date), MonthOf(Date), 1);
     dteHasta.Date   := Date;
-    edtEmpresa.Text := UbicacionSesion.Empresa;
-    bedAlmacen.Text := UbicacionSesion.Almacen;
-    bedCaja.Text    := UbicacionSesion.Caja;
+    if FCajaActiva.Almacen = '' then
+      FCajaActiva := UbicacionSesion;
+    edtEmpresa.Text := FCajaActiva.Empresa;
+    bedAlmacen.Text := FCajaActiva.Almacen;
+    bedCaja.Text    := FCajaActiva.Caja;
     chkBitacora.Caption := SCasillaBitacoraImpArqueos;
     FInicializado   := True;
   end;

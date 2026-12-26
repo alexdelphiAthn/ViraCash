@@ -422,11 +422,16 @@ var
   col: TcxGridDBColumn;
 
   procedure Sumar(Columna: TcxGridDBColumn; const Formato: string);
+  var
+    Rotulo: string;
   begin
     Columna.Summary.FooterKind := skSum;
     Columna.Summary.FooterFormat := Formato;
     Columna.Summary.GroupKind := skSum;
-    Columna.Summary.GroupFormat := Columna.Caption + ' ' + Formato;
+    // Los dos formatos llevan el rótulo antes del signo de la cifra.
+    Rotulo := QuotedStr(Columna.Caption + ' ');
+    Columna.Summary.GroupFormat := Rotulo + Formato + ';' +
+      Rotulo + '-' + Formato;
     Columna.Summary.GroupFooterKind := skSum;
     Columna.Summary.GroupFooterFormat := Formato;
   end;

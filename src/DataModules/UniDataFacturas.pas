@@ -2166,7 +2166,8 @@ begin
     sSerie := unqryTablaG.FieldByName(fseriefac).AsString;
     iNuevaLinea := Max(MaxLineaDoc(ConexionEscritura, LIN_FACTURAS,
       sSerie, sNumero) + 10,
-      unqryTablaG.FieldByName('CONTADOR_LINEAS_FAC').AsInteger);
+      StrToIntDef(
+        unqryTablaG.FieldByName('CONTADOR_LINEAS_FAC').AsString, 0));
     FindField(fnrolin).AsString := Format('%.3d', [iNuevaLinea]);
     FContadorTrasPostLinea := iNuevaLinea + 10;
   end;

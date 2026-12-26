@@ -16,6 +16,10 @@ interface
 uses
   Data.DB;
 
+const
+  // Los vales anteriores a FZ-ISSUE-2649 siempre necesitan su PIN.
+  PREFIJO_VALE_ANTERIOR = 'VALE_';
+
 type
   // TODOS comprende los almacenes de la empresa de la caja.
   // GRUPO admite vales de cualquier empresa; el canje entre empresas se

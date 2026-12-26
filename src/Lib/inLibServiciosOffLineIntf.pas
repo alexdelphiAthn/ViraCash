@@ -33,6 +33,9 @@ type
     PerfilIni: string;
     Usuario: string;
     CarpetaCopiasPredeterminada: string;
+    // FZ-ISSUE-2562: la sesión de Windows no es de una cuenta
+    // administradora; el permiso de administrador lo daría otra cuenta.
+    CuentaNoAdministradora: Boolean;
   end;
   TCredencialServiciosOffLine = record
     Usuario: string;
@@ -57,11 +60,20 @@ type
     Perfil: string;
     Sentencia: string;
     ProximaEjecucion: string;
+    // A su cuenta le falta el permiso para arrancar sin nadie delante.
+    SinInicioPorLotes: Boolean;
+    // Ya le tocaba y no ha arrancado desde que se instaló.
+    PendienteDeArrancar: Boolean;
     Error: string;
   end;
   TResultadoServicioOffLine = record
     Ok: Boolean;
     AccesoDenegado: Boolean;
+    // Registrada, pero no arrancará (FZ-ISSUE-2595).
+    SinInicioPorLotes: Boolean;
+    // No se le pudo dar el permiso ni como administrador.
+    InicioPorLotesDenegado: Boolean;
+    InicioPorLotesConcedido: Boolean;
     Mensaje: string;
   end;
   IProgramadorServiciosOffLine = interface

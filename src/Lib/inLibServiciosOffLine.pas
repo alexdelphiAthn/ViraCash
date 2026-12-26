@@ -76,17 +76,25 @@ function ConstruirXmlTareaServicioOffLine(
   const AConfiguracion: TConfiguracionServicioOffLine;
   const AEntorno: TEntornoServiciosOffLine;
   const ACredencial: TCredencialServiciosOffLine;
-  AInstante: TDateTime): string;
+  AInstante: TDateTime;
+  ASinInicioPorLotes: Boolean = False): string;
 function InterpretarXmlTareaServicioOffLine(
   const AXml: string;
   AServicio: TServicioOffLine;
   const AEntorno: TEntornoServiciosOffLine): TEstadoServicioOffLine;
+// Dice si la tarea instalada no va a arrancar, o si ya le tocaba y no lo
+// ha hecho.
+procedure ValorarArranqueServicioOffLine(
+  const AXml: string;
+  AUltimoArranque, AInstante: TDateTime;
+  var AEstado: TEstadoServicioOffLine);
 function HoraTareaServicioOffLine(
   const AConfiguracion: TConfiguracionServicioOffLine): string;
 
 implementation
 
 uses
+  System.DateUtils,
   System.StrUtils,
   System.SysUtils,
   inLibComandoCopiaSeguridad,
@@ -99,6 +107,11 @@ const
   LOGON_CONTRASENA_OFF_LINE = 'Password';
   LOGON_S4U_OFF_LINE = 'S4U';
   LOGON_SESION_OFF_LINE = 'InteractiveToken';
+  // Queda en la documentación de la tarea, con el momento de instalarla.
+  MARCA_SIN_INICIO_POR_LOTES = 'sin-inicio-por-lotes ';
+  LONGITUD_INSTANTE_XML = 19;
+  // El primer arranque puede tocar al día siguiente; el otro es de margen.
+  DIAS_PARA_ARRANCAR = 2;
   SALTO_XML = #13#10;
 
 function PerfilIniServiciosOffLine(
@@ -337,11 +350,23 @@ begin
     [iAnio, iMes, iDia, AConfiguracion.Hora, AConfiguracion.Minuto]);
 end;
 
+function DocumentacionTareaServicioOffLine(
+  ASinInicioPorLotes: Boolean;
+  AInstante: TDateTime): string;
+begin
+  Result := '';
+  if ASinInicioPorLotes then
+    Result := '    <Documentation>' + MARCA_SIN_INICIO_POR_LOTES +
+      FormatDateTime('yyyy-mm-dd"T"hh":"nn":"ss', AInstante) +
+      '</Documentation>' + SALTO_XML;
+end;
+
 function ConstruirXmlTareaServicioOffLine(
   const AConfiguracion: TConfiguracionServicioOffLine;
   const AEntorno: TEntornoServiciosOffLine;
   const ACredencial: TCredencialServiciosOffLine;
-  AInstante: TDateTime): string;
+  AInstante: TDateTime;
+  ASinInicioPorLotes: Boolean): string;
 begin
   Result :=
     '<?xml version="1.0" encoding="UTF-16"?>' + SALTO_XML +
@@ -353,6 +378,7 @@ begin
       DescripcionTareaServicioOffLine(
         AConfiguracion.Servicio,
         AEntorno)) + '</Description>' + SALTO_XML +
+    DocumentacionTareaServicioOffLine(ASinInicioPorLotes, AInstante) +
     '  </RegistrationInfo>' + SALTO_XML +
     '  <Triggers>' + SALTO_XML +
     '    <CalendarTrigger>' + SALTO_XML +
@@ -432,6 +458,42 @@ begin
       Result := DesescaparTextoXml(
         Copy(AXml, iInicio, iFin - iInicio));
   end;
+end;
+
+// La hora de las tareas es la del equipo y no lleva zona.
+function InstanteXml(
+  const ATexto: string;
+  out AInstante: TDateTime): Boolean;
+begin
+  AInstante := 0;
+  Result := TryISO8601ToDate(
+    Copy(ATexto, 1, LONGITUD_INSTANTE_XML) + 'Z',
+    AInstante,
+    True);
+end;
+
+procedure ValorarArranqueServicioOffLine(
+  const AXml: string;
+  AUltimoArranque, AInstante: TDateTime;
+  var AEstado: TEstadoServicioOffLine);
+var
+  dtInstalada: TDateTime;
+  dtPrimero: TDateTime;
+  sMarca: string;
+begin
+  sMarca := ValorElementoXml(AXml, 'Documentation');
+  // Si ha arrancado después, alguien le ha dado ya el permiso.
+  AEstado.SinInicioPorLotes :=
+    sMarca.StartsWith(MARCA_SIN_INICIO_POR_LOTES) and
+    InstanteXml(
+      Copy(sMarca, Length(MARCA_SIN_INICIO_POR_LOTES) + 1),
+      dtInstalada) and
+    (AUltimoArranque < dtInstalada);
+  AEstado.PendienteDeArrancar := AEstado.Habilitada and
+    not AEstado.SinInicioPorLotes and
+    InstanteXml(ValorElementoXml(AXml, 'StartBoundary'), dtPrimero) and
+    (AUltimoArranque < dtPrimero) and
+    (AInstante > dtPrimero + DIAS_PARA_ARRANCAR);
 end;
 
 procedure InterpretarHoraTareaServicioOffLine(

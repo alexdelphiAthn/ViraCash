@@ -575,6 +575,9 @@ resourcestring
     'No se puede activar el modo pivote por tallas:' +
     sLineBreak + sLineBreak + '%s' + sLineBreak +
     'Se mantiene la vista plana (línea por SKU).';
+  SAvisoArticuloYaEnTallasHorizontal =
+    'El artículo %s ya está en la línea %s. En «Tallas horiz.» cada ' +
+    'artículo y color ocupa una sola fila: ponga ahí las unidades.';
   SErrorActivarTallasHorizontalesParaColor =
     'Active las tallas en horizontal antes de elegir color.';
   SErrorLineaActivaColorNoDisponible =

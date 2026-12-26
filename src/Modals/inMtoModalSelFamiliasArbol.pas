@@ -28,14 +28,14 @@ type
   // Selector de familias en árbol: el mismo de los filtros de informes
   // (jerarquía padre→subfamilias, marca en cascada y buscador), montado
   // en código sobre el modal de aceptar/cancelar. Devuelve los códigos
-  // marcados como CSV; vacío = todas.
+  // marcados como CSV. Cada pantalla interpreta la selección vacía.
   TfrmSelFamiliasArbol = class(TfrmModalAceptCancel)
   private
     FArbol: TcxTreeList;
     FGestor: TArbolFamiliasVcl;
     FedtBuscar: TcxTextEdit;
     FCsvFamilias: string;
-    procedure CrearControles;
+    procedure CrearControles(const AAyuda: string);
     procedure ColocarBotonera;
     procedure BuscarChange(Sender: TObject);
     procedure QuitarSeleccionClick(Sender: TObject);
@@ -46,7 +46,7 @@ type
   public
     constructor Create(AOwner: TComponent;
       const AFamilias: TFamiliasArbol;
-      const ACsvFamilias: string); reintroduce;
+      const ACsvFamilias: string; const AAyuda: string = ''); reintroduce;
     destructor Destroy; override;
     function IsShortCut(var Message: TWMKey): Boolean; override;
     property CsvFamilias: string read FCsvFamilias;
@@ -55,7 +55,8 @@ type
 // Abre el selector con AFamilias y la selección actual de ACsvFamilias.
 // False si se cancela, y entonces ACsvFamilias no cambia.
 function SeleccionarFamiliasArbol(AOwner: TComponent;
-  const AFamilias: TFamiliasArbol; var ACsvFamilias: string): Boolean;
+  const AFamilias: TFamiliasArbol; var ACsvFamilias: string;
+  const AAyuda: string = ''): Boolean;
 
 implementation
 
@@ -82,11 +83,11 @@ const
 
 constructor TfrmSelFamiliasArbol.Create(AOwner: TComponent;
   const AFamilias: TFamiliasArbol;
-  const ACsvFamilias: string);
+  const ACsvFamilias, AAyuda: string);
 begin
   inherited Create(AOwner);
   FCsvFamilias := ACsvFamilias;
-  CrearControles;
+  CrearControles(AAyuda);
   FGestor := TArbolFamiliasVcl.Create(
     FArbol,
     SCaptionFamilia,
@@ -121,7 +122,7 @@ end;
 
 // Cabecera fija con la ayuda, el buscador y el botón de quitar marcas;
 // debajo, el árbol al completo.
-procedure TfrmSelFamiliasArbol.CrearControles;
+procedure TfrmSelFamiliasArbol.CrearControles(const AAyuda: string);
 var
   pnlTop: TPanel;
   lblAyuda: TcxLabel;
@@ -142,7 +143,10 @@ begin
   lblAyuda.Properties.WordWrap := True;
   lblAyuda.Width := ScaleValue(ANCHO_MODAL - 2 * MARGEN);
   lblAyuda.Height := ScaleValue(ALTO_AYUDA);
-  lblAyuda.Caption := SCaptionDobleClicMarcaFamilia;
+  if AAyuda = '' then
+    lblAyuda.Caption := SCaptionDobleClicMarcaFamilia
+  else
+    lblAyuda.Caption := AAyuda;
   FedtBuscar := TcxTextEdit.Create(Self);
   FedtBuscar.Parent := pnlTop;
   FedtBuscar.Left := ScaleValue(MARGEN);
@@ -234,11 +238,13 @@ begin
 end;
 
 function SeleccionarFamiliasArbol(AOwner: TComponent;
-  const AFamilias: TFamiliasArbol; var ACsvFamilias: string): Boolean;
+  const AFamilias: TFamiliasArbol; var ACsvFamilias: string;
+  const AAyuda: string): Boolean;
 var
   frm: TfrmSelFamiliasArbol;
 begin
-  frm := TfrmSelFamiliasArbol.Create(AOwner, AFamilias, ACsvFamilias);
+  frm := TfrmSelFamiliasArbol.Create(AOwner, AFamilias, ACsvFamilias,
+    AAyuda);
   try
     Result := frm.ShowModal = mrOk;
     if Result then

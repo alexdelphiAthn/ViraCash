@@ -435,7 +435,8 @@ begin
       EscribirSinDatos(COL_MAXIMA);
     EscribirNotas(COL_MAXIMA);
     FHoja.Columns[COL_FECHA].Size := 80;
-    FHoja.Columns[COL_DOCUMENTO].Size := 110;
+    // También las series con sufijo, como 2026.A2R/000001.
+    FHoja.Columns[COL_DOCUMENTO].Size := 170;
     FHoja.Columns[COL_TIPO_DOC].Size := 95;
     FHoja.Columns[COL_NIF].Size := 85;
     FHoja.Columns[COL_NOMBRE].Size := 230;

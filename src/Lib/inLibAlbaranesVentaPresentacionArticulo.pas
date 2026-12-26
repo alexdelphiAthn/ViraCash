@@ -40,7 +40,8 @@ type
   end;
 
 procedure AplicarPrecioTarifaAlbaranVenta(ALinea: TDataSet;
-  const AResultado: TResultadoArticuloAlbaranVenta);
+  const AResultado: TResultadoArticuloAlbaranVenta;
+  const AMarcaCabecera: string);
 
 function ResolverArticuloAlbaranVenta(
   const AValidador: IArticulosValidador;
@@ -54,14 +55,15 @@ uses
   System.SysUtils;
 
 procedure AplicarPrecioTarifaAlbaranVenta(ALinea: TDataSet;
-  const AResultado: TResultadoArticuloAlbaranVenta);
+  const AResultado: TResultadoArticuloAlbaranVenta;
+  const AMarcaCabecera: string);
 var
   Salida, Final, Descuento, Porcentaje: Double;
   CampoMaestro, CampoComplementario: string;
 begin
   CampoMaestro := 'PRECIO_VENTA_SIVA_ARTICULO_ALBLIN';
   CampoComplementario := 'PRECIO_VENTA_CIVA_ARTICULO_ALBLIN';
-  if AResultado.Precio.EsImpIncl then
+  if AResultado.Precio.IncluyeImpuestos(AMarcaCabecera) then
   begin
     ALinea.FieldByName('ESIMP_INCL_TARIFA_ALBLIN').AsString := 'S';
     CampoMaestro := 'PRECIO_VENTA_CIVA_ARTICULO_ALBLIN';

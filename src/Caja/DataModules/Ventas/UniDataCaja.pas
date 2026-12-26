@@ -26,6 +26,7 @@ uses
   inLibArticulosAtributosIntf,
   inLibMovimientosAlmacenAplicacion, inLibLogIntf, inLibUnidadesMedida;
 
+function NuevoCodigoValeTienda: string;
 function TotalSinIvaAnticipoCaja(AImporte, AIva: Currency): Currency;
 function TipoFiscalFacturaCaja(const ATipo, ATipoOriginal: string): string;
 procedure CompletarTipoFiscalFacturaCaja(AConsulta: TUniQuery;
@@ -3134,6 +3135,28 @@ begin
   end;
 end;
 
+function BCryptGenRandom(AAlgoritmo: Pointer; ADestino: PByte;
+  ALongitud, AOpciones: ULONG): Integer; stdcall; external 'bcrypt.dll';
+
+// FZ-ISSUE-2649. El ticket admite 21 caracteres junto al rótulo.
+// Cada símbolo representa cinco bits y se evitan letras ambiguas.
+function NuevoCodigoValeTienda: string;
+const
+  GENERADOR_DEL_SISTEMA = $00000002;
+  ALFABETO = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+var
+  aBytes: array[0..19] of Byte;
+  i, iEstado: Integer;
+begin
+  iEstado := BCryptGenRandom(nil, @aBytes[0], SizeOf(aBytes),
+    GENERADOR_DEL_SISTEMA);
+  if iEstado < 0 then
+    RaiseLastOSError(iEstado);
+  Result := 'V';
+  for i := Low(aBytes) to High(aBytes) do
+    Result := Result + ALFABETO[1 + (aBytes[i] and 31)];
+end;
+
 // PIN de 4 cifras que se imprime con el vale y se pide al canjearlo si
 // el terminal tiene «Recuperar vale sólo con PIN» (FZ-361)
 function GenerarPinVale: string;
@@ -3189,9 +3212,7 @@ var
 begin
   if FDatosCobro.ImporteValeEmitido > 0.001 then
   begin
-    sCodigoVale := Format(
-      'VALE_%s_%s_%s_%s',
-      [FEmpresa, FAlmacen, FCaja, FNumeroOperacion]);
+    sCodigoVale := NuevoCodigoValeTienda;
     LeerHerenciaValePadre(dtCaducidad, sCliente);
     FDatosCobro.PinValeEmitido := GenerarPinVale;
     FQuery.SQL.Text :=

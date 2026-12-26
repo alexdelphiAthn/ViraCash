@@ -84,6 +84,7 @@ type
   private
     FAcciones: TAccionesVistaErrorAplicacion;
     FFormulario: TfrmModalErrorAplicacion;
+    FLogSeleccionado: Boolean;
     procedure ActivarLogClick(Sender: TObject);
     procedure CambiarCopiaSeguridadClick(Sender: TObject);
     procedure CopiarDetalleClick(Sender: TObject);
@@ -300,9 +301,18 @@ begin
       FFormulario.lblEstadoLog.Style.TextColor := clMaroon;
   end;
   FFormulario.btnEnviar.Enabled := AEstado.PuedeEnviar;
+  if not AEstado.HayPantallazo then
+    FFormulario.chkPantallazo.Checked := False;
   FFormulario.chkPantallazo.Enabled := AEstado.HayPantallazo;
   FFormulario.btnVerPantallazo.Enabled := AEstado.HayPantallazo;
-  FFormulario.chkLog.Enabled := AEstado.HayLog;
+  // Con la copia se excluye el LOG. Al quitarla se recupera la elección.
+  if FFormulario.chkLog.Enabled <> AEstado.HayLog then
+  begin
+    if not AEstado.HayLog then
+      FLogSeleccionado := FFormulario.chkLog.Checked;
+    FFormulario.chkLog.Checked := AEstado.HayLog and FLogSeleccionado;
+    FFormulario.chkLog.Enabled := AEstado.HayLog;
+  end;
   FFormulario.btnVerLog.Enabled := AEstado.HayLog;
   FFormulario.btnActivarLog.Visible := AEstado.ActivarLogVisible;
   FFormulario.btnActivarLog.Enabled := AEstado.ActivarLogHabilitado;

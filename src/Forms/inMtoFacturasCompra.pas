@@ -1344,7 +1344,17 @@ begin
   begin
     Codigo := Trim(VarToStr(Valor));
     if dmmFacturasCompra.TextoProveedorSinFacturacionDirecta(Codigo) <> '' then
-      Texto := Format(SProveedorNoDirecto, [Codigo]);
+    begin
+      // FZ-ISSUE-2615: se avisa una vez y queda el proveedor que hubiera.
+      // Con el error, el código seguía escrito y el aviso se repetía.
+      MessageDlg_fza(Format(SProveedorNoDirecto, [Codigo]), mtWarning,
+        [mbOk], 0);
+      // El combo muestra «código y nombre», no el código solo.
+      Valor := VarToStr(dmmFacturasCompra.unqryPrvDataFacc.Lookup(
+        'CODIGO_PRV_PRV', dmmFacturasCompra.unqryTablaG.FieldByName(
+          'CODIGO_PRV_FACC').AsString, 'PROVEEDOR_BUSQUEDA'));
+      Error := False;
+    end;
   end;
 end;
 

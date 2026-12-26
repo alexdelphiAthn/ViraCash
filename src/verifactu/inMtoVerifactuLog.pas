@@ -163,7 +163,8 @@ begin
   inherited;
   AbrirFacturaDataSet(Self.Owner,
     CrearResolutorDestinoFacturaUniDAC(ConexionPrincipal),
-    dsTablaG.DataSet, 'SERIE_FAC_LOG', 'NUMERO_FAC_LOG');
+    dsTablaG.DataSet, 'SERIE_FAC_LOG', 'NUMERO_FAC_LOG',
+    cxGrdDBTabPrin.DataController.FilteredRecordCount);
 end;
 
 procedure TfrmMtoVerifactuLog.btnExportarNoVerifactuClick(Sender: TObject);

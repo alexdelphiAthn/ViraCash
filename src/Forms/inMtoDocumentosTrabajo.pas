@@ -180,6 +180,7 @@ type
     FModoEntrada: IModoEntradaGrid;
     FModoEntradaSel: TModoColumnasSku;
     FColsModoConstruido: Boolean;
+    FArticuloRotulos: string;
     FLectorDocumento: TLectorDocumento;
   protected
     FLecturasDocumentosTrabajo: ILecturasDocumentosTrabajo;
@@ -195,7 +196,7 @@ type
     procedure ConfirmarBorradoInmediatoLinea(DataSet: TDataSet);
     procedure ConstruirModoEntrada;
     procedure CrearColumnasHostDTR;
-    procedure MostrarColumnasAtributoGlobalesDTR;
+    procedure RotularAtributosLinea(ALineas: TDataSet);
     procedure ModoEntradaResuelto(const ACodArt, ASku,
                                   ADescripcion: string;
                                   ACompleto: Boolean);
@@ -282,7 +283,7 @@ uses
   inMtoModalAddBlockDocumentoTrabajo,
   inMtoModalCargarDocumentoTrabajo,
   // Factoria del contrato + IdentidadSesion.Usuario para el gestor de tallas.
-  inLibColumnasSku, inLibColumnasDocumento,
+  inLibColumnasSku, inLibColumnasDocumento, inLibVariacionesRotulos,
   UniDataModoTallas, UniDataColumnasSkuServicios,
   // Dialogo comun de destino (empresa, almacen, serie, numero, fecha y
   // forma de pago) del "Enviar a...".
@@ -429,6 +430,8 @@ end;
 
 destructor TfrmMtoDocumentosTrabajo.Destroy;
 begin
+  if Assigned(dmmDocumentosTrabajo) then
+    dmmDocumentosTrabajo.unqryLineas.AfterScroll := nil;
   FreeAndNil(FLectorDocumento);
   // El modo se libera antes del inherited porque su desmontaje necesita
   // que el grid y el dataset de lineas sigan vivos.
@@ -584,6 +587,8 @@ begin
     if ds.Active then
     begin
   // Teardown del modo anterior (patron inventarios).
+  ds.AfterScroll := nil;
+  FArticuloRotulos := '';
   if tvLineasDTR.Controller.EditingController.IsEditing then
     try
       tvLineasDTR.Controller.EditingController.HideEdit(False);
@@ -623,6 +628,9 @@ begin
   Cfg.ValidadorArticulos := FValidadorArticulos;
   Cfg.LookupAtributos := FLookupAtributos;
   Cfg.UsarCombosAtributos := True;
+  // Al navegar, las distribuciones antiguas pueden traer solo el SKU.
+  // Mostrar sus valores sin tener que editar el documento ni pulsar F1.
+  Cfg.AtributosDesdeSku := True;
   Cfg.BuscarSoloPadresEnDesglose := True;
   Cfg.View := tvLineasDTR;
   Cfg.Cds := ds;
@@ -684,6 +692,10 @@ begin
   // El flag ANTES del Construir: si aborta a medias, nadie debe tocar
   // las columnas del dfm, muertas en el ClearItems.
   FColsModoConstruido := True;
+  // La rejilla encadena el evento previo y ajusta las columnas visibles
+  // cuando el detalle pasa a las líneas de otro documento.
+  if DetectarModoColumnasSku(Cfg) = mcsDesglose then
+    ds.AfterScroll := RotularAtributosLinea;
   FModoEntrada.Construir(
     ModoEntradaResuelto,
     DesactivarEnterAsTabTemporal,
@@ -699,7 +711,7 @@ begin
   else
     begin
       tsLineasDTR.Caption := SCaptionLineasDesglose;
-      MostrarColumnasAtributoGlobalesDTR;
+      RotularAtributosLinea(ds);
     end;
   end;
   // El guardian de ambito (solo propietario edita) se conserva.
@@ -738,12 +750,31 @@ begin
   Col(STextoInstanteStockFacturas, 'INSTANTE_STOCK_DTL', 120, False);
 end;
 
-procedure TfrmMtoDocumentosTrabajo.MostrarColumnasAtributoGlobalesDTR;
+procedure TfrmMtoDocumentosTrabajo.RotularAtributosLinea(ALineas: TDataSet);
+var
+  Articulo: string;
+  Atributos: TArray<TArticuloAtributo>;
+  Rotulos: array[1..5] of string;
+  I: Integer;
 begin
-  // Los nombres globales solo rotulan las dimensiones que el controlador
-  // haya hecho visibles al revisar todas las lineas del documento.
-  AplicarNombresAtributosGlobalesDocumento(
-    tvLineasDTR, FLecturasDocumentosTrabajo.ListarNombresAtributos);
+  if ALineas.Active and not ALineas.IsEmpty and
+     not ALineas.ControlsDisabled and Assigned(FLookupAtributos) then
+  begin
+    Articulo := ALineas.FieldByName('CODIGO_ART_DTL').AsString;
+    if (Articulo <> '') and not SameText(Articulo, FArticuloRotulos) then
+    begin
+      // El orden es el mismo que usa el desglose del SKU, no el del catálogo.
+      Atributos := FLookupAtributos.ObtenerAtributos(Articulo);
+      for I := Low(Rotulos) to High(Rotulos) do
+        if I <= Length(Atributos) then
+          Rotulos[I] := TraducirRotuloAtributoVariacion(
+            Atributos[I - 1].NombreAtributo)
+        else
+          Rotulos[I] := Format(SCaptionAtributoN, [I]);
+      AplicarNombresAtributosGlobalesDocumento(tvLineasDTR, Rotulos);
+      FArticuloRotulos := Articulo;
+    end;
+  end;
 end;
 
 // Lector de codigo de barras a nivel de formulario: al leer, activa la
@@ -1245,9 +1276,11 @@ end;
 procedure TfrmMtoDocumentosTrabajo.RefrescarLineasTrasCarga;
 begin
   pcDetalleDTR.ActivePage := tsLineasDTR;
+  dmmDocumentosTrabajo.unqryLineas.AfterScroll := nil;
   if dmmDocumentosTrabajo.unqryLineas.Active then
     dmmDocumentosTrabajo.unqryLineas.Close;
   dmmDocumentosTrabajo.unqryLineas.Open;
+  ConstruirModoEntrada;
 end;
 
 procedure TfrmMtoDocumentosTrabajo.btnCargarDTRClick(Sender: TObject);

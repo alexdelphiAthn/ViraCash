@@ -872,15 +872,7 @@ begin
       FTicket.TextoColumnas(
         STicketValeEmitidoFavor,
         FormatFloat('#,##0.00', oVales[i].ImporteNominal) + ' €');
-      if Length(STicketCodigoValeEmitidoEspacio + oVales[i].Codigo) <= 42 then
-        FTicket.TextoColumnas(
-          STicketCodigoValeEmitidoEspacio,
-          oVales[i].Codigo)
-      else
-      begin
-        FTicket.EscribirLinea(STicketCodigoValeEmitido);
-        FTicket.EscribirLinea(oVales[i].Codigo);
-      end;
+      FTicket.EscribirCodigoVale(oVales[i].Codigo);
       if oVales[i].Pin <> '' then
         FTicket.TextoColumnas(STicketPinValeEmitidoEspacio, oVales[i].Pin);
       FTicket.Negrita(False);

@@ -31,7 +31,7 @@ uses
   Data.DB, dxSkinsCore, dxDateRanges, dxScrollbarAnnotations,
   JvComponentBase, JvEnterTab,
   inMtoModalAceptCancel,
-  inLibCajaVentanasIntf,
+  inLibCajaVentanasIntf, inLibTrazabilidad, inLibPropuestaTraspasoLotes,
   inLibDistribucionTiendasIntf;
 
 type
@@ -87,6 +87,17 @@ type
 // (artículo/color/talla).
 function LineasCargaDePropuesta(
   const APropuesta: TPropuestaTraspaso): TLineasCargaTraspaso;
+
+type
+  TRepartirLineaCarga = reference to function(
+    const ALinea: TLineaCargaTraspaso): TRepartoLotesPropuesta;
+
+// Una línea por lote, según ARepartir (FZ-ISSUE-2621). Las que ya traen
+// lote quedan igual. Lo que saldría de un lote caducado, o no alcanza, queda
+// sin lote para elegirlo a mano, y AAvisos lo explica.
+function LineasCargaPorLote(const ALineas: TLineasCargaTraspaso;
+  const AAlmacen: string; const ARepartir: TRepartirLineaCarga;
+  out AAvisos: string): TLineasCargaTraspaso;
 
 // Unidades de ALineas (CODIGO_UNIDAD, CANTIDAD) que cubren lo que faltaba
 // de la propuesta, sin contar lo que exceda en cada SKU, y si lo cubren
@@ -149,6 +160,55 @@ begin
     end;
   end;
   SetLength(Result, iLineas);
+end;
+
+function LineasCargaPorLote(const ALineas: TLineasCargaTraspaso;
+  const AAlmacen: string; const ARepartir: TRepartirLineaCarga;
+  out AAvisos: string): TLineasCargaTraspaso;
+var
+  Linea, Parte: TLineaCargaTraspaso;
+  Reparto: TRepartoLotesPropuesta;
+  Asignacion: TAsignacionLote;
+  dSinLote: Double;
+begin
+  Result := [];
+  AAvisos := '';
+  for Linea in ALineas do
+  begin
+    if Trim(Linea.Lote) <> '' then
+      Result := Result + [Linea]
+    else
+    begin
+      Reparto := ARepartir(Linea);
+      dSinLote := Linea.Cantidad;
+      for Asignacion in Reparto.Asignaciones do
+      begin
+        if (Trim(Asignacion.Lote) <> '') and not Asignacion.EsCaducado then
+        begin
+          Parte := Linea;
+          Parte.Lote := Asignacion.Lote;
+          Parte.FechaCaducidad := Asignacion.FechaCaducidad;
+          Parte.Cantidad := Asignacion.Cantidad;
+          Result := Result + [Parte];
+          dSinLote := dSinLote - Asignacion.Cantidad;
+        end;
+      end;
+      if dSinLote > TOLERANCIA_UNIDADES then
+      begin
+        Parte := Linea;
+        Parte.Cantidad := dSinLote;
+        Result := Result + [Parte];
+      end;
+      if Reparto.LoteCaducado <> '' then
+        AAvisos := AAvisos + sLineBreak + sLineBreak +
+          Format(SAvisoCargaPropuestaLoteCaducado,
+            [Linea.CodigoSku, AAlmacen, Reparto.LoteCaducado])
+      else if not Reparto.Correcto then
+        AAvisos := AAvisos + sLineBreak + sLineBreak +
+          Format(SAvisoCargaPropuestaSinLote, [Linea.CodigoSku, AAlmacen,
+            FormatFloat(FORMATO_UNIDADES, dSinLote)]);
+    end;
+  end;
 end;
 
 function UnidadesCubiertasPropuesta(

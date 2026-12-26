@@ -36,7 +36,7 @@ uses
   frLocalization, frLanguageSpanish, frxExportBaseImageSettingsDialog,
   frCoreClasses, inLibInformesCajaPersistenciaIntf,
   inLibCajasDefectoPersistenciaIntf, inLibCajaPantallaInyeccion,
-  inLibResumenSeleccionesInforme;
+  inLibResumenSeleccionesInforme, inLibContextoSesionIntf;
 
 type
   TfrmPrintOperaciones = class(TfrmPrint)
@@ -66,6 +66,7 @@ type
     // del usuario) una sola vez al abrir; evita pisarlos en el ciclo
     // Hide/Show que hacen los botones del padre (Imprimir / PDF / etc.).
     FInicializado: Boolean;
+    FCajaActiva: TUbicacionSesion;
     FPuedeImprimir: Boolean;
     FPuedeExportar: Boolean;
     FRepositorioPersistencia: IRepositorioInformesCaja;
@@ -113,6 +114,8 @@ begin
   ADependencias.Validar;
   FRepositorioPersistencia := ADependencias.Repositorio;
   FRepositorioCajasDefecto := ADependencias.CajasDefecto;
+  if Assigned(ADependencias.ObtenerUbicacionCaja) then
+    FCajaActiva := ADependencias.ObtenerUbicacionCaja();
   FPuedeImprimir := APuedeImprimir;
   FPuedeExportar := APuedeExportar;
   inherited Create(AOwner);
@@ -183,9 +186,11 @@ begin
   begin
     dteDesde.Date   := EncodeDate(YearOf(Date), MonthOf(Date), 1);
     dteHasta.Date   := Date;
-    edtEmpresa.Text := UbicacionSesion.Empresa;
-    bedAlmacen.Text := UbicacionSesion.Almacen;
-    bedCaja.Text    := UbicacionSesion.Caja;
+    if FCajaActiva.Almacen = '' then
+      FCajaActiva := UbicacionSesion;
+    edtEmpresa.Text := FCajaActiva.Empresa;
+    bedAlmacen.Text := FCajaActiva.Almacen;
+    bedCaja.Text    := FCajaActiva.Caja;
     btnVistaPreliminar.Visible := FPuedeImprimir;
     btnPDF.Visible := FPuedeImprimir;
     btnEditar.Visible := FPuedeImprimir;

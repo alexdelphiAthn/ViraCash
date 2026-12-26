@@ -189,6 +189,11 @@ resourcestring
   STituloSeleccionPropuestaTraspaso =
     'Confirmar propuesta de traspaso - origen %s';
   SCaptionConfirmarPropuesta = 'Confirmar propuesta';
+  SAvisoCargaPropuestaLoteCaducado =
+    '%s: en %s solo queda por cubrir con el lote caducado %s. Elija el ' +
+    'lote en su línea.';
+  SAvisoCargaPropuestaSinLote =
+    '%s: en %s no hay lotes suficientes. Quedan %s unidades sin lote.';
   SInfoPropuestaCargadaEnTraspaso =
     'Propuesta %d cargada con destino %s. Revise las unidades y grabe el ' +
     'traspaso: se le preguntará si la propuesta queda traspasada del todo ' +

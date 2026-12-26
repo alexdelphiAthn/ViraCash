@@ -150,6 +150,11 @@ type
         lvPreview: TcxGridLevel;
 
     pnlBotonera: TPanel;
+      lblArticuloDesde: TcxLabel;
+      edArticuloDesde: TcxTextEdit;
+      lblArticuloHasta: TcxLabel;
+      edArticuloHasta: TcxTextEdit;
+      btnPrevisualizarIntervalo: TcxButton;
       btnAceptar: TcxButton;
       btnCancelar: TcxButton;
 
@@ -160,6 +165,7 @@ type
     procedure btnAceptarClick(Sender: TObject);
     procedure btnCancelarClick(Sender: TObject);
     procedure btnLimpiarFiltrosClick(Sender: TObject);
+    procedure IntervaloArticulosCambiado(Sender: TObject);
 
     procedure tlFamiliasNodeCheckChanged(Sender: TcxCustomTreeList;
                                          ANode: TcxTreeListNode;
@@ -299,6 +305,7 @@ type
       const AServicios: TServiciosCargaMasivaArticulos); reintroduce;
       overload;
     procedure Inicializar;
+    function IsShortCut(var Message: TWMKey): Boolean; override;
 
     property BaseResultado: TAddBlockBaseResult read FBaseResultado;
   end;
@@ -882,6 +889,8 @@ begin
     [mbYes, mbNo], 0) = mrYes then
   begin
     LimpiarFiltrosExtra;
+    edArticuloDesde.Clear;
+    edArticuloHasta.Clear;
     btnQuitarSelFamiliasClick(nil);
     tvProveedores.DataController.ClearSelection;
     tvPropValores.DataController.ClearSelection;
@@ -905,6 +914,27 @@ begin
     VaciarPreview;
     ActualizarContadores;
   end;
+end;
+
+// En el intervalo, Intro debe previsualizar antes de que el formulario
+// lo trate como un tabulador o active el botón Aceptar.
+function TfrmModalAddBlockBase.IsShortCut(var Message: TWMKey): Boolean;
+begin
+  if (Message.CharCode = VK_RETURN) and
+     (KeyDataToShiftState(Message.KeyData) = []) and
+     (edArticuloDesde.Focused or edArticuloHasta.Focused) then
+  begin
+    Result := True;
+    btnPrevisualizar.Click;
+  end
+  else
+    Result := inherited IsShortCut(Message);
+end;
+
+procedure TfrmModalAddBlockBase.IntervaloArticulosCambiado(Sender: TObject);
+begin
+  FTodosConfirmado := False;
+  VaciarPreview;
 end;
 
 procedure TfrmModalAddBlockBase.VaciarPreview;
@@ -1052,6 +1082,8 @@ function TfrmModalAddBlockBase.RecogerFiltros:
   TFiltrosCargaMasivaArticulos;
 begin
   Result := Default(TFiltrosCargaMasivaArticulos);
+  Result.ArticuloDesde := Trim(edArticuloDesde.Text);
+  Result.ArticuloHasta := Trim(edArticuloHasta.Text);
   Result.SoloActivos := chkSoloActivos.Checked;
   Result.ExcluirYaCargados := chkExcluirYaCargados.Checked;
   Result.SoloConStock := chkSoloConStock.Checked;
@@ -1110,6 +1142,8 @@ begin
      (Length(AFiltros.IdsValorPropiedad) > 0) or
      (AFiltros.Temporada <> '') or
      (AFiltros.TextoArticulo <> '') or
+     (AFiltros.ArticuloDesde <> '') or
+     (AFiltros.ArticuloHasta <> '') or
      AFiltros.AplicarFechaAlta or
      AFiltros.FiltrarVentas or
      AFiltros.SoloConStock or

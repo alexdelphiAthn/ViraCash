@@ -57,6 +57,8 @@ type
     Ctrl            : TControl;
     Opciones        : TDictionary<Integer, string>;
     Eliminar        : Boolean;
+    // Añadida a mano y aún sin grabar: tiene que llevar valor.
+    RecienAnadida   : Boolean;
     OriginalIdValorPV : Integer;
     OriginalValorLibre: string;
   end;
@@ -98,7 +100,9 @@ type
     procedure CapturarValores;
 
     function  TipoDesdeCadena(const ATipo: string): TTipoValorProp;
+    function SinValor(const ASlot: TSlotProp): Boolean;
     function FaltaValorObligatorio(const ASlot: TSlotProp): Boolean;
+    function FaltaValorAnadida(const ASlot: TSlotProp): Boolean;
     function  AnchoColumnaRotulos: Integer;
     procedure LimpiarControles;
     procedure ReconstruirVista;
@@ -1039,6 +1043,7 @@ begin
               S.TipoValor := TipoDesdeCadena(oDefinicion.TipoValor);
               S.Nivel := oDefinicion.Nivel;
               S.EsRequerido := False;
+              S.RecienAnadida := True;
               S.IdValorPV := 0;
               S.ValorLibre := '';
               S.OriginalIdValorPV := S.IdValorPV;
@@ -1069,14 +1074,13 @@ begin
   end;
 end;
 
-function TGestorPropiedades.FaltaValorObligatorio(
-  const ASlot: TSlotProp): Boolean;
+function TGestorPropiedades.SinValor(const ASlot: TSlotProp): Boolean;
 var
   TieneValor: Boolean;
   sNumero: string;
 begin
   TieneValor := False;
-  if ASlot.EsRequerido and not ASlot.Eliminar and Assigned(ASlot.Ctrl) then
+  if not ASlot.Eliminar and Assigned(ASlot.Ctrl) then
     case ASlot.TipoValor of
       tvpLista:
         TieneValor := (ASlot.Ctrl as TcxComboBox).ItemIndex > 0;
@@ -1088,7 +1092,21 @@ begin
       tvpBooleano:
         TieneValor := True;
     end;
-  Result := ASlot.EsRequerido and not TieneValor;
+  Result := not TieneValor;
+end;
+
+function TGestorPropiedades.FaltaValorObligatorio(
+  const ASlot: TSlotProp): Boolean;
+begin
+  Result := ASlot.EsRequerido and SinValor(ASlot);
+end;
+
+// FZ-ISSUE-2612: sin valor no se guarda nada, y decía que sí.
+function TGestorPropiedades.FaltaValorAnadida(
+  const ASlot: TSlotProp): Boolean;
+begin
+  Result := ASlot.RecienAnadida and not ASlot.EsRequerido and
+    not ASlot.Eliminar and SinValor(ASlot);
 end;
 
 function TGestorPropiedades.Validar: string;
@@ -1107,6 +1125,17 @@ begin
     Result := Format(SErrorPropiedadesObligatoriasFamilia,
       [sLineBreak + '• ' + string.Join(sLineBreak + '• ', Pendientes)]);
   end;
+  if Result = '' then
+  begin
+    for Slot in FSlots do
+      if FaltaValorAnadida(Slot) then
+        Pendientes := Pendientes + [Slot.NombrePropiedad];
+    if Length(Pendientes) = 1 then
+      Result := Format(SErrorPropiedadSinValor, [Pendientes[0]])
+    else if Length(Pendientes) > 1 then
+      Result := Format(SErrorPropiedadesSinValor,
+        [sLineBreak + '• ' + string.Join(sLineBreak + '• ', Pendientes)]);
+  end;
 end;
 
 procedure TGestorPropiedades.EnfocarPrimeraPropiedadPendiente;
@@ -1118,7 +1147,9 @@ begin
   Control := nil;
   while (I < FSlots.Count) and not Assigned(Control) do
   begin
-    if FaltaValorObligatorio(FSlots[I]) and (FSlots[I].Ctrl is TWinControl) then
+    if (FaltaValorObligatorio(FSlots[I]) or
+        FaltaValorAnadida(FSlots[I])) and
+       (FSlots[I].Ctrl is TWinControl) then
       Control := TWinControl(FSlots[I].Ctrl);
     Inc(I);
   end;
@@ -1182,6 +1213,7 @@ begin
         S.OriginalIdValorPV  := S.IdValorPV;
         S.OriginalValorLibre := S.ValorLibre;
       end;
+      S.RecienAnadida := False;
       FSlots[i] := S;
     end;
   end;

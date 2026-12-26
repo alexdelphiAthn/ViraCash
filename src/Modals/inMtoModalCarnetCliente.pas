@@ -20,7 +20,7 @@ uses
   inLibCarnetCliente, inLibErroresBBDD, inLibFamiliasArbol,
   inLibMensajesVcl, inLibMsgCaja, inLibFTicket, inMtoFrmBase, inMtoGenSearch,
   inMtoModalSelFamiliasArbol, inMtoPreviewTicket, UniDataCarnetCliente,
-  UniDataBusquedaDatosRepositorio;
+  UniDataBusquedaDatosRepositorio, inLibMsgComun;
 
 const
   MODOS_EMISION: array[0..3] of string = ('I', 'M', 'D', 'P');
@@ -207,9 +207,11 @@ begin
   aFamilias := CrearRepositorioBusquedaDatosUniDAC(FConexion).
     ListarFamiliasArbol;
   if (Sender as TcxButton).Tag = 0 then
-    SeleccionarFamiliasArbol(Self, aFamilias, FRegla.FamiliasCompra)
+    SeleccionarFamiliasArbol(Self, aFamilias, FRegla.FamiliasCompra,
+      SAyudaFamiliasCarnet)
   else
-    SeleccionarFamiliasArbol(Self, aFamilias, FRegla.FamiliasCanje);
+    SeleccionarFamiliasArbol(Self, aFamilias, FRegla.FamiliasCanje,
+      SAyudaFamiliasCarnet);
   ActualizarFamilias;
 end;
 
@@ -246,6 +248,7 @@ begin
     if FRegla.Activa and (Trim(FRegla.FamiliasCanje) = '') then
       raise EValidacionBBDD.Create('Elige las familias para canjear el vale.');
     GuardarReglaCarnet(FConexion, FEmpresa, FRegla);
+    ShowMessage_fza(Self, SInfoDatosGuardados);
     ModalResult := mrOk;
   except
     on E: EValidacionBBDD do

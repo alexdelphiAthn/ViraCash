@@ -81,6 +81,7 @@ type
   private
     FOperacion: TDataSet;
     FCalculandoTotales: Boolean;
+    FConfirmandoPrecio: Boolean;
     FAplicandoDescuento: Boolean;
     FDesempaquetandoAtributos: Boolean;
     FLotesLineas: TLotesLineasDocumento;
@@ -279,12 +280,17 @@ end;
 
 procedure TdmPresupuestos.unqryTablaGBeforePost(DataSet: TDataSet);
 begin
+  if FConfirmandoPrecio then
+    Abort;
   inherited;
-  // En presupuestos la ficha edita la fecha y conserva la hora anterior.
-  if not DataSet.FieldByName('FECHA_PRE').IsNull then
-    DataSet.FieldByName('INSTANTE_MOVIMIENTO_PRE').AsDateTime :=
-      Trunc(DataSet.FieldByName('FECHA_PRE').AsDateTime) +
-      Frac(DataSet.FieldByName('INSTANTE_MOVIMIENTO_PRE').AsDateTime);
+  // Evitar que una fecha vacía o parcial sustituya a la del documento.
+  if DataSet.FieldByName('FECHA_PRE').IsNull or
+     (Trunc(DataSet.FieldByName('FECHA_PRE').AsDateTime) <=
+      EncodeDate(1900, 1, 1)) then
+    raise EValidacionBBDD.Create(SFechaPresupuestoInvalida);
+  DataSet.FieldByName('INSTANTE_MOVIMIENTO_PRE').AsDateTime :=
+    Trunc(DataSet.FieldByName('FECHA_PRE').AsDateTime) +
+    Frac(DataSet.FieldByName('INSTANTE_MOVIMIENTO_PRE').AsDateTime);
   SincronizarInstanteMovimientoDocumento(
     DataSet, 'FECHA_PRE', 'INSTANTE_MOVIMIENTO_PRE');
   ValidarEditable(DataSet);
@@ -602,6 +608,8 @@ var
     Result := unqryAlbaranesLineas.FindField(ANombre);
   end;
 begin
+  if FConfirmandoPrecio then
+    Abort;
   inherited;
   if not FDesempaquetandoAtributos then
   begin
@@ -616,10 +624,24 @@ begin
      (FieldByName('PRECIO_VENTA_CIVA_ARTICULO_PRELIN').AsCurrency = 0) and
      ((Trim(FieldByName('CODIGO_TAR_PRELIN').AsString) <> '') or
       (Trim(unqryTablaG.FieldByName(
-        'TARIFA_ARTICULO_CLIENTE_PRE').AsString) <> '')) and
-     not SolicitarConfirmacion(Format(SPresupuestoSinPrecio,
-       [FieldByName('DESCRIPCION_ARTICULO_PRELIN').AsString])) then
-    Abort;
+        'TARIFA_ARTICULO_CLIENTE_PRE').AsString) <> '')) then
+  begin
+    // El diálogo procesa mensajes de foco que pueden volver a llamar a Post.
+    FConfirmandoPrecio := True;
+    try
+      if not SolicitarConfirmacion(Format(SPresupuestoSinPrecio,
+        [FieldByName('DESCRIPCION_ARTICULO_PRELIN').AsString])) then
+      begin
+        // Retirar el alta o restaurar la línea que se estaba editando.
+        DataSet.Cancel;
+        Abort;
+      end;
+      if not (DataSet.State in dsEditModes) then
+        Abort;
+    finally
+      FConfirmandoPrecio := False;
+    end;
+  end;
   AsignarNumeroLineaAlbaran(DataSet);
   SincronizarAlmacenLinea(DataSet);
   NormalizarArticuloSkuEnDataSet(ConexionEscritura,

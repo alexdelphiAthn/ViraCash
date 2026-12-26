@@ -22,7 +22,8 @@ uses
   cxGrid,
   cxGridDBTableView,
   inLibCajaVentaIntf,
-  inLibParametrosIntf;
+  inLibParametrosIntf,
+  inLibPermisosIntf;
 
 type
   TAccionControlBusquedaCajaVcl = reference to procedure(
@@ -46,6 +47,7 @@ type
     ConfirmarCliente: TConsultaCodigoBusquedaCajaVcl;
     ParametrosCaja: IParametrosCaja;
     RepositorioConsultas: IRepositorioConsultasCaja;
+    Permisos: IPermisosAplicacion;
     AbrirAtributo: TAccionControlBusquedaCajaVcl;
     BuscarArticulo: TConsultaTextoBusquedaCajaVcl;
     RellenarArticulo: TConsultaCodigoBusquedaCajaVcl;
@@ -72,6 +74,7 @@ uses
   cxDropDownEdit,
   cxEdit,
   inLibCajaVentaOperacion,
+  inLibMensajesVcl,
   inLibMsgCaja,
   inLibMsgVentas,
   inMtoGenSearch, cxCurrencyEdit, System.Math, Winapi.Windows,
@@ -156,19 +159,24 @@ var
   oFormulario: TfrmMtoSearch;
 begin
   AContexto.Validar;
-  oConsulta := AContexto.RepositorioConsultas.ConsultarClientes;
-  oFormulario := TfrmBusquedaCuentaCliente.Create(nil);
-  try
-    oFormulario.Name := 'frmMtoCliSearch';
-    oFormulario.Caption := STituloBusquedaClientes;
-    oFormulario.dsTablaG.DataSet := oConsulta.DataSet;
-    oFormulario.ProcesarPerfiles;
-    oFormulario.ShowModal;
-    if (oFormulario.sFicha = 'S') and AContexto.ConfirmarCliente(
-      oConsulta.DataSet.FieldByName('Código').AsString) then
-      AContexto.Rejilla.SetFocus;
-  finally
-    FreeAndNil(oFormulario);
+  if not PuedeConsultarClientes(AContexto.Permisos) then
+    ShowMessage_fza(SAvisoSinPermisoConsultarClientes)
+  else
+  begin
+    oConsulta := AContexto.RepositorioConsultas.ConsultarClientes;
+    oFormulario := TfrmBusquedaCuentaCliente.Create(nil);
+    try
+      oFormulario.Name := 'frmMtoCliSearch';
+      oFormulario.Caption := STituloBusquedaClientes;
+      oFormulario.dsTablaG.DataSet := oConsulta.DataSet;
+      oFormulario.ProcesarPerfiles;
+      oFormulario.ShowModal;
+      if (oFormulario.sFicha = 'S') and AContexto.ConfirmarCliente(
+        oConsulta.DataSet.FieldByName('Código').AsString) then
+        AContexto.Rejilla.SetFocus;
+    finally
+      FreeAndNil(oFormulario);
+    end;
   end;
 end;
 

@@ -101,6 +101,8 @@ type
     function AplicarPlan(
       const APlan: TPlanServiciosOffLine;
       AMensajes: TStrings): Boolean;
+    // Vuelve a leer las tareas sin tocar lo escrito en la ventana.
+    procedure ActualizarEstado;
     procedure CargarEstado;
     procedure Configurar(
       const AProgramador: IProgramadorServiciosOffLine;
@@ -163,11 +165,16 @@ begin
   FProgramador := AProgramador;
   FEntorno := AEntorno;
   edtUsuarioCuenta.Text := FEntorno.Usuario;
-  lblUsuario.Caption := SCaptionUsuarioServiciosOffLine;
+  // FZ-ISSUE-2562: a una cuenta que no es administradora no se le promete
+  // instalar sin contraseña.
+  if FEntorno.CuentaNoAdministradora then
+    lblUsuario.Caption := SCaptionUsuarioServiciosOffLineSinAdmin
+  else
+    lblUsuario.Caption := SCaptionUsuarioServiciosOffLine;
   CargarEstado;
 end;
 
-procedure TfrmModalServiciosOffLine.CargarEstado;
+procedure TfrmModalServiciosOffLine.ActualizarEstado;
 begin
   FEstadoCopia := FProgramador.Consultar(
     soCopiaSeguridad,
@@ -175,6 +182,13 @@ begin
   FEstadoPrecios := FProgramador.Consultar(
     soPreciosMedios,
     FEntorno);
+  lblEstadoCopia.Caption := TextoEstado(FEstadoCopia);
+  lblEstadoPrecios.Caption := TextoEstado(FEstadoPrecios);
+end;
+
+procedure TfrmModalServiciosOffLine.CargarEstado;
+begin
+  ActualizarEstado;
   VolcarEstado(FEstadoCopia, soCopiaSeguridad);
   VolcarEstado(FEstadoPrecios, soPreciosMedios);
   ActualizarDisponibilidad;
@@ -197,7 +211,6 @@ begin
       AEstado.Configuracion.Minuto,
       0,
       0);
-    lblEstadoCopia.Caption := TextoEstado(AEstado);
   end
   else
   begin
@@ -207,7 +220,6 @@ begin
       AEstado.Configuracion.Minuto,
       0,
       0);
-    lblEstadoPrecios.Caption := TextoEstado(AEstado);
   end;
 end;
 
@@ -220,6 +232,8 @@ begin
     Result := SEstadoServicioOffLineNoInstalado
   else if not AEstado.Habilitada then
     Result := SEstadoServicioOffLineDesactivado
+  else if AEstado.SinInicioPorLotes then
+    Result := SEstadoServicioOffLineSinInicio
   else if AEstado.ProximaEjecucion <> '' then
   begin
     Result := Format(
@@ -230,6 +244,8 @@ begin
     Result := SEstadoServicioOffLineInstaladoSinFecha;
   if AEstado.Existe and AEstado.RequiereSesionIniciada then
     Result := Result + ' ' + SEstadoServicioOffLineConSesion;
+  if AEstado.Existe and AEstado.PendienteDeArrancar then
+    Result := Result + ' ' + SEstadoServicioOffLineSinArrancar;
   if AEstado.Existe and not AEstado.EsDeEstaInstalacion then
   begin
     Result := Result + ' ' + Format(
@@ -347,11 +363,7 @@ begin
   for iIndice := Low(aTextos) to High(aTextos) do
     AMensajes.Add(aTextos[iIndice]);
   if sError <> '' then
-  begin
-    AMensajes.Add(Format(
-      SErrorElevacionServiciosOffLine,
-      [sError]));
-  end;
+    AMensajes.Add(MensajeErrorPlanServiciosOffLine(APlan, sError));
 end;
 
 procedure TfrmModalServiciosOffLine.AplicarCambios;
@@ -359,9 +371,11 @@ var
   oMensajes: TStringList;
   Plan: TPlanServiciosOffLine;
   bAplicado: Boolean;
+  bIntentado: Boolean;
   eTipo: TMsgDlgType;
 begin
   bAplicado := False;
+  bIntentado := False;
   eTipo := mtWarning;
   Plan := Default(TPlanServiciosOffLine);
   Plan.Entorno := FEntorno;
@@ -393,6 +407,7 @@ begin
         oMensajes.Add(SErrorUsuarioServiciosOffLine)
       else
       begin
+        bIntentado := True;
         bAplicado := AplicarPlan(Plan, oMensajes);
         if bAplicado then
           eTipo := mtInformation;
@@ -403,7 +418,9 @@ begin
     FreeAndNil(oMensajes);
   end;
   if bAplicado then
-    CargarEstado;
+    CargarEstado
+  else if bIntentado then
+    ActualizarEstado;
 end;
 
 procedure TfrmModalServiciosOffLine.btnInstalarClick(Sender: TObject);

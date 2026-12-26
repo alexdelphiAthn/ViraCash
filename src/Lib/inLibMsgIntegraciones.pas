@@ -61,6 +61,9 @@ resourcestring
     'Se enviarán ahora %d filas pendientes o con error. Las filas con ' +
     'error vuelven a pendientes y las enviadas o en proceso no se ' +
     'tocan. ¿Continuar?';
+  SAvisoColaPrestaShopParada =
+    'No se ha enviado nada. Active «Sincronizar stock y precios» en ' +
+    'Parámetros del entorno > PrestaShop.';
   SInfoEnviarYaColaSinFilas =
     'No hay filas pendientes ni con error que enviar.';
   SErrorDivisaNoEncontrada =

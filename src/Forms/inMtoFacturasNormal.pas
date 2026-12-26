@@ -55,6 +55,8 @@ type
   private
     function CompletarPersonaFisica(AEsEmisor: Boolean; const ANif: string;
       var ANombre, AApellidos: string): Boolean;
+  protected
+    procedure AplicarEdicionCabecera(AEditable, ASubsanando: Boolean); override;
   public
     procedure CrearTablaPrincipal; override;
     function NombreVistaListado: string; override;
@@ -151,6 +153,13 @@ begin
   finally
     FreeAndNil(oDialogo);
   end;
+end;
+
+procedure TfrmMtoFacturasNormal.AplicarEdicionCabecera(
+  AEditable, ASubsanando: Boolean);
+begin
+  inherited;
+  cbbVendedorFactura.Enabled := AEditable and not ASubsanando;
 end;
 
 procedure TfrmMtoFacturasNormal.CrearTablaPrincipal;

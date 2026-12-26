@@ -34,7 +34,7 @@ procedure AjustarTotalGeneralDocumentosProveedor(AInforme: TfrxReport;
 implementation
 
 uses
-  System.SysUtils, System.RegularExpressions;
+  System.SysUtils, System.RegularExpressions, inLibMsgInformesCliente;
 
 const
   TITULO_ORIGINAL = 'TOTAL GENERAL';
@@ -57,6 +57,13 @@ var
 begin
   if AInforme = nil then
     Exit;
+  // Corregir también el pie predeterminado de diseños ya guardados.
+  if AInforme.FindObject('MemoPagina') is TfrxCustomMemoView then
+  begin
+    oMemo := TfrxCustomMemoView(AInforme.FindObject('MemoPagina'));
+    if Trim(oMemo.Text) = 'Pagina [Page#] de [TotalPages#]' then
+      oMemo.Text := SInformePaginas;
+  end;
   for i := 0 to AInforme.AllObjects.Count - 1 do
     if (TObject(AInforme.AllObjects[i]) is TfrxCustomMemoView) and
        (TfrxCustomMemoView(AInforme.AllObjects[i]).Parent is

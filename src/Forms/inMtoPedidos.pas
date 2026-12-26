@@ -1179,7 +1179,7 @@ begin
     if Cabecera.Active and not Cabecera.IsEmpty then
       Numero := Trim(Cabecera.FieldByName('NUMERO_PED').AsString);
     if (Cabecera.State = dsInsert) or (Numero = '0') or (Numero = '') then
-      AsegurarCabeceraPersistidaDocumento(
+      GrabarCabeceraPorLineas(
         Cabecera, dmmPedidos.unqryPedidosLineas,
         oConfiguracion, ValidarClienteParaLineas)
     else

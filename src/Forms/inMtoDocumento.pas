@@ -28,6 +28,9 @@ type
   TfrmMtoDocumento = class(TfrmMtoGen)
   private
     FAvisoLineaRechazada: string;
+    // FZ-ISSUE-2608: alta que se grabó solo para poder ponerle líneas.
+    FSerieAltaPorLineas: string;
+    FNumeroAltaPorLineas: string;
     FConfiguracionDocumento: TConfiguracionDocumento;
     FEstrategiaDocumento: IEstrategiaDocumento;
     FVistaLineasDocumento: TcxGridDBTableView;
@@ -73,6 +76,7 @@ type
     function DescartarLineaEnCurso: Boolean;
     procedure ResincronizarVistaLineas(ALineas: TDataSet);
     function PuedePublicarLineaAlSalir: Boolean;
+    procedure OfrecerEliminarSinLineas(AAlCerrar: Boolean);
     procedure WMAvisoLineaRechazada(var Msg: TMessage);
       message WM_AVISO_LINEA_RECHAZADA;
   protected
@@ -85,6 +89,13 @@ type
     procedure CerrarLineaAlSalirSinAviso(ALineas: TDataSet;
       const ACampos: array of string);
     procedure LimpiarAvisoLineaRechazada;
+    // Las líneas necesitan el número de la cabecera: un alta se graba al
+    // empezar la primera. Si al dejar el documento no tiene ninguna, se
+    // ofrece eliminarlo y se devuelve su número (FZ-ISSUE-2608).
+    procedure GrabarCabeceraPorLineas(ACabecera, ALineas: TDataSet;
+      const AConfiguracion: TConfiguracionDocumento;
+      AValidarCabecera: TAccionCabeceraDocumento);
+    function ResolverCambiosAlNavegar: Boolean; override;
     procedure InicializarDocumento(
       const AConfiguracion: TConfiguracionDocumento);
     function ConfiguracionPersistenciaDocumento(
@@ -111,6 +122,7 @@ type
       ARol: TRolAperturaMantenimiento): Boolean; override;
     procedure PrepararBusquedaExterna(const ABusq: string); override;
     function CancelarEdicionConEscape: Boolean; override;
+    function CloseQuery: Boolean; override;
   published
     procedure btnCancelarClick(Sender: TObject);
   end;
@@ -127,7 +139,9 @@ uses
   UniDataValoresAutomaticosRepositorio,
   inLibPerfilesUsuarioIntf, inLibPerfilesUsuarioValores,
   inLibPrecargaMantenimientos, inMtoGenPresentacionPerfilesVcl,
-  UniDataGen, UniDataPrecargaCompras, inMtoModalFiltroCompras;
+  UniDataGen, UniDataPrecargaCompras, inMtoModalFiltroCompras,
+  System.Variants, inLibMsgVentas, inLibPermisosIntf,
+  UniDataNumeracionDocumentos;
 
 const
   CLAVE_PRECARGA_COMPRAS = 'oPrecargaSeriesPrimeraLista';
@@ -348,6 +362,89 @@ begin
      PuedePublicarLineaAlSalir and
      not (Screen.ActiveControl is TcxCustomButton) then
     MessageDlg_fza(sAviso, mtWarning, [mbOK], 0);
+end;
+
+procedure TfrmMtoDocumento.GrabarCabeceraPorLineas(ACabecera,
+  ALineas: TDataSet; const AConfiguracion: TConfiguracionDocumento;
+  AValidarCabecera: TAccionCabeceraDocumento);
+var
+  bAlta: Boolean;
+begin
+  bAlta := Assigned(ACabecera) and (ACabecera.State = dsInsert);
+  AsegurarCabeceraPersistidaDocumento(ACabecera, ALineas, AConfiguracion,
+    AValidarCabecera);
+  if bAlta and (ACabecera.State = dsBrowse) then
+  begin
+    FSerieAltaPorLineas := ACabecera.FieldByName(
+      FConfiguracionDocumento.CampoSerieCabecera).AsString;
+    FNumeroAltaPorLineas := ACabecera.FieldByName(
+      FConfiguracionDocumento.CampoNumeroCabecera).AsString;
+  end;
+end;
+
+// Pregunta una sola vez por documento, con «No» marcado. Al navegar solo si
+// sigue siendo el actual; al cerrar, aunque se haya cambiado de fila.
+procedure TfrmMtoDocumento.OfrecerEliminarSinLineas(AAlCerrar: Boolean);
+var
+  oCabecera, oLineas: TDataSet;
+  sCampos, sEmpresa, sNumero, sSerie: string;
+  bActual: Boolean;
+begin
+  sSerie := FSerieAltaPorLineas;
+  sNumero := FNumeroAltaPorLineas;
+  oCabecera := dsTablaG.DataSet;
+  if (sNumero <> '') and Assigned(oCabecera) and oCabecera.Active and
+     not (oCabecera.State in dsEditModes) then
+  begin
+    bActual := SameText(sSerie, oCabecera.FieldByName(
+        FConfiguracionDocumento.CampoSerieCabecera).AsString) and
+      SameText(sNumero, oCabecera.FieldByName(
+        FConfiguracionDocumento.CampoNumeroCabecera).AsString);
+    if bActual or AAlCerrar then
+    begin
+      FNumeroAltaPorLineas := '';
+      sCampos := FConfiguracionDocumento.CampoSerieCabecera + ';' +
+        FConfiguracionDocumento.CampoNumeroCabecera;
+      if PuedeAccionMtoVigente(apmBorrar) and
+         DocumentoSinLineas(ConexionTrabajo, FConfiguracionDocumento,
+           sSerie, sNumero) and
+         (bActual or oCabecera.Locate(sCampos,
+           VarArrayOf([sSerie, sNumero]), [])) and
+         (MessageDlg_fza(Self, Format(SPreguntaEliminarDocumentoSinLineas,
+           [sSerie + '/' + sNumero]), mtConfirmation, [mbYes, mbNo], 0,
+           mbNo) = mrYes) then
+      begin
+        sEmpresa := oCabecera.FieldByName('CODIGO_EMP_' +
+          FConfiguracionDocumento.PrefijoCabecera).AsString;
+        // Una línea en blanco a medias se grabaría al mover la cabecera.
+        oLineas := LineasCancelables;
+        if Assigned(oLineas) and oLineas.Active and
+           (oLineas.State in dsEditModes) then
+          oLineas.Cancel;
+        EliminarRegistroConfirmado;
+        if DevolverNumeroDocumento(ConexionTrabajo,
+             FConfiguracionDocumento, sEmpresa, sSerie, sNumero,
+             IdentidadSesion.Usuario) then
+          RegistroLog.RegistrarInformacion(Format(
+            '%s: eliminado %s/%s sin líneas; se devuelve su número.',
+            [ClassName, sSerie, sNumero]));
+      end;
+    end;
+  end;
+end;
+
+function TfrmMtoDocumento.ResolverCambiosAlNavegar: Boolean;
+begin
+  Result := inherited ResolverCambiosAlNavegar;
+  if Result then
+    OfrecerEliminarSinLineas(False);
+end;
+
+function TfrmMtoDocumento.CloseQuery: Boolean;
+begin
+  Result := inherited CloseQuery;
+  if Result then
+    OfrecerEliminarSinLineas(True);
 end;
 
 procedure TfrmMtoDocumento.btnCancelarClick(Sender: TObject);

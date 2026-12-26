@@ -220,15 +220,24 @@ begin
 end;
 
 procedure TfrmMtoVerifactuCola.BloquearEstado;
+const
+  CONTROL_ENVIO: array[0..2] of string = ('ESTADO_VFCOLA',
+    'CONTADOR_INTENTOS_VFCOLA', 'INSTANTE_PROXIMO_INTENTO_VFCOLA');
 var
-  oEstado: TField;
+  sCampo: string;
+  oCampo: TField;
 begin
   // FZ-ISSUE-2539: una fila solo pasa a ENVIADA cuando Hacienda la acepta.
   // El estado lo cambian el proceso de envío y «Enviar ya», nunca la
   // rejilla; tampoco lo graba el SQLUpdate del módulo de datos.
-  oEstado := dsTablaG.DataSet.FindField('ESTADO_VFCOLA');
-  if oEstado <> nil then
-    oEstado.ReadOnly := True;
+  // FZ-ISSUE-2620: lo mismo con los intentos y el próximo intento, que se
+  // cambiaban a mano sin confirmar y sin quedar en el Log.
+  for sCampo in CONTROL_ENVIO do
+  begin
+    oCampo := dsTablaG.DataSet.FindField(sCampo);
+    if oCampo <> nil then
+      oCampo.ReadOnly := True;
+  end;
 end;
 
 procedure TfrmMtoVerifactuCola.CargarFueraDePlazo;
@@ -280,7 +289,8 @@ begin
   inherited;
   AbrirFacturaDataSet(Self.Owner,
     CrearResolutorDestinoFacturaUniDAC(ConexionPrincipal),
-    dsTablaG.DataSet, 'SERIE_FAC_VFCOLA', 'NUMERO_FAC_VFCOLA');
+    dsTablaG.DataSet, 'SERIE_FAC_VFCOLA', 'NUMERO_FAC_VFCOLA',
+    cxGrdDBTabPrin.DataController.FilteredRecordCount);
 end;
 
 procedure TfrmMtoVerifactuCola.btnEnviarYaClick(Sender: TObject);

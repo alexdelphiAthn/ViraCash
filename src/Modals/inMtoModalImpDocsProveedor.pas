@@ -223,8 +223,11 @@ procedure TfrmPrintDocsProveedor.ConstruirExcelNativo(
   AControl: TdxSpreadSheet);
 var
   Selecciones: TArray<string>;
+  Cantidad: TColumnaInformeTabular;
 begin
   Selecciones := LineasResumenSelecciones;
+  Cantidad := ColumnaInforme('UNIDADES_DOC', STextoCantidadCompras,
+    1, '%g', '', 'UNIDAD_MEDIDA_DOC', 'MASCARA_UNIDADES_DOC');
   ExportarInformeTabularExcel(AControl, FResultadoDocumentos.DataSet,
     Caption,
     [ColumnaInforme('TIPO_DOC_NOMBRE', STextoTipoDeDocumentoCompras, 1),
@@ -238,7 +241,7 @@ begin
      ColumnaInforme('CODIGO_ALM_DOC', STextoAlmacenCompras, 1),
      ColumnaInforme('TEMPORADA_DOC', STextoTemporadaCompras, 1),
      ColumnaInforme('CANTIDAD_DOC', SLineasDocumentosProveedor, 1, '%g'),
-     ColumnaInforme('UNIDADES_DOC', STextoCantidadCompras, 1, '%g'),
+     Cantidad,
      ColumnaInforme('TOTAL_BASES_DOC', STextoBaseImponibleCompras, 1, '%n'),
      ColumnaInforme('TOTAL_IVA_DOC', STextoIvaCompras2, 1, '%n'),
      ColumnaInforme('TOTAL_RE_DOC', STextoRecargoCompras, 1, '%n'),
@@ -252,7 +255,7 @@ begin
      ColumnaInforme('CODIGO_PRV', STextoProveedorCompras2, 1),
      ColumnaInforme('RAZON_SOCIAL_PRV', STextoNombreProveedorCompras, 1),
      ColumnaInforme('CANTIDAD_DOC', SLineasDocumentosProveedor, 1, '%g'),
-     ColumnaInforme('UNIDADES_DOC', STextoCantidadCompras, 1, '%g'),
+     Cantidad,
      ColumnaInforme('TOTAL_BASES_DOC', STextoBaseImponibleCompras, 1, '%n'),
      ColumnaInforme('TOTAL_IVA_DOC', STextoIvaCompras2, 1, '%n'),
      ColumnaInforme('TOTAL_RE_DOC', STextoRecargoCompras, 1, '%n'),
@@ -266,7 +269,7 @@ begin
      ColumnaInforme('CODIGO_PRV', STextoProveedorCompras2, 1),
      ColumnaInforme('RAZON_SOCIAL_PRV', STextoNombreProveedorCompras, 1),
      ColumnaInforme('CANTIDAD_DOC', SLineasDocumentosProveedor, 1, '%g'),
-     ColumnaInforme('UNIDADES_DOC', STextoCantidadCompras, 1, '%g'),
+     Cantidad,
      ColumnaInforme('TOTAL_BASES_DOC', STextoBaseImponibleCompras, 1, '%n'),
      ColumnaInforme('TOTAL_IVA_DOC', STextoIvaCompras2, 1, '%n'),
      ColumnaInforme('TOTAL_RE_DOC', STextoRecargoCompras, 1, '%n'),

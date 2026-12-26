@@ -250,7 +250,8 @@ uses
   cxGraphics, dxCoreGraphics, inLibAtributosPaleta,
   cxCurrencyEdit, inLibFotos, inLibMsgArticulos,
   inLibMsgComun, inLibMsgCompras, inLibMsgVentas, inLibMsgTrazabilidad,
-  inLibFormatoMonetario, inLibGridCantidad, inLibGridPivoteVentaVista;
+  inLibFormatoMonetario, inLibGridCantidad, inLibGridPivoteVentaVista,
+  inLibVariacionesRotulos;
 
 function MedirTextoAnchoPedidoCompra(AColumna: TcxGridDBColumn;
   AEnCabecera: Boolean; const ATexto: string): Integer;
@@ -1241,8 +1242,9 @@ begin
               (iIndice < ACantidadMaxima) do
         begin
           SetLength(Result, iIndice + 1);
-          Result[iIndice] :=
-            AConsulta.FieldByName('NOMBRE_ATRIBUTO').AsString;
+          // FZ-ISSUE-2604: el nombre guardado es «Color» o «Talla».
+          Result[iIndice] := TraducirRotuloAtributoVariacion(
+            AConsulta.FieldByName('NOMBRE_ATRIBUTO').AsString);
           Inc(iIndice);
           AConsulta.Next;
         end;

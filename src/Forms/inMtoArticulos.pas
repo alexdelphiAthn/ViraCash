@@ -582,6 +582,9 @@ type
     procedure InicializarPestanyaVariaciones;
     procedure InicializarPestanyaPropiedades;
     procedure InicializarPresentadores;
+    procedure PulsarBotonDetalle(Sender: TObject; AButtonIndex: Integer;
+      var ADone: Boolean);
+    procedure TeclaDetalle(Sender: TObject; var Key: Word; Shift: TShiftState);
     function ModoMargenTarifas: TModoMargenTarifa;
     function ModoVariantesActivo: Boolean;
     procedure MostrarZonaVariaciones(AVisible: Boolean);
@@ -1001,6 +1004,7 @@ procedure TfrmMtoArticulos.addSkuAllClick(Sender: TObject);
 var
   CodArticulo, TipoVariacion: string;
 begin
+  ComprobarPermisoDetalle(apmInsertar);
   // 1. Nos aseguramos de que el artículo no esté a medias de editar
   if dmmArticulos.unqryTablaG.State in [dsInsert, dsEdit] then
     dmmArticulos.unqryTablaG.Post;
@@ -1131,6 +1135,7 @@ end;
 
 procedure TfrmMtoArticulos.btnAddProveedorClick(Sender: TObject);
 begin
+  ComprobarPermisoDetalle(apmInsertar);
   if (dmmArticulos.unqryTablaG.State = dsInsert) or
      (dmmArticulos.unqryTablaG.State = dsEdit) then
     dmmArticulos.GuardarArticulo;
@@ -1143,6 +1148,7 @@ var
   Codigo: string;
 begin
   inherited;
+  ComprobarPermisoDetalle(apmInsertar);
   Datos := dmmArticulos.unqryTablaG;
   if (Datos.State in [dsInsert, dsEdit]) and btnGrabar.Enabled and
      (MessageDlg_fza(Self, SPreguntaGrabarArticuloAntesDePrecios,
@@ -1176,7 +1182,34 @@ begin
   if (AButton = mbLeft) and (ACellViewInfo.Item = dbcTarifasMARGEN) then
   begin
     AHandled := True;
+    ComprobarPermisoDetalle(apmModificar);
     FPresTarifas.AbrirCalculadoraMargen(Self);
+  end;
+end;
+
+procedure TfrmMtoArticulos.PulsarBotonDetalle(Sender: TObject;
+  AButtonIndex: Integer; var ADone: Boolean);
+begin
+  // El botón Borrar y el signo menos pasan por aquí antes de preguntar.
+  if AButtonIndex = NBDI_DELETE then
+    ComprobarPermisoDetalle(apmBorrar);
+end;
+
+procedure TfrmMtoArticulos.TeclaDetalle(Sender: TObject; var Key: Word;
+  Shift: TShiftState);
+var
+  Navegador: IcxNavigator;
+  Vista: TcxCustomGridView;
+begin
+  if (Key = VK_DELETE) and ((Shift = []) or (Shift = [ssCtrl])) and
+     (Sender is TcxGridSite) then
+  begin
+    Vista := TcxGridSite(Sender).GridView;
+    if (Vista is TcxGridDBTableView) and
+       not TcxGridDBTableView(Vista).Controller.EditingController.IsEditing and
+       Supports(Vista, IcxNavigator, Navegador) and Navegador.IsActive and
+       Navegador.CanDelete then
+      ComprobarPermisoDetalle(apmBorrar);
   end;
 end;
 
@@ -1184,10 +1217,12 @@ procedure TfrmMtoArticulos.tvTarifasKeyDown(Sender: TObject; var Key: Word;
   Shift: TShiftState);
 begin
   inherited;
+  TeclaDetalle(Sender, Key, Shift);
   if (Key = VK_F2) and (Shift = []) and
      (tvTarifas.Controller.FocusedColumn = dbcTarifasMARGEN) then
   begin
     Key := 0;
+    ComprobarPermisoDetalle(apmModificar);
     FPresTarifas.AbrirCalculadoraMargen(Self);
   end;
 end;
@@ -1253,6 +1288,7 @@ end;
 procedure TfrmMtoArticulos.btnCrearTarifaClick(Sender: TObject);
 begin
   inherited;
+  ComprobarPermisoDetalle(apmInsertar);
   if ( (dmmArticulos.unqryTablaG.State = dsInsert) or
        (dmmArticulos.unqryTablaG.State = dsEdit)) then
     dmmArticulos.unqryTablaG.Post;
@@ -1550,6 +1586,7 @@ var
   Resultado: TResultadoCodigosBarrasArticulo;
 begin
   inherited;
+  ComprobarPermisoDetalle(apmInsertar);
   if dmmArticulos.unqryTablaG.State in [dsInsert, dsEdit] then
     dmmArticulos.unqryTablaG.Post;
   sCodigoArticulo :=
@@ -2042,10 +2079,22 @@ begin
 end;
 
 procedure TfrmMtoArticulos.CrearTablaPrincipal;
+
+  procedure PrepararBotones(AVista: TcxGridDBTableView);
+  begin
+    AVista.Navigator.Buttons.OnButtonClick := PulsarBotonDetalle;
+    if not Assigned(AVista.OnKeyDown) then
+      AVista.OnKeyDown := TeclaDetalle;
+    AnadirBotonesDetalle(AVista);
+  end;
+
 begin
   FDependencias.Validar;
   inherited;
   dmmArticulos := tdmDataModule as TdmArticulos;
+  ProtegerDetalles([dmmArticulos.unqryTarifasArticulos,
+    dmmArticulos.unqryProveedoresArticulos, dmmArticulos.unqrySkus,
+    dmmArticulos.unqryVariacionesArticulos]);
   // El Post directo del navegador omite las propiedades fuera del maestro.
   nvNavegador.Buttons.Post.OnClick := btnGrabarClick;
   if Assigned(dmmArticulos.OnConfirmarMensaje) then
@@ -2149,10 +2198,10 @@ begin
       DataSourcesParaFoto, actFotoArticulo);
   // Botones «Añadir» y «Borrar» sobre las rejillas de detalle, además
   // de los «+» y «-» del navegador.
-  AnadirBotonesDetalle(tvSkus);
-  AnadirBotonesDetalle(tvSkuMto);
-  AnadirBotonesDetalle(tvTarifas);
-  AnadirBotonesDetalle(tvProveedores);
+  PrepararBotones(tvSkus);
+  PrepararBotones(tvSkuMto);
+  PrepararBotones(tvTarifas);
+  PrepararBotones(tvProveedores);
 end;
 
 procedure TfrmMtoArticulos.InicializarPresentadores;
@@ -2456,6 +2505,7 @@ end;
 
 procedure TfrmMtoArticulos.BtnAddPropClick(Sender: TObject);
 begin
+  ComprobarPermisoDetalle(apmInsertar);
   // Si hay cambios no guardados en el artículo, grabar primero
   if (dmmArticulos.unqryTablaG.State in [dsInsert, dsEdit]) then
     dmmArticulos.unqryTablaG.Post;
@@ -3070,11 +3120,13 @@ end;
 
 procedure TfrmMtoArticulos.miActivarColorClick(Sender: TObject);
 begin
+  ComprobarPermisoDetalle(apmModificar);
   FPresAtributos.CambiarActivoColorSkus('S');
 end;
 
 procedure TfrmMtoArticulos.miDesactivarColorClick(Sender: TObject);
 begin
+  ComprobarPermisoDetalle(apmModificar);
   FPresAtributos.CambiarActivoColorSkus('N');
 end;
 
@@ -3103,6 +3155,7 @@ end;
 procedure TfrmMtoArticulos.tvSkuAtributosBasicosHEX_ATBPropertiesButtonClick(
   Sender: TObject; AButtonIndex: Integer);
 begin
+  ComprobarPermisoDetalle(apmModificar);
   FPresAtributos.ElegirColor;
 end;
 
@@ -3118,6 +3171,7 @@ end;
 
 procedure TfrmMtoArticulos.tvSkuAtributosBasicosDblClick(Sender: TObject);
 begin
+  ComprobarPermisoDetalle(apmModificar);
   FPresAtributos.ElegirColor;
 end;
 

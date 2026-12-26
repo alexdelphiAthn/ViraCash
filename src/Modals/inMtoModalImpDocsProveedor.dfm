@@ -415,6 +415,7 @@
         DataSet = fxdsDocsProveedor
         DataSetName = 'DocsProveedor'
         RowCount = 0
+        Stretched = True
         object MemoTipo: TfrxMemoView
           AllowVectorExport = True
           Top = 1.000000000000000000
@@ -472,6 +473,7 @@
         end
         object MemoProv: TfrxMemoView
           AllowVectorExport = True
+          StretchMode = smActualHeight
           Left = 187.000000000000000000
           Top = 1.000000000000000000
           Width = 117.000000000000000000
@@ -544,6 +546,7 @@
         end
         object MemoTmp: TfrxMemoView
           AllowVectorExport = True
+          StretchMode = smActualHeight
           Left = 511.000000000000000000
           Top = 1.000000000000000000
           Width = 62.000000000000000000
@@ -1225,7 +1228,7 @@
           Frame.Typ = []
           HAlign = haRight
           Memo.UTF8W = (
-            'Pagina [Page#] de [TotalPages#]')
+            'P'#225'gina [Page#] de [TotalPages#]')
           ParentFont = False
         end
       end

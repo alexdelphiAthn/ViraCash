@@ -61,6 +61,7 @@ type
     CodigosProveedor: TArray<string>;
     IdsValorPropiedad: TArray<Integer>;
     Temporada, TextoArticulo: string;
+    ArticuloDesde, ArticuloHasta: string;
     CodigosAlmacen: TArray<string>;
     CodigosAlmacenVenta: TArray<string>;
   end;

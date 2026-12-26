@@ -37,13 +37,6 @@ type
     function  CampoCabecera(const ACampo: string): TField;
     function  LeerFloatLinea(const ACampo: string): Double;
     function  PrecioBaseLinea(const ACampoOrigen: string): Double;
-    function  CalcularImporte(AImporteBase: Double;
-                              const ATipoAplicacion: string;
-                              AValorAplicacion: Double): Double;
-    function  RedondearImporte(AImporte: Double;
-                               AValorRedondeo: Double;
-                               AValorMenos: Double;
-                               EsRedondearArriba: Boolean): Double;
     procedure ConfigurarConsultasAplicacion(
       AConsultaBusca, AConsultaMarca, AConsultaUnico: TUniQuery);
     function AplicarLineaTarifa(ALinea: TDataSet;
@@ -70,7 +63,6 @@ type
     procedure unqryLineasBeforeDelete(DataSet: TDataSet);
     procedure CabeceraAntesDeBorrar(DataSet: TDataSet);
     procedure CampoPrecioNuevoChange(Sender: TField);
-    function  RedondearConCabecera(AImporte: Double): Double;
     function  SalidaParaDescuento: Double;
     function SalidaReferenciaLinea: Double;
     procedure CalcularDescuento(ASalida, APorcentaje: Double;
@@ -145,7 +137,8 @@ implementation
 uses
   System.Variants, inLibUser, inLibMsgArticulos, UniDataPrestaShopEncolado,
   inLibErroresBBDD,
-  inLibPrestaShopColaSenal, inLibRedondeo, UniDataTarifasCambiosPeriodos,
+  inLibPrestaShopColaSenal, inLibCalculoSesionTarifa,
+  UniDataTarifasCambiosPeriodos,
   UniDataTarifasTramos, UniDataMargenRepositorio, inLibMargenPersistenciaIntf,
   UniDataSeleccionFamiliaRepositorio, UniDataTarifasPrecioSql;
 
@@ -1102,49 +1095,6 @@ begin
     Result := LeerFloatLinea('PRECIO_ORIGEN_TARCLIN');
 end;
 
-function TdmTarifasCambios.CalcularImporte(AImporteBase: Double;
-  const ATipoAplicacion: string; AValorAplicacion: Double): Double;
-begin
-  if SameText(ATipoAplicacion, 'INCREMENTO_LINEAL') then
-    Result := AImporteBase + AValorAplicacion
-  else if SameText(ATipoAplicacion, 'INCREMENTO_PORCENTUAL') then
-    Result := AImporteBase + (AImporteBase * AValorAplicacion / 100)
-  else if SameText(ATipoAplicacion, 'PRECIO_FIJO') then
-    Result := AValorAplicacion
-  else
-    Result := AImporteBase;
-end;
-
-function TdmTarifasCambios.RedondearImporte(AImporte: Double;
-  AValorRedondeo: Double; AValorMenos: Double;
-  EsRedondearArriba: Boolean): Double;
-begin
-  Result := AImporte;
-  if AValorRedondeo > 0 then
-  begin
-    if EsRedondearArriba then
-      Result := Ceil(Result / AValorRedondeo) * AValorRedondeo
-    else
-      Result := RedondearAMultiplo(Result, AValorRedondeo);
-  end;
-  Result := Result - AValorMenos;
-  if Result < 0 then
-    Result := 0;
-  Result := RedondearACentimos(Result);
-end;
-
-// Criterio unico: todo precio que sale de un porcentaje (formula, descuento
-// en lote, % del Excel o % escrito en la rejilla) se redondea igual.
-// Con periodos, el redondeo es el del periodo que se ve (FZ-ISSUE-944).
-function TdmTarifasCambios.RedondearConCabecera(AImporte: Double): Double;
-var
-  Parametros: TParametrosCalculoTarifa;
-begin
-  Parametros := ParametrosCalculoActual;
-  Result := RedondearImporte(AImporte, Parametros.ValorRedondeo,
-    Parametros.ValorMenos, Parametros.EsRedondearArriba);
-end;
-
 // Salida de partida de la linea actual: la nueva ya calculada; si no hay,
 // la actual de la tarifa destino y, si tampoco, la de la tarifa origen.
 function TdmTarifasCambios.SalidaParaDescuento: Double;
@@ -1160,21 +1110,20 @@ end;
 // destino o, si no tiene precio, la de origen.
 function TdmTarifasCambios.SalidaReferenciaLinea: Double;
 begin
-  Result := LeerFloatLinea('PRECIO_SALIDA_ACTUAL_TARCLIN');
-  if Result <= 0 then
-    Result := LeerFloatLinea('PRECIO_ORIGEN_TARCLIN');
+  Result := SalidaSesion(LeerFloatLinea('PRECIO_SALIDA_ACTUAL_TARCLIN'),
+    LeerFloatLinea('PRECIO_ORIGEN_TARCLIN'));
 end;
 
 procedure TdmTarifasCambios.CalcularDescuento(ASalida, APorcentaje: Double;
   out AFinal, ADto, APorcentajeReal: Double);
+var
+  Parametros: TParametrosCalculoTarifa;
 begin
-  AFinal := ASalida;
+  Parametros := Default(TParametrosCalculoTarifa);
   if APorcentaje > 0 then
-    AFinal := RedondearConCabecera(ASalida * (1 - APorcentaje / 100));
-  ADto := Max(ASalida - AFinal, 0);
-  APorcentajeReal := 0;
-  if ASalida > 0 then
-    APorcentajeReal := Round(ADto / ASalida * 100 * 100) / 100;
+    Parametros := ParametrosCalculoActual;
+  DescuentoSesion(ASalida, APorcentaje, AFinal, ADto, APorcentajeReal,
+    Parametros);
 end;
 
 // Graba el descuento de las lineas indicadas (ID -> % pedido). La salida no

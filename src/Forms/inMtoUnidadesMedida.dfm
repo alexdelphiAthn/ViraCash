@@ -11,6 +11,7 @@
         ExplicitHeight = 484
         inherited cxGrdPrincipal: TcxGrid
           inherited cxGrdDBTabPrin: TcxGridDBTableView
+            OptionsBehavior.FocusCellOnTab = True
             OptionsData.Editing = True
             object dbcGrdDBTabPrinCODIGO_UNIMED: TcxGridDBColumn
               Caption = 'C'#243'digo'

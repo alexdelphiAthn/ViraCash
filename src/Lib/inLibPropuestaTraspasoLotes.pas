@@ -30,10 +30,20 @@ function RepartirPropuestaPorLotes(AModo: TModoTrazabilidad;
   const ALotes: TLotesDisponibles; ACantidad: Double;
   AHoy: TDate): TRepartoLotesPropuesta;
 
+// Artículo sin trazabilidad con existencias, todas o parte, en lotes: sale
+// primero lo que no tiene lote y el resto por FEFO. Lo que no cubran va sin
+// lote, para que la comprobación de stock diga cuánto falta (FZ-ISSUE-2621).
+function RepartirPropuestaSinTrazabilidad(
+  const ALotes: TLotesDisponibles; ACantidad: Double;
+  AHoy: TDate): TRepartoLotesPropuesta;
+
 implementation
 
 uses
-  System.SysUtils;
+  System.SysUtils, System.Math;
+
+const
+  UNIDADES_DESPRECIABLES = 0.000001;
 
 // La fila sin lote (stock de antes de activar los lotes) no es un lote
 // identificado: SeleccionarFefo la ofrece para que el usuario la elija a
@@ -77,6 +87,41 @@ begin
     Result.Correcto := rSeleccion.EsCompleta and
                        (Result.LoteCaducado = '');
   end;
+end;
+
+function RepartirPropuestaSinTrazabilidad(
+  const ALotes: TLotesDisponibles; ACantidad: Double;
+  AHoy: TDate): TRepartoLotesPropuesta;
+var
+  rLote: TLoteDisponible;
+  rAsignacion: TAsignacionLote;
+  rSeleccion: TSeleccionLotes;
+  dSinLote: Double;
+begin
+  Result := Default(TRepartoLotesPropuesta);
+  rSeleccion := Default(TSeleccionLotes);
+  dSinLote := 0;
+  for rLote in ALotes do
+    if (Trim(rLote.Lote) = '') and (rLote.Cantidad > 0) then
+      dSinLote := dSinLote + rLote.Cantidad;
+  if ACantidad - dSinLote > UNIDADES_DESPRECIABLES then
+  begin
+    rSeleccion := SeleccionarFefo(mtLote, LotesIdentificados(ALotes),
+      ACantidad - dSinLote, AHoy);
+    dSinLote := dSinLote + rSeleccion.CantidadPendiente;
+  end;
+  dSinLote := Min(dSinLote, ACantidad);
+  if dSinLote > UNIDADES_DESPRECIABLES then
+  begin
+    rAsignacion := Default(TAsignacionLote);
+    rAsignacion.Cantidad := dSinLote;
+    Result.Asignaciones := [rAsignacion];
+  end;
+  Result.Asignaciones := Result.Asignaciones + rSeleccion.Asignaciones;
+  for rAsignacion in rSeleccion.Asignaciones do
+    if rAsignacion.EsCaducado and (Result.LoteCaducado = '') then
+      Result.LoteCaducado := rAsignacion.Lote;
+  Result.Correcto := Result.LoteCaducado = '';
 end;
 
 end.

@@ -66,9 +66,11 @@ type
     const AResolutor: IResolutorDestinoFactura;
     const ANumero, ASerie: string): string;
   // Abre la factura de la fila activa. Si no hay ninguna, lo dice.
+  // AFilasVisibles: las que deja ver el filtro de la rejilla, que no toca
+  // la tabla (FZ-ISSUE-2624).
   procedure AbrirFacturaDataSet(AOwner: TComponent;
     const AResolutor: IResolutorDestinoFactura; ADataSet: TDataSet;
-    const ACampoSerie, ACampoNumero: string);
+    const ACampoSerie, ACampoNumero: string; AFilasVisibles: Integer);
   // Crea el data module de la pantalla desde el registro de clases. El
   // cableado con el form (FCurrentForm, dsTablaG, SQL de perfil) vive
   // ahora en TfrmMtoGen.CrearTablaPrincipal.
@@ -587,14 +589,16 @@ end;
 
 procedure AbrirFacturaDataSet(AOwner: TComponent;
   const AResolutor: IResolutorDestinoFactura; ADataSet: TDataSet;
-  const ACampoSerie, ACampoNumero: string);
+  const ACampoSerie, ACampoNumero: string; AFilasVisibles: Integer);
 var
   sNumero: string;
   sSerie: string;
 begin
   sNumero := CodigoMtoDataSet(ADataSet, ACampoNumero);
   sSerie := CodigoMtoDataSet(ADataSet, ACampoSerie);
-  if (sNumero <> '') and (sSerie <> '') then
+  if AFilasVisibles = 0 then
+    ShowMessage_fza(SAvisoListaVaciaSinDocumento)
+  else if (sNumero <> '') and (sSerie <> '') then
     ShowMto(AOwner, ResolverCallFactura(AResolutor, sNumero, sSerie),
       sNumero + ',' + sSerie)
   // FZ-ISSUE-2411: sin documento, el botón parecía no funcionar.

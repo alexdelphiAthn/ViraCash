@@ -281,7 +281,8 @@ procedure TfrmMtoVentasWsCola.btnIrADocumentoClick(Sender: TObject);
 begin
   AbrirFacturaDataSet(Self.Owner,
     CrearResolutorDestinoFacturaUniDAC(ConexionPrincipal),
-    dsTablaG.DataSet, 'SERIE_FAC_VWSC', 'NUMERO_FAC_VWSC');
+    dsTablaG.DataSet, 'SERIE_FAC_VWSC', 'NUMERO_FAC_VWSC',
+    cxGrdDBTabPrin.DataController.FilteredRecordCount);
 end;
 
 // FZ-ISSUE-2482: sin esto el hilo no envía nada y solo quedaba escrito en

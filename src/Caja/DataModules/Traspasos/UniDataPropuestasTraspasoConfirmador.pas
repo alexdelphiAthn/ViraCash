@@ -177,53 +177,12 @@ function TConfirmadorPropuestasTraspasoUniDAC.RepartirLinea(
   const ALectura: ILecturaTrazabilidadArticulo;
   const ARepositorio: IRepositorioLotes): TArray<TAsignacionLote>;
 var
-  oModo: TModoTrazabilidad;
-  aLotes: TLotesDisponibles;
   rReparto: TRepartoLotesPropuesta;
-  Consulta: TUniQuery;
-  i, Admitidos: Integer;
 begin
-  oModo := ActivacionVigente.ModoEfectivo(
-    ALectura.Leer(ALinea.CodigoArticulo).Modo);
-  aLotes := [];
-  if AIdRecepcion > 0 then
-  begin
-    Admitidos := 0;
-    Consulta := TUniQuery.Create(nil);
-    try
-      Consulta.Connection := FConexion;
-      // En Yeti la partida de reposición puede existir aunque el
-      // artículo no tenga trazabilidad por lote.
-      if not RequiereLote(oModo) and
-         (CupoLoteRecepcionDistribucion(Consulta, AIdRecepcion,
-           AAlmacenOrigen, ALinea.CodigoSku, '') + 0.000001 <
-           ALinea.Cantidad) then
-        oModo := mtLote;
-      if RequiereLote(oModo) then
-        aLotes := ARepositorio.Disponibles(ALinea.CodigoSku, AAlmacenOrigen);
-      for i := 0 to High(aLotes) do
-      begin
-        if (ALinea.Lote = '') or SameText(ALinea.Lote, aLotes[i].Lote) then
-        begin
-          aLotes[i].Cantidad := Min(aLotes[i].Cantidad,
-            CupoLoteRecepcionDistribucion(Consulta, AIdRecepcion,
-              AAlmacenOrigen, ALinea.CodigoSku, aLotes[i].Lote));
-          if aLotes[i].Cantidad > 0 then
-          begin
-            aLotes[Admitidos] := aLotes[i];
-            Inc(Admitidos);
-          end;
-        end;
-      end;
-    finally
-      Consulta.Free;
-    end;
-    SetLength(aLotes, Admitidos);
-  end
-  else if RequiereLote(oModo) then
-    aLotes := ARepositorio.Disponibles(ALinea.CodigoSku, AAlmacenOrigen);
-  rReparto := RepartirPropuestaPorLotes(oModo, aLotes, ALinea.Cantidad,
-    Date);
+  rReparto := RepartirLineaPropuestaPorLotes(FConexion, ALinea.CodigoSku,
+    ALinea.Lote, AAlmacenOrigen, ALinea.Cantidad, AIdRecepcion,
+    ActivacionVigente.ModoEfectivo(
+      ALectura.Leer(ALinea.CodigoArticulo).Modo), ARepositorio);
   if rReparto.LoteCaducado <> '' then
     raise EValidacionTraspaso.CreateFmt(SErrorPropuestaLoteCaducado,
       [ALinea.CodigoArticulo, ALinea.CodigoSku, AAlmacenOrigen,
@@ -246,21 +205,12 @@ var
   oRepositorioLotes: IRepositorioLotes;
   rAsignacion: TAsignacionLote;
   cCoste: Currency;
-  Consulta: TUniQuery;
   IdRecepcion: Int64;
 begin
   oLineas := ADatos.cdsLineas;
   oLectura := CrearLecturaTrazabilidadArticuloUniDAC(FConexion);
   oRepositorioLotes := CrearRepositorioLotesUniDAC(FConexion);
-  IdRecepcion := 0;
-  Consulta := TUniQuery.Create(nil);
-  try
-    Consulta.Connection := FConexion;
-    if EsDistribucionAlbaranCompra(Consulta, APropuesta.IdDocumento) then
-      IdRecepcion := APropuesta.IdDocumento;
-  finally
-    Consulta.Free;
-  end;
+  IdRecepcion := IdRecepcionDistribucion(FConexion, APropuesta.IdDocumento);
   iLinea := 0;
   for i := 0 to High(APropuesta.Lineas) do
   begin

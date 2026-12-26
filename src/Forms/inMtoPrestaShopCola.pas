@@ -78,6 +78,7 @@ type
     FIdEventoActual: Int64;
     FPuedeVerDetalle: Boolean;
     procedure RefrescarColaActiva(Sender: TObject);
+    procedure EnviarYa;
     procedure ConfigurarSoloLectura;
     procedure ColaDataChange(Sender: TObject; Field: TField);
     procedure EventoDataChange(Sender: TObject; Field: TField);
@@ -96,7 +97,7 @@ uses
   inLibPermisosIntf, inLibPrestaCatalogo, inLibRegistroPantallas,
   inLibShowMto, inLibColaEnviarYa, inLibColaEnviarYaVcl,
   inLibPrestaShopColaSenal, UniDataColaEnviarYa, inLibMensajesVcl,
-  inLibMsgComun;
+  inLibMsgComun, inLibMsgIntegraciones, inLibPrestaShopCola;
 
 {$R *.dfm}
 
@@ -133,17 +134,12 @@ begin
 end;
 
 procedure TfrmMtoPrestaShopCola.RefrescarColaActiva(Sender: TObject);
-var
-  sSincronizar: string;
 begin
-  sSincronizar := Trim(ParametrosApp.GetString(
-    'appPrestaShopSincronizarStockPrecios', 'False'));
   if not (csDestroying in ComponentState) and Visible and Enabled and
      not ContextoSesion.CerrandoAplicacion and
      Assigned(dsTablaG.DataSet) and dsTablaG.DataSet.Active and
      (dsTablaG.DataSet.State = dsBrowse) and
-     (SameText(sSincronizar, 'True') or (sSincronizar = '1') or
-      SameText(sSincronizar, 'S')) then
+     SincronizacionPrestaShopActiva(ParametrosApp) then
   begin
     FTemporizadorRefresco.Enabled := False;
     try
@@ -289,13 +285,23 @@ var
   sArticulo: string;
 begin
   sArticulo := CodigoMtoDataSet(dsTablaG.DataSet, 'CODIGO_ART_PSCOLA');
-  if sArticulo <> '' then
+  // El filtro de la rejilla no toca la tabla (FZ-ISSUE-2624).
+  if (sArticulo <> '') and
+     (cxGrdDBTabPrin.DataController.FilteredRecordCount > 0) then
     ShowMto(Self.Owner, 'Articulos', sArticulo)
   else
     ShowMessage_fza(SAvisoListaVaciaSinArticulo);
 end;
 
 procedure TfrmMtoPrestaShopCola.btnEnviarYaClick(Sender: TObject);
+begin
+  if SincronizacionPrestaShopActiva(ParametrosApp) then
+    EnviarYa
+  else
+    ShowMessage_fza(SAvisoColaPrestaShopParada);
+end;
+
+procedure TfrmMtoPrestaShopCola.EnviarYa;
 var
   oDefinicion: TDefinicionColaEnviarYa;
   iMaxIntentos: Integer;

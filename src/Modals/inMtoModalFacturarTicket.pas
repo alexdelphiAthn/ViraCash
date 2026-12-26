@@ -68,7 +68,7 @@ type
     procedure RecargarTicketsSeleccionados;
     procedure EmitirRevision(Sender: TObject);
     function SeleccionarTicket(const ATickets: TTicketsFacturacion;
-      out AIndice: Integer): Boolean;
+      const ATitulo: string; out AIndice: Integer): Boolean;
     function TicketSeleccionado(const ATicket: TTicketFacturacion): Boolean;
     procedure AnadirTicketSinCliente;
     procedure BuscarTicketSinCliente(Sender: TObject);
@@ -98,7 +98,7 @@ implementation
 uses
   inLibFormatoDocumento, UniDataFormatoDocumentoRepositorio,
   Data.DB, Datasnap.DBClient, System.UITypes, System.DateUtils, Vcl.Dialogs,
-  Vcl.StdCtrls, cxGroupBox, inLibMensajesVcl,
+  Vcl.StdCtrls, cxGroupBox, inLibMensajesVcl, inLibPermisosIntf,
   UniDataNumeracionDocumentos,
   inMtoGenSearch, inLibDocumentoFiscal, inLibFacturasValidacionCabecera,
   inLibMsgFacturas, inLibMsgVentas, inLibMsgOpcionesDocumento,
@@ -414,7 +414,8 @@ begin
 end;
 
 function TfrmModalFacturarTicket.SeleccionarTicket(
-  const ATickets: TTicketsFacturacion; out AIndice: Integer): Boolean;
+  const ATickets: TTicketsFacturacion; const ATitulo: string;
+  out AIndice: Integer): Boolean;
 var
   oDatos: TClientDataSet;
   oBusqueda: TfrmMtoSearch;
@@ -432,6 +433,7 @@ begin
     oDatos.CreateDataSet;
     oDatos.LogChanges := False;
     oDatos.FieldByName('Indice').Visible := False;
+    oDatos.FieldByName('Numero').DisplayLabel := SProformaColNumero;
     for iIndice := 0 to High(ATickets) do
       oDatos.AppendRecord([iIndice, ATickets[iIndice].Serie,
         ATickets[iIndice].Numero, ATickets[iIndice].Fecha,
@@ -442,7 +444,7 @@ begin
     oBusqueda.BuscarSoloColumnasVisibles := True;
     oBusqueda.ExigirFilaSeleccionada := True;
     oBusqueda.Name := 'frmMtoTicketsPeriodoSearch';
-    oBusqueda.Caption := SFacturacionSimplificadosBuscar;
+    oBusqueda.TituloBusqueda := ATitulo;
     oBusqueda.dsTablaG.DataSet := oDatos;
     oBusqueda.ProcesarPerfiles;
     oBusqueda.ShowModal;
@@ -488,7 +490,8 @@ begin
       oCandidatos := oCandidatos + [oTicket];
   if Length(oCandidatos) = 0 then
     ShowMessage_fza(SFacturacionSimplificadosSinCandidatos)
-  else if SeleccionarTicket(oCandidatos, iIndice) then
+  else if SeleccionarTicket(oCandidatos, SFacturacionSimplificadosBuscar,
+    iIndice) then
   begin
     FTickets := FTickets + [oCandidatos[iIndice]];
     RefrescarRevision;
@@ -499,7 +502,8 @@ procedure TfrmModalFacturarTicket.RetirarTicket(Sender: TObject);
 var
   iIndice, iMover: Integer;
 begin
-  if (Length(FTickets) > 0) and SeleccionarTicket(FTickets, iIndice) then
+  if (Length(FTickets) > 0) and SeleccionarTicket(FTickets,
+    SFacturacionSimplificadosRetirar, iIndice) then
   begin
     for iMover := iIndice to High(FTickets) - 1 do
       FTickets[iMover] := FTickets[iMover + 1];
@@ -803,25 +807,31 @@ var
   oConsulta: IConsultaClientesFacturacionTicket;
   oFormulario: TfrmMtoSearch;
 begin
-  oConsulta := FServicioFacturacion.ConsultarClientes;
-  oClientes := oConsulta.DataSet;
-  oFormulario := TfrmMtoSearch.Create(nil);
-  try
-    oFormulario.Name := 'frmMtoCliSearch';
-    oFormulario.Caption := STituloBusquedaClientes;
-    oFormulario.dsTablaG.DataSet := oClientes;
-    oFormulario.ProcesarPerfiles;
-    oFormulario.ShowModal;
-    Result := oFormulario.sFicha = 'S';
-    if Result then
-    begin
-      ACodigo := oClientes.FieldByName('Código').AsString;
-      ADescripcion := oClientes.FieldByName('Razón Social').AsString;
+  Result := False;
+  if not PuedeConsultarClientes(Permisos) then
+    ShowMessage_fza(SAvisoSinPermisoConsultarClientes)
+  else
+  begin
+    oConsulta := FServicioFacturacion.ConsultarClientes;
+    oClientes := oConsulta.DataSet;
+    oFormulario := TfrmMtoSearch.Create(nil);
+    try
+      oFormulario.Name := 'frmMtoCliSearch';
+      oFormulario.Caption := STituloBusquedaClientes;
+      oFormulario.dsTablaG.DataSet := oClientes;
+      oFormulario.ProcesarPerfiles;
+      oFormulario.ShowModal;
+      Result := oFormulario.sFicha = 'S';
+      if Result then
+      begin
+        ACodigo := oClientes.FieldByName('Código').AsString;
+        ADescripcion := oClientes.FieldByName('Razón Social').AsString;
+      end;
+    finally
+      oFormulario.dsTablaG.DataSet := nil;
+      FreeAndNil(oFormulario);
+      oConsulta := nil;
     end;
-  finally
-    oFormulario.dsTablaG.DataSet := nil;
-    FreeAndNil(oFormulario);
-    oConsulta := nil;
   end;
 end;
 

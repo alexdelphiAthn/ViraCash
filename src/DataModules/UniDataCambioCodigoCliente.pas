@@ -31,7 +31,7 @@ const
   TABLA_CLIENTES = 'fza_clientes';
   fCodigo = 'CODIGO_CLI_CLI';
   // Toda columna nueva con el código de cliente tiene que estar aquí.
-  REFERENCIAS_CLIENTE: array[0..23] of string = (
+  REFERENCIAS_CLIENTE: array[0..24] of string = (
     'fza_albaranes|CODIGO_CLI_ALB',
     'fza_albaranes_compra|CODIGO_CLI_ALBC',
     'fza_almacenes|CODIGO_CLI_ALM',
@@ -51,6 +51,7 @@ const
     'fza_facturas_compra|CODIGO_CLI_FACC',
     'fza_garantias_reclamaciones|CODIGO_CLI_GAR',
     'fza_garantias_reclamaciones|CODIGO_CLI_PAGADOR_GAR',
+    'fza_listas_regalos|CODIGO_CLI_LRG',
     'fza_movimientos_almacen|CODIGO_CLI_MOV',
     'fza_pedidos|CODIGO_CLI_PED',
     'fza_presupuestos|CODIGO_CLI_PRE',

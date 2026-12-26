@@ -46,6 +46,8 @@ begin
     AX, AAncho);
   if AImporte then
   begin
+    Memo := ACabecera.Report.FindObject('Titulo' + ACampo) as TfrxMemoView;
+    Memo.HAlign := haRight;
     Memo := ADetalle.Report.FindObject('Dato' + ACampo) as TfrxMemoView;
     Memo.DisplayFormat.Kind := fkNumeric;
     Memo.DisplayFormat.FormatStr := '#,##0.00';

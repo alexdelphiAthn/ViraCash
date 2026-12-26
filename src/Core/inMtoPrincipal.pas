@@ -55,7 +55,7 @@ uses
   inLibLicenciaAplicacion,
   inLibAnfitrionMtoIntf,
   inLibActualizacionProceso,
-  inLibCajaVentanasIntf, inLibPermisosIntf,
+  inLibCajaVentanasIntf, inLibPermisosIntf, inLibCalculoVenta,
   inLibCopiasSeguridadIntf,
   inLibArranqueAplicacion,
   inLibExcepcionesAplicacionIntf,
@@ -257,7 +257,10 @@ type
     mnuFacturas: TMenuItem;
     ablasAuxiliares1: TMenuItem;
     mnuColoresBasicos: TMenuItem;
+    mnuGestionTarifas: TMenuItem;
     mnuTarifas: TMenuItem;
+    mnuCalculoTarifas: TMenuItem;
+    mnuTarifasEspecialesRebajas: TMenuItem;
     mnuFamilias: TMenuItem;
     Salir1: TMenuItem;
     mnuGruposdeIVA: TMenuItem;
@@ -311,6 +314,7 @@ type
     procedure CargarEfectos1Click(Sender: TObject);
     procedure Formasdepago2Click(Sender: TObject);
     procedure mnuTarifasClick(Sender: TObject);
+    procedure CalculoTarifasClick(Sender: TObject);
     procedure mnArchivoSalirClick(Sender: TObject);
     procedure CopiasdeSeguridad1Click(Sender: TObject);
     // Handler unico de los menus de apertura de pantalla: resuelve
@@ -431,6 +435,9 @@ type
     procedure AbrirUrlAyuda(const ATitulo, AUrl: string);
     procedure AppException(Sender: TObject; E: Exception);
     procedure AplicarPermisosMenu;
+    procedure ActualizarTitulosTarifas;
+    function GuardarPropuestaTarifa(const Plan: TPlanVenta;
+      const Articulos: TArticulosVenta; Aplicar: Boolean): Boolean;
     procedure AplicarInterruptoresTrazabilidad;
     procedure AplicarInterruptorTransito;
     procedure AplicarVisibilidadCarnetCliente;
@@ -548,7 +555,8 @@ implementation
 uses
   inMtoModalBloqueoSesion, inLibCredencialUsuarioIni,
   UniDataLogonRepositorio, inLibLogonAplicacion, inLibLogonAplicacionIntf,
-  inLibTextosProyecto, inLibIdiomaConsultoria,
+  inLibTextosProyecto, inLibIdiomaConsultoria, inLibTraduccionesIntf,
+  inMtoCalculoVenta, inMtoTarifasCambios, UniDataCalculoVenta,
   inMtoModalCarnetCliente,
   inLibPerfilesArranque,
   UniDataReposicionAutomatica,
@@ -818,6 +826,9 @@ begin
   vilMenu.SetSize(16, 16);
   jvMnMenuPrin.Images := vilMenu;
   AsignarIconosMenu(jvMnMenuPrin.Items, icoMenu);
+  mnuGestionTarifas.ImageIndex := mnuTarifas.ImageIndex;
+  mnuCalculoTarifas.ImageIndex := mnuTarifas.ImageIndex;
+  mnuTarifasEspecialesRebajas.ImageIndex := mnuSesionesCambioTarifa.ImageIndex;
 
   // Pestanias del marco principal: el mismo juego de iconos que el
   // menu, pero mas grande. AutoFill replica la coleccion en el mismo
@@ -874,9 +885,24 @@ begin
   FPresentacionInicio.MostrarSplash;
 end;
 
+procedure TfrmMtoPrincipal.ActualizarTitulosTarifas;
+begin
+  // Los catálogos anteriores conservan los nombres de Archivo y Otros.
+  if Assigned(Traducciones) and
+    SameText(Traducciones.Idioma, IDIOMA_ESPANOL) then
+  begin
+    if SameText(StripHotkey(mnuTarifas.Caption), 'Tarifas') then
+      mnuTarifas.Caption := 'Definición de tarifas';
+    if SameText(StripHotkey(mnuSesionesCambioTarifa.Caption),
+      'Sesiones de cambio de tarifa') then
+      mnuSesionesCambioTarifa.Caption := 'Sesiones de tarifas';
+  end;
+end;
+
 procedure TfrmMtoPrincipal.AplicarTraduccionActual;
 begin
   inherited;
+  ActualizarTitulosTarifas;
   if Assigned(FormManager) then
     FormManager.ActualizarTitulos;
   if Assigned(FPanelModoDemo) then
@@ -934,6 +960,7 @@ begin
   if SameText(Traducciones.Idioma, 'zh-CN') then
     jvMnMenuPrin.AutoHotkeys := maManual;
   Traducciones.Aplicar(Self);
+  ActualizarTitulosTarifas;
   FPresentacionInicio.AplicarTraduccionesSplash(Traducciones);
 end;
 
@@ -1180,6 +1207,75 @@ begin
     ShowMto(Self, 'Tarifas');
 end;
 
+procedure TfrmMtoPrincipal.CalculoTarifasClick(Sender: TObject);
+var
+  Catalogo: TCatalogoVenta;
+  Guardar: TGuardarEnSesion;
+  Ventana: TForm;
+  Sesiones: string;
+
+  function Permitido(const Pantalla: string;
+    Accion: TAccionPermisoMto): Boolean;
+  var
+    Codigo: string;
+  begin
+    Codigo := CodigoPermisoMto(Pantalla, Accion);
+    Result := Permisos.TienePermiso(Codigo, PermisoAusenteCodigo(Codigo));
+  end;
+
+begin
+  if (Sender is TMenuItem) and TMenuItem(Sender).Visible and
+    PuedeAbrirMenu(TMenuItem(Sender)) then
+  begin
+    Sesiones := RegistroPantallas.CallRegistrado(mnuSesionesCambioTarifa);
+    Catalogo := CatalogoVenta(ConexionPrincipal, IdentidadSesion.Usuario,
+      IdentidadSesion.Grupo, ParametrosCaja.TarifaDefecto,
+      ParametrosCaja.GetString('vgerTarifaPeriodicaAutomatica', ''),
+      Permitido('Tarifas', apmInsertar));
+    if FormManager.FormActivo is TfrmMtoTarifasCambios then
+      Catalogo.Almacenes :=
+        TfrmMtoTarifasCambios(FormManager.FormActivo).AlmacenesStock;
+    Guardar := nil;
+    if Permitido(Sesiones, apmInsertar) and
+      Permitido(Sesiones, apmModificar) then
+      Guardar := GuardarPropuestaTarifa;
+    Ventana := CrearVentanaCalculoVenta(Self, ConexionPrincipal, Catalogo,
+      Sender = mnuTarifasEspecialesRebajas, Permitido(Sesiones, apmExcel),
+      Guardar);
+    try
+      FormManager.RegistrarVentanaExterna(Ventana);
+      FormManager.ActivarFormulario(Ventana);
+    except
+      Ventana.Free;
+      raise;
+    end;
+  end;
+end;
+
+function TfrmMtoPrincipal.GuardarPropuestaTarifa(const Plan: TPlanVenta;
+  const Articulos: TArticulosVenta; Aplicar: Boolean): Boolean;
+var
+  Opcion: TMenuItem;
+  Guardada: Boolean;
+begin
+  if Plan.Rebajas then
+    Opcion := mnuTarifasEspecialesRebajas
+  else
+    Opcion := mnuCalculoTarifas;
+  if not PuedeAbrirMenu(Opcion) then
+    raise Exception.CreateFmt(SErrorPermisoAbrirPantalla, [Opcion.Caption]);
+  // Abrir la sesión solo al guardar. La carga síncrona permite situarse
+  // en el borrador recién creado antes de la confirmación habitual.
+  Guardada := False;
+  ShowMto(Self, RegistroPantallas.CallRegistrado(mnuSesionesCambioTarifa), '',
+    procedure(Formulario: TForm)
+    begin
+      Guardada := (Formulario as TfrmMtoTarifasCambios).PasarPropuestaSesion(
+        Plan, Articulos, Aplicar);
+    end, True);
+  Result := Guardada;
+end;
+
 procedure TfrmMtoPrincipal.ConfigurarTiposDestinoCopia;
 var
   oTipoFichero: TFileTypeItem;
@@ -1235,6 +1331,8 @@ begin
   if not PuedeAbrirMenu(HacerCopiadeSeguridad1) then
     RegistroLog.RegistrarAviso(
       'Intento de copia de seguridad sin permiso')
+  else if FCoordinadorOperaciones.EnCurso then
+    ShowMessage_fza(SAvisoCopiaConOperacionEnCurso)
   else if SolicitarDestinoCopia(sRutaFichero) then
     IniciarCopiaSeguridad(sRutaFichero);
 end;
@@ -1757,6 +1855,13 @@ begin
     sCodigo := FComposicion.RegistroPantallas.CodigoMenu(AItem);
     Result := PuedeAccederPantalla(Permisos, sCodigo,
       FComposicion.RegistroPantallas.CallRegistrado(AItem));
+    // Las dos calculadoras muestran costes y crean sesiones. El permiso
+    // de su propio menú nunca sustituye al de consulta de sesiones.
+    if Result and ((AItem = mnuCalculoTarifas) or
+      (AItem = mnuTarifasEspecialesRebajas)) then
+      Result := PuedeVerCostes(Permisos) and
+        (RegistroPantallas.CallRegistrado(mnuSesionesCambioTarifa) <> '') and
+        PuedeAbrirMenu(mnuSesionesCambioTarifa, False);
     // FZ-ISSUE-2496: la opción abre la pantalla de Sesiones, registrada en
     // el submenú. Sin ese permiso no se ofrece.
     if Result and (AItem = mnuCrearArtculosyunpedidoounalbarn) then
@@ -3136,6 +3241,7 @@ begin
     FRutaIniSesion,
     GetUserFolder);
   Entorno.Usuario := UsuarioWindowsActual;
+  Entorno.CuentaNoAdministradora := SesionSinAdministrador;
   Entorno.CarpetaCopiasPredeterminada := ParametrosApp.GetPath(
     'appDirCopiasSeguridad');
   TfrmModalServiciosOffLine.Ejecutar(

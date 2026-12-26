@@ -58,9 +58,11 @@ const
     'ORDER BY NOM, p.CODIGO_PRV_PRV';
   SQL_PROVEEDORES_EFECTOS_PAGO =
     'SELECT e.CODIGO_PRV_EFEC AS COD, ' +
-    'COALESCE(NULLIF(MAX(e.RAZON_SOCIAL_PRV_EFEC), ''''), ' +
+    'COALESCE(NULLIF(TRIM(MAX(' + SQL_NOMBRE_MOSTRADO_PRV + ')), ''''), ' +
+    'MAX(NULLIF(TRIM(e.RAZON_SOCIAL_PRV_EFEC), '''')), ' +
     'e.CODIGO_PRV_EFEC) AS NOM ' +
     'FROM fza_efectos_compra e ' +
+    'LEFT JOIN fza_proveedores p ON p.CODIGO_PRV_PRV = e.CODIGO_PRV_EFEC ' +
     'WHERE COALESCE(e.CODIGO_PRV_EFEC, '''') <> '''' ' +
     'GROUP BY e.CODIGO_PRV_EFEC ' +
     'ORDER BY NOM, e.CODIGO_PRV_EFEC';

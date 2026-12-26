@@ -50,6 +50,10 @@ procedure RecalcularTotalLineaVenta(ALinea: TDataSet;
 procedure AplicarPrecioSinIvaTecleado(ALinea: TDataSet;
   const ASufijoLinea: string);
 
+// Cuando la tarifa parte de la base, obtenerla del PVP introducido.
+procedure AplicarPrecioConIvaTecleado(ALinea: TDataSet;
+  const ASufijoLinea: string);
+
 // True si AField es uno de los campos de la linea de venta de los que
 // depende su total (cantidad, precios, impuestos incluidos).
 function EsCampoImporteLineaVenta(AField: TField;
@@ -491,6 +495,34 @@ begin
       (1 + CampoFloat(ALinea, 'PORCENTAJE_IVA_' + ASufijoLinea) / 100));
 end;
 
+procedure AplicarPrecioConIvaTecleado(ALinea: TDataSet;
+  const ASufijoLinea: string);
+var
+  rFactor, rPrecio: Double;
+begin
+  if Assigned(ALinea) and (ALinea.State in dsEditModes) then
+  begin
+    rPrecio := CampoFloat(ALinea,
+      'PRECIO_VENTA_CIVA_ARTICULO_' + ASufijoLinea);
+    rFactor := 1;
+    if not EsSi(ALinea, 'ESIMP_INCL_TARIFA_' + ASufijoLinea) then
+      rFactor := 1 + CampoFloat(ALinea,
+        'PORCENTAJE_IVA_' + ASufijoLinea) / 100;
+    if rFactor <> 0 then
+    begin
+      // Si el albarán no tiene precio de partida, el primer PVP fija
+      // la salida. Así se recalculan ambos precios sin descuento negativo.
+      if (ASufijoLinea = 'ALBLIN') and
+         (CampoFloat(ALinea, 'PRECIO_SALIDA_ALBLIN') = 0) and
+         (CampoFloat(ALinea, 'PORCENTAJE_DTO_ALBLIN') = 0) then
+        PonerFloat(ALinea, 'PRECIO_SALIDA_ALBLIN', rPrecio / rFactor)
+      else if not EsSi(ALinea, 'ESIMP_INCL_TARIFA_' + ASufijoLinea) then
+        PonerFloat(ALinea, 'PRECIO_VENTA_SIVA_ARTICULO_' + ASufijoLinea,
+          rPrecio / rFactor);
+    end;
+  end;
+end;
+
 function EsCampoImporteLineaVenta(AField: TField;
   const ASufijoLinea: string): Boolean;
 begin
@@ -688,6 +720,12 @@ procedure EscribirTotalesTipoIvaVenta(ACabecera: TDataSet;
   const ASufijoCabecera: string; AIndice: Integer;
   const AResultado: TResultadoTipoIvaVenta);
 begin
+  // El porcentaje del desglose debe ser el que produjo la cuota.
+  // Los tipos sin importes conservan el valor propuesto para nuevas líneas.
+  if (AResultado.Base <> 0) or (AResultado.ImporteIva <> 0) then
+    PonerFloat(ACabecera,
+      'PORCENTAJE_' + CODIGOS_IVA[AIndice] + '_' + ASufijoCabecera,
+      AResultado.PorcentajeIva);
   PonerFloat(ACabecera,
     'TOTAL_BASEI_' + CODIGOS_IVA[AIndice] + '_' + ASufijoCabecera,
     AResultado.Base);

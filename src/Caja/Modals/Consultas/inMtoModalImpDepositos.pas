@@ -289,12 +289,30 @@ end;
 
 procedure TfrmPrintDepositos.DescribirSelecciones(
   AResumen: TResumenSeleccionesInforme);
+var
+  oDatos: TDataSet;
+  sTienda, sNombre: string;
 begin
   inherited;
   if FEsCuenta then
   begin
-    AResumen.Anadir(STextoAmbitoCaja, STextoTodasLasEmpresasYTiendasCaja);
-    AResumen.Anadir('Cliente', FClienteCuenta);
+    sTienda := Trim(bedAlmacen.Text);
+    if FResumenCuenta and (sTienda <> '') then
+    begin
+      oDatos := dsDepositosPrint.DataSet;
+      if Assigned(oDatos) and oDatos.Active and not oDatos.IsEmpty and
+         SameText(oDatos.FieldByName('ALMACEN').AsString, sTienda) then
+      begin
+        sNombre := Trim(oDatos.FieldByName('TIENDA').AsString);
+        if (sNombre <> '') and not SameText(sNombre, sTienda) then
+          sTienda := sTienda + ' - ' + sNombre;
+      end;
+      AResumen.Anadir(STextoTiendaCaja, sTienda);
+    end
+    else
+      AResumen.Anadir(STextoAmbitoCaja, STextoTodasLasEmpresasYTiendasCaja);
+    // FZ-ISSUE-2598: salía en español en todos los idiomas.
+    AResumen.Anadir(STextoClienteCaja, FClienteCuenta);
     AResumen.Anadir(STextoSituacionCaja,
       STextoSaldoActualNoSaldoAFechaHistoricaCaja);
   end

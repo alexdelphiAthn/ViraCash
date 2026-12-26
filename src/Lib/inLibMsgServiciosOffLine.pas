@@ -119,6 +119,13 @@ resourcestring
   SErrorElevacionServiciosOffLine =
     'No se pudieron instalar los servicios con permisos de ' +
     'administrador: %s';
+  SErrorElevacionQuitarServiciosOffLine =
+    'No se pudieron quitar los servicios: %s';
+  SErrorElevacionCambiosServiciosOffLine =
+    'No se pudieron aplicar los cambios en los servicios: %s';
+  SErrorElevacionCambiosServiciosOffLineRechazada =
+    'Hace falta el permiso de administrador de Windows y no se ha ' +
+    'concedido.';
   SDescripcionTareaCopiaServiciosOffLine =
     'Copia de seguridad cifrada de ViraCash (perfil %s).';
   SDescripcionTareaPreciosServiciosOffLine =
@@ -130,6 +137,39 @@ resourcestring
   SAvisoPermisoServicioOffLine =
     'Windows no deja cambiar ni quitar «%s» sin el permiso de ' +
     'administrador. Pulse Instalar otra vez y concédalo.';
+  SAvisoServicioOffLineSinInicio =
+    'Servicio «%s» instalado, pero Windows no lo arrancará: a la ' +
+    'cuenta %s le falta el permiso «Iniciar sesión como proceso por ' +
+    'lotes». Pulse Instalar otra vez y conceda el permiso de ' +
+    'administrador: ViraCash se lo dará a la cuenta.';
+  SAvisoServicioOffLineSinInicioDenegado =
+    'Servicio «%s» instalado, pero Windows no lo arrancará: a la ' +
+    'cuenta %s le falta el permiso «Iniciar sesión como proceso por ' +
+    'lotes» y no se le ha podido dar. Pídaselo a quien administre el ' +
+    'equipo o instale el servicio con una cuenta que sea ' +
+    'administradora.';
+  SInfoServicioOffLineInicioConcedido =
+    'Se ha dado a la cuenta %s el permiso «Iniciar sesión como proceso ' +
+    'por lotes», que Windows exige para arrancar tareas sin nadie en ' +
+    'el equipo.';
+  SEstadoServicioOffLineSinInicio =
+    'Instalado, pero Windows no lo arrancará: a la cuenta le falta el ' +
+    'permiso «Iniciar sesión como proceso por lotes». Pulse Instalar ' +
+    'para dárselo.';
+  SEstadoServicioOffLineSinArrancar =
+    'Ojo: ya le tocaba y todavía no ha arrancado ninguna vez. Escriba ' +
+    'la contraseña de la cuenta y pulse Instalar para que ViraCash lo ' +
+    'compruebe.';
+  SCaptionUsuarioServiciosOffLineSinAdmin =
+    'Las tareas arrancan aunque nadie tenga la sesión iniciada. Esta ' +
+    'cuenta de Windows no es administradora: hace falta su contraseña ' +
+    '(si la cambia, vuelva a instalarlas) y, la primera vez, el ' +
+    'permiso de un administrador.';
+  SAvisoServicioOffLinePideContrasena =
+    'No se puede instalar «%s» sin contraseña, porque esta cuenta de ' +
+    'Windows no es administradora. Escriba en esta ventana la ' +
+    'contraseña de la cuenta %s (la contraseña, no el PIN) y pulse ' +
+    'Instalar otra vez.';
 
 implementation
 

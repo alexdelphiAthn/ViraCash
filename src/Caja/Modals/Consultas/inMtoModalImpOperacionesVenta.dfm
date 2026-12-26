@@ -109,6 +109,7 @@
     Top = 0
     Width = 556
     Height = 320
+    Anchors = [akLeft, akTop, akRight]
     TabOrder = 13
     Properties.ActivePage = tsUbicaciones
     Properties.CustomButtons.Buttons = <>
@@ -134,6 +135,7 @@
         Top = 37
         Width = 520
         Height = 202
+        Anchors = [akLeft, akTop, akRight]
         AllowDblClickToggle = False
         EditValueFormat = cvfStatesString
         Items = <>

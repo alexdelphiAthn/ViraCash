@@ -877,8 +877,8 @@ resourcestring
   SFacturacionSimplificadosTitulo =
     'Facturación de borradores simplificados';
   SFacturacionSimplificadosAviso =
-    'Selecciona empresa, cliente y período cerrado. Antes de emitir ' +
-    'podrás revisar todos los tickets y su desglose.';
+    'Seleccione empresa, cliente y período cerrado. Antes de emitir ' +
+    'podrá revisar todos los tickets y su desglose.';
   SFacturacionSimplificadosPeriodicidad =
     'Periodicidad';
   SFacturacionSimplificadosMensual =

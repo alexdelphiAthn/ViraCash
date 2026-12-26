@@ -1279,6 +1279,7 @@ begin
   Result.BotonCliente := AFormulario.btnCodigoCliente;
   Result.ConfirmarCliente := AFormulario.ConfirmarCodigoCliente;
   Result.ParametrosCaja := AFormulario.ParametrosCaja;
+  Result.Permisos := AFormulario.Permisos;
   Result.RepositorioConsultas :=
     AFormulario.FDependencias.RepositorioConsultas;
   Result.AbrirAtributo :=

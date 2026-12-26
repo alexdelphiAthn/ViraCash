@@ -82,6 +82,10 @@ type
 // Sesión perdida o consulta interrumpida por una desconexión.
 function EsConexionPerdidaBBDD(ACodigo: Integer): Boolean;
 
+// El servidor no ha llegado a atender la conexión: no contesta, la rechaza
+// o tiene demasiadas abiertas. Suele pasar solo un momento.
+function EsConexionNoAtendidaBBDD(ACodigo: Integer): Boolean;
+
 // FZ-ISSUE-337: el pool de UniDAC del puesto se ha quedado sin conexiones
 // (cada pantalla abierta retiene la suya). UniDAC lo dice siempre en inglés.
 function EsAgotamientoPoolConexiones(const AMensaje: string): Boolean;
@@ -132,6 +136,11 @@ end;
 function EsConexionPerdidaBBDD(ACodigo: Integer): Boolean;
 begin
   Result := (ACodigo = 2006) or (ACodigo = 2013) or (ACodigo = 2055);
+end;
+
+function EsConexionNoAtendidaBBDD(ACodigo: Integer): Boolean;
+begin
+  Result := (ACodigo = 1040) or (ACodigo = 2002) or (ACodigo = 2003);
 end;
 
 function EsAgotamientoPoolConexiones(const AMensaje: string): Boolean;

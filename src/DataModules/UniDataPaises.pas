@@ -37,7 +37,7 @@ type
     procedure unqryTablaGBeforePost(DataSet: TDataSet);
     procedure unqryTablaGBeforeDelete(DataSet: TDataSet);
   private
-    { Private declarations }
+    procedure ComprobarPaisSinUso(const ACodigo: string);
   public
     { Public declarations }
   end;
@@ -76,7 +76,11 @@ begin
   Alfa := UpperCase(Trim(DataSet.FieldByName('COD_ALPHA2_PAI').AsString));
   Anterior := '';
   if DataSet.State = dsEdit then
+  begin
     Anterior := DataSet.FieldByName('CODIGO_PAI_PAI').OldValue;
+    if Anterior <> DataSet.FieldByName('CODIGO_PAI_PAI').AsString then
+      ComprobarPaisSinUso(Anterior);
+  end;
   if (Alfa <> '') and ExisteFila('SELECT 1 FROM fza_paises ' +
     'WHERE UPPER(TRIM(COD_ALPHA2_PAI)) = :A AND CODIGO_PAI_PAI <> :C',
     [Alfa, Anterior]) then
@@ -86,11 +90,23 @@ begin
   inherited;
 end;
 
-procedure TdmPaises.unqryTablaGBeforeDelete(DataSet: TDataSet);
+procedure TdmPaises.ComprobarPaisSinUso(const ACodigo: string);
 begin
   if ExisteFila('SELECT 1 FROM fza_proveedores WHERE CODIGO_PAI_PRV = :P',
-    [DataSet.FieldByName('CODIGO_PAI_PAI').AsString]) then
+    [ACodigo]) then
     raise EValidacionBBDD.Create(SPaisEnProveedores);
+  if ExisteFila('SELECT 1 FROM fza_clientes WHERE CODIGO_PAI_CLI = :P',
+    [ACodigo]) or
+    ExisteFila('SELECT 1 FROM fza_empresas WHERE CODIGO_PAI_EMP = :P',
+    [ACodigo]) or
+    ExisteFila('SELECT 1 FROM fza_clientes_direcciones ' +
+    'WHERE CODIGO_PAI_CLDIR = :P', [ACodigo]) then
+    raise EValidacionBBDD.Create(SCodigoConReferencias);
+end;
+
+procedure TdmPaises.unqryTablaGBeforeDelete(DataSet: TDataSet);
+begin
+  ComprobarPaisSinUso(DataSet.FieldByName('CODIGO_PAI_PAI').AsString);
 end;
 
 initialization

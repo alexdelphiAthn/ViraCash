@@ -241,6 +241,7 @@
                   DataController.Options = [dcoCaseInsensitive, dcoAssignGroupingValues, dcoAssignMasterDetailKeys, dcoSaveExpanding]
                   OptionsBehavior.IncSearch = True
                   OptionsCustomize.ColumnHiding = True
+                  OptionsBehavior.FocusCellOnTab = True
                   OptionsData.Appending = True
                   OptionsView.GroupByBox = False
                   OptionsView.Indicator = True

@@ -30,7 +30,7 @@ type
     procedure unqryTablaGAfterInsert(DataSet: TDataSet);
     procedure unqryTablaGAfterPost(DataSet: TDataSet);
   private
-    { Private declarations }
+    procedure ComprobarUnidadSinUso(const ACodigo: string);
   public
     { Public declarations }
   end;
@@ -69,7 +69,15 @@ begin
 end;
 
 procedure TdmUnidadesMedida.unqryTablaGBeforePost(DataSet: TDataSet);
+var
+  Anterior: string;
 begin
+  if DataSet.State = dsEdit then
+  begin
+    Anterior := DataSet.FieldByName('CODIGO_UNIMED').OldValue;
+    if Anterior <> DataSet.FieldByName('CODIGO_UNIMED').AsString then
+      ComprobarUnidadSinUso(Anterior);
+  end;
   if DataSet.FieldByName('DECIMALES_UNIMED').AsInteger < 0 then
     raise EValidacionBBDD.Create(SUnidadDecimales);
   if DataSet.FieldByName('FACTOR_BASE_UNIMED').AsFloat <= 0 then
@@ -77,11 +85,16 @@ begin
   inherited;
 end;
 
-procedure TdmUnidadesMedida.unqryTablaGBeforeDelete(DataSet: TDataSet);
+procedure TdmUnidadesMedida.ComprobarUnidadSinUso(const ACodigo: string);
 begin
   if ExisteFila('SELECT 1 FROM fza_articulos WHERE TIPO_CANTIDAD_ART = :U',
-    [DataSet.FieldByName('CODIGO_UNIMED').AsString]) then
+    [ACodigo]) then
     raise EValidacionBBDD.Create(SUnidadArticulos);
+end;
+
+procedure TdmUnidadesMedida.unqryTablaGBeforeDelete(DataSet: TDataSet);
+begin
+  ComprobarUnidadSinUso(DataSet.FieldByName('CODIGO_UNIMED').AsString);
 end;
 
 initialization

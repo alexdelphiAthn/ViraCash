@@ -188,7 +188,8 @@ begin
   FLineas.FieldByName('PRECIO_DTO_FACLIN').AsFloat :=
     APrecio.PrecioDto;
   FLineas.FieldByName('ESIMP_INCL_TARIFA_FACLIN').AsString :=
-    IfThen(APrecio.EsImpIncl, 'S', 'N');
+    IfThen(APrecio.IncluyeImpuestos(FCabecera.FieldByName(
+      'ESIMP_INCL_TARIFA_CLIENTE_FAC').AsString), 'S', 'N');
   Porcentaje := PorcentajeIva(ADatos.TipoIVA);
   if APrecio.EsImpIncl then
   begin
@@ -261,7 +262,8 @@ begin
     FLineas.FieldByName('PRECIO_DTO_FACLIN').AsFloat :=
       APrecio.PrecioDto;
     FLineas.FieldByName('ESIMP_INCL_TARIFA_FACLIN').AsString :=
-      IfThen(APrecio.EsImpIncl, 'S', 'N');
+      IfThen(APrecio.IncluyeImpuestos(FCabecera.FieldByName(
+        'ESIMP_INCL_TARIFA_CLIENTE_FAC').AsString), 'S', 'N');
   end
   else
     AplicarPrecio(ADatos, APrecio);

@@ -33,7 +33,8 @@ uses
   JvComponentBase, JvEnterTab,
   System.Actions, Vcl.ActnList,
   inMtoModalGenImp, inLibInformesCajaPersistenciaIntf,
-  inLibCajaPantallaInyeccion, inLibResumenSeleccionesInforme;
+  inLibCajaPantallaInyeccion, inLibContextoSesionIntf,
+  inLibResumenSeleccionesInforme;
 
 type
   TfrmPrintTraspasoSolicitudes = class(TfrmPrint)
@@ -74,6 +75,7 @@ type
     FEstados: TEstadosSolicitudTraspasoCaja;
     FEmpresasUbicacion: TStringList;
     FInicializado: Boolean;
+    FCajaActiva: TUbicacionSesion;
     FPuedeExportar: Boolean;
     FPuedeImprimir: Boolean;
     FRepositorio: IRepositorioInformesCaja;
@@ -122,6 +124,8 @@ constructor TfrmPrintTraspasoSolicitudes.Create(
 begin
   ADependencias.Validar;
   FRepositorio := ADependencias.Repositorio;
+  if Assigned(ADependencias.ObtenerUbicacionCaja) then
+    FCajaActiva := ADependencias.ObtenerUbicacionCaja();
   FPuedeImprimir := APuedeImprimir;
   FPuedeExportar := APuedeExportar;
   inherited Create(AOwner);
@@ -152,13 +156,13 @@ begin
       begin
         if SameText(
              FEmpresasUbicacion[iUbicacion],
-             UbicacionSesion.Empresa) and
+             FCajaActiva.Empresa) and
            SameText(
              FAlmacenesUbicacion[iUbicacion],
-             UbicacionSesion.Almacen) and
+             FCajaActiva.Almacen) and
            SameText(
              FCajasUbicacion[iUbicacion],
-             UbicacionSesion.Caja) then
+             FCajaActiva.Caja) then
           clbUbicaciones.Items[iUbicacion].State := cbsChecked;
       end;
     end;
@@ -316,9 +320,9 @@ begin
            oUbicacion.Almacen, oUbicacion.NombreAlmacen,
            oUbicacion.Caja, oUbicacion.NombreCaja]);
         item.State := cbsUnchecked;
-        if SameText(oUbicacion.Empresa, UbicacionSesion.Empresa) and
-           SameText(oUbicacion.Almacen, UbicacionSesion.Almacen) and
-           SameText(oUbicacion.Caja, UbicacionSesion.Caja) then
+        if SameText(oUbicacion.Empresa, FCajaActiva.Empresa) and
+           SameText(oUbicacion.Almacen, FCajaActiva.Almacen) and
+           SameText(oUbicacion.Caja, FCajaActiva.Caja) then
           item.State := cbsChecked;
         FEmpresasUbicacion.Add(oUbicacion.Empresa);
         FAlmacenesUbicacion.Add(oUbicacion.Almacen);
@@ -368,9 +372,9 @@ begin
   if FRestringido or (NumeroUbicacionesMarcadas = 0) then
   begin
     SetLength(Result.Ubicaciones, 1);
-    Result.Ubicaciones[0].Empresa := UbicacionSesion.Empresa;
-    Result.Ubicaciones[0].Almacen := UbicacionSesion.Almacen;
-    Result.Ubicaciones[0].Caja := UbicacionSesion.Caja;
+    Result.Ubicaciones[0].Empresa := FCajaActiva.Empresa;
+    Result.Ubicaciones[0].Almacen := FCajaActiva.Almacen;
+    Result.Ubicaciones[0].Caja := FCajaActiva.Caja;
   end
   else
   begin
@@ -412,9 +416,11 @@ begin
   begin
     dteDesde.Date := EncodeDate(YearOf(Date), MonthOf(Date), 1);
     dteHasta.Date := Date;
-    edtEmpresa.Text := UbicacionSesion.Empresa;
-    edtAlmacen.Text := UbicacionSesion.Almacen;
-    edtCaja.Text := UbicacionSesion.Caja;
+    if FCajaActiva.Almacen = '' then
+      FCajaActiva := UbicacionSesion;
+    edtEmpresa.Text := FCajaActiva.Empresa;
+    edtAlmacen.Text := FCajaActiva.Almacen;
+    edtCaja.Text := FCajaActiva.Caja;
     FRestringido := RestriccionEmpAlmCajaActiva(
       ContextoSesion,
       ParametrosApp) and

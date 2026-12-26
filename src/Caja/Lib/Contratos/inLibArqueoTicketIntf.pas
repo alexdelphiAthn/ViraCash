@@ -155,6 +155,23 @@ type
       TCierreHistoricoArqueo;
   end;
 
+function RotuloTiendaArqueo(const ARepositorio: IInterface;
+  const AEmpresa, AAlmacen: string): string;
+
 implementation
+
+uses
+  System.SysUtils, inLibMsgTickets;
+
+function RotuloTiendaArqueo(const ARepositorio: IInterface;
+  const AEmpresa, AAlmacen: string): string;
+var
+  Tienda: IAlmacenTicketArqueo;
+begin
+  Result := AAlmacen;
+  if Supports(ARepositorio, IAlmacenTicketArqueo, Tienda) then
+    Result := Tienda.NombreTienda(AEmpresa, AAlmacen);
+  Result := Format(STicketTiendaArqueo, [Result]);
+end;
 
 end.

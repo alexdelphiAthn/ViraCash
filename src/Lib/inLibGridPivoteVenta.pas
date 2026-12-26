@@ -181,9 +181,9 @@ uses
   inLibErroresBBDD,
   inLibLogIntf,
   inLibGridPivoteVentaPresentacion, inLibGridPivoteVentaVista,
-  inLibMsgArticulos,
+  inLibMsgArticulos, inLibMsgCompras,
   inLibLineaSku, inLibModoTallasModelo, inLibMsgVentas,
-  inLibPivoteVentaModelo;
+  inLibPivoteVentaModelo, inLibVariacionesRotulos;
 
 type
   TRegistroPivoteVenta = class
@@ -270,6 +270,11 @@ type
     function LocalizarLineaSku(const ASku: string; APrecio: Double;
                                ATienePrecio: Boolean;
                                out ALinea: string): Boolean;
+    // Fila en la que ya está el artículo con ese color, aunque no tenga
+    // unidades en la talla de ASku. Deja el cursor en ella.
+    function LocalizarFilaArticulo(const AArticulo, ASku: string;
+      APrecio: Double; ATienePrecio: Boolean;
+      out ALinea: string): Boolean;
     function ResolverSkuCelda(AClave: Int64;
                               out ASku: string): Boolean;
     // Precio de las líneas reales de la fila ALineaBase. False si la
@@ -839,6 +844,45 @@ begin
       oDs.EnableControls;
       oDs.FreeBookmark(oBm);
     end;
+  end;
+end;
+
+function TGridPivoteVenta.LocalizarFilaArticulo(
+  const AArticulo, ASku: string; APrecio: Double; ATienePrecio: Boolean;
+  out ALinea: string): Boolean;
+var
+  oCampos: TCamposEntradaLineaPivote;
+  oInfo: TInfoSkuPivoteVenta;
+  oGrupo: TGrupoPivoteVenta;
+  oDs: TDataSet;
+  sSku, sLinea: string;
+  iVista, iBase: Integer;
+begin
+  ALinea := '';
+  oCampos := Default(TCamposEntradaLineaPivote);
+  oCampos.Sku := ASku;
+  FModelo.ResolverInfoLinea(oCampos, sSku, oInfo);
+  for iVista in FModelo.LineasVista do
+  begin
+    iBase := FModelo.ObtenerLineaBase(iVista);
+    if (ALinea = '') and FModelo.Grupo(iBase, oGrupo) and
+       SameText(oGrupo.Articulo, AArticulo) and
+       (oGrupo.ColorAv = oInfo.ColorAv) and
+       SameText(oGrupo.PestanaTexto, oInfo.PestanaTexto) and
+       (FCfg.AgruparSinPrecio or (not ATienePrecio) or
+        (Abs(oGrupo.Precio - APrecio) < 0.005)) then
+    begin
+      for sLinea in FModelo.LineasRealesDeGrupo(iBase) do
+        if (ALinea = '') or (StrToIntDef(sLinea, 0) = iBase) then
+          ALinea := sLinea;
+    end;
+  end;
+  Result := ALinea <> '';
+  if Result then
+  begin
+    oDs := CdsLineas;
+    oDs.Filtered := False;
+    Result := oDs.Locate(FCfg.FieldLinea, ALinea, []);
   end;
 end;
 
@@ -1517,7 +1561,7 @@ begin
     aAtribs := oLookup.ObtenerAtributos(AArticulo);
     for i := High(aAtribs) downto 0 do
       if EsAtributoColor(aAtribs, i) then
-        Result := aAtribs[i].NombreAtributo;
+        Result := TraducirRotuloAtributoVariacion(aAtribs[i].NombreAtributo);
   end;
 end;
 
@@ -1681,7 +1725,7 @@ var
   sAviso, sSku, sLinea: string;
   rEnEspera, rPrecio: Double;
   bPrecio, bLineaVacia, bSeguir, bSemillaHorizontal: Boolean;
-  bLineaPropia: Boolean;
+  bLineaPropia, bFilaRepetida: Boolean;
 begin
   Result := False;
   FEstado.EntradaCancelada := False;
@@ -1733,8 +1777,15 @@ begin
         rEnEspera := 0;
         bLineaPropia := FCfg.AnadirLineaNoAcumula and
           FPresentacion.AltaPendiente and (not bSemillaHorizontal);
+        // FZ-ISSUE-2611: la fila nueva desaparecía sin decir que el
+        // artículo ya tiene la suya.
+        bFilaRepetida := bSemillaHorizontal and
+          FPresentacion.AltaPendiente and
+          (not (oDs.State in dsEditModes)) and
+          LocalizarFilaArticulo(oRes.CodigoArticulo, sSku, rPrecio,
+            bPrecio, sLinea);
         try
-          if (not bLineaPropia) and
+          if (not bFilaRepetida) and (not bLineaPropia) and
              LocalizarLineaSku(sSku, rPrecio, bPrecio, sLinea) then
           begin
             oDs.Filtered := False;
@@ -1747,7 +1798,7 @@ begin
               oDs.Post;
             end;
           end
-          else
+          else if not bFilaRepetida then
           begin
             if Assigned(FCfg.OnCrearLineaSku) then
             begin
@@ -1794,6 +1845,12 @@ begin
         RecargarYPublicar;
         if rEnEspera > 0 then
           DejarLineaEnEspera(sLinea, rEnEspera, sAviso);
+        if bFilaRepetida then
+        begin
+          FPresentacion.EnfocarLineaReal(sLinea);
+          ShowMessageDiferido_fza(Format(SAvisoArticuloYaEnTallasHorizontal,
+            [oRes.CodigoArticulo, sLinea]));
+        end;
         Result := True;
       end;
     end

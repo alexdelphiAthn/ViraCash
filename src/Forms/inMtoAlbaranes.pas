@@ -617,7 +617,9 @@ procedure TfrmMtoAlbaranes.AplicarPrecioArticuloLinea(
   ADataSet: TDataSet;
   const AResultado: TResultadoArticuloAlbaranVenta);
 begin
-  AplicarPrecioTarifaAlbaranVenta(ADataSet, AResultado);
+  AplicarPrecioTarifaAlbaranVenta(ADataSet, AResultado,
+    dmmAlbaranes.unqryTablaG.FieldByName(
+      'ESIMP_INCL_TARIFA_CLIENTE_ALB').AsString);
 end;
 
 procedure TfrmMtoAlbaranes.EnfocarSkuArticuloAlbaran(
@@ -1061,6 +1063,7 @@ begin
   FormatearColumnaMonetaria(ColPrecioSinIva);
   VincularPrecioSinIvaGrid(ColPrecioSinIva, 'ALBLIN');
   FormatearColumnaMonetaria(ColPrecioConIva);
+  VincularPrecioConIvaGrid(ColPrecioConIva, 'ALBLIN');
   FormatearColumnaMonetaria(ColTotal);
   // Lote / caducidad solo aplican a articulos trazables y el DM los
   // limpia en el resto: se muestran unicamente si alguna linea del
@@ -1960,7 +1963,7 @@ begin
     oConfiguracion := ConfiguracionPersistenciaDocumento(
       SErrorCrearSeleccionarAlbaranAntesLineas);
     oConfiguracion.RecrearLineaVacia := True;
-    AsegurarCabeceraPersistidaDocumento(
+    GrabarCabeceraPorLineas(
       dmmAlbaranes.unqryTablaG,
       dmmAlbaranes.unqryAlbaranesLineas,
       oConfiguracion, nil);

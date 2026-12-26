@@ -454,8 +454,8 @@ procedure TGestorExcepcionesAplicacion.CopiaSeguridadCambio(
 begin
   if FVista.EnviarCopiaSeguridad then
   begin
-    FEstadoVista.Evidencias := SInfoEvidenciasCopiaError;
-    FEstadoVista.EstadoLog := SInfoCopiaSeguridadError;
+    FEstadoVista.Evidencias := SAdjuntosConCopia;
+    FEstadoVista.EstadoLog := SPreparacionZipSoporte;
     FEstadoVista.NivelEstado := nevaInformacion;
     FEstadoVista.ActivarLogVisible := False;
     // Con la copia no se manda el LOG.
@@ -611,7 +611,7 @@ begin
   begin
     bEnviarCopia := FVista.EnviarCopiaSeguridad;
     FEvidencia.SinPantallazo := not FVista.EnviarPantallazo;
-    FEvidencia.SinLog := not FVista.EnviarLog;
+    FEvidencia.SinLog := bEnviarCopia or not FVista.EnviarLog;
     if bEnviarCopia or FEvidencia.SinLog then
       bContinuar := True
     else

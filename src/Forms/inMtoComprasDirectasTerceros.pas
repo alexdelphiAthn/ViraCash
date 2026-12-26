@@ -434,8 +434,19 @@ begin
 end;
 
 procedure TfrmMtoComprasDirectasTerceros.AplicarEtiquetas;
+var
+  iPago, iDerecha: Integer;
 begin
   inherited;
+  // El rótulo italiano de almacén es más ancho que el desplegable.
+  iDerecha := cbbFORMA_PAGO_FACC.Left + cbbFORMA_PAGO_FACC.Width;
+  iPago := Max(cbbCODIGO_ALM_FACC.Left + cbbCODIGO_ALM_FACC.Width,
+    lblCodigoAlmacen.Left + Max(lblCodigoAlmacen.Width,
+      cxTextWidth(lblCodigoAlmacen.Style.GetVisibleFont,
+        lblCodigoAlmacen.Caption) + ScaleValue(4))) + ScaleValue(10);
+  lblFormaPago.Left := iPago;
+  cbbFORMA_PAGO_FACC.Left := iPago;
+  cbbFORMA_PAGO_FACC.Width := Max(ScaleValue(120), iDerecha - iPago);
   Caption := STituloComprasDirectas;
   if CampoEmisorCompra(dsTablaG.DataSet) = 'CODIGO_CLI_FACC' then
     lblCodigoProveedor.Caption := SClienteAgricultorEmisor
@@ -448,6 +459,8 @@ begin
   tsEfectos.Caption := SRecibosPago;
   btnGenerarEfectos.Caption := SGenerarRecibos;
   btnRegistrarPago.Caption := SRegistrarPago;
+  // FZ-ISSUE-2603: la traducción repone los títulos sin su número.
+  NumerarPestanasAtajo(pcFactura);
 end;
 
 initialization

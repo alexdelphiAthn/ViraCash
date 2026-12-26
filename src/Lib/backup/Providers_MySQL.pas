@@ -71,7 +71,12 @@ function CrearServiciosLecturaMySQL(AConn: TUniConnection;
 implementation
 
 uses
-  System.RegularExpressions;
+  System.RegularExpressions, inLibErroresBBDD;
+
+const
+  // Pausas, en milisegundos, antes de repetir una consulta de la copia.
+  ESPERAS_REINTENTO_COPIA: array[0..3] of Cardinal =
+    (500, 2000, 5000, 10000);
 
 function CrearServiciosLecturaMySQL(AConn: TUniConnection;
                                     const ANombreBBDD: string):
@@ -86,18 +91,71 @@ begin
   Result.Datos := oProveedor;
 end;
 
+// UniDAC abre otra conexión después de cada consulta con columnas de una
+// tabla, solo para preguntar si son calculadas. Si la columna va en una
+// expresión no pregunta: la estructura se lee así (FZ-ISSUE-2606).
+function ColumnasEstructura(const ANombres: array of string): string;
+var
+  sNombre: string;
+begin
+  Result := '';
+  for sNombre in ANombres do
+  begin
+    if Result <> '' then
+      Result := Result + ', ';
+    Result := Result + 'CONCAT(' + sNombre + ') AS ' + sNombre;
+  end;
+end;
+
+procedure RecuperarConexionCopia(AConexion: TUniConnection);
+begin
+  AConexion.Connected := False;
+  AConexion.Connected := True;
+  AConexion.ExecSQL('SET NAMES utf8mb4 COLLATE utf8mb4_spanish_ci');
+end;
+
+// FZ-ISSUE-2606: un corte de un momento no puede dejar la noche sin copia.
+// La copia solo lee, así que repetir la consulta no cambia nada.
 procedure AbrirConsultaCopia(AConsulta: TUniQuery;
   const AOperacion: string);
+var
+  bPerdida: Boolean;
+  bRepetir: Boolean;
+  iIntento: Integer;
 begin
-  try
-    AConsulta.Open;
-  except
-    on E: Exception do
-    begin
-      E.Message := AOperacion + ': ' + E.Message;
-      raise;
+  bPerdida := False;
+  iIntento := 0;
+  repeat
+    bRepetir := False;
+    try
+      if bPerdida then
+        RecuperarConexionCopia(AConsulta.Connection);
+      bPerdida := False;
+      AConsulta.Open;
+    except
+      on E: Exception do
+      begin
+        if E is EUniError then
+        begin
+          bPerdida := bPerdida or
+            EsConexionPerdidaBBDD(EUniError(E).ErrorCode);
+          bRepetir := (bPerdida or
+            EsConexionNoAtendidaBBDD(EUniError(E).ErrorCode)) and
+            (iIntento <= High(ESPERAS_REINTENTO_COPIA));
+        end;
+        if not bRepetir then
+        begin
+          E.Message := AOperacion + ': ' + E.Message;
+          raise;
+        end;
+      end;
     end;
-  end;
+    if bRepetir then
+    begin
+      Sleep(ESPERAS_REINTENTO_COPIA[iIntento]);
+      Inc(iIntento);
+    end;
+  until not bRepetir;
 end;
 
 { TMySQLMetadataProvider }
@@ -144,7 +202,7 @@ begin
     Query.Connection := FConn;
     if Filter = '' then
       Query.SQL.Text :=
-        'SELECT TABLE_ROWS' +
+        'SELECT COALESCE(TABLE_ROWS, 0)' +
         '  FROM INFORMATION_SCHEMA.TABLES' +
         ' WHERE TABLE_SCHEMA = ' + QuotedStr(FDBName) +
         '   AND TABLE_NAME = ' + QuotedStr(TableName)
@@ -329,10 +387,9 @@ begin
       Query.Connection := FConn;
 //      FConn.Database := SCHEMADB;
       Query.SQL.Text :=
-        'SELECT INDEX_NAME, ' +
-        '       NON_UNIQUE, ' +
-        '       COLUMN_NAME, ' +
-        '       SEQ_IN_INDEX ' +
+        'SELECT ' + ColumnasEstructura(['INDEX_NAME', 'COLUMN_NAME']) +
+        '     , NON_UNIQUE + 0 AS NON_UNIQUE ' +
+        '     , SEQ_IN_INDEX + 0 AS SEQ_IN_INDEX ' +
         '  FROM INFORMATION_SCHEMA.STATISTICS ' +
         ' WHERE TABLE_SCHEMA = ' + QuotedStr(FDBName) +
         '   AND TABLE_NAME = ' + QuotedStr(TableName) + ' ' +
@@ -419,14 +476,15 @@ begin
   try
     Query.Connection := FConn;
     // 2. Consulta a INFORMATION_SCHEMA optimizada y parametrizada
-    Query.SQL.Text := 'SELECT COLUMN_NAME, ' +
-                      '       COLUMN_TYPE, ' +
-                      '       IS_NULLABLE, ' +
-                      '       COLUMN_KEY, ' +
-                      '       EXTRA, ' +
-                      '       COLUMN_DEFAULT, ' +
-                      '       CHARACTER_MAXIMUM_LENGTH, ' +
-                      '       COLUMN_COMMENT ' +
+    Query.SQL.Text := 'SELECT ' + ColumnasEstructura([
+                        'COLUMN_NAME',
+                        'COLUMN_TYPE',
+                        'IS_NULLABLE',
+                        'COLUMN_KEY',
+                        'EXTRA',
+                        'COLUMN_DEFAULT',
+                        'CHARACTER_MAXIMUM_LENGTH',
+                        'COLUMN_COMMENT']) +
                       '  FROM INFORMATION_SCHEMA.COLUMNS ' +
                       ' WHERE TABLE_SCHEMA = :DbName ' +
                       '   AND TABLE_NAME = :TbName ' +

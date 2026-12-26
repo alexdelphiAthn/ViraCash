@@ -257,7 +257,9 @@ type
     procedure RecuperarDocumentoEliminado(const AAviso: string = '');
     procedure PrepararAltaRegistro; virtual;
     function InsertarRegistroSinQuedarAMedias: Boolean;
-    function ResolverCambiosAlNavegar: Boolean;
+    function ResolverCambiosAlNavegar: Boolean; virtual;
+    // Elimina el registro actual cuando la pantalla ya ha preguntado.
+    procedure EliminarRegistroConfirmado;
     function EditorDatosActivo: TcxCustomEdit;
     procedure AplicarBusquedaLista(const ABusqueda: string); virtual;
     function PrepararFichaDesdeListaFiltrada: Boolean; virtual;
@@ -345,6 +347,9 @@ type
     // (FZ-ISSUE-536).
     procedure AsegurarConexionTrabajo;
     procedure ComprobarPermisoGrabar;
+    // Tablas de las pestañas interiores: exigen los permisos de la ficha.
+    procedure ProtegerDetalles(const ADetalles: array of TDataSet);
+    procedure ComprobarPermisoDetalle(AAccion: TAccionPermisoMto);
     procedure PrepararGuardado; virtual;
     procedure NotificarGuardado; virtual;
     function VolverAListaAlDescartarCabecera: Boolean; virtual;
@@ -436,7 +441,7 @@ uses
      inMtoModalGridGuias,
      inMtoGenPresentacionPerfilesVcl,
      System.Diagnostics,    // TStopwatch para cronometrar carga inicial
-     System.TypInfo, inLibDiag,
+     System.TypInfo, inLibDiag, inLibVariacionesRotulos,
   inLibMsgComun, inLibMsgConfiguracion, inLibMenuIconos,
   inLibExcepcionesAplicacionIntf, inMtoPreviewExcel;
 
@@ -596,6 +601,19 @@ end;
 procedure TfrmMtoGen.ComprobarPermisoGrabar;
 begin
   FGuardianBorrado.ComprobarPermisoGrabar(dsTablaG.State);
+end;
+
+procedure TfrmMtoGen.ProtegerDetalles(const ADetalles: array of TDataSet);
+var
+  Detalle: TDataSet;
+begin
+  for Detalle in ADetalles do
+    FGuardianBorrado.ProtegerDetalle(Detalle);
+end;
+
+procedure TfrmMtoGen.ComprobarPermisoDetalle(AAccion: TAccionPermisoMto);
+begin
+  FGuardianBorrado.ComprobarPermisoDetalle(AAccion);
 end;
 
 procedure TfrmMtoGen.ConservarEdicionParaBloqueo;
@@ -977,7 +995,9 @@ begin
         Format(SAvisoGuardarEnEmpresaConCodigo, [Empresa]);
     Pregunta := Aviso + sLineBreak + sLineBreak + Pregunta;
   end;
-  Result := MessageDlg_fza(Pregunta,
+  // FZ-ISSUE-2615: la pregunta es de esta ventana; sin decirlo quedaba
+  // detrás cuando había otra abierta.
+  Result := MessageDlg_fza(Self, Pregunta,
     mtConfirmation, [mbYes, mbNo, mbCancel], 0);
 end;
 
@@ -1103,7 +1123,9 @@ const
             begin
               oItem := TcxGridColumn(oVista.Items[iItem]);
               if (Pos('COLOR', UpperCase(oItem.Name)) > 0) or
-                 SameText(Trim(oItem.Caption), 'Color') then
+                 SameText(Trim(oItem.Caption), 'Color') or
+                 SameText(Trim(oItem.Caption),
+                   TraducirRotuloAtributoVariacion('Color')) then
                 oItem.Width := oItem.Width + ANCHO_SWATCH_PX;
 
               // En varias vistas el campo guarda el identificador y el texto
@@ -3059,6 +3081,7 @@ end;
 function TfrmMtoGen.InsertarRegistroSinQuedarAMedias: Boolean;
 var
   oDataSet: TDataSet;
+  oCodigo: TcxGridDBColumn;
 begin
   Result := ResolverCambiosAlNavegar;
   if not Result then
@@ -3069,6 +3092,21 @@ begin
     oDataSet.Insert;
     // Reafirmar ficha y foco tras completar los valores del alta.
     ActivarFichaDesdeDM(Self);
+    // En las tablas sin ficha el alta se escribe en la propia lista.
+    if not tsFicha.TabVisible and (pcPantalla.ActivePage = tsLista) and
+       (oDataSet.State = dsInsert) and cxGrdDBTabPrin.OptionsData.Editing and
+       (pkFieldName <> '') and cxgrdPrincipal.CanFocus then
+    begin
+      oCodigo := cxGrdDBTabPrin.GetColumnByFieldName(pkFieldName);
+      if Assigned(oCodigo) and oCodigo.ActuallyVisible and
+         oCodigo.Options.Editing and Assigned(oCodigo.DataBinding.Field) and
+         oCodigo.DataBinding.Field.CanModify then
+      begin
+        cxgrdPrincipal.SetFocus;
+        cxGrdDBTabPrin.Controller.FocusedItem := oCodigo;
+        cxGrdDBTabPrin.Controller.EditingController.ShowEdit;
+      end;
+    end;
   except
     if oDataSet.State = dsInsert then
       oDataSet.Cancel;
@@ -3174,6 +3212,24 @@ begin
     SituarTrasBorrar(iFila);
     if VolverAListaAlDescartarCabecera and tsLista.TabVisible then
       pcPantalla.ActivePage := tsLista;
+  end;
+end;
+
+procedure TfrmMtoGen.EliminarRegistroConfirmado;
+
+  procedure Confirmar(AValor: Boolean);
+  begin
+    FGuardianBorrado.BorradoConfirmado := AValor;
+    if tdmDataModule is TdmBase then
+      TdmBase(tdmDataModule).BorradoConfirmado := AValor;
+  end;
+
+begin
+  Confirmar(True);
+  try
+    actEliminarRegistroExecute(Self);
+  finally
+    Confirmar(False);
   end;
 end;
 

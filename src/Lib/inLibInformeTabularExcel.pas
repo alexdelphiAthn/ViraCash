@@ -86,6 +86,46 @@ uses
   Datasnap.DBClient, dxSpreadSheetCore,
   inLibMsgInformesCliente, inLibResumenSeleccionesHoja;
 
+const
+  // Marcador que también usa la vista previa de documentos de proveedor.
+  UNIDAD_MIXTA = 'Varias';
+
+type
+  TUnidadInformeExcel = record
+    Codigo, Mascara: string;
+    procedure Incorporar(ADatos: TDataSet;
+      const AColumna: TColumnaInformeTabular);
+    function Formato: string;
+  end;
+  TFilaResumenExcel = record
+    Valores: TArray<Variant>;
+    Unidades: TArray<TUnidadInformeExcel>;
+  end;
+
+procedure TUnidadInformeExcel.Incorporar(ADatos: TDataSet;
+  const AColumna: TColumnaInformeTabular);
+var
+  sNueva: string;
+begin
+  sNueva := Trim(ADatos.FieldByName(AColumna.CampoUnidadExcel).AsString);
+  if sNueva <> '' then
+  begin
+    if Codigo = '' then
+    begin
+      Codigo := sNueva;
+      Mascara := ADatos.FieldByName(AColumna.CampoMascaraUnidadExcel).AsString;
+    end
+    else if not SameText(Codigo, sNueva) then
+      Codigo := UNIDAD_MIXTA;
+  end;
+end;
+
+function TUnidadInformeExcel.Formato: string;
+begin
+  Result := Mascara + '" ' + StringReplace(Codigo, '"', '""',
+    [rfReplaceAll]) + '"';
+end;
+
 constructor TListadoExcel.Create(ALibro: TdxSpreadSheet; ADatos: TDataSet;
   const ACampos: TArray<string>);
 begin
@@ -148,12 +188,24 @@ var
   oFormato: TFormatSettings;
   oUnidad: TField;
   sUnidad: string;
+  rUnidad: TUnidadInformeExcel;
 begin
   if not ACampo.IsNull then
   begin
-    // Mantener las fechas nativas como numeros Excel con formato de fecha,
-    // con independencia del nombre o del idioma del campo.
-    if ADefinicion.CampoUnidadExcel <> '' then
+    if ADefinicion.CampoMascaraUnidadExcel <> '' then
+    begin
+      rUnidad.Incorporar(ACampo.DataSet, ADefinicion);
+      if rUnidad.Codigo = UNIDAD_MIXTA then
+        AServicios.Escritor.Escribir(AFila, AColumna, UNIDAD_MIXTA)
+      else if rUnidad.Codigo <> '' then
+      begin
+        AServicios.Escritor.Escribir(AFila, AColumna, ACampo.AsFloat);
+        AServicios.Formateador.AplicarFormato(AFila, AColumna,
+          rUnidad.Formato);
+      end;
+      AServicios.Formateador.Alinear(AFila, AColumna, acDerecha);
+    end
+    else if ADefinicion.CampoUnidadExcel <> '' then
     begin
       sUnidad := '';
       oUnidad := ACampo.DataSet.FindField(ADefinicion.CampoUnidadExcel);
@@ -241,7 +293,8 @@ function EscribirDatos(const AServicios: TServiciosHojaCalculo;
   ADatos: TDataSet; const AColumnas: TColumnasInformeTabular;
   AFilaTitulos: Integer; AConservarDiseno: Boolean = False;
   ASoloActual: Boolean = False; AAjustarAncho: Boolean = True;
-  AUnidades: TUnidadesMedida = nil; AListado: TListadoExcel = nil): Integer;
+  AUnidades: TUnidadesMedida = nil; AListado: TListadoExcel = nil;
+  const ATotales: TArray<TUnidadInformeExcel> = nil): Integer;
 var
   iColumna, iFila: Integer;
   sEtiqueta: string;
@@ -295,6 +348,9 @@ begin
         EscribirValorInformeExcel(AServicios, iFila, iColumna,
           ADatos.FieldByName(AColumnas[iColumna].Campo),
           AColumnas[iColumna], AUnidades);
+        if (ATotales <> nil) and
+           (AColumnas[iColumna].CampoMascaraUnidadExcel <> '') then
+          ATotales[iColumna].Incorporar(ADatos, AColumnas[iColumna]);
         if bTotal and not AConservarDiseno then
         begin
           AServicios.Formateador.Negrita(iFila, iColumna);
@@ -351,6 +407,7 @@ var
   iFila, iFilaInicial, iFilaTitulos, iColumna, iIndice: Integer;
   sColumna, sTitulo: string;
   oListado: TListadoExcel;
+  aTotales: TArray<TUnidadInformeExcel>;
 begin
   oListado := nil;
   iFilaInicial := 0;
@@ -375,8 +432,10 @@ begin
       oListado := RegistrarListadoTabularExcel(AControl, ADatos, AColumnas,
         iFilaTitulos, 0, -1,
         (iFilaTitulos = 0) and not ATotalGeneral and not AUnaHoja);
+    if ATotalGeneral then
+      SetLength(aTotales, Length(AColumnas));
     iFila := EscribirDatos(oServicios, ADatos, AColumnas, iFilaTitulos,
-      False, False, not AUnaHoja, AUnidades, oListado);
+      False, False, not AUnaHoja, AUnidades, oListado, aTotales);
     if AMarcarArticulos then
     begin
       MarcarSeccionDocumentoExcel(oHoja, sdeTitulosLineas,
@@ -417,7 +476,12 @@ begin
       for iColumna := 0 to High(AColumnas) do
       begin
         oServicios.Formateador.Negrita(iFila, iColumna);
-        if AColumnas[iColumna].Numerica then
+        if (AColumnas[iColumna].CampoMascaraUnidadExcel <> '') and
+           ((aTotales[iColumna].Codigo = UNIDAD_MIXTA) or
+            (aTotales[iColumna].Codigo = '')) then
+          oServicios.Escritor.Escribir(iFila, iColumna,
+            aTotales[iColumna].Codigo)
+        else if AColumnas[iColumna].Numerica then
         begin
           sColumna := '';
           iIndice := iColumna + 1;
@@ -433,7 +497,10 @@ begin
                 [sColumna, iFilaTitulos + 2, sColumna, iFila]))
           else
             oServicios.Escritor.Escribir(iFila, iColumna, 0);
-          if AColumnas[iColumna].Formato = '%g' then
+          if AColumnas[iColumna].CampoMascaraUnidadExcel <> '' then
+            oServicios.Formateador.AplicarFormato(iFila, iColumna,
+              aTotales[iColumna].Formato)
+          else if AColumnas[iColumna].Formato = '%g' then
             oServicios.Formateador.AplicarFormato(
               iFila, iColumna, 'General')
           else
@@ -454,16 +521,16 @@ procedure AnadirResumenInformeTabularExcel(AControl: TdxSpreadSheet;
   const AResumenCabecera: TArray<string>; AUnaHoja: Boolean);
 var
   oIndice: TDictionary<string, Integer>;
-  oFilas: TList<TArray<Variant>>;
+  oFilas: TList<TFilaResumenExcel>;
   oResumen: TClientDataSet;
   oMarca: TBookmark;
-  aValores: TArray<Variant>;
+  rFila: TFilaResumenExcel;
   sClave, sValor: string;
   i, iFila: Integer;
   bIncluir: Boolean;
 begin
   oIndice := TDictionary<string, Integer>.Create;
-  oFilas := TList<TArray<Variant>>.Create;
+  oFilas := TList<TFilaResumenExcel>.Create;
   oResumen := TClientDataSet.Create(nil);
   try
     for i := 0 to High(AColumnas) do
@@ -471,6 +538,14 @@ begin
         oResumen.FieldDefs.Add(AColumnas[i].Campo, ftFloat)
       else
         oResumen.FieldDefs.Add(AColumnas[i].Campo, ftWideMemo);
+    // Los metadatos de cantidad no forman parte de la clave de grupo.
+    for i := 0 to High(AColumnas) do
+      if AColumnas[i].CampoMascaraUnidadExcel <> '' then
+      begin
+        oResumen.FieldDefs.Add(AColumnas[i].CampoUnidadExcel, ftWideMemo);
+        oResumen.FieldDefs.Add(AColumnas[i].CampoMascaraUnidadExcel,
+          ftWideMemo);
+      end;
     oResumen.CreateDataSet;
     oMarca := ADatos.Bookmark;
     ADatos.DisableControls;
@@ -491,23 +566,29 @@ begin
               sClave := sClave + IntToStr(Length(sValor)) + ':' + sValor;
             end;
           if oIndice.TryGetValue(sClave, iFila) then
-            aValores := oFilas[iFila]
+            rFila := oFilas[iFila]
           else
           begin
-            aValores := nil;
-            SetLength(aValores, Length(AColumnas));
+            rFila := Default(TFilaResumenExcel);
+            SetLength(rFila.Valores, Length(AColumnas));
+            SetLength(rFila.Unidades, Length(AColumnas));
             for i := 0 to High(AColumnas) do
               if AColumnas[i].Numerica then
-                aValores[i] := 0.0
+                rFila.Valores[i] := 0.0
               else
-                aValores[i] :=
+                rFila.Valores[i] :=
                   ADatos.FieldByName(AColumnas[i].Campo).AsString;
-            oIndice.Add(sClave, oFilas.Add(aValores));
+            oIndice.Add(sClave, oFilas.Add(rFila));
           end;
           for i := 0 to High(AColumnas) do
             if AColumnas[i].Numerica then
-              aValores[i] := aValores[i] +
-                ADatos.FieldByName(AColumnas[i].Campo).AsFloat;
+            begin
+              if AColumnas[i].CampoMascaraUnidadExcel <> '' then
+                rFila.Unidades[i].Incorporar(ADatos, AColumnas[i]);
+              if rFila.Unidades[i].Codigo <> UNIDAD_MIXTA then
+                rFila.Valores[i] := rFila.Valores[i] +
+                  ADatos.FieldByName(AColumnas[i].Campo).AsFloat;
+            end;
         end;
         ADatos.Next;
       end;
@@ -516,11 +597,21 @@ begin
         ADatos.Bookmark := oMarca;
       ADatos.EnableControls;
     end;
-    for aValores in oFilas do
+    for rFila in oFilas do
     begin
       oResumen.Append;
       for i := 0 to High(AColumnas) do
-        oResumen.Fields[i].Value := aValores[i];
+      begin
+        oResumen.Fields[i].Value := rFila.Valores[i];
+        if AColumnas[i].CampoMascaraUnidadExcel <> '' then
+        begin
+          oResumen.FieldByName(AColumnas[i].CampoUnidadExcel).AsString :=
+            rFila.Unidades[i].Codigo;
+          oResumen.FieldByName(
+            AColumnas[i].CampoMascaraUnidadExcel).AsString :=
+              rFila.Unidades[i].Mascara;
+        end;
+      end;
       oResumen.Post;
     end;
     AnadirHojaInformeTabularExcel(AControl, oResumen, ANombre,

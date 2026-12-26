@@ -104,6 +104,7 @@ type
     procedure AmpliarCabeceraParaDosLineas;
     procedure RecortarTextosDetalle;
     procedure AjustarDescuentoSubtotales;
+    procedure AjustarFiltrosVenta(Sender: TObject);
     procedure AnadirColumnaHora;
     // Bajo el documento: el ticket de origen o lo que se ha prestado.
     procedure AnadirNotasDocumento;
@@ -361,6 +362,7 @@ begin
   if FRotuloEjeTalla <> '' then
     lblFiltroTalla.Caption := FRotuloEjeTalla;
   lblFiltroCopa.Caption := FRotuloEjeCopa;
+  AjustarFiltrosVenta(tsFiltros);
   AnadirColumnaHora;
   RecortarTextosDetalle;
   AnadirNotasDocumento;
@@ -813,6 +815,46 @@ begin
   inherited;
 end;
 
+procedure TfrmPrintOperacionesVenta.AjustarFiltrosVenta(Sender: TObject);
+var
+  iMargen, iAncho: Integer;
+
+  procedure Colocar(AEtiqueta: TcxLabel; AEditor: TcxButtonEdit;
+    AFila, AColumna, AColumnas: Integer);
+  var
+    iX, iY, iCelda: Integer;
+  begin
+    iCelda := iAncho div AColumnas;
+    iX := iMargen + AColumna * iCelda;
+    iY := ScaleValue(38 + AFila * 76);
+    AEtiqueta.AutoSize := False;
+    AEtiqueta.Properties.WordWrap := True;
+    AEtiqueta.Hint := AEtiqueta.Caption;
+    AEtiqueta.ShowHint := True;
+    AEtiqueta.SetBounds(iX, iY, iCelda - iMargen, ScaleValue(42));
+    AEditor.SetBounds(iX, iY + ScaleValue(42), iCelda - iMargen,
+      AEditor.Height);
+  end;
+
+begin
+  // Mantener los botones de búsqueda en la zona de la ficha normal
+  // también al maximizar. En ventanas más estrechas se ajustan a la página.
+  iMargen := ScaleValue(12);
+  iAncho := tsFiltros.ClientWidth - iMargen;
+  if iAncho > ScaleValue(670) then
+    iAncho := ScaleValue(670);
+  if iAncho > 3 * iMargen then
+  begin
+    Colocar(lblFiltroTalla, edtFiltroTalla, 0, 0, 3);
+    Colocar(lblFiltroColor, edtFiltroColor, 0, 1, 3);
+    Colocar(lblFiltroCopa, edtFiltroCopa, 0, 2, 3);
+    Colocar(lblNombreAtributo, edtNombreAtributo, 1, 0, 2);
+    Colocar(lblValorAtributo, edtValorAtributo, 1, 1, 2);
+    Colocar(lblCodigoArqueo, edtCodigoArqueo, 2, 0, 2);
+    Colocar(lblFiltroEmpleado, edtFiltroEmpleado, 2, 1, 2);
+  end;
+end;
+
 procedure TfrmPrintOperacionesVenta.DoShow;
 begin
   inherited;
@@ -828,9 +870,11 @@ begin
       ContextoSesion,
       ParametrosApp) and
       not RestriccionSoloEmpresa(ContextoSesion, ParametrosApp);
-    ClientWidth := 1040;
-    pcOpciones.Width := ClientWidth - pcOpciones.Left - pnl1.Width - 6;
-    clbUbicaciones.Width := pcOpciones.Width - 32;
+    ClientWidth := ScaleValue(1040);
+    pcOpciones.Width := ClientWidth - pcOpciones.Left - pnl1.Width -
+      ScaleValue(6);
+    tsFiltros.OnResize := AjustarFiltrosVenta;
+    AjustarFiltrosVenta(tsFiltros);
     tsUbicaciones.TabVisible := not FRestringido;
     if FRestringido then
     begin

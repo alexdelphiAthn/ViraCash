@@ -244,6 +244,22 @@ begin
     FColocados.AddOrSetValue(ACodigo, True);
 end;
 
+// FZ-ISSUE-2618: «Facturación entre empresas» de Ventas Mayor abre la misma
+// opción que la del TPV y se rige por el permiso de esta.
+function CodigoPropioMenu(AItem: TMenuItem): TMenuItem;
+var
+  oDestino: TComponent;
+begin
+  Result := AItem;
+  if SameText(AItem.Name, 'mnuFacturacionEmpresasMayor') and
+     Assigned(AItem.Owner) then
+  begin
+    oDestino := AItem.Owner.FindComponent('mnuFacturasProforma');
+    if oDestino is TMenuItem then
+      Result := TMenuItem(oDestino);
+  end;
+end;
+
 procedure TfrmMtoPermisosArbol.AgregarNodosMenu(AParent: TcxTreeListNode;
   AItem: TMenuItem; AWinf: TfzaWinF);
 var
@@ -267,7 +283,7 @@ begin
     // fza_winforms, o 'menu.<Name>' si no (items abiertos directamente,
     // p.ej. Parametros de Caja, Compras, copias de seguridad...).
     if (AItem.Count = 0) and Assigned(AWinf) then
-      code := AWinf.CodigoMenu(AItem);
+      code := AWinf.CodigoMenu(CodigoPropioMenu(AItem));
     node := NuevoNodo(AParent, nombre, code);
     // Los permisos de accion por pantalla (consultar / insertar / ...)
     // solo aplican a las pantallas que derivan de TfrmMtoGen. Las de caja
@@ -614,7 +630,9 @@ begin
   // Los permisos con concesión expresa solo cuentan para usuario y grupo.
   bExigeConcesion := PermisoAusenteCodigo(ACodigo) = paExigirConcesion;
   Result := PermitidoPorDefecto(ACodigo);
-  if Result then
+  if Result and EsMenuLimitadoPorTienda(ACodigo) then
+    AOrigen := SOrigenDefectoSalvoTiendaPermisos
+  else if Result then
     AOrigen := SOrigenDefectoPermitidoPermisos
   else
     AOrigen := SOrigenDefectoDenegadoPermisos;
@@ -638,6 +656,12 @@ begin
   begin
     Result  := (v = 'S');
     AOrigen := SOrigenPropioPermisos;
+  end;
+  // Con reglas o sin ellas, solo la ve un grupo administrador.
+  if EsMenuReservadoAdministrador(ACodigo) then
+  begin
+    Result := FSujetoActual.EsAdmin;
+    AOrigen := SOrigenReservadoAdministradorPermisos;
   end;
 end;
 
@@ -739,6 +763,7 @@ var
   begin
     Regla.Codigo := Nodo.Texts[cIdxCodigo];
     if (Regla.Codigo <> '') and
+       ((AValor = '') or not EsMenuReservadoAdministrador(Regla.Codigo)) and
        ((AValor = '') or (FSujetoActual.Tipo <> tsTodos) or
         (PermisoAusenteCodigo(Regla.Codigo) <> paExigirConcesion)) then
     begin
@@ -807,6 +832,8 @@ begin
     Codigo := ANode.Texts[cIdxCodigo];
     if Codigo = '' then
       ShowMessage_fza(SInfoSoloRamaPermisos)
+    else if EsMenuReservadoAdministrador(Codigo) then
+      ShowMessage_fza(SInfoReservadoAdministradorPermisos)
     else if (FSujetoActual.Tipo = tsTodos) and
             (PermisoAusenteCodigo(Codigo) = paExigirConcesion) then
       ShowMessage_fza(SInfoSoloGrupoUsuario)

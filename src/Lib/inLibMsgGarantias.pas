@@ -86,6 +86,14 @@ resourcestring
     'La serie %s no tiene una venta y un plazo de garantía acreditados. ' +
     '¿Registrar como reparación de pago? Si corresponde, podrá elegir ' +
     'cortesía en la ficha.';
+  SAvisoGarantiaSinVenta =
+    'No consta ninguna venta de la serie %s. ' +
+    '¿Registrar como reparación de pago? Si corresponde, podrá elegir ' +
+    'cortesía en la ficha.';
+  SAvisoGarantiaSinMeses =
+    'La serie %s consta vendida el %s, pero su artículo no tiene meses ' +
+    'de garantía. ¿Registrar como reparación de pago? Si corresponde, ' +
+    'podrá elegir cortesía en la ficha.';
   SAvisoReclamacionAbierta =
     'La serie %s ya tiene una reclamación abierta. ' +
     '¿Registrar otra igualmente?';

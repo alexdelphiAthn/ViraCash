@@ -12,6 +12,8 @@ unit inLibMsgPresupuestos;
 interface
 
 resourcestring
+  SFechaPresupuestoInvalida =
+    'Indique una fecha válida para el presupuesto.';
   SPresupuestoSinPrecio =
     'La línea de %s tiene precio cero. ¿Desea conservarla sin importe?';
   SCaptionCambiarEstadoPresupuesto = 'Cambiar estado';

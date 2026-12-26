@@ -29,7 +29,7 @@ uses
   inLibLotesPersistenciaIntf, inLibLotesLineaDocumento, inLibTrazabilidad,
   System.Generics.Collections, inLibTraspasoTicket,
   inLibRecuentoSkuNormalizacion, inLibTraspasoRecuentoApp,
-  inLibTransitoEmpresas;
+  inLibTransitoEmpresas, inLibPropuestaTraspasoLotes;
 
 type
   // Modo de la operativa: traspaso directo, solicitud, atención o reposición.
@@ -384,6 +384,12 @@ type
     procedure EstablecerEstadoPropuestaAlGrabar(const AEstado: string);
     // Propuestas de la distribución entre tiendas, sobre esta conexión.
     function CrearRepositorioPropuestas: IRepositorioDistribucionTiendas;
+    // Lotes con los que sale de AAlmacen una línea de la propuesta. Las
+    // series no se proponen: se elige la pieza que se lleva.
+    function RepartirLineaPropuesta(AIdRecepcion: Int64;
+      const AArticulo, ASku, AAlmacen: string;
+      ACantidad: Double): TRepartoLotesPropuesta;
+    function IdRecepcionPropuesta(AIdDocumento: Int64): Int64;
     // Última referencia de documento grabada (tipo, serie y número).
     function UltimoDocumentoGrabado: TContextoGrabacionTraspaso;
     procedure ValidarCantidadLineaActual(ACantidad: Double);
@@ -544,7 +550,7 @@ uses
   inLibMsgCaja,
   inLibMsgDistribucionTiendas,
   inLibDocumentosTrabajoEstados,
-  UniDataDistribucionTiendasRepositorio,
+  UniDataDistribucionTiendasRepositorio, UniDataLotesRepositorio,
   inLibPrestaShopColaSenal,
   UniDataMovimientosAlmacenRecalculo,
   inLibTraspasoSolicitudAtencion,
@@ -1323,6 +1329,34 @@ function TdmTraspaso.CrearRepositorioPropuestas:
   IRepositorioDistribucionTiendas;
 begin
   Result := CrearRepositorioDistribucionTiendasUniDAC(FConexion);
+end;
+
+function TdmTraspaso.IdRecepcionPropuesta(AIdDocumento: Int64): Int64;
+begin
+  Result := IdRecepcionDistribucion(FConexion, AIdDocumento);
+end;
+
+function TdmTraspaso.RepartirLineaPropuesta(AIdRecepcion: Int64;
+  const AArticulo, ASku, AAlmacen: string;
+  ACantidad: Double): TRepartoLotesPropuesta;
+var
+  oModo: TModoTrazabilidad;
+  rAsignacion: TAsignacionLote;
+begin
+  oModo := ActivacionVigente.ModoEfectivo(
+    CrearLecturaTrazabilidadArticuloUniDAC(FConexion).Leer(AArticulo).Modo);
+  if oModo = mtSerie then
+  begin
+    Result := Default(TRepartoLotesPropuesta);
+    rAsignacion := Default(TAsignacionLote);
+    rAsignacion.Cantidad := ACantidad;
+    Result.Asignaciones := [rAsignacion];
+    Result.Correcto := True;
+  end
+  else
+    Result := RepartirLineaPropuestaPorLotes(FConexion, ASku, '', AAlmacen,
+      ACantidad, AIdRecepcion, oModo,
+      CrearRepositorioLotesUniDAC(FConexion));
 end;
 
 procedure TdmTraspaso.VincularPropuesta(AIdPropuesta: Int64);

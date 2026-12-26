@@ -18,8 +18,8 @@ unit inLibGestorGuardianBorradoMto;
 interface
 
 uses
-  System.Classes, Data.DB, cxDBNavigator, cxGridDBTableView,
-  inLibPermisosIntf;
+  System.Classes, System.Generics.Collections, Data.DB, cxDBNavigator,
+  cxGridDBTableView, inLibPermisosIntf;
 
 type
   // Resultado del dialogo de borrado: cancelar, desactivar o borrar igual.
@@ -39,6 +39,25 @@ const
   cBorradoConConfirmacionPropia = -1;
 
 type
+
+  // Permisos de una tabla de detalle de la ficha (tarifas, proveedores,
+  // códigos de barras, kits...): exige los de la propia ficha antes de
+  // añadir, cambiar o borrar una fila (FZ-ISSUE-2619).
+  TComprobarPermisoMto = procedure(AAccion: TAccionPermisoMto) of object;
+
+  TGuardianDetalleMto = class
+  private
+    FComprobar: TComprobarPermisoMto;
+    FBeforeInsertOrig: TDataSetNotifyEvent;
+    FBeforeEditOrig: TDataSetNotifyEvent;
+    FBeforeDeleteOrig: TDataSetNotifyEvent;
+    procedure AntesDeInsertar(DataSet: TDataSet);
+    procedure AntesDeEditar(DataSet: TDataSet);
+    procedure AntesDeBorrar(DataSet: TDataSet);
+  public
+    constructor Create(ADetalle: TDataSet;
+      AComprobar: TComprobarPermisoMto);
+  end;
 
   // Encadena los eventos Before* del dataset principal para exigir
   // permisos antes de insertar, modificar, grabar o borrar, y para
@@ -60,6 +79,8 @@ type
     FInstalado: Boolean;
     FDesactivandoPorBorrado: Boolean;
     FConfirmandoBorrado: Boolean;
+    FBorradoConfirmado: Boolean;
+    FDetalles: TObjectDictionary<TDataSet, TGuardianDetalleMto>;
     function PreguntarAccionBorrado: TAccionBorrado;
     procedure AntesDeInsertar(DataSet: TDataSet);
     procedure AntesDeEditar(DataSet: TDataSet);
@@ -75,10 +96,20 @@ type
       AContarHijosActivos: TContarHijosActivosMto;
       ADescripcionHijos: TDescripcionHijosMto;
       AConfirmacionPersonalizada: TDescripcionHijosMto = nil);
+    destructor Destroy; override;
     procedure Instalar;
+    procedure ProtegerDetalle(ADetalle: TDataSet);
+    // Añadir, cambiar o quitar algo de la ficha es modificarla. También
+    // vale el permiso de la propia acción y, durante un alta, el de alta.
+    function PuedeCambiarDetalle(AAccion: TAccionPermisoMto): Boolean;
+    // Avisa y aborta si no se puede.
+    procedure ComprobarPermisoDetalle(AAccion: TAccionPermisoMto);
     // El módulo de datos está validando y confirmando un borrado: su
     // pregunta debe proponer «No» (FZ-ISSUE-2271).
     property ConfirmandoBorrado: Boolean read FConfirmandoBorrado;
+    // La pantalla ya ha preguntado: solo se exige el permiso.
+    property BorradoConfirmado: Boolean
+      read FBorradoConfirmado write FBorradoConfirmado;
     procedure ComprobarPermisoGrabar(AEstado: TDataSetState);
   end;
 
@@ -87,6 +118,41 @@ implementation
 uses
   Winapi.Windows, System.SysUtils, System.UITypes, Vcl.Dialogs,
   inLibMensajesVcl, inLibMsgComun, inLibMsgConfiguracion;
+
+constructor TGuardianDetalleMto.Create(ADetalle: TDataSet;
+  AComprobar: TComprobarPermisoMto);
+begin
+  inherited Create;
+  FComprobar := AComprobar;
+  // Se conservan los controladores propios del módulo de datos.
+  FBeforeInsertOrig := ADetalle.BeforeInsert;
+  FBeforeEditOrig := ADetalle.BeforeEdit;
+  FBeforeDeleteOrig := ADetalle.BeforeDelete;
+  ADetalle.BeforeInsert := AntesDeInsertar;
+  ADetalle.BeforeEdit := AntesDeEditar;
+  ADetalle.BeforeDelete := AntesDeBorrar;
+end;
+
+procedure TGuardianDetalleMto.AntesDeInsertar(DataSet: TDataSet);
+begin
+  FComprobar(apmInsertar);
+  if Assigned(FBeforeInsertOrig) then
+    FBeforeInsertOrig(DataSet);
+end;
+
+procedure TGuardianDetalleMto.AntesDeEditar(DataSet: TDataSet);
+begin
+  FComprobar(apmModificar);
+  if Assigned(FBeforeEditOrig) then
+    FBeforeEditOrig(DataSet);
+end;
+
+procedure TGuardianDetalleMto.AntesDeBorrar(DataSet: TDataSet);
+begin
+  FComprobar(apmBorrar);
+  if Assigned(FBeforeDeleteOrig) then
+    FBeforeDeleteOrig(DataSet);
+end;
 
 constructor TGestorGuardianBorradoMto.Create(
   ADataSource: TDataSource;
@@ -109,6 +175,46 @@ begin
   FConfirmacionPersonalizada := AConfirmacionPersonalizada;
   FInstalado := False;
   FDesactivandoPorBorrado := False;
+  FDetalles := TObjectDictionary<TDataSet, TGuardianDetalleMto>.Create(
+    [doOwnsValues]);
+end;
+
+destructor TGestorGuardianBorradoMto.Destroy;
+begin
+  FDetalles.Free;
+  inherited;
+end;
+
+procedure TGestorGuardianBorradoMto.ProtegerDetalle(ADetalle: TDataSet);
+begin
+  if Assigned(ADetalle) and not FDetalles.ContainsKey(ADetalle) then
+    FDetalles.Add(ADetalle,
+      TGuardianDetalleMto.Create(ADetalle, ComprobarPermisoDetalle));
+end;
+
+function TGestorGuardianBorradoMto.PuedeCambiarDetalle(
+  AAccion: TAccionPermisoMto): Boolean;
+begin
+  Result := FPuedeAccion(apmModificar);
+  if not Result and (AAccion <> apmModificar) then
+    Result := FPuedeAccion(AAccion);
+  if not Result and (FDataSource.State = dsInsert) then
+    Result := FPuedeAccion(apmInsertar);
+end;
+
+procedure TGestorGuardianBorradoMto.ComprobarPermisoDetalle(
+  AAccion: TAccionPermisoMto);
+begin
+  if not PuedeCambiarDetalle(AAccion) then
+  begin
+    case AAccion of
+      apmInsertar: ShowMessage_fza(SErrorPermisoInsertarRegistro);
+      apmBorrar: ShowMessage_fza(SErrorPermisoBorrarRegistro);
+    else
+      ShowMessage_fza(SErrorPermisoModificarRegistro);
+    end;
+    Abort;
+  end;
 end;
 
 procedure TGestorGuardianBorradoMto.Instalar;
@@ -195,6 +301,7 @@ end;
 procedure TGestorGuardianBorradoMto.AntesDeBorrar(DataSet: TDataSet);
 var
   sCampoActivo: string;
+  oAccion: TAccionBorrado;
 begin
   if not FPuedeAccion(apmBorrar) then
   begin
@@ -203,7 +310,10 @@ begin
   end
   else
   begin
-    case PreguntarAccionBorrado of
+    oAccion := abContinuar;
+    if not FBorradoConfirmado then
+      oAccion := PreguntarAccionBorrado;
+    case oAccion of
       abCancelar:
         Abort;
       abDesactivar:

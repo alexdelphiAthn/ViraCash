@@ -82,6 +82,9 @@ type
       ADesde, AHasta: TDateTime): TDiasBitacoraArqueo;
   end;
 
+function NombreTiendaTicket(AConexion: TUniConnection;
+  const AEmpresa, AAlmacen: string): string;
+
 implementation
 
 uses
@@ -563,13 +566,19 @@ end;
 
 function TRepositorioArqueoTicket.NombreTienda(
   const AEmpresa, AAlmacen: string): string;
+begin
+  Result := NombreTiendaTicket(FConexion, AEmpresa, AAlmacen);
+end;
+
+function NombreTiendaTicket(AConexion: TUniConnection;
+  const AEmpresa, AAlmacen: string): string;
 var
   Q: TUniQuery;
 begin
   Result := AAlmacen;
   Q := TUniQuery.Create(nil);
   try
-    Q.Connection := FConexion;
+    Q.Connection := AConexion;
     Q.SQL.Text := 'SELECT NOMBRE_ALM_ALM FROM fza_almacenes ' +
       'WHERE CODIGO_EMP_ALM = :EMP AND CODIGO_ALM_ALM = :ALM';
     Q.ParamByName('EMP').AsString := AEmpresa;

@@ -1656,6 +1656,20 @@ begin
   end;
 end;
 
+procedure AplicarFiltroPinVale(AConsulta: TUniQuery; const APin: string);
+begin
+  if Trim(APin) <> '' then
+  begin
+    AConsulta.SQL.Add('AND PIN_SEGURIDAD_VL = :PIN');
+    AConsulta.ParamByName('PIN').AsString := Trim(APin);
+  end
+  else
+    // Comprobar el código guardado también al consultar el estado.
+    AConsulta.SQL.Add('AND LEFT(CODIGO_VL, ' +
+      IntToStr(Length(PREFIJO_VALE_ANTERIOR)) + ') <> ' +
+      QuotedStr(PREFIJO_VALE_ANTERIOR));
+end;
+
 function TRepositorioInformesCajaUniDAC.ConsultarValesPendientes(
   const AFiltro, APin: string;
   const ARestriccion: TRestriccionCanjeVale
@@ -1676,15 +1690,12 @@ begin
     '   AND (FECHA_CADUCIDAD_VL IS NULL ' +
     '        OR FECHA_CADUCIDAD_VL >= CURDATE())' +
     FiltroAmbitoCanjeVale(ARestriccion);
-  if APin <> '' then
-    sSql := sSql + ' AND PIN_SEGURIDAD_VL = :PIN';
   oConsulta := TUniQuery.Create(nil);
   try
     oConsulta.Connection := FConexion;
     oConsulta.SQL.Text := sSql;
+    AplicarFiltroPinVale(oConsulta, APin);
     oConsulta.ParamByName('FILTRO').AsString := Trim(AFiltro);
-    if APin <> '' then
-      oConsulta.ParamByName('PIN').AsString := APin;
     AsignarAmbitoCanjeVale(oConsulta, ARestriccion);
     oConsulta.Open;
     Result := TResultadoInformeCajaUniDAC.Create(oConsulta);
@@ -1717,11 +1728,8 @@ begin
     Consulta.Connection := FConexion;
     Consulta.SQL.Text := SQL_VALE_NO_DISPONIBLE +
       FiltroAmbitoCanjeVale(ARestriccion);
-    if APin <> '' then
-      Consulta.SQL.Add('AND v.PIN_SEGURIDAD_VL = :PIN');
+    AplicarFiltroPinVale(Consulta, APin);
     Consulta.ParamByName('CODIGO').AsString := ACodigo;
-    if APin <> '' then
-      Consulta.ParamByName('PIN').AsString := APin;
     AsignarAmbitoCanjeVale(Consulta, ARestriccion);
     Consulta.Open;
     Result := not Consulta.IsEmpty;

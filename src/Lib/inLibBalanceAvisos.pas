@@ -72,8 +72,6 @@ uses
 
 const
   SEPARADOR_LOTE = ' · ';
-  // En el informe, el corte de línea no separa «Lote» de su número.
-  ESPACIO_SIN_CORTE = #160;
 
 procedure ExplicarAvisosBalance(AInforme: TfrxReport);
 const
@@ -170,7 +168,7 @@ begin
     'IIF(<%0:s."COLOR"> = '''', '''', <%0:s."COLOR"> + %1:s) + ' +
     '%2:s + <%0:s."LOTE">)]',
     [ANombreDataSet, QuotedStr(SEPARADOR_LOTE),
-     QuotedStr(STextoLoteComun + ESPACIO_SIN_CORTE)]);
+     QuotedStr(STextoLoteComun + ' ')]);
 end;
 
 // Ensancha el memo, como mucho al doble, si tiene hueco libre a su derecha.

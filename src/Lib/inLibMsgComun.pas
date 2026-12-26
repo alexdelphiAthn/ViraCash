@@ -50,6 +50,8 @@ resourcestring
     'Hay artículos asignados a esta familia.';
   SAlpha2Repetido =
     'El código Alpha2 ya pertenece a otro país.';
+  SCodigoConReferencias =
+    'El código está en uso. No se puede cambiar ni eliminar.';
   SPaisEnProveedores =
     'Hay proveedores asignados a este país.';
   SUnidadDecimales =
@@ -628,6 +630,9 @@ resourcestring
     'Al agrupar por familia: 0 = familia del artículo; ' +
     '1 = familia raíz; 2, 3... niveles intermedios.';
   SCaptionTabFamilias = 'Familias';
+  SAyudaFamiliasCarnet =
+    'Marque al menos una familia para activar el programa de puntos. Se ' +
+    'incluyen sus subfamilias.';
   SCaptionDobleClicMarcaFamilia =
     'Un clic o barra espaciadora marca/desmarca. Marcar una ' +
     'familia incluye sus subfamilias. Sin marcar = todas.';
@@ -676,12 +681,11 @@ resourcestring
   SInfoEvidenciasError =
     'Se adjuntarán el detalle técnico y lo que esté marcado abajo. ' +
     'Puede verlo antes de enviar.';
-  SInfoEvidenciasCopiaError =
-    'Se adjuntarán el detalle técnico, el pantallazo de ViraCash y una ' +
-    'copia de seguridad protegida.';
-  SInfoCopiaSeguridadError =
-    'Al enviar se solicitará la contraseña y se creará el ZIP. La ' +
-    'operación puede tardar varios minutos.';
+  SAdjuntosConCopia =
+    'Se enviarán el detalle técnico y la copia protegida en lugar del ' +
+    'LOG. El pantallazo solo se adjuntará si está marcado.';
+  SPreparacionZipSoporte =
+    'Al enviar se creará el ZIP cifrado. Puede tardar varios minutos.';
   SInfoPreparandoCopiaSeguridadError =
     'Preparando la copia de seguridad protegida...';
   SErrorPrepararCopiaSeguridadError =

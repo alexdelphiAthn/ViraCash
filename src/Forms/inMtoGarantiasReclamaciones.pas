@@ -1448,6 +1448,18 @@ begin
        ADatos.DocumentoVenta, DateToStr(ADatos.FechaFinGarantia)]);
 end;
 
+// FZ-ISSUE-2614: se dice qué falta, la venta o los meses de garantía.
+function MotivoSinCobertura(const ADatos: TDatosSerieGarantia): string;
+begin
+  if not ADatos.Vendida then
+    Result := Format(SAvisoGarantiaSinVenta, [ADatos.Serie])
+  else if not ADatos.TieneMeses then
+    Result := Format(SAvisoGarantiaSinMeses,
+      [ADatos.Serie, DateToStr(ADatos.FechaVenta)])
+  else
+    Result := Format(SAvisoGarantiaNoAcreditada, [ADatos.Serie]);
+end;
+
 // Fuera de garantía o con otra reclamación abierta se pregunta; no se
 // impide (decide la tienda).
 function TfrmMtoGarantiasReclamaciones.ConfirmarAlta(
@@ -1462,8 +1474,8 @@ begin
         [ADatos.Serie, DateToStr(ADatos.FechaFinGarantia)]), mtWarning,
         [mbYes, mbNo], 0, mbNo) = mrYes
     else
-      Result := MessageDlg_fza(Format(SAvisoGarantiaNoAcreditada,
-        [ADatos.Serie]), mtWarning, [mbYes, mbNo], 0, mbNo) = mrYes;
+      Result := MessageDlg_fza(MotivoSinCobertura(ADatos), mtWarning,
+        [mbYes, mbNo], 0, mbNo) = mrYes;
   end;
   if Result and (ADatos.ReclamacionesAbiertas > 0) then
     Result := MessageDlg_fza(Format(SAvisoReclamacionAbierta,

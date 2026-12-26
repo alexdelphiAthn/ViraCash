@@ -40,6 +40,9 @@ type
     TieneRegistro: Boolean;
     DescuentoAplicable: Boolean;
     procedure Clear;
+    // Un artículo sin precio en la tarifa no dice si lleva los impuestos
+    // incluidos: vale la marca AMarca ('S'/'N') del documento (FZ-2613).
+    function IncluyeImpuestos(const AMarca: string): Boolean;
   end;
 
   TArticuloCoste = record
@@ -153,6 +156,11 @@ begin
   Vigente := False;
   TieneRegistro := False;
   DescuentoAplicable := True;
+end;
+
+function TArticuloPrecio.IncluyeImpuestos(const AMarca: string): Boolean;
+begin
+  Result := EsImpIncl or ((not TieneRegistro) and (Trim(AMarca) = 'S'));
 end;
 
 procedure TArticuloCoste.Clear;

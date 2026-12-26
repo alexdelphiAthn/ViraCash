@@ -155,6 +155,7 @@ type
       AParcial: Boolean = False);
     procedure AbrirCajon;
 
+    procedure EscribirCodigoVale(const ACodigo: string);
     procedure TextoColumnas(const AIzq,
                             ADer: string;
                             AAncho: Integer=N_CHAR_LIN;
@@ -768,6 +769,19 @@ begin
       Inc(Result, 2)
     else
       Inc(Result);
+  end;
+end;
+
+procedure TTicketTermico.EscribirCodigoVale(const ACodigo: string);
+begin
+  // TextoColumnas añade como mínimo una columna entre ambos textos.
+  if AnchoColumnasTextoTicket(STicketCodigoValeEmitidoEspacio) + 1 +
+     AnchoColumnasTextoTicket(ACodigo) <= N_CHAR_LIN then
+    TextoColumnas(STicketCodigoValeEmitidoEspacio, ACodigo)
+  else
+  begin
+    EscribirLinea(STicketCodigoValeEmitido);
+    EscribirLinea(ACodigo);
   end;
 end;
 

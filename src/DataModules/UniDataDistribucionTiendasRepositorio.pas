@@ -19,7 +19,8 @@ interface
 
 uses
   System.SysUtils, Uni,
-  inLibDistribucionTiendasIntf;
+  inLibDistribucionTiendasIntf, inLibTrazabilidad,
+  inLibLotesPersistenciaIntf, inLibPropuestaTraspasoLotes;
 
 type
   // Las propuestas del documento cambiaron (alguien confirmó una) desde que
@@ -33,6 +34,15 @@ function EsDistribucionAlbaranCompra(AConsulta: TUniQuery;
   AIdDocumento: Int64): Boolean;
 function CupoLoteRecepcionDistribucion(AConsulta: TUniQuery;
   AIdDocumento: Int64; const AOrigen, ASku, ALote: string): Double;
+// Documento de la distribución si reparte un albarán de compra; si no, 0.
+function IdRecepcionDistribucion(AConexion: TUniConnection;
+  AIdDocumento: Int64): Int64;
+// Lotes con los que sale una línea de propuesta. Si reparte una recepción,
+// solo los suyos y hasta lo que entró. ALote vacío: cualquiera.
+function RepartirLineaPropuestaPorLotes(AConexion: TUniConnection;
+  const ASku, ALote, AAlmacenOrigen: string; ACantidad: Double;
+  AIdRecepcion: Int64; AModo: TModoTrazabilidad;
+  const ARepositorio: IRepositorioLotes): TRepartoLotesPropuesta;
 
 procedure AgregarSkuManualDistribucion(AConexion: TUniConnection;
   AIdDocumento: Int64; const AEmpresa, AAlmacen, ASku: string;
@@ -236,6 +246,75 @@ begin
   AConsulta.Open;
   Result := AConsulta.Fields[0].AsFloat;
   AConsulta.Close;
+end;
+
+function IdRecepcionDistribucion(AConexion: TUniConnection;
+  AIdDocumento: Int64): Int64;
+var
+  oConsulta: TUniQuery;
+begin
+  Result := 0;
+  oConsulta := TUniQuery.Create(nil);
+  try
+    oConsulta.Connection := AConexion;
+    if EsDistribucionAlbaranCompra(oConsulta, AIdDocumento) then
+      Result := AIdDocumento;
+  finally
+    FreeAndNil(oConsulta);
+  end;
+end;
+
+function RepartirLineaPropuestaPorLotes(AConexion: TUniConnection;
+  const ASku, ALote, AAlmacenOrigen: string; ACantidad: Double;
+  AIdRecepcion: Int64; AModo: TModoTrazabilidad;
+  const ARepositorio: IRepositorioLotes): TRepartoLotesPropuesta;
+var
+  oModo: TModoTrazabilidad;
+  aLotes: TLotesDisponibles;
+  oConsulta: TUniQuery;
+  i, iAdmitidos: Integer;
+begin
+  oModo := AModo;
+  aLotes := [];
+  if AIdRecepcion > 0 then
+  begin
+    iAdmitidos := 0;
+    oConsulta := TUniQuery.Create(nil);
+    try
+      oConsulta.Connection := AConexion;
+      // En Yeti la partida de reposición puede existir aunque el
+      // artículo no tenga trazabilidad por lote.
+      if not RequiereLote(oModo) and
+         (CupoLoteRecepcionDistribucion(oConsulta, AIdRecepcion,
+           AAlmacenOrigen, ASku, '') + 0.000001 < ACantidad) then
+        oModo := mtLote;
+      if RequiereLote(oModo) then
+        aLotes := ARepositorio.Disponibles(ASku, AAlmacenOrigen);
+      for i := 0 to High(aLotes) do
+      begin
+        if (ALote = '') or SameText(ALote, aLotes[i].Lote) then
+        begin
+          aLotes[i].Cantidad := Min(aLotes[i].Cantidad,
+            CupoLoteRecepcionDistribucion(oConsulta, AIdRecepcion,
+              AAlmacenOrigen, ASku, aLotes[i].Lote));
+          if aLotes[i].Cantidad > 0 then
+          begin
+            aLotes[iAdmitidos] := aLotes[i];
+            Inc(iAdmitidos);
+          end;
+        end;
+      end;
+    finally
+      FreeAndNil(oConsulta);
+    end;
+    SetLength(aLotes, iAdmitidos);
+  end
+  else
+    aLotes := ARepositorio.Disponibles(ASku, AAlmacenOrigen);
+  if RequiereLote(oModo) then
+    Result := RepartirPropuestaPorLotes(oModo, aLotes, ACantidad, Date)
+  else
+    Result := RepartirPropuestaSinTrazabilidad(aLotes, ACantidad, Date);
 end;
 
 procedure AgregarSkuManualDistribucion(AConexion: TUniConnection;

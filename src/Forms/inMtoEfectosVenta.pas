@@ -61,6 +61,7 @@ type
     function PuedeAccionMto(AAccion: TAccionPermisoMto): Boolean; override;
   public
     dmmEfectosVenta: TdmEfectosVenta;
+    function ContarHijosActivos: Integer; override;
     procedure CrearTablaPrincipal; override;
     procedure ResetForm; override;
     // Restricción de la precarga a la empresa del usuario
@@ -70,7 +71,7 @@ type
 implementation
 
 uses
-  inLibMensajesVcl,
+  inLibMensajesVcl, inLibGestorGuardianBorradoMto,
   inLibWin, inMtoModalRegistrarPago, inLibFiltroUsuario,
   inLibMsgComun, inLibMsgVentas, inLibMsgFacturas, inLibFusionEfectos,
   UniDataFacturasOperaciones,
@@ -138,6 +139,12 @@ begin
       end;
     end;
   end;
+end;
+
+function TfrmMtoEfectosVenta.ContarHijosActivos: Integer;
+begin
+  // BeforeDelete valida los cobros y remesas antes de pedir confirmación.
+  Result := cBorradoConConfirmacionPropia;
 end;
 
 procedure TfrmMtoEfectosVenta.CrearTablaPrincipal;

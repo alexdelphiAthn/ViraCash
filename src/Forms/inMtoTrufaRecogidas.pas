@@ -244,6 +244,21 @@ var
   Activos: TAcciones;
   Principales: TArray<Integer>;
 
+  procedure Rotular(const ACampo, ARotulo: string; AAncho: Integer = 122);
+  var
+    CampoDatos: TField;
+    ColumnaDatos: TcxGridDBColumn;
+  begin
+    CampoDatos := Q.FindField(ACampo);
+    if Assigned(CampoDatos) then
+    begin
+      CampoDatos.DisplayLabel := ARotulo;
+      ColumnaDatos := FVista.GetColumnByFieldName(ACampo);
+      if Assigned(ColumnaDatos) then
+        ColumnaDatos.Width := ScaleValue(AAncho);
+    end;
+  end;
+
   procedure FormatearPesos(const ACampos: array of string);
   var
     Nombre: string;
@@ -292,6 +307,32 @@ begin
     FVista.OptionsSelection.MultiSelect := ATipo = ctRecogidas;
     for I := 0 to FVista.ColumnCount - 1 do
       FVista.Columns[I].Width := ScaleValue(122);
+    if ATipo in [ctRecogidas, ctTrazabilidad] then
+    begin
+      Rotular('LOTE', 'Lote', 180);
+      Rotular('AGRUPACION', 'Agrupación', 215);
+      Rotular('PRODUCTOR', 'Productor');
+      Rotular('NOMBRE', 'Nombre del productor', 215);
+      Rotular('PRODUCTOR_NOMBRE', 'Nombre del productor', 215);
+      Rotular('COMPRA', 'Compra');
+      Rotular('RECEPCION', 'Recepción');
+      Rotular('RECOGIDA', 'Recogida');
+      Rotular('ALMACEN', 'Almacén');
+      Rotular('ESPECIE', 'Especie');
+      Rotular('PAIS', 'País');
+      Rotular('NETO', 'Neto (kg)');
+      Rotular('MOTIVO', 'Motivo');
+    end;
+    if ATipo = ctRecogidas then
+    begin
+      Rotular('TOTAL_GRUPO', 'Total del grupo (kg)', 165);
+      Rotular('SALDO', 'Saldo (kg)');
+      Rotular('ESTADO', 'Estado');
+      Rotular('SERIE', 'Serie');
+      Rotular('NUMERO', 'Número');
+      Rotular('SKU', 'SKU');
+      Rotular('ARTICULO', 'Artículo');
+    end;
     if ATipo = ctEnvases then
     begin
       Q.FieldByName('NETO').DisplayLabel := 'Neto partida (kg)';
@@ -316,6 +357,26 @@ begin
     end;
     if ATipo = ctTrazabilidad then
     begin
+      Rotular('BLOQUEADO', 'Bloqueado');
+      Rotular('FECHA', 'Fecha');
+      Rotular('TIPO', 'Tipo');
+      Rotular('DOCUMENTO', 'Documento');
+      Rotular('CATEGORIA', 'Categoría');
+      Rotular('SENTIDO', 'Sentido');
+      Rotular('KG', 'Peso (kg)');
+      Rotular('CLIENTE', 'Cliente');
+      Rotular('CLIENTE_NOMBRE', 'Nombre del cliente', 215);
+      Rotular('FACTURA', 'Factura');
+      Rotular('ENVASE', 'Envase');
+      Rotular('OPERARIO', 'Operario');
+      Rotular('MEZCLA', 'Mezcla');
+      Rotular('VERSION', 'Versión');
+      Rotular('MOTIVO_MERMA', 'Motivo de merma', 175);
+      Rotular('CONCEPTO', 'Concepto');
+      Rotular('SALDO_CATEGORIA', 'Saldo por categoría (kg)', 190);
+      Rotular('ENVASES', 'Envases');
+      Rotular('LOTE_DEVUELTO', 'Lote devuelto', 180);
+      Rotular('VENTA_ORIGEN', 'Venta de origen', 155);
       Columna := FVista.GetColumnByFieldName('LOTE_CAMPO');
       if Assigned(Columna) then
       begin
