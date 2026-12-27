@@ -12,9 +12,8 @@
 {    Modal de impresión del "Listado de documentos proveedor". Lista           }
 {    cabeceras de pedidos, albaranes, facturas y devoluciones de compra,       }
 {    con filtros de fechas, almacén destino, temporada, proveedor, tipo y      }
-{    serie de documento. La temporada se toma solo de cabeceras de pedido o    }
-{    de la sesión de compra que generó el documento; no se consulta la ficha   }
-{    ni las propiedades del artículo.                                          }
+{    serie de documento. Se usa la temporada de la cabecera y, si falta, la   }
+{    de los documentos de origen o de la sesión de compra.                     }
 {******************************************************************************}
 unit inMtoModalImpDocsProveedor;
 

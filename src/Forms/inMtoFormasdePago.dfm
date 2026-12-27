@@ -289,6 +289,7 @@
                 DataBinding.DataSource = dsTablaG
                 Properties.DisplayFormat = '0.00 %'
                 Properties.EditFormat = '0.00 %'
+                Properties.ValueType = vtFloat
                 TabOrder = 5
                 Width = 106
               end

@@ -1256,6 +1256,9 @@ end;
 
 procedure TfrmMtoPedidosCompra.KeyDown(var Key: Word; Shift: TShiftState);
 begin
+  if (Key = VK_ESCAPE) and (Shift = []) and
+     DescartarAltaTallasDocumento(cxgrdLineasPedido, FModoEntrada) then
+    Key := 0;
   ProcesarTeclaCambioModoDocumento(
     Key, Shift, (pcPedido.ActivePage = tsLineasPedido) and
     (dmmPedidosCompra <> nil), FModoEntradaSel,
@@ -2275,6 +2278,7 @@ begin
         FRecepcionVcl.ActualizarTotal(True);
       end;
     CfgPV.BandaUnica := False;
+    CfgPV.TabAPrimeraTalla := True;
     CfgPV.TextoBandaAAlbaranar := SCaptionColumnaPedidoARecibir;
     CfgPV.OnPendienteCancelado := PedidoCancelado;
     CfgPV.AlLimitarCantidadServicio := AvisarCantidadRecepcionLimitada;
@@ -2624,7 +2628,11 @@ end;
 
 function TfrmMtoPedidosCompra.CancelarEdicionConEscape: Boolean;
 begin
-  Result := inherited CancelarEdicionConEscape;
+  // FZ-ISSUE-2694: descartar la fila antes de cancelar una recepción
+  // completa, que también desharía las demás líneas pendientes.
+  Result := DescartarAltaTallasDocumento(cxgrdLineasPedido, FModoEntrada);
+  if not Result then
+    Result := inherited CancelarEdicionConEscape;
   if not Result and Assigned(dmmPedidosCompra) and
      dmmPedidosCompra.unqryPedidosCompraLineas.UpdatesPending then
   begin

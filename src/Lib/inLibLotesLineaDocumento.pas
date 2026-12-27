@@ -154,9 +154,11 @@ type
   public
     constructor Create(const AConfig: TConfiguracionLotesLineas);
     destructor Destroy; override;
-    // BeforePost de la línea. Si la línea no vale, avisa y lanza EAbort.
+    // En la edición por tallas el editor necesita identificar qué campo
+    // obligatorio falta para permitir que el usuario vaya a completarlo.
     procedure AntesDePostLinea(ALinea: TDataSet;
-      const ADocumento: TDocumentoLineaLote);
+      const ADocumento: TDocumentoLineaLote;
+      AIdentificarCampoPendiente: Boolean = False);
     // AfterPost: encola el alta de las líneas de más.
     procedure DespuesDePostLinea;
     // Botón de la columna Lote: vuelve a decidir el lote de la línea actual
@@ -844,7 +846,8 @@ begin
 end;
 
 procedure TLotesLineasDocumento.AntesDePostLinea(ALinea: TDataSet;
-  const ADocumento: TDocumentoLineaLote);
+  const ADocumento: TDocumentoLineaLote;
+  AIdentificarCampoPendiente: Boolean);
 var
   bConRegla: Boolean;
   oModo: TModoTrazabilidad;
@@ -940,6 +943,12 @@ begin
     oValidacion := PrepararLoteLinea(ALinea, FConfig.Campos,
       FConfig.Activacion, rTrazabilidad);
     sLote := NormalizarLote(TextoCampo(ALinea, FConfig.Campos.Lote));
+    if AIdentificarCampoPendiente and (oValidacion = vllFaltaLote) then
+      raise ECampoObligatorioBBDD.Create(FConfig.Campos.Lote,
+        TextoValidacionLineaLote(oValidacion, sArticulo, sLote));
+    if AIdentificarCampoPendiente and (oValidacion = vllFaltaCaducidad) then
+      raise ECampoObligatorioBBDD.Create(FConfig.Campos.Caducidad,
+        TextoValidacionLineaLote(oValidacion, sArticulo, sLote));
     if oValidacion <> vllCorrecta then
       Rechazar(TextoValidacionLineaLote(oValidacion, sArticulo, sLote));
     if Assigned(FConfig.UnidadesOtrasLineas) and (sLote <> '') and

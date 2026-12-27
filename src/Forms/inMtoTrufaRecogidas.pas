@@ -333,12 +333,53 @@ begin
       Rotular('SKU', 'SKU');
       Rotular('ARTICULO', 'Artículo');
     end;
+    // FZ-ISSUE-2717: Rotular solo aplica los campos de la consulta activa.
+    if ATipo in [ctEnvases, ctVersiones, ctMargenes, ctAjustes] then
+    begin
+      Rotular('LOTE', 'Lote', 180);
+      Rotular('FECHA', 'Fecha', 165);
+      Rotular('ESPECIE', 'Especie');
+      Rotular('SKU', 'Código SKU', 180);
+      Rotular('ARTICULO', 'Artículo', 160);
+      Rotular('CATEGORIA', 'Categoría');
+    end;
     if ATipo = ctEnvases then
     begin
-      Q.FieldByName('NETO').DisplayLabel := 'Neto partida (kg)';
-      Q.FieldByName('NETO_ENVASE').DisplayLabel := 'Neto envase (kg)';
-      Q.FieldByName('TIPO_ENVASE').DisplayLabel := 'Tipo de envase';
+      Rotular('ENVASE', 'Envase', 170);
+      Rotular('ID_ORIGEN', 'Identificador de origen', 202);
+      Rotular('LOTE_CAMPO', 'Lote de campo', 180);
+      Rotular('AGRUPACION', 'Agrupación', 215);
+      Rotular('PAIS', 'País');
+      Rotular('NETO', 'Neto partida (kg)', 160);
+      Rotular('TIPO_ENVASE', 'Tipo de envase', 155);
+      Rotular('NETO_ENVASE', 'Neto envase (kg)', 160);
+      Rotular('TARA', 'Tara (kg)');
+      Rotular('UBICACION', 'Ubicación', 152);
+      Rotular('ESTADO', 'Estado');
+      Rotular('REIMPRESIONES', 'Reimpresiones', 155);
     end;
+    if ATipo = ctVersiones then
+    begin
+      Rotular('VERSION', 'Versión');
+      Rotular('OPERARIO', 'Operario');
+      Rotular('ACCION', 'Acción');
+      Rotular('DETALLE', 'Detalle', 350);
+    end;
+    if ATipo = ctMargenes then
+    begin
+      Rotular('ALMACEN', 'Almacén');
+      Rotular('COMPRA', 'Coste de compra (€)', 185);
+      Rotular('UTILES', 'Peso útil (kg)', 147);
+      Rotular('COSTE_KG', 'Coste (€/kg)', 140);
+      Rotular('INGRESOS', 'Ingresos (€)', 143);
+      Rotular('COSTE_VENDIDO', 'Coste de lo vendido (€)', 210);
+      Rotular('MARGEN', 'Margen (€)');
+      Rotular('PORCENTAJE', 'Margen (%)');
+      Rotular('EXISTENCIAS', 'Existencias (kg)', 160);
+      Rotular('VALOR', 'Valor (€)');
+    end;
+    if ATipo = ctAjustes then
+      Rotular('EMPRESA', 'Empresa');
     if ATipo = ctLotesDia then
     begin
       Columna := FVista.GetColumnByFieldName('LOTE');

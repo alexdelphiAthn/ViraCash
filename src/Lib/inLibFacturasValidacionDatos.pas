@@ -285,14 +285,10 @@ begin
   if AFactura.State = dsInsert then
   begin
     Result.RequiereTarifaDefecto :=
-      AOrigen.FieldByName('TARIFA_ARTICULO_CLI').AsString = '';
-    if AOrigen.FieldByName('TARIFA_ARTICULO_CLI').IsNull or
-       not Result.RequiereTarifaDefecto then
-    begin
+      Trim(AOrigen.FieldByName('TARIFA_ARTICULO_CLI').AsString) = '';
+    if not Result.RequiereTarifaDefecto then
       CopiarCadena(AOrigen, AFactura,
         'TARIFA_ARTICULO_CLI', 'TARIFA_ARTICULO_CLIENTE_FAC');
-      Result.RequiereTarifaDefecto := False;
-    end;
     Result.NotificarSeries := True;
   end;
   if AFactura.FieldByName(

@@ -370,6 +370,8 @@ type
     procedure ValidarCambioNif(Sender: TObject);
     procedure ReabrirLoginTrasCambioNif(Sender: TObject);
     procedure GrabarSerieEnEdicion;
+    procedure PulsarBotonDetalle(Sender: TObject; AButtonIndex: Integer;
+      var ADone: Boolean);
     procedure IncorporarCertificados;
     function SerieLibreEnOtrasEmpresas(
       const AEmpresa, ASerieTokenizada: string): Boolean;
@@ -518,6 +520,7 @@ end;
 procedure TfrmMtoEmpresas.btnAddIRPFClick(Sender: TObject);
 begin
   inherited;
+  ComprobarPermisoDetalle(apmInsertar);
   if ((dmmEmpresas.unqryTablaG.State = dsInsert) or
       (dmmEmpresas.unqryTablaG.State = dsEdit)) then
     dmmEmpresas.unqryTablaG.Post;
@@ -532,6 +535,7 @@ var
   Sitio: TWinControl;
 begin
   inherited;
+  ComprobarPermisoDetalle(apmInsertar);
   dmmEmpresas.AsegurarSeriesAbierta;
   GrabarSerieEnEdicion;
   if dmmEmpresas.unqryTablaG.State in dsEditModes then
@@ -609,6 +613,7 @@ end;
 procedure TfrmMtoEmpresas.btnAddBancoClick(Sender: TObject);
 begin
   inherited;
+  ComprobarPermisoDetalle(apmInsertar);
   dmmEmpresas.AsegurarBancosAbierta;
   if ((dmmEmpresas.unqryTablaG.State = dsInsert) or
       (dmmEmpresas.unqryTablaG.State = dsEdit)) then
@@ -659,6 +664,7 @@ var
   end;
 begin
   inherited;
+  ComprobarPermisoDetalle(apmInsertar);
   if ((dmmEmpresas.unqryTablaG.State = dsInsert) or
       (dmmEmpresas.unqryTablaG.State = dsEdit)) then
     dmmEmpresas.unqryTablaG.Post;
@@ -681,6 +687,9 @@ begin
       sSerieTokenizada) and
       SerieLibreEnOtrasEmpresas(sEmpresa, sSerieTokenizada) then
     begin
+      // El alta masiva escribe sin pasar por la rejilla. El permiso
+      // puede haber cambiado mientras estaba abierto el diálogo.
+      ComprobarPermisoDetalle(apmInsertar);
       iCreadas := 0;
       iOmitidas := 0;
       Tipos := FRepositorioSeriesEmpresa.ListarTiposDocumento;
@@ -957,10 +966,24 @@ begin
   end;
 end;
 
+procedure TfrmMtoEmpresas.PulsarBotonDetalle(Sender: TObject;
+  AButtonIndex: Integer; var ADone: Boolean);
+begin
+  // Comprobar antes de que el navegador pida confirmar el borrado.
+  if AButtonIndex = NBDI_DELETE then
+    ComprobarPermisoDetalle(apmBorrar);
+end;
+
 procedure TfrmMtoEmpresas.CrearTablaPrincipal;
 begin
   inherited;
   dmmEmpresas := tdmDataModule as TdmEmpresas;
+  // FZ-ISSUE-2705: los detalles se guardan al cambiar de fila, sin
+  // necesidad de pulsar Grabar en la ficha de la empresa.
+  ProtegerDetalles([dmmEmpresas.unqrySeries, dmmEmpresas.unqryBancos,
+    dmmEmpresas.unqryRetenciones]);
+  tvSeries.Navigator.Buttons.OnButtonClick := PulsarBotonDetalle;
+  tvRetenciones.Navigator.Buttons.OnButtonClick := PulsarBotonDetalle;
   btnNuevaEmpresa.Visible := PuedeAccionMto(apmInsertar);
   if Assigned(FAnfitrionMto) then
   begin

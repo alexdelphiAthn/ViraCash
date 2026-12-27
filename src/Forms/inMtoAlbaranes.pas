@@ -280,6 +280,11 @@ type
     procedure LeerEnvases(Sender: TObject);
     procedure ExigirAlbaranListoParaLeerEnvases;
     procedure ElegirLoteVenta;
+    function ElegirLoteDevolucion(AVentas: TDataSet): Boolean;
+    function ConfirmarCantidadDevolucion(const ASku, ALote: string;
+      ACantidad, AVendidas, ADevueltas, APendientes: Double): Boolean;
+    function ConfirmarPrecioDevolucion(const ASku, AAlbaran: string;
+      AVenta, ADevolucion: Double): Boolean;
     procedure PulsarElegirLoteVenta(Sender: TObject);
     function DevolucionTrufaPendienteDeLote(ALinea: TDataSet): Boolean;
     procedure CancelarTrasGrabarAlbaran(Sender: TObject);
@@ -377,6 +382,7 @@ uses
   inMtoModalImpDocumento,
   inLibMensajesVcl,
   inLibDevExp,
+  inLibDesplegableRaton,
   inMtoModalFacturarAlbaranesFechas, inLibGridCantidad,
   inLibGridPrecioSinIva,
   inMtoModalOpcionesDocumento,
@@ -1116,6 +1122,55 @@ begin
   ColLinea.Index := 0;
 end;
 
+function TfrmMtoAlbaranes.ElegirLoteDevolucion(AVentas: TDataSet): Boolean;
+begin
+  Result := False;
+  if AVentas.IsEmpty then
+    MessageDlg_fza(SAvisoSinLotesVendidosAlbaran, mtWarning, [mbOK], 0)
+  else
+  begin
+    // FZ-ISSUE-2733. El buscador genera sus columnas desde el dataset.
+    AVentas.FieldByName('LOTE').DisplayLabel := SCaptionColumnaAlbaranLote;
+    AVentas.FieldByName('FECHA').DisplayLabel := SFechaMovimientosArticulo;
+    AVentas.FieldByName('ALBARAN').DisplayLabel := SColDevolucionAlbaran;
+    AVentas.FieldByName('PRECIO_SIN_IVA').DisplayLabel := SColDevolucionPrecio;
+    AVentas.FieldByName('CADUCIDAD').DisplayLabel := SColDevolucionCaducidad;
+    AVentas.FieldByName('VENDIDAS').DisplayLabel := SColDevolucionVendidas;
+    AVentas.FieldByName('DEVUELTAS').DisplayLabel := SColDevolucionDevueltas;
+    AVentas.FieldByName('PENDIENTES').DisplayLabel := SColDevolucionPendientes;
+    Result := BusquedaVisual.EjecutarBusquedaDataSet(
+      STituloLotesVendidosAlbaran, AVentas, 'frmMtoAlbVentaOrigen', Self);
+  end;
+end;
+
+function TfrmMtoAlbaranes.ConfirmarCantidadDevolucion(
+  const ASku, ALote: string; ACantidad, AVendidas, ADevueltas,
+  APendientes: Double): Boolean;
+const
+  Formato = '0.######';
+var
+  Articulo: string;
+begin
+  Articulo := ASku;
+  if ALote <> '' then
+    Articulo := Articulo + ' (' + SCaptionColumnaAlbaranLote +
+      ' ' + ALote + ')';
+  Result := MessageDlg_fza(Format(SPreguntaExcesoDevolucion,
+    [Articulo, FormatFloat(Formato, AVendidas),
+     FormatFloat(Formato, ADevueltas),
+     FormatFloat(Formato, APendientes), FormatFloat(Formato, ACantidad)]),
+    mtWarning, [mbYes, mbNo], 0, mbNo) = mrYes;
+end;
+
+function TfrmMtoAlbaranes.ConfirmarPrecioDevolucion(
+  const ASku, AAlbaran: string; AVenta, ADevolucion: Double): Boolean;
+begin
+  Result := MessageDlg_fza(Format(SPreguntaPrecioDevolucionAlbaran,
+    [ASku, AAlbaran, FormatFloat('0.00###', AVenta),
+     FormatFloat('0.00###', ADevolucion)]), mtWarning, [mbYes, mbNo],
+    0, mbNo) = mrYes;
+end;
+
 procedure TfrmMtoAlbaranes.ElegirLoteVenta;
 var
   Cabecera, Linea: TDataSet;
@@ -1242,6 +1297,10 @@ begin
     // Antes de elegir el origen, un Post puede dejar en la rejilla una
     // devolución que la base de datos ha deshecho.
     else if (Screen.ActiveControl <> FBotonElegirLote) and
+      not ((Screen.ActiveControl = btnGrabar) and
+        (dmmAlbaranes.unqryAlbaranesLineas.State in dsEditModes) and
+        (dmmAlbaranes.unqryAlbaranesLineas.FieldByName(
+          'CANTIDAD_ALBLIN').AsFloat < 0)) and
       not DevolucionTrufaPendienteDeLote(dmmAlbaranes.unqryAlbaranesLineas) then
       CerrarLineaAlSalirSinAviso(dmmAlbaranes.unqryAlbaranesLineas,
         ['CODIGO_ART_ALBLIN', 'CODIGO_UNIDAD_ALBLIN']);
@@ -1288,6 +1347,9 @@ begin
   dmmAlbaranes := TdmAlbaranes(AsegurarDataModuleDocumento(
     Self, tdmDataModule, TdmAlbaranes));
   dmmAlbaranes.OnComprobarStockLinea := ComprobarStockLineaAlbaran;
+  dmmAlbaranes.OnElegirLoteDevolucion := ElegirLoteDevolucion;
+  dmmAlbaranes.OnConfirmarCantidadDevolucion := ConfirmarCantidadDevolucion;
+  dmmAlbaranes.OnConfirmarPrecioDevolucion := ConfirmarPrecioDevolucion;
   CrearContextoVentasPantalla(
     dmmAlbaranes.unqryTablaG.Connection,
     ParametrosCaja,
@@ -1324,6 +1386,7 @@ begin
   cbbTarifaAlbaran.Properties.ListSource := dmmAlbaranes.dsTarifas;
   DesactivarEnterAsTabEnCombo(cbbCODIGO_ALM_ALB);
   DesactivarEnterAsTabEnCombo(cbbTarifaAlbaran);
+  AsegurarAperturaConRaton(cbbTarifaAlbaran);
   // Total de prendas (pestana Totales): se recalcula tras cada Post/Delete
   // de linea y al navegar entre albaranes. Se conservan los handlers
   // originales (los que trae el DM) encadenandolos desde los hooks.

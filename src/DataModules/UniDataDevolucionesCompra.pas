@@ -82,6 +82,7 @@ type
     FDesempaquetandoAtributos: Boolean;
     // F-LOTEC-013: lote de las líneas (nil = como siempre).
     FLotesLineas: TLotesLineasDocumento;
+    FEntradaPorTallas: Boolean;
     FTransaccionLineaPropia: Boolean;
     FNivelPostLinea: Integer;
     FBorrandoLinea: Boolean;
@@ -110,6 +111,8 @@ type
       const APrepararCabecera: TProc);
     procedure ConfigurarLotesLineas(
       const AConfig: TConfiguracionLotesLineas);
+    property EntradaPorTallas: Boolean read FEntradaPorTallas
+      write FEntradaPorTallas;
     // Documento actual para el lote de las líneas (tipo DC).
     function DocumentoLotes: TDocumentoLineaLote;
     procedure GetCodigoAutoDevolucionCompra;
@@ -687,9 +690,14 @@ begin
       'CODIGO_UNIDAD_DEVCLIN');
   // F-LOTEC-013: antes de los totales (una serie deja la línea
   // en 1).
-  if Assigned(FLotesLineas) and not TieneOrigenRecepcionDevolucion(DataSet) then
+  // FZ-ISSUE-2696: al elegir el color aún no hay unidades. Validar
+  // el lote de cada talla cuando se ponga cantidad.
+  if Assigned(FLotesLineas) and
+     not TieneOrigenRecepcionDevolucion(DataSet) and
+     not (FEntradaPorTallas and
+       (FieldByName('CANTIDAD_DEVCLIN').AsFloat = 0)) then
     FLotesLineas.AntesDePostLinea(unqryDevolucionesCompraLineas,
-      DocumentoLotes);
+      DocumentoLotes, FEntradaPorTallas);
   if (Trim(FieldByName('CODIGO_UNIDAD_DEVCLIN').AsString) <> '') and
      (FieldByName('CANTIDAD_DEVCLIN').AsFloat > 0) then
     ExigirLoteSalidaDevolucionCompra(

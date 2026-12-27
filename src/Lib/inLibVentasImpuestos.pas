@@ -17,7 +17,10 @@ unit inLibVentasImpuestos;
 interface
 
 uses
-  System.SysUtils, Data.DB, inLibImpuestosLecturasIntf;
+  System.SysUtils, Data.DB, inLibImpuestosLecturasIntf, inLibParametrosIntf;
+
+function TarifaInicialVentaMayor(const AApp: IParametrosAplicacion;
+  ATarifas: TDataSet; const ARespaldo: string): string;
 
 procedure AplicarPorcentajesIvaVenta(
   const ALecturas: ILecturasImpuestos;
@@ -79,6 +82,24 @@ implementation
 uses
   System.Variants, inLibImpuestosComun, inLibMotorFiscalVenta,
   inLibRedondeo, inLibMsgVentas, inLibErroresBBDD;
+
+function TarifaInicialVentaMayor(const AApp: IParametrosAplicacion;
+  ATarifas: TDataSet; const ARespaldo: string): string;
+begin
+  Result := Trim(AApp.GetString(PARAMETRO_TARIFA_VENTA_MAYOR));
+  if Result = '' then
+    Result := ARespaldo
+  else
+  begin
+    // vi_tarifas solo incluye las activas. No sustituir un código
+    // retirado por un precio de tienda sin advertir al vendedor.
+    if not ATarifas.Active then
+      ATarifas.Open;
+    if not ATarifas.Locate('CODIGO_TAR_ARTTAR', Result, []) then
+      raise EValidacionBBDD.CreateFmt(SErrorTarifaClienteNoDisponible,
+        [Result]);
+  end;
+end;
 
 const
   CODIGOS_IVA: array[0..3] of string = ('IVAN', 'IVAR', 'IVAS', 'IVAE');

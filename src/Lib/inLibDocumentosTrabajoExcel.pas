@@ -34,7 +34,7 @@ function ColumnasDocumentoTrabajoExcel: TColumnasInformeTabular;
 implementation
 
 uses
-  inLibMsgFacturas, inLibInformeTabularExcel;
+  inLibMsgFacturas, inLibInformeTabularExcel, inLibHojaCalculoUtil;
 
 const
   fidDtr = 'ID_DTR';
@@ -299,6 +299,15 @@ begin
 end;
 
 procedure TExportadorDocumentoTrabajo.EscribirLinea;
+  procedure EscribirCantidad(AColumna: Integer; const ACampo: string);
+  var
+    Valor: Double;
+  begin
+    Valor := FLineas.FieldByName(ACampo).AsFloat;
+    W(FHoja, FFila, AColumna, Valor, False, ssahRight);
+    FHoja.Cells[FFila, AColumna].Style.DataFormat.FormatCode :=
+      FormatoSinComaSuelta(cFormatoCantidad, Valor);
+  end;
 begin
   FHoja.CreateCell(FFila, COL_FOTO);
   IncrustarFoto(FFila,
@@ -331,16 +340,9 @@ begin
     cFormatoPrecio;
   W(FHoja, FFila, COL_DESCRIPCION_SKU,
     FLineas.FieldByName(fdescripcionUnidadDtl).AsString);
-  W(FHoja, FFila, COL_STOCK,
-    FLineas.FieldByName(fcantidadStockDtl).AsFloat, False, ssahRight);
-  FHoja.Cells[FFila, COL_STOCK].Style.DataFormat.FormatCode :=
-    cFormatoCantidad;
-  W(FHoja, FFila, COL_CANTIDAD,
-    FLineas.FieldByName(fcantidadDtl).AsFloat, False, ssahRight);
-  FHoja.Cells[FFila, COL_CANTIDAD].Style.DataFormat.FormatCode :=
-    cFormatoCantidad;
-  W(FHoja, FFila, COL_ORIGEN,
-    FLineas.FieldByName(forigenDtl).AsString, False, ssahCenter);
+  EscribirCantidad(COL_STOCK, fcantidadStockDtl);
+  EscribirCantidad(COL_CANTIDAD, fcantidadDtl);
+  EscribirCodigo(COL_ORIGEN, FLineas.FieldByName(forigenDtl).AsString);
   EscribirFecha(FFila, COL_INSTANTE_STOCK,
                 FLineas.FindField(finstanteStockDtl));
 end;
@@ -387,7 +389,7 @@ begin
   FHoja.Columns[COL_DESCRIPCION_SKU].Size := 180;
   FHoja.Columns[COL_STOCK].Size := 75;
   FHoja.Columns[COL_CANTIDAD].Size := 80;
-  FHoja.Columns[COL_ORIGEN].Size := 80;
+  FHoja.Columns[COL_ORIGEN].Size := 230;
   FHoja.Columns[COL_INSTANTE_STOCK].Size := 125;
 end;
 

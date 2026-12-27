@@ -27,14 +27,14 @@ resourcestring
     'Hay artículos con cantidad positiva e importe cero. ' +
     '¿Confirma que desea entregarlos gratuitamente?';
   SErrorArqueoRangoNoCalculado =
-    'Las fechas han cambiado. Pulse Calc y revise el recuento ' +
+    'Las fechas han cambiado. Pulse Recalcular y revise el recuento ' +
     'antes de cerrar.';
   SErrorOperacionesArqueoCambiadas =
-    'Las operaciones del período han cambiado. Pulse Calc y revise ' +
+    'Las operaciones del período han cambiado. Pulse Recalcular y revise ' +
     'el recuento antes de cerrar.';
   SErrorArqueoPendientesAnteriores =
     'Puede consultar este período, pero quedan operaciones anteriores ' +
-    'sin cerrar. Amplíe la fecha de inicio y pulse Calc antes de cerrar.';
+    'sin cerrar. Amplíe la fecha de inicio y pulse Recalcular antes de cerrar.';
   SCaptionViajeHojaRuta = 'Viaje';
   SCaptionAlbaranHojaRuta = 'Albarán de entrega';
   SErrorSeleccionViajeHojaRuta =

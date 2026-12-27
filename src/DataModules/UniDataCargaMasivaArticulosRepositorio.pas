@@ -30,7 +30,8 @@ uses
   Data.DB, inLibCargaMasivaArticulosReglas, UniDataRectificativasSql,
   UniDataPrestaShopEncolado, inLibPrestaShopColaSenal,
   UniDataDocumentosTrabajoCargaOrigenSql, UniDataProveedoresTexto,
-  inLibMsgArticulos;
+  inLibMsgArticulos, UniDataImpuestosRepositorio, inLibImpuestosComun,
+  inLibRedondeo, inLibMargenTarifa;
 
 const
   // FZ-ISSUE-306: marca del inventario de solo negativos (script 794).
@@ -94,7 +95,7 @@ const
     'ESACTIVO_ARTTAR, PRECIO_SALIDA_ARTTAR, PRECIO_FINAL_ARTTAR, ' +
     'PRECIO_DTO_ARTTAR, PORCENTAJE_DTO_ARTTAR, FECHA_DESDE_ARTTAR, ' +
     'FECHA_HASTA_ARTTAR, USUARIO_ALTA, USUARIO_MODIF, INSTANTE_ALTA) ' +
-    'VALUES (:ART, '''', :TARIFA, ''S'', :SALIDA, :FINAL, :DTO, :PDTO, ' +
+    'VALUES (:ART, :UNIDAD, :TARIFA, ''S'', :SALIDA, :FINAL, :DTO, :PDTO, ' +
     ':DESDE, :HASTA, :USR, :USR2, NOW())';
   SQL_PROXIMA_LINEA_INVENTARIO =
     'SELECT COALESCE(MAX(CAST(LINEA_INVLIN AS UNSIGNED)), 0) + 1 AS PROX ' +
@@ -260,11 +261,9 @@ type
       APrecio: Double;
       const AParametros: TParametrosInsercionTarifa): Double;
     procedure CalcularPreciosTarifa(
-      APrecioSalidaOrigen: Double;
-      APrecioFinalOrigen: Double;
+      ADatos: TDataSet;
       const AParametros: TParametrosInsercionTarifa;
-      out APrecioSalida: Double;
-      out APrecioFinal: Double;
+      var APrecioSalida, APrecioFinal: Double;
       out APorcentajeDescuento: Double);
     function ProximaLineaInventario(
       const AParametros: TParametrosInsercionInventario): Integer;
@@ -558,15 +557,19 @@ begin
   end;
 end;
 
-// FZ-ISSUE-944: con precios con fechas (periodos de rebajas) la fila de
-// FECHA_DESDE mas reciente puede ser futura. Primero la vigente hoy; si no
-// hay ninguna, se mantiene el orden anterior.
-function OrdenVigenteHoy(const AAlias: string): string;
+function PrecioVigenteHoy(const AAlias: string): string;
 begin
   Result := '((' + AAlias + '.FECHA_DESDE_ARTTAR IS NULL OR ' +
     AAlias + '.FECHA_DESDE_ARTTAR <= CURDATE()) AND (' +
     AAlias + '.FECHA_HASTA_ARTTAR IS NULL OR ' +
-    AAlias + '.FECHA_HASTA_ARTTAR >= CURDATE())) DESC, ';
+    AAlias + '.FECHA_HASTA_ARTTAR >= CURDATE()))';
+end;
+
+// FZ-ISSUE-944. Las sesiones de cambios priorizan el precio vigente
+// y conservan el orden anterior si no hay ninguno vigente.
+function OrdenVigenteHoy(const AAlias: string): string;
+begin
+  Result := PrecioVigenteHoy(AAlias) + ' DESC, ';
 end;
 
 function TServicioCargaMasivaArticulosUniDAC.ColumnasExtra(
@@ -578,18 +581,13 @@ begin
         if AContexto.CodigoTarifaOrigen <> '' then
         begin
           Result :=
-            '(SELECT t.PRECIO_SALIDA_ARTTAR FROM fza_articulos_tarifas t ' +
-            'WHERE t.CODIGO_ART_ARTTAR = a.CODIGO_ART_ART ' +
-            'AND t.CODIGO_TAR_ARTTAR = :P_TARIFA_ORIG_S ' +
-            'AND t.ESACTIVO_ARTTAR = ''S'' ' +
-            'ORDER BY ' + OrdenVigenteHoy('t') + 't.FECHA_DESDE_ARTTAR DESC LIMIT 1) ' +
-            'AS PRECIO_SALIDA_ORIG, ' +
-            '(SELECT t.PRECIO_FINAL_ARTTAR FROM fza_articulos_tarifas t ' +
-            'WHERE t.CODIGO_ART_ARTTAR = a.CODIGO_ART_ART ' +
-            'AND t.CODIGO_TAR_ARTTAR = :P_TARIFA_ORIG_F ' +
-            'AND t.ESACTIVO_ARTTAR = ''S'' ' +
-            'ORDER BY ' + OrdenVigenteHoy('t') + 't.FECHA_DESDE_ARTTAR DESC LIMIT 1) ' +
-            'AS PRECIO_FINAL_ORIG,';
+            'a.TIPO_IVA_ART, ori.ESIMP_INCL_TAR AS IMP_ORIGEN, ' +
+            'dest.ESIMP_INCL_TAR AS IMP_DESTINO, ' +
+            'iva.IVAN, iva.IVAR, iva.IVAS, iva.IVAE, ' +
+            'pr.UNIDAD AS UNIDAD_ORIG, ' +
+            'COALESCE(NULLIF(pr.UNIDAD, ''''), a.CODIGO_ART_ART) ' +
+            'AS ARTICULO_O_SKU, pr.SALIDA AS PRECIO_SALIDA_ORIG, ' +
+            'pr.FINAL AS PRECIO_FINAL_ORIG, pr.PORCENTAJE AS DTO_ORIG,';
         end
         else
         begin
@@ -690,16 +688,27 @@ begin
   end;
 end;
 
+// Al copiar, un precio general no sustituye al de un color ni al de un SKU.
+function ExistePrecioDestino(const AContexto: TContextoCargaMasivaArticulos;
+  const AParametro: string): string;
+begin
+  Result := 'EXISTS (SELECT 1 FROM fza_articulos_tarifas ta ' +
+    'WHERE ta.CODIGO_ART_ARTTAR = a.CODIGO_ART_ART ' +
+    'AND ta.CODIGO_TAR_ARTTAR = :' + AParametro;
+  if AContexto.CodigoTarifaOrigen <> '' then
+    Result := Result + ' AND COALESCE(ta.CODIGO_UNIDAD_ARTTAR, '''') ' +
+      '= COALESCE(pr.UNIDAD, '''')';
+  Result := Result + ')';
+end;
+
 function TServicioCargaMasivaArticulosUniDAC.ExpresionYaCargado(
   const AContexto: TContextoCargaMasivaArticulos): string;
 begin
   case AContexto.Modo of
     mcTarifa:
-      Result :=
-        'CASE WHEN EXISTS (SELECT 1 FROM fza_articulos_tarifas ta ' +
-        'WHERE ta.CODIGO_ART_ARTTAR = a.CODIGO_ART_ART ' +
-        'AND ta.CODIGO_TAR_ARTTAR = :P_TARIFA_CHK) ' +
-        'THEN ''S'' ELSE ''N'' END';
+      Result := 'CASE WHEN ' +
+        ExistePrecioDestino(AContexto, 'P_TARIFA_CHK') +
+        ' THEN ''S'' ELSE ''N'' END';
     mcInventario:
       Result :=
         'CASE WHEN EXISTS (SELECT 1 FROM fza_inventarios_lineas il ' +
@@ -734,10 +743,7 @@ function TServicioCargaMasivaArticulosUniDAC.CondicionExcluirCargados(
 begin
   case AContexto.Modo of
     mcTarifa:
-      Result :=
-        'NOT EXISTS (SELECT 1 FROM fza_articulos_tarifas tx ' +
-        'WHERE tx.CODIGO_ART_ARTTAR = a.CODIGO_ART_ART ' +
-        'AND tx.CODIGO_TAR_ARTTAR = :P_TARIFA_EXCL)';
+      Result := 'NOT ' + ExistePrecioDestino(AContexto, 'P_TARIFA_EXCL');
     mcInventario:
       Result :=
         'NOT EXISTS (SELECT 1 FROM fza_inventarios_lineas ilx ' +
@@ -1231,7 +1237,6 @@ begin
   end;
 end;
 
-// Claves con tarifa propia en origen o destino, una vez por artículo y SKU.
 function UnionesPreviewArticulos(
   const AContexto: TContextoCargaMasivaArticulos): string;
 begin
@@ -1242,7 +1247,30 @@ begin
       'AND temp.CODIGO_PROP_ARTPROP = ''TEMPORADA'' ' +
       'AND temp.CODIGO_UNIDAD_ARTPROP = '''' ' +
       'LEFT JOIN fza_propiedades_valores pv ON pv.ID_PV_ARTPROP = temp.ID_PV_ARTPROP'
+  else if (AContexto.Modo = mcTarifa) and
+          (AContexto.CodigoTarifaOrigen <> '') then
+    // FZ-ISSUE-2674. Filtrar antes de numerar los periodos de cada clave.
+    // Una variante sin precio vigente debe heredar el general en la venta.
+    Result :=
+      'LEFT JOIN (SELECT t.CODIGO_ART_ARTTAR AS ARTICULO, ' +
+      'COALESCE(t.CODIGO_UNIDAD_ARTTAR, '''') AS UNIDAD, ' +
+      't.PRECIO_SALIDA_ARTTAR AS SALIDA, ' +
+      'COALESCE(t.PRECIO_FINAL_ARTTAR, t.PRECIO_SALIDA_ARTTAR - ' +
+      'COALESCE(t.PRECIO_DTO_ARTTAR, 0)) AS FINAL, ' +
+      't.PORCENTAJE_DTO_ARTTAR AS PORCENTAJE, ' +
+      'ROW_NUMBER() OVER (PARTITION BY t.CODIGO_ART_ARTTAR, ' +
+      'COALESCE(t.CODIGO_UNIDAD_ARTTAR, '''') ORDER BY ' +
+      't.FECHA_DESDE_ARTTAR DESC, ' +
+      't.CODIGO_UNICO_ARTTAR DESC) AS POSICION ' +
+      'FROM fza_articulos_tarifas t ' +
+      'WHERE t.CODIGO_TAR_ARTTAR = :P_TARIFA_ORIG ' +
+      'AND t.ESACTIVO_ARTTAR = ''S'' AND ' + PrecioVigenteHoy('t') + ') pr ' +
+      'ON pr.ARTICULO = a.CODIGO_ART_ART AND pr.POSICION = 1 ' +
+      'LEFT JOIN fza_tarifas ori ON ori.CODIGO_TAR_ARTTAR = :P_IVA_ORIG ' +
+      'LEFT JOIN fza_tarifas dest ON dest.CODIGO_TAR_ARTTAR = :P_IVA_DEST ' +
+      'LEFT JOIN (' + SQL_PORCENTAJES_IVA_DEFECTO + ') iva ON 1=1'
   else if AContexto.Modo = mcSesionTarifa then
+    // Claves con tarifa propia en origen o destino por artículo y SKU.
     Result :=
       'JOIN (SELECT DISTINCT CODIGO_ART_ARTTAR AS ARTICULO, ' +
       'COALESCE(CODIGO_UNIDAD_ARTTAR, '''') AS SKU ' +
@@ -1311,6 +1339,9 @@ begin
       oSql.Add('OR PRECIO_FINAL_ACT <> 0');
       oSql.Add('ORDER BY a.CODIGO_FAM_ART, a.CODIGO_ART_ART, U.SKU')
     end
+    else if (AContexto.Modo = mcTarifa) and
+            (AContexto.CodigoTarifaOrigen <> '') then
+      oSql.Add('ORDER BY a.CODIGO_FAM_ART, a.CODIGO_ART_ART, pr.UNIDAD')
     else
       oSql.Add('ORDER BY a.CODIGO_FAM_ART, a.CODIGO_ART_ART');
     Result := oSql.Text;
@@ -1395,8 +1426,9 @@ begin
   Cadena('P_BUSCAR_DESCRIPCION', AFiltros.TextoArticulo);
   Cadena('P_TARIFA_CHK', AContexto.CodigoTarifa);
   Cadena('P_TARIFA_EXCL', AContexto.CodigoTarifa);
-  Cadena('P_TARIFA_ORIG_S', AContexto.CodigoTarifaOrigen);
-  Cadena('P_TARIFA_ORIG_F', AContexto.CodigoTarifaOrigen);
+  Cadena('P_TARIFA_ORIG', AContexto.CodigoTarifaOrigen);
+  Cadena('P_IVA_ORIG', AContexto.CodigoTarifaOrigen);
+  Cadena('P_IVA_DEST', AContexto.CodigoTarifa);
   Entero('P_INV_SOLO_NEGATIVOS', Ord(AFiltros.SoloNegativos));
   Cadena('P_INV_ALMACEN', AContexto.AlmacenInventario);
   Cadena('P_INV_ALMACEN_PMP', AContexto.AlmacenInventario);
@@ -1459,33 +1491,63 @@ begin
   end;
 end;
 
-procedure TServicioCargaMasivaArticulosUniDAC.CalcularPreciosTarifa(
-  APrecioSalidaOrigen: Double;
-  APrecioFinalOrigen: Double;
-  const AParametros: TParametrosInsercionTarifa;
-  out APrecioSalida: Double;
-  out APrecioFinal: Double;
-  out APorcentajeDescuento: Double);
+// FZ-ISSUE-2671. La vista previa muestra los importes de origen. El
+// descuento y el ajuste se aplican sobre el precio de la tarifa destino.
+function PrecioParaTarifaDestino(ADatos: TDataSet; APrecio: Double): Double;
 var
-  dBaseSalida: Double;
-begin
-  APorcentajeDescuento := AParametros.PorcentajeDescuento;
-  if APrecioSalidaOrigen > 0 then
+  Origen, Destino, Tipo: string;
+  Porcentaje: TField;
+
+  procedure AvisarIva;
   begin
-    dBaseSalida := APrecioSalidaOrigen;
-  end
-  else
-  begin
-    dBaseSalida := APrecioFinalOrigen;
+    raise EArgumentException.CreateFmt(SErrorIvaCopiaTarifa,
+      [ADatos.FieldByName('CODIGO_ART_ART').AsString]);
   end;
-  APrecioSalida := dBaseSalida;
-  if APorcentajeDescuento > 0 then
+
+begin
+  Result := APrecio;
+  Origen := ADatos.FieldByName('IMP_ORIGEN').AsString;
+  Destino := ADatos.FieldByName('IMP_DESTINO').AsString;
+  if ((Origen <> 'S') and (Origen <> 'N')) or
+     ((Destino <> 'S') and (Destino <> 'N')) then
+    AvisarIva;
+  if Origen <> Destino then
   begin
-    APrecioFinal := dBaseSalida * (1 - APorcentajeDescuento / 100);
+    Tipo := UpperCase(Trim(ADatos.FieldByName('TIPO_IVA_ART').AsString));
+    if not TipoIvaValido(Tipo) then
+      AvisarIva;
+    Porcentaje := ADatos.FieldByName('IVA' + Tipo);
+    if Porcentaje.IsNull or (Porcentaje.AsFloat < 0) then
+      AvisarIva;
+    if Origen = 'S' then
+      Result := PrecioSinIvaDesdeConIva(APrecio, Porcentaje.AsFloat)
+    else
+      Result := PrecioConIvaDesdeSinIva(APrecio, Porcentaje.AsFloat);
+    Result := RedondearACentimos(Result);
+  end;
+end;
+
+procedure TServicioCargaMasivaArticulosUniDAC.CalcularPreciosTarifa(
+  ADatos: TDataSet;
+  const AParametros: TParametrosInsercionTarifa;
+  var APrecioSalida, APrecioFinal: Double;
+  out APorcentajeDescuento: Double);
+begin
+  if APrecioSalida <= 0 then
+    APrecioSalida := APrecioFinal;
+  APrecioSalida := PrecioParaTarifaDestino(ADatos, APrecioSalida);
+  if AParametros.PorcentajeDescuento > 0 then
+  begin
+    APorcentajeDescuento := AParametros.PorcentajeDescuento;
+    APrecioFinal := PrecioConDescuentoTarifa(
+      APrecioSalida, APorcentajeDescuento);
   end
   else
   begin
-    APrecioFinal := dBaseSalida;
+    // Convertir ambos importes por separado evita perder céntimos al
+    // recalcular el final desde una salida ya redondeada al quitar el IVA.
+    APrecioFinal := PrecioParaTarifaDestino(ADatos, APrecioFinal);
+    APorcentajeDescuento := ADatos.FieldByName('DTO_ORIG').AsFloat;
   end;
   if AParametros.AjustarPrecio then
   begin
@@ -1497,15 +1559,13 @@ begin
     begin
       APrecioFinal := AjustarPrecio(APrecioFinal, AParametros);
     end;
-    if (APrecioSalida > 0) and (APrecioSalida <> APrecioFinal) then
-    begin
-      APorcentajeDescuento := (1 - APrecioFinal / APrecioSalida) * 100;
-    end
-    else if APrecioSalida = APrecioFinal then
-    begin
-      APorcentajeDescuento := 0;
-    end;
   end;
+  // Mantener el porcentaje original si sigue dando el mismo precio final.
+  if (APrecioSalida > 0) and
+     (AParametros.AjustarPrecio or
+      not SameValue(PrecioConDescuentoTarifa(APrecioSalida,
+        APorcentajeDescuento), APrecioFinal, 0.000001)) then
+    APorcentajeDescuento := (1 - APrecioFinal / APrecioSalida) * 100;
 end;
 
 function TServicioCargaMasivaArticulosUniDAC.InsertarTarifa(
@@ -1516,14 +1576,12 @@ var
   dDescuento: Double;
   dDescuentoEuros: Double;
   dFinal: Double;
-  dOrigenFinal: Double;
-  dOrigenSalida: Double;
   dSalida: Double;
-  oCodigos: TList<string>;
+  oCodigos: TDictionary<string, Boolean>;
   oDatos: TDataSet;
   oInsercion: TUniQuery;
   sArticulo: string;
-  iCodigo: Integer;
+  sUnidad: string;
 begin
   if (AParametros.PorcentajeDescuento < 0) or
      (AParametros.PorcentajeDescuento > 100) then
@@ -1533,7 +1591,7 @@ begin
   Result.NumeroArticulos := 0;
   SetLength(Result.CodigosArticulo, 0);
   oDatos := AConsulta.DataSet;
-  oCodigos := TList<string>.Create;
+  oCodigos := TDictionary<string, Boolean>.Create;
   oInsercion := CrearConsulta(SQL_INSERTAR_TARIFA);
   try
     oDatos.DisableControls;
@@ -1542,25 +1600,20 @@ begin
       oDatos.First;
       while not oDatos.Eof do
       begin
-        dOrigenSalida := oDatos.FieldByName('PRECIO_SALIDA_ORIG').AsFloat;
-        dOrigenFinal := oDatos.FieldByName('PRECIO_FINAL_ORIG').AsFloat;
+        dSalida := oDatos.FieldByName('PRECIO_SALIDA_ORIG').AsFloat;
+        dFinal := oDatos.FieldByName('PRECIO_FINAL_ORIG').AsFloat;
         // Al copiar de otra tarifa, sin precio de origen no se carga a cero.
         if (oDatos.FieldByName('YA_CARGADO').AsString <> 'S') and
            ((AParametros.CodigoTarifaOrigen = '') or
-            (dOrigenSalida <> 0) or (dOrigenFinal <> 0)) then
+            (dSalida <> 0) or (dFinal <> 0)) then
         begin
-          CalcularPreciosTarifa(
-            dOrigenSalida,
-            dOrigenFinal,
-            AParametros,
-            dSalida,
-            dFinal,
-            dDescuento);
-          if (dOrigenSalida = 0) and (dOrigenFinal = 0) then
+          sUnidad := '';
+          dDescuento := AParametros.PorcentajeDescuento;
+          if AParametros.CodigoTarifaOrigen <> '' then
           begin
-            dSalida := 0;
-            dFinal := 0;
-            dDescuento := AParametros.PorcentajeDescuento;
+            sUnidad := oDatos.FieldByName('UNIDAD_ORIG').AsString;
+            CalcularPreciosTarifa(oDatos, AParametros, dSalida, dFinal,
+              dDescuento);
           end;
           dDescuentoEuros := dSalida - dFinal;
           if dDescuentoEuros < 0 then
@@ -1569,6 +1622,7 @@ begin
           end;
           sArticulo := oDatos.FieldByName('CODIGO_ART_ART').AsString;
           oInsercion.ParamByName('ART').AsString := sArticulo;
+          oInsercion.ParamByName('UNIDAD').AsString := sUnidad;
           oInsercion.ParamByName('TARIFA').AsString := AParametros.CodigoTarifa;
           oInsercion.ParamByName('SALIDA').AsFloat := dSalida;
           oInsercion.ParamByName('FINAL').AsFloat := dFinal;
@@ -1587,19 +1641,16 @@ begin
           oInsercion.ParamByName('USR').AsString := AParametros.Usuario;
           oInsercion.ParamByName('USR2').AsString := AParametros.Usuario;
           oInsercion.Execute;
-          oCodigos.Add(sArticulo);
+          oCodigos.AddOrSetValue(sArticulo, True);
+          Inc(Result.NumeroLineas);
         end;
         oDatos.Next;
       end;
-      for iCodigo := 0 to oCodigos.Count - 1 do
-        EncolarPrecioPrestaShop(
-          FConexion,
-          oCodigos[iCodigo],
-          AParametros.Usuario);
+      for sArticulo in oCodigos.Keys do
+        EncolarPrecioPrestaShop(FConexion, sArticulo, AParametros.Usuario);
       FConexion.Commit;
-      Result.NumeroLineas := oCodigos.Count;
       Result.NumeroArticulos := oCodigos.Count;
-      Result.CodigosArticulo := oCodigos.ToArray;
+      Result.CodigosArticulo := oCodigos.Keys.ToArray;
     except
       FConexion.Rollback;
       raise;

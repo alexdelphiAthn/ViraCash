@@ -670,6 +670,9 @@ begin
   lblVentas.AutoSize := True;
   lblVentas.Left := lblTituloVentas.BoundsRect.Right + iHueco;
   lblVentas.Top := lblTituloVentas.Top;
+
+  // FZ-ISSUE-2691: el título ya tiene el ancho de la traducción en negrita.
+  lblAnteriorImporte.Left := lblAnteriorTit.BoundsRect.Right + iHueco;
 end;
 
 procedure TfrmModalArqueo.ConfigurarAtajosPestanas;

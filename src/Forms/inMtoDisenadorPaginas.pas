@@ -44,6 +44,7 @@ type
     FAnfitriones, FClaves: TStringList;
     FCargando: Boolean;
     FSugerirNombreProyecto: Boolean;
+    FProyectoGuardado: Boolean;
     FVersion: Integer;
     FOcupados: TArray<string>;
     procedure ValidarNombre(const ANombre: string);
@@ -56,7 +57,8 @@ type
     // AOcupados: nombres de los demás elementos del proyecto.
     class function Ejecutar(AOwner: TComponent;
       Repo: TRepositorioPaginas; var Pagina: TPaginaExtension;
-      const AOcupados: TArray<string> = nil): Boolean; static;
+      const AOcupados: TArray<string> = nil;
+      AProyectoGuardado: Boolean = False): Boolean; static;
   end;
 
 function EditarPaginasExtension(Anfitrion: TfrmBase): Boolean;
@@ -87,7 +89,7 @@ end;
 
 class function TfrmDisenadorPaginas.Ejecutar(AOwner: TComponent;
   Repo: TRepositorioPaginas; var Pagina: TPaginaExtension;
-  const AOcupados: TArray<string>): Boolean;
+  const AOcupados: TArray<string>; AProyectoGuardado: Boolean): Boolean;
 var
   F: TfrmDisenadorPaginas;
 begin
@@ -97,6 +99,9 @@ begin
   try
     F.FRepo := Repo;
     F.FPagina := Pagina;
+    // FZ-ISSUE-2710. La página puede ser nueva en un proyecto ya guardado.
+    F.FProyectoGuardado := AProyectoGuardado or
+      ((Pagina.Version > 0) and (Pagina.Grupo <> ''));
     F.FOcupados := AOcupados;
     F.FAnfitriones := TStringList.Create;
     F.FClaves := TStringList.Create;
@@ -104,7 +109,14 @@ begin
       TraducirDatosPublicacion(F);
       // FormCreate de TfrmBase traduce el Caption por la jerarquía de
       // clases y, sin clave propia, deja 'frmBase' (FZ-ISSUE-2088).
-      if Trim(Pagina.Nombre) = '' then
+      if (Trim(Pagina.Nombre) = '') and
+        (AProyectoGuardado or (Length(AOcupados) > 0)) then
+      begin
+        F.Caption := TextoConsultoria('Añadir elemento…').TrimRight(['…', '.']);
+        if Trim(Pagina.Grupo) <> '' then
+          F.Caption := F.Caption + ' · ' + Pagina.Grupo;
+      end
+      else if Trim(Pagina.Nombre) = '' then
         F.Caption := TextoConsultoria('Nueva consultoría') + ' · ' +
           TextoConsultoria('Datos y publicación')
       else
@@ -204,14 +216,15 @@ begin
         P.Tipo := Tabla;
       FVersion := P.Version;
       edtNombre.Text := P.Nombre;
-      FSugerirNombreProyecto := (P.Version = 0) and (Trim(P.Grupo) = '');
+      FSugerirNombreProyecto := not FProyectoGuardado and
+        (P.Version = 0) and (Trim(P.Grupo) = '');
       if FSugerirNombreProyecto then
         edtGrupo.Text := P.Nombre
       else
         edtGrupo.Text := P.Grupo;
       // FZ-ISSUE-2412: lo que no se puede cambiar sale apagado y con el
-      // motivo debajo. El borrador sí admite otro nombre.
-      edtGrupo.Enabled := (P.Version = 0) or (P.Grupo = '');
+      // motivo debajo. Solo antes de guardar se puede cambiar de nombre.
+      edtGrupo.Enabled := not FProyectoGuardado;
       lblAvisoGrupo.Caption := SAvisoNombreProyectoGuardado;
       lblAvisoGrupo.Visible := not edtGrupo.Enabled;
       edtNombre.Enabled := not P.Publicada;
@@ -786,7 +799,8 @@ begin
   FPagina.AntesGuardar := cmbEvento.Text;
   FPagina.Selectores := cmbSelector.Text;
   FPagina.SoloOrigen := P.SoloOrigen;
-  FPagina.Grupo := Trim(edtGrupo.Text);
+  if not FProyectoGuardado then
+    FPagina.Grupo := Trim(edtGrupo.Text);
   FPagina.Nombre := P.Nombre;
   FPagina.Tipo := P.Tipo;
   FPagina.Origen := P.Origen;

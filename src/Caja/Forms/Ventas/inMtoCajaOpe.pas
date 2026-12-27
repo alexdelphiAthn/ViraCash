@@ -848,7 +848,8 @@ var
   Consulta: IResultadoConsultaCaja;
   Formulario: TfrmMtoSearch;
 begin
-  if not Assigned(FSubsanacion) and btnF6.Enabled then
+  if not Assigned(FSubsanacion) and btnF6.Enabled and
+     ParametrosCaja.GetBool('vgerDescuentos', True) then
   begin
     if tvLineasOpe.Controller.EditingController.IsEditing then
       tvLineasOpe.Controller.EditingController.HideEdit(True);
@@ -873,7 +874,8 @@ begin
         Trim(DatosCaja.cdsCabecera.FieldByName(
           'TARIFA_ARTICULO_CLIENTE_FAC').AsString), [loCaseInsensitive]);
       Formulario.ShowModal;
-      if Formulario.sFicha = 'S' then
+      if (Formulario.sFicha = 'S') and
+         ParametrosCaja.GetBool('vgerDescuentos', True) then
         AplicarTarifaCaja(Consulta.DataSet.FieldByName(
           'CODIGO_TAR').AsString);
     finally
@@ -6202,6 +6204,10 @@ begin
   // descuento de facto). Con descuentos denegados, el precio de tarifa
   // queda intocable.
   tvPrecioUni.Options.Editing := PermiteDescuentos;
+  // FZ-ISSUE-2738. Elegir otra tarifa manualmente también puede rebajar
+  // los artículos que se añadan después. La tarifa automática del cliente
+  // se sigue resolviendo aunque no se permita el cambio manual.
+  btnF6.Enabled := btnF6.Enabled and PermiteDescuentos;
   dbtvBusq.DataController.DataModeController.GridMode := True;
   dbtvBusq.DataController.DataModeController.SyncMode := False;
   dbtvBusq.DataController.Filter.AutoDataSetFilter := False;

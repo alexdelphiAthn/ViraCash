@@ -117,7 +117,9 @@ begin
         EncolarPrecioPrestaShop(Consulta.Connection,
           unqryArticulosTarifas.FieldByName('CODIGO_ART_ARTTAR').AsString,
           IdentidadSesion.Usuario);
-      unqryArticulosTarifas.Refresh;
+      // FZ-ISSUE-2693: SQLRefresh identifica la fila por su código
+      // único. Reabrir toda la tarifa seleccionaba el primer artículo.
+      unqryArticulosTarifas.RefreshRecord;
     finally
       Consulta.Free;
     end;
@@ -350,12 +352,61 @@ begin
     SameText(Trim(ACodigoAnterior), sTarifa);
 end;
 
+// FZ-ISSUE-2739. La vista de precios de Artículos descarta las tarifas
+// inactivas. Esta ficha debe conservar todas sus líneas, también cuando
+// se refresca un precio después de editarlo.
+const
+  SQL_PRECIOS_FICHA =
+    'SELECT P.*, T.NOMBRE_TAR_TAR, T.ESIMP_INCL_TAR, ' +
+    'CASE WHEN P.CODIGO_UNIDAD_ARTTAR <> '''' THEN P.CODIGO_UNICO_ARTTAR ' +
+    'END AS CODIGO_UNICO_TARIFA_SKU, ' +
+    'CASE WHEN P.CODIGO_UNIDAD_ARTTAR = '''' THEN P.CODIGO_UNICO_ARTTAR ' +
+    'END AS CODIGO_UNICO_TARIFA_PADRE, ' +
+    'IF(P.CODIGO_UNIDAD_ARTTAR = '''', ''PADRE'', ''ESPECIFICO_SKU'') ' +
+    'AS ORIGEN_PRECIO, COALESCE(P.PORCENTAJE_MARGEN_ARTTAR, ' +
+    'T.PORCENTAJE_MARGEN_TAR) AS PORCENTAJE_MARGEN_EFECTIVO, ' +
+    'COALESCE(P.VALOR_MULTIPLO_AJUSTE_ARTTAR, T.VALOR_MULTIPLO_AJUSTE_TAR) ' +
+    'AS VALOR_MULTIPLO_AJUSTE_EFECTIVO, COALESCE(P.VALOR_MENOS_AJUSTE_ARTTAR,' +
+    ' T.VALOR_MENOS_AJUSTE_TAR) AS VALOR_MENOS_AJUSTE_EFECTIVO, ' +
+    'A.DESCRIPCION_ART, A.TIPO_CANTIDAD_ART, A.ESVARIACION_ART, ' +
+    'A.TIPO_IVA_ART, I.CODIGO_ABREVIATURA_IVA_IVATIP AS TIPO_IVA_ARTICULO, ' +
+    'IF(EXISTS (SELECT 1 FROM fza_articulos_skus S ' +
+    'WHERE S.CODIGO_ART_SKU = P.CODIGO_ART_ARTTAR ' +
+    'AND S.ESACTIVO_SKU = ''S''),' +
+    ' ''S'', ''N'') AS TIENE_SKU, SKU.ESACTIVO_SKU, ' +
+    '(SELECT GROUP_CONCAT(V.AV ORDER BY V.ORDEN_AV SEPARATOR '' / '') ' +
+    'FROM fza_atributos_sku SA JOIN fza_atributos_valores V ' +
+    'ON V.ID_AV = SA.ID_AV_SA WHERE SA.CODIGO_UNIDAD_SKU_SA = ' +
+    'P.CODIGO_UNIDAD_ARTTAR) AS DESCRIPCION_SKU, ' +
+    'P.CODIGO_PRV_ARTTAR AS CODIGO_PRV_PRV, PR.RAZON_SOCIAL_PRV, ' +
+    'P.PRECIO_COSTE_ARTTAR AS PRECIO_ULT_COMPRA, ' +
+    'P.FECHA_ULT_COMPRA_ARTTAR AS FECHA_VALIDEZ, ' +
+    'A.CODIGO_FAM_ART, F.DESCRIPCION_FAM, ' +
+    '(SELECT COUNT(DISTINCT VA.ID_ATB_VA) FROM fza_articulos_skus SK ' +
+    'JOIN fza_variaciones_atributos VA ON VA.ID_VAR_VA = SK.CODIGO_VAR_SKU ' +
+    'WHERE SK.CODIGO_ART_SKU = P.CODIGO_ART_ARTTAR) AS NUM_ATRIBUTOS_REQ ' +
+    'FROM fza_articulos_tarifas P ' +
+    'JOIN fza_tarifas T USING (CODIGO_TAR_ARTTAR) ' +
+    'JOIN fza_articulos A ON A.CODIGO_ART_ART = P.CODIGO_ART_ARTTAR ' +
+    'LEFT JOIN fza_articulos_skus SKU ' +
+    'ON SKU.CODIGO_UNIDAD_SKU = P.CODIGO_UNIDAD_ARTTAR ' +
+    'AND P.CODIGO_UNIDAD_ARTTAR <> '''' ' +
+    'LEFT JOIN fza_proveedores PR ON PR.CODIGO_PRV_PRV = P.CODIGO_PRV_ARTTAR ' +
+    'LEFT JOIN fza_articulos_familias F ' +
+    'ON F.CODIGO_FAM_FAM = A.CODIGO_FAM_ART ' +
+    'LEFT JOIN fza_ivas_tipos I ON I.CODIGO_ABREVIATURA_IVA_IVATIP = ' +
+    'A.TIPO_IVA_ART ';
+
 procedure TdmTarifas.DataModuleCreate(Sender: TObject);
 begin
   inherited;
   unqryTablaG.OnDeleteError := ErrorBorradoTransaccional;
   unstrdprcContador.Connection := ConexionPrincipal;
   unqryArticulosTarifas.Connection := ConexionPrincipal;
+  unqryArticulosTarifas.SQL.Text := SQL_PRECIOS_FICHA +
+    'ORDER BY T.ORDEN_TAR, A.ORDEN_ART, P.CODIGO_UNIDAD_ARTTAR';
+  unqryArticulosTarifas.SQLRefresh.Text := SQL_PRECIOS_FICHA +
+    'WHERE P.CODIGO_UNICO_ARTTAR = :CODIGO_UNICO_ARTTAR';
   unqryArticulosTarifas.Open;
 end;
 

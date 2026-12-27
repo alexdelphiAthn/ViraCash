@@ -1419,7 +1419,7 @@ var
 begin
   bMostrar := ParametrosCaja.GetBool(PARAMETRO_MOSTRAR_CARNET_CLIENTE, False);
   mnuValeCarnetCaja.Visible := bMostrar and mnuMenuCaja.Visible and
-    PuedeAbrirMenu(mnuMenuCaja, False);
+    PuedeAbrirMenu(mnuValeCarnetCaja, False);
   mnuValeCarnetCaja.Enabled := mnuValeCarnetCaja.Visible;
   mnuCarnetConsultoria.Visible := bMostrar and mnuEditorPaginas.Visible;
   mnuCarnetConsultoria.Enabled := mnuCarnetConsultoria.Visible and
@@ -1431,7 +1431,7 @@ begin
   if Sender = mnuValeCarnetCaja then
   begin
     if mnuValeCarnetCaja.Visible and mnuMenuCaja.Visible and
-       PuedeAbrirMenu(mnuMenuCaja) then
+       PuedeAbrirMenu(mnuValeCarnetCaja) then
       EmitirValeCarnetConsultoria(ConexionPrincipal,
         ContextoSesion.Ubicacion.Empresa, True);
   end
@@ -1848,13 +1848,14 @@ begin
     Result := IdentidadSesion.GrupoRaiz = 'S'
   else
   begin
-    if AItem = mnuValeCarnetCaja then
-      AItem := mnuMenuCaja
-    else if AItem = mnuFacturacionEmpresasMayor then
+    if AItem = mnuFacturacionEmpresasMayor then
       AItem := mnuFacturasProforma;
     sCodigo := FComposicion.RegistroPantallas.CodigoMenu(AItem);
     Result := PuedeAccederPantalla(Permisos, sCodigo,
       FComposicion.RegistroPantallas.CallRegistrado(AItem));
+    // FZ-ISSUE-2690: el vale requiere su permiso y el del Menú de Caja.
+    if Result and (AItem = mnuValeCarnetCaja) then
+      Result := PuedeAbrirMenu(mnuMenuCaja, False);
     // Las dos calculadoras muestran costes y crean sesiones. El permiso
     // de su propio menú nunca sustituye al de consulta de sesiones.
     if Result and ((AItem = mnuCalculoTarifas) or

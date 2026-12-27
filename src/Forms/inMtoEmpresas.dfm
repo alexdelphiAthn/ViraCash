@@ -613,13 +613,13 @@
                       Caption = 'Fecha Aplicaci'#243'n desde'
                       DataBinding.FieldName = 'FECHA_DESDE_EMPRET'
                       PropertiesClassName = 'TcxDateEditProperties'
-                      Width = 151
+                      Width = 205
                     end
                     object cxgrdbclmntv1FECHA_HASTA_RETENCION: TcxGridDBColumn
                       Caption = 'Fecha Aplicaci'#243'n hasta'
                       DataBinding.FieldName = 'FECHA_HASTA_EMPRET'
                       PropertiesClassName = 'TcxDateEditProperties'
-                      Width = 150
+                      Width = 205
                     end
                     object cxgrdbclmntv1INSTANTEMODIF: TcxGridDBColumn
                       DataBinding.FieldName = 'INSTANTE_MODIF'

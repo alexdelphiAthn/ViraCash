@@ -107,7 +107,7 @@ type
 implementation
 
 uses
-  inLibBotonesDetalle,
+  inLibBotonesDetalle, inLibPermisosIntf,
   cxDataUtils, inLibWin, inLibShowMto, inLibFotos, inLibMsgArticulos;
 
 {$R *.dfm}
@@ -144,6 +144,9 @@ procedure TfrmMtoAtributosConjuntos.CrearTablaPrincipal;
 begin
   inherited;
   dmmAtributosConjuntos := tdmDataModule as TdmAtributosConjuntos;
+  // FZ-ISSUE-2704: los botones superiores también pueden iniciar una
+  // operación y guardar al cambiar de fila, sin pasar por Grabar.
+  ProtegerDetalles([dmmAtributosConjuntos.unqryConjuntoDetalle]);
   tvValores.DataController.DataSource   :=
                                         dmmAtributosConjuntos.dsConjuntoDetalle;
   tvArticulos.DataController.DataSource :=
@@ -183,7 +186,10 @@ begin
   // Un valor que usan SKU no se puede quitar: se avisa antes de pedir
   // confirmación, no después.
   else if AButtonIndex = NBDI_DELETE then
+  begin
+    ComprobarPermisoDetalle(apmBorrar);
     dmmAtributosConjuntos.ComprobarValorSinUso;
+  end;
 end;
 
 // Al insertar un valor el cursor va a la columna Valor, ya en edición.

@@ -18,6 +18,9 @@ interface
 uses
   inLibLicenciaAplicacion;
 
+const
+  PARAMETRO_TARIFA_VENTA_MAYOR = 'appTarifaVentaMayor';
+
 type
   TTipoParametro = (tpString, tpInteger, tpBoolean);
 

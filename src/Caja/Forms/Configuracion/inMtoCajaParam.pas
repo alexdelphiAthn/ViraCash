@@ -130,6 +130,7 @@ implementation
 
 uses
   inLibMensajesVcl, inLibInspectorSkin, System.Math,
+  inLibDesplegableRaton,
   StrUtils, inLibLayoutForm, inLibMsgCaja, inLibCajaParam, inLibPerfilesUsuarioIntf,
   inLibTrazabilidad, inLibPosicionFormulario, inLibPlantillasTicketTexto,
   inLibMsgConfiguracion;
@@ -202,6 +203,7 @@ begin
   FStrs  := TList<PString>.Create;
   FValoresOriginales := TDictionary<string, string>.Create;
   AplicarPintorSkin(JvInspector1, JvInspectorDotNETPainter1);
+  AsegurarAperturaConRaton(cmbGrupoUsuario);
   JvInspector1.OnItemValueChanging := ValidarNumero;
 end;
 
@@ -529,9 +531,9 @@ begin
             end
             else if SameText(Param.Nombre, 'vgerDefTarifa') then
             begin
-              // Única definición de la tarifa por defecto del sistema.
-              ItemCombo.Flags := ItemCombo.Flags + [iifValueList,
-                                                         iifAllowNonListValues];
+              // También sirve de respaldo para venta mayor.
+              ItemCombo.Flags := ItemCombo.Flags + [iifValueList] -
+                [iifAllowNonListValues];
               ItemCombo.OnGetValueList := GetTarifasList;
             end
             else if SameText(Param.Nombre, cParametroGrupoEdicionTicket) then
@@ -739,6 +741,14 @@ begin
             CaducidadActiva := SameText(ValorAGuardar, 'True');
           if CambioReal then
           begin
+            // La tarifa pudo cambiar desde que se desplegó la lista.
+            if SameText(ParamItem.Name, 'vgerDefTarifa') and
+               not MatchText(ValorAGuardar,
+                 FRepositorioPersistencia.ListarTarifas(True)) then
+            begin
+              ShowMessage_fza(SErrorTarifaCajaNoDisponible);
+              Abort;
+            end;
             if SameText(ParamItem.Name, 'vgerDiasCaducidadVale') then
               CambioDias := True;
             if Assigned(ParamItem.Data) and
@@ -894,7 +904,7 @@ var
   Tarifa: string;
 begin
   Strings.Clear;
-  Tarifas := FRepositorioPersistencia.ListarTarifas;
+  Tarifas := FRepositorioPersistencia.ListarTarifas(True);
   for Tarifa in Tarifas do
   begin
     Strings.Add(Tarifa);

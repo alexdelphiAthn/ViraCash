@@ -355,7 +355,9 @@ begin
     Agregar('      ON P.SERIE_PEDC = A.SERIE_PED_ALBC');
     Agregar('     AND P.NUMERO_PEDC = A.NUMERO_PED_ALBC');
     Agregar('    LEFT JOIN fza_propiedades_valores TP');
-    Agregar('      ON TP.ID_PV_ARTPROP = P.ID_PV_TEMPORADA_PEDC');
+    // FZ-ISSUE-2712. Misma prioridad que vi_albaranes_compra.
+    Agregar('      ON TP.ID_PV_ARTPROP = COALESCE(A.ID_PV_TEMPORADA_ALBC,');
+    Agregar('                                      P.ID_PV_TEMPORADA_PEDC)');
     Agregar('     AND TP.ID_PROP_PV = ''TEMPORADA''');
     Agregar('    LEFT JOIN (');
     Agregar('      SELECT SD.TIPO_DOC_SESDOC, SD.SERIE_SESDOC,');
@@ -452,7 +454,8 @@ begin
     Agregar('          ON P.SERIE_PEDC = A.SERIE_PED_ALBC');
     Agregar('         AND P.NUMERO_PEDC = A.NUMERO_PED_ALBC');
     Agregar('        LEFT JOIN fza_propiedades_valores TP');
-    Agregar('          ON TP.ID_PV_ARTPROP = P.ID_PV_TEMPORADA_PEDC');
+    Agregar('          ON TP.ID_PV_ARTPROP = COALESCE(');
+    Agregar('               A.ID_PV_TEMPORADA_ALBC, P.ID_PV_TEMPORADA_PEDC)');
     Agregar('         AND TP.ID_PROP_PV = ''TEMPORADA''');
     Agregar('        LEFT JOIN (');
     Agregar('          SELECT SD.TIPO_DOC_SESDOC, SD.SERIE_SESDOC,');
@@ -561,7 +564,8 @@ begin
     Agregar('          ON PA.SERIE_PEDC = A.SERIE_PED_ALBC');
     Agregar('         AND PA.NUMERO_PEDC = A.NUMERO_PED_ALBC');
     Agregar('        LEFT JOIN fza_propiedades_valores TPA');
-    Agregar('          ON TPA.ID_PV_ARTPROP = PA.ID_PV_TEMPORADA_PEDC');
+    Agregar('          ON TPA.ID_PV_ARTPROP = COALESCE(');
+    Agregar('               A.ID_PV_TEMPORADA_ALBC, PA.ID_PV_TEMPORADA_PEDC)');
     Agregar('         AND TPA.ID_PROP_PV = ''TEMPORADA''');
     Agregar('        LEFT JOIN (');
     Agregar('          SELECT SD.TIPO_DOC_SESDOC, SD.SERIE_SESDOC,');

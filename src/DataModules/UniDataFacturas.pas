@@ -244,7 +244,8 @@ public
     procedure GuardarFacturaPendiente;
     procedure RecalcularDescuentosDocumento;
     function FormaPagoDefault:String;
-    function TarifaDefault:string;
+    function TarifaDefault: string;
+    procedure ActualizarImpuestosTarifaCabecera;
     function BuscarCliente(const ACodigo: string): Boolean;
     procedure AsignarIVA(s:string; unqryT:TUniQuery);
     function GetCodigoGrupoIVAAGricola:String;
@@ -671,6 +672,13 @@ begin
                 '   AND EMPRESA_CON = :EMPRESA) candidatas ' +
     'WHERE NOT EXISTS (' + SQLSeriesEnOtraEmpresa(
       'candidatas.SERIE_CON', ':EMPRESA', '''FC''', '''-''') + ') ' +
+    // FZ-ISSUE-2683: los contadores activos también incluyen históricos.
+    // Filtrar tras la unión admite tanto 2026.A1 como A1.2026 y conserva
+    // las series que no llevan un ejercicio explícito.
+    'AND (candidatas.SERIE_CON NOT REGEXP ' +
+    '  ''(^|[./_ -])(19[0-9]{2}|2[0-9]{3})([./_ -]|$)'' ' +
+    '  OR candidatas.SERIE_CON REGEXP CONCAT(' +
+    '    ''(^|[./_ -])'', YEAR(:FECHA), ''([./_ -]|$)'')) ' +
     // La primera es la que se propone: la del cliente; después, las que
     // tienen contador activo, y de esas la del almacén de la sesión.
     'ORDER BY EXISTS (SELECT 1 FROM vi_clientes ' +
@@ -983,18 +991,8 @@ begin
     unqryTablaG.FieldByName(
       'TARIFA_ARTICULO_CLIENTE_FAC').AsString := TarifaDefault;
   end;
-  if (unqryTablaG.State = dsInsert) and
-     (unqryTablaG.FieldByName(
-       'TARIFA_ARTICULO_CLIENTE_FAC').AsString <> '') then
-  begin
-    unqryTarifas.Locate(
-      'CODIGO_TAR_ARTTAR',
-      unqryTablaG.FieldByName(
-        'TARIFA_ARTICULO_CLIENTE_FAC').AsString, []);
-    unqryTablaG.FieldByName(
-      'ESIMP_INCL_TARIFA_CLIENTE_FAC').AsString :=
-      unqryTarifas.FieldByName('ESIMP_INCL_TAR').AsString;
-  end;
+  if unqryTablaG.State = dsInsert then
+    ActualizarImpuestosTarifaCabecera;
   // La factura normal propone el vendedor asignado al cliente; en la
   // simplificada ese campo es el cajero que cerró el ticket.
   if SameText(FTipoFacturaDefecto, 'NORMAL') then
@@ -1726,6 +1724,23 @@ end;
 function TdmFacturas.TarifaDefault: string;
 begin
   Result := ParametrosCaja.TarifaDefecto;
+  if SameText(FTipoFacturaDefecto, 'NORMAL') then
+    Result := TarifaInicialVentaMayor(ParametrosApp, unqryTarifas, Result);
+end;
+
+procedure TdmFacturas.ActualizarImpuestosTarifaCabecera;
+var
+  Tarifa: string;
+  Impuestos: TField;
+begin
+  Tarifa := Trim(unqryTablaG.FieldByName(
+    'TARIFA_ARTICULO_CLIENTE_FAC').AsString);
+  Impuestos := unqryTablaG.FieldByName('ESIMP_INCL_TARIFA_CLIENTE_FAC');
+  if (Tarifa <> '') and
+     unqryTarifas.Locate('CODIGO_TAR_ARTTAR', Tarifa, []) then
+    Impuestos.AsString := unqryTarifas.FieldByName('ESIMP_INCL_TAR').AsString
+  else
+    Impuestos.Clear;
 end;
 
 procedure TdmFacturas.GuardarParametrosEDocFactura(ADataSet: TDataSet);
@@ -2297,7 +2312,8 @@ var
     Result := unqryTablaG.FindField(Nombre);
   end;
 begin
-  inherited;
+  try
+    inherited;
     AplicarValoresPorDefecto(ConexionEscritura, unqryTablaG, 'fza_facturas');
     // UniDAC valida este campo antes del INSERT, donde la base aplica el 0.
     RevisionEfectos := FindField('REVISION_EFECTOS_FAC');
@@ -2307,8 +2323,7 @@ begin
 //    FieldByName('CODIGO_CLI_FAC').AsString := '0';
 //    FieldByName('CODIGO_EMP_FAC').AsString := '0';
     FieldByName('TARIFA_ARTICULO_CLIENTE_FAC').AsString := TarifaDefault;
-    FieldByName('ESIMP_INCL_TARIFA_CLIENTE_FAC').AsString :=
-                         unqryTarifas.FieldByName('ESIMP_INCL_TAR').AsString;
+    ActualizarImpuestosTarifaCabecera;
     FieldByName('FECHA_FAC').AsDateTime := Trunc(Now);
     FieldByName('FORMA_PAGO_FAC').AsString := FormaPagoDefault;
     FieldByName('ESCONSOLIDADA_FAC').AsString := 'N';
@@ -2333,17 +2348,25 @@ begin
     // no invoca botones de la UI directamente).
     if Assigned(FOnNuevaFactura) then
       FOnNuevaFactura(Self);
-  RefrescarAlmacenes(FieldByName('CODIGO_EMP_FAC').AsString);
-  if SameText(FieldByName('TIPO_FAC').AsString, 'NORMAL') and
-    (Trim(UbicacionSesion.Almacen) <> '') and unqryAlmacenesFac.Active and
-    unqryAlmacenesFac.Locate('CODIGO_ALM_ALM', UbicacionSesion.Almacen, []) then
-    FieldByName('CODIGO_ALM_FAC').AsString := UbicacionSesion.Almacen;
+    RefrescarAlmacenes(FieldByName('CODIGO_EMP_FAC').AsString);
+    if SameText(FieldByName('TIPO_FAC').AsString, 'NORMAL') and
+       (Trim(UbicacionSesion.Almacen) <> '') and unqryAlmacenesFac.Active and
+       unqryAlmacenesFac.Locate('CODIGO_ALM_ALM',
+         UbicacionSesion.Almacen, []) then
+      FieldByName('CODIGO_ALM_FAC').AsString := UbicacionSesion.Almacen;
     // Empresa sin almacenes activos (instalacion de solo servicios): la
     // factura no puede mover stock y el check nace desmarcado, dejando
     // el almacen como opcional.
     if (FindField('ESMUEVE_STOCK_FAC') <> nil) and
        unqryAlmacenesFac.Active and unqryAlmacenesFac.IsEmpty then
       FieldByName('ESMUEVE_STOCK_FAC').AsString := 'N';
+  except
+    // FZ-ISSUE-2688: AfterInsert ya está en dsInsert. Si falla la tarifa
+    // u otro valor inicial, no dejar una cabecera incompleta editable.
+    if DataSet.State = dsInsert then
+      DataSet.Cancel;
+    raise;
+  end;
 end;
 
 procedure TdmFacturas.unqryLinFacBeforeEdit(DataSet: TDataSet);

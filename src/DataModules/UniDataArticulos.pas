@@ -105,6 +105,7 @@ type
     procedure unqryTablaGAfterDelete(DataSet: TDataSet);
     procedure unqryTablaGAfterPost(DataSet: TDataSet);
     procedure unqryProveedoresArticulosBeforePost(DataSet: TDataSet);
+    procedure unqryTarifasArticulosAfterOpen(DataSet: TDataSet);
     procedure unqryTarifasArticulosBeforePost(DataSet: TDataSet);
     procedure unqryTarifasArticulosAfterPost(DataSet: TDataSet);
     procedure unqryTarifasArticulosBeforeDelete(DataSet: TDataSet);
@@ -173,7 +174,6 @@ type
       const ACodigoArticulo, ADescripcionArticulo: string;
       AEstabaMarcado, AQuedaMarcado: Boolean);
     procedure ValidarCambioMarcaWeb(ADataSet: TDataSet);
-    procedure QuitarEscribiblesVista;
     procedure ActualizarSkuActivo(const aSku, aActivo: string);
     procedure UpsertCosteSku(const aSku: string;
                              aPrecioField, aFechaField: TField);
@@ -1765,9 +1765,6 @@ begin
   finally
     unqryStockArticulos.AfterScroll := saveAfterScroll;
   end;
-  // QuitarEscribiblesVista necesita unqryTarifasArticulos abierto; ahora
-  // que la abrimos perezosamente, esa rutina se llama desde
-  // AsegurarTarifasAbiertas tras el primer Open.
   RegistroLog.RegistrarRendimiento(TAG, 'TOTAL', sw.ElapsedMilliseconds);
 end;
 
@@ -1788,7 +1785,6 @@ begin
     sw := TStopwatch.StartNew;
     try
       unqryTarifasArticulos.Open;
-      QuitarEscribiblesVista;
       RegistroLog.RegistrarRendimiento(
         'Articulos.Lazy', 'unqryTarifasArticulos OK',
         sw.ElapsedMilliseconds);
@@ -1819,7 +1815,7 @@ begin
   end;
 end;
 
-procedure TdmArticulos.QuitarEscribiblesVista;
+procedure TdmArticulos.unqryTarifasArticulosAfterOpen(DataSet: TDataSet);
 const
   // Únicas columnas que pertenecen realmente a fza_articulos_tarifas
   CamposEscribibles: array[0..17] of string = (
@@ -1848,11 +1844,11 @@ var
   i: Integer;
 begin
   inherited;
-  if not unqryTarifasArticulos.Active then
-    unqryTarifasArticulos.Open;
-  for i := 0 to unqryTarifasArticulos.Fields.Count - 1 do
-    if not EsEscribible(unqryTarifasArticulos.Fields[i].FieldName) then
-      unqryTarifasArticulos.Fields[i].Required := False;
+  // FZ-ISSUE-2724. Al cambiar de artículo se recrean los campos de la
+  // vista. El alta no debe exigir valores calculados como ORIGEN_PRECIO.
+  for i := 0 to DataSet.Fields.Count - 1 do
+    if not EsEscribible(DataSet.Fields[i].FieldName) then
+      DataSet.Fields[i].Required := False;
 end;
 
 procedure TdmArticulos.FillTarifas(lst: TcxListView);

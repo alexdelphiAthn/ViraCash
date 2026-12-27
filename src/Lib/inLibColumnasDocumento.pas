@@ -21,7 +21,7 @@ unit inLibColumnasDocumento;
 interface
 
 uses
-  System.Classes, Vcl.Forms, Data.DB, Uni, cxEdit,
+  System.Classes, Vcl.Forms, Vcl.Controls, Data.DB, Uni, cxEdit,
   cxGridCustomTableView, cxGridDBTableView, inLibContextoSesionIntf,
   inLibColumnasSkuIntf, inLibGridTallasInline, inLibGridPivoteCompra,
   inLibGridPivoteVenta, inLibAnfitrionDatosIntf, inLibLogIntf,
@@ -140,6 +140,8 @@ procedure ConfirmarLineaDocumento(AVista: TcxGridDBTableView);
 // horizontales el alta la abre el pivote sobre su vista.
 procedure AnadirLineaDocumento(ALineas: TDataSet;
   const AModoEntrada: IModoEntradaGrid);
+function DescartarAltaTallasDocumento(ARejilla: TWinControl;
+  const AModoEntrada: IModoEntradaGrid): Boolean;
 // Botón «Borrar línea»: pide confirmación con APregunta y borra la línea
 // actual. En tallas horizontales la fila es un grupo con una línea real
 // por talla y se borran todas a través del pivote.
@@ -243,7 +245,7 @@ implementation
 
 uses
   System.SysUtils, System.StrUtils, System.Math, System.UITypes,
-  Winapi.Windows, Vcl.Graphics, Vcl.Controls, Vcl.Dialogs,
+  Winapi.Windows, Vcl.Graphics, Vcl.Dialogs, inLibEnterComoTabDesplegables,
   inLibMensajesVcl,
   cxDataStorage, cxButtonEdit, cxDropDownEdit, cxLookupEdit,
   cxDBLookupComboBox, cxLookupDBGrid,
@@ -718,6 +720,22 @@ begin
         oDataSet.Cancel;
     end;
   end;
+end;
+
+// Escape llega primero por el atajo del principal en SDI y en pestañas.
+// Limitar el descarte al alta enfocada y respetar los desplegables.
+function DescartarAltaTallasDocumento(ARejilla: TWinControl;
+  const AModoEntrada: IModoEntradaGrid): Boolean;
+var
+  Control: TWinControl;
+  Pivote: IPivoteVentaAnadirLinea;
+begin
+  Control := Screen.ActiveControl;
+  Result := Assigned(ARejilla) and Assigned(Control) and
+    ((Control = ARejilla) or ARejilla.ContainsControl(Control)) and
+    not EsDesplegableAbierto(Control) and
+    Supports(AModoEntrada, IPivoteVentaAnadirLinea, Pivote) and
+    Pivote.DescartarAltaActual;
 end;
 
 procedure AnadirLineaDocumento(ALineas: TDataSet;

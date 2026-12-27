@@ -79,6 +79,7 @@ type
     // Abre la fila en blanco de alta con el editor de artículo.
     procedure AnadirLineaNueva;
     procedure CancelarEdicionPendiente;
+    function DescartarAltaActual: Boolean;
   end;
 
   // Cantidades que no se pueden grabar hasta completar la cabecera. El host
@@ -125,6 +126,9 @@ type
     // Compras: conserva los costes por talla dentro del mismo color.
     AgruparSinPrecio      : Boolean;
     AgruparPorAlmacen     : Boolean;
+    // Recepción por tallas. Solo los documentos que los configuren.
+    CampoLote             : string;
+    CampoCaducidad        : string;
     // Rotulo de la banda de servicio ('A albaranar' por defecto;
     // pedidos de compra la rotulan 'A recibir').
     TextoBandaAAlbaranar  : string;
@@ -242,6 +246,7 @@ type
     FPreciosEscritos  : TList<string>;
     // Línea provisional borrada -> la que ocupa su sitio, hasta recargar.
     FLineasSustituidas: TDictionary<string, string>;
+    FAltaSinUnidades: string;
     function ClaveDocumento: string;
     function ClavePrecioEscrito(const ALinea: string): string;
     procedure AnotarPrecioEscrito(const ALinea: string);
@@ -252,6 +257,9 @@ type
     function CdsLineas: TDataSet;
     function CampoTexto(ADs: TDataSet; const ACampo: string): string;
     function CampoFloat(ADs: TDataSet; const ACampo: string): Double;
+    function LeerLote(ADs: TDataSet): TLotePivoteVenta;
+    function EsCampoLote(const ACampo: string): Boolean;
+    procedure AplicarLote(ADs: TDataSet; const ALote: TLotePivoteVenta);
     procedure PonerTexto(ADs: TDataSet; const ACampo,
                          AValor: string);
     function CantidadServicio(ADs: TDataSet): Double;
@@ -274,7 +282,7 @@ type
     // unidades en la talla de ASku. Deja el cursor en ella.
     function LocalizarFilaArticulo(const AArticulo, ASku: string;
       APrecio: Double; ATienePrecio: Boolean;
-      out ALinea: string): Boolean;
+      const ALote: TLotePivoteVenta; out ALinea: string): Boolean;
     function ResolverSkuCelda(AClave: Int64;
                               out ASku: string): Boolean;
     // Precio de las líneas reales de la fila ALineaBase. False si la
@@ -345,6 +353,7 @@ type
     function BorrarGrupoActual: Integer;
     procedure AnadirLineaNueva;
     procedure CancelarEdicionPendiente;
+    function DescartarAltaActual: Boolean;
     procedure ConfirmarCantidadesEnEspera;
     procedure DescartarCantidadesEnEspera;
     function HayCantidadesEnEspera: Boolean;
@@ -576,6 +585,33 @@ begin
   end;
 end;
 
+function TGridPivoteVenta.EsCampoLote(const ACampo: string): Boolean;
+begin
+  Result := (ACampo <> '') and (SameText(ACampo, FCfg.CampoLote) or
+    SameText(ACampo, FCfg.CampoCaducidad));
+end;
+
+function TGridPivoteVenta.LeerLote(ADs: TDataSet): TLotePivoteVenta;
+begin
+  Result := Default(TLotePivoteVenta);
+  if FCfg.CampoLote <> '' then
+  begin
+    Result.Codigo := CampoTexto(ADs, FCfg.CampoLote);
+    if (FCfg.CampoCaducidad <> '') and
+       Assigned(ADs.FindField(FCfg.CampoCaducidad)) then
+      Result.Caducidad := ADs.FieldByName(FCfg.CampoCaducidad).AsDateTime;
+  end;
+end;
+
+procedure TGridPivoteVenta.AplicarLote(ADs: TDataSet;
+  const ALote: TLotePivoteVenta);
+begin
+  if ALote.Codigo <> '' then
+    PonerTexto(ADs, FCfg.CampoLote, ALote.Codigo);
+  if ALote.Caducidad <> 0 then
+    ADs.FieldByName(FCfg.CampoCaducidad).AsDateTime := ALote.Caducidad;
+end;
+
 function TGridPivoteVenta.CantidadServicio(ADs: TDataSet): Double;
 begin
   if Assigned(FCfg.LeerCantidadServicio) then
@@ -755,6 +791,7 @@ begin
             CampoFloat(oDs, FCfg.FieldCantidadEntregada);
           oDatos.AAlbaranar := CantidadServicio(oDs);
           oDatos.Almacen := CampoTexto(oDs, FCfg.FieldAlmacen);
+          oDatos.Lote := LeerLote(oDs);
           if FModelo.RegistrarLinea(oDatos, iLineaRepr,
                                     bGrupoNuevo) then
             if bGrupoNuevo and Assigned(FConfig.RegistroLog) then
@@ -849,7 +886,7 @@ end;
 
 function TGridPivoteVenta.LocalizarFilaArticulo(
   const AArticulo, ASku: string; APrecio: Double; ATienePrecio: Boolean;
-  out ALinea: string): Boolean;
+  const ALote: TLotePivoteVenta; out ALinea: string): Boolean;
 var
   oCampos: TCamposEntradaLineaPivote;
   oInfo: TInfoSkuPivoteVenta;
@@ -868,6 +905,8 @@ begin
     if (ALinea = '') and FModelo.Grupo(iBase, oGrupo) and
        SameText(oGrupo.Articulo, AArticulo) and
        (oGrupo.ColorAv = oInfo.ColorAv) and
+       SameText(oGrupo.Lote.Codigo, ALote.Codigo) and
+       (oGrupo.Lote.Caducidad = ALote.Caducidad) and
        SameText(oGrupo.PestanaTexto, oInfo.PestanaTexto) and
        (FCfg.AgruparSinPrecio or (not ATienePrecio) or
         (Abs(oGrupo.Precio - APrecio) < 0.005)) then
@@ -1023,6 +1062,7 @@ begin
     begin
       ADs.Delete;
       FLineasSustituidas.AddOrSetValue(sLinea, ALineaNueva);
+      FPresentacion.SustituirLinea(sLinea, ALineaNueva);
     end;
 end;
 
@@ -1066,6 +1106,7 @@ begin
         // El callback del documento puede hacer Post. La identidad SKU y
         // sus campos obligatorios deben existir antes de cederle el control.
         PrepararLineaSku(oDs, '', sSku);
+        AplicarLote(oDs, oGrupo.Lote);
         if Assigned(FCfg.OnCrearLineaSku) then
           FCfg.OnCrearLineaSku(sSku);
         if not (oDs.State in dsEditModes) then
@@ -1257,6 +1298,8 @@ begin
   if Result and not FEstado.GuardandoCantidad then
   begin
     Result := GrabarCantidadCelda(AClave, AValor, ABanda);
+    if Result and (AValor > 0) then
+      FAltaSinUnidades := '';
     if ABanda = bpvPedida then
     begin
       FModelo.QuitarDeEspera(AClave);
@@ -1410,6 +1453,42 @@ begin
     RecargarYPublicar;
 end;
 
+function TGridPivoteVenta.DescartarAltaActual: Boolean;
+var
+  Base: Integer;
+  Lineas: TArray<string>;
+  Ds: TDataSet;
+begin
+  Base := FPresentacion.LineaBaseFocada;
+  // FZ-ISSUE-2721. La primera fila 0000 también aparece sin pulsar
+  // Añadir. Al salir del editor se volvería a validar el código rechazado.
+  Result := (Base = 0) and (FPresentacion.AltaPendiente or
+    FPresentacion.HayArticuloProvisional);
+  // Esc solo descarta la fila 0000 o la última fila de color recién
+  // abierta. Nunca elimina otras tallas ni cantidades pendientes.
+  if (Base > 0) and (FAltaSinUnidades <> '') and
+     not FModelo.HayEnEspera then
+  begin
+    Lineas := FModelo.LineasRealesDeGrupo(Base);
+    Ds := CdsLineas;
+    Result := (Length(Lineas) = 1) and Assigned(Ds) and
+      (Ds.State = dsBrowse) and
+      (ClaveDocumento + Lineas[0] = FAltaSinUnidades) and
+      (CampoTexto(Ds, FCfg.FieldLinea) = Lineas[0]) and
+      (CampoFloat(Ds, FCfg.FieldCantidadPedida) = 0);
+  end;
+  if Result then
+  begin
+    FConfig.View.Controller.EditingController.HideEdit(False);
+    if Base > 0 then
+      BorrarLineasGrupo(Base)
+    else
+      FPresentacion.FinalizarAlta;
+    FAltaSinUnidades := '';
+    RecargarYPublicar;
+  end;
+end;
+
 procedure TGridPivoteVenta.CancelarEdicionPendiente;
 begin
   FModelo.VaciarEspera;
@@ -1419,6 +1498,7 @@ end;
 
 procedure TGridPivoteVenta.AnadirLineaNueva;
 begin
+  FAltaSinUnidades := '';
   FPresentacion.IniciarAltaLinea;
 end;
 
@@ -1726,6 +1806,8 @@ var
   rEnEspera, rPrecio: Double;
   bPrecio, bLineaVacia, bSeguir, bSemillaHorizontal: Boolean;
   bLineaPropia, bFilaRepetida: Boolean;
+  LoteAlta: TLotePivoteVenta;
+  Vista: TDataSet;
 begin
   Result := False;
   FEstado.EntradaCancelada := False;
@@ -1774,16 +1856,27 @@ begin
           bPrecio := True;
         end;
         oDs := CdsLineas;
+        // FZ-ISSUE-2692: la fila 0000 solo existe en la copia visual.
+        // Leerla antes de cambiar de registro en las líneas reales.
+        LoteAlta := Default(TLotePivoteVenta);
+        if (FCfg.CampoLote <> '') and Assigned(FConfig.View) then
+        begin
+          Vista := FConfig.View.DataController.DataSet;
+          if Assigned(Vista) and Vista.Active and
+             (CampoTexto(Vista, FCfg.FieldLinea) = '0000') then
+            LoteAlta := LeerLote(Vista);
+        end;
         rEnEspera := 0;
         bLineaPropia := FCfg.AnadirLineaNoAcumula and
-          FPresentacion.AltaPendiente and (not bSemillaHorizontal);
+          FPresentacion.AltaPendiente and
+          (not bSemillaHorizontal or (FCfg.CampoLote <> ''));
         // FZ-ISSUE-2611: la fila nueva desaparecía sin decir que el
         // artículo ya tiene la suya.
         bFilaRepetida := bSemillaHorizontal and
           FPresentacion.AltaPendiente and
           (not (oDs.State in dsEditModes)) and
           LocalizarFilaArticulo(oRes.CodigoArticulo, sSku, rPrecio,
-            bPrecio, sLinea);
+            bPrecio, LoteAlta, sLinea);
         try
           if (not bFilaRepetida) and (not bLineaPropia) and
              LocalizarLineaSku(sSku, rPrecio, bPrecio, sLinea) then
@@ -1812,6 +1905,7 @@ begin
               // Algunos hosts completan y publican la linea dentro del
               // callback; los campos requeridos deben preceder a ese Post.
               PrepararLineaSku(oDs, oRes.CodigoArticulo, sSku);
+              AplicarLote(oDs, LoteAlta);
               FCfg.OnCrearLineaSku(sSku);
               if oDs.State in dsEditModes then
               begin
@@ -1825,6 +1919,12 @@ begin
                   PonerFloat(oDs, FCfg.FieldCantidadAAlbaranar, 0);
                 end;
                 oDs.Post;
+                // También el pedido sin lotes tiene una fila de color
+                // provisional. Solo se marca la que acabamos de crear.
+                if bSemillaHorizontal and
+                   (CampoFloat(oDs, FCfg.FieldCantidadPedida) = 0) then
+                  FAltaSinUnidades := ClaveDocumento +
+                    CampoTexto(oDs, FCfg.FieldLinea);
               end;
             end;
           end;
@@ -1840,18 +1940,32 @@ begin
             sAviso := E.Message;
             rEnEspera := DejarLineaACero(oDs, sLinea);
           end;
+          on E: ECampoObligatorioBBDD do
+          begin
+            // SKU directo sin lote. Conservar la fila visual para
+            // completarla, sin dejar el alta real atascada en Post.
+            if not EsCampoLote(E.NombreCampo) or (oDs.State <> dsInsert) then
+              raise;
+            oDs.Cancel;
+            FEstado.EntradaCancelada := True;
+            bSeguir := False;
+            ShowMessageDiferido_fza(E.Message);
+          end;
         end;
-        FPresentacion.FinalizarAlta;
-        RecargarYPublicar;
-        if rEnEspera > 0 then
-          DejarLineaEnEspera(sLinea, rEnEspera, sAviso);
-        if bFilaRepetida then
+        if bSeguir then
         begin
-          FPresentacion.EnfocarLineaReal(sLinea);
-          ShowMessageDiferido_fza(Format(SAvisoArticuloYaEnTallasHorizontal,
-            [oRes.CodigoArticulo, sLinea]));
+          FPresentacion.FinalizarAlta;
+          RecargarYPublicar;
+          if rEnEspera > 0 then
+            DejarLineaEnEspera(sLinea, rEnEspera, sAviso);
+          if bFilaRepetida then
+          begin
+            FPresentacion.EnfocarLineaReal(sLinea);
+            ShowMessageDiferido_fza(Format(SAvisoArticuloYaEnTallasHorizontal,
+              [oRes.CodigoArticulo, sLinea]));
+          end;
+          Result := True;
         end;
-        Result := True;
       end;
     end
     else if AAvisarSiFalta then
@@ -1888,6 +2002,15 @@ begin
              (ABanda <> bpvPedida) then
             raise;
           DejarEnEspera(AClave, AValor, E.Message);
+        end;
+        on E: ECampoObligatorioBBDD do
+        begin
+          // Recuperar la cantidad anterior para poder ir a la columna
+          // que falta sin que el cambio de foco vuelva a intentar el Post.
+          if not EsCampoLote(E.NombreCampo) then
+            raise;
+          ShowMessageDiferido_fza(E.Message);
+          Result := False;
         end;
       end;
     end;

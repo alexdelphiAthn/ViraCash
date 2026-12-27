@@ -634,6 +634,14 @@ begin
     @inLibMsgArticulos.
       SErrorInventarioSinSerie);
   ARegistrar(
+    'inLibMsgArticulos.SErrorPeriodoTarifaSinCalcular',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SErrorPeriodoTarifaSinCalcular);
+  ARegistrar(
+    'inLibMsgArticulos.SErrorPeriodoTarifaSinCalcularPlural',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SErrorPeriodoTarifaSinCalcularPlural);
+  ARegistrar(
     'inLibMsgArticulos.' +
     'SPreguntaAplicarTarifaPreciosCero',
     'src/Lib/inLibMsgArticulos.pas',
@@ -17522,6 +17530,46 @@ begin
     @inLibMsgArticulos.
       SErrorArticuloNoSeleccionadoBuscarSkusAlbaranVenta);
   ARegistrar(
+    'inLibMsgArticulos.SColDevolucionAlbaran',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SColDevolucionAlbaran);
+  ARegistrar(
+    'inLibMsgArticulos.SColDevolucionPrecio',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SColDevolucionPrecio);
+  ARegistrar(
+    'inLibMsgArticulos.SColDevolucionCaducidad',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SColDevolucionCaducidad);
+  ARegistrar(
+    'inLibMsgArticulos.SColDevolucionVendidas',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SColDevolucionVendidas);
+  ARegistrar(
+    'inLibMsgArticulos.SColDevolucionDevueltas',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SColDevolucionDevueltas);
+  ARegistrar(
+    'inLibMsgArticulos.SColDevolucionPendientes',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SColDevolucionPendientes);
+  ARegistrar(
+    'inLibMsgArticulos.SPreguntaExcesoDevolucion',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SPreguntaExcesoDevolucion);
+  ARegistrar(
+    'inLibMsgArticulos.SPreguntaPrecioDevolucionAlbaran',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SPreguntaPrecioDevolucionAlbaran);
+  ARegistrar(
+    'inLibMsgArticulos.STituloLotesVendidosAlbaran',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.STituloLotesVendidosAlbaran);
+  ARegistrar(
+    'inLibMsgArticulos.SAvisoSinLotesVendidosAlbaran',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SAvisoSinLotesVendidosAlbaran);
+  ARegistrar(
     'inLibMsgArticulos.' +
     'SPreguntaGrabarAlbaranVentaCantidadCero',
     'src/Lib/inLibMsgArticulos.pas',
@@ -18949,6 +18997,42 @@ begin
     'src/Lib/inLibMsgArticulos.pas',
     @inLibMsgArticulos.
       SErrorTarifasAddBlockCoincidentes);
+  ARegistrar(
+    'inLibMsgArticulos.SErrorIvaCopiaTarifa',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SErrorIvaCopiaTarifa);
+  ARegistrar(
+    'inLibMsgArticulos.SLineasVistaPreviaTarifa',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SLineasVistaPreviaTarifa);
+  ARegistrar(
+    'inLibMsgArticulos.SPreguntaCopiarPrecioTarifa',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SPreguntaCopiarPrecioTarifa);
+  ARegistrar(
+    'inLibMsgArticulos.SPreguntaCopiarPreciosTarifa',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SPreguntaCopiarPreciosTarifa);
+  ARegistrar(
+    'inLibMsgArticulos.SInfoConservarDescuentoTarifa',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SInfoConservarDescuentoTarifa);
+  ARegistrar(
+    'inLibMsgArticulos.SInfoReemplazarDescuentoTarifa',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SInfoReemplazarDescuentoTarifa);
+  ARegistrar(
+    'inLibMsgArticulos.SInfoPrecioCopiadoTarifa',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SInfoPrecioCopiadoTarifa);
+  ARegistrar(
+    'inLibMsgArticulos.SInfoPreciosCopiadosTarifa',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SInfoPreciosCopiadosTarifa);
+  ARegistrar(
+    'inLibMsgArticulos.SExcluirPreciosTarifa',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SExcluirPreciosTarifa);
   ARegistrar(
     'inLibMsgArticulos.' +
     'SErrorMultiploAjusteAddBlockNoValido',
@@ -23435,10 +23519,16 @@ begin
       SInfoPedidoCompraSinPendientesRecibir);
   ARegistrar(
     'inLibMsgCompras.' +
-    'SAvisoPedidoCompraMarcadoOtrosAlmacenes',
+    'SAvisoPedidoCompraUnaUnidadOtroAlmacen',
     'src/Lib/inLibMsgCompras.pas',
     @inLibMsgCompras.
-      SAvisoPedidoCompraMarcadoOtrosAlmacenes);
+      SAvisoPedidoCompraUnaUnidadOtroAlmacen);
+  ARegistrar(
+    'inLibMsgCompras.' +
+    'SAvisoPedidoCompraRecepcionOtrosAlmacenes',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.
+      SAvisoPedidoCompraRecepcionOtrosAlmacenes);
   ARegistrar(
     'inLibMsgCompras.' +
     'SPreguntaGrabarPedidoCompraSinSku',
@@ -43323,6 +43413,9 @@ begin
   ARegistrar('inLibMsgReparaciones.SFotosInstrucciones',
     'src/Lib/inLibMsgReparaciones.pas',
     @inLibMsgReparaciones.SFotosInstrucciones);
+  ARegistrar('inLibMsgReparaciones.SFotosSinAsignar',
+    'src/Lib/inLibMsgReparaciones.pas',
+    @inLibMsgReparaciones.SFotosSinAsignar);
   ARegistrar('inLibMsgReparaciones.SFotosConfigurarCarpeta',
     'src/Lib/inLibMsgReparaciones.pas',
     @inLibMsgReparaciones.SFotosConfigurarCarpeta);

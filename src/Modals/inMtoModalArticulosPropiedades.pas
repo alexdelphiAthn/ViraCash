@@ -96,7 +96,9 @@ type
     FCargando       : Boolean;
     FAnchoLabel     : Integer;
     FAlModificar: TNotifyEvent;
+    FAntesDeGuardarUnidad: TNotifyEvent;
     procedure Modificar(Sender: TObject);
+    procedure ModificarLista(Sender: TObject);
     procedure CapturarValores;
 
     function  TipoDesdeCadena(const ATipo: string): TTipoValorProp;
@@ -135,6 +137,8 @@ type
     procedure EnfocarPrimeraPropiedadPendiente;
     property Modificado: Boolean read FModificado;
     property AlModificar: TNotifyEvent read FAlModificar write FAlModificar;
+    property AntesDeGuardarUnidad: TNotifyEvent read FAntesDeGuardarUnidad
+      write FAntesDeGuardarUnidad;
   end;
 
   TFilaUnidadProp = record
@@ -165,6 +169,7 @@ type
     FFilas      : TList<TFilaUnidadProp>;
     FOpciones   : TList<TPair<Integer, string>>;
     FActuales   : TDictionary<string, TValUnidadProp>;
+    FAntesDeGuardarUnidad: TNotifyEvent;
     procedure CargarOpciones;
     procedure CargarUnidades;
     procedure CargarValoresActuales;
@@ -797,7 +802,7 @@ begin
         cb.ItemIndex := Idx;
         Break;
       end;
-  cb.Properties.OnEditValueChanged := Modificar;
+  cb.Properties.OnEditValueChanged := ModificarLista;
   AsegurarAperturaConRaton(cb);
   S.Ctrl := cb;
 end;
@@ -920,6 +925,32 @@ begin
   end;
 end;
 
+procedure TGestorPropiedades.ModificarLista(Sender: TObject);
+var
+  Combo: TcxComboBox;
+  Slot: TSlotProp;
+begin
+  try
+    Modificar(Sender);
+  except
+    on E: EAbort do
+    begin
+      // Si la ficha rechaza la edición, mostrar la opción que conservó.
+      Combo := Sender as TcxComboBox;
+      FCargando := True;
+      try
+        for Slot in FSlots do
+          if Slot.Ctrl = Combo then
+            Combo.ItemIndex := Combo.Properties.Items.IndexOfObject(
+              TObject(NativeInt(Slot.IdValorPV)));
+      finally
+        FCargando := False;
+      end;
+      raise;
+    end;
+  end;
+end;
+
 procedure TGestorPropiedades.BtnEliminarClick(Sender: TObject);
 var
   idx: Integer;
@@ -931,11 +962,11 @@ begin
        [FSlots[idx].NombrePropiedad]),
        mtConfirmation, [mbYes, mbNo], 0) = mrYes) then
   begin
+    Modificar(Self);
     CapturarValores;
     S := FSlots[idx];
     S.Eliminar := True;
     FSlots[idx] := S;
-    Modificar(Self);
     TThread.ForceQueue(nil,
       procedure
       begin
@@ -996,6 +1027,7 @@ begin
     S.TipoValor,
     S.Nivel);
   try
+    dlg.FAntesDeGuardarUnidad := FAntesDeGuardarUnidad;
     dlg.ShowModal;
   finally
     FreeAndNil(dlg);
@@ -1508,6 +1540,10 @@ var
   libre : string;
   vacio : Boolean;
 begin
+  // FZ-ISSUE-2703: el color o SKU se guarda directamente, sin editar la
+  // ficha. Comprobar el permiso vigente antes de la primera escritura.
+  if Assigned(FAntesDeGuardarUnidad) then
+    FAntesDeGuardarUnidad(Self);
   for i := 0 to FFilas.Count - 1 do
   begin
     F := FFilas[i];

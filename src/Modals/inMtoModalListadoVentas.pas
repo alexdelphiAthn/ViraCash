@@ -82,6 +82,7 @@ type
       const AMensajeVacio: string): TDateTime;
     procedure CrearGrid;
     procedure CrearColumnas;
+    procedure AjustarColumnasDocumento;
     procedure CrearMenuContextual;
     procedure CargarCombos;
     procedure CargarCombo(ACombo: TcxComboBox;
@@ -497,6 +498,38 @@ begin
   Result.Options.Editing := False;
 end;
 
+procedure TfrmModalListadoVentas.AjustarColumnasDocumento;
+  procedure Ajustar(const Campo: string; Margen: Integer);
+  var
+    Columna: TcxGridDBColumn;
+    AnchoAnterior: Integer;
+  begin
+    Columna := tvVentas.GetColumnByFieldName(Campo);
+    if Columna.Visible then
+    begin
+      AnchoAnterior := Columna.Width;
+      Columna.ApplyBestFit;
+      Columna.Width := Columna.Width + ScaleValue(Margen);
+      if Columna.Width < AnchoAnterior then
+        Columna.Width := AnchoAnterior;
+    end;
+  end;
+begin
+  // FZ-ISSUE-2711. Medir con la fuente y las series de esta consulta.
+  // Conservar los anchos ampliados a mano y el espacio del filtro de fase.
+  tvVentas.BeginUpdate;
+  try
+    Ajustar('SERIE_FAC_FACLIN', 10);
+    Ajustar('DOCUMENTO_FAC', 10);
+    Ajustar('TIPO_FAC', 10);
+    Ajustar('FASE_FAC', 32);
+    Ajustar('CODIGO_ART_FACLIN', 10);
+    Ajustar('CODIGO_UNIDAD_FACLIN', 10);
+  finally
+    tvVentas.EndUpdate;
+  end;
+end;
+
 procedure TfrmModalListadoVentas.ConfigurarMoneda(ACol: TcxGridDBColumn);
 var
   props: TcxCurrencyEditProperties;
@@ -641,6 +674,7 @@ begin
       FConsulta := oConsulta;
       FDatos := FConsulta.DataSet;
       dsVentas.DataSet := FDatos;
+      AjustarColumnasDocumento;
       ActualizarResumenListado;
       RegistroLog.RegistrarRendimiento('ListadoVentas.CargarListado',
         Format('filas=%d', [FDatos.RecordCount]), sw.ElapsedMilliseconds);

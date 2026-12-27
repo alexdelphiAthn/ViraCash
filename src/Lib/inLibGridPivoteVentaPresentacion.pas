@@ -194,6 +194,7 @@ type
                            AItem: TcxCustomGridTableItem;
                            AEdit: TcxCustomEdit);
     procedure EnfocarPrimeraTalla;
+    function AvanzarTallaPedida(AItem: TcxCustomGridTableItem): Boolean;
     procedure ViewEditKeyDown(Sender: TcxCustomGridTableView;
                               AItem: TcxCustomGridTableItem;
                               AEdit: TcxCustomEdit; var Key: Word;
@@ -250,8 +251,10 @@ type
     procedure IniciarAltaLinea;
     procedure FinalizarAlta;
     procedure EnfocarLineaReal(const ALinea: string);
+    procedure SustituirLinea(const AAnterior, ANueva: string);
     // Hay un alta abierta con «Añadir línea» que aún no se ha resuelto.
     function AltaPendiente: Boolean;
+    function HayArticuloProvisional: Boolean;
     procedure MostrarArticuloProvisional(const AArticulo: string);
     procedure MostrarColorProvisional(AVisible: Boolean);
     function ObtenerAnclajeColor(
@@ -1274,6 +1277,21 @@ begin
   Result := FVista.AltaPendiente;
 end;
 
+function TPresentacionPivoteVenta.HayArticuloProvisional: Boolean;
+var
+  Edicion: TcxGridEditingController;
+begin
+  Result := False;
+  if Assigned(FCfg.View) and Assigned(FColArticulo) and
+     Assigned(FCfg.View.Controller.FocusedRecord) then
+  begin
+    Edicion := FCfg.View.Controller.EditingController;
+    Result := Edicion.IsEditing and (Edicion.EditingItem = FColArticulo) and
+      Assigned(Edicion.Edit) and
+      (Trim(VarToStr(Edicion.Edit.EditingValue)) <> '');
+  end;
+end;
+
 procedure TPresentacionPivoteVenta.MostrarArticuloProvisional(
   const AArticulo: string);
 var
@@ -1544,7 +1562,13 @@ begin
     iLinea := LineaDesdeRecord(Sender.Controller.FocusedRecord);
     AAllow := (iLinea = 0) or
               (FModelo.BandaDesdeLinea(iLinea) = bpvPedida);
-  end;
+  end
+  // FZ-ISSUE-2702: en la fila 0000 aún no hay línea donde guardar el
+  // precio. El artículo y el lote se pueden introducir como antes.
+  else if (AItem is TcxGridDBColumn) and (FCfg.FieldPrecioBase <> '') and
+    SameText(TcxGridDBColumn(AItem).DataBinding.FieldName,
+      FCfg.FieldPrecioBase) then
+    AAllow := AAllow and (LineaBaseFocada > 0);
 end;
 
 procedure TPresentacionPivoteVenta.PropiedadesCantidadEdicion(
@@ -1658,6 +1682,53 @@ begin
   end;
 end;
 
+procedure TPresentacionPivoteVenta.SustituirLinea(
+  const AAnterior, ANueva: string);
+begin
+  if FLineaResuelta = AAnterior then
+    FLineaResuelta := ANueva;
+end;
+
+function TPresentacionPivoteVenta.AvanzarTallaPedida(
+  AItem: TcxCustomGridTableItem): Boolean;
+var
+  Linea, Base, Registro, Posicion: Integer;
+  Destino: TcxGridColumn;
+  Lineas: TArray<string>;
+begin
+  Result := False;
+  if FCfg.TabAPrimeraTalla and not FCfg.BandaUnica and
+     EsColumnaTalla(AItem) then
+  begin
+    Linea := LineaDesdeRecord(FCfg.View.Controller.FocusedRecord);
+    Base := FModelo.ObtenerLineaBase(Linea);
+    if (Base > 0) and (FModelo.BandaDesdeLinea(Linea) = bpvPedida) and
+       BuscarColumnaTallaDesde(Base, TcxGridColumn(AItem).Tag, Destino) then
+    begin
+      // FZ-ISSUE-2725. La primera cantidad puede sustituir la única
+      // línea del color. Seguir su nueva clave al reconstruir las bandas.
+      Result := True;
+      Posicion := Destino.Tag;
+      Lineas := FModelo.LineasRealesDeGrupo(Base);
+      FLineaResuelta := '';
+      if Length(Lineas) = 1 then
+        FLineaResuelta := Lineas[0];
+      FCfg.View.Controller.EditingController.HideEdit(True);
+      if FLineaResuelta <> '' then
+        Base := FModelo.BaseDeLineaReal(FLineaResuelta);
+      if (Base > 0) and not FCfg.View.Controller.EditingController.IsEditing and
+         BuscarRecordPorLineaVista(
+           LineaVistaBandaPivoteVenta(Base, bpvPedida), Registro) and
+         (Posicion > 0) and (Posicion <= Length(FColumnasTallas)) then
+      begin
+        FCfg.View.DataController.FocusedRecordIndex := Registro;
+        FCfg.View.Controller.FocusedItem := FColumnasTallas[Posicion - 1];
+        FCfg.View.Controller.EditingController.ShowEdit;
+      end;
+    end;
+  end;
+end;
+
 procedure TPresentacionPivoteVenta.ViewEditKeyDown(
   Sender: TcxCustomGridTableView; AItem: TcxCustomGridTableItem;
   AEdit: TcxCustomEdit; var Key: Word; Shift: TShiftState);
@@ -1674,6 +1745,8 @@ begin
   end
   else if (Key = VK_RETURN) and
           GestionarEnterAAlbaranar(Sender, AItem) then
+    Key := 0
+  else if (Key = VK_TAB) and (Shift = []) and AvanzarTallaPedida(AItem) then
     Key := 0
   else if (AItem = FColArticulo) and
           ((Key = VK_RETURN) or

@@ -1432,7 +1432,7 @@
                     Width = 100
                   end
                   object colAlbcPedcREFPRV: TcxGridDBColumn
-                    Caption = 'Modelo prov.'
+                    Caption = 'Ref. proveedor'
                     DataBinding.FieldName = 'REF_PROVEEDOR_ALBC'
                     Width = 140
                   end

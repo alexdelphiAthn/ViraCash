@@ -84,6 +84,8 @@ type
     FVentanaAnterior: HWND;
     FDepuracionVisible: Boolean;
     FEliminarOriginal, FAlCambiarArchivo: TNotifyEvent;
+    FAlConsultarCierre: TCloseQueryEvent;
+    FRespuestasCierre: TDictionary<TIDEProjectFile, TIDEConfirmSaveType>;
     FContenedor: TWinControl;
     FFormulario: TCustomForm;
     FPropietario: TComponent;
@@ -123,6 +125,11 @@ type
     procedure CambiarArchivo(Sender: TObject);
     procedure ActivarEntrada(Proyecto: TProyectoScripter; const P: TPaginaExtension);
     procedure GuardarConjunto;
+    procedure ConsultarCierreEditor(Sender: TObject; var PuedeCerrar: Boolean);
+    function PreguntarGuardado(const Nombre: string): TIDEConfirmSaveType;
+    procedure ConfirmarGuardado(Sender: TObject; Tipo: TIDEFileType;
+      Nombre: string; Archivo: TIDEProjectFile;
+      var Accion: TIDEConfirmSaveType; var Atendido: Boolean);
     function EstadoEdicion: string;
     function UnidadesProyecto: string;
     function HayCambiosSinGuardar: Boolean;
@@ -878,6 +885,7 @@ begin
   begin
     ActualizarTitulo;
     FProyecto.AlCrearEditor := CrearMenu;
+    FProyecto.IDE.OnConfirmSaveFile := ConfirmarGuardado;
     FUnidades := UnidadesProyecto;
   end;
 end;
@@ -892,6 +900,7 @@ begin
   end;
   FPropietario.Free;
   FProyecto.Free;
+  FRespuestasCierre.Free;
   inherited;
 end;
 
@@ -1127,7 +1136,7 @@ end;
 function TConsultoriaTMS.ConfigurarElemento: Boolean;
 begin
   Result := TfrmDisenadorPaginas.Ejecutar(Self, FRepo, FPagina,
-    NombresElementos(FIndice));
+    NombresElementos(FIndice), FVersionProyecto > 0);
   if Result then
   begin
     if Length(FElementos) = 0 then
@@ -1208,6 +1217,67 @@ begin
   Result := '';
   for i := 0 to FProyecto.IDE.Files.Count - 1 do
     Result := Result + FProyecto.IDE.Files[i].UnitName + ';';
+end;
+
+function TConsultoriaTMS.PreguntarGuardado(
+  const Nombre: string): TIDEConfirmSaveType;
+begin
+  // FZ-ISSUE-2727. TMS pregunta por cada archivo antes de ofrecer
+  // guardar el proyecto como borrador en la base.
+  case MessageDlg_fza(Format(TextoConsultoria('¿Guardar los cambios en %s?'),
+    [Nombre]), mtConfirmation, [mbYes, mbNo, mbCancel], 0) of
+    mrYes: Result := cstSave;
+    mrNo: Result := cstDontSave;
+  else
+    Result := cstCancel;
+  end;
+end;
+
+procedure TConsultoriaTMS.ConsultarCierreEditor(Sender: TObject;
+  var PuedeCerrar: Boolean);
+var
+  I: Integer;
+  Archivo: TIDEProjectFile;
+  Accion: TIDEConfirmSaveType;
+begin
+  FRespuestasCierre.Clear;
+  if not PuedeCerrar then
+    Exit;
+
+  // FZ-ISSUE-2730. DlgCloseAll cierra cada pestaña antes de consultar
+  // la siguiente. Preguntar con el editor abierto permite cancelar sin
+  // perder pestañas, selección ni historial de deshacer.
+  for I := 0 to FProyecto.IDE.VisibleFileCount - 1 do
+  begin
+    Archivo := FProyecto.IDE.VisibleFiles[I];
+    if not Archivo.Modified then
+      Continue;
+    Accion := PreguntarGuardado(Archivo.UnitName);
+    if Accion = cstCancel then
+    begin
+      PuedeCerrar := False;
+      FRespuestasCierre.Clear;
+      Exit;
+    end;
+    FRespuestasCierre.Add(Archivo, Accion);
+  end;
+  // El cierre original de TMS desactiva la unidad actual (UpdateIDE(nil)).
+  if Assigned(FAlConsultarCierre) then
+    FAlConsultarCierre(Sender, PuedeCerrar);
+  if not PuedeCerrar then
+    FRespuestasCierre.Clear;
+end;
+
+procedure TConsultoriaTMS.ConfirmarGuardado(Sender: TObject;
+  Tipo: TIDEFileType; Nombre: string; Archivo: TIDEProjectFile;
+  var Accion: TIDEConfirmSaveType; var Atendido: Boolean);
+begin
+  if (Tipo = iftScript) and Assigned(FRespuestasCierre) and
+    FRespuestasCierre.TryGetValue(Archivo, Accion) then
+    FRespuestasCierre.Remove(Archivo)
+  else
+    Accion := PreguntarGuardado(Nombre);
+  Atendido := True;
 end;
 
 function TConsultoriaTMS.HayCambiosSinGuardar: Boolean;
@@ -1339,7 +1409,8 @@ begin
   P.Menu := True;
   P.Proyecto := FProyecto.Archivos.ToJSON;
   FElementos[FIndice] := FPagina;
-  if TfrmDisenadorPaginas.Ejecutar(Self, FRepo, P, NombresElementos(-1)) then
+  if TfrmDisenadorPaginas.Ejecutar(Self, FRepo, P,
+    NombresElementos(-1), FVersionProyecto > 0) then
   begin
     FElementos[FIndice] := FPagina;
     FIndice := Length(FElementos);
@@ -1651,6 +1722,10 @@ var
 begin
   Editor := Sender as TIDEEditorForm;
   FVentanaEditor := Editor;
+  FreeAndNil(FRespuestasCierre);
+  FRespuestasCierre := TDictionary<TIDEProjectFile, TIDEConfirmSaveType>.Create;
+  FAlConsultarCierre := Editor.OnCloseQuery;
+  Editor.OnCloseQuery := ConsultarCierreEditor;
   ActualizarTitulo;
   FAlCambiarArchivo := Editor.Engine.OnActiveFileChanged;
   Editor.Engine.OnActiveFileChanged := CambiarArchivo;
@@ -2279,10 +2354,16 @@ begin
       Sesion.FMostrarDatosAlAbrir := Length(Elementos) = 0;
       Sesion.FGrupo := P.Grupo;
       Sesion.FVersionProyecto := Repo.VersionProyecto(P.Grupo);
-      Sesion.FUltimoGuardado := Sesion.EstadoEdicion;
       repeat
         Reabrir := False;
         Sesion.AbrirMotor(True);
+        // FZ-ISSUE-2723. Comparar el JSON en el mismo formato que al
+        // salir. Al reabrir se conservan los cambios aún sin guardar.
+        if Sesion.FUltimoGuardado = '' then
+        begin
+          Sesion.FPagina.Proyecto := Sesion.FProyecto.Archivos.ToJSON;
+          Sesion.FUltimoGuardado := Sesion.EstadoEdicion;
+        end;
         Sesion.FProyecto.Ejecutar(True);
         Sesion.FVentanaEditor := nil;
         Sesion.FPagina.Proyecto := Sesion.FProyecto.Archivos.ToJSON;

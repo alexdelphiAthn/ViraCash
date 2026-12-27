@@ -17,7 +17,7 @@ interface
 
 uses
   System.Classes, Vcl.Controls, Vcl.ExtCtrls, cxGridDBTableView,
-  cxDropDownEdit, cxListBox, cxLabel, cxMemo,
+  cxDropDownEdit, cxListBox, cxLabel, cxMemo, cxTextEdit,
   inLibReparacionesEvidencias,
   inMtoGarantiasReparacionesVcl, UniDataReparacionesPantalla,
   inLibParametrosIntf;
@@ -46,11 +46,16 @@ type
     FComentario: TcxMemo;
     FParametros: IParametrosAplicacion;
     FReparacion: Int64;
+    FCarpetaCargada: string;
     FLista: TcxListBox;
     FImagen: TImage;
     FFase: TcxComboBox;
     FRotulo: TcxLabel;
+    FRutaAnterior: TcxTextEdit;
+    function RutaReparacion(const AInstalacion: string): string;
     function Carpeta: string;
+    procedure MostrarAvisoAnterior;
+    procedure ComprobarCarpeta;
     procedure DescargarClick(Sender: TObject);
     procedure AnadirClick(Sender: TObject);
     procedure AnadirEvidencia;
@@ -201,6 +206,13 @@ begin
   FRotulo.Transparent := True;
   FRotulo.Properties.WordWrap := True;
   FRotulo.Height := EscalarDpi(48);
+  FRutaAnterior := TcxTextEdit.Create(Self);
+  FRutaAnterior.Visible := False;
+  FRutaAnterior.Parent := Self;
+  FRutaAnterior.Top := FRotulo.Top + FRotulo.Height;
+  FRutaAnterior.Align := alTop;
+  FRutaAnterior.Properties.ReadOnly := True;
+  FRutaAnterior.ShowHint := True;
   FLista := TcxListBox.Create(Self);
   FLista.Parent := Self;
   FLista.Align := alLeft;
@@ -225,29 +237,86 @@ procedure TPanelFotosReparacion.Configurar(
   const AParametros: IParametrosAplicacion);
 begin
   FParametros := AParametros;
+  if FReparacion > 0 then
+    MostrarReparacion(FReparacion);
+end;
+
+function TPanelFotosReparacion.RutaReparacion(
+  const AInstalacion: string): string;
+var
+  sBase: string;
+begin
+  Result := '';
+  sBase := FParametros.GetPath('appDirFotos');
+  if Trim(sBase) <> '' then
+  begin
+    Result := TPath.Combine(sBase, 'reparaciones');
+    Result := TPath.Combine(Result, AInstalacion);
+    Result := TPath.Combine(Result, IntToStr(FReparacion));
+  end;
 end;
 
 function TPanelFotosReparacion.Carpeta: string;
 var
-  sBase: string;
-  sInstalacion: string;
+  sReferencia, sClave: string;
 begin
-  sBase := FParametros.GetPath('appDirFotos');
-  if Trim(sBase) = '' then
+  Result := '';
+  if Assigned(FParametros) and (FReparacion > 0) then
+  begin
+    sReferencia := TClienteViraCashApi.Referencia(FParametros);
+    if sReferencia <> '' then
+      Result := RutaReparacion(THashSHA2.GetHashString(sReferencia))
+    else
+    begin
+      // La carpeta antigua sin referencia puede mezclar varias bases.
+      sClave := FDatos.ClaveFotosLocales(FReparacion);
+      if sClave <> '' then
+        Result := RutaReparacion('local-' + THashSHA2.GetHashString(sClave));
+    end;
+  end;
+end;
+
+procedure TPanelFotosReparacion.MostrarAvisoAnterior;
+var
+  sRuta: string;
+begin
+  sRuta := '';
+  if (FCarpetaCargada <> '') and
+     (TClienteViraCashApi.Referencia(FParametros) = '') then
+  begin
+    sRuta := RutaReparacion(THashSHA2.GetHashString(''));
+    if not HayEvidenciasReparacion(sRuta) then
+      sRuta := '';
+  end;
+  if sRuta <> '' then
+    FRotulo.Caption := Format(SFotosSinAsignar, [FReparacion])
+  else
+    FRotulo.Caption := Format(SFotosInstrucciones, [FReparacion]);
+  FRutaAnterior.Text := sRuta;
+  FRutaAnterior.Hint := sRuta;
+  FRutaAnterior.Visible := sRuta <> '';
+end;
+
+procedure TPanelFotosReparacion.ComprobarCarpeta;
+begin
+  if Carpeta <> FCarpetaCargada then
+  begin
+    RefrescarFotos;
+    raise EArgumentException.Create(SFotosEdicionConflicto);
+  end;
+  if (FReparacion <= 0) or not Assigned(FParametros) then
+    raise EArgumentException.Create(SInfoSinReparacion);
+  if Trim(FParametros.GetPath('appDirFotos')) = '' then
     raise EArgumentException.Create(SFotosConfigurarCarpeta);
-  sInstalacion := THashSHA2.GetHashString(
-    TClienteViraCashApi.Referencia(FParametros));
-  Result := TPath.Combine(sBase, 'reparaciones');
-  Result := TPath.Combine(Result, sInstalacion);
-  Result := TPath.Combine(Result, IntToStr(FReparacion));
+  if FCarpetaCargada = '' then
+    raise EArgumentException.Create(SInfoSinReparacion);
 end;
 
 procedure TPanelFotosReparacion.MostrarReparacion(AReparacion: Int64);
 begin
-  if AReparacion <> FReparacion then
+  if (AReparacion <> FReparacion) or (Carpeta <> FCarpetaCargada) then
   begin
     FReparacion := AReparacion;
-    FRotulo.Caption := Format(SFotosInstrucciones, [FReparacion]);
     RefrescarFotos;
   end;
 end;
@@ -303,9 +372,10 @@ begin
   FImagen.Picture.Assign(nil);
   FComentario.Clear;
   FEvidencias := nil;
-  if Assigned(FParametros) and (FReparacion > 0) and
-     (Trim(FParametros.GetPath('appDirFotos')) <> '') then
-    FEvidencias := LeerEvidenciasReparacion(Carpeta);
+  FCarpetaCargada := Carpeta;
+  MostrarAvisoAnterior;
+  if FCarpetaCargada <> '' then
+    FEvidencias := LeerEvidenciasReparacion(FCarpetaCargada);
   CargarFases;
   MostrarEvidencias;
 end;
@@ -313,18 +383,18 @@ end;
 procedure TPanelFotosReparacion.RecibirFotos;
 var
   aArchivos: TArray<string>;
-  sArchivo, sDestino, sError: string;
+  sArchivo, sCarpeta, sDestino, sError: string;
 begin
-  if FReparacion <= 0 then
-    raise EArgumentException.Create(SInfoSinReparacion);
+  ComprobarCarpeta;
+  sCarpeta := FCarpetaCargada;
   if not DescargarFotosArticulo(FParametros, '', aArchivos, sError,
     FReparacion) then
     raise EArgumentException.Create(sError);
   try
-    ForceDirectories(Carpeta);
+    ForceDirectories(sCarpeta);
     for sArchivo in aArchivos do
     begin
-      sDestino := TPath.Combine(Carpeta, ExtractFileName(sArchivo));
+      sDestino := TPath.Combine(sCarpeta, ExtractFileName(sArchivo));
       if TFile.Exists(sDestino) then
       begin
         if THashSHA2.GetHashStringFromFile(sArchivo) <>
@@ -346,6 +416,7 @@ var
   rOriginal: TEvidenciaReparacion;
   iIndice: Integer;
 begin
+  ComprobarCarpeta;
   if (FLista.ItemIndex < 0) or (FLista.ItemIndex >= Length(FIndices)) then
     raise EArgumentException.Create(SFotosSeleccionar);
   rOriginal := FEvidencias[FIndices[FLista.ItemIndex]];
@@ -375,6 +446,7 @@ procedure TPanelFotosReparacion.QuitarEvidencia;
 var
   rOriginal: TEvidenciaReparacion;
 begin
+  ComprobarCarpeta;
   if (FLista.ItemIndex < 0) or (FLista.ItemIndex >= Length(FIndices)) then
     raise EArgumentException.Create(SFotosSeleccionarQuitar);
   rOriginal := FEvidencias[FIndices[FLista.ItemIndex]];
@@ -388,13 +460,9 @@ begin
 end;
 
 procedure TPanelFotosReparacion.AnadirEvidencia;
-var
-  sCarpeta: string;
 begin
-  if FReparacion <= 0 then
-    raise EArgumentException.Create(SInfoSinReparacion);
-  sCarpeta := Carpeta;
-  if TfrmModalEvidenciaReparacion.Ejecutar(Self, sCarpeta,
+  ComprobarCarpeta;
+  if TfrmModalEvidenciaReparacion.Ejecutar(Self, FCarpetaCargada,
     FFase.Properties.Items) then
   begin
     FFase.ItemIndex := 0;

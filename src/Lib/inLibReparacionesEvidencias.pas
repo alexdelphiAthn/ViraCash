@@ -44,6 +44,7 @@ procedure QuitarEvidenciaReparacion(const AOriginal: TEvidenciaReparacion;
   const AUsuario: string);
 function FechaEvidenciaReparacion(const AInstante: string): string;
 
+function HayEvidenciasReparacion(const ACarpeta: string): Boolean;
 function LeerEvidenciasReparacion(const ACarpeta: string):
   TArray<TEvidenciaReparacion>;
 
@@ -223,7 +224,10 @@ begin
     sImagen := TPath.Combine(ExtractFilePath(AOriginal.Recibo),
       'LOCAL_' + GUIDToString(rId) + '_real.png');
   sEdicion := RutaEdicionEvidencia(AOriginal.Recibo);
-  sTemporal := sEdicion + GUIDToString(rId) + '.tmp';
+  // Mantener el temporal en la misma carpeta sin alargar el nombre
+  // del recibo, que ya incluye otro identificador.
+  sTemporal := TPath.Combine(ExtractFilePath(sEdicion),
+    'edicion_' + GUIDToString(rId) + '.tmp');
   bPublicado := False;
   try
     if bNuevaImagen then
@@ -298,7 +302,8 @@ begin
     (RevisionEvidencia(AOriginal.Recibo) <> AOriginal.Revision) then
     raise EArgumentException.Create(SFotosEdicionConflicto);
   CreateGUID(rId);
-  sTemporal := sRetirada + GUIDToString(rId) + '.tmp';
+  sTemporal := TPath.Combine(ExtractFilePath(sRetirada),
+    'retirada_' + GUIDToString(rId) + '.tmp');
   oRegistro := TJSONObject.Create;
   try
     oRegistro.AddPair('usuario', AUsuario);
@@ -313,6 +318,21 @@ begin
     if TFile.Exists(sTemporal) then
       TFile.Delete(sTemporal);
   end;
+end;
+
+function HayEvidenciasReparacion(const ACarpeta: string): Boolean;
+var
+  sRuta: string;
+begin
+  // La carpeta antigua puede ser de otra base. No abrir sus recibos.
+  Result := False;
+  if TDirectory.Exists(ACarpeta) then
+    for sRuta in TDirectory.GetFiles(ACarpeta, 'captura_*.json') do
+      if not TFile.Exists(RutaRetiradaEvidencia(sRuta)) then
+      begin
+        Result := True;
+        Break;
+      end;
 end;
 
 function LeerEvidenciasReparacion(const ACarpeta: string):

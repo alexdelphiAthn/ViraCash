@@ -19,6 +19,20 @@ uses
   Uni, inLibImpuestosLecturasIntf;
 
 const
+  // Las tarifas de artículos no dependen de una empresa. Se aplica el
+  // grupo de IVA predeterminado vigente, tanto en el margen como al copiar.
+  SQL_PORCENTAJES_IVA_DEFECTO =
+    'SELECT I.PORCENTAJE_NORMAL_IVA AS IVAN, ' +
+    'I.PORCENTAJE_REDUCIDO_IVA AS IVAR, ' +
+    'I.PORCENTAJE_SUPERREDUCIDO_IVA AS IVAS, ' +
+    'I.PORCENTAJE_EXENTO_IVA AS IVAE ' +
+    'FROM fza_ivas I ' +
+    'JOIN fza_ivas_grupos G ON G.IVA_IVAGRP = I.IVA_IVAGRP ' +
+    'WHERE G.ESDEFAULT_IVA_IVAGRP = ''S'' ' +
+    'AND I.FECHA_DESDE_IVA <= CURDATE() ' +
+    'AND (I.FECHA_HASTA_IVA IS NULL OR I.FECHA_HASTA_IVA >= CURDATE()) ' +
+    'ORDER BY I.FECHA_DESDE_IVA DESC LIMIT 1';
+
   // Factor que convierte un precio de compra sin impuestos en coste para
   // una empresa (FZ-ISSUE-381): 1 + (IVA + recargo) / 100 si la empresa
   // está en recargo de equivalencia, porque no los deduce; 1 en otro caso.

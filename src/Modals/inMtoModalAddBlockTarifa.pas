@@ -93,6 +93,7 @@ type
     function  TextoConfirmacion(ANumPendientes: Integer): string; override;
     function  TextoExito(ANumInsertados: Integer): string; override;
     function  TextoExcluirYaCargados: string; override;
+    function TextoResumenPreview(ANumeroRegistros: Integer): string; override;
     procedure ConfigurarPreviewExtra; override;
 
     function  EjecutarInsercion(out ANumInsertados: Integer;
@@ -101,8 +102,10 @@ type
 
   private
     FSinPrecioOrigen: Integer;
+    function PermiteAltaPrecios: Boolean;
     function DescuentoValido: Boolean;
     procedure CargarTarifas;
+    procedure TarifaCambiada(Sender: TObject);
     function  ObtenerCodigoTarifaActual: string;
     function  ObtenerCodigoTarifaOrigen: string;
     function  AlcanceAjusteActual: TAjusteAlcance;
@@ -125,7 +128,7 @@ implementation
 
 uses
   inLibMensajesVcl,
-  inLibMsgArticulos;
+  inLibMsgArticulos, inLibMsgConfiguracion, inLibPermisosIntf, inMtoFrmBase;
 
 // ============================================================================
 //   API publica
@@ -190,6 +193,8 @@ begin
   rgAjusteAlcance.ItemIndex   := 0;
   chkCopiarDeTarifa.Checked   := False;
   cbxTarifaOrigen.Enabled     := False;
+  cbxTarifa.Properties.OnChange := TarifaCambiada;
+  cbxTarifaOrigen.Properties.OnChange := TarifaCambiada;
 
   FResultadoTarifa.Aceptado := False;
 end;
@@ -229,12 +234,20 @@ begin
   rgAjusteAlcance.Enabled := chkAjustarPrecio.Checked;
 end;
 
+procedure TfrmModalAddBlockTarifa.TarifaCambiada(Sender: TObject);
+begin
+  // La consulta contiene los precios y las marcas de IVA de ambas tarifas.
+  VaciarPreview;
+end;
+
 procedure TfrmModalAddBlockTarifa.chkCopiarDeTarifaPropertiesChange(
   Sender: TObject);
 begin
   cbxTarifaOrigen.Enabled := chkCopiarDeTarifa.Checked;
+  chkExcluirYaCargados.Caption := TextoExcluirYaCargados;
   if not chkCopiarDeTarifa.Checked then
     cbxTarifaOrigen.ItemIndex := -1;
+  VaciarPreview;
 end;
 
 // ============================================================================
@@ -312,16 +325,14 @@ begin
   Result := (spnPorcenDto.Value >= 0) and (spnPorcenDto.Value <= 100);
 end;
 
-// El descuento puede cambiar después de previsualizar: se vuelve a mirar.
+// FZ-ISSUE-2701: el ajuste y el descuento pueden cambiar tras la vista previa.
 // Los artículos sin precio en la tarifa de origen no se cargan a cero.
 function TfrmModalAddBlockTarifa.ContarPendientesPreview(
   out ATextoSinPendientes: string): Integer;
 begin
   FSinPrecioOrigen := 0;
   Result := 0;
-  if not DescuentoValido then
-    ATextoSinPendientes := SErrorPorcentajeDescuentoLoteSesionTarifa
-  else
+  if ValidarAntesDePrevisualizar(ATextoSinPendientes) then
   begin
     Result := inherited ContarPendientesPreview(ATextoSinPendientes);
     if (Result > 0) and (ObtenerCodigoTarifaOrigen <> '') then
@@ -350,8 +361,25 @@ end;
 
 function TfrmModalAddBlockTarifa.TextoConfirmacion(
   ANumPendientes: Integer): string;
+var
+  Aviso: string;
 begin
-  if ANumPendientes = 1 then
+  if chkCopiarDeTarifa.Checked then
+  begin
+    if spnPorcenDto.Value > 0 then
+      Aviso := Format(SInfoReemplazarDescuentoTarifa,
+        [FormatFloat('0.##', spnPorcenDto.Value)])
+    else
+      Aviso := SInfoConservarDescuentoTarifa;
+    if ANumPendientes = 1 then
+      Result := Format(SPreguntaCopiarPrecioTarifa,
+        [ObtenerCodigoTarifaActual])
+    else
+      Result := Format(SPreguntaCopiarPreciosTarifa,
+        [ANumPendientes, ObtenerCodigoTarifaActual]);
+    Result := Aviso + sLineBreak + sLineBreak + Result;
+  end
+  else if ANumPendientes = 1 then
     Result := Format(SPreguntaConfirmarUnArticuloTarifaAddBlock,
                      [ObtenerCodigoTarifaActual])
   else
@@ -364,7 +392,14 @@ end;
 
 function TfrmModalAddBlockTarifa.TextoExito(ANumInsertados: Integer): string;
 begin
-  if ANumInsertados = 1 then
+  if Assigned(chkCopiarDeTarifa) and chkCopiarDeTarifa.Checked then
+  begin
+    if ANumInsertados = 1 then
+      Result := SInfoPrecioCopiadoTarifa
+    else
+      Result := Format(SInfoPreciosCopiadosTarifa, [ANumInsertados]);
+  end
+  else if ANumInsertados = 1 then
     Result := SInfoArticuloTarifaAddBlockAnadido
   else
     Result := Format(SInfoArticulosTarifaAddBlockAnadidos,
@@ -373,14 +408,33 @@ end;
 
 function TfrmModalAddBlockTarifa.TextoExcluirYaCargados: string;
 begin
-  Result := SCaptionExcluirArticulosYaEnTarifa;
+  if chkCopiarDeTarifa.Checked then
+    Result := SExcluirPreciosTarifa
+  else
+    Result := SCaptionExcluirArticulosYaEnTarifa;
+end;
+
+function TfrmModalAddBlockTarifa.TextoResumenPreview(
+  ANumeroRegistros: Integer): string;
+begin
+  if chkCopiarDeTarifa.Checked and (ANumeroRegistros <> 1) then
+    Result := Format(SLineasVistaPreviaTarifa, [ANumeroRegistros])
+  else
+    Result := inherited TextoResumenPreview(ANumeroRegistros);
 end;
 
 procedure TfrmModalAddBlockTarifa.ConfigurarPreviewExtra;
 begin
-  // Las columnas extra (precios origen) ya estan en el DFM
-  // y se enlazan automaticamente por DataBinding.FieldName.
-  // Aqui podriamos forzar visibilidad si el usuario no copia de tarifa.
+  if chkCopiarDeTarifa.Checked then
+  begin
+    colPrevCodigo.Caption := SCaptionColArticuloSku;
+    colPrevCodigo.DataBinding.FieldName := 'ARTICULO_O_SKU';
+  end
+  else
+  begin
+    colPrevCodigo.Caption := SCaptionColArticulo;
+    colPrevCodigo.DataBinding.FieldName := 'CODIGO_ART_ART';
+  end;
   colPrevPrecioSalidaOrig.Visible := chkCopiarDeTarifa.Checked;
   colPrevPrecioFinalOrig.Visible  := chkCopiarDeTarifa.Checked;
 end;
@@ -388,6 +442,24 @@ end;
 // ============================================================================
 //   Insercion real
 // ============================================================================
+
+function TfrmModalAddBlockTarifa.PermiteAltaPrecios: Boolean;
+var
+  Acceso: IPermisosAplicacion;
+  Codigo: string;
+begin
+  // FZ-ISSUE-2700. El permiso puede cambiar con la vista previa abierta.
+  if Owner is TfrmBase then
+    Acceso := TfrmBase(Owner).Permisos
+  else
+    Acceso := Permisos;
+  ActualizarPermisosAplicacion(Acceso);
+  Codigo := CodigoPermisoMto('Tarifas', apmInsertar);
+  Result := Assigned(Acceso) and Acceso.TienePermiso(Codigo,
+    PermisoAusenteCodigo(Codigo));
+  if not Result then
+    ShowMessage_fza(SErrorPermisoInsertarRegistro);
+end;
 
 function TfrmModalAddBlockTarifa.EjecutarInsercion(
   out ANumInsertados: Integer;
@@ -400,7 +472,7 @@ begin
   ANumInsertados := 0;
   SetLength(ACodigos, 0);
   if Assigned(DatosPreview) and DatosPreview.Active and
-     (DatosPreview.RecordCount > 0) then
+     (DatosPreview.RecordCount > 0) and PermiteAltaPrecios then
   begin
     oParametros.CodigoTarifa := ObtenerCodigoTarifaActual;
     oParametros.CodigoTarifaOrigen := ObtenerCodigoTarifaOrigen;

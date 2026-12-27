@@ -591,6 +591,7 @@ type
     procedure OnAfterScrollArticulos(DataSet: TDataSet);
     procedure BtnAddPropClick(Sender: TObject);
     procedure PropiedadesModificadas(Sender: TObject);
+    procedure ComprobarEdicionPropiedadUnidad(Sender: TObject);
     procedure EdicionArticuloCancelada(DataSet: TDataSet);
     function AltaArticuloEnCurso: Boolean;
     function CodigoArticuloStock: string;
@@ -1534,6 +1535,11 @@ begin
     dsTablaG.DataSet.Edit;
 end;
 
+procedure TfrmMtoArticulos.ComprobarEdicionPropiedadUnidad(Sender: TObject);
+begin
+  ComprobarPermisoDetalle(apmModificar);
+end;
+
 function TfrmMtoArticulos.HayEditorGridModificado: Boolean;
 begin
   Result := inherited HayEditorGridModificado or
@@ -2410,6 +2416,7 @@ begin
     IdentidadSesion.Usuario
   );
   FGestorProp.AlModificar := PropiedadesModificadas;
+  FGestorProp.AntesDeGuardarUnidad := ComprobarEdicionPropiedadUnidad;
 end;
 
 procedure TfrmMtoArticulos.InicializarPestanyaVariaciones;

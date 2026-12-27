@@ -41,7 +41,7 @@ type
     function ListarIdiomas: TCadenasAppParam;
     function ListarTemporadas: TCadenasAppParam;
     function ListarNifsEmpresas: TCadenasAppParam;
-    function ListarTarifas: TCadenasAppParam;
+    function ListarTarifas(ASoloCaja: Boolean = False): TCadenasAppParam;
     function ListarAmbitos: TAmbitosAppParam;
     function ListarFormatosInforme(
       const AInforme, APrefijo: string
@@ -136,12 +136,18 @@ begin
     'NIF_EMP');
 end;
 
-function TRepositorioAppParamUniDAC.ListarTarifas: TCadenasAppParam;
+function TRepositorioAppParamUniDAC.ListarTarifas(
+  ASoloCaja: Boolean): TCadenasAppParam;
+var
+  Filtro: string;
 begin
+  Filtro := '';
+  if ASoloCaja then
+    Filtro := ' AND ESIMP_INCL_TAR = ''S'' ';
   Result := ListarConsulta(
     'SELECT CODIGO_TAR_ARTTAR ' +
     '  FROM fza_tarifas ' +
-    ' WHERE ESACTIVO_ARTTAR = ''S'' ' +
+    ' WHERE ESACTIVO_ARTTAR = ''S'' ' + Filtro +
     ' ORDER BY ORDEN_TAR',
     'CODIGO_TAR_ARTTAR');
 end;

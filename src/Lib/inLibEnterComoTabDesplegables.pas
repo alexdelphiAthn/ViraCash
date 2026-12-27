@@ -28,11 +28,15 @@ function EsDesplegableAbierto(AControl: TWinControl): Boolean;
 implementation
 
 uses
-  cxContainer, cxDropDownEdit;
+  cxContainer, cxDropDownEdit, JvInspector;
+
+type
+  TItemInspectorAcceso = class(TJvCustomInspectorItem);
 
 function EsDesplegableAbierto(AControl: TWinControl): Boolean;
 var
   Control: TWinControl;
+  Item: TItemInspectorAcceso;
 begin
   Result := False;
   Control := AControl;
@@ -44,7 +48,14 @@ begin
     if Control is TcxCustomPopupWindow then
       Result := TcxCustomPopupWindow(Control).IsVisible
     else if Control is TcxCustomDropDownEdit then
-      Result := TcxCustomDropDownEdit(Control).DroppedDown;
+      Result := TcxCustomDropDownEdit(Control).DroppedDown
+    else if Control is TJvInspector then
+    begin
+      // FZ-ISSUE-2679: el foco está en el editor hijo. El principal
+      // debe dejar pasar Esc al inspector antes de cerrar el modal.
+      Item := TItemInspectorAcceso(TJvInspector(Control).Selected);
+      Result := Assigned(Item) and Item.DroppedDown;
+    end;
     Control := Control.Parent;
   end;
 end;

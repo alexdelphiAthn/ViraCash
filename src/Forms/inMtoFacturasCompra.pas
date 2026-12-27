@@ -354,6 +354,7 @@ type
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
   public
     dmmFacturasCompra: TdmFacturasCompra;
+    function CancelarEdicionConEscape: Boolean; override;
     function ContarHijosActivos: Integer; override;
     function CloseQuery: Boolean; override;
     procedure AplicarEtiquetas; override;
@@ -1207,9 +1208,12 @@ begin
       Field, dmmFacturasCompra.unqryFacturasCompraLineas,
       dsTablaG, FColsModoConstruido, FModoEntradaSel,
       FAltaModoReconstruida, ConstruirModoEntrada, True);
+    // FZ-ISSUE-2702: grabar los totales no cambia de factura. Reconstruir
+    // aquí destruiría las columnas mientras se edita la talla o el precio.
     ActualizarModoEntradaAlNavegarDocumento(
       Field, dmmFacturasCompra.unqryFacturasCompraLineas,
-      dsTablaG, FColsModoConstruido, FModoEntradaSel, True,
+      dsTablaG, FColsModoConstruido, FModoEntradaSel,
+      not dmmFacturasCompra.GrabandoTotalesTrasLinea,
       ConstruirModoEntrada,
       dmmFacturasCompra.DesempaquetarAtributosLineas);
   end;
@@ -1542,9 +1546,20 @@ begin
     FModoEntradaSel, False);
 end;
 
+function TfrmMtoFacturasCompra.CancelarEdicionConEscape: Boolean;
+begin
+  Result := DescartarAltaTallasDocumento(cxgrdLineasFactura,
+    FModoEntrada);
+  if not Result then
+    Result := inherited CancelarEdicionConEscape;
+end;
+
 procedure TfrmMtoFacturasCompra.KeyDown(var Key: Word;
   Shift: TShiftState);
 begin
+  if (Key = VK_ESCAPE) and (Shift = []) and
+     DescartarAltaTallasDocumento(cxgrdLineasFactura, FModoEntrada) then
+    Key := 0;
   ProcesarTeclaCambioModoDocumento(
     Key, Shift, (pcFactura.ActivePage = tsLineasFactura) and
     (dmmFacturasCompra <> nil), FModoEntradaSel,
@@ -1611,6 +1626,9 @@ begin
       'PRECIO_COMPRA_SIVA_ARTICULO_FACCLIN',
       CANT_TALLAS_MAX);
     CfgPV.UnidadesMedida := UnidadesMedida;
+    CfgPV.CampoLote := 'LOTE_FACCLIN';
+    CfgPV.CampoCaducidad := 'FECHA_CADUCIDAD_FACCLIN';
+    CfgPV.TabAPrimeraTalla := True;
     // Factura de compra: UNA sola cantidad por linea -> banda unica.
     CfgPV.BandaUnica := True;
     // La columna Total del host pasa a UNIDADES del grupo en pivote.
@@ -1654,6 +1672,8 @@ begin
     // Talla con nombres globales desde el principio (patron albaranes
     // de compra).
     ModoEfectivo := DetectarModoColumnasSku(Cfg);
+    dmmFacturasCompra.EntradaPorTallas :=
+      ModoEfectivo = mcsTallasHorPed;
     tsLineasFactura.Caption := CaptionModoLineasDocumento(
       SCaptionTabLineasDocCompra, SCaptionTabLineasDocCompraSinConstruir,
       True, ModoEfectivo, False);

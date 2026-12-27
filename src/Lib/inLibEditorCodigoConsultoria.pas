@@ -21,7 +21,6 @@ uses
   inLibEditorCodigoSkin, inLibFuenteInterfaz;
 
 type
-  TMemoConsultoria = class(TIDEMemo);
   TEditorCodigoConsultoria = class;
 
   TAjustesEditorConsultoria = record
@@ -532,12 +531,18 @@ end;
 
 procedure TEditorCodigoConsultoria.ActualizarTexto;
 var
-  sTexto: string;
+  sTexto, sCodigo: string;
 begin
   if EnCodigo and not FSincronizando then
   begin
     sTexto := FMemo.Lines.Text;
-    if FCodigo.Lines.Text <> sTexto then
+    // FZ-ISSUE-2726. TMS termina la última línea escrita con CRLF.
+    // Recargar SynEdit solo por ese terminador reinicia cursor y deshacer.
+    sCodigo := FCodigo.Lines.Text;
+    if (sCodigo <> sTexto) and (sCodigo <> '') and
+       not sCodigo.EndsWith(sLineBreak) then
+      sCodigo := sCodigo + sLineBreak;
+    if sCodigo <> sTexto then
     begin
       FSincronizando := True;
       try
@@ -570,8 +575,9 @@ begin
     end;
     GuardarCursor;
     ActualizarPuntos;
-    // Notifica a TMS después de actualizar su texto y la posición del cursor.
-    TMemoConsultoria(FMemo).Change;
+    // FZ-ISSUE-2729. Change de TMS procesa los mensajes pendientes antes
+    // de que SynEdit avance el cursor. Marca el cambio sin leer otra tecla.
+    FIDE.ActiveFileModified;
   end;
 end;
 

@@ -82,7 +82,8 @@ uses
   Vcl.Dialogs,
   Vcl.Forms,
   Vcl.Graphics,
-  inLibMsgCompras, inLibErroresBBDD, UniDataNumeracionDocumentos,
+  inLibMsgCompras, inLibMsgOpcionesDocumento, inLibErroresBBDD,
+  UniDataNumeracionDocumentos,
   inLibPedidosCompraPresentacionCantidades,
   inLibPedidosCompraPresentacionRecepcion,
   inLibShowMto,
@@ -340,14 +341,22 @@ procedure TVisualizacionRecepcionPedidoCompraVcl.PresentarRecepcion(
   const AEntrada: TEntradaPresentacionRecepcionPedidoCompra;
   const ASolicitud: TSolicitudPresentacionRecepcionPedidoCompra;
   const AResultado: TResultadoRecepcionPedidoCompra);
+var
+  Cantidad, Aviso: string;
 begin
   RefrescarDatos;
   // FZ-ISSUE-930: con cantidades marcadas para otro almacén se avisa y
   // no se ofrece cancelar lo pendiente, que las incluiría.
   if AResultado.CantidadMarcadaOtrosAlmacenes > 0 then
-    MostrarAviso(Format(SAvisoPedidoCompraMarcadoOtrosAlmacenes,
-      [FormatFloat('0.###', AResultado.CantidadMarcadaOtrosAlmacenes),
-       AResultado.AlmacenMarcadoSiguiente]))
+  begin
+    Cantidad := FormatFloat('0.###', AResultado.CantidadMarcadaOtrosAlmacenes);
+    if Cantidad = '1' then
+      Aviso := SAvisoPedidoCompraUnaUnidadOtroAlmacen
+    else
+      Aviso := SAvisoPedidoCompraRecepcionOtrosAlmacenes;
+    MostrarAviso(Format(Aviso, [Cantidad,
+      AResultado.AlmacenMarcadoSiguiente, SCaptionDestinoAlbaran]));
+  end
   else if Assigned(FCancelarPendiente) then
     FCancelarPendiente;
   MostrarDocumentoCreado(AEntrada, ASolicitud, AResultado);

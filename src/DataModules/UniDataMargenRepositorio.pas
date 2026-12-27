@@ -24,7 +24,7 @@ implementation
 uses
   System.SysUtils, Data.DB, inLibMsgArticulos,
   UniDataPrestaShopEncolado, UniDataAlbaranesCompraMovimientosSql,
-  inLibPrestaShopColaSenal, inLibMargenTarifa;
+  inLibPrestaShopColaSenal, inLibMargenTarifa, UniDataImpuestosRepositorio;
 
 const
   SQL_COBERTURA_SKU_COMPRA =
@@ -59,19 +59,6 @@ const
     'AND ' + SQL_COBERTURA_SKU_COMPRA +
     'ORDER BY A.FECHA_ALBC DESC, A.INSTANTE_ALTA DESC, ' +
     'A.SERIE_ALBC DESC, A.NUMERO_ALBC DESC, L.LINEA_ALBCLIN DESC LIMIT 1';
-  // La ficha del artículo no depende de una empresa: se toma el IVA vigente
-  // del grupo marcado por defecto.
-  SQL_PORCENTAJES_IVA_DEFECTO =
-    'SELECT IFNULL(I.PORCENTAJE_NORMAL_IVA, 0) AS IVAN, ' +
-    'IFNULL(I.PORCENTAJE_REDUCIDO_IVA, 0) AS IVAR, ' +
-    'IFNULL(I.PORCENTAJE_SUPERREDUCIDO_IVA, 0) AS IVAS, ' +
-    'IFNULL(I.PORCENTAJE_EXENTO_IVA, 0) AS IVAE ' +
-    'FROM fza_ivas I ' +
-    'JOIN fza_ivas_grupos G ON G.IVA_IVAGRP = I.IVA_IVAGRP ' +
-    'WHERE G.ESDEFAULT_IVA_IVAGRP = ''S'' ' +
-    'AND I.FECHA_DESDE_IVA <= CURDATE() ' +
-    'AND (I.FECHA_HASTA_IVA IS NULL OR I.FECHA_HASTA_IVA >= CURDATE()) ' +
-    'ORDER BY I.FECHA_DESDE_IVA DESC LIMIT 1';
   // Misma cobertura de SKU que las filas de tarifa: general, SKU exacto,
   // prefijo «artículo/color» o patrón «artículo/*/talla». El proveedor es
   // el del albarán de compra del SKU con la fecha de esa última compra.

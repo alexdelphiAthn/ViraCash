@@ -238,6 +238,8 @@ type
       Strings: TStrings);
     procedure GetMotoresBaseDatosList(Sender: TJvCustomInspectorItem;
                                       Strings: TStrings);
+    procedure GetTarifasMayorList(Sender: TJvCustomInspectorItem;
+      Strings: TStrings);
     procedure GetTemporadasList(Sender: TJvCustomInspectorItem;
                                 Strings: TStrings);
     procedure GetNifsEmpresasList(Sender: TJvCustomInspectorItem;
@@ -255,6 +257,7 @@ type
   public
     procedure AplicarTraduccionActual; override;
     function CloseQuery: Boolean; override;
+    function IsShortCut(var Message: TWMKey): Boolean; override;
     constructor Create(
       AOwner: TComponent;
       const AContexto: TContextoAutorizacionPantalla;
@@ -267,6 +270,7 @@ implementation
 
 uses
   System.Types, inLibMensajesVcl, inLibTemaAplicacion,
+  inLibDesplegableRaton,
   StrUtils, System.Math, Vcl.Printers, inLibAppParam,
    dxSkinsLookAndFeelPainter,
    dxSkinsDefaultPainters, dxSkinsForm,
@@ -601,6 +605,7 @@ begin
   FStrs              := TList<PString>.Create;
   FValoresOriginales := TDictionary<string, string>.Create;
   AplicarPintorSkin(JvInspector1, JvInspectorDotNETPainter1);
+  AsegurarAperturaConRaton(cmbGrupoUsuario);
   JvInspector1.OnItemEdit := InspectorItemEdit;
   JvInspector1.BeforeItemCreate := InspectorAntesCrearItem;
   JvInspector1.BeforeEdit := InspectorAntesEditar;
@@ -740,6 +745,22 @@ begin
   finally
     cmbGrupoUsuario.Properties.OnChange := cmbGrupoUsuarioPropertiesChange;
   end;
+end;
+
+function TfrmMtoAppParam.IsShortCut(var Message: TWMKey): Boolean;
+var
+  Item: TItemInspectorAcceso;
+begin
+  // El atajo de Salir recibe Esc antes que el editor de JVCL.
+  Item := TItemInspectorAcceso(JvInspector1.Selected);
+  if (Message.CharCode = VK_ESCAPE) and Assigned(Item) and
+     Item.DroppedDown then
+  begin
+    Item.CloseUp(False);
+    Result := True;
+  end
+  else
+    Result := inherited IsShortCut(Message);
 end;
 
 procedure TfrmMtoAppParam.FormKeyDown(Sender: TObject; var Key: Word;
@@ -943,6 +964,11 @@ begin
   begin
     AItem.Flags := AItem.Flags + [iifValueList];
     AItem.OnGetValueList := GetIdiomasList;
+  end
+  else if SameText(ANombre, PARAMETRO_TARIFA_VENTA_MAYOR) then
+  begin
+    AItem.Flags := AItem.Flags + [iifValueList];
+    AItem.OnGetValueList := GetTarifasMayorList;
   end
   else if SameText(ANombre, 'appTemporadaDefecto') then
   begin
@@ -1472,6 +1498,17 @@ begin
   Strings.Clear;
   for Motor := Low(TMotorBaseDatos) to High(TMotorBaseDatos) do
     Strings.Add(TextoMotorBaseDatos(Motor));
+end;
+
+procedure TfrmMtoAppParam.GetTarifasMayorList(
+  Sender: TJvCustomInspectorItem; Strings: TStrings);
+var
+  Tarifa: string;
+begin
+  Strings.Clear;
+  Strings.Add('');
+  for Tarifa in FRepositorioPersistencia.ListarTarifas do
+    Strings.Add(Tarifa);
 end;
 
 procedure TfrmMtoAppParam.GetTemporadasList(

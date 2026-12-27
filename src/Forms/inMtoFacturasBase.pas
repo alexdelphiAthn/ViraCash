@@ -645,6 +645,7 @@ type
     procedure WMRevisarEnterAsTabFactura(var Msg: TMessage);
       message WM_REVISAR_ENTER_AS_TAB_FACTURA;
     procedure ActualizarPropuestaOperacionFiscal;
+    procedure RefrescarEfectosVisibles;
     procedure ActualizarDesgloseRecargo;
     procedure dsTablaGDataChange(Sender: TObject; Field: TField);
     // Graba el borrador pendiente antes de sacar la copia impresa.
@@ -670,6 +671,7 @@ type
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
   public
     dmmFacturas : TdmFacturas;
+    procedure PestanaActivada; override;
     function CancelarEdicionConEscape: Boolean; override;
     constructor Create(
       AOwner: TComponent;
@@ -3230,9 +3232,10 @@ var
   Control: TWinControl;
   Editor: TcxGridEditingController;
 begin
+  // FZ-ISSUE-2697: ocultar el editor por sí solo deja la fila 0000.
+  Result := DescartarAltaTallasDocumento(cxgrdLineasFactura, FModoEntrada);
   Control := Screen.ActiveControl;
-  Result := False;
-  if Assigned(Control) and Assigned(cxgrdLineasFactura) and
+  if not Result and Assigned(Control) and Assigned(cxgrdLineasFactura) and
      ((Control = cxgrdLineasFactura) or
       cxgrdLineasFactura.ContainsControl(Control)) and
      not EsDesplegableAbierto(Control) then
@@ -3559,16 +3562,43 @@ begin
     CrearContextoCobrosFacturaVcl(Self));
 end;
 
+procedure TfrmMtoFacturasBase.RefrescarEfectosVisibles;
+var
+  Efectos: TDataSet;
+  Numero: Integer;
+  HabiaSeleccion: Boolean;
+begin
+  if Assigned(dmmFacturas) and (pcDetail.ActivePage = tsRecibos) and
+    SameText(TipoFacturaFiltro, 'NORMAL') then
+  begin
+    Efectos := dmmFacturas.unqryEfectosVenta;
+    if Assigned(Efectos) and (Efectos.State = dsBrowse) then
+    begin
+      HabiaSeleccion := not Efectos.IsEmpty;
+      Numero := 0;
+      if HabiaSeleccion then
+        Numero := Efectos.FieldByName('NUMERO_EFV').AsInteger;
+      dmmFacturas.RefrescarEfectosVenta;
+      if HabiaSeleccion and not Efectos.IsEmpty then
+        Efectos.Locate('NUMERO_EFV', Numero, []);
+    end;
+  end;
+end;
+
+procedure TfrmMtoFacturasBase.PestanaActivada;
+begin
+  inherited;
+  // FZ-ISSUE-2709. Volver de la cartera no cambia la pestaña interna.
+  if pcPantalla.ActivePage = tsFicha then
+    RefrescarEfectosVisibles;
+end;
+
 procedure TfrmMtoFacturasBase.PcDetailChange(Sender: TObject);
 begin
   ActualizarPropuestaOperacionFiscal;
   if Assigned(dmmFacturas) then
   begin
-    if (pcDetail.ActivePage = tsRecibos) and
-      SameText(TipoFacturaFiltro, 'NORMAL') and
-      Assigned(dmmFacturas.unqryEfectosVenta) and
-      dmmFacturas.unqryEfectosVenta.Active then
-      dmmFacturas.RefrescarEfectosVenta;
+    RefrescarEfectosVisibles;
     ActivarDetalleFacturaVcl(
       CrearContextoDetalleFacturaVcl(Self));
     ActualizarBotonResolverIncidenciaVcl(

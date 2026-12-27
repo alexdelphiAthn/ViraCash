@@ -46,7 +46,7 @@
               Width = 70
             end
             object colDtrTitulo: TcxGridDBColumn
-              Caption = 'Titulo'
+              Caption = 'T'#237'tulo'
               DataBinding.FieldName = 'TITULO_DTR'
               Width = 240
             end
@@ -78,7 +78,7 @@
               Width = 90
             end
             object colDtrAlmacen: TcxGridDBColumn
-              Caption = 'Almacen'
+              Caption = 'Almac'#233'n'
               DataBinding.FieldName = 'CODIGO_ALM_DTR'
               Width = 90
             end
@@ -186,7 +186,7 @@
             ClientRectRight = 939
             ClientRectTop = 28
             object tsLineasDTR: TcxTabSheet
-              Caption = 'Lineas'
+              Caption = 'L'#237'neas'
               ImageIndex = 0
               object cxgrdLineasDTR: TcxGrid
                 Left = 0
@@ -201,12 +201,12 @@
                   OptionsData.Editing = True
                   OptionsView.GroupByBox = False
                   object colDtlLinea: TcxGridDBColumn
-                    Caption = 'Linea'
+                    Caption = 'L'#237'nea'
                     DataBinding.FieldName = 'LINEA_DTL'
                     Width = 70
                   end
                   object colDtlArticulo: TcxGridDBColumn
-                    Caption = 'Articulo'
+                    Caption = 'Art'#237'culo'
                     DataBinding.FieldName = 'CODIGO_ART_DTL'
                     Width = 110
                   end
@@ -216,12 +216,12 @@
                     Width = 160
                   end
                   object colDtlAlmacen: TcxGridDBColumn
-                    Caption = 'Almacen'
+                    Caption = 'Almac'#233'n'
                     DataBinding.FieldName = 'CODIGO_ALM_DTL'
                     Width = 90
                   end
                   object colDtlDescripcionArticulo: TcxGridDBColumn
-                    Caption = 'Descripcion articulo'
+                    Caption = 'Descripci'#243'n art'#237'culo'
                     DataBinding.FieldName = 'DESCRIPCION_ARTICULO_DTL'
                     Width = 220
                   end
@@ -250,7 +250,7 @@
                     Width = 110
                   end
                   object colDtlDescripcionSku: TcxGridDBColumn
-                    Caption = 'Descripcion unidad'
+                    Caption = 'Descripci'#243'n unidad'
                     DataBinding.FieldName = 'DESCRIPCION_UNIDAD_DTL'
                     Width = 180
                   end

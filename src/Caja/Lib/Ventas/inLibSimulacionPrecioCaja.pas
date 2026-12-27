@@ -74,7 +74,7 @@ implementation
 
 uses
   System.SysUtils,
-  inLibCajaVentaCliente, inLibPrecioLineaVenta;
+  inLibCajaVentaCliente, inLibPrecioLineaVenta, inLibErroresBBDD;
 
 procedure ValidarServiciosSimulacionPrecioCaja(
   const AServicios: TServiciosSimulacionPrecioCaja);
@@ -124,7 +124,7 @@ begin
       sSolicitada, sAutomatica, sAutomatica, Result.Aviso);
   except
     // Ninguna tarifa utilizable: la caja no podría abrir el ticket.
-    on E: EInvalidOp do
+    on E: EValidacionBBDD do
     begin
       Result.Aviso := E.Message;
       Exit;

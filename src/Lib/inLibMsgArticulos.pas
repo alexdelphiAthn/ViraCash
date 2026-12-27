@@ -472,6 +472,24 @@ SLeyendaAvisosBalance =
     'En alta, seleccione primero un artículo con sistema de tallas.';
   SErrorArticuloNoSeleccionadoBuscarSkusAlbaranVenta =
     'Seleccione un artículo antes de buscar sus SKUs.';
+  SColDevolucionAlbaran = 'Albarán';
+  SColDevolucionPrecio = 'Precio sin IVA';
+  SColDevolucionCaducidad = 'Caducidad';
+  SColDevolucionVendidas = 'Vendidas';
+  SColDevolucionDevueltas = 'Devueltas';
+  SColDevolucionPendientes = 'Pendientes';
+  SPreguntaExcesoDevolucion =
+    '%s. Unidades vendidas: %s, devueltas: %s, pendientes: %s.' +
+    sLineBreak + 'La devolución de %s unidades supera el saldo en albaranes.' +
+    sLineBreak + '¿Continuar con la devolución?';
+  SPreguntaPrecioDevolucionAlbaran =
+    'El artículo %s se vendió a este cliente en el albarán %s por %s ' +
+    'sin IVA por unidad. La devolución indica %s sin IVA por unidad.' +
+    sLineBreak + '¿Mantener el precio de la devolución?';
+  STituloLotesVendidosAlbaran = 'Lotes vendidos a este cliente';
+  SAvisoSinLotesVendidosAlbaran =
+    'No hay albaranes de este cliente con lote para este artículo. ' +
+    'Escriba el lote de la devolución en la línea.';
   SPreguntaGrabarAlbaranVentaCantidadCero =
     'Las líneas %s tienen cantidad 0: no mueven stock ni suman importe.' +
     sLineBreak + '¿Grabar el albarán igualmente?';
@@ -1106,6 +1124,25 @@ SLeyendaAvisosBalance =
     'Seleccione la tarifa origen para copiar precios.';
   SErrorTarifasAddBlockCoincidentes =
     'La tarifa origen no puede ser la misma que la tarifa destino.';
+  SErrorIvaCopiaTarifa =
+    'No se puede calcular el IVA del artículo "%s". Revise las tarifas, ' +
+    'el tipo de IVA y la zona de IVA predeterminada.';
+  SLineasVistaPreviaTarifa =
+    'Vista previa de precios vigentes hoy (%d líneas)';
+  SPreguntaCopiarPrecioTarifa =
+    '¿Copiar el precio vigente hoy a la tarifa "%s"?';
+  SPreguntaCopiarPreciosTarifa =
+    '¿Copiar %d precios vigentes hoy a la tarifa "%s"?';
+  SInfoConservarDescuentoTarifa =
+    'Se conservarán los descuentos de origen.';
+  SInfoReemplazarDescuentoTarifa =
+    'El %s %% sustituirá a los descuentos de origen.';
+  SInfoPrecioCopiadoTarifa =
+    'Se ha copiado un precio.';
+  SInfoPreciosCopiadosTarifa =
+    'Se han copiado %d precios.';
+  SExcluirPreciosTarifa =
+    'Excluir precios ya en la tarifa';
   SErrorMultiploAjusteAddBlockNoValido =
     'El múltiplo del ajuste debe ser mayor que 0.';
   SPreguntaConfirmarTarifaAddBlock =
@@ -1712,10 +1749,10 @@ resourcestring
   SCaptionCondicionDtoValores =
     'Valores';
   SAyudaCondicionDescuento =
-    'Use Guardar aplicación para guardar esta pestaña. Si falta el valor ' +
-    'de la propiedad seleccionada, el descuento no se aplica. Las fechas ' +
-    'del descuento son «Dto. desde» y «Dto. hasta», junto al nombre de ' +
-    'la tarifa.';
+    'Grabar guarda toda la ficha. Guardar aplicación guarda solo esta ' +
+    'pestaña. Si falta el valor de la propiedad, el descuento no se ' +
+    'aplica. Las fechas «Dto. desde» y «Dto. hasta» están junto al ' +
+    'nombre de la tarifa.';
   SCaptionGuardarAplicacionDto =
     'Guardar aplicación';
   SStockInfoSi =
@@ -2438,6 +2475,12 @@ resourcestring
   SCaptionQuitarSeleccionFamilias = 'Quitar selección';
   SErrorRebajaTarifaMayorCien =
     'La rebaja no puede pasar del 100 %. Revise el valor.';
+  SErrorPeriodoTarifaSinCalcular =
+    'La etapa %d tiene 1 línea sin calcular. Calcúlela o desmárquela ' +
+    'antes de aplicar la tarifa.';
+  SErrorPeriodoTarifaSinCalcularPlural =
+    'La etapa %d tiene %d líneas sin calcular. Calcúlelas o desmárquelas ' +
+    'antes de aplicar la tarifa.';
   SPreguntaAplicarTarifaPreciosCero =
     'Líneas que quedarán con el precio final a 0,00 €: %d.' + sLineBreak +
     '¿Aplicar de todas formas?';
@@ -2482,11 +2525,10 @@ resourcestring
     'Se aplicarán a la tarifa destino los precios de la rejilla (%d ' +
     'líneas, solo las marcadas en «Incluir en tarifa»). ¿Continuar?';
   SAvisoSinPrecioOrigenAddBlock =
-    'Artículos sin precio en la tarifa de origen, que no se añadirán: ' +
-    '%d.';
+    'Se omitirán las líneas sin precio vigente en la tarifa de origen (%d).';
   SAvisoNingunPrecioOrigenAddBlock =
-    'Ninguno de los artículos por añadir tiene precio en la tarifa de ' +
-    'origen. No se ha añadido nada.';
+    'No hay precios vigentes en la tarifa de origen para los artículos ' +
+    'pendientes. No se ha añadido nada.';
   SAvisoCodigosInexistentesSesionTarifa =
     'Códigos que no existen: %s.';
   SIncidenciaArticuloSesionTarifaExcel =

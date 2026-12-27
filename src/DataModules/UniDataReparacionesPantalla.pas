@@ -64,6 +64,7 @@ type
     procedure ConfigurarArticulosServicio(const ATarifa, AEmpresa: string);
     // Las líneas siguen al expediente de la lista (campo ID_GAR).
     procedure AsignarMaestro(ADatos: TDataSource);
+    function ClaveFotosLocales(AReparacion: Int64): string;
     property Circuito: TDatosCircuitoOrden read FCircuito;
     property Albaranes: TDatosAlbaranesOrden read FAlbaranes;
     procedure RefrescarLineas;
@@ -257,6 +258,30 @@ begin
   // Abierta, sigue sola al expediente de la lista.
   if not FLineas.Active then
     FLineas.Open;
+end;
+
+function TDatosPantallaReparaciones.ClaveFotosLocales(
+  AReparacion: Int64): string;
+var
+  oMaestro: TDataSet;
+  oAlta: TField;
+begin
+  Result := '';
+  if Assigned(FConexion) and (Trim(FConexion.Database) <> '') and
+     Assigned(FLineas.MasterSource) then
+  begin
+    oMaestro := FLineas.MasterSource.DataSet;
+    if Assigned(oMaestro) and oMaestro.Active and not oMaestro.IsEmpty and
+       (oMaestro.FieldByName('ID_GAR').AsLargeInt = AReparacion) then
+    begin
+      // Tras restaurar una copia se puede reutilizar el número interno.
+      oAlta := oMaestro.FindField('INSTANTE_ALTA');
+      if Assigned(oAlta) and not oAlta.IsNull then
+        Result := LowerCase(Trim(FConexion.Server)) + #10 +
+          IntToStr(FConexion.Port) + #10 + FConexion.Database + #10 +
+          FormatDateTime('yyyymmddhhnnss', oAlta.AsDateTime);
+    end;
+  end;
 end;
 
 procedure TDatosPantallaReparaciones.RegistrarIncidencia(ALinea: Int64;

@@ -169,6 +169,8 @@ type
     FValoresCondicionDto: TValoresListaDescuentoTarifa;
     FCargandoCondicionDto: Boolean;
     FUltimaTarifaCondicionDto: string;
+    FCondicionDtoInicial: TCondicionDescuentoTarifa;
+    FAntesDesplazarTarifa: TDataSetNotifyEvent;
     FOnDataChangeTablaGAnterior: TDataChangeEvent;
     procedure CrearBotonSesionesCambios;
     procedure BorrarArticuloTarifa(Sender: TObject);
@@ -187,6 +189,10 @@ type
     function CodigoTarifaActual: string;
     function CodigoPropiedadCondicionDto: string;
     function RecogerCondicionDto: TCondicionDescuentoTarifa;
+    function HayCambiosCondicionDto: Boolean;
+    procedure GuardarCondicionDto;
+    procedure CancelarEnTarifa(Sender: TObject);
+    procedure AntesDesplazarTarifa(DataSet: TDataSet);
     procedure cmbModoCondicionDtoChange(Sender: TObject);
     procedure cmbPropiedadCondicionDtoChange(Sender: TObject);
     procedure btnGuardarCondicionDtoClick(Sender: TObject);
@@ -194,6 +200,8 @@ type
       Sender: TObject; Field: TField);
   protected
     function HayEditorGridModificado: Boolean; override;
+    procedure DescartarCambiosDePantalla; override;
+    procedure PrepararGuardado; override;
     procedure NotificarGuardado; override;
   public
     dmmTarifas: TdmTarifas;
@@ -222,7 +230,7 @@ uses
   inLibDevExp,
   inLibFotos,
   inLibFormatoMonetario,
-  inMtoModalAddBlockTarifa, inLibMsgArticulos,
+  inMtoModalAddBlockTarifa, inLibMsgArticulos, inLibMsgConfiguracion,
   UniDataTarifasDescuentoCondicionesRepositorio,
   UniDataTarifasPeriodicidadRepositorio;
 
@@ -294,6 +302,12 @@ var
   bContinuar : Boolean;
 begin
   inherited;
+  // FZ-ISSUE-2700. El bloque crea precios, incluso si se cambia el destino.
+  if not PuedeAccionMtoVigente(apmInsertar) then
+  begin
+    ShowMessage_fza(SErrorPermisoInsertarRegistro);
+    Abort;
+  end;
   bContinuar := (dsTablaG.DataSet <> nil) and
     not dsTablaG.DataSet.IsEmpty;
   if not bContinuar then
@@ -349,6 +363,7 @@ begin
   FormatearColumnaMonetaria(tvArticulosPRECIO_DTO_TARIFA);
   FormatearColumnaMonetaria(tvArticulosPRECIOFINAL_TARIFA);
   tvArticulos.OptionsData.Editing := PuedeAccionMto(apmModificar);
+  btnAddBlock.Enabled := PuedeAccionMto(apmInsertar);
   tvArticulos.OnEditing := EditarPrecioTarifa;
   tvArticulos.OptionsData.Deleting := PuedeAccionMto(apmBorrar);
   tvArticulos.Navigator.Buttons.Delete.Enabled := True;
@@ -382,6 +397,9 @@ begin
   CargarPropiedadesCondicionDto;
   FOnDataChangeTablaGAnterior := dsTablaG.OnDataChange;
   dsTablaG.OnDataChange := dsTablaGDataChangeCondicionDto;
+  FAntesDesplazarTarifa := dmmTarifas.unqryTablaG.BeforeScroll;
+  dmmTarifas.unqryTablaG.BeforeScroll := AntesDesplazarTarifa;
+  btnCancelar.OnClick := CancelarEnTarifa;
   CargarCondicionDto;
   pcPestana.ActivePage := tsArticulos;
 end;
@@ -395,16 +413,63 @@ begin
   NumerarPestanasAtajo(pcPestana);
 end;
 
-// Los rangos sin guardar cuentan como cambios: se pregunta al salir y al
-// cambiar de tarifa, y Grabar los guarda con la ficha.
+// FZ-ISSUE-2719: las dos pestañas se editan fuera de los datasets.
 function TfrmMtoTarifas.HayEditorGridModificado: Boolean;
 begin
-  Result := (Assigned(FPeriodicidad) and FPeriodicidad.Pendiente) or
+  Result := HayCambiosCondicionDto or
+    (Assigned(FPeriodicidad) and FPeriodicidad.Pendiente) or
     inherited HayEditorGridModificado;
+end;
+
+procedure TfrmMtoTarifas.AntesDesplazarTarifa(DataSet: TDataSet);
+begin
+  if Assigned(FAntesDesplazarTarifa) then
+    FAntesDesplazarTarifa(DataSet);
+  // La selección directa en la lista no pasa por los botones de navegación.
+  // El Post de la cabecera también mueve el cursor dentro de Grabar.
+  if not (csDestroying in ComponentState) and not RefrescandoDatos and
+     HayCambiosCondicionDto and not ConexionTrabajo.InTransaction and
+     not ResolverCambiosAlNavegar then
+    Abort;
+end;
+
+procedure TfrmMtoTarifas.DescartarCambiosDePantalla;
+begin
+  inherited;
+  if HayCambiosCondicionDto then
+  begin
+    FUltimaTarifaCondicionDto := '';
+    CargarCondicionDto;
+  end;
+end;
+
+procedure TfrmMtoTarifas.CancelarEnTarifa(Sender: TObject);
+begin
+  DescartarCambiosDePantalla;
+  inherited btnCancelarClick(Sender);
+end;
+
+procedure TfrmMtoTarifas.PrepararGuardado;
+begin
+  if HayCambiosCondicionDto then
+  begin
+    try
+      ValidarCondicionDescuentoTarifa(RecogerCondicionDto);
+    except
+      on E: EArgumentException do
+      begin
+        ShowMessage_fza(E.Message);
+        Abort;
+      end;
+    end;
+  end;
+  inherited;
 end;
 
 procedure TfrmMtoTarifas.NotificarGuardado;
 begin
+  if HayCambiosCondicionDto then
+    GuardarCondicionDto;
   if Assigned(FPeriodicidad) then
     FPeriodicidad.GuardarPendiente;
   inherited;
@@ -455,7 +520,9 @@ begin
   begin
     Texto := dmmTarifas.unqryArticulosTarifas.FieldByName(
       'PORCENTAJE_DTO_ARTTAR').AsString;
-    if InputQuery_fza(SCaptionEditarDescuentoArticuloTarifa,
+    if InputQuery_fza(SCaptionEditarDescuentoArticuloTarifa + ' (' +
+         dmmTarifas.unqryArticulosTarifas.FieldByName(
+           'CODIGO_ART_ARTTAR').AsString + ')',
          SPreguntaPorcentajeDescuentoLoteSesionTarifa, Texto) then
     begin
       if TryStrToFloat(Trim(Texto), Porcentaje) and
@@ -629,9 +696,9 @@ begin
      Assigned(FCmbModoCondicionDto) then
   begin
     sTarifa := CodigoTarifaActual;
-    if not SameText(FUltimaTarifaCondicionDto, sTarifa) then
+    if not SameText(FUltimaTarifaCondicionDto, sTarifa) and
+       not ((sTarifa = '') and HayCambiosCondicionDto) then
     begin
-      FUltimaTarifaCondicionDto := sTarifa;
       oCondicion := CondicionDescuentoTodos;
       if sTarifa <> '' then
         oCondicion := FRepositorioCondicionesDto.Cargar(sTarifa);
@@ -649,6 +716,9 @@ begin
               Break;
             end;
         CargarValoresCondicionDto(oCondicion.IdsValores);
+        // Comparar en el orden de la lista, que puede diferir del de los ID.
+        FCondicionDtoInicial := RecogerCondicionDto;
+        FUltimaTarifaCondicionDto := sTarifa;
       finally
         FCargandoCondicionDto := False;
       end;
@@ -711,6 +781,28 @@ begin
   end;
 end;
 
+function TfrmMtoTarifas.HayCambiosCondicionDto: Boolean;
+var
+  Actual: TCondicionDescuentoTarifa;
+  I: Integer;
+begin
+  Result := False;
+  if Assigned(FRepositorioCondicionesDto) and not FCargandoCondicionDto and
+     (FUltimaTarifaCondicionDto <> '') then
+  begin
+    Actual := RecogerCondicionDto;
+    Result := (Actual.Modo <> FCondicionDtoInicial.Modo) or
+      (Actual.CodigoPropiedad <> FCondicionDtoInicial.CodigoPropiedad) or
+      (Length(Actual.IdsValores) <> Length(FCondicionDtoInicial.IdsValores));
+    I := 0;
+    while not Result and (I < Length(Actual.IdsValores)) do
+    begin
+      Result := Actual.IdsValores[I] <> FCondicionDtoInicial.IdsValores[I];
+      Inc(I);
+    end;
+  end;
+end;
+
 procedure TfrmMtoTarifas.cmbModoCondicionDtoChange(Sender: TObject);
 begin
   if not FCargandoCondicionDto then
@@ -729,17 +821,21 @@ begin
   end;
 end;
 
-procedure TfrmMtoTarifas.btnGuardarCondicionDtoClick(Sender: TObject);
+procedure TfrmMtoTarifas.GuardarCondicionDto;
 var
   oCondicion: TCondicionDescuentoTarifa;
 begin
   oCondicion := RecogerCondicionDto;
+  FRepositorioCondicionesDto.Guardar(FUltimaTarifaCondicionDto, oCondicion,
+    IdentidadSesion.Usuario);
+  FCondicionDtoInicial := oCondicion;
+end;
+
+procedure TfrmMtoTarifas.btnGuardarCondicionDtoClick(Sender: TObject);
+begin
+  ComprobarPermisoGrabar;
   try
-    ValidarCondicionDescuentoTarifa(oCondicion);
-    FRepositorioCondicionesDto.Guardar(
-      CodigoTarifaActual,
-      oCondicion,
-      IdentidadSesion.Usuario);
+    GuardarCondicionDto;
     FUltimaTarifaCondicionDto := '';
     CargarCondicionDto;
     ShowMessage_fza(SInfoAplicacionDescuentoGuardada);

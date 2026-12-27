@@ -12,8 +12,8 @@
 {    «Crear albarán desde pedido de compra» con el diálogo común de creación  }
 {    de documentos: almacén destino (el albarán y los movimientos van contra   }
 {    él), serie AB del almacén, número, fecha de recepción y forma de pago,    }
-{    más referencia del proveedor, temporada y «Añadir a» un albarán abierto   }
-{    del pedido (deja sin uso serie, número, fecha y forma de pago). El        }
+{    más referencia del proveedor, temporada y «Albarán existente». Al elegir  }
+{    uno se desactivan la serie, el número, la fecha y la forma de pago. El    }
 {    formulario no se muestra: sólo aporta los servicios de TfrmBase.          }
 {******************************************************************************}
 unit inMtoModalSelAlmacenPedido;

@@ -407,6 +407,7 @@ type
     procedure ConfirmarRecepcion; virtual;
     function ResolverRecepcionPendiente: Boolean;
     function ResolverConflictoRecepcion: Boolean;
+    function DescartarAltaTallas: Boolean;
     procedure DescartarEditorRecepcion;
     procedure ActualizarPivoteTrasCancelar;
     procedure NotificarGuardado; override;
@@ -1787,9 +1788,19 @@ begin
     Result := dmmAlbaranesCompra.unqryAlbaranesCompraLineas;
 end;
 
+function TfrmMtoAlbaranesCompra.DescartarAltaTallas: Boolean;
+begin
+  Result := not FModoRecogida and
+    DescartarAltaTallasDocumento(cxgrdLineasAlbaran, FModoEntrada);
+end;
+
 function TfrmMtoAlbaranesCompra.CancelarEdicionConEscape: Boolean;
 begin
   Result := ResolverConflictoRecepcion;
+  // FZ-ISSUE-2692: en SDI y en pestañas el principal atiende Escape
+  // antes de KeyDown. Descartar la fila antes de evaluar la cabecera.
+  if not Result then
+    Result := DescartarAltaTallas;
   if not Result and Assigned(dmmAlbaranesCompra) and
      dmmAlbaranesCompra.HayAltaVaciaSinConfirmar then
   begin
@@ -2220,6 +2231,8 @@ end;
 procedure TfrmMtoAlbaranesCompra.KeyDown(var Key: Word;
   Shift: TShiftState);
 begin
+  if (Key = VK_ESCAPE) and (Shift = []) and DescartarAltaTallas then
+    Key := 0;
   if (Key = VK_ESCAPE) and (Shift = []) and FModoRecogida and
      Assigned(dmmAlbaranesCompra) and
      (dmmAlbaranesCompra.unqryAlbaranesCompraLineas.State = dsInsert) and
@@ -2316,6 +2329,8 @@ begin
       'PRECIO_COMPRA_SIVA_ARTICULO_ALBCLIN',
       CANT_TALLAS_MAX);
     CfgPV.CampoPorcentajeDto := 'PORCENTAJE_DTO_ALBCLIN';
+    CfgPV.CampoLote := 'LOTE_ALBCLIN';
+    CfgPV.CampoCaducidad := 'FECHA_CADUCIDAD_ALBCLIN';
     CfgPV.UnidadesMedida := UnidadesMedida;
     CfgPV.OmitirAvisoTallasRecortadas := True;
     // Albaran de compra: UNA sola cantidad por linea -> banda unica.
@@ -2359,6 +2374,7 @@ begin
     // Talla con nombres globales desde el principio (patron pedidos
     // de compra).
     ModoEfectivo := DetectarModoColumnasSku(Cfg);
+    dmmAlbaranesCompra.EntradaPorTallas := ModoEfectivo = mcsTallasHorPed;
     tsLineasAlbaran.Caption := CaptionModoLineasDocumento(
       SCaptionTabLineasCompra, SCaptionTabLineasCompraSinConstruir,
       True, ModoEfectivo, False);

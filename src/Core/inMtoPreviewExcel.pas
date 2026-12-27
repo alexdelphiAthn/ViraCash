@@ -133,7 +133,7 @@ uses
   UniDataImpresionRepositorio, inLibPosicionFormulario, cxGridExportLink,
   cxGridCustomTableView, cxGridTableView, cxDataStorage,
   cxGridDBDataDefinitions, inLibDevExp, inLibInformeTabular,
-  inLibHojaCalculoDevEx, System.RegularExpressions, System.Math;
+  inLibHojaCalculoDevEx, inLibHojaCalculoUtil, System.RegularExpressions;
 
 type
   TSesionPreviewExcelMto = class(TSesionPreviewExcel)
@@ -557,20 +557,6 @@ begin
   end
   else if not Assigned(FRepositorioFormatos) or SeleccionarFormato then
     Result := inherited ShowModal;
-end;
-
-// Formato de Excel para AValor: sin los decimales opcionales («.##») cuando
-// no tiene ninguno que enseñar.
-function FormatoSinComaSuelta(const AFormato: string;
-  AValor: Double): string;
-var
-  oDecimales: TMatch;
-begin
-  Result := AFormato;
-  oDecimales := TRegEx.Match(AFormato, '\.(#+)(?![0#])');
-  if oDecimales.Success and
-     (Frac(SimpleRoundTo(AValor, -oDecimales.Groups[1].Length)) = 0) then
-    Result := TRegEx.Replace(AFormato, '\.#+(?![0#])', '');
 end;
 
 procedure MostrarExcelDeRejilla(AOwner: TfrmBase; ARejilla: TcxGrid;

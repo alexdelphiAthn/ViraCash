@@ -166,6 +166,23 @@ begin
   end;
 end;
 
+function PrepararRecorridoLineas(ALineas: TDataSet;
+  const ASufijo, ADetalle: string): Boolean;
+begin
+  Result := Assigned(ALineas) and ALineas.Active and not ALineas.IsEmpty and
+    Assigned(ALineas.FindField('CODIGO_ART_' + ASufijo)) and
+    Assigned(ALineas.FindField(ADetalle + ASufijo)) and
+    Assigned(ALineas.FindField('LINEA_' + ASufijo));
+  if Result and (ALineas.State in dsEditModes) then
+  begin
+    // FZ-ISSUE-2682: First confirma la edición y el AfterPost de la
+    // cabecera puede reabrir las líneas. Hacerlo antes de tomar el
+    // marcador y los campos, que se invalidan al reabrir.
+    ALineas.CheckBrowseMode;
+    Result := ALineas.Active and not ALineas.IsEmpty;
+  end;
+end;
+
 function LineasConCantidadCero(ALineas: TDataSet;
   const ASufijo: string): string;
 var
@@ -175,35 +192,31 @@ var
   CampoLinea: TField;
 begin
   Result := '';
-  if Assigned(ALineas) and ALineas.Active and (not ALineas.IsEmpty) then
+  if PrepararRecorridoLineas(ALineas, ASufijo, 'CANTIDAD_') then
   begin
-    CampoArticulo := ALineas.FindField('CODIGO_ART_' + ASufijo);
-    CampoCantidad := ALineas.FindField('CANTIDAD_' + ASufijo);
-    CampoLinea := ALineas.FindField('LINEA_' + ASufijo);
-    if Assigned(CampoArticulo) and Assigned(CampoCantidad) and
-       Assigned(CampoLinea) then
-    begin
-      Marcador := ALineas.GetBookmark;
-      ALineas.DisableControls;
-      try
-        ALineas.First;
-        while not ALineas.Eof do
+    Marcador := ALineas.GetBookmark;
+    ALineas.DisableControls;
+    try
+      ALineas.First;
+      CampoArticulo := ALineas.FieldByName('CODIGO_ART_' + ASufijo);
+      CampoCantidad := ALineas.FieldByName('CANTIDAD_' + ASufijo);
+      CampoLinea := ALineas.FieldByName('LINEA_' + ASufijo);
+      while not ALineas.Eof do
+      begin
+        if (Trim(CampoArticulo.AsString) <> '') and
+           (Abs(CampoCantidad.AsFloat) < 0.0000001) then
         begin
-          if (Trim(CampoArticulo.AsString) <> '') and
-             (Abs(CampoCantidad.AsFloat) < 0.0000001) then
-          begin
-            if Result <> '' then
-              Result := Result + ', ';
-            Result := Result + CampoLinea.AsString;
-          end;
-          ALineas.Next;
+          if Result <> '' then
+            Result := Result + ', ';
+          Result := Result + CampoLinea.AsString;
         end;
-        if ALineas.BookmarkValid(Marcador) then
-          ALineas.GotoBookmark(Marcador);
-      finally
-        ALineas.EnableControls;
-        ALineas.FreeBookmark(Marcador);
+        ALineas.Next;
       end;
+      if ALineas.BookmarkValid(Marcador) then
+        ALineas.GotoBookmark(Marcador);
+    finally
+      ALineas.EnableControls;
+      ALineas.FreeBookmark(Marcador);
     end;
   end;
 end;
@@ -223,52 +236,45 @@ var
 begin
   Result := '';
   if Assigned(AValidador) and
-     Assigned(ALineas) and
-     ALineas.Active then
+     PrepararRecorridoLineas(ALineas, ASufijo, 'CODIGO_UNIDAD_') then
   begin
-    CampoArticulo := ALineas.FindField('CODIGO_ART_' + ASufijo);
-    CampoSku := ALineas.FindField('CODIGO_UNIDAD_' + ASufijo);
-    CampoLinea := ALineas.FindField('LINEA_' + ASufijo);
-    if Assigned(CampoArticulo) and
-       Assigned(CampoSku) and
-       Assigned(CampoLinea) and
-       (not ALineas.IsEmpty) then
-    begin
-      Cache := TStringList.Create;
-      Marcador := ALineas.GetBookmark;
-      ALineas.DisableControls;
-      try
-        ALineas.First;
-        while not ALineas.Eof do
+    Marcador := ALineas.GetBookmark;
+    Cache := TStringList.Create;
+    ALineas.DisableControls;
+    try
+      ALineas.First;
+      CampoArticulo := ALineas.FieldByName('CODIGO_ART_' + ASufijo);
+      CampoSku := ALineas.FieldByName('CODIGO_UNIDAD_' + ASufijo);
+      CampoLinea := ALineas.FieldByName('LINEA_' + ASufijo);
+      while not ALineas.Eof do
+      begin
+        Articulo := Trim(CampoArticulo.AsString);
+        if (Articulo <> '') and (Trim(CampoSku.AsString) = '') then
         begin
-          Articulo := Trim(CampoArticulo.AsString);
-          if (Articulo <> '') and (Trim(CampoSku.AsString) = '') then
+          TieneSku := Cache.Values[Articulo];
+          if TieneSku = '' then
           begin
-            TieneSku := Cache.Values[Articulo];
+            if AValidador.TieneSkuActivo(Articulo) then
+              TieneSku := 'S';
             if TieneSku = '' then
-            begin
-              if AValidador.TieneSkuActivo(Articulo) then
-                TieneSku := 'S';
-              if TieneSku = '' then
-                TieneSku := 'N';
-              Cache.Values[Articulo] := TieneSku;
-            end;
-            if TieneSku = 'S' then
-            begin
-              if Result <> '' then
-                Result := Result + ', ';
-              Result := Result + CampoLinea.AsString;
-            end;
+              TieneSku := 'N';
+            Cache.Values[Articulo] := TieneSku;
           end;
-          ALineas.Next;
+          if TieneSku = 'S' then
+          begin
+            if Result <> '' then
+              Result := Result + ', ';
+            Result := Result + CampoLinea.AsString;
+          end;
         end;
-        if ALineas.BookmarkValid(Marcador) then
-          ALineas.GotoBookmark(Marcador);
-      finally
-        ALineas.EnableControls;
-        ALineas.FreeBookmark(Marcador);
-        FreeAndNil(Cache);
+        ALineas.Next;
       end;
+      if ALineas.BookmarkValid(Marcador) then
+        ALineas.GotoBookmark(Marcador);
+    finally
+      ALineas.EnableControls;
+      ALineas.FreeBookmark(Marcador);
+      FreeAndNil(Cache);
     end;
   end;
 end;

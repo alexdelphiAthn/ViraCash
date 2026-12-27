@@ -110,6 +110,7 @@ type
     procedure AbrirDetalles; override;
     procedure AplicarDescuentoLote(const AIdsLinea: TArray<Integer>;
       APorcentaje: Double);
+    function ErrorPeriodosSinCalcular: string;
     // FZ-ISSUE-944: lineas de periodo (rebajas) con la salida cambiada.
     function  LineasPeriodoConSalidaCambiada: Integer;
     function  LineasConPrecioCero: Integer;
@@ -895,8 +896,6 @@ begin
   end;
 end;
 
-// Lineas a aplicar que aun no tienen salida o final nuevo: aplicarlas
-// dejaria el articulo a precio 0 en la tarifa destino.
 // Salida de referencia de una linea: la actual de la tarifa destino o, si no
 // tiene precio, la de origen (la misma que usa SalidaReferenciaLinea).
 const
@@ -908,9 +907,6 @@ const
 // uno por articulo para no reetiquetar todo el stock.
 function TdmTarifasCambios.SkusEtiquetasSesionCsv(
   AUnoPorArticulo: Boolean): string;
-const
-  SQL_SKU_LINEA =
-    'COALESCE(NULLIF(L.CODIGO_UNIDAD_SKU_TARCLIN, ''''), S.CODIGO_UNIDAD_SKU)';
 var
   qry: TUniQuery;
 begin
@@ -921,16 +917,17 @@ begin
     qry := TUniQuery.Create(nil);
     try
       qry.Connection := unqryTablaG.Connection;
+      // FZ-ISSUE-2737. Primero resolver las reglas con el mismo alcance
+      // que el stock. Una regla de talla o color no es un SKU imprimible.
       if AUnoPorArticulo then
-        qry.SQL.Text := 'SELECT MIN(' + SQL_SKU_LINEA + ') AS SKU '
+        qry.SQL.Text := 'SELECT MIN(SKU.CODIGO_UNIDAD_SKU) AS SKU '
       else
-        qry.SQL.Text := 'SELECT DISTINCT ' + SQL_SKU_LINEA + ' AS SKU ';
+        qry.SQL.Text := 'SELECT DISTINCT SKU.CODIGO_UNIDAD_SKU AS SKU ';
       qry.SQL.Add(
         'FROM fza_tarifas_cambios_lineas L ' +
-        'LEFT JOIN fza_articulos_skus S ' +
-        '  ON S.CODIGO_ART_SKU = L.CODIGO_ART_TARCLIN ' +
-        ' AND COALESCE(L.CODIGO_UNIDAD_SKU_TARCLIN, '''') = '''' ' +
-        ' AND S.ESACTIVO_SKU = ''S'' ' +
+        'JOIN fza_articulos_skus SKU ' +
+        '  ON SKU.CODIGO_ART_SKU = L.CODIGO_ART_TARCLIN ' +
+        ' AND SKU.ESACTIVO_SKU = ''S'' ' + SQL_FILTRO_SKU_LINEA +
         'WHERE L.CODIGO_TARC_TARCLIN = :CODIGO ' +
         '  AND L.ESAPLICAR_TARCLIN = ''S''');
       if AUnoPorArticulo then
@@ -954,17 +951,61 @@ begin
   end;
 end;
 
+// FZ-ISSUE-2718: una etapa nueva deja los precios a NULL. Un cero
+// explícito sigue sujeto a confirmación. Revisar también las otras etapas.
+function TdmTarifasCambios.ErrorPeriodosSinCalcular: string;
+var
+  Consulta: TUniQuery;
+  Numero, Cantidad: Integer;
+begin
+  Result := '';
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := unqryTablaG.Connection;
+    Consulta.SQL.Text :=
+      'SELECT P.NUMERO_TARCP, COUNT(*) AS CANTIDAD ' +
+      'FROM fza_tarifas_cambios_lineas L ' +
+      'JOIN fza_tarifas_cambios_periodos P ON P.ID_TARCP = ' +
+      'L.ID_TARCP_TARCLIN AND P.CODIGO_TARC_TARCP = L.CODIGO_TARC_TARCLIN ' +
+      'WHERE L.CODIGO_TARC_TARCLIN = :SESION ' +
+      'AND L.ESAPLICAR_TARCLIN = ''S'' ' +
+      'AND (L.PRECIO_NUEVO_TARCLIN IS NULL OR ' +
+      'L.PRECIO_FINAL_NUEVO_TARCLIN IS NULL) ' +
+      'GROUP BY P.NUMERO_TARCP ORDER BY P.NUMERO_TARCP';
+    Consulta.ParamByName('SESION').AsInteger := SesionActual;
+    Consulta.Open;
+    while not Consulta.Eof do
+    begin
+      Numero := Consulta.FieldByName('NUMERO_TARCP').AsInteger;
+      Cantidad := Consulta.FieldByName('CANTIDAD').AsInteger;
+      if Result <> '' then
+        Result := Result + sLineBreak;
+      if Cantidad = 1 then
+        Result := Result + Format(SErrorPeriodoTarifaSinCalcular, [Numero])
+      else
+        Result := Result + Format(SErrorPeriodoTarifaSinCalcularPlural,
+          [Numero, Cantidad]);
+      Consulta.Next;
+    end;
+  finally
+    Consulta.Free;
+  end;
+end;
+
 function TdmTarifasCambios.LineasPeriodoConSalidaCambiada: Integer;
 begin
   Result := ContarLineasAplicar(
     'ID_TARCP_TARCLIN <> 0 AND ' + SQL_SALIDA_REFERENCIA + ' > 0 ' +
-    'AND ABS(COALESCE(PRECIO_NUEVO_TARCLIN, 0) - ' +
+    'AND PRECIO_FINAL_NUEVO_TARCLIN IS NOT NULL ' +
+    'AND ABS(PRECIO_NUEVO_TARCLIN - ' +
     SQL_SALIDA_REFERENCIA + ') >= 0.005');
 end;
 
 function TdmTarifasCambios.LineasConPrecioCero: Integer;
 begin
   Result := ContarLineasAplicar(
+    '(ID_TARCP_TARCLIN = 0 OR (PRECIO_NUEVO_TARCLIN IS NOT NULL ' +
+    'AND PRECIO_FINAL_NUEVO_TARCLIN IS NOT NULL)) AND ' +
     'COALESCE(PRECIO_FINAL_NUEVO_TARCLIN, 0) < 0.005');
 end;
 
@@ -2253,6 +2294,10 @@ begin
         oConexion.StartTransaction;
       try
         BloquearSesionEditable(qryExec, SesionActual);
+        // Volver a comprobar tras los diálogos y antes de escribir precios.
+        AMensaje := ErrorPeriodosSinCalcular;
+        if AMensaje <> '' then
+          raise EValidacionBBDD.Create(AMensaje);
         qryLineas.Open;
         while not qryLineas.Eof do
         begin

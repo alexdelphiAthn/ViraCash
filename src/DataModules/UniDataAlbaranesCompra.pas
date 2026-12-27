@@ -121,11 +121,13 @@ type
     // F-LOTEC-013: lote o serie de las líneas (nil = sin
     // trazabilidad, como siempre).
     FLotesLineas: TLotesLineasDocumento;
+    FEntradaPorTallas: Boolean;
     FAlConfirmarLineas: TNotifyEvent;
     // Ventas ya hechas a las que cambia el coste lo que se está borrando
     // y lo ya borrado sin avisar todavía (FZ-ISSUE-2480).
     FVentasBorrando: TStringList;
     FVentasBorradas: TStringList;
+    function FilaTallasSinUnidades(DataSet: TDataSet): Boolean;
     procedure AnotarVentasBorrando(const ASku: string);
     procedure ConfirmarVentasBorrando;
     procedure CabeceraAfterDelete(DataSet: TDataSet);
@@ -167,6 +169,7 @@ type
     function ReservarRevisionRecepcion(const ASerie, ANumero: string): Int64;
     procedure IniciarEscrituraRecepcion(DataSet: TDataSet);
     procedure ConfirmarEscrituraRecepcion(DataSet: TDataSet);
+    procedure AnotarLineasGrabadas;
     procedure NotificarLineasConfirmadas;
     procedure CancelarEscrituraRecepcion(DataSet: TDataSet);
     procedure ErrorEscrituraRecepcion(DataSet: TDataSet; E: EDatabaseError;
@@ -193,6 +196,8 @@ type
     procedure ConfigurarLotesLineas(const AConfig: TConfiguracionLotesLineas);
     // Documento actual para el lote de las líneas (tipo AC).
     function DocumentoLotes: TDocumentoLineaLote;
+    property EntradaPorTallas: Boolean read FEntradaPorTallas
+      write FEntradaPorTallas;
     procedure GetCodigoAutoAlbaranCompra;
     procedure PrevisualizarTotales(ADestino: TClientDataSet);
     function IvaProveedorPendiente: Boolean;
@@ -1611,6 +1616,14 @@ begin
     ImporteLineaCambiado;
 end;
 
+// FZ-ISSUE-2692: al elegir el color se abre una fila sin recepción.
+// El lote se valida y se registra al introducir unidades en cada talla.
+function TdmAlbaranesCompra.FilaTallasSinUnidades(DataSet: TDataSet): Boolean;
+begin
+  Result := FEntradaPorTallas and
+    (DataSet.FieldByName('CANTIDAD_ALBCLIN').AsFloat = 0);
+end;
+
 procedure TdmAlbaranesCompra.unqryAlbaranesCompraLineasBeforePost(
                                                        DataSet: TDataSet);
 var
@@ -1685,9 +1698,9 @@ begin
     PrepararReposicionLinea(ConexionEscritura, unqryAlbaranesCompraLineas,
       'ALBCLIN', IdentidadSesion.Usuario, ParametrosApp, unqryTablaG);
     // F-LOTEC-013: antes de los totales (una serie deja la línea en 1).
-    if Assigned(FLotesLineas) then
+    if Assigned(FLotesLineas) and not FilaTallasSinUnidades(DataSet) then
       FLotesLineas.AntesDePostLinea(unqryAlbaranesCompraLineas,
-        DocumentoLotes);
+        DocumentoLotes, FEntradaPorTallas);
     // Modelo contrato (una linea por SKU): TOTAL_UNIDADES acompana a
     // CANTIDAD. La vista de cabecera lo prefiere al contar prendas y se
     // quedaba con el valor antiguo al editar cantidades en el pivote.
@@ -1874,10 +1887,13 @@ begin
     if not FDesempaquetandoAtributos then
       ActualizarPedidoLinea;
     // Antes de copiar lotes pendientes: el cursor cambiará de línea.
-    GenerarCodigoLoteLinea(TUniQuery(DataSet).Connection, DataSet,
-      'ALBCLIN', IdentidadSesion.Usuario, ParametrosApp);
-    if Assigned(FLotesLineas) then
-      FLotesLineas.DespuesDePostLinea;
+    if not FilaTallasSinUnidades(DataSet) then
+    begin
+      GenerarCodigoLoteLinea(TUniQuery(DataSet).Connection, DataSet,
+        'ALBCLIN', IdentidadSesion.Usuario, ParametrosApp);
+      if Assigned(FLotesLineas) then
+        FLotesLineas.DespuesDePostLinea;
+    end;
     GuardarTotalesTrasCambiarLineas;
     ConfirmarEscrituraRecepcion(DataSet);
   except
@@ -2847,11 +2863,8 @@ begin
       if FTransaccionEscrituraPropia then
       begin
         ConexionEscritura.Commit;
-        // Solo una línea confirmada fuera de Grabar sobre un documento
-        // existente requiere aviso. Las altas tienen su propio diálogo.
-        if (DataSet = unqryAlbaranesCompraLineas) and
-           not HayRecepcionSinConfirmar and (FReorganizandoLineas = 0) then
-          FClaveLineasGrabadas := FClaveRevisionEnCurso;
+        if DataSet = unqryAlbaranesCompraLineas then
+          AnotarLineasGrabadas;
         FRevisionesConfirmadas.AddOrSetValue(
           FClaveRevisionEnCurso, FRevisionEnCurso);
       end
@@ -2864,6 +2877,15 @@ begin
         SolicitarProcesadoPrestaShop;
     end;
   end;
+end;
+
+// FZ-ISSUE-2716: solo se avisa tras confirmar una línea fuera de Grabar.
+// Las altas de albarán tienen su propio diálogo al cancelar.
+procedure TdmAlbaranesCompra.AnotarLineasGrabadas;
+begin
+  if not FDesempaquetandoAtributos and (FReorganizandoLineas = 0) and
+     not HayRecepcionSinConfirmar then
+    FClaveLineasGrabadas := FClaveRevisionEnCurso;
 end;
 
 // FZ-ISSUE-2084: dentro de Grabar la transacción sigue abierta y es el
@@ -2901,10 +2923,12 @@ procedure TdmAlbaranesCompra.DespuesConfirmarGuardadoDocumento(
 begin
   inherited;
   ReleerIvaLineasRecalculadas;
-  // FZ-ISSUE-2084: al modificar una línea, el documento confirma después
-  // de guardarla; antes la transacción seguía abierta y no se avisaba.
+  // En edición, el documento confirma después del Post de la línea.
   if ADatos = unqryAlbaranesCompraLineas then
+  begin
+    AnotarLineasGrabadas;
     NotificarLineasConfirmadas;
+  end;
 end;
 
 procedure TdmAlbaranesCompra.CancelarEscrituraRecepcion(DataSet: TDataSet);

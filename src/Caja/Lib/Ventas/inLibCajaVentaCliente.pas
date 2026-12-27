@@ -82,7 +82,7 @@ implementation
 
 uses
   System.SysUtils, System.Generics.Collections,
-  inLibMsgCaja;
+  inLibMsgCaja, inLibErroresBBDD;
 
 function TarifaCajaDisponible(ATarifas: TDataSet;
   const ACodigo: string): Boolean;
@@ -112,7 +112,7 @@ begin
     else
       Result := Trim(ADefecto);
     if not TarifaCajaDisponible(ATarifas, Result) then
-      raise EInvalidOp.Create(SErrorTarifaCajaNoDisponible);
+      raise EValidacionBBDD.Create(SErrorTarifaCajaNoDisponible);
     if Inexistente then
       AAviso := Format(SAvisoTarifaCajaInexistente, [ASolicitada, Result])
     else if Trim(ASolicitada) <> '' then

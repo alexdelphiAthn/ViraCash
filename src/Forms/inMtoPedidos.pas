@@ -416,6 +416,7 @@ uses
   inMtoModalImpDocumento,
   inLibMensajesVcl,
   inLibDevExp,
+  inLibDesplegableRaton,
   inMtoModalImportarPedidosPS, inLibGridCantidad,
   inLibGridPrecioSinIva,
   inMtoModalOpcionesDocumento, inLibMsgOpcionesDocumento,
@@ -778,6 +779,7 @@ begin
   cbbTarifaPedido.Properties.ListSource := dmmPedidos.dsTarifas;
   DesactivarEnterAsTabEnCombo(cbbCODIGO_ALM_PED);
   DesactivarEnterAsTabEnCombo(cbbTarifaPedido);
+  AsegurarAperturaConRaton(cbbTarifaPedido);
   // Total de prendas y columnas: se encadenan los handlers originales
   // del DM para no perder su logica propia.
   FOldLineasAfterOpen := dmmPedidos.unqryPedidosLineas.AfterOpen;

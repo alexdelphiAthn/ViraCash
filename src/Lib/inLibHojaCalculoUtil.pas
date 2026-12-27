@@ -28,11 +28,27 @@ function LeerReferenciaA1(const AReferencia: string;
   out AFila, AColumna: Integer): Boolean;
 // Separador de argumentos de fórmula según el locale (coma decimal -> ';').
 function SeparadorFormula: string;
+// FZ-ISSUE-2380 y 2713. Quita los decimales opcionales si el valor
+// mostrado es entero. Conserva los decimales obligatorios y el valor.
+function FormatoSinComaSuelta(const AFormato: string;
+  AValor: Double): string;
 
 implementation
 
 uses
-  System.SysUtils;
+  System.SysUtils, System.Math, System.RegularExpressions;
+
+function FormatoSinComaSuelta(const AFormato: string;
+  AValor: Double): string;
+var
+  oDecimales: TMatch;
+begin
+  Result := AFormato;
+  oDecimales := TRegEx.Match(AFormato, '\.(#+)(?![0#])');
+  if oDecimales.Success and
+     (Frac(SimpleRoundTo(AValor, -oDecimales.Groups[1].Length)) = 0) then
+    Result := TRegEx.Replace(AFormato, '\.#+(?![0#])', '');
+end;
 
 function ColumnaALetras(ACol: Integer): string;
 begin

@@ -494,6 +494,10 @@ begin
     'Valores por defecto',
     'src/Lib/inLibAppParam.pas');
   ARegistrar(
+    'inMtoAppParam.Parametros.appTarifaVentaMayor.Descripcion',
+    'Tarifa por defecto en venta mayor',
+    'src/Lib/inLibAppParam.pas');
+  ARegistrar(
     'inMtoAppParam.Parametros.appTemporadaDefecto.Descripcion',
     'Temporada por defecto (ID de fza_propiedades_valores)',
     'src/Lib/inLibAppParam.pas');

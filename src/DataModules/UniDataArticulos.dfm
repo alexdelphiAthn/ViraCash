@@ -302,6 +302,7 @@
       'FROM vi_articulos_tarifas_mto')
     MasterFields = 'CODIGO_ART_ART'
     DetailFields = 'CODIGO_ART_ARTTAR'
+    AfterOpen = unqryTarifasArticulosAfterOpen
     BeforePost = unqryTarifasArticulosBeforePost
     AfterPost = unqryTarifasArticulosAfterPost
     BeforeDelete = unqryTarifasArticulosBeforeDelete

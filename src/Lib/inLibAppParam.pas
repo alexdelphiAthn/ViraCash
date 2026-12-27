@@ -526,8 +526,9 @@ begin
     tpBoolean, 'True');
 
   // --- Valores por defecto ---
-  // NOTA: la tarifa por defecto ya NO se define aquí. La única definición
-  // es el parámetro de caja 'vgerDefTarifa', accesible por IParametrosCaja.
+  // En blanco conserva el respaldo histórico de Caja.
+  RegistrarParametro('Valores por defecto', PARAMETRO_TARIFA_VENTA_MAYOR,
+    'Tarifa por defecto en venta mayor', tpString, '');
   // Margen minimo que se propone al facturar traspasos entre empresas
   // vinculadas (art. 18 LIS: el precio debe ser el de mercado, no el
   // coste). Se teclea al facturar; esto solo fija lo que sale propuesto.

@@ -353,6 +353,7 @@ type
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
   public
     dmmDevolucionesCompra: TdmDevolucionesCompra;
+    function CancelarEdicionConEscape: Boolean; override;
     function ContarHijosActivos: Integer; override;
     procedure AplicarEtiquetas; override;
     procedure CrearTablaPrincipal; override;
@@ -1892,9 +1893,20 @@ begin
   ActualizarCaptionModoLineas;
 end;
 
+function TfrmMtoDevolucionesCompra.CancelarEdicionConEscape: Boolean;
+begin
+  Result := DescartarAltaTallasDocumento(cxgrdLineasDevolucion,
+    FModoEntrada);
+  if not Result then
+    Result := inherited CancelarEdicionConEscape;
+end;
+
 procedure TfrmMtoDevolucionesCompra.KeyDown(var Key: Word;
   Shift: TShiftState);
 begin
+  if (Key = VK_ESCAPE) and (Shift = []) and
+     DescartarAltaTallasDocumento(cxgrdLineasDevolucion, FModoEntrada) then
+    Key := 0;
   ProcesarTeclaCambioModoDocumento(
     Key, Shift, (pcDevolucion.ActivePage = tsLineasDevolucion) and
     (dmmDevolucionesCompra <> nil), FModoEntradaSel,
@@ -1961,6 +1973,9 @@ begin
       'PRECIO_COMPRA_SIVA_ARTICULO_DEVCLIN',
       CANT_TALLAS_MAX);
     CfgPV.UnidadesMedida := UnidadesMedida;
+    CfgPV.CampoLote := 'LOTE_DEVCLIN';
+    CfgPV.CampoCaducidad := 'FECHA_CADUCIDAD_DEVCLIN';
+    CfgPV.TabAPrimeraTalla := True;
     // Devolucion de compra: UNA sola cantidad por linea -> banda unica.
     CfgPV.BandaUnica := True;
     // La columna Total del host pasa a UNIDADES del grupo en pivote.
@@ -2005,6 +2020,8 @@ begin
     // Talla con nombres globales desde el principio (patron albaranes
     // de compra).
     ModoEfectivo := DetectarModoColumnasSku(Cfg);
+    dmmDevolucionesCompra.EntradaPorTallas :=
+      ModoEfectivo = mcsTallasHorPed;
     tsLineasDevolucion.Caption := CaptionModoLineasDocumento(
       SCaptionTabLineasCompra, SCaptionTabLineasCompraSinConstruir,
       True, ModoEfectivo, False);

@@ -235,6 +235,7 @@ type
 
     // Despues de cargar el preview, los hijos pueden ajustar columnas
     procedure ConfigurarPreviewExtra; virtual;
+    procedure VaciarPreview;
     procedure LimpiarFiltrosExtra; virtual;
 
     // Resumen que se muestra sobre el grid de previsualizacion.
@@ -288,7 +289,6 @@ type
     procedure SetNodoChecked(ANode: TcxTreeListNode; AValue: Boolean);
     procedure PropagarCheckHijos(ANode: TcxTreeListNode; AValue: Boolean);
     procedure ActualizarContadores;
-    procedure VaciarPreview;
     function CrearListaMarcas: TStringList;
     procedure GuardarMarcas(AVista: TcxGridDBTableView;
       AColumna: TcxGridDBColumn; AMarcas: TStringList);

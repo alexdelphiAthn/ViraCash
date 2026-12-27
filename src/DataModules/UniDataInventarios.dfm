@@ -341,7 +341,10 @@
   object unqryStockActual: TUniQuery
     SQL.Strings = (
       'SELECT SUM(CANTIDAD_STK) AS CANTIDAD_STK,'
-      '       MAX(PRECIO_MEDIO_STK) AS PRECIO_MEDIO_STK'
+      '       CASE WHEN SUM(CANTIDAD_STK) <> 0'
+      '            THEN SUM(VALOR_TOTAL_STK) / SUM(CANTIDAD_STK)'
+      '            ELSE MAX(PRECIO_MEDIO_STK)'
+      '       END AS PRECIO_MEDIO_STK'
       'FROM fza_articulos_stockactual'
       'WHERE CODIGO_ALM_STK = :ALMACEN'
       '  AND CODIGO_UNIDAD_STK  = :SKU')

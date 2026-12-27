@@ -119,6 +119,7 @@ type
     FGrabandoTotalesTrasLinea: Boolean;
     // F-LOTEC-013: lote de las líneas (nil = como siempre).
     FLotesLineas: TLotesLineasDocumento;
+    FEntradaPorTallas: Boolean;
     // FZ-ISSUE-752: pestaña «Movimientos» (se crea al pedirla).
     FCabeceraMaestra: TDataSource;
     FMovimientosFacc: TUniQuery;
@@ -150,6 +151,9 @@ type
     destructor Destroy; override;
     procedure ConfigurarLotesLineas(
       const AConfig: TConfiguracionLotesLineas);
+    property EntradaPorTallas: Boolean read FEntradaPorTallas
+      write FEntradaPorTallas;
+    property GrabandoTotalesTrasLinea: Boolean read FGrabandoTotalesTrasLinea;
     // Documento actual para el lote de las líneas (tipo FP).
     function DocumentoLotes: TDocumentoLineaLote;
     function BuscarFacturaCompraRepetida(
@@ -1840,8 +1844,13 @@ begin
     'FACCLIN', IdentidadSesion.Usuario, ParametrosApp, unqryTablaG);
   // F-LOTEC-013: antes de los totales (una serie deja la línea
   // en 1).
-  if Assigned(FLotesLineas) then
-    FLotesLineas.AntesDePostLinea(unqryFacturasCompraLineas, DocumentoLotes);
+  // FZ-ISSUE-2696: al elegir el color aún no hay unidades. Validar
+  // el lote de cada talla cuando se ponga cantidad.
+  if Assigned(FLotesLineas) and
+     not (FEntradaPorTallas and
+       (FieldByName('CANTIDAD_FACCLIN').AsFloat = 0)) then
+    FLotesLineas.AntesDePostLinea(unqryFacturasCompraLineas,
+      DocumentoLotes, FEntradaPorTallas);
     if (FindField('CANTIDAD_FACCLIN') <> nil) and
        (FindField('PRECIO_COMPRA_SIVA_ARTICULO_FACCLIN') <> nil) and
        (FindField('TOTAL_FACCLIN') <> nil) then

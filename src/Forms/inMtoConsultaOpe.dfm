@@ -65,28 +65,29 @@
       TabOrder = 1
       Width = 350
     end
-    object chkVerTodos: TcxCheckBox
+    object chkVerTodos: TCheckBox
       Left = 706
       Top = 16
+      Width = 210
+      Height = 25
       Hint = 'Muestra tambi'#233'n operaciones canceladas, anuladas y rectificadas por sustituci'#243'n'
       Caption = 'Ver anuladas y canceladas'
       ParentShowHint = False
-      Properties.OnChange = chkVerTodosPropertiesChange
       ShowHint = True
       TabOrder = 4
-      Transparent = True
+      OnClick = chkVerTodosClick
     end
-    object chkVerMiniaturas: TcxCheckBox
+    object chkVerMiniaturas: TCheckBox
       Left = 920
       Top = 16
+      Width = 190
+      Height = 25
       Hint = 'Muestra la columna Fotos con las miniaturas de los art'#237'culos de cada operaci'#243'n'
       Caption = 'Ver miniaturas en grid'
       ParentShowHint = False
-      Properties.OnChange = chkVerMiniaturasPropertiesChange
       ShowHint = True
       TabOrder = 5
-      Transparent = True
-      Width = 190
+      OnClick = chkVerMiniaturasClick
     end
     object btnRefrescar: TcxButton
       Left = 654

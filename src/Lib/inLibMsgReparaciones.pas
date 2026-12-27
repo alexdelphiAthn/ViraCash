@@ -535,6 +535,9 @@ resourcestring
   SFotosDespues = 'Después';
   SFotosInstrucciones = 'Reparación %d · Añada fotos o notas con fecha ' +
     'y hora desde aquí, o recíbalas desde la app Fotos.';
+  SFotosSinAsignar = 'Reparación %d · Hay fotos o notas anteriores sin ' +
+    'asignar. Pueden pertenecer a otra base de datos. Se conservan en ' +
+    'esta carpeta.';
   SFotosConfigurarCarpeta = 'Configure la carpeta de fotos.';
   SFotosConflicto = 'La foto %s ya existe con otro contenido.';
 

@@ -202,6 +202,9 @@ type
     procedure VincularDatos;
     procedure DesvincularDatos;
     procedure ActualizarFormatoValor;
+    function  PuedeAplicarTarifa: Boolean;
+    function ComprobarPeriodosParaAplicar: Boolean;
+    function  PuedeImportarExcel: Boolean;
     function  GrabarCabeceraSiNecesario: Boolean;
     procedure cbbTipoAplicacionEditValueChanged(Sender: TObject);
     procedure dsTablaGDataChange(Sender: TObject; Field: TField);
@@ -1036,7 +1039,7 @@ end;
 procedure TfrmMtoTarifasCambios.SincronizarPeriodosSesion;
 begin
   if Assigned(dmmTarifasCambios) and (not FSincronizando) and
-     (dsTablaG.DataSet.State = dsBrowse) then
+     (dsTablaG.DataSet.State = dsBrowse) and PuedeAccionMto(apmModificar) then
   begin
     FSincronizando := True;
     try
@@ -1059,7 +1062,8 @@ procedure TfrmMtoTarifasCambios.btnAnadirPeriodoClick(Sender: TObject);
 var
   Periodos: TDataSet;
 begin
-  if Assigned(dmmTarifasCambios) and GrabarCabeceraSiNecesario then
+  if Assigned(dmmTarifasCambios) and PuedeAccionMtoVigente(apmModificar) and
+     GrabarCabeceraSiNecesario then
   begin
     dmmTarifasCambios.AnadirPeriodo;
     ActualizarEstadoPeriodos;
@@ -1105,7 +1109,8 @@ var
   Periodos: TDataSet;
   sPregunta: string;
 begin
-  if Assigned(dmmTarifasCambios) and GrabarCabeceraSiNecesario then
+  if Assigned(dmmTarifasCambios) and PuedeAccionMtoVigente(apmModificar) and
+     GrabarCabeceraSiNecesario then
   begin
     Periodos := dmmTarifasCambios.unqryPeriodos;
     sPregunta := SPreguntaEliminarPeriodoTarifa;
@@ -1789,11 +1794,17 @@ begin
   dmmTarifasCambios.unqryPeriodos.MasterSource := dsTablaG;
   tvPeriodos.DataController.DataSource := dmmTarifasCambios.dsPeriodos;
   dmmTarifasCambios.dsPeriodos.OnDataChange := dsPeriodosDataChange;
+  btnCargar.Enabled := PuedeAccionMto(apmInsertar);
+  btnCalcular.Enabled := PuedeAccionMto(apmModificar);
+  btnDescuentoLote.Enabled := btnCalcular.Enabled;
+  btnAplicar.Enabled := PuedeAplicarTarifa;
+  btnCargarExcel.Enabled := PuedeImportarExcel;
   btnActualizarCostes.Enabled := PuedeAccionMto(apmModificar) and
     PuedeVerCostes(Permisos);
   btnDescomponerPorColor.Enabled := PuedeAccionMto(apmModificar);
   btnDescomponerPorTalla.Enabled := btnDescomponerPorColor.Enabled;
   btnEliminarLineas.Enabled := PuedeAccionMto(apmBorrar);
+  btnEliminarSinStock.Enabled := btnEliminarLineas.Enabled;
   nvNavegador.Buttons.Delete.Hint := SCaptionEliminarSesionCompleta;
   tvLineas.OptionsData.Deleting := PuedeAccionMto(apmBorrar);
   tvLineas.Navigator.Buttons.Delete.Enabled := True;
@@ -2125,6 +2136,21 @@ begin
   Propiedades.Alignment.Horz := taRightJustify;
 end;
 
+// FZ-ISSUE-2699: aplicar cambia también los precios de la tarifa destino.
+function TfrmMtoTarifasCambios.PuedeAplicarTarifa: Boolean;
+begin
+  Result := PuedeAccionMtoVigente(apmModificar) and
+    PuedeAccederPantalla(Permisos, 'menu.Tarifas', 'Tarifas') and
+    Permisos.TienePermiso(CodigoPermisoMto('Tarifas', apmModificar),
+      paPermitir);
+end;
+
+function TfrmMtoTarifasCambios.PuedeImportarExcel: Boolean;
+begin
+  // El mismo fichero puede añadir líneas y actualizar las existentes.
+  Result := PuedeAccionMtoVigente(apmInsertar) and PuedeAccionMto(apmModificar);
+end;
+
 function TfrmMtoTarifasCambios.GrabarCabeceraSiNecesario: Boolean;
 begin
   Result := True;
@@ -2145,7 +2171,7 @@ procedure TfrmMtoTarifasCambios.btnCargarClick(Sender: TObject);
 var
   res: TCargarSesionTarifaResult;
 begin
-  if GrabarCabeceraSiNecesario then
+  if PuedeAccionMtoVigente(apmInsertar) and GrabarCabeceraSiNecesario then
   begin
     res := TfrmModalCargarSesionTarifa.Ejecutar(
       Self,
@@ -2168,7 +2194,8 @@ var
   iLineas  : Integer;
   Ids: TArray<Integer>;
 begin
-  if Assigned(dmmTarifasCambios) and GrabarCabeceraSiNecesario then
+  if Assigned(dmmTarifasCambios) and PuedeAccionMtoVigente(apmModificar) and
+     GrabarCabeceraSiNecesario then
   begin
     Ids := IdsLineasSeleccionadas;
     if Length(Ids) = 0 then
@@ -2183,13 +2210,16 @@ begin
            mtConfirmation, [mbYes, mbNo], 0, mbNo) <> mrYes) then
         Exit;
     end;
-    iLineas := dmmTarifasCambios.RecalcularSesionActual(Ids, sMensaje);
-    if sMensaje <> '' then
-      ShowMessage_fza(sMensaje)
-    else if iLineas = 1 then
-      ShowMessage_fza(SInfoLineaSesionTarifaRecalculada)
-    else
-      ShowMessage_fza(Format(SInfoLineasSesionTarifaRecalculadas, [iLineas]));
+    if PuedeAccionMtoVigente(apmModificar) then
+    begin
+      iLineas := dmmTarifasCambios.RecalcularSesionActual(Ids, sMensaje);
+      if sMensaje <> '' then
+        ShowMessage_fza(sMensaje)
+      else if iLineas = 1 then
+        ShowMessage_fza(SInfoLineaSesionTarifaRecalculada)
+      else
+        ShowMessage_fza(Format(SInfoLineasSesionTarifaRecalculadas, [iLineas]));
+    end;
   end;
 end;
 
@@ -2202,7 +2232,8 @@ var
 begin
   Result := False;
   if not PuedeAccionMtoVigente(apmModificar) or
-    not PuedeAccionMto(apmInsertar) or not PuedeVerCostes(Permisos) then
+    not PuedeAccionMto(apmInsertar) or not PuedeVerCostes(Permisos) or
+    (Aplicar and not PuedeAplicarTarifa) then
     raise Exception.Create('No tienes permiso para guardar la sesión.');
   if not Assigned(dmmTarifasCambios) or not Assigned(dsTablaG.DataSet) or
     (dsTablaG.DataSet.State <> dsBrowse) or
@@ -2238,6 +2269,17 @@ begin
   end;
 end;
 
+function TfrmMtoTarifasCambios.ComprobarPeriodosParaAplicar: Boolean;
+var
+  Mensaje: string;
+begin
+  dmmTarifasCambios.SincronizarPeriodos;
+  Mensaje := dmmTarifasCambios.ErrorPeriodosSinCalcular;
+  Result := Mensaje = '';
+  if not Result then
+    ShowMessage_fza(Mensaje);
+end;
+
 // Aplica lo que se ve en la rejilla, sin recalcular: asi no se pierden los
 // descuentos puestos por articulo, en lote o desde Excel. La formula de la
 // cabecera solo se aplica con "Calcular lineas".
@@ -2253,10 +2295,9 @@ begin
   // FZ-ISSUE-2566: preguntaba y, tras contestar «Sí», decía que no se podía.
   if Assigned(dmmTarifasCambios) and dmmTarifasCambios.SesionAplicada then
     ShowMessage_fza(SErrorTarifasCambiosSesionAplicada)
-  else if Assigned(dmmTarifasCambios) and GrabarCabeceraSiNecesario then
+  else if Assigned(dmmTarifasCambios) and PuedeAplicarTarifa and
+    GrabarCabeceraSiNecesario and ComprobarPeriodosParaAplicar then
   begin
-    // Con periodos se aplican todos, no solo el que se ve.
-    dmmTarifasCambios.SincronizarPeriodos;
     iLineas := dmmTarifasCambios.LineasIncluidas;
     if iLineas = 1 then
       sPregunta := SPreguntaAplicarLineaSesionTarifaIncluida
@@ -2264,7 +2305,6 @@ begin
       sPregunta := Format(SPreguntaAplicarSesionTarifaIncluidas, [iLineas]);
     iSalidaCambiada := dmmTarifasCambios.LineasPeriodoConSalidaCambiada;
     iPrecioCero := dmmTarifasCambios.LineasConPrecioCero;
-    // Las lineas sin precio se aplican a cero junto con las demas.
     // FZ-ISSUE-944: rebajas con la salida cambiada, contra la ley de consumo.
     if (iSalidaCambiada > 0) and
       (MessageDlg_fza(Format(SAvisoAplicarSalidaCambiadaRebajas,
@@ -2274,8 +2314,8 @@ begin
       (MessageDlg_fza(Format(SPreguntaAplicarTarifaPreciosCero,
         [iPrecioCero]), mtWarning, [mbYes, mbNo], 0, mbNo) <> mrYes) then
       Exit
-    else if MessageDlg_fza(sPregunta,
-                       mtConfirmation, [mbYes, mbNo], 0) = mrYes then
+    else if (MessageDlg_fza(sPregunta, mtConfirmation,
+      [mbYes, mbNo], 0) = mrYes) and PuedeAplicarTarifa then
     begin
       iLineasAplicadas := dmmTarifasCambios.AplicarSesionActual(sMensaje);
       if sMensaje <> '' then
@@ -2335,8 +2375,11 @@ begin
   if Assigned(dmmTarifasCambios) and GrabarCabeceraSiNecesario then
   begin
     dmmTarifasCambios.unqryTablaG.Refresh;
-    dmmTarifasCambios.SincronizarPeriodos;
-    dmmTarifasCambios.RellenarPreciosPartida;
+    if PuedeAccionMtoVigente(apmModificar) then
+    begin
+      dmmTarifasCambios.SincronizarPeriodos;
+      dmmTarifasCambios.RellenarPreciosPartida;
+    end;
     dmmTarifasCambios.unqryLineas.Refresh;
     FArticuloStockCargado := '';
     ActualizarStockArticulo;
@@ -2421,7 +2464,8 @@ var
   iNuevas: Integer;
   Lineas: TLineasSesionTarifaExcel;
 begin
-  if Assigned(dmmTarifasCambios) and GrabarCabeceraSiNecesario then
+  if Assigned(dmmTarifasCambios) and PuedeImportarExcel and
+     GrabarCabeceraSiNecesario then
   begin
     if SameText(dsTablaG.DataSet.FieldByName('ESTADO_TARC').AsString,
                 'APLICADA') then
@@ -2437,7 +2481,7 @@ begin
            LeerExcelSesion(dlgAbrir.FileName, Lineas) and
            (MessageDlg_fza(Format(SPreguntaCargarExcelSesionTarifa,
               [Length(Lineas)]), mtConfirmation, [mbYes, mbNo], 0) =
-            mrYes) then
+            mrYes) and PuedeImportarExcel then
         begin
           Screen.Cursor := crHourGlass;
           try
@@ -2543,7 +2587,7 @@ var
   Mensaje: string;
   Registro: TcxCustomGridRecord;
 begin
-  if PuedeAccionMto(apmBorrar) and GrabarCabeceraSiNecesario then
+  if PuedeAccionMtoVigente(apmBorrar) and GrabarCabeceraSiNecesario then
   begin
     Ids := IdsLineasSeleccionadas;
     Registro := tvLineas.Controller.FocusedRecord;
@@ -2576,7 +2620,7 @@ var
   Lineas: TDataSet;
   Marca: TBookmark;
 begin
-  if PuedeAccionMto(apmBorrar) and GrabarCabeceraSiNecesario then
+  if PuedeAccionMtoVigente(apmBorrar) and GrabarCabeceraSiNecesario then
   begin
     if SameText(dsTablaG.DataSet.FieldByName('ESTADO_TARC').AsString,
       'APLICADA') then
@@ -2711,7 +2755,7 @@ var
   Nivel: TNivelDescomposicionTarifa;
   CursorAnterior: TCursor;
 begin
-  if Assigned(dmmTarifasCambios) and PuedeAccionMto(apmModificar) then
+  if Assigned(dmmTarifasCambios) and PuedeAccionMtoVigente(apmModificar) then
   begin
     // Confirma el editor antes de resolver qué línea se va a descomponer.
     tvLineas.Controller.EditingController.HideEdit(True);
@@ -2743,7 +2787,8 @@ procedure TfrmMtoTarifasCambios.btnActualizarCostesClick(Sender: TObject);
 var
   Ids: TArray<Integer>;
 begin
-  if btnActualizarCostes.Enabled and GrabarCabeceraSiNecesario then
+  if PuedeAccionMtoVigente(apmModificar) and PuedeVerCostes(Permisos) and
+     GrabarCabeceraSiNecesario then
   begin
     Ids := IdsLineasSeleccionadas;
     if Length(Ids) = 0 then
@@ -2807,7 +2852,8 @@ var
   sPorcentaje: string;
   sConfirmacion: string;
 begin
-  if Assigned(dmmTarifasCambios) and GrabarCabeceraSiNecesario then
+  if Assigned(dmmTarifasCambios) and PuedeAccionMtoVigente(apmModificar) and
+     GrabarCabeceraSiNecesario then
   begin
     if SameText(dsTablaG.DataSet.FieldByName('ESTADO_TARC').AsString,
                 'APLICADA') then
@@ -2839,8 +2885,9 @@ begin
           else
             sConfirmacion := Format(SPreguntaDescuentoLoteSesionTarifa,
               [FormatFloat('0.##', dPorcentaje), Length(Ids)]);
-          if MessageDlg_fza(sConfirmacion, mtConfirmation,
-            [mbYes, mbNo], 0) = mrYes then
+          if (MessageDlg_fza(sConfirmacion, mtConfirmation,
+            [mbYes, mbNo], 0) = mrYes) and
+            PuedeAccionMtoVigente(apmModificar) then
           begin
             Screen.Cursor := crHourGlass;
             try

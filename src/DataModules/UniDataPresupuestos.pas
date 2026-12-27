@@ -268,8 +268,10 @@ begin
       FieldByName('CODIGO_ALM_PRE').AsString := UbicacionSesion.Almacen;
     FieldByName('CODIGO_CLI_PRE').AsString := '0';
     FieldByName('FECHA_VALIDEZ_PRE').Clear;
-    FieldByName('TARIFA_ARTICULO_CLIENTE_PRE').Clear;
-    FieldByName('ESIMP_INCL_TARIFA_CLIENTE_PRE').Clear;
+    FieldByName('TARIFA_ARTICULO_CLIENTE_PRE').AsString :=
+      TarifaInicialVentaMayor(ParametrosApp, unqryTarifas, '');
+    ActualizarImpuestosTarifaCabecera(
+      FieldByName('TARIFA_ARTICULO_CLIENTE_PRE').AsString);
     if Trim(UbicacionSesion.Empresa) <> '' then
       BuscarEmpresa(UbicacionSesion.Empresa);
   if FindField('CODIGO_ALM_PRE') <> nil then
@@ -1212,7 +1214,8 @@ begin
       DataSet.FindField('ESREGIMENESPECIALAGRICOLA_CLI').AsString;
     sTarifa := Trim(DataSet.FindField('TARIFA_ARTICULO_CLI').AsString);
     if sTarifa = '' then
-      sTarifa := ParametrosCaja.TarifaDefecto;
+      sTarifa := TarifaInicialVentaMayor(ParametrosApp, unqryTarifas,
+        ParametrosCaja.TarifaDefecto);
   FindField('TARIFA_ARTICULO_CLIENTE_PRE').AsString := sTarifa;
   ProponerFormaPagoPresupuesto(DataSet, unqryTablaG);
   ActualizarImpuestosTarifaCabecera(sTarifa);

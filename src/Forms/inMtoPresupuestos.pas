@@ -345,6 +345,7 @@ uses
   UniDataReposicionAutomatica,
   inLibMensajesVcl,
   inLibDevExp,
+  inLibDesplegableRaton,
   inLibGridCantidad,
   inLibGridPrecioSinIva,
   inLibGenBusq, inLibShowMto, inLibFiltroUsuario,
@@ -1237,6 +1238,7 @@ begin
   cbbTarifaAlbaran.Properties.ListSource := dmmPresupuestos.dsTarifas;
   DesactivarEnterAsTabEnCombo(cbbCODIGO_ALM_PRE);
   DesactivarEnterAsTabEnCombo(cbbTarifaAlbaran);
+  AsegurarAperturaConRaton(cbbTarifaAlbaran);
   FOldLineasAfterPost   := dmmPresupuestos.unqryAlbaranesLineas.AfterPost;
   FOldLineasAfterDelete := dmmPresupuestos.unqryAlbaranesLineas.AfterDelete;
   FOldLineasDataChange  := dmmPresupuestos.dsAlbaranesLineas.OnDataChange;

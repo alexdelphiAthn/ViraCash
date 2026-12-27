@@ -797,8 +797,10 @@ begin
     else
       FieldByName('CODIGO_EMP_PED').AsString := '0';
     FieldByName('CODIGO_CLI_PED').Clear;
-    FieldByName('TARIFA_ARTICULO_CLIENTE_PED').Clear;
-    FieldByName('ESIMP_INCL_TARIFA_CLIENTE_PED').Clear;
+    FieldByName('TARIFA_ARTICULO_CLIENTE_PED').AsString :=
+      TarifaInicialVentaMayor(ParametrosApp, unqryTarifas, '');
+    ActualizarImpuestosTarifaCabecera(
+      FieldByName('TARIFA_ARTICULO_CLIENTE_PED').AsString);
     FieldByName('NUMERO_PED').AsString     := '0';
     // Serie por defecto: buscar en fza_empresas_series para TIPO_DOC='PE'
     // (mismo criterio que compras); fallback historico 'A1'
@@ -1764,7 +1766,8 @@ begin
       DataSet.FindField('ESINTRACOMUNITARIO_CLI').AsString;
     sTarifa := Trim(DataSet.FindField('TARIFA_ARTICULO_CLI').AsString);
     if sTarifa = '' then
-      sTarifa := ParametrosCaja.TarifaDefecto;
+      sTarifa := TarifaInicialVentaMayor(ParametrosApp, unqryTarifas,
+        ParametrosCaja.TarifaDefecto);
     FindField('TARIFA_ARTICULO_CLIENTE_PED').AsString := sTarifa;
     ActualizarImpuestosTarifaCabecera(sTarifa);
   if (FindField('FORMA_PAGO_PED') <> nil) and

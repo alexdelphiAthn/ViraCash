@@ -24,6 +24,11 @@ uses
   inLibPivoteVentaCalculo, inLibPivoteVentaIntf;
 
 type
+  TLotePivoteVenta = record
+    Codigo: string;
+    Caducidad: TDateTime;
+  end;
+
   // Datos ya resueltos de una línea real del documento.
   TDatosLineaPivoteVenta = record
     Articulo    : string;
@@ -38,6 +43,7 @@ type
     Entregada   : Double;
     AAlbaranar  : Double;
     Almacen     : string;
+    Lote        : TLotePivoteVenta;
   end;
   // Campos crudos de la línea para resolver su SKU y atributos.
   TCamposEntradaLineaPivote = record
@@ -51,6 +57,7 @@ type
   TGrupoPivoteVenta = record
     Articulo    : string;
     Almacen     : string;
+    Lote        : TLotePivoteVenta;
     TipoCantidad: string;
     ColorAv     : Integer;
     ColorTexto  : string;
@@ -358,6 +365,11 @@ begin
   // tallas, incluso cuando las tiendas reciben tallas distintas.
   if FAgruparPorAlmacen then
     sClaveBase := sClaveBase + '|ALM' + ADatos.Almacen;
+  // FZ-ISSUE-2692: la fila solo puede mostrar un lote y una caducidad.
+  if (ADatos.Lote.Codigo <> '') or (ADatos.Lote.Caducidad <> 0) then
+    sClaveBase := sClaveBase + '|CAD' +
+      IntToStr(Trunc(ADatos.Lote.Caducidad)) + '|LOT' +
+      IntToStr(Length(ADatos.Lote.Codigo)) + ':' + ADatos.Lote.Codigo;
   Result := sClaveBase;
   iRepeticion := 1;
   repeat
@@ -408,6 +420,7 @@ begin
       FClavesGrupo.Add(sClave, ALineaRepr);
       oGrupo := Default(TGrupoPivoteVenta);
       oGrupo.Articulo := ADatos.Articulo;
+      oGrupo.Lote := ADatos.Lote;
       if FAgruparPorAlmacen then
         oGrupo.Almacen := ADatos.Almacen;
       oGrupo.Precio := ADatos.Precio;

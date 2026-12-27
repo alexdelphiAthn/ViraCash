@@ -37,7 +37,7 @@ type
     function ListarIdiomas: TCadenasAppParam;
     function ListarTemporadas: TCadenasAppParam;
     function ListarNifsEmpresas: TCadenasAppParam;
-    function ListarTarifas: TCadenasAppParam;
+    function ListarTarifas(ASoloCaja: Boolean = False): TCadenasAppParam;
     function ListarAmbitos: TAmbitosAppParam;
     // Formatos FastReport de AInforme cuyo nombre empieza por APrefijo.
     function ListarFormatosInforme(

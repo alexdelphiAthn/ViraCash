@@ -179,7 +179,7 @@ type
     // propias se recrean en runtime (patron de inMtoInventarios).
     FModoEntrada: IModoEntradaGrid;
     FModoEntradaSel: TModoColumnasSku;
-    FColsModoConstruido: Boolean;
+    FDesgloseActivo: Boolean;
     FArticuloRotulos: string;
     FLectorDocumento: TLectorDocumento;
   protected
@@ -196,6 +196,7 @@ type
     procedure ConfirmarBorradoInmediatoLinea(DataSet: TDataSet);
     procedure ConstruirModoEntrada;
     procedure CrearColumnasHostDTR;
+    procedure CambioLineasDTR(Sender: TObject; Field: TField);
     procedure RotularAtributosLinea(ALineas: TDataSet);
     procedure ModoEntradaResuelto(const ACodArt, ASku,
                                   ADescripcion: string;
@@ -400,6 +401,8 @@ begin
     tvCompartidosDTR.DataController.DataSource :=
       dmmDocumentosTrabajo.dsCompartidos;
     FreeAndNil(FFotoArticuloActivoDTR);
+    // La foto encadena el manejador anterior de la fuente de líneas.
+    dmmDocumentosTrabajo.dsLineas.OnDataChange := CambioLineasDTR;
     FFotoArticuloActivoDTR := TFotoEmbebida.Create(
       FotosArticulos,
       imgFotoArticuloActivoDTR,
@@ -411,7 +414,7 @@ begin
   // Contrato de entrada: Auto por defecto; se construye al entrar en
   // el grid de lineas (las lineas abren en detail del master).
   FModoEntradaSel := mcsAuto;
-  FColsModoConstruido := False;
+  FDesgloseActivo := False;
   cxgrdLineasDTR.OnEnter := GridLineasEnterDTR;
   cxgrdLineasDTR.OnExit := GridLineasExitDTR;
   btnListadoDTR.Visible := PuedeExportar;
@@ -430,8 +433,7 @@ end;
 
 destructor TfrmMtoDocumentosTrabajo.Destroy;
 begin
-  if Assigned(dmmDocumentosTrabajo) then
-    dmmDocumentosTrabajo.unqryLineas.AfterScroll := nil;
+  FDesgloseActivo := False;
   FreeAndNil(FLectorDocumento);
   // El modo se libera antes del inherited porque su desmontaje necesita
   // que el grid y el dataset de lineas sigan vivos.
@@ -448,6 +450,8 @@ begin
     FModoEntrada := nil;
   end;
   FreeAndNil(FFotoArticuloActivoDTR);
+  if Assigned(dmmDocumentosTrabajo) then
+    dmmDocumentosTrabajo.dsLineas.OnDataChange := nil;
   FCargaMasiva.Consultas := nil;
   FCargaMasiva.Inserciones := nil;
   FCargaOrigen := nil;
@@ -587,7 +591,7 @@ begin
     if ds.Active then
     begin
   // Teardown del modo anterior (patron inventarios).
-  ds.AfterScroll := nil;
+  FDesgloseActivo := False;
   FArticuloRotulos := '';
   if tvLineasDTR.Controller.EditingController.IsEditing then
     try
@@ -689,13 +693,6 @@ begin
   end
   else
     FModoEntrada := CrearModoEntradaGrid(Cfg);
-  // El flag ANTES del Construir: si aborta a medias, nadie debe tocar
-  // las columnas del dfm, muertas en el ClearItems.
-  FColsModoConstruido := True;
-  // La rejilla encadena el evento previo y ajusta las columnas visibles
-  // cuando el detalle pasa a las líneas de otro documento.
-  if DetectarModoColumnasSku(Cfg) = mcsDesglose then
-    ds.AfterScroll := RotularAtributosLinea;
   FModoEntrada.Construir(
     ModoEntradaResuelto,
     DesactivarEnterAsTabTemporal,
@@ -711,6 +708,7 @@ begin
   else
     begin
       tsLineasDTR.Caption := SCaptionLineasDesglose;
+      FDesgloseActivo := True;
       RotularAtributosLinea(ds);
     end;
   end;
@@ -748,6 +746,15 @@ begin
   Columna.HeaderAlignmentHorz := taRightJustify;
   Col(STextoOrigenFacturas, 'ORIGEN_DTL', 80, False);
   Col(STextoInstanteStockFacturas, 'INSTANTE_STOCK_DTL', 120, False);
+end;
+
+procedure TfrmMtoDocumentosTrabajo.CambioLineasDTR(Sender: TObject;
+  Field: TField);
+begin
+  // Al cambiar de documento, AfterScroll puede ejecutarse con los
+  // controles desactivados. La fuente avisa al sincronizar el detalle.
+  if FDesgloseActivo and (Field = nil) then
+    RotularAtributosLinea(dmmDocumentosTrabajo.unqryLineas);
 end;
 
 procedure TfrmMtoDocumentosTrabajo.RotularAtributosLinea(ALineas: TDataSet);
@@ -1276,7 +1283,7 @@ end;
 procedure TfrmMtoDocumentosTrabajo.RefrescarLineasTrasCarga;
 begin
   pcDetalleDTR.ActivePage := tsLineasDTR;
-  dmmDocumentosTrabajo.unqryLineas.AfterScroll := nil;
+  FDesgloseActivo := False;
   if dmmDocumentosTrabajo.unqryLineas.Active then
     dmmDocumentosTrabajo.unqryLineas.Close;
   dmmDocumentosTrabajo.unqryLineas.Open;

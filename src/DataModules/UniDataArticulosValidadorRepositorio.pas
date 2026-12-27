@@ -149,7 +149,7 @@ function LineasSinSkuRequerido(
 implementation
 
 uses
-  inLibMsgArticulos, inLibErroresBBDD,
+  inLibMsgArticulos, inLibErroresBBDD, inLibValidacionDocumento,
   inLibGs1, inLibLecturaGs1Pendiente,
   inLibCatalogoSqlEjecucion,
   UniDataCatalogoSqlValidacion;
@@ -1019,62 +1019,9 @@ function LineasSinSkuRequerido(
   const AValidador: IArticulosValidador;
   ALineas: TDataSet;
   const ASufijo: string): string;
-var
-  slCache: TStringList;
-  Bm: TBookmark;
-  sArt, sTiene: string;
-  fldArt, fldSku, fldLinea: TField;
 begin
-  Result := '';
-  if Assigned(AValidador) and
-     (ALineas <> nil) and
-     ALineas.Active then
-  begin
-    fldArt   := ALineas.FindField('CODIGO_ART_' + ASufijo);
-    fldSku   := ALineas.FindField('CODIGO_UNIDAD_' + ASufijo);
-    fldLinea := ALineas.FindField('LINEA_' + ASufijo);
-    if (fldArt <> nil) and (fldSku <> nil) and (fldLinea <> nil) and
-       (not ALineas.IsEmpty) then
-    begin
-      slCache := TStringList.Create;
-      Bm := ALineas.GetBookmark;
-      ALineas.DisableControls;
-      try
-        ALineas.First;
-        while not ALineas.Eof do
-        begin
-          sArt := Trim(fldArt.AsString);
-          if (sArt <> '') and (Trim(fldSku.AsString) = '') then
-          begin
-            // Cache por articulo: las lineas repiten articulo y evita
-            // una consulta por linea.
-            sTiene := slCache.Values[sArt];
-            if sTiene = '' then
-            begin
-              if AValidador.TieneSkuActivo(sArt) then
-                sTiene := 'S';
-              if sTiene = '' then
-                sTiene := 'N';
-              slCache.Values[sArt] := sTiene;
-            end;
-            if sTiene = 'S' then
-            begin
-              if Result <> '' then
-                Result := Result + ', ';
-              Result := Result + fldLinea.AsString;
-            end;
-          end;
-          ALineas.Next;
-        end;
-        if ALineas.BookmarkValid(Bm) then
-          ALineas.GotoBookmark(Bm);
-      finally
-        ALineas.EnableControls;
-        ALineas.FreeBookmark(Bm);
-        FreeAndNil(slCache);
-      end;
-    end;
-  end;
+  Result := inLibValidacionDocumento.LineasSinSkuRequerido(
+    AValidador, ALineas, ASufijo);
 end;
 
 function LineasSinSkuRequerido(

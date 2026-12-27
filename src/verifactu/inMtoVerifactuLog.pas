@@ -59,6 +59,7 @@ type
     procedure btnVerificarNoVerifactuClick(Sender: TObject);
   private
     dmmVerifactuLog: TdmVerifactuLog;
+    procedure AlCambiarFiltro(Sender: TObject);
     procedure NombrarTiposEvento;
   public
     procedure CrearTablaPrincipal; override;
@@ -68,7 +69,7 @@ type
 implementation
 
 uses
-  inLibMensajesVcl,
+  inLibMensajesVcl, cxCalendar,
   inLibWin, inLibShowMto, UniDataDestinoFacturaRepositorio,
   inLibMsgVerifactu, inLibVerifactuNoVerifactuExport,
   inLibVerifactuNoVerifactuVerify,
@@ -88,13 +89,51 @@ procedure ForceReferenceToClass(C: TClass); begin end;
 
 { TfrmMtoVerifactuLog }
 
+// FZ-ISSUE-2708. Un umbral con hora compara instantes. Si se indica
+// únicamente el día se conserva el filtro de días completos de la 2540.
+procedure TfrmMtoVerifactuLog.AlCambiarFiltro(Sender: TObject);
+  function TieneHora(Lista: TcxFilterCriteriaItemList): Boolean;
+  var
+    I: Integer;
+    Criterio: TcxFilterCriteriaItem;
+  begin
+    I := 0;
+    Result := False;
+    while (I < Lista.Count) and not Result do
+    begin
+      if Lista[I] is TcxFilterCriteriaItemList then
+        Result := TieneHora(TcxFilterCriteriaItemList(Lista[I]))
+      else if Lista[I] is TcxFilterCriteriaItem then
+      begin
+        Criterio := TcxFilterCriteriaItem(Lista[I]);
+        Result := (Criterio.ItemLink = cxGrdDBTabPrinTIMESTAMP_LOG) and
+          (VarIsType(Criterio.Value, varDate) or
+           VarIsNumeric(Criterio.Value)) and
+          (Frac(VarToDateTime(Criterio.Value)) <> 0);
+      end;
+      Inc(I);
+    end;
+  end;
+begin
+  cxGrdDBTabPrinTIMESTAMP_LOG.Options.IgnoreTimeForFiltering :=
+    not TieneHora(cxGrdDBTabPrin.DataController.Filter.Root);
+end;
+
 procedure TfrmMtoVerifactuLog.CrearTablaPrincipal;
 var
   actDoc: TAction;
+  Editor: TcxDateEditProperties;
 begin
   inherited;
   dmmVerifactuLog := tdmDataModule as TdmVerifactuLog;
   pkFieldName := 'ID_LOG';
+  cxGrdDBTabPrinTIMESTAMP_LOG.PropertiesClass := TcxDateEditProperties;
+  Editor := cxGrdDBTabPrinTIMESTAMP_LOG.Properties as TcxDateEditProperties;
+  Editor.Kind := ckDateTime;
+  Editor.DisplayFormat := 'dd/mm/yyyy hh:nn:ss';
+  Editor.EditFormat := Editor.DisplayFormat;
+  cxGrdDBTabPrin.DataController.Filter.OnChanged := AlCambiarFiltro;
+  AlCambiarFiltro(nil);
   // El log es un registro inalterable (solo consulta): ni alta, ni edición,
   // ni borrado. Se ocultan los botones del navegador y se anulan los atajos
   // heredados Ins (insertar), F2 (editar) y Ctrl+Supr (borrar).

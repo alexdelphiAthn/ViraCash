@@ -298,6 +298,7 @@ type
     procedure EnfocarCampo(ACampo: TField);
     function FocoEnEditorTexto: Boolean;
     function FocoEnBusquedaLista: Boolean;
+    procedure EnfocarBusquedaDiferida;
     function PuedeCambiarRegistroPorTecla(
       ADesdeFicha: Boolean = False): Boolean;
     procedure MoverFocoGridBloque(AAvanzar: Boolean);
@@ -1817,6 +1818,9 @@ destructor TfrmMtoGen.Destroy;
 var
   bTareasVivas: Boolean;
 begin
+  // FZ-ISSUE-2732. La búsqueda de lotes puede cerrarse antes de recibir
+  // el foco. Retirar solo el trabajo pendiente de esta instancia.
+  TThread.RemoveQueuedEvents(EnfocarBusquedaDiferida);
   // Si la ventana no ha llegado a crearse.
   MostrarNombresModulos;
   // Los iconos se retiran antes de que desaparezca el colaborador.
@@ -3097,7 +3101,10 @@ begin
        (oDataSet.State = dsInsert) and cxGrdDBTabPrin.OptionsData.Editing and
        (pkFieldName <> '') and cxgrdPrincipal.CanFocus then
     begin
-      oCodigo := cxGrdDBTabPrin.GetColumnByFieldName(pkFieldName);
+      // FZ-ISSUE-2728. En las claves compuestas el alta comienza en
+      // la primera columna, sin alterar la clave usada al buscar.
+      oCodigo := cxGrdDBTabPrin.GetColumnByFieldName(
+        pkFieldName.Split([';'])[0].Trim);
       if Assigned(oCodigo) and oCodigo.ActuallyVisible and
          oCodigo.Options.Editing and Assigned(oCodigo.DataBinding.Field) and
          oCodigo.DataBinding.Field.CanModify then
@@ -3475,14 +3482,14 @@ begin
   // lista no roba el foco de ventana, asi que al drenar la cola el foco
   // queda en la busqueda. CanFocus salta la instancia de busqueda (Ctrl+R),
   // donde edtBusqGlobal va oculto.
-  TThread.ForceQueue(nil,
-    procedure
-    begin
-      if (not (csDestroying in ComponentState)) and
-         not (dsTablaG.State in dsEditModes) and
-         edtBusqGlobal.CanFocus then
-        edtBusqGlobal.SetFocus;
-    end);
+  TThread.ForceQueue(nil, EnfocarBusquedaDiferida);
+end;
+
+procedure TfrmMtoGen.EnfocarBusquedaDiferida;
+begin
+  if not (csDestroying in ComponentState) and
+     not (dsTablaG.State in dsEditModes) and edtBusqGlobal.CanFocus then
+    edtBusqGlobal.SetFocus;
 end;
 
 procedure TfrmMtoGen.pcPantallaPageChanging(Sender: TObject;

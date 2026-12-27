@@ -25,7 +25,7 @@ uses
   cxDBData, cxGridLevel, cxGridCustomTableView, cxGridTableView,
   cxGridDBTableView, cxGrid, cxPC, cxCalendar, cxTextEdit, cxMemo,
   cxMaskEdit, cxDropDownEdit, cxButtonEdit, cxContainer, cxLabel,
-  cxSplitter, cxButtons, cxCheckBox, Vcl.Imaging.PngImage,
+  cxSplitter, cxButtons, Vcl.Imaging.PngImage,
   inMtoFrmBase, inLibVentasCalendario, inLibLayoutForm,
   UniDataConsultaOpe, UniDataCaja, dxCore, cxDateUtils, dxCoreGraphics,
   cxCurrencyEdit, cxClasses, cxGridCustomView, JvComponentBase, JvEnterTab,
@@ -48,8 +48,9 @@ type
     lblBuscar:        TcxLabel;
     edtBuscar:        TcxButtonEdit;
     btnRefrescar:     TcxButton;
-    chkVerTodos:      TcxCheckBox;
-    chkVerMiniaturas: TcxCheckBox;
+    // FZ-ISSUE-2735. Casillas nativas para el clic remoto en F10.
+    chkVerTodos:      TCheckBox;
+    chkVerMiniaturas: TCheckBox;
     pnlMaestro:       TPanel;
     cxGridMaestro:    TcxGrid;
     cxViewMaestro:    TcxGridDBTableView;
@@ -133,8 +134,8 @@ type
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure btnRefrescarClick(Sender: TObject);
     procedure edtBuscarPropertiesChange(Sender: TObject);
-    procedure chkVerTodosPropertiesChange(Sender: TObject);
-    procedure chkVerMiniaturasPropertiesChange(Sender: TObject);
+    procedure chkVerTodosClick(Sender: TObject);
+    procedure chkVerMiniaturasClick(Sender: TObject);
     procedure tmrBusquedaTimer(Sender: TObject);
     procedure tmrCambioDiaTimer(Sender: TObject);
     procedure btnReimprimirClick(Sender: TObject);
@@ -1108,8 +1109,7 @@ begin
     FFotosOperacion.Columna.Visible := chkVerMiniaturas.Checked;
 end;
 
-procedure TfrmConsultaOpe.chkVerMiniaturasPropertiesChange(
-  Sender: TObject);
+procedure TfrmConsultaOpe.chkVerMiniaturasClick(Sender: TObject);
 begin
   AplicarVisibilidadMiniaturas;
 end;
@@ -1308,7 +1308,7 @@ begin
   end;
 end;
 
-procedure TfrmConsultaOpe.chkVerTodosPropertiesChange(Sender: TObject);
+procedure TfrmConsultaOpe.chkVerTodosClick(Sender: TObject);
 begin
   RecargarMaestro;
 end;
