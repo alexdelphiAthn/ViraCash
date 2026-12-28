@@ -29,7 +29,7 @@ implementation
 
 uses
   System.SysUtils, System.UITypes, cxLabel, inLibMsgReparaciones,
-  inLibMensajesVcl;
+  inLibMensajesVcl, inLibDesplegableRaton;
 
 procedure TfrmModalPrendaReparacion.CrearSelector(const ATitulo: string;
   const APrendas: TArray<TPrendaVentaReparacion>;
@@ -58,6 +58,7 @@ begin
   for Prenda in APrendas do
     FPrenda.Properties.Items.Add(Prenda.Descripcion);
   FPrenda.ItemIndex := -1;
+  AsegurarAperturaConRaton(FPrenda);
 end;
 
 function TfrmModalPrendaReparacion.CloseQuery: Boolean;

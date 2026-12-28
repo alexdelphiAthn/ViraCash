@@ -163,6 +163,9 @@ var
   Prenda: TPrendaVentaReparacion;
   dCosteTipo: Currency;
   rDetalle: TPrendaVentaReparacion;
+  oLinea: TUniQuery;
+  sSku: string;
+  bTodasVendidas, bVariosSku: Boolean;
 begin
   Result := Default(TReparacionNueva);
   Result.Fecha := AVenta.Fecha;
@@ -188,13 +191,45 @@ begin
     Result.Trabajo := sArticulo;
   Result.DescripcionObjeto := Result.Trabajo;
   Result.ReferenciaObjeto := sArticulo;
+  sSku := '';
+  bTodasVendidas := True;
+  bVariosSku := False;
   for Prenda in AVenta.Prendas do
     if Prenda.LineaServicio = ALinea.Linea then
     begin
       rDetalle := Prenda;
       rDetalle.LineaServicio := '';
       Result.DetallesServicio := Result.DetallesServicio + [rDetalle];
+      // Leer la línea del mismo ticket, sin interpretar su descripción.
+      if (Prenda.LineaPrenda = '') or (Prenda.IdDeposito <> '') then
+        bTodasVendidas := False
+      else
+      begin
+        oLinea := Consulta('SELECT CODIGO_UNIDAD_FACLIN ' +
+          'FROM fza_facturas_lineas WHERE SERIE_FAC_FACLIN=:SERIE ' +
+          'AND NUMERO_FAC_FACLIN=:NUMERO AND CODIGO_EMP_FACLIN=:EMPRESA ' +
+          'AND LINEA_FACLIN=:LINEA AND CANTIDAD_FACLIN>0', AVenta);
+        try
+          oLinea.ParamByName('LINEA').AsString := Prenda.LineaPrenda;
+          oLinea.Open;
+          if oLinea.IsEmpty or (Trim(oLinea.Fields[0].AsString) = '') then
+            bTodasVendidas := False
+          else if sSku = '' then
+            sSku := oLinea.Fields[0].AsString
+          else if not SameText(sSku, oLinea.Fields[0].AsString) then
+            bVariosSku := True;
+        finally
+          FreeAndNil(oLinea);
+        end;
+      end;
     end;
+  if bTodasVendidas and (sSku <> '') then
+  begin
+    Result.Origen := ORIGEN_REPARACION_VENDIDO;
+    // La cabecera admite un solo SKU. Conservar el detalle de cada unidad.
+    if not bVariosSku then
+      Result.Sku := sSku;
+  end;
   for Prenda in AVenta.Prendas do
     if (Prenda.LineaServicio=ALinea.Linea) and
        ((Prenda.LineaPrenda<>'') or

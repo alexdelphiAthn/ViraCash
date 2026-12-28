@@ -60,6 +60,7 @@ type
     FRepositorioPersistencia: IRepositorioCajasDefecto;
     FResultado: IResultadoCajasDefecto;
     FDatos: TDataSet;
+    FFechaVenta: TDateTime;
     procedure ActualizarRotulos;
   public
     sFicha:string;
@@ -68,7 +69,8 @@ type
     sCaja:    string;
     constructor Create(
       AOwner: TComponent;
-      const ARepositorio: IRepositorioCajasDefecto); reintroduce;
+      const ARepositorio: IRepositorioCajasDefecto;
+      AFechaVenta: TDateTime = 0); reintroduce;
       overload;
     procedure Cargar(const AEmpresaFiltro: string = '');
     function EmpresaSeleccionada: string;
@@ -87,10 +89,12 @@ uses
 
 constructor TfrmMtoModalCajDef.Create(
   AOwner: TComponent;
-  const ARepositorio: IRepositorioCajasDefecto);
+  const ARepositorio: IRepositorioCajasDefecto;
+  AFechaVenta: TDateTime);
 begin
   ValidarDependenciaCaja(ARepositorio, 'selección de cajas');
   FRepositorioPersistencia := ARepositorio;
+  FFechaVenta := AFechaVenta;
   inherited Create(AOwner);
 end;
 
@@ -109,8 +113,11 @@ end;
 procedure TfrmMtoModalCajDef.btnAceptarClick(Sender: TObject);
 begin
   inherited;
-  sFicha:= 'S';
-  PostMessage(Handle, WM_CLOSE, 0, 0);
+  if CajaSeleccionada <> '' then
+  begin
+    sFicha := 'S';
+    PostMessage(Handle, WM_CLOSE, 0, 0);
+  end;
 end;
 
 procedure TfrmMtoModalCajDef.btnCancelar1Click(Sender: TObject);
@@ -188,6 +195,7 @@ procedure TfrmMtoModalCajDef.Cargar(const AEmpresaFiltro: string);
 var
   Solicitud: TSolicitudCajasDefecto;
 begin
+  Solicitud.FechaVenta := FFechaVenta;
   Solicitud.EmpresaFiltro := AEmpresaFiltro;
   Solicitud.EmpresaRestringida :=
     EmpresaRestringida(ContextoSesion, ParametrosApp);
@@ -200,6 +208,7 @@ begin
   FResultado := FRepositorioPersistencia.Consultar(Solicitud);
   FDatos := FResultado.DataSet;
   DataSource1.DataSet := FDatos;
+  btnAceptar.Enabled := Assigned(FDatos) and not FDatos.IsEmpty;
 end;
 
 function TfrmMtoModalCajDef.EmpresaSeleccionada: string;
@@ -234,10 +243,10 @@ begin
   inherited;
   if Assigned(FDatos) then
   begin
-    FDatos.Locate(
-      'Empresa;Almacen;Caja',
-      VarArrayOf([sEmpresa, sAlmacen, sCaja]),
-      []);
+    // Si la auxiliar de la sesión ya no se ofrece, mantener la tienda.
+    if not FDatos.Locate('Empresa;Almacen;Caja',
+      VarArrayOf([sEmpresa, sAlmacen, sCaja]), []) and (FFechaVenta > 0) then
+      FDatos.Locate('Empresa;Almacen', VarArrayOf([sEmpresa, sAlmacen]), []);
   end;
   if cxgrdAlmacenCajas.CanFocus then
     cxgrdAlmacenCajas.SetFocus;

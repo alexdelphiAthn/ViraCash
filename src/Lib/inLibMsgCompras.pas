@@ -173,6 +173,12 @@ resourcestring
     'Indique un SKU válido en la línea de recogida o descártela con Esc.';
   SAvisoNumeracionRecogidaDescartada =
     'Se ha descartado el albarán vacío %s/%s. Su número no se reutilizará.';
+  SPrecioPropuestoDeOtraVariante =
+    'Precio propuesto para %s según la compra de %s.';
+  SInfoAltaPedidoVacioDescartado =
+    'Se ha descartado el pedido vacío %s / %s. El número queda consumido.';
+  SErrorAltaPedidoYaNoVacia =
+    'El pedido ha cambiado o ya contiene líneas. Se ha conservado.';
   SInfoAltaAlbaranVaciaDescartada =
     'Se ha descartado el albarán vacío %s / %s. El número queda consumido.';
   SErrorAltaAlbaranYaNoVacia =

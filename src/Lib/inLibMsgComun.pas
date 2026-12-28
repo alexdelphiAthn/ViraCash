@@ -29,7 +29,9 @@ resourcestring
     'real. Desmárquelo si solo representa stock virtual.';
   SAyudaUsoAlmacen =
     'Tipo de uso indica la función del almacén. En depósito o tránsito ' +
-    'puede ser físico o virtual. Los de tránsito no admiten cajas.';
+    'puede ser físico o virtual. Los de tránsito no admiten cajas.' +
+    sLineBreak + 'Para apartados y crédito, el Código Padre del depósito ' +
+    'indica la tienda. Si está vacío, sirve a toda la empresa.';
   SAlmacenEmpresaInexistente =
     'La empresa seleccionada para el almacén no existe.';
   SProveedorEnSesiones =

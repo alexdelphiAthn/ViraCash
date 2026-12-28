@@ -153,6 +153,7 @@ begin
     '    AND o.FECHA_OPERACION_OPCAJA <= :pFHASTA ' +
     SqlExcluirOperacionesArqueadasAntes +
     SqlExcluirLiquidacionDepositoArqueo +
+    SqlExcluirAbonoAnticipoArqueo +
     SQLExcluirVentaRetirada(
       'o.CODIGO_EMP_OPCAJA',
       'o.SERIE_FAC_OPCAJA',

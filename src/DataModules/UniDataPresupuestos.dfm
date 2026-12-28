@@ -79,11 +79,17 @@
   end
   object unqryAlmacenesAlb: TUniQuery
     SQL.Strings = (
-      'SELECT CODIGO_ALM_ALM, NOMBRE_ALM_ALM, CODIGO_EMP_ALM'
+      'SELECT CODIGO_ALM_ALM, NOMBRE_ALM_ALM, CODIGO_EMP_ALM,'
+      ' CONCAT_WS('' - '', CODIGO_ALM_ALM,'
+      '   NULLIF(TRIM(NOMBRE_ALM_ALM), '''')) AS TEXTO_ALMACEN,'
+      ' CONCAT_WS('' - '', CODIGO_EMP_ALM,'
+      '   NULLIF(TRIM(RAZON_SOCIAL_EMP), '''')) AS TEXTO_EMPRESA'
       '  FROM fza_almacenes'
+      '  LEFT JOIN fza_empresas ON CODIGO_EMP_EMP = CODIGO_EMP_ALM'
       ' WHERE ESACTIVO_ALM = '#39'S'#39
-      '   AND COALESCE(TIPO_USO_ALM, '#39#39') NOT IN ('#39'TR'#193'NSITO'#39', '#39'TRANSITO'#39')'
-      '   AND (CODIGO_EMP_ALM = :EMPRESA OR ESCOMPARTIDO_ALM = '#39'S'#39')'
+      '   AND UPPER(TRIM(COALESCE(TIPO_USO_ALM, ''''))) NOT IN '
+      '       (''DEP'#211'SITO'', ''DEPOSITO'', ''TR'#193'NSITO'', ''TRANSITO'')'
+      '   AND CODIGO_EMP_ALM = :EMPRESA'
       ' ORDER BY COALESCE(ORDEN_ALM, 2147483647), CODIGO_ALM_ALM')
     Left = 160
     Top = 360

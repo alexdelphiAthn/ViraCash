@@ -45,7 +45,7 @@ implementation
 
 uses
   System.SysUtils, cxLabel, inLibTrabajosCortinas, inLibMsgReparaciones,
-  inLibMensajesVcl, UniDataTrabajosCortinas;
+  Vcl.Dialogs, System.UITypes, inLibMensajesVcl, UniDataTrabajosCortinas;
 
 procedure TfrmModalTrabajoCortina.Colocar(const ARotulo: string;
   AY: Integer; AEditor: TControl);
@@ -139,16 +139,35 @@ end;
 function TfrmModalTrabajoCortina.CloseQuery: Boolean;
 var
   sError: string;
+  Trabajo: TDatosTrabajoReparacion;
 begin
   Result := inherited CloseQuery;
   if Result and (sFicha='S') then
   begin
-    sError := ValidarTrabajoCortina(Datos);
-    if sError<>'' then
+    // F12 no cambia el foco. Si falla la edición o la validación, Esc
+    // debe cancelar sin repetir el intento de aceptar.
+    sFicha := 'N';
+    if FCita.Enabled then
     begin
-      Result := False;
-      ShowMessage_fza(sError);
+      FCita.ValidateEdit(True);
+      FCita.PostEditValue;
     end;
+    Trabajo := Datos;
+    sError := ValidarTrabajoCortina(Trabajo);
+    Result := sError = '';
+    if not Result then
+      ShowMessage_fza(sError)
+    else if (Trabajo.Clase = CLASE_SERVICIO_INSTALACION) and
+            (Frac(Trabajo.Cita) = 0) then
+    begin
+      // El editor completa también con 00:00 si solo se escribe el día.
+      Result := MessageDlg_fza(SPreguntaCitaMedianoche, mtWarning,
+        [mbYes, mbNo], 0, mbNo) = mrYes;
+      if not Result and FCita.CanFocus then
+        FCita.SetFocus;
+    end;
+    if Result then
+      sFicha := 'S';
   end;
 end;
 

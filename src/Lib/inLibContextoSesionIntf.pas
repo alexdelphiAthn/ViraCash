@@ -37,6 +37,11 @@ type
     ): TUbicacionSesion; static;
   end;
 
+  IProveedorUbicacionVisible = interface
+    ['{48BE97C4-FDBC-46B9-923E-7EBA16D21497}']
+    function UbicacionVisible: TUbicacionSesion;
+  end;
+
   TResultadoInicioSesion = record
     Autenticado: Boolean;
     Identidad  : TIdentidadSesion;

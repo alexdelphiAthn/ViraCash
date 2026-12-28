@@ -83,6 +83,8 @@ resourcestring
     'A cuenta para artículo pendiente';
   STicketCuentaInicial = 'A cuenta inicial';
   STicketDevolucionEconomica = 'DEVOLUCIÓN ECONÓMICA';
+  STicketEntregaDevuelta = 'Entrega a cuenta devuelta';
+  STicketArticulosVendidos = 'ARTÍCULOS VENDIDOS';
   STicketTotalNuevosDepositos =
     'TOTAL NUEVOS DEPÓSITOS: %s €';
   STicketTotalDepositosDevueltos =
@@ -177,8 +179,8 @@ resourcestring
   STicketCobros = 'COBROS';
   STicketValesRecogidos = '− Vales recogidos';
   STicketValesEmitidos = '+ Vales emitidos';
-  STicketCobrosClientes = '+ Cobros clientes';
-  STicketPendienteCobro = '− Pendiente cobro';
+  STicketCobrosClientes = '+ Anticipos netos';
+  STicketPendienteCobro = 'Pendiente (informativo)';
   STicketIngresosCaja = '= Ingresos caja';
   STicketEfectivo = 'EFECTIVO';
   STicketEfectivoIngresos = '  Eftvo. ingresos';

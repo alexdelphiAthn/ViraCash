@@ -527,6 +527,13 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
             TabOrder = 1
             OnClick = btnBorrarLineaClick
           end
+          object lblOrigenPrecio: TcxLabel
+            Left = 248
+            Top = 9
+            Caption = ''
+            Transparent = True
+            TabOrder = 2
+          end
         end
         object pnlBodyFicha: TPanel
           Left = 0

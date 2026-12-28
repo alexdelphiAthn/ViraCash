@@ -97,6 +97,7 @@ type
     IAnfitrionMantenimiento,
     IProveedorMenuPantallas,
     IAnfitrionCajaVentanas,
+    IProveedorUbicacionVisible,
     IPresentacionOperacionesAplicacion,
     IPasosArranqueAplicacion
   )
@@ -520,6 +521,7 @@ type
   public
     { Public declarations }
     FormManager : TEmbeddedFormManager;
+    function UbicacionVisible: TUbicacionSesion;
     function DespacharBorradoContextual(ATecla: Word;
       AShift: TShiftState): Boolean;
     procedure AplicarTraduccionActual; override;
@@ -1050,6 +1052,13 @@ begin
   if Assigned(oMenu) and oMenu.Visible and oMenu.Enabled and
      PuedeAbrirMenu(oMenu) then
     oMenu.Click;
+end;
+
+function TfrmMtoPrincipal.UbicacionVisible: TUbicacionSesion;
+begin
+  Result := FUbicacionMenuCaja;
+  if Trim(Result.Almacen) = '' then
+    Result := ContextoSesion.Ubicacion;
 end;
 
 procedure TfrmMtoPrincipal.ActualizarUbicacionBarraEstado(

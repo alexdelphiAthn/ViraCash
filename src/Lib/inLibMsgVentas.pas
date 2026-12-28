@@ -901,6 +901,14 @@ resourcestring
     '¿Borrar la línea?';
   SInfoSinSkusVisibles = 'El filtro no deja ningún SKU visible para cargar.';
   SCaptionElegirLoteVenta = 'Elegir lote';
+  SAvisoRemesaModificada =
+    'La remesa ha cambiado. Revise la selección y el banco de cobro.';
+  SPreguntaCobroRemesaFuturo =
+    'La fecha de cobro %s es futura. El cobro se registrará ahora. ' +
+    '¿Desea continuar?';
+  SPreguntaSepaAntesVencimiento =
+    'La fecha de cargo %s es anterior al último vencimiento pendiente ' +
+    '(%s). ¿Desea generar la orden de todos modos?';
   SPreguntaReabrirRemesaVenta =
     'Al reabrir la remesa, el fichero SEPA generado deja de valer. Si ' +
     'ya lo subió al banco, anúlelo allí antes.' + sLineBreak +

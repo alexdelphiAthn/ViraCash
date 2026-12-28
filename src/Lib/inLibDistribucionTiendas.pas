@@ -206,6 +206,8 @@ type
     // destino (confirmado más pendiente).
     function UnidadesEnAlmacen(const AAlmacen, ASku: string): Double;
     function UnidadesConfirmadas(const AAlmacen, ASku: string): Double;
+    // Movimiento aún no incluido en el stock, con signo según el sentido.
+    function MovimientoPendiente(const AAlmacen, ASku: string): Double;
     function UnidadesDocumento(const AAlmacen, ASku: string): Double;
     // Lo recibido de esa talla que falta por repartir, sumando todos sus
     // origenes. Nunca negativo: se puede repartir más de lo recibido.
@@ -786,6 +788,23 @@ begin
     FRecibidoDestino, ClaveAlmacenSku(ADestino, ASku), ACantidad);
   SumarEnDiccionario(FPendienteOrigen, sClaveOrigen, ACantidad);
   FModificado := True;
+end;
+
+function TDistribucionTiendas.MovimientoPendiente(
+  const AAlmacen, ASku: string): Double;
+var
+  Salida: Double;
+begin
+  if EsOrigen(AAlmacen, ASku) then
+  begin
+    if FPendienteOrigen.TryGetValue(ClaveAlmacenSku(AAlmacen, ASku), Salida) then
+      Result := -Salida
+    else
+      Result := 0;
+  end
+  else
+    Result := UnidadesEnAlmacen(AAlmacen, ASku) -
+      UnidadesConfirmadas(AAlmacen, ASku);
 end;
 
 function TDistribucionTiendas.StockProyectado(

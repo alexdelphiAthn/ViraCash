@@ -328,10 +328,12 @@ begin
   frxrprt1.DataSets.Add(fxdsBalance);
   // Cada bloque necesita su propia cabecera de tallas, tambien en plantillas
   // guardadas antes del 835. La identidad del articulo se conserva para fotos.
-  if fxdsBalance.DataSet.FindField('CLAVE_BLOQUE') <> nil then
+  CabeceraArticulo := frxrprt1.FindObject('GroupHeaderArt');
+  if CabeceraArticulo is TfrxGroupHeader then
   begin
-    CabeceraArticulo := frxrprt1.FindObject('GroupHeaderArt');
-    if CabeceraArticulo is TfrxGroupHeader then
+    // Las filas de continuación necesitan artículo y tallas en cada página.
+    TfrxGroupHeader(CabeceraArticulo).ReprintOnNewPage := True;
+    if fxdsBalance.DataSet.FindField('CLAVE_BLOQUE') <> nil then
       TfrxGroupHeader(CabeceraArticulo).Condition := 'Balance."CLAVE_BLOQUE"';
   end;
   // Las filas de aviso del SP (facturado distinto de vendido, stock sin
@@ -345,6 +347,7 @@ begin
   frxrprt1.OnBeforePrint := ReportBeforePrint;
   frxrprt1.OnAfterPrint := ReportAfterPrint;
   AnularGrupoFamiliaBalance(frxrprt1);
+  FormatearVentasBalance(frxrprt1);
   // Precarga de fotos a nivel artículo en UNA consulta: el handler de fotos
   // El servicio de fotos las toma de la caché y no hace un SELECT por artículo
   // (antes era un N+1 con muchas fotos).

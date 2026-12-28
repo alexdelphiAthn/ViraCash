@@ -1092,7 +1092,7 @@ begin
       function(const APregunta: string): Boolean
       begin
         Result := MessageDlg_fza(
-          APregunta,
+          AFormulario, APregunta,
           mtConfirmation,
           [mbYes, mbNo],
           0) = mrYes;
@@ -1100,12 +1100,17 @@ begin
     oOperacionesVista.MostrarInformacion :=
       procedure(const AMensaje: string)
       begin
-        ShowMessage_fza(AMensaje);
+        // Al archivar el PDF puede activarse el menú. El aviso pertenece
+        // a la factura y al cerrarlo debe recuperarse esa misma ventana.
+        if AFormulario.Showing and
+           (Screen.ActiveForm = Application.MainForm) then
+          AFormulario.BringToFront;
+        ShowMessage_fza(AFormulario, AMensaje);
       end;
     oOperacionesVista.MostrarError :=
       procedure(const AMensaje: string)
       begin
-        ShowMessage_fza(AMensaje);
+        ShowMessage_fza(AFormulario, AMensaje);
       end;
     oOperacionesVista.RefrescarFactura :=
       procedure
@@ -3530,7 +3535,7 @@ begin
     // La factura entre empresas crea su cobro al consolidarse.
     if FacturaSinVencimientos and
        not EsFacturaEntreEmpresas(ConexionPrincipal, sSerie, sNumero) then
-      bSeguir := MessageDlg_fza(SPreguntaConsolidarSinEfectos,
+      bSeguir := MessageDlg_fza(Self, SPreguntaConsolidarSinEfectos,
         mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes;
     if not bSeguir and tsRecibos.TabVisible then
       pcDetail.ActivePage := tsRecibos;
@@ -3544,7 +3549,7 @@ begin
      (oFactura.FieldByName('ESCONSOLIDADA_FAC').AsString = 'S') then
   begin
     if FacturaSinVencimientos then
-      ShowMessage_fza(SAvisoFacturaConsolidadaSinEfectos);
+      ShowMessage_fza(Self, SAvisoFacturaConsolidadaSinEfectos);
   end;
 end;
 

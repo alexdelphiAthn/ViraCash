@@ -155,15 +155,17 @@ type
       TCierreHistoricoArqueo;
   end;
 
+function TituloArqueoTienda(const ARepositorio: IInterface;
+  const ATitulo, AEmpresa, AAlmacen, ACaja: string): string;
 function RotuloTiendaArqueo(const ARepositorio: IInterface;
   const AEmpresa, AAlmacen: string): string;
 
 implementation
 
 uses
-  System.SysUtils, inLibMsgTickets;
+  System.SysUtils, inLibMsgTickets, inLibMsgCaja;
 
-function RotuloTiendaArqueo(const ARepositorio: IInterface;
+function NombreTiendaArqueo(const ARepositorio: IInterface;
   const AEmpresa, AAlmacen: string): string;
 var
   Tienda: IAlmacenTicketArqueo;
@@ -171,7 +173,25 @@ begin
   Result := AAlmacen;
   if Supports(ARepositorio, IAlmacenTicketArqueo, Tienda) then
     Result := Tienda.NombreTienda(AEmpresa, AAlmacen);
-  Result := Format(STicketTiendaArqueo, [Result]);
+end;
+
+function TituloArqueoTienda(const ARepositorio: IInterface;
+  const ATitulo, AEmpresa, AAlmacen, ACaja: string): string;
+var
+  Sufijo: string;
+begin
+  Sufijo := ' · ' + NombreTiendaArqueo(ARepositorio, AEmpresa, AAlmacen) +
+    ' · ' + SCaptionColCajaSeleccionCaja + ' ' + ACaja;
+  Result := ATitulo;
+  if not Result.EndsWith(Sufijo) then
+    Result := Result + Sufijo;
+end;
+
+function RotuloTiendaArqueo(const ARepositorio: IInterface;
+  const AEmpresa, AAlmacen: string): string;
+begin
+  Result := Format(STicketTiendaArqueo,
+    [NombreTiendaArqueo(ARepositorio, AEmpresa, AAlmacen)]);
 end;
 
 end.

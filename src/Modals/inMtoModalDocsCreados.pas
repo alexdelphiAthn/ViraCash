@@ -168,7 +168,8 @@ begin
   Columna := tvDocs.CreateColumn;
   Columna.DataBinding.FieldName := 'TIPO';
   Columna.Caption := SCaptionTipoDocumentoCreado;
-  Columna.Width := 130;
+  Columna.MinWidth := ScaleValue(180);
+  Columna.Width := ScaleValue(190);
   Columna := tvDocs.CreateColumn;
   Columna.DataBinding.FieldName := 'SERIE';
   Columna.Caption := SCaptionSerieDocumentoCreado;

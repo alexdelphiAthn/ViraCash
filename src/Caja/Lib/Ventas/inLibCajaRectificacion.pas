@@ -26,7 +26,7 @@ type
   private
     FRepositorio: IRepositorioConsultasCaja;
     FAtributos: IArticulosAtributosLookup;
-    procedure ResolverDocumentoOrigen(var ASerie, ANumero: string);
+    function ResolverDocumentoOrigen(var ASerie, ANumero: string): Currency;
     procedure CopiarTipoFacturaCompleta(AOrigen, ADestino: TDataSet);
     procedure CopiarRetencionOrigen(AOrigen, ADestino: TDataSet);
     procedure CopiarCliente(
@@ -38,7 +38,7 @@ type
       ASigno, ACantidad: Double; AImportePendiente: Currency);
     procedure CopiarLineas(
       AOrigen, ACabeceraOrigen, ADestino, ACabecera: TDataSet;
-      ASigno: Double);
+      ASigno: Double; AReintegrado: Currency);
     procedure CopiarAtributos(AOrigen, ADestino: TDataSet);
     procedure CopiarIvaOrigen(AOrigen, ADestino: TDataSet;
       APorcentaje: Currency);
@@ -49,7 +49,7 @@ type
     // Devuelve el líquido de la factura de origen.
     function CargarOrigen(
       const ASerie, ANumero: string;
-      ASigno: Double;
+      ASigno: Double; AReintegrado: Currency;
       ACabecera, ALineas: TDataSet): Currency;
   public
     constructor Create(
@@ -187,6 +187,7 @@ procedure TServicioRectificacionCaja.CopiarAtributos(
   AOrigen, ADestino: TDataSet);
 var
   Partes, ValoresSku: TArray<string>;
+  Atributos: TArray<TArticuloAtributo>;
   Campo, Articulo: TField;
   Indice, NumeroAtributos: Integer;
   Nombre: string;
@@ -204,6 +205,10 @@ begin
     if Length(ValoresSku) = 0 then
       Partes := Campo.AsString.Split(['/']);
   end;
+  // Los tickets de recogida antiguos pueden guardar el SKU sin rótulos.
+  if Assigned(FAtributos) and Assigned(Articulo) and
+     (Length(ValoresSku) > 0) then
+    Atributos := FAtributos.ObtenerAtributos(Articulo.AsString);
   NumeroAtributos := 0;
   Campo := AOrigen.FindField('NUM_ATRIBUTOS_FACLIN');
   if Assigned(Campo) then
@@ -213,6 +218,10 @@ begin
     Nombre := 'ATTR' + IntToStr(Indice);
     CopiarCampoAtributo(AOrigen, ADestino, Nombre + '_NOMBRE');
     CopiarCampoAtributo(AOrigen, ADestino, Nombre + '_VALOR');
+    Campo := ADestino.FindField(Nombre + '_NOMBRE');
+    if Assigned(Campo) and (Trim(Campo.AsString) = '') and
+       (Indice <= Length(Atributos)) then
+      Campo.AsString := Atributos[Indice - 1].NombreAtributo;
     Campo := ADestino.FindField(Nombre + '_VALOR');
     if Assigned(Campo) then
     begin
@@ -432,6 +441,13 @@ begin
   end;
 end;
 
+function EsDescuentoAnticipo(AOrigen: TDataSet): Boolean;
+begin
+  Result := Assigned(AOrigen.FindField(fcodart)) and
+    SameText(AOrigen.FieldByName(fcodart).AsString, 'ACUENTA') and
+    (AOrigen.FieldByName('CANTIDAD_FACLIN').AsFloat < 0);
+end;
+
 procedure TServicioRectificacionCaja.CopiarLinea(
   AOrigen, ACabeceraOrigen, ADestino: TDataSet;
   ASigno, ACantidad: Double; AImportePendiente: Currency);
@@ -514,22 +530,46 @@ begin
       dPrecioConIva / (1 + dPorcentaje / 100);
     ADestino.FieldByName('TOTAL_FACLIN').AsCurrency := -AImportePendiente;
   end;
+  if (ASigno < 0) and EsDescuentoAnticipo(AOrigen) then
+  begin
+    // Compensar sólo lo que ya se devolvió en un ticket de anticipo.
+    ADestino.FieldByName('CANTIDAD_FACLIN').AsFloat := 1;
+    ADestino.FieldByName('TOTAL_FACLIN').AsCurrency := AImportePendiente;
+    ADestino.FieldByName('TOTAL_FAC_SIVA_FACLIN').AsCurrency :=
+      AImportePendiente / (1 + dPorcentaje / 100);
+    ADestino.FieldByName('PRECIO_VENTA_CIVA_ARTICULO_FACLIN').AsCurrency :=
+      AImportePendiente;
+    ADestino.FieldByName('PRECIO_VENTA_SIVA_ARTICULO_FACLIN').AsCurrency :=
+      ADestino.FieldByName('TOTAL_FAC_SIVA_FACLIN').AsCurrency;
+  end;
+  if (ASigno < 0) and (ACantidad > 0) and
+     (EsDescuentoAnticipo(AOrigen) or
+      SameText(AOrigen.FieldByName(fcodart).AsString, 'ANTICIPO')) and
+     Assigned(ADestino.FindField('PRECIO_SALIDA_FACLIN')) and
+     Assigned(ADestino.FindField('ESIMP_INCL_TARIFA_FACLIN')) and
+     Assigned(ADestino.FindField('TOTAL_FACLIN')) then
+  begin
+    ADestino.FieldByName('ESIMP_INCL_TARIFA_FACLIN').AsString := 'S';
+    ADestino.FieldByName('PRECIO_SALIDA_FACLIN').AsCurrency :=
+      Abs(ADestino.FieldByName('TOTAL_FACLIN').AsCurrency / ACantidad);
+  end;
   ADestino.Post;
 end;
 
 procedure TServicioRectificacionCaja.CopiarLineas(
   AOrigen, ACabeceraOrigen, ADestino, ACabecera: TDataSet;
-  ASigno: Double);
+  ASigno: Double; AReintegrado: Currency);
 var
   oDevuelto: TDictionary<string, Double>;
   oImportes: TDictionary<string, Currency>;
   dImporte: Currency;
   rCantidad: Double;
-  bDescuenta: Boolean;
+  bDescuenta, AjusteAplicado: Boolean;
   UltimaLinea, NumeroLinea: Integer;
   Contador: TField;
 begin
   UltimaLinea := 0;
+  AjusteAplicado := False;
   oDevuelto := TDictionary<string, Double>.Create;
   oImportes := TDictionary<string, Currency>.Create;
   ADestino.DisableControls;
@@ -537,8 +577,7 @@ begin
     while not AOrigen.Eof do
     begin
       rCantidad := Abs(AOrigen.FieldByName('CANTIDAD_FACLIN').AsFloat);
-      // Solo la devolución de unidades vendidas descuenta lo ya devuelto;
-      // las líneas a cero o en negativo del origen se copian como antes.
+      // Sólo la devolución de unidades vendidas descuenta lo ya devuelto.
       bDescuenta := (ASigno < 0) and
         (AOrigen.FieldByName('CANTIDAD_FACLIN').AsFloat > 0);
       if bDescuenta then
@@ -548,6 +587,24 @@ begin
         (AOrigen.FindField('IMPORTE_DEVUELTO_VENTA') <> nil) then
       begin
         dImporte := ImportePendienteLinea(AOrigen, oImportes);
+      end;
+      // ACUENTA es un medio de pago aplicado, no otra prenda.
+      if (ASigno < 0) and EsDescuentoAnticipo(AOrigen) then
+      begin
+        if not AjusteAplicado and
+           Assigned(AOrigen.FindField('IMPORTE_DEVUELTO_VENTA')) then
+        begin
+          // El acumulado por SKU se repite en cada línea de anticipo.
+          AReintegrado := AReintegrado +
+            AOrigen.FieldByName('IMPORTE_DEVUELTO_VENTA').AsCurrency;
+          AjusteAplicado := True;
+        end;
+        dImporte := Abs(AOrigen.FieldByName('TOTAL_FACLIN').AsCurrency);
+        if dImporte > AReintegrado then
+          dImporte := AReintegrado;
+        AReintegrado := AReintegrado - dImporte;
+        bDescuenta := True;
+        rCantidad := Ord(dImporte > 0);
       end;
       if ((not bDescuenta) or (rCantidad > 0)) and
          ((ASigno > 0) or
@@ -602,7 +659,7 @@ begin
     begin
       Cantidad := AOrigen.FieldByName('CANTIDAD_FACLIN').AsFloat;
       if Cantidad <= 0 then
-        Result := True
+        Result := Result or not EsDescuentoAnticipo(AOrigen)
       else
       begin
         Pendiente := CantidadPendienteLinea(AOrigen, oDevuelto);
@@ -679,7 +736,7 @@ end;
 
 function TServicioRectificacionCaja.CargarOrigen(
   const ASerie, ANumero: string;
-  ASigno: Double;
+  ASigno: Double; AReintegrado: Currency;
   ACabecera, ALineas: TDataSet): Currency;
 var
   ConsultaCabecera: IResultadoConsultaCaja;
@@ -729,18 +786,20 @@ begin
     ConsultaLineas.DataSet,
     ConsultaCabecera.DataSet,
     ALineas, ACabecera,
-    ASigno);
+    ASigno, AReintegrado);
 end;
 
-procedure TServicioRectificacionCaja.ResolverDocumentoOrigen(
-  var ASerie, ANumero: string);
+function TServicioRectificacionCaja.ResolverDocumentoOrigen(
+  var ASerie, ANumero: string): Currency;
 var
   Resolver: IResolverDocumentoDevolucionCaja;
   Documento: TDocumentoOrigenDevolucionCaja;
 begin
+  Result := 0;
   if Supports(FRepositorio, IResolverDocumentoDevolucionCaja, Resolver) then
   begin
     Documento := Resolver.ResolverDocumentoDevolucion(ASerie, ANumero);
+    Result := Documento.AnticipoReintegrado;
     ASerie := Documento.Serie;
     ANumero := Documento.Numero;
   end;
@@ -751,14 +810,15 @@ procedure TServicioRectificacionCaja.CargarDevolucion(
   ACabecera, ALineas: TDataSet);
 var
   sSerie, sNumero: string;
+  Reintegrado: Currency;
 begin
   sSerie := ASerie;
   sNumero := ANumero;
-  ResolverDocumentoOrigen(sSerie, sNumero);
+  Reintegrado := ResolverDocumentoOrigen(sSerie, sNumero);
   CargarOrigen(
     sSerie,
     sNumero,
-    -1,
+    -1, Reintegrado,
     ACabecera,
     ALineas);
 end;
@@ -772,6 +832,7 @@ function TServicioRectificacionCaja.Cargar(
 ): TResultadoRectificacionCaja;
 var
   Signo: Double;
+  Reintegrado: Currency;
   DescripcionTipo: string;
 begin
   case ATipo of
@@ -793,11 +854,11 @@ begin
   end;
   Result.Serie := ASerie;
   Result.Numero := ANumero;
-  ResolverDocumentoOrigen(Result.Serie, Result.Numero);
+  Reintegrado := ResolverDocumentoOrigen(Result.Serie, Result.Numero);
   Result.LiquidoOrigen := CargarOrigen(
     Result.Serie,
     Result.Numero,
-    Signo,
+    Signo, Reintegrado,
     ACabecera,
     ALineas);
   Result.Tipo := ATipo;

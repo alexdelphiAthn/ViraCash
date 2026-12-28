@@ -106,6 +106,7 @@ type
     FAnticipoInicial: Currency;
     FTotalDevoluciones: Currency;
     FTotalDevueltos: Currency;
+    FTotalVendidos: Currency;
     FApartado: TApartadoResguardoTicketCaja;
     FImprimirCodigoBarras: Boolean;
     FSufijoFichero: string;
@@ -119,7 +120,7 @@ type
       const ATitulo: string;
       ASaltarAntes: Boolean;
       const ADepositos: TArray<TDepositoResguardoTicketCaja>;
-      var ATotal: Currency);
+      var ATotal: Currency; AVendidos: Boolean = False);
     procedure EscribirEntregas;
     procedure EscribirDevolucionEconomica;
     procedure EscribirResumen;
@@ -283,17 +284,22 @@ procedure TGeneradorResguardoDeposito.EscribirDepositos(
   const ATitulo: string;
   ASaltarAntes: Boolean;
   const ADepositos: TArray<TDepositoResguardoTicketCaja>;
-  var ATotal: Currency);
+  var ATotal: Currency; AVendidos: Boolean);
 var
   i: Integer;
+  TituloEscrito: Boolean;
 begin
-  if Length(ADepositos) > 0 then
-  begin
-    if ASaltarAntes then
-      FTicket.SaltarLineas(1);
-    EscribirTituloSeccion(ATitulo);
-    for i := 0 to High(ADepositos) do
+  TituloEscrito := False;
+  for i := 0 to High(ADepositos) do
+    if ADepositos[i].Vendido = AVendidos then
     begin
+      if not TituloEscrito then
+      begin
+        if ASaltarAntes then
+          FTicket.SaltarLineas(1);
+        EscribirTituloSeccion(ATitulo);
+        TituloEscrito := True;
+      end;
       ATotal := ATotal + ADepositos[i].TotalPvp;
       if ADepositos[i].Descripcion <> '' then
         FTicket.EscribirLinea(
@@ -306,8 +312,8 @@ begin
           [FormatFloat('#,##0.00', ADepositos[i].TotalPvp)]));
       FTicket.Alinear(alIzquierda);
     end;
+  if TituloEscrito then
     FTicket.SaltarLineas(1);
-  end;
 end;
 
 procedure TGeneradorResguardoDeposito.EscribirEntregas;
@@ -368,8 +374,7 @@ begin
     begin
       FTotalDevoluciones :=
         FTotalDevoluciones + oDevoluciones[i].Importe;
-      FTicket.EscribirLinea(
-        Copy(oDevoluciones[i].TipoOperacion, 1, 40));
+      FTicket.EscribirLinea(STicketEntregaDevuelta);
       FTicket.Alinear(alDerecha);
       FTicket.EscribirLinea(
         FormatFloat('#,##0.00', oDevoluciones[i].Importe) + ' €');
@@ -384,7 +389,7 @@ begin
     (FTotalNuevos <> 0) or
     (FTotalEntregas <> 0) or
     (FTotalDevoluciones <> 0) or
-    (FTotalDevueltos <> 0);
+    (FTotalDevueltos <> 0) or (FTotalVendidos <> 0);
 end;
 
 function TGeneradorResguardoDeposito.TotalPagadoCaja: Currency;
@@ -486,6 +491,7 @@ begin
   FAnticipoInicial := 0;
   FTotalDevoluciones := 0;
   FTotalDevueltos := 0;
+  FTotalVendidos := 0;
 end;
 
 procedure TGeneradorResguardoDeposito.EscribirApartado(
@@ -539,6 +545,8 @@ begin
   EscribirDevolucionEconomica;
   oDepositosDevueltos :=
     FRepositorio.ListarDepositosDevueltosResguardo(FContexto);
+  EscribirDepositos(STicketArticulosVendidos, True,
+    oDepositosDevueltos, FTotalVendidos, True);
   EscribirDepositos(
     STicketDevolucionArticulos,
     True,

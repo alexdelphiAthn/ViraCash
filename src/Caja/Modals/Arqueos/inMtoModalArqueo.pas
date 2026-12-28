@@ -611,6 +611,8 @@ end;
 procedure TfrmModalArqueo.DoShow;
 begin
   inherited;
+  Caption := TituloArqueoTienda(FRepositorioArqueoTicket,
+    Caption, FEmpresa, FAlmacen, FCaja);
   ColocarBotonesCaja;
 end;
 

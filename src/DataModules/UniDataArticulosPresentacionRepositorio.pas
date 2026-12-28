@@ -86,7 +86,7 @@ const
     '   AND COALESCE(AV.ESACTIVO_AV, ''S'') = ''S'' ' +
     ' ORDER BY ACD.ORDEN_ACD, AV.ORDEN_AV, AV.AV';
   SQL_LISTAR_TARIFAS_ACTIVAS =
-    '  SELECT CODIGO_TAR_ARTTAR ' +
+    '  SELECT CODIGO_TAR_ARTTAR, NOMBRE_TAR_TAR ' +
     '    FROM fza_tarifas ' +
     '   WHERE ESACTIVO_ARTTAR = ''S'' ' +
     'ORDER BY ORDEN_TAR';
@@ -109,7 +109,7 @@ type
       const ACodigoArticulo: string): TDetallesSkuTarifaArticulo;
     function ListarTallasColeccion(
       const ACodigoArticulo: string): TArray<string>;
-    function ListarTarifasActivas: TArray<string>;
+    function ListarTarifasActivas: TOpcionesTarifaArticulo;
   end;
 
   TLecturaCodigosBarrasArticuloUniDAC = class(
@@ -214,7 +214,7 @@ begin
 end;
 
 function TCatalogoAltaTarifasArticuloUniDAC.ListarTarifasActivas:
-  TArray<string>;
+  TOpcionesTarifaArticulo;
 var
   iFila: Integer;
   oConsulta: TUniQuery;
@@ -229,7 +229,10 @@ begin
     begin
       iFila := Length(Result);
       SetLength(Result, iFila + 1);
-      Result[iFila] := oConsulta.FieldByName('CODIGO_TAR_ARTTAR').AsString;
+      Result[iFila].Codigo :=
+        oConsulta.FieldByName('CODIGO_TAR_ARTTAR').AsString;
+      Result[iFila].Nombre :=
+        Trim(oConsulta.FieldByName('NOMBRE_TAR_TAR').AsString);
       oConsulta.Next;
     end;
   finally

@@ -65,7 +65,7 @@ const
   SQL_COSTE_ULTIMA_COMPRA =
     'SELECT C.PRECIO_ULT_COMPRA_SKUC AS COSTE, ' +
     'C.PRECIO_ULT_COMPRA_NETO_SKUC AS NETO, ' +
-    'C.FECHA_ULT_COMPRA_SKUC AS FECHA, ' +
+    'C.FECHA_ULT_COMPRA_SKUC AS FECHA, ART.TIPO_ART, ' +
     '(SELECT A.CODIGO_PRV_ALBC FROM fza_albaranes_compra_lineas L ' +
     'JOIN fza_albaranes_compra A ON A.SERIE_ALBC = L.SERIE_ALBC_ALBCLIN ' +
     'AND A.NUMERO_ALBC = L.NUMERO_ALBC_ALBCLIN ' +
@@ -78,6 +78,7 @@ const
     'A.NUMERO_ALBC DESC LIMIT 1) AS PROVEEDOR ' +
     'FROM (SELECT :ARTICULO AS ART, :UNIDAD AS UNI) F ' +
     'JOIN fza_articulos_skus S ON S.CODIGO_ART_SKU = F.ART ' +
+    'JOIN fza_articulos ART ON ART.CODIGO_ART_ART = S.CODIGO_ART_SKU ' +
     'JOIN fza_articulos_skus_costes C ' +
     'ON C.CODIGO_UNIDAD_SKU_SKUC = S.CODIGO_UNIDAD_SKU ' +
     'WHERE IFNULL(C.PRECIO_ULT_COMPRA_SKUC, 0) > 0 ' +
@@ -258,10 +259,21 @@ begin
       if not oConsulta.IsEmpty then
       begin
         Result.Coste := oConsulta.FieldByName('COSTE').AsFloat;
-        if not oConsulta.FieldByName('FECHA').IsNull then
-          Result.Fecha := oConsulta.FieldByName('FECHA').AsDateTime;
-        Result.Proveedor :=
-          Trim(oConsulta.FieldByName('PROVEEDOR').AsString);
+        // Antes, configurar el coste del servicio también fechaba una
+        // compra ficticia. Para esos servicios se lee el albarán real,
+        // manteniendo el coste configurado aunque no haya compras.
+        if Assigned(oConsulta.FindField('TIPO_ART')) and
+           SameText(oConsulta.FieldByName('TIPO_ART').AsString, 'SERVICIO')
+           and oConsulta.FieldByName('NETO').IsNull then
+          AbrirCompra(oConsulta, SQL_COSTE_COMPRA_ALBARAN,
+            ACodigoArticulo, ACodigoUnidadTarifa);
+        if not oConsulta.IsEmpty then
+        begin
+          if not oConsulta.FieldByName('FECHA').IsNull then
+            Result.Fecha := oConsulta.FieldByName('FECHA').AsDateTime;
+          Result.Proveedor :=
+            Trim(oConsulta.FieldByName('PROVEEDOR').AsString);
+        end;
       end;
     finally
       FreeAndNil(oConsulta);

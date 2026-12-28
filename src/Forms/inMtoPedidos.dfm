@@ -74,17 +74,17 @@
             object dbcGrdPedIDPS_PED: TcxGridDBColumn
               Caption = 'ID PrestaShop'
               DataBinding.FieldName = 'IDPS_PED'
-              Width = 90
+              Width = 120
             end
             object dbcGrdPedREFPS_PED: TcxGridDBColumn
               Caption = 'Ref. PrestaShop'
               DataBinding.FieldName = 'REFERENCIAPS_PED'
-              Width = 110
+              Width = 130
             end
             object dbcGrdPedFECHAPS_PED: TcxGridDBColumn
               Caption = 'Fecha PrestaShop'
               DataBinding.FieldName = 'FECHAPS_PED'
-              Width = 130
+              Width = 140
             end
             object dbcGrdPedTOTAL_LIQUIDO_PED: TcxGridDBColumn
               Caption = 'Total'

@@ -47,6 +47,8 @@ type
     procedure unqryAlbaranesLineasAfterPost(DataSet: TDataSet);
     procedure unqryAlbaranesLineasAfterDelete(DataSet: TDataSet);
   public
+    function HayLineasGrabadasSinAvisar: Boolean;
+    procedure ReconocerLineasGrabadas;
     procedure PrepararGuardadoDocumento;
     procedure GuardarDocumento;
     procedure CambiarEstado(const ANuevo: string);
@@ -80,6 +82,8 @@ type
 
   private
     FOperacion: TDataSet;
+    FSerieLineasGrabadas: string;
+    FNumeroLineasGrabadas: string;
     FCalculandoTotales: Boolean;
     FConfirmandoPrecio: Boolean;
     FAplicandoDescuento: Boolean;
@@ -1253,12 +1257,36 @@ begin
   end;
 end;
 
+function TdmPresupuestos.HayLineasGrabadasSinAvisar: Boolean;
+begin
+  Result := (FNumeroLineasGrabadas <> '') and unqryTablaG.Active and
+    not unqryTablaG.IsEmpty and
+    (FSerieLineasGrabadas = unqryTablaG.FieldByName('SERIE_PRE').AsString) and
+    (FNumeroLineasGrabadas = unqryTablaG.FieldByName('NUMERO_PRE').AsString);
+end;
+
+procedure TdmPresupuestos.ReconocerLineasGrabadas;
+begin
+  if HayLineasGrabadasSinAvisar then
+  begin
+    FSerieLineasGrabadas := '';
+    FNumeroLineasGrabadas := '';
+  end;
+end;
+
 procedure TdmPresupuestos.ConfirmarEscritura(DataSet: TDataSet);
 begin
   if FOperacion = DataSet then
   begin
     ConexionEscritura.Commit;
     FOperacion := nil;
+    // Solo los cambios de líneas ya confirmados de forma independiente.
+    if (DataSet = unqryAlbaranesLineas) and
+       not FDesempaquetandoAtributos then
+    begin
+      FSerieLineasGrabadas := unqryTablaG.FieldByName('SERIE_PRE').AsString;
+      FNumeroLineasGrabadas := unqryTablaG.FieldByName('NUMERO_PRE').AsString;
+    end;
   end;
 end;
 

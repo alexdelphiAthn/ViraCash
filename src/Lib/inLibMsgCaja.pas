@@ -21,8 +21,11 @@ resourcestring
   SFechaHoraArqueoNoValida =
     'Fecha no válida. Use dd/mm/aaaa hh:mm:ss.';
   SErrorImporteMaximoDevolucionCaja =
-    'El importe maximo devolvible es %.2f; se han solicitado %.2f. ' +
-    'La operacion no se ha registrado.';
+    'El importe máximo devolvible es %.2f. Se han solicitado %.2f. ' +
+    'La operación no se ha registrado.';
+  SErrorAnticipoConsumidoCaja =
+    'El anticipo ya se descontó en %s. Para devolver las prendas, ' +
+    'utilice el ticket de recogida.';
   SConfirmarLineasGratuitasCaja =
     'Hay artículos con cantidad positiva e importe cero. ' +
     '¿Confirma que desea entregarlos gratuitamente?';
@@ -35,6 +38,7 @@ resourcestring
   SErrorArqueoPendientesAnteriores =
     'Puede consultar este período, pero quedan operaciones anteriores ' +
     'sin cerrar. Amplíe la fecha de inicio y pulse Recalcular antes de cerrar.';
+  SCaptionMenosUnidad = 'Menos/ud.';
   SCaptionViajeHojaRuta = 'Viaje';
   SCaptionAlbaranHojaRuta = 'Albarán de entrega';
   SErrorSeleccionViajeHojaRuta =
@@ -73,8 +77,9 @@ resourcestring
     'Coteje por número de carga y SKU. En Recepcionar con incidencias ' +
     'anote las unidades recibidas, deterioradas y perdidas.';
   SErrorCreditoSinAlmacenDeposito =
-    'Para vender a crédito la empresa %s necesita un almacén de ' +
-    'depósitos activo (Archivo > Almacenes, Uso = Depósito).';
+    'La empresa %s no tiene un depósito activo para la tienda %s. ' +
+    'En Archivo > Almacenes, elija el uso Depósito y compruebe que ' +
+    'Código Padre sea el de esta tienda o esté vacío para uso común.';
   STituloBusquedaArticulosCaja = 'Búsqueda de Artículos en Caja';
   SEstadoArqueoCerrado = 'CERRADO';
   SEstadoSolicitudCompletadoTotal = 'COMPLETADO TOTAL';
@@ -868,6 +873,8 @@ resourcestring
     '¿Desea pasar el artículo a almacén de Taras?';
   SCaptionVentaContado = 'VENTA CONTADO';
   SCaptionTotalCero = 'Total 0,00 €';
+  SAyudaMarcarDepositos =
+    'Marque las prendas que quiere cobrar. Sin marcar, se cobran todas.';
   SCaptionTotalImporte = 'Total %m';
   SCaptionRectificativaTipo = 'RECTIFICATIVA' + sLineBreak + '%s';
   STituloBusquedaEmpleadosCaja = 'Búsqueda de Empleados en Caja';
@@ -1026,7 +1033,7 @@ resourcestring
     'Indique el nombre de quien aparta las prendas.';
   SErrorApartadoCajaSinEntrega =
     'Para apartar prendas el cliente tiene que dejar algo a cuenta: ' +
-    'anote el pago y vuelva a pulsar Préstamo.';
+    'anote el pago y vuelva a pulsar «A cuenta / crédito» (F7).';
   SPreguntaCompletarApartadoCaja =
     'El ticket %s\%s tiene %d prenda(s) apartada(s) por %s.' +
     sLineBreak + sLineBreak +

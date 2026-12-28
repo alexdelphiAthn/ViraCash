@@ -87,6 +87,7 @@ type
     procedure MostrarPreviewExcel(APreview: TfrmMtoPreviewExcel);
     // Handler de OnBeforePrint: fotos + ocultar bandas de grupo inactivas.
     procedure ReportBeforePrint(Component: TfrxReportComponent);
+    procedure MantenerTitulos(Component: TfrxReportComponent);
     procedure CompletarSubtotales;
     procedure CompletarPromediosPrecios;
     procedure ActualizarFormulasPorcentajes;
@@ -672,6 +673,7 @@ end;
 
 procedure TfrmPrintMovVentasArt.AfterReportLoaded;
 var
+  Nivel: Integer;
   Titulo: TfrxComponent;
 begin
   inherited;
@@ -695,6 +697,14 @@ begin
   // Sustituimos el OnBeforePrint del base (fotos) por el nuestro, que encadena
   // las fotos y oculta las bandas de grupo de los niveles inactivos.
   frxrprt1.OnBeforePrint := ReportBeforePrint;
+  frxrprt1.OnAfterPrint := MantenerTitulos;
+  for Nivel := 1 to FNivelDetalleAgrupacion do
+  begin
+    Titulo := frxrprt1.FindObject('GroupHeaderG' + IntToStr(Nivel));
+    if Titulo is TfrxGroupHeader then
+      TfrxGroupHeader(Titulo).ReprintOnNewPage :=
+        not FResumenAgrupado or (Nivel < FNivelDetalleAgrupacion);
+  end;
   // Precarga de fotos a nivel artículo en UNA consulta (evita el N+1).
   PrecargarFotosArticulos;
 end;
@@ -1078,6 +1088,44 @@ begin
   oInfo := FotosArticulos.Resolver(ACodigoArticulo, '');
   if oInfo.Encontrada then
     Result := FotosArticulos.RutaFoto(oInfo, frPx300);
+end;
+
+// FastReport consulta StartNewPage antes de imprimir la cabecera.
+// Al terminar cada grupo reservar espacio para la cadena de títulos
+// y la primera fila visible. En resumen esa fila es el pie interior.
+procedure TfrmPrintMovVentasArt.MantenerTitulos(
+  Component: TfrxReportComponent);
+var
+  Nivel: Integer;
+  Alto: Extended;
+  Banda: TfrxComponent;
+begin
+  if (Component is TfrxGroupFooter) or (Component is TfrxGroupHeader) then
+  begin
+    Nivel := FNivelDetalleAgrupacion;
+    if FResumenAgrupado then
+    begin
+      Banda := frxrprt1.FindObject('GroupFooterG' + IntToStr(Nivel));
+      Dec(Nivel);
+    end
+    else
+      Banda := frxrprt1.FindObject('MasterData1');
+    Alto := 0;
+    if Banda is TfrxBand then
+      Alto := TfrxBand(Banda).Height;
+    while Nivel > 0 do
+    begin
+      Banda := frxrprt1.FindObject('GroupHeaderG' + IntToStr(Nivel));
+      if Banda is TfrxGroupHeader then
+      begin
+        Alto := Alto + TfrxGroupHeader(Banda).Height;
+        TfrxGroupHeader(Banda).StartNewPage :=
+          (Component is TfrxGroupFooter) and
+          (frxrprt1.Engine.FreeSpace < Alto);
+      end;
+      Dec(Nivel);
+    end;
+  end;
 end;
 
 procedure TfrmPrintMovVentasArt.ReportBeforePrint(

@@ -141,7 +141,7 @@
         OptionsSelection.MultiSelectMode = msmPersistent
         OptionsView.GroupByBox = False
         object colAlbNumero: TcxGridDBColumn
-          Caption = 'Numero'
+          Caption = 'N'#250'mero'
           DataBinding.FieldName = 'NUMERO_ALBC'
           Width = 90
         end
@@ -163,7 +163,7 @@
           Width = 160
         end
         object colAlbTotal: TcxGridDBColumn
-          Caption = 'Total liquido'
+          Caption = 'Total l'#237'quido'
           DataBinding.FieldName = 'TOTAL_LIQUIDO_ALBC'
           PropertiesClassName = 'TcxCurrencyEditProperties'
           Width = 130

@@ -77,6 +77,7 @@ type
     Caja: string;
     NumeroOperacion: string;
     TipoOperacion: string;
+    EsAbonoAnticipo: Boolean;
     FechaOperacion: TDateTime;
     SerieFactura: string;
     NumeroFactura: string;
@@ -84,6 +85,7 @@ type
     ConceptoGastoIngreso: string;
     AlmacenContrapartida: string;
     TotalLiquido: Currency;
+    VentaArqueo: Currency;
     ImporteVerifactu: Currency;
     FechaFactura: TDateTime;
     NifEmpresaFactura: string;

@@ -861,10 +861,13 @@ procedure TImpresorTiraCajaTicket.ContarVenta(
   const AOperacion: TOperacionTiraCaja);
 begin
   Inc(FNumeroVentas);
-  if AOperacion.TipoOperacion = 'VE' then
-    Inc(FNumeroVentasCaja)
-  else if AOperacion.TipoOperacion = 'DV' then
-    Inc(FNumeroDevoluciones);
+  if not AOperacion.EsAbonoAnticipo then
+  begin
+    if AOperacion.TipoOperacion = 'VE' then
+      Inc(FNumeroVentasCaja)
+    else if AOperacion.TipoOperacion = 'DV' then
+      Inc(FNumeroDevoluciones);
+  end;
 end;
 
 // Los vales recogidos y los emitidos se separan: sumados se anularían.
@@ -967,7 +970,7 @@ begin
   begin
     AcumularFormasPago(TTiraCajaTicket.EscribirOperacion(
       FParametrosApp, FTicket, FRepositorio, AOperacion, FImprimirQR));
-    FTotalVentas := FTotalVentas + AOperacion.TotalLiquido;
+    FTotalVentas := FTotalVentas + AOperacion.VentaArqueo;
     ContarVenta(AOperacion);
   end;
 end;

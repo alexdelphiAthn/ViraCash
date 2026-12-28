@@ -782,10 +782,19 @@ begin
       for iVista in FModelo.LineasVista do
       begin
         iLinea := FModelo.ObtenerLineaBase(iVista);
-        if FModelo.Grupo(iLinea, oGrupo) and (not oGrupo.SinTalla) and
-           (oGrupo.IdAc <> 0) then
+        if FModelo.Grupo(iLinea, oGrupo) and
+           (oGrupo.SinTalla or (oGrupo.IdAc <> 0)) then
         begin
-          aPosiciones := FModelo.PosicionesConjunto(oGrupo.IdAc);
+          if oGrupo.SinTalla then
+          begin
+            // Reservar el rótulo aunque el foco esté ahora en esta fila.
+            aPosiciones := nil;
+            SetLength(aPosiciones, 1);
+            aPosiciones[0].IdAv := ID_AV_SIN_TALLA_PIVOTE;
+            aPosiciones[0].Valor := STextoCeldaSinTalla;
+          end
+          else
+            aPosiciones := FModelo.PosicionesConjunto(oGrupo.IdAc);
           eBanda := FModelo.BandaDesdeLinea(iVista);
           if eBanda = bpvPedida then
             oCantidad := rParametros.Font
@@ -1947,13 +1956,20 @@ begin
   // pintarla dentro de la celda (FZ-ISSUE-109); '' si coincide.
   Result := '';
   if (ACol <> nil) and (ACol.Tag >= 1) and
-     FModelo.Grupo(ALineaBase, oGrupo) and
-     (not oGrupo.SinTalla) and (oGrupo.IdAc <> 0) then
+     FModelo.Grupo(ALineaBase, oGrupo) then
   begin
-    aPosiciones := FModelo.PosicionesConjunto(oGrupo.IdAc);
-    if (ACol.Tag <= Length(aPosiciones)) and
-       (aPosiciones[ACol.Tag - 1].Valor <> ACol.Caption) then
-      Result := aPosiciones[ACol.Tag - 1].Valor;
+    if oGrupo.SinTalla then
+    begin
+      if (ACol.Tag = 1) and (ACol.Caption <> SCaptionColCantidad) then
+        Result := STextoCeldaSinTalla;
+    end
+    else if oGrupo.IdAc <> 0 then
+    begin
+      aPosiciones := FModelo.PosicionesConjunto(oGrupo.IdAc);
+      if (ACol.Tag <= Length(aPosiciones)) and
+         (aPosiciones[ACol.Tag - 1].Valor <> ACol.Caption) then
+        Result := aPosiciones[ACol.Tag - 1].Valor;
+    end;
   end;
 end;
 

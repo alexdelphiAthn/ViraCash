@@ -12,6 +12,9 @@ unit inLibMsgPresupuestos;
 interface
 
 resourcestring
+  SAvisoLineasPresupuestoGrabadas =
+    'Las líneas confirmadas ya están guardadas. Cancelar solo descarta ' +
+    'los cambios pendientes y no recupera las líneas eliminadas.';
   SFechaPresupuestoInvalida =
     'Indique una fecha válida para el presupuesto.';
   SPresupuestoSinPrecio =
@@ -108,6 +111,8 @@ resourcestring
     'No tiene permiso para crear pedidos, albaranes ni facturas.';
   SErrorTipoDocumentoConversionPresupuesto =
     'Seleccione el tipo de documento.';
+  SErrorConvertirPresupuestoRechazado =
+    'El presupuesto está rechazado. Reábralo antes de pasarlo a documento.';
   SCaptionEnviarPresupuestoCaja =
     'Enviar a caja';
   SErrorPresupuestoCajaNoDisponible =

@@ -399,6 +399,33 @@ begin
   AConsulta.Open;
 end;
 
+// FZ-ISSUE-2756. La referencia de la venta y la de sus abonos se leen
+// al abrir el documento y después de cada escritura, sin modificar la venta.
+procedure IncorporarReferencias(AConsulta: TUniQuery);
+const
+  Referencia =
+    ', CAST(CASE WHEN CANTIDAD_ALBLIN < 0 THEN ' +
+    'CONCAT(SERIE_ORIGEN_ALBLIN, ''/'', NUMERO_ORIGEN_ALBLIN, ' +
+    ''' · '', LINEA_ORIGEN_ALBLIN) ELSE (' +
+    'SELECT GROUP_CONCAT(CONCAT(D.SERIE_ALB_ALBLIN, ''/'', ' +
+    'D.NUMERO_ALB_ALBLIN, '' · '', D.LINEA_ALBLIN) SEPARATOR '', '') ' +
+    'FROM fza_albaranes_lineas D JOIN fza_albaranes H ' +
+    'ON H.SERIE_ALB = D.SERIE_ALB_ALBLIN ' +
+    'AND H.NUMERO_ALB = D.NUMERO_ALB_ALBLIN ' +
+    'WHERE D.SERIE_ORIGEN_ALBLIN = fza_albaranes_lineas.SERIE_ALB_ALBLIN ' +
+    'AND D.NUMERO_ORIGEN_ALBLIN = fza_albaranes_lineas.NUMERO_ALB_ALBLIN ' +
+    'AND D.LINEA_ORIGEN_ALBLIN = fza_albaranes_lineas.LINEA_ALBLIN ' +
+    'AND D.CANTIDAD_ALBLIN < 0 AND COALESCE(H.ESTADO_ALB, '''') ' +
+    'NOT IN (''ANULADO'', ''CANCELADO'')) END AS CHAR(512)) ' +
+    'AS REFERENCIA_DEVOLUCION ';
+  Marca = ' AS PROPIEDADES_ARTICULO ';
+begin
+  AConsulta.SQL.Text := StringReplace(AConsulta.SQL.Text, Marca,
+    Marca + Referencia, []);
+  AConsulta.SQLRefresh.Text := StringReplace(AConsulta.SQLRefresh.Text,
+    Marca, Marca + Referencia, []);
+end;
+
 procedure TdmAlbaranes.DataModuleCreate(Sender: TObject);
 begin
   inherited;
@@ -446,6 +473,7 @@ begin
   unstrdprcCrearFacturaFin.Connection    := ConexionPrincipal;
   unstrdprcInsertarMovAlb.Connection     := ConexionPrincipal;
   ConfigurarPropiedadesLineas(unqryAlbaranesLineas, 'ALBLIN');
+  IncorporarReferencias(unqryAlbaranesLineas);
   VigilarTotalMaximoLinea(unqryAlbaranesLineas, 'TOTAL_ALBLIN');
 end;
 
@@ -1118,7 +1146,13 @@ begin
     if FindField('INSTANTE_MODIF') <> nil then
       FieldByName('INSTANTE_MODIF').AsDateTime := Now;
     if FieldByName('CANTIDAD_ALBLIN').AsFloat < 0 then
-      ComprobarDevolucion;
+      ComprobarDevolucion
+    else if not FieldByName('NUMERO_ORIGEN_ALBLIN').IsNull then
+    begin
+      FieldByName('SERIE_ORIGEN_ALBLIN').Clear;
+      FieldByName('NUMERO_ORIGEN_ALBLIN').Clear;
+      FieldByName('LINEA_ORIGEN_ALBLIN').Clear;
+    end;
   if DataSet.State = dsInsert then
   begin
     if (FindField('USUARIO_ALTA') <> nil) and
@@ -1276,7 +1310,9 @@ begin
   Q.SQL.Text :=
     'WITH historial AS (SELECT COALESCE(L.LOTE_ALBLIN, '''') AS LOTE, ' +
     'H.FECHA_ALB AS FECHA, H.INSTANTE_MOVIMIENTO_ALB AS INSTANTE, ' +
-    'H.NUMERO_ALB AS NUMERO, ' +
+    'H.SERIE_ALB AS SERIE, H.NUMERO_ALB AS NUMERO, ' +
+    'L.SERIE_ORIGEN_ALBLIN AS SO, L.NUMERO_ORIGEN_ALBLIN AS NO_ALB, ' +
+    'L.LINEA_ORIGEN_ALBLIN AS LO, ' +
     'L.LINEA_ALBLIN AS LINEA, L.CANTIDAD_ALBLIN AS CANTIDAD, ' +
     'CONCAT(H.SERIE_ALB, ''/'', H.NUMERO_ALB) AS ALBARAN, ' +
     'L.PRECIO_VENTA_SIVA_ARTICULO_ALBLIN AS PRECIO_SIN_IVA, ' +
@@ -1289,23 +1325,50 @@ begin
     'AND COALESCE(H.ESTADO_ALB, '''') NOT IN (''ANULADO'', ''CANCELADO'') ' +
     'AND (H.SERIE_ALB <> :serie OR H.NUMERO_ALB <> :numero OR ' +
     '(L.CANTIDAD_ALBLIN < 0 AND L.LINEA_ALBLIN <> :linea)) ' + Filtro + ')';
+  // Solo se imputan los abonos cuya línea de origen se conoce.
+  // El saldo global sigue incluyendo los históricos sin asignar.
+  Q.SQL.Add(', abonos AS (SELECT SO, NO_ALB, LO, LOTE, ' +
+    'SUM(-CANTIDAD) AS DEVUELTAS FROM historial ' +
+    'WHERE CANTIDAD < 0 AND SO IS NOT NULL GROUP BY SO, NO_ALB, LO, LOTE), ' +
+    'ventas AS (SELECT V.*, V.CANTIDAD AS VENDIDAS, ' +
+    'COALESCE(D.DEVUELTAS, 0) AS DEVUELTAS, ' +
+    'GREATEST(0, V.CANTIDAD - COALESCE(D.DEVUELTAS, 0)) AS PENDIENTES ' +
+    'FROM historial V LEFT JOIN abonos D ON D.SO = V.SERIE ' +
+    'AND D.NO_ALB = V.NUMERO AND D.LO = V.LINEA AND D.LOTE = V.LOTE ' +
+    'WHERE V.CANTIDAD > 0) ');
   if AConsulta = cdaControl then
   begin
-    // Incluso sin ventas conocidas se necesita el saldo para confirmar.
-    Q.SQL.Add('SELECT S.*, V.ALBARAN, V.PRECIO_SIN_IVA FROM (SELECT ' +
-      Sumas + 'FROM historial WHERE LOTE = :lote) S LEFT JOIN ' +
-      '(SELECT ALBARAN, PRECIO_SIN_IVA FROM historial WHERE CANTIDAD > 0 ' +
-      'ORDER BY (LOTE = :preferido AND LOTE <> '''') DESC, ' + Orden +
-      ' LIMIT 1) V ON 1 = 1');
+    if L.FieldByName('NUMERO_ORIGEN_ALBLIN').AsString <> '' then
+    begin
+      Q.SQL.Add('SELECT S.*, V.ALBARAN, V.PRECIO_SIN_IVA, ' +
+        'V.VENDIDAS AS VENTA, V.DEVUELTAS AS ABONO, ' +
+        'V.PENDIENTES AS SALDO FROM (SELECT ' + Sumas +
+        'FROM historial WHERE LOTE = :lote) S JOIN ventas V ' +
+        'ON V.SERIE = :so AND V.NUMERO = :no_alb AND V.LINEA = :lo ' +
+        'AND V.LOTE = :partida');
+      Q.ParamByName('so').AsString :=
+        L.FieldByName('SERIE_ORIGEN_ALBLIN').AsString;
+      Q.ParamByName('no_alb').AsString :=
+        L.FieldByName('NUMERO_ORIGEN_ALBLIN').AsString;
+      Q.ParamByName('lo').AsString :=
+        L.FieldByName('LINEA_ORIGEN_ALBLIN').AsString;
+      Q.ParamByName('partida').AsString := Lote;
+    end
+    else
+    begin
+      Q.SQL.Add('SELECT S.*, V.ALBARAN, V.PRECIO_SIN_IVA FROM (SELECT ' +
+        Sumas + 'FROM historial WHERE LOTE = :lote) S LEFT JOIN ' +
+        '(SELECT ALBARAN, PRECIO_SIN_IVA FROM ventas ' +
+        'ORDER BY (LOTE = :preferido AND LOTE <> '''') DESC, ' + Orden +
+        ' LIMIT 1) V ON 1 = 1');
+      Q.ParamByName('preferido').AsString := Lote;
+    end;
     Q.ParamByName('lote').AsString := Lote;
-    Q.ParamByName('preferido').AsString := Lote;
   end
   else
-    Q.SQL.Add('SELECT V.LOTE, V.FECHA, V.ALBARAN, V.PRECIO_SIN_IVA, ' +
-      'V.CADUCIDAD, S.VENDIDAS, S.DEVUELTAS, S.PENDIENTES ' +
-      'FROM historial V JOIN (SELECT LOTE, ' + Sumas +
-      'FROM historial GROUP BY LOTE) S ON S.LOTE = V.LOTE ' +
-      'WHERE V.CANTIDAD > 0 ORDER BY ' + Orden);
+    Q.SQL.Add('SELECT LOTE, FECHA, ALBARAN, PRECIO_SIN_IVA, CADUCIDAD, ' +
+      'LINEA, VENDIDAS, DEVUELTAS, PENDIENTES, SERIE, NUMERO ' +
+      'FROM ventas ORDER BY ' + Orden);
   Q.ParamByName('empresa').AsString :=
     H.FieldByName('CODIGO_EMP_ALB').AsString;
   Q.ParamByName('cliente').AsString :=
@@ -1340,15 +1403,30 @@ begin
     Q := TUniQuery.Create(nil);
     try
       AbrirVentasAnteriores(Q, cdaControl);
+      if Q.IsEmpty then
+        raise EValidacionBBDD.Create(SErrorOrigenDevolucionAlbaran);
       Pendientes := Q.FieldByName('PENDIENTES').AsFloat;
       FConsultandoDevolucion := True;
       try
-        if Assigned(FOnConfirmarCantidadDevolucion) and
-           (Cantidad > Pendientes + 0.0000001) and
-           not FOnConfirmarCantidadDevolucion(Sku, Lote, Cantidad,
-             Q.FieldByName('VENDIDAS').AsFloat,
-             Q.FieldByName('DEVUELTAS').AsFloat, Pendientes) then
-          Abort;
+        if Assigned(FOnConfirmarCantidadDevolucion) then
+        begin
+          if Assigned(Q.FindField('SALDO')) and
+             (Cantidad > Q.FieldByName('SALDO').AsFloat + 0.0000001) then
+          begin
+            if not FOnConfirmarCantidadDevolucion(Sku + ' · ' +
+              Q.FieldByName('ALBARAN').AsString + ' · ' +
+              L.FieldByName('LINEA_ORIGEN_ALBLIN').AsString,
+              Lote, Cantidad, Q.FieldByName('VENTA').AsFloat,
+              Q.FieldByName('ABONO').AsFloat,
+              Q.FieldByName('SALDO').AsFloat) then
+              Abort;
+          end
+          else if (Cantidad > Pendientes + 0.0000001) and
+            not FOnConfirmarCantidadDevolucion(Sku, Lote, Cantidad,
+              Q.FieldByName('VENDIDAS').AsFloat,
+              Q.FieldByName('DEVUELTAS').AsFloat, Pendientes) then
+            Abort;
+        end;
         if Assigned(FOnConfirmarPrecioDevolucion) and
            not Q.FieldByName('PRECIO_SIN_IVA').IsNull then
         begin
@@ -1414,6 +1492,12 @@ begin
                 Q.FieldByName('LOTE').AsString;
               L.FieldByName('FECHA_CADUCIDAD_ALBLIN').Value :=
                 Q.FieldByName('CADUCIDAD').Value;
+              L.FieldByName('SERIE_ORIGEN_ALBLIN').Value :=
+                Q.FieldByName('SERIE').Value;
+              L.FieldByName('NUMERO_ORIGEN_ALBLIN').Value :=
+                Q.FieldByName('NUMERO').Value;
+              L.FieldByName('LINEA_ORIGEN_ALBLIN').Value :=
+                Q.FieldByName('LINEA').Value;
             end
             else if AEnPost then
               Abort;

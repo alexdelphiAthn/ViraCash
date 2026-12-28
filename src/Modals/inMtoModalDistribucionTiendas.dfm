@@ -223,21 +223,21 @@
             object lblLeyendaExistencias: TcxLabel
               Left = 8
               Top = 6
-              Caption = 'Existencias actuales'
+              Caption = 'Stock   T = traspasado'
               TabOrder = 0
               Transparent = True
             end
             object lblLeyendaReparto: TcxLabel
               Left = 180
               Top = 6
-              Caption = '+ Recibe la tienda'
+              Caption = '+ Por recibir'
               TabOrder = 1
               Transparent = True
             end
             object lblLeyendaSalida: TcxLabel
               Left = 340
               Top = 6
-              Caption = '- Sale del origen'
+              Caption = '- Por enviar'
               TabOrder = 2
               Transparent = True
             end
@@ -245,7 +245,7 @@
               Left = 500
               Top = 6
               Caption =
-                'Teclee lo que recibe cada tienda, o arrastre con May'#250'sculas de' +
+                'Teclee el total por tienda o arrastre con May'#250'sculas de' +
                 ' un almac'#233'n a otro (con Control, todo).'
               TabOrder = 3
               Transparent = True

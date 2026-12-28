@@ -183,6 +183,7 @@ type
     btnAnadirLinea: TcxButton;
     btnSalir: TcxButton;
     btnBorrarLinea: TcxButton;
+    lblOrigenPrecio: TcxLabel;
 
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
@@ -429,6 +430,7 @@ function CrearAlbaranesCompraInyectada(
 implementation
 
 uses
+  dxCoreGraphics,
   inMtoTrufaRecogidas, inMtoTrufaClasificacion, UniDataTrufaClasificacion,
   inLibControladorTrufa, inLibTrufaClasificacion,
   UniDataComprasAgricultores, UniDataPaises,
@@ -688,6 +690,10 @@ end;
 procedure TfrmMtoAlbaranesCompra.PresentarArticuloAlbaranCompra(
   const AResultado: TResultadoAplicacionArticuloCompra);
 begin
+  lblOrigenPrecio.Caption := '';
+  if AResultado.SkuOrigenPrecio <> '' then
+    lblOrigenPrecio.Caption := Format(SPrecioPropuestoDeOtraVariante,
+      [AResultado.SkuPropuesto, AResultado.SkuOrigenPrecio]);
   if AResultado.Mensaje <> '' then
     MessageDlg_fza(AResultado.Mensaje, mtWarning, [mbOk], 0);
   if AResultado.Aplicado and AResultado.RequiereSku and
@@ -1936,6 +1942,8 @@ end;
 procedure TfrmMtoAlbaranesCompra.dsTablaGDataChangeHook(Sender: TObject;
                                                        Field: TField);
 begin
+  if Field = nil then
+    lblOrigenPrecio.Caption := '';
   if Assigned(dmmAlbaranesCompra) and HandleAllocated and
      not FRefrescoIvaPendiente and
      not (csDestroying in ComponentState) and
@@ -2225,6 +2233,8 @@ begin
   RotularColumnasHostDocumentoCompra(
     tvLineasAlbaran, FModoEntradaSel, 'ALBCLIN');
   ActualizarVisibilidadModeloProveedor;
+  if FColsModoConstruido and (FModoEntradaSel = mcsAuto) then
+    ReservarTitulosDesglose(tvLineasAlbaran, ScaleValue(24));
   ActualizarCaptionModoLineas;
 end;
 
@@ -2379,7 +2389,10 @@ begin
       SCaptionTabLineasCompra, SCaptionTabLineasCompraSinConstruir,
       True, ModoEfectivo, False);
     if not (ModoEfectivo in [mcsSku, mcsTallasHorPed]) then
+    begin
       MostrarColumnasAtributoGlobalesAlbc;
+      ReservarTitulosDesglose(tvLineasAlbaran, ScaleValue(24));
+    end;
   end;
   finally
     dmmAlbaranesCompra.FinalizarReorganizacionLineas;
@@ -2417,10 +2430,25 @@ end;
 procedure TfrmMtoAlbaranesCompra.CrearColumnasHostAlbaranCompra;
 var
   Columnas: TColumnasHostDocumentoCompra;
-  Descuento: TcxGridDBColumn;
+  Descuento, Peso: TcxGridDBColumn;
+
+  // FZ-ISSUE-2755. La vista SKU de recogidas distribuye el ancho
+  // disponible entre todas las columnas, incluidas las de peso y tara.
+  procedure ReservarTitulo(Columna: TcxGridDBColumn);
+  var
+    Estilo: TcxViewParams;
+  begin
+    Columna.Styles.GetHeaderParams(Estilo);
+    Columna.MinWidth := cxTextWidth(Estilo.Font, Columna.Caption) +
+      ScaleValue(24);
+  end;
+
 begin
   Columnas := CrearColumnasHostDocumentoCompra(
     tvLineasAlbaran, FModoEntradaSel, 'ALBCLIN');
+  if Assigned(Columnas.ColCantidad) then
+    ReservarTitulo(Columnas.ColCantidad);
+  ReservarTitulo(Columnas.ColPrecioCompra);
   ConfigurarColumnaIva;
   Descuento := tvLineasAlbaran.GetColumnByFieldName('PORCENTAJE_DTO_ALBCLIN');
   if Assigned(Descuento) then
@@ -2431,8 +2459,10 @@ begin
   end;
   if Assigned(Columnas.ColCantidad) and ReagpEnUso(ParametrosApp) then
   begin
-    CrearColumnaHostDocumento(tvLineasAlbaran, SCaptionPesoBrutoCompra,
-      'PESO_BRUTO_ALBCLIN', 88, True).Index := Columnas.ColCantidad.Index;
+    Peso := CrearColumnaHostDocumento(tvLineasAlbaran,
+      SCaptionPesoBrutoCompra, 'PESO_BRUTO_ALBCLIN', 88, True);
+    Peso.Index := Columnas.ColCantidad.Index;
+    ReservarTitulo(Peso);
     CrearColumnaHostDocumento(tvLineasAlbaran, SCaptionTaraCompra,
       'TARA_ALBCLIN', 68, True).Index := Columnas.ColCantidad.Index;
   end;

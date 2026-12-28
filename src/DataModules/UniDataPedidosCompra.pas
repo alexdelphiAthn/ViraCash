@@ -62,11 +62,14 @@ type
     procedure unqryPedidosCompraLineasAfterDelete(DataSet: TDataSet);
   private
     FCalculandoTotales: Boolean;
+    FSerieAlta, FNumeroAlta: string;
+    FDescartandoAlta: Boolean;
     FGuardandoLineas: Boolean;
     FEditandoAlGrabar: Boolean;
     // Posponer el cálculo durante la reconstrucción de las tallas.
     FReorganizandoLineas: Integer;
     FReorganizacionPendiente: Boolean;
+    function AltaVacia: Boolean;
     procedure PrepararResumenLocal(DataSet: TDataSet);
     procedure ActualizarResumenLocal;
     procedure ValidarRecepcionLinea;
@@ -114,6 +117,8 @@ type
     procedure GrabarCambiosDocumento; override;
     procedure ConfirmarCambiosDiferidos; override;
     procedure RestaurarCambiosDiferidos; override;
+    procedure RecordarAltaParaLineas;
+    function DescartarAltaVacia: Boolean;
     procedure ExigirPedidoGuardado;
     procedure GetCodigoAutoPedidoCompra;
     procedure CalcularTotalesPedidoCompra;
@@ -811,6 +816,71 @@ begin
   end;
 end;
 
+// La primera línea necesita una clave antes de que el usuario grabe.
+// Solo esta ficha puede descartar la cabecera que acaba de numerar.
+procedure TdmPedidosCompra.RecordarAltaParaLineas;
+begin
+  FSerieAlta := unqryTablaG.FieldByName('SERIE_PEDC').AsString;
+  FNumeroAlta := unqryTablaG.FieldByName('NUMERO_PEDC').AsString;
+end;
+
+function TdmPedidosCompra.AltaVacia: Boolean;
+var
+  Consulta: TUniQuery;
+begin
+  Result := False;
+  if (FSerieAlta <> '') and (FNumeroAlta <> '') and
+     (unqryTablaG.State = dsBrowse) and not unqryTablaG.IsEmpty and
+     (unqryTablaG.FieldByName('SERIE_PEDC').AsString = FSerieAlta) and
+     (unqryTablaG.FieldByName('NUMERO_PEDC').AsString = FNumeroAlta) then
+  begin
+    Consulta := TUniQuery.Create(nil);
+    try
+      Consulta.Connection := ConexionEscritura;
+      Consulta.SQL.Text :=
+        'SELECT 1 FROM fza_pedidos_compra P ' +
+        'WHERE P.SERIE_PEDC = :s AND P.NUMERO_PEDC = :n ' +
+        'AND P.ESTADO_PEDC = ''ABIERTO'' ' +
+        'AND NOT EXISTS (SELECT 1 FROM fza_pedidos_compra_lineas L ' +
+        'WHERE L.SERIE_PEDC_PEDCLIN = P.SERIE_PEDC ' +
+        'AND L.NUMERO_PEDC_PEDCLIN = P.NUMERO_PEDC) ' +
+        'AND NOT EXISTS (SELECT 1 FROM fza_pedidos_compra_celdas C ' +
+        'WHERE C.SERIE_PEDC_PEDCCEL = P.SERIE_PEDC ' +
+        'AND C.NUMERO_PEDC_PEDCCEL = P.NUMERO_PEDC)';
+      if FDescartandoAlta then
+        Consulta.SQL.Add('FOR UPDATE');
+      Consulta.ParamByName('s').AsString := FSerieAlta;
+      Consulta.ParamByName('n').AsString := FNumeroAlta;
+      Consulta.Open;
+      Result := not Consulta.IsEmpty;
+    finally
+      Consulta.Free;
+    end;
+  end;
+end;
+
+function TdmPedidosCompra.DescartarAltaVacia: Boolean;
+var
+  Serie, Numero: string;
+begin
+  Result := AltaVacia;
+  if Result then
+  begin
+    Serie := FSerieAlta;
+    Numero := FNumeroAlta;
+    FDescartandoAlta := True;
+    try
+      unqryTablaG.Delete;
+    finally
+      FDescartandoAlta := False;
+    end;
+    FNumeroAlta := '';
+    FSerieAlta := '';
+    NotificarInformacion(Format(SInfoAltaPedidoVacioDescartado,
+      [Serie, Numero]));
+  end;
+end;
+
 procedure TdmPedidosCompra.unqryTablaGBeforeDelete(DataSet: TDataSet);
 var
   sSerie, sNumero: string;
@@ -835,12 +905,14 @@ begin
     // (FZ-ISSUE-1109). Dentro de la transacción se vuelve a comprobar
     // con bloqueo.
     ExigirPedidoCompraSinRecepciones(ConexionEscritura, sSerie, sNumero);
-    if not SolicitarConfirmacion(
+    if not FDescartandoAlta and not SolicitarConfirmacion(
       Format(SPreguntaBorrarPedidoCompra, [sSerie, sNumero])) then
       Abort;
     IniciarBorradoTransaccional;
     try
       ExigirPedidoCompraSinRecepciones(ConexionEscritura, sSerie, sNumero);
+      if FDescartandoAlta and not AltaVacia then
+        raise EValidacionBBDD.Create(SErrorAltaPedidoYaNoVacia);
       CrearPendientesPedidoCompraUniDAC(
         ConexionEscritura).BorrarPdteRecibirDesdePedido(sSerie, sNumero);
       q := TUniQuery.Create(nil);
@@ -1245,6 +1317,8 @@ begin
       unqryPedidosCompraLineas.Refresh;
   end;
   FEditandoAlGrabar := False;
+  FNumeroAlta := '';
+  FSerieAlta := '';
 end;
 
 procedure TdmPedidosCompra.RestaurarCambiosDiferidos;

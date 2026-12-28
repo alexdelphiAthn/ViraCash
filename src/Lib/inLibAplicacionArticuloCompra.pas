@@ -163,10 +163,11 @@ begin
   // que ya se había tecleado en la línea no se pisa con el último coste
   // (FZ-ISSUE-419: volvía a 0,00 sin aviso). Si se sustituye un SKU
   // concreto por otro, se propone el coste del nuevo (FZ-ISSUE-466).
-  if (AActual.PrecioCompra <> 0) and
+  Result.MantenerPrecio := (AActual.PrecioCompra <> 0) and
      SameText(Trim(AActual.CodigoArticulo), Trim(ADatos.CodigoArticulo)) and
      ((Trim(AActual.CodigoSku) = '') or
-      SameText(Trim(AActual.CodigoSku), Trim(ADatos.CodigoSku))) then
+      SameText(Trim(AActual.CodigoSku), Trim(ADatos.CodigoSku)));
+  if Result.MantenerPrecio then
     Result.PrecioCompra := AActual.PrecioCompra;
   Result.Total := Result.Cantidad * Result.PrecioCompra;
 end;
@@ -253,6 +254,14 @@ begin
                 iIdConjuntoPivote,
                 sModeloProveedor,
                 oActual);
+              if (ATipoDocumento = tdacAlbaran) and
+                 not AEntrada.EsRecepcionAgricola and
+                 not oLinea.MantenerPrecio and (oLinea.PrecioCompra > 0) then
+              begin
+                FPuerto.RevisarPrecioAlbaran(oLinea, Result.SkuOrigenPrecio);
+                Result.SkuPropuesto := oLinea.CodigoSku;
+                oLinea.Total := oLinea.Cantidad * oLinea.PrecioCompra;
+              end;
               FPuerto.AplicarLinea(oConfiguracion, oLinea);
               Result.Aplicado := True;
               Result.RequiereSku :=

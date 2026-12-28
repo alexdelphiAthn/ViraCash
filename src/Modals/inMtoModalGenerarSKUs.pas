@@ -676,9 +676,16 @@ function TfrmMtoModalGenerarSKUS.TextoConfirmacionValor(
   const APregunta: string): string;
 begin
   Result := APregunta;
-  // Un valor que ya existe conserva su orden global; solo el nuevo estrena
-  // el indicado, y eso afecta a los demás artículos.
-  if ASolicitud.Existente.Id = 0 then
+  if ASolicitud.Conjunto.Id = 0 then
+  begin
+    if ASolicitud.Existente.Id = 0 then
+      Result := Format(SOrdenNuevoValorSku, [ASolicitud.Orden])
+    else
+      Result := Format(SOrdenExistenteValorSku,
+        [ASolicitud.Existente.Orden]);
+    Result := Result + sLineBreak + sLineBreak + APregunta;
+  end
+  else if ASolicitud.Existente.Id = 0 then
     Result := Format(SNotaOrdenGlobalValorSku, [ASolicitud.Orden]) +
       sLineBreak + sLineBreak + Result;
 end;
@@ -732,7 +739,10 @@ begin
     FDetalle.FieldByName('ID_ATB_VA').AsString := ASolicitud.IdAtributo;
     FDetalle.FieldByName('ID_AC').AsInteger := oValor.Id;
     FDetalle.FieldByName('NOMBRE_AC').AsString := oValor.Nombre;
-    FDetalle.FieldByName('ORDEN_AV').AsInteger := ASolicitud.Orden;
+    if ASolicitud.GuardarEnConjunto then
+      FDetalle.FieldByName('ORDEN_AV').AsInteger := ASolicitud.Orden
+    else
+      FDetalle.FieldByName('ORDEN_AV').AsInteger := oValor.Orden;
     FDetalle.FieldByName('ASIGNADO').AsInteger := 1;
     FDetalle.Post;
   finally

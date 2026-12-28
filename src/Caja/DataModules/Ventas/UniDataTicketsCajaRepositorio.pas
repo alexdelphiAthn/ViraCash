@@ -161,8 +161,17 @@ const
     'AND CODIGO_CAJA_OPCAJA = :CAJA ' +
     'AND NUMERO_OPERACION_OPCAJA = :OP ' +
     'AND TIPO_OPERACION_OPCAJA IN (''DV'')';
+  // El cierre cancela el depósito tanto al devolver como al comprar.
   SQL_DEPOSITOS_DEVUELTOS_RESGUARDO =
     'SELECT d.CODIGO_UNIDAD_DEP, a.DESCRIPCION_ART, ' +
+    'EXISTS (SELECT 1 FROM fza_caja_operaciones v ' +
+    ' WHERE v.ID_DEPOSITO_OPCAJA = d.ID_DEPOSITO_DEP ' +
+    ' AND v.CODIGO_EMP_OPCAJA = d.EMPRESA_CANCEL_DEP ' +
+    ' AND v.CODIGO_ALM_OPCAJA = d.ALMACEN_CANCEL_DEP ' +
+    ' AND v.CODIGO_CAJA_OPCAJA = d.CAJA_CANCEL_DEP ' +
+    ' AND v.NUMERO_OPERACION_OPCAJA = d.NUMERO_OPERACION_CANCEL_DEP ' +
+    ' AND v.TIPO_OPERACION_OPCAJA = ''VE'' ' +
+    ' AND v.IMPORTE_TOTAL_OPCAJA > 0) AS VENDIDO, ' +
     'd.CODIGO_CLI_DEP, ' +
     '(d.PRECIO_VENTA_DEP * COALESCE(d.CANTIDAD_ORIGINAL_DEP, ' +
     'd.CANTIDAD_PENDIENTE_DEP, 1)) AS TOTAL_PVP ' +
@@ -416,7 +425,7 @@ begin
     'ListarDepositosDevueltosResguardo',
     SQL_DEPOSITOS_DEVUELTOS_RESGUARDO,
     PARAMETROS_OPERACION,
-    'CODIGO_UNIDAD_DEP,DESCRIPCION_ART,CODIGO_CLI_DEP,TOTAL_PVP');
+    'CODIGO_UNIDAD_DEP,DESCRIPCION_ART,CODIGO_CLI_DEP,TOTAL_PVP,VENDIDO');
   Result[6] := DefinicionSql(
     'ObtenerTotalPagadoResguardo',
     SQL_TOTAL_PAGADO_RESGUARDO,
@@ -768,6 +777,7 @@ begin
     try
       while not oQuery.Eof do
       begin
+        oDeposito.Vendido := False;
         oDeposito.CodigoUnidad :=
           oQuery.FieldByName('CODIGO_UNIDAD_DEP').AsString;
         oDeposito.Descripcion :=
@@ -885,6 +895,7 @@ begin
     try
       while not oQuery.Eof do
       begin
+        oDeposito.Vendido := oQuery.FieldByName('VENDIDO').AsInteger <> 0;
         oDeposito.CodigoUnidad :=
           oQuery.FieldByName('CODIGO_UNIDAD_DEP').AsString;
         oDeposito.Descripcion :=

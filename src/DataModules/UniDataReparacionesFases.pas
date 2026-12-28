@@ -43,6 +43,8 @@ type
       const AUsuario: string);
     function Anadir(const ADescripcion, AUsuario: string): string;
     function Cambiar(const ACambio: TCambioFaseReparacion): Int64;
+    procedure EnviarAlSat(AReparacion: Int64;
+      const AObservaciones, AUsuario: string);
     procedure PrepararRecogida(AReparacion: Int64;
       const AObservaciones, AUsuario: string; AReabrir: Boolean = False);
     procedure RegistrarInicial(AReparacion: Int64; const AUsuario: string);
@@ -488,6 +490,50 @@ begin
   end;
 end;
 
+procedure TDatosFasesReparacion.EnviarAlSat(AReparacion: Int64;
+  const AObservaciones, AUsuario: string);
+var
+  Orden: TUniQuery;
+  Cambio: TCambioFaseReparacion;
+  Propia: Boolean;
+begin
+  Propia := not FConexion.InTransaction;
+  if Propia then
+    FConexion.StartTransaction;
+  try
+    Orden := Consulta('UPDATE fza_garantias_reclamaciones ' +
+      'SET ESTADO_GAR=''EN_SAT'', FECHA_ENVIO_FAB_GAR=CURDATE(), ' +
+      'FECHA_RECEPCION_FAB_GAR=NULL, RESOLUCION_GAR=NULL, ' +
+      'FECHA_RESOLUCION_GAR=NULL, OBSERVACIONES_GAR=LEFT(CONCAT_WS(' +
+      ''' / '',NULLIF(OBSERVACIONES_GAR,''''), NULLIF(:OBS,'''')),500), ' +
+      'INSTANTE_MODIF=NOW(6), USUARIO_MODIF=:USUARIO ' +
+      'WHERE ID_GAR=:ID AND ESTADO_GAR=''ABIERTA'' ' +
+      'AND FECHA_ENTREGA_CLI_GAR IS NULL');
+    try
+      Orden.ParamByName('ID').AsLargeInt := AReparacion;
+      Orden.ParamByName('OBS').AsString := Copy(Trim(AObservaciones), 1, 500);
+      Orden.ParamByName('USUARIO').AsString := Copy(AUsuario, 1, 50);
+      Orden.Execute;
+      if Orden.RowsAffected <> 1 then
+        raise EArgumentException.Create(SFaseConflicto);
+    finally
+      Orden.Free;
+    end;
+    Cambio := Default(TCambioFaseReparacion);
+    Cambio.Reparacion := AReparacion;
+    Cambio.Nueva := 'ENVIO_PROVEEDOR';
+    Cambio.Usuario := AUsuario;
+    Cambio.Observaciones := Copy(Trim(AObservaciones), 1, 500);
+    Cambiar(Cambio);
+    if Propia then
+      FConexion.Commit;
+  except
+    if Propia and FConexion.InTransaction then
+      FConexion.Rollback;
+    raise;
+  end;
+end;
+
 // Reparada significa lista para recoger; el cierre real es la entrega.
 // La reapertura solo recupera el cierre prematuro de versiones anteriores.
 procedure TDatosFasesReparacion.PrepararRecogida(AReparacion: Int64;
@@ -545,12 +591,26 @@ begin
           raise EArgumentException.Create(SReparacionSinTrabajos);
       end;
       RegistrarInicial(AReparacion, AUsuario);
+      bVueltaSat := not AReabrir and
+        (oOrden.FieldByName('ESTADO_GAR').AsString = 'EN_SAT');
+      if bVueltaSat then
+      begin
+        rCambio := Default(TCambioFaseReparacion);
+        rCambio.Reparacion := AReparacion;
+        rCambio.Nueva := 'RECEPCION_PROVEEDOR';
+        rCambio.Observaciones := Copy(Trim(AObservaciones), 1, 500);
+        rCambio.Usuario := AUsuario;
+        Cambiar(rCambio);
+      end;
       oOrden.Close;
       oOrden.SQL.Text := 'UPDATE fza_garantias_reclamaciones ' +
-        'SET ESTADO_GAR=''ABIERTA'', RESOLUCION_GAR=NULL, ' +
-        'FECHA_RESOLUCION_GAR=NULL, ' +
-        'OBSERVACIONES_GAR=COALESCE(NULLIF(:OBS, ''''), ' +
-        'OBSERVACIONES_GAR), INSTANTE_MODIF=NOW(6), ' +
+        'SET FECHA_RECEPCION_FAB_GAR=IF(ESTADO_GAR=''EN_SAT'', ' +
+        'CURDATE(), FECHA_RECEPCION_FAB_GAR), ' +
+        'OBSERVACIONES_GAR=IF(ESTADO_GAR=''EN_SAT'', LEFT(CONCAT_WS(' +
+        ''' / '',NULLIF(OBSERVACIONES_GAR,''''), NULLIF(:OBS,'''')),500), ' +
+        'COALESCE(NULLIF(:OBS,''''),OBSERVACIONES_GAR)), ' +
+        'ESTADO_GAR=''ABIERTA'', RESOLUCION_GAR=NULL, ' +
+        'FECHA_RESOLUCION_GAR=NULL, INSTANTE_MODIF=NOW(6), ' +
         'USUARIO_MODIF=:USUARIO WHERE ID_GAR=:ID';
       oOrden.ParamByName('ID').AsLargeInt := AReparacion;
       oOrden.ParamByName('OBS').AsString := Copy(AObservaciones, 1, 500);

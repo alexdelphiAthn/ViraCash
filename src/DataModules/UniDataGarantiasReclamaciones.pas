@@ -101,7 +101,7 @@ type
       AMovimiento: Int64 = 0): TResguardoGarantia;
     function OpcionesSerie(const ASerie: string): TArray<TDatosSerieGarantia>;
     function Alta(const ADatos: TDatosSerieGarantia;
-      const AMotivo: string): Int64;
+      const AMotivo: string; const AAlmacen: string = ''): Int64;
     procedure CambiarEstado(AId: Int64;
       const AEstado, AResolucion, AObservaciones: string;
       AEsReparacion: Boolean = False);
@@ -323,12 +323,24 @@ begin
     '       TRIM(CONCAT_WS('' '', NULLIF(A.DESCRIPCION_ART, ''''), ' +
     '         G.DESCRIPCION_OBJETO_GAR, G.REFERENCIA_OBJETO_GAR)) ' +
     '         AS OBJETO_REP, ' +
-    '       ' + SQL_FASE_REPARACION + ' AS FASE_REP, ' +
+    // La cita describe la fase inicial sin cambiar el circuito de estados.
+    '       I.CITA_INSTALACION, ' +
+    '       CASE WHEN I.CITA_INSTALACION IS NOT NULL AND ' +
+    SQL_CODIGO_FASE_ACTUAL + ' IN (''EN_TALLER'', ''EN_RECEPCION'') ' +
+    '       AND ' + SQL_FASE_REPARACION + ' = ''' +
+    FASE_REPARACION_RECIBIDO + ''' THEN ''' +
+    FASE_REPARACION_INSTALACION + ''' ELSE ' + SQL_FASE_REPARACION +
+    '       END AS FASE_REP, ' +
     '       ' + SQL_CODIGO_FASE_ACTUAL + ' AS CODIGO_FASE_ACTUAL, ' +
     '       (SELECT F.DESCRIPCION_GARFA FROM fza_garantias_fases F ' +
     '        WHERE F.CODIGO_GARFA = ' + SQL_CODIGO_FASE_ACTUAL +
     ') AS FASE_ACTUAL ' +
     '  FROM fza_garantias_reclamaciones G ' +
+    '  LEFT JOIN (SELECT ID_GAR_GARDET, ' +
+    '    MIN(FECHA_CITA_GARDET) AS CITA_INSTALACION ' +
+    '    FROM fza_reparaciones_detalles ' +
+    '    WHERE CLASE_SERVICIO_GARDET = ''INSTALACION'' ' +
+    '    GROUP BY ID_GAR_GARDET) I ON I.ID_GAR_GARDET = G.ID_GAR ' +
     '  LEFT JOIN fza_almacenes ALM_ORIGEN ' +
     '    ON ALM_ORIGEN.CODIGO_ALM_ALM = G.CODIGO_ALM_GAR ' +
     '  LEFT JOIN fza_facturas F_VENTA ' +
@@ -1012,7 +1024,7 @@ end;
 // PRC_FZA_GARANTIAS_ALTA copia el cliente, el modelo y el proveedor del
 // artículo y deja la recepción de hoy en tienda.
 function TdmGarantiasReclamaciones.Alta(const ADatos: TDatosSerieGarantia;
-  const AMotivo: string): Int64;
+  const AMotivo, AAlmacen: string): Int64;
 var
   oConsulta: TUniQuery;
   bPropia: Boolean;
@@ -1040,8 +1052,11 @@ begin
     if ADatos.Vendida and ADatos.TieneMeses then
       oConsulta.ParamByName('FIN').AsDate := ADatos.FechaFinGarantia;
     oConsulta.ParamByName('MOTIVO').AsString := Copy(Trim(AMotivo), 1, 500);
-    oConsulta.ParamByName('ALMACEN').AsString :=
-      AlmacenRecepcionGarantia(ADatos, UbicacionSesion.Almacen);
+    if Trim(AAlmacen) <> '' then
+      oConsulta.ParamByName('ALMACEN').AsString := Trim(AAlmacen)
+    else
+      oConsulta.ParamByName('ALMACEN').AsString :=
+        AlmacenRecepcionGarantia(ADatos, UbicacionSesion.Almacen);
     oConsulta.ParamByName('USUARIO').AsString :=
       Copy(IdentidadSesion.Usuario, 1, 50);
     bPropia := not oConsulta.Connection.InTransaction;
@@ -1090,7 +1105,10 @@ begin
   oConsulta := TUniQuery.Create(nil);
   try
     oConsulta.Connection := unqryTablaG.Connection;
-    if AEsReparacion and
+    if AEsReparacion and (AEstado = ESTADO_GARANTIA_EN_SAT) then
+      Reparaciones.Fases.EnviarAlSat(AId, AObservaciones,
+        IdentidadSesion.Usuario)
+    else if AEsReparacion and
       (AEstado = ESTADO_GARANTIA_RESUELTA) and
       (AResolucion = RESOLUCION_GARANTIA_REPARADA) then
       Reparaciones.Fases.PrepararRecogida(AId, AObservaciones,

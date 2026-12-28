@@ -148,9 +148,66 @@ uses
   UniDataCatalogoSqlValidacion,
   UniDataStockConsultaRepositorio;
 
+// La entrega y la venta comparten depósito aunque sean tickets distintos.
+// Se consulta también al grabar, bajo el bloqueo de la transacción de caja.
+procedure ComprobarEntregaApartado(AConexion: TUniConnection;
+  var ADocumento: TDocumentoOrigenDevolucionCaja);
+var
+  Q: TUniQuery;
+  Ticket: string;
+begin
+  Q := TUniQuery.Create(nil);
+  try
+    Q.Connection := AConexion;
+    Q.SQL.Text :=
+      'SELECT DISTINCT C.ID_OPCAJA, C.TIPO_OPERACION_OPCAJA, ' +
+      ' C.SERIE_FAC_OPCAJA, C.NUMERO_FAC_OPCAJA, ' +
+      ' C.IMPORTE_DEVUELTO_ACUM_OPCAJA ' +
+      'FROM (SELECT :SERIE AS S, :NUMERO AS N UNION ' +
+      ' SELECT SERIE_FAC_ORIGEN_FACREL, NUMERO_FAC_ORIGEN_FACREL ' +
+      ' FROM fza_facturas_relaciones WHERE SERIE_FAC_FACREL = :SERIE ' +
+      ' AND NUMERO_FAC_FACREL = :NUMERO ' +
+      ' AND TIPO_RELACION_FACREL = ''SUSTITUYE'') F ' +
+      'JOIN fza_caja_operaciones O ON O.SERIE_FAC_OPCAJA = F.S ' +
+      ' AND O.NUMERO_FAC_OPCAJA = F.N AND O.CODIGO_EMP_OPCAJA = :EMP ' +
+      'JOIN fza_depositos_cliente D ON D.ID_DEPOSITO_DEP = ' +
+      ' O.ID_DEPOSITO_OPCAJA AND D.CODIGO_EMP_DEP = :EMP ' +
+      'JOIN fza_caja_operaciones C ON C.ID_DEPOSITO_OPCAJA = ' +
+      ' D.ID_DEPOSITO_DEP AND C.CODIGO_EMP_OPCAJA = :EMP ' +
+      'WHERE D.ESAPARTADO_DEP = ''S'' AND D.ESTADO_DEP = ''CERRADO'' ' +
+      ' AND O.IMPORTE_TOTAL_OPCAJA > 0 AND C.IMPORTE_TOTAL_OPCAJA > 0 ' +
+      ' AND ((O.TIPO_OPERACION_OPCAJA IN (''DE'',''CB'') ' +
+      ' AND C.TIPO_OPERACION_OPCAJA = ''VE'') OR ' +
+      ' (O.TIPO_OPERACION_OPCAJA = ''VE'' ' +
+      ' AND C.TIPO_OPERACION_OPCAJA IN (''DE'',''CB'')))';
+    if AConexion.InTransaction then
+      Q.SQL.Add(' FOR UPDATE');
+    Q.ParamByName('SERIE').AsString := ADocumento.Serie;
+    Q.ParamByName('NUMERO').AsString := ADocumento.Numero;
+    Q.ParamByName('EMP').AsString := ADocumento.Empresa;
+    Q.Open;
+    while not Q.Eof do
+    begin
+      if Q.FieldByName('TIPO_OPERACION_OPCAJA').AsString = 'VE' then
+      begin
+        Ticket := Q.FieldByName('SERIE_FAC_OPCAJA').AsString + '/' +
+          Q.FieldByName('NUMERO_FAC_OPCAJA').AsString;
+        raise EValidacionBBDD.CreateFmt(SErrorAnticipoConsumidoCaja, [Ticket]);
+      end;
+      // Entregas reembolsadas por separado con versiones anteriores.
+      ADocumento.AnticipoReintegrado := ADocumento.AnticipoReintegrado +
+        Q.FieldByName('IMPORTE_DEVUELTO_ACUM_OPCAJA').AsCurrency;
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
 function LeerDocumentoDevolucion(AConsulta: TUniQuery):
   TDocumentoOrigenDevolucionCaja;
 begin
+  Result.AnticipoReintegrado := 0;
   Result.Empresa := AConsulta.FieldByName('CODIGO_EMP_FAC').AsString;
   Result.Serie := AConsulta.FieldByName('SERIE_FAC').AsString;
   Result.Numero := AConsulta.FieldByName('NUMERO_FAC').AsString;
@@ -215,6 +272,8 @@ begin
        SameText(Result.Fase, 'VERIFACTU_ANULADA') or
        SameText(Result.Fase, 'NOVERIFACTU_ANULADA') then
       raise EValidacionBBDD.Create(SErrorFacturaAbonarNoVigente);
+    Consulta.Close;
+    ComprobarEntregaApartado(AConexion, Result);
   finally
     Consulta.Free;
   end;
@@ -399,7 +458,10 @@ const
     '   AND dv.NUMERO_REF_ORIGEN_OPCAJA = L.NUMERO_FAC_FACLIN ' +
     '   AND dv.TIPO_OPERACION_OPCAJA = ''DV'' ' +
     SQL_MISMA_LINEA_DEVUELTA +
-    '   AND dl.CANTIDAD_FACLIN < 0 ' +
+    '   AND ((L.CODIGO_ART_FACLIN = ''ACUENTA'' ' +
+    '       AND dl.CANTIDAD_FACLIN > 0) OR ' +
+    '     (COALESCE(L.CODIGO_ART_FACLIN, '''') <> ''ACUENTA'' ' +
+    '       AND dl.CANTIDAD_FACLIN < 0)) ' +
     '   AND COALESCE(df.FASE_FAC, '''') NOT IN (''CANCELADA'', ' +
     '     ''SIN_VERIF_ANULADA'', ''VERIFACTU_ANULADA'', ' +
     '     ''NOVERIFACTU_ANULADA'')) AS IMPORTE_DEVUELTO_VENTA ' +

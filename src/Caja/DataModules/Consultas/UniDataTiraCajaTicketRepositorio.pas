@@ -77,6 +77,7 @@ implementation
 uses
   System.Generics.Collections, System.StrUtils,
   UniDataRectificativasSql, UniDataArqueoTicketRepositorio,
+  UniDataArqueoRepositorio,
   inLibCatalogoSqlEjecucion,
   UniDataCatalogoSqlValidacion;
 
@@ -194,6 +195,20 @@ begin
     'SELECT o.CODIGO_EMP_OPCAJA, o.CODIGO_ALM_OPCAJA, ' +
     'o.CODIGO_CAJA_OPCAJA, o.NUMERO_OPERACION_OPCAJA, ' +
     'o.TIPO_OPERACION_OPCAJA, o.FECHA_OPERACION_OPCAJA, ' +
+    SqlEsAbonoAnticipoArqueo + 'AS ABONO_ANTICIPO, ' +
+    // El líquido del ticket descuenta los anticipos consumidos e incluye
+    // las señales nuevas. El subtotal comercial suma VE y DV del documento,
+    // incluidas las distintas prendas que se recogen en un solo ticket.
+    'COALESCE((SELECT SUM(venta.IMPORTE_TOTAL_OPCAJA) ' +
+    'FROM fza_caja_operaciones venta ' +
+    'WHERE venta.CODIGO_EMP_OPCAJA = o.CODIGO_EMP_OPCAJA ' +
+    'AND venta.CODIGO_ALM_OPCAJA = o.CODIGO_ALM_OPCAJA ' +
+    'AND venta.CODIGO_CAJA_OPCAJA = o.CODIGO_CAJA_OPCAJA ' +
+    'AND venta.NUMERO_OPERACION_OPCAJA = o.NUMERO_OPERACION_OPCAJA ' +
+    'AND venta.SERIE_FAC_OPCAJA = o.SERIE_FAC_OPCAJA ' +
+    'AND venta.NUMERO_FAC_OPCAJA = o.NUMERO_FAC_OPCAJA ' +
+    'AND venta.TIPO_OPERACION_OPCAJA IN (''VE'', ''DV'')), 0) ' +
+    'AS VENTA_ARQUEO, ' +
     'o.SERIE_FAC_OPCAJA, ' +
     'o.NUMERO_FAC_OPCAJA, o.IMPORTE_TOTAL_OPCAJA, ' +
     'o.CONCEPTO_GASTO_INGRESO_OPCAJA, ' +
@@ -383,7 +398,7 @@ begin
     'pINCLUIR_CREDITO,pCRONOLOGICO',
     'CODIGO_EMP_OPCAJA,CODIGO_ALM_OPCAJA,CODIGO_CAJA_OPCAJA,' +
     'NUMERO_OPERACION_OPCAJA,TIPO_OPERACION_OPCAJA,' +
-    'FECHA_OPERACION_OPCAJA,' +
+    'FECHA_OPERACION_OPCAJA,ABONO_ANTICIPO,VENTA_ARQUEO,' +
     'SERIE_FAC_OPCAJA,NUMERO_FAC_OPCAJA,IMPORTE_TOTAL_OPCAJA,' +
     'CONCEPTO_GASTO_INGRESO_OPCAJA,CODIGO_ALM_CONTRA_OPCAJA,' +
     'TOTAL_BASES_FAC,TOTAL_IMPUESTOS_FAC,' +
@@ -814,6 +829,12 @@ begin
           oQuery.FieldByName('NUMERO_OPERACION_OPCAJA').AsString;
         oLinea.TipoOperacion :=
           oQuery.FieldByName('TIPO_OPERACION_OPCAJA').AsString;
+        oLinea.EsAbonoAnticipo :=
+          oQuery.FieldByName('ABONO_ANTICIPO').AsInteger = 1;
+        if oLinea.EsAbonoAnticipo then
+          oLinea.VentaArqueo := 0
+        else
+          oLinea.VentaArqueo := oQuery.FieldByName('VENTA_ARQUEO').AsCurrency;
         oLinea.FechaOperacion :=
           oQuery.FieldByName('FECHA_OPERACION_OPCAJA').AsDateTime;
         oLinea.SerieFactura :=

@@ -93,6 +93,7 @@ type
     Almacen: string;
     Tipo: string;
     Fase: string;
+    AnticipoReintegrado: Currency;
   end;
   // Puerto opcional: no cambia el contrato de las lecturas históricas.
   IResolverDocumentoDevolucionCaja = interface

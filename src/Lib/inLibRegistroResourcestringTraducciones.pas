@@ -2158,6 +2158,12 @@ begin
     'SModalidadCortesia',
     'src/Lib/inLibMsgReparaciones.pas',
     @inLibMsgReparaciones.SModalidadCortesia);
+  ARegistrar('inLibMsgReparaciones.SFasePendienteInstalar',
+    'src/Lib/inLibMsgReparaciones.pas',
+    @inLibMsgReparaciones.SFasePendienteInstalar);
+  ARegistrar('inLibMsgReparaciones.SColCitaInstalacion',
+    'src/Lib/inLibMsgReparaciones.pas',
+    @inLibMsgReparaciones.SColCitaInstalacion);
   ARegistrar(
     'inLibMsgReparaciones.' +
     'SFaseReparacionRecibido',
@@ -5845,6 +5851,15 @@ begin
     'src/Lib/inLibMsgVentas.pas',
     @inLibMsgVentas.
       SInfoRemesaVentaReabierta);
+  ARegistrar('inLibMsgVentas.SAvisoRemesaModificada',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SAvisoRemesaModificada);
+  ARegistrar('inLibMsgVentas.SPreguntaCobroRemesaFuturo',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SPreguntaCobroRemesaFuturo);
+  ARegistrar('inLibMsgVentas.SPreguntaSepaAntesVencimiento',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SPreguntaSepaAntesVencimiento);
   ARegistrar(
     'inLibMsgVentas.' +
     'SPreguntaReabrirRemesaVenta',
@@ -11331,6 +11346,10 @@ begin
     'src/Lib/inLibMsgCaja.pas',
     @inLibMsgCaja.SErrorImporteMaximoDevolucionCaja);
   ARegistrar(
+    'inLibMsgCaja.SErrorAnticipoConsumidoCaja',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SErrorAnticipoConsumidoCaja);
+  ARegistrar(
     'inLibMsgCaja.SFechaHoraArqueoNoValida',
     'src/Lib/inLibMsgCaja.pas',
     @inLibMsgCaja.SFechaHoraArqueoNoValida);
@@ -12830,6 +12849,8 @@ begin
   ARegistrar('inLibMsgTickets.STicketPerdidas',
     'src/Lib/inLibMsgTickets.pas', @inLibMsgTickets.STicketPerdidas);
 
+  ARegistrar('inLibMsgCaja.SCaptionMenosUnidad',
+    'src/Lib/inLibMsgCaja.pas', @inLibMsgCaja.SCaptionMenosUnidad);
   ARegistrar('inLibMsgCaja.SCaptionViajeHojaRuta',
     'src/Lib/inLibMsgCaja.pas', @inLibMsgCaja.SCaptionViajeHojaRuta);
   ARegistrar('inLibMsgCaja.SCaptionAlbaranHojaRuta',
@@ -13390,6 +13411,9 @@ begin
     'src/Lib/inLibMsgPresupuestos.pas',
     @inLibMsgPresupuestos.
       SAvisoClientePresupuestoObligatorio);
+  ARegistrar('inLibMsgPresupuestos.SAvisoLineasPresupuestoGrabadas',
+    'src/Lib/inLibMsgPresupuestos.pas',
+    @inLibMsgPresupuestos.SAvisoLineasPresupuestoGrabadas);
   ARegistrar(
     'inLibMsgPresupuestos.' +
     'SFechaPresupuestoInvalida',
@@ -13524,6 +13548,9 @@ begin
     'inLibMsgPresupuestos.SCaptionEnviarPresupuestoCaja',
     'src/Lib/inLibMsgPresupuestos.pas',
     @inLibMsgPresupuestos.SCaptionEnviarPresupuestoCaja);
+  ARegistrar('inLibMsgPresupuestos.SErrorConvertirPresupuestoRechazado',
+    'src/Lib/inLibMsgPresupuestos.pas',
+    @inLibMsgPresupuestos.SErrorConvertirPresupuestoRechazado);
   ARegistrar(
     'inLibMsgPresupuestos.SErrorPresupuestoCajaNoDisponible',
     'src/Lib/inLibMsgPresupuestos.pas',
@@ -21703,6 +21730,9 @@ begin
     'src/Lib/inLibMsgCaja.pas',
     @inLibMsgCaja.
       SCaptionTotalCero);
+  ARegistrar('inLibMsgCaja.SAyudaMarcarDepositos',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SAyudaMarcarDepositos);
   ARegistrar(
     'inLibMsgCaja.' +
     'SCaptionTotalImporte',
@@ -30243,6 +30273,12 @@ begin
     'src/Lib/inLibMsgTickets.pas',
     @inLibMsgTickets.
       STicketDevolucionEconomica);
+  ARegistrar('inLibMsgTickets.STicketEntregaDevuelta',
+    'src/Lib/inLibMsgTickets.pas',
+    @inLibMsgTickets.STicketEntregaDevuelta);
+  ARegistrar('inLibMsgTickets.STicketArticulosVendidos',
+    'src/Lib/inLibMsgTickets.pas',
+    @inLibMsgTickets.STicketArticulosVendidos);
   ARegistrar(
     'inLibMsgTickets.' +
     'STicketTotalNuevosDepositos',
@@ -43608,6 +43644,9 @@ begin
     'src/Lib/inLibMsgReparaciones.pas',
     @inLibMsgReparaciones.
       SErrorMedidasCortina);
+  ARegistrar('inLibMsgReparaciones.SPreguntaCitaMedianoche',
+    'src/Lib/inLibMsgReparaciones.pas',
+    @inLibMsgReparaciones.SPreguntaCitaMedianoche);
   ARegistrar('inLibMsgReparaciones.' +
     'SErrorCitaInstalacion',
     'src/Lib/inLibMsgReparaciones.pas',

@@ -327,7 +327,8 @@ type
     procedure PulsarRejilla(Sender: TObject; AButton: TMouseButton;
       AShift: TShiftState; AX, AY: Integer);
     procedure EntrarRejilla(Sender: TObject);
-    procedure ActualizarColumnasDinamicas(const AArticulo: string);
+    procedure ActualizarColumnasDinamicas(const AArticulo: string;
+      AForzar: Boolean = False);
     procedure RecalcularLineas;
     procedure AsegurarLineaNueva;
     procedure NotificarCambioLinea(Sender: TObject; AField: TField);
@@ -572,6 +573,7 @@ type
     FServicioSubsanacion: IServicioSubsanacionCaja;
     // Cuenta del cliente (F2): se muestran tambien los depositos cerrados.
     FModoCuentaCliente: Boolean;
+    FAyudaDepositos: TcxLabel;
     FVentaAppCargada: string;
     // FZ-ISSUE-352: reserva de la venta de la app cargada sin grabar.
     FReservaVentaApp: string;
@@ -1161,7 +1163,31 @@ end;
 procedure TfrmMtoOpeCaja.CrearColumnasLoteCaja;
 var
   oColumna: TcxGridDBColumn;
+  Estilo: TcxViewParams;
+
+  // FZ-ISSUE-2753. ColumnAutoWidth reparte el espacio restante después
+  // de respetar el mínimo, también al insertar las columnas de atributos.
+  procedure ReservarTitulo(Columna: TcxGridDBColumn);
+  begin
+    Columna.Styles.GetHeaderParams(Estilo);
+    Columna.MinWidth := Max(Columna.MinWidth,
+      cxTextWidth(Estilo.Font, Columna.Caption) + ScaleValue(20));
+  end;
+
+  procedure ReservarValor(Columna: TcxGridDBColumn; const Muestra: string);
+  begin
+    Columna.Styles.GetContentParams(nil, Estilo);
+    Columna.MinWidth := Max(Columna.MinWidth,
+      cxTextWidth(Estilo.Font, Muestra) + ScaleValue(18));
+  end;
+
 begin
+  ReservarTitulo(tvTarifaLinea);
+  tvDescuentoMenos.Caption := SCaptionMenosUnidad;
+  ReservarTitulo(tvDescuentoMenos);
+  ReservarValor(tvDescuentoMenos, '999,99 €');
+  // Reservar el porcentaje con decimales, símbolo y botones del editor.
+  ReservarValor(tvDescuento, '100,00 %  ');
   if Assigned(FLotesCaja) then
   begin
     CrearColumnasLoteDocumento(tvLineasOpe, 'FACLIN',
@@ -1172,14 +1198,29 @@ begin
       end);
     oColumna := tvLineasOpe.GetColumnByFieldName('LOTE_FACLIN');
     if Assigned(oColumna) then
-      oColumna.MinWidth :=
-        TColumnaLoteCajaAcceso(oColumna).GetBestFitWidth;
+    begin
+      // Al ganar espacio el lote, proteger también los datos de venta.
+      ReservarTitulo(tvEmpleado);
+      ReservarValor(tvPrecioUni, '999,99 €');
+      ReservarValor(tvTotal, '999,99 €');
+      ReservarTitulo(oColumna);
+      // Espacio para el identificador, su sufijo y el botón de selección.
+      // Las referencias más largas se pueden leer al pasar el puntero.
+      oColumna.Styles.GetContentParams(nil, Estilo);
+      oColumna.MinWidth := Max(oColumna.MinWidth, Max(
+        TColumnaLoteCajaAcceso(oColumna).GetBestFitWidth,
+        cxTextWidth(Estilo.Font, StringOfChar('0', 14)) + ScaleValue(26)));
+      tvLineasOpe.OptionsBehavior.CellHints := True;
+    end;
     if Assigned(oColumna) and
        (oColumna.Properties is TcxButtonEditProperties) then
       TcxButtonEditProperties(oColumna.Properties).ReadOnly := True;
     oColumna := tvLineasOpe.GetColumnByFieldName('FECHA_CADUCIDAD_FACLIN');
     if Assigned(oColumna) then
+    begin
+      ReservarTitulo(oColumna);
       oColumna.Options.Editing := False;
+    end;
   end;
 end;
 
@@ -2520,6 +2561,10 @@ begin
     else
       Resultado := VigilanteStock.ComprobarUnidadMas(oLineas, ASku);
   end;
+  // La lectura rechazada no llega a refrescar el panel. No dejar
+  // las existencias del artículo anterior junto al aviso.
+  if not Resultado.Permitida and (Resultado.Motivo = msvSinStock) then
+    FBusqueda.LimpiarStock;
   if Resultado.Mensaje <> '' then
   begin
     if FStockLecturaEnCurso and Resultado.Permitida and
@@ -3034,6 +3079,9 @@ begin
         tvLineasOpe, DatosCaja.cdsLineas, DatosCaja.cdsCabecera,
         ActualizarLabelTotal);
       AsegurarLineaNueva;
+      // La fila en inserción puede estar activa sin líneas grabadas.
+      if DatosCaja.cdsLineas.RecordCount = 0 then
+        FBusqueda.LimpiarStock;
     end;
   end;
 end;
@@ -4329,6 +4377,9 @@ begin
               finally
                 FEditorLineas.ActualizandoDepositos := False;
               end;
+              FEditorLineas.PoblarAtributosLineasDeposito;
+              FEditorLineas.ActualizarColumnasDinamicas('', True);
+              DatosCaja.cdsLineas.First;
               RefrescarTotalOperacion;
             end;
         end;
@@ -4627,7 +4678,7 @@ begin
 end;
 
 procedure TEditorLineasCajaVcl.ActualizarColumnasDinamicas(
-  const AArticulo: string);
+  const AArticulo: string; AForzar: Boolean);
 var
   I: Integer;
   Columna: TcxGridDBColumn;
@@ -4639,7 +4690,7 @@ var
   NombreColumna: string;
 begin
   // --- OPTIMIZACIÓN: Si es el mismo tipo de artículo, no repintamos ---
-  Cacheado := SameText(AArticulo, FUltimoArticuloPadre);
+  Cacheado := not AForzar and SameText(AArticulo, FUltimoArticuloPadre);
   if not Cacheado then
   begin
     FUltimoArticuloPadre := AArticulo;
@@ -5549,6 +5600,9 @@ begin
         ASerie, ANumero, ATipoRectificativa, ATratamientoMovimientos,
         DatosCaja.cdsCabecera, DatosCaja.cdsLineas);
     end);
+  // La carga puede acabar en un anticipo o en la fila de escaneo.
+  // Resolver la cabecera con todas las prendas antes del primer repintado.
+  FEditorLineas.ActualizarColumnasDinamicas('', True);
   FSerieRectifica := Resultado.Serie;
   FNumeroRectifica := Resultado.Numero;
   FTipoRectificativa := Resultado.Tipo;
@@ -5712,6 +5766,17 @@ begin
   FModoCuentaCliente := AActivar;
   tvFechaOperacion.Visible := AActivar;
   tvOrigenCuentaDeposito.Visible := AActivar;
+  if AActivar and not Assigned(FAyudaDepositos) then
+  begin
+    FAyudaDepositos := TcxLabel.Create(Self);
+    FAyudaDepositos.Parent := pnlAccionesDer;
+    FAyudaDepositos.Align := alTop;
+    FAyudaDepositos.Caption := SAyudaMarcarDepositos;
+    EstilarEtiquetaCaja(FAyudaDepositos, 14, False);
+  end;
+  if Assigned(FAyudaDepositos) then
+    FAyudaDepositos.Visible := AActivar;
+  tvMarcaDeposito.MinWidth := ScaleValue(88);
   tvMarcaDeposito.Visible := AActivar;
   FEditorLineas.MostrarColumnasCuentaCliente(AActivar);
 end;

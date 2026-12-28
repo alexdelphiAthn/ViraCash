@@ -45,6 +45,8 @@ type
   private
     FConfirmado: Boolean;
     FImporteMax: Double;
+    procedure SeleccionarImporte(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
     function GetFecha: TDateTime;
     function GetImporte: Double;
     function GetTipo: string;
@@ -75,11 +77,21 @@ begin
   lblInfo.Caption  := AInfo;
   dteFecha.Date    := Date;
   curImporte.Value := AImportePendiente;
+  curImporte.OnMouseUp := SeleccionarImporte;
   FImporteMax := AImportePendiente;
   if FImporteMax < 0 then
     FImporteMax := 0;
   if cbbTipo.Properties.Items.Count > 0 then
     cbbTipo.ItemIndex := 0;
+end;
+
+procedure TfrmModalRegistrarPago.SeleccionarImporte(Sender: TObject;
+  Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+begin
+  // Tras colocar el cursor, igualar la entrada por clic a la de Tab.
+  // Respetar una selección parcial hecha arrastrando el ratón.
+  if (Button = mbLeft) and (Shift = []) and (curImporte.SelLength = 0) then
+    curImporte.SelectAll;
 end;
 
 procedure TfrmModalRegistrarPago.btnAceptarClick(Sender: TObject);

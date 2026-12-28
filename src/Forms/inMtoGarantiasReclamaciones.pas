@@ -45,6 +45,7 @@ uses
   dxSkinsCore, dxSkinscxPCPainter, dxScrollbarAnnotations, dxDateRanges,
   dxCore,
   UniDataGarantiasReclamaciones, inLibGarantias, inLibReparaciones,
+  inLibContextoSesionIntf,
   inLibReparacionesDocumentos, inMtoGarantiasReparacionesVcl, inMtoGen;
 
 type
@@ -778,8 +779,12 @@ procedure TfrmMtoGarantiasReclamaciones.CrearFaseEnvioFabricante;
 begin
   tsEnvioFab := CrearPestana(SDatosEnvioReparacion);
   CrearTexto(tsEnvioFab, SCaptionGarantiaRmaFicha, 'RMA_GAR', 0, 0, False);
+  CrearFecha(tsEnvioFab, SCaptionGarantiaFechaEnvio,
+    'FECHA_ENVIO_FAB_GAR', 0, 1).Properties.ReadOnly := True;
+  CrearFecha(tsEnvioFab, SCaptionGarantiaFechaRecepcion,
+    'FECHA_RECEPCION_FAB_GAR', 1, 1).Properties.ReadOnly := True;
   CrearMemo(tsEnvioFab, SCaptionGarantiaDireccionEnvio,
-    'DIRECCION_ENVIO_FAB_GAR', 1, 3);
+    'DIRECCION_ENVIO_FAB_GAR', 2, 2);
   BotonDocumento(tsEnvioFab, SImpresoEtiquetaFabricante,
     Ord(drFabricante), 12, 200);
   BotonDocumento(tsEnvioFab, SImpresoEtiquetaCliente,
@@ -1273,14 +1278,19 @@ begin
       ModalidadGetDisplayText;
     CrearColumna('FASE_ACTUAL', SFaseActual, 280).OnGetDisplayText :=
       FaseActualGetDisplayText;
-    CrearColumna('FASE_REP', SFaseSituacionTrabajos, 130).OnGetDisplayText :=
+    CrearColumna('FASE_REP', SFaseSituacionTrabajos, 190).
+      OnGetDisplayText :=
       FaseReparacionGetDisplayText;
+    oColumna := CrearColumna('CITA_INSTALACION', SColCitaInstalacion, 175);
+    oColumna.PropertiesClass := TcxDateEditProperties;
+    TcxDateEditProperties(oColumna.Properties).DisplayFormat :=
+      'dd/mm/yyyy hh:nn';
     CrearColumna('CATEGORIA_GAR', SColTipoCategoria, 90);
     CrearColumna('OBJETO_REP', SColObjetoReparacion, 220);
     CrearColumna('VENDEDOR_VENTA', SCaptionVendedorVentaGarantia, 160);
     CrearColumnaFecha('FECHA_PREVISTA_GAR', SColEntregaAproximada,
       FORMATO_FECHA);
-    CrearColumna('TOTAL_CLIENTE_REP', SColImporteCliente, 90);
+    CrearColumna('TOTAL_CLIENTE_REP', SColImporteCliente, 143);
     CrearColumnaFecha('FECHA_RECLAMACION_GAR', SCaptionColGarantiaFecha,
       FORMATO_FECHA_HORA);
     CrearColumna('LOTE_GAR', SCaptionColGarantiaSerie, 160);
@@ -1566,6 +1576,8 @@ var
   Opciones: TArray<TDatosSerieGarantia>;
   Datos: TDatosSerieGarantia;
   sMotivo: string;
+  Proveedor: IProveedorUbicacionVisible;
+  Recepcion: TUbicacionSesion;
 begin
   Opciones := dmmGarantias.OpcionesSerie(ASerie);
   if Length(Opciones) = 0 then
@@ -1577,7 +1589,12 @@ begin
          [Datos.Serie, Datos.Sku + ' · ' + Datos.Descripcion,
           ResumenSerie(Datos)]), SErrorFaltaMotivoGarantia, sMotivo) then
     begin
-      Refrescar(dmmGarantias.Alta(Datos, sMotivo));
+      Recepcion := dmmGarantias.UbicacionSesion;
+      if Supports(Owner, IProveedorUbicacionVisible, Proveedor) or
+         Supports(Application.MainForm, IProveedorUbicacionVisible,
+           Proveedor) then
+        Recepcion := Proveedor.UbicacionVisible;
+      Refrescar(dmmGarantias.Alta(Datos, sMotivo, Recepcion.Almacen));
       pcPantalla.ActivePage := tsFicha;
     end;
   end;

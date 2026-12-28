@@ -26,7 +26,7 @@ implementation
 
 uses
   System.SysUtils,
-  UniDataValoresAutomaticosRepositorio;
+  UniDataGeneracionSkusRepositorio, UniDataValoresAutomaticosRepositorio;
 
 type
   TArticulosCodigosBarrasPersistenciaUniDAC = class(
@@ -134,7 +134,7 @@ begin
       '         AS NUM_EMPTY ' +
       '  FROM fza_articulos_skus SKU ' +
       ' WHERE SKU.CODIGO_ART_SKU = :art ' +
-      '   AND SKU.ESACTIVO_SKU = ''S''';
+      '   AND SKU.ESACTIVO_SKU = ''S''' + OrdenColeccionesSkuSql;
     oConsulta.ParamByName('art').AsString := ACodigoArticulo;
     oConsulta.Open;
     while not oConsulta.Eof do

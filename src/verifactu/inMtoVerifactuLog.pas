@@ -60,6 +60,8 @@ type
   private
     dmmVerifactuLog: TdmVerifactuLog;
     procedure AlCambiarFiltro(Sender: TObject);
+    procedure MostrarFiltroFecha(Sender: TcxCustomGridTableView;
+      AItem: TcxCustomGridTableItem; var ADone: Boolean);
     procedure NombrarTiposEvento;
   public
     procedure CrearTablaPrincipal; override;
@@ -69,7 +71,8 @@ type
 implementation
 
 uses
-  inLibMensajesVcl, cxCalendar,
+  inLibMensajesVcl, cxCalendar, cxFilterDialog, System.Math,
+  dxCoreGraphics, dxLayoutContainer,
   inLibWin, inLibShowMto, UniDataDestinoFacturaRepositorio,
   inLibMsgVerifactu, inLibVerifactuNoVerifactuExport,
   inLibVerifactuNoVerifactuVerify,
@@ -88,6 +91,65 @@ resourcestring
 procedure ForceReferenceToClass(C: TClass); begin end;
 
 { TfrmMtoVerifactuLog }
+
+// FZ-ISSUE-2748. El diálogo simple no reserva espacio para los
+// segundos ni para los operadores traducidos. Medir ambas filas con
+// la fuente del diálogo y respetar el editor de filtros avanzados.
+procedure TfrmMtoVerifactuLog.MostrarFiltroFecha(
+  Sender: TcxCustomGridTableView; AItem: TcxCustomGridTableItem;
+  var ADone: Boolean);
+var
+  Dialogo: TcxFilterDialog;
+  I, Margen, AnchoOperador, AnchoFecha: Integer;
+  Editor: TcxDateEdit;
+
+  procedure Ajustar(Elemento: TdxLayoutItem; Ancho: Integer);
+  begin
+    Elemento.ControlOptions.MinWidth := Ancho;
+    Elemento.ControlOptions.OriginalWidth := Ancho;
+  end;
+
+begin
+  if (AItem = cxGrdDBTabPrinTIMESTAMP_LOG) and
+    not IsFilterControlDialogNeeded(Sender.DataController.Filter) then
+  begin
+    ADone := True;
+    Dialogo := cxFilterDialogClass.Create(Sender.DataController.Filter,
+      AItem, AItem.GetProperties,
+      TcxCustomGridTableItemAccess.GetFilterCaption(AItem),
+      AItem.DataBinding.ValueTypeClass, cxGrdPrincipal.LookAndFeel,
+      cxGrdPrincipal.Font);
+    try
+      Dialogo.BiDiMode := cxGrdPrincipal.BiDiMode;
+      Margen := MulDiv(36, Dialogo.CurrentPPI, 96);
+      AnchoOperador := 0;
+      for I := 0 to Dialogo.cbOperator1.Properties.Items.Count - 1 do
+        AnchoOperador := Max(AnchoOperador, cxTextWidth(
+          Dialogo.cbOperator1.Style.GetVisibleFont,
+          Dialogo.cbOperator1.Properties.Items[I]) + Margen);
+      Editor := Dialogo.lblEdit1PlaceHolder.Control as TcxDateEdit;
+      AnchoFecha := cxTextWidth(Editor.Style.GetVisibleFont,
+        '31/12/2026 23:59:59') + Margen;
+      Dialogo.dxLayoutControl1.BeginUpdate;
+      try
+        Ajustar(Dialogo.dxLayoutItem2, AnchoOperador);
+        Ajustar(Dialogo.dxLayoutItem5, AnchoOperador);
+        Ajustar(Dialogo.lblEdit1PlaceHolder, AnchoFecha);
+        Ajustar(Dialogo.lblEdit2PlaceHolder, AnchoFecha);
+      finally
+        Dialogo.dxLayoutControl1.EndUpdate;
+      end;
+      if Dialogo.ShowModal = mrOk then
+      begin
+        Dialogo.ApplyChanges;
+        Sender.DataController.Filter.Active := True;
+        cxGrdDBTabPrin.Filtering.AddFilterToMRUItems;
+      end;
+    finally
+      Dialogo.Free;
+    end;
+  end;
+end;
 
 // FZ-ISSUE-2708. Un umbral con hora compara instantes. Si se indica
 // únicamente el día se conserva el filtro de días completos de la 2540.
@@ -133,6 +195,7 @@ begin
   Editor.DisplayFormat := 'dd/mm/yyyy hh:nn:ss';
   Editor.EditFormat := Editor.DisplayFormat;
   cxGrdDBTabPrin.DataController.Filter.OnChanged := AlCambiarFiltro;
+  cxGrdDBTabPrin.OnFilterDialogShow := MostrarFiltroFecha;
   AlCambiarFiltro(nil);
   // El log es un registro inalterable (solo consulta): ni alta, ni edición,
   // ni borrado. Se ocultan los botones del navegador y se anulan los atajos

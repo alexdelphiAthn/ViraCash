@@ -101,6 +101,8 @@ resourcestring
   SUnidadesDistribucionNegativas =
     'Las unidades no pueden ser negativas. Se conserva la cantidad anterior.';
   SResumenPropuestasPendientes = 'Propuestas pendientes de traspaso %d';
+  SInfoDistribucionUnaPendiente =
+    'Reparto guardado: 1 propuesta de traspaso pendiente.';
   SInfoDistribucionGuardada =
     'Reparto guardado: %d propuestas de traspaso pendientes.';
   SInfoRepartoAutomaticoHecho =
@@ -160,6 +162,10 @@ resourcestring
     'La propuesta %d ya no está pendiente.';
   SPreguntaConfirmarPropuesta =
     'Se va a traspasar la propuesta %d: %s unidades de %s a %s. ' +
+    'El traspaso mueve el stock y no se puede deshacer desde aquí. ' +
+    '¿Desea continuar?';
+  SPreguntaConfirmarUnicaPropuesta =
+    'Se va a traspasar la única propuesta pendiente de este documento. ' +
     'El traspaso mueve el stock y no se puede deshacer desde aquí. ' +
     '¿Desea continuar?';
   SPreguntaConfirmarTodasPropuestas =
@@ -369,6 +375,28 @@ resourcestring
     'La propuesta %d ya no existe: al guardar el reparto se ha quedado ' +
     'sin unidades.';
 
+function TextoDistribucionGuardada(ACantidad: Integer): string;
+function PreguntaConfirmarTodas(ACantidad: Integer): string;
+
 implementation
+
+uses
+  System.SysUtils;
+
+function TextoDistribucionGuardada(ACantidad: Integer): string;
+begin
+  if ACantidad = 1 then
+    Result := SInfoDistribucionUnaPendiente
+  else
+    Result := Format(SInfoDistribucionGuardada, [ACantidad]);
+end;
+
+function PreguntaConfirmarTodas(ACantidad: Integer): string;
+begin
+  if ACantidad = 1 then
+    Result := SPreguntaConfirmarUnicaPropuesta
+  else
+    Result := Format(SPreguntaConfirmarTodasPropuestas, [ACantidad]);
+end;
 
 end.

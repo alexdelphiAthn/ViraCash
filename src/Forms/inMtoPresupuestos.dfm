@@ -73,6 +73,13 @@
               DataBinding.FieldName = 'RAZON_SOCIAL_CLIENTE_PRE'
               Width = 220
             end
+            object dbcGrdAlbTIPO_DESTINO_PRE: TcxGridDBColumn
+              Caption = 'Tipo destino'
+              DataBinding.FieldName = 'TIPO_DESTINO_PRE'
+              OnGetDisplayText = TipoDestinoGetDisplayText
+              MinWidth = 160
+              Width = 175
+            end
             object dbcGrdAlbNUMERO_PED_PRE: TcxGridDBColumn
               Caption = 'Destino'
               DataBinding.FieldName = 'NUMERO_DESTINO_PRE'
@@ -81,7 +88,8 @@
             object dbcGrdAlbSERIE_PED_PRE: TcxGridDBColumn
               Caption = 'Serie destino'
               DataBinding.FieldName = 'SERIE_DESTINO_PRE'
-              Width = 90
+              MinWidth = 125
+              Width = 135
             end
             object dbcGrdAlbTOTAL_LIQUIDO_PRE: TcxGridDBColumn
               Caption = 'Total'

@@ -21,7 +21,7 @@ inherited frmMtoEfectosCompra: TfrmMtoEfectosCompra
               Width = 215
             end
             object dbcGrdDBTabPrinNUMERO_FACC_EFEC: TcxGridDBColumn
-              Caption = 'Borrador'
+              Caption = 'Factura'
               DataBinding.FieldName = 'NUMERO_FACC_EFEC'
               Width = 80
             end

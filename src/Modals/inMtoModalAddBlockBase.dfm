@@ -707,7 +707,7 @@
         object colPrevYaCargado: TcxGridDBColumn
           Caption = 'Ya cargado'
           DataBinding.FieldName = 'YA_CARGADO'
-          Width = 80
+          Width = 115
         end
       end
       object lvPreview: TcxGridLevel

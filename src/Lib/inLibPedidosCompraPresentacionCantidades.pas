@@ -165,10 +165,18 @@ var
   Indice: Integer;
   Celda: TCeldaARecibir;
   Valor: Variant;
+  Editor: TcxCustomEdit;
 begin
+  Editor := FVista.Controller.EditingController.Edit;
   ColumnaLinea := FVista.GetColumnByFieldName('LINEA_PEDCLIN');
   if Assigned(AColumna) and Assigned(ColumnaLinea) and TieneLineas and
-     not FVista.Controller.EditingController.IsEditing then
+     // Al volver de Albaranes, cxGrid abre el editor del SKU aunque no
+     // haya cambios. No confundir el foco con una edición pendiente.
+     (not FVista.Controller.EditingController.IsEditing or
+      ((FLineas.State = dsBrowse) and
+       (FVista.Controller.FocusedItem <> AColumna) and
+       Assigned(Editor) and not Editor.EditModified and
+       not Editor.ModifiedAfterEnter)) then
   begin
     FVista.DataController.BeginUpdate;
     try

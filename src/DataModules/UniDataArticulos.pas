@@ -295,7 +295,7 @@ type
 implementation
 
 uses
-  UniDataArticulosPropiedadesRepositorio,
+  UniDataGeneracionSkusRepositorio, UniDataArticulosPropiedadesRepositorio,
   UniDataReparacionesArticuloServicio, inLibMsgReparaciones,
   UniDataCodigosBarrasLote,
   inLibArticulosGuardado,
@@ -1658,6 +1658,11 @@ begin
   unqryTarifas.Connection := ConexionPrincipal;
   unqryVariacionesArticulos.Connection := ConexionPrincipal;
   unqrySkus.Connection := ConexionPrincipal;
+  unqrySkus.SQL.Text := 'SELECT SKU.* FROM vi_articulos_skus_con_coste SKU' +
+    OrdenColeccionesSkuSql;
+  unqryVariacionesArticulos.SQL.Text :=
+    'SELECT SKU.* FROM vi_articulos_skus_extendida SKU' +
+    OrdenColeccionesSkuSql + ', SKU.ESPRINCIPAL_CB DESC, SKU.ID_CB';
   unqryStockArticulos.Connection := ConexionPrincipal;
   unqryMovimientosArticulos.Connection := ConexionPrincipal;
   unqryDetallesAtributos.Connection := ConexionPrincipal;

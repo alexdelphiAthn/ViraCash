@@ -58,6 +58,7 @@ type
     function Editable: Boolean;
     procedure ComprobarEditable;
     function PendienteRemesa: Double;
+    function UltimoVencimientoPendiente: TDateTime;
     function QuitarEfectoActual: Boolean;
     function RegistrarCobroEfectoActual(AFecha: TDateTime; AImporte: Double;
       const ATipo, AReferencia: string): Integer;
@@ -151,6 +152,33 @@ begin
   if unqryTablaG.Active and (not unqryTablaG.IsEmpty) and
      (unqryTablaG.FindField('TOTAL_PENDIENTE_REMV') <> nil) then
     Result := unqryTablaG.FieldByName('TOTAL_PENDIENTE_REMV').AsFloat;
+end;
+
+function TdmRemesasVenta.UltimoVencimientoPendiente: TDateTime;
+var
+  Consulta: TUniQuery;
+begin
+  Result := 0;
+  if unqryTablaG.Active and not unqryTablaG.IsEmpty then
+  begin
+    Consulta := TUniQuery.Create(nil);
+    try
+      Consulta.Connection := ConexionPrincipal;
+      Consulta.SQL.Text :=
+        'SELECT MAX(FECHA_VENCIMIENTO_EFV) FROM fza_efectos_venta ' +
+        'WHERE SERIE_REMV_EFV = :serie AND NUMERO_REMV_EFV = :numero ' +
+        'AND IMPORTE_PENDIENTE_EFV > 0.0001';
+      Consulta.ParamByName('serie').Value :=
+        unqryTablaG.FieldByName('SERIE_REMV').Value;
+      Consulta.ParamByName('numero').Value :=
+        unqryTablaG.FieldByName('NUMERO_REMV').Value;
+      Consulta.Open;
+      if not Consulta.Fields[0].IsNull then
+        Result := Trunc(Consulta.Fields[0].AsDateTime);
+    finally
+      Consulta.Free;
+    end;
+  end;
 end;
 
 function TdmRemesasVenta.CobroRealizadoRemesa: Double;

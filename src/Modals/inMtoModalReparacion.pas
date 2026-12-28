@@ -108,7 +108,7 @@ implementation
 uses
   System.SysUtils, cxLabel, inLibMsgReparaciones, inLibMensajesVcl,
   System.Math, inLibTrabajosCortinas, inMtoModalMedidasCliente,
-  inMtoModalTrabajoCortina;
+  inMtoModalTrabajoCortina, inMtoModalLineaReparacion;
 
 const
   ANCHO_ROTULO = 200;
@@ -214,11 +214,9 @@ function TfrmModalReparacion.CrearImporte(const ARotulo: string;
   AColumna, AFila: Integer): TcxCurrencyEdit;
 begin
   CrearRotulo(ARotulo, AColumna, AFila);
-  Result := TcxCurrencyEdit.Create(Self);
+  Result := TImporteReparacion.Create(Self);
   Colocar(Result, AColumna, AFila);
   Result.Width := ScaleValue(120);
-  Result.Properties.DisplayFormat := ',0.00';
-  Result.Properties.DecimalPlaces := 2;
 end;
 
 function TfrmModalReparacion.CrearCasilla(const ARotulo: string;

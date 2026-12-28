@@ -60,6 +60,7 @@ const
   ESTADO_REPARACION_ANULADA = 'ANULADA';
 
   // Fase calculada de una reparación.
+  FASE_REPARACION_INSTALACION = 'PENDIENTE_INSTALACION';
   FASE_REPARACION_RECIBIDO = 'RECIBIDO';
   FASE_REPARACION_PRESUPUESTO = 'PRESUPUESTO';
   FASE_REPARACION_RECHAZADO = 'RECHAZADO';
@@ -422,7 +423,9 @@ end;
 
 function FaseAbierta(const ASituacion: TSituacionReparacion): string;
 begin
-  if ASituacion.EsPresupuesto and
+  if ASituacion.Estado = ESTADO_GARANTIA_EN_SAT then
+    Result := ESTADO_GARANTIA_EN_SAT
+  else if ASituacion.EsPresupuesto and
      (ASituacion.EstadoPresupuesto = PRESUPUESTO_RECHAZADO) then
     Result := FASE_REPARACION_RECHAZADO
   else if not PuedeEmpezarReparacion(ASituacion.EsPresupuesto,
@@ -434,8 +437,7 @@ begin
   else if (ASituacion.LineasManoObra > 0) and
           (ASituacion.LineasTerminadas >= ASituacion.LineasManoObra) then
     Result := FASE_REPARACION_REPARADO
-  else if (ASituacion.LineasIniciadas > 0) or
-          (ASituacion.Estado = ESTADO_GARANTIA_EN_SAT) then
+  else if ASituacion.LineasIniciadas > 0 then
     Result := FASE_REPARACION_EN_REPARACION
   else
     Result := FASE_REPARACION_RECIBIDO;
@@ -505,20 +507,26 @@ end;
 
 function TextoFaseReparacion(const AValor: string): string;
 begin
-  Result := TextoDe(AValor, [FASE_REPARACION_RECIBIDO,
+  Result := TextoDe(AValor, [FASE_REPARACION_INSTALACION,
+    FASE_REPARACION_RECIBIDO,
     FASE_REPARACION_PRESUPUESTO, FASE_REPARACION_RECHAZADO,
     FASE_REPARACION_EN_REPARACION, FASE_REPARACION_REPARADO,
     FASE_REPARACION_ENTREGADO, FASE_REPARACION_ANULADO,
-    FASE_REPARACION_RECLAMACION_RECHAZADA],
-    [SFaseReparacionRecibido, SFaseReparacionPresupuesto,
+    FASE_REPARACION_RECLAMACION_RECHAZADA, ESTADO_GARANTIA_EN_SAT],
+    [SFasePendienteInstalar, SFaseReparacionRecibido,
+     SFaseReparacionPresupuesto,
      SFaseReparacionRechazado, SFaseReparacionEnReparacion,
      SFaseReparacionReparado, SFaseReparacionEntregado,
-     SFaseReparacionAnulado, SCaptionGarantiaRechazada]);
+     SFaseReparacionAnulado, SCaptionGarantiaRechazada,
+     SCaptionGarantiaEnSat]);
 end;
 
 function TextoFaseActualReparacion(const ASituacion, AFase: string): string;
 begin
-  if (ASituacion = FASE_REPARACION_RECHAZADO) or
+  if ASituacion = ESTADO_GARANTIA_EN_SAT then
+    Result := SCaptionFaseEnvioFabricante
+  else if (ASituacion = FASE_REPARACION_INSTALACION) or
+     (ASituacion = FASE_REPARACION_RECHAZADO) or
      (ASituacion = FASE_REPARACION_ANULADO) or
      (ASituacion = FASE_REPARACION_RECLAMACION_RECHAZADA) then
     Result := TextoFaseReparacion(ASituacion)

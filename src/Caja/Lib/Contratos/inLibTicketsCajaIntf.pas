@@ -45,6 +45,7 @@ type
     Descripcion: string;
     CodigoCliente: string;
     TotalPvp: Currency;
+    Vendido: Boolean;
   end;
 
   // Apartado del cliente de Varios: quién aparta y el ticket con el que se

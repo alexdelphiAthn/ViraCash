@@ -991,6 +991,7 @@ begin
   Rotular('LOTE_ALBLIN', SCaptionColumnaAlbaranLote);
   Rotular('FECHA_CADUCIDAD_ALBLIN', SCaptionColumnaAlbaranCaducidad);
   Rotular('ESFACTURADA_ALBLIN', SCaptionColumnaAlbaranFacturada);
+  Rotular('REFERENCIA_DEVOLUCION', SColReferenciaDevolucion);
   NumerarPestanasAtajo(pcAlbaran);
 end;
 
@@ -998,11 +999,8 @@ procedure TfrmMtoAlbaranes.CrearColumnasHostAlbaran;
   function Col(const ACaption, ACampo: string; AAncho: Integer;
                AEditable: Boolean): TcxGridDBColumn;
   begin
-    Result := tvLineasAlbaran.CreateColumn as TcxGridDBColumn;
-    Result.Caption := ACaption;
-    Result.DataBinding.FieldName := ACampo;
-    Result.Width := AAncho;
-    Result.Options.Editing := AEditable;
+    Result := CrearColumnaHostDocumento(tvLineasAlbaran, ACaption,
+      ACampo, AAncho, AEditable, ScaleValue(USER_DEFAULT_SCREEN_DPI));
   end;
 var
   ColCant, ColTipo, ColLinea, ColLote, ColCad: TcxGridDBColumn;
@@ -1052,7 +1050,8 @@ begin
     'PORCENTAJE_DTO_ALBLIN', 65, True);
   FormatearColumnaMonetaria(Col(SCaptionColumnaPedidoImporteDto,
     'PRECIO_DTO_ALBLIN', 90, True));
-  Col(SCaptionColumnaPedidoTarifa, 'CODIGO_TAR_ALBLIN', 70, False);
+  Col(SCaptionColumnaPedidoTarifa, 'CODIGO_TAR_ALBLIN',
+    ScaleValue(118), False);
   ColImpIncl := Col(SCaptionColumnaPedidoImpuestosIncluidos,
     'ESIMP_INCL_TARIFA_ALBLIN', 75, False);
   ColImpIncl.PropertiesClass := TcxCheckBoxProperties;
@@ -1062,10 +1061,14 @@ begin
   PropiedadesCheck.ValueUnchecked := 'N';
   ColTotal := Col(SCaptionColumnaPedidoTotal, 'TOTAL_ALBLIN', 95, False);
   Col(SCaptionColumnaPedidoAlmacen, 'CODIGO_ALMACEN_ALBLIN', 75, True);
-  ColLote := Col(SCaptionColumnaAlbaranLote, 'LOTE_ALBLIN', 80, True);
+  ColLote := Col(SCaptionColumnaAlbaranLote, 'LOTE_ALBLIN',
+    ScaleValue(156), True);
+  tvLineasAlbaran.OptionsBehavior.CellHints := True;
   ColCad := Col(SCaptionColumnaAlbaranCaducidad,
     'FECHA_CADUCIDAD_ALBLIN', 90, True);
   Col(SCaptionColumnaAlbaranFacturada, 'ESFACTURADA_ALBLIN', 60, False);
+  Col(SColReferenciaDevolucion, 'REFERENCIA_DEVOLUCION',
+    ScaleValue(175), False);
   FormatearColumnaMonetaria(ColPrecioSinIva);
   VincularPrecioSinIvaGrid(ColPrecioSinIva, 'ALBLIN');
   FormatearColumnaMonetaria(ColPrecioConIva);
@@ -1130,6 +1133,9 @@ begin
   else
   begin
     // FZ-ISSUE-2733. El buscador genera sus columnas desde el dataset.
+    AVentas.FieldByName('SERIE').Visible := False;
+    AVentas.FieldByName('NUMERO').Visible := False;
+    AVentas.FieldByName('LINEA').DisplayLabel := SCaptionColumnaPedidoLinea;
     AVentas.FieldByName('LOTE').DisplayLabel := SCaptionColumnaAlbaranLote;
     AVentas.FieldByName('FECHA').DisplayLabel := SFechaMovimientosArticulo;
     AVentas.FieldByName('ALBARAN').DisplayLabel := SColDevolucionAlbaran;

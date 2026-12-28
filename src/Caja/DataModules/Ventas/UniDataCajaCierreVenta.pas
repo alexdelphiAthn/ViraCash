@@ -34,7 +34,8 @@ type
     FUsuarioAuditoria: string;
     FUnidadTrabajoActiva: Boolean;
     function ConsultarCobrosVentaOrigen(const AEmpresa, AAlmacen,
-      ASerie, ANumero: string; AValidarOrigen: Boolean = True): TUniQuery;
+      ASerie, ANumero: string; out AReintegrado: Currency;
+      AValidarOrigen: Boolean = True): TUniQuery;
     procedure AcumularImporteOperacion(AConsulta, AOrigen: TUniQuery;
       AImporte: Currency);
     procedure RechazarDevolucionOrigen(const AEmpresa, ASerie,
@@ -458,14 +459,16 @@ end;
 
 function TPersistenciaCierreVentaCajaUniDAC.ConsultarCobrosVentaOrigen(
   const AEmpresa, AAlmacen, ASerie, ANumero: string;
-  AValidarOrigen: Boolean): TUniQuery;
+  out AReintegrado: Currency; AValidarOrigen: Boolean): TUniQuery;
 var
   Documento: TDocumentoOrigenDevolucionCaja;
 begin
+  AReintegrado := 0;
   if AValidarOrigen then
   begin
     Documento := ResolverDocumentoDevolucionCajaUniDAC(
       FConexion, ASerie, ANumero);
+    AReintegrado := Documento.AnticipoReintegrado;
     if (Documento.Serie <> ASerie) or (Documento.Numero <> ANumero) then
       raise EValidacionBBDD.Create(SErrorDevolucionDocumentoSustituido);
     if not SameText(Documento.Empresa, AEmpresa) then
@@ -552,7 +555,7 @@ procedure TPersistenciaCierreVentaCajaUniDAC.AcumularDevolucionVentaOrigen(
   AImporte: Currency);
 var
   Origenes: TUniQuery;
-  Disponible, Pendiente, Aplicar: Currency;
+  Disponible, Pendiente, Aplicar, Reintegrado: Currency;
   Propia: Boolean;
 begin
   if AImporte <= 0 then
@@ -562,9 +565,9 @@ begin
     FConexion.StartTransaction;
   try
     Origenes := ConsultarCobrosVentaOrigen(AEmpresa, AAlmacen,
-      ASerie, ANumero);
+      ASerie, ANumero, Reintegrado);
     try
-      Disponible := 0;
+      Disponible := -Reintegrado;
       while not Origenes.Eof do
       begin
         Disponible := Disponible +
@@ -572,6 +575,8 @@ begin
           Origenes.FieldByName('IMPORTE_DEVUELTO_ACUM_OPCAJA').AsCurrency;
         Origenes.Next;
       end;
+      if Disponible < 0 then
+        Disponible := 0;
       if Disponible < AImporte then
       begin
         raise EValidacionBBDD.CreateFmt(
@@ -608,9 +613,10 @@ procedure TPersistenciaCierreVentaCajaUniDAC.RecalcularDevolucionVentaOrigen(
   AConsulta: TUniQuery; const AEmpresa, ASerie, ANumero: string);
 var
   Origenes: TUniQuery;
-  Pendiente, Importe, Total: Currency;
+  Pendiente, Importe, Total, Reintegrado: Currency;
 begin
-  Origenes := ConsultarCobrosVentaOrigen(AEmpresa, '', ASerie, ANumero, False);
+  Origenes := ConsultarCobrosVentaOrigen(AEmpresa, '', ASerie, ANumero,
+    Reintegrado, False);
   try
     if not Origenes.IsEmpty then
     begin

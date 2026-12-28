@@ -34,7 +34,9 @@ type
 function SeleccionarUbicacionVentaCaja(
   AFormulario: TfrmBase;
   const ACajasDefecto: IRepositorioCajasDefecto;
-  out AEmpresa, AAlmacen, ACaja: string): Boolean;
+  out AEmpresa, AAlmacen, ACaja: string;
+  const AEmpresaPropuesta: string = '';
+  const AAlmacenPropuesto: string = ''): Boolean;
 
 // Abre (o reutiliza) una venta de caja y le vuelca las líneas. La venta
 // queda en pantalla sin grabar: el usuario la cobra o la cancela. False si
@@ -48,7 +50,8 @@ function EnviarLineasVentaCaja(
   const ACliente: string = '';
   const APresupuestoEmpresa: string = '';
   const APresupuestoSerie: string = '';
-  const APresupuestoNumero: string = ''): Boolean;
+  const APresupuestoNumero: string = '';
+  const AAlmacenPropuesto: string = ''): Boolean;
 
 implementation
 
@@ -56,13 +59,14 @@ uses
   System.SysUtils,
   Vcl.Forms,
   inLibMensajesVcl,
-  inLibMsgCaja,
+  inLibMsgCaja, inLibContextoSesionIntf,
   inMtoModalCajDef;
 
 function SeleccionarUbicacionVentaCaja(
   AFormulario: TfrmBase;
   const ACajasDefecto: IRepositorioCajasDefecto;
-  out AEmpresa, AAlmacen, ACaja: string): Boolean;
+  out AEmpresa, AAlmacen, ACaja: string;
+  const AEmpresaPropuesta, AAlmacenPropuesto: string): Boolean;
 var
   oSelector: TfrmMtoModalCajDef;
 begin
@@ -73,7 +77,13 @@ begin
     'vgerShowCajaSelection', True);
   if not Result then
   begin
-    oSelector := TfrmMtoModalCajDef.Create(AFormulario, ACajasDefecto);
+    if (Trim(AEmpresaPropuesta) <> '') and (Trim(AAlmacenPropuesto) <> '') then
+    begin
+      AEmpresa := AEmpresaPropuesta;
+      AAlmacen := AAlmacenPropuesto;
+    end;
+    oSelector := TfrmMtoModalCajDef.Create(AFormulario, ACajasDefecto,
+      FechaOperacionSesion(AFormulario.ContextoSesion));
     try
       oSelector.sEmpresa := AEmpresa;
       oSelector.sAlmacen := AAlmacen;
@@ -141,7 +151,7 @@ function EnviarLineasVentaCaja(
   out AResultado: TResultadoEnvioVentaCaja;
   const ACliente: string;
   const APresupuestoEmpresa, APresupuestoSerie,
-    APresupuestoNumero: string): Boolean;
+    APresupuestoNumero, AAlmacenPropuesto: string): Boolean;
 var
   oOperacionCaja: IOperacionCaja;
   sEmpresa, sAlmacen, sCaja: string;
@@ -149,7 +159,8 @@ var
 begin
   AResultado := Default(TResultadoEnvioVentaCaja);
   Result := SeleccionarUbicacionVentaCaja(
-    AFormulario, ACajasDefecto, sEmpresa, sAlmacen, sCaja);
+    AFormulario, ACajasDefecto, sEmpresa, sAlmacen, sCaja,
+    APresupuestoEmpresa, AAlmacenPropuesto);
   if Result then
   begin
     oOperacionCaja := AbrirVentaCaja(

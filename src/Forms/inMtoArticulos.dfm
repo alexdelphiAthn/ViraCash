@@ -778,7 +778,7 @@
                       PropertiesClassName = 'TcxCurrencyEditProperties'
                       Properties.DisplayFormat = '#,##0.##;-#,##0.##; '
                       Properties.OnEditValueChanged = tvSkuAtributosBasicosVALOR_NUM_ATBPropertiesEditValueChanged
-                      Width = 90
+                      Width = 127
                     end
                     object tvSkuAtributosBasicosUNIDAD_ATB: TcxGridDBColumn
                       Caption = 'Unidad'
@@ -1052,6 +1052,7 @@
                   OptionsBehavior.GoToNextCellOnEnter = True
                   OptionsBehavior.IncSearch = True
                   OptionsBehavior.FocusCellOnCycle = True
+                  OptionsBehavior.ShowLockedStateImageOptions.Posting = lsimImmediate
                   OptionsCustomize.ColumnHiding = True
                   OptionsData.Inserting = False
                   OptionsView.GroupByBox = False
@@ -1110,14 +1111,14 @@
                     DataBinding.FieldName = 'FECHA_ULT_COMPRA_ARTTAR'
                     PropertiesClassName = 'TcxDateEditProperties'
                     OnGetDisplayText = MostrarFechaCompraTarifa
-                    Width = 100
+                    Width = 160
                   end
                   object cxgrdbclmnTarifasCODIGO_PROVEEDOR: TcxGridDBColumn
                     Caption = 'Código proveedor'
                     DataBinding.FieldName = 'CODIGO_PRV_ARTTAR'
                     PropertiesClassName = 'TcxTextEditProperties'
                     OnGetDisplayText = MostrarProveedorCompraTarifa
-                    Width = 120
+                    Width = 160
                   end
                   object dbcTarifasMARGEN: TcxGridDBColumn
                     Caption = 'Margen'
@@ -1136,7 +1137,7 @@
                     PropertiesClassName = 'TcxCurrencyEditProperties'
                     Properties.OnEditValueChanged = dbcTarifasPRECIOSALIDAPropertiesEditValueChanged
                     HeaderAlignmentHorz = taRightJustify
-                    Width = 95
+                    Width = 130
                   end
                   object dbcTarifasPORCEN_DTO_TARIFA: TcxGridDBColumn
                     Caption = '% Dto.'
@@ -1145,6 +1146,7 @@
                     Properties.DisplayFormat = '0.## %'
                     Properties.EditFormat = '0.######'
                     Properties.OnEditValueChanged = dbcTarifasPORCEN_DTO_TARIFAPropertiesEditValueChanged
+                    Properties.OnValidate = ValidarPorcentajeTarifa
                     HeaderAlignmentHorz = taRightJustify
                     Width = 70
                   end
@@ -1525,7 +1527,7 @@
               end
             end
             object tsLineasFactura: TcxTabSheet
-              Caption = '&7_Lineas de Venta - '
+              Caption = '&7_L'#237'neas de venta'
               ImageIndex = 3
               ExplicitLeft = 0
               ExplicitWidth = 0

@@ -133,6 +133,7 @@ begin
     SqlExcluirOperacionesArqueadasAntes +
     SqlExcluirLiquidacionDepositoArqueo +
     SqlPrimeraFilaDocumentoArqueo +
+    SqlExcluirAbonoAnticipoArqueo +
     SQLExcluirVentaRetirada(
       'o.CODIGO_EMP_OPCAJA',
       'o.SERIE_FAC_OPCAJA',
@@ -159,6 +160,7 @@ begin
     'AND (o.TIPO_OPERACION_OPCAJA = :pTIPO_DV OR ' +
     '(o.TIPO_OPERACION_OPCAJA=''VE'' ' +
     'AND o.IMPORTE_TOTAL_OPCAJA<0)) ' +
+    SqlExcluirAbonoAnticipoArqueo +
     SQLExcluirVentaRetirada(
       'o.CODIGO_EMP_OPCAJA',
       'o.SERIE_FAC_OPCAJA',
@@ -302,6 +304,7 @@ begin
     'AND o.FECHA_OPERACION_OPCAJA <= :pFHASTA ' +
     SqlExcluirOperacionesArqueadasAntes +
     SqlExcluirLiquidacionDepositoArqueo +
+    SqlExcluirAbonoAnticipoArqueo +
     SQLExcluirVentaRetirada(
       'o.CODIGO_EMP_OPCAJA',
       'o.SERIE_FAC_OPCAJA',

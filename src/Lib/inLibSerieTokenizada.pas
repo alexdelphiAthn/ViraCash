@@ -30,6 +30,8 @@ const
 function EsSerieTokenizadaValida(const ASerieTokenizada: string): Boolean;
 function ResolverSerieTokenizada(
   const ASerieTokenizada: string; AFecha: TDateTime): string;
+procedure PeriodoSerieTokenizada(const APlantilla: string;
+  AFecha: TDateTime; out ADesde, AHasta: TDateTime);
 // Documentos de traspaso (TR, TA, TP y la solicitud TS): la serie de un
 // traspaso no puede ser una que la empresa use en facturas (FZ-ISSUE-332),
 // así que al crear las series de una ubicación llevan la plantilla con el
@@ -40,7 +42,7 @@ function SerieTokenizadaTraspaso(const ASerieTokenizada: string): string;
 implementation
 
 uses
-  System.SysUtils, inLibCadenas;
+  System.SysUtils, System.DateUtils, inLibCadenas;
 
 function EsSerieTokenizadaValida(const ASerieTokenizada: string): Boolean;
 var
@@ -103,6 +105,32 @@ begin
     TOKEN_SERIE_TRIMESTRE,
     IntToStr(((iMes - 1) div 3) + 1),
     [rfReplaceAll]);
+end;
+
+procedure PeriodoSerieTokenizada(const APlantilla: string;
+  AFecha: TDateTime; out ADesde, AHasta: TDateTime);
+begin
+  if APlantilla.Contains(TOKEN_SERIE_DIA) then
+  begin
+    ADesde := DateOf(AFecha);
+    AHasta := ADesde;
+  end
+  else if APlantilla.Contains(TOKEN_SERIE_MES) then
+  begin
+    ADesde := StartOfTheMonth(AFecha);
+    AHasta := DateOf(EndOfTheMonth(AFecha));
+  end
+  else if APlantilla.Contains(TOKEN_SERIE_TRIMESTRE) then
+  begin
+    ADesde := EncodeDate(YearOf(AFecha),
+      1 + 3 * ((MonthOf(AFecha) - 1) div 3), 1);
+    AHasta := IncMonth(ADesde, 3) - 1;
+  end
+  else
+  begin
+    ADesde := StartOfTheYear(AFecha);
+    AHasta := DateOf(EndOfTheYear(AFecha));
+  end;
 end;
 
 function EsTipoDocumentoTraspaso(const ATipoDocumento: string): Boolean;

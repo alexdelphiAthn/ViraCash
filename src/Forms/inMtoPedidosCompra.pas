@@ -64,6 +64,7 @@ const
   CANT_ATRIB_MAX  = 5;
   NOMBRE_PANTALLA_PEDIDOS_COMPRA = 'frmMtoPedidosCompra';
   WM_REVISAR_ENTER_AS_TAB_PEDIDO_COMPRA = WM_APP + 251;
+  WM_PUBLICAR_RECEPCION_PEDIDO_COMPRA = WM_APP + 252;
   // Ancho (px) de cada columna talla en modo pivote. Tambien actua de
   // suelo tras ApplyBestFit: el BestFit mide solo el Value numerico corto
   // de la celda y, al ignorar el custom-draw (rotulo de talla + sub-cifras
@@ -388,6 +389,10 @@ type
     // tormenta de SQL por cada click (10/07/26).
     FPedidoModoActual: string;
     FTemporizadorAnchosInline: TTimer;
+    FPublicacionRecepcionPendiente: Boolean;
+    procedure DatosLineasCambiados(Sender: TObject);
+    procedure WMPublicarRecepcionPedidoCompra(var Msg: TMessage);
+      message WM_PUBLICAR_RECEPCION_PEDIDO_COMPRA;
     procedure ConfigurarLectorDocumento;
     procedure SalirEdicionModoEntrada(Sender: TObject);
     procedure WMRevisarEnterAsTabPedidoCompra(var Msg: TMessage);
@@ -609,6 +614,8 @@ begin
 end;
 
 procedure TfrmMtoPedidosCompra.AsegurarCabeceraPersistidaParaLineas;
+var
+  Alta: Boolean;
 begin
   if not Assigned(dmmPedidosCompra) then
     raise Exception.Create(SErrorPedidoCompraNoInicializado)
@@ -616,11 +623,16 @@ begin
     // Añadir otra talla no debe publicar la cabecera ni reabrir el detalle.
     ValidarProveedorParaLineas
   else
+  begin
+    Alta := dmmPedidosCompra.unqryTablaG.State = dsInsert;
     AsegurarCabeceraPersistidaCompra(
       dmmPedidosCompra.unqryTablaG,
       dmmPedidosCompra.unqryPedidosCompraLineas,
       ConfiguracionTallasDocumento,
       ValidarProveedorParaLineas);
+    if Alta then
+      dmmPedidosCompra.RecordarAltaParaLineas;
+  end;
 end;
 
 function TfrmMtoPedidosCompra.PuedeActivarTallasHorizontal(
@@ -802,6 +814,7 @@ begin
   // Hook OnDataChange del master: al cambiar de pedido activo, el
   // controlador recarga su cache y republica.
   dsTablaG.OnDataChange := dsTablaGDataChangeHook;
+  tvLineasPedido.DataController.OnDataChanged := DatosLineasCambiados;
   // Pintar el rotulo del proveedor del pedido enfocado al abrir el form.
   ActualizarLabelProveedor;
   // Hook AfterPost del detail: cxGrid borra los Values[] no-bound al
@@ -853,6 +866,7 @@ begin
   FreeAndNil(FLectorDocumento);
   if Assigned(FTemporizadorAnchosInline) then
     FTemporizadorAnchosInline.Enabled := False;
+  tvLineasPedido.DataController.OnDataChanged := nil;
   FRecepcionVcl := nil;
   FAplicacionArticuloCompra := nil;
   FValidadorArticulos := nil;
@@ -901,6 +915,32 @@ begin
   if Assigned(FRecepcionVcl) then
     FRecepcionVcl.AplicarEstiloLista(
       Sender, ARecord, AItem, AStyle);
+end;
+
+// Al mostrar Líneas tras un Refresh con la rejilla oculta, cxGrid vuelve
+// a crear los registros y pierde los valores sin campo. Esperar al último
+// cambio del controlador y agrupar las notificaciones de la misma recarga.
+procedure TfrmMtoPedidosCompra.DatosLineasCambiados(Sender: TObject);
+begin
+  if not FPublicacionRecepcionPendiente and HandleAllocated and
+     not (csDestroying in ComponentState) and FColsModoConstruido and
+     Assigned(colLineaPedcARecibir) and
+     (curCabCANTIDAD_A_ALBARANAR_PEDC.Value > 0) then
+    FPublicacionRecepcionPendiente := PostMessage(Handle,
+      WM_PUBLICAR_RECEPCION_PEDIDO_COMPRA, 0, 0);
+end;
+
+procedure TfrmMtoPedidosCompra.WMPublicarRecepcionPedidoCompra(
+  var Msg: TMessage);
+begin
+  try
+    if not (csDestroying in ComponentState) and not FConstruyendoModo and
+       Assigned(FRecepcionVcl) and Assigned(colLineaPedcARecibir) and
+       (FPedidoPreparacion = PedidoClaveActual) and not PedidoCancelado then
+      FRecepcionVcl.PublicarCampo(colLineaPedcARecibir);
+  finally
+    FPublicacionRecepcionPendiente := False;
+  end;
 end;
 
 procedure TfrmMtoPedidosCompra.RefrescarCantidadAAlbaranar;
@@ -2651,6 +2691,9 @@ end;
 procedure TfrmMtoPedidosCompra.DescartarRecepcionClick(Sender: TObject);
 begin
   inherited btnCancelarClick(Sender);
+  if Assigned(dmmPedidosCompra) and
+     dmmPedidosCompra.DescartarAltaVacia and tsLista.TabVisible then
+    pcPantalla.ActivePage := tsLista;
   if Assigned(FRecepcionVcl) then
     FRecepcionVcl.DescartarPreparacion;
   if Assigned(FAccionesPivote) then

@@ -33,6 +33,7 @@ procedure UnirTitulosBalance(AInforme: TfrxReport;
 // de la cabecera del artículo: FastReport solo mira el del grupo más externo
 // de los que cambian. Pasa a cambiar solo con el nivel que la contiene.
 procedure AnularGrupoFamiliaBalance(AInforme: TfrxReport);
+procedure FormatearVentasBalance(AInforme: TfrxReport);
 
 function EtiquetaBandaBalance(const ACodigo, APredeterminado: string): string;
 // En el balance por tallas el nombre de la fila solo tiene 80 píxeles.
@@ -204,6 +205,31 @@ begin
         Format('MemoGF%dCdad', [iNivel])) then
         AComponente.Visible := AIndice.GrupoSumable(
           CodigosGrupo(ADatos), iNivel);
+  end;
+end;
+
+// Aplicar también a las plantillas guardadas con el total sin formato.
+// No cambiar los otros campos ni los rótulos propios del usuario.
+procedure FormatearVentasBalance(AInforme: TfrxReport);
+const
+  SUMA = 'SUM(<Balance."VENTAS">,MasterData1)';
+  FORMATO = '[FormatFloat(''#,##0.00'', ' + SUMA + ')] €';
+  NOMBRES: array[0..3] of string =
+    ('MemoGF1Lbl', 'MemoGF2Lbl', 'MemoGF3Lbl', 'MemoRSLbl');
+var
+  Nombre: string;
+  Objeto: TfrxComponent;
+  Memo: TfrxMemoView;
+begin
+  for Nombre in NOMBRES do
+  begin
+    Objeto := AInforme.FindObject(Nombre);
+    if Objeto is TfrxMemoView then
+    begin
+      Memo := TfrxMemoView(Objeto);
+      Memo.Text := StringReplace(Memo.Text, '[' + SUMA + ']', FORMATO,
+        [rfReplaceAll, rfIgnoreCase]);
+    end;
   end;
 end;
 

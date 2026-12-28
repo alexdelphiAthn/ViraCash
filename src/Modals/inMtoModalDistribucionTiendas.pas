@@ -807,11 +807,11 @@ begin
         sTitulo := FColumnas[i].Talla;
         if Trim(sTitulo) = '' then
           sTitulo := SCaptionColSinTallaDistribucion;
-        Columna := CrearColumna(tvReparto, sTitulo, 92, True);
+        Columna := CrearColumna(tvReparto, sTitulo, 128, True);
         Columna.Options.Editing := True;
         Columna.Tag := i;
       end;
-      CrearColumna(tvReparto, SCaptionColTotalDistribucion, 100, True).Tag :=
+      CrearColumna(tvReparto, SCaptionColTotalDistribucion, 136, True).Tag :=
         TAG_COLUMNA_TOTAL;
       for i := 0 to COLUMNAS_FIJAS_REPARTO - 1 do
         tvReparto.Columns[i].Options.Focusing := False;
@@ -1024,8 +1024,8 @@ begin
   VolcarCuadrante;
 end;
 
-// Existencias en el color normal del skin y, si lo hay, el reparto en el
-// suyo: lo que recibe la tienda con "+" y lo que sale del origen con "-".
+// La edición sigue usando el reparto completo. Solo lo pendiente altera
+// las existencias actuales y se pinta con signo y color de movimiento.
 procedure TfrmModalDistribucionTiendas.RepartoDibujarCelda(
   Sender: TcxCustomGridTableView;
   ACanvas: TcxCanvas;
@@ -1034,10 +1034,20 @@ procedure TfrmModalDistribucionTiendas.RepartoDibujarCelda(
 var
   iRegistro, iColumna: Integer;
   iAlineaExistencias, iAlineaReparto: Integer;
-  dExistencias, dReparto: Double;
-  bExistencias, bReparto: Boolean;
+  dExistencias, dReparto, dTraspasado: Double;
+  bExistencias, bReparto, bTraspasado: Boolean;
   rTexto: TRect;
   sReparto: string;
+
+  procedure Acumular(const ASku: string);
+  var
+    Almacen: string;
+  begin
+    Almacen := FAlmacenesFila[iRegistro];
+    dExistencias := dExistencias + FModelo.Stock(Almacen, ASku);
+    dReparto := dReparto + FModelo.MovimientoPendiente(Almacen, ASku);
+  end;
+
 begin
   ADone := False;
   iRegistro := AViewInfo.GridRecord.RecordIndex;
@@ -1047,15 +1057,17 @@ begin
     dReparto := ValorNumerico(AViewInfo.GridRecord.Values[
       AViewInfo.Item.Index]);
     dExistencias := 0;
+    dTraspasado := 0;
     if iRegistro > FILA_POR_REPARTIR then
     begin
+      dTraspasado := dReparto;
+      dReparto := 0;
       if AViewInfo.Item.Tag >= 0 then
-        dExistencias := FModelo.Stock(
-          FAlmacenesFila[iRegistro], SkuDeColumna(AViewInfo.Item))
+        Acumular(SkuDeColumna(AViewInfo.Item))
       else
         for iColumna := 0 to High(FColumnas) do
-          dExistencias := dExistencias + FModelo.Stock(
-            FAlmacenesFila[iRegistro], FColumnas[iColumna].CodigoSku);
+          Acumular(FColumnas[iColumna].CodigoSku);
+      dTraspasado := Abs(dTraspasado - dReparto);
     end;
     ACanvas.Brush.Style := bsSolid;
     ACanvas.Brush.Color := AViewInfo.Params.Color;
@@ -1065,12 +1077,12 @@ begin
     ACanvas.Brush.Style := bsClear;
     ACanvas.Font.Assign(AViewInfo.Params.Font);
     ACanvas.Font.Color := AViewInfo.Params.TextColor;
-    // Con las dos cifras, existencias a la izquierda y reparto a la
-    // derecha; con una sola, centrada.
+    bTraspasado := not SameValue(dTraspasado, 0,
+      TOLERANCIA_UNIDADES_DISTRIBUCION);
     bExistencias :=
       not SameValue(dExistencias, 0, TOLERANCIA_UNIDADES_DISTRIBUCION);
     bReparto := not SameValue(dReparto, 0, TOLERANCIA_UNIDADES_DISTRIBUCION);
-    if bExistencias and bReparto then
+    if bTraspasado or (bExistencias and bReparto) then
     begin
       iAlineaExistencias := cxAlignLeft;
       iAlineaReparto := cxAlignRight;
@@ -1098,6 +1110,14 @@ begin
       end;
       ACanvas.DrawTexT(sReparto, rTexto,
         iAlineaReparto or cxAlignVCenter or cxSingleLine);
+      Dec(rTexto.Right, ACanvas.TextWidth(sReparto) + ScaleValue(6));
+    end;
+    if bTraspasado then
+    begin
+      ACanvas.Font.Assign(AViewInfo.Params.Font);
+      ACanvas.Font.Color := AViewInfo.Params.TextColor;
+      ACanvas.DrawText('T ' + TextoUnidades(dTraspasado), rTexto,
+        cxAlignRight or cxAlignVCenter or cxSingleLine);
     end;
     ACanvas.Brush.Style := bsSolid;
     ADone := True;
@@ -1419,8 +1439,7 @@ begin
     FHuboCambios := True;
     Result := True;
     CargarPropuestas;
-    MostrarAviso(Format(SInfoDistribucionGuardada, [
-      Length(PropuestasPendientes)]));
+    MostrarAviso(TextoDistribucionGuardada(Length(PropuestasPendientes)));
   except
     on E: EDistribucionTiendasDesactualizada do
       ShowMessage_fza(E.Message);
@@ -1591,7 +1610,7 @@ begin
     if Length(Pendientes) = 0 then
       ShowMessage_fza(SInfoNoHayPropuestasPendientes)
     else if MessageDlg_fza(
-      Format(SPreguntaConfirmarTodasPropuestas, [Length(Pendientes)]),
+      PreguntaConfirmarTodas(Length(Pendientes)),
       mtConfirmation, [mbYes, mbNo], 0) = mrYes then
       ConfirmarPropuestas(Pendientes);
   end;

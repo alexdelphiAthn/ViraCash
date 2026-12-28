@@ -19,6 +19,9 @@ uses
 function CrearRepositorioGeneracionSkusUniDAC(
   AConexion: TUniConnection): IRepositorioGeneracionSkus;
 
+// Las tres consultas de ficha usan el alias SKU.
+function OrdenColeccionesSkuSql: string;
+
 implementation
 
 uses
@@ -125,7 +128,7 @@ const
     'WHERE ID_VA_AV = :IdAtributo';
   // Con nombres repetidos manda el ID más antiguo, que es el canónico.
   SQL_BUSCAR_VALOR =
-    'SELECT ID_AV, AV FROM fza_atributos_valores ' +
+    'SELECT ID_AV, AV, ORDEN_AV FROM fza_atributos_valores ' +
     'WHERE ID_VA_AV = :IdVa AND UPPER(TRIM(AV)) = UPPER(TRIM(:Valor)) ' +
     'ORDER BY ID_AV';
   SQL_CODIGOS_SKU =
@@ -240,6 +243,28 @@ type
       AIdValor: Integer;
       AOrden: Integer);
   end;
+
+// FZ-ISSUE-2752. Reproducir el orden de los atributos y de sus
+// colecciones usado en Generar SKUs. El código solo desempata. La
+// subconsulta mantiene una sola fila por SKU incluso con varios ejes.
+function OrdenColeccionesSkuSql: string;
+begin
+  Result :=
+    ' ORDER BY (SELECT GROUP_CONCAT(' +
+    ' CONCAT(LPAD(2147483648 + COALESCE(det.ORDEN_ACD, v.ORDEN_AV, 0),' +
+    ' 10, ''0''), v.AV)' +
+    ' ORDER BY COALESCE(NULLIF(a.ORDEN_ACA, 0), va.ORDEN_VA),' +
+    ' va.ORDEN_VA, v.ID_VA_AV SEPARATOR ''/'')' +
+    ' FROM fza_atributos_sku s' +
+    ' JOIN fza_atributos_valores v ON v.ID_AV = s.ID_AV_SA' +
+    ' JOIN fza_variaciones_atributos va ON va.ID_ATB_VA = v.ID_VA_AV' +
+    ' LEFT JOIN fza_articulos_conjuntos_asign a' +
+    ' ON a.ID_VA_ACA = v.ID_VA_AV AND a.CODIGO_ART_ACA = SKU.CODIGO_ART_SKU' +
+    ' LEFT JOIN fza_atributos_conjuntos_det det' +
+    ' ON det.ID_AC_ACD = a.ID_AC_ACA AND det.ID_AV_ACD = v.ID_AV' +
+    ' WHERE s.CODIGO_UNIDAD_SKU_SA = SKU.CODIGO_UNIDAD_SKU' +
+    ' AND va.ID_VAR_VA = SKU.CODIGO_VAR_SKU), SKU.CODIGO_UNIDAD_SKU';
+end;
 
 constructor TDatosGeneracionSkusUniDAC.Create(
   AConexion: TUniConnection;
@@ -473,6 +498,7 @@ begin
     begin
       Result.Id := oConsulta.FieldByName('ID_AV').AsInteger;
       Result.Nombre := oConsulta.FieldByName('AV').AsString;
+      Result.Orden := oConsulta.FieldByName('ORDEN_AV').AsInteger;
     end;
   finally
     FreeAndNil(oConsulta);
@@ -492,10 +518,11 @@ begin
     Result.Id := AsegurarValorAtributoNormalizado(oConsulta,
       AIdAtributo, ANombre, '', 'SISTEMA', AOrden, 0);
     oConsulta.SQL.Text :=
-      'SELECT AV FROM fza_atributos_valores WHERE ID_AV = :ID';
+      'SELECT AV, ORDEN_AV FROM fza_atributos_valores WHERE ID_AV = :ID';
     oConsulta.ParamByName('ID').AsInteger := Result.Id;
     oConsulta.Open;
     Result.Nombre := oConsulta.FieldByName('AV').AsString;
+    Result.Orden := oConsulta.FieldByName('ORDEN_AV').AsInteger;
   finally
     FreeAndNil(oConsulta);
   end;

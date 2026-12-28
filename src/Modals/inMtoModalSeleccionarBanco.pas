@@ -82,6 +82,8 @@ type
     procedure CargarCuentas;
     procedure CuentaCambiada(Sender: TObject; Field: TField);
     function ValidarCuentaSeleccionada: Boolean;
+  protected
+    procedure DoShow; override;
   public
     class function Ejecutar(
       AOwner               : TComponent;
@@ -102,7 +104,7 @@ implementation
 {$R *.dfm}
 
 uses
-  inLibMensajesVcl, inLibIBAN,
+  dxCoreGraphics, inLibMensajesVcl, inLibIBAN,
   inLibMsgComun, inLibMsgFacturas,
   UniDataConfiguracionPantalla;
 
@@ -166,6 +168,23 @@ begin
   FResultado.Aceptado := False;
   FDs  := TDataSource.Create(Self);
   tvBancos.DataController.DataSource := FDs;
+end;
+
+procedure TfrmModalSeleccionarBanco.DoShow;
+
+  procedure ReservarTitulo(Columna: TcxGridDBColumn);
+  var
+    Estilo: TcxViewParams;
+  begin
+    Columna.Styles.GetHeaderParams(Estilo);
+    Columna.MinWidth := cxTextWidth(Estilo.Font, Columna.Caption) +
+      ScaleValue(26);
+  end;
+
+begin
+  inherited;
+  ReservarTitulo(colCobro);
+  ReservarTitulo(colPago);
 end;
 
 procedure TfrmModalSeleccionarBanco.CargarCuentas;

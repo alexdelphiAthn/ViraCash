@@ -60,6 +60,7 @@ type
     FBarcodeAltura: Integer;
     FBarcodeHriDebajo: Boolean;
     FRenderMetafile: Boolean;
+    FRestoRueda: Integer;
     procedure ReiniciarEstadoTicket;
     procedure InicializarPapel(AAlto: Integer);
     procedure AsegurarAltoPapel(AAltoNecesario: Integer);
@@ -94,6 +95,9 @@ type
     procedure DibujarQRCode;
     procedure DibujarEAN13(const ADigitos: string);
 
+  protected
+    function DoMouseWheel(Shift: TShiftState; WheelDelta: Integer;
+      MousePos: TPoint): Boolean; override;
   public
     FComandos: string;
     FRutaPDFReal: string;
@@ -1268,12 +1272,45 @@ begin
   FCurrentY := FCurrentY + ObtenerAltoLinea;
 end;
 
+function TFormVisualizador.DoMouseWheel(Shift: TShiftState;
+  WheelDelta: Integer; MousePos: TPoint): Boolean;
+var
+  Pasos, Avance: Integer;
+begin
+  Result := (ScrollBox1.VertScrollBar.Range > ScrollBox1.ClientHeight) and
+    (Shift = []);
+  if Result then
+  begin
+    Inc(FRestoRueda, WheelDelta);
+    Pasos := FRestoRueda div WHEEL_DELTA;
+    FRestoRueda := FRestoRueda mod WHEEL_DELTA;
+    if Cardinal(Mouse.WheelScrollLines) = WHEEL_PAGESCROLL then
+      Avance := ScrollBox1.ClientHeight
+    else
+      Avance := Mouse.WheelScrollLines * ScaleValue(20);
+    ScrollBox1.VertScrollBar.Position :=
+      ScrollBox1.VertScrollBar.Position - Pasos * Avance;
+  end
+  else
+    Result := inherited DoMouseWheel(Shift, WheelDelta, MousePos);
+end;
+
 procedure TFormVisualizador.FormKeyDown(Sender: TObject; var Key: Word;
   Shift: TShiftState);
 begin
   if Shift <> [] then
     Exit;
   case Key of
+    VK_NEXT:
+      ScrollBox1.VertScrollBar.Position :=
+        ScrollBox1.VertScrollBar.Position + ScrollBox1.ClientHeight;
+    VK_PRIOR:
+      ScrollBox1.VertScrollBar.Position :=
+        ScrollBox1.VertScrollBar.Position - ScrollBox1.ClientHeight;
+    VK_HOME:
+      ScrollBox1.VertScrollBar.Position := 0;
+    VK_END:
+      ScrollBox1.VertScrollBar.Position := ScrollBox1.VertScrollBar.Range;
     VK_ESCAPE:
       Close;
     VK_F6:

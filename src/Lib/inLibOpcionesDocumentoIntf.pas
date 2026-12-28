@@ -149,7 +149,8 @@ type
   TFormaPagoAdicionalDocumento = reference to function(
     const AOpciones: TOpcionesDocumento; out AFormaPago: string): Boolean;
 
-  TListarSeriesOpcionesDocumento = reference to function: TArray<string>;
+  TListarSeriesOpcionesDocumento = reference to function(
+    AFecha: TDateTime): TArray<string>;
 
   TConfiguracionOpcionesDocumento = record
     SoloAlmacenEstandar: Boolean;

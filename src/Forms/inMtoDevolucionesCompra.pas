@@ -1890,6 +1890,8 @@ begin
     Traducciones.Aplicar(Self);
   RotularColumnasHostDocumentoCompra(
     tvLineasDevolucion, FModoEntradaSel, 'DEVCLIN');
+  if FColsModoConstruido and (FModoEntradaSel in [mcsAuto, mcsSku]) then
+    ReservarTitulosDesglose(tvLineasDevolucion, ScaleValue(24));
   ActualizarCaptionModoLineas;
 end;
 
@@ -2027,6 +2029,8 @@ begin
       True, ModoEfectivo, False);
     if not (ModoEfectivo in [mcsSku, mcsTallasHorPed]) then
       MostrarColumnasAtributoGlobalesDevc;
+    if ModoEfectivo <> mcsTallasHorPed then
+      ReservarTitulosDesglose(tvLineasDevolucion, ScaleValue(24));
   end;
     end;
   end;

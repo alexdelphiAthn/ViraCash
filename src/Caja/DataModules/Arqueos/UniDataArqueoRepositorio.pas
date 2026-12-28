@@ -76,6 +76,8 @@ function LeerOperacionesArqueo(AConexion: TUniConnection;
 function ExisteCierreEnPeriodo(AConexion: TUniConnection;
   const AEmpresa, AAlmacen, ACaja: string;
   AFechaDesde, AFechaHasta: TDateTime): Boolean;
+function SqlEsAbonoAnticipoArqueo: string;
+function SqlExcluirAbonoAnticipoArqueo: string;
 function SqlExcluirLiquidacionDepositoArqueo: string;
 function SqlPrimeraFilaDocumentoArqueo: string;
 function SqlExcluirOperacionesArqueadasAntes: string;
@@ -194,6 +196,38 @@ begin
     'AND ' + SqlFinEfectivoArqueo('ac') + ' < :pFDESDE) ';
 end;
 
+// Al anular un apartado pendiente, el propio abono cierra el
+// depósito. Si ya se recogió, el cierre fue en la venta anterior y
+// el abono de la señal forma parte de la devolución de esa venta.
+function SqlEsAbonoAnticipoArqueo: string;
+begin
+  Result :=
+    '(o.TIPO_OPERACION_OPCAJA IN (''VE'', ''DV'') ' +
+    'AND EXISTS (SELECT 1 FROM fza_caja_operaciones cierre ' +
+    'WHERE cierre.CODIGO_EMP_OPCAJA = o.CODIGO_EMP_OPCAJA ' +
+    'AND cierre.CODIGO_ALM_OPCAJA = o.CODIGO_ALM_OPCAJA ' +
+    'AND cierre.CODIGO_CAJA_OPCAJA = o.CODIGO_CAJA_OPCAJA ' +
+    'AND cierre.NUMERO_OPERACION_OPCAJA = o.NUMERO_OPERACION_OPCAJA ' +
+    'AND cierre.SERIE_FAC_OPCAJA = o.SERIE_FAC_OPCAJA ' +
+    'AND cierre.NUMERO_FAC_OPCAJA = o.NUMERO_FAC_OPCAJA ' +
+    'AND cierre.TIPO_OPERACION_OPCAJA = ''DE'' ' +
+    'AND cierre.IMPORTE_TOTAL_OPCAJA < 0 ' +
+    'AND NULLIF(cierre.ID_DEPOSITO_OPCAJA, '''') IS NOT NULL) ' +
+    'AND EXISTS (SELECT 1 FROM fza_facturas_lineas la ' +
+    'WHERE la.SERIE_FAC_FACLIN = o.SERIE_FAC_OPCAJA ' +
+    'AND la.NUMERO_FAC_FACLIN = o.NUMERO_FAC_OPCAJA ' +
+    'AND la.CODIGO_ART_FACLIN = ''ANTICIPO'' AND la.TOTAL_FACLIN < 0) ' +
+    'AND NOT EXISTS (SELECT 1 FROM fza_facturas_lineas lv ' +
+    'WHERE lv.SERIE_FAC_FACLIN = o.SERIE_FAC_OPCAJA ' +
+    'AND lv.NUMERO_FAC_FACLIN = o.NUMERO_FAC_OPCAJA ' +
+    'AND COALESCE(lv.CODIGO_ART_FACLIN, '''') <> ''ANTICIPO'')) ';
+end;
+
+function SqlExcluirAbonoAnticipoArqueo: string;
+begin
+  Result := 'AND NOT ' + SqlEsAbonoAnticipoArqueo;
+end;
+
 function SqlExcluirLiquidacionDepositoArqueo: string;
 begin
   // Un cierre de depósito que emite factura es una venta. Las filas
@@ -265,6 +299,7 @@ begin
     SqlExcluirOperacionesArqueadasAntes +
     SqlExcluirRetiradasDeCierre +
     SqlExcluirLiquidacionDepositoArqueo +
+    SqlExcluirAbonoAnticipoArqueo +
     SQLExcluirVentaRetirada(
       'o.CODIGO_EMP_OPCAJA',
       'o.SERIE_FAC_OPCAJA',
@@ -299,6 +334,7 @@ begin
     'AND o.FECHA_OPERACION_OPCAJA <= :pFHASTA ' +
     SqlExcluirOperacionesArqueadasAntes +
     SqlExcluirLiquidacionDepositoArqueo +
+    SqlExcluirAbonoAnticipoArqueo +
     SQLExcluirVentaRetirada(
       'o.CODIGO_EMP_OPCAJA',
       'o.SERIE_FAC_OPCAJA',
@@ -348,6 +384,7 @@ begin
     SqlExcluirOperacionesArqueadasAntes +
     SqlExcluirRetiradasDeCierre +
     SqlExcluirLiquidacionDepositoArqueo +
+    SqlExcluirAbonoAnticipoArqueo +
     SQLExcluirVentaRetirada(
       'o.CODIGO_EMP_OPCAJA',
       'o.SERIE_FAC_OPCAJA',
@@ -411,10 +448,13 @@ begin
     'AND o.FECHA_OPERACION_OPCAJA >= :pFDESDE ' +
     'AND o.FECHA_OPERACION_OPCAJA <= :pFHASTA ' +
     SqlExcluirOperacionesArqueadasAntes +
-    'AND o.TIPO_OPERACION_OPCAJA IN (:pTIPO_CB, :pTIPO_DE) ' +
-    'AND o.IMPORTE_TOTAL_OPCAJA > 0 ' +
-    'AND o.ID_DEPOSITO_OPCAJA IS NOT NULL ' +
-    'AND o.ID_DEPOSITO_OPCAJA <> '''' ' +
+    // Las DE negativas liquidan mercancía. Los CB tienen signo:
+    // el anticipo aplicado ya está incluido en la venta de la prenda.
+    'AND (((o.TIPO_OPERACION_OPCAJA = :pTIPO_CB ' +
+    'OR (o.TIPO_OPERACION_OPCAJA = :pTIPO_DE ' +
+    'AND o.IMPORTE_TOTAL_OPCAJA > 0)) ' +
+    'AND NULLIF(o.ID_DEPOSITO_OPCAJA, '''') IS NOT NULL) ' +
+    'OR ' + SqlEsAbonoAnticipoArqueo + ') ' +
     SQLExcluirVentaRetirada(
       'o.CODIGO_EMP_OPCAJA',
       'o.SERIE_FAC_OPCAJA',
@@ -818,12 +858,8 @@ begin
   //                      comprometida en el período (independiente del
   //                      ESTADO_DEP actual).
   //
-  //   - CobrosClientes = SUM(IMPORTE_TOTAL_OPCAJA) de las operaciones
-  //                      CB+ y DE+ ligadas a un depósito
-  //                      (ID_DEPOSITO_OPCAJA no nulo) que ocurrieron en
-  //                      el rango. Es el flujo real de efectivo entrado
-  //                      como anticipo durante el período, igual de
-  //                      válido para arqueos pasados o actuales.
+  //   - CobrosClientes = anticipos netos del período. Se descuentan
+  //                      los consumos y las devoluciones de señales.
   //
   //   - PendienteCobro = lo que aún deben al final del rango los
   //                      clientes de esos depósitos (FZ-ISSUE-349).

@@ -297,6 +297,7 @@ type
     FModoEntradaSel: TModoColumnasSku;
     FGuardandoAntesDeAlbaranar: Boolean;
     FColsModoConstruido: Boolean;
+    FDesgloseActivo: Boolean;
     FLectorDocumento: TLectorDocumento;
     // Capacidades del modo actual (solo el pivote de tallas las
     // implementa). Se descubren UNA vez al montar el modo (patron 5.3)
@@ -333,7 +334,7 @@ type
     procedure AplicarPresentacionModoEntrada(
       const AConfiguracion: TConfigColumnasSku);
     procedure CrearColumnasHostPedido;
-    procedure MostrarColumnasAtributoGlobalesPed;
+    procedure RotularAtributosPedido;
     procedure ModoEntradaResuelto(const ACodArt, ASku,
                                   ADescripcion: string;
                                   ACompleto: Boolean);
@@ -429,6 +430,7 @@ uses
   inLibEntradaAlbaranVentaPersistenciaIntf,
   // Factoria del contrato de entrada ColumnSKUcxGrid.
   inLibColumnasSku, inLibColumnasDocumento,
+  inLibArticulosAtributosIntf, inLibVariacionesRotulos,
   inLibFormatoMonetario,
   UniDataColumnasDocumentoRepositorio, UniDataGen,
   inLibGestorGuardianBorradoMto,
@@ -830,7 +832,10 @@ begin
   // Refrescar la ficha y volver a ella reabren las líneas cuando la
   // cabecera ya ha avisado del cambio.
   if FColsModoConstruido and (FModoEntradaSel <> mcsSku) then
+  begin
     dmmPedidos.DesempaquetarAtributosLineas;
+    RotularAtributosPedido;
+  end;
   ActualizarLabelPrendas;
 end;
 
@@ -874,7 +879,10 @@ begin
       if FModoEntrada = nil then
         AsegurarModoEntradaLineas(False)
       else if FColsModoConstruido and (FModoEntradaSel <> mcsSku) then
+      begin
         dmmPedidos.DesempaquetarAtributosLineas;
+        RotularAtributosPedido;
+      end;
     end;
   end;
 end;
@@ -1584,10 +1592,11 @@ begin
     DetectarModoColumnasSku(AConfiguracion));
   if oPlan.TituloLineas <> '' then
     tsLineasPedido.Caption := oPlan.TituloLineas;
+  FDesgloseActivo := oPlan.MostrarAtributos;
   if oPlan.MostrarBandaPedida then
     PivoteVentaBandaCambiada(bpvPedida)
-  else if oPlan.MostrarAtributos then
-    MostrarColumnasAtributoGlobalesPed;
+  else
+    RotularAtributosPedido;
   // El rótulo de líneas cambia con el modo: se renumera para Alt+número.
   NumerarPestanasAtajo(pcPedido);
 end;
@@ -1600,11 +1609,8 @@ procedure TfrmMtoPedidos.CrearColumnasHostPedido;
   function Col(const ACaption, ACampo: string; AAncho: Integer;
                AEditable: Boolean): TcxGridDBColumn;
   begin
-    Result := tvPedidosLineas.CreateColumn as TcxGridDBColumn;
-    Result.Caption := ACaption;
-    Result.DataBinding.FieldName := ACampo;
-    Result.Width := AAncho;
-    Result.Options.Editing := AEditable;
+    Result := CrearColumnaHostDocumento(tvPedidosLineas, ACaption,
+      ACampo, AAncho, AEditable, CurrentPPI);
   end;
 var
   ColCant, ColTipo, ColLinea, ColAAlbaranar, ColImpIncl: TcxGridDBColumn;
@@ -1656,12 +1662,38 @@ begin
   ColLinea.Index := 0;
 end;
 
-procedure TfrmMtoPedidos.MostrarColumnasAtributoGlobalesPed;
+procedure TfrmMtoPedidos.RotularAtributosPedido;
+var
+  Lineas: TDataSet;
+  Articulo: string;
+  Atributos: TArray<TArticuloAtributo>;
+  Nombres: TArray<string>;
+  I: Integer;
 begin
-  AplicarNombresAtributosGlobalesDocumento(tvPedidosLineas,
-    CrearColumnasDocumentoLecturas(
-      dmmPedidos.unqryTablaG.Connection).
-        ListarNombresAtributosGlobales);
+  Lineas := dmmPedidos.unqryPedidosLineas;
+  if FDesgloseActivo and Lineas.Active then
+  begin
+    // Al reabrir, usar los mismos ejes que al introducir el artículo.
+    // Los nombres del catálogo solo son la alternativa sin una variante.
+    if not Lineas.IsEmpty and Assigned(FContextoVentas.AtributosArticulos) then
+    begin
+      Articulo := Lineas.FieldByName('CODIGO_ART_PEDLIN').AsString;
+      if Articulo <> '' then
+        Atributos := FContextoVentas.AtributosArticulos.ObtenerAtributos(
+          Articulo);
+    end;
+    if Length(Atributos) > 0 then
+    begin
+      SetLength(Nombres, Length(Atributos));
+      for I := 0 to High(Atributos) do
+        Nombres[I] := TraducirRotuloAtributoVariacion(
+          Atributos[I].NombreAtributo);
+    end
+    else
+      Nombres := CrearColumnasDocumentoLecturas(
+        dmmPedidos.unqryTablaG.Connection).ListarNombresAtributosGlobales;
+    AplicarNombresAtributosGlobalesDocumento(tvPedidosLineas, Nombres);
+  end;
 end;
 
 // Lector de codigo de barras a nivel de formulario: al leer, activa la

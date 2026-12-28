@@ -473,6 +473,10 @@ SLeyendaAvisosBalance =
   SErrorArticuloNoSeleccionadoBuscarSkusAlbaranVenta =
     'Seleccione un artículo antes de buscar sus SKUs.';
   SColDevolucionAlbaran = 'Albarán';
+  SColReferenciaDevolucion = 'Venta / devolución';
+  SErrorOrigenDevolucionAlbaran =
+    'La venta de origen ya no coincide con la devolución. ' +
+    'Vuelva a elegir la venta en la columna del lote.';
   SColDevolucionPrecio = 'Precio sin IVA';
   SColDevolucionCaducidad = 'Caducidad';
   SColDevolucionVendidas = 'Vendidas';
@@ -1286,11 +1290,16 @@ SLeyendaAvisosBalance =
     sLineBreak + '[SÍ] -> Añadir al conjunto global' + sLineBreak +
     '[NO] -> Usar SOLO ESTA VEZ para generar el SKU (no se guarda en el ' +
     'conjunto)';
+  SOrdenNuevoValorSku =
+    'Se añadirá el valor al catálogo del atributo con orden %d. ' +
+    'El orden propuesto es la siguiente decena del catálogo.';
+  SOrdenExistenteValorSku =
+    'Este valor ya existe en el catálogo con orden %d. ' +
+    'Se conservará ese orden y se ignorará el introducido.';
   SPreguntaUsarValorSkuTemporal =
-    'El artículo no tiene un conjunto global asignado.' + sLineBreak +
-    sLineBreak + 'El valor "%s" se utilizará SOLO ESTA VEZ para generar el ' +
-    'SKU de este artículo, pero no se guardará en ninguna lista de ' +
-    'conjuntos.' + sLineBreak + sLineBreak + '¿Desea continuar?';
+    'Se marcará "%s" para generar los SKU de este artículo. ' +
+    'No se añadirá a ningún conjunto.' + sLineBreak + sLineBreak +
+    '¿Desea continuar?';
   STituloCambiarOrdenValorSku =
     'Cambiar orden del valor';
   SErrorOrdenValorSkuNoValido =
@@ -1482,6 +1491,7 @@ SLeyendaAvisosBalance =
     'Esta cantidad admite como máximo %d decimales.';
   SCaptionColTallaN = 'Talla %d';
   SCaptionColUnidadesSinTallaje = 'Uds.';
+  STextoCeldaSinTalla = 'Sin talla';
   SCaptionColDescripcion = 'Descripción';
   SCaptionColCodigoBarras = 'Cód. barras';
   SCaptionColRefProveedor = 'Ref. prov.';

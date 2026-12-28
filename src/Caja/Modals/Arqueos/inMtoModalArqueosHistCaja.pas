@@ -212,7 +212,9 @@ end;
 procedure TfrmModalArqueosHistCaja.FormShow(Sender: TObject);
 begin
   inherited;
-  lblTitulo.Caption := Format(STituloHistoricoArqueosCaja, [FCaja]);
+  Caption := TituloArqueoTienda(FRepositorioArqueoTicket,
+    Caption, FEmpresa, FAlmacen, FCaja);
+  lblTitulo.Caption := Caption;
   CargarArqueos;
   // Ajustar el ancho de las columnas al contenido al presentar la pantalla.
   dbtvArqueos.ApplyBestFit;

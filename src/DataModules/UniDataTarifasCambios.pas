@@ -733,7 +733,8 @@ end;
 // reciben una copia de sus articulos sin precio nuevo.
 function TdmTarifasCambios.AnadirPeriodo: Integer;
 var
-  dDesdeSesion: TDateTime;
+  dDesdeSesion, dHastaSesion: TDateTime;
+  Error: string;
   Vigencia: TVigenciaPeriodoTarifa;
   oConexion: TUniConnection;
 begin
@@ -748,9 +749,15 @@ begin
   dDesdeSesion := 0;
   if not unqryTablaG.FieldByName('FECHA_DESDE_TARC').IsNull then
     dDesdeSesion := unqryTablaG.FieldByName('FECHA_DESDE_TARC').AsDateTime;
+  dHastaSesion := 0;
+  if not unqryTablaG.FieldByName('FECHA_HASTA_TARC').IsNull then
+    dHastaSesion := unqryTablaG.FieldByName('FECHA_HASTA_TARC').AsDateTime;
   Vigencia := VigenciaPropuestaPeriodoTarifa(
     CargarVigenciasPeriodosTarifa(oConexion, SesionActual),
-    dDesdeSesion, Date);
+    dDesdeSesion, Date, dHastaSesion);
+  Error := ErrorVigenciaPeriodoTarifa(Vigencia, nil);
+  if Error <> '' then
+    raise EValidacionBBDD.Create(Error);
   Result := InsertarPeriodoTarifa(oConexion, SesionActual, Vigencia,
     Format(SNombrePeriodoTarifaDefecto, [Vigencia.Numero]),
     IdentidadSesion.Usuario);

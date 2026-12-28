@@ -71,6 +71,7 @@ type
     lblEstadoAlbaran: TcxLabel;
     txtESTADO_PRE: TcxDBTextEdit;
     lblPedidoOrigen: TcxLabel;
+    dbcGrdAlbTIPO_DESTINO_PRE: TcxGridDBColumn;
     txtNUMERO_PED_PRE: TcxDBTextEdit;
     txtSERIE_PED_PRE: TcxDBTextEdit;
     lblCodigoEmpresa: TcxLabel;
@@ -201,6 +202,8 @@ type
     ActionList1: TActionList;
     btnImprimir: TcxButton;
 
+    procedure TipoDestinoGetDisplayText(Sender: TcxCustomGridTableItem;
+      ARecord: TcxCustomGridRecord; var AText: string);
     procedure FormCreate(Sender: TObject);
     procedure btnNuevoClick(Sender: TObject);
     procedure btnGrabarClick(Sender: TObject);
@@ -330,6 +333,8 @@ type
     procedure ActualizarPresupuestoCaja(const AEmpresa, ASerie,
       ANumero: string);
   protected
+    procedure CancelarPresupuesto(Sender: TObject);
+    procedure NotificarGuardado; override;
     procedure PrepararGuardado; override;
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
     function LineasCancelables: TDataSet; override;
@@ -1024,6 +1029,8 @@ begin
       MostrarColumnasAtributoGlobalesAlb;
     end;
   end;
+  if DetectarModoColumnasSku(Cfg) <> mcsTallasInline then
+    ReservarTitulosDesglose(tvLineasAlbaran, ScaleValue(24));
   // El rótulo de líneas cambia con el modo: se renumera para Alt+número.
   NumerarPestanasAtajo(pcAlbaran);
     end;
@@ -1198,6 +1205,8 @@ end;
 procedure TfrmMtoPresupuestos.AplicarEtiquetas;
 begin
   inherited;
+  if FColsModoConstruido and (FModoEntradaSel in [mcsAuto, mcsSku]) then
+    ReservarTitulosDesglose(tvLineasAlbaran, ScaleValue(24));
   // La traducción repone el título del DFM (&5_Observaciones).
   NumerarPestanasAtajo(pcAlbaran);
 end;
@@ -1234,7 +1243,7 @@ begin
   ConfigurarBotonBusquedaDesplegable(btnCODIGO_EMP_PRE,
     btnCODIGO_EMP_PREPropertiesButtonClick);
   VincularAlmacenCabecera(cbbCODIGO_ALM_PRE, btnCODIGO_EMP_PRE,
-    dmmPresupuestos.CrearListaAlmacenesCabecera);
+    dmmPresupuestos.dsAlmacenesAlb);
   cbbTarifaAlbaran.Properties.ListSource := dmmPresupuestos.dsTarifas;
   DesactivarEnterAsTabEnCombo(cbbCODIGO_ALM_PRE);
   DesactivarEnterAsTabEnCombo(cbbTarifaAlbaran);
@@ -1373,6 +1382,7 @@ var
   stFact: TcxStyle;
 begin
   inherited;
+  btnCancelar.OnClick := CancelarPresupuesto;
   FModoEntradaSel := mcsAuto;
   FColsModoConstruido := False;
   VincularCantidadGrid(
@@ -1415,6 +1425,22 @@ begin
                  [sLineasSinSku]),
                  mtWarning, [mbYes, mbNo], 0) = mrYes) then
     inherited;
+end;
+
+procedure TfrmMtoPresupuestos.CancelarPresupuesto(Sender: TObject);
+begin
+  if dmmPresupuestos.HayLineasGrabadasSinAvisar then
+  begin
+    MessageDlg_fza(SAvisoLineasPresupuestoGrabadas, mtWarning, [mbOK], 0);
+    dmmPresupuestos.ReconocerLineasGrabadas;
+  end;
+  inherited btnCancelarClick(Sender);
+end;
+
+procedure TfrmMtoPresupuestos.NotificarGuardado;
+begin
+  dmmPresupuestos.ReconocerLineasGrabadas;
+  inherited;
 end;
 
 procedure TfrmMtoPresupuestos.PrepararGuardado;
@@ -1864,7 +1890,10 @@ var
 begin
   if PuedeAccionMto(apmModificar) then
   begin
-    if DestinoConvertidoPresupuesto(eDestino) then
+    if SameText(dmmPresupuestos.unqryTablaG.FieldByName(
+      'ESTADO_PRE').AsString, 'RECHAZADO') then
+      ShowMessage_fza(SErrorConvertirPresupuestoRechazado)
+    else if DestinoConvertidoPresupuesto(eDestino) then
     begin
       oResultado := dmmPresupuestos.Convertir(eDestino);
       MostrarResultadoConversion(oResultado);
@@ -1956,6 +1985,21 @@ function TipoContadorDestinoPresupuesto(
 begin
   Result := CrearConfiguracionDocumento(TipoDestinoPresupuesto(ADestino),
     sdVenta).TipoContador;
+end;
+
+procedure TfrmMtoPresupuestos.TipoDestinoGetDisplayText(
+  Sender: TcxCustomGridTableItem; ARecord: TcxCustomGridRecord;
+  var AText: string);
+var
+  Destino: TDestinoPresupuesto;
+begin
+  if AText <> '' then
+    for Destino := Low(TDestinoPresupuesto) to High(TDestinoPresupuesto) do
+      if SameText(AText, TipoContadorDestinoPresupuesto(Destino)) then
+      begin
+        AText := NombreDestinoPresupuesto(Destino);
+        Break;
+      end;
 end;
 
 // Dialogo comun con los destinos que el usuario puede crear. Propone el
@@ -2094,7 +2138,8 @@ begin
       dmmPresupuestos.unqryTablaG.FieldByName('CODIGO_CLI_PRE').AsString,
       dmmPresupuestos.unqryTablaG.FieldByName('CODIGO_EMP_PRE').AsString,
       dmmPresupuestos.unqryTablaG.FieldByName('SERIE_PRE').AsString,
-      dmmPresupuestos.unqryTablaG.FieldByName('NUMERO_PRE').AsString)
+      dmmPresupuestos.unqryTablaG.FieldByName('NUMERO_PRE').AsString,
+      dmmPresupuestos.unqryTablaG.FieldByName('CODIGO_ALM_PRE').AsString)
     then
     begin
       if rResultado.LineasNoVolcadas = 0 then

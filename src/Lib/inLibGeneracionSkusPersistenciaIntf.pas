@@ -27,6 +27,7 @@ type
   TValorAtributoSku = record
     Id: Integer;
     Nombre: string;
+    Orden: Integer;
   end;
 
   // Valor de un conjunto (tallaje, paleta...) con el orden que tiene en él.

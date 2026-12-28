@@ -278,6 +278,8 @@ type
     procedure MostrarDescuentoLineal(ABruto, ADescuento,
                                      ATotal: Currency);
     procedure RotularOrigenDescuento;
+    function SeriesEmision(const ASubtipo: string;
+      AFecha: TDateTime): TSeriesFaseCobro;
     procedure CargarComboSeries;
     procedure AjustarFormatoEditorActivo;
     procedure ActualizarInterfaz;
@@ -590,25 +592,28 @@ begin
   Result.DatosCobro := FDatosCobro;
 end;
 
-procedure TfrmMtoCajaFaseCobro.CargarComboSeries;
+function TfrmMtoCajaFaseCobro.SeriesEmision(const ASubtipo: string;
+  AFecha: TDateTime): TSeriesFaseCobro;
 var
   Solicitud: TSolicitudSeriesFaseCobro;
-  Series: TSeriesFaseCobro;
-  sSerie: string;
 begin
   Solicitud.CodigoEmpresa := FEmpresaEmisora;
   Solicitud.CodigoAlmacen := FAlmacenEmision;
   Solicitud.CodigoCaja := FCajaEmision;
-  Solicitud.Fecha := FFecha;
+  Solicitud.Fecha := Trunc(AFecha);
+  Solicitud.Subtipo := ASubtipo;
+  Result := FRepositorioPersistencia.ListarSeries(Solicitud);
+end;
+
+procedure TfrmMtoCajaFaseCobro.CargarComboSeries;
+var
+  Series: TSeriesFaseCobro;
+  sSerie: string;
+begin
   if FRectificaA <> '' then
-  begin
-    Solicitud.Subtipo := 'RECTIFICATIVA';
-  end
+    Series := SeriesEmision('RECTIFICATIVA', FFecha)
   else
-  begin
-    Solicitud.Subtipo := 'SIMPLIFICADA';
-  end;
-  Series := FRepositorioPersistencia.ListarSeries(Solicitud);
+    Series := SeriesEmision('SIMPLIFICADA', FFecha);
   cbbSERIE_FAC.Properties.Items.BeginUpdate;
   try
     cbbSERIE_FAC.Properties.Items.Clear;
@@ -671,6 +676,7 @@ const
 // El diálogo propone la serie normal de la empresa emisora.
 function SolicitarSerieFechaFacturaCaja(AOwner: TComponent;
   AConexion: TUniConnection; const AEmpresa, AAlmacen: string;
+  AFecha: TDateTime; const AListar: TListarSeriesOpcionesDocumento;
   out AOpciones: TOpcionesDocumento): Boolean;
 var
   oConfig: TConfiguracionOpcionesDocumento;
@@ -685,7 +691,8 @@ begin
   oConfig.Propuesta.Empresa := AEmpresa;
   oConfig.Propuesta.Almacen := AAlmacen;
   oConfig.Propuesta.Tipo := 'FC';
-  oConfig.Propuesta.Fecha := Date;
+  oConfig.Propuesta.Fecha := Trunc(AFecha);
+  oConfig.ListarSeriesPermitidas := AListar;
   oConfig.Visibles := [codEmpresa, codSerie, codFecha];
   oConfig.Fijos := [codEmpresa];
   oConfig.SerieSoloLista := True;
@@ -746,7 +753,11 @@ var
   oDatos: TOpcionesDocumento;
 begin
   Result := SolicitarSerieFechaFacturaCaja(Self, ConexionPrincipal,
-    FEmpresaEmisora, FAlmacenEmision, oDatos);
+    FEmpresaEmisora, FAlmacenEmision, FFecha,
+    function(Fecha: TDateTime): TArray<string>
+    begin
+      Result := SeriesEmision(TIPO_FACTURA_COMPLETA_CAJA, Fecha);
+    end, oDatos);
   if Result then
     Result := SerieAdmiteFecha(oDatos.Serie, oDatos.Fecha, 'NORMAL');
   if Result then
@@ -927,10 +938,9 @@ begin
       oConfig.Fijos := [codEmpresa, codFecha];
       oConfig.SerieSoloLista := True;
       oConfig.ListarSeriesPermitidas :=
-        function: TArray<string>
+        function(Fecha: TDateTime): TArray<string>
         begin
-          Result := ListarSeriesEmisionCaja(ConexionPrincipal,
-            FEmpresaEmisora, FAlmacenEmision, ASubtipo, AFecha);
+          Result := SeriesEmision(ASubtipo, Fecha);
         end;
       oConfig.Validar :=
         function(const AOpciones: TOpcionesDocumento;
@@ -1414,12 +1424,27 @@ var
   iCampo: Integer;
   oCampoDestino, oCampoAtajo: TField;
   Tecla: string;
+
+  procedure ReservarCabecera(Columna: TcxGridDBColumn);
+  var
+    Estilo: TcxViewParams;
+  begin
+    Columna.Styles.GetHeaderParams(Estilo);
+    Columna.MinWidth := cxTextWidth(Estilo.Font, Columna.Caption) +
+      ScaleValue(28);
+  end;
+
 begin
   FAtajosCobro := nil;
   Resultado := FRepositorioPersistencia.ConsultarFormasPago;
   oFormasPago := Resultado.DataSet;
   oCampoAtajo := oFormasPago.FindField('ATAJO_COBRO_CFP');
   dbmAtajoCobro.Visible := Assigned(oCampoAtajo);
+  // El ajuste automático reparte el resto del espacio entre las tres.
+  ReservarCabecera(dbmDescripcion);
+  ReservarCabecera(dbmImporte);
+  if dbmAtajoCobro.Visible then
+    ReservarCabecera(dbmAtajoCobro);
   if FMemTablePagos.Active then
   begin
     FMemTablePagos.Close;

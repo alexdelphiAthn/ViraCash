@@ -402,6 +402,7 @@ begin
     frxrprt1.OnBeforePrint := ReportBeforePrint;
     frxrprt1.OnAfterPrint := ReportAfterPrint;
     AnularGrupoFamiliaBalance(frxrprt1);
+    FormatearVentasBalance(frxrprt1);
     // Precarga de fotos a nivel artículo en UNA consulta (evita el N+1).
     PrecargarFotosArticulos;
   end;

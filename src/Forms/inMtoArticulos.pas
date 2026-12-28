@@ -420,6 +420,8 @@ type
     procedure btnExportarTarifaClick(Sender: TObject);
     procedure btnExportarProveedorClick(Sender: TObject);
     procedure btnIraTarifaClick(Sender: TObject);
+    procedure ValidarPorcentajeTarifa(Sender: TObject;
+      var DisplayValue: Variant; var ErrorText: TCaption; var Error: Boolean);
     procedure dbcTarifasPORCEN_DTO_TARIFAPropertiesEditValueChanged(
       Sender: TObject);
     procedure dbcTarifasPRECIOSALIDAPropertiesEditValueChanged(
@@ -559,6 +561,7 @@ type
     FPuedeCambiarMarcaWeb: Boolean;
     FActualizandoFamiliaDesdeArbol: Boolean;
     FCodigoRutaFamilia: string;
+    FAltaParaLista: string;
     FMiniaturaFoto: TMiniaturaFotoMto;
     // F-LOTEC-011: grupo «Trazabilidad» de la pestaña General.
     FTrazabilidadFicha: TFichaTrazabilidadArticuloVcl;
@@ -952,8 +955,38 @@ begin
 end;
 
 procedure TfrmMtoArticulos.tsListaShow(Sender: TObject);
+var
+  Controlador: TcxDBDataController;
+  Fila, Registro: Integer;
+  Codigo: string;
 begin
+  Codigo := FAltaParaLista;
+  FAltaParaLista := '';
   RefrescarListaSinCambios;
+  Controlador := cxGrdDBTabPrin.DataController;
+  if (Codigo <> '') and Assigned(Controlador.DataSet) and
+     (Controlador.DataSet.State = dsBrowse) then
+  begin
+    // Tras recargar, la primera fila del dataset puede estar filtrada.
+    Fila := 0;
+    while (Fila < Controlador.RowCount) and (Codigo <> '') do
+    begin
+      Registro := Controlador.GetRowInfo(Fila).RecordIndex;
+      if (Controlador.GetRowInfo(Fila).DataRowIndex >= 0) and
+         (Registro >= 0) and SameText(Codigo,
+           VarToStr(Controlador.Values[Registro,
+             cxgrdbclmnGrdDBTabPrinCODIGO_ARTICULO.Index])) then
+      begin
+        Controlador.FocusedRowIndex := Fila;
+        Codigo := '';
+      end;
+      Inc(Fila);
+    end;
+    PrepararFichaDesdeListaFiltrada;
+    if Assigned(FMiniaturaFoto) then
+      FMiniaturaFoto.Actualizar;
+    RefrescarFotoArticulo;
+  end;
 end;
 
 procedure TfrmMtoArticulos.TipoVariacionEditValueChanged(Sender: TObject);
@@ -1447,7 +1480,9 @@ procedure TfrmMtoArticulos.btnGrabarClick(Sender: TObject);
 var
   Resultado: TResultadoGuardadoArticulo;
   bReintentar: Boolean;
+  CodigoAlta: string;
 begin
+  CodigoAlta := '';
   bReintentar := False;
   if dmmArticulos.unqryTablaG.State in [dsInsert, dsEdit] then
   begin
@@ -1462,6 +1497,9 @@ begin
     txtDESCRIPCION_ARTICULO.PostEditValue;
     cbbFamilia.PostEditValue;
     txtOrdenArticulo.PostEditValue;
+    if dmmArticulos.unqryTablaG.State = dsInsert then
+      CodigoAlta := dmmArticulos.unqryTablaG.
+        FieldByName('CODIGO_ART_ART').AsString;
   end;
   try
     FGuardandoBasicos := True;
@@ -1504,6 +1542,8 @@ begin
       begin
         FPresAtributos.GuardarCambios;
         inherited;
+        if CodigoAlta <> '' then
+          FAltaParaLista := CodigoAlta;
       end;
     except
       on E: ECodigoArticuloDuplicado do
@@ -2699,6 +2739,15 @@ procedure
 begin
   inherited;
   BuscarProveedores;
+end;
+
+procedure TfrmMtoArticulos.ValidarPorcentajeTarifa(Sender: TObject;
+  var DisplayValue: Variant; var ErrorText: TCaption; var Error: Boolean);
+begin
+  if not Error and (Sender is TcxCustomEdit) and
+     (TcxCustomEdit(Sender).EditModified or
+      TcxCustomEdit(Sender).ModifiedAfterEnter) then
+    FPresTarifas.ValidarPorcentajeRepetido(DisplayValue);
 end;
 
 procedure TfrmMtoArticulos.

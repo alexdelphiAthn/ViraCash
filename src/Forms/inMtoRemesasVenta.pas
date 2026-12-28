@@ -127,6 +127,10 @@ type
       AButtonIndex: Integer; var ADone: Boolean);
     function CuentasClientesCompletas: Boolean;
     function BancoRemesaAsignado: Boolean;
+    function AsignarBancoElegido(const ACodigo: string;
+      AInformar: Boolean): Boolean;
+    function PrepararBancoSepa: Boolean;
+    function ConfirmarCobro(AFecha: TDateTime): Boolean;
     function PedirFechaCobroRemesa(
       AInformar: Boolean = True): Boolean;
     procedure PrepararCobroDomiciliado(AFormulario: TfrmModalRegistrarPago);
@@ -416,6 +420,14 @@ begin
   end;
 end;
 
+function TfrmMtoRemesasVenta.ConfirmarCobro(AFecha: TDateTime): Boolean;
+begin
+  Result := Trunc(AFecha) <= Date;
+  if not Result then
+    Result := MessageDlg_fza(Self, Format(SPreguntaCobroRemesaFuturo,
+      [DateToStr(AFecha)]), mtWarning, [mbYes, mbNo], 0, mbNo) = mrYes;
+end;
+
 procedure TfrmMtoRemesasVenta.btnCobrarEfectoClick(Sender: TObject);
 var
   frm: TfrmModalRegistrarPago;
@@ -445,7 +457,7 @@ begin
         frm.SetDatos(Format(STextoEfectoPendienteRemesaVenta,
           [q.FieldByName('NUMERO_EFV').AsInteger, fPend]), fPend);
         PrepararCobroDomiciliado(frm);
-        if frm.ShowModal = mrOk then
+        if (frm.ShowModal = mrOk) and ConfirmarCobro(frm.Fecha) then
         begin
           iRes := dmmRemesasVenta.RegistrarCobroEfectoActual(frm.Fecha,
             frm.Importe, frm.Tipo, frm.Referencia);
@@ -497,7 +509,7 @@ begin
       try
         frm.SetDatos(Format(STextoRemesaVentaPendiente, [fPend]), fPend);
         PrepararCobroDomiciliado(frm);
-        if frm.ShowModal = mrOk then
+        if (frm.ShowModal = mrOk) and ConfirmarCobro(frm.Fecha) then
         begin
           iRes := dmmRemesasVenta.RegistrarCobroRemesa(frm.Fecha,
             frm.Importe, frm.Tipo, frm.Referencia);
@@ -515,31 +527,80 @@ begin
   end;
 end;
 
-procedure TfrmMtoRemesasVenta.btnAsignarBancoClick(Sender: TObject);
+function TfrmMtoRemesasVenta.AsignarBancoElegido(const ACodigo: string;
+  AInformar: Boolean): Boolean;
 var
-  sCodigo: string;
+  Bancos: TDataSet;
+  Iban: string;
 begin
-  inherited;
+  Result := False;
+  Bancos := dmmRemesasVenta.unqryBancosEmpresa;
   if not RemesaSeleccionada then
     ShowMessage_fza(SErrorRemesaVentaNoSeleccionada)
+  else if (ACodigo = '') or not Bancos.Active or
+          not Bancos.Locate('CODIGO_EMPBAN', ACodigo, []) then
+    ShowMessage_fza(SErrorBancoCobroNoSeleccionado)
   else
   begin
-    sCodigo := VarToStr(cbbBancoCobroRemesa.EditValue);
-    if sCodigo = '' then
-      ShowMessage_fza(SErrorBancoCobroNoSeleccionado)
-    else if dmmRemesasVenta.unqryBancosEmpresa.Locate(
-      'CODIGO_EMPBAN', sCodigo, []) and
-      (Trim(dmmRemesasVenta.unqryBancosEmpresa.
-        FieldByName('IBAN_EMPBAN').AsString) = '') then
+    Iban := Trim(Bancos.FieldByName('IBAN_EMPBAN').AsString);
+    if Iban = '' then
       MessageDlg_fza(SAvisoBancoCobroSinIban, mtWarning, [mbOK], 0)
-    else if dmmRemesasVenta.AsignarBancoRemesa(sCodigo) then
+    else if not AInformar and SameText(Iban, Trim(
+      dmmRemesasVenta.unqryTablaG.FieldByName('IBAN_REMV').AsString)) then
+      Result := True
+    else if dmmRemesasVenta.AsignarBancoRemesa(ACodigo) then
     begin
-      ShowMessage_fza(SInfoBancoCobroRemesaAsignado);
+      Result := True;
+      if AInformar then
+        ShowMessage_fza(SInfoBancoCobroRemesaAsignado);
       ActualizarBancoCobro;
     end
     else
       ShowMessage_fza(SErrorAsignarBancoCobroRemesa);
   end;
+end;
+
+procedure TfrmMtoRemesasVenta.btnAsignarBancoClick(Sender: TObject);
+begin
+  inherited;
+  AsignarBancoElegido(VarToStr(cbbBancoCobroRemesa.EditValue), True);
+end;
+
+function TfrmMtoRemesasVenta.PrepararBancoSepa: Boolean;
+var
+  Cabecera: TDataSet;
+  Serie, Numero, Codigo, Iban: string;
+begin
+  Result := False;
+  if RemesaSeleccionada then
+  begin
+    // El refresco reconstruye el combo. Guardar la elección antes y
+    // comprobar que la remesa y su banco siguen siendo los mismos.
+    Cabecera := dmmRemesasVenta.unqryTablaG;
+    Serie := Cabecera.FieldByName('SERIE_REMV').AsString;
+    Numero := Cabecera.FieldByName('NUMERO_REMV').AsString;
+    Iban := Cabecera.FieldByName('IBAN_REMV').AsString;
+    Codigo := VarToStr(cbbBancoCobroRemesa.EditValue);
+    dmmRemesasVenta.RefrescarDatos;
+    if not RemesaSeleccionada or
+       (Cabecera.FieldByName('SERIE_REMV').AsString <> Serie) or
+       (Cabecera.FieldByName('NUMERO_REMV').AsString <> Numero) or
+       (Cabecera.FieldByName('IBAN_REMV').AsString <> Iban) then
+      ShowMessage_fza(SAvisoRemesaModificada)
+    else if not dmmRemesasVenta.Editable then
+      ShowMessage_fza(SErrorRemesaVentaNoEditable)
+    else if Codigo <> '' then
+    begin
+      cbbBancoCobroRemesa.EditValue := Codigo;
+      Result := AsignarBancoElegido(Codigo, False);
+    end
+    else if BancoRemesaAsignado then
+      Result := True
+    else
+      ShowMessage_fza(SErrorBancoCobroRemesaNoAsignado);
+  end
+  else
+    ShowMessage_fza(SErrorRemesaVentaNoSeleccionada);
 end;
 
 procedure TfrmMtoRemesasVenta.btnFechaCobroClick(Sender: TObject);
@@ -564,12 +625,13 @@ begin
     ShowMessage_fza(SErrorRemesaVentaNoSeleccionada)
   else
   begin
-    sFecha := FormatDateTime('dd/mm/yyyy', Date);
-    if not dmmRemesasVenta.unqryTablaG.FieldByName('FECHA_CARGO_REMV')
-       .IsNull then
-      sFecha := FormatDateTime('dd/mm/yyyy',
-        dmmRemesasVenta.unqryTablaG.FieldByName('FECHA_CARGO_REMV')
-          .AsDateTime);
+    dFecha := dmmRemesasVenta.unqryTablaG.FieldByName(
+      'FECHA_CARGO_REMV').AsDateTime;
+    if dFecha < Date then
+      dFecha := dmmRemesasVenta.UltimoVencimientoPendiente;
+    if dFecha < Date then
+      dFecha := Date;
+    sFecha := FormatDateTime('dd/mm/yyyy', dFecha);
     if InputQuery_fza(STituloFechaCobroRemesa, SSolicitudFechaCobroRemesa,
                       sFecha) then
     begin
@@ -635,17 +697,10 @@ var
   FechaCargo: TField;
   rDatosSepa: TDatosSepaRemesaVenta;
   sNombre: string;
+  Vencimiento: TDateTime;
 begin
   inherited;
-  if RemesaSeleccionada then
-    dmmRemesasVenta.RefrescarDatos;
-  if not RemesaSeleccionada then
-    ShowMessage_fza(SErrorRemesaVentaNoSeleccionada)
-  else if not dmmRemesasVenta.Editable then
-    ShowMessage_fza(SErrorRemesaVentaNoEditable)
-  else if not BancoRemesaAsignado then
-    ShowMessage_fza(SErrorBancoCobroRemesaNoAsignado)
-  else if CuentasClientesCompletas then
+  if PrepararBancoSepa and CuentasClientesCompletas then
   begin
     bSeguir := True;
     FechaCargo := dmmRemesasVenta.unqryTablaG.FieldByName('FECHA_CARGO_REMV');
@@ -653,6 +708,17 @@ begin
       ShowMessage_fza(SErrorFechaCargoSepaPasada);
     if FechaCargo.IsNull or (FechaCargo.AsDateTime < Date) then
       bSeguir := PedirFechaCobroRemesa(False);
+    if bSeguir then
+    begin
+      Vencimiento := dmmRemesasVenta.UltimoVencimientoPendiente;
+      // PedirFechaCobroRemesa puede reabrir el dataset y recrear los campos.
+      FechaCargo := dmmRemesasVenta.unqryTablaG.FieldByName(
+        'FECHA_CARGO_REMV');
+      if FechaCargo.AsDateTime < Vencimiento then
+        bSeguir := MessageDlg_fza(Self, Format(SPreguntaSepaAntesVencimiento,
+          [DateToStr(FechaCargo.AsDateTime), DateToStr(Vencimiento)]),
+          mtWarning, [mbYes, mbNo], 0, mbNo) = mrYes;
+    end;
     if bSeguir then
     begin
       if dmmRemesasVenta.PendienteRemesa <= 0.0001 then

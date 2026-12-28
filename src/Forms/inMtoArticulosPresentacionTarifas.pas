@@ -70,6 +70,7 @@ type
     function ValorEditado(ASender: TObject): string;
     function DescribirFilaMargen(const ACodigoArticulo, ACodigoUnidad,
       ADescripcionSku: string; AEsSkuExistente: Boolean): string;
+    procedure AplicarPorcentajeDto;
     procedure IncorporarSeleccionadas(ALista: TcxListView);
   public
     constructor Create(
@@ -84,6 +85,7 @@ type
       const ARepositorioMargen: IRepositorioMargen;
       AModoMargen: TModoMargenTarifa);
     function CaptionColumnaMargen: string;
+    procedure ValidarPorcentajeRepetido(const AValor: Variant);
     procedure RecalcularDesdePorcentajeDto(ASender: TObject);
     procedure RecalcularDesdePrecioFinal(ASender: TObject);
     procedure RecalcularDesdePrecioSalida(ASender: TObject);
@@ -282,20 +284,39 @@ begin
   Result := VarToStr((ASender as TcxCustomEdit).EditingValue);
 end;
 
+procedure TPresentadorTarifasArticulo.AplicarPorcentajeDto;
+var
+  dSalida, dFinal: Double;
+begin
+  dSalida := FTarifas.FieldByName('PRECIO_SALIDA_ARTTAR').AsFloat;
+  dFinal := PrecioConDescuentoTarifa(dSalida,
+    FTarifas.FieldByName('PORCENTAJE_DTO_ARTTAR').AsFloat);
+  FTarifas.FieldByName('PRECIO_FINAL_ARTTAR').AsFloat := dFinal;
+  FTarifas.FieldByName('PRECIO_DTO_ARTTAR').AsFloat :=
+    RoundTo(dSalida - dFinal, -6);
+end;
+
+procedure TPresentadorTarifasArticulo.ValidarPorcentajeRepetido(
+  const AValor: Variant);
+var
+  dPorcentaje: Double;
+begin
+  // Reescribir el mismo porcentaje no dispara OnEditValueChanged.
+  // Permite corregir también filas que ya se guardaron incoherentes.
+  if EnEdicion and TryStrToFloat(VarToStr(AValor), dPorcentaje) and
+     SameValue(dPorcentaje,
+       FTarifas.FieldByName('PORCENTAJE_DTO_ARTTAR').AsFloat, 1E-8) then
+    AplicarPorcentajeDto;
+end;
+
 procedure TPresentadorTarifasArticulo.RecalcularDesdePorcentajeDto(
   ASender: TObject);
 begin
   if EnEdicion then
   begin
-    FTarifas.FindField('PORCENTAJE_DTO_ARTTAR').AsString :=
+    FTarifas.FieldByName('PORCENTAJE_DTO_ARTTAR').AsString :=
       ValorEditado(ASender);
-    FTarifas.FindField('PRECIO_FINAL_ARTTAR').AsFloat :=
-      PrecioConDescuentoTarifa(
-        FTarifas.FindField('PRECIO_SALIDA_ARTTAR').AsFloat,
-        FTarifas.FindField('PORCENTAJE_DTO_ARTTAR').AsFloat);
-    FTarifas.FindField('PRECIO_DTO_ARTTAR').AsFloat := RoundTo(
-      FTarifas.FindField('PRECIO_SALIDA_ARTTAR').AsFloat -
-      FTarifas.FindField('PRECIO_FINAL_ARTTAR').AsFloat, -6);
+    AplicarPorcentajeDto;
   end;
 end;
 
@@ -333,14 +354,27 @@ end;
 
 procedure TPresentadorTarifasArticulo.RecalcularDesdePrecioSalida(
   ASender: TObject);
+var
+  dSalida, dImporte: Double;
 begin
   if EnEdicion then
   begin
-    FTarifas.FindField('PRECIO_SALIDA_ARTTAR').AsString :=
+    FTarifas.FieldByName('PRECIO_SALIDA_ARTTAR').AsString :=
       ValorEditado(ASender);
-    FTarifas.FindField('PRECIO_FINAL_ARTTAR').AsFloat :=
-      FTarifas.FindField('PRECIO_SALIDA_ARTTAR').AsFloat -
-      FTarifas.FindField('PRECIO_DTO_ARTTAR').AsFloat;
+    dImporte := FTarifas.FieldByName('PRECIO_DTO_ARTTAR').AsFloat;
+    if (FTarifas.FieldByName('PORCENTAJE_DTO_ARTTAR').AsFloat <> 0) or
+       (dImporte = 0) then
+      AplicarPorcentajeDto
+    else
+    begin
+      // Tarifas antiguas con descuento solo en importe.
+      dSalida := FTarifas.FieldByName('PRECIO_SALIDA_ARTTAR').AsFloat;
+      FTarifas.FieldByName('PRECIO_FINAL_ARTTAR').AsFloat :=
+        RoundTo(dSalida - dImporte, -6);
+      if dSalida > 0 then
+        FTarifas.FieldByName('PORCENTAJE_DTO_ARTTAR').AsFloat :=
+          RoundTo(dImporte / dSalida * 100, -6);
+    end;
   end;
 end;
 
@@ -616,10 +650,8 @@ procedure TPresentadorTarifasArticulo.AltaMasivaPrecios(
 var
   oModal: TfrmMtoModalAddPreciosTar;
   iCombinacion: Integer;
-  oListaTarifas: TStringList;
   oSkusSeleccionados, oTarifasSeleccionadas: TStringList;
   oCatalogoSkus: TOpcionesSkuTarifaArticulo;
-  oCatalogoTarifas: TArray<string>;
   oMarca: TBookmark;
   dPrecioPadre: Double;
   oVigencia: TVigenciaTarifa;
@@ -658,7 +690,6 @@ begin
   oModal := TfrmMtoModalAddPreciosTar.Create(APropietario);
   // Evitamos el caFree heredado para poder hacer Free manual.
   oModal.OnClose := nil;
-  oListaTarifas := TStringList.Create;
   oSkusSeleccionados := TStringList.Create;
   oTarifasSeleccionadas := TStringList.Create;
   try
@@ -675,10 +706,7 @@ begin
             SameText(sEjePivote, 'Talla')) then
       oModal.AsignarRotulosEjes(sEjeFila, sEjePivote);
     oModal.CargarSkus(oCatalogoSkus);
-    oCatalogoTarifas := FCatalogo.ListarTarifasActivas;
-    for iCombinacion := 0 to High(oCatalogoTarifas) do
-      oListaTarifas.Add(oCatalogoTarifas[iCombinacion]);
-    oModal.CargarTarifas(oListaTarifas);
+    oModal.CargarTarifas(FCatalogo.ListarTarifasActivas);
     repeat
       oModal.sFicha := 'N';
       oModal.ShowModal;
@@ -774,7 +802,6 @@ begin
   finally
     FreeAndNil(oSkusSeleccionados);
     FreeAndNil(oTarifasSeleccionadas);
-    FreeAndNil(oListaTarifas);
     FreeAndNil(oModal);
   end;
 end;

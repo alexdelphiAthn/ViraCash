@@ -443,18 +443,79 @@
             object tsUsosAlmacen: TcxTabSheet
               Caption = '&2_Usos Almac'#233'n'
               ImageIndex = 2
-              object lblAlmacenDestino: TcxLabel
-                Left = 29
-                Top = 105
-                Caption = 'Almac'#233'n Destino'
+              object lblCodigoPadre: TcxLabel
+                Left = 58
+                Top = 14
+                Caption = 'C'#243'digo Padre'
                 TabOrder = 0
                 Transparent = True
+              end
+              object cxdbtxtdtCODIGO_PADRE_ALM: TcxDBLookupComboBox
+                Left = 199
+                Top = 10
+                DataBinding.DataField = 'CODIGO_PADRE_ALM'
+                DataBinding.DataSource = dsTablaG
+                Properties.ClearKey = 46
+                Properties.DropDownListStyle = lsFixedList
+                Properties.DropDownRows = 15
+                Properties.DropDownAutoSize = True
+                Properties.KeyFieldNames = 'CODIGO_ALM_ALM'
+                Properties.ListColumns = <
+                  item
+                    Caption = 'C'#243'digo'
+                    Width = 110
+                    FieldName = 'CODIGO_ALM_ALM'
+                  end
+                  item
+                    Caption = 'Almac'#233'n'
+                    Width = 220
+                    FieldName = 'NOMBRE_ALM_ALM'
+                  end
+                  item
+                    Caption = 'Empresa'
+                    Width = 70
+                    FieldName = 'CODIGO_EMP_ALM'
+                  end
+                  item
+                    Caption = 'Tipo de uso'
+                    Width = 100
+                    FieldName = 'TIPO_USO_ALM'
+                  end
+                  item
+                    Caption = 'Activo'
+                    Width = 55
+                    FieldName = 'ESACTIVO_ALM'
+                  end>
+                TabOrder = 1
+                Width = 150
+              end
+              object lblTipoUso: TcxLabel
+                Left = 69
+                Top = 44
+                Caption = 'Tipo de Uso'
+                TabOrder = 2
+                Transparent = True
+              end
+              object cxdbtxtdtTIPO_USO_ALM: TcxDBComboBox
+                Left = 199
+                Top = 40
+                DataBinding.DataField = 'TIPO_USO_ALM'
+                DataBinding.DataSource = dsTablaG
+                Properties.DropDownListStyle = lsFixedList
+                Properties.Items.Strings = (
+                  'ESTANDAR'
+                  'TARAS'
+                  'TALLER'
+                  'DEP'#211'SITO'
+                  'TR'#193'NSITO')
+                TabOrder = 3
+                Width = 150
               end
               object lblAlmacenOrigen: TcxLabel
                 Left = 37
                 Top = 74
                 Caption = 'Almac'#233'n Origen'
-                TabOrder = 1
+                TabOrder = 4
                 Transparent = True
               end
               object cxdbtxtdtALMACEN_ORIGEN_ACTUAL_ALM: TcxDBLookupComboBox
@@ -493,91 +554,20 @@
                     Width = 55
                     FieldName = 'ESACTIVO_ALM'
                   end>
-                TabOrder = 2
+                TabOrder = 5
                 Width = 150
+              end
+              object lblAlmacenDestino: TcxLabel
+                Left = 29
+                Top = 105
+                Caption = 'Almac'#233'n Destino'
+                TabOrder = 6
+                Transparent = True
               end
               object cxdbtxtdtALMACEN_DESTINO_ACTUAL_ALM: TcxDBLookupComboBox
                 Left = 199
                 Top = 101
                 DataBinding.DataField = 'DESTINO_ACTUAL_ALM'
-                DataBinding.DataSource = dsTablaG
-                Properties.ClearKey = 46
-                Properties.DropDownListStyle = lsFixedList
-                Properties.DropDownRows = 15
-                Properties.DropDownAutoSize = True
-                Properties.KeyFieldNames = 'CODIGO_ALM_ALM'
-                Properties.ListColumns = <
-                  item
-                    Caption = 'C'#243'digo'
-                    Width = 110
-                    FieldName = 'CODIGO_ALM_ALM'
-                  end
-                  item
-                    Caption = 'Almac'#233'n'
-                    Width = 220
-                    FieldName = 'NOMBRE_ALM_ALM'
-                  end
-                  item
-                    Caption = 'Empresa'
-                    Width = 70
-                    FieldName = 'CODIGO_EMP_ALM'
-                  end
-                  item
-                    Caption = 'Tipo de uso'
-                    Width = 100
-                    FieldName = 'TIPO_USO_ALM'
-                  end
-                  item
-                    Caption = 'Activo'
-                    Width = 55
-                    FieldName = 'ESACTIVO_ALM'
-                  end>
-                TabOrder = 3
-                Width = 150
-              end
-              object lblAyudaUso: TcxLabel
-                Left = 24
-                Top = 172
-                AutoSize = False
-                Properties.WordWrap = True
-                TabOrder = 11
-                Transparent = True
-                Height = 138
-                Width = 730
-              end
-              object lblTipoUso: TcxLabel
-                Left = 69
-                Top = 44
-                Caption = 'Tipo de Uso'
-                TabOrder = 4
-                Transparent = True
-              end
-              object cxdbtxtdtTIPO_USO_ALM: TcxDBComboBox
-                Left = 199
-                Top = 40
-                DataBinding.DataField = 'TIPO_USO_ALM'
-                DataBinding.DataSource = dsTablaG
-                Properties.DropDownListStyle = lsFixedList
-                Properties.Items.Strings = (
-                  'ESTANDAR'
-                  'TARAS'
-                  'TALLER'
-                  'DEP'#211'SITO'
-                  'TR'#193'NSITO')
-                TabOrder = 5
-                Width = 150
-              end
-              object lblCodigoPadre: TcxLabel
-                Left = 58
-                Top = 14
-                Caption = 'C'#243'digo Padre'
-                TabOrder = 6
-                Transparent = True
-              end
-              object cxdbtxtdtCODIGO_PADRE_ALM: TcxDBLookupComboBox
-                Left = 199
-                Top = 10
-                DataBinding.DataField = 'CODIGO_PADRE_ALM'
                 DataBinding.DataSource = dsTablaG
                 Properties.ClearKey = 46
                 Properties.DropDownListStyle = lsFixedList
@@ -644,6 +634,16 @@
                 ShowHint = True
                 TabOrder = 10
                 Transparent = True
+              end
+              object lblAyudaUso: TcxLabel
+                Left = 24
+                Top = 172
+                AutoSize = False
+                Properties.WordWrap = True
+                TabOrder = 11
+                Transparent = True
+                Height = 138
+                Width = 730
               end
             end
             object tsAuditoria: TcxTabSheet

@@ -92,10 +92,12 @@ type
     AsignarAlmacen: Boolean;
     AsignarCantidad: Boolean;
     AsignarTotalUnidades: Boolean;
+    MantenerPrecio: Boolean;
   end;
 
   TResultadoAplicacionArticuloCompra = record
     Aplicado: Boolean;
+    SkuPropuesto, SkuOrigenPrecio: string;
     RequiereSku: Boolean;
     Mensaje: string;
     IdConjuntoPivote: Integer;
@@ -126,6 +128,8 @@ type
     function PrepararLinea(
       const AConfiguracion: TConfiguracionCamposArticuloCompra;
       out AActual: TLineaActualArticuloCompra): Boolean;
+    procedure RevisarPrecioAlbaran(var ALinea: TLineaArticuloCompra;
+      out ASkuOrigen: string);
     procedure AplicarLinea(
       const AConfiguracion: TConfiguracionCamposArticuloCompra;
       const ALinea: TLineaArticuloCompra);

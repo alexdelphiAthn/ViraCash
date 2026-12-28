@@ -359,7 +359,8 @@ uses
   cxGeometry, dxDPIAwareUtils,
   inLibMensajesVcl,
   inLibMsgArticulos,
-  inLibSelectorAtributoLinea, inLibLineaSku, inLibVariacionesRotulos;
+  inLibGeneracionSkus, inLibSelectorAtributoLinea, inLibLineaSku,
+  inLibVariacionesRotulos;
 
 const
   // Anchos a 96 ppp de las columnas de atributo. La de paleta (color) lleva
@@ -2062,16 +2063,24 @@ end;
 function TGridArticulosLineas.GenerarSku: string;
 var
   i, n: Integer;
-  sValor: string;
+  sValor, Literal: string;
 begin
   Result := FCds.FieldByName(FCampos.CodigoArt).AsString;
+  Literal := Result;
   n := FCds.FieldByName(FCampos.NumAtributos).AsInteger;
   for i := 1 to n do
   begin
     sValor := FCds.FieldByName(FCampos.AttrValor[i]).AsString;
     if sValor <> '' then
-      Result := Result + '/' + sValor;
+    begin
+      Literal := Literal + '/' + sValor;
+      Result := Result + '/' + NormalizarValorCodigoSku(sValor);
+    end;
   end;
+  // Conservar los códigos antiguos que sí llevan el valor literal.
+  if (Result <> Literal) and
+     (Length(FLookup.ObtenerAtributosDeSku(Literal)) > 0) then
+    Result := Literal;
 end;
 
 // Actualiza la variacion de la linea y sincroniza la visibilidad con el

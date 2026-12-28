@@ -60,6 +60,14 @@ type
     FechaCaducidad: TDate;
   end;
 
+  TPrecioDepositoCaja = record
+    Tarifa: string;
+    PrecioSalida: Currency;
+    PorcentajeDto: Double;
+    PrecioDto: Currency;
+    Informado: Boolean;
+  end;
+
   TDatosLineaFactura = record
     Linea:               string;
     Articulo:            string;
@@ -89,6 +97,7 @@ type
     AccionDeposito:      string;   // 'COBRAR', 'NUEVO_DEP', 'AUMENTAR_DEP', ...
     idDeposito:          string;
     PrecioOriginalDep:   Currency;
+    PrecioDeposito: TPrecioDepositoCaja;
     CantidadDeposito:    Double;
     AnticipoPrevio:      Currency;
     // F-LOTEC-015: lote o serie de la línea (0 = sin caducidad).
@@ -232,6 +241,7 @@ type
                                         AFechaOperacion: TDateTime;
                                         AEsApartado: Boolean;
                                         const AContacto: TContactoApartado;
+                                        const APrecio: TPrecioDepositoCaja;
                                         out IdGenerado: string;
                                         out ANumerosMovimiento:
                                           TArray<string>;
@@ -795,6 +805,15 @@ begin
     Result.PrecioOriginalDep   := FieldByName('PRECIO_ORIGINAL_DEP').AsCurrency;
     Result.CantidadDeposito    := FieldByName('CANTIDAD_DEPOSITO_DEP').AsFloat;
     Result.AnticipoPrevio      := FieldByName('ANTICIPO_PREVIO').AsCurrency;
+  Result.PrecioDeposito.Informado := not FieldByName(
+    'PRECIO_SALIDA_DEP').IsNull;
+  Result.PrecioDeposito.Tarifa := FieldByName('CODIGO_TAR_DEP').AsString;
+  Result.PrecioDeposito.PrecioSalida :=
+    FieldByName('PRECIO_SALIDA_DEP').AsCurrency;
+  Result.PrecioDeposito.PorcentajeDto :=
+    FieldByName('PORCENTAJE_DTO_DEP').AsFloat;
+  Result.PrecioDeposito.PrecioDto :=
+    FieldByName('PRECIO_DTO_DEP').AsCurrency;
   Result.IdDeposito          := FieldByName('ID_DEPOSITO_DEP').AsString;
   Result.Lote := Trim(FieldByName('LOTE_FACLIN').AsString);
   Result.FechaCaducidad := 0;
@@ -813,7 +832,8 @@ const
     '       d.CODIGO_ART_DEP, ' +
     '       d.CODIGO_UNIDAD_DEP, d.LOTE_DEP, d.FECHA_CADUCIDAD_DEP, ' +
     '       d.CANTIDAD_PENDIENTE_DEP, ' +
-    '       d.PRECIO_VENTA_DEP, ' +
+    '       d.PRECIO_VENTA_DEP, d.CODIGO_TAR_DEP, d.PRECIO_SALIDA_DEP, ' +
+    '       d.PORCENTAJE_DTO_DEP, d.PRECIO_DTO_DEP, ' +
     '       d.IMPORTE_ANTICIPO_DEP, ' +
     '       d.TIPO_IVA_DEP, ' +
     '       d.PORCENTAJE_IVA_DEP, ' +
@@ -959,6 +979,14 @@ begin
     dPrecioSinIva * dCantidadPendiente;
   ALineas.FieldByName('PRECIO_ORIGINAL_DEP').AsCurrency :=
     dPrecioOriginal;
+  ALineas.FieldByName('CODIGO_TAR_DEP').Value :=
+    AConsulta.FieldByName('CODIGO_TAR_DEP').Value;
+  ALineas.FieldByName('PRECIO_SALIDA_DEP').Value :=
+    AConsulta.FieldByName('PRECIO_SALIDA_DEP').Value;
+  ALineas.FieldByName('PORCENTAJE_DTO_DEP').Value :=
+    AConsulta.FieldByName('PORCENTAJE_DTO_DEP').Value;
+  ALineas.FieldByName('PRECIO_DTO_DEP').Value :=
+    AConsulta.FieldByName('PRECIO_DTO_DEP').Value;
   ALineas.FieldByName('ANTICIPO_PREVIO').AsCurrency :=
     AConsulta.FieldByName('IMPORTE_ANTICIPO_DEP').AsCurrency;
   ALineas.Post;
@@ -1428,6 +1456,20 @@ procedure EscribirLineaCobroParcial(
   const ALinea: TLineaCobroParcial);
 begin
   ALineas.Edit;
+  // La línea de anticipo sustituye los precios de la prenda. Guardar
+  // las condiciones antes de esa conversión, una sola vez por línea.
+  if (ALinea.AccionDeposito = 'NUEVO_DEP') and
+     ALineas.FieldByName('PRECIO_SALIDA_DEP').IsNull then
+  begin
+    ALineas.FieldByName('CODIGO_TAR_DEP').Value :=
+      ALineas.FieldByName('CODIGO_TAR_FACLIN').Value;
+    ALineas.FieldByName('PRECIO_SALIDA_DEP').Value :=
+      ALineas.FieldByName('PRECIO_SALIDA_FACLIN').Value;
+    ALineas.FieldByName('PORCENTAJE_DTO_DEP').Value :=
+      ALineas.FieldByName('PORCENTAJE_DTO_FACLIN').Value;
+    ALineas.FieldByName('PRECIO_DTO_DEP').Value :=
+      ALineas.FieldByName('PRECIO_DTO_FACLIN').Value;
+  end;
   ALineas.FieldByName('ACCION_DEPOSITO').AsString :=
     ALinea.AccionDeposito;
   ALineas.FieldByName('DESCRIPCION_ARTICULO_FACLIN').AsString :=
@@ -1664,6 +1706,8 @@ procedure TdmCajaOpe.CrearNuevoDepositoCliente(QryTrx: TUniQuery;
                                                AEsApartado: Boolean;
                                                const AContacto:
                                                  TContactoApartado;
+                                               const APrecio:
+                                                 TPrecioDepositoCaja;
                                                out IdGenerado: string;
                                                out ANumerosMovimiento:
                                                  TArray<string>;
@@ -1736,9 +1780,17 @@ begin
   else
     InsertarDepositoPrestamo(QryTrx.Connection, Deposito);
   QryTrx.SQL.Text := 'UPDATE fza_depositos_cliente SET LOTE_DEP=:LOTE,' +
+    'CODIGO_TAR_DEP=:TARIFA, PRECIO_SALIDA_DEP=:SALIDA, ' +
+    'PORCENTAJE_DTO_DEP=:PORCENTAJE, PRECIO_DTO_DEP=:DESCUENTO, ' +
     'FECHA_CADUCIDAD_DEP=:CADUCIDAD, FECHA_CREACION_DEP=:FECHA ' +
     'WHERE ID_DEPOSITO_DEP=:ID ' +
     'AND CODIGO_EMP_DEP=:EMP';
+  QryTrx.ParamByName('TARIFA').AsString := APrecio.Tarifa;
+  QryTrx.ParamByName('SALIDA').AsCurrency := APrecio.PrecioSalida;
+  if not APrecio.Informado then
+    QryTrx.ParamByName('SALIDA').Clear;
+  QryTrx.ParamByName('PORCENTAJE').AsFloat := APrecio.PorcentajeDto;
+  QryTrx.ParamByName('DESCUENTO').AsCurrency := APrecio.PrecioDto;
   QryTrx.ParamByName('ID').AsString := IdGenerado;
   QryTrx.ParamByName('EMP').AsString := AEmpresa;
   QryTrx.ParamByName('FECHA').AsDateTime :=
@@ -2533,8 +2585,9 @@ begin
       FAlmacen, AlmacenDeposito, CantidadNuevoDeposito(ALinea),
       ALinea.TipoIva, ALinea.PorcIva, ALinea.EsImpIncl,
       FCaja, FNumeroOperacion, FFechaOperacion,
-      FDatosCobro.EsApartado, FDatosCobro.ContactoApartado, sIdDeposito,
-      NumerosMovimiento, SameText(ALinea.TipoArticulo, 'ESTANDAR'),
+      FDatosCobro.EsApartado, FDatosCobro.ContactoApartado,
+      ALinea.PrecioDeposito, sIdDeposito, NumerosMovimiento,
+      SameText(ALinea.TipoArticulo, 'ESTANDAR'),
       ALinea.Lote, ALinea.FechaCaducidad);
     for iIndice := Low(NumerosMovimiento) to High(NumerosMovimiento) do
       RegistrarMovimientoCreado(NumerosMovimiento[iIndice]);
@@ -2627,7 +2680,9 @@ begin
   else
   begin
     Result := FAlmacen;
-    if (ALinea.Articulo = CODIGO_AJUSTE_PROMOCION_TPV) and
+    if ((ALinea.Articulo = CODIGO_AJUSTE_PROMOCION_TPV) or
+        ((ALinea.Articulo = 'ACUENTA') and (ALinea.TotalCIva > 0) and
+         (FSerieOrigenDevolucion <> ''))) and
        (FTipoRectificativa <> trcSustitutiva) then
     begin
       FTotalDevolucionesNormales :=
@@ -2733,6 +2788,17 @@ var
   bConservarLote: Boolean;
 begin
   LineaFactura := ALinea;
+  // El TPV valida y cobra el neto pactado. Solo la línea de factura
+  // recupera los datos de la rebaja, sin volver a descontarla.
+  if (ALinea.VieneDeDeposito = 'S') and
+     (ALinea.AccionDeposito = 'COBRAR') and
+     ALinea.PrecioDeposito.Informado then
+  begin
+    LineaFactura.Tarifa := ALinea.PrecioDeposito.Tarifa;
+    LineaFactura.PrecioSalida := ALinea.PrecioDeposito.PrecioSalida;
+    LineaFactura.PorcDto := ALinea.PrecioDeposito.PorcentajeDto;
+    LineaFactura.PrecioDto := ALinea.PrecioDeposito.PrecioDto;
+  end;
   bRetornoDeposito := (ALinea.VieneDeDeposito = 'S') and
     (ALinea.Cantidad < 0);
   if (ALinea.TipoArticulo = 'ESTANDAR') and
@@ -4367,6 +4433,10 @@ begin
     Add('SALDO_CONSULTA_DEP', ftCurrency);
     Add('ID_DEPOSITO_DEP', ftString, 20);
     Add('PRECIO_ORIGINAL_DEP', ftCurrency);
+    Add('PRECIO_SALIDA_DEP', ftCurrency);
+    Add('CODIGO_TAR_DEP', ftString, 10);
+    Add('PORCENTAJE_DTO_DEP', ftFloat);
+    Add('PRECIO_DTO_DEP', ftCurrency);
     Add('ACCION_DEPOSITO', ftString, 15); // Valores: 'COBRAR' o 'CANCELAR'
     Add('ANTICIPO_PREVIO', ftCurrency);   // Memoria del dinero adelantado
     // Fecha y hora de la operacion del deposito (F2 cuenta cliente), ya

@@ -22,6 +22,8 @@ type
     EmpresaRestringida: string;
     AlmacenRestringido: string;
     CajaRestringida: string;
+    // Cero conserva todas las cajas para informes y administración.
+    FechaVenta: TDateTime;
   end;
 
   IResultadoCajasDefecto = interface

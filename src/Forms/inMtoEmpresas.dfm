@@ -1376,7 +1376,7 @@
                     object tvSeriesSERIE_TOKENIZADA_EMPSER: TcxGridDBColumn
                       Caption = 'Serie tokenizada'
                       DataBinding.FieldName = 'SERIE_TOKENIZADA_EMPSER'
-                      Width = 115
+                      Width = 150
                     end
                     object dbmSeriesTIPODOC_SERIE: TcxGridDBColumn
                       Caption = 'Tipo de documento'

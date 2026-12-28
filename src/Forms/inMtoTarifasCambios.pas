@@ -205,7 +205,8 @@ type
     function  PuedeAplicarTarifa: Boolean;
     function ComprobarPeriodosParaAplicar: Boolean;
     function  PuedeImportarExcel: Boolean;
-    function  GrabarCabeceraSiNecesario: Boolean;
+    function GrabarCabeceraSiNecesario(
+      AGrabarPeriodo: Boolean = True): Boolean;
     procedure cbbTipoAplicacionEditValueChanged(Sender: TObject);
     procedure dsTablaGDataChange(Sender: TObject; Field: TField);
     procedure btnCargarClick(Sender: TObject);
@@ -1110,8 +1111,10 @@ var
   sPregunta: string;
 begin
   if Assigned(dmmTarifasCambios) and PuedeAccionMtoVigente(apmModificar) and
-     GrabarCabeceraSiNecesario then
+     GrabarCabeceraSiNecesario(False) then
   begin
+    // Se puede quitar una etapa con fechas en conflicto. El modelo
+    // cancela su edición únicamente después de confirmar el borrado.
     Periodos := dmmTarifasCambios.unqryPeriodos;
     sPregunta := SPreguntaEliminarPeriodoTarifa;
     if Periodos.RecordCount = 1 then
@@ -1622,8 +1625,8 @@ begin
       AEntrada.CodigoSku, DateToStr(AEntrada.Fecha)]));
     // FZ-ISSUE-942: lo que diria la caja de la tarifa pedida.
     if AResultado.Aviso <> '' then
-      stLineas.Add(AResultado.Aviso);
-    if AResultado.EsTarifaSolicitadaDescartada then
+      stLineas.Add(AResultado.Aviso)
+    else if AResultado.EsTarifaSolicitadaDescartada then
       stLineas.Add(Format(SPruebaPrecioTarifaDescartada,
         [AEntrada.TarifaSolicitada, AResultado.TarifaTicket]));
     if AResultado.TarifaTicket = '' then
@@ -2151,13 +2154,14 @@ begin
   Result := PuedeAccionMtoVigente(apmInsertar) and PuedeAccionMto(apmModificar);
 end;
 
-function TfrmMtoTarifasCambios.GrabarCabeceraSiNecesario: Boolean;
+function TfrmMtoTarifasCambios.GrabarCabeceraSiNecesario(
+  AGrabarPeriodo: Boolean): Boolean;
 begin
   Result := True;
   if Assigned(dsTablaG.DataSet) and
      (dsTablaG.DataSet.State in [dsInsert, dsEdit]) then
     dsTablaG.DataSet.Post;
-  if Assigned(dmmTarifasCambios) and
+  if AGrabarPeriodo and Assigned(dmmTarifasCambios) and
      (dmmTarifasCambios.unqryPeriodos.State in dsEditModes) then
     dmmTarifasCambios.unqryPeriodos.Post;
   if (not Assigned(dsTablaG.DataSet)) or dsTablaG.DataSet.IsEmpty then
@@ -2194,8 +2198,10 @@ var
   iLineas  : Integer;
   Ids: TArray<Integer>;
 begin
-  if Assigned(dmmTarifasCambios) and PuedeAccionMtoVigente(apmModificar) and
-     GrabarCabeceraSiNecesario then
+  if Assigned(dmmTarifasCambios) and dmmTarifasCambios.SesionAplicada then
+    ShowMessage_fza(SErrorTarifasCambiosSesionAplicada)
+  else if Assigned(dmmTarifasCambios) and
+     PuedeAccionMtoVigente(apmModificar) and GrabarCabeceraSiNecesario then
   begin
     Ids := IdsLineasSeleccionadas;
     if Length(Ids) = 0 then

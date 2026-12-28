@@ -568,12 +568,17 @@ begin
   begin
     ReservarSitio(['GroupHeaderEmpresa', 'GroupHeaderLibro', 'MasterData1']);
     ReservarSitio(['GroupHeaderLibro', 'MasterData1']);
+    ReservarSitio(['HeaderResumen', 'GroupHeaderResumen', 'MasterData2',
+      'GroupFooterResumen']);
   end
   else if SameText(Component.Name, 'GroupFooterResumen') then
-    ReservarSitio(['GroupHeaderResumen', 'MasterData2']);
+    ReservarSitio(['GroupHeaderResumen', 'MasterData2',
+      'GroupFooterResumen']);
 end;
 
 procedure TfrmPrintLibrosIva.AfterReportLoaded;
+var
+  Grupo, Cabecera: TfrxComponent;
 
   procedure UnirTituloConTabla(const ANombre: string);
   var
@@ -602,6 +607,14 @@ begin
   else
     PonerLeyendaInforme(frxrprt1, 'MemoSinFacturas', '');
   PonerNotas;
+  // El resumen de un libro incluye todas sus tasas y el total.
+  // Si pasa a la página siguiente se repiten las columnas del resumen.
+  Grupo := frxrprt1.FindObject('GroupHeaderResumen');
+  if Grupo is TfrxGroupHeader then
+    TfrxGroupHeader(Grupo).KeepTogether := True;
+  Cabecera := frxrprt1.FindObject('HeaderResumen');
+  if Cabecera is TfrxHeader then
+    TfrxHeader(Cabecera).ReprintOnNewPage := True;
   UnirTituloConTabla('MasterData2');
   UnirTituloConTabla('MasterData3');
   frxrprt1.OnBeforePrint := ReportBeforePrintConQR;

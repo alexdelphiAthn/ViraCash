@@ -39,6 +39,7 @@ implementation
 
 uses
   System.SysUtils, inLibComprasImpuestos, inLibMsgCompras,
+  UniDataAlbaranesCompraMovimientosSql,
   UniDataImpuestosRepositorio, UniDataArticulosValidadorRepositorio,
   UniDataArticulosAtributosRepositorio, inLibColumnasSkuIntf, inLibLineaSku;
 
@@ -177,6 +178,8 @@ type
     function PrepararLinea(
       const AConfiguracion: TConfiguracionCamposArticuloCompra;
       out AActual: TLineaActualArticuloCompra): Boolean;
+    procedure RevisarPrecioAlbaran(var ALinea: TLineaArticuloCompra;
+      out ASkuOrigen: string);
     procedure AplicarLinea(
       const AConfiguracion: TConfiguracionCamposArticuloCompra;
       const ALinea: TLineaArticuloCompra);
@@ -568,6 +571,56 @@ begin
       oCampo := FLineas.FindField(AConfiguracion.CampoPrecioCompra);
       if oCampo <> nil then
         AActual.PrecioCompra := oCampo.AsFloat;
+    end;
+  end;
+end;
+
+// El proveedor y los SKU guardan el neto, ya descontada la cabecera.
+// Solo se repone el precio anterior a ese descuento si la propuesta
+// corresponde a la compra localizada. Las tarifas propias siguen mandando.
+procedure TPuertoLineaArticuloCompraUniDAC.RevisarPrecioAlbaran(
+  var ALinea: TLineaArticuloCompra; out ASkuOrigen: string);
+var
+  Consulta: TUniQuery;
+begin
+  ASkuOrigen := '';
+  if (FCabecera.FieldByName('PORCENTAJE_DTO_COMERCIAL_ALBC').AsFloat > 0)
+     or (FCabecera.FieldByName('TOTAL_DTO_COMERCIAL_ALBC').AsFloat > 0) then
+  begin
+    Consulta := TUniQuery.Create(nil);
+    try
+      Consulta.Connection := FConexion;
+      Consulta.SQL.Text :=
+        'SELECT L.CODIGO_UNIDAD_ALBCLIN AS SKU, ' +
+        'L.PRECIO_COMPRA_SIVA_ARTICULO_ALBCLIN * ' +
+        '(1 - IFNULL(L.PORCENTAJE_DTO_ALBCLIN,0) / 100) AS PRECIO, ' +
+        SQL_PRECIO_NETO_ALBARAN + ' AS NETO ' +
+        'FROM fza_albaranes_compra_lineas L ' +
+        'JOIN fza_albaranes_compra A ' +
+        'ON A.SERIE_ALBC = L.SERIE_ALBC_ALBCLIN ' +
+        'AND A.NUMERO_ALBC = L.NUMERO_ALBC_ALBCLIN ' +
+        'WHERE A.CODIGO_PRV_ALBC = :prv AND L.CODIGO_ART_ALBCLIN = :art ' +
+        'AND L.CANTIDAD_ALBCLIN > 0 ' +
+        'ORDER BY (L.CODIGO_UNIDAD_ALBCLIN = :sku) DESC, ' +
+        'A.FECHA_ALBC DESC, COALESCE(A.INSTANTE_MODIF,A.INSTANTE_ALTA) ' +
+        'DESC, A.INSTANTE_MOVIMIENTO_ALBC DESC, A.SERIE_ALBC DESC, ' +
+        'A.NUMERO_ALBC DESC, L.LINEA_ALBCLIN DESC LIMIT 1';
+      Consulta.ParamByName('prv').AsString :=
+        FCabecera.FieldByName('CODIGO_PRV_ALBC').AsString;
+      Consulta.ParamByName('art').AsString := ALinea.CodigoArticulo;
+      Consulta.ParamByName('sku').AsString := ALinea.CodigoSku;
+      Consulta.Open;
+      if not Consulta.IsEmpty and
+         (Abs(Consulta.FieldByName('NETO').AsFloat -
+           ALinea.PrecioCompra) < 0.0001) then
+      begin
+        ALinea.PrecioCompra := Consulta.FieldByName('PRECIO').AsFloat;
+        if (ALinea.CodigoSku <> '') and not SameText(ALinea.CodigoSku,
+           Consulta.FieldByName('SKU').AsString) then
+          ASkuOrigen := Consulta.FieldByName('SKU').AsString;
+      end;
+    finally
+      Consulta.Free;
     end;
   end;
 end;

@@ -66,6 +66,7 @@ type
     FCargando: Boolean;
     FUltimaSeriePropuesta: string;
     FEjercicioPropuesto: Word;
+    FFechaSeries: TDateTime;
     FLector: ILectorOpcionesDocumento;
     FConfiguracion: TConfiguracionOpcionesDocumento;
     // Códigos de cada elemento de los combos, por índice.
@@ -87,6 +88,7 @@ type
     procedure CargarTipos;
     procedure CargarFormasPago;
     procedure CargarSeries;
+    procedure ActualizarSeriesPorFecha;
     procedure ProponerSerie;
     procedure AplicarVisibles;
     procedure ColocarFila(AEtiqueta: TcxLabel;
@@ -449,7 +451,8 @@ begin
     cbbSerie.Properties.Items.Clear;
     if Assigned(FConfiguracion.ListarSeriesPermitidas) then
     begin
-      for sSerie in FConfiguracion.ListarSeriesPermitidas() do
+      FFechaSeries := Trunc(dteFecha.Date);
+      for sSerie in FConfiguracion.ListarSeriesPermitidas(FFechaSeries) do
         cbbSerie.Properties.Items.Add(sSerie);
     end
     else if TipoElegido(oTipo) then
@@ -477,7 +480,10 @@ begin
   sSerieAlmacen := '';
   SeriePreferente := '';
   Disponibles := cbbSerie.Properties.Items.ToStringArray;
-  if TipoElegido(oTipo) then
+  // El emisor ya ordenó las series vigentes. Una serie fija puede
+  // tener un prefijo de año distinto del año natural de la fecha.
+  if not Assigned(FConfiguracion.ListarSeriesPermitidas) and
+     TipoElegido(oTipo) then
   begin
     sSerieAlmacen := FLector.ObtenerSerieAlmacen(
       CodigoElegido(FEmpresas, cbbEmpresa), oTipo.TipoContador,
@@ -706,6 +712,7 @@ var
   oResultado: TResultadoValidacionOpcionesDocumento;
   sMensaje: string;
 begin
+  ActualizarSeriesPorFecha;
   oResultado := ValidarOpcionesDocumento(FConfiguracion, OpcionesElegidas,
     chkNumeroAutomatico.Checked);
   if oResultado.EsValido and FConfiguracion.SerieSoloLista and
@@ -771,10 +778,28 @@ begin
   ModalResult := mrCancel;
 end;
 
+procedure TfrmModalOpcionesDocumento.ActualizarSeriesPorFecha;
+var
+  Anterior: string;
+begin
+  if not FCargando and Assigned(FConfiguracion.ListarSeriesPermitidas) and
+     (dteFecha.Date > 0) and (Trunc(dteFecha.Date) <> FFechaSeries) then
+  begin
+    Anterior := Trim(cbbSerie.Text);
+    CargarSeries;
+    if not SameText(Anterior, FUltimaSeriePropuesta) and
+       (cbbSerie.Properties.Items.IndexOf(Anterior) >= 0) then
+      cbbSerie.Text := Anterior
+    else
+      ProponerSerie;
+  end;
+end;
+
 procedure TfrmModalOpcionesDocumento.FechaExit(Sender: TObject);
 var
   Tipo: TTipoOpcionesDocumento;
 begin
+  ActualizarSeriesPorFecha;
   if not FCargando and (FEjercicioPropuesto <> 0) and TipoElegido(Tipo) and
      MatchText(Tipo.TipoContador, ['AB', 'FP', 'PC', 'FC', 'IN']) and
      (dteFecha.Date > 0) and (YearOf(dteFecha.Date) <> FEjercicioPropuesto) and

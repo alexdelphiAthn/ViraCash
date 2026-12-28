@@ -55,6 +55,9 @@ resourcestring
   SCitaInstalacion = 'Fecha y hora de la cita:';
   SErrorMedidasCortina = 'Indique medidas mayores que cero y las ' +
     'instrucciones de acabado.';
+  SPreguntaCitaMedianoche =
+    'La cita figura a las 00:00. ¿Confirma que es a medianoche? ' +
+    'Elija No para indicar la hora.';
   SErrorCitaInstalacion = 'Indique la dirección y la fecha y hora de la cita.';
   SErrorClaseServicio = 'Seleccione una clase de servicio válida.';
   SErrorDetalleCortina = 'Aplique la actualización ' +
@@ -103,6 +106,8 @@ resourcestring
   SModalidadGarantia = 'Garantía';
   SModalidadPago = 'Pago del cliente';
   SModalidadCortesia = 'Cortesía';
+  SFasePendienteInstalar = 'Pendiente de instalar';
+  SColCitaInstalacion = 'Cita de instalación';
   SFaseReparacionRecibido = 'Recibido';
   SFaseReparacionPresupuesto = 'Presupuesto pendiente';
   SFaseReparacionRechazado = 'Presupuesto rechazado';

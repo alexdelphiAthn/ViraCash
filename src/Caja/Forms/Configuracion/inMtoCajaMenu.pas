@@ -663,6 +663,7 @@ var
   Nombre: string;
 begin
   Result := FAlmacen;
+  Solicitud := Default(TSolicitudCajasDefecto);
   Solicitud.EmpresaFiltro := FEmpresa;
   Solicitud.EmpresaRestringida := FEmpresa;
   Solicitud.AlmacenRestringido := FAlmacen;
@@ -738,7 +739,7 @@ begin
   end;
   frm := TfrmMtoModalCajDef.Create(
     Self,
-    FDependenciasInyeccion.CajasDefecto);
+    FDependenciasInyeccion.CajasDefecto, FFechaCaja);
   try
     // Cierra el cronometro SQL antes de entrar en el selector modal.
     CerrarMonitorSQLPendiente;

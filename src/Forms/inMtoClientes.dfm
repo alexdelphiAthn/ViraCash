@@ -776,8 +776,10 @@ inherited frmMtoClientes: TfrmMtoClientes
                   985
                   412)
                 object lblVentaMayor: TLabel
-                  Left = 504
+                  Left = 588
                   Top = 220
+                  Width = 303
+                  WordWrap = True
                   Caption = 'Venta al por mayor'#13#10 +
                     'Los pedidos toman la forma de pago y la tarifa ' +
                     'del cliente.'#13#10 +
@@ -791,7 +793,7 @@ inherited frmMtoClientes: TfrmMtoClientes
                   Anchors = [akLeft, akTop]
                   TabOrder = 0
                   Height = 570
-                  Width = 460
+                  Width = 544
                   object lblContacto: TcxLabel
                     Left = 94
                     Top = 23
@@ -1025,10 +1027,10 @@ inherited frmMtoClientes: TfrmMtoClientes
                     Properties.EditMask = ''
                     Properties.CharCase = ecUpperCase
                     TabOrder = 14
-                    Width = 151
+                    Width = 263
                   end
                   object btnValidar: TcxButton
-                    Left = 327
+                    Left = 439
                     Top = 297
                     Width = 80
                     Height = 27

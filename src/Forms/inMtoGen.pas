@@ -261,6 +261,7 @@ type
     // Elimina el registro actual cuando la pantalla ya ha preguntado.
     procedure EliminarRegistroConfirmado;
     function EditorDatosActivo: TcxCustomEdit;
+    function EditorBusquedaInicial: TcxTextEdit; virtual;
     procedure AplicarBusquedaLista(const ABusqueda: string); virtual;
     function PrepararFichaDesdeListaFiltrada: Boolean; virtual;
     function HayEdicionesPendientes: Boolean;
@@ -3475,7 +3476,7 @@ begin
   // lo pida con Ctrl+F.
   if Assigned(FAnfitrionMto) then
     FAnfitrionMto.VincularFotoMantenimiento(Self);
-  // Foco inicial en la busqueda global del Mto. Se difiere con ForceQueue
+  // Foco inicial en la búsqueda del Mto. Se difiere con ForceQueue
   // porque el Mto se acaba de embeber en su TcxTabSheet (inLibFormManager)
   // y la cadena de foco aun no esta asentada: un SetFocus sincrono aqui no
   // "pega" (por eso seguia desactivado en ResetForm). La carga async de la
@@ -3485,11 +3486,22 @@ begin
   TThread.ForceQueue(nil, EnfocarBusquedaDiferida);
 end;
 
+function TfrmMtoGen.EditorBusquedaInicial: TcxTextEdit;
+begin
+  Result := edtBusqGlobal;
+end;
+
 procedure TfrmMtoGen.EnfocarBusquedaDiferida;
+var
+  Editor: TcxTextEdit;
 begin
   if not (csDestroying in ComponentState) and
-     not (dsTablaG.State in dsEditModes) and edtBusqGlobal.CanFocus then
-    edtBusqGlobal.SetFocus;
+     not (dsTablaG.State in dsEditModes) then
+  begin
+    Editor := EditorBusquedaInicial;
+    if Assigned(Editor) and Editor.CanFocus then
+      Editor.SetFocus;
+  end;
 end;
 
 procedure TfrmMtoGen.pcPantallaPageChanging(Sender: TObject;

@@ -176,6 +176,7 @@ type
       write AsignarCompraDirecta;
     procedure GetCodigoAutoFacturaCompra;
     procedure CalcularTotalesFacturaCompra;
+    procedure ValidarDescarteLineaSinArticulo(ALinea: TDataSet);
     procedure RefrescarAlmacenes(const ACodigoEmpresa: string);
     // Cierra (CERRADA) o reabre (ABIERTA) la factura enfocada, que no debe
     // estar en edición. Las validaciones del cierre están en BeforePost
@@ -427,6 +428,19 @@ begin
     (Linea.FieldByName('PRECIO_COMPRA_SIVA_ARTICULO_FACCLIN').AsFloat
       <> 0) or
     (Linea.FieldByName('CANTIDAD_FACCLIN').AsFloat <> 1);
+end;
+
+procedure TdmFacturasCompra.ValidarDescarteLineaSinArticulo(
+  ALinea: TDataSet);
+begin
+  // El pivote de tallas usa un dataset auxiliar, no una línea FACCLIN.
+  if ALinea = unqryFacturasCompraLineas then
+  begin
+    TThread.RemoveQueuedEvents(CancelarLineaVaciaDiferida);
+    if LineaFacturaCompraConDatos(ALinea) then
+      raise ECampoObligatorioBBDD.Create('CODIGO_ART_FACCLIN',
+        SArticuloNecesarioFacturaCompra);
+  end;
 end;
 
 procedure TdmFacturasCompra.CancelarLineaVaciaDiferida;
@@ -1823,10 +1837,7 @@ begin
      (Trim(unqryFacturasCompraLineas.FieldByName(
              'CODIGO_UNIDAD_FACCLIN').AsString) = '') then
   begin
-    TThread.RemoveQueuedEvents(CancelarLineaVaciaDiferida);
-    if LineaFacturaCompraConDatos(DataSet) then
-      raise ECampoObligatorioBBDD.Create('CODIGO_ART_FACCLIN',
-        SArticuloNecesarioFacturaCompra);
+    ValidarDescarteLineaSinArticulo(DataSet);
     TThread.ForceQueue(nil, CancelarLineaVaciaDiferida);
     Abort;
   end;

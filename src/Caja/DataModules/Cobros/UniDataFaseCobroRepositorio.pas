@@ -20,6 +20,10 @@ function CrearRepositorioFaseCobroUniDAC(
   AConexion: TUniConnection
 ): IRepositorioFaseCobro;
 
+// Expresiones SQL internas de ubicación. Subtipo y fecha van parametrizados.
+function FiltroSerieFacturaCaja(
+  const AEmpresaSql, AAlmacenSql, ACajaSql: string): string;
+
 function FiltroAmbitoCanjeVale(
   const ARestriccion: TRestriccionCanjeVale): string;
 procedure AsignarAmbitoCanjeVale(AConsulta: TUniQuery;
@@ -42,7 +46,8 @@ function TieneRectificativaDiferenciasVigenteCaja(AConexion: TUniConnection;
 implementation
 
 uses
-  System.SysUtils, Data.DB, UniDataValoresAutomaticosRepositorio,
+  System.SysUtils, System.DateUtils, System.StrUtils, Data.DB,
+  inLibSerieTokenizada, UniDataValoresAutomaticosRepositorio,
   UniDataAlmacenesEmpresaRepositorio, inLibAlmacenesEmpresaPersistenciaIntf,
   inLibMsgCaja, inLibErroresBBDD, UniDataRectificativasSql;
 
@@ -87,7 +92,8 @@ begin
     AEmpresa, AAlmacenOrigen) <> '';
   AMensaje := '';
   if not Result then
-    AMensaje := Format(SErrorCreditoSinAlmacenDeposito, [AEmpresa]);
+    AMensaje := Format(SErrorCreditoSinAlmacenDeposito,
+      [AEmpresa, AAlmacenOrigen]);
 end;
 
 const
@@ -102,7 +108,7 @@ const
     '6, ''S'', ''N'', NOW(), :USUARIO, :USUARIO) ' +
     'ON DUPLICATE KEY UPDATE CON = fza_contadores.CON';
   SQL_BUSCAR_SERIE_CAJA =
-    'SELECT CODIGO_SERIE_EMPSER FROM vi_empresas_series ' +
+    'SELECT CODIGO_SERIE_EMPSER FROM fza_empresas_series ' +
     'WHERE CODIGO_EMP_EMPSER = :EMP AND EMPSER = :SERIE ' +
     'AND TIPO_DOC_EMPSER = ''FC'' AND SUBTIPO_EMPSER = :SUBTIPO ' +
     'AND (CODIGO_ALM_EMPSER = :ALM OR ' +
@@ -123,9 +129,129 @@ const
     'INSERT INTO fza_empresas_series (CODIGO_SERIE_EMPSER, ' +
     'CODIGO_EMP_EMPSER, CODIGO_ALM_EMPSER, CODIGO_CAJA_EMPSER, EMPSER, ' +
     'TIPO_DOC_EMPSER, SUBTIPO_EMPSER, FECHA_DESDE_EMPSER, ' +
+    'FECHA_HASTA_EMPSER, ESDEFECTO_EMPSER, ' +
     'INSTANTE_ALTA, INSTANTE_MODIF, USUARIO_ALTA, USUARIO_MODIF) ' +
     'VALUES (:CODIGO, :EMP, :ALM, :CAJA, :SERIE, ''FC'', :SUBTIPO, ' +
-    ':FECHA, NOW(), NOW(), :USUARIO, :USUARIO)';
+    ':FECHA, :HASTA, :DEFECTO, NOW(), NOW(), :USUARIO, :USUARIO)';
+
+function AmbitoSerieFacturaCaja(
+  const AEmpresaSql, AAlmacenSql, ACajaSql: string): string;
+begin
+  Result :=
+    'CODIGO_EMP_EMPSER = ' + AEmpresaSql + ' ' +
+    '   AND (CODIGO_ALM_EMPSER = ' + AAlmacenSql + ' ' +
+    '        OR IFNULL(CODIGO_ALM_EMPSER, '''') = '''') ' +
+    '   AND (CODIGO_CAJA_EMPSER = ' + ACajaSql + ' ' +
+    '        OR IFNULL(CODIGO_CAJA_EMPSER, '''') = '''') ' +
+    '   AND TIPO_DOC_EMPSER = ''FC'' ' +
+    '   AND SUBTIPO_EMPSER = :SUBTIPO ';
+end;
+
+function FiltroSerieFacturaCaja(
+  const AEmpresaSql, AAlmacenSql, ACajaSql: string): string;
+begin
+  Result := AmbitoSerieFacturaCaja(AEmpresaSql, AAlmacenSql, ACajaSql) +
+    '   AND (FECHA_DESDE_EMPSER <= :FECHA ' +
+    '        OR FECHA_DESDE_EMPSER IS NULL) ' +
+    '   AND (FECHA_HASTA_EMPSER >= :FECHA ' +
+    '        OR FECHA_HASTA_EMPSER IS NULL) ';
+end;
+
+// La fecha selecciona la fila vigente. Una plantilla no cambia la
+// numeración de una serie fija, aunque su nombre contenga otro año.
+procedure ConsultarSeriesCaja(AConexion: TUniConnection;
+  const Solicitud: TSolicitudSeriesFaseCobro;
+  out Series: TSeriesFaseCobro; const Elegida: string;
+  out Desde, Hasta: TDateTime);
+var
+  Consulta: TUniQuery;
+  Serie, Plantilla: string;
+  Vigente, Natural: Boolean;
+  Fecha, Inicio, Fin, FinAnterior, InicioSiguiente: TDateTime;
+begin
+  Fecha := DateOf(Solicitud.Fecha);
+  FinAnterior := 0;
+  InicioSiguiente := 0;
+  Desde := Fecha;
+  Hasta := 0;
+  Series := nil;
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := AConexion;
+    Consulta.SQL.Text :=
+      'SELECT EMPSER, SERIE_TOKENIZADA_EMPSER, FECHA_DESDE_EMPSER, ' +
+      'FECHA_HASTA_EMPSER, ESTOKENS_CALENDARIO_NATURAL_EMP, ' +
+      '((FECHA_DESDE_EMPSER IS NULL OR FECHA_DESDE_EMPSER <= :FECHA) ' +
+      'AND (FECHA_HASTA_EMPSER IS NULL OR FECHA_HASTA_EMPSER >= :FECHA)) ' +
+      'AS VIGENTE FROM fza_empresas_series JOIN fza_empresas ' +
+      'ON CODIGO_EMP_EMP = CODIGO_EMP_EMPSER WHERE ' +
+      AmbitoSerieFacturaCaja(':EMP', ':ALM', ':CAJA') +
+      'ORDER BY VIGENTE DESC, ' +
+      '(FECHA_DESDE_EMPSER IS NOT NULL OR FECHA_HASTA_EMPSER ' +
+      'IS NOT NULL) DESC, ESDEFECTO_EMPSER DESC, ' +
+      '(COALESCE(CODIGO_CAJA_EMPSER, '''') <> '''') DESC, ' +
+      '(COALESCE(CODIGO_ALM_EMPSER, '''') <> '''') DESC, ' +
+      'CASE WHEN FECHA_HASTA_EMPSER < :FECHA THEN ' +
+      'DATEDIFF(:FECHA, FECHA_HASTA_EMPSER) ELSE ' +
+      'ABS(DATEDIFF(:FECHA, FECHA_DESDE_EMPSER)) END, ' +
+      'EMPSER, CODIGO_SERIE_EMPSER';
+    Consulta.ParamByName('EMP').AsString := Solicitud.CodigoEmpresa;
+    Consulta.ParamByName('ALM').AsString := Solicitud.CodigoAlmacen;
+    Consulta.ParamByName('CAJA').AsString := Solicitud.CodigoCaja;
+    Consulta.ParamByName('SUBTIPO').AsString := Solicitud.Subtipo;
+    Consulta.ParamByName('FECHA').AsDate := Fecha;
+    Consulta.Open;
+    while not Consulta.Eof do
+    begin
+      Vigente := Consulta.FieldByName('VIGENTE').AsInteger <> 0;
+      Inicio := Consulta.FieldByName('FECHA_DESDE_EMPSER').AsDateTime;
+      Fin := Consulta.FieldByName('FECHA_HASTA_EMPSER').AsDateTime;
+      if (Fin < Fecha) and (Fin > FinAnterior) then
+        FinAnterior := Fin;
+      if (Inicio > Fecha) and
+         ((InicioSiguiente = 0) or (Inicio < InicioSiguiente)) then
+        InicioSiguiente := Inicio;
+      Natural := Consulta.FieldByName(
+        'ESTOKENS_CALENDARIO_NATURAL_EMP').AsString = 'S';
+      Plantilla := Trim(Consulta.FieldByName(
+        'SERIE_TOKENIZADA_EMPSER').AsString);
+      Serie := '';
+      // Si no hay fila vigente solo se reutiliza el patrón, nunca
+      // el número de serie de un periodo caducado o futuro.
+      if Natural and EsSerieTokenizadaValida(Plantilla) and
+         (Vigente or (Length(Series) = 0)) then
+      begin
+        Serie := ResolverSerieTokenizada(Plantilla, Fecha);
+        if SameText(Serie, Elegida) and (Hasta = 0) then
+        begin
+          PeriodoSerieTokenizada(Plantilla, Fecha, Desde, Hasta);
+          if Vigente then
+          begin
+            if Inicio > Desde then
+              Desde := Inicio;
+            if (Fin > 0) and (Fin < Hasta) then
+              Hasta := Fin;
+          end;
+        end;
+      end
+      else if Vigente then
+        Serie := Trim(Consulta.FieldByName('EMPSER').AsString);
+      if (Serie <> '') and (Serie <> '-') and not MatchText(Serie, Series) then
+        Series := Series + [Serie];
+      Consulta.Next;
+    end;
+    // Un alta por patrón tampoco debe invadir las vigencias vecinas.
+    if Hasta > 0 then
+    begin
+      if FinAnterior >= Desde then
+        Desde := FinAnterior + 1;
+      if (InicioSiguiente > 0) and (InicioSiguiente <= Hasta) then
+        Hasta := InicioSiguiente - 1;
+    end;
+  finally
+    Consulta.Free;
+  end;
+end;
 
 procedure AsegurarSerieFacturaCaja(AConexion: TUniConnection;
   const AEmpresa, AAlmacen, ACaja, ASerie, ASubtipo, AUsuario: string;
@@ -134,6 +260,9 @@ var
   Consulta: TUniQuery;
   CodigoSerie: string;
   InicioContador: Int64;
+  Solicitud: TSolicitudSeriesFaseCobro;
+  Series: TSeriesFaseCobro;
+  Desde, Hasta: TDateTime;
 
   procedure BuscarSerie(ABloquear: Boolean);
   begin
@@ -173,11 +302,17 @@ begin
     Consulta.ParamByName('INICIO').AsLargeInt := InicioContador;
     Consulta.Execute;
     BuscarSerie(AExigirExistente);
-    if Consulta.IsEmpty and AExigirExistente then
-      raise EValidacionBBDD.Create(SErrorSerieAuxiliarDevolucionCaja);
     if Consulta.IsEmpty then
     begin
       Consulta.Close;
+      Solicitud.CodigoEmpresa := AEmpresa;
+      Solicitud.CodigoAlmacen := AAlmacen;
+      Solicitud.CodigoCaja := ACaja;
+      Solicitud.Subtipo := ASubtipo;
+      Solicitud.Fecha := AFecha;
+      ConsultarSeriesCaja(AConexion, Solicitud, Series, ASerie, Desde, Hasta);
+      if AExigirExistente and not MatchText(ASerie, Series) then
+        raise EValidacionBBDD.Create(SErrorSerieAuxiliarDevolucionCaja);
       // Exclusivo antes del INSERT IGNORE del generador ES: evita dos
       // bloqueos compartidos que luego intenten ascender a exclusivos.
       Consulta.SQL.Text := SQL_BLOQUEAR_CONTADOR_SERIES;
@@ -197,7 +332,12 @@ begin
         Consulta.ParamByName('CAJA').AsString := ACaja;
         Consulta.ParamByName('SERIE').AsString := ASerie;
         Consulta.ParamByName('SUBTIPO').AsString := ASubtipo;
-        Consulta.ParamByName('FECHA').AsDateTime := Trunc(AFecha);
+        Consulta.ParamByName('FECHA').AsDate := Desde;
+        Consulta.ParamByName('HASTA').AsDate := Hasta;
+        if Hasta = 0 then
+          Consulta.ParamByName('HASTA').Clear;
+        // La serie concreta no sustituye al patrón por defecto.
+        Consulta.ParamByName('DEFECTO').AsString := IfThen(Hasta > 0, 'N', 'S');
         Consulta.ParamByName('USUARIO').AsString := AUsuario;
         Consulta.Execute;
       end;
@@ -275,50 +415,9 @@ function TRepositorioFaseCobroUniDAC.ListarSeries(
   const ASolicitud: TSolicitudSeriesFaseCobro
 ): TSeriesFaseCobro;
 var
-  oConsulta: TUniQuery;
-  iSerie: Integer;
+  Desde, Hasta: TDateTime;
 begin
-  SetLength(Result, 0);
-  oConsulta := TUniQuery.Create(nil);
-  try
-    oConsulta.Connection := FConexion;
-    oConsulta.SQL.Text :=
-      'SELECT EMPSER AS SERIE_CON ' +
-      '  FROM vi_empresas_series ' +
-      ' WHERE CODIGO_EMP_EMPSER = :EMPRESA ' +
-      '   AND (CODIGO_ALM_EMPSER = :ALMACEN ' +
-      '        OR IFNULL(CODIGO_ALM_EMPSER, '''') = '''') ' +
-      '   AND (CODIGO_CAJA_EMPSER = :CAJA ' +
-      '        OR IFNULL(CODIGO_CAJA_EMPSER, '''') = '''') ' +
-      '   AND TIPO_DOC_EMPSER = ''FC'' ' +
-      '   AND SUBTIPO_EMPSER = :SUBTIPO ' +
-      '   AND (FECHA_DESDE_EMPSER <= :FECHA ' +
-      '        OR FECHA_DESDE_EMPSER IS NULL) ' +
-      '   AND (FECHA_HASTA_EMPSER >= :FECHA ' +
-      '        OR FECHA_HASTA_EMPSER IS NULL) ' +
-      ' ORDER BY ESDEFECTO_EMPSER DESC, ' +
-      '   (COALESCE(CODIGO_CAJA_EMPSER, '''') <> '''') DESC, ' +
-      '   (COALESCE(CODIGO_ALM_EMPSER, '''') <> '''') DESC, ' +
-      '   EMPSER, CODIGO_SERIE_EMPSER';
-    oConsulta.ParamByName('EMPRESA').AsString :=
-      ASolicitud.CodigoEmpresa;
-    oConsulta.ParamByName('ALMACEN').AsString :=
-      ASolicitud.CodigoAlmacen;
-    oConsulta.ParamByName('CAJA').AsString := ASolicitud.CodigoCaja;
-    oConsulta.ParamByName('SUBTIPO').AsString := ASolicitud.Subtipo;
-    oConsulta.ParamByName('FECHA').AsDateTime := ASolicitud.Fecha;
-    oConsulta.Open;
-    SetLength(Result, oConsulta.RecordCount);
-    iSerie := 0;
-    while not oConsulta.Eof do
-    begin
-      Result[iSerie] := oConsulta.FieldByName('SERIE_CON').AsString;
-      Inc(iSerie);
-      oConsulta.Next;
-    end;
-  finally
-    FreeAndNil(oConsulta);
-  end;
+  ConsultarSeriesCaja(FConexion, ASolicitud, Result, '', Desde, Hasta);
 end;
 
 function TRepositorioFaseCobroUniDAC.ObtenerResumenNumeracion(

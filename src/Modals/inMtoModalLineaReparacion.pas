@@ -23,6 +23,15 @@ uses
   inMtoModalAceptCancel, inLibReparaciones, inLibReparacionesIntf;
 
 type
+  TImporteReparacion = class(TcxCurrencyEdit)
+  private
+    procedure SeleccionarCero(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
+    procedure SignoImporte(Sender: TObject; var Key: Char);
+  public
+    constructor Create(AOwner: TComponent); override;
+  end;
+
   TfrmModalLineaReparacion = class(TfrmModalAceptCancel)
   private
     FCatalogo: ICatalogoReparaciones;
@@ -128,10 +137,38 @@ function TfrmModalLineaReparacion.CrearImporte(const ARotulo: string;
   AFila: Integer): TcxCurrencyEdit;
 begin
   Result := CrearRotuloYEditor(ARotulo, AFila,
-    TcxCurrencyEdit.Create(Self)) as TcxCurrencyEdit;
+    TImporteReparacion.Create(Self)) as TcxCurrencyEdit;
   Result.Width := ScaleValue(120);
-  Result.Properties.DisplayFormat := ',0.00';
-  Result.Properties.DecimalPlaces := 2;
+end;
+
+constructor TImporteReparacion.Create(AOwner: TComponent);
+begin
+  inherited;
+  Properties.DisplayFormat := ',0.00';
+  Properties.DecimalPlaces := 2;
+  OnMouseUp := SeleccionarCero;
+  OnKeyPress := SignoImporte;
+end;
+
+procedure TImporteReparacion.SeleccionarCero(Sender: TObject;
+  Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+begin
+  // Un clic en el hueco deja el cursor tras el cero. Seleccionarlo
+  // antes de que la máscara filtre el primer carácter, incluso el signo.
+  if (Button = mbLeft) and (Shift = []) and (SelLength = 0) and
+     (Value = 0) then
+    SelectAll;
+end;
+
+procedure TImporteReparacion.SignoImporte(Sender: TObject; var Key: Char);
+begin
+  if Key = '-' then
+  begin
+    if Value = 0 then
+      SelectAll
+    else if SelLength = 0 then
+      SelStart := 0;
+  end;
 end;
 
 procedure TfrmModalLineaReparacion.CrearControles;

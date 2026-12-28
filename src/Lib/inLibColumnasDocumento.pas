@@ -62,6 +62,7 @@ type
   TConjuntoModosColumnasSku = set of TModoColumnasSku;
 
   TAccionDocumento = procedure of object;
+  TValidarDescarteLinea = procedure(ALinea: TDataSet) of object;
 
 procedure CrearColumnasTallasDocumento(
   AVista: TcxGridDBTableView; const APrefijoNombre: string;
@@ -129,11 +130,10 @@ procedure EntrarGridLineasDocumento(
   var AModoEntrada: IModoEntradaGrid;
   AAsegurarLinea, AConstruir: TAccionDocumento;
   AMostrarEditorEntrada: Boolean = True);
-// Graba la línea en edición de AVista antes de cambiar de modo: el
-// desmontaje cancela lo pendiente. Una línea nueva sin artículo se
-// descarta; si la validación falla se propaga la excepción y el modo
-// no cambia.
-procedure ConfirmarLineaDocumento(AVista: TcxGridDBTableView);
+// Confirma la edición antes de desmontar la vista. Si el documento
+// rechaza descartar un alta sin artículo, conserva la línea y el modo.
+procedure ConfirmarLineaDocumento(AVista: TcxGridDBTableView;
+  AValidarDescarte: TValidarDescarteLinea = nil);
 // Botón «Añadir línea»: deja una línea en blanco con el editor de entrada
 // abierto. La que ya esté en blanco en inserción se reutiliza: otro Append
 // la postearía contra la guarda de línea sin artículo. En tallas
@@ -149,12 +149,14 @@ procedure BorrarLineaDocumento(ALineas: TDataSet;
   const AModoEntrada: IModoEntradaGrid; const APregunta: string);
 function CambiarModoEntradaDocumento(
   var AModo: TModoColumnasSku; ANuevoModo: TModoColumnasSku;
-  AVista: TcxGridDBTableView; AConstruir: TAccionDocumento): Boolean;
+  AVista: TcxGridDBTableView; AConstruir: TAccionDocumento;
+  AValidarDescarte: TValidarDescarteLinea = nil): Boolean;
 function ProcesarTeclaCambioModoDocumento(
   var ATecla: Word; AShift: TShiftState; AHabilitado: Boolean;
   var AModo: TModoColumnasSku;
   const ACiclo: array of TModoColumnasSku;
-  AVista: TcxGridDBTableView; AConstruir: TAccionDocumento): Boolean;
+  AVista: TcxGridDBTableView; AConstruir: TAccionDocumento;
+  AValidarDescarte: TValidarDescarteLinea = nil): Boolean;
 procedure PersistirPreferenciaPivoteDocumento(
   ADataSet: TDataSet; const ACampo: string; AActivo: Boolean);
 procedure ResolverArtSkuActivoDocumento(
@@ -175,7 +177,8 @@ function CrearConfigColumnasSkuDocumento(
   APrefijoLinea: string): TConfigColumnasSku;
 function CrearColumnaHostDocumento(
   AVista: TcxGridDBTableView; const ACaption, ACampo: string;
-  AAncho: Integer; AEditable: Boolean): TcxGridDBColumn;
+  AAncho: Integer; AEditable: Boolean;
+  APpiCabecera: Integer = 0): TcxGridDBColumn;
 procedure AjustarAnchosTallasPedidoCompra(
   AVista: TcxGridDBTableView; AMaxTallas: Integer);
 function CrearColumnaDescuentoCompra(AVista: TcxGridDBTableView;
@@ -241,6 +244,9 @@ procedure ConfigurarEventosTallasDocumento(
   AOnEditValueChanged: TNotifyEvent;
   AOnValidate: TcxEditValidateEvent);
 
+procedure ReservarTitulosDesglose(AVista: TcxGridDBTableView;
+  AMargen: Integer);
+
 implementation
 
 uses
@@ -255,7 +261,7 @@ uses
   inLibFormatoMonetario, inLibGridCantidad, inLibGridPivoteVentaVista,
   inLibVariacionesRotulos;
 
-function MedirTextoAnchoPedidoCompra(AColumna: TcxGridDBColumn;
+function MedirTextoColumnaDocumento(AColumna: TcxGridDBColumn;
   AEnCabecera: Boolean; const ATexto: string): Integer;
 var
   Parametros: TcxViewParams;
@@ -270,6 +276,41 @@ begin
     Result := Max(Result, cxTextWidth(Parametros.Font, Linea));
 end;
 
+// Reservar espacio para los títulos ya traducidos, incluidos Color y Talla.
+procedure ReservarTitulosDesglose(AVista: TcxGridDBTableView;
+  AMargen: Integer);
+var
+  I, Minimo: Integer;
+  Columna: TcxGridDBColumn;
+begin
+  AVista.BeginUpdate;
+  try
+    for I := 0 to AVista.VisibleColumnCount - 1 do
+    begin
+      Columna := AVista.VisibleColumns[I] as TcxGridDBColumn;
+      if Columna.Caption <> '' then
+      begin
+        Minimo := MedirTextoColumnaDocumento(Columna, True,
+          Columna.Caption) + AMargen;
+        // Total tiene una cabecera corta. Reservar también signo, millares,
+        // decimales y moneda antes de que el autoajuste reparta el ancho.
+        if SameText(Columna.DataBinding.FieldName, 'TOTAL_ALBCLIN') or
+           SameText(Columna.DataBinding.FieldName, 'TOTAL_DEVCLIN') or
+           SameText(Columna.DataBinding.FieldName, 'TOTAL_PRELIN') then
+          Minimo := Max(Minimo, MedirTextoColumnaDocumento(Columna, False,
+            FormatFloat(FORMATO_MONEDA_EURO, -999999.99)) + AMargen);
+        if SameText(Columna.DataBinding.FieldName, 'CODIGO_ART_DEVCLIN') then
+          Minimo := Max(Minimo, MedirTextoColumnaDocumento(Columna, False,
+            'WWW00000') + AMargen);
+        if Columna.MinWidth < Minimo then
+          Columna.MinWidth := Minimo;
+      end;
+    end;
+  finally
+    AVista.EndUpdate;
+  end;
+end;
+
 procedure AjustarAnchoColumnaTallasPedidoCompra(
   AVista: TcxGridDBTableView; AColumna: TcxGridDBColumn;
   AMinimo, AMaximo, AMargen, APpi: Integer);
@@ -277,12 +318,12 @@ var
   Ancho, AnchoTexto, Registro: Integer;
 begin
   Ancho := MulDiv(AMinimo, APpi, USER_DEFAULT_SCREEN_DPI);
-  AnchoTexto := MedirTextoAnchoPedidoCompra(AColumna, True,
+  AnchoTexto := MedirTextoColumnaDocumento(AColumna, True,
     AColumna.Caption) + MulDiv(24, APpi, USER_DEFAULT_SCREEN_DPI);
   Ancho := Max(Ancho, AnchoTexto);
   for Registro := 0 to AVista.DataController.RecordCount - 1 do
   begin
-    AnchoTexto := MedirTextoAnchoPedidoCompra(AColumna, False,
+    AnchoTexto := MedirTextoColumnaDocumento(AColumna, False,
       AVista.DataController.DisplayTexts[Registro, AColumna.Index]) +
       MulDiv(AMargen, APpi, USER_DEFAULT_SCREEN_DPI);
     Ancho := Max(Ancho, AnchoTexto);
@@ -699,7 +740,8 @@ begin
     Result := not ADataSet.Modified;
 end;
 
-procedure ConfirmarLineaDocumento(AVista: TcxGridDBTableView);
+procedure ConfirmarLineaDocumento(AVista: TcxGridDBTableView;
+  AValidarDescarte: TValidarDescarteLinea);
 var
   oDataSet: TDataSet;
 begin
@@ -713,7 +755,14 @@ begin
     begin
       if (oDataSet.State = dsInsert) and
          LineaDocumentoSinArticulo(oDataSet) then
-        oDataSet.Cancel
+      begin
+        // FZ-ISSUE-2740. La última celda ya ha volcado su valor. Antes de
+        // cancelar, dejar que el documento distinga un alta vacía de una
+        // línea que el usuario ha empezado a completar sin artículo.
+        if Assigned(AValidarDescarte) then
+          AValidarDescarte(oDataSet);
+        oDataSet.Cancel;
+      end
       else if oDataSet.Modified then
         oDataSet.Post
       else
@@ -788,12 +837,13 @@ end;
 
 function CambiarModoEntradaDocumento(
   var AModo: TModoColumnasSku; ANuevoModo: TModoColumnasSku;
-  AVista: TcxGridDBTableView; AConstruir: TAccionDocumento): Boolean;
+  AVista: TcxGridDBTableView; AConstruir: TAccionDocumento;
+  AValidarDescarte: TValidarDescarteLinea): Boolean;
 begin
   Result := AModo <> ANuevoModo;
   if Result then
   begin
-    ConfirmarLineaDocumento(AVista);
+    ConfirmarLineaDocumento(AVista, AValidarDescarte);
     AModo := ANuevoModo;
     if Assigned(AConstruir) then
       AConstruir;
@@ -804,7 +854,8 @@ function ProcesarTeclaCambioModoDocumento(
   var ATecla: Word; AShift: TShiftState; AHabilitado: Boolean;
   var AModo: TModoColumnasSku;
   const ACiclo: array of TModoColumnasSku;
-  AVista: TcxGridDBTableView; AConstruir: TAccionDocumento): Boolean;
+  AVista: TcxGridDBTableView; AConstruir: TAccionDocumento;
+  AValidarDescarte: TValidarDescarteLinea): Boolean;
 var
   iIndice: Integer;
   ModoNuevo: TModoColumnasSku;
@@ -823,7 +874,8 @@ begin
       end;
     end;
     ATecla := 0;
-    CambiarModoEntradaDocumento(AModo, ModoNuevo, AVista, AConstruir);
+    CambiarModoEntradaDocumento(AModo, ModoNuevo, AVista, AConstruir,
+      AValidarDescarte);
   end;
 end;
 
@@ -953,7 +1005,8 @@ end;
 
 function CrearColumnaHostDocumento(
   AVista: TcxGridDBTableView; const ACaption, ACampo: string;
-  AAncho: Integer; AEditable: Boolean): TcxGridDBColumn;
+  AAncho: Integer; AEditable: Boolean;
+  APpiCabecera: Integer): TcxGridDBColumn;
 begin
   Result := nil;
   if Assigned(AVista) then
@@ -961,6 +1014,11 @@ begin
     Result := AVista.CreateColumn;
     Result.Caption := ACaption;
     Result.DataBinding.FieldName := ACampo;
+    // Las columnas creadas al entrar en la rejilla ya no pasan por el
+    // escalado inicial del formulario. Medir también el título traducido.
+    if (APpiCabecera > 0) and (ACaption <> '') then
+      AAncho := Max(AAncho, MedirTextoColumnaDocumento(Result, True,
+        ACaption) + MulDiv(26, APpiCabecera, USER_DEFAULT_SCREEN_DPI));
     Result.Width := AAncho;
     Result.Options.Editing := AEditable;
   end;

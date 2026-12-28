@@ -78,3 +78,6 @@
 		<dxSkinXmas2008Blue>true</dxSkinXmas2008Blue>
 	</Skins>
 </Appearance>
+<Common>
+	<Version>1.0.0</Version>
+</Common>

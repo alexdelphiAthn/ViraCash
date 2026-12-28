@@ -57,10 +57,11 @@ function ErrorVigenciasPeriodosTarifa(
   const APeriodos: TVigenciasPeriodoTarifa): string;
 
 // Periodo nuevo: el número siguiente y las fechas a continuación del último.
-// Sin periodos empieza en ADesdeSesion o, si está vacía, en AHoy.
+// Solo la primera etapa hereda el intervalo de la cabecera.
 function VigenciaPropuestaPeriodoTarifa(
   const AExistentes: TVigenciasPeriodoTarifa;
-  ADesdeSesion, AHoy: TDateTime): TVigenciaPeriodoTarifa;
+  ADesdeSesion, AHoy: TDateTime;
+  AHastaSesion: TDateTime = 0): TVigenciaPeriodoTarifa;
 
 implementation
 
@@ -116,7 +117,7 @@ end;
 
 function VigenciaPropuestaPeriodoTarifa(
   const AExistentes: TVigenciasPeriodoTarifa;
-  ADesdeSesion, AHoy: TDateTime): TVigenciaPeriodoTarifa;
+  ADesdeSesion, AHoy, AHastaSesion: TDateTime): TVigenciaPeriodoTarifa;
 var
   Periodo: TVigenciaPeriodoTarifa;
   UltimoHasta: TDateTime;
@@ -137,7 +138,10 @@ begin
     Result.Desde := DateOf(ADesdeSesion)
   else
     Result.Desde := DateOf(AHoy);
-  Result.Hasta := IncDay(Result.Desde, DIAS_PERIODO_TARIFA_PROPUESTO - 1);
+  if (Length(AExistentes) = 0) and (AHastaSesion > 0) then
+    Result.Hasta := DateOf(AHastaSesion)
+  else
+    Result.Hasta := IncDay(Result.Desde, DIAS_PERIODO_TARIFA_PROPUESTO - 1);
 end;
 
 end.

@@ -49,6 +49,7 @@ type
     FUltimoClicFecha: UInt64;
     FUltimaPosicionFecha: TPoint;
     FOpcionesSkus: TOpcionesSkuTarifaArticulo;
+    FOpcionesTarifas: TOpcionesTarifaArticulo;
     // Nombres de los ejes del artículo si no son Color y Talla
     // (FZ-ISSUE-439); vacíos = los textos de siempre.
     FEjeFila: string;
@@ -58,7 +59,7 @@ type
     // Antes de CargarSkus. Vacíos dejan «Talla» y «cualquier color».
     procedure AsignarRotulosEjes(const AEjeFila, AEjePivote: string);
     procedure CargarSkus(const ASkus: TOpcionesSkuTarifaArticulo);
-    procedure CargarTarifas(const ATarifas: TStrings);
+    procedure CargarTarifas(const ATarifas: TOpcionesTarifaArticulo);
     function FechaDesde: TDate;
     function TieneFechaHasta: Boolean;
     function FechaHasta: TDate;
@@ -197,13 +198,23 @@ begin
   end;
 end;
 
-procedure TfrmMtoModalAddPreciosTar.CargarTarifas(const ATarifas: TStrings);
+procedure TfrmMtoModalAddPreciosTar.CargarTarifas(
+  const ATarifas: TOpcionesTarifaArticulo);
 var
   i: Integer;
+  Texto: string;
 begin
   chkTarifas.Items.Clear;
-  for i := 0 to ATarifas.Count - 1 do
-    chkTarifas.Items.Add.Text := ATarifas[i];
+  FOpcionesTarifas := System.Copy(ATarifas, 0, Length(ATarifas));
+  for i := 0 to High(FOpcionesTarifas) do
+  begin
+    Texto := FOpcionesTarifas[i].Codigo;
+    if (FOpcionesTarifas[i].Nombre <> '') and
+       not SameText(Texto, FOpcionesTarifas[i].Nombre) then
+      Texto := Texto + ' · ' + FOpcionesTarifas[i].Nombre;
+    chkTarifas.Items.Add.Tag := i;
+    chkTarifas.Items[i].Text := Texto;
+  end;
 end;
 
 function TfrmMtoModalAddPreciosTar.FechaDesde: TDate;
@@ -238,7 +249,7 @@ begin
   AOut.Clear;
   for i := 0 to chkTarifas.Items.Count - 1 do
     if chkTarifas.Items[i].Checked then
-      AOut.Add(chkTarifas.Items[i].Text);
+      AOut.Add(FOpcionesTarifas[chkTarifas.Items[i].Tag].Codigo);
 end;
 
 end.

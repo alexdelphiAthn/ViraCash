@@ -51,6 +51,8 @@ begin
     Memo := ADetalle.Report.FindObject('Dato' + ACampo) as TfrxMemoView;
     Memo.DisplayFormat.Kind := fkNumeric;
     Memo.DisplayFormat.FormatStr := '#,##0.00';
+    if ACampo = 'PENDIENTE' then
+      Memo.DisplayFormat.FormatStr := '#,##0.00 €';
     Memo.HAlign := haRight;
   end;
 end;
@@ -67,6 +69,17 @@ var
   Total: TfrxReportSummary;
   Pie: TfrxPageFooter;
   Nombre: string;
+
+  procedure AlinearPendiente(const ANombre: string);
+  var
+    Pendiente, Suma: TfrxMemoView;
+  begin
+    Pendiente := AInforme.FindObject('DatoPENDIENTE') as TfrxMemoView;
+    Suma := AInforme.FindObject(ANombre) as TfrxMemoView;
+    Suma.Width := Pendiente.Left + Pendiente.Width - Suma.Left;
+    Suma.HAlign := haRight;
+  end;
+
 begin
   AInforme.Clear;
   AInforme.ScriptText.Text := 'begin end.';
@@ -180,6 +193,10 @@ begin
     Format(STotalPendienteCuenta,
       ['[FormatFloat(''#,##0.00'', ' +
        'SUM(<Cuenta."PENDIENTE">, DetalleCuenta))] €']), 600, 447, True);
+  AlinearPendiente('TotalPorCliente');
+  if AResumen then
+    AlinearPendiente('SumaPorTienda');
+  AlinearPendiente('TotalGeneral');
   Pie := TfrxPageFooter.Create(Pagina);
   Pie.Name := 'PieCuenta';
   Pie.Top := 300;

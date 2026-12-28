@@ -310,7 +310,7 @@ begin
   Boton(SIncidenciaTrabajoTitulo, 90, IncidenciaClick);
   Boton(SCambioTrabajoRepetir, 80, RepetirClick);
   NuevoGrupo(SGrupoExternosArreglos);
-  Boton(SCaptionDevolverLinea, 120, DevolverClick);
+  Boton(SCaptionDevolverLinea, 170, DevolverClick);
   Boton(SCaptionHojaEntrega, 110, HojaEntregaClick);
   NuevoGrupo(STituloPresupuesto);
   Boton(SCaptionPresupuestar, 100, PresupuestarClick);
@@ -349,9 +349,11 @@ begin
     .OnGetDisplayText := EjecutorGetDisplayText;
   CrearColumna(FVista, 'EJECUTOR', SColEjecutor, 170);
   CrearColumna(FVista, 'CODIGO_UNIDAD_GARLIN', SCircuitoCodigoManual, 130);
-  CrearColumna(FVista, 'CANTIDAD_GARLIN', SColCantidadLinea, 70);
+  CrearColumna(FVista, 'CANTIDAD_GARLIN', SColCantidadLinea, 100)
+    .MinWidth := EscalarDpi(100);
   oColumna := CrearColumna(FVista, 'IMPORTE_CLIENTE',
-    SColImporteCliente, 90);
+    SColImporteCliente, 145);
+  oColumna.MinWidth := EscalarDpi(145);
   oColumna.PropertiesClass := TcxCurrencyEditProperties;
   TcxCurrencyEditProperties(oColumna.Properties).DisplayFormat :=
     '#,##0.00';
@@ -943,7 +945,7 @@ begin
   oVista.OptionsView.NewItemRow := True;
   // Tab pasa de celda en vez de salir al buscador (FZ-ISSUE-781).
   oVista.OptionsBehavior.FocusCellOnTab := True;
-  CrearColumna(oVista, 'CODIGO_GARTIP', SColTipoCodigo, 100);
+  CrearColumna(oVista, 'CODIGO_GARTIP', SColTipoCodigo, 170);
   CrearColumna(oVista, 'CATEGORIA_GARTIP', SColTipoCategoria, 100);
   CrearColumna(oVista, 'DESCRIPCION_GARTIP', SColTipoDescripcion, 200);
   AgregarOpciones(CrearColumna(oVista,'CLASE_SERVICIO_GARTIP',
@@ -953,8 +955,8 @@ begin
     120), [MODALIDAD_REPARACION_PAGO, MODALIDAD_REPARACION_GARANTIA,
     MODALIDAD_REPARACION_CORTESIA], TextoModalidadReparacion);
   HacerCasilla(CrearColumna(oVista, 'ESPRESUPUESTO_GARTIP',
-    SColTipoPresupuesto, 80));
-  CrearColumna(oVista, 'CANTIDAD_GARTIP', SColCantidadLinea, 70);
+    SColTipoPresupuesto, 120));
+  CrearColumna(oVista, 'CANTIDAD_GARTIP', SColCantidadLinea, 100);
   MostrarImporteEuros(CrearColumna(oVista, 'PRECIO_CLIENTE_GARTIP',
     SColImporteClienteEuros, 145));
   MostrarImporteEuros(CrearColumna(oVista, 'PRECIO_COSTE_GARTIP',
@@ -973,7 +975,7 @@ begin
   ConfigurarColumnaBotonDocumento(CrearColumna(oVista,
     'CODIGO_ART_GARTIP', SColTipoArticulo, 160), ArticuloClick);
   ConfigurarArticulo;
-  CrearColumna(oVista, 'ORDEN_GARTIP', SColTipoOrden, 50);
+  CrearColumna(oVista, 'ORDEN_GARTIP', SColTipoOrden, 80);
   HacerCasilla(CrearColumna(oVista, 'ESACTIVO_GARTIP', SColTipoActivo, 60));
   for iColumna := 0 to oVista.ColumnCount - 1 do
     oVista.Columns[iColumna].Options.Editing := True;

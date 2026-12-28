@@ -72,6 +72,7 @@ type
       Shift: TShiftState);
   protected
     procedure DoCreate; override;
+    function EditorBusquedaInicial: TcxTextEdit; override;
   public
     procedure CrearTablaPrincipal; override;
     procedure ResetForm; override;
@@ -282,6 +283,11 @@ begin
   end;
 end;
 
+function TfrmMtoBuscarSerie.EditorBusquedaInicial: TcxTextEdit;
+begin
+  Result := edtSerie;
+end;
+
 procedure TfrmMtoBuscarSerie.ResetForm;
 begin
   inherited;
@@ -333,7 +339,7 @@ begin
   if FConGarantias and G.Encontrada and G.Vendida then
   begin
     Result := Format(SResumenSerieVendida, [DateToStr(G.FechaVenta),
-      G.RazonSocialCliente, G.DocumentoVenta]);
+      ClienteVentaGarantia(G.RazonSocialCliente), G.DocumentoVenta]);
     if G.Devuelta then
       Result := Result + ' ' + SResumenSerieDevuelta;
     if G.TieneMeses and (G.MesesGarantia > 0) then
@@ -422,6 +428,14 @@ end;
 
 procedure TfrmMtoBuscarSerie.BuscarSerie(const ASerie: string);
 begin
+  // Una lectura nueva no debe heredar la búsqueda de movimientos
+  // anterior, ni el filtro pendiente del temporizador de la lista.
+  if edtBusqGlobal.Text <> '' then
+  begin
+    edtBusqGlobal.Text := '';
+    tmrBusqGlobal.Enabled := False;
+    cxGrdDBTabPrin.DataController.Filter.Root.Clear;
+  end;
   edtSerie.Text := Trim(ASerie);
   LimpiarBusqueda(Self);
   if edtSerie.Text = '' then

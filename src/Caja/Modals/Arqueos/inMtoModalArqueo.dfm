@@ -358,7 +358,7 @@
           object lblCobClientesLbl: TcxLabel
             Left = 16
             Top = 86
-            Caption = '+ Cobros clientes'
+            Caption = '+ Anticipos netos'
             TabOrder = 5
             Transparent = True
           end
@@ -376,7 +376,7 @@
           object lblCobPendienteLbl: TcxLabel
             Left = 16
             Top = 112
-            Caption = '- Pendiente cobro'
+            Caption = 'Pendiente (informativo)'
             TabOrder = 7
             Transparent = True
           end

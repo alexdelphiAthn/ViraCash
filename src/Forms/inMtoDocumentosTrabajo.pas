@@ -637,6 +637,8 @@ begin
   Cfg.AtributosDesdeSku := True;
   Cfg.BuscarSoloPadresEnDesglose := True;
   Cfg.View := tvLineasDTR;
+  // Conservar los anchos de las cabeceras si no caben todas a la vez.
+  Cfg.DesplazamientoHorizontal := True;
   Cfg.Cds := ds;
   Cfg.Modo := FModoEntradaSel;
   Cfg.AlmacenStock :=
@@ -722,11 +724,8 @@ procedure TfrmMtoDocumentosTrabajo.CrearColumnasHostDTR;
   function Col(const ACaption, ACampo: string; AAncho: Integer;
                AEditable: Boolean): TcxGridDBColumn;
   begin
-    Result := tvLineasDTR.CreateColumn as TcxGridDBColumn;
-    Result.Caption := ACaption;
-    Result.DataBinding.FieldName := ACampo;
-    Result.Width := AAncho;
-    Result.Options.Editing := AEditable;
+    Result := CrearColumnaHostDocumento(tvLineasDTR, ACaption,
+      ACampo, AAncho, AEditable, CurrentPPI);
   end;
 var
   Columna: TcxGridDBColumn;

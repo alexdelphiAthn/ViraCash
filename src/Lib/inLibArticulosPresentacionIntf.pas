@@ -51,6 +51,12 @@ type
   end;
   TOpcionesSkuTarifaArticulo = TArray<TOpcionSkuTarifaArticulo>;
 
+  TOpcionTarifaArticulo = record
+    Codigo: string;
+    Nombre: string;
+  end;
+  TOpcionesTarifaArticulo = TArray<TOpcionTarifaArticulo>;
+
   // Catalogos que alimentan el modal de alta masiva de precios.
   ICatalogoAltaTarifasArticulo = interface
     ['{6B0E9E3A-6D1E-4C4E-9E7B-3C0C2F5A5D11}']
@@ -60,7 +66,7 @@ type
     // aunque todavía no tengan SKU (FZ-ISSUE-637).
     function ListarTallasColeccion(
       const ACodigoArticulo: string): TArray<string>;
-    function ListarTarifasActivas: TArray<string>;
+    function ListarTarifasActivas: TOpcionesTarifaArticulo;
   end;
 
   // Lectura de los codigos de barras de todos los SKU de un articulo.
