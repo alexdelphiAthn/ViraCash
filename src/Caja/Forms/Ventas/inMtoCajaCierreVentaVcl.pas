@@ -70,6 +70,7 @@ type
     ValidarEmpleado: TValidarEmpleadoCierreCaja;
     ValidarLotes: TProc;
     ConfirmarLotesDevolucion: TProc;
+    MarcarCobroIncierto: TProc;
     ValidarDevolucionPendiente: TProc;
     ExigirOrigenDevolucion: Boolean;
     ValidarStock: TProc;
@@ -1075,6 +1076,9 @@ begin
             E.Message)
         else
         begin
+          if (E is EConfirmacionInciertaCaja) and
+             Assigned(AContexto.MarcarCobroIncierto) then
+            AContexto.MarcarCobroIncierto();
           AContexto.RegistroLog.RegistrarError(E.Message);
           MessageDlg_fza(E.Message, mtWarning, [mbOK], 0);
         end;

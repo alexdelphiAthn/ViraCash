@@ -22,12 +22,17 @@ interface
 
 uses
   System.Classes, Vcl.Forms, Vcl.Controls, Data.DB, Uni, cxEdit,
+  Datasnap.DBClient, cxPC,
   cxGridCustomTableView, cxGridDBTableView, inLibContextoSesionIntf,
   inLibColumnasSkuIntf, inLibGridTallasInline, inLibGridPivoteCompra,
   inLibGridPivoteVenta, inLibAnfitrionDatosIntf, inLibLogIntf,
-  inLibUnidadesMedida;
+  inLibUnidadesMedida, inLibArticulosAtributosIntf,
+  inLibColumnasDocumentoLecturasIntf;
 
 type
+  TCalculoImportesCompra = procedure(ADestino: TClientDataSet;
+    ACabecera, ALineas: TUniQuery; const ASufijo: string);
+
   TConfigPivoteDocumentoCompra = record
     Conexion: TUniConnection;
     ContextoSesion: IContextoSesionAplicacion;
@@ -130,6 +135,15 @@ procedure EntrarGridLineasDocumento(
   var AModoEntrada: IModoEntradaGrid;
   AAsegurarLinea, AConstruir: TAccionDocumento;
   AMostrarEditorEntrada: Boolean = True);
+procedure ConfigurarSalidaAltaVacia(ALineas: TDataSet;
+  const ASufijo: string; ACantidadInicial: Integer = 1;
+  AVista: TcxGridDBTableView = nil);
+// FZ-ISSUE-2920. Antes de recorrer las líneas al grabar, retirar solo
+// el alta sin artículo que espera la siguiente lectura.
+procedure DescartarAltaVaciaDocumento(AVista: TcxGridDBTableView;
+  ALineas: TDataSet; const ASufijo: string; ACantidadInicial: Integer = 1);
+function DescartarFilaSinArticuloConEscape(ARejilla: TWinControl;
+  AVista: TcxGridDBTableView; ALineas: TDataSet): Boolean;
 // Confirma la edición antes de desmontar la vista. Si el documento
 // rechaza descartar un alta sin artículo, conserva la línea y el modo.
 procedure ConfirmarLineaDocumento(AVista: TcxGridDBTableView;
@@ -146,7 +160,8 @@ function DescartarAltaTallasDocumento(ARejilla: TWinControl;
 // actual. En tallas horizontales la fila es un grupo con una línea real
 // por talla y se borran todas a través del pivote.
 procedure BorrarLineaDocumento(ALineas: TDataSet;
-  const AModoEntrada: IModoEntradaGrid; const APregunta: string);
+  const AModoEntrada: IModoEntradaGrid; const APregunta: string;
+  AReanudarEntrada: TNotifyEvent);
 function CambiarModoEntradaDocumento(
   var AModo: TModoColumnasSku; ANuevoModo: TModoColumnasSku;
   AVista: TcxGridDBTableView; AConstruir: TAccionDocumento;
@@ -221,6 +236,9 @@ procedure AplicarNombresAtributosDocumento(
   const ANombres: array of string);
 procedure AplicarNombresAtributosGlobalesDocumento(
   AVista: TcxGridDBTableView; const ANombres: array of string);
+procedure RotularDesgloseDocumento(AVista: TcxGridDBTableView;
+  const ACampoArticulo: string; const ALookup: IArticulosAtributosLookup;
+  const AGlobales: IColumnasDocumentoLecturas);
 procedure CargarCaptionsAtributosDocumento(AConsulta: TUniQuery;
   ALineas: TDataSet; const ACampoArticulo: string;
   const AColumnas: array of TcxGridDBColumn);
@@ -247,19 +265,125 @@ procedure ConfigurarEventosTallasDocumento(
 procedure ReservarTitulosDesglose(AVista: TcxGridDBTableView;
   AMargen: Integer);
 
+procedure VincularImportesCompra(APagina: TcxTabSheet;
+  ACabecera, ALineas: TUniQuery; const ASufijo: string;
+  ACalcular: TCalculoImportesCompra);
+
 implementation
 
 uses
   System.SysUtils, System.StrUtils, System.Math, System.UITypes,
   Winapi.Windows, Vcl.Graphics, Vcl.Dialogs, inLibEnterComoTabDesplegables,
-  inLibMensajesVcl,
+  inLibMensajesVcl, inLibColumnasSku,
   cxDataStorage, cxButtonEdit, cxDropDownEdit, cxLookupEdit,
   cxDBLookupComboBox, cxLookupDBGrid,
   cxGraphics, dxCoreGraphics, inLibAtributosPaleta,
   cxCurrencyEdit, inLibFotos, inLibMsgArticulos,
   inLibMsgComun, inLibMsgCompras, inLibMsgVentas, inLibMsgTrazabilidad,
   inLibFormatoMonetario, inLibGridCantidad, inLibGridPivoteVentaVista,
-  inLibVariacionesRotulos;
+  inLibVariacionesRotulos, inLibGridArticulos, cxDBEdit;
+
+type
+  TSalidaAltaVacia = class(TComponent)
+  private
+    FVista: TcxGridDBTableView;
+    FSufijo: string;
+    FCantidadInicial: Integer;
+    FAntesDeGuardar: TDataSetNotifyEvent;
+    procedure AntesDeGuardar(DataSet: TDataSet);
+    procedure CancelarFila;
+  protected
+    procedure Notification(AComponent: TComponent;
+      Operation: TOperation); override;
+  public
+    destructor Destroy; override;
+  end;
+
+  TImportesCompra = class(TDataSource)
+  private
+    FPagina: TcxTabSheet;
+    FCabecera: TUniQuery;
+    FLineas: TUniQuery;
+    FPrevia: TClientDataSet;
+    FSufijo: string;
+    FCalcular: TCalculoImportesCompra;
+    procedure Actualizar(Sender: TObject);
+    procedure CabeceraCambiada(Sender: TObject; Campo: TField);
+    procedure Ocultar(Sender: TObject);
+  end;
+
+procedure TImportesCompra.Actualizar(Sender: TObject);
+begin
+  if not (csDestroying in ComponentState) and
+     not (csDestroying in FPagina.Owner.ComponentState) then
+  begin
+    if (FPagina.PageControl.ActivePage = FPagina) and
+       (FLineas.State in dsEditModes) and FCabecera.Active then
+    begin
+      FCalcular(FPrevia, FCabecera, FLineas, FSufijo);
+      DataSet := FPrevia;
+    end
+    else
+      DataSet := FCabecera;
+  end;
+end;
+
+procedure TImportesCompra.CabeceraCambiada(Sender: TObject; Campo: TField);
+begin
+  if Assigned(Campo) and (DataSet = FPrevia) and
+     (Campo.FieldName.StartsWith('PORCENTAJE_') or
+      Campo.FieldName.StartsWith('ESIVA_') or
+      Campo.FieldName.StartsWith('TIPO_IVA_')) then
+    Actualizar(Sender);
+end;
+
+procedure TImportesCompra.Ocultar(Sender: TObject);
+begin
+  if not (csDestroying in FPagina.Owner.ComponentState) then
+    DataSet := FCabecera;
+end;
+
+procedure VincularImportesCompra(APagina: TcxTabSheet;
+  ACabecera, ALineas: TUniQuery; const ASufijo: string;
+  ACalcular: TCalculoImportesCompra);
+var
+  Observador: TDataSource;
+  Vista: TImportesCompra;
+  Control: TComponent;
+  Importe: TcxDBCurrencyEdit;
+  I: Integer;
+begin
+  // Solo se cambia la fuente de las cantidades calculadas. Descuentos,
+  // retención y forma de pago siguen editando la cabecera real.
+  Vista := TImportesCompra.Create(APagina);
+  Vista.FPagina := APagina;
+  Vista.FCabecera := ACabecera;
+  Vista.FLineas := ALineas;
+  Vista.FSufijo := ASufijo;
+  Vista.FCalcular := ACalcular;
+  Vista.FPrevia := TClientDataSet.Create(Vista);
+  Vista.DataSet := ACabecera;
+  Vista.AutoEdit := False;
+  Observador := TDataSource.Create(Vista);
+  Observador.DataSet := ALineas;
+  Observador.OnStateChange := Vista.Actualizar;
+  Observador := TDataSource.Create(Vista);
+  Observador.DataSet := ACabecera;
+  Observador.OnDataChange := Vista.CabeceraCambiada;
+  APagina.OnShow := Vista.Actualizar;
+  APagina.OnHide := Vista.Ocultar;
+  for I := 0 to APagina.Owner.ComponentCount - 1 do
+  begin
+    Control := APagina.Owner.Components[I];
+    if (Control is TcxDBCurrencyEdit) and
+       APagina.ContainsControl(TcxDBCurrencyEdit(Control)) then
+    begin
+      Importe := TcxDBCurrencyEdit(Control);
+      if Importe.DataBinding.DataField.StartsWith('TOTAL_') then
+        Importe.DataBinding.DataSource := Vista;
+    end;
+  end;
+end;
 
 function MedirTextoColumnaDocumento(AColumna: TcxGridDBColumn;
   AEnCabecera: Boolean; const ATexto: string): Integer;
@@ -740,6 +864,119 @@ begin
     Result := not ADataSet.Modified;
 end;
 
+function AltaVaciaDocumento(ALineas: TDataSet; const ASufijo: string;
+  ACantidadInicial: Integer): Boolean;
+  function SinTexto(const APrefijo: string): Boolean;
+  var
+    oCampo: TField;
+  begin
+    oCampo := ALineas.FindField(APrefijo + ASufijo);
+    Result := not Assigned(oCampo) or (Trim(oCampo.AsString) = '');
+  end;
+
+  function SinImporte(const APrefijo: string): Boolean;
+  var
+    oCampo: TField;
+  begin
+    oCampo := ALineas.FindField(APrefijo + ASufijo);
+    Result := not Assigned(oCampo) or (oCampo.AsFloat = 0);
+  end;
+
+begin
+  // El lector deja la cantidad inicial y los valores de la cabecera.
+  // Una línea empezada a mano debe seguir pasando por la validación.
+  Result := (ALineas.State = dsInsert) and LineaDocumentoSinArticulo(ALineas) and
+     SinTexto('CODIGOPRODPS_') and SinTexto('DESCRIPCION_ARTICULO_') and
+     SinTexto('LOTE_') and SinTexto('FECHA_CADUCIDAD_') and
+     SinImporte('PRECIO_COMPRA_SIVA_ARTICULO_') and
+     SinImporte('PRECIO_COMPRA_CIVA_ARTICULO_') and
+     SinImporte('PRECIO_VENTA_SIVA_ARTICULO_') and
+     SinImporte('PRECIO_VENTA_CIVA_ARTICULO_') and
+     SinImporte('PORCENTAJE_DTO_') and SinImporte('PRECIO_DTO_') and
+     (ALineas.FieldByName('CANTIDAD_' + ASufijo).AsFloat =
+      ACantidadInicial);
+end;
+
+destructor TSalidaAltaVacia.Destroy;
+begin
+  TThread.RemoveQueuedEvents(CancelarFila);
+  inherited;
+end;
+
+procedure TSalidaAltaVacia.AntesDeGuardar(DataSet: TDataSet);
+begin
+  // FZ-ISSUE-2925. Al cambiar de fila, el grid intenta confirmar el alta
+  // del lector. Igual que en compras, cancelar fuera de la notificación
+  // para no invalidar la fila que la rejilla está procesando.
+  if AltaVaciaDocumento(DataSet, FSufijo, FCantidadInicial) then
+  begin
+    TThread.RemoveQueuedEvents(CancelarFila);
+    TThread.ForceQueue(nil, CancelarFila);
+    Abort;
+  end;
+  if Assigned(FAntesDeGuardar) then
+    FAntesDeGuardar(DataSet);
+end;
+
+procedure TSalidaAltaVacia.Notification(AComponent: TComponent;
+  Operation: TOperation);
+begin
+  if (Operation = opRemove) and (AComponent = FVista) then
+    FVista := nil;
+  inherited;
+end;
+
+procedure TSalidaAltaVacia.CancelarFila;
+var
+  Lineas: TDataSet;
+begin
+  Lineas := TDataSet(Owner);
+  if not (csDestroying in Lineas.ComponentState) and
+     AltaVaciaDocumento(Lineas, FSufijo, FCantidadInicial) then
+  begin
+    Lineas.Cancel;
+    // FZ-ISSUE-2932. Al abortar el Post, la selección múltiple queda
+    // en la fila anterior al alta aunque el cursor ya se ha desplazado.
+    if Assigned(FVista) and FVista.OptionsSelection.MultiSelect and
+       (FVista.DataController.DataSet = Lineas) and
+       Assigned(FVista.Controller.FocusedRecord) then
+    begin
+      FVista.Controller.ClearSelection;
+      FVista.Controller.FocusedRecord.Selected := True;
+    end;
+  end;
+end;
+
+procedure ConfigurarSalidaAltaVacia(ALineas: TDataSet;
+  const ASufijo: string; ACantidadInicial: Integer;
+  AVista: TcxGridDBTableView);
+var
+  Salida: TSalidaAltaVacia;
+begin
+  Salida := TSalidaAltaVacia.Create(ALineas);
+  Salida.FVista := AVista;
+  if Assigned(AVista) then
+    AVista.FreeNotification(Salida);
+  Salida.FSufijo := ASufijo;
+  Salida.FCantidadInicial := ACantidadInicial;
+  Salida.FAntesDeGuardar := ALineas.BeforePost;
+  ALineas.BeforePost := Salida.AntesDeGuardar;
+end;
+
+procedure DescartarAltaVaciaDocumento(AVista: TcxGridDBTableView;
+  ALineas: TDataSet; const ASufijo: string; ACantidadInicial: Integer);
+begin
+  // El pivote edita su propia fila y puede tener cantidades pendientes.
+  if Assigned(ALineas) and (ALineas.State = dsInsert) and
+     (AVista.DataController.DataSet = ALineas) then
+  begin
+    if AVista.Controller.EditingController.IsEditing then
+      AVista.Controller.EditingController.HideEdit(True);
+    if AltaVaciaDocumento(ALineas, ASufijo, ACantidadInicial) then
+      ALineas.Cancel;
+  end;
+end;
+
 procedure ConfirmarLineaDocumento(AVista: TcxGridDBTableView;
   AValidarDescarte: TValidarDescarteLinea);
 var
@@ -768,6 +1005,29 @@ begin
       else
         oDataSet.Cancel;
     end;
+  end;
+end;
+
+// Tras una validación de cantidad, ocultar solo el editor deja el
+// alta pendiente y la siguiente navegación vuelve a fallar.
+function DescartarFilaSinArticuloConEscape(ARejilla: TWinControl;
+  AVista: TcxGridDBTableView; ALineas: TDataSet): Boolean;
+var
+  Control: TWinControl;
+begin
+  Control := Screen.ActiveControl;
+  Result := Assigned(ALineas) and (ALineas.State = dsInsert) and
+    Assigned(ARejilla) and Assigned(Control) and
+    ((Control = ARejilla) or ARejilla.ContainsControl(Control)) and
+    not EsDesplegableAbierto(Control) and
+    (AVista.DataController.DataSet = ALineas) and
+    LineaDocumentoSinArticulo(ALineas);
+  if Result then
+  begin
+    if AVista.Controller.EditingController.IsEditing then
+      AVista.Controller.EditingController.HideEdit(False);
+    if ALineas.State = dsInsert then
+      ALineas.Cancel;
   end;
 end;
 
@@ -807,10 +1067,46 @@ begin
   end;
 end;
 
+function PreguntaBorrarLinea(ALineas: TDataSet;
+  const APregunta: string): string;
+var
+  Campo: TField;
+  Sku, Articulo, Linea: string;
+begin
+  for Campo in ALineas.Fields do
+    if StartsText('CODIGO_UNIDAD_', Campo.FieldName) then
+      Sku := Trim(Campo.AsString)
+    else if StartsText('CODIGO_ART_', Campo.FieldName) then
+      Articulo := Trim(Campo.AsString)
+    else if StartsText('LINEA_', Campo.FieldName) and
+            (Pos('_', Campo.FieldName, Length('LINEA_') + 1) = 0) then
+      Linea := Trim(Campo.DisplayText);
+  if Sku = '' then
+    Sku := Articulo;
+  Result := APregunta;
+  if Sku <> '' then
+  begin
+    if Linea <> '' then
+      Sku := Linea + ' · ' + Sku;
+    Result := APregunta + sLineBreak + sLineBreak + Sku;
+  end;
+end;
+
 procedure BorrarLineaDocumento(ALineas: TDataSet;
-  const AModoEntrada: IModoEntradaGrid; const APregunta: string);
+  const AModoEntrada: IModoEntradaGrid; const APregunta: string;
+  AReanudarEntrada: TNotifyEvent);
 var
   oPivote: IPivoteVentaBorrarGrupo;
+
+  procedure ReanudarLectura;
+  begin
+    // También al cancelar una inserción, el Intro del lector debe
+    // encontrar el editor de artículo y no el botón de borrar.
+    if Assigned(AReanudarEntrada) and ALineas.Active and
+       ALineas.CanModify then
+      AReanudarEntrada(nil);
+  end;
+
 begin
   if Assigned(ALineas) and ALineas.Active then
   begin
@@ -824,14 +1120,20 @@ begin
     begin
       // Una línea sin publicar sólo tiene un búfer local.
       if LineaDocumentoSinArticulo(ALineas) or
-         (MessageDlg_fza(APregunta, mtConfirmation, [mbYes, mbNo],
-           0) = mrYes) then
+         (MessageDlg_fza(PreguntaBorrarLinea(ALineas, APregunta),
+           mtConfirmation, [mbYes, mbNo], 0) = mrYes) then
+      begin
         ALineas.Cancel;
+        ReanudarLectura;
+      end;
     end
     else if (not ALineas.IsEmpty) and
-            (MessageDlg_fza(APregunta, mtConfirmation, [mbYes, mbNo],
-               0) = mrYes) then
+            (MessageDlg_fza(PreguntaBorrarLinea(ALineas, APregunta),
+               mtConfirmation, [mbYes, mbNo], 0) = mrYes) then
+    begin
       ALineas.Delete;
+      ReanudarLectura;
+    end;
   end;
 end;
 
@@ -1001,6 +1303,10 @@ begin
     Result.Campos.AttrNombre[iIndice] := 'ATTR' +
       IntToStr(iIndice) + '_NOMBRE_' + APrefijoLinea;
   end;
+  // En Desglose el reparto automático puede reducir a su mínimo una
+  // columna ensanchada a mano aunque Width conserve el valor guardado.
+  Result.DesplazamientoHorizontal :=
+    DetectarModoColumnasSku(Result) = mcsDesglose;
 end;
 
 function CrearColumnaHostDocumento(
@@ -1269,6 +1575,40 @@ begin
   end;
 end;
 
+procedure RotularDesgloseDocumento(AVista: TcxGridDBTableView;
+  const ACampoArticulo: string; const ALookup: IArticulosAtributosLookup;
+  const AGlobales: IColumnasDocumentoLecturas);
+var
+  Lineas: TDataSet;
+  Articulo: string;
+  Atributos: TArray<TArticuloAtributo>;
+  Nombres: TArray<string>;
+  I: Integer;
+begin
+  // FZ-ISSUE-2922. El artículo define los ejes, igual que durante el alta.
+  // El catálogo puede mezclar nombres de otras variaciones en ese orden.
+  Lineas := AVista.DataController.DataSet;
+  if Assigned(Lineas) and Lineas.Active and not Lineas.IsEmpty and
+     Assigned(ALookup) then
+  begin
+    Articulo := Lineas.FieldByName(ACampoArticulo).AsString;
+    Nombres := RotulosDesgloseMixto(AVista, ACampoArticulo, Articulo,
+      ALookup);
+    if (Length(Nombres) = 0) and (Articulo <> '') then
+      Atributos := ALookup.ObtenerAtributos(Articulo);
+  end;
+  if Length(Atributos) > 0 then
+  begin
+    SetLength(Nombres, Length(Atributos));
+    for I := 0 to High(Atributos) do
+      Nombres[I] := TraducirRotuloAtributoVariacion(
+        Atributos[I].NombreAtributo);
+  end
+  else if Length(Nombres) = 0 then
+    Nombres := AGlobales.ListarNombresAtributosGlobales;
+  AplicarNombresAtributosGlobalesDocumento(AVista, Nombres);
+end;
+
 procedure AplicarNombresAtributosGlobalesDocumento(
   AVista: TcxGridDBTableView; const ANombres: array of string);
 var
@@ -1287,7 +1627,14 @@ begin
       begin
         oColumna := AVista.Columns[iColumna];
         if oColumna.Tag = iOrden then
+        begin
           oColumna.Caption := ANombres[iNombre];
+          if ContainsText(oColumna.Caption, ' / ') and
+             Assigned(AVista.Control) then
+            oColumna.MinWidth := Max(oColumna.MinWidth,
+              MedirTextoColumnaDocumento(oColumna, True, oColumna.Caption) +
+              MulDiv(24, AVista.Control.CurrentPPI, USER_DEFAULT_SCREEN_DPI));
+        end;
       end;
       Inc(iNombre);
       Inc(iOrden);

@@ -82,7 +82,7 @@ type
     function AbarcaTodasLasEmpresas: Boolean; override;
     procedure DescribirSelecciones(
       AResumen: TResumenSeleccionesInforme); override;
-    procedure DoShow; override;
+    procedure InicializarFiltros; override;
     // Añade al detalle de la espera el artículo que se está volcando.
     function DetalleProgresoInforme: string; override;
   public
@@ -119,7 +119,7 @@ begin
              frArticulos];
 end;
 
-procedure TfrmPrintBalanceSinTallas.DoShow;
+procedure TfrmPrintBalanceSinTallas.InicializarFiltros;
 begin
   inherited;
   if not FInicializado then

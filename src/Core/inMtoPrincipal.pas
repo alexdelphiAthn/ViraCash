@@ -77,6 +77,7 @@ uses
 const
   WM_REINICIAR_RESTAURACION = WM_USER + 121;
   WM_CERRAR_PRINCIPAL = WM_USER + 122;
+  WM_MOSTRAR_LISTADO_IA = WM_USER + 123;
   // Lado, en pixeles a 96 ppp, del icono de las pestanias del marco
   // principal (el menu usa 16).
   TAMANO_ICONO_PESTANA = 32;
@@ -292,6 +293,7 @@ type
     Acercade1: TMenuItem;
     mnuManualWeb: TMenuItem;
     mnuVerAsistenteAI: TMenuItem;
+    mnuVerActividadIA: TMenuItem;
     mnuErroresEnvios: TMenuItem;
     mnuComprobarActualizaciones: TMenuItem;
     mnuComprobarIntegridad: TMenuItem;
@@ -372,6 +374,9 @@ type
     FCierreEnCurso: Boolean;
     FAsistente: TCanalAsistente;
     FAmbitoIA: string;
+    FListadoIA: TForm;
+    FMenuListadoIA: TMenuItem;
+    FAmbitoListadoIA: string;
     FLotePendienteIA: TCatalogoIA;
     FUsuarioLoteIA: string;
     FSesionBloqueada: Boolean;
@@ -425,10 +430,17 @@ type
     procedure RegistrarFabricasPantallas;
     procedure IniciarProcesosSegundoPlano;
     function PerfilAsistente: string;
+    function VentanaVistaIA: TForm;
     procedure ConfigurarIA(Sender: TObject);
     function AmbitoAsistente: string;
     function PermitirMenuIA(AItem: TMenuItem; AVigencia: Boolean): Boolean;
+    function PuedePrepararListadoIA: Boolean;
+    function PrepararInformeIA(AArgs: TJSONObject): string;
+    function VentasDiaIA(AArgs: TJSONObject): string;
+    procedure MostrarListadoIA(var AMensaje: TMessage);
+      message WM_MOSTRAR_LISTADO_IA;
     function OperarTarifaAsistente(APorcentaje: Double): string;
+    function AbrirEnlaceIA(const ATexto: string): string;
     function OperarVentanaAsistente(const AOrden: string;
       AArgs: TJSONObject): string;
     procedure AbrirColaDesdeIndicador(ATipo: TTipoColaEstado);
@@ -574,6 +586,13 @@ uses
   UniDataLogonRepositorio, inLibLogonAplicacion, inLibLogonAplicacionIntf,
   inLibTextosProyecto, inLibIdiomaConsultoria, inLibTraduccionesIntf,
   inMtoAsistenteVcl, inMtoAjustesIA, System.Hash, inLibPuestoIA,
+  inMtoCajaOperacionesHist, System.IOUtils, inLibPedidoOcr,
+  inLibArchivosPedidoSesion, inMtoComprasSesiones, inMtoProveedores,
+  UniDataProveedoresIA, inLibAnalisisProveedoresIA, UniDataPedidosIA,
+  inLibGaleriaIA, UniDataFotosIA, UniDataAltasIA, System.StrUtils,
+  System.DateUtils,
+  inMtoModalAsistentePromocion, inMtoProyectoConsultoria,
+  inMtoIncidenciaIA, inLibEnvioErroresIntf,
   inMtoCalculoVenta, inMtoTarifasCambios, UniDataCalculoVenta,
   inMtoModalCarnetCliente,
   inLibPerfilesArranque,
@@ -587,7 +606,8 @@ uses
   inLibMsgLotesConsultas,
   UniDataLotesConsultas,
   inLibMsgLogon,
-  UniDataUbicacionSesion, inMtoGen,
+  UniDataUbicacionSesion, inMtoGen, Data.DB,
+  UniDataDestinoFacturaRepositorio,
   inLibEnterComoTabDesplegables,
   inLibSeparadorDecimalTeclado,
   inLibWin,
@@ -1057,6 +1077,255 @@ begin
   end;
 end;
 
+type
+  TEdicionEnlaceIA = class(TfrmMtoGen);
+
+function TfrmMtoPrincipal.AbrirEnlaceIA(const ATexto: string): string;
+var
+  D: TEnlaceDocumentoIA;
+  Menu: TMenuItem;
+  Pantalla, Clave, Empresa, Restriccion, Ambito: string;
+  Verificado: Boolean;
+  Abierto: TForm;
+
+  function Disponible: Boolean;
+  begin
+    Result := not EsPuestoIA and not FSesionBloqueada and
+      ((FAmbitoIA = '') or (FAmbitoIA = Ambito)) and
+      not FCierreEnCurso and not Application.Terminated and
+      (Application.ModalLevel = 0) and (Ambito = AmbitoAsistente) and
+      Assigned(Menu) and Menu.Visible and Menu.Enabled and
+      PuedeAbrirMenu(Menu, True);
+  end;
+
+  function Editando: Boolean;
+  var
+    I: Integer;
+    F: TForm;
+  begin
+    Result := False;
+    for I := 0 to Screen.FormCount - 1 do
+    begin
+      F := Screen.Forms[I];
+      if (F is TfrmMtoGen) and Assigned(TfrmMtoGen(F).dsTablaG) and
+        Assigned(TfrmMtoGen(F).dsTablaG.DataSet) and
+        TfrmMtoGen(F).dsTablaG.DataSet.Active and
+        ((TfrmMtoGen(F).dsTablaG.State in [dsEdit, dsInsert]) or
+        TEdicionEnlaceIA(F).HayEdicionesPendientes or
+        TEdicionEnlaceIA(F).HayEditorGridModificado) then
+        Result := True;
+    end;
+  end;
+
+  function Coincide(F: TForm): Boolean;
+  var
+    Datos: TDataSet;
+    function Valor(const AClave: string): string;
+    var
+      Campo: TField;
+    begin
+      Campo := Datos.FindField(AClave + '_' + D.Sufijo);
+      Result := '';
+      if Assigned(Campo) then
+        Result := Trim(Campo.AsString);
+    end;
+  begin
+    Result := (F is TfrmMtoGen) and (F = FormManager.FormActivo);
+    if Result then
+    begin
+      Datos := TfrmMtoGen(F).dsTablaG.DataSet;
+      Result := Assigned(Datos) and Datos.Active and not Datos.IsEmpty and
+        SameText(Valor('CODIGO_EMP'), D.Empresa) and
+        SameText(Valor('CODIGO_ALM'), D.Almacen) and
+        (Valor('SERIE') = D.Serie) and (Valor('NUMERO') = D.Numero);
+    end;
+  end;
+
+begin
+  Result := 'Referencia no válida. Usa, por ejemplo, FC/1/A1/00009.';
+  if D.Leer(ATexto) then
+  begin
+    Menu := nil;
+    case IndexStr(D.Tipo, ['FC', 'FP', 'PE', 'PC', 'AV', 'AB', 'AC',
+      'DC', 'SE', 'PV', 'IN']) of
+      0: Menu := mnuFacturas;
+      1: Menu := Facturas1;
+      2: Menu := mnuPedidosVenta;
+      3: Menu := Pedidos1;
+      4: Menu := mnuAlbaranesVenta;
+      5, 6: Menu := Albaranes1;
+      7: Menu := Devoluciones1;
+      8: Menu := Sesiones1;
+      9: Menu := mnuPresupuestosVenta;
+      10: Menu := mnuInventarios;
+    end;
+    Ambito := AmbitoAsistente;
+    Empresa := Trim(ContextoSesion.Ubicacion.Empresa);
+    Restriccion := AlmacenRestringido(ContextoSesion, ParametrosApp);
+    Result := 'Documento no disponible en la empresa activa (' + Empresa +
+      '). Revisa la referencia, tus permisos o si hay coincidencias ' +
+      'en varios almacenes.';
+    if (D.Tipo = 'FC') and not Disponible then
+      Menu := mnuFacturasSimplif;
+    if Disponible and LocalizarDocumentoIA(FComposicion.Conexiones,
+      Empresa, Restriccion, D) then
+    begin
+      Clave := D.Serie + ',' + D.Numero;
+      if D.Tipo = 'FC' then
+      begin
+        Clave := D.Numero + ',' + D.Serie;
+        if ResolverCallFactura(
+          CrearResolutorDestinoFacturaUniDAC(ConexionPrincipal),
+          D.Numero, D.Serie) = 'FacturasSimplif' then
+          Menu := mnuFacturasSimplif
+        else
+          Menu := mnuFacturas;
+      end;
+      Pantalla := RegistroPantallas.CallRegistrado(Menu);
+      if Disponible and (Pantalla <> '') then
+      begin
+        Result := 'Hay una ficha en edición. Termínala y pulsa el enlace ' +
+          'de nuevo. No se ha cambiado de documento.';
+        if not Editando then
+        begin
+          Abierto := nil;
+          Application.Restore;
+          SetForegroundWindow(Handle);
+          ShowMto(Self, Pantalla, Clave,
+            procedure(F: TForm)
+            begin
+              Abierto := F;
+            end, True);
+          Verificado := Coincide(Abierto);
+          Result := 'No se ha podido verificar la referencia en la ' +
+            'ficha. Comprueba los filtros antes de continuar.';
+          if Verificado and Disponible then
+            Result := 'Documento abierto en tu ventana de ViraCash.';
+        end;
+      end;
+    end;
+  end;
+end;
+
+function TfrmMtoPrincipal.PuedePrepararListadoIA: Boolean;
+var
+  Item: TMenuItem;
+begin
+  Result := not EsPuestoIA and not FSesionBloqueada and
+    not FCierreEnCurso and not Application.Terminated and
+    not ContextoSesion.CerrandoAplicacion and (Application.ModalLevel = 0)
+    and (FAmbitoListadoIA = AmbitoAsistente) and
+    ((FAmbitoIA = '') or (FAmbitoIA = FAmbitoListadoIA)) and
+    Assigned(FMenuListadoIA) and PuedeAbrirMenu(FMenuListadoIA, True);
+  Item := FMenuListadoIA;
+  while Result and Assigned(Item) and Assigned(Item.Parent) do
+  begin
+    Result := Item.Visible and Item.Enabled;
+    Item := Item.Parent;
+  end;
+end;
+
+// El canal puede contestar al chat antes de entrar en el bucle modal.
+// El mensaje no contiene punteros ni instrucciones procedentes del modelo.
+procedure TfrmMtoPrincipal.MostrarListadoIA(var AMensaje: TMessage);
+var
+  Formulario: TForm;
+begin
+  if Assigned(FListadoIA) then
+  begin
+    Formulario := FListadoIA;
+    FListadoIA := nil;
+    try
+      if PuedePrepararListadoIA then
+      begin
+        Application.Restore;
+        SetForegroundWindow(Handle);
+        Formulario.ShowModal;
+      end;
+    finally
+      Formulario.Free;
+    end;
+  end;
+end;
+
+function TfrmMtoPrincipal.VentasDiaIA(AArgs: TJSONObject): string;
+var
+  Empresa, Almacen, Destino: string;
+  Ficha: TForm;
+begin
+  if Assigned(FListadoIA) or (Application.ModalLevel <> 0) then
+    raise EArgumentException.Create('Cierra primero el diálogo actual.');
+  Empresa := Trim(ContextoSesion.Ubicacion.Empresa);
+  Almacen := Trim(AArgs.GetValue<string>('almacen'));
+  Destino := AArgs.GetValue<string>('destino');
+  if (Empresa = '') or (Almacen = '') or
+    not MatchStr(Destino, ['buscar', 'listado']) then
+    raise EArgumentException.Create('Revisa la empresa y el almacén.');
+  FAmbitoListadoIA := AmbitoAsistente;
+  if Destino = 'buscar' then
+    FMenuListadoIA := mnuCajaOperacionesHist
+  else
+    FMenuListadoIA := mnuListadoOperacionesVenta;
+  if not PuedePrepararListadoIA then
+    raise EArgumentException.Create('Revisa el acceso a las ventas del TPV.');
+  if Destino = 'listado' then
+  begin
+    FListadoIA := FInyeccionCaja.InformeVentasDia(Empresa, Almacen);
+    if not PuedePrepararListadoIA or
+      not PostMessage(Handle, WM_MOSTRAR_LISTADO_IA, 0, 0) then
+    begin
+      FreeAndNil(FListadoIA);
+      raise EArgumentException.Create('No se pudo abrir el listado.');
+    end;
+    Result := 'Listado de operaciones de venta preparado. Sin imprimir.';
+  end
+  else
+  begin
+    Ficha := FormManager.FormActivo;
+    if (Ficha is TfrmMtoGen) and
+      (TEdicionEnlaceIA(Ficha).HayEdicionesPendientes or
+       TEdicionEnlaceIA(Ficha).HayEditorGridModificado) then
+      raise EArgumentException.Create('Termina la edición antes de abrir.');
+    if not (Ficha is TfrmMtoCajaOperacionesHist) then
+      ShowMto(Self, 'CajaOperacionesHist', '',
+        procedure(Abierta: TForm)
+        begin
+          Ficha := Abierta;
+        end, True);
+    if not (Ficha is TfrmMtoCajaOperacionesHist) or
+      (FormManager.FormActivo <> Ficha) or not PuedePrepararListadoIA then
+      raise EArgumentException.Create('No pude abrir Buscar / Modificar.');
+    TfrmMtoCajaOperacionesHist(Ficha).VerVentasDia(Empresa, Almacen);
+    Application.Restore;
+    SetForegroundWindow(Handle);
+    Result := 'Buscar / Modificar · ventas del día. Operaciones: ' +
+      IntToStr(TfrmMtoGen(Ficha).cxGrdDBTabPrin.DataController.
+        FilteredRecordCount) + '.';
+  end;
+  Result := Result + sLineBreak + DateToStr(Date) + ' · Empresa ' +
+    Empresa + ' · Almacén ' + Almacen;
+end;
+
+function TfrmMtoPrincipal.PrepararInformeIA(AArgs: TJSONObject): string;
+begin
+  if Assigned(FListadoIA) or (Application.ModalLevel <> 0) then
+    raise EArgumentException.Create('Cierra primero el diálogo actual.');
+  FAmbitoListadoIA := AmbitoAsistente;
+  FMenuListadoIA := MenuListadoIA(Self, AArgs.GetValue<string>('listado'));
+  if not PuedePrepararListadoIA then
+    raise EArgumentException.Create('El listado no está disponible ' +
+      'con los permisos actuales.');
+  FListadoIA := PrepararListadoIA(Self, FMenuListadoIA,
+    FComposicion.Conexiones, Trim(ContextoSesion.Ubicacion.Empresa),
+    AArgs, Result);
+  if not PuedePrepararListadoIA or
+    not PostMessage(Handle, WM_MOSTRAR_LISTADO_IA, 0, 0) then
+  begin
+    FreeAndNil(FListadoIA);
+    raise EArgumentException.Create('No se pudo abrir el listado.');
+  end;
+end;
+
 function TfrmMtoPrincipal.OperarVentanaAsistente(const AOrden: string;
   AArgs: TJSONObject): string;
 var
@@ -1064,7 +1333,129 @@ var
   Repo: TRepositorioPaginas;
   Filtro: TFiltroCatalogoIA;
   Lote: TCatalogoIA;
-  Llamada, PermisoExcel: string;
+  Llamada, PermisoExcel, Ambito, Alcance, Resumen, Detalle: string;
+  Comparativa: TFiltroProveedoresIA;
+  FilasExcel, FilasJson: string;
+  TablaJson: TJSONObject;
+  Galeria: TJSONArray;
+  ConPedidos, ConVentas: Boolean;
+  Contacto: TContactoError;
+  Alta: TSolicitudAltaIA;
+
+  function GestionarFiltro: string;
+  var
+    Plan: TFiltroChatIA;
+    Ficha: TForm;
+    Empresa, Marca, Codigo, Nombre, Indice, Destino, Regla: string;
+    Compra, Automatico: Boolean;
+
+    function Autorizado: Boolean;
+    begin
+      Result := not EsPuestoIA and (Application.ModalLevel = 0) and
+        (Marca = AmbitoAsistente) and not FSesionBloqueada and
+        ((FAmbitoIA = '') or (FAmbitoIA = Marca)) and
+        (Empresa <> '') and not FCierreEnCurso;
+      if Result and Compra then
+        Result := Albaranes1.Enabled and Albaranes1.Visible and
+          PuedeAbrirMenu(Albaranes1, True) and PuedeVerCostes(Permisos)
+      else if Result then
+        Result := (Ficha is TfrmMtoGen) and
+          not MatchStr(Ficha.ClassName, ['TfrmMtoUsuarios',
+          'TfrmMtoUsuariosPerfiles', 'TfrmMtoPermisos']) and
+          (TEdicionEnlaceIA(Ficha).CallPantalla <> '') and
+          ComprobarAccesoMto(Self, TEdicionEnlaceIA(Ficha).CallPantalla);
+    end;
+
+    function Aplicar(const AId: string; Volver: Boolean): string;
+    begin
+      Result := 'Revisa la empresa, los permisos o la ficha activa.';
+      Compra := Plan.EsAlbaranes;
+      if not Plan.Vigente(Marca, AId, Volver) then
+        Result := 'Esta propuesta ya no está vigente. Pide otra.'
+      else if Autorizado then
+      begin
+        if (Ficha is TfrmMtoGen) and
+          (TEdicionEnlaceIA(Ficha).HayEdicionesPendientes or
+           TEdicionEnlaceIA(Ficha).HayEditorGridModificado) then
+          raise EArgumentException.Create('Termina la edición antes de ' +
+            'filtrar la lista.');
+        if Compra and not Volver and
+          (not Assigned(Ficha) or
+          (Ficha.ClassName <> 'TfrmMtoAlbaranesCompra')) then
+        begin
+          Ficha := nil;
+          ShowMto(Self, 'AlbaranesCompra', '',
+            procedure(Abierta: TForm)
+            begin
+              Ficha := Abierta;
+            end, True);
+        end;
+        if Autorizado and (Ficha is TfrmMtoGen) and
+          (FormManager.FormActivo = Ficha) and
+          not TEdicionEnlaceIA(Ficha).HayEdicionesPendientes and
+          not TEdicionEnlaceIA(Ficha).HayEditorGridModificado then
+        begin
+          Result := Plan.Aplicar(Ficha, Marca, AId, Volver);
+          if not Volver then
+            Result := Result + sLineBreak + 'Empresa ' + Empresa;
+          Application.Restore;
+          SetForegroundWindow(Handle);
+        end
+        else
+          Result := 'Revisa la ficha activa o termina la edición.';
+      end;
+    end;
+
+  begin
+    Plan := FiltroChatIA(Self);
+    Ficha := Ventana;
+    Empresa := Trim(ContextoSesion.Ubicacion.Empresa);
+    Marca := AmbitoAsistente;
+    Result := 'Revisa la empresa y los permisos o abre la lista del ' +
+      'mantenimiento en tu ventana.';
+    Automatico := AOrden = 'abrir_albaranes';
+    if Automatico or (AOrden = 'proponer_filtro') then
+    begin
+      if Automatico then
+      begin
+        Destino := 'albaranes_compra';
+        Regla := Trim(AArgs.GetValue<string>('periodo'));
+      end
+      else
+      begin
+        Destino := AArgs.GetValue<string>('destino');
+        Regla := Trim(AArgs.GetValue<string>('condiciones'));
+      end;
+      Nombre := Trim(AArgs.GetValue<string>('proveedor'));
+      Compra := Destino = 'albaranes_compra';
+      if Compra then
+        Result := 'Revisa la sesión y los permisos de Compras / Albaranes.'
+      else if (Destino <> 'actual') or (Nombre <> '') then
+        raise EArgumentException.Create('Revisa el destino del filtro.');
+      if Autorizado then
+      begin
+        Codigo := '';
+        if Compra then
+          Codigo := ProveedorFiltroIA(FComposicion.Conexiones,
+            AArgs.GetValue<string>('proveedor'), Nombre);
+        if Autorizado then
+        begin
+          Result := Plan.Proponer(Ficha, Marca, Regla, Codigo, Nombre,
+            AArgs) + sLineBreak + 'Empresa ' + Empresa;
+          if Automatico then
+          begin
+            Indice := AArgs.GetValue<string>('_filtro');
+            Result := Aplicar(Indice, False);
+            if Plan.Vigente(Marca, Indice, True) then
+              AArgs.AddPair('_aplicado', TJSONTrue.Create);
+          end;
+        end;
+      end;
+    end
+    else
+      Result := Aplicar(AArgs.GetValue<string>('id'),
+        AOrden = 'restaurar_filtro_local');
+  end;
 
   function PuedeConsultarCatalogo: Boolean;
   begin
@@ -1078,6 +1469,906 @@ var
       and (Filtro.Caja = CajaRestringida(ContextoSesion, ParametrosApp));
   end;
 
+  function EmpresaPermitida: string;
+  begin
+    Result := EmpresaRestringida(ContextoSesion, ParametrosApp);
+    if (Result = '') and (Alcance = 'actual') then
+      Result := Filtro.Empresa;
+  end;
+
+  function PuedeVerPedidos: Boolean;
+  var
+    Registro, Exportar: string;
+  begin
+    Result := False;
+    if mnuPedidosVenta.Visible and mnuPedidosVenta.Enabled then
+    begin
+      Registro := FComposicion.RegistroPantallas.CallRegistrado(
+        mnuPedidosVenta);
+      Exportar := CodigoPermisoMto(Registro, apmExcel);
+      Result := (Registro <> '') and Ventas1.Visible and Ventas1.Enabled
+        and mnuPedidosVenta.Visible and mnuPedidosVenta.Enabled and
+        PuedeAbrirMenu(mnuPedidosVenta) and Permisos.TienePermiso(
+        Exportar, PermisoAusenteCodigo(Exportar));
+    end;
+  end;
+
+  function PuedeVerMovimientos: Boolean;
+  begin
+    Result := mnuAlmacenInformes.Visible and mnuAlmacenInformes.Enabled
+      and mnuMovVentasArt.Visible and mnuMovVentasArt.Enabled and
+      PuedeAbrirMenu(mnuMovVentasArt);
+  end;
+
+  function PermiteAlta(Item: TMenuItem;
+    Accion: TAccionPermisoMto = apmInsertar): Boolean;
+  var
+    Registro, Codigo: string;
+  begin
+    Registro := FComposicion.RegistroPantallas.CallRegistrado(Item);
+    Codigo := CodigoPermisoMto(Registro, Accion);
+    Result := (Registro <> '') and Item.Visible and Item.Enabled and
+      PuedeAbrirMenu(Item) and
+      Permisos.TienePermiso(Codigo, PermisoAusenteCodigo(Codigo));
+  end;
+
+  function PuedeDarAlta: Boolean;
+  begin
+    Result := EsPuestoIA and not FSesionBloqueada and not FCierreEnCurso
+      and not Application.Terminated and (Application.ModalLevel = 0)
+      and UsuarioSesionVigente(Permisos)
+      and not ContextoSesion.CerrandoAplicacion
+      and (Ambito = AmbitoAsistente) and (Ambito = FAmbitoIA)
+      and (Alta.Usuario = IdentidadSesion.Usuario) and
+      (Alta.Empresa <> '') and (Alta.Empresa = EmpresaPermitida) and
+      (Alta.Empresa = Trim(ContextoSesion.Ubicacion.Empresa)) and
+      (Alta.Restriccion = AlmacenRestringido(ContextoSesion, ParametrosApp))
+      and (CajaRestringida(ContextoSesion, ParametrosApp) = '');
+    if Result then
+    begin
+      if AOrden = 'servir_pedidos' then
+        Result := PermiteAlta(mnuAlbaranesVenta)
+      else if Alta.Tipo = 'SE' then
+        Result := PermiteAlta(Sesiones1) and PuedeVerCostes(Permisos) and
+          mnuCrearArtculosyunpedidoounalbarn.Visible and
+          mnuCrearArtculosyunpedidoounalbarn.Enabled and
+          PuedeAbrirMenu(mnuCrearArtculosyunpedidoounalbarn)
+      else if Alta.Tipo = 'TAL' then
+        Result := PermiteAlta(mnuAtributosConjuntos, apmModificar) and
+          PermiteAlta(mnuVariaciones)
+      else
+      begin
+        Result := PermiteAlta(mnuDocumentosTrabajo) and
+          PuedeAbrirMenu(mnuArticulos);
+        if Result then
+          case IndexStr(Alta.Tipo, ['DT', 'ST', 'PC', 'AV', 'AB', 'DC']) of
+            0: Result := True;
+            1: Result := PermiteAlta(mnuSesionesCambioTarifa) and
+              PuedeVerCostes(Permisos);
+            2: Result := PermiteAlta(Pedidos1) and PuedeVerCostes(Permisos)
+              and (not Alta.Faltas or PuedeVerPedidos) and
+              ((Alta.Ranking = 0) or (PuedeVerMovimientos and
+              PuedeConsultarCatalogo and ((Alta.Ambito = 'actual') or
+              (Alta.EmpresaVentas = EmpresaRestringida(ContextoSesion,
+                ParametrosApp)))));
+            3: Result := PermiteAlta(mnuAlbaranesVenta);
+            4: Result := PermiteAlta(Albaranes1) and PuedeVerCostes(Permisos);
+            5: Result := PermiteAlta(Devoluciones1) and
+              PuedeVerCostes(Permisos);
+          else
+            Result := False;
+          end;
+      end;
+    end;
+  end;
+
+  function PedidoVentas(const Modo: string): string;
+  var
+    Compra: TCompraVentasIA;
+    Fila: TLineaCompraVentasIA;
+    Lineas: TJSONArray;
+    Datos: TJSONObject;
+    Propuesta, Estado, Numero: string;
+
+    function Valor(Importe: Currency): TJSONNumber;
+    begin
+      Result := TJSONNumber.Create(
+        CurrToStr(Importe, TFormatSettings.Invariant));
+    end;
+
+  begin
+    if not MatchStr(Modo, ['vista', 'guardar']) then
+      raise EArgumentException.Create('Elige vista o guardar.');
+    Propuesta := PrepararPedidoVentasIA(FComposicion.Conexiones, Alta,
+      Compra);
+    if not PuedeDarAlta then
+      raise EArgumentException.Create('Cambió la sesión. Sin pedido.');
+    Numero := '';
+    Estado := 'propuesta';
+    Result := 'Propuesta sin guardar.' + sLineBreak + Propuesta;
+    if Modo = 'guardar' then
+    begin
+      Estado := 'cancelado';
+      Result := 'No se ha guardado el pedido.' + sLineBreak + Propuesta;
+      if Confirmar('¿Guardar este pedido de compra?' + sLineBreak +
+        Propuesta) then
+      begin
+        ActualizarPermisosAplicacion(Permisos);
+        if not PuedeDarAlta then
+          raise EArgumentException.Create('Cambió la sesión. Sin pedido.');
+        Result := GuardarAltaIA(FComposicion.Conexiones, ParametrosCaja,
+          Alta, Propuesta, Numero);
+        Estado := 'guardado';
+      end;
+    end;
+    if not PuedeDarAlta then
+      raise EArgumentException.Create('Cambió la sesión. Comprueba los ' +
+        'pedidos en Compras antes de repetir.');
+    Datos := TJSONObject.Create;
+    AArgs.AddPair('_pedido', Datos);
+    Datos.AddPair('estado', Estado);
+    if (Estado = 'guardado') and (Numero <> '') then
+      Datos.AddPair('enlace', 'PC/' + Alta.Empresa + '/' + Compra.Serie +
+        '/' + Numero);
+    Datos.AddPair('empresa', Alta.Empresa);
+    Datos.AddPair('almacen', Alta.Almacen);
+    Datos.AddPair('periodo', Alta.Periodo);
+    Datos.AddPair('ambito', Alta.Ambito);
+    Datos.AddPair('alcance', Compra.Alcance);
+    Datos.AddPair('proveedor', Compra.Proveedor);
+    Datos.AddPair('serie', Compra.Serie);
+    Datos.AddPair('numero', Numero);
+    Datos.AddPair('solicitados', TJSONNumber.Create(Alta.Ranking));
+    Datos.AddPair('conVentas', TJSONNumber.Create(Compra.Referencias));
+    Datos.AddPair('unidades', Valor(Compra.Unidades));
+    Datos.AddPair('importeSinIva', Valor(Compra.Importe));
+    Datos.AddPair('omisiones', Compra.Omisiones);
+    Lineas := TJSONArray.Create;
+    Datos.AddPair('lineas', Lineas);
+    for Fila in Compra.Lineas do
+      Lineas.AddElement(TJSONObject.Create.AddPair('articulo', Fila.Articulo)
+        .AddPair('sku', Fila.Sku).AddPair('descripcion', Fila.Descripcion)
+        .AddPair('cantidad', Valor(Fila.Cantidad))
+        .AddPair('coste', Valor(Fila.Coste))
+        .AddPair('pendienteRecibir', Valor(Fila.Pendiente)));
+  end;
+
+  function NuevaPestana: string;
+  var
+    Destino, Titulo, Campos, Formato, Resumen: string;
+    Item: TMenuItem;
+
+    function Autorizado: Boolean;
+    begin
+      Result := EsPuestoIA and not FSesionBloqueada and not FCierreEnCurso
+        and not Application.Terminated and (Application.ModalLevel = 0)
+        and (Ambito = AmbitoAsistente) and (Ambito = FAmbitoIA) and
+        UsuarioSesionVigente(Permisos) and Assigned(Item) and
+        Item.Enabled and Item.Visible and PuedeAbrirMenu(Item, True) and
+        Repo.PuedeDisenar;
+    end;
+
+  begin
+    Ambito := AmbitoAsistente;
+    Destino := Trim(AArgs.GetValue<string>('destino'));
+    Titulo := Trim(AArgs.GetValue<string>('titulo'));
+    Campos := Trim(AArgs.GetValue<string>('campos'));
+    Formato := Trim(AArgs.GetValue<string>('filas'));
+    case IndexStr(Destino, ['proveedores', 'clientes', 'articulos']) of
+      0: Item := mnuProveedores;
+      1: Item := mnuClientes;
+      2: Item := mnuArticulos;
+    else
+      Item := nil;
+    end;
+    Result := 'Se necesita permiso de diseño de Consultoría y acceso ' +
+      'al mantenimiento en la segunda instancia.';
+    Repo := TRepositorioPaginas.Create(ConexionPrincipal, Permisos,
+      IdentidadSesion.Usuario);
+    try
+      if Autorizado then
+      begin
+        Resumen := Repo.PestanaAsistente(Destino, Titulo, Campos, Formato,
+          False);
+        Result := 'Sin publicar. No se creó la pestaña.';
+        if Confirmar('¿Crear y publicar en esta instalación?' +
+          sLineBreak + Resumen) and Autorizado then
+          Result := Repo.PestanaAsistente(Destino, Titulo, Campos, Formato,
+            True);
+      end;
+    finally
+      Repo.Free;
+    end;
+  end;
+
+  function PedidoPdfLocal: string;
+  var
+    Id, Origen, Carpeta, Pdf, Json, Empresa, Almacen, Referencia: string;
+    Nombre, Nif, Razon, Codigo, Respuesta, Marca, AltaNueva: string;
+    Pedido: TPedidoOcr;
+    Paginas, Familias: TArray<string>;
+    Modo, Pregunta: string;
+    Unidades, Total: Double;
+    Propuestas: Integer;
+    Bien, Clasificar: Boolean;
+
+    function Autorizado: Boolean;
+    begin
+      Result := not EsPuestoIA and not FSesionBloqueada and
+        not FCierreEnCurso and (Application.ModalLevel = 0) and
+        not Assigned(FListadoIA) and (Marca = AmbitoAsistente) and
+        (Empresa <> '') and (Almacen <> '') and
+        UsuarioSesionVigente(Permisos) and PuedeVerCostes(Permisos) and
+        (Empresa = Trim(ContextoSesion.Ubicacion.Empresa)) and
+        (Almacen = Trim(ContextoSesion.Ubicacion.Almacen)) and
+        PermiteAlta(Sesiones1) and PermiteAlta(Sesiones1, apmModificar) and
+        PermiteAlta(Pedidos1) and PuedeAbrirMenu(mnuProveedores) and
+        (not Clasificar or (PermiteAlta(mnuArticulos, apmExcel) and
+        mnuFamilias.Visible and mnuFamilias.Enabled and
+        PuedeAbrirMenu(mnuFamilias))) and
+        PuedeAbrirMenu(mnuCrearArtculosyunpedidoounalbarn) and
+        (CajaRestringida(ContextoSesion, ParametrosApp) = '');
+    end;
+
+    // Los índices solo son válidos para estas líneas consolidadas y este
+    // árbol. La IA nunca proporciona códigos de familia ni de artículo.
+    function PrepararFamilias: string;
+    var
+      Codigos: TStringList;
+      Datos: TJSONObject;
+      Rutas, Filas, Seleccion: TJSONArray;
+      Ruta, Firma: string;
+      Linea: TLineaPedidoOcr;
+      I, Opcion: Integer;
+    begin
+      Result := '';
+      if (Length(Pedido.Lineas) = 0) or (Length(Pedido.Lineas) > 1500) then
+        raise EArgumentException.Create('Revisa el número de líneas.');
+      Codigos := TStringList.Create;
+      Datos := TJSONObject.Create;
+      try
+        Rutas := TJSONArray.Create;
+        Datos.AddPair('rutas', Rutas);
+        for Ruta in FamiliasPedidoIA(FComposicion.Conexiones, Codigos) do
+          Rutas.Add(Ruta);
+        Filas := TJSONArray.Create;
+        Datos.AddPair('lineas', Filas);
+        for Linea in Pedido.Lineas do
+          Filas.AddElement(TJSONObject.Create
+            .AddPair('modelo', Linea.Modelo)
+            .AddPair('descripcion', Linea.Descripcion)
+            .AddPair('color', Linea.Color)
+            .AddPair('foto', Linea.CodigoFoto));
+        Firma := THashSHA2.GetHashString(string.Join(#0, [
+          Marca, Id, Origen, Datos.ToJSON,
+          THashSHA2.GetHashStringFromFile(Json)]));
+        if Modo = 'analizar' then
+        begin
+          Datos.AddPair('firma', Firma);
+          Result := Datos.ToJSON;
+        end
+        else
+        begin
+          Seleccion := AArgs.GetValue('familias') as TJSONArray;
+          if (Firma <> AArgs.GetValue<string>('firma')) or
+            (Seleccion.Count <> Filas.Count) then
+            raise EArgumentException.Create('Cambió la sesión, el ' +
+              'documento o el árbol de familias. Vuelve a adjuntar el PDF.');
+          SetLength(Familias, Filas.Count);
+          Propuestas := 0;
+          for I := 0 to Seleccion.Count - 1 do
+          begin
+            if not (Seleccion.Items[I] is TJSONNumber) or
+              not TryStrToInt(Seleccion.Items[I].Value, Opcion) or
+              (Opcion < 0) or (Opcion > Codigos.Count) then
+              raise EArgumentException.Create('Familia no válida.');
+            if Opcion > 0 then
+            begin
+              Familias[I] := Codigos[Opcion - 1];
+              Inc(Propuestas);
+            end;
+          end;
+        end;
+      finally
+        Datos.Free;
+        Codigos.Free;
+      end;
+    end;
+
+    function Verificar: Boolean;
+    var
+      Linea: TLineaPedidoOcr;
+      Talla: TTallaPedidoOcr;
+      I: Integer;
+    begin
+      Pedido := TLectorPedidoOcr.Cargar(Json);
+      Nombre := Trim(Pedido.RazonSocialProveedor);
+      Nif := TRegEx.Replace(UpperCase(Pedido.NifProveedor),
+        '[^A-Z0-9]', '');
+      Referencia := Trim(Pedido.ReferenciaDocumento);
+      Result := (Nombre <> '') and (Referencia <> '') and
+        (Length(Nombre) <= 150) and (Length(Referencia) <= 80) and
+        not TRegEx.IsMatch(Nombre + Referencia, '[\x00-\x1F]') and
+        ((Origen = 'ia') or (Pedido.TieneValidacion and Pedido.Cuadra and
+        not Pedido.RequiereRevision and
+        (Trim(Pedido.AdvertenciasValidacion) = '') and
+        (Trim(Pedido.InferenciasValidacion) = '')));
+      Unidades := 0;
+      Total := 0;
+      Detalle := '';
+      I := 0;
+      for Linea in Pedido.Lineas do
+      begin
+        Inc(I);
+        Result := Result and (Trim(Linea.Modelo) <> '') and
+          (Linea.Cantidad > 0) and
+          ((Linea.Moneda = '') or SameText(Linea.Moneda, 'EUR') or
+          (Linea.Moneda = '€')) and (Length(Linea.Tallas) > 0);
+        for Talla in Linea.Tallas do
+          Result := Result and (Trim(Talla.Talla) <> '') and
+            (Talla.Cantidad >= 0) and (Frac(Talla.Cantidad) = 0) and
+            not Talla.TarifaConflictiva and ((Talla.Cantidad = 0) or
+            (Talla.TienePrecioCompra and (Talla.PrecioCompra > 0)) or
+            (not Talla.TienePrecioCompra and (Linea.PrecioCompra > 0)));
+        Unidades := Unidades + Linea.Cantidad;
+        Total := Total + TLectorPedidoOcr.ImporteLinea(Linea);
+        if I <= 4 then
+          Detalle := Detalle + sLineBreak + Linea.Modelo + ' ' +
+            Linea.Color + ' · ' + FloatToStr(Linea.Cantidad) + ' uds.';
+      end;
+      Result := Result and (Unidades > 0) and (Total > 0);
+    end;
+
+  begin
+    Marca := AmbitoAsistente;
+    Empresa := Trim(ContextoSesion.Ubicacion.Empresa);
+    Almacen := Trim(ContextoSesion.Ubicacion.Almacen);
+    Id := AArgs.GetValue<string>('id');
+    Origen := AArgs.GetValue<string>('origen');
+    Modo := AArgs.GetValue<string>('modo', '');
+    Clasificar := MatchStr(Modo, ['analizar', 'asignar']);
+    Propuestas := 0;
+    if not MatchStr(Modo, ['', 'sesion', 'analizar', 'asignar']) or
+      not TRegEx.IsMatch(Id, '^[0-9a-f]{32}$') or
+      not MatchStr(Origen, ['ocr', 'ia']) or not Autorizado then
+      raise EArgumentException.Create('Revisa el almacén, la empresa y ' +
+        'los permisos de compras, sesiones y proveedores.' +
+        IfThen(Clasificar, ' Revisa también Familias y la exportación ' +
+        'de Artículos.', ''));
+    Carpeta := TPath.Combine(TPath.GetTempPath, 'ViraCashPedidoIA_' + Id);
+    Pdf := TPath.Combine(Carpeta, 'pedido.pdf');
+    Json := TPath.Combine(Carpeta, 'pedido.tesseract.pedido.json');
+    if not TFile.Exists(Pdf) or not TFile.Exists(Json) then
+      raise EArgumentException.Create('Falta el documento temporal.');
+    try
+      Bien := Verificar;
+    except
+      on E: Exception do
+      begin
+        RegistroLog.RegistrarAviso('Lectura del pedido PDF ' + E.ClassName);
+        Bien := False;
+      end;
+    end;
+    if not Bien and (Origen = 'ocr') then
+      Result := 'REVISAR_OCR'
+    else if not Bien then
+      Result := 'No se pudieron verificar los datos extraídos. Sin cambios.'
+    else if Modo = 'analizar' then
+      Result := PrepararFamilias
+    else
+    begin
+      if Modo = 'asignar' then
+        PrepararFamilias;
+      Codigo := ProveedorPedidoPdf(FComposicion.Conexiones, Empresa,
+        Nombre, Nif, Referencia, Razon);
+      if (Codigo = '') and not PermiteAlta(mnuProveedores) then
+        raise EArgumentException.Create('Falta permiso de alta de proveedor.');
+      Resumen := 'Empresa ' + Empresa + ' · Almacén ' + Almacen +
+        sLineBreak + 'Lectura ' + UpperCase(Origen) + ' · ' + Nombre +
+        ' · NIF ' + IfThen(Nif = '', 'sin identificar', Nif) +
+        sLineBreak + 'Referencia ' + Referencia + ' · ' +
+        IntToStr(Length(Pedido.Lineas)) + ' líneas · ' +
+        FloatToStr(Unidades) + ' uds. · ' + FormatFloat('0.00', Total) +
+        ' € antes de impuestos.' + Detalle + sLineBreak;
+      if Codigo = '' then
+        Resumen := Resumen + 'Se dará de alta un proveedor NUEVO. ' +
+          'Comprueba que no exista con otro nombre. El alta se conserva ' +
+          'aunque canceles después el pedido.'
+      else
+        Resumen := Resumen + 'Proveedor existente ' + Codigo + ' · ' + Razon;
+      Result := 'Cancelado. Sin cambios.';
+      Pregunta := '¿Crear la sesión y preparar el pedido de compra?';
+      if Modo <> '' then
+        Pregunta := '¿Guardar la sesión de compra sin crear el pedido?';
+      if Modo = 'asignar' then
+        Resumen := Resumen + sLineBreak +
+          Format('La IA propone familia en %d de %d líneas. Se asignará ' +
+          'solo a líneas nuevas sin familia. Revisa las demás en la ' +
+          'sesión. El pedido se confirma aparte.',
+          [Propuestas, Length(Familias)])
+      else if Modo = '' then
+        Resumen := Resumen + sLineBreak + 'Revisa la creación de ' +
+          'artículos y el pedido en el diálogo final.';
+      if Confirmar(Pregunta + sLineBreak + Resumen) then
+      begin
+        ActualizarPermisosAplicacion(Permisos);
+        if not Autorizado or
+          (Codigo <> ProveedorPedidoPdf(FComposicion.Conexiones,
+          Empresa, Nombre, Nif, Referencia, Razon)) then
+          raise EArgumentException.Create('La sesión o el proveedor cambió.');
+        AltaNueva := '';
+        if Codigo = '' then
+        begin
+          if not PermiteAlta(mnuProveedores) then
+            raise EArgumentException.Create('Revisa el permiso de alta.');
+          ShowMto(Self, FComposicion.RegistroPantallas.CallRegistrado(
+            mnuProveedores), '',
+            procedure(F: TForm)
+            begin
+              if (Marca = AmbitoAsistente) and not FSesionBloqueada then
+                Codigo := (F as TfrmMtoProveedores).AltaProveedorPedidoIA(
+                  Nombre, Nif);
+            end, True);
+          AltaNueva := 'Proveedor creado ' + Codigo + '. ';
+        end;
+        if (Codigo = '') or not Autorizado or
+          (Codigo <> ProveedorPedidoPdf(FComposicion.Conexiones, Empresa,
+          Nombre, Nif, Referencia, Razon)) then
+          raise EArgumentException.Create('Revisa la ficha de proveedor ' +
+            'antes de continuar.');
+        Paginas := ResolverPaginasFuentePedido(Pedido);
+        Respuesta := 'No se abrió Sesiones de compra.';
+        ShowMto(Self, 'ComprasSesiones', '',
+          procedure(F: TForm)
+          begin
+            if (Marca = AmbitoAsistente) and not FSesionBloqueada then
+              Respuesta := (F as TfrmMtoComprasSesiones).ImportarPedidoIA(
+                Pdf, Codigo, Referencia, Paginas, Pedido, Familias,
+                Modo <> '');
+          end, True);
+        Result := AltaNueva + Respuesta;
+      end;
+    end;
+  end;
+
+  function PrepararTarifas: string;
+  var
+    Opcion: TMenuItem;
+    Catalogo: TCatalogoVenta;
+    Rebaja: TRebajaVenta;
+    Plan: TPlanVenta;
+    Lineas: TArticulosVenta;
+    Origen, Destino, Omitidas, I: Integer;
+    Modo, Stock, Final, Valor, Nombre, Periodo, Firma, Respuesta: string;
+
+    function Autorizado: Boolean;
+    begin
+      Result := not EsPuestoIA and not FSesionBloqueada and
+        not FCierreEnCurso and (Application.ModalLevel = 0) and
+        not Assigned(FListadoIA) and (Firma = AmbitoAsistente) and
+        UsuarioSesionVigente(Permisos) and PuedeVerCostes(Permisos) and
+        Opcion.Visible and Opcion.Enabled and PuedeAbrirMenu(Opcion) and
+        PermiteAlta(mnuSesionesCambioTarifa) and
+        PermiteAlta(mnuSesionesCambioTarifa, apmModificar) and
+        PuedeAbrirMenu(mnuArticulos) and
+        (AlmacenRestringido(ContextoSesion, ParametrosApp) = '') and
+        (CajaRestringida(ContextoSesion, ParametrosApp) = '');
+    end;
+
+    function Indice(const Campo: string; Defecto: Integer): Integer;
+    var
+      Codigo: string;
+      J: Integer;
+    begin
+      Codigo := Trim(AArgs.GetValue<string>(Campo));
+      Result := Defecto;
+      if Codigo <> '' then
+      begin
+        Result := -1;
+        for J := 0 to High(Catalogo.Tarifas) do
+          if SameText(Codigo, Catalogo.Tarifas[J].Codigo) then
+            Result := J;
+      end;
+      if Result < 0 then
+        raise EArgumentException.Create('Revisa la tarifa activa de ' +
+          Campo + ' y su código.');
+    end;
+
+  begin
+    Firma := AmbitoAsistente;
+    Modo := AArgs.GetValue<string>('destino');
+    Stock := AArgs.GetValue<string>('stock');
+    Final := AArgs.GetValue<string>('terminacion');
+    Periodo := Trim(AArgs.GetValue<string>('periodo'));
+    Valor := Trim(AArgs.GetValue<string>('descuento')).Replace(',', '.');
+    Rebaja := Default(TRebajaVenta);
+    if not MatchStr(Modo, ['sesion', 'especial']) or
+      not MatchStr(Stock, ['si', 'no']) or
+      not MatchStr(Final, ['95', 'libre']) or
+      not TRegEx.IsMatch(Valor, '^\d{1,2}([.]\d{1,2})?$') or
+      not TryStrToFloat(Valor, Rebaja.Descuento, TFormatSettings.Invariant)
+      then
+      raise EArgumentException.Create('Revisa los datos del descuento.');
+    Plan := Default(TPlanVenta);
+    Plan.Rebajas := Modo = 'especial';
+    Opcion := mnuCalculoTarifas;
+    if Plan.Rebajas then
+    begin
+      Opcion := mnuTarifasEspecialesRebajas;
+      PeriodoFiltroIA(Periodo, Plan.Etapas[1].Desde, Plan.Etapas[1].Hasta);
+    end
+    else if Periodo <> '' then
+      raise EArgumentException.Create('Para fechas usa tarifa especial.');
+    if not Autorizado then
+      raise EArgumentException.Create('Revisa los permisos de tarifas, ' +
+        'el almacén y los diálogos abiertos.');
+    Rebaja.SoloStock := Stock = 'si';
+    Rebaja.Terminar95 := Final = '95';
+    Rebaja.Temporada := Trim(AArgs.GetValue<string>('temporada'));
+    Nombre := 'todos';
+    if Trim(AArgs.GetValue<string>('proveedor')) <> '' then
+      Rebaja.Proveedor := ProveedorFiltroIA(FComposicion.Conexiones,
+        AArgs.GetValue<string>('proveedor'), Nombre);
+    Catalogo := CatalogoVenta(ConexionPrincipal, IdentidadSesion.Usuario,
+      IdentidadSesion.Grupo, ParametrosCaja.TarifaDefecto,
+      ParametrosCaja.GetString('vgerTarifaPeriodicaAutomatica', ''), False);
+    Origen := Indice('origen', Catalogo.Normal);
+    if Plan.Rebajas then
+      Destino := Indice('tarifa', Catalogo.Especial)
+    else
+      Destino := Indice('tarifa', Origen);
+    Plan.Origen := Catalogo.Tarifas[Origen].Codigo;
+    Plan.Destino := Catalogo.Tarifas[Destino].Codigo;
+    Rebaja.Preparar(Plan);
+    Lineas := Rebaja.Calcular(Plan, ConsultarVenta(ConexionPrincipal,
+      Catalogo.Tarifas[Origen], Catalogo.Tarifas[Destino], Plan.Rebajas,
+      '', nil, Rebaja.Proveedor), Omitidas);
+    if Length(Lineas) = 0 then
+      raise EArgumentException.CreateFmt('Sin precios que rebajar. ' +
+        'Revisa la temporada y el stock. Omitidas por precio %d.',
+        [Omitidas]);
+    Resumen := Format('%d líneas de %s a %s · Descuento %s %%',
+      [Length(Lineas), Plan.Origen, Plan.Destino, Valor]) + sLineBreak +
+      'Proveedor principal ' + Nombre + ' · Temporada ' +
+      IfThen(Rebaja.Temporada = '', 'todas', Rebaja.Temporada) +
+      sLineBreak + IfThen(Rebaja.SoloStock, 'Solo stock positivo',
+      'Con y sin stock') + ' · Todos los almacenes' + sLineBreak +
+      IfThen(Rebaja.Terminar95, 'Ajuste a 1 menos 0,05', 'Sin ajuste');
+    if Plan.Rebajas then
+      Resumen := Resumen + ' · Vigencia ' + Periodo;
+    Resumen := Resumen + sLineBreak + 'Líneas omitidas por precio ' +
+      Omitidas.ToString;
+    Detalle := '';
+    for I := 0 to High(Lineas) do
+      if I < 4 then
+        Detalle := Detalle + sLineBreak + Lineas[I].Codigo + ' · ' +
+          FormatFloat('0.00', Lineas[I].Referencia(Plan)) + ' → ' +
+          FormatFloat('0.00', Lineas[I].Precios[1].Propuesto);
+    Result := 'Sin cambios.';
+    if Autorizado and Confirmar('¿Guardar en borrador sin activar?' +
+      sLineBreak + Resumen + Detalle) then
+    begin
+      ActualizarPermisosAplicacion(Permisos);
+      if not Autorizado then
+        raise EArgumentException.Create('Revisa la sesión y los permisos.');
+      Respuesta := 'No se abrió Sesiones de tarifas.';
+      ShowMto(Self, FComposicion.RegistroPantallas.CallRegistrado(
+        mnuSesionesCambioTarifa), '',
+        procedure(Formulario: TForm)
+        begin
+          if (Firma <> AmbitoAsistente) or FSesionBloqueada or
+            not UsuarioSesionVigente(Permisos) or not PuedeAbrirMenu(Opcion)
+            then
+            raise EArgumentException.Create('La sesión ha cambiado.');
+          Respuesta := (Formulario as TfrmMtoTarifasCambios).
+            GuardarBorradorIA(Plan, Lineas) + sLineBreak + Resumen;
+        end, True);
+      Result := Respuesta;
+    end;
+  end;
+
+  function TramitarEntregas: string;
+  var
+    S: TSolicitudEntregasIA;
+    Modo, Unidades, Revision: string;
+    HayLineas: Boolean;
+
+    function Autorizado: Boolean;
+    begin
+      Result := PuedeDarAlta and PuedeVerPedidos and
+        PermiteAlta(mnuPedidosVenta, apmModificar) and (S.Fecha = Date);
+    end;
+
+  begin
+    Ambito := AmbitoAsistente;
+    Alcance := 'actual';
+    Alta := Default(TSolicitudAltaIA);
+    Alta.Tipo := 'AV';
+    Alta.Empresa := Trim(ContextoSesion.Ubicacion.Empresa);
+    Filtro.Empresa := Alta.Empresa;
+    Alta.Usuario := IdentidadSesion.Usuario;
+    Alta.Restriccion := AlmacenRestringido(ContextoSesion, ParametrosApp);
+    S := Default(TSolicitudEntregasIA);
+    S.Empresa := Alta.Empresa;
+    S.Usuario := Alta.Usuario;
+    S.Restriccion := Alta.Restriccion;
+    S.Fecha := Date;
+    S.Pedido := Trim(AArgs.GetValue<string>('pedido'));
+    S.Articulo := Trim(AArgs.GetValue<string>('articulo'));
+    S.Sku := Trim(AArgs.GetValue<string>('sku'));
+    S.Linea := Trim(AArgs.GetValue<string>('linea'));
+    S.Almacen := Trim(AArgs.GetValue<string>('almacen'));
+    Modo := Trim(AArgs.GetValue<string>('modo'));
+    Unidades := Trim(AArgs.GetValue<string>('cantidad'));
+    if not MatchStr(Modo, ['vista', 'guardar']) or
+      ((Unidades <> 'disponible') and
+      (not TRegEx.IsMatch(Unidades, '^\d{1,9}([.]\d{1,4})?$') or
+       not TryStrToCurr(Unidades, S.Cantidad, TFormatSettings.Invariant) or
+       (S.Cantidad <= 0))) then
+      raise EArgumentException.Create('Revisa el modo y la cantidad.');
+    if not Autorizado then
+      raise EArgumentException.Create('Revisa la empresa y los permisos ' +
+        'de pedidos y albaranes de venta mayor.');
+    HayLineas := PrepararEntregasIA(FComposicion.Conexiones, S, Revision);
+    Result := 'Sin cambios.';
+    if HayLineas and (Modo = 'guardar') then
+    begin
+      if Confirmar('¿Crear estos albaranes y descontar las unidades ' +
+        'del stock?' + sLineBreak + Revision) then
+      begin
+        ActualizarPermisosAplicacion(Permisos);
+        if Autorizado then
+          Result := GuardarEntregasIA(FComposicion.Conexiones, S,
+            Revision, RegistroLog)
+        else
+          Result := 'La sesión ha cambiado. No se crearon albaranes.';
+      end;
+    end
+    else if Autorizado then
+      Result := 'Sin guardar.' + sLineBreak + Revision;
+  end;
+
+  function TramitarAlta: string;
+  var
+    Activacion: TActivacionTrazabilidad;
+  begin
+    Ambito := AmbitoAsistente;
+    Alcance := 'actual';
+    Alta := Default(TSolicitudAltaIA);
+    Alta.Empresa := Trim(ContextoSesion.Ubicacion.Empresa);
+    Filtro.Empresa := Alta.Empresa;
+    Alta.Restriccion := AlmacenRestringido(ContextoSesion, ParametrosApp);
+    Alta.Usuario := IdentidadSesion.Usuario;
+    Alta.Faltas := AOrden = 'crear_pedidos_faltas';
+    if Alta.Faltas then
+      Alta.Tipo := 'PC'
+    else if AOrden = 'pedido_por_ventas' then
+    begin
+      Alta.Tipo := 'PC';
+      Alta.Tercero := Trim(AArgs.GetValue<string>('proveedor'));
+      Alta.Ranking := StrToIntDef(AArgs.GetValue<string>('cantidad'), 0);
+      if (Alta.Ranking < 1) or (Alta.Ranking > 10) then
+        raise EArgumentException.Create('Elige de 1 a 10 artículos.');
+      Alta.Tarifa := ParametrosCaja.TarifaDefecto;
+      Alta.Periodo := Trim(AArgs.GetValue<string>('periodo'));
+      Alta.Ambito := Trim(AArgs.GetValue<string>('ambito'));
+      Alta.EmpresaVentas := Alta.Empresa;
+      if Alta.Ambito = 'todas' then
+        Alta.EmpresaVentas := EmpresaRestringida(ContextoSesion,
+          ParametrosApp);
+      Alta.Almacen := Trim(AArgs.GetValue<string>('almacen'));
+      if SameText(Alta.Almacen, 'login') then
+        Alta.Almacen := Trim(ContextoSesion.Ubicacion.Almacen);
+      if Alta.Almacen = '' then
+        raise EArgumentException.Create('Tu sesión no tiene un almacén ' +
+          'de destino. Indica el código de almacén.');
+      Filtro.Almacen := Alta.Restriccion;
+      Filtro.Caja := CajaRestringida(ContextoSesion, ParametrosApp);
+      Llamada := FComposicion.RegistroPantallas.CallRegistrado(mnuArticulos);
+      PermisoExcel := CodigoPermisoMto(Llamada, apmExcel);
+    end
+    else if AOrden = 'crear_sesion_compra' then
+    begin
+      Alta.Tipo := 'SE';
+      Alta.Almacen := Trim(AArgs.GetValue<string>('almacen'));
+      Alta.Tercero := Trim(AArgs.GetValue<string>('proveedor'));
+      Alta.Tarifa := ParametrosCaja.TarifaDefecto;
+      Alta.Grupo := IdentidadSesion.Grupo;
+    end
+    else if AOrden = 'alta_talla' then
+    begin
+      Alta.Tipo := 'TAL';
+      Alta.Lineas := Trim(AArgs.GetValue<string>('talla'));
+      Alta.Tercero := Trim(AArgs.GetValue<string>('conjunto'));
+    end
+    else
+    begin
+      Alta.Tipo := UpperCase(Trim(AArgs.GetValue<string>('tipo')));
+      if not MatchStr(Alta.Tipo, ['DT', 'ST', 'PC', 'AV', 'AB', 'DC']) then
+        raise EArgumentException.Create('Revisa el tipo de documento.');
+      Alta.Almacen := Trim(AArgs.GetValue<string>('almacen'));
+      Alta.Tercero := Trim(AArgs.GetValue<string>('tercero'));
+      Alta.Lineas := Trim(AArgs.GetValue<string>('lineas'));
+      if not TryStrToCurr(AArgs.GetValue<string>('descuento'),
+        Alta.Descuento, TFormatSettings.Invariant) or
+        (Frac(Alta.Descuento * 100) <> 0) then
+        raise EArgumentException.Create('Revisa el descuento de compra.');
+      Activacion := TActivacionTrazabilidad.Leer(ParametrosApp);
+      if MatchStr(Alta.Tipo, ['AV', 'AB', 'DC']) and
+        Activacion.AlgunModoActivo then
+        raise EArgumentException.Create('Usa la ficha para comprobar ' +
+          'los lotes y caducidades antes de mover stock.');
+    end;
+    Result := 'Revisa la segunda instancia, la empresa, la caja y los ' +
+      'permisos de alta en Documentos de trabajo y en el destino. ' +
+      'Para tallas revisa Colecciones y Variaciones.';
+    if Alta.Tipo = 'SE' then
+      Result := 'Revisa la segunda instancia, la empresa, la caja y ' +
+        'los permisos de alta en Sesiones de compra y de ver costes.';
+    if Alta.Ranking > 0 then
+    begin
+      Result := 'Revisa permisos de Movimientos de ventas, exportar ' +
+        'Artículos, ver costes y crear documentos de trabajo y pedidos.';
+      if PuedeDarAlta then
+        Result := PedidoVentas(AArgs.GetValue<string>('modo'));
+    end
+    else if PuedeDarAlta then
+    begin
+      Resumen := PrepararAltaIA(FComposicion.Conexiones, Alta);
+      Result := 'Operación cancelada o sesión cambiada. Sin altas.';
+      if Confirmar('¿Guardar en ViraCash?' + sLineBreak + Resumen) then
+      begin
+        ActualizarPermisosAplicacion(Permisos);
+        if PuedeDarAlta then
+          Result := GuardarAltaIA(FComposicion.Conexiones, ParametrosCaja,
+            Alta, Resumen);
+      end;
+    end;
+  end;
+
+  function TramitarCampana: string;
+  var
+    Solicitud, Plan, Actual: TCampanaIA;
+    Dias: Integer;
+    Inicio: string;
+
+    function Autorizado: Boolean;
+    begin
+      Result := EsPuestoIA and UsuarioSesionVigente(Permisos) and
+        (FAmbitoIA = Ambito) and
+        (Ambito = AmbitoAsistente) and (Application.ModalLevel = 0) and
+        (Filtro.Caja = '') and (EmpresaPermitida = Filtro.Empresa) and
+        PuedeConsultarCatalogo and Repo.PuedeDisenar;
+    end;
+
+  begin
+    Ambito := AmbitoAsistente;
+    Alcance := 'actual';
+    Llamada := FComposicion.RegistroPantallas.CallRegistrado(mnuArticulos);
+    PermisoExcel := CodigoPermisoMto(Llamada, apmExcel);
+    Filtro.Empresa := Trim(ContextoSesion.Ubicacion.Empresa);
+    Filtro.Almacen := AlmacenRestringido(ContextoSesion, ParametrosApp);
+    Filtro.Caja := CajaRestringida(ContextoSesion, ParametrosApp);
+    Solicitud := Default(TCampanaIA);
+    Solicitud.Empresa := Filtro.Empresa;
+    Solicitud.Almacen := Trim(AArgs.GetValue<string>('almacen'));
+    if Filtro.Almacen <> '' then
+    begin
+      if (Solicitud.Almacen <> '') and
+        (Solicitud.Almacen <> Filtro.Almacen) then
+        raise EArgumentException.Create('Revisa el almacén autorizado.');
+      Solicitud.Almacen := Filtro.Almacen;
+    end;
+    Solicitud.Criterio := Trim(AArgs.GetValue<string>('criterio'));
+    Solicitud.Origen := Trim(AArgs.GetValue<string>('origen'));
+    Solicitud.Canje := Trim(AArgs.GetValue<string>('canje'));
+    Inicio := Trim(AArgs.GetValue<string>('desde'));
+    Solicitud.Desde := Date;
+    if (Inicio <> 'hoy') and ((Length(Inicio) <> 10) or
+      not TryISO8601ToDate(Inicio, Solicitud.Desde, True)) then
+      raise EArgumentException.Create('Indica hoy o fecha AAAA-MM-DD.');
+    if not TryStrToCurr(AArgs.GetValue<string>('porcentaje'),
+      Solicitud.Porcentaje, TFormatSettings.Invariant) or
+      not TryStrToInt(AArgs.GetValue<string>('dias'), Dias) or
+      (Dias < 1) or (Dias > 366) then
+      raise EArgumentException.Create('Revisa el porcentaje y los días.');
+    Solicitud.Hasta := Solicitud.Desde + Dias - 1;
+    Repo := TRepositorioPaginas.Create(ConexionPrincipal, Permisos,
+      IdentidadSesion.Usuario);
+    try
+      Result := 'Revisa la segunda instancia, el acceso a Artículos ' +
+        'y el permiso de diseño de Consultoría.';
+      if Autorizado then
+      begin
+        Plan := PrepararCampanaIA(FComposicion.Conexiones, Solicitud);
+        Result := 'Operación cancelada o datos cambiados. Sin publicar.';
+        if Confirmar('¿Publicar esta campaña en el TPV?' + sLineBreak +
+          Plan.Resumen) then
+        begin
+          ActualizarPermisosAplicacion(Permisos);
+          if Autorizado then
+          begin
+            Actual := PrepararCampanaIA(FComposicion.Conexiones, Solicitud);
+            if (Actual.Resumen = Plan.Resumen) and
+              (Actual.Codigos = Plan.Codigos) and
+              (Actual.Canje = Plan.Canje) and Autorizado then
+              Result := PublicarCampanaIA(Repo, PlantillaPromocionAsistente,
+                Plan);
+          end;
+        end;
+      end;
+    finally
+      Repo.Free;
+    end;
+  end;
+
+  function PuedeMostrarFotos: Boolean;
+  begin
+    Result := PuedeConsultarCatalogo and (Ambito = AmbitoAsistente) and
+      (Filtro.Caja = '') and (Comparativa.Empresa = EmpresaPermitida) and
+      (Comparativa.Empresa = Filtro.Empresa) and
+      ((AOrden <> 'fotos_vendidos') or PuedeVerMovimientos);
+    if Result and (AOrden = 'recomendar_familia') then
+      Result := mnuFamilias.Visible and mnuFamilias.Enabled and
+        PuedeAbrirMenu(mnuFamilias) and UsuarioSesionVigente(Permisos);
+  end;
+
+  function RecomendarFamilia: string;
+  var
+    Datos: TJSONObject;
+    Pregunta: string;
+  begin
+    Result := 'Revisa el acceso a Artículos, exportación y Familias.';
+    if PuedeMostrarFotos then
+    begin
+      Datos := TJSONObject.Create;
+      try
+        try
+          Pregunta := PrepararFamiliaIA(FComposicion.Conexiones,
+            FComposicion.Fotos, Trim(AArgs.GetValue<string>('articulo')),
+            Datos);
+          Result := 'Consulta cancelada. No se ha enviado la foto.';
+          if Confirmar(Pregunta) and PuedeMostrarFotos then
+          begin
+            AArgs.AddPair('_familia', Datos);
+            Datos := nil;
+            Result := 'Foto y árbol preparados para la consulta.';
+          end;
+        except
+          on E: EArgumentException do
+            Result := E.Message;
+          on E: EStreamError do
+            Result := 'No se pudo leer la foto del artículo.';
+        end;
+      finally
+        Datos.Free;
+      end;
+    end;
+  end;
+
+  function PuedeComparar: Boolean;
+  begin
+    Result := PuedeConsultarCatalogo and (Ambito = AmbitoAsistente) and
+      (Comparativa.Empresa = EmpresaPermitida) and (Comparativa.Hoy = Date)
+      and (Comparativa.VerCostes = PuedeVerCostes(Permisos));
+    if Result and (AOrden = 'pedidos_pendientes') then
+      Result := PuedeVerPedidos
+    else if Result and (AOrden = 'consulta_sql') then
+      Result := (not ConPedidos or PuedeVerPedidos) and
+        (not ConVentas or PuedeVerMovimientos)
+    else if Result then
+      Result := PuedeVerMovimientos;
+  end;
+
+  function PuedeContactar: Boolean;
+  begin
+    Result := not EsPuestoIA and not FSesionBloqueada and
+      not FCierreEnCurso and (Application.ModalLevel = 0) and
+      (Ambito = AmbitoAsistente) and Assigned(FComposicion.Soporte) and
+      mnuErroresEnvios.Visible and mnuErroresEnvios.Enabled and
+      PuedeAbrirMenu(mnuErroresEnvios);
+  end;
+
 begin
   Result := 'Sesión no disponible. Revisa ViraCash.';
   if not (FSesionBloqueada or FCierreEnCurso or Application.Terminated
@@ -1089,13 +2380,187 @@ begin
       Ventana := Screen.ActiveForm
     else
       Ventana := FormManager.FormActivo;
-    if EsPuestoIA and (Application.ModalLevel > 0) and
+    if MatchStr(AOrden, ['explorar_programa', 'accion_programa']) and
+      EsPuestoIA then
+      Result := OperarProgramaIA(jvMnMenuPrin.Items, PermitirMenuIA,
+        Ventana, AOrden, AArgs)
+    else if MatchStr(AOrden, ['proponer_filtro', 'abrir_albaranes',
+      'pedido_pdf_local', 'preparar_tarifas', 'preparar_listado',
+      'ventas_tpv_hoy',
+      'aplicar_filtro_local',
+      'restaurar_filtro_local']) and not EsPuestoIA then
+    begin
+      try
+        if AOrden = 'pedido_pdf_local' then
+          Result := PedidoPdfLocal
+        else if AOrden = 'preparar_tarifas' then
+          Result := PrepararTarifas
+        else if AOrden = 'ventas_tpv_hoy' then
+          Result := VentasDiaIA(AArgs)
+        else if AOrden = 'preparar_listado' then
+          Result := PrepararInformeIA(AArgs)
+        else
+          Result := GestionarFiltro;
+      except
+        on E: EArgumentException do
+          Result := E.Message;
+      end;
+    end
+    else if (AOrden = 'enlace_documento_local') and not EsPuestoIA then
+      Result := AbrirEnlaceIA(AArgs.GetValue<string>('referencia'))
+    else if MatchStr(AOrden, ['crear_pedidos_faltas', 'crear_documento',
+      'alta_talla', 'crear_campana', 'crear_sesion_compra',
+      'pedido_por_ventas', 'servir_pedidos', 'crear_pestana']) then
+    begin
+      try
+        if AOrden = 'crear_pestana' then
+          Result := NuevaPestana
+        else if AOrden = 'servir_pedidos' then
+          Result := TramitarEntregas
+        else if AOrden = 'crear_campana' then
+          Result := TramitarCampana
+        else
+          Result := TramitarAlta;
+      except
+        on E: EArgumentException do
+          Result := E.Message;
+      end;
+    end
+    else if AOrden = 'preparar_incidencia' then
+    begin
+      Ambito := AmbitoAsistente;
+      Result := 'Sin envío. Comprueba el acceso a Envío de errores ' +
+        'y cierra los diálogos abiertos en ViraCash.';
+      if PuedeContactar then
+      begin
+        Result := 'Solicitud cancelada o sesión cambiada. Sin envío.';
+        if RevisarIncidenciaIA(Self, AArgs.GetValue<string>('texto'),
+          Contacto) and PuedeContactar then
+          Result := EnviarIncidenciaIA(FComposicion.Soporte, Contacto);
+      end;
+    end
+    else if MatchStr(AOrden, ['fotos_stock', 'fotos_vendidos',
+      'recomendar_familia']) then
+    begin
+      Ambito := AmbitoAsistente;
+      Alcance := 'actual';
+      Llamada := FComposicion.RegistroPantallas.CallRegistrado(mnuArticulos);
+      PermisoExcel := CodigoPermisoMto(Llamada, apmExcel);
+      Filtro.Empresa := Trim(ContextoSesion.Ubicacion.Empresa);
+      Filtro.Almacen := AlmacenRestringido(ContextoSesion, ParametrosApp);
+      Filtro.Caja := CajaRestringida(ContextoSesion, ParametrosApp);
+      Comparativa := Default(TFiltroProveedoresIA);
+      Comparativa.Empresa := EmpresaPermitida;
+      Comparativa.EmpresaSesion := Filtro.Empresa;
+      Comparativa.Almacen := Filtro.Almacen;
+      Comparativa.Tarifa := ParametrosCaja.TarifaDefecto;
+      Comparativa.Hoy := Date;
+      Result := 'Revisa la empresa, la restricción de caja y permisos ' +
+        'de Artículos y, para los más vendidos, Movimientos de ventas.';
+      if AOrden = 'recomendar_familia' then
+        Result := RecomendarFamilia
+      else if PuedeMostrarFotos then
+      begin
+        Galeria := TJSONArray.Create;
+        try
+          try
+            Resumen := PrepararGaleriaIA(FComposicion.Conexiones,
+              FComposicion.Fotos, Comparativa, AOrden = 'fotos_vendidos',
+              AArgs, Galeria);
+            Result := 'Sesión cambiada. Sin datos.';
+            if PuedeMostrarFotos then
+            begin
+              AArgs.AddPair('_galeria', Galeria);
+              Galeria := nil;
+              Result := Resumen;
+            end;
+          except
+            on E: EArgumentException do
+              Result := E.Message;
+          end;
+        finally
+          Galeria.Free;
+        end;
+      end;
+    end
+    else if (AOrden = 'analizar_proveedores') or
+      (AOrden = 'consulta_sql') or (AOrden = 'pedidos_pendientes') then
+    begin
+      Ambito := AmbitoAsistente;
+      Alcance := LowerCase(Trim(AArgs.GetValue<string>('ambito')));
+      Llamada := FComposicion.RegistroPantallas.CallRegistrado(mnuArticulos);
+      PermisoExcel := CodigoPermisoMto(Llamada, apmExcel);
+      Filtro.Empresa := Trim(ContextoSesion.Ubicacion.Empresa);
+      Filtro.Almacen := AlmacenRestringido(ContextoSesion, ParametrosApp);
+      Filtro.Caja := CajaRestringida(ContextoSesion, ParametrosApp);
+      Comparativa.Empresa := EmpresaPermitida;
+      Comparativa.Almacen := Filtro.Almacen;
+      Comparativa.EmpresaSesion := Filtro.Empresa;
+      Comparativa.Tarifa := ParametrosCaja.TarifaDefecto;
+      Comparativa.Hoy := Date;
+      Comparativa.VerCostes := PuedeVerCostes(Permisos);
+      ConPedidos := (AOrden = 'consulta_sql') and PuedeVerPedidos;
+      ConVentas := (AOrden = 'consulta_sql') and PuedeVerMovimientos;
+      if (Alcance <> 'todas') and (Alcance <> 'actual') then
+        Result := 'Elige el ámbito actual o todas.'
+      else if Filtro.Caja <> '' then
+        Result := 'El informe no permite limitar por caja. ' +
+          'No se ha ampliado el acceso de la sesión.'
+      else if not PuedeComparar then
+      begin
+        if AOrden = 'pedidos_pendientes' then
+          Result := 'Comprueba la empresa y los permisos de consulta ' +
+            'y exportación de Pedidos de venta y Artículos.'
+        else
+          Result := 'Revisa empresa y permisos de Movimientos de ventas ' +
+            'por artículos y de consulta y exportación de Artículos.';
+      end
+      else
+      begin
+        if AOrden = 'pedidos_pendientes' then
+          Resumen := ConsultarPedidosIA(FComposicion.Conexiones,
+            Comparativa.Empresa, Comparativa.Almacen, Detalle, FilasExcel)
+        else if AOrden = 'consulta_sql' then
+        begin
+          Detalle := AArgs.GetValue<string>('sql');
+          try
+            Resumen := ConsultarSqlIA(FComposicion.Conexiones,
+              Comparativa, Detalle, ConPedidos, ConVentas, FilasJson);
+          except
+            on E: EArgumentException do
+              Resumen := E.Message;
+          end;
+        end
+        else
+          Resumen := CompararProveedoresIA(FComposicion.Conexiones,
+            Comparativa, Detalle);
+        Result := 'Consulta cancelada o sesión cambiada. Sin datos.';
+        if PuedeComparar and CompartirResumenIA(Resumen, Detalle)
+          and PuedeComparar then
+        begin
+          Result := Resumen;
+          if (AOrden = 'consulta_sql') and (FilasJson <> '') then
+          begin
+            TablaJson := TJSONObject.ParseJSONValue(FilasJson) as TJSONObject;
+            AArgs.AddPair('_consulta', TablaJson);
+            TablaJson.AddPair('ambito', Alcance);
+            TablaJson.AddPair('alcance', Resumen.Split([#13, #10])[0]);
+          end;
+          if (AOrden = 'pedidos_pendientes') and (FilasExcel <> '') then
+            AArgs.AddPair('_excelPedidos', FilasExcel);
+        end;
+      end;
+    end
+    else if EsPuestoIA and (Application.ModalLevel > 0) and
+      EsVentanaInformeIA(Ventana) then
+      Result := OperarVentanaIa(Ventana, AOrden, AArgs)
+    else if EsPuestoIA and (Application.ModalLevel > 0) and
       ((AOrden = 'ver_pantalla') or (AOrden = 'pulsar_control')) then
       Result := OperarAvisoIA(Ventana, AOrden, AArgs)
     else if EsPuestoIA and not Assigned(Ventana) and
       (AOrden = 'ver_pantalla') then
       Result := 'Segunda instancia lista, sin ficha activa. ' +
-        'Busca una opción con buscar_menu.'
+        'Escribe /menu artículos para buscar una opción.'
     else if (AOrden = 'activar_promociones') and
       (Application.ModalLevel = 0) then
     begin
@@ -1198,15 +2663,43 @@ begin
     IdentidadSesion.Grupo, Lugar.Empresa, Lugar.Almacen, Lugar.Caja]));
 end;
 
+function TfrmMtoPrincipal.VentanaVistaIA: TForm;
+begin
+  Result := nil;
+  if EsPuestoIA and not (FSesionBloqueada or FCierreEnCurso or
+    Application.Terminated or ContextoSesion.CerrandoAplicacion) and
+    (FAmbitoIA = AmbitoAsistente) then
+  begin
+    if Application.ModalLevel > 0 then
+      Result := Screen.ActiveForm
+    else
+    begin
+      Result := FormManager.FormActivo;
+      if not Assigned(Result) then
+        Result := Self;
+    end;
+  end;
+end;
+
 function TfrmMtoPrincipal.PermitirMenuIA(AItem: TMenuItem;
   AVigencia: Boolean): Boolean;
 begin
-  // El trabajador solo abre pantallas registradas. Quedan fuera las
-  // acciones directas del menú, el terminal de venta y la sesión.
-  Result := (AItem <> mnuVerAsistenteAI) and (not EsPuestoIA or
+  // Los informes del menú se abren también cuando usan un diálogo
+  // propio en vez del registro de mantenimientos.
+  Result := (AItem <> mnuVerAsistenteAI) and
+    (AItem <> mnuVerActividadIA) and (not EsPuestoIA or
+    EsMenuInformeIA(AItem) or (AItem = mnuCrearArtculosyunpedidoounalbarn) or
+    (AItem = mnuConsultaStocks) or (AItem = mnuArticulosSimilares) or
+    (AItem = mnuCajaSolicitudesTraspasoHist) or (AItem = mnuTarifas) or
+    (AItem = mnuCalculoTarifas) or (AItem = mnuTarifasEspecialesRebajas) or
+    (AItem = mnuBajasSinLote) or (AItem = mnuAjusteDepositos) or
+    (AItem = Formasdepago2) or (AItem = FacturarAlbaranes1) or
+    (AItem = CargarEfectos1) or (AItem = CargarEfectosVenta1) or
     ((FComposicion.RegistroPantallas.CallRegistrado(AItem) <> '') and
     (AItem <> mnuMenuCaja) and (AItem <> mnuValeCarnetCaja) and
     (AItem <> mnuEjecutarScript) and (AItem <> mnuUsuarios) and
+    (AItem <> mnuGeneradorProcesos) and (AItem <> mnuGrupos) and
+    (AItem <> mnuPerfiles) and
     (AItem <> mnuPermisos) and (AItem <> mnuPermisosTabla) and
     (AItem <> mnuCajaParam))) and
     PuedeAbrirMenu(AItem, AVigencia);
@@ -1236,7 +2729,7 @@ begin
       ExitProcess(3);
     FAmbitoIA := AAmbito;
     FAsistente := TCanalAsistente.CrearServidor(OperarTarifaAsistente,
-      OperarVentanaAsistente);
+      OperarVentanaAsistente, VentanaVistaIA);
   end
   else if FileExists(Ruta) and not Application.Terminated then
   try
@@ -1254,7 +2747,7 @@ begin
           FAmbitoIA := Inicio.Ambito;
           Inicio.Clave := Datos[0];
           FAsistente := TCanalAsistente.CrearAislado(Ruta,
-            PerfilAsistente, FRutaIniSesion, Inicio);
+            PerfilAsistente, FRutaIniSesion, Inicio, OperarVentanaAsistente);
         end;
       end
       else
@@ -3510,22 +5003,26 @@ begin
 end;
 
 procedure TfrmMtoPrincipal.mnuVerAsistenteAIClick(Sender: TObject);
+var
+  Actividad: Boolean;
 begin
   inherited;
-  if not (EsPuestoIA or FSesionBloqueada or FCierreEnCurso or
-    Application.Terminated) and PuedeAbrirMenu(mnuVerAsistenteAI) then
+  Actividad := Sender = mnuVerActividadIA;
+  if (Sender is TMenuItem) and not (EsPuestoIA or FSesionBloqueada or
+    FCierreEnCurso or Application.Terminated) and
+    PuedeAbrirMenu(TMenuItem(Sender)) then
   begin
     if not ModoIAActivo(PerfilAsistente) then
       ShowMessage_fza('Activa el modo IA en Otros > ' +
         'Parámetros del entorno > Asistente IA.')
-    else if not Assigned(FAsistente) or not FAsistente.Mostrar then
+    else if not Assigned(FAsistente) or not FAsistente.Mostrar(Actividad) then
     begin
       if not FileExists(ExtractFilePath(ParamStr(0)) + 'ViraCashIA.exe') then
         ShowMessage_fza('Falta ViraCashIA.exe en la carpeta de ViraCash.')
       else
       begin
         IniciarAsistente('', '', True);
-        if Assigned(FAsistente) and not FAsistente.Mostrar then
+        if Assigned(FAsistente) and not FAsistente.Mostrar(Actividad) then
           ShowMessage_fza('No se pudo abrir la ventana del asistente.');
       end;
     end;

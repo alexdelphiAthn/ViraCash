@@ -34,7 +34,8 @@ function CatalogoVenta(Conexion: TUniConnection; const Usuario, Grupo,
 function ConsultarVenta(Conexion: TUniConnection;
   const Origen, Destino: TTarifaVenta; Colores: Boolean;
   const Almacenes: string = '';
-  const Codigos: TArray<string> = nil): TArticulosVenta;
+  const Codigos: TArray<string> = nil;
+  const Proveedor: string = ''): TArticulosVenta;
 
 implementation
 
@@ -277,7 +278,8 @@ const
     'LEFT JOIN fza_articulos_tarifas D ON D.CODIGO_UNICO_ARTTAR = (%s) ' +
     // La carga explícita conserva las líneas al cambiar a otra tarifa
     // incluso si todavía no tienen precio en origen o destino.
-    'WHERE (:SELECCION = 1 OR :COLOR = 0 ' +
+    'WHERE (:PROV = '''' OR AP.CODIGO_PRV_AP = :PROV) ' +
+    'AND (:SELECCION = 1 OR :COLOR = 0 ' +
     'OR O.CODIGO_UNICO_ARTTAR IS NOT NULL ' +
     'OR D.CODIGO_UNICO_ARTTAR IS NOT NULL) ' +
     'ORDER BY A.CODIGO_ART_ART, B.UNI';
@@ -311,7 +313,7 @@ end;
 function ConsultarVenta(Conexion: TUniConnection;
   const Origen, Destino: TTarifaVenta; Colores: Boolean;
   const Almacenes: string;
-  const Codigos: TArray<string>): TArticulosVenta;
+  const Codigos: TArray<string>; const Proveedor: string): TArticulosVenta;
 var
   Q: TUniQuery;
   Lista: TList<TArticuloVenta>;
@@ -329,6 +331,7 @@ begin
       SqlSeleccionPrecioTarifa('B.ART', 'B.UNI', ':DEST', 'CURDATE()')]);
     Q.ParamByName('ALM').AsString := Almacenes;
     VincularArticulos(Q, Codigos);
+    Q.ParamByName('PROV').AsString := Proveedor;
     Q.ParamByName('SELECCION').AsInteger := Ord(Length(Codigos) > 0);
     Q.ParamByName('COLOR').AsInteger := Ord(Colores);
     Q.ParamByName('ORI').AsString := Origen.Codigo;

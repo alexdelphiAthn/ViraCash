@@ -356,21 +356,8 @@ end;
 // no solo al grabarla. El BeforePost lo vuelve a calcular igual.
 procedure TdmFacturasCompra.LineasDataChangeTotal(Sender: TObject;
   Field: TField);
-var
-  oTotal: TField;
 begin
-  if Assigned(Field) and
-     (unqryFacturasCompraLineas.State in dsEditModes) and
-     (SameText(Field.FieldName, 'CANTIDAD_FACCLIN') or
-      SameText(Field.FieldName, 'PRECIO_COMPRA_SIVA_ARTICULO_FACCLIN')) then
-  begin
-    oTotal := unqryFacturasCompraLineas.FindField('TOTAL_FACCLIN');
-    if Assigned(oTotal) then
-      oTotal.AsFloat := RedondearACentimos(
-        unqryFacturasCompraLineas.FieldByName('CANTIDAD_FACCLIN').AsFloat *
-        unqryFacturasCompraLineas.FieldByName(
-          'PRECIO_COMPRA_SIVA_ARTICULO_FACCLIN').AsFloat);
-  end;
+  ActualizarImporteLineaCompra(Field, 'FACCLIN');
 end;
 
 // Master-detail server-side: el WHERE del SQL toma los valores de
@@ -825,7 +812,7 @@ begin
     // FZ-ISSUE-745: el almacén de la ubicación, como los albaranes de
     // compra; sin él se tomaba el primero de la empresa (el de depósitos).
     if FindField('CODIGO_ALM_FACC') <> nil then
-      FieldByName('CODIGO_ALM_FACC').AsString := UbicacionSesion.Almacen;
+      FieldByName('CODIGO_ALM_FACC').AsString := AlmacenAltaDocumento;
     if FindField('ESPIVOTE_HORIZONTAL_FACC') <> nil then
       FieldByName('ESPIVOTE_HORIZONTAL_FACC').AsString := 'N';
     if FindField('ESIVA_EXENTO_INTRACOMUNITARIO_FACC') <> nil then

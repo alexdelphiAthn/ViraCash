@@ -268,7 +268,8 @@ type
       message WM_FIN_CIERRE_LISTA;
     procedure WMRevisarEnterAsTabTraspaso(var Msg: TMessage);
       message WM_REVISAR_ENTER_AS_TAB_TRASPASO;
-    function ResolverEntradaModo(const AEntrada: string): Boolean;
+    function ResolverEntradaModo(const AEntrada: string;
+      AConLote: Boolean = False): Boolean;
     procedure MostrarEditorModo;
     procedure BuscarContextual;
     procedure GridResuelto(const ACodArt, ASku, ADescripcion: string;
@@ -1070,7 +1071,9 @@ end;
 procedure TfrmMtoOpeTraspaso.ElegirLoteTraspaso;
 begin
   try
-    FDatos.ElegirLoteLinea;
+    if FDatos.ElegirLoteLinea and ModoPermiteCargaManual and
+       Assigned(FLectorDocumento) then
+      FLectorDocumento.PrepararLecturaTrasLote;
   except
     on E: EValidacionTraspaso do
       ShowMessage_fza(E.Message);
@@ -1524,19 +1527,19 @@ end;
 // Solo la usa el lector: una lectura repetida suma 1 a la linea del mismo
 // SKU (FZ-ISSUE-232; lo tecleado ya no fusiona lineas).
 function TfrmMtoOpeTraspaso.ResolverEntradaModo(
-  const AEntrada: string): Boolean;
+  const AEntrada: string; AConLote: Boolean): Boolean;
 begin
   Result := False;
   if Assigned(FModoSku) then
   begin
-    if FModo = mtSolicitar then
+    if AConLote or (FModo = mtSolicitar) then
       Result := FModoSku.ResolverEntrada(AEntrada)
     else
       Result := FModoSku.ResolverLectura(AEntrada);
   end
   else if Assigned(FGridCtrl) then
   begin
-    if FModo = mtSolicitar then
+    if AConLote or (FModo = mtSolicitar) then
       Result := FGridCtrl.ResolverEntrada(AEntrada)
     else
       Result := FGridCtrl.ResolverLectura(AEntrada);
@@ -2613,7 +2616,7 @@ begin
     begin
       Result := FDatos.cdsLineas;
     end;
-  Contexto.CamposArticulo := ['CODIGO_UNIDAD'];
+  Contexto.CamposArticulo := ['CODIGO_ART', 'CODIGO_UNIDAD'];
   Contexto.Validador :=
     function: IArticulosValidador
     begin
@@ -2624,9 +2627,14 @@ begin
     begin
       Result := ResolverEntradaModo(ACodigo);
     end;
-  // F-LOTEC-017: un lote o una serie leídos no se suman a otra línea
-  // (ConsolidarSiExiste no junta artículos con lote).
-  Contexto.ResolverLinea := Contexto.Resolver;
+  // FZ-ISSUE-2924. GridResuelto confirma la línea y avanza. El lote
+  // debe estar en esa línea antes de resolver, sin acumular por SKU.
+  Contexto.LoteAntesDeResolver := True;
+  Contexto.ResolverLinea :=
+    function(const ACodigo: string): Boolean
+    begin
+      Result := ResolverEntradaModo(ACodigo, True);
+    end;
   // Traspasos mantiene su linea en blanco posteada (sustituye a la
   // NewItemRow), asi que aporta su propia preparacion de linea.
   Contexto.PrepararLinea :=

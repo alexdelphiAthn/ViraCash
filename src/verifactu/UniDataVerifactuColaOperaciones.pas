@@ -940,6 +940,7 @@ class function TOperacionesVerifactuColaUniDAC.VincularRectificativa(
 var
   Qry: TUniQuery;
   oSolicitud: TSolicitudVinculoRectificativa;
+  Anticipo: TOrigenRectificativa;
   oEmision: TSolicitudEmisionFiscal;
   bTransaccionPropia: Boolean;
 begin
@@ -989,6 +990,17 @@ begin
       RegistrarRelacionFactura(AConn, oSolicitud.Usuario,
         oSolicitud.SerieRectificativa, oSolicitud.NumeroRectificativa,
         oSolicitud.SerieOriginal, oSolicitud.NumeroOriginal, 'RECTIFICA');
+      if oSolicitud.EmitirAhora and
+         (oSolicitud.TipoRectificativa = 'I') then
+        for Anticipo in oSolicitud.Anticipos do
+        begin
+          RegistrarRelacionFactura(AConn, oSolicitud.Usuario,
+            oSolicitud.SerieRectificativa, oSolicitud.NumeroRectificativa,
+            Anticipo.Serie, Anticipo.Numero, 'RECTIFICA');
+          EnlazarOriginalConRectificativa(Qry, oSolicitud.Usuario,
+            Anticipo.Serie, Anticipo.Numero, oSolicitud.SerieRectificativa,
+            oSolicitud.NumeroRectificativa);
+        end;
       // Un borrador no desplaza a la rectificativa ya emitida.
       if not oSolicitud.EmitirAhora then
         RecalcularRectificativaVigente(Qry, oSolicitud.Usuario,

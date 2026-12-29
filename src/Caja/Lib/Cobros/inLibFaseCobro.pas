@@ -111,6 +111,7 @@ type
     // Lo mismo con los nombres, para el ticket del cliente.
     TextoFamilia, TextoArticulos: string;
     ReglaEmision: string;
+    PorcentajeCanje: Currency;
     LineaCanje, ArticuloCanje, DescripcionCanje: string;
     Anulacion: Boolean;
   end;

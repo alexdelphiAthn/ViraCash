@@ -93,6 +93,7 @@ uses
   inMtoComprasSesionesPresentacionCopiaLineas,
   inMtoComprasSesionesPresentacionPestanas,
   inMtoComprasSesionesPresentacionFotos,
+  inLibPedidoOcr,
   inMtoComprasSesionesPresentacionImportacionOcr,
   inMtoComprasSesionesPresentacionModelo,
   inMtoComprasSesionesPresentacionNavegacion,
@@ -499,6 +500,7 @@ type
     FProveedor: TCoordinadorProveedorSesion;
     FFotos: TCoordinadorFotosProvisionalesSesion;
     FLineaBorrada: Integer;
+    FBorradoLineaConfirmado: Boolean;
     FNavegacion: TCoordinadorNavegacionComprasSesion;
     FImportadorOcr: TCoordinadorImportacionPedidoOcr;
     FVisorPedidoOriginal: TVisorPedidoOriginalSesion;
@@ -558,13 +560,15 @@ type
     procedure EditarModeloLineaNuevaDiferido;
     procedure unqrySesionLinBeforeCancelHook(DataSet: TDataSet);
     procedure unqrySesionLinAfterCancelHook(DataSet: TDataSet);
+    function ConfirmarBorradoLinea: Boolean;
     procedure BorrarRastroLineaSesion(ALinea: Integer);
     procedure unqrySesionLinBeforeDeleteHook(DataSet: TDataSet);
     procedure unqrySesionLinAfterDeleteHook(DataSet: TDataSet);
     procedure ActualizarFilaNueva;
     procedure unqrySesionLinRecargarTallasHook(DataSet: TDataSet);
     function DirectorioFotosAplicacion: string;
-    procedure ImportarPedidoOcr(const AFicheroJson: string);
+    function ImportarPedidoOcr(const APedido: TPedidoOcr;
+      const AFamilias: TArray<string> = nil): TResultadoImportacionPedidoOcr;
     procedure WMRecargarTallasSesion(var AMensaje: TMessage);
       message WM_RECARGAR_TALLAS_SESION;
     procedure WMSeleccionarCeldaSesion(var AMensaje: TMessage);
@@ -596,6 +600,9 @@ type
       const ADependencias: TContextoDependenciasComprasSesiones);
       reintroduce; overload;
     procedure CrearTablaPrincipal; override;
+    function ImportarPedidoIA(const Pdf, Proveedor, Referencia: string;
+      const Paginas: TArray<string>; const APedido: TPedidoOcr;
+      const AFamilias: TArray<string>; ASoloSesion: Boolean): string;
     // Restricción de la precarga a la empresa/almacén del usuario
     function SqlRestriccionUsuario: string; override;
     procedure ResetForm; override;
@@ -619,7 +626,9 @@ uses
   inMtoModalPreciosTallaSesion,
   UniDataComprasSesionesPreciosLinea,
   inLibComprasImpuestos, UniDataImpuestosRepositorio,
+  inLibColumnasDocumento,
   inLibPresentacionDocumento, inLibMsgArticulos, inLibMsgCompras,
+  inLibMsgVentas,
   inLibContextoSesionIntf,
   inLibProcesoPedidoOcr,
   inLibArchivosPedidoSesion,
@@ -1403,22 +1412,118 @@ begin
     Result := Trim(ParametrosApp.GetPath('appDirFotos'));
 end;
 
-procedure TfrmMtoComprasSesiones.ImportarPedidoOcr(
-  const AFicheroJson: string);
+function TfrmMtoComprasSesiones.ImportarPedidoIA(const Pdf, Proveedor,
+  Referencia: string; const Paginas: TArray<string>;
+  const APedido: TPedidoOcr; const AFamilias: TArray<string>;
+  ASoloSesion: Boolean): string;
 var
-  Resultado: TResultadoImportacionPedidoOcr;
+  Importacion: TResultadoImportacionPedidoOcr;
+  Crear: Boolean;
+  Cabecera: TDataSet;
+  Empresa, Almacen, Serie, Numero, Enlace: string;
 begin
-  Resultado := FImportadorOcr.Ejecutar(AFicheroJson);
+  Empresa := Trim(UbicacionSesion.Empresa);
+  if not Assigned(Dmm) or Dmm.HayCambiosDiferidosDocumento or
+    HayEdicionesPendientes or HayEditorGridModificado or
+    (Dmm.unqryTablaG.State <> dsBrowse) or
+    not PuedeAccionMtoVigente(apmInsertar) or
+    not PuedeAccionMto(apmModificar) or not btnImportarPedido.Visible or
+    not Assigned(FImportadorOcr) then
+    raise EArgumentException.Create('Revisa la edición y los permisos ' +
+      'de Sesiones de compra.');
+  Almacen := Dmm.AlmacenAltaDocumento;
+  Serie := ObtenerSerieDefecto(ConexionTrabajo, Empresa, 'SE', Almacen);
+  if (Serie = '') or (Empresa = '') or (Almacen = '') then
+    raise EArgumentException.Create('Revisa empresa, almacén y serie SE.');
+  actInsertarRegistroExecute(actInsertarRegistro);
+  Cabecera := Dmm.unqryTablaG;
+  if Cabecera.State <> dsInsert then
+    raise EArgumentException.Create('No se pudo iniciar una nueva sesión.');
+  Cabecera.FieldByName('CODIGO_EMP_SES').AsString := Empresa;
+  Cabecera.FieldByName('CODIGO_ALM_SES').AsString := Almacen;
+  Cabecera.FieldByName('SERIE_SES').AsString := Serie;
+  Cabecera.FieldByName('NUMERO_SES').Clear;
+  Cabecera.FieldByName('CODIGO_PRV_SES').AsString := Proveedor;
+  Cabecera.FieldByName('REF_PRV_SES').AsString := Referencia;
+  Cabecera.FieldByName('ESGENERA_PEDIDO_SES').AsString := 'S';
+  Cabecera.FieldByName('ESGENERA_ALBARAN_SES').AsString := 'N';
+  btnGrabarClick(btnGrabar);
+  Numero := Cabecera.FieldByName('NUMERO_SES').AsString;
+  if (Cabecera.State <> dsBrowse) or (Numero = '') or
+    (Cabecera.FieldByName('SERIE_SES').AsString <> Serie) or
+    (Cabecera.FieldByName('CODIGO_PRV_SES').AsString <> Proveedor) or
+    (Cabecera.FieldByName('REF_PRV_SES').AsString <> Referencia) or
+    not Dmm.unqrySesionLin.IsEmpty or Dmm.HayCambiosDiferidosDocumento then
+    raise EArgumentException.Create('Comprueba la nueva sesión de compra ' +
+      'antes de continuar.');
+  Enlace := 'SE/' + Empresa + '/' + Serie + '/' + Numero;
+  Result := 'Sesión ' + Enlace + '. ';
+  try
+    if Length(Paginas) > 0 then
+      GuardarOriginalPedidoSesion(DirectorioFotosAplicacion, Serie,
+        Numero, Pdf, Paginas)
+    else
+      Result := Result + 'Sin imágenes del original. Conserva el PDF. ';
+    Importacion := ImportarPedidoOcr(APedido, AFamilias);
+    Crear := not ASoloSesion;
+    if Length(AFamilias) > 0 then
+    begin
+      cxPageControl2.ActivePage := cxTabSheet1;
+      Result := Result + Format('Familias asignadas por IA en %d de %d ' +
+        'líneas. Sin familia: %d. Sin código: %d. ',
+        [Importacion.FamiliasAplicadas, Importacion.Lineas,
+         Importacion.FamiliasPendientes, Importacion.LineasSinCodigo]);
+      Crear := (Importacion.FamiliasPendientes = 0) and
+        (Importacion.LineasSinCodigo = 0) and btnCrear.Enabled and
+        btnCrear.Visible;
+      if Crear then
+        Crear := MessageDlg_fza(Result + sLineBreak +
+          '¿Crear ahora el pedido de compra pendiente de recibir?' +
+          sLineBreak + 'Elige No para revisar o cambiar las familias ' +
+          'en la sesión antes de pulsar Crear.',
+          mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes;
+    end;
+    if Crear and not Dmm.unqrySesionLin.IsEmpty and btnCrear.Enabled and
+      btnCrear.Visible and (Cabecera.State = dsBrowse) and
+      (Cabecera.FieldByName('SERIE_SES').AsString = Serie) and
+      (Cabecera.FieldByName('NUMERO_SES').AsString = Numero) and
+      (Cabecera.FieldByName('CODIGO_PRV_SES').AsString = Proveedor) and
+      (Cabecera.FieldByName('ESGENERA_PEDIDO_SES').AsString = 'S') and
+      (Cabecera.FieldByName('ESGENERA_ALBARAN_SES').AsString = 'N') then
+      btnCrearClick(btnCrear);
+    if (Cabecera.FieldByName('SERIE_SES').AsString = Serie) and
+      (Cabecera.FieldByName('NUMERO_SES').AsString = Numero) and
+      (Trim(Cabecera.FieldByName('NUMERO_PEDC_SES').AsString) <> '') and
+      (Trim(Cabecera.FieldByName('SERIE_PEDC_SES').AsString) <> '') then
+      Result := Result + 'Pedido de compra PC/' + Empresa + '/' +
+        Cabecera.FieldByName('SERIE_PEDC_SES').AsString + '/' +
+        Cabecera.FieldByName('NUMERO_PEDC_SES').AsString +
+        ' pendiente de recibir.'
+    else
+      Result := Result + 'Pedido sin confirmar. Revisa las líneas de ' +
+        'la sesión y usa Crear para continuar.';
+  except
+    on E: Exception do
+      Result := Result + 'Revisa la sesión antes de repetir. ' + E.Message;
+  end;
+end;
+
+function TfrmMtoComprasSesiones.ImportarPedidoOcr(const APedido: TPedidoOcr;
+  const AFamilias: TArray<string>): TResultadoImportacionPedidoOcr;
+begin
+  Result := FImportadorOcr.Ejecutar(APedido, AFamilias);
   Dmm.unqrySesionLin.Refresh;
   Dmm.RefrescarTotalesSesion;
   ReconstruirTallas;
   if FFotos <> nil then
     FFotos.RefrescarLista;
   FVisorPedidoOriginal.Cargar;
-  Resultado.Paginas := FVisorPedidoOriginal.CantidadPaginas;
+  Result.Paginas := FVisorPedidoOriginal.CantidadPaginas;
   cxPageControl1.ActivePage := tsPedidoOriginal;
   cxPageControl1Change(cxPageControl1);
-  ShowMessage_fza(FormatearResultadoImportacionPedidoOcr(Resultado));
+  if (Length(AFamilias) = 0) or (Result.FamiliasPendientes > 0) or
+    (Result.LineasSinCodigo > 0) or (Trim(Result.Advertencias) <> '') then
+    ShowMessage_fza(FormatearResultadoImportacionPedidoOcr(Result));
 end;
 procedure TfrmMtoComprasSesiones.btnImportarPedidoClick(
   Sender: TObject);
@@ -1450,7 +1555,10 @@ begin
     if Dmm.unqryTablaG.State = dsInsert then
     begin
       sEmpresa := Trim(UbicacionSesion.Empresa);
-      sAlmacen := Trim(UbicacionSesion.Almacen);
+      sAlmacen := Trim(
+        Dmm.unqryTablaG.FieldByName('CODIGO_ALM_SES').AsString);
+      if sAlmacen = '' then
+        sAlmacen := Dmm.AlmacenAltaDocumento;
       if sEmpresa = '' then
         raise Exception.Create(
           SErrorUsuarioSinEmpresaImportacionOcr);
@@ -1511,7 +1619,8 @@ begin
           end;
           if ResultadoOcr.ErrorImportacion <> '' then
             raise Exception.Create(ResultadoOcr.ErrorImportacion);
-          ImportarPedidoOcr(ResultadoOcr.FicheroJson);
+          ImportarPedidoOcr(TLectorPedidoOcr.Cargar(
+            ResultadoOcr.FicheroJson));
         finally
           TProcesoPedidoOcr.EliminarTrabajo(
             ResultadoOcr.DirectorioTrabajo);
@@ -1653,6 +1762,9 @@ begin
     Dmm.CrearListaAlmacenesCabecera);
   cbbTarifa.Properties.ListSource    := Dmm.dsTarifas;
   cbbTemporada.Properties.ListSource := Dmm.dsTemporadas;
+  VincularImportesCompra(tsTotales, Dmm.unqryTablaG,
+    Dmm.unqrySesionLin,
+    'SES', PrevisualizarTotalesCompra);
   cbbTotalesFORMA_PAGO_SES.Properties.ListSource := Dmm.dsFormasPago;
   // ListSource del combo de proveedor: busqueda incremental por
   // codigo o por nombre sobre el texto "codigo - nombre".
@@ -1738,6 +1850,9 @@ begin
   Dmm.unqrySesionLin.AfterInsert  := unqrySesionLinAfterInsertHook;
   Dmm.unqrySesionLin.BeforeCancel := unqrySesionLinBeforeCancelHook;
   Dmm.unqrySesionLin.AfterCancel  := unqrySesionLinAfterCancelHook;
+  // El aviso del detalle también protege Supr y el navegador.
+  tvLineas.OptionsData.DeletingConfirmation := False;
+  tvLineas.Navigator.Buttons.ConfirmDelete := False;
   Dmm.unqrySesionLin.BeforeDelete := unqrySesionLinBeforeDeleteHook;
   Dmm.unqrySesionLin.AfterDelete  := unqrySesionLinAfterDeleteHook;
   Dmm.AlBorrarFotosSesion :=
@@ -2241,11 +2356,26 @@ begin
   end;
 end;
 
+function TfrmMtoComprasSesiones.ConfirmarBorradoLinea: Boolean;
+var
+  Pregunta: string;
+begin
+  if (Dmm.unqrySesionLin.State = dsInsert) or
+     Dmm.HayCambiosDiferidosDocumento then
+    Pregunta := SPreguntaBorrarLineaSesionCompra
+  else
+    Pregunta := SPreguntaBorradoInmediatoLinea;
+  Result := MessageDlg_fza(Pregunta, mtConfirmation,
+    [mbYes, mbNo], 0, mbNo) = mrYes;
+end;
+
 procedure TfrmMtoComprasSesiones.unqrySesionLinBeforeDeleteHook(
   DataSet: TDataSet);
 var
   iLinea : Integer;
 begin
+  if not FBorradoLineaConfirmado and not ConfirmarBorradoLinea then
+    Abort;
   // Limpiar SESCEL de la linea ANTES del delete. No hay FK cascade
   // en BBDD; el patron es delete-on-app. Idempotente.
   iLinea := DataSet.FieldByName('LINEA_SESLIN').AsInteger;
@@ -2271,7 +2401,7 @@ begin
     if FFotos <> nil then
       FFotos.RefrescarLista;
   end;
-  Dmm.RefrescarTotalesSesion;
+  Dmm.unqrySesionLinAfterDelete(DataSet);
   RefrescarVisibilidadTipoIva;
   // Tras el delete el grid se repinta y borra los Values[] no ligados:
   // hay que recalcular columnas, cantidades y captions de lo que queda.
@@ -2706,15 +2836,20 @@ begin
   inherited;
   if Dmm.unqrySesionLin.IsEmpty then
     LogSes('btnDelLineaClick: detail vacio, salida')
-  else if MessageDlg_fza(SPreguntaBorrarLineaSesionCompra,
-    mtConfirmation, [mbYes, mbNo], 0) <> mrYes then
+  else if not ConfirmarBorradoLinea then
     LogSes('btnDelLineaClick: cancelado por el usuario')
   else
   begin
     LogSes(Format('btnDelLineaClick: linea=%d',
       [Dmm.unqrySesionLin.FieldByName('LINEA_SESLIN').AsInteger]));
-    // BeforeDelete limpia SESCEL, AfterDelete recalcula columnas y totales
-    Dmm.unqrySesionLin.Delete;
+    // Preguntar antes de Delete evita publicar una edición si se
+    // elige No. El BeforeDelete no debe repetir la pregunta.
+    FBorradoLineaConfirmado := True;
+    try
+      Dmm.unqrySesionLin.Delete;
+    finally
+      FBorradoLineaConfirmado := False;
+    end;
     LogSes('btnDelLineaClick FIN');
   end;
 end;

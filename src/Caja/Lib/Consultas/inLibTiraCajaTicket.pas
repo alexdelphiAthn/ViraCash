@@ -147,7 +147,8 @@ uses
   dxSpreadSheetTypes, dxSpreadSheetStyles, dxHashUtils,
   inLibDir, inLibFormatoDocumento, inLibVerifactu, inLibTipoCantidad,
   inLibDevExcel, inLibHojaCalculoDevEx,
-  inLibMsgTickets, inLibMsgCaja, inLibArqueoTicketIntf;
+  inLibMsgTickets, inLibMsgCaja, inLibArqueoTicketIntf,
+  inLibTicketLotes, inLibTrazabilidad;
 
 const
   CODIGO_VALE_TIRA = 'VALE';
@@ -328,6 +329,28 @@ begin
     Result := CantidadTira(ACantidad, AMedida) + 'x ' + ASku;
 end;
 
+// FZ-ISSUE-2927. Identificar la unidad como en la copia del ticket.
+function SerieTira(const ALinea: TLineaVentaTiraCaja): string;
+begin
+  Result := '';
+  if (ALinea.NumeroSerie <> '') and
+     ImprimirIdentificacionTicket(False, True) then
+    Result := TextoLoteTicket(ALinea.NumeroSerie, 0, True);
+end;
+
+procedure EscribirSerieTira(ATicket: TTicketTermico;
+  const ALinea: TLineaVentaTiraCaja);
+var
+  Texto: string;
+begin
+  Texto := SerieTira(ALinea);
+  while Texto <> '' do
+  begin
+    ATicket.EscribirLinea(Copy(Texto, 1, N_CHAR_LIN));
+    Delete(Texto, 1, N_CHAR_LIN);
+  end;
+end;
+
 class procedure TTiraCajaTicket.EscribirLineasArticulos(
   ATicket: TTicketTermico;
   const ARepositorio: IRepositorioTiraCajaTicket;
@@ -358,6 +381,7 @@ begin
     ATicket.TextoColumnas(sIzq, sTot);
     if sDesc <> '' then
       ATicket.EscribirLinea(Copy(sDesc, 1, N_CHAR_LIN));
+    EscribirSerieTira(ATicket, oLinea);
   end;
 end;
 
@@ -1130,6 +1154,7 @@ begin
         sDetalle := Trim(oLinea.Descripcion);
     end;
     FTicket.EscribirLinea(WrapText(sDetalle, #13#10, [' '], N_CHAR_LIN));
+    EscribirSerieTira(FTicket, oLinea);
     if oLinea.PorcentajeDescuento <> 0 then
       sDescuento := FormatFloat('0.##', oLinea.PorcentajeDescuento) + '%'
     else
@@ -1478,7 +1503,8 @@ begin
     W(FHoja, FFila, COL_EXCEL_FECHA, FechaOperacion);
     W(FHoja, FFila, COL_EXCEL_DOCUMENTO, sDocumento);
     W(FHoja, FFila, COL_EXCEL_SKU, oLinea.CodigoUnidad);
-    W(FHoja, FFila, COL_EXCEL_DESCRIPCION, oLinea.Descripcion);
+    W(FHoja, FFila, COL_EXCEL_DESCRIPCION,
+      TrimRight(oLinea.Descripcion + ' ' + SerieTira(oLinea)));
     W(FHoja, FFila, COL_EXCEL_CANTIDAD,
       oLinea.Cantidad,
       False,

@@ -30,6 +30,8 @@ function MensajeRetiradaOrigenConCanje(AConexion: TUniConnection;
 function CrearPersistenciaFacturasUniDAC(
   AConexion: TUniConnection;
   ARestaurarMovimientos: Boolean = False): TPersistenciaFacturas;
+function CrearArchivoPdfPendienteUniDAC(
+  AConexion: TUniConnection): IRepositorioPdfFactura;
 
 function AbonoConCarteraResuelta(AConexion: TUniConnection;
   const ASerie, ANumero: string): Boolean;
@@ -73,6 +75,7 @@ type
   private
     FConexion: TUniConnection;
     FRestaurarMovimientos: Boolean;
+    FSoloPdfPendiente: Boolean;
     function NuevaConsulta: TUniQuery;
     function TablaEfectosExiste: Boolean;
   public
@@ -1101,6 +1104,9 @@ begin
       '     USUARIO_MODIF  = :USUARIO ' +
       ' WHERE SERIE_FAC  = :SERIE ' +
       '   AND NUMERO_FAC = :NUMERO';
+    // La vista previa pudo estar abierta mientras otra caja archivaba.
+    if FSoloPdfPendiente then
+      Qry.SQL.Add(' AND (PDF_FAC IS NULL OR OCTET_LENGTH(PDF_FAC) = 0)');
     Qry.ParamByName('PDF').LoadFromFile(ARutaPdf, ftBlob);
     Qry.ParamByName('NOMBRE').AsString := ExtractFileName(ARutaPdf);
     Qry.ParamByName('TAMANO').AsLargeInt := iTamano;
@@ -1131,6 +1137,16 @@ begin
   Result.Efectos := oAdaptador;
   Result.Movimientos := oAdaptador;
   Result.Pdf := oAdaptador;
+end;
+
+function CrearArchivoPdfPendienteUniDAC(
+  AConexion: TUniConnection): IRepositorioPdfFactura;
+var
+  oAdaptador: TPersistenciaFacturasUniDAC;
+begin
+  oAdaptador := TPersistenciaFacturasUniDAC.Create(AConexion, False);
+  oAdaptador.FSoloPdfPendiente := True;
+  Result := oAdaptador;
 end;
 
 function ComprobarAbonoTotal(AConexion: TUniConnection;

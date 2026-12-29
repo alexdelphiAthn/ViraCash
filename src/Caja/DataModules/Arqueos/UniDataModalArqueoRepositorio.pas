@@ -139,6 +139,7 @@ begin
     '      AND l.CODIGO_CAJA_FACLIN = o.CODIGO_CAJA_OPCAJA ' +
     '      AND l.NUMERO_OPERACION_FACLIN = ' +
     '          o.NUMERO_OPERACION_OPCAJA ' +
+    SqlExcluirLineasAnticipoArqueo +
     SqlPrimeraFilaDocumentoArqueo +
     '    )), 0) AS UDS, ' +
     '   COALESCE(SUM(o.IMPORTE_TOTAL_OPCAJA), 0) AS NETO ' +

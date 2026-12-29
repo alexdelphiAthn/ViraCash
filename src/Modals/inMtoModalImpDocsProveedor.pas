@@ -59,8 +59,9 @@ type
       AResumen: TResumenSeleccionesInforme); override;
     function OrigenProveedores:
       TOrigenProveedoresInformeMultiFiltro; override;
-    procedure DoShow; override;
+    procedure InicializarFiltros; override;
   public
+    procedure SeleccionarDocumentos(const ATipo, ASerie: string);
     procedure preparar_consulta; override;
     procedure AfterReportLoaded; override;
   end;
@@ -95,7 +96,7 @@ begin
   Result := UbicacionSesion.Empresa;
 end;
 
-procedure TfrmPrintDocsProveedor.DoShow;
+procedure TfrmPrintDocsProveedor.InicializarFiltros;
 begin
   inherited;
   btnExcel.OnClick := btnExcelNativoClick;
@@ -160,6 +161,36 @@ begin
       oElemento.State := cbsUnchecked;
     end;
   end;
+end;
+
+procedure TfrmPrintDocsProveedor.SeleccionarDocumentos(
+  const ATipo, ASerie: string);
+
+  procedure Marcar(ALista: TcxCheckListBox; const ACodigo: string;
+    ATipoDocumento: Boolean);
+  var
+    I: Integer;
+    Codigo: string;
+  begin
+    if ACodigo <> '' then
+    begin
+      for I := 0 to ALista.Items.Count - 1 do
+      begin
+        Codigo := ALista.Items[I].Text;
+        if ATipoDocumento then
+          Codigo := Copy(Codigo, 1, 3);
+        if SameText(Codigo, ACodigo) then
+          ALista.Items[I].State := cbsChecked;
+      end;
+      if not SameText(SeleccionadosCSV(ALista), ACodigo) then
+        raise EArgumentException.Create('Comprueba el tipo o la serie ' +
+          'en los documentos de proveedor.');
+    end;
+  end;
+
+begin
+  Marcar(FclbTipos, ATipo, True);
+  Marcar(FclbSeries, ASerie, False);
 end;
 
 function TfrmPrintDocsProveedor.CSVSeries: string;

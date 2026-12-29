@@ -491,10 +491,8 @@ end;
 procedure TPresentacionModoTallas.CargarCeldasIniciales;
 begin
   FGestor.RecalcularMaxColumnas;
-  // Totales ANTES de cargar celdas: escribirlos mueve el cursor y
-  // repinta filas, lo que limpiaria los Values[] no-bound.
-  FLineas.RefrescarTotales(FPersistencia.ConsultarTotalesPorLinea);
-  // Reposicionar TAMBIEN antes de cargar: el scroll del First resetea
+  // Los totales ya se grabaron al convertir el documento.
+  // Reposicionar antes de cargar: el scroll del First resetea
   // los Values[] no-bound igual que el EnableControls. El foco tras
   // construir suele quedar en la linea en blanco (pivote 0) y los
   // rotulos se quedarian en el generico 'Talla N'.

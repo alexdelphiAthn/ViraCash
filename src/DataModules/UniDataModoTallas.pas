@@ -44,7 +44,9 @@ type
     function ValsInsertDocExtra: string;
     procedure ParamsDocExtra(AConsulta: TUniQuery);
     procedure ParamsDocumento(AConsulta: TUniQuery);
-    function SqlUpsertCelda(AConAlmacen: Boolean): string;
+    function SqlUpsertCelda(AConAlmacen: Boolean;
+      AConOrigen: Boolean = False): string;
+    function SeleccionDatosTalla(const APrefijo: string): string;
     function SqlSelectCeldas(const AAlias: string): string;
     function ListaIds(const AIdsValores: TArray<Integer>): string;
     function LeerCeldas(AConsulta: TUniQuery;
@@ -64,7 +66,7 @@ type
       ACantidad: Double; const AAlmacen: string);
     function LineaTieneCeldas(ALinea: Integer): Boolean;
     procedure SumarEnCelda(ALinea, AIdAv: Integer; ACantidad: Double;
-      const AAlmacen: string);
+      const AAlmacen: string; const ADatos: TArray<Variant> = nil);
     procedure MoverCeldasALinea(AOrigen, ADestino: Integer);
     function MigrarCeldasFormato(ADistribuido: Boolean;
       const AAlmacenDefecto: string): Integer;
@@ -353,6 +355,16 @@ begin
   end;
 end;
 
+function TPersistenciaModoTallasUniDAC.SeleccionDatosTalla(
+  const APrefijo: string): string;
+var
+  Campo: string;
+begin
+  Result := '';
+  for Campo in FCfg.CamposPorTallaCel do
+    Result := Result + ' MAX(' + APrefijo + Campo + ') AS ' + Campo + ',';
+end;
+
 function TPersistenciaModoTallasUniDAC.SqlSelectCeldas(
   const AAlias: string): string;
 var
@@ -374,7 +386,7 @@ begin
   Result :=
     'SELECT ' + sPrefijo + FCfg.CampoLineaCel + ' AS LIN,' +
     sAlmacen +
-    ' AV.AV AS VALOR,' +
+    ' AV.AV AS VALOR,' + SeleccionDatosTalla(sPrefijo) +
     ' SUM(' + sPrefijo + FCfg.CampoCantidadCel + ') AS CANT' +
     ' FROM ' + FCfg.TablaCeldas + ' ' + AAlias +
     ' JOIN fza_atributos_valores AV' +
@@ -390,7 +402,7 @@ end;
 function TPersistenciaModoTallasUniDAC.LeerCeldas(AConsulta: TUniQuery;
   ACabeceraLinea: Boolean): TArray<TCeldaTallas>;
 var
-  iTotal: Integer;
+  i, iTotal: Integer;
 begin
   Result := nil;
   iTotal := 0;
@@ -408,6 +420,10 @@ begin
       Result[iTotal].ValorTalla :=
         Trim(AConsulta.FieldByName('VALOR').AsString);
     Result[iTotal].Cantidad := AConsulta.FieldByName('CANT').AsFloat;
+    SetLength(Result[iTotal].DatosOrigen, Length(FCfg.CamposPorTallaCel));
+    for i := 0 to High(FCfg.CamposPorTallaCel) do
+      Result[iTotal].DatosOrigen[i] :=
+        AConsulta.FieldByName(FCfg.CamposPorTallaCel[i]).Value;
     Inc(iTotal);
     AConsulta.Next;
   end;
@@ -454,7 +470,7 @@ begin
     end;
     Consulta.SQL.Text :=
       'SELECT ' + FCfg.CampoAvPivotCel + ' AS IDAV,' +
-      sAlmacen +
+      sAlmacen + SeleccionDatosTalla('') +
       ' SUM(' + FCfg.CampoCantidadCel + ') AS CANT' +
       ' FROM ' + FCfg.TablaCeldas +
       ' WHERE ' + FCfg.CampoSerieCel + ' = :s' +
@@ -605,9 +621,10 @@ begin
 end;
 
 function TPersistenciaModoTallasUniDAC.SqlUpsertCelda(
-  AConAlmacen: Boolean): string;
+  AConAlmacen, AConOrigen: Boolean): string;
 var
-  sColAlmacen, sValAlmacen: string;
+  sColAlmacen, sValAlmacen, sCampos, sValores: string;
+  i: Integer;
 begin
   // Upsert ATOMICO (cantidad = cantidad + :c), respetando el almacen de
   // la celda cuando el documento lo usa (formato distribuido). Nada de
@@ -620,6 +637,15 @@ begin
     sColAlmacen := FCfg.CampoAlmacenCel + ', ';
     sValAlmacen := ':a, ';
   end;
+  sCampos := '';
+  sValores := '';
+  if AConOrigen then
+    for i := 0 to High(FCfg.CamposPorTallaCel) do
+    begin
+      sCampos := sCampos + FCfg.CamposPorTallaCel[i] + ', ';
+      sValores := sValores + ':dato' + IntToStr(i) + ', ';
+    end;
+  // Una edición posterior de cantidad conserva la captura inicial.
   Result :=
     'INSERT INTO ' + FCfg.TablaCeldas + ' (' +
     FCfg.CampoSerieCel + ', ' +
@@ -629,11 +655,11 @@ begin
     FCfg.CampoFilaCel + ', ' +
     sColAlmacen +
     FCfg.CampoAvPivotCel + ', ' +
-    FCfg.CampoCantidadCel + ',' +
+    FCfg.CampoCantidadCel + ', ' + sCampos +
     ' INSTANTE_ALTA, USUARIO_ALTA, INSTANTE_MODIF,' +
     ' USUARIO_MODIF)' +
     ' VALUES (:s, ' + ValsInsertNumero + ValsInsertDocExtra +
-    ':l, :f, ' + sValAlmacen + ':p, :c,' +
+    ':l, :f, ' + sValAlmacen + ':p, :c, ' + sValores +
     ' NOW(), :u, NOW(), :u)' +
     ' ON DUPLICATE KEY UPDATE ' +
     FCfg.CampoCantidadCel + ' = ' +
@@ -657,16 +683,20 @@ begin
 end;
 
 procedure TPersistenciaModoTallasUniDAC.SumarEnCelda(
-  ALinea, AIdAv: Integer; ACantidad: Double; const AAlmacen: string);
+  ALinea, AIdAv: Integer; ACantidad: Double; const AAlmacen: string;
+  const ADatos: TArray<Variant>);
 var
   Consulta: TUniQuery;
+  i: Integer;
 begin
   if (ALinea > 0) and (AIdAv > 0) then
   begin
     Consulta := NuevaConsulta;
     try
-      Consulta.SQL.Text :=
-        SqlUpsertCelda(FCfg.CampoAlmacenCel <> '');
+      Consulta.SQL.Text := SqlUpsertCelda(
+        FCfg.CampoAlmacenCel <> '', Length(ADatos) > 0);
+      for i := 0 to High(ADatos) do
+        Consulta.ParamByName('dato' + IntToStr(i)).Value := ADatos[i];
       UpsertCelda(Consulta, ALinea, FCfg.IdFilaFijo, AIdAv, ACantidad,
                   AAlmacen);
     finally
@@ -690,7 +720,7 @@ begin
     Celdas := ConsultarCeldasLinea(AOrigen);
     for i := 0 to High(Celdas) do
       SumarEnCelda(ADestino, Celdas[i].IdAv, Celdas[i].Cantidad,
-                   Celdas[i].Almacen);
+        Celdas[i].Almacen, Celdas[i].DatosOrigen);
     Consulta := NuevaConsulta;
     try
       Consulta.SQL.Text :=

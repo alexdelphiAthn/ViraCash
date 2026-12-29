@@ -126,6 +126,13 @@ begin
     sAlmacenes := sAlmacenes + QuotedStr(Almacen);
   end;
   Result := ' WHERE 1 = 1';
+  if AFiltros.DiaVentas <> '' then
+    Result := Result + ' AND o.CODIGO_EMP_OPCAJA = ' +
+      QuotedStr(AFiltros.EmpresaVentas) +
+      ' AND o.TIPO_OPERACION_OPCAJA = ''VE'' ' +
+      ' AND o.FECHA_OPERACION_OPCAJA >= ' + QuotedStr(AFiltros.DiaVentas) +
+      ' AND o.FECHA_OPERACION_OPCAJA < DATE_ADD(' +
+      QuotedStr(AFiltros.DiaVentas) + ', INTERVAL 1 DAY)';
   if sAnyos <> '' then
   begin
     Result := Result + ' AND (' + sAnyos + ')';

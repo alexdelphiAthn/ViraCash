@@ -31,6 +31,7 @@ const
     'COALESCE(STK.CANTIDAD_SAL_VENTA_STK, 0) + ' +
     'COALESCE(STK.CANTIDAD_SAL_ALBVENTA_STK, 0)';
 
+function SqlSkuPedidoVenta: string;
 function ConstruirSqlListarTallasStock(
   const AColores: TArray<string>;
   AIdConjunto: Integer): string;
@@ -768,16 +769,14 @@ end;
 // SKU de la línea es su unidad; en los pedidos web y en los antiguos puede
 // estar en la referencia o en el código de barras. Con un solo SKU en el
 // artículo no hace falta que la línea lo diga.
-function TRepositorioStockConsultaUniDAC.SqlPendienteServir(
-  const ACodigoArticulo: string): string;
+function SqlSkuPedidoVenta: string;
 const
   SKU_ARTICULO =
     '(SELECT MIN(K.CODIGO_UNIDAD_SKU) FROM fza_articulos_skus K ' +
     'WHERE K.CODIGO_ART_SKU = L.CODIGO_ART_PEDLIN ';
 begin
   Result :=
-    'SELECT X.SKU, X.ALM, SUM(X.CANTIDAD) AS CANTIDAD ' +
-    '  FROM (SELECT COALESCE(' +
+    'COALESCE(' +
     SKU_ARTICULO +
     'AND K.CODIGO_UNIDAD_SKU = NULLIF(L.CODIGO_UNIDAD_PEDLIN, '''')), ' +
     SKU_ARTICULO +
@@ -786,7 +785,15 @@ begin
     'AND K.CODIGO_UNIDAD_SKU IN (SELECT CB.CODIGO_UNIDAD_CB ' +
     'FROM fza_codigos_barras CB WHERE CB.CODIGO_BARRAS_CB = ' +
     'NULLIF(L.CODBAR_ART_PEDLIN, ''''))), ' +
-    SKU_ARTICULO + 'HAVING COUNT(*) = 1)) AS SKU, ' +
+    SKU_ARTICULO + 'HAVING COUNT(*) = 1))';
+end;
+
+function TRepositorioStockConsultaUniDAC.SqlPendienteServir(
+  const ACodigoArticulo: string): string;
+begin
+  Result :=
+    'SELECT X.SKU, X.ALM, SUM(X.CANTIDAD) AS CANTIDAD ' +
+    '  FROM (SELECT ' + SqlSkuPedidoVenta + ' AS SKU, ' +
     '       COALESCE(NULLIF(L.CODIGO_ALMACEN_PEDLIN, ''''), ' +
     '                P.CODIGO_ALM_PED) AS ALM, ' +
     '       COALESCE(L.CANTIDAD_PEDLIN, 0) - ' +

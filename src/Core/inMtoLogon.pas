@@ -152,6 +152,8 @@ type
     FAplicacionLogon: IAplicacionLogon;
     // Título sin el perfil en uso, para no repetirlo al traducir.
     FTituloBase: string;
+    procedure EditarContrasenaRecordada(Sender: TObject;
+      var APermitir: Boolean);
     procedure PrepararLogon;
     procedure MostrarPerfilEnUso;
     function FaltaContrasenaBBDD(E: Exception): Boolean;
@@ -2320,6 +2322,18 @@ begin
     FCambioArranqueAutomatico := True;
 end;
 
+procedure TfrmLogon.EditarContrasenaRecordada(Sender: TObject;
+  var APermitir: Boolean);
+begin
+  if APermitir then
+  begin
+    // La primera edición sustituye la clave guardada antes de ofrecer el ojo.
+    edtPass.OnEditing := nil;
+    edtPass.Clear;
+    edtPass.Properties.ShowPasswordRevealButton := True;
+  end;
+end;
+
 procedure TfrmLogon.UsuarioCambiado(Sender: TObject);
 begin
   edtPass.Text := '';
@@ -2366,6 +2380,9 @@ begin
       end;
     end;
   end;
+  edtPass.Properties.ShowPasswordRevealButton := edtPass.Text = '';
+  if not edtPass.Properties.ShowPasswordRevealButton then
+    edtPass.OnEditing := EditarContrasenaRecordada;
   chkAuto.Properties.OnChange := OpcionEntradaCambiada;
   FCambioRecordarUsuario := False;
   FCambioArranqueAutomatico := False;

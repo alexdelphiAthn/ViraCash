@@ -23,6 +23,7 @@ interface
 uses
   System.Classes,
   inLibParametrosIntf,
+  inLibContextoSesionIntf, inLibLogIntf, inLibFacturasPersistenciaIntf,
   inLibPreviewTicket,
   inLibUnidadesMedida,
   inLibGenerarTicketIntf,
@@ -56,6 +57,10 @@ type
     EmpresaSesion: string;
     // Opcional: sin él, la venta sale siempre con el ticket de texto.
     TicketFormato: ITicketFormatoCaja;
+    // Solo recupera copias pendientes. Nunca sustituye un original.
+    PdfPendiente: IRepositorioPdfFactura;
+    PdfContexto: IContextoSesionAplicacion;
+    PdfLog: IRegistroLog;
   end;
 
   TOperacionReimpresionCaja = record
@@ -85,7 +90,7 @@ implementation
 
 uses
   System.SysUtils,
-  inLibGenerarTicketBD, inLibTicketLotes,
+  inLibFacturaPdfBlob, inLibGenerarTicketBD, inLibTicketLotes,
   inLibGenerarTicketCaja,
   inLibTraspasoTicket;
 
@@ -100,20 +105,24 @@ begin
   Result := (Pos('EC', ATipos) > 0) or (Pos('GC', ATipos) > 0);
 end;
 
-// El ticket de venta con el formato del cobro, si hay uno elegido.
-function ImprimirVentaConFormato(
+procedure ReimprimirVenta(
   const AEntorno: TEntornoReimpresionCaja;
   const ADependencias: TDependenciasReimpresionCaja;
   const AOperacion: TOperacionReimpresionCaja;
-  const ANombreImpresora: string): Boolean;
+  const ANombreImpresora: string; AImprimirLotes: Boolean);
 var
   rContexto: TContextoOperacionTicketCaja;
   rCabecera: TCabeceraTicketCaja;
+  oRutas: TStringList;
+  bConFormato, bEmitido, bRecuperar: Boolean;
 begin
-  Result := False;
-  if Assigned(AEntorno.TicketFormato) and
-     Assigned(ADependencias.Tickets.Tickets) and
-     AEntorno.TicketFormato.TieneFormato then
+  bConFormato := Assigned(AEntorno.TicketFormato) and
+    AEntorno.TicketFormato.TieneFormato;
+  bRecuperar := Assigned(AEntorno.PdfPendiente) and
+    Assigned(AEntorno.PdfContexto);
+  rCabecera := Default(TCabeceraTicketCaja);
+  if (bRecuperar or bConFormato) and
+     Assigned(ADependencias.Tickets.Tickets) then
   begin
     rContexto.Empresa := AOperacion.Empresa;
     rContexto.Almacen := AOperacion.Almacen;
@@ -121,13 +130,39 @@ begin
     rContexto.Operacion := AOperacion.NumeroOperacion;
     rCabecera :=
       ADependencias.Tickets.Tickets.ObtenerCabeceraTicket(rContexto);
-    if rCabecera.Encontrada and
+  end;
+  bRecuperar := bRecuperar and rCabecera.Encontrada and
+    (Trim(rCabecera.NumeroFactura) <> '') and not rCabecera.PdfArchivado;
+  oRutas := nil;
+  if bRecuperar then
+    oRutas := TStringList.Create;
+  try
+    bEmitido := False;
+    if bConFormato and rCabecera.Encontrada and
        (Trim(rCabecera.NumeroFactura) <> '') then
-      Result := AEntorno.TicketFormato.Imprimir(
-        rCabecera.SerieFactura,
-        rCabecera.NumeroFactura,
-        ANombreImpresora,
-        nil, True);
+      bEmitido := AEntorno.TicketFormato.Imprimir(
+        rCabecera.SerieFactura, rCabecera.NumeroFactura,
+        ANombreImpresora, oRutas, True);
+    if not bEmitido then
+      ImprimirTicketDesdeBD(
+        AEntorno.ParametrosApp,
+        AEntorno.Preview,
+        AEntorno.Unidades,
+        ADependencias.Tickets.Tickets,
+        AOperacion.Empresa,
+        AOperacion.Almacen,
+        AOperacion.Caja,
+        AOperacion.NumeroOperacion,
+        ANombreImpresora, oRutas, False, False, AImprimirLotes,
+        AEntorno.ParametrosCaja, True);
+    // El ticket sale como duplicado. No se repite el cierre de la venta.
+    if Assigned(oRutas) and (oRutas.Count > 0) then
+      GuardarPdfFacturaEnBlob(
+        AEntorno.PdfPendiente, AEntorno.PdfContexto,
+        rCabecera.SerieFactura, rCabecera.NumeroFactura,
+        oRutas[oRutas.Count - 1], 'TicketDuplicado', AEntorno.PdfLog);
+  finally
+    FreeAndNil(oRutas);
   end;
 end;
 
@@ -157,20 +192,9 @@ begin
   else
   begin
     bOperacionCaja := EsTiposOperacionCaja(AOperacion.Tipos);
-    if AOperacion.TieneFactura and
-       (not ImprimirVentaConFormato(
-         AEntorno, ADependencias, AOperacion, ANombreImpresora)) then
-      ImprimirTicketDesdeBD(
-        AEntorno.ParametrosApp,
-        AEntorno.Preview,
-        AEntorno.Unidades,
-        ADependencias.Tickets.Tickets,
-        AOperacion.Empresa,
-        AOperacion.Almacen,
-        AOperacion.Caja,
-        AOperacion.NumeroOperacion,
-        ANombreImpresora, nil, False, False, ImprimirLotes,
-        AEntorno.ParametrosCaja, True);
+    if AOperacion.TieneFactura then
+      ReimprimirVenta(AEntorno, ADependencias, AOperacion,
+        ANombreImpresora, ImprimirLotes);
     if AOperacion.TieneDepositos then
       ImprimirResguardoDeposito(
         AEntorno.Preview,

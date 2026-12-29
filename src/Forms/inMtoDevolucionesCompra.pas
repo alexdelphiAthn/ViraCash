@@ -353,6 +353,7 @@ type
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
   public
     dmmDevolucionesCompra: TdmDevolucionesCompra;
+    function LineasCancelables: TDataSet; override;
     function CancelarEdicionConEscape: Boolean; override;
     function ContarHijosActivos: Integer; override;
     procedure AplicarEtiquetas; override;
@@ -380,6 +381,7 @@ uses
   inLibFiltroUsuario,
   inLibGridCantidad,
   inLibColumnasDocumento, UniDataColumnasDocumentoRepositorio,
+  UniDataImpuestosRepositorio,
   UniDataGen, inLibGestorGuardianBorradoMto,
   inLibBusquedasCompra,
   inLibValidacionDocumento, UniDataValidacionDocumentoRepositorio,
@@ -1126,6 +1128,9 @@ begin
     [dmmDevolucionesCompra.unqryDevolucionesCompraLineas,
      dmmDevolucionesCompra.unqryMovimientosProveedor],
     pkFieldName, 'SERIE_DEVC;NUMERO_DEVC');
+  VincularImportesCompra(tsTotales, dmmDevolucionesCompra.unqryTablaG,
+    dmmDevolucionesCompra.unqryDevolucionesCompraLineas,
+    'DEVC', PrevisualizarTotalesCompra);
   cbbTotalesFORMA_PAGO_DEVC.Properties.ListSource :=
     dmmDevolucionesCompra.dsFormasPago;
   tvMovimientosProveedor.DataController.DataSource :=
@@ -1634,6 +1639,8 @@ var
   sLineasSinSku: string;
 begin
   ValidarCabeceraParaLineas;
+  DescartarAltaVaciaDocumento(tvLineasDevolucion,
+    dmmDevolucionesCompra.unqryDevolucionesCompraLineas, 'DEVCLIN');
   // Aviso: lineas con articulo con variaciones y sin SKU asignado
   // (no mueven stock).
   sLineasSinSku := LineasSinSkuRequerido(
@@ -1890,9 +1897,16 @@ begin
     Traducciones.Aplicar(Self);
   RotularColumnasHostDocumentoCompra(
     tvLineasDevolucion, FModoEntradaSel, 'DEVCLIN');
-  if FColsModoConstruido and (FModoEntradaSel in [mcsAuto, mcsSku]) then
+  if FColsModoConstruido then
     ReservarTitulosDesglose(tvLineasDevolucion, ScaleValue(24));
   ActualizarCaptionModoLineas;
+end;
+
+function TfrmMtoDevolucionesCompra.LineasCancelables: TDataSet;
+begin
+  Result := nil;
+  if Assigned(dmmDevolucionesCompra) then
+    Result := dmmDevolucionesCompra.unqryDevolucionesCompraLineas;
 end;
 
 function TfrmMtoDevolucionesCompra.CancelarEdicionConEscape: Boolean;
@@ -2029,8 +2043,9 @@ begin
       True, ModoEfectivo, False);
     if not (ModoEfectivo in [mcsSku, mcsTallasHorPed]) then
       MostrarColumnasAtributoGlobalesDevc;
-    if ModoEfectivo <> mcsTallasHorPed then
-      ReservarTitulosDesglose(tvLineasDevolucion, ScaleValue(24));
+    // Antes del primer artículo el pivote aún no ha ajustado los anchos.
+    ReservarTitulosDesglose(tvLineasDevolucion, ScaleValue(24));
+    RestaurarColumnasDinamicas(tvLineasDevolucion, Cfg.Campos.AttrValor[1]);
   end;
     end;
   end;
@@ -2038,10 +2053,10 @@ end;
 
 procedure TfrmMtoDevolucionesCompra.MostrarColumnasAtributoGlobalesDevc;
 begin
-  AplicarNombresAtributosGlobalesDocumento(tvLineasDevolucion,
+  RotularDesgloseDocumento(tvLineasDevolucion, 'CODIGO_ART_DEVCLIN',
+    FLookupAtributos,
     CrearColumnasDocumentoLecturas(
-      dmmDevolucionesCompra.unqryTablaG.Connection).
-        ListarNombresAtributosGlobales);
+      dmmDevolucionesCompra.unqryTablaG.Connection));
 end;
 
 procedure TfrmMtoDevolucionesCompra.CrearColumnasHostDevolucionCompra;
@@ -2632,14 +2647,18 @@ end;
 procedure TfrmMtoDevolucionesCompra.btnBorrarLineaClick(Sender: TObject);
 begin
   inherited;
-  if MessageDlg_fza(SPreguntaEliminarLineaDevolucionCompra,
-                mtConfirmation, [mbYes, mbNo], 0) = mrYes then
+  if Assigned(FPivote) and FPivote.Activo then
   begin
-    if Assigned(FPivote) and FPivote.Activo then
-      BorrarGrupoColorPivotActual
-    else
-      dmmDevolucionesCompra.unqryDevolucionesCompraLineas.Delete;
-  end;
+    if MessageDlg_fza(SPreguntaEliminarLineaDevolucionCompra,
+         mtConfirmation, [mbYes, mbNo], 0) = mrYes then
+      BorrarGrupoColorPivotActual;
+  end
+  else
+    // En tallas por bandas manda la fila de la vista. El cursor de
+    // las líneas reales puede seguir sobre el último artículo leído.
+    BorrarLineaDocumento(dmmDevolucionesCompra.unqryDevolucionesCompraLineas,
+      FModoEntrada, SPreguntaEliminarLineaDevolucionCompra,
+      btnAnadirLineaClick);
 end;
 
 initialization

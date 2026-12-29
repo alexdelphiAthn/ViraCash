@@ -94,8 +94,7 @@ type
     // Si el documento YA tiene una linea con ese SKU, suma 1 a su
     // cantidad y devuelve True (la lectura queda consumida sin crear
     // otra linea igual).
-    function AcumularLineaExistente(const ACodArt, ASku,
-                                    ADesc: string): Boolean;
+    function AcumularLineaExistente(const ASku: string): Boolean;
     procedure ComboBusqInitPopup(Sender: TObject);
     procedure ComboBusqCloseUp(Sender: TObject);
     procedure SkuChange(Sender: TObject);
@@ -970,8 +969,7 @@ begin
         // cantidad en la linea que ya lo tiene, no duplicar linea. Con
         // lote leido y documento que lo guarda, cada lote en su linea.
         if not (R.TraeLote and Assigned(FConfig.OnLoteLeido)) and
-           AcumularLineaExistente(R.CodigoArticulo, sSku,
-                                  R.DescripcionArticulo) then
+           AcumularLineaExistente(sSku) then
           Result := True
         else
         begin
@@ -1008,8 +1006,8 @@ begin
   end;
 end;
 
-function TModoEntradaSku.AcumularLineaExistente(const ACodArt, ASku,
-  ADesc: string): Boolean;
+function TModoEntradaSku.AcumularLineaExistente(
+  const ASku: string): Boolean;
 var
   ds: TDataSet;
   bEncontrada: Boolean;
@@ -1035,13 +1033,11 @@ begin
                  [loCaseInsensitive]) then
     begin
       ds.Edit;
-      SincronizarCamposLineaSku(ds, FConfig.Campos,
-        ACodArt, ASku, FConfig.LookupAtributos);
       ds.FieldByName(FConfig.Campos.Cantidad).AsFloat :=
         ds.FieldByName(FConfig.Campos.Cantidad).AsFloat + 1;
+      // El artículo ya está resuelto. Volver a aplicarlo sustituía
+      // el precio manual por el de tarifa al sumar una unidad.
       ds.Post;
-      if Assigned(FOnResuelto) then
-        FOnResuelto(ACodArt, ASku, ADesc, True);
       Result := True;
     end;
   end;

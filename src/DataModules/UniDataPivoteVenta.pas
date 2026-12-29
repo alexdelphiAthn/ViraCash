@@ -172,11 +172,17 @@ begin
         '                     ON AVS.ID_AV = SAS.ID_AV_SA ' +
         '                  WHERE SAS.CODIGO_UNIDAD_SKU_SA = ' +
         '                        SKU0.CODIGO_UNIDAD_SKU ' +
-        '                    AND AVS.ID_VA_AV = (SELECT EJ452.ID_ATB_VA ' +
-        'FROM VI_VARIACIONES_EJES EJ452 WHERE EJ452.ID_VAR_VA = ' +
-        'SKU0.CODIGO_VAR_SKU AND EJ452.EJE_VA = ''S'') LIMIT 1), '''') ' +
-        '       AS PESTANA_TXT ' +
+        '                    AND AVS.ID_VA_AV = VAS.ID_ATB_VA ' +
+        '                  LIMIT 1), '''') AS PESTANA_TXT, ' +
+        '       COALESCE(NULLIF(TRIM(VAS.NOMBRE_VA), ''''), ' +
+        '                VAS.ID_ATB_VA, '''') AS PESTANA_NOMBRE ' +
         '  FROM fza_articulos_skus SKU0 ' +
+        '  LEFT JOIN fza_variaciones_atributos VAS ' +
+        '    ON VAS.ID_VAR_VA = SKU0.CODIGO_VAR_SKU ' +
+        '   AND VAS.ID_ATB_VA = (SELECT EJS.ID_ATB_VA ' +
+        '          FROM VI_VARIACIONES_EJES EJS ' +
+        '         WHERE EJS.ID_VAR_VA = SKU0.CODIGO_VAR_SKU ' +
+        '           AND EJS.EJE_VA = ''S'') ' +
         '  LEFT JOIN fza_atributos_sku SAC ' +
         '    ON SAC.CODIGO_UNIDAD_SKU_SA = SKU0.CODIGO_UNIDAD_SKU ' +
         '   AND EXISTS (SELECT 1 FROM fza_atributos_valores AV ' +
@@ -217,6 +223,8 @@ begin
           oConsulta.FieldByName('VAR_SKU').AsString;
         Result.PestanaTexto :=
           oConsulta.FieldByName('PESTANA_TXT').AsString;
+        Result.PestanaNombre :=
+          oConsulta.FieldByName('PESTANA_NOMBRE').AsString;
       end;
     finally
       FreeAndNil(oConsulta);

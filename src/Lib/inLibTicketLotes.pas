@@ -58,7 +58,7 @@ begin
   Result := '';
   for Nombre in Campos do
   begin
-    Campo := ALinea.FindField(Nombre);
+    Campo := CampoLineaTicket(ALinea, Nombre);
     Valor := '';
     if Assigned(Campo) then
       Valor := VarToStr(Campo.Value);
@@ -122,7 +122,8 @@ begin
         begin
           Result.Append;
           for Campo in ALineas.Fields do
-            Result.FieldByName(Campo.FieldName).Value := Campo.Value;
+            Result.FieldByName(Campo.FieldName).Value :=
+              CampoLineaTicket(ALineas, Campo.FieldName).Value;
           Result.FieldByName('TOTAL_BRUTO_TICKET').AsCurrency :=
             ImporteBrutoLineaTicket(ALineas);
         end;

@@ -115,50 +115,6 @@ begin
     oCampo.AsString := AValor;
 end;
 
-procedure AsignarNumeroLineaPedido(
-  ADataSet: TDataSet;
-  const ACampo: string;
-  AValor: Double);
-var
-  oCampo: TField;
-begin
-  oCampo := ADataSet.FindField(ACampo);
-  if oCampo <> nil then
-    oCampo.AsFloat := AValor;
-end;
-
-procedure AplicarPrecioArticuloPedido(
-  ADataSet: TDataSet;
-  const ADatos: TArticuloDatos;
-  const APrecio: TArticuloPrecio);
-begin
-  if ADatos.RequiereSku then
-  begin
-    AsignarNumeroLineaPedido(
-      ADataSet, 'PRECIO_VENTA_SIVA_ARTICULO_PEDLIN', 0);
-    AsignarNumeroLineaPedido(
-      ADataSet, 'PRECIO_VENTA_CIVA_ARTICULO_PEDLIN', 0);
-  end
-  else if APrecio.EsImpIncl then
-  begin
-    AsignarNumeroLineaPedido(
-      ADataSet,
-      'PRECIO_VENTA_CIVA_ARTICULO_PEDLIN',
-      APrecio.PrecioFinal);
-    AsignarNumeroLineaPedido(
-      ADataSet, 'PRECIO_VENTA_SIVA_ARTICULO_PEDLIN', 0);
-  end
-  else
-  begin
-    AsignarNumeroLineaPedido(
-      ADataSet,
-      'PRECIO_VENTA_SIVA_ARTICULO_PEDLIN',
-      APrecio.PrecioFinal);
-    AsignarNumeroLineaPedido(
-      ADataSet, 'PRECIO_VENTA_CIVA_ARTICULO_PEDLIN', 0);
-  end;
-end;
-
 procedure AplicarDatosArticuloPedido(
   ADataSet: TDataSet;
   const AResolucion: TArtResolucionEntrada;
@@ -188,11 +144,8 @@ begin
   AsignarTextoLineaPedido(
     ADataSet, 'TIPO_IVA_ARTICULO_PEDLIN', ADatos.TipoIVA);
   AsignarTextoLineaPedido(ADataSet, 'CODIGO_TAR_PEDLIN', ATarifa);
-  if APrecio.EsImpIncl then
-    AsignarTextoLineaPedido(ADataSet, 'ESIMP_INCL_TARIFA_PEDLIN', 'S')
-  else
-    AsignarTextoLineaPedido(ADataSet, 'ESIMP_INCL_TARIFA_PEDLIN', 'N');
-  AplicarPrecioArticuloPedido(ADataSet, ADatos, APrecio);
+  AplicarPrecioTarifaVenta(ADataSet, 'PEDLIN', APrecio,
+    APrecio.EsImpIncl, ADatos.RequiereSku);
 end;
 
 procedure PrepararFiscalidadLineaPedido(

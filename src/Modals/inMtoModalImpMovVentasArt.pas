@@ -111,11 +111,12 @@ type
     procedure AgrupacionesCambiadas; override;
     procedure DescribirSelecciones(
       AResumen: TResumenSeleccionesInforme); override;
-    procedure DoShow; override;
+    procedure InicializarFiltros; override;
     // Añade al detalle de la espera el artículo que se está volcando.
     function DetalleProgresoInforme: string; override;
   public
     destructor Destroy; override;
+    procedure AgruparRanking(APorProveedor: Boolean);
     procedure preparar_consulta; override;
     procedure AfterReportLoaded; override;
   end;
@@ -155,7 +156,7 @@ begin
              frArticulos];
 end;
 
-procedure TfrmPrintMovVentasArt.DoShow;
+procedure TfrmPrintMovVentasArt.InicializarFiltros;
 begin
   inherited;
   if not FInicializado then
@@ -309,6 +310,14 @@ begin
       FSincronizandoModo := False;
     end;
   end;
+end;
+
+procedure TfrmPrintMovVentasArt.AgruparRanking(APorProveedor: Boolean);
+begin
+  if APorProveedor then
+    FrgModoAgrupacion.ItemIndex := Ord(mamProveedores)
+  else
+    FrgModoAgrupacion.ItemIndex := Ord(mamFamilias);
 end;
 
 procedure TfrmPrintMovVentasArt.AplicarCriteriosRanking;

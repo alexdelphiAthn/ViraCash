@@ -32,8 +32,11 @@
     Top = 131
     Properties.EchoMode = eemPassword
     Properties.PasswordChar = #9679
+    Properties.ShowPasswordRevealButton = True
     Properties.MaxLength = 128
     TabOrder = 2
+    OnExit = OcultarContrasena
+    OnMouseUp = SoltarOjoContrasena
     Width = 392
   end
   object lbl2: TcxLabel [3]
@@ -51,8 +54,11 @@
     Top = 206
     Properties.EchoMode = eemPassword
     Properties.PasswordChar = #9679
+    Properties.ShowPasswordRevealButton = True
     Properties.MaxLength = 128
     TabOrder = 4
+    OnExit = OcultarContrasena
+    OnMouseUp = SoltarOjoContrasena
     Width = 392
   end
   object lbl3: TcxLabel [5]

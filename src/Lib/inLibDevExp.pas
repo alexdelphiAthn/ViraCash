@@ -74,6 +74,11 @@ uses
                                       const APerfilesUsuario:
                                         IEscritorPerfilesUsuario;
                                       AsProfile: String);
+  procedure RestaurarIndicesColumnas(
+    AView: TcxCustomGridTableView;
+    const ANombreVista: string;
+    var APerfil: TProfileDicc;
+    const ARegistroLog: IRegistroLog);
   procedure PonerAnchosTitulos( AcxgrdtvVista: TcxCustomGridTableView;
                                 AsDes: string;
                                 var oPerfilDic: TProfileDicc;

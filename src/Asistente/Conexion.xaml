@@ -1,0 +1,38 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="418" SizeToContent="Height" WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize" ShowInTaskbar="False" FontFamily="Segoe UI"
+        FontSize="14" Background="White" Foreground="#15362F" UseLayoutRounding="True">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="20,16,20,18">
+      <TextBlock Name="Modelo" FontWeight="SemiBold" FontSize="19" TextWrapping="Wrap"/>
+      <TextBlock Name="Destino" Foreground="#45655F" TextWrapping="Wrap" Margin="0,3,0,14"/>
+      <StackPanel Name="Acceso">
+        <TextBlock FontWeight="SemiBold" Text="Clave API" Margin="0,0,0,5"/>
+        <PasswordBox Name="Clave" AutomationProperties.Name="Clave API" Padding="7"
+                     BorderBrush="#89A8A1" MaxLength="600"/>
+      </StackPanel>
+      <TextBlock Name="Guardada" TextWrapping="Wrap" Foreground="#09644C"/>
+      <CheckBox Name="Guardar" Content="Guardar la clave en este perfil de Windows"
+                Margin="0,10,0,0" IsChecked="True"/>
+      <CheckBox Name="Recordar" Margin="0,10,0,0" IsChecked="True">
+        <TextBlock TextWrapping="Wrap" Text="Mantener la IA activa al volver a abrir este perfil"/>
+      </CheckBox>
+      <StackPanel Name="Pendiente" Margin="0,16,0,0">
+        <TextBlock FontWeight="SemiBold" Text="Pregunta pendiente" Margin="0,0,0,6"/>
+        <TextBox Name="Pregunta" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="114"
+                 Padding="9" Background="#F3F8F6" BorderBrush="#BFD6CF"
+                 VerticalScrollBarVisibility="Auto"/>
+      </StackPanel>
+      <TextBlock Name="Aviso" Margin="0,14,0,14" Foreground="#455D58" FontSize="13"
+                 TextWrapping="Wrap"/>
+      <TextBlock Name="Error" TextWrapping="Wrap" Foreground="#A22319" Visibility="Collapsed"
+                 Margin="0,0,0,10"/>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button IsCancel="True" Content="Cancelar" Padding="12,7" Margin="0,0,9,0"/>
+        <Button Name="Conectar" Padding="14,7" FontWeight="SemiBold" Foreground="White"
+                Background="#086C54" BorderBrush="#086C54"/>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</Window>

@@ -17,6 +17,7 @@ interface
 
 uses
   System.Classes, Vcl.Forms, Data.DB, cxLabel, cxGridCustomTableView,
+  cxGridDBTableView,
   inLibPerfilesUsuarioIntf, inLibPerfilesMtoPersistenciaIntf,
   inLibConfigCamposIntf, inLibLogIntf;
 
@@ -87,6 +88,8 @@ type
       const AUsuario, AGrupo: string);
     function Valor(
       const ASubclave, AValorPredeterminado: string): string;
+    procedure RestaurarColumnasDinamicas(AVista: TcxGridDBTableView;
+      const ACampoModo: string);
     procedure AplicarEtiquetas;
     procedure AplicarEtiquetasTrasAbrir(AHayColumnasGuia: Boolean);
     procedure RestaurarSeparadores;
@@ -113,7 +116,7 @@ implementation
 
 uses
   System.SysUtils, System.Generics.Collections, Uni,
-  Vcl.Controls, cxGridDBTableView, cxSplitter, inLibDevExp, inLibUser,
+  Vcl.Controls, cxSplitter, inLibDevExp, inLibUser,
   inLibDatasets, inLibMsgComun, inLibMsgConfiguracion;
 
 constructor TGestorPerfilesMto.Create(
@@ -223,6 +226,43 @@ begin
       FRegistroLog.RegistrarAviso(Format(
         'Perfil de %s.%s sin columnas guardadas: se conserva el diseño',
         [ClaveAspecto, AVista.Name]));
+  end;
+end;
+
+procedure TGestorPerfilesMto.RestaurarColumnasDinamicas(
+  AVista: TcxGridDBTableView; const ACampoModo: string);
+var
+  i, Ancho: Integer;
+  Campo: string;
+  Columna: TcxGridDBColumn;
+begin
+  // La ficha reconstruye las columnas después de cargar el perfil.
+  // El campo distintivo evita mezclar Desglose con SKU o tallas.
+  if Assigned(AVista) and (ACampoModo <> '') and
+     SameText(Trim(Valor('oApplyWidth', 'False')), 'True') and
+     Assigned(AVista.GetColumnByFieldName(ACampoModo)) and
+     (Valor(AVista.Name + '_' + ACampoModo + '_Width', '') <> '') and
+     DebeAplicarDisenoGuardado(AVista) then
+  begin
+    // Mantener títulos, visibilidad, filtros y foco propios del documento.
+    AVista.BeginUpdate;
+    try
+      for i := 0 to AVista.ColumnCount - 1 do
+      begin
+        Columna := AVista.Columns[i];
+        Campo := GetItemFieldName(Columna);
+        if Campo <> '' then
+        begin
+          Ancho := StrToIntDef(Valor(
+            AVista.Name + '_' + Campo + '_Width', ''), 0);
+          if (Ancho > 0) and (Ancho >= Columna.MinWidth) then
+            Columna.Width := Ancho;
+        end;
+      end;
+      RestaurarIndicesColumnas(AVista, AVista.Name, FPerfil, FRegistroLog);
+    finally
+      AVista.EndUpdate;
+    end;
   end;
 end;
 

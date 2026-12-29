@@ -917,19 +917,16 @@ begin
 end;
 
 procedure TdmInventarios.unqryTablaGAfterInsert(DataSet: TDataSet);
+var
+  sAlmacenAlta: string;
 begin
   inherited;
-  // Pre-rellenamos los datos por defecto del usuario logueado al crear un
-  // inventario nuevo, igual que hace facturas:
-  // - empresa/almacen del usuario
-  // (UbicacionSesion.Empresa/UbicacionSesion.Almacen, cargados en login)
-  //   - serie por defecto de la empresa para tipo IN
-  //   - NUMERO_INV='0' como marcador para que BeforePost asigne el contador
-  //     real desde fza_contadores via PRC_GET_NEXT_CONT_FACT_SERIE.
+  // La serie se propone después de ajustar el almacén a la empresa.
   if Trim(UbicacionSesion.Empresa) <> '' then
     DataSet.FieldByName('CODIGO_EMP_INV').AsString := UbicacionSesion.Empresa;
-  if Trim(UbicacionSesion.Almacen) <> '' then
-    DataSet.FieldByName('CODIGO_ALM_INV').AsString := UbicacionSesion.Almacen;
+  sAlmacenAlta := AlmacenAltaDocumento;
+  if sAlmacenAlta <> '' then
+    DataSet.FieldByName('CODIGO_ALM_INV').AsString := sAlmacenAlta;
   DataSet.FieldByName('TIPO_DOC_INV').AsString := 'IN';
   DataSet.FieldByName('FECHA_INV').AsDateTime  := Now;
   DataSet.FieldByName('ESTADO_INV').AsString   := 'ABIERTO';

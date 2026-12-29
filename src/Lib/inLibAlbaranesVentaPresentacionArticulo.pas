@@ -52,43 +52,15 @@ function ResolverArticuloAlbaranVenta(
 implementation
 
 uses
-  System.SysUtils;
+  System.SysUtils, inLibVentasImpuestos;
 
 procedure AplicarPrecioTarifaAlbaranVenta(ALinea: TDataSet;
   const AResultado: TResultadoArticuloAlbaranVenta;
   const AMarcaCabecera: string);
-var
-  Salida, Final, Descuento, Porcentaje: Double;
-  CampoMaestro, CampoComplementario: string;
 begin
-  CampoMaestro := 'PRECIO_VENTA_SIVA_ARTICULO_ALBLIN';
-  CampoComplementario := 'PRECIO_VENTA_CIVA_ARTICULO_ALBLIN';
-  if AResultado.Precio.IncluyeImpuestos(AMarcaCabecera) then
-  begin
-    ALinea.FieldByName('ESIMP_INCL_TARIFA_ALBLIN').AsString := 'S';
-    CampoMaestro := 'PRECIO_VENTA_CIVA_ARTICULO_ALBLIN';
-    CampoComplementario := 'PRECIO_VENTA_SIVA_ARTICULO_ALBLIN';
-  end
-  else
-    ALinea.FieldByName('ESIMP_INCL_TARIFA_ALBLIN').AsString := 'N';
-  Salida := 0;
-  Final := 0;
-  Descuento := 0;
-  Porcentaje := 0;
-  if not AResultado.Datos.RequiereSku then
-  begin
-    Salida := AResultado.Precio.PrecioSalida;
-    Final := AResultado.Precio.PrecioFinal;
-    Descuento := AResultado.Precio.PrecioDto;
-    Porcentaje := AResultado.Precio.PorcentajeDto;
-  end;
-  // Las notificaciones del dataset pueden recalcular el neto. Terminar
-  // por el precio maestro conserva exactamente el importe de la tarifa.
-  ALinea.FieldByName('PRECIO_SALIDA_ALBLIN').AsFloat := Salida;
-  ALinea.FieldByName('PORCENTAJE_DTO_ALBLIN').AsFloat := Porcentaje;
-  ALinea.FieldByName('PRECIO_DTO_ALBLIN').AsFloat := Descuento;
-  ALinea.FieldByName(CampoComplementario).AsFloat := 0;
-  ALinea.FieldByName(CampoMaestro).AsFloat := Final;
+  AplicarPrecioTarifaVenta(ALinea, 'ALBLIN', AResultado.Precio,
+    AResultado.Precio.IncluyeImpuestos(AMarcaCabecera),
+    AResultado.Datos.RequiereSku);
 end;
 
 function TResultadoArticuloAlbaranVenta.Preparado: Boolean;

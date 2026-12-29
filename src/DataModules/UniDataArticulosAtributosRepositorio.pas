@@ -51,7 +51,8 @@ uses
 type
   TRepositorioArticulosAtributos = class(
     TInterfacedObject,
-    IArticulosAtributosLookup)
+    IArticulosAtributosLookup,
+    IRotulosArticulosDocumento)
   private
     FConexion: TUniConnection;
     FCatalogoSql: ICatalogoSql;
@@ -73,6 +74,7 @@ type
     // Atributos de variación del artículo. Devuelve las opciones que el
     // usuario puede elegir (talla, color, ...). Si el artículo NO tiene
     // tipo de variación, devuelve un array vacío.
+    function RotulosArticulos(const ACodigos: TArray<string>): TArray<string>;
     function ObtenerAtributos(const ACodigoArticulo: string)
                                           : TArray<TArticuloAtributo>;
 
@@ -102,7 +104,7 @@ type
 implementation
 
 uses
-  inLibCatalogoSqlEjecucion,
+  inLibCatalogoSqlEjecucion, inLibVariacionesRotulos,
   UniDataCatalogoSqlValidacion;
 
 const
@@ -358,6 +360,58 @@ begin
     FreeAndNil(q);
     FreeAndNil(Lst);
   end;
+end;
+
+// Una consulta por conjunto de artículos, sin cargar opciones de venta
+// ni recorrer el dataset de edición. La posición sigue el mismo orden
+// que ObtenerAtributos, aunque la numeración de ORDEN_VA tenga huecos.
+function TRepositorioArticulosAtributos.RotulosArticulos(
+  const ACodigos: TArray<string>): TArray<string>;
+var
+  Q: TUniQuery;
+  Parametros, Nombres: TArray<string>;
+  Posiciones: TArray<Integer>;
+  I, Orden: Integer;
+  Variacion: string;
+begin
+  Nombres := nil;
+  Posiciones := nil;
+  if Length(ACodigos) > 0 then
+  begin
+    SetLength(Parametros, Length(ACodigos));
+    for I := 0 to High(ACodigos) do
+      Parametros[I] := ':art' + IntToStr(I);
+    Q := TUniQuery.Create(nil);
+    try
+      Q.Connection := FConexion;
+      Q.SQL.Text := 'SELECT V.ID_VAR_VA, COALESCE(NULLIF(V.NOMBRE_VA, ' +
+        '''''), V.ID_ATB_VA) AS NOMBRE FROM fza_variaciones_atributos V ' +
+        'JOIN (SELECT DISTINCT TIPO_VARIACION_ART FROM fza_articulos ' +
+        'WHERE CODIGO_ART_ART IN (' + string.Join(',', Parametros) +
+        ')) A ON A.TIPO_VARIACION_ART = V.ID_VAR_VA ' +
+        'ORDER BY V.ID_VAR_VA, COALESCE(V.ORDEN_VA, 0), V.ID_ATB_VA';
+      for I := 0 to High(ACodigos) do
+        Q.ParamByName('art' + IntToStr(I)).AsString := ACodigos[I];
+      Q.Open;
+      Variacion := '';
+      Orden := 0;
+      while not Q.Eof do
+      begin
+        if Variacion <> Q.Fields[0].AsString then
+        begin
+          Variacion := Q.Fields[0].AsString;
+          Orden := 0;
+        end;
+        Inc(Orden);
+        Posiciones := Posiciones + [Orden];
+        Nombres := Nombres + [Q.Fields[1].AsString];
+        Q.Next;
+      end;
+    finally
+      Q.Free;
+    end;
+  end;
+  Result := ComponerRotulosEjesGlobales(Posiciones, Nombres, 5);
 end;
 
 function TRepositorioArticulosAtributos.ObtenerAtributos(

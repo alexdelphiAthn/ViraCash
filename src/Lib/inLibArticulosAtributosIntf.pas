@@ -52,6 +52,12 @@ type
     Valores: TArray<TArticuloAtributoValor>;
   end;
 
+  // Nombres por posición de las variaciones presentes en la rejilla.
+  IRotulosArticulosDocumento = interface
+    ['{558CAFFB-208B-4A5B-B4BC-4C8EBBC4459D}']
+    function RotulosArticulos(const ACodigos: TArray<string>): TArray<string>;
+  end;
+
   IArticulosAtributosLookup = interface
     ['{C3CE163A-D2D5-4670-9E42-EE40A4432511}']
     function ObtenerAtributos(

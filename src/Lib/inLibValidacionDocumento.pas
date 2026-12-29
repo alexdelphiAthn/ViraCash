@@ -360,7 +360,10 @@ begin
   end;
   SincronizarCabeceraEnLineaDocumento(
     ACabecera, ALineas, AConfiguracion);
-  if Assigned(ALineas) and ALineas.Active and
+  // Solo hay que volver a enlazar el detalle al publicar la cabecera.
+  // Al acumular un SKU, reabrirlo sin cambio de cabecera llevaba el
+  // cursor a la primera línea antes de aplicar el artículo leído.
+  if bDebePublicar and Assigned(ALineas) and ALineas.Active and
      (not (ALineas.State in dsEditModes)) then
   begin
     ALineas.Close;

@@ -229,8 +229,17 @@ begin
     AnadirLinea(Result, SErrorAltaSeriesVacia)
   else if (FParametros.Cantidad > 0) and
           (Length(ASeries) <> FParametros.Cantidad) then
-    AnadirLinea(Result, Format(SErrorAltaSeriesCantidad,
-                               [Length(ASeries), FParametros.Cantidad]));
+  begin
+    if FParametros.Cantidad = 1 then
+      AnadirLinea(Result, Format(SErrorAltaSeriesUnaUnidad,
+        [Length(ASeries)]))
+    else if Length(ASeries) = 1 then
+      AnadirLinea(Result, Format(SErrorAltaSeriesUnaSerie,
+        [FParametros.Cantidad]))
+    else
+      AnadirLinea(Result, Format(SErrorAltaSeriesCantidad,
+        [Length(ASeries), FParametros.Cantidad]));
+  end;
   for sSerie in ASeries do
   begin
     if ContieneTexto(FParametros.SeriesDocumento, sSerie) then

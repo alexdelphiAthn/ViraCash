@@ -198,6 +198,7 @@ type
                            AAncho: Integer): TcxGridDBColumn;
     procedure FormatoImporte(AColumna: TcxGridDBColumn;
                              const AFormato: string);
+    procedure ValidarPropuesta(Aplicar: Boolean);
     procedure ConfigurarCombos;
     procedure VincularDatos;
     procedure DesvincularDatos;
@@ -284,6 +285,8 @@ type
     dmmTarifasCambios: TdmTarifasCambios;
     function OperarSeleccionAsistente(APorcentaje: Double): string;
     property AlmacenesStock: string read FAlmacenesStock;
+    function GuardarBorradorIA(const Plan: TPlanVenta;
+      const Articulos: TArticulosVenta): string;
     function PasarPropuestaSesion(const Plan: TPlanVenta;
       const Articulos: TArticulosVenta; Aplicar: Boolean): Boolean;
     function TextoConfirmacionBorrado: string; override;
@@ -2239,14 +2242,8 @@ begin
   end;
 end;
 
-function TfrmMtoTarifasCambios.PasarPropuestaSesion(
-  const Plan: TPlanVenta; const Articulos: TArticulosVenta;
-  Aplicar: Boolean): Boolean;
-var
-  Sesion: Integer;
-  Pregunta: string;
+procedure TfrmMtoTarifasCambios.ValidarPropuesta(Aplicar: Boolean);
 begin
-  Result := False;
   if not PuedeAccionMtoVigente(apmModificar) or
     not PuedeAccionMto(apmInsertar) or not PuedeVerCostes(Permisos) or
     (Aplicar and not PuedeAplicarTarifa) then
@@ -2256,6 +2253,45 @@ begin
     (dmmTarifasCambios.unqryPeriodos.State in dsEditModes) or
     (dmmTarifasCambios.unqryLineas.State in dsEditModes) then
     raise Exception.Create('Termina la edición de la sesión abierta.');
+end;
+
+function TfrmMtoTarifasCambios.GuardarBorradorIA(const Plan: TPlanVenta;
+  const Articulos: TArticulosVenta): string;
+var
+  Sesion: Integer;
+begin
+  ValidarPropuesta(False);
+  Sesion := CrearSesionVenta(dmmTarifasCambios, Plan, Articulos);
+  Result := Format('Sesión %d guardada en borrador. Precios sin activar.',
+    [Sesion]);
+  try
+    dsTablaG.DataSet.Refresh;
+    if dsTablaG.DataSet.Locate('CODIGO_TARC', Sesion, []) then
+    begin
+      pcPantalla.ActivePage := tsFicha;
+      pcDetalle.ActivePage := tsLineas;
+      edtBuscarLineas.Clear;
+      tmrBuscarLineasTimer(Self);
+      Result := Result + ' Abierta para revisión.';
+    end
+    else
+      Result := Result + ' Revisa los filtros para localizarla.';
+  except
+    on E: Exception do
+      Result := Result + ' Reabre Sesiones de tarifas para revisarla. ' +
+        'Error de presentación ' + E.ClassName + '.';
+  end;
+end;
+
+function TfrmMtoTarifasCambios.PasarPropuestaSesion(
+  const Plan: TPlanVenta; const Articulos: TArticulosVenta;
+  Aplicar: Boolean): Boolean;
+var
+  Sesion: Integer;
+  Pregunta: string;
+begin
+  Result := False;
+  ValidarPropuesta(Aplicar);
   Pregunta := Format('¿Crear una sesión con %d líneas de %s a %s?',
     [Length(Articulos), Plan.Origen, Plan.Destino]);
   if Aplicar then

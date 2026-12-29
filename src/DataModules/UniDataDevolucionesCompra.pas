@@ -89,6 +89,7 @@ type
     // Empresa para la que se propuso la serie del alta.
     FEmpresaSerieAlta: string;
     function SerieAlta(const AEmpresa, AAlmacen: string): string;
+    procedure CambioImporteLinea(Sender: TObject; Campo: TField);
     procedure IniciarTransaccionLinea;
     procedure ConfirmarTransaccionLinea;
     procedure CancelarTransaccionLinea;
@@ -231,6 +232,12 @@ begin
     AnotarGuardadoInmediatoLinea;
 end;
 
+procedure TdmDevolucionesCompra.CambioImporteLinea(Sender: TObject;
+  Campo: TField);
+begin
+  ActualizarImporteLineaCompra(Campo, 'DEVCLIN');
+end;
+
 procedure TdmDevolucionesCompra.DataModuleCreate(Sender: TObject);
 begin
   inherited;
@@ -248,6 +255,7 @@ begin
   unqryTablaG.OnDeleteError := ErrorBorradoTransaccional;
   unqryTablaG.Connection                := ConexionPrincipal;
   unqryDevolucionesCompraLineas.Connection := ConexionPrincipal;
+  dsDevolucionesCompraLineas.OnDataChange := CambioImporteLinea;
   unqryDevolucionesCompraLineas.BeforeInsert := ValidarAltaLinea;
   unqryDevolucionesCompraLineas.BeforeDelete := IniciarBorradoLinea;
   unqryDevolucionesCompraLineas.KeyFields :=
@@ -444,6 +452,8 @@ begin
 end;
 
 procedure TdmDevolucionesCompra.unqryTablaGAfterInsert(DataSet: TDataSet);
+var
+  sAlmacenAlta: string;
   function FieldByName(const ANombre: string): TField;
   begin
     Result := unqryTablaG.FieldByName(ANombre);
@@ -456,8 +466,9 @@ begin
   inherited;
   FieldByName('NUMERO_DEVC').AsString := '0';
   FEmpresaSerieAlta := Trim(UbicacionSesion.Empresa);
+  sAlmacenAlta := AlmacenAltaDocumento;
   FieldByName('SERIE_DEVC').AsString := SerieAlta(FEmpresaSerieAlta,
-    UbicacionSesion.Almacen);
+    sAlmacenAlta);
     FieldByName('INSTANTE_MOVIMIENTO_DEVC').AsDateTime := Now;
     FieldByName('FECHA_DEVC').AsDateTime :=
       Trunc(FieldByName('INSTANTE_MOVIMIENTO_DEVC').AsDateTime);
@@ -467,11 +478,11 @@ begin
       FieldByName('CODIGO_EMP_DEVC').AsString := UbicacionSesion.Empresa
     else
       FieldByName('CODIGO_EMP_DEVC').AsString := '0';
-    // El género sale del almacén de la sesión, como propone el pedido de
+    // El género sale del almacén visible, como propone el pedido de
     // compra; vacío, el ajuste de empresa ponía el primero (FZ-ISSUE-447).
     if (FindField('CODIGO_ALM_DEVC') <> nil) and
-       (Trim(UbicacionSesion.Almacen) <> '') then
-      FieldByName('CODIGO_ALM_DEVC').AsString := UbicacionSesion.Almacen;
+       (sAlmacenAlta <> '') then
+      FieldByName('CODIGO_ALM_DEVC').AsString := sAlmacenAlta;
     FieldByName('CODIGO_PRV_DEVC').AsString := '0';
     if FindField('ESIVA_EXENTO_INTRACOMUNITARIO_DEVC') <> nil then
       FieldByName('ESIVA_EXENTO_INTRACOMUNITARIO_DEVC').AsString := 'N';
@@ -685,6 +696,7 @@ begin
              'CODIGO_UNIDAD_DEVCLIN').AsString) = '') then
   begin
     TThread.RemoveQueuedEvents(CancelarLineaVaciaDiferida);
+    ValidarCantidadSinArticulo(DataSet, 'DEVCLIN');
     TThread.ForceQueue(nil, CancelarLineaVaciaDiferida);
     Abort;
   end;

@@ -4,7 +4,7 @@ interface
 
 uses
   Winapi.Windows, System.SysUtils, Vcl.ExtCtrls, inLibServidorMcp,
-  inLibPuestoIA;
+  inLibPuestoIA, inLibVistaPuestoIA;
 
 type
   TCanalAsistente = class
@@ -12,6 +12,7 @@ type
     FGrupo: THandle;
     FEscritorio: HDESK;
     FTrabajador: Boolean;
+    FVista: TVistaPuestoIA;
     FIdChat: DWORD;
     FLectura: THandle;
     FEscritura: THandle;
@@ -24,16 +25,17 @@ type
     procedure Activar;
     procedure Arrancar(const ARuta, AParametros, AEscritorio: string;
       out ALeer, AEscribir: THandle; AEntrada: THandle = 0;
-      ASalida: THandle = 0);
+      ASalida: THandle = 0; AMapa: THandle = 0);
   public
     constructor Create(const ARuta: string; AAccion: TAccionTarifaMcp;
       AVentana: TAccionVentanaMcp; const APerfil: string = '');
     constructor CrearAislado(const ARuta, APerfil, AIni: string;
-      const AInicio: TInicioPuestoIA);
+      const AInicio: TInicioPuestoIA;
+      ASoporte: TAccionVentanaMcp = nil);
     constructor CrearServidor(AAccion: TAccionTarifaMcp;
-      AVentana: TAccionVentanaMcp);
+      AVentana: TAccionVentanaMcp; AVista: TVentanaPuestoIA);
     destructor Destroy; override;
-    function Mostrar: Boolean;
+    function Mostrar(AActividad: Boolean = False): Boolean;
   end;
 
 implementation
@@ -42,7 +44,8 @@ uses
   Vcl.Forms;
 
 const
-  TAM_CANAL = 16384;
+  TAM_CANAL = 65536;
+  TAM_RESPUESTA = 24 * 1024 * 1024;
   LISTA_HANDLES = $00020002;
   INICIO_EXTENDIDO = $00080000;
 
@@ -76,7 +79,8 @@ constructor TCanalAsistente.Create(const ARuta: string;
   const APerfil: string);
 begin
   inherited Create;
-  FServidor := TServidorMcp.Create(AAccion, AVentana, True);
+  FServidor := TServidorMcp.Create(AAccion, AVentana, True, False,
+    AVentana);
   if APerfil = '' then
     Arrancar(ARuta, '--sesion', '', FLectura, FEscritura)
   else
@@ -86,10 +90,11 @@ begin
 end;
 
 constructor TCanalAsistente.CrearServidor(AAccion: TAccionTarifaMcp;
-  AVentana: TAccionVentanaMcp);
+  AVentana: TAccionVentanaMcp; AVista: TVentanaPuestoIA);
 begin
   inherited Create;
   FTrabajador := True;
+  FVista := TVistaPuestoIA.Create(AVista);
   FLectura := GetStdHandle(STD_INPUT_HANDLE);
   FEscritura := GetStdHandle(STD_OUTPUT_HANDLE);
   FServidor := TServidorMcp.Create(AAccion, AVentana, False);
@@ -97,14 +102,15 @@ begin
 end;
 
 constructor TCanalAsistente.CrearAislado(const ARuta, APerfil,
-  AIni: string; const AInicio: TInicioPuestoIA);
+  AIni: string; const AInicio: TInicioPuestoIA;
+  ASoporte: TAccionVentanaMcp);
 var
   Nombre: string;
-  Lectura, Escritura: THandle;
+  Lectura, Escritura, Mapa: THandle;
 begin
   inherited Create;
-  // El canal principal solo sirve cálculos y la conexión con la suite.
-  FServidor := TServidorMcp.Create(nil, nil, True, True);
+  // La revisión de soporte requiere al usuario en su escritorio.
+  FServidor := TServidorMcp.Create(nil, nil, True, True, ASoporte);
   FGrupo := CrearGrupoPuestoIA;
   Nombre := PREFIJO_PUESTO + TGUID.NewGuid.ToString;
   FEscritorio := CreateDesktop(PChar(Nombre), nil, nil, 0,
@@ -113,14 +119,17 @@ begin
   ExigirExito(FEscritorio <> 0);
   Lectura := 0;
   Escritura := 0;
+  Mapa := CrearMemoriaVistaIA;
   try
     Arrancar(ExpandFileName(ParamStr(0)), MODO_PUESTO + ' "' +
-      ExtractFileName(AIni) + '"', Nombre, Lectura, Escritura);
+      ExtractFileName(AIni) + '" --vista=' + UIntToStr(Mapa),
+      Nombre, Lectura, Escritura, 0, 0, Mapa);
     AInicio.Enviar(Escritura);
     Arrancar(ARuta, '--sesion --perfil=' + APerfil + ' --aislado=' +
-      UIntToStr(Lectura) + ',' + UIntToStr(Escritura), '',
-      FLectura, FEscritura, Lectura, Escritura);
+      UIntToStr(Lectura) + ',' + UIntToStr(Escritura) + ' --vista=' +
+      UIntToStr(Mapa), '', FLectura, FEscritura, Lectura, Escritura, Mapa);
   finally
+    Cerrar(Mapa);
     Cerrar(Lectura);
     Cerrar(Escritura);
   end;
@@ -136,9 +145,9 @@ end;
 
 procedure TCanalAsistente.Arrancar(const ARuta, AParametros,
   AEscritorio: string; out ALeer, AEscribir: THandle;
-  AEntrada, ASalida: THandle);
+  AEntrada, ASalida, AMapa: THandle);
 var
-  Canales: array[0..4] of THandle;
+  Canales: array[0..5] of THandle;
   Cantidad, Banderas: DWORD;
   Proceso: TProcessInformation;
   Info: TInicioExtendido;
@@ -169,6 +178,11 @@ begin
     ExigirExito(SetHandleInformation(AEntrada, HANDLE_FLAG_INHERIT, 1));
     ExigirExito(SetHandleInformation(ASalida, HANDLE_FLAG_INHERIT, 1));
     Cantidad := 5;
+  end;
+  if AMapa <> 0 then
+  begin
+    Canales[Cantidad] := AMapa;
+    Inc(Cantidad);
   end;
   try
     ExigirExito(CreatePipe(Canales[0], AEscribir, @Seguridad, TAM_CANAL));
@@ -223,7 +237,7 @@ begin
 end;
 
 // Solo la sesión principal puede pedir al chat que vuelva al frente.
-function TCanalAsistente.Mostrar: Boolean;
+function TCanalAsistente.Mostrar(AActividad: Boolean): Boolean;
 var
   Aviso: UTF8String;
   Cantidad, Escritos: DWORD;
@@ -232,7 +246,11 @@ begin
     (FEscritura <> 0) and PeekNamedPipe(FLectura, nil, 0, nil, @Cantidad, nil);
   if Result then
   begin
-    Aviso := '{"jsonrpc":"2.0","method":"notifications/viracash/mostrar"}'#10;
+    Aviso := '{"jsonrpc":"2.0","method":"notifications/viracash/';
+    if AActividad then
+      Aviso := Aviso + 'actividad"}'#10
+    else
+      Aviso := Aviso + 'mostrar"}'#10;
     AllowSetForegroundWindow(FIdChat);
     Result := WriteFile(FEscritura, Aviso[1], Length(Aviso), Escritos, nil)
       and (Escritos = DWORD(Length(Aviso)));
@@ -264,6 +282,7 @@ destructor TCanalAsistente.Destroy;
 begin
   Desconectar;
   FTemporizador.Free;
+  FVista.Free;
   FServidor.Free;
   inherited;
 end;
@@ -279,6 +298,8 @@ var
 begin
   FTemporizador.Enabled := False;
   try
+    if Assigned(FVista) then
+      FVista.Actualizar;
     if not PeekNamedPipe(FLectura, nil, 0, nil, @Cantidad, nil) or
       (Cantidad + DWORD(Length(FPendiente)) > TAM_CANAL) then
       Desconectar
@@ -302,7 +323,7 @@ begin
           if Respuesta <> '' then
           begin
             Respuesta := Respuesta + #10;
-            if (Length(Respuesta) > TAM_CANAL) or
+            if (Length(Respuesta) > TAM_RESPUESTA) or
               not WriteFile(FEscritura, Respuesta[1], Length(Respuesta),
                 Escritos, nil) or (Escritos <> DWORD(Length(Respuesta))) then
               Desconectar;

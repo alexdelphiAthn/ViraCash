@@ -396,6 +396,7 @@ type
     // F1 = alternar modo de entrada (KeyPreview de TfrmBase).
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
     function LineasCancelables: TDataSet; override;
+    procedure ActualizarPrendasTrasCancelar; override;
     procedure NotificarGuardado; override;
   public
     dmmPedidos: TdmPedidos;
@@ -430,7 +431,6 @@ uses
   inLibEntradaAlbaranVentaPersistenciaIntf,
   // Factoria del contrato de entrada ColumnSKUcxGrid.
   inLibColumnasSku, inLibColumnasDocumento,
-  inLibArticulosAtributosIntf, inLibVariacionesRotulos,
   inLibFormatoMonetario,
   UniDataColumnasDocumentoRepositorio, UniDataGen,
   inLibGestorGuardianBorradoMto,
@@ -902,6 +902,8 @@ begin
   // Aviso: lineas con articulo con variaciones y sin SKU asignado
   // (quedan sin precio y no moveran stock al albaranar).
   try
+    DescartarAltaVaciaDocumento(tvPedidosLineas,
+      dmmPedidos.unqryPedidosLineas, 'PEDLIN');
     sLineasSinSku := LineasSinSkuRequerido(
       FContextoVentas.ValidadorArticulos,
       dmmPedidos.unqryPedidosLineas, 'PEDLIN');
@@ -1307,7 +1309,7 @@ begin
       DescartarLineaAlCancelar(dmmPedidos.unqryPedidosLineas)
     else
       CerrarLineaAlSalirSinAviso(dmmPedidos.unqryPedidosLineas,
-        ['CODIGO_ART_PEDLIN', 'CODIGO_UNIDAD_PEDLIN',
+        btnBorrarLinea, ['CODIGO_ART_PEDLIN', 'CODIGO_UNIDAD_PEDLIN',
          'CODIGOPRODPS_PEDLIN', 'CODBAR_ART_PEDLIN']);
   end;
 end;
@@ -1369,6 +1371,8 @@ begin
     FColsModoConstruido := True;
     MontarColumnasModoEntrada(oPlan);
     AplicarPresentacionModoEntrada(oConfiguracion);
+    RestaurarColumnasDinamicas(tvPedidosLineas,
+      oConfiguracion.Campos.AttrValor[1]);
   end;
 end;
 
@@ -1663,37 +1667,11 @@ begin
 end;
 
 procedure TfrmMtoPedidos.RotularAtributosPedido;
-var
-  Lineas: TDataSet;
-  Articulo: string;
-  Atributos: TArray<TArticuloAtributo>;
-  Nombres: TArray<string>;
-  I: Integer;
 begin
-  Lineas := dmmPedidos.unqryPedidosLineas;
-  if FDesgloseActivo and Lineas.Active then
-  begin
-    // Al reabrir, usar los mismos ejes que al introducir el artículo.
-    // Los nombres del catálogo solo son la alternativa sin una variante.
-    if not Lineas.IsEmpty and Assigned(FContextoVentas.AtributosArticulos) then
-    begin
-      Articulo := Lineas.FieldByName('CODIGO_ART_PEDLIN').AsString;
-      if Articulo <> '' then
-        Atributos := FContextoVentas.AtributosArticulos.ObtenerAtributos(
-          Articulo);
-    end;
-    if Length(Atributos) > 0 then
-    begin
-      SetLength(Nombres, Length(Atributos));
-      for I := 0 to High(Atributos) do
-        Nombres[I] := TraducirRotuloAtributoVariacion(
-          Atributos[I].NombreAtributo);
-    end
-    else
-      Nombres := CrearColumnasDocumentoLecturas(
-        dmmPedidos.unqryTablaG.Connection).ListarNombresAtributosGlobales;
-    AplicarNombresAtributosGlobalesDocumento(tvPedidosLineas, Nombres);
-  end;
+  if FDesgloseActivo and dmmPedidos.unqryPedidosLineas.Active then
+    RotularDesgloseDocumento(tvPedidosLineas, 'CODIGO_ART_PEDLIN',
+      FContextoVentas.AtributosArticulos,
+      CrearColumnasDocumentoLecturas(dmmPedidos.unqryTablaG.Connection));
 end;
 
 // Lector de codigo de barras a nivel de formulario: al leer, activa la
@@ -1702,6 +1680,8 @@ end;
 // en blanco con el editor abierto, como en caja.
 procedure TfrmMtoPedidos.ConfigurarLectorDocumento;
 begin
+  ConfigurarSalidaAltaVacia(
+    dmmPedidos.unqryPedidosLineas, 'PEDLIN');
   FLectorDocumento := CrearLectorDocumentoGrid(
     Self, pcPedido, tsLineasPedido, cxGrdPedidosLineas,
     function: Boolean
@@ -1767,6 +1747,11 @@ begin
     FModoEntrada.MostrarEditor;
 end;
 
+procedure TfrmMtoPedidos.ActualizarPrendasTrasCancelar;
+begin
+  ActualizarLabelPrendas;
+end;
+
 procedure TfrmMtoPedidos.btnBorrarLineaClick(Sender: TObject);
 begin
   inherited;
@@ -1781,11 +1766,9 @@ begin
                   mtConfirmation, [mbYes, mbNo], 0) = mrYes then
       FPivoteBorrarGrupo.BorrarGrupoActual;
   end
-  else if MessageDlg_fza(SPreguntaEliminarLineaPedidoVenta,
-                mtConfirmation,
-                [mbYes, mbNo],
-                0) = mrYes then
-    dmmPedidos.unqryPedidosLineas.Delete;
+  else
+    BorrarLineaDocumento(dmmPedidos.unqryPedidosLineas, FModoEntrada,
+      SPreguntaEliminarLineaPedidoVenta, btnAnadirLineaClick);
 end;
 
 procedure TfrmMtoPedidos.RellenarLineasAlEntregarTodo;

@@ -650,7 +650,8 @@ var
   rBoton, rTecla, rTexto, rMedida: TRect;
   iGrosor, iMargen, iAltoTecla, iAnchoTecla, iAltoFuente, iAltoBloque,
     iFlags: Integer;
-  sTitulo: string;
+  sTitulo, TituloDibujado: string;
+  Separador: Integer;
   bVertical: Boolean;
 
   function S(AValor: Integer): Integer;
@@ -767,11 +768,20 @@ begin
   oCanvas.Font.Style := [fsBold];
   oCanvas.Font.Color := cTexto;
   iAltoFuente := S(Datos.AltoFuente);
+  Separador := Pos(' ', sTitulo);
   repeat
     oCanvas.Font.Height := -iAltoFuente;
+    TituloDibujado := sTitulo;
+    // En títulos de dos palabras, fijar el salto entre ellas cuando
+    // no caben juntas. DrawText puede cortar «línia» tras la í.
+    if bVertical and (Separador > 1) and
+       (Separador = LastDelimiter(' ', sTitulo)) and
+       (Pos(#10, sTitulo) = 0) and
+       (oCanvas.TextWidth(sTitulo) > rTexto.Width) then
+      TituloDibujado := StringReplace(sTitulo, ' ', sLineBreak, []);
     rMedida := rTexto;
-    DrawText(oCanvas.Handle, PChar(sTitulo), Length(sTitulo), rMedida,
-      DT_WORDBREAK or DT_CALCRECT);
+    DrawText(oCanvas.Handle, PChar(TituloDibujado), Length(TituloDibujado),
+      rMedida, DT_WORDBREAK or DT_CALCRECT);
     if ((rMedida.Height <= rTexto.Height) and
         (rMedida.Width <= rTexto.Width)) or
        (iAltoFuente <= S(ALTO_FUENTE_MINIMO)) then
@@ -794,12 +804,8 @@ begin
     else
       iFlags := DT_LEFT;
   end;
-  // Los puntos suspensivos pueden partir una palabra que cabe entera
-  // en la segunda línea. Usar el mismo ajuste que al medir el título.
-  if (rMedida.Height > rTexto.Height) or (rMedida.Width > rTexto.Width) then
-    iFlags := iFlags or DT_END_ELLIPSIS;
-  DrawText(oCanvas.Handle, PChar(sTitulo), Length(sTitulo), rTexto,
-    iFlags or DT_WORDBREAK);
+  DrawText(oCanvas.Handle, PChar(TituloDibujado), Length(TituloDibujado),
+    rTexto, iFlags or DT_WORDBREAK or DT_END_ELLIPSIS);
 end;
 
 procedure TEstiloCaja.RepartirEn(AContenedor: TPanel;

@@ -385,6 +385,7 @@ uses
   UniDataAplicacionArticuloCompra,
   inLibGridCantidad,
   inLibColumnasDocumento, UniDataColumnasDocumentoRepositorio,
+  UniDataImpuestosRepositorio,
   UniDataTrufaClasificacion,
   UniDataGen, inLibGestorGuardianBorradoMto,
   inLibBusquedasCompra,
@@ -696,6 +697,9 @@ begin
   tvEfectos.DataController.DataSource := dmmFacturasCompra.dsEfectos;
   cbbFORMA_PAGO_FACC.Properties.ListSource :=
     dmmFacturasCompra.dsFormasPago;
+  VincularImportesCompra(tsTotales, dmmFacturasCompra.unqryTablaG,
+    dmmFacturasCompra.unqryFacturasCompraLineas,
+    'FACC', PrevisualizarTotalesCompra);
   cbbTotalesFORMA_PAGO_FACC.Properties.ListSource :=
     dmmFacturasCompra.dsFormasPago;
   // ListSource del combo de proveedor: busqueda incremental
@@ -1073,6 +1077,8 @@ procedure TfrmMtoFacturasCompra.btnGrabarClick(Sender: TObject);
 var
   sLineasSinSku: string;
 begin
+  DescartarAltaVaciaDocumento(tvLineasFactura,
+    dmmFacturasCompra.unqryFacturasCompraLineas, 'FACCLIN');
   // Aviso: lineas con articulo con variaciones y sin SKU asignado
   // (no mueven stock).
   sLineasSinSku := LineasSinSkuRequerido(
@@ -1679,6 +1685,8 @@ begin
       True, ModoEfectivo, False);
     if not (ModoEfectivo in [mcsSku, mcsTallasHorPed]) then
       MostrarColumnasAtributoGlobalesFacc;
+    ReservarTitulosDesglose(tvLineasFactura, ScaleValue(24));
+    RestaurarColumnasDinamicas(tvLineasFactura, Cfg.Campos.AttrValor[1]);
   end;
     end;
   end;
@@ -1686,10 +1694,10 @@ end;
 
 procedure TfrmMtoFacturasCompra.MostrarColumnasAtributoGlobalesFacc;
 begin
-  AplicarNombresAtributosGlobalesDocumento(tvLineasFactura,
+  RotularDesgloseDocumento(tvLineasFactura, 'CODIGO_ART_FACCLIN',
+    FLookupAtributos,
     CrearColumnasDocumentoLecturas(
-      dmmFacturasCompra.unqryTablaG.Connection).
-        ListarNombresAtributosGlobales);
+      dmmFacturasCompra.unqryTablaG.Connection));
 end;
 
 procedure TfrmMtoFacturasCompra.ActualizarVisibilidadModeloProveedor;
@@ -2435,7 +2443,7 @@ begin
   inherited;
   if Assigned(dmmFacturasCompra) and not FacturaCerrada then
     BorrarLineaDocumento(dmmFacturasCompra.unqryFacturasCompraLineas,
-      FModoEntrada, SPreguntaEliminarLineaFacturaCompra);
+      FModoEntrada, SPreguntaEliminarLineaFacturaCompra, btnAnadirLineaClick);
 end;
 
 initialization

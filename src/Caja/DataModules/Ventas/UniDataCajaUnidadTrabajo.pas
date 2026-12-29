@@ -192,7 +192,7 @@ begin
           end;
         end;
         if E.ConfirmacionIncierta then
-          raise EGrabacionVentaCaja.Create(
+          raise EConfirmacionInciertaCaja.Create(
             SErrorConfirmacionVentaCaja, False);
         raise EGrabacionVentaCaja.Create(
           MensajeErrorGuardarTicketCaja(E.Message));

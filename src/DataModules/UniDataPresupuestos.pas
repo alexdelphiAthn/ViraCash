@@ -47,6 +47,12 @@ type
     procedure unqryAlbaranesLineasAfterPost(DataSet: TDataSet);
     procedure unqryAlbaranesLineasAfterDelete(DataSet: TDataSet);
   public
+    function UsaCambiosDiferidos: Boolean; override;
+    procedure PrepararCambiosDocumento; override;
+    procedure GrabarCambiosDocumento; override;
+    procedure AplicarCambiosDiferidos; override;
+    procedure ConfirmarCambiosDiferidos; override;
+    procedure RestaurarCambiosDiferidos; override;
     procedure PrepararGuardadoDocumento;
     procedure GuardarDocumento;
     procedure CambiarEstado(const ANuevo: string);
@@ -54,7 +60,7 @@ type
     procedure ConfigurarLotesLineas(const AConfig: TConfiguracionLotesLineas);
     function DocumentoLotes: TDocumentoLineaLote;
     // Botón de la columna Lote: vuelve a elegir el de la línea actual.
-    procedure ElegirLoteLinea;
+    function ElegirLoteLinea: Boolean;
     function Convertir(ADestino: TDestinoPresupuesto):
       TResultadoConversionPresupuesto;
     function ConvertirConOpciones(ADestino: TDestinoPresupuesto;
@@ -83,7 +89,7 @@ type
     FCalculandoTotales: Boolean;
     FConfirmandoPrecio: Boolean;
     FAplicandoDescuento: Boolean;
-    FDesempaquetandoAtributos: Boolean;
+    FGuardandoPresupuesto: Boolean;
     FLotesLineas: TLotesLineasDocumento;
     procedure ActualizarRetencionEmpresa;
     procedure LineasPresupuestoDataChange(Sender: TObject; Field: TField);
@@ -106,8 +112,6 @@ type
     procedure ValidarClienteCabecera;
     procedure ValidarClienteConversion(ADestino: TDestinoPresupuesto);
     procedure ProponerSerieEmpresa(const AEmpresa: string);
-  protected
-    procedure DespuesConfirmarGuardadoDocumento(ADatos: TDataSet); override;
   end;
 
 procedure ProponerFormaPagoPresupuesto(ACliente, APresupuesto: TDataSet);
@@ -115,7 +119,7 @@ procedure ProponerFormaPagoPresupuesto(ACliente, APresupuesto: TDataSet);
 implementation
 
 uses
-  UniDataArticulosAtributosRepositorio,
+  inLibDatasets, inLibMsgComun,
   UniDataReposicionAutomatica,
   UniDataPropiedadesLineasDocumento,
   UniDataSeriesEmpresaRepositorio, inLibLineaSku,
@@ -148,7 +152,10 @@ begin
   unqryTablaG.BeforeEdit := ValidarEditable;
   unqryAlbaranesLineas.BeforeEdit := ValidarEditable;
   unqryAlbaranesLineas.BeforeInsert := ValidarEditable;
-  unqryAlbaranesLineas.BeforeDelete := IniciarEscritura;
+  // El presupuesto no mueve stock. Confirmar una celda solo modifica
+  // el borrador local hasta guardar juntos la cabecera y el desglose.
+  unqryAlbaranesLineas.CachedUpdates := True;
+  unqryAlbaranesLineas.BeforeDelete := ValidarEditable;
   unqryTablaG.AfterDelete := ConfirmarEscritura;
   unqryTablaG.OnPostError := ErrorEscritura;
   unqryTablaG.OnDeleteError := ErrorEscritura;
@@ -165,7 +172,7 @@ end;
 procedure TdmPresupuestos.LineasPresupuestoDataChange(Sender: TObject;
   Field: TField);
 begin
-  if not FDesempaquetandoAtributos and not FAplicandoDescuento then
+  if not RellenandoAtributos and not FAplicandoDescuento then
   begin
     FAplicandoDescuento := True;
     try
@@ -234,7 +241,7 @@ end;
 
 procedure TdmPresupuestos.unqryTablaGAfterInsert(DataSet: TDataSet);
 var
-  sSerie: string;
+  sSerie, sAlmacenAlta: string;
   function FieldByName(const ANombre: string): TField;
   begin
     Result := unqryTablaG.FieldByName(ANombre);
@@ -266,8 +273,9 @@ begin
       FieldByName('CODIGO_EMP_PRE').AsString := UbicacionSesion.Empresa
     else
       FieldByName('CODIGO_EMP_PRE').AsString := '0';
+    sAlmacenAlta := AlmacenAltaDocumento;
     if FindField('CODIGO_ALM_PRE') <> nil then
-      FieldByName('CODIGO_ALM_PRE').AsString := UbicacionSesion.Almacen;
+      FieldByName('CODIGO_ALM_PRE').AsString := sAlmacenAlta;
     FieldByName('CODIGO_CLI_PRE').AsString := '0';
     FieldByName('FECHA_VALIDEZ_PRE').Clear;
     FieldByName('TARIFA_ARTICULO_CLIENTE_PRE').AsString :=
@@ -277,7 +285,7 @@ begin
     if Trim(UbicacionSesion.Empresa) <> '' then
       BuscarEmpresa(UbicacionSesion.Empresa);
   if FindField('CODIGO_ALM_PRE') <> nil then
-    FieldByName('CODIGO_ALM_PRE').AsString := UbicacionSesion.Almacen;
+    FieldByName('CODIGO_ALM_PRE').AsString := sAlmacenAlta;
   RefrescarAlmacenes(
     DataSet.FieldByName('CODIGO_EMP_PRE').AsString);
 end;
@@ -286,6 +294,9 @@ procedure TdmPresupuestos.unqryTablaGBeforePost(DataSet: TDataSet);
 begin
   if FConfirmandoPrecio then
     Abort;
+  if not FGuardandoPresupuesto and unqryAlbaranesLineas.Active and
+     unqryAlbaranesLineas.UpdatesPending then
+    raise EValidacionBBDD.Create(SErrorRestaurarListaEnEdicion);
   inherited;
   // Evitar que una fecha vacía o parcial sustituya a la del documento.
   if DataSet.FieldByName('FECHA_PRE').IsNull or
@@ -586,7 +597,8 @@ begin
       finally
         FreeAndNil(q);
       end;
-      if unqryAlbaranesLineas.Active then
+      if unqryAlbaranesLineas.Active and
+         not unqryAlbaranesLineas.UpdatesPending then
       begin
         if unqryAlbaranesLineas.State in dsEditModes then
           SincronizarAlmacenLinea(unqryAlbaranesLineas)
@@ -615,7 +627,7 @@ begin
   if FConfirmandoPrecio then
     Abort;
   inherited;
-  if not FDesempaquetandoAtributos then
+  if not RellenandoAtributos then
   begin
   ValidarEditable(DataSet);
   // FZ-ISSUE-422: es una validacion esperada (aviso normal), no un
@@ -694,7 +706,6 @@ begin
       FieldByName('INSTANTE_ALTA').AsDateTime := Now;
   end;
   end;
-  IniciarEscritura(DataSet);
 end;
 
 procedure TdmPresupuestos.AsignarNumeroLineaAlbaran(DataSet: TDataSet);
@@ -740,29 +751,18 @@ begin
      (not unqryAlbaranesLineas.IsEmpty) and
      (unqryAlbaranesLineas.FindField('ATTR1_VALOR_PRELIN') <> nil) then
   begin
-    // Evita recálculos fiscales y movimientos durante los Post descriptivos.
-    FDesempaquetandoAtributos := True;
-    try
-      DesempaquetarAtributosLineasSku(unqryAlbaranesLineas, 'PRELIN',
-        TRepositorioArticulosAtributos.Create(unqryAlbaranesLineas.Connection));
-    finally
-      FDesempaquetandoAtributos := False;
-    end;
+    RellenarAtributosLineas(unqryAlbaranesLineas, 'PRELIN');
   end;
 end;
 
 procedure TdmPresupuestos.unqryAlbaranesLineasAfterPost(DataSet: TDataSet);
 begin
   inherited;
-  try
-    if not FDesempaquetandoAtributos then
-      ProcesarLineasPosteadas;
-    if Assigned(FLotesLineas) and not FDesempaquetandoAtributos then
+  if not RellenandoAtributos then
+  begin
+    ProcesarLineasPosteadas;
+    if Assigned(FLotesLineas) then
       FLotesLineas.DespuesDePostLinea;
-    ConfirmarEscritura(DataSet);
-  except
-    CancelarEscritura(DataSet);
-    raise;
   end;
 end;
 
@@ -792,23 +792,18 @@ begin
     Trim(unqryTablaG.FieldByName('CODIGO_ALM_PRE').AsString);
 end;
 
-procedure TdmPresupuestos.ElegirLoteLinea;
+function TdmPresupuestos.ElegirLoteLinea: Boolean;
 begin
+  Result := False;
   if Assigned(FLotesLineas) and unqryAlbaranesLineas.Active and
      not unqryAlbaranesLineas.IsEmpty then
-    FLotesLineas.ElegirLote(unqryAlbaranesLineas, DocumentoLotes);
+    Result := FLotesLineas.ElegirLote(unqryAlbaranesLineas, DocumentoLotes);
 end;
 
 procedure TdmPresupuestos.unqryAlbaranesLineasAfterDelete(DataSet: TDataSet);
 begin
   inherited;
-  try
-    ProcesarLineasPosteadas;
-    ConfirmarEscritura(DataSet);
-  except
-    CancelarEscritura(DataSet);
-    raise;
-  end;
+  ProcesarLineasPosteadas;
 end;
 
 function TdmPresupuestos.TotalPrendasAlbaran: Double;
@@ -901,14 +896,15 @@ end;
 
 procedure TdmPresupuestos.ProcesarCabeceraPosteada;
 begin
-  SincronizarAlmacenLineasCabecera;
+  if not FGuardandoPresupuesto then
+    SincronizarAlmacenLineasCabecera;
 end;
 
 procedure TdmPresupuestos.ProcesarLineasPosteadas;
 begin
+  if unqryTablaG.State = dsBrowse then
+    unqryTablaG.Edit;
   CalcularTotalesAlbaran;
-  if unqryTablaG.State in dsEditModes then
-    unqryTablaG.Post;
 end;
 
 function TdmPresupuestos.BuscarEmpresa(const ACodigo: string): Boolean;
@@ -1267,16 +1263,6 @@ begin
   end;
 end;
 
-// FZ-ISSUE-2828: al editar una línea guardada, la transacción la
-// confirma TdmBase. Las altas y bajas se confirman en este módulo.
-procedure TdmPresupuestos.DespuesConfirmarGuardadoDocumento(
-  ADatos: TDataSet);
-begin
-  inherited;
-  if (ADatos = unqryAlbaranesLineas) and not FDesempaquetandoAtributos then
-    AnotarGuardadoInmediatoLinea;
-end;
-
 procedure TdmPresupuestos.CancelarEscritura(DataSet: TDataSet);
 begin
   if FOperacion = DataSet then
@@ -1313,7 +1299,12 @@ begin
     unqryTablaG.Edit;
 end;
 
-procedure TdmPresupuestos.GuardarDocumento;
+function TdmPresupuestos.UsaCambiosDiferidos: Boolean;
+begin
+  Result := True;
+end;
+
+procedure TdmPresupuestos.PrepararCambiosDocumento;
 begin
   if unqryAlbaranesLineas.State in dsEditModes then
   begin
@@ -1322,11 +1313,69 @@ begin
     else
       unqryAlbaranesLineas.Post;
   end;
-  CalcularTotalesAlbaran;
-  if unqryTablaG.State in dsEditModes then
-    unqryTablaG.Post;
+end;
+
+procedure TdmPresupuestos.GrabarCambiosDocumento;
+begin
+  FGuardandoPresupuesto := True;
+  try
+    inherited;
+  finally
+    FGuardandoPresupuesto := False;
+  end;
+end;
+
+procedure TdmPresupuestos.AplicarCambiosDiferidos;
+begin
+  if unqryAlbaranesLineas.Active and unqryAlbaranesLineas.UpdatesPending then
+    unqryAlbaranesLineas.ApplyUpdates;
+  SincronizarAlmacenLineasCabecera;
+end;
+
+procedure TdmPresupuestos.ConfirmarCambiosDiferidos;
+begin
+  if unqryAlbaranesLineas.Active then
+    unqryAlbaranesLineas.CommitUpdates;
+end;
+
+procedure TdmPresupuestos.RestaurarCambiosDiferidos;
+begin
+  if unqryAlbaranesLineas.Active then
+    unqryAlbaranesLineas.RestoreUpdates;
+end;
+
+procedure TdmPresupuestos.GuardarDocumento;
+var
+  Conexion: TUniConnection;
+  Propia: Boolean;
+  Ediciones: TEdicionesDataSetsPendientes;
+begin
+  PrepararCambiosDocumento;
   if unqryTablaG.IsEmpty then
     raise Exception.Create(SErrorSeleccionePresupuesto);
+  PrepararGuardadoDocumento;
+  Conexion := ConexionEscritura;
+  Propia := not Conexion.InTransaction;
+  Ediciones := CapturarEdicionesDataSets(Self);
+  if Propia then
+    Conexion.StartTransaction;
+  try
+    ComprobarCambiosConcurrentes;
+    GrabarCambiosDocumento;
+    if Propia then
+      Conexion.Commit;
+  except
+    if Propia then
+    begin
+      if Conexion.InTransaction then
+        Conexion.Rollback;
+      RestaurarCambiosDiferidos;
+      RestaurarEdicionesDataSets(Ediciones);
+    end;
+    raise;
+  end;
+  if Propia then
+    ConfirmarCambiosDiferidos;
 end;
 
 

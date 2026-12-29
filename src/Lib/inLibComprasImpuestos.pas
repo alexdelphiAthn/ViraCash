@@ -21,6 +21,9 @@ uses
   System.SysUtils, Data.DB, inLibImpuestosLecturasIntf,
   inLibUnidadesMedida;
 
+procedure ActualizarImporteLineaCompra(ACampo: TField;
+  const ASufijo: string);
+
 function CalcularPrecioNetoCompra(APrecio, ADescuento: Double): Double;
 
 function ObtenerRecargoComprasEmpresa(
@@ -421,6 +424,33 @@ begin
       'PORCENTAJE_IVA_' + ASufijoLinea).IsNull;
 end;
 
+function PrecioNetoLineaCompra(ALinea: TDataSet;
+  const ASufijo: string): Double;
+begin
+  Result := CampoFloat(ALinea, 'PRECIO_COMPRA_SIVA_ARTICULO_' + ASufijo);
+  // El descuento de línea precede a los descuentos de cabecera.
+  if (ASufijo = 'PEDCLIN') or (ASufijo = 'ALBCLIN') then
+    Result := CalcularPrecioNetoCompra(Result,
+      ALinea.FieldByName('PORCENTAJE_DTO_' + ASufijo).AsFloat);
+end;
+
+procedure ActualizarImporteLineaCompra(ACampo: TField;
+  const ASufijo: string);
+var
+  Linea: TDataSet;
+begin
+  if Assigned(ACampo) and (ACampo.DataSet.State in dsEditModes) and
+     (SameText(ACampo.FieldName, 'CANTIDAD_' + ASufijo) or
+      SameText(ACampo.FieldName, 'PRECIO_COMPRA_SIVA_ARTICULO_' + ASufijo) or
+      SameText(ACampo.FieldName, 'PORCENTAJE_DTO_' + ASufijo)) then
+  begin
+    Linea := ACampo.DataSet;
+    PonerFloat(Linea, 'TOTAL_' + ASufijo, RedondearACentimos(
+      CampoFloat(Linea, 'CANTIDAD_' + ASufijo) *
+      PrecioNetoLineaCompra(Linea, ASufijo)));
+  end;
+end;
+
 procedure PrepararLineaFiscalCompra(
   const ALecturas: ILecturasImpuestos;
   ACabecera, ALinea: TDataSet; const ASufijoCabecera, ASufijoLinea,
@@ -450,12 +480,7 @@ begin
         ASufijoCabecera, sTipoIva);
     end;
     rCantidad := CampoFloat(ALinea, 'CANTIDAD_' + ASufijoLinea);
-    rPrecioSiva := CampoFloat(ALinea,
-      'PRECIO_COMPRA_SIVA_ARTICULO_' + ASufijoLinea);
-    // El descuento de línea precede a los descuentos de cabecera.
-    if (ASufijoLinea = 'PEDCLIN') or (ASufijoLinea = 'ALBCLIN') then
-      rPrecioSiva := CalcularPrecioNetoCompra(rPrecioSiva,
-        ALinea.FieldByName('PORCENTAJE_DTO_' + ASufijoLinea).AsFloat);
+    rPrecioSiva := PrecioNetoLineaCompra(ALinea, ASufijoLinea);
     if not (ALinea.State in dsEditModes) then
       ALinea.Edit;
     PonerString(ALinea, sCampoTipo, sTipoIva);

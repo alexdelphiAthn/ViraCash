@@ -591,8 +591,14 @@ begin
           FContexto.ColumnaArticulo;
       end
       else
+      begin
+        // FZ-ISSUE-2928. Confirmar la variante y su lote también cuando
+        // el cajero prefiere seguir en Descripción sin añadir otra fila.
+        if FContexto.DatosCaja.cdsLineas.State in [dsInsert, dsEdit] then
+          FContexto.DatosCaja.cdsLineas.Post;
         FContexto.VistaLineas.Controller.FocusedColumn :=
           FContexto.ColumnaDescripcion;
+      end;
       FContexto.VistaLineas.Controller.EditingController.ShowEdit;
     end;
   end;

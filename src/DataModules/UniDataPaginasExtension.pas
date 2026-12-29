@@ -106,7 +106,8 @@ type
     procedure GuardarProyecto(const Nombre, Archivo: string;
       var Version: Integer; var Elementos: TArray<TPaginaExtension>);
     procedure PublicarPromocionesNuevas(
-      const APaginas: TArray<TPaginaExtension>; const AValidar: TProc);
+      const APaginas: TArray<TPaginaExtension>; const AValidar: TProc;
+      AEsVale: Boolean = False);
     function Publicaciones: TArray<TPaginaExtension>;
     function PromocionesTpvConTicket: TArray<TPaginaExtension>;
     function PromocionesTpvPublicadas: TArray<TPaginaExtension>;
@@ -128,6 +129,8 @@ type
     procedure TiposColumnas(const AOrigen: string; ATipos: TStrings);
     procedure ColumnasDetalleDiseno(const ADetalle: TDetallePagina;
       ALista: TStrings);
+    function PestanaAsistente(const ADestino, ATitulo, ACampos,
+      AFormato: string; APublicar: Boolean): string;
     procedure Publicar(var APagina: TPaginaExtension);
     // Configura la consulta de la página sin abrirla: SQL, claves, tabla de
     // actualización y columnas que el servidor rellena.
@@ -170,6 +173,7 @@ const
 implementation
 
 uses
+  Winapi.Windows, System.RegularExpressions,
   inLibPromocionConsultoria, UniDataCargaMasivaArticulosRepositorio,
   System.JSON, System.StrUtils, System.Hash, Vcl.Menus, DBAccess,
   inLibMsgPaginasExtension, inLibIdiomaConsultoria, inLibErroresBBDD,
@@ -1324,7 +1328,8 @@ end;
 // Las dos campañas y sus proyectos se guardan en la misma transacción.
 // No se toca ninguna versión existente ni se confirma un lote parcial.
 procedure TRepositorioPaginas.PublicarPromocionesNuevas(
-  const APaginas: TArray<TPaginaExtension>; const AValidar: TProc);
+  const APaginas: TArray<TPaginaExtension>; const AValidar: TProc;
+  AEsVale: Boolean);
 var
   Pagina, Nueva: TPaginaExtension;
 begin
@@ -1343,7 +1348,8 @@ begin
       if not Pagina.EsPromocionTpv or not Pagina.LimitarArticulosPromocion
         or Pagina.PromocionSinArticulos or (Pagina.Proyecto = '') or
         (Pagina.Version <> 0) or (Pagina.Id <> '') or
-        (Pagina.Grupo <> Pagina.Nombre) or Pagina.EmitirValePromocion then
+        (Pagina.Grupo <> Pagina.Nombre) or
+        (Pagina.EmitirValePromocion <> AEsVale) then
         raise EArgumentException.Create('Promoción incompleta.');
       EscribirProyecto(Pagina.Nombre, Pagina.Proyecto, 0);
       Nueva := Pagina;
@@ -1408,6 +1414,150 @@ end;
 procedure TRepositorioPaginas.GuardarBorrador(var Pagina: TPaginaExtension);
 begin
   GuardarEstado(Pagina,0);
+end;
+
+function TRepositorioPaginas.PestanaAsistente(const ADestino, ATitulo,
+  ACampos, AFormato: string; APublicar: Boolean): string;
+var
+  P, Existente: TPaginaExtension;
+  Campos, Plantilla: TArray<string>;
+  Padre, Clave, Etiqueta, Columna, DDL, Lista, Codificacion: string;
+  I: Integer;
+  Recurso: TResourceStream;
+  Datos: TBytes;
+  Q: TUniQuery;
+
+  procedure ValidarEtiqueta(const Texto: string);
+  begin
+    if not TRegEx.IsMatch(Texto,
+      '^[\p{L}\d][\p{L}\d _().áéíóúÁÉÍÓÚñÑ-]{0,39}\z') then
+      raise EValidacionPagina.Create('Revisa los nombres de la pestaña ' +
+        'y los campos. Usa hasta 40 letras, números o espacios.');
+  end;
+
+begin
+  if not PuedeDisenar then
+    raise EValidacionPagina.Create(SFaltaPermisoDiseno);
+  P := Default(TPaginaExtension);
+  case IndexStr(ADestino, ['proveedores', 'clientes', 'articulos']) of
+    0:
+      begin
+        P.Mantenimiento := 'TfrmMtoProveedores';
+        P.Maestro := 'CODIGO_PRV_PRV';
+        Padre := 'fza_proveedores';
+      end;
+    1:
+      begin
+        P.Mantenimiento := 'TfrmMtoClientes';
+        P.Maestro := 'CODIGO_CLI_CLI';
+        Padre := 'fza_clientes';
+      end;
+    2:
+      begin
+        P.Mantenimiento := 'TfrmMtoArticulos';
+        P.Maestro := 'CODIGO_ART_ART';
+        Padre := 'fza_articulos';
+      end;
+  else
+    raise EValidacionPagina.Create('Mantenimiento no compatible.');
+  end;
+  ValidarEtiqueta(ATitulo);
+  Campos := ACampos.Split([';']);
+  if (Length(Campos) < 1) or (Length(Campos) > 8) or
+    not MatchStr(AFormato, ['una', 'varias']) then
+    raise EValidacionPagina.Create('Indica de 1 a 8 campos de texto ' +
+      'y formato una o varias filas.');
+  P.Clase := 'Mantenimiento';
+  P.Tipo := Tabla;
+  P.Nombre := ATitulo;
+  P.Grupo := 'IA ' + ADestino;
+  P.Detalle := 'CODIGO_MAESTRO';
+  P.Presentacion := PresentacionSimple;
+  Clave := Copy(THashSHA2.GetHashString(ADestino + '/' +
+    LowerCase(ATitulo)), 1, 32);
+  P.Id := 'IA' + Clave;
+  P.Origen := 'fzu_ia_' + LowerCase(Clave);
+  Lista := '';
+  for I := 0 to High(Campos) do
+  begin
+    Etiqueta := Trim(Campos[I]);
+    ValidarEtiqueta(Etiqueta);
+    if ContainsText(';' + Lista + ';', ';' + Etiqueta + ';') then
+      raise EValidacionPagina.Create('Hay campos repetidos.');
+    Columna := 'DATO' + IntToStr(I + 1);
+    if I > 0 then
+    begin
+      P.Campos := P.Campos + ',';
+      Lista := Lista + ';';
+    end;
+    Lista := Lista + Etiqueta;
+    P.Campos := P.Campos + Columna;
+    P.RotulosLista := P.RotulosLista + Columna + '=' + Etiqueta + sLineBreak;
+  end;
+  P.RotulosFicha := P.RotulosLista;
+  for Existente in Borradores do
+    if SameText(P.Id, Existente.Id) or
+      (SameText(P.Mantenimiento, Existente.Mantenimiento) and
+      SameText(P.Nombre, Existente.Nombre)) then
+      raise EValidacionPagina.Create('Ya existe una pestaña o borrador ' +
+        'con ese nombre. No he sobrescrito los datos.');
+  Result := 'Pestaña «' + ATitulo + '» en ' + ADestino + sLineBreak +
+    'Campos de texto: ' + Lista.Replace(';', ', ') + sLineBreak +
+    IfThen(AFormato = 'una', 'Una fila por ficha.', 'Varias filas por ' +
+      'ficha.') + ' Se creará una tabla de Consultoría en esta base y ' +
+    'se publicará la pestaña. No se conceden permisos a otros usuarios.';
+  if APublicar then
+  begin
+    if FConexion.InTransaction then
+      raise EValidacionPagina.Create(STermineAntesPublicar);
+    // Solo se ejecuta la plantilla incluida en el binario. Ningún título
+    // ni nombre de campo introducido por el asistente se incorpora al SQL.
+    Recurso := TResourceStream.Create(HInstance, 'PESTANAIA', RT_RCDATA);
+    try
+      SetLength(Datos, Recurso.Size);
+      Recurso.ReadBuffer(Datos[0], Length(Datos));
+      Plantilla := TEncoding.UTF8.GetString(Datos).Split([';']);
+    finally
+      Recurso.Free;
+    end;
+    if Length(Plantilla) <> 3 then
+      raise EValidacionPagina.Create('Falta la plantilla de Consultoría.');
+    Q := Consulta(Plantilla[0].Replace('fzu_ia_plantilla', P.Origen));
+    try
+      Q.Open;
+      if Q.Fields[0].AsInteger <> 0 then
+        raise EValidacionPagina.Create('Ya existe el origen. Comprueba ' +
+          'el diseño antes de publicarlo.');
+      Q.Close;
+      Q.SQL.Text := 'SELECT CHARACTER_SET_NAME, COLLATION_NAME ' +
+        'FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() ' +
+        'AND TABLE_NAME=:tabla AND COLUMN_NAME=:campo';
+      Q.ParamByName('tabla').AsString := Padre;
+      Q.ParamByName('campo').AsString := P.Maestro;
+      Q.Open;
+      Codificacion := ' CHARACTER SET ' + Q.Fields[0].AsString +
+        ' COLLATE ' + Q.Fields[1].AsString;
+      if not TRegEx.IsMatch(Codificacion,
+        '^ CHARACTER SET [A-Za-z0-9_]+ COLLATE [A-Za-z0-9_]+$') then
+        raise EValidacionPagina.Create('Revisa la clave del mantenimiento.');
+      Q.Close;
+      DDL := Plantilla[1].Replace('fzu_ia_plantilla', P.Origen);
+      DDL := DDL.Replace('varchar(50)', 'varchar(50)' + Codificacion);
+      DDL := DDL.Replace(') ENGINE=', ', FOREIGN KEY (CODIGO_MAESTRO)' +
+        ' REFERENCES ' + Padre + '(' + P.Maestro + ')' +
+        ' ON UPDATE CASCADE ON DELETE RESTRICT) ENGINE=');
+      if AFormato = 'una' then
+        DDL := DDL.Replace('KEY IDX_MAESTRO', 'UNIQUE KEY IDX_MAESTRO');
+      Q.SQL.Text := DDL;
+      Q.ExecSQL;
+    finally
+      Q.Free;
+    end;
+    Publicar(P);
+    Result := 'Pestaña «' + ATitulo + '» publicada en ' + ADestino +
+      '. Vuelve a abrir la ficha para verla. Campos: ' +
+      Lista.Replace(';', ', ') + '.';
+  end;
 end;
 
 procedure TRepositorioPaginas.Publicar(var APagina: TPaginaExtension);

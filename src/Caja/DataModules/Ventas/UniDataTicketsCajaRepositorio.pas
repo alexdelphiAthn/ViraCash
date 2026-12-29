@@ -113,7 +113,7 @@ uses
   inLibCatalogoSqlEjecucion,
   UniDataCatalogoSqlValidacion,
   UniDataGenerarTicketRepositorio, UniDataCarnetCliente,
-  UniDataPromocionConsultoriaTpv;
+  UniDataPromocionConsultoriaTpv, inLibPromocionConsultoria;
 
 const
   SQL_EMPRESA_RESGUARDO =
@@ -222,6 +222,7 @@ const
     'o.CODIGO_EMPLEADO_OPCAJA, o.CODIGO_CLI_OPCAJA, ' +
     'o.CONCEPTO_GASTO_INGRESO_OPCAJA, o.IMPORTE_TOTAL_OPCAJA, ' +
     'f.SERIE_FAC, f.NUMERO_FAC, f.TIPO_FAC, ' +
+    'COALESCE(OCTET_LENGTH(f.PDF_FAC), 0) > 0 AS PDF_ARCHIVADO, ' +
     'f.NIF_EMPRESA_FAC, f.FECHA_FAC, ' +
     'f.TOTAL_BASES_FAC, f.TOTAL_IMPUESTOS_FAC, ' +
     'f.TOTAL_RETENCION_FAC, ' +
@@ -300,7 +301,7 @@ const
   SQL_VALES_TICKET =
     'SELECT CODIGO_VL, IMPORTE_NOMINAL_VL, PIN_SEGURIDAD_VL, ' +
     ''''' AS FAMILIA_VPROM, '''' AS ARTICULOS_VPROM, ' +
-    ''''' AS PAGINA_VPROM, 0 AS CONTRAVALE ' +
+    ''''' AS PAGINA_VPROM, 0 AS CONTRAVALE, NULL AS REGLA_VPROM ' +
     'FROM fza_caja_vales ' +
     'WHERE CODIGO_EMP_EMI_VL = :EMP ' +
     'AND CODIGO_ALM_EMI_VL = :ALM ' +
@@ -308,7 +309,7 @@ const
     'AND NUMERO_OPERACION_EMI_VL = :OP ' +
     'UNION ALL ' +
     'SELECT v.CODIGO_VPROM, 0, '''', v.FAMILIA_VPROM, v.ARTICULOS_VPROM, ' +
-    'v.PAGINA_VPROM, 0 ' +
+    'v.PAGINA_VPROM, 0, v.REGLA_VPROM ' +
     'FROM fza_facturas f JOIN fza_caja_vales_promocion v ' +
     'ON v.CODIGO_EMP_VPROM = f.CODIGO_EMP_FAC ' +
     'AND v.SERIE_ORIGEN_VPROM = f.SERIE_FAC ' +
@@ -316,7 +317,7 @@ const
     'WHERE f.CODIGO_EMP_FAC = :EMP AND f.CODIGO_ALM_FAC = :ALM ' +
     'AND f.CODIGO_CAJA_FAC = :CAJA AND f.NUMERO_OPERACION_FAC = :OP ' +
     'UNION ALL ' +
-    'SELECT v.CODIGO_VPROM,0,'''','''','''','''',1 ' +
+    'SELECT v.CODIGO_VPROM,0,'''','''','''','''',1,NULL ' +
     'FROM fza_facturas f JOIN fza_caja_vales_promocion v ' +
     'ON v.SERIE_ANULACION_VPROM=f.SERIE_FAC ' +
     'AND v.NUMERO_ANULACION_VPROM=f.NUMERO_FAC ' +
@@ -456,7 +457,7 @@ begin
     'INSTANTE_ALTA_OPCAJA,CODIGO_EMPLEADO_OPCAJA,' +
     'CODIGO_CLI_OPCAJA,CONCEPTO_GASTO_INGRESO_OPCAJA,' +
     'IMPORTE_TOTAL_OPCAJA,SERIE_FAC,NUMERO_FAC,NIF_EMPRESA_FAC,' +
-    'TOTAL_BASES_FAC,TOTAL_IMPUESTOS_FAC,' +
+    'PDF_ARCHIVADO,TOTAL_BASES_FAC,TOTAL_IMPUESTOS_FAC,' +
     'FECHA_FAC,TOTAL_LIQUIDO_FAC,RAZON_SOCIAL_EMPRESA_FAC,' +
     'DIRECCION1_EMPRESA_FAC,CODIGO_POSTAL_EMPRESA_FAC,' +
     'POBLACION_EMPRESA_FAC,MOVIL_EMPRESA_FAC,TEXTO_LEGAL_EMPRESA_FAC,' +
@@ -978,6 +979,8 @@ begin
     if not oQuery.IsEmpty then
     begin
       Result.Encontrada := True;
+      Result.PdfArchivado :=
+        oQuery.FieldByName('PDF_ARCHIVADO').AsInteger <> 0;
       Result.TipoOperacion :=
         oQuery.FieldByName('TIPO_OPERACION_OPCAJA').AsString;
       Result.FechaOperacion :=
@@ -1217,6 +1220,7 @@ function TRepositorioTicketsCaja.ListarValesTicket(
 var
   oContexto: TContextoOperacionTicketCaja;
   oVale: TValeTicketCaja;
+  Porcentaje: Currency;
   oLista: TList<TValeTicketCaja>;
   oQuery: TUniQuery;
 begin
@@ -1242,9 +1246,14 @@ begin
         oVale.AnulacionPromocion := oQuery.FieldByName('CONTRAVALE').AsInteger <> 0;
         oVale.ArticulosPromocion :=
           oQuery.FieldByName('ARTICULOS_VPROM').AsString;
+        Porcentaje := 0;
+        if Assigned(oQuery.FindField('REGLA_VPROM')) then
+          Porcentaje := LeerCanje(oQuery.FieldByName('REGLA_VPROM').AsString,
+            oVale.FamiliaPromocion);
         DescribirValePromocion(FConexion, oVale.FamiliaPromocion,
           oVale.ArticulosPromocion, oVale.TextoFamilia,
           oVale.TextoArticulos);
+        oVale.TextoFamilia := TextoCanje(oVale.TextoFamilia, Porcentaje);
         oLista.Add(oVale);
         oQuery.Next;
       end;

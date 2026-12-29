@@ -352,6 +352,8 @@ type
     // Tablas de las pestañas interiores: exigen los permisos de la ficha.
     procedure ProtegerDetalles(const ADetalles: array of TDataSet);
     procedure ComprobarPermisoDetalle(AAccion: TAccionPermisoMto);
+    procedure RestaurarColumnasDinamicas(AVista: TcxGridDBTableView;
+      const ACampoModo: string);
     procedure PrepararGuardado; virtual;
     procedure NotificarGuardado; virtual;
     function VolverAListaAlDescartarCabecera: Boolean; virtual;
@@ -567,6 +569,13 @@ end;
 function TfrmMtoGen.ClavePerfilAspecto: string;
 begin
   Result := Name;
+end;
+
+procedure TfrmMtoGen.RestaurarColumnasDinamicas(AVista: TcxGridDBTableView;
+  const ACampoModo: string);
+begin
+  if Assigned(FGestorPerfiles) then
+    FGestorPerfiles.RestaurarColumnasDinamicas(AVista, ACampoModo);
 end;
 
 procedure TfrmMtoGen.AplicarPerfilAControlesTardios;

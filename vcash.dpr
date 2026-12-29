@@ -335,6 +335,7 @@ uses
   inLibConexionPerfil in 'src\Lib\inLibConexionPerfil.pas',
   inLibDialectoSqlIntf in 'src\Lib\inLibDialectoSqlIntf.pas',
   inLibDialectosSql in 'src\Lib\inLibDialectosSql.pas',
+  inLibPerfilAsistenteIA in 'src\Lib\inLibPerfilAsistenteIA.pas',
   inLibCredencialesConexionWindows in
     'src\Lib\inLibCredencialesConexionWindows.pas',
   inLibConexionPerfilIni in 'src\Lib\inLibConexionPerfilIni.pas',
@@ -984,11 +985,20 @@ uses
   UniDataAnalisisArticuloIASql in
     'src\DataModules\UniDataAnalisisArticuloIASql.pas',
   inLibAnalisisArticuloIA in 'src\Lib\inLibAnalisisArticuloIA.pas',
+  inLibAnalisisProveedoresIA in 'src\Lib\inLibAnalisisProveedoresIA.pas',
+  UniDataConsultaIA in 'src\DataModules\UniDataConsultaIA.pas',
+  UniDataPedidosIA in 'src\DataModules\UniDataPedidosIA.pas',
+  UniDataAltasIA in 'src\DataModules\UniDataAltasIA.pas',
+  UniDataFotosIA in 'src\DataModules\UniDataFotosIA.pas',
+  inLibGaleriaIA in 'src\Lib\inLibGaleriaIA.pas',
+  UniDataProveedoresIA in 'src\DataModules\UniDataProveedoresIA.pas',
+  inMtoIncidenciaIA in 'src\Core\inMtoIncidenciaIA.pas',
   inMtoAjustesIA in 'src\Core\inMtoAjustesIA.pas',
   inMtoAsistenteVcl in 'src\Core\inMtoAsistenteVcl.pas',
   inLibEscritorioSuite in 'src\Lib\inLibEscritorioSuite.pas',
   inLibCanalAsistente in 'src\Lib\inLibCanalAsistente.pas',
   inLibPuestoIA in 'src\Lib\inLibPuestoIA.pas',
+  inLibVistaPuestoIA in 'src\Lib\inLibVistaPuestoIA.pas',
   inLibServidorMcp in 'src\Lib\inLibServidorMcp.pas',
   inLibMargenTarifa in 'src\Lib\inLibMargenTarifa.pas',
   inLibTicketLotes in 'src\Lib\inLibTicketLotes.pas',
@@ -1732,6 +1742,7 @@ uses
 {$R *.res}
 {$R fondo.res}
 {$R IconosMenu.res}
+{$R 'build\consultoria\PestanaIA.res'}
 {$IFDEF WIN64}
 {$R 'build\ssh\Win64\ViraCashSsh.res'}
 {$ELSE}

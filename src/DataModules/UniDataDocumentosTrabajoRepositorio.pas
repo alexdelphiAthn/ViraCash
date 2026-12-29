@@ -163,7 +163,7 @@ const
     'LPAD(CAST(LINEA_DTL AS UNSIGNED) * 10, 4, ''0''), ' +
     'CODIGO_ART_DTL, CODIGO_UNIDAD_DTL, ID_AC_PIVOT_DTL, ' +
     'LEFT(DESCRIPCION_ARTICULO_DTL, 100), ''Uds'', CANTIDAD_DTL, 0, ' +
-    'CANTIDAD_DTL, ''N'', 0, 0, 0, 0, :ALM, ' +
+    'CANTIDAD_DTL, ''N'', 0, 0, 0, 0, 0, :ALM, ' +
     'DESCRIPCION_UNIDAD_DTL, ATTR1_VALOR_DTL, ATTR1_NOMBRE_DTL, ' +
     'ATTR2_VALOR_DTL, ATTR2_NOMBRE_DTL, ATTR3_VALOR_DTL, ' +
     'ATTR3_NOMBRE_DTL, ATTR4_VALOR_DTL, ATTR4_NOMBRE_DTL, ' +
@@ -222,7 +222,7 @@ const
     'L.CODIGO_ART_DTL, L.CODIGO_UNIDAD_DTL, L.ID_AC_PIVOT_DTL, ' +
     'A.CODIGO_FAM_ART, F.DESCRIPCION_FAM, ' +
     'LEFT(L.DESCRIPCION_ARTICULO_DTL, 100), ''Uds'', ' +
-    'L.CANTIDAD_DTL, L.CANTIDAD_DTL, ''N'', 0, 0, 0, 0, :ALM, ' +
+    'L.CANTIDAD_DTL, L.CANTIDAD_DTL, ''N'', 0, 0, 0, 0, 0, :ALM, ' +
     'L.LOTE_DTL, L.FECHA_CADUCIDAD_DTL, L.DESCRIPCION_UNIDAD_DTL, ' +
     '''N'', L.ATTR1_VALOR_DTL, L.ATTR1_NOMBRE_DTL, ' +
     'L.ATTR2_VALOR_DTL, L.ATTR2_NOMBRE_DTL, ' +
@@ -1258,7 +1258,8 @@ begin
       'TIPO_IVA_ARTICULO_ALBLIN, PORCENTAJE_IVA_ALBLIN, ' +
       'PRECIO_VENTA_SIVA_ARTICULO_ALBLIN, ' +
       'PRECIO_VENTA_CIVA_ARTICULO_ALBLIN, TOTAL_ALBLIN, ' +
-      'USUARIO_MODIF, CODIGO_UNIDAD_ALBLIN';
+      'PRECIO_SALIDA_ALBLIN, PORCENTAJE_DTO_ALBLIN, ' +
+      'PRECIO_DTO_ALBLIN, USUARIO_MODIF, CODIGO_UNIDAD_ALBLIN';
   end;
   if ATipo = 'FC' then
   begin
@@ -1459,7 +1460,7 @@ var
   oPrecio: TArticuloPrecio;
   oCoste: TArticuloCoste;
   sTabla, sCab, sLin, sCampos, sCamposLinea, sTarifa: string;
-  sTotal, sPrecio, sMarca: string;
+  sTotal: string;
   bCompra: Boolean;
 begin
   if not Assigned(FResolver) then
@@ -1518,6 +1519,10 @@ begin
     if bCompra then
     begin
       CopiarDatosComerciales(oTercero, oCabecera, 'PRV', '_PRV', sCab);
+      if ADestino.Adicional('DTO_COMPRA') <> '' then
+        oCabecera.FieldByName('PORCENTAJE_DTO_COMERCIAL_' + sCab).
+          AsCurrency := StrToCurr(ADestino.Adicional('DTO_COMPRA'),
+            TFormatSettings.Invariant);
       oCabecera.FieldByName('ESIVA_EXENTO_INTRACOMUNITARIO_' + sCab).
         Value := oTercero.FieldByName(
           'ESIVA_EXENTO_INTRACOMUNITARIO_PRV').Value;
@@ -1578,33 +1583,19 @@ begin
           oPrecio := oDatos.PrecioTarifaDefault;
         oLineas.FieldByName('CODIGO_TAR_' + sLin).AsString :=
           oPrecio.CodigoTarifa;
-        sMarca := 'N';
-        sPrecio := 'PRECIO_VENTA_SIVA_ARTICULO_' + sLin;
-        if oPrecio.EsImpIncl then
-        begin
-          sMarca := 'S';
-          sPrecio := 'PRECIO_VENTA_CIVA_ARTICULO_' + sLin;
-        end;
-        oLineas.FieldByName('ESIMP_INCL_TARIFA_' + sLin).AsString := sMarca;
-        oLineas.FieldByName(sPrecio).AsFloat := oPrecio.PrecioFinal;
+        AplicarPrecioTarifaVenta(oLineas, sLin, oPrecio,
+          oPrecio.EsImpIncl, oDatos.RequiereSku);
         oCabecera.FieldByName('TARIFA_ARTICULO_CLIENTE_' + sCab).
           AsString := oPrecio.CodigoTarifa;
         oCabecera.FieldByName('ESIMP_INCL_TARIFA_CLIENTE_' + sCab).
-          AsString := sMarca;
+          AsString := oLineas.FieldByName('ESIMP_INCL_TARIFA_' + sLin).
+            AsString;
         PrepararLineaFiscalVenta(oImpuestos, oCabecera, oLineas,
           sCab, sLin, sTotal);
         if ATipo = 'FC' then
-        begin
-          oLineas.FieldByName('PRECIO_SALIDA_FACLIN').AsFloat :=
-            oPrecio.PrecioSalida;
-          oLineas.FieldByName('PRECIO_DTO_FACLIN').AsFloat :=
-            oPrecio.PrecioDto;
-          oLineas.FieldByName('PORCENTAJE_DTO_FACLIN').AsFloat :=
-            oPrecio.PorcentajeDto;
           oLineas.FieldByName('TOTAL_FACLIN').AsFloat :=
             oLineas.FieldByName('CANTIDAD_FACLIN').AsFloat *
             oLineas.FieldByName('PRECIO_VENTA_CIVA_ARTICULO_FACLIN').AsFloat;
-        end;
       end;
       oLineas.FieldByName('USUARIO_MODIF').AsString := AUsuario;
       oLineas.Post;

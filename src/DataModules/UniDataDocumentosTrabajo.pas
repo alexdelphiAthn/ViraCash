@@ -1293,7 +1293,7 @@ begin
   DataSet.FieldByName('ESTADO_DTR').AsString :=
     ESTADO_DOCUMENTO_TRABAJO_CREADO;
   DataSet.FieldByName('CODIGO_EMP_DTR').AsString := UbicacionSesion.Empresa;
-  DataSet.FieldByName('CODIGO_ALM_DTR').AsString := UbicacionSesion.Almacen;
+  DataSet.FieldByName('CODIGO_ALM_DTR').AsString := AlmacenAltaDocumento;
   DataSet.FieldByName('USUARIO_DTR').AsString := IdentidadSesion.Usuario;
   DataSet.FieldByName('INSTANTE_DOCUMENTO_DTR').AsDateTime := Now;
 end;
@@ -1485,11 +1485,12 @@ begin
   end;
   if Trim(DataSet.FieldByName('CODIGO_ART_DTL').AsString) = '' then
   begin
-    raise ERangeError.Create(SErrorArticuloLineaDocumentoTrabajoObligatorio);
+    raise EValidacionBBDD.Create(
+      SErrorArticuloLineaDocumentoTrabajoObligatorio);
   end;
   if Trim(DataSet.FieldByName('CODIGO_UNIDAD_DTL').AsString) = '' then
   begin
-    raise ERangeError.Create(SErrorSkuLineaDocumentoTrabajoObligatorio);
+    raise EValidacionBBDD.Create(SErrorSkuLineaDocumentoTrabajoObligatorio);
   end;
   if DataSet.FieldByName('CANTIDAD_DTL').AsFloat < 0 then
     raise EValidacionBBDD.Create(SErrorCantidadNegativaDTR);

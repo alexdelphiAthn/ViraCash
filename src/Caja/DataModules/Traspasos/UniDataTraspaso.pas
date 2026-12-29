@@ -339,7 +339,7 @@ type
     procedure ConfigurarLotesLineas(const AConfig: TConfiguracionLotesLineas);
     function DocumentoLotes: TDocumentoLineaLote;
     // Botón de la columna Lote: vuelve a elegir el de la línea actual.
-    procedure ElegirLoteLinea;
+    function ElegirLoteLinea: Boolean;
     procedure ValidarLoteIntroducido(const ALote: string);
     procedure ActualizarDatosLoteLinea;
     // FZ-ISSUE-1067: la línea en edición es una salida de Modo Yeti que aún
@@ -1045,10 +1045,11 @@ begin
   end;
 end;
 
-procedure TdmTraspaso.ElegirLoteLinea;
+function TdmTraspaso.ElegirLoteLinea: Boolean;
 begin
+  Result := False;
   if LotesLineasActivos and cdsLineas.Active and not cdsLineas.IsEmpty then
-    FLotesLineas.ElegirLote(cdsLineas, DocumentoLotes);
+    Result := FLotesLineas.ElegirLote(cdsLineas, DocumentoLotes);
 end;
 
 procedure TdmTraspaso.ValidarLoteIntroducido(const ALote: string);

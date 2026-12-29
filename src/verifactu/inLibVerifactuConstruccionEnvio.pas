@@ -20,10 +20,12 @@ uses
   System.SysUtils;
 
 type
-  TReferenciaFacturaSustituida = record
+  TReferenciaFacturaOrigen = record
     NumSerieFactura: string;
     Fecha: string;
   end;
+
+  TReferenciaFacturaSustituida = TReferenciaFacturaOrigen;
 
   TEntradaConstruccionRegistroAlta = record
     FormatoDocumento: string;
@@ -38,7 +40,8 @@ type
     RectNumero: string;
     RectNumSerieFactura: string;
     RectFecha: string;
-    FacturasSustituidas: TArray<TReferenciaFacturaSustituida>;
+    FacturasSustituidas: TArray<TReferenciaFacturaOrigen>;
+    FacturasRectificadas: TArray<TReferenciaFacturaOrigen>;
     RectBase: string;
     RectCuota: string;
     RectCuotaRe: string;
@@ -166,19 +169,36 @@ end;
 
 function ConstruirFacturasRectificadas(
   const AEntrada: TEntradaConstruccionRegistroAlta): string;
+var
+  Factura: TReferenciaFacturaOrigen;
+
+  function Identificador(const ANumero, AFecha: string): string;
+  begin
+    Result := '<sum1:IDFacturaRectificada>' +
+      '<sum1:IDEmisorFactura>' + EscaparXml(AEntrada.NifEmisor) +
+      '</sum1:IDEmisorFactura>' +
+      '<sum1:NumSerieFactura>' + EscaparXml(ANumero) +
+      '</sum1:NumSerieFactura>' +
+      '<sum1:FechaExpedicionFactura>' + AFecha +
+      '</sum1:FechaExpedicionFactura>' +
+      '</sum1:IDFacturaRectificada>';
+  end;
+
 begin
   Result := '';
   if EsRectificativa(AEntrada) and (AEntrada.RectNumero <> '') then
-    Result := '<sum1:FacturasRectificadas>' +
-      '<sum1:IDFacturaRectificada>' +
-      '<sum1:IDEmisorFactura>' + EscaparXml(AEntrada.NifEmisor) +
-      '</sum1:IDEmisorFactura>' +
-      '<sum1:NumSerieFactura>' +
-      EscaparXml(AEntrada.RectNumSerieFactura) +
-      '</sum1:NumSerieFactura>' +
-      '<sum1:FechaExpedicionFactura>' + AEntrada.RectFecha +
-      '</sum1:FechaExpedicionFactura>' +
-      '</sum1:IDFacturaRectificada></sum1:FacturasRectificadas>';
+  begin
+    if Length(AEntrada.FacturasRectificadas) > 1 then
+    begin
+      for Factura in AEntrada.FacturasRectificadas do
+        Result := Result +
+          Identificador(Factura.NumSerieFactura, Factura.Fecha);
+    end
+    else
+      Result := Identificador(AEntrada.RectNumSerieFactura, AEntrada.RectFecha);
+    Result := '<sum1:FacturasRectificadas>' + Result +
+      '</sum1:FacturasRectificadas>';
+  end;
 end;
 
 function ConstruirFacturasSustituidas(

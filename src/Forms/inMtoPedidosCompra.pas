@@ -468,6 +468,7 @@ uses
   inMtoModalEtiqPed,
   inLibShowMto, inLibGenBusq, UniDataArticulos,
   // Factoria del contrato de entrada ColumnSKUcxGrid.
+  inLibMsgComun,
   inLibColumnasSku, inLibMsgCompras, inLibMsgVentas, inLibMsgArticulos,
   // Composicion del puerto de persistencia del pivote (V2).
   UniDataPivoteVenta, UniDataGridPivoteCompraRepositorio,
@@ -990,6 +991,9 @@ begin
     pkFieldName, 'SERIE_PEDC;NUMERO_PEDC');
   tvAlbaranesPedc.DataController.DataSource :=
     dmmPedidosCompra.dsAlbaranesPedc;
+  VincularImportesCompra(tsTotales, dmmPedidosCompra.unqryTablaG,
+    dmmPedidosCompra.unqryPedidosCompraLineas,
+    'PEDC', PrevisualizarTotalesCompra);
   cbbTotalesFORMA_PAGO_PEDC.Properties.ListSource :=
     dmmPedidosCompra.dsFormasPago;
   DesactivarEnterAsTabEnCombo(btnCODIGO_EMP_PEDC);
@@ -1421,6 +1425,8 @@ var
 begin
   if RegistroLog <> nil then
     RegistroLog.RegistrarInformacion('PedidosCompra.btnGrabarClick: INICIO');
+  DescartarAltaVaciaDocumento(tvLineasPedido,
+    dmmPedidosCompra.unqryPedidosCompraLineas, 'PEDCLIN');
   // Aviso: lineas con articulo con variaciones y sin SKU asignado
   // (no mueven stock).
   sLineasSinSku := LineasSinSkuRequerido(
@@ -2396,6 +2402,14 @@ begin
     if not (ModoEfectivo in
       [mcsSku, mcsTallasInline, mcsTallasHorPed]) then
       MostrarColumnasAtributoGlobalesPedc;
+    ReservarTitulosDesglose(tvLineasPedido, ScaleValue(24));
+    RestaurarColumnasDinamicas(tvLineasPedido, Cfg.Campos.AttrValor[1]);
+    // ApplyBestFit debe partir de las columnas vivas y del perfil recién
+    // restaurado. Las referencias previas ya no sirven tras ClearItems.
+    FColumnasAnchoMinimo := nil;
+    FAnchosMinimos := nil;
+    if ModoEfectivo = mcsDesglose then
+      GuardarAnchosMinimosLineas;
   end;
   finally
     dmmPedidosCompra.FinalizarReorganizacionLineas;
@@ -2416,10 +2430,10 @@ end;
 
 procedure TfrmMtoPedidosCompra.MostrarColumnasAtributoGlobalesPedc;
 begin
-  AplicarNombresAtributosGlobalesDocumento(tvLineasPedido,
+  RotularDesgloseDocumento(tvLineasPedido, 'CODIGO_ART_PEDCLIN',
+    FLookupAtributos,
     CrearColumnasDocumentoLecturas(
-      dmmPedidosCompra.unqryTablaG.Connection).
-        ListarNombresAtributosGlobales);
+      dmmPedidosCompra.unqryTablaG.Connection));
 end;
 
 procedure TfrmMtoPedidosCompra.AplicarEtiquetas;
@@ -2667,16 +2681,34 @@ begin
 end;
 
 function TfrmMtoPedidosCompra.CancelarEdicionConEscape: Boolean;
+var
+  Lineas: TDataSet;
+  Editor: TcxGridEditingController;
+  HayEdicion: Boolean;
 begin
   // FZ-ISSUE-2694: descartar la fila antes de cancelar una recepción
   // completa, que también desharía las demás líneas pendientes.
   Result := DescartarAltaTallasDocumento(cxgrdLineasPedido, FModoEntrada);
-  if not Result then
-    Result := inherited CancelarEdicionConEscape;
-  if not Result and Assigned(dmmPedidosCompra) and
+  Lineas := LineasCancelables;
+  if not Result and Assigned(Lineas) and Lineas.Active then
+  begin
+    // La rejilla puede volver a abrir el editor sin cambios después
+    // de cancelar la fila de espera. Eso no es otra edición.
+    Editor := tvLineasPedido.Controller.EditingController;
+    HayEdicion := Editor.IsEditing and Assigned(Editor.Edit) and
+      (Editor.Edit.EditModified or Editor.Edit.ModifiedAfterEnter);
+    if (Lineas.State in dsEditModes) or HayEdicion or
+       not dmmPedidosCompra.unqryPedidosCompraLineas.UpdatesPending then
+      Result := inherited CancelarEdicionConEscape;
+  end;
+  if not Result and Assigned(Lineas) and Lineas.Active and
      dmmPedidosCompra.unqryPedidosCompraLineas.UpdatesPending then
   begin
-    DescartarRecepcionClick(Self);
+    // El primer Escape solo ha quitado la fila de espera. Consumir
+    // también el segundo si se decide conservar los cambios pendientes.
+    if MessageDlg_fza(SPreguntaDescartarCambiosParaRefrescar,
+        mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes then
+      DescartarRecepcionClick(Self);
     Result := True;
   end;
 end;
@@ -2735,7 +2767,7 @@ begin
   inherited;
   if Assigned(dmmPedidosCompra) then
     BorrarLineaDocumento(dmmPedidosCompra.unqryPedidosCompraLineas,
-      FModoEntrada, SPreguntaEliminarLineaPedidoCompra);
+      FModoEntrada, SPreguntaEliminarLineaPedidoCompra, btnAnadirLineaClick);
 end;
 
 initialization

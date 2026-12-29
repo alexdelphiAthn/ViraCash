@@ -23,6 +23,7 @@ type
   end;
 
   TFiltrosCajaOperacionesHist = record
+    DiaVentas, EmpresaVentas: string;
     Anyos: TCadenasCajaOperacionesHist;
     Almacenes: TCadenasCajaOperacionesHist;
     Restriccion: TRestriccionCajaOperacionesHist;

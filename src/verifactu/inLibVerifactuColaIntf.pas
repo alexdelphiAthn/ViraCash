@@ -19,6 +19,11 @@ uses
   inLibParametrosIntf, inLibEmisionFiscalIntf;
 
 type
+  TOrigenRectificativa = record
+    Serie: string;
+    Numero: string;
+  end;
+
   // Enlace de una rectificativa recién creada con su factura original.
   // EmitirAhora encola el alta fiscal en el acto (abono completo, R4 de
   // una incidencia, caja). Sin él la rectificativa queda en BORRADOR para
@@ -27,6 +32,7 @@ type
     Usuario: string;
     SerieOriginal: string;
     NumeroOriginal: string;
+    Anticipos: TArray<TOrigenRectificativa>;
     SerieRectificativa: string;
     NumeroRectificativa: string;
     // I = por diferencias; S = por sustitución.

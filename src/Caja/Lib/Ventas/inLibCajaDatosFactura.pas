@@ -94,6 +94,12 @@ type
     Comentarios: string;
   end;
 
+  TReferenciaAdicionalTicket = record
+    Serie: string;
+    Numero: string;
+    Fecha: TDateTime;
+  end;
+
   // FZ-ISSUE-200: factura a la que se refiere una rectificativa o
   // sustitutiva de caja, con el motivo anotado en la devolucion.
   TReferenciaRectificacionTicket = record
@@ -103,6 +109,7 @@ type
     Numero: string;
     Fecha: TDateTime;
     Motivo: string;
+    Adicionales: TArray<TReferenciaAdicionalTicket>;
   end;
 
 const
@@ -117,6 +124,9 @@ function LeerClienteImpresion(ADataSet: TDataSet;
 function LineasClienteTicket(const ACliente: TDatosClienteImpresion;
   AAnchoLinea: Integer; ACamposOmitidos: TCamposClienteImpresion = []):
   TArray<string>;
+
+// Las condiciones que lleva la factura, sin modificar la cesta de cobro.
+function CampoLineaTicket(ALinea: TDataSet; const ANombre: string): TField;
 
 // Importe con IVA anterior al descuento, redondeado por linea.
 function ImporteBrutoLineaTicket(ALinea: TDataSet): Currency;
@@ -223,26 +233,33 @@ function LineasReferenciaRectificacion(
   const AFormatoDocumento: string;
   AAnchoLinea: Integer): TArray<string>;
 var
-  sDocumento: string;
   sPlantilla: string;
+  Otra: TReferenciaAdicionalTicket;
+
+  procedure AnadirReferencia(const ASerie, ANumero: string;
+    AFecha: TDateTime);
+  var
+    sDocumento: string;
+  begin
+    sDocumento := FormatearDocumento(AFormatoDocumento, ASerie, ANumero);
+    AnadirTextoPartido(
+      Result, Format(sPlantilla, [sDocumento]), AAnchoLinea);
+    if AFecha <> 0 then
+      AnadirTextoPartido(Result, Format(STicketFechaFacturaOriginal,
+        [FormatDateTime('dd/mm/yyyy', AFecha)]), AAnchoLinea);
+  end;
+
 begin
   Result := nil;
   if AReferencia.Encontrada and (Trim(AReferencia.Serie) <> '') and
      (Trim(AReferencia.Numero) <> '') then
   begin
-    sDocumento := FormatearDocumento(
-      AFormatoDocumento, AReferencia.Serie, AReferencia.Numero);
     sPlantilla := STicketRectificaA;
     if SameText(Trim(AReferencia.TipoRelacion), 'SUSTITUYE') then
       sPlantilla := STicketSustituyeA;
-    AnadirTextoPartido(
-      Result, Format(sPlantilla, [sDocumento]), AAnchoLinea);
-    if AReferencia.Fecha <> 0 then
-      AnadirTextoPartido(
-        Result,
-        Format(STicketFechaFacturaOriginal,
-          [FormatDateTime('dd/mm/yyyy', AReferencia.Fecha)]),
-        AAnchoLinea);
+    AnadirReferencia(AReferencia.Serie, AReferencia.Numero, AReferencia.Fecha);
+    for Otra in AReferencia.Adicionales do
+      AnadirReferencia(Otra.Serie, Otra.Numero, Otra.Fecha);
   end;
 end;
 
@@ -288,16 +305,42 @@ begin
   AnadirTextoPartido(Result, Copy(sTitulo, iCorte + 1, MaxInt), AAnchoLinea);
 end;
 
+function CampoLineaTicket(ALinea: TDataSet; const ANombre: string): TField;
+var
+  Precio, Campo: TField;
+begin
+  Result := ALinea.FindField(ANombre);
+  // En la recogida se cobra el neto ya pactado. Al imprimir se recuperan
+  // las mismas condiciones que al grabar la factura. Los anticipos y las
+  // devoluciones conservan sus propios importes.
+  if (ANombre = 'PRECIO_SALIDA_FACLIN') or
+     (ANombre = 'PORCENTAJE_DTO_FACLIN') or
+     (ANombre = 'PRECIO_DTO_FACLIN') or (ANombre = 'CODIGO_TAR_FACLIN') then
+  begin
+    Precio := ALinea.FindField('PRECIO_SALIDA_DEP');
+    if Assigned(Precio) and not Precio.IsNull and
+       (ALinea.FieldByName('VIENE_DE_DEPOSITO').AsString = 'S') and
+       (ALinea.FieldByName('ACCION_DEPOSITO').AsString = 'COBRAR') then
+    begin
+      Campo := ALinea.FindField(ANombre.Replace('_FACLIN', '_DEP'));
+      if Assigned(Campo) then
+        Result := Campo;
+    end;
+  end;
+end;
+
 function ImporteBrutoLineaTicket(ALinea: TDataSet): Currency;
 var
   cBruto: Currency;
+  Precio, Descuento: TField;
 begin
   Result := ALinea.FieldByName('TOTAL_FACLIN').AsCurrency;
-  if (ALinea.FindField('PRECIO_SALIDA_FACLIN') <> nil) and
-     (ALinea.FindField('PRECIO_DTO_FACLIN') <> nil) and
-     (ALinea.FieldByName('PRECIO_DTO_FACLIN').AsCurrency <> 0) then
+  Precio := CampoLineaTicket(ALinea, 'PRECIO_SALIDA_FACLIN');
+  Descuento := CampoLineaTicket(ALinea, 'PRECIO_DTO_FACLIN');
+  if Assigned(Precio) and Assigned(Descuento) and
+     (Descuento.AsCurrency <> 0) then
   begin
-    cBruto := ALinea.FieldByName('PRECIO_SALIDA_FACLIN').AsCurrency *
+    cBruto := Precio.AsCurrency *
       ALinea.FieldByName('CANTIDAD_FACLIN').AsFloat;
     if (ALinea.FindField('ESIMP_INCL_TARIFA_FACLIN') <> nil) and
        SameText(ALinea.FieldByName(

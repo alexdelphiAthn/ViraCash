@@ -33,7 +33,7 @@ interface
 
 uses
   System.SysUtils, System.Classes, Winapi.Messages, Vcl.Controls, Vcl.Forms,
-  Data.DB, cxPC, cxGrid,
+  Winapi.Windows, Vcl.AppEvnts, Data.DB, cxPC, cxGrid,
   inLibArticulosValidadorIntf, inLibColumnasSkuIntf, inLibLectorScanner,
   inLibLogIntf, inLibTrazabilidad, inLibAsignacionLoteLectura;
 
@@ -85,6 +85,10 @@ type
     // Como Resolver pero sin acumular en otra linea del mismo SKU: cada
     // lote o serie va en su linea. Opcional (sin el, Resolver).
     ResolverLinea: TResolverLectorDocumento;
+    // En tallas la línea real se crea al resolver la lectura.
+    ModoEntrada: TModoLectorDocumento;
+    // Hay documentos que graban al calcular el precio del artículo.
+    LoteAntesDeResolver: Boolean;
     // Deja el editor abierto en la linea en blanco.
     MostrarEditor: TAccionLectorDocumento;
     // Sustituye a AsegurarLineaNuevaDocumento cuando el documento tiene su
@@ -100,35 +104,45 @@ type
   private
     FContexto: TContextoLectorDocumento;
     FLector: TLectorScanner;
+    FEventos: TApplicationEvents;
     FOnKeyDownPrevio: TKeyEvent;
     FOnKeyPressPrevio: TKeyPressEvent;
     FOnShortCutPrevio: TShortCutEvent;
     FProcesando: Boolean;
     FLecturaEspecial: TFunc<string, Boolean>;
     FTrazabilidad: TTrazabilidadLectorDocumento;
+    procedure AntesDelClic(var Msg: TMsg; var Handled: Boolean);
     procedure EngancharEventos;
     procedure SoltarEventos;
     procedure FormularioKeyDown(Sender: TObject; var Key: Word;
       Shift: TShiftState);
     procedure FormularioKeyPress(Sender: TObject; var Key: Char);
     procedure FormularioShortCut(var Msg: TWMKey; var Handled: Boolean);
+    function SuprimirFilaDeEspera: Boolean;
+    function LeerCodigoDeCelda: Boolean;
     function EsControlRejilla(AControl: TControl): Boolean;
     procedure CodigoLeido(Sender: TObject; const ACodigo: string);
     procedure Avisar(const AMensaje: string);
     procedure RegistrarAviso(const ATexto: string);
     procedure PrepararLinea;
-    procedure DarDeAltaLinea(const ACodigo: string);
+    procedure ProcesarCodigo(const ACodigo: string;
+      const AResolucion: TArtResolucionEntrada);
+    procedure DarDeAltaLinea(const ACodigo: string;
+      const AResolucion: TArtResolucionEntrada);
     procedure DarDeAltaLineasConLote(const ACodigo: string;
       const AResolucion: TArtResolucionEntrada);
-    function ResolverLinea(const ACodigo: string): Boolean;
+    function ResolverLinea(const ACodigo: string;
+      const AAsignacion: TAsignacionLote): Boolean;
   public
     constructor Create(const AContexto: TContextoLectorDocumento);
     destructor Destroy; override;
     // Da de alta la linea del codigo leido. Publico para las pruebas y para
     // otras vias de lectura del formulario.
-    // Solo la trama STX/ETX del lector cuenta como lectura (FZ-ISSUE-230):
-    // sin detector por velocidad.
+    // Fuera de la celda de artículo se sigue exigiendo STX/ETX. No se
+    // deduce una lectura de la velocidad con la que se teclea.
     procedure ProcesarLectura(const ACodigo: string);
+    procedure PrepararLecturaTrasLote;
+    property Procesando: Boolean read FProcesando;
     property LecturaEspecial: TFunc<string, Boolean>
       read FLecturaEspecial write FLecturaEspecial;
     // F-LOTEC-012: activa la asignacion de lote al leer.
@@ -183,7 +197,9 @@ function CrearLectorDocumentoGrid(
 implementation
 
 uses
-  inLibMensajesVcl, inLibMsgArticulos;
+  cxGridCustomTableView, cxGridDBTableView, cxTextEdit, cxDropDownEdit,
+  inLibGridPivoteVenta, inLibMensajesVcl, inLibMsgArticulos,
+  inLibColumnasDocumento;
 
 { Funciones de dataset }
 
@@ -271,6 +287,7 @@ function CrearLectorDocumentoGrid(
   const ARegistroLog: IRegistroLog): TLectorDocumento;
 var
   Contexto: TContextoLectorDocumento;
+  Campos: TArray<string>;
   i: Integer;
 begin
   if not Assigned(AModo) then
@@ -293,6 +310,17 @@ begin
   SetLength(Contexto.CamposArticulo, Length(ACamposArticulo));
   for i := 0 to High(ACamposArticulo) do
     Contexto.CamposArticulo[i] := ACamposArticulo[i];
+  // En tallas horizontales el alta es una fila de la vista. El pivote
+  // crea o acumula la línea real al resolver el código.
+  Campos := Contexto.CamposArticulo;
+  Contexto.PrepararLinea :=
+    procedure
+    var
+      Pivote: IPivoteVentaAnadirLinea;
+    begin
+      if not Supports(AModo(), IPivoteVentaAnadirLinea, Pivote) then
+        AsegurarLineaNuevaDocumento(ALineas(), Campos);
+    end;
   Contexto.Validador := AValidador;
   Contexto.Resolver :=
     function(const ACodigo: string): Boolean
@@ -307,21 +335,17 @@ begin
       else
         Result := Assigned(Modo) and Modo.ResolverEntrada(ACodigo);
     end;
-  Contexto.ResolverLinea :=
-    function(const ACodigo: string): Boolean
-    var
-      Modo: IModoEntradaGrid;
-    begin
-      Modo := AModo();
-      Result := Assigned(Modo) and Modo.ResolverEntrada(ACodigo);
-    end;
+  Contexto.ModoEntrada := AModo;
   Contexto.MostrarEditor :=
     procedure
     var
       Modo: IModoEntradaGrid;
+      Pivote: IPivoteVentaAnadirLinea;
     begin
       Modo := AModo();
-      if Assigned(Modo) then
+      if Supports(Modo, IPivoteVentaAnadirLinea, Pivote) then
+        Pivote.AnadirLineaNueva
+      else if Assigned(Modo) then
         Modo.MostrarEditor;
     end;
   Contexto.RegistroLog := ARegistroLog;
@@ -365,14 +389,72 @@ begin
   FLector.OmitirEnRejilla := Assigned(FContexto.Rejilla);
   FLector.OnEsControlRejilla := EsControlRejilla;
   FLector.OnCodigoLeido := CodigoLeido;
+  if (FContexto.Rejilla is TcxGrid) and
+     (Length(FContexto.CamposArticulo) > 0) and
+     FContexto.CamposArticulo[0].StartsWith('CODIGO_ART_') then
+  begin
+    FEventos := TApplicationEvents.Create(nil);
+    FEventos.OnMessage := AntesDelClic;
+  end;
   EngancharEventos;
 end;
 
 destructor TLectorDocumento.Destroy;
 begin
+  FreeAndNil(FEventos);
   SoltarEventos;
   FreeAndNil(FLector);
   inherited Destroy;
+end;
+
+function ClicEnOtraLinea(AVista: TcxGridDBTableView;
+  const AMensaje: TMsg): Boolean;
+var
+  Impacto: TObject;
+  Celda: TcxGridRecordCellHitTest;
+begin
+  Impacto := AVista.GetHitTest(SmallInt(LoWord(AMensaje.lParam)),
+    SmallInt(HiWord(AMensaje.lParam)));
+  Result := Impacto is TcxGridRecordCellHitTest;
+  if Result then
+  begin
+    Celda := TcxGridRecordCellHitTest(Impacto);
+    Result := Assigned(Celda.GridRecord) and Celda.GridRecord.IsData and
+      not Celda.GridRecord.Focused;
+  end;
+end;
+
+// FZ-ISSUE-2925. Si el Post se aborta al cambiar de fila, el grid pierde
+// la celda pulsada. Quitar el alta intacta antes de que procese el clic.
+procedure TLectorDocumento.AntesDelClic(var Msg: TMsg; var Handled: Boolean);
+var
+  Vista: TcxGridDBTableView;
+  Lineas: TDataSet;
+  Sufijo: string;
+begin
+  if (Msg.message = WM_LBUTTONDOWN) and not Handled and
+     not (csDestroying in FContexto.Formulario.ComponentState) and
+     FContexto.Rejilla.HandleAllocated and
+     IsChild(FContexto.Rejilla.Handle, Msg.hwnd) and
+     (TcxGrid(FContexto.Rejilla).FocusedView is TcxGridDBTableView) then
+  begin
+    Vista := TcxGridDBTableView(TcxGrid(FContexto.Rejilla).FocusedView);
+    if Assigned(Vista.Site) and Vista.Site.HandleAllocated and
+       (Msg.hwnd = Vista.Site.Handle) and FContexto.PuedeLeer() then
+    begin
+      Lineas := FContexto.Lineas();
+      Sufijo := FContexto.CamposArticulo[0].Substring(Length('CODIGO_ART_'));
+      if Assigned(Lineas) and (Lineas.State = dsInsert) and
+         (Vista.DataController.DataSet = Lineas) and
+         Assigned(Lineas.FindField('CANTIDAD_' + Sufijo)) and
+         not LineaDocumentoConArticulo(Lineas, FContexto.CamposArticulo) and
+         not (Vista.Controller.EditingController.IsEditing and
+           Vista.Controller.EditingController.Edit.ModifiedAfterEnter) and
+         ClicEnOtraLinea(Vista, Msg) then
+        DescartarAltaVaciaDocumento(Vista, Lineas, Sufijo,
+          Ord(Sufijo <> 'DTL'));
+    end;
+  end;
 end;
 
 procedure TLectorDocumento.EngancharEventos;
@@ -405,6 +487,51 @@ begin
   FLector.KeyDown(Key, Shift);
   if (Key <> 0) and Assigned(FOnKeyDownPrevio) then
     FOnKeyDownPrevio(Sender, Key, Shift);
+  if (Key = VK_DELETE) and (Shift = []) and SuprimirFilaDeEspera then
+    Key := 0;
+end;
+
+// Supr sobre «Línea» cancela el alta, pero la rejilla se queda en
+// esa columna. Respetar su confirmación y preparar la próxima lectura
+// solo si aceptó. Dentro de un editor, Supr sigue borrando texto.
+function TLectorDocumento.SuprimirFilaDeEspera: Boolean;
+var
+  Vista: TcxGridDBTableView;
+  Lineas: TDataSet;
+begin
+  Result := False;
+  if not FProcesando and (Length(FContexto.CamposArticulo) > 0) and
+     (FContexto.Rejilla is TcxGrid) and
+     (TcxGrid(FContexto.Rejilla).FocusedView is TcxGridDBTableView) and
+     EsControlRejilla(Screen.ActiveControl) and FContexto.PuedeLeer() then
+  begin
+    Vista := TcxGridDBTableView(TcxGrid(FContexto.Rejilla).FocusedView);
+    Lineas := FContexto.Lineas();
+    if Assigned(Lineas) and (Lineas.State = dsInsert) and
+       (Vista.DataController.DataSet = Lineas) and
+       Assigned(Vista.Site) and Vista.Site.Focused and
+       Vista.OptionsData.Deleting and
+       not Vista.Controller.EditingController.IsEditing and
+       (Vista.Controller.SelectedRecordCount <= 1) and
+       not LineaDocumentoConArticulo(Lineas, FContexto.CamposArticulo) then
+    begin
+      Result := True;
+      // En los borradores la fila especial de alta no admite Delete.
+      // Mantener esa misma fila en vez de borrar un registro real.
+      if Vista.Controller.IsNewItemRowFocused then
+        FContexto.MostrarEditor()
+      else
+      begin
+        Vista.Controller.DeleteSelection;
+        if (Lineas.State = dsBrowse) and Lineas.CanModify and
+           FContexto.PuedeLeer() then
+        begin
+          PrepararLinea;
+          FContexto.MostrarEditor();
+        end;
+      end;
+    end;
+  end;
 end;
 
 procedure TLectorDocumento.FormularioKeyPress(Sender: TObject;
@@ -422,8 +549,81 @@ procedure TLectorDocumento.FormularioShortCut(var Msg: TWMKey;
   var Handled: Boolean);
 begin
   Handled := FLector.AtajoTeclado(Msg);
+  if not Handled and (Msg.CharCode = VK_RETURN) and
+     (KeyDataToShiftState(Msg.KeyData) = []) then
+    Handled := LeerCodigoDeCelda;
   if (not Handled) and Assigned(FOnShortCutPrevio) then
     FOnShortCutPrevio(Msg, Handled);
+end;
+
+// El autocompletado puede dejar un sufijo seleccionado. Solo cuenta el
+// texto introducido, nunca la sugerencia ni una elección del desplegable.
+function CodigoEditorArticulo(AVista: TcxGridDBTableView;
+  const ACampos: TArray<string>): string;
+var
+  Columna: TcxGridDBColumn;
+  Editor: TcxCustomTextEdit;
+  Campo: string;
+  EsArticulo: Boolean;
+begin
+  Result := '';
+  if (AVista.Controller.FocusedColumn is TcxGridDBColumn) and
+     (AVista.Controller.EditingController.Edit is TcxCustomTextEdit) then
+  begin
+    Columna := TcxGridDBColumn(AVista.Controller.FocusedColumn);
+    EsArticulo := False;
+    for Campo in ACampos do
+      EsArticulo := EsArticulo or
+        SameText(Campo, Columna.DataBinding.FieldName);
+    Editor := TcxCustomTextEdit(AVista.Controller.EditingController.Edit);
+    if EsArticulo and Editor.ModifiedAfterEnter and
+       not ((Editor is TcxCustomDropDownEdit) and
+            TcxCustomDropDownEdit(Editor).DroppedDown) then
+    begin
+      Result := Editor.Text;
+      if Editor.SelLength > 0 then
+        Result := Copy(Result, 1, Editor.SelStart);
+      Result := Trim(Result);
+    end;
+  end;
+end;
+
+// Intro sin prefijo solo completa códigos reconocidos. Se mantienen Tab,
+// las búsquedas parciales y el paso por los atributos de un artículo padre.
+function TLectorDocumento.LeerCodigoDeCelda: Boolean;
+var
+  Vista: TcxGridDBTableView;
+  Codigo: string;
+  Resolucion: TArtResolucionEntrada;
+begin
+  Result := False;
+  if not FProcesando and not FLector.LeyendoTrama and
+     (FContexto.Rejilla is TcxGrid) and
+     EsControlRejilla(Screen.ActiveControl) and
+     (TcxGrid(FContexto.Rejilla).FocusedView is TcxGridDBTableView) and
+     FContexto.PuedeLeer() then
+  begin
+    Vista := TcxGridDBTableView(TcxGrid(FContexto.Rejilla).FocusedView);
+    Codigo := CodigoEditorArticulo(Vista, FContexto.CamposArticulo);
+    if Codigo <> '' then
+    begin
+      Resolucion := FContexto.Validador().Resolver(Codigo);
+      Result := Resolucion.Encontrado and not Resolucion.RequiereSku and
+        ((Resolucion.Tipo in [atcCodigoBarras, atcSerie, atcLote]) or
+         Resolucion.EsGs1 or
+         (Assigned(FTrazabilidad.AsignarLote) and
+          (Resolucion.Tipo in [atcCodigoArt, atcCodigoSku]) and
+          not LineaDocumentoConArticulo(FContexto.Lineas(),
+            FContexto.CamposArticulo)));
+      if Result then
+      begin
+        // El alta trabaja sobre una sola línea, sin validar dos veces el
+        // texto crudo ni escribirlo en la línea que ya estaba grabada.
+        Vista.Controller.EditingController.HideEdit(False);
+        ProcesarCodigo(Codigo, Resolucion);
+      end;
+    end;
+  end;
 end;
 
 function TLectorDocumento.EsControlRejilla(AControl: TControl): Boolean;
@@ -459,13 +659,60 @@ begin
     FContexto.RegistroLog.RegistrarAviso(ATexto);
 end;
 
-procedure TLectorDocumento.PrepararLinea;
+// Tras cerrar el selector, el código siguiente pertenece a otro artículo.
+// Cada documento conserva su forma de preparar la línea y su editor.
+procedure TLectorDocumento.PrepararLecturaTrasLote;
+var
+  Lineas: TDataSet;
 begin
-  if Assigned(FContexto.PrepararLinea) then
-    FContexto.PrepararLinea()
-  else
-    AsegurarLineaNuevaDocumento(FContexto.Lineas(),
-      FContexto.CamposArticulo);
+  if not FProcesando and FContexto.PuedeLeer() then
+  begin
+    Lineas := FContexto.Lineas();
+    if Assigned(Lineas) and Lineas.Active and Lineas.CanModify then
+    begin
+      if Assigned(FContexto.PrepararAlta) then
+        FContexto.PrepararAlta();
+      PrepararLinea;
+      FContexto.MostrarEditor();
+    end;
+  end;
+end;
+
+procedure TLectorDocumento.PrepararLinea;
+var
+  Lineas: TDataSet;
+  EraAlta: Boolean;
+
+  procedure Preparar;
+  begin
+    if Assigned(FContexto.PrepararLinea) then
+      FContexto.PrepararLinea()
+    else
+      AsegurarLineaNuevaDocumento(Lineas, FContexto.CamposArticulo);
+  end;
+
+begin
+  Lineas := FContexto.Lineas();
+  EraAlta := Assigned(Lineas) and (Lineas.State = dsInsert);
+  try
+    Preparar;
+  except
+    on E: EAbort do
+    begin
+      // Si el usuario descartó el alta al confirmar el precio, la
+      // siguiente lectura necesita una fila vacía y el foco de vuelta.
+      // No tocar una línea que siga en edición para corregir sus datos.
+      if FProcesando and EraAlta and (Lineas.State = dsBrowse) and
+         Lineas.CanModify and FContexto.PuedeLeer() then
+      begin
+        if Assigned(FContexto.PrepararAlta) then
+          FContexto.PrepararAlta();
+        Preparar;
+        FContexto.MostrarEditor();
+      end;
+      raise;
+    end;
+  end;
 end;
 
 function MensajeCodigoNoEncontrado(
@@ -482,7 +729,8 @@ end;
 // debe dejar una linea a medias, y hace falta saber si el articulo pide
 // color/talla para decidir si se salta a la linea siguiente (SKU cerrado) o
 // el editor se queda en esta para completarla.
-procedure TLectorDocumento.DarDeAltaLinea(const ACodigo: string);
+procedure TLectorDocumento.DarDeAltaLinea(const ACodigo: string;
+  const AResolucion: TArtResolucionEntrada);
 var
   Lineas: TDataSet;
   Resolucion: TArtResolucionEntrada;
@@ -499,7 +747,10 @@ begin
   else if not Assigned(FLecturaEspecial) or
           not FLecturaEspecial(ACodigo) then
   begin
-    Resolucion := FContexto.Validador().Resolver(ACodigo);
+    if AResolucion.Encontrado then
+      Resolucion := AResolucion
+    else
+      Resolucion := FContexto.Validador().Resolver(ACodigo);
     sCodigo := CodigoLineaLectura(ACodigo, Resolucion);
     if not Resolucion.Encontrado then
       Avisar(MensajeCodigoNoEncontrado(Resolucion, ACodigo))
@@ -519,12 +770,36 @@ begin
   end;
 end;
 
-function TLectorDocumento.ResolverLinea(const ACodigo: string): Boolean;
+function TLectorDocumento.ResolverLinea(const ACodigo: string;
+  const AAsignacion: TAsignacionLote): Boolean;
+var
+  Modo: IModoEntradaGrid;
+  Pivote: IPivoteVentaAnadirLinea;
 begin
-  if Assigned(FContexto.ResolverLinea) then
-    Result := FContexto.ResolverLinea(ACodigo)
+  if Assigned(FContexto.ModoEntrada) then
+    Modo := FContexto.ModoEntrada();
+  if Supports(Modo, IPivoteVentaAnadirLinea, Pivote) then
+  begin
+    // FZ-ISSUE-2945. El pivote puede grabar antes de devolver el control.
+    Result := Pivote.ResolverEntradaConLote(ACodigo,
+      procedure
+      begin
+        FTrazabilidad.EscribirLote(AAsignacion);
+      end);
+  end
   else
-    Result := FContexto.Resolver(ACodigo);
+  begin
+    if FContexto.LoteAntesDeResolver then
+      FTrazabilidad.EscribirLote(AAsignacion);
+    if Assigned(FContexto.ModoEntrada) then
+      Result := Assigned(Modo) and Modo.ResolverEntrada(ACodigo)
+    else if Assigned(FContexto.ResolverLinea) then
+      Result := FContexto.ResolverLinea(ACodigo)
+    else
+      Result := FContexto.Resolver(ACodigo);
+    if Result and not FContexto.LoteAntesDeResolver then
+      FTrazabilidad.EscribirLote(AAsignacion);
+  end;
 end;
 
 // F-LOTEC-012: el lote se decide antes de tocar la linea (un modal
@@ -548,7 +823,10 @@ begin
     end
     else
       DarDeAltaConAsignaciones(ACodigo, aAsignaciones);
-  end;
+  end
+  else if not LineaDocumentoConArticulo(FContexto.Lineas(),
+    FContexto.CamposArticulo) then
+    FContexto.MostrarEditor();
 end;
 
 procedure TLectorDocumento.DarDeAltaConAsignaciones(const ACodigo: string;
@@ -563,11 +841,8 @@ begin
   for iAsignacion := 0 to High(AAsignaciones) do
   begin
     PrepararLinea;
-    if ResolverLinea(ACodigo) then
-    begin
-      FTrazabilidad.EscribirLote(AAsignaciones[iAsignacion]);
+    if ResolverLinea(ACodigo, AAsignaciones[iAsignacion]) then
       EsResuelta := True;
-    end;
   end;
   if EsResuelta then
   begin
@@ -586,6 +861,12 @@ begin
 end;
 
 procedure TLectorDocumento.ProcesarLectura(const ACodigo: string);
+begin
+  ProcesarCodigo(ACodigo, Default(TArtResolucionEntrada));
+end;
+
+procedure TLectorDocumento.ProcesarCodigo(const ACodigo: string;
+  const AResolucion: TArtResolucionEntrada);
 var
   sCodigo: string;
 begin
@@ -595,7 +876,7 @@ begin
     FProcesando := True;
     try
       try
-        DarDeAltaLinea(sCodigo);
+        DarDeAltaLinea(sCodigo, AResolucion);
       except
         // Linea rechazada al grabar (lote, serie...): ya se ha avisado.
         on E: EAbort do

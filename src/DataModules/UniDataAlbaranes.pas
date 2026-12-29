@@ -24,7 +24,7 @@ uses
   UniDataGen, inLibUser, inLibLotesLineaDocumento,
   frxClass, frxDBSet, frCoreClasses,
   inLibAlbaranesVentaPresentacionMovimientos,
-  inLibOpcionesDocumentoIntf;
+  inLibOpcionesDocumentoIntf, inLibPermisosIntf;
 
 type
   // FZ-ISSUE-233: la linea vende AIncremento mas de lo que tenia y en el
@@ -133,7 +133,7 @@ type
     procedure ConfigurarLotesLineas(const AConfig: TConfiguracionLotesLineas);
     function DocumentoLotes: TDocumentoLineaLote;
     // Botón de la columna Lote: vuelve a elegir el de la línea actual.
-    procedure ElegirLoteLinea;
+    function ElegirLoteLinea: Boolean;
   private
     FCalculandoTotales: Boolean;
     FAplicandoDescuento: Boolean;
@@ -147,10 +147,12 @@ type
     FOnConfirmarPrecioDevolucion: TConfirmarPrecioDevolucion;
     FOnConfirmarCantidadDevolucion: TConfirmarCantidadDevolucion;
     FConsultandoDevolucion: Boolean;
+    FPermisosDevolucion: IPermisosAplicacion;
     FLotesLineas: TLotesLineasDocumento;
     procedure AbrirVentasAnteriores(Q: TUniQuery;
       AConsulta: TConsultaDevolucionAlbaran);
     function ElegirLoteDevolucion(AEnPost: Boolean): Boolean;
+    procedure ValidarOrigenDevolucion(AVenta: TDataSet);
     procedure ComprobarDevolucion;
     procedure LineasAlbaranDataChange(Sender: TObject; Field: TField);
     procedure RecalcularFacturaCreada(const ASerie, ANumero: string);
@@ -195,6 +197,8 @@ type
       read FOnElegirLoteDevolucion write FOnElegirLoteDevolucion;
     property OnConfirmarPrecioDevolucion: TConfirmarPrecioDevolucion
       read FOnConfirmarPrecioDevolucion write FOnConfirmarPrecioDevolucion;
+    property PermisosDevolucion: IPermisosAplicacion
+      write FPermisosDevolucion;
     property OnConfirmarCantidadDevolucion: TConfirmarCantidadDevolucion
       read FOnConfirmarCantidadDevolucion write FOnConfirmarCantidadDevolucion;
   end;
@@ -218,7 +222,7 @@ uses
   inLibContadorLineas,
   UniDataContadorLineasRepositorio, inLibData,
   UniDataAlmacenesEmpresaRepositorio,
-  inLibMsgArticulos, inLibMsgFacturas, inLibMsgVentas,
+  inLibMsgArticulos, inLibMsgFacturas, inLibMsgVentas, inLibMsgComun,
   inLibPrestaShopColaSenal, UniDataClientesRepositorio,
   inLibSqlSeguro, inLibDocumento, inLibDocumentoIntf,
   UniDataAlbaranesVentaMovimientos, UniDataFacturasRecalculoTotales,
@@ -561,7 +565,7 @@ end;
 
 procedure TdmAlbaranes.unqryTablaGAfterInsert(DataSet: TDataSet);
 var
-  sSerie: string;
+  sSerie, sAlmacenAlta: string;
   function FieldByName(const ANombre: string): TField;
   begin
     Result := unqryTablaG.FieldByName(ANombre);
@@ -595,8 +599,9 @@ begin
       FieldByName('CODIGO_EMP_ALB').AsString := UbicacionSesion.Empresa
     else
       FieldByName('CODIGO_EMP_ALB').AsString := '0';
+    sAlmacenAlta := AlmacenAltaDocumento;
     if FindField('CODIGO_ALM_ALB') <> nil then
-      FieldByName('CODIGO_ALM_ALB').AsString := UbicacionSesion.Almacen;
+      FieldByName('CODIGO_ALM_ALB').AsString := sAlmacenAlta;
     // Vacío, no «0»: lo tecleado se pegaba detrás (FZ-ISSUE-301)
     FieldByName('CODIGO_CLI_ALB').Clear;
     FieldByName('TARIFA_ARTICULO_CLIENTE_ALB').AsString :=
@@ -606,7 +611,7 @@ begin
     if Trim(UbicacionSesion.Empresa) <> '' then
       BuscarEmpresa(UbicacionSesion.Empresa);
   if FindField('CODIGO_ALM_ALB') <> nil then
-    FieldByName('CODIGO_ALM_ALB').AsString := UbicacionSesion.Almacen;
+    FieldByName('CODIGO_ALM_ALB').AsString := sAlmacenAlta;
   RefrescarAlmacenes(
     DataSet.FieldByName('CODIGO_EMP_ALB').AsString);
 end;
@@ -1071,6 +1076,16 @@ begin
   end;
 end;
 
+// La autorización pertenece a la línea y se guarda en el mismo Post.
+// Los abonos anteriores a la migración no implican una autorización.
+procedure LimpiarExcesoDevolucion(ALinea: TDataSet);
+begin
+  if Assigned(ALinea.FindField('EXCESO_ALBLIN')) then
+    ALinea.FieldByName('EXCESO_ALBLIN').Clear;
+  if Assigned(ALinea.FindField('AUTORIZA_EXCESO_ALBLIN')) then
+    ALinea.FieldByName('AUTORIZA_EXCESO_ALBLIN').Clear;
+end;
+
 procedure TdmAlbaranes.unqryAlbaranesLineasBeforePost(DataSet: TDataSet);
 var
   sSku, sArt: string;
@@ -1147,11 +1162,15 @@ begin
       FieldByName('INSTANTE_MODIF').AsDateTime := Now;
     if FieldByName('CANTIDAD_ALBLIN').AsFloat < 0 then
       ComprobarDevolucion
-    else if not FieldByName('NUMERO_ORIGEN_ALBLIN').IsNull then
+    else
     begin
-      FieldByName('SERIE_ORIGEN_ALBLIN').Clear;
-      FieldByName('NUMERO_ORIGEN_ALBLIN').Clear;
-      FieldByName('LINEA_ORIGEN_ALBLIN').Clear;
+      LimpiarExcesoDevolucion(DataSet);
+      if not FieldByName('NUMERO_ORIGEN_ALBLIN').IsNull then
+      begin
+        FieldByName('SERIE_ORIGEN_ALBLIN').Clear;
+        FieldByName('NUMERO_ORIGEN_ALBLIN').Clear;
+        FieldByName('LINEA_ORIGEN_ALBLIN').Clear;
+      end;
     end;
   if DataSet.State = dsInsert then
   begin
@@ -1306,6 +1325,11 @@ begin
     Filtro := Filtro + 'AND EXISTS (SELECT 1 FROM fza_articulos_lotes R ' +
       'WHERE R.CODIGO_UNIDAD_LOT = L.CODIGO_UNIDAD_ALBLIN ' +
       'AND R.LOTE_LOT = L.LOTE_ALBLIN AND R.ESREPOSICION_LOT = ''S'') ';
+  // FZ-ISSUE-2933. Bloquear el historial en una sola lectura actual.
+  // Bloquear antes la venta elegida invertía el orden de adquisición
+  // si dos puestos devolvían ventas distintas del mismo lote.
+  if AConsulta = cdaControl then
+    Filtro := Filtro + 'FOR UPDATE ';
   Q.Connection := ConexionEscritura;
   Q.SQL.Text :=
     'WITH historial AS (SELECT COALESCE(L.LOTE_ALBLIN, '''') AS LOTE, ' +
@@ -1317,7 +1341,7 @@ begin
     'CONCAT(H.SERIE_ALB, ''/'', H.NUMERO_ALB) AS ALBARAN, ' +
     'L.PRECIO_VENTA_SIVA_ARTICULO_ALBLIN AS PRECIO_SIN_IVA, ' +
     'L.FECHA_CADUCIDAD_ALBLIN AS CADUCIDAD ' +
-    'FROM fza_albaranes H JOIN fza_albaranes_lineas L ' +
+    'FROM fza_albaranes_lineas L STRAIGHT_JOIN fza_albaranes H ' +
     'ON L.SERIE_ALB_ALBLIN = H.SERIE_ALB ' +
     'AND L.NUMERO_ALB_ALBLIN = H.NUMERO_ALB ' +
     'WHERE H.CODIGO_EMP_ALB = :empresa AND H.CODIGO_CLI_ALB = :cliente ' +
@@ -1341,6 +1365,7 @@ begin
     if L.FieldByName('NUMERO_ORIGEN_ALBLIN').AsString <> '' then
     begin
       Q.SQL.Add('SELECT S.*, V.ALBARAN, V.PRECIO_SIN_IVA, ' +
+        'DATEDIFF(CURRENT_DATE, V.FECHA) AS DIAS_VENTA, ' +
         'V.VENDIDAS AS VENTA, V.DEVUELTAS AS ABONO, ' +
         'V.PENDIENTES AS SALDO FROM (SELECT ' + Sumas +
         'FROM historial WHERE LOTE = :lote) S JOIN ventas V ' +
@@ -1357,7 +1382,9 @@ begin
     else
     begin
       Q.SQL.Add('SELECT S.*, V.ALBARAN, V.PRECIO_SIN_IVA FROM (SELECT ' +
-        Sumas + 'FROM historial WHERE LOTE = :lote) S LEFT JOIN ' +
+        'DATEDIFF(CURRENT_DATE, MAX(CASE WHEN CANTIDAD > 0 THEN FECHA ' +
+        'END)) AS DIAS_VENTA, ' + Sumas +
+        'FROM historial WHERE LOTE = :lote) S LEFT JOIN ' +
         '(SELECT ALBARAN, PRECIO_SIN_IVA FROM ventas ' +
         'ORDER BY (LOTE = :preferido AND LOTE <> '''') DESC, ' + Orden +
         ' LIMIT 1) V ON 1 = 1');
@@ -1383,65 +1410,134 @@ begin
   Q.Open;
 end;
 
+// El plazo se mide en días naturales desde la venta, independientemente
+// de la fecha editable del abono. Sin vínculo se comprueba la última venta
+// del mismo lote al cliente, si existe.
+procedure TdmAlbaranes.ValidarOrigenDevolucion(AVenta: TDataSet);
+const
+  PlazoDias = 15;
+
+  function Permitido(const ACodigo: string): Boolean;
+  begin
+    Result := Assigned(FPermisosDevolucion) and
+      FPermisosDevolucion.TienePermiso(ACodigo, PermisoAusenteCodigo(ACodigo));
+  end;
+
+begin
+  if not Assigned(AVenta.FindField('SALDO')) and
+     not Permitido(PERMISO_ALBARAN_DEVOLVER_SIN_ORIGEN) then
+    raise EValidacionBBDD.Create(SErrorPermisoDevolverSinOrigen);
+  if (AVenta.FieldByName('DIAS_VENTA').AsInteger > PlazoDias) and
+     not Permitido(PERMISO_ALBARAN_DEVOLVER_FUERA_PLAZO) then
+    raise EValidacionBBDD.Create(SErrorPermisoDevolverFueraPlazo);
+end;
+
 procedure TdmAlbaranes.ComprobarDevolucion;
 var
   Q: TUniQuery;
   L: TDataSet;
-  Sku, Lote: string;
+  Sku, Lote, Referencia: string;
   Precio, Anterior, Cantidad, Pendientes: Double;
-begin
-  if Assigned(FOnConfirmarCantidadDevolucion) or
-     Assigned(FOnConfirmarPrecioDevolucion) then
+  Vendidas, Devueltas, Exceso: Double;
+  Albaran: string;
+  ConfirmarPrecio: Boolean;
+  Saldos: TArray<Variant>;
+  I: Integer;
+
+  procedure RevalidarSaldo;
+  var
+    J: Integer;
   begin
-    L := unqryAlbaranesLineas;
-    Sku := L.FieldByName('CODIGO_UNIDAD_ALBLIN').AsString;
-    if Sku = '' then
-      Sku := L.FieldByName('CODIGO_ART_ALBLIN').AsString;
-    Lote := Trim(L.FieldByName('LOTE_ALBLIN').AsString);
-    Cantidad := Abs(L.FieldByName('CANTIDAD_ALBLIN').AsFloat);
-    Precio := L.FieldByName('PRECIO_VENTA_SIVA_ARTICULO_ALBLIN').AsFloat;
-    Q := TUniQuery.Create(nil);
-    try
-      AbrirVentasAnteriores(Q, cdaControl);
-      if Q.IsEmpty then
-        raise EValidacionBBDD.Create(SErrorOrigenDevolucionAlbaran);
-      Pendientes := Q.FieldByName('PENDIENTES').AsFloat;
-      FConsultandoDevolucion := True;
-      try
-        if Assigned(FOnConfirmarCantidadDevolucion) then
-        begin
-          if Assigned(Q.FindField('SALDO')) and
-             (Cantidad > Q.FieldByName('SALDO').AsFloat + 0.0000001) then
-          begin
-            if not FOnConfirmarCantidadDevolucion(Sku + ' · ' +
-              Q.FieldByName('ALBARAN').AsString + ' · ' +
-              L.FieldByName('LINEA_ORIGEN_ALBLIN').AsString,
-              Lote, Cantidad, Q.FieldByName('VENTA').AsFloat,
-              Q.FieldByName('ABONO').AsFloat,
-              Q.FieldByName('SALDO').AsFloat) then
-              Abort;
-          end
-          else if (Cantidad > Pendientes + 0.0000001) and
-            not FOnConfirmarCantidadDevolucion(Sku, Lote, Cantidad,
-              Q.FieldByName('VENDIDAS').AsFloat,
-              Q.FieldByName('DEVUELTAS').AsFloat, Pendientes) then
-            Abort;
-        end;
-        if Assigned(FOnConfirmarPrecioDevolucion) and
-           not Q.FieldByName('PRECIO_SIN_IVA').IsNull then
-        begin
-          Anterior := Q.FieldByName('PRECIO_SIN_IVA').AsFloat;
-          if (Abs(Precio - Anterior) >= 0.00001) and
-             not FOnConfirmarPrecioDevolucion(Sku,
-               Q.FieldByName('ALBARAN').AsString, Anterior, Precio) then
-            Abort;
-        end;
-      finally
-        FConsultandoDevolucion := False;
-      end;
-    finally
-      Q.Free;
+    // Se ha revertido también la reserva del número de línea.
+    if L.State = dsInsert then
+    begin
+      L.FieldByName('LINEA_ALBLIN').AsString := '0';
+      AsignarNumeroLineaAlbaran(L);
     end;
+    AbrirVentasAnteriores(Q, cdaControl);
+    if Q.IsEmpty or (Q.FieldCount <> Length(Saldos)) then
+      raise EValidacionBBDD.Create(SAvisoDocumentoModificado);
+    ValidarOrigenDevolucion(Q);
+    for J := 0 to Q.FieldCount - 1 do
+      if not VarSameValue(Saldos[J], Q.Fields[J].Value) then
+        raise EValidacionBBDD.Create(SAvisoDocumentoModificado);
+  end;
+
+begin
+  L := unqryAlbaranesLineas;
+  Sku := L.FieldByName('CODIGO_UNIDAD_ALBLIN').AsString;
+  if Sku = '' then
+    Sku := L.FieldByName('CODIGO_ART_ALBLIN').AsString;
+  Lote := Trim(L.FieldByName('LOTE_ALBLIN').AsString);
+  Cantidad := Abs(L.FieldByName('CANTIDAD_ALBLIN').AsFloat);
+  Precio := L.FieldByName('PRECIO_VENTA_SIVA_ARTICULO_ALBLIN').AsFloat;
+  Q := TUniQuery.Create(nil);
+  try
+    AbrirVentasAnteriores(Q, cdaControl);
+    if Q.IsEmpty then
+      raise EValidacionBBDD.Create(SErrorOrigenDevolucionAlbaran);
+    ValidarOrigenDevolucion(Q);
+    Pendientes := Q.FieldByName('PENDIENTES').AsFloat;
+    FConsultandoDevolucion := True;
+    try
+      Referencia := Sku;
+      Vendidas := Q.FieldByName('VENDIDAS').AsFloat;
+      Devueltas := Q.FieldByName('DEVUELTAS').AsFloat;
+      // Se aplica el menor saldo entre la venta elegida y el lote.
+      if Assigned(Q.FindField('SALDO')) and
+         (Q.FieldByName('SALDO').AsFloat <= Pendientes) then
+      begin
+        Referencia := Sku + ' · ' + Q.FieldByName('ALBARAN').AsString +
+          ' · ' + L.FieldByName('LINEA_ORIGEN_ALBLIN').AsString;
+        Vendidas := Q.FieldByName('VENTA').AsFloat;
+        Devueltas := Q.FieldByName('ABONO').AsFloat;
+        Pendientes := Q.FieldByName('SALDO').AsFloat;
+      end;
+      Exceso := Cantidad - Pendientes;
+      if (Exceso > 0.0000001) and
+         (not Assigned(FOnConfirmarCantidadDevolucion) or
+          (Trim(IdentidadSesion.Usuario) = '') or
+          not Assigned(L.FindField('EXCESO_ALBLIN')) or
+          not Assigned(L.FindField('AUTORIZA_EXCESO_ALBLIN'))) then
+        raise EValidacionBBDD.Create(SErrorRegistrarExcesoDevolucion);
+      Albaran := Q.FieldByName('ALBARAN').AsString;
+      Anterior := Q.FieldByName('PRECIO_SIN_IVA').AsFloat;
+      ConfirmarPrecio := Assigned(FOnConfirmarPrecioDevolucion) and
+        not Q.FieldByName('PRECIO_SIN_IVA').IsNull and
+        (Abs(Precio - Anterior) >= 0.00001);
+      if (Exceso > 0.0000001) or ConfirmarPrecio then
+      begin
+        SetLength(Saldos, Q.FieldCount);
+        for I := 0 to Q.FieldCount - 1 do
+          Saldos[I] := Q.Fields[I].Value;
+        Q.Close;
+        if ConsultarSinBloquearDetalle(L,
+          procedure
+          begin
+            if (Exceso > 0.0000001) and
+               not FOnConfirmarCantidadDevolucion(Referencia, Lote,
+                 Cantidad, Vendidas, Devueltas, Pendientes) then
+              Abort;
+            if ConfirmarPrecio and
+               not FOnConfirmarPrecioDevolucion(Sku, Albaran,
+                 Anterior, Precio) then
+              Abort;
+          end) then
+          RevalidarSaldo;
+      end;
+      if Exceso > 0.0000001 then
+      begin
+        L.FieldByName('EXCESO_ALBLIN').AsFloat := Exceso;
+        L.FieldByName('AUTORIZA_EXCESO_ALBLIN').AsString :=
+          IdentidadSesion.Usuario;
+      end
+      else
+        LimpiarExcesoDevolucion(L);
+    finally
+      FConsultandoDevolucion := False;
+    end;
+  finally
+    Q.Free;
   end;
 end;
 
@@ -1512,11 +1608,12 @@ begin
   end;
 end;
 
-procedure TdmAlbaranes.ElegirLoteLinea;
+function TdmAlbaranes.ElegirLoteLinea: Boolean;
 begin
+  Result := False;
   if Assigned(FLotesLineas) and unqryAlbaranesLineas.Active and
      not unqryAlbaranesLineas.IsEmpty and not ElegirLoteDevolucion(False) then
-    FLotesLineas.ElegirLote(unqryAlbaranesLineas, DocumentoLotes);
+    Result := FLotesLineas.ElegirLote(unqryAlbaranesLineas, DocumentoLotes);
 end;
 
 procedure TdmAlbaranes.unqryAlbaranesLineasAfterDelete(DataSet: TDataSet);

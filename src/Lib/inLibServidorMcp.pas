@@ -17,7 +17,7 @@ type
     FSuite: Boolean;
     FSoloConsultarSuite: Boolean;
     FAccion: TAccionTarifaMcp;
-    FVentana: TAccionVentanaMcp;
+    FVentana, FSoporte: TAccionVentanaMcp;
     function OperarVentana(const ANombre: string;
       AArgumentos: TJSONObject): string;
     function Catalogo: TJSONObject;
@@ -25,7 +25,8 @@ type
   public
     constructor Create(AAccion: TAccionTarifaMcp = nil;
       AVentana: TAccionVentanaMcp = nil; ASuite: Boolean = False;
-      ASoloConsultarSuite: Boolean = False);
+      ASoloConsultarSuite: Boolean = False;
+      ASoporte: TAccionVentanaMcp = nil);
     function Procesar(const ALinea: string): string;
   end;
 
@@ -47,11 +48,13 @@ type
   EArgumentoMcp = class(Exception);
 
 constructor TServidorMcp.Create(AAccion: TAccionTarifaMcp;
-  AVentana: TAccionVentanaMcp; ASuite, ASoloConsultarSuite: Boolean);
+  AVentana: TAccionVentanaMcp; ASuite, ASoloConsultarSuite: Boolean;
+  ASoporte: TAccionVentanaMcp);
 begin
   inherited Create;
   FAccion := AAccion;
   FVentana := AVentana;
+  FSoporte := ASoporte;
   FSuite := ASuite;
   FSoloConsultarSuite := ASoloConsultarSuite;
 end;
@@ -129,7 +132,10 @@ var
       if ATexto then
       begin
         Campo.AddPair('type', 'string');
-        Campo.AddPair('maxLength', TJSONNumber.Create(300));
+        if (Clave = 'sql') or (Clave = 'lineas') then
+          Campo.AddPair('maxLength', TJSONNumber.Create(1600))
+        else
+          Campo.AddPair('maxLength', TJSONNumber.Create(300));
       end
       else
       begin
@@ -157,7 +163,8 @@ var
     end;
     Ficha.AddPair('annotations', TJSONObject.Create
       .AddPair('readOnlyHint', TJSONBool.Create(not AEscritura))
-      .AddPair('openWorldHint', TJSONFalse.Create));
+      .AddPair('openWorldHint', TJSONBool.Create(
+        ANombre = 'preparar_incidencia')));
   end;
 
 begin
@@ -190,22 +197,135 @@ begin
         'Nominazam con confirmación local. Id devuelto por opciones_suite.',
         ['programa', 'id'], True, True);
   end;
+  if Assigned(FSoporte) then
+  begin
+    Anadir('preparar_tarifas', 'Carga artículos, calcula y guarda un ' +
+      'borrador visible sin activar tras confirmación. destino sesion o ' +
+      'especial, periodo vacío en sesion o AAAA-MM o AAAA-MM-DD..AAAA-MM-DD ' +
+      'en especial. Proveedor principal por nombre/código, temporada exacta ' +
+      'o vacío, stock si (solo positivo) o no, descuento porcentual, ' +
+      'terminacion 95 o libre. Tarifa de origen y tarifa de destino por ' +
+      'código, vacías para las configuradas. No sirve para promociones TPV.',
+      ['destino', 'periodo', 'proveedor', 'temporada', 'stock',
+       'descuento', 'terminacion', 'origen', 'tarifa'], True, True);
+    Anadir('ventas_tpv_hoy', 'En la ventana visible, ventas de hoy ' +
+      'del TPV por código exacto de almacén. destino buscar para ' +
+      'Buscar / Modificar o listado para dejar el informe preparado.',
+      ['almacen', 'destino'], True, True);
+    Anadir('preparar_listado', 'Recomienda y deja el listado con ' +
+      'filtros en la ventana del usuario sin ejecutar ni imprimir. ' +
+      'Listado documentos_proveedor, ventas_articulos, ventas_proveedores, ' +
+      'ventas_familias, balance, balance_tallas, comparativa, pagos, ' +
+      'cobros, iva o expedidas. Periodo AAAA-MM o AAAA-MM-DD..AAAA-MM-DD ' +
+      '(cobros solo AAAA-MM-DD). Filtros vacíos o campo=valor separados ' +
+      'por punto y coma, por ejemplo proveedor=Norte;tipo=ALB.',
+      ['listado', 'periodo', 'filtros'], True, True);
+    Anadir('abrir_albaranes', 'Para ver albaranes de compra, abre ' +
+      'Compras / Albaranes en la ventana del usuario y aplica el filtro ' +
+      'directamente. Proveedor por nombre o código y periodo AAAA-MM o ' +
+      'AAAA-MM-DD..AAAA-MM-DD inclusive. No requiere abrir la lista antes.',
+      ['proveedor', 'periodo'], True, True);
+    Anadir('proponer_filtro', 'Solo propuesta en la ventana del usuario. ' +
+      'Destino albaranes_compra con condiciones AAAA-MM o intervalo ' +
+      'AAAA-MM-DD..AAAA-MM-DD y proveedor. O actual con Campo=valor;' +
+      'Otro>=10 y proveedor vacío. Condiciones vacías para columnas ' +
+      'de actual. Solo la persona puede aplicarlo.',
+      ['destino', 'condiciones', 'proveedor'], True);
+  end;
+  if Assigned(FSoporte) then
+    Anadir('preparar_incidencia', 'Solo si el usuario pide contactar ' +
+      'con soporte. Abre un borrador editable en ViraCash. Solo envía ' +
+      'si el usuario lo confirma allí. Sin datos privados.',
+      ['texto'], True, True);
+  if Assigned(FVentana) and not Assigned(FSoporte) then
+  begin
+    Anadir('explorar_programa', 'Segunda instancia. zona menu, informes, ' +
+      'acciones, campos, botones, pestanas, datos o filas. filtro vacío ' +
+      'o palabras, pagina desde 1. JSON según permisos.',
+      ['zona', 'filtro', 'pagina'], True);
+    Anadir('accion_programa', 'Segunda instancia. accion abrir, pulsar, ' +
+      'pestana, poner, buscar, nuevo, editar, guardar, cancelar, primero, ' +
+      'anterior, siguiente o ultimo. destino nombre o id, valor para ' +
+      'poner o buscar. Vacío si no procede. Confirmación local.',
+      ['accion', 'destino', 'valor'], True, True);
+  end;
   if Assigned(FVentana) then
   begin
-    Anadir(CATALOGO_IA, 'Busca promociones en todo el catálogo activo ' +
-      'con exceso de stock y pocas ventas. Sin abrir fichas. Por defecto ' +
-      'stock_minimo 10, ventas_maximas 3 y dias 30 (entero). Solo lee ' +
-      'y propone. No publica.', ['stock_minimo', 'ventas_maximas', 'dias']);
-    Anadir('activar_promociones', 'Solo con petición de activación en ' +
-      'un turno posterior. Revalida el último lote del catálogo y pide ' +
-      'una confirmación conjunta en ViraCash para crear y publicar las ' +
-      'campañas de segunda unidad. No recibe artículos ni reglas.',
+    Anadir('crear_pestana', 'Crea pestaña editable de Consultoría ' +
+      'con autorización. destino proveedores, clientes o articulos. ' +
+      'titulo corto. campos de texto separados por punto y coma, 1 a 8. ' +
+      'filas una o varias por ficha. Ejemplo Agenda, ' +
+      'Nombre;Cargo;Teléfono;Email, varias.',
+      ['destino', 'titulo', 'campos', 'filas'], True, True);
+    Anadir('servir_pedidos', 'Ventas Mayor. Crea albaranes vinculados ' +
+      'con el stock disponible. Resto pendiente. pedido todos o ' +
+      'PE/empresa/serie/numero. articulo, sku, linea, almacen por código ' +
+      'exacto o vacío si no se filtra. cantidad disponible o positiva ' +
+      'para una línea de un pedido. modo vista o guardar con autorización.',
+      ['pedido', 'articulo', 'sku', 'linea', 'almacen', 'cantidad',
+       'modo'], True, True);
+    Anadir('crear_pedidos_faltas', 'Pedidos de compra por faltas de ' +
+      'clientes menos entradas pendientes. Empresa actual. Confirma ' +
+      'sin enviar.', [], True, True);
+    Anadir('pedido_por_ventas', 'Pedido de los más vendidos de un ' +
+      'proveedor (nombre o código). cantidad 1-10 artículos. Pide todas ' +
+      'las unidades netas por SKU, sin restar stock. periodo historico ' +
+      'o 90. ambito todas o actual. almacen login o código. modo vista ' +
+      'o guardar con revisión local. Devuelve JSON.',
+      ['proveedor', 'cantidad', 'periodo', 'ambito', 'almacen', 'modo'],
+      True, True);
+    Anadir('crear_documento', 'Guardar hoy en la empresa actual. ' +
+      'PC pedido compra, AB albarán compra, DC devolución compra, AV ' +
+      'albarán venta, DT documento trabajo, ST sesión tarifas. tercero ' +
+      'código de proveedor o cliente, vacío para DT/ST. lineas SKU=2;' +
+      'SKU2=3. descuento comercial de compra en % o 0.',
+      ['tipo', 'almacen', 'tercero', 'lineas', 'descuento'], True, True);
+    Anadir('crear_campana', 'Publica en TPV. criterio familia, texto ' +
+      'o proveedor principal (proveedor), origen código, nombre o texto. ' +
+      'canje familia destino del vale, vacío para descuento directo. ' +
+      'desde hoy o AAAA-MM-DD. almacen vacío para todo el ámbito.',
+      ['criterio', 'origen', 'canje', 'porcentaje', 'desde', 'dias',
+       'almacen'], True, True);
+    Anadir('crear_sesion_compra', 'Guarda sesión de compra simple en ' +
+      'borrador sin líneas. Códigos de almacén y proveedor.',
+      ['almacen', 'proveedor'], True, True);
+    Anadir('recomendar_familia', 'Sugiere familia por foto y árbol ' +
+      'activo. articulo es código exacto o SKU. Requiere autorización ' +
+      'local para compartir la foto con la IA.', ['articulo'], True);
+    Anadir('alta_talla', 'Añade talla al conjunto por ID o nombre. ' +
+      'No genera SKU.', ['conjunto', 'talla'], True, True);
+    Anadir('operar_ficha', 'Acción nueva, editar o guardar en la ficha ' +
+      'activa. ficha es la clase de ver_pantalla. Verifica después.',
+      ['ficha', 'accion'], True, True);
+    Anadir('fotos_stock', 'Muestra fotos locales de variantes con ' +
+      'stock físico positivo de la empresa actual. Filtro por código, ' +
+      'descripción o familia (zapato en singular), pagina desde 1.',
+      ['filtro', 'pagina'], True);
+    Anadir('fotos_vendidos', 'Muestra los artículos más vendidos con ' +
+      'foto en la empresa actual por unidades netas. cantidad de 1 a 10, ' +
+      'periodo 90 o historico.', ['cantidad', 'periodo'], True);
+    Anadir('pedidos_pendientes', 'Qué pedidos de venta tienen ' +
+      'mercancía pendiente de servir o reservar. Calcula cobertura por ' +
+      'almacén y variante. No reserva ni abre listados. Ámbito actual ' +
+      'o todas.', ['ambito'], True);
+    Anadir('consulta_sql', 'SELECT o WITH SQLite. actual o todas. ' +
+      'ventas (90 días), historico, stock, articulos, pedidos (cliente, ' +
+      'sku, pendiente), tiendas. Ver manual. 50 filas con revisión.',
+      ['ambito', 'sql'], True);
+    Anadir('analizar_proveedores', 'Ventas, margen, reposición y stock ' +
+      'por proveedor. Ámbito actual o todas.', ['ambito'],
+      True);
+    Anadir(CATALOGO_IA, 'Propone promociones por exceso de stock. ' +
+      'Valores iniciales 10, 3 y 30 días. No publica.',
+      ['stock_minimo', 'ventas_maximas', 'dias']);
+    Anadir('activar_promociones', 'Solo en otro turno. Confirma y ' +
+      'publica el lote revisado de segunda unidad.',
       [], False, True);
     Anadir('analizar_articulo', 'Consulta el stock de la variante, el ' +
       'precio de la tarifa seleccionada y las ventas disponibles en ' +
       'Artículos para recomendar cómo vender más. Pide permiso.', []);
-    Anadir('buscar_menu', 'Busca opciones habilitadas por texto. ' +
-      'Con filtro vacío muestra las primeras.', ['filtro'], True);
+    Anadir('buscar_menu', 'Opciones permitidas por texto. Usa informes ' +
+      'como filtro para listar informes y listados.', ['filtro'], True);
     Anadir('abrir_menu', 'Activa la opción de buscar_menu por su id.',
       ['id'], True, True);
     Anadir('ver_pantalla', 'Lista los botones y campos de la ventana ' +
@@ -223,8 +343,9 @@ begin
     Anadir('rotulo_consultoria', 'Cambia un rótulo de la ficha o lista en ' +
       'borrador. Zona: ficha o lista. Usa el id de ver_consultoria.',
       ['id', 'campo', 'zona', 'texto'], True, True);
-    Anadir('ver_informe', 'Busca textos por nombre en el diseñador de ' +
-      'FastReport abierto. Usa filtro vacío para ver todos.', ['filtro'],
+    Anadir('ver_informe', 'Muestra filtros o textos del diseñador. ' +
+      'En vista previa lee texto autorizado. Filtro 1 para página 1, ' +
+      '1.2 para su segundo fragmento, vacío para la actual.', ['filtro'],
       True);
     Anadir('editar_informe', 'Sustituye un texto fijo del diseñador ' +
       'FastReport abierto. Usa el id de ver_informe.', ['id', 'texto'],
@@ -232,9 +353,8 @@ begin
     Anadir('editar_excel', 'Escribe texto o número en la hoja activa ' +
       'del visor Excel de ViraCash. Celda A1. Tipo: texto o numero.',
       ['celda', 'tipo', 'valor'], True, True);
-    Anadir('nueva_promocion', 'Abre el asistente de promociones de TPV ' +
-      'con los datos indicados. Ejemplo 3x2: lleva 3, paga 2, porcentaje ' +
-      '100 en la tercera unidad. Artículos y publicación en ViraCash.',
+    Anadir('nueva_promocion', 'Abre el asistente TPV. 3x2 lleva 3, ' +
+      'paga 2 y 100 en la tercera.',
       ['nombre', 'lleva', 'paga', 'porcentaje'], True, True);
   end;
 end;
@@ -261,7 +381,10 @@ begin
     for Campo in Esquema do
     begin
       Valor := AArgumentos.GetValue(Campo.JsonString.Value);
-      if not (Valor is TJSONString) or (Length(Valor.Value) > 300) then
+      if not (Valor is TJSONString) or (Length(Valor.Value) > 1600) or
+        ((Campo.JsonString.Value <> 'sql') and
+        (Campo.JsonString.Value <> 'lineas') and
+        (Length(Valor.Value) > 300)) then
         raise EArgumentoMcp.Create('Parámetro de texto no válido.');
       for Letra in Valor.Value do
         if (Ord(Letra) < 32) or (Ord(Letra) in [$7F..$9F]) or
@@ -276,6 +399,11 @@ begin
       Result := OpcionesSuite(Texto(AArgumentos, 'programa'),
         Texto(AArgumentos, 'filtro'), Texto(AArgumentos, 'id'));
     end
+    else if Assigned(FSoporte) and ((ANombre = 'preparar_incidencia') or
+      (ANombre = 'preparar_listado') or (ANombre = 'ventas_tpv_hoy') or
+      (ANombre = 'preparar_tarifas') or (ANombre = 'proponer_filtro') or
+      (ANombre = 'abrir_albaranes')) then
+      Result := FSoporte(ANombre, AArgumentos)
     else if Assigned(FVentana) then
       Result := FVentana(ANombre, AArgumentos);
   finally
@@ -379,6 +507,48 @@ begin
   Result.AddPair('content', TJSONArray.Create.Add(
     TJSONObject.Create.AddPair('type', 'text').AddPair('text', Mensaje)));
   Result.AddPair('isError', TJSONBool.Create(Fallo));
+  if (Nombre = 'consulta_sql') and not Fallo and Assigned(Datos) and
+    (Datos.GetValue('_consulta') is TJSONObject) then
+    Result.AddPair('structuredContent',
+      Datos.GetValue('_consulta').Clone as TJSONObject);
+  if (Nombre = 'pedido_por_ventas') and not Fallo and Assigned(Datos) then
+  begin
+    if Datos.GetValue('_pedido') is TJSONObject then
+      Result.AddPair('structuredContent',
+        Datos.GetValue('_pedido').Clone as TJSONObject)
+    else
+      Result.AddPair('structuredContent', TJSONObject.Create
+        .AddPair('estado', 'sin_propuesta').AddPair('motivo', Mensaje));
+  end;
+  if not Fallo and Assigned(Datos) and
+    (Datos.GetValue('_programa') is TJSONObject) then
+    Result.AddPair('structuredContent',
+      Datos.GetValue('_programa').Clone as TJSONObject);
+  if not Assigned(Result.GetValue('structuredContent')) then
+    Result.AddPair('structuredContent', TJSONObject.Create
+      .AddPair('herramienta', Nombre)
+      .AddPair('error', TJSONBool.Create(Fallo))
+      .AddPair('mensaje', Mensaje));
+  // Solo para el cliente de escritorio. No forma parte de content.
+  if not Fallo and Assigned(Datos) and
+    ((Nombre = 'proponer_filtro') or ((Nombre = 'abrir_albaranes') and
+    (Datos.GetValue('_aplicado') is TJSONTrue))) and
+    (Datos.GetValue('_filtro') is TJSONString) then
+    Result.AddPair('_meta', TJSONObject.Create.AddPair('filtro',
+      Datos.GetValue<string>('_filtro')));
+  if not Fallo and (Nombre = 'pedidos_pendientes') and Assigned(Datos)
+    and (Datos.GetValue('_excelPedidos') is TJSONString) then
+    Result.AddPair('_meta', TJSONObject.Create.AddPair('pedidos',
+      Datos.GetValue<string>('_excelPedidos')));
+  if not Fallo and (Nombre = 'recomendar_familia') and Assigned(Datos)
+    and (Datos.GetValue('_familia') is TJSONObject) then
+    Result.AddPair('_meta', TJSONObject.Create.AddPair('familia',
+      Datos.GetValue('_familia').Clone as TJSONObject));
+  if not Fallo and ((Nombre = 'fotos_stock') or
+    (Nombre = 'fotos_vendidos')) and Assigned(Datos) and
+    (Datos.GetValue('_galeria') is TJSONArray) then
+    Result.AddPair('_meta', TJSONObject.Create.AddPair('fotos',
+      Datos.GetValue('_galeria').Clone as TJSONArray));
 end;
 
 function TServidorMcp.Procesar(const ALinea: string): string;
@@ -450,6 +620,81 @@ begin
       Salida.AddPair('result', TJSONObject.Create)
     else if not FListo then
       Error(-32002, 'Inicializa MCP antes de usar las herramientas')
+    else if (Metodo = 'viracash/pedidoPdf') and Assigned(FSoporte)
+      and not Notificacion then
+    begin
+      if not Assigned(Parametros) or
+        (Length(Texto(Parametros, 'id')) <> 32) or
+        not (((Parametros.Count = 2) and
+        not Assigned(Parametros.GetValue('modo'))) or
+        ((Parametros.Count = 3) and
+        ((Texto(Parametros, 'modo') = 'analizar') or
+        (Texto(Parametros, 'modo') = 'sesion'))) or
+        ((Parametros.Count = 5) and
+        (Texto(Parametros, 'modo') = 'asignar') and
+        (Length(Texto(Parametros, 'firma')) = 64) and
+        (Parametros.GetValue('familias') is TJSONArray))) then
+        Error(-32602, 'Identificador de trabajo no válido')
+      else
+      begin
+        Datos := TJSONObject.Create;
+        Salida.AddPair('result', Datos);
+        try
+          Datos.AddPair('mensaje', FSoporte('pedido_pdf_local', Parametros));
+        except
+          on E: Exception do
+            Datos.AddPair('mensaje', 'Revisa la sesión de compra y el ' +
+              'proveedor antes de reintentar. ' + E.ClassName);
+        end;
+      end;
+    end
+    else if ((Metodo = 'viracash/aplicarFiltro') or
+      (Metodo = 'viracash/restaurarFiltro')) and Assigned(FSoporte)
+      and not Notificacion then
+    begin
+      if not Assigned(Parametros) or (Parametros.Count <> 1) or
+        (Length(Texto(Parametros, 'id')) <> 38) then
+        Error(-32602, 'Identificador de filtro no válido')
+      else
+      begin
+        Datos := TJSONObject.Create;
+        Salida.AddPair('result', Datos);
+        try
+          if Metodo = 'viracash/aplicarFiltro' then
+            Datos.AddPair('mensaje',
+              FSoporte('aplicar_filtro_local', Parametros))
+          else
+            Datos.AddPair('mensaje',
+              FSoporte('restaurar_filtro_local', Parametros));
+        except
+          on E: Exception do
+            Datos.AddPair('mensaje', 'No se pudo completar el filtro. ' +
+              'Comprueba la lista y la sesión.');
+        end;
+      end;
+    end
+    // Canal del chat visible. No se publica como herramienta del modelo.
+    else if (Metodo = 'viracash/abrirDocumento') and Assigned(FSoporte)
+      and not Notificacion then
+    begin
+      if not Assigned(Parametros) or (Parametros.Count <> 1) or
+        (Texto(Parametros, 'referencia') = '') or
+        (Length(Texto(Parametros, 'referencia')) > 90) then
+        Error(-32602, 'Referencia no válida')
+      else
+      begin
+        Datos := TJSONObject.Create;
+        Salida.AddPair('result', Datos);
+        try
+          Datos.AddPair('mensaje',
+            FSoporte('enlace_documento_local', Parametros));
+        except
+          on E: Exception do
+            Datos.AddPair('mensaje', 'No se pudo abrir el documento. ' +
+              'Comprueba la empresa y la conexión.');
+        end;
+      end;
+    end
     else if Metodo = 'tools/list' then
       Salida.AddPair('result', Catalogo)
     else if Metodo = 'tools/call' then

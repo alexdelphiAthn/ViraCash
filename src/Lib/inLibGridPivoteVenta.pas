@@ -80,6 +80,8 @@ type
     procedure AnadirLineaNueva;
     procedure CancelarEdicionPendiente;
     function DescartarAltaActual: Boolean;
+    function ResolverEntradaConLote(const AEntrada: string;
+      const AEscribirLote: TProc): Boolean;
   end;
 
   // Cantidades que no se pueden grabar hasta completar la cabecera. El host
@@ -253,7 +255,7 @@ type
     function HayPrecioEscrito(const ALineas: TArray<string>): Boolean;
     function PuedeResolverEntrada: Boolean;
     function ResolverCodigo(const AEntrada: string;
-      AAvisarSiFalta: Boolean): Boolean;
+      AAvisarSiFalta: Boolean; const AEscribirLote: TProc = nil): Boolean;
     function CdsLineas: TDataSet;
     function CampoTexto(ADs: TDataSet; const ACampo: string): string;
     function CampoFloat(ADs: TDataSet; const ACampo: string): Double;
@@ -358,6 +360,8 @@ type
     procedure DescartarCantidadesEnEspera;
     function HayCantidadesEnEspera: Boolean;
     function ResolverEntrada(const AEntrada: string): Boolean;
+    function ResolverEntradaConLote(const AEntrada: string;
+      const AEscribirLote: TProc): Boolean;
   end;
 constructor TRegistroPivoteVenta.Create(
   const ARegistroLog: IRegistroLog);
@@ -1796,8 +1800,14 @@ begin
   Result := ResolverCodigo(AEntrada, True);
 end;
 
+function TGridPivoteVenta.ResolverEntradaConLote(const AEntrada: string;
+  const AEscribirLote: TProc): Boolean;
+begin
+  Result := ResolverCodigo(AEntrada, True, AEscribirLote);
+end;
+
 function TGridPivoteVenta.ResolverCodigo(const AEntrada: string;
-  AAvisarSiFalta: Boolean): Boolean;
+  AAvisarSiFalta: Boolean; const AEscribirLote: TProc): Boolean;
 var
   oValidador: IArticulosValidador;
   oRes: TArtResolucionEntrada;
@@ -1867,12 +1877,13 @@ begin
             LoteAlta := LeerLote(Vista);
         end;
         rEnEspera := 0;
-        bLineaPropia := FCfg.AnadirLineaNoAcumula and
-          FPresentacion.AltaPendiente and
-          (not bSemillaHorizontal or (FCfg.CampoLote <> ''));
+        // Una asignación del lector pertenece a una única línea real.
+        bLineaPropia := Assigned(AEscribirLote) or
+          (FCfg.AnadirLineaNoAcumula and FPresentacion.AltaPendiente and
+           (not bSemillaHorizontal or (FCfg.CampoLote <> '')));
         // FZ-ISSUE-2611: la fila nueva desaparecía sin decir que el
         // artículo ya tiene la suya.
-        bFilaRepetida := bSemillaHorizontal and
+        bFilaRepetida := not Assigned(AEscribirLote) and bSemillaHorizontal and
           FPresentacion.AltaPendiente and
           (not (oDs.State in dsEditModes)) and
           LocalizarFilaArticulo(oRes.CodigoArticulo, sSku, rPrecio,
@@ -1905,7 +1916,10 @@ begin
               // Algunos hosts completan y publican la linea dentro del
               // callback; los campos requeridos deben preceder a ese Post.
               PrepararLineaSku(oDs, oRes.CodigoArticulo, sSku);
-              AplicarLote(oDs, LoteAlta);
+              if Assigned(AEscribirLote) then
+                AEscribirLote()
+              else
+                AplicarLote(oDs, LoteAlta);
               FCfg.OnCrearLineaSku(sSku);
               if oDs.State in dsEditModes then
               begin

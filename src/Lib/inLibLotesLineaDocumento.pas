@@ -130,7 +130,7 @@ type
     function DecidirSinLote(ALinea: TDataSet;
       const ADocumento: TDocumentoLineaLote;
       const ATrazabilidad: TTrazabilidadArticulo;
-      AForzarSelector: Boolean = False): Boolean;
+      out ACancelado: Boolean; AForzarSelector: Boolean = False): Boolean;
     function EsSalidaSinLoteElegida(ALinea: TDataSet;
       const ATrazabilidad: TTrazabilidadArticulo): Boolean;
     procedure ComprobarLoteTecleado(ALinea: TDataSet;
@@ -162,9 +162,9 @@ type
     // AfterPost: encola el alta de las líneas de más.
     procedure DespuesDePostLinea;
     // Botón de la columna Lote: vuelve a decidir el lote de la línea actual
-    // (modal en LOTE y SERIE) y la graba. Cancelado, la línea no cambia.
-    procedure ElegirLote(ALinea: TDataSet;
-      const ADocumento: TDocumentoLineaLote);
+    // y la graba si se acepta. Indica si se puede leer otro artículo.
+    function ElegirLote(ALinea: TDataSet;
+      const ADocumento: TDocumentoLineaLote): Boolean;
     function RequierePartidaReposicion(const ASku, AAlmacen: string): Boolean;
     property Configuracion: TConfiguracionLotesLineas read FConfig;
   end;
@@ -603,7 +603,7 @@ end;
 function TLotesLineasDocumento.DecidirSinLote(ALinea: TDataSet;
   const ADocumento: TDocumentoLineaLote;
   const ATrazabilidad: TTrazabilidadArticulo;
-  AForzarSelector: Boolean): Boolean;
+  out ACancelado: Boolean; AForzarSelector: Boolean): Boolean;
 var
   dSigno: Double;
   rDecision: TDecisionLoteLectura;
@@ -645,6 +645,7 @@ begin
   rDecision := DecidirLoteLectura(rResolucion,
     rContexto, FConfig.Repositorio,
     FConfig.Selector);
+  ACancelado := rDecision.Resultado = rllCancelado;
   Result := rDecision.Resultado in [rllSinLote, rllAsignado];
   if rDecision.Error <> '' then
     FConfig.Avisar(rDecision.Error)
@@ -849,7 +850,7 @@ procedure TLotesLineasDocumento.AntesDePostLinea(ALinea: TDataSet;
   const ADocumento: TDocumentoLineaLote;
   AIdentificarCampoPendiente: Boolean);
 var
-  bConRegla: Boolean;
+  bConRegla, bCancelado: Boolean;
   oModo: TModoTrazabilidad;
   oValidacion: TValidacionLineaLote;
   rGs1: TLecturaGs1Pendiente;
@@ -921,7 +922,8 @@ begin
       if not FSinLoteElegido and
          not (EsSalidaSinLoteElegida(ALinea, rTrazabilidad) and
               YaElegidaSinLote(ALinea, ADocumento.CodigoAlmacen)) and
-         not DecidirSinLote(ALinea, ADocumento, rTrazabilidad) then
+         not DecidirSinLote(ALinea, ADocumento, rTrazabilidad,
+           bCancelado) then
         Rechazar('');
       if EsSalidaSinLoteElegida(ALinea, rTrazabilidad) then
       begin
@@ -1064,18 +1066,19 @@ begin
   end;
 end;
 
-procedure TLotesLineasDocumento.ElegirLote(ALinea: TDataSet;
-  const ADocumento: TDocumentoLineaLote);
+function TLotesLineasDocumento.ElegirLote(ALinea: TDataSet;
+  const ADocumento: TDocumentoLineaLote): Boolean;
 var
   aPendientes: TArray<TAsignacionLote>;
   oModo: TModoTrazabilidad;
   rTrazabilidad: TTrazabilidadArticulo;
   rCatalogo: TLoteCatalogo;
   bEditada: Boolean;
-  bElegido: Boolean;
+  bElegido, bCancelado: Boolean;
   sArticulo: string;
   sCodigo: string;
 begin
+  Result := False;
   sArticulo := TextoCampo(ALinea, FConfig.Campos.Articulo);
   // El botón «…» no puede quedarse callado (FZ-ISSUE-2275).
   if (sArticulo = '') or (TextoCampo(ALinea, FConfig.Campos.Sku) = '') then
@@ -1122,7 +1125,8 @@ begin
       if bEditada then
         ALinea.Edit;
       try
-        bElegido := DecidirSinLote(ALinea, ADocumento, rTrazabilidad, True);
+        bElegido := DecidirSinLote(ALinea, ADocumento, rTrazabilidad,
+          bCancelado, True);
       except
         if bEditada and (ALinea.State = dsEdit) then
           ALinea.Cancel;
@@ -1144,9 +1148,18 @@ begin
         // F-LOTEC-013: en la factura de compra, copiando la línea (la
         // rejilla descarta las líneas en blanco que daría el lector).
         DarDeAltaPendientes(ALinea, sCodigo, aPendientes);
+        Result := True;
       end
-      else if bEditada and (ALinea.State = dsEdit) then
-        ALinea.Cancel;
+      else
+      begin
+        if bEditada and (ALinea.State = dsEdit) then
+          ALinea.Cancel;
+        // Tras cancelar un cambio en una línea completa, el lector puede
+        // continuar. No se fuerza el guardado de una edición pendiente.
+        Result := bCancelado and (ALinea.State <> dsInsert) and
+          not ALinea.Modified and
+          (TextoCampo(ALinea, FConfig.Campos.Lote) <> '');
+      end;
     end;
   end;
 end;

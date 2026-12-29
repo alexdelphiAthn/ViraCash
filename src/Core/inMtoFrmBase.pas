@@ -83,6 +83,9 @@ type
     Localizer1: TcxLocalizer;
     jvntrstb1: TJvEnterAsTab;
     procedure FormCreate(Sender: TObject);
+    procedure OcultarContrasena(Sender: TObject);
+    procedure SoltarOjoContrasena(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
   private
     // Los textos de DevExpress son comunes a todo el programa: aquí se
     // anota con qué traducciones e idioma están puestos ahora.
@@ -343,12 +346,13 @@ implementation
 uses
   inLibRegistroLogNulo, inLibMsgComun, inLibTraducciones,
   inLibPosicionFormulario, inLibEditorCodigoSkin, System.Math,
-  cxLookAndFeelPainters, inLibFuenteInterfaz,
+  cxLookAndFeelPainters, cxTextEdit, inLibFuenteInterfaz,
   inLibEnterComoTabDesplegables, inLibLineasEtiquetasVcl;
 
 {$R *.dfm}
 
 type
+  TAccesoEditorContrasena = class(TcxTextEdit);
   TControlFuenteAcceso = class(TControl);
   TVistaContrasteAcceso = class(TcxCustomGridTableView);
   TContrasteDibujoVista = class(TComponent)
@@ -1334,6 +1338,23 @@ procedure TfrmBase.CerrarMonitorSQLPendiente;
 begin
   if Assigned(FMonitorSQL) then
     FMonitorSQL.CerrarPendiente;
+end;
+
+procedure TfrmBase.OcultarContrasena(Sender: TObject);
+var
+  oEditor: TAccesoEditorContrasena;
+begin
+  // Al repintar, el ojo puede perder la pulsación sin ocultar el texto.
+  oEditor := TAccesoEditorContrasena(Sender);
+  if oEditor.ViewInfo.IsPasswordRevealButtonPressed then
+    oEditor.DoButtonUp(0);
+end;
+
+procedure TfrmBase.SoltarOjoContrasena(Sender: TObject; Button: TMouseButton;
+  Shift: TShiftState; X, Y: Integer);
+begin
+  if Button = mbLeft then
+    OcultarContrasena(Sender);
 end;
 
 procedure TfrmBase.FormCreate(Sender: TObject);

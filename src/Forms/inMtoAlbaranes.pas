@@ -703,6 +703,8 @@ end;
 // en blanco con el editor abierto, como en caja.
 procedure TfrmMtoAlbaranes.ConfigurarLectorDocumento;
 begin
+  ConfigurarSalidaAltaVacia(dmmAlbaranes.unqryAlbaranesLineas,
+    'ALBLIN', 1, tvLineasAlbaran);
   FLectorDocumento := CrearLectorDocumentoGrid(
     Self, pcAlbaran, tsLineasAlbaran, cxgrdLineasAlbaran,
     function: Boolean
@@ -884,6 +886,9 @@ begin
     CfgT.FieldNumeroMaster := 'NUMERO_ALB';
     CfgT.FieldLinea := 'LINEA_ALBLIN';
     CfgT.FieldConjuntoPivot := 'ID_AC_PIVOT_ALBLIN';
+    CfgT.CamposGrupo := TArray<string>.Create(
+      'LOTE_ALBLIN', 'FECHA_CADUCIDAD_ALBLIN',
+      'PRECIO_SALIDA_ALBLIN', 'PORCENTAJE_DTO_ALBLIN', 'PRECIO_DTO_ALBLIN');
     CfgT.FieldPrecioBase := 'PRECIO_VENTA_CIVA_ARTICULO_ALBLIN';
     CfgT.FieldTotalUds := 'CANTIDAD_ALBLIN';
     CfgT.FieldTotalLinea := 'TOTAL_ALBLIN';
@@ -919,6 +924,7 @@ begin
     begin
       tsLineasAlbaran.Caption := SCaptionLineasDesglose;
       MostrarColumnasAtributoGlobalesAlb;
+      RestaurarColumnasDinamicas(tvLineasAlbaran, Cfg.Campos.AttrValor[1]);
     end;
   end;
   // El rótulo de líneas cambia con el modo: se renumera para Alt+número.
@@ -992,6 +998,8 @@ begin
   Rotular('FECHA_CADUCIDAD_ALBLIN', SCaptionColumnaAlbaranCaducidad);
   Rotular('ESFACTURADA_ALBLIN', SCaptionColumnaAlbaranFacturada);
   Rotular('REFERENCIA_DEVOLUCION', SColReferenciaDevolucion);
+  Rotular('EXCESO_ALBLIN', SColExcesoDevolucion);
+  Rotular('AUTORIZA_EXCESO_ALBLIN', SColAutorizaExceso);
   NumerarPestanasAtajo(pcAlbaran);
 end;
 
@@ -1069,6 +1077,8 @@ begin
   Col(SCaptionColumnaAlbaranFacturada, 'ESFACTURADA_ALBLIN', 60, False);
   Col(SColReferenciaDevolucion, 'REFERENCIA_DEVOLUCION',
     ScaleValue(175), False);
+  Col(SColExcesoDevolucion, 'EXCESO_ALBLIN', ScaleValue(108), False);
+  Col(SColAutorizaExceso, 'AUTORIZA_EXCESO_ALBLIN', ScaleValue(148), False);
   FormatearColumnaMonetaria(ColPrecioSinIva);
   VincularPrecioSinIvaGrid(ColPrecioSinIva, 'ALBLIN');
   FormatearColumnaMonetaria(ColPrecioConIva);
@@ -1155,17 +1165,36 @@ function TfrmMtoAlbaranes.ConfirmarCantidadDevolucion(
 const
   Formato = '0.######';
 var
-  Articulo: string;
+  Articulo, Texto: string;
+  Autorizado: Boolean;
 begin
   Articulo := ASku;
   if ALote <> '' then
     Articulo := Articulo + ' (' + SCaptionColumnaAlbaranLote +
       ' ' + ALote + ')';
-  Result := MessageDlg_fza(Format(SPreguntaExcesoDevolucion,
-    [Articulo, FormatFloat(Formato, AVendidas),
-     FormatFloat(Formato, ADevueltas),
-     FormatFloat(Formato, APendientes), FormatFloat(Formato, ACantidad)]),
-    mtWarning, [mbYes, mbNo], 0, mbNo) = mrYes;
+  Autorizado := Assigned(Permisos) and Permisos.TienePermiso(
+    PERMISO_ALBARAN_DEVOLVER_EXCESO,
+    PermisoAusenteCodigo(PERMISO_ALBARAN_DEVOLVER_EXCESO));
+  if Autorizado then
+  begin
+    if ACantidad = 1 then
+      Texto := SPreguntaExcesoDevolucionUnidad
+    else
+      Texto := SPreguntaExcesoDevolucion;
+  end
+  else if ACantidad = 1 then
+    Texto := SErrorPermisoExcesoDevolucionUnidad
+  else
+    Texto := SErrorPermisoExcesoDevolucion;
+  Texto := Format(Texto, [Articulo, FormatFloat(Formato, AVendidas),
+    FormatFloat(Formato, ADevueltas), FormatFloat(Formato, APendientes),
+    FormatFloat(Formato, ACantidad)]);
+  Result := False;
+  if Autorizado then
+    Result := MessageDlg_fza(Texto, mtWarning, [mbYes, mbNo],
+      0, mbNo) = mrYes
+  else
+    MessageDlg_fza(Texto, mtWarning, [mbOK], 0);
 end;
 
 function TfrmMtoAlbaranes.ConfirmarPrecioDevolucion(
@@ -1229,8 +1258,9 @@ begin
       Datos.Free;
     end;
   end;
-  if MostrarSelectorHabitual then
-    dmmAlbaranes.ElegirLoteLinea;
+  if MostrarSelectorHabitual and dmmAlbaranes.ElegirLoteLinea and
+     Assigned(FLectorDocumento) then
+    FLectorDocumento.PrepararLecturaTrasLote;
 end;
 
 procedure TfrmMtoAlbaranes.PulsarElegirLoteVenta(Sender: TObject);
@@ -1265,10 +1295,10 @@ end;
 
 procedure TfrmMtoAlbaranes.MostrarColumnasAtributoGlobalesAlb;
 begin
-  AplicarNombresAtributosGlobalesDocumento(tvLineasAlbaran,
+  RotularDesgloseDocumento(tvLineasAlbaran, 'CODIGO_ART_ALBLIN',
+    FContextoVentas.AtributosArticulos,
     CrearColumnasDocumentoLecturas(
-      dmmAlbaranes.unqryTablaG.Connection).
-        ListarNombresAtributosGlobales);
+      dmmAlbaranes.unqryTablaG.Connection));
 end;
 
 procedure TfrmMtoAlbaranes.cxgrdLineasAlbaranExit(Sender: TObject);
@@ -1309,7 +1339,7 @@ begin
           'CANTIDAD_ALBLIN').AsFloat < 0)) and
       not DevolucionTrufaPendienteDeLote(dmmAlbaranes.unqryAlbaranesLineas) then
       CerrarLineaAlSalirSinAviso(dmmAlbaranes.unqryAlbaranesLineas,
-        ['CODIGO_ART_ALBLIN', 'CODIGO_UNIDAD_ALBLIN']);
+        btnBorrarLinea, ['CODIGO_ART_ALBLIN', 'CODIGO_UNIDAD_ALBLIN']);
   end;
 end;
 
@@ -1353,6 +1383,7 @@ begin
   dmmAlbaranes := TdmAlbaranes(AsegurarDataModuleDocumento(
     Self, tdmDataModule, TdmAlbaranes));
   dmmAlbaranes.OnComprobarStockLinea := ComprobarStockLineaAlbaran;
+  dmmAlbaranes.PermisosDevolucion := Permisos;
   dmmAlbaranes.OnElegirLoteDevolucion := ElegirLoteDevolucion;
   dmmAlbaranes.OnConfirmarCantidadDevolucion := ConfirmarCantidadDevolucion;
   dmmAlbaranes.OnConfirmarPrecioDevolucion := ConfirmarPrecioDevolucion;
@@ -1756,6 +1787,8 @@ begin
   // F12 no cambia el foco: aceptar primero la celda activa, como al
   // pulsar Grabar, antes de validar y guardar todos los datasets.
   tvLineasAlbaran.Controller.EditingController.HideEdit(True);
+  DescartarAltaVaciaDocumento(tvLineasAlbaran,
+    Linea, 'ALBLIN');
   if DevolucionTrufaPendienteDeLote(Linea) then
   begin
     ElegirLoteVenta;
@@ -2110,9 +2143,8 @@ end;
 procedure TfrmMtoAlbaranes.btnBorrarLineaClick(Sender: TObject);
 begin
   inherited;
-  if MessageDlg_fza(SPreguntaEliminarLineaAlbaranVenta,
-                mtConfirmation, [mbYes, mbNo], 0) = mrYes then
-    dmmAlbaranes.unqryAlbaranesLineas.Delete;
+  BorrarLineaDocumento(dmmAlbaranes.unqryAlbaranesLineas, FModoEntrada,
+    SPreguntaEliminarLineaAlbaranVenta, btnAnadirLineaClick);
 end;
 
 // Dialogo comun antes de crear el borrador de factura: serie (la del

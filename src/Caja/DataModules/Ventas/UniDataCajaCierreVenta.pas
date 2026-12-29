@@ -45,6 +45,8 @@ type
       AConexion: TUniConnection;
       const AUsuarioAuditoria: string);
     function CrearConsulta: TUniQuery;
+    procedure ConsultarOrigenesApartado(AConsulta: TUniQuery;
+      const AEmpresa, ASerie, ANumero: string);
     procedure BloquearPresupuesto(const AEmpresa, ASerie, ANumero: string);
     procedure EnlazarPresupuesto(const AEmpresa, ASerie, ANumero,
       ASerieFactura, ANumeroFactura: string);
@@ -209,6 +211,39 @@ begin
   FConexion := AConexion;
   FUsuarioAuditoria := AUsuarioAuditoria;
   FUnidadTrabajoActiva := False;
+end;
+
+procedure TPersistenciaCierreVentaCajaUniDAC.ConsultarOrigenesApartado(
+  AConsulta: TUniQuery; const AEmpresa, ASerie, ANumero: string);
+begin
+  // CB identifica el anticipo consumido al recoger. Solo incluir la
+  // factura del DE de ese depósito, nunca otros anticipos del cliente.
+  AConsulta.Close;
+  AConsulta.SQL.Text :=
+    'SELECT f.*, p.APLICADO FROM fza_facturas f JOIN (' +
+    ' SELECT :SERIE AS SERIE, :NUMERO AS NUMERO, 0 AS APLICADO ' +
+    ' UNION ALL ' +
+    ' SELECT d.SERIE_FAC_OPCAJA, d.NUMERO_FAC_OPCAJA, ' +
+    '        -SUM(c.IMPORTE_TOTAL_OPCAJA) ' +
+    ' FROM fza_caja_operaciones c JOIN fza_caja_operaciones d ' +
+    ' ON d.CODIGO_EMP_OPCAJA = c.CODIGO_EMP_OPCAJA ' +
+    ' AND d.ID_DEPOSITO_OPCAJA = c.ID_DEPOSITO_OPCAJA ' +
+    ' AND d.TIPO_OPERACION_OPCAJA = ''DE'' ' +
+    ' AND d.IMPORTE_TOTAL_OPCAJA > 0 ' +
+    ' WHERE c.CODIGO_EMP_OPCAJA = :EMPRESA ' +
+    ' AND c.SERIE_FAC_OPCAJA = :SERIE ' +
+    ' AND c.NUMERO_FAC_OPCAJA = :NUMERO ' +
+    ' AND c.TIPO_OPERACION_OPCAJA = ''CB'' ' +
+    ' AND c.IMPORTE_TOTAL_OPCAJA < 0 ' +
+    ' AND c.ID_DEPOSITO_OPCAJA <> '''' ' +
+    ' GROUP BY d.SERIE_FAC_OPCAJA, d.NUMERO_FAC_OPCAJA ' +
+    ') p ON p.SERIE = f.SERIE_FAC AND p.NUMERO = f.NUMERO_FAC ' +
+    'WHERE f.CODIGO_EMP_FAC = :EMPRESA ' +
+    'ORDER BY p.APLICADO, f.SERIE_FAC, f.NUMERO_FAC FOR UPDATE';
+  AConsulta.ParamByName('SERIE').AsString := ASerie;
+  AConsulta.ParamByName('NUMERO').AsString := ANumero;
+  AConsulta.ParamByName('EMPRESA').AsString := AEmpresa;
+  AConsulta.Open;
 end;
 
 function TPersistenciaCierreVentaCajaUniDAC.CrearConsulta: TUniQuery;

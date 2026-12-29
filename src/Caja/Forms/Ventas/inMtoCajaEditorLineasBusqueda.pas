@@ -40,6 +40,7 @@ type
   private
     FContexto: TContextoBusquedaEditorLineasCajaVcl;
     FConsultaStock: IResultadoConsultaCaja;
+    FUltimoCodigoStock: string;
     FPestanasStock: TControlPestanasGridStock;
     function CodigoConsultaStock(const ACodigo: string): string;
     procedure AsignarColumnasStock(ADataSet: TDataSet);
@@ -63,6 +64,7 @@ type
       const AContexto: TContextoBusquedaEditorLineasCajaVcl);
     destructor Destroy; override;
     procedure ConsultarStock(const ACodigo: string);
+    procedure ActualizarUltimoStock;
     procedure LimpiarStock;
     function EjecutarBusquedaIncremental(
       Sender: TObject): IResultadoConsultaCaja;
@@ -241,12 +243,11 @@ begin
       AsignarColumnasStock(Datos);
       AjustarPresentacionStock(Datos);
       FPestanasStock.Actualizar(Codigo);
+      FUltimoCodigoStock := Codigo;
     except
       on E: Exception do
       begin
-        FContexto.FuenteStock.DataSet := nil;
-        FPestanasStock.Ocultar;
-        FConsultaStock := nil;
+        LimpiarStock;
         FContexto.RegistroLog.RegistrarAviso(
           'CajaOpe: consulta de stock de "' + Codigo +
           '" ignorada: ' + E.ClassName + ' ' + E.Message);
@@ -255,8 +256,17 @@ begin
   end;
 end;
 
+procedure TBusquedaEditorLineasCajaVcl.ActualizarUltimoStock;
+begin
+  if FUltimoCodigoStock <> '' then
+    ConsultarStock(FUltimoCodigoStock);
+end;
+
 procedure TBusquedaEditorLineasCajaVcl.LimpiarStock;
 begin
+  FUltimoCodigoStock := '';
+  // Sin los campos, la rejilla mostraría sus nombres como cabeceras.
+  FContexto.VistaStock.ClearItems;
   FContexto.FuenteStock.DataSet := nil;
   FPestanasStock.Ocultar;
   FConsultaStock := nil;

@@ -23,7 +23,10 @@
     Width = 234
     Properties.EchoMode = eemPassword
     Properties.PasswordChar = #9679
+    Properties.ShowPasswordRevealButton = True
     TabOrder = 0
+    OnExit = OcultarContrasena
+    OnMouseUp = SoltarOjoContrasena
   end
   object lblEstado: TcxLabel
     Left = 24

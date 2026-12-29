@@ -482,6 +482,27 @@ SLeyendaAvisosBalance =
   SColDevolucionVendidas = 'Vendidas';
   SColDevolucionDevueltas = 'Devueltas';
   SColDevolucionPendientes = 'Pendientes';
+  SErrorPermisoDevolverSinOrigen =
+    'No tiene permiso para devolver sin vincular una línea de venta.';
+  SErrorPermisoDevolverFueraPlazo =
+    'No tiene permiso para devolver ventas de hace más de 15 días.';
+  SColExcesoDevolucion = 'Exceso (uds.)';
+  SColAutorizaExceso = 'Autoriza exceso';
+  SErrorRegistrarExcesoDevolucion =
+    'No se puede registrar la autorización del exceso de devolución. ' +
+    'Revise la sesión y la actualización de la base de datos.';
+  SErrorPermisoExcesoDevolucionUnidad =
+    '%s. Unidades vendidas: %s, devueltas: %s, pendientes: %s.' +
+    sLineBreak + 'La devolución de 1 unidad supera el saldo en albaranes.' +
+    sLineBreak + 'No tiene permiso para autorizar el exceso.';
+  SPreguntaExcesoDevolucionUnidad =
+    '%s. Unidades vendidas: %s, devueltas: %s, pendientes: %s.' +
+    sLineBreak + 'La devolución de 1 unidad supera el saldo en albaranes.' +
+    sLineBreak + '¿Continuar con la devolución?';
+  SErrorPermisoExcesoDevolucion =
+    '%s. Unidades vendidas: %s, devueltas: %s, pendientes: %s.' +
+    sLineBreak + 'La devolución de %s unidades supera el saldo en albaranes.' +
+    sLineBreak + 'No tiene permiso para autorizar el exceso.';
   SPreguntaExcesoDevolucion =
     '%s. Unidades vendidas: %s, devueltas: %s, pendientes: %s.' +
     sLineBreak + 'La devolución de %s unidades supera el saldo en albaranes.' +

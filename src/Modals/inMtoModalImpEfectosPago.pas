@@ -84,7 +84,7 @@ type
       AResumen: TResumenSeleccionesInforme); override;
     function OrigenProveedores:
       TOrigenProveedoresInformeMultiFiltro; override;
-    procedure DoShow; override;
+    procedure InicializarFiltros; override;
   public
     procedure ConfigurarCobros;
     procedure preparar_consulta; override;
@@ -135,7 +135,7 @@ begin
   Result := opmfEfectosPago;
 end;
 
-procedure TfrmPrintEfectosPago.DoShow;
+procedure TfrmPrintEfectosPago.InicializarFiltros;
 begin
   inherited;
   btnExcel.OnClick := btnExcelNativoClick;

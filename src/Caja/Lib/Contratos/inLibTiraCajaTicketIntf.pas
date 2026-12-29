@@ -38,6 +38,7 @@ type
 
   TLineaVentaTiraCaja = record
     CodigoUnidad: string;
+    NumeroSerie: string;
     CodigoArticulo: string;
     Descripcion: string;
     Variacion: string;

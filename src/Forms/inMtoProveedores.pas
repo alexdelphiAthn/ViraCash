@@ -265,6 +265,7 @@ type
   protected
     procedure PrepararGuardado; override;
   public
+    function AltaProveedorPedidoIA(const Nombre, Nif: string): string;
     procedure CrearTablaPrincipal; override;
     procedure AplicarEtiquetas; override;
     procedure ResetForm; override;
@@ -526,6 +527,33 @@ begin
       Abort;
     end;
   end;
+end;
+
+function TfrmMtoProveedores.AltaProveedorPedidoIA(
+  const Nombre, Nif: string): string;
+var
+  Ficha: TDataSet;
+begin
+  Ficha := FDmmProveedores.unqryTablaG;
+  if (Ficha.State <> dsBrowse) or HayEdicionesPendientes or
+    HayEditorGridModificado or not PuedeAccionMtoVigente(apmInsertar) then
+    raise EArgumentException.Create('Revisa la edición en Proveedores.');
+  if (Nombre = '') or (Length(Nombre) >
+    Ficha.FieldByName('RAZON_SOCIAL_PRV').Size) or
+    (Length(Nif) > Ficha.FieldByName('NIF_PRV').Size) then
+    raise EArgumentException.Create('Revisa la razón social o el NIF.');
+  actInsertarRegistroExecute(actInsertarRegistro);
+  if Ficha.State <> dsInsert then
+    raise EArgumentException.Create('No se pudo iniciar el alta.');
+  Ficha.FieldByName('RAZON_SOCIAL_PRV').AsString := Nombre;
+  if Nif <> '' then
+    Ficha.FieldByName('NIF_PRV').AsString := Nif;
+  btnGrabarClick(btnGrabar);
+  Result := Trim(Ficha.FieldByName('CODIGO_PRV_PRV').AsString);
+  if (Ficha.State <> dsBrowse) or (Result = '') or (Result = '0') or
+    not SameText(Trim(Ficha.FieldByName('RAZON_SOCIAL_PRV').AsString),
+    Nombre) then
+    raise EArgumentException.Create('Comprueba el alta en Proveedores.');
 end;
 
 procedure TfrmMtoProveedores.btnGrabarClick(Sender: TObject);

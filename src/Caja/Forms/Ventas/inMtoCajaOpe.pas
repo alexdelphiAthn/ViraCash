@@ -272,7 +272,7 @@ type
     // FZ-ISSUE-1098: líneas de un ticket ya vendido entrando en la rejilla.
     property CargandoLineasOriginales: Boolean read FCargandoOriginales;
     procedure CompensarStockLineasCargadas;
-    procedure ReiniciarStockComprobado;
+    procedure ReiniciarStockComprobado(AConservarPanel: Boolean);
     procedure CancelarLinea;
     procedure EjecutarBusquedaIncremental(Sender: TObject);
     procedure ObtenerPropiedadesArticulo(Sender: TcxCustomGridTableItem;
@@ -556,6 +556,7 @@ type
     FSerieOrigenDev: string;
     FNumeroOrigenDev: string;
     FClienteCarnet: string;
+    FCobroIncierto: Boolean;
     FEmpresaOrigenDev: string;
     FAlmacenOrigenDev: string;
     // El ticket devuelto es de otra empresa y ya está cargado entero.
@@ -661,7 +662,8 @@ type
                                        message WM_RECARGAR_LINEAS_CAJA;
     procedure ProcesarLecturaScanner(const ACodigo: string);
     function MotivoArticuloNoAdmitido: string;
-    function DiferirLecturaArticulo(const ACodigo: string): Boolean;
+    function DiferirLecturaCelda(AColumna: TcxCustomGridTableItem;
+      AEditor: TcxCustomTextEdit): Boolean;
     procedure IniciarConfirmacionStockLectura;
     procedure ConfirmarStockLectura;
     procedure FinalizarConfirmacionStockLectura(AAceptada: Boolean);
@@ -699,6 +701,8 @@ type
     FCodigoAlmacen, FCodigoCaja:String;
     FFecha:TDateTime;
     procedure ElegirLoteCaja;
+    procedure IniciarOperacion(const AEmpresa, AAlmacen, ACaja: string;
+      AFecha: TDateTime; AConservarPanel: Boolean);
     procedure PedirRecargaLineasCaja;
     procedure PedirDescartarEdicionLineaCaja;
     procedure RecalcularLineasCaja;
@@ -1227,10 +1231,6 @@ end;
 // Ctrl+F9 o «…»: reparte la línea entre los lotes elegidos conservando sus
 // condiciones de venta.
 procedure TfrmMtoOpeCaja.ElegirLoteCaja;
-var
-  iLectura: Integer;
-  iPendientes: Integer;
-  sSku: string;
 begin
   if Assigned(FLotesCaja) and DatosCaja.cdsLineas.Active and
      not DatosCaja.cdsLineas.IsEmpty then
@@ -1241,9 +1241,9 @@ begin
        (Trim(DatosCaja.cdsLineas.FieldByName(
          'CODIGO_ART_FACLIN').AsString) = '') then
       DatosCaja.cdsLineas.Cancel;
-    iPendientes := FLotesCaja.ElegirLoteLineaActual(sSku);
-    for iLectura := 1 to iPendientes do
-      FEntrada.Aplicacion.Procesar(sSku);
+    // Al aceptar o cancelar, no sobrescribir la línea que conserva el lote.
+    if FLotesCaja.ElegirLoteLineaActual then
+      FEditorLineas.AsegurarLineaNueva;
   end;
 end;
 
@@ -1384,6 +1384,11 @@ begin
   Result.Cabecera := AFormulario.DatosCaja.cdsCabecera;
   Result.Lineas := AFormulario.DatosCaja.cdsLineas;
   Result.ValidarEmpleado := AFormulario.ValidarEmpleadoParaCobro;
+  Result.MarcarCobroIncierto :=
+    procedure
+    begin
+      AFormulario.FCobroIncierto := True;
+    end;
   Result.ExigirOrigenDevolucion := AFormulario.ParametrosCaja.GetBool(
     PARAMETRO_CAJA_EXIGIR_ORIGEN_DEVOLUCION, False);
   if Assigned(AFormulario.FLotesCaja) and
@@ -1908,20 +1913,34 @@ begin
     Sender, DisplayValue, ErrorText, Error);
 end;
 
-function TfrmMtoOpeCaja.DiferirLecturaArticulo(const ACodigo: string): Boolean;
+function TfrmMtoOpeCaja.DiferirLecturaCelda(
+  AColumna: TcxCustomGridTableItem; AEditor: TcxCustomTextEdit): Boolean;
+var
+  sCodigo: string;
 begin
-  Result := (ACodigo <> '') and not Assigned(FSubsanacion) and
-    not FEntrada.ProcesandoLectura and Assigned(FEntrada.Aplicacion) and
-    (DatosCaja.cdsLineas.State = dsInsert) and
-    (Trim(DatosCaja.cdsLineas.FieldByName(
-      'CODIGO_ART_FACLIN').AsString) = '') and
-    (FDependenciasPantalla.ValidadorArticulos.ResolverCodigoBarras(
-      ACodigo).Encontrado or
-     (FEditorLineas.AvisoCodigoManual(ACodigo) <> ''));
+  sCodigo := Trim(AEditor.Text);
+  Result := (sCodigo <> '') and not Assigned(FSubsanacion) and
+    not FEntrada.ProcesandoLectura and Assigned(FEntrada.Aplicacion);
+  if Result then
+  begin
+    if AColumna = tvArticulo then
+      Result := (DatosCaja.cdsLineas.State = dsInsert) and
+        (Trim(DatosCaja.cdsLineas.FieldByName(
+          'CODIGO_ART_FACLIN').AsString) = '') and
+        (FDependenciasPantalla.ValidadorArticulos.ResolverCodigoBarras(
+          sCodigo).Encontrado or
+         (FEditorLineas.AvisoCodigoManual(sCodigo) <> ''))
+    else
+      // Tras elegir una variante el perfil puede dejar la descripción
+      // seleccionada. Solo desviar una lectura completa y reconocida.
+      Result := (AColumna = tvDescripcion) and AEditor.ModifiedAfterEnter and
+        FDependenciasPantalla.ValidadorArticulos.ResolverCodigoBarras(
+          sCodigo).Encontrado;
+  end;
   if Result then
   begin
     tmrBusq.Enabled := False;
-    FLecturaCeldaPendiente := ACodigo;
+    FLecturaCeldaPendiente := sCodigo;
     PostMessage(Handle, WM_LECTURA_DIFERIDA_CAJA, 0, 0);
   end;
 end;
@@ -2034,9 +2053,9 @@ begin
   if not Assigned(FSubsanacion) then
   begin
     if (Key in [VK_RETURN, VK_TAB]) and (Shift = []) and
-       (AItem = tvArticulo) and
+       ((AItem = tvArticulo) or (AItem = tvDescripcion)) and
        (AEdit is TcxCustomTextEdit) and
-       DiferirLecturaArticulo(Trim(TcxCustomTextEdit(AEdit).Text)) then
+       DiferirLecturaCelda(AItem, TcxCustomTextEdit(AEdit)) then
       Key := 0
     else
       FEditorLineas.ProcesarTeclaEdicion(Sender, AItem, AEdit, Key, Shift);
@@ -2276,6 +2295,13 @@ end;
 procedure TfrmMtoOpeCaja.PrepararValores(
   const AEmpresa, AAlmacen, ACaja: string;
   AFecha: TDateTime);
+begin
+  IniciarOperacion(AEmpresa, AAlmacen, ACaja, AFecha, False);
+end;
+
+procedure TfrmMtoOpeCaja.IniciarOperacion(
+  const AEmpresa, AAlmacen, ACaja: string;
+  AFecha: TDateTime; AConservarPanel: Boolean);
 var
   EmpleadoAnterior, NombreEmpleadoAnterior: string;
   EmpleadoInicial, NombreEmpleadoInicial: string;
@@ -2323,6 +2349,7 @@ begin
     FClienteCarnet := '';
     ReiniciarDatosOperacionVenta(
       DatosCaja.cdsLineas, DatosCaja.cdsCabecera);
+    FCobroIncierto := False;
     tvLineasOpe.DataController.Refresh;
     // Nueva operacion: ocultamos la fecha de deposito y volvemos a la vista
     // normal de columnas (% y Menos visibles, atributos ocultos) hasta que se
@@ -2376,9 +2403,10 @@ begin
       end;
     end;
   end;
-  dbtvStock.ClearItems;
   if Assigned(FEditorLineas) then
-    FEditorLineas.ReiniciarStockComprobado;
+    FEditorLineas.ReiniciarStockComprobado(AConservarPanel)
+  else
+    dbtvStock.ClearItems;
   lblNombreCliente.Caption := SCaptionVentaContado;
   btnCodigoCliente.EditValue := '';
   RestablecerPieOperacion;
@@ -2422,10 +2450,14 @@ begin
   Result := FVigilanteStock;
 end;
 
-procedure TEditorLineasCajaVcl.ReiniciarStockComprobado;
+procedure TEditorLineasCajaVcl.ReiniciarStockComprobado(
+  AConservarPanel: Boolean);
 begin
-  FBusqueda.LimpiarStock;
   VigilanteStock.Reiniciar;
+  if AConservarPanel then
+    FBusqueda.ActualizarUltimoStock
+  else
+    FBusqueda.LimpiarStock;
 end;
 
 procedure TEditorLineasCajaVcl.IniciarStockLectura;
@@ -3079,9 +3111,6 @@ begin
         tvLineasOpe, DatosCaja.cdsLineas, DatosCaja.cdsCabecera,
         ActualizarLabelTotal);
       AsegurarLineaNueva;
-      // La fila en inserción puede estar activa sin líneas grabadas.
-      if DatosCaja.cdsLineas.RecordCount = 0 then
-        FBusqueda.LimpiarStock;
     end;
   end;
 end;
@@ -5256,11 +5285,9 @@ begin
       Screen.Cursor := crDefault;
     end;
   end;
-  PrepararValores(
-    FCodigoEmpresa,
-    FCodigoAlmacen,
-    FCodigoCaja,
-    FFecha);
+  // Tras el cobro, la foto conserva el artículo y el stock ya refleja
+  // la venta. La operación siguiente empieza sin líneas.
+  IniciarOperacion(FCodigoEmpresa, FCodigoAlmacen, FCodigoCaja, FFecha, True);
   OfrecerTraspasoTaras;
 end;
 
@@ -5382,7 +5409,10 @@ var
 begin
   if Assigned(FSubsanacion) then
     GuardarSubsanacion
-  else
+  // FZ-ISSUE-2926. Cancelar el cobro no resuelve la incertidumbre.
+  else if not FCobroIncierto or
+          (MessageDlg_fza(SConfirmarNuevoCobroCaja, mtWarning,
+             [mbYes, mbNo], 0, mbNo) = mrYes) then
   begin
     if tvLineasOpe.Controller.EditingController.IsEditing then
       tvLineasOpe.Controller.EditingController.HideEdit(True);

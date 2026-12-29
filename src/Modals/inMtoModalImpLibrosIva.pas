@@ -76,7 +76,7 @@ type
     procedure AvisarAntesDeConsulta; override;
     procedure DescribirSelecciones(
       AResumen: TResumenSeleccionesInforme); override;
-    procedure DoShow; override;
+    procedure InicializarFiltros; override;
   public
     procedure ConfigurarExpedidas;
     procedure preparar_consulta; override;
@@ -123,7 +123,7 @@ begin
     Include(Result, frAlmacenes);
 end;
 
-procedure TfrmPrintLibrosIva.DoShow;
+procedure TfrmPrintLibrosIva.InicializarFiltros;
 begin
   inherited;
   if not FInicializado then

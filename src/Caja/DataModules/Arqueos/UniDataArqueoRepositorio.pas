@@ -79,6 +79,7 @@ function ExisteCierreEnPeriodo(AConexion: TUniConnection;
 function SqlEsAbonoAnticipoArqueo: string;
 function SqlExcluirAbonoAnticipoArqueo: string;
 function SqlExcluirLiquidacionDepositoArqueo: string;
+function SqlExcluirLineasAnticipoArqueo: string;
 function SqlPrimeraFilaDocumentoArqueo: string;
 function SqlExcluirOperacionesArqueadasAntes: string;
 function SqlFinEfectivoArqueo(const AAlias: string): string;
@@ -247,6 +248,12 @@ begin
     ' OR (od.IMPORTE_TOTAL_OPCAJA <= 0 ' +
     '     AND (o.IMPORTE_TOTAL_OPCAJA = 0 ' +
     '          OR o.IMPORTE_TOTAL_OPCAJA = od.IMPORTE_TOTAL_OPCAJA))))) ';
+end;
+
+function SqlExcluirLineasAnticipoArqueo: string;
+begin
+  Result := 'AND COALESCE(l.CODIGO_ART_FACLIN, '''') ' +
+    'NOT IN (''ACUENTA'', ''ANTICIPO'') ';
 end;
 
 function SqlPrimeraFilaDocumentoArqueo: string;

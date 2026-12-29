@@ -125,6 +125,7 @@ type
     function NumeroUbicacionesMarcadas: Integer;
   protected
     procedure DoShow; override;
+    procedure InicializarOpciones;
     procedure EjecutarInforme(Sender: TObject); virtual;
     procedure ConstruirExcelNativo(AControl: TdxSpreadSheet); override;
     procedure DescribirSelecciones(
@@ -132,6 +133,7 @@ type
     procedure ReportBeforePrintConColor(
       Component: TfrxReportComponent);
   public
+    procedure PrepararVentasDia(const AEmpresa, AAlmacen: string);
     procedure PrepararCantidadesInforme(ADatos: TDataSet);
     class function ColumnasExcel: TColumnasInformeTabular; static;
     class procedure AjustarTextosDetalle(AInforme: TfrxReport;
@@ -858,6 +860,42 @@ end;
 procedure TfrmPrintOperacionesVenta.DoShow;
 begin
   inherited;
+  InicializarOpciones;
+end;
+
+procedure TfrmPrintOperacionesVenta.PrepararVentasDia(
+  const AEmpresa, AAlmacen: string);
+var
+  I, Marcadas: Integer;
+begin
+  InicializarOpciones;
+  dteDesde.Date := Date;
+  dteHasta.Date := Date;
+  Marcadas := 0;
+  if FRestringido then
+  begin
+    if SameText(FCajaActiva.Empresa, AEmpresa) and
+      SameText(FCajaActiva.Almacen, AAlmacen) then
+      Marcadas := 1;
+  end
+  else
+    for I := 0 to clbUbicaciones.Items.Count - 1 do
+      if SameText(FEmpresasUbicacion[I], AEmpresa) and
+        SameText(FAlmacenesUbicacion[I], AAlmacen) then
+      begin
+        clbUbicaciones.Items[I].State := cbsChecked;
+        Inc(Marcadas);
+      end
+      else
+        clbUbicaciones.Items[I].State := cbsUnchecked;
+  if Marcadas = 0 then
+    raise EArgumentException.Create('No hay cajas disponibles para ese ' +
+      'almacén en la empresa activa.');
+  pcOpciones.ActivePage := tsFiltros;
+end;
+
+procedure TfrmPrintOperacionesVenta.InicializarOpciones;
+begin
   ComponerDependencias;
   if not FInicializado then
   begin

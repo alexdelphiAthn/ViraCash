@@ -52,6 +52,15 @@ type
   end;
   TArticulosVenta = TArray<TArticuloVenta>;
 
+  TRebajaVenta = record
+    Proveedor, Temporada: string;
+    SoloStock, Terminar95: Boolean;
+    Descuento: Double;
+    procedure Preparar(var Plan: TPlanVenta);
+    function Calcular(const Plan: TPlanVenta; const Lineas: TArticulosVenta;
+      out Omitidas: Integer): TArticulosVenta;
+  end;
+
 function PorcentajeDto(Salida, Precio: Currency): Double;
 
 implementation
@@ -59,6 +68,66 @@ implementation
 uses
   System.SysUtils, inLibRedondeo, inLibMargenTarifa,
   inLibCalculoSesionTarifa;
+
+procedure TRebajaVenta.Preparar(var Plan: TPlanVenta);
+begin
+  if (Descuento <= 0) or (Descuento >= 100) then
+    raise EArgumentException.Create('El descuento debe ser mayor que 0 ' +
+      'y menor que 100.');
+  if Plan.Rebajas and (SameText(Plan.Origen, Plan.Destino) or
+    (Plan.Etapas[1].Desde <= 0) or (Plan.Etapas[1].Hasta <= 0)) then
+    raise EArgumentException.Create('Indica otra tarifa de destino y ' +
+      'la vigencia de las rebajas.');
+  Plan.Operacion := ovDtoPorcentaje;
+  Plan.SoloFinal := True;
+  Plan.Arriba := False;
+  Plan.Ajuste := 0;
+  Plan.Menos := 0;
+  if Terminar95 then
+  begin
+    Plan.Ajuste := 1;
+    Plan.Menos := 0.05;
+  end;
+  Plan.Etapas[1].Activa := True;
+  Plan.Etapas[1].Valor := Descuento;
+  Plan.Validar;
+end;
+
+function TRebajaVenta.Calcular(const Plan: TPlanVenta;
+  const Lineas: TArticulosVenta; out Omitidas: Integer): TArticulosVenta;
+var
+  I, N: Integer;
+  A: TArticuloVenta;
+  Precio: Currency;
+begin
+  SetLength(Result, Length(Lineas));
+  N := 0;
+  Omitidas := 0;
+  for I := 0 to High(Lineas) do
+    if ((Proveedor = '') or SameText(Proveedor,
+      Trim(Lineas[I].CodigoProveedor))) and
+      ((Temporada = '') or SameText(Temporada, Trim(Lineas[I].Temporada)))
+      and (not SoloStock or (Lineas[I].Stock > 0)) then
+    begin
+      A := Lineas[I];
+      A.Calcular(Plan);
+      Precio := A.Precios[1].Propuesto;
+      // Una rebaja nunca debe encarecer una oferta que ya esté vigente.
+      if A.Valido(Plan) and (Precio > 0) and
+        (Precio < A.Referencia(Plan)) and
+        ((A.Actual <= 0) or (Precio < A.Actual)) and
+        ((A.FinalOrigen <= 0) or (Precio < A.FinalOrigen)) then
+      begin
+        A.Marcado := True;
+        A.Calculado := True;
+        Result[N] := A;
+        Inc(N);
+      end
+      else
+        Inc(Omitidas);
+    end;
+  SetLength(Result, N);
+end;
 
 procedure TPlanVenta.Validar;
 var

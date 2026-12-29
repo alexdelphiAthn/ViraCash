@@ -222,6 +222,7 @@ public
     // comparacion (mismo criterio que TdmPedidos). No hace nada si la
     // migracion facturas_columnas_sku.sql no esta aplicada.
     procedure DesempaquetarAtributosLineas;
+    procedure ValidarDescarteLineaSinArticulo(ALinea: TDataSet);
     procedure GetCodigoAutoCliente;
     procedure GetCodigoAutoEmpresa;
     procedure CrearCliente;
@@ -312,7 +313,7 @@ public
     procedure ConfigurarLotesLineas(const AConfig: TConfiguracionLotesLineas);
     function DocumentoLotes: TDocumentoLineaLote;
     // Botón de la columna Lote: vuelve a elegir el de la línea actual.
-    procedure ElegirLoteLinea;
+    function ElegirLoteLinea: Boolean;
     property OnValidacion: TValidacionFacturaEvent
       read FOnValidacion write FOnValidacion;
     property OnConfirmarBorrado: TConfirmarBorradoFacturaEvent
@@ -680,7 +681,7 @@ begin
     '  OR candidatas.SERIE_CON REGEXP CONCAT(' +
     '    ''(^|[./_ -])'', YEAR(:FECHA), ''([./_ -]|$)'')) ' +
     // La primera es la que se propone: la del cliente; después, las que
-    // tienen contador activo, y de esas la del almacén de la sesión.
+    // tienen contador activo, y de esas la del almacén del alta.
     'ORDER BY EXISTS (SELECT 1 FROM vi_clientes ' +
     '  WHERE CODIGO_CLI_CLI = :CLIENTE ' +
     '    AND SERIE_CON_CLI = candidatas.SERIE_CON) DESC, ' +
@@ -710,7 +711,7 @@ begin
   unqrySeriesEditCombo.Params.ParamByName('SUBTIPO').AsString :=
     FTipoFacturaDefecto;
   unqrySeriesEditCombo.Params.ParamByName('ALMACEN').AsString :=
-    Trim(UbicacionSesion.Almacen);
+    AlmacenAltaDocumento;
   if unqrySeriesEditCombo.Active then
     unqrySeriesEditCombo.Close;
   unqrySeriesEditCombo.Open;
@@ -852,6 +853,14 @@ begin
   Result := True;
 end;
 
+procedure TdmFacturas.ValidarDescarteLineaSinArticulo(ALinea: TDataSet);
+begin
+  if (ALinea = unqryLinFac) and
+     (Trim(ALinea.FieldByName('CODIGO_ART_FACLIN').AsString) = '') and
+     (Trim(ALinea.FieldByName('CODIGO_UNIDAD_FACLIN').AsString) = '') then
+    ValidarCantidadSinArticulo(ALinea, 'FACLIN');
+end;
+
 procedure TdmFacturas.PrepararCambiosDocumento;
 begin
   if unqryLinFac.Active and (unqryLinFac.State in dsEditModes) then
@@ -861,7 +870,10 @@ begin
         (Trim(unqryLinFac.FieldByName(fdesart).AsString) <> '')) then
       unqryLinFac.Post
     else
+    begin
+      ValidarDescarteLineaSinArticulo(unqryLinFac);
       unqryLinFac.Cancel;
+    end;
   end;
   if unqryLinFac.Active and unqryLinFac.UpdatesPending and
      (unqryTablaG.State = dsBrowse) then
@@ -2030,7 +2042,10 @@ begin
   if (unqryLinFac.State = dsInsert) and
      (Trim(unqryLinFac.FieldByName('CODIGO_ART_FACLIN').AsString) = '') and
      (Trim(unqryLinFac.FieldByName('CODIGO_UNIDAD_FACLIN').AsString) = '') then
+  begin
+    ValidarDescarteLineaSinArticulo(unqryLinFac);
     unqryLinFac.Cancel;
+  end;
   if (unqryTablaG.State <> dsBrowse) or unqryTablaG.IsEmpty or
      (unqryLinFac.State <> dsBrowse) or
      not SameText(unqryTablaG.FieldByName(fseriefac).AsString, ASerie) or
@@ -2182,6 +2197,7 @@ begin
     'CODIGO_ART_FACLIN', 'CODIGO_UNIDAD_FACLIN');
   if FieldByName(fdesart).AsString = '' then
   begin
+    ValidarDescarteLineaSinArticulo(DataSet);
     DataSet.Cancel;
     Abort;
   end;
@@ -2315,6 +2331,7 @@ end;
 procedure TdmFacturas.unqryTablaGAfterInsert(DataSet: TDataSet);
 var
   RevisionEfectos: TField;
+  sAlmacenAlta: string;
 
   function FieldByName(const Nombre: string): TField;
   begin
@@ -2362,11 +2379,12 @@ begin
     if Assigned(FOnNuevaFactura) then
       FOnNuevaFactura(Self);
     RefrescarAlmacenes(FieldByName('CODIGO_EMP_FAC').AsString);
-    if SameText(FieldByName('TIPO_FAC').AsString, 'NORMAL') and
-       (Trim(UbicacionSesion.Almacen) <> '') and unqryAlmacenesFac.Active and
-       unqryAlmacenesFac.Locate('CODIGO_ALM_ALM',
-         UbicacionSesion.Almacen, []) then
-      FieldByName('CODIGO_ALM_FAC').AsString := UbicacionSesion.Almacen;
+    sAlmacenAlta := AlmacenAltaDocumento;
+    if (SameText(FTipoFacturaDefecto, 'NORMAL') or
+        SameText(FTipoFacturaDefecto, 'SIMPLIFICADA')) and
+       (sAlmacenAlta <> '') and unqryAlmacenesFac.Active and
+       unqryAlmacenesFac.Locate('CODIGO_ALM_ALM', sAlmacenAlta, []) then
+      FieldByName('CODIGO_ALM_FAC').AsString := sAlmacenAlta;
     // Empresa sin almacenes activos (instalacion de solo servicios): la
     // factura no puede mover stock y el check nace desmarcado, dejando
     // el almacen como opcional.
@@ -2469,11 +2487,12 @@ begin
     Trim(unqryTablaG.FieldByName('CODIGO_ALM_FAC').AsString);
 end;
 
-procedure TdmFacturas.ElegirLoteLinea;
+function TdmFacturas.ElegirLoteLinea: Boolean;
 begin
+  Result := False;
   if Assigned(FLotesLineas) and unqryLinFac.Active and
      not unqryLinFac.IsEmpty then
-    FLotesLineas.ElegirLote(unqryLinFac, DocumentoLotes);
+    Result := FLotesLineas.ElegirLote(unqryLinFac, DocumentoLotes);
 end;
 
 procedure TdmFacturas.unqryLinFacAfterPost(DataSet: TDataSet);

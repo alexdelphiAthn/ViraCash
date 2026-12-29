@@ -156,6 +156,8 @@ begin
   Result.ConjuntoPivot := FCfgTallas.FieldConjuntoPivot;
   Result.PrecioBase := FCfgTallas.FieldPrecioBase;
   Result.CampoPorcentajeDto := FCfgTallas.CampoPorcentajeDto;
+  Result.CamposGrupo := FCfgTallas.CamposGrupo;
+  Result.CamposPorTalla := FCfgTallas.CamposPorTalla;
   Result.TotalUds := FCfgTallas.FieldTotalUds;
   Result.TotalLinea := FCfgTallas.FieldTotalLinea;
 end;
@@ -175,6 +177,7 @@ begin
   Result.CampoFilaCel := FCfgTallas.FieldFilaCel;
   Result.CampoAvPivotCel := FCfgTallas.FieldAvPivotCel;
   Result.CampoCantidadCel := FCfgTallas.FieldCantidadCel;
+  Result.CamposPorTallaCel := FCfgTallas.CamposPorTallaCel;
   Result.CampoAlmacenCel := FCfgTallas.FieldAlmacenCel;
   Result.CamposDocExtraCel := FCfgTallas.CamposDocExtraCel;
   Result.IdFilaFijo := FCfgTallas.IdFilaFijo;
@@ -286,6 +289,11 @@ begin
     // Unificar celdas segun el formato (las heredadas se vuelcan a
     // almacen '', por eso la migracion va DESPUES del rederivar).
     MigrarCeldasAlmacen;
+    // FZ-ISSUE-2946. Los totales son escrituras de la conversión.
+    // Fuera de esta transacción, varios Post con un único AfterPost
+    // diferido dejan pendiente la primera escritura del detalle.
+    FLineas.Presentacion.RefrescarTotales(
+      FPersistencias.Presentacion.ConsultarTotalesPorLinea);
     // La fusion no puede perder ni duplicar unidades: si no cuadra,
     // excepcion y rollback (el host degrada a modo SKU con los datos
     // intactos).

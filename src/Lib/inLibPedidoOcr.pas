@@ -46,6 +46,7 @@ type
   TLineasPedidoOcr = TArray<TLineaPedidoOcr>;
   TPedidoOcr = record
     RazonSocialProveedor: string;
+    NifProveedor: string;
     ReferenciaDocumento: string;
     FechaPedido: string;
     FechaTope: string;
@@ -618,6 +619,7 @@ begin
       oProveedor := TJSONObject(oRaiz.GetValue('proveedor'));
       Result.RazonSocialProveedor := LeerTextoSeguro(
         oProveedor, 'razon_social');
+      Result.NifProveedor := LeerTextoSeguro(oProveedor, 'nif');
     end;
     LeerValidacion(oRaiz, Result);
     if not (oRaiz.GetValue('detalle') is TJSONArray) then

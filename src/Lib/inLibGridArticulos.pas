@@ -42,6 +42,10 @@ uses
   inLibModoTallasIntf, inLibGridArticulosPersistenciaIntf,
   inLibGridArticulosBusqueda;
 
+function RotulosDesgloseMixto(AVista: TcxGridDBTableView;
+  const ACampoArticulo, AArticulo: string;
+  const ALookup: IArticulosAtributosLookup): TArray<string>;
+
 function MaximoAtributosVisiblesGrid(
   AVista: TcxGridDBTableView;
   AColumnaNumeroAtributos: TcxGridDBColumn;
@@ -188,8 +192,7 @@ type
     // a su cantidad y devuelve True (la lectura queda consumida sin
     // crear otra linea igual). La linea en blanco no casa porque su
     // CODIGO_UNIDAD esta vacio.
-    function AcumularLineaExistente(const ACodArt, ASku,
-                                    ADesc: string): Boolean;
+    function AcumularLineaExistente(const ASku: string): Boolean;
     procedure CrearColumnaArticulo;
     procedure CrearColumnaNumeroAtributos;
     procedure CrearColumnaUnidadOculta;
@@ -425,6 +428,44 @@ begin
           iRegistro, oColumna.Index])),
         Trim(ASku));
       Inc(iRegistro);
+    end;
+  end;
+end;
+
+// FZ-ISSUE-2937. La cabecera es de todas las filas, los combos y
+// los valores siguen siendo propios de cada artículo. Leer la rejilla
+// evita publicar una línea por mover el cursor durante el alta.
+function RotulosDesgloseMixto(AVista: TcxGridDBTableView;
+  const ACampoArticulo, AArticulo: string;
+  const ALookup: IArticulosAtributosLookup): TArray<string>;
+var
+  Col: TcxGridDBColumn;
+  Codigos: TStringList;
+  Lectura: IRotulosArticulosDocumento;
+  I: Integer;
+  Codigo: string;
+begin
+  Result := nil;
+  Col := AVista.GetColumnByFieldName(ACampoArticulo);
+  if Assigned(Col) and not AVista.DataController.DataModeController.GridMode
+    and Supports(ALookup, IRotulosArticulosDocumento, Lectura) then
+  begin
+    Codigos := TStringList.Create;
+    try
+      Codigos.Sorted := True;
+      Codigos.Duplicates := dupIgnore;
+      if AArticulo <> '' then
+        Codigos.Add(AArticulo);
+      for I := 0 to AVista.DataController.RecordCount - 1 do
+      begin
+        Codigo := Trim(VarToStr(AVista.DataController.Values[I, Col.Index]));
+        if Codigo <> '' then
+          Codigos.Add(Codigo);
+      end;
+      if Codigos.Count > 1 then
+        Result := Lectura.RotulosArticulos(Codigos.ToStringArray);
+    finally
+      Codigos.Free;
     end;
   end;
 end;
@@ -2010,7 +2051,8 @@ end;
 procedure TGridArticulosLineas.AjustarAnchoColumnaAtributo(
   AColumna: TcxGridDBColumn; AConPaleta: Boolean);
 var
-  iAncho, iMinimo: Integer;
+  iAncho, iMinimo, iFila, iMargen: Integer;
+  sValor: string;
 begin
   iAncho := EscalarAncho(ANCHO_COL_ATRIBUTO);
   iMinimo := EscalarAncho(ANCHO_MIN_COL_ATRIBUTO);
@@ -2027,6 +2069,20 @@ begin
   end;
   iMinimo := Max(iMinimo, EscalarAncho(ANCHO_ADORNOS_TITULO) +
     cxTextWidth((FView.Control as TcxGrid).Font, AColumna.Caption));
+  // Al reconstruir Desglose no hay un artículo en edición. Medir los
+  // valores ya cargados, incluido el margen de la muestra de color.
+  if AColumna.Visible and
+     not FView.DataController.DataModeController.GridMode then
+  begin
+    iMargen := EscalarAncho(ANCHO_SWATCH_PX);
+    for iFila := 0 to FView.DataController.RecordCount - 1 do
+    begin
+      sValor := FView.DataController.DisplayTexts[iFila, AColumna.Index];
+      if sValor <> '' then
+        iMinimo := Max(iMinimo, iMargen +
+          cxTextWidth((FView.Control as TcxGrid).Font, sValor));
+    end;
+  end;
   if AColumna.MinWidth <> iMinimo then
     AColumna.MinWidth := iMinimo;
 end;
@@ -2095,8 +2151,12 @@ var
   Atribs: TArray<TArticuloAtributo>;
   i: Integer;
   Col: TcxGridDBColumn;
+  Rotulos: TArray<string>;
 begin
   Atribs := FLookup.ObtenerAtributos(ACodArt);
+  if not FNombresAtributosGenericos then
+    Rotulos := RotulosDesgloseMixto(FView, FCampos.CodigoArt, ACodArt,
+      FLookup);
   if CdsEditando then
     FCds.FieldByName(FCampos.NumAtributos).AsInteger := Length(Atribs);
   FView.BeginUpdate;
@@ -2140,6 +2200,8 @@ begin
             FCds.FieldByName(FCampos.AttrValor[i]).AsString := '';
           end;
         end;
+        if (i <= Length(Rotulos)) and (Rotulos[i - 1] <> '') then
+          Col.Caption := Rotulos[i - 1];
       end;
     end;
   finally
@@ -2257,7 +2319,7 @@ begin
       bCompleto := (sSku <> '') and (not R.RequiereSku);
       if bCompleto and
          not (R.TraeLote and Assigned(FOnLoteLeido)) and
-         AcumularLineaExistente(sCodArt, sSku, sDesc) then
+         AcumularLineaExistente(sSku) then
         Result := True
       else
       begin
@@ -2307,8 +2369,8 @@ begin
   end;
 end;
 
-function TGridArticulosLineas.AcumularLineaExistente(const ACodArt,
-  ASku, ADesc: string): Boolean;
+function TGridArticulosLineas.AcumularLineaExistente(
+  const ASku: string): Boolean;
 var
   bEncontrada: Boolean;
 begin
@@ -2335,9 +2397,9 @@ begin
       FCds.Edit;
       FCds.FieldByName(FCampos.Cantidad).AsFloat :=
         FCds.FieldByName(FCampos.Cantidad).AsFloat + 1;
+      // El artículo ya está resuelto. Volver a aplicarlo sustituía
+      // el precio manual por el de tarifa al sumar una unidad.
       FCds.Post;
-      if Assigned(FOnResuelto) then
-        FOnResuelto(ACodArt, ASku, ADesc, True);
       Result := True;
     end;
   end;

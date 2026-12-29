@@ -111,6 +111,7 @@ function LeerReferenciaRectificacionTicket(
   const ASerie, ANumero: string): TReferenciaRectificacionTicket;
 var
   Consulta: TUniQuery;
+  Otra: TReferenciaAdicionalTicket;
 begin
   Result := Default(TReferenciaRectificacionTicket);
   if (Trim(ASerie) <> '') and (Trim(ANumero) <> '') and
@@ -139,8 +140,7 @@ begin
         ' WHERE R.SERIE_FAC_FACREL = :SERIE ' +
         '   AND R.NUMERO_FAC_FACREL = :NUMERO ' +
         '   AND R.TIPO_RELACION_FACREL IN (''RECTIFICA'', ''SUSTITUYE'') ' +
-        ' ORDER BY R.ID_FACREL ' +
-        ' LIMIT 1';
+        ' ORDER BY R.ID_FACREL';
       Consulta.ParamByName('SERIE').AsString := ASerie;
       Consulta.ParamByName('NUMERO').AsString := ANumero;
       Consulta.Open;
@@ -157,6 +157,21 @@ begin
           Result.Fecha := Consulta.FieldByName('FECHA_FAC').AsDateTime;
         Result.Motivo :=
           Consulta.FieldByName('MOTIVO_DEVOLUCION').AsString;
+        Consulta.Next;
+        while not Consulta.Eof and (Result.TipoRelacion = 'RECTIFICA') do
+        begin
+          if Consulta.FieldByName('TIPO_RELACION_FACREL').AsString =
+             'RECTIFICA' then
+          begin
+            Otra.Serie := Consulta.FieldByName(
+              'SERIE_FAC_ORIGEN_FACREL').AsString;
+            Otra.Numero := Consulta.FieldByName(
+              'NUMERO_FAC_ORIGEN_FACREL').AsString;
+            Otra.Fecha := Consulta.FieldByName('FECHA_FAC').AsDateTime;
+            Result.Adicionales := Result.Adicionales + [Otra];
+          end;
+          Consulta.Next;
+        end;
       end;
     finally
       FreeAndNil(Consulta);

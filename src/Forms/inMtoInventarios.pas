@@ -35,7 +35,7 @@ uses
   dxCoreGraphics, strUtils, cxCalc, Vcl.PlatformDefaultStyleActnCtrls,
   Vcl.ActnMan, System.Generics.Collections, System.Types,
   // Contrato de entrada de articulos (ColumnSKUcxGrid, en src\Lib).
-  inLibColumnasSkuIntf,
+  inLibColumnasSkuIntf, inLibLectorDocumento,
   inLibArticulosValidadorIntf,
   inLibVentanaEspera,
   inLibInventariosAplicacionIntf,
@@ -274,6 +274,7 @@ type
     // las columnas del dfm mueren y las rutas legacy quedan
     // cortocircuitadas con FGestorColumnas.ContratoConstruido.
     FModoEntrada: IModoEntradaGrid;
+    FLectorDocumento: TLectorDocumento;
     FModoEntradaSel: TModoColumnasSku;
     FAplicacionEntrada: IAplicacionEntradaInventario;
     FDependencias: TDependenciasInventarios;
@@ -346,6 +347,7 @@ type
                                   const ACarga: TProc);
     procedure EjecutarRevalorizacionPmp;
     // === CONTRATO DE ENTRADA: construccion y enganches ===
+    procedure ConfigurarLectorDocumento;
     procedure ConstruirModoEntrada;
     procedure CrearColumnasHostInventario;
     procedure EnfocarEntradaLinea;
@@ -830,6 +832,7 @@ begin
   // a memoria liberada y no se puede tocar (los avisos de carga que
   // capturan Self se han soltado con el data module).
   OcultarEsperaInventario;
+  FreeAndNil(FLectorDocumento);
   FreeAndNil(FImportadorRecuento);
   FAplicacionEntrada := nil;
   FDependencias.Liberar;
@@ -1269,6 +1272,33 @@ begin
   end;
 end;
 
+procedure TfrmMtoInventarios.ConfigurarLectorDocumento;
+begin
+  FLectorDocumento := CrearLectorDocumentoGrid(
+    Self, pcDetail, tsDetalle, cxgrdLineas,
+    function: Boolean
+    begin
+      Result := (pcPantalla.ActivePage = tsFicha) and
+        (pcDetail.ActivePage = tsDetalle) and Assigned(dmmInventarios) and
+        dmmInventarios.cdsLineas.Active and Assigned(FModoEntrada) and
+        PuedeEditar;
+    end,
+    function: TDataSet
+    begin
+      Result := dmmInventarios.cdsLineas;
+    end,
+    ['CODIGO_ART_INVLIN', 'CODIGO_UNIDAD_INVLIN'],
+    function: IArticulosValidador
+    begin
+      Result := FDependencias.Articulos.ResolucionValidacion;
+    end,
+    function: IModoEntradaGrid
+    begin
+      Result := FModoEntrada;
+    end,
+    RegistroLog);
+end;
+
 procedure TfrmMtoInventarios.ConstruirModoEntrada;
 var
   Cfg: TConfigColumnasSku;
@@ -1329,6 +1359,8 @@ begin
   // y una celda de pivote solo puede representar una. Se probo y se
   // retiro (queda la infraestructura de celdas por si se retoma).
   FModoEntrada := CrearModoEntradaGrid(Cfg);
+  if not Assigned(FLectorDocumento) then
+    ConfigurarLectorDocumento;
   // Construir hace ClearItems: mueren las columnas del dfm (primera
   // vez) y nacen las del contrato; despues remontamos las numericas.
   // El flag va ANTES: si Construir aborta a medias (validaciones de
@@ -1344,6 +1376,7 @@ begin
   // nombres globales para que Color/Talla se vean desde el principio.
   if DetectarModoColumnasSku(Cfg) = mcsDesglose then
     MostrarColumnasAtributoGlobales;
+  RestaurarColumnasDinamicas(tvLineas, Cfg.Campos.AttrValor[1]);
   // El guardian de estado (PuedeEditar) se conserva: los modos no
   // enganchan OnEditing salvo tallas distribuido (aqui no aplica).
   tvLineas.OnEditing := tvLineasEditing;
@@ -1455,6 +1488,12 @@ begin
       dmmInventarios.cdsLineas.Edit;
     dmmInventarios.RellenarDatosSku(ASku, CantTeo, PMPAct);
     EscribirStockLinea(ASku, CantTeo, PMPAct);
+    // El primer código cuenta una unidad. El modo de entrada ya suma
+    // las siguientes al recuento existente del mismo SKU.
+    if Assigned(FLectorDocumento) and FLectorDocumento.Procesando and
+       (dmmInventarios.cdsLineas.State = dsInsert) then
+      dmmInventarios.cdsLineas.FieldByName(
+        'CANTIDAD_FISICA_INVLIN').AsCurrency := 1;
     dmmInventarios.AsegurarFechaRecuentoLinea;
   end;
 end;

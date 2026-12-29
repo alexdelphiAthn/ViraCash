@@ -16,6 +16,12 @@ uses
   Data.DB, DBAccess, inLibTraducciones, inLibPermisosIntf;
 
 resourcestring
+  SPermisoAlbaranDevolverSinOrigen =
+    'Albaranes de venta: devolver sin vincular una línea de venta';
+  SPermisoAlbaranDevolverFueraPlazo =
+    'Albaranes de venta: devolver ventas de hace más de 15 días';
+  SPermisoAlbaranDevolverExceso =
+    'Albaranes de venta: autorizar devoluciones por encima del saldo';
   SPermisoCancelarPendienteCompra =
     'Pedidos de compra: cancelar cantidades pendientes';
   SPermisoConsultarVentasOtrosDias = 'Consultar ventas de otros días (F10)';
@@ -134,10 +140,15 @@ var
   Lista: TList<TPermisoCodigo>;
   Consulta: TUniQuery;
   Permiso: TPermisoCodigo;
+  IncluidoSinOrigen, IncluidoFueraPlazo: Boolean;
+  IncluidoDevolverExceso: Boolean;
   IncluidoCancelarPendiente: Boolean;
   IncluidoConsultarOtrosDias: Boolean;
   IncluidoCambiarHoraCaja: Boolean;
 begin
+  IncluidoSinOrigen := False;
+  IncluidoFueraPlazo := False;
+  IncluidoDevolverExceso := False;
   IncluidoCancelarPendiente := False;
   IncluidoConsultarOtrosDias := False;
   IncluidoCambiarHoraCaja := False;
@@ -162,6 +173,23 @@ begin
           if SameText(Permiso.Codigo,
              PERMISO_PEDIDO_COMPRA_CANCELAR_PENDIENTE) then
             IncluidoCancelarPendiente := True;
+          if SameText(Permiso.Codigo,
+            PERMISO_ALBARAN_DEVOLVER_SIN_ORIGEN) then
+          begin
+            IncluidoSinOrigen := True;
+            Permiso.Descripcion := SPermisoAlbaranDevolverSinOrigen;
+          end;
+          if SameText(Permiso.Codigo,
+            PERMISO_ALBARAN_DEVOLVER_FUERA_PLAZO) then
+          begin
+            IncluidoFueraPlazo := True;
+            Permiso.Descripcion := SPermisoAlbaranDevolverFueraPlazo;
+          end;
+          if SameText(Permiso.Codigo, PERMISO_ALBARAN_DEVOLVER_EXCESO) then
+          begin
+            IncluidoDevolverExceso := True;
+            Permiso.Descripcion := SPermisoAlbaranDevolverExceso;
+          end;
           if SameText(Permiso.Codigo, PERMISO_CAJA_BUSCAR_OTROS_DIAS) then
           begin
             IncluidoConsultarOtrosDias := True;
@@ -178,6 +206,24 @@ begin
       finally
         FreeAndNil(Consulta);
       end;
+    end;
+    if not IncluidoSinOrigen then
+    begin
+      Permiso.Codigo := PERMISO_ALBARAN_DEVOLVER_SIN_ORIGEN;
+      Permiso.Descripcion := SPermisoAlbaranDevolverSinOrigen;
+      Lista.Add(Permiso);
+    end;
+    if not IncluidoFueraPlazo then
+    begin
+      Permiso.Codigo := PERMISO_ALBARAN_DEVOLVER_FUERA_PLAZO;
+      Permiso.Descripcion := SPermisoAlbaranDevolverFueraPlazo;
+      Lista.Add(Permiso);
+    end;
+    if not IncluidoDevolverExceso then
+    begin
+      Permiso.Codigo := PERMISO_ALBARAN_DEVOLVER_EXCESO;
+      Permiso.Descripcion := SPermisoAlbaranDevolverExceso;
+      Lista.Add(Permiso);
     end;
     if not IncluidoCancelarPendiente then
     begin

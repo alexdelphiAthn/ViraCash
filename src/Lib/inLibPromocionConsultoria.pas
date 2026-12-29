@@ -16,6 +16,7 @@ type
 
   TRestriccionValePromocion = record
     Familia, Articulos: string;
+    Porcentaje: Currency;
   end;
 
   TPromocionConsultoria = class(TComponent)
@@ -53,6 +54,7 @@ type
       APorcentaje: Currency; const AArticulos: string; AMasCaro: Boolean);
     procedure Parejas(APorcentaje: Currency; const AArticulos: string;
       AMasCaro: Boolean);
+    procedure ValeDescuento(const AFamilia: string; APorcentaje: Currency);
     procedure EmitirVales(const AFamilia: string; ACantidad: Integer);
     procedure EmitirValesArticulos(const AArticulos: string;
       ACantidad: Integer);
@@ -64,6 +66,12 @@ type
 
 procedure ProcesarPromocionConsultoria(const AProyecto: string;
   APromocion: TPromocionConsultoria; AEjecutar: Boolean);
+
+function ReglaCanje(const ARegla, AFamilia: string;
+  APorcentaje: Currency): string;
+function LeerCanje(const ARegla: string; var AFamilia: string): Currency;
+function ImporteCanje(APrecio, APorcentaje: Currency): Currency;
+function TextoCanje(const ANombre: string; APorcentaje: Currency): string;
 
 implementation
 
@@ -221,11 +229,99 @@ begin
     FVales[i] := ARestriccion;
 end;
 
+// Un vale por ticket con al menos una unidad del conjunto de origen.
+// La devolución vuelve a evaluar el mismo conjunto sobre lo conservado.
+procedure TPromocionConsultoria.ValeDescuento(const AFamilia: string;
+  APorcentaje: Currency);
+var
+  I: Integer;
+  R: TRestriccionValePromocion;
+begin
+  if (Trim(AFamilia) = '') or (Length(AFamilia) > 20) or
+    (APorcentaje <= 0) or (APorcentaje > 100) then
+    raise EValidacionBBDD.Create('Revisa la familia y el porcentaje.');
+  R := Default(TRestriccionValePromocion);
+  R.Familia := Trim(AFamilia);
+  R.Porcentaje := APorcentaje;
+  for I := 1 to NumeroLineas do
+    if EsElegible(I) and (Cantidad(I) >= 1) then
+    begin
+      Emitir(R, 1);
+      Break;
+    end;
+end;
+
+// La regla original queda congelada con cada vale. Una caja antigua solo
+// conoce los destinos del 100 %. Se dejan vacíos para el canje porcentual.
+function ReglaCanje(const ARegla, AFamilia: string;
+  APorcentaje: Currency): string;
+var
+  J: TJSONValue;
+begin
+  Result := ARegla;
+  if APorcentaje > 0 then
+  begin
+    J := TJSONObject.ParseJSONValue(ARegla);
+    try
+      if not (J is TJSONObject) or (AFamilia = '') or
+        (APorcentaje > 100) then
+        raise EValidacionBBDD.Create('Regla de canje no válida.');
+      TJSONObject(J).AddPair('familiaCanje', AFamilia);
+      TJSONObject(J).AddPair('porcentajeCanje',
+        TJSONNumber.Create(Double(APorcentaje)));
+      Result := J.ToJSON;
+    finally
+      J.Free;
+    end;
+  end;
+end;
+
+function LeerCanje(const ARegla: string; var AFamilia: string): Currency;
+var
+  J: TJSONValue;
+  Familia: string;
+begin
+  Result := 0;
+  if (AFamilia = '') and (ARegla <> '') then
+  begin
+    J := TJSONObject.ParseJSONValue(ARegla);
+    try
+      if (J is TJSONObject) and
+        TJSONObject(J).TryGetValue<string>('familiaCanje', Familia) then
+      begin
+        Result := TJSONObject(J).GetValue<Double>('porcentajeCanje', 0);
+        if (Familia = '') or (Result <= 0) or (Result > 100) then
+          raise EValidacionBBDD.Create('Revisa el vale porcentual.');
+        AFamilia := Familia;
+      end;
+    finally
+      J.Free;
+    end;
+  end;
+end;
+
+function ImporteCanje(APrecio, APorcentaje: Currency): Currency;
+begin
+  // Los vales originales bonifican una unidad completa.
+  if APorcentaje = 0 then
+    Result := RedondearDecimales(APrecio, 2)
+  else
+    Result := RedondearDecimales(APrecio * APorcentaje / 100, 2);
+end;
+
+function TextoCanje(const ANombre: string; APorcentaje: Currency): string;
+begin
+  Result := ANombre;
+  if APorcentaje > 0 then
+    Result := ANombre + ' · Descuento del ' + CurrToStr(APorcentaje) + ' %';
+end;
+
 procedure TPromocionConsultoria.EmitirVales(const AFamilia: string;
   ACantidad: Integer);
 var
   oRestriccion: TRestriccionValePromocion;
 begin
+  oRestriccion := Default(TRestriccionValePromocion);
   oRestriccion.Familia := Trim(AFamilia);
   if (oRestriccion.Familia = '') or (Length(oRestriccion.Familia) > 20) then
     raise EValidacionBBDD.Create(TextoConsultoria(
@@ -252,6 +348,7 @@ begin
     if oLista.Count = 0 then
       raise EValidacionBBDD.Create(TextoConsultoria(
         'Indique los artículos por los que se podrá canjear el vale.'));
+    oRestriccion := Default(TRestriccionValePromocion);
     oRestriccion.Articulos := oLista.CommaText;
     Emitir(oRestriccion, ACantidad);
   finally

@@ -275,7 +275,7 @@ uses
   cxDBLookupComboBox, dxCoreGraphics,
   inLibMsgComun,
   inLibAtributosPaleta, inLibMsgArticulos, inLibDevExp, inLibPestanasEje,
-  inLibGeneracionSkus;
+  inLibGeneracionSkus, inLibVariacionesRotulos;
 
 function EventosDataSetPivoteIguales(const AEventoUno,
   AEventoDos: TDataSetNotifyEvent): Boolean;
@@ -614,7 +614,6 @@ begin
     FColColor.Options.Editing := False;
     FColColor.DataBinding.ValueTypeClass := TcxStringValueType;
     FColPestana := FCfg.View.CreateColumn;
-    FColPestana.Caption := STextoCopaComun;
     FColPestana.DataBinding.FieldName := CAMPO_PESTANA_VISTA_PIVOTE;
     PrepararAnchoColumna(FColPestana, 75);
     FColPestana.Options.Editing := False;
@@ -1141,6 +1140,9 @@ end;
 
 procedure TPresentacionPivoteVenta.RefrescarPestanas;
 var
+  aNombres, aRotulos: TArray<string>;
+  aPosiciones: TArray<Integer>;
+  sRotulo: string;
   aValores: TArray<string>;
   aUnidades: TArray<Double>;
   iLinea: Integer;
@@ -1158,16 +1160,30 @@ begin
   end;
   aValores := nil;
   aUnidades := nil;
+  aNombres := nil;
+  aPosiciones := nil;
   for iLinea in FModelo.LineasVista do
     if (FModelo.BandaDesdeLinea(iLinea) = bpvPedida) and
        FModelo.Grupo(FModelo.ObtenerLineaBase(iLinea), oGrupo) then
     begin
+      if oGrupo.PestanaTexto <> '' then
+      begin
+        aNombres := aNombres + [oGrupo.PestanaNombre];
+        aPosiciones := aPosiciones + [1];
+      end;
       aValores := aValores + [oGrupo.PestanaTexto];
       aUnidades := aUnidades + [oGrupo.UdsGrupo];
     end;
   if FPestanas <> nil then
   begin
-    FPestanas.Mostrar(ModeloPestanasDeLineas('Copa', nil,
+    // FZ-ISSUE-2931. Una columna puede reunir varios tipos de variación.
+    aRotulos := ComponerRotulosEjesGlobales(aPosiciones, aNombres, 1);
+    if Length(aRotulos) > 0 then
+      sRotulo := aRotulos[0]
+    else
+      sRotulo := STextoCopaComun;
+    FColPestana.Caption := sRotulo;
+    FPestanas.Mostrar(ModeloPestanasDeLineas(sRotulo, nil,
       aValores, aUnidades));
     FColPestana.Visible := FPestanas.HayPestanas;
     FColPestana.VisibleForCustomization := FColPestana.Visible;

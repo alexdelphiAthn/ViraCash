@@ -77,7 +77,7 @@ type
     function AbarcaTodasLasEmpresas: Boolean; override;
     procedure DescribirSelecciones(
       AResumen: TResumenSeleccionesInforme); override;
-    procedure DoShow; override;
+    procedure InicializarFiltros; override;
     // Añade al detalle de la espera el artículo que se está volcando.
     function DetalleProgresoInforme: string; override;
   public
@@ -112,7 +112,7 @@ begin
              frArticulos];
 end;
 
-procedure TfrmPrintBalanceTallas.DoShow;
+procedure TfrmPrintBalanceTallas.InicializarFiltros;
 begin
   inherited;
   // El base ya ha creado las pestañas de filtro (incluida Fechas). Añadimos

@@ -103,12 +103,6 @@ begin
     'WHERE CODIGO_EMP_EMP = :pEMPRESA';
 end;
 
-function SqlExcluirLineasAnticipoArqueo: string;
-begin
-  Result := 'AND COALESCE(l.CODIGO_ART_FACLIN, '''') ' +
-    'NOT IN (''ACUENTA'', ''ANTICIPO'') ';
-end;
-
 function SqlContadores: string;
 begin
   Result :=

@@ -448,6 +448,7 @@ uses
   UniDataAplicacionArticuloCompra,
   inLibGridCantidad,
   inLibColumnasDocumento, UniDataColumnasDocumentoRepositorio,
+  UniDataImpuestosRepositorio,
   UniDataGen, inLibGestorGuardianBorradoMto,
   inLibBusquedasCompra,
   inLibValidacionDocumento, UniDataValidacionDocumentoRepositorio,
@@ -1157,11 +1158,15 @@ begin
      not (csDestroying in ComponentState) then
   begin
     if (pcAlbaran.ActivePage = tsTotales) and
-       dmmAlbaranesCompra.EsAlbaranReagp and
        (dmmAlbaranesCompra.unqryAlbaranesCompraLineas.State in dsEditModes)
     then
     begin
-      dmmAlbaranesCompra.PrevisualizarTotales(importesPrevios);
+      if dmmAlbaranesCompra.EsAlbaranReagp then
+        dmmAlbaranesCompra.PrevisualizarTotales(importesPrevios)
+      else
+        PrevisualizarTotalesCompra(importesPrevios,
+          dmmAlbaranesCompra.unqryTablaG,
+          dmmAlbaranesCompra.unqryAlbaranesCompraLineas, 'ALBC');
       dsImportes.DataSet := importesPrevios;
     end
     else
@@ -1921,7 +1926,10 @@ begin
       if (dmmAlbaranesCompra.unqryAlbaranesCompraLineas.State = dsInsert) and
          (ArticuloLineaActivaAlbaranCompra = '') then
         raise EValidacionRecogida.Create(SAvisoSkuLineaRecogida);
-    end;
+    end
+    else
+      DescartarAltaVaciaDocumento(tvLineasAlbaran,
+        dmmAlbaranesCompra.unqryAlbaranesCompraLineas, 'ALBCLIN');
     if Assigned(FPivote) and FPivote.Activo and not FPivote.Expandido then
       FPivote.PersistirCantidadesPendientes;
     inherited;
@@ -2392,6 +2400,7 @@ begin
     begin
       MostrarColumnasAtributoGlobalesAlbc;
       ReservarTitulosDesglose(tvLineasAlbaran, ScaleValue(24));
+      RestaurarColumnasDinamicas(tvLineasAlbaran, Cfg.Campos.AttrValor[1]);
     end;
   end;
   finally
@@ -2412,10 +2421,10 @@ end;
 
 procedure TfrmMtoAlbaranesCompra.MostrarColumnasAtributoGlobalesAlbc;
 begin
-  AplicarNombresAtributosGlobalesDocumento(tvLineasAlbaran,
+  RotularDesgloseDocumento(tvLineasAlbaran, 'CODIGO_ART_ALBCLIN',
+    FLookupAtributos,
     CrearColumnasDocumentoLecturas(
-      dmmAlbaranesCompra.unqryTablaG.Connection).
-        ListarNombresAtributosGlobales);
+      dmmAlbaranesCompra.unqryTablaG.Connection));
 end;
 
 procedure TfrmMtoAlbaranesCompra.ActualizarVisibilidadModeloProveedor;
@@ -3120,7 +3129,7 @@ begin
   inherited;
   if Assigned(dmmAlbaranesCompra) then
     BorrarLineaDocumento(dmmAlbaranesCompra.unqryAlbaranesCompraLineas,
-      FModoEntrada, SPreguntaEliminarLineaAlbaranCompra);
+      FModoEntrada, SPreguntaEliminarLineaAlbaranCompra, btnAnadirLineaClick);
 end;
 
 initialization

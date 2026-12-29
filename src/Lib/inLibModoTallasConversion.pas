@@ -135,7 +135,7 @@ begin
     FPersistencia.MoverCeldasALinea(ALinea.Numero, AMaestra)
   else if (AIdAv > 0) and (ALinea.Cantidad > 0) then
     FPersistencia.SumarEnCelda(AMaestra, AIdAv, ALinea.Cantidad,
-                               AAlmacenCelda);
+      AAlmacenCelda, ALinea.DatosOrigen);
   Registrar(Format('ModoTallas.Rederivar: BORRA linea=%d (dup de %d) ' +
     'art=%s clave=%s',
     [ALinea.Numero, AMaestra, ALinea.Articulo, AClave]));
@@ -171,7 +171,7 @@ begin
     FOnAtributosEscritos(AAtributos.Valores, AAtributos.Nombres);
   if (not bYaConvertida) and (AIdAv > 0) and (ALinea.Cantidad > 0) then
     FPersistencia.SumarEnCelda(ALinea.Numero, AIdAv, ALinea.Cantidad,
-                               AAlmacenCelda);
+      AAlmacenCelda, ALinea.DatosOrigen);
 end;
 
 procedure TRederivacionTallas.Ejecutar;
@@ -214,7 +214,12 @@ begin
           sClave := TModeloTallas.ClaveConsolidacion(FDistribuido,
             Linea.Articulo, sAlmLinea, Atributos.Valores,
             Linea.TienePrecio, Linea.Precio) + '|DTO' +
-            FloatToStr(Linea.PorcentajeDto, TFormatSettings.Invariant);
+            FloatToStr(Linea.PorcentajeDto, TFormatSettings.Invariant) +
+            Linea.ClaveGrupo;
+          // Sin celda de destino no se puede borrar una segunda línea.
+          if (idAv <= 0) and not FPersistencia.LineaTieneCeldas(
+            Linea.Numero) then
+            sClave := sClave + '|LINEA' + IntToStr(Linea.Numero);
           // Destino de las cantidades heredadas: en distribuido, el
           // almacen efectivo de la linea; si no, celda sin almacen.
           if FDistribuido then
@@ -281,8 +286,9 @@ end;
 procedure TDesmontajeTallas.ResolverTallaArticulo(
   var ADatos: TDatosLineaExpansion);
 var
-  iOrden: Integer;
+  i, iOrden: Integer;
   sNombre: string;
+  Partes: TArray<string>;
 begin
   if FOrdenTallaPorArticulo.TryGetValue(ADatos.Articulo, iOrden) then
   begin
@@ -298,6 +304,13 @@ begin
     FOrdenTallaPorArticulo.Add(ADatos.Articulo, iOrden);
     FNombreTallaPorArticulo.Add(ADatos.Articulo, sNombre);
   end;
+  Partes := FModelo.ValoresDeSku(ADatos.Articulo, ADatos.SkuOriginal);
+  ADatos.TallaOriginal := TModeloTallas.ValorTallaDePartes(Partes,
+    ADatos.OrdenTalla);
+  for i := 0 to High(Partes) do
+    if (i <> ADatos.OrdenTalla) and (i < 5) and
+       not SameText(Partes[i], ADatos.Valores[i + 1]) then
+      ADatos.TallaOriginal := '';
 end;
 
 procedure TDesmontajeTallas.AplicarCelda(const ACelda: TCeldaTallas;
@@ -307,8 +320,14 @@ var
 begin
   if ADatos.Encontrada then
   begin
-    sSku := TModeloTallas.ComponerSkuLinea(ADatos.Articulo,
-      ADatos.Valores, ADatos.OrdenTalla, ACelda.ValorTalla);
+    // FZ-ISSUE-2950. El rótulo «GRIS PERLA» no es el componente
+    // «GRIS-PERLA» del SKU. Conservar el código real de la misma talla.
+    if (ADatos.TallaOriginal <> '') and
+       SameText(ADatos.TallaOriginal, ACelda.ValorTalla) then
+      sSku := ADatos.SkuOriginal
+    else
+      sSku := TModeloTallas.ComponerSkuLinea(ADatos.Articulo,
+        ADatos.Valores, ADatos.OrdenTalla, ACelda.ValorTalla);
     if ACelda.Almacen <> '' then
       sAlmacen := ACelda.Almacen
     else

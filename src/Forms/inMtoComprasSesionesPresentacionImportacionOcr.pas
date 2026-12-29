@@ -24,6 +24,7 @@ uses
   cxGridDBTableView,
   inLibComprasSesionesIntf,
   inLibFotosSesion,
+  inLibPedidoOcr,
   UniDataComprasSesiones;
 
 type
@@ -58,6 +59,8 @@ type
     Fotos: Integer;
     Paginas: Integer;
     LineasSinCodigo: Integer;
+    FamiliasAplicadas: Integer;
+    FamiliasPendientes: Integer;
     Advertencias: string;
   end;
 
@@ -67,7 +70,8 @@ type
   public
     constructor Create(const AEntorno: TEntornoImportacionPedidoOcr);
     function Ejecutar(
-      const AFicheroJson: string): TResultadoImportacionPedidoOcr;
+      const APedido: TPedidoOcr;
+      const AFamilias: TArray<string> = nil): TResultadoImportacionPedidoOcr;
   end;
 
 function FormatearResultadoImportacionPedidoOcr(
@@ -79,7 +83,6 @@ uses
   System.Classes,
   System.IOUtils,
   Data.DB,
-  inLibPedidoOcr,
   inLibArchivosPedidoSesion,
   inLibComprasSesiones,
   inLibComprasSesionesCodigoArticulo,
@@ -97,6 +100,7 @@ type
     Tallas: TResolucionTallasPedidoOcr;
     LineaSesion: Integer;
     CodigoArticulo: string;
+    FamiliaPropuesta: string;
   end;
   TLineasPreparadasPedidoOcr = TArray<TLineaPreparadaPedidoOcr>;
 
@@ -112,6 +116,7 @@ type
     DirectorioJson: string;
     DirectorioFotos: string;
     LineasSinCodigo: Integer;
+    FamiliasAplicadas, FamiliasPendientes: Integer;
   end;
 
 function FormatearResultadoImportacionPedidoOcr(
@@ -260,10 +265,10 @@ end;
 
 procedure PrepararTrabajoPedidoOcr(
   const AEntorno: TEntornoImportacionPedidoOcr;
-  const AFicheroJson: string;
+  const APedido: TPedidoOcr;
   var ATrabajo: TTrabajoImportacionPedidoOcr);
 begin
-  ATrabajo.Pedido := TLectorPedidoOcr.Cargar(AFicheroJson);
+  ATrabajo.Pedido := APedido;
   ATrabajo.DirectorioJson := TPath.GetDirectoryName(
     ATrabajo.Pedido.FicheroJson);
   PrepararLineasPedidoOcr(AEntorno, ATrabajo);
@@ -336,7 +341,8 @@ procedure PersistirLineaPedidoOcr(
   ACatalogoColores: TCatalogoColoresPedidoOcr;
   var ALinea: TLineaPreparadaPedidoOcr;
   var ACeldas: TCeldasPedidoOcr;
-  var ALineasSinCodigo: Integer);
+  var ALineasSinCodigo: Integer;
+  var AFamiliasAplicadas, AFamiliasPendientes: Integer);
 var
   oResolucion: TResolverDuplicadoSesion;
 begin
@@ -351,8 +357,18 @@ begin
     if oResolucion.Encontrado then
       AEntorno.AplicarDuplicado(oResolucion)
     else
+    begin
       AEntorno.Datos.unqrySesionLin.FieldByName(
         'CODIGO_ART_TENTATIVO_SESLIN').AsString := '';
+      if (ALinea.FamiliaPropuesta <> '') and
+        (Trim(AEntorno.Datos.unqrySesionLin.FieldByName(
+          'CODIGO_FAM_SESLIN').AsString) = '') then
+      begin
+        AEntorno.Datos.unqrySesionLin.FieldByName(
+          'CODIGO_FAM_SESLIN').AsString := ALinea.FamiliaPropuesta;
+        Inc(AFamiliasAplicadas);
+      end;
+    end;
     AEntorno.Datos.unqrySesionLin.FieldByName(
       'REF_PRV_SESLIN').AsString := Copy(ALinea.Datos.Modelo, 1, 100);
     AEntorno.Datos.unqrySesionLin.FieldByName(
@@ -398,6 +414,9 @@ begin
       AEntorno.Usuario, ALinea.LineaSesion, ALinea.Datos,
       ALinea.Tallas);
     AEntorno.Datos.unqrySesionLin.Post;
+    if Trim(AEntorno.Datos.unqrySesionLin.FieldByName(
+      'CODIGO_FAM_SESLIN').AsString) = '' then
+      Inc(AFamiliasPendientes);
     AnadirCeldasPedidoOcr(ACeldas, ALinea);
   finally
     AEntorno.Datos.PermitirLineasSinCodigoArticulo := False;
@@ -424,7 +443,8 @@ begin
         ACatalogoColores,
         ATrabajo.Lineas[iLinea],
         ATrabajo.Celdas,
-        ATrabajo.LineasSinCodigo);
+        ATrabajo.LineasSinCodigo,
+        ATrabajo.FamiliasAplicadas, ATrabajo.FamiliasPendientes);
     TPersistenciaPedidoOcr.GuardarCeldas(
       AEntorno.Conexion,
       ATrabajo.Serie,
@@ -616,14 +636,23 @@ begin
 end;
 
 function TCoordinadorImportacionPedidoOcr.Ejecutar(
-  const AFicheroJson: string): TResultadoImportacionPedidoOcr;
+  const APedido: TPedidoOcr;
+  const AFamilias: TArray<string>): TResultadoImportacionPedidoOcr;
 var
   Trabajo: TTrabajoImportacionPedidoOcr;
+  I: Integer;
 begin
   Result := Default(TResultadoImportacionPedidoOcr);
   Trabajo := Default(TTrabajoImportacionPedidoOcr);
   ValidarSesionImportacionPedidoOcr(FEntorno, Trabajo);
-  PrepararTrabajoPedidoOcr(FEntorno, AFicheroJson, Trabajo);
+  PrepararTrabajoPedidoOcr(FEntorno, APedido, Trabajo);
+  if Length(AFamilias) > 0 then
+  begin
+    if Length(AFamilias) <> Length(Trabajo.Lineas) then
+      raise EArgumentException.Create('Revisa las líneas del pedido.');
+    for I := 0 to High(AFamilias) do
+      Trabajo.Lineas[I].FamiliaPropuesta := AFamilias[I];
+  end;
   if Trabajo.Pedido.RequiereRevision then
   begin
     Result.Advertencias :=
@@ -635,6 +664,8 @@ begin
   PersistirPedidoOcr(FEntorno, Trabajo);
   Result.Lineas := Length(Trabajo.Lineas);
   Result.LineasSinCodigo := Trabajo.LineasSinCodigo;
+  Result.FamiliasAplicadas := Trabajo.FamiliasAplicadas;
+  Result.FamiliasPendientes := Trabajo.FamiliasPendientes;
   GuardarComplementosPedidoOcr(FEntorno, Trabajo, Result);
 end;
 

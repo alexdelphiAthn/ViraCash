@@ -40,6 +40,7 @@ type
   end;
   // Celda de talla agrupada. Almacen '' fuera del formato distribuido.
   TCeldaTallas = record
+    DatosOrigen: TArray<Variant>;
     Linea: Integer;
     Almacen: string;
     IdAv: Integer;
@@ -53,6 +54,9 @@ type
     Numero: Integer;
     Encontrada: Boolean;
     Primera: Boolean;
+    ValoresGrupo: TArray<Variant>;
+    SkuOriginal: string;
+    TallaOriginal: string;
     Articulo: string;
     Descripcion: string;
     Almacen: string;
@@ -72,6 +76,7 @@ type
   end;
   // Lectura de la linea sobre la que trabaja la rederivacion.
   TLineaDocumentoTallas = record
+    DatosOrigen: TArray<Variant>;
     Numero: Integer;
     Articulo: string;
     Sku: string;
@@ -81,6 +86,7 @@ type
     TieneAlmacen: Boolean;
     TienePrecio: Boolean;
     TieneCantidad: Boolean;
+    ClaveGrupo: string;
     PorcentajeDto: Double;
   end;
   // Escritura de la linea maestra tras rederivarla.
@@ -123,6 +129,8 @@ type
     ConjuntoPivot: string;
     PrecioBase: string;
     CampoPorcentajeDto: string;
+    CamposGrupo: TArray<string>;
+    CamposPorTalla: TArray<string>;
     TotalUds: string;
     TotalLinea: string;
   end;
@@ -150,7 +158,7 @@ type
     ['{10CB888B-A7BF-4097-B060-64BD9444AFF9}']
     function LineaTieneCeldas(ALinea: Integer): Boolean;
     procedure SumarEnCelda(ALinea, AIdAv: Integer; ACantidad: Double;
-      const AAlmacen: string);
+      const AAlmacen: string; const ADatos: TArray<Variant> = nil);
     procedure MoverCeldasALinea(AOrigen, ADestino: Integer);
   end;
   IPersistenciaDesmontajeTallas = interface
@@ -167,7 +175,7 @@ type
     ['{4FC41EBE-080E-488A-9EB4-0AFDAD21C1D1}']
     function ConsultarTotalesPorLinea: TArray<TTotalLineaTallas>;
     procedure SumarEnCelda(ALinea, AIdAv: Integer; ACantidad: Double;
-      const AAlmacen: string);
+      const AAlmacen: string; const ADatos: TArray<Variant> = nil);
     function MigrarCeldasFormato(ADistribuido: Boolean;
       const AAlmacenDefecto: string): Integer;
     function EnTransaccion: Boolean;
@@ -282,6 +290,7 @@ type
     CampoFilaCel: string;
     CampoAvPivotCel: string;
     CampoCantidadCel: string;
+    CamposPorTallaCel: TArray<string>;
     CampoAlmacenCel: string;
     CamposDocExtraCel: TArray<string>;
     IdFilaFijo: Integer;

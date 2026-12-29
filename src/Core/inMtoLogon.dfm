@@ -65,7 +65,10 @@ object frmLogon: TfrmLogon
         Top = 79
         Properties.EchoMode = eemPassword
         Properties.PasswordChar = '*'
+        Properties.ShowPasswordRevealButton = True
         TabOrder = 1
+        OnExit = OcultarContrasena
+        OnMouseUp = SoltarOjoContrasena
         Width = 312
       end
       object chkRememberUser: TCheckBox

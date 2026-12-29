@@ -26,7 +26,7 @@ uses
   inLibPresta, frCoreClasses,
   inLibArticulosValidadorIntf,
   UniDataArticulosValidadorRepositorio,
-  inLibVentasPantallaCrearAlbaran, inLibLotesVisualIntf,
+  inLibVentasPantallaCrearAlbaran, inLibLotesVisualIntf, inLibLogIntf,
   inLibDireccionesCliente;
 
 type
@@ -206,6 +206,11 @@ type
     function ConexionEscritura: TUniConnection;
   end;
 
+procedure CrearAlbaranParcialPedido(AConexion: TUniConnection;
+  var AContexto: TContextoCreacionAlbaranPedido;
+  ACantidades: TList<TPair<string, Currency>>; const AEmpresa,
+  ACliente: string; const ALog: IRegistroLog);
+
 implementation
 
 uses
@@ -222,7 +227,8 @@ uses
   inLibData, UniDataAlmacenesEmpresaRepositorio,
   inLibMsgArticulos, inLibMsgVentas, inLibErroresBBDD,
   UniDataNumeracionDocumentos,
-  inLibDocumento, inLibDocumentoIntf, inLibLogIntf,
+  inLibDocumento, inLibDocumentoIntf, UniDataAlbaranesVentaMovimientos,
+  inLibAlbaranesVentaPresentacionMovimientos,
   inLibPedidosVentaPresentacionReglas,
   UniDataPedidosPrestaShopEscrituras,
   UniDataPedidosVentaFlujoEdicion, UniDataClientesRepositorio,
@@ -498,6 +504,83 @@ begin
     AContexto.SeriePedido;
   AProcedimiento.ParamByName('p_USUARIO').AsString := AContexto.Usuario;
   AProcedimiento.ExecProc;
+end;
+
+// El llamante bloquea las existencias y confirma el lote completo.
+// Usa la misma copia de líneas, entregas, descuentos, lotes y movimientos
+// que el botón Crear albarán de Pedidos. No necesita una ficha activa.
+procedure CrearAlbaranParcialPedido(AConexion: TUniConnection;
+  var AContexto: TContextoCreacionAlbaranPedido;
+  ACantidades: TList<TPair<string, Currency>>; const AEmpresa,
+  ACliente: string; const ALog: IRegistroLog);
+var
+  Objetivos: TArray<TPair<string, Currency>>;
+  Inicio, Linea, Fin, Movimiento: TUniStoredProc;
+  Doc: TDocumentoMovimientosAlbaranVenta;
+  Estrategia: IEstrategiaDocumento;
+  Operacion: IOperacionMovimientosAlbaranVenta;
+  Q: TUniQuery;
+
+  function Procedimiento(const ANombre: string): TUniStoredProc;
+  begin
+    Result := TUniStoredProc.Create(Q);
+    Result.Connection := AConexion;
+    Result.StoredProcName := ANombre;
+  end;
+
+begin
+  if not AConexion.InTransaction or (ACantidades.Count = 0) then
+    raise EArgumentException.Create('Revisa la entrega del pedido.');
+  BloquearPedidoParaAlbaran(AConexion, AContexto);
+  Objetivos := CalcularObjetivosAlbaranPedido(AConexion, AContexto,
+    ACantidades);
+  Q := TUniQuery.Create(nil);
+  try
+    Q.Connection := AConexion;
+    Inicio := Procedimiento('PRC_PED_CREAR_ALBARAN_INICIO_OPCIONES');
+    Linea := Procedimiento('PRC_PED_CREAR_ALBARAN_LINEA');
+    Fin := Procedimiento('PRC_PED_CREAR_ALBARAN_FIN');
+    Movimiento := Procedimiento('PRC_FZA_MOVIMIENTOS_ALMACEN_INSERT');
+    EjecutarInicioAlbaranPedido(Inicio, AContexto);
+    EjecutarLineasAlbaranPedido(Linea, AContexto, Objetivos);
+    if ContarLineasAlbaranPedido(AConexion, AContexto) <>
+      Length(Objetivos) then
+      raise EArgumentException.Create('Las líneas del pedido han cambiado.');
+    Doc := Default(TDocumentoMovimientosAlbaranVenta);
+    Doc.Serie := AContexto.SerieAlbaran;
+    Doc.Numero := AContexto.NumeroAlbaran;
+    RepartirLotesAlbaranPedido(AConexion, Doc.Serie, Doc.Numero, '', nil);
+    EjecutarFinAlbaranPedido(Fin, AContexto);
+    CopiarDescuentosPedidoAlbaran(AConexion, Doc.Serie, Doc.Numero, '');
+    Q.SQL.Text := 'SELECT CODIGO_EMP_ALB, CODIGO_CLI_ALB, CODIGO_ALM_ALB,' +
+      ' COALESCE(INSTANTE_MOVIMIENTO_ALB, FECHA_ALB) ' +
+      'FROM fza_albaranes WHERE SERIE_ALB=:s AND NUMERO_ALB=:n';
+    Q.ParamByName('s').AsString := Doc.Serie;
+    Q.ParamByName('n').AsString := Doc.Numero;
+    Q.Open;
+    if Q.IsEmpty or (Q.Fields[0].AsString <> AEmpresa) or
+      (Q.Fields[1].AsString <> ACliente) or
+      (Q.Fields[2].AsString <> AContexto.CodigoAlmacen) then
+      raise EArgumentException.Create('Revisa la cabecera del albarán.');
+    Doc.Empresa := AEmpresa;
+    Doc.Cliente := ACliente;
+    Doc.Almacen := AContexto.CodigoAlmacen;
+    Doc.Usuario := AContexto.Usuario;
+    Doc.InstanteMovimiento := Q.Fields[3].AsDateTime;
+    Q.Close;
+    Estrategia := CrearEstrategiaDocumento(
+      CrearConfiguracionDocumento(tdAlbaran, sdVenta));
+    Doc.TipoDocumento := Estrategia.TipoDocumentoMovimientoStock;
+    Doc.TipoMovimiento := Estrategia.TipoMovimientoStock;
+    Operacion := CrearOperacionMovimientosAlbaranVenta(
+      CrearPersistenciaMovimientosAlbaranVentaUniDAC(AConexion,
+        Movimiento, ALog),
+      CrearUnidadTrabajoMovimientosAlbaranVentaUniDAC(AConexion));
+    Operacion.GenerarFaltantes(Doc);
+  finally
+    Operacion := nil;
+    Q.Free;
+  end;
 end;
 
 { TdmPedidos }
@@ -820,7 +903,7 @@ begin
     if Trim(UbicacionSesion.Empresa) <> '' then
       BuscarEmpresa(UbicacionSesion.Empresa);
   if FindField('CODIGO_ALM_PED') <> nil then
-    FieldByName('CODIGO_ALM_PED').AsString := UbicacionSesion.Almacen;
+    FieldByName('CODIGO_ALM_PED').AsString := AlmacenAltaDocumento;
   RefrescarAlmacenes(
     DataSet.FieldByName('CODIGO_EMP_PED').AsString);
 end;

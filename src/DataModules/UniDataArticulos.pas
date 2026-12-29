@@ -180,7 +180,8 @@ type
                              aPrecioField, aFechaField: TField);
     procedure EliminarDatosSku(const aSku: string);
     procedure ReconstruirColumnasStock(AVista: TcxGridDBTableView);
-    procedure AplicarAnchosColumnasStock(AVista: TcxGridDBTableView);
+    procedure AplicarAnchosColumnasStock(AVista: TcxGridDBTableView;
+      const ACodigoArticulo: string);
     procedure AplicarDecimalesStock(const ATipoCantidad: string);
     procedure ConfigurarFiltroStock(AVista: TcxGridDBTableView);
     function PrepararClaveTarifa: Integer;
@@ -1243,7 +1244,7 @@ begin
 end;
 
 procedure TdmArticulos.AplicarAnchosColumnasStock(
-  AVista: TcxGridDBTableView);
+  AVista: TcxGridDBTableView; const ACodigoArticulo: string);
 const
   ANCHO_ALMACEN = 180;
   ANCHO_COLOR = 90;
@@ -1277,8 +1278,9 @@ begin
     else if SameText(NombreCampo, 'Color') then
     begin
       // Color es el nombre interno del eje de filas del pivote.
-      Rotulo := RotuloEjeArticulo(ConexionPrincipal,
-        unqryTablaG.FieldByName('CODIGO_ART_ART').AsString, 'F', '');
+      // Tarifas consulta el stock sin abrir la ficha de Artículos.
+      Rotulo := RotuloEjeArticulo(ConexionPrincipal, ACodigoArticulo,
+        'F', '');
       if SameText(Rotulo, 'Color') then
         Rotulo := SCaptionColColor;
       Columna.Visible := Rotulo <> '';
@@ -1437,7 +1439,7 @@ begin
       if unqryStockArticulos.Active and
          (tvArticulosStock.ColumnCount > 0) then
       begin
-        AplicarAnchosColumnasStock(tvArticulosStock);
+        AplicarAnchosColumnasStock(tvArticulosStock, ACodigoArticulo);
         AplicarDecimalesStock(ATipoCantidad);
         ConfigurarFiltroStock(tvArticulosStock);
       end;

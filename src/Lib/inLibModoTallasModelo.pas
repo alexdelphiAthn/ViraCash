@@ -100,7 +100,7 @@ type
 implementation
 
 uses
-  inLibMsgArticulos, inLibLineaSku;
+  inLibMsgArticulos, inLibLineaSku, inLibGeneracionSkus;
 
 constructor TModeloTallas.Create(
   const ALookup: IArticulosAtributosLookup;
@@ -139,9 +139,9 @@ begin
   for i := 1 to 5 do
   begin
     if (i - 1) = AOrdTalla then
-      Result := Result + '/' + ATalla
+      Result := Result + '/' + NormalizarValorCodigoSku(ATalla)
     else if AVal[i] <> '' then
-      Result := Result + '/' + AVal[i];
+      Result := Result + '/' + NormalizarValorCodigoSku(AVal[i]);
   end;
 end;
 

@@ -673,6 +673,7 @@ type
     dmmFacturas : TdmFacturas;
     procedure PestanaActivada; override;
     function CancelarEdicionConEscape: Boolean; override;
+    procedure ActualizarPrendasTrasCancelar; override;
     constructor Create(
       AOwner: TComponent;
       const AContexto: TContextoAutorizacionPantalla;
@@ -1462,10 +1463,10 @@ begin
     begin
       AFormulario.tsLineasFactura.Caption :=
         SCaptionTabLineasBorradorDesglose;
-      AplicarNombresAtributosGlobalesDocumento(
-        AFormulario.tvLineasFactura,
-        AFormulario.FDependenciasInyeccion.Lineas.AtributosGlobales.
-          ListarNombresAtributosGlobales);
+      RotularDesgloseDocumento(AFormulario.tvLineasFactura,
+        'CODIGO_ART_FACLIN',
+        AFormulario.FDependenciasInyeccion.Lineas.Articulos.Atributos,
+        AFormulario.FDependenciasInyeccion.Lineas.AtributosGlobales);
     end;
   end;
   AFormulario.AplicarTituloLineasEmision;
@@ -1739,16 +1740,23 @@ begin
       cxgrdLineasFactura.SetFocus;
     // Graba antes la línea en edición. Así el texto de la celda no se
     // arrastra a la siguiente línea (FZ-ISSUE-743).
-    ConfirmarLineaDocumento(tvLineasFactura);
+    ConfirmarLineaDocumento(tvLineasFactura,
+      dmmFacturas.ValidarDescarteLineaSinArticulo);
     AnadirLineaDocumento(dmmFacturas.unqryLinFac, FModoEntrada);
   end;
+end;
+
+procedure TfrmMtoFacturasBase.ActualizarPrendasTrasCancelar;
+begin
+  if Assigned(FPresentadorLineas) then
+    FPresentadorLineas.ActualizarTotalPrendas;
 end;
 
 procedure TfrmMtoFacturasBase.btnBorrarLineaClick(Sender: TObject);
 begin
   inherited;
   BorrarLineaDocumento(dmmFacturas.unqryLinFac, FModoEntrada,
-    SPreguntaEliminarLineaAlbaranVenta);
+    SPreguntaEliminarLineaAlbaranVenta, btnAnadirLineaClick);
 end;
 
 procedure TfrmMtoFacturasBase.btnCalculatorClick(Sender: TObject);
@@ -3026,6 +3034,8 @@ procedure TfrmMtoFacturasBase.sbGrabarClick(Sender: TObject);
 var
   sLineasSinSku: string;
 begin
+  DescartarAltaVaciaDocumento(tvLineasFactura,
+    dmmFacturas.unqryLinFac, 'FACLIN');
   // Aviso: lineas con articulo con variaciones y sin SKU asignado
   // (no mueven stock).
   sLineasSinSku := LineasSinSkuRequerido(
@@ -3227,7 +3237,8 @@ begin
     FDependencias.ModoEntrada,
     procedure
     begin
-      ConfirmarLineaDocumento(tvLineasFactura);
+      ConfirmarLineaDocumento(tvLineasFactura,
+        dmmFacturas.ValidarDescarteLineaSinArticulo);
     end);
   inherited;
 end;
@@ -3239,6 +3250,9 @@ var
 begin
   // FZ-ISSUE-2697: ocultar el editor por sí solo deja la fila 0000.
   Result := DescartarAltaTallasDocumento(cxgrdLineasFactura, FModoEntrada);
+  if not Result and Assigned(dmmFacturas) then
+    Result := DescartarFilaSinArticuloConEscape(cxgrdLineasFactura,
+      tvLineasFactura, dmmFacturas.unqryLinFac);
   Control := Screen.ActiveControl;
   if not Result and Assigned(Control) and Assigned(cxgrdLineasFactura) and
      ((Control = cxgrdLineasFactura) or
@@ -3301,6 +3315,9 @@ begin
         Result := Assigned(FPresentadorLineas) and
           FPresentadorLineas.AplicarEntradaLectura(ACodigo);
     end;
+  // El cálculo de totales graba la línea. El lote ya debe estar asignado
+  // para que BeforePost no solicite por segunda vez el mismo reparto.
+  Contexto.LoteAntesDeResolver := True;
   // F-LOTEC-016: cada lote o serie en su línea (sin acumular).
   Contexto.ResolverLinea :=
     function(const ACodigo: string): Boolean
@@ -3416,6 +3433,7 @@ begin
     dmmFacturas.dsLinFacStateChange(dmmFacturas.dsLinFac);
     // Al final: hasta aquí cambian los títulos y se añaden columnas.
     AjustarColumnasATitulo;
+    RestaurarColumnasDinamicas(tvLineasFactura, Cfg.Campos.AttrValor[1]);
     if oErrorAtributos <> nil then
       raise oErrorAtributos;
   end;
@@ -3448,7 +3466,8 @@ begin
       ActivacionVisualReposicion(ConexionPrincipal, ParametrosApp),
       procedure
       begin
-        dmmFacturas.ElegirLoteLinea;
+        if dmmFacturas.ElegirLoteLinea and Assigned(FLectorDocumento) then
+          FLectorDocumento.PrepararLecturaTrasLote;
       end);
 end;
 

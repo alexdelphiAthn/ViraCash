@@ -84,10 +84,11 @@ type
     // FZ-ISSUE-430: lineas cuya edicion sin grabar se descarta con
     // «Cancelar» y con Esc. Nil: el documento no participa.
     function LineasCancelables: TDataSet; virtual;
+    procedure ActualizarPrendasTrasCancelar; virtual;
     // Como CerrarLineaAlSalirRejilla, pero el aviso de una linea que no
     // se puede grabar no sale dentro del cambio de foco (FZ-ISSUE-430).
     procedure CerrarLineaAlSalirSinAviso(ALineas: TDataSet;
-      const ACampos: array of string);
+      ABotonBorrar: TcxButton; const ACampos: array of string);
     procedure LimpiarAvisoLineaRechazada;
     // Las líneas necesitan el número de la cabecera: un alta se graba al
     // empezar la primera. Si al dejar el documento no tiene ninguna, se
@@ -328,9 +329,13 @@ begin
 end;
 
 procedure TfrmMtoDocumento.CerrarLineaAlSalirSinAviso(ALineas: TDataSet;
-  const ACampos: array of string);
+  ABotonBorrar: TcxButton; const ACampos: array of string);
 begin
-  if PuedePublicarLineaAlSalir then
+  // FZ-ISSUE-2920. Borrar decide sobre el alta seleccionada. Cancelarla
+  // al cambiar el foco situaría el clic sobre el último artículo real.
+  if PuedePublicarLineaAlSalir and
+     not ((Screen.ActiveControl = ABotonBorrar) and
+          (ALineas.State = dsInsert)) then
   begin
     try
       CerrarLineaAlSalirRejilla(ALineas, ACampos);
@@ -447,6 +452,10 @@ begin
     OfrecerEliminarSinLineas(True);
 end;
 
+procedure TfrmMtoDocumento.ActualizarPrendasTrasCancelar;
+begin
+end;
+
 procedure TfrmMtoDocumento.btnCancelarClick(Sender: TObject);
 var
   oLineas: TDataSet;
@@ -460,6 +469,8 @@ begin
   oLineas := LineasCancelables;
   if Assigned(oLineas) then
     ResincronizarVistaLineas(oLineas);
+  // CancelUpdates no dispara AfterPost ni AfterDelete.
+  ActualizarPrendasTrasCancelar;
 end;
 
 // Esc: primero descarta la linea a medias; solo si no habia nada que

@@ -17,10 +17,15 @@ unit inLibVentasImpuestos;
 interface
 
 uses
-  System.SysUtils, Data.DB, inLibImpuestosLecturasIntf, inLibParametrosIntf;
+  System.SysUtils, Data.DB, inLibImpuestosLecturasIntf, inLibParametrosIntf,
+  inLibArticulosResolverIntf;
 
 function TarifaInicialVentaMayor(const AApp: IParametrosAplicacion;
   ATarifas: TDataSet; const ARespaldo: string): string;
+
+procedure AplicarPrecioTarifaVenta(ALinea: TDataSet;
+  const ASufijo: string; const APrecio: TArticuloPrecio;
+  AIncluyeImpuestos, ARequiereSku: Boolean);
 
 procedure AplicarPorcentajesIvaVenta(
   const ALecturas: ILecturasImpuestos;
@@ -554,6 +559,40 @@ begin
      SameText(AField.FieldName,
        'PRECIO_VENTA_CIVA_ARTICULO_' + ASufijoLinea) or
      SameText(AField.FieldName, 'ESIMP_INCL_TARIFA_' + ASufijoLinea));
+end;
+
+procedure AplicarPrecioTarifaVenta(ALinea: TDataSet;
+  const ASufijo: string; const APrecio: TArticuloPrecio;
+  AIncluyeImpuestos, ARequiereSku: Boolean);
+var
+  Precio: TArticuloPrecio;
+  Maestro, Complementario: string;
+begin
+  if ARequiereSku then
+    Precio := Default(TArticuloPrecio)
+  else
+    Precio := APrecio;
+  if AIncluyeImpuestos then
+  begin
+    ALinea.FieldByName('ESIMP_INCL_TARIFA_' + ASufijo).AsString := 'S';
+    Maestro := 'PRECIO_VENTA_CIVA_ARTICULO_' + ASufijo;
+    Complementario := 'PRECIO_VENTA_SIVA_ARTICULO_' + ASufijo;
+  end
+  else
+  begin
+    ALinea.FieldByName('ESIMP_INCL_TARIFA_' + ASufijo).AsString := 'N';
+    Maestro := 'PRECIO_VENTA_SIVA_ARTICULO_' + ASufijo;
+    Complementario := 'PRECIO_VENTA_CIVA_ARTICULO_' + ASufijo;
+  end;
+  // Los cambios de descuento recalculan el neto. Escribir el precio
+  // maestro al final conserva el importe exacto de la tarifa.
+  ALinea.FieldByName('PRECIO_SALIDA_' + ASufijo).AsFloat :=
+    Precio.PrecioSalida;
+  ALinea.FieldByName('PORCENTAJE_DTO_' + ASufijo).AsFloat :=
+    Precio.PorcentajeDto;
+  ALinea.FieldByName('PRECIO_DTO_' + ASufijo).AsFloat := Precio.PrecioDto;
+  ALinea.FieldByName(Complementario).AsFloat := 0;
+  ALinea.FieldByName(Maestro).AsFloat := Precio.PrecioFinal;
 end;
 
 procedure SincronizarOrigenDescuentoVenta(AField: TField;

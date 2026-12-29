@@ -425,7 +425,7 @@ uses
      inLibCajaRectificacion, UniDataCarnetCliente,
      inLibFacturas,
      inLibVerifactu,
-     inLibVerifactuCola,
+     inLibVerifactuCola, inLibVerifactuColaIntf,
      inLibFaseCobroCalculo,
      inLibEmisionFiscalIntf,
      inLibEmisionFiscal,
@@ -518,6 +518,7 @@ type
     FValeGenerado: string;
     FConceptoOperacion: string;
     FTipoRectificativaFiscal: string;
+    FAnticipos: TArray<TOrigenRectificativa>;
     FRequiereFactura: Boolean;
     FGenerarMovimientos: Boolean;
     FPersistencia: TPersistenciaCierreVentaCajaUniDAC;
@@ -551,6 +552,7 @@ type
     procedure AjustarCobroParcial;
     procedure IniciarTransaccion;
     function ObtenerNumeroFactura: string;
+    procedure PrepararAbonoApartado;
     procedure CrearFacturaSiProcede;
     procedure InsertarLineaAnticipo(
       const ALinea: TDatosLineaFactura;
@@ -2436,10 +2438,101 @@ begin
   end;
 end;
 
+procedure TGrabacionFacturaCaja.PrepararAbonoApartado;
+const
+  Tipos: array[0..3] of string = ('N', 'R', 'S', 'E');
+type
+  TArrayBasesApartado = array[0..3] of Currency;
+var
+  Bases, Cuotas: TArrayBasesApartado;
+  Total, Importe, Aplicado, Base, Cuota: Currency;
+  Completo: Boolean;
+  I: Integer;
+  Factura: TOrigenRectificativa;
+  Cabecera: TDataSet;
+begin
+  // Una devolución parcial mantiene el cálculo de las líneas devueltas.
+  // Al anular la compra entera hay que invertir los redondeos originales
+  // de cada factura, sin calcular otra vez el IVA del importe conjunto.
+  FAnticipos := nil;
+  FPersistencia.ConsultarOrigenesApartado(FQuery, FEmpresaEmisora,
+    FSerieRectificada, FNumeroRectificado);
+  try
+    Total := 0;
+    Bases := Default(TArrayBasesApartado);
+    Cuotas := Default(TArrayBasesApartado);
+    Completo := not FQuery.IsEmpty and
+      (FQuery.FieldByName('APLICADO').AsCurrency = 0);
+    while Completo and not FQuery.Eof do
+    begin
+      Aplicado := FQuery.FieldByName('APLICADO').AsCurrency;
+      Importe := FQuery.FieldByName('TOTAL_LIQUIDO_FAC').AsCurrency;
+      Completo := not EsFaseFacturaAnulada(
+        FQuery.FieldByName('FASE_FAC').AsString) and
+        (Trim(FQuery.FieldByName('SERIE_FAC_ABONO_FAC').AsString) = '');
+      if Aplicado > 0 then
+      begin
+        Completo := Completo and (Importe = Aplicado);
+        Factura.Serie := FQuery.FieldByName('SERIE_FAC').AsString;
+        Factura.Numero := FQuery.FieldByName('NUMERO_FAC').AsString;
+        FAnticipos := FAnticipos + [Factura];
+      end;
+      Total := Total - Importe;
+      for I := Low(Tipos) to High(Tipos) do
+      begin
+        Bases[I] := Bases[I] - FQuery.FieldByName(
+          'TOTAL_BASEI_IVA' + Tipos[I] + '_FAC').AsCurrency;
+        Cuotas[I] := Cuotas[I] - FQuery.FieldByName(
+          'TOTAL_IVA' + Tipos[I] + '_FAC').AsCurrency;
+      end;
+      FQuery.Next;
+    end;
+  finally
+    FQuery.Close;
+  end;
+  Completo := Completo and (Length(FAnticipos) > 0) and
+    (Total = FCabecera.TotalLiquido);
+  if Completo then
+  begin
+    Cabecera := FDatosCobro.TotalesFactura.Cabecera;
+    Base := 0;
+    Cuota := 0;
+    for I := Low(Tipos) to High(Tipos) do
+    begin
+      Base := Base + Bases[I];
+      Cuota := Cuota + Cuotas[I];
+    end;
+    // No variar el importe a reembolsar ni los recargos o retenciones.
+    if Base + Cuota = FCabecera.TotalBases + FCabecera.TotalImpuestos then
+    begin
+      Cabecera.Edit;
+      for I := Low(Tipos) to High(Tipos) do
+      begin
+        Cabecera.FieldByName('TOTAL_BASEI_IVA' + Tipos[I] + '_FAC').
+          AsCurrency := Bases[I];
+        Cabecera.FieldByName('TOTAL_IVA' + Tipos[I] + '_FAC').
+          AsCurrency := Cuotas[I];
+      end;
+      Cabecera.FieldByName('TOTAL_BASES_FAC').AsCurrency := Base;
+      Cabecera.FieldByName('TOTAL_IMPUESTOS_FAC').AsCurrency := Cuota;
+      Cabecera.Post;
+      FCabecera := LeerCabecera(Cabecera);
+      if FFechaFactura > 0 then
+        FCabecera.Fecha := FFechaFactura;
+    end;
+  end
+  else
+    FAnticipos := nil;
+end;
+
 procedure TGrabacionFacturaCaja.CrearFacturaSiProcede;
 begin
   if FRequiereFactura then
   begin
+    if (FTipoRectificativa = trcDiferencias) and
+       (FCabecera.TotalLiquido < 0) and
+       EsDevolucionExclusivaCaja(FDataModule.cdsLineas) then
+      PrepararAbonoApartado;
     FNumeroOperacionAuxiliar := FNumeroOperacion;
     if not SameText(FEmpresaEmisora, FEmpresa) then
     begin
@@ -3036,6 +3129,7 @@ end;
 
 procedure TGrabacionFacturaCaja.RegistrarFiscalmente;
 var
+  Vinculo: TSolicitudVinculoRectificativa;
   Solicitud: TSolicitudEmisionFiscal;
 begin
   if FRequiereFactura then
@@ -3048,16 +3142,21 @@ begin
          (Trim(FNumeroRectificado) = '') then
         raise Exception.Create(
           SErrorFacturaRectificativaCajaSinOriginal);
-      TVerifactuCola.EncolarRectificativa(
-        FDataModule.FParametrosApp,
+      Vinculo := Default(TSolicitudVinculoRectificativa);
+      Vinculo.Usuario := FDataModule.IdentidadSesion.Usuario;
+      Vinculo.SerieOriginal := FSerieRectificada;
+      Vinculo.NumeroOriginal := FNumeroRectificado;
+      Vinculo.Anticipos := FAnticipos;
+      Vinculo.SerieRectificativa := FSerieGenerada;
+      Vinculo.NumeroRectificativa := FNumeroFactura;
+      Vinculo.TipoRectificativa := FTipoRectificativaFiscal;
+      Vinculo.ReemplazarMovimientosOriginales :=
+        FTratamientoMovimientos = tmrReemplazarOriginales;
+      Vinculo.EmitirAhora := True;
+      TVerifactuCola.VincularRectificativa(FDataModule.FParametrosApp,
         FDataModule.FParametrosCaja,
         CrearServicioVerifactuColaUniDAC(FDataModule.FConexion),
-        FServicioEmisionFiscal,
-        FDataModule.IdentidadSesion.Usuario,
-        FSerieRectificada, FNumeroRectificado,
-        FSerieGenerada, FNumeroFactura,
-        FTipoRectificativaFiscal,
-        FTratamientoMovimientos = tmrReemplazarOriginales);
+        FServicioEmisionFiscal, Vinculo);
     end
     else
     begin
@@ -3501,7 +3600,7 @@ begin
     begin
       FDataModule.FRegistroLog.RegistrarError(
         'Fallo al revertir la venta: ' + ErrorRollback.Message);
-      raise EGrabacionVentaCaja.Create(
+      raise EConfirmacionInciertaCaja.Create(
         SErrorConfirmacionVentaCaja, False);
     end;
   end;

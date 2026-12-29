@@ -63,6 +63,7 @@ type
     ColorTexto  : string;
     ColorCodigo : string;
     PestanaTexto: string;
+    PestanaNombre: string;
     SkuPrefijo  : string;
     // SKU de la línea que abrió el grupo: de él sale la copa (pestañas)
     // con la que se resuelven y crean los SKU de sus celdas.
@@ -430,6 +431,7 @@ begin
       oGrupo.ColorTexto := ADatos.Info.ColorTexto;
       oGrupo.ColorCodigo := ADatos.Info.ColorCodigo;
       oGrupo.PestanaTexto := ADatos.Info.PestanaTexto;
+      oGrupo.PestanaNombre := ADatos.Info.PestanaNombre;
       sPrefijo := PrefijoSkuTallaPivoteVenta(ADatos.Sku);
       if sPrefijo = '' then
         sPrefijo := ADatos.Articulo;

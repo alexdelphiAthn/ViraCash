@@ -1067,7 +1067,7 @@ end;
 
 procedure TdmAlbaranesCompra.unqryTablaGAfterInsert(DataSet: TDataSet);
 var
-  Empresa: string;
+  Empresa, sAlmacenAlta: string;
   function FieldByName(const ANombre: string): TField;
   begin
     Result := unqryTablaG.FieldByName(ANombre);
@@ -1088,7 +1088,8 @@ begin
     Empresa := Trim(UbicacionSesion.Empresa);
     if Empresa = '' then
       Empresa := '0';
-    ProponerSerieAlta(Empresa, UbicacionSesion.Almacen);
+    sAlmacenAlta := AlmacenAltaDocumento;
+    ProponerSerieAlta(Empresa, sAlmacenAlta);
     // UniDAC no recarga el detalle mientras el maestro esta en dsInsert.
     // Reabrirlo con numero 0 evita mostrar las lineas del albaran anterior.
     if unqryAlbaranesCompraLineas.Active then
@@ -1105,7 +1106,7 @@ begin
     if Trim(UbicacionSesion.Empresa) <> '' then
       BuscarEmpresa(UbicacionSesion.Empresa);
     if FindField('CODIGO_ALM_ALBC') <> nil then
-      FieldByName('CODIGO_ALM_ALBC').AsString := UbicacionSesion.Almacen;
+      FieldByName('CODIGO_ALM_ALBC').AsString := sAlmacenAlta;
     FieldByName('CODIGO_PRV_ALBC').AsString := '0';
     if FindField('ESPIVOTE_HORIZONTAL_ALBC') <> nil then
       FieldByName('ESPIVOTE_HORIZONTAL_ALBC').AsString := 'N';
@@ -1588,20 +1589,8 @@ begin
 end;
 
 procedure TdmAlbaranesCompra.ImporteLineaCambiado(Sender: TField);
-var
-  Linea: TDataSet;
-  PrecioNeto: Double;
 begin
-  Linea := Sender.DataSet;
-  if Linea.State in dsEditModes then
-  begin
-    PrecioNeto := CalcularPrecioNetoCompra(
-      Linea.FieldByName('PRECIO_COMPRA_SIVA_ARTICULO_ALBCLIN').AsFloat,
-      Linea.FieldByName('PORCENTAJE_DTO_ALBCLIN').AsFloat);
-    Linea.FieldByName('TOTAL_ALBCLIN').AsFloat :=
-      RedondearACentimos(Linea.FieldByName('CANTIDAD_ALBCLIN').AsFloat *
-        PrecioNeto);
-  end;
+  ActualizarImporteLineaCompra(Sender, 'ALBCLIN');
 end;
 
 procedure TdmAlbaranesCompra.unqryAlbaranesCompraLineasAfterOpen(
@@ -1663,6 +1652,7 @@ begin
              'CODIGO_UNIDAD_ALBCLIN').AsString) = '') then
   begin
     TThread.RemoveQueuedEvents(CancelarLineaVaciaDiferida);
+    ValidarCantidadSinArticulo(DataSet, 'ALBCLIN');
     TThread.ForceQueue(nil, CancelarLineaVaciaDiferida);
     Abort;
   end;

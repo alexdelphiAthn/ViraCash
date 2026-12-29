@@ -16,7 +16,7 @@ unit UniDataImpuestosRepositorio;
 interface
 
 uses
-  Uni, inLibImpuestosLecturasIntf;
+  Uni, Datasnap.DBClient, inLibImpuestosLecturasIntf;
 
 const
   // Las tarifas de artículos no dependen de una empresa. Se aplica el
@@ -92,10 +92,13 @@ const
 function CrearLecturasImpuestos(
   AConexion: TUniConnection): ILecturasImpuestos;
 
+procedure PrevisualizarTotalesCompra(ADestino: TClientDataSet;
+  ACabecera, ALineas: TUniQuery; const ASufijo: string);
+
 implementation
 
 uses
-  System.SysUtils, Data.DB;
+  System.SysUtils, Data.DB, inLibComprasImpuestos, UniDataComprasDirectas;
 
 type
   TLecturasImpuestos = class(TInterfacedObject, ILecturasImpuestos)
@@ -377,6 +380,116 @@ begin
     finally
       FreeAndNil(oConsulta);
     end;
+  end;
+end;
+
+procedure PrepararCabeceraPrevia(ADestino: TClientDataSet;
+  ACabecera: TDataSet; const ASufijo: string);
+var
+  Campo: TField;
+begin
+  ADestino.Close;
+  ADestino.FieldDefs.Clear;
+  for Campo in ACabecera.Fields do
+    if Campo.FieldName.StartsWith('TOTAL_') or
+       Campo.FieldName.StartsWith('PORCENTAJE_') then
+      ADestino.FieldDefs.Add(Campo.FieldName, ftFloat)
+    else if Campo.FieldName.StartsWith('ESIVA_') or
+       (Campo.FieldName = 'MODALIDAD_' + ASufijo) or
+       (Campo.FieldName = 'TIPO_IVA_' + ASufijo) or
+       (Campo.FieldName = 'CODIGO_EMP_' + ASufijo) or
+       (Campo.FieldName = 'CODIGO_IVA_' + ASufijo) then
+      ADestino.FieldDefs.Add(Campo.FieldName, ftWideString, 64);
+  ADestino.CreateDataSet;
+  ADestino.Append;
+  for Campo in ADestino.Fields do
+    Campo.Value := ACabecera.FieldByName(Campo.FieldName).Value;
+end;
+
+procedure PrevisualizarTotalesCompra(ADestino: TClientDataSet;
+  ACabecera, ALineas: TUniQuery; const ASufijo: string);
+var
+  Cursor: TUniQuery;
+  Resumen: TClientDataSet;
+  Lecturas: ILecturasImpuestos;
+  SufijoLinea, Importe, TipoIva, Porcentaje, Numero: string;
+
+  procedure CopiarLinea(AOrigen: TDataSet; AActual: Boolean);
+  var
+    Campo, Origen: TField;
+  begin
+    Resumen.Append;
+    for Campo in Resumen.Fields do
+    begin
+      Origen := AOrigen.FindField(Campo.FieldName);
+      if Assigned(Origen) then
+        Campo.Value := Origen.Value;
+    end;
+    // En sesiones el importe ya incluye los precios de cada talla.
+    if AActual and (ASufijo <> 'SES') then
+      PrepararLineaFiscalCompra(Lecturas, ADestino, Resumen, ASufijo,
+        SufijoLinea, Importe);
+    Resumen.Post;
+  end;
+
+begin
+  // FZ-ISSUE-2921. El motor fiscal recorre todas las líneas. Usar otro
+  // cursor para no publicar el cambio ni perder los pendientes de Grabar.
+  Lecturas := CrearLecturasImpuestos(ACabecera.Connection);
+  PrepararCabeceraPrevia(ADestino, ACabecera, ASufijo);
+  SufijoLinea := ASufijo + 'LIN';
+  Numero := 'LINEA_' + SufijoLinea;
+  Porcentaje := 'PORCENTAJE_IVA_' + SufijoLinea;
+  Importe := 'TOTAL_' + SufijoLinea;
+  TipoIva := 'TIPO_IVA_ARTICULO_' + SufijoLinea;
+  if ASufijo = 'SES' then
+  begin
+    Importe := 'TOTAL_LINEA_SESLIN';
+    TipoIva := 'TIPO_IVA_SESLIN';
+  end;
+  Cursor := TUniQuery.Create(nil);
+  Resumen := TClientDataSet.Create(nil);
+  try
+    Resumen.FieldDefs.Add(Importe, ftFloat);
+    Resumen.FieldDefs.Add(TipoIva, ftWideString, 8);
+    Resumen.FieldDefs.Add(Porcentaje, ftFloat);
+    if ASufijo <> 'SES' then
+    begin
+      Resumen.FieldDefs.Add('CODIGO_ART_' + SufijoLinea, ftWideString, 64);
+      Resumen.FieldDefs.Add('CANTIDAD_' + SufijoLinea, ftFloat);
+      Resumen.FieldDefs.Add('PORCENTAJE_DTO_' + SufijoLinea, ftFloat);
+      Resumen.FieldDefs.Add('PRECIO_COMPRA_SIVA_ARTICULO_' + SufijoLinea,
+        ftFloat);
+      if ASufijo = 'DEVC' then
+        Resumen.FieldDefs.Add('SERIE_ALBC_DEVCLIN', ftWideString, 64);
+      if ASufijo = 'FACC' then
+        Resumen.FieldDefs.Add('SERIE_DEVC_FACCLIN', ftWideString, 64);
+    end;
+    Resumen.CreateDataSet;
+    Cursor.CloneCursor(ALineas);
+    Cursor.Filtered := False;
+    Cursor.First;
+    while not Cursor.Eof do
+    begin
+      if (ALineas.State = dsInsert) or
+         (Cursor.FieldByName(Numero).AsString <>
+          ALineas.FieldByName(Numero).AsString) then
+        CopiarLinea(Cursor, False);
+      Cursor.Next;
+    end;
+    CopiarLinea(ALineas, True);
+    if (ASufijo = 'SES') and not SameText(
+       ACabecera.FieldByName('ESVARIOS_TIPOS_IVA_SES').AsString, 'S') then
+      TipoIva := '';
+    CalcularTotalesDocumentoCompra(Lecturas, ADestino, Resumen, ASufijo,
+      Importe, TipoIva, Porcentaje);
+    if (ASufijo = 'FACC') and Assigned(ADestino.FindField('MODALIDAD_FACC'))
+    then
+      AplicarCompensacionCompraDirecta(ADestino);
+    ADestino.Post;
+  finally
+    Resumen.Free;
+    Cursor.Free;
   end;
 end;
 

@@ -224,8 +224,12 @@ begin
   if Result.Encontrada then
   begin
     Result.Articulo := Trim(LeerCampo(FCampos.CodigoArt));
+    Result.SkuOriginal := LeerCampo(FCampos.CodigoUnidad);
     Result.Descripcion := LeerCampo(FCampos.Descripcion);
     Result.Almacen := LeerCampo(FCampos.Almacen);
+    SetLength(Result.ValoresGrupo, Length(FCampos.CamposGrupo));
+    for i := 0 to High(FCampos.CamposGrupo) do
+      Result.ValoresGrupo[i] := FCds.FieldByName(FCampos.CamposGrupo[i]).Value;
     if (FCampos.PrecioBase <> '') and
        (FCds.FindField(FCampos.PrecioBase) <> nil) then
       Result.Precio := FCds.FieldByName(FCampos.PrecioBase).AsFloat;
@@ -257,7 +261,14 @@ end;
 
 procedure TEscrituraLineasTallas.EscribirTallaYCantidad(
   const ACelda: TCeldaTallas; const ADatos: TDatosLineaExpansion);
+var
+  i: Integer;
 begin
+  // Restaurar también en la maestra si el cambio de SKU limpió el lote.
+  for i := 0 to High(ADatos.ValoresGrupo) do
+    if not VarSameValue(FCds.FieldByName(FCampos.CamposGrupo[i]).Value,
+                        ADatos.ValoresGrupo[i]) then
+      FCds.FieldByName(FCampos.CamposGrupo[i]).Value := ADatos.ValoresGrupo[i];
   if (ADatos.OrdenTalla >= 0) and (ADatos.OrdenTalla < 5) then
   begin
     PonerCampo(FCampos.AttrValor[ADatos.OrdenTalla + 1],
@@ -269,6 +280,15 @@ begin
     IntToStr(ContarAtributos(ADatos.Nombres, ADatos.OrdenTalla)));
   if FCds.FindField(FCampos.Cantidad) <> nil then
     FCds.FieldByName(FCampos.Cantidad).AsFloat := ACelda.Cantidad;
+  // Solo se restaura la instantánea del SKU que originó esta celda.
+  // El stock real puede haber cambiado desde la carga del documento.
+  if (Length(ACelda.DatosOrigen) > 0) and
+     (Length(ACelda.DatosOrigen) = Length(FCampos.CamposPorTalla)) and
+     SameText(VarToStr(ACelda.DatosOrigen[0]),
+       LeerCampo(FCampos.CodigoUnidad)) then
+    for i := 1 to High(ACelda.DatosOrigen) do
+      FCds.FieldByName(FCampos.CamposPorTalla[i]).Value :=
+        ACelda.DatosOrigen[i];
   // La linea deja de estar pivotada: su cantidad vuelve a la linea.
   if FCds.FindField(FCampos.ConjuntoPivot) <> nil then
     FCds.FieldByName(FCampos.ConjuntoPivot).AsInteger := 0;
@@ -281,7 +301,9 @@ procedure TEscrituraLineasTallas.ActualizarLineaExpandida(
 begin
   if not (FCds.State in [dsEdit, dsInsert]) then
     FCds.Edit;
-  PonerCampo(FCampos.CodigoUnidad, ASku);
+  // Reasignar el mismo SKU dispara el borrado del precio de salida.
+  if not SameText(LeerCampo(FCampos.CodigoUnidad), ASku) then
+    PonerCampo(FCampos.CodigoUnidad, ASku);
   PonerCampo(FCampos.Almacen, AAlmacen);
   EscribirTallaYCantidad(ACelda, ADatos);
 end;
@@ -628,8 +650,29 @@ end;
 
 function TLineasDocumentoTallasCds.LeerLineaActual
   : TLineaDocumentoTallas;
+var
+  Nombre, Valor: string;
+  Campo: TField;
+  i: Integer;
 begin
   Result := Default(TLineaDocumentoTallas);
+  SetLength(Result.DatosOrigen, Length(FCampos.CamposPorTalla));
+  for i := 0 to High(FCampos.CamposPorTalla) do
+    Result.DatosOrigen[i] := FCds.FieldByName(FCampos.CamposPorTalla[i]).Value;
+  // FZ-ISSUE-2946. Solo se pueden fusionar líneas del mismo lote y
+  // caducidad. La longitud distingue valores con separadores.
+  for Nombre in FCampos.CamposGrupo do
+  begin
+    Campo := FCds.FieldByName(Nombre);
+    if Campo.IsNull then
+      Result.ClaveGrupo := Result.ClaveGrupo + '|N'
+    else
+    begin
+      Valor := Campo.AsString;
+      Result.ClaveGrupo := Result.ClaveGrupo + '|' +
+        IntToStr(Length(Valor)) + ':' + Valor;
+    end;
+  end;
   Result.Numero := FCds.FieldByName(FCampos.Linea).AsInteger;
   Result.Articulo := Trim(FEscritura.LeerCampo(FCampos.CodigoArt));
   Result.Sku := Trim(FEscritura.LeerCampo(FCampos.CodigoUnidad));
@@ -669,9 +712,10 @@ begin
   if FCds.FindField(FCampos.ConjuntoPivot) <> nil then
     FCds.FieldByName(FCampos.ConjuntoPivot).AsInteger :=
       ADatos.ConjuntoTalla;
-  // La cantidad del SKU con talla pasa a su celda; la columna Cantidad
-  // queda para lineas sin tallas.
-  if ADatos.PonerCantidadCero then
+  // Si Cantidad es también el total, debe conservar las unidades al
+  // pasar a tallas. El refresco solo recalcula las líneas con pivote.
+  if ADatos.PonerCantidadCero and
+     not SameText(FCampos.Cantidad, FCampos.TotalUds) then
   begin
     Campo := FCds.FindField(FCampos.Cantidad);
     if Campo <> nil then

@@ -77,6 +77,7 @@ type
     procedure AsignarNumeroLineaPedidoCompra(DataSet: TDataSet);
     procedure RefrescarResumenPedidoCompra;
     procedure SincronizarDatosPedido(const ASerie, ANumero: string);
+    procedure CambioImporteLinea(Sender: TObject; Campo: TField);
     procedure ConfigurarSqlCabecera;
     // Construye el SQLInsert contra fza_pedidos_compra: la vista
     // vi_pedidos_compra tiene columnas calculadas y no es insertable
@@ -385,6 +386,12 @@ begin
     '   AND SERIE_PEDC = :SERIE_PEDC';
 end;
 
+procedure TdmPedidosCompra.CambioImporteLinea(Sender: TObject;
+  Campo: TField);
+begin
+  ActualizarImporteLineaCompra(Campo, 'PEDCLIN');
+end;
+
 procedure TdmPedidosCompra.DataModuleCreate(Sender: TObject);
 begin
   inherited;
@@ -401,6 +408,7 @@ begin
   ConfigurarSqlCabecera;
   unqryTablaG.AfterOpen := PrepararResumenLocal;
   unqryPedidosCompraLineas.Connection := ConexionPrincipal;
+  dsPedidosCompraLineas.OnDataChange := CambioImporteLinea;
   unqryPedidosCompraLineas.CachedUpdates := True;
   unqryEmpDataPedc.Connection         := ConexionPrincipal;
   unqryPrvDataPedc.Connection         := ConexionPrincipal;
@@ -644,7 +652,7 @@ begin
     if Trim(UbicacionSesion.Empresa) <> '' then
       BuscarEmpresa(UbicacionSesion.Empresa);
     if FindField('CODIGO_ALM_PEDC') <> nil then
-      FieldByName('CODIGO_ALM_PEDC').AsString := UbicacionSesion.Almacen;
+      FieldByName('CODIGO_ALM_PEDC').AsString := AlmacenAltaDocumento;
     FieldByName('CODIGO_PRV_PEDC').AsString := '0';
     if FindField('ESPIVOTE_HORIZONTAL_PEDC') <> nil then
       FieldByName('ESPIVOTE_HORIZONTAL_PEDC').AsString := 'N';
@@ -1040,6 +1048,7 @@ begin
              'CODIGO_UNIDAD_PEDCLIN').AsString) = '') then
   begin
     TThread.RemoveQueuedEvents(CancelarLineaVaciaDiferida);
+    ValidarCantidadSinArticulo(DataSet, 'PEDCLIN');
     TThread.ForceQueue(nil, CancelarLineaVaciaDiferida);
     Abort;
   end;

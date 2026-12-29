@@ -184,6 +184,7 @@ type
     function OrigenProveedores:
       TOrigenProveedoresInformeMultiFiltro; virtual;
     procedure DoShow; override;
+    procedure InicializarFiltros; virtual;
     // Fechas (si están habilitadas), filtros comunes y agrupación. Los
     // descendientes añaden después sus opciones propias.
     procedure DescribirSelecciones(
@@ -215,6 +216,9 @@ type
     property DteHasta : TcxDateEdit read FdteHasta;
   public
     destructor Destroy; override;
+    procedure PrepararSeleccion(ADesde, AHasta: TDateTime;
+      const AEmpresa, AAlmacen, AProveedor, ATemporada, AArticulo,
+      AFamilia: string);
     function CSVAlmacenes  : string;
     function CSVFamilias   : string;
     function CSVProveedores: string;
@@ -351,10 +355,89 @@ procedure TfrmPrintMultiFiltro.DoShow;
 begin
   inherited;
   if not FFiltrosCreados then
+    InicializarFiltros;
+end;
+
+// Permite preparar la ventana antes de mostrarla sin ejecutar la consulta.
+procedure TfrmPrintMultiFiltro.InicializarFiltros;
+begin
+  if not FFiltrosCreados then
   begin
     CrearUIFiltros;
     CargarFiltros;
     FFiltrosCreados := True;
+  end;
+end;
+
+procedure TfrmPrintMultiFiltro.PrepararSeleccion(
+  ADesde, AHasta: TDateTime; const AEmpresa, AAlmacen, AProveedor,
+  ATemporada, AArticulo, AFamilia: string);
+
+  procedure Seleccionar(AF: TFiltroChecklist; const ACodigo, ACampo: string);
+  var
+    Fila, Codigo: string;
+    Encontrado: Boolean;
+  begin
+    if ACodigo <> '' then
+    begin
+      if not Assigned(AF) then
+        raise EArgumentException.Create('Este listado no admite el ' +
+          'filtro de ' + ACampo + '.');
+      Encontrado := False;
+      for Fila in AF.Fuente do
+      begin
+        Codigo := CodigoDeItem(Fila);
+        if SameText(Codigo, ACodigo) then
+        begin
+          if Encontrado then
+            raise EArgumentException.Create('Código ambiguo de ' +
+              ACampo + '.');
+          AF.Marcados.Add(Codigo);
+          Encontrado := True;
+        end;
+      end;
+      if not Encontrado then
+        raise EArgumentException.Create('Revisa el código de ' + ACampo +
+          '. No está entre las opciones del listado.');
+      RefiltrarChecklist(AF);
+    end;
+  end;
+
+begin
+  if FFiltrosCreados or Visible then
+    raise EArgumentException.Create('El listado ya está abierto.');
+  if (ADesde < EncodeDate(1900, 1, 1)) or (ADesde > AHasta) then
+    raise EArgumentException.Create('Revisa las fechas del listado.');
+  InicializarFiltros;
+  if not UsaFechaCorte then
+    FdteDesde.Date := ADesde;
+  FdteHasta.Date := AHasta;
+  if (Trunc(FdteHasta.Date) <> Trunc(AHasta)) or
+    (not UsaFechaCorte and (Trunc(FdteDesde.Date) <> Trunc(ADesde))) then
+    raise EArgumentException.Create('No se pudieron fijar las fechas.');
+  if AbarcaTodasLasEmpresas and (AEmpresa <> '') and (AAlmacen = '') then
+  begin
+    Seleccionar(FfcEmpresas, AEmpresa, 'empresa');
+    MarcarAlmacenesEmpresa(AEmpresa, True);
+  end
+  else
+    Seleccionar(FfcAlmacenes, AAlmacen, 'almacén');
+  if Assigned(FfcAlmacenes) then
+  begin
+    if (CSVAlmacenes = SIN_ALMACENES_PERMITIDOS) or
+      (AbarcaTodasLasEmpresas and (AEmpresa <> '') and
+       not SameText(CSVEmpresas, AEmpresa)) then
+      raise EArgumentException.Create('Revisa los almacenes de la empresa.');
+    AlmacenesCambiados;
+  end;
+  Seleccionar(FfcProveedores, AProveedor, 'proveedor');
+  Seleccionar(FfcTemporadas, ATemporada, 'temporada');
+  Seleccionar(FfcArticulos, AArticulo, 'artículo');
+  if AFamilia <> '' then
+  begin
+    if not Assigned(FGestorFamilias) then
+      raise EArgumentException.Create('Este listado no admite familias.');
+    FGestorFamilias.SeleccionarRama(AFamilia);
   end;
 end;
 

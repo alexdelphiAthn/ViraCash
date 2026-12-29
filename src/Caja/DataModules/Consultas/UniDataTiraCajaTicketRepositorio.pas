@@ -106,8 +106,11 @@ begin
     'CANTIDAD_FACLIN, PRECIO_SALIDA_FACLIN, PORCENTAJE_DTO_FACLIN, ' +
     // La venta conserva la unidad impresa aunque cambie la ficha.
     'TIPO_CANTIDAD_ARTICULO_FACLIN AS UNIDAD_TIRA, u.DECIMALES_UNIMED, ' +
-    'PRECIO_DTO_FACLIN, TOTAL_FACLIN ' +
+    'PRECIO_DTO_FACLIN, TOTAL_FACLIN, ' +
+    'CASE WHEN a.TIPO_TRAZABILIDAD_ART = ''SERIE'' ' +
+    'THEN LOTE_FACLIN END AS NUMERO_SERIE_TIRA ' +
     'FROM fza_facturas_lineas ' +
+    'LEFT JOIN fza_articulos a ON a.CODIGO_ART_ART = CODIGO_ART_FACLIN ' +
     'LEFT JOIN fza_unidades_medida u ' +
     'ON u.CODIGO_UNIMED = TIPO_CANTIDAD_ARTICULO_FACLIN ' +
     'WHERE CODIGO_EMP_FACLIN = :pEMP ' +
@@ -387,7 +390,7 @@ begin
     'CODIGO_ART_FACLIN,DESCRIPCION_VARIACION_FACLIN,' +
     'CANTIDAD_FACLIN,PRECIO_SALIDA_FACLIN,PORCENTAJE_DTO_FACLIN,' +
     CAMPOS_MEDIDA_TIRA +
-    'PRECIO_DTO_FACLIN,TOTAL_FACLIN');
+    'PRECIO_DTO_FACLIN,TOTAL_FACLIN,NUMERO_SERIE_TIRA');
   Result[2] := DefinicionSql(
     'ListarFormasPago',
     SqlFormasPago,
@@ -580,6 +583,8 @@ begin
           oQuery.FieldByName('DESCRIPCION_ARTICULO_FACLIN').AsString;
         oLinea.CodigoArticulo :=
           oQuery.FieldByName('CODIGO_ART_FACLIN').AsString;
+        oLinea.NumeroSerie :=
+          Trim(oQuery.FieldByName('NUMERO_SERIE_TIRA').AsString);
         oLinea.Variacion :=
           oQuery.FieldByName('DESCRIPCION_VARIACION_FACLIN').AsString;
         oLinea.Cantidad :=

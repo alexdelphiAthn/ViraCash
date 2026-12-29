@@ -285,14 +285,23 @@ begin
         EditingController.ShowEdit;
     end;
   end
-  else if bAutoPasarLinea then
+  else
   begin
+    // F3 ya identificó el artículo. Fuera de su celda, el lector
+    // inicia otra línea incluso si el avance manual está desactivado.
     if AContexto.Lineas.State in [dsEdit, dsInsert] then
       AContexto.Lineas.Post;
-    AContexto.Lineas.Append;
-    AContexto.VistaLineas.Controller.FocusedColumn :=
-      AContexto.VistaLineas.GetColumnByFieldName(
-        'CODIGO_ART_FACLIN');
+    if bAutoPasarLinea then
+    begin
+      AContexto.Lineas.Append;
+      AContexto.VistaLineas.Controller.FocusedColumn :=
+        AContexto.VistaLineas.GetColumnByFieldName(
+          'CODIGO_ART_FACLIN');
+    end
+    else
+      AContexto.VistaLineas.Controller.FocusedColumn :=
+        AContexto.VistaLineas.GetColumnByFieldName(
+          'DESCRIPCION_ARTICULO_FACLIN');
     AContexto.VistaLineas.Controller.EditingController.ShowEdit;
   end;
 end;

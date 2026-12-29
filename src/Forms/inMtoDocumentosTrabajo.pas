@@ -255,11 +255,13 @@ type
                                              AAlmacenesCsv: string;
                                        AFecha: TDateTime);
   protected
+    procedure PrepararGuardado; override;
     procedure NotificarGuardado; override;
     // F1 = alternar modo de entrada (KeyPreview de TfrmBase).
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
   public
     dmmDocumentosTrabajo: TdmDocumentosTrabajo;
+    function CancelarEdicionConEscape: Boolean; override;
     destructor Destroy; override;
     procedure CrearTablaPrincipal; override;
     procedure ResetForm; override;
@@ -285,6 +287,7 @@ uses
   inMtoModalCargarDocumentoTrabajo,
   // Factoria del contrato + IdentidadSesion.Usuario para el gestor de tallas.
   inLibColumnasSku, inLibColumnasDocumento, inLibVariacionesRotulos,
+  inLibGridArticulos,
   UniDataModoTallas, UniDataColumnasSkuServicios,
   // Dialogo comun de destino (empresa, almacen, serie, numero, fecha y
   // forma de pago) del "Enviar a...".
@@ -372,6 +375,13 @@ begin
   FCargaMasiva := oContexto.CargaMasiva;
   FCargaOrigen := oContexto.CargaOrigen;
   FComponer := nil;
+end;
+
+procedure TfrmMtoDocumentosTrabajo.PrepararGuardado;
+begin
+  inherited;
+  DescartarAltaVaciaDocumento(tvLineasDTR,
+    dmmDocumentosTrabajo.unqryLineas, 'DTL', 0);
 end;
 
 procedure TfrmMtoDocumentosTrabajo.NotificarGuardado;
@@ -556,6 +566,15 @@ begin
     tvLineasDTR.DataController.DataSet, 'CODIGO_ART_DTL');
 end;
 
+function TfrmMtoDocumentosTrabajo.CancelarEdicionConEscape: Boolean;
+begin
+  Result := Assigned(dmmDocumentosTrabajo) and
+    DescartarFilaSinArticuloConEscape(cxgrdLineasDTR, tvLineasDTR,
+      dmmDocumentosTrabajo.unqryLineas);
+  if not Result then
+    Result := inherited CancelarEdicionConEscape;
+end;
+
 procedure TfrmMtoDocumentosTrabajo.KeyDown(var Key: Word;
   Shift: TShiftState);
 begin
@@ -670,6 +689,14 @@ begin
     CfgT.FieldNumeroMaster := '';
     CfgT.FieldLinea := 'LINEA_DTL';
     CfgT.FieldConjuntoPivot := 'ID_AC_PIVOT_DTL';
+    CfgT.CamposGrupo := TArray<string>.Create(
+      'LOTE_DTL', 'FECHA_CADUCIDAD_DTL', 'ORIGEN_DTL');
+    CfgT.CamposPorTalla := TArray<string>.Create(
+      'CODIGO_UNIDAD_DTL', 'CANTIDAD_STOCK_DTL', 'INSTANTE_STOCK_DTL',
+      'DESCRIPCION_UNIDAD_DTL');
+    CfgT.CamposPorTallaCel := TArray<string>.Create(
+      'CODIGO_UNIDAD_DTRCEL', 'CANTIDAD_STOCK_DTRCEL',
+      'INSTANTE_STOCK_DTRCEL', 'DESCRIPCION_UNIDAD_DTRCEL');
     // Sin precio por linea: solo total de unidades (CANTIDAD_DTL).
     CfgT.FieldPrecioBase := '';
     CfgT.FieldTotalUds := 'CANTIDAD_DTL';
@@ -712,6 +739,7 @@ begin
       tsLineasDTR.Caption := SCaptionLineasDesglose;
       FDesgloseActivo := True;
       RotularAtributosLinea(ds);
+      RestaurarColumnasDinamicas(tvLineasDTR, Cfg.Campos.AttrValor[1]);
     end;
   end;
   // El guardian de ambito (solo propietario edita) se conserva.
@@ -761,6 +789,7 @@ var
   Articulo: string;
   Atributos: TArray<TArticuloAtributo>;
   Rotulos: array[1..5] of string;
+  Mixtos: TArray<string>;
   I: Integer;
 begin
   if ALineas.Active and not ALineas.IsEmpty and
@@ -770,9 +799,14 @@ begin
     if (Articulo <> '') and not SameText(Articulo, FArticuloRotulos) then
     begin
       // El orden es el mismo que usa el desglose del SKU, no el del catálogo.
-      Atributos := FLookupAtributos.ObtenerAtributos(Articulo);
+      Mixtos := RotulosDesgloseMixto(tvLineasDTR, 'CODIGO_ART_DTL',
+        Articulo, FLookupAtributos);
+      if Length(Mixtos) = 0 then
+        Atributos := FLookupAtributos.ObtenerAtributos(Articulo);
       for I := Low(Rotulos) to High(Rotulos) do
-        if I <= Length(Atributos) then
+        if I <= Length(Mixtos) then
+          Rotulos[I] := Mixtos[I - 1]
+        else if I <= Length(Atributos) then
           Rotulos[I] := TraducirRotuloAtributoVariacion(
             Atributos[I - 1].NombreAtributo)
         else
@@ -789,11 +823,15 @@ end;
 // caja. Solo con un documento propio editable.
 procedure TfrmMtoDocumentosTrabajo.ConfigurarLectorDocumento;
 begin
+  ConfigurarSalidaAltaVacia(
+    dmmDocumentosTrabajo.unqryLineas, 'DTL', 0);
   FLectorDocumento := CrearLectorDocumentoGrid(
     Self, pcDetalleDTR, tsLineasDTR, cxgrdLineasDTR,
     function: Boolean
     begin
-      Result := (pcPantalla.ActivePage = tsFicha) and
+      Result := (pcPantalla.ActivePage = tsLista) and
+        (pcDetalleDTR.ActivePage = tsLineasDTR) and
+        tvLineasDTR.OptionsData.Inserting and
         Assigned(dmmDocumentosTrabajo) and
         dmmDocumentosTrabajo.PuedeEditarDocumentoActual;
     end,

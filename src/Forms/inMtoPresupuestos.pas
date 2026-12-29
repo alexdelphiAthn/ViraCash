@@ -336,6 +336,7 @@ type
     procedure PrepararGuardado; override;
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
     function LineasCancelables: TDataSet; override;
+    procedure ActualizarPrendasTrasCancelar; override;
   public
     destructor Destroy; override;
     procedure CrearTablaPrincipal; override;
@@ -589,33 +590,11 @@ procedure TfrmMtoPresupuestos.AplicarPrecioArticuloLinea(
   ADataSet: TDataSet;
   const AResultado: TResultadoArticuloAlbaranVenta);
 begin
-  if AResultado.Precio.IncluyeImpuestos(
-       dmmPresupuestos.unqryTablaG.FieldByName(
-         'ESIMP_INCL_TARIFA_CLIENTE_PRE').AsString) then
-    AsignarStringLinea(ADataSet, 'ESIMP_INCL_TARIFA_PRELIN', 'S')
-  else
-    AsignarStringLinea(ADataSet, 'ESIMP_INCL_TARIFA_PRELIN', 'N');
-  if AResultado.Datos.RequiereSku then
-  begin
-    AsignarNumeroLinea(
-      ADataSet, 'PRECIO_VENTA_SIVA_ARTICULO_PRELIN', 0);
-    AsignarNumeroLinea(
-      ADataSet, 'PRECIO_VENTA_CIVA_ARTICULO_PRELIN', 0);
-  end
-  else if AResultado.Precio.EsImpIncl then
-  begin
-    AsignarNumeroLinea(ADataSet, 'PRECIO_VENTA_CIVA_ARTICULO_PRELIN',
-      AResultado.Precio.PrecioFinal);
-    AsignarNumeroLinea(
-      ADataSet, 'PRECIO_VENTA_SIVA_ARTICULO_PRELIN', 0);
-  end
-  else
-  begin
-    AsignarNumeroLinea(ADataSet, 'PRECIO_VENTA_SIVA_ARTICULO_PRELIN',
-      AResultado.Precio.PrecioFinal);
-    AsignarNumeroLinea(
-      ADataSet, 'PRECIO_VENTA_CIVA_ARTICULO_PRELIN', 0);
-  end;
+  AplicarPrecioTarifaVenta(ADataSet, 'PRELIN', AResultado.Precio,
+    AResultado.Precio.IncluyeImpuestos(
+      dmmPresupuestos.unqryTablaG.FieldByName(
+        'ESIMP_INCL_TARIFA_CLIENTE_PRE').AsString),
+    AResultado.Datos.RequiereSku);
 end;
 
 procedure TfrmMtoPresupuestos.EnfocarSkuArticuloAlbaran(
@@ -841,6 +820,8 @@ end;
 
 procedure TfrmMtoPresupuestos.ConfigurarLectorDocumento;
 begin
+  ConfigurarSalidaAltaVacia(dmmPresupuestos.unqryAlbaranesLineas,
+    'PRELIN', 1, tvLineasAlbaran);
   FLectorDocumento := CrearLectorDocumentoGrid(
     Self, pcAlbaran, tsLineasAlbaran, cxgrdLineasAlbaran,
     function: Boolean
@@ -992,6 +973,9 @@ begin
     CfgT.FieldNumeroMaster := 'NUMERO_PRE';
     CfgT.FieldLinea := 'LINEA_PRELIN';
     CfgT.FieldConjuntoPivot := 'ID_AC_PIVOT_PRELIN';
+    CfgT.CamposGrupo := TArray<string>.Create(
+      'LOTE_PRELIN', 'FECHA_CADUCIDAD_PRELIN',
+      'PRECIO_SALIDA_PRELIN', 'PORCENTAJE_DTO_PRELIN', 'PRECIO_DTO_PRELIN');
     CfgT.FieldPrecioBase := 'PRECIO_VENTA_CIVA_ARTICULO_PRELIN';
     CfgT.FieldTotalUds := 'CANTIDAD_PRELIN';
     CfgT.FieldTotalLinea := 'TOTAL_PRELIN';
@@ -1029,6 +1013,7 @@ begin
   end;
   if DetectarModoColumnasSku(Cfg) <> mcsTallasInline then
     ReservarTitulosDesglose(tvLineasAlbaran, ScaleValue(24));
+  RestaurarColumnasDinamicas(tvLineasAlbaran, Cfg.Campos.AttrValor[1]);
   // El rótulo de líneas cambia con el modo: se renumera para Alt+número.
   NumerarPestanasAtajo(pcAlbaran);
     end;
@@ -1131,17 +1116,18 @@ begin
       ActivacionVisualReposicion(ConexionPrincipal, ParametrosApp),
       procedure
       begin
-        dmmPresupuestos.ElegirLoteLinea;
+        if dmmPresupuestos.ElegirLoteLinea and Assigned(FLectorDocumento) then
+          FLectorDocumento.PrepararLecturaTrasLote;
       end);
   ColLinea.Index := 0;
 end;
 
 procedure TfrmMtoPresupuestos.MostrarColumnasAtributoGlobalesAlb;
 begin
-  AplicarNombresAtributosGlobalesDocumento(tvLineasAlbaran,
+  RotularDesgloseDocumento(tvLineasAlbaran, 'CODIGO_ART_PRELIN',
+    FContextoVentas.AtributosArticulos,
     CrearColumnasDocumentoLecturas(
-      dmmPresupuestos.unqryTablaG.Connection).
-        ListarNombresAtributosGlobales);
+      dmmPresupuestos.unqryTablaG.Connection));
 end;
 
 procedure TfrmMtoPresupuestos.cxgrdLineasAlbaranExit(Sender: TObject);
@@ -1170,7 +1156,7 @@ begin
       DescartarLineaAlCancelar(dmmPresupuestos.unqryAlbaranesLineas)
     else
       CerrarLineaAlSalirSinAviso(dmmPresupuestos.unqryAlbaranesLineas,
-        ['CODIGO_ART_PRELIN', 'CODIGO_UNIDAD_PRELIN']);
+        btnBorrarLinea, ['CODIGO_ART_PRELIN', 'CODIGO_UNIDAD_PRELIN']);
   end;
 end;
 
@@ -1414,6 +1400,8 @@ var
   sLineasSinSku: string;
 begin
   LimpiarAvisoLineaRechazada;
+  DescartarAltaVaciaDocumento(tvLineasAlbaran,
+    dmmPresupuestos.unqryAlbaranesLineas, 'PRELIN');
   sLineasSinSku := LineasSinSkuRequerido(
     FContextoVentas.ValidadorArticulos,
     dmmPresupuestos.unqryAlbaranesLineas, 'PRELIN');
@@ -1731,12 +1719,16 @@ begin
   AnadirLineaDocumento(dmmPresupuestos.unqryAlbaranesLineas, FModoEntrada);
 end;
 
+procedure TfrmMtoPresupuestos.ActualizarPrendasTrasCancelar;
+begin
+  ActualizarLabelPrendas;
+end;
+
 procedure TfrmMtoPresupuestos.btnBorrarLineaClick(Sender: TObject);
 begin
   inherited;
-  if MessageDlg_fza(SPreguntaEliminarLineaPresupuestoVenta,
-                mtConfirmation, [mbYes, mbNo], 0) = mrYes then
-    dmmPresupuestos.unqryAlbaranesLineas.Delete;
+  BorrarLineaDocumento(dmmPresupuestos.unqryAlbaranesLineas, FModoEntrada,
+    SPreguntaEliminarLineaPresupuestoVenta, btnAnadirLineaClick);
 end;
 
 procedure TfrmMtoPresupuestos.btnImprimirClick(Sender: TObject);

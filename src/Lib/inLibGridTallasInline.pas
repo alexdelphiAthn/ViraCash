@@ -102,6 +102,10 @@ type
     FieldArticulo     : string;
     FieldConjuntoPivot: string;   // 'ID_AC_PIVOT_SESLIN'
     CampoPorcentajeDto: string;   // Opcional; vacío equivale a 0.
+    CamposGrupo: TArray<string>;  // Datos comunes a todas las tallas.
+    // Datos propios de la talla. El primer campo identifica el SKU.
+    CamposPorTalla: TArray<string>;
+    CamposPorTallaCel: TArray<string>;
     FieldPrecioBase   : string;   // 'PRECIO_COMPRA_SESLIN'
     FieldTotalUds     : string;   // 'TOTAL_UNIDADES_SESLIN'
     FieldTotalLinea   : string;   // 'TOTAL_LINEA_SESLIN'
@@ -282,6 +286,7 @@ begin
   Result.CampoFilaCel := AConfig.FieldFilaCel;
   Result.CampoAvPivotCel := AConfig.FieldAvPivotCel;
   Result.CampoCantidadCel := AConfig.FieldCantidadCel;
+  Result.CamposPorTallaCel := AConfig.CamposPorTallaCel;
   Result.CampoAlmacenCel := AConfig.FieldAlmacenCel;
   Result.CamposDocExtraCel := AConfig.CamposDocExtraCel;
   Result.IdFilaFijo := AConfig.IdFilaFijo;

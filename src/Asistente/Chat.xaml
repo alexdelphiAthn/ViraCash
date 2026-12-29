@@ -49,10 +49,22 @@
         <Button x:Name="Limpiar" Content="Nuevo chat" FontSize="12"
            DockPanel.Dock="Right" VerticalAlignment="Center"
            BorderBrush="#427067" Background="#155247" Foreground="White"/>
+        <Button x:Name="Altavoz" ToolTip="Leer respuestas en voz alta"
+                AutomationProperties.Name="Leer respuestas en voz alta"
+                DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,7,0"
+                Padding="8,7" BorderBrush="#427067" Background="#155247">
+          <Grid Width="18" Height="16">
+            <Path Fill="White" Data="M 0,5 L 4,5 9,1 9,15 4,11 0,11 Z"/>
+            <Path x:Name="Silencio" Stroke="White" StrokeThickness="1.6"
+                  Data="M 12,5 L 17,11 M 12,11 L 17,5"/>
+            <Path x:Name="Sonido" Stroke="White" StrokeThickness="1.6" Visibility="Collapsed"
+                  Data="M 11,4 Q 15,8 11,12 M 14,1 Q 21,8 14,15"/>
+          </Grid>
+        </Button>
         <Image x:Name="Logo" Width="35" Height="35" Margin="0,0,12,0"/>
         <StackPanel>
           <TextBlock Text="ViraCash" FontSize="18" Foreground="White" FontWeight="SemiBold"/>
-          <TextBlock x:Name="Estado" Text="Conectando…" FontSize="12" Foreground="#C3E5D6"/>
+          <TextBlock x:Name="Estado" Text="Conectando…" TextWrapping="Wrap" FontSize="12" Foreground="#C3E5D6"/>
         </StackPanel>
       </DockPanel>
     </Border>
@@ -92,6 +104,16 @@
     <Border Grid.Row="2" Margin="14,6,14,0" Background="White"
             BorderBrush="#BFD6CF" BorderThickness="1" CornerRadius="13" Padding="12,9,8,9">
       <DockPanel>
+        <TextBlock x:Name="AvisoVoz" DockPanel.Dock="Top" Visibility="Collapsed" TextWrapping="Wrap"
+                   Margin="0,0,3,7" Foreground="#A12D24" FontSize="12" FontWeight="SemiBold"/>
+        <ScrollViewer DockPanel.Dock="Top" VerticalScrollBarVisibility="Auto" MaxHeight="108">
+          <StackPanel x:Name="Adjuntos"/>
+        </ScrollViewer>
+        <CheckBox x:Name="FamiliasPdf" DockPanel.Dock="Top" Visibility="Collapsed"
+                  Margin="1,1,1,9" Foreground="#14624F" FontSize="13"
+                  ToolTip="Asigna familias del árbol activo a las líneas nuevas. Después podrás crear el pedido pendiente de recibir.">
+          <TextBlock TextWrapping="Wrap" Text="Asignar familias en la sesión de compra con IA"/>
+        </CheckBox>
         <Button x:Name="Enviar" Content="Enviar" Background="#087358"
            Foreground="White" BorderBrush="#087358" DockPanel.Dock="Right"
            VerticalAlignment="Bottom" Margin="8,0,0,0"/>
@@ -107,7 +129,22 @@
     </Border>
     <DockPanel Grid.Row="3" Margin="18,8,16,12">
       <Button x:Name="Ayuda" DockPanel.Dock="Right" Content="Comandos" Padding="8,4" FontSize="12"/>
-      <CheckBox x:Name="Sol" Content="Usar IA" VerticalAlignment="Center" FontSize="13"/>
+      <Button x:Name="Adjuntar" DockPanel.Dock="Right" Content="Adjuntar" Padding="8,4"
+              ToolTip="Añadir archivos o arrastrarlos al chat" Margin="0,0,6,0" FontSize="12"/>
+      <Button x:Name="Micro" DockPanel.Dock="Right" Margin="0,0,6,0" Padding="8,4"
+              AutomationProperties.Name="Dictar mensaje">
+        <Grid Width="16" Height="18">
+          <Path x:Name="IconoVoz" Stroke="#086449" StrokeThickness="1.6"
+                StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                Data="M 5,4 A 3,3 0 0 1 11,4 L 11,8 A 3,3 0 0 1 5,8 Z M 2,8 A 6,6 0 0 0 14,8 M 8,14 L 8,17 M 5,17 L 11,17"/>
+          <Border x:Name="PararVoz" Background="White" Width="11" Height="11" CornerRadius="2" Visibility="Collapsed"/>
+        </Grid>
+      </Button>
+      <StackPanel VerticalAlignment="Center">
+        <CheckBox x:Name="Sol" Content="Usar IA" FontSize="13"/>
+        <TextBlock x:Name="EstadoClave" Visibility="Collapsed" Foreground="#42665D"
+                   FontSize="11" Margin="18,1,0,0" TextWrapping="Wrap"/>
+      </StackPanel>
     </DockPanel>
   </Grid>
 </Window>

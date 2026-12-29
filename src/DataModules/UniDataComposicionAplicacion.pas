@@ -165,6 +165,7 @@ type
     function CrearRepositoriosTicketsCajaPantalla(
       const ANombrePantalla: string): IRepositoriosTicketsCajaPantalla;
     property DmConn: TdmConn read FDmConn;
+    property Soporte: IServicioEnvioErrores read FServicioEnvioErrores;
     property Conexiones: IServicioConexiones read FConexiones;
     property AuditoriaDatos: IServicioAuditoriaDatos
       read FAuditoriaDatos;

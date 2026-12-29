@@ -1,5 +1,6 @@
 param(
   [string]$CarpetaSalida,
+  [switch]$BuildQA,
   [ValidateSet('Win32', 'Win64')][string]$Plataforma = 'Win64'
 )
 
@@ -21,19 +22,36 @@ if (-not $delphi) { throw 'Falta el entorno de Delphi.' }
 $compilador = if ($Plataforma -eq 'Win32') { 'dcc32.exe' } else { 'dcc64.exe' }
 $lib = Join-Path $delphi "lib\$Plataforma\release"
 $net = Join-Path $env:SystemRoot 'Microsoft.NET\Framework\v4.0.30319'
-$opciones = @('/nologo','/target:winexe','/platform:anycpu','/optimize+',
+$indice = Join-Path $dcu 'IndiceViraCash.tsv'
+& python (Join-Path $PSScriptRoot 'indice_asistente.py') $indice
+if ($LASTEXITCODE -ne 0) { throw 'Error al generar el índice del asistente.' }
+$opciones = @("/resource:$indice,IndiceViraCash.tsv",'/nologo','/target:winexe','/platform:anycpu','/optimize+',
   '/codepage:65001', "/out:$salida\ViraCashIA.exe", "/win32icon:$raiz\viracash.ico",
+  "/resource:$fuentes\Actividad.xaml,Actividad.xaml",
+  "/resource:$fuentes\Conexion.xaml,Conexion.xaml",
   "/resource:$fuentes\Chat.xaml,Chat.xaml", "/resource:$raiz\doc\MANUAL_IA.md,MANUAL_IA.md",
-  '/r:System.dll','/r:System.Core.dll','/r:System.Web.Extensions.dll',
+  '/r:System.dll','/r:System.Core.dll','/r:System.Security.dll','/r:System.Web.Extensions.dll',
   '/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/r:System.Xaml.dll',
-  '/r:System.Net.Http.dll',"/r:$net\WPF\WindowsBase.dll",
+  '/r:System.Xml.dll','/r:System.Xml.Linq.dll','/r:System.IO.Compression.dll',
+  '/r:System.Net.Http.dll',"/r:$net\WPF\System.Speech.dll","/r:$net\WPF\WindowsBase.dll",
   "/r:$net\WPF\PresentationFramework.dll","/r:$net\WPF\PresentationCore.dll")
+if ($BuildQA) { $opciones += '/define:VIRACASH_BUILD_QA' }
 Push-Location $fuentes
 try {
   & (Join-Path $delphi "bin\$compilador") -B -Q "-U$lib" "-E$salida" "-N0$dcu" ViraCashMCP.dpr
   if ($LASTEXITCODE -ne 0) { throw 'Error al compilar ViraCashMCP.' }
-  & "$net\csc.exe" @opciones Chat.cs ClienteMcp.cs PerfilIA.cs Conversacion.cs
+  & "$net\csc.exe" @opciones Chat.cs ChatDictado.cs Actividad.cs ClienteMcp.cs PerfilIA.cs Conversacion.cs PedidoPdf.cs Referencia.cs Adjunto.cs Archivos.cs LibroExcel.cs ChatArchivos.cs
   if ($LASTEXITCODE -ne 0) { throw 'Error al compilar ViraCashIA.' }
+  # El lector oficial se distribuye junto al ejecutable de ViraCash.
+  $lector = 'ExtraerPedidoAlbionTesseract.exe'
+  $origen = Join-Path $raiz "$Plataforma\Release\$lector"
+  if ((Test-Path -LiteralPath $origen) -and
+      ($origen -ne (Join-Path $salida $lector))) {
+    Copy-Item -LiteralPath $origen -Destination $salida
+  }
+  if (-not (Test-Path -LiteralPath (Join-Path $salida $lector))) {
+    Write-Warning 'Falta el OCR local de pedidos en la carpeta de salida.'
+  }
   Write-Output "Asistente compilado en $salida"
 } finally {
   Pop-Location

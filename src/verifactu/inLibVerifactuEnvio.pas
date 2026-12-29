@@ -189,7 +189,8 @@ type
     // Factura original rectificada (solo en R1/R5)
     TipoRectificativa: string;  // I = diferencias; S = sustitutiva
     RectSerie:       string;
-    FacturasSustituidas: TArray<TReferenciaFacturaSustituida>;
+    FacturasSustituidas: TArray<TReferenciaFacturaOrigen>;
+    FacturasRectificadas: TArray<TReferenciaFacturaOrigen>;
     RectNumero:      string;
     RectFecha:       string;  // dd-mm-yyyy
     RectBase:        Currency;
@@ -421,6 +422,7 @@ begin
   ADatos.TipoRectificativa := '';
   ADatos.RectSerie := '';
   ADatos.FacturasSustituidas := nil;
+  ADatos.FacturasRectificadas := nil;
   ADatos.RectNumero := '';
   ADatos.RectFecha := '';
   ADatos.RectBase := 0;
@@ -685,13 +687,13 @@ begin
   end;
 end;
 
-procedure CargarFacturasSustituidas(
-  AQry: TUniQuery; const ASerie, ANumero: string;
-  var ADatos: TDatosFacturaRegistro);
+function LeerFacturasOrigen(AQry: TUniQuery;
+  const ASerie, ANumero, ARelacion, AFormato: string):
+  TArray<TReferenciaFacturaOrigen>;
 var
-  oReferencia: TReferenciaFacturaSustituida;
+  oReferencia: TReferenciaFacturaOrigen;
 begin
-  ADatos.FacturasSustituidas := nil;
+  Result := nil;
   AQry.Close;
   AQry.SQL.Text := 'SELECT f.SERIE_FAC, f.NUMERO_FAC, f.FECHA_FAC ' +
     'FROM fza_facturas_relaciones r JOIN fza_facturas f ' +
@@ -699,21 +701,21 @@ begin
     'AND f.NUMERO_FAC = r.NUMERO_FAC_ORIGEN_FACREL ' +
     'WHERE r.SERIE_FAC_FACREL = :SERIE ' +
     'AND r.NUMERO_FAC_FACREL = :NUMERO ' +
-    'AND r.TIPO_RELACION_FACREL = ''SUSTITUYE'' ' +
+    'AND r.TIPO_RELACION_FACREL = :RELACION ' +
     'ORDER BY f.FECHA_FAC, f.SERIE_FAC, f.NUMERO_FAC';
   AQry.ParamByName('SERIE').AsString := ASerie;
   AQry.ParamByName('NUMERO').AsString := ANumero;
+  AQry.ParamByName('RELACION').AsString := ARelacion;
   AQry.Open;
   while not AQry.Eof do
   begin
     oReferencia.NumSerieFactura := ComponerNumSerieFactura(
-      ADatos.FormatoDocumento,
+      AFormato,
       AQry.FieldByName('SERIE_FAC').AsString,
       AQry.FieldByName('NUMERO_FAC').AsString);
     oReferencia.Fecha := FormatDateTime('dd-mm-yyyy',
       AQry.FieldByName('FECHA_FAC').AsDateTime);
-    ADatos.FacturasSustituidas :=
-      ADatos.FacturasSustituidas + [oReferencia];
+    Result := Result + [oReferencia];
     AQry.Next;
   end;
 end;
@@ -736,7 +738,12 @@ begin
     if not AQry.IsEmpty then
       AplicarAntecesora(AQry, ATipoFactura, ADatos);
     if ADatos.TipoFactura = 'F3' then
-      CargarFacturasSustituidas(AQry, ASerie, ANumero, ADatos);
+      ADatos.FacturasSustituidas := LeerFacturasOrigen(AQry, ASerie,
+        ANumero, 'SUSTITUYE', ADatos.FormatoDocumento)
+    else if SameText(ATipoFactura, 'RECTIFICATIVA') and
+            SameText(ADatos.TipoRectificativa, 'I') then
+      ADatos.FacturasRectificadas := LeerFacturasOrigen(AQry, ASerie,
+        ANumero, 'RECTIFICA', ADatos.FormatoDocumento);
   end;
 end;
 
@@ -949,6 +956,7 @@ begin
     ADatos.FormatoDocumento, ADatos.RectSerie, ADatos.RectNumero);
   oEntrada.RectFecha := ADatos.RectFecha;
   oEntrada.FacturasSustituidas := ADatos.FacturasSustituidas;
+  oEntrada.FacturasRectificadas := ADatos.FacturasRectificadas;
   oEntrada.RectBase := FormatearImporteVerifactu(ADatos.RectBase);
   oEntrada.RectCuota := FormatearImporteVerifactu(ADatos.RectCuota);
   oEntrada.RectCuotaRe := FormatearImporteVerifactu(ADatos.RectCuotaRe);

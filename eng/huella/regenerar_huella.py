@@ -89,7 +89,9 @@ TABLAS_CONSULTORIA = {
     'vu_marketplaces_cuentas_aliexpress', 'vu_marketplaces_clases_destino',
     'vu_marketplaces_unidades',
 }
+PLANTILLA_PESTANA = '20261229_consultoria_pestanas_ia.sql'
 SCRIPTS_CONSULTORIA = {
+    PLANTILLA_PESTANA,
     '20261208_proveedores_pesajes.sql',
     '20261210_consultoria_marketplaces_cola.sql',
     '20261210_consultoria_marketplaces_monitor.sql',
@@ -163,11 +165,11 @@ def alinear(datos):
     return datos + b'\0' * ((4 - len(datos) % 4) % 4)
 
 
-def recurso(datos):
+def recurso(datos, identificador=NOMBRE_RECURSO):
     vacia = struct.pack('<IIHHHHIHHII', 0, 32, 0xFFFF, 0, 0xFFFF, 0,
                         0, 0, 0, 0, 0)
     tipo = struct.pack('<HH', 0xFFFF, 10)  # RT_RCDATA
-    nombre = alinear((NOMBRE_RECURSO + '\0').encode('utf-16-le'))
+    nombre = alinear((identificador + '\0').encode('utf-16-le'))
     cola = struct.pack('<IHHII', 0, 0x0030, 0x0C0A, 0, 0)
     cabecera = tipo + nombre + cola
     entrada = struct.pack('<II', len(datos), 8 + len(cabecera)) + cabecera
@@ -255,7 +257,17 @@ def main():
                             default=os.path.join(RAIZ, 'HuellaEsquema.json'))
     argumentos.add_argument('--res',
                             default=os.path.join(RAIZ, 'HuellaEsquema.res'))
+    argumentos.add_argument('--recurso-pestanas')
     opciones = argumentos.parse_args()
+    if opciones.recurso_pestanas:
+        destino = opciones.recurso_pestanas
+        origen = os.path.join(opciones.carpeta, PLANTILLA_PESTANA)
+        with open(origen, 'rb') as archivo:
+            contenido = recurso(archivo.read(), 'PESTANAIA')
+        os.makedirs(os.path.dirname(os.path.abspath(destino)), exist_ok=True)
+        if not os.path.isfile(destino) or open(destino, 'rb').read() != contenido:
+            with open(destino, 'wb') as archivo:
+                archivo.write(contenido)
 
     if not os.path.isdir(opciones.carpeta):
         error('no existe la carpeta de scripts ' + opciones.carpeta)

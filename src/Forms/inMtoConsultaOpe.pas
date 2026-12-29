@@ -258,7 +258,7 @@ uses
      inLibFotos, inMtoFotoArticulo,
      inLibTraspasoTicket, inLibShowMto, inLibReimpresionOperacionCaja,
      inLibVerifactu, inLibVerifactuTipos, inMtoModalFacturarTicket,
-  inMtoCajaFormatosTicket,
+  UniDataFacturasOperaciones, inMtoCajaFormatosTicket,
   inLibCorreoTickets, UniDataCorreoTicketsRepositorio,
   inLibAtributosPaleta, inLibMsgComun,
   inLibMsgCaja, inLibMsgConfiguracion, inLibMsgFacturas,
@@ -1596,6 +1596,10 @@ begin
     Entorno.Preview := PreviewTicket;
     Entorno.Unidades := UnidadesMedida;
     Entorno.EmpresaSesion := UbicacionSesion.Empresa;
+    Entorno.PdfPendiente :=
+      CrearArchivoPdfPendienteUniDAC(ConexionPrincipal);
+    Entorno.PdfContexto := ContextoSesion;
+    Entorno.PdfLog := RegistroLog;
     Entorno.TicketFormato := CrearTicketFormatoCaja(
       ConexionPrincipal, ParametrosCaja, PreviewTicket);
     Dependencias := Default(TDependenciasReimpresionCaja);

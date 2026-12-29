@@ -118,8 +118,9 @@ type
       const AAsignacion: TAsignacionLote): Boolean;
     procedure EscribirLote(const AAsignacion: TAsignacionLote);
     // Reparte la línea con sus precios y descuentos en una copia por lote.
-    // Devuelve cero: no hay lecturas pendientes ni búsquedas por EAN.
-    function ElegirLoteLineaActual(out ACodigoSku: string): Integer;
+    // Devuelve si se puede pasar a la siguiente lectura, incluso al
+    // cancelar el selector sin modificar el lote anterior.
+    function ElegirLoteLineaActual: Boolean;
     // BeforePost: una venta sin lote de un artículo con lote lo decide
     // (FEFO, modal o serie: el código tecleado en la rejilla no
     // pasa por la lectura); una serie es una sola unidad; sin modo, sin
@@ -730,25 +731,23 @@ begin
   end;
 end;
 
-function TTrazabilidadEntradaCaja.ElegirLoteLineaActual(
-  out ACodigoSku: string): Integer;
+function TTrazabilidadEntradaCaja.ElegirLoteLineaActual: Boolean;
 var
   Decision: TDecisionLoteLectura;
   Resolucion: TArtResolucionEntrada;
   Lineas: TClientDataSet;
 begin
-  Result := 0;
+  Result := False;
   Lineas := FConfig.Lineas;
-  ACodigoSku := Trim(Lineas.FieldByName(CAMPO_SKU_CAJA).AsString);
   Resolucion.Clear;
   Resolucion.Encontrado := True;
   Resolucion.CodigoArticulo :=
     Trim(Lineas.FieldByName(CAMPO_ARTICULO_CAJA).AsString);
-  Resolucion.CodigoSku := ACodigoSku;
+  Resolucion.CodigoSku := Trim(Lineas.FieldByName(CAMPO_SKU_CAJA).AsString);
   Resolucion.DescripcionArticulo :=
     Lineas.FieldByName(CAMPO_DESCRIPCION_CAJA).AsString;
   FModoUltimo := ModoArticulo(Resolucion.CodigoArticulo);
-  if (ACodigoSku <> '') and
+  if (Resolucion.CodigoSku <> '') and
      (Lineas.FieldByName(CAMPO_CANTIDAD_CAJA).AsFloat > 0) and
      RequiereLote(FModoUltimo) then
   begin
@@ -758,8 +757,10 @@ begin
       FConfig.Avisar(Decision.Error)
     else if Decision.Aviso <> '' then
       FConfig.Avisar(Decision.Aviso);
-    if (Decision.Resultado = rllAsignado) and
-       (Length(Decision.Asignaciones) > 0) then
+    if Decision.Resultado = rllCancelado then
+      Result := True
+    else if (Decision.Resultado = rllAsignado) and
+            (Length(Decision.Asignaciones) > 0) then
     begin
       FDecisionEnCurso := True;
       try
@@ -773,6 +774,7 @@ begin
       if (Length(Decision.Asignaciones) > 1) and
          Assigned(FConfig.LineasAnadidas) then
         FConfig.LineasAnadidas();
+      Result := True;
     end;
   end;
 end;

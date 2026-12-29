@@ -31,6 +31,9 @@ type
     property PermiteReintentar: Boolean read FPermiteReintentar;
   end;
 
+  // La venta pudo confirmarse aunque la caja perdiera la respuesta.
+  EConfirmacionInciertaCaja = class(EGrabacionVentaCaja);
+
   TMotivoStockVenta = (
     msvNinguno,
     msvSkuNoExiste,

@@ -15,7 +15,7 @@ implementation
 uses
   System.SysUtils, System.JSON, System.RegularExpressions, System.UITypes,
   Vcl.Controls, Vcl.Forms, cxButtons, cxLabel, cxCheckBox, cxTextEdit,
-  cxDropDownEdit, inMtoFrmBase, inLibCredencialesConexionWindows,
+  cxDropDownEdit, inMtoFrmBase, inLibPerfilAsistenteIA,
   inLibMensajesVcl;
 
 type
@@ -24,19 +24,19 @@ type
     FActivo, FBorrar, FAislado: TcxCheckBox;
     FProveedor: TcxComboBox;
     FModelo, FDireccion, FClave: TcxTextEdit;
-    FPerfil, FUsuario, FAnterior, FUrlAnterior, FSecreto: string;
+    FPerfil, FOriginal, FAnterior, FUrlAnterior, FSecreto: string;
+    FInicioLocal: Boolean;
     procedure Preparar(const APerfil, AUsuario: string);
     procedure CambiarProveedor(Sender: TObject);
     procedure Guardar(Sender: TObject);
   end;
 
-function Leer(const APerfil: string): TJSONObject;
+function Interpretar(const Contenido: string): TJSONObject;
 var
-  Contenido: string;
   Valor: TJSONValue;
 begin
   Result := nil;
-  if LeerCredencialConexionWindows(APerfil, Contenido) then
+  if Contenido <> '' then
   begin
     Valor := TJSONObject.ParseJSONValue(Contenido);
     if not (Valor is TJSONObject) then
@@ -46,6 +46,11 @@ begin
     end;
     Result := TJSONObject(Valor);
   end;
+end;
+
+function Leer(const APerfil: string): TJSONObject;
+begin
+  Result := Interpretar(LeerPerfilIA(APerfil));
 end;
 
 function ModoIAActivo(const APerfil: string): Boolean;
@@ -83,7 +88,7 @@ begin
   end
   else
   begin
-    FModelo.Text := 'gpt-6.2-sol';
+    FModelo.Text := 'gpt-6.3-astra';
     FDireccion.Text := 'https://api.openai.com/v1/responses';
   end;
 end;
@@ -114,8 +119,9 @@ var
 
 begin
   FPerfil := APerfil;
-  FUsuario := AUsuario;
-  Caption := 'Asistente IA · ' + AUsuario;
+  FOriginal := LeerPerfilIA(APerfil);
+  Caption := 'Asistente IA · ' + AUsuario + ' · perfil ' +
+    LowerCase(Copy(APerfil, 13, 8));
   BorderStyle := bsDialog;
   Position := poScreenCenter;
   ClientWidth := ScaleValue(584);
@@ -153,7 +159,7 @@ begin
   Situar(FAislado, 16, 280, 558, 30);
   FProveedor.ItemIndex := 0;
   CambiarProveedor(nil);
-  Perfil := Leer(APerfil);
+  Perfil := Interpretar(FOriginal);
   try
     if Assigned(Perfil) then
     begin
@@ -163,8 +169,15 @@ begin
       FProveedor.ItemIndex := FProveedor.Properties.Items.IndexOf(FAnterior);
       FModelo.Text := Perfil.GetValue<string>('modelo');
       FUrlAnterior := Perfil.GetValue<string>('url');
+      {$IFDEF VIRACASH_BUILD_QA}
+      if not Assigned(Perfil.GetValue('modeloElegido')) and
+        (FAnterior = 'OpenAI') and (FModelo.Text = 'gpt-6.2-sol') and
+        (FUrlAnterior = 'https://api.openai.com/v1/responses') then
+        FModelo.Text := 'gpt-6.3-astra';
+      {$ENDIF}
       FDireccion.Text := FUrlAnterior;
       FSecreto := Perfil.GetValue<string>('clave');
+      FInicioLocal := not Perfil.GetValue<Boolean>('activarAlAbrir', True);
     end;
   finally
     Perfil.Free;
@@ -177,9 +190,9 @@ begin
   else
     Rotulo('Sin clave guardada. Puedes utilizar los comandos locales.',
       16, 240, 546, 50);
-  Rotulo('Ajustes de este usuario y perfil en este equipo. Guardar ' +
-    'reinicia el chat y borra la conversación. Al conectar la IA, ' +
-    'los mensajes y resultados de consulta se enviarán a esta dirección.',
+  Rotulo('Guardar reinicia el chat y borra la conversación. Con una ' +
+    'clave, el proveedor se activa por defecto y recibe tus preguntas ' +
+    'y los resultados autorizados. Puedes desmarcarlo en el chat.',
     16, 318, 548, 72);
   Aceptar := TcxButton.Create(Self);
   Aceptar.Caption := 'Guardar';
@@ -225,16 +238,14 @@ begin
       Perfil.AddPair('aislado', TJSONBool.Create(FAislado.Checked));
       Perfil.AddPair('proveedor', FProveedor.Text);
       Perfil.AddPair('modelo', Modelo);
+      Perfil.AddPair('modeloElegido', TJSONTrue.Create);
       Perfil.AddPair('url', Url);
       Perfil.AddPair('clave', Clave);
+      if FInicioLocal and not Cambio and (Clave <> '') then
+        Perfil.AddPair('activarAlAbrir', TJSONFalse.Create);
       Contenido := Perfil.ToJSON;
-      if Length(Contenido) > 1280 then
-        ShowMessage_fza('La configuración supera el límite de Windows.')
-      else
-      begin
-        GuardarCredencialConexionWindows(FPerfil, FUsuario, Contenido);
-        ModalResult := mrOk;
-      end;
+      GuardarPerfilIA(FPerfil, FOriginal, Contenido);
+      ModalResult := mrOk;
     finally
       Perfil.Free;
     end;

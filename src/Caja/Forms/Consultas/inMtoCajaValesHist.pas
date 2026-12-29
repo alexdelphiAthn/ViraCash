@@ -103,7 +103,7 @@ implementation
 uses
   inLibWin, inLibFiltroUsuario, inLibShowMto, inLibMensajesVcl,
   inLibCajaPantallaInyeccion, inLibMsgFacturas,
-  inMtoCajaFormatosTicket, inMtoModalImpSaldoVales,
+  UniDataFacturasOperaciones, inMtoCajaFormatosTicket, inMtoModalImpSaldoVales,
   UniDataPromocionConsultoriaTpv, UniDataCarnetCliente, inLibCarnetCliente,
   inLibIdiomaConsultoria;
 
@@ -327,6 +327,10 @@ begin
     Entorno.Preview := PreviewTicket;
     Entorno.Unidades := UnidadesMedida;
     Entorno.EmpresaSesion := UbicacionSesion.Empresa;
+    Entorno.PdfPendiente :=
+      CrearArchivoPdfPendienteUniDAC(ConexionPrincipal);
+    Entorno.PdfContexto := ContextoSesion;
+    Entorno.PdfLog := RegistroLog;
     Entorno.TicketFormato := CrearTicketFormatoCaja(
       ConexionPrincipal, ParametrosCaja, PreviewTicket);
     Screen.Cursor := crHourGlass;

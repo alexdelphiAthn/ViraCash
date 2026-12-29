@@ -98,6 +98,12 @@ type
   end;
 
 const
+  PERMISO_ALBARAN_DEVOLVER_SIN_ORIGEN =
+    'ventas.albaranes.devolverSinOrigen';
+  PERMISO_ALBARAN_DEVOLVER_FUERA_PLAZO =
+    'ventas.albaranes.devolverFueraPlazo';
+  PERMISO_ALBARAN_DEVOLVER_EXCESO =
+    'ventas.albaranes.devolverExceso';
   PERMISO_PEDIDO_COMPRA_CANCELAR_PENDIENTE =
     'compras.pedidos.cancelarPendiente';
   PERMISO_CAJA_CAMBIAR_FECHA = 'caja.cambiarFecha';
@@ -347,6 +353,9 @@ begin
   if EsPermisoAdministracion(ACodigo) or
      EsPermisoConsultoriaConConcesion(ACodigo) or
      EsCodigoPermisoAccionConsultoria(ACodigo) or
+     SameText(ACodigo, PERMISO_ALBARAN_DEVOLVER_SIN_ORIGEN) or
+     SameText(ACodigo, PERMISO_ALBARAN_DEVOLVER_FUERA_PLAZO) or
+     SameText(ACodigo, PERMISO_ALBARAN_DEVOLVER_EXCESO) or
      SameText(ACodigo, PERMISO_PEDIDO_COMPRA_CANCELAR_PENDIENTE) then
     Result := paExigirConcesion
   else if SameText(ACodigo, PERMISO_CAJA_VER_COSTE) or

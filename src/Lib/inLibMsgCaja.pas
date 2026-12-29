@@ -175,6 +175,10 @@ resourcestring
   SErrorConfirmacionVentaCaja =
     'No se ha podido confirmar el resultado de la venta.' + sLineBreak +
     'Compruebe el histórico antes de volver a cobrarla.';
+  SConfirmarNuevoCobroCaja =
+    'Esta venta podría estar ya cobrada.' + sLineBreak +
+    'Compruebe el histórico para evitar un cobro duplicado.' + sLineBreak +
+    '¿Ha comprobado que la venta no figura y desea volver a cobrarla?';
   SErrorCuadrarFacturaCaja =
     'Error al cuadrar la factura: %s';
   SAvisoImpresionTrasGrabarCaja =

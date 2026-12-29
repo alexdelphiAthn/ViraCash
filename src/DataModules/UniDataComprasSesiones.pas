@@ -1471,6 +1471,8 @@ begin
 end;
 
 procedure TdmComprasSesiones.unqryTablaGAfterInsert(DataSet: TDataSet);
+var
+  sAlmacenAlta: string;
   function FieldByName(const ANombre: string): TField;
   begin
     Result := unqryTablaG.FieldByName(ANombre);
@@ -1509,13 +1511,14 @@ begin
     // (mismo patron que facturas/pedidos/albaranes). Arrancar en 0 => la
     // primera linea sera 10, la segunda 20, etc.
     FieldByName('CONTADOR_LINEAS_SES').AsInteger  := 0;
-    // Prerelleno empresa/almacen del usuario logueado (igual que inventarios).
+    // Empresa de la sesión y almacén visible, igual que en inventarios.
     // Sin esto el combo de serie queda vacio porque depende de CODIGO_EMP_SES,
     // y el usuario veria los combos en blanco al pulsar "+".
     if Trim(UbicacionSesion.Empresa) <> '' then
       FieldByName('CODIGO_EMP_SES').AsString := UbicacionSesion.Empresa;
-    if Trim(UbicacionSesion.Almacen) <> '' then
-      FieldByName('CODIGO_ALM_SES').AsString := UbicacionSesion.Almacen;
+    sAlmacenAlta := AlmacenAltaDocumento;
+    if sAlmacenAlta <> '' then
+      FieldByName('CODIGO_ALM_SES').AsString := sAlmacenAlta;
     AplicarRecargoComprasEmpresa(
       CrearLecturasImpuestos(ConexionDatos), unqryTablaG,
       'CODIGO_EMP_SES', 'ESIVA_RECARGO_COMPRAS_SES');
@@ -1955,6 +1958,7 @@ begin
   if Assigned(FGeneracionesCodigoArticulo) then
     FGeneracionesCodigoArticulo.Clear;
   LogSes('DM.unqrySesionLinAfterDelete');
+  AnotarGuardadoInmediatoLinea;
   // Las celdas y filas se borran en cascada por la app (no por FK).
   RefrescarTotalesSesion;
 end;

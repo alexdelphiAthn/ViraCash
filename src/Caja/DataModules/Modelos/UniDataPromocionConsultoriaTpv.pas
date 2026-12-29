@@ -354,7 +354,11 @@ begin
               oRestriccion.Articulos, AVales[iVale].TextoFamilia,
               AVales[iVale].TextoArticulos);
             AVales[iVale].Pagina := oPagina.Id;
-            AVales[iVale].ReglaEmision := sEmision;
+            AVales[iVale].PorcentajeCanje := oRestriccion.Porcentaje;
+            AVales[iVale].TextoFamilia := TextoCanje(
+              AVales[iVale].TextoFamilia, oRestriccion.Porcentaje);
+            AVales[iVale].ReglaEmision := ReglaCanje(sEmision,
+              oRestriccion.Familia, oRestriccion.Porcentaje);
           end;
           nDescuento := oPromocion.Total;
           if nDescuento > nMejor then
@@ -385,7 +389,7 @@ begin
   Result := nil;
   oConsulta := ConsultaVales(AConexion,
     'SELECT v.CODIGO_VPROM, v.FAMILIA_VPROM, v.ARTICULOS_VPROM, ' +
-    'v.PAGINA_VPROM ' +
+    'v.PAGINA_VPROM, v.REGLA_VPROM ' +
     'FROM fza_facturas f JOIN fza_caja_vales_promocion v ' +
     'ON v.CODIGO_EMP_VPROM = f.CODIGO_EMP_FAC ' +
     'AND v.SERIE_ORIGEN_VPROM = f.SERIE_FAC ' +
@@ -403,8 +407,12 @@ begin
       oVale.Familia := oConsulta.Fields[1].AsString;
       oVale.Articulos := oConsulta.Fields[2].AsString;
       oVale.Pagina := oConsulta.Fields[3].AsString;
+      oVale.ReglaEmision := oConsulta.Fields[4].AsString;
+      oVale.PorcentajeCanje := LeerCanje(oVale.ReglaEmision, oVale.Familia);
       DescribirValePromocion(AConexion, oVale.Familia, oVale.Articulos,
         oVale.TextoFamilia, oVale.TextoArticulos);
+      oVale.TextoFamilia := TextoCanje(oVale.TextoFamilia,
+        oVale.PorcentajeCanje);
       Result := Result + [oVale];
       oConsulta.Next;
     end;
@@ -430,7 +438,7 @@ begin
   begin
     oConsulta := ConsultaVales(AConexion,
       'SELECT FAMILIA_VPROM, PAGINA_VPROM, ARTICULOS_VPROM, ' +
-      'INSTANTE_CANJE_VPROM, INSTANTE_ANULACION_VPROM ' +
+      'INSTANTE_CANJE_VPROM, INSTANTE_ANULACION_VPROM, REGLA_VPROM ' +
       'FROM fza_caja_vales_promocion ' +
       'WHERE CODIGO_VPROM=:codigo AND CODIGO_EMP_VPROM=:empresa');
     try
@@ -449,6 +457,9 @@ begin
           AVale.Familia := oConsulta.Fields[0].AsString;
           AVale.Pagina := oConsulta.Fields[1].AsString;
           AVale.Articulos := oConsulta.Fields[2].AsString;
+          AVale.ReglaEmision := oConsulta.Fields[5].AsString;
+          AVale.PorcentajeCanje := LeerCanje(AVale.ReglaEmision,
+            AVale.Familia);
         end;
       end;
     finally
@@ -494,10 +505,11 @@ begin
       Inc(i);
       ALineas.Next;
     end;
-    if iMejor >= 0 then
+    if (iMejor >= 0) and (ImporteCanje(nMejor, AVale.PorcentajeCanje)
+      > 0) then
     begin
       SetLength(ADescuentos, i);
-      ADescuentos[iMejor] := RedondearDecimales(nMejor, 2);
+      ADescuentos[iMejor] := ImporteCanje(nMejor, AVale.PorcentajeCanje);
       AVale.Codigo := ACodigo;
       Result := rcpAplicado;
     end;
@@ -537,7 +549,10 @@ begin
       oConsulta.ParamByName('linea').AsString := ACanje.LineaCanje;
       oConsulta.ParamByName('codigo').AsString := ACanje.Codigo;
       oConsulta.ParamByName('empresa').AsString := AEmpresa;
-      oConsulta.ParamByName('familia').AsString := ACanje.Familia;
+      if ACanje.PorcentajeCanje > 0 then
+        oConsulta.ParamByName('familia').AsString := ''
+      else
+        oConsulta.ParamByName('familia').AsString := ACanje.Familia;
       oConsulta.Execute;
       if oConsulta.RowsAffected <> 1 then
       begin
@@ -564,7 +579,7 @@ begin
       'INSERT INTO fza_caja_vales_promocion (CODIGO_VPROM, ' +
       'CODIGO_EMP_VPROM, FAMILIA_VPROM, PAGINA_VPROM, SERIE_ORIGEN_VPROM, ' +
       'NUMERO_ORIGEN_VPROM, ARTICULOS_VPROM, REGLA_VPROM) ' +
-      'SELECT :codigo, :empresa, :familia, :pagina, :serie, :numero, ' +
+      'SELECT :codigo, :empresa, :destino, :pagina, :serie, :numero, ' +
       ':articulos, NULLIF(:regla,'''') FROM DUAL ' +
       'WHERE :familia = '''' OR EXISTS (' +
       'SELECT 1 FROM fza_articulos_familias WHERE CODIGO_FAM_FAM=:familia)');
@@ -576,6 +591,10 @@ begin
       begin
         oConsulta.ParamByName('codigo').AsString := oVale.Codigo;
         oConsulta.ParamByName('familia').AsString := oVale.Familia;
+        if oVale.PorcentajeCanje > 0 then
+          oConsulta.ParamByName('destino').AsString := ''
+        else
+          oConsulta.ParamByName('destino').AsString := oVale.Familia;
         oConsulta.ParamByName('articulos').AsMemo := oVale.Articulos;
         oConsulta.ParamByName('pagina').AsString := oVale.Pagina;
         oConsulta.ParamByName('regla').AsMemo := oVale.ReglaEmision;
@@ -754,6 +773,8 @@ begin
       Registro.Vale.Familia := Q.Fields[2].AsString;
       Registro.Vale.Articulos := Q.Fields[3].AsString;
       Registro.Vale.ReglaEmision := Q.Fields[4].AsString;
+      Registro.Vale.PorcentajeCanje := LeerCanje(Registro.Vale.ReglaEmision,
+        Registro.Vale.Familia);
       Registro.Canjeado := not Q.Fields[5].IsNull;
       Registro.Anulado := not Q.Fields[6].IsNull;
       Result := Result + [Registro];
@@ -876,13 +897,14 @@ end;
 function MismaRestriccionVale(const A, B: TValePromocional): Boolean;
 begin
   Result := (A.Pagina = B.Pagina) and
+    (A.PorcentajeCanje = B.PorcentajeCanje) and
     SameText(A.Familia, B.Familia) and SameText(A.Articulos, B.Articulos);
 end;
 
 function ClaveRestriccionVale(const AVale: TValePromocional): string;
 begin
   Result := AVale.Pagina + #1 + UpperCase(AVale.Familia) + #1 +
-    UpperCase(AVale.Articulos);
+    UpperCase(AVale.Articulos) + #1 + CurrToStr(AVale.PorcentajeCanje);
 end;
 
 function ContarValesRegla(const APagina: TPaginaExtension;
@@ -901,7 +923,8 @@ begin
       True, AReevaluar);
     ProcesarPromocionConsultoria(APagina.Proyecto, Promocion, True);
     for Restriccion in Promocion.Vales do
-      if SameText(Restriccion.Familia, AVale.Familia) and
+      if (Restriccion.Porcentaje = AVale.PorcentajeCanje) and
+         SameText(Restriccion.Familia, AVale.Familia) and
          SameText(Restriccion.Articulos, AVale.Articulos) then
         Inc(Result);
   finally

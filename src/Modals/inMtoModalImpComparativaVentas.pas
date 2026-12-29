@@ -37,12 +37,13 @@ type
       TVentasDiariasComparativa);
   protected
     procedure ValidarFiltro(const AFiltro: TFiltroComparativaVentas);
-    procedure DoShow; override;
+    procedure InicializarFiltros; override;
     function FiltrosUsados: TFiltrosReport; override;
     function AbarcaTodasLasEmpresas: Boolean; override;
     procedure DescribirSelecciones(
       AResumen: TResumenSeleccionesInforme); override;
   public
+    procedure SeleccionarComparacion(ADesde, AHasta: TDateTime);
     procedure preparar_consulta; override;
     procedure AfterReportLoaded; override;
   end;
@@ -117,7 +118,7 @@ begin
   AplicarAnioAnterior(nil);
 end;
 
-procedure TfrmPrintComparativaVentas.DoShow;
+procedure TfrmPrintComparativaVentas.InicializarFiltros;
 begin
   inherited;
   if not FInicializado then
@@ -143,6 +144,13 @@ procedure TfrmPrintComparativaVentas.ExportarExcelComparativa(
 begin
   ExportarExcelTabular(FDatos, SInformeComparativa,
     'Comparativa_ventas.xlsx', ColumnasComparativaInforme);
+end;
+
+procedure TfrmPrintComparativaVentas.SeleccionarComparacion(
+  ADesde, AHasta: TDateTime);
+begin
+  FDesdeAnterior.Date := ADesde;
+  FHastaAnterior.Date := AHasta;
 end;
 
 procedure TfrmPrintComparativaVentas.AplicarAnioAnterior(Sender: TObject);

@@ -30,8 +30,9 @@ type
     ColorTexto : string;
     ColorCodigo: string;
     VarSku     : string;
-    // Copa (eje de pestañas) del SKU; '' con «Tallas y colores».
+    // Valor y nombre del atributo del eje de pestañas del SKU.
     PestanaTexto: string;
+    PestanaNombre: string;
   end;
   // Posición (id de talla, valor visible) dentro de un conjunto pivot.
   TValorTallaPivoteVenta = record

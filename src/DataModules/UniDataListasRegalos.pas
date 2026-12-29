@@ -317,6 +317,7 @@ procedure TdmListasRegalos.TablaGNewRecord(DataSet: TDataSet);
 begin
   DataSet.FieldByName('CODIGO_EMP_LRG').AsString :=
     unqryTablaG.ParamByName('EMPRESA').AsString;
+  DataSet.FieldByName('CODIGO_ALM_LRG').AsString := AlmacenAltaDocumento;
   DataSet.FieldByName('TIPO_LRG').AsString := TIPOS_LISTA[0];
   DataSet.FieldByName('ESTADO_LRG').AsString := ESTADO_LISTA_ABIERTA;
   DataSet.FieldByName('TIPO_ENTREGA_LRG').AsString := ENTREGAS_LISTA[0];
@@ -349,7 +350,7 @@ begin
     ':TIPO, :TITULO, :HOMENAJEADO, :TITULARES, :FECHA, :USUARIO, ' +
     '@CODIGO_LRG, @CLAVE_LRG)', [
     DataSet.FieldByName('CODIGO_EMP_LRG').AsString,
-    UbicacionSesion.Almacen,
+    DataSet.FieldByName('CODIGO_ALM_LRG').AsString,
     DataSet.FieldByName('CODIGO_CLI_LRG').AsString,
     DataSet.FieldByName('TIPO_LRG').AsString,
     DataSet.FieldByName('TITULO_LRG').AsString,
@@ -359,7 +360,6 @@ begin
   DataSet.FieldByName(CAMPO_CODIGO).AsString := VarToStr(aSalidas[0]);
   DataSet.FieldByName('CLAVE_PUBLICA_LRG').AsString :=
     VarToStr(aSalidas[1]);
-  DataSet.FieldByName('CODIGO_ALM_LRG').AsString := UbicacionSesion.Almacen;
   if Trim(DataSet.FieldByName('TITULO_LRG').AsString) = '' then
     DataSet.FieldByName('TITULO_LRG').AsString :=
       'Lista de ' + Trim(DataSet.FieldByName('NOMBRE_TITULARES_LRG').AsString);

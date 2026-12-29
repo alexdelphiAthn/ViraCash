@@ -20106,6 +20106,12 @@ begin
       SErrorConfirmacionVentaCaja);
   ARegistrar(
     'inLibMsgCaja.' +
+    'SConfirmarNuevoCobroCaja',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.
+      SConfirmarNuevoCobroCaja);
+  ARegistrar(
+    'inLibMsgCaja.' +
     'SAvisoSerieOcupadaCaja',
     'src/Lib/inLibMsgCaja.pas',
     @inLibMsgCaja.

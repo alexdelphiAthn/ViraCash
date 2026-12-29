@@ -114,7 +114,8 @@ var
 
 begin
   Canal := GetStdHandle(STD_INPUT_HANDLE);
-  Result := EsPuestoIA and (ParamCount = 2) and
+  Result := EsPuestoIA and (ParamCount = 3) and
+    ParamStr(3).StartsWith('--vista=') and
     EscritorioActualIA.StartsWith(PREFIJO_PUESTO) and
     (GetFileType(Canal) = FILE_TYPE_PIPE) and
     (GetFileType(GetStdHandle(STD_OUTPUT_HANDLE)) = FILE_TYPE_PIPE) and

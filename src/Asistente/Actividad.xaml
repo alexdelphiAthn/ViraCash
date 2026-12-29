@@ -1,0 +1,119 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="ViraCash · Actividad de la IA" Width="1080" Height="662"
+        MinWidth="780" MinHeight="460" Background="#F3F6F5"
+        FontFamily="Segoe UI" FontSize="13" Foreground="#162F2B"
+        WindowStartupLocation="CenterScreen" UseLayoutRounding="True">
+  <Window.Resources>
+    <Style TargetType="Button">
+      <Setter Property="Background" Value="White"/>
+      <Setter Property="BorderBrush" Value="#BED4CD"/>
+      <Setter Property="Foreground" Value="#0B5A47"/>
+      <Setter Property="Padding" Value="14,8"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Caja" Background="{TemplateBinding Background}"
+                BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}"
+                CornerRadius="7" Padding="{TemplateBinding Padding}">
+              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Caja" Property="Opacity" Value=".83"/>
+                <Setter TargetName="Caja" Property="BorderBrush" Value="#348778"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Caja" Property="BorderBrush" Value="#469FCA"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Caja" Property="Opacity" Value=".65"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Caja" Property="Opacity" Value=".5"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="panel" TargetType="Border">
+      <Setter Property="Background" Value="White"/>
+      <Setter Property="BorderBrush" Value="#D8E3DE"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="10"/>
+    </Style>
+  </Window.Resources>
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+    <Border Background="#073F35" Padding="21,15">
+      <DockPanel>
+        <Button x:Name="Chat" Content="Abrir chat" DockPanel.Dock="Right" VerticalAlignment="Center"
+            BorderBrush="#46756B" Background="#155247" Foreground="White"/>
+        <Image x:Name="Logo" Width="35" Height="35" Margin="0,0,13,0"/>
+        <StackPanel>
+          <TextBlock Text="Actividad de la IA" FontSize="19" FontWeight="SemiBold" Foreground="White"/>
+          <TextBlock x:Name="Origen" Text="ViraCash  ·  Segunda instancia" Foreground="#BBDCCF"/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    <Grid Grid.Row="1" Margin="18,18,18,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MinWidth="350"/>
+        <ColumnDefinition Width="14"/>
+        <ColumnDefinition Width="310" MinWidth="240" MaxWidth="440"/>
+      </Grid.ColumnDefinitions>
+      <Border Style="{StaticResource panel}">
+        <DockPanel>
+          <DockPanel DockPanel.Dock="Top" Margin="16,13,16,12">
+            <TextBlock x:Name="Hora" Foreground="#4D6B62" DockPanel.Dock="Right" VerticalAlignment="Center"/>
+            <TextBlock Text="Vista del puesto" FontWeight="SemiBold" FontSize="15"/>
+          </DockPanel>
+          <TextBlock DockPanel.Dock="Bottom" Margin="16,10,16,12" Foreground="#4D6B62"
+             TextWrapping="Wrap" FontSize="12" x:Name="Pie"
+             Text="Solo lectura. La imagen se queda en este equipo."/>
+          <Border Background="#E9EFED" Margin="10,0" CornerRadius="5" ClipToBounds="True">
+            <Grid>
+              <Image x:Name="Imagen" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+              <TextBlock x:Name="Aviso" Margin="28" TextWrapping="Wrap" TextAlignment="Center"
+                  Foreground="#435F55" VerticalAlignment="Center" Text="Esperando la primera imagen…"/>
+            </Grid>
+          </Border>
+        </DockPanel>
+      </Border>
+      <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Center" Background="Transparent"/>
+      <Border Grid.Column="2" Style="{StaticResource panel}">
+        <DockPanel Margin="16,13,12,10">
+          <TextBlock DockPanel.Dock="Top" Text="Historial de la sesión" FontWeight="SemiBold" FontSize="15"/>
+          <TextBlock DockPanel.Dock="Top" Foreground="#587169" Margin="0,3,0,12"
+                     FontSize="12" Text="Lo más reciente aparece primero"/>
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="Historial"/>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+    </Grid>
+    <Border Grid.Row="2" Style="{StaticResource panel}" Margin="18,14,18,16" Padding="15,12">
+      <DockPanel>
+        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+          <Button x:Name="Pausa" Content="Pausar" Background="#086D54" BorderBrush="#086D54"
+            Foreground="White" MinWidth="95" ToolTip="Espera antes de la siguiente operación"/>
+          <Button x:Name="Detener" Content="Detener" Margin="9,0,0,0" MinWidth="85"
+            Foreground="#9E3031" BorderBrush="#E2BEBC" ToolTip="Cerrar el asistente y su puesto"/>
+        </StackPanel>
+        <Ellipse Width="10" Height="10" x:Name="Punto" Fill="#168565" Margin="0,0,11,0"/>
+        <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+          <TextBlock x:Name="Estado" Text="Conectando…" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap"/>
+          <TextBlock x:Name="Detalle" Foreground="#4D6B62" FontSize="12" TextWrapping="Wrap"
+             Text="Puedes seguir trabajando en tu ventana."/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+  </Grid>
+</Window>

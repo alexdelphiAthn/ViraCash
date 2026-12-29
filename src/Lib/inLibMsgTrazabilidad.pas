@@ -130,6 +130,10 @@ resourcestring
   SCaptionImprimirEtiquetasSeries =
     'Imprimir una etiqueta por unidad al aceptar';
   SErrorAltaSeriesVacia = 'No se ha leído ninguna serie.';
+  SErrorAltaSeriesUnaUnidad =
+    'Se han leído %d series y la línea tiene 1 unidad.';
+  SErrorAltaSeriesUnaSerie =
+    'Se ha leído 1 serie y la línea tiene %d unidades.';
   SErrorAltaSeriesCantidad =
     'Se han leído %d series y la línea tiene %d unidades.';
   SErrorAltaSeriesDuplicadas = 'Series repetidas en la lista: %s.';

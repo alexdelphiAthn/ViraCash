@@ -13,7 +13,7 @@ unit inMtoCajaInyeccionRaiz;
 interface
 
 uses
-  System.Classes, System.SysUtils,
+  System.Classes, System.SysUtils, Vcl.Forms,
   Data.DB,
   Uni,
   inLibCajaVentanasIntf,
@@ -77,6 +77,7 @@ type
     procedure MostrarParametros;
     procedure MostrarInformesTickets;
     procedure MostrarInformeOperacionesVenta;
+    function InformeVentasDia(const AEmpresa, AAlmacen: string): TForm;
     function CrearRepositorioCajasDefecto(
       const ANombrePantalla: string): IRepositorioCajasDefecto;
   end;
@@ -84,7 +85,7 @@ type
 implementation
 
 uses
-  Vcl.Forms, Vcl.Controls, Vcl.Menus, inMtoInformesPersonalizadosTickets,
+  Vcl.Controls, Vcl.Menus, inMtoInformesPersonalizadosTickets,
   cxPC,
   inLibRegistroPantallas,
   inLibFormManager,
@@ -528,6 +529,24 @@ begin
       Result := PrevisualizarOriginalTicket(Caja, ATipo, APaginaPromocion,
         APreview);
     end, aPromociones);
+end;
+
+function TInyeccionCajaRaiz.InformeVentasDia(const AEmpresa,
+  AAlmacen: string): TForm;
+var
+  Caja: TComposicionCajaPantalla;
+  Formulario: TfrmPrintOperacionesVenta;
+begin
+  Caja := Componer('frmPrintOperacionesVenta');
+  Formulario := TfrmPrintOperacionesVenta.Create(FOwnerRaiz,
+    Caja.Informes.CrearRepositorioInformesCaja, FObtenerUbicacionCaja());
+  try
+    Formulario.PrepararVentasDia(AEmpresa, AAlmacen);
+    Result := Formulario;
+  except
+    Formulario.Free;
+    raise;
+  end;
 end;
 
 procedure TInyeccionCajaRaiz.MostrarInformeOperacionesVenta;

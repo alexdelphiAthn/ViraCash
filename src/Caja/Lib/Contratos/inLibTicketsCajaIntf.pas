@@ -73,6 +73,7 @@ type
 
   TCabeceraTicketCaja = record
     Encontrada: Boolean;
+    PdfArchivado: Boolean;
     TipoOperacion: string;
     FechaOperacion: TDateTime;
     InstanteAlta: TDateTime;

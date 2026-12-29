@@ -133,11 +133,14 @@ type
     FactExportarOperacionExcel: TAction;
     dmmCajaOperacionesHist: TdmCajaOperacionesHist;
     FRepositorioPersistencia: IRepositorioCajaOperacionesHist;
+    FDiaVentas, FEmpresaVentas: string;
+    FQuitarDia: TcxButton;
     FArticulosOperacion: IConsultaArticulosOperacionCaja;
     FMiniaturaFoto: TMiniaturaFotoMto;
     FGrabadorPerfiles: IGrabadorPerfilesHistoricoCaja;
     FDependenciasInyeccion: TDependenciasOperacionesHistoricasCaja;
     function PuedeImprimirDuplicado: Boolean;
+    procedure QuitarDiaVentas(Sender: TObject);
     procedure CargarAnyosFiltro;
     procedure CargarAlmacenesFiltro;
     procedure LeerFiltrosPerfil;
@@ -253,6 +256,7 @@ type
     function  DataSourcesParaFoto: TArray<TDataSource>; override;
     procedure RecogerPerfilesParticulares(var oList: TPerfilList;
                                           const sPermisos: string); override;
+    procedure VerVentasDia(const AEmpresa, AAlmacen: string);
     procedure PrepararBusquedaExterna(const ABusq: string); override;
     procedure AplicarLayoutInstanciaBusqueda; override;
   end;
@@ -267,7 +271,7 @@ uses
   inMtoModalGenImpSave, inMtoModalImpOperaciones, inMtoPreviewExcel,
   inLibDevExcel, inLibFotos, inLibFiltroUsuario, inLibHojaCalculoDevEx,
   dxSpreadSheetGraphics, inLibMsgCaja, inLibMsgComun, inLibMsgFacturas,
-  inMtoCajaFormatosTicket;
+  UniDataFacturasOperaciones, inMtoCajaFormatosTicket;
 
 {$R *.dfm}
 
@@ -362,6 +366,10 @@ begin
       Entorno.Preview := PreviewTicket;
       Entorno.Unidades := UnidadesMedida;
       Entorno.EmpresaSesion := UbicacionSesion.Empresa;
+      Entorno.PdfPendiente :=
+        CrearArchivoPdfPendienteUniDAC(ConexionPrincipal);
+      Entorno.PdfContexto := ContextoSesion;
+      Entorno.PdfLog := RegistroLog;
       Entorno.TicketFormato := CrearTicketFormatoCaja(
         ConexionPrincipal, ParametrosCaja, PreviewTicket);
       if not ReimprimirOperacionCaja(
@@ -774,6 +782,8 @@ function TfrmMtoCajaOperacionesHist.ObtenerFiltros:
 var
   i: Integer;
 begin
+  Result.DiaVentas := FDiaVentas;
+  Result.EmpresaVentas := FEmpresaVentas;
   SetLength(Result.Anyos, 0);
   for i := 0 to ccbFiltroAnyo.Properties.Items.Count - 1 do
   begin
@@ -802,6 +812,62 @@ begin
   // Total de filas con el filtro activo: alimenta el Max de la barra de
   // progreso para que avance "segun el nro de registros".
   Result := FRepositorioPersistencia.ContarOperaciones(ObtenerFiltros);
+end;
+
+procedure TfrmMtoCajaOperacionesHist.VerVentasDia(
+  const AEmpresa, AAlmacen: string);
+var
+  I, Indice: Integer;
+begin
+  Indice := FCodigosAlmacen.IndexOf(AAlmacen);
+  if (Indice < 0) or (AEmpresa = '') or
+    (AEmpresa <> ContextoSesion.Ubicacion.Empresa) or
+    (dsTablaG.State in dsEditModes) or HayEdicionesPendientes then
+    raise EArgumentException.Create('Revisa el almacén, la empresa y ' +
+      'la edición de la ficha.');
+  pcPantalla.ActivePage := tsLista;
+  FFiltrosCargando := True;
+  try
+    for I := 0 to ccbFiltroAnyo.Properties.Items.Count - 1 do
+      if ccbFiltroAnyo.Properties.Items[I].Description =
+        FormatDateTime('yyyy', Date) then
+        ccbFiltroAnyo.States[I] := cbsChecked
+      else
+        ccbFiltroAnyo.States[I] := cbsUnchecked;
+    for I := 0 to ccbFiltroAlmacen.Properties.Items.Count - 1 do
+      if I = Indice then
+        ccbFiltroAlmacen.States[I] := cbsChecked
+      else
+        ccbFiltroAlmacen.States[I] := cbsUnchecked;
+  finally
+    FFiltrosCargando := False;
+  end;
+  FDiaVentas := FormatDateTime('yyyy-mm-dd', Date);
+  FEmpresaVentas := AEmpresa;
+  if not Assigned(FQuitarDia) then
+  begin
+    FQuitarDia := TcxButton.Create(Self);
+    FQuitarDia.Parent := tsLista;
+    FQuitarDia.Align := alTop;
+    FQuitarDia.OnClick := QuitarDiaVentas;
+  end;
+  FQuitarDia.Caption := 'Ventas del ' + DateToStr(Date) + ' · Empresa ' +
+    AEmpresa + ' · Almacén ' + AAlmacen + ' · Quitar filtro del día';
+  FQuitarDia.Visible := True;
+  edtBusqGlobal.Text := '';
+  tmrBusqGlobal.Enabled := False;
+  cxGrdDBTabPrin.DataController.Filter.Clear;
+  FRepositorioPersistencia.PrepararConsulta(ObtenerFiltros);
+  AbrirConProgreso;
+end;
+
+procedure TfrmMtoCajaOperacionesHist.QuitarDiaVentas(Sender: TObject);
+begin
+  FDiaVentas := '';
+  FEmpresaVentas := '';
+  if Assigned(FQuitarDia) then
+    FQuitarDia.Visible := False;
+  AplicarFiltrosOperaciones;
 end;
 
 procedure TfrmMtoCajaOperacionesHist.AplicarFiltrosOperaciones;
@@ -1986,14 +2052,14 @@ procedure TfrmMtoCajaOperacionesHist.ccbFiltroAnyoPropertiesCloseUp(
                                                             Sender: TObject);
 begin
   if not FFiltrosCargando then
-    AplicarFiltrosOperaciones;
+    QuitarDiaVentas(Sender);
 end;
 
 procedure TfrmMtoCajaOperacionesHist.ccbFiltroAlmacenPropertiesCloseUp(
                                                             Sender: TObject);
 begin
   if not FFiltrosCargando then
-    AplicarFiltrosOperaciones;
+    QuitarDiaVentas(Sender);
 end;
 
 procedure TfrmMtoCajaOperacionesHist.btnGuardarPrecargaCajaClick(
@@ -2036,6 +2102,10 @@ procedure TfrmMtoCajaOperacionesHist.PrepararBusquedaExterna(
 var
   i: Integer;
 begin
+  FDiaVentas := '';
+  FEmpresaVentas := '';
+  if Assigned(FQuitarDia) then
+    FQuitarDia.Visible := False;
   // Busqueda externa (Ctrl+R): sin filtros de carga, asi el Locate
   // encuentra la operacion sea del año/almacen que sea. Reseteamos los
   // combos y el SQL antes de que inherited añada el WHERE de la PK.

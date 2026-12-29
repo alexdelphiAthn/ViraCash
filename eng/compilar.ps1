@@ -200,7 +200,8 @@ if (-not $SinHuella) {
       'esquema (eng\huella\regenerar_huella.py).')
   }
   else {
-    & $python.Source -I (Join-Path $raiz 'eng\huella\regenerar_huella.py')
+    & $python.Source -I (Join-Path $raiz 'eng\huella\regenerar_huella.py') `
+      --recurso-pestanas (Join-Path $raiz 'build\consultoria\PestanaIA.res')
     if ($LASTEXITCODE -ne 0) {
       Write-Output ('Compilación cancelada: no se ha podido poner al día ' +
         'la huella del esquema.')
@@ -295,7 +296,7 @@ foreach ($destino in $plataformas) {
   }
   if ($ConAsistente) {
     & (Join-Path $PSScriptRoot 'compilar_asistente.ps1') `
-      -CarpetaSalida $salidaExe -Plataforma $destino
+      -CarpetaSalida $salidaExe -Plataforma $destino -BuildQA:$BuildQA
   }
   Write-Output "Compilación correcta: $Configuracion $destino."
 }

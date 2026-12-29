@@ -61,6 +61,7 @@ type
     // Marca las familias de la lista CSV (tal cual: el CSV ya trae las
     // subfamilias que se marcaron en cascada).
     procedure MarcarCsv(const ACsv: string);
+    procedure SeleccionarRama(const ACodigo: string);
     // CSV de las familias marcadas. Recorre todos los nodos, no solo los
     // visibles, para no perder selecciones ocultas por el buscador.
     function CsvMarcadas: string;
@@ -315,6 +316,36 @@ begin
   finally
     FArbol.EndUpdate;
   end;
+end;
+
+procedure TArbolFamiliasVcl.SeleccionarRama(const ACodigo: string);
+var
+  Nodo: TcxTreeListNode;
+
+  procedure Buscar(APadre: TcxTreeListNode);
+  var
+    I: Integer;
+    Hijo: TcxTreeListNode;
+  begin
+    for I := 0 to APadre.Count - 1 do
+    begin
+      Hijo := APadre.Items[I];
+      if SameText(Hijo.Texts[cFamCodigo], ACodigo) then
+      begin
+        if Assigned(Nodo) then
+          raise EArgumentException.Create('Código de familia ambiguo.');
+        Nodo := Hijo;
+      end;
+      Buscar(Hijo);
+    end;
+  end;
+
+begin
+  Nodo := nil;
+  Buscar(FArbol.Root);
+  if not Assigned(Nodo) then
+    raise EArgumentException.Create('No se encuentra la familia.');
+  MarcarRama(Nodo, True);
 end;
 
 procedure TArbolFamiliasVcl.MarcarCsv(const ACsv: string);

@@ -30,6 +30,8 @@ type
     // Nombre del atributo de pestañas en el tipo de variación (Copa).
     NombreEje: string;
     Valores: TValoresPestanaEje;
+    // Unidades sin valor de este eje. Solo cuentan para «Todas».
+    TotalSinValor: Double;
     // False cuando el total no tiene sentido (estado «Todo a la vez»).
     HayTotales: Boolean;
   end;
@@ -75,7 +77,7 @@ function TotalPestanasEje(const AModelo: TModeloPestanasEje): Double;
 var
   oValor: TValorPestanaEje;
 begin
-  Result := 0;
+  Result := AModelo.TotalSinValor;
   for oValor in AModelo.Valores do
     Result := Result + oValor.Total;
 end;
@@ -186,7 +188,9 @@ begin
       if iIndice <= High(AUnidadesLineas) then
         aPresentes[iPosicion].Total := aPresentes[iPosicion].Total +
           AUnidadesLineas[iIndice];
-    end;
+    end
+    else if iIndice <= High(AUnidadesLineas) then
+      Result.TotalSinValor := Result.TotalSinValor + AUnidadesLineas[iIndice];
   end;
   for sCodigo in AOrden do
   begin

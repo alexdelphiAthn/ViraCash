@@ -135,6 +135,8 @@ type
       const AValores: array of Variant): Boolean;
     procedure DoCreate; reintroduce; virtual;
     function GetOwnerForm<T: TComponent>: T;
+    procedure ValidarCantidadSinArticulo(ALinea: TDataSet;
+      const ASufijo: string);
     function HasOwnerForm: Boolean;
     procedure ActualizarAuditoria(DataSet: TDataSet);
     procedure NotificarInformacion(const AMensaje: string);
@@ -153,6 +155,8 @@ type
     procedure ConfigurarDetalleDocumento(ADatos: TDataSet;
       const ATabla, AClaves: string; AProtegerInsercion: Boolean = False);
     procedure ComprobarCabeceraDocumento(AConexion: TUniConnection);
+    function ConsultarSinBloquearDetalle(ADatos: TDataSet;
+      const AConsultar: TProc): Boolean;
     function CabeceraBloqueadaPorEscrituraDetalle: Boolean; virtual;
     procedure AnotarGuardadoInmediatoLinea;
     procedure DespuesConfirmarGuardadoDocumento(ADatos: TDataSet); virtual;
@@ -195,6 +199,7 @@ type
       read GetContextoSesion;
     property IdentidadSesion: TIdentidadSesion
       read GetIdentidadSesion;
+    function AlmacenAltaDocumento: string;
     property UbicacionSesion: TUbicacionSesion
       read GetUbicacionSesion;
     property PerfilesLectura: ILectorPerfilesUsuario
@@ -335,7 +340,7 @@ uses
   Datasnap.DBClient, Datasnap.Provider, CRAccess,
   UniDataAlmacenesEmpresaRepositorio, inLibErroresBBDD,
   inLibLineaSku, UniDataArticulosAtributosRepositorio,
-  inLibMsgComun, inLibRegistroLogNulo,
+  inLibMsgComun, inLibMsgCompras, inLibRegistroLogNulo,
   inLibDatasets, inLibFiltroUsuario, inLibMtoGenAplicacion,
   inLibPrestaShopColaSenal,
   UniDataValoresAutomaticosRepositorio;
@@ -751,6 +756,39 @@ begin
   if not Assigned(FContextoSesion) then
     raise Exception.Create(SErrorContextoSesionModuloDatosNoConfigurado);
   Result := FContextoSesion.Ubicacion;
+end;
+
+procedure TdmBase.ValidarCantidadSinArticulo(ALinea: TDataSet;
+  const ASufijo: string);
+var
+  Cantidad: TField;
+begin
+  // La fila de espera del lector nace con una unidad. Con otra
+  // cantidad es una línea empezada y se debe poder corregir.
+  Cantidad := ALinea.FieldByName('CANTIDAD_' + ASufijo);
+  if not Cantidad.IsNull and (Cantidad.AsFloat <> 1) then
+    raise ECampoObligatorioBBDD.Create('CODIGO_ART_' + ASufijo,
+      SArticuloNecesarioFacturaCompra);
+end;
+
+function TdmBase.AlmacenAltaDocumento: string;
+var
+  Proveedor: IProveedorUbicacionVisible;
+  Sesion, Visible: TUbicacionSesion;
+begin
+  // Caja puede cambiar de tienda sin cambiar la sesión. Consultar en
+  // cada alta, incluso si el mantenimiento ya estaba abierto.
+  Sesion := UbicacionSesion;
+  Result := Trim(Sesion.Almacen);
+  if Supports(Owner, IProveedorUbicacionVisible, Proveedor) or
+     Supports(Application.MainForm, IProveedorUbicacionVisible,
+       Proveedor) then
+  begin
+    Visible := Proveedor.UbicacionVisible;
+    if (Trim(Visible.Almacen) <> '') and
+       SameText(Trim(Visible.Empresa), Trim(Sesion.Empresa)) then
+      Result := Trim(Visible.Almacen);
+  end;
 end;
 
 function TdmBase.GetPerfilesLectura: ILectorPerfilesUsuario;
@@ -1205,6 +1243,39 @@ begin
   end;
 end;
 
+function TdmBase.ConsultarSinBloquearDetalle(ADatos: TDataSet;
+  const AConsultar: TProc): Boolean;
+var
+  Registro: PRegistrosDocumento;
+  Conexion: TUniConnection;
+  Estado: TDataSetState;
+begin
+  Registro := BuscarRegistroDocumento(ADatos);
+  Conexion := unqryTablaG.Connection;
+  Estado := ADatos.State;
+  // Solo se puede reiniciar la transacción propia del BeforePost.
+  // El llamador debe repetir las escrituras y validar de nuevo el saldo.
+  Result := Assigned(Registro) and Registro.ValidandoPost and
+    Registro.TransaccionPropia and Conexion.InTransaction;
+  if Result then
+  begin
+    Conexion.Rollback;
+    Registro.TransaccionPropia := False;
+  end;
+  AConsultar;
+  if Result then
+  begin
+    if (ADatos.State <> Estado) or Conexion.InTransaction then
+      RechazarDocumentoModificado;
+    Conexion.StartTransaction;
+    Registro.TransaccionPropia := True;
+    ComprobarRegistroDocumento(FCabeceraDocumento,
+      unqryTablaG.State = dsEdit);
+    if Estado = dsEdit then
+      ComprobarRegistroDocumento(Registro^, True);
+  end;
+end;
+
 procedure TdmBase.AntesGrabarDocumento(ADatos: TDataSet);
 var
   Registro: PRegistrosDocumento;
@@ -1594,6 +1665,46 @@ begin
   Result := False;
 end;
 
+// FZ-ISSUE-2934. Al cancelar, UniDAC deja activo el vecino de la
+// línea eliminada. Recuperar la primera línea restaurada por su clave,
+// también si hay varios SKU iguales o el usuario ordenó la rejilla.
+procedure CancelarDetalleDiferido(const ADetalle: TRegistrosDocumento);
+var
+  Consulta: TUniQuery;
+  Tipos: TUpdateRecordTypes;
+  Posicion: TBookmark;
+  Campos: string;
+  Clave: Variant;
+  HayBorrado: Boolean;
+begin
+  Consulta := TUniQuery(ADetalle.Datos);
+  Tipos := Consulta.UpdateRecordTypes;
+  Posicion := Consulta.GetBookmark;
+  Consulta.DisableControls;
+  try
+    try
+      Consulta.UpdateRecordTypes := [rtDeleted];
+      Consulta.First;
+      HayBorrado := not Consulta.IsEmpty;
+      if HayBorrado then
+      begin
+        Campos := string.Join(';', ADetalle.Claves);
+        Clave := Consulta.FieldValues[Campos];
+      end;
+    finally
+      Consulta.UpdateRecordTypes := Tipos;
+      if Consulta.BookmarkValid(Posicion) then
+        Consulta.GotoBookmark(Posicion);
+    end;
+    Consulta.CancelUpdates;
+    if HayBorrado then
+      Consulta.Locate(Campos, Clave, []);
+  finally
+    Consulta.FreeBookmark(Posicion);
+    Consulta.EnableControls;
+  end;
+end;
+
 procedure TdmBase.CancelarCambiosDiferidosDocumento;
 var
   Detalle: TRegistrosDocumento;
@@ -1603,7 +1714,7 @@ begin
     begin
       if (Detalle.Datos is TUniQuery) and
          TUniQuery(Detalle.Datos).UpdatesPending then
-        TUniQuery(Detalle.Datos).CancelUpdates
+        CancelarDetalleDiferido(Detalle)
       else if (Detalle.Datos is TClientDataSet) and
               (TClientDataSet(Detalle.Datos).ChangeCount > 0) then
         TClientDataSet(Detalle.Datos).CancelUpdates;
