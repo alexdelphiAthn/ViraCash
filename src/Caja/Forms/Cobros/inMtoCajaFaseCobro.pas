@@ -521,7 +521,10 @@ begin
     begin
       Result := Trim(AValores[0]) <> '';
       if not Result then
-        ShowMessage_fza(SErrorNombreContactoApartadoCaja);
+        ShowMessage_fza(SErrorNombreContactoApartadoCaja)
+      else if Trim(AValores[1]) = '' then
+        Result := MessageDlg_fza(SPreguntaApartadoSinTelefono,
+          mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes;
     end);
   if Result then
   begin
@@ -878,7 +881,16 @@ begin
     Res := FDatosCobro.ValidarParaCobro;
     Result := Res.Valido;
     if not Result then
-      MessageDlg_fza(Res.Mensaje, mtError, [mbOK], 0);
+    begin
+      if Res.PermitirContinuar and not FModoSubsanacion and
+         FHayLineasDeposito and FDatosCobro.EsClienteVarios and
+         FDatosCobro.EsCobroSoloDepositos then
+        Result := MessageDlg_fza(Self, Format(SPreguntaRecogidaParcial,
+          [FDatosCobro.ImportePendiente]), mtWarning,
+          [mbYes, mbNo], 0, mbNo) = mrYes
+      else
+        MessageDlg_fza(Res.Mensaje, mtError, [mbOK], 0);
+    end;
     if Result and (FDatosCobro.ImporteDejarCuenta > 0) then
       Result := ValidarDepositoCredito;
   end;

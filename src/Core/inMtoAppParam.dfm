@@ -108,6 +108,15 @@
       TabOrder = 2
       OnClick = btnGuardarClick
     end
+    object btnAsistenteIA: TcxButton
+      Left = 547
+      Top = 53
+      Width = 176
+      Height = 26
+      Caption = 'Asistente IA...'
+      TabOrder = 4
+      Visible = False
+    end
     object btnChangeId: TcxButton
       Visible = False
       Left = 689

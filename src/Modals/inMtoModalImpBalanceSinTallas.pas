@@ -103,7 +103,7 @@ uses
   dxSpreadSheet, inLibFotos,
   UniDataInformeBalanceSinTallasRepositorio,
   inLibBalanceResumenInforme, inLibInformeTabular,
-  inLibResumenSeleccionesVcl, UniDataColumnasDocumentoRepositorio,
+  inLibResumenSeleccionesVcl,
   inLibPermisosIntf;
 
 { TfrmPrintBalanceSinTallas }
@@ -491,9 +491,8 @@ begin
      (FResultadoBalance <> nil) and FResultadoBalance.DataSet.Active and
      not FResultadoBalance.DataSet.IsEmpty then
     TfrxMemoView(Component).Text := RotuloEjeBalanceTraducido(
-      RotuloEjeArticulo(ConexionPrincipal,
-        FResultadoBalance.DataSet.FieldByName('CODIGO_ART_ART').AsString,
-        'F', ''));
+      FResultadoBalance.RotuloFila(
+        FResultadoBalance.DataSet.FieldByName('CODIGO_ART_ART').AsString));
   if Component is TfrxBand then
   begin
     sNom := Component.Name;
@@ -604,7 +603,11 @@ begin
       AvisarProgresoExcel, LineasResumenSelecciones +
       TextoAvisosBalance.Split([sLineBreak]),
       CrearDecimalesArticuloUniDAC(ConexionPrincipal, UnidadesMedida),
-      FUnidadArticuloBalance);
+      FUnidadArticuloBalance,
+      function(const ACodigoArticulo: string): string
+      begin
+        Result := FResultadoBalance.RotuloFila(ACodigoArticulo);
+      end);
     TerminarEspera;
     MostrarPreviewExcel(fPreview);
   finally

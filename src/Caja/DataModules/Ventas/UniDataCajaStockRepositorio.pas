@@ -97,7 +97,11 @@ begin
 end;
 
 type
-  TCantidadesSerie = TDictionary<string, Double>;
+  TCantidadLote = record
+    Cantidad: Double;
+    EsSerie: Boolean;
+  end;
+  TCantidadesLote = TDictionary<string, TCantidadLote>;
 
 procedure ValidarStockCobroCaja(AConexion: TUniConnection;
   ALineas: TClientDataSet; const AAlmacen: string;
@@ -107,11 +111,12 @@ var
   Consulta: TUniQuery;
   Cantidades: TDictionary<string, Double>;
   Claves: TStringList;
-  SeriesPorSku: TObjectDictionary<string, TCantidadesSerie>;
-  Series: TCantidadesSerie;
-  CampoSerie: TField;
-  Sku, Detalle, Serie, Mascara: string;
-  Partida: TPair<string, Double>;
+  LotesPorSku: TObjectDictionary<string, TCantidadesLote>;
+  Lotes: TCantidadesLote;
+  CampoSerie, CampoLote: TField;
+  DatosLote: TCantidadLote;
+  Sku, Detalle, Lote, Mascara: string;
+  Partida: TPair<string, TCantidadLote>;
   Cantidad, Disponible: Double;
 begin
   if not AConexion.InTransaction then
@@ -120,11 +125,12 @@ begin
   Lineas := TClientDataSet.Create(nil);
   Consulta := TUniQuery.Create(nil);
   Cantidades := TDictionary<string, Double>.Create;
-  SeriesPorSku := TObjectDictionary<string, TCantidadesSerie>.Create(
+  LotesPorSku := TObjectDictionary<string, TCantidadesLote>.Create(
     [doOwnsValues]);
   Claves := TStringList.Create;
   try
     Lineas.CloneCursor(ALineas, True);
+    CampoLote := Lineas.FindField('LOTE_FACLIN');
     CampoSerie := Lineas.FindField('ESSERIE_LOTE');
     Lineas.First;
     while not Lineas.Eof do
@@ -143,30 +149,35 @@ begin
         if not Cantidades.TryGetValue(Sku, Disponible) then
           Disponible := 0;
         Cantidades.AddOrSetValue(Sku, Disponible + Cantidad);
-        if Assigned(CampoSerie) and SameText(CampoSerie.AsString, 'S') then
+        // La devolución solo repone unidades del mismo lote o serie.
+        if Assigned(CampoLote) then
         begin
-          Serie := Trim(Lineas.FieldByName('LOTE_FACLIN').AsString);
-          if Serie <> '' then
+          Lote := Trim(CampoLote.AsString);
+          if Lote <> '' then
           begin
-            if not SeriesPorSku.TryGetValue(Sku, Series) then
+            if not LotesPorSku.TryGetValue(Sku, Lotes) then
             begin
-              Series := TCantidadesSerie.Create(TIStringComparer.Ordinal);
-              SeriesPorSku.Add(Sku, Series);
+              Lotes := TCantidadesLote.Create(TIStringComparer.Ordinal);
+              LotesPorSku.Add(Sku, Lotes);
             end;
-            Series.TryGetValue(Serie, Disponible);
-            Series.AddOrSetValue(Serie, Disponible + Cantidad);
+            if not Lotes.TryGetValue(Lote, DatosLote) then
+              DatosLote := Default(TCantidadLote);
+            DatosLote.Cantidad := DatosLote.Cantidad + Cantidad;
+            DatosLote.EsSerie := DatosLote.EsSerie or
+              (Assigned(CampoSerie) and SameText(CampoSerie.AsString, 'S'));
+            Lotes.AddOrSetValue(Lote, DatosLote);
           end;
         end;
       end;
       Lineas.Next;
     end;
-    // Un cambio de serie puede dejar el SKU a cero y vender otra partida.
+    // Un cambio de lote puede dejar el SKU a cero y vender otra partida.
     for Sku in Cantidades.Keys do
       if Cantidades[Sku] > 0.0000005 then
         Claves.Add(Sku)
-      else if SeriesPorSku.TryGetValue(Sku, Series) then
-        for Partida in Series do
-          if Partida.Value > 0.0000005 then
+      else if LotesPorSku.TryGetValue(Sku, Lotes) then
+        for Partida in Lotes do
+          if Partida.Value.Cantidad > 0.0000005 then
           begin
             Claves.Add(Sku);
             Break;
@@ -190,22 +201,22 @@ begin
           Consulta.FieldByName('CANTIDAD_STK').AsFloat;
         Consulta.Next;
       end;
-      if SeriesPorSku.TryGetValue(Sku, Series) then
-        for Partida in Series do
-          if Partida.Value > 0.0000005 then
+      if LotesPorSku.TryGetValue(Sku, Lotes) then
+        for Partida in Lotes do
+          if Partida.Value.Cantidad > 0.0000005 then
           begin
             Cantidad := 0;
             if Consulta.Locate('LOTE_STK', Partida.Key,
               [loCaseInsensitive]) then
               Cantidad := Consulta.FieldByName('CANTIDAD_STK').AsFloat;
-            if Cantidad <= 0 then
+            if Partida.Value.EsSerie and (Cantidad <= 0) then
               raise EValidacionBBDD.CreateFmt(SErrorSerieNoEnAlmacen,
                 [Partida.Key, AAlmacen]);
-            if Partida.Value > Cantidad + 0.0000005 then
+            if Partida.Value.Cantidad > Cantidad + 0.0000005 then
             begin
               Mascara := MascaraAvisoStockCaja(AMascaraCantidadSku, Sku);
               raise EValidacionBBDD.CreateFmt(SErrorCantidadLoteSuperaStock,
-                [Partida.Key, FormatFloat(Mascara, Partida.Value),
+                [Partida.Key, FormatFloat(Mascara, Partida.Value.Cantidad),
                  FormatFloat(Mascara, Cantidad)]);
             end;
           end;
@@ -223,7 +234,7 @@ begin
     end;
   finally
     Claves.Free;
-    SeriesPorSku.Free;
+    LotesPorSku.Free;
     Cantidades.Free;
     Consulta.Free;
     Lineas.Free;

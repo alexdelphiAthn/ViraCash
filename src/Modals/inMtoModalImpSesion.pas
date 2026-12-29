@@ -63,6 +63,7 @@ type
 implementation
 
 uses
+  inLibInformeDocumento,
   inMtoPreviewExcel, inLibDocCompraExcel,
   inLibMsgCompras;
 
@@ -155,7 +156,10 @@ procedure TfrmPrintSesion.AfterReportLoaded;
 begin
   inherited;
   if dmSesion <> nil then
+  begin
     RebindReportDataSetsByDataModule(frxrprt1, dmSesion);
+    AjustarMedidasCompra(frxrprt1, dmSesion.unqryGuiasSesionPrint, False);
+  end;
 end;
 
 end.

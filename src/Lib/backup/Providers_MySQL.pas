@@ -24,6 +24,7 @@ type
     FUser: string;
     FPassword: string;
     FOwnsConnection: Boolean;
+    function ColumnasLectura(const ATabla: string): string;
     procedure OrdenarVistasPorDependencias(Vistas: TStringList);
     function DDLReferenciaVista(const DDL, Vista: string): Boolean;
     function ContieneIdentificadorSQL(const Texto,
@@ -166,22 +167,73 @@ begin
   Result := TStringList.Create;
 end;
 
+function TMySQLMetadataProvider.ColumnasLectura(const ATabla: string): string;
+var
+  bHayFechas: Boolean;
+  oCampos: TUniQuery;
+  oLista: TStringBuilder;
+  sCampo: string;
+begin
+  // FZ-ISSUE-2877. Conservar los microsegundos y las fechas cero del
+  // servidor antes de que UniDAC convierta los valores a TDateTime.
+  Result := '*';
+  bHayFechas := False;
+  oCampos := TUniQuery.Create(nil);
+  try
+    oCampos.Connection := FConn;
+    oCampos.SQL.Text :=
+      'SELECT CONCAT(COLUMN_NAME) AS NOMBRE, ' +
+      '       DATA_TYPE IN (''date'',''time'',''datetime'',''timestamp'') ' +
+      '       AS ES_FECHA ' +
+      'FROM INFORMATION_SCHEMA.COLUMNS ' +
+      'WHERE TABLE_SCHEMA = :base AND TABLE_NAME = :tabla ' +
+      'AND EXTRA NOT LIKE ''%INVISIBLE%'' ORDER BY ORDINAL_POSITION';
+    oCampos.ParamByName('base').AsString := FDBName;
+    oCampos.ParamByName('tabla').AsString := ATabla;
+    AbrirConsultaCopia(oCampos, 'Columnas de ' + ATabla);
+    oLista := TStringBuilder.Create;
+    try
+      while not oCampos.Eof do
+      begin
+        sCampo := '`' + StringReplace(oCampos.Fields[0].AsString,
+          '`', '``', [rfReplaceAll]) + '`';
+        if oLista.Length <> 0 then
+          oLista.Append(', ');
+        if oCampos.Fields[1].AsInteger > 0 then
+        begin
+          bHayFechas := True;
+          oLista.Append('CAST(' + sCampo + ' AS CHAR) AS ');
+        end;
+        oLista.Append(sCampo);
+        oCampos.Next;
+      end;
+      if bHayFechas then
+        Result := oLista.ToString;
+    finally
+      oLista.Free;
+    end;
+  finally
+    oCampos.Free;
+  end;
+end;
+
 function TMySQLMetadataProvider.GetData(const TableName: string;
                                         const Filter: string = ''): TDataSet;
 var
   Query: TUniQuery;
   function QuoteIdentifier(const Identifier: string): string;
   begin
-    Result := '`' + Identifier + '`';
+    Result := '`' + StringReplace(Identifier, '`', '``', [rfReplaceAll]) + '`';
   end;
 begin
   Query := TUniQuery.Create(nil);
-  Query.Connection := FConn;
-  FConn.Database := FDBName;
-  Query.SQL.Text := 'SELECT * FROM ' + QuoteIdentifier(TableName);
-  if Filter <> '' then
-    Query.SQL.Add('WHERE ' + Filter);
   try
+    Query.Connection := FConn;
+    FConn.Database := FDBName;
+    Query.SQL.Text := 'SELECT ' + ColumnasLectura(TableName) +
+      ' FROM ' + QuoteIdentifier(TableName);
+    if Filter <> '' then
+      Query.SQL.Add('WHERE ' + Filter);
     AbrirConsultaCopia(Query,
       'SELECT * FROM ' + QuoteIdentifier(TableName));
     Result := Query;

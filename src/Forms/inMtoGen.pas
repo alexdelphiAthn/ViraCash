@@ -385,7 +385,8 @@ type
     function PuedeImprimir: Boolean;
     procedure ExportarRejillaExcel(ARejilla: TcxGrid;
       const ANombreArchivo: string; AFormatoNativo: Boolean = True;
-      const AClaveRejilla: string = '');
+      const AClaveRejilla: string = '';
+      AReferencia: TReferenciaExcel = nil);
     procedure AbrirPerfiles(bTabVisible:Boolean);
     procedure CargarPerfilesParticulares; virtual;
     procedure RecogerPerfilesParticulares(var oList: TPerfilList;
@@ -768,6 +769,7 @@ begin
         begin
           if not bTransaccionExterior then
             Datos.ConfirmarCambiosDiferidos;
+          Datos.ReconocerGuardadoInmediatoLinea;
           NotificarGuardado;
         end
         else if bEscrituraIniciada and Datos.UsaCambiosDiferidos then
@@ -3675,6 +3677,12 @@ var
   Recargar, CancelarAlta: Boolean;
 begin
   inherited;
+  if (tdmDataModule is TdmBase) and
+     TdmBase(tdmDataModule).HayGuardadoInmediatoLinea then
+  begin
+    MessageDlg_fza(SAvisoGuardadoInmediatoLinea, mtWarning, [mbOK], 0);
+    TdmBase(tdmDataModule).ReconocerGuardadoInmediatoLinea;
+  end;
   CancelarAlta := VolverAListaAlDescartarCabecera and
     (dsTablaG.State = dsInsert);
   Recargar := (tdmDataModule is TdmBase) and
@@ -3732,7 +3740,7 @@ end;
 
 procedure TfrmMtoGen.ExportarRejillaExcel(ARejilla: TcxGrid;
   const ANombreArchivo: string; AFormatoNativo: Boolean;
-  const AClaveRejilla: string);
+  const AClaveRejilla: string; AReferencia: TReferenciaExcel);
 var
   sRejilla: string;
 begin
@@ -3744,7 +3752,7 @@ begin
     if sRejilla = '' then
       sRejilla := 'Rejilla';
     MostrarExcelDeRejilla(Self, ARejilla, ClaveExportacionExcel + '/' +
-      sRejilla, ANombreArchivo, nil, AFormatoNativo);
+      sRejilla, ANombreArchivo, nil, AFormatoNativo, AReferencia);
   end;
 end;
 

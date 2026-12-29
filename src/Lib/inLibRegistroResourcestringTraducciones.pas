@@ -10072,6 +10072,9 @@ begin
     'inLibMsgVentas.SLimiteHistoricoCobros',
     'src/Lib/inLibMsgVentas.pas',
     @inLibMsgVentas.SLimiteHistoricoCobros);
+  ARegistrar('inLibMsgComun.SAvisoGuardadoInmediatoLinea',
+    'src/Lib/inLibMsgComun.pas',
+    @inLibMsgComun.SAvisoGuardadoInmediatoLinea);
   ARegistrar(
     'inLibMsgComun.SErrorCopiarTextoPortapapeles',
     'src/Lib/inLibMsgComun.pas',
@@ -12849,8 +12852,6 @@ begin
   ARegistrar('inLibMsgTickets.STicketPerdidas',
     'src/Lib/inLibMsgTickets.pas', @inLibMsgTickets.STicketPerdidas);
 
-  ARegistrar('inLibMsgCaja.SCaptionMenosUnidad',
-    'src/Lib/inLibMsgCaja.pas', @inLibMsgCaja.SCaptionMenosUnidad);
   ARegistrar('inLibMsgCaja.SCaptionViajeHojaRuta',
     'src/Lib/inLibMsgCaja.pas', @inLibMsgCaja.SCaptionViajeHojaRuta);
   ARegistrar('inLibMsgCaja.SCaptionAlbaranHojaRuta',
@@ -13411,9 +13412,6 @@ begin
     'src/Lib/inLibMsgPresupuestos.pas',
     @inLibMsgPresupuestos.
       SAvisoClientePresupuestoObligatorio);
-  ARegistrar('inLibMsgPresupuestos.SAvisoLineasPresupuestoGrabadas',
-    'src/Lib/inLibMsgPresupuestos.pas',
-    @inLibMsgPresupuestos.SAvisoLineasPresupuestoGrabadas);
   ARegistrar(
     'inLibMsgPresupuestos.' +
     'SFechaPresupuestoInvalida',
@@ -38978,6 +38976,18 @@ begin
     @inLibMsgDistribucionTiendas.
       SAvisoDistribucionSinUnidades);
   ARegistrar(
+    'inLibMsgDistribucionTiendas.SAvisoDistribucionLimiteDocumento',
+    'src/Lib/inLibMsgDistribucionTiendas.pas',
+    @inLibMsgDistribucionTiendas.SAvisoDistribucionLimiteDocumento);
+  ARegistrar(
+    'inLibMsgDistribucionTiendas.SErrorDistribucionSuperaDocumento',
+    'src/Lib/inLibMsgDistribucionTiendas.pas',
+    @inLibMsgDistribucionTiendas.SErrorDistribucionSuperaDocumento);
+  ARegistrar(
+    'inLibMsgDistribucionTiendas.SAvisoDistribucionAjusteDocumento',
+    'src/Lib/inLibMsgDistribucionTiendas.pas',
+    @inLibMsgDistribucionTiendas.SAvisoDistribucionAjusteDocumento);
+  ARegistrar(
     'inLibMsgDistribucionTiendas.SAvisoDistribucionLimiteRecepcion',
     'src/Lib/inLibMsgDistribucionTiendas.pas',
     @inLibMsgDistribucionTiendas.SAvisoDistribucionLimiteRecepcion);
@@ -43446,6 +43456,21 @@ begin
   ARegistrar('inLibMsgReparaciones.SFotosDespues',
     'src/Lib/inLibMsgReparaciones.pas',
     @inLibMsgReparaciones.SFotosDespues);
+  ARegistrar('inLibMsgReparaciones.SErrorObservacionesOrdenLargas',
+    'src/Lib/inLibMsgReparaciones.pas',
+    @inLibMsgReparaciones.SErrorObservacionesOrdenLargas);
+  ARegistrar('inLibMsgCaja.SPreguntaRecogidaParcial',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SPreguntaRecogidaParcial);
+  ARegistrar('inLibMsgTickets.STicketPendienteRecoger',
+    'src/Lib/inLibMsgTickets.pas',
+    @inLibMsgTickets.STicketPendienteRecoger);
+  ARegistrar('inLibMsgTickets.STicketFaltaPorPagar',
+    'src/Lib/inLibMsgTickets.pas',
+    @inLibMsgTickets.STicketFaltaPorPagar);
+  ARegistrar('inLibMsgCaja.SPreguntaApartadoSinTelefono',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SPreguntaApartadoSinTelefono);
   ARegistrar('inLibMsgReparaciones.SFotosInstrucciones',
     'src/Lib/inLibMsgReparaciones.pas',
     @inLibMsgReparaciones.SFotosInstrucciones);

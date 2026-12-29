@@ -145,7 +145,7 @@ uses
   System.DateUtils, Vcl.Forms,
   dxSpreadSheet, dxSpreadSheetCore, dxSpreadSheetGraphics,
   dxSpreadSheetTypes, dxSpreadSheetStyles, dxHashUtils,
-  inLibDir, inLibFormatoDocumento, inLibVerifactu,
+  inLibDir, inLibFormatoDocumento, inLibVerifactu, inLibTipoCantidad,
   inLibDevExcel, inLibHojaCalculoDevEx,
   inLibMsgTickets, inLibMsgCaja, inLibArqueoTicketIntf;
 
@@ -301,6 +301,33 @@ end;
 //   Líneas de artículos y formas de pago de una operación
 // =============================================================================
 
+function CantidadTira(ACantidad: Double;
+  const AMedida: TMedidaTiraCaja): string;
+var
+  Decimales: Integer;
+  Mascara: string;
+begin
+  // Mantener los decimales de la unidad y las fracciones históricas
+  // aunque la configuración actual tenga menos precisión.
+  Decimales := AMedida.Decimales;
+  if (Decimales < 0) or (Decimales > 6) then
+    Decimales := 0;
+  Mascara := '0.' + StringOfChar('0', Decimales) +
+    StringOfChar('#', 6 - Decimales);
+  Result := CantidadConTipo(FormatFloat(Mascara, ACantidad), AMedida.Codigo);
+end;
+
+function ArticuloTira(const ASku: string; ACantidad: Double;
+  const AMedida: TMedidaTiraCaja; AOmitirUnaUnidad: Boolean): string;
+begin
+  if not EsTipoCantidadPredeterminado(AMedida.Codigo) then
+    Result := CantidadTira(ACantidad, AMedida) + ' ' + ASku
+  else if AOmitirUnaUnidad and (ACantidad = 1) then
+    Result := ASku
+  else
+    Result := CantidadTira(ACantidad, AMedida) + 'x ' + ASku;
+end;
+
 class procedure TTiraCajaTicket.EscribirLineasArticulos(
   ATicket: TTicketTermico;
   const ARepositorio: IRepositorioTiraCajaTicket;
@@ -324,10 +351,7 @@ begin
     dCant := oLinea.Cantidad;
     sTot := FmtImp(oLinea.Total);
     // Línea 1: SKU, cantidad opcional e importe.
-    if dCant <> 1 then
-      sIzq := FormatFloat('0.##', dCant) + 'x ' + sSku
-    else
-      sIzq := sSku;
+    sIzq := ArticuloTira(sSku, dCant, oLinea.Medida, True);
     iMax := N_CHAR_LIN - Length(sTot) - 1;
     if Length(sIzq) > iMax then
       sIzq := Copy(sIzq, 1, iMax);
@@ -529,7 +553,7 @@ begin
     sDesc := Trim(oLinea.Descripcion);
     dCantidad := oLinea.Cantidad;
     dCosteUnit := oLinea.PrecioCosteUnitario;
-    sIzq := FormatFloat('0.##', dCantidad) + 'x ' + sSku;
+    sIzq := ArticuloTira(sSku, dCantidad, oLinea.Medida, False);
     if AValorar then
     begin
       iMax := N_CHAR_LIN - Length(FmtImp(dCantidad * dCosteUnit)) - 1;
@@ -600,7 +624,7 @@ begin
           [Trim(sCli + ' ' + sCliNom)]),
         1,
         N_CHAR_LIN));
-    sIzq := FormatFloat('0.##', dCantidad) + 'x ' + sSku;
+    sIzq := ArticuloTira(sSku, dCantidad, oDeposito.Medida, False);
     iMax := N_CHAR_LIN - Length(FmtImp(dTotal)) - 1;
     if Length(sIzq) > iMax then
       sIzq := Copy(sIzq, 1, iMax);
@@ -1111,7 +1135,7 @@ begin
     else
       sDescuento := TTiraCajaTicket.FmtImp(oLinea.ImporteDescuento);
     sPrecio := Format('%7s %10s',
-      [FormatFloat('0.######', oLinea.Cantidad),
+      [CantidadTira(oLinea.Cantidad, oLinea.Medida),
        TTiraCajaTicket.FmtImp(oLinea.PrecioSalida)]);
     sDescuento := STicketArqueoDto + ' ' + sDescuento;
     sImporte := TTiraCajaTicket.FmtImp(oLinea.Total);

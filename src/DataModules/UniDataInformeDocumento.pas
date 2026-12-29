@@ -49,7 +49,7 @@ implementation
 
 uses
   System.SysUtils, Data.DB,
-  inLibPivoteVentaCalculo;
+  inLibPivoteVentaCalculo, inLibMsgTrazabilidad;
 
 const
   SALTO_SQL = 'CHAR(13,10)';
@@ -647,7 +647,7 @@ procedure TDatosInformeDocumento.ConfigurarLineas(
 var
   sSufijo, sPrecio, sVariante, sTallas, sDetalle: string;
   sDescuento, sModelo, sOrden, sTalla, sEsTalla, sProveedor: string;
-  sTotal: string;
+  sTotal, sCaducidad: string;
 begin
   sSufijo := '_' + AConfig.PrefijoLineas;
   sModelo := 'L.CODIGO_ART' + sSufijo;
@@ -710,9 +710,21 @@ begin
     SinVacio('DESCRIPCION_ARTICULO' + sSufijo) + ', CODIGO_ART' +
     sSufijo + ', ''''), ' + SinVacio('CONCAT_WS('' · '', ' +
     SinVacio(sVariante) + ', ' + SinVacio(sTallas) + ')') + ')';
-  if (AConfig.Sentido = sdVenta) and (AConfig.TipoDocumento = tdAlbaran) then
+  // Imprimir la caducidad guardada en la línea, aunque cambie el catálogo.
+  sCaducidad := '';
+  if (AConfig.Sentido = sdVenta) and
+     (AConfig.TipoDocumento in [tdAlbaran, tdPresupuesto]) then
+    sCaducidad := 'L.FECHA_CADUCIDAD' + sSufijo
+  else if (AConfig.Sentido = sdCompra) and
+          (AConfig.TipoDocumento = tdPedido) then
+    sCaducidad := 'L.CADUCIDAD_PEDCLIN';
+  if sCaducidad <> '' then
     sDetalle := 'CONCAT_WS(' + SALTO_SQL + ', ' + sDetalle +
-      ', CONCAT(''Lote: '', NULLIF(TRIM(L.LOTE_ALBLIN), '''')))';
+      ', CONCAT(' + QuotedStr(SEtiquetaImpresionLote + ' ') + ', ' +
+      SinVacio('L.LOTE' + sSufijo) + ', CASE WHEN YEAR(' + sCaducidad +
+      ') > 0 THEN CONCAT(' + QuotedStr(' ' + SEtiquetaImpresionCaducidad +
+      ' ') + ', DATE_FORMAT(' + sCaducidad +
+      ', ''%d/%m/%Y'')) ELSE '''' END))';
   FLineas.SQL.Text :=
     'SELECT LINEA' + sSufijo + ' AS LINEA, CODIGO_ART' + sSufijo +
     ' AS ARTICULO, CODIGO_UNIDAD' + sSufijo + ' AS SKU, ' +

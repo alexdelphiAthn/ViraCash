@@ -90,6 +90,8 @@ type
     procedure RecalcularDesdePrecioFinal(ASender: TObject);
     procedure RecalcularDesdePrecioSalida(ASender: TObject);
     procedure RecalcularDesdePrecioDto(ASender: TObject);
+    function ReferenciaExcel(ARegistro: TcxCustomGridRecord;
+      const ACampo: string; out AValor: Double): Boolean;
     procedure MostrarCoste(ARegistro: TcxCustomGridRecord;
       var ATexto: string);
     // Fecha y proveedor de la última compra, como el coste: solo de
@@ -227,6 +229,28 @@ begin
       VarToStr(ValorFila(iRegistro, 'CODIGO_ART_ARTTAR')),
       VarToStr(ValorFila(iRegistro, 'CODIGO_UNIDAD_ARTTAR')));
     Result := ACompra.Coste > 0;
+  end;
+end;
+
+function TPresentadorTarifasArticulo.ReferenciaExcel(
+  ARegistro: TcxCustomGridRecord; const ACampo: string;
+  out AValor: Double): Boolean;
+var
+  Compra: TUltimaCompraTarifa;
+  EsFecha: Boolean;
+begin
+  EsFecha := SameText(ACampo, 'FECHA_ULT_COMPRA_ARTTAR');
+  Result := (EsFecha or SameText(ACampo, 'PRECIO_COSTE_ARTTAR')) and
+    ReferenciaCompraFila(ARegistro, ACampo, Compra);
+  if Result then
+  begin
+    if EsFecha then
+    begin
+      AValor := Compra.Fecha;
+      Result := AValor > 0;
+    end
+    else
+      AValor := Compra.Coste;
   end;
 end;
 

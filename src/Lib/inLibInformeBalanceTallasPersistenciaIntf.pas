@@ -26,9 +26,10 @@ type
   end;
 
   IResultadoInformeBalanceTallas = interface
-    ['{42676F31-7F00-498A-A4BD-B5FB86F28CBD}']
+    ['{4A31C55C-405D-426B-997B-795D7862A58A}']
     function DataSet: TDataSet;
     function UnidadArticulo(const ACodigoArticulo: string): string;
+    function RotuloFila(const ACodigoArticulo: string): string;
   end;
 
   IRepositorioInformeBalanceTallas = interface

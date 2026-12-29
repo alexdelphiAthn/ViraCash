@@ -391,7 +391,7 @@ procedure TfrmModalDistribucionTiendas.WMAvisosIniciales(
   var Msg: TMessage);
 begin
   if FModelo.UnidadesRecortadasAlCargar > 0 then
-    ShowMessage_fza(Format(SAvisoDistribucionRecortada, [
+    ShowMessage_fza(Format(SAvisoDistribucionAjusteDocumento, [
       TextoUnidades(FModelo.UnidadesRecortadasAlCargar)]));
   if not FModelo.HayDestinos and
      (MessageDlg_fza(SPreguntaDistribucionSinDestinos, mtConfirmation,
@@ -1233,10 +1233,13 @@ begin
         MostrarAviso(SUnidadesDistribucionNegativas);
         ShowMessageDiferido_fza(SUnidadesDistribucionNegativas);
       end;
-    mapLimiteRecepcion:
+    mapLimiteDocumento, mapLimiteRecepcion:
       begin
-        Aviso := Format(SAvisoDistribucionLimiteRecepcion, [
-          TextoUnidades(AResultado.CantidadAplicada)]);
+        if AResultado.Motivo = mapLimiteDocumento then
+          Aviso := SAvisoDistribucionLimiteDocumento
+        else
+          Aviso := SAvisoDistribucionLimiteRecepcion;
+        Aviso := Format(Aviso, [TextoUnidades(AResultado.CantidadAplicada)]);
         MostrarAviso(Aviso);
         ShowMessageDiferido_fza(Aviso);
       end;
@@ -1459,7 +1462,8 @@ end;
 procedure TfrmModalDistribucionTiendas.btnGuardarClick(Sender: TObject);
 begin
   inherited;
-  GuardarSiHaceFalta;
+  if GuardarSiHaceFalta then
+    GuardarPreferencias;
 end;
 
 function TfrmModalDistribucionTiendas.PropuestasPendientes:
@@ -1642,7 +1646,10 @@ end;
 // sFicha lo fija el ancestro: 'S' con Guardar y cerrar o F12 y 'N' con
 // Cerrar o ESC. Con cambios sin guardar, cerrar pregunta antes.
 function TfrmModalDistribucionTiendas.CloseQuery: Boolean;
+var
+  Descartar: Boolean;
 begin
+  Descartar := False;
   Result := inherited CloseQuery;
   if Result and Assigned(FModelo) then
   begin
@@ -1657,12 +1664,12 @@ begin
         mrYes:
           Result := GuardarCambios;
         mrNo:
-          Result := True;
+          Descartar := True;
       else
         Result := False;
       end;
     end;
-    if Result then
+    if Result and not Descartar then
       GuardarPreferencias;
   end;
 end;

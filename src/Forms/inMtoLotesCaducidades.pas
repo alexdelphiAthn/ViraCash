@@ -40,6 +40,11 @@ type
   private
     FControlesCreados: Boolean;
     FMostrarCaducidad: Boolean;
+    FEstiloCaducado: TcxStyle;
+    FEstiloProximo: TcxStyle;
+    FColArticulo: TcxGridDBColumn;
+    FColDias: TcxGridDBColumn;
+    FDiasGenerales: Integer;
     FRetirar: TcxButton;
     FHistorico: TcxButton;
     FCodigosAlmacen: TArray<string>;
@@ -71,6 +76,9 @@ type
     procedure FormatoNumero(AColumna: TcxGridDBColumn;
       const AFormato: string);
     procedure CrearColumnasLotes;
+    procedure EstiloCaducidad(Sender: TcxCustomGridTableView;
+      ARecord: TcxCustomGridRecord; AItem: TcxCustomGridTableItem;
+      var AStyle: TcxStyle);
     function CodigoAlmacen: string;
     function CodigoFiltro: string;
     function CodigoTipo: string;
@@ -288,7 +296,8 @@ var
 begin
   v := cxGrdDBTabPrin;
   CrearColumna(v, 'CODIGO_ALM_STK', SCaptionColLotesAlmacen, 70);
-  CrearColumna(v, 'CODIGO_ART_SKU', SCaptionColLotesArticulo, 110);
+  FColArticulo := CrearColumna(v, 'CODIGO_ART_SKU',
+    SCaptionColLotesArticulo, 110);
   CrearColumna(v, 'DESCRIPCION_ART', SCaptionColLotesDescripcion, 220);
   CrearColumna(v, 'DESCRIPCION_FAM', SCaptionColLotesFamilia, 130);
   CrearColumna(v, 'CODIGO_UNIDAD_STK', SCaptionColLotesSku, 140);
@@ -298,7 +307,14 @@ begin
   begin
     FormatoFecha(CrearColumna(v, 'FECHA_CADUCIDAD',
       SCaptionColLotesCaducidad, 90));
-    CrearColumna(v, 'DIAS_PARA_CADUCAR', SCaptionColLotesDias, 55);
+    FColDias := CrearColumna(v, 'DIAS_PARA_CADUCAR',
+      SCaptionColLotesDias, 55);
+    FEstiloCaducado := TcxStyle.Create(Self);
+    FEstiloCaducado.TextColor := TColor($000000C8);
+    FEstiloProximo := TcxStyle.Create(Self);
+    FEstiloProximo.TextColor := TColor($00007FE0);
+    FDiasGenerales := DiasAvisoDefecto;
+    v.Styles.OnGetContentStyle := EstiloCaducidad;
     CrearColumna(v, 'ESCADUCADO', SCaptionColLotesCaducado, 70);
   end;
   FormatoNumero(CrearColumna(v, 'CANTIDAD_STK', SCaptionColLotesCantidad,
@@ -309,6 +325,26 @@ begin
     SCaptionColLotesEntrada, 90));
   CrearColumna(v, 'DIAS_DESDE_ENTRADA', SCaptionColLotesAntiguedad, 80);
   CrearColumna(v, 'NOMBRE_PRV', SCaptionColLotesProveedor, 160);
+end;
+
+procedure TfrmMtoLotesCaducidades.EstiloCaducidad(
+  Sender: TcxCustomGridTableView; ARecord: TcxCustomGridRecord;
+  AItem: TcxCustomGridTableItem; var AStyle: TcxStyle);
+var
+  Articulo: string;
+  Dias, Aviso: Integer;
+begin
+  if Assigned(ARecord) and ARecord.IsData and
+    TryStrToInt(VarToStr(ARecord.Values[FColDias.Index]), Dias) then
+  begin
+    Articulo := VarToStr(ARecord.Values[FColArticulo.Index]);
+    Aviso := DiasAvisoEfectivos(dmmLotes.DiasAvisoArticulo(Articulo),
+      FDiasGenerales);
+    if Dias < 0 then
+      AStyle := FEstiloCaducado
+    else if Dias <= Aviso then
+      AStyle := FEstiloProximo;
+  end;
 end;
 
 procedure TfrmMtoLotesCaducidades.CrearTablaPrincipal;
@@ -410,6 +446,7 @@ end;
 
 procedure TfrmMtoLotesCaducidades.AplicarFiltros;
 begin
+  FDiasGenerales := DiasAvisoDefecto;
   dmmLotes.AplicarFiltros(FiltrosActuales);
 end;
 

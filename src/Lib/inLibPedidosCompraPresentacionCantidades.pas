@@ -93,9 +93,9 @@ procedure AvisarARecibirLimitado(ATecleado, APendiente: Double);
 var
   sPendiente: string;
 begin
-  sPendiente := FormatFloat('0.###', APendiente);
+  sPendiente := FormatFloat('0.######', APendiente);
   ShowMessageDiferido_fza(Format(SAvisoARecibirSuperaPendiente,
-    [FormatFloat('0.###', ATecleado), sPendiente, sPendiente]));
+    [FormatFloat('0.######', ATecleado), sPendiente, sPendiente]));
 end;
 
 function NumeroVariante(const AValor: Variant): Double;
@@ -170,11 +170,10 @@ begin
   Editor := FVista.Controller.EditingController.Edit;
   ColumnaLinea := FVista.GetColumnByFieldName('LINEA_PEDCLIN');
   if Assigned(AColumna) and Assigned(ColumnaLinea) and TieneLineas and
-     // Al volver de Albaranes, cxGrid abre el editor del SKU aunque no
-     // haya cambios. No confundir el foco con una edición pendiente.
+     // Al pasar de fila queda abierto el editor de la siguiente celda,
+     // incluso en «A recibir». Proteger solo la entrada sin validar.
      (not FVista.Controller.EditingController.IsEditing or
-      ((FLineas.State = dsBrowse) and
-       (FVista.Controller.FocusedItem <> AColumna) and
+      ((FLineas.State <> dsInsert) and
        Assigned(Editor) and not Editor.EditModified and
        not Editor.ModifiedAfterEnter)) then
   begin

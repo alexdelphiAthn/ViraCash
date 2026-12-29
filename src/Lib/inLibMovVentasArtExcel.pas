@@ -117,6 +117,7 @@ type
     procedure Agregar(ACampo: TField);
   end;
   TAcum = record
+    NivelMixto: Integer;
     UniEnt: Double;
     ImpEnt: Double;
     UdsVta: Double;
@@ -180,7 +181,7 @@ type
     procedure IncrustarFoto(const ACodigoArticulo: string);
     procedure EscribirTotales(const AAcumulado: TAcum;
       const AEtiqueta: string; AColorFondo: Cardinal;
-      AVentasUnidadesPadre: Double);
+      AVentasUnidadesPadre: Double; ANivel: Integer);
     procedure AbrirGrupo(ANivel: Integer);
     procedure EmitirResumenGrupo(ANivel: Integer);
     procedure ActualizarParticipacionDetalle(ANivel: Integer);
@@ -232,12 +233,16 @@ end;
 procedure TAcum.Reset;
 begin
   Self := Default(TAcum);
+  NivelMixto := -1;
 end;
 
 procedure TAcum.Add(const Q: TDataSet; APromediarPrecios: Boolean);
 var
-  oVentaRegimen: TField;
+  oVentaRegimen, Mezcla: TField;
 begin
+  Mezcla := Q.FindField('NIVEL_MIXTO');
+  if Assigned(Mezcla) and (Mezcla.AsInteger > NivelMixto) then
+    NivelMixto := Mezcla.AsInteger;
   UniEnt := UniEnt + Q.FieldByName('UNI_ENT_TOT').AsFloat;
   ImpEnt := ImpEnt + Q.FieldByName('IMP_ENT_TOT').AsFloat;
   UdsVta := UdsVta + Q.FieldByName('UDS_VENTA').AsFloat;
@@ -367,7 +372,13 @@ procedure TExportadorMovVentasArt.EscribirNumero(AColumna: Integer;
   AValor: Double; const AFormato: string; AOcultarCero: Boolean);
 begin
   if (not AOcultarCero) or (AValor <> 0) then
-    EscribirValor(AColumna, AValor, False, acDerecha, AFormato);
+  begin
+    if (AColumna in [COL_UNIENT, COL_UDSVTA]) and
+       (Abs(AValor - Round(AValor)) > 0.0000005) then
+      EscribirValor(AColumna, AValor, False, acDerecha, '#,##0.0#####')
+    else
+      EscribirValor(AColumna, AValor, False, acDerecha, AFormato);
+  end;
 end;
 
 function TExportadorMovVentasArt.CampoTexto(const ANombre: string): string;
@@ -453,7 +464,7 @@ end;
 
 procedure TExportadorMovVentasArt.EscribirTotales(
   const AAcumulado: TAcum; const AEtiqueta: string;
-  AColorFondo: Cardinal; AVentasUnidadesPadre: Double);
+  AColorFondo: Cardinal; AVentasUnidadesPadre: Double; ANivel: Integer);
 var
   iColumna: Integer;
 begin
@@ -461,9 +472,17 @@ begin
      not FEscritor.CeldaExiste(FFila, ColumnaExcel(COL_FOTO)) then
     EscribirValor(COL_FOTO, '');
   EscribirValor(COL_ART, AEtiqueta, True);
-  EscribirNumero(COL_UNIENT, AAcumulado.UniEnt, FMT_NUM_HZ, False);
+  if AAcumulado.NivelMixto >= ANivel then
+  begin
+    EscribirValor(COL_UNIENT, 'Varias');
+    EscribirValor(COL_UDSVTA, 'Varias');
+  end
+  else
+  begin
+    EscribirNumero(COL_UNIENT, AAcumulado.UniEnt, FMT_NUM_HZ, False);
+    EscribirNumero(COL_UDSVTA, AAcumulado.UdsVta, FMT_NUM_HZ, False);
+  end;
   EscribirNumero(COL_IMPENT, AAcumulado.ImpEnt, FMT_EUR_HZ, False);
-  EscribirNumero(COL_UDSVTA, AAcumulado.UdsVta, FMT_NUM_HZ, False);
   EscribirNumero(COL_IMPVTA, AAcumulado.ImpVta, FMT_EUR_HZ, False);
   EscribirNumero(COL_IMPCOS, AAcumulado.ImpCos, FMT_EUR_HZ, False);
   EscribirNumero(COL_BENEF, AAcumulado.Benef, FMT_EUR_HZ, False);
@@ -481,10 +500,12 @@ begin
   if AAcumulado.ImpCos <> 0 then
     EscribirNumero(COL_MARG1,
       AAcumulado.Benef / AAcumulado.ImpCos * 100, FMT_PCT, False);
-  if AAcumulado.UniEnt <> 0 then
+  if (AAcumulado.NivelMixto < ANivel) and (AAcumulado.UniEnt <> 0) then
     EscribirNumero(COL_PCTVDTO,
       AAcumulado.UdsVta / AAcumulado.UniEnt * 100, FMT_PCT, False);
-  if AVentasUnidadesPadre <> 0 then
+  if (AVentasUnidadesPadre <> 0) and
+     ((AAcumulado.NivelMixto < 0) or
+      (AAcumulado.NivelMixto < ANivel - 1)) then
     EscribirNumero(COL_PCTVLAST,
       AAcumulado.UdsVta / AVentasUnidadesPadre * 100, FMT_PCT, False);
   if AAcumulado.PrecioSalida.Cantidad > 0 then
@@ -587,7 +608,7 @@ begin
       FSubtotales.Add(FFila);
       EscribirTotales(FGrupoAcumulado[ANivel],
         EtiquetaResumenGrupo(ANivel), CL_GRUPO_T,
-        FGrupoVentasPadre[ANivel]);
+        FGrupoVentasPadre[ANivel], ANivel);
     end;
   end;
   FGrupoAcumulado[ANivel].Reset;
@@ -604,7 +625,8 @@ begin
   iFila := FGrupoFilaDetalle[ANivel];
   if iFila >= 0 then
   begin
-    if FGrupoVentasPadre[ANivel] <> 0 then
+    if (FGrupoVentasPadre[ANivel] <> 0) and
+       (FGrupoAcumulado[ANivel].NivelMixto < ANivel - 1) then
     begin
       dPorcentaje := FGrupoAcumulado[ANivel].UdsVta /
         FGrupoVentasPadre[ANivel] * 100;
@@ -792,8 +814,10 @@ begin
   EscribirNumero(COL_PCTVDTO,
     Porcentaje(FDatos.FieldByName('UDS_VENTA').AsFloat,
       FDatos.FieldByName('UNI_ENT_TOT').AsFloat), FMT_PCT, True);
-  EscribirNumero(COL_PCTVLAST,
-    FDatos.FieldByName('PCT_VLAST').AsFloat, FMT_PCT, True);
+  if not Assigned(FDatos.FindField('NIVEL_MIXTO')) or
+     (FDatos.FieldByName('NIVEL_MIXTO').AsInteger < 3) then
+    EscribirNumero(COL_PCTVLAST,
+      FDatos.FieldByName('PCT_VLAST').AsFloat, FMT_PCT, True);
   EscribirNumero(COL_PSALIDA, CampoNumero('PRECIO_SALIDA_ART'), FMT_EUR,
     True);
   EscribirNumero(COL_PVP, CampoNumero('PVP_ART'), FMT_EUR, True);
@@ -936,7 +960,7 @@ begin
           EmitirResumenGrupo(iNivel);
       end;
       EscribirTotales(FTotalAcumulado, STextoTotalGeneralComun, CL_GRUPO_H,
-        FTotalAcumulado.UdsVta);
+        FTotalAcumulado.UdsVta, 0);
       FFormateador.BordeCelda(
         FFila - 1, ColumnaExcel(COL_ART), lbInferior, ebFino);
     end;

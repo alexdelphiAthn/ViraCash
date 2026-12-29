@@ -92,6 +92,8 @@ type
     procedure Reprogramar(const ACambio: TReprogramacionEfectoCompra);
   end;
 
+function EstadoPagoEfectoCompra(ADatos: TDataSet;
+  const AClave: TClaveEfectoCompra; const AError: string): string;
 procedure ReprogramarEfectoCompra(AConexion: TUniConnection;
   const AUsuario: string; const ACambio: TReprogramacionEfectoCompra);
 
@@ -99,13 +101,45 @@ implementation
 
 uses
   System.DateUtils, System.Math, System.Variants,
-  inLibErroresBBDD, inLibMsgCompras;
+  inLibErroresBBDD, inLibMsgCompras, inLibMsgVentas;
 
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
 {$R *.dfm}
 
 procedure ForceReferenceToClass(C: TClass); begin end;
+
+function EstadoPagoEfectoCompra(ADatos: TDataSet;
+  const AClave: TClaveEfectoCompra; const AError: string): string;
+var
+  Consulta: TUniQuery;
+begin
+  // La consulta de la pantalla ya se ha refrescado. Puede haber cambiado
+  // de fila o excluir los pagados, por lo que se usa la clave original.
+  Result := AError;
+  if ADatos is TUniQuery then
+  begin
+    Consulta := TUniQuery.Create(nil);
+    try
+      Consulta.Connection := TUniQuery(ADatos).Connection;
+      Consulta.SQL.Text :=
+        'SELECT ESTADO_EFEC, ' +
+        ' COALESCE(IMPORTE_PENDIENTE_EFEC, IMPORTE_EFEC, 0) AS PENDIENTE ' +
+        ' FROM fza_efectos_compra WHERE SERIE_FACC_EFEC = :SERIE ' +
+        ' AND NUMERO_FACC_EFEC = :NUMERO AND NUMERO_EFEC = :EFECTO';
+      Consulta.ParamByName('SERIE').AsString := AClave.SerieFac;
+      Consulta.ParamByName('NUMERO').AsString := AClave.NumeroFac;
+      Consulta.ParamByName('EFECTO').AsInteger := AClave.NumeroEfec;
+      Consulta.Open;
+      if not Consulta.IsEmpty then
+        Result := Format(SInfoCobroEstadoActual,
+          [Consulta.FieldByName('ESTADO_EFEC').AsString,
+           Consulta.FieldByName('PENDIENTE').AsCurrency]);
+    finally
+      Consulta.Free;
+    end;
+  end;
+end;
 
 procedure ReprogramarEfectoCompra(AConexion: TUniConnection;
   const AUsuario: string; const ACambio: TReprogramacionEfectoCompra);

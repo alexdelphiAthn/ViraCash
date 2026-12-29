@@ -57,6 +57,7 @@ type
 implementation
 
 uses
+  inLibInformeDocumento,
   inLibMensajesVcl,
   inMtoPreviewExcel, inLibDocCompraExcel, inLibMsgCompras,
   inLibComprasDirectasInforme, UniDataTrufaClasificacion;
@@ -167,6 +168,7 @@ begin
   if dmFacc <> nil then
   begin
     RebindReportDataSetsByDataModule(frxrprt1, dmFacc);
+    AjustarMedidasCompra(frxrprt1, dmFacc.unqryGuiasFaccPrint, False);
     if EmpresaTrufaEnDocumento(ConexionPrincipal,
       dmFacc.unqryCabFaccPrint, 'CODIGO_EMP_FACC') then
       OcultarModeloProveedorInforme(frxrprt1);

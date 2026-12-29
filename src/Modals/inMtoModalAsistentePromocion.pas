@@ -4,7 +4,7 @@ unit inMtoModalAsistentePromocion;
 interface
 
 uses
-  System.Classes, UniDataPaginasExtension;
+  System.Classes, UniDataPaginasExtension, inLibAnalisisArticuloIA;
 
 type
   TReglaPromocion = record
@@ -13,6 +13,7 @@ type
     Porcentaje: Double;
     // 0: sin límite. El último día cuenta entero.
     Desde, Hasta: TDateTime;
+    Empresa, Almacen: string;
   end;
 
 // La regla que ejecuta la caja, tal como se ve después en el diseñador.
@@ -20,10 +21,15 @@ function CodigoReglaPromocion(const ARegla: TReglaPromocion): string;
 // Pide los datos, guarda la promoción en un proyecto nuevo hecho a partir de
 // APlantilla y pregunta si se publica. False si se cancela.
 function CrearPromocionConAsistente(AOwner: TComponent;
-  ARepositorio: TRepositorioPaginas; const APlantilla: string): Boolean;
+  ARepositorio: TRepositorioPaginas; const APlantilla: string;
+  const ANombre: string = ''; ALleva: Integer = 3; APaga: Integer = 2;
+  ADescuento: Double = 100): Boolean;
 
 // Fechas de una promoción y si se aplica en AHoy. Vacío, sin fechas.
 function VigenciaPromocion(const AProyecto: string; AHoy: TDateTime): string;
+
+function PublicarLoteAsistente(ARepositorio: TRepositorioPaginas;
+  const APlantilla: string; const ALote: TCatalogoIA): string;
 
 implementation
 
@@ -75,6 +81,18 @@ begin
     sCondicion := sCondicion + '(Promocion.Fecha < ' +
       Dia(ARegla.Hasta + 1) + ')';
   end;
+  if ARegla.Empresa <> '' then
+  begin
+    if not TRegEx.IsMatch(ARegla.Empresa, '^[\w .-]+$') or
+      not TRegEx.IsMatch(ARegla.Almacen, '^[\w .-]*$') or
+      (sCondicion = '') then
+      raise EArgumentException.Create('Ámbito de campaña no válido.');
+    sCondicion := sCondicion + ' and (Promocion.Empresa = ' +
+      QuotedStr(ARegla.Empresa) + ')';
+    if ARegla.Almacen <> '' then
+      sCondicion := sCondicion + ' and (Promocion.Almacen = ' +
+        QuotedStr(ARegla.Almacen) + ')';
+  end;
   if sCondicion <> '' then
     sLlamada := 'if ' + sCondicion + ' then' + sLineBreak + '    ' +
       sLlamada;
@@ -90,6 +108,17 @@ function LeerReglaPromocion(const ACodigo: string;
   function SinEspacios(const ATexto: string): string;
   begin
     Result := TRegEx.Replace(ATexto, '\s+', '');
+  end;
+
+  function Ambito(const ACampo: string): string;
+  var
+    Coincidencia: TMatch;
+  begin
+    Result := '';
+    Coincidencia := TRegEx.Match(ACodigo, 'Promocion\.' + ACampo +
+      ' = ''([\w .-]+)''');
+    if Coincidencia.Success then
+      Result := Coincidencia.Groups[1].Value;
   end;
 
   function Fecha(const AComparacion: string): TDateTime;
@@ -118,23 +147,22 @@ begin
       StrToInt(oGrupos.Groups[2].Value);
     ARegla.Porcentaje := StrToFloat(oGrupos.Groups[3].Value,
       TFormatSettings.Invariant);
+    ARegla.Empresa := Ambito('Empresa');
+    ARegla.Almacen := Ambito('Almacen');
     ARegla.Desde := Fecha('>=');
     ARegla.Hasta := Fecha('<');
     if ARegla.Hasta > 0 then
       ARegla.Hasta := ARegla.Hasta - 1;
-    Result := SinEspacios(CodigoReglaPromocion(ARegla)) =
-      SinEspacios(ACodigo);
+    Result := ((ARegla.Empresa = '') or (ARegla.Desde > 0)) and
+      (SinEspacios(CodigoReglaPromocion(ARegla)) = SinEspacios(ACodigo));
   end;
 end;
 
-function VigenciaPromocion(const AProyecto: string; AHoy: TDateTime): string;
+function CodigoProyectoTPV(const AProyecto: string): string;
 var
   oArchivos, oCodigo: TJSONValue;
-  rRegla: TReglaPromocion;
-  sCodigo: string;
 begin
   Result := '';
-  sCodigo := '';
   oArchivos := TJSONObject.ParseJSONValue(AProyecto);
   try
     if oArchivos is TJSONObject then
@@ -143,11 +171,20 @@ begin
       oCodigo := TJSONObject(oArchivos).Values[
         LowerCase(UnidadPromocionTpv) + '.psc'];
       if Assigned(oCodigo) then
-        sCodigo := oCodigo.Value;
+        Result := oCodigo.Value;
     end;
   finally
     oArchivos.Free;
   end;
+end;
+
+function VigenciaPromocion(const AProyecto: string; AHoy: TDateTime): string;
+var
+  rRegla: TReglaPromocion;
+  sCodigo: string;
+begin
+  Result := '';
+  sCodigo := CodigoProyectoTPV(AProyecto);
   if LeerReglaPromocion(sCodigo, rRegla) then
   begin
     if (rRegla.Desde > 0) and (rRegla.Hasta > 0) then
@@ -259,6 +296,7 @@ function TfrmAsistentePromocion.Regla: TReglaPromocion;
   end;
 
 begin
+  Result := Default(TReglaPromocion);
   Result.UnidadesGrupo := FUnidades.Value;
   Result.UnidadesPagadas := FPagadas.Value;
   Result.Porcentaje := FPorcentaje.Value;
@@ -354,6 +392,169 @@ begin
   end;
 end;
 
+procedure ComprobarSolapamiento(ARepositorio: TRepositorioPaginas;
+  const Filtro: TFiltroCatalogoIA; Asignados, Codigos: TStringList;
+  var Conflicto: string);
+var
+  Previa: TPaginaExtension;
+  Regla: TReglaPromocion;
+  Codigo: string;
+begin
+  for Previa in ARepositorio.PromocionesTpvPublicadas do
+    if StartsText('IA TPV ', Previa.Nombre) and
+      LeerReglaPromocion(CodigoProyectoTPV(Previa.Proyecto), Regla) and
+      SameText(Regla.Empresa, Filtro.Empresa) and
+      ((Regla.Almacen = '') or (Filtro.Almacen = '') or
+      SameText(Regla.Almacen, Filtro.Almacen)) and
+      (Regla.Desde <= Filtro.Hoy + 6) and
+      (Regla.Hasta >= Filtro.Hoy) then
+    begin
+      Codigos.CommaText := Previa.ArticulosPromocion;
+      if not Previa.LimitarArticulosPromocion then
+        Conflicto := Previa.Nombre;
+      for Codigo in Codigos do
+        if Asignados.IndexOf(Codigo) >= 0 then
+          Conflicto := Previa.Nombre;
+    end;
+  if Conflicto <> '' then
+    raise EInvalidOpException.Create('Solapamiento de promociones.');
+end;
+
+// Las reglas se construyen aquí con dos porcentajes fijos. El modelo no
+// aporta código, referencias, ámbitos ni fechas.
+function PublicarLoteAsistente(ARepositorio: TRepositorioPaginas;
+  const APlantilla: string; const ALote: TCatalogoIA): string;
+var
+  Paginas: TArray<TPaginaExtension>;
+  Asignados, Codigos: TStringList;
+  Fila: TCandidatoIA;
+  Conflicto, Nombres: string;
+  Filtro: TFiltroCatalogoIA;
+
+  procedure VerificarTicket(const APagina: TPaginaExtension;
+    ADescuento: Integer);
+  var
+    Motor: TPromocionConsultoria;
+    Linea: TLineaPromocionTpv;
+
+    procedure Probar(const AEmpresa, AAlmacen: string;
+      AFecha: TDateTime; AEsperado: Currency);
+    begin
+      Motor.Cargar([Linea], AEmpresa, AAlmacen, AFecha,
+        APagina.ArticulosPromocion, True);
+      ProcesarPromocionConsultoria(APagina.Proyecto, Motor, True);
+      if Motor.Total <> AEsperado then
+        raise EInvalidOpException.Create('Revisa la regla de promoción.');
+    end;
+
+  begin
+    Motor := TPromocionConsultoria.Create(nil);
+    try
+      Linea := Default(TLineaPromocionTpv);
+      Linea.Articulo := Codigos[0];
+      Linea.Precio := 100;
+      Linea.Cantidad := 2;
+      Probar(ALote.Filtro.Empresa, ALote.Filtro.Almacen,
+        ALote.Filtro.Hoy, ADescuento);
+      Probar(ALote.Filtro.Empresa, ALote.Filtro.Almacen,
+        ALote.Filtro.Hoy + 6.9, ADescuento);
+      Probar(ALote.Filtro.Empresa, ALote.Filtro.Almacen,
+        ALote.Filtro.Hoy + 7, 0);
+      Probar(ALote.Filtro.Empresa + '_', ALote.Filtro.Almacen,
+        ALote.Filtro.Hoy, 0);
+      if ALote.Filtro.Almacen <> '' then
+        Probar(ALote.Filtro.Empresa, ALote.Filtro.Almacen + '_',
+          ALote.Filtro.Hoy, 0);
+      Linea.Articulo := TGUID.NewGuid.ToString;
+      Probar(ALote.Filtro.Empresa, ALote.Filtro.Almacen,
+        ALote.Filtro.Hoy, 0);
+    finally
+      Motor.Free;
+    end;
+  end;
+
+  procedure Preparar(ADescuento: Integer);
+  var
+    Pagina: TPaginaExtension;
+    Regla: TReglaPromocion;
+    Articulo: TCandidatoIA;
+  begin
+    Codigos.Clear;
+    for Articulo in ALote.Filas do
+      if Articulo.Descuento(ALote.Filtro) = ADescuento then
+        Codigos.Add(Articulo.Codigo);
+    if Codigos.Count > 0 then
+    begin
+      Regla := Default(TReglaPromocion);
+      Regla.UnidadesGrupo := 2;
+      Regla.UnidadesPagadas := 1;
+      Regla.Porcentaje := ADescuento;
+      Regla.Desde := ALote.Filtro.Hoy;
+      Regla.Hasta := Regla.Desde + 6;
+      Regla.Empresa := ALote.Filtro.Empresa;
+      Regla.Almacen := ALote.Filtro.Almacen;
+      Pagina := Default(TPaginaExtension);
+      Pagina.Nombre := 'IA TPV ' + FormatDateTime('yyyymmdd', Regla.Desde) +
+        ' segunda ' + IntToStr(ADescuento) + ' ' +
+        Copy(TGUID.NewGuid.ToString, 2, 8);
+      Pagina.Grupo := Pagina.Nombre;
+      Pagina.Tipo := Tabla;
+      Pagina.Clase := 'Funcionalidad';
+      Pagina.Entrada := UnidadPromocionTpv;
+      Pagina.LimitarArticulosPromocion := True;
+      Pagina.ArticulosPromocion := Codigos.CommaText;
+      Pagina.Proyecto := ProyectoPromocion(APlantilla,
+        CodigoReglaPromocion(Regla));
+      VerificarTicket(Pagina, ADescuento);
+      Paginas := Paginas + [Pagina];
+      Nombres := Nombres + sLineBreak + Pagina.Nombre + ' · ' +
+        IntToStr(Codigos.Count) + ' artículos';
+    end;
+  end;
+
+
+begin
+  if not ARepositorio.PuedeDisenar or (ALote.Filtro.Hoy <> Date) or
+    not ALote.MismoLote(ALote) then
+    raise EInvalidOpException.Create('Lote caducado o sin permiso.');
+  Paginas := nil;
+  Nombres := '';
+  Conflicto := '';
+  Filtro := ALote.Filtro;
+  Asignados := TStringList.Create;
+  Codigos := TStringList.Create;
+  try
+    Asignados.Sorted := True;
+    Asignados.Duplicates := dupError;
+    Codigos.StrictDelimiter := True;
+    for Fila in ALote.Filas do
+      Asignados.Add(Fila.Codigo);
+    Preparar(10);
+    Preparar(20);
+    try
+      ARepositorio.PublicarPromocionesNuevas(Paginas,
+        procedure
+        begin
+          ComprobarSolapamiento(ARepositorio, Filtro, Asignados,
+            Codigos, Conflicto);
+        end);
+      Result := Format('Publicadas %d campañas para %d artículos.',
+        [Length(Paginas), Length(ALote.Filas)]) + Nombres + sLineBreak +
+        ALote.ResumenLote;
+    except
+      on E: EInvalidOpException do
+        if Conflicto <> '' then
+          Result := 'Lote cancelado. Ya hay artículos en la campaña «' +
+            Conflicto + '». Revisa Consultoría.'
+        else
+          raise;
+    end;
+  finally
+    Codigos.Free;
+    Asignados.Free;
+  end;
+end;
+
 procedure GuardarYPublicar(ARepositorio: TRepositorioPaginas;
   const APagina: TPaginaExtension);
 var
@@ -383,7 +584,8 @@ begin
 end;
 
 function CrearPromocionConAsistente(AOwner: TComponent;
-  ARepositorio: TRepositorioPaginas; const APlantilla: string): Boolean;
+  ARepositorio: TRepositorioPaginas; const APlantilla: string;
+  const ANombre: string; ALleva, APaga: Integer; ADescuento: Double): Boolean;
 var
   oVentana: TfrmAsistentePromocion;
   rPagina: TPaginaExtension;
@@ -392,6 +594,13 @@ begin
   try
     oVentana.FRepositorio := ARepositorio;
     oVentana.Preparar;
+    if ANombre <> '' then
+    begin
+      oVentana.FNombre.Text := ANombre;
+      oVentana.FUnidades.Value := ALleva;
+      oVentana.FPagadas.Value := APaga;
+      oVentana.FPorcentaje.Value := ADescuento;
+    end;
     Result := oVentana.ShowModal = mrOk;
     if Result then
     begin

@@ -142,6 +142,8 @@ type
     procedure ExigirProveedorFactura(DataSet: TDataSet);
     procedure ValidarIdentidadFacturaCompra(ADataSet: TDataSet);
     procedure ExigirFacturaCompraAbiertaParaCambios(DataSet: TDataSet);
+  protected
+    procedure DespuesConfirmarGuardadoDocumento(ADatos: TDataSet); override;
   public
     // FZ-ISSUE-168: la pantalla pregunta si la factura del proveedor ya
     // estaba registrada. Si decide abrir la existente, el Post se aborta y
@@ -296,6 +298,15 @@ begin
     Result := unqryTablaG.Connection;
   if not Assigned(Result) then
     Result := ConexionPrincipal;
+end;
+
+procedure TdmFacturasCompra.DespuesConfirmarGuardadoDocumento(
+  ADatos: TDataSet);
+begin
+  inherited;
+  if (ADatos = unqryFacturasCompraLineas) and
+     not FDesempaquetandoAtributos then
+    AnotarGuardadoInmediatoLinea;
 end;
 
 procedure TdmFacturasCompra.DataModuleCreate(Sender: TObject);
@@ -1983,6 +1994,8 @@ procedure TdmFacturasCompra.TrasBorrarLinea(DataSet: TDataSet);
 begin
   CalcularTotalesFacturaCompra;
   GrabarTotalesCabeceraTrasLinea;
+  if not FDesempaquetandoAtributos then
+    AnotarGuardadoInmediatoLinea;
 end;
 
 procedure TdmFacturasCompra.unqryFacturasCompraLineasAfterPost(
@@ -1996,6 +2009,8 @@ begin
     FLotesLineas.DespuesDePostLinea;
   CalcularTotalesFacturaCompra;
   GrabarTotalesCabeceraTrasLinea;
+  if not FDesempaquetandoAtributos then
+    AnotarGuardadoInmediatoLinea;
 end;
 
 // FZ-ISSUE-748: el recálculo deja la cabecera editando con los totales

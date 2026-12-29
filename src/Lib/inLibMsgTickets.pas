@@ -103,6 +103,8 @@ resourcestring
   STicketEtiquetaTicketApartado = 'TICKET:';
   STicketMovimientoDepositosPrestamos =
     'ARTÍCULOS EN EL ALMACÉN DE DEPÓSITOS';
+  STicketPendienteRecoger = 'PENDIENTE DE RECOGER';
+  STicketFaltaPorPagar = 'Falta por pagar';
   STicketDevolucionArticulos = 'DEVOLUCIÓN DE ARTÍCULOS';
   STicketEstadoCuentaDepositos =
     'ESTADO DE SU CUENTA ENTREGAS/DEPÓSITOS';

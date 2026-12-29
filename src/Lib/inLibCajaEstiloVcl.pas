@@ -794,8 +794,12 @@ begin
     else
       iFlags := DT_LEFT;
   end;
+  // Los puntos suspensivos pueden partir una palabra que cabe entera
+  // en la segunda línea. Usar el mismo ajuste que al medir el título.
+  if (rMedida.Height > rTexto.Height) or (rMedida.Width > rTexto.Width) then
+    iFlags := iFlags or DT_END_ELLIPSIS;
   DrawText(oCanvas.Handle, PChar(sTitulo), Length(sTitulo), rTexto,
-    iFlags or DT_WORDBREAK or DT_END_ELLIPSIS);
+    iFlags or DT_WORDBREAK);
 end;
 
 procedure TEstiloCaja.RepartirEn(AContenedor: TPanel;

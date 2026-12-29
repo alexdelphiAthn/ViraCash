@@ -834,6 +834,34 @@ var
     if oComponente is TfrxMemoView then
       TfrxMemoView(oComponente).Memo.Text := AFormula;
   end;
+  procedure DistinguirUnidades(const Nombre, CampoDatos, Alternativa: string;
+    Nivel: Integer);
+  var
+    Memo: TfrxMemoView;
+    Expresion: string;
+  begin
+    if frxrprt1.FindObject(Nombre) is TfrxMemoView then
+    begin
+      Memo := TfrxMemoView(frxrprt1.FindObject(Nombre));
+      Expresion := Trim(Memo.Memo.Text);
+      if StartsStr('[', Expresion) and EndsStr(']', Expresion) then
+        Memo.Memo.Text := Format('[IIF(%s>=%d,%s,%s)]',
+          [CampoDatos, Nivel, QuotedStr(Alternativa),
+           Copy(Expresion, 2, Length(Expresion) - 2)]);
+    end;
+  end;
+
+  procedure ProtegerTotales(const Prefijo: string; Nivel: Integer);
+  var
+    Mezcla: string;
+  begin
+    Mezcla := Maximo('NIVEL_MIXTO');
+    DistinguirUnidades(Prefijo + 'UniEnt', Mezcla, 'Varias', Nivel);
+    DistinguirUnidades(Prefijo + 'UdsVta', Mezcla, 'Varias', Nivel);
+    DistinguirUnidades(Prefijo + 'PctVdto', Mezcla, '', Nivel);
+    // El porcentaje de participación se calcula respecto al padre.
+    DistinguirUnidades(Prefijo + 'PctVlast', Mezcla, '', Max(0, Nivel - 1));
+  end;
   procedure PonerFormulas(const APrefijo: string);
   begin
     PonerFormula(APrefijo + 'PctBnf',
@@ -882,6 +910,14 @@ begin
       Porcentaje(Campo('UDS_VENTA'), Campo('UDS_VENTA_G3')));
   PonerFormula('MemoRSPctVlast',
     Format('[IIF(%s<>0,100,0)]', [Suma('UDS_VENTA')]));
+  if Assigned(fxdsMovVentas.DataSet) and
+     Assigned(fxdsMovVentas.DataSet.FindField('NIVEL_MIXTO')) then
+  begin
+    ProtegerTotales('MemoRS', 0);
+    for iNivel := 1 to 3 do
+      ProtegerTotales(Format('MemoGF%d', [iNivel]), iNivel);
+    DistinguirUnidades('MemoPctVlast', Campo('NIVEL_MIXTO'), '', 3);
+  end;
   PonerFormula('MemoHPctVdto', '% Vdo');
   PonerFormula('MemoHPctVlast', '% Vtas');
 end;

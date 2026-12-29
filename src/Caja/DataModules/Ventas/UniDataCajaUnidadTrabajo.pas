@@ -199,6 +199,12 @@ begin
       end;
       on E: Exception do
       begin
+        // Tras agotar la espera, UniDAC puede dejar la sesión cerrada.
+        // La transacción ya se revirtió. Recuperar la sesión antes de
+        // que la rejilla y la comprobación de permisos vuelvan a leer.
+        if (E is EBloqueoBBDDTemporal) and
+           not FDatosCaja.Conexion.Connected then
+          RecuperarConexion;
         try
           RestaurarVenta(CabeceraOriginal, LineasOriginales);
         finally

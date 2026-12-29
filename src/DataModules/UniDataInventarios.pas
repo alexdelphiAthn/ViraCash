@@ -3646,7 +3646,10 @@ begin
       // El proveedor debe confirmar todo el delta antes del commit.
       ComprobarErroresAplicacionLineas(cdsLineas.ChangeCount);
       if TransaccionPropia then
+      begin
         Conexion.Commit;
+        AnotarGuardadoInmediatoLinea;
+      end;
     except
       if TransaccionPropia and Conexion.InTransaction then
         Conexion.Rollback;

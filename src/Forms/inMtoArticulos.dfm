@@ -838,7 +838,7 @@
                   Height = 34
                   Caption = '&Exp Excel'
                   TabOrder = 0
-                  OnClick = btnExportarProveedorClick
+                  OnClick = btnExportarExcelCBClick
                 end
                 object btnGenerarCB: TcxButton
                   Left = 0

@@ -17,7 +17,7 @@ unit UniDataArticulos;
 interface
 
 uses
-  inLibEtiquetasLotes,
+  inLibAnalisisArticuloIA, inLibEtiquetasLotes, inLibConexionesIntf,
   inLibRegistroPantallas,
   System.SysUtils, System.Classes, UniDataGen, Data.DB, MemDS, DBAccess,
   Uni, inLibUser, cxListView, Vcl.Forms,
@@ -117,6 +117,7 @@ type
     procedure unqryVariacionesArticulosBeforeInsert(DataSet: TDataSet);
     procedure unqryVariacionesArticulosNewRecord(DataSet: TDataSet);
     procedure unqryVariacionesArticulosAfterOpen(DataSet: TDataSet);
+    procedure unqryVariacionesArticulosAfterPost(DataSet: TDataSet);
     procedure unqryVariacionesArticulosBeforeDelete(DataSet: TDataSet);
     procedure unqrySkusBeforePost(DataSet: TDataSet);
     procedure unqrySkusBeforeDelete(DataSet: TDataSet);
@@ -191,6 +192,8 @@ type
     procedure RestringirDetallesUsuario;
 
   public
+    function AnalisisArticuloIA(AConVentas: Boolean;
+      out ADatos: TAnalisisArticuloIA): Boolean;
     procedure PoblarCdsEtiquetasArtDesdeUniQuery;
     procedure ExpandirEtiquetasPorStock(const aFldStock: string);
     // Activa ('S') o desactiva ('N') en bloque todos los SKU del articulo que
@@ -269,6 +272,7 @@ type
     // las siguientes con el mismo prefijo y ancho; si no, el que daría el
     // contador 'AR' sin consumirlo. '' si no encuentra ninguno.
     function ProponerCodigoArticuloLibre(const ACodigo: string): string;
+    function ArticuloBusquedaLista(const ABusqueda: string): string;
     function BuscarCodigoBarrasRepetido(const ACodigoBarras: string;
       AIdExcluido: Integer; out AExistente: TCodigoBarrasRepetido): Boolean;
     procedure GuardarArticulo;
@@ -292,6 +296,9 @@ type
                                              const aSkusCsv: string = '');
   end;
 
+function ConsultarCatalogoIA(const AConexiones: IServicioConexiones;
+  const AFiltro: TFiltroCatalogoIA): TCatalogoIA;
+
 implementation
 
 uses
@@ -301,7 +308,7 @@ uses
   inLibArticulosGuardado,
   inLibMsgCompras,
   inLibTrazabilidadAlta, UniDataFamilias,
-  UniDataTarifasPrecioSql, UniDataPrecioUnidad,
+  UniDataAnalisisArticuloIASql, UniDataTarifasPrecioSql, UniDataPrecioUnidad,
   UniDataTarifasPeriodicidadRepositorio, inLibTarifasPeriodicidad,
 
   System.Diagnostics,
@@ -313,6 +320,7 @@ uses
   UniDataValoresAutomaticosRepositorio,
   inLibCodigosSinBarra,
   UniDataTarifas, inLibMsgArticulos, inLibErroresBBDD,
+  UniDataColumnasDocumentoRepositorio,
   inLibTraspasosPendientesTexto,
   inLibTrazabilidad, inLibMsgTrazabilidad, inLibEAN13,
   inLibArticulosPresentacion,
@@ -631,6 +639,31 @@ begin
   end;
 end;
 
+// FZ-ISSUE-2880. En la vista, DESCRIPCION_SKU reúne los valores por
+// orden de eje. Si no hay pestaña explícita, conservar lo que queda
+// entre la fila y el pivote, sin recortar los propios valores.
+procedure CompletarEjeEtiqueta(ADatos: TDataSet);
+const
+  SEPARADOR = ' / ';
+var
+  oPestana: TField;
+  sDescripcion, sPrefijo, sSufijo: string;
+begin
+  oPestana := ADatos.FindField('ATR_PESTANA');
+  if Assigned(oPestana) and (oPestana.AsString = '') and
+     Assigned(ADatos.FindField('DESCRIPCION_SKU')) then
+  begin
+    sDescripcion := ADatos.FieldByName('DESCRIPCION_SKU').AsString;
+    sPrefijo := ADatos.FieldByName('ATR_CO').AsString + SEPARADOR;
+    sSufijo := SEPARADOR + ADatos.FieldByName('ATR_TAL').AsString;
+    if (Length(sDescripcion) > Length(sPrefijo) + Length(sSufijo)) and
+       sDescripcion.StartsWith(sPrefijo) and
+       sDescripcion.EndsWith(sSufijo) then
+      oPestana.AsString := Copy(sDescripcion, Length(sPrefijo) + 1,
+        Length(sDescripcion) - Length(sPrefijo) - Length(sSufijo));
+  end;
+end;
+
 procedure CopiarFilasEtiquetas(
   AOrigen: TDataSet;
   ADestino: TClientDataSet;
@@ -651,6 +684,7 @@ begin
         ADestino.Append;
         for i := 0 to AOrigen.FieldCount - 1 do
           ADestino.Fields[i].Value := AOrigen.Fields[i].Value;
+        CompletarEjeEtiqueta(ADestino);
         if AIndiceCodigoSku >= 0 then
         begin
           sCodigoSku := AOrigen.Fields[AIndiceCodigoSku].AsString;
@@ -792,9 +826,34 @@ end;
 procedure TdmArticulos.unqryVariacionesArticulosAfterOpen(
   DataSet: TDataSet);
 begin
+  // La vista no conserva el autoincremento de fza_codigos_barras.
+  DataSet.FieldByName('ID_CB').Required := False;
+  DataSet.FieldByName('ID_CB').AutoGenerateValue := arAutoInc;
   // El stock es un agregado de consulta, ajeno al alta del código de barras.
   DataSet.FieldByName('STOCK_TOTAL').Required := False;
   DataSet.FieldByName('STOCK_TOTAL').ReadOnly := True;
+end;
+
+procedure TdmArticulos.unqryVariacionesArticulosAfterPost(
+  DataSet: TDataSet);
+var
+  Codigo, Sku: string;
+begin
+  // Tras el INSERT de la vista hay que recuperar la clave real antes
+  // de permitir otra edición o el borrado de la fila recién grabada.
+  if DataSet.FieldByName('ID_CB').AsLargeInt <= 0 then
+  begin
+    Codigo := DataSet.FieldByName('CODIGO_BARRAS_CB').AsString;
+    Sku := DataSet.FieldByName('CODIGO_UNIDAD_SKU').AsString;
+    DataSet.DisableControls;
+    try
+      DataSet.Refresh;
+      DataSet.Locate('CODIGO_UNIDAD_SKU;CODIGO_BARRAS_CB',
+        VarArrayOf([Sku, Codigo]), []);
+    finally
+      DataSet.EnableControls;
+    end;
+  end;
 end;
 
 procedure TdmArticulos.unqryVariacionesArticulosNewRecord(
@@ -1193,7 +1252,7 @@ const
   ANCHO_PENDIENTE = 145;
 var
   Columna: TcxGridDBColumn;
-  NombreCampo: string;
+  NombreCampo, Rotulo: string;
   Indice: Integer;
 begin
   for Indice := 0 to AVista.ColumnCount - 1 do
@@ -1216,7 +1275,21 @@ begin
     else if SameText(NombreCampo, 'Almacen') then
       Columna.Width := ANCHO_ALMACEN
     else if SameText(NombreCampo, 'Color') then
-      Columna.Width := ANCHO_COLOR
+    begin
+      // Color es el nombre interno del eje de filas del pivote.
+      Rotulo := RotuloEjeArticulo(ConexionPrincipal,
+        unqryTablaG.FieldByName('CODIGO_ART_ART').AsString, 'F', '');
+      if SameText(Rotulo, 'Color') then
+        Rotulo := SCaptionColColor;
+      Columna.Visible := Rotulo <> '';
+      Columna.VisibleForCustomization := Columna.Visible;
+      if Columna.Visible then
+      begin
+        Columna.Caption := Rotulo;
+        Columna.DataBinding.Field.DisplayLabel := Rotulo;
+      end;
+      Columna.Width := ANCHO_COLOR;
+    end
     else if SameText(NombreCampo, 'Total') then
       Columna.Width := MulDiv(ANCHO_TOTAL + 30,
         AVista.Control.CurrentPPI, USER_DEFAULT_SCREEN_DPI)
@@ -1700,6 +1773,166 @@ begin
     unqryLinFacturasArticulos.SQL.Text, sFiltroVentas);
 end;
 
+function ConsultarCatalogoIA(const AConexiones: IServicioConexiones;
+  const AFiltro: TFiltroCatalogoIA): TCatalogoIA;
+var
+  Conexion: TUniConnection;
+  Consulta: TUniQuery;
+  Lista: TList<TCandidatoIA>;
+  Fila: TCandidatoIA;
+  FiltroCaja: string;
+begin
+  if (AFiltro.Empresa = '') or (AFiltro.Dias < 1) or
+    (AFiltro.Dias > 365) or (AFiltro.StockMinimo <= 0) or
+    (AFiltro.VentasMaximas < 0) then
+    raise EArgumentException.Create('Revisa la empresa y el período.');
+  Result.Filtro := AFiltro;
+  FiltroCaja := '';
+  if AFiltro.Caja <> '' then
+    FiltroCaja := ' AND F.CODIGO_CAJA_FAC = :CAJA ';
+  Conexion := AConexiones.CrearConexion(nil, uctSegundoPlano);
+  try
+    Consulta := TUniQuery.Create(nil);
+    try
+      Consulta.Connection := Conexion;
+      Consulta.SQL.Text := SqlCatalogoIA(FiltroCaja);
+      Consulta.ParamByName('EMP').AsString := AFiltro.Empresa;
+      Consulta.ParamByName('ALM').AsString := AFiltro.Almacen;
+      if AFiltro.Caja <> '' then
+        Consulta.ParamByName('CAJA').AsString := AFiltro.Caja;
+      Consulta.ParamByName('MINIMO').AsFloat := AFiltro.StockMinimo;
+      Consulta.ParamByName('MAXIMO').AsFloat := AFiltro.VentasMaximas;
+      Consulta.ParamByName('HOY').AsDate := AFiltro.Hoy;
+      Consulta.ParamByName('CORTE').AsDate := AFiltro.Hoy - AFiltro.Dias;
+      Consulta.ParamByName('INICIO').AsDate :=
+        AFiltro.Hoy - 2 * AFiltro.Dias;
+      Consulta.ReadOnly := True;
+      Consulta.Open;
+      Lista := TList<TCandidatoIA>.Create;
+      try
+        while not Consulta.Eof do
+        begin
+          Fila.Codigo := Consulta.FieldByName('ARTICULO').AsString;
+          Fila.Nombre := Consulta.FieldByName('NOMBRE').AsString;
+          Fila.Unidad := Consulta.FieldByName('UNIDAD').AsString;
+          Fila.Stock := Consulta.FieldByName('STOCK').AsFloat;
+          Fila.Vendido := Consulta.FieldByName('VENDIDO').AsFloat;
+          Fila.Anterior := Consulta.FieldByName('ANTERIOR').AsFloat;
+          Fila.Devuelto := Consulta.FieldByName('DEVUELTO').AsFloat;
+          Fila.Alta := Consulta.FieldByName('ALTA').AsDateTime;
+          Lista.Add(Fila);
+          Consulta.Next;
+        end;
+        Result.Filas := Lista.ToArray;
+      finally
+        Lista.Free;
+      end;
+    finally
+      Consulta.Free;
+    end;
+  finally
+    Conexion.Free;
+  end;
+end;
+
+function TdmArticulos.AnalisisArticuloIA(AConVentas: Boolean;
+  out ADatos: TAnalisisArticuloIA): Boolean;
+var
+  Consulta: TUniQuery;
+  Empresa, Almacen: string;
+
+  procedure ConsultarPrecio;
+  begin
+    Consulta.SQL.Text := SqlPrecioArticuloIA;
+    Consulta.ParamByName('ART').AsString := ADatos.Articulo;
+    Consulta.ParamByName('SKU').AsString := ADatos.Sku;
+    Consulta.ParamByName('TARIFA').AsString := ADatos.Tarifa;
+    Consulta.ParamByName('HOY').AsDate := ADatos.Hoy;
+    Consulta.Open;
+    ADatos.HayPrecio := not Consulta.IsEmpty and
+      not Consulta.FieldByName('PRECIO').IsNull;
+    if ADatos.HayPrecio then
+    begin
+      ADatos.Precio := Consulta.FieldByName('PRECIO').AsFloat;
+      ADatos.ConImpuestos :=
+        Consulta.FieldByName('ESIMP_INCL_TAR').AsString = 'S';
+    end;
+    Consulta.Close;
+  end;
+
+  procedure ConsultarStock;
+  begin
+    Consulta.SQL.Text := SqlStockArticuloIA;
+    Consulta.ParamByName('SKU').AsString := ADatos.Sku;
+    Consulta.ParamByName('EMP').AsString := Empresa;
+    Consulta.ParamByName('ALM').AsString := Almacen;
+    Consulta.Open;
+    ADatos.Stock := Consulta.FieldByName('STOCK').AsFloat;
+    Consulta.Close;
+  end;
+
+  procedure ConsultarVentas;
+  begin
+    // Cantidades con signo. Misma exclusión de documentos retirados,
+    // tickets sustituidos y traspasos que en Comparativa de ventas.
+    Consulta.SQL.Text := SqlVentasArticuloIA(
+      SqlFiltroEmpAlmCaja(ContextoSesion, ParametrosApp,
+        'F.CODIGO_EMP_FAC', '', 'F.CODIGO_CAJA_FAC'));
+    Consulta.ParamByName('EMP').AsString := Empresa;
+    Consulta.ParamByName('ALM').AsString := Almacen;
+    Consulta.ParamByName('SKU').AsString := ADatos.Sku;
+    Consulta.ParamByName('ART').AsString := ADatos.Articulo;
+    Consulta.ParamByName('INICIO').AsDate := ADatos.Hoy - 60;
+    Consulta.ParamByName('CORTE').AsDate := ADatos.Hoy - 30;
+    Consulta.ParamByName('HOY').AsDate := ADatos.Hoy;
+    Consulta.Open;
+    ADatos.HayVentas := not Consulta.FieldByName('N').IsNull;
+    if ADatos.HayVentas then
+    begin
+      ADatos.Reciente := Consulta.FieldByName('N').AsFloat;
+      ADatos.Anterior := Consulta.FieldByName('P').AsFloat;
+    end;
+  end;
+
+begin
+  ADatos := Default(TAnalisisArticuloIA);
+  Empresa := Trim(ContextoSesion.Ubicacion.Empresa);
+  Almacen := AlmacenRestringido(ContextoSesion, ParametrosApp);
+  Result := (Empresa <> '') and (unqryTablaG.State = dsBrowse) and
+    not unqryTablaG.IsEmpty and (unqrySkus.State = dsBrowse) and
+    not unqrySkus.IsEmpty and (unqryTarifasArticulos.State = dsBrowse) and
+    not unqryTarifasArticulos.IsEmpty;
+  if Result then
+  begin
+    ADatos.Articulo := unqryTablaG.FieldByName('CODIGO_ART_ART').AsString;
+    ADatos.Unidad := unqryTablaG.FieldByName('TIPO_CANTIDAD_ART').AsString;
+    ADatos.Sku := unqrySkus.FieldByName('CODIGO_UNIDAD_SKU').AsString;
+    ADatos.Tarifa := unqryTarifasArticulos.FieldByName(
+      'CODIGO_TAR_ARTTAR').AsString;
+    Result := (ADatos.Articulo <> '') and (ADatos.Sku <> '') and
+      (ADatos.Tarifa <> '') and SameText(ADatos.Articulo,
+      unqrySkus.FieldByName('CODIGO_ART_SKU').AsString) and
+      SameText(ADatos.Articulo, unqryTarifasArticulos.FieldByName(
+        'CODIGO_ART_ARTTAR').AsString);
+  end;
+  if Result then
+  begin
+    ADatos.Hoy := Date;
+    ADatos.CajaRestringida :=
+      CajaRestringida(ContextoSesion, ParametrosApp) <> '';
+    Consulta := TUniQuery.Create(nil);
+    try
+      Consulta.Connection := ConexionPrincipal;
+      ConsultarPrecio;
+      ConsultarStock;
+      if AConVentas then
+        ConsultarVentas;
+    finally
+      Consulta.Free;
+    end;
+  end;
+end;
+
 procedure TdmArticulos.AsignarMaestroCabecera(ADataSource: TDataSource);
 begin
   inherited;
@@ -2089,6 +2322,39 @@ begin
     if not CodigoArticuloExiste(sCandidato) then
       Exit(sCandidato);
     Inc(iNumero);
+  end;
+end;
+
+// FZ-ISSUE-2864. Mantener la prioridad del código de barras y
+// buscar también la unidad exacta, sea cual sea el separador del SKU.
+function TdmArticulos.ArticuloBusquedaLista(const ABusqueda: string): string;
+var
+  oBarras: TCodigoBarrasRepetido;
+  oConsulta: TUniQuery;
+  sCodigo: string;
+begin
+  Result := '';
+  sCodigo := Trim(ABusqueda);
+  if sCodigo <> '' then
+  begin
+    if BuscarCodigoBarrasRepetido(sCodigo, 0, oBarras) then
+      Result := oBarras.Articulo
+    else
+    begin
+      oConsulta := TUniQuery.Create(nil);
+      try
+        oConsulta.Connection := unqryVariacionesArticulos.Connection;
+        oConsulta.SQL.Text :=
+          'SELECT CODIGO_ART_SKU FROM fza_articulos_skus ' +
+          'WHERE CODIGO_UNIDAD_SKU = :SKU LIMIT 1';
+        oConsulta.ParamByName('SKU').AsString := sCodigo;
+        oConsulta.Open;
+        if not oConsulta.IsEmpty then
+          Result := oConsulta.FieldByName('CODIGO_ART_SKU').AsString;
+      finally
+        FreeAndNil(oConsulta);
+      end;
+    end;
   end;
 end;
 

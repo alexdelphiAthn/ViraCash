@@ -757,6 +757,7 @@
     MasterFields = 'CODIGO_ART_ART'
     DetailFields = 'CODIGO_ART_SKU'
     AfterOpen = unqryVariacionesArticulosAfterOpen
+    AfterPost = unqryVariacionesArticulosAfterPost
     OnNewRecord = unqryVariacionesArticulosNewRecord
     BeforeInsert = unqryVariacionesArticulosBeforeInsert
     BeforePost = unqryVariacionesArticulosBeforePost

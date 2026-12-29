@@ -8,6 +8,7 @@ uses
   Vcl.Controls, Vcl.Forms, IDEMain,
   UniDataPaginasExtension;
 
+function PlantillaPromocionAsistente: string;
 function EditarConsultoriaTMS(AOwner: TComponent;
   Repo: TRepositorioPaginas): Boolean;
 function MontarConsultoriaTMS(Contenedor: TWinControl; Repo: TRepositorioPaginas;
@@ -722,6 +723,13 @@ begin
   finally
     Flujo.Free;
   end;
+end;
+
+function Plantilla(Ejemplo: Boolean): string; forward;
+
+function PlantillaPromocionAsistente: string;
+begin
+  Result := Plantilla(False);
 end;
 
 function Plantilla(Ejemplo: Boolean): string;

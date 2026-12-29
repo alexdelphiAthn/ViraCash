@@ -2069,7 +2069,8 @@ procedure TfrmMtoComprasSesiones.cbbTipoIvaDefectoPropertiesChange(
 begin
   inherited;
   RefrescarVisibilidadTipoIva;
-  if Dmm <> nil then
+  // El control también cambia al abrir o navegar por un borrador.
+  if Assigned(Dmm) and (Dmm.unqryTablaG.State in dsEditModes) then
     Dmm.RefrescarTotalesSesion;
 end;
 
@@ -2084,7 +2085,7 @@ procedure TfrmMtoComprasSesiones.chkRecargoComprasPropertiesChange(
   Sender: TObject);
 begin
   inherited;
-  if Dmm <> nil then
+  if Assigned(Dmm) and (Dmm.unqryTablaG.State in dsEditModes) then
     Dmm.RefrescarTotalesSesion;
 end;
 
@@ -2110,6 +2111,14 @@ procedure TfrmMtoComprasSesiones.dsSesionLinDataChangeHook(
 begin
   if (Field = nil) or SameText(Field.FieldName, 'CODIGO_VAR_SESLIN') then
     RefrescarRotulosVariacion;
+  // FZ-ISSUE-2878. Aplicar también descuentos y costes por talla,
+  // sin forzar un Post al cambiar el precio en la línea en edición.
+  if Assigned(Field) and Assigned(Dmm) and
+     (Field.DataSet = Dmm.unqrySesionLin) and
+     (Field.DataSet.State in [dsEdit, dsInsert]) and
+     (SameText(Field.FieldName, 'PRECIO_COMPRA_SESLIN') or
+      SameText(Field.FieldName, 'PORCENTAJE_DTO_SESLIN')) then
+    Dmm.CalcularTotalesLineaActual;
   // Sin color básico en la variación (p. ej. aromas) no hay nada que
   // proponer a partir del texto de la fila.
   if (Field <> nil) and

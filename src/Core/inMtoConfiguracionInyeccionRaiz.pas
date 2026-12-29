@@ -30,7 +30,8 @@ type
       AComposicion: TComposicionAplicacion);
     procedure RegistrarFabricas;
     procedure RetirarFabricas;
-    procedure MostrarParametrosAplicacion;
+    procedure MostrarParametrosAplicacion(
+      AConfigurarIA: TNotifyEvent = nil);
     procedure EjecutarBusquedaDatos(
       AOwner: TComponent;
       AFormularioPadre: TCustomForm);
@@ -114,7 +115,8 @@ begin
   Result := Repositorios.CrearRepositorioDistribuidor;
 end;
 
-procedure TInyeccionConfiguracionRaiz.MostrarParametrosAplicacion;
+procedure TInyeccionConfiguracionRaiz.MostrarParametrosAplicacion(
+  AConfigurarIA: TNotifyEvent);
 var
   Formulario: TfrmMtoAppParam;
   Repositorios: IRepositoriosConfiguracionPantalla;
@@ -130,6 +132,8 @@ begin
       TContextoAutorizacionPantalla.Crear(FComposicion.Permisos),
       Repositorios.CrearRepositorioAppParam);
     try
+      Formulario.btnAsistenteIA.Visible := Assigned(AConfigurarIA);
+      Formulario.btnAsistenteIA.OnClick := AConfigurarIA;
       Formulario.ShowModal;
     finally
       Formulario.Free;

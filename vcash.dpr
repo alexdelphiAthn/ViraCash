@@ -981,6 +981,15 @@ uses
   inLibDistribuidorPersistenciaIntf in 'src\Lib\inLibDistribuidorPersistenciaIntf.pas',
   UniDataDistribuidorRepositorio in 'src\DataModules\UniDataDistribuidorRepositorio.pas',
   inLibMargenPersistenciaIntf in 'src\Lib\inLibMargenPersistenciaIntf.pas',
+  UniDataAnalisisArticuloIASql in
+    'src\DataModules\UniDataAnalisisArticuloIASql.pas',
+  inLibAnalisisArticuloIA in 'src\Lib\inLibAnalisisArticuloIA.pas',
+  inMtoAjustesIA in 'src\Core\inMtoAjustesIA.pas',
+  inMtoAsistenteVcl in 'src\Core\inMtoAsistenteVcl.pas',
+  inLibEscritorioSuite in 'src\Lib\inLibEscritorioSuite.pas',
+  inLibCanalAsistente in 'src\Lib\inLibCanalAsistente.pas',
+  inLibPuestoIA in 'src\Lib\inLibPuestoIA.pas',
+  inLibServidorMcp in 'src\Lib\inLibServidorMcp.pas',
   inLibMargenTarifa in 'src\Lib\inLibMargenTarifa.pas',
   inLibTicketLotes in 'src\Lib\inLibTicketLotes.pas',
   inLibPromocionTicket in 'src\Lib\inLibPromocionTicket.pas',
@@ -1736,7 +1745,8 @@ function CrearContextoSesionInicial(
   const ARutaRestauracionAdministrativa, ARutaIni: string;
   out AContextoSesion: IContextoSesionAplicacion;
   out AResultadoLicencia: TResultadoLicenciaAplicacion;
-  out AAccesoAutomatico: Boolean): Boolean;
+  out AAccesoAutomatico: Boolean;
+  var AInicioIA: TInicioPuestoIA): Boolean;
 var
   frmLogon: TfrmLogon;
   AutoLoginCorrecto: Boolean;
@@ -1761,14 +1771,22 @@ begin
     if not frmLogon.DebeCerrarAplicacion then
     begin
       AutoLoginCorrecto := False;
-      if (not AForzarCredenciales) and
+      if EsPuestoIA then
+      begin
+        frmLogon.edtUser.Text := AInicioIA.Usuario;
+        frmLogon.edtPass.Text := AInicioIA.Clave;
+        AInicioIA.Clave := '';
+        AutoLoginCorrecto := frmLogon.EjecutarAutenticacionAutomatica;
+        frmLogon.edtPass.Clear;
+      end
+      else if (not AForzarCredenciales) and
          (ARutaRestauracionAdministrativa = '') and
          frmLogon.IsInitializeAuto then
       begin
         AutoLoginCorrecto :=
           frmLogon.EjecutarAutenticacionAutomatica;
       end;
-      if not AutoLoginCorrecto and
+      if not EsPuestoIA and not AutoLoginCorrecto and
          not frmLogon.DebeCerrarAplicacion then
         frmLogon.ShowModal;
       ResultadoInicioSesion := frmLogon.ResultadoInicioSesion;
@@ -1783,6 +1801,9 @@ begin
           AContextoSesion := TContextoSesionAplicacion.Create(
             ResultadoInicioSesion.Identidad,
             ResultadoInicioSesion.Ubicacion);
+          if not EsPuestoIA and not AForzarCredenciales and
+            FileExists(ExtractFilePath(ParamStr(0)) + 'ViraCashIA.exe') then
+            AInicioIA.Clave := frmLogon.edtPass.Text;
           Result := True;
         end
         else
@@ -1805,6 +1826,7 @@ begin
 end;
 
 begin
+  var InicioIA: TInicioPuestoIA;
   var ContextoSesionInicial: IContextoSesionAplicacion;
   var FabricaConexiones: IFabricaConexionesUniDAC;
   var GestorContextoCierre: IGestorContextoSesion;
@@ -1821,6 +1843,8 @@ begin
   var CodigoSalidaComandoCopia: Cardinal;
   var CodigoSalidaComandoImpresion: Cardinal;
   var CodigoSalidaComandoRecalculosStock: Cardinal;
+  if EsPuestoIA and not InicioIA.Recibir then
+    ExitProcess(2);
   // Un lanzamiento sin perfil desde el escritorio recupera la sesión
   // abierta antes de intentar conectar con el INI predeterminado.
   if (ParamCount = 0) and
@@ -1848,7 +1872,7 @@ begin
   RutaRestauracionAdministrativa := ObtenerValorConmutador(
     ObtenerParametrosLineaComandos,
     'restaurar');
-  if (not EsModoComandoCopiaSeguridad) and
+  if not EsPuestoIA and (not EsModoComandoCopiaSeguridad) and
      (not EsModoComandoImprimirFacturas) and
      (not EsModoComandoRecalculosStock) then
   begin
@@ -1877,7 +1901,9 @@ begin
     Application.Title := 'ViraCash';
     // FZ-ISSUE-1325: lanzado minimizado u oculto, los avisos y el login
     // del arranque tienen que verse igual.
-    PrepararVentanaAplicacionArranque(Application.Handle, Application.Title);
+    if not EsPuestoIA then
+      PrepararVentanaAplicacionArranque(Application.Handle,
+        Application.Title);
     RegistroLogAplicacion := CrearRegistroLog;
   // FZ-ISSUE-1322: «vcash.exe archivo.ini» con un perfil que no existe no
   // cae en otro: avisa con la ruta y sale sin conectar.
@@ -1931,7 +1957,7 @@ begin
     end;
   end;
   // FZ-ISSUE-1322: con varios perfiles y ninguno decidido, se pregunta.
-  if not EsModoComandoImprimirFacturas and
+  if not EsPuestoIA and not EsModoComandoImprimirFacturas and
      not ElegirPerfilArranque(GetUserFolder, ParamStr(0)) then
   begin
     RegistroLogAplicacion.RegistrarInformacion(
@@ -1951,7 +1977,7 @@ begin
       EsModoComandoImprimirFacturas,
       RutaRestauracionAdministrativa, RutaIniSesion,
       ContextoSesionInicial,
-      ResultadoLicenciaInicial, AccesoAutomatico) then
+      ResultadoLicenciaInicial, AccesoAutomatico, InicioIA) then
     begin
     // Fuente global para toda la aplicacion
     Application.DefaultFont.Name   := NombreFuenteInterfaz;
@@ -2015,6 +2041,11 @@ begin
       end;
       CerrarLogAplicacionSeguro(RegistroLogAplicacion);
       ExitProcess(CodigoSalidaComandoImpresion);
+    end;
+    try
+      Principal.IniciarAsistente(InicioIA.Clave, InicioIA.Ambito);
+    finally
+      InicioIA.Clave := '';
     end;
     // Diagnóstico: con /teststack se encola una excepción de prueba
     // para verificar JCL stack trace + AppException + log + modal.

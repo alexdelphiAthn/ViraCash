@@ -90,14 +90,26 @@ begin
     'WHERE CODIGO_EMP_EMP = :pEMPRESA';
 end;
 
+const
+  CAMPOS_MEDIDA_TIRA = 'UNIDAD_TIRA,DECIMALES_UNIMED,';
+  SQL_MEDIDA_ARTICULO_TIRA =
+    'a.TIPO_CANTIDAD_ART AS UNIDAD_TIRA, u.DECIMALES_UNIMED, ';
+  SQL_UNIDAD_ARTICULO_TIRA =
+    'LEFT JOIN fza_unidades_medida u ' +
+    'ON u.CODIGO_UNIMED = a.TIPO_CANTIDAD_ART ';
+
 function SqlLineasVenta: string;
 begin
   Result :=
     'SELECT CODIGO_UNIDAD_FACLIN, DESCRIPCION_ARTICULO_FACLIN, ' +
     'CODIGO_ART_FACLIN, DESCRIPCION_VARIACION_FACLIN, ' +
     'CANTIDAD_FACLIN, PRECIO_SALIDA_FACLIN, PORCENTAJE_DTO_FACLIN, ' +
+    // La venta conserva la unidad impresa aunque cambie la ficha.
+    'TIPO_CANTIDAD_ARTICULO_FACLIN AS UNIDAD_TIRA, u.DECIMALES_UNIMED, ' +
     'PRECIO_DTO_FACLIN, TOTAL_FACLIN ' +
     'FROM fza_facturas_lineas ' +
+    'LEFT JOIN fza_unidades_medida u ' +
+    'ON u.CODIGO_UNIMED = TIPO_CANTIDAD_ARTICULO_FACLIN ' +
     'WHERE CODIGO_EMP_FACLIN = :pEMP ' +
     'AND CODIGO_ALM_FACLIN = :pALM ' +
     'AND CODIGO_CAJA_FACLIN = :pCAJA ' +
@@ -128,10 +140,12 @@ begin
     'SELECT m.CODIGO_UNIDAD_MOV, m.CANTIDAD_MOV, ' +
     'COALESCE(NULLIF(TRIM(m.DESCRIPCION_ARTICULO_MOV), ''''), ' +
     'a.DESCRIPCION_ART, '''') AS DESCRIPCION, ' +
+    SQL_MEDIDA_ARTICULO_TIRA +
     'm.PRECIO_COSTE_UNITARIO_MOV ' +
     'FROM fza_movimientos_almacen m ' +
     'LEFT JOIN fza_articulos a ' +
     'ON a.CODIGO_ART_ART = m.CODIGO_ART_MOV ' +
+    SQL_UNIDAD_ARTICULO_TIRA +
     'WHERE m.CODIGO_ALM_DOC_MOV = :pALM ' +
     'AND m.CODIGO_CAJA_DOC_MOV = :pCAJA ' +
     'AND m.NUMERO_OPERACION_DOC_MOV = :pOPE ' +
@@ -154,6 +168,7 @@ begin
     'COALESCE(c.RAZON_SOCIAL_CLI, '''') AS CLIENTE, ' +
     'd.CODIGO_UNIDAD_DEP, ' +
     'COALESCE(a.DESCRIPCION_ART, '''') AS DESCRIPCION, ' +
+    SQL_MEDIDA_ARTICULO_TIRA +
     'd.PRECIO_VENTA_DEP, ' +
     'COALESCE(d.CANTIDAD_ORIGINAL_DEP, d.CANTIDAD_PENDIENTE_DEP, 1) ' +
     'AS CANTIDAD, ' +
@@ -182,6 +197,7 @@ begin
     'ON c.CODIGO_CLI_CLI = d.CODIGO_CLI_DEP ' +
     'LEFT JOIN fza_articulos a ' +
     'ON a.CODIGO_ART_ART = d.CODIGO_ART_DEP ' +
+    SQL_UNIDAD_ARTICULO_TIRA +
     'WHERE d.CODIGO_EMP_DEP = :pEMP ' +
     'AND d.CODIGO_ALM_DEP = :pALM ' +
     'AND d.CODIGO_CAJA_DEP = :pCAJA ' +
@@ -370,6 +386,7 @@ begin
     'CODIGO_UNIDAD_FACLIN,DESCRIPCION_ARTICULO_FACLIN,' +
     'CODIGO_ART_FACLIN,DESCRIPCION_VARIACION_FACLIN,' +
     'CANTIDAD_FACLIN,PRECIO_SALIDA_FACLIN,PORCENTAJE_DTO_FACLIN,' +
+    CAMPOS_MEDIDA_TIRA +
     'PRECIO_DTO_FACLIN,TOTAL_FACLIN');
   Result[2] := DefinicionSql(
     'ListarFormasPago',
@@ -382,12 +399,14 @@ begin
     SqlLineasTraspaso,
     PARAMETROS_OPERACION,
     'CODIGO_UNIDAD_MOV,CANTIDAD_MOV,DESCRIPCION,' +
+    CAMPOS_MEDIDA_TIRA +
     'PRECIO_COSTE_UNITARIO_MOV');
   Result[4] := DefinicionSql(
     'ListarDepositos',
     SqlDepositos,
     PARAMETROS_OPERACION,
     'CODIGO_CLI_DEP,CLIENTE,CODIGO_UNIDAD_DEP,DESCRIPCION,' +
+    CAMPOS_MEDIDA_TIRA +
     'PRECIO_VENTA_DEP,CANTIDAD,IMPORTE_ANTICIPO_DEP,ESTADO_DEP,' +
     'NUMERO_OPERACION_CANCEL_DEP,COBRADO,PENDIENTE');
   Result[5] := DefinicionSql(
@@ -517,6 +536,12 @@ begin
   end;
 end;
 
+function LeerMedidaTira(ADatos: TDataSet): TMedidaTiraCaja;
+begin
+  Result.Codigo := Trim(ADatos.FieldByName('UNIDAD_TIRA').AsString);
+  Result.Decimales := ADatos.FieldByName('DECIMALES_UNIMED').AsInteger;
+end;
+
 function TRepositorioTiraCajaTicket.ListarLineasVenta(
   const AEmpresa, AAlmacen, ACaja, AOperacion: string):
   TArray<TLineaVentaTiraCaja>;
@@ -559,6 +584,7 @@ begin
           oQuery.FieldByName('DESCRIPCION_VARIACION_FACLIN').AsString;
         oLinea.Cantidad :=
           oQuery.FieldByName('CANTIDAD_FACLIN').AsFloat;
+        oLinea.Medida := LeerMedidaTira(oQuery);
         oLinea.PrecioSalida :=
           oQuery.FieldByName('PRECIO_SALIDA_FACLIN').AsCurrency;
         oLinea.PorcentajeDescuento :=
@@ -669,6 +695,7 @@ begin
           oQuery.FieldByName('DESCRIPCION').AsString;
         oLinea.Cantidad :=
           oQuery.FieldByName('CANTIDAD_MOV').AsFloat;
+        oLinea.Medida := LeerMedidaTira(oQuery);
         oLinea.PrecioCosteUnitario :=
           oQuery.FieldByName('PRECIO_COSTE_UNITARIO_MOV').AsFloat;
         oLista.Add(oLinea);
@@ -727,6 +754,7 @@ begin
           oQuery.FieldByName('PRECIO_VENTA_DEP').AsCurrency;
         oLinea.Cantidad :=
           oQuery.FieldByName('CANTIDAD').AsFloat;
+        oLinea.Medida := LeerMedidaTira(oQuery);
         oLinea.ImporteAnticipo :=
           oQuery.FieldByName('IMPORTE_ANTICIPO_DEP').AsCurrency;
         oLinea.Estado := oQuery.FieldByName('ESTADO_DEP').AsString;

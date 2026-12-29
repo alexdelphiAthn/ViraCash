@@ -131,9 +131,15 @@ const
     'NULLIF(TRIM(P.RAZON_SOCIAL_PRV), ''''), ' +
     'NULLIF(TRIM(L.CODIGO_PRV_TRSOLLIN), ''''), ' +
     'AP.CODIGO_PRV_AP, '''')';
+  SQL_UNIDAD_TICKET =
+    'a.TIPO_CANTIDAD_ART, u.DECIMALES_UNIMED, u.MAGNITUD_UNIMED, ';
+  SQL_MEDIDA_TICKET =
+    'LEFT JOIN fza_unidades_medida u ' +
+    'ON u.CODIGO_UNIMED = a.TIPO_CANTIDAD_ART ';
   SQL_LINEAS_SOLICITUD =
     'SELECT L.CODIGO_UNIDAD_TRSOLLIN AS SKU, L.LOTE_TRSOLLIN AS LOTE, ' +
     'COALESCE(L.DESCRIPCION_ARTICULO_TRSOLLIN, '''') AS DESCRIPCION, ' +
+    SQL_UNIDAD_TICKET +
     'L.CANTIDAD_PEDIDA_TRSOLLIN AS PED, ' +
     'L.CANTIDAD_SERVIDA_TRSOLLIN AS SERV, ' +
     'L.MOTIVO_RECHAZO_TRSOLLIN AS MOT, L.ESATENDIDA_TRSOLLIN AS ATEN, ' +
@@ -155,6 +161,9 @@ const
     'INNER JOIN fza_traspasos_solicitudes C ' +
     'ON C.NUMERO_TRSOL = L.NUMERO_TRSOL_TRSOLLIN ' +
     'AND C.SERIE_TRSOL = L.SERIE_TRSOL_TRSOLLIN ' +
+    'LEFT JOIN fza_articulos a ' +
+    'ON a.CODIGO_ART_ART = L.CODIGO_ART_TRSOLLIN ' +
+    SQL_MEDIDA_TICKET +
     'LEFT JOIN fza_articulos_proveedores AP ' +
     'ON AP.CODIGO_ART_AP = L.CODIGO_ART_TRSOLLIN ' +
     'AND AP.CODIGO_PRV_AP = COALESCE(' +
@@ -246,9 +255,11 @@ const
     'COALESCE(NULLIF(TRIM(m.DESCRIPCION_ARTICULO_MOV), ''''), ' +
     'a.DESCRIPCION_ART, '''') AS DESCRIPCION, ' +
     // FZ-ISSUE-1007: lote o serie que viaja y su caducidad.
+    SQL_UNIDAD_TICKET +
     'm.LOTE_MOV, m.FECHA_CADUCIDAD_MOV ' +
     'FROM fza_movimientos_almacen m ' +
     'LEFT JOIN fza_articulos a ON a.CODIGO_ART_ART = m.CODIGO_ART_MOV ' +
+    SQL_MEDIDA_TICKET +
     'WHERE m.CODIGO_ALM_DOC_MOV = :ALM ' +
     'AND m.CODIGO_CAJA_DOC_MOV = :CAJA ' +
     'AND m.NUMERO_OPERACION_DOC_MOV = :NUMOP AND m.TIPO_MOV = ''S'' ' +
@@ -325,7 +336,8 @@ begin
     SQL_LINEAS_SOLICITUD,
     'ORI,DES,NUM,SER',
     'SKU,LOTE,DESCRIPCION,PED,SERV,MOT,ATEN,STK_ORI,STK_DES,' +
-    'CODIGO_PRV,PROVEEDOR');
+    'CODIGO_PRV,PROVEEDOR,' +
+    'TIPO_CANTIDAD_ART,DECIMALES_UNIMED,MAGNITUD_UNIMED');
   Result[2] := DefinicionSql(
     'ObtenerStock',
     SQL_STOCK,
@@ -343,7 +355,8 @@ begin
     'ListarLineasTraspaso',
     SQL_LINEAS_TRASPASO,
     'EMP,ALM,CAJA,NUMOP',
-    'CODIGO_UNIDAD_MOV,CANTIDAD_MOV,DESCRIPCION');
+    'CODIGO_UNIDAD_MOV,CANTIDAD_MOV,DESCRIPCION,' +
+    'TIPO_CANTIDAD_ART,DECIMALES_UNIMED,MAGNITUD_UNIMED');
   Result[5] := DefinicionSql(
     'ObtenerCargaTransito',
     SQL_CARGA_TRANSITO,
@@ -406,6 +419,22 @@ begin
   end;
 end;
 
+// El movimiento no guarda la precisión. Si ya no existe la unidad,
+// se conserva el formato anterior, también en las solicitudes.
+function LeerUnidadTicket(ADatos: TDataSet): TUnidadLineaTicketTraspaso;
+begin
+  Result := Default(TUnidadLineaTicketTraspaso);
+  Result.Decimales := -1;
+  Result.EsUnidades := True;
+  if not ADatos.FieldByName('DECIMALES_UNIMED').IsNull then
+  begin
+    Result.Codigo := ADatos.FieldByName('TIPO_CANTIDAD_ART').AsString;
+    Result.Decimales := ADatos.FieldByName('DECIMALES_UNIMED').AsInteger;
+    Result.EsUnidades := SameText(
+      ADatos.FieldByName('MAGNITUD_UNIMED').AsString, 'UNIDAD');
+  end;
+end;
+
 function TRepositorioTraspasoTicket.ListarLineasSolicitud(
   const ANumero, ASerie, AOrigen, ADestino: string):
   TArray<TLineaSolicitudTraspasoTicket>;
@@ -440,6 +469,7 @@ begin
     while not oQuery.Eof do
     begin
       oLinea := Default(TLineaSolicitudTraspasoTicket);
+      oLinea.Unidad := LeerUnidadTicket(oQuery);
       oLinea.Sku := oQuery.FieldByName('SKU').AsString;
       oLinea.Lote := oQuery.FieldByName('LOTE').AsString;
       oLinea.Descripcion :=
@@ -606,6 +636,7 @@ begin
     while not oQuery.Eof do
     begin
       oLinea := Default(TLineaTraspasoTicket);
+      oLinea.Unidad := LeerUnidadTicket(oQuery);
       oLinea.Sku :=
         oQuery.FieldByName('CODIGO_UNIDAD_MOV').AsString;
       oLinea.Cantidad :=

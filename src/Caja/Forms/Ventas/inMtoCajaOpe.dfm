@@ -493,7 +493,7 @@
           Left = 210
           Top = 68
           AutoSize = False
-          Caption = 'Eliminar'
+          Caption = 'Borrar l'#237'nea'
           Properties.Alignment.Horz = taCenter
           TabOrder = 11
           Transparent = True
@@ -685,7 +685,7 @@
             Width = 43
           end
           object tvDescuentoMenos: TcxGridDBColumn
-            Caption = 'Menos'
+            Caption = 'Menos/ud.'
             DataBinding.FieldName = 'PRECIO_DTO_FACLIN'
             PropertiesClassName = 'TcxCurrencyEditProperties'
             Properties.OnEditValueChanged = tvDescuentoMenosPropertiesEditValueChanged

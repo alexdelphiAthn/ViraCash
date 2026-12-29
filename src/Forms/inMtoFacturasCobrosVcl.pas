@@ -244,6 +244,8 @@ begin
             Solicitud.Tipo := Formulario.Tipo;
             Solicitud.Referencia := Formulario.Referencia;
             iResultado := AContexto.Aplicacion.Registrar(Solicitud);
+            if Assigned(AContexto.RefrescarEfectos) then
+              AContexto.RefrescarEfectos();
             if iResultado > 0 then
             begin
               if fPendiente < 0 then
@@ -253,10 +255,15 @@ begin
             end
             else if iResultado = -3 then
               ShowMessage_fza(SAvisoAbonoTotalCobroBloqueado)
+            else if (iResultado = 0) and Assigned(AContexto.RefrescarEfectos)
+              and AContexto.Efectos.Active and
+              AContexto.Efectos.Locate('NUMERO_EFV', iEfecto, []) then
+              ShowMessage_fza(Format(SInfoCobroEstadoActual, [
+                AContexto.Efectos.FieldByName('ESTADO_EFV').AsString,
+                AContexto.Efectos.FieldByName(
+                  'IMPORTE_PENDIENTE_EFV').AsCurrency]))
             else
               ShowMessage_fza(SAvisoEfectoCobroNoDisponible);
-            if Assigned(AContexto.RefrescarEfectos) then
-              AContexto.RefrescarEfectos();
           end;
         finally
           Formulario.Free;

@@ -107,14 +107,16 @@ procedure RegistrarPagoFacturaCompraVcl(
   const AMensajeConciliado, AMensajeError: string);
 var
   Formulario: TfrmModalRegistrarPago;
-  NumeroEfecto: Integer;
+  Clave: TClaveEfectoCompra;
   Resultado: Integer;
   Pendiente: Double;
 begin
   if Assigned(AEfectos) and AEfectos.Active and
      (not AEfectos.IsEmpty) then
   begin
-    NumeroEfecto := AEfectos.FieldByName('NUMERO_EFEC').AsInteger;
+    Clave.SerieFac := AEfectos.FieldByName('SERIE_FACC_EFEC').AsString;
+    Clave.NumeroFac := AEfectos.FieldByName('NUMERO_FACC_EFEC').AsString;
+    Clave.NumeroEfec := AEfectos.FieldByName('NUMERO_EFEC').AsInteger;
     Pendiente := AEfectos.FieldByName('IMPORTE_PENDIENTE_EFEC').AsFloat;
     if Pendiente < 0 then
       ShowMessage_fza(SAvisoPagoEfectoNegativo)
@@ -125,7 +127,7 @@ begin
       Formulario.SetDatos(
         Format(
           STituloRegistrarPagoEfectoFacturaCompra,
-          [NumeroEfecto,
+          [Clave.NumeroEfec,
            FormatDateTime(
              'dd/mm/yyyy',
              AEfectos.FieldByName('FECHA_VENCIMIENTO_EFEC').AsDateTime),
@@ -134,13 +136,16 @@ begin
       if Formulario.ShowModal = mrOk then
       begin
         Resultado := ARegistrarPago(
-          NumeroEfecto,
+          Clave.NumeroEfec,
           Formulario.Fecha,
           Formulario.Importe,
           Formulario.Tipo,
           Formulario.Referencia);
         if Resultado > 0 then
           ShowMessage_fza(AMensajeConciliado)
+        else if Resultado = 0 then
+          ShowMessage_fza(EstadoPagoEfectoCompra(AEfectos, Clave,
+            AMensajeError))
         else
           ShowMessage_fza(AMensajeError);
       end;

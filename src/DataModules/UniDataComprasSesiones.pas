@@ -222,7 +222,6 @@ type
     procedure AbrirCatalogos;
     procedure AjustarCamposDerivadosCabecera;
     procedure ValidarCambioProveedorFormulaCodigo;
-    procedure CalcularTotalesLineaActual;
     function EsLineaNuevaVacia(DataSet: TDataSet): Boolean;
     procedure PrepararLineaSesionParaPost(DataSet: TDataSet);
     procedure NormalizarClasificacionLineaSesion;
@@ -298,6 +297,7 @@ type
     procedure ChequearDuplicado(const ACodigoArt: string;
                                  out AExiste: Boolean;
                                  out ADescripcion: string);
+    procedure CalcularTotalesLineaActual;
     procedure RefrescarTotalesSesion;
     procedure PrepararCambiosDocumento; override;
     procedure GrabarCambiosDocumento; override;
@@ -2090,8 +2090,7 @@ var
 begin
   // Recalcula TOTAL_UNIDADES_SESLIN y TOTAL_LINEA_SESLIN para la línea
   // actualmente en edición sumando las celdas de fza_compras_sesiones_celdas.
-  // Se invoca desde unqrySesionLinBeforePost para que los totales se
-  // persistan correctamente cuando el usuario graba la sesión.
+  // Se usa al cambiar el precio o descuento y antes de grabar.
   if not unqrySesionLin.IsEmpty then
   begin
   iLinea  := unqrySesionLin.FieldByName('LINEA_SESLIN').AsInteger;

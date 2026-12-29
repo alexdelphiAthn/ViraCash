@@ -22,6 +22,8 @@ uses
 
 type
   TTipoBalanceExcel = (tbeConTallas, tbeSinTallas);
+  TRotuloFilaBalance = reference to function(
+    const ACodigoArticulo: string): string;
   // Aviso de avance del volcado: fila procesada y total de filas.
   TProgresoBalanceExcel = reference to procedure(AFila, ATotal: Integer);
 
@@ -39,7 +41,8 @@ procedure ExportarBalanceExcel(AControl: TdxSpreadSheet;
   const AProgreso: TProgresoBalanceExcel;
   const AResumen: TArray<string> = nil;
   const ADecimalesArticulo: TDecimalesArticulo = nil;
-  const AUnidadArticulo: TUnidadArticuloBalance = nil); overload;
+  const AUnidadArticulo: TUnidadArticuloBalance = nil;
+  const ARotuloFila: TRotuloFilaBalance = nil); overload;
 
 implementation
 
@@ -147,6 +150,7 @@ type
     FDecimalesArticulo: TDecimalesArticulo;
     FDecimalesMaximos: Integer;
     FUnidadArticulo: TUnidadArticuloBalance;
+    FRotuloFila: TRotuloFilaBalance;
     FTotalCompatibilidad: TCompatibilidadCantidadBalance;
     FGrupoCompatibilidad: array[1..N_NIVELES] of
       TCompatibilidadCantidadBalance;
@@ -428,11 +432,15 @@ end;
 procedure TExportadorBalanceExcel.EscribirCabeceraColumnas;
 var
   iTalla: Integer;
+  sRotulo: string;
 begin
   FListado.Titulos.Add(FFila);
   if not FEsConTallas then
     W(FHoja, FFila, COL_BANDA, STextoConceptoComun, True, ssahLeft);
-  W(FHoja, FFila, COL_COLOR, STextoColorComun, True, ssahLeft);
+  sRotulo := STextoColorComun;
+  if Assigned(FRotuloFila) then
+    sRotulo := RotuloEjeBalanceTraducido(FRotuloFila(CampoTexto(fcodart)));
+  W(FHoja, FFila, COL_COLOR, sRotulo, True, ssahLeft);
   if FEsConTallas then
   begin
     for iTalla := 1 to N_TALLAS do
@@ -886,7 +894,8 @@ procedure ExportarBalanceExcel(AControl: TdxSpreadSheet;
   const AProgreso: TProgresoBalanceExcel;
   const AResumen: TArray<string>;
   const ADecimalesArticulo: TDecimalesArticulo;
-  const AUnidadArticulo: TUnidadArticuloBalance);
+  const AUnidadArticulo: TUnidadArticuloBalance;
+  const ARotuloFila: TRotuloFilaBalance);
 var
   oExportador: TExportadorBalanceExcel;
 begin
@@ -897,6 +906,7 @@ begin
     oExportador.Resumen := AResumen;
     oExportador.DecimalesArticulo := ADecimalesArticulo;
     oExportador.UnidadArticulo := AUnidadArticulo;
+    oExportador.FRotuloFila := ARotuloFila;
     oExportador.Ejecutar;
   finally
     FreeAndNil(oExportador);

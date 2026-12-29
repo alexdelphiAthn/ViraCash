@@ -268,7 +268,7 @@ uses
   inLibVentanaEspera,
   inMtoModalActualizacion,
   UniDataPerfiles,
-  inLibMensajesVcl,
+  inLibMensajesVcl, inLibPuestoIA,
   inLibWin,
       inLibConfiguracionIni,
       inLibCredencialUsuarioIni,
@@ -389,7 +389,7 @@ begin
   FRutaIni := ARutaIni;
   if FRutaIni = '' then
     FRutaIni := RutaIniAplicacion(GetUserFolder);
-  FPerfilSoloLectura := PerfilIniSoloLectura(FRutaIni);
+  FPerfilSoloLectura := EsPuestoIA or PerfilIniSoloLectura(FRutaIni);
   FRegistroLogArranque := ARegistroLog;
   inherited Create(AOwner);
 end;
@@ -2545,7 +2545,7 @@ begin
   if ValidarIntegridad then
   begin
     try
-      if FResultadoInicioSesion.Autenticado and
+      if not EsPuestoIA and FResultadoInicioSesion.Autenticado and
          FResultadoInicioSesion.Identidad.EsAdministrador then
         Result := ValidarIntegridadEsquemaAlArrancar(
           Self, FFabricaConexiones, RegistroLog,

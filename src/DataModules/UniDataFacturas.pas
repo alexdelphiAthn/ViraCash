@@ -978,7 +978,20 @@ end;
 procedure TdmFacturas.CopiarClienteaFactura(DataSet:TDataSet);
 var
   Resultado: TResultadoCopiaClienteFactura;
+  TarifaCliente: string;
 begin
+  // En una factura ya grabada también se conserva la tarifa de cabecera.
+  if unqryLinFac.Active and not unqryLinFac.IsEmpty and
+     not SameText(unqryTablaG.FieldByName('CODIGO_CLI_FAC').AsString,
+       DataSet.FieldByName('CODIGO_CLI_CLI').AsString) then
+  begin
+    TarifaCliente := Trim(DataSet.FieldByName('TARIFA_ARTICULO_CLI').AsString);
+    if TarifaCliente = '' then
+      TarifaCliente := TarifaDefault;
+    AvisarCambioTarifaConLineas(unqryLinFac,
+      unqryTablaG.FieldByName('TARIFA_ARTICULO_CLIENTE_FAC').AsString,
+      TarifaCliente);
+  end;
   Resultado := CopiarClienteSeleccionadoFactura(DataSet, unqryTablaG);
   ProponerOperacionExentaBorrador(ConexionEscritura, unqryTablaG);
   if Resultado.RequiereFormaPagoDefecto then

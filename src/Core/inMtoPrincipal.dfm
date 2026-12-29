@@ -1015,6 +1015,10 @@
         Caption = 'Manual web'
         OnClick = mnuManualWebClick
       end
+      object mnuVerAsistenteAI: TMenuItem
+        Caption = 'Ver asistente AI'
+        OnClick = mnuVerAsistenteAIClick
+      end
       object mnuErroresEnvios: TMenuItem
         Caption = 'Env'#237'o de errores'
         ShortCut = 57463

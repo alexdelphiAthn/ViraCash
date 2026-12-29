@@ -31,12 +31,18 @@ type
     Provincia: string;
   end;
 
+  TMedidaTiraCaja = record
+    Codigo: string;
+    Decimales: Integer;
+  end;
+
   TLineaVentaTiraCaja = record
     CodigoUnidad: string;
     CodigoArticulo: string;
     Descripcion: string;
     Variacion: string;
     Cantidad: Double;
+    Medida: TMedidaTiraCaja;
     PrecioSalida: Currency;
     PorcentajeDescuento: Double;
     ImporteDescuento: Currency;
@@ -54,6 +60,7 @@ type
     CodigoUnidad: string;
     Descripcion: string;
     Cantidad: Double;
+    Medida: TMedidaTiraCaja;
     PrecioCosteUnitario: Double;
   end;
 
@@ -64,6 +71,7 @@ type
     Descripcion: string;
     PrecioVenta: Currency;
     Cantidad: Double;
+    Medida: TMedidaTiraCaja;
     ImporteAnticipo: Currency;
     Estado: string;
     OperacionCierre: string;

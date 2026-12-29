@@ -28,7 +28,8 @@ procedure ExportarBalanceSinTallasExcel(ASheetControl: TdxSpreadSheet;
   const AProgreso: TProgresoBalanceExcel;
   const AResumen: TArray<string> = nil;
   const ADecimalesArticulo: TDecimalesArticulo = nil;
-  const AUnidadArticulo: TUnidadArticuloBalance = nil); overload;
+  const AUnidadArticulo: TUnidadArticuloBalance = nil;
+  const ARotuloFila: TRotuloFilaBalance = nil); overload;
 
 implementation
 
@@ -43,10 +44,11 @@ procedure ExportarBalanceSinTallasExcel(ASheetControl: TdxSpreadSheet;
   const AProgreso: TProgresoBalanceExcel;
   const AResumen: TArray<string>;
   const ADecimalesArticulo: TDecimalesArticulo;
-  const AUnidadArticulo: TUnidadArticuloBalance);
+  const AUnidadArticulo: TUnidadArticuloBalance;
+  const ARotuloFila: TRotuloFilaBalance);
 begin
   ExportarBalanceExcel(ASheetControl, QDatos, AFotos, tbeSinTallas,
-    AProgreso, AResumen, ADecimalesArticulo, AUnidadArticulo);
+    AProgreso, AResumen, ADecimalesArticulo, AUnidadArticulo, ARotuloFila);
 end;
 
 end.

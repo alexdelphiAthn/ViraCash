@@ -16,6 +16,15 @@ unit inLibTraspasoTicketIntf;
 interface
 
 type
+  // FZ-ISSUE-324: unidad de medida de una línea del ticket
+  TUnidadLineaTicketTraspaso = record
+    Codigo: string;
+    // Decimales de la unidad; negativo si no se conoce ('0.###')
+    Decimales: Integer;
+    // Magnitud UNIDAD (Uds): se rotula «Unidades» y no se pone sufijo
+    EsUnidades: Boolean;
+  end;
+
   TSolicitudTraspasoTicket = record
     Existe: Boolean;
     Tipo: string;
@@ -30,6 +39,7 @@ type
   end;
 
   TLineaSolicitudTraspasoTicket = record
+    Unidad: TUnidadLineaTicketTraspaso;
     Sku: string;
     Lote: string;
     Descripcion: string;
@@ -56,6 +66,7 @@ type
   end;
 
   TLineaTraspasoTicket = record
+    Unidad: TUnidadLineaTicketTraspaso;
     Sku: string;
     Descripcion: string;
     Cantidad: Double;

@@ -49,6 +49,8 @@ const
   CAMPO_TIPO_IVA_ORIGEN = 'TIPO_IVA_ORIGEN';
   CAMPO_PORCENTAJE_IVA_ORIGEN = 'PORCENTAJE_IVA_ORIGEN';
   CAMPO_SKU_IVA_ORIGEN = 'SKU_IVA_ORIGEN';
+  CAMPO_MAXIMO_DEVOLUCION = 'MAXIMO_UNIDADES_DEVOLUCION';
+  CAMPO_RESTO_DEVOLUCION = 'IMPORTE_RESTO_DEVOLUCION';
   fporiva = 'PORCENTAJE_IVA_FACLIN';
   fpreciva = 'PRECIO_VENTA_CIVA_ARTICULO_FACLIN';
   ftotciva = 'TOTAL_FACLIN';
@@ -183,6 +185,7 @@ type
     _dPreCiva: currency;
     _dPoriva: currency;
     _dCant: currency;
+    FAjusteDevolucion: Currency;
     _dTotCiva: currency;
     _dTotSiva: currency;
     _dPorIvaN: currency;
@@ -1418,7 +1421,8 @@ begin
   end;
   LineaMotor.PorcentajeRecargo :=
     ObtenerPorcentajeREPorTipo(ALinea.TipoIva);
-  LineaMotor.Bruto := ALinea.PrecioSal * ALinea.Cant;
+  LineaMotor.Bruto := ALinea.PrecioSal * ALinea.Cant +
+    ALinea.FAjusteDevolucion;
   LineaMotor.Descuento := ALinea.Dto * ALinea.Cant;
   LineaMotor.Cantidad := ALinea.Cant;
   LineaMotor.ImpuestosIncluidos :=
@@ -1665,9 +1669,11 @@ end;
 
 procedure TFacturaTotales.PrepararLineaCalculada(ALinea: TLinFac);
 var
-  PorcentajeOrigen: TField;
+  PorcentajeOrigen, Resto, Maximo: TField;
+  Ajuste: Currency;
 begin
   ALinea.CopyToObjectLin;
+  ALinea.FAjusteDevolucion := 0;
   PorcentajeOrigen := _unqryLineas.FindField(CAMPO_PORCENTAJE_IVA_ORIGEN);
   if Assigned(PorcentajeOrigen) and not PorcentajeOrigen.IsNull and
      (ALinea.EsDevolucion or
@@ -1690,6 +1696,25 @@ begin
     ALinea.PorIva := ObtenerPorcentajePorTipo(ALinea.TipoIva);
   end;
   ALinea.CalcularLinea;
+  { Solo el último abono absorbe el céntimo de los parciales previos.
+    Se ajusta el importe, sin modificar el precio ni el descuento. }
+  if ALinea.EsDevolucion and SameText(ALinea.Impcl, 'S') then
+  begin
+    Resto := _unqryLineas.FindField(CAMPO_RESTO_DEVOLUCION);
+    Maximo := _unqryLineas.FindField(CAMPO_MAXIMO_DEVOLUCION);
+    if Assigned(Resto) and not Resto.IsNull and Assigned(Maximo) and
+      (Maximo.AsCurrency = -ALinea.Cant) and
+      SameText(_unqryLineas.FieldByName(CAMPO_SKU_IVA_ORIGEN).AsString,
+        _unqryLineas.FieldByName('CODIGO_UNIDAD_FACLIN').AsString) then
+    begin
+      Ajuste := Resto.AsCurrency - RedondearACentimos(ALinea.TotCiva);
+      if Abs(Ajuste) <= 0.01 then
+      begin
+        ALinea.FAjusteDevolucion := Ajuste;
+        ALinea.TotCiva := Resto.AsCurrency;
+      end;
+    end;
+  end;
   ALinea.RedondearTotalesACentimos;
 end;
 

@@ -31,7 +31,8 @@ uses
   UniDataPrestaShopEncolado, inLibPrestaShopColaSenal,
   UniDataDocumentosTrabajoCargaOrigenSql, UniDataProveedoresTexto,
   inLibMsgArticulos, UniDataImpuestosRepositorio, inLibImpuestosComun,
-  inLibRedondeo, inLibMargenTarifa;
+  inLibRedondeo, inLibMargenTarifa, inLibMargenPersistenciaIntf,
+  UniDataMargenRepositorio;
 
 const
   // FZ-ISSUE-306: marca del inventario de solo negativos (script 794).
@@ -624,6 +625,9 @@ begin
       begin
         Result :=
           'U.SKU AS CODIGO_UNIDAD_SKU, ' +
+          'U.SKU NOT IN ('''', a.CODIGO_ART_ART) AND NOT EXISTS ' +
+          '(SELECT 1 FROM fza_articulos_skus SK ' +
+          'WHERE SK.CODIGO_UNIDAD_SKU = U.SKU) AS ES_VARIANTE, ' +
           '(SELECT TOG.PRECIO_SALIDA_ARTTAR FROM fza_articulos_tarifas TOG ' +
           'WHERE TOG.CODIGO_ART_ARTTAR = a.CODIGO_ART_ART ' +
           'AND COALESCE(TOG.CODIGO_UNIDAD_ARTTAR, '''') IN (U.SKU, '''') ' +
@@ -2066,11 +2070,14 @@ function TServicioCargaMasivaArticulosUniDAC.InsertarSesionTarifa(
   const AParametros: TParametrosInsercionSesionTarifa):
   TResultadoInsercionCargaMasiva;
 var
+  dCoste: Double;
   dOrigen: Double;
   oCodigos: TDictionary<string, Boolean>;
   oDatos: TDataSet;
   oInsercion: TUniQuery;
+  oMargen: IRepositorioMargen;
   sArticulo: string;
+  sUnidad: string;
 begin
   Result.NumeroLineas := 0;
   Result.NumeroArticulos := 0;
@@ -2089,17 +2096,27 @@ begin
         begin
           sArticulo := oDatos.FieldByName('CODIGO_ART_ART').AsString;
           dOrigen := oDatos.FieldByName('PRECIO_ORIGEN').AsFloat;
+          sUnidad := oDatos.FieldByName('CODIGO_UNIDAD_SKU').AsString;
+          // Como en Actualizar costes, una talla o color puede agrupar
+          // varias referencias de compra. Respetar el SKU exacto.
+          dCoste := 0;
+          if oDatos.FieldByName('ES_VARIANTE').AsInteger = 1 then
+          begin
+            if not Assigned(oMargen) then
+              oMargen := CrearRepositorioMargenUniDAC(FConexion);
+            dCoste := oMargen.UltimaCompra(sArticulo, sUnidad).Coste;
+          end;
+          if dCoste <= 0 then
+            dCoste := oDatos.FieldByName('PRECIO_COSTE').AsFloat;
           oInsercion.ParamByName('TARC').AsInteger := AParametros.CodigoSesion;
           oInsercion.ParamByName('ART').AsString := sArticulo;
-          oInsercion.ParamByName('SKU').AsString :=
-            oDatos.FieldByName('CODIGO_UNIDAD_SKU').AsString;
+          oInsercion.ParamByName('SKU').AsString := sUnidad;
           oInsercion.ParamByName('TAR_ORIG').AsString :=
             AParametros.TarifaOrigen;
           oInsercion.ParamByName('TAR_DEST').AsString :=
             AParametros.TarifaDestino;
           oInsercion.ParamByName('P_ORIG').AsFloat := dOrigen;
-          oInsercion.ParamByName('P_COSTE').AsFloat :=
-            oDatos.FieldByName('PRECIO_COSTE').AsFloat;
+          oInsercion.ParamByName('P_COSTE').AsFloat := dCoste;
           oInsercion.ParamByName('P_SAL_ACT').AsFloat :=
             oDatos.FieldByName('PRECIO_SALIDA_ACT').AsFloat;
           oInsercion.ParamByName('P_FIN_ACT').AsFloat :=

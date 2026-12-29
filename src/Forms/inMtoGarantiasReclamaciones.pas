@@ -177,6 +177,7 @@ type
     function EstadoFiltro: string;
     function HayReclamacion: Boolean;
     function IdActual: Int64;
+    function ReferenciaActual: string;
     function ReclamacionAbierta: Boolean;
     procedure Refrescar(AId: Int64);
     function ResumenSerie(const ADatos: TDatosSerieGarantia): string;
@@ -1210,7 +1211,8 @@ begin
     lblResumenTrabajos.Caption := '';
   end;
   if Assigned(FPanelFotos) then
-    FPanelFotos.MostrarReparacion(Enlaces.ReparacionActual());
+    FPanelFotos.MostrarReparacion(Enlaces.ReparacionActual(),
+      ReferenciaActual);
   if Assigned(FPanelFases) then
   begin
     if Assigned(oDatos) and oDatos.Active and not oDatos.IsEmpty then
@@ -1433,6 +1435,15 @@ begin
   Result := dmmGarantias.unqryTablaG.FieldByName(CAMPO_ID).AsLargeInt;
 end;
 
+function TfrmMtoGarantiasReclamaciones.ReferenciaActual: string;
+begin
+  Result := '';
+  if Assigned(dmmGarantias) and dmmGarantias.unqryTablaG.Active and
+    not dmmGarantias.unqryTablaG.IsEmpty then
+    Result := dmmGarantias.unqryTablaG.FieldByName(
+      'REFERENCIA_ORDEN').AsString;
+end;
+
 function TfrmMtoGarantiasReclamaciones.ReclamacionAbierta: Boolean;
 begin
   Result := HayReclamacion and EstadoGarantiaAbierto(
@@ -1633,7 +1644,7 @@ begin
     sObservaciones := '';
     sTitulo := Format(STituloObservacionesGarantia, [IntToStr(iId)]);
     if FEsReparaciones then
-      sTitulo := STituloAltaReparacion + ' ' + IntToStr(iId);
+      sTitulo := STituloAltaReparacion + ' ' + ReferenciaActual;
     bSeguir := (not APedirObservaciones) or InputQuery_fza(
       sTitulo,
       SPreguntaObservacionesGarantia, sObservaciones);
@@ -2175,7 +2186,8 @@ begin
     dmmGarantias.Reparaciones, Enlaces);
   FPanelFotos.Configurar(ParametrosApp);
   CargarParametrosArreglos(nil);
-  FPanelFotos.MostrarReparacion(Enlaces.ReparacionActual());
+  FPanelFotos.MostrarReparacion(Enlaces.ReparacionActual(),
+    ReferenciaActual);
   if FEsReparaciones then
   begin
     oCircuito := TPanelCircuitoOrden.CreatePanel(Self, tsCircuito,

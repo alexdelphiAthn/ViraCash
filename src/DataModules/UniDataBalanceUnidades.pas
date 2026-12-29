@@ -18,9 +18,16 @@ interface
 uses
   Data.DB, Uni, System.Generics.Collections;
 
+type
+  TDatosArticuloBalance = record
+    Unidad: string;
+    RotuloFila: string;
+  end;
+  TIndiceArticulosBalance = TDictionary<string, TDatosArticuloBalance>;
+
 // El llamador posee el diccionario devuelto. La consulta no escribe datos.
 function PrecargarUnidadesBalance(AConexion: TUniConnection;
-  ADatos: TDataSet): TDictionary<string, string>;
+  ADatos: TDataSet): TIndiceArticulosBalance;
 
 implementation
 
@@ -33,11 +40,12 @@ const
   TAMANO_LOTE = 500;
 
 procedure ConsultarLote(AConexion: TUniConnection; ACodigos: TStringList;
-  AInicio: Integer; AUnidades: TDictionary<string, string>);
+  AInicio: Integer; AUnidades: TIndiceArticulosBalance);
 var
   oConsulta: TUniQuery;
   i, iFin: Integer;
   sParametros: string;
+  rDatos: TDatosArticuloBalance;
 begin
   iFin := Min(AInicio + TAMANO_LOTE, ACodigos.Count) - 1;
   sParametros := '';
@@ -51,17 +59,26 @@ begin
   try
     oConsulta.Connection := AConexion;
     oConsulta.SQL.Text :=
-      'SELECT CODIGO_ART_ART, TIPO_CANTIDAD_ART ' +
-      ' FROM fza_articulos WHERE CODIGO_ART_ART IN (' + sParametros + ')';
+      // FZ-ISSUE-2865. Resolver el eje de filas junto con la unidad,
+      // sin pedir una consulta adicional por artículo o bloque de tallas.
+      'SELECT A.CODIGO_ART_ART, A.TIPO_CANTIDAD_ART, ' +
+      ' (SELECT COALESCE(NULLIF(VA.NOMBRE_VA, ''''), VA.ID_ATB_VA) ' +
+      '    FROM fza_variaciones_atributos VA ' +
+      '    JOIN VI_VARIACIONES_EJES EJ ON EJ.ID_VAR_VA = VA.ID_VAR_VA ' +
+      '     AND EJ.ID_ATB_VA = VA.ID_ATB_VA AND EJ.EJE_VA = ''F'' ' +
+      '   WHERE VA.ID_VAR_VA = A.TIPO_VARIACION_ART LIMIT 1) ROTULO_FILA ' +
+      ' FROM fza_articulos A WHERE A.CODIGO_ART_ART IN (' +
+      sParametros + ')';
     for i := AInicio to iFin do
       oConsulta.ParamByName('ART' + IntToStr(i - AInicio)).AsString :=
         ACodigos[i];
     oConsulta.Open;
     while not oConsulta.Eof do
     begin
+      rDatos.Unidad := Trim(oConsulta.FieldByName(fUnidad).AsString);
+      rDatos.RotuloFila := Trim(oConsulta.FieldByName('ROTULO_FILA').AsString);
       AUnidades.AddOrSetValue(UpperCase(Trim(
-        oConsulta.FieldByName(fArticulo).AsString)),
-        Trim(oConsulta.FieldByName(fUnidad).AsString));
+        oConsulta.FieldByName(fArticulo).AsString)), rDatos);
       oConsulta.Next;
     end;
   finally
@@ -70,13 +87,13 @@ begin
 end;
 
 function PrecargarUnidadesBalance(AConexion: TUniConnection;
-  ADatos: TDataSet): TDictionary<string, string>;
+  ADatos: TDataSet): TIndiceArticulosBalance;
 var
   oCodigos: TStringList;
   oMarca: TBookmark;
   iInicio: Integer;
 begin
-  Result := TDictionary<string, string>.Create;
+  Result := TIndiceArticulosBalance.Create;
   try
     oCodigos := TStringList.Create;
     try

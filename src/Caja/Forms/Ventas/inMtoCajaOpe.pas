@@ -1158,7 +1158,7 @@ begin
     CrearAplicacionEntradaCajaOpeVcl(oContexto);
 end;
 
-// Columnas Lote / Serie (botón «…» = F9) y F. caducidad: solo lectura; el
+// Columnas Lote / Serie (botón «…» = Ctrl+F9) y F. caducidad: solo lectura; el
 // lote lo deciden la lectura y el modal.
 procedure TfrmMtoOpeCaja.CrearColumnasLoteCaja;
 var
@@ -1183,7 +1183,6 @@ var
 
 begin
   ReservarTitulo(tvTarifaLinea);
-  tvDescuentoMenos.Caption := SCaptionMenosUnidad;
   ReservarTitulo(tvDescuentoMenos);
   ReservarValor(tvDescuentoMenos, '999,99 €');
   // Reservar el porcentaje con decimales, símbolo y botones del editor.
@@ -1204,6 +1203,7 @@ begin
       ReservarValor(tvPrecioUni, '999,99 €');
       ReservarValor(tvTotal, '999,99 €');
       ReservarTitulo(oColumna);
+      oColumna.HeaderHint := oColumna.Caption + ' (Ctrl+F9)';
       // Espacio para el identificador, su sufijo y el botón de selección.
       // Las referencias más largas se pueden leer al pasar el puntero.
       oColumna.Styles.GetContentParams(nil, Estilo);
@@ -1224,7 +1224,7 @@ begin
   end;
 end;
 
-// F9 o «…»: reparte la línea entre los lotes elegidos conservando sus
+// Ctrl+F9 o «…»: reparte la línea entre los lotes elegidos conservando sus
 // condiciones de venta.
 procedure TfrmMtoOpeCaja.ElegirLoteCaja;
 var
@@ -3491,6 +3491,28 @@ begin
   Result := PrepararArticuloEnDataset(ACodigo, 1, SolicitarCantidadVenta);
 end;
 
+// Mientras falten opciones el cálculo fiscal omite la línea en edición.
+// Mostrar solo lo ya resuelto, sin confirmar el artículo a medias.
+function TotalOtrasLineasCaja(ALineas: TClientDataSet): Currency;
+var
+  Clon: TClientDataSet;
+begin
+  Result := 0;
+  Clon := TClientDataSet.Create(nil);
+  try
+    Clon.CloneCursor(ALineas, True);
+    Clon.First;
+    while not Clon.Eof do
+    begin
+      if not MismaLineaGrabadaCaja(Clon, ALineas) then
+        Result := Result + Clon.FieldByName('TOTAL_FACLIN').AsCurrency;
+      Clon.Next;
+    end;
+  finally
+    Clon.Free;
+  end;
+end;
+
 function TEditorLineasCajaVcl.PrepararArticuloEnDataset(
   const ACodigo: string; ACantidadInicial: Double;
   APedirCantidad: TSolicitarCantidadCaja): Boolean;
@@ -3527,7 +3549,7 @@ begin
         'CODIGO_ART_FACLIN').AsString;
       Sku := DatosCaja.cdsLineas.FieldByName(
         'CODIGO_UNIDAD_FACLIN').AsString;
-      ActualizarColumnasDinamicas(Articulo);
+      ActualizarColumnasDinamicas(Articulo, Resultado.SustituyoArticulo);
       if SkuLineaCajaCompleto(Articulo, Sku, FNumAtributosActual,
         FAtributosArticulos) then
         RellenarAtributosDesdeSku(Sku);
@@ -3535,6 +3557,9 @@ begin
         ConexionPrincipal, FRepositorioFacturas, nil,
         tvLineasOpe, DatosCaja.cdsLineas,
         DatosCaja.cdsCabecera, ActualizarLabelTotal);
+      if Resultado.SustituyoArticulo and (FNumAtributosActual > 0) and
+         SameText(Articulo, Sku) then
+        ActualizarLabelTotal(nil, TotalOtrasLineasCaja(DatosCaja.cdsLineas));
     end;
   end;
 end;
@@ -4757,8 +4782,13 @@ begin
             Clon.First;
             while not Clon.Eof do
             begin
-              NombreOtro := Trim(Clon.FieldByName(
-                'ATTR' + IntToStr(I) + '_NOMBRE').AsString);
+              // El clon aún tiene los ejes anteriores de la fila en edición.
+              if (DatosCaja.cdsLineas.State = dsEdit) and
+                 MismaLineaGrabadaCaja(Clon, DatosCaja.cdsLineas) then
+                NombreOtro := ''
+              else
+                NombreOtro := Trim(Clon.FieldByName(
+                  'ATTR' + IntToStr(I) + '_NOMBRE').AsString);
               if NombreOtro <> '' then
               begin
                 if not Columna.Visible then
@@ -6172,7 +6202,6 @@ begin
   Estilo.EstilarBoton(btnAvisoSerieSimplificada, '', nil, 17, True);
   Estilo.EstilarBoton(btnF12, 'F12', lblCobro);
   Estilo.EstilarBoton(btnF3, 'F3', lblBuscar);
-  lblEliminar.Caption := 'Borrar línea';
   Estilo.EstilarBoton(btnF8, 'F8', lblEliminar);
   // FZ-ISSUE-1088: Eliminar no toma el foco, igual que la tecla F8. Si lo
   // tomara, el editor del codigo saldria de la celda y volveria a validar
@@ -6343,7 +6372,17 @@ end;
 
 procedure TfrmMtoOpeCaja.FormShortCut(var Msg: TWMKey; var Handled: Boolean);
 begin
-  if (Msg.CharCode in [VK_F5, VK_F8]) and
+  // F9 sin modificadores corresponde al cajón en la ventana principal.
+  if (Msg.CharCode = VK_F9) and
+     (KeyDataToShiftState(Msg.KeyData) = [ssCtrl]) and
+     Assigned(FLotesCaja) then
+  begin
+    Handled := True;
+    if not Assigned(FSubsanacion) and
+       (Msg.KeyData and $40000000 = 0) then
+      ElegirLoteCaja;
+  end
+  else if (Msg.CharCode in [VK_F5, VK_F8]) and
      (KeyDataToShiftState(Msg.KeyData) = []) then
   begin
     Handled := True;
@@ -6395,12 +6434,6 @@ begin
   if (Key = VK_F7) then
   begin
     btnF7.Click;
-    Key := 0;
-  end;
-  // F9 -> elegir el lote o la serie de la línea (F-LOTEC-015)
-  if (Key = VK_F9) and (Shift = []) and Assigned(FLotesCaja) then
-  begin
-    ElegirLoteCaja;
     Key := 0;
   end;
   // F4 -> devolución escaneando / localizando el ticket de origen

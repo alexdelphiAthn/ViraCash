@@ -47,8 +47,6 @@ type
     procedure unqryAlbaranesLineasAfterPost(DataSet: TDataSet);
     procedure unqryAlbaranesLineasAfterDelete(DataSet: TDataSet);
   public
-    function HayLineasGrabadasSinAvisar: Boolean;
-    procedure ReconocerLineasGrabadas;
     procedure PrepararGuardadoDocumento;
     procedure GuardarDocumento;
     procedure CambiarEstado(const ANuevo: string);
@@ -82,8 +80,6 @@ type
 
   private
     FOperacion: TDataSet;
-    FSerieLineasGrabadas: string;
-    FNumeroLineasGrabadas: string;
     FCalculandoTotales: Boolean;
     FConfirmandoPrecio: Boolean;
     FAplicandoDescuento: Boolean;
@@ -110,6 +106,8 @@ type
     procedure ValidarClienteCabecera;
     procedure ValidarClienteConversion(ADestino: TDestinoPresupuesto);
     procedure ProponerSerieEmpresa(const AEmpresa: string);
+  protected
+    procedure DespuesConfirmarGuardadoDocumento(ADatos: TDataSet); override;
   end;
 
 procedure ProponerFormaPagoPresupuesto(ACliente, APresupuesto: TDataSet);
@@ -1220,6 +1218,8 @@ begin
     if sTarifa = '' then
       sTarifa := TarifaInicialVentaMayor(ParametrosApp, unqryTarifas,
         ParametrosCaja.TarifaDefecto);
+  AvisarCambioTarifaConLineas(unqryAlbaranesLineas,
+    FindField('TARIFA_ARTICULO_CLIENTE_PRE').AsString, sTarifa);
   FindField('TARIFA_ARTICULO_CLIENTE_PRE').AsString := sTarifa;
   ProponerFormaPagoPresupuesto(DataSet, unqryTablaG);
   ActualizarImpuestosTarifaCabecera(sTarifa);
@@ -1257,37 +1257,24 @@ begin
   end;
 end;
 
-function TdmPresupuestos.HayLineasGrabadasSinAvisar: Boolean;
-begin
-  Result := (FNumeroLineasGrabadas <> '') and unqryTablaG.Active and
-    not unqryTablaG.IsEmpty and
-    (FSerieLineasGrabadas = unqryTablaG.FieldByName('SERIE_PRE').AsString) and
-    (FNumeroLineasGrabadas = unqryTablaG.FieldByName('NUMERO_PRE').AsString);
-end;
-
-procedure TdmPresupuestos.ReconocerLineasGrabadas;
-begin
-  if HayLineasGrabadasSinAvisar then
-  begin
-    FSerieLineasGrabadas := '';
-    FNumeroLineasGrabadas := '';
-  end;
-end;
-
 procedure TdmPresupuestos.ConfirmarEscritura(DataSet: TDataSet);
 begin
   if FOperacion = DataSet then
   begin
     ConexionEscritura.Commit;
     FOperacion := nil;
-    // Solo los cambios de líneas ya confirmados de forma independiente.
-    if (DataSet = unqryAlbaranesLineas) and
-       not FDesempaquetandoAtributos then
-    begin
-      FSerieLineasGrabadas := unqryTablaG.FieldByName('SERIE_PRE').AsString;
-      FNumeroLineasGrabadas := unqryTablaG.FieldByName('NUMERO_PRE').AsString;
-    end;
+    DespuesConfirmarGuardadoDocumento(DataSet);
   end;
+end;
+
+// FZ-ISSUE-2828: al editar una línea guardada, la transacción la
+// confirma TdmBase. Las altas y bajas se confirman en este módulo.
+procedure TdmPresupuestos.DespuesConfirmarGuardadoDocumento(
+  ADatos: TDataSet);
+begin
+  inherited;
+  if (ADatos = unqryAlbaranesLineas) and not FDesempaquetandoAtributos then
+    AnotarGuardadoInmediatoLinea;
 end;
 
 procedure TdmPresupuestos.CancelarEscritura(DataSet: TDataSet);

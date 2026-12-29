@@ -12,7 +12,7 @@ unit inLibInformeDocumento;
 interface
 
 uses
-  frxClass, frxDBSet;
+  Data.DB, frxClass, frxDBSet;
 
 // Informe base de presupuestos, pedidos y albaranes, con la misma
 // estructura que la factura: cajas de emisor y tercero, lineas, desglose
@@ -23,6 +23,9 @@ procedure CrearInformeDocumento(AInforme: TfrxReport;
   const ATitulo, AEtiquetaTercero: string;
   AMostrarDescuento: Boolean = False;
   APedidoCompra: Boolean = False; AHorizontal: Boolean = False);
+
+procedure AjustarMedidasCompra(AInforme: TfrxReport; ADatos: TDataSet;
+  APedido: Boolean);
 
 // Aplica el formato español también a plantillas de factura guardadas.
 procedure AjustarFormatoBasesFactura(AInforme: TfrxReport);
@@ -36,8 +39,124 @@ implementation
 
 uses
   inLibMsgPresupuestos, inLibMsgFacturas, inLibPivoteVentaCalculo,
+  System.Math, inLibMsgCompras, inLibMsgTrazabilidad,
   System.SysUtils, System.Classes, Vcl.Graphics, Vcl.Printers,
   frBaseGraphicsTypes;
+
+// Las guías y sus cantidades comparten posiciones. Un pedido rotula
+// cada línea con R01..R21. Los demás impresos usan una guía T01..T21.
+procedure AjustarMedidasCompra(AInforme: TfrxReport; ADatos: TDataSet;
+  APedido: Boolean);
+const
+  MAXIMO = MAX_TALLAS_HORIZONTAL;
+var
+  aGuia, aLinea: array[1..MAXIMO] of TfrxMemoView;
+  aCampos: array[1..MAXIMO] of TField;
+  bCompleta, bGirar: Boolean;
+  dAncho, dIzquierda, dAlto: Extended;
+  i, iUltimo, iNecesario: Integer;
+  oLienzo: TBitmap;
+  oMarca: TBookmark;
+  sPrefijo, sTexto: string;
+
+  function Casilla(const ANombre: string): TfrxMemoView;
+  var
+    oObjeto: TfrxComponent;
+  begin
+    oObjeto := AInforme.FindObject(ANombre);
+    Result := nil;
+    if oObjeto is TfrxMemoView then
+      Result := TfrxMemoView(oObjeto);
+  end;
+
+begin
+  if Assigned(ADatos) and ADatos.Active and not ADatos.IsEmpty then
+  begin
+    sPrefijo := 'T';
+    if APedido then
+      sPrefijo := 'R';
+    bCompleta := True;
+    for i := 1 to MAXIMO do
+    begin
+      aGuia[i] := Casilla(Format('GuiaT%.2d', [i]));
+      aLinea[i] := Casilla(Format('LinT%.2d', [i]));
+      aCampos[i] := ADatos.FindField(Format(sPrefijo + '%.2d', [i]));
+      bCompleta := bCompleta and Assigned(aGuia[i]) and
+        Assigned(aLinea[i]) and Assigned(aCampos[i]);
+    end;
+    // Dejar intactos los diseños personalizados sin esta estructura.
+    if bCompleta then
+    begin
+      iUltimo := 0;
+      iNecesario := 0;
+      oLienzo := TBitmap.Create;
+      try
+        oLienzo.Canvas.Font.Assign(aGuia[1].Font);
+        oLienzo.Canvas.Font.PixelsPerInch := 96;
+        oMarca := ADatos.Bookmark;
+        ADatos.DisableControls;
+        try
+          ADatos.First;
+          while not ADatos.Eof do
+          begin
+            for i := 1 to MAXIMO do
+            begin
+              sTexto := Trim(aCampos[i].AsString);
+              if sTexto <> '' then
+              begin
+                iUltimo := Max(iUltimo, i);
+                iNecesario := Max(iNecesario, oLienzo.Canvas.TextWidth(sTexto));
+              end;
+            end;
+            ADatos.Next;
+          end;
+        finally
+          if ADatos.BookmarkValid(oMarca) then
+            ADatos.Bookmark := oMarca;
+          ADatos.EnableControls;
+        end;
+      finally
+        oLienzo.Free;
+      end;
+      Inc(iNecesario, Ceil(2 * aGuia[1].GapX) + 4);
+      if (iUltimo > 0) and (iNecesario > aGuia[1].Width) then
+      begin
+        dIzquierda := aGuia[1].Left;
+        dAncho := (aGuia[MAXIMO].Left + aGuia[MAXIMO].Width -
+          dIzquierda) / iUltimo;
+        // Si incluso con todo el ancho ocupado no cabe el texto,
+        // girar los rótulos sin mover las cantidades de columna.
+        bGirar := iNecesario > dAncho;
+        dAlto := aGuia[1].Height;
+        if bGirar then
+        begin
+          dAlto := iNecesario;
+          aGuia[1].Parent.Height := aGuia[1].Parent.Height +
+            dAlto - aGuia[1].Height;
+        end;
+        for i := 1 to MAXIMO do
+        begin
+          aGuia[i].Visible := i <= iUltimo;
+          aLinea[i].Visible := i <= iUltimo;
+          if i <= iUltimo then
+          begin
+            aGuia[i].Left := dIzquierda + (i - 1) * dAncho;
+            aGuia[i].Width := dAncho;
+            aLinea[i].Left := aGuia[i].Left;
+            aLinea[i].Width := dAncho;
+            if bGirar then
+            begin
+              aGuia[i].Rotation := 90;
+              aGuia[i].Height := dAlto;
+              if APedido then
+                aLinea[i].Top := aGuia[i].Top + dAlto;
+            end;
+          end;
+        end;
+      end;
+    end;
+  end;
+end;
 
 procedure AjustarFormatoBasesFactura(AInforme: TfrxReport);
 const
@@ -589,7 +708,7 @@ begin
   oCabecera.Height := 24;
   oCabecera.ReprintOnNewPage := True;
   CeldaTitulo(oCabecera, STextoSkuFacturas, 0, ANCHO_VARIANTE, haLeft);
-  CeldaTitulo(oCabecera, STextoTallasFacturas, ANCHO_VARIANTE,
+  CeldaTitulo(oCabecera, SCaptionVariacionLineaSesion, ANCHO_VARIANTE,
     nPrecio - ANCHO_VARIANTE, haCenter);
   CeldaTitulo(oCabecera, SInformePrecioDocumento, nPrecio,
     ANCHO_PRECIO, haRight);
@@ -608,8 +727,19 @@ begin
   oTexto := Memo(oDetalle, '[LineasHorizontales."VARIANTE"]', 4, 1,
     ANCHO_VARIANTE - 8, 17);
   oTexto.Font.Size := 8;
-  Memo(oDetalle, '[LineasHorizontales."COLOR_TEXTO"]', 4, 18,
-    ANCHO_VARIANTE - 8, 17).Font.Size := 8;
+  oTexto := Memo(oDetalle, '[LineasHorizontales."COLOR_TEXTO"]' +
+    '[IIF(<LineasHorizontales."LOTE"> <> '''', #13#10 + ' +
+    QuotedStr(SEtiquetaImpresionLote + ' ') +
+    ' + <LineasHorizontales."LOTE">, '''')]' +
+    '[IIF((<LineasHorizontales."LOTE"> <> '''') and ' +
+    '(<LineasHorizontales."FECHA_CADUCIDAD"> > 0), ' +
+    QuotedStr(' ' + SEtiquetaImpresionCaducidad + ' ') +
+    ' + FormatDateTime(''dd/mm/yyyy'', ' +
+    '<LineasHorizontales."FECHA_CADUCIDAD">), '''')]',
+    4, 18, ANCHO_VARIANTE - 8, 17);
+  oTexto.Font.Size := 8;
+  oTexto.WordWrap := True;
+  oTexto.StretchMode := smActualHeight;
   oTexto := Memo(oDetalle, '[LineasHorizontales."DETALLE"]',
     ANCHO_VARIANTE, 0, nPrecio - ANCHO_VARIANTE, ALTO_TRAMO - 2);
   oTexto.WordWrap := True;
@@ -619,6 +749,7 @@ begin
     X := ANCHO_VARIANTE + (I - 1) * nAnchoTalla;
     oTexto := Memo(oDetalle, Format('[LineasHorizontales."R%.2d"]', [I]),
       X, 1, nAnchoTalla, 17);
+    oTexto.Name := Format('GuiaT%.2d', [I]);
     oTexto.Font.Size := 8;
     oTexto.Font.Style := [fsBold];
     oTexto.Font.Color := COLOR_TENUE;
@@ -628,6 +759,7 @@ begin
     oTexto := Memo(oDetalle, '[IIF(' + sColumna + ' = 0, '''', ' +
       'FormatFloat(''' + FORMATO_CANTIDAD + ''', ' + sColumna + '))]',
       X, 18, nAnchoTalla, 17);
+    oTexto.Name := Format('LinT%.2d', [I]);
     oTexto.Font.Size := 8;
     oTexto.HAlign := haCenter;
     oTexto.GapX := 1;

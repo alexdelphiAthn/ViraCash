@@ -98,6 +98,7 @@ type
     // Mínimo del tipo de columna (con o sin paleta), sin contar el título.
     FMinimoTipoAtributo: array[1..5] of Integer;
     FUsarCombosAtributos: Boolean;
+    FAtributosSoloLectura: Boolean;
     FAtributosDesdeSku: Boolean;
     FMostrarCodigoPadre: Boolean;
     FOpcionesAtributo: array[1..5] of TArray<string>;
@@ -341,6 +342,8 @@ type
       read FDesplazamientoHorizontal write FDesplazamientoHorizontal;
     property AtributosDesdeSku: Boolean read FAtributosDesdeSku
       write FAtributosDesdeSku;
+    property AtributosSoloLectura: Boolean read FAtributosSoloLectura
+      write FAtributosSoloLectura;
     // Permite activar el selector combo sin cambiar los consumidores que
     // todavia usan la paleta tradicional.
     property UsarCombosAtributos: Boolean read FUsarCombosAtributos
@@ -2117,8 +2120,9 @@ begin
             FGlifoSwatch.MostrarBoton(
               Col.Properties,
               EsAtributoConPaleta(FConn, Atribs[i - 1].NombreAtributo));
-          Col.Options.Editing := not FUsarCombosAtributos or
-            (Length(FOpcionesAtributo[i]) > 0);
+          Col.Options.Editing := not FAtributosSoloLectura and
+            (not FUsarCombosAtributos or
+             (Length(FOpcionesAtributo[i]) > 0));
           if CdsEditando then
             FCds.FieldByName(FCampos.AttrNombre[i]).AsString :=
               Atribs[i - 1].NombreAtributo;
@@ -2371,10 +2375,13 @@ end;
 
 procedure TGridArticulosLineas.AbrirSelectorOrden(AOrden: Integer);
 begin
-  if FUsarCombosAtributos then
-    AbrirComboOrden(AOrden)
-  else
-    AbrirPaletaOrden(AOrden);
+  if not FAtributosSoloLectura then
+  begin
+    if FUsarCombosAtributos then
+      AbrirComboOrden(AOrden)
+    else
+      AbrirPaletaOrden(AOrden);
+  end;
 end;
 
 procedure TGridArticulosLineas.AbrirComboOrden(AOrden: Integer);

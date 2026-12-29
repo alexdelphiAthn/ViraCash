@@ -31,6 +31,7 @@ type
     // Unidades que pide la línea (> 0). En SERIE, cuántas marcar.
     Cantidad: Double;
     LoteInicial: string;
+    PermitirReducirCantidad: Boolean;
     // Días de aviso de caducidad ya resueltos (DiasAvisoEfectivos).
     DiasAviso: Integer;
     Hoy: TDate;

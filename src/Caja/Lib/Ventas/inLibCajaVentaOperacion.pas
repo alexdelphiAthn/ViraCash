@@ -50,6 +50,7 @@ type
     Preparado: Boolean;
     MotivoRechazo: string;
     ConservoImportesExistentes: Boolean;
+    SustituyoArticulo: Boolean;
     IdentificadoPorCodigoBarras: Boolean;
   end;
 
@@ -196,6 +197,30 @@ uses
   inLibLineaSku, inLibCajaStock, inLibCajaRectificacion,
   System.SysUtils, System.Classes,
   inLibCajaVentaCliente, inLibFacturas, inLibMsgCaja;
+
+// Una sustitución no hereda opciones ni trazabilidad del SKU anterior.
+procedure LimpiarVarianteAnterior(ALineas: TDataSet);
+var
+  I: Integer;
+
+  procedure Limpiar(const ANombre: string);
+  var
+    Campo: TField;
+  begin
+    Campo := ALineas.FindField(ANombre);
+    if Assigned(Campo) and not Campo.IsNull then
+      Campo.Clear;
+  end;
+
+begin
+  for I := 1 to 5 do
+  begin
+    Limpiar('ATTR' + IntToStr(I) + '_NOMBRE');
+    Limpiar('ATTR' + IntToStr(I) + '_VALOR');
+  end;
+  Limpiar('LOTE_FACLIN');
+  Limpiar('FECHA_CADUCIDAD_FACLIN');
+end;
 
 procedure EscribirDatosBaseArticulo(
   ALineas: TDataSet;
@@ -1161,6 +1186,11 @@ begin
       ALineas.DisableControls;
       try
         EscribirDatosBaseArticulo(ALineas, Resolucion);
+        Result.SustituyoArticulo := not AActualizandoDepositos and
+          (Trim(sSkuPreferido) <> '') and
+          not SameText(sSkuPreferido, sSkuResuelto);
+        if Result.SustituyoArticulo then
+          LimpiarVarianteAnterior(ALineas);
         if not AActualizandoDepositos then
           EscribirFamiliaArticulo(ALineas, Datos);
         if not AActualizandoDepositos and

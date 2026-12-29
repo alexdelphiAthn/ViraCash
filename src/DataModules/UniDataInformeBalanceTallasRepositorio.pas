@@ -11,7 +11,7 @@ function CrearRepositorioInformeBalanceTallasUniDAC(
 implementation
 
 uses
-  System.SysUtils, Data.DB, System.Generics.Collections,
+  System.SysUtils, Data.DB,
   UniDataBalanceUnidades, UniDataBalanceComplementos;
 
 type
@@ -20,13 +20,14 @@ type
     IResultadoInformeBalanceTallas)
   private
     FDataSet: TDataSet;
-    FUnidades: TDictionary<string, string>;
+    FUnidades: TIndiceArticulosBalance;
   public
     constructor Create(ADataSet: TDataSet;
-      AUnidades: TDictionary<string, string>);
+      AUnidades: TIndiceArticulosBalance);
     destructor Destroy; override;
     function DataSet: TDataSet;
     function UnidadArticulo(const ACodigoArticulo: string): string;
+    function RotuloFila(const ACodigoArticulo: string): string;
   end;
 
   TRepositorioInformeBalanceTallasUniDAC = class(
@@ -42,7 +43,7 @@ type
   end;
 
 constructor TResultadoInformeBalanceTallasUniDAC.Create(ADataSet: TDataSet;
-  AUnidades: TDictionary<string, string>);
+  AUnidades: TIndiceArticulosBalance);
 begin
   inherited Create;
   FDataSet := ADataSet;
@@ -63,8 +64,23 @@ end;
 
 function TResultadoInformeBalanceTallasUniDAC.UnidadArticulo(
   const ACodigoArticulo: string): string;
+var
+  rDatos: TDatosArticuloBalance;
 begin
-  if not FUnidades.TryGetValue(UpperCase(Trim(ACodigoArticulo)), Result) then
+  if FUnidades.TryGetValue(UpperCase(Trim(ACodigoArticulo)), rDatos) then
+    Result := rDatos.Unidad
+  else
+    Result := '';
+end;
+
+function TResultadoInformeBalanceTallasUniDAC.RotuloFila(
+  const ACodigoArticulo: string): string;
+var
+  rDatos: TDatosArticuloBalance;
+begin
+  if FUnidades.TryGetValue(UpperCase(Trim(ACodigoArticulo)), rDatos) then
+    Result := rDatos.RotuloFila
+  else
     Result := '';
 end;
 

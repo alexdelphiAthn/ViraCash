@@ -58,6 +58,7 @@ type
 implementation
 
 uses
+  inLibInformeDocumento,
   inMtoPreviewExcel, inLibDocCompraExcel, inLibComprasDirectasInforme,
   inLibMsgCompras;
 
@@ -153,6 +154,7 @@ begin
   if dmDevc <> nil then
   begin
     RebindReportDataSetsByDataModule(frxrprt1, dmDevc);
+    AjustarMedidasCompra(frxrprt1, dmDevc.unqryGuiasDevcPrint, False);
     AplicarFormaPagoInformeCompra(frxrprt1, dmDevc.unqryCabDevcPrint);
   end;
 end;

@@ -17,7 +17,7 @@ interface
 
 uses
   inLibRegistroPantallas,
-  System.SysUtils, System.Classes,
+  System.SysUtils, System.Classes, System.Generics.Collections,
   Data.DB, MemDS, DBAccess, Uni,
   UniDataGen,
   inLibTraspasoOpePersistenciaIntf;
@@ -48,10 +48,13 @@ type
     procedure DataModuleCreate(Sender: TObject);
     procedure DataModuleDestroy(Sender: TObject);
   private
+    FDiasAviso: TDictionary<string, Integer>;
+    procedure CargarDiasAviso(const AArticulo: string);
     procedure AsignarFiltros(AConsulta: TUniQuery;
       const AFiltros: TFiltrosLotes);
   public
     unqryInforme: TUniQuery;
+    function DiasAvisoArticulo(const AArticulo: string): Integer;
     procedure AplicarFiltros(const AFiltros: TFiltrosLotes);
     // Deja los filtros puestos sin abrir: la primera carga la hace el Mto.
     procedure PrepararFiltros(const AFiltros: TFiltrosLotes);
@@ -69,6 +72,9 @@ implementation
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
 {$R *.dfm}
+
+uses
+  inLibTrazabilidad;
 
 const
   SQL_STOCK_LOTES =
@@ -89,6 +95,7 @@ var
   Filtros: TFiltrosLotes;
 begin
   inherited;
+  FDiasAviso := TDictionary<string, Integer>.Create;
   unqryInforme := TUniQuery.Create(Self);
   unqryInforme.Connection := unqryTablaG.Connection;
   unqryInforme.SQL.Text := SQL_STOCK_LOTES;
@@ -105,7 +112,41 @@ begin
   CancelarEjecucionActiva;
   if Assigned(unqryInforme) and unqryInforme.Active then
     unqryInforme.Close;
+  FreeAndNil(FDiasAviso);
   inherited;
+end;
+
+procedure TdmLotesConsultas.CargarDiasAviso(const AArticulo: string);
+var
+  Consulta: TUniQuery;
+begin
+  { Una lectura por consulta, sin acceder a la BD al pintar cada celda. }
+  FDiasAviso.Clear;
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := unqryTablaG.Connection;
+    Consulta.SQL.Text :=
+      'SELECT CODIGO_ART_ART, DIAS_AVISO_CADUCIDAD_ART ' +
+      'FROM fza_articulos WHERE DIAS_AVISO_CADUCIDAD_ART IS NOT NULL ' +
+      'AND (:ART = '''' OR LOCATE(:ART, CODIGO_ART_ART) > 0)';
+    Consulta.ParamByName('ART').AsString := Trim(AArticulo);
+    Consulta.Open;
+    while not Consulta.Eof do
+    begin
+      FDiasAviso.AddOrSetValue(UpperCase(Trim(Consulta.Fields[0].AsString)),
+        Consulta.Fields[1].AsInteger);
+      Consulta.Next;
+    end;
+  finally
+    Consulta.Free;
+  end;
+end;
+
+function TdmLotesConsultas.DiasAvisoArticulo(
+  const AArticulo: string): Integer;
+begin
+  if not FDiasAviso.TryGetValue(UpperCase(Trim(AArticulo)), Result) then
+    Result := DIAS_AVISO_SIN_VALOR;
 end;
 
 procedure TdmLotesConsultas.AsignarFiltros(AConsulta: TUniQuery;
@@ -134,6 +175,7 @@ procedure TdmLotesConsultas.PrepararFiltros(const AFiltros: TFiltrosLotes);
 begin
   if unqryTablaG.Active then
     unqryTablaG.Close;
+  CargarDiasAviso(AFiltros.Articulo);
   AsignarFiltros(unqryTablaG, AFiltros);
 end;
 

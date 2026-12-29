@@ -53,6 +53,7 @@ type
     // Cantidad de la línea (> 0).
     Cantidad: Double;
     LoteInicial: string;
+    PermitirReducirCantidad: Boolean;
     // Ventas de artículos LOTE: FEFO sin preguntar (vgerLoteAsignarFefo);
     // si no, o si lo vigente no llega, se abre el modal.
     AsignarFefo: Boolean;
@@ -186,6 +187,7 @@ begin
   Result.Modo := AModo;
   Result.Cantidad := AContexto.Cantidad;
   Result.LoteInicial := AContexto.LoteInicial;
+  Result.PermitirReducirCantidad := AContexto.PermitirReducirCantidad;
   Result.DiasAviso := AContexto.DiasAviso;
   Result.Hoy := AContexto.Hoy;
   Result.UsarDisponibles := AContexto.UsarDisponibles;

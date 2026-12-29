@@ -12,7 +12,8 @@ function CrearRepositorioInformeMovimientosVentasArticuloUniDAC(
 implementation
 
 uses
-  System.SysUtils, System.StrUtils, System.Classes, Data.DB, Datasnap.DBClient;
+  System.SysUtils, System.StrUtils, System.Classes, Data.DB, Datasnap.DBClient,
+  System.Generics.Collections, inLibTipoCantidad;
 
 const
   FILAS_POR_BLOQUE_INFORME = 1000;
@@ -132,13 +133,98 @@ begin
   end;
 end;
 
+// El procedimiento agrupa por artículo. Consultar sus unidades en bloque
+// y marcar el nivel más profundo que mezcla magnitudes en cada fila.
+// -1 = ninguno, 0 = total, 1..3 = grupos. Si un nivel no está activo,
+// hereda el del anterior, como los denominadores de UDS_VENTA_G1..G3.
+function NivelesMixtos(AConexion: TUniConnection;
+  ADatos: TDataSet): TArray<Integer>;
+var
+  Consulta: TUniQuery;
+  Unidades: TDictionary<string, string>;
+  PorGrupo: TDictionary<string, string>;
+  Campos: array[1..3] of TField;
+  Claves: array[0..3] of string;
+  Articulo: TField;
+  Valor, Unidad: string;
+  I, Nivel: Integer;
+
+  procedure LeerClaves;
+  var
+    N: Integer;
+  begin
+    for N := 1 to 3 do
+      Claves[N] := Claves[N - 1] + #0 + Campos[N].AsString;
+  end;
+
+begin
+  Result := nil;
+  Consulta := TUniQuery.Create(nil);
+  Unidades := TDictionary<string, string>.Create;
+  PorGrupo := TDictionary<string, string>.Create;
+  try
+    Consulta.Connection := AConexion;
+    Consulta.SQL.Text :=
+      'SELECT CODIGO_ART_ART, TIPO_CANTIDAD_ART FROM fza_articulos ' +
+      'WHERE TIPO_CANTIDAD_ART NOT IN ('''', ''Uds'', ''Uds.'')';
+    Consulta.Open;
+    while not Consulta.Eof do
+    begin
+      Unidad := NormalizarTipoCantidad(Consulta.Fields[1].AsString);
+      if not EsTipoCantidadPredeterminado(Unidad) then
+        Unidades.AddOrSetValue(Consulta.Fields[0].AsString, Unidad);
+      Consulta.Next;
+    end;
+    if (Unidades.Count > 0) and not ADatos.IsEmpty then
+    begin
+      Articulo := ADatos.FieldByName('CODIGO_ART_ART');
+      for Nivel := 1 to 3 do
+        Campos[Nivel] := ADatos.FieldByName(Format('GRUPO%d_COD', [Nivel]));
+      ADatos.First;
+      while not ADatos.Eof do
+      begin
+        LeerClaves;
+        if not Unidades.TryGetValue(Articulo.AsString, Unidad) then
+          Unidad := 'Uds';
+        for Nivel := 0 to 3 do
+          if not PorGrupo.TryGetValue(Claves[Nivel], Valor) then
+            PorGrupo.Add(Claves[Nivel], Unidad)
+          else if (Valor <> '') and not SameText(Valor, Unidad) then
+            PorGrupo[Claves[Nivel]] := '';
+        ADatos.Next;
+      end;
+      ADatos.First;
+      if PorGrupo[''] = '' then
+      begin
+        SetLength(Result, ADatos.RecordCount);
+        I := 0;
+        while not ADatos.Eof do
+        begin
+          LeerClaves;
+          Nivel := 3;
+          while (Nivel > 0) and (PorGrupo[Claves[Nivel]] <> '') do
+            Dec(Nivel);
+          Result[I] := Nivel;
+          Inc(I);
+          ADatos.Next;
+        end;
+        ADatos.First;
+      end;
+    end;
+  finally
+    PorGrupo.Free;
+    Unidades.Free;
+    Consulta.Free;
+  end;
+end;
+
 // El informe permite plantillas personalizadas. Los campos protegidos se
 // conservan sin datos para que tampoco se puedan leer desde otra plantilla.
-function MovimientosSinCostes(
-  AOrigen: TDataSet): IResultadoInformeMovimientosVentasArticulo;
+function CopiarMovimientos(AOrigen: TDataSet; AVerCostes: Boolean;
+  const ANiveles: TArray<Integer>): IResultadoInformeMovimientosVentasArticulo;
 var
   Datos: TClientDataSet;
-  I: Integer;
+  I, Fila: Integer;
   Campo: TField;
 begin
   Datos := TClientDataSet.Create(nil);
@@ -147,6 +233,8 @@ begin
     for I := 0 to Datos.FieldDefs.Count - 1 do
       Datos.FieldDefs[I].Attributes := Datos.FieldDefs[I].Attributes -
         [Data.DB.faRequired, Data.DB.faReadonly];
+    if Length(ANiveles) > 0 then
+      Datos.FieldDefs.Add('NIVEL_MIXTO', ftInteger);
     Datos.CreateDataSet;
     Datos.LogChanges := False;
     for I := 0 to Datos.FieldCount - 1 do
@@ -154,17 +242,21 @@ begin
       Campo := Datos.Fields[I];
       Campo.Required := False;
       Campo.ReadOnly := False;
-      Campo.Visible := not MatchText(Campo.FieldName,
+      Campo.Visible := AVerCostes or not MatchText(Campo.FieldName,
         ['COSTE_ART', 'IMP_ENT_TOT', 'IMP_COSTE', 'BENEFICIO', 'VENTA_ENT',
          'PCT_BNFCO', 'VENT_ENT', 'MARGEN1', 'MARGEN2']);
     end;
+    Fila := 0;
     AOrigen.First;
     while not AOrigen.Eof do
     begin
       Datos.Append;
-      for I := 0 to Datos.FieldCount - 1 do
+      for I := 0 to AOrigen.FieldCount - 1 do
         if Datos.Fields[I].Visible then
           Datos.Fields[I].Value := AOrigen.Fields[I].Value;
+      if Length(ANiveles) > 0 then
+        Datos.FieldByName('NIVEL_MIXTO').AsInteger := ANiveles[Fila];
+      Inc(Fila);
       Datos.Post;
       AOrigen.Next;
     end;
@@ -180,6 +272,7 @@ function TRepositorioInformeMovimientosVentasArticuloUniDAC.Preparar(
   const ACriterios: TCriteriosInformeMovimientosVentasArticulo
 ): IResultadoInformeMovimientosVentasArticulo;
 var
+  Mixtos: TArray<Integer>;
   bAceptaTarifa: Boolean;
   oConsulta: TUniQuery;
 begin
@@ -242,14 +335,15 @@ begin
       oConsulta.ParamByName('pEMPRESA').AsString := ACriterios.Empresa;
     end;
     oConsulta.Open;
-    if ACriterios.VerCostes then
+    Mixtos := NivelesMixtos(FConexion, oConsulta);
+    if ACriterios.VerCostes and (Length(Mixtos) = 0) then
     begin
       Result :=
         TResultadoInformeMovimientosVentasArticuloUniDAC.Create(oConsulta);
       oConsulta := nil;
     end
     else
-      Result := MovimientosSinCostes(oConsulta);
+      Result := CopiarMovimientos(oConsulta, ACriterios.VerCostes, Mixtos);
   finally
     FreeAndNil(oConsulta);
   end;

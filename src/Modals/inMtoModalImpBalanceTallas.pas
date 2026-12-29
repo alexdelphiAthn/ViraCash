@@ -95,7 +95,7 @@ uses
   inLibBalanceTallasExcel, inLibBalanceAvisos,
   UniDataDecimalesArticulo, inLibBalanceCantidadesInforme,
   dxSpreadSheet, inLibFotos, UniDataInformeBalanceTallasRepositorio,
-  inLibResumenSeleccionesVcl, UniDataColumnasDocumentoRepositorio,
+  inLibResumenSeleccionesVcl,
   inLibPermisosIntf;
 
 { TfrmPrintBalanceTallas }
@@ -431,9 +431,8 @@ begin
      (FResultadoBalance <> nil) and FResultadoBalance.DataSet.Active and
      not FResultadoBalance.DataSet.IsEmpty then
     TfrxMemoView(Component).Text := RotuloEjeBalanceTraducido(
-      RotuloEjeArticulo(ConexionPrincipal,
-        FResultadoBalance.DataSet.FieldByName('CODIGO_ART_ART').AsString,
-        'F', ''));
+      FResultadoBalance.RotuloFila(
+        FResultadoBalance.DataSet.FieldByName('CODIGO_ART_ART').AsString));
   // 2) Ocultar las bandas de grupo (cabecera y pie) cuyo nivel no está activo:
   //    el SP devuelve GRUPOn_ETIQ vacío para los niveles no usados. Como los
   //    niveles inactivos van siempre al final (el modal los manda compactados),
@@ -514,7 +513,11 @@ begin
       AvisarProgresoExcel, LineasResumenSelecciones +
       TextoAvisosBalance.Split([sLineBreak]),
       CrearDecimalesArticuloUniDAC(ConexionPrincipal, UnidadesMedida),
-      FUnidadArticuloBalance);
+      FUnidadArticuloBalance,
+      function(const ACodigoArticulo: string): string
+      begin
+        Result := FResultadoBalance.RotuloFila(ACodigoArticulo);
+      end);
     TerminarEspera;
     MostrarPreviewExcel(fPreview);
   finally

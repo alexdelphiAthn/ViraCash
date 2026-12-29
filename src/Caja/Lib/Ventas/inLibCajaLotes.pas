@@ -60,7 +60,7 @@ type
     // Tras escribir el lote en la línea: totales de la rejilla.
     Recalcular: TProc;
     Avisar: TAvisoLoteCaja;
-    // Política general antes de repartir, también al elegir con F9.
+    // Política general antes de repartir, también al elegir con Ctrl+F9.
     ValidarStock: TProc<TDataSet>;
     MascaraCantidadSku: TMascaraCantidadSkuCaja;
     CompensarDevoluciones: TFunc<Boolean>;
@@ -103,10 +103,11 @@ type
       AExcluir: TDataSet): Double;
     function DecidirCaja(const AResolucion: TArtResolucionEntrada;
       const ACantidad: Double; AFefo: Boolean;
-      AExcluir: TDataSet; APermitirSinStock: Boolean = True):
+      AExcluir: TDataSet; AEleccionManual: Boolean = False):
       TDecisionLoteLectura;
     procedure AplicarReparto(ALinea: TDataSet;
-      const AAsignaciones: TArray<TAsignacionLote>);
+      const AAsignaciones: TArray<TAsignacionLote>;
+      AEleccionManual: Boolean = False);
     function ConservaAsignacionSinLote(ALinea: TDataSet): Boolean;
     procedure RestaurarLineaEditada(ALinea: TDataSet);
   public
@@ -361,7 +362,7 @@ end;
 function TTrazabilidadEntradaCaja.DecidirCaja(
   const AResolucion: TArtResolucionEntrada;
   const ACantidad: Double; AFefo: Boolean;
-  AExcluir: TDataSet; APermitirSinStock: Boolean): TDecisionLoteLectura;
+  AExcluir: TDataSet; AEleccionManual: Boolean): TDecisionLoteLectura;
 var
   Datos: TContextoLoteLectura;
   Resolucion: TArtResolucionEntrada;
@@ -373,6 +374,13 @@ var
 begin
   Datos := Contexto(AResolucion.CodigoArticulo,
     AResolucion.DescripcionArticulo, ACantidad, AFefo);
+  // Al reabrir, la línea da la propuesta, no una nueva lectura GS1.
+  if AEleccionManual then
+  begin
+    Datos.LoteInicial := Trim(AExcluir.FieldByName(CAMPO_LOTE_CAJA).AsString);
+    Datos.ExigirSerieEnVenta := True;
+    Datos.PermitirReducirCantidad := ACantidad > 0;
+  end;
   Resolucion := AResolucion;
   if CompensaDevoluciones and (Trim(Resolucion.Lote) = '') and
      (Trim(Resolucion.Serie) = '') and
@@ -417,7 +425,7 @@ begin
         Vigentes := Vigentes + [Neto];
     end;
     Propuesta := SeleccionarFefo(mtLote, Vigentes, ACantidad, Datos.Hoy);
-    if APermitirSinStock and (ACantidad > Total + 0.000001) then
+    if not AEleccionManual and (ACantidad > Total + 0.000001) then
     begin
       // La política general decide si permite vender el exceso sin lote.
       // Nunca se carga ese exceso a un lote físico ni se deja en negativo.
@@ -526,20 +534,20 @@ begin
 end;
 
 procedure TTrazabilidadEntradaCaja.AplicarReparto(ALinea: TDataSet;
-  const AAsignaciones: TArray<TAsignacionLote>);
+  const AAsignaciones: TArray<TAsignacionLote>;
+  AEleccionManual: Boolean);
 var
   Clon: TClientDataSet;
   Valores: TArray<Variant>;
   Indice, Otro, Campo, NumeroLinea: Integer;
   PuntoGuardado: Int64;
-  Cantidad, Total: Double;
-  EsDevolucion: Boolean;
+  Cantidad, Total, Pedido: Double;
+  EsDevolucion, CambiarCantidad: Boolean;
   Sku, Lote, Mascara: string;
   Validacion: TValidacionSalidaLote;
 begin
-  EsDevolucion := ALinea.FieldByName(CAMPO_CANTIDAD_CAJA).AsFloat < 0;
-  if not EsDevolucion and Assigned(FConfig.ValidarStock) then
-    FConfig.ValidarStock(ALinea);
+  Pedido := ALinea.FieldByName(CAMPO_CANTIDAD_CAJA).AsFloat;
+  EsDevolucion := Pedido < 0;
   // Prevalidar todo antes de escribir: incluye otras líneas y lotes
   // repetidos en el reparto, excluyendo la línea que se sustituye.
   Sku := Trim(ALinea.FieldByName(CAMPO_SKU_CAJA).AsString);
@@ -573,8 +581,10 @@ begin
       end;
     end;
   end;
-  if not SameValue(Total,
-    ALinea.FieldByName(CAMPO_CANTIDAD_CAJA).AsFloat, 0.000001) then
+  // Solo una elección manual en venta cambia las unidades de la línea.
+  CambiarCantidad := not SameValue(Total, Pedido, 0.000001);
+  if CambiarCantidad and
+     not (AEleccionManual and (Pedido > 0) and (Total > 0)) then
   begin
     FConfig.Avisar(SErrorRepartoLotesCaja);
     Abort;
@@ -585,6 +595,28 @@ begin
   Clon := TClientDataSet.Create(nil);
   try
     Clon.CloneCursor(FConfig.Lineas, True);
+    if not EsDevolucion and Assigned(FConfig.ValidarStock) then
+    begin
+      if CambiarCantidad then
+      begin
+        // Comprobar el total del SKU antes de insertar las demás filas.
+        // El clon en edición excluye la línea original del recuento.
+        if not LocalizarLineaGrabadaCaja(Clon, ALinea) then
+        begin
+          FConfig.Avisar(SErrorRepartoLotesCaja);
+          Abort;
+        end;
+        Clon.Edit;
+        try
+          Clon.FieldByName(CAMPO_CANTIDAD_CAJA).AsFloat := Total;
+          FConfig.ValidarStock(Clon);
+        finally
+          Clon.Cancel;
+        end;
+      end
+      else
+        FConfig.ValidarStock(ALinea);
+    end;
     PuntoGuardado := Clon.SavePoint;
     NumeroLinea := 0;
     Clon.First;
@@ -721,7 +753,7 @@ begin
      RequiereLote(FModoUltimo) then
   begin
     Decision := DecidirCaja(Resolucion,
-      Lineas.FieldByName(CAMPO_CANTIDAD_CAJA).AsFloat, False, Lineas, False);
+      Lineas.FieldByName(CAMPO_CANTIDAD_CAJA).AsFloat, False, Lineas, True);
     if Decision.Error <> '' then
       FConfig.Avisar(Decision.Error)
     else if Decision.Aviso <> '' then
@@ -731,7 +763,7 @@ begin
     begin
       FDecisionEnCurso := True;
       try
-        AplicarReparto(Lineas, Decision.Asignaciones);
+        AplicarReparto(Lineas, Decision.Asignaciones, True);
         Lineas.Post;
       finally
         FDecisionEnCurso := False;

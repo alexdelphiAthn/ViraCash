@@ -1393,27 +1393,40 @@ begin
   end;
 end;
 
-procedure ExigirRepartoDentroDeRecepcion(AConsulta: TUniQuery;
+procedure ExigirRepartoDentroDelDocumento(AConsulta: TUniQuery;
   AIdDocumento: Int64);
+var
+  EsRecepcion: Boolean;
+  Filtro, Mensaje: string;
 begin
+  EsRecepcion := EsDistribucionAlbaranCompra(AConsulta, AIdDocumento);
+  Filtro := '';
+  Mensaje := SErrorDistribucionSuperaDocumento;
+  if EsRecepcion then
+  begin
+    Filtro := ' AND L.TIPO_DOCUMENTO_ORIGEN_DTL = :TIPO ';
+    Mensaje := SErrorDistribucionSuperaRecepcion;
+  end;
   AConsulta.SQL.Text := 'SELECT R.ORIGEN, R.CODIGO_UNIDAD FROM (' +
-    SqlAsignacionesDistribucion(True) + ') R ' +
+    SqlAsignacionesDistribucion(EsRecepcion) + ') R ' +
     'GROUP BY R.ORIGEN, R.CODIGO_UNIDAD ' +
     'HAVING SUM(R.PENDIENTE) > 0 AND ' +
     'SUM(R.CONFIRMADA + R.PENDIENTE) > COALESCE((' +
     ' SELECT SUM(L.CANTIDAD_DTL) FROM fza_documentos_trabajo_lineas L ' +
     ' JOIN fza_documentos_trabajo D ON D.ID_DTR = L.ID_DTR_DTL ' +
-    ' WHERE L.ID_DTR_DTL = :ID_DTR AND L.TIPO_DOCUMENTO_ORIGEN_DTL = :TIPO ' +
+    ' WHERE L.ID_DTR_DTL = :ID_DTR ' + Filtro +
     '   AND L.CODIGO_UNIDAD_DTL = R.CODIGO_UNIDAD ' +
     '   AND COALESCE(NULLIF(L.CODIGO_ALM_DTL, ''''), D.CODIGO_ALM_DTR) = ' +
     '       R.ORIGEN), 0) + 0.000001 ' +
     'LIMIT 1';
   AConsulta.ParamByName('ID_DTR').AsLargeInt := AIdDocumento;
-  AConsulta.ParamByName('TIPO').AsString := TIPO_DOCUMENTO_ORIGEN_ALBARAN_COMPRA;
+  if EsRecepcion then
+    AConsulta.ParamByName('TIPO').AsString :=
+      TIPO_DOCUMENTO_ORIGEN_ALBARAN_COMPRA;
   AConsulta.Open;
   if not AConsulta.IsEmpty then
     raise EDistribucionTiendasFueraRecepcion.CreateFmt(
-      SErrorDistribucionSuperaRecepcion, [
+      Mensaje, [
         AConsulta.FieldByName('CODIGO_UNIDAD').AsString,
         AConsulta.FieldByName('ORIGEN').AsString]);
   AConsulta.Close;
@@ -1461,8 +1474,7 @@ begin
       oConsulta.Close;
       SincronizarPropuestas(
         oConsulta, AIdDocumento, AFirmaResueltas, AAsignaciones, AUsuario);
-      if EsDistribucionAlbaranCompra(oConsulta, AIdDocumento) then
-        ExigirRepartoDentroDeRecepcion(oConsulta, AIdDocumento);
+      ExigirRepartoDentroDelDocumento(oConsulta, AIdDocumento);
       if bTransaccionPropia then
         FConexion.Commit;
     except

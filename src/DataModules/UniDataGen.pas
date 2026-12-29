@@ -88,6 +88,8 @@ type
     FDetallesDocumento: TArray<TRegistrosDocumento>;
     FGuardasDocumentoInstaladas: Boolean;
     FClaveDocumentoDesactualizado: TArray<Variant>;
+    FClaveUltimaLineaConfirmada: TArray<Variant>;
+    function EsDocumentoActual(const AClave: TArray<Variant>): Boolean;
     function ClaveDocumentoActual: TArray<Variant>;
     procedure InstalarGuardaDocumento(var ARegistro: TRegistrosDocumento);
     function BuscarRegistroDocumento(ADatos: TDataSet): PRegistrosDocumento;
@@ -137,6 +139,8 @@ type
     procedure ActualizarAuditoria(DataSet: TDataSet);
     procedure NotificarInformacion(const AMensaje: string);
     procedure NotificarAdvertencia(const AMensaje: string);
+    procedure AvisarCambioTarifaConLineas(ALineas: TDataSet;
+      const AAnterior, ANueva: string);
     procedure NotificarError(const AMensaje: string);
     function SolicitarConfirmacion(const AMensaje: string): Boolean;
     // La pantalla la muestra con «No» marcado: un Intro no borra.
@@ -150,6 +154,7 @@ type
       const ATabla, AClaves: string; AProtegerInsercion: Boolean = False);
     procedure ComprobarCabeceraDocumento(AConexion: TUniConnection);
     function CabeceraBloqueadaPorEscrituraDetalle: Boolean; virtual;
+    procedure AnotarGuardadoInmediatoLinea;
     procedure DespuesConfirmarGuardadoDocumento(ADatos: TDataSet); virtual;
     function GrabaCabeceraEnTransaccionExterna: Boolean;
     procedure RechazarDocumentoModificado;
@@ -237,6 +242,8 @@ type
     function ObtenerTablaPrincipal: TDataSet;
     function TieneControlConcurrenciaDocumento: Boolean;
     function DocumentoActualDesactualizado: Boolean;
+    function HayGuardadoInmediatoLinea: Boolean;
+    procedure ReconocerGuardadoInmediatoLinea;
     procedure ComprobarCambiosConcurrentes;
     procedure CancelarCambiosDiferidosDocumento; virtual;
     function HayCambiosDiferidosDocumento: Boolean; virtual;
@@ -924,6 +931,17 @@ begin
   NotificarMensaje(AMensaje, smdAdvertencia);
 end;
 
+procedure TdmBase.AvisarCambioTarifaConLineas(ALineas: TDataSet;
+  const AAnterior, ANueva: string);
+begin
+  // Una tarifa nueva no debe sobrescribir precios ya negociados.
+  if ALineas.Active and not ALineas.IsEmpty and
+     (Trim(AAnterior) <> '') and (Trim(ANueva) <> '') and
+     not SameText(Trim(AAnterior), Trim(ANueva)) then
+    NotificarAdvertencia(Format(SAvisoCambioTarifaConLineas,
+      [Trim(AAnterior), Trim(ANueva)]));
+end;
+
 procedure TdmBase.NotificarError(const AMensaje: string);
 begin
   NotificarMensaje(AMensaje, smdError);
@@ -1373,23 +1391,47 @@ begin
   end;
 end;
 
-function TdmBase.DocumentoActualDesactualizado: Boolean;
+function TdmBase.EsDocumentoActual(const AClave: TArray<Variant>): Boolean;
 var
   Clave: TArray<Variant>;
   i: Integer;
 begin
-  Result := Length(FClaveDocumentoDesactualizado) > 0;
+  Result := Length(AClave) > 0;
   if Result then
   begin
     Clave := ClaveDocumentoActual;
-    Result := Length(Clave) = Length(FClaveDocumentoDesactualizado);
+    Result := Length(Clave) = Length(AClave);
     i := 0;
     while Result and (i < Length(Clave)) do
     begin
-      Result := VarSameValue(Clave[i], FClaveDocumentoDesactualizado[i]);
+      Result := VarSameValue(Clave[i], AClave[i]);
       Inc(i);
     end;
   end;
+end;
+
+function TdmBase.DocumentoActualDesactualizado: Boolean;
+begin
+  Result := EsDocumentoActual(FClaveDocumentoDesactualizado);
+end;
+
+// FZ-ISSUE-2828. Solo lo anotan los detalles que persisten por separado.
+// El guardado del formulario todavía puede revertir su propia transacción.
+procedure TdmBase.AnotarGuardadoInmediatoLinea;
+begin
+  if not unqryTablaG.Connection.InTransaction then
+    FClaveUltimaLineaConfirmada := ClaveDocumentoActual;
+end;
+
+function TdmBase.HayGuardadoInmediatoLinea: Boolean;
+begin
+  Result := EsDocumentoActual(FClaveUltimaLineaConfirmada);
+end;
+
+procedure TdmBase.ReconocerGuardadoInmediatoLinea;
+begin
+  if HayGuardadoInmediatoLinea then
+    FClaveUltimaLineaConfirmada := nil;
 end;
 
 procedure TdmBase.RechazarDocumentoModificado;

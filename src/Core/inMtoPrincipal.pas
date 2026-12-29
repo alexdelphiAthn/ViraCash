@@ -18,7 +18,7 @@ unit inMtoPrincipal;
 interface
 
 uses
-  inLibVentanaEmbebidaIntf,
+  inLibVentanaEmbebidaIntf, inLibCanalAsistente, System.JSON,
   Winapi.Windows, Winapi.Messages, Winapi.ShellAPI, System.SysUtils,
   System.Variants,
   System.Classes, Vcl.Graphics, System.Generics.Collections, Vcl.ActnList,
@@ -51,7 +51,7 @@ uses
   Vcl.ComCtrls, JvExComCtrls, JvStatusBar, Vcl.AppEvnts,
   dxGDIPlusClasses, cxImage, Vcl.Imaging.pngimage,
   inLibContextoSesionIntf, inLibParametrosIntf, inLibShowMto,
-  inLibConexionesIntf,
+  inLibConexionesIntf, inLibAnalisisArticuloIA,
   inLibLicenciaAplicacion,
   inLibAnfitrionMtoIntf,
   inLibActualizacionProceso,
@@ -291,6 +291,7 @@ type
     mnuPermisosTabla: TMenuItem;
     Acercade1: TMenuItem;
     mnuManualWeb: TMenuItem;
+    mnuVerAsistenteAI: TMenuItem;
     mnuErroresEnvios: TMenuItem;
     mnuComprobarActualizaciones: TMenuItem;
     mnuComprobarIntegridad: TMenuItem;
@@ -340,6 +341,7 @@ type
     procedure FormShow(Sender: TObject);
     procedure mnuAcercadeClick(Sender: TObject);
     procedure mnuManualWebClick(Sender: TObject);
+    procedure mnuVerAsistenteAIClick(Sender: TObject);
     procedure mnuComprobarActualizacionesClick(Sender: TObject);
     procedure mnuComprobarIntegridadClick(Sender: TObject);
     procedure mnuAbrirCarpetaLogClick(Sender: TObject);
@@ -368,6 +370,10 @@ type
     FResultadoUltimaCopia: TResultadoCopiaSeguridad;
     FReiniciando: Boolean;
     FCierreEnCurso: Boolean;
+    FAsistente: TCanalAsistente;
+    FAmbitoIA: string;
+    FLotePendienteIA: TCatalogoIA;
+    FUsuarioLoteIA: string;
     FSesionBloqueada: Boolean;
     FSalidaDesdeBloqueo: Boolean;
     FOrigenCierre: TOrigenCierre;
@@ -418,6 +424,13 @@ type
     procedure CargarDatosArranque;
     procedure RegistrarFabricasPantallas;
     procedure IniciarProcesosSegundoPlano;
+    function PerfilAsistente: string;
+    procedure ConfigurarIA(Sender: TObject);
+    function AmbitoAsistente: string;
+    function PermitirMenuIA(AItem: TMenuItem; AVigencia: Boolean): Boolean;
+    function OperarTarifaAsistente(APorcentaje: Double): string;
+    function OperarVentanaAsistente(const AOrden: string;
+      AArgs: TJSONObject): string;
     procedure AbrirColaDesdeIndicador(ATipo: TTipoColaEstado);
     procedure ActualizarUbicacionBarraEstado(
       const AUbicacion: TUbicacionSesion);
@@ -528,6 +541,8 @@ type
     destructor Destroy; override;
     // Además de los bordes, el degradado del fondo de la principal.
     procedure AplicarDegradadoBordes; override;
+    procedure IniciarAsistente(const AClave, AAmbito: string;
+      AReinicio: Boolean = False);
     procedure InicializarAplicacion(
       const AFabricaConexiones: IFabricaConexionesUniDAC;
       const AContextoSesion: IContextoSesionAplicacion;
@@ -558,6 +573,7 @@ uses
   inMtoModalBloqueoSesion, inLibCredencialUsuarioIni,
   UniDataLogonRepositorio, inLibLogonAplicacion, inLibLogonAplicacionIntf,
   inLibTextosProyecto, inLibIdiomaConsultoria, inLibTraduccionesIntf,
+  inMtoAsistenteVcl, inMtoAjustesIA, System.Hash, inLibPuestoIA,
   inMtoCalculoVenta, inMtoTarifasCambios, UniDataCalculoVenta,
   inMtoModalCarnetCliente,
   inLibPerfilesArranque,
@@ -884,7 +900,8 @@ end;
 
 procedure TfrmMtoPrincipal.MostrarSplashInicio;
 begin
-  FPresentacionInicio.MostrarSplash;
+  if not EsPuestoIA then
+    FPresentacionInicio.MostrarSplash;
 end;
 
 procedure TfrmMtoPrincipal.ActualizarTitulosTarifas;
@@ -1019,9 +1036,246 @@ begin
   FInyeccionConfiguracion.RegistrarFabricas;
 end;
 
+function TfrmMtoPrincipal.OperarTarifaAsistente(
+  APorcentaje: Double): string;
+begin
+  if FSesionBloqueada or FCierreEnCurso or Application.Terminated or
+    ContextoSesion.CerrandoAplicacion or (Application.ModalLevel > 0) then
+    Result := 'Sesión no disponible. Revisa ViraCash.'
+  else if EsPuestoIA and (FAmbitoIA <> AmbitoAsistente) then
+    Result := 'El ámbito de la sesión ha cambiado. Reinicia el chat.'
+  else if not (FormManager.FormActivo is TfrmMtoTarifasCambios) then
+    Result := 'Abre Sesiones de cambios de tarifa y selecciona las líneas.'
+  else
+  begin
+    Result := TfrmMtoTarifasCambios(FormManager.FormActivo)
+      .OperarSeleccionAsistente(APorcentaje);
+    if APorcentaje >= 0 then
+      RegistroLog.RegistrarInformacion(Format(
+        'Asistente de tarifas. Usuario %s, descuento %.2f %%. %s',
+        [IdentidadSesion.Usuario, APorcentaje, Result]));
+  end;
+end;
+
+function TfrmMtoPrincipal.OperarVentanaAsistente(const AOrden: string;
+  AArgs: TJSONObject): string;
+var
+  Ventana: TForm;
+  Repo: TRepositorioPaginas;
+  Filtro: TFiltroCatalogoIA;
+  Lote: TCatalogoIA;
+  Llamada, PermisoExcel: string;
+
+  function PuedeConsultarCatalogo: Boolean;
+  begin
+    Result := not FSesionBloqueada and not FCierreEnCurso and
+      (Llamada <> '') and mnuArticulos.Enabled and mnuArticulos.Visible and
+      PuedeAbrirMenu(mnuArticulos) and Permisos.TienePermiso(
+        PermisoExcel, PermisoAusenteCodigo(PermisoExcel)) and
+      (Filtro.Empresa <> '') and
+      (Filtro.Empresa = Trim(ContextoSesion.Ubicacion.Empresa)) and
+      (Filtro.Almacen = AlmacenRestringido(ContextoSesion, ParametrosApp))
+      and (Filtro.Caja = CajaRestringida(ContextoSesion, ParametrosApp));
+  end;
+
+begin
+  Result := 'Sesión no disponible. Revisa ViraCash.';
+  if not (FSesionBloqueada or FCierreEnCurso or Application.Terminated
+    or ContextoSesion.CerrandoAplicacion) and
+    (not EsPuestoIA or (FAmbitoIA = AmbitoAsistente)) then
+  begin
+    ActualizarPermisosAplicacion(Permisos);
+    if Application.ModalLevel > 0 then
+      Ventana := Screen.ActiveForm
+    else
+      Ventana := FormManager.FormActivo;
+    if EsPuestoIA and (Application.ModalLevel > 0) and
+      ((AOrden = 'ver_pantalla') or (AOrden = 'pulsar_control')) then
+      Result := OperarAvisoIA(Ventana, AOrden, AArgs)
+    else if EsPuestoIA and not Assigned(Ventana) and
+      (AOrden = 'ver_pantalla') then
+      Result := 'Segunda instancia lista, sin ficha activa. ' +
+        'Busca una opción con buscar_menu.'
+    else if (AOrden = 'activar_promociones') and
+      (Application.ModalLevel = 0) then
+    begin
+      Lote := FLotePendienteIA;
+      FLotePendienteIA := Default(TCatalogoIA);
+      Filtro := Lote.Filtro;
+      Llamada := FComposicion.RegistroPantallas.CallRegistrado(mnuArticulos);
+      PermisoExcel := CodigoPermisoMto(Llamada, apmExcel);
+      Result := 'No hay lote vigente para esta sesión. Pide un análisis ' +
+        'de promociones y revisa los permisos.';
+      if (Length(Lote.Filas) > 0) and (Filtro.Hoy = Date) and
+        (FUsuarioLoteIA = IdentidadSesion.Usuario) and
+        PuedeConsultarCatalogo then
+      begin
+        Repo := TRepositorioPaginas.Create(ConexionPrincipal, Permisos,
+          IdentidadSesion.Usuario);
+        try
+          Result := 'Necesitas permiso de diseño de Consultoría.';
+          if Repo.PuedeDisenar then
+          begin
+            Result := 'Lote cancelado o desactualizado. No se publicó ' +
+              'ninguna campaña. Vuelve a analizar antes de reintentar.';
+            if RevisarLoteIA(Self, FComposicion.Conexiones, Lote) and
+              PuedeConsultarCatalogo and Repo.PuedeDisenar and
+              (FUsuarioLoteIA = IdentidadSesion.Usuario) and
+              (Filtro.Hoy = Date) then
+              Result := ActivarLoteIA(Repo, Lote);
+          end;
+        finally
+          Repo.Free;
+        end;
+      end;
+    end
+    else if (AOrden = 'analizar_catalogo') and
+      (Application.ModalLevel = 0) then
+    begin
+      Llamada := FComposicion.RegistroPantallas.CallRegistrado(mnuArticulos);
+      PermisoExcel := CodigoPermisoMto(Llamada, apmExcel);
+      FLotePendienteIA := Default(TCatalogoIA);
+      FUsuarioLoteIA := IdentidadSesion.Usuario;
+      Filtro.Empresa := Trim(ContextoSesion.Ubicacion.Empresa);
+      Filtro.Almacen := AlmacenRestringido(ContextoSesion, ParametrosApp);
+      Filtro.Caja := CajaRestringida(ContextoSesion, ParametrosApp);
+      Filtro.Hoy := Date;
+      Filtro.StockMinimo := AArgs.GetValue<Double>('stock_minimo');
+      Filtro.VentasMaximas := AArgs.GetValue<Double>('ventas_maximas');
+      Filtro.Dias := Trunc(AArgs.GetValue<Double>('dias'));
+      if PuedeConsultarCatalogo then
+      begin
+        Result := ProponerCatalogoIA(Self, FComposicion.Conexiones,
+          Filtro, Lote);
+        if PuedeConsultarCatalogo and
+          (FUsuarioLoteIA = IdentidadSesion.Usuario) then
+          FLotePendienteIA := Lote
+        else
+          Result := 'El ámbito o los permisos han cambiado. Cancelado.';
+      end
+      else
+        Result := 'Elige una empresa y comprueba los permisos de consulta ' +
+          'y exportación de Artículos.';
+    end
+    else if ((AOrden = 'buscar_menu') or (AOrden = 'abrir_menu')) and
+      (Application.ModalLevel = 0) then
+      Result := OperarMenuIa(jvMnMenuPrin.Items, PermitirMenuIA,
+        AOrden, AArgs)
+    else if ((AOrden = 'ver_consultoria') or
+      (AOrden = 'rotulo_consultoria') or (AOrden = 'nueva_promocion'))
+      and (Application.ModalLevel = 0) then
+    begin
+      Repo := TRepositorioPaginas.Create(ConexionPrincipal, Permisos,
+        IdentidadSesion.Usuario);
+      try
+        Result := OperarConsultoriaIa(Self, Repo, AOrden, AArgs);
+      finally
+        Repo.Free;
+      end;
+    end
+    else
+      Result := OperarVentanaIa(Ventana, AOrden, AArgs);
+    RegistroLog.RegistrarInformacion(Format('Asistente %s · %s',
+      [IdentidadSesion.Usuario, AOrden]));
+  end;
+end;
+
+function TfrmMtoPrincipal.PerfilAsistente: string;
+begin
+  Result := 'ViraCash/IA/' + THashSHA2.GetHashString(
+    LowerCase(ExpandFileName(FRutaIniSesion)) + '|' +
+    IdentidadSesion.Usuario);
+end;
+
+function TfrmMtoPrincipal.AmbitoAsistente: string;
+var
+  Lugar: TUbicacionSesion;
+begin
+  Lugar := ContextoSesion.Ubicacion;
+  Result := THashSHA2.GetHashString(string.Join(#0, [
+    PerfilAsistente, ConexionPrincipal.Server,
+    IntToStr(ConexionPrincipal.Port), ConexionPrincipal.Database,
+    IdentidadSesion.Grupo, Lugar.Empresa, Lugar.Almacen, Lugar.Caja]));
+end;
+
+function TfrmMtoPrincipal.PermitirMenuIA(AItem: TMenuItem;
+  AVigencia: Boolean): Boolean;
+begin
+  // El trabajador solo abre pantallas registradas. Quedan fuera las
+  // acciones directas del menú, el terminal de venta y la sesión.
+  Result := (AItem <> mnuVerAsistenteAI) and (not EsPuestoIA or
+    ((FComposicion.RegistroPantallas.CallRegistrado(AItem) <> '') and
+    (AItem <> mnuMenuCaja) and (AItem <> mnuValeCarnetCaja) and
+    (AItem <> mnuEjecutarScript) and (AItem <> mnuUsuarios) and
+    (AItem <> mnuPermisos) and (AItem <> mnuPermisosTabla) and
+    (AItem <> mnuCajaParam))) and
+    PuedeAbrirMenu(AItem, AVigencia);
+end;
+
+procedure TfrmMtoPrincipal.ConfigurarIA(Sender: TObject);
+begin
+  if EditarAjustesIA(Self, PerfilAsistente, IdentidadSesion.Usuario) then
+    IniciarAsistente('', '', True);
+end;
+
+procedure TfrmMtoPrincipal.IniciarAsistente(const AClave, AAmbito: string;
+  AReinicio: Boolean);
+var
+  Ruta: string;
+  Inicio: TInicioPuestoIA;
+  Datos: TArray<string>;
+begin
+  FreeAndNil(FAsistente);
+  FAmbitoIA := '';
+  FLotePendienteIA := Default(TCatalogoIA);
+  Ruta := ExtractFilePath(ParamStr(0)) + 'ViraCashIA.exe';
+  if EsPuestoIA then
+  begin
+    if (AAmbito <> AmbitoAsistente) or not ModoIAActivo(PerfilAsistente)
+      or not AislarIA(PerfilAsistente) then
+      ExitProcess(3);
+    FAmbitoIA := AAmbito;
+    FAsistente := TCanalAsistente.CrearServidor(OperarTarifaAsistente,
+      OperarVentanaAsistente);
+  end
+  else if FileExists(Ruta) and not Application.Terminated then
+  try
+    if ModoIAActivo(PerfilAsistente) then
+    begin
+      if AislarIA(PerfilAsistente) then
+      begin
+        Inicio.Usuario := IdentidadSesion.Usuario;
+        Inicio.Ambito := AmbitoAsistente;
+        Datos := [AClave];
+        if not AReinicio or Vcl.Dialogs.InputQuery(
+          'Conectar la segunda instancia',
+          [#1'Contraseña de ViraCash para ' + Inicio.Usuario], Datos) then
+        begin
+          FAmbitoIA := Inicio.Ambito;
+          Inicio.Clave := Datos[0];
+          FAsistente := TCanalAsistente.CrearAislado(Ruta,
+            PerfilAsistente, FRutaIniSesion, Inicio);
+        end;
+      end
+      else
+        FAsistente := TCanalAsistente.Create(Ruta, OperarTarifaAsistente,
+          OperarVentanaAsistente, PerfilAsistente);
+    end;
+  except
+    on E: Exception do
+    begin
+      RegistroLog.RegistrarAviso('Arranque del asistente: ' + E.Message);
+      if AReinicio then
+        ShowMessage_fza('No se pudo iniciar el asistente. ' +
+          'Consulta el registro de ViraCash.');
+    end;
+  end;
+end;
+
 procedure TfrmMtoPrincipal.IniciarProcesosSegundoPlano;
 begin
-  FComposicion.IniciarProcesosSegundoPlano;
+  if not EsPuestoIA then
+    FComposicion.IniciarProcesosSegundoPlano;
   FreeAndNil(FIndicadoresColas);
   FIndicadoresColas := TIndicadoresColasVcl.Create(
     Self, JvStatusBar1,
@@ -1163,7 +1417,8 @@ procedure TfrmMtoPrincipal.CargarServiciosAplicacion(
 begin
   CrearParametrosSesion(AResultadoLicencia);
   CrearServiciosSesion;
-  ComprobarConfiguracionFiscal;
+  if not EsPuestoIA then
+    ComprobarConfiguracionFiscal;
   CargarDatosArranque;
 end;
 
@@ -1191,16 +1446,24 @@ end;
 
 procedure TfrmMtoPrincipal.FinalizarArranqueAplicacion;
 begin
-  LimpiarEjecutablesAnteriores(ExpandFileName(ParamStr(0)));
-  RegistrarInicioAplicacion;
-  FPresentacionInicio.CerrarSplash(1000);
-  if not ComprobarUbicacionSesionArranque then
-    Exit;
-  MostrarAvisoCaducidadCertificados(ConexionPrincipal, RegistroLog);
-  MostrarAvisoCaducidadesLotes;
-  ComprobarIntegridadEjecutables;
-  RevisarScriptsPendientesActualizacion;
-  FComposicion.FinalizarArranqueFiscal;
+  if EsPuestoIA then
+  begin
+    if not ComprobarUbicacionSesionArranque then
+      ExitProcess(4);
+  end
+  else
+  begin
+    LimpiarEjecutablesAnteriores(ExpandFileName(ParamStr(0)));
+    RegistrarInicioAplicacion;
+    FPresentacionInicio.CerrarSplash(1000);
+    if not ComprobarUbicacionSesionArranque then
+      Exit;
+    MostrarAvisoCaducidadCertificados(ConexionPrincipal, RegistroLog);
+    MostrarAvisoCaducidadesLotes;
+    ComprobarIntegridadEjecutables;
+    RevisarScriptsPendientesActualizacion;
+    FComposicion.FinalizarArranqueFiscal;
+  end;
 end;
 
 procedure TfrmMtoPrincipal.FormResize(Sender: TObject);
@@ -2142,6 +2405,7 @@ end;
 
 destructor TfrmMtoPrincipal.Destroy;
 begin
+  FreeAndNil(FAsistente);
   Application.UnhookMainWindow(AtenderMensajeVentanaAplicacion);
   if Assigned(FInyeccionConfiguracion) then
     FInyeccionConfiguracion.RetirarFabricas;
@@ -2280,6 +2544,7 @@ begin
     RemoveProp(Handle, PChar(FMarcaSesion));
     FMarcaSesion := '';
   end;
+  FreeAndNil(FAsistente);
   // Señalar a las tareas de segundo plano que la app se esta cerrando, ANTES
   // de empezar a liberar formularios y conexiones. Asi no arrancan trabajo
   // nuevo ni tocan formularios en destruccion
@@ -2296,8 +2561,11 @@ begin
   DetenerLoteImpresionFacturasAlCerrar;
   if Assigned(FComposicion) then
   begin
-    FComposicion.RegistrarCierreFiscal;
-    FComposicion.DetenerProcesosSegundoPlano;
+    if not EsPuestoIA then
+    begin
+      FComposicion.RegistrarCierreFiscal;
+      FComposicion.DetenerProcesosSegundoPlano;
+    end;
   end;
   // Las ventas flotantes conservan referencias a servicios de la sesion.
   // Deben destruirse antes de liberar la composicion que los proporciona.
@@ -2658,7 +2926,7 @@ begin
     PublicarCierreConOrigen(ocErrorInicio);
   if not FException then
   begin
-    if not SameFileName(FRutaIniSesion, GetUserFolder +
+    if not EsPuestoIA and not SameFileName(FRutaIniSesion, GetUserFolder +
       ChangeFileExt(ExtractFileName(ParamStr(0)), '.ini')) then
     begin
       FMarcaSesion := MarcaSesionViraCash(ParamStr(0), GetUserFolder);
@@ -2671,7 +2939,7 @@ begin
     // Con la ventana ya creada: fondo del skin en la barra y submenus.
     FPainterMenu.AplicarFondo(jvMnMenuPrin);
     // Una vez por sesión, en segundo plano: la firma EV del ejecutable.
-    if not FFirmaComprobada then
+    if not EsPuestoIA and not FFirmaComprobada then
     begin
       FFirmaComprobada := True;
       ComprobarFirmaEjecutableAlArrancar(RegistroLog);
@@ -3131,6 +3399,15 @@ begin
   begin
     ActualizarPermisosAplicacion(Permisos);
     IdentidadVigente := ContextoSesion.Identidad;
+    if Assigned(FAsistente) and (FAmbitoIA <> '') and
+      (FAmbitoIA <> AmbitoAsistente) then
+    begin
+      if EsPuestoIA then
+        Application.Terminate
+      else
+        FreeAndNil(FAsistente);
+      RegistroLog.RegistrarAviso('Cambio de sesión. Puesto IA detenido.');
+    end;
     if Permisos.Disponible and
       ((IdentidadVigente.Grupo <> FIdentidadBarra.Grupo) or
        (IdentidadVigente.GrupoRaiz <> FIdentidadBarra.GrupoRaiz)) then
@@ -3230,6 +3507,29 @@ end;
 procedure TfrmMtoPrincipal.AbrirUrlAyuda(const ATitulo, AUrl: string);
 begin
   MostrarAyudaWeb(Self, StripHotkey(ATitulo), AUrl);
+end;
+
+procedure TfrmMtoPrincipal.mnuVerAsistenteAIClick(Sender: TObject);
+begin
+  inherited;
+  if not (EsPuestoIA or FSesionBloqueada or FCierreEnCurso or
+    Application.Terminated) and PuedeAbrirMenu(mnuVerAsistenteAI) then
+  begin
+    if not ModoIAActivo(PerfilAsistente) then
+      ShowMessage_fza('Activa el modo IA en Otros > ' +
+        'Parámetros del entorno > Asistente IA.')
+    else if not Assigned(FAsistente) or not FAsistente.Mostrar then
+    begin
+      if not FileExists(ExtractFilePath(ParamStr(0)) + 'ViraCashIA.exe') then
+        ShowMessage_fza('Falta ViraCashIA.exe en la carpeta de ViraCash.')
+      else
+      begin
+        IniciarAsistente('', '', True);
+        if Assigned(FAsistente) and not FAsistente.Mostrar then
+          ShowMessage_fza('No se pudo abrir la ventana del asistente.');
+      end;
+    end;
+  end;
 end;
 
 procedure TfrmMtoPrincipal.mnuAcercadeClick(Sender: TObject);
@@ -3644,6 +3944,7 @@ end;
 procedure TfrmMtoPrincipal.mnuBloquearSesionClick(Sender: TObject);
 var
   Dialogo: TfrmModalBloqueoSesion;
+  ClaveIA: string;
   I: Integer;
 begin
   if FSesionBloqueada or FCierreEnCurso then
@@ -3673,8 +3974,11 @@ begin
         FFabricaConexiones.Conectar(Conexion);
         Result := CrearAplicacionLogon(Repositorio).Autenticar(
           IdentidadSesion.Usuario, Clave);
+        if Result.Estado = ealAutenticado then
+          ClaveIA := Clave;
       end);
     ExigirClaveAlEntrar(FRutaIniSesion, True);
+    FreeAndNil(FAsistente);
     FSesionBloqueada := True;
     try
       repeat
@@ -3682,6 +3986,8 @@ begin
           mrOk:
           begin
             ExigirClaveAlEntrar(FRutaIniSesion, False);
+            IniciarAsistente(ClaveIA, '');
+            ClaveIA := '';
             Break;
           end;
           mrClose:
@@ -3744,7 +4050,7 @@ end;
 procedure TfrmMtoPrincipal.mnuParmetrosdeEntornoClick(Sender: TObject);
 begin
   inherited;
-  FInyeccionConfiguracion.MostrarParametrosAplicacion;
+  FInyeccionConfiguracion.MostrarParametrosAplicacion(ConfigurarIA);
   AplicarInterruptorRecogidas;
 end;
 

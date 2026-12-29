@@ -67,6 +67,7 @@ type
     lblPrioridad: TLabel;
     btnGuardar: TcxButton;
     btnChangeId: TcxButton;
+    btnAsistenteIA: TcxButton;
     procedure cxButtonEdit1PropertiesButtonClick(Sender: TObject;
                                                  AButtonIndex: Integer);
     procedure edtBusquedaKeyDown(Sender: TObject; var Key: Word;

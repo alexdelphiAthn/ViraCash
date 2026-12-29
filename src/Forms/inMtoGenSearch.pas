@@ -241,26 +241,51 @@ begin
   //AbrirPerfiles(tsPerfil.TabVisible);
 end;
 
+// Para bases anteriores al catálogo de títulos de clientes (FZ-ISSUE-2858).
+function TituloClientePorDefecto(const ACampo: string): string;
+begin
+  Result := '';
+  if SameText(ACampo, 'RESULTADO_VERIFICACION_NIF_CLI') then
+    Result := 'Verificación del NIF'
+  else if SameText(ACampo, 'INSTANTE_VERIFICACION_NIF_CLI') then
+    Result := 'Fecha de verificación del NIF'
+  else if SameText(ACampo, 'ESVARIOS_CLI') then
+    Result := 'Cliente de varios'
+  else if SameText(ACampo, 'CODIGO_VENDEDOR_CLI') then
+    Result := 'Código de vendedor'
+  else if SameText(ACampo, 'TIPO_IDENTIFICACION_CLI') then
+    Result := 'Tipo de identificación'
+  else if SameText(ACampo, 'RETENCION_AGRARIA_CLI') then
+    Result := 'Retención agraria (%)';
+end;
+
 procedure TfrmMtoSearch.AplicarTitulosConfiguracionCampos;
 var
   Columna: TcxGridDBColumn;
   i: Integer;
-  Tabla: string;
-  Titulo: string;
+  Tabla, Campo, Titulo: string;
+  HayConfiguracion: Boolean;
 begin
-  if Assigned(ConfiguracionCampos) and
-     ConfiguracionCampos.Cargada then
-  begin
+  HayConfiguracion := Assigned(ConfiguracionCampos) and
+    ConfiguracionCampos.Cargada;
+  if HayConfiguracion then
     Tabla := NombreTablaConfiguracionCampos;
-    for i := 0 to cxGrdDBTabPrin.ColumnCount - 1 do
+  for i := 0 to cxGrdDBTabPrin.ColumnCount - 1 do
+  begin
+    Columna := cxGrdDBTabPrin.Columns[i] as TcxGridDBColumn;
+    Campo := Columna.DataBinding.FieldName;
+    Titulo := '';
+    if HayConfiguracion then
+      Titulo := ConfiguracionCampos.ObtenerTitulo(Campo, Tabla);
+    if (Trim(Titulo) = '') or SameText(Trim(Titulo), Campo) then
     begin
-      Columna := cxGrdDBTabPrin.Columns[i] as TcxGridDBColumn;
-      Titulo := ConfiguracionCampos.ObtenerTitulo(
-        Columna.DataBinding.FieldName,
-        Tabla);
-      if Titulo <> '' then
-        Columna.Caption := Titulo;
+      Titulo := '';
+      if SameText(Trim(Columna.Caption), Campo) or
+         (Trim(Columna.Caption) = '') then
+        Titulo := TituloClientePorDefecto(Campo);
     end;
+    if Titulo <> '' then
+      Columna.Caption := Titulo;
   end;
 end;
 

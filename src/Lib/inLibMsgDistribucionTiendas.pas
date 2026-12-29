@@ -74,6 +74,16 @@ resourcestring
   STextoFilaPorRepartirDistribucion = 'Por repartir del documento';
   SAvisoDistribucionSinUnidades =
     'El origen fijado no tiene esa talla: se han asignado %s.';
+  SAvisoDistribucionLimiteDocumento =
+    'El documento no tiene más unidades disponibles de esa variante. ' +
+    'Se han asignado %s.';
+  SErrorDistribucionSuperaDocumento =
+    'El reparto de %s en el almacén %s supera las unidades del ' +
+    'documento de trabajo.';
+  SAvisoDistribucionAjusteDocumento =
+    'El reparto pendiente superaba las unidades del documento o las ' +
+    'existencias en origen. Se han retirado %s unidades. Revise el ' +
+    'reparto y guárdelo.';
   SAvisoDistribucionLimiteRecepcion =
     'El albarán no tiene más unidades disponibles de esa talla. ' +
     'Se han asignado %s.';

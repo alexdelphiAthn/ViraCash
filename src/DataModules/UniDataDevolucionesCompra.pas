@@ -104,6 +104,8 @@ type
     procedure ValidarAltaLinea(DataSet: TDataSet);
     procedure IniciarBorradoLinea(DataSet: TDataSet);
     function LineaTieneCeldasPivote(DataSet: TDataSet): Boolean;
+  protected
+    procedure DespuesConfirmarGuardadoDocumento(ADatos: TDataSet); override;
   public
     destructor Destroy; override;
     procedure ValidarCabeceraDevolucion;
@@ -219,6 +221,15 @@ const
     'GROUP BY L.SERIE_DEVC_DEVCLIN, L.NUMERO_DEVC_DEVCLIN) R ' +
     'ON R.SERIE_DEVC_DEVCLIN = D.SERIE_DEVC ' +
     'AND R.NUMERO_DEVC_DEVCLIN = D.NUMERO_DEVC';
+
+procedure TdmDevolucionesCompra.DespuesConfirmarGuardadoDocumento(
+  ADatos: TDataSet);
+begin
+  inherited;
+  if (ADatos = unqryDevolucionesCompraLineas) and
+     not FDesempaquetandoAtributos then
+    AnotarGuardadoInmediatoLinea;
+end;
 
 procedure TdmDevolucionesCompra.DataModuleCreate(Sender: TObject);
 begin
@@ -793,6 +804,7 @@ begin
     begin
       ConexionEscritura.Commit;
       FTransaccionLineaPropia := False;
+      AnotarGuardadoInmediatoLinea;
       SolicitarProcesadoPrestaShop;
     end;
   end;

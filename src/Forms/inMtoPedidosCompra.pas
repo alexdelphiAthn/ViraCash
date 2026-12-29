@@ -2623,9 +2623,9 @@ procedure TfrmMtoPedidosCompra.AvisarCantidadRecepcionLimitada(
 var
   Pendiente: string;
 begin
-  Pendiente := FormatFloat('0.###', APendiente);
+  Pendiente := FormatFloat('0.######', APendiente);
   ShowMessageDiferido_fza(Format(SAvisoARecibirSuperaPendiente,
-    [FormatFloat('0.###', ASolicitada), Pendiente, Pendiente]));
+    [FormatFloat('0.######', ASolicitada), Pendiente, Pendiente]));
 end;
 
 procedure TfrmMtoPedidosCompra.AvisarPedidoInferiorRecibido(

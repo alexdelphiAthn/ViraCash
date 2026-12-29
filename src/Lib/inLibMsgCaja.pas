@@ -38,7 +38,6 @@ resourcestring
   SErrorArqueoPendientesAnteriores =
     'Puede consultar este período, pero quedan operaciones anteriores ' +
     'sin cerrar. Amplíe la fecha de inicio y pulse Recalcular antes de cerrar.';
-  SCaptionMenosUnidad = 'Menos/ud.';
   SCaptionViajeHojaRuta = 'Viaje';
   SCaptionAlbaranHojaRuta = 'Albarán de entrega';
   SErrorSeleccionViajeHojaRuta =
@@ -389,7 +388,7 @@ resourcestring
   SErrorOperacionCajaExportarNoSeleccionada =
     'No hay ninguna operación seleccionada para exportar.';
   SErrorSkuVentaCajaNoExiste =
-    'El SKU "%s" no existe en fza_articulos_skus. No se puede vender.';
+    'La variante "%s" no existe. Revise las opciones del artículo.';
   SErrorSkuVentaCajaNoActivo =
     'El SKU "%s" no está activo. No se puede vender.';
   SPreguntaAceptarLecturaSinStockCaja =
@@ -1029,6 +1028,11 @@ resourcestring
   STituloApartadoCaja = 'Apartar prendas';
   SNombreContactoApartadoCaja = 'Nombre de quien aparta';
   STelefonoContactoApartadoCaja = 'Teléfono';
+  SPreguntaRecogidaParcial =
+    'Faltan %m. Las prendas que no se cubran con este pago seguirán ' +
+    'apartadas. ¿Confirmar la entrega parcial?';
+  SPreguntaApartadoSinTelefono =
+    'Falta el teléfono. ¿Guardar el apartado sin teléfono?';
   SErrorNombreContactoApartadoCaja =
     'Indique el nombre de quien aparta las prendas.';
   SErrorApartadoCajaSinEntrega =

@@ -62,6 +62,8 @@ type
     TipoOperacion: string;
     Importe: Currency;
     DescripcionArticulo: string;
+    CodigoUnidad: string;
+    PendienteApartado: Currency;
   end;
 
   TDevolucionEconomicaTicketCaja = record

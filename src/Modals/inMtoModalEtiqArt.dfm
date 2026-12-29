@@ -269,7 +269,7 @@
           Left = 210.000000000000000000
           Top = 4.000000000000000000
           Width = 180.000000000000000000
-          Height = 18.000000000000000000
+          Height = 20.000000000000000000
           DataField = 'REF_PROVEEDOR'
           DataSet = dmArticulos.fxdsEtiquetasArt
           DataSetName = 'EtiquetasArt'
@@ -346,8 +346,8 @@
           AllowVectorExport = True
           Left = 169.173160000000000000
           Top = 63.574830000000000000
-          Width = 32.000000000000000000
-          Height = 40.000000000000000000
+          Width = 96.000000000000000000
+          Height = 21.000000000000000000
           ContentScaleOptions.Constraints.MaxIterationValue = 0
           ContentScaleOptions.Constraints.MinIterationValue = 0
           DataField = 'ATR_PESTANA'
@@ -368,10 +368,10 @@
         end
         object EtiqTalla: TfrxMemoView
           AllowVectorExport = True
-          Left = 203.173160000000000000
-          Top = 63.574830000000000000
-          Width = 62.102350000000000000
-          Height = 40.000000000000000000
+          Left = 169.173160000000000000
+          Top = 86.574830000000000000
+          Width = 96.000000000000000000
+          Height = 21.000000000000000000
           ContentScaleOptions.Constraints.MaxIterationValue = 0
           ContentScaleOptions.Constraints.MinIterationValue = 0
           DataField = 'ATR_TAL'
@@ -412,9 +412,9 @@
         object EtiqCodArt: TfrxMemoView
           AllowVectorExport = True
           Left = 218.779530000000000000
-          Top = 118.913420000000000000
+          Top = 116.000000000000000000
           Width = 175.000000000000000000
-          Height = 18.000000000000000000
+          Height = 22.000000000000000000
           ContentScaleOptions.Constraints.MaxIterationValue = 0
           ContentScaleOptions.Constraints.MinIterationValue = 0
           DataField = 'CODIGO_ART_ART'
@@ -770,7 +770,7 @@
           Left = 210.000000000000000000
           Top = 4.000000000000000000
           Width = 180.000000000000000000
-          Height = 18.000000000000000000
+          Height = 20.000000000000000000
           DataField = 'REF_PROVEEDOR'
           DataSet = dmArticulos.fxdsEtiquetasArt
           DataSetName = 'EtiquetasArt'
@@ -847,8 +847,8 @@
           AllowVectorExport = True
           Left = 169.173160000000000000
           Top = 63.574830000000000000
-          Width = 32.000000000000000000
-          Height = 40.000000000000000000
+          Width = 96.000000000000000000
+          Height = 21.000000000000000000
           ContentScaleOptions.Constraints.MaxIterationValue = 0
           ContentScaleOptions.Constraints.MinIterationValue = 0
           DataField = 'ATR_PESTANA'
@@ -869,10 +869,10 @@
         end
         object EtiqTalla: TfrxMemoView
           AllowVectorExport = True
-          Left = 203.173160000000000000
-          Top = 63.574830000000000000
-          Width = 62.102350000000000000
-          Height = 40.000000000000000000
+          Left = 169.173160000000000000
+          Top = 86.574830000000000000
+          Width = 96.000000000000000000
+          Height = 21.000000000000000000
           ContentScaleOptions.Constraints.MaxIterationValue = 0
           ContentScaleOptions.Constraints.MinIterationValue = 0
           DataField = 'ATR_TAL'
@@ -913,9 +913,9 @@
         object EtiqCodArt: TfrxMemoView
           AllowVectorExport = True
           Left = 218.779530000000000000
-          Top = 118.913420000000000000
+          Top = 116.000000000000000000
           Width = 175.000000000000000000
-          Height = 18.000000000000000000
+          Height = 22.000000000000000000
           ContentScaleOptions.Constraints.MaxIterationValue = 0
           ContentScaleOptions.Constraints.MinIterationValue = 0
           DataField = 'CODIGO_ART_ART'

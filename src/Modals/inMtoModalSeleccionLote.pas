@@ -408,6 +408,7 @@ begin
   colCantidad := CrearColumna(SCaptionColumnaCantidadLote, TcxFloatValueType,
                               ANCHO_CANTIDAD);
   colCantidad.PropertiesClass := TcxCurrencyEditProperties;
+  TcxCurrencyEditProperties(colCantidad.Properties).DecimalPlaces := 3;
   TcxCurrencyEditProperties(colCantidad.Properties).DisplayFormat :=
     FORMATO_CANTIDAD;
   TcxCurrencyEditProperties(colCantidad.Properties).EditFormat :=
@@ -660,19 +661,22 @@ begin
 end;
 
 procedure TfrmModalSeleccionLote.ActualizarPie(Sender: TObject);
+var
+  dElegida: Double;
+  sFormato: string;
 begin
   if Assigned(lblPie) then
   begin
-    // FZ-ISSUE-1064: «Elegido: 12 de 1» confundía; se dice qué pasará.
-    if (FParametros.Cantidad > 0) and
-       (CantidadElegida > FParametros.Cantidad) then
-      lblPie.Caption := Format(SPieSeleccionLoteMas,
-        [TextoCantidad(CantidadElegida),
-         TextoCantidad(FParametros.Cantidad)])
-    else
-      lblPie.Caption := Format(SPieSeleccionLote,
-        [TextoCantidad(CantidadElegida),
-         TextoCantidad(FParametros.Cantidad)]);
+    dElegida := CantidadElegida;
+    sFormato := SPieSeleccionLote;
+    if (FParametros.Cantidad > 0) and (dElegida > 0) and
+       not FParametros.EsDevolucion and not RequiereEleccionManual(FLotes) and
+       ((dElegida > FParametros.Cantidad + 0.000001) or
+        (FParametros.PermitirReducirCantidad and
+         (dElegida < FParametros.Cantidad - 0.000001))) then
+      sFormato := SPieSeleccionLoteMas;
+    lblPie.Caption := Format(sFormato,
+      [TextoCantidad(dElegida), TextoCantidad(FParametros.Cantidad)]);
   end;
 end;
 

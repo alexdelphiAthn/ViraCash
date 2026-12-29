@@ -5,6 +5,7 @@ param(
   [string]$Plataforma = 'Ambas',
   [string]$CarpetaSalida = '',
   [switch]$BuildQA,
+  [switch]$ConAsistente,
   [switch]$SoloValidar,
   [switch]$SinHuella
 )
@@ -291,6 +292,10 @@ foreach ($destino in $plataformas) {
       throw "El ejecutable $destino no contiene el sello QA $versionQA."
     }
     Write-Output "Sello comprobado en el ejecutable $destino."
+  }
+  if ($ConAsistente) {
+    & (Join-Path $PSScriptRoot 'compilar_asistente.ps1') `
+      -CarpetaSalida $salidaExe -Plataforma $destino
   }
   Write-Output "Compilación correcta: $Configuracion $destino."
 }

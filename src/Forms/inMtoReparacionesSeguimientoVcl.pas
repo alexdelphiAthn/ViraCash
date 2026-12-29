@@ -46,6 +46,7 @@ type
     FComentario: TcxMemo;
     FParametros: IParametrosAplicacion;
     FReparacion: Int64;
+    FReferencia: string;
     FCarpetaCargada: string;
     FLista: TcxListBox;
     FImagen: TImage;
@@ -74,7 +75,8 @@ type
       ADatos: TDatosPantallaReparaciones;
       const AEnlaces: TEnlacesReparaciones); override;
     procedure Configurar(const AParametros: IParametrosAplicacion);
-    procedure MostrarReparacion(AReparacion: Int64);
+    procedure MostrarReparacion(AReparacion: Int64;
+      const AReferencia: string);
   end;
 
 implementation
@@ -238,7 +240,7 @@ procedure TPanelFotosReparacion.Configurar(
 begin
   FParametros := AParametros;
   if FReparacion > 0 then
-    MostrarReparacion(FReparacion);
+    MostrarReparacion(FReparacion, FReferencia);
 end;
 
 function TPanelFotosReparacion.RutaReparacion(
@@ -278,7 +280,7 @@ end;
 
 procedure TPanelFotosReparacion.MostrarAvisoAnterior;
 var
-  sRuta: string;
+  sRuta, Texto: string;
 begin
   sRuta := '';
   if (FCarpetaCargada <> '') and
@@ -289,9 +291,12 @@ begin
       sRuta := '';
   end;
   if sRuta <> '' then
-    FRotulo.Caption := Format(SFotosSinAsignar, [FReparacion])
+    Texto := SFotosSinAsignar
   else
-    FRotulo.Caption := Format(SFotosInstrucciones, [FReparacion]);
+    Texto := SFotosInstrucciones;
+  // Los catálogos anteriores usan %d para el identificador interno.
+  FRotulo.Caption := Format(StringReplace(Texto,
+    '%d', '%s', [rfReplaceAll]), [FReferencia]);
   FRutaAnterior.Text := sRuta;
   FRutaAnterior.Hint := sRuta;
   FRutaAnterior.Visible := sRuta <> '';
@@ -312,11 +317,14 @@ begin
     raise EArgumentException.Create(SInfoSinReparacion);
 end;
 
-procedure TPanelFotosReparacion.MostrarReparacion(AReparacion: Int64);
+procedure TPanelFotosReparacion.MostrarReparacion(AReparacion: Int64;
+  const AReferencia: string);
 begin
-  if (AReparacion <> FReparacion) or (Carpeta <> FCarpetaCargada) then
+  if (AReparacion <> FReparacion) or (AReferencia <> FReferencia) or
+    (Carpeta <> FCarpetaCargada) then
   begin
     FReparacion := AReparacion;
+    FReferencia := AReferencia;
     RefrescarFotos;
   end;
 end;

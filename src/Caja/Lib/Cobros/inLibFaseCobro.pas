@@ -1205,7 +1205,7 @@ begin
       TotalCobrado := FImporteEntregado + FImporteDejarCuenta;
       if (TotalCobrado = 0) and (FImporteTotalPagar > 0) then
         Result := TResultadoValidacion.Error(SErrorPagoNoIndicado)
-      else if (FImportePendiente > 0.01) and
+      else if (FImportePendiente > 0) and
               (FImporteDejarCuenta = 0) then
         Result := TResultadoValidacion.Advertencia(
           Format(SAdvertenciaCobroIncompleto, [FImportePendiente]))

@@ -354,6 +354,14 @@ begin
       FTicket.Alinear(alDerecha);
       FTicket.EscribirLinea(
         FormatFloat('#,##0.00', oEntregas[i].Importe) + ' €');
+      if oEntregas[i].PendienteApartado > 0 then
+      begin
+        FTicket.Alinear(alIzquierda);
+        FTicket.EscribirLinea(STicketPendienteRecoger);
+        FTicket.EscribirLinea(oEntregas[i].CodigoUnidad);
+        FTicket.TextoColumnas(STicketFaltaPorPagar,
+          FormatFloat('#,##0.00', oEntregas[i].PendienteApartado) + ' €');
+      end;
       FTicket.Alinear(alIzquierda);
     end;
     FTicket.SaltarLineas(1);

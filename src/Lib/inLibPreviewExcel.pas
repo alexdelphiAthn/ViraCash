@@ -17,9 +17,13 @@ unit inLibPreviewExcel;
 interface
 
 uses
-  System.Classes, Vcl.Forms, dxSpreadSheet;
+  System.Classes, Vcl.Forms, dxSpreadSheet, cxGridCustomTableView;
 
 type
+  // Referencia calculada de una celda vacía, con su formato nativo.
+  TReferenciaExcel = function(ARegistro: TcxCustomGridRecord;
+    const ACampo: string; out AValor: Double): Boolean of object;
+
   IAutorizacionExcelMto = interface
     ['{9E90F8E8-A21D-4F24-A1A3-B2E572BC9609}']
     function PuedeExportar: Boolean;

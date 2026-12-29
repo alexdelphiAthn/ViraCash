@@ -202,6 +202,8 @@ type
     procedure VincularDatos;
     procedure DesvincularDatos;
     procedure ActualizarFormatoValor;
+    procedure SeleccionarValor(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
     function  PuedeAplicarTarifa: Boolean;
     function ComprobarPeriodosParaAplicar: Boolean;
     function  PuedeImportarExcel: Boolean;
@@ -280,6 +282,7 @@ type
     procedure MostrarPeriodos(AVisible: Boolean);
   public
     dmmTarifasCambios: TdmTarifasCambios;
+    function OperarSeleccionAsistente(APorcentaje: Double): string;
     property AlmacenesStock: string read FAlmacenesStock;
     function PasarPropuestaSesion(const Plan: TPlanVenta;
       const Articulos: TArticulosVenta; Aplicar: Boolean): Boolean;
@@ -306,7 +309,8 @@ uses
   UniDataPropuestaSesionVenta,
   inLibPersonalizarExcel, inLibFamiliasArbolVcl,
   dxSpreadSheet,
-  inLibMensajesVcl, inLibShowMto, inLibHojaCalculoDevEx, inMtoPreviewExcel,
+  inLibPuestoIA, inLibMensajesVcl, inLibShowMto,
+  inLibHojaCalculoDevEx, inMtoPreviewExcel,
   inMtoModalCargarSesionTarifa, inLibMsgArticulos, inLibMsgFacturas,
   inLibTraducciones, UniDataConfiguracionPantalla,
   inLibArticulosResolverIntf, inLibArticulosValidadorIntf, Vcl.StdCtrls,
@@ -612,12 +616,16 @@ begin
     Fila0);
   curValor := TcxDBCurrencyEdit.Create(Self);
   ColocarCampo(pnlParametros, @SCaptionCambioValor, curValor, 3, Fila0);
-  curValor.Properties.UseDisplayFormatWhenEditing := True;
+  curValor.Properties.UseDisplayFormatWhenEditing := False;
+  curValor.Properties.EditFormat := '0.00';
+  curValor.OnMouseUp := SeleccionarValor;
   // Fila 1: redondeo del precio resultante.
   curRedondeo := TcxDBCurrencyEdit.Create(Self);
+  curRedondeo.OnMouseUp := SeleccionarValor;
   ColocarCampo(pnlParametros, @SCaptionCambioRedondeo, curRedondeo, 0, Fila1,
     Esc(110));
   curMenos := TcxDBCurrencyEdit.Create(Self);
+  curMenos.OnMouseUp := SeleccionarValor;
   ColocarCampo(pnlParametros, @SCaptionCambioMenos, curMenos, 1, Fila1,
     Esc(110));
   chkRedondear := TcxDBCheckBox.Create(Self);
@@ -1897,6 +1905,15 @@ begin
   end;
 end;
 
+procedure TfrmMtoTarifasCambios.SeleccionarValor(Sender: TObject;
+  Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+begin
+  if (Button = mbLeft) and (Sender is TcxDBCurrencyEdit) and
+     (TcxDBCurrencyEdit(Sender).SelLength = 0) and
+     not TcxDBCurrencyEdit(Sender).ModifiedAfterEnter then
+    TcxDBCurrencyEdit(Sender).SelectAll;
+end;
+
 procedure TfrmMtoTarifasCambios.ActualizarFormatoValor;
 var
   sTipoAplicacion: string;
@@ -1910,17 +1927,10 @@ begin
       sTipoAplicacion :=
         dsTablaG.DataSet.FieldByName('TIPO_APLICACION_TARC').AsString;
     if SameText(sTipoAplicacion, 'INCREMENTO_PORCENTUAL') then
-    begin
-      curValor.Properties.DisplayFormat := '0.00 %';
-      curValor.Properties.EditFormat := '0.00 %';
-    end
+      curValor.Properties.DisplayFormat := '0.00 %'
     else
-    begin
       curValor.Properties.DisplayFormat :=
         ',0.00 ' + #8364 + ';-,0.00 ' + #8364;
-      curValor.Properties.EditFormat :=
-        ',0.00 ' + #8364 + ';-,0.00 ' + #8364;
-    end;
   end;
 end;
 
@@ -2848,6 +2858,75 @@ begin
     if Assigned(Registro) and Registro.IsData then
       Result := Result + [Integer(
         tvLineas.DataController.GetRecordId(Registro.RecordIndex))];
+  end;
+end;
+
+function TfrmMtoTarifasCambios.OperarSeleccionAsistente(
+  APorcentaje: Double): string;
+var
+  Ids, Actuales: TArray<Integer>;
+  Sesion: Integer;
+  Destino, Pregunta: string;
+  Cabecera: TDataSet;
+
+  function Editable: Boolean;
+  begin
+    Result := (Cabecera.State = dsBrowse) and
+      (dmmTarifasCambios.unqryLineas.State = dsBrowse) and
+      not (dmmTarifasCambios.unqryPeriodos.State in dsEditModes) and
+      not dmmTarifasCambios.SesionAplicada and
+      (Cabecera.FieldByName('CODIGO_TARC').AsInteger = Sesion) and
+      (Cabecera.FieldByName('CODIGO_TAR_DESTINO_TARC').AsString = Destino)
+      and PuedeAccionMtoVigente(apmModificar);
+  end;
+
+begin
+  Result := 'Selecciona líneas de una sesión guardada en ViraCash.';
+  if Assigned(dmmTarifasCambios) and Assigned(dsTablaG.DataSet) and
+    dsTablaG.DataSet.Active and not dsTablaG.DataSet.IsEmpty and
+    PuedeAccionMtoVigente(apmConsultar) then
+  begin
+    Cabecera := dsTablaG.DataSet;
+    Sesion := Cabecera.FieldByName('CODIGO_TARC').AsInteger;
+    Destino := Cabecera.FieldByName('CODIGO_TAR_DESTINO_TARC').AsString;
+    Ids := IdsLineasSeleccionadas;
+    if APorcentaje < 0 then
+      Result := Format('Líneas seleccionadas: %d.', [Length(Ids)])
+    else if (Length(Ids) > 0) and (APorcentaje <= 100) then
+    begin
+      if not Editable then
+        Result := 'Revisa permisos, estado y ediciones pendientes.'
+      else
+      begin
+        Pregunta := Format('Asistente de ViraCash · Sesión %d · %s' +
+          sLineBreak + '¿Fijar un descuento del %.2f %% en las %d ' +
+          'líneas seleccionadas?' + sLineBreak + 'Se sustituirán los ' +
+          'descuentos de esas líneas sin publicar la tarifa.',
+          [Sesion, Destino, APorcentaje, Length(Ids)]);
+        Result := 'Operación cancelada. No se guardaron cambios.';
+        var Aceptado: Boolean;
+        if EsPuestoIA then
+          Aceptado := ConsultarEnChatIA(Pregunta)
+        else
+          Aceptado := MessageDlg_fza(Self, Pregunta, mtConfirmation,
+            [mbYes, mbNo], 0, mbNo) = mrYes;
+        if Aceptado then
+        begin
+          Actuales := IdsLineasSeleccionadas;
+          if Editable and (Length(Ids) = Length(Actuales)) and
+            CompareMem(@Ids[0], @Actuales[0], Length(Ids) * SizeOf(Integer))
+            then
+          begin
+            dmmTarifasCambios.AplicarDescuentoLote(Ids, APorcentaje);
+            Result := Format('Descuento del %.2f %% guardado en el ' +
+              'borrador de la sesión %d (%d líneas). Tarifa sin publicar.',
+              [APorcentaje, Sesion, Length(Ids)]);
+          end
+          else
+            Result := 'La selección o los permisos han cambiado. Cancelado.';
+        end;
+      end;
+    end;
   end;
 end;
 

@@ -55,7 +55,7 @@ implementation
 uses
   System.Classes, System.SysUtils, System.Variants, System.Math, Data.DB,
   Vcl.Controls, Vcl.ExtCtrls, cxGridCustomTableView,
-  cxGridTableView, cxSpinEdit, cxMaskEdit,
+  cxGridTableView, cxSpinEdit, cxMaskEdit, cxCurrencyEdit,
   inLibMsgArticulos, inLibTipoCantidad, inLibRedondeo,
   inLibSeparadorDecimalTeclado;
 
@@ -352,6 +352,11 @@ begin
   Info := nil;
   if Assigned(FUnidades) then
     Info := FUnidades.Info(UnidadFilaEnFoco);
+  // FZ-ISSUE-2876. El editor monetario limita la entrada a dos
+  // decimales antes de validar. Ampliar solo la copia de esta fila.
+  if (Info <> nil) and (AProperties is TcxCurrencyEditProperties) and
+     (Info.Decimales > TcxCurrencyEditProperties(AProperties).DecimalPlaces) then
+    TcxCurrencyEditProperties(AProperties).DecimalPlaces := Info.Decimales;
   if (Info <> nil) and (AProperties is TcxCustomMaskEditProperties) and
      (TcxCustomMaskEditProperties(AProperties).EditMask = '') then
   begin
@@ -443,6 +448,13 @@ begin
     oFmt.FColUnidad := AColUnidad;
     oFmt.FUnidades := AUnidades;
     oFmt.FAlValidar := AAlValidar;
+  end;
+  { La unidad procede del artículo. Intro debe saltar a la siguiente
+    celda editable sin convertir una lectura del escáner en una unidad. }
+  if Assigned(AColUnidad) then
+  begin
+    AColUnidad.Options.Editing := False;
+    AColUnidad.Options.Focusing := False;
   end;
   if (AColUnidad <> nil) and not AMostrarUnidad then
   begin

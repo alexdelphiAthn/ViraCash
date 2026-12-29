@@ -417,6 +417,7 @@ uses
      UniDataAlmacenesEmpresaRepositorio,
      inLibDevExp,
      inLibCajaOpePresentacion, inLibCajaVentaOperacion, inLibLineaSku,
+     inLibGeneracionSkus,
      UniDataArticulosAtributosRepositorio,
      inLibTrazabilidad, UniDataMovimientosLote, inLibCajaParam,
      UniDataLotesRepositorio, inLibLotesPersistenciaIntf,
@@ -4082,19 +4083,27 @@ function TdmCajaOpe.GenerarSkuFinal(ArticuloBase: string): string;
 var
   i: Integer;
   ValorAttr: string;
-  SkuBuilder: string;
-  NumAttr:Integer;
+  Literal: string;
+  NumAttr: Integer;
 begin
-  NumAttr := cdsLineas.FieldByName('NUM_ATRIBUTOS_REQ_FACTURA_LINEA').AsInteger;
-  SkuBuilder := ArticuloBase;
+  NumAttr := cdsLineas.FieldByName(
+    'NUM_ATRIBUTOS_REQ_FACTURA_LINEA').AsInteger;
+  Result := ArticuloBase;
+  Literal := ArticuloBase;
   for i := 1 to NumAttr do
   begin
-    ValorAttr := cdsLineas.FieldByName('ATTR' + IntToStr(i) +
-                                                           '_VALOR').AsString;
+    ValorAttr := cdsLineas.FieldByName(
+      'ATTR' + IntToStr(i) + '_VALOR').AsString;
     if ValorAttr <> '' then
-       SkuBuilder := SkuBuilder + '/' + ValorAttr;
+    begin
+      Literal := Literal + '/' + ValorAttr;
+      Result := Result + '/' + NormalizarValorCodigoSku(ValorAttr);
+    end;
   end;
-  Result := SkuBuilder;
+  // Los catálogos anteriores pueden conservar el espacio en el código.
+  if (Result <> Literal) and
+     (Length(FAtributos.ObtenerAtributosDeSku(Literal)) > 0) then
+    Result := Literal;
 end;
 
 function TdmCajaOpe.TarifaInicialCliente(const ATarifa: string): string;
@@ -4428,6 +4437,7 @@ begin
   cdsLineas.IndexDefs.Clear;
   Add(CAMPO_LINEA_ORIGEN_DEVOLUCION, ftString, 20);
   Add(CAMPO_MAXIMO_DEVOLUCION, ftFloat);
+  Add(CAMPO_RESTO_DEVOLUCION, ftCurrency);
   Add('VIENE_DE_DEPOSITO', ftString, 1);
     Add('ORIGEN_CUENTA_DEP', ftString, 50);
     Add('SALDO_CONSULTA_DEP', ftCurrency);

@@ -44,6 +44,7 @@ type
     procedure unqryProtegidaAfterUpdateExecute(Sender: TDataSet;
       StatementTypes: TStatementTypes; Params: TDAParams);
   private
+    FDesempaquetandoAtributos: Boolean;
     FAmbito: TDocTrabajoAmbito;
     FIdAlta: Int64;
     procedure ConfigurarQueries;
@@ -64,6 +65,8 @@ type
     function ActualizarEstadoDocumentoActual(
       const AEstado: string): Boolean;
     procedure RecargarAmbitoActual;
+  protected
+    procedure DespuesConfirmarGuardadoDocumento(ADatos: TDataSet); override;
   public
     unqryLineas: TUniQuery;
     unqryCompartidos: TUniQuery;
@@ -119,6 +122,15 @@ uses
 
 procedure ForceReferenceToClass(C: TClass);
 begin
+end;
+
+procedure TdmDocumentosTrabajo.DespuesConfirmarGuardadoDocumento(
+  ADatos: TDataSet);
+begin
+  inherited;
+  if (ADatos = unqryLineas) and
+     not FDesempaquetandoAtributos then
+    AnotarGuardadoInmediatoLinea;
 end;
 
 procedure TdmDocumentosTrabajo.DataModuleCreate(Sender: TObject);
@@ -1501,8 +1513,13 @@ begin
     if PuedeEditarDocumentoActual then
     begin
       try
-        DesempaquetarAtributosLineasSku(unqryLineas, 'DTL',
-          TRepositorioArticulosAtributos.Create(unqryLineas.Connection));
+        FDesempaquetandoAtributos := True;
+        try
+          DesempaquetarAtributosLineasSku(unqryLineas, 'DTL',
+            TRepositorioArticulosAtributos.Create(unqryLineas.Connection));
+        finally
+          FDesempaquetandoAtributos := False;
+        end;
       except
         on E: EDatabaseError do
         begin

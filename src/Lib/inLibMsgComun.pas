@@ -16,6 +16,9 @@ unit inLibMsgComun;
 interface
 
 resourcestring
+  SAvisoGuardadoInmediatoLinea =
+    'Las líneas confirmadas ya están guardadas. Cancelar solo descarta ' +
+    'los cambios pendientes y no recupera las líneas eliminadas.';
   SErrorCopiarTextoPortapapeles =
     'No se pudo copiar el texto al portapapeles: %s';
   SBotonCancelarMensajeTexto = 'Cancelar';
@@ -38,6 +41,10 @@ resourcestring
     'No se puede borrar el proveedor. Se usa en sesiones de compra.';
   SFormaPagoEnSesiones =
     'La forma de pago se usa en sesiones de compra.';
+  SAvisoCambioTarifaConLineas =
+    'La tarifa anterior es «%s» y la del cliente es «%s». ' +
+    'Las líneas existentes conservan sus precios. ' +
+    'Revise los importes antes de grabar.';
   STarifaPresupuestos =
     'No se puede borrar la tarifa. Se usa en presupuestos.';
   SNombreTarifaRequerido =

@@ -130,7 +130,8 @@ procedure TfrmMtoEfectosCompra.btnRegistrarPagoClick(Sender: TObject);
 var
   frm: TfrmModalRegistrarPago;
   q: TDataSet;
-  iEfe, iRes: Integer;
+  iRes: Integer;
+  Clave: TClaveEfectoCompra;
   fPend: Double;
 begin
   inherited;
@@ -138,7 +139,9 @@ begin
      (not dmmEfectosCompra.unqryTablaG.IsEmpty) then
   begin
     q     := dmmEfectosCompra.unqryTablaG;
-    iEfe  := q.FieldByName('NUMERO_EFEC').AsInteger;
+    Clave.SerieFac := q.FieldByName('SERIE_FACC_EFEC').AsString;
+    Clave.NumeroFac := q.FieldByName('NUMERO_FACC_EFEC').AsString;
+    Clave.NumeroEfec := q.FieldByName('NUMERO_EFEC').AsInteger;
     fPend := q.FieldByName('IMPORTE_PENDIENTE_EFEC').AsFloat;
     if fPend < 0 then
       ShowMessage_fza(SAvisoPagoEfectoNegativo)
@@ -147,16 +150,18 @@ begin
     frm := TfrmModalRegistrarPago.Create(nil);
     try
       frm.SetDatos(
-        Format(STituloRegistrarPagoEfectoCompra, [iEfe, fPend]),
+        Format(STituloRegistrarPagoEfectoCompra, [Clave.NumeroEfec, fPend]),
         fPend);
       if frm.ShowModal = mrOk then
       begin
         iRes := dmmEfectosCompra.RegistrarPago(
-          q.FieldByName('SERIE_FACC_EFEC').AsString,
-          q.FieldByName('NUMERO_FACC_EFEC').AsString,
-          iEfe, frm.Fecha, frm.Importe, frm.Tipo, frm.Referencia);
+          Clave.SerieFac, Clave.NumeroFac, Clave.NumeroEfec,
+          frm.Fecha, frm.Importe, frm.Tipo, frm.Referencia);
         if iRes > 0 then
           ShowMessage_fza(SInfoEfectoConciliado)
+        else if iRes = 0 then
+          ShowMessage_fza(EstadoPagoEfectoCompra(q, Clave,
+            SErrorConciliarEfecto))
         else
           ShowMessage_fza(SErrorConciliarEfecto);
       end;

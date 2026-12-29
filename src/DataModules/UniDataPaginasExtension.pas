@@ -82,6 +82,8 @@ type
       AFiltrarPermisos: Boolean = True): TArray<TPaginaExtension>;
     procedure TrasladarPermisos(const AAnterior, ANuevo: string);
     procedure GuardarEstado(var APagina: TPaginaExtension; Modo: Integer);
+    procedure EscribirProyecto(const Nombre, Archivo: string;
+      Version: Integer);
     procedure BloquearRegistroPantallas;
     procedure RetirarRegistroPantalla(const APagina: TPaginaExtension);
     procedure InsertarRegistroPantalla(const APagina: TPaginaExtension);
@@ -103,6 +105,8 @@ type
     function VersionProyecto(const Nombre: string): Integer;
     procedure GuardarProyecto(const Nombre, Archivo: string;
       var Version: Integer; var Elementos: TArray<TPaginaExtension>);
+    procedure PublicarPromocionesNuevas(
+      const APaginas: TArray<TPaginaExtension>; const AValidar: TProc);
     function Publicaciones: TArray<TPaginaExtension>;
     function PromocionesTpvConTicket: TArray<TPaginaExtension>;
     function PromocionesTpvPublicadas: TArray<TPaginaExtension>;
@@ -1288,10 +1292,74 @@ begin
   end;
 end;
 
+procedure TRepositorioPaginas.EscribirProyecto(const Nombre,
+  Archivo: string; Version: Integer);
+var
+  Q: TUniQuery;
+begin
+  if Version = 0 then
+    Q := Consulta('INSERT INTO fza_consultoria_proyectos (CODIGO_CPROY,' +
+      'CONTENIDO_CPROY,VERSION_CPROY,INSTANTE_ALTA,USUARIO_ALTA) ' +
+      'VALUES (:id,:archivo,1,NOW(),:usr)')
+  else
+    Q := Consulta('UPDATE fza_consultoria_proyectos SET ' +
+      'CONTENIDO_CPROY=:archivo,' +
+      ' VERSION_CPROY=VERSION_CPROY+1,INSTANTE_MODIF=NOW(),' +
+      'USUARIO_MODIF=:usr' +
+      ' WHERE CODIGO_CPROY=:id AND VERSION_CPROY=:ver');
+  try
+    Q.ParamByName('id').AsString := 'TMS/' + Nombre;
+    Q.ParamByName('archivo').AsMemo := Archivo;
+    Q.ParamByName('usr').AsString := FUsuario;
+    if Version <> 0 then
+      Q.ParamByName('ver').AsInteger := Version;
+    Q.ExecSQL;
+    if Q.RowsAffected <> 1 then
+      raise EInvalidOpException.Create(SProyectoCambiado);
+  finally
+    Q.Free;
+  end;
+end;
+
+// Las dos campañas y sus proyectos se guardan en la misma transacción.
+// No se toca ninguna versión existente ni se confirma un lote parcial.
+procedure TRepositorioPaginas.PublicarPromocionesNuevas(
+  const APaginas: TArray<TPaginaExtension>; const AValidar: TProc);
+var
+  Pagina, Nueva: TPaginaExtension;
+begin
+  if not PuedeDisenar then
+    raise EInvalidOpException.Create(SFaltaPermisoDiseno);
+  if FConexion.InTransaction then
+    raise EInvalidOpException.Create(STermineAntesPublicar);
+  if (Length(APaginas) = 0) or not Assigned(AValidar) then
+    raise EArgumentException.Create('Revisa el lote de promociones.');
+  FConexion.StartTransaction;
+  try
+    BloquearRegistroPantallas;
+    AValidar();
+    for Pagina in APaginas do
+    begin
+      if not Pagina.EsPromocionTpv or not Pagina.LimitarArticulosPromocion
+        or Pagina.PromocionSinArticulos or (Pagina.Proyecto = '') or
+        (Pagina.Version <> 0) or (Pagina.Id <> '') or
+        (Pagina.Grupo <> Pagina.Nombre) or Pagina.EmitirValePromocion then
+        raise EArgumentException.Create('Promoción incompleta.');
+      EscribirProyecto(Pagina.Nombre, Pagina.Proyecto, 0);
+      Nueva := Pagina;
+      GuardarEstado(Nueva, 1);
+    end;
+    FConexion.Commit;
+  except
+    if FConexion.InTransaction then
+      FConexion.Rollback;
+    raise;
+  end;
+end;
+
 procedure TRepositorioPaginas.GuardarProyecto(const Nombre, Archivo: string;
   var Version: Integer; var Elementos: TArray<TPaginaExtension>);
 var
-  Q: TUniQuery;
   Copia: TArray<TPaginaExtension>;
   Nombres: TStringList;
   i: Integer;
@@ -1321,25 +1389,7 @@ begin
   end;
   FConexion.StartTransaction;
   try
-    if Version = 0 then
-      Q := Consulta('INSERT INTO fza_consultoria_proyectos (CODIGO_CPROY,' +
-        'CONTENIDO_CPROY,VERSION_CPROY,INSTANTE_ALTA,USUARIO_ALTA) ' +
-        'VALUES (:id,:archivo,1,NOW(),:usr)')
-    else
-      Q := Consulta('UPDATE fza_consultoria_proyectos SET CONTENIDO_CPROY=:archivo,' +
-        ' VERSION_CPROY=VERSION_CPROY+1,INSTANTE_MODIF=NOW(),USUARIO_MODIF=:usr' +
-        ' WHERE CODIGO_CPROY=:id AND VERSION_CPROY=:ver');
-    try
-      Q.ParamByName('id').AsString := 'TMS/' + Nombre;
-      Q.ParamByName('archivo').AsMemo := Archivo;
-      Q.ParamByName('usr').AsString := FUsuario;
-      if Version <> 0 then Q.ParamByName('ver').AsInteger := Version;
-      Q.ExecSQL;
-      if Q.RowsAffected <> 1 then
-        raise EInvalidOpException.Create(SProyectoCambiado);
-    finally
-      Q.Free;
-    end;
+    EscribirProyecto(Nombre, Archivo, Version);
     for i := 0 to High(Copia) do
     begin
       Copia[i].Grupo := Nombre;

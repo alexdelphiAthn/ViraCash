@@ -13,9 +13,8 @@
 {    dice qué se reparte y desde qué almacén (el origen, donde se recibió la   }
 {    mercancía). Al indicar las unidades de una tienda se descuentan del       }
 {    origen que más tenga (o del fijado): se reparte lo que el origen tiene    }
-{    en existencias, sin bajar del mínimo en origen; con cero o negativo no    }
-{    hay nada que repartir. El reparto automático, parametrizable, reparte     }
-{    solo lo recibido en el documento. Sin VCL ni acceso a datos.              }
+{    en el documento, sin agotar las existencias por debajo del mínimo.        }
+{    Sin VCL ni acceso a datos.                                                }
 {******************************************************************************}
 unit inLibDistribucionTiendas;
 
@@ -70,7 +69,8 @@ type
     // depósito, tránsito): desde la distribución no recibe traspasos.
     mapNoRecibeTraspasos,
     mapLimiteRecepcion,
-    mapCantidadNegativa
+    mapCantidadNegativa,
+    mapLimiteDocumento
   );
 
   TResultadoAsignacion = record
@@ -154,11 +154,10 @@ type
     function PendienteDe(const AOrigen, ADestino, ASku: string): Double;
     function DisponibleEnOrigen(const AOrigen, ASku: string): Double;
     function RestanteDocumentoEnOrigen(const AOrigen, ASku: string): Double;
-    function DisponibleAutomatico(const AOrigen, ASku: string): Double;
     function ExistenciasLibresEnOrigen(
       const AOrigen, ASku: string): Double;
     function HayOrigenAdmitido(const ASku: string): Boolean;
-    function HayCantidadDeRecepcion(const ASku: string): Boolean;
+    function HayCantidadEnDocumento(const ASku: string): Boolean;
     function ExcesoEnOrigen(const AOrigen, ASku: string): Double;
     function DestinoConMasPendiente(const AOrigen, ASku: string): string;
     function RecortarPendientesExcedidos: Double;
@@ -167,7 +166,7 @@ type
     function ReasignarEntreTiendas(
       const ADesde, AHasta, ASku: string; ACantidad: Double): Double;
     function ElegirOrigenParaTomar(
-      const ASku: string; AAutomatico: Boolean): string;
+      const ASku: string): string;
     function ElegirOrigenParaDevolver(
       const ADestino, ASku: string): string;
     function TomarDeOrigenes(
@@ -825,16 +824,15 @@ begin
     Max(FOpciones.MinimoEnOrigen, 0);
 end;
 
-// Los albaranes sólo reparten su propia recepción. En los demás
-// documentos se pueden usar las existencias adicionales del origen.
+// FZ-ISSUE-2831: al confirmar también se comprueba el documento.
+// Escritura, arrastre y reparto automático comparten el mismo límite.
 function TDistribucionTiendas.DisponibleEnOrigen(
   const AOrigen, ASku: string): Double;
 begin
   Result := 0;
   if EsOrigen(AOrigen, ASku) then
-    Result := ExistenciasLibresEnOrigen(AOrigen, ASku);
-  if FLimitarARecepcion then
-    Result := Min(Result, RestanteDocumentoEnOrigen(AOrigen, ASku));
+    Result := Min(ExistenciasLibresEnOrigen(AOrigen, ASku),
+      RestanteDocumentoEnOrigen(AOrigen, ASku));
   if Result < 0 then
     Result := 0;
 end;
@@ -848,17 +846,6 @@ begin
     Result := Max(FRestanteOrigen[ClaveAlmacenSku(AOrigen, ASku)], 0);
 end;
 
-// El reparto automático reparte lo recibido, no todo el almacén.
-function TDistribucionTiendas.DisponibleAutomatico(
-  const AOrigen, ASku: string): Double;
-begin
-  Result := Min(
-    DisponibleEnOrigen(AOrigen, ASku),
-    RestanteDocumentoEnOrigen(AOrigen, ASku));
-end;
-
-// Distingue por qué no se ha podido asignar todo: si hay un origen admitido
-// para esa talla, lo que le falta son existencias.
 function TDistribucionTiendas.HayOrigenAdmitido(
   const ASku: string): Boolean;
 var
@@ -877,7 +864,7 @@ begin
   end;
 end;
 
-function TDistribucionTiendas.HayCantidadDeRecepcion(
+function TDistribucionTiendas.HayCantidadEnDocumento(
   const ASku: string): Boolean;
 var
   Origenes: TList<string>;
@@ -895,7 +882,7 @@ end;
 // El origen del que se descuenta: el fijado o, si no hay, el que más
 // unidades disponibles tenga (a igualdad, el primero del catálogo).
 function TDistribucionTiendas.ElegirOrigenParaTomar(
-  const ASku: string; AAutomatico: Boolean): string;
+  const ASku: string): string;
 var
   Origenes: TList<string>;
   i: Integer;
@@ -910,10 +897,7 @@ begin
       if (Trim(FOpciones.AlmacenFijado) = '') or
          SameText(Origenes[i], Normalizar(FOpciones.AlmacenFijado)) then
       begin
-        if AAutomatico then
-          dDisponible := DisponibleAutomatico(Origenes[i], ASku)
-        else
-          dDisponible := DisponibleEnOrigen(Origenes[i], ASku);
+        dDisponible := DisponibleEnOrigen(Origenes[i], ASku);
         if EsPositiva(dDisponible) and
            ((Result = '') or
             (dDisponible > dMejor + TOLERANCIA_UNIDADES_DISTRIBUCION) or
@@ -966,7 +950,7 @@ var
 begin
   Result := 0;
   dFalta := ACantidad;
-  sOrigen := ElegirOrigenParaTomar(ASku, False);
+  sOrigen := ElegirOrigenParaTomar(ASku);
   while EsPositiva(dFalta) and (sOrigen <> '') do
   begin
     dPaso := Min(dFalta,
@@ -974,7 +958,7 @@ begin
     SumarPendiente(sOrigen, ADestino, ASku, dPaso);
     Result := Result + dPaso;
     dFalta := dFalta - dPaso;
-    sOrigen := ElegirOrigenParaTomar(ASku, False);
+    sOrigen := ElegirOrigenParaTomar(ASku);
   end;
 end;
 
@@ -1030,8 +1014,13 @@ begin
       begin
         if not HayOrigenAdmitido(ASku) then
           Result.Motivo := mapSinUnidades
-        else if FLimitarARecepcion and not HayCantidadDeRecepcion(ASku) then
-          Result.Motivo := mapLimiteRecepcion
+        else if not HayCantidadEnDocumento(ASku) then
+        begin
+          if FLimitarARecepcion then
+            Result.Motivo := mapLimiteRecepcion
+          else
+            Result.Motivo := mapLimiteDocumento;
+        end
         else
           Result.Motivo := mapSinExistencias;
       end;
@@ -1161,9 +1150,7 @@ function TDistribucionTiendas.ExcesoEnOrigen(
   const AOrigen, ASku: string): Double;
 begin
   Result := -StockProyectado(AOrigen, ASku);
-  if FLimitarARecepcion then
-    Result := Max(Result,
-      -FRestanteOrigen[ClaveAlmacenSku(AOrigen, ASku)]);
+  Result := Max(Result, -FRestanteOrigen[ClaveAlmacenSku(AOrigen, ASku)]);
   if Result < 0 then
     Result := 0;
 end;
@@ -1545,18 +1532,18 @@ var
   dPaso: Double;
 begin
   Result := 0;
-  sOrigen := ElegirOrigenParaTomar(ASku, True);
+  sOrigen := ElegirOrigenParaTomar(ASku);
   sDestino := ElegirDestinoAutomatico(AParametros, ASku);
   while (sOrigen <> '') and (sDestino <> '') do
   begin
-    dPaso := Min(PASO_UNIDAD, DisponibleAutomatico(sOrigen, ASku));
+    dPaso := Min(PASO_UNIDAD, DisponibleEnOrigen(sOrigen, ASku));
     dPaso := Min(dPaso, HuecoEnDestino(AParametros, sDestino, ASku));
     SumarPendiente(sOrigen, sDestino, ASku, dPaso);
     SumarEnDiccionario(FAsignadoArticuloReparto,
       ClaveArticuloReparto(sDestino, ASku), dPaso);
     FUltimoDestinoReparto := OrdenDeAlmacen(sDestino);
     Result := Result + dPaso;
-    sOrigen := ElegirOrigenParaTomar(ASku, True);
+    sOrigen := ElegirOrigenParaTomar(ASku);
     sDestino := ElegirDestinoAutomatico(AParametros, ASku);
   end;
 end;

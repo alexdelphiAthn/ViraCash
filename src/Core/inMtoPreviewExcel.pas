@@ -18,7 +18,7 @@ unit inMtoPreviewExcel;
 interface
 
 uses
-  System.SysUtils, System.Types, System.Variants,
+  System.SysUtils, System.Types, System.Variants, System.UITypes,
   System.Classes, Vcl.Graphics,
   Vcl.Controls, Vcl.Forms, Vcl.Dialogs, inMtoFrmBase, cxGraphics, cxControls,
   cxLookAndFeels, cxLookAndFeelPainters, dxCore, dxCoreClasses, dxHashUtils,
@@ -102,6 +102,8 @@ type
       ASelector: TObject);
     procedure AjustarAlAreaDeTrabajo;
   public
+    function EscribirDesdeAsistente(const ACelda, ATipo,
+      AValor: string): string;
     destructor Destroy; override;
     function ShowModal: Integer; override;
     // Guarda la hoja en ARuta. Si no se puede escribir ahí, avisa y
@@ -122,12 +124,13 @@ type
 function CrearProveedorPreviewExcelMto: IProveedorPreviewExcel;
 procedure MostrarExcelDeRejilla(AOwner: TfrmBase; ARejilla: TcxGrid;
   const AInforme, ANombreArchivo: string;
-  ADatos: TDataSet; AFormatoNativo: Boolean = True);
+  ADatos: TDataSet; AFormatoNativo: Boolean = True;
+  AReferencia: TReferenciaExcel = nil);
 
 implementation
 
 uses
-  inLibFormatoExcel, inLibMsgComun, inMtoPersonalizarExcel,
+  inLibFormatoExcel, inLibMsgComun, inMtoPersonalizarExcel, inLibPuestoIA,
   inLibIdiomaConsultoria, inLibMensajesVcl, inLibGlobalVar, System.Hash,
   System.Character, cxDropDownEdit, inMtoModalGenImpSave,
   UniDataImpresionRepositorio, inLibPosicionFormulario, cxGridExportLink,
@@ -458,6 +461,69 @@ begin
   Result := not Assigned(oMantenimiento) or oMantenimiento.PuedeExportar;
 end;
 
+function TfrmMtoPreviewExcel.EscribirDesdeAsistente(
+  const ACelda, ATipo, AValor: string): string;
+var
+  Tabla: TdxSpreadSheetTableView;
+  Celda: TdxSpreadSheetCell;
+  Coincide: TMatch;
+  Fila, Columna: Integer;
+  Letra: Char;
+  Numero: Double;
+  EsNumero: Boolean;
+
+  function Editable: Boolean;
+  begin
+    Result := Assigned(Tabla) and PuedeEditarExcel and
+      not FProteccionAplicada and
+      not dxSpreadSheet1.OptionsBehavior.Protected and
+      not dxSpreadSheet1.OptionsProtection.Protected and
+      not Tabla.OptionsProtection.Protected;
+  end;
+
+begin
+  Tabla := dxSpreadSheet1.ActiveSheetAsTable;
+  Coincide := TRegEx.Match(UpperCase(ACelda),
+    '^([A-Z]{1,3})([1-9][0-9]{0,6})$');
+  EsNumero := SameText(ATipo, 'numero');
+  Result := 'Revisa la celda, el valor y los permisos de edición de Excel.';
+  if Coincide.Success and Editable and (AValor <> '') and
+    ((EsNumero and TRegEx.IsMatch(AValor, '^-?[0-9]+([.,][0-9]+)?$') and
+      TryStrToFloat(AValor.Replace(',', '.'), Numero,
+        TFormatSettings.Invariant)) or
+    (SameText(ATipo, 'texto') and not TRegEx.IsMatch(AValor,
+      '^\s*[=+@-]'))) then
+  begin
+    Fila := StrToInt(Coincide.Groups[2].Value);
+    Columna := 0;
+    for Letra in Coincide.Groups[1].Value do
+      Columna := Columna * 26 + Ord(Letra) - Ord('A') + 1;
+    if (Fila <= 1048576) and (Columna <= 16384) then
+    begin
+      Result := 'Cambio de celda cancelado.';
+      var Pregunta := Format('¿Sustituir el contenido de %s ' +
+        'en la hoja activa por «%s» (%s)?', [ACelda, AValor, ATipo]);
+      var Aceptado: Boolean;
+      if EsPuestoIA then
+        Aceptado := ConsultarEnChatIA(Pregunta)
+      else
+        Aceptado := MessageDlg_fza(Self, Pregunta, mtConfirmation,
+          [mbYes, mbNo], 0, mbNo) = mrYes;
+      if Aceptado and
+        (Tabla = dxSpreadSheet1.ActiveSheetAsTable) and Editable then
+      begin
+        Celda := Tabla.CreateCell(Fila - 1, Columna - 1);
+        if EsNumero then
+          Celda.AsFloat := Numero
+        else
+          Celda.AsString := AValor;
+        Result := 'Celda modificada en la vista previa. Guarda el Excel ' +
+          'desde ViraCash para conservar los cambios.';
+      end;
+    end;
+  end;
+end;
+
 function TfrmMtoPreviewExcel.PuedeEditarExcel: Boolean;
 var
   oMantenimiento: IAutorizacionExcelMto;
@@ -561,7 +627,8 @@ end;
 
 procedure MostrarExcelDeRejilla(AOwner: TfrmBase; ARejilla: TcxGrid;
   const AInforme, ANombreArchivo: string;
-  ADatos: TDataSet; AFormatoNativo: Boolean);
+  ADatos: TDataSet; AFormatoNativo: Boolean;
+  AReferencia: TReferenciaExcel);
 var
   oVisor: TfrmMtoPreviewExcel;
   oFlujo: TMemoryStream;
@@ -576,13 +643,15 @@ var
   // FZ-ISSUE-1853: el formato nativo exporta el valor guardado. Las columnas
   // de texto que la pantalla explica («TA (entre empresas)») llevan al Excel
   // lo que se ve. Con grupos, las filas de la hoja no se corresponden.
-  procedure EscribirTextosVisibles(AHoja: TdxSpreadSheetTableView;
+  procedure EscribirValoresVisibles(AHoja: TdxSpreadSheetTableView;
     APrimeraFila: Integer);
   var
     oCelda: TdxSpreadSheetCell;
     oRegistro: TcxCustomGridRecord;
     iHoja, iItem, iRegistro: Integer;
-    sGuardado, sVisible: string;
+    sGuardado, sVisible, sCampo: string;
+    dReferencia: Double;
+    bTexto: Boolean;
   begin
     iHoja := 0;
     for iItem := 0 to oVista.VisibleItemCount - 1 do
@@ -590,22 +659,34 @@ var
       oColumna := oVista.VisibleItems[iItem];
       if oColumna.ActuallyVisible then
       begin
+        bTexto := oColumna.DataBinding.ValueTypeClass = TcxStringValueType;
         if Assigned(oColumna.OnGetDisplayText) and
-           (oColumna.DataBinding.ValueTypeClass = TcxStringValueType) then
+           (bTexto or Assigned(AReferencia)) then
+        begin
+          sCampo := GetItemFieldName(oColumna);
           for iRegistro := 0 to oVista.ViewData.RecordCount - 1 do
           begin
             oRegistro := oVista.ViewData.Records[iRegistro];
             oCelda := AHoja.Cells[APrimeraFila + iRegistro, iHoja];
-            sGuardado := VarToStr(oRegistro.Values[oColumna.Index]);
-            if oRegistro.IsData and Assigned(oCelda) and
-               (oCelda.AsString = sGuardado) then
+            if oRegistro.IsData and Assigned(oCelda) then
             begin
-              sVisible := oRegistro.DisplayTexts[oColumna.Index];
-              oColumna.OnGetDisplayText(oColumna, oRegistro, sVisible);
-              if sVisible <> sGuardado then
-                oCelda.AsString := sVisible;
+              if bTexto then
+              begin
+                sGuardado := VarToStr(oRegistro.Values[oColumna.Index]);
+                if oCelda.AsString = sGuardado then
+                begin
+                  sVisible := oRegistro.DisplayTexts[oColumna.Index];
+                  oColumna.OnGetDisplayText(oColumna, oRegistro, sVisible);
+                  if sVisible <> sGuardado then
+                    oCelda.AsString := sVisible;
+                end;
+              end
+              else if oCelda.IsEmpty and Assigned(AReferencia) and
+                 AReferencia(oRegistro, sCampo, dReferencia) then
+                oCelda.AsFloat := dReferencia;
             end;
           end;
+        end;
         Inc(iHoja);
       end;
     end;
@@ -636,7 +717,7 @@ var
         begin
           if AFormatoNativo and (oVista is TcxGridTableView) and
              (TcxGridTableView(oVista).GroupedColumnCount = 0) then
-            EscribirTextosVisibles(AHoja, iFila + 1);
+            EscribirValoresVisibles(AHoja, iFila + 1);
           MarcarSeccionDocumentoExcel(AHoja, sdeTitulosListado, iFila, iFila);
           MarcarSeccionDocumentoExcel(AHoja, sdeDetalleListado,
             iFila + 1, AHoja.Dimensions.Bottom);

@@ -234,6 +234,8 @@ begin
        SameText(TfrxDataBand(oObjeto).DataSetName, 'Impuestos') then
       TfrxDataBand(oObjeto).DataSet := FDatos.Impuestos;
   end;
+  if FHorizontal then
+    AjustarMedidasCompra(frxrprt1, FDatos.LineasHorizontales.DataSet, True);
 end;
 
 procedure TfrmPrintDocumento.DoShow;

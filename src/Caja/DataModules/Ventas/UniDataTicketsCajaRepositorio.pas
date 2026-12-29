@@ -141,7 +141,20 @@ const
     'AND d.NUMERO_OPERACION_DEP = :OP';
   SQL_ENTREGAS_RESGUARDO =
     'SELECT o.TIPO_OPERACION_OPCAJA, o.IMPORTE_TOTAL_OPCAJA, ' +
-    'a.DESCRIPCION_ART ' +
+    'a.DESCRIPCION_ART, d.CODIGO_UNIDAD_DEP, ' +
+    // El duplicado debe reflejar el saldo en aquella operación, aunque
+    // después se haya pagado el resto o recogido la prenda.
+    'CASE WHEN d.ESAPARTADO_DEP = ''S'' ' +
+    ' AND o.TIPO_OPERACION_OPCAJA = ''CB'' THEN ' +
+    ' ROUND(d.PRECIO_VENTA_DEP * COALESCE(d.CANTIDAD_ORIGINAL_DEP, ' +
+    ' d.CANTIDAD_PENDIENTE_DEP, 1) - (SELECT SUM(p.IMPORTE_TOTAL_OPCAJA) ' +
+    ' FROM fza_caja_operaciones p ' +
+    ' WHERE p.ID_DEPOSITO_OPCAJA = d.ID_DEPOSITO_DEP ' +
+    ' AND p.CODIGO_EMP_OPCAJA = d.CODIGO_EMP_DEP ' +
+    ' AND p.TIPO_OPERACION_OPCAJA IN (''DE'', ''CB'') ' +
+    ' AND p.IMPORTE_TOTAL_OPCAJA > 0 ' +
+    ' AND p.ID_OPCAJA <= o.ID_OPCAJA), 2) ' +
+    'ELSE 0 END AS PENDIENTE_APARTADO ' +
     'FROM fza_caja_operaciones o ' +
     'LEFT JOIN fza_depositos_cliente d ' +
     'ON d.ID_DEPOSITO_DEP = o.ID_DEPOSITO_OPCAJA ' +
@@ -353,8 +366,11 @@ const
     'FROM fza_depositos_cliente dep ' +
     'LEFT JOIN fza_articulos a ' +
     'ON a.CODIGO_ART_ART = dep.CODIGO_ART_DEP ' +
-    'LEFT JOIN fza_clientes cli ' +
+    // El recordatorio resume toda una cuenta, nunca los apartados de
+    // Varios. Aplicar también a duplicados y a los PDF del correo.
+    'JOIN fza_clientes cli ' +
     'ON cli.CODIGO_CLI_CLI = dep.CODIGO_CLI_DEP ' +
+    'AND cli.ESVARIOS_CLI = ''N'' ' +
     'WHERE dep.CODIGO_CLI_DEP = :CLI ' +
     'AND dep.ESTADO_DEP = ''PENDIENTE'' ' +
     'ORDER BY dep.FECHA_CREACION_DEP';
@@ -415,7 +431,8 @@ begin
     'ListarEntregasResguardo',
     SQL_ENTREGAS_RESGUARDO,
     PARAMETROS_OPERACION,
-    'TIPO_OPERACION_OPCAJA,IMPORTE_TOTAL_OPCAJA,DESCRIPCION_ART');
+    'TIPO_OPERACION_OPCAJA,IMPORTE_TOTAL_OPCAJA,DESCRIPCION_ART,' +
+    'CODIGO_UNIDAD_DEP,PENDIENTE_APARTADO');
   Result[4] := DefinicionSql(
     'ListarDevolucionesEconomicasResguardo',
     SQL_DEVOLUCIONES_ECONOMICAS_RESGUARDO,
@@ -825,6 +842,10 @@ begin
           oQuery.FieldByName('IMPORTE_TOTAL_OPCAJA').AsCurrency;
         oEntrega.DescripcionArticulo :=
           oQuery.FieldByName('DESCRIPCION_ART').AsString;
+        oEntrega.CodigoUnidad :=
+          oQuery.FieldByName('CODIGO_UNIDAD_DEP').AsString;
+        oEntrega.PendienteApartado :=
+          oQuery.FieldByName('PENDIENTE_APARTADO').AsCurrency;
         oLista.Add(oEntrega);
         oQuery.Next;
       end;

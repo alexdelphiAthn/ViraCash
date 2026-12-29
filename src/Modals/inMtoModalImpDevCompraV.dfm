@@ -591,8 +591,14 @@
           Frame.Typ = [ftLeft, ftRight, ftTop, ftBottom]
           HAlign = haLeft
           VAlign = vaCenter
-          StretchMode = smMaxHeight
-          Memo.UTF8W = ('[LineasDevolucionSku."DESCRIPCION_ARTICULO_DEVCLIN"]')
+          StretchMode = smActualHeight
+          Memo.UTF8W = (
+            '[LineasDevolucionSku."DESCRIPCION_ARTICULO_DEVCLIN"]' +
+            '[IIF(<LineasDevolucionSku."LOTE_DEVCLIN"> <> '''', ' +
+            ''' Lote: '' + <LineasDevolucionSku."LOTE_DEVCLIN">, '''')]' +
+            '[IIF(<LineasDevolucionSku."FECHA_CADUCIDAD_DEVCLIN"> > 0, ' +
+            ''' Cad.: '' + FormatDateTime(''dd/mm/yyyy'', ' +
+            '<LineasDevolucionSku."FECHA_CADUCIDAD_DEVCLIN">), '''')]')
           ParentFont = False
         end
         object LinCantV: TfrxMemoView

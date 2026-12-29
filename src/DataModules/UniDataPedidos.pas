@@ -1768,6 +1768,8 @@ begin
     if sTarifa = '' then
       sTarifa := TarifaInicialVentaMayor(ParametrosApp, unqryTarifas,
         ParametrosCaja.TarifaDefecto);
+    AvisarCambioTarifaConLineas(unqryPedidosLineas,
+      FindField('TARIFA_ARTICULO_CLIENTE_PED').AsString, sTarifa);
     FindField('TARIFA_ARTICULO_CLIENTE_PED').AsString := sTarifa;
     ActualizarImpuestosTarifaCabecera(sTarifa);
   if (FindField('FORMA_PAGO_PED') <> nil) and

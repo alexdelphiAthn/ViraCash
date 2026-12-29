@@ -71,7 +71,6 @@ type
 
 const
   CAMPO_LINEA_ORIGEN_DEVOLUCION = 'LINEA_ORIGEN_DEVOLUCION';
-  CAMPO_MAXIMO_DEVOLUCION = 'MAXIMO_UNIDADES_DEVOLUCION';
 
 function QuedaAlgoPorDevolver(AOrigen: TDataSet): Boolean;
 function ResumenUnidadesDevolucion(AOrigen: TDataSet;
@@ -86,7 +85,7 @@ procedure ConservarLineasDevolucionCaja(ALineas: TDataSet;
 implementation
 
 uses
-  inLibLineaSku,
+  inLibLineaSku, inLibRedondeo,
   inLibFormatoDocumento, inLibFormatoDocumentoLecturasIntf,
   System.SysUtils, System.StrUtils, inLibMsgCaja, inLibErroresBBDD,
   inLibMsgReparaciones, inLibFacturas, inLibCajaVentaOperacion;
@@ -457,7 +456,7 @@ var
   CampoDestino: TField;
   rProporcion: Double;
   sImporte: string;
-  dPrecioConIva, dPorcentaje: Currency;
+  dPrecioConIva, dPorcentaje, dImporteOriginal: Currency;
 begin
   dPorcentaje := 0;
   if (ASigno < 0) and (ACantidad > 0) then
@@ -522,12 +521,32 @@ begin
       'ANTICIPO') and
     (AOrigen.FieldByName('CANTIDAD_FACLIN').AsFloat > 0) then
   begin
-    // El ultimo resto absorbe los centimos redondeados en abonos previos.
-    dPrecioConIva := AImportePendiente / ACantidad;
-    ADestino.FieldByName('PRECIO_VENTA_CIVA_ARTICULO_FACLIN').AsCurrency :=
-      dPrecioConIva;
-    ADestino.FieldByName('PRECIO_VENTA_SIVA_ARTICULO_FACLIN').AsCurrency :=
-      dPrecioConIva / (1 + dPorcentaje / 100);
+    { El total ya está redondeado. Dividirlo de nuevo por el peso
+      inventaría un descuento. Solo ajustar un resto de abonos previos
+      cuando el precio original no devuelve los céntimos pendientes. }
+    dPrecioConIva := ADestino.FieldByName(fpreciva).AsCurrency;
+    dImporteOriginal := dPrecioConIva * ACantidad;
+    dImporteOriginal := RedondearACentimos(dImporteOriginal);
+    if ((rProporcion <> 1) or
+        (AImportePendiente <> Abs(AOrigen.FieldByName(
+          'TOTAL_FACLIN').AsCurrency)) or
+        ADestino.FieldByName(fpreciva).IsNull) and
+       (dImporteOriginal <> AImportePendiente) then
+    begin
+      if (rProporcion < 1) and
+        (Abs(dImporteOriginal - AImportePendiente) <= 0.01) and
+        SameText(ADestino.FieldByName(fimpcl).AsString, 'S') and
+        Assigned(ADestino.FindField(CAMPO_RESTO_DEVOLUCION)) then
+        ADestino.FieldByName(CAMPO_RESTO_DEVOLUCION).AsCurrency :=
+          -AImportePendiente
+      else
+      begin
+        dPrecioConIva := AImportePendiente / ACantidad;
+        ADestino.FieldByName(fpreciva).AsCurrency := dPrecioConIva;
+        ADestino.FieldByName(fpresiva).AsCurrency :=
+          dPrecioConIva / (1 + dPorcentaje / 100);
+      end;
+    end;
     ADestino.FieldByName('TOTAL_FACLIN').AsCurrency := -AImportePendiente;
   end;
   if (ASigno < 0) and EsDescuentoAnticipo(AOrigen) then

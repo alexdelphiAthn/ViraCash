@@ -55,7 +55,7 @@ type
     IdValorPV       : Integer;
     ValorLibre      : string;
     Ctrl            : TControl;
-    Opciones        : TDictionary<Integer, string>;
+    Opciones        : TArray<TOpcionPropiedadArticulo>;
     Eliminar        : Boolean;
     // Añadida a mano y aún sin grabar: tiene que llevar valor.
     RecienAnadida   : Boolean;
@@ -493,13 +493,7 @@ begin
 end;
 
 procedure TGestorPropiedades.LimpiarControles;
-var
-  i: Integer;
 begin
-  // Liberar diccionarios de opciones
-  for i := 0 to FSlots.Count - 1 do
-    if Assigned(FSlots[i].Opciones) then
-      FreeAndNil(FSlots[i].Opciones);
   FSlots.Clear;
 
   // Destruir controles del scroll
@@ -521,8 +515,6 @@ var
   i: Integer;
   oDefinicion: TDefinicionPropiedadArticulo;
   oDefiniciones: TArray<TDefinicionPropiedadArticulo>;
-  oOpcion: TOpcionPropiedadArticulo;
-  oOpciones: TArray<TOpcionPropiedadArticulo>;
   S: TSlotProp;
 begin
   // Guard de reentrada: dos cargas solapadas (p.ej. dos AfterScroll casi
@@ -560,11 +552,8 @@ begin
           if FSlots[i].TipoValor = tvpLista then
           begin
             S := FSlots[i];
-            S.Opciones := TDictionary<Integer, string>.Create;
-            oOpciones := FServicios.Lectura.ListarOpciones(
+            S.Opciones := FServicios.Lectura.ListarOpciones(
               S.CodigoPropiedad);
-            for oOpcion in oOpciones do
-              S.Opciones.Add(oOpcion.IdValor, oOpcion.Valor);
             FSlots[i] := S;
           end;
         end;
@@ -625,8 +614,6 @@ var
   idx: Integer;
   oDefinicion: TDefinicionPropiedadArticulo;
   oDefiniciones: TArray<TDefinicionPropiedadArticulo>;
-  oOpcion: TOpcionPropiedadArticulo;
-  oOpciones: TArray<TOpcionPropiedadArticulo>;
   S: TSlotProp;
 begin
   if ACodigoFamilia <> '' then
@@ -669,13 +656,8 @@ begin
       S.Eliminar := False;
       if S.TipoValor = tvpLista then
       begin
-        S.Opciones := TDictionary<Integer, string>.Create;
-        oOpciones := FServicios.Lectura.ListarOpciones(
+        S.Opciones := FServicios.Lectura.ListarOpciones(
           S.CodigoPropiedad);
-        for oOpcion in oOpciones do
-        begin
-          S.Opciones.Add(oOpcion.IdValor, oOpcion.Valor);
-        end;
       end;
       FSlots.Add(S);
     end
@@ -767,8 +749,7 @@ procedure TGestorPropiedades.CrearFilaLista(var S: TSlotProp; ATop: Integer);
 var
   lbl : TcxLabel;
   cb  : TcxComboBox;
-  IdV : Integer;
-  Txt : string;
+  Opcion: TOpcionPropiedadArticulo;
   Idx : Integer;
 begin
   lbl := TcxLabel.Create(FScrollBox);
@@ -789,12 +770,9 @@ begin
   cb.Height  := ALTO_FILA;
   cb.Properties.DropDownListStyle := lsFixedList;
   cb.Properties.Items.Add('');   // opción vacía
-  if Assigned(S.Opciones) then
-    for IdV in S.Opciones.Keys do
-    begin
-      Txt := S.Opciones[IdV];
-      cb.Properties.Items.AddObject(Txt, TObject(IdV));
-    end;
+  // Mantener el orden del maestro y el identificador de cada valor.
+  for Opcion in S.Opciones do
+    cb.Properties.Items.AddObject(Opcion.Valor, TObject(Opcion.IdValor));
   if S.IdValorPV > 0 then
     for Idx := 1 to cb.Properties.Items.Count - 1 do
       if Integer(cb.Properties.Items.Objects[Idx]) = S.IdValorPV then
@@ -1041,8 +1019,6 @@ var
   Excluidos: TStringList;
   i: Integer;
   oDefinicion: TDefinicionPropiedadArticulo;
-  oOpcion: TOpcionPropiedadArticulo;
-  oOpciones: TArray<TOpcionPropiedadArticulo>;
   S: TSlotProp;
 begin
   if FCodigoArticulo = '' then
@@ -1085,11 +1061,8 @@ begin
               S.Eliminar := False;
               if S.TipoValor = tvpLista then
               begin
-                S.Opciones := TDictionary<Integer, string>.Create;
-                oOpciones := FServicios.Lectura.ListarOpciones(
+                S.Opciones := FServicios.Lectura.ListarOpciones(
                   S.CodigoPropiedad);
-                for oOpcion in oOpciones do
-                  S.Opciones.Add(oOpcion.IdValor, oOpcion.Valor);
               end;
               FSlots.Add(S);
               Modificar(Self);

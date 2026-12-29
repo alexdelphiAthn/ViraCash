@@ -418,6 +418,7 @@ type
     procedure btnIraEmpresaClick(Sender: TObject);
     procedure btnCrearTarifaClick(Sender: TObject);
     procedure btnExportarTarifaClick(Sender: TObject);
+    procedure btnExportarExcelCBClick(Sender: TObject);
     procedure btnExportarProveedorClick(Sender: TObject);
     procedure btnIraTarifaClick(Sender: TObject);
     procedure ValidarPorcentajeTarifa(Sender: TObject;
@@ -1334,6 +1335,14 @@ begin
   FPresTarifas.IncorporarTarifas(Self.Owner);
 end;
 
+procedure TfrmMtoArticulos.btnExportarExcelCBClick(Sender: TObject);
+begin
+  if not PuedeExportar then
+    Abort;
+  ExportarRejillaExcel(cxgrdSkus, 'Codigos_Barras_Articulo_' +
+    dsTablaG.DataSet.FieldByName('CODIGO_ART_ART').AsString);
+end;
+
 procedure TfrmMtoArticulos.btnExportarProveedorClick(Sender: TObject);
 begin
   inherited;
@@ -1349,9 +1358,9 @@ begin
   inherited;
   if not PuedeExportar then
     Abort;
-  ExportarRejillaExcel(cxGrdTarifas,
-                'Historico_Tarifas_Artículo_' +
-                dsTablaG.Dataset.FieldByName('CODIGO_ART_ART').AsString);
+  ExportarRejillaExcel(cxGrdTarifas, 'Historico_Tarifas_Artículo_' +
+    dsTablaG.DataSet.FieldByName('CODIGO_ART_ART').AsString,
+    True, '', FPresTarifas.ReferenciaExcel);
 end;
 
 procedure TfrmMtoArticulos.btnIraClienteClick(Sender: TObject);
@@ -2902,12 +2911,14 @@ end;
 // dataset).
 procedure TfrmMtoArticulos.AplicarBusquedaLista(const ABusqueda: string);
 var
-  oExistente: TCodigoBarrasRepetido;
+  sArticulo: string;
 begin
-  if Assigned(dmmArticulos) and
-     dmmArticulos.BuscarCodigoBarrasRepetido(ABusqueda, 0, oExistente) then
+  sArticulo := '';
+  if Assigned(dmmArticulos) then
+    sArticulo := dmmArticulos.ArticuloBusquedaLista(ABusqueda);
+  if sArticulo <> '' then
     BusqAllGrid(cxGrdDBTabPrin, ABusqueda, BuscarSoloColumnasVisibles,
-      cxgrdbclmnGrdDBTabPrinCODIGO_ARTICULO, oExistente.Articulo)
+      cxgrdbclmnGrdDBTabPrinCODIGO_ARTICULO, sArticulo)
   else
     inherited;
 end;

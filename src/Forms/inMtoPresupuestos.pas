@@ -333,8 +333,6 @@ type
     procedure ActualizarPresupuestoCaja(const AEmpresa, ASerie,
       ANumero: string);
   protected
-    procedure CancelarPresupuesto(Sender: TObject);
-    procedure NotificarGuardado; override;
     procedure PrepararGuardado; override;
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
     function LineasCancelables: TDataSet; override;
@@ -1382,7 +1380,6 @@ var
   stFact: TcxStyle;
 begin
   inherited;
-  btnCancelar.OnClick := CancelarPresupuesto;
   FModoEntradaSel := mcsAuto;
   FColsModoConstruido := False;
   VincularCantidadGrid(
@@ -1425,22 +1422,6 @@ begin
                  [sLineasSinSku]),
                  mtWarning, [mbYes, mbNo], 0) = mrYes) then
     inherited;
-end;
-
-procedure TfrmMtoPresupuestos.CancelarPresupuesto(Sender: TObject);
-begin
-  if dmmPresupuestos.HayLineasGrabadasSinAvisar then
-  begin
-    MessageDlg_fza(SAvisoLineasPresupuestoGrabadas, mtWarning, [mbOK], 0);
-    dmmPresupuestos.ReconocerLineasGrabadas;
-  end;
-  inherited btnCancelarClick(Sender);
-end;
-
-procedure TfrmMtoPresupuestos.NotificarGuardado;
-begin
-  dmmPresupuestos.ReconocerLineasGrabadas;
-  inherited;
 end;
 
 procedure TfrmMtoPresupuestos.PrepararGuardado;

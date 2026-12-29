@@ -1779,7 +1779,11 @@ end;
 procedure TdmAlbaranes.DespuesConfirmarGuardadoDocumento(ADatos: TDataSet);
 begin
   if not FDesempaquetandoAtributos then
+  begin
+    if ADatos = unqryAlbaranesLineas then
+      AnotarGuardadoInmediatoLinea;
     SolicitarProcesadoPrestaShop;
+  end;
 end;
 
 procedure TdmAlbaranes.ProcesarLineasPosteadas;
@@ -1801,6 +1805,7 @@ begin
     if bTransaccionPropia and ConexionEscritura.InTransaction then
     begin
       ConexionEscritura.Commit;
+      AnotarGuardadoInmediatoLinea;
       SolicitarProcesadoPrestaShop;
     end;
   except
@@ -2088,6 +2093,8 @@ begin
     if sTarifa = '' then
       sTarifa := TarifaInicialVentaMayor(ParametrosApp, unqryTarifas,
         ParametrosCaja.TarifaDefecto);
+  AvisarCambioTarifaConLineas(unqryAlbaranesLineas,
+    FindField('TARIFA_ARTICULO_CLIENTE_ALB').AsString, sTarifa);
   FindField('TARIFA_ARTICULO_CLIENTE_ALB').AsString := sTarifa;
   ActualizarImpuestosTarifaCabecera(sTarifa);
   ProponerVendedorCliente(DataSet, unqryTablaG, 'CODIGO_VENDEDOR_ALB');

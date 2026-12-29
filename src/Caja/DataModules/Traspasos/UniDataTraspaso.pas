@@ -4346,6 +4346,30 @@ var
   dServida: Double;
   dicServidas: TDictionary<string, Double>;
   dicMotivos: TDictionary<string, string>;
+
+  procedure ExigirVariantePedida(const ALinea: string);
+  var
+    Articulo, Solicitado, Servido: string;
+    Coincide: Boolean;
+  begin
+    Coincide := (ALinea <> '') and
+      QryTrx.Locate('LINEA_TRSOLLIN', ALinea, []);
+    if Coincide then
+    begin
+      Articulo := Trim(QryTrx.FieldByName('CODIGO_ART_TRSOLLIN').AsString);
+      Solicitado := Trim(QryTrx.FieldByName(
+        'CODIGO_UNIDAD_TRSOLLIN').AsString);
+      Servido := Trim(cdsLineas.FieldByName('CODIGO_UNIDAD').AsString);
+      Coincide := (Articulo <> '') and (Servido <> '') and
+        SameText(Articulo, Trim(cdsLineas.FieldByName('CODIGO_ART').AsString))
+        and (SameText(Servido, Solicitado) or
+          SameText(Servido, ResolverSkuSolicitudActivo(Articulo, Solicitado)));
+    end;
+    if not Coincide then
+      raise EValidacionTraspaso.CreateFmt(
+        SErrorLineaSolicitudTraspasoNoActualizada, [ALinea, ANumero, ASerie]);
+  end;
+
 begin
   ExigirSolicitudPendiente(ANumero, ASerie, AlmacenCaja,
     cdsCabecera.FieldByName('CODIGO_ALM_DESTINO').AsString);
@@ -4356,21 +4380,36 @@ begin
   dicServidas := TDictionary<string, Double>.Create;
   dicMotivos := TDictionary<string, string>.Create;
   try
-    cdsLineas.First;
-    while not cdsLineas.Eof do
-    begin
-      sLinea := Trim(cdsLineas.FieldByName('LINEA').AsString);
-      if sLinea <> '' then
+    // Comprobar cada desglose antes de sumar lo servido por línea.
+    QryTrx.SQL.Text :=
+      'SELECT LINEA_TRSOLLIN, CODIGO_ART_TRSOLLIN, CODIGO_UNIDAD_TRSOLLIN' +
+      ' FROM fza_traspasos_solicitudes_lineas' +
+      ' WHERE NUMERO_TRSOL_TRSOLLIN = :NUM AND SERIE_TRSOL_TRSOLLIN = :SER' +
+      ' ORDER BY LINEA_TRSOLLIN FOR UPDATE';
+    QryTrx.ParamByName('NUM').AsString := ANumero;
+    QryTrx.ParamByName('SER').AsString := ASerie;
+    QryTrx.Open;
+    try
+      cdsLineas.First;
+      while not cdsLineas.Eof do
       begin
-        if not dicServidas.TryGetValue(sLinea, dServida) then
-          dServida := 0;
-        dicServidas.AddOrSetValue(sLinea, dServida +
-          cdsLineas.FieldByName('CANTIDAD').AsFloat);
-        sMotivo := cdsLineas.FieldByName('MOTIVO').AsString;
-        if not dicMotivos.ContainsKey(sLinea) or (sMotivo <> '') then
-          dicMotivos.AddOrSetValue(sLinea, sMotivo);
+        sLinea := Trim(cdsLineas.FieldByName('LINEA').AsString);
+        if cdsLineas.FieldByName('CANTIDAD').AsFloat > 0 then
+          ExigirVariantePedida(sLinea);
+        if sLinea <> '' then
+        begin
+          if not dicServidas.TryGetValue(sLinea, dServida) then
+            dServida := 0;
+          dicServidas.AddOrSetValue(sLinea, dServida +
+            cdsLineas.FieldByName('CANTIDAD').AsFloat);
+          sMotivo := cdsLineas.FieldByName('MOTIVO').AsString;
+          if not dicMotivos.ContainsKey(sLinea) or (sMotivo <> '') then
+            dicMotivos.AddOrSetValue(sLinea, sMotivo);
+        end;
+        cdsLineas.Next;
       end;
-      cdsLineas.Next;
+    finally
+      QryTrx.Close;
     end;
     // Los lotes desglosados pertenecen a una única línea solicitada.
     for sLinea in dicServidas.Keys do

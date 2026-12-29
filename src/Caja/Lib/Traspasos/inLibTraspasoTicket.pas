@@ -25,14 +25,8 @@ uses
   inLibTraspasoTicketIntf;
 
 type
-  // FZ-ISSUE-324: unidad de medida de una línea del ticket
-  TUnidadLineaTicketTraspaso = record
-    Codigo: string;
-    // Decimales de la unidad; negativo si no se conoce ('0.###')
-    Decimales: Integer;
-    // Magnitud UNIDAD (Uds): se rotula «Unidades» y no se pone sufijo
-    EsUnidades: Boolean;
-  end;
+  TUnidadLineaTicketTraspaso =
+    inLibTraspasoTicketIntf.TUnidadLineaTicketTraspaso;
 
   TTraspasoTicket = class
   private
@@ -166,7 +160,7 @@ end;
 function TextoCantidadTicketTraspaso(AValor: Double;
   const AUnidad: TUnidadLineaTicketTraspaso): string;
 begin
-  if AUnidad.Decimales < 0 then
+  if (AUnidad.Decimales < 0) or (Trim(AUnidad.Codigo) = '') then
     Result := FormatFloat('0.###', AValor)
   else if AUnidad.Decimales = 0 then
     Result := FormatFloat('0', AValor)
@@ -199,7 +193,8 @@ end;
 function EtiquetaCantidadTicketTraspaso(const AEtiquetaUnidades: string;
   const AUnidad: TUnidadLineaTicketTraspaso): string;
 begin
-  if AUnidad.EsUnidades or (AUnidad.Decimales < 0) then
+  if AUnidad.EsUnidades or (AUnidad.Decimales < 0) or
+     (Trim(AUnidad.Codigo) = '') then
     Result := AEtiquetaUnidades
   else
     Result := STicketCantidad;
@@ -234,10 +229,12 @@ begin
     begin
       iAnchoPedido := Max(
         iAnchoPedido,
-        Length(FormatFloat('0.###', ALineas[iLinea].CantidadPedida)));
+        Length(TextoCantidadTicketTraspaso(
+          ALineas[iLinea].CantidadPedida, ALineas[iLinea].Unidad)));
       iAnchoStockOrigen := Max(
         iAnchoStockOrigen,
-        Length(FormatFloat('0.###', ALineas[iLinea].StockOrigen)));
+        Length(TextoCantidadTicketTraspaso(
+          ALineas[iLinea].StockOrigen, ALineas[iLinea].Unidad)));
     end;
     Result.AnchoPedido := iAnchoPedido;
     Result.AnchoStockOrigen := iAnchoStockOrigen;
@@ -284,10 +281,10 @@ begin
       AFormato),
     AFormato.AnchoArticulo) + ' ' +
     RellenarIzquierda(
-      FormatFloat('0.###', ALinea.CantidadPedida),
+      TextoCantidadTicketTraspaso(ALinea.CantidadPedida, ALinea.Unidad),
       AFormato.AnchoPedido) + ' ' +
     RellenarIzquierda(
-      FormatFloat('0.###', ALinea.StockOrigen),
+      TextoCantidadTicketTraspaso(ALinea.StockOrigen, ALinea.Unidad),
       AFormato.AnchoStockOrigen);
 end;
 
@@ -304,13 +301,11 @@ begin
         ANCHO_ARTICULO_REPOSICION_B -
         MIN_DESCRIPCION_REPOSICION -
         Length(SEPARACION_SKU_DESCRIPCION_REPOSICION)) or
-       (Length(FormatFloat(
-          '0.###',
-          ALineas[iLinea].CantidadPedida)) >
+       (Length(TextoCantidadTicketTraspaso(
+          ALineas[iLinea].CantidadPedida, ALineas[iLinea].Unidad)) >
         ANCHO_PEDIDO_REPOSICION_B) or
-       (Length(FormatFloat(
-          '0.###',
-          ALineas[iLinea].StockOrigen)) >
+       (Length(TextoCantidadTicketTraspaso(
+          ALineas[iLinea].StockOrigen, ALineas[iLinea].Unidad)) >
         ANCHO_STOCK_ORIGEN_REPOSICION_B) then
       Result := True;
     Inc(iLinea);
@@ -379,9 +374,10 @@ begin
       AFormato));
   ATicket.SeleccionarFuente(ftRasterA);
   ATicket.RegistrarArticulo(iInicio, ALinea.Sku, ALinea.Descripcion,
-    FormatFloat('0.###', ALinea.CantidadPedida), '', '', '',
-    FormatFloat('0.###', ALinea.StockOrigen),
-    FormatFloat('0.###', ALinea.StockDestino));
+    TextoCantidadTicketTraspaso(ALinea.CantidadPedida, ALinea.Unidad),
+    '', '', '',
+    TextoCantidadTicketTraspaso(ALinea.StockOrigen, ALinea.Unidad),
+    TextoCantidadTicketTraspaso(ALinea.StockDestino, ALinea.Unidad));
   ATicket.AsignarFormatoReposicion(AFormato);
 end;
 
@@ -634,13 +630,14 @@ begin
         ALineas[iLinea].StockOrigen,
         STicketStockDestino,
         ALineas[iLinea].StockDestino,
-        UnidadLineaTicketDesconocida);
+        ALineas[iLinea].Unidad);
       ImprimirLoteSerie(ATicket, ALineas[iLinea].Lote, 0);
       if ALineas[iLinea].Atendida then
         ATicket.EscribirLinea(Format(STicketDetalleServidas, [
-          FormatFloat('0.###', ALineas[iLinea].CantidadServida),
-          FormatFloat('0.###', Max(0.0, ALineas[iLinea].CantidadPedida -
-            ALineas[iLinea].CantidadServida))]));
+          TextoCantidadTicketTraspaso(ALineas[iLinea].CantidadServida,
+            ALineas[iLinea].Unidad),
+          TextoCantidadTicketTraspaso(Max(0.0, ALineas[iLinea].CantidadPedida -
+            ALineas[iLinea].CantidadServida), ALineas[iLinea].Unidad)]));
       if ALineas[iLinea].Motivo <> '' then
         ATicket.EscribirLinea(Format(STicketMotivoRechazoSolicitud,
           [ALineas[iLinea].Motivo]));
@@ -963,11 +960,12 @@ begin
             if Trim(Lineas[iLinea].Descripcion) <> '' then
               Ticket.EscribirLinea(Copy(Lineas[iLinea].Descripcion,
                 1, N_CHAR_LIN));
-            Ticket.TextoColumnas(STicketUnidades,
-              FormatFloat('0.###', dPed));
+            var sCantidad := TextoCantidadTicketTraspaso(
+              dPed, Lineas[iLinea].Unidad);
+            Ticket.TextoColumnas(EtiquetaCantidadTicketTraspaso(
+              STicketUnidades, Lineas[iLinea].Unidad), sCantidad);
             Ticket.RegistrarArticulo(iInicio, Lineas[iLinea].Sku,
-              Lineas[iLinea].Descripcion, FormatFloat('0.###', dPed),
-              '', '', '');
+              Lineas[iLinea].Descripcion, sCantidad, '', '', '');
             ImprimirLoteSerie(Ticket, Lineas[iLinea].Lote,
               Lineas[iLinea].Caducidad);
           end
@@ -985,7 +983,7 @@ begin
               STicketUnidades, dPed,
               STicketStockOrigenActual, dOrg,
               STicketStockDestinoActual, dDes,
-              UnidadLineaTicketDesconocida);
+              Lineas[iLinea].Unidad);
             ImprimirLoteSerie(Ticket, Lineas[iLinea].Lote,
               Lineas[iLinea].Caducidad);
           end;

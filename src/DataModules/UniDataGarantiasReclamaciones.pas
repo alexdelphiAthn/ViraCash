@@ -1127,20 +1127,37 @@ begin
         '       FECHA_RESOLUCION_GAR = IF(:ESTADO IN (''' +
         ESTADO_GARANTIA_RESUELTA + ''', ''' + ESTADO_GARANTIA_RECHAZADA +
         '''), NOW(), NULL), ' +
-        '       OBSERVACIONES_GAR = COALESCE(NULLIF(:OBSERVACIONES, ''''), ' +
-        '                                    OBSERVACIONES_GAR), ' +
+        '       OBSERVACIONES_GAR = IF(:OBSERVACIONES = '''', ' +
+        '         OBSERVACIONES_GAR, CONCAT_WS('' / '', ' +
+        '           NULLIF(OBSERVACIONES_GAR, ''''), :OBSERVACIONES)), ' +
         '       INSTANTE_MODIF = NOW(), USUARIO_MODIF = :USUARIO ' +
         ' WHERE ID_GAR = :ID ' +
         '   AND ESTADO_GAR IN (''' + ESTADO_GARANTIA_ABIERTA + ''', ''' +
-        ESTADO_GARANTIA_EN_SAT + ''')';
+        ESTADO_GARANTIA_EN_SAT + ''') ' +
+        '   AND CHAR_LENGTH(CONCAT_WS('' / '', ' +
+        '     NULLIF(OBSERVACIONES_GAR, ''''), ' +
+        '     NULLIF(:OBSERVACIONES, ''''))) <= 500';
       oConsulta.ParamByName('ESTADO').AsString := AEstado;
       oConsulta.ParamByName('RESOLUCION').AsString := AResolucion;
       oConsulta.ParamByName('OBSERVACIONES').AsString :=
-        Copy(Trim(AObservaciones), 1, 500);
+        Trim(AObservaciones);
       oConsulta.ParamByName('USUARIO').AsString :=
         Copy(IdentidadSesion.Usuario, 1, 50);
       oConsulta.ParamByName('ID').AsLargeInt := AId;
       oConsulta.ExecSQL;
+      if (oConsulta.RowsAffected = 0) and (Trim(AObservaciones) <> '') then
+      begin
+        oConsulta.SQL.Text :=
+          'SELECT OBSERVACIONES_GAR FROM fza_garantias_reclamaciones ' +
+          'WHERE ID_GAR = :ID';
+        oConsulta.ParamByName('ID').AsLargeInt := AId;
+        oConsulta.Open;
+        if not oConsulta.IsEmpty and
+           (Length(oConsulta.Fields[0].AsString) +
+            Length(Trim(AObservaciones)) +
+            3 * Ord(oConsulta.Fields[0].AsString <> '') > 500) then
+          raise EValidacionBBDD.Create(SErrorObservacionesOrdenLargas);
+      end;
     end;
   finally
     FreeAndNil(oConsulta);

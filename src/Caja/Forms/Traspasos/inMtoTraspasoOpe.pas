@@ -881,6 +881,7 @@ begin
   FGridCtrl.OnResuelto := GridResuelto;
   // Selector de atributos en combo fijo con filtrado, en vez de la
   // paleta emergente.
+  FGridCtrl.AtributosSoloLectura := FModo = mtAtender;
   FGridCtrl.UsarCombosAtributos := True;
   // Cabeceras con los nombres configurados: Color, Talla, etc.
   FGridCtrl.NombresAtributosGenericos := False;
