@@ -404,7 +404,8 @@ begin
       oConsulta.SQL.Text := 'SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.' +
         'COLUMNS WHERE TABLE_SCHEMA = DATABASE() ' +
         'AND TABLE_NAME = ''vi_articulos'' ' +
-        'AND COLUMN_NAME <> ''ESSERVICIO_REPARACION_ART'' ' +
+        'AND COLUMN_NAME NOT IN (''ESSERVICIO_REPARACION_ART'', ' +
+        '''ESCONSUMO_PREFERENTE_ART'') ' +
         'ORDER BY ORDINAL_POSITION';
       oConsulta.Open;
       sCampos := '';
@@ -414,7 +415,11 @@ begin
           oConsulta.Fields[0].AsString, '`', '``', [rfReplaceAll]) + '`, ';
         oConsulta.Next;
       end;
-      sCampos := sCampos + '(SELECT R.ESSERVICIO_REPARACION_ART ' +
+      // vi_articulos puede haberse creado antes de la ampliación.
+      sCampos := sCampos + '(SELECT A.ESCONSUMO_PREFERENTE_ART ' +
+        'FROM fza_articulos A WHERE A.CODIGO_ART_ART = ' +
+        'vi_articulos.CODIGO_ART_ART) AS ESCONSUMO_PREFERENTE_ART, ' +
+        '(SELECT R.ESSERVICIO_REPARACION_ART ' +
         'FROM fza_articulos R WHERE R.CODIGO_ART_ART = ' +
         'vi_articulos.CODIGO_ART_ART) AS ESSERVICIO_REPARACION_ART';
       iAsterisco := Pos('*', ASql);

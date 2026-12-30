@@ -25,6 +25,8 @@ resourcestring
   SPermisoCancelarPendienteCompra =
     'Pedidos de compra: cancelar cantidades pendientes';
   SPermisoConsultarVentasOtrosDias = 'Consultar ventas de otros días (F10)';
+  SPermisoConsumoPreferente =
+    'Autorizar en caja la venta tras la fecha de consumo preferente';
   SPermisoCambiarHoraCaja = 'Cambiar hora de operación en caja';
 
 type
@@ -145,6 +147,7 @@ var
   IncluidoCancelarPendiente: Boolean;
   IncluidoConsultarOtrosDias: Boolean;
   IncluidoCambiarHoraCaja: Boolean;
+  IncluidoConsumo: Boolean;
 begin
   IncluidoSinOrigen := False;
   IncluidoFueraPlazo := False;
@@ -152,6 +155,7 @@ begin
   IncluidoCancelarPendiente := False;
   IncluidoConsultarOtrosDias := False;
   IncluidoCambiarHoraCaja := False;
+  IncluidoConsumo := False;
   Lista := TList<TPermisoCodigo>.Create;
   try
     if (FConexion <> nil) and FConexion.Connected then
@@ -195,6 +199,11 @@ begin
             IncluidoConsultarOtrosDias := True;
             Permiso.Descripcion := SPermisoConsultarVentasOtrosDias;
           end;
+          if SameText(Permiso.Codigo, PERMISO_CAJA_AUTORIZAR_CONSUMO) then
+          begin
+            IncluidoConsumo := True;
+            Permiso.Descripcion := SPermisoConsumoPreferente;
+          end;
           if SameText(Permiso.Codigo, PERMISO_CAJA_CAMBIAR_HORA) then
           begin
             IncluidoCambiarHoraCaja := True;
@@ -235,6 +244,12 @@ begin
     begin
       Permiso.Codigo := PERMISO_CAJA_BUSCAR_OTROS_DIAS;
       Permiso.Descripcion := SPermisoConsultarVentasOtrosDias;
+      Lista.Add(Permiso);
+    end;
+    if not IncluidoConsumo then
+    begin
+      Permiso.Codigo := PERMISO_CAJA_AUTORIZAR_CONSUMO;
+      Permiso.Descripcion := SPermisoConsumoPreferente;
       Lista.Add(Permiso);
     end;
     if not IncluidoCambiarHoraCaja then

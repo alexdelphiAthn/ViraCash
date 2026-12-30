@@ -62,8 +62,11 @@ type
     TipoOperacion: string;
     Importe: Currency;
     DescripcionArticulo: string;
+  end;
+
+  TPendienteApartadoTicketCaja = record
     CodigoUnidad: string;
-    PendienteApartado: Currency;
+    Pendiente: Currency;
   end;
 
   TDevolucionEconomicaTicketCaja = record
@@ -207,6 +210,9 @@ type
     function ListarEntregasResguardo(
       const AContexto: TContextoOperacionTicketCaja):
       TArray<TEntregaResguardoTicketCaja>;
+    function ListarPendientesApartadoResguardo(
+      const AContexto: TContextoOperacionTicketCaja):
+      TArray<TPendienteApartadoTicketCaja>;
     function ListarDevolucionesEconomicasResguardo(
       const AContexto: TContextoOperacionTicketCaja):
       TArray<TDevolucionEconomicaTicketCaja>;

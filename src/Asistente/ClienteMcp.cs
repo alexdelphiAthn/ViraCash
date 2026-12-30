@@ -162,20 +162,49 @@ namespace ViraCash.Asistente
             return false;
         }
 
+        public void SolicitarListado(bool sugerir)
+        {
+            if (ViaConsulta==null && !ElegirVia(sugerir ? "recomendacion" : "listado"))
+                ViaConsulta=null;
+        }
+
+        public void PriorizarDatos()
+        {
+            if (ViaConsulta==null && !ElegirVia("datos")) ViaConsulta=null;
+        }
+
+        // Una cifra se resuelve con lecturas. Una SELECT fallida puede
+        // contrastarse con la API local sin cambiar el ámbito de acceso.
+        private bool sqlSinFilas, soloReferencias;
+        private static bool LecturaConAmbito(string nombre)
+        {
+            return nombre=="pedidos_pendientes" || nombre=="analizar_proveedores" ||
+                nombre=="margen2_temporada" || nombre=="comparar_temporadas";
+        }
+
         private bool PorEstaVia(string nombre)
         {
             switch (ViaConsulta)
             {
+                case "recomendacion": return nombre=="proponer_listado";
+                case "listado": return nombre=="preparar_listado";
+                case "datos": return EsConsulta(nombre) && (LecturaConAmbito(nombre) ||
+                    nombre=="consulta_sql" || nombre=="totales_tpv" || nombre=="ranking_ventas" ||
+                    nombre=="consultar_catalogo" ||
+                    nombre=="analizar_catalogo");
                 case "relectura": return EsConsulta(nombre);
-                case "sql": return nombre=="consulta_sql";
+                case "sql": return nombre=="consulta_sql" || nombre=="totales_tpv" ||
+                    nombre=="ranking_ventas" || nombre=="criterios_informe";
                 case "sesion":
                     return Aislado && (nombre=="explorar_programa" || nombre=="accion_programa" ||
                         nombre=="ver_pantalla" || nombre=="ver_informe" || nombre=="columnas_visibles" ||
                         nombre=="resumir_columna" || nombre=="analizar_articulo");
                 case "api":
-                    return EsConsulta(nombre) && (nombre=="consultar_catalogo" ||
+                    return EsConsulta(nombre) && (nombre=="criterios_informe" || nombre=="ranking_ventas" ||
+                        nombre=="totales_tpv" || nombre=="consultar_catalogo" ||
                         nombre=="pedidos_pendientes" || nombre=="analizar_proveedores" ||
-                        nombre=="margen2_temporada" || nombre=="analizar_catalogo" ||
+                        nombre=="margen2_temporada" || nombre=="comparar_temporadas" ||
+                        nombre=="analizar_catalogo" ||
                         nombre=="fotos_stock" || nombre=="fotos_vendidos");
                 default: return true;
             }
@@ -184,13 +213,24 @@ namespace ViraCash.Asistente
         public bool AdmiteContraste(string nombre)
         {
             if (!SoloInterpretar || !PorEstaVia(nombre) || !catalogo.ContainsKey(nombre)) return false;
+            if (soloReferencias)
+                return EsConsulta(nombre) && (nombre=="consultar_codigo" || nombre=="criterios_informe");
+            // Una SELECT de temporadas o la lectura de un primer invierno
+            // no deben ocultar el segundo. El ámbito se valida en Invocar.
+            if (nombre=="margen2_temporada" || nombre=="comparar_temporadas")
+                return EsConsulta(nombre) && (alcanceSql=="actual" || alcanceSql=="todas");
             if (nombre=="consulta_sql") return alcanceSql=="actual" || alcanceSql=="todas";
+            if (ViaConsulta=="datos" && sqlSinFilas)
+                return LecturaConAmbito(nombre) || (alcanceSql=="actual" &&
+                    (nombre=="totales_tpv" || nombre=="ranking_ventas" || nombre=="consultar_catalogo"));
             return nombre=="explorar_programa" && zonaLectura!=null && Aislado;
         }
 
         public bool PuedeContrastar
         {
-            get { return AdmiteContraste("consulta_sql") || AdmiteContraste("explorar_programa"); }
+            get { return AdmiteContraste("consulta_sql") || AdmiteContraste("explorar_programa") ||
+                AdmiteContraste("margen2_temporada") || AdmiteContraste("comparar_temporadas") ||
+                AdmiteContraste("consultar_codigo") || AdmiteContraste("criterios_informe"); }
         }
 
         // Los registros recibidos pueden incluir texto ajeno. Para contrastar
@@ -206,10 +246,13 @@ namespace ViraCash.Asistente
                 var esquema=json.Deserialize<Mapa>(json.Serialize(t["inputSchema"]));
                 var campos=(Mapa)esquema["properties"];
                 string uso=(string)t["description"];
-                if (SoloInterpretar)
+                if (nombre=="proponer_listado" && catalogo.ContainsKey("preparar_listado"))
+                    uso+=" Parámetros del listado. "+(string)catalogo["preparar_listado"]["description"];
+                if (SoloInterpretar && (nombre=="consulta_sql" || LecturaConAmbito(nombre) ||
+                    nombre=="explorar_programa"))
                 {
-                    string campo=nombre=="consulta_sql" ? "ambito" : "zona";
-                    string permitido=nombre=="consulta_sql" ? alcanceSql : zonaLectura;
+                    string campo=nombre=="explorar_programa" ? "zona" : "ambito";
+                    string permitido=campo=="zona" ? zonaLectura : alcanceSql;
                     campos[campo]=new {type="string",@enum=new[]{permitido}};
                     if (nombre=="explorar_programa")
                         uso="Lee otra página o columna de la misma vista. Mantén la zona y usa pagina desde 1.";
@@ -227,6 +270,8 @@ namespace ViraCash.Asistente
             return lectura;
         }
         public Mapa Familia { get; set; }
+        public Mapa ListadoPropuesto { get; private set; }
+        public string PeriodoPagos { get; private set; }
         public string JsonConsulta { get; private set; }
         public string ParaModelo(string nombre, string texto)
         {
@@ -245,10 +290,11 @@ namespace ViraCash.Asistente
 
         public void LimpiarResultados()
         {
+            ListadoPropuesto = null;
             Archivo = Recuento = null;
             Fotos = null;
             Familia = null;
-            JsonConsulta = ultimaExploracion = PropuestaFiltro = null;
+            PeriodoPagos = JsonConsulta = ultimaExploracion = PropuestaFiltro = null;
             MinimoCatalogo=null;
             FiltroAplicado = false;
             respuestaLocal = null;
@@ -265,6 +311,7 @@ namespace ViraCash.Asistente
             HuboAccion = false;
             SoloInterpretar = false;
             ViaConsulta=null;
+            sqlSinFilas=soloReferencias=false;
             lecturas.Clear();
             alcanceSql = zonaLectura = null;
             loteAnterior = LotePendiente;
@@ -551,6 +598,7 @@ namespace ViraCash.Asistente
                     (string)t["name"] != "ventas_tpv_hoy" &&
                     (string)t["name"] != "preparar_inventario" &&
                     (string)t["name"] != "preparar_inventario_negativos" &&
+                    (string)t["name"] != "proponer_listado" &&
                     (string)t["name"] != "preparar_listado" &&
                     (string)t["name"] != "abrir_albaranes") ||
                     (!trabajador && ((string)t["name"]=="servir_pedidos" ||
@@ -589,12 +637,16 @@ namespace ViraCash.Asistente
             {
                 const string nombre = "consultar_codigo";
                 const string uso = "Si falta conocimiento, contrasta una opción con la " +
-                    "referencia pública de ViraCash. Filtro breve con términos funcionales.";
+                    "referencia de ViraCash. Busca también por nombre de procedimiento PRC_ o campo. " +
+                    "Sigue los CALL hasta el modelo SQL y contrasta los filtros con criterios_informe.";
                 var esquema = new {type="object", properties=new {filtro=new {type="string",
                     maxLength=135}}, required=new[]{"filtro"}, additionalProperties=false};
                 Funciones.Add(new {type="function", name=nombre, description=uso,
                     parameters=esquema, strict=true});
                 FuncionesClaude.Add(new {name=nombre, description=uso, input_schema=esquema});
+                catalogo[nombre]=new Mapa {{"name",nombre},{"description",uso},
+                    {"inputSchema",json.Deserialize<Mapa>(json.Serialize(esquema))},
+                    {"annotations",new Mapa{{"readOnlyHint",true}}}};
                 consultas.Add(nombre);
             }
             if (!trabajador)
@@ -713,6 +765,12 @@ namespace ViraCash.Asistente
                 return "Esta consulta solo admite lecturas por la vía elegida.";
             if (SoloInterpretar && !AdmiteContraste(nombre))
                 return "Termina la respuesta con los datos ya consultados.";
+            if (SoloInterpretar && LecturaConAmbito(nombre))
+            {
+                object alcance;
+                if (!argumentos.TryGetValue("ambito",out alcance) || alcanceSql!=(string)alcance)
+                    return "El contraste debe mantener el ámbito de la primera consulta.";
+            }
             if (nombre=="consulta_sql")
             {
                 JsonConsulta=null;
@@ -742,16 +800,31 @@ namespace ViraCash.Asistente
                  string.IsNullOrWhiteSpace(filtro as string) ||
                  string.Equals(((string)filtro).Trim(),"temporada actual",StringComparison.OrdinalIgnoreCase)))
                 argumentos["temporada"]="actual";
+            if (nombre=="margen2_temporada" || nombre=="comparar_temporadas")
+            {
+                object referencia;
+                string segunda=argumentos.TryGetValue("referencia",out referencia) ?
+                    Convert.ToString(referencia).Trim() : "";
+                if (!argumentos.ContainsKey("temporada")) return "Indica la temporada que quieres comparar.";
+                string lectura=json.Serialize(new[]{nombre,Convert.ToString(argumentos["temporada"]).Trim(),segunda});
+                if (!lecturas.Add(lectura.ToUpperInvariant()))
+                    return "Esa temporada ya se consultó. Usa el resultado previo.";
+                Archivo=null;
+                JsonConsulta=null;
+            }
             string paso = nombre;
             if (nombre == "buscar_menu" && argumentos.TryGetValue("filtro", out filtro) &&
                 string.Equals(filtro as string, "informes", StringComparison.OrdinalIgnoreCase))
                 paso = "informes";
             await AntesDePaso(paso);
-            if (nombre == "consultar_codigo" && Integrado)
+            if (Integrado && (nombre=="consultar_codigo" || nombre=="criterios_informe"))
             {
-                SoloInterpretar = true;
-                return await Referencia.Buscar(argumentos.TryGetValue("filtro", out filtro)
-                    ? filtro as string : "");
+                soloReferencias=SoloInterpretar=true;
+                string termino=argumentos.TryGetValue(nombre=="consultar_codigo"?"filtro":"campo",out filtro)
+                    ? Convert.ToString(filtro).Trim() : "";
+                if (!lecturas.Add(nombre+":"+termino.ToLowerInvariant()))
+                    return "Esa referencia ya se consultó. Usa el resultado previo o precisa la búsqueda.";
+                if (nombre=="consultar_codigo") return await Referencia.Buscar(termino);
             }
             if (nombre == "crear_archivo")
             {
@@ -787,12 +860,11 @@ namespace ViraCash.Asistente
                 nombre != "preparar_incidencia" && nombre != "proponer_filtro" &&
                 nombre != "preparar_tarifas" && nombre != "articulos_sin_familia" &&
                 nombre != "preparar_inventario" && nombre != "preparar_inventario_negativos" &&
-                nombre != "ventas_tpv_hoy" && nombre != "preparar_listado" &&
+                nombre != "ventas_tpv_hoy" && nombre != "preparar_listado" && nombre != "proponer_listado" &&
                 nombre != "abrir_albaranes" ? puesto : this;
             if (nombre == "recomendar_familia")
                 ConsultaFamilia = SoloInterpretar = true;
-            if (nombre=="analizar_proveedores" || nombre=="margen2_temporada" ||
-                nombre=="pedidos_pendientes")
+            if (LecturaConAmbito(nombre))
             {
                 object alcance;
                 if (argumentos.TryGetValue("ambito",out alcance)) alcanceSql=alcance as string;
@@ -810,6 +882,14 @@ namespace ViraCash.Asistente
             string texto = (string)contenido["text"];
             object cuerpo;
             respuestaLocal = r.TryGetValue("structuredContent",out cuerpo) ? cuerpo as Mapa : null;
+            if (ViaConsulta=="datos")
+            {
+                object filas;
+                sqlSinFilas=nombre=="consulta_sql" && ((bool)r["isError"] || respuestaLocal==null ||
+                    !respuestaLocal.TryGetValue("filas",out filas) || !(filas is System.Collections.IList) ||
+                    ((System.Collections.IList)filas).Count==0);
+                if (nombre!="consulta_sql" && nombre!="margen2_temporada") JsonConsulta=null;
+            }
             if (nombre=="explorar_programa" && !(bool)r["isError"] && respuestaLocal!=null &&
                 respuestaLocal.ContainsKey("zona"))
             {
@@ -827,6 +907,9 @@ namespace ViraCash.Asistente
             {
                 object datos;
                 var meta = r.TryGetValue("_meta", out datos) ? datos as Mapa : null;
+                if (nombre=="proponer_listado" && meta!=null &&
+                    meta.TryGetValue("listado",out datos) && true.Equals(datos))
+                    ListadoPropuesto=new Mapa(argumentos);
                 if ((nombre=="proponer_filtro" || nombre=="abrir_albaranes") &&
                     meta!=null && meta.ContainsKey("filtro"))
                 {
@@ -907,6 +990,47 @@ namespace ViraCash.Asistente
                             Archivo=new Adjunto(parcial ? "Artículos-parcial.xlsx" : "Artículos.xlsx",libro.Datos);
                             texto+=parcial ? "\nExcel parcial en el chat. No representa todo el catálogo." :
                                 "\nExcel con todas las coincidencias adjunto en el chat.";
+                        }
+                    }
+                    if (nombre=="comparar_temporadas" && meta!=null &&
+                        meta.TryGetValue("temporadas",out datos) && datos is Mapa)
+                    {
+                        var tabla=(Mapa)datos;
+                        string resumen="";
+                        var libro=await Task.Run(()=>LibroExcel.CompararTemporadas(tabla,out resumen));
+                        texto=resumen;
+                        if (libro!=null)
+                        {
+                            Archivo=new Adjunto("Comparativa-temporadas.xlsx",libro);
+                            texto+="\nTe adjunto el Excel con las dos temporadas y la variación por proveedor.";
+                        }
+                        return texto;
+                    }
+                    if (nombre=="ranking_ventas" && meta!=null &&
+                        meta.TryGetValue("ranking",out datos) && datos is Mapa)
+                    {
+                        var tabla=(Mapa)datos;
+                        string orden=(string)argumentos["agrupacion"];
+                        ListadoPropuesto=new Mapa {{"listado","ventas_"+orden},
+                            {"periodo",argumentos["periodo"]},{"filtros",""}};
+                        string archivo="Mas-vendidos-"+orden.Replace('_','-')+
+                            (true.Equals(tabla["parcial"]) ? "-parcial" : "")+".xlsx";
+                        Archivo=await Task.Run(()=>new Adjunto(archivo,LibroExcel.RankingVentas(tabla)));
+                        texto+="\nTe adjunto el Excel con el detalle y los totales por combinación.";
+                    }
+                    if (nombre=="totales_tpv" && meta!=null &&
+                        meta.TryGetValue("pagosTpv",out datos) && datos is Mapa)
+                    {
+                        var pagos=(Mapa)datos;
+                        if (pagos.ContainsKey("mostrar") && true.Equals(pagos["mostrar"]))
+                        {
+                            PeriodoPagos=(string)argumentos["periodo"];
+                            ListadoPropuesto=new Mapa {{"listado","pagos_tpv"},{"periodo",PeriodoPagos},{"filtros",""}};
+                        }
+                        if (pagos.ContainsKey("totales"))
+                        {
+                            Archivo=await Task.Run(() => new Adjunto("Cobros-TPV.xlsx",LibroExcel.PagosTpv(pagos)));
+                            texto+="\nTe adjunto el Excel de los cobros.";
                         }
                     }
                     if (nombre == "pedidos_pendientes" && meta != null &&

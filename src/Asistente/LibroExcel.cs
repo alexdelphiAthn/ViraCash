@@ -17,6 +17,8 @@ namespace ViraCash.Asistente
         {
             public string Nombre, Titulo;
             public int ColumnaEntrada = -1;
+            public bool TieneTotales;
+            public int[] ColumnasEnteras;
             public readonly List<object[]> Filas = new List<object[]>();
             public Hoja(string nombre, string titulo, params string[] columnas)
             {
@@ -85,14 +87,14 @@ namespace ViraCash.Asistente
             return new string(s.Where(c => XmlConvert.IsXmlChar(c) || char.IsSurrogate(c)).ToArray());
         }
 
-        private static void Celda(XmlWriter w, string id, object valor, int estilo)
+        private static void Celda(XmlWriter w, string id, object valor, int estilo, bool entero=false)
         {
             var formula = valor as Calculo;
             bool fecha = valor is DateTime;
             bool numero = valor is decimal || valor is double || valor is int || valor is long || formula != null;
             w.WriteStartElement("c", NS);
             w.WriteAttributeString("r", id);
-            w.WriteAttributeString("s", (estilo + (fecha ? 1 : numero ? 2 : 0)).ToString(Inv));
+            w.WriteAttributeString("s", (estilo + (fecha ? 1 : numero && !entero ? 2 : 0)).ToString(Inv));
             if (formula != null && !formula.Valor.HasValue)
             {
                 w.WriteAttributeString("t","str");
@@ -158,17 +160,198 @@ namespace ViraCash.Asistente
                         if (j == hoja.ColumnaEntrada && i > 2)
                             Celda(w, Columna(j) + i, null, 9);
                         else if (fila[j] != null)
-                            Celda(w, Columna(j) + i, fila[j], i == 2 ? 2 : (i%2 == 0 ? 6 : 3));
+                            Celda(w, Columna(j) + i, fila[j], i == 2 ? 2 : (i%2 == 0 ? 6 : 3),
+                                hoja.ColumnasEnteras!=null && hoja.ColumnasEnteras.Contains(j));
                     w.WriteRaw("</row>");
                 }
                 w.WriteRaw("</sheetData>");
                 string ultima = Columna(ancho - 1);
                 if (i > 2 && hoja.Nombre != "Resumen")
-                    w.WriteRaw("<autoFilter ref='A2:" + ultima + i + "'/>");
+                    w.WriteRaw("<autoFilter ref='A2:" + ultima + (hoja.TieneTotales ? i-1 : i) + "'/>");
                 if (ancho > 1)
                     w.WriteRaw("<mergeCells count='1'><mergeCell ref='A1:" + ultima + "1'/></mergeCells>");
                 w.WriteEndElement();
             }
+        }
+
+        // Las filas llegan en el orden de Movimientos. Mantener ambos códigos
+        // como texto preserva los ceros iniciales y los grupos sin asignar.
+        public static byte[] RankingVentas(Dictionary<string,object> datos)
+        {
+            var campos=((System.Collections.IList)datos["columnas"]).Cast<string>().ToArray();
+            if (campos.Length!=8) throw new InvalidDataException("Columnas de ventas incompletas.");
+            string alcance=(true.Equals(datos["parcial"]) ? "PARCIAL · " : "")+(string)datos["alcance"];
+            var detalle=new Hoja("Artículos","Más vendidos · "+alcance,
+                campos.Take(4).Concat(new[]{"Puesto"}).Concat(campos.Skip(4)).ToArray());
+            var totales=new Hoja("Combinaciones",campos[1]+" / "+campos[3]+" · "+alcance,
+                campos[0],campos[1],campos[2],campos[3],"Artículos",campos[6],campos[7]);
+            object[] grupo=null;
+            foreach (System.Collections.IList f in (System.Collections.IList)datos["filas"])
+            {
+                if (f.Count!=8 || f[6]==null || f[7]==null)
+                    throw new InvalidDataException("Venta incompleta.");
+                if (grupo==null || !Equals(grupo[0],f[0]) || !Equals(grupo[2],f[2]))
+                {
+                    grupo=new object[]{f[0],f[1],f[2],f[3],0,0m,0m};
+                    totales.Filas.Add(grupo);
+                }
+                decimal uds=Convert.ToDecimal(f[6],Inv), importe=Convert.ToDecimal(f[7],Inv);
+                grupo[4]=(int)grupo[4]+1;
+                grupo[5]=(decimal)grupo[5]+uds;
+                grupo[6]=(decimal)grupo[6]+importe;
+                detalle.Filas.Add(new object[]{f[0],f[1],f[2],f[3],grupo[4],f[4],f[5],uds,importe});
+            }
+            if (grupo==null) throw new InvalidDataException("Sin ventas.");
+            var total=new object[]{"Total visible",null,null,null,null,null,null};
+            for (int j=4;j<=6;j++)
+            {
+                string col=Columna(j);
+                total[j]=new Calculo("SUBTOTAL(109,"+col+"3:"+col+(totales.Filas.Count+1)+")",
+                    totales.Filas.Skip(1).Sum(f=>Convert.ToDecimal(f[j],Inv)));
+            }
+            detalle.ColumnasEnteras=new[]{4,7};
+            totales.ColumnasEnteras=new[]{4,5};
+            totales.TieneTotales=true;
+            totales.Filas.Add(total);
+            return Crear(detalle,totales);
+        }
+
+        private sealed class Temporada
+        {
+            public readonly string Titulo;
+            public readonly Dictionary<string,string> Nombres=new Dictionary<string,string>();
+            public readonly Dictionary<string,decimal[]> Proveedores=new Dictionary<string,decimal[]>();
+            public readonly decimal[] Total=new decimal[6];
+            public Temporada(Dictionary<string,object> datos)
+            {
+                Titulo=datos["nombre"]+" · "+datos["corte"];
+                foreach (System.Collections.IList f in (System.Collections.IList)datos["filas"])
+                {
+                    if (f.Count!=8) throw new InvalidDataException("Proveedor incompleto.");
+                    string id=(string)f[0];
+                    var valores=new decimal[6];
+                    for (int i=0;i<6;i++)
+                    {
+                        if (f[i+2]==null) throw new InvalidDataException("Importe desconocido.");
+                        valores[i]=Convert.ToDecimal(f[i+2],Inv);
+                        Total[i]+=valores[i];
+                    }
+                    Nombres.Add(id,(string)f[1]);
+                    Proveedores.Add(id,valores);
+                }
+            }
+        }
+
+        private static decimal?[] Indicadores(decimal[] v)
+        {
+            // Se dividen los totales, sin promediar porcentajes de proveedores.
+            if (v==null) return new decimal?[8];
+            return new decimal?[]{v[0],v[2],v[1],v[3],v[3]-v[1],
+                v[4]==0 ? (decimal?)null : v[5]*100/v[4],
+                v[1]==0 ? (decimal?)null : (v[3]-v[1])*100/v[1],
+                v[0]==0 ? (decimal?)null : v[2]*100/v[0]};
+        }
+
+        private static string Cifra(decimal? valor,string unidad)
+        {
+            return valor.HasValue ? valor.Value.ToString("#,##0.00",CultureInfo.GetCultureInfo("es-ES"))+unidad :
+                "sin base de cálculo";
+        }
+
+        public static byte[] CompararTemporadas(Dictionary<string,object> datos,out string resumen)
+        {
+            var a=new Temporada((Dictionary<string,object>)datos["temporada"]);
+            var b=new Temporada((Dictionary<string,object>)datos["referencia"]);
+            resumen="Comparativa · "+datos["alcance"];
+            if (a.Proveedores.Count==0 || b.Proveedores.Count==0)
+            {
+                foreach (var t in new[]{a,b})
+                    if (t.Proveedores.Count==0) resumen+="\nSin movimientos para "+t.Titulo+".";
+                return null;
+            }
+            var x=Indicadores(a.Total);
+            var y=Indicadores(b.Total);
+            var cabeceras=new[]{"Unidades de entrada","Unidades vendidas","Compras (€)","Ventas (€)",
+                "Ventas menos compras (€)","Margen1 (%)","Margen2 (%)","Unidades vendidas / entradas (%)"};
+            var general=new Hoja("Comparación","Temporadas al mismo corte · "+datos["alcance"],
+                "Indicador",a.Titulo,b.Titulo,"Diferencia · primera menos segunda (puntos en porcentajes)");
+            for (int i=0;i<cabeceras.Length;i++)
+                general.Filas.Add(new object[]{cabeceras[i],x[i],y[i],x[i]-y[i]});
+            var detalle=new Hoja("Proveedores","Detalle por proveedor · "+datos["alcance"],
+                new[]{"Proveedor","Nombre","Temporada y corte"}.Concat(cabeceras).ToArray());
+            detalle.ColumnasEnteras=new[]{3,4};
+            var cambios=new Hoja("Variación","Primera menos segunda · "+a.Titulo+" frente a "+b.Titulo,
+                "Proveedor","Nombre","Presencia","Ventas (€)","Compras (€)","Resultado (€)","Margen2 (puntos)");
+            foreach (string id in a.Proveedores.Keys.Union(b.Proveedores.Keys).OrderBy(c=>c))
+            {
+                decimal[] va,vb;
+                bool tieneA=a.Proveedores.TryGetValue(id,out va), tieneB=b.Proveedores.TryGetValue(id,out vb);
+                string nombre=tieneA ? a.Nombres[id] : b.Nombres[id];
+                foreach (var t in new[]{a,b})
+                {
+                    decimal[] valores;
+                    if (t.Proveedores.TryGetValue(id,out valores))
+                        detalle.Filas.Add(new object[]{id,t.Nombres[id],t.Titulo}
+                            .Concat(Indicadores(valores).Cast<object>()).ToArray());
+                }
+                var ia=Indicadores(va);
+                var ib=Indicadores(vb);
+                cambios.Filas.Add(new object[]{id,nombre,tieneA && tieneB ? "Ambas" :
+                    "Solo "+(tieneA ? a.Titulo : b.Titulo),ia[3]-ib[3],ia[2]-ib[2],ia[4]-ib[4],ia[6]-ib[6]});
+            }
+            foreach (var t in new[]{a,b})
+            {
+                var v=Indicadores(t.Total);
+                resumen+="\n\n"+t.Titulo+"\n"+v[1]+" unidades vendidas · "+t.Proveedores.Count+
+                    " proveedores\nVentas "+Cifra(v[3]," €")+" · Compras "+Cifra(v[2]," €")+
+                    "\nVentas menos compras "+Cifra(v[4]," €")+" · Margen2 "+Cifra(v[6]," %");
+            }
+            resumen+="\n\nDiferencia de la primera frente a la segunda\nVentas "+Cifra(x[3]-y[3]," €")+
+                " · Compras "+Cifra(x[2]-y[2]," €")+"\nMargen2 "+Cifra(x[6]-y[6]," puntos")+
+                "\nEl Margen2 resta la compra completa, sin valorar el stock restante.";
+            return Crear(general,detalle,cambios);
+        }
+
+        public static byte[] PagosTpv(Dictionary<string,object> datos)
+        {
+            string alcance=(string)datos["alcance"];
+            var resumen=new Hoja("Totales","Cobros de ventas y devoluciones   /   "+alcance,
+                "Código","Forma de pago","Pagos","Entregado (€)","Cambio (€)","Neto (€)");
+            var sumas=new decimal[4];
+            foreach (System.Collections.IList f in (System.Collections.IList)datos["totales"])
+            {
+                if (f.Count!=6) throw new InvalidDataException("Total de pagos incompleto.");
+                var fila=new object[]{f[0],f[1],null,null,null,null};
+                for (int i=0;i<4;i++)
+                {
+                    decimal importe=Convert.ToDecimal(f[i+2],Inv);
+                    fila[i+2]=importe;
+                    sumas[i]+=importe;
+                }
+                resumen.Filas.Add(fila);
+            }
+            if (resumen.Filas.Count==1) throw new InvalidDataException("Sin pagos.");
+            var total=new object[]{"","Total",null,null,null,null};
+            for (int i=0;i<4;i++)
+            {
+                char c="CDEF"[i];
+                total[i+2]=new Calculo("SUM("+c+"3:"+c+(resumen.Filas.Count+1)+")",sumas[i]);
+            }
+            resumen.Filas.Add(total);
+            if (!datos.ContainsKey("dias")) return Crear(resumen);
+            var dias=new Hoja("Por día","Detalle diario por medio de pago   /   "+alcance,
+                "Fecha","Operación","Código","Forma de pago","Pagos","Entregado (€)","Cambio (€)","Neto (€)");
+            decimal neto=0;
+            foreach (System.Collections.IList f in (System.Collections.IList)datos["dias"])
+            {
+                if (f.Count!=8) throw new InvalidDataException("Desglose de pagos incompleto.");
+                decimal importe=Convert.ToDecimal(f[7],Inv);
+                neto+=importe;
+                dias.Filas.Add(new object[]{Fecha((string)f[0]),(string)f[1]=="DV" ? "Devolución" : "Venta",
+                    f[2],f[3],Convert.ToDecimal(f[4],Inv),Convert.ToDecimal(f[5],Inv),Convert.ToDecimal(f[6],Inv),importe});
+            }
+            if (neto!=sumas[3]) throw new InvalidDataException("El desglose no coincide con los cobros.");
+            return Crear(resumen,dias);
         }
 
         public static byte[] Recuento(Dictionary<string,object> datos)

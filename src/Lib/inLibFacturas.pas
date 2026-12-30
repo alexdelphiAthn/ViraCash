@@ -586,6 +586,17 @@ begin
 end;
 
 procedure TLinFac.CalcularLinea;
+
+  procedure RecalcularDescuento(APrecio: Currency);
+  begin
+    // Un precio de venta superior es el nuevo precio de salida. Las
+    // devoluciones conservan las condiciones de la venta de origen.
+    if not EsDevolucion and (_dPrecioSal > 0) and (APrecio > _dPrecioSal) then
+      _dPrecioSal := APrecio;
+    _dDto := _dPrecioSal - APrecio;
+    _dPorDto := (_dDto / _dPrecioSal) * 100;
+  end;
+
 begin
   if not ValidarDatos then
     raise Exception.Create(_sMensajeError);
@@ -599,12 +610,8 @@ begin
       _dDto    := DescuentoLineaVenta(_dPrecioSal, _dPorDto);
       _dPreCiva := _dPrecioSal - _dDto;
     end
-    else if (_dPrecioSal <> 0) then
-    begin
-      // Línea existente: recalcular descuento desde precio actual
-      _dDto    := _dPrecioSal - _dPreCiva;
-      _dPorDto := (_dDto / _dPrecioSal) * 100;
-    end;
+    else if _dPrecioSal <> 0 then
+      RecalcularDescuento(_dPreCiva);
     if _dPorIva = 0 then
       _dPreSiva := _dPreCiva
     else
@@ -621,11 +628,8 @@ begin
       _dDto    := DescuentoLineaVenta(_dPrecioSal, _dPorDto);
       _dPreSiva := _dPrecioSal - _dDto;
     end
-    else if (_dPrecioSal <> 0) then
-    begin
-      _dDto    := _dPrecioSal - _dPreSiva;
-      _dPorDto := (_dDto / _dPrecioSal) * 100;
-    end;
+    else if _dPrecioSal <> 0 then
+      RecalcularDescuento(_dPreSiva);
 
     _dPreCiva := _dPreSiva * (1 + _dPorIva / 100);
     _dTotCiva := _dPreCiva * _dCant;

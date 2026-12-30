@@ -169,6 +169,16 @@ begin
       SameText(Trim(AActual.CodigoSku), Trim(ADatos.CodigoSku)));
   if Result.MantenerPrecio then
     Result.PrecioCompra := AActual.PrecioCompra;
+  // FZ-ISSUE-2993. La talla nueva heredará el descuento de la fila.
+  // El último coste ya es neto. Usar el precio pactado antes del dto.
+  if AEntrada.PrecioFilaConDto > 0 then
+  begin
+    if ADatos.CosteTarifaVariante > 0 then
+      Result.PrecioCompra := ADatos.CosteTarifaVariante
+    else
+      Result.PrecioCompra := AEntrada.PrecioFilaConDto;
+    Result.MantenerPrecio := True;
+  end;
   Result.Total := Result.Cantidad * Result.PrecioCompra;
 end;
 

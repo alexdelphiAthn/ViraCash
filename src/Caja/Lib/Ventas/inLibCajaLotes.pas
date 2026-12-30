@@ -243,6 +243,8 @@ begin
   Result.Modo := rTrazabilidad.Modo;
   Result.EsCaducidadObligatoria := rTrazabilidad.EsCaducidadObligatoria;
   Result.Sentido := sllSalida;
+  Result.PoliticaFecha := PoliticaFechaVenta(rTrazabilidad.ConsumoPreferente,
+    True);
   Result.CodigoAlmacen := FConfig.Almacen();
   Result.DescripcionArticulo := ADescripcion;
   Result.Cantidad := ACantidad;
@@ -688,7 +690,7 @@ begin
     AAsignaciones := rDecision.Asignaciones;
     Result := rDecision.Resultado in [rllSinLote, rllAsignado];
     FDecisionEnCurso := Result and (Length(AAsignaciones) > 0);
-    // Un caducado o un lote sin bastante stock avisan y dejan seguir.
+    // La decisión distingue los avisos de los rechazos de venta.
     if rDecision.Error <> '' then
       FConfig.Avisar(rDecision.Error)
     else if rDecision.Aviso <> '' then
@@ -799,6 +801,12 @@ begin
        FConfig.Repositorio.BuscarLote(Sku, Lote, Catalogo) and
        Catalogo.EsReposicion)) then
   begin
+    // Un ticket recuperado puede haber caducado desde la lectura.
+    if FConfig.Repositorio.BuscarLote(Sku, Lote, Catalogo) and
+       EstaCaducado(Catalogo.FechaCaducidad, Date) and
+       not FConfig.Lectura.Leer(ALinea.FieldByName(
+         CAMPO_ARTICULO_CAJA).AsString).ConsumoPreferente then
+      raise EStockInsuficienteCaja.CreateFmt(SErrorCaducidadVenta, [Lote]);
     Cantidad := Cantidad + UnidadesTicket(Sku, Lote, ALinea);
     if Cantidad <= 0.000001 then
       Exit;

@@ -76,6 +76,7 @@ implementation
 
 uses
   System.Generics.Collections, System.StrUtils,
+  UniDataAlmacenesEmpresaRepositorio,
   UniDataRectificativasSql, UniDataArqueoTicketRepositorio,
   UniDataArqueoRepositorio,
   inLibCatalogoSqlEjecucion,
@@ -205,7 +206,7 @@ begin
     'AND d.CODIGO_ALM_DEP = :pALM ' +
     'AND d.CODIGO_CAJA_DEP = :pCAJA ' +
     'AND d.NUMERO_OPERACION_DEP = :pOPE ' +
-    'ORDER BY d.ID_DEPOSITO_DEP';
+    SQL_ORDEN_DEPOSITOS;
 end;
 
 function SqlOperaciones: string;

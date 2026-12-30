@@ -949,7 +949,7 @@ begin
   CrearColumna(oVista, 'CATEGORIA_GARTIP', SColTipoCategoria, 100);
   CrearColumna(oVista, 'DESCRIPCION_GARTIP', SColTipoDescripcion, 200);
   AgregarOpciones(CrearColumna(oVista,'CLASE_SERVICIO_GARTIP',
-    SClaseServicio,140),[CLASE_SERVICIO_TALLER, CLASE_SERVICIO_TRAJE,
+    SClaseServicio,205),[CLASE_SERVICIO_TALLER, CLASE_SERVICIO_TRAJE,
     CLASE_SERVICIO_ALTURA, CLASE_SERVICIO_INSTALACION],TextoClaseServicio);
   AgregarOpciones(CrearColumna(oVista, 'MODALIDAD_GARTIP', SColModalidad,
     120), [MODALIDAD_REPARACION_PAGO, MODALIDAD_REPARACION_GARANTIA,

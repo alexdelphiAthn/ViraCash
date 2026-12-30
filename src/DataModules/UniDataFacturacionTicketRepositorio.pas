@@ -273,20 +273,18 @@ const
   // Préstamos: depósitos PENDIENTES (no apartados) del cliente prestados en
   // el período. El precio del depósito lleva IVA, como en la caja.
   SQL_PRESTAMOS_PERIODO =
-    'SELECT D.ID_DEPOSITO_DEP, D.FECHA_CREACION_DEP, D.CODIGO_ART_DEP, ' +
-    'D.CODIGO_UNIDAD_DEP, ' +
-    'COALESCE(A.DESCRIPCION_ART, D.CODIGO_ART_DEP) AS DESCRIPCION, ' +
-    'COALESCE(D.CANTIDAD_PENDIENTE_DEP, 1) AS CANTIDAD, ' +
-    'COALESCE(D.PRECIO_VENTA_DEP, 0) AS PRECIO, ' +
-    'COALESCE(D.IMPORTE_ANTICIPO_DEP, 0) AS ANTICIPO, D.INSTANTE_MODIF ' +
-    'FROM fza_depositos_cliente D ' +
-    'LEFT JOIN fza_articulos A ON A.CODIGO_ART_ART = D.CODIGO_ART_DEP ' +
-    'WHERE D.CODIGO_EMP_DEP = :EMPRESA AND D.CODIGO_CLI_DEP = :CLIENTE ' +
-    'AND D.ESTADO_DEP = ''PENDIENTE'' ' +
-    'AND COALESCE(D.ESAPARTADO_DEP, ''N'') <> ''S'' ' +
-    'AND D.FECHA_CREACION_DEP >= :DESDE AND D.FECHA_CREACION_DEP < :HASTA ';
-  SQL_ORDEN_PRESTAMOS =
-    'ORDER BY D.FECHA_CREACION_DEP, D.ID_DEPOSITO_DEP';
+    'SELECT d.ID_DEPOSITO_DEP, d.FECHA_CREACION_DEP, d.CODIGO_ART_DEP, ' +
+    'd.CODIGO_UNIDAD_DEP, ' +
+    'COALESCE(A.DESCRIPCION_ART, d.CODIGO_ART_DEP) AS DESCRIPCION, ' +
+    'COALESCE(d.CANTIDAD_PENDIENTE_DEP, 1) AS CANTIDAD, ' +
+    'COALESCE(d.PRECIO_VENTA_DEP, 0) AS PRECIO, ' +
+    'COALESCE(d.IMPORTE_ANTICIPO_DEP, 0) AS ANTICIPO, d.INSTANTE_MODIF ' +
+    'FROM fza_depositos_cliente d ' +
+    'LEFT JOIN fza_articulos A ON A.CODIGO_ART_ART = d.CODIGO_ART_DEP ' +
+    'WHERE d.CODIGO_EMP_DEP = :EMPRESA AND d.CODIGO_CLI_DEP = :CLIENTE ' +
+    'AND d.ESTADO_DEP = ''PENDIENTE'' ' +
+    'AND COALESCE(d.ESAPARTADO_DEP, ''N'') <> ''S'' ' +
+    'AND d.FECHA_CREACION_DEP >= :DESDE AND d.FECHA_CREACION_DEP < :HASTA ';
   // Cabecera F1 desde empresa y cliente, con los tipos de IVA vigentes en
   // la fecha de la factura (como la factura interna TA). Sin retención: es
   // venta de mercancía, igual que los tickets que sustituye la F3.
@@ -1477,7 +1475,7 @@ begin
   oConsulta := TUniQuery.Create(nil);
   try
     oConsulta.Connection := FConexion;
-    oConsulta.SQL.Text := SQL_PRESTAMOS_PERIODO + SQL_ORDEN_PRESTAMOS;
+    oConsulta.SQL.Text := SQL_PRESTAMOS_PERIODO + SQL_ORDEN_DEPOSITOS;
     oConsulta.ParamByName('EMPRESA').AsString := AEmpresa;
     oConsulta.ParamByName('CLIENTE').AsString := ACliente;
     oConsulta.ParamByName('DESDE').AsDate := Trunc(ADesde);
@@ -1530,7 +1528,7 @@ begin
   try
     oConsulta.Connection := FConexion;
     oConsulta.SQL.Text := SQL_PRESTAMOS_PERIODO +
-      'AND D.ID_DEPOSITO_DEP = :ID FOR UPDATE';
+      'AND d.ID_DEPOSITO_DEP = :ID FOR UPDATE';
     for oPrestamo in ASolicitud.Prestamos do
     begin
       if oClaves.IndexOf(oPrestamo.IdDeposito) >= 0 then

@@ -109,6 +109,7 @@ type
     procedure DoShow; override;
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
   public
+    procedure PrepararPeriodo(ADesde, AHasta: TDateTime);
     function CloseQuery: Boolean; override;
     procedure ResolverArtSkuStock(out ACodArt, ACodSku: string); override;
   end;
@@ -156,6 +157,12 @@ begin
   CrearInterfaz;
   AplicarTraducciones(Self, Self);
   CargarCombos;
+end;
+
+procedure TfrmModalListadoVentas.PrepararPeriodo(ADesde, AHasta: TDateTime);
+begin
+  dteDesde.Date := ADesde;
+  dteHasta.Date := AHasta;
 end;
 
 procedure TfrmModalListadoVentas.DoShow;

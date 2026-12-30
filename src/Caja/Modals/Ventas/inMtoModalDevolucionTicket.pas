@@ -97,7 +97,8 @@ type
     procedure BotonVentasAppClick(Sender: TObject);
     procedure LimpiarSeleccion;
     procedure MostrarResultado(ADataSet: TDataSet);
-    procedure MostrarResultadoVigente(ADataSet: TDataSet);
+    procedure MostrarResultadoVigente(ADataSet: TDataSet;
+      ARecogida: Boolean);
     procedure AvisarNoEncontrado;
     procedure BuscarPorCodigoBarras;
     procedure BuscarPorOperacion;
@@ -279,24 +280,33 @@ var
   Resolver: IResolverDocumentoDevolucionCaja;
   Documento: TDocumentoOrigenDevolucionCaja;
   Consulta: IResultadoConsultaCaja;
+  Serie, Numero: string;
+  Recogida: Boolean;
 begin
   LimpiarSeleccion;
-  if Assigned(ADataSet) and not ADataSet.IsEmpty and
-     Supports(FRepositorio, IResolverDocumentoDevolucionCaja, Resolver) then
+  Recogida := False;
+  if Assigned(ADataSet) and not ADataSet.IsEmpty then
   begin
-    Documento := Resolver.ResolverDocumentoDevolucion(
-      ADataSet.FieldByName('SERIE_FAC').AsString,
-      ADataSet.FieldByName('NUMERO_FAC').AsString);
-    Consulta := FRepositorio.ConsultarCabeceraFactura(
-      Documento.Serie, Documento.Numero);
-    MostrarResultadoVigente(Consulta.DataSet);
-  end
-  else
-    MostrarResultadoVigente(ADataSet);
+    Serie := ADataSet.FieldByName('SERIE_FAC').AsString;
+    Numero := ADataSet.FieldByName('NUMERO_FAC').AsString;
+    Recogida := Assigned(FEsApartado) and FEsApartado(Serie, Numero);
+    if Supports(FRepositorio, IResolverDocumentoDevolucionCaja, Resolver) then
+    begin
+      Documento := Resolver.ResolverDocumentoDevolucion(Serie, Numero,
+        Recogida);
+      if (Serie <> Documento.Serie) or (Numero <> Documento.Numero) then
+        Recogida := Assigned(FEsApartado) and
+          FEsApartado(Documento.Serie, Documento.Numero);
+      Consulta := FRepositorio.ConsultarCabeceraFactura(
+        Documento.Serie, Documento.Numero);
+      ADataSet := Consulta.DataSet;
+    end;
+  end;
+  MostrarResultadoVigente(ADataSet, Recogida);
 end;
 
 procedure TfrmModalDevolucionTicket.MostrarResultadoVigente(
-  ADataSet: TDataSet);
+  ADataSet: TDataSet; ARecogida: Boolean);
 var
   Lineas: IResultadoConsultaCaja;
   Formato: string;
@@ -343,8 +353,7 @@ begin
         '#,##0.00',
         ADataSet.FieldByName('TOTAL_LIQUIDO_FAC').AsCurrency)]);
     // Un apartado del cliente de Varios se carga sin pasar por F12.
-    if Assigned(FEsApartado) and
-       FEsApartado(FSeleccion.Serie, FSeleccion.Numero) then
+    if ARecogida then
       ModalResult := mrOk
     else
     begin

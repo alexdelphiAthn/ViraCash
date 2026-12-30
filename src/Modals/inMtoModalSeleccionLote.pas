@@ -13,7 +13,7 @@
 {    Lista las existencias del almacén en orden de salida FEFO,    }
 {    propone las cantidades y resalta caducados y próximos a     }
 {    caducar. En SERIE se marcan o se leen las unidades: N unidades → N        }
-{    asignaciones de 1. Los caducados avisan, no bloquean.                     }
+{    asignaciones de 1. En ventas se aplica la regla de fecha del artículo.    }
 {******************************************************************************}
 unit inMtoModalSeleccionLote;
 
@@ -396,6 +396,11 @@ begin
   colAgrupacion.Visible := HayAgrupaciones;
   colCaducidad := CrearColumna(SCaptionColumnaCaducidad, TcxStringValueType,
                                ANCHO_FECHA);
+  if FParametros.PoliticaFecha in [pflPreferenteCaja, pflPreferenteVenta] then
+  begin
+    colCaducidad.Caption := SCaptionFechaPreferente;
+    colCaducidad.Width := ScaleValue(175);
+  end;
   colDias := CrearColumna(SCaptionColumnaDiasCaducidad, TcxIntegerValueType,
                           ANCHO_DIAS);
   colEntrada := CrearColumna(SCaptionColumnaEntrada, TcxStringValueType,
@@ -726,12 +731,24 @@ begin
     Result := False;
   end;
   sCaducados := CaducadosElegidos;
-  if Result and (sCaducados <> '') and (sCaducados <> FCaducadosAvisados) then
+  if Result and (sCaducados <> '') then
   begin
-    // Avisar, no bloquear: el segundo Aceptar con lo mismo pasa.
-    FCaducadosAvisados := sCaducados;
-    MostrarAviso(Format(SAvisoLotesCaducadosSeleccion, [sCaducados]));
-    Result := False;
+    if FParametros.PoliticaFecha in [pflCaducidad, pflPreferenteVenta] then
+    begin
+      MostrarAviso(ErrorFechaVencida(FParametros.PoliticaFecha, sCaducados));
+      Result := False;
+    end
+    else if FParametros.PoliticaFecha = pflPreferenteCaja then
+    begin
+      // La autorización se pide al cobrar con la cantidad definitiva.
+      MostrarAviso(Format(SAvisoPreferenteCaja, [sCaducados]));
+    end
+    else if sCaducados <> FCaducadosAvisados then
+    begin
+      FCaducadosAvisados := sCaducados;
+      MostrarAviso(Format(SAvisoLotesCaducadosSeleccion, [sCaducados]));
+      Result := False;
+    end;
   end;
 end;
 

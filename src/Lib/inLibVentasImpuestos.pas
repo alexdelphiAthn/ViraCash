@@ -628,6 +628,13 @@ begin
           'PRECIO_VENTA_SIVA_ARTICULO_' + ASufijoLinea) and
           not EsSi(Linea, 'ESIMP_INCL_TARIFA_' + ASufijoLinea)) then
       begin
+        // FZ-ISSUE-3006. El precio manual superior pasa a ser la
+        // salida de la línea en la misma base de IVA que la tarifa.
+        if Neto > Salida then
+        begin
+          Salida := Neto;
+          PonerFloat(Linea, 'PRECIO_SALIDA_' + ASufijoLinea, Salida);
+        end;
         PonerFloat(Linea, 'PRECIO_DTO_' + ASufijoLinea, Salida - Neto);
         if Salida <> 0 then
           PonerFloat(Linea, 'PORCENTAJE_DTO_' + ASufijoLinea,

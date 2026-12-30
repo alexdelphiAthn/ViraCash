@@ -559,8 +559,10 @@ end;
 procedure TfrmMtoInventarios.ResolverArtSkuActivo(out ACodArt,
                                                   ACodSku: string);
 begin
-  ResolverArtSkuActivoDocumento(
-    tvLineas, ACodArt, ACodSku);
+  ACodArt := '';
+  ACodSku := '';
+  if not ListaFiltradaVacia then
+    ResolverArtSkuActivoDocumento(tvLineas, ACodArt, ACodSku);
 end;
 function TfrmMtoInventarios.DataSourcesParaFoto: TArray<TDataSource>;
 begin
@@ -684,6 +686,7 @@ begin
   FDependencias.Validar;
   dmmInventarios := nil;
   inherited;
+  VincularBarraAlRegistro;
   dmmInventarios := TdmInventarios(AsegurarDataModuleDocumento(
     Self, tdmDataModule, TdmInventarios));
   ConfigurarTablaPrincipalDocumento(
@@ -1699,7 +1702,7 @@ end;
 procedure TfrmMtoInventarios.actRevalorizarPmpExecute(Sender: TObject);
 begin
   inherited;
-  if PuedeVerCostes(Permisos) then
+  if not ListaFiltradaVacia and PuedeVerCostes(Permisos) then
     EjecutarRevalorizacionPmp;
 end;
 

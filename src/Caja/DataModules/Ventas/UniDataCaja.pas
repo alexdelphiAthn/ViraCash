@@ -169,6 +169,7 @@ type
     FContextoSesion: IContextoSesionAplicacion;
     FUbicacionCaja: TUbicacionSesion;
     FConfirmarContador: TFunc<string, Boolean>;
+    FConfirmarConsumo: TFunc<string, Boolean>;
     FRegistroLog: IRegistroLog;
     FRepositorioTicketsCaja: TRepositoriosTicketsCaja;
     FPreviewTicket: IPreviewTicket;
@@ -312,6 +313,8 @@ type
     property IdentidadSesion: TIdentidadSesion read GetIdentidadSesion;
     property UbicacionCaja: TUbicacionSesion read GetUbicacionCaja
       write FUbicacionCaja;
+    property ConfirmarConsumo: TFunc<string, Boolean>
+      read FConfirmarConsumo write FConfirmarConsumo;
     property ConfirmarContador: TFunc<string, Boolean>
       read FConfirmarContador write FConfirmarContador;
     property Conexion: TUniConnection read FConexion;
@@ -422,6 +425,7 @@ uses
      inLibGeneracionSkus,
      UniDataArticulosAtributosRepositorio,
      inLibTrazabilidad, UniDataMovimientosLote, inLibCajaParam,
+     inLibMsgTrazabilidad,
      UniDataLotesRepositorio, inLibLotesPersistenciaIntf,
      UniDataCajaConsultasRepositorio, UniDataUbicacionSesion,
      inLibCajaRectificacion, UniDataCarnetCliente,
@@ -481,8 +485,15 @@ type
     Lote: string;
     FechaCaducidad: TDate;
   end;
+  TConsumoPreferenteCaja = record
+    Articulo, Sku, Lote: string;
+    Fecha: TDate;
+    Cantidad: Double;
+  end;
+
   TGrabacionFacturaCaja = class
   private
+    FConsumos: TArray<TConsumoPreferenteCaja>;
     FArqueosConfirmados: TArray<string>;
     FDataModule: TdmCajaOpe;
     FServicioEmisionFiscal: IServicioEmisionFiscal;
@@ -550,6 +561,8 @@ type
     procedure ValidarSolicitud;
     procedure ValidarLimiteDemo;
     procedure ValidarPartidasDevolucion;
+    procedure RevisarFechasVenta(ABloquear: Boolean);
+    procedure RegistrarConsumos;
     procedure ValidarDevolucionPendiente(ABloquearOrigen: Boolean = False);
     procedure AjustarCobroParcial;
     procedure IniciarTransaccion;
@@ -866,9 +879,22 @@ const
     '   AND ESTADO_DEP = ''PENDIENTE'' ';
   // Los apartados se localizan por cualquier ticket que les haya cobrado
   // algo: el de la entrega inicial (DE) o el de un abono posterior (CB).
-  SQL_FILTRO_APARTADO_TICKET =
+  SQL_APARTADO_PENDIENTE =
     ' d.ESAPARTADO_DEP = ''S'' ' +
-    '   AND d.ESTADO_DEP = ''PENDIENTE'' ' +
+    '   AND d.ESTADO_DEP = ''PENDIENTE'' ';
+  SQL_FILTRO_APARTADO_TICKET =
+    SQL_APARTADO_PENDIENTE +
+    ' AND EXISTS (SELECT 1 FROM fza_caja_operaciones o ' +
+    ' JOIN fza_depositos_cliente origen ' +
+    ' ON origen.ID_DEPOSITO_DEP = o.ID_DEPOSITO_OPCAJA ' +
+    ' WHERE o.SERIE_FAC_OPCAJA = :SERIE ' +
+    ' AND o.NUMERO_FAC_OPCAJA = :NUMERO ' +
+    ' AND o.TIPO_OPERACION_OPCAJA IN (''DE'', ''CB'') ' +
+    ' AND o.CODIGO_EMP_OPCAJA = d.CODIGO_EMP_DEP ' +
+    ' AND origen.ESAPARTADO_DEP = ''S'' AND ' + SQL_MISMO_APARTADO + ') ';
+  // Una devolución solo puede afectar a los depósitos del propio ticket.
+  SQL_FILTRO_RETORNO_TICKET =
+    SQL_APARTADO_PENDIENTE +
     '   AND EXISTS (SELECT 1 ' +
     '                 FROM fza_caja_operaciones o ' +
     '                WHERE o.ID_DEPOSITO_OPCAJA = d.ID_DEPOSITO_DEP ' +
@@ -890,7 +916,7 @@ begin
   if not AIncluirCerrados then
     AConsulta.SQL.Add('AND d.CODIGO_EMP_DEP = :EMPRESA ' +
       'AND d.ESTADO_DEP = ''PENDIENTE''');
-  AConsulta.SQL.Add('ORDER BY d.FECHA_CREACION_DEP, d.ID_DEPOSITO_DEP');
+  AConsulta.SQL.Add(SQL_ORDEN_DEPOSITOS);
   AConsulta.ParamByName('CLI').AsString := ACodigoCliente;
   if not AIncluirCerrados then
     AConsulta.ParamByName('EMPRESA').AsString := AEmpresa;
@@ -1237,7 +1263,7 @@ begin
       '   AND d.CODIGO_EMP_DEP = :EMPRESA ' +
       '   AND d.CODIGO_ALM_DEP = :ALMACEN ' +
       '   AND d.CODIGO_CAJA_DEP = :CAJA ' +
-      ' ORDER BY d.FECHA_CREACION_DEP';
+      SQL_ORDEN_DEPOSITOS;
     oConsulta.ParamByName('SERIE').AsString := ASerie;
     oConsulta.ParamByName('NUMERO').AsString := ANumero;
     oConsulta.ParamByName('EMPRESA').AsString := oUbicacion.Empresa;
@@ -1831,10 +1857,10 @@ begin
   try
     Consulta.Connection := FConexion;
     Consulta.SQL.Text := SQL_DEPOSITOS_PENDIENTES_CAJA +
-      ' WHERE ' + SQL_FILTRO_APARTADO_TICKET +
+      ' WHERE ' + SQL_FILTRO_RETORNO_TICKET +
       ' AND d.CODIGO_EMP_DEP = :EMPRESA ' +
       ' AND d.CODIGO_ALM_DEP = :ALMACEN ' +
-      ' AND d.CODIGO_CAJA_DEP = :CAJA ';
+      ' AND d.CODIGO_CAJA_DEP = :CAJA ' + SQL_ORDEN_DEPOSITOS;
     Consulta.ParamByName('SERIE').AsString := ASerie;
     Consulta.ParamByName('NUMERO').AsString := ANumero;
     Consulta.ParamByName('EMPRESA').AsString := Ubicacion.Empresa;
@@ -3656,6 +3682,146 @@ begin
   end;
 end;
 
+// FZ-ISSUE-3003. Preguntar antes de numerar y sin mantener bloqueos.
+// Al grabar se contrasta cada autorización con el lote y la cantidad
+// definitivos. Las devoluciones no necesitan permiso de venta.
+procedure TGrabacionFacturaCaja.RevisarFechasVenta(ABloquear: Boolean);
+var
+  Q: TUniQuery;
+  Lineas: TClientDataSet;
+  Consumo, Anterior: TConsumoPreferenteCaja;
+  N: Integer;
+  FechaLinea: TDate;
+  Mensaje: string;
+begin
+  if FGenerarMovimientos and (FTipoRectificativa <> trcSustitutiva) then
+  begin
+    N := 0;
+    Lineas := TClientDataSet.Create(nil);
+    try
+      Lineas.CloneCursor(FDataModule.cdsLineas, True);
+      Q := TUniQuery.Create(Lineas);
+      Q.Connection := FDataModule.FConexion;
+      Q.SQL.Text :=
+        'SELECT A.ESCONSUMO_PREFERENTE_ART, L.FECHA_CADUCIDAD_LOT ' +
+        'FROM fza_articulos A LEFT JOIN fza_articulos_lotes L ' +
+        'ON L.CODIGO_UNIDAD_LOT = :SKU AND L.LOTE_LOT = :LOTE ' +
+        'WHERE A.CODIGO_ART_ART = :ART';
+      if ABloquear then
+        Q.SQL.Add('FOR UPDATE');
+      Lineas.First;
+      while not Lineas.Eof do
+      begin
+        Consumo.Lote := Trim(Lineas.FieldByName('LOTE_FACLIN').AsString);
+        Consumo.Cantidad := Lineas.FieldByName('CANTIDAD_FACLIN').AsFloat;
+        if (Consumo.Lote <> '') and (Consumo.Cantidad > 0) then
+        begin
+          Consumo.Articulo := Lineas.FieldByName('CODIGO_ART_FACLIN').AsString;
+          Consumo.Sku := Lineas.FieldByName('CODIGO_UNIDAD_FACLIN').AsString;
+          FechaLinea := Trunc(Lineas.FieldByName(
+            'FECHA_CADUCIDAD_FACLIN').AsDateTime);
+          Q.Close;
+          Q.ParamByName('SKU').AsString := Consumo.Sku;
+          Q.ParamByName('ART').AsString := Consumo.Articulo;
+          Q.ParamByName('LOTE').AsString := Consumo.Lote;
+          Q.Open;
+          Consumo.Fecha := Trunc(Q.FieldByName(
+            'FECHA_CADUCIDAD_LOT').AsDateTime);
+          if EstaCaducado(Consumo.Fecha, Date) or
+             EstaCaducado(FechaLinea, Date) then
+          begin
+            if Q.FieldByName('ESCONSUMO_PREFERENTE_ART').AsString <> 'S' then
+              raise EValidacionBBDD.CreateFmt(SErrorCaducidadVenta,
+                [Consumo.Lote]);
+            if (Consumo.Fecha = SIN_FECHA) or
+               ((FechaLinea <> SIN_FECHA) and (FechaLinea <> Consumo.Fecha))
+            then
+              raise EValidacionBBDD.CreateFmt(SErrorRevisionPreferente,
+                [Consumo.Lote]);
+            if ABloquear then
+            begin
+              if N >= Length(FConsumos) then
+                raise EValidacionBBDD.CreateFmt(SErrorRevisionPreferente,
+                  [Consumo.Lote]);
+              Anterior := FConsumos[N];
+              if (Anterior.Sku <> Consumo.Sku) or
+                 (Anterior.Articulo <> Consumo.Articulo) or
+                 (Anterior.Lote <> Consumo.Lote) or
+                 (Anterior.Fecha <> Consumo.Fecha) or
+                 (Anterior.Cantidad <> Consumo.Cantidad) then
+                raise EValidacionBBDD.CreateFmt(SErrorRevisionPreferente,
+                  [Consumo.Lote]);
+            end
+            else
+            begin
+              if not FRequiereFactura or
+                 not Assigned(FDataModule.FConfirmarConsumo) or
+                 (Trim(FDataModule.IdentidadSesion.Usuario) = '') then
+                raise EValidacionBBDD.Create(SErrorPermisoPreferente);
+              Mensaje := Format(SPreguntaConfirmarPreferente,
+                [Consumo.Sku, Consumo.Lote, FloatToStr(Consumo.Cantidad),
+                 DateToStr(Consumo.Fecha)]);
+              if not FDataModule.FConfirmarConsumo(Mensaje) then
+                raise EValidacionBBDD.CreateFmt(SErrorSinConfirmarPreferente,
+                  [Consumo.Lote]);
+              FConsumos := FConsumos + [Consumo];
+            end;
+            Inc(N);
+          end;
+        end;
+        Lineas.Next;
+      end;
+      if N <> Length(FConsumos) then
+        raise EValidacionBBDD.CreateFmt(SErrorRevisionPreferente,
+          [FConsumos[N].Lote]);
+    finally
+      Lineas.Free;
+    end;
+  end;
+end;
+
+procedure TGrabacionFacturaCaja.RegistrarConsumos;
+var
+  Q: TUniQuery;
+  Consumo: TConsumoPreferenteCaja;
+begin
+  if Length(FConsumos) > 0 then
+  begin
+    Q := TUniQuery.Create(nil);
+    try
+      Q.Connection := FDataModule.FConexion;
+      Q.SQL.Text :=
+        'INSERT INTO fza_caja_autorizaciones_consumo ' +
+        '(CODIGO_EMP_AUTCON, CODIGO_ALM_AUTCON, CAJA_AUTCON, ' +
+        'SERIE_FAC_AUTCON, NUMERO_FAC_AUTCON, CODIGO_ART_AUTCON, ' +
+        'CODIGO_UNIDAD_AUTCON, LOTE_AUTCON, FECHA_PREFERENTE_AUTCON, ' +
+        'CANTIDAD_AUTCON, CONFIRMACION_AUTCON, USUARIO_ALTA) VALUES ' +
+        '(:EMP, :ALM, :CAJA, :SERIE, :NUM, :ART, :SKU, :LOTE, :FECHA, ' +
+        ':CANT, :MOTIVO, :USUARIO)';
+      Q.ParamByName('EMP').AsString := FEmpresa;
+      Q.ParamByName('ALM').AsString := FAlmacen;
+      Q.ParamByName('CAJA').AsString := FCaja;
+      Q.ParamByName('SERIE').AsString := FSerieGenerada;
+      Q.ParamByName('NUM').AsString := FNumeroFactura;
+      Q.ParamByName('USUARIO').AsString := FUsuarioSesion;
+      Q.ParamByName('MOTIVO').AsString :=
+        'Etiqueta de consumo preferente, conservación, envase y estado ' +
+        'del producto comprobados';
+      for Consumo in FConsumos do
+      begin
+        Q.ParamByName('ART').AsString := Consumo.Articulo;
+        Q.ParamByName('SKU').AsString := Consumo.Sku;
+        Q.ParamByName('LOTE').AsString := Consumo.Lote;
+        Q.ParamByName('FECHA').AsDate := Consumo.Fecha;
+        Q.ParamByName('CANT').AsFloat := Consumo.Cantidad;
+        Q.Execute;
+      end;
+    finally
+      Q.Free;
+    end;
+  end;
+end;
+
 procedure TGrabacionFacturaCaja.EjecutarTransaccion;
 var
   bConfirmando: Boolean;
@@ -3677,7 +3843,9 @@ begin
        FDataModule.FParametrosCaja.GetBool('vgerChkStockOnly', False) then
       ValidarStockCobroCaja(FDataModule.FConexion,
         FDataModule.cdsLineas, FAlmacen, FDataModule.MascaraCantidadSku);
+    RevisarFechasVenta(True);
     CrearFacturaSiProcede;
+    RegistrarConsumos;
     if FRequiereFactura then
       GuardarReglaDescuentoPromocion(FDataModule.FConexion, FSerieGenerada,
         FNumeroFactura, FDatosCobro.ReglaDescuentoPromocion);
@@ -3751,6 +3919,7 @@ begin
     // Sin entrega (venta a credito, F7) las prendas pasan a deposito con
     // importe 0: ya no hay nada que facturar ni ticket que imprimir.
     DeterminarSiRequiereFactura;
+    RevisarFechasVenta(False);
     if FRequiereFactura and Assigned(FDataModule.FConfirmarContador) then
       PrepararNumeracionDocumento(FDataModule.FConexion, dnFactura,
         FEmpresaEmisora, FSerieGenerada, FUsuario, FNumeroManual,

@@ -31,6 +31,7 @@ type
   TLectorDocumentoFunc = reference to function: TLectorDocumento;
 
   TDocumentoTrazabilidad = record
+    EsVenta: Boolean;
     Activacion: TActivacionTrazabilidad;
     Lectura: ILecturaTrazabilidadArticulo;
     Repositorio: IRepositorioLotes;
@@ -255,6 +256,7 @@ begin
   Result.Repositorio := ADocumento.Repositorio;
   Result.Selector := ADocumento.Selector;
   Result.Sentido := ADocumento.Sentido;
+  Result.EsVenta := ADocumento.EsVenta;
   Result.Campos := CamposDocumento(ADocumento);
   Result.Tabla := ADocumento.Tabla;
   Result.CampoSerie := ADocumento.CampoSerie;
@@ -304,6 +306,9 @@ begin
       Result.Modo := rTrazabilidad.Modo;
       Result.EsCaducidadObligatoria := rTrazabilidad.EsCaducidadObligatoria;
       Result.Sentido := rDocumento.Sentido;
+      if rDocumento.EsVenta then
+        Result.PoliticaFecha := PoliticaFechaVenta(
+          rTrazabilidad.ConsumoPreferente, False);
       Result.CodigoAlmacen := rActual.CodigoAlmacen;
       Result.DescripcionArticulo := AResolucion.DescripcionArticulo;
       Result.Cantidad := 1;

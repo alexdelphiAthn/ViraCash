@@ -117,6 +117,7 @@ type
   public
     destructor Destroy; override;
     procedure AgruparRanking(APorProveedor: Boolean);
+    procedure AgruparRankingArticulos(const ANivel1, ANivel2: string);
     procedure preparar_consulta; override;
     procedure AfterReportLoaded; override;
   end;
@@ -141,7 +142,8 @@ const
   FILAS_POR_LOTE_EXCEL = 200;
 
 type
-  TModoAgrupacionMovVentas = (mamArticulos, mamProveedores, mamFamilias);
+  TModoAgrupacionMovVentas = (mamArticulos, mamProveedores, mamFamilias,
+    mamFamiliaProveedor, mamProveedorFamilia);
 
 { TfrmPrintMovVentasArt }
 
@@ -256,13 +258,17 @@ procedure TfrmPrintMovVentasArt.CrearSelectorAgrupacion;
 begin
   FrgModoAgrupacion := TcxRadioGroup.Create(Self);
   FrgModoAgrupacion.Parent := TabFechas;
-  FrgModoAgrupacion.SetBounds(620, 16, 260, 100);
+  FrgModoAgrupacion.SetBounds(620, 16, 260, 156);
   FrgModoAgrupacion.Caption := SCaptionModoAgrupacionMovimientosVentas;
   FrgModoAgrupacion.Properties.Items.Add.Caption :=
     SCaptionArticulosFiltroInforme;
   FrgModoAgrupacion.Properties.Items.Add.Caption :=
     SCaptionProveedoresFiltroInforme;
   FrgModoAgrupacion.Properties.Items.Add.Caption := SCaptionTabFamilias;
+  FrgModoAgrupacion.Properties.Items.Add.Caption :=
+    'Familia → Proveedor → Artículo';
+  FrgModoAgrupacion.Properties.Items.Add.Caption :=
+    'Proveedor → Familia → Artículo';
   FrgModoAgrupacion.ItemIndex := Ord(mamArticulos);
   FrgModoAgrupacion.Properties.OnEditValueChanged := CambiarModoAgrupacion;
 end;
@@ -283,6 +289,10 @@ begin
           SeleccionarAgrupaciones(['FAM']);
           AplicarCriteriosRanking;
         end;
+      Ord(mamFamiliaProveedor):
+        AgruparRankingArticulos('FAM', 'PRV');
+      Ord(mamProveedorFamilia):
+        AgruparRankingArticulos('PRV', 'FAM');
     end;
 end;
 
@@ -303,6 +313,13 @@ begin
       else if SameText(aNiveles[0], 'FAM') then
         Modo := mamFamilias;
     end;
+    if (Length(aNiveles) = 3) and (aNiveles[2] = 'ART') then
+    begin
+      if (aNiveles[0] = 'FAM') and (aNiveles[1] = 'PRV') then
+        Modo := mamFamiliaProveedor
+      else if (aNiveles[0] = 'PRV') and (aNiveles[1] = 'FAM') then
+        Modo := mamProveedorFamilia;
+    end;
     FSincronizandoModo := True;
     try
       FrgModoAgrupacion.ItemIndex := Ord(Modo);
@@ -318,6 +335,15 @@ begin
     FrgModoAgrupacion.ItemIndex := Ord(mamProveedores)
   else
     FrgModoAgrupacion.ItemIndex := Ord(mamFamilias);
+end;
+
+procedure TfrmPrintMovVentasArt.AgruparRankingArticulos(
+  const ANivel1, ANivel2: string);
+begin
+  SeleccionarAgrupaciones([ANivel1, ANivel2, 'ART']);
+  AplicarCriteriosRanking;
+  FchkSoloVentas.Checked := True;
+  AgrupacionesCambiadas;
 end;
 
 procedure TfrmPrintMovVentasArt.AplicarCriteriosRanking;

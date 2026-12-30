@@ -504,7 +504,7 @@ procedure TfrmMtoDevolucionesCompra.ResolverArtSkuActivo(out ACodArt,
                                                       ACodSku: string);
 begin
   inherited;
-  if ACodArt = '' then
+  if (ACodArt = '') and not ListaFiltradaVacia then
   begin
     ACodArt := ValorLineaActiva('CODIGO_ART_DEVCLIN');
     ACodSku := ValorLineaActiva('CODIGO_UNIDAD_DEVCLIN');

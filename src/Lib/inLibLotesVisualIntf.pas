@@ -23,6 +23,7 @@ uses
 
 type
   TParametrosSeleccionLote = record
+    PoliticaFecha: TPoliticaFechaLote;
     CodigoSku: string;
     DescripcionArticulo: string;
     CodigoAlmacen: string;

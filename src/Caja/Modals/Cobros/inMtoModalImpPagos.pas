@@ -69,6 +69,7 @@ type
     // Fija los valores por defecto una sola vez al abrir; evita pisarlos en el
     // ciclo Hide/Show que hacen los botones del padre (Imprimir / PDF / etc.).
     FInicializado: Boolean;
+    FDesdeIA, FHastaIA: TDateTime;
     // Codigo de forma de pago de cada item de clbFormasPago, en el mismo
     // orden (el item solo guarda el texto "COD - Descripcion").
     FCodigosFP: TStringList;
@@ -98,6 +99,7 @@ type
       overload;
     destructor Destroy; override;
     procedure preparar_consulta; override;
+    procedure PrepararPeriodo(ADesde, AHasta: TDateTime);
   end;
 
 implementation
@@ -184,6 +186,12 @@ begin
   inherited;
 end;
 
+procedure TfrmPrintPagos.PrepararPeriodo(ADesde, AHasta: TDateTime);
+begin
+  FDesdeIA := ADesde;
+  FHastaIA := AHasta;
+end;
+
 procedure TfrmPrintPagos.DoShow;
 begin
   inherited;
@@ -195,6 +203,11 @@ begin
   begin
     dteDesde.Date   := EncodeDate(YearOf(Date), MonthOf(Date), 1);
     dteHasta.Date   := Date;
+    if FDesdeIA > 0 then
+    begin
+      dteDesde.Date := FDesdeIA;
+      dteHasta.Date := FHastaIA;
+    end;
     if FCajaActiva.Almacen = '' then
     begin
       edtEmpresa.Text := UbicacionSesion.Empresa;

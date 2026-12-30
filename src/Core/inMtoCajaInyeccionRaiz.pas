@@ -77,7 +77,9 @@ type
     procedure MostrarParametros;
     procedure MostrarInformesTickets;
     procedure MostrarInformeOperacionesVenta;
-    function InformeVentasDia(const AEmpresa, AAlmacen: string): TForm;
+    function InformePagos(ADesde, AHasta: TDateTime): TForm;
+    function InformeVentas(const AEmpresa, AAlmacen: string;
+      ADesde, AHasta: TDateTime): TForm;
     function CrearRepositorioCajasDefecto(
       const ANombrePantalla: string): IRepositorioCajasDefecto;
   end;
@@ -104,7 +106,7 @@ uses
   inMtoDepositosCliente,
   inMtoCajaValesHist,
   inMtoUsuarios,
-  inMtoModalImpOperacionesVenta,
+  inMtoModalImpOperacionesVenta, inMtoModalImpPagos,
   inMtoCajaFormatosTicket, inLibGenerarTicketBD,
   inLibTicketsCajaIntf, UniDataTicketsCajaRepositorio,
   inLibTraspasoTicket, UniDataTraspasoTicketRepositorio,
@@ -531,8 +533,26 @@ begin
     end, aPromociones);
 end;
 
-function TInyeccionCajaRaiz.InformeVentasDia(const AEmpresa,
-  AAlmacen: string): TForm;
+function TInyeccionCajaRaiz.InformePagos(
+  ADesde, AHasta: TDateTime): TForm;
+var
+  Caja: TComposicionCajaPantalla;
+  Formulario: TfrmPrintPagos;
+begin
+  Caja := Componer('frmMtoCajaPagosHist');
+  Formulario := TfrmPrintPagos.Create(FOwnerRaiz,
+    CrearDependenciasInforme(Caja));
+  try
+    Formulario.PrepararPeriodo(ADesde, AHasta);
+    Result := Formulario;
+  except
+    Formulario.Free;
+    raise;
+  end;
+end;
+
+function TInyeccionCajaRaiz.InformeVentas(const AEmpresa,
+  AAlmacen: string; ADesde, AHasta: TDateTime): TForm;
 var
   Caja: TComposicionCajaPantalla;
   Formulario: TfrmPrintOperacionesVenta;
@@ -541,7 +561,7 @@ begin
   Formulario := TfrmPrintOperacionesVenta.Create(FOwnerRaiz,
     Caja.Informes.CrearRepositorioInformesCaja, FObtenerUbicacionCaja());
   try
-    Formulario.PrepararVentasDia(AEmpresa, AAlmacen);
+    Formulario.PrepararVentas(AEmpresa, AAlmacen, ADesde, AHasta);
     Result := Formulario;
   except
     Formulario.Free;

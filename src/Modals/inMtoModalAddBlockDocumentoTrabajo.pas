@@ -282,15 +282,20 @@ end;
 function TfrmModalAddBlockDocumentoTrabajo.TextoConfirmacion(
   ANumPendientes: Integer): string;
 begin
-  Result := Format(SPreguntaConfirmarDocumentoTrabajoAddBlock,
-    [ANumPendientes, FTitulo]);
+  if ANumPendientes = 1 then
+    Result := Format(SPreguntaConfirmarUnSkuDocumentoTrabajo, [FTitulo])
+  else
+    Result := Format(SPreguntaConfirmarDocumentoTrabajoAddBlock,
+      [ANumPendientes, FTitulo]);
 end;
 
 function TfrmModalAddBlockDocumentoTrabajo.TextoExito(
   ANumInsertados: Integer): string;
 begin
-  Result := Format(SInfoLineasDocumentoTrabajoAddBlock,
-                   [ANumInsertados]);
+  if ANumInsertados = 1 then
+    Result := SInfoUnaLineaDocumentoTrabajo
+  else
+    Result := Format(SInfoLineasDocumentoTrabajoAddBlock, [ANumInsertados]);
 end;
 
 function TfrmModalAddBlockDocumentoTrabajo.TextoExcluirYaCargados: string;
@@ -303,14 +308,18 @@ begin
   inherited;
   colPrevCodigo.Caption := SCaptionColSku;
   colPrevCodigo.DataBinding.FieldName := 'CODIGO_UNIDAD_SKU';
+  // El SKU incluye el artículo, el color y la talla.
+  if colPrevCodigo.Width < MulDiv(260, CurrentPPI, 96) then
+    colPrevCodigo.Width := MulDiv(260, CurrentPPI, 96);
 end;
 
 function TfrmModalAddBlockDocumentoTrabajo.TextoResumenPreview(
   ANumeroRegistros: Integer): string;
 begin
-  Result := Format(
-    SCaptionSkuEncontrados,
-    [IntToStr(ANumeroRegistros)]);
+  if ANumeroRegistros = 1 then
+    Result := SCaptionSkuEncontrado
+  else
+    Result := Format(SCaptionSkuEncontrados, [IntToStr(ANumeroRegistros)]);
 end;
 
 function TfrmModalAddBlockDocumentoTrabajo.ContarPendientesPreview(

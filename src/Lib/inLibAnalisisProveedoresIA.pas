@@ -6,6 +6,12 @@ uses
   System.Generics.Collections;
 
 type
+  TNivelesRankingIA = record
+    Primero, Segundo, Nombre1, Nombre2: string;
+    class function Desde(const AOrden: string): TNivelesRankingIA; static;
+    function Titulo: string;
+  end;
+
   TFiltroProveedoresIA = record
     Empresa, Almacen, EmpresaSesion, Tarifa: string;
     Hoy: TDateTime;
@@ -55,6 +61,32 @@ implementation
 uses
   System.SysUtils, System.Classes, System.Generics.Defaults,
   inLibAnalisisArticuloIA;
+
+class function TNivelesRankingIA.Desde(const AOrden: string): TNivelesRankingIA;
+begin
+  if AOrden = 'familia_proveedor' then
+  begin
+    Result.Primero := 'FAM';
+    Result.Segundo := 'PRV';
+    Result.Nombre1 := 'Familia';
+    Result.Nombre2 := 'Proveedor';
+  end
+  else if AOrden = 'proveedor_familia' then
+  begin
+    Result.Primero := 'PRV';
+    Result.Segundo := 'FAM';
+    Result.Nombre1 := 'Proveedor';
+    Result.Nombre2 := 'Familia';
+  end
+  else
+    raise EArgumentException.Create(
+      'Agrupa por familia_proveedor o proveedor_familia.');
+end;
+
+function TNivelesRankingIA.Titulo: string;
+begin
+  Result := Nombre1 + ' → ' + Nombre2 + ' → Artículo';
+end;
 
 constructor TAnalisisProveedoresIA.TProveedor.Create;
 begin

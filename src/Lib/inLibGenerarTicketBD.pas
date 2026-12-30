@@ -122,6 +122,7 @@ type
       const ADepositos: TArray<TDepositoResguardoTicketCaja>;
       var ATotal: Currency; AVendidos: Boolean = False);
     procedure EscribirEntregas;
+    procedure EscribirPendientesApartado;
     procedure EscribirDevolucionEconomica;
     procedure EscribirResumen;
     procedure GenerarSalida;
@@ -354,16 +355,33 @@ begin
       FTicket.Alinear(alDerecha);
       FTicket.EscribirLinea(
         FormatFloat('#,##0.00', oEntregas[i].Importe) + ' €');
-      if oEntregas[i].PendienteApartado > 0 then
-      begin
-        FTicket.Alinear(alIzquierda);
-        FTicket.EscribirLinea(STicketPendienteRecoger);
-        FTicket.EscribirLinea(oEntregas[i].CodigoUnidad);
-        FTicket.TextoColumnas(STicketFaltaPorPagar,
-          FormatFloat('#,##0.00', oEntregas[i].PendienteApartado) + ' €');
-      end;
       FTicket.Alinear(alIzquierda);
     end;
+    FTicket.SaltarLineas(1);
+  end;
+end;
+
+procedure TGeneradorResguardoDeposito.EscribirPendientesApartado;
+var
+  Prendas: TArray<TPendienteApartadoTicketCaja>;
+  Prenda: TPendienteApartadoTicketCaja;
+  Total: Currency;
+begin
+  Prendas := FRepositorio.ListarPendientesApartadoResguardo(FContexto);
+  if Length(Prendas) > 0 then
+  begin
+    Total := 0;
+    FTicket.Alinear(alIzquierda);
+    FTicket.EscribirLinea(STicketPendienteRecoger);
+    for Prenda in Prendas do
+    begin
+      FTicket.EscribirLinea(Prenda.CodigoUnidad);
+      FTicket.TextoColumnas(STicketFaltaPorPagar,
+        FormatFloat('#,##0.00', Prenda.Pendiente) + ' €');
+      Total := Total + Prenda.Pendiente;
+    end;
+    FTicket.TextoColumnas(STicketTotalPendientePago,
+      FormatFloat('#,##0.00', Total) + ' €');
     FTicket.SaltarLineas(1);
   end;
 end;
@@ -550,6 +568,8 @@ begin
     FNuevosDepositos,
     FTotalNuevos);
   EscribirEntregas;
+  if FApartado.Encontrado then
+    EscribirPendientesApartado;
   EscribirDevolucionEconomica;
   oDepositosDevueltos :=
     FRepositorio.ListarDepositosDevueltosResguardo(FContexto);

@@ -248,10 +248,18 @@ begin
       'la vista previa de todos los negativos de un almacén en tu ' +
       'ventana. Usa su código exacto. No guarda ni regulariza.',
       ['almacen'], True, True);
-    Anadir('preparar_listado', 'Recomienda y deja el listado con ' +
+    Anadir('proponer_listado', 'Recomienda un informe comprobado con ' +
+      'botón para abrirlo en el ViraCash visible. Mismos parámetros ' +
+      'que preparar_listado. No imprime ni abre ventanas.',
+      ['listado', 'periodo', 'filtros'], True, True);
+    Anadir('preparar_listado', 'Abre el listado con ' +
       'filtros en la ventana del usuario sin ejecutar ni imprimir. ' +
       'Listado documentos_proveedor, ventas_articulos, ventas_proveedores, ' +
-      'ventas_familias, balance, balance_tallas, comparativa, pagos, ' +
+      'ventas_familias, ventas_familia_proveedor, ventas_proveedor_familia, ' +
+      'balance, balance_tallas, comparativa, pagos, ' +
+      'pagos_tpv (caja activa, filtros vacíos, todas las operaciones), ' +
+      'operaciones_tpv (caja activa o almacen=código), ' +
+      'ventas_mayor (sin filtros adicionales), ' +
       'cobros, iva o expedidas. Periodo AAAA-MM o AAAA-MM-DD..AAAA-MM-DD ' +
       '(cobros solo AAAA-MM-DD). Filtros vacíos o campo=valor separados ' +
       'por punto y coma, por ejemplo proveedor=Norte;tipo=ALB.',
@@ -341,6 +349,19 @@ begin
     Anadir('fotos_vendidos', 'Muestra los artículos más vendidos con ' +
       'foto en la empresa actual por unidades netas. cantidad de 1 a 10, ' +
       'periodo 90 o historico.', ['cantidad', 'periodo'], True);
+    Anadir('criterios_informe', 'Verifica en los procedimientos ' +
+      'instalados de Movimientos de ventas y Balance qué dato usa ' +
+      'el filtro, también en modo Yeti. campo: temporada, proveedor o ' +
+      'familia. No consulta ventas ni abre formularios.', ['campo'], True);
+    Anadir('ranking_ventas', 'Artículos más vendidos por familia y ' +
+      'proveedor, con Excel y acceso al informe. Agrupacion ' +
+      'familia_proveedor o proveedor_familia, por unidades netas. ' +
+      'Empresa actual, periodo AAAA-MM o AAAA-MM-DD..AAAA-MM-DD.',
+      ['periodo', 'agrupacion'], True);
+    Anadir('totales_tpv', 'Consulta SQL directa de ventas y devoluciones ' +
+      'por forma de pago (efectivo, tarjeta, etc.) en la caja activa. ' +
+      'Periodo AAAA-MM o AAAA-MM-DD..AAAA-MM-DD. Para otras cajas o ' +
+      'desgloses usa consulta_sql sobre pagos_tpv.', ['periodo'], True);
     Anadir('pedidos_pendientes', 'Qué pedidos de venta tienen ' +
       'mercancía pendiente de servir o reservar. Calcula cobertura por ' +
       'almacén y variante. No reserva ni abre listados. Ámbito actual ' +
@@ -350,11 +371,18 @@ begin
       'para todos. Devuelve total, con familia y sin familia. Incluye ' +
       'inactivos y agotados.', ['texto'], True);
     Anadir('consulta_sql', 'SELECT o WITH SQLite. actual o todas. ' +
+      'pagos_tpv (empresa,almacen,caja,fecha ISO,tipo VE/DV,forma,' +
+      'nombre,pagos,entregado,cambio,neto) por día. Suma neto. ' +
       'ventas (90 días), historico, stock, articulos, pedidos (cliente, ' +
       'sku, pendiente), tiendas, catalogo (articulo, descripcion, activo, ' +
       'familia) y familias (familia, nombre, padre). Verifica con COUNT ' +
       'y contrasta el detalle. Hasta 50 filas por lectura.',
       ['ambito', 'sql'], True);
+    Anadir('comparar_temporadas', 'Compara dos temporadas por nombre o ' +
+      'código al mismo día y mes de hoy en sus respectivos años. ' +
+      'Temporada principal y referencia. Ventas, compras y márgenes ' +
+      'por proveedor con Excel. Ámbito actual o todas.',
+      ['ambito', 'temporada', 'referencia'], True);
     Anadir('margen2_temporada', 'Margen2 por proveedor de Movimientos ' +
       'de ventas por artículos y fechas. Temporada actual (configurada), ' +
       'nombre o código. Histórico hasta hoy. Ámbito actual o todas.',
@@ -467,7 +495,8 @@ begin
       (ANombre = 'articulos_sin_familia') or
       (ANombre = 'preparar_inventario') or
       (ANombre = 'preparar_inventario_negativos') or
-      (ANombre = 'preparar_listado') or (ANombre = 'ventas_tpv_hoy') or
+      (ANombre = 'preparar_listado') or (ANombre = 'proponer_listado') or
+      (ANombre = 'ventas_tpv_hoy') or
       (ANombre = 'preparar_tarifas') or (ANombre = 'proponer_filtro') or
       (ANombre = 'abrir_albaranes')) then
       Result := FSoporte(ANombre, AArgumentos)
@@ -617,6 +646,22 @@ begin
     (Datos.GetValue('_recuento') is TJSONObject) then
     Result.AddPair('_meta', TJSONObject.Create.AddPair('recuento',
       Datos.GetValue('_recuento').Clone as TJSONObject));
+  if not Fallo and (Nombre = 'proponer_listado') and Assigned(Datos) and
+    (Datos.GetValue('_propuesta') is TJSONTrue) then
+    Result.AddPair('_meta', TJSONObject.Create.AddPair('listado',
+      TJSONTrue.Create));
+  if not Fallo and (Nombre = 'comparar_temporadas') and Assigned(Datos) and
+    (Datos.GetValue('_temporadas') is TJSONObject) then
+    Result.AddPair('_meta', TJSONObject.Create.AddPair('temporadas',
+      Datos.GetValue('_temporadas').Clone as TJSONObject));
+  if not Fallo and (Nombre = 'ranking_ventas') and Assigned(Datos) and
+    (Datos.GetValue('_ranking') is TJSONObject) then
+    Result.AddPair('_meta', TJSONObject.Create.AddPair('ranking',
+      Datos.GetValue('_ranking').Clone as TJSONObject));
+  if not Fallo and (Nombre = 'totales_tpv') and Assigned(Datos) and
+    (Datos.GetValue('_pagos') is TJSONObject) then
+    Result.AddPair('_meta', TJSONObject.Create.AddPair('pagosTpv',
+      Datos.GetValue('_pagos').Clone as TJSONObject));
   if not Fallo and (Nombre = CATALOGO_IA) and Assigned(Datos) and
     (Datos.GetValue('_catalogo') is TJSONObject) then
     Result.AddPair('_meta', TJSONObject.Create.AddPair('catalogo',

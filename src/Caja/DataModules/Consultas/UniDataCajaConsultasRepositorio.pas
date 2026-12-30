@@ -81,8 +81,8 @@ type
     function EjecutarListarNombresAtributosArticulo(
       const ASql, AArticulo: string): TNombresAtributosCaja;
   public
-    function ResolverDocumentoDevolucion(const ASerie, ANumero: string):
-      TDocumentoOrigenDevolucionCaja;
+    function ResolverDocumentoDevolucion(const ASerie, ANumero: string;
+      ARecogida: Boolean = False): TDocumentoOrigenDevolucionCaja;
     function LeerFormatoEmpresa(const ACodigoEmpresa: string): string;
     function LeerFormatoFactura(const ASerie, ANumero: string): string;
     constructor Create(
@@ -133,7 +133,8 @@ function CrearRepositorioArticulosCajaUniDAC(
 
 // Resuelve únicamente SUSTITUYE. No convierte un ticket retirado en abono.
 function ResolverDocumentoDevolucionCajaUniDAC(AConexion: TUniConnection;
-  const ASerie, ANumero: string): TDocumentoOrigenDevolucionCaja;
+  const ASerie, ANumero: string;
+  ARecogida: Boolean = False): TDocumentoOrigenDevolucionCaja;
 
 // Copia los datos fiscales del emisor del documento que se rectifica.
 procedure CopiarEmisorDevolucionCajaUniDAC(AConexion: TUniConnection;
@@ -217,7 +218,8 @@ begin
 end;
 
 function ResolverDocumentoDevolucionCajaUniDAC(AConexion: TUniConnection;
-  const ASerie, ANumero: string): TDocumentoOrigenDevolucionCaja;
+  const ASerie, ANumero: string;
+  ARecogida: Boolean): TDocumentoOrigenDevolucionCaja;
 var
   Consulta: TUniQuery;
   Origen: TDocumentoOrigenDevolucionCaja;
@@ -273,7 +275,11 @@ begin
        SameText(Result.Fase, 'NOVERIFACTU_ANULADA') then
       raise EValidacionBBDD.Create(SErrorFacturaAbonarNoVigente);
     Consulta.Close;
-    ComprobarEntregaApartado(AConexion, Result);
+    // F4 puede recoger el resto tras consumir una señal. Rectificar o
+    // devolver siempre vuelve a validar el anticipo en modo estricto.
+    if not ARecogida or (Result.Serie <> Origen.Serie) or
+       (Result.Numero <> Origen.Numero) then
+      ComprobarEntregaApartado(AConexion, Result);
   finally
     Consulta.Free;
   end;
@@ -315,7 +321,8 @@ begin
 end;
 
 function TRepositorioConsultasCaja.ResolverDocumentoDevolucion(
-  const ASerie, ANumero: string): TDocumentoOrigenDevolucionCaja;
+  const ASerie, ANumero: string;
+  ARecogida: Boolean): TDocumentoOrigenDevolucionCaja;
 var
   Cabecera: IResultadoConsultaCaja;
 begin
@@ -325,7 +332,7 @@ begin
     raise EValidacionBBDD.Create(SErrorFacturaAbonarNoVigente);
   Result := ResolverDocumentoDevolucionCajaUniDAC(FConexion,
     Cabecera.DataSet.FieldByName('SERIE_FAC').AsString,
-    Cabecera.DataSet.FieldByName('NUMERO_FAC').AsString);
+    Cabecera.DataSet.FieldByName('NUMERO_FAC').AsString, ARecogida);
 end;
 
 function TRepositorioConsultasCaja.ConsultarTarifas:

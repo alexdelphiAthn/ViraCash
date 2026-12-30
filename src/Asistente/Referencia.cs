@@ -22,7 +22,7 @@ namespace ViraCash.Asistente
 
         private sealed class Coincidencia
         {
-            public string Ruta, Rotulos, Metodos;
+            public string Ruta, Rotulos, Metodos, Llamadas;
             public int Puntos;
         }
 
@@ -37,6 +37,45 @@ namespace ViraCash.Asistente
             return string.Join(", ", campo.Split(sep).Select(s => s.Trim())
                 .Where(s => s.Length > 0).OrderByDescending(s => Puntos(s, claves))
                 .Take(6));
+        }
+
+        // Preguntas sobre el origen de un filtro. No interceptar consultas de
+        // importes, cambios, pedidos o solicitudes de abrir un listado.
+        internal static string CampoInforme(string pregunta)
+        {
+            string t=Normalizar(pregunta);
+            if (t.TrimStart().StartsWith("/") ||
+                !Regex.IsMatch(t,@"\b(informe[s]?|listado[s]?|balance[s]?|movimientos? de ventas?|margen ?2|yeti)\b") ||
+                !Regex.IsMatch(t,@"\b(lote[s]?|partida[s]?|primera compra|ficha|de donde|que (?:dato|temporada|proveedor|familia)|se basa|toma|utiliza|tiene en cuenta|como filtra)\b") ||
+                Regex.IsMatch(t,@"\b(abre|abrir|quiero ver|prepara|preparame|genera|hazme|crea|crear|cambia|modifica|actualiza|dame|cuant[oa]s?|importe|total|excel|pdf|recomiendame)\b"))
+                return null;
+            var campos=new[]{"temporada","proveedor","familia"}.Where(c=>
+                Regex.IsMatch(t,@"\b"+c+(c=="proveedor" ? "(?:es)?" : "s?")+@"\b")).ToArray();
+            return campos.Length==1 ? campos[0] : null;
+        }
+
+        private static string Rastro(string llamadas, string[] claves)
+        {
+            var salida=new List<string>();
+            foreach (string enlace in llamadas.Split('|').Select(s=>s.Trim()).Where(s=>s.Length>0)
+                .OrderByDescending(s=>Puntos(s,claves)).Take(3))
+            {
+                int fin=enlace.IndexOf(' ',enlace.IndexOf(" -> ",StringComparison.Ordinal)+4);
+                if (!enlace.Contains(" -> ") || fin<0)
+                {
+                    salida.Add(enlace);
+                    continue;
+                }
+                var nombres=enlace.Substring(fin+1).Split(' ').Where(s=>s.Contains("@"))
+                    .OrderByDescending(s=>Puntos(s.Split('@')[0],claves)).ToList();
+                var parametros=nombres.Where(s=>s.StartsWith("P_")).Take(12);
+                var tablas=nombres.Where(s=>s.StartsWith("FZA_") || s.StartsWith("VI_")).Take(8);
+                var campos=nombres.Where(s=>!s.StartsWith("P_") && !s.StartsWith("FZA_") &&
+                    !s.StartsWith("VI_")).Take(10);
+                salida.Add(enlace.Substring(0,fin)+"\nIdentificadores @ línea · "+
+                    string.Join(", ",parametros.Concat(tablas).Concat(campos)));
+            }
+            return string.Join("\n",salida);
         }
 
         public static async Task<string> Buscar(string filtro, HttpMessageHandler transporte = null)
@@ -58,18 +97,21 @@ namespace ViraCash.Asistente
                 while ((fila = lector.ReadLine()) != null)
                 {
                     var c = fila.Split('\t');
-                    if (c.Length != 3 || !Regex.IsMatch(c[0],
+                    if ((c.Length != 3 && c.Length != 4) || !Regex.IsMatch(c[0],
                         @"\Asrc/(?:[A-Za-z0-9_]+/)*[A-Za-z0-9_]+\.pas\z")) continue;
                     int coincidencias = Puntos(fila, claves);
                     if (coincidencias == 0) continue;
+                    string llamadas=c.Length==4 ? c[3] : "";
                     int peso = coincidencias * 10 + Puntos(c[0], claves) * 2;
+                    if (llamadas.Length>0)
+                        peso+=Puntos(llamadas,claves)*3+Puntos(c[0],claves)*3;
                     if (c[1].Length > 0)
                     {
                         peso += c[1].Split('|').Max(r => Puntos(r, claves)) * 4;
                         if (c[1].Length < 200) peso++;
                     }
                     lista.Add(new Coincidencia { Ruta = c[0], Puntos = peso,
-                        Rotulos = c[1], Metodos = c[2] });
+                        Rotulos = c[1], Metodos = c[2], Llamadas=llamadas });
                 }
             }
             if (lista.Count == 0)
@@ -84,9 +126,15 @@ namespace ViraCash.Asistente
                 if (c.Rotulos.Length > 0)
                     texto.AppendLine("Controles · " + Mejores(c.Rotulos, '|', claves));
                 texto.AppendLine("Operaciones · " + Mejores(c.Metodos, ' ', claves));
+                if (c.Llamadas.Length>0)
+                    texto.AppendLine(Rastro(c.Llamadas,claves));
             }
             if (!Regex.IsMatch(revision, @"\A[0-9a-f]{40}\z"))
                 return texto.ToString() + "Solo índice local.";
+            // El índice de la revisión ya enlaza el adaptador y el modelo SQL.
+            // No hace falta descargar de nuevo la unidad para esas llamadas.
+            if (mejores[0].Llamadas.Contains(" -> "))
+                return texto.ToString()+"Índice de la revisión. Para la regla efectiva usa criterios_informe.";
             string ruta = revision + "/" + mejores[0].Ruta;
             try
             {

@@ -235,8 +235,7 @@ end;
 procedure TParametrosCaja.RegistrarTrazabilidad;
 begin
   // F-LOTEC: solo se muestran con su interruptor de aplicación encendido
-  // (TActivacionTrazabilidad.ParametroVisible). Los caducados avisan,
-  // nunca bloquean la venta.
+  // (TActivacionTrazabilidad.ParametroVisible).
   RegistrarParametro('Trazabilidad',
                      'vgerLoteAsignarFefo',
                      'Asignar el lote automáticamente (primero el que ' +

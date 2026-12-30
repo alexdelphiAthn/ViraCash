@@ -483,8 +483,11 @@ end;
 procedure TfrmMtoDocumento.ResolverArtSkuActivo(
   out ACodArt, ACodSku: string);
 begin
-  ResolverArtSkuActivoDocumento(
-    FVistaLineasDocumento, ACodArt, ACodSku);
+  ACodArt := '';
+  ACodSku := '';
+  if not ListaFiltradaVacia then
+    ResolverArtSkuActivoDocumento(
+      FVistaLineasDocumento, ACodArt, ACodSku);
 end;
 
 function TfrmMtoDocumento.DataSourcesParaFoto:
@@ -529,6 +532,7 @@ begin
   if Assigned(FPanelPrecarga) then
     FPanelPrecarga.Visible := False;
   inherited;
+  VincularBarraAlRegistro;
   // FZ-ISSUE-1090: el documento nuevo se crea con «Nuevo». La flecha abajo
   // sobre el último de la lista no puede dar de alta uno vacío.
   cxGrdDBTabPrin.OptionsData.Appending := False;

@@ -123,7 +123,7 @@ begin
     'AND PT.CODIGO_UNIDAD_ARTTAR = ' +
     'CONCAT(PT.CODIGO_ART_ARTTAR, ''/*/'', TALLA.AV))) ' +
     'ORDER BY PRIORIDAD, LONGITUD DESC, FECHA_ORDEN DESC, ' +
-    'ID_ORDEN DESC LIMIT 1';
+    'ID_ORDEN DESC LIMIT 2';
 end;
 
 type
@@ -339,6 +339,15 @@ begin
         ADatos.UltimoCoste.FechaValidezCompra :=
           oConsulta.FieldByName('FECHA_COSTE').AsDateTime;
         ADatos.UltimoCoste.Encontrado := True;
+        // FZ-ISSUE-2993. Tras recibir la talla, el histórico neto
+        // ocupa el primer puesto. Conservar también la mejor tarifa
+        // específica (SKU, talla o color) para la fila con descuento.
+        if oConsulta.FieldByName('PRIORIDAD').AsInteger = 0 then
+          oConsulta.Next;
+        if not oConsulta.Eof and
+           (oConsulta.FieldByName('PRIORIDAD').AsInteger in [1, 2, 3]) then
+          ADatos.CosteTarifaVariante :=
+            oConsulta.FieldByName('COSTE').AsFloat;
       end;
     finally
       FreeAndNil(oConsulta);

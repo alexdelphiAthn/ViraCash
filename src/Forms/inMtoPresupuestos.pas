@@ -797,6 +797,7 @@ begin
     dmmPresupuestos.unqryTablaG.Connection as TUniConnection, ParametrosApp,
     sllSalida, TablaLineasLote('PRELIN', 'fza_presupuestos_lineas',
                                'SERIE_PRE_PRELIN', 'NUMERO_PRE_PRELIN'));
+  rDocumento.EsVenta := True;
   if Assigned(rDocumento.Lectura) then
   begin
     rDocumento.Documento :=
@@ -2089,12 +2090,14 @@ end;
 
 procedure TfrmMtoPresupuestos.PasarDocumentoClick(Sender: TObject);
 begin
-  PasarPresupuestoDocumento;
+  if not ListaFiltradaVacia then
+    PasarPresupuestoDocumento;
 end;
 
 procedure TfrmMtoPresupuestos.EnviarCajaClick(Sender: TObject);
 begin
-  EnviarPresupuestoCaja;
+  if not ListaFiltradaVacia then
+    EnviarPresupuestoCaja;
 end;
 
 // La caja conserva el origen y convierte el presupuesto al cobrar.

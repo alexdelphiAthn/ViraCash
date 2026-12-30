@@ -27,6 +27,8 @@ type
   public
     constructor Create(const AModelo: IModeloMantenimiento;
       const AInteraccion: TInteraccionMantenimiento);
+    class function SinSeleccionPorFiltro(AEnLista, AFiltrada: Boolean;
+      AFilas: Integer): Boolean; static;
     function PuedeInsertar: Boolean;
     function PuedeEditar: Boolean;
     function PuedeEliminar: Boolean;
@@ -59,6 +61,12 @@ begin
     raise EArgumentNilException.Create('Guardar');
   FModelo := AModelo;
   FInteraccion := AInteraccion;
+end;
+
+class function TControladorMantenimiento.SinSeleccionPorFiltro(
+  AEnLista, AFiltrada: Boolean; AFilas: Integer): Boolean;
+begin
+  Result := AEnLista and AFiltrada and (AFilas = 0);
 end;
 
 function TControladorMantenimiento.PuedeInsertar: Boolean;

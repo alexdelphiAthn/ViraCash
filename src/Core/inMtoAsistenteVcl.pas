@@ -82,7 +82,7 @@ uses
   inMtoModalImpEfectosPago, inMtoModalImpLibrosIva,
   inMtoModalImpMovVentasArt, inMtoModalImpComparativaVentas,
   inMtoModalImpBalanceTallas, inMtoModalImpBalanceSinTallas,
-  UniDataProveedoresIA;
+  UniDataProveedoresIA, inLibAnalisisProveedoresIA;
 
 type
   TfrmCatalogoIA = class(TForm)
@@ -561,7 +561,7 @@ type
   end;
 
 const
-  ListadosIA: array[0..10] of TListadoIA = (
+  ListadosIA: array[0..12] of TListadoIA = (
     (Clave: 'documentos_proveedor'; Menu: 'mnuListadoDocsProveedor';
       Clase: TfrmPrintDocsProveedor),
     (Clave: 'pagos'; Menu: 'mnuListadoEfectosPago';
@@ -577,6 +577,10 @@ const
     (Clave: 'ventas_proveedores'; Menu: 'mnuMovVentasArt';
       Clase: TfrmPrintMovVentasArt),
     (Clave: 'ventas_familias'; Menu: 'mnuMovVentasArt';
+      Clase: TfrmPrintMovVentasArt),
+    (Clave: 'ventas_familia_proveedor'; Menu: 'mnuMovVentasArt';
+      Clase: TfrmPrintMovVentasArt),
+    (Clave: 'ventas_proveedor_familia'; Menu: 'mnuMovVentasArt';
       Clase: TfrmPrintMovVentasArt),
     (Clave: 'balance_tallas'; Menu: 'mnuBalanceAlmacenHorizontal';
       Clase: TfrmPrintBalanceTallas),
@@ -697,6 +701,15 @@ begin
           Inicio, Fin);
         AResumen := AResumen + 'Comparado con ' +
           DateToStr(Inicio) + ' a ' + DateToStr(Fin) + sLineBreak;
+      end
+      else if MatchStr(Opcion.Clave, ['ventas_familia_proveedor',
+        'ventas_proveedor_familia']) then
+      begin
+        var Niveles := TNivelesRankingIA.Desde(Copy(Opcion.Clave, 8, MaxInt));
+        TfrmPrintMovVentasArt(Informe).AgruparRankingArticulos(
+          Niveles.Primero, Niveles.Segundo);
+        AResumen := AResumen + Niveles.Titulo + sLineBreak +
+          'Por unidades netas, de mayor a menor.' + sLineBreak;
       end
       else if MatchStr(Opcion.Clave, ['ventas_proveedores',
         'ventas_familias']) then

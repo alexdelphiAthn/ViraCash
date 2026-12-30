@@ -441,7 +441,8 @@ type
       Accion: TAccionPermisoMto = apmInsertar): Boolean;
     function PuedeInventarioIA(const AEmpresa, AAlmacen: string;
       AExcel: Boolean = False): Boolean;
-    function PrepararInformeIA(AArgs: TJSONObject): string;
+    function PrepararInformeIA(AArgs: TJSONObject;
+      AProponer: Boolean): string;
     function VentasDiaIA(AArgs: TJSONObject): string;
     procedure MostrarListadoIA(var AMensaje: TMessage);
       message WM_MOSTRAR_LISTADO_IA;
@@ -591,11 +592,13 @@ uses
   inMtoModalBloqueoSesion, inLibCredencialUsuarioIni,
   UniDataLogonRepositorio, inLibLogonAplicacion, inLibLogonAplicacionIntf,
   inLibTextosProyecto, inLibIdiomaConsultoria, inLibTraduccionesIntf,
-  inMtoAsistenteVcl, inMtoAjustesIA, System.Hash, inLibPuestoIA,
+  inMtoModalListadoVentas, inMtoAsistenteVcl, inMtoAjustesIA,
+  System.Hash, inLibPuestoIA,
   inMtoCajaOperacionesHist, System.IOUtils, inLibPedidoOcr,
   UniDataCargaMasivaArticulosRepositorio,
   inLibArchivosPedidoSesion, inMtoComprasSesiones, inMtoProveedores,
   inMtoArticulos, inMtoInventarios, inMtoModalAddBlockInventario,
+  UniDataInformeMultiFiltroRepositorio,
   UniDataProveedoresIA, inLibAnalisisProveedoresIA, UniDataPedidosIA,
   inLibGaleriaIA, UniDataFotosIA, UniDataAltasIA, System.StrUtils,
   System.DateUtils,
@@ -1250,6 +1253,8 @@ begin
     and (FAmbitoListadoIA = AmbitoAsistente) and
     ((FAmbitoIA = '') or (FAmbitoIA = FAmbitoListadoIA)) and
     Assigned(FMenuListadoIA) and PuedeAbrirMenu(FMenuListadoIA, True);
+  if Result and (FMenuListadoIA = mnuCajaPagosHist) then
+    Result := PermiteAlta(mnuCajaPagosHist, apmImprimir);
   Item := FMenuListadoIA;
   while Result and Assigned(Item) and Assigned(Item.Parent) do
   begin
@@ -1351,7 +1356,7 @@ begin
     raise EArgumentException.Create('Revisa el acceso a las ventas del TPV.');
   if Destino = 'listado' then
   begin
-    FListadoIA := FInyeccionCaja.InformeVentasDia(Empresa, Almacen);
+    FListadoIA := FInyeccionCaja.InformeVentas(Empresa, Almacen, Date, Date);
     if not PuedePrepararListadoIA or
       not PostMessage(Handle, WM_MOSTRAR_LISTADO_IA, 0, 0) then
     begin
@@ -1387,19 +1392,84 @@ begin
     Empresa + ' · Almacén ' + Almacen;
 end;
 
-function TfrmMtoPrincipal.PrepararInformeIA(AArgs: TJSONObject): string;
+function TfrmMtoPrincipal.PrepararInformeIA(AArgs: TJSONObject;
+  AProponer: Boolean): string;
+var
+  Desde, Hasta: TDateTime;
+  Listado, Periodo, Almacen, Filtros: string;
 begin
   if Assigned(FListadoIA) or (Application.ModalLevel <> 0) then
     raise EArgumentException.Create('Cierra primero el diálogo actual.');
   FAmbitoListadoIA := AmbitoAsistente;
-  FMenuListadoIA := MenuListadoIA(Self, AArgs.GetValue<string>('listado'));
+  Listado := AArgs.GetValue<string>('listado');
+  Filtros := Trim(AArgs.GetValue<string>('filtros'));
+  Periodo := AArgs.GetValue<string>('periodo');
+  if Listado = 'pagos_tpv' then
+    FMenuListadoIA := mnuCajaPagosHist
+  else if Listado = 'operaciones_tpv' then
+    FMenuListadoIA := mnuListadoOperacionesVenta
+  else if Listado = 'ventas_mayor' then
+    FMenuListadoIA := mnuLisVentas
+  else
+    FMenuListadoIA := MenuListadoIA(Self, Listado);
   if not PuedePrepararListadoIA then
     raise EArgumentException.Create('El listado no está disponible ' +
       'con los permisos actuales.');
-  FListadoIA := PrepararListadoIA(Self, FMenuListadoIA,
-    FComposicion.Conexiones, Trim(ContextoSesion.Ubicacion.Empresa),
-    AArgs, Result);
-  if not PuedePrepararListadoIA or
+  if MatchStr(Listado, ['pagos_tpv', 'operaciones_tpv', 'ventas_mayor']) then
+  begin
+    PeriodoFiltroIA(Periodo, Desde, Hasta);
+    Hasta := Hasta - 1;
+    Almacen := '';
+    if (Listado = 'operaciones_tpv') and
+      StartsText('almacen=', Filtros) and (Pos(';', Filtros) = 0) then
+    begin
+      Almacen := Trim(Copy(Filtros, 9, MaxInt));
+      if Almacen = '' then
+        raise EArgumentException.Create('Falta el almacén.');
+    end
+    else if Filtros <> '' then
+      raise EArgumentException.Create('El listado no admite ese filtro.');
+    if Listado = 'pagos_tpv' then
+      FListadoIA := FInyeccionCaja.InformePagos(Desde, Hasta)
+    else if Listado = 'operaciones_tpv' then
+      FListadoIA := FInyeccionCaja.InformeVentas(
+        Trim(ContextoSesion.Ubicacion.Empresa), Almacen, Desde, Hasta)
+    else
+    begin
+      FListadoIA := TfrmModalListadoVentas.Create(Self);
+      try
+        TfrmModalListadoVentas(FListadoIA).PrepararPeriodo(Desde, Hasta);
+      except
+        FreeAndNil(FListadoIA);
+        raise;
+      end;
+    end;
+    Result := 'Listado preparado en tu ventana de ViraCash. ' +
+      DateToStr(Desde) + ' a ' + DateToStr(Hasta);
+    if Listado = 'pagos_tpv' then
+      Result := Result + '. Incluye todos los tipos de operación de caja.';
+  end
+  else
+    FListadoIA := PrepararListadoIA(Self, FMenuListadoIA,
+      FComposicion.Conexiones, Trim(ContextoSesion.Ubicacion.Empresa),
+      AArgs, Result);
+  if AProponer then
+  begin
+    FreeAndNil(FListadoIA);
+    if not PuedePrepararListadoIA then
+      raise EArgumentException.Create('La sesión ha cambiado.');
+    Result := 'Te propongo «' +
+      StringReplace(FMenuListadoIA.Caption, '&', '', [rfReplaceAll]) +
+      '» para ' + Periodo + '.';
+    if MatchStr(Listado, ['ventas_familia_proveedor',
+      'ventas_proveedor_familia']) then
+      Result := Result + sLineBreak +
+        TNivelesRankingIA.Desde(Copy(Listado, 8, MaxInt)).Titulo;
+    if Filtros <> '' then
+      Result := Result + sLineBreak + 'Filtros · ' + Filtros;
+    AArgs.AddPair('_propuesta', TJSONTrue.Create);
+  end
+  else if not PuedePrepararListadoIA or
     not PostMessage(Handle, WM_MOSTRAR_LISTADO_IA, 0, 0) then
   begin
     FreeAndNil(FListadoIA);
@@ -1419,7 +1489,7 @@ var
   FilasExcel, FilasJson: string;
   TablaJson: TJSONObject;
   Galeria: TJSONArray;
-  ConPedidos, ConVentas, ConFamilias: Boolean;
+  ConPedidos, ConVentas, ConFamilias, ConPagos: Boolean;
   Contacto: TContactoError;
   Alta: TSolicitudAltaIA;
 
@@ -2039,6 +2109,91 @@ var
       'Se incluyen activos e inactivos, con y sin stock.';
   end;
 
+  function ConsultarCriteriosInforme: string;
+  var
+    Firma, Campo, Texto: string;
+    Movimientos, Tallas, Balance: Boolean;
+    Conexion: TUniConnection;
+
+    function Acceso(Item: TMenuItem): Boolean;
+    begin
+      Result := mnuAlmacenInformes.Visible and mnuAlmacenInformes.Enabled
+        and Item.Visible and Item.Enabled and PuedeAbrirMenu(Item, False);
+    end;
+
+  begin
+    Firma := AmbitoAsistente;
+    Campo := LowerCase(Trim(AArgs.GetValue<string>('campo')));
+    Movimientos := PuedeVerMovimientos;
+    Tallas := Acceso(mnuBalanceAlmacenHorizontal);
+    Balance := Acceso(mnuBalanceAlmacenSinTallas);
+    Result := 'Sin acceso a los informes solicitados.';
+    if Movimientos or Tallas or Balance then
+    begin
+      Conexion := FComposicion.Conexiones.CrearConexion(nil, uctSegundoPlano);
+      try
+        Texto := CriterioFiltroInformeIA(Conexion, Campo, Movimientos,
+          Tallas, Balance);
+      finally
+        Conexion.Free;
+      end;
+      if UsuarioSesionVigente(Permisos) and (Firma = AmbitoAsistente) and
+        not FSesionBloqueada and not FCierreEnCurso and
+        (not Movimientos or PuedeVerMovimientos) and
+        (not Tallas or Acceso(mnuBalanceAlmacenHorizontal)) and
+        (not Balance or Acceso(mnuBalanceAlmacenSinTallas)) then
+        Result := Texto;
+    end;
+  end;
+
+  function ConsultarPagosTpv: string;
+  var
+    Lugar: TUbicacionSesion;
+    Desde, Hasta: TDateTime;
+    Firma, Datos: string;
+    Excel: Boolean;
+    Informe: TJSONObject;
+
+    function Autorizado: Boolean;
+    var
+      E, A, C: string;
+    begin
+      E := EmpresaRestringida(ContextoSesion, ParametrosApp);
+      A := AlmacenRestringido(ContextoSesion, ParametrosApp);
+      C := CajaRestringida(ContextoSesion, ParametrosApp);
+      Result := not FSesionBloqueada and not FCierreEnCurso and
+        UsuarioSesionVigente(Permisos) and (Firma = AmbitoAsistente) and
+        ((FAmbitoIA = '') or (Firma = FAmbitoIA)) and
+        ((E = '') or (E = Lugar.Empresa)) and
+        ((A = '') or (A = Lugar.Almacen)) and
+        ((C = '') or (C = Lugar.Caja)) and
+        mnuCajaPagosHist.Visible and mnuCajaPagosHist.Enabled and
+        PuedeAbrirMenu(mnuCajaPagosHist) and
+        (not Excel or PermiteAlta(mnuCajaPagosHist, apmExcel));
+    end;
+
+  begin
+    Firma := AmbitoAsistente;
+    Lugar := ContextoSesion.Ubicacion;
+    Excel := PermiteAlta(mnuCajaPagosHist, apmExcel);
+    Result := 'Sin acceso a los pagos de la caja activa.';
+    if Autorizado then
+    begin
+      PeriodoFiltroIA(AArgs.GetValue<string>('periodo'), Desde, Hasta);
+      Result := TotalesTpvIA(FComposicion.Conexiones, Trim(Lugar.Empresa),
+        Trim(Lugar.Almacen), Trim(Lugar.Caja), Desde, Hasta, Excel, Datos);
+      if not Autorizado then
+        Result := 'Consulta cancelada o sesión cambiada. Sin datos.'
+      else if Datos <> '' then
+      begin
+        Informe := TJSONObject.ParseJSONValue(Datos) as TJSONObject;
+        AArgs.AddPair('_pagos', Informe);
+        Informe.AddPair('mostrar', TJSONBool.Create(
+          PermiteAlta(mnuCajaPagosHist, apmImprimir)));
+      end;
+    end;
+  end;
+
   function ResumenArticulos(AMostrar: Boolean): string;
   var
     Cantidad, Total: Integer;
@@ -2645,7 +2800,8 @@ var
     else if Result and (AOrden = 'consulta_sql') then
       Result := (not ConPedidos or PuedeVerPedidos) and
         (not ConVentas or PuedeVerMovimientos) and
-        (not ConFamilias or PuedeVerFamilias)
+        (not ConFamilias or PuedeVerFamilias) and
+        (not ConPagos or PermiteAlta(mnuCajaPagosHist, apmExcel))
     else if Result then
       Result := PuedeVerMovimientos;
   end;
@@ -2672,13 +2828,17 @@ begin
       Ventana := FormManager.FormActivo;
     if AOrden = 'consultar_catalogo' then
       Result := ResumenArticulos(False)
+    else if AOrden = 'criterios_informe' then
+      Result := ConsultarCriteriosInforme
+    else if AOrden = 'totales_tpv' then
+      Result := ConsultarPagosTpv
     else if MatchStr(AOrden, ['explorar_programa', 'accion_programa']) and
       EsPuestoIA then
       Result := OperarProgramaIA(jvMnMenuPrin.Items, PermitirMenuIA,
         Ventana, AOrden, AArgs)
     else if MatchStr(AOrden, ['proponer_filtro', 'abrir_albaranes',
       'pedido_pdf_local', 'preparar_tarifas', 'preparar_listado',
-      'ventas_tpv_hoy', 'preparar_inventario_negativos',
+      'proponer_listado', 'ventas_tpv_hoy', 'preparar_inventario_negativos',
       'preparar_inventario', 'articulos_sin_familia',
       'aplicar_filtro_local',
       'restaurar_filtro_local']) and not EsPuestoIA then
@@ -2695,8 +2855,8 @@ begin
           Result := PrepararInventario
         else if AOrden = 'ventas_tpv_hoy' then
           Result := VentasDiaIA(AArgs)
-        else if AOrden = 'preparar_listado' then
-          Result := PrepararInformeIA(AArgs)
+        else if MatchStr(AOrden, ['preparar_listado', 'proponer_listado']) then
+          Result := PrepararInformeIA(AArgs, AOrden = 'proponer_listado')
         else
           Result := GestionarFiltro;
       except
@@ -2782,11 +2942,15 @@ begin
       end;
     end
     else if (AOrden = 'analizar_proveedores') or
-      (AOrden = 'margen2_temporada') or
+      (AOrden = 'margen2_temporada') or (AOrden = 'ranking_ventas') or
+      (AOrden = 'comparar_temporadas') or
       (AOrden = 'consulta_sql') or (AOrden = 'pedidos_pendientes') then
     begin
       Ambito := AmbitoAsistente;
-      Alcance := LowerCase(Trim(AArgs.GetValue<string>('ambito')));
+      if AOrden = 'ranking_ventas' then
+        Alcance := 'actual'
+      else
+        Alcance := LowerCase(Trim(AArgs.GetValue<string>('ambito')));
       Llamada := FComposicion.RegistroPantallas.CallRegistrado(mnuArticulos);
       PermisoExcel := CodigoPermisoMto(Llamada, apmExcel);
       Filtro.Empresa := Trim(ContextoSesion.Ubicacion.Empresa);
@@ -2801,6 +2965,8 @@ begin
       ConPedidos := (AOrden = 'consulta_sql') and PuedeVerPedidos;
       ConVentas := (AOrden = 'consulta_sql') and PuedeVerMovimientos;
       ConFamilias := (AOrden = 'consulta_sql') and PuedeVerFamilias;
+      ConPagos := (AOrden = 'consulta_sql') and
+        PermiteAlta(mnuCajaPagosHist, apmExcel);
       if (Alcance <> 'todas') and (Alcance <> 'actual') then
         Result := 'Elige el ámbito actual o todas.'
       else if Filtro.Caja <> '' then
@@ -2820,6 +2986,31 @@ begin
         if AOrden = 'pedidos_pendientes' then
           Resumen := ConsultarPedidosIA(FComposicion.Conexiones,
             Comparativa.Empresa, Comparativa.Almacen, Detalle, FilasExcel)
+        else if AOrden = 'ranking_ventas' then
+        begin
+          try
+            var DesdeRanking, HastaRanking: TDateTime;
+            PeriodoFiltroIA(AArgs.GetValue<string>('periodo'),
+              DesdeRanking, HastaRanking);
+            Resumen := RankingVentasIA(FComposicion.Conexiones, Comparativa,
+              AArgs.GetValue<string>('agrupacion'), DesdeRanking,
+              HastaRanking - 1, FilasJson);
+          except
+            on E: EArgumentException do
+              Resumen := E.Message;
+          end;
+        end
+        else if AOrden = 'comparar_temporadas' then
+        begin
+          try
+            Resumen := CompararTemporadasIA(FComposicion.Conexiones,
+              Comparativa, AArgs.GetValue<string>('temporada'),
+              AArgs.GetValue<string>('referencia'), FilasJson);
+          except
+            on E: EArgumentException do
+              Resumen := E.Message;
+          end;
+        end
         else if AOrden = 'margen2_temporada' then
         begin
           try
@@ -2837,7 +3028,7 @@ begin
           try
             Resumen := ConsultarSqlIA(FComposicion.Conexiones,
               Comparativa, Detalle, ConPedidos, ConVentas, ConFamilias,
-              FilasJson);
+              FilasJson, ConPagos);
           except
             on E: EArgumentException do
               Resumen := E.Message;
@@ -2858,6 +3049,10 @@ begin
             TablaJson.AddPair('ambito', Alcance);
             TablaJson.AddPair('alcance', Resumen.Split([#13, #10])[0]);
           end;
+          if (AOrden = 'comparar_temporadas') and (FilasJson <> '') then
+            AArgs.AddPair('_temporadas', TJSONObject.ParseJSONValue(FilasJson));
+          if (AOrden = 'ranking_ventas') and (FilasJson <> '') then
+            AArgs.AddPair('_ranking', TJSONObject.ParseJSONValue(FilasJson));
           if (AOrden = 'pedidos_pendientes') and (FilasExcel <> '') then
             AArgs.AddPair('_excelPedidos', FilasExcel);
         end;
@@ -3044,6 +3239,8 @@ begin
         Fuentes := Fuentes + ', ventas, historico';
       if Pedidos then
         Fuentes := Fuentes + ', pedidos, tiendas';
+      if Accion(mnuCajaPagosHist, apmExcel) then
+        Fuentes := Fuentes + ', pagos_tpv';
       Perfil.Resumen := Perfil.Resumen + ' Fuentes SQL disponibles ' +
         Fuentes + '.';
     end
@@ -3053,10 +3250,14 @@ begin
     Requiere(Catalogo, ['analizar_catalogo', 'activar_promociones']);
     Requiere(Consultas, ['consulta_sql', 'fotos_stock']);
     Requiere(Consultas and Movimientos, ['analizar_proveedores',
-      'margen2_temporada', 'fotos_vendidos']);
+      'margen2_temporada', 'ranking_ventas', 'fotos_vendidos']);
+    Requiere(Consultas and Movimientos and Costes, ['comparar_temporadas']);
     Requiere(Consultas and Familias, ['recomendar_familia']);
     Requiere(Consultas and Pedidos, ['pedidos_pendientes']);
     Requiere(Acceso(Albaranes1) and Costes, ['abrir_albaranes']);
+    Requiere(Movimientos or Acceso(mnuBalanceAlmacenHorizontal) or
+      Acceso(mnuBalanceAlmacenSinTallas), ['criterios_informe']);
+    Requiere(Acceso(mnuCajaPagosHist), ['totales_tpv']);
     Requiere(Acceso(mnuCajaOperacionesHist) or
       Acceso(mnuListadoOperacionesVenta), ['ventas_tpv_hoy']);
     Requiere(Acceso(mnuErroresEnvios), ['preparar_incidencia']);

@@ -108,6 +108,7 @@ const
     'compras.pedidos.cancelarPendiente';
   PERMISO_CAJA_CAMBIAR_FECHA = 'caja.cambiarFecha';
   PERMISO_CAJA_CAMBIAR_HORA = 'caja.cambiarHora';
+  PERMISO_CAJA_AUTORIZAR_CONSUMO = 'caja.autorizarConsumoPreferente';
   PERMISO_CAJA_VER_COSTE = 'caja.verCoste';
   PERMISO_CAJA_ABRIR_CAJON = 'caja.abrirCajon';
   PERMISO_MENU_DISTRIBUCION_TIENDAS = 'menu.DistribucionTiendas';
@@ -360,6 +361,7 @@ begin
     Result := paExigirConcesion
   else if SameText(ACodigo, PERMISO_CAJA_VER_COSTE) or
     SameText(ACodigo, PERMISO_CAJA_CAMBIAR_HORA) or
+    SameText(ACodigo, PERMISO_CAJA_AUTORIZAR_CONSUMO) or
     EndsText(CodigoPermisoMto('', apmEditarExcel), Trim(ACodigo)) then
     Result := paDenegar
   else

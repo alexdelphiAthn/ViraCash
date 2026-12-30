@@ -51,7 +51,8 @@ function EnviarLineasVentaCaja(
   const APresupuestoEmpresa: string = '';
   const APresupuestoSerie: string = '';
   const APresupuestoNumero: string = '';
-  const AAlmacenPropuesto: string = ''): Boolean;
+  const AAlmacenPropuesto: string = '';
+  const AAlmacenOrigenObligatorio: string = ''): Boolean;
 
 implementation
 
@@ -59,7 +60,7 @@ uses
   System.SysUtils,
   Vcl.Forms,
   inLibMensajesVcl,
-  inLibMsgCaja, inLibContextoSesionIntf,
+  inLibMsgCaja, inLibMsgComun, inLibContextoSesionIntf,
   inMtoModalCajDef;
 
 function SeleccionarUbicacionVentaCaja(
@@ -151,7 +152,8 @@ function EnviarLineasVentaCaja(
   out AResultado: TResultadoEnvioVentaCaja;
   const ACliente: string;
   const APresupuestoEmpresa, APresupuestoSerie,
-    APresupuestoNumero, AAlmacenPropuesto: string): Boolean;
+    APresupuestoNumero, AAlmacenPropuesto,
+    AAlmacenOrigenObligatorio: string): Boolean;
 var
   oOperacionCaja: IOperacionCaja;
   sEmpresa, sAlmacen, sCaja: string;
@@ -161,6 +163,13 @@ begin
   Result := SeleccionarUbicacionVentaCaja(
     AFormulario, ACajasDefecto, sEmpresa, sAlmacen, sCaja,
     APresupuestoEmpresa, AAlmacenPropuesto);
+  if Result and (AAlmacenOrigenObligatorio <> '') and
+     not SameText(sAlmacen, AAlmacenOrigenObligatorio) then
+  begin
+    ShowMessage_fza(Format(SErrorDestinoAlmacenDTR,
+      [sAlmacen, AAlmacenOrigenObligatorio]));
+    Result := False;
+  end;
   if Result then
   begin
     oOperacionCaja := AbrirVentaCaja(

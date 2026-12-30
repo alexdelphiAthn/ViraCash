@@ -780,6 +780,7 @@ uses
   inLibFormatoDocumento, UniDataFormatoDocumentoRepositorio,
   Vcl.Graphics,
   inLibMensajesVcl, inLibErroresBBDD, inLibMsgReparaciones,
+  inLibMsgTrazabilidad,
   inLibMsgFacturas,
   inLibCajaRectificacion,
   inLibGridCantidad, inLibSeparadorDecimalTeclado,
@@ -1486,6 +1487,16 @@ begin
     AFormulario.ParametrosApp,
     AFormulario.ParametrosCaja,
     AFormulario.PreviewTicket, AFormulario.UnidadesMedida);
+  AFormulario.DatosCaja.ConfirmarConsumo :=
+    function(AMensaje: string): Boolean
+    begin
+      if not Assigned(AFormulario.Permisos) or
+         not AFormulario.Permisos.TienePermiso(
+           PERMISO_CAJA_AUTORIZAR_CONSUMO, paDenegar) then
+        raise EValidacionBBDD.Create(SErrorPermisoPreferente);
+      Result := MessageDlg_fza(AMensaje, mtWarning,
+        [mbYes, mbNo], 0, mbNo) = mrYes;
+    end;
   AFormulario.DatosCaja.ConfirmarContador :=
     function(AMensaje: string): Boolean
     begin

@@ -684,11 +684,15 @@ begin
   sDescuento := '';
   if (AConfig.Sentido = sdVenta) and
     (AConfig.TipoDocumento in [tdPresupuesto, tdPedido]) then
-    sDescuento := 'COALESCE(PORCENTAJE_DTO' + sSufijo + ', 0) AS ' +
-      'PORCENTAJE_DTO, COALESCE(NULLIF(PRECIO_SALIDA' + sSufijo + ', 0) / ' +
+    // Los documentos anteriores podían representar un precio superior
+    // como descuento negativo. Imprimir el neto sin alterar el original.
+    sDescuento := 'GREATEST(COALESCE(PORCENTAJE_DTO' + sSufijo +
+      ', 0), 0) AS PORCENTAJE_DTO, CASE WHEN PORCENTAJE_DTO' + sSufijo +
+      ' < 0 THEN ' + sPrecio + ' ELSE COALESCE(NULLIF(PRECIO_SALIDA' +
+      sSufijo + ', 0) / ' +
       '(CASE WHEN ESIMP_INCL_TARIFA' + sSufijo + ' = ''S'' THEN ' +
       '1 + COALESCE(PORCENTAJE_IVA' + sSufijo + ', 0) / 100 ELSE 1 END), ' +
-      sPrecio + ') AS PRECIO_ANTES_DTO, ';
+      sPrecio + ') END AS PRECIO_ANTES_DTO, ';
   sVariante := VarianteLinea(AConfig);
   sProveedor := '';
   if AConfig.Sentido = sdVenta then

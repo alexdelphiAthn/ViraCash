@@ -103,6 +103,7 @@ end;
 procedure TfrmMtoEfectosCompra.CrearTablaPrincipal;
 begin
   inherited;
+  VincularBarraAlRegistro;
   dmmEfectosCompra := tdmDataModule as TdmEfectosCompra;
   FCasoUsoFusionEfectos := CrearCasoUsoFusionEfectos(
     CrearRepositorioFusionEfectosCompraUniDAC(dmmEfectosCompra));
@@ -135,7 +136,8 @@ var
   fPend: Double;
 begin
   inherited;
-  if Assigned(dmmEfectosCompra) and dmmEfectosCompra.unqryTablaG.Active and
+  if not ListaFiltradaVacia and Assigned(dmmEfectosCompra) and
+     dmmEfectosCompra.unqryTablaG.Active and
      (not dmmEfectosCompra.unqryTablaG.IsEmpty) then
   begin
     q     := dmmEfectosCompra.unqryTablaG;
@@ -176,7 +178,8 @@ end;
 
 procedure TfrmMtoEfectosCompra.btnEditarVencimientoClick(Sender: TObject);
 begin
-  if Assigned(dmmEfectosCompra) and PuedeAccionMto(apmModificar) then
+  if not ListaFiltradaVacia and Assigned(dmmEfectosCompra) and
+     PuedeAccionMto(apmModificar) then
     EditarVencimientoEfectoCompraVcl(dmmEfectosCompra.unqryTablaG,
       dmmEfectosCompra.Reprogramar);
 end;
@@ -186,7 +189,7 @@ begin
   inherited;
   if not Assigned(dmmEfectosCompra) then
     ShowMessage_fza(SErrorCarteraEfectosNoAbierta)
-  else
+  else if not ListaFiltradaVacia then
     TCoordinadorFusionEfectosVcl.Ejecutar(
       CrearContextoFusionEfectosCompraVcl(Self));
 end;

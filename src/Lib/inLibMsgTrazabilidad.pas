@@ -115,6 +115,33 @@ resourcestring
     'La cantidad del lote %s (%s) supera su stock (%s).';
   SErrorSeleccionLoteVacia = 'Indique la cantidad de algún lote.';
   SErrorSeleccionSerieVacia = 'Marque o lea alguna serie.';
+  SCaptionFechaCaducidadVenta =
+    'Caducidad · Bloquear la venta si ha vencido';
+  SCaptionFechaPreferenteVenta =
+    'Consumo preferente · Si vence, autorizar en caja';
+  SCaptionFechaPreferente =
+    'Consumo preferente';
+  SErrorCaducidadVenta =
+    'El lote %s ha superado su fecha de caducidad. Elija otro lote.';
+  SErrorPreferenteSoloCaja =
+    'Consumo preferente superado en %s. Requiere autorización en el ' +
+    'TPV.';
+  SAvisoPreferenteCaja =
+    'Consumo preferente superado en %s. Se pedirá autorización al ' +
+    'cobrar.';
+  SErrorPermisoPreferente =
+    'Se requiere un responsable con permiso para autorizar la venta ' +
+    'con consumo preferente superado.';
+  SPreguntaConfirmarPreferente =
+    '%s · Lote %s · Cantidad %s · Fecha %s. ¿Confirma que la etiqueta ' +
+    'indica consumo preferente, que se han respetado las condiciones ' +
+    'de conservación y que el envase y el producto están en buen ' +
+    'estado?';
+  SErrorRevisionPreferente =
+    'La fecha o las condiciones del lote %s han cambiado. Revise la ' +
+    'línea.';
+  SErrorSinConfirmarPreferente =
+    'Venta cancelada. No se ha autorizado el lote %s.';
   SAvisoLotesCaducadosSeleccion =
     'Hay lotes caducados en la selección (%s). Pulse Aceptar otra vez ' +
     'para usarlos igualmente.';
@@ -152,8 +179,8 @@ resourcestring
   SCaptionModoNinguna = 'Sin trazabilidad';
   SCaptionModoLote = 'Lote y caducidad';
   SCaptionModoSerie = 'Número de serie';
-  SCaptionCaducidadObligatoria = 'Exigir fecha de caducidad';
-  SCaptionDiasAvisoCaducidad = 'Días de aviso de caducidad:';
+  SCaptionCaducidadObligatoria = 'Exigir fecha del lote';
+  SCaptionDiasAvisoCaducidad = 'Días de aviso previo';
   SHintDiasAvisoCaducidad =
     'Vacío: los días del parámetro general de caducidades.';
   SErrorCambioModoConStockLote =

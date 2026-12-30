@@ -39,6 +39,8 @@ const
 type
   TCrearLineaPivoteVentaEvent = procedure(
     const ACodigoSku: string) of object;
+  TCrearTallaConDtoEvent = procedure(const ASku: string;
+    APrecioFilaConDto: Double) of object;
   TPuedeResolverEntradaPivoteVentaEvent = function: Boolean of object;
   TElegirArticuloPivoteVentaEvent = function: string of object;
   TBandaPivoteVentaEvent = procedure(
@@ -162,6 +164,7 @@ type
     OnPendienteCancelado: TPuedeResolverEntradaPivoteVentaEvent;
     OnElegirArticulo      : TElegirArticuloPivoteVentaEvent;
     OnCrearLineaSku       : TCrearLineaPivoteVentaEvent;
+    OnCrearTallaConDto    : TCrearTallaConDtoEvent;
     ValidarBorradoLinea   : TDataSetNotifyEvent;
     OnBandaCambiada       : TBandaPivoteVentaEvent;
     TabAPrimeraTalla: Boolean;
@@ -1102,10 +1105,9 @@ begin
     try
       oDs.Filtered := False;
       // En ventas se conserva el precio del grupo (FZ-ISSUE-410).
-      // En compras, cada talla usa el coste resuelto por su documento
-      // y no hereda el de otra talla (FZ-ISSUE-635), salvo que el precio
-      // de la fila se haya escrito a mano o que el documento no tenga
-      // ninguno para esa talla (FZ-ISSUE-2273).
+      // En compras resuelve el documento (FZ-ISSUE-635). Con descuento
+      // recibe el precio común de la fila antes del descuento. El precio
+      // manual o la falta de coste conservan la regla de FZ-ISSUE-2273.
       aLineasGrupo := FModelo.LineasRealesDeGrupo(
         LineaBaseDesdeClaveCelda(AClave));
       bPrecioEscrito := HayPrecioEscrito(aLineasGrupo);
@@ -1120,7 +1122,12 @@ begin
         // sus campos obligatorios deben existir antes de cederle el control.
         PrepararLineaSku(oDs, '', sSku);
         AplicarLote(oDs, oGrupo.Lote);
-        if Assigned(FCfg.OnCrearLineaSku) then
+        // Solo una fila con precio común fija el precio antes del dto.
+        if Assigned(FCfg.OnCrearTallaConDto) and bPrecioGrupo and
+           (rDescuentoGrupo <> 0) and not oGrupo.PreciosDistintos and
+           (rPrecioGrupo > 0) then
+          FCfg.OnCrearTallaConDto(sSku, rPrecioGrupo)
+        else if Assigned(FCfg.OnCrearLineaSku) then
           FCfg.OnCrearLineaSku(sSku);
         if not (oDs.State in dsEditModes) then
           oDs.Edit;

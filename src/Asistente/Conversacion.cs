@@ -68,7 +68,7 @@ namespace ViraCash.Asistente
             if (conAdjuntos) return entrada;
             bool releer=mcp.ViaConsulta=="relectura";
             bool continuar=releer || (!consultaNueva && Regex.IsMatch(pregunta,
-                @"\b(?:amb[oa]s|l[oa]s (?:dos|tres|\d+)|es[ao]s?|mism[oa]s?|anterior(?:es)?|propuest[ao]s?|propusiste|recomendaste|pedidos?|proveedores?|reponer|reposici[oó]n|art[ií]culos?|d[ií]as|vendid[oa]s?|ventas?|margen\s*[12]|hist[oó]ric(?:[oa]s?|amente))\b|^(?:s[ií]|vale|adelante|me parece bien|[0-9]+)[. !?]*$",
+                @"\b(?:amb[oa]s|l[oa]s (?:dos|tres|\d+)|es[ao]s?|mism[oa]s?|anterior(?:es)?|propuest[ao]s?|propusiste|recomendaste|pedidos?|proveedores?|reponer|reposici[oó]n|art[ií]culos?|d[ií]as|vendid[oa]s?|ventas?|temporadas?|lotes?|yeti|balance[s]?|color(?:es)?|tallas?|cobros?|pagos?|tarjetas?|efectivo|mes(?:es)?|desgl[oó]sa(?:lo|me)?|margen\s*[12]|hist[oó]ric(?:[oa]s?|amente))\b|^(?:s[ií]|vale|adelante|me parece bien|[0-9]+)[. !?]*$",
                 RegexOptions.IgnoreCase));
             foreach (var turno in historial)
             {
@@ -93,6 +93,7 @@ namespace ViraCash.Asistente
             elegirTemporada=respuesta.StartsWith("Elige la temporada para Margen2.");
             return respuesta;
         }
+        private Mapa ultimasTemporadas;
         private Mapa albaranesPendientes;
         private bool proponerAlbaranes, listarAlbaranes;
         private Mapa ultimoFiltroCompra;
@@ -118,6 +119,7 @@ namespace ViraCash.Asistente
             alcanceProveedores = preguntaProveedores = null;
             Pendiente = null;
             historial.Clear();
+            ultimasTemporadas=null;
             primeraPregunta=null;
             compraMargen=null;
             ultimoLote=null;
@@ -179,7 +181,9 @@ namespace ViraCash.Asistente
                 "\n/vale 20 7 CINTURONES Botas de caña\n/campana 15 7 proveedor 000" : "") +
                 "\n\n/proveedores actual  ·  /proveedores todas" +
                 "\n/margen2  ·  Margen2 por proveedor de la temporada de Parámetros" +
+                "\n/pagos-tpv AAAA-MM · Cobros netos por forma de pago de la caja activa y Excel" +
                 "\n/sql actual SELECT * FROM ventas LIMIT 10" +
+                "\n/criterio temporada · Origen del filtro en Movimientos y Balance" +
                 "\n/codigo movimientos de ventas\n/incidencia breve descripción" +
                 "\n\n/promociones 10 3 30\nCatálogo completo. Mínimo 10 de stock, " +
                 "máximo 3 vendidos en 30 días. Puedes cambiar las tres cifras." +
@@ -209,6 +213,7 @@ namespace ViraCash.Asistente
                 {"/talla","alta_talla talla conjunto"},
                 {"/ficha","operar_ficha accion ficha"},
                 {"/proveedores","analizar_proveedores ambito"}, {"/codigo","consultar_codigo filtro"},
+                {"/criterio","criterios_informe campo"},
                 {"/incidencia","preparar_incidencia texto"}, {"/sql","consulta_sql ambito sql"},
                 {"/menu","buscar_menu filtro"}, {"/abrir","abrir_menu id"},
                 {"/columnas","columnas_visibles filtro"}, {"/resumen","resumir_columna id"},
@@ -554,6 +559,85 @@ namespace ViraCash.Asistente
                 Regex.IsMatch(t, crear + @" (?:por|de|para) (?:las faltas|lo que falta|lo que no (?:puedo|podemos) servir(?: a (?:mis|los) clientes)?)$");
         }
 
+        // Solo resolver de forma local la caja activa y un periodo inequívoco.
+        // Si hay otra ubicación, filtros o desgloses, dejar que se componga SQL.
+        private const string Cuando=@"(?:(?:de |del )?(?:los? )?(?<p>hoy|ayer|este mes|mes pasado|"+
+                @"[uú]ltimos? (?<n>[1-9]\d{0,2}|un|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce) "+
+                @"(?<u>mes(?:es)?|d[ií]as?)))";
+
+        internal static Mapa TemporadasComparables(string texto)
+        {
+            string t=Regex.Replace(texto.Trim(' ','¿','?','!','.').ToLowerInvariant(),@"\s+"," ");
+            const string epoca=@"(?:(?:oto[nñ]o[ /-]+)?invierno|inv|(?:primavera[ /-]+)?verano|vr)";
+            const string articulo=@"(?:(?:el|la) )?(?:temporada (?:de )?)?";
+            var m=Regex.Match(t,@"^(?:(?:quiero |puedes )?compar(?:ar|a|ame)|compárame|"+
+                @"(?:dame (?:una |la )?)?comparativa (?:de|entre)) "+articulo+
+                "(?<a>"+epoca+@")[ /-]*(?<y>(?:19|20)\d{2}) (?:con|y|frente a|vs\.?|contra) "+
+                articulo+@"(?:(?<b>"+epoca+@")[ /-]*|(?:del? )?)(?<z>(?:19|20)\d{2})(?:,? por favor)?$");
+            if (!m.Success) return null;
+            string segunda=m.Groups["b"].Success ? m.Groups["b"].Value : m.Groups["a"].Value;
+            return new Mapa {{"ambito","actual"},{"temporada",m.Groups["a"].Value+" "+m.Groups["y"].Value},
+                {"referencia",segunda+" "+m.Groups["z"].Value}};
+        }
+
+        internal static Mapa RankingCombinado(string texto,DateTime hoy)
+        {
+            string t=Regex.Replace(texto.Trim(' ','¿','?','!','.').ToLowerInvariant(),@"\s+"," ");
+            const string grupos=@"(?:agrupados? |desglosados? )?por (?<a>familias?|proveedor(?:es)?)"+
+                @"(?: y |, | / | > | → |/)(?:por )?(?<b>familias?|proveedor(?:es)?)";
+            var m=Regex.Match(t,@"^(?:(?:dame|mu[eé]strame|dime|s[aá]came|quiero(?: ver)?|ens[eé]ñame) )?"+
+                @"(?:(?:un |el )?excel (?:con |de )?)?(?:los )?(?:(?:art[ií]culos|productos) )?m[aá]s vendidos "+
+                "(?:"+Cuando+" "+grupos+"|"+grupos+" "+Cuando+@")(?: en excel)?(?:,? por favor)?$");
+            if (!m.Success || m.Groups["a"].Value[0]==m.Groups["b"].Value[0]) return null;
+            string periodo=PeriodoRelativo(m,hoy);
+            if (periodo==null) return null;
+            return new Mapa {{"periodo",periodo},{"agrupacion",m.Groups["a"].Value[0]=='f' ?
+                "familia_proveedor" : "proveedor_familia"}};
+        }
+
+        internal static string PeriodoPagosTpv(string texto, DateTime hoy)
+        {
+            string t=Regex.Replace(texto.Trim(' ','¿','?','!','.').ToLowerInvariant(),@"\s+"," ");
+            var orden=Regex.Match(t,@"^/pagos-tpv (\d{4}-\d\d(?:-\d\d\.\.\d{4}-\d\d-\d\d)?)$");
+            if (orden.Success) return orden.Groups[1].Value;
+            const string medios=@"(?:en efectivo y (?:con )?tarjetas?|en tarjeta y (?:en )?efectivo|"+
+                @"por (?:forma|medio)s? de pago|en met[aá]lico y (?:con )?tarjeta)";
+            var m=Regex.Match(t,@"^(?:(?:me dices|dime|dame|quiero saber|cu[aá]nto (?:he|hemos) (?:vendido|cobrado)|"+
+                @"calcula|mu[eé]strame|consulta|puedes decirme) )?(?:(?:el |los )?total(?:es)? (?:de )?)?"+
+                @"(?:(?:las |los )?(?:ventas|cobros)(?: del tpv)? )?(?:"+Cuando+" "+medios+"|"+medios+" "+Cuando+@")(?:,? por favor)?$");
+            return m.Success ? PeriodoRelativo(m,hoy) : null;
+        }
+
+        private static string PeriodoRelativo(Match m, DateTime hoy)
+        {
+            DateTime fin=hoy.Date, inicio=fin;
+            string p=m.Groups["p"].Value;
+            if (p=="ayer") inicio=fin=fin.AddDays(-1);
+            else if (p=="este mes") inicio=fin.AddDays(1-fin.Day);
+            else if (p=="mes pasado") return fin.AddMonths(-1).ToString("yyyy-MM",CultureInfo.InvariantCulture);
+            else if (p!="hoy")
+            {
+                int n;
+                string numero=m.Groups["n"].Value;
+                if (!int.TryParse(numero,out n))
+                    n=Array.IndexOf(new[]{"","un","dos","tres","cuatro","cinco","seis","siete","ocho",
+                        "nueve","diez","once","doce"},numero);
+                if (n<1) return null;
+                inicio=m.Groups["u"].Value.StartsWith("mes") ? fin.AddMonths(-n) : fin.AddDays(1-n);
+            }
+            return inicio.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)+".."+
+                fin.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
+        }
+
+        internal static bool PideCifras(string texto)
+        {
+            string t=texto.ToLowerInvariant();
+            return !t.StartsWith("/") &&
+                Regex.IsMatch(t,@"\b(cu[aá]nt[oa]s?|importe[s]?|totales?|suma|desglosa|recaudaci[oó]n|promedio|porcentaje|cifra[s]?)\b") &&
+                Regex.IsMatch(t,@"\b(ventas?|vendid[oa]s?|cobros?|cobrado|efectivo|tarjetas?|pagos?|stock|existencias|art[ií]culos?|pedidos?|unidades|proveedores?|clientes?|margen|facturaci[oó]n)\b") &&
+                !Regex.IsMatch(t,@"\b(c[oó]mo|abre|abrir|pantalla|listado|informe|men[uú]|prepara|crea|modifica|cambia|edita|guarda|(?<!caja )activa|aplica|elimina|borra|haz|foto[s]?|simula|comprar)\b");
+        }
+
         private bool ContinuarFicha(string nombre, string r)
         {
             return mcp.Aislado && (
@@ -563,7 +647,8 @@ namespace ViraCash.Asistente
                  r.StartsWith("Opción aplicada.") || r.StartsWith("Botón pulsado."))) ||
                 (nombre=="abrir_menu" && r.StartsWith("Apertura solicitada de «")) ||
                 (nombre=="operar_ficha" && r.StartsWith("Acción solicitada.")) ||
-                (nombre=="escribir_campo" && r.StartsWith("Texto introducido.")) ||
+                (nombre=="escribir_campo" && (r.StartsWith("Texto introducido.") ||
+                    r.StartsWith("Fecha aplicada."))) ||
                 (nombre=="pulsar_control" && (r.StartsWith("Pulsación solicitada en la segunda") ||
                     r.StartsWith("Opción aplicada.") || r.StartsWith("Botón pulsado."))));
         }
@@ -842,6 +927,9 @@ namespace ViraCash.Asistente
             var anterior = mcp.Archivo;
             var seleccion = mcp.Seleccion;
             var minimoAnterior=mcp.MinimoCatalogo;
+            var listadoAnterior=mcp.ListadoPropuesto;
+            var parAnterior=ultimasTemporadas;
+            ultimasTemporadas=null;
             mcp.IniciarTurno();
             AlmacenVentasDia = null;
             var pendienteAlbaranes = albaranesPendientes;
@@ -905,6 +993,72 @@ namespace ViraCash.Asistente
                 if (ArticulosSinFamilia(consulta) && via=="api")
                     return await mcp.Invocar("consultar_catalogo",new Mapa {{"texto",""}});
                 texto=consulta;
+            }
+            if (!conAdjuntos && mcp.Integrado && (via==null || via=="api" || via=="sql") &&
+                mcp.EsConsulta("criterios_informe") && mcp.ViaConsulta!="relectura")
+            {
+                string campo=Referencia.CampoInforme(texto);
+                if (campo!=null)
+                {
+                    string regla=await mcp.Invocar("criterios_informe",new Mapa {{"campo",campo}});
+                    if (regla.Contains("Verificado en los procedimientos"))
+                    {
+                        Pendiente=null;
+                        Recordar(preguntaOriginal,regla,true);
+                    }
+                    return regla;
+                }
+            }
+            if (!conAdjuntos && mcp.Integrado && (via==null || via=="api") &&
+                mcp.EsConsulta("comparar_temporadas") && mcp.ViaConsulta!="relectura")
+            {
+                var par=TemporadasComparables(texto);
+                if (par==null && parAnterior!=null && Regex.IsMatch(texto.Trim(),
+                    @"^(?:hazme un resumen|res[uú]melo|dame el resumen|resumen)[?!.]?$",RegexOptions.IgnoreCase))
+                    par=parAnterior;
+                if (par!=null)
+                {
+                    string comparativa=await mcp.Invocar("comparar_temporadas",par);
+                    if (mcp.Archivo!=null)
+                    {
+                        Pendiente=null;
+                        ultimasTemporadas=par;
+                        Recordar(preguntaOriginal,comparativa,true);
+                    }
+                    return comparativa;
+                }
+            }
+            if (!conAdjuntos && mcp.Integrado && mcp.ViaConsulta==null && listadoAnterior!=null &&
+                ((string)listadoAnterior["listado"]=="ventas_familia_proveedor" ||
+                 (string)listadoAnterior["listado"]=="ventas_proveedor_familia") &&
+                Regex.IsMatch(texto.Trim(),@"^[¿¡]?(?:dame (?:el )?acceso al|abre|prep[aá]rame|mu[eé]strame|quiero ver) "+
+                    @"(?:el |ese )?(?:informe|listado)(?: por favor)?[?!.]?$",RegexOptions.IgnoreCase))
+                return await mcp.Invocar("preparar_listado",listadoAnterior);
+            if (!conAdjuntos && mcp.Integrado && (via==null || via=="api" || via=="sql") &&
+                mcp.EsConsulta("ranking_ventas") && mcp.ViaConsulta!="relectura")
+            {
+                var ranking=RankingCombinado(texto,DateTime.Today);
+                if (ranking!=null)
+                {
+                    string ventas=await mcp.Invocar("ranking_ventas",ranking);
+                    if (mcp.ListadoPropuesto!=null)
+                    {
+                        Pendiente=null;
+                        Recordar(preguntaOriginal,ventas.Split('\n')[0],true);
+                    }
+                    return ventas;
+                }
+            }
+            if (!conAdjuntos && mcp.Integrado && (via==null || via=="api" || via=="sql") &&
+                mcp.EsConsulta("totales_tpv") && mcp.ViaConsulta!="relectura")
+            {
+                string periodo=PeriodoPagosTpv(texto,DateTime.Today);
+                if (periodo!=null)
+                {
+                    string cobros=await mcp.Invocar("totales_tpv",new Mapa {{"periodo",periodo}});
+                    if (cobros.StartsWith("Empresa ")) Recordar(preguntaOriginal,cobros,true);
+                    return cobros;
+                }
             }
             if (!conAdjuntos && mcp.Integrado && mcp.ViaConsulta==null)
             {
@@ -1020,6 +1174,23 @@ namespace ViraCash.Asistente
                             {"linea",tipo=="linea" ? valor : ""},{"almacen",""},
                             {"cantidad",servir.Groups[5].Success ? servir.Groups[5].Value.Replace(',','.') : "disponible"},
                             {"modo",servir.Groups[1].Value.ToLowerInvariant()=="servir" ? "guardar" : "vista"}});
+                    }
+                }
+                var tpv=Regex.Match(texto.Trim(),
+                    @"^[¿¡]?(?<accion>abre|prep[aá]rame|quiero ver|recomi[eé]ndame|prop[oó]n(?:me)?|sugi[eé]reme) "+
+                    @"(?:(?:el|un) )?(?:(?:listado|informe) de )?(?<tema>operaciones de venta|pagos (?:de caja|del tpv)|"+
+                    @"ventas al por mayor|(?:ventas|cobros) (?:por forma de pago|en efectivo y tarjeta)) (?<periodo>.+)$",RegexOptions.IgnoreCase);
+                if (tpv.Success)
+                {
+                    string periodo=PeriodoPagosTpv("cobros por forma de pago "+tpv.Groups["periodo"].Value,DateTime.Today);
+                    if (periodo!=null)
+                    {
+                        bool sugerir=Regex.IsMatch(tpv.Groups["accion"].Value,"^(recom|prop|sug)",RegexOptions.IgnoreCase);
+                        string tema=tpv.Groups["tema"].Value.ToLowerInvariant();
+                        string id=tema=="operaciones de venta" ? "operaciones_tpv" :
+                            tema=="ventas al por mayor" ? "ventas_mayor" : "pagos_tpv";
+                        return await mcp.Invocar(sugerir?"proponer_listado":"preparar_listado",
+                            new Mapa {{"listado",id},{"periodo",periodo},{"filtros",""}});
                     }
                 }
                 var ordenListado = Regex.Match(texto.Trim(),
@@ -1184,6 +1355,17 @@ namespace ViraCash.Asistente
                     "Petición del usuario: " + preguntaProveedores;
             }
 
+            if (!conAdjuntos && mcp.Integrado && resumen==null && mcp.ViaConsulta==null)
+            {
+                if (PideCifras(texto)) mcp.PriorizarDatos();
+                else if (Regex.IsMatch(texto,@"\b(informe|listado)\b",RegexOptions.IgnoreCase))
+                {
+                    if (Regex.IsMatch(texto,@"\b(abre|abrir|prep[aá]rame|prepara|deja|mu[eé]strame|quiero ver)\b",RegexOptions.IgnoreCase))
+                        mcp.SolicitarListado(false);
+                    else if (Regex.IsMatch(texto,@"\b(recomiendas?|recomi[eé]ndame|prop[oó]n(?:me)?|sugi[eé]reme|sugieres|conviene)\b",RegexOptions.IgnoreCase))
+                        mcp.SolicitarListado(true);
+                }
+            }
             string tipoHistorial;
             var entrada = Contexto(preguntaOriginal,resumen!=null,out tipoHistorial);
             string sensible=DatosSensibles.Detectar(texto) ?? DatosSensibles.Detectar(resumen) ?? tipoHistorial;
@@ -1240,7 +1422,8 @@ namespace ViraCash.Asistente
             if (!conAdjuntos && Regex.IsMatch(respuesta,@"\bmargen\s*2\b",RegexOptions.IgnoreCase))
                 contextoMargen=true;
             if (conAdjuntos || mcp.Fotos!=null || mcp.ConsultaFamilia) return respuesta;
-            if (respuestaDelModelo)
+            if (respuesta.StartsWith("Empresa ") && !respuestaDelModelo) Recordar(preguntaOriginal,respuesta,true);
+            else if (respuestaDelModelo)
             {
                 string criterio=mcp.MinimoCatalogo.HasValue ? "Stock mínimo del análisis "+
                     mcp.MinimoCatalogo.Value.ToString(CultureInfo.InvariantCulture)+".\n" : "";
@@ -1273,11 +1456,28 @@ namespace ViraCash.Asistente
                         "Segunda línea en español, explica el rasgo visible o la duda y qué falta " +
                         "en menos de 300 caracteres, sin repetir rutas, ni proponer acciones ni enlaces.";
                 return manual + "\n" + mcp.Limites +
-                    (mcp.ViaConsulta==null ? "" : "\nPetición de solo lectura por " + mcp.ViaConsulta +
+                    (mcp.ViaConsulta=="recomendacion" ? "\nRecomienda mediante proponer_listado. Si falta un filtro esencial, pregunta." :
+                     mcp.ViaConsulta=="listado" ? "\nPrepara con preparar_listado en la ventana visible del usuario." :
+                     mcp.ViaConsulta==null ? "" : "\nPetición de solo lectura por " + mcp.ViaConsulta +
                         ". Usa exclusivamente las herramientas ofrecidas para esta vía. " +
                         "No des un resultado sin consultar la fuente. Si no basta, explica el límite.") +
                     "\nSi está disponible, usa articulos_sin_familia para contar y abrir solo si hay coincidencias. " +
-                    "Si faltan datos en una consulta SQL, contrasta con otra SELECT del mismo ámbito. " +
+                    "Si preguntan por qué criterio usa un informe, sigue las llamadas a procedimientos y " +
+                    "usa criterios_informe para contrastar con la instalación. Una coincidencia de nombres " +
+                    "no demuestra una regla. Antes de derivar al programador, afina la búsqueda. " +
+                    "Si te piden cifras, consulta los datos antes de contestar. Prioriza consulta_sql o la API. " +
+                    "Para comparar dos temporadas al mismo corte usa comparar_temporadas. Usa los dos " +
+                    "nombres o códigos en el mismo ámbito. Para el acumulado hasta hoy consulta " +
+                    "margen2_temporada una vez por cada temporada. Si localizas los códigos por SQL, " +
+                    "continúa con las dos lecturas. Una lectura pendiente no implica falta de permiso. " +
+                    "Para los más vendidos por familia Y proveedor usa ranking_ventas con agrupacion " +
+                    "familia_proveedor o proveedor_familia en el orden solicitado. Ya da Excel y botón. " +
+                    "Al abrir o proponer el informe usa ventas_familia_proveedor o ventas_proveedor_familia. " +
+                    "No sustituyas esos niveles por una sola agrupación ni por filtros. " +
+                    "Para ventas netas por medio de pago de la caja activa usa totales_tpv. Para otras cajas, " +
+                    "fechas o desgloses usa SUM(neto) de pagos_tpv por fecha, forma y nombre. " +
+                    "Si falta un dato, cambia la SELECT o usa otra función del mismo ámbito. " +
+                    "Abrir un menú o cambiar una fecha nunca resuelve una pregunta sobre cifras. " +
                     "Si falta una fuente y hay segunda instancia, busca el menú permitido, abre allí la lista, " +
                     "busca el registro y lee las filas. Puedes consultar otras páginas y columnas de la misma zona. " +
                     "Respeta los permisos efectivos y las herramientas disponibles en esta sesión." +
@@ -1293,7 +1493,9 @@ namespace ViraCash.Asistente
                     "Si quiere hacer un inventario de todos los negativos de un almacén, usa " +
                     "preparar_inventario_negativos con su código en la ventana visible. " +
                     "Deja la vista previa sin guardar ni regularizar. Respeta las peticiones parciales. " +
-                    "Para recomendar y dejar un informe con filtros llama a preparar_listado. " +
+                    "Si propones un informe usa proponer_listado, que da al usuario un botón para verlo. " +
+                    "Si lo pide abierto usa preparar_listado en su ventana. Nunca presentes una apertura de la " +
+                    "segunda instancia como si el usuario pudiera verla. " +
                     "Estas herramientas, preparar_tarifas, ventas_tpv_hoy y proponer_filtro operan en su ventana. Las herramientas " +
                     "de exploración y control de pantallas solo ven tu segunda instancia. " +
                     "Solo se pide autorización para compartir datos sensibles fuera del equipo. Las acciones de otras " +
@@ -1396,7 +1598,8 @@ namespace ViraCash.Asistente
                 if (!pedido && (!mcp.SoloInterpretar || mcp.PuedeContrastar))
                 {
                     datos.Add("tools", conAdjuntos ? new List<object>{mcp.CrearArchivoClaude} : mcp.Herramientas(true));
-                    datos.Add("tool_choice", new { type = "auto", disable_parallel_tool_use = true });
+                    datos.Add("tool_choice", new { type = paso==0 && mcp.ViaConsulta=="datos" ? "any" : "auto",
+                        disable_parallel_tool_use = true });
                 }
                 using (var solicitud = new HttpRequestMessage(HttpMethod.Post, perfil.Direccion))
                 {
@@ -1436,7 +1639,9 @@ namespace ViraCash.Asistente
                         var argumentos = (Mapa)llamada["input"];
                         if (EsAviso(nombre,argumentos)) return AvisoLocal;
                         string resultado = await mcp.Invocar(nombre, argumentos);
-                        if (mcp.PropuestaFiltro!=null) return resultado;
+                        if (mcp.PropuestaFiltro!=null || nombre=="ranking_ventas" ||
+                            nombre=="comparar_temporadas" ||
+                            (nombre=="totales_tpv" && resultado.StartsWith("Empresa "))) return resultado;
                         if (nombre=="recomendar_familia") return await SugerirFamilia(resultado);
                         if (mcp.Fotos!=null || !mcp.EsConsulta(nombre))
                         {
@@ -1490,6 +1695,7 @@ namespace ViraCash.Asistente
                         conAdjuntos ? new List<object>{mcp.CrearArchivo} : mcp.Herramientas(false)}, {"parallel_tool_calls", false},
                     {"max_output_tokens", pedido ? 16384 : perfil.Astra ? 8192 : 1800}
                 };
+                if (!pedido && paso==0 && mcp.ViaConsulta=="datos") datos.Add("tool_choice","required");
                 if (perfil.Astra)
                     datos.Add("reasoning", new {effort = "high"});
                 else if (perfil.Modelo == "gpt-6.2-sol")
@@ -1523,7 +1729,9 @@ namespace ViraCash.Asistente
                                     (string)item["arguments"]);
                                 if (EsAviso(nombre,argumentos)) return AvisoLocal;
                                 string resultado = await mcp.Invocar(nombre, argumentos);
-                                if (mcp.PropuestaFiltro!=null) return resultado;
+                                if (mcp.PropuestaFiltro!=null || nombre=="ranking_ventas" ||
+                                    nombre=="comparar_temporadas" ||
+                                    (nombre=="totales_tpv" && resultado.StartsWith("Empresa "))) return resultado;
                                 if (nombre=="recomendar_familia") return await SugerirFamilia(resultado);
                                 // La decisión y el resultado de escritura se quedan
                                 // en ViraCash. No se repiten ni se envían a la API.

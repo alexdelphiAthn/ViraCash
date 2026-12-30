@@ -2141,6 +2141,7 @@ begin
     CrearConfiguracionDocumento(tdFactura, sdVenta));
   AsignarVistaLineasDocumento(tvLineasFactura);
   inherited;
+  VincularBarraAlRegistro(btnNuevaFactura);
   RestringirUltimaCompraFactura(Self);
   if not PuedeVerCostes(Permisos) then
     RestringirColumnas([
@@ -3348,6 +3349,7 @@ begin
     dmmFacturas.unqryTablaG.Connection as TUniConnection, ParametrosApp,
     sllSalida, TablaLineasLote('FACLIN', 'fza_facturas_lineas',
                                'SERIE_FAC_FACLIN', 'NUMERO_FAC_FACLIN'));
+  rDocumento.EsVenta := True;
   if Assigned(rDocumento.Lectura) then
   begin
     rDocumento.Documento :=

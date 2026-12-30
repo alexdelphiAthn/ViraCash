@@ -51,6 +51,26 @@ function LeerCustodiaDeposito(AConexion: TUniConnection;
 function SqlMovimientoCustodiaDeposito(ABloquear: Boolean): string;
 
 const
+  // La fecha se comparte en una entrega. Cada prenda origina una DE
+  // en orden de lectura, incluso sin señal. El primer movimiento evita
+  // que cobros o cancelaciones la desplacen. El ID solo desempata los
+  // depósitos antiguos sin movimientos. El alias de la consulta es d.
+  SQL_SECUENCIA_DEPOSITOS =
+    '(SELECT MIN(alta.ID_OPCAJA) FROM fza_caja_operaciones alta ' +
+    ' WHERE alta.ID_DEPOSITO_OPCAJA = d.ID_DEPOSITO_DEP ' +
+    ' AND alta.TIPO_OPERACION_OPCAJA = ''DE''), d.ID_DEPOSITO_DEP ';
+  SQL_ORDEN_DEPOSITOS =
+    ' ORDER BY d.FECHA_CREACION_DEP, ' + SQL_SECUENCIA_DEPOSITOS;
+  // El cliente Varios puede tener varios apartados, incluso a nombre
+  // del mismo contacto. Sin operación de alta solo coincide el propio ID.
+  SQL_MISMO_APARTADO =
+    ' d.CODIGO_EMP_DEP = origen.CODIGO_EMP_DEP ' +
+    ' AND (d.ID_DEPOSITO_DEP = origen.ID_DEPOSITO_DEP OR ' +
+    ' (origen.NUMERO_OPERACION_DEP <> '''' ' +
+    ' AND d.CODIGO_ALM_DEP = origen.CODIGO_ALM_DEP ' +
+    ' AND d.CODIGO_CAJA_DEP = origen.CODIGO_CAJA_DEP ' +
+    ' AND d.CODIGO_CLI_DEP = origen.CODIGO_CLI_DEP ' +
+    ' AND d.NUMERO_OPERACION_DEP = origen.NUMERO_OPERACION_DEP)) ';
   SERIE_ALTA_DEPOSITO = 'ALTADEP';
   SERIE_RETORNO_DEPOSITO = 'RETORNODEP';
   SERIE_CAMBIO_DEPOSITO = 'CAMBIODEP';
@@ -60,7 +80,7 @@ const
 implementation
 
 uses
-  System.SysUtils,
+  System.SysUtils, System.Variants,
   inLibData, inLibMsgCaja, inLibMsgComun, inLibErroresBBDD;
 
 type
@@ -194,6 +214,7 @@ procedure ValidarAlmacenesPersistidos(AConexion: TUniConnection;
   const ADefinicion: TAlmacenDetalleDocumento);
 var
   ClavesCabecera, ClavesDetalle: TArray<string>;
+  Campos, Mensaje: string;
   Consulta: TUniQuery;
   i: Integer;
 begin
@@ -202,8 +223,11 @@ begin
   Consulta := TUniQuery.Create(nil);
   try
     Consulta.Connection := AConexion;
-    Consulta.SQL.Add('SELECT D.' + ADefinicion.CampoAlmacen +
-      ' FROM ' + ADefinicion.Tabla + ' D WHERE');
+    Campos := 'D.' + ADefinicion.CampoAlmacen;
+    if ADefinicion.CampoAlmacen = 'CODIGO_ALM_DTL' then
+      Campos := Campos + ', D.LINEA_DTL, D.CODIGO_UNIDAD_DTL';
+    Consulta.SQL.Add('SELECT ' + Campos + ' FROM ' +
+      ADefinicion.Tabla + ' D WHERE');
     for i := 0 to High(ClavesDetalle) do
       Consulta.SQL.Add(ClavesDetalle[i] + ' = :clave' + IntToStr(i) +
         ' AND');
@@ -218,8 +242,15 @@ begin
     Consulta.ParamByName('EMPRESA').AsString := AEmpresa;
     Consulta.Open;
     if not Consulta.IsEmpty then
-      raise EValidacionBBDD.Create(Format(SErrorAlmacenAjenoDocumento,
-        [Consulta.Fields[0].AsString, AEmpresa]));
+    begin
+      Mensaje := Format(SErrorAlmacenAjenoDocumento,
+        [Consulta.Fields[0].AsString, AEmpresa]);
+      if ADefinicion.CampoAlmacen = 'CODIGO_ALM_DTL' then
+        Mensaje := Format(SErrorLineaAlmacenAjeno,
+          [Consulta.FieldByName('LINEA_DTL').AsString,
+           Consulta.FieldByName('CODIGO_UNIDAD_DTL').AsString, Mensaje]);
+      raise EValidacionBBDD.Create(Mensaje);
+    end;
   finally
     Consulta.Free;
   end;
@@ -249,7 +280,16 @@ begin
         begin
           Campo := ADetalle.FindField(Definicion.CampoAlmacen);
           if Assigned(Campo) then
+          begin
+            // FZ-ISSUE-2996. Una línea con origen explícito no puede
+            // perderlo al cambiar de fila, aunque se admita heredarlo
+            // de la cabecera en el alta.
+            if (ADetalle.State = dsEdit) and
+               (Trim(Campo.AsString) = '') and
+               (Trim(VarToStr(Campo.OldValue)) <> '') then
+              raise EValidacionBBDD.Create(SErrorAlmacenLineaVacio);
             ValidarAlmacenEmpresa(AConexion, Empresa, Campo.AsString);
+          end;
         end
         else if ACabecera.State <> dsInsert then
           ValidarAlmacenesPersistidos(AConexion, ACabecera, Empresa,

@@ -19,7 +19,8 @@ function EnviarDocumentoAListaRegalos(AConexion: TUniConnection;
 implementation
 
 uses
-  UniDataPresupuestosSql, inLibMsgFacturas,
+  UniDataPresupuestosSql, inLibMsgFacturas, inLibMsgComun,
+  inLibTrazabilidad,
   System.SysUtils, System.Math, Data.DB, DBAccess, UniDataPedidosCompraPendientes,
   UniDataProveedoresTexto,
   inLibDocumentosTrabajoEstados, inLibMsgVentas,
@@ -1651,6 +1652,65 @@ begin
   end;
 end;
 
+// FZ-ISSUE-3002. Revalidar dentro de la transacción antes de crear
+// el destino. También protege envíos sin diálogo y cambios concurrentes.
+procedure ComprobarAlmacenEnvio(Consulta: TUniQuery; IdDocumento: Int64;
+  const Almacen: string);
+var
+  Origen: string;
+begin
+  Consulta.SQL.Text :=
+    'SELECT TRIM(COALESCE(CODIGO_ALM_DTL, '''')) AS ORIGEN ' +
+    'FROM fza_documentos_trabajo_lineas WHERE ID_DTR_DTL = :ID ' +
+    'FOR UPDATE';
+  Consulta.ParamByName('ID').AsLargeInt := IdDocumento;
+  Consulta.Open;
+  try
+    while not Consulta.Eof do
+    begin
+      Origen := Consulta.FieldByName('ORIGEN').AsString;
+      if Origen = '' then
+        raise EValidacionBBDD.Create(SErrorEnvioSinAlmacenLinea);
+      if not SameText(Origen, Almacen) then
+        raise EValidacionBBDD.CreateFmt(SErrorDestinoAlmacenDTR,
+          [Almacen, Origen]);
+      Consulta.Next;
+    end;
+  finally
+    Consulta.Close;
+  end;
+end;
+
+// FZ-ISSUE-3003. En los envíos directos no se abre el selector de lotes.
+procedure ComprobarFechasVenta(Consulta: TUniQuery; IdDocumento: Int64);
+var
+  Preferente: Boolean;
+begin
+  Consulta.SQL.Text :=
+    'SELECT D.LOTE_DTL, A.ESCONSUMO_PREFERENTE_ART ' +
+    'FROM fza_documentos_trabajo_lineas D ' +
+    'LEFT JOIN fza_articulos A ON A.CODIGO_ART_ART=D.CODIGO_ART_DTL ' +
+    'LEFT JOIN fza_articulos_lotes L ON L.LOTE_LOT=D.LOTE_DTL ' +
+    'AND L.CODIGO_UNIDAD_LOT=D.CODIGO_UNIDAD_DTL ' +
+    'WHERE D.ID_DTR_DTL=:ID AND D.CANTIDAD_DTL>0 ' +
+    'AND D.LOTE_DTL<>'''' AND (D.FECHA_CADUCIDAD_DTL<CURDATE() ' +
+    'OR L.FECHA_CADUCIDAD_LOT<CURDATE()) LIMIT 1 FOR UPDATE';
+  Consulta.ParamByName('ID').AsLargeInt := IdDocumento;
+  Consulta.Open;
+  try
+    if not Consulta.IsEmpty then
+    begin
+      Preferente := Consulta.FieldByName(
+        'ESCONSUMO_PREFERENTE_ART').AsString = 'S';
+      raise EValidacionBBDD.Create(ErrorFechaVencida(
+        PoliticaFechaVenta(Preferente, False),
+        Consulta.FieldByName('LOTE_DTL').AsString));
+    end;
+  finally
+    Consulta.Close;
+  end;
+end;
+
 function TRepositorioDocumentosTrabajo.CrearAlbaran(
   AIdDocumento: Int64;
   const ADestino: TOpcionesDocumento;
@@ -1666,6 +1726,8 @@ begin
       FConexion.StartTransaction;
     try
       ValidarAlmacenEmpresa(FConexion, ADestino.Empresa, ADestino.Almacen);
+      ComprobarAlmacenEnvio(Consulta, AIdDocumento, ADestino.Almacen);
+      ComprobarFechasVenta(Consulta, AIdDocumento);
       Consulta.SQL.Text := SQL_CREAR_ALBARAN;
       AsignarFechaFormaPago(Consulta, ADestino);
       Consulta.ParamByName('NUMERO').AsString := ADestino.Numero;
@@ -1717,6 +1779,8 @@ begin
       FConexion.StartTransaction;
     try
       ValidarAlmacenEmpresa(FConexion, ADestino.Empresa, ADestino.Almacen);
+      ComprobarAlmacenEnvio(Consulta, AIdDocumento, ADestino.Almacen);
+      ComprobarFechasVenta(Consulta, AIdDocumento);
       Consulta.SQL.Text := SQL_CREAR_FACTURA_VENTA;
       AsignarFechaFormaPago(Consulta, ADestino);
       Consulta.ParamByName('MUEVE').AsString := 'N';
@@ -1775,6 +1839,7 @@ begin
       FConexion.StartTransaction;
     try
       ValidarAlmacenEmpresa(FConexion, ADestino.Empresa, ADestino.Almacen);
+      ComprobarAlmacenEnvio(Consulta, AIdDocumento, ADestino.Almacen);
       Consulta.SQL.Text := SQL_CREAR_PEDIDO_COMPRA;
       AsignarFechaFormaPago(Consulta, ADestino);
       Consulta.ParamByName('NUMERO').AsString := ADestino.Numero;
@@ -1834,6 +1899,7 @@ begin
       FConexion.StartTransaction;
     try
       ValidarAlmacenEmpresa(FConexion, ADestino.Empresa, ADestino.Almacen);
+      ComprobarAlmacenEnvio(Consulta, AIdDocumento, ADestino.Almacen);
       Consulta.SQL.Text := SQL_CREAR_ALBARAN_COMPRA;
       AsignarFechaFormaPago(Consulta, ADestino);
       Consulta.ParamByName('NUMERO').AsString := ADestino.Numero;
@@ -1890,6 +1956,7 @@ begin
       FConexion.StartTransaction;
     try
       ValidarAlmacenEmpresa(FConexion, ADestino.Empresa, ADestino.Almacen);
+      ComprobarAlmacenEnvio(Consulta, AIdDocumento, ADestino.Almacen);
       Consulta.SQL.Text := SQL_CREAR_DEVOLUCION_COMPRA;
       AsignarFechaFormaPago(Consulta, ADestino);
       Consulta.ParamByName('NUMERO').AsString := ADestino.Numero;

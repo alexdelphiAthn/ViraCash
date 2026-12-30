@@ -158,6 +158,14 @@ const
   SQL_PROXIMA_LINEA_DOCUMENTO =
     'SELECT COALESCE(MAX(CAST(LINEA_DTL AS UNSIGNED)), 0) + 1 AS PROX ' +
     'FROM fza_documentos_trabajo_lineas WHERE ID_DTR_DTL = :ID_DTR';
+  // FZ-ISSUE-3001. Sin exclusión global, repetir SKU solo si hay
+  // otra combinación de almacén y partida. Alias S de stockactual.
+  SQL_ORIGEN_PENDIENTE_DTR =
+    'NOT EXISTS (SELECT 1 FROM fza_documentos_trabajo_lineas DL ' +
+    'WHERE DL.ID_DTR_DTL = :P_DTR_CHK ' +
+    'AND DL.CODIGO_UNIDAD_DTL = S.CODIGO_UNIDAD_STK ' +
+    'AND DL.CODIGO_ALM_DTL = S.CODIGO_ALM_STK ' +
+    'AND COALESCE(DL.LOTE_DTL, '''') = COALESCE(S.LOTE_STK, ''''))';
   SQL_SKU_DOCUMENTO =
     'SELECT s.CODIGO_ALM_STK AS ALM, s.CODIGO_UNIDAD_STK AS SKU, ' +
     's.LOTE_STK, s.FECHA_CADUCIDAD_STK, s.CANTIDAD_STK, ' +
@@ -829,11 +837,14 @@ begin
   begin
     ASql.Add('0 AS NUM_VENTAS,');
   end;
-  ASql.Add('CASE WHEN EXISTS (SELECT 1');
-  ASql.Add('FROM fza_documentos_trabajo_lineas DL');
-  ASql.Add('WHERE DL.ID_DTR_DTL = :P_DTR_CHK');
-  ASql.Add('AND DL.CODIGO_UNIDAD_DTL = U.CODIGO_UNIDAD_SKU)');
-  ASql.Add('THEN ''S'' ELSE ''N'' END AS YA_CARGADO');
+  // La casilla marcada ya descarta el SKU completo en el WHERE.
+  // El diálogo confirma solo los visibles con YA_CARGADO = N.
+  ASql.Add('CASE WHEN EXISTS (SELECT 1 FROM fza_articulos_stockactual S');
+  ASql.Add('WHERE S.CODIGO_UNIDAD_STK = U.CODIGO_UNIDAD_SKU');
+  ASql.Add('AND S.CANTIDAD_STK > 0 AND ' + CondicionAlmacenesSql(
+    'S.CODIGO_ALM_STK', AAlmacenesStock));
+  ASql.Add('AND ' + SQL_ORIGEN_PENDIENTE_DTR + ')');
+  ASql.Add('THEN ''N'' ELSE ''S'' END AS YA_CARGADO');
   ASql.Add('FROM (SELECT DISTINCT');
   ASql.Add('COALESCE(SK0.CODIGO_ART_SKU, S0.CODIGO_UNIDAD_STK)');
   ASql.Add('AS CODIGO_ART_ART, S0.CODIGO_UNIDAD_STK AS CODIGO_UNIDAD_SKU,');
@@ -2070,7 +2081,8 @@ var
   oConsulta: TUniQuery;
   sSql: string;
 begin
-  sSql := ConstruirSqlSkuCargaDocumentoTrabajo;
+  sSql := ConstruirSqlSkuCargaDocumentoTrabajo +
+    ' AND ' + SQL_ORIGEN_PENDIENTE_DTR;
   if Length(AParametros.CodigosAlmacen) > 0 then
   begin
     sSql := sSql + ' AND s.CODIGO_ALM_STK IN (' +
@@ -2082,6 +2094,7 @@ begin
   try
     oConsulta.ParamByName('ART').AsString := ACodigoArticulo;
     oConsulta.ParamByName('SKU').AsString := ACodigoSku;
+    oConsulta.ParamByName('P_DTR_CHK').AsLargeInt := AParametros.IdDocumento;
     oConsulta.Open;
     dStockTotal := 0;
     while not oConsulta.Eof do
@@ -2162,7 +2175,6 @@ begin
   Result.NumeroArticulos := 0;
   SetLength(Result.CodigosArticulo, 0);
   oDatos := AConsulta.DataSet;
-  iLineaActual := ProximaLineaDocumento(AParametros.IdDocumento);
   oCodigos := TList<string>.Create;
   oInsercion := nil;
   oSkusConfirmados := nil;
@@ -2176,6 +2188,7 @@ begin
     try
       FConexion.StartTransaction;
       try
+        iLineaActual := ProximaLineaDocumento(AParametros.IdDocumento);
         oDatos.First;
         while not oDatos.Eof do
         begin

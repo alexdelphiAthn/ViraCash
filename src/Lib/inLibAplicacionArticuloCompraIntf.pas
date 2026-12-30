@@ -64,6 +64,7 @@ type
     PreferenciaPivoteHorizontal: string;
     Fecha: TDateTime;
     PivoteActivo: Boolean;
+    PrecioFilaConDto: Double;
   end;
 
   // Lo que la línea ya tenía antes de aplicar el artículo.

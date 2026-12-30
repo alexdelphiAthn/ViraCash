@@ -1,5 +1,34 @@
 # Piloto de escritorio de ViraCash
 
+## Comparar inviernos o veranos
+
+Prueba «Quiero comparar el otoño invierno 2026 con el otoño invierno 2025».
+Con permisos para consultar costes y movimientos, verás las dos temporadas
+hasta el mismo día y mes de cada año, sus ventas, compras y Margen2.
+El Excel adjunto contiene los totales y la variación por proveedor. Una
+celda vacía indica que falta una base de cálculo o una de las temporadas
+de ese proveedor. Las unidades de entrada y salida se calculan con los
+criterios del informe de movimientos. Su diferencia no prueba el stock físico.
+
+Para consultar por separado el acumulado de una temporada hasta hoy,
+usa `/margen2` seguido de su código. Esa cifra puede incluir ventas y
+compras de años posteriores al de la temporada.
+
+## Los más vendidos por familia y proveedor
+
+Escribe «Dame los más vendidos de los últimos 3 meses por familia y proveedor».
+Para la empresa activa, el asistente consulta los almacenes autorizados y
+ordena los artículos por unidades netas en cada combinación. El Excel
+incluye las hojas **Artículos** y **Combinaciones**. Ambas conservan los
+códigos y nombres de familia y proveedor, incluso si falta una asignación.
+
+Pulsa **Abrir listado en mi ViraCash** para revisar el mismo periodo y los
+tres niveles en Movimientos de ventas por artículos y fechas. Si pides
+«por proveedor y familia», el asistente invierte los dos primeros niveles.
+Si no hay ventas netas, verás el aviso en el chat. A partir de 20.001 filas,
+el archivo del chat se marca como parcial y puedes obtener el listado
+completo desde tu ventana.
+
 ## Cuándo se pide autorización
 
 Con la IA conectada, **Enviar** permite que el proveedor configurado reciba
@@ -109,6 +138,22 @@ para incluir también artículos sin existencias. Con `95` se ajusta
 al euro más próximo y se restan cinco céntimos. Con `libre` se respeta
 el cálculo a céntimos. El porcentaje real puede cambiar por el ajuste.
 No se incluyen aumentos de precio ni descuentos sin efecto.
+
+**Cobros del TPV por forma de pago**
+
+Prueba «Me dices los totales de ventas de los últimos tres meses en efectivo
+y tarjeta» o `/pagos-tpv 2026-12`. El chat calcula los cobros netos de ventas
+y devoluciones de la caja activa. Indica empresa, almacén, caja, fechas
+y cada forma de pago. Descuenta el cambio entregado. Si puedes exportar,
+adjunta un Excel con los totales y el desglose diario de hasta 25.000 filas.
+Si se supera ese límite, incluye solo los totales y te avisa.
+
+Con permiso de impresión puedes abrir el histórico de pagos en tu ventana
+desde la respuesta. El histórico incluye todas las operaciones de caja.
+Para comparar varias tiendas, indica cuáles y el periodo. La consulta SQL
+de lectura admite agrupaciones por empresa, almacén, caja y fecha.
+
+    /sql actual SELECT substr(fecha,1,7) AS mes, forma, nombre, ROUND(SUM(neto),2) AS cobrado FROM pagos_tpv GROUP BY mes, forma, nombre ORDER BY mes DESC, forma
 
 **Ventas de hoy.** Escribe `/ventas-hoy 2` o «Quiero ver las ventas
 de hoy del almacén 2». Elige **Buscar / Modificar** o **Preparar listado**.
@@ -450,9 +495,13 @@ abrir fichas. Para esas consultas, mira el estado y el historial.
 1. Escribe `/informes` para ver las opciones de informes y listados habilitadas
    del menú. El usuario y las opciones de la instalación determinan cuáles
    aparecen. Los informes asociados a una ficha se abren desde sus controles.
-2. Para abrir **Almacén → Informes → Movimientos de ventas por artículos y
-   fechas**, usa `/abrir mnuMovVentasArt`.
-3. Usa `/pantalla` o `/informe` para consultar la ventana activa. Usa
+2. Prueba «Propón un informe de operaciones de venta de los últimos tres
+   meses». El botón **Abrir listado en mi ViraCash** carga el periodo en
+   tu ventana. Con «Abre el informe de operaciones de venta de los últimos
+   tres meses» se abre directamente. También puedes usar
+   `/listado operaciones_tpv 2026-12 almacen=GEN` o
+   `/listado ventas_articulos 2026-12`.
+3. Para explorar la segunda instancia, usa `/pantalla` o `/informe` para consultar la ventana activa. Usa
    `/pulsar identificador` para abrir una pestaña, seleccionar una opción
    o solicitar la vista previa. Para una fecha, usa `/escribir identificador
    01/11/2026`. Copia los identificadores actuales del chat. Si aparece
@@ -859,8 +908,18 @@ indica si hay más. Para otras fechas usa los filtros del informe original.
 
 ## Consultar el programa y solicitar un cambio
 
-Cuando necesite identificar una función, el chat puede consultar el índice
-de pantallas y métodos. Prueba `/codigo movimientos ventas artículos`.
+Prueba «En modo Yeti, ¿el informe usa la temporada del artículo o la del
+lote?» o `/criterio temporada`. El asistente revisa el filtro en los
+procedimientos instalados de Movimientos de ventas y Balance de almacén
+con y sin tallas, según tus permisos. También admite `/criterio proveedor`
+y `/criterio familia`. Solo devuelve la explicación. Si un procedimiento
+ha cambiado y no reconoce la regla, lo indica.
+
+Para investigar una función, el chat puede consultar el índice de pantallas,
+métodos y llamadas a procedimientos. Prueba `/codigo movimientos ventas
+artículos temporada` o `/codigo PRC_GET_MOV_VENTAS_ART`. El índice incluye
+la línea de llamada en Delphi, la ubicación de la definición en el modelo
+SQL si está disponible y referencias a los campos que utiliza.
 Al compilar se usa la referencia local origin/main del repositorio de
 ViraCash. La lectura en GitHub se limita a un archivo público de esa revisión.
 GitHub recibe la ruta solicitada. El texto de búsqueda y los datos de

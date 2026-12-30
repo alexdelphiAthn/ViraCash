@@ -279,6 +279,7 @@ implementation
 
 uses
   System.SysUtils, System.StrUtils, System.Math, System.UITypes,
+  System.Variants,
   Winapi.Windows, Vcl.Graphics, Vcl.Dialogs, inLibEnterComoTabDesplegables,
   inLibMensajesVcl, inLibColumnasSku,
   cxDataStorage, cxButtonEdit, cxDropDownEdit, cxLookupEdit,
@@ -1182,6 +1183,32 @@ begin
   end;
 end;
 
+// FZ-ISSUE-2997. F1 reconstruye las columnas y confirma la fila.
+// No publicar un cambio de almacén sin que se haya aceptado la edición.
+function AlmacenPendienteDeConfirmar(AVista: TcxGridDBTableView): Boolean;
+var
+  Datos: TDataSet;
+  Campo: TField;
+begin
+  Result := False;
+  if Assigned(AVista) then
+  begin
+    Datos := AVista.DataController.DataSet;
+    if Assigned(Datos) and (Datos.State = dsEdit) then
+    begin
+      if AVista.Controller.EditingController.IsEditing then
+        AVista.Controller.EditingController.HideEdit(True);
+      if (Datos.State = dsEdit) and Datos.Modified then
+        for Campo in Datos.Fields do
+          if (StartsText('CODIGO_ALMACEN_', Campo.FieldName) or
+              SameText(Campo.FieldName, 'CODIGO_ALM_DTL')) and
+             not SameText(Trim(Campo.AsString),
+               Trim(VarToStr(Campo.OldValue))) then
+            Result := True;
+    end;
+  end;
+end;
+
 function CambiarModoEntradaDocumento(
   var AModo: TModoColumnasSku; ANuevoModo: TModoColumnasSku;
   AVista: TcxGridDBTableView; AConstruir: TAccionDocumento;
@@ -1224,8 +1251,10 @@ begin
     end;
     ATecla := 0;
     Esperando := EsperaLecturaDocumento(AVista);
-    if CambiarModoEntradaDocumento(AModo, ModoNuevo, AVista, AConstruir,
-         AValidarDescarte) and Esperando then
+    if AlmacenPendienteDeConfirmar(AVista) then
+      ShowMessage_fza(SAvisoCambioAlmacenAntesDeVista)
+    else if CambiarModoEntradaDocumento(AModo, ModoNuevo, AVista,
+              AConstruir, AValidarDescarte) and Esperando then
       ReanudarLecturaDocumento(AVista, AEntrada);
   end;
 end;

@@ -148,6 +148,7 @@ implementation
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
 uses
+  UniDataAlmacenesEmpresaRepositorio,
   inLibMsgComun, UniDataRectificativasSql, inLibReimpresionOperacionCaja,
   UniDataFacturasListado, UniDataVerifactuEsquema,
   UniDataFormatoDocumentoRepositorio, inLibMsgCaja,
@@ -634,7 +635,7 @@ begin
     '   AND d.CODIGO_CAJA_OP      = :PCAJA '                          +
     '   AND d.NUMERO_OPERACION_OP = :PNUMOP '                         +
     ' GROUP BY d.ID_DEPOSITO_DEP '                                    +
-    ' ORDER BY d.ID_DEPOSITO_DEP ';
+    ' ORDER BY MIN(d.FECHA_CREACION_DEP), ' + SQL_SECUENCIA_DEPOSITOS;
 
   qryFactura.SQL.Text :=
     'SELECT f.SERIE_FAC, '                                            +

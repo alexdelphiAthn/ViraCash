@@ -346,7 +346,8 @@ type
     function BuscarEmpresaAlbaranCompra(out ACodigo: string): Boolean;
     function BuscarProveedorAlbaranCompra(out ACodigo: string): Boolean;
     function ArticuloLineaActivaAlbaranCompra: string;
-    procedure AplicarArticuloAlbaranCompra(const ACodigoArt: string);
+    procedure AplicarArticuloAlbaranCompra(const ACodigoArt: string;
+      APrecioFilaConDto: Double = 0);
     procedure EnfocarSkuAlbaranCompra(AAbrirBusqueda: Boolean);
     procedure PresentarArticuloAlbaranCompra(
       const AResultado: TResultadoAplicacionArticuloCompra);
@@ -642,7 +643,7 @@ begin
 end;
 
 procedure TfrmMtoAlbaranesCompra.AplicarArticuloAlbaranCompra(
-  const ACodigoArt: string);
+  const ACodigoArt: string; APrecioFilaConDto: Double);
 var
   oEntrada: TEntradaAplicacionArticuloCompra;
   oResultado: TResultadoAplicacionArticuloCompra;
@@ -660,6 +661,7 @@ begin
       tdacAlbaran,
       bPivoteActivo);
     oEntrada.OmitirAvisoProveedorOrigen := FModoRecogida;
+    oEntrada.PrecioFilaConDto := APrecioFilaConDto;
     oResultado := FAplicacionArticuloCompra.Ejecutar(
       oEntrada,
       tdacAlbaran);
@@ -2364,6 +2366,7 @@ begin
       PuedeIntroducirArticuloAlbaranCompra;
     CfgPV.OnElegirArticulo := BuscarArticuloAlbaranCompra;
     CfgPV.OnCrearLineaSku := PivoteVentaCrearLineaSku;
+    CfgPV.OnCrearTallaConDto := AplicarArticuloAlbaranCompra;
     CfgPV.AnadirLineaNoAcumula := True;
     CfgPV.AgruparSinPrecio := True;
     CfgPV.AgruparPorAlmacen := True;

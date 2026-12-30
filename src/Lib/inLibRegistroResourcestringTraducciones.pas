@@ -1634,6 +1634,46 @@ begin
     'src/Lib/inLibMsgTrazabilidad.pas',
     @inLibMsgTrazabilidad.SErrorSeleccionSerieVacia);
   ARegistrar(
+    'inLibMsgTrazabilidad.SCaptionFechaCaducidadVenta',
+    'src/Lib/inLibMsgTrazabilidad.pas',
+    @inLibMsgTrazabilidad.SCaptionFechaCaducidadVenta);
+  ARegistrar(
+    'inLibMsgTrazabilidad.SCaptionFechaPreferenteVenta',
+    'src/Lib/inLibMsgTrazabilidad.pas',
+    @inLibMsgTrazabilidad.SCaptionFechaPreferenteVenta);
+  ARegistrar(
+    'inLibMsgTrazabilidad.SCaptionFechaPreferente',
+    'src/Lib/inLibMsgTrazabilidad.pas',
+    @inLibMsgTrazabilidad.SCaptionFechaPreferente);
+  ARegistrar(
+    'inLibMsgTrazabilidad.SErrorCaducidadVenta',
+    'src/Lib/inLibMsgTrazabilidad.pas',
+    @inLibMsgTrazabilidad.SErrorCaducidadVenta);
+  ARegistrar(
+    'inLibMsgTrazabilidad.SErrorPreferenteSoloCaja',
+    'src/Lib/inLibMsgTrazabilidad.pas',
+    @inLibMsgTrazabilidad.SErrorPreferenteSoloCaja);
+  ARegistrar(
+    'inLibMsgTrazabilidad.SAvisoPreferenteCaja',
+    'src/Lib/inLibMsgTrazabilidad.pas',
+    @inLibMsgTrazabilidad.SAvisoPreferenteCaja);
+  ARegistrar(
+    'inLibMsgTrazabilidad.SErrorPermisoPreferente',
+    'src/Lib/inLibMsgTrazabilidad.pas',
+    @inLibMsgTrazabilidad.SErrorPermisoPreferente);
+  ARegistrar(
+    'inLibMsgTrazabilidad.SPreguntaConfirmarPreferente',
+    'src/Lib/inLibMsgTrazabilidad.pas',
+    @inLibMsgTrazabilidad.SPreguntaConfirmarPreferente);
+  ARegistrar(
+    'inLibMsgTrazabilidad.SErrorRevisionPreferente',
+    'src/Lib/inLibMsgTrazabilidad.pas',
+    @inLibMsgTrazabilidad.SErrorRevisionPreferente);
+  ARegistrar(
+    'inLibMsgTrazabilidad.SErrorSinConfirmarPreferente',
+    'src/Lib/inLibMsgTrazabilidad.pas',
+    @inLibMsgTrazabilidad.SErrorSinConfirmarPreferente);
+  ARegistrar(
     'inLibMsgTrazabilidad.' +
     'SAvisoLotesCaducadosSeleccion',
     'src/Lib/inLibMsgTrazabilidad.pas',
@@ -11496,6 +11536,34 @@ begin
     'inLibMsgCompras.SSinSerieFacturacionAlbaranesCompra',
     'src/Lib/inLibMsgCompras.pas',
     @inLibMsgCompras.SSinSerieFacturacionAlbaranesCompra);
+  ARegistrar(
+    'inLibMsgComun.SAvisoCambioAlmacenAntesDeVista',
+    'src/Lib/inLibMsgComun.pas',
+    @inLibMsgComun.SAvisoCambioAlmacenAntesDeVista);
+  ARegistrar(
+    'inLibMsgComun.SErrorLoteAlmacenDTR',
+    'src/Lib/inLibMsgComun.pas',
+    @inLibMsgComun.SErrorLoteAlmacenDTR);
+  ARegistrar(
+    'inLibMsgComun.SErrorAlmacenesDistintosDTR',
+    'src/Lib/inLibMsgComun.pas',
+    @inLibMsgComun.SErrorAlmacenesDistintosDTR);
+  ARegistrar(
+    'inLibMsgComun.SErrorDestinoAlmacenDTR',
+    'src/Lib/inLibMsgComun.pas',
+    @inLibMsgComun.SErrorDestinoAlmacenDTR);
+  ARegistrar(
+    'inLibMsgComun.SErrorAlmacenLineaVacio',
+    'src/Lib/inLibMsgComun.pas',
+    @inLibMsgComun.SErrorAlmacenLineaVacio);
+  ARegistrar(
+    'inLibMsgComun.SErrorEnvioSinAlmacenLinea',
+    'src/Lib/inLibMsgComun.pas',
+    @inLibMsgComun.SErrorEnvioSinAlmacenLinea);
+  ARegistrar(
+    'inLibMsgComun.SErrorLineaAlmacenAjeno',
+    'src/Lib/inLibMsgComun.pas',
+    @inLibMsgComun.SErrorLineaAlmacenAjeno);
   ARegistrar(
     'inLibMsgComun.SErrorAlmacenAjenoDocumento',
     'src/Lib/inLibMsgComun.pas',
@@ -25187,6 +25255,12 @@ begin
       SCaptionMostrarCriterios);
   ARegistrar(
     'inLibMsgComun.' +
+    'SCaptionSkuEncontrado',
+    'src/Lib/inLibMsgComun.pas',
+    @inLibMsgComun.
+      SCaptionSkuEncontrado);
+  ARegistrar(
+    'inLibMsgComun.' +
     'SCaptionSkuEncontrados',
     'src/Lib/inLibMsgComun.pas',
     @inLibMsgComun.
@@ -32557,6 +32631,12 @@ begin
       SErrorAlmacenesDocumentoTrabajoAddBlock);
   ARegistrar(
     'inLibMsgVentas.' +
+    'SPreguntaConfirmarUnSkuDocumentoTrabajo',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.
+      SPreguntaConfirmarUnSkuDocumentoTrabajo);
+  ARegistrar(
+    'inLibMsgVentas.' +
     'SPreguntaConfirmarDocumentoTrabajoAddBlock',
     'src/Lib/inLibMsgVentas.pas',
     @inLibMsgVentas.
@@ -32567,6 +32647,12 @@ begin
     'src/Lib/inLibMsgVentas.pas',
     @inLibMsgVentas.
       SCaptionExcluirSkuDocumentoTrabajoAddBlock);
+  ARegistrar(
+    'inLibMsgVentas.' +
+    'SInfoUnaLineaDocumentoTrabajo',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.
+      SInfoUnaLineaDocumentoTrabajo);
   ARegistrar(
     'inLibMsgVentas.' +
     'SInfoLineasDocumentoTrabajoAddBlock',

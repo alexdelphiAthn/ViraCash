@@ -677,6 +677,14 @@ resourcestring
     'ningún SKU: se pide stock en origen y ninguno en ese mismo almacén.' +
     sLineBreak + sLineBreak +
     'Marque en la pestaña 6 las tiendas destino o desmarque esa casilla.';
+  SPreguntaConfirmarUnSkuDocumentoTrabajo =
+    'Se va a cargar 1 SKU en el Documento de Trabajo "%s".' + sLineBreak +
+    'Solo se añadirá si se mantiene la reserva configurada en los ' +
+    'almacenes de origen.' + sLineBreak +
+    'La cantidad a servir no superará el máximo indicado por SKU.' +
+    sLineBreak + sLineBreak + '¿Continuar?';
+  SInfoUnaLineaDocumentoTrabajo =
+    '1 línea añadida al Documento de Trabajo.';
   SPreguntaConfirmarDocumentoTrabajoAddBlock =
     'Se van a cargar %d SKU en el Documento de Trabajo "%s".' +
     sLineBreak +

@@ -1145,6 +1145,7 @@ begin
       FAgrupItems.Exchange(i, i - 1);
       AgrupRefrescar;
       FclbAgrup.ItemIndex := i - 1;
+      AgrupacionesCambiadas;
     end;
   end;
 end;
@@ -1161,6 +1162,7 @@ begin
       FAgrupItems.Exchange(i, i + 1);
       AgrupRefrescar;
       FclbAgrup.ItemIndex := i + 1;
+      AgrupacionesCambiadas;
     end;
   end;
 end;

@@ -95,6 +95,7 @@ type
     PrecioPedido: TArticuloPrecio;
     PrecioTarifaDefault: TArticuloPrecio;
     UltimoCoste: TArticuloCoste;
+    CosteTarifaVariante: Double;
     PMP: TArticuloPMP;
     procedure Clear;
   end;
@@ -208,6 +209,7 @@ begin
   PrecioPedido.Clear;
   PrecioTarifaDefault.Clear;
   UltimoCoste.Clear;
+  CosteTarifaVariante := 0;
   PMP.Clear;
 end;
 

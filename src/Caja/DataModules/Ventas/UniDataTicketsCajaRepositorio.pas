@@ -52,6 +52,9 @@ type
     function ListarEntregasResguardo(
       const AContexto: TContextoOperacionTicketCaja):
       TArray<TEntregaResguardoTicketCaja>;
+    function ListarPendientesApartadoResguardo(
+      const AContexto: TContextoOperacionTicketCaja):
+      TArray<TPendienteApartadoTicketCaja>;
     function ListarDevolucionesEconomicasResguardo(
       const AContexto: TContextoOperacionTicketCaja):
       TArray<TDevolucionEconomicaTicketCaja>;
@@ -108,6 +111,7 @@ function CrearRepositoriosTicketsCaja(
 implementation
 
 uses
+  UniDataAlmacenesEmpresaRepositorio,
   inLibTicketLotes, inLibPromocionTicket,
   System.Generics.Collections, Data.DB, inLibTrazabilidad,
   inLibCatalogoSqlEjecucion,
@@ -138,23 +142,10 @@ const
     'WHERE d.CODIGO_EMP_DEP = :EMP ' +
     'AND d.CODIGO_ALM_DEP = :ALM ' +
     'AND d.CODIGO_CAJA_DEP = :CAJA ' +
-    'AND d.NUMERO_OPERACION_DEP = :OP';
+    'AND d.NUMERO_OPERACION_DEP = :OP ' + SQL_ORDEN_DEPOSITOS;
   SQL_ENTREGAS_RESGUARDO =
     'SELECT o.TIPO_OPERACION_OPCAJA, o.IMPORTE_TOTAL_OPCAJA, ' +
-    'a.DESCRIPCION_ART, d.CODIGO_UNIDAD_DEP, ' +
-    // El duplicado debe reflejar el saldo en aquella operación, aunque
-    // después se haya pagado el resto o recogido la prenda.
-    'CASE WHEN d.ESAPARTADO_DEP = ''S'' ' +
-    ' AND o.TIPO_OPERACION_OPCAJA = ''CB'' THEN ' +
-    ' ROUND(d.PRECIO_VENTA_DEP * COALESCE(d.CANTIDAD_ORIGINAL_DEP, ' +
-    ' d.CANTIDAD_PENDIENTE_DEP, 1) - (SELECT SUM(p.IMPORTE_TOTAL_OPCAJA) ' +
-    ' FROM fza_caja_operaciones p ' +
-    ' WHERE p.ID_DEPOSITO_OPCAJA = d.ID_DEPOSITO_DEP ' +
-    ' AND p.CODIGO_EMP_OPCAJA = d.CODIGO_EMP_DEP ' +
-    ' AND p.TIPO_OPERACION_OPCAJA IN (''DE'', ''CB'') ' +
-    ' AND p.IMPORTE_TOTAL_OPCAJA > 0 ' +
-    ' AND p.ID_OPCAJA <= o.ID_OPCAJA), 2) ' +
-    'ELSE 0 END AS PENDIENTE_APARTADO ' +
+    'a.DESCRIPCION_ART ' +
     'FROM fza_caja_operaciones o ' +
     'LEFT JOIN fza_depositos_cliente d ' +
     'ON d.ID_DEPOSITO_DEP = o.ID_DEPOSITO_OPCAJA ' +
@@ -165,7 +156,38 @@ const
     'AND o.CODIGO_CAJA_OPCAJA = :CAJA ' +
     'AND o.NUMERO_OPERACION_OPCAJA = :OP ' +
     'AND o.TIPO_OPERACION_OPCAJA IN (''CB'', ''DE'') ' +
-    'AND o.IMPORTE_TOTAL_OPCAJA > 0';
+    'AND o.IMPORTE_TOTAL_OPCAJA > 0 ORDER BY o.ID_OPCAJA';
+  // Se reconstruye el apartado a la fecha del cobro. Una prenda sin
+  // abono en esta operación sigue pendiente y no es una entrega de caja.
+  SQL_PENDIENTES_APARTADO_RESGUARDO =
+    'SELECT d.CODIGO_UNIDAD_DEP, ' +
+    ' ROUND(d.PRECIO_VENTA_DEP * COALESCE(d.CANTIDAD_ORIGINAL_DEP, ' +
+    ' d.CANTIDAD_PENDIENTE_DEP, 1) - COALESCE((' +
+    ' SELECT SUM(p.IMPORTE_TOTAL_OPCAJA) FROM fza_caja_operaciones p ' +
+    ' WHERE p.ID_DEPOSITO_OPCAJA = d.ID_DEPOSITO_DEP ' +
+    ' AND p.CODIGO_EMP_OPCAJA = d.CODIGO_EMP_DEP ' +
+    ' AND p.TIPO_OPERACION_OPCAJA IN (''DE'', ''CB'') ' +
+    ' AND p.IMPORTE_TOTAL_OPCAJA > 0 ' +
+    ' AND p.ID_OPCAJA <= corte.HASTA), 0), 2) AS PENDIENTE_APARTADO ' +
+    'FROM (SELECT d.ID_DEPOSITO_DEP, MAX(o.ID_OPCAJA) AS HASTA ' +
+    ' FROM fza_caja_operaciones o JOIN fza_depositos_cliente origen ' +
+    ' ON origen.ID_DEPOSITO_DEP = o.ID_DEPOSITO_OPCAJA ' +
+    ' JOIN fza_depositos_cliente d ON ' + SQL_MISMO_APARTADO +
+    ' WHERE o.CODIGO_EMP_OPCAJA = :EMP AND o.CODIGO_ALM_OPCAJA = :ALM ' +
+    ' AND o.CODIGO_CAJA_OPCAJA = :CAJA AND o.NUMERO_OPERACION_OPCAJA = :OP ' +
+    ' AND o.TIPO_OPERACION_OPCAJA IN (''CB'', ''VE'') ' +
+    ' AND origen.CODIGO_EMP_DEP = o.CODIGO_EMP_OPCAJA ' +
+    ' AND origen.ESAPARTADO_DEP = ''S'' AND d.ESAPARTADO_DEP = ''S'' ' +
+    ' GROUP BY d.ID_DEPOSITO_DEP) corte ' +
+    'JOIN fza_depositos_cliente d ' +
+    ' ON d.ID_DEPOSITO_DEP = corte.ID_DEPOSITO_DEP ' +
+    'WHERE NOT EXISTS (SELECT 1 FROM fza_caja_operaciones fin ' +
+    ' WHERE fin.CODIGO_EMP_OPCAJA = d.EMPRESA_CANCEL_DEP ' +
+    ' AND fin.CODIGO_ALM_OPCAJA = d.ALMACEN_CANCEL_DEP ' +
+    ' AND fin.CODIGO_CAJA_OPCAJA = d.CAJA_CANCEL_DEP ' +
+    ' AND fin.NUMERO_OPERACION_OPCAJA = d.NUMERO_OPERACION_CANCEL_DEP ' +
+    ' AND fin.ID_OPCAJA <= corte.HASTA) ' +
+    'HAVING PENDIENTE_APARTADO > 0 ' + SQL_ORDEN_DEPOSITOS;
   SQL_DEVOLUCIONES_ECONOMICAS_RESGUARDO =
     'SELECT TIPO_OPERACION_OPCAJA, IMPORTE_TOTAL_OPCAJA ' +
     'FROM fza_caja_operaciones ' +
@@ -194,7 +216,7 @@ const
     'WHERE d.EMPRESA_CANCEL_DEP = :EMP ' +
     'AND d.ALMACEN_CANCEL_DEP = :ALM ' +
     'AND d.CAJA_CANCEL_DEP = :CAJA ' +
-    'AND d.NUMERO_OPERACION_CANCEL_DEP = :OP';
+    'AND d.NUMERO_OPERACION_CANCEL_DEP = :OP ' + SQL_ORDEN_DEPOSITOS;
   SQL_TOTAL_PAGADO_RESGUARDO =
     'SELECT SUM(IMPORTE_ENTREGADO_PAGO - ' +
     'IMPORTE_CAMBIO_PAGO) AS TOTAL ' +
@@ -358,23 +380,23 @@ const
     'AND o.ID_DEPOSITO_OPCAJA = :IDDEP ' +
     'ORDER BY o.FECHA_OPERACION_OPCAJA';
   SQL_DEPOSITOS_PENDIENTES_RECORDATORIO =
-    'SELECT dep.ID_DEPOSITO_DEP, dep.CODIGO_UNIDAD_DEP, ' +
-    'dep.CODIGO_EMP_DEP, dep.CODIGO_ALM_DEP, dep.CODIGO_CAJA_DEP, ' +
-    'a.DESCRIPCION_ART, dep.PRECIO_VENTA_DEP, ' +
-    'dep.FECHA_CREACION_DEP, dep.IMPORTE_ANTICIPO_DEP, ' +
-    'dep.CANTIDAD_PENDIENTE_DEP, cli.CODIGO_CLI_CLI, ' +
+    'SELECT d.ID_DEPOSITO_DEP, d.CODIGO_UNIDAD_DEP, ' +
+    'd.CODIGO_EMP_DEP, d.CODIGO_ALM_DEP, d.CODIGO_CAJA_DEP, ' +
+    'a.DESCRIPCION_ART, d.PRECIO_VENTA_DEP, ' +
+    'd.FECHA_CREACION_DEP, d.IMPORTE_ANTICIPO_DEP, ' +
+    'd.CANTIDAD_PENDIENTE_DEP, cli.CODIGO_CLI_CLI, ' +
     'cli.RAZON_SOCIAL_CLI ' +
-    'FROM fza_depositos_cliente dep ' +
+    'FROM fza_depositos_cliente d ' +
     'LEFT JOIN fza_articulos a ' +
-    'ON a.CODIGO_ART_ART = dep.CODIGO_ART_DEP ' +
+    'ON a.CODIGO_ART_ART = d.CODIGO_ART_DEP ' +
     // El recordatorio resume toda una cuenta, nunca los apartados de
     // Varios. Aplicar también a duplicados y a los PDF del correo.
     'JOIN fza_clientes cli ' +
-    'ON cli.CODIGO_CLI_CLI = dep.CODIGO_CLI_DEP ' +
+    'ON cli.CODIGO_CLI_CLI = d.CODIGO_CLI_DEP ' +
     'AND cli.ESVARIOS_CLI = ''N'' ' +
-    'WHERE dep.CODIGO_CLI_DEP = :CLI ' +
-    'AND dep.ESTADO_DEP = ''PENDIENTE'' ' +
-    'ORDER BY dep.FECHA_CREACION_DEP';
+    'WHERE d.CODIGO_CLI_DEP = :CLI ' +
+    'AND d.ESTADO_DEP = ''PENDIENTE'' ' +
+    SQL_ORDEN_DEPOSITOS;
   SQL_COMPROBAR_PIE_TICKET =
     'SELECT COUNT(*) AS N ' +
     'FROM INFORMATION_SCHEMA.COLUMNS ' +
@@ -412,7 +434,7 @@ class function TRepositorioTicketsCaja.DefinicionesSql:
 const
   PARAMETROS_OPERACION = 'EMP,ALM,CAJA,OP';
 begin
-  SetLength(Result, 18);
+  SetLength(Result, 19);
   Result[0] := DefinicionSql(
     'ObtenerEmpresaResguardo',
     SQL_EMPRESA_RESGUARDO,
@@ -432,8 +454,7 @@ begin
     'ListarEntregasResguardo',
     SQL_ENTREGAS_RESGUARDO,
     PARAMETROS_OPERACION,
-    'TIPO_OPERACION_OPCAJA,IMPORTE_TOTAL_OPCAJA,DESCRIPCION_ART,' +
-    'CODIGO_UNIDAD_DEP,PENDIENTE_APARTADO');
+    'TIPO_OPERACION_OPCAJA,IMPORTE_TOTAL_OPCAJA,DESCRIPCION_ART');
   Result[4] := DefinicionSql(
     'ListarDevolucionesEconomicasResguardo',
     SQL_DEVOLUCIONES_ECONOMICAS_RESGUARDO,
@@ -538,6 +559,11 @@ begin
     SQL_CANJES_PROMOCION_TICKET,
     'EMP,SERIE,NRO',
     'CODIGO_VPROM,LINEA_FACLIN,ARTICULO_CANJE,DESCRIPCION_ARTICULO_FACLIN');
+  Result[18] := DefinicionSql(
+    'ListarPendientesApartadoResguardo',
+    SQL_PENDIENTES_APARTADO_RESGUARDO,
+    PARAMETROS_OPERACION,
+    'CODIGO_UNIDAD_DEP,PENDIENTE_APARTADO');
 end;
 
 function BuscarOperacionMuestraTicket(AConexion: TUniConnection;
@@ -843,10 +869,6 @@ begin
           oQuery.FieldByName('IMPORTE_TOTAL_OPCAJA').AsCurrency;
         oEntrega.DescripcionArticulo :=
           oQuery.FieldByName('DESCRIPCION_ART').AsString;
-        oEntrega.CodigoUnidad :=
-          oQuery.FieldByName('CODIGO_UNIDAD_DEP').AsString;
-        oEntrega.PendienteApartado :=
-          oQuery.FieldByName('PENDIENTE_APARTADO').AsCurrency;
         oLista.Add(oEntrega);
         oQuery.Next;
       end;
@@ -856,6 +878,42 @@ begin
     Result := oLista.ToArray;
   finally
     FreeAndNil(oLista);
+  end;
+end;
+
+function TRepositorioTicketsCaja.ListarPendientesApartadoResguardo(
+  const AContexto: TContextoOperacionTicketCaja):
+  TArray<TPendienteApartadoTicketCaja>;
+var
+  Contexto: TContextoOperacionTicketCaja;
+  Prenda: TPendienteApartadoTicketCaja;
+  Lista: TList<TPendienteApartadoTicketCaja>;
+  Consulta: TUniQuery;
+begin
+  Contexto := AContexto;
+  Lista := TList<TPendienteApartadoTicketCaja>.Create;
+  try
+    Consulta := AbrirConsulta(18,
+      procedure(Q: TUniQuery)
+      begin
+        ConfigurarOperacion(Q, Contexto);
+      end);
+    try
+      while not Consulta.Eof do
+      begin
+        Prenda.CodigoUnidad :=
+          Consulta.FieldByName('CODIGO_UNIDAD_DEP').AsString;
+        Prenda.Pendiente :=
+          Consulta.FieldByName('PENDIENTE_APARTADO').AsCurrency;
+        Lista.Add(Prenda);
+        Consulta.Next;
+      end;
+    finally
+      Consulta.Free;
+    end;
+    Result := Lista.ToArray;
+  finally
+    Lista.Free;
   end;
 end;
 

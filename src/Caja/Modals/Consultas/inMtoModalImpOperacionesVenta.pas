@@ -133,7 +133,8 @@ type
     procedure ReportBeforePrintConColor(
       Component: TfrxReportComponent);
   public
-    procedure PrepararVentasDia(const AEmpresa, AAlmacen: string);
+    procedure PrepararVentas(const AEmpresa, AAlmacen: string;
+      ADesde, AHasta: TDateTime);
     procedure PrepararCantidadesInforme(ADatos: TDataSet);
     class function ColumnasExcel: TColumnasInformeTabular; static;
     class procedure AjustarTextosDetalle(AInforme: TfrxReport;
@@ -863,25 +864,28 @@ begin
   InicializarOpciones;
 end;
 
-procedure TfrmPrintOperacionesVenta.PrepararVentasDia(
-  const AEmpresa, AAlmacen: string);
+procedure TfrmPrintOperacionesVenta.PrepararVentas(
+  const AEmpresa, AAlmacen: string; ADesde, AHasta: TDateTime);
 var
   I, Marcadas: Integer;
 begin
   InicializarOpciones;
-  dteDesde.Date := Date;
-  dteHasta.Date := Date;
+  dteDesde.Date := ADesde;
+  dteHasta.Date := AHasta;
   Marcadas := 0;
   if FRestringido then
   begin
     if SameText(FCajaActiva.Empresa, AEmpresa) and
-      SameText(FCajaActiva.Almacen, AAlmacen) then
+      ((AAlmacen = '') or SameText(FCajaActiva.Almacen, AAlmacen)) then
       Marcadas := 1;
   end
   else
     for I := 0 to clbUbicaciones.Items.Count - 1 do
       if SameText(FEmpresasUbicacion[I], AEmpresa) and
-        SameText(FAlmacenesUbicacion[I], AAlmacen) then
+        (((AAlmacen <> '') and SameText(FAlmacenesUbicacion[I], AAlmacen))
+        or ((AAlmacen = '') and SameText(FAlmacenesUbicacion[I],
+        FCajaActiva.Almacen) and SameText(FCajasUbicacion[I],
+        FCajaActiva.Caja))) then
       begin
         clbUbicaciones.Items[I].State := cbsChecked;
         Inc(Marcadas);

@@ -11,6 +11,7 @@ using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Interop;
 using Forms = System.Windows.Forms;
+using Mapa = System.Collections.Generic.Dictionary<string,object>;
 
 // csc.exe compila sin proyecto. Indicar el destino permite que Windows
 // negocie TLS con la configuración actual del sistema.
@@ -515,18 +516,20 @@ namespace ViraCash.Asistente
             Elemento<ScrollViewer>("Historial").ScrollToBottom();
         }
 
-        private void MostrarVentasDia(string almacen)
+        private void MostrarOpcionesListado(string almacen, Mapa propuesta=null)
         {
             var fila = new WrapPanel();
             var fecha = DateTime.Today;
-            foreach (string destino in new[] {"buscar","listado"})
+            foreach (string destino in propuesta==null ? new[] {"buscar","listado"} : new[] {"propuesta"})
             {
-                var boton = Boton(destino=="buscar" ? "Buscar / Modificar" : "Preparar listado");
+                var boton = Boton(propuesta!=null ? ((string)propuesta["listado"]=="pagos_tpv" ?
+                    "Abrir histórico de pagos en mi ViraCash" : "Abrir listado en mi ViraCash") :
+                    destino=="buscar" ? "Buscar / Modificar" : "Preparar listado");
                 boton.Padding = new Thickness(9,6,9,6);
                 boton.Margin = new Thickness(0,0,6,3);
                 boton.Click += async (s,e) => {
                     if (salir || ocupado || !listo || falloPuesto || cliente.Detenido || cliente.Pausado) return;
-                    if (DateTime.Today!=fecha)
+                    if (propuesta==null && DateTime.Today!=fecha)
                     {
                         Mensaje("Ha cambiado el día. Vuelve a pedir las ventas de hoy.",false);
                         return;
@@ -534,19 +537,25 @@ namespace ViraCash.Asistente
                     ocupado = true;
                     Actualizar();
                     var espera = Elemento<TextBlock>("Espera");
-                    espera.Text = "Abriendo ventas del TPV…";
+                    espera.Text = propuesta==null ? "Abriendo ventas del TPV…" : "Abriendo el listado en tu ventana…";
                     try
                     {
                         cliente.IniciarTurno();
-                        var r = await cliente.Invocar("ventas_tpv_hoy",
+                        if (await cliente.RevisarAcceso())
+                        {
+                            Mensaje("Ha cambiado la sesión o el acceso. Vuelve a pedir el listado.",false);
+                            return;
+                        }
+                        var r = propuesta!=null ? await cliente.Invocar("preparar_listado",propuesta)
+                            : await cliente.Invocar("ventas_tpv_hoy",
                             new System.Collections.Generic.Dictionary<string,object> {
                                 {"almacen",almacen},{"destino",destino}});
                         if (!salir) Mensaje(r,false);
                     }
                     catch (Exception ex)
                     {
-                        System.Diagnostics.Trace.TraceWarning("Ventas del día: " + ex.GetType().Name);
-                        if (!salir) Mensaje("Revisa la ventana del TPV antes de repetir la consulta.",false);
+                        System.Diagnostics.Trace.TraceWarning("Abrir listado: " + ex.GetType().Name);
+                        if (!salir) Mensaje("Comprueba tu ventana de ViraCash antes de repetir la consulta.",false);
                     }
                     finally
                     {
@@ -768,7 +777,8 @@ namespace ViraCash.Asistente
             espera.Text = "";
             Mensaje(respuesta, false);
             if (cliente.Seleccion!=null) MostrarProveedores(cliente.Seleccion);
-            if (conversacion.AlmacenVentasDia!=null) MostrarVentasDia(conversacion.AlmacenVentasDia);
+            if (conversacion.AlmacenVentasDia!=null) MostrarOpcionesListado(conversacion.AlmacenVentasDia);
+            if (cliente.ListadoPropuesto!=null) MostrarOpcionesListado(null,cliente.ListadoPropuesto);
             if (cliente.PropuestaFiltro!=null) MostrarFiltro(cliente.PropuestaFiltro);
             if (cliente.Archivo != null) MostrarArchivo(cliente.Archivo);
             if (cliente.JsonConsulta != null)

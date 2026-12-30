@@ -43,6 +43,7 @@ type
   );
 
   TContextoLoteLectura = record
+    PoliticaFecha: TPoliticaFechaLote;
     Activacion: TActivacionTrazabilidad;
     // TIPO_TRAZABILIDAD_ART del artículo leído y ESCADUCIDAD_ART.
     Modo: TModoTrazabilidad;
@@ -186,6 +187,7 @@ begin
   Result.CodigoAlmacen := AContexto.CodigoAlmacen;
   Result.Modo := AModo;
   Result.Cantidad := AContexto.Cantidad;
+  Result.PoliticaFecha := AContexto.PoliticaFecha;
   Result.LoteInicial := AContexto.LoteInicial;
   Result.PermitirReducirCantidad := AContexto.PermitirReducirCantidad;
   Result.DiasAviso := AContexto.DiasAviso;
@@ -236,6 +238,10 @@ begin
   else if rValidacion.Resultado = rslLoteInexistente then
     Result := Rechazo(Format(SErrorLoteLeidoInexistente,
                              [ALote, AResolucion.CodigoSku]))
+  else if (rValidacion.EsCaducado or EstaCaducado(dtCaducidad,
+           AContexto.Hoy)) and
+          (ErrorFechaVencida(AContexto.PoliticaFecha, ALote) <> '') then
+    Result := Rechazo(ErrorFechaVencida(AContexto.PoliticaFecha, ALote))
   else if (rValidacion.Resultado <> rslCorrecta) and (AModo = mtSerie) then
     Result := Rechazo(Format(SErrorSerieNoEnAlmacen,
                              [ALote, AContexto.CodigoAlmacen]))
@@ -243,10 +249,13 @@ begin
   begin
     Result := Asignado([Asignacion(ALote, dtCaducidad, dCantidad,
                                    AContexto.Hoy)]);
-    // Sin existencias suficientes o caducado: avisar, no bloquear.
+    // Los movimientos internos mantienen la advertencia anterior.
     if rValidacion.Resultado = rslSinStockSuficiente then
       Result.Aviso := Format(SAvisoLoteSinStockSuficiente,
         [ALote, FormatFloat(FORMATO_CANTIDAD, rValidacion.StockDisponible)])
+    else if (AContexto.PoliticaFecha = pflPreferenteCaja) and
+            Result.Asignaciones[0].EsCaducado then
+      Result.Aviso := Format(SAvisoPreferenteCaja, [ALote])
     else if Result.Asignaciones[0].EsCaducado then
       Result.Aviso := Format(SAvisoLoteLeidoCaducado,
                              [ALote, DateToStr(dtCaducidad)]);

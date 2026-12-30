@@ -110,7 +110,7 @@ var
   Fecha: TDateTime;
 begin
   Datos := dmmEfectosVenta.unqryTablaG;
-  if PuedeAccionMto(apmModificar) then
+  if not ListaFiltradaVacia and PuedeAccionMto(apmModificar) then
   begin
     if not Datos.Active or Datos.IsEmpty or
       not SameText(Datos.FieldByName('ESTADO_EFV').AsString, 'PENDIENTE') or
@@ -150,6 +150,7 @@ end;
 procedure TfrmMtoEfectosVenta.CrearTablaPrincipal;
 begin
   inherited;
+  VincularBarraAlRegistro;
   dmmEfectosVenta := tdmDataModule as TdmEfectosVenta;
   FCasoUsoFusionEfectos := CrearCasoUsoFusionEfectos(
     CrearRepositorioFusionEfectosVentaUniDAC(dmmEfectosVenta));
@@ -182,7 +183,8 @@ var
   sSerie, sNumero: string;
 begin
   inherited;
-  if Assigned(dmmEfectosVenta) and dmmEfectosVenta.unqryTablaG.Active and
+  if not ListaFiltradaVacia and Assigned(dmmEfectosVenta) and
+     dmmEfectosVenta.unqryTablaG.Active and
      (not dmmEfectosVenta.unqryTablaG.IsEmpty) then
   begin
     q     := dmmEfectosVenta.unqryTablaG;
@@ -236,7 +238,7 @@ begin
   inherited;
   if not Assigned(dmmEfectosVenta) then
     ShowMessage_fza(SErrorCarteraEfectosNoAbierta)
-  else
+  else if not ListaFiltradaVacia then
     TCoordinadorFusionEfectosVcl.Ejecutar(
       CrearContextoFusionEfectosVentaVcl(Self));
 end;

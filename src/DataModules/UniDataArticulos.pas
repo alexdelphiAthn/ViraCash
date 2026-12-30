@@ -1246,7 +1246,7 @@ end;
 procedure TdmArticulos.AplicarAnchosColumnasStock(
   AVista: TcxGridDBTableView; const ACodigoArticulo: string);
 const
-  ANCHO_ALMACEN = 180;
+  ANCHO_ALMACEN = 230;
   ANCHO_COLOR = 90;
   ANCHO_TOTAL = 80;
   ANCHO_TALLA = 55;
@@ -1274,7 +1274,8 @@ begin
       Columna.VisibleForCustomization := False;
     end
     else if SameText(NombreCampo, 'Almacen') then
-      Columna.Width := ANCHO_ALMACEN
+      Columna.Width := MulDiv(ANCHO_ALMACEN,
+        AVista.Control.CurrentPPI, USER_DEFAULT_SCREEN_DPI)
     else if SameText(NombreCampo, 'Color') then
     begin
       // Color es el nombre interno del eje de filas del pivote.
@@ -1582,6 +1583,7 @@ begin
       Alta.ValorModo;
     unqryTablaG.FieldByName('ESCADUCIDAD_ART').AsString :=
       Alta.ValorCaducidad;
+    unqryTablaG.FieldByName('ESCONSUMO_PREFERENTE_ART').AsString := 'N';
     unqryTablaG.FieldByName('ESTRAZABLE_ART').AsString :=
       Alta.ValorEsTrazable;
   end;
@@ -1707,6 +1709,7 @@ begin
   if Assigned(FDespuesAbrirServicio) then
     FDespuesAbrirServicio(DataSet);
   DataSet.FieldByName('ESSERVICIO_REPARACION_ART').ReadOnly := False;
+  DataSet.FieldByName('ESCONSUMO_PREFERENTE_ART').ReadOnly := False;
 end;
 
 procedure TdmArticulos.DataModuleCreate(Sender: TObject);

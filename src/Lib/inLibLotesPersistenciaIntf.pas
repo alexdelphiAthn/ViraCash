@@ -117,6 +117,7 @@ type
     Modo: TModoTrazabilidad;
     EsPartidaReposicion: Boolean;
     EsCaducidadObligatoria: Boolean;
+    ConsumoPreferente: Boolean;
     // DIAS_AVISO_SIN_VALOR si DIAS_AVISO_CADUCIDAD_ART es NULL.
     DiasAviso: Integer;
   end;

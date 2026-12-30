@@ -59,6 +59,7 @@ type
     const ASku, ALote: string): Double;
 
   TConfiguracionLotesLineas = record
+    EsVenta: Boolean;
     Activacion: TActivacionTrazabilidad;
     Lectura: ILecturaTrazabilidadArticulo;
     Repositorio: IRepositorioLotes;
@@ -466,6 +467,9 @@ begin
   Result.Modo := ATrazabilidad.Modo;
   Result.EsCaducidadObligatoria := ATrazabilidad.EsCaducidadObligatoria;
   Result.Sentido := SentidoLinea(ALinea);
+  if FConfig.EsVenta and (Result.Sentido = sllSalida) then
+    Result.PoliticaFecha := PoliticaFechaVenta(
+      ATrazabilidad.ConsumoPreferente, False);
   Result.CodigoAlmacen := ADocumento.CodigoAlmacen;
   Result.DescripcionArticulo := TextoCampo(ALinea,
                                            FConfig.Campos.Descripcion);
@@ -807,6 +811,11 @@ begin
        TextoCampo(ALinea, FConfig.Campos.Sku), ALote, rCatalogo) then
   begin
     bEntrada := SentidoLinea(ALinea) = sllEntrada;
+    if FConfig.EsVenta and not bEntrada and
+       EstaCaducado(rCatalogo.FechaCaducidad, Date) then
+      Rechazar(ErrorFechaVencida(PoliticaFechaVenta(
+        FConfig.Lectura.Leer(TextoCampo(ALinea,
+          FConfig.Campos.Articulo)).ConsumoPreferente, False), ALote));
     sProveedor := Trim(rCatalogo.CodigoProveedor);
     if (sProveedor <> '') and (sProveedor <> '0') and
        (Trim(ADocumento.CodigoProveedor) <> '') and

@@ -199,6 +199,7 @@ end;
 procedure TfrmMtoRemesasCompra.CrearTablaPrincipal;
 begin
   inherited;
+  VincularBarraAlRegistro;
   dmmRemesasCompra := tdmDataModule as TdmRemesasCompra;
   tvEfectosRemesa.DataController.DataSource :=
     dmmRemesasCompra.dsEfectosRemesa;
@@ -235,7 +236,7 @@ end;
 
 function TfrmMtoRemesasCompra.RemesaSeleccionada: Boolean;
 begin
-  Result := Assigned(dmmRemesasCompra) and
+  Result := not ListaFiltradaVacia and Assigned(dmmRemesasCompra) and
             dmmRemesasCompra.unqryTablaG.Active and
             (not dmmRemesasCompra.unqryTablaG.IsEmpty);
 end;

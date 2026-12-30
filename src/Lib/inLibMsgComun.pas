@@ -234,6 +234,25 @@ resourcestring
   SUsoZonaIvaTipo = 'Tipo de IVA %s - %s';
   SErrorContextoSesionPerfilesNoConfigurado =
     'No se ha configurado el contexto de sesión.';
+  SAvisoCambioAlmacenAntesDeVista =
+    'El cambio de almacén está pendiente. Grábelo o cancele la ' +
+    'edición antes de cambiar de vista.';
+  SErrorLoteAlmacenDTR =
+    'La partida %s no figura en el almacén %s. Cancele el cambio ' +
+    'y cargue la partida que corresponda a ese almacén.';
+  SErrorAlmacenesDistintosDTR =
+    'Hay líneas de %s y de %s. Separe las líneas por almacén ' +
+    'antes de enviar el documento.';
+  SErrorDestinoAlmacenDTR =
+    'El almacén elegido es %s y hay líneas de %s. Elija el almacén ' +
+    'de las líneas o sepárelas antes de enviar el documento.';
+  SErrorAlmacenLineaVacio =
+    'Indique el almacén de la línea o cancele la edición para ' +
+    'recuperar el anterior.';
+  SErrorEnvioSinAlmacenLinea =
+    'Hay líneas sin almacén. Indique su almacén antes de enviar ' +
+    'el documento.';
+  SErrorLineaAlmacenAjeno = 'Línea %s (%s). %s';
   SErrorAlmacenAjenoDocumento =
     'El almacén %s no pertenece a la empresa %s ni es compartido.';
   SErrorEmpresaSinAlmacenActivo =
@@ -582,6 +601,7 @@ resourcestring
   SCaptionTextoABuscar = 'Texto a buscar';
   SCaptionOcultarCriterios = 'Ocultar criterios';
   SCaptionMostrarCriterios = 'Mostrar criterios';
+  SCaptionSkuEncontrado = '1 SKU encontrado';
   SCaptionSkuEncontrados = '%s SKU encontrados';
   SCaptionSkuEncontradosLimite =
     '%s SKU encontrados (límite alcanzado; concrete la búsqueda)';

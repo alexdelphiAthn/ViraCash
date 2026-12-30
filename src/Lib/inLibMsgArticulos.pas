@@ -304,6 +304,8 @@ SLeyendaAvisosBalance =
   SNombreSesionCambioTarifaDefecto = 'Sesión de tarifas %s';
   SErrorTarifaDestinoObligatoria =
     'La tarifa destino es obligatoria.';
+  SErrorRecuperarAtributoVariacion =
+    'No se ha podido recuperar la fila del atributo %s. Vuelva a elegirla.';
   SErrorCodigoAtributoVariacionObligatorio =
     'El código del atributo es obligatorio.';
   // Eje declarado de los atributos de un tipo de variación (tercera

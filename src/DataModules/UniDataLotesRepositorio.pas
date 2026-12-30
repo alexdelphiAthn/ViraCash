@@ -92,7 +92,8 @@ const
     'l.LOTE_LOT, l.CODIGO_UNIDAD_LOT, s.CODIGO_ALM_STK';
   SQL_TRAZABILIDAD_ARTICULO =
     'SELECT TIPO_TRAZABILIDAD_ART, ESCADUCIDAD_ART, ' +
-    'DIAS_AVISO_CADUCIDAD_ART FROM fza_articulos ' +
+    'ESCONSUMO_PREFERENTE_ART, DIAS_AVISO_CADUCIDAD_ART ' +
+    'FROM fza_articulos ' +
     'WHERE CODIGO_ART_ART = :ART';
   SQL_SKUS_ARTICULO =
     'SELECT CODIGO_UNIDAD_SKU FROM fza_articulos_skus ' +
@@ -685,6 +686,8 @@ begin
       begin
         Result.Modo := ModoDesdeCadena(
           oConsulta.FieldByName('TIPO_TRAZABILIDAD_ART').AsString);
+        Result.ConsumoPreferente :=
+          oConsulta.FieldByName('ESCONSUMO_PREFERENTE_ART').AsString = VALOR_SI;
         Result.EsCaducidadObligatoria :=
           oConsulta.FieldByName('ESCADUCIDAD_ART').AsString = VALOR_SI;
         if not oConsulta.FieldByName('DIAS_AVISO_CADUCIDAD_ART').IsNull then

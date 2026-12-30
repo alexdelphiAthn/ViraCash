@@ -214,7 +214,8 @@ type
     procedure DesglosarTallasParaEnvioOArchivo;
     // "Enviar a...": comprueba documento grabado con lineas y deja los
     // posts hechos; devuelve el ID_DTR o 0 si no procede.
-    function PrepararEnvio: Int64;
+    function PrepararEnvio(AAlmacenUnico: Boolean = True): Int64;
+    function AlmacenLineasEnvio: string;
     // F-LOTEC-016: las líneas llevan el lote o la serie que piden sus
     // artículos; si no, avisa y devuelve False.
     function LotesEnvioValidos(AExigirCaducidad: Boolean): Boolean;
@@ -257,6 +258,7 @@ type
                                              AAlmacenesCsv: string;
                                        AFecha: TDateTime);
   protected
+    procedure SeleccionListaCambiada; override;
     procedure PrepararGuardado; override;
     procedure NotificarGuardado; override;
     // F1 = alternar modo de entrada (KeyPreview de TfrmBase).
@@ -304,6 +306,7 @@ uses
   // Apertura del documento destino tras el "Enviar a...".
   inLibShowMto, UniDataDestinoFacturaRepositorio,
   inLibDocumentosTrabajoEstados,
+  inLibErroresBBDD,
   inLibMsgArticulos, inLibMsgCaja, inLibMsgComun, inLibMsgVentas,
   Uni, inLibTrazabilidad, inLibLotesLineaDocumento, UniDataLotesRepositorio;
 
@@ -392,9 +395,18 @@ begin
   dmmDocumentosTrabajo.ReposicionarAlta;
 end;
 
+procedure TfrmMtoDocumentosTrabajo.SeleccionListaCambiada;
+begin
+  inherited;
+  pnlLineasDTR.Visible := not ListaFiltradaVacia;
+  pnlLateralDTR.Visible := not ListaFiltradaVacia;
+  AplicarEstadoAmbito;
+end;
+
 procedure TfrmMtoDocumentosTrabajo.CrearTablaPrincipal;
 begin
   inherited;
+  VincularBarraAlRegistro;
   dmmDocumentosTrabajo := tdmDataModule as TdmDocumentosTrabajo;
   if dmmDocumentosTrabajo <> nil then
   begin
@@ -887,8 +899,9 @@ begin
   bPropios := False;
   bPuedeModificar := PuedeAccionMto(apmModificar);
   if dmmDocumentosTrabajo <> nil then
-  begin
     bPropios := dmmDocumentosTrabajo.Ambito = dtaPropios;
+  if (dmmDocumentosTrabajo <> nil) and not ListaFiltradaVacia then
+  begin
     bDocumentoCreado :=
       dmmDocumentosTrabajo.PuedeEditarDocumentoActual;
     bEditarExistente := bDocumentoCreado and bPuedeModificar;
@@ -979,7 +992,7 @@ begin
     end
     else if Sender = actEditarRegistro then
     begin
-      bPermitido :=
+      bPermitido := not ListaFiltradaVacia and
         dmmDocumentosTrabajo.PuedeEditarDocumentoActual and
         PuedeAccionMto(apmModificar);
     end;
@@ -995,7 +1008,7 @@ end;
 procedure TfrmMtoDocumentosTrabajo.actEliminarDocumentoTrabajoUpdate(
   Sender: TObject);
 begin
-  TAction(Sender).Enabled :=
+  TAction(Sender).Enabled := not ListaFiltradaVacia and
     Assigned(dsTablaG.DataSet) and
     dsTablaG.DataSet.Active and
     (not dsTablaG.DataSet.IsEmpty) and
@@ -1541,17 +1554,26 @@ begin
   end;
 end;
 
-function TfrmMtoDocumentosTrabajo.PrepararEnvio: Int64;
+// FZ-ISSUE-3002. Tras verificar que todas las líneas comparten
+// almacén, proponer el suyo, aunque difiera de la cabecera.
+function TfrmMtoDocumentosTrabajo.AlmacenLineasEnvio: string;
+begin
+  Result := Trim(dmmDocumentosTrabajo.unqryLineas.FieldByName(
+    'CODIGO_ALM_DTL').AsString);
+end;
+
+function TfrmMtoDocumentosTrabajo.PrepararEnvio(
+  AAlmacenUnico: Boolean): Int64;
 var
   ds: TDataSet;
-  Negativa, SuperaStock: Boolean;
+  Negativa, SuperaStock, SinAlmacen: Boolean;
 begin
   Result := 0;
   if dmmDocumentosTrabajo <> nil then
   begin
     RefrescarEstadoDocumento;
     ds := dmmDocumentosTrabajo.unqryTablaG;
-    if (not ds.Active) or ds.IsEmpty then
+    if ListaFiltradaVacia or (not ds.Active) or ds.IsEmpty then
       ShowMessage_fza(SErrorDocumentoTrabajoNoSeleccionadoEnviar)
     else if not dmmDocumentosTrabajo.PuedeEnviarDocumentoActual then
       ShowMessage_fza(SErrorEnviarDocumentoTrabajoNoPermitido)
@@ -1568,8 +1590,11 @@ begin
         ShowMessage_fza(SErrorDocumentoTrabajoSinLineasEnviar)
       else
       begin
-        dmmDocumentosTrabajo.RevisarCantidadesEnvio(Negativa, SuperaStock);
-        if Negativa then
+        dmmDocumentosTrabajo.RevisarCantidadesEnvio(Negativa, SuperaStock,
+          SinAlmacen, AAlmacenUnico);
+        if SinAlmacen then
+          ShowMessage_fza(SErrorEnvioSinAlmacenLinea)
+        else if Negativa then
           ShowMessage_fza(SErrorCantidadNegativaDTR)
         else if not SuperaStock or
           (MessageDlg_fza(SAvisoStockSuperadoDTR, mtWarning,
@@ -1716,7 +1741,7 @@ begin
   oConfig.Titulo := ATitulo;
   oConfig.Tipos := [oTipo];
   oConfig.Propuesta.Empresa := ds.FieldByName('CODIGO_EMP_DTR').AsString;
-  oConfig.Propuesta.Almacen := ds.FieldByName('CODIGO_ALM_DTR').AsString;
+  oConfig.Propuesta.Almacen := AlmacenLineasEnvio;
   oConfig.Propuesta.Tipo := ATipoContador;
   oConfig.Propuesta.Fecha := Date;
   oConfig.Propuesta.MueveStock := True;
@@ -1753,6 +1778,12 @@ begin
   Result := TfrmModalOpcionesDocumento.Solicitar(Self,
     CrearLectorOpcionesDocumentoUniDAC(
       dmmDocumentosTrabajo.unqryTablaG.Connection), oConfig, ADestino);
+  if Result and not SameText(ADestino.Almacen, AlmacenLineasEnvio) then
+  begin
+    ShowMessage_fza(Format(SErrorDestinoAlmacenDTR,
+      [ADestino.Almacen, AlmacenLineasEnvio]));
+    Result := False;
+  end;
   if Result and ADestino.NumeroAutomatico then
   begin
     ADestino.Numero := ResolverNumeroEnvio(ADestino.Serie, '0',
@@ -1903,7 +1934,10 @@ begin
   // Sin confirmacion persistida no se bloquea el documento como ENVIADO.
   if (PrepararEnvio > 0) and
      EnviarLineasVentaCaja(Self, FRepositorioCajasDefecto,
-       CrearLineasVentaCaja, rResultado) then
+       CrearLineasVentaCaja, rResultado, '',
+       dmmDocumentosTrabajo.unqryTablaG.FieldByName(
+         'CODIGO_EMP_DTR').AsString, '', '', AlmacenLineasEnvio,
+       AlmacenLineasEnvio) then
   begin
     if rResultado.LineasNoVolcadas = 0 then
       ShowMessage_fza(Format(
@@ -2025,8 +2059,13 @@ begin
   idDtr := PrepararEnvio;
   if (idDtr > 0) and
      SeleccionarUbicacionVentaCaja(
-       Self, FRepositorioCajasDefecto, sEmp, sAlm, sCaja) then
+       Self, FRepositorioCajasDefecto, sEmp, sAlm, sCaja,
+       dmmDocumentosTrabajo.unqryTablaG.FieldByName(
+         'CODIGO_EMP_DTR').AsString, AlmacenLineasEnvio) then
   begin
+    if not SameText(sAlm, AlmacenLineasEnvio) then
+      raise EValidacionBBDD.CreateFmt(SErrorDestinoAlmacenDTR,
+        [sAlm, AlmacenLineasEnvio]);
     oAnfitrion := ExigirAnfitrionCaja(Application.MainForm);
     oTraspaso := oAnfitrion.CrearTraspasoCaja(Application, Permisos);
     oFormulario := oTraspaso.FormularioTraspaso;
@@ -2092,7 +2131,7 @@ var
   ds: TDataSet;
 begin
   Configuracion := Default(TConfiguracionDistribucionTiendas);
-  Configuracion.IdDocumento := PrepararEnvio;
+  Configuracion.IdDocumento := PrepararEnvio(False);
   if Configuracion.IdDocumento > 0 then
   begin
     ds := dmmDocumentosTrabajo.unqryTablaG;
@@ -2148,7 +2187,7 @@ begin
   if miEnviarListasRegalosDTR.Visible and
      miEnviarListasRegalosDTR.Enabled then
   begin
-    idDtr := PrepararEnvio;
+    idDtr := PrepararEnvio(False);
     if idDtr > 0 then
     begin
       oConsulta := ConsultarListasRegalosDestino(
@@ -2183,7 +2222,7 @@ var
   idDtr: Int64;
   idTarc: Int64;
 begin
-  idDtr := PrepararEnvio;
+  idDtr := PrepararEnvio(False);
   if idDtr > 0 then
   begin
     idTarc := FMaterializacionDocumentosTrabajo.CrearSesionTarifa(
@@ -2227,7 +2266,7 @@ procedure TfrmMtoDocumentosTrabajo.ResolverArtSkuActivo(out ACodArt,
 begin
   ACodArt := '';
   ACodSku := '';
-  if (dmmDocumentosTrabajo <> nil) and
+  if not ListaFiltradaVacia and (dmmDocumentosTrabajo <> nil) and
      (dmmDocumentosTrabajo.dsLineas <> nil) and
      (dmmDocumentosTrabajo.dsLineas.DataSet <> nil) then
   begin

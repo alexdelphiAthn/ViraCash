@@ -198,6 +198,11 @@ type
     FDesplazamientoBarra: TcxScrollBox;
     FActualizandoAltoBarra: Boolean;
     FBotonesBarra: TArray<TcxButton>;
+    FBarraDeRegistro: Boolean;
+    FAltaIndependiente: TcxButton;
+    FSinFilaVisible: Boolean;
+    FRestaurarFoto: Boolean;
+    FDesactivadosPorFiltro: TArray<TcxButton>;
     FFotoBarra: TControl;
     FVentanaSeparada: TPresentacionVentanaSeparada;
     FCambiandoContenedor: Boolean;
@@ -227,7 +232,7 @@ type
     function AplicacionCerrando: Boolean;
     function ObtenerConsultaGuias: TUniQuery;
     function FiltroGridActivo: Boolean;
-    function ListaFiltradaVacia: Boolean;
+    procedure ActualizarSeleccionLista;
     function FotoArticuloVisible: Boolean;
     function SolicitarDestinoPerfil(
       const AExplicacion: string;
@@ -262,6 +267,9 @@ type
     procedure EliminarRegistroConfirmado;
     function EditorDatosActivo: TcxCustomEdit;
     function EditorBusquedaInicial: TcxTextEdit; virtual;
+    procedure VincularBarraAlRegistro(AAlta: TcxButton = nil);
+    procedure SeleccionListaCambiada; virtual;
+    function ListaFiltradaVacia: Boolean;
     procedure AplicarBusquedaLista(const ABusqueda: string); virtual;
     function PrepararFichaDesdeListaFiltrada: Boolean; virtual;
     function HayEdicionesPendientes: Boolean;
@@ -687,6 +695,17 @@ begin
   ShowMessage_fza(GetParentForm(Self), SInfoDatosGuardados);
 end;
 
+function HayEdicionPublicada(
+  const AEdiciones: TEdicionesDataSetsPendientes): Boolean;
+var
+  Edicion: TEdicionDataSetPendiente;
+begin
+  Result := False;
+  for Edicion in AEdiciones do
+    if Edicion.DataSet.State = dsBrowse then
+      Result := True;
+end;
+
 procedure TfrmMtoGen.btnGrabarClick(Sender: TObject);
 var
   Datos: TdmBase;
@@ -754,8 +773,13 @@ begin
                   if bTransaccionExterior then
                     raise Exception.Create(E.Message);
                 end;
+                // La validación de otras líneas puede fallar después
+                // de Post. El rollback también afecta al cursor local.
                 if (E is EBloqueoBBDDTemporal) or
-                   (bEscrituraIniciada and Datos.UsaCambiosDiferidos) then
+                   (bEscrituraIniciada and (Datos.UsaCambiosDiferidos or
+                     ((E is EValidacionBBDD) and
+                      not (E is EDocumentoEliminadoBBDD) and
+                      HayEdicionPublicada(Ediciones)))) then
                   if E is ERegistroDuplicadoBBDD then
                     RestaurarEdicionesDataSets(Ediciones,
                       ERegistroDuplicadoBBDD(E).NombreDataSet)
@@ -1630,14 +1654,15 @@ begin
       OcultarComponentesPorTexto(['export', 'exp excel']);
     end;
     // Impresion.
-    if not PuedeImprimir then
+    if not PuedeAccionMto(apmImprimir) then
       OcultarComponentesPorTexto(['imprim', 'print', 'pegatin']);
   end;
 end;
 
 function TfrmMtoGen.PuedeImprimir: Boolean;
 begin
-  Result := PuedeAccionMto(apmImprimir);
+  Result := PuedeAccionMto(apmImprimir) and
+    not (FBarraDeRegistro and ListaFiltradaVacia);
 end;
 
 function TfrmMtoGen.PuedeExportar: Boolean;
@@ -2524,11 +2549,72 @@ begin
   end;
 end;
 
+// FZ-ISSUE-2994. La lista filtra la vista, no mueve el dataset.
+// Las altas independientes no necesitan una fila seleccionada.
+procedure TfrmMtoGen.VincularBarraAlRegistro(AAlta: TcxButton);
+begin
+  FBarraDeRegistro := True;
+  FAltaIndependiente := AAlta;
+end;
+
+procedure TfrmMtoGen.SeleccionListaCambiada;
+begin
+  // Los mantenimientos con detalle en la lista ajustan sus paneles.
+end;
+
+procedure TfrmMtoGen.ActualizarSeleccionLista;
+var
+  I: Integer;
+  Boton: TcxButton;
+  SinFila, Cambio: Boolean;
+begin
+  if FBarraDeRegistro and not (csDestroying in ComponentState) then
+  begin
+    SinFila := ListaFiltradaVacia;
+    Cambio := SinFila <> FSinFilaVisible;
+    FSinFilaVisible := SinFila;
+    if SinFila then
+    begin
+      if Cambio then
+        FRestaurarFoto := Assigned(FFotoBarra) and FFotoBarra.Visible;
+      if Assigned(FFotoBarra) then
+        FFotoBarra.Visible := False;
+      for I := 0 to pButtonRightBar.ControlCount - 1 do
+        if pButtonRightBar.Controls[I] is TcxButton then
+        begin
+          Boton := TcxButton(pButtonRightBar.Controls[I]);
+          if (Boton <> FAltaIndependiente) and Boton.Enabled then
+          begin
+            if Cambio then
+              FDesactivadosPorFiltro := FDesactivadosPorFiltro + [Boton];
+            Boton.Enabled := False;
+          end;
+        end;
+    end
+    else if Cambio then
+    begin
+      // Conservar los bloqueos por permisos o estado del documento.
+      for I := 0 to pButtonRightBar.ControlCount - 1 do
+        for Boton in FDesactivadosPorFiltro do
+          if pButtonRightBar.Controls[I] = Boton then
+            Boton.Enabled := True;
+      FDesactivadosPorFiltro := nil;
+      if FRestaurarFoto and Assigned(FFotoBarra) then
+        FFotoBarra.Visible := True;
+    end;
+    if Cambio then
+      SeleccionListaCambiada;
+  end;
+end;
+
 procedure TfrmMtoGen.UpdateActions;
 begin
   inherited;
   if Showing then
+  begin
+    ActualizarSeleccionLista;
     ActualizarAltoBarraLateral(nil);
+  end;
 end;
 
 procedure TfrmMtoGen.ConfigurarModoBusqueda;
@@ -3018,8 +3104,10 @@ end;
 // El dataset conserva la última fila aunque el filtro del grid la oculte.
 function TfrmMtoGen.ListaFiltradaVacia: Boolean;
 begin
-  Result := (pcPantalla.ActivePage = tsLista) and FiltroGridActivo and
-    (cxGrdDBTabPrin.DataController.RowCount = 0);
+  Result := Assigned(pcPantalla) and Assigned(cxGrdDBTabPrin) and
+    TControladorMantenimiento.SinSeleccionPorFiltro(
+      pcPantalla.ActivePage = tsLista, FiltroGridActivo,
+      cxGrdDBTabPrin.DataController.RowCount);
 end;
 
 procedure TfrmMtoGen.MoverRegistroGridFiltrado(AAvanzar: Boolean);
@@ -3194,7 +3282,8 @@ begin
       bPermitido := ControladorMantenimiento.PuedeInsertar and
         not FocoEnRejillaSecundaria(ControlConFoco)
     else if Sender = actEditarRegistro then
-      bPermitido := ControladorMantenimiento.PuedeEditar and
+      bPermitido := not ListaFiltradaVacia and
+        ControladorMantenimiento.PuedeEditar and
         not FocoEnRejillaSecundaria(ControlConFoco);
     TAction(Sender).Enabled :=
       Assigned(dsTablaG.DataSet) and
@@ -3387,7 +3476,8 @@ end;
 
 procedure TfrmMtoGen.actEditarRegistroExecute(Sender: TObject);
 begin
-  ControladorMantenimiento.Editar;
+  if not ListaFiltradaVacia then
+    ControladorMantenimiento.Editar;
   // FZ-ISSUE-2451: si la lista es de solo lectura, los campos están en la
   // ficha. Las listas que se editan en sus celdas se quedan donde están.
   if (dsTablaG.State = dsEdit) and (pcPantalla.ActivePage = tsLista) and
@@ -3676,6 +3766,7 @@ begin
       AplicarBusquedaLista(edtBusqGlobal.Text);
       if (pcPantalla.ActivePage <> tsLista) and tsLista.TabVisible then
         pcPantalla.ActivePage := tsLista;
+      ActualizarSeleccionLista;
     end;
   end;
 end;

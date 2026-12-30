@@ -138,9 +138,16 @@ begin
 end;
 
 procedure TdmVariaciones.unqryAtributosVariacionAfterInsert(DataSet: TDataSet);
+var
+  Atributo: TAtributoEjeVariacion;
+  UltimoOrden: Integer;
 begin
-  DataSet.FieldByName(fordenva).AsInteger :=
-    DataSet.RecordCount + 1;
+  // El borrado deja huecos. La lista incluye también las altas sin grabar.
+  UltimoOrden := 0;
+  for Atributo in FAtributosAntesDeEditar do
+    if Atributo.Orden > UltimoOrden then
+      UltimoOrden := Atributo.Orden;
+  DataSet.FieldByName(fordenva).AsInteger := UltimoOrden + 1;
   inherited;
   DataSet.FieldByName('ID_VAR_VA').AsString :=
                                   unqryTablaG.FieldByName(
@@ -229,6 +236,9 @@ begin
 end;
 
 procedure TdmVariaciones.PrepararCambioAtributos(DataSet: TDataSet);
+var
+  Marca: TBookmark;
+  IdAtributo: string;
 begin
   if Trim(unqryTablaG.FieldByName('CODIGO_VAR').AsString) = '' then
     raise ECampoObligatorioBBDD.Create('CODIGO_VAR',
@@ -237,7 +247,31 @@ begin
   if unqryTablaG.State = dsInsert then
     unqryTablaG.Post;
   if unqryTablaG.State = dsBrowse then
+  begin
+    // Editar el maestro puede recolocar el detalle local en la primera
+    // fila. Conservar la fila antes de editar o borrar y verificar su
+    // identidad antes de que la rejilla aplique la primera pulsación.
+    Marca := nil;
+    IdAtributo := '';
+    if not DataSet.IsEmpty then
+    begin
+      Marca := DataSet.Bookmark;
+      IdAtributo := DataSet.FieldByName(fidatb).AsString;
+    end;
     unqryTablaG.Edit;
+    if IdAtributo <> '' then
+    begin
+      if (Length(Marca) > 0) and DataSet.BookmarkValid(Marca) and
+         (DataSet.CompareBookmarks(Marca, DataSet.Bookmark) <> 0) then
+        DataSet.Bookmark := Marca;
+      if DataSet.IsEmpty or
+         (DataSet.FieldByName(fidatb).AsString <> IdAtributo) or
+         (DataSet.FieldByName(fidvar).AsString <>
+          unqryTablaG.FieldByName('CODIGO_VAR').AsString) then
+        raise EValidacionBBDD.CreateFmt(SErrorRecuperarAtributoVariacion,
+          [IdAtributo]);
+    end;
+  end;
   LeerOtrosAtributosVariacion(
     unqryTablaG.FieldByName('CODIGO_VAR').AsString, '');
 end;

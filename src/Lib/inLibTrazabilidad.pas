@@ -50,6 +50,9 @@ const
 type
   TModoTrazabilidad = (mtNinguna, mtLote, mtSerie);
   TModosTrazabilidad = TArray<TModoTrazabilidad>;
+  // FZ-ISSUE-3003. Los movimientos internos conservan su propio aviso.
+  TPoliticaFechaLote = (pflAviso, pflCaducidad, pflPreferenteCaja,
+    pflPreferenteVenta);
 
   TInterruptorTrazabilidad = (
     itNinguno,
@@ -180,6 +183,9 @@ function TipoCatalogoDeModo(AModo: TModoTrazabilidad): string;
 function ModoDeTipoCatalogo(const ATipo: string): TModoTrazabilidad;
 function DiasParaCaducar(AFechaCaducidad, AHoy: TDate): Integer;
 function EstaCaducado(AFechaCaducidad, AHoy: TDate): Boolean;
+function PoliticaFechaVenta(APreferente, AEnCaja: Boolean): TPoliticaFechaLote;
+function ErrorFechaVencida(APolitica: TPoliticaFechaLote;
+  const ALote: string): string;
 function DiasAvisoEfectivos(ADiasArticulo, ADiasParametro: Integer): Integer;
 // Caducidad tecleada que tiene sentido (entre 2000 y 2199): una fecha como
 // 09/01/1900 es un error de tecleo, no un lote caducado.
@@ -577,6 +583,29 @@ begin
     Result := MaxInt
   else
     Result := Trunc(AFechaCaducidad) - Trunc(AHoy);
+end;
+
+function PoliticaFechaVenta(APreferente, AEnCaja: Boolean): TPoliticaFechaLote;
+begin
+  Result := pflCaducidad;
+  if APreferente then
+    if AEnCaja then
+      Result := pflPreferenteCaja
+    else
+      Result := pflPreferenteVenta;
+end;
+
+function ErrorFechaVencida(APolitica: TPoliticaFechaLote;
+  const ALote: string): string;
+begin
+  case APolitica of
+    pflCaducidad:
+      Result := Format(SErrorCaducidadVenta, [ALote]);
+    pflPreferenteVenta:
+      Result := Format(SErrorPreferenteSoloCaja, [ALote]);
+  else
+    Result := '';
+  end;
 end;
 
 function EstaCaducado(AFechaCaducidad, AHoy: TDate): Boolean;

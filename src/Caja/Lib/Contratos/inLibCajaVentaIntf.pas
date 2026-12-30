@@ -101,8 +101,8 @@ type
   // Puerto opcional: no cambia el contrato de las lecturas históricas.
   IResolverDocumentoDevolucionCaja = interface
     ['{68D6E210-93D2-41AF-872F-CE728649097A}']
-    function ResolverDocumentoDevolucion(const ASerie, ANumero: string):
-      TDocumentoOrigenDevolucionCaja;
+    function ResolverDocumentoDevolucion(const ASerie, ANumero: string;
+      ARecogida: Boolean = False): TDocumentoOrigenDevolucionCaja;
   end;
   IRepositorioConsultasCaja = interface
     ['{16818A0B-0B01-4D6B-A8CD-9C94923930EA}']

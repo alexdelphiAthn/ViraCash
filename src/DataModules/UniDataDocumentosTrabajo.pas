@@ -51,7 +51,7 @@ type
     procedure ConfigurarSqlCabecera;
     procedure ConfigurarQueryCompartidos;
     function SqlSelectLineas: string;
-    procedure CompletarOrigenLineaManual(Datos: TDataSet);
+    procedure ActualizarOrigenLinea(Datos: TDataSet);
     procedure ExpandirEtiquetasPorCantidadDoc(ADmArt: TObject;
                                               AIdDtr: Int64;
                                               const AAlmacenesCsv: string);
@@ -80,7 +80,8 @@ type
     procedure ReposicionarAlta;
     function PuedeEditarDocumentoActual: Boolean;
     function PuedeEnviarDocumentoActual: Boolean;
-    procedure RevisarCantidadesEnvio(out ANegativa, ASuperaStock: Boolean);
+    procedure RevisarCantidadesEnvio(out ANegativa, ASuperaStock,
+      ASinAlmacen: Boolean; AAlmacenUnico: Boolean = False);
     function PuedeArchivarDocumentoActual: Boolean;
     // ENVIADO o ARCHIVADO -> CREADO: el documento vuelve a ser editable
     // y enviable para reutilizarlo.
@@ -116,7 +117,7 @@ uses
   inLibLineaSku,
   System.Generics.Collections, System.Variants,
   UniDataArticulos, inLibDocumentosTrabajoEstados,
-  inLibMsgArticulos, inLibMsgVentas, inLibErroresBBDD;
+  inLibMsgArticulos, inLibMsgComun, inLibMsgVentas, inLibErroresBBDD;
 
 {$R *.dfm}
 
@@ -978,9 +979,11 @@ begin
 end;
 
 procedure TdmDocumentosTrabajo.RevisarCantidadesEnvio(
-  out ANegativa, ASuperaStock: Boolean);
+  out ANegativa, ASuperaStock, ASinAlmacen: Boolean;
+  AAlmacenUnico: Boolean);
 var
   Consulta: TUniQuery;
+  Primero, Ultimo: string;
 begin
   Consulta := TUniQuery.Create(nil);
   try
@@ -988,13 +991,25 @@ begin
     Consulta.SQL.Text :=
       'SELECT MIN(CANTIDAD_DTL) < 0 AS NEGATIVA, ' +
       'MAX(CANTIDAD_DTL > 0 AND CANTIDAD_DTL > CANTIDAD_STOCK_DTL) ' +
-      'AS SUPERA FROM fza_documentos_trabajo_lineas ' +
+      'AS SUPERA, MAX(TRIM(COALESCE(CODIGO_ALM_DTL, '''')) = '''') ' +
+      'AS SIN_ALMACEN, MIN(TRIM(CODIGO_ALM_DTL)) AS PRIMERO, ' +
+      'MAX(TRIM(CODIGO_ALM_DTL)) AS ULTIMO ' +
+      'FROM fza_documentos_trabajo_lineas ' +
       'WHERE ID_DTR_DTL = :DOC';
     Consulta.ParamByName('DOC').AsLargeInt :=
       unqryTablaG.FieldByName('ID_DTR').AsLargeInt;
     Consulta.Open;
     ANegativa := Consulta.FieldByName('NEGATIVA').AsInteger = 1;
     ASuperaStock := Consulta.FieldByName('SUPERA').AsInteger = 1;
+    ASinAlmacen := Consulta.FieldByName('SIN_ALMACEN').AsInteger = 1;
+    if AAlmacenUnico and not ASinAlmacen then
+    begin
+      Primero := Consulta.FieldByName('PRIMERO').AsString;
+      Ultimo := Consulta.FieldByName('ULTIMO').AsString;
+      if not SameText(Primero, Ultimo) then
+        raise EValidacionBBDD.CreateFmt(SErrorAlmacenesDistintosDTR,
+          [Primero, Ultimo]);
+    end;
   finally
     Consulta.Free;
   end;
@@ -1417,7 +1432,7 @@ begin
   end;
 end;
 
-procedure TdmDocumentosTrabajo.CompletarOrigenLineaManual(Datos: TDataSet);
+procedure TdmDocumentosTrabajo.ActualizarOrigenLinea(Datos: TDataSet);
 var
   Consulta: TUniQuery;
   Almacen, AlmacenDocumento, Lote, Sku: string;
@@ -1443,10 +1458,12 @@ begin
         ' WHERE ID_DTR_DTL = :DOC AND ID_DTL <> :LINEA ' +
         ' AND CODIGO_UNIDAD_DTL = :SKU AND LOTE_DTL = :LOTE ' +
         ' AND COALESCE(NULLIF(CODIGO_ALM_DTL, ''''), :ALM_DOC) = :ALM) ' +
-        ' AS EXISTE, (SELECT COALESCE(SUM(CANTIDAD_STK), 0) ' +
+        ' AS EXISTE, S.STOCK, S.PARTIDAS, S.CADUCIDAD FROM ' +
+        '(SELECT COALESCE(SUM(CANTIDAD_STK), 0) AS STOCK, ' +
+        'COUNT(*) AS PARTIDAS, MAX(FECHA_CADUCIDAD_STK) AS CADUCIDAD ' +
         ' FROM fza_articulos_stockactual WHERE CODIGO_ALM_STK = :ALM ' +
         ' AND CODIGO_UNIDAD_STK = :SKU ' +
-        ' AND (:LOTE = '''' OR LOTE_STK = :LOTE)) AS STOCK';
+        ' AND (:LOTE = '''' OR LOTE_STK = :LOTE)) S';
       Consulta.ParamByName('DOC').AsLargeInt :=
         Datos.FieldByName('ID_DTR_DTL').AsLargeInt;
       Consulta.ParamByName('LINEA').AsLargeInt :=
@@ -1459,6 +1476,18 @@ begin
       if Consulta.FieldByName('EXISTE').AsInteger <> 0 then
         raise EValidacionBBDD.CreateFmt(SErrorSkuYaEnOrigenDTR,
           [Sku, Almacen]);
+      // FZ-ISSUE-3000. No reasignar una partida de otra tienda.
+      // Se valida su identidad, no que haya saldo suficiente.
+      if (Datos.State = dsEdit) and (Lote <> '') and
+         not SameText(Almacen, Trim(VarToStr(
+           Datos.FieldByName('CODIGO_ALM_DTL').OldValue))) then
+      begin
+        if Consulta.FieldByName('PARTIDAS').AsInteger = 0 then
+          raise EValidacionBBDD.CreateFmt(SErrorLoteAlmacenDTR,
+            [Lote, Almacen]);
+        Datos.FieldByName('FECHA_CADUCIDAD_DTL').Value :=
+          Consulta.FieldByName('CADUCIDAD').Value;
+      end;
       Datos.FieldByName('CODIGO_ALM_DTL').AsString := Almacen;
       Datos.FieldByName('CANTIDAD_STOCK_DTL').AsFloat :=
         Consulta.FieldByName('STOCK').AsFloat;
@@ -1494,8 +1523,16 @@ begin
   end;
   if DataSet.FieldByName('CANTIDAD_DTL').AsFloat < 0 then
     raise EValidacionBBDD.Create(SErrorCantidadNegativaDTR);
-  if SameText(DataSet.FieldByName('ORIGEN_DTL').AsString, 'MANUAL') then
-    CompletarOrigenLineaManual(DataSet);
+  // FZ-ISSUE-2996. Solo el alta manual toma el almacén de cabecera.
+  if (DataSet.State = dsEdit) and not FDesempaquetandoAtributos and
+     (Trim(DataSet.FieldByName('CODIGO_ALM_DTL').AsString) = '') then
+    raise EValidacionBBDD.Create(SErrorAlmacenLineaVacio);
+  // FZ-ISSUE-2998. También se modifica el origen de las líneas
+  // cargadas con filtros o traídas de otros documentos.
+  if not FDesempaquetandoAtributos and
+     ((DataSet.State = dsEdit) or
+      SameText(DataSet.FieldByName('ORIGEN_DTL').AsString, 'MANUAL')) then
+    ActualizarOrigenLinea(DataSet);
   if DataSet.FieldByName('INSTANTE_STOCK_DTL').IsNull then
   begin
     DataSet.FieldByName('INSTANTE_STOCK_DTL').AsDateTime := Now;

@@ -16,6 +16,9 @@ interface
 uses
   Uni, inLibInformeMultiFiltroPersistenciaIntf;
 
+function CriterioFiltroInformeIA(AConexion: TUniConnection;
+  const ACampo: string; AMovimientos, AConTallas, ASinTallas: Boolean): string;
+
 function CrearRepositorioInformeMultiFiltroUniDAC(
   AConexion: TUniConnection;
   const AEmpresaAlmacenes: string = '';
@@ -24,7 +27,8 @@ function CrearRepositorioInformeMultiFiltroUniDAC(
 implementation
 
 uses
-  System.SysUtils, UniDataProveedoresTexto;
+  System.SysUtils, System.StrUtils, System.RegularExpressions,
+  UniDataProveedoresTexto;
 
 const
   SQL_ALMACENES =
@@ -241,6 +245,134 @@ begin
   finally
     FreeAndNil(oConsulta);
   end;
+end;
+
+// Se comprueban las condiciones del filtro, no la mera existencia del
+// campo en la consulta. Nunca se devuelve el cuerpo SQL al asistente.
+function CriterioInstalado(const ATexto, ACampo: string;
+  AMovimientos: Boolean): string;
+var
+  SQL, Alias, Condicion: string;
+  Coincide: Boolean;
+begin
+  Result := '';
+  SQL := TRegEx.Replace(UpperCase(ATexto), '[\s`]+', '');
+  if ACampo = 'familia' then
+  begin
+    if SQL.Contains('ORA.CODIGO_FAM_ARTIN(SELECTCODIGO_FAMFROMTMP_') and
+      SQL.Contains('FIND_IN_SET(CODIGO_FAM_FAM,P_FAMILIAS)') then
+      Result := 'El filtro compara la familia de la ficha del artículo ' +
+        'con las familias seleccionadas en el árbol.';
+  end
+  else if ACampo = 'proveedor' then
+  begin
+    if SQL.Contains('FIND_IN_SET(AP.CODIGO_PRV_AP,P_PROVEEDORES)') and
+      SQL.Contains('FIND_IN_SET(LFA.CODIGO_PRV_LOT,P_PROVEEDORES)') then
+      Result := 'La preselección acepta proveedores asociados al ' +
+        'artículo y también el proveedor del lote. No equivale a ' +
+        'filtrar únicamente por el proveedor principal.';
+  end
+  else if ACampo = 'temporada' then
+  begin
+    Alias := 'TP';
+    if AMovimientos then
+      Alias := 'TA';
+    Condicion := 'WHERE' + Alias + '.CODIGO_ART_ART=A.CODIGO_ART_ART' +
+      'AND' + Alias + '.CODIGO_PROP_ARTPROP=''TEMPORADA''' +
+      'ANDFIND_IN_SET(COALESCE(' + Alias + 'V.PV,' + Alias +
+      '.VALOR_LIBRE_ARTPROP),P_TEMPORADAS)';
+    Coincide := SQL.Contains('FROMFZA_ARTICULOS_PROPIEDADES' + Alias) and
+      SQL.Contains(Condicion) and not SQL.Contains('TEMPORADA_LOT');
+    if AMovimientos then
+    begin
+      if Coincide and
+        (TRegEx.Matches(SQL, 'P_TEMPORADAS').Count = 6) and
+        SQL.Contains('ORV_POR_COLOREXISTS(') and
+        SQL.Contains('ORNOTV_POR_COLORFIND_IN_SET(COALESCE(' +
+          'TMP.TEMPORADA,''''),P_TEMPORADAS)') and
+        SQL.Contains('TPC.CODIGO_UNIDAD_ARTPROP=UNIDAD.CODIGO_UNIDAD_COLOR')
+        and SQL.Contains('TPA.CODIGO_UNIDAD_ARTPROP=''''') and
+        SQL.Contains('COALESCE(MAX(NULLIF(COALESCE(TPCV.PV,') and
+        SQL.Contains('MAX(NULLIF(COALESCE(TPAV.PV,') then
+        Result := 'Filtra por la propiedad Temporada del artículo. ' +
+          'Al desglosar por color o copa usa primero la del color ' +
+          'y, si falta, la general del artículo.';
+    end
+    else if Coincide and (TRegEx.Matches(SQL, 'P_TEMPORADAS').Count = 4)
+      and SQL.Contains('VI_ARTICULOS_PROPIEDADES_EFECTIVAS') then
+      Result := 'El filtro selecciona artículos por la propiedad ' +
+        'Temporada de su ficha. La agrupación usa las propiedades ' +
+        'efectivas de las variantes.';
+  end;
+end;
+
+function CriterioFiltroInformeIA(AConexion: TUniConnection;
+  const ACampo: string; AMovimientos, AConTallas, ASinTallas: Boolean): string;
+const
+  RUTINAS: array[0..2] of string = ('PRC_GET_MOV_VENTAS_ART',
+    'PRC_GET_BALANCE_ALMACEN_TALLAS', 'PRC_GET_BALANCE_ALMACEN_SIN_TALLAS');
+  TITULOS: array[0..2] of string = ('Movimientos de ventas (Margen2)',
+    'Balance con tallas', 'Balance sin tallas');
+var
+  Q: TUniQuery;
+  I: Integer;
+  Texto, Criterio, Examinados: string;
+  Permitido: array[0..2] of Boolean;
+  Comprobados: Integer;
+begin
+  if not MatchStr(ACampo, ['temporada', 'proveedor', 'familia']) then
+    raise EArgumentException.Create('Elige temporada, proveedor o familia.');
+  Permitido[0] := AMovimientos;
+  Permitido[1] := AConTallas;
+  Permitido[2] := ASinTallas;
+  Comprobados := 0;
+  Examinados := '';
+  Texto := '';
+  Q := TUniQuery.Create(nil);
+  try
+    Q.Connection := AConexion;
+    Q.ReadOnly := True;
+    Q.SQL.Text := 'SELECT ROUTINE_DEFINITION FROM information_schema.' +
+      'ROUTINES WHERE ROUTINE_SCHEMA=DATABASE() AND ' +
+      'ROUTINE_TYPE=''PROCEDURE'' AND ROUTINE_NAME=:nombre';
+    for I := Low(RUTINAS) to High(RUTINAS) do
+      if Permitido[I] then
+      begin
+        Q.Close;
+        Q.ParamByName('nombre').AsString := RUTINAS[I];
+        Q.Open;
+        Criterio := '';
+        if not Q.Eof then
+          Criterio := CriterioInstalado(Q.Fields[0].AsString, ACampo, I = 0);
+        if Criterio = '' then
+          Criterio := 'No he podido verificar este filtro en esta versión.'
+        else
+        begin
+          Inc(Comprobados);
+          if Examinados <> '' then
+            Examinados := Examinados + ', ';
+          Examinados := Examinados + TITULOS[I];
+        end;
+        Texto := Texto + sLineBreak + TITULOS[I] + ' · ' + Criterio;
+      end;
+  finally
+    Q.Free;
+  end;
+  if Comprobados = 0 then
+    Result := 'No se pudo verificar el criterio en los informes disponibles.'
+  else if ACampo = 'temporada' then
+    Result := 'En modo Yeti, el filtro usa la temporada registrada en ' +
+      'el artículo. No toma la del lote de reposición ni busca la primera ' +
+      'compra.' + sLineBreak + Texto + sLineBreak + sLineBreak +
+      'Por ejemplo, si la ficha mantiene verano 2025 y solo el lote ' +
+      'indica verano 2026, filtrar por verano 2026 no selecciona esa ' +
+      'reposición por sí sola.'
+  else
+    Result := 'Filtro de ' + ACampo + ' comprobado en ViraCash.' +
+      sLineBreak + Texto;
+  if Examinados <> '' then
+    Result := Result + sLineBreak + sLineBreak +
+      'Verificado en los procedimientos instalados de ' + Examinados + '.';
 end;
 
 function CrearRepositorioInformeMultiFiltroUniDAC(

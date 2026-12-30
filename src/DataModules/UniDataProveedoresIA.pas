@@ -31,12 +31,22 @@ function RankingCompraIA(const AConexiones: IServicioConexiones;
 function CompararProveedoresIA(const AConexiones: IServicioConexiones;
   const AFiltro: TFiltroProveedoresIA; out ADetalle: string): string;
 
+function TotalesTpvIA(const AConexiones: IServicioConexiones;
+  const AEmpresa, AAlmacen, ACaja: string; ADesde, AHasta: TDateTime;
+  AExcel: Boolean; out AJson: string): string;
 function ConsultarSqlIA(const AConexiones: IServicioConexiones;
   const AFiltro: TFiltroProveedoresIA; const ASql: string;
-  APedidos, AVentas, AFamilias: Boolean; out AJson: string): string;
+  APedidos, AVentas, AFamilias: Boolean; out AJson: string;
+  APagos: Boolean = False): string;
+function CompararTemporadasIA(const AConexiones: IServicioConexiones;
+  const AFiltro: TFiltroProveedoresIA; const ATemporada, AReferencia: string;
+  out AJson: string): string;
 function Margen2TemporadaIA(const AConexiones: IServicioConexiones;
   const AFiltro: TFiltroProveedoresIA; const ATemporada, AActual: string;
   out AJson: string): string;
+function RankingVentasIA(const AConexiones: IServicioConexiones;
+  const AFiltro: TFiltroProveedoresIA; const AAgrupacion: string;
+  ADesde, AHasta: TDateTime; out AJson: string): string;
 function SqlMasVendidosIA(AHistorico: Boolean; ACantidad: Integer): string;
 function MasVendidosIA(const AConexiones: IServicioConexiones;
   const AFiltro: TFiltroProveedoresIA; AHistorico: Boolean;
@@ -52,8 +62,9 @@ implementation
 
 uses
   System.Classes, System.Generics.Collections, System.RegularExpressions,
-  System.JSON, inLibValoresAutomaticos,
+  System.JSON, System.DateUtils, inLibValoresAutomaticos,
   Data.DB, Uni, UniDataConsultaIA,
+  inLibComprasImpuestos, UniDataImpuestosRepositorio,
   inLibInformeMultiFiltroPersistenciaIntf,
   inLibInformeMovimientosVentasArticuloPersistenciaIntf,
   UniDataInformeMovimientosVentasArticuloRepositorio,
@@ -114,12 +125,15 @@ begin
         Result := Result + ',';
       Result := Result + Opcion.Codigo;
     end;
-    AAmbito := Format('%d empresas y %d almacenes activos autorizados',
-      [Empresas.Count, Length(Opciones)]);
     if Empresas.Count = 1 then
-      AAmbito := AAmbito + ' (empresa ' + Empresas[0] + ')';
-    if AFiltro.Almacen <> '' then
-      AAmbito := AAmbito + ' (solo almacén ' + AFiltro.Almacen + ')';
+      AAmbito := 'Empresa ' + Empresas[0]
+    else
+      AAmbito := Format('%d empresas', [Empresas.Count]);
+    if Length(Opciones) = 1 then
+      AAmbito := AAmbito + ' · Almacén ' + Opciones[0].Codigo
+    else
+      AAmbito := AAmbito + Format(' · %d almacenes activos autorizados',
+        [Length(Opciones)]);
   finally
     Empresas.Free;
   end;
@@ -525,6 +539,339 @@ begin
   end;
 end;
 
+function TablaRankingIA(ADatos: TDataSet; const ANiveles: TNivelesRankingIA;
+  const APeriodo, AImpuestos: string; out AJson: string): string;
+const
+  MaxFilas = 20000;
+var
+  Tabla: TJSONObject;
+  Filas, Fila: TJSONArray;
+  Anterior1, Anterior2, Codigo1, Codigo2, Nombre1, Nombre2, Articulo: string;
+  Grupos: Integer;
+  Unidades, Importe, TotalUds, TotalVentas: Currency;
+
+  function Etiqueta(const ACampo, ANombre: string): string;
+  begin
+    Result := Trim(ADatos.FieldByName(ACampo).AsString);
+    if Result.StartsWith(ANombre + ': ') then
+      Delete(Result, 1, Length(ANombre) + 2);
+    if Result = '' then
+      Result := '(sin ' + LowerCase(ANombre) + ')';
+  end;
+
+begin
+  Result := ANiveles.Titulo + ' · ' + APeriodo;
+  Grupos := 0;
+  TotalUds := 0;
+  TotalVentas := 0;
+  Tabla := TJSONObject.Create;
+  try
+    Tabla.AddPair('alcance', APeriodo);
+    Tabla.AddPair('columnas', TJSONArray.Create
+      .Add('Código ' + LowerCase(ANiveles.Nombre1)).Add(ANiveles.Nombre1)
+      .Add('Código ' + LowerCase(ANiveles.Nombre2)).Add(ANiveles.Nombre2)
+      .Add('Artículo').Add('Descripción').Add('Unidades netas')
+      .Add('Ventas ' + AImpuestos));
+    Filas := TJSONArray.Create;
+    Tabla.AddPair('filas', Filas);
+    // El procedimiento ya ordena cada nivel y consolida por artículo.
+    ADatos.First;
+    while not ADatos.Eof and (Filas.Count < MaxFilas) do
+    begin
+      Codigo1 := Trim(ADatos.FieldByName('GRUPO1_COD').AsString);
+      Codigo2 := Trim(ADatos.FieldByName('GRUPO2_COD').AsString);
+      Nombre1 := Etiqueta('GRUPO1_ETIQ', ANiveles.Nombre1);
+      Nombre2 := Etiqueta('GRUPO2_ETIQ', ANiveles.Nombre2);
+      Articulo := Trim(ADatos.FieldByName('CODIGO_ART_ART').AsString);
+      Unidades := ADatos.FieldByName('UDS_VENTA').AsCurrency;
+      Importe := ADatos.FieldByName('IMP_VENTA').AsCurrency;
+      TotalUds := TotalUds + Unidades;
+      TotalVentas := TotalVentas + Importe;
+      if (Grupos = 0) or (Anterior1 <> Codigo1) or (Anterior2 <> Codigo2) then
+      begin
+        Inc(Grupos);
+        Anterior1 := Codigo1;
+        Anterior2 := Codigo2;
+        if Grupos <= 10 then
+          Result := Result + sLineBreak + Nombre1 + ' · ' + Nombre2 +
+            ' · ART/' + Articulo + ' · ' + CurrToStr(Unidades) + ' uds.';
+      end;
+      Fila := TJSONArray.Create;
+      Filas.AddElement(Fila);
+      Fila.Add(Codigo1).Add(Nombre1).Add(Codigo2).Add(Nombre2)
+        .Add(Articulo).Add(ADatos.FieldByName('DESCRIPCION_ART').AsString);
+      Fila.AddElement(TJSONNumber.Create(
+        CurrToStr(Unidades, TFormatSettings.Invariant)));
+      Fila.AddElement(TJSONNumber.Create(
+        CurrToStr(Importe, TFormatSettings.Invariant)));
+      ADatos.Next;
+    end;
+    if Filas.Count = 0 then
+      Result := Result + sLineBreak + 'Sin ventas netas en ese periodo.'
+    else
+    begin
+      if not ADatos.Eof then
+        Result := Result + sLineBreak + 'Resultado parcial. Primeras ' +
+          IntToStr(MaxFilas) + ' filas. Abre el informe para ver el resto.';
+      Result := Result + sLineBreak + Format(
+        '%d combinaciones · %d filas · %s unidades netas · %s %s',
+        [Grupos, Filas.Count, CurrToStr(TotalUds),
+         FormatFloat('#,##0.00', TotalVentas), AImpuestos]);
+      Result := Result + sLineBreak +
+        'Se muestra el primero por combinación (hasta 10 grupos).';
+      Tabla.AddPair('parcial', TJSONBool.Create(not ADatos.Eof));
+      AJson := Tabla.ToJSON;
+    end;
+  finally
+    Tabla.Free;
+  end;
+end;
+
+function RankingVentasIA(const AConexiones: IServicioConexiones;
+  const AFiltro: TFiltroProveedoresIA; const AAgrupacion: string;
+  ADesde, AHasta: TDateTime; out AJson: string): string;
+var
+  Conexion: TUniConnection;
+  C: TCriteriosInformeMovimientosVentasArticulo;
+  Datos: IResultadoInformeMovimientosVentasArticulo;
+  Ambito, Impuestos: string;
+  Niveles: TNivelesRankingIA;
+begin
+  AJson := '';
+  Niveles := TNivelesRankingIA.Desde(AAgrupacion);
+  Conexion := AConexiones.CrearConexion(nil, uctSegundoPlano);
+  try
+    C := Default(TCriteriosInformeMovimientosVentasArticulo);
+    C.Empresa := AFiltro.EmpresaSesion;
+    C.Tarifa := AFiltro.Tarifa;
+    C.FechaDesde := ADesde;
+    C.FechaHasta := AHasta;
+    C.UsarInicioCompras := True;
+    C.InicioCompras := ADesde;
+    C.Almacenes := AlmacenesPermitidos(Conexion, AFiltro, Ambito);
+    C.ConImpuestos := ObtenerRecargoComprasEmpresa(
+      CrearLecturasImpuestos(Conexion), C.Empresa) = 'S';
+    Impuestos := 'sin impuestos';
+    if C.ConImpuestos then
+      Impuestos := 'con impuestos';
+    C.Nivel1 := Niveles.Primero;
+    C.Nivel2 := Niveles.Segundo;
+    C.Nivel3 := 'ART';
+    C.SoloVentas := True;
+    C.UsarOrden := True;
+    C.Orden := omvaUnidadesVenta;
+    C.OrdenDescendente := True;
+    Datos := CrearRepositorioInformeMovimientosVentasArticuloUniDAC(
+      Conexion).Preparar(C);
+    Result := TablaRankingIA(Datos.DataSet, Niveles,
+      DateToStr(ADesde) + ' a ' + DateToStr(AHasta) + ' · ' + Ambito,
+      Impuestos, AJson);
+  finally
+    Datos := nil;
+    Conexion.Free;
+  end;
+end;
+
+type
+  TTemporadaComparada = record
+    Nombre: string;
+    Anio: Integer;
+    Corte: TDateTime;
+  end;
+
+function ClaveTemporadaIA(const ATexto: string): string;
+begin
+  Result := TRegEx.Replace(Trim(ATexto).ToUpperInvariant, '[\s/_-]+', '');
+  Result := TRegEx.Replace(Result, '^(OTOÑO|OTONO)?INVIERNO', 'INV');
+  Result := TRegEx.Replace(Result, '^(PRIMAVERA)?VERANO', 'VR');
+end;
+
+function TemporadaComparadaIA(Q: TUniQuery;
+  const ATexto: string): TTemporadaComparada;
+var
+  Clave, Nombre: string;
+  Coincidencias: Integer;
+  Anios: TMatchCollection;
+begin
+  Result := Default(TTemporadaComparada);
+  Clave := ClaveTemporadaIA(ATexto);
+  Coincidencias := 0;
+  Q.First;
+  while not Q.Eof do
+  begin
+    Nombre := Trim(Q.FieldByName('PV').AsString);
+    if (Q.FieldByName('ID_PV_ARTPROP').AsString = Trim(ATexto)) or
+      (ClaveTemporadaIA(Nombre) = Clave) then
+    begin
+      Inc(Coincidencias);
+      Result.Nombre := Nombre;
+    end;
+    Q.Next;
+  end;
+  if (Coincidencias <> 1) or (Clave = '') or Result.Nombre.Contains(',') then
+    raise EArgumentException.Create('No hay una coincidencia única para «' +
+      ATexto + '». Consulta las temporadas e indica el código.');
+  Anios := TRegEx.Matches(Result.Nombre, '(?<!\d)(19|20)\d{2}(?!\d)');
+  if Anios.Count <> 1 then
+    raise EArgumentException.Create('La temporada «' + Result.Nombre +
+      '» no indica un año único para comparar al mismo día.');
+  Result.Anio := StrToInt(Anios[0].Value);
+end;
+
+function DatosTemporadaIA(Conexion: TUniConnection;
+  C: TCriteriosInformeMovimientosVentasArticulo;
+  const T: TTemporadaComparada): TJSONObject;
+type
+  TCompras = record
+    Uds, Importe: Double;
+  end;
+var
+  Posteriores: TDictionary<string, TCompras>;
+  Compras: TCompras;
+  Q: TUniQuery;
+  Codigo, Nombre: string;
+  Fila, Filas: TJSONArray;
+
+  procedure Consultar(AInicio: TDateTime);
+  var
+    Datos: IResultadoInformeMovimientosVentasArticulo;
+  begin
+    C.InicioCompras := AInicio;
+    Datos := CrearRepositorioInformeMovimientosVentasArticuloUniDAC(
+      Conexion).Preparar(C);
+    Datos.DataSet.Last;
+    Datos := nil;
+    Q.Open;
+  end;
+
+  procedure Numero(AValor: Double);
+  begin
+    Fila.AddElement(TJSONNumber.Create(
+      FormatFloat('0.######', AValor, TFormatSettings.Invariant)));
+  end;
+
+begin
+  C.Temporadas := T.Nombre;
+  C.FechaHasta := T.Corte;
+  Q := TUniQuery.Create(Conexion);
+  Q.Connection := Conexion;
+  Q.ReadOnly := True;
+  Q.SQL.Text := 'SELECT GRUPO1_COD, MIN(GRUPO1_ETIQ), SUM(UNI_ENT_TOT), ' +
+    'SUM(IMP_ENT_TOT), SUM(UDS_VENTA), SUM(IMP_VENTA_REGIMEN), ' +
+    'SUM(IMP_COSTE), SUM(BENEFICIO) FROM tmp_mva_resultado ' +
+    'GROUP BY GRUPO1_COD ORDER BY GRUPO1_COD';
+  Posteriores := TDictionary<string, TCompras>.Create;
+  try
+    // FechaHasta limita ventas. InicioCompras solo fija el límite inferior
+    // de entradas. Restamos las posteriores con los mismos filtros y lotes.
+    Consultar(T.Corte + 1);
+    while not Q.Eof do
+    begin
+      Compras.Uds := Q.Fields[2].AsFloat;
+      Compras.Importe := Q.Fields[3].AsFloat;
+      Posteriores.Add(Trim(Q.Fields[0].AsString), Compras);
+      Q.Next;
+    end;
+    Q.Close;
+    Consultar(C.FechaDesde);
+    Filas := TJSONArray.Create;
+    try
+      while not Q.Eof do
+      begin
+        Codigo := Trim(Q.Fields[0].AsString);
+        if not Posteriores.TryGetValue(Codigo, Compras) then
+          Compras := Default(TCompras);
+        Compras.Uds := Q.Fields[2].AsFloat - Compras.Uds;
+        Compras.Importe := Q.Fields[3].AsFloat - Compras.Importe;
+        if Abs(Compras.Uds) + Abs(Compras.Importe) +
+          Abs(Q.Fields[4].AsFloat) + Abs(Q.Fields[5].AsFloat) > 0.0000005 then
+        begin
+          Nombre := Trim(Q.Fields[1].AsString);
+          if Nombre.StartsWith('Proveedor: ') then
+            Delete(Nombre, 1, Length('Proveedor: '));
+          Fila := TJSONArray.Create;
+          Filas.AddElement(Fila);
+          Fila.Add(Codigo).Add(Nombre);
+          Numero(Compras.Uds);
+          Numero(Compras.Importe);
+          for var I := 4 to 7 do
+            Numero(Q.Fields[I].AsFloat);
+        end;
+        Q.Next;
+      end;
+      Result := TJSONObject.Create.AddPair('nombre', T.Nombre)
+        .AddPair('corte', FormatDateTime('dd/mm/yyyy', T.Corte))
+        .AddPair('filas', Filas);
+      Filas := nil;
+    finally
+      Filas.Free;
+    end;
+  finally
+    Posteriores.Free;
+    Q.Free;
+  end;
+end;
+
+function CompararTemporadasIA(const AConexiones: IServicioConexiones;
+  const AFiltro: TFiltroProveedoresIA; const ATemporada, AReferencia: string;
+  out AJson: string): string;
+var
+  Conexion: TUniConnection;
+  Q: TUniQuery;
+  C: TCriteriosInformeMovimientosVentasArticulo;
+  A, B: TTemporadaComparada;
+  Ambito: string;
+  Tabla: TJSONObject;
+begin
+  AJson := '';
+  if not AFiltro.VerCostes then
+    raise EArgumentException.Create('Necesitas permiso para ver costes.');
+  Conexion := AConexiones.CrearConexion(nil, uctSegundoPlano);
+  try
+    Q := TUniQuery.Create(Conexion);
+    Q.Connection := Conexion;
+    Q.ReadOnly := True;
+    Q.SQL.Text := 'SELECT PV, ID_PV_ARTPROP FROM fza_propiedades_valores ' +
+      'WHERE ID_PROP_PV = ''TEMPORADA'' AND IFNULL(ESACTIVO_PV,''S'') = ''S''';
+    Q.Open;
+    A := TemporadaComparadaIA(Q, ATemporada);
+    B := TemporadaComparadaIA(Q, AReferencia);
+    Q.Close;
+    if SameText(A.Nombre, B.Nombre) then
+      raise EArgumentException.Create('Elige dos temporadas distintas.');
+    if (A.Anio > YearOf(AFiltro.Hoy)) or (B.Anio > YearOf(AFiltro.Hoy)) then
+      raise EArgumentException.Create('La temporada aún no ha comenzado.');
+    A.Corte := IncYear(AFiltro.Hoy, A.Anio - YearOf(AFiltro.Hoy));
+    B.Corte := IncYear(AFiltro.Hoy, B.Anio - YearOf(AFiltro.Hoy));
+    if DayOf(A.Corte) <> DayOf(B.Corte) then
+    begin
+      A.Corte := EncodeDate(A.Anio, 2, 28);
+      B.Corte := EncodeDate(B.Anio, 2, 28);
+    end;
+    C := Default(TCriteriosInformeMovimientosVentasArticulo);
+    C.FechaDesde := EncodeDate(1900, 1, 1);
+    C.UsarInicioCompras := True;
+    C.Almacenes := AlmacenesPermitidos(Conexion, AFiltro, Ambito);
+    C.Empresa := AFiltro.EmpresaSesion;
+    C.Tarifa := AFiltro.Tarifa;
+    C.VerCostes := True;
+    C.Nivel1 := 'PRV';
+    C.Nivel2 := 'ART';
+    Tabla := TJSONObject.Create;
+    try
+      Tabla.AddPair('alcance', Ambito);
+      Tabla.AddPair('temporada', DatosTemporadaIA(Conexion, C, A));
+      Tabla.AddPair('referencia', DatosTemporadaIA(Conexion, C, B));
+      AJson := Tabla.ToJSON;
+      Result := 'Comparativa de temporadas · ' + Ambito;
+    finally
+      Tabla.Free;
+    end;
+  finally
+    Conexion.Free;
+  end;
+end;
+
 function Margen2TemporadaIA(const AConexiones: IServicioConexiones;
   const AFiltro: TFiltroProveedoresIA; const ATemporada, AActual: string;
   out AJson: string): string;
@@ -824,9 +1171,171 @@ begin
   end;
 end;
 
+// Una fila por día, ubicación, tipo y forma de pago. No se copian
+// referencias bancarias, clientes ni observaciones al motor del chat.
+function ConsultarCobros(AConexion: TUniConnection; const AEmpresa,
+  AAlmacenes, ACaja: string; ADesde, AHasta: TDateTime): TUniQuery;
+begin
+  Result := TUniQuery.Create(nil);
+  try
+    Result.Connection := AConexion;
+    Result.ReadOnly := True;
+    Result.SQL.Text :=
+      'SELECT CODIGO_EMP_PAGO empresa, CODIGO_ALM_PAGO almacen, ' +
+      'CODIGO_CAJA_PAGO caja, DATE(FECHA_PAGO) fecha, ' +
+      'TIPO_OPERACION_PAGO tipo, CODIGO_FP_CFP forma, ' +
+      'MAX(DESCRIPCION_FP_PAGO) nombre, COUNT(*) pagos, ' +
+      'SUM(IMPORTE_ENTREGADO_PAGO) entregado, ' +
+      'SUM(IMPORTE_CAMBIO_PAGO) cambio, ' +
+      'SUM(IMPORTE_ENTREGADO_PAGO-IMPORTE_CAMBIO_PAGO) neto ' +
+      'FROM vi_caja_pagos WHERE TIPO_OPERACION_PAGO IN (''VE'',''DV'') ' +
+      'AND FECHA_PAGO >= :desde AND FECHA_PAGO < :hasta ' +
+      'AND FIND_IN_SET(CODIGO_ALM_PAGO, :almacenes) > 0 ';
+    if AEmpresa <> '' then
+      Result.SQL.Add('AND CODIGO_EMP_PAGO = :empresa');
+    if ACaja <> '' then
+      Result.SQL.Add('AND CODIGO_CAJA_PAGO = :caja');
+    Result.SQL.Add('GROUP BY CODIGO_EMP_PAGO, CODIGO_ALM_PAGO, ' +
+      'CODIGO_CAJA_PAGO, DATE(FECHA_PAGO), TIPO_OPERACION_PAGO, ' +
+      'CODIGO_FP_CFP ORDER BY forma, fecha, tipo');
+    if AEmpresa <> '' then
+      Result.ParamByName('empresa').AsString := AEmpresa;
+    if ACaja <> '' then
+      Result.ParamByName('caja').AsString := ACaja;
+    Result.ParamByName('almacenes').AsString := AAlmacenes;
+    Result.ParamByName('desde').AsDateTime := ADesde;
+    Result.ParamByName('hasta').AsDateTime := AHasta;
+    Result.Open;
+  except
+    Result.Free;
+    raise;
+  end;
+end;
+
+procedure LeerCobrosIA(AConexion: TUniConnection;
+  const AFiltro: TFiltroProveedoresIA; const AAlmacenes: string;
+  ASql: TConsultaIA);
+var
+  Q: TUniQuery;
+begin
+  Q := ConsultarCobros(AConexion, AFiltro.Empresa, AAlmacenes, '',
+    EncodeDate(1900, 1, 1), AFiltro.Hoy + 1);
+  try
+    while not Q.Eof do
+    begin
+      ASql.Agregar(fiPagosTpv, [Q.Fields[0].AsString,
+        Q.Fields[1].AsString, Q.Fields[2].AsString,
+        FormatDateTime('yyyy-mm-dd', Q.Fields[3].AsDateTime),
+        Q.Fields[4].AsString, Q.Fields[5].AsString, Q.Fields[6].AsString],
+        [Q.Fields[7].AsInteger, Q.Fields[8].AsCurrency,
+        Q.Fields[9].AsCurrency, Q.Fields[10].AsCurrency]);
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TotalesTpvIA(const AConexiones: IServicioConexiones;
+  const AEmpresa, AAlmacen, ACaja: string; ADesde, AHasta: TDateTime;
+  AExcel: Boolean; out AJson: string): string;
+var
+  Conexion: TUniConnection;
+  Q: TUniQuery;
+  Libro: TJSONObject;
+  Filas, Totales: TJSONArray;
+  Alcance, Forma, Nombre: string;
+  Entregado, Cambio, Neto, Total: Currency;
+  Pagos: Integer;
+  Formato: TFormatSettings;
+begin
+  AJson := '';
+  if (AEmpresa = '') or (AAlmacen = '') or (ACaja = '') or
+    (Pos(',', AAlmacen) > 0) or (AHasta <= ADesde) then
+    raise EArgumentException.Create('Revisa la caja activa y el periodo.');
+  Formato := TFormatSettings.Create('es-ES');
+  Alcance := Format('Empresa %s · %s · caja %s · %s a %s',
+    [AEmpresa, AAlmacen, ACaja, FormatDateTime('dd/mm/yyyy', ADesde),
+    FormatDateTime('dd/mm/yyyy', AHasta - 1)]);
+  Result := Alcance + sLineBreak;
+  Total := 0;
+  Conexion := AConexiones.CrearConexion(nil, uctSegundoPlano);
+  try
+    Q := ConsultarCobros(Conexion, AEmpresa, AAlmacen, ACaja,
+      ADesde, AHasta);
+    try
+      Libro := TJSONObject.Create;
+      try
+        Totales := TJSONArray.Create;
+        Libro.AddPair('totales', Totales);
+        Filas := TJSONArray.Create;
+        Libro.AddPair('dias', Filas);
+        if Q.Eof then
+          Result := Result + 'Sin cobros de ventas ni devoluciones.'
+        else
+          Result := Result + 'Cobros netos de ventas y devoluciones TPV';
+        while not Q.Eof do
+        begin
+          Forma := Q.Fields[5].AsString;
+          Nombre := Trim(Q.Fields[6].AsString);
+          if Nombre = '' then
+            Nombre := Forma;
+          Entregado := 0;
+          Cambio := 0;
+          Neto := 0;
+          Pagos := 0;
+          repeat
+            Inc(Pagos, Q.Fields[7].AsInteger);
+            Entregado := Entregado + Q.Fields[8].AsCurrency;
+            Cambio := Cambio + Q.Fields[9].AsCurrency;
+            Neto := Neto + Q.Fields[10].AsCurrency;
+            if AExcel and (Filas.Count <= 25000) then
+              Filas.Add(TJSONArray.Create
+                .Add(FormatDateTime('yyyy-mm-dd', Q.Fields[3].AsDateTime))
+                .Add(Q.Fields[4].AsString).Add(Forma).Add(Nombre)
+                .Add(Q.Fields[7].AsInteger).Add(Q.Fields[8].AsCurrency)
+                .Add(Q.Fields[9].AsCurrency).Add(Q.Fields[10].AsCurrency));
+            Q.Next;
+          until Q.Eof or (Forma <> Q.Fields[5].AsString);
+          Total := Total + Neto;
+          Totales.Add(TJSONArray.Create.Add(Forma).Add(Nombre).Add(Pagos)
+            .Add(Entregado).Add(Cambio).Add(Neto));
+          Result := Result + sLineBreak + Nombre + ' (' + Forma + ') · ' +
+            FormatFloat('#,##0.00', Neto, Formato) + ' €';
+        end;
+        if Totales.Count > 0 then
+        begin
+          Result := Result + sLineBreak + 'Total de todas las formas · ' +
+            FormatFloat('#,##0.00', Total, Formato) + ' €';
+          Libro.AddPair('alcance', Alcance);
+          if Filas.Count > 25000 then
+          begin
+            Libro.RemovePair('dias').Free;
+            Result := Result + sLineBreak +
+              'Excel solo con totales. Más de 25.000 filas diarias.';
+          end;
+          if not AExcel then
+          begin
+            Libro.RemovePair('totales').Free;
+            Libro.RemovePair('dias').Free;
+          end;
+          AJson := Libro.ToJSON;
+        end;
+      finally
+        Libro.Free;
+      end;
+    finally
+      Q.Free;
+    end;
+  finally
+    Conexion.Free;
+  end;
+end;
+
 function ConsultarSqlIA(const AConexiones: IServicioConexiones;
   const AFiltro: TFiltroProveedoresIA; const ASql: string;
-  APedidos, AVentas, AFamilias: Boolean; out AJson: string): string;
+  APedidos, AVentas, AFamilias: Boolean; out AJson: string;
+  APagos: Boolean): string;
 var
   Conexion: TUniConnection;
   Q: TConsultaIA;
@@ -835,6 +1344,8 @@ begin
   AJson := '';
   Q := TConsultaIA.Create(ASql);
   try
+    if Q.Usa(fiPagosTpv) and not APagos then
+      raise EArgumentException.Create('Sin permiso para Pagos de caja.');
     if Q.Usa(fiFamilias) and not AFamilias then
       raise EArgumentException.Create('Sin permiso para Familias.');
     if (Q.Usa(fiPedidos) or Q.Usa(fiTiendas)) and not APedidos then
@@ -844,6 +1355,8 @@ begin
     Conexion := AConexiones.CrearConexion(nil, uctSegundoPlano);
     try
       Almacenes := AlmacenesPermitidos(Conexion, AFiltro, Ambito);
+      if Q.Usa(fiPagosTpv) then
+        LeerCobrosIA(Conexion, AFiltro, Almacenes, Q);
       if Q.Usa(fiPedidos) then
         CargarPedidos(Conexion, AFiltro, Q, False);
       if Q.Usa(fiTiendas) then

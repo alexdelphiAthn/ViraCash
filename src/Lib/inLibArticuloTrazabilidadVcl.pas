@@ -20,6 +20,7 @@ interface
 
 uses
   System.Classes, Vcl.Controls, Data.DB,
+  cxImageComboBox,
   cxGroupBox, cxRadioGroup, cxCheckBox, cxLabel, cxSpinEdit, cxDBEdit,
   inLibTrazabilidad;
 
@@ -30,6 +31,7 @@ type
     FGrupo: TcxGroupBox;
     FModo: TcxDBRadioGroup;
     FCaducidad: TcxDBCheckBox;
+    FTipoFecha: TcxDBImageComboBox;
     FEtiquetaDias: TcxLabel;
     FDias: TcxDBSpinEdit;
     FEtiquetaGarantia: TcxLabel;
@@ -50,6 +52,7 @@ type
     property Grupo: TcxGroupBox read FGrupo;
     property Modo: TcxDBRadioGroup read FModo;
     property Caducidad: TcxDBCheckBox read FCaducidad;
+    property TipoFecha: TcxDBImageComboBox read FTipoFecha;
     property Dias: TcxDBSpinEdit read FDias;
     property Garantia: TcxDBSpinEdit read FGarantia;
   end;
@@ -186,6 +189,21 @@ begin
   FDias.DataBinding.DataField := 'DIAS_AVISO_CADUCIDAD_ART';
   FDias.SetBounds(FEtiquetaDias.Left + FEtiquetaDias.Width, iTop,
     FGrupo.ScaleValue(ANCHO_DIAS), FGrupo.ScaleValue(ALTO_FILA));
+  FTipoFecha := TcxDBImageComboBox.Create(Self);
+  FTipoFecha.Parent := FGrupo;
+  FTipoFecha.Properties.Items.Add;
+  FTipoFecha.Properties.Items[0].Value := 'N';
+  FTipoFecha.Properties.Items[0].Description := SCaptionFechaCaducidadVenta;
+  FTipoFecha.Properties.Items.Add;
+  FTipoFecha.Properties.Items[1].Value := 'S';
+  FTipoFecha.Properties.Items[1].Description := SCaptionFechaPreferenteVenta;
+  FTipoFecha.DataBinding.DataSource := ADatos;
+  FTipoFecha.DataBinding.DataField := 'ESCONSUMO_PREFERENTE_ART';
+  iTop := Max(FCaducidad.BoundsRect.Bottom, FDias.BoundsRect.Bottom);
+  FTipoFecha.SetBounds(FGrupo.ScaleValue(MARGEN),
+    iTop + FGrupo.ScaleValue(4), FGrupo.ClientWidth -
+    FGrupo.ScaleValue(2 * MARGEN), FGrupo.ScaleValue(ALTO_FILA));
+  FTipoFecha.Visible := FActivacion.Lotes;
   FCaducidad.Visible := FActivacion.Lotes;
   FEtiquetaDias.Visible := FActivacion.Lotes;
   FDias.Visible := FActivacion.Lotes;
@@ -200,7 +218,7 @@ var
 begin
   iTop := FCaducidad.Top;
   if FActivacion.Lotes then
-    iTop := FCaducidad.Top + FCaducidad.Height + FGrupo.ScaleValue(4);
+    iTop := FTipoFecha.BoundsRect.Bottom + FGrupo.ScaleValue(4);
   FEtiquetaGarantia := TcxLabel.Create(Self);
   FEtiquetaGarantia.Parent := FGrupo;
   FEtiquetaGarantia.Caption := SCaptionMesesGarantiaArticulo;

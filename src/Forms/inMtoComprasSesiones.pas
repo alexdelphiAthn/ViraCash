@@ -1388,7 +1388,8 @@ var
 begin
   ACodArt := '';
   ACodSku := '';
-  if Assigned(tvLineas.DataController.DataSource) then
+  if not ListaFiltradaVacia and
+     Assigned(tvLineas.DataController.DataSource) then
   begin
     ds := tvLineas.DataController.DataSource.DataSet;
     inLibFotos.LeerArtSkuDeDataSet(ds, ACodArt, ACodSku);
@@ -1540,6 +1541,8 @@ begin
   inherited;
   if Assigned(Dmm) and Dmm.HayCambiosDiferidosDocumento then
     raise EValidacionBBDD.Create(SErrorGrabarAltaSesionAntesContinuar);
+  if ListaFiltradaVacia then
+    raise EValidacionBBDD.Create(SErrorSesionCompraNoActiva);
   dlgImportarPedido.Filter := SFiltroDocumentoPdfPedidoSesionCompra;
   dlgImportarPedido.Options := dlgImportarPedido.Options +
     [ofPathMustExist, ofFileMustExist];
@@ -1699,6 +1702,7 @@ var
 begin
   FDependencias.Validar;
   inherited;
+  VincularBarraAlRegistro;
   if tdmDataModule <> nil then
   begin
     Dmm := tdmDataModule as TdmComprasSesiones;

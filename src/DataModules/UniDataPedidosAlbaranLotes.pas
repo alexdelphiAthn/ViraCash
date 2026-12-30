@@ -216,6 +216,7 @@ begin
     raise EValidacionBBDD.CreateFmt('Para servir %s, elija los lotes de trufa',
       [ALinea.Sku]);
   Parametros := Default(TParametrosSeleccionLote);
+  Parametros.PoliticaFecha := pflCaducidad;
   Parametros.CodigoSku := ALinea.Sku;
   Parametros.DescripcionArticulo := ALinea.Articulo;
   Parametros.CodigoAlmacen := ALinea.Almacen;

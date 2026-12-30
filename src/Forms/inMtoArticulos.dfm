@@ -1086,7 +1086,7 @@
                     DataBinding.FieldName = 'CODIGO_UNIDAD_ARTTAR'
                     Visible = False
                     VisibleForCustomization = False
-                    Width = 140
+                    Width = 235
                   end
                   object dbcTarifasESIMP_INCL_TARIFA: TcxGridDBColumn
                     Caption = 'Imp. Incl.'

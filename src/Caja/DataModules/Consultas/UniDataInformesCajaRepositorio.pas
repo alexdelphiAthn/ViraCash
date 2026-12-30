@@ -24,6 +24,7 @@ implementation
 
 uses
   System.SysUtils, Data.DB,
+  UniDataAlmacenesEmpresaRepositorio,
   UniDataRectificativasSql, inLibArqueoIntf,
   UniDataFaseCobroRepositorio, UniDataArqueoBitacora,
   UniDataCajaSubsanacionRepositorio, inLibMsgFacturas, inLibMsgCaja;
@@ -396,7 +397,7 @@ begin
     '   AND d.CODIGO_ALM_DEP = :ALMACEN ' +
     '   AND d.CODIGO_CAJA_DEP = :CAJA ' +
     '   AND DATE(d.FECHA_CREACION_DEP) BETWEEN :DESDE AND :HASTA ' +
-    ' ORDER BY d.FECHA_CREACION_DEP, d.ID_DEPOSITO_DEP',
+    SQL_ORDEN_DEPOSITOS,
     ASolicitud);
 end;
 

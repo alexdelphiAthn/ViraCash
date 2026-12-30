@@ -750,6 +750,7 @@ begin
     dmmAlbaranes.unqryTablaG.Connection as TUniConnection, ParametrosApp,
     sllSalida, TablaLineasLote('ALBLIN', 'fza_albaranes_lineas',
                                'SERIE_ALB_ALBLIN', 'NUMERO_ALB_ALBLIN'));
+  rDocumento.EsVenta := True;
   if Assigned(ParametrosApp) then
   begin
     rDocumento.Documento :=

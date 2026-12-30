@@ -404,7 +404,12 @@ var
     NuevoRegistro := Datos.OnNewRecord;
     AntesEditar := Datos.BeforeEdit;
     DespuesEditar := Datos.AfterEdit;
-    Datos.DisableControls;
+    // Al recuperar una edición, la rejilla y los detalles necesitan
+    // recibir tanto el cambio de fila de Locate como los nuevos valores.
+    // Si solo ven el fin de la restauración, muestran la primera fila
+    // o el valor anterior aunque la edición siga en otra línea.
+    if AEdiciones[i].Estado = dsInsert then
+      Datos.DisableControls;
     try
       Datos.BeforeInsert := nil;
       Datos.AfterInsert := nil;
@@ -451,7 +456,8 @@ var
       Datos.OnNewRecord := NuevoRegistro;
       Datos.BeforeEdit := AntesEditar;
       Datos.AfterEdit := DespuesEditar;
-      Datos.EnableControls;
+      if AEdiciones[i].Estado = dsInsert then
+        Datos.EnableControls;
     end;
   end;
 

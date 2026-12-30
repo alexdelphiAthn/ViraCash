@@ -329,7 +329,8 @@ type
     function BuscarArticuloPedidoCompra: string;
     function BuscarSkuPedidoCompra(const ACodigoArt: string): string;
     function ArticuloLineaActivaPedidoCompra: string;
-    procedure AplicarArticuloPedidoCompra(const ACodigoArt: string);
+    procedure AplicarArticuloPedidoCompra(const ACodigoArt: string;
+      APrecioFilaConDto: Double = 0);
     procedure EnfocarSkuPedidoCompra(AAbrirBusqueda: Boolean);
     procedure PresentarArticuloPedidoCompra(
       const AResultado: TResultadoAplicacionArticuloCompra);
@@ -653,7 +654,7 @@ begin
 end;
 
 procedure TfrmMtoPedidosCompra.AplicarArticuloPedidoCompra(
-  const ACodigoArt: string);
+  const ACodigoArt: string; APrecioFilaConDto: Double);
 var
   oEntrada: TEntradaAplicacionArticuloCompra;
   oResultado: TResultadoAplicacionArticuloCompra;
@@ -670,6 +671,7 @@ begin
       dmmPedidosCompra.unqryTablaG,
       tdacPedido,
       bPivoteActivo);
+    oEntrada.PrecioFilaConDto := APrecioFilaConDto;
     oResultado := FAplicacionArticuloCompra.Ejecutar(
       oEntrada,
       tdacPedido);
@@ -2339,6 +2341,7 @@ begin
       PuedeIntroducirArticuloPedidoCompra;
     CfgPV.OnElegirArticulo := BuscarArticuloPedidoCompra;
     CfgPV.OnCrearLineaSku := PivoteVentaCrearLineaSku;
+    CfgPV.OnCrearTallaConDto := AplicarArticuloPedidoCompra;
     CfgPV.AnadirLineaNoAcumula := True;
     CfgPV.AgruparSinPrecio := True;
     CfgPV.AgruparPorAlmacen := True;
