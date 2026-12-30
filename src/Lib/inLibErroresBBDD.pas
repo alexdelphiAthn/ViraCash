@@ -49,6 +49,12 @@ type
       read FConfirmacionIncierta write FConfirmacionIncierta;
   end;
 
+  // El usuario ya respondió al aviso de existencias. El lector puede
+  // descartar su operación sin cancelar otras validaciones del detalle.
+  EStockNoConfirmado = class(EAbort);
+  // El usuario rechazó el precio y el detalle ya deshizo la edición.
+  EPrecioNoConfirmado = class(EAbort);
+
   { Rechazo de negocio comunicado por SIGNAL SQLSTATE '45000'. }
   EValidacionBBDD = class(EDatabaseError);
   EDocumentoEliminadoBBDD = class(EValidacionBBDD);

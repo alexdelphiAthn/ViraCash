@@ -35,7 +35,7 @@ uses
   cxDBLabel, cxButtonEdit, System.Generics.Collections,
   cxGridBandedTableView, cxGridDBBandedTableView, UniDataAlbaranes,
   System.Actions, Vcl.ActnList,
-  inLibColumnasSkuIntf, inLibGridTallasInline, inLibLectorDocumento,
+  inLibColumnasSkuIntf, inLibGridPivoteVenta, inLibLectorDocumento,
   inLibDocumento, inLibDocumentoIntf, inLibOpcionesDocumentoIntf,
   inLibEntradaAlbaranVentaPersistenciaIntf,
   inLibVentasPantallaIntf,
@@ -364,6 +364,7 @@ type
     function LineasCancelables: TDataSet; override;
   public
     dmmAlbaranes: TdmAlbaranes;
+    function CancelarEdicionConEscape: Boolean; override;
     // El borrado lo confirma el data module con el número del albarán: sin
     // la pregunta genérica, que salía antes (FZ-ISSUE-2549).
     function ContarHijosActivos: Integer; override;
@@ -394,7 +395,7 @@ uses
   UniDataDestinoFacturaRepositorio,
   inMtoFacturasConsolidacionVcl,
   inLibUser,
-  inLibColumnasSku,
+  inLibColumnasSku, UniDataPivoteVenta,
   inLibColumnasDocumento, UniDataColumnasDocumentoRepositorio,
   inLibFormatoMonetario,
   UniDataGen,
@@ -831,19 +832,26 @@ begin
   end;
 end;
 
+function TfrmMtoAlbaranes.CancelarEdicionConEscape: Boolean;
+begin
+  Result := DescartarAltaTallasDocumento(cxgrdLineasAlbaran, FModoEntrada);
+  if not Result then
+    Result := inherited CancelarEdicionConEscape;
+end;
+
 procedure TfrmMtoAlbaranes.KeyDown(var Key: Word; Shift: TShiftState);
 begin
   ProcesarTeclaCambioModoDocumento(
     Key, Shift, pcAlbaran.ActivePage = tsLineasAlbaran,
-    FModoEntradaSel, [mcsAuto, mcsSku, mcsTallasInline],
-    tvLineasAlbaran, ConstruirModoEntrada);
+    FModoEntradaSel, [mcsAuto, mcsSku, mcsTallasHorPed],
+    tvLineasAlbaran, FModoEntrada, ConstruirModoEntrada);
   inherited;
 end;
 
 procedure TfrmMtoAlbaranes.ConstruirModoEntrada;
 var
   Cfg: TConfigColumnasSku;
-  CfgT: TGridTallasConfig;
+  CfgPV: TGridPivoteVentaConfig;
   ds: TDataSet;
 begin
   if (dmmAlbaranes <> nil) and not (csDestroying in ComponentState) then
@@ -852,9 +860,8 @@ begin
     if ds.Active then
     begin
   DesmontarModoEntradaDocumento(tvLineasAlbaran, ds, FModoEntrada);
-  // Desglose y tallas ensenyan atributos: desempaquetar SKU->ATTR
-  // (columnas reales _ALBLIN; idempotente por comparacion).
-  if FModoEntradaSel <> mcsSku then
+  // Solo el desglose necesita materializar los atributos de la SKU.
+  if FModoEntradaSel = mcsAuto then
     dmmAlbaranes.DesempaquetarAtributosLineas;
   Cfg := CrearConfigColumnasSkuDocumento(
     FContextoVentas.ColumnasSku,
@@ -870,39 +877,41 @@ begin
   Cfg.UsarCombosAtributos := True;
   Cfg.BuscarSoloPadresEnDesglose := True;
   Cfg.DesplazamientoHorizontal := True;
-  // Precio por SKU para la consolidacion del modo tallas: lineas con
-  // precio distinto no fusionan.
   Cfg.ObtenerPrecioSku := PrecioSkuTallasAlb;
-  if FModoEntradaSel = mcsTallasInline then
+  if FModoEntradaSel = mcsTallasHorPed then
   begin
-    CfgT := Default(TGridTallasConfig);
-    CfgT.Conexion := dmmAlbaranes.unqryTablaG.Connection;
-    CfgT.ContextoSesion := ContextoSesion;
-    CfgT.Usuario := IdentidadSesion.Usuario;
-    CfgT.Grid := tvLineasAlbaran;
-    CfgT.SourceMaster := dsTablaG;
-    CfgT.SourceLineas := dmmAlbaranes.dsAlbaranesLineas;
-    CfgT.FieldSerieMaster := 'SERIE_ALB';
-    CfgT.FieldNumeroMaster := 'NUMERO_ALB';
-    CfgT.FieldLinea := 'LINEA_ALBLIN';
-    CfgT.FieldConjuntoPivot := 'ID_AC_PIVOT_ALBLIN';
-    CfgT.CamposGrupo := TArray<string>.Create(
-      'LOTE_ALBLIN', 'FECHA_CADUCIDAD_ALBLIN',
-      'PRECIO_SALIDA_ALBLIN', 'PORCENTAJE_DTO_ALBLIN', 'PRECIO_DTO_ALBLIN');
-    CfgT.FieldPrecioBase := 'PRECIO_VENTA_CIVA_ARTICULO_ALBLIN';
-    CfgT.FieldTotalUds := 'CANTIDAD_ALBLIN';
-    CfgT.FieldTotalLinea := 'TOTAL_ALBLIN';
-    CfgT.TablaCeldas := 'fza_albaranes_celdas';
-    CfgT.FieldSerieCel := 'SERIE_ALB_ALBCEL';
-    CfgT.FieldNumeroCel := 'NUMERO_ALB_ALBCEL';
-    CfgT.FieldLineaCel := 'LINEA_ALBCEL';
-    CfgT.FieldFilaCel := 'ID_FILA_ALBCEL';
-    CfgT.FieldAvPivotCel := 'ID_AV_PIVOT_ALBCEL';
-    CfgT.FieldCantidadCel := 'CANTIDAD_ALBCEL';
-    CfgT.FieldAlmacenCel := '';
-    CfgT.IdFilaFijo := 1;
-    CfgT.MaxColumnas := MAX_TALLAS_HORIZONTAL;
-    FModoEntrada := CrearModoEntradaGridTallas(Cfg, CfgT);
+    // Las líneas ya descuentan stock por SKU. Agrupar solo en pantalla
+    // evita borrarlas y volver a descontarlas al salir de tallas.
+    CfgPV := Default(TGridPivoteVentaConfig);
+    CfgPV.UnidadesMedida := UnidadesMedida;
+    CfgPV.Conexion := dmmAlbaranes.unqryTablaG.Connection;
+    CfgPV.Usuario := IdentidadSesion.Usuario;
+    CfgPV.SourceMaster := dsTablaG;
+    CfgPV.SourceLineas := dmmAlbaranes.dsAlbaranesLineas;
+    CfgPV.SeguirDocumento := True;
+    CfgPV.FieldSerieMaster := 'SERIE_ALB';
+    CfgPV.FieldNumeroMaster := 'NUMERO_ALB';
+    CfgPV.FieldLinea := 'LINEA_ALBLIN';
+    CfgPV.FieldArt := 'CODIGO_ART_ALBLIN';
+    CfgPV.FieldSku := 'CODIGO_UNIDAD_ALBLIN';
+    CfgPV.FieldDescripcion := 'DESCRIPCION_ARTICULO_ALBLIN';
+    CfgPV.FieldTipoCantidad := 'TIPO_CANTIDAD_ARTICULO_ALBLIN';
+    CfgPV.FieldCantidadPedida := 'CANTIDAD_ALBLIN';
+    CfgPV.FieldPrecioBase := 'PRECIO_VENTA_CIVA_ARTICULO_ALBLIN';
+    CfgPV.CampoPorcentajeDto := 'PORCENTAJE_DTO_ALBLIN';
+    CfgPV.FieldAlmacen := 'CODIGO_ALMACEN_ALBLIN';
+    CfgPV.FieldAlmacenMaster := 'CODIGO_ALM_ALB';
+    CfgPV.AgruparPorAlmacen := True;
+    CfgPV.CampoLote := 'LOTE_ALBLIN';
+    CfgPV.CampoCaducidad := 'FECHA_CADUCIDAD_ALBLIN';
+    CfgPV.BandaUnica := True;
+    CfgPV.MaxColumnas := MAX_TALLAS_HORIZONTAL;
+    CfgPV.FieldTotalUdsGrupo := 'CANTIDAD_ALBLIN';
+    CfgPV.FieldImporteLinea := 'TOTAL_ALBLIN';
+    CfgPV.Repositorios := CrearRepositorioPivoteVenta(
+      CfgPV.Conexion, CfgPV.Usuario, BusquedaVisual);
+    CfgPV.OnCrearLineaSku := AplicarArticuloAlbaran;
+    FModoEntrada := CrearModoEntradaGridPivoteVenta(Cfg, CfgPV);
   end
   else
     FModoEntrada := CrearModoEntradaGrid(Cfg);
@@ -918,7 +927,7 @@ begin
   tvLineasAlbaran.OptionsBehavior.FocusCellOnCycle := True;
   case DetectarModoColumnasSku(Cfg) of
     mcsSku: tsLineasAlbaran.Caption := SCaptionLineasSku;
-    mcsTallasInline:
+    mcsTallasHorPed:
       tsLineasAlbaran.Caption := SCaptionLineasTallasHoriz;
   else
     begin
@@ -933,36 +942,32 @@ begin
   end;
 end;
 
-// FZ-ISSUE-233: venta por encima del stock del almacen de la linea. Mismos
-// parametros que caja: «Permitir solo articulos con stock»
-// (vgerChkStockOnly) bloquea el Post; si no, se avisa con el texto de
-// vgerAvisoStockWarning (vacio = sin aviso), sin impedir la venta.
+// FZ-ISSUE-2978: si hay una discrepancia con el stock registrado,
+// permitir confirmar las prendas que hay físicamente en la tienda.
 procedure TfrmMtoAlbaranes.ComprobarStockLineaAlbaran(
   const ASku, AAlmacen: string; AIncremento, ADisponible: Double);
 var
   sDetalle, sAviso: string;
 begin
-  sDetalle := Format(SDetalleStockInsuficienteLinea,
-    [ASku, FormatFloat('0.###', AIncremento),
-     FormatFloat('0.###', ADisponible), AAlmacen]);
-  if Assigned(ParametrosCaja) and
-     ParametrosCaja.GetBool('vgerChkStockOnly', False) then
-  begin
-    ShowMessage_fza(Format(SErrorStockInsuficienteLinea, [sDetalle]));
-    Abort;
-  end;
-  sAviso := '';
   if Assigned(ParametrosCaja) then
-    sAviso := Trim(ParametrosCaja.GetString('vgerAvisoStockWarning', ''));
-  if sAviso <> '' then
   begin
-    sAviso := sAviso + sLineBreak + sDetalle;
-    // Tras el Post: un modal dentro del BeforePost reentraria la rejilla.
-    TThread.ForceQueue(nil,
-      procedure
-      begin
-        MessageDlg_fza(sAviso, mtWarning, [mbOK], 0);
-      end);
+    sDetalle := Format(SDetalleStockInsuficienteLinea,
+      [ASku, FormatFloat('0.###', AIncremento),
+       FormatFloat('0.###', ADisponible), AAlmacen]);
+    if ParametrosCaja.GetBool('vgerChkStockOnly', False) then
+      sAviso := Format(SErrorStockInsuficienteLinea, [sDetalle])
+    else
+    begin
+      sAviso := Trim(ParametrosCaja.GetString('vgerAvisoStockWarning', ''));
+      if sAviso <> '' then
+        sAviso := sAviso + sLineBreak + sDetalle;
+    end;
+    if sAviso <> '' then
+    begin
+      sAviso := sAviso + sLineBreak + SPreguntaIncorporarSinStockAlbaran;
+      if MessageDlg_fza(sAviso, mtWarning, [mbYes, mbNo], 0, mbNo) <> mrYes then
+        raise EStockNoConfirmado.Create(sAviso);
+    end;
   end;
 end;
 
@@ -1040,7 +1045,7 @@ begin
   Col(SCaptionPropiedadesArticuloDocumento,
     'PROPIEDADES_ARTICULO', 300, False).Visible := False;
   ColCant := Col(SCaptionColCantidad, 'CANTIDAD_ALBLIN', 80,
-                 FModoEntradaSel <> mcsTallasInline);
+                 FModoEntradaSel <> mcsTallasHorPed);
   ColTipo := Col('', 'TIPO_CANTIDAD_ARTICULO_ALBLIN', 20, False);
   ColTipo.Visible := False;
   ColTipo.VisibleForCustomization := False;
@@ -2093,7 +2098,8 @@ begin
       begin
         if not dsLin.Active then
           dsLin.Open;
-        if dsLin.IsEmpty and not (dsLin.State in dsEditModes) then
+        if (FModoEntradaSel <> mcsTallasHorPed) and dsLin.IsEmpty and
+           not (dsLin.State in dsEditModes) then
           dsLin.Append;
       end;
     end;
@@ -2114,9 +2120,6 @@ begin
 end;
 
 procedure TfrmMtoAlbaranes.btnAnadirLineaClick(Sender: TObject);
-var
-  ds: TDataSet;
-  bVaciaEnInsercion: Boolean;
 begin
   inherited;
   AsegurarCabeceraPersistidaParaLineas;
@@ -2126,18 +2129,7 @@ begin
   pcAlbaran.ActivePage := tsLineasAlbaran;
   if cxgrdLineasAlbaran.CanFocus then
     cxgrdLineasAlbaran.SetFocus;
-  ds := dmmAlbaranes.unqryAlbaranesLineas;
-  // Si ya hay una linea vacia en insercion (la auto-anadida al entrar
-  // al grid o la recreada por AsegurarCabecera), se REUTILIZA: otro
-  // Append postearia la vacia via CheckBrowseMode contra la guarda de
-  // linea sin articulo.
-  bVaciaEnInsercion := ds.Active and (ds.State = dsInsert) and
-    (Trim(ds.FieldByName('CODIGO_ART_ALBLIN').AsString) = '') and
-    (Trim(ds.FieldByName('CODIGO_UNIDAD_ALBLIN').AsString) = '');
-  if not bVaciaEnInsercion then
-    ds.Append;
-  if FModoEntrada <> nil then
-    FModoEntrada.MostrarEditor;
+  AnadirLineaDocumento(dmmAlbaranes.unqryAlbaranesLineas, FModoEntrada);
 end;
 
 procedure TfrmMtoAlbaranes.btnBorrarLineaClick(Sender: TObject);

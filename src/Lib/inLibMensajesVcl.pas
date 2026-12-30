@@ -35,6 +35,8 @@ const
 function CargarFuentesInterfaz(const ADirectorio: string): Integer;
 procedure LiberarFuentesInterfaz(const ADirectorio: string);
 
+function ConfirmarConLector_fza(const APregunta, ARelectura: string): Boolean;
+
 // Sustituto de ShowMessage: sin icono y con el título de la aplicación.
 procedure ShowMessage_fza(const AMensaje: string); overload;
 procedure ShowMessage_fza(AOwner: TComponent;
@@ -102,9 +104,17 @@ implementation
 uses
   System.SysUtils, System.Math, Vcl.Forms, Vcl.StdCtrls,
   Vcl.Menus, Vcl.Controls, inLibPosicionFormulario,
-  inLibFuenteInterfaz;
+  inLibFuenteInterfaz, Vcl.AppEvnts, Winapi.Messages;
 
 type
+  TFiltroLecturaConfirmacion = class(TApplicationEvents)
+  private
+    FEtiqueta: TLabel;
+    FTextoRelectura: string;
+    FLeyendo: Boolean;
+    procedure Filtrar(var Msg: TMsg; var Tratado: Boolean);
+  end;
+
   TOrdenBotones = array of TMsgDlgBtn;
   TAjusteCuadroEntrada = class
   private
@@ -444,6 +454,65 @@ begin
   Result := oDialogo;
   Result.HelpContext := AContextoAyuda;
   Result.Position := poScreenCenter;
+end;
+
+procedure TFiltroLecturaConfirmacion.Filtrar(var Msg: TMsg;
+  var Tratado: Boolean);
+var
+  Dialogo: TForm;
+  Termina: Boolean;
+begin
+  Dialogo := TForm(Owner);
+  if not Tratado and (Screen.ActiveForm = Dialogo) and
+     ((Msg.hwnd = Dialogo.Handle) or IsChild(Dialogo.Handle, Msg.hwnd)) then
+  begin
+    // El Intro se procesa antes de que el botón predeterminado lo reciba.
+    // No depende de la velocidad del dispositivo ni del tiempo de respuesta.
+    Termina := ((Msg.message = WM_KEYDOWN) and
+      (Msg.wParam in [VK_RETURN, VK_TAB])) or
+      ((Msg.message = WM_CHAR) and (Msg.wParam in [9, 10, 13]));
+    if Termina and FLeyendo then
+    begin
+      Tratado := True;
+      FLeyendo := False;
+    end
+    else if (Msg.message = WM_CHAR) and
+      (FLeyendo or (Msg.wParam = 2) or
+       ((Msg.wParam >= Ord('0')) and (Msg.wParam <= Ord('9')))) then
+    begin
+      Tratado := True;
+      FLeyendo := True;
+      if Assigned(FEtiqueta) then
+        FEtiqueta.Caption := FTextoRelectura;
+    end;
+  end;
+end;
+
+function ConfirmarConLector_fza(const APregunta, ARelectura: string): Boolean;
+var
+  Dialogo: TForm;
+  Filtro: TFiltroLecturaConfirmacion;
+  I: Integer;
+begin
+  // Reservar el espacio de la advertencia para no desplazar los botones
+  // al leer. El filtro existe solo mientras está abierta esta pregunta.
+  Dialogo := CrearDialogo(APregunta + sLineBreak + sLineBreak + ARelectura,
+    mtConfirmation, [mbYes, mbNo], mbYes, 0);
+  try
+    Filtro := TFiltroLecturaConfirmacion.Create(Dialogo);
+    for I := 0 to Dialogo.ComponentCount - 1 do
+      if Dialogo.Components[I] is TLabel then
+      begin
+        Filtro.FEtiqueta := TLabel(Dialogo.Components[I]);
+        Filtro.FTextoRelectura := Filtro.FEtiqueta.Caption;
+        Filtro.FEtiqueta.Caption := PartirMensaje(APregunta);
+      end;
+    Filtro.OnMessage := Filtro.Filtrar;
+    AsegurarBotonBarraTareas(Dialogo);
+    Result := Dialogo.ShowModal = mrYes;
+  finally
+    Dialogo.Free;
+  end;
 end;
 
 function MostrarDialogo(ADialogo: TForm): Integer;

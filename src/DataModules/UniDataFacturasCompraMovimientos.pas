@@ -27,7 +27,7 @@ unit UniDataFacturasCompraMovimientos;
 interface
 
 uses
-  Uni, inLibTrazabilidad;
+  System.SysUtils, Uni, inLibTrazabilidad;
 
 const
   TIPO_DOC_MOV_FACTURA_COMPRA = 'FP';
@@ -35,7 +35,8 @@ const
 // Entradas de stock de la factura ASerie/ANumero. Falla si ya las tiene.
 procedure GenerarMovimientosFacturaCompra(AConexion: TUniConnection;
   const ASerie, ANumero, AUsuario: string;
-  const AActivacion: TActivacionTrazabilidad);
+  const AActivacion: TActivacionTrazabilidad;
+  const AConfirmarStock: TFunc<string, Boolean> = nil);
 // Borra las entradas de la factura y recalcula PMP y stock.
 procedure RevertirMovimientosFacturaCompra(AConexion: TUniConnection;
   const ASerie, ANumero: string);
@@ -54,10 +55,10 @@ function SqlMovimientosFacturaCompra: string;
 implementation
 
 uses
-  System.SysUtils, Data.DB, inLibDocumento,
+  Data.DB, inLibDocumento, inLibErroresBBDD,
   UniDataValoresAutomaticosRepositorio, inLibMsgCompras,
   UniDataMovimientosAlmacenRecalculo, inLibRedondeo,
-  UniDataMovimientosLote;
+  UniDataMovimientosLote, UniDataDevolucionesCompraMovimientos;
 
 const
   // Coste unitario de la línea: como SqlOrigenMovimientosAlbaranCompra.
@@ -341,8 +342,10 @@ end;
 
 procedure GenerarMovimientosFacturaCompra(AConexion: TUniConnection;
   const ASerie, ANumero, AUsuario: string;
-  const AActivacion: TActivacionTrazabilidad);
+  const AActivacion: TActivacionTrazabilidad;
+  const AConfirmarStock: TFunc<string, Boolean>);
 var
+  Aviso: string;
   qSrc: TUniQuery;
   spIns, spInsLote: TUniStoredProc;
   sEmpresa: string;
@@ -376,6 +379,22 @@ begin
          (qSrc.FieldByName('SKU').AsString <> '') and
          (qSrc.FieldByName('ALMACEN').AsString <> '') then
       begin
+        // FZ-ISSUE-2970: la línea negativa también sale al proveedor.
+        if qSrc.FieldByName('CANTIDAD').AsFloat < 0 then
+        begin
+          Aviso := AvisoStockSalidaDevolucionCompra(AConexion,
+            Trim(qSrc.FieldByName('SKU').AsString),
+            Trim(qSrc.FieldByName('ALMACEN').AsString),
+            Trim(qSrc.FieldByName('LOTE').AsString),
+            -qSrc.FieldByName('CANTIDAD').AsFloat);
+          if Aviso <> '' then
+          begin
+            if not Assigned(AConfirmarStock) then
+              raise EValidacionBBDD.Create(Aviso);
+            if not AConfirmarStock(Aviso) then
+              Abort;
+          end;
+        end;
         AsignarMovimiento(spIns, qSrc, ASerie, ANumero, sEmpresa, AUsuario,
           ObtenerSiguienteContador(AConexion, 'MV', AUsuario));
         EjecutarMovimientoConLote(spIns, spInsLote,

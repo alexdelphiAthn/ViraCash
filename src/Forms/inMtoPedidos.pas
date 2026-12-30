@@ -1337,7 +1337,7 @@ begin
   ProcesarTeclaCambioModoDocumento(
     Key, Shift, pcPedido.ActivePage = tsLineasPedido,
     FModoEntradaSel, [mcsAuto, mcsSku, mcsTallasHorPed],
-    tvPedidosLineas, ConstruirModoEntrada);
+    tvPedidosLineas, FModoEntrada, ConstruirModoEntrada);
   inherited;
 end;
 

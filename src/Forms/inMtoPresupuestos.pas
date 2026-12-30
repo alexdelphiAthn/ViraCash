@@ -12,7 +12,7 @@ unit inMtoPresupuestos;
 interface
 
 uses
-  inLibRegistroPantallas, inLibMsgPresupuestos,
+  inLibRegistroPantallas, inLibMsgPresupuestos, inLibInteraccionDatosIntf,
   inLibPivoteVentaCalculo,
   inLibPresupuestosIntf, inLibPermisosIntf, inLibOpcionesDocumentoIntf,
   Windows, Messages, SysUtils, Variants, Classes, Graphics, Controls, Forms,
@@ -33,7 +33,7 @@ uses
   cxDBLabel, cxButtonEdit, System.Generics.Collections,
   cxGridBandedTableView, cxGridDBBandedTableView, UniDataPresupuestos,
   System.Actions, Vcl.ActnList,
-  inLibColumnasSkuIntf, inLibGridTallasInline, inLibLectorDocumento,
+  inLibColumnasSkuIntf, inLibGridPivoteVenta, inLibLectorDocumento,
   inLibDocumento, inLibDocumentoIntf,
   inLibEntradaAlbaranVentaPersistenciaIntf,
   inLibVentasPantallaIntf,
@@ -248,8 +248,11 @@ type
     FColsModoConstruido: Boolean;
     FContextoVentas: TContextoAlbaranesVentasPantalla;
     FLectorDocumento: TLectorDocumento;
+    FConfirmacionDatos: TConfirmarMensajeDatosEvent;
     // Codigo fuera de catalogo recien aceptado que falta confirmar.
     FLineaLibrePendiente: string;
+    function ConfirmarDatosPresupuesto(Sender: TObject;
+      const AMensaje: string): Boolean;
     procedure ConfigurarLectorDocumento;
     procedure ConfigurarTrazabilidadVenta;
     procedure SalirEdicionModoEntrada(Sender: TObject);
@@ -265,6 +268,7 @@ type
     FMotivoArticuloRechazado: string;
     function AplicarArticuloAlbaran(const ACodigoArt: string;
       ASkuCompleto: Boolean = False): Boolean;
+    procedure CrearLineaTalla(const ASku: string);
     procedure AplicarLineaNoCatalogo(const ACodigoArt: string);
     function ResolverAplicacionArticuloAlbaran(
       const ACodigoArt: string): TResultadoArticuloAlbaranVenta;
@@ -362,7 +366,7 @@ uses
   inMtoModalImpDocumento, inMtoModalOpcionesDocumento,
   UniDataOpcionesDocumentoRepositorio,
   inLibUser,
-  inLibColumnasSku,
+  inLibColumnasSku, UniDataPivoteVenta,
   inLibColumnasDocumento, UniDataColumnasDocumentoRepositorio,
   inLibFormatoMonetario,
   UniDataGen,
@@ -846,6 +850,11 @@ begin
     RegistroLog);
 end;
 
+procedure TfrmMtoPresupuestos.CrearLineaTalla(const ASku: string);
+begin
+  AplicarArticuloAlbaran(ASku);
+end;
+
 procedure TfrmMtoPresupuestos.ModoEntradaResuelto(const ACodArt, ASku,
   ADescripcion: string; ACompleto: Boolean);
 begin
@@ -907,15 +916,15 @@ procedure TfrmMtoPresupuestos.KeyDown(var Key: Word; Shift: TShiftState);
 begin
   ProcesarTeclaCambioModoDocumento(
     Key, Shift, pcAlbaran.ActivePage = tsLineasAlbaran,
-    FModoEntradaSel, [mcsAuto, mcsSku, mcsTallasInline],
-    tvLineasAlbaran, ConstruirModoEntrada);
+    FModoEntradaSel, [mcsAuto, mcsSku, mcsTallasHorPed],
+    tvLineasAlbaran, FModoEntrada, ConstruirModoEntrada);
   inherited;
 end;
 
 procedure TfrmMtoPresupuestos.ConstruirModoEntrada;
 var
   Cfg: TConfigColumnasSku;
-  CfgT: TGridTallasConfig;
+  CfgT: TGridPivoteVentaConfig;
   ds: TDataSet;
 begin
   if (dmmPresupuestos <> nil) and not (csDestroying in ComponentState) then
@@ -927,10 +936,6 @@ begin
     'NUMERO_DESTINO_PRE').AsString <> '' then
     FModoEntradaSel := mcsSku;
   DesmontarModoEntradaDocumento(tvLineasAlbaran, ds, FModoEntrada);
-  if (FModoEntradaSel <> mcsSku) and
-     (dmmPresupuestos.unqryTablaG.FieldByName(
-       'NUMERO_DESTINO_PRE').AsString = '') then
-    dmmPresupuestos.DesempaquetarAtributosLineas;
   Cfg := CrearConfigColumnasSkuDocumento(
     FContextoVentas.ColumnasSku,
     ContextoSesion,
@@ -943,6 +948,7 @@ begin
   Cfg.ValidadorArticulos := FContextoVentas.ValidadorArticulos;
   Cfg.LookupAtributos := FContextoVentas.AtributosArticulos;
   Cfg.UsarCombosAtributos := True;
+  Cfg.AtributosDesdeSku := True;
   Cfg.BuscarSoloPadresEnDesglose := True;
   // El presupuesto admite conceptos fuera de catalogo: el codigo
   // tecleado queda como linea libre (sin SKU).
@@ -960,36 +966,40 @@ begin
       cxgrdcArtAlbSkuPropertiesButtonClick(nil, 0);
     end;
   Cfg.ObtenerPrecioSku := PrecioSkuTallasAlb;
-  if FModoEntradaSel = mcsTallasInline then
+  if FModoEntradaSel = mcsTallasHorPed then
   begin
-    CfgT := Default(TGridTallasConfig);
+    CfgT := Default(TGridPivoteVentaConfig);
+    CfgT.UnidadesMedida := UnidadesMedida;
     CfgT.Conexion := dmmPresupuestos.unqryTablaG.Connection;
-    CfgT.ContextoSesion := ContextoSesion;
     CfgT.Usuario := IdentidadSesion.Usuario;
-    CfgT.Grid := tvLineasAlbaran;
     CfgT.SourceMaster := dsTablaG;
     CfgT.SourceLineas := dmmPresupuestos.dsAlbaranesLineas;
+    CfgT.SeguirDocumento := True;
     CfgT.FieldSerieMaster := 'SERIE_PRE';
     CfgT.FieldNumeroMaster := 'NUMERO_PRE';
     CfgT.FieldLinea := 'LINEA_PRELIN';
-    CfgT.FieldConjuntoPivot := 'ID_AC_PIVOT_PRELIN';
-    CfgT.CamposGrupo := TArray<string>.Create(
-      'LOTE_PRELIN', 'FECHA_CADUCIDAD_PRELIN',
-      'PRECIO_SALIDA_PRELIN', 'PORCENTAJE_DTO_PRELIN', 'PRECIO_DTO_PRELIN');
+    CfgT.FieldArt := 'CODIGO_ART_PRELIN';
+    CfgT.FieldSku := 'CODIGO_UNIDAD_PRELIN';
+    CfgT.FieldDescripcion := 'DESCRIPCION_ARTICULO_PRELIN';
+    CfgT.FieldTipoCantidad := 'TIPO_CANTIDAD_ARTICULO_PRELIN';
+    CfgT.FieldCantidadPedida := 'CANTIDAD_PRELIN';
     CfgT.FieldPrecioBase := 'PRECIO_VENTA_CIVA_ARTICULO_PRELIN';
-    CfgT.FieldTotalUds := 'CANTIDAD_PRELIN';
-    CfgT.FieldTotalLinea := 'TOTAL_PRELIN';
-    CfgT.TablaCeldas := 'fza_presupuestos_celdas';
-    CfgT.FieldSerieCel := 'SERIE_PRE_PRECEL';
-    CfgT.FieldNumeroCel := 'NUMERO_PRE_PRECEL';
-    CfgT.FieldLineaCel := 'LINEA_PRECEL';
-    CfgT.FieldFilaCel := 'ID_FILA_PRECEL';
-    CfgT.FieldAvPivotCel := 'ID_AV_PIVOT_PRECEL';
-    CfgT.FieldCantidadCel := 'CANTIDAD_PRECEL';
-    CfgT.FieldAlmacenCel := '';
-    CfgT.IdFilaFijo := 1;
+    CfgT.CampoPorcentajeDto := 'PORCENTAJE_DTO_PRELIN';
+    CfgT.FieldAlmacen := 'CODIGO_ALMACEN_PRELIN';
+    CfgT.FieldAlmacenMaster := 'CODIGO_ALM_PRE';
+    CfgT.AgruparPorAlmacen := True;
+    CfgT.CampoLote := 'LOTE_PRELIN';
+    CfgT.CampoCaducidad := 'FECHA_CADUCIDAD_PRELIN';
+    CfgT.CamposGrupo := TArray<string>.Create(
+      'PRECIO_SALIDA_PRELIN', 'PRECIO_DTO_PRELIN');
+    CfgT.BandaUnica := True;
     CfgT.MaxColumnas := MAX_TALLAS_HORIZONTAL;
-    FModoEntrada := CrearModoEntradaGridTallas(Cfg, CfgT);
+    CfgT.FieldTotalUdsGrupo := 'CANTIDAD_PRELIN';
+    CfgT.FieldImporteLinea := 'TOTAL_PRELIN';
+    CfgT.Repositorios := CrearRepositorioPivoteVenta(
+      CfgT.Conexion, CfgT.Usuario, BusquedaVisual);
+    CfgT.OnCrearLineaSku := CrearLineaTalla;
+    FModoEntrada := CrearModoEntradaGridPivoteVenta(Cfg, CfgT);
   end
   else
     FModoEntrada := CrearModoEntradaGrid(Cfg);
@@ -1003,7 +1013,7 @@ begin
   tvLineasAlbaran.OptionsBehavior.FocusCellOnCycle := True;
   case DetectarModoColumnasSku(Cfg) of
     mcsSku: tsLineasAlbaran.Caption := SCaptionLineasSku;
-    mcsTallasInline:
+    mcsTallasHorPed:
       tsLineasAlbaran.Caption := SCaptionLineasTallasHoriz;
   else
     begin
@@ -1011,7 +1021,7 @@ begin
       MostrarColumnasAtributoGlobalesAlb;
     end;
   end;
-  if DetectarModoColumnasSku(Cfg) <> mcsTallasInline then
+  if DetectarModoColumnasSku(Cfg) <> mcsTallasHorPed then
     ReservarTitulosDesglose(tvLineasAlbaran, ScaleValue(24));
   RestaurarColumnasDinamicas(tvLineasAlbaran, Cfg.Campos.AttrValor[1]);
   // El rótulo de líneas cambia con el modo: se renumera para Alt+número.
@@ -1047,7 +1057,7 @@ begin
   Col(SCaptionPropiedadesArticuloDocumento,
     'PROPIEDADES_ARTICULO', 300, False).Visible := False;
   ColCant := Col(SCaptionCantidadPresupuesto, 'CANTIDAD_PRELIN', 80,
-                 FModoEntradaSel <> mcsTallasInline);
+                 FModoEntradaSel <> mcsTallasHorPed);
   ColTipo := Col('', 'TIPO_CANTIDAD_ARTICULO_PRELIN', 20, False);
   ColTipo.Visible := False;
   ColTipo.VisibleForCustomization := False;
@@ -1195,6 +1205,15 @@ begin
   NumerarPestanasAtajo(pcAlbaran);
 end;
 
+function TfrmMtoPresupuestos.ConfirmarDatosPresupuesto(Sender: TObject;
+  const AMensaje: string): Boolean;
+begin
+  if dmmPresupuestos.ConfirmandoPrecio then
+    Result := ConfirmarConLector_fza(AMensaje, SReleerTrasPrecioPresupuesto)
+  else
+    Result := FConfirmacionDatos(Sender, AMensaje);
+end;
+
 procedure TfrmMtoPresupuestos.CrearTablaPrincipal;
 begin
   InicializarDocumento(
@@ -1203,6 +1222,11 @@ begin
   inherited;
   dmmPresupuestos := TdmPresupuestos(AsegurarDataModuleDocumento(
     Self, tdmDataModule, TdmPresupuestos));
+  if Assigned(dmmPresupuestos.OnConfirmarMensaje) then
+  begin
+    FConfirmacionDatos := dmmPresupuestos.OnConfirmarMensaje;
+    dmmPresupuestos.OnConfirmarMensaje := ConfirmarDatosPresupuesto;
+  end;
   CrearContextoVentasPantalla(
     dmmPresupuestos.unqryTablaG.Connection,
     ParametrosCaja,
@@ -1346,8 +1370,7 @@ begin
     ActualizarModoEntradaAlNavegarDocumento(
       Field, dmmPresupuestos.unqryAlbaranesLineas,
       dsTablaG, FColsModoConstruido, FModoEntradaSel, False,
-      ConstruirModoEntrada,
-      dmmPresupuestos.DesempaquetarAtributosLineas);
+      ConstruirModoEntrada, nil);
 end;
 
 procedure TfrmMtoPresupuestos.dsLineasDataChangeHook(Sender: TObject;

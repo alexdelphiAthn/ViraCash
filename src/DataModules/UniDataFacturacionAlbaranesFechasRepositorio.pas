@@ -51,7 +51,8 @@ begin
     Q.ParamByName('SERIE_FAC').AsString := ASerieFactura;
     Q.Open;
     if not Q.IsEmpty then
-      raise EValidacionBBDD.Create(SErrorSerieFacturaOtraEmpresa);
+      raise EValidacionBBDD.CreateFmt(SErrorSerieAlbaranOtraEmpresa,
+        [ASerieFactura]);
   finally
     Q.Free;
   end;

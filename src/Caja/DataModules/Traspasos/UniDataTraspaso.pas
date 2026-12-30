@@ -40,6 +40,13 @@ type
   // aviso, tambien cuando el grid publica al avanzar de linea.
   EValidacionTraspaso = class(EValidacionBBDD);
 
+  TConfirmarStockSolicitud = function(const AAviso: string): Boolean of object;
+  TFaltaStockSolicitud = record
+    Clave: string;
+    Cantidad, Disponible: Double;
+  end;
+  TFaltasStockSolicitud = TArray<TFaltaStockSolicitud>;
+
   TContextoGrabacionTraspaso = record
     Empresa: string;
     AlmacenOrigen: string;
@@ -250,11 +257,12 @@ type
     procedure BloquearStockTraspaso(
       const AContexto: TContextoGrabacionTraspaso);
     procedure ExigirStockParaGrabarTraspaso(
-      const AContexto: TContextoGrabacionTraspaso; ATraspasoDirecto: Boolean);
+      const AContexto: TContextoGrabacionTraspaso; ATraspasoDirecto: Boolean;
+      const AConfirmadas: TFaltasStockSolicitud = nil);
     procedure AvisarConflictoGrabacionTraspaso(
       const AContexto: TContextoGrabacionTraspaso; ATraspasoDirecto: Boolean);
     function AvisoStockOrigenEnFecha(const AAlmacenOrigen: string;
-      AFecha: TDateTime): string;
+      AFecha: TDateTime; out AFaltas: TFaltasStockSolicitud): string;
     function ConsultarSaldosTraspaso(const AAlmacen: string;
       AFecha: TDateTime; AClaves: TStrings): TArray<Double>;
     // Serie del documento de traspaso (fza_empresas_series + fallback) y su
@@ -320,7 +328,8 @@ type
     function EjecutarGrabacionTraspaso(
       var AContexto: TContextoGrabacionTraspaso;
       const ANumSolicitud, ASerieSolicitud: string;
-      out ANumOperacion: string): Boolean;
+      out ANumOperacion: string;
+      const AConfirmadas: TFaltasStockSolicitud = nil): Boolean;
     procedure InsertarCabeceraReposicionAuto(
       AConsulta: TUniQuery;
       const AAlmacenOrigen, ANumero, ASerie: string;
@@ -411,9 +420,9 @@ type
     // Graba el traspaso directo: par salida+entrada por línea + operación
     // de caja TR/AT, todo en una transacción. Devuelve el nº de operación.
     function GrabarTraspaso(const AAlmacenDestino: string;
-                            out ANumOperacion: string;
-                            const ANumSolicitud: string = '';
-                            const ASerieSolicitud: string = ''): Boolean;
+      out ANumOperacion: string; const ANumSolicitud: string = '';
+      const ASerieSolicitud: string = '';
+      AConfirmar: TConfirmarStockSolicitud = nil): Boolean;
     // --- Transito en dos pasos (fza_traspasos_transito, FZ-ISSUE-215) ---
     // Almacenes TRANSITO activos (furgonetas, agencias): destino de una
     // carga en el traspaso directo.
@@ -656,6 +665,11 @@ begin
 end;
 
 type
+  EStockSolicitudInsuficiente = class(EValidacionTraspaso)
+  public
+    Faltas: TFaltasStockSolicitud;
+  end;
+
   // Series de las demás líneas del traspaso, que viven en cdsLineas.
   TLecturaTrazabilidadTraspaso = class(TInterfacedObject,
     ILecturaTrazabilidadArticulo)
@@ -996,8 +1010,9 @@ begin
   sSku := Trim(cdsLineas.FieldByName('CODIGO_UNIDAD').AsString);
   Lote := Trim(cdsLineas.FieldByName('LOTE').AsString);
   Almacen := DocumentoLotes.CodigoAlmacen;
-  if (FModo in [mtTraspaso, mtAtender]) and (sSku <> '') and
-     (Almacen <> '') and ((Lote <> '') or
+  // En atención sin lote se contrasta el saldo al servir la solicitud.
+  if ((FModo = mtTraspaso) or ((FModo = mtAtender) and (Lote <> ''))) and
+     (sSku <> '') and (Almacen <> '') and ((Lote <> '') or
      not cdsLineas.FieldByName('STOCK_ORIGEN').IsNull) then
   begin
     rStock := cdsLineas.FieldByName('STOCK_ORIGEN').AsFloat;
@@ -1808,8 +1823,10 @@ end;
 // con su stock total, y las de un lote, además, con el stock de ese lote.
 function TdmTraspaso.ObtenerAvisoStockOrigen(
   const AAlmacenOrigen: string): string;
+var
+  Faltas: TFaltasStockSolicitud;
 begin
-  Result := AvisoStockOrigenEnFecha(AAlmacenOrigen, 0);
+  Result := AvisoStockOrigenEnFecha(AAlmacenOrigen, 0, Faltas);
 end;
 
 function TdmTraspaso.ObtenerAvisoReposicionRepetida(
@@ -1959,9 +1976,19 @@ begin
   end;
 end;
 
+function MismaFaltaSinLote(const ATotal, ASinLote: TFaltaStockSolicitud):
+  Boolean;
+begin
+  Result := (ASinLote.Clave = ATotal.Clave + #9) and
+    (ASinLote.Cantidad = ATotal.Cantidad) and
+    (ASinLote.Disponible = ATotal.Disponible);
+end;
+
 function TdmTraspaso.AvisoStockOrigenEnFecha(
-  const AAlmacenOrigen: string; AFecha: TDateTime): string;
+  const AAlmacenOrigen: string; AFecha: TDateTime;
+  out AFaltas: TFaltasStockSolicitud): string;
 var
+  NumFaltas: Integer;
   dicCantidades: TDictionary<string, Double>;
   lstClaves: TStringList;
   sClave, sSku, sLote, sFalta: string;
@@ -1994,9 +2021,9 @@ begin
       sSku := Trim(cdsLineas.FieldByName('CODIGO_UNIDAD').AsString);
       sLote := Trim(cdsLineas.FieldByName('LOTE').AsString);
       dCant := cdsLineas.FieldByName('CANTIDAD').AsFloat;
-      // La comprobacion historica suma solo lo que GrabarLineas mueve.
-      // El aviso de stock actual conserva su comportamiento anterior.
-      if (sSku <> '') and ((AFecha = 0) or (dCant > 0)) then
+      // Una línea denegada no consume saldo, aunque ya esté en negativo.
+      if (sSku <> '') and ((dCant > 0) or
+         ((AFecha = 0) and (FModo <> mtAtender))) then
       begin
         Acumular(sSku, dCant);
         // Una solicitud sin partida indicada deja elegir al servir.
@@ -2007,6 +2034,8 @@ begin
       cdsLineas.Next;
     end;
     Saldos := ConsultarSaldosTraspaso(AAlmacenOrigen, AFecha, lstClaves);
+    NumFaltas := 0;
+    AFaltas := nil;
     for i := 0 to lstClaves.Count - 1 do
     begin
       sClave := lstClaves[i];
@@ -2014,11 +2043,23 @@ begin
       dStock := Saldos[i];
       iSeparador := Pos(#9, sClave);
       if dCant > dStock then
+      begin
+        if (FModo = mtAtender) and (dCant > 0) then
+        begin
+          if NumFaltas = 0 then
+            SetLength(AFaltas, lstClaves.Count);
+          AFaltas[NumFaltas].Clave := sClave;
+          AFaltas[NumFaltas].Cantidad := dCant;
+          AFaltas[NumFaltas].Disponible := dStock;
+          Inc(NumFaltas);
+        end;
         if iSeparador = 0 then
           sFalta := sFalta + Format(SDetalleStockTraspasoInsuficiente,
             [sClave, FormatFloat('0.###', dCant),
              FormatFloat('0.###', dStock)])
-        else
+        // Al atender, la misma falta sin lote se presenta una sola vez.
+        else if (NumFaltas < 2) or not MismaFaltaSinLote(
+          AFaltas[NumFaltas - 2], AFaltas[NumFaltas - 1]) then
         begin
           sSku := Copy(sClave, 1, iSeparador - 1);
           sLote := Copy(sClave, iSeparador + 1, MaxInt);
@@ -2028,7 +2069,9 @@ begin
             [sSku, sLote, FormatFloat('0.###', dCant),
              FormatFloat('0.###', dStock)]) + sLineBreak;
         end;
+      end;
     end;
+    SetLength(AFaltas, NumFaltas);
   finally
     FreeAndNil(lstClaves);
     FreeAndNil(dicCantidades);
@@ -2878,10 +2921,42 @@ begin
   end;
 end;
 
+function MismasFaltasSolicitud(const A, B: TFaltasStockSolicitud): Boolean;
+var
+  I: Integer;
+begin
+  Result := Length(A) = Length(B);
+  I := 0;
+  while Result and (I < Length(A)) do
+  begin
+    Result := (A[I].Clave = B[I].Clave) and
+      (A[I].Cantidad = B[I].Cantidad) and
+      (A[I].Disponible = B[I].Disponible);
+    Inc(I);
+  end;
+end;
+
+function SoloFaltasSinLote(const AFaltas: TFaltasStockSolicitud): Boolean;
+var
+  I: Integer;
+begin
+  // Cada SKU sin partida genera dos totales iguales, general y sin lote.
+  Result := (Length(AFaltas) > 0) and not Odd(Length(AFaltas));
+  I := 0;
+  while Result and (I < Length(AFaltas)) do
+  begin
+    Result := MismaFaltaSinLote(AFaltas[I], AFaltas[I + 1]);
+    Inc(I, 2);
+  end;
+end;
+
 procedure TdmTraspaso.ExigirStockParaGrabarTraspaso(
-  const AContexto: TContextoGrabacionTraspaso; ATraspasoDirecto: Boolean);
+  const AContexto: TContextoGrabacionTraspaso; ATraspasoDirecto: Boolean;
+  const AConfirmadas: TFaltasStockSolicitud);
 var
   Aviso: string;
+  Faltas, Actuales: TFaltasStockSolicitud;
+  Error: EStockSolicitudInsuficiente;
 begin
   BloquearStockTraspaso(AContexto);
   // Otro puesto puede haber grabado con una hora de caja posterior.
@@ -2889,9 +2964,26 @@ begin
     ValidarStockOrigen(AContexto.AlmacenOrigen);
   // También al atender: no consumir entradas posteriores a la fecha de caja.
   Aviso := AvisoStockOrigenEnFecha(AContexto.AlmacenOrigen,
-    FechaCajaConHora(AContexto.FechaOperacion));
-  if Aviso <> '' then
-    raise EValidacionTraspaso.Create(Aviso);
+    FechaCajaConHora(AContexto.FechaOperacion), Faltas);
+  if (Aviso = '') and not ATraspasoDirecto then
+    ValidarStockOrigen(AContexto.AlmacenOrigen)
+  else if Aviso <> '' then
+  begin
+    if ATraspasoDirecto or (FModo <> mtAtender) or
+       (Trunc(AContexto.FechaOperacion) <> Date) or
+       not SoloFaltasSinLote(Faltas) then
+      raise EValidacionTraspaso.Create(Aviso);
+    // El desfase físico no permite consumir entradas de otra fecha.
+    AvisoStockOrigenEnFecha(AContexto.AlmacenOrigen, 0, Actuales);
+    if not MismasFaltasSolicitud(Faltas, Actuales) then
+      raise EValidacionTraspaso.Create(Aviso);
+    if not MismasFaltasSolicitud(Faltas, AConfirmadas) then
+    begin
+      Error := EStockSolicitudInsuficiente.Create(Aviso);
+      Error.Faltas := Faltas;
+      raise Error;
+    end;
+  end;
 end;
 
 procedure TdmTraspaso.AvisarConflictoGrabacionTraspaso(
@@ -2917,7 +3009,8 @@ end;
 function TdmTraspaso.EjecutarGrabacionTraspaso(
   var AContexto: TContextoGrabacionTraspaso;
   const ANumSolicitud, ASerieSolicitud: string;
-  out ANumOperacion: string): Boolean;
+  out ANumOperacion: string;
+  const AConfirmadas: TFaltasStockSolicitud): Boolean;
 var
   oConsulta: TUniQuery;
   Contexto: TContextoGrabacionTraspaso;
@@ -2960,7 +3053,8 @@ begin
               if not TraspasoDirecto then
                 ExigirSolicitudPendiente(ANumSolicitud, ASerieSolicitud,
                   Contexto.AlmacenOrigen, Contexto.AlmacenDestino);
-              ExigirStockParaGrabarTraspaso(Contexto, TraspasoDirecto);
+              ExigirStockParaGrabarTraspaso(Contexto, TraspasoDirecto,
+                AConfirmadas);
               Total := GrabarLineasTraspaso(oConsulta, Contexto);
               RegistrarOperacionTraspaso(oConsulta, Contexto, Total,
                 ANumSolicitud, ASerieSolicitud);
@@ -4287,9 +4381,8 @@ begin
 end;
 
 function TdmTraspaso.GrabarTraspaso(const AAlmacenDestino: string;
-                                    out ANumOperacion: string;
-                                    const ANumSolicitud: string;
-                                    const ASerieSolicitud: string): Boolean;
+  out ANumOperacion: string; const ANumSolicitud: string;
+  const ASerieSolicitud: string; AConfirmar: TConfirmarStockSolicitud): Boolean;
 var
   oContexto: TContextoGrabacionTraspaso;
   Posicion: TBookmark;
@@ -4306,11 +4399,24 @@ begin
         SErrorAlmacenDestinoTraspasoNoSeleccionado);
     ValidarLotesLineas;
     oContexto := CrearContextoGrabacionTraspaso(AAlmacenDestino);
-    // Atender una solicitud permite servir con la advertencia de la ficha.
     if Trim(ANumSolicitud) = '' then
       ValidarStockOrigen(oContexto.AlmacenOrigen);
-    Result := EjecutarGrabacionTraspaso(oContexto, ANumSolicitud,
-      ASerieSolicitud, ANumOperacion);
+    try
+      Result := EjecutarGrabacionTraspaso(oContexto, ANumSolicitud,
+        ASerieSolicitud, ANumOperacion);
+    except
+      on E: EStockSolicitudInsuficiente do
+      begin
+        // Ya se ha revertido la transacción, incluidos los contadores.
+        if not Assigned(AConfirmar) or FConexion.InTransaction then
+          raise;
+        Result := AConfirmar(E.Message);
+        if Result then
+          // La nueva transacción vuelve a bloquear y validar la solicitud.
+          Result := EjecutarGrabacionTraspaso(oContexto, ANumSolicitud,
+            ASerieSolicitud, ANumOperacion, E.Faltas);
+      end;
+    end;
   finally
     try
       if cdsLineas.BookmarkValid(Posicion) then

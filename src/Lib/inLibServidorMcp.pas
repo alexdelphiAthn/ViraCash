@@ -10,30 +10,42 @@ type
     AArgumentos: TJSONObject): string of object;
   TAccionTarifaMcp = function(APorcentaje: Double): string of object;
 
+  TLimitesMcp = record
+    Vigente: Boolean;
+    Ambito, Resumen: string;
+    Excluidas: TArray<string>;
+    function Admite(const ANombre: string): Boolean;
+  end;
+  TLeerLimitesMcp = function: TLimitesMcp of object;
+
   TServidorMcp = class
   private
     FInicializado: Boolean;
     FListo: Boolean;
+    FLimites: TLeerLimitesMcp;
     FSuite: Boolean;
     FSoloConsultarSuite: Boolean;
     FAccion: TAccionTarifaMcp;
     FVentana, FSoporte: TAccionVentanaMcp;
     function OperarVentana(const ANombre: string;
       AArgumentos: TJSONObject): string;
-    function Catalogo: TJSONObject;
+    function Catalogo(AFiltrar: Boolean): TJSONObject;
     function Invocar(const AParametros: TJSONObject): TJSONObject;
   public
     constructor Create(AAccion: TAccionTarifaMcp = nil;
       AVentana: TAccionVentanaMcp = nil; ASuite: Boolean = False;
       ASoloConsultarSuite: Boolean = False;
-      ASoporte: TAccionVentanaMcp = nil);
+      ASoporte: TAccionVentanaMcp = nil;
+      ALimites: TLeerLimitesMcp = nil);
     function Procesar(const ALinea: string): string;
   end;
 
 implementation
 
 uses
-  System.Math, inLibMargenTarifa, inLibRedondeo, inLibEscritorioSuite;
+  System.Math, System.StrUtils, System.Generics.Collections,
+  inLibMargenTarifa, inLibRedondeo,
+  inLibEscritorioSuite;
 
 const
   VERSION_MCP = '2025-11-25';
@@ -47,11 +59,17 @@ const
 type
   EArgumentoMcp = class(Exception);
 
+function TLimitesMcp.Admite(const ANombre: string): Boolean;
+begin
+  Result := Vigente and not MatchStr(ANombre, Excluidas);
+end;
+
 constructor TServidorMcp.Create(AAccion: TAccionTarifaMcp;
   AVentana: TAccionVentanaMcp; ASuite, ASoloConsultarSuite: Boolean;
-  ASoporte: TAccionVentanaMcp);
+  ASoporte: TAccionVentanaMcp; ALimites: TLeerLimitesMcp);
 begin
   inherited Create;
+  FLimites := ALimites;
   FAccion := AAccion;
   FVentana := AVentana;
   FSoporte := ASoporte;
@@ -99,9 +117,11 @@ begin
     raise EArgumentoMcp.Create('Fuera de rango: ' + AClave + '.');
 end;
 
-function TServidorMcp.Catalogo: TJSONObject;
+function TServidorMcp.Catalogo(AFiltrar: Boolean): TJSONObject;
 var
   Lista: TJSONArray;
+  Limites: TLimitesMcp;
+  I: Integer;
 
   procedure Anadir(const ANombre, ADescripcion: string;
     const ACampos: array of string; ATexto: Boolean = False;
@@ -144,7 +164,8 @@ var
         Maximo := 100;
         if Clave = 'dias' then
         begin
-          Minimo := 1;
+          if ANombre <> CATALOGO_IA then
+            Minimo := 1;
           Maximo := 365;
         end
         else if Clave = 'ventas_maximas' then
@@ -184,7 +205,7 @@ begin
       'de cambios de tarifa activa.', []);
     Anadir(PROPUESTA, 'Solo por orden explícita. Propone fijar un ' +
       'descuento porcentual en las líneas seleccionadas del borrador. ' +
-      'ViraCash pide confirmación. No publica la tarifa.',
+      'Solo bajo petición expresa. No publica la tarifa.',
       ['porcentaje'], False, True);
   end;
   if FSuite then
@@ -200,7 +221,7 @@ begin
   if Assigned(FSoporte) then
   begin
     Anadir('preparar_tarifas', 'Carga artículos, calcula y guarda un ' +
-      'borrador visible sin activar tras confirmación. destino sesion o ' +
+      'borrador visible sin activar. destino sesion o ' +
       'especial, periodo vacío en sesion o AAAA-MM o AAAA-MM-DD..AAAA-MM-DD ' +
       'en especial. Proveedor principal por nombre/código, temporada exacta ' +
       'o vacío, stock si (solo positivo) o no, descuento porcentual, ' +
@@ -212,6 +233,21 @@ begin
       'del TPV por código exacto de almacén. destino buscar para ' +
       'Buscar / Modificar o listado para dejar el informe preparado.',
       ['almacen', 'destino'], True, True);
+    Anadir('articulos_sin_familia', 'Cuenta y muestra en la ventana ' +
+      'del usuario los artículos sin familia asignada. Incluye activos ' +
+      'e inactivos con o sin stock. Con cero solo responde en el chat.',
+      [], True, True);
+    Anadir('preparar_inventario', 'Prepara el recuento en el almacén ' +
+      'indicado. familia por código o nombre con subfamilias, * sólo ' +
+      'para todas. modo todos incluye stock cero, con_stock sólo ' +
+      'positivos, negativos sólo negativos. salida excel entrega el ' +
+      'XLSX local directamente, pantalla abre la vista previa y ambos ' +
+      'hace las dos cosas. Nunca guarda ni regulariza.',
+      ['almacen', 'familia', 'modo', 'salida'], True, True);
+    Anadir('preparar_inventario_negativos', 'Abre Inventarios y deja ' +
+      'la vista previa de todos los negativos de un almacén en tu ' +
+      'ventana. Usa su código exacto. No guarda ni regulariza.',
+      ['almacen'], True, True);
     Anadir('preparar_listado', 'Recomienda y deja el listado con ' +
       'filtros en la ventana del usuario sin ejecutar ni imprimir. ' +
       'Listado documentos_proveedor, ventas_articulos, ventas_proveedores, ' +
@@ -246,13 +282,13 @@ begin
     Anadir('accion_programa', 'Segunda instancia. accion abrir, pulsar, ' +
       'pestana, poner, buscar, nuevo, editar, guardar, cancelar, primero, ' +
       'anterior, siguiente o ultimo. destino nombre o id, valor para ' +
-      'poner o buscar. Vacío si no procede. Confirmación local.',
+      'poner o buscar. Vacío si no procede. Solo acciones solicitadas.',
       ['accion', 'destino', 'valor'], True, True);
   end;
   if Assigned(FVentana) then
   begin
     Anadir('crear_pestana', 'Crea pestaña editable de Consultoría ' +
-      'con autorización. destino proveedores, clientes o articulos. ' +
+      'por petición expresa. destino proveedores, clientes o articulos. ' +
       'titulo corto. campos de texto separados por punto y coma, 1 a 8. ' +
       'filas una o varias por ficha. Ejemplo Agenda, ' +
       'Nombre;Cargo;Teléfono;Email, varias.',
@@ -261,17 +297,18 @@ begin
       'con el stock disponible. Resto pendiente. pedido todos o ' +
       'PE/empresa/serie/numero. articulo, sku, linea, almacen por código ' +
       'exacto o vacío si no se filtra. cantidad disponible o positiva ' +
-      'para una línea de un pedido. modo vista o guardar con autorización.',
+      'para una línea de un pedido. modo vista o guardar.',
       ['pedido', 'articulo', 'sku', 'linea', 'almacen', 'cantidad',
        'modo'], True, True);
     Anadir('crear_pedidos_faltas', 'Pedidos de compra por faltas de ' +
-      'clientes menos entradas pendientes. Empresa actual. Confirma ' +
+      'clientes menos entradas pendientes. Empresa actual. Guarda ' +
       'sin enviar.', [], True, True);
     Anadir('pedido_por_ventas', 'Pedido de los más vendidos de un ' +
       'proveedor (nombre o código). cantidad 1-10 artículos. Pide todas ' +
       'las unidades netas por SKU, sin restar stock. periodo historico ' +
-      'o 90. ambito todas o actual. almacen login o código. modo vista ' +
-      'o guardar con revisión local. Devuelve JSON.',
+      'o 1-3650 días (p. ej. 180). ambito todas o actual. almacen ' +
+      'login o código. modo vista ' +
+      'o guardar por petición expresa. Devuelve JSON.',
       ['proveedor', 'cantidad', 'periodo', 'ambito', 'almacen', 'modo'],
       True, True);
     Anadir('crear_documento', 'Guardar hoy en la empresa actual. ' +
@@ -290,8 +327,8 @@ begin
       'borrador sin líneas. Códigos de almacén y proveedor.',
       ['almacen', 'proveedor'], True, True);
     Anadir('recomendar_familia', 'Sugiere familia por foto y árbol ' +
-      'activo. articulo es código exacto o SKU. Requiere autorización ' +
-      'local para compartir la foto con la IA.', ['articulo'], True);
+      'activo. articulo es código exacto o SKU. Se revisan los datos ' +
+      'sensibles antes del envío.', ['articulo'], True);
     Anadir('alta_talla', 'Añade talla al conjunto por ID o nombre. ' +
       'No genera SKU.', ['conjunto', 'talla'], True, True);
     Anadir('operar_ficha', 'Acción nueva, editar o guardar en la ficha ' +
@@ -308,22 +345,33 @@ begin
       'mercancía pendiente de servir o reservar. Calcula cobertura por ' +
       'almacén y variante. No reserva ni abre listados. Ámbito actual ' +
       'o todas.', ['ambito'], True);
+    Anadir('consultar_catalogo', 'Cuenta artículos en la API local sin ' +
+      'abrir pantallas. texto busca por referencia o descripción, vacío ' +
+      'para todos. Devuelve total, con familia y sin familia. Incluye ' +
+      'inactivos y agotados.', ['texto'], True);
     Anadir('consulta_sql', 'SELECT o WITH SQLite. actual o todas. ' +
       'ventas (90 días), historico, stock, articulos, pedidos (cliente, ' +
-      'sku, pendiente), tiendas. Ver manual. 50 filas con revisión.',
+      'sku, pendiente), tiendas, catalogo (articulo, descripcion, activo, ' +
+      'familia) y familias (familia, nombre, padre). Verifica con COUNT ' +
+      'y contrasta el detalle. Hasta 50 filas por lectura.',
       ['ambito', 'sql'], True);
+    Anadir('margen2_temporada', 'Margen2 por proveedor de Movimientos ' +
+      'de ventas por artículos y fechas. Temporada actual (configurada), ' +
+      'nombre o código. Histórico hasta hoy. Ámbito actual o todas.',
+      ['ambito', 'temporada'], True);
     Anadir('analizar_proveedores', 'Ventas, margen, reposición y stock ' +
       'por proveedor. Ámbito actual o todas.', ['ambito'],
       True);
     Anadir(CATALOGO_IA, 'Propone promociones por exceso de stock. ' +
-      'Valores iniciales 10, 3 y 30 días. No publica.',
+      'Valores iniciales 10, 3 y 30 días. Para nunca vendidos usa ' +
+      'dias=0 y ventas_maximas=0, conserva stock_minimo. No publica.',
       ['stock_minimo', 'ventas_maximas', 'dias']);
-    Anadir('activar_promociones', 'Solo en otro turno. Confirma y ' +
+    Anadir('activar_promociones', 'Solo en otro turno. Activa y ' +
       'publica el lote revisado de segunda unidad.',
       [], False, True);
     Anadir('analizar_articulo', 'Consulta el stock de la variante, el ' +
       'precio de la tarifa seleccionada y las ventas disponibles en ' +
-      'Artículos para recomendar cómo vender más. Pide permiso.', []);
+      'Artículos para recomendar cómo vender más.', []);
     Anadir('buscar_menu', 'Opciones permitidas por texto. Usa informes ' +
       'como filtro para listar informes y listados.', ['filtro'], True);
     Anadir('abrir_menu', 'Activa la opción de buscar_menu por su id.',
@@ -333,7 +381,7 @@ begin
     Anadir('columnas_visibles', 'Busca las columnas visibles de las ' +
       'rejillas por filtro. Vacío para todas.', ['filtro'], True);
     Anadir('resumir_columna', 'Resumen numérico de las filas marcadas. ' +
-      'Usa el id de columnas_visibles. Requiere aprobación.', ['id'], True);
+      'Usa el id de columnas_visibles.', ['id'], True);
     Anadir('pulsar_control', 'Pulsa el botón por id de ver_pantalla.',
       ['id'], True, True);
     Anadir('escribir_campo', 'Sustituye el texto de un editor visible ' +
@@ -357,6 +405,22 @@ begin
       'paga 2 y 100 en la tercera.',
       ['nombre', 'lleva', 'paga', 'porcentaje'], True, True);
   end;
+  if AFiltrar and Assigned(FLimites) then
+  begin
+    try
+      Limites := FLimites();
+    except
+      on E: Exception do
+        Limites := Default(TLimitesMcp);
+    end;
+    for I := Lista.Count - 1 downto 0 do
+      if not Limites.Admite(Texto(Lista.Items[I] as TJSONObject, 'name')) then
+        Lista.Remove(I).Free;
+    Result.AddPair('_meta', TJSONObject.Create
+      .AddPair('vigente', TJSONBool.Create(Limites.Vigente))
+      .AddPair('ambito', Limites.Ambito)
+      .AddPair('limites', Limites.Resumen));
+  end;
 end;
 
 function TServidorMcp.OperarVentana(const ANombre: string;
@@ -368,7 +432,7 @@ var
   Letra: Char;
 begin
   Result := 'Operación no disponible.';
-  Lista := Catalogo;
+  Lista := Catalogo(False);
   try
     Esquema := nil;
     for Item in Lista.GetValue('tools') as TJSONArray do
@@ -400,6 +464,9 @@ begin
         Texto(AArgumentos, 'filtro'), Texto(AArgumentos, 'id'));
     end
     else if Assigned(FSoporte) and ((ANombre = 'preparar_incidencia') or
+      (ANombre = 'articulos_sin_familia') or
+      (ANombre = 'preparar_inventario') or
+      (ANombre = 'preparar_inventario_negativos') or
       (ANombre = 'preparar_listado') or (ANombre = 'ventas_tpv_hoy') or
       (ANombre = 'preparar_tarifas') or (ANombre = 'proponer_filtro') or
       (ANombre = 'abrir_albaranes')) then
@@ -429,6 +496,10 @@ begin
   Datos := Objeto(AParametros, 'arguments');
   Fallo := False;
   try
+    // El catálogo orienta al modelo. Una invocación directa también se
+    // valida con los permisos actuales, incluso si se revocaron en el turno.
+    if Assigned(FLimites) and not FLimites().Admite(Nombre) then
+      raise EArgumentoMcp.Create('Operación fuera de los permisos actuales.');
     if (Nombre = MARGEN) or (Nombre = PRECIO) then
     begin
       Cantidad(3);
@@ -480,8 +551,11 @@ begin
     begin
       Cantidad(3);
       Numero(Datos, 'stock_minimo', 0.0001, 100000000);
-      Numero(Datos, 'ventas_maximas', 0, 100000000);
-      Valor := Numero(Datos, 'dias', 1, 365);
+      Valor := Numero(Datos, 'dias', 0, 365);
+      if (Numero(Datos, 'ventas_maximas', 0, 100000000) > 0) and
+        (Valor = 0) then
+        raise EArgumentoMcp.Create('Sin ventas históricas requiere ' +
+          'ventas_maximas igual a cero.');
       if Frac(Valor) <> 0 then
         raise EArgumentoMcp.Create('Indica un número entero de días.');
       Mensaje := FVentana(Nombre, Datos);
@@ -507,7 +581,8 @@ begin
   Result.AddPair('content', TJSONArray.Create.Add(
     TJSONObject.Create.AddPair('type', 'text').AddPair('text', Mensaje)));
   Result.AddPair('isError', TJSONBool.Create(Fallo));
-  if (Nombre = 'consulta_sql') and not Fallo and Assigned(Datos) and
+  if ((Nombre = 'consulta_sql') or (Nombre = 'margen2_temporada')) and
+    not Fallo and Assigned(Datos) and
     (Datos.GetValue('_consulta') is TJSONObject) then
     Result.AddPair('structuredContent',
       Datos.GetValue('_consulta').Clone as TJSONObject);
@@ -536,6 +611,16 @@ begin
     (Datos.GetValue('_filtro') is TJSONString) then
     Result.AddPair('_meta', TJSONObject.Create.AddPair('filtro',
       Datos.GetValue<string>('_filtro')));
+  if not Fallo and Assigned(Datos) and
+    ((Nombre = 'preparar_inventario') or
+     (Nombre = 'preparar_inventario_negativos')) and
+    (Datos.GetValue('_recuento') is TJSONObject) then
+    Result.AddPair('_meta', TJSONObject.Create.AddPair('recuento',
+      Datos.GetValue('_recuento').Clone as TJSONObject));
+  if not Fallo and (Nombre = CATALOGO_IA) and Assigned(Datos) and
+    (Datos.GetValue('_catalogo') is TJSONObject) then
+    Result.AddPair('_meta', TJSONObject.Create.AddPair('catalogo',
+      Datos.GetValue('_catalogo').Clone as TJSONObject));
   if not Fallo and (Nombre = 'pedidos_pendientes') and Assigned(Datos)
     and (Datos.GetValue('_excelPedidos') is TJSONString) then
     Result.AddPair('_meta', TJSONObject.Create.AddPair('pedidos',
@@ -690,13 +775,13 @@ begin
             FSoporte('enlace_documento_local', Parametros));
         except
           on E: Exception do
-            Datos.AddPair('mensaje', 'No se pudo abrir el documento. ' +
+            Datos.AddPair('mensaje', 'No se pudo abrir la ficha. ' +
               'Comprueba la empresa y la conexión.');
         end;
       end;
     end
     else if Metodo = 'tools/list' then
-      Salida.AddPair('result', Catalogo)
+      Salida.AddPair('result', Catalogo(True))
     else if Metodo = 'tools/call' then
     begin
       if (Texto(Parametros, 'name') = '') or

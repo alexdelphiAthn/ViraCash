@@ -20,7 +20,7 @@ unit inLibPivoteVentaModelo;
 interface
 
 uses
-  System.SysUtils, System.Generics.Collections,
+  System.SysUtils, System.Variants, System.Generics.Collections,
   inLibPivoteVentaCalculo, inLibPivoteVentaIntf;
 
 type
@@ -44,6 +44,7 @@ type
     AAlbaranar  : Double;
     Almacen     : string;
     Lote        : TLotePivoteVenta;
+    ValoresGrupo: TArray<Variant>;
   end;
   // Campos crudos de la línea para resolver su SKU y atributos.
   TCamposEntradaLineaPivote = record
@@ -58,6 +59,7 @@ type
     Articulo    : string;
     Almacen     : string;
     Lote        : TLotePivoteVenta;
+    ValoresGrupo: TArray<Variant>;
     TipoCantidad: string;
     ColorAv     : Integer;
     ColorTexto  : string;
@@ -350,6 +352,8 @@ var
   iLineaRepr, iRepeticion: Integer;
   bOcupada: Boolean;
   rPrecioClave: Double;
+  Valor: Variant;
+  Texto: string;
 begin
   rPrecioClave := ADatos.Precio;
   if FAgruparSinPrecio then
@@ -371,6 +375,15 @@ begin
     sClaveBase := sClaveBase + '|CAD' +
       IntToStr(Trunc(ADatos.Lote.Caducidad)) + '|LOT' +
       IntToStr(Length(ADatos.Lote.Codigo)) + ':' + ADatos.Lote.Codigo;
+  for Valor in ADatos.ValoresGrupo do
+    if VarIsNull(Valor) then
+      sClaveBase := sClaveBase + '|N'
+    else
+    begin
+      Texto := VarToStr(Valor);
+      sClaveBase := sClaveBase + '|G' + IntToStr(Length(Texto)) +
+        ':' + Texto;
+    end;
   Result := sClaveBase;
   iRepeticion := 1;
   repeat
@@ -422,6 +435,7 @@ begin
       oGrupo := Default(TGrupoPivoteVenta);
       oGrupo.Articulo := ADatos.Articulo;
       oGrupo.Lote := ADatos.Lote;
+      oGrupo.ValoresGrupo := ADatos.ValoresGrupo;
       if FAgruparPorAlmacen then
         oGrupo.Almacen := ADatos.Almacen;
       oGrupo.Precio := ADatos.Precio;

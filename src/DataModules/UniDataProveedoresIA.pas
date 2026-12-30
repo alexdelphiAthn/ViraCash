@@ -3,9 +3,14 @@
 interface
 
 uses
-  inLibConexionesIntf, inLibAnalisisProveedoresIA;
+  System.SysUtils, inLibConexionesIntf, inLibAnalisisProveedoresIA;
 
 type
+  ESeleccionProveedorIA = class(EArgumentException);
+  TCandidatoProveedorIA = record
+    Codigo, Nombre: string;
+  end;
+
   TVentaParaCompraIA = record
     Articulo, Sku: string;
     Unidades, Total: Currency;
@@ -15,17 +20,23 @@ type
 function ProveedorFiltroIA(const AConexiones: IServicioConexiones;
   const ATexto: string; out ANombre: string): string;
 
+function OpcionesProveedorIA(const AConexiones: IServicioConexiones;
+  const ATexto: string): TArray<TCandidatoProveedorIA>;
+
 function RankingCompraIA(const AConexiones: IServicioConexiones;
   const AFiltro: TFiltroProveedoresIA; const AProveedor: string;
-  ACantidad: Integer; AHistorico: Boolean; out ACodigo, AAmbito: string):
-  TArray<TVentaParaCompraIA>;
+  ACantidad: Integer; AHistorico: Boolean; out ACodigo, AAmbito: string;
+  ADias: Integer = 90): TArray<TVentaParaCompraIA>;
 
 function CompararProveedoresIA(const AConexiones: IServicioConexiones;
   const AFiltro: TFiltroProveedoresIA; out ADetalle: string): string;
 
 function ConsultarSqlIA(const AConexiones: IServicioConexiones;
   const AFiltro: TFiltroProveedoresIA; const ASql: string;
-  APedidos, AVentas: Boolean; out AJson: string): string;
+  APedidos, AVentas, AFamilias: Boolean; out AJson: string): string;
+function Margen2TemporadaIA(const AConexiones: IServicioConexiones;
+  const AFiltro: TFiltroProveedoresIA; const ATemporada, AActual: string;
+  out AJson: string): string;
 function SqlMasVendidosIA(AHistorico: Boolean; ACantidad: Integer): string;
 function MasVendidosIA(const AConexiones: IServicioConexiones;
   const AFiltro: TFiltroProveedoresIA; AHistorico: Boolean;
@@ -34,15 +45,48 @@ function MasVendidosIA(const AConexiones: IServicioConexiones;
 function ProveedorPedidoPdf(const AConexiones: IServicioConexiones;
   const Empresa, Nombre, Nif, Referencia: string; out Razon: string): string;
 
+function ContarArticulosIA(const AConexiones: IServicioConexiones;
+  const ATexto: string; out ATotal: Integer): Integer;
+
 implementation
 
 uses
-  System.SysUtils, System.Classes, System.Generics.Collections,
+  System.Classes, System.Generics.Collections, System.RegularExpressions,
+  System.JSON, inLibValoresAutomaticos,
   Data.DB, Uni, UniDataConsultaIA,
   inLibInformeMultiFiltroPersistenciaIntf,
   inLibInformeMovimientosVentasArticuloPersistenciaIntf,
   UniDataInformeMovimientosVentasArticuloRepositorio,
   UniDataInformeMultiFiltroRepositorio, UniDataPedidosIA;
+
+function ContarArticulosIA(const AConexiones: IServicioConexiones;
+  const ATexto: string; out ATotal: Integer): Integer;
+var
+  Conexion: TUniConnection;
+  Q: TUniQuery;
+begin
+  Conexion := AConexiones.CrearConexion(nil, uctSegundoPlano);
+  try
+    Q := TUniQuery.Create(Conexion);
+    Q.Connection := Conexion;
+    Q.ReadOnly := True;
+    Q.SQL.Text := 'SELECT COUNT(DISTINCT CODIGO_ART_ART), ' +
+      'COUNT(DISTINCT CASE WHEN TRIM(COALESCE(CODIGO_FAM_ART, '''')) ' +
+      '= '''' THEN CODIGO_ART_ART END) FROM vi_articulos';
+    if Trim(ATexto) <> '' then
+    begin
+      Q.SQL.Add('WHERE INSTR(UPPER(CODIGO_ART_ART), UPPER(:codigo)) > 0 ' +
+        'OR INSTR(UPPER(DESCRIPCION_ART), UPPER(:descripcion)) > 0');
+      Q.ParamByName('codigo').AsString := Trim(ATexto);
+      Q.ParamByName('descripcion').AsString := Trim(ATexto);
+    end;
+    Q.Open;
+    ATotal := Q.Fields[0].AsInteger;
+    Result := Q.Fields[1].AsInteger;
+  finally
+    Conexion.Free;
+  end;
+end;
 
 function AlmacenesPermitidos(AConexion: TUniConnection;
   const AFiltro: TFiltroProveedoresIA; out AAmbito: string): string;
@@ -176,10 +220,77 @@ begin
   end;
 end;
 
+// Solo sugiere. La selección vuelve a pasar por la consulta de activos.
+function OpcionesProveedorIA(const AConexiones: IServicioConexiones;
+  const ATexto: string): TArray<TCandidatoProveedorIA>;
+var
+  Palabras: TStringList;
+  Texto, Parte, Puntos, P: string;
+  I: Integer;
+  Conexion: TUniConnection;
+  Q: TUniQuery;
+  Fila: TCandidatoProveedorIA;
+begin
+  Result := nil;
+  Palabras := TStringList.Create;
+  try
+    for Texto in TRegEx.Split(LowerCase(ATexto), '[^\p{L}\d]+') do
+    begin
+      Parte := Texto;
+      if Parte.EndsWith('iones') then
+        Parte := Copy(Parte, 1, Length(Parte) - 2)
+      else if (Length(Parte) >= 5) and Parte.EndsWith('s') then
+        Delete(Parte, Length(Parte), 1);
+      if (Length(Parte) >= 2) and (Palabras.Count < 6) and
+        not TRegEx.IsMatch(Parte, '^(de|del|la|las|el|los|sl|sa|slu)$')
+        and (Palabras.IndexOf(Parte) < 0) then
+        Palabras.Add(Parte);
+    end;
+    if (Palabras.Count = 0) and (Trim(ATexto) <> '') then
+      Palabras.Add(Trim(ATexto));
+    Puntos := '0';
+    for I := 0 to Palabras.Count - 1 do
+    begin
+      P := ':p' + IntToStr(I);
+      Puntos := Puntos + ' + CASE WHEN INSTR(RAZON_SOCIAL_PRV, ' +
+        P + ') > 0 OR INSTR(NOMBRE_PRV, ' + P + ') > 0 THEN 1 ELSE 0 END';
+    end;
+    Conexion := AConexiones.CrearConexion(nil, uctSegundoPlano);
+    try
+      Q := TUniQuery.Create(Conexion);
+      Q.Connection := Conexion;
+      Q.ReadOnly := True;
+      Q.SQL.Text := 'SELECT CODIGO_PRV_PRV, RAZON_SOCIAL_PRV, ' +
+        'NOMBRE_PRV, ' + Puntos + ' AS puntos FROM fza_proveedores ' +
+        'WHERE ESACTIVO_PRV = ''S'' HAVING puntos > 0 ' +
+        'ORDER BY puntos DESC, CODIGO_PRV_PRV LIMIT 6';
+      for I := 0 to Palabras.Count - 1 do
+        Q.ParamByName('p' + IntToStr(I)).AsString := Palabras[I];
+      Q.Open;
+      while not Q.Eof do
+      begin
+        Fila.Codigo := Trim(Q.Fields[0].AsString);
+        Fila.Nombre := Trim(Q.Fields[1].AsString);
+        Parte := Trim(Q.Fields[2].AsString);
+        if Fila.Nombre = '' then
+          Fila.Nombre := Parte
+        else if (Parte <> '') and not SameText(Parte, Fila.Nombre) then
+          Fila.Nombre := Fila.Nombre + ' (' + Parte + ')';
+        Result := Result + [Fila];
+        Q.Next;
+      end;
+    finally
+      Conexion.Free;
+    end;
+  finally
+    Palabras.Free;
+  end;
+end;
+
 function RankingCompraIA(const AConexiones: IServicioConexiones;
   const AFiltro: TFiltroProveedoresIA; const AProveedor: string;
-  ACantidad: Integer; AHistorico: Boolean; out ACodigo, AAmbito: string):
-  TArray<TVentaParaCompraIA>;
+  ACantidad: Integer; AHistorico: Boolean; out ACodigo, AAmbito: string;
+  ADias: Integer): TArray<TVentaParaCompraIA>;
 var
   Conexion: TUniConnection;
   C: TCriteriosInformeMovimientosVentasArticulo;
@@ -188,6 +299,8 @@ var
   Fila: TVentaParaCompraIA;
   Filas: TList<TVentaParaCompraIA>;
 begin
+  if not AHistorico and ((ADias < 1) or (ADias > 3650)) then
+    raise EArgumentException.Create('Indica entre 1 y 3650 días.');
   if (ACantidad < 1) or (ACantidad > 10) or (AProveedor = '') then
     raise EArgumentException.Create('Indica proveedor y de 1 a 10 artículos.');
   Conexion := AConexiones.CrearConexion(nil, uctSegundoPlano);
@@ -196,20 +309,23 @@ begin
     Q.Connection := Conexion;
     Q.SQL.Text := 'SELECT CODIGO_PRV_PRV, CODIGO_PRV_PRV = :p exacto ' +
       'FROM fza_proveedores WHERE ESACTIVO_PRV = ''S'' AND ' +
-      '(CODIGO_PRV_PRV = :p OR INSTR(RAZON_SOCIAL_PRV, :p) > 0) ' +
+      '(CODIGO_PRV_PRV = :p OR (INSTR(RAZON_SOCIAL_PRV, :p) > 0 ' +
+      'AND NOT EXISTS (SELECT 1 FROM fza_proveedores p ' +
+      'WHERE p.CODIGO_PRV_PRV = :p))) ' +
       'ORDER BY exacto DESC, CODIGO_PRV_PRV LIMIT 2';
     Q.ParamByName('p').AsString := AProveedor;
     Q.Open;
     if Q.IsEmpty or ((Q.RecordCount > 1) and
       (Q.Fields[1].AsInteger = 0)) then
-      raise EArgumentException.Create('No hay un proveedor activo único ' +
+      raise ESeleccionProveedorIA.Create('No hay un proveedor activo único ' +
         'para «' + AProveedor + '». Indica su código.');
     ACodigo := Q.Fields[0].AsString;
     Q.Close;
     C := Default(TCriteriosInformeMovimientosVentasArticulo);
-    C.FechaDesde := AFiltro.Hoy - 89;
     if AHistorico then
-      C.FechaDesde := EncodeDate(1900, 1, 1);
+      C.FechaDesde := EncodeDate(1900, 1, 1)
+    else
+      C.FechaDesde := AFiltro.Hoy - (ADias - 1);
     C.FechaHasta := AFiltro.Hoy;
     C.UsarInicioCompras := True;
     C.InicioCompras := C.FechaDesde;
@@ -409,6 +525,134 @@ begin
   end;
 end;
 
+function Margen2TemporadaIA(const AConexiones: IServicioConexiones;
+  const AFiltro: TFiltroProveedoresIA; const ATemporada, AActual: string;
+  out AJson: string): string;
+var
+  Conexion: TUniConnection;
+  C: TCriteriosInformeMovimientosVentasArticulo;
+  Datos: IResultadoInformeMovimientosVentasArticulo;
+  Q: TUniQuery;
+  Temporada, Ambito, Lista, Nombre, Margen: string;
+  Tabla: TJSONObject;
+  Filas, Fila: TJSONArray;
+  I: Integer;
+begin
+  AJson := '';
+  if not AFiltro.VerCostes then
+    raise EArgumentException.Create('Necesitas permiso para ver costes.');
+  Conexion := AConexiones.CrearConexion(nil, uctSegundoPlano);
+  try
+    Temporada := Trim(ATemporada);
+    if SameText(Temporada, 'actual') or (Temporada = '') then
+      Temporada := Trim(AActual);
+    Q := TUniQuery.Create(Conexion);
+    Q.Connection := Conexion;
+    Q.ReadOnly := True;
+    Q.SQL.Text := 'SELECT PV, ID_PV_ARTPROP FROM fza_propiedades_valores ' +
+      'WHERE ID_PROP_PV = ''TEMPORADA'' AND IFNULL(ESACTIVO_PV,''S'') ' +
+      '= ''S'' ORDER BY ORDEN_PV IS NULL, ORDEN_PV, PV, ID_PV_ARTPROP';
+    Q.Open;
+    if (Temporada = '') or Temporada.Contains(',') or
+      (ResolverTemporadaDefecto(Q, Temporada) <= 0) then
+    begin
+      Lista := '';
+      Q.First;
+      while not Q.Eof and (Length(Lista) < 800) do
+      begin
+        Lista := Lista + sLineBreak + Q.Fields[1].AsString + ' · ' +
+          Q.Fields[0].AsString;
+        Q.Next;
+      end;
+      if Lista = '' then
+        raise EArgumentException.Create('No hay temporadas activas.');
+      raise EArgumentException.Create('Elige la temporada para Margen2. ' +
+        'Escribe /margen2 seguido del nombre o código.' + Lista);
+    end;
+    Temporada := Trim(Q.Fields[0].AsString);
+    Q.Close;
+    if (Temporada = '') or Temporada.Contains(',') then
+      raise EArgumentException.Create('Temporada no válida para el informe.');
+    C := Default(TCriteriosInformeMovimientosVentasArticulo);
+    C.Temporadas := Temporada;
+    C.FechaDesde := EncodeDate(1900, 1, 1);
+    C.FechaHasta := AFiltro.Hoy;
+    C.UsarInicioCompras := True;
+    C.InicioCompras := C.FechaDesde;
+    C.Almacenes := AlmacenesPermitidos(Conexion, AFiltro, Ambito);
+    C.Empresa := AFiltro.EmpresaSesion;
+    C.Tarifa := AFiltro.Tarifa;
+    C.VerCostes := True;
+    C.Nivel1 := 'PRV';
+    C.Nivel2 := 'ART';
+    Datos := CrearRepositorioInformeMovimientosVentasArticuloUniDAC(
+      Conexion).Preparar(C);
+    Datos.DataSet.Last;
+    Datos := nil;
+    // El mismo cociente de totales que usa el informe al ordenar por M2.
+    // Una entrada nula no proporciona una base para comparar proveedores.
+    Q.SQL.Text := 'SELECT GRUPO1_COD, MIN(GRUPO1_ETIQ), SUM(UDS_VENTA), ' +
+      'ROUND(SUM(IMP_VENTA_REGIMEN),2), ROUND(SUM(IMP_ENT_TOT),2), ' +
+      'ROUND(SUM(VENTA_ENT),2), ROUND(SUM(VENTA_ENT) / ' +
+      'NULLIF(SUM(IMP_ENT_TOT),0) * 100,2) m2, ' +
+      'ROUND(SUM(BENEFICIO) / NULLIF(SUM(IMP_COSTE),0) * 100,2) m1 ' +
+      'FROM tmp_mva_resultado GROUP BY GRUPO1_COD ' +
+      'HAVING SUM(ABS(IMP_ENT_TOT)+ABS(IMP_VENTA_REGIMEN)+' +
+      'ABS(UDS_VENTA)) > 0 ORDER BY m2 DESC, GRUPO1_COD LIMIT 51';
+    Q.Open;
+    Result := 'Margen2 por proveedor · ' + Temporada + ' · ' + Ambito +
+      ' · Histórico hasta ' + DateToStr(AFiltro.Hoy);
+    Tabla := TJSONObject.Create;
+    try
+      Tabla.AddPair('columnas', TJSONArray.Create.Add('Proveedor')
+        .Add('Nombre').Add('Unidades').Add('Ventas régimen')
+        .Add('Compras totales').Add('Ventas menos compras')
+        .Add('Margen2 (%)').Add('Margen1 (%)'));
+      Filas := TJSONArray.Create;
+      Tabla.AddPair('filas', Filas);
+      while not Q.Eof and (Filas.Count < 50) do
+      begin
+        Nombre := Trim(Q.Fields[1].AsString);
+        if Nombre.StartsWith('Proveedor: ') then
+          Delete(Nombre, 1, Length('Proveedor: '));
+        Fila := TJSONArray.Create;
+        Filas.AddElement(Fila);
+        Fila.Add(Trim(Q.Fields[0].AsString)).Add(Nombre);
+        for I := 2 to 7 do
+          if Q.Fields[I].IsNull then
+            Fila.AddElement(TJSONNull.Create)
+          else
+            Fila.AddElement(TJSONNumber.Create(
+              FloatToStr(Q.Fields[I].AsFloat, TFormatSettings.Invariant)));
+        Margen := 'sin base de entradas';
+        if not Q.Fields[6].IsNull then
+          Margen := FormatFloat('0.00', Q.Fields[6].AsFloat) + ' %';
+        Result := Result + sLineBreak + Trim(Q.Fields[0].AsString) +
+          ' · ' + Nombre + ' · Margen2 ' + Margen + ' · Ventas ' +
+          FormatFloat('0.00', Q.Fields[3].AsFloat) + ' · Compras totales ' +
+          FormatFloat('0.00', Q.Fields[4].AsFloat) + ' · Resultado ' +
+          FormatFloat('0.00', Q.Fields[5].AsFloat);
+        if not Q.Fields[7].IsNull then
+          Result := Result + ' · Margen1 ' +
+            FormatFloat('0.00', Q.Fields[7].AsFloat) + ' %';
+        Q.Next;
+      end;
+      if Filas.Count = 0 then
+        Result := Result + sLineBreak + 'Sin movimientos para esa temporada.';
+      if not Q.Eof then
+        Result := Result + sLineBreak + 'Resultado parcial. Primeros 50.';
+      Tabla.AddPair('parcial', TJSONBool.Create(not Q.Eof));
+      Tabla.AddPair('celdasRecortadas', TJSONFalse.Create);
+      AJson := Tabla.ToJSON;
+    finally
+      Tabla.Free;
+    end;
+  finally
+    Datos := nil;
+    Conexion.Free;
+  end;
+end;
+
 procedure LeerArticulos(AConexion: TUniConnection; ASql: TConsultaIA);
 var
   Q: TUniQuery;
@@ -429,6 +673,45 @@ begin
       ASql.Agregar(fiArticulos, [Trim(Q.Fields[0].AsString),
         Q.Fields[1].AsString], [Q.Fields[2].AsInteger]);
       Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+procedure LeerCatalogoIA(AConexion: TUniConnection; ASql: TConsultaIA);
+var
+  Q: TUniQuery;
+begin
+  Q := TUniQuery.Create(nil);
+  try
+    Q.Connection := AConexion;
+    Q.ReadOnly := True;
+    if ASql.Usa(fiCatalogo) then
+    begin
+      Q.SQL.Text := 'SELECT CODIGO_ART_ART, DESCRIPCION_ART, ESACTIVO_ART, ' +
+        'CODIGO_FAM_ART FROM fza_articulos';
+      Q.Open;
+      while not Q.Eof do
+      begin
+        ASql.Agregar(fiCatalogo, [Trim(Q.Fields[0].AsString),
+          Q.Fields[1].AsString, Trim(Q.Fields[2].AsString),
+          Trim(Q.Fields[3].AsString)], []);
+        Q.Next;
+      end;
+      Q.Close;
+    end;
+    if ASql.Usa(fiFamilias) then
+    begin
+      Q.SQL.Text := 'SELECT CODIGO_FAM_FAM, NOMBRE_FAM_FAM, ' +
+        'CODIGO_PADRE_FAM FROM fza_articulos_familias';
+      Q.Open;
+      while not Q.Eof do
+      begin
+        ASql.Agregar(fiFamilias, [Trim(Q.Fields[0].AsString),
+          Q.Fields[1].AsString, Trim(Q.Fields[2].AsString)], []);
+        Q.Next;
+      end;
     end;
   finally
     Q.Free;
@@ -543,7 +826,7 @@ end;
 
 function ConsultarSqlIA(const AConexiones: IServicioConexiones;
   const AFiltro: TFiltroProveedoresIA; const ASql: string;
-  APedidos, AVentas: Boolean; out AJson: string): string;
+  APedidos, AVentas, AFamilias: Boolean; out AJson: string): string;
 var
   Conexion: TUniConnection;
   Q: TConsultaIA;
@@ -552,6 +835,8 @@ begin
   AJson := '';
   Q := TConsultaIA.Create(ASql);
   try
+    if Q.Usa(fiFamilias) and not AFamilias then
+      raise EArgumentException.Create('Sin permiso para Familias.');
     if (Q.Usa(fiPedidos) or Q.Usa(fiTiendas)) and not APedidos then
       raise EArgumentException.Create('Sin permiso para Pedidos.');
     if (Q.Usa(fiVentas) or Q.Usa(fiHistorico)) and not AVentas then
@@ -571,6 +856,8 @@ begin
         LeerExistencias(Conexion, Almacenes, nil, Q);
       if Q.Usa(fiArticulos) then
         LeerArticulos(Conexion, Q);
+      if Q.Usa(fiCatalogo) or Q.Usa(fiFamilias) then
+        LeerCatalogoIA(Conexion, Q);
       Result := 'SQL · ' + Ambito + ' · ' + DateToStr(AFiltro.Hoy) +
         sLineBreak + Q.Consultar;
       AJson := Q.Json;

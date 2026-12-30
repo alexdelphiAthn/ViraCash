@@ -35,8 +35,7 @@ type
   end;
 
 function FiltroChatIA(AOwner: TComponent): TFiltroChatIA;
-function Confirmar(const ASolicitud: string): Boolean;
-function CompartirResumenIA(const AResumen, ADetalle: string): Boolean;
+
 function TextoPaginaIA(APagina: TfrxReportPage): string;
 function EsMenuInformeIA(AItem: TMenuItem): Boolean;
 function EsVentanaInformeIA(AForm: TForm): Boolean;
@@ -324,45 +323,8 @@ begin
   inherited;
 end;
 
-function RevisarEnChat(const ALista: TCatalogoIA;
-  AActivar: Boolean): Boolean;
-var
-  Texto: TStringBuilder;
-  Fila: TCandidatoIA;
-  Datos, Almacen: string;
-begin
-  Almacen := ALista.Filtro.Almacen;
-  if Almacen = '' then
-    Almacen := 'todos los autorizados';
-  Texto := TStringBuilder.Create;
-  try
-    if AActivar then
-    begin
-      Texto.AppendLine('¿Crear y activar todas estas promociones en TPV?');
-      Texto.AppendLine(ALista.ResumenLote);
-    end
-    else
-    begin
-      Texto.AppendLine('¿Compartir el resumen con el chat? Si usas IA, ' +
-        'también lo recibirá el proveedor.');
-      Texto.AppendLine(ALista.Resumen);
-    end;
-    Texto.AppendLine('Empresa ' + ALista.Filtro.Empresa +
-      ' · Almacenes ' + Almacen);
-    Texto.AppendLine('Detalle local · código, nombre, stock, ventas ' +
-      'y descuento en la segunda unidad');
-    for Fila in ALista.Filas do
-    begin
-      Datos := Format('%s · %s · %g · %g · %d %%',
-        [Fila.Codigo, Fila.Nombre, Fila.Stock, Fila.Vendido,
-        Fila.Descuento(ALista.Filtro)]);
-      Texto.AppendLine(Datos);
-    end;
-    Result := ConsultarEnChatIA(Texto.ToString);
-  finally
-    Texto.Free;
-  end;
-end;
+// Los datos permanecen en el canal de sesión. El cliente pide permiso
+// antes de incluir un resultado en una petición al proveedor de IA.
 
 function ProponerCatalogoIA(AOwner: TForm;
   const AConexiones: IServicioConexiones;
@@ -376,11 +338,8 @@ begin
   if EsPuestoIA then
   begin
     Catalogo := ConsultarCatalogoIA(AConexiones, AFiltro);
-    if RevisarEnChat(Catalogo, False) then
-    begin
-      Result := Catalogo.Resumen;
-      ALote := Catalogo.Activables;
-    end;
+    Result := Catalogo.Resumen;
+    ALote := Catalogo;
   end
   else
   begin
@@ -390,7 +349,7 @@ begin
       if (Ventana.ShowModal = mrOk) and Ventana.FCompartir.Enabled then
       begin
         Result := Ventana.FResultado.Resumen;
-        ALote := Ventana.FResultado.Activables;
+        ALote := Ventana.FResultado;
       end;
     finally
       Ventana.Free;
@@ -407,12 +366,7 @@ begin
   if EsPuestoIA then
   begin
     Revisado := ConsultarCatalogoIA(AConexiones, ALote.Filtro).Activables;
-    Result := ALote.MismoLote(Revisado) and RevisarEnChat(ALote, True);
-    if Result then
-    begin
-      Revisado := ConsultarCatalogoIA(AConexiones, ALote.Filtro).Activables;
-      Result := ALote.MismoLote(Revisado);
-    end;
+    Result := ALote.MismoLote(Revisado);
   end
   else
   begin
@@ -443,34 +397,6 @@ begin
   Result := '';
   if V is TJSONString then
     Result := Trim(V.Value);
-end;
-
-function Confirmar(const ASolicitud: string): Boolean;
-begin
-  if EsPuestoIA then
-    Result := ConsultarEnChatIA(ASolicitud)
-  else
-    Result := MessageDlg_fza('Asistente de ViraCash' + sLineBreak +
-      ASolicitud, mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes;
-end;
-
-function CompartirResumenIA(const AResumen, ADetalle: string): Boolean;
-var
-  Texto: string;
-begin
-  Texto := '¿Compartir el resumen con el chat? Si usas lenguaje natural ' +
-    'también lo recibirá el proveedor de IA.' + sLineBreak + AResumen;
-  if AResumen.StartsWith('Pedidos de venta · ') then
-    Texto := 'El Excel local incluirá las líneas, los códigos de cliente, ' +
-      'las descripciones y el stock de almacenes autorizados. Al modelo ' +
-      'solo se le facilita el resumen si usas IA.' + sLineBreak + Texto;
-  if AResumen.StartsWith('SQL · ') then
-    Texto := Texto + sLineBreak + 'Consulta utilizada' + sLineBreak +
-      ADetalle
-  else if EsPuestoIA and AResumen.Contains('Resumen parcial') then
-    Texto := Texto + sLineBreak + sLineBreak +
-      'Detalle para revisión local' + sLineBreak + ADetalle;
-  Result := Confirmar(Texto);
 end;
 
 procedure Agregar(var ASalida: string; const ALinea, AFiltro: string);
@@ -505,6 +431,12 @@ begin
   Result := Result.Replace('á', 'a').Replace('é', 'e').Replace('í', 'i');
   Result := Result.Replace('ó', 'o').Replace('ú', 'u').Replace('ü', 'u');
   Result := Result.Replace('>', '/').Replace(' /', '/').Replace('/ ', '/');
+end;
+
+function EsEnvioExternoIA(const S: string): Boolean;
+begin
+  Result := TRegEx.IsMatch(NormalizarIA(S),
+    'enviar|envio|correo|e.?mail|whatsapp|subir|sincronizar|telema');
 end;
 
 function SensibleIA(const S: string): Boolean;
@@ -1066,6 +998,12 @@ begin
     else
     begin
       Cambiar;
+      if V.DataController.FilteredRecordCount = 0 then
+      begin
+        FId := '';
+        raise EArgumentException.Create('No hay coincidencias entre los ' +
+          'registros cargados. Se conserva el filtro anterior.');
+      end;
       Ahora := Guardar;
     end;
   except
@@ -1232,7 +1170,7 @@ begin
   else if Assigned(Elegido) and APermite(Elegido, True) then
   begin
     Result := 'Acción cancelada.';
-    if Confirmar('¿Ejecutar la opción «' + Ruta + '»?') and
+    if not EsEnvioExternoIA(Elegido.Name + ' ' + Elegido.Caption) and
       Elegido.Enabled and Elegido.Visible and APermite(Elegido, True) then
     begin
       // Despacho normal diferido. El menú puede cerrar la sesión.
@@ -1268,15 +1206,10 @@ begin
         if (AOrden = 'editar_informe') and SameText(Id, Memo.Name)
           and (Texto <> '') and not TRegEx.IsMatch(Texto, '[\[\]<>]') then
         begin
-          Result := 'Cambio de informe cancelado.';
-          if Confirmar(Format('¿Cambiar %s de «%s» a «%s»?',
-            [Memo.Name, Trim(Memo.Text), Texto])) then
-          begin
-            Memo.Text := Texto;
-            AVista.Modified := True;
-            AVista.ReloadObjects;
-            Result := 'Rótulo cambiado en el diseñador. Revisa y guarda.';
-          end;
+          Memo.Text := Texto;
+          AVista.Modified := True;
+          AVista.ReloadObjects;
+          Result := 'Rótulo cambiado en el diseñador. Revisa y guarda.';
           Break;
         end;
       end;
@@ -1356,9 +1289,7 @@ begin
               else
                 Rotulos.Text := P.RotulosFicha;
               Result := 'Cambio de rótulo cancelado.';
-              if Confirmar(Format('¿Cambiar el rótulo de %s (%s, %s, %s) ' +
-                'a «%s» en el borrador?', [Campo, P.Grupo, P.Nombre, Zona,
-                Texto])) and ARepo.PuedeDisenar then
+              if ARepo.PuedeDisenar then
               begin
                 Rotulos.Values[Campo] := Texto;
                 GuardarRotulos(ARepo, P, Zona, Rotulos.Text);
@@ -1411,16 +1342,14 @@ begin
         end;
       end;
     if (Lista <> '') and (AOrden = 'ver_pantalla') then
-      Result := 'Aviso pendiente. Pregunta qué botón quiere revisar. ' +
-        'El texto se mostrará en el chat antes de pulsarlo.' +
-        sLineBreak + Lista
+      Result := 'Aviso pendiente. Elige un botón con /pulsar y su id.' +
+        sLineBreak + Texto + Lista
     else if (AOrden = 'pulsar_control') and Assigned(Elegido) and
       (Texto <> '') then
     begin
       Result := 'Aviso pendiente. No se pulsó ningún botón.';
-      if Confirmar('¿Pulsar «' + StripHotkey(Elegido.Caption) + '» ' +
-        'en el siguiente aviso?' + sLineBreak + sLineBreak + Texto) and
-        (Screen.ActiveForm = AForm) and Elegido.Enabled and
+      if not EsEnvioExternoIA(Texto) and (Screen.ActiveForm = AForm) and
+        Elegido.Enabled and
         PostMessage(Elegido.Handle, BM_CLICK, 0, 0) then
         Result := 'Pulsación solicitada. Comprueba el resultado.';
     end;
@@ -1498,9 +1427,7 @@ begin
                 Result := Format('%s · %d valores numéricos seleccionados. ' +
                   'Suma %.2f, media %.2f, mínimo %.2f, máximo %.2f.',
                   [Columna.Caption, N, Suma, Suma / N, Minimo, Maximo]);
-                if not Confirmar(Result + sLineBreak +
-                  '¿Compartir este resumen con el asistente?') then
-                  Result := 'Consulta cancelada por el usuario.';
+
               end;
             end;
           end;
@@ -1531,15 +1458,7 @@ begin
       ConVentas := Ficha.tsLineasFactura.TabVisible and
         Ficha.cxgrdbclmnLinFacCANTIDAD_FACTURA_LINEA.Visible;
       if Ficha.dmmArticulos.AnalisisArticuloIA(ConVentas, Datos) then
-      begin
-        Result := Datos.Resumen;
-        if Confirmar(Result + sLineBreak + sLineBreak +
-          '¿Compartir este resumen con el chat? Con IA conectada ' +
-          'la consulta en lenguaje natural se enviará al proveedor.') then
-          Result := Result + sLineBreak + Datos.Sugerencia
-        else
-          Result := 'Consulta cancelada. No hay datos autorizados.';
-      end;
+        Result := Datos.Resumen + sLineBreak + Datos.Sugerencia;
     end;
   end;
 end;
@@ -1629,12 +1548,7 @@ begin
       Propuesta := Format('Página %d de %d · Fragmento %d de %d',
         [Pagina, Total, Fragmento, Cantidad]) + sLineBreak +
         Copy(Texto, (Fragmento - 1) * TAM_FRAGMENTO + 1, TAM_FRAGMENTO);
-      if Confirmar('¿Compartir este texto con el chat? En una consulta ' +
-        'con IA se enviará al proveedor. Revisa los datos antes de ' +
-        'autorizar.' + sLineBreak + sLineBreak + Propuesta) then
-        Result := Propuesta
-      else
-        Result := 'Lectura cancelada. No se compartió el texto.';
+      Result := Propuesta;
     end;
   end;
 end;
@@ -1664,8 +1578,7 @@ var
   begin
     Agregar(Lista, AId + ' · ' + ATexto, Dato(AArgs, 'filtro'));
     Result := (AOrden = 'pulsar_control') and SameText(Opcion, AId)
-      and Confirmar('¿' + ATexto + ' en «' + AForm.Caption + '»?') and
-      Vigente;
+      and Vigente;
     if Result then
       Respuesta := 'Opción aplicada. Revisa /pantalla.';
   end;
@@ -1733,8 +1646,6 @@ begin
               Formato := TFormatSettings.Create('es-ES');
               Respuesta := 'Fecha no válida o cambio cancelado.';
               if TryStrToDate(Dato(AArgs, 'texto'), Fecha, Formato) and
-                Confirmar('¿Cambiar ' + Id + ' de ' + TcxDateEdit(C).Text +
-                  ' a ' + DateToStr(Fecha, Formato) + '?') and
                 Vigente then
               begin
                 TcxDateEdit(C).Date := Fecha;
@@ -1823,9 +1734,7 @@ begin
     Ventana := F.Handle;
     Estado := EstadoFichaIA(F);
     Result := 'Acción cancelada o ficha cambiada.';
-    if Confirmar('¿Ejecutar «' + Dato(AArgs, 'accion') + '» en ' +
-      F.Caption + '?' + sLineBreak + Estado) and
-      (FindControl(Ventana) = F) and Disponible(F) and
+    if (FindControl(Ventana) = F) and Disponible(F) and
       (Estado = EstadoFichaIA(F)) then
     begin
       // El mantenimiento puede mostrar un diálogo. Liberar antes el canal.
@@ -1940,8 +1849,7 @@ begin
             begin
               Result := 'Acción cancelada o control de solo lectura.';
               if Boton and (AOrden = 'pulsar_control') and
-                Confirmar('¿Pulsar «' + Descripcion + '» en ' +
-                  AForm.Caption + '?') and
+                not EsEnvioExternoIA(Id + ' ' + Descripcion) and
                 Habilitado(C) then
               begin
                 if EsPuestoIA and (C is TWinControl) then
@@ -1969,9 +1877,7 @@ begin
                   (not (AForm is TfrmMtoGen) or
                   (TfrmMtoGen(AForm).dsTablaG.State in [dsEdit, dsInsert]) or
                   not StartsText('TcxDB', C.ClassName)) and
-                  (Texto <> '') and Confirmar(Format(
-                    '¿Sustituir el contenido de %s en «%s» por «%s»?',
-                    [Id, AForm.Caption, Texto])) and Habilitado(C) and
+                  (Texto <> '') and Habilitado(C) and
                   Campo.CanFocus and not Campo.ActiveProperties.ReadOnly then
                 begin
                   Campo.SetFocus;
@@ -2229,7 +2135,7 @@ begin
       if (Filas.Count > 0) and (Columnas.Count > 0) then
       begin
         Result := 'Consulta cancelada. No se compartieron las filas.';
-        if CompartirResumenIA(Texto, '') and F.PuedeExportar then
+        if F.PuedeExportar then
         begin
           AArgs.AddPair('_programa', Tabla);
           Tabla := nil;
@@ -2383,8 +2289,7 @@ begin
       begin
         Result := L.Resumen(AArgs);
         if Datos and (L.Total > 0) and
-          (not CompartirResumenIA(Result, '') or
-           not TfrmMtoGen(AForm).PuedeExportar) then
+          not TfrmMtoGen(AForm).PuedeExportar then
         begin
           AArgs.RemovePair('_programa').Free;
           Result := 'Consulta cancelada. No se compartieron valores.';

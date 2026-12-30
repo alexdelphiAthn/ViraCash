@@ -381,6 +381,10 @@ type
 
   public
     dmmInventarios: TdmInventarios;
+    function PrepararRecuentoIA(AOwner: TComponent;
+      const AEmpresa, AAlmacen, AFamilia, AModo: string;
+      out ACantidad: Integer): TForm;
+    procedure CrearConRecuentoIA(AFormulario: TForm);
     function CancelarEdicionConEscape: Boolean; override;
     constructor Create(
       AOwner: TComponent;
@@ -428,7 +432,7 @@ uses
   inMtoModalRevalorizacionInventario,
   inMtoPreviewExcel,
   System.Diagnostics,
-  inMtoModalAddBlockInventario,
+  inMtoModalAddBlockInventario, inLibCargaMasivaArticulosPersistenciaIntf,
   // Factoria del contrato de entrada (prueba ColumnSKUcxGrid).
   inLibColumnasSku, inLibColumnasDocumento,
   UniDataGen;
@@ -1605,7 +1609,7 @@ begin
   ProcesarTeclaCambioModoDocumento(
     Key, Shift, pcDetail.ActivePage = tsDetalle,
     FModoEntradaSel, [mcsAuto, mcsSku], tvLineas,
-    ConstruirModoEntrada);
+    FModoEntrada, ConstruirModoEntrada);
   inherited;
 end;
 
@@ -2871,6 +2875,90 @@ begin
       [ANumLineas])
   else
     Result := SPreguntaRecalcularTrasCargarUnaLineaInventario;
+end;
+
+function TfrmMtoInventarios.PrepararRecuentoIA(AOwner: TComponent;
+  const AEmpresa, AAlmacen, AFamilia, AModo: string;
+  out ACantidad: Integer): TForm;
+var
+  Vista: TfrmModalAddBlockInventario;
+begin
+  if HayEdicionesPendientes or HayEditorGridModificado then
+    raise EArgumentException.Create('Termina la edición del inventario.');
+  Vista := TfrmModalAddBlockInventario.Create(AOwner,
+    FDependencias.CargaMasiva);
+  try
+    ACantidad := Vista.PrepararRecuento(
+      AEmpresa, AAlmacen, AFamilia, AModo);
+    Result := Vista;
+  except
+    Vista.Free;
+    raise;
+  end;
+end;
+
+procedure TfrmMtoInventarios.CrearConRecuentoIA(AFormulario: TForm);
+var
+  Vista: TfrmModalAddBlockInventario;
+  Datos: TDataSet;
+  Clave: TClaveInventario;
+  Parametros: TParametrosInsercionInventario;
+  Carga: TResultadoInsercionCargaMasiva;
+begin
+  Vista := AFormulario as TfrmModalAddBlockInventario;
+  Datos := dsTablaG.DataSet;
+  if (Vista.ModalResult <> mrOk) or not Assigned(Vista.Seleccion) or
+    not Vista.Seleccion.DataSet.Active or Vista.Seleccion.DataSet.IsEmpty or
+    not Assigned(Datos) or (Datos.State <> dsBrowse) or
+    HayEdicionesPendientes or HayEditorGridModificado then
+    raise EArgumentException.Create('No se pudo iniciar el inventario.');
+  // El alta habitual asigna la empresa, la serie y el contador real.
+  actInsertarRegistroExecute(nil);
+  if Datos.State <> dsInsert then
+    raise EArgumentException.Create('No se inició un inventario nuevo.');
+  try
+    Datos.FieldByName('CODIGO_ALM_INV').AsString := Vista.Almacen;
+    dmmInventarios.ProponerSerieNuevoInventario;
+    Clave := ClaveInventarioActual;
+    if (Clave.Empresa <> Vista.Empresa) or (Clave.Almacen <> Vista.Almacen)
+      or (Clave.Numero <> '0') or
+      (Datos.FieldByName('ESTADO_INV').AsString <> 'ABIERTO') then
+      raise EArgumentException.Create('Ha cambiado el destino del alta.');
+    Datos.Post;
+  except
+    if Datos.State = dsInsert then
+      Datos.Cancel;
+    raise;
+  end;
+  Clave := ClaveInventarioActual;
+  if (Datos.State <> dsBrowse) or (Clave.Empresa <> Vista.Empresa) or
+    (Clave.Almacen <> Vista.Almacen) or (Clave.Serie = '') or
+    (Clave.Numero = '') or (Clave.Numero = '0') or not PuedeEditar then
+    raise EArgumentException.Create('Revisa el alta. No se cargaron ' +
+      'líneas.');
+  Parametros.SoloNegativos := Vista.NegativosIA;
+  Parametros.SoloConStock := Vista.ConStockIA;
+  Parametros.Empresa := Clave.Empresa;
+  Parametros.Almacen := Clave.Almacen;
+  Parametros.Serie := Clave.Serie;
+  Parametros.Numero := Clave.Numero;
+  Parametros.Usuario := IdentidadSesion.Usuario;
+  try
+    Carga := FDependencias.CargaMasiva.Inserciones.InsertarInventario(
+      Vista.Seleccion, Parametros);
+  except
+    on E: Exception do
+      raise EArgumentException.Create('Se guardó la cabecera ' +
+        Clave.Serie + '/' + Clave.Numero + '. Revisa sus líneas. ' +
+        E.Message);
+  end;
+  pcDetail.ActivePage := tsDetalle;
+  CargarLineasYRefrescar;
+  if Parametros.SoloNegativos then
+    ShowMessage_fza(Format(SInfoLineasNegativos, [Carga.NumeroLineas]))
+  else if MessageDlg_fza(TextoRecalcularTrasCargar(Carga.NumeroLineas,
+    Carga.NumeroArticulos), mtConfirmation, [mbYes, mbNo], 0) = mrYes then
+    RecalcularInventario(False);
 end;
 
 procedure TfrmMtoInventarios.btnCargarClick(Sender: TObject);

@@ -204,6 +204,8 @@ resourcestring
     'No se puede insertar líneas sin grabar primero la cabecera: %s';
   SErrorBorradorSinGrabarParaLineas =
     'Debe grabar primero el borrador antes de añadir líneas';
+  SErrorSerieAlbaranOtraEmpresa =
+    'La serie «%s» ya la usa otra empresa. Elija otra serie de factura.';
   SErrorSerieFacturaOtraEmpresa =
     'Esta serie es usada por otra empresa. Debe cambiar la serie ';
   SErrorRazonSocialEmpresaBorrador =

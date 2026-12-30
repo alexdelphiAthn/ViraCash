@@ -97,6 +97,9 @@ resourcestring
   SCaptionModoSolicitudAtendida = 'Atendida';
   SCaptionModoSolicitudRechazadaParcial = 'Completado parcial';
   SPreguntaContinuarSolicitud = '¿Desea continuar de todos modos?';
+  SPreguntaServirSinStock =
+    'El saldo del origen quedará en negativo. ¿Confirma que tiene ' +
+    'la mercancía físicamente y quiere servir la solicitud?';
   SCaptionModoSolicitudRechazadaTotal = 'Rechazada Total';
   SConceptoEntradaCambio = 'Entrada de cambio';
   SErrorCargaHistoricoSolicitudesTraspaso =
@@ -133,6 +136,11 @@ resourcestring
     'No se ha encontrado la operación en la caja especificada.';
   SErrorCuentaClienteCajaCambiada =
     'La cuenta del cliente ha cambiado. Vuelva a cargarla con F2.';
+  SErrorApartadoVariosCambiado =
+    'El apartado de Varios ha cambiado o ya se ha recogido. ' +
+    'Pulse «Cancelar» y después Esc para cancelar la operación en curso. ' +
+    'Confirme el cierre y abra una venta nueva. Pulse F4 (Buscar ticket) ' +
+    'e introduzca la serie y el número del ticket.';
   STituloOperacionesCajaStock = 'Operaciones de caja';
   SErrorConexionOperacionesCajaSkuNoDisponible =
     'No hay una conexión disponible para la consulta.';

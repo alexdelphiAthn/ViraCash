@@ -136,6 +136,7 @@ type
     procedure ConfigurarDataModule(ADataModule: TdmFacturas);
     procedure ConfigurarDisenoTicketCaja(const APrefijoFormatos: string);
     procedure ConfigurarRotulosFacturaEmitida;
+    procedure AplicarEstadoImpresion(ACabecera: TDataSet);
     procedure ConfigurarNombrePDF;
     procedure ConfigurarLote(
       APuedeUsarActual: Boolean;
@@ -182,6 +183,16 @@ begin
   Caption := Rotulo('Titulo', 'Imprimir factura');
   lblcxlbl1.Caption := Rotulo('Numero', 'Número de factura');
   rbActual.Caption := Rotulo('Actual', 'Imprimir factura actual');
+end;
+
+procedure TfrmPrintFac.AplicarEstadoImpresion(ACabecera: TDataSet);
+begin
+  // La ventana nace con los rótulos de borrador. Usar el mismo criterio
+  // de emisión que la ficha, también para facturas rectificativas.
+  if Assigned(ACabecera) and ACabecera.Active and not ACabecera.IsEmpty and
+     (ACabecera.State <> dsInsert) and
+     (ACabecera.FieldByName('ESCONSOLIDADA_FAC').AsString = 'S') then
+    ConfigurarRotulosFacturaEmitida;
 end;
 
 procedure TfrmPrintFac.ConfigurarDataModule(ADataModule: TdmFacturas);
@@ -481,6 +492,8 @@ begin
       Formulario.edtSerie.Text := ASerie;
       Formulario.edtNroFac.Text := ANumero;
       Formulario.UsarFormatoOriginal := AFormatoA4;
+      AbrirCabeceraInformeFactura(Datos.unqryFacPrint, ASerie, ANumero);
+      Formulario.AplicarEstadoImpresion(Datos.unqryFacPrint);
       if AFormatoA4 then
         Formulario.ConfigurarLote(True, nil, nil, nil);
       Formulario.ShowModal;

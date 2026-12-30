@@ -552,7 +552,7 @@
       ' FROM vi_facturas_lineas_print'
       'WHERE NUMERO_FAC_FACLIN = :NUMERO_FAC'
       '  AND SERIE_FAC_FACLIN = :SERIE_FAC'
-      'ORDER BY LINEA_FACLIN;')
+      'ORDER BY CAST(LINEA_FACLIN AS UNSIGNED), LINEA_FACLIN;')
     MasterSource = dsFacPrint
     MasterFields = 'SERIE_FAC;NUMERO_FAC'
     DetailFields = 'SERIE_FAC_FACLIN;NUMERO_FAC_FACLIN'
@@ -810,7 +810,8 @@
       'FROM vi_facturas_lineas'
       'where NUMERO_FAC_FACLIN = :NUMERO_FAC'
       'AND SERIE_FAC_FACLIN = :SERIE_FAC'
-      'order by NUMERO_FAC_FACLIN, SERIE_FAC_FACLIN, LINEA_FACLIN ASC')
+      'ORDER BY NUMERO_FAC_FACLIN, SERIE_FAC_FACLIN,'
+      ' CAST(LINEA_FACLIN AS UNSIGNED), LINEA_FACLIN')
     MasterSource = dsFactura
     MasterFields = 'SERIE_FAC;NUMERO_FAC'
     DetailFields = 'SERIE_FAC_FACLIN;NUMERO_FAC_FACLIN'

@@ -28,12 +28,14 @@ type
       ASalida: THandle = 0; AMapa: THandle = 0);
   public
     constructor Create(const ARuta: string; AAccion: TAccionTarifaMcp;
-      AVentana: TAccionVentanaMcp; const APerfil: string = '');
+      AVentana: TAccionVentanaMcp; const APerfil: string = '';
+      ALimites: TLeerLimitesMcp = nil);
     constructor CrearAislado(const ARuta, APerfil, AIni: string;
       const AInicio: TInicioPuestoIA;
-      ASoporte: TAccionVentanaMcp = nil);
+      ASoporte: TAccionVentanaMcp = nil; ALimites: TLeerLimitesMcp = nil);
     constructor CrearServidor(AAccion: TAccionTarifaMcp;
-      AVentana: TAccionVentanaMcp; AVista: TVentanaPuestoIA);
+      AVentana: TAccionVentanaMcp; AVista: TVentanaPuestoIA;
+      ALimites: TLeerLimitesMcp = nil);
     destructor Destroy; override;
     function Mostrar(AActividad: Boolean = False): Boolean;
   end;
@@ -76,11 +78,11 @@ end;
 
 constructor TCanalAsistente.Create(const ARuta: string;
   AAccion: TAccionTarifaMcp; AVentana: TAccionVentanaMcp;
-  const APerfil: string);
+  const APerfil: string; ALimites: TLeerLimitesMcp);
 begin
   inherited Create;
   FServidor := TServidorMcp.Create(AAccion, AVentana, True, False,
-    AVentana);
+    AVentana, ALimites);
   if APerfil = '' then
     Arrancar(ARuta, '--sesion', '', FLectura, FEscritura)
   else
@@ -90,27 +92,30 @@ begin
 end;
 
 constructor TCanalAsistente.CrearServidor(AAccion: TAccionTarifaMcp;
-  AVentana: TAccionVentanaMcp; AVista: TVentanaPuestoIA);
+  AVentana: TAccionVentanaMcp; AVista: TVentanaPuestoIA;
+  ALimites: TLeerLimitesMcp);
 begin
   inherited Create;
   FTrabajador := True;
   FVista := TVistaPuestoIA.Create(AVista);
   FLectura := GetStdHandle(STD_INPUT_HANDLE);
   FEscritura := GetStdHandle(STD_OUTPUT_HANDLE);
-  FServidor := TServidorMcp.Create(AAccion, AVentana, False);
+  FServidor := TServidorMcp.Create(AAccion, AVentana, False, False,
+    nil, ALimites);
   Activar;
 end;
 
 constructor TCanalAsistente.CrearAislado(const ARuta, APerfil,
   AIni: string; const AInicio: TInicioPuestoIA;
-  ASoporte: TAccionVentanaMcp);
+  ASoporte: TAccionVentanaMcp; ALimites: TLeerLimitesMcp);
 var
   Nombre: string;
   Lectura, Escritura, Mapa: THandle;
 begin
   inherited Create;
   // La revisión de soporte requiere al usuario en su escritorio.
-  FServidor := TServidorMcp.Create(nil, nil, True, True, ASoporte);
+  FServidor := TServidorMcp.Create(nil, nil, True, True, ASoporte,
+    ALimites);
   FGrupo := CrearGrupoPuestoIA;
   Nombre := PREFIJO_PUESTO + TGUID.NewGuid.ToString;
   FEscritorio := CreateDesktop(PChar(Nombre), nil, nil, 0,

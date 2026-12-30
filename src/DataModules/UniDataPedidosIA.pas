@@ -28,7 +28,7 @@ implementation
 
 uses
   System.SysUtils, System.Classes, System.Generics.Collections, Uni, Data.DB,
-  UniDataStockConsultaRepositorio, UniDataPedidos;
+  UniDataStockConsultaRepositorio, UniDataPedidos, inLibAnalisisArticuloIA;
 
 function OrigenPedidosIA(AServir: Boolean = False): string;
 var
@@ -205,7 +205,8 @@ begin
           Total := Total + L.Servir;
           Detalle.AppendLine(Ref + ' · cliente ' + L.Cliente +
             ' · almacén ' + L.Almacen + ' · línea ' + L.Linea +
-            ' · ' + L.Articulo + ' · SKU ' + L.Sku + ' · servir ' +
+            ' · ' + EnlaceArticuloIA(L.Articulo) + ' · SKU ' + L.Sku +
+            ' · servir ' +
             CurrToStr(L.Servir) + ' de ' + CurrToStr(L.Pendiente) +
             ' · queda ' + CurrToStr(L.Pendiente - L.Servir) +
             ' · pago ' + L.Pago);
@@ -477,8 +478,8 @@ begin
           Campo('fecha');
         if Campo('entrega') <> '' then
           Linea := Linea + ' · entrega ' + Campo('entrega');
-        Linea := Linea + ' · almacén ' + Campo('alm') + ' · art. ' +
-          Campo('articulo');
+        Linea := Linea + ' · almacén ' + Campo('alm') + ' · ' +
+          EnlaceArticuloIA(Campo('articulo'));
         if Campo('sku') <> '' then
           Linea := Linea + ' · variante ' + Campo('sku');
         Pendiente := Q.FieldByName('pendiente').AsCurrency;

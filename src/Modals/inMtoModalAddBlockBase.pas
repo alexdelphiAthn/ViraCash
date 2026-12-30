@@ -265,6 +265,7 @@ type
 
     // Carga de datos auxiliares (los hijos las llaman desde su Ejecutar)
     procedure CargarFiltrosAuxiliares;
+    procedure CargarPreview(const AFiltros: TFiltrosCargaMasivaArticulos);
     procedure CargarFamilias;
     procedure CargarProveedores;
     procedure CargarPropiedades;
@@ -297,7 +298,6 @@ type
     procedure FiltrarProveedores(const ATexto: string);
     function ConfirmarSinFiltros(
       const AFiltros: TFiltrosCargaMasivaArticulos): Boolean;
-    procedure CargarPreview(const AFiltros: TFiltrosCargaMasivaArticulos);
 
   public
     constructor Create(

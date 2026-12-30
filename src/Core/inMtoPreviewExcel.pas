@@ -130,7 +130,7 @@ procedure MostrarExcelDeRejilla(AOwner: TfrmBase; ARejilla: TcxGrid;
 implementation
 
 uses
-  inLibFormatoExcel, inLibMsgComun, inMtoPersonalizarExcel, inLibPuestoIA,
+  inLibFormatoExcel, inLibMsgComun, inMtoPersonalizarExcel,
   inLibIdiomaConsultoria, inLibMensajesVcl, inLibGlobalVar, System.Hash,
   System.Character, cxDropDownEdit, inMtoModalGenImpSave,
   UniDataImpresionRepositorio, inLibPosicionFormulario, cxGridExportLink,
@@ -501,16 +501,7 @@ begin
     if (Fila <= 1048576) and (Columna <= 16384) then
     begin
       Result := 'Cambio de celda cancelado.';
-      var Pregunta := Format('¿Sustituir el contenido de %s ' +
-        'en la hoja activa por «%s» (%s)?', [ACelda, AValor, ATipo]);
-      var Aceptado: Boolean;
-      if EsPuestoIA then
-        Aceptado := ConsultarEnChatIA(Pregunta)
-      else
-        Aceptado := MessageDlg_fza(Self, Pregunta, mtConfirmation,
-          [mbYes, mbNo], 0, mbNo) = mrYes;
-      if Aceptado and
-        (Tabla = dxSpreadSheet1.ActiveSheetAsTable) and Editable then
+      if (Tabla = dxSpreadSheet1.ActiveSheetAsTable) and Editable then
       begin
         Celda := Tabla.CreateCell(Fila - 1, Columna - 1);
         if EsNumero then

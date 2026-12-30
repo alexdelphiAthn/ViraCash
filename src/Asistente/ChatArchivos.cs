@@ -113,7 +113,7 @@ namespace ViraCash.Asistente
             Elemento<StackPanel>("Adjuntos").Children.Clear();
         }
 
-        private bool ConfirmarAdjuntos(string pregunta)
+        private bool ValidarAdjuntos(string pregunta)
         {
             if (adjuntos.Count==0 || pregunta.Equals("/zip",StringComparison.OrdinalIgnoreCase)) return true;
             if (Conversacion.EsPedidoPdf(pregunta,adjuntos.ToArray())) return true;
@@ -129,13 +129,7 @@ namespace ViraCash.Asistente
                     "» y escribe una pregunta. También puedes usar /zip sin conexión.");
                 return false;
             }
-            return MessageBox.Show(ventana,"¿Enviar este mensaje y los datos indicados a "+
-                perfil.Proveedor+"?\n"+perfil.Direccion+"\n\n"+
-                string.Join("\n",adjuntos.Select(a=>a.Etiqueta+" · "+a.Modo(perfil.Claude)))+
-                "\n\nRevisa los datos privados. El texto se limita a 60 000 caracteres por archivo. "+
-                "Solo podrás recibir una respuesta o un archivo en este turno.",
-                "Confirmar envío",MessageBoxButton.YesNo,MessageBoxImage.Question,
-                MessageBoxResult.No)==MessageBoxResult.Yes;
+            return true;
         }
 
         private void GuardarArchivo(Adjunto a)
@@ -231,9 +225,14 @@ namespace ViraCash.Asistente
                 detalle.Children.Add(new TextBlock {Text=CampoFoto(datos,"dato"),FontWeight=FontWeights.Bold,
                     Foreground=new SolidColorBrush(Color.FromRgb(8,109,84)),TextWrapping=TextWrapping.Wrap});
                 detalle.Children.Add(new TextBlock {Text=CampoFoto(datos,"nombre"),TextWrapping=TextWrapping.Wrap});
-                detalle.Children.Add(new TextBlock {Text="Ref. "+codigo+
-                    (string.IsNullOrEmpty(sku) || sku==codigo ? "" : " · "+sku)+
-                    (origen=="Sin foto" ? "" : "\n"+origen),TextWrapping=TextWrapping.Wrap,FontSize=12});
+                var referencia=ClienteMcp.ReferenciaArticulo(codigo);
+                var pie=new TextBlock {TextWrapping=TextWrapping.Wrap,FontSize=12};
+                if (cliente.Integrado && referencia.StartsWith("ART/") && referencia!=codigo)
+                    pie.Inlines.Add(VinculoInterno(referencia,false));
+                else pie.Inlines.Add("Ref. "+codigo);
+                if (!string.IsNullOrEmpty(sku) && sku!=codigo) pie.Inlines.Add(" · "+sku);
+                if (origen!="Sin foto") pie.Inlines.Add("\n"+origen);
+                detalle.Children.Add(pie);
                 fila.Children.Add(detalle);
                 panel.Children.Add(Tarjeta(fila));
             }

@@ -393,6 +393,7 @@ begin
   FFormulario.edtNroFac.Text := FCabecera.FindField(fnrofac).AsString;
   FFormulario.edtSerie.Text := FCabecera.FindField(fseriefac).AsString;
   FFormulario.ConfigurarDataModule(FFacturas);
+  FFormulario.AplicarEstadoImpresion(FCabecera);
   FFormulario.ConfigurarCorreo(
     FEmailFactura,
     function(

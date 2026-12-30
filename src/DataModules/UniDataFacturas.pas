@@ -2212,7 +2212,7 @@ begin
       sSerie, sNumero) + 10,
       StrToIntDef(
         unqryTablaG.FieldByName('CONTADOR_LINEAS_FAC').AsString, 0));
-    FindField(fnrolin).AsString := Format('%.3d', [iNuevaLinea]);
+    FindField(fnrolin).AsString := Format('%.4d', [iNuevaLinea]);
     FContadorTrasPostLinea := iNuevaLinea + 10;
   end;
   // FZ-ISSUE-130: la línea nueva hereda el almacén de la cabecera
@@ -2513,7 +2513,7 @@ begin
     // Editar el maestro desde BeforePost vuelve a postear el detalle.
     if unqryTablaG.State = dsBrowse then
       unqryTablaG.Edit;
-    Contador.AsString := Format('%.3d', [Siguiente]);
+    Contador.AsString := Format('%.4d', [Siguiente]);
   end;
   if Assigned(FLotesLineas) then
     FLotesLineas.DespuesDePostLinea;

@@ -80,7 +80,7 @@ implementation
 {$R *.dfm}
 
 uses
-  inLibMensajesVcl,
+  cxCurrencyEdit, inLibFormatoMonetario, inLibMensajesVcl,
   inLibMsgFacturas, inLibMsgVentas,
   inLibVentasPantallaIntf,
   UniDataVentasPantallaComposicion,
@@ -90,12 +90,19 @@ uses
 procedure TfrmModalFacturarAlbaranesFechas.FormCreate(Sender: TObject);
 var
   oContexto: TContextoFacturacionAlbaranesFechasVentasPantalla;
+  Importe: TcxCurrencyEditProperties;
 begin
   inherited;
   edtSerie.Text   := '';
   dteDesde.Date   := EncodeDate(YearOf(Date), MonthOf(Date), 1);
   dteHasta.Date   := Date;
   chkAgruparPorCliente.Checked := True;
+  colTotal.DataBinding.ValueTypeClass := TcxFloatValueType;
+  colTotal.PropertiesClass := TcxCurrencyEditProperties;
+  Importe := TcxCurrencyEditProperties(colTotal.Properties);
+  FormatearPropiedadesMonetarias(Importe);
+  Importe.Alignment.Horz := taRightJustify;
+  colTotal.HeaderAlignmentHorz := taRightJustify;
   CrearContextoVentasPantalla(
     ConexionPrincipal,
     oContexto);
@@ -187,7 +194,8 @@ begin
   if oConfig.Propuesta.Fecha = 0 then
     oConfig.Propuesta.Fecha := Date;
   oConfig.Visibles := [codTipo, codSerie, codNumero, codFecha, codFormaPago];
-  oConfig.SerieOpcional := True;
+  // Proponer la serie de facturas y exigirla antes de numerar el lote.
+  oConfig.SerieOpcional := False;
   Result := TfrmModalOpcionesDocumento.Solicitar(Self,
     CrearLectorOpcionesDocumentoUniDAC(ConexionPrincipal), oConfig,
     AOpciones);
@@ -253,6 +261,8 @@ begin
               string.Join(sLineBreak, Facturas));
         finally
           Screen.Cursor := crDefault;
+          lblEstado.Caption := Format(SCaptionAlbaranesEncontrados,
+            [Length(FAlbaranes)]);
         end;
       end;
     finally

@@ -7,7 +7,7 @@ uses
 
 type
   TFuenteIA = (fiVentas, fiHistorico, fiStock, fiArticulos,
-    fiPedidos, fiTiendas);
+    fiPedidos, fiTiendas, fiCatalogo, fiFamilias);
   TConsultaIA = class
   private
     FBase, FConsulta: Pointer;
@@ -39,7 +39,8 @@ uses
 const
   LIB = 'winsqlite3.dll';
   TABLAS: array[TFuenteIA] of string =
-    ('ventas', 'historico', 'stock', 'articulos', 'pedidos', 'tiendas');
+    ('ventas', 'historico', 'stock', 'articulos', 'pedidos', 'tiendas',
+     'catalogo', 'familias');
   CAMPOS_VENTA = '(proveedor TEXT,nombre TEXT,articulo TEXT,' +
     'unidades REAL,importe REAL,entradas REAL,coste REAL,beneficio REAL)';
   CAMPOS: array[TFuenteIA] of string = (CAMPOS_VENTA, CAMPOS_VENTA,
@@ -49,10 +50,13 @@ const
     'entrega TEXT,cliente TEXT,almacen TEXT,articulo TEXT,' +
     'descripcion TEXT,sku TEXT,pendiente REAL,cubre REAL)',
     '(empresa TEXT,articulo TEXT,sku TEXT,almacen TEXT,tienda TEXT,' +
-    'stock REAL,traspaso REAL,pendiente REAL)');
+    'stock REAL,traspaso REAL,pendiente REAL)',
+    '(articulo TEXT,descripcion TEXT,activo TEXT,familia TEXT)',
+    '(familia TEXT,nombre TEXT,padre TEXT)');
   PARAMS: array[TFuenteIA] of string =
     ('(?,?,?,?,?,?,?,?)', '(?,?,?,?,?,?,?,?)', '(?,?,?,?)', '(?,?,?)',
-    '(?,?,?,?,?,?,?,?,?,?,?,?,?)', '(?,?,?,?,?,?,?,?)');
+    '(?,?,?,?,?,?,?,?,?,?,?,?,?)', '(?,?,?,?,?,?,?,?)',
+    '(?,?,?,?)', '(?,?,?)');
 
 {$WARN SYMBOL_PLATFORM OFF}
 function sqlite3_open(N: PAnsiChar; out B: Pointer): Integer; cdecl;

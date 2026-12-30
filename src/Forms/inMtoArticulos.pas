@@ -652,6 +652,7 @@ type
     // global, asi no se pisa cuando hay dos Mtos Articulos abiertos a
     // la vez). Mismo patron que TfrmMtoFacturasBase.dmmFacturas.
     dmmArticulos: TdmArticulos;
+    function MostrarSinFamiliaIA: Integer;
   end;
 
 implementation
@@ -2365,6 +2366,24 @@ begin
   if dmmArticulos.unqryTablaG.Active
      and (not dmmArticulos.unqryTablaG.IsEmpty) then
     OnAfterScrollArticulos(dmmArticulos.unqryTablaG);
+end;
+
+function TfrmMtoArticulos.MostrarSinFamiliaIA: Integer;
+begin
+  if not Assigned(FPresFiltros) or not Enabled or not tsLista.TabVisible or
+    (dsTablaG.State <> dsBrowse) or HayEdicionesPendientes or
+    HayEditorGridModificado then
+    raise EArgumentException.Create('Artículos está ocupado o en edición.');
+  pcPantalla.ActivePage := tsLista;
+  edtBusqGlobal.Text := '';
+  tmrBusqGlobal.Enabled := False;
+  cxGrdDBTabPrin.DataController.Filter.Clear;
+  // Recuperar también artículos fuera de la precarga del usuario.
+  FPresFiltros.ReiniciarParaBusquedaExterna;
+  AbrirTablaPrincipalSincrono;
+  Result := FiltrarArticulosSinFamilia(cxGrdDBTabPrin);
+  if Result = 0 then
+    cxGrdDBTabPrin.DataController.Filter.Clear;
 end;
 
 procedure TfrmMtoArticulos.PrepararBusquedaExterna(const ABusq: string);

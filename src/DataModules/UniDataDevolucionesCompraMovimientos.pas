@@ -37,7 +37,7 @@
 unit UniDataDevolucionesCompraMovimientos;
 interface
 uses
-  Uni, inLibDevolucionesCompraMovimientosIntf;
+  Data.DB, Uni, inLibDevolucionesCompraMovimientosIntf;
 function CrearMovimientosDevolucionCompraUniDAC(
   AConexion: TUniConnection): IMovimientosDevolucionCompra;
 procedure ExigirProveedorDevolucionCompra(const AProveedor: string);
@@ -45,9 +45,12 @@ procedure ExigirAlmacenSalidaDevolucionCompra(AConexion: TUniConnection;
   const AEmpresa, AAlmacen: string);
 procedure ExigirLoteSalidaDevolucionCompra(AEmpresaConPartidas: Boolean;
   const ALote: string);
+function AvisoStockSalidaDevolucionCompra(AConexion: TUniConnection;
+  const ASku, AAlmacen, ALote: string; ACantidad: Double;
+  ALinea: TDataSet = nil): string;
 implementation
 uses
-  System.SysUtils, Data.DB, DBAccess, inLibDocumento,
+  System.SysUtils, System.Math, DBAccess, inLibDocumento,
   inLibDocumentoIntf, UniDataValoresAutomaticosRepositorio,
   inLibMsgCompras, UniDataMovimientosAlmacenRecalculo,
   UniDataDevolucionesCompraMovimientosSql,
@@ -129,6 +132,88 @@ procedure ExigirLoteSalidaDevolucionCompra(AEmpresaConPartidas: Boolean;
 begin
   if AEmpresaConPartidas and (Trim(ALote) = '') then
     raise EValidacionBBDD.Create(SErrorLoteSalidaDevolucionCompra);
+end;
+
+function AvisoStockSalidaDevolucionCompra(AConexion: TUniConnection;
+  const ASku, AAlmacen, ALote: string; ACantidad: Double;
+  ALinea: TDataSet): string;
+var
+  Consulta: TUniQuery;
+  Disponible, Total, Descontado: Double;
+  Referencia: string;
+
+  procedure SumarPartidas;
+  var
+    Cantidad: Double;
+  begin
+    Consulta.ParamByName('SKU').AsString := ASku;
+    Consulta.ParamByName('ALM').AsString := AAlmacen;
+    Consulta.Open;
+    while not Consulta.Eof do
+    begin
+      Cantidad := Consulta.Fields[1].AsFloat;
+      Total := Total + Cantidad;
+      if SameText(Trim(Consulta.Fields[0].AsString), ALote) then
+        Disponible := Disponible + Cantidad;
+      Consulta.Next;
+    end;
+    Consulta.Close;
+  end;
+
+begin
+  Result := '';
+  // FZ-ISSUE-2970: el saldo registrado es orientativo.
+  // Una talla, otro almacén u otro lote no cubren la cantidad solicitada.
+  if (ASku <> '') and (ACantidad > 0) then
+  begin
+    Disponible := 0;
+    Total := 0;
+    Descontado := 0;
+    Consulta := TUniQuery.Create(nil);
+    try
+      Consulta.Connection := AConexion;
+      Consulta.SQL.Text :=
+        'SELECT LOTE_STK, CANTIDAD_STK FROM fza_articulos_stockactual ' +
+        'WHERE CODIGO_UNIDAD_STK=:SKU AND CODIGO_ALM_STK=:ALM FOR UPDATE';
+      SumarPartidas;
+      // Antes del Post solo se recupera lo descontado por esta línea.
+      // Al regenerar ya se ha revertido el documento completo.
+      if Assigned(ALinea) and (ALinea.State = dsEdit) then
+      begin
+        Consulta.SQL.Text :=
+          'SELECT LOTE_MOV, CANTIDAD_MOV FROM fza_movimientos_almacen ' +
+          'WHERE TIPO_DOC_MOV=:TIPO AND SERIE_DOC_MOV=:SERIE ' +
+          'AND NUMERO_DOC_MOV=:NUMERO AND LINEA_MOV=:LINEA ' +
+          'AND CODIGO_UNIDAD_MOV=:SKU AND CODIGO_ALM_MOV=:ALM ' +
+          'AND TIPO_MOV=''S'' AND ESACTIVO_MOV=''S'' FOR UPDATE';
+        Consulta.ParamByName('TIPO').AsString :=
+          EstrategiaDevolucionCompra.TipoDocumentoMovimientoStock;
+        Consulta.ParamByName('SERIE').AsString :=
+          ALinea.FieldByName('SERIE_DEVC_DEVCLIN').AsString;
+        Consulta.ParamByName('NUMERO').AsString :=
+          ALinea.FieldByName('NUMERO_DEVC_DEVCLIN').AsString;
+        Consulta.ParamByName('LINEA').AsString :=
+          ALinea.FieldByName('LINEA_DEVCLIN').AsString;
+        Descontado := Disponible;
+        SumarPartidas;
+        Descontado := Disponible - Descontado;
+      end;
+      Disponible := Max(0.0, Min(Total, Disponible));
+      // Al reducir o volver a grabar una salida ya confirmada, no
+      // se vuelve a preguntar por las mismas unidades físicas.
+      if (ACantidad - Descontado > 0.0000001) and
+         (ACantidad - Disponible > 0.0000001) then
+      begin
+        Referencia := ASku;
+        if ALote <> '' then
+          Referencia := Referencia + ' (' + ALote + ')';
+        Result := Format(SPreguntaStockDevolucionCompra,
+          [Referencia, AAlmacen, Disponible, ACantidad]);
+      end;
+    finally
+      Consulta.Free;
+    end;
+  end;
 end;
 
 // Carga los datos minimos del devolucion necesarios para construir los

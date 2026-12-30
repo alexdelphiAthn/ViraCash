@@ -590,6 +590,12 @@ begin
   // AfterPost del detail: cxGrid borra los Values[] no-bound al repintar.
   // Republicamos via el controlador y conservamos la logica original del
   // DM (CalcularTotalesDevolucionCompra).
+  dmmDevolucionesCompra.OnConfirmarStock :=
+    function(Mensaje: string): Boolean
+    begin
+      Result := MessageDlg_fza(Mensaje, mtWarning, [mbYes, mbNo],
+        0, mbNo) = mrYes;
+    end;
   FAfterPostLineasOriginal :=
     dmmDevolucionesCompra.unqryDevolucionesCompraLineas.AfterPost;
   dmmDevolucionesCompra.unqryDevolucionesCompraLineas.AfterPost :=
@@ -1927,7 +1933,7 @@ begin
     Key, Shift, (pcDevolucion.ActivePage = tsLineasDevolucion) and
     (dmmDevolucionesCompra <> nil), FModoEntradaSel,
     [mcsAuto, mcsSku, mcsTallasHorPed], tvLineasDevolucion,
-    ConstruirModoEntrada);
+    FModoEntrada, ConstruirModoEntrada);
   inherited;
 end;
 

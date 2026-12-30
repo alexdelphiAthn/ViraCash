@@ -148,6 +148,7 @@ type
     // FZ-ISSUE-168: la pantalla pregunta si la factura del proveedor ya
     // estaba registrada. Si decide abrir la existente, el Post se aborta y
     // FacturaRepetidaAAbrir indica cuál.
+    OnConfirmarStock: TFunc<string, Boolean>;
     OnFacturaRepetida: TConfirmarFacturaCompraRepetida;
     FacturaRepetidaAAbrir: TFacturaCompraRepetida;
     destructor Destroy; override;
@@ -1586,7 +1587,7 @@ begin
   sNumero := DataSet.FieldByName('NUMERO_FACC').AsString;
   if (FTransicionEstadoFacc = 'CERRAR') and MueveStockAlCerrar(DataSet) then
     GenerarMovimientosFacturaCompra(ConexionEscritura, sSerie, sNumero,
-      IdentidadSesion.Usuario, ActivacionVigente)
+      IdentidadSesion.Usuario, ActivacionVigente, OnConfirmarStock)
   else if (FTransicionEstadoFacc = 'ABRIR') and
           FacturaCompraTieneMovimientos(ConexionEscritura, sSerie,
             sNumero) then

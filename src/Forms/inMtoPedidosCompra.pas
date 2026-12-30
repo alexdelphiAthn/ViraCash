@@ -1307,7 +1307,7 @@ begin
     Key, Shift, (pcPedido.ActivePage = tsLineasPedido) and
     (dmmPedidosCompra <> nil), FModoEntradaSel,
     [mcsAuto, mcsSku, mcsTallasHorPed],
-    tvLineasPedido, ConstruirModoEntrada);
+    tvLineasPedido, FModoEntrada, ConstruirModoEntrada);
   inherited;
 end;
 

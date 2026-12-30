@@ -1,5 +1,48 @@
 # Piloto de escritorio de ViraCash
 
+## Cuándo se pide autorización
+
+Con la IA conectada, **Enviar** permite que el proveedor configurado reciba
+la consulta y los datos necesarios para responder. El chat solo pide
+**Autorizar envío** si detecta posibles datos personales, bancarios,
+fiscales, de nóminas o claves en lo que va a enviar fuera del equipo.
+El aviso indica el tipo de dato y el destino. **Cancelar** bloquea ese
+envío. Si vuelves a incluir información sensible de un turno anterior,
+el chat vuelve a comprobarla.
+
+Por ejemplo, una consulta de stock, un margen, una foto del catálogo o un
+Excel de referencias y precios pueden enviarse directamente. Un teléfono,
+un NIF, un IBAN, una nómina o una contraseña pueden provocar un aviso.
+La clave configurada para conectar con la API se usa para autenticar la
+conexión. Evita pegar contraseñas y claves en el chat.
+
+La revisión busca patrones en el texto y usa el reconocimiento local de
+Windows para imágenes y PDF. Puede equivocarse u omitir datos, en especial
+en fotos, escaneos y formatos antiguos. Si no reconoce datos sensibles,
+el envío continúa incluso cuando no se ha podido leer la imagen. Revisa
+los adjuntos antes de enviarlos y quita lo que no quieras compartir.
+
+Las lecturas y los cambios internos se hacen con los permisos de la sesión.
+Una orden de guardar o publicar puede surtir efecto en cuanto la envíes.
+Para revisar usa primero una propuesta.
+
+## Margen2 por temporada
+
+«Dame el Margen2 por proveedor de la temporada actual» y `/margen2` usan la
+temporada de **Parámetros → Valores por defecto → Temporada por defecto**.
+Con `/margen2 todas` se incluyen todas las empresas autorizadas. Para elegir
+otra temporada indica su nombre o su código, por ejemplo `/margen2 12`.
+Puedes volver a la configurada escribiendo «temporada actual» en el mismo chat.
+Si falta la temporada, el chat ofrece las opciones.
+Recibirás el desglose por proveedor y un Excel local de hasta 50 proveedores.
+Se usa Movimientos de ventas por artículos y fechas desde el inicio hasta hoy
+con el filtro de temporada del artículo.
+
+Margen1 mide el beneficio sobre el coste de lo vendido. Margen2 descuenta
+todas las compras a las ventas del régimen fiscal del informe. Si compras por
+1.000 € y vendes por 800 €, el resultado es −200 € y el Margen2 es −20 %.
+El género sin vender sigue computando como gasto en esta comparación.
+
 El [manual de la IA](MANUAL_IA.md) se incorpora a ViraCashIA.exe como
 recurso. El cliente lo envía al modelo configurado con cada petición. Después de
 cambiar el manual hay que volver a compilar el asistente.
@@ -13,9 +56,10 @@ vacío, basta con pulsar **Enviar**. También puedes escribir
 Usa `/sesion-pdf ia familias` para repetir la lectura con el proveedor de
 IA cuando el OCR no haya identificado bien el pedido.
 
-El chat solicita autorización para enviar al proveedor de IA el árbol
-activo, el modelo, la descripción, el color y las fotos de producto
-disponibles en el OCR. La lectura del PDF completo tiene su propio aviso.
+Para clasificar, el chat envía al proveedor de IA el árbol activo, el
+modelo, la descripción, el color y las fotos disponibles en el OCR.
+La revisión de datos sensibles se hace por separado para el PDF y para
+la clasificación.
 Al confirmar la sesión, la IA rellena **Familia** en las líneas nuevas.
 Los artículos reutilizados conservan su familia. Las dudas quedan en
 blanco para resolverlas con **F3** en la línea.
@@ -30,8 +74,8 @@ se guarda únicamente la sesión sin clasificar.
 **Pedido de compra desde un PDF.** Adjunta un solo PDF de hasta 10 MB
 y escribe `/pedido-pdf` o «Créame el pedido de compra de este PDF».
 El lector ExtraerPedidoAlbionTesseract.exe se ejecuta en el equipo.
-Si no puede verificar el pedido, el chat ofrece enviar ese PDF a la IA
-configurada. Si detectas tú el error, cancela antes de guardar, vuelve
+Si no puede verificar el pedido, el chat envía ese PDF a la IA configurada
+con la revisión de datos sensibles. Si detectas tú el error, cancela antes de guardar, vuelve
 a adjuntar el PDF y escribe `/pedido-pdf ia` para pedir una segunda
 lectura aunque el OCR cuadre. Rechazar el envío detiene el proceso.
 La segunda lectura
@@ -51,7 +95,7 @@ Sin imágenes del OCR conserva el PDF original fuera del programa.
 
 **Cambio de precios.** Pide «Prepara un descuento del 20 % del proveedor
 000 para Primavera/Verano 2026, solo con stock y terminación 0,95».
-Revisa el resumen en la ventana principal. Al confirmar, se guardan las
+Revisa el resumen en la ventana principal. La orden guarda las
 líneas con su precio final en una sesión pendiente de activar. Prueba
 estas órdenes con los códigos y las fechas de tu instalación.
 
@@ -70,14 +114,14 @@ No se incluyen aumentos de precio ni descuentos sin efecto.
 de hoy del almacén 2». Elige **Buscar / Modificar** o **Preparar listado**.
 
 **Entregas de venta mayor.** En la segunda instancia usa `/ver-entregas todos`
-para consultar el lote o `/servir todos` para revisarlo y autorizarlo.
+para consultar el lote o `/servir todos` para crear los albaranes.
 También puedes pedir `/servir PE/012/A1/000003 articulo=101 1` para servir
 una unidad concreta. Puedes sustituir articulo por sku o linea. La parte
 sin stock queda pendiente. Comprueba las referencias AV devueltas.
 
 **Agenda y campos adicionales.** En la segunda instancia, con permiso
 de Consultoría, prueba `/agenda-proveedores` o
-`/pestaña-nueva articulos una Origen|País de origen`. Tras autorizar,
+`/pestaña-nueva articulos una Origen|País de origen`. Después,
 vuelve a abrir la ficha para ver la pestaña. Admite de uno a ocho
 campos de texto y una o varias filas por ficha.
 
@@ -109,6 +153,12 @@ proveedor. Tú eliges vista preliminar, impresión o exportación.
 | --- | --- |
 | `/listado documentos_proveedor 2026-06 tipo=ALB;proveedor=000` | Albaranes de compra de junio |
 | `/listado ventas_proveedores 2026-01-01..2026-06-30` | Ventas agrupadas por proveedor |
+| «Refresca mis permisos» o `/permisos` | Vuelve a leer los permisos de ViraCash, indica si han cambiado tus opciones y muestra los límites de la sesión y las fuentes de consulta disponibles sin enviar la pregunta a Internet. |
+| «¿Cuántos artículos hay sin familia?» o `/sin-familia` | Cuenta todos los artículos, incluso inactivos y sin stock. Si hay coincidencias, abre Artículos con el filtro aplicado y verifica el total. Si no hay, deja tu ventana intacta. |
+| `/recuento GEN BOLSOS` | Adjunta directamente el Excel de la familia y sus subfamilias en GEN, sin abrir la pantalla ni guardar un inventario. |
+| «Quiero hacer un inventario de bolsos en el almacén GEN» | Abre la vista previa en Inventarios y adjunta el Excel si tienes permiso de exportación. |
+| «Dame el Excel del recuento» | Vuelve a adjuntar la hoja del último recuento de este chat. |
+| `/inventario-negativos GEN` | Abre Inventarios con la vista previa de los negativos de GEN. Confirmar crea el inventario con cantidad física cero. Sólo «Regularizar» cambia existencias. |
 | `/listado balance_tallas 2026-06 almacen=GEN` | Existencias por tallas |
 | `/listado comparativa 2026-06 comparar=2025-06` | Ventas de dos periodos |
 | `/listado cobros 2026-06-30` | Efectos de cobro a una fecha |
@@ -159,6 +209,14 @@ almacén. No guarda documentos ni elimina filtros guardados del menú.
 
 ## Abrir documentos desde el chat
 
+Pulsa `ART/DEPORTIVO004` para abrir la ficha del artículo en tu ventana.
+Funciona también en las propuestas, las fotos y las líneas fuera del lote.
+Puedes escribir `/ver ART/DEPORTIVO004`. Si el código lleva espacios o
+barras, usa corchetes como en `/ver ART/[REF AZUL]`. El enlace usa el
+código del artículo, aunque el texto muestre además la talla o el SKU.
+El chat comprueba la referencia y tus permisos. Si hay una edición
+pendiente, termínala antes de volver a pulsar el enlace.
+
 Pulsa una referencia como `FC/1/A1/00009` en cualquier mensaje. También
 puedes escribir `/ver FC/1/A1/00009`. La orden es local y abre la ficha
 en la ventana de ViraCash desde la que iniciaste el chat. La IA no puede
@@ -208,12 +266,10 @@ revisa la ficha devuelta y los posibles avisos.
 | `/guardar`, `/cancelar` | Solicitar guardado o cancelación de la edición |
 
 Ante una coincidencia ambigua usa el id devuelto. Las listas de opciones
-tienen 15 elementos por página. Las filas requieren permiso de Excel y
-aprobación local. Cada página contiene hasta ocho registros de la vista,
-incluidos grupos, y doce columnas visibles. Los textos largos aparecen
-recortados. `/datos` también requiere autorización. Los valores compartidos
-al usar lenguaje natural pueden llegar al modelo. Los comandos directos
-se ejecutan en el equipo.
+tienen 15 elementos por página. Las filas requieren permiso de Excel.
+Cada página contiene hasta ocho registros y doce columnas visibles.
+Los textos largos aparecen recortados. Las órdenes locales quedan en el
+equipo. Al consultar al modelo pueden enviarse valores al proveedor.
 
 `/comandos` descarga las herramientas MCP de la sesión con sus parámetros
 en `Comandos.json`. Usa por ejemplo `/comandos ventas`. Las plantillas
@@ -226,8 +282,8 @@ requieren completar los argumentos. Para llamar a una herramienta escribe
 ```
 
 La API emplea el canal local autenticado de ViraCash. El catálogo describe
-capacidades generales. Los permisos, el estado de la ficha y las
-confirmaciones se comprueban en cada operación. La cobertura de controles
+capacidades generales. Los permisos y el estado de la ficha se comprueban
+en cada operación. La cobertura de controles
 depende de la pantalla. Los diálogos especiales, caja en vivo, scripts,
 credenciales y administración de permisos quedan fuera de estos comandos.
 Para documentos, sesiones, promociones e informes con una herramienta
@@ -395,16 +451,16 @@ abrir fichas. Para esas consultas, mira el estado y el historial.
    del menú. El usuario y las opciones de la instalación determinan cuáles
    aparecen. Los informes asociados a una ficha se abren desde sus controles.
 2. Para abrir **Almacén → Informes → Movimientos de ventas por artículos y
-   fechas**, usa `/abrir mnuMovVentasArt` y confirma en el chat.
+   fechas**, usa `/abrir mnuMovVentasArt`.
 3. Usa `/pantalla` o `/informe` para consultar la ventana activa. Usa
    `/pulsar identificador` para abrir una pestaña, seleccionar una opción
    o solicitar la vista previa. Para una fecha, usa `/escribir identificador
-   01/11/2026`. Copia los identificadores actuales del chat. Cada cambio
-   requiere tu confirmación. Si aparece el selector de formato consulta
+   01/11/2026`. Copia los identificadores actuales del chat. Si aparece
+   el selector de formato consulta
    de nuevo `/pantalla` y elige el formato.
 4. En la vista previa de FastReport, `/informe 1` lee el texto de la
    primera página. Si se divide, usa `/informe 1.2` para el fragmento
-   siguiente. Revisa y autoriza el texto exacto antes de compartirlo.
+   siguiente. Si necesitas mantener el texto en el equipo, usa el comando.
    Una consulta en lenguaje natural puede enviar ese texto al proveedor.
    Los comandos locales se quedan en el equipo. Las fotografías, gráficos,
    texto dibujado y plantillas de terceros pueden requerir revisión manual.
@@ -425,16 +481,20 @@ determinan el acceso. Una consulta agrupa variantes por artículo activo
 estándar, excluye activos fijos y suma el stock físico de variantes activas
 en almacenes propios permitidos. Las ventas positivas del artículo en todas
 las tarifas se comparan con los mismos días inmediatamente anteriores.
-Las devoluciones del período figuran aparte. El día de hoy queda fuera.
+Las devoluciones figuran aparte. Los períodos en días completos terminan ayer.
 Los umbrales son inclusivos y se aplican en la unidad de cada artículo.
 Una cifra en kilos no es directamente comparable con una en unidades.
 
-En modo aislado revisa el detalle local en el panel de confirmación del
-chat. En el modo de ventana visible tienes una tabla en ViraCash que
-permite ordenar y agrupar por propuesta. Puedes cancelar sin compartir o
-enviar al chat el resumen visible con los totales y hasta ocho ejemplos por
-stock. Filtrar la tabla no cambia ese resumen. El comando local se queda en
-el equipo. Una consulta en lenguaje natural usa el proveedor del chat.
+Si respondes «sin ventas históricamente» después del análisis, se conserva
+el stock mínimo y se vuelve a consultar el catálogo desde el 01/01/1900
+hasta hoy inclusive. Una venta devuelta sigue contando como venta.
+También puedes pedirlo directamente con `/promociones 1 0 0` para un stock
+mínimo de una unidad. La nueva consulta descarta el lote anterior.
+
+En modo aislado recibes el resumen del catálogo directamente en el chat.
+El resumen contiene los totales y hasta ocho ejemplos. Cuando hay resultados,
+el chat adjunta un Excel local con las coincidencias. Si superan las 25 000,
+el archivo se marca como parcial. El modelo solo recibe el resumen si usas IA.
 
 Prueba durante siete días la exposición, la venta cruzada o una oferta de
 segunda unidad según el grupo. El descuento sugerido del 10 o 20 % solo se
@@ -445,17 +505,11 @@ ni costes, no guarda cambios ni activa ofertas.
 
 ### Cómo activar todas las campañas de segunda unidad
 
-1. Ejecuta `/promociones` y revisa el catálogo. Pulsa «Autorizar» en el
-   chat o «Enviar resumen al chat» si trabajas en la ventana visible.
-2. Si hay descuentos propuestos, pulsa «Revisar y activar promociones en
-   ViraCash», usa `/activar_promociones` o escribe en otro mensaje «Me parecen
-   bien, créalas y actívalas todas». El chat utiliza el lote completo del
-   análisis compartido, incluidas las referencias que no figuran en el resumen.
-3. Revisa empresa, almacenes, artículos, márgenes y fechas en ViraCash.
-   La consulta se repite y la ventana muestra únicamente los descuentos
-   aplicables. Un filtro visual no excluye artículos del lote.
-4. Pulsa **Autorizar** en el chat o **Crear y activar todas** en modo
-   visible una vez, o cancela. Se crea un proyecto
+1. Ejecuta `/promociones` y revisa el catálogo y los descuentos.
+2. Para publicar el lote completo pulsa **Activar promociones en ViraCash**
+   o usa `/activar_promociones`. Incluye los artículos que no aparecen en
+   el resumen. Una consulta inicial por sí sola no activa el lote.
+3. ViraCash vuelve a comprobar las condiciones. Se crea un proyecto
    de Consultoría por cada porcentaje presente. Cada uno incluye todos los
    artículos de su grupo. Se guardan y publican en una única transacción.
 
@@ -529,7 +583,7 @@ CODIGO según su foto?». Sustituye CODIGO por una referencia o SKU activo.
 Se necesita IA con visión, acceso a Familias y permiso de exportación
 de Artículos. También funciona con artículos sin existencias.
 
-Tras tu autorización, el chat envía al proveedor configurado una imagen
+El chat envía al proveedor configurado una imagen
 del catálogo, la descripción y las rutas activas con sus códigos. Usa la
 miniatura disponible o, en su defecto, el PNG original de hasta 1 MB.
 La consulta visual se hace sin historial ni herramientas de escritura.
@@ -541,12 +595,12 @@ hay foto, prueba el SKU concreto. La ficha queda intacta.
 Usa **Adjuntar** o arrastra al chat hasta cinco archivos, 10 MB por archivo
 y 20 MB en total. Puedes guardar una copia de cualquier tipo de archivo y
 comprimirlos con `/zip` sin enviarlos al proveedor. Para analizar un archivo,
-escribe una pregunta y revisa el aviso antes de compartirlo.
+revisa el contenido, escribe una pregunta y pulsa **Enviar**.
 
 - En XLSX y XLSM se extraen los valores visibles y los resultados guardados
   de las fórmulas. DOCX, PPTX, ODT, CSV y otros textos se leen como texto.
   Se envían hasta 60 000 caracteres por archivo. Para ZIP se lee el índice.
-- Las imágenes y los PDF se envían completos tras confirmar. La disponibilidad
+- Las imágenes y los PDF se envían completos. La disponibilidad
   de cada formato depende del modelo. Los marcados como «Solo local» se
   pueden copiar o comprimir. Quita esos archivos para consultar los demás.
 - Salvo el flujo de pedido PDF, con adjuntos puedes responder y crear un archivo
@@ -574,7 +628,7 @@ deben revisar. No se reservan existencias. Se requieren permisos de consulta
 y exportación de Pedidos de venta y Artículos. Una sesión restringida por
 caja no puede usar esta consulta.
 
-Con `/excel pedidos` o `/excel pedidos todas`, revisa la autorización y
+Con `/excel pedidos` o `/excel pedidos todas`, revisa el resultado y
 pulsa **Guardar como…**. El libro incluye un resumen, las líneas con código
 de cliente y descripción, y las existencias por SKU y almacén. El recuento
 de clientes identificados omite vacíos y el código 0. La consulta normal de
@@ -586,8 +640,8 @@ el chat lo indicará. Puedes acotar la empresa.
 
 Abre **Ayuda > Ver asistente AI** y comprueba que indica **Segunda
 instancia**. Prueba `/comprar` o «Crea pedidos de lo que no puedo servir
-a los clientes». Puedes pulsar **Cancelar** después de revisar los datos.
-Esta revisión no reserva numeración ni modifica documentos.
+a los clientes». La orden crea los pedidos directamente. Para consultar
+primero las necesidades utiliza `/pedidos actual`.
 
 El asistente calcula las faltas de todos los pedidos abiertos de la empresa
 actual dentro del ámbito del usuario. Descuenta las entradas pendientes por
@@ -599,7 +653,28 @@ crea a partir de un documento de trabajo y queda abierto, pendiente de
 recibir. El resultado identifica la serie y el número. No envía correos
 ni efectúa reservas de venta. Vuelve a verificar lo pendiente antes de
 repetir una petición, en especial si se cortó la conexión. Los contadores
-de serie pueden avanzar si falla el guardado tras la autorización.
+de serie pueden avanzar si falla el guardado.
+
+## Dos propuestas a partir del Margen2
+
+Escribe «Prepara dos pedidos con lo más vendido a los proveedores con mayor
+Margen2 esta temporada». Si respondes «los últimos 180 días», ViraCash
+conserva los dos códigos y calcula las dos propuestas. También puedes usar
+`/pedidos-margen2 180 5 actual` en la segunda instancia. El último argumento
+puede ser `todas` si tienes permiso para consultar otras empresas.
+
+La temporada de Parámetros determina el orden de los proveedores.
+El período de ventas determina las cantidades por variante de cada proveedor,
+incluidos artículos de otras temporadas. Se proponen hasta cinco referencias
+por proveedor, el 100 % de las ventas netas y el almacén de tu sesión.
+No se descuentan existencias ni compras pendientes. Revisa si un proveedor
+tiene Margen2 negativo o pocas ventas antes de comprar.
+
+Para cambiar el cálculo antes de guardar escribe «3 artículos por proveedor»,
+«almacén GEN» o «90 días». Al pulsar **Guardar los dos pedidos** se verifica
+cada propuesta y se crea un pedido por proveedor. Se guardan de uno en uno.
+Si el segundo falla, comprueba los números en Compras antes de repetir.
+**Descartar** o **Nuevo chat** eliminan la propuesta pendiente.
 
 ## Comprar los más vendidos de un proveedor
 
@@ -609,12 +684,23 @@ la cantidad y el almacén. Puedes responder «Histórico, todas las ventas,
 login». Hereda el ámbito de la comparación de proveedores anterior. Sin
 comparación previa usa la empresa actual.
 
+Si escribes «Confección del Norte» y el nombre de la ficha es
+«CONFECCIONES NORTE DEMO SL», el chat puede mostrarte la coincidencia.
+Pulsa **Elegir 000** o responde `000` u «opción 1» si es la primera.
+«Dame opciones» vuelve a mostrar la lista. El chat conserva el período,
+la cantidad, las empresas y el almacén. Puedes cancelar la selección.
+Al elegir se mantiene la orden original, incluida la de guardar.
+
+La búsqueda ofrece hasta seis proveedores activos por razón social o
+nombre comercial. Si falta el que buscas, escribe «código» seguido de su
+código exacto. ViraCash lo comprueba al preparar la propuesta.
+
 - `/propuesta 10 historico todas login 000` solo prepara el detalle en JSON.
 - `/pedido-ventas 10 historico todas login 000` recalcula la propuesta y
-  solicita autorización antes de grabar el pedido en la empresa actual.
+  graba el pedido en la empresa actual.
 
 Sustituye 000 por el código o nombre inequívoco del proveedor. Elige entre
-1 y 10 artículos, `historico` o `90` días, `todas` las empresas autorizadas
+1 y 10 artículos, `historico` o de 1 a 3650 días, `todas` las empresas autorizadas
 o la `actual` y `login` o el código de almacén. Se usa el informe de
 movimientos de ventas con su atribución por lote o proveedor principal.
 Cada variante lleva sus ventas netas, sin descontar existencias ni compras
@@ -638,8 +724,8 @@ alcance, serie, número, líneas por SKU, pendientes, costes y totales.
 Solo `guardado` con número acredita la creación. El JSON queda en el chat,
 sin enviarse al proveedor de IA. `consulta_sql` devuelve columnas y filas
 como matrices JSON, conserva valores nulos y códigos de texto, e indica
-si se han recortado filas o celdas. La autorización se aplica antes de
-compartir los resultados. El Excel usa las mismas celdas.
+si se han recortado filas o celdas. Se comprueba si hay datos sensibles
+antes de compartir los resultados. El Excel usa las mismas celdas.
 
 ## Documentos, sesiones y tallas
 
@@ -662,7 +748,7 @@ Usa códigos de la empresa y las variantes reales. Ejemplos ilustrativos
 Los documentos se fechan hoy. Usa unidades enteras positivas y un solo
 renglón por SKU. En las compras se exige proveedor activo vinculado con
 coste positivo. Se comprueban los permisos de Documentos de trabajo y del
-destino. Los cambios se autorizan localmente y se vuelven a comprobar los
+destino. Se vuelven a comprobar los
 datos antes de grabar. Si la ficha de otro mantenimiento admite acciones
 estándar, usa `/pantalla` y `/ficha nueva Clase`, `/ficha editar Clase`
 o `/ficha guardar Clase` con la clase indicada en la primera línea.
@@ -678,7 +764,7 @@ debe ser el código o nombre exacto de la familia de canje. En lenguaje
 natural puedes elegir una familia de origen o un proveedor principal,
 indicar el almacén, la fecha de inicio y la duración de la emisión.
 
-Revisa el listado y el ámbito antes de **Autorizar**. Se emite un vale por
+Revisa las condiciones antes de pedir la activación. Se emite un vale por
 ticket con al menos una unidad válida. El vale se aplica una sola vez, en
 una compra posterior de la misma empresa, sobre una unidad de la familia de
 destino de mayor precio. Un cinturón de 50 € queda en 40 €. La fecha final
@@ -725,6 +811,28 @@ directamente sin API.
 
     /sql todas SELECT nombre, ROUND(SUM(importe),2) AS neto FROM ventas GROUP BY proveedor,nombre ORDER BY neto DESC LIMIT 10
 
+Para comprobar el total de artículos sin familia puedes usar
+`/sql actual SELECT COUNT(*) FROM catalogo WHERE COALESCE(TRIM(familia),'')=''`.
+Con `/sin-familia` solo se abre la lista si hay coincidencias.
+
+Puedes indicar una vía concreta o dejar que el asistente la elija.
+
+| Ejemplo | Cómo se consulta |
+| --- | --- |
+| «Por SQL, ¿cuántos artículos hay sin familia?» | Recuento del catálogo completo con una consulta de lectura. |
+| «Por la API, ¿cuántos artículos hay sin familia?» | La función local de ViraCash también devuelve el total y los que tienen familia. |
+| «En la sesión paralela, busca Artículos y consulta las columnas visibles» | Abre la pantalla en la segunda instancia y consulta los campos accesibles. |
+
+Para consultar por código o descripción sin enviar la pregunta a Internet,
+prueba `/api consultar_catalogo {"texto":"bota"}`. Un texto vacío incluye
+todo el catálogo. Las consultas en lenguaje natural que requieran el
+modelo siguen la configuración de envío de datos del chat.
+
+La segunda instancia consulta las pantallas permitidas sin mover tu cursor.
+Puede leer más páginas y columnas y contrastar el resultado con una consulta
+del mismo ámbito. Después de leer estos datos, las operaciones de escritura
+quedan fuera del análisis hasta el siguiente mensaje.
+
 El motor SQLite de Windows trabaja en memoria. Usa fuentes de la aplicación
 según el ámbito elegido, sin entregar al modelo credenciales de MariaDB.
 
@@ -734,6 +842,8 @@ según el ámbito elegido, sin entregar al modelo credenciales de MariaDB.
 | historico | Mismo procedimiento desde 1900, incluye los 90 días |
 | stock | Existencias por artículo y proveedor |
 | articulos | Catálogo activo y variantes de vi_articulos_skus_etiquetas |
+| catalogo | Referencias activas e inactivas con descripción, estado y código de familia |
+| familias | Códigos, nombres y familias superiores, si puedes consultar Familias |
 | pedidos | Líneas pendientes con cliente, referencia, variante y cobertura |
 | tiendas | Stock y compromisos por almacén de las variantes pedidas |
 
@@ -813,13 +923,12 @@ de los controles VCL compatibles para editar. No cambia de escritorio ni
 necesita mover el cursor o simular pulsaciones globales.
 
 Prueba `/menu presupuesto` y luego `/abrir id` con un identificador devuelto.
-Autoriza en el chat y usa `/pantalla` para comprobar dónde se encuentra.
-Si aparece un aviso estándar, usa `/pulsar id` para leer el texto y decidir
-si pulsar ese botón. Cancelar la revisión deja el aviso intacto. Los diálogos
+Usa `/pantalla` para comprobar dónde se encuentra. Si aparece un aviso
+estándar, léelo y usa `/pulsar id` con el botón elegido. Los diálogos
 especiales pueden requerir el modo visible. No repitas una operación de
 guardado sin comprobar primero si tuvo efecto.
 
-Las peticiones de autorización permanecen dentro del chat y caducan a los
+Las autorizaciones de envío al proveedor caducan a los
 cuatro minutos. Puedes ocultarlo mientras trabajas. El icono indica si
 tienes que revisar una operación. Usa **Salir del asistente** para detener
 el proceso. Al bloquear o cerrar ViraCash se desconecta el chat y se cierra
@@ -866,10 +975,15 @@ reservar la interacción con ventanas para los pasos que necesitan la interfaz.
   base de datos. No hay una cuota de consumo implementada. Establece un
   presupuesto y controla el uso de API durante el piloto.
 - La conversación se conserva en memoria. Al usar la IA se envían el
-  manual, el catálogo, las preguntas, hasta cuatro turnos anteriores y
-  los resultados de las consultas necesarias. Para OpenAI se solicita store=false.
+  manual, el catálogo, las preguntas y hasta doce turnos anteriores.
+  Puedes decir «vuelve a leer mi primera consulta» para recuperar el texto
+  inicial del chat en modo de lectura, incluso tras doce turnos. **Nuevo chat**
+  borra esa referencia. Para continuar un análisis, el chat revisa si hay datos
+  sensibles antes de enviarlo al proveedor.
+  No guarda tablas, archivos ni fotos en el historial del modelo.
+  Para OpenAI se solicita store=false.
   Los resultados de comandos con barra no se envían al modelo.
-  Las operaciones de escritura requieren confirmación local.
+  Los cambios internos se ejecutan con los permisos de la sesión.
   Hay un máximo de doce peticiones por turno. En la segunda instancia el
   modelo puede continuar después de navegar o actuar sobre una ficha para
   comprobar su estado. Las altas directas y las publicaciones terminan el
@@ -877,8 +991,8 @@ reservar la interacción con ventanas para los pasos que necesitan la interfaz.
 
 ## Compilación y pruebas
 
-Desde la raíz de ViraCash, con Delphi 13, las dependencias del proyecto
-y .NET Framework 4.8, ejecuta en PowerShell
+Desde la raíz de ViraCash, con Delphi 13, las dependencias del proyecto,
+.NET Framework 4.8 y Windows 10 SDK para el OCR, ejecuta en PowerShell
 
     .\eng\compilar.ps1 -Configuracion Release -Plataforma Win64 -BuildQA -ConAsistente -CarpetaSalida .\build\piloto-ia-actividad
     ..\ViraCash_web\tests\asistente_ia\probar.ps1

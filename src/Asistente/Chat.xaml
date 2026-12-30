@@ -78,21 +78,21 @@
         </StackPanel>
         <StackPanel x:Name="Mensajes"/>
         <Button x:Name="ActivarLote" Visibility="Collapsed" Margin="0,3,0,9"
-                Content="Revisar y activar promociones en ViraCash"/>
+                Content="Activar promociones en ViraCash"/>
         <TextBlock x:Name="Espera" Foreground="#216653" TextWrapping="Wrap" Margin="0,5,0,7"/>
       </StackPanel>
     </ScrollViewer>
     <Border x:Name="Revision" Grid.Row="1" Background="#F4F7F6"
             Padding="15,12" Visibility="Collapsed">
       <DockPanel>
-        <TextBlock DockPanel.Dock="Top" Text="Confirmación local · Segunda instancia"
+        <TextBlock DockPanel.Dock="Top" Text="Envío de datos sensibles"
                    FontWeight="SemiBold" Foreground="#075944" Margin="0,0,0,8"/>
         <StackPanel DockPanel.Dock="Bottom">
-          <TextBlock Text="Solo tú puedes autorizarlo. Caduca en 4 minutos."
+          <TextBlock Text="Si cancelas, los datos se quedan en el equipo. Caduca en 4 minutos."
                      TextWrapping="Wrap" FontSize="12" Margin="0,9,0,9"/>
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
             <Button x:Name="Cancelar" Content="Cancelar" Margin="0,0,9,0"/>
-            <Button x:Name="Autorizar" Content="Autorizar" Background="#087358"
+            <Button x:Name="Autorizar" Content="Autorizar envío" Background="#087358"
                     Foreground="White" BorderBrush="#087358"/>
           </StackPanel>
         </StackPanel>

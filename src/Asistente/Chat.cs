@@ -31,6 +31,7 @@ namespace ViraCash.Asistente
         private readonly CheckBox sol;
         private bool ocupado, salir, listo, falloPuesto, conectado;
         private Action<bool> responder;
+        private Border opcionesProveedor;
         private readonly System.Windows.Threading.DispatcherTimer plazo =
             new System.Windows.Threading.DispatcherTimer {Interval = TimeSpan.FromMinutes(4)};
 
@@ -86,7 +87,7 @@ namespace ViraCash.Asistente
                     if (salir || cliente.Detenido || falloPuesto || responder != null)
                     { resolver(false); return; }
                     responder = resolver;
-                    actividad.Indicar("Pendiente de autorización en el chat");
+                    actividad.Indicar("Pendiente de autorizar el envío externo");
                     Elemento<TextBox>("Solicitud").Text = texto;
                     Elemento<TextBox>("Solicitud").ScrollToHome();
                     Elemento<Border>("Revision").Visibility = Visibility.Visible;
@@ -213,8 +214,14 @@ namespace ViraCash.Asistente
                 "Calcula precios o busca una opción en las aplicaciones abiertas. Para editar ViraCash, inicia el chat desde su sesión.";
             if (integrado)
             {
+                Ejemplo("Margen2 por proveedor y temporada", "/margen2 ");
                 Ejemplo("Ir a un documento en mi ventana", "/ver ");
+                Ejemplo("Ir a un artículo · escribe el código", "/ver ART/");
                 Ejemplo("Filtrar mi lista · ver columnas", "/filtro");
+                Ejemplo("Artículos sin familia", "/sin-familia");
+                Ejemplo("Refrescar mis permisos", "/permisos");
+                Ejemplo("Excel de recuento · almacén y familia", "/recuento GEN ");
+                Ejemplo("Inventario de negativos · código de almacén", "/inventario-negativos ");
                 Ejemplo("Preparar listado de albaranes · indica proveedor", "/listado documentos_proveedor " +
                     DateTime.Today.ToString("yyyy-MM",System.Globalization.CultureInfo.InvariantCulture) +
                     " tipo=ALB;proveedor=");
@@ -236,6 +243,7 @@ namespace ViraCash.Asistente
                 if (cliente.Aislado) Ejemplo("Sesión de compra · almacén y proveedor", "/sesion ");
                 Ejemplo("Pedidos pendientes y Excel", "/pedidos");
                 if (cliente.Aislado) Ejemplo("Comprar lo que falta", "/comprar");
+                if (cliente.Aislado) Ejemplo("Dos propuestas por Margen2 · 180 días", "/pedidos-margen2 180 5 actual");
                 if (cliente.Aislado) Ejemplo("Pedido por ventas · indica proveedor", "/propuesta 10 historico actual login ");
                 Ejemplo("Comparar proveedores · todas las empresas", "/proveedores todas");
                 Ejemplo("Buscar promociones en todo el catálogo", "/promociones");
@@ -294,9 +302,10 @@ namespace ViraCash.Asistente
                 ((StackPanel)dialogo.FindName("Pendiente")).Visibility = Visibility.Collapsed;
             else ((TextBox)dialogo.FindName("Pregunta")).Text = pendiente;
             ((TextBlock)dialogo.FindName("Aviso")).Text =
-                "Se enviarán los mensajes y resultados de consulta a " + perfil.Proveedor +
-                ". El consumo se factura a esa cuenta. Evita datos privados y credenciales." +
-                (pendiente == null ? "" : " Al confirmar se enviará solo la pregunta que ves arriba.");
+                "Tus preguntas se enviarán a " + perfil.Proveedor +
+                ". Solo se pedirá permiso si se detectan posibles datos personales, bancarios, " +
+                "fiscales, nóminas o claves. La detección puede fallar. El consumo se factura a esa cuenta." +
+                (pendiente == null ? "" : " Al conectar se procesará la pregunta que ves arriba.");
             boton.Content = pendiente == null ? "Conectar" : "Conectar y enviar";
             boton.IsEnabled = !pedir;
             clave.PasswordChanged += delegate { boton.IsEnabled = clave.SecurePassword.Length > 0; };
@@ -364,7 +373,7 @@ namespace ViraCash.Asistente
         {
             var enviar = responder;
             if (enviar == null || (aceptar && (cliente.Pausado || cliente.Detenido))) return;
-            actividad.Indicar(aceptar ? "Autorización recibida" : "Solicitud cancelada");
+            actividad.Indicar(aceptar ? "Envío autorizado" : "Solicitud cancelada");
             responder = null;
             plazo.Stop();
             Elemento<TextBox>("Solicitud").Clear();
@@ -450,12 +459,60 @@ namespace ViraCash.Asistente
             ultimaRespuesta = null;
             CambiarLectura(false,null);
             conversacion.Limpiar();
+            opcionesProveedor = null;
             QuitarAdjuntos();
             Actualizar();
             Elemento<StackPanel>("Mensajes").Children.Clear();
             Elemento<StackPanel>("Bienvenida").Visibility = Visibility.Visible;
             entrada.Clear();
             entrada.Focus();
+        }
+
+        private void MostrarProveedores(ClienteMcp.SeleccionProveedor seleccion)
+        {
+            var fila = new WrapPanel();
+            for (int i=0; i<=seleccion.Codigos.Count; i++)
+            {
+                bool cancelar = i==seleccion.Codigos.Count;
+                string respuesta = cancelar ? "cancelar" : "opción " + (i+1);
+                var boton = Boton(cancelar ? "Cancelar" : "Elegir " + seleccion.Codigos[i]);
+                boton.Margin = new Thickness(0,0,6,3);
+                boton.Padding = new Thickness(10,6,10,6);
+                boton.Click += delegate {
+                    if (salir || ocupado || !listo || falloPuesto || cliente.Detenido ||
+                        cliente.Pausado || cliente.Seleccion!=seleccion || !fila.IsEnabled) return;
+                    // Los archivos y el borrador de la caja de texto no forman parte de la elección.
+                    Mensaje(respuesta,true);
+                    ProcesarPregunta(respuesta);
+                };
+                fila.Children.Add(boton);
+            }
+            opcionesProveedor = Tarjeta(fila);
+            Elemento<StackPanel>("Mensajes").Children.Add(opcionesProveedor);
+            Elemento<ScrollViewer>("Historial").ScrollToBottom();
+        }
+
+        private void MostrarLoteCompras()
+        {
+            var fila=new WrapPanel();
+            foreach (string orden in new[]{"Guardar los dos pedidos","Descartar"})
+            {
+                string respuesta=orden=="Descartar" ? "cancelar" : orden;
+                var boton=Boton(orden);
+                boton.Margin=new Thickness(0,0,6,3);
+                boton.Padding=new Thickness(10,6,10,6);
+                boton.Click+=delegate {
+                    if (salir || ocupado || !listo || falloPuesto || cliente.Detenido ||
+                        cliente.Pausado || !fila.IsEnabled || !conversacion.LoteComprasListo) return;
+                    fila.IsEnabled=false;
+                    Mensaje(respuesta,true);
+                    ProcesarPregunta(respuesta);
+                };
+                fila.Children.Add(boton);
+            }
+            opcionesProveedor=Tarjeta(fila);
+            Elemento<StackPanel>("Mensajes").Children.Add(opcionesProveedor);
+            Elemento<ScrollViewer>("Historial").ScrollToBottom();
         }
 
         private void MostrarVentasDia(string almacen)
@@ -566,13 +623,13 @@ namespace ViraCash.Asistente
             espera.Text = "Abriendo " + referencia + " en tu ventana…";
             try
             {
-                string resultado = await cliente.AbrirDocumento(referencia);
+                string resultado = await cliente.AbrirReferencia(referencia);
                 if (!salir) Mensaje(resultado, false);
             }
             catch (Exception e)
             {
-                System.Diagnostics.Trace.TraceWarning("Abrir documento: " + e.GetType().Name);
-                if (!salir) Mensaje("No se pudo acceder al documento. Revisa tu sesión de ViraCash.", false);
+                System.Diagnostics.Trace.TraceWarning("Abrir referencia: " + e.GetType().Name);
+                if (!salir) Mensaje("No se pudo abrir la ficha. Revisa tu sesión de ViraCash.", false);
             }
             finally
             {
@@ -582,11 +639,23 @@ namespace ViraCash.Asistente
             }
         }
 
+        private Hyperlink VinculoInterno(string referencia, bool mio)
+        {
+            var vinculo = new Hyperlink(new Run(referencia)) {
+                Foreground = mio ? Brushes.White : new SolidColorBrush(Color.FromRgb(0,100,85)),
+                FontWeight = FontWeights.SemiBold,
+                ToolTip = "Abrir " + referencia + " en mi ventana de ViraCash",
+                Cursor = Cursors.Hand
+            };
+            vinculo.Click += (s,e) => SeguirEnlace(referencia);
+            return vinculo;
+        }
+
         private UIElement ConEnlaces(TextBox original, bool mio)
         {
             if (!cliente.Integrado) return original;
             var texto = original.Text;
-            var enlaces = ClienteMcp.EnlacesDocumento.Matches(texto);
+            var enlaces = ClienteMcp.EnlacesInternos.Matches(texto);
             if (enlaces.Count == 0) return original;
             var parrafo = new Paragraph {Margin=new Thickness(0)};
             int posicion=0;
@@ -594,15 +663,7 @@ namespace ViraCash.Asistente
             {
                 if (enlace.Index > posicion)
                     parrafo.Inlines.Add(new Run(texto.Substring(posicion,enlace.Index-posicion)));
-                string referencia = enlace.Value;
-                var vinculo = new Hyperlink(new Run(referencia)) {
-                    Foreground = mio ? Brushes.White : new SolidColorBrush(Color.FromRgb(0,100,85)),
-                    FontWeight = FontWeights.SemiBold,
-                    ToolTip = "Abrir " + referencia + " en mi ventana de ViraCash",
-                    Cursor = Cursors.Hand
-                };
-                vinculo.Click += (s,e) => SeguirEnlace(referencia);
-                parrafo.Inlines.Add(vinculo);
+                parrafo.Inlines.Add(VinculoInterno(enlace.Value, mio));
                 posicion = enlace.Index + enlace.Length;
             }
             parrafo.Inlines.Add(new Run(texto.Substring(posicion)));
@@ -670,7 +731,7 @@ namespace ViraCash.Asistente
                 Aviso("Activa «Usar "+perfil.Proveedor+"» para asignar familias. El PDF sigue adjunto.");
                 return;
             }
-            if (!ConfirmarAdjuntos(pregunta) || salir || falloPuesto || cliente.Detenido) return;
+            if (!ValidarAdjuntos(pregunta) || salir || falloPuesto || cliente.Detenido) return;
             Mensaje(pregunta + (archivos.Length==0 ? "" : "\n" +
                 string.Join("\n",Array.ConvertAll(archivos,a=>a.Etiqueta))), true);
             entrada.Clear();
@@ -683,8 +744,14 @@ namespace ViraCash.Asistente
             if (salir || falloPuesto || ocupado || cliente.Detenido) return;
             ocupado = true;
             Actualizar();
+            if (opcionesProveedor!=null)
+            {
+                opcionesProveedor.IsEnabled = false;
+                opcionesProveedor.Visibility = Visibility.Collapsed;
+                opcionesProveedor = null;
+            }
             var espera = Elemento<TextBlock>("Espera");
-            espera.Text = "Consultando… Revisa si hay una confirmación pendiente.";
+            espera.Text = "Consultando…";
             string respuesta;
             try { respuesta = await conversacion.Responder(pregunta, conectado, archivos); }
             catch (TaskCanceledException) { respuesta = "Tiempo agotado. Comprueba el estado antes de reintentar."; }
@@ -700,12 +767,14 @@ namespace ViraCash.Asistente
                 "Revisa el error en el chat" : "Turno terminado · consulta el chat");
             espera.Text = "";
             Mensaje(respuesta, false);
+            if (cliente.Seleccion!=null) MostrarProveedores(cliente.Seleccion);
             if (conversacion.AlmacenVentasDia!=null) MostrarVentasDia(conversacion.AlmacenVentasDia);
             if (cliente.PropuestaFiltro!=null) MostrarFiltro(cliente.PropuestaFiltro);
             if (cliente.Archivo != null) MostrarArchivo(cliente.Archivo);
             if (cliente.JsonConsulta != null)
                 MostrarArchivo(new Adjunto("Consulta.json",System.Text.Encoding.UTF8.GetBytes(cliente.JsonConsulta)));
             if (cliente.Fotos != null && cliente.Fotos.Count > 0) MostrarFotos();
+            if (conversacion.LoteComprasListo) MostrarLoteCompras();
             ocupado = false;
             Actualizar();
             if (!ventana.IsVisible && !cliente.Aislado)

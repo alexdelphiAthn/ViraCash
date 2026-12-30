@@ -221,7 +221,7 @@ begin
     'WHERE L.NUMERO_FAC_FACLIN = :numfac ' +
     'AND L.SERIE_FAC_FACLIN = :serie ' +
     'ORDER BY OC.FECHA_OPERACION_OPCAJA, OC.ID_OPCAJA_FACOP, ' +
-    'L.LINEA_FACLIN';
+    'CAST(L.LINEA_FACLIN AS UNSIGNED), L.LINEA_FACLIN';
   FConsultaLineas.Params.ParamByName('numfac').Value := ACriterios.Numero;
   FConsultaLineas.Params.ParamByName('serie').Value := ACriterios.Serie;
   AsignarEtiquetasLote(FConsultaLineas, ACriterios, EsTicket);
@@ -256,7 +256,7 @@ begin
     'AND F.FECHA_FAC <= :fecha_fin ' +
     'ORDER BY L.NUMERO_FAC_FACLIN, L.SERIE_FAC_FACLIN, ' +
     'OC.FECHA_OPERACION_OPCAJA, OC.ID_OPCAJA_FACOP, ' +
-    'L.LINEA_FACLIN';
+    'CAST(L.LINEA_FACLIN AS UNSIGNED), L.LINEA_FACLIN';
   FConsultaLineas.Params.ParamByName('fecha_ini').DataType := ftDate;
   FConsultaLineas.Params.ParamByName('fecha_ini').Value :=
     ACriterios.FechaDesde;

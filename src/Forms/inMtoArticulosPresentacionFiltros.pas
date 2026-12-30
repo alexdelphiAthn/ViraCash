@@ -19,7 +19,7 @@ interface
 
 uses
   System.SysUtils, System.Classes,
-  Vcl.ExtCtrls,
+  Vcl.ExtCtrls, cxGridDBTableView,
   cxButtons, cxCheckBox, cxCheckComboBox, cxDropDownEdit, cxLookAndFeelPainters,
   inLibPerfilesUsuarioIntf,
   inLibTraduccionesIntf,
@@ -86,9 +86,12 @@ type
     property Cargando: Boolean read FCargando;
   end;
 
+function FiltrarArticulosSinFamilia(AVista: TcxGridDBTableView): Integer;
+
 implementation
 
 uses
+  System.Variants, cxFilter, cxGridCustomTableView,
   inLibMensajesVcl,
   System.UITypes,
   Vcl.Controls, Vcl.Forms, Vcl.Dialogs,
@@ -101,6 +104,55 @@ uses
 const
   ALTO_CABECERA = 22;
   ALTO_CONTENIDO = 44;
+
+function FiltrarArticulosSinFamilia(AVista: TcxGridDBTableView): Integer;
+var
+  Columna: TcxGridDBColumn;
+  I, Esperados: Integer;
+  Codigo: Variant;
+  Vacios: TStringList;
+  Grupo: TcxFilterCriteriaItemList;
+begin
+  Columna := AVista.GetColumnByFieldName('CODIGO_FAM_ART');
+  if not Assigned(Columna) or not Assigned(Columna.DataBinding.Field) then
+    raise EArgumentException.Create('No encuentro la columna Código Familia.');
+  // El campo puede venir como NULL, cadena vacía o espacios de relleno.
+  Vacios := TStringList.Create;
+  try
+    Vacios.Sorted := True;
+    Vacios.Duplicates := dupIgnore;
+    Esperados := 0;
+    for I := 0 to AVista.DataController.RecordCount - 1 do
+    begin
+      Codigo := AVista.DataController.Values[I, Columna.Index];
+      if Trim(VarToStr(Codigo)) = '' then
+      begin
+        Inc(Esperados);
+        if not VarIsNull(Codigo) then
+          Vacios.Add(VarToStr(Codigo));
+      end;
+    end;
+    AVista.DataController.Filter.BeginUpdate;
+    try
+      AVista.DataController.Filter.Root.Clear;
+      AVista.DataController.Filter.Root.BoolOperatorKind := fboAnd;
+      Grupo := AVista.DataController.Filter.Root.AddItemList(fboOr);
+      Grupo.AddItem(Columna, foEqual, Null, 'Sin familia');
+      for I := 0 to Vacios.Count - 1 do
+        Grupo.AddItem(Columna, foEqual, Vacios[I], 'Sin familia');
+    finally
+      AVista.DataController.Filter.EndUpdate;
+    end;
+  finally
+    Vacios.Free;
+  end;
+  AVista.FilterBox.Visible := fvNonEmpty;
+  AVista.DataController.Filter.Active := True;
+  Result := AVista.DataController.FilteredRecordCount;
+  if (Result <> Esperados) or AVista.DataController.Filter.IsEmpty then
+    raise EArgumentException.Create('No se pudo verificar el filtro de ' +
+      'artículos sin familia.');
+end;
 
 constructor TPresentadorFiltrosArticulos.Create(
   const AControles: TControlesFiltroCargaArticulos;

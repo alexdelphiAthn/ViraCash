@@ -97,6 +97,7 @@ type
     // Sustituye al aviso estandar (pruebas). Opcional.
     MostrarAviso: TAvisoLectorDocumento;
     RegistroLog: IRegistroLog;
+    procedure ConfigurarEntradaGrid(const AModo: TModoLectorDocumento);
     procedure Validar;
   end;
 
@@ -125,6 +126,9 @@ type
     procedure Avisar(const AMensaje: string);
     procedure RegistrarAviso(const ATexto: string);
     procedure PrepararLinea;
+    procedure ReanudarLectura;
+    procedure DescartarLecturaSinStock;
+    procedure ResolverSinLote(const ACodigo: string; ACompleto: Boolean);
     procedure ProcesarCodigo(const ACodigo: string;
       const AResolucion: TArtResolucionEntrada);
     procedure DarDeAltaLinea(const ACodigo: string;
@@ -199,7 +203,7 @@ implementation
 uses
   cxGridCustomTableView, cxGridDBTableView, cxTextEdit, cxDropDownEdit,
   inLibGridPivoteVenta, inLibMensajesVcl, inLibMsgArticulos,
-  inLibColumnasDocumento;
+  inLibColumnasDocumento, inLibErroresBBDD;
 
 { Funciones de dataset }
 
@@ -287,7 +291,6 @@ function CrearLectorDocumentoGrid(
   const ARegistroLog: IRegistroLog): TLectorDocumento;
 var
   Contexto: TContextoLectorDocumento;
-  Campos: TArray<string>;
   i: Integer;
 begin
   if not Assigned(AModo) then
@@ -310,17 +313,7 @@ begin
   SetLength(Contexto.CamposArticulo, Length(ACamposArticulo));
   for i := 0 to High(ACamposArticulo) do
     Contexto.CamposArticulo[i] := ACamposArticulo[i];
-  // En tallas horizontales el alta es una fila de la vista. El pivote
-  // crea o acumula la línea real al resolver el código.
-  Campos := Contexto.CamposArticulo;
-  Contexto.PrepararLinea :=
-    procedure
-    var
-      Pivote: IPivoteVentaAnadirLinea;
-    begin
-      if not Supports(AModo(), IPivoteVentaAnadirLinea, Pivote) then
-        AsegurarLineaNuevaDocumento(ALineas(), Campos);
-    end;
+  Contexto.ConfigurarEntradaGrid(AModo);
   Contexto.Validador := AValidador;
   Contexto.Resolver :=
     function(const ACodigo: string): Boolean
@@ -335,8 +328,30 @@ begin
       else
         Result := Assigned(Modo) and Modo.ResolverEntrada(ACodigo);
     end;
-  Contexto.ModoEntrada := AModo;
-  Contexto.MostrarEditor :=
+  Contexto.RegistroLog := ARegistroLog;
+  Result := TLectorDocumento.Create(Contexto);
+end;
+
+{ TContextoLectorDocumento }
+
+procedure TContextoLectorDocumento.ConfigurarEntradaGrid(
+  const AModo: TModoLectorDocumento);
+var
+  Campos: TArray<string>;
+  ObtenerLineas: TLineasLectorDocumento;
+begin
+  ModoEntrada := AModo;
+  // En tallas horizontales la fila de alta es visual. El pivote
+  // crea o acumula la línea real al resolver el código.
+  Campos := CamposArticulo;
+  ObtenerLineas := Lineas;
+  PrepararLinea :=
+    procedure
+    begin
+      if not Supports(AModo(), IPivoteVentaAnadirLinea) then
+        AsegurarLineaNuevaDocumento(ObtenerLineas(), Campos);
+    end;
+  MostrarEditor :=
     procedure
     var
       Modo: IModoEntradaGrid;
@@ -348,11 +363,7 @@ begin
       else if Assigned(Modo) then
         Modo.MostrarEditor;
     end;
-  Contexto.RegistroLog := ARegistroLog;
-  Result := TLectorDocumento.Create(Contexto);
 end;
-
-{ TContextoLectorDocumento }
 
 procedure TContextoLectorDocumento.Validar;
 begin
@@ -662,10 +673,16 @@ end;
 // Tras cerrar el selector, el código siguiente pertenece a otro artículo.
 // Cada documento conserva su forma de preparar la línea y su editor.
 procedure TLectorDocumento.PrepararLecturaTrasLote;
+begin
+  if not FProcesando then
+    ReanudarLectura;
+end;
+
+procedure TLectorDocumento.ReanudarLectura;
 var
   Lineas: TDataSet;
 begin
-  if not FProcesando and FContexto.PuedeLeer() then
+  if FContexto.PuedeLeer() then
   begin
     Lineas := FContexto.Lineas();
     if Assigned(Lineas) and Lineas.Active and Lineas.CanModify then
@@ -758,14 +775,43 @@ begin
             not Resolucion.RequiereSku then
       DarDeAltaLineasConLote(sCodigo, Resolucion)
     else
+      ResolverSinLote(sCodigo, not Resolucion.RequiereSku);
+  end;
+end;
+
+procedure TLectorDocumento.DescartarLecturaSinStock;
+var
+  Lineas: TDataSet;
+begin
+  // Solo se cancela la edición de la lectura que se acaba de rechazar.
+  Lineas := FContexto.Lineas();
+  if Assigned(Lineas) and Lineas.Active and Lineas.CanModify then
+  begin
+    if Lineas.State in dsEditModes then
+      Lineas.Cancel;
+    PrepararLinea;
+    FContexto.MostrarEditor();
+  end;
+end;
+
+procedure TLectorDocumento.ResolverSinLote(const ACodigo: string;
+  ACompleto: Boolean);
+begin
+  // Primero validar la edición anterior. Si era manual, conservarla
+  // para que el usuario la corrija en la misma celda.
+  PrepararLinea;
+  try
+    if FContexto.Resolver(ACodigo) then
     begin
-      PrepararLinea;
-      if FContexto.Resolver(sCodigo) then
-      begin
-        if not Resolucion.RequiereSku then
-          PrepararLinea;
-        FContexto.MostrarEditor();
-      end;
+      if ACompleto then
+        PrepararLinea;
+      FContexto.MostrarEditor();
+    end;
+  except
+    on E: EStockNoConfirmado do
+    begin
+      DescartarLecturaSinStock;
+      raise;
     end;
   end;
 end;
@@ -791,8 +837,8 @@ begin
   begin
     if FContexto.LoteAntesDeResolver then
       FTrazabilidad.EscribirLote(AAsignacion);
-    if Assigned(FContexto.ModoEntrada) then
-      Result := Assigned(Modo) and Modo.ResolverEntrada(ACodigo)
+    if Assigned(Modo) then
+      Result := Modo.ResolverEntrada(ACodigo)
     else if Assigned(FContexto.ResolverLinea) then
       Result := FContexto.ResolverLinea(ACodigo)
     else
@@ -813,14 +859,7 @@ begin
   if FTrazabilidad.AsignarLote(AResolucion, aAsignaciones) then
   begin
     if Length(aAsignaciones) = 0 then
-    begin
-      PrepararLinea;
-      if FContexto.Resolver(ACodigo) then
-      begin
-        PrepararLinea;
-        FContexto.MostrarEditor();
-      end;
-    end
+      ResolverSinLote(ACodigo, True)
     else
       DarDeAltaConAsignaciones(ACodigo, aAsignaciones);
   end
@@ -838,16 +877,30 @@ begin
   if not Assigned(FTrazabilidad.EscribirLote) then
     raise EArgumentNilException.Create('EscribirLote');
   EsResuelta := False;
-  for iAsignacion := 0 to High(AAsignaciones) do
+  if Length(AAsignaciones) > 0 then
   begin
+    // Igual que sin lote, validar aparte la edición manual anterior.
     PrepararLinea;
-    if ResolverLinea(ACodigo, AAsignaciones[iAsignacion]) then
-      EsResuelta := True;
-  end;
-  if EsResuelta then
-  begin
-    PrepararLinea;
-    FContexto.MostrarEditor();
+    try
+      for iAsignacion := 0 to High(AAsignaciones) do
+      begin
+        if iAsignacion > 0 then
+          PrepararLinea;
+        if ResolverLinea(ACodigo, AAsignaciones[iAsignacion]) then
+          EsResuelta := True;
+      end;
+      if EsResuelta then
+      begin
+        PrepararLinea;
+        FContexto.MostrarEditor();
+      end;
+    except
+      on E: EStockNoConfirmado do
+      begin
+        DescartarLecturaSinStock;
+        raise;
+      end;
+    end;
   end;
 end;
 
@@ -869,6 +922,7 @@ procedure TLectorDocumento.ProcesarCodigo(const ACodigo: string;
   const AResolucion: TArtResolucionEntrada);
 var
   sCodigo: string;
+  Lineas: TDataSet;
 begin
   sCodigo := Trim(ACodigo);
   if (sCodigo <> '') and (not FProcesando) and FContexto.PuedeLeer() then
@@ -880,8 +934,19 @@ begin
       except
         // Linea rechazada al grabar (lote, serie...): ya se ha avisado.
         on E: EAbort do
+        begin
           RegistrarAviso('LectorDocumento: linea no grabada para "' +
             sCodigo + '"');
+          // Al acumular un SKU se cancela el alta y se edita otra fila.
+          // Si se rechaza el precio en ese Post, PrepararLinea no ha
+          // podido reponer el editor. Respetar cualquier edición en curso.
+          if E is EPrecioNoConfirmado then
+          begin
+            Lineas := FContexto.Lineas();
+            if Assigned(Lineas) and (Lineas.State = dsBrowse) then
+              ReanudarLectura;
+          end;
+        end;
         on E: Exception do
         begin
           // El alta corre fuera del flujo de teclas (mensaje diferido del

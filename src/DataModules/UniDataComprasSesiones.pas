@@ -1958,9 +1958,16 @@ begin
   if Assigned(FGeneracionesCodigoArticulo) then
     FGeneracionesCodigoArticulo.Clear;
   LogSes('DM.unqrySesionLinAfterDelete');
+  // FZ-ISSUE-2992. Delete desde dsEdit no pasa por AfterPost ni
+  // Cancel. Sin resolver la edición, BeforeClose deshacía el borrado.
+  try
+    RefrescarTotalesSesion;
+    ConfirmarEdicionLineaSesion;
+  except
+    RevertirEdicionLineaSesion(DataSet);
+    raise;
+  end;
   AnotarGuardadoInmediatoLinea;
-  // Las celdas y filas se borran en cascada por la app (no por FK).
-  RefrescarTotalesSesion;
 end;
 
 function TdmComprasSesiones.TrazabilidadLineaActual: TTrazabilidadAlta;

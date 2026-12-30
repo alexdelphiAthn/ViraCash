@@ -65,6 +65,7 @@ type
   // y el grupo "reaparece" al recargar el pivote.
   IPivoteVentaBorrarGrupo = interface
     ['{B3D1C0AA-4F5E-4C2B-9A77-0E61D8A3C512}']
+    function DescartarFilaVacia: Boolean;
     // Borra TODAS las lineas reales del grupo con foco. Devuelve el
     // numero de lineas borradas (0 si no hay grupo bajo el foco).
     function BorrarGrupoActual: Integer;
@@ -131,6 +132,8 @@ type
     // Recepción por tallas. Solo los documentos que los configuren.
     CampoLote             : string;
     CampoCaducidad        : string;
+    // Datos que han de coincidir para compartir fila, como el origen.
+    CamposGrupo           : TArray<string>;
     // Rotulo de la banda de servicio ('A albaranar' por defecto;
     // pedidos de compra la rotulan 'A recibir').
     TextoBandaAAlbaranar  : string;
@@ -352,6 +355,7 @@ type
                               out AAlmacenComun: string;
                               out AAlmacenUnico: Boolean): Integer;
     procedure LimpiarAAlbaranar;
+    function DescartarFilaVacia: Boolean;
     function BorrarGrupoActual: Integer;
     procedure AnadirLineaNueva;
     procedure CancelarEdicionPendiente;
@@ -796,6 +800,10 @@ begin
           oDatos.AAlbaranar := CantidadServicio(oDs);
           oDatos.Almacen := CampoTexto(oDs, FCfg.FieldAlmacen);
           oDatos.Lote := LeerLote(oDs);
+          SetLength(oDatos.ValoresGrupo, Length(FCfg.CamposGrupo));
+          for i := 0 to High(FCfg.CamposGrupo) do
+            oDatos.ValoresGrupo[i] :=
+              oDs.FieldByName(FCfg.CamposGrupo[i]).Value;
           if FModelo.RegistrarLinea(oDatos, iLineaRepr,
                                     bGrupoNuevo) then
             if bGrupoNuevo and Assigned(FConfig.RegistroLog) then
@@ -1079,6 +1087,7 @@ var
   oGrupo: TGrupoPivoteVenta;
   rDescuentoGrupo: Double;
   bFiltrado, bPrecioEscrito, bPrecioGrupo: Boolean;
+  i: Integer;
   aLineasGrupo: TArray<string>;
 begin
   Result := False;
@@ -1119,6 +1128,9 @@ begin
         // nueva pertenece al destino de la fila en la que se escribió.
         if oGrupo.Almacen <> '' then
           PonerTexto(oDs, FCfg.FieldAlmacen, oGrupo.Almacen);
+        for i := 0 to High(oGrupo.ValoresGrupo) do
+          oDs.FieldByName(FCfg.CamposGrupo[i]).Value :=
+            oGrupo.ValoresGrupo[i];
         if bPrecioGrupo and (not FCfg.AgruparSinPrecio or bPrecioEscrito or
            (CampoFloat(oDs, FCfg.FieldPrecioBase) = 0)) then
           PonerFloat(oDs, FCfg.FieldPrecioBase, rPrecioGrupo);
@@ -1448,6 +1460,14 @@ begin
       end;
     end;
   end;
+end;
+
+function TGridPivoteVenta.DescartarFilaVacia: Boolean;
+begin
+  // La fila de alta 0000 no representa ningún grupo del documento.
+  Result := FPresentacion.LineaBaseFocada = 0;
+  if Result then
+    DescartarAltaActual;
 end;
 
 function TGridPivoteVenta.BorrarGrupoActual: Integer;

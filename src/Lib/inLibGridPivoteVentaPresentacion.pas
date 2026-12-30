@@ -552,6 +552,11 @@ begin
   oDs := CdsLineas;
   if FVista.EsInsercionVacia(oDs) then
     oDs.Cancel;
+  // Al cambiar con F1, Montar deja una recarga pendiente. Publicar
+  // primero las bandas evita que el temporizador cierre el editor
+  // recién abierto y se pierda la primera lectura.
+  if FTimerRecarga.Enabled then
+    TimerRecargaTimer(nil);
   FVista.IniciarAlta;
   EnfocarEditorArticulo;
 end;

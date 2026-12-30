@@ -14,7 +14,17 @@ unit UniDataCargaMasivaArticulosRepositorio;
 interface
 
 uses
-  Uni, inLibCargaMasivaArticulosPersistenciaIntf;
+  System.JSON, Uni, inLibCargaMasivaArticulosPersistenciaIntf;
+
+type
+  TRecuentoIA = record
+    Empresa, Almacen, Familia, Nombre, Modo: string;
+  end;
+
+function ResolverRecuentoIA(AConexion: TUniConnection;
+  const AEmpresa, AAlmacen, AFamilia, AModo: string): TRecuentoIA;
+function FilasRecuentoIA(AConexion: TUniConnection;
+  const ARecuento: TRecuentoIA): TJSONObject;
 
 function ConstruirSqlPreviewCargaMasivaDocumentoTrabajo(
   const AFiltros: TFiltrosCargaMasivaArticulos): string;
@@ -1181,6 +1191,145 @@ begin
     end
     else
       ASql.Add('AND a.CODIGO_FAM_ART IN (' + AFamilias + ')');
+  end;
+end;
+
+function ResolverRecuentoIA(AConexion: TUniConnection;
+  const AEmpresa, AAlmacen, AFamilia, AModo: string): TRecuentoIA;
+var
+  Q: TUniQuery;
+  Opciones: string;
+  Coincidencias, Prioridad: Integer;
+begin
+  if (AFamilia = '') or ((AModo <> 'todos') and (AModo <> 'negativos')
+    and (AModo <> 'con_stock')) then
+    raise EArgumentException.Create('Revisa la familia y el tipo de stock.');
+  Result.Empresa := AEmpresa;
+  Result.Modo := AModo;
+  Result.Familia := '';
+  Result.Nombre := 'Todas las familias';
+  Q := TUniQuery.Create(nil);
+  try
+    Q.Connection := AConexion;
+    Q.SQL.Text := 'SELECT CODIGO_ALM_ALM FROM fza_almacenes ' +
+      'WHERE CODIGO_ALM_ALM = :alm AND ESACTIVO_ALM = ''S'' ' +
+      'AND COALESCE(TIPO_USO_ALM, '''') NOT IN (''TRÁNSITO'', ''TRANSITO'') ' +
+      'AND (CODIGO_EMP_ALM = :emp OR ESCOMPARTIDO_ALM = ''S'')';
+    Q.ParamByName('alm').AsString := AAlmacen;
+    Q.ParamByName('emp').AsString := AEmpresa;
+    Q.Open;
+    if Q.IsEmpty then
+      raise EArgumentException.Create('Almacén no disponible para ' +
+        'inventario en la empresa ' + AEmpresa + '. Revisa su código.');
+    Result.Almacen := Q.Fields[0].AsString;
+    if AFamilia <> '*' then
+    begin
+      Q.Close;
+      Q.SQL.Text := 'SELECT CODIGO_FAM_FAM, NOMBRE_FAM_FAM, ' +
+        'CASE WHEN CODIGO_FAM_FAM = :codigo THEN 1 ' +
+        'WHEN NOMBRE_FAM_FAM = :nombre THEN 2 ELSE 3 END AS ORDEN ' +
+        'FROM fza_articulos_familias WHERE ESACTIVO_FAM = ''S'' AND ' +
+        '(CODIGO_FAM_FAM = :ref OR LOCATE(:texto,NOMBRE_FAM_FAM)>0) ' +
+        'ORDER BY ORDEN, NOMBRE_FAM_FAM, CODIGO_FAM_FAM LIMIT 9';
+      Q.ParamByName('codigo').AsString := AFamilia;
+      Q.ParamByName('nombre').AsString := AFamilia;
+      Q.ParamByName('ref').AsString := AFamilia;
+      Q.ParamByName('texto').AsString := AFamilia;
+      Q.Open;
+      if Q.IsEmpty then
+        raise EArgumentException.Create('No encuentro la familia activa «' +
+          AFamilia + '». Indica su código o nombre exacto.');
+      Prioridad := Q.Fields[2].AsInteger;
+      Result.Familia := Q.Fields[0].AsString;
+      Result.Nombre := Q.Fields[1].AsString;
+      Coincidencias := 0;
+      Opciones := '';
+      while not Q.Eof and (Q.Fields[2].AsInteger = Prioridad) do
+      begin
+        Inc(Coincidencias);
+        Opciones := Opciones + sLineBreak + Q.Fields[0].AsString + ' — ' +
+          Q.Fields[1].AsString;
+        Q.Next;
+      end;
+      if Coincidencias > 1 then
+        raise EArgumentException.Create(
+          'Hay varias familias. Indica el código para el recuento.' +
+          Opciones);
+      if Result.Familia = '' then
+        raise EArgumentException.Create('La familia no tiene código.');
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+// La misma unidad, lote y almacén que SQL_SKUS_ARTICULO. Se exportan
+// todas las variantes en una consulta y nunca se incluyen costes.
+function FilasRecuentoIA(AConexion: TUniConnection;
+  const ARecuento: TRecuentoIA): TJSONObject;
+var
+  Q: TUniQuery;
+  Filtro: TFiltrosCargaMasivaArticulos;
+  Filas, Fila: TJSONArray;
+  I, Tamano: Integer;
+begin
+  Q := TUniQuery.Create(nil);
+  try
+    Q.Connection := AConexion;
+    Q.SQL.Text := 'SELECT a.CODIGO_ART_ART, a.DESCRIPCION_ART, ' +
+      'COALESCE(sk.CODIGO_UNIDAD_SKU,a.CODIGO_ART_ART), ' +
+      'sk.CODIGO_VAR_SKU, s.LOTE_STK, f.NOMBRE_FAM_FAM, ' +
+      'COALESCE(s.CANTIDAD_STK,0) FROM fza_articulos a ' +
+      'LEFT JOIN fza_articulos_familias f ON ' +
+      'f.CODIGO_FAM_FAM=a.CODIGO_FAM_ART ' +
+      'LEFT JOIN fza_articulos_skus sk ON sk.CODIGO_ART_SKU=a.CODIGO_ART_ART ' +
+      'LEFT JOIN fza_articulos_stockactual s ON s.CODIGO_UNIDAD_STK=' +
+      'COALESCE(sk.CODIGO_UNIDAD_SKU,a.CODIGO_ART_ART) ' +
+      'AND s.CODIGO_ALM_STK=:alm WHERE 1=1';
+    if ARecuento.Familia <> '' then
+    begin
+      Filtro := Default(TFiltrosCargaMasivaArticulos);
+      Filtro.PropagarFamilias := True;
+      AnadirFiltroFamiliasPreviewArticulos(Q.SQL, Filtro, ':fam');
+    end;
+    if ARecuento.Modo = 'negativos' then
+      Q.SQL.Add('AND s.CANTIDAD_STK < 0')
+    else if ARecuento.Modo = 'con_stock' then
+      Q.SQL.Add('AND s.CANTIDAD_STK > 0');
+    Q.SQL.Add('ORDER BY 6,1,3,5 LIMIT 50001');
+    Q.ParamByName('alm').AsString := ARecuento.Almacen;
+    if ARecuento.Familia <> '' then
+      Q.ParamByName('fam').AsString := ARecuento.Familia;
+    Q.Open;
+    Result := TJSONObject.Create;
+    try
+      Filas := TJSONArray.Create;
+      Result.AddPair('empresa', ARecuento.Empresa)
+        .AddPair('almacen', ARecuento.Almacen)
+        .AddPair('familia', ARecuento.Nombre)
+        .AddPair('codigo', ARecuento.Familia)
+        .AddPair('modo', ARecuento.Modo)
+        .AddPair('filas', Filas);
+      Tamano := 0;
+      while not Q.Eof do
+      begin
+        Fila := TJSONArray.Create;
+        Filas.AddElement(Fila);
+        for I := 0 to 5 do
+          Fila.Add(Q.Fields[I].AsString);
+        Fila.AddElement(TJSONNumber.Create(Q.Fields[6].AsFloat));
+        Inc(Tamano, Length(Fila.ToJSON));
+        if (Tamano > 8000000) or (Filas.Count > 50000) then
+          raise EArgumentException.Create('El Excel supera el tamaño ' +
+            'admitido. Pide una subfamilia para exportarla completa.');
+        Q.Next;
+      end;
+    except
+      Result.Free;
+      raise;
+    end;
+  finally
+    Q.Free;
   end;
 end;
 

@@ -1800,8 +1800,8 @@
           AllowVectorExport = True
           Left = 26.456724650000000000
           Top = 10.000000000000000000
-          Width = 102.047310000000000000
-          Height = 15.118120000000000000
+          Width = 117.165430000000000000
+          Height = 18.897650000000000000
           Font.Charset = DEFAULT_CHARSET
           Font.Color = clBlack
           Font.Height = -14
@@ -1811,6 +1811,7 @@
           Memo.UTF8W = (
             'Base Imponible')
           ParentFont = False
+          WordWrap = False
         end
         object BaseImponibleE: TfrxMemoView
           IndexTag = 1

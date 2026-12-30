@@ -3225,10 +3225,13 @@ end;
 // ===========================================================================
 
 procedure TfrmMtoFacturasBase.KeyDown(var Key: Word; Shift: TShiftState);
+var
+  Esperando: Boolean;
 begin
   if (Key = VK_ESCAPE) and (Shift = []) and CancelarEdicionConEscape then
     Key := 0;
-  ProcesarTeclaCambioModoFacturaVcl(
+  Esperando := False;
+  if ProcesarTeclaCambioModoFacturaVcl(
     Key,
     Shift,
     (pcPantalla.ActivePage = tsFicha) and
@@ -3237,9 +3240,11 @@ begin
     FDependencias.ModoEntrada,
     procedure
     begin
+      Esperando := EsperaLecturaDocumento(tvLineasFactura);
       ConfirmarLineaDocumento(tvLineasFactura,
         dmmFacturas.ValidarDescarteLineaSinArticulo);
-    end);
+    end) and Esperando then
+    ReanudarLecturaDocumento(tvLineasFactura, FModoEntrada);
   inherited;
 end;
 
@@ -3308,8 +3313,14 @@ begin
     end;
   Contexto.Resolver :=
     function(const ACodigo: string): Boolean
+    var
+      Lectura: ILecturaModoEntrada;
     begin
-      if FModoEntrada <> nil then
+      // Como en pedidos, solo se acumulan las lecturas sin lote.
+      // El lector resuelve lotes y series por separado en ResolverLinea.
+      if Supports(FModoEntrada, ILecturaModoEntrada, Lectura) then
+        Result := Lectura.ResolverLectura(ACodigo)
+      else if FModoEntrada <> nil then
         Result := FModoEntrada.ResolverEntrada(ACodigo)
       else
         Result := Assigned(FPresentadorLineas) and
@@ -3319,21 +3330,11 @@ begin
   // para que BeforePost no solicite por segunda vez el mismo reparto.
   Contexto.LoteAntesDeResolver := True;
   // F-LOTEC-016: cada lote o serie en su línea (sin acumular).
-  Contexto.ResolverLinea :=
-    function(const ACodigo: string): Boolean
+  Contexto.ConfigurarEntradaGrid(
+    function: IModoEntradaGrid
     begin
-      if FModoEntrada <> nil then
-        Result := FModoEntrada.ResolverEntrada(ACodigo)
-      else
-        Result := Assigned(FPresentadorLineas) and
-          FPresentadorLineas.AplicarEntradaLectura(ACodigo);
-    end;
-  Contexto.MostrarEditor :=
-    procedure
-    begin
-      if FModoEntrada <> nil then
-        FModoEntrada.MostrarEditor;
-    end;
+      Result := FModoEntrada;
+    end);
   Contexto.RegistroLog := RegistroLog;
   FLectorDocumento := TLectorDocumento.Create(Contexto);
 end;

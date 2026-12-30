@@ -258,11 +258,13 @@ type
                                           ANumeroOperacion: string;
                                     AFechaOperacion: TDateTime;
                                     AAnticipoPrevio: Currency;
-                                    AValidarAnticipo: Boolean);
+                                    AValidarAnticipo,
+                                    AEsClienteVarios: Boolean);
     procedure AumentarAnticipoDeposito(QryTrx: TUniQuery;
                                        const AIdDeposito, AEmpresa, ACliente,
                                              AUsuario: string;
-                                       AAnticipoPrevio, ANuevoAbono: Currency);
+                                       AAnticipoPrevio, ANuevoAbono: Currency;
+                                       AEsClienteVarios: Boolean);
     procedure InsertarCabeceraFactura(
       AConsulta: TUniQuery;
       const ASerie, ANumero: string;
@@ -1359,10 +1361,19 @@ begin
   end;
 end;
 
+procedure InformarCambioDeposito(AEsClienteVarios: Boolean);
+begin
+  // El cliente de Varios no tiene una cuenta que pueda recargar con F2.
+  if AEsClienteVarios then
+    raise EValidacionBBDD.Create(SErrorApartadoVariosCambiado)
+  else
+    raise EValidacionBBDD.Create(SErrorCuentaClienteCajaCambiada);
+end;
+
 procedure TdmCajaOpe.CerrarDepositoCliente(QryTrx: TUniQuery;
   const AIdDeposito, AEmpresa, ACliente, AAlmacen, ACaja, AUsuario,
   ANumeroOperacion: string; AFechaOperacion: TDateTime;
-  AAnticipoPrevio: Currency; AValidarAnticipo: Boolean);
+  AAnticipoPrevio: Currency; AValidarAnticipo, AEsClienteVarios: Boolean);
 var
   Consulta: TUniQuery;
   DeudaAnterior: Currency;
@@ -1387,7 +1398,7 @@ begin
       if AValidarAnticipo and
          (Consulta.FieldByName('IMPORTE_ANTICIPO_DEP').AsCurrency <>
           AAnticipoPrevio) then
-        raise EValidacionBBDD.Create(SErrorCuentaClienteCajaCambiada);
+        InformarCambioDeposito(AEsClienteVarios);
       DeudaAnterior :=
         Consulta.FieldByName('DEUDA_ANTERIOR').AsCurrency;
       EsApartado := Consulta.FieldByName('ESAPARTADO_DEP').AsString = 'S';
@@ -1417,7 +1428,7 @@ begin
       DescontarDeudaDeposito(Consulta, ACliente, DeudaAnterior, EsApartado);
     end
     else
-      raise EValidacionBBDD.Create(SErrorCuentaClienteCajaCambiada);
+      InformarCambioDeposito(AEsClienteVarios);
   finally
     FreeAndNil(Consulta);
   end;
@@ -1640,7 +1651,7 @@ end;
 
 procedure TdmCajaOpe.AumentarAnticipoDeposito(QryTrx: TUniQuery;
   const AIdDeposito, AEmpresa, ACliente, AUsuario: string;
-  AAnticipoPrevio, ANuevoAbono: Currency);
+  AAnticipoPrevio, ANuevoAbono: Currency; AEsClienteVarios: Boolean);
 var
   Consulta: TUniQuery;
   EsApartado: Boolean;
@@ -1662,7 +1673,7 @@ begin
       begin
         if Consulta.FieldByName('IMPORTE_ANTICIPO_DEP').AsCurrency <>
            AAnticipoPrevio then
-          raise EValidacionBBDD.Create(SErrorCuentaClienteCajaCambiada);
+          InformarCambioDeposito(AEsClienteVarios);
         EsApartado :=
           Consulta.FieldByName('ESAPARTADO_DEP').AsString = 'S';
         Consulta.Close;
@@ -1682,7 +1693,7 @@ begin
           Consulta, ACliente, ANuevoAbono, EsApartado);
       end
       else
-        raise EValidacionBBDD.Create(SErrorCuentaClienteCajaCambiada);
+        InformarCambioDeposito(AEsClienteVarios);
     finally
       FreeAndNil(Consulta);
     end;
@@ -2660,7 +2671,8 @@ begin
   begin
     FDataModule.AumentarAnticipoDeposito(
       FQuery, ALinea.IdDeposito, FEmpresa, FCabecera.CodigoCliente,
-      FUsuarioSesion, ALinea.AnticipoPrevio, ALinea.TotalCIva);
+      FUsuarioSesion, ALinea.AnticipoPrevio, ALinea.TotalCIva,
+      FDatosCobro.EsClienteVarios);
     if ALinea.TotalCIva > 0 then
       FPersistencia.GuardarOperacion(
         FQuery, FEmpresa, FAlmacen, FCaja, FNumeroOperacion,
@@ -2739,7 +2751,8 @@ begin
     FDataModule.CerrarDepositoCliente(
       FQuery, sIdDeposito, FEmpresa, FCabecera.CodigoCliente,
       FAlmacen, FCaja, FUsuarioSesion, FNumeroOperacion, FFechaOperacion,
-      ALinea.AnticipoPrevio, ALinea.AccionDeposito <> 'CANCELAR');
+      ALinea.AnticipoPrevio, ALinea.AccionDeposito <> 'CANCELAR',
+      FDatosCobro.EsClienteVarios);
     Custodia := LeerCustodiaDeposito(
       FQuery.Connection, FEmpresa, sIdDeposito);
     Result := Custodia.Almacen;

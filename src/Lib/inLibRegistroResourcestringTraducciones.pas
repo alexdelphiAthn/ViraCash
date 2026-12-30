@@ -13426,6 +13426,12 @@ begin
       SPresupuestoSinPrecio);
   ARegistrar(
     'inLibMsgPresupuestos.' +
+    'SReleerTrasPrecioPresupuesto',
+    'src/Lib/inLibMsgPresupuestos.pas',
+    @inLibMsgPresupuestos.
+      SReleerTrasPrecioPresupuesto);
+  ARegistrar(
+    'inLibMsgPresupuestos.' +
     'SErrorArticuloNoSeleccionadoBuscarSkusPresupuestoVenta',
     'src/Lib/inLibMsgPresupuestos.pas',
     @inLibMsgPresupuestos.
@@ -15250,6 +15256,8 @@ begin
     'src/Lib/inLibMsgCaja.pas',
     @inLibMsgCaja.
       SPreguntaContinuarSolicitud);
+  ARegistrar('inLibMsgCaja.SPreguntaServirSinStock',
+    'src/Lib/inLibMsgCaja.pas', @inLibMsgCaja.SPreguntaServirSinStock);
   ARegistrar(
     'inLibMsgCaja.' +
     'SErrorTransitoDestinoTaras',
@@ -17618,6 +17626,9 @@ begin
     'src/Lib/inLibMsgArticulos.pas',
     @inLibMsgArticulos.
       SErrorStockInsuficienteLinea);
+  ARegistrar('inLibMsgArticulos.SPreguntaIncorporarSinStockAlbaran',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SPreguntaIncorporarSinStockAlbaran);
   ARegistrar(
     'inLibMsgArticulos.' +
     'SErrorProveedorNoSeleccionadoBuscarArticulos',
@@ -19997,6 +20008,8 @@ begin
     'src/Lib/inLibMsgCaja.pas',
     @inLibMsgCaja.
       SErrorOperacionCajaNoEncontrada);
+  ARegistrar('inLibMsgCaja.SErrorApartadoVariosCambiado',
+    'src/Lib/inLibMsgCaja.pas', @inLibMsgCaja.SErrorApartadoVariosCambiado);
   ARegistrar('inLibMsgCaja.SErrorCuentaClienteCajaCambiada',
     'src/Lib/inLibMsgCaja.pas', @inLibMsgCaja.SErrorCuentaClienteCajaCambiada);
   ARegistrar(
@@ -22288,6 +22301,9 @@ begin
   ARegistrar('inLibMsgCompras.SErrorLoteSalidaDevolucionCompra',
     'src/Lib/inLibMsgCompras.pas',
     @inLibMsgCompras.SErrorLoteSalidaDevolucionCompra);
+  ARegistrar('inLibMsgCompras.SPreguntaStockDevolucionCompra',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.SPreguntaStockDevolucionCompra);
   ARegistrar(
     'inLibMsgCompras.' +
     'SAvisoDevolucionCompraFacturada',
@@ -27745,6 +27761,12 @@ begin
     'src/Lib/inLibMsgFacturas.pas',
     @inLibMsgFacturas.
       SErrorBorradorSinGrabarParaLineas);
+  ARegistrar(
+    'inLibMsgFacturas.' +
+    'SErrorSerieAlbaranOtraEmpresa',
+    'src/Lib/inLibMsgFacturas.pas',
+    @inLibMsgFacturas.
+      SErrorSerieAlbaranOtraEmpresa);
   ARegistrar(
     'inLibMsgFacturas.' +
     'SErrorSerieFacturaOtraEmpresa',

@@ -41,6 +41,8 @@ type
 function LocalizarDocumentoIA(const AConexiones: IServicioConexiones;
   const AEmpresa, ARestriccion: string; var D: TEnlaceDocumentoIA): Boolean;
 
+function LocalizarArticuloIA(const AConexiones: IServicioConexiones;
+  const AReferencia: string; out ACodigo: string): Boolean;
 function PrepararCampanaIA(const AConexiones: IServicioConexiones;
   const A: TCampanaIA): TCampanaIA;
 function SqlFaltasIA: string;
@@ -61,7 +63,7 @@ uses
   System.SysUtils, System.DateUtils, System.StrUtils, System.Classes,
   System.RegularExpressions, Data.DB, Uni, UniDataPedidosIA,
   inLibDocumentosTrabajo,
-  inLibAnalisisProveedoresIA, UniDataProveedoresIA,
+  inLibAnalisisArticuloIA, inLibAnalisisProveedoresIA, UniDataProveedoresIA,
   inLibOpcionesDocumentoIntf, inLibOpcionesDocumento,
   UniDataOpcionesDocumentoRepositorio, UniDataDocumentosTrabajoRepositorio,
   UniDataArticulosResolverRepositorio, UniDataAtributosSkuEnlace,
@@ -116,6 +118,34 @@ function Nueva(C: TUniConnection): TUniQuery;
 begin
   Result := TUniQuery.Create(C);
   Result.Connection := C;
+end;
+
+function LocalizarArticuloIA(const AConexiones: IServicioConexiones;
+  const AReferencia: string; out ACodigo: string): Boolean;
+var
+  C: TUniConnection;
+  Q: TUniQuery;
+  Buscado: string;
+begin
+  ACodigo := '';
+  Result := LeerEnlaceArticuloIA(AReferencia, Buscado);
+  if Result then
+  begin
+    C := AConexiones.CrearConexion(nil, uctSegundoPlano);
+    try
+      Q := Nueva(C);
+      Q.SQL.Text := 'SELECT CODIGO_ART_ART FROM fza_articulos ' +
+        'WHERE CODIGO_ART_ART = :codigo';
+      Q.ParamByName('codigo').AsString := Buscado;
+      Q.Open;
+      Result := not Q.IsEmpty and
+        SameText(Trim(Q.Fields[0].AsString), Buscado);
+      if Result then
+        ACodigo := Trim(Q.Fields[0].AsString);
+    finally
+      C.Free;
+    end;
+  end;
 end;
 
 function TEnlaceDocumentoIA.Leer(const ATexto: string): Boolean;
@@ -651,7 +681,8 @@ var
       ((Articulo <> '') and (Articulo <> Q.FieldByName('art').AsString))
       then
     begin
-      Motivo := Almacen + ' · ' + Articulo + ' ' + Sku + ' · ' +
+      Motivo := Almacen + ' · ' + EnlaceArticuloIA(Articulo) + ' ' +
+        Sku + ' · ' +
         CurrToStr(Unidades) + ' ud. Revisa variante, almacén y tercero';
       if Compra then
         Motivo := Motivo + ' (proveedor principal y coste positivo)';
@@ -709,7 +740,8 @@ var
         Plan.Grupos[Indice].Destino := D;
       end;
       Plan.Grupos[Indice].Lineas := Plan.Grupos[Indice].Lineas + [L];
-      Texto.Append(L.CodigoArticulo + ' / ' + L.CodigoSku + ' ' +
+      Texto.Append(EnlaceArticuloIA(L.CodigoArticulo) + ' / ' +
+        L.CodigoSku + ' ' +
         Q.FieldByName('des').AsString + ' · ' + CurrToStr(Unidades) +
         ' ud.');
       if Entradas > 0 then
@@ -742,12 +774,15 @@ var
     F: TFiltroProveedoresIA;
     V: TVentaParaCompraIA;
     Ventas: TArray<TVentaParaCompraIA>;
-    Anterior, Proveedor, Ambito, Motivo: string;
+    Anterior, Proveedor, Ambito, Motivo, Periodo: string;
     Pte: Currency;
+    Dias: Integer;
   begin
+    Dias := StrToIntDef(A.Periodo, 0);
     if (A.Tipo <> 'PC') or A.Faltas or (A.Descuento <> 0) or
       (A.Lineas <> '') or (A.Almacen = '') or
-      not MatchStr(A.Periodo, ['90', 'historico']) or
+      ((A.Periodo <> 'historico') and ((Dias < 1) or (Dias > 3650) or
+        (A.Periodo <> IntToStr(Dias)))) or
       not MatchStr(A.Ambito, ['actual', 'todas']) or
       ((A.Ambito = 'actual') and (A.EmpresaVentas <> A.Empresa)) or
       ((A.EmpresaVentas <> '') and (A.EmpresaVentas <> A.Empresa)) then
@@ -761,7 +796,7 @@ var
     F.Tarifa := A.Tarifa;
     F.VerCostes := True;
     Ventas := RankingCompraIA(AConexiones, F, A.Tercero, A.Ranking,
-      A.Periodo = 'historico', Proveedor, Ambito);
+      A.Periodo = 'historico', Proveedor, Ambito, Dias);
     if Length(Ventas) = 0 then
       raise EArgumentException.Create('Sin artículos con ventas netas ' +
         'positivas para ' + Proveedor + ' en ' + Ambito + '.');
@@ -774,10 +809,14 @@ var
         Inc(Plan.Compra.Referencias);
         Anterior := V.Articulo;
       end;
+    Periodo := 'todo el histórico';
+    if Dias > 0 then
+      Periodo := IntToStr(Dias) + ' días (' +
+        DateToStr(F.Hoy - (Dias - 1)) + ' a ' + DateToStr(F.Hoy) + ')';
     Texto.AppendLine('Proveedor ' + Proveedor + ' · ' + Ambito);
     Texto.AppendLine(IntToStr(Plan.Compra.Referencias) + ' de ' +
       IntToStr(A.Ranking) + ' artículos con ventas netas positivas · ' +
-      IfThen(A.Periodo = 'historico', 'todo el histórico', '90 días'));
+      Periodo);
     Texto.AppendLine('Cantidad igual a las ventas netas de cada variante.' +
       ' No se restan stock ni compras pendientes. Riesgo de exceso de ' +
       'stock. Sin envío al proveedor.');
@@ -798,7 +837,8 @@ var
       else if V.Fraccion or (V.Unidades < 1) or (V.Unidades > 999999) then
         Motivo := 'cantidad fuera del rango entero admitido';
       if Motivo <> '' then
-        Excluidas.AppendLine(V.Articulo + ' ' + V.Sku + ' · ' +
+        Excluidas.AppendLine(EnlaceArticuloIA(V.Articulo) + ' ' +
+          V.Sku + ' · ' +
           CurrToStr(V.Unidades) + ' ud. · ' + Motivo)
       else
       begin
@@ -858,8 +898,9 @@ begin
           Cantidad := Pendientes.FieldByName('falta').AsCurrency -
             PorRecibir;
           if Pendientes.FieldByName('dudosas').AsInteger > 0 then
-            Excluidas.AppendLine(Pendientes.FieldByName('articulo').
-              AsString + ' · comprueba variante o almacén')
+            Excluidas.AppendLine(EnlaceArticuloIA(
+              Pendientes.FieldByName('articulo').AsString) +
+              ' · comprueba variante o almacén')
           else if Cantidad > 0 then
             Incluir(Pendientes.FieldByName('alm').AsString,
               Pendientes.FieldByName('proveedor').AsString,

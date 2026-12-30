@@ -227,6 +227,11 @@ resourcestring
     'a proveedor.';
   SErrorLoteSalidaDevolucionCompra =
     'Seleccione el lote de salida antes de devolver existencias al proveedor.';
+  SPreguntaStockDevolucionCompra =
+    '%s · Almacén %s' + sLineBreak +
+    'El stock registrado es de %g. Ha indicado %g.' +
+    sLineBreak + 'El saldo quedará en negativo.' + sLineBreak +
+    '¿Tiene esa cantidad en la tienda y quiere devolverla igualmente?';
   SAvisoDevolucionCompraFacturada =
     'No se puede borrar la devolución de compra: ya está facturada. Borre ' +
     'o deshaga primero la factura de compra vinculada.';

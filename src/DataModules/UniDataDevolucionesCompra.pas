@@ -103,11 +103,13 @@ type
     function ObtenerSkusDevolucionCsv(const ASerie, ANumero: string): string;
     procedure RefrescarMovimientosProveedor;
     procedure ValidarAltaLinea(DataSet: TDataSet);
+    procedure ConfirmarStockLinea(ALinea: TDataSet);
     procedure IniciarBorradoLinea(DataSet: TDataSet);
     function LineaTieneCeldasPivote(DataSet: TDataSet): Boolean;
   protected
     procedure DespuesConfirmarGuardadoDocumento(ADatos: TDataSet); override;
   public
+    OnConfirmarStock: TFunc<string, Boolean>;
     destructor Destroy; override;
     procedure ValidarCabeceraDevolucion;
     procedure AgregarLineaDesdeAlbaran(AOrigen: TDataSet; ACantidad: Double;
@@ -229,7 +231,10 @@ begin
   inherited;
   if (ADatos = unqryDevolucionesCompraLineas) and
      not FDesempaquetandoAtributos then
+  begin
     AnotarGuardadoInmediatoLinea;
+    SolicitarProcesadoPrestaShop;
+  end;
 end;
 
 procedure TdmDevolucionesCompra.CambioImporteLinea(Sender: TObject;
@@ -249,7 +254,7 @@ begin
     'SERIE_DEVC;NUMERO_DEVC', True);
   ConfigurarDetalleDocumento(unqryDevolucionesCompraLineas,
     'fza_devoluciones_compra_lineas',
-    'SERIE_DEVC_DEVCLIN;NUMERO_DEVC_DEVCLIN;LINEA_DEVCLIN');
+    'SERIE_DEVC_DEVCLIN;NUMERO_DEVC_DEVCLIN;LINEA_DEVCLIN', True);
   // FZ-ISSUE-154: el borrado de la cabecera, todo o nada.
   unqryTablaG.AfterDelete := ConfirmarBorradoTransaccional;
   unqryTablaG.OnDeleteError := ErrorBorradoTransaccional;
@@ -668,6 +673,41 @@ begin
   FieldByName('INSTANTE_MODIF').AsDateTime := Now;
 end;
 
+procedure TdmDevolucionesCompra.ConfirmarStockLinea(ALinea: TDataSet);
+var
+  Aviso, Confirmado, Almacen: string;
+  Releer: Boolean;
+begin
+  Confirmado := '';
+  repeat
+    Releer := False;
+    if TieneOrigenRecepcionDevolucion(ALinea) then
+      ValidarOrigenRecepcionDevolucion(ConexionEscritura, unqryTablaG,
+        ALinea, AlmacenRestringido(ContextoSesion, ParametrosApp));
+    Almacen := Trim(ALinea.FieldByName('CODIGO_ALMACEN_DEVCLIN').AsString);
+    if Almacen = '' then
+      Almacen := Trim(unqryTablaG.FieldByName('CODIGO_ALM_DEVC').AsString);
+    Aviso := AvisoStockSalidaDevolucionCompra(ConexionEscritura,
+      Trim(ALinea.FieldByName('CODIGO_UNIDAD_DEVCLIN').AsString), Almacen,
+      Trim(ALinea.FieldByName('LOTE_DEVCLIN').AsString),
+      ALinea.FieldByName('CANTIDAD_DEVCLIN').AsFloat, ALinea);
+    if (Aviso <> '') and (Aviso <> Confirmado) then
+    begin
+      if not Assigned(OnConfirmarStock) then
+        raise EValidacionBBDD.Create(Aviso);
+      // Soltar la transacción propia durante la pregunta. Al recuperar
+      // el bloqueo se revisan de nuevo el pendiente y el saldo.
+      Releer := ConsultarSinBloquearDetalle(ALinea,
+        procedure
+        begin
+          if not OnConfirmarStock(Aviso) then
+            raise EStockNoConfirmado.Create(Aviso);
+        end);
+      Confirmado := Aviso;
+    end;
+  until not Releer;
+end;
+
 procedure TdmDevolucionesCompra.unqryDevolucionesCompraLineasBeforePost(
                                                        DataSet: TDataSet);
 var
@@ -784,10 +824,9 @@ begin
     end;
   IniciarTransaccionLinea;
   try
+    ConfirmarStockLinea(DataSet);
+    // Un rechazo no debe adelantar el contador de la cabecera.
     AsignarNumeroLineaDevolucionCompra(DataSet);
-    if TieneOrigenRecepcionDevolucion(DataSet) then
-      ValidarOrigenRecepcionDevolucion(ConexionEscritura, unqryTablaG,
-        DataSet, AlmacenRestringido(ContextoSesion, ParametrosApp));
     PrepararLineaFiscalCompra(CrearLecturasImpuestos(ConexionEscritura),
       unqryTablaG, DataSet, 'DEVC', 'DEVCLIN', 'TOTAL_DEVCLIN');
   except

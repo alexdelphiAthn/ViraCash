@@ -409,10 +409,12 @@ end;
 procedure PrevisualizarTotalesCompra(ADestino: TClientDataSet;
   ACabecera, ALineas: TUniQuery; const ASufijo: string);
 var
-  Cursor: TUniQuery;
+  Fuente: TDataSource;
+  Enlace: TDataLink;
+  Actual, I: Integer;
   Resumen: TClientDataSet;
   Lecturas: ILecturasImpuestos;
-  SufijoLinea, Importe, TipoIva, Porcentaje, Numero: string;
+  SufijoLinea, Importe, TipoIva, Porcentaje: string;
 
   procedure CopiarLinea(AOrigen: TDataSet; AActual: Boolean);
   var
@@ -433,12 +435,10 @@ var
   end;
 
 begin
-  // FZ-ISSUE-2921. El motor fiscal recorre todas las líneas. Usar otro
-  // cursor para no publicar el cambio ni perder los pendientes de Grabar.
+  // El motor fiscal recorre el resumen, sin confirmar la edición.
   Lecturas := CrearLecturasImpuestos(ACabecera.Connection);
   PrepararCabeceraPrevia(ADestino, ACabecera, ASufijo);
   SufijoLinea := ASufijo + 'LIN';
-  Numero := 'LINEA_' + SufijoLinea;
   Porcentaje := 'PORCENTAJE_IVA_' + SufijoLinea;
   Importe := 'TOTAL_' + SufijoLinea;
   TipoIva := 'TIPO_IVA_ARTICULO_' + SufijoLinea;
@@ -447,7 +447,6 @@ begin
     Importe := 'TOTAL_LINEA_SESLIN';
     TipoIva := 'TIPO_IVA_SESLIN';
   end;
-  Cursor := TUniQuery.Create(nil);
   Resumen := TClientDataSet.Create(nil);
   try
     Resumen.FieldDefs.Add(Importe, ftFloat);
@@ -466,16 +465,32 @@ begin
         Resumen.FieldDefs.Add('SERIE_DEVC_FACCLIN', ftWideString, 64);
     end;
     Resumen.CreateDataSet;
-    Cursor.CloneCursor(ALineas);
-    Cursor.Filtered := False;
-    Cursor.First;
-    while not Cursor.Eof do
-    begin
-      if (ALineas.State = dsInsert) or
-         (Cursor.FieldByName(Numero).AsString <>
-          ALineas.FieldByName(Numero).AsString) then
-        CopiarLinea(Cursor, False);
-      Cursor.Next;
+    // FZ-ISSUE-2991. CloneCursor impedía que UniDAC escribiera el
+    // siguiente Post. Leer los registros como una rejilla, sin navegar
+    // ni perder los cambios aún pendientes de aplicar en el pedido.
+    Fuente := TDataSource.Create(nil);
+    try
+      Fuente.DataSet := ALineas;
+      Enlace := TDataLink.Create;
+      try
+        Enlace.BufferCount := ALineas.RecordCount + 1;
+        Enlace.DataSource := Fuente;
+        Actual := Enlace.ActiveRecord;
+        try
+          for I := 0 to Enlace.RecordCount - 1 do
+            if I <> Actual then
+            begin
+              Enlace.ActiveRecord := I;
+              CopiarLinea(ALineas, False);
+            end;
+        finally
+          Enlace.ActiveRecord := Actual;
+        end;
+      finally
+        Enlace.Free;
+      end;
+    finally
+      Fuente.Free;
     end;
     CopiarLinea(ALineas, True);
     if (ASufijo = 'SES') and not SameText(
@@ -489,7 +504,6 @@ begin
     ADestino.Post;
   finally
     Resumen.Free;
-    Cursor.Free;
   end;
 end;
 

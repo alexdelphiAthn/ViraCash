@@ -112,6 +112,8 @@ type
     procedure ValidarClienteCabecera;
     procedure ValidarClienteConversion(ADestino: TDestinoPresupuesto);
     procedure ProponerSerieEmpresa(const AEmpresa: string);
+  public
+    property ConfirmandoPrecio: Boolean read FConfirmandoPrecio;
   end;
 
 procedure ProponerFormaPagoPresupuesto(ACliente, APresupuesto: TDataSet);
@@ -650,7 +652,7 @@ begin
       begin
         // Retirar el alta o restaurar la línea que se estaba editando.
         DataSet.Cancel;
-        Abort;
+        raise EPrecioNoConfirmado.Create('');
       end;
       if not (DataSet.State in dsEditModes) then
         Abort;

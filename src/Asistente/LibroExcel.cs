@@ -16,6 +16,7 @@ namespace ViraCash.Asistente
         internal sealed class Hoja
         {
             public string Nombre, Titulo;
+            public int ColumnaEntrada = -1;
             public readonly List<object[]> Filas = new List<object[]>();
             public Hoja(string nombre, string titulo, params string[] columnas)
             {
@@ -28,8 +29,8 @@ namespace ViraCash.Asistente
         private sealed class Calculo
         {
             public string Formula;
-            public decimal Valor;
-            public Calculo(string formula, decimal valor) { Formula = formula; Valor = valor; }
+            public decimal? Valor;
+            public Calculo(string formula, decimal? valor) { Formula = formula; Valor = valor; }
         }
 
         private const string NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -43,13 +44,14 @@ namespace ViraCash.Asistente
             "<fonts count='3'><font><sz val='10'/><color rgb='FF15362F'/><name val='Calibri'/></font>" +
             "<font><b/><sz val='10'/><color rgb='FFFFFFFF'/><name val='Calibri'/></font>" +
             "<font><b/><sz val='15'/><color rgb='FF073F35'/><name val='Calibri'/></font></fonts>" +
-            "<fills count='5'><fill><patternFill patternType='none'/></fill><fill><patternFill patternType='gray125'/></fill>" +
-            Relleno("FF086C54") + Relleno("FFE3F2ED") + Relleno("FFF3F8F6") + "</fills>" +
+            "<fills count='6'><fill><patternFill patternType='none'/></fill><fill><patternFill patternType='gray125'/></fill>" +
+            Relleno("FF086C54") + Relleno("FFE3F2ED") + Relleno("FFF3F8F6") + Relleno("FFFFF0BE") + "</fills>" +
             "<borders count='1'><border><left/><right/><top/><bottom/><diagonal/></border></borders>" +
             "<cellStyleXfs count='1'><xf numFmtId='0' fontId='0' fillId='0' borderId='0'/></cellStyleXfs>" +
-            "<cellXfs count='9'>" + Estilo(0,0,0) + Estilo(2,3,0) + Estilo(1,2,0) +
+            "<cellXfs count='10'>" + Estilo(0,0,0) + Estilo(2,3,0) + Estilo(1,2,0) +
             Estilo(0,0,0) + Estilo(0,0,164) + Estilo(0,0,165) +
             Estilo(0,4,0) + Estilo(0,4,164) + Estilo(0,4,165) +
+            Estilo(0,5,165) +
             "</cellXfs><cellStyles count='1'><cellStyle name='Normal' xfId='0' builtinId='0'/></cellStyles></styleSheet>";
 
         private static string Relleno(string color)
@@ -91,13 +93,19 @@ namespace ViraCash.Asistente
             w.WriteStartElement("c", NS);
             w.WriteAttributeString("r", id);
             w.WriteAttributeString("s", (estilo + (fecha ? 1 : numero ? 2 : 0)).ToString(Inv));
-            if (fecha || numero)
+            if (formula != null && !formula.Valor.HasValue)
+            {
+                w.WriteAttributeString("t","str");
+                w.WriteElementString("f", NS, formula.Formula);
+                w.WriteElementString("v", NS, "");
+            }
+            else if (fecha || numero)
             {
                 if (formula != null) w.WriteElementString("f", NS, formula.Formula);
-                w.WriteElementString("v", NS, formula != null ? formula.Valor.ToString(Inv) :
+                w.WriteElementString("v", NS, formula != null ? formula.Valor.Value.ToString(Inv) :
                     fecha ? ((DateTime)valor).ToOADate().ToString(Inv) : Convert.ToString(valor, Inv));
             }
-            else
+            else if (valor != null)
             {
                 string s = Limpiar(Convert.ToString(valor, Inv));
                 if (s.Length > 32767) throw new InvalidDataException("Una celda supera el límite de Excel.");
@@ -147,7 +155,10 @@ namespace ViraCash.Asistente
                     }
                     w.WriteRaw("<row r='" + i + "' ht='" + alto + "' customHeight='1'>");
                     for (int j=0; j<fila.Length; j++)
-                        if (fila[j] != null) Celda(w, Columna(j) + i, fila[j], i == 2 ? 2 : (i%2 == 0 ? 6 : 3));
+                        if (j == hoja.ColumnaEntrada && i > 2)
+                            Celda(w, Columna(j) + i, null, 9);
+                        else if (fila[j] != null)
+                            Celda(w, Columna(j) + i, fila[j], i == 2 ? 2 : (i%2 == 0 ? 6 : 3));
                     w.WriteRaw("</row>");
                 }
                 w.WriteRaw("</sheetData>");
@@ -158,6 +169,27 @@ namespace ViraCash.Asistente
                     w.WriteRaw("<mergeCells count='1'><mergeCell ref='A1:" + ultima + "1'/></mergeCells>");
                 w.WriteEndElement();
             }
+        }
+
+        public static byte[] Recuento(Dictionary<string,object> datos)
+        {
+            string modo=(string)datos["modo"];
+            string titulo="Recuento de "+datos["familia"]+"   /   Almacén "+datos["almacen"]+
+                "   /   Empresa "+datos["empresa"]+"   /   "+DateTime.Now.ToString("dd/MM/yyyy HH:mm",Inv);
+            if (modo=="negativos") titulo+="   /   Sólo negativos";
+            if (modo=="con_stock") titulo+="   /   Sólo stock positivo";
+            var hoja=new Hoja("Recuento",titulo,"Artículo","Descripción","SKU","Variante",
+                "Lote","Familia","Stock teórico","Cantidad contada","Diferencia");
+            hoja.ColumnaEntrada=7;
+            foreach (System.Collections.IList f in (System.Collections.IList)datos["filas"])
+            {
+                if (f.Count!=7 || f[6]==null) throw new InvalidDataException("Fila de recuento incompleta.");
+                string r=(hoja.Filas.Count+2).ToString(Inv);
+                hoja.Filas.Add(new object[]{f[0],f[1],f[2],f[3],f[4],f[5],Convert.ToDecimal(f[6],Inv),null,
+                    new Calculo("IF(H"+r+"=\"\",\"\",H"+r+"-G"+r+")",null)});
+            }
+            if (hoja.Filas.Count==1) throw new InvalidDataException("El recuento está vacío.");
+            return Crear(hoja);
         }
 
         public static byte[] Crear(params Hoja[] hojas)

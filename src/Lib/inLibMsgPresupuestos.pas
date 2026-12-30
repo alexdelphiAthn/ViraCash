@@ -16,6 +16,8 @@ resourcestring
     'Indique una fecha válida para el presupuesto.';
   SPresupuestoSinPrecio =
     'La línea de %s tiene precio cero. ¿Desea conservarla sin importe?';
+  SReleerTrasPrecioPresupuesto =
+    'Lectura no incorporada. Responda y vuelva a leer el artículo.';
   SCaptionCambiarEstadoPresupuesto = 'Cambiar estado';
   SCaptionRechazarPresupuesto = 'Rechazar';
   SCaptionAnularPresupuesto = 'Anular';

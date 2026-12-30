@@ -116,13 +116,13 @@ type
                                                      write FAlCampoEditado;
   end;
 
-// Posiciona ADs en la línea real ALinea probando los formatos de
-// numeración según documento: 4 dígitos ('0010'), 3 ('010') y entero.
 function MarcarPendientesFilaPivote(ADs: TDataSet;
   const ACampos: TCamposRecepcionFilaPivote;
   const ALineas: TArray<string>;
   const AGuardarCantidad: TProc<TDataSet, Double>): Integer;
 
+// El documento de trabajo numera con ocho dígitos. Los demás usan
+// cuatro, tres o la representación del entero sin ceros a la izquierda.
 function LocalizarLineaRealPivote(ADs: TDataSet;
                                   const ACampoLinea: string;
                                   ALinea: Integer): Boolean;
@@ -189,6 +189,8 @@ begin
   if (ADs <> nil) and ADs.Active and (ALinea > 0) then
   begin
     Result := ADs.Locate(ACampoLinea, Format('%.4d', [ALinea]), []);
+    if not Result then
+      Result := ADs.Locate(ACampoLinea, Format('%.8d', [ALinea]), []);
     if not Result then
       Result := ADs.Locate(ACampoLinea, Format('%.3d', [ALinea]), []);
     if not Result then
@@ -472,14 +474,15 @@ begin
           oCampoDst.Clear;
       end;
     end;
-    // Con bandas solo la fila Pedido lleva el importe, el del grupo
-    // entero: en A albaranar / A recibir y Pendiente repetía el total.
-    if (not FCfg.BandaUnica) and (FCfg.FieldImporteLinea <> '') then
+    // Si hay columna de importe, muestra el total de todas las tallas.
+    // En vistas con varias bandas solo corresponde a la fila Pedido.
+    if FCfg.FieldImporteLinea <> '' then
     begin
       oCampoDst := FCdsVista.FindField(FCfg.FieldImporteLinea);
       if oCampoDst <> nil then
       begin
-        if FModelo.BandaDesdeLinea(ALineaVista) <> bpvPedida then
+        if not FCfg.BandaUnica and
+           (FModelo.BandaDesdeLinea(ALineaVista) <> bpvPedida) then
           oCampoDst.Clear
         else if ImporteGrupo(ALineaVista, rImporte) then
           oCampoDst.AsFloat := rImporte;
@@ -549,10 +552,8 @@ begin
               // este aviso la línea "desaparecía" en silencio.
               FCfg.AlLogWarning(Format(
                 'PivVenta.Vista: linea base %d NO localizada en el ' +
-                'dataset (formatos probados: %.4d / %.3d / %d); la ' +
-                'fila pivotada %d se OMITE de la vista temporal',
-                [iLineaBase, iLineaBase, iLineaBase, iLineaBase,
-                 iLineaVista]));
+                'dataset. Se omite la fila %d de la vista temporal',
+                [iLineaBase, iLineaVista]));
           end;
           if FCdsVista.IsEmpty and (not oDs.IsEmpty) then
             CopiarLineaVista(oDs, 0);

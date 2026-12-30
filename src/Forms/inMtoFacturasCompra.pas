@@ -724,6 +724,12 @@ begin
     ConfigurarTrazabilidadCompra;
   end;
   dmmFacturasCompra.OnFacturaRepetida := ConfirmarFacturaRepetida;
+  dmmFacturasCompra.OnConfirmarStock :=
+    function(Mensaje: string): Boolean
+    begin
+      Result := MessageDlg_fza(Mensaje, mtWarning, [mbYes, mbNo],
+        0, mbNo) = mrYes;
+    end;
 end;
 
 function TfrmMtoFacturasCompra.ConfirmarFacturaRepetida(
@@ -1570,7 +1576,8 @@ begin
     Key, Shift, (pcFactura.ActivePage = tsLineasFactura) and
     (dmmFacturasCompra <> nil), FModoEntradaSel,
     [mcsAuto, mcsSku, mcsTallasHorPed], tvLineasFactura,
-    ConstruirModoEntrada, dmmFacturasCompra.ValidarDescarteLineaSinArticulo);
+    FModoEntrada, ConstruirModoEntrada,
+    dmmFacturasCompra.ValidarDescarteLineaSinArticulo);
   inherited;
 end;
 
@@ -2366,6 +2373,11 @@ begin
     if MessageDlg_fza(PreguntaCambioEstadoFactura(bCerrar), mtConfirmation,
          [mbYes, mbNo], 0, mbNo) = mrYes then
       try
+        // Antes de cambiar la cabecera, validar también el alta que
+        // sigue en edición. Una línea vacía de espera se descarta.
+        if bCerrar then
+          ConfirmarLineaDocumento(tvLineasFactura,
+            dmmFacturasCompra.ValidarDescarteLineaSinArticulo);
         dmmFacturasCompra.CambiarEstadoFactura(bCerrar);
       except
         on E: EValidacionBBDD do

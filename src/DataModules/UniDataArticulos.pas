@@ -1784,7 +1784,8 @@ var
   Fila: TCandidatoIA;
   FiltroCaja: string;
 begin
-  if (AFiltro.Empresa = '') or (AFiltro.Dias < 1) or
+  if (AFiltro.Empresa = '') or (AFiltro.Dias < 0) or
+    ((AFiltro.Dias = 0) and (AFiltro.VentasMaximas <> 0)) or
     (AFiltro.Dias > 365) or (AFiltro.StockMinimo <= 0) or
     (AFiltro.VentasMaximas < 0) then
     raise EArgumentException.Create('Revisa la empresa y el período.');
@@ -1804,10 +1805,11 @@ begin
         Consulta.ParamByName('CAJA').AsString := AFiltro.Caja;
       Consulta.ParamByName('MINIMO').AsFloat := AFiltro.StockMinimo;
       Consulta.ParamByName('MAXIMO').AsFloat := AFiltro.VentasMaximas;
-      Consulta.ParamByName('HOY').AsDate := AFiltro.Hoy;
-      Consulta.ParamByName('CORTE').AsDate := AFiltro.Hoy - AFiltro.Dias;
-      Consulta.ParamByName('INICIO').AsDate :=
-        AFiltro.Hoy - 2 * AFiltro.Dias;
+      // El histórico incluye hoy. Se cuentan ventas positivas, aunque
+      // se hayan devuelto. Comparar el saldo neto ocultaría esas ventas.
+      Consulta.ParamByName('HOY').AsDate := AFiltro.HastaExclusivo;
+      Consulta.ParamByName('CORTE').AsDate := AFiltro.Desde;
+      Consulta.ParamByName('INICIO').AsDate := AFiltro.Desde - AFiltro.Dias;
       Consulta.ReadOnly := True;
       Consulta.Open;
       Lista := TList<TCandidatoIA>.Create;

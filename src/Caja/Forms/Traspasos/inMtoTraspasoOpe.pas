@@ -374,6 +374,7 @@ type
     function ConfirmarEmpresas(const AOrigen, ADestino: string): Boolean;
     function ElegirEstadoPropuesta: Boolean;
     function ConfirmarStockSolicitud(const AAlmacenOrigen: string): Boolean;
+    function ConfirmarExistenciasFisicas(const AAviso: string): Boolean;
     // Sin existencias en el origen o ya pedido: pregunta antes de emitir.
     function ConfirmarReposicion(const AAlmacenOrigen: string;
       const ADesde, AHasta: TDateTime): Boolean;
@@ -5444,6 +5445,13 @@ begin
   end;
 end;
 
+function TfrmMtoOpeTraspaso.ConfirmarExistenciasFisicas(
+  const AAviso: string): Boolean;
+begin
+  Result := MessageDlg_fza(RecortarAvisoReposicion(AAviso) + sLineBreak +
+    SPreguntaServirSinStock, mtWarning, [mbYes, mbNo], 0, mbNo) = mrYes;
+end;
+
 function TfrmMtoOpeTraspaso.ConfirmarStockSolicitud(
   const AAlmacenOrigen: string): Boolean;
 var
@@ -5716,9 +5724,9 @@ begin
         begin
           // Hay algo que servir: traspaso de lo servido; lo denegado queda
           // registrado con su motivo. Estado COMPLETADO TOTAL/PARCIAL.
-          if ConfirmarStockSolicitud(sOrigen) and
-            ConfirmarEmpresas(sOrigen, sDestino) and
-            FDatos.GrabarTraspaso(sDestino, sNumOp, sNumSol, sSerSol) then
+          if ConfirmarEmpresas(sOrigen, sDestino) and
+             FDatos.GrabarTraspaso(sDestino, sNumOp, sNumSol, sSerSol,
+               ConfirmarExistenciasFisicas) then
           begin
               AvisarSerieGenerica(FDatos.UltimoDocumentoGrabado.SerieDocumento);
               ShowMessage_fza(Format(SInfoSolicitudTraspasoAtendida,

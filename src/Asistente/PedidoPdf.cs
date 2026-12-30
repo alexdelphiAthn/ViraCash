@@ -226,13 +226,15 @@ namespace ViraCash.Asistente
                     if (fotos[i]!=null) imagenes++;
                 }
             const int lote=24;
-            var permiso=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            mcp.Confirmar("¿Consultar a "+perfil.Proveedor+" para asignar familias en la sesión?\n"+
-                perfil.Direccion+"\nSe enviarán modelo, descripción y color de "+plan.lineas.Length+
-                " líneas, "+imagenes+" fotos de artículo y "+plan.rutas.Length+" rutas de familias. "+
-                "Se procesarán en "+((plan.lineas.Length+lote-1)/lote)+" lotes. Se aplicará la tarifa de tu API. "+
-                "La creación de la sesión se confirma después.",v=>permiso.TrySetResult(v));
-            if (!await permiso.Task || mcp.Detenido) return "Clasificación cancelada. Sin cambios.";
+            string sensible=DatosSensibles.Detectar(string.Join("\n",plan.rutas));
+            for (int i=0;i<plan.lineas.Length && sensible==null && !mcp.Detenido;i++)
+            {
+                var linea=plan.lineas[i];
+                sensible=DatosSensibles.Detectar(linea.modelo+"\n"+linea.descripcion+"\n"+linea.color);
+            }
+            string detalle="Para asignar familias se enviarán modelo, descripción y color de "+
+                plan.lineas.Length+" líneas, "+imagenes+" fotos y "+plan.rutas.Length+" rutas.";
+            bool autorizado=false;
             var opciones=new List<object>();
             for (int i=0;i<plan.rutas.Length;i++) opciones.Add(new {opcion=i+1,ruta=plan.rutas[i]});
             var resultado=new int[plan.lineas.Length];
@@ -246,8 +248,23 @@ namespace ViraCash.Asistente
                     var a=plan.lineas[i];
                     partes.Add(new {type=tipo,text=json.Serialize(new {
                         linea=i+1,a.modelo,a.descripcion,a.color,conFoto=fotos[i]!=null})});
-                    if (fotos[i]!=null) partes.Add(Adjunto.Leer(fotos[i]).Bloque(perfil.Claude));
+                    if (fotos[i]!=null)
+                    {
+                        // Inspeccionar los mismos bytes que se adjuntan y mantener
+                        // en memoria solo las imágenes del lote en curso.
+                        var foto=Adjunto.Leer(fotos[i]);
+                        if (!autorizado && sensible==null)
+                            sensible=await RevisarAdjunto(foto);
+                        partes.Add(foto.Bloque(perfil.Claude));
+                    }
                 }
+                if (!autorizado && sensible!=null)
+                {
+                    if (!await PermitirEnvio(detalle,sensible))
+                        return "Clasificación cancelada. Sin cambios.";
+                    autorizado=true;
+                }
+                if (mcp.Detenido) return "Clasificación cancelada. Sin cambios.";
                 var entrada=new List<object> {new {role="user",content=partes}};
                 string r=perfil.Claude ? await ConsultarClaude(entrada,true,InstruccionFamilias) :
                     await Consultar(entrada,true,InstruccionFamilias);
@@ -269,7 +286,7 @@ namespace ViraCash.Asistente
         private async Task<string> PedidoDesdePdf(Adjunto pdf, bool usarIA, string texto)
         {
             bool segundaLectura=SegundaLectura(texto);
-            if (ConFamilias(texto) && (!usarIA || !Configurado || mcp.Confirmar==null))
+            if (ConFamilias(texto) && (!usarIA || !Configurado))
                 return "Activa la IA para asignar familias en la sesión. Sin cambios.";
             if (!mcp.Integrado) return "Abre el chat desde ViraCash para importar pedidos.";
             if (pdf.Datos.Length<5 || Encoding.ASCII.GetString(pdf.Datos,0,5)!="%PDF-")
@@ -293,14 +310,11 @@ namespace ViraCash.Asistente
                 }
                 string duda=segundaLectura ? "Has pedido una segunda lectura. " :
                     "El lector local no pudo validar el pedido. ";
-                if (!usarIA || !Configurado || mcp.Confirmar==null)
+                if (!usarIA || !Configurado)
                     return duda+"Conecta la IA y vuelve a adjuntar el PDF para una segunda lectura.";
-                var permiso=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-                mcp.Confirmar(duda+"¿Enviar solo "+pdf.Etiqueta+" a "+perfil.Proveedor+
-                    " para extraer las líneas?\n"+perfil.Direccion+
-                    "\nRevisa si contiene datos privados. El pedido se confirma después en ViraCash.",
-                    aceptar=>permiso.TrySetResult(aceptar));
-                if (!await permiso.Task || mcp.Detenido) return "Envío cancelado. Sin cambios.";
+                if (!await PermitirEnvio(duda+"Se enviará "+pdf.Etiqueta+" para extraer las líneas.",
+                    await RevisarAdjunto(pdf)))
+                    return "Envío cancelado. Sin cambios.";
                 var entrada=new List<object> {new {role="user",content=new object[] {
                     new {type=perfil.Claude ? "text" : "input_text",text="Transcribe el pedido."},
                     pdf.Bloque(perfil.Claude)}}};

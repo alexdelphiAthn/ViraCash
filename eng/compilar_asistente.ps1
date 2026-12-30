@@ -25,6 +25,12 @@ $net = Join-Path $env:SystemRoot 'Microsoft.NET\Framework\v4.0.30319'
 $indice = Join-Path $dcu 'IndiceViraCash.tsv'
 & python (Join-Path $PSScriptRoot 'indice_asistente.py') $indice
 if ($LASTEXITCODE -ne 0) { throw 'Error al generar el índice del asistente.' }
+$winrt=Join-Path $env:SystemRoot 'Microsoft.NET\assembly\GAC_MSIL\System.Runtime.WindowsRuntime\v4.0_4.0.0.0__b77a5c561934e089\System.Runtime.WindowsRuntime.dll'
+$metadatos=Get-ChildItem (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\UnionMetadata') -Directory |
+  Where-Object { $_.Name -match '^10\.0\.\d+\.\d+$' -and (Test-Path (Join-Path $_.FullName 'Windows.winmd')) } |
+  Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+if (!$metadatos) { throw 'Faltan los metadatos de Windows 10 SDK para el OCR local.' }
+$ocr=@("/r:$winrt","/r:System.Runtime.dll","/r:$($metadatos.FullName)\Windows.winmd")
 $opciones = @("/resource:$indice,IndiceViraCash.tsv",'/nologo','/target:winexe','/platform:anycpu','/optimize+',
   '/codepage:65001', "/out:$salida\ViraCashIA.exe", "/win32icon:$raiz\viracash.ico",
   "/resource:$fuentes\Actividad.xaml,Actividad.xaml",
@@ -40,7 +46,7 @@ Push-Location $fuentes
 try {
   & (Join-Path $delphi "bin\$compilador") -B -Q "-U$lib" "-E$salida" "-N0$dcu" ViraCashMCP.dpr
   if ($LASTEXITCODE -ne 0) { throw 'Error al compilar ViraCashMCP.' }
-  & "$net\csc.exe" @opciones Chat.cs ChatDictado.cs Actividad.cs ClienteMcp.cs PerfilIA.cs Conversacion.cs PedidoPdf.cs Referencia.cs Adjunto.cs Archivos.cs LibroExcel.cs ChatArchivos.cs
+  & "$net\csc.exe" @opciones @ocr DatosSensibles.cs Chat.cs ChatDictado.cs Actividad.cs ClienteMcp.cs PerfilIA.cs Conversacion.cs PedidosMargen.cs PedidoPdf.cs Referencia.cs Adjunto.cs Archivos.cs LibroExcel.cs ChatArchivos.cs
   if ($LASTEXITCODE -ne 0) { throw 'Error al compilar ViraCashIA.' }
   # El lector oficial se distribuye junto al ejecutable de ViraCash.
   $lector = 'ExtraerPedidoAlbionTesseract.exe'

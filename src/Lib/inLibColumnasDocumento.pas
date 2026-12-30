@@ -148,6 +148,11 @@ function DescartarFilaSinArticuloConEscape(ARejilla: TWinControl;
 // rechaza descartar un alta sin artículo, conserva la línea y el modo.
 procedure ConfirmarLineaDocumento(AVista: TcxGridDBTableView;
   AValidarDescarte: TValidarDescarteLinea = nil);
+// F1 desmonta la rejilla y confirma el alta antes de instalar el modo.
+// Si el lector esperaba un artículo, debe poder seguir sin otro clic.
+function EsperaLecturaDocumento(AVista: TcxGridDBTableView): Boolean;
+procedure ReanudarLecturaDocumento(AVista: TcxGridDBTableView;
+  const AEntrada: IModoEntradaGrid);
 // Botón «Añadir línea»: deja una línea en blanco con el editor de entrada
 // abierto. La que ya esté en blanco en inserción se reutiliza: otro Append
 // la postearía contra la guarda de línea sin artículo. En tallas
@@ -170,7 +175,8 @@ function ProcesarTeclaCambioModoDocumento(
   var ATecla: Word; AShift: TShiftState; AHabilitado: Boolean;
   var AModo: TModoColumnasSku;
   const ACiclo: array of TModoColumnasSku;
-  AVista: TcxGridDBTableView; AConstruir: TAccionDocumento;
+  AVista: TcxGridDBTableView; var AEntrada: IModoEntradaGrid;
+  AConstruir: TAccionDocumento;
   AValidarDescarte: TValidarDescarteLinea = nil): Boolean;
 procedure PersistirPreferenciaPivoteDocumento(
   ADataSet: TDataSet; const ACampo: string; AActivo: Boolean);
@@ -1008,6 +1014,43 @@ begin
   end;
 end;
 
+function EsperaLecturaDocumento(AVista: TcxGridDBTableView): Boolean;
+var
+  Lineas: TDataSet;
+  FilaVista: TField;
+begin
+  Result := False;
+  if Assigned(AVista) and Assigned(AVista.Control) and
+     Assigned(Screen.ActiveControl) and
+     ((Screen.ActiveControl = AVista.Control) or
+      AVista.Control.ContainsControl(Screen.ActiveControl)) then
+  begin
+    Lineas := AVista.DataController.DataSet;
+    if Assigned(Lineas) and Lineas.Active then
+    begin
+      // En tallas la fila de espera se publica en la copia visual
+      // con número cero. Sigue lista para leer aunque esté en dsBrowse.
+      FilaVista := Lineas.FindField(CAMPO_LINEA_VISTA_PIVOTE);
+      Result := ((Lineas.State = dsInsert) or
+        (Assigned(FilaVista) and not FilaVista.IsNull and
+         (FilaVista.AsInteger = 0))) and LineaDocumentoSinArticulo(Lineas);
+    end;
+  end;
+end;
+
+procedure ReanudarLecturaDocumento(AVista: TcxGridDBTableView;
+  const AEntrada: IModoEntradaGrid);
+var
+  Lineas: TDataSet;
+begin
+  Lineas := AVista.DataController.DataSet;
+  if Assigned(AEntrada) and Assigned(Lineas) and Lineas.Active and
+     Lineas.CanModify and AVista.OptionsData.Editing and
+     (AVista.OptionsData.Inserting or
+      Supports(AEntrada, IPivoteVentaAnadirLinea)) then
+    AnadirLineaDocumento(Lineas, AEntrada);
+end;
+
 // Tras una validación de cantidad, ocultar solo el editor deja el
 // alta pendiente y la siguiente navegación vuelve a fallar.
 function DescartarFilaSinArticuloConEscape(ARejilla: TWinControl;
@@ -1112,7 +1155,9 @@ begin
   begin
     if Supports(AModoEntrada, IPivoteVentaBorrarGrupo, oPivote) then
     begin
-      if MessageDlg_fza(SPreguntaEliminarLineaTallasVenta,
+      if oPivote.DescartarFilaVacia then
+        ReanudarLectura
+      else if MessageDlg_fza(SPreguntaEliminarLineaTallasVenta,
            mtConfirmation, [mbYes, mbNo], 0) = mrYes then
         oPivote.BorrarGrupoActual;
     end
@@ -1156,11 +1201,13 @@ function ProcesarTeclaCambioModoDocumento(
   var ATecla: Word; AShift: TShiftState; AHabilitado: Boolean;
   var AModo: TModoColumnasSku;
   const ACiclo: array of TModoColumnasSku;
-  AVista: TcxGridDBTableView; AConstruir: TAccionDocumento;
+  AVista: TcxGridDBTableView; var AEntrada: IModoEntradaGrid;
+  AConstruir: TAccionDocumento;
   AValidarDescarte: TValidarDescarteLinea): Boolean;
 var
   iIndice: Integer;
   ModoNuevo: TModoColumnasSku;
+  Esperando: Boolean;
 begin
   Result := (ATecla = VK_F1) and (AShift = []) and AHabilitado and
     (Length(ACiclo) > 0);
@@ -1176,8 +1223,10 @@ begin
       end;
     end;
     ATecla := 0;
-    CambiarModoEntradaDocumento(AModo, ModoNuevo, AVista, AConstruir,
-      AValidarDescarte);
+    Esperando := EsperaLecturaDocumento(AVista);
+    if CambiarModoEntradaDocumento(AModo, ModoNuevo, AVista, AConstruir,
+         AValidarDescarte) and Esperando then
+      ReanudarLecturaDocumento(AVista, AEntrada);
   end;
 end;
 

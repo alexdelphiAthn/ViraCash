@@ -2265,7 +2265,7 @@ begin
       Key, Shift, (pcAlbaran.ActivePage = tsLineasAlbaran) and
       (dmmAlbaranesCompra <> nil), FModoEntradaSel,
       [mcsAuto, mcsSku, mcsTallasHorPed], tvLineasAlbaran,
-      ConstruirModoEntrada);
+      FModoEntrada, ConstruirModoEntrada);
   inherited;
 end;
 

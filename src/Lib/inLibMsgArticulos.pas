@@ -526,6 +526,9 @@ SLeyendaAvisosBalance =
     '%s: se venden %s y hay %s en el almacén %s.';
   SErrorStockInsuficienteLinea =
     'No hay stock suficiente. %s';
+  SPreguntaIncorporarSinStockAlbaran =
+    'El saldo quedará en negativo. ¿Tiene la mercancía en la tienda ' +
+    'y quiere incorporar esta cantidad al albarán?';
   SErrorProveedorNoSeleccionadoBuscarArticulos =
     'Seleccione un proveedor antes de buscar artículos.';
   SAvisoArticuloCreadoOtroProveedor =

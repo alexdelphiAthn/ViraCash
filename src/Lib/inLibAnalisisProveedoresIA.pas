@@ -53,7 +53,8 @@ type
 implementation
 
 uses
-  System.SysUtils, System.Classes, System.Generics.Defaults;
+  System.SysUtils, System.Classes, System.Generics.Defaults,
+  inLibAnalisisArticuloIA;
 
 constructor TAnalisisProveedoresIA.TProveedor.Create;
 begin
@@ -168,8 +169,8 @@ begin
   begin
     if not FStock.TryGetValue(R.Codigo, Total) then
       Total := 0;
-    Ejemplo := Format(' (art. %s, %.2f uds vendidas, %.2f en stock)',
-      [Etiqueta(R.Codigo), R.Uds, Total]);
+    Ejemplo := Format(' (%s, %.2f uds vendidas, %.2f en stock)',
+      [EnlaceArticuloIA(Etiqueta(R.Codigo)), R.Uds, Total]);
     // También cuenta el stock de la misma referencia de otros proveedores.
     if (AProveedor.Codigo <> '') and (R.Uds >= 3) and
       (Total >= 0) and (Total * 3 < R.Uds) and (R.Stock >= 0) and

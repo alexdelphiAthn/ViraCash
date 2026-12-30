@@ -59,9 +59,15 @@ type
     procedure chkSoloConStockPropertiesChange(Sender: TObject);
 
   protected
+    FNuevo: Boolean;
+    FModoIA, FFamiliaIA: string;
+    FConStockIA, FNegativosIA: Boolean;
+    FSeleccion: IConsultaCargaMasivaArticulos;
     FResultadoInv : TAddBlockInventarioResult;
     FEmpresa, FAlmacen, FSerie, FNro: string;
     FSoloConStockAnterior: Boolean;
+    procedure ConfigurarDestino(const AEmpresa, AAlmacen, ASerie,
+      ANro: string);
     procedure ActualizarNotaCarga;
 
     function RecogerFiltros: TFiltrosCargaMasivaArticulos; override;
@@ -87,6 +93,13 @@ type
       const AEmpresa, AAlmacen, ASerie, ANro: string;
       const AServicios: TServiciosCargaMasivaArticulos):
       TAddBlockInventarioResult; overload;
+    function PrepararRecuento(const AEmpresa, AAlmacen, AFamilia,
+      AModo: string): Integer;
+    property NegativosIA: Boolean read FNegativosIA;
+    property ConStockIA: Boolean read FConStockIA;
+    property Empresa: string read FEmpresa;
+    property Almacen: string read FAlmacen;
+    property Seleccion: IConsultaCargaMasivaArticulos read FSeleccion;
     property ResultadoInv: TAddBlockInventarioResult read FResultadoInv;
   end;
 
@@ -116,38 +129,95 @@ class function TfrmModalAddBlockInventario.Ejecutar(
   TAddBlockInventarioResult;
 var
   frm: TfrmModalAddBlockInventario;
-  i  : Integer;
 begin
   frm := TfrmModalAddBlockInventario.Create(AOwner, AServicios);
   try
-    frm.FEmpresa := AEmpresa;
-    frm.FAlmacen := AAlmacen;
-    frm.FSerie   := ASerie;
-    frm.FNro     := ANro;
-    frm.Inicializar;
-
-    // Pre-marcar el almacen del inventario en la pestana de stock.
-    // En inventario el filtro de stock se aplica SIEMPRE en el almacen
-    // del propio inventario.
-    for i := 0 to frm.chkLstAlmacenes.Items.Count - 1 do
-      if (frm.chkLstAlmacenes.Items[i].ItemObject is TStringList) and
-         (TStringList(frm.chkLstAlmacenes.Items[i].ItemObject).Count > 0) and
-         (TStringList(
-           frm.chkLstAlmacenes.Items[i].ItemObject)[0] = AAlmacen) then
-      begin
-        frm.chkLstAlmacenes.Items[i].Checked := True;
-        Break;
-      end;
-
-    frm.lblInventarioInfo.Caption :=
-      Format(SCaptionInventarioDestino,
-             [AEmpresa, AAlmacen, ASerie, ANro]);
-
+    frm.ConfigurarDestino(AEmpresa, AAlmacen, ASerie, ANro);
     frm.ShowModal;
     Result := frm.FResultadoInv;
   finally
     FreeAndNil(frm);
   end;
+end;
+
+procedure TfrmModalAddBlockInventario.ConfigurarDestino(
+  const AEmpresa, AAlmacen, ASerie, ANro: string);
+var
+  I: Integer;
+  Datos: TObject;
+begin
+  FEmpresa := AEmpresa;
+  FAlmacen := AAlmacen;
+  FSerie := ASerie;
+  FNro := ANro;
+  Inicializar;
+  for I := 0 to chkLstAlmacenes.Items.Count - 1 do
+  begin
+    Datos := chkLstAlmacenes.Items[I].ItemObject;
+    if (Datos is TStringList) and (TStringList(Datos).Count > 0) and
+      (TStringList(Datos)[0] = AAlmacen) then
+      chkLstAlmacenes.Items[I].Checked := True;
+  end;
+  lblInventarioInfo.Caption := Format(SCaptionInventarioDestino,
+    [AEmpresa, AAlmacen, ASerie, ANro]);
+end;
+
+function TfrmModalAddBlockInventario.PrepararRecuento(
+  const AEmpresa, AAlmacen, AFamilia, AModo: string): Integer;
+var
+  Nodo: TcxTreeListNode;
+  I: Integer;
+
+  procedure Buscar(AActual: TcxTreeListNode);
+  var
+    J: Integer;
+  begin
+    if SameText(VarToStr(AActual.Values[tlcolFamiliasCodigo.ItemIndex]),
+      AFamilia) then
+      Nodo := AActual
+    else
+      for J := 0 to AActual.Count - 1 do
+        if not Assigned(Nodo) then
+          Buscar(AActual.Items[J]);
+  end;
+
+begin
+  FNuevo := True;
+  FFamiliaIA := AFamilia;
+  FModoIA := AModo;
+  ConfigurarDestino(AEmpresa, AAlmacen, '', '');
+  lblInventarioInfo.Caption := Format(
+    'Inventario nuevo · empresa %s · almacén %s · sin guardar',
+    [FEmpresa, FAlmacen]);
+  chkSoloActivos.Checked := False;
+  chkSoloNegativos.Checked := AModo = 'negativos';
+  if chkSoloNegativos.Checked and chkSoloConStock.Enabled then
+    chkSoloNegativosClick(nil);
+  chkSoloConStock.Checked := AModo = 'con_stock';
+  chkSoloNegativos.Enabled := False;
+  chkSoloConStock.Enabled := False;
+  ActualizarNotaCarga;
+  if AFamilia <> '' then
+  begin
+    Nodo := nil;
+    for I := 0 to tlFamilias.Count - 1 do
+      if not Assigned(Nodo) then
+        Buscar(tlFamilias.Items[I]);
+    if not Assigned(Nodo) then
+      raise EArgumentException.Create('Familia no disponible en el árbol.');
+    pcFiltros.ActivePage := tsFamilias;
+    chkPropagarHijos.Checked := True;
+    Nodo.CheckState := cbsChecked;
+    tlFamilias.FocusedNode := Nodo;
+    if Length(RecogerCodigosFamiliaSeleccionados) = 0 then
+      raise EArgumentException.Create('No se pudo marcar la familia.');
+  end
+  else
+    pcFiltros.ActivePage := tsAlmacenes;
+  CargarPreview(RecogerFiltros);
+  if not Assigned(DatosPreview) or not DatosPreview.Active then
+    raise EArgumentException.Create('No pude consultar el inventario.');
+  Result := DatosPreview.RecordCount;
 end;
 
 procedure TfrmModalAddBlockInventario.FormCreate(Sender: TObject);
@@ -175,7 +245,10 @@ function TfrmModalAddBlockInventario.ValidarAntesDePrevisualizar(
 begin
   Result := True;
   AMensaje := '';
-  if (FEmpresa = '') or (FAlmacen = '') or (FSerie = '') or (FNro = '') then
+  if (FEmpresa = '') or (FAlmacen = '') or
+    (FNuevo and (FFamiliaIA <> '') and
+      (Length(RecogerCodigosFamiliaSeleccionados) = 0)) or
+    (not FNuevo and ((FSerie = '') or (FNro = ''))) then
   begin
     Result := False;
     AMensaje := SErrorDestinoInventarioAddBlock;
@@ -226,7 +299,13 @@ function TfrmModalAddBlockInventario.RecogerFiltros:
 begin
   Result := inherited RecogerFiltros;
   Result.SoloNegativos := chkSoloNegativos.Checked;
-  if Result.SoloNegativos then
+  if FNuevo then
+  begin
+    Result.SoloNegativos := FModoIA = 'negativos';
+    Result.SoloConStock := FModoIA = 'con_stock';
+    Result.CodigosAlmacen := TArray<string>.Create(FAlmacen);
+  end
+  else if Result.SoloNegativos then
   begin
     Result.SoloConStock := False;
     Result.CodigosAlmacen := TArray<string>.Create(FAlmacen);
@@ -246,7 +325,16 @@ end;
 function TfrmModalAddBlockInventario.TextoConfirmacion(
   ANumPendientes: Integer): string;
 begin
-  if chkSoloNegativos.Checked then
+  if FNuevo and (FModoIA <> 'negativos') then
+    Result := Format('¿Crear un inventario en %s/%s para el recuento ' +
+      'de %d artículos? Las existencias no cambiarán hasta regularizar.',
+      [FEmpresa, FAlmacen, ANumPendientes])
+  else if FNuevo then
+    Result := Format('¿Crear un inventario en %s/%s para %d artículos? ' +
+      'Sólo se cargarán las variantes y lotes negativos, con cantidad ' +
+      'física cero. El stock no cambiará hasta pulsar «Regularizar».',
+      [FEmpresa, FAlmacen, ANumPendientes])
+  else if chkSoloNegativos.Checked then
     Result := Format(SPreguntaConfirmarNegativos,
       [ANumPendientes, FEmpresa, FAlmacen, FSerie, FNro])
   // FZ-ISSUE-2519: con un solo artículo, en singular.
@@ -271,7 +359,7 @@ begin
   // FZ-ISSUE-2190: con stock, el inventario dice cuántas líneas entran en la
   // misma pregunta con la que ofrece calcular el teórico.
   Result := '';
-  if chkSoloNegativos.Checked then
+  if not FNuevo and chkSoloNegativos.Checked then
     Result := Format(SInfoLineasNegativos, [ANumInsertados]);
 end;
 
@@ -294,7 +382,18 @@ begin
   Result := False;
   ANumInsertados := 0;
   SetLength(ACodigos, 0);
-  if Assigned(DatosPreview) and DatosPreview.Active and
+  // Para un alta sólo retenemos la selección confirmada. La ficha crea
+  // la cabecera tras cerrar la modal y obtiene su numeración real.
+  if FNuevo then
+  begin
+    FNegativosIA := FModoIA = 'negativos';
+    FConStockIA := FModoIA = 'con_stock';
+    Result := Assigned(DatosPreview) and
+      DatosPreview.Active and (DatosPreview.RecordCount > 0);
+    if Result then
+      FSeleccion := ConsultaPreview;
+  end
+  else if Assigned(DatosPreview) and DatosPreview.Active and
      (DatosPreview.RecordCount > 0) then
   begin
     oParametros.SoloNegativos := chkSoloNegativos.Checked;

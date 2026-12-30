@@ -312,7 +312,7 @@ uses
   UniDataPropuestaSesionVenta,
   inLibPersonalizarExcel, inLibFamiliasArbolVcl,
   dxSpreadSheet,
-  inLibPuestoIA, inLibMensajesVcl, inLibShowMto,
+  inLibMensajesVcl, inLibShowMto,
   inLibHojaCalculoDevEx, inMtoPreviewExcel,
   inMtoModalCargarSesionTarifa, inLibMsgArticulos, inLibMsgFacturas,
   inLibTraducciones, UniDataConfiguracionPantalla,
@@ -2902,7 +2902,7 @@ function TfrmMtoTarifasCambios.OperarSeleccionAsistente(
 var
   Ids, Actuales: TArray<Integer>;
   Sesion: Integer;
-  Destino, Pregunta: string;
+  Destino: string;
   Cabecera: TDataSet;
 
   function Editable: Boolean;
@@ -2934,33 +2934,18 @@ begin
         Result := 'Revisa permisos, estado y ediciones pendientes.'
       else
       begin
-        Pregunta := Format('Asistente de ViraCash · Sesión %d · %s' +
-          sLineBreak + '¿Fijar un descuento del %.2f %% en las %d ' +
-          'líneas seleccionadas?' + sLineBreak + 'Se sustituirán los ' +
-          'descuentos de esas líneas sin publicar la tarifa.',
-          [Sesion, Destino, APorcentaje, Length(Ids)]);
-        Result := 'Operación cancelada. No se guardaron cambios.';
-        var Aceptado: Boolean;
-        if EsPuestoIA then
-          Aceptado := ConsultarEnChatIA(Pregunta)
-        else
-          Aceptado := MessageDlg_fza(Self, Pregunta, mtConfirmation,
-            [mbYes, mbNo], 0, mbNo) = mrYes;
-        if Aceptado then
+        Actuales := IdsLineasSeleccionadas;
+        if Editable and (Length(Ids) = Length(Actuales)) and
+          CompareMem(@Ids[0], @Actuales[0], Length(Ids) * SizeOf(Integer))
+          then
         begin
-          Actuales := IdsLineasSeleccionadas;
-          if Editable and (Length(Ids) = Length(Actuales)) and
-            CompareMem(@Ids[0], @Actuales[0], Length(Ids) * SizeOf(Integer))
-            then
-          begin
-            dmmTarifasCambios.AplicarDescuentoLote(Ids, APorcentaje);
-            Result := Format('Descuento del %.2f %% guardado en el ' +
-              'borrador de la sesión %d (%d líneas). Tarifa sin publicar.',
-              [APorcentaje, Sesion, Length(Ids)]);
-          end
-          else
-            Result := 'La selección o los permisos han cambiado. Cancelado.';
-        end;
+          dmmTarifasCambios.AplicarDescuentoLote(Ids, APorcentaje);
+          Result := Format('Descuento del %.2f %% guardado en el ' +
+            'borrador de la sesión %d (%d líneas). Tarifa sin publicar.',
+            [APorcentaje, Sesion, Length(Ids)]);
+        end
+        else
+          Result := 'La selección o los permisos han cambiado. Cancelado.';
       end;
     end;
   end;

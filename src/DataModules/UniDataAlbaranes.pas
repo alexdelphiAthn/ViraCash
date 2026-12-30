@@ -28,8 +28,8 @@ uses
 
 type
   // FZ-ISSUE-233: la linea vende AIncremento mas de lo que tenia y en el
-  // almacen hay ADisponible (< AIncremento). El host avisa o bloquea
-  // (lanzando una excepcion, que cancela el Post).
+  // almacén hay ADisponible (< AIncremento). El formulario puede pedir
+  // confirmación y señalar el rechazo con EStockNoConfirmado.
   TComprobacionStockLineaEvent = procedure(const ASku, AAlmacen: string;
     AIncremento, ADisponible: Double) of object;
   TElegirLoteDevolucion = function(AVentas: TDataSet): Boolean of object;
@@ -1115,7 +1115,6 @@ begin
   // fallo del programa con pila y envio al soporte.
   if LineaAlbaranVacia(DataSet) then
     raise EValidacionBBDD.Create(SErrorLineaAlbaranSinArticulo);
-  AsignarNumeroLineaAlbaran(DataSet);
   SincronizarAlmacenLinea(DataSet);
   // Acepta articulo, SKU, codigo de barras o referencia de proveedor.
   NormalizarArticuloSkuEnDataSet(ConexionEscritura,
@@ -1124,6 +1123,8 @@ begin
   ExigirSkuCompletoEnDataSet(ConexionEscritura, unqryAlbaranesLineas,
     'CODIGO_ART_ALBLIN', 'CODIGO_UNIDAD_ALBLIN', 'ID_AC_PIVOT_ALBLIN');
   ComprobarStockLinea(DataSet);
+  // Reservar el número después de la posible pausa de la transacción.
+  AsignarNumeroLineaAlbaran(DataSet);
     NormalizarCamposOpcionalesLinea(DataSet);
     if FieldByName('CANTIDAD_ALBLIN').AsFloat < 0 then
       ElegirLoteDevolucion(True);
@@ -1723,7 +1724,17 @@ begin
        StockDisponibleLineaVenta(sArticulo, sSku, sAlmacen,
          rDisponible) and
        (rIncremento > rDisponible + 0.0000001) then
-      FOnComprobarStockLinea(sSku, sAlmacen, rIncremento, rDisponible);
+    begin
+      // La consulta al usuario no debe retener el bloqueo del albarán.
+      if ConsultarSinBloquearDetalle(DataSet,
+        procedure
+        begin
+          FOnComprobarStockLinea(sSku, sAlmacen, rIncremento, rDisponible);
+        end) then
+        ExigirDocumentoOrdenEditable(ConexionEscritura,
+          DataSet.FieldByName('SERIE_ALB_ALBLIN').AsString,
+          DataSet.FieldByName('NUMERO_ALB_ALBLIN').AsString, False);
+    end;
   end;
 end;
 

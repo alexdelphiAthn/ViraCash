@@ -33,7 +33,7 @@ uses
   cxDropDownEdit, Vcl.AppEvnts, JvComponentBase, JvEnterTab,
   dxShellDialogs, UniDataDocumentosTrabajo,
   // Contrato de entrada de articulos ColumnSKUcxGrid (src\Lib).
-  inLibColumnasSkuIntf, inLibGridTallasInline, inLibLectorDocumento,
+  inLibColumnasSkuIntf, inLibGridPivoteVenta, inLibLectorDocumento,
   inLibArticulosAtributosIntf, inLibArticulosValidadorIntf,
   inLibComprasPantallaIntf, inLibDocumentosTrabajo,
   inLibCargaMasivaArticulosPersistenciaIntf,
@@ -210,6 +210,8 @@ type
     procedure SalirEdicionModoEntrada(Sender: TObject);
     procedure WMRevisarEnterAsTabDTR(var Msg: TMessage);
       message WM_REVISAR_ENTER_AS_TAB_DTR;
+    procedure CrearLineaTalla(const ASku: string);
+    procedure DesglosarTallasParaEnvioOArchivo;
     // "Enviar a...": comprueba documento grabado con lineas y deja los
     // posts hechos; devuelve el ID_DTR o 0 si no procede.
     function PrepararEnvio: Int64;
@@ -288,7 +290,7 @@ uses
   // Factoria del contrato + IdentidadSesion.Usuario para el gestor de tallas.
   inLibColumnasSku, inLibColumnasDocumento, inLibVariacionesRotulos,
   inLibGridArticulos,
-  UniDataModoTallas, UniDataColumnasSkuServicios,
+  UniDataPivoteVenta, UniDataColumnasSkuServicios,
   // Dialogo comun de destino (empresa, almacen, serie, numero, fecha y
   // forma de pago) del "Enviar a...".
   inMtoModalOpcionesDocumento, UniDataOpcionesDocumentoRepositorio,
@@ -501,9 +503,12 @@ begin
   DesactivarEnterAsTabTemporal(Sender);
   // Comprobar también cuando las columnas ya estaban construidas.
   RefrescarEstadoDocumento;
-  if FModoEntrada = nil then
+  if (FModoEntrada = nil) or
+     ((FModoEntradaSel = mcsTallasHorPed) and
+      not tvLineasDTR.OptionsData.Editing) then
     ConstruirModoEntrada;
   if (FModoEntrada <> nil) and
+     (FModoEntradaSel <> mcsTallasHorPed) and
      (dmmDocumentosTrabajo <> nil) and
      dmmDocumentosTrabajo.PuedeEditarDocumentoActual then
     FModoEntrada.MostrarEditor;
@@ -578,28 +583,17 @@ end;
 procedure TfrmMtoDocumentosTrabajo.KeyDown(var Key: Word;
   Shift: TShiftState);
 begin
-  // F1: alterna Auto (desglose) -> SKU -> Tallas horizontal con las
-  // lineas a la vista.
-  if (Key = VK_F1) and (Shift = []) and
-     (pcDetalleDTR.ActivePage = tsLineasDTR) then
-  begin
-    Key := 0;
-    ConfirmarLineaDocumento(tvLineasDTR);
-    case FModoEntradaSel of
-      mcsAuto: FModoEntradaSel := mcsSku;
-      mcsSku: FModoEntradaSel := mcsTallasInline;
-    else
-      FModoEntradaSel := mcsAuto;
-    end;
-    ConstruirModoEntrada;
-  end;
+  ProcesarTeclaCambioModoDocumento(
+    Key, Shift, pcDetalleDTR.ActivePage = tsLineasDTR,
+    FModoEntradaSel, [mcsAuto, mcsSku, mcsTallasHorPed],
+    tvLineasDTR, FModoEntrada, ConstruirModoEntrada);
   inherited;
 end;
 
 procedure TfrmMtoDocumentosTrabajo.ConstruirModoEntrada;
 var
   Cfg: TConfigColumnasSku;
-  CfgT: TGridTallasConfig;
+  CfgT: TGridPivoteVentaConfig;
   i: Integer;
   ds: TDataSet;
 begin
@@ -609,6 +603,13 @@ begin
     ds := dmmDocumentosTrabajo.unqryLineas;
     if ds.Active then
     begin
+  // El documento enviado o archivado solo admite desglose y SKU.
+  if FModoEntradaSel = mcsTallasHorPed then
+  begin
+    RefrescarEstadoDocumento;
+    if not tvLineasDTR.OptionsData.Editing then
+      FModoEntradaSel := mcsAuto;
+  end;
   // Teardown del modo anterior (patron inventarios).
   FDesgloseActivo := False;
   FArticuloRotulos := '';
@@ -637,10 +638,7 @@ begin
   // modo muerto (mismo AV que pedidos, 07/07/2026).
   tvLineasDTR.ClearItems;
   FModoEntrada := nil;
-  // Desglose y tallas ensenyan atributos: desempaquetar SKU->ATTR
-  // (columnas reales _DTL; idempotente por linea).
-  if FModoEntradaSel <> mcsSku then
-    dmmDocumentosTrabajo.DesempaquetarAtributosLineas;
+  // El desglose lee los atributos del SKU sin publicar cambios al navegar.
   Cfg := Default(TConfigColumnasSku);
   Cfg.RegistroLog := RegistroLog;
   Cfg.Servicios := CrearServiciosColumnasSkuUniDAC(
@@ -674,51 +672,35 @@ begin
     Cfg.Campos.AttrValor[i] := 'ATTR' + IntToStr(i) + '_VALOR_DTL';
     Cfg.Campos.AttrNombre[i] := 'ATTR' + IntToStr(i) + '_NOMBRE_DTL';
   end;
-  if FModoEntradaSel = mcsTallasInline then
+  if FModoEntradaSel = mcsTallasHorPed then
   begin
-    CfgT := Default(TGridTallasConfig);
+    // Como en albaranes, agrupar en memoria y editar cada SKU en su línea.
+    CfgT := Default(TGridPivoteVentaConfig);
     CfgT.Conexion := dmmDocumentosTrabajo.unqryTablaG.Connection;
-    CfgT.ContextoSesion := ContextoSesion;
     CfgT.Usuario := IdentidadSesion.Usuario;
-    CfgT.Grid := tvLineasDTR;
     CfgT.SourceMaster := dsTablaG;
     CfgT.SourceLineas := dmmDocumentosTrabajo.dsLineas;
-    // Clave SIMPLE del documento: ID_DTR hace de "serie" y el par
-    // NUMERO queda vacio (soporte de numero opcional del gestor).
+    CfgT.SeguirDocumento := True;
     CfgT.FieldSerieMaster := 'ID_DTR';
-    CfgT.FieldNumeroMaster := '';
     CfgT.FieldLinea := 'LINEA_DTL';
-    CfgT.FieldConjuntoPivot := 'ID_AC_PIVOT_DTL';
-    CfgT.CamposGrupo := TArray<string>.Create(
-      'LOTE_DTL', 'FECHA_CADUCIDAD_DTL', 'ORIGEN_DTL');
-    CfgT.CamposPorTalla := TArray<string>.Create(
-      'CODIGO_UNIDAD_DTL', 'CANTIDAD_STOCK_DTL', 'INSTANTE_STOCK_DTL',
-      'DESCRIPCION_UNIDAD_DTL');
-    CfgT.CamposPorTallaCel := TArray<string>.Create(
-      'CODIGO_UNIDAD_DTRCEL', 'CANTIDAD_STOCK_DTRCEL',
-      'INSTANTE_STOCK_DTRCEL', 'DESCRIPCION_UNIDAD_DTRCEL');
-    // Sin precio por linea: solo total de unidades (CANTIDAD_DTL).
-    CfgT.FieldPrecioBase := '';
-    CfgT.FieldTotalUds := 'CANTIDAD_DTL';
-    CfgT.FieldTotalLinea := '';
-    CfgT.TablaCeldas := 'fza_documentos_trabajo_celdas';
-    CfgT.FieldSerieCel := 'ID_DTR_DTRCEL';
-    CfgT.FieldNumeroCel := '';
-    CfgT.FieldLineaCel := 'LINEA_DTRCEL';
-    CfgT.FieldFilaCel := 'ID_FILA_DTRCEL';
-    CfgT.FieldAvPivotCel := 'ID_AV_PIVOT_DTRCEL';
-    CfgT.FieldCantidadCel := 'CANTIDAD_DTRCEL';
-    CfgT.ValidarCantidadCelda :=
-      function(ACantidad: Double): Boolean
-      begin
-        Result := ACantidad >= 0;
-        if not Result then
-          ShowMessage_fza(SErrorCantidadNegativaDTR);
-      end;
-    CfgT.FieldAlmacenCel := '';
-    CfgT.IdFilaFijo := 1;
+    CfgT.FieldArt := Cfg.Campos.CodigoArt;
+    CfgT.FieldSku := Cfg.Campos.CodigoUnidad;
+    CfgT.FieldDescripcion := Cfg.Campos.Descripcion;
+    CfgT.FieldCantidadPedida := Cfg.Campos.Cantidad;
+    CfgT.FieldTotalUdsGrupo := Cfg.Campos.Cantidad;
+    CfgT.FieldAlmacen := Cfg.Campos.Almacen;
+    CfgT.FieldAlmacenMaster := 'CODIGO_ALM_DTR';
+    CfgT.AgruparPorAlmacen := True;
+    CfgT.CampoLote := 'LOTE_DTL';
+    CfgT.CampoCaducidad := 'FECHA_CADUCIDAD_DTL';
+    CfgT.CamposGrupo := TArray<string>.Create('ORIGEN_DTL');
+    CfgT.BandaUnica := True;
+    CfgT.AvisoCantidadNegativa := SErrorCantidadNegativaDTR;
     CfgT.MaxColumnas := MAX_TALLAS_HORIZONTAL;
-    FModoEntrada := CrearModoEntradaGridTallas(Cfg, CfgT);
+    CfgT.Repositorios := CrearRepositorioPivoteVenta(
+      CfgT.Conexion, CfgT.Usuario, BusquedaVisual);
+    CfgT.OnCrearLineaSku := CrearLineaTalla;
+    FModoEntrada := CrearModoEntradaGridPivoteVenta(Cfg, CfgT);
   end
   else
     FModoEntrada := CrearModoEntradaGrid(Cfg);
@@ -732,7 +714,7 @@ begin
   tvLineasDTR.OptionsBehavior.FocusCellOnCycle := True;
   case DetectarModoColumnasSku(Cfg) of
     mcsSku: tsLineasDTR.Caption := SCaptionLineasSku;
-    mcsTallasInline:
+    mcsTallasHorPed:
       tsLineasDTR.Caption := SCaptionLineasTallasHoriz;
   else
     begin
@@ -769,7 +751,7 @@ begin
   Columna := Col(SColumnaStockDTR, 'CANTIDAD_STOCK_DTL', 150, False);
   Columna.HeaderAlignmentHorz := taRightJustify;
   Columna := Col(STextoCantidadFacturas, 'CANTIDAD_DTL', 80,
-    FModoEntradaSel <> mcsTallasInline);
+    FModoEntradaSel <> mcsTallasHorPed);
   Columna.HeaderAlignmentHorz := taRightJustify;
   Col(STextoOrigenFacturas, 'ORIGEN_DTL', 80, False);
   Col(STextoInstanteStockFacturas, 'INSTANTE_STOCK_DTL', 120, False);
@@ -851,6 +833,18 @@ begin
     RegistroLog);
 end;
 
+procedure TfrmMtoDocumentosTrabajo.CrearLineaTalla(const ASku: string);
+var
+  Lineas: TDataSet;
+  Datos: TArtResolucionEntrada;
+begin
+  Lineas := dmmDocumentosTrabajo.unqryLineas;
+  Datos := FValidadorArticulos.Resolver(ASku);
+  Lineas.FieldByName('DESCRIPCION_ARTICULO_DTL').AsString :=
+    Datos.DescripcionArticulo;
+  Lineas.FieldByName('CANTIDAD_DTL').AsFloat := 1;
+end;
+
 procedure TfrmMtoDocumentosTrabajo.ModoEntradaResuelto(const ACodArt,
   ASku, ADescripcion: string; ACompleto: Boolean);
 begin
@@ -860,7 +854,7 @@ begin
      (dmmDocumentosTrabajo.unqryLineas.State in [dsEdit, dsInsert]) and
      (dmmDocumentosTrabajo.unqryLineas.FieldByName(
         'CANTIDAD_DTL').AsFloat = 0) and
-     (FModoEntradaSel <> mcsTallasInline) then
+     (FModoEntradaSel <> mcsTallasHorPed) then
     dmmDocumentosTrabajo.unqryLineas.FieldByName(
       'CANTIDAD_DTL').AsFloat := 1;
   if Assigned(FFotoArticuloActivoDTR) then
@@ -1035,6 +1029,7 @@ begin
   else if MessageDlg_fza(SPreguntaArchivarDocumentoTrabajo,
                      mtConfirmation, [mbYes, mbNo], 0) = mrYes then
   begin
+    DesglosarTallasParaEnvioOArchivo;
     if dmmDocumentosTrabajo.ArchivarDocumentoActual then
     begin
       AplicarEstadoAmbito;
@@ -1136,6 +1131,7 @@ begin
   else if MessageDlg_fza(SPreguntaMarcarEnviadoDocumentoTrabajo,
                          mtConfirmation, [mbYes, mbNo], 0) = mrYes then
   begin
+    DesglosarTallasParaEnvioOArchivo;
     MarcarDocumentoActualEnviado;
     ShowMessage_fza(SInfoDocumentoTrabajoMarcadoEnviado);
   end;
@@ -1534,6 +1530,17 @@ begin
     ShowMessage_fza(sError);
 end;
 
+procedure TfrmMtoDocumentosTrabajo.DesglosarTallasParaEnvioOArchivo;
+begin
+  // Confirmar la celda activa antes de cambiar el estado del documento.
+  if FModoEntradaSel = mcsTallasHorPed then
+  begin
+    ConfirmarLineaDocumento(tvLineasDTR);
+    FModoEntradaSel := mcsSku;
+    ConstruirModoEntrada;
+  end;
+end;
+
 function TfrmMtoDocumentosTrabajo.PrepararEnvio: Int64;
 var
   ds: TDataSet;
@@ -1550,16 +1557,9 @@ begin
       ShowMessage_fza(SErrorEnviarDocumentoTrabajoNoPermitido)
     else
     begin
+      DesglosarTallasParaEnvioOArchivo;
       if dmmDocumentosTrabajo.unqryLineas.State in dsEditModes then
         dmmDocumentosTrabajo.unqryLineas.Post;
-      // Las tallas horizontales conservan una linea maestra provisional.
-      // Antes de materializar otro documento se expanden sus celdas para
-      // que el destino reciba las SKU completas, incluida la talla.
-      if FModoEntradaSel = mcsTallasInline then
-      begin
-        FModoEntradaSel := mcsSku;
-        ConstruirModoEntrada;
-      end;
       if ds.State in dsEditModes then
         ds.Post;
       if ds.FieldByName('ID_DTR').IsNull then

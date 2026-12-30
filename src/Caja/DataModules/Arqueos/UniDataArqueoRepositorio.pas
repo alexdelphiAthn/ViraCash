@@ -350,7 +350,9 @@ begin
     'ON l.CODIGO_EMP_FACLIN = ov.CODIGO_EMP_OPCAJA ' +
     'AND l.CODIGO_ALM_FACLIN = ov.CODIGO_ALM_OPCAJA ' +
     'AND l.CODIGO_CAJA_FACLIN = ov.CODIGO_CAJA_OPCAJA ' +
-    'AND l.NUMERO_OPERACION_FACLIN = ov.NUMERO_OPERACION_OPCAJA ';
+    'AND l.NUMERO_OPERACION_FACLIN = ov.NUMERO_OPERACION_OPCAJA ' +
+    // El anticipo aplicado reduce el cobro, no el valor de los artículos.
+    SqlExcluirLineasAnticipoArqueo;
 end;
 
 function SqlOperaciones: string;

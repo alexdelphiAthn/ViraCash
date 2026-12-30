@@ -2,6 +2,9 @@
 
 interface
 
+uses
+  System.JSON;
+
 type
   TAnalisisArticuloIA = record
     Articulo, Sku, Tarifa, Unidad: string;
@@ -17,6 +20,8 @@ type
     Hoy: TDateTime;
     Dias: Integer;
     StockMinimo, VentasMaximas: Double;
+    function Desde: TDateTime;
+    function HastaExclusivo: TDateTime;
     function Periodos: string;
     function Criterio: string;
   end;
@@ -38,33 +43,101 @@ type
     function Activables: TCatalogoIA;
     function MismoLote(const AOtro: TCatalogoIA): Boolean;
     function ResumenLote: string;
+    function TablaChat: TJSONObject;
     function Resumen: string;
   end;
 
 function OfertaCatalogoIA(AGrupo: TGrupoCatalogoIA): string;
 
+function EnlaceArticuloIA(const ACodigo: string): string;
+function LeerEnlaceArticuloIA(const ATexto: string; out ACodigo: string):
+  Boolean;
+
 implementation
 
 uses
-  System.SysUtils, System.Math;
+  System.SysUtils, System.Math, System.RegularExpressions;
+
+const
+  // CODIGO_ART_ART admite 20 caracteres. Los corchetes delimitan
+  // referencias con espacios o barras para no confundirlas con un SKU.
+  CodigoSimpleIA = '^[\p{L}\d_+-][\p{L}\d_+.-]{0,19}\z';
+  CodigoLargoIA = '^[\p{L}\d_+-][\p{L}\d_+./ -]{0,19}\z';
+
+function EnlaceArticuloIA(const ACodigo: string): string;
+begin
+  Result := Trim(ACodigo);
+  if TRegEx.IsMatch(Result, CodigoSimpleIA) and not Result.EndsWith('.') then
+    Result := 'ART/' + Result
+  else if TRegEx.IsMatch(Result, CodigoLargoIA) then
+    Result := 'ART/[' + Result + ']';
+end;
+
+function LeerEnlaceArticuloIA(const ATexto: string; out ACodigo: string):
+  Boolean;
+var
+  Codigo: string;
+begin
+  ACodigo := '';
+  Result := SameText(Copy(ATexto, 1, 4), 'ART/');
+  if Result then
+  begin
+    Codigo := Copy(ATexto, 5, MaxInt);
+    if Codigo.StartsWith('[') and Codigo.EndsWith(']') then
+    begin
+      Codigo := Copy(Codigo, 2, Length(Codigo) - 2);
+      Result := (Codigo = Trim(Codigo)) and
+        TRegEx.IsMatch(Codigo, CodigoLargoIA);
+    end
+    else
+      Result := not Codigo.EndsWith('.') and
+        TRegEx.IsMatch(Codigo, CodigoSimpleIA);
+    if Result then
+      ACodigo := Codigo;
+  end;
+end;
 
 function CantidadIA(AValor: Double): string;
 begin
   Result := FormatFloat('0.####', AValor);
 end;
 
+function TFiltroCatalogoIA.Desde: TDateTime;
+begin
+  if Dias = 0 then
+    Result := EncodeDate(1900, 1, 1)
+  else
+    Result := Hoy - Dias;
+end;
+
+function TFiltroCatalogoIA.HastaExclusivo: TDateTime;
+begin
+  if Dias = 0 then
+    Result := Hoy + 1
+  else
+    Result := Hoy;
+end;
+
 function TFiltroCatalogoIA.Periodos: string;
 begin
-  Result := Format('%s a %s frente a %s a %s',
-    [DateToStr(Hoy - Dias), DateToStr(Hoy - 1),
-    DateToStr(Hoy - 2 * Dias), DateToStr(Hoy - Dias - 1)]);
+  if Dias = 0 then
+    Result := 'Histórico desde ' + DateToStr(Desde) + ' hasta ' +
+      DateToStr(Hoy) + ' incluido'
+  else
+    Result := Format('%s a %s frente a %s a %s',
+      [DateToStr(Desde), DateToStr(Hoy - 1),
+      DateToStr(Desde - Dias), DateToStr(Desde - 1)]);
 end;
 
 function TFiltroCatalogoIA.Criterio: string;
 begin
-  Result := 'Stock mínimo ' + CantidadIA(StockMinimo) +
-    ' · Ventas máximas ' + CantidadIA(VentasMaximas) + ' en ' +
-    IntToStr(Dias) + ' días completos · Variantes agrupadas por artículo';
+  Result := 'Stock mínimo ' + CantidadIA(StockMinimo);
+  if Dias = 0 then
+    Result := Result + ' · Sin ventas históricas'
+  else
+    Result := Result + ' · Ventas máximas ' + CantidadIA(VentasMaximas) +
+      ' en ' + IntToStr(Dias) + ' días completos';
+  Result := Result + ' · Variantes agrupadas por artículo';
 end;
 
 function TCandidatoIA.Grupo(
@@ -74,7 +147,7 @@ begin
     Result := gcRevisar
   else if (Devuelto > 0) and (Devuelto * 2 >= Vendido) then
     Result := gcDevoluciones
-  else if Alta >= AFiltro.Hoy - AFiltro.Dias then
+  else if (AFiltro.Dias > 0) and (Alta >= AFiltro.Desde) then
     Result := gcLanzamiento
   else if (Vendido <= 0) and (Anterior <= 0) then
     Result := gcSinMovimiento
@@ -187,6 +260,53 @@ begin
   end;
 end;
 
+// Las filas viajan solo en los metadatos locales del chat.
+function TCatalogoIA.TablaChat: TJSONObject;
+const
+  MaxFilas = 25000;
+var
+  Columnas, Datos, Fila: TJSONArray;
+  Art: TCandidatoIA;
+  I: Integer;
+  Titulo: string;
+begin
+  Result := TJSONObject.Create;
+  try
+    Titulo := 'Empresa ' + Filtro.Empresa + ' · ' + Filtro.Criterio +
+      ' · ' + Filtro.Periodos;
+    if Filtro.Almacen <> '' then
+      Titulo := Titulo + ' · Almacén ' + Filtro.Almacen;
+    if Filtro.Caja <> '' then
+      Titulo := Titulo + ' · Ventas de caja ' + Filtro.Caja;
+    Result.AddPair('alcance', Titulo);
+    Result.AddPair('parcial', TJSONBool.Create(Length(Filas) > MaxFilas));
+    Result.AddPair('celdasRecortadas', TJSONFalse.Create);
+    Columnas := TJSONArray.Create;
+    Result.AddPair('columnas', Columnas);
+    Columnas.Add('Artículo').Add('Descripción').Add('Unidad').Add('Stock')
+      .Add('Ventas').Add('Devoluciones');
+    if Filtro.Dias > 0 then
+      Columnas.Add('Ventas anteriores');
+    Columnas.Add('Propuesta');
+    Datos := TJSONArray.Create;
+    Result.AddPair('filas', Datos);
+    for I := 0 to Min(Length(Filas), MaxFilas) - 1 do
+    begin
+      Art := Filas[I];
+      Fila := TJSONArray.Create;
+      Datos.AddElement(Fila);
+      Fila.Add(Art.Codigo).Add(Art.Nombre).Add(Art.Unidad)
+        .Add(Art.Stock).Add(Art.Vendido).Add(Art.Devuelto);
+      if Filtro.Dias > 0 then
+        Fila.Add(Art.Anterior);
+      Fila.Add(OfertaCatalogoIA(Art.Grupo(Filtro)));
+    end;
+  except
+    Result.Free;
+    raise;
+  end;
+end;
+
 function TCatalogoIA.Resumen: string;
 var
   Totales: array[TGrupoCatalogoIA] of Integer;
@@ -197,8 +317,11 @@ var
 begin
   Result := Format('%d artículos coinciden. ', [Length(Filas)]) +
     Filtro.Criterio + sLineBreak + Filtro.Periodos + '.' + sLineBreak +
-    'Stock físico de la empresa en almacenes permitidos. Ventas ' +
-    'positivas facturadas. Las devoluciones se cuentan aparte.';
+    'Stock físico de la empresa ' + Filtro.Empresa +
+    ' en almacenes permitidos. Ventas positivas facturadas. ' +
+    'Las devoluciones se cuentan aparte.';
+  if Filtro.Almacen <> '' then
+    Result := Result + sLineBreak + 'Solo almacén ' + Filtro.Almacen + '.';
   if Filtro.Caja <> '' then
     Result := Result + sLineBreak + 'Ventas restringidas por caja. ' +
       'Comprueba el conjunto del almacén antes de proponer descuentos.';
@@ -226,7 +349,7 @@ begin
       Codigo := Fila.Codigo.Replace(#13, ' ').Replace(#10, ' ');
       if Length(Codigo) > 60 then
         Codigo := Copy(Codigo, 1, 59) + '…';
-      Result := Result + sLineBreak + Codigo + ' | ' +
+      Result := Result + sLineBreak + EnlaceArticuloIA(Codigo) + ' | ' +
         Copy(Fila.Unidad, 1, 10) + ' | ' + CantidadIA(Fila.Stock) +
         ' | ' + CantidadIA(Fila.Vendido) + ' | ' +
         CantidadIA(Fila.Anterior) + ' | ' + CantidadIA(Fila.Devuelto) +
@@ -238,7 +361,7 @@ end;
 function TAnalisisArticuloIA.Resumen: string;
 begin
   Result := Format('Artículo %s · SKU %s · Tarifa %s',
-    [Articulo, Sku, Tarifa]) + sLineBreak +
+    [EnlaceArticuloIA(Articulo), Sku, Tarifa]) + sLineBreak +
     'Stock físico de la empresa en almacenes permitidos a ' +
     DateToStr(Hoy) + ' (' + Unidad + '): ' +
     FormatFloat('0.####', Stock) + sLineBreak;
