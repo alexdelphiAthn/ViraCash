@@ -154,6 +154,7 @@ type
       const AEnlaces: TEnlacesReparaciones); override;
     // Graba la fila de tipos en edición antes del «Grabar» de la ficha.
     procedure ConfirmarEdicion;
+    procedure CancelarEdicion;
   end;
 
 implementation
@@ -979,6 +980,18 @@ begin
   HacerCasilla(CrearColumna(oVista, 'ESACTIVO_GARTIP', SColTipoActivo, 60));
   for iColumna := 0 to oVista.ColumnCount - 1 do
     oVista.Columns[iColumna].Options.Editing := True;
+end;
+
+// FZ-ISSUE-3028. La rejilla vive en el panel y edita su propia consulta.
+procedure TPanelConfiguracionReparaciones.CancelarEdicion;
+var
+  Tipos: TDataSet;
+begin
+  if FVistaTipos.Controller.EditingController.IsEditing then
+    FVistaTipos.Controller.EditingController.HideEdit(False);
+  Tipos := FVistaTipos.DataController.DataSet;
+  if Assigned(Tipos) and (Tipos.State in dsEditModes) then
+    Tipos.Cancel;
 end;
 
 // FZ-ISSUE-781: «Grabar» decía «Datos guardados» con la fila nueva aún en

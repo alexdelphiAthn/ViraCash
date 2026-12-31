@@ -868,9 +868,9 @@
                     Width = 176
                   end
                   object cxgrdbclmnLinFacNOMBRE_TARIFA: TcxGridDBColumn
-                    Caption = 'Tarifa'
+                    Caption = 'Nombre tarifa'
                     DataBinding.FieldName = 'NOMBRE_TAR_TAR'
-                    Width = 73
+                    Width = 133
                   end
                   object cxgrdbclmnLinFacESIMP_INCL_TARIFA_FACTURA_LINEA: TcxGridDBColumn
                     Caption = 'Imp Incl'
@@ -878,8 +878,10 @@
                     Width = 60
                   end
                   object cxgrdbclmnLinFacPRECIOVENTA_SIVA_ARTICULO_FACTURA_LINEA: TcxGridDBColumn
-                    Caption = 'Precio SIVA'
+                    Caption = 'Precio sin IVA'
                     DataBinding.FieldName = 'PRECIO_VENTA_SIVA_ARTICULO_FACLIN'
+                    PropertiesClassName = 'TcxCurrencyEditProperties'
+                    Width = 120
                   end
                   object dbcLinFacNOMBRE_TIPO_IVA: TcxGridDBColumn
                     Caption = 'Tipo de IVA'
@@ -891,8 +893,9 @@
                     Width = 57
                   end
                   object cxgrdbclmnLinFacPRECIOVENTA_CIVA_ARTICULO_FACTURA_LINEA: TcxGridDBColumn
-                    Caption = 'Precio CIVA'
+                    Caption = 'Precio con IVA'
                     DataBinding.FieldName = 'PRECIO_VENTA_CIVA_ARTICULO_FACLIN'
+                    PropertiesClassName = 'TcxCurrencyEditProperties'
                     Width = 120
                   end
                   object cxgrdbclmnLinFacTOTAL_FACTURA_LINEA: TcxGridDBColumn
@@ -908,11 +911,12 @@
                     PropertiesClassName = 'TcxDateEditProperties'
                   end
                   object dbcLinFacCODIGO_TARIFA_FACTURA_LINEA: TcxGridDBColumn
-                    Caption = 'Tarifa Empleada'
+                    Caption = 'C'#243'digo tarifa'
                     DataBinding.FieldName = 'CODIGO_TAR_FACLIN'
                     Width = 149
                   end
                   object dbcLinFacCODIGO_CLIENTE_FACTURA: TcxGridDBColumn
+                    Caption = 'Cliente'
                     DataBinding.FieldName = 'CODIGO_CLI_FAC'
                   end
                 end

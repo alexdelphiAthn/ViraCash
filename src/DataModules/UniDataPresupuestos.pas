@@ -276,7 +276,7 @@ begin
     sAlmacenAlta := AlmacenAltaDocumento;
     if FindField('CODIGO_ALM_PRE') <> nil then
       FieldByName('CODIGO_ALM_PRE').AsString := sAlmacenAlta;
-    FieldByName('CODIGO_CLI_PRE').AsString := '0';
+    FieldByName('CODIGO_CLI_PRE').Clear;
     FieldByName('FECHA_VALIDEZ_PRE').Clear;
     FieldByName('TARIFA_ARTICULO_CLIENTE_PRE').AsString :=
       TarifaInicialVentaMayor(ParametrosApp, unqryTarifas, '');
@@ -636,7 +636,6 @@ begin
      (Trim(FieldByName('DESCRIPCION_ARTICULO_PRELIN').AsString) = '') then
     raise EValidacionBBDD.Create(SErrorLineaPresupuestoSinArticulo);
   ValidarPreciosVenta(DataSet, 'PRELIN');
-  AsignarNumeroLineaAlbaran(DataSet);
   SincronizarAlmacenLinea(DataSet);
   NormalizarArticuloSkuEnDataSet(ConexionEscritura,
       unqryAlbaranesLineas, 'CODIGO_ART_PRELIN',
@@ -647,6 +646,8 @@ begin
     // F-LOTEC-016: antes de los totales (una serie deja la línea en 1).
     if Assigned(FLotesLineas) then
       FLotesLineas.AntesDePostLinea(unqryAlbaranesLineas, DocumentoLotes);
+    // Reservar el número después de la posible consulta de stock.
+    AsignarNumeroLineaAlbaran(DataSet);
     if (FindField('CANTIDAD_PRELIN') <> nil) and
        (FindField('PRECIO_VENTA_SIVA_ARTICULO_PRELIN') <> nil) and
        (FindField('TOTAL_PRELIN') <> nil) then
@@ -755,6 +756,7 @@ begin
     // FZ-ISSUE-1056: el resto de un reparto entre lotes se copia de la
     // línea ya grabada con su lote; por el lector volvía a pedir el lote.
     rConfig := AConfig;
+    rConfig.ConfirmarStock := ConfirmarStockLote;
     rConfig.CopiarLineasPendientes := True;
     FLotesLineas := TLotesLineasDocumento.Create(rConfig);
   end;

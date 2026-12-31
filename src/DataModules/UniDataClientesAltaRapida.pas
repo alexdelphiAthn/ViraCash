@@ -127,7 +127,10 @@ begin
   AConsulta.FieldByName('CODIGO_FP_CLI').AsString :=
     ObtenerValorPorDefecto(FConexion, 'fza_formas_pago',
       'CODIGO_FP_FP', 'ESDEFAULT_FORMA_PAGO_FP');
-  AConsulta.FieldByName('TARIFA_ARTICULO_CLI').AsString := ATarifa;
+  if ATarifa = '' then
+    AConsulta.FieldByName('TARIFA_ARTICULO_CLI').Clear
+  else
+    AConsulta.FieldByName('TARIFA_ARTICULO_CLI').AsString := ATarifa;
   AConsulta.FieldByName('INSTANTE_ALTA').AsDateTime := Now;
   AConsulta.FieldByName('INSTANTE_MODIF').AsDateTime := Now;
   AConsulta.FieldByName('USUARIO_ALTA').AsString := AUsuario;

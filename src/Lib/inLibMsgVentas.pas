@@ -505,6 +505,38 @@ resourcestring
     'El contador de albaranes no ha devuelto número para la serie %s.';
   SErrorTerceroEnvioDocumentoTrabajo =
     'Seleccione un cliente o proveedor activo antes de crear el documento.';
+  SPreguntaEnvioSinPrecio =
+    'Estos artículos tienen precio cero en la tarifa indicada.' +
+    sLineBreak + sLineBreak + '%s' + sLineBreak + sLineBreak +
+    '¿Desea continuar con el envío y conservarlos sin importe?';
+  SErrorPrecioEnvioCambiado =
+    'Se ha detectado otro artículo sin precio. Revise el envío.' +
+    sLineBreak + '%s';
+  SInfoAlbaranDtrUnaLinea =
+    'Albarán de venta %s/%s creado ABIERTO con %d línea.';
+  SInfoPedidoCompraDtrUnaLinea =
+    'Pedido de compra %s/%s creado ABIERTO con %d línea.';
+  SInfoAlbaranCompraDtrUnaLinea =
+    'Albarán de compra %s/%s creado ABIERTO con %d línea.' + sLineBreak +
+    'Aún no se ha generado la entrada de stock.' + sLineBreak +
+    'Guarde el albarán para generar la entrada de stock.';
+  SInfoDevolucionDtrUnaLinea =
+    'Devolución a proveedor %s/%s creada ABIERTA con %d línea.' +
+    sLineBreak +
+    'Aún no se ha generado la salida de stock.' + sLineBreak +
+    'Guarde la devolución para generar la salida de stock.';
+  SInfoInventarioDtrUnaLinea =
+    'Inventario %s/%s creado en almacén %s con %d línea del documento.' +
+    sLineBreak +
+    'Abra Inventarios y use "Recalcular teórico/PMP" para fijar teóricos ' +
+    'y costes.';
+  SInfoListaDtrUnaLinea = '%d línea incorporada a la lista %s.';
+  SInfoTpvDtrUnaLinea = '%d línea volcada a la venta TPV.';
+  SAvisoTpvDtrUnaPendiente =
+    'No se ha podido resolver %d línea (artículo inexistente o descatalogado).';
+  SAvisoTpvDtrVariasPendientes =
+    'No se han podido resolver %d líneas ' +
+    '(artículos inexistentes o descatalogados).';
   SInfoAlbaranDocumentoTrabajoCreado =
     'Albarán de venta %s/%s creado ABIERTO con %d líneas.';
   STituloEnviarFacturaVentaDocumentoTrabajo =

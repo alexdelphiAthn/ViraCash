@@ -333,7 +333,7 @@ type
     // columnas propias del albaran tras el ClearItems del contrato.
     procedure ConstruirModoEntrada;
     procedure CrearColumnasHostAlbaran;
-    procedure ComprobarStockLineaAlbaran(const ASku, AAlmacen: string;
+    procedure ComprobarStockLineaAlbaran(const ASku, AAlmacen, ALote: string;
       AIncremento, ADisponible: Double);
     procedure MostrarColumnasAtributoGlobalesAlb;
     procedure ModoEntradaResuelto(const ACodArt, ASku,
@@ -946,16 +946,19 @@ end;
 // FZ-ISSUE-2978: si hay una discrepancia con el stock registrado,
 // permitir confirmar las prendas que hay físicamente en la tienda.
 procedure TfrmMtoAlbaranes.ComprobarStockLineaAlbaran(
-  const ASku, AAlmacen: string; AIncremento, ADisponible: Double);
+  const ASku, AAlmacen, ALote: string; AIncremento, ADisponible: Double);
 var
-  sDetalle, sAviso: string;
+  sDetalle, sAviso, sIdentificador: string;
 begin
-  if Assigned(ParametrosCaja) then
+  if Assigned(ParametrosCaja) or (ALote <> '') then
   begin
+    sIdentificador := ASku;
+    if ALote <> '' then
+      sIdentificador := ASku + ' (' + ALote + ')';
     sDetalle := Format(SDetalleStockInsuficienteLinea,
-      [ASku, FormatFloat('0.###', AIncremento),
+      [sIdentificador, FormatFloat('0.###', AIncremento),
        FormatFloat('0.###', ADisponible), AAlmacen]);
-    if ParametrosCaja.GetBool('vgerChkStockOnly', False) then
+    if (ALote <> '') or ParametrosCaja.GetBool('vgerChkStockOnly', False) then
       sAviso := Format(SErrorStockInsuficienteLinea, [sDetalle])
     else
     begin

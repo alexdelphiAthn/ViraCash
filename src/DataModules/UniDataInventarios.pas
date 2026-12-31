@@ -1831,6 +1831,9 @@ begin
     ValidarLoteInventario(Sku, Lote);
     ValidarOCrearSkuLinea(DataSet, sCodigoArticulo);
   end;
+  // El lector fija o acumula el recuento después de cargar el stock.
+  // Los totales de cabecera se obtienen de las diferencias ya guardadas.
+  CalcularDiferenciasLinea(DataSet);
   if (DataSet.State = dsInsert) and
      (StrToIntDef(DataSet.FieldByName('LINEA_INVLIN').AsString, 0) = 0) then
     DataSet.FieldByName('LINEA_INVLIN').AsString := GenerarSiguienteLinea;

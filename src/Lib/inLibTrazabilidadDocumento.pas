@@ -324,7 +324,7 @@ begin
     procedure(const AMensaje: string)
     begin
       rDocumento.Avisar(AMensaje);
-    end);
+    end, rDocumento.Sentido = sllSalida);
   Result.EscribirLote :=
     procedure(const AAsignacion: TAsignacionLote)
     begin

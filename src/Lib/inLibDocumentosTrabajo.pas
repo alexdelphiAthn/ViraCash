@@ -137,14 +137,18 @@ type
     function SiguienteContador(
       const ASerie, ATipoDocumento, AEmpresa,
       AUsuario: string): string;
+    function ArticulosSinPrecio(AIdDocumento: Int64;
+      const ADestino: TOpcionesDocumento): TArray<string>;
     function CrearAlbaran(
       AIdDocumento: Int64;
       const ADestino: TOpcionesDocumento;
-      const AUsuario: string): Integer;
+      const AUsuario: string;
+      const ASinPrecio: TArray<string> = nil): Integer;
     function CrearFacturaVenta(
       AIdDocumento: Int64;
       const ADestino: TOpcionesDocumento;
-      const AUsuario: string): Integer;
+      const AUsuario: string;
+      const ASinPrecio: TArray<string> = nil): Integer;
     function CrearPedidoCompra(
       AIdDocumento: Int64;
       const ADestino: TOpcionesDocumento;

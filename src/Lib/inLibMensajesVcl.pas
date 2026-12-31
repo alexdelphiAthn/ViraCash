@@ -36,6 +36,7 @@ function CargarFuentesInterfaz(const ADirectorio: string): Integer;
 procedure LiberarFuentesInterfaz(const ADirectorio: string);
 
 function ConfirmarConLector_fza(const APregunta, ARelectura: string): Boolean;
+procedure AvisarConLector_fza(const AMensaje, ARelectura: string);
 
 // Sustituto de ShowMessage: sin icono y con el título de la aplicación.
 procedure ShowMessage_fza(const AMensaje: string); overload;
@@ -488,16 +489,18 @@ begin
   end;
 end;
 
-function ConfirmarConLector_fza(const APregunta, ARelectura: string): Boolean;
+function MostrarConLector(const AMensaje, ARelectura: string;
+  ATipo: TMsgDlgType; ABotones: TMsgDlgButtons;
+  APredeterminado: TMsgDlgBtn): Integer;
 var
   Dialogo: TForm;
   Filtro: TFiltroLecturaConfirmacion;
   I: Integer;
 begin
   // Reservar el espacio de la advertencia para no desplazar los botones
-  // al leer. El filtro existe solo mientras está abierta esta pregunta.
-  Dialogo := CrearDialogo(APregunta + sLineBreak + sLineBreak + ARelectura,
-    mtConfirmation, [mbYes, mbNo], mbYes, 0);
+  // al leer. El filtro existe solo mientras está abierto este diálogo.
+  Dialogo := CrearDialogo(AMensaje + sLineBreak + sLineBreak + ARelectura,
+    ATipo, ABotones, APredeterminado, 0);
   try
     Filtro := TFiltroLecturaConfirmacion.Create(Dialogo);
     for I := 0 to Dialogo.ComponentCount - 1 do
@@ -505,14 +508,25 @@ begin
       begin
         Filtro.FEtiqueta := TLabel(Dialogo.Components[I]);
         Filtro.FTextoRelectura := Filtro.FEtiqueta.Caption;
-        Filtro.FEtiqueta.Caption := PartirMensaje(APregunta);
+        Filtro.FEtiqueta.Caption := PartirMensaje(AMensaje);
       end;
     Filtro.OnMessage := Filtro.Filtrar;
     AsegurarBotonBarraTareas(Dialogo);
-    Result := Dialogo.ShowModal = mrYes;
+    Result := Dialogo.ShowModal;
   finally
     Dialogo.Free;
   end;
+end;
+
+function ConfirmarConLector_fza(const APregunta, ARelectura: string): Boolean;
+begin
+  Result := MostrarConLector(APregunta, ARelectura,
+    mtConfirmation, [mbYes, mbNo], mbYes) = mrYes;
+end;
+
+procedure AvisarConLector_fza(const AMensaje, ARelectura: string);
+begin
+  MostrarConLector(AMensaje, ARelectura, mtCustom, [mbOK], mbOK);
 end;
 
 function MostrarDialogo(ADialogo: TForm): Integer;

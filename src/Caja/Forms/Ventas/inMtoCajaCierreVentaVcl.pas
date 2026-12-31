@@ -164,6 +164,7 @@ uses
   inLibIdiomaConsultoria, inLibFaseCobro, inLibPromocionTicket,
   inLibCajaLotes,
   inLibErroresBBDD, inLibMensajesVcl, inLibMsgCaja,
+  inLibMsgPresupuestos,
   inLibCajaVentaOperacion, inLibCajaDescuentos,
   inMtoModalMotivoDevolucion, inMtoModalDevolucionTicket,
   inMtoModalSeleccionVentaOrigen, UniDataArqueoPersistencia,
@@ -603,7 +604,7 @@ begin
       sVales := TextoConsultoria('Vales promocionales emitidos');
       for oVale in FVales do
         sVales := sVales + sLineBreak + oVale.Codigo;
-      ShowMessage_fza(sVales);
+      AvisarConLector_fza(sVales, SReleerTrasPrecioPresupuesto);
     end;
   end;
 end;

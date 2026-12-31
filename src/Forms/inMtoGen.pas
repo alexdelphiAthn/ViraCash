@@ -1511,7 +1511,10 @@ function TfrmMtoGen.ConfirmarMensajeDesdeDM(Sender: TObject;
 var
   oBoton: TMsgDlgBtn;
 begin
-  if (Sender is TdmBase) and TdmBase(Sender).ConfirmandoPrecio then
+  if (Sender is TdmBase) and TdmBase(Sender).ConfirmandoStockLote then
+    Result := MessageDlg_fza(AMensaje, mtWarning, [mbYes, mbNo],
+      0, mbNo) = mrYes
+  else if (Sender is TdmBase) and TdmBase(Sender).ConfirmandoPrecio then
     Result := ConfirmarConLector_fza(AMensaje, SReleerTrasPrecioPresupuesto)
   else
   begin

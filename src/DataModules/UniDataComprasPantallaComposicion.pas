@@ -25,7 +25,7 @@ uses
   inLibComprasPantallaIntf,
   inLibDevolucionesCompraPersistenciaIntf,
   inLibDevolucionesCompraStock,
-  inLibDocumentosTrabajo,
+  inLibDocumentosTrabajo, inLibParametrosIntf,
   inLibPedidosCompraRecepcionIntf,
   inLibSeleccionBancoEmpresaPersistenciaIntf,
   UniDataRepositoriosArticulosPantalla;
@@ -114,7 +114,7 @@ type
     AConexion: TUniConnection;
     out AContexto: TContextoDevolucionCompraPantalla);
   TComponerDocumentosTrabajoPantalla = reference to procedure(
-    AConexion: TUniConnection;
+    AConexion: TUniConnection; const AApp: IParametrosAplicacion;
     out AContexto: TContextoDocumentosTrabajoCompraPantalla);
 
 function CrearCompositorAlbaranCompraPantalla(
@@ -154,7 +154,8 @@ procedure ComponerComprasPantalla(
 procedure ComponerComprasPantalla(
   const AArticulos: IRepositoriosArticulosPantalla;
   AConexion: TUniConnection;
-  out AContexto: TContextoDocumentosTrabajoCompraPantalla); overload;
+  out AContexto: TContextoDocumentosTrabajoCompraPantalla;
+  const AApp: IParametrosAplicacion = nil); overload;
 procedure ComponerComprasPantalla(
   const AEntrada: TEntradaPlantillasCompraPantalla;
   out AContexto: TContextoPlantillasCompraPantalla); overload;
@@ -254,10 +255,10 @@ begin
   ComprobarArticulos(AArticulos);
   Result :=
     procedure(
-      AConexion: TUniConnection;
+      AConexion: TUniConnection; const AApp: IParametrosAplicacion;
       out AContexto: TContextoDocumentosTrabajoCompraPantalla)
     begin
-      ComponerComprasPantalla(AArticulos, AConexion, AContexto);
+      ComponerComprasPantalla(AArticulos, AConexion, AContexto, AApp);
     end;
 end;
 
@@ -444,7 +445,8 @@ end;
 procedure ComponerComprasPantalla(
   const AArticulos: IRepositoriosArticulosPantalla;
   AConexion: TUniConnection;
-  out AContexto: TContextoDocumentosTrabajoCompraPantalla);
+  out AContexto: TContextoDocumentosTrabajoCompraPantalla;
+  const AApp: IParametrosAplicacion);
 var
   oRepositorios: TRepositoriosDocumentosTrabajo;
 begin
@@ -456,7 +458,7 @@ begin
   AContexto.LookupAtributos :=
     AArticulos.CrearLookupAtributosArticulos(AConexion);
   oRepositorios := CrearRepositoriosDocumentosTrabajo(AConexion,
-    AArticulos.CrearResolverArticulos(AConexion));
+    AArticulos.CrearResolverArticulos(AConexion), AApp);
   AContexto.Lecturas := oRepositorios.Lecturas;
   AContexto.Materializacion := oRepositorios.Materializacion;
   AContexto.CargaOrigen := oRepositorios.CargaOrigen;

@@ -60,6 +60,10 @@ type
 
   TConfiguracionLotesLineas = record
     EsVenta: Boolean;
+    // FZ-ISSUE-3027. Albaranes y devoluciones comprueban por separado
+    // el incremento de stock. Las demás ventas deciden aquí una vez.
+    ControlStockPropio: Boolean;
+    ConfirmarStock: procedure(ALinea: TDataSet; const AAviso: string) of object;
     Activacion: TActivacionTrazabilidad;
     Lectura: ILecturaTrazabilidadArticulo;
     Repositorio: IRepositorioLotes;
@@ -783,7 +787,10 @@ begin
     Rechazar(rDecision.Error);
   // FZ-ISSUE-1061: con el reparto entre partidas (LimitarPartidaReposicion)
   // no se avisa de la falta: el resto se elige en las siguientes.
-  if (rDecision.Aviso <> '') and
+  if rDecision.StockInsuficiente and Assigned(FConfig.ConfirmarStock) then
+    FConfig.ConfirmarStock(ALinea, rDecision.Aviso)
+  else if (rDecision.Aviso <> '') and
+     not (rDecision.StockInsuficiente and FConfig.ControlStockPropio) and
      not (Assigned(FConfig.UnidadesOtrasLineas) and
           ATrazabilidad.EsPartidaReposicion and
           (rContexto.Sentido = sllSalida)) then

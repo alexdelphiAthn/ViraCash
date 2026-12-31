@@ -234,11 +234,13 @@ type
     function PrepararDocumentoEntrega: Boolean;
     function PedirTicketCobro(out ASerie, ANumero: string): Boolean;
     procedure EjecutarReparacion(AAccion: TProc);
+    procedure CancelarReparacion(Sender: TObject);
     procedure AvisarFase(const AAviso: TAvisoFaseReparacion);
     procedure ImprimirHoja(const AHoja: THojaReparaciones);
   protected
     procedure DoCreate; override;
     procedure PrepararGuardado; override;
+    procedure DescartarCambiosDePantalla; override;
   public
     function SqlRestriccionUsuario: string; override;
     destructor Destroy; override;
@@ -2202,7 +2204,21 @@ begin
     FPanelConfiguracion :=
       TPanelConfiguracionReparaciones.CreatePanel(Self,
       tsConfiguracionReparaciones, dmmGarantias.Reparaciones, Enlaces);
+    btnCancelar.OnClick := CancelarReparacion;
   end;
+end;
+
+procedure TfrmMtoGarantiasReclamaciones.DescartarCambiosDePantalla;
+begin
+  if Assigned(FPanelConfiguracion) then
+    FPanelConfiguracion.CancelarEdicion;
+  inherited;
+end;
+
+procedure TfrmMtoGarantiasReclamaciones.CancelarReparacion(Sender: TObject);
+begin
+  DescartarCambiosDePantalla;
+  inherited btnCancelarClick(Sender);
 end;
 
 procedure TfrmMtoGarantiasReclamaciones.PrepararGuardado;

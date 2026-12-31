@@ -254,6 +254,9 @@ resourcestring
     'El lote %s no existe para %s.';
   SErrorLoteLeidoDemasiadoLargo =
     'El lote o serie leído (%s) tiene más de %d caracteres.';
+  SPreguntaIncorporarLoteSinStock =
+    'La salida dejaría el saldo del lote en negativo. ¿Tiene la mercancía ' +
+    'en la tienda y quiere incorporar esta cantidad al documento?';
   SAvisoLoteSinStockSuficiente =
     'El lote %s no tiene existencias suficientes en el almacén (quedan %s).';
   SAvisoLoteLeidoCaducado = 'El lote %s está caducado (%s).';

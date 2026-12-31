@@ -199,8 +199,8 @@ const
   SQL_FINAL_ANTERIOR =
     '(SELECT T.PRECIO_FINAL_ARTTAR FROM fza_articulos_tarifas T ' +
     'WHERE T.CODIGO_ART_ARTTAR = L.CODIGO_ART_TARCLIN ' +
-    // Una linea general consulta tambien sus variantes importadas. Para
-    // un SKU concreto se permite su tarifa exacta, de color o general.
+    // Una línea general solo recurre a variantes importadas si no tiene
+    // precio general. Para un SKU se admite también su color o el padre.
     'AND (COALESCE(L.CODIGO_UNIDAD_SKU_TARCLIN, '''') = '''' ' +
     'OR COALESCE(T.CODIGO_UNIDAD_ARTTAR, '''') = '''' ' +
     'OR T.CODIGO_UNIDAD_ARTTAR = L.CODIGO_UNIDAD_SKU_TARCLIN ' +
@@ -213,7 +213,10 @@ const
     'AND T.ESACTIVO_ARTTAR = ''S'' ' +
     'AND (T.FECHA_DESDE_ARTTAR IS NULL OR ' +
     'T.FECHA_DESDE_ARTTAR <= CURDATE()) ' +
-    'ORDER BY T.FECHA_DESDE_ARTTAR DESC, ' +
+    // La última modificación decide entre precios del mismo nivel.
+    'ORDER BY (COALESCE(T.CODIGO_UNIDAD_ARTTAR, '''') = ' +
+    'COALESCE(L.CODIGO_UNIDAD_SKU_TARCLIN, '''')) DESC, ' +
+    'T.FECHA_DESDE_ARTTAR DESC, ' +
     'COALESCE(T.INSTANTE_MODIF, T.INSTANTE_ALTA) DESC, ' +
     'T.CODIGO_UNICO_ARTTAR DESC ' +
     'LIMIT 1) AS PRECIO_FINAL_ANTERIOR_TARCLIN, ';

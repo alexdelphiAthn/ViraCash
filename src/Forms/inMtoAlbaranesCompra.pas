@@ -1820,6 +1820,10 @@ begin
     btnCancelarRecepcionClick(Self);
     Result := True;
   end;
+  // Con la fila del lector vacía, Escape aún no cancela la recepción.
+  if not Result and not FModoRecogida and Assigned(dmmAlbaranesCompra) then
+    Result := DescartarFilaSinArticuloConEscape(cxgrdLineasAlbaran,
+      tvLineasAlbaran, dmmAlbaranesCompra.unqryAlbaranesCompraLineas);
   if not Result then
   begin
     Result := True;

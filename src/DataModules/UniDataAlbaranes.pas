@@ -30,7 +30,7 @@ type
   // FZ-ISSUE-233: la linea vende AIncremento mas de lo que tenia y en el
   // almacén hay ADisponible (< AIncremento). El formulario puede pedir
   // confirmación y señalar el rechazo con EStockNoConfirmado.
-  TComprobacionStockLineaEvent = procedure(const ASku, AAlmacen: string;
+  TComprobacionStockLineaEvent = procedure(const ASku, AAlmacen, ALote: string;
     AIncremento, ADisponible: Double) of object;
   TElegirLoteDevolucion = function(AVentas: TDataSet): Boolean of object;
   TConfirmarPrecioDevolucion = function(const ASku, AAlbaran: string;
@@ -160,7 +160,7 @@ type
     procedure LineasAlbaranDataChange(Sender: TObject; Field: TField);
     procedure RecalcularFacturaCreada(const ASerie, ANumero: string);
     function StockDisponibleLineaVenta(const AArticulo, ASku,
-      AAlmacen: string; out ADisponible: Double): Boolean;
+      AAlmacen, ALote: string; out ADisponible: Double): Boolean;
     procedure ComprobarStockLinea(DataSet: TDataSet);
     // Conexion por la que salen la transaccion, los bloqueos y las
     // lecturas de la operacion: la misma que usan los datasets.
@@ -1389,6 +1389,7 @@ begin
     // FZ-ISSUE-1056: el resto de un reparto entre lotes se copia de la
     // línea ya grabada con su lote; por el lector volvía a pedir el lote.
     rConfig := AConfig;
+    rConfig.ControlStockPropio := Assigned(FOnComprobarStockLinea);
     rConfig.CopiarLineasPendientes := True;
     FLotesLineas := TLotesLineasDocumento.Create(rConfig);
   end;
@@ -1790,7 +1791,7 @@ end;
 // Stock del SKU en el almacen; False si el articulo no mueve stock
 // (SERVICIO, mismo criterio que UniDataAlbaranesVentaMovimientos).
 function TdmAlbaranes.StockDisponibleLineaVenta(const AArticulo, ASku,
-  AAlmacen: string; out ADisponible: Double): Boolean;
+  AAlmacen, ALote: string; out ADisponible: Double): Boolean;
 var
   q: TUniQuery;
 begin
@@ -1806,8 +1807,10 @@ begin
       '       COALESCE((SELECT SUM(S.CANTIDAD_STK) ' +
       '                   FROM fza_articulos_stockactual S ' +
       '                  WHERE S.CODIGO_UNIDAD_STK = :SKU ' +
-      '                    AND S.CODIGO_ALM_STK = :ALM), 0) ' +
+      '                    AND S.CODIGO_ALM_STK = :ALM ' +
+      '                    AND (:LOTE = '''' OR S.LOTE_STK = :LOTE)), 0) ' +
       '         AS DISPONIBLE';
+    q.ParamByName('LOTE').AsString := ALote;
     q.ParamByName('ART').AsString := AArticulo;
     q.ParamByName('SKU').AsString := ASku;
     q.ParamByName('ALM').AsString := AAlmacen;
@@ -1823,9 +1826,9 @@ end;
 // que ya tenia grabado (ese stock ya esta descontado).
 procedure TdmAlbaranes.ComprobarStockLinea(DataSet: TDataSet);
 var
-  sArticulo, sSku, sAlmacen: string;
+  sArticulo, sSku, sAlmacen, sLote: string;
   rIncremento, rDisponible: Double;
-  oCantidad, oSku, oAlmacen: TField;
+  oCantidad, oSku, oAlmacen, oLote: TField;
 begin
   oCantidad := DataSet.FindField('CANTIDAD_ALBLIN');
   oSku := DataSet.FindField('CODIGO_UNIDAD_ALBLIN');
@@ -1836,14 +1839,18 @@ begin
     sArticulo := DataSet.FieldByName('CODIGO_ART_ALBLIN').AsString;
     sSku := Trim(oSku.AsString);
     sAlmacen := Trim(oAlmacen.AsString);
+    // FZ-ISSUE-3027. No compensar el lote leído con otro de la tienda.
+    oLote := DataSet.FieldByName('LOTE_ALBLIN');
+    sLote := Trim(oLote.AsString);
     rIncremento := oCantidad.AsFloat;
     if (DataSet.State = dsEdit) and
        SameText(VarToStr(oSku.OldValue), oSku.AsString) and
        SameText(VarToStr(oAlmacen.OldValue), oAlmacen.AsString) and
+       SameText(Trim(VarToStr(oLote.OldValue)), sLote) and
        not VarIsNull(oCantidad.OldValue) then
       rIncremento := rIncremento - oCantidad.OldValue;
     if (sSku <> '') and (sAlmacen <> '') and (rIncremento > 0.0000001) and
-       StockDisponibleLineaVenta(sArticulo, sSku, sAlmacen,
+       StockDisponibleLineaVenta(sArticulo, sSku, sAlmacen, sLote,
          rDisponible) and
        (rIncremento > rDisponible + 0.0000001) then
     begin
@@ -1851,7 +1858,8 @@ begin
       if ConsultarSinBloquearDetalle(DataSet,
         procedure
         begin
-          FOnComprobarStockLinea(sSku, sAlmacen, rIncremento, rDisponible);
+          FOnComprobarStockLinea(sSku, sAlmacen, sLote,
+            rIncremento, rDisponible);
         end) then
         ExigirDocumentoOrdenEditable(ConexionEscritura,
           DataSet.FieldByName('SERIE_ALB_ALBLIN').AsString,

@@ -2022,7 +2022,7 @@
                   Top = 16
                   Width = 100
                   Height = 34
-                  Caption = 'Ir a F&'
+                  Caption = 'Ir a &Factura'
                   TabOrder = 0
                   OnClick = btnIraFacturaClick
                 end

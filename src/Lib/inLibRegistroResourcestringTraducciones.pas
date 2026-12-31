@@ -1774,6 +1774,10 @@ begin
     'src/Lib/inLibMsgTrazabilidad.pas',
     @inLibMsgTrazabilidad.SAvisoLoteSinStockSuficiente);
   ARegistrar(
+    'inLibMsgTrazabilidad.SPreguntaIncorporarLoteSinStock',
+    'src/Lib/inLibMsgTrazabilidad.pas',
+    @inLibMsgTrazabilidad.SPreguntaIncorporarLoteSinStock);
+  ARegistrar(
     'inLibMsgTrazabilidad.' +
     'SAvisoLoteLeidoCaducado',
     'src/Lib/inLibMsgTrazabilidad.pas',
@@ -32154,6 +32158,50 @@ begin
     'src/Lib/inLibMsgVentas.pas',
     @inLibMsgVentas.
       SErrorTerceroEnvioDocumentoTrabajo);
+  ARegistrar(
+    'inLibMsgVentas.SPreguntaEnvioSinPrecio',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SPreguntaEnvioSinPrecio);
+  ARegistrar(
+    'inLibMsgVentas.SErrorPrecioEnvioCambiado',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SErrorPrecioEnvioCambiado);
+  ARegistrar(
+    'inLibMsgVentas.SInfoAlbaranDtrUnaLinea',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SInfoAlbaranDtrUnaLinea);
+  ARegistrar(
+    'inLibMsgVentas.SInfoPedidoCompraDtrUnaLinea',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SInfoPedidoCompraDtrUnaLinea);
+  ARegistrar(
+    'inLibMsgVentas.SInfoAlbaranCompraDtrUnaLinea',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SInfoAlbaranCompraDtrUnaLinea);
+  ARegistrar(
+    'inLibMsgVentas.SInfoDevolucionDtrUnaLinea',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SInfoDevolucionDtrUnaLinea);
+  ARegistrar(
+    'inLibMsgVentas.SInfoInventarioDtrUnaLinea',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SInfoInventarioDtrUnaLinea);
+  ARegistrar(
+    'inLibMsgVentas.SInfoListaDtrUnaLinea',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SInfoListaDtrUnaLinea);
+  ARegistrar(
+    'inLibMsgVentas.SInfoTpvDtrUnaLinea',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SInfoTpvDtrUnaLinea);
+  ARegistrar(
+    'inLibMsgVentas.SAvisoTpvDtrUnaPendiente',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SAvisoTpvDtrUnaPendiente);
+  ARegistrar(
+    'inLibMsgVentas.SAvisoTpvDtrVariasPendientes',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SAvisoTpvDtrVariasPendientes);
   ARegistrar(
     'inLibMsgVentas.' +
     'SInfoAlbaranDocumentoTrabajoCreado',

@@ -17,7 +17,10 @@ interface
 
 uses
   inLibClientesPersistenciaIntf, inLibFacturacionTicketPersistenciaIntf,
-  inLibPermisosIntf;
+  inLibPermisosIntf, inLibParametrosIntf;
+
+function TarifaPropiaClienteNuevo(const AApp: IParametrosAplicacion;
+  const ATarifaCaja: string): string;
 
 function ErrorDatosAltaRapidaCliente(
   const ADatos: TDatosAltaRapidaCliente): string;
@@ -39,6 +42,17 @@ uses
 
 resourcestring
   SErrorNifIvaClienteFormato = 'Introduzca un NIF-IVA válido con prefijo %s.';
+
+function TarifaPropiaClienteNuevo(const AApp: IParametrosAplicacion;
+  const ATarifaCaja: string): string;
+begin
+  // No convertir la tarifa de caja en un pacto con el cliente.
+  // Sin tarifa propia, la venta aplicará la mayorista vigente.
+  Result := ATarifaCaja;
+  if Assigned(AApp) and
+    (Trim(AApp.GetString(PARAMETRO_TARIFA_VENTA_MAYOR)) <> '') then
+    Result := '';
+end;
 
 function FormatoNifIva(const APrefijo: string): string;
 begin

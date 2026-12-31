@@ -168,8 +168,9 @@ begin
   if AFecha = 0 then
     AFecha := Date;
   Periodos := Cargar(ATarifa);
-  Result := (Length(Periodos) > 0) and
-    CumplePeriodicidadTarifa(Periodos, AFecha);
+  // Una tarifa sin rangos cubre todos los días de su vigencia.
+  // Una instalación sin tabla de periodos no activa la campaña.
+  Result := Disponible and CumplePeriodicidadTarifa(Periodos, AFecha);
   if Result then
   begin
     Consulta := TUniQuery.Create(nil);

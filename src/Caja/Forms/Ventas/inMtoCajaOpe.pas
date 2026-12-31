@@ -781,7 +781,7 @@ uses
   Vcl.Graphics,
   inLibMensajesVcl, inLibErroresBBDD, inLibMsgReparaciones,
   inLibMsgTrazabilidad,
-  inLibMsgFacturas,
+  inLibMsgFacturas, inLibMsgPresupuestos,
   inLibCajaRectificacion,
   inLibGridCantidad, inLibSeparadorDecimalTeclado,
   inLibMsgCompras,
@@ -813,6 +813,12 @@ uses
 type
   TColumnaLoteCajaAcceso = class(TcxGridDBColumn);
 
+procedure AvisarTarifaCaja(const AMensaje: string);
+begin
+  // La siguiente etiqueta no debe aceptar el aviso ni perderse en silencio.
+  AvisarConLector_fza(AMensaje, SReleerTrasPrecioPresupuesto);
+end;
+
 procedure TfrmMtoOpeCaja.AplicarTarifaCaja(const ASolicitada: string);
 var
   Consulta: IResultadoConsultaCaja;
@@ -825,7 +831,7 @@ begin
       'TARIFA_ARTICULO_CLIENTE_FAC').AsString,
     DatosCaja.GetTarifaDefault, Aviso);
   if Aviso <> '' then
-    ShowMessage_fza(Aviso);
+    AvisarTarifaCaja(Aviso);
   if SameText(Tarifa, DatosCaja.cdsCabecera.FieldByName(
        'TARIFA_ARTICULO_CLIENTE_FAC').AsString) then
   begin
@@ -842,12 +848,12 @@ begin
     FEditorLineas.RecalcularLineas;
     if (Length(Respaldadas) > 0) and
        not DatosCaja.EsTarifaPeriodicaAutomatica(Tarifa) then
-      ShowMessage_fza(Format(SAvisoPreciosTarifaDefectoCaja,
+      AvisarTarifaCaja(Format(SAvisoPreciosTarifaDefectoCaja,
         [Tarifa, String.Join(', ', Respaldadas),
          DatosCaja.TarifaRespaldo(Tarifa)]));
   end
   else
-    ShowMessage_fza(ErrorPrecio);
+    AvisarTarifaCaja(ErrorPrecio);
 end;
 
 procedure TfrmMtoOpeCaja.btnF6Click(Sender: TObject);
@@ -4603,7 +4609,7 @@ begin
   sAviso := FEditorLineas.FAvisoTarifaDefecto;
   FEditorLineas.FAvisoTarifaDefecto := '';
   if sAviso <> '' then
-    ShowMessage_fza(sAviso);
+    AvisarTarifaCaja(sAviso);
 end;
 
 procedure TfrmMtoOpeCaja.WMPreguntarVentaOrigen(var Msg: TMessage);

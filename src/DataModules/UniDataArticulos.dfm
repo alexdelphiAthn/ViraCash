@@ -450,11 +450,15 @@
       'SELECT COUNT(*) FROM fza_articulos_tarifas')
     Connection = dmConn.conUni
     SQL.Strings = (
-      'select *'
-      'from vi_fac_lin_busquedas l'
+      'SELECT l.*, f.*,'
+      '  COALESCE(NULLIF(t.NOMBRE_TAR_TAR, ''''), l.CODIGO_TAR_FACLIN)'
+      '    AS NOMBRE_TAR_TAR'
+      'FROM vi_fac_lin_busquedas l'
       'INNER JOIN vi_fac_busquedas f'
-      'ON l.NUMERO_FAC_FACLIN = f.NUMERO_FAC'
-      'AND l.SERIE_FAC_FACLIN = f.SERIE_FAC')
+      '  ON l.NUMERO_FAC_FACLIN = f.NUMERO_FAC'
+      ' AND l.SERIE_FAC_FACLIN = f.SERIE_FAC'
+      'LEFT JOIN fza_tarifas t'
+      '  ON t.CODIGO_TAR_ARTTAR = l.CODIGO_TAR_FACLIN')
     MasterSource = frmMtoArticulos.dsTablaG
     MasterFields = 'CODIGO_ART_ART'
     DetailFields = 'CODIGO_ART_FACLIN'

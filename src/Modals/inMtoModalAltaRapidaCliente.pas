@@ -213,7 +213,8 @@ begin
   else if PuedeAltaRapidaCliente(Permisos) then
   begin
     FResultado.Codigo := FServicio.CrearCliente(oDatos,
-      IdentidadSesion.Usuario, ParametrosCaja.TarifaDefecto);
+      IdentidadSesion.Usuario,
+      TarifaPropiaClienteNuevo(ParametrosApp, ParametrosCaja.TarifaDefecto));
     FResultado.RazonSocial := oDatos.RazonSocial;
     FResultado.Aceptado := True;
     ModalResult := mrOk;

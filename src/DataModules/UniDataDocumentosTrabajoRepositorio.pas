@@ -3,13 +3,14 @@
 interface
 
 uses
-  Uni, inLibArticulosResolverIntf,
+  Uni, inLibArticulosResolverIntf, inLibParametrosIntf,
   inLibDocumentosTrabajo,
   inLibOpcionesDocumentoIntf;
 
 function CrearRepositoriosDocumentosTrabajo(
   AConexion: TUniConnection;
-  const AResolver: IArticulosResolver = nil): TRepositoriosDocumentosTrabajo;
+  const AResolver: IArticulosResolver = nil;
+  const AApp: IParametrosAplicacion = nil): TRepositoriosDocumentosTrabajo;
 
 function ConsultarListasRegalosDestino(AConexion: TUniConnection;
   const AEmpresa: string): IConsultaDocumentoTrabajo;
@@ -22,7 +23,7 @@ uses
   UniDataPresupuestosSql, inLibMsgFacturas, inLibMsgComun,
   inLibTrazabilidad,
   System.SysUtils, System.Math, Data.DB, DBAccess, UniDataPedidosCompraPendientes,
-  UniDataProveedoresTexto,
+  System.Classes, System.StrUtils, UniDataProveedoresTexto,
   inLibDocumentosTrabajoEstados, inLibMsgVentas,
   inLibListasRegalos, inLibMsgListasRegalos,
   UniDataDocumentosTrabajoCargaOrigenSql, UniDataImpuestosRepositorio,
@@ -416,8 +417,11 @@ type
   private
     FConexion: TUniConnection;
     FResolver: IArticulosResolver;
+    FApp: IParametrosAplicacion;
+    function TarifaVenta(const ATarifaCliente: string): string;
     procedure CompletarDatosComerciales(const ADestino: TOpcionesDocumento;
-      const ATipo, AUsuario: string);
+      const ATipo, AUsuario: string;
+      const ASinPrecio: TArray<string> = nil);
     procedure GenerarMovimientosAlbaranVenta(
       const ADestino: TOpcionesDocumento; const AUsuario: string);
     function NuevaConsulta: TUniQuery;
@@ -445,7 +449,8 @@ type
     function EnviarAListaRegalos(AIdDocumento: Int64;
       const ALista, AUsuario, ATarifa: string): Integer;
     constructor Create(AConexion: TUniConnection;
-      const AResolver: IArticulosResolver);
+      const AResolver: IArticulosResolver;
+      const AApp: IParametrosAplicacion = nil);
     function ConsultaDocumentosAbiertos(
       const AUsuario: string): string;
     procedure CompletarDatosArticulo(
@@ -473,14 +478,18 @@ type
     function SiguienteContador(
       const ASerie, ATipoDocumento, AEmpresa,
       AUsuario: string): string;
+    function ArticulosSinPrecio(AIdDocumento: Int64;
+      const ADestino: TOpcionesDocumento): TArray<string>;
     function CrearAlbaran(
       AIdDocumento: Int64;
       const ADestino: TOpcionesDocumento;
-      const AUsuario: string): Integer;
+      const AUsuario: string;
+      const ASinPrecio: TArray<string> = nil): Integer;
     function CrearFacturaVenta(
       AIdDocumento: Int64;
       const ADestino: TOpcionesDocumento;
-      const AUsuario: string): Integer;
+      const AUsuario: string;
+      const ASinPrecio: TArray<string> = nil): Integer;
     function CrearPedidoCompra(
       AIdDocumento: Int64;
       const ADestino: TOpcionesDocumento;
@@ -504,11 +513,13 @@ type
 
 function CrearRepositoriosDocumentosTrabajo(
   AConexion: TUniConnection;
-  const AResolver: IArticulosResolver): TRepositoriosDocumentosTrabajo;
+  const AResolver: IArticulosResolver;
+  const AApp: IParametrosAplicacion): TRepositoriosDocumentosTrabajo;
 var
   Repositorio: TRepositorioDocumentosTrabajo;
 begin
-  Repositorio := TRepositorioDocumentosTrabajo.Create(AConexion, AResolver);
+  Repositorio := TRepositorioDocumentosTrabajo.Create(AConexion, AResolver,
+    AApp);
   Result.Lecturas := Repositorio;
   Result.Escritura := Repositorio;
   Result.Materializacion := Repositorio;
@@ -533,13 +544,15 @@ begin
 end;
 
 constructor TRepositorioDocumentosTrabajo.Create(
-  AConexion: TUniConnection; const AResolver: IArticulosResolver);
+  AConexion: TUniConnection; const AResolver: IArticulosResolver;
+  const AApp: IParametrosAplicacion);
 begin
   inherited Create;
   if AConexion = nil then
     raise EArgumentNilException.Create('AConexion');
   FConexion := AConexion;
   FResolver := AResolver;
+  FApp := AApp;
 end;
 
 function TRepositorioDocumentosTrabajo.NuevaConsulta: TUniQuery;
@@ -1452,8 +1465,100 @@ begin
   end;
 end;
 
+// FZ-ISSUE-3026. La tarifa propia del cliente precede a la de venta
+// mayor. Sin ninguna de las dos se mantiene la tarifa general de venta.
+function TRepositorioDocumentosTrabajo.TarifaVenta(
+  const ATarifaCliente: string): string;
+var
+  Tarifas: TUniQuery;
+begin
+  Result := Trim(ATarifaCliente);
+  if (Result = '') and Assigned(FApp) then
+  begin
+    Tarifas := NuevaConsulta;
+    try
+      Tarifas.SQL.Text := 'SELECT CODIGO_TAR_ARTTAR FROM vi_tarifas';
+      Result := TarifaInicialVentaMayor(FApp, Tarifas, '');
+    finally
+      Tarifas.Free;
+    end;
+  end;
+end;
+
+function PrecioEnvioVenta(const ADatos: TArticuloDatos;
+  const ATarifa: string): TArticuloPrecio;
+begin
+  if ATarifa = '' then
+    Result := ADatos.PrecioTarifaDefault
+  else
+    Result := ADatos.PrecioPedido;
+end;
+
+function ArticuloSinPrecio(const ADatos: TArticuloDatos;
+  const APrecio: TArticuloPrecio; const ATarifa, AUnidad: string): string;
+var
+  Tarifa: string;
+begin
+  Result := '';
+  if ADatos.RequiereSku or (Currency(APrecio.PrecioFinal) = 0) then
+  begin
+    Tarifa := ATarifa;
+    if Tarifa = '' then
+      Tarifa := APrecio.CodigoTarifa;
+    Result := Tarifa + ' · ' + AUnidad + ' · ' + ADatos.DescripcionArticulo;
+  end;
+end;
+
+function TRepositorioDocumentosTrabajo.ArticulosSinPrecio(
+  AIdDocumento: Int64;
+  const ADestino: TOpcionesDocumento): TArray<string>;
+var
+  Consulta: TUniQuery;
+  Lista: TStringList;
+  Tarifa, Cliente, Unidad, Falta: string;
+  Datos: TArticuloDatos;
+begin
+  if not Assigned(FResolver) then
+    raise EInvalidOpException.Create(STextoFaltaElResolverDeArticulosFacturas);
+  Cliente := ADestino.Adicional('TERCERO');
+  Consulta := NuevaConsulta;
+  Lista := TStringList.Create;
+  try
+    Consulta.SQL.Text := 'SELECT TARIFA_ARTICULO_CLI FROM fza_clientes ' +
+      'WHERE CODIGO_CLI_CLI = :CLI AND COALESCE(ESACTIVO_CLI, ''S'') = ''S''';
+    Consulta.ParamByName('CLI').AsString := Cliente;
+    Consulta.Open;
+    if Consulta.IsEmpty then
+      raise EValidacionBBDD.Create(SErrorTerceroEnvioDocumentoTrabajo);
+    Tarifa := TarifaVenta(Consulta.Fields[0].AsString);
+    Consulta.Close;
+    Consulta.SQL.Text := 'SELECT DISTINCT CODIGO_ART_DTL, CODIGO_UNIDAD_DTL ' +
+      'FROM fza_documentos_trabajo_lineas WHERE ID_DTR_DTL = :ID ' +
+      'AND CANTIDAD_DTL <> 0 ORDER BY CODIGO_ART_DTL, CODIGO_UNIDAD_DTL';
+    Consulta.ParamByName('ID').AsLargeInt := AIdDocumento;
+    Consulta.Open;
+    while not Consulta.Eof do
+    begin
+      Unidad := Consulta.FieldByName('CODIGO_UNIDAD_DTL').AsString;
+      Datos := FResolver.ResolverDatos(
+        Consulta.FieldByName('CODIGO_ART_DTL').AsString, Unidad, Tarifa,
+        ADestino.Fecha, ADestino.Almacen, Cliente);
+      Falta := ArticuloSinPrecio(Datos, PrecioEnvioVenta(Datos, Tarifa),
+        Tarifa, Unidad);
+      if Falta <> '' then
+        Lista.Add(Falta);
+      Consulta.Next;
+    end;
+    Result := Lista.ToStringArray;
+  finally
+    Lista.Free;
+    Consulta.Free;
+  end;
+end;
+
 procedure TRepositorioDocumentosTrabajo.CompletarDatosComerciales(
-  const ADestino: TOpcionesDocumento; const ATipo, AUsuario: string);
+  const ADestino: TOpcionesDocumento; const ATipo, AUsuario: string;
+  const ASinPrecio: TArray<string>);
 var
   oCabecera, oLineas, oTercero, oEmpresa: TUniQuery;
   oImpuestos: ILecturasImpuestos;
@@ -1461,7 +1566,7 @@ var
   oPrecio: TArticuloPrecio;
   oCoste: TArticuloCoste;
   sTabla, sCab, sLin, sCampos, sCamposLinea, sTarifa: string;
-  sTotal: string;
+  sTotal, sFalta: string;
   bCompra: Boolean;
 begin
   if not Assigned(FResolver) then
@@ -1533,7 +1638,8 @@ begin
     else
     begin
       CopiarDatosComerciales(oTercero, oCabecera, 'CLI', '_CLIENTE', sCab);
-      sTarifa := oTercero.FieldByName('TARIFA_ARTICULO_CLI').AsString;
+      sTarifa := TarifaVenta(
+        oTercero.FieldByName('TARIFA_ARTICULO_CLI').AsString);
       if oCabecera.FindField('TEXTO_LEGAL_CLIENTE_' + sCab) <> nil then
         oCabecera.FieldByName('TEXTO_LEGAL_CLIENTE_' + sCab).Value :=
           oTercero.FieldByName('TEXTO_LEGAL_FACTURA_CLI').Value;
@@ -1579,9 +1685,14 @@ begin
       end
       else
       begin
-        oPrecio := oDatos.PrecioPedido;
-        if sTarifa = '' then
-          oPrecio := oDatos.PrecioTarifaDefault;
+        oPrecio := PrecioEnvioVenta(oDatos, sTarifa);
+        // No grabar a cero un SKU que perdió su precio tras la consulta.
+        sFalta := ArticuloSinPrecio(oDatos, oPrecio, sTarifa,
+          oLineas.FieldByName('CODIGO_UNIDAD_' + sLin).AsString);
+        if (sFalta <> '') and
+           (oLineas.FieldByName('CANTIDAD_' + sLin).AsFloat <> 0) and
+           not MatchText(sFalta, ASinPrecio) then
+          raise EValidacionBBDD.CreateFmt(SErrorPrecioEnvioCambiado, [sFalta]);
         oLineas.FieldByName('CODIGO_TAR_' + sLin).AsString :=
           oPrecio.CodigoTarifa;
         AplicarPrecioTarifaVenta(oLineas, sLin, oPrecio,
@@ -1714,7 +1825,8 @@ end;
 function TRepositorioDocumentosTrabajo.CrearAlbaran(
   AIdDocumento: Int64;
   const ADestino: TOpcionesDocumento;
-  const AUsuario: string): Integer;
+  const AUsuario: string;
+  const ASinPrecio: TArray<string>): Integer;
 var
   Consulta: TUniQuery;
   TransaccionPropia: Boolean;
@@ -1749,7 +1861,7 @@ begin
       begin
         raise ERangeError.Create(SErrorDocumentoTrabajoSinLineasEnviar);
       end;
-      CompletarDatosComerciales(ADestino, 'AV', AUsuario);
+      CompletarDatosComerciales(ADestino, 'AV', AUsuario, ASinPrecio);
       GenerarMovimientosAlbaranVenta(ADestino, AUsuario);
       MarcarDocumentoEnviado(Consulta, AIdDocumento, AUsuario);
       if TransaccionPropia and FConexion.InTransaction then
@@ -1767,7 +1879,8 @@ end;
 function TRepositorioDocumentosTrabajo.CrearFacturaVenta(
   AIdDocumento: Int64;
   const ADestino: TOpcionesDocumento;
-  const AUsuario: string): Integer;
+  const AUsuario: string;
+  const ASinPrecio: TArray<string>): Integer;
 var
   Consulta: TUniQuery;
   TransaccionPropia: Boolean;
@@ -1810,7 +1923,7 @@ begin
       begin
         raise ERangeError.Create(SErrorDocumentoTrabajoSinLineasEnviar);
       end;
-      CompletarDatosComerciales(ADestino, 'FC', AUsuario);
+      CompletarDatosComerciales(ADestino, 'FC', AUsuario, ASinPrecio);
       MarcarDocumentoEnviado(Consulta, AIdDocumento, AUsuario);
       if TransaccionPropia and FConexion.InTransaction then
         FConexion.Commit;

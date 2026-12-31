@@ -49,6 +49,7 @@ const
   WM_REVISAR_ENTER_AS_TAB_DTR = WM_APP + 251;
 
 type
+  TControlesEnvioDTR = set of (ceAlmacenUnico, ceAvisarStock);
   TTipoEnvioNumeradoDocumentoTrabajo = (
     tenFacturaVenta,
     tenPedidoCompra,
@@ -214,7 +215,7 @@ type
     procedure DesglosarTallasParaEnvioOArchivo;
     // "Enviar a...": comprueba documento grabado con lineas y deja los
     // posts hechos; devuelve el ID_DTR o 0 si no procede.
-    function PrepararEnvio(AAlmacenUnico: Boolean = True): Int64;
+    function PrepararEnvio(AControles: TControlesEnvioDTR): Int64;
     function AlmacenLineasEnvio: string;
     // F-LOTEC-016: las líneas llevan el lote o la serie que piden sus
     // artículos; si no, avisa y devuelve False.
@@ -233,7 +234,8 @@ type
       ATipo: TTipoEnvioNumeradoDocumentoTrabajo);
     function SolicitarDestinoEnvio(const ATitulo, ATipoContador,
       AMensajeError: string; AConFormaPago: Boolean;
-      out ADestino: TOpcionesDocumento): Boolean;
+      out ADestino: TOpcionesDocumento;
+      out ASinPrecio: TArray<string>): Boolean;
     function CrearLineasCargaTraspaso: TLineasCargaTraspaso;
     procedure AbrirTraspasoCaja(AModo: TModoVentanaTraspaso);
     procedure MarcarDocumentoActualEnviado;
@@ -285,7 +287,7 @@ uses
   inLibPersonalizarExcel,
   inLibMsgFacturas,
   inLibMensajesVcl, UniDataDocumentosTrabajoRepositorio,
-  inLibListasRegalos, inLibMsgListasRegalos,
+  System.StrUtils, inLibListasRegalos, inLibMsgListasRegalos,
   UniDataArticulos, inLibGenBusq, inMtoModalEtiqArt,
   inMtoModalAddBlockDocumentoTrabajo,
   inMtoModalCargarDocumentoTrabajo,
@@ -371,7 +373,7 @@ var
 begin
   inherited;
   FComponer(
-    dmmDocumentosTrabajo.unqryTablaG.Connection,
+    dmmDocumentosTrabajo.unqryTablaG.Connection, ParametrosApp,
     oContexto);
   FLecturasDocumentosTrabajo := oContexto.Lecturas;
   FMaterializacionDocumentosTrabajo := oContexto.Materializacion;
@@ -1563,7 +1565,7 @@ begin
 end;
 
 function TfrmMtoDocumentosTrabajo.PrepararEnvio(
-  AAlmacenUnico: Boolean): Int64;
+  AControles: TControlesEnvioDTR): Int64;
 var
   ds: TDataSet;
   Negativa, SuperaStock, SinAlmacen: Boolean;
@@ -1580,6 +1582,8 @@ begin
     else
     begin
       DesglosarTallasParaEnvioOArchivo;
+      DescartarAltaVaciaDocumento(tvLineasDTR,
+        dmmDocumentosTrabajo.unqryLineas, 'DTL', 0);
       if dmmDocumentosTrabajo.unqryLineas.State in dsEditModes then
         dmmDocumentosTrabajo.unqryLineas.Post;
       if ds.State in dsEditModes then
@@ -1591,12 +1595,12 @@ begin
       else
       begin
         dmmDocumentosTrabajo.RevisarCantidadesEnvio(Negativa, SuperaStock,
-          SinAlmacen, AAlmacenUnico);
+          SinAlmacen, ceAlmacenUnico in AControles);
         if SinAlmacen then
           ShowMessage_fza(SErrorEnvioSinAlmacenLinea)
         else if Negativa then
           ShowMessage_fza(SErrorCantidadNegativaDTR)
-        else if not SuperaStock or
+        else if not (ceAvisarStock in AControles) or not SuperaStock or
           (MessageDlg_fza(SAvisoStockSuperadoDTR, mtWarning,
              [mbYes, mbNo], 0, mbNo) = mrYes) then
           Result := ds.FieldByName('ID_DTR').AsLargeInt;
@@ -1624,20 +1628,23 @@ var
   idDtr: Int64;
   iLineas: Integer;
   oDestino: TOpcionesDocumento;
+  SinPrecio: TArray<string>;
 begin
-  idDtr := PrepararEnvio;
+  idDtr := PrepararEnvio([ceAlmacenUnico, ceAvisarStock]);
   if (idDtr > 0) and LotesEnvioValidos(False) and SolicitarDestinoEnvio(
        STituloEnviarAlbaranVentaDocumentoTrabajo, 'AV',
-       SErrorContadorAlbaranDocumentoTrabajo, True, oDestino) then
+       SErrorContadorAlbaranDocumentoTrabajo, True, oDestino,
+       SinPrecio) then
   begin
     iLineas := FMaterializacionDocumentosTrabajo.CrearAlbaran(
-      idDtr, oDestino, IdentidadSesion.Usuario);
+      idDtr, oDestino, IdentidadSesion.Usuario, SinPrecio);
     if iLineas > 0 then
       MarcarDocumentoActualEnviado;
     if (iLineas > 0) and TfrmModalDocsCreados.MostrarDocumento(Self,
       SNombreAlbaranVentaOpcionesDocumento, oDestino.Serie,
       oDestino.Numero, oDestino.Almacen,
-      Format(SInfoAlbaranDocumentoTrabajoCreado,
+      Format(IfThen(iLineas = 1, SInfoAlbaranDtrUnaLinea,
+        SInfoAlbaranDocumentoTrabajoCreado),
         [oDestino.Serie, oDestino.Numero, iLineas])) then
       AbrirDocumentoDestino('Albaranes',
         oDestino.Serie + ',' + oDestino.Numero);
@@ -1719,12 +1726,33 @@ begin
     end;
 end;
 
+// Evitar que una lista larga deje los botones fuera de pantalla.
+// Si se rechaza cualquier grupo se cancela el envío completo.
+function ConfirmarPreciosEnvio(const AArticulos: TArray<string>): Boolean;
+const
+  POR_PAGINA = 10;
+var
+  I: Integer;
+  Texto: string;
+begin
+  Result := True;
+  I := 0;
+  while Result and (I < Length(AArticulos)) do
+  begin
+    Texto := string.Join(sLineBreak, Copy(AArticulos, I, POR_PAGINA));
+    Result := MessageDlg_fza(Format(SPreguntaEnvioSinPrecio, [Texto]),
+      mtWarning, [mbYes, mbNo], 0, mbNo) = mrYes;
+    Inc(I, POR_PAGINA);
+  end;
+end;
+
 // Dialogo comun con la empresa y el almacen del documento de trabajo
 // (se pueden cambiar), la serie del almacen, numero automatico o manual,
 // fecha y, en los documentos comerciales, forma de pago.
 function TfrmMtoDocumentosTrabajo.SolicitarDestinoEnvio(const ATitulo,
   ATipoContador, AMensajeError: string; AConFormaPago: Boolean;
-  out ADestino: TOpcionesDocumento): Boolean;
+  out ADestino: TOpcionesDocumento;
+  out ASinPrecio: TArray<string>): Boolean;
 var
   oConfig: TConfiguracionOpcionesDocumento;
   oTipo: TTipoOpcionesDocumento;
@@ -1783,6 +1811,12 @@ begin
     ShowMessage_fza(Format(SErrorDestinoAlmacenDTR,
       [ADestino.Almacen, AlmacenLineasEnvio]));
     Result := False;
+  end;
+  if Result and ((ATipoContador = 'AV') or (ATipoContador = 'FC')) then
+  begin
+    ASinPrecio := FMaterializacionDocumentosTrabajo.ArticulosSinPrecio(
+      ds.FieldByName('ID_DTR').AsLargeInt, ADestino);
+    Result := ConfirmarPreciosEnvio(ASinPrecio);
   end;
   if Result and ADestino.NumeroAutomatico then
   begin
@@ -1857,6 +1891,8 @@ var
   oDestino: TOpcionesDocumento;
   sTitulo, sTipoContador, sMensajeError, sMensajeCreado: string;
   sNombreDocumento: string;
+  SinPrecio: TArray<string>;
+  Controles: TControlesEnvioDTR;
 begin
   ConfigurarEnvioNumerado(
     ATipo,
@@ -1864,19 +1900,22 @@ begin
     sTipoContador,
     sMensajeError,
     sMensajeCreado);
-  idDtr := PrepararEnvio;
+  Controles := [ceAlmacenUnico];
+  if ATipo in [tenFacturaVenta, tenDevolucionCompra] then
+    Include(Controles, ceAvisarStock);
+  idDtr := PrepararEnvio(Controles);
   // Los pedidos de compra van sin lote; la caducidad solo en la entrada.
   if (idDtr > 0) and
      ((ATipo = tenPedidoCompra) or
       LotesEnvioValidos(ATipo = tenAlbaranCompra)) and
      SolicitarDestinoEnvio(sTitulo, sTipoContador,
-       sMensajeError, True, oDestino) then
+       sMensajeError, True, oDestino, SinPrecio) then
   begin
     iLineas := 0;
     case ATipo of
       tenFacturaVenta:
         iLineas := FMaterializacionDocumentosTrabajo.CrearFacturaVenta(
-          idDtr, oDestino, IdentidadSesion.Usuario);
+          idDtr, oDestino, IdentidadSesion.Usuario, SinPrecio);
       tenPedidoCompra:
         iLineas := FMaterializacionDocumentosTrabajo.CrearPedidoCompra(
           idDtr, oDestino, IdentidadSesion.Usuario);
@@ -1900,6 +1939,15 @@ begin
           oDestino.ConsolidarAlCrear)
       else
       begin
+        if iLineas = 1 then
+          case ATipo of
+            tenPedidoCompra:
+              sMensajeCreado := SInfoPedidoCompraDtrUnaLinea;
+            tenAlbaranCompra:
+              sMensajeCreado := SInfoAlbaranCompraDtrUnaLinea;
+            tenDevolucionCompra:
+              sMensajeCreado := SInfoDevolucionDtrUnaLinea;
+          end;
         sNombreDocumento := '';
         case ATipo of
           tenPedidoCompra:
@@ -1928,25 +1976,27 @@ end;
 
 procedure TfrmMtoDocumentosTrabajo.miEnviarTpvDTRClick(Sender: TObject);
 var
+  Mensaje: string;
   rResultado: TResultadoEnvioVentaCaja;
 begin
   // La venta TPV aun esta en memoria y el usuario puede cancelarla.
   // Sin confirmacion persistida no se bloquea el documento como ENVIADO.
-  if (PrepararEnvio > 0) and
+  if (PrepararEnvio([ceAlmacenUnico, ceAvisarStock]) > 0) and
      EnviarLineasVentaCaja(Self, FRepositorioCajasDefecto,
        CrearLineasVentaCaja, rResultado, '',
        dmmDocumentosTrabajo.unqryTablaG.FieldByName(
          'CODIGO_EMP_DTR').AsString, '', '', AlmacenLineasEnvio,
        AlmacenLineasEnvio) then
   begin
-    if rResultado.LineasNoVolcadas = 0 then
-      ShowMessage_fza(Format(
-        SInfoLineasDocumentoTrabajoVolcadasTpv,
-        [rResultado.LineasVolcadas]))
-    else
-      ShowMessage_fza(Format(
-        SAvisoLineasDocumentoTrabajoNoVolcadasTpv,
-        [rResultado.LineasVolcadas, rResultado.LineasNoVolcadas]));
+    Mensaje := Format(IfThen(rResultado.LineasVolcadas = 1,
+      SInfoTpvDtrUnaLinea, SInfoLineasDocumentoTrabajoVolcadasTpv),
+      [rResultado.LineasVolcadas]);
+    if rResultado.LineasNoVolcadas > 0 then
+      Mensaje := Mensaje + sLineBreak + Format(
+        IfThen(rResultado.LineasNoVolcadas = 1,
+          SAvisoTpvDtrUnaPendiente, SAvisoTpvDtrVariasPendientes),
+        [rResultado.LineasNoVolcadas]);
+    ShowMessage_fza(Mensaje);
   end;
 end;
 
@@ -2056,7 +2106,11 @@ var
   oFormulario: TCustomForm;
   sEmp, sAlm, sCaja: string;
 begin
-  idDtr := PrepararEnvio;
+  // En una petición, esta tienda recibe la mercancía.
+  if AModo = mvtPeticion then
+    idDtr := PrepararEnvio([ceAlmacenUnico])
+  else
+    idDtr := PrepararEnvio([ceAlmacenUnico, ceAvisarStock]);
   if (idDtr > 0) and
      SeleccionarUbicacionVentaCaja(
        Self, FRepositorioCajasDefecto, sEmp, sAlm, sCaja,
@@ -2131,7 +2185,7 @@ var
   ds: TDataSet;
 begin
   Configuracion := Default(TConfiguracionDistribucionTiendas);
-  Configuracion.IdDocumento := PrepararEnvio(False);
+  Configuracion.IdDocumento := PrepararEnvio([ceAvisarStock]);
   if Configuracion.IdDocumento > 0 then
   begin
     ds := dmmDocumentosTrabajo.unqryTablaG;
@@ -2156,11 +2210,13 @@ var
   idDtr: Int64;
   iLineas: Integer;
   oDestino: TOpcionesDocumento;
+  SinPrecio: TArray<string>;
 begin
-  idDtr := PrepararEnvio;
+  idDtr := PrepararEnvio([ceAlmacenUnico]);
   if (idDtr > 0) and SolicitarDestinoEnvio(
        STituloEnviarInventarioDocumentoTrabajo, 'IN',
-       SErrorContadorInventarioDocumentoTrabajo, False, oDestino) then
+       SErrorContadorInventarioDocumentoTrabajo, False, oDestino,
+       SinPrecio) then
   begin
     iLineas := FMaterializacionDocumentosTrabajo.CrearInventario(
       idDtr, oDestino, IdentidadSesion.Usuario);
@@ -2168,7 +2224,8 @@ begin
       MarcarDocumentoActualEnviado;
     if (iLineas > 0) and TfrmModalDocsCreados.MostrarDocumento(Self,
       SNombreInventarioCreado, oDestino.Serie, oDestino.Numero,
-      oDestino.Almacen, Format(SInfoInventarioDocumentoTrabajoCreado,
+      oDestino.Almacen, Format(IfThen(iLineas = 1,
+        SInfoInventarioDtrUnaLinea, SInfoInventarioDocumentoTrabajoCreado),
         [oDestino.Serie, oDestino.Numero, oDestino.Almacen, iLineas])) then
       AbrirDocumentoDestino('Inventarios',
         oDestino.Serie + ',' + oDestino.Numero);
@@ -2187,7 +2244,7 @@ begin
   if miEnviarListasRegalosDTR.Visible and
      miEnviarListasRegalosDTR.Enabled then
   begin
-    idDtr := PrepararEnvio(False);
+    idDtr := PrepararEnvio([]);
     if idDtr > 0 then
     begin
       oConsulta := ConsultarListasRegalosDestino(
@@ -2208,7 +2265,8 @@ begin
         if iLineas > 0 then
         begin
           MarcarDocumentoActualEnviado;
-          ShowMessage_fza(Format(SInfoDocumentoEnviadoLista,
+          ShowMessage_fza(Format(IfThen(iLineas = 1,
+            SInfoListaDtrUnaLinea, SInfoDocumentoEnviadoLista),
             [iLineas, sLista]));
         end;
       end;
@@ -2222,7 +2280,7 @@ var
   idDtr: Int64;
   idTarc: Int64;
 begin
-  idDtr := PrepararEnvio(False);
+  idDtr := PrepararEnvio([]);
   if idDtr > 0 then
   begin
     idTarc := FMaterializacionDocumentosTrabajo.CrearSesionTarifa(

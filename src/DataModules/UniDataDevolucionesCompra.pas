@@ -970,6 +970,7 @@ begin
     // FZ-ISSUE-1056: el resto de un reparto entre lotes se copia de la
     // línea ya grabada con su lote; por el lector volvía a pedir el lote.
     rConfig := AConfig;
+    rConfig.ControlStockPropio := True;
     rConfig.CopiarLineasPendientes := True;
     FLotesLineas := TLotesLineasDocumento.Create(rConfig);
   end;

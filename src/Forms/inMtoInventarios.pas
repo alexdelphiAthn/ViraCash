@@ -1586,6 +1586,9 @@ begin
       ((Lineas.State = dsInsert) and
        (Trim(Lineas.FieldByName('CODIGO_ART_INVLIN').AsString) <> ''));
     Result := TieneCambios;
+    if not TieneCambios then
+      Result := DescartarFilaSinArticuloConEscape(cxgrdLineas, tvLineas,
+        Lineas);
     if TieneCambios and
        (MessageDlg_fza(Self, SPreguntaDescartarLineaInventario,
          mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes) then

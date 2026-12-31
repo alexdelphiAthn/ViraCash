@@ -1725,7 +1725,8 @@ end;
 
 procedure TdmFacturas.GetCodigoAutoCliente;
 begin
-  if (unqryTablaG.FindField('CODIGO_CLI_FAC').AsString = '0') then
+  if (Trim(unqryTablaG.FieldByName(fcodcli).AsString) = '') or
+     (unqryTablaG.FieldByName(fcodcli).AsString = '0') then
   begin
     //bEsNuevoCliente := True;
 //    Llamada antigua a unstrdprcGetContador:
@@ -2350,9 +2351,8 @@ begin
     RevisionEfectos := FindField('REVISION_EFECTOS_FAC');
     if Assigned(RevisionEfectos) then
       RevisionEfectos.AsLargeInt := 0;
-//    FieldByName('NUMERO_FAC').AsString := '0';
-//    FieldByName('CODIGO_CLI_FAC').AsString := '0';
-//    FieldByName('CODIGO_EMP_FAC').AsString := '0';
+    // El cero de la base no forma parte del código que se va a teclear.
+    FieldByName('CODIGO_CLI_FAC').Clear;
     FieldByName('TARIFA_ARTICULO_CLIENTE_FAC').AsString := TarifaDefault;
     ActualizarImpuestosTarifaCabecera;
     FieldByName('FECHA_FAC').AsDateTime := Trunc(Now);
@@ -2473,6 +2473,7 @@ begin
     // FZ-ISSUE-1056: el resto de un reparto entre lotes se copia de la
     // línea ya grabada con su lote; por el lector volvía a pedir el lote.
     rConfig := AConfig;
+    rConfig.ConfirmarStock := ConfirmarStockLote;
     rConfig.CopiarLineasPendientes := True;
     FLotesLineas := TLotesLineasDocumento.Create(rConfig);
   end;
@@ -2543,6 +2544,10 @@ begin
     try
       ValidarCabeceraSubsanacion(DataSet);
       ValidarCabeceraBeforePost(DataSet);
+      // Conservar el código habitual de las ventas sin cliente.
+      if (DataSet.State = dsInsert) and
+         DataSet.FieldByName(fcodcli).IsNull then
+        DataSet.FieldByName(fcodcli).AsString := '0';
       GestionarEfectosDelBorrador(DataSet);
       AnotarCambioVendedor(DataSet);
     except

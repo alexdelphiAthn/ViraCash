@@ -286,6 +286,7 @@ end;
 procedure TdmClientes.unqryTablaGAfterInsert(DataSet: TDataSet);
 var
   Pais: TUniQuery;
+  sTarifa: string;
 begin
   inherited;
   AplicarValoresPorDefecto(ConexionPrincipal, unqryTablaG, 'fza_clientes');
@@ -323,8 +324,12 @@ begin
                                               'fza_formas_pago',
                                                             'CODIGO_FP_FP',
                                                      'ESDEFAULT_FORMA_PAGO_FP');
-  unqryTablaG.FindField('TARIFA_ARTICULO_CLI').AsString :=
-    ParametrosCaja.TarifaDefecto;
+  sTarifa := TarifaPropiaClienteNuevo(ParametrosApp,
+    ParametrosCaja.TarifaDefecto);
+  if sTarifa = '' then
+    DataSet.FieldByName('TARIFA_ARTICULO_CLI').Clear
+  else
+    DataSet.FieldByName('TARIFA_ARTICULO_CLI').AsString := sTarifa;
 end;
 
 // Copia un campo de texto al parámetro conservando NULL: el UPDATE se

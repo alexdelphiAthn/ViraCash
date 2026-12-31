@@ -81,6 +81,7 @@ type
     FOnConfirmarMensaje: TConfirmarMensajeDatosEvent;
     FConfirmandoBorrado: Boolean;
     FConfirmandoPrecio: Boolean;
+    FConfirmandoStockLote: Boolean;
     FBorradoConfirmado: Boolean;
     FBorradoTransaccionPropia: Boolean;
     FVigilanteTotalLinea: TVigilanteTotalMaximoLinea;
@@ -160,6 +161,7 @@ type
     procedure ConfigurarDetalleDocumento(ADatos: TDataSet;
       const ATabla, AClaves: string; AProtegerInsercion: Boolean = False);
     procedure ComprobarCabeceraDocumento(AConexion: TUniConnection);
+    procedure ConfirmarStockLote(ALinea: TDataSet; const AAviso: string);
     function ConsultarSinBloquearDetalle(ADatos: TDataSet;
       const AConsultar: TProc): Boolean;
     function CabeceraBloqueadaPorEscrituraDetalle: Boolean; virtual;
@@ -268,6 +270,7 @@ type
       read FOnConfirmarMensaje write FOnConfirmarMensaje;
     property ConfirmandoBorrado: Boolean read FConfirmandoBorrado;
     property ConfirmandoPrecio: Boolean read FConfirmandoPrecio;
+    property ConfirmandoStockLote: Boolean read FConfirmandoStockLote;
     // La pantalla ya ha preguntado si se borra el registro.
     property BorradoConfirmado: Boolean
       read FBorradoConfirmado write FBorradoConfirmado;
@@ -347,7 +350,7 @@ uses
   UniDataAlmacenesEmpresaRepositorio, inLibErroresBBDD,
   inLibLineaSku, UniDataArticulosAtributosRepositorio,
   inLibMsgComun, inLibMsgCompras, inLibMsgFacturas, inLibMsgVentas,
-  inLibMsgPresupuestos,
+  inLibMsgPresupuestos, inLibMsgTrazabilidad,
   inLibRegistroLogNulo,
   inLibDatasets, inLibFiltroUsuario, inLibMtoGenAplicacion,
   inLibPrestaShopColaSenal,
@@ -1321,6 +1324,28 @@ begin
         Result := @FDetallesDocumento[i];
         Break;
       end;
+  end;
+end;
+
+procedure TdmBase.ConfirmarStockLote(ALinea: TDataSet; const AAviso: string);
+begin
+  FConfirmandoStockLote := True;
+  try
+    ConsultarSinBloquearDetalle(ALinea,
+      procedure
+      begin
+        if not Assigned(FOnConfirmarMensaje) or
+           not FOnConfirmarMensaje(Self, AAviso + sLineBreak +
+             SPreguntaIncorporarLoteSinStock) then
+        begin
+          // El cálculo de la factura puede intentar el Post antes
+          // de que el lector recupere el control.
+          ALinea.Cancel;
+          raise EStockNoConfirmado.Create(AAviso);
+        end;
+      end);
+  finally
+    FConfirmandoStockLote := False;
   end;
 end;
 

@@ -73,6 +73,7 @@ type
     Resultado: TResultadoLoteLectura;
     // Una por línea a dar de alta (N series → N líneas de 1).
     Asignaciones: TArray<TAsignacionLote>;
+    StockInsuficiente: Boolean;
     // Para mostrar sin bloquear (caducado, sin existencias suficientes...).
     Aviso: string;
     // Motivo del rechazo.
@@ -112,7 +113,8 @@ function CrearAsignarLoteLectura(
   const ARepositorio: IRepositorioLotes;
   const ASelector: ISelectorLotesVisual;
   const AContexto: TContextoLoteLecturaFuncion;
-  const AAvisar: TAvisoLoteLectura): TAsignarLoteLectura;
+  const AAvisar: TAvisoLoteLectura;
+  AStockAlGrabar: Boolean = False): TAsignarLoteLectura;
 
 implementation
 
@@ -249,8 +251,8 @@ begin
   begin
     Result := Asignado([Asignacion(ALote, dtCaducidad, dCantidad,
                                    AContexto.Hoy)]);
-    // Los movimientos internos mantienen la advertencia anterior.
-    if rValidacion.Resultado = rslSinStockSuficiente then
+    Result.StockInsuficiente := rValidacion.Resultado = rslSinStockSuficiente;
+    if Result.StockInsuficiente then
       Result.Aviso := Format(SAvisoLoteSinStockSuficiente,
         [ALote, FormatFloat(FORMATO_CANTIDAD, rValidacion.StockDisponible)])
     else if (AContexto.PoliticaFecha = pflPreferenteCaja) and
@@ -465,7 +467,8 @@ function CrearAsignarLoteLectura(
   const ARepositorio: IRepositorioLotes;
   const ASelector: ISelectorLotesVisual;
   const AContexto: TContextoLoteLecturaFuncion;
-  const AAvisar: TAvisoLoteLectura): TAsignarLoteLectura;
+  const AAvisar: TAvisoLoteLectura;
+  AStockAlGrabar: Boolean): TAsignarLoteLectura;
 begin
   if not Assigned(AContexto) then
     raise EArgumentNilException.Create('AContexto');
@@ -482,7 +485,8 @@ begin
       AAsignaciones := rDecision.Asignaciones;
       if rDecision.Error <> '' then
         AAvisar(rDecision.Error)
-      else if rDecision.Aviso <> '' then
+      else if (rDecision.Aviso <> '') and
+              not (AStockAlGrabar and rDecision.StockInsuficiente) then
         AAvisar(rDecision.Aviso);
       Result := rDecision.Resultado in [rllSinLote, rllAsignado];
     end;

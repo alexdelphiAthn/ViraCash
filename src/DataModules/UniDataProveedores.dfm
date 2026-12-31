@@ -84,18 +84,17 @@
       'SELECT COUNT(*) FROM fza_articulos_tarifas')
     Connection = dmConn.conUni
     SQL.Strings = (
-      'select *'
-      'from vi_fac_lin_busquedas'
-      'INNER JOIN vi_articulos_proveedores '
-      'ON vi_fac_lin_busquedas.CODIGO_ART_FACLIN = '
-      '   vi_articulos_proveedores.CODIGO_ART_ART'
-      'INNER JOIN vi_fac_busquedas'
-      
-        'ON vi_fac_lin_busquedas.NUMERO_FAC_FACLIN = vi_fac_busquedas.NUM' +
-        'ERO_FAC'
-      
-        'AND vi_fac_lin_busquedas.SERIE_FAC_FACLIN = vi_fac_busquedas.SER' +
-        'IE_FAC')
+      'SELECT l.*, ap.*, f.*,'
+      '  COALESCE(NULLIF(t.NOMBRE_TAR_TAR, ''''), l.CODIGO_TAR_FACLIN)'
+      '    AS NOMBRE_TAR_TAR'
+      'FROM vi_fac_lin_busquedas l'
+      'INNER JOIN vi_articulos_proveedores ap'
+      '  ON l.CODIGO_ART_FACLIN = ap.CODIGO_ART_ART'
+      'INNER JOIN vi_fac_busquedas f'
+      '  ON l.NUMERO_FAC_FACLIN = f.NUMERO_FAC'
+      ' AND l.SERIE_FAC_FACLIN = f.SERIE_FAC'
+      'LEFT JOIN fza_tarifas t'
+      '  ON t.CODIGO_TAR_ARTTAR = l.CODIGO_TAR_FACLIN')
     MasterFields = 'CODIGO_PRV_PRV'
     DetailFields = 'CODIGO_PRV_PRV'
     Left = 297

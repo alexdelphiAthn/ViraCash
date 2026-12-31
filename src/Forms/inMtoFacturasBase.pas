@@ -1632,9 +1632,7 @@ end;
 procedure TfrmMtoFacturasBase.btnUpdateClienteClick(Sender: TObject);
 begin
   inherited;
-  if dmmFacturas.unqryTablaG.FieldByName(
-       'CODIGO_CLI_FAC').AsString = '0' then
-    dmmFacturas.GetCodigoAutoCliente;
+  dmmFacturas.GetCodigoAutoCliente;
   dmmFacturas.CrearCliente;
   ShowMessageFmt_fza(SCliToTbl,
     [dmmFacturas.unqryTablaG.FieldByName('CODIGO_CLI_FAC').AsString]);
