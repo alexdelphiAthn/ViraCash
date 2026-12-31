@@ -54,6 +54,8 @@ type
     LineaSeleccionada: string;
     CodigoArticulo: string;
     AsegurarCabecera: TAccionPresentacionStock;
+    // Aviso de devolución ya abonada; interrumpe la orden con «No».
+    ConfirmarAlta: TProc;
     ObtenerColor: TObtenerColorPresentacionStock;
     CalcularTotales: TAccionPresentacionStock;
     RestaurarPivote: TRestaurarPivotePresentacionStock;
@@ -348,7 +350,11 @@ begin
       else if MessageDlg_fza(
         SPreguntaPrepararStockFilaDevolucion,
         mtConfirmation, [mbYes, mbNo], 0) = mrYes then
+      begin
+        if Assigned(AContexto.ConfirmarAlta) then
+          AContexto.ConfirmarAlta();
         EjecutarOperacionStockConfirmada(AContexto, oParametros);
+      end;
     end;
   end;
 end;

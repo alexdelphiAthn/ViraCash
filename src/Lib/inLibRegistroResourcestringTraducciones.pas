@@ -43509,6 +43509,18 @@ begin
       SPreguntaBorrarLineaDevolucionAbonada);
   ARegistrar(
     'inLibMsgCompras.' +
+    'SPreguntaAnadirLineaDevolucionAbonada',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.
+      SPreguntaAnadirLineaDevolucionAbonada);
+  ARegistrar(
+    'inLibMsgCompras.' +
+    'SPreguntaAbonoLineasPendientes',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.
+      SPreguntaAbonoLineasPendientes);
+  ARegistrar(
+    'inLibMsgCompras.' +
     'SErrorAbonoDevolucionCancelada',
     'src/Lib/inLibMsgCompras.pas',
     @inLibMsgCompras.

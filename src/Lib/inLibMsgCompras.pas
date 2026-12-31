@@ -1430,6 +1430,14 @@ resourcestring
     'Esta línea ya está incluida en el abono %s. Si la elimina, la ' +
     'devolución dejará de coincidir con el abono.' + sLineBreak +
     '¿Desea eliminarla de todos modos?';
+  // FZ-ISSUE-3067: líneas añadidas después del abono.
+  SPreguntaAnadirLineaDevolucionAbonada =
+    'Esta devolución ya tiene el abono %s, que no incluye lo que añada. ' +
+    'Para abonarlo, genere después otro abono.' + sLineBreak +
+    '¿Desea añadirlo de todos modos?';
+  SPreguntaAbonoLineasPendientes =
+    'La devolución %s/%s ya tiene abono: %s/%s. Líneas sin abonar: %d.' +
+    sLineBreak + '¿Desea generar otro abono solo con ellas?';
   SErrorAbonoDevolucionCancelada =
     'La devolución %s/%s está cancelada.';
   STituloFacturaOrigenAbonoCompra =

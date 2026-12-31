@@ -38,6 +38,23 @@ const
     '   AND COALESCE(ESTADO_FACC, '''') <> ''CANCELADA'' ' +
     ' ORDER BY FECHA_FACC DESC, SERIE_FACC, NUMERO_FACC DESC';
 
+  SQL_LINEAS_PENDIENTES =
+    'SELECT COUNT(*) AS PENDIENTES ' +
+    '  FROM fza_devoluciones_compra_lineas ' +
+    ' WHERE SERIE_DEVC_DEVCLIN = :SERIE ' +
+    '   AND NUMERO_DEVC_DEVCLIN = :NUMERO ' +
+    '   AND COALESCE(ESFACTURADA_DEVCLIN, ''N'') <> ''S'' ' +
+    '   AND COALESCE(CANTIDAD_DEVCLIN, 0) <> 0';
+  SQL_ABONOS =
+    'SELECT F.SERIE_FACC, F.NUMERO_FACC ' +
+    '  FROM fza_facturas_compra F ' +
+    ' WHERE EXISTS (SELECT 1 FROM fza_facturas_compra_lineas L ' +
+    '                WHERE L.SERIE_FACC_FACCLIN = F.SERIE_FACC ' +
+    '                  AND L.NUMERO_FACC_FACCLIN = F.NUMERO_FACC ' +
+    '                  AND L.SERIE_DEVC_FACCLIN = :SERIE ' +
+    '                  AND L.NUMERO_DEVC_FACCLIN = :NUMERO) ' +
+    ' ORDER BY F.INSTANTE_ALTA, F.SERIE_FACC, F.NUMERO_FACC';
+
 type
   TRepositorioAbonoDevolucionCompraUniDAC = class(TInterfacedObject,
     IRepositorioAbonoDevolucionCompra)
@@ -47,6 +64,8 @@ type
     constructor Create(AConexion: TUniConnection);
     function ListarFacturasOrigen(
       const AEmpresa, AProveedor: string): TFacturasOrigenAbonoCompra;
+    function ContarLineasPendientes(const ASerie, ANumero: string): Integer;
+    function ListarAbonos(const ASerie, ANumero: string): TArray<string>;
     procedure GenerarAbono(const ASolicitud: TSolicitudAbonoDevolucionCompra;
       out ASerie, ANumero: string);
   end;
@@ -87,6 +106,48 @@ begin
         oConsulta.FieldByName('REFERENCIA').AsString;
       Result[iFactura].Total := oConsulta.FieldByName('TOTAL').AsCurrency;
       Inc(iFactura);
+      oConsulta.Next;
+    end;
+  finally
+    FreeAndNil(oConsulta);
+  end;
+end;
+
+function TRepositorioAbonoDevolucionCompraUniDAC.ContarLineasPendientes(
+  const ASerie, ANumero: string): Integer;
+var
+  oConsulta: TUniQuery;
+begin
+  oConsulta := TUniQuery.Create(nil);
+  try
+    oConsulta.Connection := FConexion;
+    oConsulta.SQL.Text := SQL_LINEAS_PENDIENTES;
+    oConsulta.ParamByName('SERIE').AsString := ASerie;
+    oConsulta.ParamByName('NUMERO').AsString := ANumero;
+    oConsulta.Open;
+    Result := oConsulta.FieldByName('PENDIENTES').AsInteger;
+  finally
+    FreeAndNil(oConsulta);
+  end;
+end;
+
+function TRepositorioAbonoDevolucionCompraUniDAC.ListarAbonos(
+  const ASerie, ANumero: string): TArray<string>;
+var
+  oConsulta: TUniQuery;
+begin
+  Result := [];
+  oConsulta := TUniQuery.Create(nil);
+  try
+    oConsulta.Connection := FConexion;
+    oConsulta.SQL.Text := SQL_ABONOS;
+    oConsulta.ParamByName('SERIE').AsString := ASerie;
+    oConsulta.ParamByName('NUMERO').AsString := ANumero;
+    oConsulta.Open;
+    while not oConsulta.Eof do
+    begin
+      Result := Result + [oConsulta.FieldByName('SERIE_FACC').AsString +
+        ',' + oConsulta.FieldByName('NUMERO_FACC').AsString];
       oConsulta.Next;
     end;
   finally

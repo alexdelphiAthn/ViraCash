@@ -89,6 +89,8 @@ type
     // Un borrado de varias tallas pregunta una vez por abono.
     FAvisoAbonoUnico: Boolean;
     FAbonoConfirmado: string;
+    // Devolución y abono para los que ya se ha aceptado añadir líneas.
+    FAltaAbonoConfirmada: string;
     // Empresa para la que se propuso la serie del alta.
     FEmpresaSerieAlta: string;
     function SerieAlta(const AEmpresa, AAlmacen: string): string;
@@ -108,6 +110,7 @@ type
     procedure ValidarAltaLinea(DataSet: TDataSet);
     procedure ConfirmarStockLinea(ALinea: TDataSet);
     function AbonoLinea(ALinea: TDataSet): string;
+    function ClaveAltaAbonada: string;
     procedure ConfirmarLineaAbonada(ALinea: TDataSet;
       const APregunta: string);
     procedure IniciarBorradoLinea(DataSet: TDataSet);
@@ -123,6 +126,11 @@ type
     // EStockNoConfirmado, que no enseña nada, si no se confirma.
     procedure ValidarBorradoLinea(DataSet: TDataSet);
     procedure AgruparAvisosAbono(AAgrupar: Boolean);
+    // FZ-ISSUE-3067. Avisa de que lo que se añade no está en el abono.
+    // Pregunta una vez por devolución mientras se trabaja en ella, para
+    // no cortar una tanda de lecturas. ALinea = nil fuera de un Post.
+    procedure ConfirmarAltaAbonada(ALinea: TDataSet);
+    procedure OlvidarAltaAbonada;
     procedure AgregarLineaDesdeAlbaran(AOrigen: TDataSet; ACantidad: Double;
       const APrepararCabecera: TProc);
     procedure ConfigurarLotesLineas(
@@ -764,6 +772,49 @@ begin
   end;
 end;
 
+function TdmDevolucionesCompra.ClaveAltaAbonada: string;
+begin
+  Result := '';
+  if unqryTablaG.Active and
+     (Trim(unqryTablaG.FieldByName('NUMERO_FAC_DEVC').AsString) <> '') then
+    Result := unqryTablaG.FieldByName('SERIE_DEVC').AsString + '|' +
+      unqryTablaG.FieldByName('NUMERO_DEVC').AsString + '|' +
+      unqryTablaG.FieldByName('SERIE_FAC_DEVC').AsString + '|' +
+      unqryTablaG.FieldByName('NUMERO_FAC_DEVC').AsString;
+end;
+
+procedure TdmDevolucionesCompra.OlvidarAltaAbonada;
+begin
+  if FAltaAbonoConfirmada <> ClaveAltaAbonada then
+    FAltaAbonoConfirmada := '';
+end;
+
+procedure TdmDevolucionesCompra.ConfirmarAltaAbonada(ALinea: TDataSet);
+var
+  Clave, Aviso: string;
+  Preguntar: TProc;
+begin
+  Clave := ClaveAltaAbonada;
+  if (Clave <> '') and (Clave <> FAltaAbonoConfirmada) and
+     Assigned(OnConfirmarAbono) then
+  begin
+    Aviso := Format(SPreguntaAnadirLineaDevolucionAbonada,
+      [Trim(unqryTablaG.FieldByName('SERIE_FAC_DEVC').AsString) + '/' +
+       Trim(unqryTablaG.FieldByName('NUMERO_FAC_DEVC').AsString)]);
+    Preguntar :=
+      procedure
+      begin
+        if not OnConfirmarAbono(Aviso) then
+          raise EStockNoConfirmado.Create(Aviso);
+      end;
+    if Assigned(ALinea) then
+      ConsultarSinBloquearDetalle(ALinea, Preguntar)
+    else
+      Preguntar();
+    FAltaAbonoConfirmada := Clave;
+  end;
+end;
+
 procedure TdmDevolucionesCompra.ValidarBorradoLinea(DataSet: TDataSet);
 begin
   ConfirmarLineaAbonada(DataSet, SPreguntaBorrarLineaDevolucionAbonada);
@@ -907,7 +958,9 @@ begin
     end;
   IniciarTransaccionLinea;
   try
-    if CambiaDatosAbonados(DataSet) then
+    if DataSet.State = dsInsert then
+      ConfirmarAltaAbonada(DataSet)
+    else if CambiaDatosAbonados(DataSet) then
       ConfirmarLineaAbonada(DataSet, SPreguntaCambiarLineaDevolucionAbonada);
     ConfirmarStockLinea(DataSet);
     // Un rechazo no debe adelantar el contador de la cabecera.

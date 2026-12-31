@@ -494,6 +494,16 @@ begin
   end;
 end;
 
+// FZ-ISSUE-3068. El pedido de venta tiene además «A albaranar». Solo se
+// mira para reconocer la lectura: su Intro sigue pasando de columna.
+function EnCantidadLectura(AVista: TcxGridDBTableView): Boolean;
+begin
+  Result := EnCantidadDocumento(AVista) or
+    ((AVista.Controller.FocusedColumn is TcxGridDBColumn) and
+     SameText(TcxGridDBColumn(AVista.Controller.FocusedColumn).
+       DataBinding.FieldName, 'CANTIDAD_A_ALBARANAR_PEDLIN'));
+end;
+
 // Texto que el usuario había tecleado en «Cantidad» antes de la lectura.
 procedure TLectorDocumento.RecordarCantidad(AVista: TcxGridDBTableView);
 var
@@ -558,7 +568,7 @@ begin
   begin
     Vista := TcxGridDBTableView(TcxGrid(FContexto.Rejilla).FocusedView);
     Lineas := Vista.DataController.DataSet;
-    EnCantidad := EnCantidadDocumento(Vista);
+    EnCantidad := EnCantidadLectura(Vista);
     if not Assigned(Lineas) or
        not (Lineas.State in [dsBrowse, dsEdit, dsInsert]) or
        (Lineas <> FContexto.Lineas()) or
@@ -566,7 +576,7 @@ begin
       FCodigoFila := ''
     else if (Msg.message = WM_KEYDOWN) and (Msg.wParam = VK_RETURN) and
        (KeyDataToShiftState(Msg.lParam) = []) and
-       EnCantidadDocumento(Vista) and Lineas.CanModify and
+       EnCantidad and Lineas.CanModify and
        Vista.Controller.EditingController.IsEditing and
        (Length(FCodigoFila) >= FLector.LongitudMinima) and
        (Msg.time - FInstanteFila <= FLector.UmbralMs) and

@@ -1718,14 +1718,39 @@ begin
         AsignarDocumento;
         q.ParamByName('u').AsString := IdentidadSesion.Usuario;
         q.ExecSQL;
+        // FZ-ISSUE-3067: si tiene otro abono, la cabecera pasa a ese. Las
+        // líneas de este se borran más abajo y todavía hay que excluirlas.
         q.SQL.Text :=
-          'UPDATE fza_devoluciones_compra ' +
-          '   SET ESTADO_DEVC     = ''ABIERTO'', ' +
-          '       NUMERO_FAC_DEVC = NULL, ' +
-          '       SERIE_FAC_DEVC  = NULL, ' +
-          '       USUARIO_MODIF   = :u ' +
-          ' WHERE SERIE_FAC_DEVC  = :s ' +
-          '   AND NUMERO_FAC_DEVC = :n';
+          'UPDATE fza_devoluciones_compra D ' +
+          '  LEFT JOIN ( ' +
+          '       SELECT L.SERIE_DEVC_FACCLIN AS SERIE_DEV, ' +
+          '              L.NUMERO_DEVC_FACCLIN AS NUMERO_DEV, ' +
+          '              F.SERIE_FACC, F.NUMERO_FACC, ' +
+          '              ROW_NUMBER() OVER (PARTITION BY ' +
+          '                L.SERIE_DEVC_FACCLIN, L.NUMERO_DEVC_FACCLIN ' +
+          '                ORDER BY F.INSTANTE_ALTA DESC, F.SERIE_FACC DESC, ' +
+          '                F.NUMERO_FACC DESC) AS ORDEN ' +
+          '         FROM fza_facturas_compra_lineas B ' +
+          '         JOIN fza_facturas_compra_lineas L ' +
+          '           ON L.SERIE_DEVC_FACCLIN = B.SERIE_DEVC_FACCLIN ' +
+          '          AND L.NUMERO_DEVC_FACCLIN = B.NUMERO_DEVC_FACCLIN ' +
+          '         JOIN fza_facturas_compra F ' +
+          '           ON F.SERIE_FACC = L.SERIE_FACC_FACCLIN ' +
+          '          AND F.NUMERO_FACC = L.NUMERO_FACC_FACCLIN ' +
+          '        WHERE B.SERIE_FACC_FACCLIN = :s ' +
+          '          AND B.NUMERO_FACC_FACCLIN = :n ' +
+          '          AND NOT (F.SERIE_FACC = B.SERIE_FACC_FACCLIN ' +
+          '                   AND F.NUMERO_FACC = B.NUMERO_FACC_FACCLIN) ' +
+          '       ) O ' +
+          '    ON O.SERIE_DEV = D.SERIE_DEVC ' +
+          '   AND O.NUMERO_DEV = D.NUMERO_DEVC AND O.ORDEN = 1 ' +
+          '   SET D.ESTADO_DEVC = IF(O.NUMERO_FACC IS NULL, ' +
+          '         ''ABIERTO'', ''FACTURADO''), ' +
+          '       D.NUMERO_FAC_DEVC = O.NUMERO_FACC, ' +
+          '       D.SERIE_FAC_DEVC  = O.SERIE_FACC, ' +
+          '       D.USUARIO_MODIF   = :u ' +
+          ' WHERE D.SERIE_FAC_DEVC  = :s ' +
+          '   AND D.NUMERO_FAC_DEVC = :n';
         AsignarDocumento;
         q.ParamByName('u').AsString := IdentidadSesion.Usuario;
         q.ExecSQL;

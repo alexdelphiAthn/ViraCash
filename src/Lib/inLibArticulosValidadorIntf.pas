@@ -58,6 +58,9 @@ type
     function ToReadable: string;
     // La lectura trae su propio lote o serie (IMEI, GS1 con IA 10 / 21).
     function TraeLote: Boolean;
+    // Identifica una sola prenda. Un artículo sin tallas coincide dos
+    // veces: por su código y por su SKU, que es el mismo.
+    function EsUnica: Boolean;
   end;
 
   // FZ-ISSUE-341: lectura resuelta que trae lote o serie, para el documento
@@ -96,6 +99,12 @@ const
     'Serie',
     'Lote'
   );
+
+function TArtResolucionEntrada.EsUnica: Boolean;
+begin
+  Result := Encontrado and (NumCoincidencias <= 1 +
+    Ord((CodigoSku <> '') and SameText(CodigoSku, CodigoArticulo)));
+end;
 
 function TArtResolucionEntrada.TraeLote: Boolean;
 begin

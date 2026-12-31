@@ -241,6 +241,7 @@ type
     // el Edit y el set, la cabecera tiene el ESPIVOTE viejo y el hook
     // veria discrepancia con Activo).
     FInToggleClick   : Boolean;
+    FMenuAbonos: TPopupMenu;
     FAfterPostLineasOriginal: TDataSetNotifyEvent;
     FAfterOpenLineasOriginal: TDataSetNotifyEvent;
     FActualizandoColorPivot: Boolean;
@@ -317,6 +318,8 @@ type
     procedure ConfirmarAbonoGrupoColor(ALineas: TDataSet;
       const AGrupo: TGrupoColorDevolucionCompra);
     procedure ActualizarAbono;
+    procedure OfrecerAbonos(const AAbonos: TArray<string>);
+    procedure AbrirAbonoElegido(Sender: TObject);
     procedure RestaurarPivoteHorizontalTrasOperacion(
                 ADebeEstarActivo: Boolean);
     procedure DevolverTodoStock;
@@ -1549,6 +1552,11 @@ begin
     oContexto.CodigoArticulo :=
       ValorLineaActiva('CODIGO_ART_DEVCLIN');
     oContexto.AsegurarCabecera := AsegurarCabeceraPersistidaParaLineas;
+    oContexto.ConfirmarAlta :=
+      procedure
+      begin
+        dmmDevolucionesCompra.ConfirmarAltaAbonada(nil);
+      end;
     oContexto.ObtenerColor := ObtenerColorPivotLineaActual;
     oContexto.CalcularTotales :=
       dmmDevolucionesCompra.CalcularTotalesDevolucionCompra;
@@ -1643,6 +1651,7 @@ begin
         Format(SPreguntaDevolverStockCompleto, [sIdentificador, sAlmacen]),
         mtConfirmation, [mbYes, mbNo], 0) = mrYes) then
       begin
+        dmmDevolucionesCompra.ConfirmarAltaAbonada(nil);
         ConfirmarLineaDocumento(tvLineasDevolucion);
         AsegurarCabeceraPersistidaParaLineas;
         eCursor := Screen.Cursor;
@@ -2548,13 +2557,56 @@ begin
   txtSERIE_FAC_DEVC.Visible := HayAbono;
   btnIrAbono.Visible := HayAbono;
   actIrAbono.Enabled := HayAbono;
+  if Assigned(dmmDevolucionesCompra) then
+    dmmDevolucionesCompra.OlvidarAltaAbonada;
+end;
+
+procedure TfrmMtoDevolucionesCompra.AbrirAbonoElegido(Sender: TObject);
+begin
+  ShowMto(Self.Owner, 'FacturasCompra', TMenuItem(Sender).Hint);
+end;
+
+// FZ-ISSUE-3067. La ficha enseña el último abono. Si hay más, se elige.
+procedure TfrmMtoDevolucionesCompra.OfrecerAbonos(
+  const AAbonos: TArray<string>);
+var
+  Abono: string;
+  Opcion: TMenuItem;
+  Punto: TPoint;
+begin
+  if not Assigned(FMenuAbonos) then
+  begin
+    FMenuAbonos := TPopupMenu.Create(Self);
+    FMenuAbonos.Name := 'mnuAbonos';
+    FMenuAbonos.AutoHotkeys := maManual;
+  end;
+  FMenuAbonos.Items.Clear;
+  for Abono in AAbonos do
+  begin
+    Opcion := TMenuItem.Create(FMenuAbonos);
+    Opcion.Caption := StringReplace(Abono, ',', '/', []);
+    Opcion.Hint := Abono;
+    Opcion.OnClick := AbrirAbonoElegido;
+    FMenuAbonos.Items.Add(Opcion);
+  end;
+  Punto := btnIrAbono.ClientToScreen(Point(0, btnIrAbono.Height));
+  FMenuAbonos.Popup(Punto.X, Punto.Y);
 end;
 
 procedure TfrmMtoDevolucionesCompra.actIrAbonoExecute(Sender: TObject);
+var
+  Abonos: TArray<string>;
 begin
   inherited;
-  ShowMtoDocumentoDataSet(Self.Owner, 'FacturasCompra', dsTablaG.DataSet,
-    'SERIE_FAC_DEVC', 'NUMERO_FAC_DEVC');
+  Abonos := CrearRepositorioAbonoDevolucionCompraUniDAC(
+    TUniConnection(dmmDevolucionesCompra.unqryTablaG.Connection)).
+    ListarAbonos(dsTablaG.DataSet.FieldByName('SERIE_DEVC').AsString,
+      dsTablaG.DataSet.FieldByName('NUMERO_DEVC').AsString);
+  if Length(Abonos) > 1 then
+    OfrecerAbonos(Abonos)
+  else
+    ShowMtoDocumentoDataSet(Self.Owner, 'FacturasCompra', dsTablaG.DataSet,
+      'SERIE_FAC_DEVC', 'NUMERO_FAC_DEVC');
 end;
 
 procedure TfrmMtoDevolucionesCompra.actIrProveedorExecute(Sender: TObject);

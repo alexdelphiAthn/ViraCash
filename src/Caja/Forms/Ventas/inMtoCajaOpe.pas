@@ -662,6 +662,7 @@ type
                                        message WM_RECARGAR_LINEAS_CAJA;
     procedure ProcesarLecturaScanner(const ACodigo: string);
     function MotivoArticuloNoAdmitido: string;
+    function EsCodigoEnDescripcion(const ACodigo: string): Boolean;
     function DiferirLecturaCelda(AColumna: TcxCustomGridTableItem;
       AEditor: TcxCustomTextEdit): Boolean;
     procedure IniciarConfirmacionStockLectura;
@@ -772,6 +773,7 @@ implementation
 {$R *.dfm}
 
 uses
+  System.Character,
   UniDataCarnetCliente, inLibCarnetCliente,
   UniDataReposicionAutomatica, inLibCajaParam,
   inLibTpvMvcIntf, inLibControladorVentaTpv,
@@ -1930,6 +1932,33 @@ begin
     Sender, DisplayValue, ErrorText, Error);
 end;
 
+// FZ-ISSUE-3069. Con el avance de línea desactivado, el segundo SKU
+// tecleado caía en «Descripción» y la prenda no se cobraba. Una palabra
+// suelta sigue siendo una descripción aunque coincida con un artículo, y
+// las referencias de proveedor no cuentan.
+function TfrmMtoOpeCaja.EsCodigoEnDescripcion(
+  const ACodigo: string): Boolean;
+var
+  Resolucion: TArtResolucionEntrada;
+  Letra: Char;
+  SoloLetras: Boolean;
+begin
+  Result := FDependenciasPantalla.ValidadorArticulos.ResolverCodigoBarras(
+    ACodigo).Encontrado;
+  if not Result then
+  begin
+    Resolucion := FDependenciasPantalla.ValidadorArticulos.Resolver(ACodigo);
+    if Resolucion.EsUnica then
+    begin
+      SoloLetras := True;
+      for Letra in ACodigo do
+        SoloLetras := SoloLetras and (Letra.IsLetter or (Letra = ' '));
+      Result := (Resolucion.Tipo in [atcCodigoArt, atcCodigoSku]) and
+        not SoloLetras;
+    end;
+  end;
+end;
+
 function TfrmMtoOpeCaja.DiferirLecturaCelda(
   AColumna: TcxCustomGridTableItem; AEditor: TcxCustomTextEdit): Boolean;
 var
@@ -1951,8 +1980,7 @@ begin
       // Tras elegir una variante el perfil puede dejar la descripción
       // seleccionada. Solo desviar una lectura completa y reconocida.
       Result := (AColumna = tvDescripcion) and AEditor.ModifiedAfterEnter and
-        FDependenciasPantalla.ValidadorArticulos.ResolverCodigoBarras(
-          sCodigo).Encontrado;
+        EsCodigoEnDescripcion(sCodigo);
   end;
   if Result then
   begin

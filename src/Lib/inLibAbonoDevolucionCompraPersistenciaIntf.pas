@@ -46,6 +46,10 @@ type
     // canceladas, de la mas reciente a la mas antigua.
     function ListarFacturasOrigen(
       const AEmpresa, AProveedor: string): TFacturasOrigenAbonoCompra;
+    // Líneas con unidades que no están en ningún abono.
+    function ContarLineasPendientes(const ASerie, ANumero: string): Integer;
+    // «serie,número» de cada abono de la devolución, del primero al último.
+    function ListarAbonos(const ASerie, ANumero: string): TArray<string>;
     // Crea el borrador y devuelve su serie y numero. Lanza la excepcion
     // de la base si la devolucion no admite abono.
     procedure GenerarAbono(const ASolicitud: TSolicitudAbonoDevolucionCompra;

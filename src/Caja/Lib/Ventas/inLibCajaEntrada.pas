@@ -130,8 +130,7 @@ begin
   if not Result.Encontrado then
   begin
     Result := FValidador.Resolver(ACodigo);
-    if Result.Encontrado and (Result.NumCoincidencias > 1) then
-      Result.Encontrado := False;
+    Result.Encontrado := Result.EsUnica;
     if Result.Encontrado then
     begin
       ACodigoAplicar := Result.CodigoSku;

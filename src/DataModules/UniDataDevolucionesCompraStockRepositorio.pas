@@ -107,12 +107,15 @@ begin
     'EJ452.EJE_VA = ''F'') ';
 end;
 
+// FZ-ISSUE-3067. La línea abonada no se rehace: volvería a quedar
+// pendiente y se abonaría dos veces.
 function TServicioStockDevolucionCompra.SQLCondicionGrupo: string;
 begin
   Result :=
     ' WHERE L.SERIE_DEVC_DEVCLIN = :serie ' +
     '   AND L.NUMERO_DEVC_DEVCLIN = :numero ' +
-    '   AND L.CODIGO_ART_DEVCLIN = :art ';
+    '   AND L.CODIGO_ART_DEVCLIN = :art ' +
+    '   AND COALESCE(L.ESFACTURADA_DEVCLIN, ''N'') <> ''S'' ';
   if FParametros.IdColor > 0 then
     Result := Result + '   AND COALESCE(AVC.ID_AV, 0) = :color_av '
   else
@@ -260,15 +263,7 @@ begin
     'WHERE D.SERIE_DEVC = :serie AND D.NUMERO_DEVC = :numero ' +
     'AND D.CODIGO_EMP_DEVC = :empresa AND D.CODIGO_PRV_DEVC = :prv ' +
     'AND D.CODIGO_ALM_DEVC = :alm ' +
-    'AND COALESCE(D.ESTADO_DEVC, '''') <> ''CANCELADO'' ' +
-    'AND COALESCE(D.NUMERO_FAC_DEVC, '''') = '''' ' +
-    'AND COALESCE(D.SERIE_FAC_DEVC, '''') = '''' ' +
-    'AND NOT EXISTS (SELECT 1 FROM fza_devoluciones_compra_lineas L ' +
-    'WHERE L.SERIE_DEVC_DEVCLIN = D.SERIE_DEVC ' +
-    'AND L.NUMERO_DEVC_DEVCLIN = D.NUMERO_DEVC ' +
-    'AND (L.ESFACTURADA_DEVCLIN = ''S'' ' +
-    'OR COALESCE(L.NUMERO_FAC_DEVCLIN, '''') <> '''' ' +
-    'OR COALESCE(L.SERIE_FAC_DEVCLIN, '''') <> '''')) FOR UPDATE';
+    'AND COALESCE(D.ESTADO_DEVC, '''') <> ''CANCELADO'' FOR UPDATE';
   FConsulta.ParamByName('serie').AsString := FParametros.Serie;
   FConsulta.ParamByName('numero').AsString := FParametros.Numero;
   FConsulta.ParamByName('empresa').AsString := FParametros.CodigoEmpresa;

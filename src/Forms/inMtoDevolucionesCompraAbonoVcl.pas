@@ -32,6 +32,7 @@ implementation
 
 uses
   System.SysUtils, System.UITypes, Vcl.Controls, Vcl.StdCtrls, Vcl.ExtCtrls,
+  Vcl.Dialogs,
   cxDropDownEdit, cxButtons, cxLabel,
   inLibMensajesVcl, inLibMsgCompras, inLibMsgOpcionesDocumento,
   inLibOpcionesDocumentoIntf, inMtoModalOpcionesDocumento,
@@ -46,10 +47,15 @@ begin
   Result := Trim(ACabecera.FieldByName(ANombre).AsString);
 end;
 
-function ValidarDevolucion(ACabecera: TDataSet): Boolean;
+// FZ-ISSUE-3067. Con abono, solo se genera otro si se añadió algo después.
+function ValidarDevolucion(ACabecera: TDataSet;
+  const ARepositorio: IRepositorioAbonoDevolucionCompra): Boolean;
 var
   sSerie: string;
   sNumero: string;
+  sSerieAbono: string;
+  sAbono: string;
+  iPendientes: Integer;
 begin
   Result := False;
   if (ACabecera = nil) or (not ACabecera.Active) or ACabecera.IsEmpty or
@@ -59,15 +65,22 @@ begin
   begin
     sSerie := Campo(ACabecera, 'SERIE_DEVC');
     sNumero := Campo(ACabecera, 'NUMERO_DEVC');
-    if Campo(ACabecera, 'NUMERO_FAC_DEVC') <> '' then
+    sSerieAbono := Campo(ACabecera, 'SERIE_FAC_DEVC');
+    sAbono := Campo(ACabecera, 'NUMERO_FAC_DEVC');
+    iPendientes := 0;
+    if sAbono <> '' then
+      iPendientes := ARepositorio.ContarLineasPendientes(sSerie, sNumero);
+    if (sAbono <> '') and (iPendientes = 0) then
       ShowMessage_fza(Format(SErrorAbonoDevolucionYaGenerado,
-        [sSerie, sNumero, Campo(ACabecera, 'SERIE_FAC_DEVC'),
-         Campo(ACabecera, 'NUMERO_FAC_DEVC')]))
+        [sSerie, sNumero, sSerieAbono, sAbono]))
     else if SameText(Campo(ACabecera, 'ESTADO_DEVC'), 'CANCELADO') then
       ShowMessage_fza(Format(SErrorAbonoDevolucionCancelada,
         [sSerie, sNumero]))
     else
-      Result := True;
+      Result := (sAbono = '') or (MessageDlg_fza(
+        Format(SPreguntaAbonoLineasPendientes,
+          [sSerie, sNumero, sSerieAbono, sAbono, iPendientes]),
+        mtConfirmation, [mbYes, mbNo], 0) = mrYes);
   end;
 end;
 
@@ -186,7 +199,7 @@ begin
   ANumero := '';
   if not Assigned(ARepositorio) then
     raise EArgumentNilException.Create('ARepositorio');
-  Result := ValidarDevolucion(ACabecera) and
+  Result := ValidarDevolucion(ACabecera, ARepositorio) and
     SolicitarOpciones(AOwner, ACabecera, AConexion, oOpciones);
   if Result then
   begin
