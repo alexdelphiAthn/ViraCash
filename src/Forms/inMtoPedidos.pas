@@ -1618,7 +1618,7 @@ procedure TfrmMtoPedidos.CrearColumnasHostPedido;
   end;
 var
   ColCant, ColTipo, ColLinea, ColAAlbaranar, ColImpIncl: TcxGridDBColumn;
-  ColPrecioSinIva: TcxGridDBColumn;
+  ColPrecioSinIva, ColPrecioConIva: TcxGridDBColumn;
   PropiedadesCheck: TcxCheckBoxProperties;
 begin
   // Columnas propias del pedido tras el ClearItems del contrato.
@@ -1644,13 +1644,16 @@ begin
     'PRECIO_VENTA_SIVA_ARTICULO_PEDLIN', 90, True);
   FormatearColumnaMonetaria(ColPrecioSinIva);
   VincularPrecioSinIvaGrid(ColPrecioSinIva, 'PEDLIN');
-  FormatearColumnaMonetaria(Col(SCaptionColumnaPedidoPrecioConIva,
-    'PRECIO_VENTA_CIVA_ARTICULO_PEDLIN', 90, True));
+  ColPrecioConIva := Col(SCaptionColumnaPedidoPrecioConIva,
+    'PRECIO_VENTA_CIVA_ARTICULO_PEDLIN', 90, True);
+  FormatearColumnaMonetaria(ColPrecioConIva);
+  VincularPrecioConIvaGrid(ColPrecioConIva, 'PEDLIN');
   FormatearColumnaMonetaria(Col(SCaptionColumnaPedidoPrecioSalida,
     'PRECIO_SALIDA_PEDLIN', 95, True));
-  Col(SCaptionColumnaPedidoPorcentajeDto, 'PORCENTAJE_DTO_PEDLIN', 65, True);
-  FormatearColumnaMonetaria(Col(SCaptionColumnaPedidoImporteDto,
-    'PRECIO_DTO_PEDLIN', 90, True));
+  VincularPorcentajeDescuentoVenta(Col(SCaptionColumnaPedidoPorcentajeDto,
+    'PORCENTAJE_DTO_PEDLIN', 65, True));
+  VincularImporteDescuentoVenta(Col(SCaptionColumnaPedidoImporteDto,
+    'PRECIO_DTO_PEDLIN', 90, True), 'PEDLIN');
   Col(SCaptionColumnaPedidoTarifa, 'CODIGO_TAR_PEDLIN', 70, False);
   ColImpIncl := Col(SCaptionColumnaPedidoImpuestosIncluidos, 'ESIMP_INCL_TARIFA_PEDLIN', 75, False);
   ColImpIncl.PropertiesClass := TcxCheckBoxProperties;

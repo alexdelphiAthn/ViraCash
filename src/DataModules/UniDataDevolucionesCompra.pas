@@ -741,6 +741,7 @@ begin
     Abort;
   end;
   ValidarCabeceraDevolucion;
+  ValidarPreciosCompra(DataSet, 'DEVCLIN');
   Empresa := unqryTablaG.FieldByName('CODIGO_EMP_DEVC').AsString;
   AlmacenLinea := Trim(FieldByName('CODIGO_ALMACEN_DEVCLIN').AsString);
   if (AlmacenLinea <> '') and not SameText(AlmacenLinea,

@@ -73,7 +73,7 @@ uses
   cxGridCustomTableView, cxGridTableView, cxGridDBDataDefinitions,
   cxLookupEdit, cxDBLookupComboBox, cxLookupDBGrid, cxMemo, cxSpinEdit,
   inLibGridCantidad, inLibFormatoMonetario, inLibMsgArticulos,
-  inLibMsgFacturas;
+  inLibMsgFacturas, inLibColumnasDocumento;
 
 function NuevaColumna(
   AVista: TcxGridDBTableView;
@@ -265,7 +265,6 @@ procedure CrearColumnasPrecios(
   const AConfiguracion: TConfiguracionColumnasFactura;
   var AColumnas: TColumnasFactura);
 var
-  PropiedadesDescuento: TcxSpinEditProperties;
   PropiedadesImpuestos: TcxCheckBoxProperties;
 begin
   AColumnas.PrecioSalida := NuevaColumna(
@@ -281,13 +280,7 @@ begin
     'PORCENTAJE_DTO_FACLIN',
     80,
     True);
-  AColumnas.PorcentajeDescuento.PropertiesClass :=
-    TcxSpinEditProperties;
-  PropiedadesDescuento := TcxSpinEditProperties(
-    AColumnas.PorcentajeDescuento.Properties);
-  PropiedadesDescuento.DisplayFormat := '0.00 %';
-  PropiedadesDescuento.EditFormat := '0.00 %';
-  PropiedadesDescuento.MaxValue := 100;
+  VincularPorcentajeDescuentoVenta(AColumnas.PorcentajeDescuento);
   AColumnas.PrecioDescuento := NuevaColumna(
     AConfiguracion.Vista,
     SCaptionColumnaFacturaImporteDto,
@@ -461,7 +454,7 @@ begin
   end;
   FormatearColumnaMonetaria(Result.PrecioUltimaCompra);
   FormatearColumnaMonetaria(Result.PrecioSalida);
-  FormatearColumnaMonetaria(Result.PrecioDescuento);
+  VincularImporteDescuentoVenta(Result.PrecioDescuento, 'FACLIN');
   FormatearColumnaMonetaria(Result.PrecioVentaSinIva);
   FormatearColumnaMonetaria(Result.PrecioVentaConIva);
   FormatearColumnaMonetaria(Result.TotalConIva);

@@ -202,6 +202,9 @@ function CrearColumnaHostDocumento(
   APpiCabecera: Integer = 0): TcxGridDBColumn;
 procedure AjustarAnchosTallasPedidoCompra(
   AVista: TcxGridDBTableView; AMaxTallas: Integer);
+procedure VincularPorcentajeDescuentoVenta(AColumna: TcxGridDBColumn);
+procedure VincularImporteDescuentoVenta(AColumna: TcxGridDBColumn;
+  const ASufijo: string);
 function CrearColumnaDescuentoCompra(AVista: TcxGridDBTableView;
   const ASufijo: string): TcxGridDBColumn;
 
@@ -283,9 +286,10 @@ uses
   Winapi.Windows, Vcl.Graphics, Vcl.Dialogs, inLibEnterComoTabDesplegables,
   inLibMensajesVcl, inLibColumnasSku,
   cxDataStorage, cxButtonEdit, cxDropDownEdit, cxLookupEdit,
+  cxGridTableView,
   cxDBLookupComboBox, cxLookupDBGrid,
   cxGraphics, dxCoreGraphics, inLibAtributosPaleta,
-  cxCurrencyEdit, inLibFotos, inLibMsgArticulos,
+  cxCurrencyEdit, cxSpinEdit, inLibFotos, inLibMsgArticulos,
   inLibMsgComun, inLibMsgCompras, inLibMsgVentas, inLibMsgTrazabilidad,
   inLibFormatoMonetario, inLibGridCantidad, inLibGridPivoteVentaVista,
   inLibVariacionesRotulos, inLibGridArticulos, cxDBEdit;
@@ -318,6 +322,78 @@ type
     procedure CabeceraCambiada(Sender: TObject; Campo: TField);
     procedure Ocultar(Sender: TObject);
   end;
+
+  TDescuentoDocumento = class(TComponent)
+  private
+    FCampoSalida: string;
+    procedure ValidarImporte(Sender: TObject; var DisplayValue: Variant;
+      var ErrorText: TCaption; var Error: Boolean);
+    class procedure ValidarPorcentaje(Sender: TObject;
+      var DisplayValue: Variant; var ErrorText: TCaption;
+      var Error: Boolean);
+  end;
+
+class procedure TDescuentoDocumento.ValidarPorcentaje(Sender: TObject;
+  var DisplayValue: Variant; var ErrorText: TCaption; var Error: Boolean);
+var
+  Porcentaje: Double;
+begin
+  if TryStrToFloat(Trim(VarToStr(DisplayValue).Replace('%', '')),
+    Porcentaje) and ((Porcentaje < 0) or (Porcentaje > 100)) then
+  begin
+    Error := True;
+    ErrorText := SErrorPorcentajeDescuentoVenta;
+  end;
+end;
+
+procedure TDescuentoDocumento.ValidarImporte(Sender: TObject;
+  var DisplayValue: Variant; var ErrorText: TCaption; var Error: Boolean);
+var
+  Linea: TDataSet;
+  Salida: TField;
+  Importe: Double;
+begin
+  if TryStrToFloat(Trim(VarToStr(DisplayValue)), Importe) then
+  begin
+    Linea := TcxGridDBTableView(
+      TcxGridDBColumn(Owner).GridView).DataController.DataSet;
+    Salida := nil;
+    if Assigned(Linea) and Linea.Active then
+      Salida := Linea.FindField(FCampoSalida);
+    if (Importe < 0) or (Assigned(Salida) and
+      not Salida.IsNull and (Importe > Salida.AsFloat)) then
+    begin
+      Error := True;
+      ErrorText := SErrorImporteDescuentoVenta;
+    end;
+  end;
+end;
+
+procedure VincularPorcentajeDescuentoVenta(AColumna: TcxGridDBColumn);
+var
+  Propiedades: TcxSpinEditProperties;
+begin
+  AColumna.PropertiesClass := TcxSpinEditProperties;
+  Propiedades := TcxSpinEditProperties(AColumna.Properties);
+  Propiedades.ValueType := vtFloat;
+  // Con MaxValue = 100 el editor recorta el dato antes de validarlo.
+  Propiedades.MinValue := 0;
+  Propiedades.MaxValue := 0;
+  Propiedades.DisplayFormat := '0.00 %';
+  Propiedades.EditFormat := '0.00';
+  Propiedades.OnValidate := TDescuentoDocumento.ValidarPorcentaje;
+end;
+
+procedure VincularImporteDescuentoVenta(AColumna: TcxGridDBColumn;
+  const ASufijo: string);
+var
+  Vinculo: TDescuentoDocumento;
+begin
+  FormatearColumnaMonetaria(AColumna);
+  Vinculo := TDescuentoDocumento.Create(AColumna);
+  Vinculo.FCampoSalida := 'PRECIO_SALIDA_' + ASufijo;
+  AColumna.Properties.OnValidate := Vinculo.ValidarImporte;
+end;
 
 procedure TImportesCompra.Actualizar(Sender: TObject);
 begin

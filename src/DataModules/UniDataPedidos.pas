@@ -1143,6 +1143,7 @@ begin
     // fallo del programa con pila y envio al soporte.
     raise EValidacionBBDD.Create(SErrorLineaPedidoSinArticulo);
   end;
+  ValidarPreciosVenta(DataSet, 'PEDLIN');
   AsignarNumeroLineaPedido(DataSet);
   NormalizarArticuloSkuEnDataSet(ConexionEscritura, unqryPedidosLineas,
     'CODIGO_ART_PEDLIN', 'CODIGOPRODPS_PEDLIN', 'CODBAR_ART_PEDLIN');

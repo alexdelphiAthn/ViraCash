@@ -1060,10 +1060,10 @@ begin
     'PRECIO_VENTA_CIVA_ARTICULO_ALBLIN', 90, True);
   FormatearColumnaMonetaria(Col(SCaptionColumnaPedidoPrecioSalida,
     'PRECIO_SALIDA_ALBLIN', 95, True));
-  Col(SCaptionColumnaPedidoPorcentajeDto,
-    'PORCENTAJE_DTO_ALBLIN', 65, True);
-  FormatearColumnaMonetaria(Col(SCaptionColumnaPedidoImporteDto,
-    'PRECIO_DTO_ALBLIN', 90, True));
+  VincularPorcentajeDescuentoVenta(Col(SCaptionColumnaPedidoPorcentajeDto,
+    'PORCENTAJE_DTO_ALBLIN', 65, True));
+  VincularImporteDescuentoVenta(Col(SCaptionColumnaPedidoImporteDto,
+    'PRECIO_DTO_ALBLIN', 90, True), 'ALBLIN');
   Col(SCaptionColumnaPedidoTarifa, 'CODIGO_TAR_ALBLIN',
     ScaleValue(118), False);
   ColImpIncl := Col(SCaptionColumnaPedidoImpuestosIncluidos,

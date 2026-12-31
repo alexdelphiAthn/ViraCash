@@ -2201,6 +2201,7 @@ begin
     DataSet.Cancel;
     Abort;
   end;
+  ValidarPreciosVenta(DataSet, 'FACLIN');
   // F-LOTEC-016: antes de los totales (una serie deja la línea en 1).
   if Assigned(FLotesLineas) then
     FLotesLineas.AntesDePostLinea(unqryLinFac, DocumentoLotes);

@@ -5914,6 +5914,12 @@ begin
       SErrorPorcentajeDescuentoVenta);
   ARegistrar(
     'inLibMsgVentas.' +
+    'SErrorImporteDescuentoVenta',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.
+      SErrorImporteDescuentoVenta);
+  ARegistrar(
+    'inLibMsgVentas.' +
     'SErrorAgruparDescuentosVenta',
     'src/Lib/inLibMsgVentas.pas',
     @inLibMsgVentas.
@@ -9406,6 +9412,10 @@ begin
     'inLibMsgArticulos.SErrorAtributoColeccionObligatorio',
     'src/Lib/inLibMsgArticulos.pas',
     @inLibMsgArticulos.SErrorAtributoColeccionObligatorio);
+  ARegistrar(
+    'inLibMsgArticulos.SErrorRecuperarAtributoVariacion',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SErrorRecuperarAtributoVariacion);
   ARegistrar(
     'inLibMsgArticulos.SErrorColeccionEnUso',
     'src/Lib/inLibMsgArticulos.pas',

@@ -33,6 +33,7 @@ if (!$metadatos) { throw 'Faltan los metadatos de Windows 10 SDK para el OCR loc
 $ocr=@("/r:$winrt","/r:System.Runtime.dll","/r:$($metadatos.FullName)\Windows.winmd")
 $opciones = @("/resource:$indice,IndiceViraCash.tsv",'/nologo','/target:winexe','/platform:anycpu','/optimize+',
   '/codepage:65001', "/out:$salida\ViraCashIA.exe", "/win32icon:$raiz\viracash.ico",
+  "/resource:$fuentes\GuiaParametros.tsv,GuiaParametros.tsv",
   "/resource:$fuentes\Actividad.xaml,Actividad.xaml",
   "/resource:$fuentes\Conexion.xaml,Conexion.xaml",
   "/resource:$fuentes\Chat.xaml,Chat.xaml", "/resource:$raiz\doc\MANUAL_IA.md,MANUAL_IA.md",
@@ -46,7 +47,7 @@ Push-Location $fuentes
 try {
   & (Join-Path $delphi "bin\$compilador") -B -Q "-U$lib" "-E$salida" "-N0$dcu" ViraCashMCP.dpr
   if ($LASTEXITCODE -ne 0) { throw 'Error al compilar ViraCashMCP.' }
-  & "$net\csc.exe" @opciones @ocr DatosSensibles.cs Chat.cs ChatDictado.cs Actividad.cs ClienteMcp.cs PerfilIA.cs Conversacion.cs PedidosMargen.cs PedidoPdf.cs Referencia.cs Adjunto.cs Archivos.cs LibroExcel.cs ChatArchivos.cs
+  & "$net\csc.exe" @opciones @ocr DatosSensibles.cs Chat.cs ChatDictado.cs Actividad.cs ClienteMcp.cs PerfilIA.cs Conversacion.cs PedidosMargen.cs PedidoPdf.cs Referencia.cs Adjunto.cs Archivos.cs LibroExcel.cs ChatArchivos.cs ChatTutorial.cs
   if ($LASTEXITCODE -ne 0) { throw 'Error al compilar ViraCashIA.' }
   # El lector oficial se distribuye junto al ejecutable de ViraCash.
   $lector = 'ExtraerPedidoAlbionTesseract.exe'

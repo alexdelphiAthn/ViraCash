@@ -53,12 +53,11 @@ procedure PrepararLineaFiscalVenta(
 procedure RecalcularTotalLineaVenta(ALinea: TDataSet;
   const ASufijoLinea, ACampoTotalLinea: string);
 
-// El usuario ha escrito el precio sin IVA en una línea con impuestos
-// incluidos: recalcula el precio con IVA, que es el que manda.
+// Las dos columnas deben reflejar la edición antes de grabar la línea.
 procedure AplicarPrecioSinIvaTecleado(ALinea: TDataSet;
   const ASufijoLinea: string);
 
-// Cuando la tarifa parte de la base, obtenerla del PVP introducido.
+// El PVP tecleado ya contiene los impuestos en ambas clases de tarifa.
 procedure AplicarPrecioConIvaTecleado(ALinea: TDataSet;
   const ASufijoLinea: string);
 
@@ -513,9 +512,7 @@ end;
 procedure AplicarPrecioSinIvaTecleado(ALinea: TDataSet;
   const ASufijoLinea: string);
 begin
-  // Con impuestos incluidos manda el PVP: se obtiene del precio tecleado.
-  if Assigned(ALinea) and (ALinea.State in dsEditModes) and
-     EsSi(ALinea, 'ESIMP_INCL_TARIFA_' + ASufijoLinea) then
+  if Assigned(ALinea) and (ALinea.State in dsEditModes) then
     PonerFloat(ALinea, 'PRECIO_VENTA_CIVA_ARTICULO_' + ASufijoLinea,
       CampoFloat(ALinea, 'PRECIO_VENTA_SIVA_ARTICULO_' + ASufijoLinea) *
       (1 + CampoFloat(ALinea, 'PORCENTAJE_IVA_' + ASufijoLinea) / 100));
@@ -530,21 +527,23 @@ begin
   begin
     rPrecio := CampoFloat(ALinea,
       'PRECIO_VENTA_CIVA_ARTICULO_' + ASufijoLinea);
-    rFactor := 1;
-    if not EsSi(ALinea, 'ESIMP_INCL_TARIFA_' + ASufijoLinea) then
-      rFactor := 1 + CampoFloat(ALinea,
-        'PORCENTAJE_IVA_' + ASufijoLinea) / 100;
+    rFactor := 1 + CampoFloat(ALinea,
+      'PORCENTAJE_IVA_' + ASufijoLinea) / 100;
     if rFactor <> 0 then
     begin
-      // Si el albarán no tiene precio de partida, el primer PVP fija
-      // la salida. Así se recalculan ambos precios sin descuento negativo.
+      // La salida inicial del albarán sigue expresada en la base
+      // de la tarifa. El precio sin IVA siempre se obtiene del PVP.
       if (ASufijoLinea = 'ALBLIN') and
          (CampoFloat(ALinea, 'PRECIO_SALIDA_ALBLIN') = 0) and
          (CampoFloat(ALinea, 'PORCENTAJE_DTO_ALBLIN') = 0) then
-        PonerFloat(ALinea, 'PRECIO_SALIDA_ALBLIN', rPrecio / rFactor)
-      else if not EsSi(ALinea, 'ESIMP_INCL_TARIFA_' + ASufijoLinea) then
-        PonerFloat(ALinea, 'PRECIO_VENTA_SIVA_ARTICULO_' + ASufijoLinea,
-          rPrecio / rFactor);
+      begin
+        if EsSi(ALinea, 'ESIMP_INCL_TARIFA_ALBLIN') then
+          PonerFloat(ALinea, 'PRECIO_SALIDA_ALBLIN', rPrecio)
+        else
+          PonerFloat(ALinea, 'PRECIO_SALIDA_ALBLIN', rPrecio / rFactor);
+      end;
+      PonerFloat(ALinea, 'PRECIO_VENTA_SIVA_ARTICULO_' + ASufijoLinea,
+        rPrecio / rFactor);
     end;
   end;
 end;
@@ -612,9 +611,12 @@ begin
       PonerFloat(Linea, 'PORCENTAJE_DTO_' + ASufijoLinea, 0);
       PonerFloat(Linea, 'PRECIO_DTO_' + ASufijoLinea, 0);
     end
-    else if (AField.FieldName =
+    // Antes del Post no convertir un precio inválido en un descuento
+    // superior al 100 %. Ocultaría el aviso de precio al grabar.
+    else if ((AField.FieldName =
       'PRECIO_VENTA_SIVA_ARTICULO_' + ASufijoLinea) or
-      (AField.FieldName = 'PRECIO_VENTA_CIVA_ARTICULO_' + ASufijoLinea) then
+      (AField.FieldName = 'PRECIO_VENTA_CIVA_ARTICULO_' + ASufijoLinea))
+      and (AField.AsFloat >= 0) then
     begin
       Neto := AField.AsFloat;
       Salida := CampoFloat(Linea, 'PRECIO_SALIDA_' + ASufijoLinea);
@@ -669,6 +671,8 @@ begin
     Descuento := CampoFloat(Linea, 'PRECIO_DTO_' + ASufijoLinea);
     if AField.FieldName = 'PRECIO_DTO_' + ASufijoLinea then
     begin
+      if (Descuento < 0) or (Descuento > Salida) then
+        raise EValidacionBBDD.Create(SErrorImporteDescuentoVenta);
       Porcentaje := 0;
       if Salida <> 0 then
         Porcentaje := Descuento / Salida * 100;
@@ -676,7 +680,7 @@ begin
     else
       Descuento := Salida * Porcentaje / 100;
     if (Porcentaje < 0) or (Porcentaje > 100) then
-      raise EArgumentException.Create(SErrorPorcentajeDescuentoVenta);
+      raise EValidacionBBDD.Create(SErrorPorcentajeDescuentoVenta);
     Neto := Salida - Descuento;
     PonerFloat(Linea, 'PORCENTAJE_DTO_' + ASufijoLinea, Porcentaje);
     PonerFloat(Linea, 'PRECIO_DTO_' + ASufijoLinea, Descuento);

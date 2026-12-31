@@ -142,6 +142,9 @@ type
     // la sincronizacion de movimientos (cascada por linea al navegar).
     FDesempaquetandoAtributos: Boolean;
     FGrabandoTotalesLinea: Boolean;
+    FOrigenEntrega: record
+      Serie, Numero, Linea: string;
+    end;
     FOnComprobarStockLinea: TComprobacionStockLineaEvent;
     FOnElegirLoteDevolucion: TElegirLoteDevolucion;
     FOnConfirmarPrecioDevolucion: TConfirmarPrecioDevolucion;
@@ -171,6 +174,8 @@ type
     procedure EjecutarCrearFacturaFin(const ANumeroFactura,
       ASerieFactura, ANumeroAlbaran, ASerieAlbaran: string);
     procedure ProcesarCabeceraPosteada;
+    procedure RecordarPedidoLinea(DataSet: TDataSet);
+    procedure ActualizarPedidoLinea;
     procedure ProcesarLineasPosteadas;
     procedure NegarMovimientosFacturaDesdeAlbaran(const ASerie,
                                                   ANumero: string);
@@ -437,6 +442,7 @@ begin
   ConfigurarDetalleDocumento(unqryAlbaranesLineas, 'fza_albaranes_lineas',
     'SERIE_ALB_ALBLIN;NUMERO_ALB_ALBLIN;LINEA_ALBLIN', True);
   unqryAlbaranesLineas.BeforeDelete := LineaCircuitoBeforeDelete;
+  unqryAlbaranesLineas.OnDeleteError := ErrorBorradoTransaccional;
   // FZ-ISSUE-154: el borrado de la cabecera, todo o nada.
   unqryTablaG.AfterDelete := ConfirmarBorradoTransaccional;
   unqryTablaG.OnDeleteError := ErrorBorradoTransaccional;
@@ -1115,6 +1121,7 @@ begin
   // fallo del programa con pila y envio al soporte.
   if LineaAlbaranVacia(DataSet) then
     raise EValidacionBBDD.Create(SErrorLineaAlbaranSinArticulo);
+  ValidarPreciosVenta(DataSet, 'ALBLIN');
   SincronizarAlmacenLinea(DataSet);
   // Acepta articulo, SKU, codigo de barras o referencia de proveedor.
   NormalizarArticuloSkuEnDataSet(ConexionEscritura,
@@ -1182,6 +1189,7 @@ begin
        FieldByName('INSTANTE_ALTA').IsNull then
       FieldByName('INSTANTE_ALTA').AsDateTime := Now;
   end;
+  RecordarPedidoLinea(DataSet);
   end;
 end;
 
@@ -1244,6 +1252,103 @@ begin
   end;
 end;
 
+// Al borrar la línea, AfterDelete ya apunta a otra fila.
+procedure TdmAlbaranes.RecordarPedidoLinea(DataSet: TDataSet);
+var
+  Cantidad: TField;
+begin
+  FOrigenEntrega.Linea := '';
+  Cantidad := DataSet.FieldByName('CANTIDAD_ALBLIN');
+  if (DataSet.State <> dsEdit) or
+     not VarSameValue(Cantidad.OldValue, Cantidad.Value) then
+  begin
+    FOrigenEntrega.Serie :=
+      Trim(DataSet.FieldByName('SERIE_PED_ALBLIN').AsString);
+    FOrigenEntrega.Numero :=
+      Trim(DataSet.FieldByName('NUMERO_PED_ALBLIN').AsString);
+    if (FOrigenEntrega.Serie <> '') and (FOrigenEntrega.Numero <> '') then
+      FOrigenEntrega.Linea :=
+        Trim(DataSet.FieldByName('LINEA_PED_ALBLIN').AsString);
+  end;
+end;
+
+// FZ-ISSUE-3024. Usar la misma suma de albaranes vinculados que se
+// comprueba al servir el pedido, incluso si hay varios lotes o entregas.
+procedure TdmAlbaranes.ActualizarPedidoLinea;
+const
+  FILTRO_LINEA =
+    ' WHERE SERIE_PED_PEDLIN = :s AND NUMERO_PED_PEDLIN = :n ' +
+    ' AND LINEA_PEDLIN = :l';
+var
+  Consulta: TUniQuery;
+
+  procedure Preparar(const ASql: string);
+  begin
+    Consulta.Close;
+    Consulta.SQL.Text := ASql;
+    Consulta.ParamByName('s').AsString := FOrigenEntrega.Serie;
+    Consulta.ParamByName('n').AsString := FOrigenEntrega.Numero;
+  end;
+
+  procedure ActualizarLinea(const ASql: string);
+  begin
+    Preparar('UPDATE fza_pedidos_lineas P ' + ASql + FILTRO_LINEA);
+    Consulta.ParamByName('l').AsString := FOrigenEntrega.Linea;
+    Consulta.ParamByName('usuario').AsString := IdentidadSesion.Usuario;
+    Consulta.ExecSQL;
+  end;
+
+begin
+  if FOrigenEntrega.Linea <> '' then
+  begin
+    Consulta := TUniQuery.Create(nil);
+    try
+      Consulta.Connection := ConexionEscritura;
+      Preparar('SELECT 1 FROM fza_pedidos WHERE SERIE_PED = :s ' +
+        ' AND NUMERO_PED = :n FOR UPDATE');
+      Consulta.Open;
+      if not Consulta.IsEmpty then
+      begin
+        ActualizarLinea(
+          ' SET CANTIDAD_ENTREGADA_PEDLIN = GREATEST(0, COALESCE((' +
+          ' SELECT SUM(A.CANTIDAD_ALBLIN) FROM fza_albaranes_lineas A ' +
+          ' WHERE A.SERIE_PED_ALBLIN = P.SERIE_PED_PEDLIN ' +
+          ' AND A.NUMERO_PED_ALBLIN = P.NUMERO_PED_PEDLIN ' +
+          ' AND A.LINEA_PED_ALBLIN = P.LINEA_PEDLIN), 0)), ' +
+          ' USUARIO_MODIF = :usuario, INSTANTE_MODIF = NOW()');
+        ActualizarLinea(
+          ' SET CANTIDAD_PENDIENTE_PEDLIN = GREATEST(0, ' +
+          ' COALESCE(CANTIDAD_PEDLIN, 0) - CANTIDAD_ENTREGADA_PEDLIN), ' +
+          ' CANTIDAD_A_ALBARANAR_PEDLIN = LEAST(' +
+          ' GREATEST(0, COALESCE(CANTIDAD_A_ALBARANAR_PEDLIN, 0)), ' +
+          ' GREATEST(0, COALESCE(CANTIDAD_PEDLIN, 0) - ' +
+          ' CANTIDAD_ENTREGADA_PEDLIN)), ' +
+          ' ESENTREGADA_PEDLIN = CASE WHEN COALESCE(CANTIDAD_PEDLIN, 0)' +
+          ' <= CANTIDAD_ENTREGADA_PEDLIN THEN ''S'' ELSE ''N'' END, ' +
+          ' USUARIO_MODIF = :usuario, INSTANTE_MODIF = NOW()');
+        Preparar('UPDATE fza_pedidos P SET ESTADO_PED = CASE ' +
+          ' WHEN NOT EXISTS (SELECT 1 FROM fza_pedidos_lineas L ' +
+          ' WHERE L.SERIE_PED_PEDLIN = P.SERIE_PED ' +
+          ' AND L.NUMERO_PED_PEDLIN = P.NUMERO_PED ' +
+          ' AND COALESCE(L.CANTIDAD_PEDLIN, 0) > ' +
+          ' COALESCE(L.CANTIDAD_ENTREGADA_PEDLIN, 0)) THEN ''ENTREGADO'' ' +
+          ' WHEN EXISTS (SELECT 1 FROM fza_pedidos_lineas L ' +
+          ' WHERE L.SERIE_PED_PEDLIN = P.SERIE_PED ' +
+          ' AND L.NUMERO_PED_PEDLIN = P.NUMERO_PED ' +
+          ' AND L.CANTIDAD_ENTREGADA_PEDLIN > 0) THEN ''PARCIAL'' ' +
+          ' ELSE ''ABIERTO'' END, USUARIO_MODIF = :usuario, ' +
+          ' INSTANTE_MODIF = NOW() WHERE SERIE_PED = :s AND NUMERO_PED = :n' +
+          ' AND ESTADO_PED IN (''ABIERTO'', ''PARCIAL'', ''ENTREGADO'')');
+        Consulta.ParamByName('usuario').AsString := IdentidadSesion.Usuario;
+        Consulta.ExecSQL;
+      end;
+    finally
+      Consulta.Free;
+      FOrigenEntrega.Linea := '';
+    end;
+  end;
+end;
+
 procedure TdmAlbaranes.unqryAlbaranesLineasAfterPost(DataSet: TDataSet);
 const
   CAMPOS_CLAVE = 'SERIE_ALB_ALBLIN;NUMERO_ALB_ALBLIN;LINEA_ALBLIN';
@@ -1253,6 +1358,8 @@ begin
   inherited;
   if not FDesempaquetandoAtributos then
   begin
+    // Antes del reparto de lotes, que puede grabar otras líneas.
+    ActualizarPedidoLinea;
     vClave := DataSet.FieldValues[CAMPOS_CLAVE];
     if Assigned(FLotesLineas) then
       FLotesLineas.DespuesDePostLinea;
@@ -1618,9 +1725,24 @@ begin
 end;
 
 procedure TdmAlbaranes.unqryAlbaranesLineasAfterDelete(DataSet: TDataSet);
+var
+  ConPedido: Boolean;
 begin
-  inherited;
-  ProcesarLineasPosteadas;
+  ConPedido := FOrigenEntrega.Linea <> '';
+  try
+    inherited;
+    ActualizarPedidoLinea;
+    ProcesarLineasPosteadas;
+    if ConPedido then
+    begin
+      ConfirmarBorradoTransaccional(DataSet);
+      AnotarGuardadoInmediatoLinea;
+    end;
+  except
+    if ConPedido then
+      RevertirBorradoTransaccional;
+    raise;
+  end;
 end;
 
 function TdmAlbaranes.TotalPrendasAlbaran: Double;
@@ -2614,6 +2736,9 @@ begin
   ExigirDocumentoOrdenEditable(ConexionEscritura,
     DataSet.FieldByName('SERIE_ALB_ALBLIN').AsString,
     DataSet.FieldByName('NUMERO_ALB_ALBLIN').AsString, False);
+  RecordarPedidoLinea(DataSet);
+  if FOrigenEntrega.Linea <> '' then
+    IniciarBorradoTransaccional;
 end;
 
 initialization

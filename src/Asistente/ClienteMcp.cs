@@ -26,6 +26,7 @@ namespace ViraCash.Asistente
         public event Action PuestoCerrado;
         public event Action MostrarSolicitado;
         public event Action ActividadSolicitada;
+        public event Action TutorialSolicitado;
         public event Action<string> Operacion;
         public event Action<string> Apertura;
         private TaskCompletionSource<bool> pausa;
@@ -459,6 +460,8 @@ namespace ViraCash.Asistente
                             mostrar = MostrarSolicitado;
                         if (object.Equals(metodo, "notifications/viracash/actividad"))
                             mostrar = ActividadSolicitada;
+                        if (object.Equals(metodo, "notifications/viracash/tutorial"))
+                            mostrar = TutorialSolicitado;
                         if (mostrar != null) mostrar();
                         continue;
                     }
@@ -506,7 +509,24 @@ namespace ViraCash.Asistente
             }
         }
 
+        // El canal principal sólo admite una respuesta pendiente.
+        private readonly System.Threading.SemaphoreSlim turnoCanal =
+            new System.Threading.SemaphoreSlim(1,1);
+
+        public Task<Mapa> LeerTutorial()
+        {
+            if (!Integrado || trabajador) throw new InvalidOperationException();
+            return Pedir("viracash/tutorial", new {});
+        }
+
         private async Task<Mapa> Pedir(string metodo, object parametros)
+        {
+            await turnoCanal.WaitAsync();
+            try { return await PedirInterno(metodo, parametros); }
+            finally { turnoCanal.Release(); }
+        }
+
+        private async Task<Mapa> PedirInterno(string metodo, object parametros)
         {
             var espera = new TaskCompletionSource<Mapa>(
                 TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1099,6 +1119,7 @@ namespace ViraCash.Asistente
             PuestoCerrado = null;
             MostrarSolicitado = null;
             ActividadSolicitada = null;
+            TutorialSolicitado = null;
             Operacion = null;
             Apertura = null;
             Detener();

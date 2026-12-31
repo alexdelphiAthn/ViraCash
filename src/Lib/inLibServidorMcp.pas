@@ -803,6 +803,23 @@ begin
         end;
       end;
     end
+    else if (Metodo = 'viracash/tutorial') and Assigned(FSoporte)
+      and not Notificacion then
+    begin
+      if Assigned(Parametros) and (Parametros.Count <> 0) then
+        Error(-32602, 'El tutorial no admite parámetros')
+      else
+      begin
+        Datos := TJSONObject.Create;
+        Salida.AddPair('result', Datos);
+        try
+          Datos.AddPair('mensaje', FSoporte('tutorial_local', Datos));
+        except
+          on E: Exception do
+            Datos.AddPair('mensaje', 'No se pudo consultar la ventana.');
+        end;
+      end;
+    end
     // Canal del chat visible. No se publica como herramienta del modelo.
     else if (Metodo = 'viracash/abrirDocumento') and Assigned(FSoporte)
       and not Notificacion then

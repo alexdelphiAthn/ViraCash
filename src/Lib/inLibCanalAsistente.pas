@@ -37,7 +37,8 @@ type
       AVentana: TAccionVentanaMcp; AVista: TVentanaPuestoIA;
       ALimites: TLeerLimitesMcp = nil);
     destructor Destroy; override;
-    function Mostrar(AActividad: Boolean = False): Boolean;
+    function Mostrar(AActividad: Boolean = False;
+      ATutorial: Boolean = False): Boolean;
   end;
 
 implementation
@@ -242,7 +243,7 @@ begin
 end;
 
 // Solo la sesión principal puede pedir al chat que vuelva al frente.
-function TCanalAsistente.Mostrar(AActividad: Boolean): Boolean;
+function TCanalAsistente.Mostrar(AActividad, ATutorial: Boolean): Boolean;
 var
   Aviso: UTF8String;
   Cantidad, Escritos: DWORD;
@@ -252,7 +253,9 @@ begin
   if Result then
   begin
     Aviso := '{"jsonrpc":"2.0","method":"notifications/viracash/';
-    if AActividad then
+    if ATutorial then
+      Aviso := Aviso + 'tutorial"}'#10
+    else if AActividad then
       Aviso := Aviso + 'actividad"}'#10
     else
       Aviso := Aviso + 'mostrar"}'#10;

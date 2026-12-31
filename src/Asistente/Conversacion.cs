@@ -133,6 +133,8 @@ namespace ViraCash.Asistente
         public void Cancelar() { http.CancelPendingRequests(); }
         public void Dispose() { http.Dispose(); }
 
+        internal string GuiaTutorial { get; set; }
+
         public string Ayuda()
         {
             return (mcp.Aislado ? "Segunda instancia · /pantalla muestra la ficha o " +
@@ -143,7 +145,8 @@ namespace ViraCash.Asistente
                 "/datos · /filas 1 · /botones · /hacer Buscar\n" +
                 "/primero · /anterior · /siguiente · /último\n" +
                 "/nuevo · /editar · /poner Nombre=Ejemplo · /guardar · /cancelar\n\n" : "") +
-                (mcp.Integrado ? "/ver FC/1/A1/00009 · Abrir en tu ventana\n" +
+                (mcp.Integrado ? "/tutorial  ·  /tutorial consejos  ·  /tutorial off\n" +
+                    "/ver FC/1/A1/00009 · Abrir en tu ventana\n" +
                     "/ver ART/CODIGO · Abrir la ficha de un artículo\n" +
                     "/filtro · Ver columnas de tu lista\n/filtro Estado=ABIERTO\n" +
                     "/ventas-hoy ALMACÉN · Buscar / Modificar o listado\n" +
@@ -1455,7 +1458,7 @@ namespace ViraCash.Asistente
                         "Primera línea solo el número de la opción, nunca su código. " +
                         "Segunda línea en español, explica el rasgo visible o la duda y qué falta " +
                         "en menos de 300 caracteres, sin repetir rutas, ni proponer acciones ni enlaces.";
-                return manual + "\n" + mcp.Limites +
+                return manual + "\n" + mcp.Limites + GuiaTutorial +
                     (mcp.ViaConsulta=="recomendacion" ? "\nRecomienda mediante proponer_listado. Si falta un filtro esencial, pregunta." :
                      mcp.ViaConsulta=="listado" ? "\nPrepara con preparar_listado en la ventana visible del usuario." :
                      mcp.ViaConsulta==null ? "" : "\nPetición de solo lectura por " + mcp.ViaConsulta +

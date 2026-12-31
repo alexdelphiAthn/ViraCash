@@ -1670,6 +1670,7 @@ begin
       SErrorProveedorNoSeleccionadoBuscarArticulos);
     Abort;
   end;
+  ValidarPreciosCompra(DataSet, 'ALBCLIN');
   IniciarEscrituraRecepcion(DataSet);
   try
     AsignarNumeroLineaAlbaranCompra(DataSet);

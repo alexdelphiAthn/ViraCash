@@ -80,6 +80,7 @@ type
     FOnNotificarMensaje: TNotificarMensajeDatosEvent;
     FOnConfirmarMensaje: TConfirmarMensajeDatosEvent;
     FConfirmandoBorrado: Boolean;
+    FConfirmandoPrecio: Boolean;
     FBorradoConfirmado: Boolean;
     FBorradoTransaccionPropia: Boolean;
     FVigilanteTotalLinea: TVigilanteTotalMaximoLinea;
@@ -135,6 +136,10 @@ type
       const AValores: array of Variant): Boolean;
     procedure DoCreate; reintroduce; virtual;
     function GetOwnerForm<T: TComponent>: T;
+    procedure ValidarPreciosVenta(ALinea: TDataSet; const ASufijo: string);
+    procedure ConfirmarLineaSinPrecio(ALinea: TDataSet;
+      const ASufijo: string);
+    procedure ValidarPreciosCompra(ALinea: TDataSet; const ASufijo: string);
     procedure ValidarCantidadSinArticulo(ALinea: TDataSet;
       const ASufijo: string);
     function HasOwnerForm: Boolean;
@@ -262,6 +267,7 @@ type
     property OnConfirmarMensaje: TConfirmarMensajeDatosEvent
       read FOnConfirmarMensaje write FOnConfirmarMensaje;
     property ConfirmandoBorrado: Boolean read FConfirmandoBorrado;
+    property ConfirmandoPrecio: Boolean read FConfirmandoPrecio;
     // La pantalla ya ha preguntado si se borra el registro.
     property BorradoConfirmado: Boolean
       read FBorradoConfirmado write FBorradoConfirmado;
@@ -340,7 +346,9 @@ uses
   Datasnap.DBClient, Datasnap.Provider, CRAccess,
   UniDataAlmacenesEmpresaRepositorio, inLibErroresBBDD,
   inLibLineaSku, UniDataArticulosAtributosRepositorio,
-  inLibMsgComun, inLibMsgCompras, inLibRegistroLogNulo,
+  inLibMsgComun, inLibMsgCompras, inLibMsgFacturas, inLibMsgVentas,
+  inLibMsgPresupuestos,
+  inLibRegistroLogNulo,
   inLibDatasets, inLibFiltroUsuario, inLibMtoGenAplicacion,
   inLibPrestaShopColaSenal,
   UniDataValoresAutomaticosRepositorio;
@@ -756,6 +764,79 @@ begin
   if not Assigned(FContextoSesion) then
     raise Exception.Create(SErrorContextoSesionModuloDatosNoConfigurado);
   Result := FContextoSesion.Ubicacion;
+end;
+
+function PrecioNegativo(ALinea: TDataSet; const ACampo: string): Boolean;
+begin
+  Result := ALinea.FieldByName(ACampo).AsFloat < 0;
+end;
+
+// Una devolución cambia el signo de las unidades, nunca el del precio.
+// Comprobar ambos precios antes de que la tarifa recalcule el otro.
+procedure TdmBase.ValidarPreciosVenta(ALinea: TDataSet; const ASufijo: string);
+var
+  Porcentaje, Importe, Salida: Double;
+begin
+  if PrecioNegativo(ALinea, 'PRECIO_SALIDA_' + ASufijo) or
+     PrecioNegativo(ALinea, 'PRECIO_VENTA_SIVA_ARTICULO_' + ASufijo) or
+     PrecioNegativo(ALinea, 'PRECIO_VENTA_CIVA_ARTICULO_' + ASufijo) then
+    raise EValidacionBBDD.Create(SErrorPrecioFacturaNegativo);
+  Porcentaje := ALinea.FieldByName('PORCENTAJE_DTO_' + ASufijo).AsFloat;
+  if (Porcentaje < 0) or (Porcentaje > 100) then
+    raise EValidacionBBDD.Create(SErrorPorcentajeDescuentoVenta);
+  // Tras un error de edición puede quedar un importe sin porcentaje.
+  Importe := ALinea.FieldByName('PRECIO_DTO_' + ASufijo).AsFloat;
+  Salida := ALinea.FieldByName('PRECIO_SALIDA_' + ASufijo).AsFloat;
+  if (Importe < 0) or (Importe > Salida) then
+    raise EValidacionBBDD.Create(SErrorImporteDescuentoVenta);
+  // Mantener la pregunta del presupuesto. En los demás documentos
+  // distinguir la falta de precio de una rebaja explícita del 100 %.
+  if (ASufijo = 'PRELIN') or
+     (Assigned(FOnConfirmarMensaje) and (Salida = 0) and (Porcentaje = 0)
+      and (Trim(ALinea.FieldByName('CODIGO_ART_' + ASufijo).AsString) <> ''))
+  then
+    ConfirmarLineaSinPrecio(ALinea, ASufijo);
+end;
+
+procedure TdmBase.ConfirmarLineaSinPrecio(ALinea: TDataSet;
+  const ASufijo: string);
+var
+  Cabecera, Descripcion: string;
+begin
+  Cabecera := Copy(ASufijo, 1, Length(ASufijo) - Length('LIN'));
+  if (ALinea.FieldByName('CANTIDAD_' + ASufijo).AsFloat <> 0) and
+     (ALinea.FieldByName(
+       'PRECIO_VENTA_SIVA_ARTICULO_' + ASufijo).AsCurrency = 0) and
+     (ALinea.FieldByName(
+       'PRECIO_VENTA_CIVA_ARTICULO_' + ASufijo).AsCurrency = 0) and
+     ((Trim(ALinea.FieldByName('CODIGO_TAR_' + ASufijo).AsString) <> '') or
+      (Trim(unqryTablaG.FieldByName(
+        'TARIFA_ARTICULO_CLIENTE_' + Cabecera).AsString) <> '')) then
+  begin
+    Descripcion := ALinea.FieldByName(
+      'DESCRIPCION_ARTICULO_' + ASufijo).AsString;
+    FConfirmandoPrecio := True;
+    try
+      if not SolicitarConfirmacion(Format(SPresupuestoSinPrecio,
+        [Descripcion])) then
+      begin
+        // Retirar el alta o restaurar la línea que se estaba editando.
+        ALinea.Cancel;
+        raise EPrecioNoConfirmado.Create('');
+      end;
+      if not (ALinea.State in dsEditModes) then
+        Abort;
+    finally
+      FConfirmandoPrecio := False;
+    end;
+  end;
+end;
+
+procedure TdmBase.ValidarPreciosCompra(ALinea: TDataSet; const ASufijo: string);
+begin
+  if PrecioNegativo(ALinea, 'PRECIO_COMPRA_SIVA_ARTICULO_' + ASufijo) or
+     PrecioNegativo(ALinea, 'PRECIO_COMPRA_CIVA_ARTICULO_' + ASufijo) then
+    raise EValidacionBBDD.Create(SErrorPrecioNegativoFacturaCompra);
 end;
 
 procedure TdmBase.ValidarCantidadSinArticulo(ALinea: TDataSet;
@@ -1285,7 +1366,7 @@ begin
   Registro := BuscarRegistroDocumento(ADatos);
   // Un diálogo de validación puede provocar otro Post del mismo dataset.
   // No sobrescribir la propiedad de la transacción del primer intento.
-  if Registro.ValidandoPost then
+  if FConfirmandoPrecio or Registro.ValidandoPost then
     Abort;
   Conexion := unqryTablaG.Connection;
   Edicion := ADatos.State = dsEdit;

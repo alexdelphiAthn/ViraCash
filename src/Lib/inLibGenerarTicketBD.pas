@@ -30,7 +30,8 @@ procedure ImprimirResguardoDeposito(
   const ANombreImpresora: string = 'DEBUG';
   ARutasPDF: TStrings = nil;
   ASoloPDF: Boolean = False;
-  AImprimirCodigoBarras: Boolean = False);
+  AImprimirCodigoBarras: Boolean = False;
+  ADuplicado: Boolean = False);
 procedure ImprimirTicketDesdeBD(
   const AParametrosApp: IParametrosAplicacion;
   const APreview: IPreviewTicket;
@@ -109,6 +110,7 @@ type
     FTotalVendidos: Currency;
     FApartado: TApartadoResguardoTicketCaja;
     FImprimirCodigoBarras: Boolean;
+    FDuplicado: Boolean;
     FSufijoFichero: string;
     procedure CargarCabecera;
     procedure ReiniciarTicket(const ASufijoFichero: string);
@@ -135,7 +137,7 @@ type
       const ACodigoEmpresa, ACodigoAlmacen, ACodigoCaja,
       AOperacion, ANombreImpresora: string;
       ARutasPDF: TStrings;
-      ASoloPDF: Boolean);
+      ASoloPDF, ADuplicado: Boolean);
     destructor Destroy; override;
     procedure Ejecutar;
     property ImprimirCodigoBarras: Boolean
@@ -192,7 +194,7 @@ constructor TGeneradorResguardoDeposito.Create(
   const ACodigoEmpresa, ACodigoAlmacen, ACodigoCaja,
   AOperacion, ANombreImpresora: string;
   ARutasPDF: TStrings;
-  ASoloPDF: Boolean);
+  ASoloPDF, ADuplicado: Boolean);
 begin
   inherited Create;
   FPreview := APreview;
@@ -204,6 +206,7 @@ begin
   FNombreImpresora := ANombreImpresora;
   FRutasPDF := ARutasPDF;
   FSoloPDF := ASoloPDF;
+  FDuplicado := ADuplicado;
   FTicket := TTicketTermico.Create(FNombreImpresora);
 end;
 
@@ -259,6 +262,8 @@ begin
   FTicket.Inicializar;
   FTicket.Alinear(alCentro);
   FTicket.Negrita(True);
+  if FDuplicado then
+    FTicket.EscribirLinea(STicketDuplicado);
   if FNombreEmpresa <> '' then
     FTicket.EscribirLinea(FNombreEmpresa);
   FTicket.SaltarLineas(1);
@@ -1041,7 +1046,8 @@ procedure ImprimirResguardoDeposito(
   const ANombreImpresora: string;
   ARutasPDF: TStrings;
   ASoloPDF: Boolean;
-  AImprimirCodigoBarras: Boolean);
+  AImprimirCodigoBarras: Boolean;
+  ADuplicado: Boolean);
 var
   oGenerador: TGeneradorResguardoDeposito;
 begin
@@ -1056,7 +1062,8 @@ begin
       AOperacion,
       ANombreImpresora,
       ARutasPDF,
-      ASoloPDF);
+      ASoloPDF,
+      ADuplicado);
     try
       oGenerador.ImprimirCodigoBarras := AImprimirCodigoBarras;
       oGenerador.Ejecutar;

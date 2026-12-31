@@ -80,6 +80,7 @@ namespace ViraCash.Asistente
             conversacion = new Conversacion(cliente,
                 new HttpClientHandler {AllowAutoRedirect = false},
                 perfil);
+            if (integrado) ConfigurarTutorial();
             cliente.MostrarSolicitado += delegate {
                 ventana.Dispatcher.BeginInvoke((Action)Mostrar);
             };
@@ -393,6 +394,7 @@ namespace ViraCash.Asistente
                 if (salir || falloPuesto) return;
                 if (cliente.Aislado) icono.Text = "ViraCash · Segunda instancia";
                 listo = true;
+                ActivarSeguimiento();
                 actividad.Indicar("Listo para recibir una consulta");
                 Actualizar();
             }
@@ -724,6 +726,11 @@ namespace ViraCash.Asistente
         {
             string pregunta = entrada.Text.Trim();
             if (pregunta.Length == 0 || !listo || ocupado || cliente.Pausado || cliente.Detenido) return;
+            if (cliente.Integrado && ComandoTutorial(pregunta))
+            {
+                entrada.Clear();
+                return;
+            }
             var archivos = adjuntos.ToArray();
             if (Elemento<CheckBox>("FamiliasPdf").IsChecked==true)
             {
@@ -806,6 +813,8 @@ namespace ViraCash.Asistente
 
         public void Dispose()
         {
+            cerrandoGuia = true;
+            relojTutorial.Stop();
             icono.Visible = false;
             LiberarDictado("");
             CambiarLectura(false,null);

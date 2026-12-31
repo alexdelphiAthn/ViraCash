@@ -61,18 +61,108 @@
                   Data="M 11,4 Q 15,8 11,12 M 14,1 Q 21,8 14,15"/>
           </Grid>
         </Button>
-        <Image x:Name="Logo" Width="35" Height="35" Margin="0,0,12,0"/>
+        <ToggleButton x:Name="Chincheta" DockPanel.Dock="Right" VerticalAlignment="Center"
+                      Width="36" Height="32" Margin="5,0,0,0" Cursor="Hand"
+                      IsChecked="{Binding Topmost, RelativeSource={RelativeSource AncestorType={x:Type Window}}, Mode=TwoWay}">
+          <ToggleButton.Style>
+            <Style TargetType="ToggleButton">
+              <Setter Property="ToolTip" Value="Fijar el chat sobre las demás ventanas"/>
+              <Setter Property="AutomationProperties.Name" Value="Fijar el chat"/>
+              <Style.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                  <Setter Property="ToolTip" Value="Dejar de fijar el chat"/>
+                  <Setter Property="AutomationProperties.Name" Value="Dejar de fijar el chat"/>
+                </Trigger>
+              </Style.Triggers>
+            </Style>
+          </ToggleButton.Style>
+          <ToggleButton.Template>
+            <ControlTemplate TargetType="ToggleButton">
+              <Border x:Name="Marco" Background="#155247" BorderBrush="#427067"
+                      BorderThickness="1" CornerRadius="9">
+                <Grid x:Name="Aguja" Width="20" Height="20" RenderTransformOrigin="0.5,0.5">
+                  <Grid.RenderTransform>
+                    <RotateTransform Angle="42"/>
+                  </Grid.RenderTransform>
+                  <Path x:Name="Cabeza" Stroke="White" StrokeThickness="1.55"
+                        StrokeLineJoin="Round" Data="M 5,2 H 15 L 13.5,4 V 9 L 17,12.5 H 3 L 6.5,9 V 4 Z"/>
+                  <Path x:Name="Punta" Fill="White" Data="M 9,13 H 11 L 10,20 Z"/>
+                </Grid>
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                  <Setter TargetName="Marco" Property="Background" Value="#FFCA44"/>
+                  <Setter TargetName="Marco" Property="BorderBrush" Value="#FFCA44"/>
+                  <Setter TargetName="Aguja" Property="RenderTransform" Value="Identity"/>
+                  <Setter TargetName="Cabeza" Property="Stroke" Value="#073F35"/>
+                  <Setter TargetName="Cabeza" Property="Fill" Value="#073F35"/>
+                  <Setter TargetName="Punta" Property="Fill" Value="#073F35"/>
+                </Trigger>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="Marco" Property="BorderBrush" Value="White"/>
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter TargetName="Marco" Property="Opacity" Value=".75"/>
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </ToggleButton.Template>
+        </ToggleButton>
+        <Image x:Name="Logo" Width="35" Height="35" Margin="0,0,10,0"/>
         <StackPanel>
           <TextBlock Text="ViraCash" FontSize="18" Foreground="White" FontWeight="SemiBold"/>
           <TextBlock x:Name="Estado" Text="Conectando…" TextWrapping="Wrap" FontSize="12" Foreground="#C3E5D6"/>
         </StackPanel>
       </DockPanel>
     </Border>
+    <Grid Grid.Row="1">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+      </Grid.RowDefinitions>
+      <StackPanel x:Name="BarraTutorial" Visibility="Collapsed">
+        <DockPanel Margin="15,8,15,6">
+          <TextBlock Text="Tutorial" FontWeight="SemiBold" Foreground="#075944"
+                     VerticalAlignment="Center" Margin="0,0,9,0"/>
+          <ComboBox x:Name="ModoTutorial" SelectedIndex="0" Padding="7,3" FontSize="13"
+                    AutomationProperties.Name="Nivel del tutorial">
+            <ComboBoxItem Content="Desactivado"/>
+            <ComboBoxItem Content="Paso a paso"/>
+            <ComboBoxItem Content="Consejos"/>
+          </ComboBox>
+        </DockPanel>
+        <Border x:Name="PanelTutorial" Background="#E5F4ED" CornerRadius="10"
+                BorderBrush="#C1E2D3" BorderThickness="1" Padding="12,9"
+                Margin="12,0,12,4" Visibility="Collapsed">
+          <ScrollViewer x:Name="ScrollGuia" MaxHeight="198" VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="0,0,4,0">
+              <ComboBox x:Name="TemasTutorial" Visibility="Collapsed" FontSize="13"
+                        Padding="6,3" Margin="0,0,0,6" AutomationProperties.Name="Qué quieres aprender"/>
+              <TextBlock x:Name="TituloGuia" TextWrapping="Wrap" Foreground="#075944"
+                         FontSize="15" FontWeight="SemiBold"/>
+              <TextBlock x:Name="TextoGuia" TextWrapping="Wrap" Margin="0,3,0,0" FontSize="14"/>
+              <TextBlock x:Name="NotaGuia" TextWrapping="Wrap" Margin="0,5,0,0" FontSize="12" Foreground="#345D52"/>
+              <DockPanel x:Name="NavegarGuia" Margin="0,9,0,0">
+                <Button x:Name="AvanzarGuia" DockPanel.Dock="Right" Padding="10,4" FontSize="12"
+                        Content="Siguiente" Background="#086449" Foreground="White"/>
+                <Button x:Name="RetrocederGuia" DockPanel.Dock="Right" Margin="0,0,6,0"
+                        Content="Anterior" Padding="10,4" FontSize="12"/>
+                <Button x:Name="AlcanceGuia" Content="¿A quién afecta?" Visibility="Collapsed"
+                        DockPanel.Dock="Left" Padding="8,4" FontSize="12"/>
+                <TextBlock x:Name="PasoGuia" Foreground="#345D52" FontSize="12" VerticalAlignment="Center"/>
+              </DockPanel>
+            </StackPanel>
+          </ScrollViewer>
+        </Border>
+      </StackPanel>
     <ScrollViewer Grid.Row="1" x:Name="Historial" VerticalScrollBarVisibility="Auto"
                   HorizontalScrollBarVisibility="Disabled">
       <StackPanel Margin="17,15,17,5">
         <StackPanel x:Name="Bienvenida">
           <TextBlock FontSize="20" FontWeight="SemiBold" Text="¿En qué te ayudo?" Margin="0,0,0,5"/>
+          <TextBlock x:Name="PistaTutorial" TextWrapping="Wrap" Foreground="#345D52"
+                     Visibility="Collapsed" Text="Pulsa la chincheta junto al altavoz para mantener la guía a la vista. En Parámetros, selecciona el nombre de una opción para ver qué hace sin cambiarla."/>
           <TextBlock x:Name="Pista" TextWrapping="Wrap" Foreground="#48645D" Margin="0,0,0,13"/>
           <StackPanel x:Name="Ejemplos"/>
         </StackPanel>
@@ -82,6 +172,7 @@
         <TextBlock x:Name="Espera" Foreground="#216653" TextWrapping="Wrap" Margin="0,5,0,7"/>
       </StackPanel>
     </ScrollViewer>
+    </Grid>
     <Border x:Name="Revision" Grid.Row="1" Background="#F4F7F6"
             Padding="15,12" Visibility="Collapsed">
       <DockPanel>

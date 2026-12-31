@@ -203,7 +203,7 @@ begin
         AOperacion.Almacen,
         AOperacion.Caja,
         AOperacion.NumeroOperacion,
-        ANombreImpresora);
+        ANombreImpresora, nil, False, False, True);
     if bOperacionCaja then
       ImprimirTicketOperacionCaja(
         AEntorno.Preview,

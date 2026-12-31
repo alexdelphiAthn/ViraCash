@@ -377,7 +377,7 @@ uses
   inLibPrecioLineaVenta,
   System.Variants,
   inLibRegistroLogNulo, inLibMsgFacturas, inLibCajaVentaOperacion,
-  inLibMsgCaja,
+  inLibMsgCaja, inLibMsgVentas,
   inLibRedondeo, inLibErroresBBDD;
 
 procedure PostearSiPendiente(ADataSet: TDataSet);
@@ -478,9 +478,17 @@ begin
       else if SameText(ACampo, fcant) then
         oLinea.Cant := nValor
       else if SameText(ACampo, fpordto) then
-        oLinea.PorDto := nValor
+      begin
+        if (nValor < 0) or (nValor > 100) then
+          raise EValidacionBBDD.Create(SErrorPorcentajeDescuentoVenta);
+        oLinea.PorDto := nValor;
+      end
       else if SameText(ACampo, fdto) then
-        oLinea.Dto := nValor
+      begin
+        if (nValor < 0) or (nValor > oLinea.PrecioSal) then
+          raise EValidacionBBDD.Create(SErrorImporteDescuentoVenta);
+        oLinea.Dto := nValor;
+      end
       else if SameText(ACampo, fpresiva) then
         oLinea.PreSiva := nValor
       else if SameText(ACampo, fpreciva) then
@@ -573,7 +581,7 @@ begin
     _sMensajeError := SErrorPorcentajeIvaFueraRango;
     raise EValidacionBBDD.Create(_sMensajeError);
   end;
-  if (_dPreSiva < 0) or (_dPreCiva < 0) then
+  if (_dPrecioSal < 0) or (_dPreSiva < 0) or (_dPreCiva < 0) then
   begin
     _sMensajeError := SErrorPrecioFacturaNegativo;
     raise EValidacionBBDD.Create(_sMensajeError);

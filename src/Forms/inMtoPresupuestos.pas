@@ -248,11 +248,8 @@ type
     FColsModoConstruido: Boolean;
     FContextoVentas: TContextoAlbaranesVentasPantalla;
     FLectorDocumento: TLectorDocumento;
-    FConfirmacionDatos: TConfirmarMensajeDatosEvent;
     // Codigo fuera de catalogo recien aceptado que falta confirmar.
     FLineaLibrePendiente: string;
-    function ConfirmarDatosPresupuesto(Sender: TObject;
-      const AMensaje: string): Boolean;
     procedure ConfigurarLectorDocumento;
     procedure ConfigurarTrazabilidadVenta;
     procedure SalirEdicionModoEntrada(Sender: TObject);
@@ -1045,7 +1042,6 @@ var
   ColCant, ColTipo, ColLinea, ColLote, ColCad: TcxGridDBColumn;
   ColPrecioSinIva, ColPrecioConIva, ColTotal: TcxGridDBColumn;
   ColImpIncl, ColDescuento: TcxGridDBColumn;
-  PropiedadesDescuento: TcxSpinEditProperties;
   bHayTrazables: Boolean;
   ds: TDataSet;
   Bm: TBookmark;
@@ -1079,13 +1075,7 @@ begin
   PropiedadesCheck.ValueUnchecked := 'N';
   ColDescuento := Col(SCaptionDescuentoLineaPresupuesto,
     'PORCENTAJE_DTO_PRELIN', 75, True);
-  ColDescuento.PropertiesClass := TcxSpinEditProperties;
-  PropiedadesDescuento := TcxSpinEditProperties(ColDescuento.Properties);
-  PropiedadesDescuento.ValueType := vtFloat;
-  PropiedadesDescuento.MinValue := 0;
-  PropiedadesDescuento.MaxValue := 100;
-  PropiedadesDescuento.DisplayFormat := '0.00 %';
-  PropiedadesDescuento.EditFormat := '0.00';
+  VincularPorcentajeDescuentoVenta(ColDescuento);
   ColTotal := Col(SCaptionTotalPresupuesto, 'TOTAL_PRELIN', 95, False);
   Col(SCaptionAlmacenPresupuesto, 'CODIGO_ALMACEN_PRELIN', 75, True);
   ColLote := Col(SCaptionLotePresupuesto, 'LOTE_PRELIN', 80, True);
@@ -1206,15 +1196,6 @@ begin
   NumerarPestanasAtajo(pcAlbaran);
 end;
 
-function TfrmMtoPresupuestos.ConfirmarDatosPresupuesto(Sender: TObject;
-  const AMensaje: string): Boolean;
-begin
-  if dmmPresupuestos.ConfirmandoPrecio then
-    Result := ConfirmarConLector_fza(AMensaje, SReleerTrasPrecioPresupuesto)
-  else
-    Result := FConfirmacionDatos(Sender, AMensaje);
-end;
-
 procedure TfrmMtoPresupuestos.CrearTablaPrincipal;
 begin
   InicializarDocumento(
@@ -1223,11 +1204,6 @@ begin
   inherited;
   dmmPresupuestos := TdmPresupuestos(AsegurarDataModuleDocumento(
     Self, tdmDataModule, TdmPresupuestos));
-  if Assigned(dmmPresupuestos.OnConfirmarMensaje) then
-  begin
-    FConfirmacionDatos := dmmPresupuestos.OnConfirmarMensaje;
-    dmmPresupuestos.OnConfirmarMensaje := ConfirmarDatosPresupuesto;
-  end;
   CrearContextoVentasPantalla(
     dmmPresupuestos.unqryTablaG.Connection,
     ParametrosCaja,

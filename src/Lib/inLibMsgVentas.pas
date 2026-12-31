@@ -141,7 +141,9 @@ resourcestring
   SCaptionAnyadirRemesaPago = 'Añadir a una remesa de pago existente';
   SCaptionRemesaPagoExistente = 'Remesa de pago existente';
   SErrorPorcentajeDescuentoVenta =
-    'El descuento debe estar entre 0 y 100.';
+    'El descuento debe estar entre 0 y 100 %.';
+  SErrorImporteDescuentoVenta =
+    'El descuento debe estar entre cero y el precio de salida.';
   SErrorAgruparDescuentosVenta =
     'Los documentos tienen descuentos distintos. ' +
     'Genere documentos separados para conservar sus descuentos.';

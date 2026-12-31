@@ -35,6 +35,8 @@ type
   end;
 
 function FiltroChatIA(AOwner: TComponent): TFiltroChatIA;
+function PrepararTutorialIA(ARaiz: TMenuItem; APermite: TPermiteMenuIa;
+  AForm: TForm; ADatos: TJSONObject): string;
 
 function TextoPaginaIA(APagina: TfrxReportPage): string;
 function EsMenuInformeIA(AItem: TMenuItem): Boolean;
@@ -69,7 +71,7 @@ uses
   Winapi.Windows, Winapi.Messages, Vcl.Dialogs, inLibPuestoIA,
   System.StrUtils, System.Variants, cxFilter,
   cxGridDBTableView,
-  cxGrid, cxGridTableView, cxGridCustomTableView, inMtoGen,
+  cxGrid, cxGridTableView, cxGridCustomTableView, inMtoGen, JvInspector,
   System.UITypes, System.RegularExpressions, Vcl.Controls, Vcl.StdCtrls,
   Vcl.Buttons, cxTextEdit, cxButtons, cxDBEdit, frxPreview, frxDesgn,
   System.Generics.Collections, System.Generics.Defaults, System.Math,
@@ -423,6 +425,132 @@ begin
     MatchText(AForm.ClassName, ['TfrmModalListadoVentas',
       'TInformesPersonalizadosTickets', 'TSelectorInformeTicket',
       'TfrmMtoModalGenImpEle']));
+end;
+
+function PrepararTutorialIA(ARaiz: TMenuItem; APermite: TPermiteMenuIa;
+  AForm: TForm; ADatos: TJSONObject): string;
+var
+  Rutas, Acciones: TJSONObject;
+  Estado: string;
+
+  procedure AgregarRutas(Padre: TMenuItem; const Prefijo: string);
+  var
+    I: Integer;
+    Item: TMenuItem;
+    Ruta: string;
+  begin
+    for I := 0 to Padre.Count - 1 do
+    begin
+      Item := Padre.Items[I];
+      if Item.Visible and Item.Enabled then
+      begin
+        Ruta := Prefijo + Trim(StripHotkey(Item.Caption));
+        if Item.Count > 0 then
+          AgregarRutas(Item, Ruta + ' → ')
+        else if MatchStr(Item.Name, ['mnuArticulos', 'mnuClientes',
+          'mnuProveedores', 'mnuInventarios', 'mnuConsultaStocks',
+          'Pedidos1', 'Albaranes1', 'Sesiones1', 'mnuPedidosVenta',
+          'mnuAlbaranesVenta', 'mnuMenuCaja', 'mnuCajaOperacionesHist',
+          'mnuMovVentasArt', 'mnuTarifasEspecialesRebajas',
+          'mnuSesionesCambioTarifa', 'mnuParmetrosdeEntorno',
+          'mnuCajaParam']) and APermite(Item, False) then
+          Rutas.AddPair(Item.Name, Ruta);
+      end;
+    end;
+  end;
+
+  procedure Parametros;
+  var
+    Componente: TComponent;
+    Inspector: TJvInspector;
+    Item: TJvCustomInspectorItem;
+  begin
+    Estado := 'parametros';
+    Componente := AForm.FindComponent('JvInspector1');
+    if Componente is TJvInspector then
+    begin
+      Inspector := TJvInspector(Componente);
+      Item := Inspector.Selected;
+      if Inspector.Showing and Assigned(Item) and
+        not (Item is TJvInspectorCustomCategoryItem) and
+        (StartsText('app', Item.Name) or StartsText('vger', Item.Name)) then
+      begin
+        ADatos.AddPair('parametro', Item.Name);
+        if Inspector.ReadOnly or Item.ReadOnly or not Inspector.Enabled then
+          Acciones.AddPair('lectura', '1');
+      end;
+    end;
+  end;
+
+  procedure Mantenimiento(M: TfrmMtoGen);
+  begin
+    Estado := 'consulta';
+    if M.dsTablaG.State in [dsInsert, dsEdit] then
+    begin
+      if M.dsTablaG.State = dsInsert then
+        Estado := 'alta'
+      else
+        Estado := 'edicion';
+      if M.actGrabarRegistro.Enabled and M.actGrabarRegistro.Visible then
+        Acciones.AddPair('guardar',
+          ShortCutToText(M.actGrabarRegistro.ShortCut));
+      if M.btnCancelar.Showing and M.btnCancelar.Enabled then
+        Acciones.AddPair('cancelar', 'Cancelar');
+    end
+    else if M.dsTablaG.State = dsBrowse then
+    begin
+      if M.pcPantalla.ActivePage = M.tsLista then
+        Estado := 'lista'
+      else if M.pcPantalla.ActivePage = M.tsFicha then
+        Estado := 'ficha';
+      if M.tsLista.TabVisible and M.tsLista.Enabled then
+        Acciones.AddPair('lista', 'Lista');
+      if M.tsFicha.TabVisible and M.tsFicha.Enabled then
+        Acciones.AddPair('ficha', 'Ficha');
+      if M.edtBusqGlobal.Showing and M.edtBusqGlobal.Enabled then
+        Acciones.AddPair('buscar', 'Texto a buscar');
+      if M.actInsertarRegistro.Enabled and M.actInsertarRegistro.Visible then
+        Acciones.AddPair('alta',
+          ShortCutToText(M.actInsertarRegistro.ShortCut));
+      if M.actEditarRegistro.Enabled and M.actEditarRegistro.Visible then
+        Acciones.AddPair('editar',
+          ShortCutToText(M.actEditarRegistro.ShortCut));
+    end;
+  end;
+
+begin
+  // Sólo metadatos de interfaz. No leer títulos, campos ni filas.
+  Rutas := TJSONObject.Create;
+  ADatos.AddPair('rutas', Rutas);
+  Acciones := TJSONObject.Create;
+  ADatos.AddPair('acciones', Acciones);
+  Estado := 'inicio';
+  if Assigned(AForm) then
+  begin
+    ADatos.AddPair('clase', AForm.ClassName);
+    Estado := 'ventana';
+    if MatchStr(AForm.ClassName, ['TfrmMtoAppParam', 'TfrmMtoCajaParam']) then
+      Parametros
+    else if AForm.ClassName = 'TfrmAjustesIA' then
+    begin
+      Estado := 'parametros';
+      if Assigned(AForm.ActiveControl) then
+        ADatos.AddPair('parametro', AForm.ActiveControl.Name);
+    end
+    else if AForm is TfrmMtoGen then
+      Mantenimiento(TfrmMtoGen(AForm))
+    else if AForm is TfrmPrint then
+      Estado := 'informe'
+    else if EsVentanaInformeIA(AForm) then
+      Estado := 'vista'
+    else if Application.ModalLevel > 0 then
+      Estado := 'dialogo';
+  end;
+  if (Application.ModalLevel = 0) and
+    not MatchStr(Estado, ['alta', 'edicion']) then
+    AgregarRutas(ARaiz, '');
+  ADatos.AddPair('estado', Estado);
+  Result := 'OK';
 end;
 
 function NormalizarIA(const S: string): string;

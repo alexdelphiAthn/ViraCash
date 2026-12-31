@@ -440,7 +440,7 @@ implementation
 uses
   inMtoDisenadorPaginas,
   UniDataModeloMantenimiento,
-  inLibMensajesVcl, inLibErroresBBDD,
+  inLibMensajesVcl, inLibErroresBBDD, inLibMsgPresupuestos,
   inLibEnterComoTabDesplegables,
   inLibData,
      inLibConexionesIntf,
@@ -1511,13 +1511,18 @@ function TfrmMtoGen.ConfirmarMensajeDesdeDM(Sender: TObject;
 var
   oBoton: TMsgDlgBtn;
 begin
-  oBoton := mbYes;
-  if (Assigned(FGuardianBorrado) and
-      FGuardianBorrado.ConfirmandoBorrado) or
-     ((Sender is TdmBase) and TdmBase(Sender).ConfirmandoBorrado) then
-    oBoton := mbNo;
-  Result := MessageDlg_fza(
-    AMensaje, mtConfirmation, [mbYes, mbNo], 0, oBoton) = mrYes;
+  if (Sender is TdmBase) and TdmBase(Sender).ConfirmandoPrecio then
+    Result := ConfirmarConLector_fza(AMensaje, SReleerTrasPrecioPresupuesto)
+  else
+  begin
+    oBoton := mbYes;
+    if (Assigned(FGuardianBorrado) and
+        FGuardianBorrado.ConfirmandoBorrado) or
+       ((Sender is TdmBase) and TdmBase(Sender).ConfirmandoBorrado) then
+      oBoton := mbNo;
+    Result := MessageDlg_fza(
+      AMensaje, mtConfirmation, [mbYes, mbNo], 0, oBoton) = mrYes;
+  end;
 end;
 
 procedure TfrmMtoGen.CrearTablaPrincipal;

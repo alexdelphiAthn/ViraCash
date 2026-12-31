@@ -1,5 +1,50 @@
 # Piloto de escritorio de ViraCash
 
+## Aprender a usar ViraCash
+
+En **Ayuda → Modo tutorial de la IA** se abre el chat con la guía
+activada. Si el chat ya está abierto, elige el nivel en **Tutorial**.
+
+- **Paso a paso** explica qué hacer, con **Anterior** y **Siguiente**.
+- **Consejos** ofrece una pista breve al cambiar de pantalla.
+- **Desactivado** cierra la guía. El chat sigue disponible.
+
+Pulsa la **chincheta** junto al altavoz para mantener el chat sobre las
+demás ventanas. Se pone amarilla cuando está fijado. Vuelve a pulsarla
+para soltarlo. Funciona incluso con el tutorial desactivado.
+
+En el menú principal
+elige una tarea del desplegable para ver su ruta. Abre esa pantalla en
+tu ViraCash y el tutorial se actualizará. La guía no pulsa botones
+por ti. En un alta o una edición, comprueba los datos antes de guardar.
+
+### Probar la guía de parámetros sin cambiar nada
+
+1. Abre **Otros → Parámetros del entorno** y busca «stock».
+2. Pulsa el nombre de la opción que oculta las líneas a cero.
+   Verás qué efecto tiene en la consulta. Pulsa **Ver ejemplo** y
+   **¿A quién afecta?** para entender la prioridad de los ajustes.
+3. En los parámetros de caja, compara buscar solo artículos con stock,
+   mostrar un aviso y permitir vender solo con existencias. Son tres
+   opciones distintas. También puedes escribir «dame un ejemplo».
+4. Para salir de la prueba, cierra la pantalla sin modificar valores.
+
+Antes de guardar un cambio real revisa **Guardar cambios solo para**.
+Si una persona tiene un valor propio, prevalece sobre el de su grupo.
+Después se aplica el de Todos y finalmente el inicial. Algunos ajustes
+son de toda la instalación. Una opción de solo lectura no se puede editar
+en el ámbito actual.
+
+La explicación local utiliza el identificador de la fila seleccionada.
+No lee el contenido de la casilla ni hace una consulta a Internet al
+cambiar de fila. Si escribes una pregunta al proveedor de IA, puede
+recibir la explicación del catálogo como contexto. Nunca pegues claves
+en el chat. La selección de nivel se guarda por perfil en este equipo.
+
+También puedes escribir `/tutorial`, `/tutorial consejos` o
+`/tutorial off`. El asistente integrado debe estar habilitado.
+La guía por sí sola no requiere una clave de un proveedor.
+
 ## Comparar inviernos o veranos
 
 Prueba «Quiero comparar el otoño invierno 2026 con el otoño invierno 2025».

@@ -294,6 +294,7 @@ type
     Acercade1: TMenuItem;
     mnuManualWeb: TMenuItem;
     mnuVerAsistenteAI: TMenuItem;
+    mnuTutorialIA: TMenuItem;
     mnuVerActividadIA: TMenuItem;
     mnuErroresEnvios: TMenuItem;
     mnuComprobarActualizaciones: TMenuItem;
@@ -2820,13 +2821,23 @@ begin
   if not (FSesionBloqueada or FCierreEnCurso or Application.Terminated
     or ContextoSesion.CerrandoAplicacion) and
     ((FAmbitoIA = '') or (FAmbitoIA = AmbitoAsistente)) and
-    UsuarioSesionVigente(Permisos) then
+    // El tutorial sólo refleja opciones de la sesión en pantalla.
+    // Evita consultar la base en cada sondeo de la interfaz.
+    (((AOrden = 'tutorial_local') and Assigned(Permisos) and
+      Permisos.Disponible) or ((AOrden <> 'tutorial_local') and
+      UsuarioSesionVigente(Permisos))) then
   begin
     if Application.ModalLevel > 0 then
       Ventana := Screen.ActiveForm
     else
       Ventana := FormManager.FormActivo;
-    if AOrden = 'consultar_catalogo' then
+    if (AOrden = 'tutorial_local') and not EsPuestoIA then
+    begin
+      if PuedeAbrirMenu(mnuVerAsistenteAI, False) then
+        Result := PrepararTutorialIA(jvMnMenuPrin.Items, PermitirMenuIA,
+          Ventana, AArgs);
+    end
+    else if AOrden = 'consultar_catalogo' then
       Result := ResumenArticulos(False)
     else if AOrden = 'criterios_informe' then
       Result := ConsultarCriteriosInforme
@@ -3330,7 +3341,7 @@ function TfrmMtoPrincipal.PermitirMenuIA(AItem: TMenuItem;
 begin
   // Los informes del menú se abren también cuando usan un diálogo
   // propio en vez del registro de mantenimientos.
-  Result := (AItem <> mnuVerAsistenteAI) and
+  Result := (AItem <> mnuVerAsistenteAI) and (AItem <> mnuTutorialIA) and
     (AItem <> mnuVerActividadIA) and (not EsPuestoIA or
     EsMenuInformeIA(AItem) or (AItem = mnuCrearArtculosyunpedidoounalbarn) or
     (AItem = mnuConsultaStocks) or (AItem = mnuArticulosSimilares) or
@@ -3347,6 +3358,10 @@ begin
     (AItem <> mnuPermisos) and (AItem <> mnuPermisosTabla) and
     (AItem <> mnuCajaParam))) and
     PuedeAbrirMenu(AItem, AVigencia);
+  if Result and (AItem = mnuParmetrosdeEntorno) then
+    Result := PuedeAbrirParametrosAplicacion(Permisos);
+  if Result and (AItem = mnuCajaParam) then
+    Result := mnuMenuCaja.Visible;
 end;
 
 procedure TfrmMtoPrincipal.ConfigurarIA(Sender: TObject);
@@ -5650,10 +5665,11 @@ end;
 
 procedure TfrmMtoPrincipal.mnuVerAsistenteAIClick(Sender: TObject);
 var
-  Actividad: Boolean;
+  Actividad, Tutorial: Boolean;
 begin
   inherited;
   Actividad := Sender = mnuVerActividadIA;
+  Tutorial := Sender = mnuTutorialIA;
   if (Sender is TMenuItem) and not (EsPuestoIA or FSesionBloqueada or
     FCierreEnCurso or Application.Terminated) and
     PuedeAbrirMenu(TMenuItem(Sender)) then
@@ -5661,14 +5677,16 @@ begin
     if not ModoIAActivo(PerfilAsistente) then
       ShowMessage_fza('Activa el modo IA en Otros > ' +
         'Parámetros del entorno > Asistente IA.')
-    else if not Assigned(FAsistente) or not FAsistente.Mostrar(Actividad) then
+    else if not Assigned(FAsistente) or
+      not FAsistente.Mostrar(Actividad, Tutorial) then
     begin
       if not FileExists(ExtractFilePath(ParamStr(0)) + 'ViraCashIA.exe') then
         ShowMessage_fza('Falta ViraCashIA.exe en la carpeta de ViraCash.')
       else
       begin
         IniciarAsistente('', '', True);
-        if Assigned(FAsistente) and not FAsistente.Mostrar(Actividad) then
+        if Assigned(FAsistente) and
+          not FAsistente.Mostrar(Actividad, Tutorial) then
           ShowMessage_fza('No se pudo abrir la ventana del asistente.');
       end;
     end;

@@ -1056,6 +1056,7 @@ begin
       'CANCELADO') then
     FieldByName('CANTIDAD_A_RECIBIR_PEDCLIN').AsFloat := 0;
   ValidarRecepcionLinea;
+  ValidarPreciosCompra(DataSet, 'PEDCLIN');
   AsignarNumeroLineaPedidoCompra(DataSet);
   // Acepta articulo, SKU, codigo de barras o referencia de proveedor.
   NormalizarArticuloSkuEnDataSet(ConexionEscritura,

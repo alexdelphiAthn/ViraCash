@@ -87,7 +87,6 @@ type
   private
     FOperacion: TDataSet;
     FCalculandoTotales: Boolean;
-    FConfirmandoPrecio: Boolean;
     FAplicandoDescuento: Boolean;
     FGuardandoPresupuesto: Boolean;
     FLotesLineas: TLotesLineasDocumento;
@@ -113,7 +112,6 @@ type
     procedure ValidarClienteConversion(ADestino: TDestinoPresupuesto);
     procedure ProponerSerieEmpresa(const AEmpresa: string);
   public
-    property ConfirmandoPrecio: Boolean read FConfirmandoPrecio;
   end;
 
 procedure ProponerFormaPagoPresupuesto(ACliente, APresupuesto: TDataSet);
@@ -294,7 +292,7 @@ end;
 
 procedure TdmPresupuestos.unqryTablaGBeforePost(DataSet: TDataSet);
 begin
-  if FConfirmandoPrecio then
+  if ConfirmandoPrecio then
     Abort;
   if not FGuardandoPresupuesto and unqryAlbaranesLineas.Active and
      unqryAlbaranesLineas.UpdatesPending then
@@ -626,7 +624,7 @@ var
     Result := unqryAlbaranesLineas.FindField(ANombre);
   end;
 begin
-  if FConfirmandoPrecio then
+  if ConfirmandoPrecio then
     Abort;
   inherited;
   if not RellenandoAtributos then
@@ -637,29 +635,7 @@ begin
   if LineaAlbaranVacia(DataSet) or
      (Trim(FieldByName('DESCRIPCION_ARTICULO_PRELIN').AsString) = '') then
     raise EValidacionBBDD.Create(SErrorLineaPresupuestoSinArticulo);
-  if (FieldByName('CANTIDAD_PRELIN').AsFloat <> 0) and
-     (FieldByName('PRECIO_VENTA_SIVA_ARTICULO_PRELIN').AsCurrency = 0) and
-     (FieldByName('PRECIO_VENTA_CIVA_ARTICULO_PRELIN').AsCurrency = 0) and
-     ((Trim(FieldByName('CODIGO_TAR_PRELIN').AsString) <> '') or
-      (Trim(unqryTablaG.FieldByName(
-        'TARIFA_ARTICULO_CLIENTE_PRE').AsString) <> '')) then
-  begin
-    // El diálogo procesa mensajes de foco que pueden volver a llamar a Post.
-    FConfirmandoPrecio := True;
-    try
-      if not SolicitarConfirmacion(Format(SPresupuestoSinPrecio,
-        [FieldByName('DESCRIPCION_ARTICULO_PRELIN').AsString])) then
-      begin
-        // Retirar el alta o restaurar la línea que se estaba editando.
-        DataSet.Cancel;
-        raise EPrecioNoConfirmado.Create('');
-      end;
-      if not (DataSet.State in dsEditModes) then
-        Abort;
-    finally
-      FConfirmandoPrecio := False;
-    end;
-  end;
+  ValidarPreciosVenta(DataSet, 'PRELIN');
   AsignarNumeroLineaAlbaran(DataSet);
   SincronizarAlmacenLinea(DataSet);
   NormalizarArticuloSkuEnDataSet(ConexionEscritura,

@@ -1840,8 +1840,7 @@ begin
     TThread.ForceQueue(nil, CancelarLineaVaciaDiferida);
     Abort;
   end;
-  if FieldByName('PRECIO_COMPRA_SIVA_ARTICULO_FACCLIN').AsFloat < 0 then
-    raise EValidacionBBDD.Create(SErrorPrecioNegativoFacturaCompra);
+  ValidarPreciosCompra(DataSet, 'FACCLIN');
   AsignarNumeroLineaFacturaCompra(DataSet);
   // Acepta articulo, SKU, codigo de barras o referencia de proveedor.
   NormalizarArticuloSkuEnDataSet(ConexionEscritura,

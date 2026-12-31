@@ -94,6 +94,11 @@ namespace ViraCash.Asistente
 
         public string Identificador { get { return PuedeGuardar ? Id(referencia).Substring(0,8) : ""; } }
 
+        internal string ArchivoTutorial
+        {
+            get { return PuedeGuardar ? Path.ChangeExtension(Archivo(referencia), ".tutorial") : null; }
+        }
+
         internal static string Archivo(string perfil)
         {
             string carpeta = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);

@@ -1019,6 +1019,10 @@
         Caption = 'Ver asistente AI'
         OnClick = mnuVerAsistenteAIClick
       end
+      object mnuTutorialIA: TMenuItem
+        Caption = 'Modo tutorial de la IA'
+        OnClick = mnuVerAsistenteAIClick
+      end
       object mnuVerActividadIA: TMenuItem
         Caption = 'Ver actividad de la IA'
         OnClick = mnuVerAsistenteAIClick

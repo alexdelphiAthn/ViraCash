@@ -76,6 +76,7 @@ uses
 
 const
   WM_REVISAR_ENTER_AS_TAB_FACTURA = WM_APP + 256;
+  WM_REANUDAR_TRAS_PRECIO_FACTURA = WM_APP + 257;
 
 type
   TDependenciasPresentacionFacturas = record
@@ -644,6 +645,9 @@ type
     procedure SalirEdicionModoEntrada(Sender: TObject);
     procedure WMRevisarEnterAsTabFactura(var Msg: TMessage);
       message WM_REVISAR_ENTER_AS_TAB_FACTURA;
+    procedure LineaFacturaCancelada(DataSet: TDataSet);
+    procedure WMReanudarTrasPrecioFactura(var Msg: TMessage);
+      message WM_REANUDAR_TRAS_PRECIO_FACTURA;
     procedure ActualizarPropuestaOperacionFiscal;
     procedure RefrescarEfectosVisibles;
     procedure ActualizarDesgloseRecargo;
@@ -1261,6 +1265,8 @@ begin
     AFormulario.sbNuevaFacturaClick;
   AFormulario.dmmFacturas.OnSeriesCambiadas :=
     AFormulario.FPresentadorCabecera.SeriesCambiadas;
+  AFormulario.dmmFacturas.unqryLinFac.AfterCancel :=
+    AFormulario.LineaFacturaCancelada;
   AFormulario.dmmFacturas.OnLinFacEstado :=
     AFormulario.FPresentadorLineas.AplicarEdicionPrecios;
 end;
@@ -1590,6 +1596,8 @@ begin
 end;
 destructor TfrmMtoFacturasBase.Destroy;
 begin
+  if Assigned(dmmFacturas) then
+    dmmFacturas.unqryLinFac.AfterCancel := nil;
   if Assigned(FPresentadorLineas) and Assigned(tvLineasFactura) then
     tvLineasFactura.OnFocusedItemChanged := nil;
   FreeAndNil(FVentanaReferencias);
@@ -1743,6 +1751,38 @@ begin
     ConfirmarLineaDocumento(tvLineasFactura,
       dmmFacturas.ValidarDescarteLineaSinArticulo);
     AnadirLineaDocumento(dmmFacturas.unqryLinFac, FModoEntrada);
+  end;
+end;
+
+procedure TfrmMtoFacturasBase.LineaFacturaCancelada(DataSet: TDataSet);
+begin
+  // El cálculo de totales puede cancelar el alta durante la validación
+  // del artículo, con los controles suspendidos. Esperar a que termine.
+  if dmmFacturas.ConfirmandoPrecio and HandleAllocated and
+     not (csDestroying in ComponentState) then
+    PostMessage(Handle, WM_REANUDAR_TRAS_PRECIO_FACTURA, 0, 0);
+end;
+
+procedure TfrmMtoFacturasBase.WMReanudarTrasPrecioFactura(var Msg: TMessage);
+var
+  Editor: TcxGridEditingController;
+  ConFoco: Boolean;
+begin
+  // El lector puede haber preparado ya su propia línea.
+  if not (csDestroying in ComponentState) and Assigned(dmmFacturas) and
+     (pcPantalla.ActivePage = tsFicha) and
+     (pcDetail.ActivePage = tsLineasFactura) and
+     (dmmFacturas.unqryLinFac.State = dsBrowse) then
+  begin
+    // En una pestaña el formulario activo es el principal.
+    ConFoco := Assigned(Screen.ActiveControl) and
+      ContainsControl(Screen.ActiveControl);
+    // Nunca volcar el texto rechazado sobre la fila que recuperó el foco.
+    Editor := tvLineasFactura.Controller.EditingController;
+    if Editor.IsEditing then
+      Editor.HideEdit(False);
+    if ConFoco then
+      ReanudarLecturaDocumento(tvLineasFactura, FModoEntrada);
   end;
 end;
 
