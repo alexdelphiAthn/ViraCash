@@ -91,6 +91,9 @@ type
     LoteAntesDeResolver: Boolean;
     // Deja el editor abierto en la linea en blanco.
     MostrarEditor: TAccionLectorDocumento;
+    // Si la pantalla mantiene una fila de espera propia, puede situar
+    // el lector en ella al confirmar una cantidad con Intro.
+    TrasCantidad: TAccionLectorDocumento;
     // Sustituye a AsegurarLineaNuevaDocumento cuando el documento tiene su
     // propia forma de dejar una linea en blanco (traspasos). Opcional.
     PrepararLinea: TAccionLectorDocumento;
@@ -110,9 +113,13 @@ type
     FOnKeyPressPrevio: TKeyPressEvent;
     FOnShortCutPrevio: TShortCutEvent;
     FProcesando: Boolean;
+    FAsignandoSinLote: Boolean;
     FLecturaEspecial: TFunc<string, Boolean>;
     FTrazabilidad: TTrazabilidadLectorDocumento;
     FCodigoFila: string;
+    // Cantidad que se estaba tecleando al empezar la ráfaga.
+    FCantidadTecleada: Boolean;
+    FTextoCantidad: string;
     FInstanteFila: Cardinal;
     procedure MensajeRejilla(var Msg: TMsg; var Handled: Boolean);
     procedure CapturarCodigoFila(const Msg: TMsg; var Handled: Boolean);
@@ -130,6 +137,7 @@ type
     procedure Avisar(const AMensaje: string);
     procedure RegistrarAviso(const ATexto: string);
     procedure PrepararLinea;
+    procedure PrepararPrimeraLineaLectura;
     procedure ReanudarLectura;
     procedure DescartarLecturaSinStock;
     procedure ResolverSinLote(const ACodigo: string; ACompleto: Boolean);
@@ -151,6 +159,7 @@ type
     procedure ProcesarLectura(const ACodigo: string);
     procedure PrepararLecturaTrasLote;
     property Procesando: Boolean read FProcesando;
+    property AsignandoSinLote: Boolean read FAsignandoSinLote;
     property LecturaEspecial: TFunc<string, Boolean>
       read FLecturaEspecial write FLecturaEspecial;
     // F-LOTEC-012: activa la asignacion de lote al leer.
@@ -465,6 +474,65 @@ begin
     CapturarCodigoFila(Msg, Handled);
 end;
 
+function EnCantidadDocumento(AVista: TcxGridDBTableView): Boolean;
+var
+  Campo: string;
+begin
+  Result := False;
+  if AVista.Controller.FocusedColumn is TcxGridDBColumn then
+  begin
+    Campo := TcxGridDBColumn(AVista.Controller.FocusedColumn).
+      DataBinding.FieldName;
+    Result := SameText(Campo, 'CANTIDAD') or
+      SameText(Campo, 'CANTIDAD_FISICA_INVLIN') or
+      (Campo.StartsWith('CANTIDAD_', True) and
+       (Campo.LastIndexOf('_') = Length('CANTIDAD')));
+  end;
+end;
+
+// Texto que el usuario había tecleado en «Cantidad» antes de la lectura.
+procedure TLectorDocumento.RecordarCantidad(AVista: TcxGridDBTableView);
+var
+  Edicion: TcxGridEditingController;
+begin
+  Edicion := AVista.Controller.EditingController;
+  FCantidadTecleada := Edicion.IsEditing and
+    (Edicion.Edit is TcxCustomTextEdit) and Edicion.Edit.ModifiedAfterEnter;
+  FTextoCantidad := '';
+  if FCantidadTecleada then
+    FTextoCantidad := TcxCustomTextEdit(Edicion.Edit).Text;
+end;
+
+// FZ-ISSUE-3064. Con «Cantidad» abierta el código entraba como cantidad y
+// el aviso hablaba de decimales. La celda recupera su valor y el código se
+// trata como una lectura. Lo que no es un artículo ni tiene el largo de un
+// código de barras se valida como la cantidad que es.
+function TLectorDocumento.LeerCodigoEnCantidad(AVista: TcxGridDBTableView;
+  const ACodigo: string): Boolean;
+const
+  LARGO_CODIGO_BARRAS = 8;
+var
+  Edicion: TcxGridEditingController;
+  Resolucion: TArtResolucionEntrada;
+begin
+  Resolucion := FContexto.Validador().Resolver(ACodigo);
+  Result := Resolucion.Encontrado or (Length(ACodigo) >= LARGO_CODIGO_BARRAS);
+  if Result then
+  begin
+    Edicion := AVista.Controller.EditingController;
+    if FCantidadTecleada and (Edicion.Edit is TcxCustomTextEdit) then
+    begin
+      TcxCustomTextEdit(Edicion.Edit).Text := FTextoCantidad;
+      Edicion.Edit.ModifiedAfterEnter := True;
+      Edicion.HideEdit(True);
+    end
+    else
+      Edicion.HideEdit(False);
+    if not Edicion.IsEditing then
+      ProcesarCodigo(ACodigo, Resolucion);
+  end;
+end;
+
 // Capturar la ráfaga antes de que Intro valide la celda. En una línea
 // resuelta el editor puede ser de solo lectura y perder el código. En
 // una nueva hay que separar el código desconocido de la lectura siguiente.
@@ -474,6 +542,7 @@ var
   Vista: TcxGridDBTableView;
   Lineas: TDataSet;
   Codigo: string;
+  EnCantidad: Boolean;
 begin
   if Handled or FProcesando or FLector.LeyendoTrama or
      (csDestroying in FContexto.Formulario.ComponentState) or
@@ -485,17 +554,55 @@ begin
   begin
     Vista := TcxGridDBTableView(TcxGrid(FContexto.Rejilla).FocusedView);
     Lineas := Vista.DataController.DataSet;
-    if not EnColumnaArticulo(Vista, FContexto.CamposArticulo) or
-       not Assigned(Lineas) or
+    EnCantidad := EnCantidadDocumento(Vista);
+    if not Assigned(Lineas) or
        not (Lineas.State in [dsBrowse, dsEdit, dsInsert]) or
        (Lineas <> FContexto.Lineas()) or
        EsDesplegableAbierto(Screen.ActiveControl) then
+      FCodigoFila := ''
+    else if (Msg.message = WM_KEYDOWN) and (Msg.wParam = VK_RETURN) and
+       (KeyDataToShiftState(Msg.lParam) = []) and
+       EnCantidadDocumento(Vista) and Lineas.CanModify and
+       Vista.Controller.EditingController.IsEditing and
+       (Length(FCodigoFila) >= FLector.LongitudMinima) and
+       (Msg.time - FInstanteFila <= FLector.UmbralMs) and
+       FContexto.PuedeLeer() and
+       LeerCodigoEnCantidad(Vista, FCodigoFila) then
+    begin
+      Handled := True;
+      FCodigoFila := '';
+    end
+    else if (Msg.message = WM_KEYDOWN) and (Msg.wParam = VK_RETURN) and
+       (KeyDataToShiftState(Msg.lParam) = []) and
+       EnCantidadDocumento(Vista) and Lineas.CanModify and
+       Vista.Controller.EditingController.IsEditing and
+       LineaDocumentoConArticulo(Lineas, FContexto.CamposArticulo) and
+       FContexto.PuedeLeer() then
+    begin
+      // FZ-ISSUE-3055. Intro valida la cantidad y prepara el lector.
+      // Tab conserva la navegación a precio. La siguiente lectura se
+      // ocupa de grabar la fila y de añadir o acumular la nueva prenda.
+      Handled := True;
+      FCodigoFila := '';
+      Vista.Controller.EditingController.HideEdit(True);
+      if not Vista.Controller.EditingController.IsEditing then
+      begin
+        if Assigned(FContexto.TrasCantidad) then
+          FContexto.TrasCantidad()
+        else
+          FContexto.MostrarEditor();
+      end;
+    end
+    else if not EnCantidad and
+       not EnColumnaArticulo(Vista, FContexto.CamposArticulo) then
       FCodigoFila := ''
     else if Msg.message = WM_CHAR then
     begin
       if (Msg.wParam < 32) or (Msg.time - FInstanteFila > FLector.UmbralMs)
          or (Length(FCodigoFila) >= 256) then
         FCodigoFila := '';
+      if EnCantidad and (FCodigoFila = '') then
+        RecordarCantidad(Vista);
       if Msg.wParam >= 32 then
         FCodigoFila := FCodigoFila + Char(Msg.wParam);
       FInstanteFila := Msg.time;
@@ -504,7 +611,8 @@ begin
     begin
       Codigo := FCodigoFila;
       FCodigoFila := '';
-      if (Length(Codigo) >= FLector.LongitudMinima) and
+      if not EnCantidad and
+         (Length(Codigo) >= FLector.LongitudMinima) and
          (Msg.time - FInstanteFila <= FLector.UmbralMs) and
          (KeyDataToShiftState(Msg.lParam) = []) then
         Handled := LeerCodigoDeCelda(Codigo);
@@ -883,12 +991,36 @@ begin
   end;
 end;
 
+// FZ-ISSUE-3057. La primera preparación puede validar una edición
+// anterior. Si se rechazó y ya se restauró la fila, la lectura que
+// ha provocado esa validación sigue pendiente. No repetir el alta
+// ni reintentar un rechazo de la propia lectura.
+procedure TLectorDocumento.PrepararPrimeraLineaLectura;
+var
+  Lineas: TDataSet;
+  Editando: Boolean;
+begin
+  Lineas := FContexto.Lineas();
+  Editando := Assigned(Lineas) and (Lineas.State = dsEdit) and
+    LineaDocumentoConArticulo(Lineas, FContexto.CamposArticulo);
+  try
+    PrepararLinea;
+  except
+    on E: EStockNoConfirmado do
+    begin
+      if not Editando or (Lineas <> FContexto.Lineas()) or
+         (Lineas.State <> dsBrowse) or not Lineas.CanModify or
+         not FContexto.PuedeLeer() then
+        raise;
+      PrepararLinea;
+    end;
+  end;
+end;
+
 procedure TLectorDocumento.ResolverSinLote(const ACodigo: string;
   ACompleto: Boolean);
 begin
-  // Primero validar la edición anterior. Si era manual, conservarla
-  // para que el usuario la corrija en la misma celda.
-  PrepararLinea;
+  PrepararPrimeraLineaLectura;
   try
     if FContexto.Resolver(ACodigo) then
     begin
@@ -968,21 +1100,24 @@ begin
   EsResuelta := False;
   if Length(AAsignaciones) > 0 then
   begin
-    // Igual que sin lote, validar aparte la edición manual anterior.
-    PrepararLinea;
+    PrepararPrimeraLineaLectura;
     try
       for iAsignacion := 0 to High(AAsignaciones) do
       begin
-        if iAsignacion > 0 then
-          PrepararLinea;
-        if ResolverLinea(ACodigo, AAsignaciones[iAsignacion]) then
-          EsResuelta := True;
+        // FZ-ISSUE-3050. El usuario ya eligió «sin lote». El Post
+        // puede ocurrir al resolver el artículo o al avanzar de fila.
+        FAsignandoSinLote := AAsignaciones[iAsignacion].Lote = '';
+        try
+          if ResolverLinea(ACodigo, AAsignaciones[iAsignacion]) then
+            EsResuelta := True;
+          if EsResuelta or (iAsignacion < High(AAsignaciones)) then
+            PrepararLinea;
+        finally
+          FAsignandoSinLote := False;
+        end;
       end;
       if EsResuelta then
-      begin
-        PrepararLinea;
         FContexto.MostrarEditor();
-      end;
     except
       on E: EStockNoConfirmado do
       begin

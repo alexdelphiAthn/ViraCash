@@ -41,7 +41,7 @@ implementation
 
 uses
   System.SysUtils,
-  inLibMsgComun;
+  inLibMsgComun, inLibErroresBBDD;
 
 const
   MascaraImporteTotalLinea = '#,##0.00';
@@ -82,6 +82,10 @@ function ConfirmarTotalLinea(
   ATotalAnterior, ATotalNuevo, AMaximo: Currency;
   const AConfirmar: TConfirmacionTotalLinea): Boolean;
 begin
+  // Las cabeceras guardan los importes como DECIMAL(18,6). Confirmar
+  // el límite comercial no puede hacer que quepan más cifras.
+  if Abs(ATotalNuevo) >= 1000000000000 then
+    raise EValidacionBBDD.Create(SErrorTotalLineaFueraRango);
   Result := not DebeConfirmarTotalLinea(ATotalAnterior, ATotalNuevo,
                                         AMaximo);
   if not Result then

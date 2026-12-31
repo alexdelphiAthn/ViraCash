@@ -33,6 +33,9 @@ procedure AplicarRepartoDescuentoDataSet(
   AImporteDescuento: Currency);
 procedure AplicarPrecioRepartido(ALineas: TDataSet;
   APrecioConIva: Currency);
+// Descuento que ya llevan las líneas, en la misma base que la suma de los
+// totales (con los impuestos aparte, sin ellos).
+function DescuentoLineasVenta(ALineas: TDataSet): Currency;
 
 implementation
 
@@ -99,6 +102,29 @@ begin
         cDescuentoAcumulado := cDescuentoHastaLinea;
       end;
     end;
+  end;
+end;
+
+function DescuentoLineasVenta(ALineas: TDataSet): Currency;
+var
+  Marca: TBookmark;
+begin
+  Result := 0;
+  Marca := ALineas.GetBookmark;
+  ALineas.DisableControls;
+  try
+    ALineas.First;
+    while not ALineas.Eof do
+    begin
+      Result := Result + ALineas.FieldByName(fdto).AsFloat *
+        ALineas.FieldByName(fcant).AsFloat;
+      ALineas.Next;
+    end;
+  finally
+    if ALineas.BookmarkValid(Marca) then
+      ALineas.GotoBookmark(Marca);
+    ALineas.FreeBookmark(Marca);
+    ALineas.EnableControls;
   end;
 end;
 

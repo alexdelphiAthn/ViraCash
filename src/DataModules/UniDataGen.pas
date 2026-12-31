@@ -42,6 +42,12 @@ type
   end;
   PRegistrosDocumento = ^TRegistrosDocumento;
 
+  // FZ-ISSUE-233: la linea vende AIncremento mas de lo que tenia y en el
+  // almacén hay ADisponible (< AIncremento). El formulario puede pedir
+  // confirmación y señalar el rechazo con EStockNoConfirmado.
+  TComprobacionStockLineaEvent = procedure(const ASku, AAlmacen, ALote: string;
+    AIncremento, ADisponible: Double) of object;
+
   TdmBase = class(
     TDataModule,
     IAnfitrionDatosDocumento,
@@ -78,6 +84,7 @@ type
     FTablaActualizableBusquedaExterna: string;
     FOnActivarFicha: TNotifyEvent;
     FOnNotificarMensaje: TNotificarMensajeDatosEvent;
+    FOnComprobarStockLinea: TComprobacionStockLineaEvent;
     FOnConfirmarMensaje: TConfirmarMensajeDatosEvent;
     FConfirmandoBorrado: Boolean;
     FConfirmandoPrecio: Boolean;
@@ -266,6 +273,8 @@ type
       read FOnActivarFicha write FOnActivarFicha;
     property OnNotificarMensaje: TNotificarMensajeDatosEvent
       read FOnNotificarMensaje write FOnNotificarMensaje;
+    property OnComprobarStockLinea: TComprobacionStockLineaEvent
+      read FOnComprobarStockLinea write FOnComprobarStockLinea;
     property OnConfirmarMensaje: TConfirmarMensajeDatosEvent
       read FOnConfirmarMensaje write FOnConfirmarMensaje;
     property ConfirmandoBorrado: Boolean read FConfirmandoBorrado;

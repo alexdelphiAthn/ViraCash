@@ -1082,9 +1082,9 @@ begin
   ColCad := Col(SCaptionCaducidadPresupuesto, 'FECHA_CADUCIDAD_PRELIN', 90,
     True);
   FormatearColumnaMonetaria(ColPrecioSinIva);
-  VincularPrecioSinIvaGrid(ColPrecioSinIva, 'PRELIN');
   FormatearColumnaMonetaria(ColPrecioConIva);
-  VincularPrecioConIvaGrid(ColPrecioConIva, 'PRELIN');
+  VincularPreciosVentaGrid(ColPrecioSinIva, ColPrecioConIva, 'PRELIN',
+    dmmPresupuestos.unqryTablaG, FContextoVentas.ResolverArticulos);
   FormatearColumnaMonetaria(ColTotal);
   bHayTrazables := False;
   ds := dmmPresupuestos.unqryAlbaranesLineas;

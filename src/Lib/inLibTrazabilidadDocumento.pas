@@ -68,7 +68,8 @@ function TrazabilidadLectorDocumento(
 // botón «…» que lo llama (tras cerrar el editor de la celda).
 procedure CrearColumnasLoteDocumento(AVista: TcxGridDBTableView;
   const ASufijo: string; const AActivacion: TActivacionTrazabilidad;
-  const AElegir: TProc = nil);
+  const AElegir: TProc = nil;
+  ASentido: TSentidoLoteLectura = sllSalida);
 
 implementation
 
@@ -174,7 +175,7 @@ end;
 
 procedure CrearColumnasLoteDocumento(AVista: TcxGridDBTableView;
   const ASufijo: string; const AActivacion: TActivacionTrazabilidad;
-  const AElegir: TProc);
+  const AElegir: TProc; ASentido: TSentidoLoteLectura);
 var
   oColumna: TcxGridDBColumn;
   bMostrarCaducidad: Boolean;
@@ -214,6 +215,9 @@ begin
     begin
       if bMostrarCaducidad then
         oColumna.Caption := SCaptionColumnaCaducidad;
+      // FZ-ISSUE-3049. Solo se indica la fecha al recibir la mercancía.
+      if ASentido = sllSalida then
+        oColumna.Options.Editing := False;
       oColumna.Visible := bMostrarCaducidad;
       oColumna.VisibleForCustomization := bMostrarCaducidad;
     end;
@@ -267,6 +271,15 @@ begin
   Result.Avisar := ADocumento.Avisar;
   Result.ConfirmarMenosUnidades := ADocumento.ConfirmarMenosUnidades;
   oLector := ADocumento.Lector;
+  if Assigned(oLector) then
+    Result.LectorAsignandoSinLote :=
+      function: Boolean
+      var
+        oInstancia: TLectorDocumento;
+      begin
+        oInstancia := oLector();
+        Result := Assigned(oInstancia) and oInstancia.AsignandoSinLote;
+      end;
   // Las series o lotes de más entran como líneas nuevas por el lector,
   // que ya sabe resolver el artículo en el modo de entrada del grid.
   Result.AnadirLineas :=

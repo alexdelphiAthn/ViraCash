@@ -384,6 +384,7 @@ begin
     FBtnSesionesCambios.Top + FBtnSesionesCambios.Height + 8,
     FBtnSesionesCambios.Width, 30);
   FBtnEditarDescuento.Caption := SCaptionEditarDescuentoArticuloTarifa;
+  FBtnEditarDescuento.Enabled := PuedeAccionMto(apmModificar);
   FBtnEditarDescuento.OnClick := EditarDescuentoArticulo;
   FRepositorioCondicionesDto :=
     CrearRepositorioCondicionesDescuentoTarifaUniDAC(

@@ -21,7 +21,9 @@ implementation
 
 uses
   UniDataPresupuestosSql, inLibMsgFacturas, inLibMsgComun,
-  inLibTrazabilidad,
+  inLibTrazabilidad, inLibLotesVisualIntf, inLibLotesPersistenciaIntf,
+  inLibAsignacionLoteLectura, inLibMsgTrazabilidad, UniDataLotesRepositorio,
+  System.Generics.Collections,
   System.SysUtils, System.Math, Data.DB, DBAccess, UniDataPedidosCompraPendientes,
   System.Classes, System.StrUtils, UniDataProveedoresTexto,
   inLibDocumentosTrabajoEstados, inLibMsgVentas,
@@ -53,9 +55,10 @@ const
     'CODIGO_CLI_ALB, ' +
     'INSTANTE_ALTA, INSTANTE_MODIF, USUARIO_ALTA, USUARIO_MODIF) ' +
     'SELECT :NUMERO, :SERIE, :FECHA, :INSTANTE, ''ABIERTO'', :EMP, :ALM, ' +
-    'LPAD(COUNT(*) * 10, 8, ''0''), NULLIF(:FP, ''''), :TERCERO, ' +
+    'LPAD(MAX(CAST(LINEA_DTL AS UNSIGNED)) * 10, 8, ''0''), ' +
+    'NULLIF(:FP, ''''), :TERCERO, ' +
     'NOW(), NOW(), :USU, :USU ' +
-    'FROM fza_documentos_trabajo_lineas WHERE ID_DTR_DTL = :ID';
+    'FROM %s WHERE ID_DTR_DTL = :ID';
   SQL_CREAR_LINEAS_ALBARAN =
     'INSERT INTO fza_albaranes_lineas (NUMERO_ALB_ALBLIN, ' +
     'SERIE_ALB_ALBLIN, LINEA_ALBLIN, CODIGO_ART_ALBLIN, ' +
@@ -67,7 +70,7 @@ const
     '4, ''0''), CODIGO_ART_DTL, LEFT(DESCRIPCION_ARTICULO_DTL, 100), ' +
     'CANTIDAD_DTL, :ALM, CODIGO_UNIDAD_DTL, COALESCE(LOTE_DTL, ''''), ' +
     'FECHA_CADUCIDAD_DTL, DESCRIPCION_UNIDAD_DTL, NOW(), :USU, :USU ' +
-    'FROM fza_documentos_trabajo_lineas WHERE ID_DTR_DTL = :ID';
+    'FROM %s WHERE ID_DTR_DTL = :ID';
   SQL_CREAR_FACTURA_VENTA =
     'INSERT INTO fza_facturas (NUMERO_FAC, SERIE_FAC, FECHA_FAC, ' +
     'ESCONSOLIDADA_FAC, TIPO_FAC, ESMUEVE_STOCK_FAC, FASE_FAC, ' +
@@ -87,8 +90,9 @@ const
     'E.POBLACION_EMP, E.PROVINCIA_EMP, E.CODIGO_PAI_EMP, ' +
     'E.NOMBRE_PAI_EMP, E.CODIGO_POSTAL_EMP, E.ESRETENCIONES_EMP, ' +
     'E.GRUPO_ZONA_IVA_EMP, E.ESREGIMENESPECIALAGRICOLA_EMP, :TERCERO, ' +
-    'E.TEXTO_LEGAL_FACTURA_EMP, LPAD((SELECT COUNT(*) * 10 FROM ' +
-    'fza_documentos_trabajo_lineas WHERE ID_DTR_DTL = :ID), 8, ' +
+    'E.TEXTO_LEGAL_FACTURA_EMP, LPAD((SELECT ' +
+    'MAX(CAST(LINEA_DTL AS UNSIGNED)) * 10 FROM ' +
+    '%s WHERE ID_DTR_DTL = :ID), 8, ' +
     '''0''), :ALM, NULLIF(:FP, ''''), NOW(), NOW(), :USU, :USU ' +
     'FROM fza_empresas E ' +
     'WHERE E.CODIGO_EMP_EMP = :EMP';
@@ -118,7 +122,7 @@ const
     'ATTR3_VALOR_DTL, ATTR3_NOMBRE_DTL, ATTR4_VALOR_DTL, ' +
     'ATTR4_NOMBRE_DTL, ATTR5_VALOR_DTL, ATTR5_NOMBRE_DTL, ' +
     'NUM_ATRIBUTOS_DTL, NOW(), NOW(), :USU, :USU FROM ' +
-    'fza_documentos_trabajo_lineas WHERE ID_DTR_DTL = :ID';
+    '%s WHERE ID_DTR_DTL = :ID';
   SQL_CREAR_PEDIDO_COMPRA =
     'INSERT INTO fza_pedidos_compra (NUMERO_PEDC, SERIE_PEDC, ' +
     'FECHA_PEDC, ESTADO_PEDC, CODIGO_EMP_PEDC, ' +
@@ -257,7 +261,7 @@ const
     'E.NOMBRE_PAI_EMP, E.CODIGO_POSTAL_EMP, :TERCERO, :ALM, ' +
     'COALESCE(E.ESIVA_RECARGO_COMPRAS_EMP, ''N''), ''N'', ' +
     'LPAD(COALESCE((SELECT MAX(CAST(LINEA_DTL AS UNSIGNED)) * 10 ' +
-    'FROM fza_documentos_trabajo_lineas ' +
+    'FROM %s ' +
     'WHERE ID_DTR_DTL = :ID), 0), 8, ''0''), ' +
     'CONCAT(''Desde doc. trabajo '', :ID), ''N'', ' +
     'NULLIF(:FP, ''''), NOW(), NOW(), :USU, :USU FROM fza_empresas E ' +
@@ -293,7 +297,7 @@ const
     'L.ATTR4_VALOR_DTL, L.ATTR4_NOMBRE_DTL, ' +
     'L.ATTR5_VALOR_DTL, L.ATTR5_NOMBRE_DTL, L.NUM_ATRIBUTOS_DTL, ' +
     'NOW(), NOW(), :USU, :USU ' +
-    'FROM fza_documentos_trabajo_lineas L ' +
+    'FROM %s L ' +
     'LEFT JOIN fza_articulos A ON A.CODIGO_ART_ART = L.CODIGO_ART_DTL ' +
     'LEFT JOIN fza_articulos_familias F ' +
     'ON F.CODIGO_FAM_FAM = A.CODIGO_FAM_ART ' +
@@ -443,6 +447,10 @@ type
     procedure LeerResumenCarga(AConsulta: TUniQuery;
       AIdDocumento: Int64; const AOrigen: TDocumentoTrabajoOrigen;
       out AResultado: TResultadoCargaOrigenDocumentoTrabajo);
+    function CrearSalidaDocumentoTrabajo(Consulta: TUniQuery;
+      AIdDocumento: Int64; var ADestino: TOpcionesDocumento;
+      const AUsuario, ACabecera, ALineas, ATipo, AErrorContador: string;
+      const ASelector: ISelectorLotesVisual): Integer;
     procedure MarcarDocumentoEnviado(AConsulta: TUniQuery;
       AIdDocumento: Int64; const AUsuario: string);
   public
@@ -482,14 +490,16 @@ type
       const ADestino: TOpcionesDocumento): TArray<string>;
     function CrearAlbaran(
       AIdDocumento: Int64;
-      const ADestino: TOpcionesDocumento;
+      var ADestino: TOpcionesDocumento;
       const AUsuario: string;
-      const ASinPrecio: TArray<string> = nil): Integer;
+      const ASinPrecio: TArray<string> = nil;
+      const ASelector: ISelectorLotesVisual = nil): Integer;
     function CrearFacturaVenta(
       AIdDocumento: Int64;
-      const ADestino: TOpcionesDocumento;
+      var ADestino: TOpcionesDocumento;
       const AUsuario: string;
-      const ASinPrecio: TArray<string> = nil): Integer;
+      const ASinPrecio: TArray<string> = nil;
+      const ASelector: ISelectorLotesVisual = nil): Integer;
     function CrearPedidoCompra(
       AIdDocumento: Int64;
       const ADestino: TOpcionesDocumento;
@@ -500,8 +510,9 @@ type
       const AUsuario: string): Integer;
     function CrearDevolucionCompra(
       AIdDocumento: Int64;
-      const ADestino: TOpcionesDocumento;
-      const AUsuario: string): Integer;
+      var ADestino: TOpcionesDocumento;
+      const AUsuario: string;
+      const ASelector: ISelectorLotesVisual = nil): Integer;
     function CrearInventario(
       AIdDocumento: Int64;
       const ADestino: TOpcionesDocumento;
@@ -1792,14 +1803,208 @@ begin
   end;
 end;
 
-// FZ-ISSUE-3003. En los envíos directos no se abre el selector de lotes.
-procedure ComprobarFechasVenta(Consulta: TUniQuery; IdDocumento: Int64);
+// FZ-ISSUE-3046. Un artículo sin trazabilidad puede tener stock por
+// recepción. Se reparte la salida, sin cambiar el documento de trabajo.
+const
+  TABLA_ORIGEN_DTR = 'fza_documentos_trabajo_lineas';
+  TABLA_REPARTO_DTR = 'tmp_fza_dtr_reparto';
+  MARGEN_REPARTO = 0.000001;
+
+procedure DescontarPartida(var ASaldo: TLotesDisponibles;
+  const ALote: string; ACantidad: Double);
+var
+  i: Integer;
+begin
+  for i := 0 to High(ASaldo) do
+    if SameText(ASaldo[i].Lote, ALote) then
+    begin
+      ASaldo[i].Cantidad := ASaldo[i].Cantidad - ACantidad;
+      Break;
+    end;
+end;
+
+function ElegirPartidasEnvio(const ASelector: ISelectorLotesVisual;
+  const ALinea: TUniQuery; const AAlmacen: string;
+  const ASaldo: TLotesDisponibles; AVenta: Boolean): TArray<TAsignacionLote>;
+var
+  Parametros: TParametrosSeleccionLote;
+  Seleccion: TResultadoSeleccionLote;
+  Partida: TLoteDisponible;
+  Asignacion: TAsignacionLote;
+  Cantidad, Pendiente, Disponible: Double;
+begin
+  Cantidad := ALinea.FieldByName('CANTIDAD_DTL').AsFloat;
+  Parametros := Default(TParametrosSeleccionLote);
+  Parametros.CodigoSku := ALinea.FieldByName('CODIGO_UNIDAD_DTL').AsString;
+  Parametros.DescripcionArticulo :=
+    ALinea.FieldByName('DESCRIPCION_ARTICULO_DTL').AsString;
+  Parametros.CodigoAlmacen := AAlmacen;
+  Parametros.Modo := mtLote;
+  Parametros.Hoy := Date;
+  if AVenta then
+    Parametros.PoliticaFecha := PoliticaFechaVenta(
+      ALinea.FieldByName('ESCONSUMO_PREFERENTE_ART').AsString = 'S', False);
+  Parametros.UsarDisponibles := True;
+  Disponible := 0;
+  for Partida in ASaldo do
+    if Partida.Cantidad > MARGEN_REPARTO then
+    begin
+      Parametros.Disponibles := Parametros.Disponibles + [Partida];
+      Disponible := Disponible + Partida.Cantidad;
+    end;
+  Parametros.Cantidad := Min(Cantidad, Disponible);
+  if Assigned(ASelector) then
+  begin
+    Seleccion := ASelector.SeleccionarLotes(Parametros);
+    if not Seleccion.Aceptado then
+      Abort;
+    Result := Seleccion.Asignaciones;
+  end
+  else
+    Result := SeleccionarFefo(mtLote, Parametros.Disponibles,
+      Parametros.Cantidad, Parametros.Hoy).Asignaciones;
+  Pendiente := Parametros.Cantidad;
+  for Asignacion in Result do
+    Pendiente := Pendiente - Asignacion.Cantidad;
+  if Abs(Pendiente) > MARGEN_REPARTO then
+    raise EValidacionBBDD.Create(SErrorRepartoLotesCaja);
+  // Solo el exceso físico sin registrar puede salir sin existencia.
+  if Cantidad > Disponible + MARGEN_REPARTO then
+  begin
+    Asignacion := Default(TAsignacionLote);
+    Asignacion.Cantidad := Cantidad - Disponible;
+    Result := Result + [Asignacion];
+  end;
+end;
+
+procedure AplicarPartidasEnvio(AConsulta: TUniQuery; AIdDocumento: Int64;
+  const ALinea: string; const APartidas: TArray<TAsignacionLote>;
+  var ATabla: string; var AUltima: Integer);
+var
+  i: Integer;
+  Nueva: string;
+begin
+  if ATabla = TABLA_ORIGEN_DTR then
+  begin
+    AConsulta.SQL.Text := 'CREATE TEMPORARY TABLE ' + TABLA_REPARTO_DTR +
+      ' AS SELECT * FROM fza_documentos_trabajo_lineas WHERE ID_DTR_DTL=:ID';
+    AConsulta.ParamByName('ID').AsLargeInt := AIdDocumento;
+    AConsulta.Execute;
+    ATabla := TABLA_REPARTO_DTR;
+    AConsulta.SQL.Text := 'SELECT MAX(CAST(LINEA_DTL AS UNSIGNED)) AS ' +
+      'ULTIMA FROM ' + ATabla;
+    AConsulta.Open;
+    AUltima := AConsulta.FieldByName('ULTIMA').AsInteger;
+    AConsulta.Close;
+  end;
+  // Primero se renumeran las copias. La asignación inicial conserva
+  // el número de origen, que queda libre hasta la última vuelta.
+  for i := High(APartidas) downto 0 do
+  begin
+    Nueva := ALinea;
+    if i > 0 then
+    begin
+      Inc(AUltima);
+      Nueva := Format('%.8d', [AUltima]);
+    end;
+    if i < High(APartidas) then
+    begin
+      AConsulta.SQL.Text := 'INSERT INTO ' + ATabla +
+        ' SELECT * FROM fza_documentos_trabajo_lineas ' +
+        'WHERE ID_DTR_DTL=:ID AND LINEA_DTL=:LINEA';
+      AConsulta.ParamByName('ID').AsLargeInt := AIdDocumento;
+      AConsulta.ParamByName('LINEA').AsString := ALinea;
+      AConsulta.Execute;
+    end;
+    AConsulta.SQL.Text := 'UPDATE ' + ATabla +
+      ' SET LINEA_DTL=:NUEVA, CANTIDAD_DTL=:CANTIDAD, LOTE_DTL=:LOTE, ' +
+      'FECHA_CADUCIDAD_DTL=:FECHA WHERE LINEA_DTL=:LINEA';
+    AConsulta.ParamByName('NUEVA').AsString := Nueva;
+    AConsulta.ParamByName('LINEA').AsString := ALinea;
+    AConsulta.ParamByName('CANTIDAD').AsFloat := APartidas[i].Cantidad;
+    AConsulta.ParamByName('LOTE').AsString := APartidas[i].Lote;
+    AConsulta.ParamByName('FECHA').DataType := ftDate;
+    if APartidas[i].FechaCaducidad = SIN_FECHA then
+      AConsulta.ParamByName('FECHA').Clear
+    else
+      AConsulta.ParamByName('FECHA').AsDate := APartidas[i].FechaCaducidad;
+    AConsulta.Execute;
+  end;
+end;
+
+procedure PrepararPartidasEnvio(AConsulta: TUniQuery; AIdDocumento: Int64;
+  const AAlmacen: string; AVenta: Boolean;
+  const ASelector: ISelectorLotesVisual; var ATabla: string);
+var
+  Lineas: TUniQuery;
+  Repositorio: IRepositorioLotes;
+  Saldos: TDictionary<string, TLotesDisponibles>;
+  Saldo: TLotesDisponibles;
+  Partidas: TArray<TAsignacionLote>;
+  Partida: TAsignacionLote;
+  Sku, Lote: string;
+  Ultima: Integer;
+begin
+  Ultima := 0;
+  Repositorio := CrearRepositorioLotesUniDAC(AConsulta.Connection);
+  Lineas := TUniQuery.Create(nil);
+  try
+    Lineas.Connection := AConsulta.Connection;
+    // Antes de ofrecer una partida, reservar lo ya especificado en
+    // cualquier otra línea de la misma referencia y almacén.
+    Lineas.SQL.Text :=
+      'SELECT D.LINEA_DTL, D.CODIGO_UNIDAD_DTL, D.LOTE_DTL, ' +
+      'D.CANTIDAD_DTL, D.DESCRIPCION_ARTICULO_DTL, ' +
+      'A.ESCONSUMO_PREFERENTE_ART FROM fza_documentos_trabajo_lineas D ' +
+      'LEFT JOIN fza_articulos A ON A.CODIGO_ART_ART=D.CODIGO_ART_DTL ' +
+      'WHERE D.ID_DTR_DTL=:ID AND D.CANTIDAD_DTL>0 ' +
+      'AND EXISTS (SELECT 1 FROM fza_articulos_lotes P ' +
+      'WHERE P.CODIGO_UNIDAD_LOT=D.CODIGO_UNIDAD_DTL ' +
+      'AND P.ESREPOSICION_LOT=''S'') ' +
+      'ORDER BY (COALESCE(D.LOTE_DTL, '''')=''''), D.LINEA_DTL';
+    Lineas.ParamByName('ID').AsLargeInt := AIdDocumento;
+    Lineas.Open;
+    Saldos := TDictionary<string, TLotesDisponibles>.Create;
+    try
+      while not Lineas.Eof do
+      begin
+        Sku := Lineas.FieldByName('CODIGO_UNIDAD_DTL').AsString;
+        Lote := Lineas.FieldByName('LOTE_DTL').AsString;
+        if not Saldos.TryGetValue(Sku, Saldo) then
+          Saldo := Repositorio.Disponibles(Sku, AAlmacen);
+        if Lote <> '' then
+          DescontarPartida(Saldo, Lote,
+            Lineas.FieldByName('CANTIDAD_DTL').AsFloat)
+        else if HayReposicionDisponible(Saldo) then
+        begin
+          Partidas := ElegirPartidasEnvio(ASelector, Lineas, AAlmacen,
+            Saldo, AVenta);
+          AplicarPartidasEnvio(AConsulta, AIdDocumento,
+            Lineas.FieldByName('LINEA_DTL').AsString, Partidas,
+            ATabla, Ultima);
+          for Partida in Partidas do
+            DescontarPartida(Saldo, Partida.Lote, Partida.Cantidad);
+        end;
+        Saldos.AddOrSetValue(Sku, Saldo);
+        Lineas.Next;
+      end;
+    finally
+      Saldos.Free;
+    end;
+  finally
+    Lineas.Free;
+  end;
+end;
+
+// FZ-ISSUE-3003. Validar también las partidas propuestas en el envío.
+procedure ComprobarFechasVenta(Consulta: TUniQuery; IdDocumento: Int64;
+  const ATabla: string);
 var
   Preferente: Boolean;
 begin
   Consulta.SQL.Text :=
     'SELECT D.LOTE_DTL, A.ESCONSUMO_PREFERENTE_ART ' +
-    'FROM fza_documentos_trabajo_lineas D ' +
+    'FROM ' + ATabla + ' D ' +
     'LEFT JOIN fza_articulos A ON A.CODIGO_ART_ART=D.CODIGO_ART_DTL ' +
     'LEFT JOIN fza_articulos_lotes L ON L.LOTE_LOT=D.LOTE_DTL ' +
     'AND L.CODIGO_UNIDAD_LOT=D.CODIGO_UNIDAD_DTL ' +
@@ -1822,11 +2027,72 @@ begin
   end;
 end;
 
+function TRepositorioDocumentosTrabajo.CrearSalidaDocumentoTrabajo(
+  Consulta: TUniQuery;
+  AIdDocumento: Int64; var ADestino: TOpcionesDocumento;
+  const AUsuario, ACabecera, ALineas, ATipo, AErrorContador: string;
+  const ASelector: ISelectorLotesVisual): Integer;
+var
+  Tabla: string;
+
+  procedure Insertar(const ASql: string);
+  begin
+    Consulta.SQL.Text := Format(ASql, [Tabla]);
+    AsignarFechaFormaPago(Consulta, ADestino);
+    if Consulta.Params.FindParam('MUEVE') <> nil then
+      Consulta.ParamByName('MUEVE').AsString :=
+        IfThen(ADestino.MueveStock, 'S', 'N');
+    if Consulta.Params.FindParam('EMP') <> nil then
+      Consulta.ParamByName('EMP').AsString := ADestino.Empresa;
+    Consulta.ParamByName('NUMERO').AsString := ADestino.Numero;
+    Consulta.ParamByName('SERIE').AsString := ADestino.Serie;
+    Consulta.ParamByName('ALM').AsString := ADestino.Almacen;
+    Consulta.ParamByName('ID').AsLargeInt := AIdDocumento;
+    Consulta.ParamByName('USU').AsString := AUsuario;
+    Consulta.Execute;
+  end;
+
+begin
+  Tabla := TABLA_ORIGEN_DTR;
+  try
+    // Puede ser la primera salida de la sesión, antes de que otra
+    // pantalla publique la activación visual de las reposiciones.
+    PrepararPartidasEnvio(Consulta, AIdDocumento, ADestino.Almacen,
+      ATipo <> 'DC', ASelector, Tabla);
+    if ATipo <> 'DC' then
+      ComprobarFechasVenta(Consulta, AIdDocumento, Tabla);
+    // FZ-ISSUE-3047. Reservar solo tras aceptar todos los lotes. La
+    // numeración manual y los envíos ya numerados no usan el contador.
+    if ADestino.NumeroAutomatico and (ADestino.Numero = '') then
+    begin
+      ADestino.Numero := SiguienteContador(ADestino.Serie, ATipo,
+        ADestino.Empresa, AUsuario);
+      if (ADestino.Numero = '') or (ADestino.Numero = '0') then
+        raise EValidacionBBDD.CreateFmt(AErrorContador, [ADestino.Serie]);
+    end;
+    Insertar(ACabecera);
+    if Consulta.RowsAffected <> 1 then
+      raise Exception.CreateFmt(SErrorEmpresaDocumentoTrabajoNoExiste,
+        [ADestino.Empresa]);
+    Insertar(ALineas);
+    Result := Consulta.RowsAffected;
+    if Result <= 0 then
+      raise ERangeError.Create(SErrorDocumentoTrabajoSinLineasEnviar);
+  finally
+    if Tabla = TABLA_REPARTO_DTR then
+    begin
+      Consulta.SQL.Text := 'DROP TEMPORARY TABLE ' + TABLA_REPARTO_DTR;
+      Consulta.Execute;
+    end;
+  end;
+end;
+
 function TRepositorioDocumentosTrabajo.CrearAlbaran(
   AIdDocumento: Int64;
-  const ADestino: TOpcionesDocumento;
+  var ADestino: TOpcionesDocumento;
   const AUsuario: string;
-  const ASinPrecio: TArray<string>): Integer;
+  const ASinPrecio: TArray<string>;
+  const ASelector: ISelectorLotesVisual): Integer;
 var
   Consulta: TUniQuery;
   TransaccionPropia: Boolean;
@@ -1839,28 +2105,10 @@ begin
     try
       ValidarAlmacenEmpresa(FConexion, ADestino.Empresa, ADestino.Almacen);
       ComprobarAlmacenEnvio(Consulta, AIdDocumento, ADestino.Almacen);
-      ComprobarFechasVenta(Consulta, AIdDocumento);
-      Consulta.SQL.Text := SQL_CREAR_ALBARAN;
-      AsignarFechaFormaPago(Consulta, ADestino);
-      Consulta.ParamByName('NUMERO').AsString := ADestino.Numero;
-      Consulta.ParamByName('SERIE').AsString := ADestino.Serie;
-      Consulta.ParamByName('EMP').AsString := ADestino.Empresa;
-      Consulta.ParamByName('ALM').AsString := ADestino.Almacen;
-      Consulta.ParamByName('ID').AsLargeInt := AIdDocumento;
-      Consulta.ParamByName('USU').AsString := AUsuario;
-      Consulta.Execute;
-      Consulta.SQL.Text := SQL_CREAR_LINEAS_ALBARAN;
-      Consulta.ParamByName('NUMERO').AsString := ADestino.Numero;
-      Consulta.ParamByName('SERIE').AsString := ADestino.Serie;
-      Consulta.ParamByName('ALM').AsString := ADestino.Almacen;
-      Consulta.ParamByName('ID').AsLargeInt := AIdDocumento;
-      Consulta.ParamByName('USU').AsString := AUsuario;
-      Consulta.Execute;
-      Result := Consulta.RowsAffected;
-      if Result <= 0 then
-      begin
-        raise ERangeError.Create(SErrorDocumentoTrabajoSinLineasEnviar);
-      end;
+      Result := CrearSalidaDocumentoTrabajo(Consulta, AIdDocumento,
+        ADestino, AUsuario, SQL_CREAR_ALBARAN,
+        SQL_CREAR_LINEAS_ALBARAN, 'AV',
+        SErrorContadorAlbaranDocumentoTrabajo, ASelector);
       CompletarDatosComerciales(ADestino, 'AV', AUsuario, ASinPrecio);
       GenerarMovimientosAlbaranVenta(ADestino, AUsuario);
       MarcarDocumentoEnviado(Consulta, AIdDocumento, AUsuario);
@@ -1878,9 +2126,10 @@ end;
 
 function TRepositorioDocumentosTrabajo.CrearFacturaVenta(
   AIdDocumento: Int64;
-  const ADestino: TOpcionesDocumento;
+  var ADestino: TOpcionesDocumento;
   const AUsuario: string;
-  const ASinPrecio: TArray<string>): Integer;
+  const ASinPrecio: TArray<string>;
+  const ASelector: ISelectorLotesVisual): Integer;
 var
   Consulta: TUniQuery;
   TransaccionPropia: Boolean;
@@ -1893,36 +2142,10 @@ begin
     try
       ValidarAlmacenEmpresa(FConexion, ADestino.Empresa, ADestino.Almacen);
       ComprobarAlmacenEnvio(Consulta, AIdDocumento, ADestino.Almacen);
-      ComprobarFechasVenta(Consulta, AIdDocumento);
-      Consulta.SQL.Text := SQL_CREAR_FACTURA_VENTA;
-      AsignarFechaFormaPago(Consulta, ADestino);
-      Consulta.ParamByName('MUEVE').AsString := 'N';
-      if ADestino.MueveStock then
-        Consulta.ParamByName('MUEVE').AsString := 'S';
-      Consulta.ParamByName('NUMERO').AsString := ADestino.Numero;
-      Consulta.ParamByName('SERIE').AsString := ADestino.Serie;
-      Consulta.ParamByName('EMP').AsString := ADestino.Empresa;
-      Consulta.ParamByName('ALM').AsString := ADestino.Almacen;
-      Consulta.ParamByName('ID').AsLargeInt := AIdDocumento;
-      Consulta.ParamByName('USU').AsString := AUsuario;
-      Consulta.Execute;
-      if Consulta.RowsAffected <> 1 then
-        raise Exception.CreateFmt(
-          SErrorEmpresaDocumentoTrabajoNoExiste,
-          [ADestino.Empresa]);
-      Consulta.SQL.Text := SQL_CREAR_LINEAS_FACTURA_VENTA;
-      Consulta.ParamByName('NUMERO').AsString := ADestino.Numero;
-      Consulta.ParamByName('SERIE').AsString := ADestino.Serie;
-      Consulta.ParamByName('EMP').AsString := ADestino.Empresa;
-      Consulta.ParamByName('ALM').AsString := ADestino.Almacen;
-      Consulta.ParamByName('ID').AsLargeInt := AIdDocumento;
-      Consulta.ParamByName('USU').AsString := AUsuario;
-      Consulta.Execute;
-      Result := Consulta.RowsAffected;
-      if Result <= 0 then
-      begin
-        raise ERangeError.Create(SErrorDocumentoTrabajoSinLineasEnviar);
-      end;
+      Result := CrearSalidaDocumentoTrabajo(Consulta, AIdDocumento,
+        ADestino, AUsuario, SQL_CREAR_FACTURA_VENTA,
+        SQL_CREAR_LINEAS_FACTURA_VENTA, 'FC',
+        SErrorContadorFacturaVentaDocumentoTrabajo, ASelector);
       CompletarDatosComerciales(ADestino, 'FC', AUsuario, ASinPrecio);
       MarcarDocumentoEnviado(Consulta, AIdDocumento, AUsuario);
       if TransaccionPropia and FConexion.InTransaction then
@@ -2056,8 +2279,9 @@ end;
 
 function TRepositorioDocumentosTrabajo.CrearDevolucionCompra(
   AIdDocumento: Int64;
-  const ADestino: TOpcionesDocumento;
-  const AUsuario: string): Integer;
+  var ADestino: TOpcionesDocumento;
+  const AUsuario: string;
+  const ASelector: ISelectorLotesVisual): Integer;
 var
   Consulta: TUniQuery;
   TransaccionPropia: Boolean;
@@ -2070,31 +2294,10 @@ begin
     try
       ValidarAlmacenEmpresa(FConexion, ADestino.Empresa, ADestino.Almacen);
       ComprobarAlmacenEnvio(Consulta, AIdDocumento, ADestino.Almacen);
-      Consulta.SQL.Text := SQL_CREAR_DEVOLUCION_COMPRA;
-      AsignarFechaFormaPago(Consulta, ADestino);
-      Consulta.ParamByName('NUMERO').AsString := ADestino.Numero;
-      Consulta.ParamByName('SERIE').AsString := ADestino.Serie;
-      Consulta.ParamByName('EMP').AsString := ADestino.Empresa;
-      Consulta.ParamByName('ALM').AsString := ADestino.Almacen;
-      Consulta.ParamByName('ID').AsLargeInt := AIdDocumento;
-      Consulta.ParamByName('USU').AsString := AUsuario;
-      Consulta.Execute;
-      if Consulta.RowsAffected <> 1 then
-        raise Exception.CreateFmt(
-          SErrorEmpresaDocumentoTrabajoNoExiste,
-          [ADestino.Empresa]);
-      Consulta.SQL.Text := SQL_CREAR_LINEAS_DEVOLUCION_COMPRA;
-      Consulta.ParamByName('NUMERO').AsString := ADestino.Numero;
-      Consulta.ParamByName('SERIE').AsString := ADestino.Serie;
-      Consulta.ParamByName('ALM').AsString := ADestino.Almacen;
-      Consulta.ParamByName('ID').AsLargeInt := AIdDocumento;
-      Consulta.ParamByName('USU').AsString := AUsuario;
-      Consulta.Execute;
-      Result := Consulta.RowsAffected;
-      if Result <= 0 then
-      begin
-        raise ERangeError.Create(SErrorDocumentoTrabajoSinLineasEnviar);
-      end;
+      Result := CrearSalidaDocumentoTrabajo(Consulta, AIdDocumento,
+        ADestino, AUsuario, SQL_CREAR_DEVOLUCION_COMPRA,
+        SQL_CREAR_LINEAS_DEVOLUCION_COMPRA, 'DC',
+        SErrorContadorDevolucionCompraDocumentoTrabajo, ASelector);
       CompletarDatosComerciales(ADestino, 'DC', AUsuario);
       CrearMovimientosDevolucionCompraUniDAC(FConexion).
         GenerarDesdeDevolucion(ADestino.Serie, ADestino.Numero, AUsuario);

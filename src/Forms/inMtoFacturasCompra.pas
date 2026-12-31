@@ -1733,7 +1733,8 @@ begin
     '#,##0.00 €';
   if Assigned(ParametrosApp) then
     CrearColumnasLoteDocumento(tvLineasFactura, 'FACCLIN',
-      ActivacionVisualReposicion(ConexionPrincipal, ParametrosApp));
+      ActivacionVisualReposicion(ConexionPrincipal, ParametrosApp), nil,
+      sllEntrada);
 end;
 
 procedure TfrmMtoFacturasCompra.ConfigurarTrazabilidadCompra;

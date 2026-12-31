@@ -164,7 +164,7 @@ implementation
 uses
   inLibMensajesVcl,
   System.Variants, Vcl.Dialogs, cxDropDownEdit, cxTextEdit,
-  inLibDevExp,
+  inLibDevExp, inLibVentasImpuestos,
   inLibFacturas,
   inLibMsgFacturas,
   inLibPresentacionDocumento,
@@ -520,7 +520,14 @@ begin
                FContexto.DataModule.unqryTablaG,
                nil,
                arfSoloLinea);
-
+    if (Sender is TcxCustomEdit) and Assigned(TcxCustomEdit(Sender).Parent)
+       and Assigned(FContexto.CrearResolver) and
+       ((FContexto.Vista.Controller.FocusedColumn = FColumnas.PrecioConIva)
+        or (FContexto.Vista.Controller.FocusedColumn = FColumnas.PrecioSinIva))
+    then
+      RestaurarSalidaTarifaVenta(FContexto.DataModule.unqryLinFac,
+        FContexto.DataModule.unqryTablaG, 'FACLIN', FContexto.CrearResolver(),
+        FContexto.Vista.Controller.FocusedColumn = FColumnas.PrecioConIva);
   except
     on E: EInvalidOperation do
       FContexto.RegistroLog.RegistrarAviso(

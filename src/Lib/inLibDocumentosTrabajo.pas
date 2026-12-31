@@ -21,7 +21,7 @@ uses
   System.SysUtils, System.Classes, Data.DB, DBAccess, Uni,
   inLibContextoSesionIntf, inLibParametrosIntf,
   inLibArticulosResolverIntf, inLibGenBusq,
-  inLibOpcionesDocumentoIntf;
+  inLibOpcionesDocumentoIntf, inLibLotesVisualIntf;
 
 const
   TIPO_DOCUMENTO_ORIGEN_ALBARAN_VENTA = 'AV';
@@ -133,7 +133,7 @@ type
   end;
 
   IMaterializacionDocumentosTrabajo = interface
-    ['{6C6E17B1-1C0C-4EF7-92B4-8365FB52B506}']
+    ['{3388C8B2-4D57-47E0-9716-BF3B1A632AAE}']
     function SiguienteContador(
       const ASerie, ATipoDocumento, AEmpresa,
       AUsuario: string): string;
@@ -141,14 +141,16 @@ type
       const ADestino: TOpcionesDocumento): TArray<string>;
     function CrearAlbaran(
       AIdDocumento: Int64;
-      const ADestino: TOpcionesDocumento;
+      var ADestino: TOpcionesDocumento;
       const AUsuario: string;
-      const ASinPrecio: TArray<string> = nil): Integer;
+      const ASinPrecio: TArray<string> = nil;
+      const ASelector: ISelectorLotesVisual = nil): Integer;
     function CrearFacturaVenta(
       AIdDocumento: Int64;
-      const ADestino: TOpcionesDocumento;
+      var ADestino: TOpcionesDocumento;
       const AUsuario: string;
-      const ASinPrecio: TArray<string> = nil): Integer;
+      const ASinPrecio: TArray<string> = nil;
+      const ASelector: ISelectorLotesVisual = nil): Integer;
     function CrearPedidoCompra(
       AIdDocumento: Int64;
       const ADestino: TOpcionesDocumento;
@@ -159,8 +161,9 @@ type
       const AUsuario: string): Integer;
     function CrearDevolucionCompra(
       AIdDocumento: Int64;
-      const ADestino: TOpcionesDocumento;
-      const AUsuario: string): Integer;
+      var ADestino: TOpcionesDocumento;
+      const AUsuario: string;
+      const ASelector: ISelectorLotesVisual = nil): Integer;
     function CrearInventario(
       AIdDocumento: Int64;
       const ADestino: TOpcionesDocumento;

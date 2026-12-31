@@ -40319,6 +40319,11 @@ begin
       SFirmaEjecutableDesarrollo);
   ARegistrar(
     'inLibMsgComun.' +
+    'SErrorTotalLineaFueraRango',
+    'src/Lib/inLibMsgComun.pas',
+    @inLibMsgComun.SErrorTotalLineaFueraRango);
+  ARegistrar(
+    'inLibMsgComun.' +
     'SPreguntaTotalMaximoLinea',
     'src/Lib/inLibMsgComun.pas',
     @inLibMsgComun.

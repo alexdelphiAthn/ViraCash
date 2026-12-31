@@ -197,6 +197,12 @@ type
     // Rótulo de «Imp dto. Lineal» ya traducido (FZ-ISSUE-1138).
     FCaptionDtoLineal: string;
     FOrigenDescuento: string;
+    FImporteOrigenDescuento: Currency;
+    // Fila de la tarifa y los descuentos de línea cuando una promoción o un
+    // vale rebaja además la venta (FZ-ISSUE-3066).
+    FEtiquetaOtrosDescuentos: TcxLabel;
+    FPorcentajeOtrosDescuentos: TcxTextEdit;
+    FImporteOtrosDescuentos: TcxCurrencyEdit;
     FDatosCobro: TDatosFaseCobro;
     FRepositorioPersistencia: IRepositorioFaseCobro;
     FRepositorioVales: IRepositorioInformesCaja;
@@ -278,6 +284,8 @@ type
     procedure MostrarDescuentoLineal(ABruto, ADescuento,
                                      ATotal: Currency);
     procedure RotularOrigenDescuento;
+    procedure SepararOtrosDescuentos(ABruto, AImporte: Currency);
+    procedure ColocarFilasTotales;
     function SeriesEmision(const ASubtipo: string;
       AFecha: TDateTime): TSeriesFaseCobro;
     procedure CargarComboSeries;
@@ -315,6 +323,9 @@ type
     // Promoción o vale que rebaja la venta; vacío si no hay.
     property OrigenDescuento: string read FOrigenDescuento
       write FOrigenDescuento;
+    // Lo que rebaja ese origen, sin la tarifa ni los descuentos de línea.
+    property ImporteOrigenDescuento: Currency read FImporteOrigenDescuento
+      write FImporteOrigenDescuento;
     procedure Configurar(const AEntrada: TEntradaFaseCobro);
     procedure ConfigurarValePromocional(const ARotulo: string;
       AAlPedirVale: TNotifyEvent);
@@ -1832,7 +1843,7 @@ end;
 procedure TfrmMtoCajaFaseCobro.MostrarDescuentoLineal(ABruto, ADescuento,
   ATotal: Currency);
 var
-  ImporteCarnet, Visible: Currency;
+  ImporteCarnet, Origen, Visible: Currency;
 begin
   Visible := DescuentoQueCuadra(ABruto, ADescuento, ATotal);
   if FCaptionDtoLineal = '' then
@@ -1874,8 +1885,91 @@ begin
     else
       txtPorcenDtoLineal.Text := '0 %';
     if (FOrigenDescuento <> '') and (ADescuento > 0) then
+    begin
+      Origen := RedondearACentimos(FImporteOrigenDescuento);
+      if (Origen > 0) and (Origen < Visible) and (ABruto > 0) then
+      begin
+        SepararOtrosDescuentos(ABruto, Visible - Origen);
+        txtTotalDtoLineal.Value := Origen;
+        txtPorcenDtoLineal.Text := FormatFloat('0.## %',
+          (Origen / ABruto) * 100);
+      end;
       RotularOrigenDescuento;
+    end;
   end;
+end;
+
+// FZ-ISSUE-3066: la promoción solo se atribuye lo suyo. Lo que ya rebajaban
+// la tarifa y los descuentos de línea va encima, con su rótulo de siempre.
+procedure TfrmMtoCajaFaseCobro.SepararOtrosDescuentos(ABruto,
+  AImporte: Currency);
+var
+  Tarjeta: TWinControl;
+begin
+  if not Assigned(FEtiquetaOtrosDescuentos) then
+  begin
+    Tarjeta := lblImporteDtoLineal.Parent;
+    FEtiquetaOtrosDescuentos := TcxLabel.Create(Self);
+    FEtiquetaOtrosDescuentos.Parent := Tarjeta;
+    FEtiquetaOtrosDescuentos.Left := lblImporteDtoLineal.Left;
+    FEtiquetaOtrosDescuentos.Transparent := lblImporteDtoLineal.Transparent;
+    EstilarEtiquetaCaja(FEtiquetaOtrosDescuentos, 20, True);
+    FEtiquetaOtrosDescuentos.Caption := FCaptionDtoLineal;
+    FPorcentajeOtrosDescuentos := TcxTextEdit.Create(Self);
+    FPorcentajeOtrosDescuentos.Parent := Tarjeta;
+    FPorcentajeOtrosDescuentos.Properties.Assign(
+      txtPorcenDtoLineal.Properties);
+    FPorcentajeOtrosDescuentos.Style.BorderStyle :=
+      txtPorcenDtoLineal.Style.BorderStyle;
+    FPorcentajeOtrosDescuentos.StyleDisabled.Color :=
+      txtPorcenDtoLineal.StyleDisabled.Color;
+    FPorcentajeOtrosDescuentos.StyleDisabled.TextColor :=
+      txtPorcenDtoLineal.StyleDisabled.TextColor;
+    FPorcentajeOtrosDescuentos.BoundsRect := txtPorcenDtoLineal.BoundsRect;
+    FPorcentajeOtrosDescuentos.Enabled := False;
+    FImporteOtrosDescuentos := TcxCurrencyEdit.Create(Self);
+    FImporteOtrosDescuentos.Parent := Tarjeta;
+    FImporteOtrosDescuentos.Properties.Assign(txtTotalDtoLineal.Properties);
+    FImporteOtrosDescuentos.StyleDisabled.Color :=
+      txtTotalDtoLineal.StyleDisabled.Color;
+    FImporteOtrosDescuentos.StyleDisabled.TextColor :=
+      txtTotalDtoLineal.StyleDisabled.TextColor;
+    FImporteOtrosDescuentos.BoundsRect := txtTotalDtoLineal.BoundsRect;
+    FImporteOtrosDescuentos.Enabled := False;
+    ColocarFilasTotales;
+  end;
+  FPorcentajeOtrosDescuentos.Text := FormatFloat('0.## %',
+    (AImporte / ABruto) * 100);
+  FImporteOtrosDescuentos.Value := AImporte;
+end;
+
+// Reparte cinco filas en el alto de las cuatro habituales.
+procedure TfrmMtoCajaFaseCobro.ColocarFilasTotales;
+var
+  Arriba, Paso, Margen: Integer;
+
+  procedure Colocar(AFila: Integer; AEtiqueta: TControl;
+    const ACampos: array of TControl);
+  var
+    Campo: TControl;
+  begin
+    for Campo in ACampos do
+      Campo.Top := Arriba + AFila * Paso;
+    AEtiqueta.Top := Arriba + AFila * Paso +
+      (txtBrutoLineas.Height - AEtiqueta.Height) div 2;
+  end;
+
+begin
+  Margen := EscalarCaja(Self, 4);
+  Arriba := Margen;
+  Paso := (txtBrutoLineas.Parent.ClientHeight - 2 * Margen -
+    txtBrutoLineas.Height) div 4;
+  Colocar(0, lblSuma, [txtCantidadLineas, txtBrutoLineas]);
+  Colocar(1, FEtiquetaOtrosDescuentos,
+    [FPorcentajeOtrosDescuentos, FImporteOtrosDescuentos]);
+  Colocar(2, lblImporteDtoLineal, [txtPorcenDtoLineal, txtTotalDtoLineal]);
+  Colocar(3, lblDescuento, [txtPorcenDtoGlobal, txtDtoGlobal]);
+  Colocar(4, lblImporteTotalAPagar, [txtTotalPagar]);
 end;
 
 // FZ-ISSUE-2122: el rótulo dice qué promoción rebaja la venta. Si no cabe

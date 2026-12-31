@@ -45,6 +45,7 @@ type
     CodigoProveedor: string;
   end;
 
+  TConsultaSinLoteLector = reference to function: Boolean;
   TAnadirLineasLoteEvent = reference to procedure(const ACodigo: string;
     const AAsignaciones: TArray<TAsignacionLote>);
   TDesglosarLineaLotesEvent = reference to procedure(ALinea: TDataSet;
@@ -80,6 +81,7 @@ type
     ExigirSerieEnVenta: Boolean;
     DiasAvisoGeneral: Integer;
     AnadirLineas: TAnadirLineasLoteEvent;
+    LectorAsignandoSinLote: TConsultaSinLoteLector;
     DesglosarLinea: TDesglosarLineaLotesEvent;
     Avisar: TAvisoLineaLoteEvent;
     // FZ-ISSUE-327: si está asignado y se eligen menos unidades de las que
@@ -739,10 +741,16 @@ var
 begin
   // Con los cambios sin aplicar, el valor anterior de una línea nueva está
   // vacío: por eso se guarda la respuesta.
-  Result := (ALinea.State = dsEdit) and
-    (not LoteCambiado(ALinea, FConfig.Campos) or
-     (FSinLote.TryGetValue(ClaveLinea(ALinea), sRespuesta) and
-      SameText(sRespuesta, RespuestaSinLote(ALinea, AAlmacen))));
+  // FZ-ISSUE-3046. En traspasos se cargan líneas en memoria antes de
+  // preguntar. Un lote vacío y sin cambios no implica que se eligiera
+  // «sin lote». La identidad de la línea permite recordar la respuesta.
+  Result := Assigned(FConfig.LectorAsignandoSinLote) and
+    FConfig.LectorAsignandoSinLote();
+  if not Result and (ALinea.State = dsEdit) then
+    Result := ((FConfig.CampoIdentidad = '') and
+      not LoteCambiado(ALinea, FConfig.Campos)) or
+      (FSinLote.TryGetValue(ClaveLinea(ALinea), sRespuesta) and
+       SameText(sRespuesta, RespuestaSinLote(ALinea, AAlmacen)));
 end;
 
 // EsPartidaReposicion sin lote: el artículo no lleva trazabilidad y solo se
@@ -848,10 +856,9 @@ begin
         Rechazar(Format(SErrorLoteCaducidadContradictoria,
           [ALote, DateToStr(rCatalogo.FechaCaducidad)]));
     end
-    // FZ-ISSUE-2152: la caducidad del lote que sale la pone el catálogo,
-    // también al cambiar el lote de una línea que ya tenía fecha.
-    else if not bEntrada and Assigned(oCaducidad) and
-            LoteCambiado(ALinea, FConfig.Campos) then
+    // FZ-ISSUE-2152 y 3049. En salidas manda la fecha del catálogo,
+    // incluso si solo se ha editado o borrado la fecha de la línea.
+    else if not bEntrada and Assigned(oCaducidad) then
     begin
       if rCatalogo.FechaCaducidad = SIN_FECHA then
         LimpiarCampo(ALinea, FConfig.Campos.Caducidad)

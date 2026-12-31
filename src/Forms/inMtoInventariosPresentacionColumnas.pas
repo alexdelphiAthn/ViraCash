@@ -197,7 +197,7 @@ begin
   if Assigned(AValidarLote) then
     oLote.Properties.OnValidate := AValidarLote;
   oCaducidad := CrearColumnaDocumentoInventario(AVista,
-    SCaptionCaducidadExcelInventario, 'FECHA_CADUCIDAD_INVLIN', 90, True);
+    SCaptionCaducidadExcelInventario, 'FECHA_CADUCIDAD_INVLIN', 90, False);
   oCaducidad.PropertiesClass := TcxDateEditProperties;
 end;
 

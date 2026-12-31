@@ -97,6 +97,8 @@ uses
     'src\DataModules\UniDataPresupuestos.pas',
   UniDataPresupuestosSql in
     'src\DataModules\UniDataPresupuestosSql.pas',
+  UniDataStockConversionAlbaran in
+    'src\DataModules\UniDataStockConversionAlbaran.pas',
   UniDataPresupuestosConversion in
     'src\DataModules\UniDataPresupuestosConversion.pas',
   inLibInformeDocumento in

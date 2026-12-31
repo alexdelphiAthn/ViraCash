@@ -36,6 +36,7 @@ uses
   inLibColumnasSkuIntf, inLibGridPivoteVenta, inLibLectorDocumento,
   inLibArticulosAtributosIntf, inLibArticulosValidadorIntf,
   inLibComprasPantallaIntf, inLibDocumentosTrabajo,
+  inLibLotesVisualIntf,
   inLibCargaMasivaArticulosPersistenciaIntf,
   inLibFotos,
   inLibPermisosIntf,
@@ -220,6 +221,7 @@ type
     // F-LOTEC-016: las líneas llevan el lote o la serie que piden sus
     // artículos; si no, avisa y devuelve False.
     function LotesEnvioValidos(AExigirCaducidad: Boolean): Boolean;
+    function SelectorPartidasEnvio: ISelectorLotesVisual;
     function CrearLineasVentaCaja: TLineasVentaCajaExterna;
     procedure ConfigurarEnvioNumerado(
       ATipo: TTipoEnvioNumeradoDocumentoTrabajo;
@@ -238,6 +240,7 @@ type
       out ASinPrecio: TArray<string>): Boolean;
     function CrearLineasCargaTraspaso: TLineasCargaTraspaso;
     procedure AbrirTraspasoCaja(AModo: TModoVentanaTraspaso);
+    procedure DocumentoEnviadoDesdeTraspaso(Sender: TObject);
     procedure MarcarDocumentoActualEnviado;
     // Tras un "Enviar a..." con exito abre (o activa si ya esta abierta)
     // la pantalla destino situada en el documento creado.
@@ -310,6 +313,7 @@ uses
   inLibDocumentosTrabajoEstados,
   inLibErroresBBDD,
   inLibMsgArticulos, inLibMsgCaja, inLibMsgComun, inLibMsgVentas,
+  inMtoModalSeleccionLote,
   Uni, inLibTrazabilidad, inLibLotesLineaDocumento, UniDataLotesRepositorio;
 
 {$R *.dfm}
@@ -1494,6 +1498,12 @@ begin
   end;
 end;
 
+function TfrmMtoDocumentosTrabajo.SelectorPartidasEnvio: ISelectorLotesVisual;
+begin
+  Result := CrearSelectorLotesVisual(Self, CrearRepositorioLotesUniDAC(
+    dmmDocumentosTrabajo.unqryTablaG.Connection));
+end;
+
 function TfrmMtoDocumentosTrabajo.LotesEnvioValidos(
   AExigirCaducidad: Boolean): Boolean;
 var
@@ -1637,7 +1647,8 @@ begin
        SinPrecio) then
   begin
     iLineas := FMaterializacionDocumentosTrabajo.CrearAlbaran(
-      idDtr, oDestino, IdentidadSesion.Usuario, SinPrecio);
+      idDtr, oDestino, IdentidadSesion.Usuario, SinPrecio,
+      SelectorPartidasEnvio);
     if iLineas > 0 then
       MarcarDocumentoActualEnviado;
     if (iLineas > 0) and TfrmModalDocsCreados.MostrarDocumento(Self,
@@ -1820,9 +1831,16 @@ begin
   end;
   if Result and ADestino.NumeroAutomatico then
   begin
-    ADestino.Numero := ResolverNumeroEnvio(ADestino.Serie, '0',
-      ATipoContador, ADestino.Empresa, AMensajeError);
-    Result := ADestino.Numero <> '';
+    // En salidas aún se puede cancelar la elección de las partidas.
+    if (ATipoContador = 'AV') or (ATipoContador = 'FC') or
+       (ATipoContador = 'DC') then
+      ADestino.Numero := ''
+    else
+    begin
+      ADestino.Numero := ResolverNumeroEnvio(ADestino.Serie, '0',
+        ATipoContador, ADestino.Empresa, AMensajeError);
+      Result := ADestino.Numero <> '';
+    end;
   end;
 end;
 
@@ -1915,7 +1933,8 @@ begin
     case ATipo of
       tenFacturaVenta:
         iLineas := FMaterializacionDocumentosTrabajo.CrearFacturaVenta(
-          idDtr, oDestino, IdentidadSesion.Usuario, SinPrecio);
+          idDtr, oDestino, IdentidadSesion.Usuario, SinPrecio,
+          SelectorPartidasEnvio);
       tenPedidoCompra:
         iLineas := FMaterializacionDocumentosTrabajo.CrearPedidoCompra(
           idDtr, oDestino, IdentidadSesion.Usuario);
@@ -1925,7 +1944,8 @@ begin
       tenDevolucionCompra:
         iLineas :=
           FMaterializacionDocumentosTrabajo.CrearDevolucionCompra(
-          idDtr, oDestino, IdentidadSesion.Usuario);
+          idDtr, oDestino, IdentidadSesion.Usuario,
+          SelectorPartidasEnvio);
     end;
     if iLineas > 0 then
       MarcarDocumentoActualEnviado;
@@ -1948,6 +1968,10 @@ begin
             tenDevolucionCompra:
               sMensajeCreado := SInfoDevolucionDtrUnaLinea;
           end;
+        // FZ-ISSUE-3048. Las traducciones anteriores incluían tras la
+        // primera línea instrucciones de grabar para mover el stock.
+        if ATipo in [tenAlbaranCompra, tenDevolucionCompra] then
+          sMensajeCreado := sMensajeCreado.Split([#13, #10])[0];
         sNombreDocumento := '';
         case ATipo of
           tenPedidoCompra:
@@ -2135,14 +2159,23 @@ begin
         sCaja,
         Date,
         CrearLineasCargaTraspaso);
+      // FZ-ISSUE-3063: la ventana no modal puede cerrarse sin grabar. El
+      // documento pasa a ENVIADO cuando se graba el traspaso o la petición,
+      // en su misma transacción, y entonces se relee aquí.
+      oTraspaso.VincularDocumentoTrabajo(idDtr, Self,
+        DocumentoEnviadoDesdeTraspaso);
       oFormulario.Show;
-      // La ventana no modal puede cerrarse sin grabar. El estado solo cambia
-      // a ENVIADO en materializaciones que ya han quedado persistidas.
     except
       FreeAndNil(oFormulario);
       raise;
     end;
   end;
+end;
+
+procedure TfrmMtoDocumentosTrabajo.DocumentoEnviadoDesdeTraspaso(
+  Sender: TObject);
+begin
+  RefrescarEstadoDocumento;
 end;
 
 procedure TfrmMtoDocumentosTrabajo.miEnviarPedidoCompraDTRClick(

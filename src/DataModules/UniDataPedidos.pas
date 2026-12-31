@@ -215,7 +215,7 @@ implementation
 
 uses
   System.StrUtils, System.Variants, inLibDatasets, inLibMsgComun,
-  UniDataPropiedadesLineasDocumento,
+  UniDataStockConversionAlbaran, UniDataPropiedadesLineasDocumento,
   inLibTrazabilidadAlta, UniDataDescuentosVenta, UniDataPedidosAlbaranLotes,
   inLibValoresAutomaticos, UniDataValoresAutomaticosRepositorio,
   UniDataVendedoresRepositorio,
@@ -2039,7 +2039,7 @@ var
   Contexto: TContextoCreacionAlbaranPedido;
   bTransPropia: Boolean;
   LineasAnteriores: Int64;
-  sUltimaLinea: string;
+  sUltimaLinea, Numero, Serie: string;
   Objetivos: TArray<TPair<string, Currency>>;
 begin
   Result := False;
@@ -2047,45 +2047,53 @@ begin
   sSerieAlb := '';
   if (aLineas <> nil) and (aLineas.Count > 0) then
   begin
-    Contexto := ContextoAlbaranDesdePedido(ACodigoAlmacen, AAlbaranNuevo);
-    if Trim(AAlbExistenteNum) = '' then
-      PrepararNumeracionAlbaranPedido(Contexto);
-    bTransPropia := not ConexionEscritura.InTransaction;
-    if bTransPropia then
-      ConexionEscritura.StartTransaction;
-    try
-      BloquearPedidoParaAlbaran(ConexionEscritura, Contexto);
-      Objetivos := CalcularObjetivosAlbaranPedido(ConexionEscritura,
-        Contexto, aLineas);
-      PrepararCabeceraAlbaranPedido(Contexto, AAlbExistenteNum,
-        AAlbExistenteSerie, sNumeroAlb, sSerieAlb);
-      LineasAnteriores := ContarLineasAlbaranPedido(
-        ConexionEscritura, Contexto);
-      sUltimaLinea := UltimaLineaAlbaranPedido(ConexionEscritura,
-        Contexto.SerieAlbaran, Contexto.NumeroAlbaran);
-      EjecutarLineasAlbaranPedido(
-        unstrdprcCrearAlbaranLinea, Contexto, Objetivos);
-      if ContarLineasAlbaranPedido(ConexionEscritura, Contexto) <=
-         LineasAnteriores then
-        raise Exception.Create(SErrorPedidoVentaSinCantidadAlbaranar);
-      // El stock se mueve antes de confirmar. En trufa el lote se elige
-      // expresamente; en el resto se aplica el reparto habitual.
-      RepartirLotesAlbaranPedido(ConexionEscritura,
-        Contexto.SerieAlbaran, Contexto.NumeroAlbaran, sUltimaLinea,
-        ASelectorLotes);
-      EjecutarFinAlbaranPedido(unstrdprcCrearAlbaranFin, Contexto);
-      CopiarDescuentosPedidoAlbaran(ConexionEscritura,
-        Contexto.SerieAlbaran, Contexto.NumeroAlbaran, sUltimaLinea);
-      GenerarMovimientosAlbaranPedido(Self, ConexionEscritura,
-        Contexto.SerieAlbaran, Contexto.NumeroAlbaran);
-      LimpiarCantidadesPedidoAlbaran(ConexionEscritura, Contexto);
-      if bTransPropia then
-        ConexionEscritura.Commit;
-    except
-      if bTransPropia then
-        ConexionEscritura.Rollback;
-      raise;
-    end;
+    ConvertirConStock(Self, ConexionEscritura,
+      procedure(Control: TControlStockConversion)
+      begin
+        Contexto := ContextoAlbaranDesdePedido(ACodigoAlmacen, AAlbaranNuevo);
+        if Trim(AAlbExistenteNum) = '' then
+          PrepararNumeracionAlbaranPedido(Contexto);
+        bTransPropia := not ConexionEscritura.InTransaction;
+        if bTransPropia then
+          ConexionEscritura.StartTransaction;
+        try
+          BloquearPedidoParaAlbaran(ConexionEscritura, Contexto);
+          Objetivos := CalcularObjetivosAlbaranPedido(ConexionEscritura,
+            Contexto, aLineas);
+          PrepararCabeceraAlbaranPedido(Contexto, AAlbExistenteNum,
+            AAlbExistenteSerie, Numero, Serie);
+          LineasAnteriores := ContarLineasAlbaranPedido(
+            ConexionEscritura, Contexto);
+          sUltimaLinea := UltimaLineaAlbaranPedido(ConexionEscritura,
+            Contexto.SerieAlbaran, Contexto.NumeroAlbaran);
+          EjecutarLineasAlbaranPedido(
+            unstrdprcCrearAlbaranLinea, Contexto, Objetivos);
+          if ContarLineasAlbaranPedido(ConexionEscritura, Contexto) <=
+             LineasAnteriores then
+            raise Exception.Create(SErrorPedidoVentaSinCantidadAlbaranar);
+          // El stock se mueve antes de confirmar. En trufa el lote se elige
+          // expresamente; en el resto se aplica el reparto habitual.
+          RepartirLotesAlbaranPedido(ConexionEscritura,
+            Contexto.SerieAlbaran, Contexto.NumeroAlbaran, sUltimaLinea,
+            ASelectorLotes);
+          EjecutarFinAlbaranPedido(unstrdprcCrearAlbaranFin, Contexto);
+          CopiarDescuentosPedidoAlbaran(ConexionEscritura,
+            Contexto.SerieAlbaran, Contexto.NumeroAlbaran, sUltimaLinea);
+          Control.Comprobar(ConexionEscritura, Contexto.SerieAlbaran,
+            Contexto.NumeroAlbaran, sUltimaLinea);
+          GenerarMovimientosAlbaranPedido(Self, ConexionEscritura,
+            Contexto.SerieAlbaran, Contexto.NumeroAlbaran);
+          LimpiarCantidadesPedidoAlbaran(ConexionEscritura, Contexto);
+          if bTransPropia then
+            ConexionEscritura.Commit;
+        except
+          if bTransPropia then
+            ConexionEscritura.Rollback;
+          raise;
+        end;
+      end);
+    sNumeroAlb := Numero;
+    sSerieAlb := Serie;
     Result := True;
     RefrescarTrasCrearAlbaranPedido(sSerieAlb, sNumeroAlb, bTransPropia);
   end;

@@ -315,6 +315,8 @@ type
     procedure ActivarFichaDesdeDM(Sender: TObject);
     procedure NotificarMensajeDesdeDM(Sender: TObject;
       const AMensaje: string; ASeveridad: TSeveridadMensajeDatos);
+    procedure ComprobarStockLineaAlbaran(const ASku, AAlmacen, ALote: string;
+      AIncremento, ADisponible: Double);
     function ConfirmarMensajeDesdeDM(Sender: TObject;
       const AMensaje: string): Boolean;
   protected
@@ -441,6 +443,7 @@ uses
   inMtoDisenadorPaginas,
   UniDataModeloMantenimiento,
   inLibMensajesVcl, inLibErroresBBDD, inLibMsgPresupuestos,
+  inLibMsgArticulos, inLibParametrosIntf,
   inLibEnterComoTabDesplegables,
   inLibData,
      inLibConexionesIntf,
@@ -1506,6 +1509,40 @@ begin
   MessageDlg_fza(AMensaje, eTipoDialogo, [mbOk], 0);
 end;
 
+// FZ-ISSUE-2978: si hay una discrepancia con el stock registrado,
+// permitir confirmar las prendas que hay físicamente en la tienda.
+procedure TfrmMtoGen.ComprobarStockLineaAlbaran(
+  const ASku, AAlmacen, ALote: string; AIncremento, ADisponible: Double);
+var
+  Caja: IParametrosCaja;
+  sDetalle, sAviso, sIdentificador: string;
+begin
+  Caja := TdmBase(tdmDataModule).ParametrosCaja;
+  if Assigned(Caja) or (ALote <> '') then
+  begin
+    sIdentificador := ASku;
+    if ALote <> '' then
+      sIdentificador := ASku + ' (' + ALote + ')';
+    sDetalle := Format(SDetalleStockInsuficienteLinea,
+      [sIdentificador, FormatFloat('0.###', AIncremento),
+       FormatFloat('0.###', ADisponible), AAlmacen]);
+    if (ALote <> '') or Caja.GetBool('vgerChkStockOnly', False) then
+      sAviso := Format(SErrorStockInsuficienteLinea, [sDetalle])
+    else
+    begin
+      sAviso := Trim(Caja.GetString('vgerAvisoStockWarning', ''));
+      if sAviso <> '' then
+        sAviso := sAviso + sLineBreak + sDetalle;
+    end;
+    if sAviso <> '' then
+    begin
+      sAviso := sAviso + sLineBreak + SPreguntaIncorporarSinStockAlbaran;
+      if MessageDlg_fza(sAviso, mtWarning, [mbYes, mbNo], 0, mbNo) <> mrYes then
+        raise EStockNoConfirmado.Create(sAviso);
+    end;
+  end;
+end;
+
 function TfrmMtoGen.ConfirmarMensajeDesdeDM(Sender: TObject;
   const AMensaje: string): Boolean;
 var
@@ -1596,6 +1633,8 @@ begin
       (tdmDataModule as TdmBase).OnActivarFicha := ActivarFichaDesdeDM;
       (tdmDataModule as TdmBase).OnNotificarMensaje :=
         NotificarMensajeDesdeDM;
+      TdmBase(tdmDataModule).OnComprobarStockLinea :=
+        ComprobarStockLineaAlbaran;
       (tdmDataModule as TdmBase).OnConfirmarMensaje :=
         ConfirmarMensajeDesdeDM;
     end;

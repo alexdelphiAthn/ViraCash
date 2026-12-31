@@ -136,6 +136,11 @@ type
     // como destino el almacén de taras del almacén origen; si no tiene,
     // deja el destino vacío y despliega la lista de almacenes al mostrar.
     procedure ProponerDestinoTaras;
+    // FZ-ISSUE-3063: lo cargado sale del documento de trabajo AIdDocumento.
+    // El traspaso o la petición que se grabe lo deja enviado en su misma
+    // transacción y avisa a AOrigen, si sigue abierto, con AAlEnviar.
+    procedure VincularDocumentoTrabajo(AIdDocumento: Int64;
+      AOrigen: TComponent; AAlEnviar: TNotifyEvent);
   end;
 
   IAnfitrionCajaVentanas = interface

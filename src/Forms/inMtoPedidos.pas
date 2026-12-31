@@ -1643,11 +1643,11 @@ begin
   ColPrecioSinIva := Col(SCaptionColumnaPedidoPrecioSinIva,
     'PRECIO_VENTA_SIVA_ARTICULO_PEDLIN', 90, True);
   FormatearColumnaMonetaria(ColPrecioSinIva);
-  VincularPrecioSinIvaGrid(ColPrecioSinIva, 'PEDLIN');
   ColPrecioConIva := Col(SCaptionColumnaPedidoPrecioConIva,
     'PRECIO_VENTA_CIVA_ARTICULO_PEDLIN', 90, True);
   FormatearColumnaMonetaria(ColPrecioConIva);
-  VincularPrecioConIvaGrid(ColPrecioConIva, 'PEDLIN');
+  VincularPreciosVentaGrid(ColPrecioSinIva, ColPrecioConIva, 'PEDLIN',
+    dmmPedidos.unqryTablaG, FContextoVentas.ResolverArticulos);
   FormatearColumnaMonetaria(Col(SCaptionColumnaPedidoPrecioSalida,
     'PRECIO_SALIDA_PEDLIN', 95, True));
   VincularPorcentajeDescuentoVenta(Col(SCaptionColumnaPedidoPorcentajeDto,

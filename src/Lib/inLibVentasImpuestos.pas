@@ -61,6 +61,10 @@ procedure AplicarPrecioSinIvaTecleado(ALinea: TDataSet;
 procedure AplicarPrecioConIvaTecleado(ALinea: TDataSet;
   const ASufijoLinea: string);
 
+procedure RestaurarSalidaTarifaVenta(ALinea, ACabecera: TDataSet;
+  const ASufijo: string; const AResolver: IArticulosResolver;
+  AConIva: Boolean);
+
 // True si AField es uno de los campos de la linea de venta de los que
 // depende su total (cantidad, precios, impuestos incluidos).
 function EsCampoImporteLineaVenta(AField: TField;
@@ -592,6 +596,96 @@ begin
   ALinea.FieldByName('PRECIO_DTO_' + ASufijo).AsFloat := Precio.PrecioDto;
   ALinea.FieldByName(Complementario).AsFloat := 0;
   ALinea.FieldByName(Maestro).AsFloat := Precio.PrecioFinal;
+end;
+
+procedure RestaurarSalidaTarifaVenta(ALinea, ACabecera: TDataSet;
+  const ASufijo: string; const AResolver: IArticulosResolver;
+  AConIva: Boolean);
+var
+  Articulo, Tarifa, Maestro: string;
+  Precio: TArticuloPrecio;
+  Neto, Salida: Currency;
+  Porcentaje, Factor, Tecleado: Double;
+  Incluida: Boolean;
+
+  function Coincide(APrecio: Currency): Boolean;
+  var
+    Visible: Double;
+  begin
+    Result := Neto = APrecio;
+    if not Result and (Incluida <> AConIva) and (Factor > 0) then
+    begin
+      // La columna muestra céntimos. Convertir en el mismo sentido
+      // que la rejilla antes de comparar con la cifra tecleada.
+      if Incluida then
+        Visible := APrecio / Factor
+      else
+        Visible := APrecio * Factor;
+      Result := Abs(Tecleado - RedondearACentimos(Visible)) < 0.00005;
+    end;
+  end;
+
+begin
+  // FZ-ISSUE-3051. Solo tras editar el precio unitario. Un descuento
+  // explícito puede dar el mismo neto y debe conservar su propia base.
+  if Assigned(AResolver) and Assigned(ALinea) and
+     (ALinea.State in dsEditModes) and
+     (CampoFloat(ALinea, 'CANTIDAD_' + ASufijo) > 0) then
+  begin
+    Incluida := EsSi(ALinea, 'ESIMP_INCL_TARIFA_' + ASufijo);
+    if Incluida then
+      Maestro := 'PRECIO_VENTA_CIVA_ARTICULO_'
+    else
+      Maestro := 'PRECIO_VENTA_SIVA_ARTICULO_';
+    Neto := CampoFloat(ALinea, Maestro + ASufijo);
+    Salida := CampoFloat(ALinea, 'PRECIO_SALIDA_' + ASufijo);
+    Articulo := CampoString(ALinea, 'CODIGO_ART_' + ASufijo);
+    Tarifa := CampoString(ALinea, 'CODIGO_TAR_' + ASufijo);
+    if (Neto > 0) and ((Neto < Salida) or (Incluida <> AConIva)) and
+       (Articulo <> '') and
+       (Tarifa <> '') then
+    begin
+      Precio := AResolver.ResolverPrecio(Articulo,
+        CampoString(ALinea, 'CODIGO_UNIDAD_' + ASufijo), Tarifa,
+        CampoFecha(ACabecera, 'FECHA_' + Copy(ASufijo, 1, 3)));
+      Factor := 1 + CampoFloat(ALinea, 'PORCENTAJE_IVA_' + ASufijo) / 100;
+      if AConIva then
+        Tecleado := CampoFloat(ALinea, 'PRECIO_VENTA_CIVA_ARTICULO_' +
+          ASufijo)
+      else
+        Tecleado := CampoFloat(ALinea, 'PRECIO_VENTA_SIVA_ARTICULO_' +
+          ASufijo);
+      if Precio.TieneRegistro and (Precio.EsImpIncl = Incluida) and
+         (Precio.PrecioSalida > 0) and (Precio.PrecioSalida <= Salida) and
+         (Coincide(Precio.PrecioSalida) or
+          ((Precio.PrecioFinal <= Precio.PrecioSalida) and
+           Coincide(Precio.PrecioFinal))) then
+      begin
+        Salida := Precio.PrecioSalida;
+        if Coincide(Salida) then
+          Neto := Salida
+        else
+          Neto := Precio.PrecioFinal;
+        Porcentaje := 0;
+        if Salida > Neto then
+          Porcentaje := (Salida - Neto) * 100 / Salida;
+        ALinea.DisableControls;
+        try
+          PonerFloat(ALinea, 'PRECIO_SALIDA_' + ASufijo, Salida);
+          PonerFloat(ALinea, 'PORCENTAJE_DTO_' + ASufijo, Porcentaje);
+          PonerFloat(ALinea, 'PRECIO_DTO_' + ASufijo, Salida - Neto);
+          PonerFloat(ALinea, Maestro + ASufijo, Neto);
+          if Incluida then
+            AplicarPrecioConIvaTecleado(ALinea, ASufijo)
+          else
+            AplicarPrecioSinIvaTecleado(ALinea, ASufijo);
+          RecalcularTotalLineaVenta(ALinea, ASufijo, 'TOTAL_' + ASufijo);
+        finally
+          ALinea.EnableControls;
+        end;
+      end;
+    end;
+  end;
 end;
 
 procedure SincronizarOrigenDescuentoVenta(AField: TField;

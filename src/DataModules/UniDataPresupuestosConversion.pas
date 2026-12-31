@@ -26,7 +26,8 @@ uses
   System.SysUtils, Data.DB,
   inLibDocumento, inLibDocumentoIntf,
   inLibValoresAutomaticos, UniDataValoresAutomaticosRepositorio,
-  UniDataAlbaranes, UniDataPedidos, UniDataPresupuestosSql;
+  UniDataStockConversionAlbaran, UniDataAlbaranes, UniDataPedidos,
+  UniDataPresupuestosSql;
 
 function LeerConversionExistente(AConexion: TUniConnection;
   const ASolicitud: TSolicitudConversionPresupuesto;
@@ -234,7 +235,8 @@ begin
   end;
 end;
 
-function ConvertirPresupuestoUniDAC(AOwner: TComponent;
+function IntentarConversion(AControl: TControlStockConversion;
+  AOwner: TComponent;
   AConexion: TUniConnection;
   const ASolicitud: TSolicitudConversionPresupuesto):
   TResultadoConversionPresupuesto;
@@ -264,7 +266,10 @@ begin
       if ASolicitud.Destino = dpPedido then
         RecalcularPedidoCreado(AOwner, AConexion, Result);
       if ASolicitud.Destino = dpAlbaran then
+      begin
+        AControl.Comprobar(AConexion, Result.Serie, Result.Numero, '');
         SincronizarAlbaran(AOwner, AConexion, Result);
+      end;
       Result.Creado := True;
     end;
     AConexion.Commit;
@@ -273,6 +278,21 @@ begin
       AConexion.Rollback;
     raise;
   end;
+end;
+
+function ConvertirPresupuestoUniDAC(AOwner: TComponent;
+  AConexion: TUniConnection;
+  const ASolicitud: TSolicitudConversionPresupuesto):
+  TResultadoConversionPresupuesto;
+var
+  Conversion: TResultadoConversionPresupuesto;
+begin
+  ConvertirConStock(AOwner, AConexion,
+    procedure(Control: TControlStockConversion)
+    begin
+      Conversion := IntentarConversion(Control, AOwner, AConexion, ASolicitud);
+    end);
+  Result := Conversion;
 end;
 
 end.

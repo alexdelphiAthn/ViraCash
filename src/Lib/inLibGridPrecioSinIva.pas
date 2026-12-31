@@ -16,18 +16,17 @@ unit inLibGridPrecioSinIva;
 interface
 
 uses
-  cxGridDBTableView;
+  cxGridDBTableView, Data.DB, inLibArticulosResolverIntf;
 
 // ASufijo es el de los campos de la línea: 'PRELIN', 'ALBLIN', 'PEDLIN'.
-procedure VincularPrecioSinIvaGrid(AColumna: TcxGridDBColumn;
-  const ASufijo: string);
-procedure VincularPrecioConIvaGrid(AColumna: TcxGridDBColumn;
-  const ASufijo: string);
+procedure VincularPreciosVentaGrid(ASinIva, AConIva: TcxGridDBColumn;
+  const ASufijo: string; ACabecera: TDataSet;
+  const AResolver: IArticulosResolver);
 
 implementation
 
 uses
-  cxGridTableView, System.Classes, Data.DB, cxEdit, inLibVentasImpuestos;
+  cxGridTableView, System.Classes, cxEdit, inLibVentasImpuestos;
 
 type
   TPrecioVentaGrid = class(TComponent)
@@ -35,6 +34,8 @@ type
     FColumna: TcxGridDBColumn;
     FSufijo: string;
     FConIva: Boolean;
+    FCabecera: TDataSet;
+    FResolver: IArticulosResolver;
     procedure PrecioEditado(Sender: TObject);
   end;
 
@@ -53,31 +54,31 @@ begin
       AplicarPrecioConIvaTecleado(oLinea, FSufijo)
     else
       AplicarPrecioSinIvaTecleado(oLinea, FSufijo);
+    RestaurarSalidaTarifaVenta(oLinea, FCabecera, FSufijo, FResolver,
+      FConIva);
   end;
 end;
 
-procedure VincularPrecioGrid(AColumna: TcxGridDBColumn;
-  const ASufijo: string; AConIva: Boolean);
-var
-  oVinculo: TPrecioVentaGrid;
-begin
-  oVinculo := TPrecioVentaGrid.Create(AColumna);
-  oVinculo.FColumna := AColumna;
-  oVinculo.FSufijo := ASufijo;
-  oVinculo.FConIva := AConIva;
-  AColumna.Properties.OnEditValueChanged := oVinculo.PrecioEditado;
-end;
+procedure VincularPreciosVentaGrid(ASinIva, AConIva: TcxGridDBColumn;
+  const ASufijo: string; ACabecera: TDataSet;
+  const AResolver: IArticulosResolver);
 
-procedure VincularPrecioSinIvaGrid(AColumna: TcxGridDBColumn;
-  const ASufijo: string);
-begin
-  VincularPrecioGrid(AColumna, ASufijo, False);
-end;
+  procedure Vincular(AColumna: TcxGridDBColumn; AIncluido: Boolean);
+  var
+    Vinculo: TPrecioVentaGrid;
+  begin
+    Vinculo := TPrecioVentaGrid.Create(AColumna);
+    Vinculo.FColumna := AColumna;
+    Vinculo.FSufijo := ASufijo;
+    Vinculo.FConIva := AIncluido;
+    Vinculo.FCabecera := ACabecera;
+    Vinculo.FResolver := AResolver;
+    AColumna.Properties.OnEditValueChanged := Vinculo.PrecioEditado;
+  end;
 
-procedure VincularPrecioConIvaGrid(AColumna: TcxGridDBColumn;
-  const ASufijo: string);
 begin
-  VincularPrecioGrid(AColumna, ASufijo, True);
+  Vincular(ASinIva, False);
+  Vincular(AConIva, True);
 end;
 
 end.

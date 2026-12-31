@@ -27,11 +27,6 @@ uses
   inLibOpcionesDocumentoIntf, inLibPermisosIntf;
 
 type
-  // FZ-ISSUE-233: la linea vende AIncremento mas de lo que tenia y en el
-  // almacén hay ADisponible (< AIncremento). El formulario puede pedir
-  // confirmación y señalar el rechazo con EStockNoConfirmado.
-  TComprobacionStockLineaEvent = procedure(const ASku, AAlmacen, ALote: string;
-    AIncremento, ADisponible: Double) of object;
   TElegirLoteDevolucion = function(AVentas: TDataSet): Boolean of object;
   TConfirmarPrecioDevolucion = function(const ASku, AAlbaran: string;
     AVenta, ADevolucion: Double): Boolean of object;
@@ -145,7 +140,6 @@ type
     FOrigenEntrega: record
       Serie, Numero, Linea: string;
     end;
-    FOnComprobarStockLinea: TComprobacionStockLineaEvent;
     FOnElegirLoteDevolucion: TElegirLoteDevolucion;
     FOnConfirmarPrecioDevolucion: TConfirmarPrecioDevolucion;
     FOnConfirmarCantidadDevolucion: TConfirmarCantidadDevolucion;
@@ -159,8 +153,6 @@ type
     procedure ComprobarDevolucion;
     procedure LineasAlbaranDataChange(Sender: TObject; Field: TField);
     procedure RecalcularFacturaCreada(const ASerie, ANumero: string);
-    function StockDisponibleLineaVenta(const AArticulo, ASku,
-      AAlmacen, ALote: string; out ADisponible: Double): Boolean;
     procedure ComprobarStockLinea(DataSet: TDataSet);
     // Conexion por la que salen la transaccion, los bloqueos y las
     // lecturas de la operacion: la misma que usan los datasets.
@@ -196,8 +188,6 @@ type
     function CabeceraBloqueadaPorEscrituraDetalle: Boolean; override;
     procedure DespuesConfirmarGuardadoDocumento(ADatos: TDataSet); override;
   public
-    property OnComprobarStockLinea: TComprobacionStockLineaEvent
-      read FOnComprobarStockLinea write FOnComprobarStockLinea;
     property OnElegirLoteDevolucion: TElegirLoteDevolucion
       read FOnElegirLoteDevolucion write FOnElegirLoteDevolucion;
     property OnConfirmarPrecioDevolucion: TConfirmarPrecioDevolucion
@@ -211,7 +201,7 @@ type
 implementation
 
 uses
-  UniDataArticulosAtributosRepositorio,
+  UniDataStockConversionAlbaran, UniDataArticulosAtributosRepositorio,
   UniDataReposicionAutomatica,
   inLibTrazabilidad, inLibLotesPersistenciaIntf,
   UniDataReparacionesProteccion,
@@ -1389,7 +1379,7 @@ begin
     // FZ-ISSUE-1056: el resto de un reparto entre lotes se copia de la
     // línea ya grabada con su lote; por el lector volvía a pedir el lote.
     rConfig := AConfig;
-    rConfig.ControlStockPropio := Assigned(FOnComprobarStockLinea);
+    rConfig.ControlStockPropio := Assigned(OnComprobarStockLinea);
     rConfig.CopiarLineasPendientes := True;
     FLotesLineas := TLotesLineasDocumento.Create(rConfig);
   end;
@@ -1790,38 +1780,6 @@ end;
 
 // Stock del SKU en el almacen; False si el articulo no mueve stock
 // (SERVICIO, mismo criterio que UniDataAlbaranesVentaMovimientos).
-function TdmAlbaranes.StockDisponibleLineaVenta(const AArticulo, ASku,
-  AAlmacen, ALote: string; out ADisponible: Double): Boolean;
-var
-  q: TUniQuery;
-begin
-  ADisponible := 0;
-  q := TUniQuery.Create(nil);
-  try
-    q.Connection := ConexionEscritura;
-    q.SQL.Text :=
-      'SELECT COALESCE((SELECT UPPER(TRIM(A.TIPO_ART)) ' +
-      '                   FROM fza_articulos A ' +
-      '                  WHERE A.CODIGO_ART_ART = :ART), ' +
-      '                ''ESTANDAR'') AS TIPO, ' +
-      '       COALESCE((SELECT SUM(S.CANTIDAD_STK) ' +
-      '                   FROM fza_articulos_stockactual S ' +
-      '                  WHERE S.CODIGO_UNIDAD_STK = :SKU ' +
-      '                    AND S.CODIGO_ALM_STK = :ALM ' +
-      '                    AND (:LOTE = '''' OR S.LOTE_STK = :LOTE)), 0) ' +
-      '         AS DISPONIBLE';
-    q.ParamByName('LOTE').AsString := ALote;
-    q.ParamByName('ART').AsString := AArticulo;
-    q.ParamByName('SKU').AsString := ASku;
-    q.ParamByName('ALM').AsString := AAlmacen;
-    q.Open;
-    Result := q.FieldByName('TIPO').AsString <> 'SERVICIO';
-    ADisponible := q.FieldByName('DISPONIBLE').AsFloat;
-  finally
-    q.Free;
-  end;
-end;
-
 // FZ-ISSUE-233: solo cuenta lo que la linea vende de mas respecto a lo
 // que ya tenia grabado (ese stock ya esta descontado).
 procedure TdmAlbaranes.ComprobarStockLinea(DataSet: TDataSet);
@@ -1833,7 +1791,7 @@ begin
   oCantidad := DataSet.FindField('CANTIDAD_ALBLIN');
   oSku := DataSet.FindField('CODIGO_UNIDAD_ALBLIN');
   oAlmacen := DataSet.FindField('CODIGO_ALMACEN_ALBLIN');
-  if Assigned(FOnComprobarStockLinea) and (oCantidad <> nil) and
+  if Assigned(OnComprobarStockLinea) and (oCantidad <> nil) and
      (oSku <> nil) and (oAlmacen <> nil) then
   begin
     sArticulo := DataSet.FieldByName('CODIGO_ART_ALBLIN').AsString;
@@ -1850,20 +1808,31 @@ begin
        not VarIsNull(oCantidad.OldValue) then
       rIncremento := rIncremento - oCantidad.OldValue;
     if (sSku <> '') and (sAlmacen <> '') and (rIncremento > 0.0000001) and
-       StockDisponibleLineaVenta(sArticulo, sSku, sAlmacen, sLote,
-         rDisponible) and
+       StockDisponibleLineaVenta(ConexionEscritura, sArticulo, sSku,
+         sAlmacen, sLote, rDisponible) and
        (rIncremento > rDisponible + 0.0000001) then
     begin
       // La consulta al usuario no debe retener el bloqueo del albarán.
-      if ConsultarSinBloquearDetalle(DataSet,
-        procedure
+      try
+        if ConsultarSinBloquearDetalle(DataSet,
+          procedure
+          begin
+            OnComprobarStockLinea(sSku, sAlmacen, sLote,
+              rIncremento, rDisponible);
+          end) then
+          ExigirDocumentoOrdenEditable(ConexionEscritura,
+            DataSet.FieldByName('SERIE_ALB_ALBLIN').AsString,
+            DataSet.FieldByName('NUMERO_ALB_ALBLIN').AsString, False);
+      except
+        on E: EStockNoConfirmado do
         begin
-          FOnComprobarStockLinea(sSku, sAlmacen, sLote,
-            rIncremento, rDisponible);
-        end) then
-        ExigirDocumentoOrdenEditable(ConexionEscritura,
-          DataSet.FieldByName('SERIE_ALB_ALBLIN').AsString,
-          DataSet.FieldByName('NUMERO_ALB_ALBLIN').AsString, False);
+          // FZ-ISSUE-3054. El Post rechazado deja el editor activo.
+          // Recuperar la línea guardada antes de devolverle el control.
+          if DataSet.State = dsEdit then
+            DataSet.Cancel;
+          raise;
+        end;
+      end;
     end;
   end;
 end;

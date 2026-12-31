@@ -2488,7 +2488,8 @@ begin
     UnidadesMedida, ValidarCantidadRecibida);
   if Assigned(ParametrosApp) then
     CrearColumnasLoteDocumento(tvLineasAlbaran, 'ALBCLIN',
-      ActivacionVisualReposicion(ConexionPrincipal, ParametrosApp));
+      ActivacionVisualReposicion(ConexionPrincipal, ParametrosApp), nil,
+      sllEntrada);
 end;
 
 procedure TfrmMtoAlbaranesCompra.ConfigurarColumnaIva;

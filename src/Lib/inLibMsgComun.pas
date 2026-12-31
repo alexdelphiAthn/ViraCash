@@ -786,6 +786,9 @@ resourcestring
     'extendida y no se ha modificado desde que se firmó.';
   SFirmaEjecutableDesarrollo =
     'El fichero %s no está firmado: es una compilación de desarrollo.';
+  SErrorTotalLineaFueraRango =
+    'El importe no cabe en el documento. Revise la cantidad y el precio. ' +
+    'Si ha usado el lector, lea el código en la columna de artículo.';
   SPreguntaTotalMaximoLinea =
     'El total de la línea (%s) supera el máximo por línea de la ' +
     'empresa (%s).' + #13#10 + '¿Es correcto?';

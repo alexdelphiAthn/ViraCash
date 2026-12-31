@@ -214,6 +214,12 @@ type
     // nil si no hay ninguno).
     FActivacionLotes: TActivacionTrazabilidad;
     FLecturaLotes: ILecturaTrazabilidadArticulo;
+    // FZ-ISSUE-3063: pantalla del documento de trabajo cargado, a la que
+    // se avisa al grabar; nil si se cerró o no hay documento.
+    FOrigenDocumentoTrabajo: TComponent;
+    FAlEnviarDocumentoTrabajo: TNotifyEvent;
+    procedure DesvincularOrigenDocumentoTrabajo;
+    procedure AvisarDocumentoTrabajoEnviado;
     procedure ConfigurarTrazabilidadTraspaso;
     function ArticuloConLote(const AArticulo: string): Boolean;
     procedure ValidarDependencias;
@@ -490,6 +496,8 @@ type
     // Override como en documentos: F1 debe llegar antes que el editor inplace
     // de DevExpress, que puede consumirlo como tecla de ayuda.
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
+    procedure Notification(AComponent: TComponent;
+      Operation: TOperation); override;
   public
     // F5 también es el atajo de «Menú de Caja» en el menú principal, que lo
     // atendía antes de que llegase a KeyDown (FZ-ISSUE-2551).
@@ -520,6 +528,8 @@ type
       AFecha: TDateTime;
       const ALineas: TLineasCargaTraspaso);
     procedure ProponerDestinoTaras;
+    procedure VincularDocumentoTrabajo(AIdDocumento: Int64;
+      AOrigen: TComponent; AAlEnviar: TNotifyEvent);
     procedure MostrarHistoricoSolicitudes(
       const AAlmacen, ATitulo: string);
   end;
@@ -2097,6 +2107,50 @@ begin
   CargarLineasExternas(ALineas);
 end;
 
+procedure TfrmMtoOpeTraspaso.VincularDocumentoTrabajo(AIdDocumento: Int64;
+  AOrigen: TComponent; AAlEnviar: TNotifyEvent);
+begin
+  DesvincularOrigenDocumentoTrabajo;
+  FDatos.VincularDocumentoTrabajo(AIdDocumento);
+  if Assigned(AOrigen) and Assigned(AAlEnviar) then
+  begin
+    FOrigenDocumentoTrabajo := AOrigen;
+    FAlEnviarDocumentoTrabajo := AAlEnviar;
+    AOrigen.FreeNotification(Self);
+  end;
+end;
+
+procedure TfrmMtoOpeTraspaso.DesvincularOrigenDocumentoTrabajo;
+begin
+  if Assigned(FOrigenDocumentoTrabajo) then
+    FOrigenDocumentoTrabajo.RemoveFreeNotification(Self);
+  FOrigenDocumentoTrabajo := nil;
+  FAlEnviarDocumentoTrabajo := nil;
+end;
+
+// FZ-ISSUE-3063. Solo pide a la pantalla del documento que relea su
+// estado: el cambio a enviado ya se grabó con el traspaso o la petición.
+procedure TfrmMtoOpeTraspaso.AvisarDocumentoTrabajoEnviado;
+var
+  AlEnviar: TNotifyEvent;
+begin
+  AlEnviar := FAlEnviarDocumentoTrabajo;
+  DesvincularOrigenDocumentoTrabajo;
+  if Assigned(AlEnviar) then
+    AlEnviar(Self);
+end;
+
+procedure TfrmMtoOpeTraspaso.Notification(AComponent: TComponent;
+  Operation: TOperation);
+begin
+  inherited;
+  if (Operation = opRemove) and (AComponent = FOrigenDocumentoTrabajo) then
+  begin
+    FOrigenDocumentoTrabajo := nil;
+    FAlEnviarDocumentoTrabajo := nil;
+  end;
+end;
+
 procedure TfrmMtoOpeTraspaso.ProponerDestinoTaras;
 var
   iIndice: Integer;
@@ -2652,6 +2706,17 @@ begin
       MostrarEditorModo;
     end;
   Contexto.RegistroLog := RegistroLog;
+  Contexto.TrasCantidad :=
+    procedure
+    begin
+      // En esta rejilla la última fila ya está creada. Tras editar una
+      // fila anterior, volver a la de espera antes de abrir el editor.
+      if ModoPermiteCargaManual then
+      begin
+        AsegurarLineaNueva;
+        MostrarEditorModo;
+      end;
+    end;
   FLectorDocumento := TLectorDocumento.Create(Contexto);
   FLectorDocumento.LecturaEspecial :=
     function(ACodigo: string): Boolean
@@ -5519,6 +5584,7 @@ begin
                                               sNum, sSer,
                                               ParametrosCaja.ImpresoraCaja);
             AplicarModo(mtSolicitar);
+            AvisarDocumentoTrabajoEnviado;
           end;
         except
           // Validaciones de negocio: aviso normal (vease EValidacionTraspaso).
@@ -5792,6 +5858,7 @@ begin
         if FDatos.IdRecuentoApp > 0 then
           MarcarTraspasoAppRecogido(FDatos.IdRecuentoApp, False);
         AplicarModo(mtTraspaso);
+        AvisarDocumentoTrabajoEnviado;
       end;
     end;
   end;

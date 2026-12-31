@@ -333,8 +333,6 @@ type
     // columnas propias del albaran tras el ClearItems del contrato.
     procedure ConstruirModoEntrada;
     procedure CrearColumnasHostAlbaran;
-    procedure ComprobarStockLineaAlbaran(const ASku, AAlmacen, ALote: string;
-      AIncremento, ADisponible: Double);
     procedure MostrarColumnasAtributoGlobalesAlb;
     procedure ModoEntradaResuelto(const ACodArt, ASku,
                 ADescripcion: string; ACompleto: Boolean);
@@ -347,6 +345,7 @@ type
     // Al salir del grid se cancela la linea vacia auto-anadida: si
     // quedara en dsInsert, cualquier Edit de la cabecera la postearia
     // via master-detail (leccion de pedidos).
+    procedure CerrarLineaAntesDeAccion;
     procedure cxgrdLineasAlbaranExit(Sender: TObject);
     procedure ActualizarDesgloseRecargo;
     // Hook OnDataChange de dsTablaG: al navegar entre albaranes
@@ -943,38 +942,6 @@ begin
   end;
 end;
 
-// FZ-ISSUE-2978: si hay una discrepancia con el stock registrado,
-// permitir confirmar las prendas que hay físicamente en la tienda.
-procedure TfrmMtoAlbaranes.ComprobarStockLineaAlbaran(
-  const ASku, AAlmacen, ALote: string; AIncremento, ADisponible: Double);
-var
-  sDetalle, sAviso, sIdentificador: string;
-begin
-  if Assigned(ParametrosCaja) or (ALote <> '') then
-  begin
-    sIdentificador := ASku;
-    if ALote <> '' then
-      sIdentificador := ASku + ' (' + ALote + ')';
-    sDetalle := Format(SDetalleStockInsuficienteLinea,
-      [sIdentificador, FormatFloat('0.###', AIncremento),
-       FormatFloat('0.###', ADisponible), AAlmacen]);
-    if (ALote <> '') or ParametrosCaja.GetBool('vgerChkStockOnly', False) then
-      sAviso := Format(SErrorStockInsuficienteLinea, [sDetalle])
-    else
-    begin
-      sAviso := Trim(ParametrosCaja.GetString('vgerAvisoStockWarning', ''));
-      if sAviso <> '' then
-        sAviso := sAviso + sLineBreak + sDetalle;
-    end;
-    if sAviso <> '' then
-    begin
-      sAviso := sAviso + sLineBreak + SPreguntaIncorporarSinStockAlbaran;
-      if MessageDlg_fza(sAviso, mtWarning, [mbYes, mbNo], 0, mbNo) <> mrYes then
-        raise EStockNoConfirmado.Create(sAviso);
-    end;
-  end;
-end;
-
 procedure TfrmMtoAlbaranes.AplicarEtiquetas;
   procedure Rotular(const ACampo, ATexto: string);
   var
@@ -1089,9 +1056,9 @@ begin
   Col(SColExcesoDevolucion, 'EXCESO_ALBLIN', ScaleValue(108), False);
   Col(SColAutorizaExceso, 'AUTORIZA_EXCESO_ALBLIN', ScaleValue(148), False);
   FormatearColumnaMonetaria(ColPrecioSinIva);
-  VincularPrecioSinIvaGrid(ColPrecioSinIva, 'ALBLIN');
   FormatearColumnaMonetaria(ColPrecioConIva);
-  VincularPrecioConIvaGrid(ColPrecioConIva, 'ALBLIN');
+  VincularPreciosVentaGrid(ColPrecioSinIva, ColPrecioConIva, 'ALBLIN',
+    dmmAlbaranes.unqryTablaG, FContextoVentas.ResolverArticulos);
   FormatearColumnaMonetaria(ColTotal);
   // Lote / caducidad solo aplican a articulos trazables y el DM los
   // limpia en el resto: se muestran unicamente si alguna linea del
@@ -1341,7 +1308,13 @@ begin
       DescartarLineaAlCancelar(dmmAlbaranes.unqryAlbaranesLineas)
     // Antes de elegir el origen, un Post puede dejar en la rejilla una
     // devolución que la base de datos ha deshecho.
+    // La impresión y el borrador validan en su propio clic. Si el
+    // cambio de foco absorbe EAbort, no debe continuar la acción.
     else if (Screen.ActiveControl <> FBotonElegirLote) and
+      (Screen.ActiveControl <> btnImprimir) and
+      (Screen.ActiveControl <> btnFacturarTodo) and
+      (Screen.ActiveControl <> btnFacturarSeleccionadas) and
+      (Screen.ActiveControl <> btnFacturarPorFechas) and
       not ((Screen.ActiveControl = btnGrabar) and
         (dmmAlbaranes.unqryAlbaranesLineas.State in dsEditModes) and
         (dmmAlbaranes.unqryAlbaranesLineas.FieldByName(
@@ -1391,7 +1364,6 @@ begin
   inherited;
   dmmAlbaranes := TdmAlbaranes(AsegurarDataModuleDocumento(
     Self, tdmDataModule, TdmAlbaranes));
-  dmmAlbaranes.OnComprobarStockLinea := ComprobarStockLineaAlbaran;
   dmmAlbaranes.PermisosDevolucion := Permisos;
   dmmAlbaranes.OnElegirLoteDevolucion := ElegirLoteDevolucion;
   dmmAlbaranes.OnConfirmarCantidadDevolucion := ConfirmarCantidadDevolucion;
@@ -2180,6 +2152,15 @@ begin
       AOpciones);
 end;
 
+// FZ-ISSUE-3054. Rechazar el incremento de stock también cancela
+// la acción que intentó publicar esa cantidad.
+procedure TfrmMtoAlbaranes.CerrarLineaAntesDeAccion;
+begin
+  if Assigned(dmmAlbaranes) then
+    CerrarLineaAlSalirRejilla(dmmAlbaranes.unqryAlbaranesLineas,
+      ['CODIGO_ART_ALBLIN', 'CODIGO_UNIDAD_ALBLIN']);
+end;
+
 procedure TfrmMtoAlbaranes.btnFacturarSeleccionadasClick(Sender: TObject);
 var
   ds: TDataSet;
@@ -2191,6 +2172,7 @@ var
   oOpciones: TOpcionesDocumento;
 begin
   inherited;
+  CerrarLineaAntesDeAccion;
   if dsTablaG.State in dsEditModes then
     dsTablaG.DataSet.Post;
   ds := dmmAlbaranes.unqryAlbaranesLineas;
@@ -2260,6 +2242,7 @@ var
   oOpciones: TOpcionesDocumento;
 begin
   inherited;
+  CerrarLineaAntesDeAccion;
   if dsTablaG.State in dsEditModes then
     dsTablaG.DataSet.Post;
   if not dmmAlbaranes.unqryAlbaranesLineas.Active or
@@ -2291,6 +2274,7 @@ var
   form: TfrmModalFacturarAlbaranesFechas;
 begin
   inherited;
+  CerrarLineaAntesDeAccion;
   form := TfrmModalFacturarAlbaranesFechas.Create(Self);
   try
     form.dmmAlbaranes := dmmAlbaranes;
@@ -2308,6 +2292,7 @@ end;
 procedure TfrmMtoAlbaranes.btnImprimirClick(Sender: TObject);
 begin
   inherited;
+  CerrarLineaAntesDeAccion;
   if PuedeImprimir and Assigned(dmmAlbaranes) then
   begin
     TfrmPrintDocumento.Ejecutar(Self, tdAlbaran, sdVenta,

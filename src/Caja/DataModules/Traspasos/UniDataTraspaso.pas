@@ -135,6 +135,9 @@ type
     // Propuesta de traspaso (Distribuir entre tiendas) que este traspaso
     // confirma al grabarse; 0 = ninguna.
     FIdPropuesta: Int64;
+    // FZ-ISSUE-3063: documento de trabajo del que salen las líneas y que
+    // queda enviado al grabar; 0 = ninguno.
+    FIdDocumentoTrabajo: Int64;
     // Estado en que queda la propuesta al grabar: TRASLADADO o
     // TRASLADADO PARCIAL.
     FEstadoPropuestaAlGrabar: string;
@@ -315,6 +318,8 @@ type
     procedure ExigirLotesDeRecepcion(Consulta: TUniQuery;
       AIdDocumento: Int64; const AOrigen: string);
     procedure AnotarLineasPropuestaTraspasadas(QryTrx: TUniQuery);
+    procedure MarcarDocumentoTrabajoEnviado(QryTrx: TUniQuery;
+      const AUsuario: string);
     function CrearContextoGrabacionTraspaso(
       const AAlmacenDestino: string): TContextoGrabacionTraspaso;
     function GrabarLineasTraspaso(
@@ -375,6 +380,10 @@ type
     // El próximo GrabarTraspaso confirmará esta propuesta de traspaso en
     // su misma transacción. PrepararNuevo la desvincula.
     procedure VincularPropuesta(AIdPropuesta: Int64);
+    // FZ-ISSUE-3063: el próximo GrabarTraspaso o GrabarSolicitud deja
+    // enviado este documento de trabajo en su misma transacción, y se
+    // niega si ya no está creado. PrepararNuevo lo desvincula.
+    procedure VincularDocumentoTrabajo(AIdDocumento: Int64);
     // FZ-ISSUE-351: el próximo GrabarTraspaso referencia este traspaso de
     // la app (serie RA) y se niega si ya hay otra operación con él.
     // PrepararNuevo lo desvincula.
@@ -552,7 +561,7 @@ implementation
 {$R *.dfm}
 
 uses
-  CRAccess,
+  inLibMsgVentas, CRAccess,
   UniDataReposicionAutomatica, inLibLecturaGs1Pendiente,
   inLibMsgTrazabilidad,
   UniDataMovimientosLote,
@@ -1310,6 +1319,7 @@ procedure TdmTraspaso.PrepararNuevo(AModo: TModoTraspaso; const AEmpresa,
 begin
   FModo := AModo;
   FIdPropuesta := 0;
+  FIdDocumentoTrabajo := 0;
   FIdRecuentoApp := 0;
   FDestinoFinalTransito := '';
   FEstadoPropuestaAlGrabar := ESTADO_PROPUESTA_TRASPASO_TRASLADADO;
@@ -1379,6 +1389,53 @@ procedure TdmTraspaso.VincularPropuesta(AIdPropuesta: Int64);
 begin
   FIdPropuesta := AIdPropuesta;
   FEstadoPropuestaAlGrabar := ESTADO_PROPUESTA_TRASPASO_TRASLADADO;
+end;
+
+procedure TdmTraspaso.VincularDocumentoTrabajo(AIdDocumento: Int64);
+begin
+  FIdDocumentoTrabajo := AIdDocumento;
+end;
+
+// FZ-ISSUE-3063. El documento se bloquea antes que contadores y stock,
+// como la cabecera de una propuesta. Si ya no está creado, otro envío se
+// adelantó y la excepción deshace la grabación entera. El compartido es
+// de su propietario: se materializa sin cambiarle el estado.
+procedure TdmTraspaso.MarcarDocumentoTrabajoEnviado(QryTrx: TUniQuery;
+  const AUsuario: string);
+var
+  Creado, Propio: Boolean;
+begin
+  if FIdDocumentoTrabajo > 0 then
+  begin
+    QryTrx.SQL.Text :=
+      'SELECT USUARIO_DTR, ESTADO_DTR FROM fza_documentos_trabajo ' +
+      'WHERE ID_DTR = :ID_DTR FOR UPDATE';
+    QryTrx.ParamByName('ID_DTR').AsLargeInt := FIdDocumentoTrabajo;
+    QryTrx.Open;
+    try
+      Creado := not QryTrx.IsEmpty and EsDocumentoTrabajoCreado(
+        QryTrx.FieldByName('ESTADO_DTR').AsString);
+      Propio := Creado and SameText(
+        Trim(QryTrx.FieldByName('USUARIO_DTR').AsString), Trim(AUsuario));
+    finally
+      QryTrx.Close;
+    end;
+    if not Creado then
+      raise EValidacionTraspaso.Create(
+        inLibMsgVentas.SErrorEnviarDocumentoTrabajoNoPermitido);
+    if Propio then
+    begin
+      QryTrx.SQL.Text :=
+        'UPDATE fza_documentos_trabajo ' +
+        '   SET ESTADO_DTR = :ENVIADO, USUARIO_MODIF = :USUARIO ' +
+        ' WHERE ID_DTR = :ID_DTR';
+      QryTrx.ParamByName('ENVIADO').AsString :=
+        ESTADO_DOCUMENTO_TRABAJO_ENVIADO;
+      QryTrx.ParamByName('USUARIO').AsString := AUsuario;
+      QryTrx.ParamByName('ID_DTR').AsLargeInt := FIdDocumentoTrabajo;
+      QryTrx.Execute;
+    end;
+  end;
 end;
 
 procedure TdmTraspaso.VincularRecuentoApp(AIdRecuento: Int64);
@@ -3044,6 +3101,7 @@ begin
             end
             else
             begin
+              MarcarDocumentoTrabajoEnviado(oConsulta, Contexto.Usuario);
               // Como en ventas, tomar el contador de caja antes del stock.
               Contexto.NumeroOperacion := SiguienteOpCaja(Contexto.Empresa,
                 Contexto.AlmacenOrigen, Contexto.Caja, Contexto.Usuario);
@@ -4736,6 +4794,7 @@ begin
     QryTrx.Connection := FConexion;
     FConexion.StartTransaction(ilReadCommitted);
     try
+      MarcarDocumentoTrabajoEnviado(QryTrx, sUsuario);
       AsignarNumeroSolicitud(sEmpresa, sAlmacenPropio, sCaja, ANumero, ASerie);
       QryTrx.SQL.Text :=
         'INSERT INTO fza_traspasos_solicitudes (' +

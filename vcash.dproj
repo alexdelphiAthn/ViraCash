@@ -233,6 +233,7 @@ $(PreBuildEvent)]]></PreBuildEvent>
         <DCCReference Include="src\Forms\inMtoPresupuestos.pas"/>
         <DCCReference Include="src\DataModules\UniDataPresupuestos.pas"/>
         <DCCReference Include="src\DataModules\UniDataPresupuestosSql.pas"/>
+        <DCCReference Include="src\DataModules\UniDataStockConversionAlbaran.pas"/>
         <DCCReference Include="src\DataModules\UniDataPresupuestosConversion.pas"/>
         <DCCReference Include="src\Lib\inLibInformeDocumento.pas"/>
         <DCCReference Include="src\Lib\inLibPresupuestosIntf.pas"/>

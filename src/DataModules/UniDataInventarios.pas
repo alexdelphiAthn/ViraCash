@@ -224,7 +224,8 @@ type
   public
     procedure AjustarStockAlLoteLinea(const ASku: string;
       var ATeorica, ACoste: Currency);
-    procedure ValidarLoteInventario(const ASku, ALote: string);
+    procedure ValidarLoteInventario(const ASku, ALote: string;
+      AFecha: TField = nil);
     // Partidas conocidas del SKU en el almacén, incluso agotadas.
     function PartidasLineaActual: TArray<string>;
     function ModoTrazabilidadEfectivo(
@@ -1828,7 +1829,8 @@ begin
        (RequiereLote(ModoTrazabilidadEfectivo(sCodigoArticulo)) or
         HayPartidasInventariadas(Sku)) then
       raise EValidacionBBDD.CreateFmt(SErrorLineaFaltaLote, [Sku]);
-    ValidarLoteInventario(Sku, Lote);
+    ValidarLoteInventario(Sku, Lote,
+      DataSet.FieldByName('FECHA_CADUCIDAD_INVLIN'));
     ValidarOCrearSkuLinea(DataSet, sCodigoArticulo);
   end;
   // El lector fija o acumula el recuento después de cargar el stock.
@@ -3959,7 +3961,8 @@ begin
     ALinea.FieldByName('PRECIO_MEDIO_NUEVO_INVLIN').AsCurrency := ACoste;
 end;
 
-procedure TdmInventarios.ValidarLoteInventario(const ASku, ALote: string);
+procedure TdmInventarios.ValidarLoteInventario(const ASku, ALote: string;
+  AFecha: TField);
 var
   Consulta: TUniQuery;
   Lote: string;
@@ -3971,7 +3974,8 @@ begin
     try
       Consulta.Connection := ConexionEscritura;
       Consulta.SQL.Text :=
-        'SELECT ' + SQL_OTRA_LINEA_PARTIDA + 'FROM fza_articulos_lotes ' +
+        'SELECT FECHA_CADUCIDAD_LOT, ' + SQL_OTRA_LINEA_PARTIDA +
+        'FROM fza_articulos_lotes ' +
         'WHERE CODIGO_UNIDAD_LOT = :SKU AND LOTE_LOT = :LOTE';
       Consulta.ParamByName('EMPRESA').AsString := FCodigoEmpresa;
       Consulta.ParamByName('ALMACEN').AsString := FCodigoAlmacen;
@@ -3986,6 +3990,9 @@ begin
         raise EValidacionBBDD.CreateFmt(SErrorLoteLeidoInexistente,
           [Lote, ASku]);
       ComprobarPartidaInventario(Consulta, ASku, Lote);
+      // FZ-ISSUE-3049. El recuento conserva la fecha de la partida.
+      if Assigned(AFecha) then
+        AFecha.Value := Consulta.FieldByName('FECHA_CADUCIDAD_LOT').Value;
     finally
       Consulta.Free;
     end;

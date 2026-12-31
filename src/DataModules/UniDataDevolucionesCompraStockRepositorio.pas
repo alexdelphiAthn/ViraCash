@@ -347,7 +347,8 @@ begin
     Result := FConsulta.FieldByName('N').AsInteger;
     if FEmpresaConPartidas and
        (FConsulta.FieldByName('SIN_LOTE').AsInteger <> 0) then
-      ExigirLoteSalidaDevolucionCompra(True, '');
+      ExigirLoteSalidaDevolucionCompra(FConexion, True,
+        FParametros.CodigoArticulo, '');
   finally
     FConsulta.Close;
   end;

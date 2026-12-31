@@ -764,8 +764,9 @@ begin
       DocumentoLotes, FEntradaPorTallas);
   if (Trim(FieldByName('CODIGO_UNIDAD_DEVCLIN').AsString) <> '') and
      (FieldByName('CANTIDAD_DEVCLIN').AsFloat > 0) then
-    ExigirLoteSalidaDevolucionCompra(
+    ExigirLoteSalidaDevolucionCompra(ConexionEscritura,
       EmpresaReposicionActiva(ConexionEscritura, Empresa),
+      FieldByName('CODIGO_ART_DEVCLIN').AsString,
       FieldByName('LOTE_DEVCLIN').AsString);
     // TOTAL_UNIDADES acompaña a CANTIDAD, igual que en el albarán de
     // compra: «Nº de prendas» lo prefiere y se quedaba con el valor del
@@ -831,8 +832,15 @@ begin
     PrepararLineaFiscalCompra(CrearLecturasImpuestos(ConexionEscritura),
       unqryTablaG, DataSet, 'DEVC', 'DEVCLIN', 'TOTAL_DEVCLIN');
   except
-    CancelarTransaccionLinea;
-    raise;
+    on E: Exception do
+    begin
+      CancelarTransaccionLinea;
+      // FZ-ISSUE-3058. Recuperar la cantidad y el importe grabados.
+      // El lector gestiona por separado el rechazo de un alta nueva.
+      if (E is EStockNoConfirmado) and (DataSet.State = dsEdit) then
+        DataSet.Cancel;
+      raise;
+    end;
   end;
   end;
 end;

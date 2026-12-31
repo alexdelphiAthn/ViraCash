@@ -43,8 +43,8 @@ function CrearMovimientosDevolucionCompraUniDAC(
 procedure ExigirProveedorDevolucionCompra(const AProveedor: string);
 procedure ExigirAlmacenSalidaDevolucionCompra(AConexion: TUniConnection;
   const AEmpresa, AAlmacen: string);
-procedure ExigirLoteSalidaDevolucionCompra(AEmpresaConPartidas: Boolean;
-  const ALote: string);
+procedure ExigirLoteSalidaDevolucionCompra(AConexion: TUniConnection;
+  AEmpresaConPartidas: Boolean; const AArticulo, ALote: string);
 function AvisoStockSalidaDevolucionCompra(AConexion: TUniConnection;
   const ASku, AAlmacen, ALote: string; ACantidad: Double;
   ALinea: TDataSet = nil): string;
@@ -56,7 +56,8 @@ uses
   UniDataDevolucionesCompraMovimientosSql,
   inLibPrestaShopColaSenal,
   inLibDevolucionesCompraMovimientos, UniDataMovimientosLote,
-  UniDataReposicionAutomatica, inLibErroresBBDD;
+  UniDataReposicionAutomatica, UniDataLotesRepositorio,
+  inLibTrazabilidad, inLibErroresBBDD;
 type
   TUnidadTrabajoMovimientosDevolucionCompraUniDAC = class(
     TInterfacedObject,
@@ -127,10 +128,19 @@ begin
   end;
 end;
 
-procedure ExigirLoteSalidaDevolucionCompra(AEmpresaConPartidas: Boolean;
-  const ALote: string);
+procedure ExigirLoteSalidaDevolucionCompra(AConexion: TUniConnection;
+  AEmpresaConPartidas: Boolean; const AArticulo, ALote: string);
+var
+  Activacion: TActivacionTrazabilidad;
 begin
-  if AEmpresaConPartidas and (Trim(ALote) = '') then
+  // FZ-ISSUE-3050. Las partidas de reposición pueden coexistir con
+  // unidades sueltas. Solo la trazabilidad activa obliga a usar lote.
+  Activacion := ActivacionVigente;
+  if AEmpresaConPartidas and (Trim(ALote) = '') and
+     Activacion.AlgunModoActivo and
+     RequiereLote(Activacion.ModoEfectivo(
+       CrearLecturaTrazabilidadArticuloUniDAC(AConexion).Leer(AArticulo).Modo))
+  then
     raise EValidacionBBDD.Create(SErrorLoteSalidaDevolucionCompra);
 end;
 
@@ -365,7 +375,8 @@ begin
       begin
         if not SameText(sCodigoAlm, sCodigoAlmCab) then
           ExigirAlmacenSalidaDevolucionCompra(AConn, sCodigoEmp, sCodigoAlm);
-        ExigirLoteSalidaDevolucionCompra(bEmpresaConPartidas, sLote);
+        ExigirLoteSalidaDevolucionCompra(AConn, bEmpresaConPartidas,
+          sCodigoArt, sLote);
         sNumeroMov := ObtenerSiguienteContador(
           AConn, 'MV', AUsuario);
       // LINEA_DEVCLIN ya viene en formato '0010', '0020', etc. Lo

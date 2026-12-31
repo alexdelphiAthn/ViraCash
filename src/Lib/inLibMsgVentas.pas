@@ -517,14 +517,9 @@ resourcestring
   SInfoPedidoCompraDtrUnaLinea =
     'Pedido de compra %s/%s creado ABIERTO con %d línea.';
   SInfoAlbaranCompraDtrUnaLinea =
-    'Albarán de compra %s/%s creado ABIERTO con %d línea.' + sLineBreak +
-    'Aún no se ha generado la entrada de stock.' + sLineBreak +
-    'Guarde el albarán para generar la entrada de stock.';
+    'Albarán de compra %s/%s creado ABIERTO con %d línea.';
   SInfoDevolucionDtrUnaLinea =
-    'Devolución a proveedor %s/%s creada ABIERTA con %d línea.' +
-    sLineBreak +
-    'Aún no se ha generado la salida de stock.' + sLineBreak +
-    'Guarde la devolución para generar la salida de stock.';
+    'Devolución a proveedor %s/%s creada ABIERTA con %d línea.';
   SInfoInventarioDtrUnaLinea =
     'Inventario %s/%s creado en almacén %s con %d línea del documento.' +
     sLineBreak +
@@ -559,19 +554,14 @@ resourcestring
     'El contador de albaranes de compra no ha devuelto número para la ' +
     'serie %s.';
   SInfoAlbaranCompraDocumentoTrabajoCreado =
-    'Albarán de compra %s/%s creado ABIERTO con %d líneas.' + sLineBreak +
-    'Aún no se ha generado la entrada de stock.' + sLineBreak +
-    'Guarde el albarán para generar la entrada de stock.';
+    'Albarán de compra %s/%s creado ABIERTO con %d líneas.';
   STituloEnviarDevolucionCompraDocumentoTrabajo =
     'Enviar a devolución a proveedor';
   SErrorContadorDevolucionCompraDocumentoTrabajo =
     'El contador de devoluciones a proveedor no ha devuelto número para ' +
     'la serie %s.';
   SInfoDevolucionCompraDocumentoTrabajoCreada =
-    'Devolución a proveedor %s/%s creada ABIERTA con %d líneas.' +
-    sLineBreak +
-    'Aún no se ha generado la salida de stock.' + sLineBreak +
-    'Guarde la devolución para generar la salida de stock.';
+    'Devolución a proveedor %s/%s creada ABIERTA con %d líneas.';
   SErrorEmpresaDocumentoTrabajoNoExiste =
     'No existe la empresa %s del Documento de Trabajo.';
   SErrorVentaTpvNoAbiertaDocumentoTrabajo =

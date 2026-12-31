@@ -236,6 +236,7 @@ type
     // veria discrepancia con Activo).
     FInToggleClick   : Boolean;
     FAfterPostLineasOriginal: TDataSetNotifyEvent;
+    FAfterOpenLineasOriginal: TDataSetNotifyEvent;
     FActualizandoColorPivot: Boolean;
     FColorPivotCodigos: TDictionary<string, string>;
     // === CONTRATO DE ENTRADA ColumnSKUcxGrid ===
@@ -285,6 +286,8 @@ type
     // persiste en BBDD.
     procedure ActualizarLabelPrendas;
     procedure unqryLineasAfterPostHook(DataSet: TDataSet);
+    procedure unqryLineasAfterOpenHook(DataSet: TDataSet);
+    procedure GrabarLineasPendientesAbono;
     function PuedeIntroducirArticuloDevolucion: Boolean;
     function BuscarArticuloDevolucion: string;
     function BuscarSkuDevolucion(const ACodigoArt: string): string;
@@ -600,6 +603,10 @@ begin
     dmmDevolucionesCompra.unqryDevolucionesCompraLineas.AfterPost;
   dmmDevolucionesCompra.unqryDevolucionesCompraLineas.AfterPost :=
     unqryLineasAfterPostHook;
+  FAfterOpenLineasOriginal :=
+    dmmDevolucionesCompra.unqryDevolucionesCompraLineas.AfterOpen;
+  dmmDevolucionesCompra.unqryDevolucionesCompraLineas.AfterOpen :=
+    unqryLineasAfterOpenHook;
   FMostrarAtributos := False;
   FActualizandoColorPivot := False;
   RefrescarVisibilidadTallas;
@@ -1751,6 +1758,17 @@ begin
     FPivote.RecargarYRepublicar;
 end;
 
+// FZ-ISSUE-3061. Al recargar el documento, la cabecera se refresca con
+// las líneas cerradas y «Nº de prendas» quedaba en 0 al reabrirlas.
+procedure TfrmMtoDevolucionesCompra.unqryLineasAfterOpenHook(
+  DataSet: TDataSet);
+begin
+  if Assigned(FAfterOpenLineasOriginal) then
+    FAfterOpenLineasOriginal(DataSet);
+  if not (csDestroying in ComponentState) then
+    ActualizarLabelPrendas;
+end;
+
 // Al cambiar de linea con foco actualizamos los captions de las columnas
 // talla y, si "atributo por columna" esta activo, recargamos los nombres
 // de atributo del articulo activo.
@@ -2426,20 +2444,50 @@ end;
 // borrador en Compras > Borradores.
 procedure TfrmMtoDevolucionesCompra.btnGenerarAbonoClick(Sender: TObject);
 var
+  oLineas: TDataSet;
   sSerie: string;
   sNumero: string;
 begin
-  if Assigned(dmmDevolucionesCompra) and
-     GenerarAbonoDevolucionCompra(Self,
-       dmmDevolucionesCompra.unqryTablaG,
-       TUniConnection(dmmDevolucionesCompra.unqryTablaG.Connection),
-       CrearRepositorioAbonoDevolucionCompraUniDAC(
-         TUniConnection(dmmDevolucionesCompra.unqryTablaG.Connection)),
-       IdentidadSesion.Usuario, sSerie, sNumero) then
+  if Assigned(dmmDevolucionesCompra) then
   begin
-    dmmDevolucionesCompra.unqryTablaG.RefreshRecord;
-    ShowMto(Self.Owner, 'FacturasCompra', sSerie + ',' + sNumero);
+    GrabarLineasPendientesAbono;
+    if GenerarAbonoDevolucionCompra(Self,
+         dmmDevolucionesCompra.unqryTablaG,
+         TUniConnection(dmmDevolucionesCompra.unqryTablaG.Connection),
+         CrearRepositorioAbonoDevolucionCompraUniDAC(
+           TUniConnection(dmmDevolucionesCompra.unqryTablaG.Connection)),
+         IdentidadSesion.Usuario, sSerie, sNumero) then
+    begin
+      dmmDevolucionesCompra.unqryTablaG.RefreshRecord;
+      // El abono marca las líneas como facturadas en la base. Sin
+      // releerlas, el siguiente cambio parecería de otro puesto.
+      oLineas := dmmDevolucionesCompra.unqryDevolucionesCompraLineas;
+      if oLineas.Active and (oLineas.State = dsBrowse) then
+      begin
+        oLineas.Refresh;
+        if Assigned(FPivote) and FPivote.Activo then
+          FPivote.RecargarYRepublicar;
+      end;
+      ShowMto(Self.Owner, 'FacturasCompra', sSerie + ',' + sNumero);
+    end;
   end;
+end;
+
+// FZ-ISSUE-3061. El abono se genera en la base con las líneas grabadas.
+// Lo pendiente se graba antes, con su pregunta de existencias: si se
+// contesta «No», el Post interrumpe la orden y no se crea el abono.
+procedure TfrmMtoDevolucionesCompra.GrabarLineasPendientesAbono;
+var
+  oLineas: TDataSet;
+begin
+  oLineas := dmmDevolucionesCompra.unqryDevolucionesCompraLineas;
+  if tvLineasDevolucion.Controller.EditingController.IsEditing then
+    tvLineasDevolucion.Controller.EditingController.HideEdit(True);
+  DescartarAltaVaciaDocumento(tvLineasDevolucion, oLineas, 'DEVCLIN');
+  if Assigned(FPivote) and FPivote.Activo and not FPivote.Expandido then
+    FPivote.PersistirCantidadesPendientes;
+  if oLineas.Active and (oLineas.State in dsEditModes) then
+    oLineas.Post;
 end;
 
 procedure TfrmMtoDevolucionesCompra.actIrProveedorExecute(Sender: TObject);
