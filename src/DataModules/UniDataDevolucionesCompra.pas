@@ -86,6 +86,9 @@ type
     FTransaccionLineaPropia: Boolean;
     FNivelPostLinea: Integer;
     FBorrandoLinea: Boolean;
+    // Un borrado de varias tallas pregunta una vez por abono.
+    FAvisoAbonoUnico: Boolean;
+    FAbonoConfirmado: string;
     // Empresa para la que se propuso la serie del alta.
     FEmpresaSerieAlta: string;
     function SerieAlta(const AEmpresa, AAlmacen: string): string;
@@ -104,14 +107,22 @@ type
     procedure RefrescarMovimientosProveedor;
     procedure ValidarAltaLinea(DataSet: TDataSet);
     procedure ConfirmarStockLinea(ALinea: TDataSet);
+    function AbonoLinea(ALinea: TDataSet): string;
+    procedure ConfirmarLineaAbonada(ALinea: TDataSet;
+      const APregunta: string);
     procedure IniciarBorradoLinea(DataSet: TDataSet);
     function LineaTieneCeldasPivote(DataSet: TDataSet): Boolean;
   protected
     procedure DespuesConfirmarGuardadoDocumento(ADatos: TDataSet); override;
   public
     OnConfirmarStock: TFunc<string, Boolean>;
+    OnConfirmarAbono: TFunc<string, Boolean>;
     destructor Destroy; override;
     procedure ValidarCabeceraDevolucion;
+    // FZ-ISSUE-3065. Avisa si la línea ya está abonada. Lanza
+    // EStockNoConfirmado, que no enseña nada, si no se confirma.
+    procedure ValidarBorradoLinea(DataSet: TDataSet);
+    procedure AgruparAvisosAbono(AAgrupar: Boolean);
     procedure AgregarLineaDesdeAlbaran(AOrigen: TDataSet; ACantidad: Double;
       const APrepararCabecera: TProc);
     procedure ConfigurarLotesLineas(
@@ -708,6 +719,76 @@ begin
   until not Releer;
 end;
 
+function TdmDevolucionesCompra.AbonoLinea(ALinea: TDataSet): string;
+var
+  Serie, Numero: string;
+begin
+  Result := '';
+  Serie := Trim(ALinea.FieldByName('SERIE_FAC_DEVCLIN').AsString);
+  Numero := Trim(ALinea.FieldByName('NUMERO_FAC_DEVCLIN').AsString);
+  if (Numero = '') and
+     SameText(ALinea.FieldByName('ESFACTURADA_DEVCLIN').AsString, 'S') then
+  begin
+    Serie := Trim(unqryTablaG.FieldByName('SERIE_FAC_DEVC').AsString);
+    Numero := Trim(unqryTablaG.FieldByName('NUMERO_FAC_DEVC').AsString);
+  end;
+  if Numero <> '' then
+    Result := Serie + '/' + Numero;
+end;
+
+procedure TdmDevolucionesCompra.AgruparAvisosAbono(AAgrupar: Boolean);
+begin
+  FAvisoAbonoUnico := AAgrupar;
+  FAbonoConfirmado := '';
+end;
+
+procedure TdmDevolucionesCompra.ConfirmarLineaAbonada(ALinea: TDataSet;
+  const APregunta: string);
+var
+  Abono: string;
+begin
+  Abono := AbonoLinea(ALinea);
+  if (Abono <> '') and (Abono <> FAbonoConfirmado) and
+     Assigned(OnConfirmarAbono) then
+  begin
+    // Igual que con el stock, no dejar la línea bloqueada mientras el
+    // usuario contesta.
+    ConsultarSinBloquearDetalle(ALinea,
+      procedure
+      begin
+        if not OnConfirmarAbono(Format(APregunta, [Abono])) then
+          raise EStockNoConfirmado.Create(Format(APregunta, [Abono]));
+      end);
+    if FAvisoAbonoUnico then
+      FAbonoConfirmado := Abono;
+  end;
+end;
+
+procedure TdmDevolucionesCompra.ValidarBorradoLinea(DataSet: TDataSet);
+begin
+  ConfirmarLineaAbonada(DataSet, SPreguntaBorrarLineaDevolucionAbonada);
+end;
+
+// Solo lo que figura en el abono. Los textos y la auditoría no cuentan.
+function CambiaDatosAbonados(ALinea: TDataSet): Boolean;
+const
+  CAMPOS: array[0..5] of string = ('CODIGO_ART_DEVCLIN',
+    'CODIGO_UNIDAD_DEVCLIN', 'CANTIDAD_DEVCLIN', 'LOTE_DEVCLIN',
+    'PRECIO_COMPRA_SIVA_ARTICULO_DEVCLIN', 'TIPO_IVA_ARTICULO_DEVCLIN');
+var
+  Nombre: string;
+  Campo: TField;
+begin
+  Result := False;
+  if ALinea.State = dsEdit then
+    for Nombre in CAMPOS do
+    begin
+      Campo := ALinea.FieldByName(Nombre);
+      Result := Result or
+        (VarToStr(Campo.Value) <> VarToStr(Campo.OldValue));
+    end;
+end;
+
 procedure TdmDevolucionesCompra.unqryDevolucionesCompraLineasBeforePost(
                                                        DataSet: TDataSet);
 var
@@ -826,6 +907,8 @@ begin
     end;
   IniciarTransaccionLinea;
   try
+    if CambiaDatosAbonados(DataSet) then
+      ConfirmarLineaAbonada(DataSet, SPreguntaCambiarLineaDevolucionAbonada);
     ConfirmarStockLinea(DataSet);
     // Un rechazo no debe adelantar el contador de la cabecera.
     AsignarNumeroLineaDevolucionCompra(DataSet);
@@ -1024,6 +1107,7 @@ end;
 
 procedure TdmDevolucionesCompra.IniciarBorradoLinea(DataSet: TDataSet);
 begin
+  ValidarBorradoLinea(DataSet);
   IniciarTransaccionLinea;
 end;
 

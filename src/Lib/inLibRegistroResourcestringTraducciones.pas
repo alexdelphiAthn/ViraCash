@@ -43497,6 +43497,18 @@ begin
       SErrorAbonoDevolucionYaGenerado);
   ARegistrar(
     'inLibMsgCompras.' +
+    'SPreguntaCambiarLineaDevolucionAbonada',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.
+      SPreguntaCambiarLineaDevolucionAbonada);
+  ARegistrar(
+    'inLibMsgCompras.' +
+    'SPreguntaBorrarLineaDevolucionAbonada',
+    'src/Lib/inLibMsgCompras.pas',
+    @inLibMsgCompras.
+      SPreguntaBorrarLineaDevolucionAbonada);
+  ARegistrar(
+    'inLibMsgCompras.' +
     'SErrorAbonoDevolucionCancelada',
     'src/Lib/inLibMsgCompras.pas',
     @inLibMsgCompras.

@@ -50,6 +50,18 @@
               Properties.Kind = ckDateTime
               Width = 145
             end
+            object dbcGrdDevcNUMERO_FAC_DEVC: TcxGridDBColumn
+              Caption = 'Abono'
+              DataBinding.FieldName = 'NUMERO_FAC_DEVC'
+              Options.Editing = False
+              Width = 90
+            end
+            object dbcGrdDevcSERIE_FAC_DEVC: TcxGridDBColumn
+              Caption = 'Serie abono'
+              DataBinding.FieldName = 'SERIE_FAC_DEVC'
+              Options.Editing = False
+              Width = 90
+            end
             object dbcGrdDevcCODIGO_EMP_DEVC: TcxGridDBColumn
               Caption = 'Empresa'
               DataBinding.FieldName = 'CODIGO_EMP_DEVC'
@@ -287,6 +299,43 @@
                 Style.IsFontAssigned = True
                 TabOrder = 16
                 Transparent = True
+              end
+              object lblAbono: TcxLabel
+                Left = 490
+                Top = 12
+                Caption = 'Abono (N'#250'mero / Serie)'
+                TabOrder = 17
+                Transparent = True
+                Visible = False
+              end
+              object txtNUMERO_FAC_DEVC: TcxDBTextEdit
+                Left = 490
+                Top = 32
+                DataBinding.DataField = 'NUMERO_FAC_DEVC'
+                DataBinding.DataSource = dsTablaG
+                Properties.ReadOnly = True
+                TabOrder = 18
+                Visible = False
+                Width = 90
+              end
+              object txtSERIE_FAC_DEVC: TcxDBTextEdit
+                Left = 588
+                Top = 32
+                DataBinding.DataField = 'SERIE_FAC_DEVC'
+                DataBinding.DataSource = dsTablaG
+                Properties.ReadOnly = True
+                TabOrder = 19
+                Visible = False
+                Width = 80
+              end
+              object btnIrAbono: TcxButton
+                Left = 676
+                Top = 31
+                Width = 110
+                Height = 26
+                Action = actIrAbono
+                TabOrder = 20
+                Visible = False
               end
             end
           end
@@ -1410,6 +1459,10 @@
       Caption = 'Ir a proveedor'
       ShortCut = 16464
       OnExecute = actIrProveedorExecute
+    end
+    object actIrAbono: TAction
+      Caption = 'Ir al abono'
+      OnExecute = actIrAbonoExecute
     end
   end
 end

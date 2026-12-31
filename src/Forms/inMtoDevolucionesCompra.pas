@@ -93,6 +93,10 @@ type
     dteINSTANTEMOVIMIENTO_DEVC: TcxDBDateEdit;
     lblCabTotalPrendas: TcxLabel;
     lblCabTotalPrendasValor: TcxLabel;
+    lblAbono: TcxLabel;
+    txtNUMERO_FAC_DEVC: TcxDBTextEdit;
+    txtSERIE_FAC_DEVC: TcxDBTextEdit;
+    btnIrAbono: TcxButton;
     lblCodigoEmpresa: TcxLabel;
     btnCODIGO_EMP_DEVC: TcxDBLookupComboBox;
     lblCodigoProveedor: TcxLabel;
@@ -154,6 +158,7 @@ type
     ActionList1: TActionList;
     actArticulos: TAction;
     actIrProveedor: TAction;
+    actIrAbono: TAction;
 
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
@@ -203,6 +208,7 @@ type
     procedure cxgrdLineasDevolucionExit(Sender: TObject);
     procedure actArticulosExecute(Sender: TObject);
     procedure actIrProveedorExecute(Sender: TObject);
+    procedure actIrAbonoExecute(Sender: TObject);
     procedure cbbSERIE_DEVCPropertiesInitPopup(Sender: TObject);
     procedure btnCODIGO_EMP_DEVCPropertiesButtonClick(Sender: TObject;
                 AButtonIndex: Integer);
@@ -308,6 +314,9 @@ type
     function ObtenerColorPivotLineaActual(const ASerie, ANumero,
                 ALinea: string; out AColorAv: Integer): Boolean;
     procedure BorrarGrupoColorPivotActual;
+    procedure ConfirmarAbonoGrupoColor(ALineas: TDataSet;
+      const AGrupo: TGrupoColorDevolucionCompra);
+    procedure ActualizarAbono;
     procedure RestaurarPivoteHorizontalTrasOperacion(
                 ADebeEstarActivo: Boolean);
     procedure DevolverTodoStock;
@@ -590,6 +599,7 @@ begin
   // Pintar el rotulo del proveedor de la devolucion enfocada al abrir el form.
   ActualizarLabelProveedor;
   ActualizarLabelPrendas;
+  ActualizarAbono;
   // AfterPost del detail: cxGrid borra los Values[] no-bound al repintar.
   // Republicamos via el controlador y conservamos la logica original del
   // DM (CalcularTotalesDevolucionCompra).
@@ -599,6 +609,8 @@ begin
       Result := MessageDlg_fza(Mensaje, mtWarning, [mbYes, mbNo],
         0, mbNo) = mrYes;
     end;
+  dmmDevolucionesCompra.OnConfirmarAbono :=
+    dmmDevolucionesCompra.OnConfirmarStock;
   FAfterPostLineasOriginal :=
     dmmDevolucionesCompra.unqryDevolucionesCompraLineas.AfterPost;
   dmmDevolucionesCompra.unqryDevolucionesCompraLineas.AfterPost :=
@@ -944,6 +956,34 @@ begin
     ALinea,
     AColorAv);
 end;
+// Este borrado va por SQL y no pasa por la línea del conjunto de datos.
+procedure TfrmMtoDevolucionesCompra.ConfirmarAbonoGrupoColor(
+  ALineas: TDataSet; const AGrupo: TGrupoColorDevolucionCompra);
+var
+  Marca: TBookmark;
+  Color: Integer;
+begin
+  Marca := ALineas.GetBookmark;
+  ALineas.DisableControls;
+  try
+    ALineas.First;
+    while not ALineas.Eof do
+    begin
+      if SameText(ValorLineaActiva('CODIGO_ART_DEVCLIN'),
+           AGrupo.CodigoArticulo) and
+         ObtenerColorPivotLineaActual(AGrupo.Serie, AGrupo.Numero,
+           ValorLineaActiva('LINEA_DEVCLIN'), Color) and
+         (Color = AGrupo.IdColor) then
+        dmmDevolucionesCompra.ValidarBorradoLinea(ALineas);
+      ALineas.Next;
+    end;
+  finally
+    if ALineas.BookmarkValid(Marca) then
+      ALineas.GotoBookmark(Marca);
+    ALineas.EnableControls;
+  end;
+end;
+
 procedure TfrmMtoDevolucionesCompra.BorrarGrupoColorPivotActual;
 var
   oCabecera: TDataSet;
@@ -1013,6 +1053,7 @@ begin
              Grupo.IdColor) and
            (Grupo.CodigoArticulo <> '') then
         begin
+          ConfirmarAbonoGrupoColor(oLineas, Grupo);
           Screen.Cursor := crHourGlass;
           try
             if bPivotActivo then
@@ -1693,7 +1734,10 @@ begin
   // Al navegar entre devoluciones hay que recalcular el total de prendas:
   // las lineas cargadas son las de la devolucion recien enfocada.
   if Field = nil then
+  begin
     ActualizarLabelPrendas;
+    ActualizarAbono;
+  end;
   if Assigned(dmmDevolucionesCompra) then
   begin
     ReconstruirModoEntradaEnAltaDocumento(
@@ -2028,6 +2072,7 @@ begin
     CfgPV.OnElegirArticulo := BuscarArticuloDevolucion;
     CfgPV.OnCrearLineaSku := PivoteVentaCrearLineaSku;
     CfgPV.OnBandaCambiada := PivoteVentaBandaCambiada;
+    CfgPV.ValidarBorradoLinea := dmmDevolucionesCompra.ValidarBorradoLinea;
     FModoEntrada := CrearModoEntradaGridPivoteVenta(Cfg, CfgPV);
   end
   else
@@ -2459,6 +2504,7 @@ begin
          IdentidadSesion.Usuario, sSerie, sNumero) then
     begin
       dmmDevolucionesCompra.unqryTablaG.RefreshRecord;
+      ActualizarAbono;
       // El abono marca las líneas como facturadas en la base. Sin
       // releerlas, el siguiente cambio parecería de otro puesto.
       oLineas := dmmDevolucionesCompra.unqryDevolucionesCompraLineas;
@@ -2488,6 +2534,27 @@ begin
     FPivote.PersistirCantidadesPendientes;
   if oLineas.Active and (oLineas.State in dsEditModes) then
     oLineas.Post;
+end;
+
+// FZ-ISSUE-3065. El abono solo ocupa sitio cuando existe.
+procedure TfrmMtoDevolucionesCompra.ActualizarAbono;
+var
+  HayAbono: Boolean;
+begin
+  HayAbono := ClaveMtoDataSet(dsTablaG.DataSet,
+    'SERIE_FAC_DEVC', 'NUMERO_FAC_DEVC') <> '';
+  lblAbono.Visible := HayAbono;
+  txtNUMERO_FAC_DEVC.Visible := HayAbono;
+  txtSERIE_FAC_DEVC.Visible := HayAbono;
+  btnIrAbono.Visible := HayAbono;
+  actIrAbono.Enabled := HayAbono;
+end;
+
+procedure TfrmMtoDevolucionesCompra.actIrAbonoExecute(Sender: TObject);
+begin
+  inherited;
+  ShowMtoDocumentoDataSet(Self.Owner, 'FacturasCompra', dsTablaG.DataSet,
+    'SERIE_FAC_DEVC', 'NUMERO_FAC_DEVC');
 end;
 
 procedure TfrmMtoDevolucionesCompra.actIrProveedorExecute(Sender: TObject);
@@ -2701,18 +2768,24 @@ end;
 procedure TfrmMtoDevolucionesCompra.btnBorrarLineaClick(Sender: TObject);
 begin
   inherited;
-  if Assigned(FPivote) and FPivote.Activo then
-  begin
-    if MessageDlg_fza(SPreguntaEliminarLineaDevolucionCompra,
-         mtConfirmation, [mbYes, mbNo], 0) = mrYes then
-      BorrarGrupoColorPivotActual;
-  end
-  else
-    // En tallas por bandas manda la fila de la vista. El cursor de
-    // las líneas reales puede seguir sobre el último artículo leído.
-    BorrarLineaDocumento(dmmDevolucionesCompra.unqryDevolucionesCompraLineas,
-      FModoEntrada, SPreguntaEliminarLineaDevolucionCompra,
-      btnAnadirLineaClick);
+  dmmDevolucionesCompra.AgruparAvisosAbono(True);
+  try
+    if Assigned(FPivote) and FPivote.Activo then
+    begin
+      if MessageDlg_fza(SPreguntaEliminarLineaDevolucionCompra,
+           mtConfirmation, [mbYes, mbNo], 0) = mrYes then
+        BorrarGrupoColorPivotActual;
+    end
+    else
+      // En tallas por bandas manda la fila de la vista. El cursor de
+      // las líneas reales puede seguir sobre el último artículo leído.
+      BorrarLineaDocumento(
+        dmmDevolucionesCompra.unqryDevolucionesCompraLineas,
+        FModoEntrada, SPreguntaEliminarLineaDevolucionCompra,
+        btnAnadirLineaClick);
+  finally
+    dmmDevolucionesCompra.AgruparAvisosAbono(False);
+  end;
 end;
 
 initialization

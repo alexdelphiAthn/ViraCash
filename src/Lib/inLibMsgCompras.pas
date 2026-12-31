@@ -1421,6 +1421,15 @@ resourcestring
     'Grabe la devolución antes de generar su abono.';
   SErrorAbonoDevolucionYaGenerado =
     'La devolución %s/%s ya tiene abono: %s/%s.';
+  // FZ-ISSUE-3065: la línea ya está en un abono.
+  SPreguntaCambiarLineaDevolucionAbonada =
+    'Esta línea ya está incluida en el abono %s. Si la cambia, la ' +
+    'devolución dejará de coincidir con el abono.' + sLineBreak +
+    '¿Desea cambiarla de todos modos?';
+  SPreguntaBorrarLineaDevolucionAbonada =
+    'Esta línea ya está incluida en el abono %s. Si la elimina, la ' +
+    'devolución dejará de coincidir con el abono.' + sLineBreak +
+    '¿Desea eliminarla de todos modos?';
   SErrorAbonoDevolucionCancelada =
     'La devolución %s/%s está cancelada.';
   STituloFacturaOrigenAbonoCompra =

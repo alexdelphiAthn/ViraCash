@@ -34,6 +34,7 @@ interface
 uses
   System.SysUtils, System.Classes, Winapi.Messages, Vcl.Controls, Vcl.Forms,
   Winapi.Windows, Vcl.AppEvnts, Data.DB, cxPC, cxGrid,
+  cxGridDBTableView,
   inLibArticulosValidadorIntf, inLibColumnasSkuIntf, inLibLectorScanner,
   inLibLogIntf, inLibTrazabilidad, inLibAsignacionLoteLectura;
 
@@ -123,6 +124,9 @@ type
     FInstanteFila: Cardinal;
     procedure MensajeRejilla(var Msg: TMsg; var Handled: Boolean);
     procedure CapturarCodigoFila(const Msg: TMsg; var Handled: Boolean);
+    procedure RecordarCantidad(AVista: TcxGridDBTableView);
+    function LeerCodigoEnCantidad(AVista: TcxGridDBTableView;
+      const ACodigo: string): Boolean;
     procedure AntesDelClic(var Msg: TMsg; var Handled: Boolean);
     procedure EngancharEventos;
     procedure SoltarEventos;
@@ -214,7 +218,7 @@ function CrearLectorDocumentoGrid(
 implementation
 
 uses
-  cxGridCustomTableView, cxGridDBTableView, cxTextEdit, cxDropDownEdit,
+  cxGridCustomTableView, cxTextEdit, cxDropDownEdit,
   inLibGridPivoteVenta, inLibMensajesVcl, inLibMsgArticulos,
   inLibColumnasDocumento, inLibErroresBBDD, inLibEnterComoTabDesplegables;
 
