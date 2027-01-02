@@ -35,6 +35,7 @@ type
   IAltaRapidaClientes = interface
     ['{B4DA5643-4EB2-46D4-85A9-B42C136D09AF}']
     function ConsultarPaises: TArray<TPaisAltaRapidaCliente>;
+    function AvisoNifRepetido(const ANif: string): string;
     function CrearCliente(const ADatos: TDatosAltaRapidaCliente;
       const AUsuario, ATarifa: string): string;
   end;

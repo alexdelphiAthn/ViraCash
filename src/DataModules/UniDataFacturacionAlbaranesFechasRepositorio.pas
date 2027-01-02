@@ -14,7 +14,29 @@ unit UniDataFacturacionAlbaranesFechasRepositorio;
 interface
 
 uses
-  Uni, inLibFacturacionAlbaranesFechasPersistenciaIntf;
+  System.Generics.Collections, Uni,
+  inLibFacturacionAlbaranesFechasPersistenciaIntf;
+
+const
+  // El estado persistido reserva las líneas, incluso antes de consolidar.
+  SQL_BORRADOR_ALB =
+    'COALESCE(F.ESCONSOLIDADA_FAC, ''N'') <> ''S'' AND ' +
+    'COALESCE(NULLIF(F.FASE_FAC, ''''), ''BORRADOR'') ' +
+    'IN (''BORRADOR'', ''ERROR_BORRADOR'')';
+  SQL_ESTADO_VISIBLE_ALB =
+    'CASE WHEN V.ESTADO_ALB = ''FACTURADO'' AND (' +
+    'EXISTS (SELECT 1 FROM fza_facturas F ' +
+    'WHERE F.SERIE_FAC = V.SERIE_FAC_ALB ' +
+    'AND F.NUMERO_FAC = V.NUMERO_FAC_ALB AND ' + SQL_BORRADOR_ALB + ') ' +
+    'OR EXISTS (SELECT 1 FROM fza_albaranes_lineas L ' +
+    'JOIN fza_facturas F ON F.SERIE_FAC = L.SERIE_FAC_ALBLIN ' +
+    'AND F.NUMERO_FAC = L.NUMERO_FAC_ALBLIN ' +
+    'WHERE L.SERIE_ALB_ALBLIN = V.SERIE_ALB ' +
+    'AND L.NUMERO_ALB_ALBLIN = V.NUMERO_ALB AND ' + SQL_BORRADOR_ALB +
+    ')) THEN ''EN BORRADOR'' ELSE V.ESTADO_ALB END AS ESTADO_VISIBLE_ALB ';
+
+function AvisoFacturacionAlbaran(AConexion: TUniConnection;
+  const ASerie, ANumero: string; ALineas: TList<string>): string;
 
 function CrearRepositorioFacturacionAlbaranesFechasUniDAC(
   AConexion: TUniConnection): IRepositorioFacturacionAlbaranesFechas;
@@ -33,6 +55,58 @@ implementation
 uses
   System.SysUtils, Data.DB, inLibMsgFacturas, inLibErroresBBDD,
   UniDataFacturasRepositorio;
+
+function AvisoFacturacionAlbaran(AConexion: TUniConnection;
+  const ASerie, ANumero: string; ALineas: TList<string>): string;
+var
+  Q: TUniQuery;
+  Serie, Numero, Mensaje, Anterior: string;
+begin
+  Result := '';
+  Anterior := '';
+  Q := TUniQuery.Create(nil);
+  try
+    Q.Connection := AConexion;
+    // Un albarán puede haberse repartido entre varios documentos.
+    Q.SQL.Text :=
+      'SELECT F.SERIE_FAC, F.NUMERO_FAC, R.LINEA, (' +
+      SQL_BORRADOR_ALB + ') AS BORRADOR FROM (' +
+      'SELECT SERIE_FAC_ALB AS SERIE, NUMERO_FAC_ALB AS NUMERO, ' +
+      'NULL AS LINEA FROM fza_albaranes ' +
+      'WHERE SERIE_ALB = :SERIE AND NUMERO_ALB = :NUMERO UNION ALL ' +
+      'SELECT SERIE_FAC_ALBLIN, NUMERO_FAC_ALBLIN, LINEA_ALBLIN ' +
+      'FROM fza_albaranes_lineas WHERE SERIE_ALB_ALBLIN = :SERIE ' +
+      'AND NUMERO_ALB_ALBLIN = :NUMERO) R JOIN fza_facturas F ' +
+      'ON F.SERIE_FAC = R.SERIE AND F.NUMERO_FAC = R.NUMERO ' +
+      'ORDER BY BORRADOR DESC, F.SERIE_FAC, F.NUMERO_FAC';
+    Q.ParamByName('SERIE').AsString := ASerie;
+    Q.ParamByName('NUMERO').AsString := ANumero;
+    Q.Open;
+    while not Q.Eof do
+    begin
+      Serie := Q.FieldByName('SERIE_FAC').AsString;
+      Numero := Q.FieldByName('NUMERO_FAC').AsString;
+      if ((ALineas = nil) or
+          ALineas.Contains(Q.FieldByName('LINEA').AsString)) and
+         (Anterior <> Serie + '|' + Numero) then
+      begin
+        Anterior := Serie + '|' + Numero;
+        if Q.FieldByName('BORRADOR').AsInteger = 1 then
+          Mensaje := SErrorAlbaranEnBorrador
+        else
+          Mensaje := SErrorAlbaranYaFacturadoEn;
+        if Result <> '' then
+          Result := Result + sLineBreak;
+        Result := Result + Format(Mensaje, [ASerie, ANumero, Serie, Numero]);
+      end;
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+  if Result = '' then
+    Result := Format(SErrorAlbaranNoDisponibleFacturacion, [ASerie, ANumero]);
+end;
 
 procedure ValidarSerieFacturaAlbaran(AConexion: TUniConnection;
   const ASerieAlbaran, ANumeroAlbaran, ASerieFactura: string);
@@ -67,22 +141,17 @@ begin
   try
     Q.Connection := AConexion;
     Q.SQL.Text :=
-      'SELECT ESTADO_ALB, SERIE_FAC_ALB, NUMERO_FAC_ALB ' +
+      'SELECT ESTADO_ALB ' +
       'FROM fza_albaranes ' +
       'WHERE SERIE_ALB=:SERIE AND NUMERO_ALB=:NUMERO FOR UPDATE';
     Q.ParamByName('SERIE').AsString := ASerie;
     Q.ParamByName('NUMERO').AsString := ANumero;
     Q.Open;
     if not Q.IsEmpty and
-       SameText(Q.FieldByName('ESTADO_ALB').AsString, 'FACTURADO') and
-       (Trim(Q.FieldByName('SERIE_FAC_ALB').AsString) <> '') and
-       (Trim(Q.FieldByName('NUMERO_FAC_ALB').AsString) <> '') then
-      raise EAlbaranNoDisponibleFacturacion.CreateFmt(
-        SErrorAlbaranYaFacturadoEn, [ASerie, ANumero,
-          Q.FieldByName('SERIE_FAC_ALB').AsString,
-          Q.FieldByName('NUMERO_FAC_ALB').AsString]);
+       SameText(Q.FieldByName('ESTADO_ALB').AsString, 'FACTURADO') then
+      raise EAlbaranNoDisponibleFacturacion.Create(
+        AvisoFacturacionAlbaran(AConexion, ASerie, ANumero, nil));
     if Q.IsEmpty or
-       SameText(Q.FieldByName('ESTADO_ALB').AsString, 'FACTURADO') or
        SameText(Q.FieldByName('ESTADO_ALB').AsString, 'CANCELADO') then
       raise EAlbaranNoDisponibleFacturacion.CreateFmt(
         SErrorAlbaranNoDisponibleFacturacion, [ASerie, ANumero]);

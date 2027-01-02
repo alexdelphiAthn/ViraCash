@@ -727,8 +727,7 @@ begin
   dmmFacturasCompra.OnConfirmarStock :=
     function(Mensaje: string): Boolean
     begin
-      Result := MessageDlg_fza(Mensaje, mtWarning, [mbYes, mbNo],
-        0, mbNo) = mrYes;
+      Result := ConfirmarStockConLector_fza(Mensaje);
     end;
 end;
 
@@ -1976,7 +1975,7 @@ var
   oLineas: TDataSet;
 begin
   if AResultado.Mensaje <> '' then
-    MessageDlg_fza(AResultado.Mensaje, mtWarning, [mbOk], 0);
+    AvisarArticuloCompra(AResultado.Mensaje);
   if AResultado.Aplicado then
   begin
     if AResultado.RequiereSku and

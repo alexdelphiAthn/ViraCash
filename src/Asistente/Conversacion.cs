@@ -26,6 +26,9 @@ namespace ViraCash.Asistente
 
         private readonly List<Turno> historial=new List<Turno>();
         private string primeraPregunta;
+        private string estiloZapatos;
+        private string enlaceCompra;
+        private HashSet<string> proveedoresCompra;
         private bool respuestaDelModelo;
 
         private void Recordar(string pregunta,string respuesta,bool local)
@@ -121,6 +124,9 @@ namespace ViraCash.Asistente
             historial.Clear();
             ultimasTemporadas=null;
             primeraPregunta=null;
+            estiloZapatos=null;
+            proveedoresCompra=null;
+            enlaceCompra=null;
             compraMargen=null;
             ultimoLote=null;
             contextoMargen=elegirTemporada=pedirAlmacenNegativos=false;
@@ -150,6 +156,8 @@ namespace ViraCash.Asistente
                     "/ver ART/CODIGO · Abrir la ficha de un artículo\n" +
                     "/filtro · Ver columnas de tu lista\n/filtro Estado=ABIERTO\n" +
                     "/ventas-hoy ALMACÉN · Buscar / Modificar o listado\n" +
+                    "/ultimo-pedido proveedor · Ver artículos, cantidades y enlace al último pedido\n" +
+                    "/ficha proveedores · Abrir en tu ventana\n/nueva proveedores · Iniciar un alta sin guardar\n" +
                     "/pedido-pdf · Adjunta un pedido de compra\n" +
                     "/sesion-pdf familias · Asignar familias en las líneas y ofrecer crear el pedido\n" +
                     "/tarifas 20 stock 95 | proveedor | temporada\n" +
@@ -168,7 +176,10 @@ namespace ViraCash.Asistente
                 "Adjuntar · Arrastra archivos al chat. /zip los reúne sin enviarlos.\n\n" +
                 (mcp.Integrado ? "/fotos zapato  ·  /mas\n/top 10  ·  /top 10 historico\n" +
                 "/familia CÓDIGO  ·  Sugiere una familia con la foto del artículo y el árbol activo.\n" +
-                "/excel pedidos  ·  /excel pedidos todas\n\n" : "") +
+                "/excel pedidos  ·  /excel pedidos todas\n" +
+                "/ultimo-pedido Fluchos  ·  Ver líneas, enlace y Excel\n" +
+                "/ficha proveedores  ·  Abrir en tu ventana\n/nueva proveedores  ·  Alta sin guardar\n" +
+                "Ctrl+E  ·  ¿Cuántos zapatos sport hay de esta talla?\n\n" : "") +
                 "Ejemplos de cálculo local\n\n" +
                 "/margen 60 121 21\nCoste neto, PVP e IVA en %.\n\n" +
                 "/precio 60 40 21\nCoste neto, margen deseado e IVA en %.\n\n" +
@@ -656,6 +667,81 @@ namespace ViraCash.Asistente
                     r.StartsWith("Opción aplicada.") || r.StartsWith("Botón pulsado."))));
         }
 
+        private static bool BuscarZapatos(string texto, string anterior, out string talla, out string estilo)
+        {
+            talla = null;
+            estilo = null;
+            string t = Regex.Replace(texto.Trim().ToLowerInvariant(),@"\s+"," ").Trim('¿','?','!','.');
+            var siguiente = Regex.Match(t,@"^(?:y )?(?:de |en )?(?:la |el )?(?:talla |n[uú]mero )?(\d{1,3}(?:[.,]\d{1,2})?)$");
+            if (anterior != null && siguiente.Success)
+            {
+                talla = siguiente.Groups[1].Value;
+                estilo = anterior;
+                return true;
+            }
+            if (!Regex.IsMatch(t,@"\bzapatos?\b") ||
+                !Regex.IsMatch(t,@"\b(cu[aá]ntos|hay|quedan|tenemos|stock|busca|pares|cantidad)\b"))
+                return false;
+            var m = Regex.Match(t,@"\b(?:talla|n[uú]mero|del|de la) (?:la )?(\d{1,3}(?:[.,]\d{1,2})?)\b");
+            if (m.Success) talla = m.Groups[1].Value;
+            else if (Regex.IsMatch(t,@"\b(?:(?:esta|esa|misma) talla|talla (?:actual|seleccionada))\b"))
+                talla = "actual";
+            else return false;
+            // Solo resolvemos localmente los criterios reconocidos. Otros filtros deben
+            // pasar al modelo para no devolver totales más amplios que la pregunta.
+            string resto = Regex.Replace(t,@"\b(?:esport|sport|vestir|estilo|de|del|la|el|en|talla|n[uú]mero|esta|esa|misma|actual|seleccionada|con|un|cu[aá]ntos|zapatos?|hay|quedan|tenemos|stock|busca|pares|cantidad|por|ejemplo|favor|dime|me|puedes|decir|que|control|ctrl|e|y|disponibles?)\b"," ");
+            if (talla != "actual")
+            {
+                if (Regex.Matches(resto,@"\d+(?:[.,]\d+)?").Count != 1) return false;
+                resto = resto.Replace(talla," ");
+            }
+            if (Regex.IsMatch(resto,@"[\p{L}\d]")) return false;
+            bool sport = Regex.IsMatch(t,@"\be?sport\b");
+            bool vestir = Regex.IsMatch(t,@"\bvestir\b");
+            if (sport && vestir || !sport && !vestir && t.Contains("estilo")) return false;
+            estilo = sport ? "sport" : vestir ? "vestir" : "";
+            return true;
+        }
+
+        internal static string ProveedorUltimoPedido(string texto)
+        {
+            string t = Regex.Replace(texto.Trim().Trim('¿','?','!','.'),@"\s+"," ").Trim();
+            var comando = Regex.Match(t,@"^/ultimo-pedido\s+(.{1,120})$",RegexOptions.IgnoreCase);
+            if (comando.Success) return comando.Groups[1].Value.Trim();
+            if (t.StartsWith("/") || Regex.IsMatch(t,@"\b(crea|crear|repite|repetir|anula|cancela|edita|modifica|cambia|abre|abrir|duplica|venta|cliente|recibi[oó]|recibidos|pendientes|excepto|empresa|almac[eé]n|temporada)\b",
+                RegexOptions.IgnoreCase)) return null;
+            var m = Regex.Match(t,@"\b[uú]ltimo pedido(?: de compra)?(?: (?:realizado|hecho|que (?:hicimos|hice)))? " +
+                @"(?:de|a|del|al) (?:proveedor )?(?<p>[\p{L}\d][\p{L}\d .'&_-]{0,119}?)(?=[,.!?¿:]|$| " +
+                @"(?:qu[eé]|cu[aá]ntos|y (?:dime|dame|un|pon|qu[eé])|con (?:las|los|enlace|un)|por favor)\b)",
+                RegexOptions.IgnoreCase);
+            if (!m.Success) return null;
+            string proveedor = m.Groups["p"].Value.Trim();
+            if (Regex.IsMatch(proveedor,@"^(?:compra|venta|compras|proveedor|cliente|la tienda|este año)$",
+                RegexOptions.IgnoreCase)) return null;
+            return proveedor;
+        }
+
+        private static string MenuFicha(string texto, out string accion)
+        {
+            accion = null;
+            string t = Regex.Replace(texto.ToLowerInvariant().Trim().Trim('¿','?','!','.'),@"\s+"," ");
+            var m = Regex.Match(t,@"^(?:(?:puedes |quiero )?(?:abre|abrir|abre la|mu[eé]strame|ens[eé]ñame)(?:me)? " +
+                @"(?:la |el )?(?:mantenimiento de |ficha de )?(?<n>nuev[oa] )?|(?<n>nuev[oa] ficha de |alta de |/nueva )|/ficha )" +
+                @"(?<f>art[ií]culos?|clientes?|proveedores?|familias?|inventarios?|pedidos? de compra|albar[aá]n(?:es)? de compra|pedidos? de venta|albar[aá]n(?:es)? de venta|sesiones de compra|sesiones de cambio de tarifa)" +
+                @"(?<a> (?:y (?:pulsa|dale a[l]?|presiona|haz clic en) (?:el )?(?:bot[oó]n )?\+|para (?:insertar|crear|dar de alta) (?:un |una )?(?:nuevo |nueva )?registro)(?: para insertar un registro)?)?(?: por favor)?$");
+            if (!m.Success) return null;
+            accion = m.Groups["n"].Success || m.Groups["a"].Success ? "nueva" : "abrir";
+            string nombre = m.Groups["f"].Value;
+            if (nombre.StartsWith("art")) return "mnuArticulos";
+            if (nombre.StartsWith("client")) return "mnuClientes";
+            if (nombre.StartsWith("prove")) return "mnuProveedores";
+            if (nombre.StartsWith("famil")) return "mnuFamilias";
+            if (nombre.StartsWith("inven")) return "mnuInventarios";
+            if (nombre.StartsWith("pedido")) return nombre.EndsWith("compra") ? "Pedidos1" : "mnuPedidosVenta";
+            if (nombre.StartsWith("albar")) return nombre.EndsWith("compra") ? "Albaranes1" : "mnuAlbaranesVenta";
+            return nombre.EndsWith("compra") ? "Sesiones1" : "mnuSesionesCambioTarifa";
+        }
+
         internal static bool ConsultaDePedidos(string texto)
         {
             string t = texto.ToLowerInvariant();
@@ -996,6 +1082,69 @@ namespace ViraCash.Asistente
                 if (ArticulosSinFamilia(consulta) && via=="api")
                     return await mcp.Invocar("consultar_catalogo",new Mapa {{"texto",""}});
                 texto=consulta;
+            }
+            if (!conAdjuntos && mcp.Integrado && mcp.ViaConsulta!="relectura")
+            {
+                string talla, estilo;
+                string estiloPrevio = estiloZapatos;
+                estiloZapatos = null;
+                if ((via == null || via=="api" || via=="sql") &&
+                    BuscarZapatos(texto,estiloPrevio,out talla,out estilo))
+                {
+                    if (!mcp.EsConsulta("stock_zapatos_talla"))
+                        return "La búsqueda de Ctrl+E no está disponible en esta sesión. Revisa /permisos.";
+                    var dato = await mcp.Invocar("stock_zapatos_talla",new Mapa {{"talla",talla},{"estilo",estilo}});
+                    if (dato.StartsWith("Zapatos") || dato.StartsWith("¿Qué talla"))
+                    {
+                        estiloZapatos = estilo;
+                        Pendiente = null;
+                        Recordar(preguntaOriginal,dato,true);
+                    }
+                    return dato;
+                }
+                string accionFicha;
+                string menu = MenuFicha(texto,out accionFicha);
+                if (menu != null && via == null)
+                    return await mcp.FichaVisible(menu,accionFicha);
+                if (via == null && Regex.IsMatch(texto.Trim(),
+                    @"^(?:pulsa (?:el )?|dale al |haz clic en (?:el )?)\+(?: para insertar un registro)?[.!]?$",
+                    RegexOptions.IgnoreCase))
+                {
+                    var vista = await mcp.LeerTutorial();
+                    object acciones, id;
+                    if (vista.TryGetValue("acciones",out acciones) && acciones is Mapa &&
+                        ((Mapa)acciones).TryGetValue("menuAlta",out id))
+                        return await mcp.FichaVisible((string)id,"alta");
+                    return "El botón + no está disponible en la ficha activa.";
+                }
+                string proveedor = ProveedorUltimoPedido(texto);
+                if (proveedor == null && proveedoresCompra != null &&
+                    proveedoresCompra.Contains(texto.Trim())) proveedor = texto.Trim();
+                proveedoresCompra = null;
+                if (proveedor == null && enlaceCompra != null && Regex.IsMatch(texto.Trim(),
+                    @"^(?:y )?(?:dame |ponme |quiero )?(?:un |el )?(?:link|enlace)(?: para (?:consultar|abrir|ver) el pedido| al pedido| del pedido)?[?.!]*$",
+                    RegexOptions.IgnoreCase)) return enlaceCompra;
+                if (proveedor != null && via != "sesion")
+                {
+                    enlaceCompra = null;
+                    if (!mcp.EsConsulta("ultimo_pedido_compra"))
+                        return "La consulta de pedidos de compra no está disponible en esta sesión. Revisa /permisos.";
+                    var resultado = await mcp.Invocar("ultimo_pedido_compra",new Mapa {{"proveedor",proveedor}});
+                    Pendiente = null;
+                    if (resultado.StartsWith("PC/"))
+                    {
+                        enlaceCompra = resultado.Split('\n')[0].Trim();
+                        Recordar(preguntaOriginal,resultado,true);
+                    }
+                    else if (resultado.StartsWith("Varios proveedores coinciden"))
+                    {
+                        proveedoresCompra = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        foreach (string fila in resultado.Split('\n'))
+                            if (fila.Contains(" · ")) proveedoresCompra.Add(fila.Split('·')[0].Trim());
+                    }
+                    return resultado;
+                }
+                enlaceCompra = null;
             }
             if (!conAdjuntos && mcp.Integrado && (via==null || via=="api" || via=="sql") &&
                 mcp.EsConsulta("criterios_informe") && mcp.ViaConsulta!="relectura")
@@ -1473,6 +1622,10 @@ namespace ViraCash.Asistente
                     "nombres o códigos en el mismo ámbito. Para el acumulado hasta hoy consulta " +
                     "margen2_temporada una vez por cada temporada. Si localizas los códigos por SQL, " +
                     "continúa con las dos lecturas. Una lectura pendiente no implica falta de permiso. " +
+                    "Para contar zapatos por talla y estilo usa stock_zapatos_talla, con talla actual " +
+                    "si señala su variante. Solo cuenta familias de zapatos. Si pide otros filtros no los omitas. " +
+                    "Para el último pedido a un proveedor usa directamente ultimo_pedido_compra. " +
+                    "La lista de pedidos de compra solo enseña cabeceras, no las cantidades pedidas. " +
                     "Para los más vendidos por familia Y proveedor usa ranking_ventas con agrupacion " +
                     "familia_proveedor o proveedor_familia en el orden solicitado. Ya da Excel y botón. " +
                     "Al abrir o proponer el informe usa ventas_familia_proveedor o ventas_proveedor_familia. " +
@@ -1642,6 +1795,7 @@ namespace ViraCash.Asistente
                         var argumentos = (Mapa)llamada["input"];
                         if (EsAviso(nombre,argumentos)) return AvisoLocal;
                         string resultado = await mcp.Invocar(nombre, argumentos);
+                        if (nombre=="ultimo_pedido_compra" || nombre=="stock_zapatos_talla") return resultado;
                         if (mcp.PropuestaFiltro!=null || nombre=="ranking_ventas" ||
                             nombre=="comparar_temporadas" ||
                             (nombre=="totales_tpv" && resultado.StartsWith("Empresa "))) return resultado;
@@ -1654,7 +1808,9 @@ namespace ViraCash.Asistente
                         }
                         if (Repetida(nombre, resultado, ref ultimo)) return FinDePasos(ultimo);
                         string contenido = mcp.ParaModelo(nombre,resultado);
-                        if (paso+1==MaxPasos || !await CompartirResultado(nombre,contenido))
+                        if (paso+1==MaxPasos)
+                            return "He alcanzado el límite de pasos. Último resultado local\n\n" + resultado;
+                        if (!await CompartirResultado(nombre,contenido))
                             return SinEnvio + resultado;
                         entrada.Add(new {role="assistant",content=salida["content"]});
                         entrada.Add(new {role="user",content=new[] {
@@ -1732,6 +1888,7 @@ namespace ViraCash.Asistente
                                     (string)item["arguments"]);
                                 if (EsAviso(nombre,argumentos)) return AvisoLocal;
                                 string resultado = await mcp.Invocar(nombre, argumentos);
+                                if (nombre=="ultimo_pedido_compra" || nombre=="stock_zapatos_talla") return resultado;
                                 if (mcp.PropuestaFiltro!=null || nombre=="ranking_ventas" ||
                                     nombre=="comparar_temporadas" ||
                                     (nombre=="totales_tpv" && resultado.StartsWith("Empresa "))) return resultado;
@@ -1746,7 +1903,9 @@ namespace ViraCash.Asistente
                                 }
                                 if (Repetida(nombre, resultado, ref ultimo)) return FinDePasos(ultimo);
                                 string contenido = mcp.ParaModelo(nombre,resultado);
-                                if (paso+1==MaxPasos || !await CompartirResultado(nombre,contenido))
+                                if (paso+1==MaxPasos)
+                                    return "He alcanzado el límite de pasos. Último resultado local\n\n" + resultado;
+                                if (!await CompartirResultado(nombre,contenido))
                                     return SinEnvio + resultado;
                                 entrada.Add(new { type = "function_call_output",
                                     call_id = item["call_id"], output = contenido });

@@ -601,6 +601,7 @@ uses
   inMtoArticulos, inMtoInventarios, inMtoModalAddBlockInventario,
   UniDataInformeMultiFiltroRepositorio,
   UniDataProveedoresIA, inLibAnalisisProveedoresIA, UniDataPedidosIA,
+  UniDataBusquedaDatosRepositorio,
   inLibGaleriaIA, UniDataFotosIA, UniDataAltasIA, System.StrUtils,
   System.DateUtils,
   inMtoModalAsistentePromocion, inMtoProyectoConsultoria,
@@ -1092,6 +1093,25 @@ end;
 type
   TEdicionEnlaceIA = class(TfrmMtoGen);
 
+function HayEdicionAsistente: Boolean;
+var
+  I: Integer;
+  F: TForm;
+begin
+  Result := False;
+  for I := 0 to Screen.FormCount - 1 do
+  begin
+    F := Screen.Forms[I];
+    if (F is TfrmMtoGen) and Assigned(TfrmMtoGen(F).dsTablaG) and
+      Assigned(TfrmMtoGen(F).dsTablaG.DataSet) and
+      TfrmMtoGen(F).dsTablaG.DataSet.Active and
+      ((TfrmMtoGen(F).dsTablaG.State in [dsEdit, dsInsert]) or
+      TEdicionEnlaceIA(F).HayEdicionesPendientes or
+      TEdicionEnlaceIA(F).HayEditorGridModificado) then
+      Result := True;
+  end;
+end;
+
 function TfrmMtoPrincipal.AbrirEnlaceIA(const ATexto: string): string;
 var
   D: TEnlaceDocumentoIA;
@@ -1108,25 +1128,6 @@ var
       (Application.ModalLevel = 0) and (Ambito = AmbitoAsistente) and
       Assigned(Menu) and Menu.Visible and Menu.Enabled and
       PuedeAbrirMenu(Menu, True);
-  end;
-
-  function Editando: Boolean;
-  var
-    I: Integer;
-    F: TForm;
-  begin
-    Result := False;
-    for I := 0 to Screen.FormCount - 1 do
-    begin
-      F := Screen.Forms[I];
-      if (F is TfrmMtoGen) and Assigned(TfrmMtoGen(F).dsTablaG) and
-        Assigned(TfrmMtoGen(F).dsTablaG.DataSet) and
-        TfrmMtoGen(F).dsTablaG.DataSet.Active and
-        ((TfrmMtoGen(F).dsTablaG.State in [dsEdit, dsInsert]) or
-        TEdicionEnlaceIA(F).HayEdicionesPendientes or
-        TEdicionEnlaceIA(F).HayEditorGridModificado) then
-        Result := True;
-    end;
   end;
 
   function Coincide(F: TForm): Boolean;
@@ -1217,7 +1218,7 @@ begin
       begin
         Result := 'Hay una ficha en edición. Termínala y pulsa el enlace ' +
           'de nuevo. Se mantiene la ficha actual.';
-        if not Editando then
+        if not HayEdicionAsistente then
         begin
           Abierto := nil;
           Application.Restore;
@@ -1626,6 +1627,235 @@ var
     Result := EmpresaRestringida(ContextoSesion, ParametrosApp);
     if (Result = '') and (Alcance = 'actual') then
       Result := Filtro.Empresa;
+  end;
+
+  function PermisoBusqueda: Boolean;
+  begin
+    Result := mnuArticulosSimilares.Visible and mnuArticulosSimilares.Enabled
+      and mnuArticulosSimilares.Parent.Visible and
+      mnuArticulosSimilares.Parent.Enabled and
+      PuedeAbrirMenu(mnuArticulosSimilares, False);
+  end;
+
+  function VarianteVisible: string;
+  var
+    Articulo, Sku: string;
+  begin
+    Result := '';
+    if PermisoBusqueda and (Ventana is TfrmBase) and Ventana.Showing and
+      Ventana.Enabled and (Application.ModalLevel = 0) then
+    begin
+      TfrmBase(Ventana).ResolverArtSkuStock(Articulo, Sku);
+      if Trim(Sku) <> '' then
+        AArgs.AddPair('talla',
+          TallaVarianteIA(FComposicion.Conexiones, Trim(Sku)));
+    end;
+  end;
+
+  function ConsultarZapatos: string;
+  var
+    Texto: string;
+
+    function Autorizado: Boolean;
+    begin
+      Result := (Ambito = AmbitoAsistente) and (Filtro.Empresa <> '') and
+        (Filtro.Empresa = Trim(ContextoSesion.Ubicacion.Empresa)) and
+        (EmpresaPermitida = Filtro.Empresa) and PermisoBusqueda and
+        (Filtro.Almacen = AlmacenRestringido(ContextoSesion, ParametrosApp));
+    end;
+
+  begin
+    Ambito := AmbitoAsistente;
+    Alcance := 'actual';
+    Filtro.Empresa := Trim(ContextoSesion.Ubicacion.Empresa);
+    Filtro.Almacen := AlmacenRestringido(ContextoSesion, ParametrosApp);
+    Result := 'Revisa la empresa y el permiso de búsqueda de Ctrl+E.';
+    if Autorizado then
+    begin
+      Texto := StockZapatosTallaIA(FComposicion.Conexiones,
+        Filtro.Empresa, Filtro.Almacen, AArgs.GetValue<string>('talla'),
+        AArgs.GetValue<string>('estilo'));
+      Result := 'La sesión ha cambiado. Consulta cancelada.';
+      if Autorizado then
+        Result := Texto;
+    end;
+  end;
+
+  function PuedeConsultarCompra: Boolean;
+  begin
+    Result := (Ambito = AmbitoAsistente) and (Filtro.Empresa <> '') and
+      (Filtro.Empresa = Trim(ContextoSesion.Ubicacion.Empresa)) and
+      (EmpresaPermitida = Filtro.Empresa) and
+      (Filtro.Almacen = AlmacenRestringido(ContextoSesion, ParametrosApp))
+      and (CajaRestringida(ContextoSesion, ParametrosApp) = '') and
+      Pedidos1.Parent.Visible and Pedidos1.Parent.Enabled and
+      PermiteAlta(Pedidos1, apmExcel) and PuedeVerCostes(Permisos);
+  end;
+
+  function ConsultarCompra: string;
+  var
+    Json, Texto: string;
+  begin
+    Ambito := AmbitoAsistente;
+    Alcance := 'actual';
+    Filtro.Empresa := Trim(ContextoSesion.Ubicacion.Empresa);
+    Filtro.Almacen := AlmacenRestringido(ContextoSesion, ParametrosApp);
+    Result := 'Revisa la empresa y los permisos de consulta y ' +
+      'exportación de Pedidos de compra.';
+    if PuedeConsultarCompra then
+    begin
+      Texto := UltimoPedidoCompraIA(FComposicion.Conexiones,
+        Filtro.Empresa, Filtro.Almacen,
+        Trim(AArgs.GetValue<string>('proveedor')), Json);
+      Result := 'La sesión ha cambiado. Consulta cancelada.';
+      if PuedeConsultarCompra then
+      begin
+        Result := Texto;
+        if Json <> '' then
+          AArgs.AddPair('_consulta', TJSONObject.ParseJSONValue(Json));
+      end;
+    end;
+  end;
+
+  function MenuFicha(const Id: string): TMenuItem;
+  var
+    Componente: TComponent;
+    Item: TMenuItem;
+  begin
+    Result := nil;
+    if MatchStr(Id, ['mnuClientes', 'mnuArticulos', 'mnuProveedores',
+      'mnuFamilias', 'mnuInventarios', 'Pedidos1', 'Albaranes1',
+      'mnuPedidosVenta', 'mnuAlbaranesVenta', 'Sesiones1',
+      'mnuSesionesCambioTarifa']) then
+    begin
+      Componente := FindComponent(Id);
+      if Componente is TMenuItem then
+      begin
+        Item := TMenuItem(Componente);
+        Result := Item;
+        while Assigned(Item) and Assigned(Item.Parent) do
+        begin
+          if not Item.Visible or not Item.Enabled then
+            Result := nil;
+          Item := Item.Parent;
+        end;
+        if Assigned(Result) and not PuedeAbrirMenu(Result, False) then
+          Result := nil;
+      end;
+    end;
+  end;
+
+  function AccionFichaVisible: string;
+  var
+    Item: TMenuItem;
+    Id, Pantalla, Accion, Marca: string;
+    Ficha: TForm;
+    M: TfrmMtoGen;
+
+    function MismaFicha: Boolean;
+    begin
+      Result := not FSesionBloqueada and not FCierreEnCurso and
+        (Application.ModalLevel = 0) and (Marca = AmbitoAsistente) and
+        (FormManager.FormActivo = Ficha) and (Ficha is TfrmMtoGen) and
+        SameText(TEdicionEnlaceIA(Ficha).CallPantalla, Pantalla) and
+        Ficha.Showing and Ficha.Enabled;
+    end;
+
+  begin
+    Result := 'Ficha no disponible. Revisa tus permisos o cierra el diálogo.';
+    Id := AArgs.GetValue<string>('menu');
+    Accion := AArgs.GetValue<string>('accion');
+    Marca := AmbitoAsistente;
+    Item := MenuFicha(Id);
+    if Assigned(Item) and (Application.ModalLevel = 0) and
+      MatchStr(Accion, ['abrir', 'alta', 'nueva']) and
+      PuedeAbrirMenu(mnuVerAsistenteAI, False) then
+    begin
+      Pantalla := FComposicion.RegistroPantallas.CallRegistrado(Item);
+      if HayEdicionAsistente then
+        Result := 'Hay una ficha en edición. Termínala antes de continuar.'
+      else if (Pantalla <> '') and ((Accion = 'abrir') or
+        PermiteAlta(Item, apmInsertar)) then
+      begin
+        Ficha := FormManager.FormActivo;
+        if (Accion <> 'alta') and not MismaFicha then
+        begin
+          Ficha := nil;
+          Application.Restore;
+          ShowMto(Self, Pantalla, '',
+            procedure(Abierta: TForm)
+            begin
+              Ficha := Abierta;
+            end, True);
+        end;
+        Result := 'La ficha no está activa. No se ha iniciado el alta.';
+        if MismaFicha then
+        begin
+          M := TfrmMtoGen(Ficha);
+          SetForegroundWindow(Handle);
+          if Accion = 'abrir' then
+          begin
+            if (M.dsTablaG.State = dsBrowse) and M.tsFicha.TabVisible and
+              M.tsFicha.Enabled and not M.dsTablaG.DataSet.IsEmpty then
+              M.pcPantalla.ActivePage := M.tsFicha;
+            if M.pcPantalla.ActivePage = M.tsFicha then
+              Result := 'Ficha abierta en tu ventana de ViraCash.'
+            else
+              Result := 'Lista abierta en tu ventana de ViraCash.';
+          end
+          else
+          begin
+            Result := 'El botón + no está disponible en esta ficha.';
+            M.actInsertarRegistro.Update;
+            if MismaFicha and not HayEdicionAsistente and
+              PermiteAlta(Item, apmInsertar) and
+              (M.dsTablaG.State = dsBrowse) and
+              M.actInsertarRegistro.Visible and M.actInsertarRegistro.Enabled then
+            begin
+              M.actInsertarRegistro.Execute;
+              Result := 'Comprueba la ficha. No he podido verificar el alta.';
+              if MismaFicha and (M.dsTablaG.State = dsInsert) then
+                Result := 'Ficha nueva sin guardar en tu ventana. ' +
+                  'Completa los datos y pulsa Guardar o Cancelar.';
+            end;
+          end;
+        end;
+      end;
+    end;
+  end;
+
+  procedure OpcionesFicha;
+  var
+    Acciones, Rutas: TJSONObject;
+    Par: TJSONPair;
+    Item: TMenuItem;
+  begin
+    Rutas := AArgs.GetValue('rutas') as TJSONObject;
+    Acciones := AArgs.GetValue('acciones') as TJSONObject;
+    if Assigned(Rutas) and Assigned(Acciones) then
+    begin
+      var Fichas := TJSONArray.Create;
+      AArgs.AddPair('fichas', Fichas);
+      for Par in Rutas do
+      begin
+        Item := MenuFicha(Par.JsonString.Value);
+        if Assigned(Item) then
+        begin
+          var Pantalla := FComposicion.RegistroPantallas.CallRegistrado(Item);
+          if Pantalla <> '' then
+          begin
+            Fichas.Add(Item.Name);
+            if (Ventana is TfrmMtoGen) and
+              SameText(TEdicionEnlaceIA(Ventana).CallPantalla, Pantalla)
+              and Assigned(Acciones.GetValue('alta')) and
+              Permisos.TienePermiso(CodigoPermisoMto(Pantalla, apmInsertar),
+                PermisoAusenteCodigo(CodigoPermisoMto(Pantalla, apmInsertar)))
+              then
+              Acciones.AddPair('menuAlta', Item.Name);
+          end;
+        end;
+      end;
+    end;
   end;
 
   function PuedeVerPedidos: Boolean;
@@ -2834,9 +3064,20 @@ begin
     if (AOrden = 'tutorial_local') and not EsPuestoIA then
     begin
       if PuedeAbrirMenu(mnuVerAsistenteAI, False) then
+      begin
         Result := PrepararTutorialIA(jvMnMenuPrin.Items, PermitirMenuIA,
           Ventana, AArgs);
+        OpcionesFicha;
+      end;
     end
+    else if (AOrden = 'ficha_visible_local') and not EsPuestoIA then
+      Result := AccionFichaVisible
+    else if (AOrden = 'sku_visible_local') and not EsPuestoIA then
+      Result := VarianteVisible
+    else if AOrden = 'stock_zapatos_talla' then
+      Result := ConsultarZapatos
+    else if AOrden = 'ultimo_pedido_compra' then
+      Result := ConsultarCompra
     else if AOrden = 'consultar_catalogo' then
       Result := ResumenArticulos(False)
     else if AOrden = 'criterios_informe' then
@@ -3257,6 +3498,7 @@ begin
     end
     else
       Perfil.Resumen := Perfil.Resumen + ' Sin consulta SQL.';
+    Requiere(Acceso(mnuArticulosSimilares), ['stock_zapatos_talla']);
     Requiere(Articulos, ['articulos_sin_familia', 'consultar_catalogo']);
     Requiere(Catalogo, ['analizar_catalogo', 'activar_promociones']);
     Requiere(Consultas, ['consulta_sql', 'fotos_stock']);
@@ -3265,6 +3507,8 @@ begin
     Requiere(Consultas and Movimientos and Costes, ['comparar_temporadas']);
     Requiere(Consultas and Familias, ['recomendar_familia']);
     Requiere(Consultas and Pedidos, ['pedidos_pendientes']);
+    Requiere(SinCaja and Costes and Accion(Pedidos1, apmExcel),
+      ['ultimo_pedido_compra']);
     Requiere(Acceso(Albaranes1) and Costes, ['abrir_albaranes']);
     Requiere(Movimientos or Acceso(mnuBalanceAlmacenHorizontal) or
       Acceso(mnuBalanceAlmacenSinTallas), ['criterios_informe']);

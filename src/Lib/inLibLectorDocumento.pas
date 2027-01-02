@@ -114,19 +114,27 @@ type
     FOnKeyPressPrevio: TKeyPressEvent;
     FOnShortCutPrevio: TShortCutEvent;
     FProcesando: Boolean;
+    FReaperturaPendiente: Boolean;
+    FLecturaRechazada: Boolean;
     FAsignandoSinLote: Boolean;
     FLecturaEspecial: TFunc<string, Boolean>;
     FTrazabilidad: TTrazabilidadLectorDocumento;
     FCodigoFila: string;
-    // Cantidad que se estaba tecleando al empezar la ráfaga.
-    FCantidadTecleada: Boolean;
-    FTextoCantidad: string;
+    FColumnaFila: string;
+    FIndiceFila: Integer;
+    FDigitosCelda: string;
+    // Texto que se estaba tecleando al empezar la ráfaga.
+    FEdicionPrevia: Boolean;
+    FTextoPrevio: string;
     FInstanteFila: Cardinal;
     procedure MensajeRejilla(var Msg: TMsg; var Handled: Boolean);
+    procedure FiltrarSinDocumento(const Msg: TMsg; var Tratado: Boolean);
     procedure CapturarCodigoFila(const Msg: TMsg; var Handled: Boolean);
-    procedure RecordarCantidad(AVista: TcxGridDBTableView);
-    function LeerCodigoEnCantidad(AVista: TcxGridDBTableView;
-      const ACodigo: string): Boolean;
+    procedure RecordarEdicion(AVista: TcxGridDBTableView);
+    function LeerCodigoEnCelda(AVista: TcxGridDBTableView;
+      AInstante: Cardinal; AEnCantidad, AEnLinea: Boolean): Boolean;
+    procedure RegistrarCaracter(AVista: TcxGridDBTableView;
+      const AMensaje: TMsg; AProtegerCelda: Boolean);
     procedure AntesDelClic(var Msg: TMsg; var Handled: Boolean);
     procedure EngancharEventos;
     procedure SoltarEventos;
@@ -186,6 +194,9 @@ function LineaDocumentoConArticulo(ALineas: TDataSet;
 procedure AsegurarLineaNuevaDocumento(ALineas: TDataSet;
   const ACamposArticulo: array of string);
 
+// FZ-ISSUE-3097. Aviso al resolver el artículo de una línea de compra.
+procedure AvisarArticuloCompra(const AMensaje: string);
+
 // Codigo que se escribe en la linea: el leido, salvo un GS1 (la cadena
 // entera no es un codigo de linea), que se sustituye por su SKU.
 function CodigoLineaLectura(const ACodigo: string;
@@ -218,9 +229,15 @@ function CrearLectorDocumentoGrid(
 implementation
 
 uses
-  cxGridCustomTableView, cxTextEdit, cxDropDownEdit,
-  inLibGridPivoteVenta, inLibMensajesVcl, inLibMsgArticulos,
+  cxGridCustomTableView, cxEdit, cxTextEdit, cxDropDownEdit,
+  Vcl.Dialogs, inLibGridPivoteVenta, inLibMensajesVcl, inLibMsgArticulos,
+  inLibMsgPresupuestos, inLibGridPivoteVentaVista, inLibMsgComun,
   inLibColumnasDocumento, inLibErroresBBDD, inLibEnterComoTabDesplegables;
+
+procedure AvisarArticuloCompra(const AMensaje: string);
+begin
+  AvisarConLector_fza(AMensaje, SReleerTrasPrecioPresupuesto, mtWarning);
+end;
 
 { Funciones de dataset }
 
@@ -466,9 +483,48 @@ begin
   end;
 end;
 
+// FZ-ISSUE-3118. Al cerrar los datos puede quedar enfocado un total o
+// la lista. Proteger solo el formulario afectado y hasta que vuelva a abrir.
+procedure TLectorDocumento.FiltrarSinDocumento(const Msg: TMsg;
+  var Tratado: Boolean);
+var
+  Lineas: TDataSet;
+  Ventana: TForm;
+begin
+  Ventana := FContexto.Formulario;
+  if not Tratado and Ventana.HandleAllocated and
+     not (csDestroying in Ventana.ComponentState) and
+     ((Msg.hwnd = Ventana.Handle) or IsChild(Ventana.Handle, Msg.hwnd)) then
+  begin
+    Lineas := FContexto.Lineas();
+    FReaperturaPendiente := not Assigned(Lineas) or not Lineas.Active;
+    if not FReaperturaPendiente then
+      FLecturaRechazada := False
+    else if FLecturaRechazada and
+      (((Msg.message = WM_KEYDOWN) and (Msg.wParam in [VK_RETURN, VK_TAB])) or
+       ((Msg.message = WM_CHAR) and (Msg.wParam in [3, 9, 10, 13]))) then
+    begin
+      Tratado := True;
+      FLecturaRechazada := False;
+      Avisar(SAvisoReabrirDocumento);
+    end
+    else if (Msg.message = WM_CHAR) and
+      ((Msg.wParam = 2) or (Msg.wParam >= 32)) then
+    begin
+      Tratado := True;
+      FLecturaRechazada := True;
+    end
+    else if (Msg.message = WM_KEYDOWN) and (Msg.wParam = VK_ESCAPE) then
+      FLecturaRechazada := False;
+  end;
+end;
+
 procedure TLectorDocumento.MensajeRejilla(var Msg: TMsg; var Handled: Boolean);
 begin
-  if (Msg.message = WM_LBUTTONDOWN) or (Msg.message = WM_RBUTTONDOWN) then
+  if FReaperturaPendiente and
+     ((Msg.message = WM_CHAR) or (Msg.message = WM_KEYDOWN)) then
+    FiltrarSinDocumento(Msg, Handled)
+  else if (Msg.message = WM_LBUTTONDOWN) or (Msg.message = WM_RBUTTONDOWN) then
   begin
     FCodigoFila := '';
     if FContexto.CamposArticulo[0].StartsWith('CODIGO_ART_') then
@@ -504,46 +560,221 @@ begin
        DataBinding.FieldName, 'CANTIDAD_A_ALBARANAR_PEDLIN'));
 end;
 
-// Texto que el usuario había tecleado en «Cantidad» antes de la lectura.
-procedure TLectorDocumento.RecordarCantidad(AVista: TcxGridDBTableView);
+// FZ-ISSUE-3088. Capturar la etiqueta original antes de que el editor
+// recorte el almacén o descarte el texto en una columna de solo lectura.
+function CampoDeLectura(AVista: TcxGridDBTableView): string;
+begin
+  Result := '';
+  if AVista.Controller.FocusedColumn is TcxGridDBColumn then
+    Result := TcxGridDBColumn(AVista.Controller.FocusedColumn).
+      DataBinding.FieldName;
+end;
+
+function EsDescripcionOAlmacen(const ACampo: string): Boolean;
+begin
+  Result := SameText(ACampo, 'DESCRIPCION') or
+    ACampo.StartsWith('DESCRIPCION_ARTICULO_', True) or
+    SameText(ACampo, 'CODIGO_ALM_DTL') or
+    ACampo.StartsWith('CODIGO_ALMACEN_', True);
+end;
+
+// FZ-ISSUE-3094. Tras editar precio o descuento, Intro puede dejar el
+// foco en una tarifa, el IVA o un total, según el documento y el orden
+// de las columnas. Capturar la etiqueta antes de validar ese editor.
+function EsImporteOTarifa(const ACampo: string): Boolean;
+begin
+  Result := ACampo.StartsWith('PRECIO_', True) or
+    ACampo.StartsWith('PORCENTAJE_DTO_', True) or
+    ACampo.StartsWith('PORCENTAJE_IVA_', True) or
+    ACampo.StartsWith('TIPO_IVA_ARTICULO_', True) or
+    ACampo.StartsWith('CODIGO_TAR_', True) or
+    ACampo.StartsWith('ESIMP_INCL_TARIFA_', True) or
+    ACampo.StartsWith('TOTAL_', True);
+end;
+
+// FZ-ISSUE-3101. Traspasos usa los mismos campos sin sufijo.
+function EsCampoLote(const ACampo: string): Boolean;
+begin
+  Result := SameText(ACampo, 'LOTE') or ACampo.StartsWith('LOTE_', True);
+end;
+
+function EsCeldaTrazabilidad(const ACampo: string): Boolean;
+begin
+  Result := EsCampoLote(ACampo) or SameText(ACampo, 'FECHA_CADUCIDAD') or
+    ACampo.StartsWith('FECHA_CADUCIDAD_', True);
+end;
+
+type
+  TListaLector = class(TcxCustomDropDownEdit);
+
+// FZ-ISSUE-3103. La búsqueda de un atributo recibe las teclas en una
+// ventana independiente. Nunca tomar las de otra lista o formulario.
+function ListaAtributo(AVista: TcxGridDBTableView): TcxCustomDropDownEdit;
+var
+  Edicion: TcxGridEditingController;
+begin
+  Result := nil;
+  Edicion := AVista.Controller.EditingController;
+  if Edicion.IsEditing and (Edicion.Edit is TcxCustomDropDownEdit) and
+     CampoDeLectura(AVista).StartsWith('ATTR', True) and
+     TcxCustomDropDownEdit(Edicion.Edit).DroppedDown then
+    Result := TcxCustomDropDownEdit(Edicion.Edit);
+end;
+
+function MensajeListaAtributo(ARejilla: TcxGrid; AVentana: HWND): Boolean;
+var
+  Lista: TcxCustomDropDownEdit;
+  Ventana: TWinControl;
+begin
+  Result := False;
+  if ARejilla.FocusedView is TcxGridDBTableView then
+  begin
+    Lista := ListaAtributo(TcxGridDBTableView(ARejilla.FocusedView));
+    if Assigned(Lista) then
+    begin
+      Ventana := TListaLector(Lista).PopupWindow;
+      Result := Assigned(Ventana) and Ventana.HandleAllocated and
+        ((AVentana = Ventana.Handle) or IsChild(Ventana.Handle, AVentana));
+    end;
+  end;
+end;
+
+procedure TLectorDocumento.RecordarEdicion(AVista: TcxGridDBTableView);
 var
   Edicion: TcxGridEditingController;
 begin
   Edicion := AVista.Controller.EditingController;
-  FCantidadTecleada := Edicion.IsEditing and
+  FEdicionPrevia := Edicion.IsEditing and
     (Edicion.Edit is TcxCustomTextEdit) and Edicion.Edit.ModifiedAfterEnter;
-  FTextoCantidad := '';
-  if FCantidadTecleada then
-    FTextoCantidad := TcxCustomTextEdit(Edicion.Edit).Text;
+  FTextoPrevio := '';
+  if FEdicionPrevia then
+    FTextoPrevio := TcxCustomTextEdit(Edicion.Edit).Text;
 end;
 
-// FZ-ISSUE-3064. Con «Cantidad» abierta el código entraba como cantidad y
-// el aviso hablaba de decimales. La celda recupera su valor y el código se
-// trata como una lectura. Lo que no es un artículo ni tiene el largo de un
-// código de barras se valida como la cantidad que es.
-function TLectorDocumento.LeerCodigoEnCantidad(AVista: TcxGridDBTableView;
-  const ACodigo: string): Boolean;
 const
   LARGO_CODIGO_BARRAS = 8;
+
+procedure TLectorDocumento.RegistrarCaracter(AVista: TcxGridDBTableView;
+  const AMensaje: TMsg; AProtegerCelda: Boolean);
+var
+  Caracter: Char;
+begin
+  Caracter := Char(AMensaje.wParam);
+  if (FCodigoFila = '') or (Caracter < #32) or
+     (Length(FCodigoFila) >= 256) then
+  begin
+    FDigitosCelda := '';
+    FCodigoFila := '';
+  end;
+  if AMensaje.time - FInstanteFila > FLector.UmbralMs then
+    FCodigoFila := '';
+  if Caracter >= #32 then
+  begin
+    if AProtegerCelda and (FCodigoFila = '') then
+      RecordarEdicion(AVista);
+    FCodigoFila := FCodigoFila + Caracter;
+    if CharInSet(Caracter, ['0'..'9']) and
+       (Length(FDigitosCelda) < 14) then
+      FDigitosCelda := FDigitosCelda + Caracter
+    else
+      FDigitosCelda := '';
+  end;
+  FInstanteFila := AMensaje.time;
+end;
+
+// FZ-ISSUE-3064/3088. Una pausa antes de Intro no convierte una etiqueta
+// en unidades. Si se espaciaron también las cifras, solo se recupera el
+// número completo cuando el validador reconoce la etiqueta.
+function TLectorDocumento.LeerCodigoEnCelda(AVista: TcxGridDBTableView;
+  AInstante: Cardinal; AEnCantidad, AEnLinea: Boolean): Boolean;
 var
   Edicion: TcxGridEditingController;
   Resolucion: TArtResolucionEntrada;
+  Codigo: string;
+  ConservarTexto, Rapida, EnLote: Boolean;
+  Lista: TcxCustomDropDownEdit;
+
+  // Los números largos sin registrar deben generar aviso en el
+  // recuento. En Lote y en referencias del proveedor pueden ser el
+  // propio dato que se está introduciendo a mano.
+  function AvisarSiDesconocido: Boolean;
+  begin
+    Result := not EnLote and
+      (EsDescripcionOAlmacen(FColumnaFila) or
+       EsImporteOTarifa(FColumnaFila) or
+       EsCeldaTrazabilidad(FColumnaFila) or
+       FColumnaFila.EndsWith('_INVLIN', True) or
+       FColumnaFila.StartsWith('ATTR', True) or
+       ((AVista.Controller.FocusedColumn is TcxGridDBColumn) and
+        not TcxGridDBColumn(AVista.Controller.FocusedColumn).Options.Editing));
+  end;
+
+  function EsEtiqueta(const AEntrada: TArtResolucionEntrada): Boolean;
+  begin
+    Result := AEntrada.Encontrado and (AEntrada.EsGs1 or
+      (AEntrada.Tipo in [atcCodigoBarras, atcSerie, atcLote]));
+    // Una etiqueta por unidad puede venir clasificada como lote sin
+    // llevar lote. Solo dejar en este editor el lote o serie literal.
+    if Result and EnLote and not AEntrada.EsGs1 then
+      Result := not SameText(AEntrada.EntradaOriginal, AEntrada.Lote) and
+        not SameText(AEntrada.EntradaOriginal, AEntrada.Serie);
+  end;
+
 begin
-  Resolucion := FContexto.Validador().Resolver(ACodigo);
-  Result := Resolucion.Encontrado or (Length(ACodigo) >= LARGO_CODIGO_BARRAS);
+  Result := False;
+  EnLote := EsCampoLote(FColumnaFila);
+  Codigo := FCodigoFila;
+  // FZ-ISSUE-3099. Línea no admite edición manual. Con teclas espaciadas
+  // resolver la etiqueta entera, también para avisar si es desconocida.
+  if AEnLinea and (Length(FDigitosCelda) >= LARGO_CODIGO_BARRAS) then
+    Codigo := FDigitosCelda;
+  ConservarTexto := FEdicionPrevia;
+  Rapida := (Length(Codigo) >= FLector.LongitudMinima) and
+    (AInstante - FInstanteFila <= FLector.UmbralMs);
+  if Rapida or ((Length(Codigo) >= LARGO_CODIGO_BARRAS) and
+     FDigitosCelda.EndsWith(Codigo)) then
+  begin
+    Resolucion := FContexto.Validador().Resolver(Codigo);
+    Result := EsEtiqueta(Resolucion) or
+      (AEnCantidad and Resolucion.Encontrado) or
+      ((AEnCantidad or AEnLinea) and
+       (Length(Codigo) >= LARGO_CODIGO_BARRAS)) or
+      ((Length(Codigo) > 10) and FDigitosCelda.EndsWith(Codigo) and
+       AvisarSiDesconocido);
+  end;
+  if (not Result or not Resolucion.Encontrado) and
+     (Length(FDigitosCelda) >= LARGO_CODIGO_BARRAS) and
+     (FDigitosCelda <> Codigo) then
+  begin
+    Resolucion := FContexto.Validador().Resolver(FDigitosCelda);
+    if EsEtiqueta(Resolucion) then
+    begin
+      Codigo := FDigitosCelda;
+      ConservarTexto := False;
+      Result := True;
+    end
+    else if Result then
+      Resolucion := FContexto.Validador().Resolver(Codigo);
+  end;
   if Result then
   begin
     Edicion := AVista.Controller.EditingController;
-    if FCantidadTecleada and (Edicion.Edit is TcxCustomTextEdit) then
+    Lista := ListaAtributo(AVista);
+    if Assigned(Lista) then
+      TListaLector(Lista).CloseUp(crCancel);
+    if Edicion.IsEditing then
     begin
-      TcxCustomTextEdit(Edicion.Edit).Text := FTextoCantidad;
-      Edicion.Edit.ModifiedAfterEnter := True;
-      Edicion.HideEdit(True);
-    end
-    else
-      Edicion.HideEdit(False);
+      if ConservarTexto and (Edicion.Edit is TcxCustomTextEdit) then
+      begin
+        TcxCustomTextEdit(Edicion.Edit).Text := FTextoPrevio;
+        Edicion.Edit.ModifiedAfterEnter := True;
+        Edicion.HideEdit(True);
+      end
+      else
+        Edicion.HideEdit(False);
+    end;
     if not Edicion.IsEditing then
-      ProcesarCodigo(ACodigo, Resolucion);
+      ProcesarCodigo(Codigo, Resolucion);
   end;
 end;
 
@@ -556,32 +787,51 @@ var
   Vista: TcxGridDBTableView;
   Lineas: TDataSet;
   Codigo: string;
-  EnCantidad: Boolean;
+  Campo: string;
+  EnCantidad, EnLinea, ProtegerCelda, EntradaTallas: Boolean;
 begin
   if Handled or FProcesando or FLector.LeyendoTrama or
      (csDestroying in FContexto.Formulario.ComponentState) or
      not FContexto.Rejilla.HandleAllocated or
-     not IsChild(FContexto.Rejilla.Handle, Msg.hwnd) or
+     (not IsChild(FContexto.Rejilla.Handle, Msg.hwnd) and
+      not MensajeListaAtributo(TcxGrid(FContexto.Rejilla), Msg.hwnd)) or
      not (TcxGrid(FContexto.Rejilla).FocusedView is TcxGridDBTableView) then
     FCodigoFila := ''
   else
   begin
     Vista := TcxGridDBTableView(TcxGrid(FContexto.Rejilla).FocusedView);
     Lineas := Vista.DataController.DataSet;
+    Campo := CampoDeLectura(Vista);
+    if (Campo <> FColumnaFila) or
+       (FIndiceFila <> Vista.Controller.FocusedRowIndex) then
+      FCodigoFila := '';
+    FColumnaFila := Campo;
+    FIndiceFila := Vista.Controller.FocusedRowIndex;
     EnCantidad := EnCantidadLectura(Vista);
+    // FZ-ISSUE-3098. Tras F1 la copia de tallas puede quedar en Línea
+    // (solo lectura) o Artículo sin editor. Recoger el código desde la
+    // primera tecla y resolverlo en el modo activo, sin cambiar de fila
+    // al pulsar F1 ni interferir con la edición manual de las tallas.
+    EnLinea := Campo.StartsWith('LINEA_', True);
+    EntradaTallas := Assigned(Lineas) and Lineas.Active and
+      (EnLinea or EnColumnaArticulo(Vista, FContexto.CamposArticulo)) and
+      Assigned(Lineas.FindField(CAMPO_LINEA_VISTA_PIVOTE));
+    // FZ-ISSUE-3103. Cualquier celda de las líneas puede recibir una
+    // etiqueta, incluidas las calculadas y las casillas. Artículo y SKU
+    // conservan su búsqueda parcial y la edición de un alta sin resolver.
+    ProtegerCelda := EntradaTallas or
+      not EnColumnaArticulo(Vista, FContexto.CamposArticulo);
     if not Assigned(Lineas) or
        not (Lineas.State in [dsBrowse, dsEdit, dsInsert]) or
-       (Lineas <> FContexto.Lineas()) or
-       EsDesplegableAbierto(Screen.ActiveControl) then
+       (not EntradaTallas and (Lineas <> FContexto.Lineas())) or
+       (EsDesplegableAbierto(Screen.ActiveControl) and
+        not Assigned(ListaAtributo(Vista))) then
       FCodigoFila := ''
     else if (Msg.message = WM_KEYDOWN) and (Msg.wParam = VK_RETURN) and
        (KeyDataToShiftState(Msg.lParam) = []) and
-       EnCantidad and Lineas.CanModify and
-       Vista.Controller.EditingController.IsEditing and
-       (Length(FCodigoFila) >= FLector.LongitudMinima) and
-       (Msg.time - FInstanteFila <= FLector.UmbralMs) and
+       ProtegerCelda and (FCodigoFila <> '') and Lineas.CanModify and
        FContexto.PuedeLeer() and
-       LeerCodigoEnCantidad(Vista, FCodigoFila) then
+       LeerCodigoEnCelda(Vista, Msg.time, EnCantidad, EnLinea) then
     begin
       Handled := True;
       FCodigoFila := '';
@@ -607,29 +857,26 @@ begin
           FContexto.MostrarEditor();
       end;
     end
-    else if not EnCantidad and
-       not EnColumnaArticulo(Vista, FContexto.CamposArticulo) then
-      FCodigoFila := ''
     else if Msg.message = WM_CHAR then
-    begin
-      if (Msg.wParam < 32) or (Msg.time - FInstanteFila > FLector.UmbralMs)
-         or (Length(FCodigoFila) >= 256) then
-        FCodigoFila := '';
-      if EnCantidad and (FCodigoFila = '') then
-        RecordarCantidad(Vista);
-      if Msg.wParam >= 32 then
-        FCodigoFila := FCodigoFila + Char(Msg.wParam);
-      FInstanteFila := Msg.time;
-    end
+      RegistrarCaracter(Vista, Msg, ProtegerCelda)
     else if Msg.wParam = VK_RETURN then
     begin
       Codigo := FCodigoFila;
       FCodigoFila := '';
-      if not EnCantidad and
-         (Length(Codigo) >= FLector.LongitudMinima) and
-         (Msg.time - FInstanteFila <= FLector.UmbralMs) and
+      if not ProtegerCelda and (Codigo <> '') and
          (KeyDataToShiftState(Msg.lParam) = []) then
-        Handled := LeerCodigoDeCelda(Codigo);
+      begin
+        // FZ-ISSUE-3093. En Artículo de una fila resuelta no siempre hay
+        // un editor con el texto. Una pausa puede dejar solo el sufijo
+        // de la etiqueta en la ráfaga. Respetar la búsqueda en el alta.
+        if (Length(FDigitosCelda) >= LARGO_CODIGO_BARRAS) and
+           FDigitosCelda.EndsWith(Codigo) and
+           LineaDocumentoConArticulo(Lineas, FContexto.CamposArticulo) then
+          Handled := LeerCodigoDeCelda(FDigitosCelda)
+        else if (Length(Codigo) >= FLector.LongitudMinima) and
+                (Msg.time - FInstanteFila <= FLector.UmbralMs) then
+          Handled := LeerCodigoDeCelda(Codigo);
+      end;
     end
     else if Word(Msg.wParam) in [VK_TAB, VK_ESCAPE, VK_BACK, VK_DELETE,
       VK_PRIOR..VK_DOWN, VK_F1..VK_F12] then
@@ -866,7 +1113,9 @@ begin
   if Assigned(FContexto.MostrarAviso) then
     FContexto.MostrarAviso(AMensaje)
   else
-    ShowMessage_fza(AMensaje);
+    // FZ-ISSUE-3092. Otra etiqueta no puede aceptar el aviso de la
+    // anterior. El diálogo indica que hace falta repetir la lectura.
+    AvisarConLector_fza(AMensaje, SReleerTrasPrecioPresupuesto);
 end;
 
 procedure TLectorDocumento.RegistrarAviso(const ATexto: string);
@@ -1191,7 +1440,14 @@ begin
           // lector): el error se ensena aqui, no se pierde.
           RegistrarAviso('LectorDocumento: ' + E.ClassName + ': ' +
             E.Message);
-          Avisar(E.Message);
+          Lineas := FContexto.Lineas();
+          FReaperturaPendiente := Assigned(Lineas) and not Lineas.Active;
+          if FReaperturaPendiente then
+            Avisar(E.Message + sLineBreak + SAvisoReabrirDocumento)
+          else if E is EConexionPerdidaBBDD then
+            Avisar(E.Message + sLineBreak + SAvisoRevisarLectura)
+          else
+            Avisar(E.Message);
         end;
       end;
     finally

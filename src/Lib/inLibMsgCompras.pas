@@ -1181,7 +1181,7 @@ resourcestring
     'el SQL del perfil.';
   STituloBuscarEmpresaFacturarAlbaranes = 'Buscar empresa';
   STituloBuscarProveedorFacturarAlbaranes = 'Buscar proveedor';
-  SAlbaranCompraFacturado = '%s/%s: facturado en %s/%s.';
+  SAlbaranCompraEnBorrador = '%s/%s: incluido en el borrador %s/%s.';
   SAlbaranCompraOmitido = '%s/%s: omitido.';
   SAlbaranCompraOmitidoEnBorrador =
     '%s/%s: omitido, ya está en el borrador %s/%s.';
@@ -1190,11 +1190,12 @@ resourcestring
   SAlbaranCompraFallido = '%s/%s: error: %s';
   SAlbaranCompraPendiente =
     '%s/%s: pendiente; lote detenido tras el error.';
-  SAdvertenciaLoteParcial =
-    'La facturación se realiza por albarán. Los ya facturados se ' +
-    'conservan. Revise el borrador y reintente solo los pendientes.';
-  SResumenFacturacionAlbaranesCompra =
-    'Facturados: %d. Omitidos: %d. Fallidos: %d. Pendientes: %d.';
+  SAdvertenciaLoteBorradorParcial =
+    'El proceso se ha detenido. Los albaranes ya incorporados al ' +
+    'borrador se conservan. Revise el error antes de reintentar.';
+  SResumenAlbaranesEnBorrador =
+    'Albaranes incorporados al borrador: %d. Omitidos: %d. ' +
+    'Fallidos: %d. Pendientes: %d.';
   SBorradorResultadoAlbaranesCompra = 'Borrador: %s / %s.';
   // FZ-ISSUE-632: el borrador no copia el n.º de factura del proveedor.
   SAvisoNumeroProveedorBorradorAlbaranesCompra =

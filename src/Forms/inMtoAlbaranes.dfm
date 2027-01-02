@@ -50,7 +50,7 @@
             end
             object dbcGrdAlbESTADO_ALB: TcxGridDBColumn
               Caption = 'Estado'
-              DataBinding.FieldName = 'ESTADO_ALB'
+              DataBinding.FieldName = 'ESTADO_VISIBLE_ALB'
               Width = 110
             end
             object dbcGrdAlbCODIGO_EMP_ALB: TcxGridDBColumn
@@ -195,7 +195,7 @@
               object txtESTADO_ALB: TcxDBTextEdit
                 Left = 366
                 Top = 32
-                DataBinding.DataField = 'ESTADO_ALB'
+                DataBinding.DataField = 'ESTADO_VISIBLE_ALB'
                 DataBinding.DataSource = dsTablaG
                 Properties.ReadOnly = True
                 TabOrder = 3

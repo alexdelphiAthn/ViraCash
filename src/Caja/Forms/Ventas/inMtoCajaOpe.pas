@@ -1068,7 +1068,8 @@ begin
     rConfig.Avisar :=
       procedure(const AMensaje: string)
       begin
-        ShowMessage_fza(AMensaje);
+        // FZ-ISSUE-3104. El Intro del lector no debe elegir otro lote.
+        AvisarConLector_fza(AMensaje, SReleerTrasPrecioPresupuesto);
       end;
     rConfig.ValidarStock :=
       procedure(ALinea: TDataSet)
@@ -1153,8 +1154,14 @@ begin
     procedure(AEstado: Boolean)
     begin
       try
-        if not AEstado then
+        // Si falla el precio, no se alcanza PrepararSiguiente. Al
+        // cancelar la inserción se vuelve a la prenda anterior. Preparar
+        // una fila vacía sin confirmar el artículo rechazado.
+        if not AEstado and AFormulario.FEditorLineas.FStockLecturaEnCurso then
+        begin
           AFormulario.FinalizarConfirmacionStockLectura(False);
+          AFormulario.FEditorLineas.AsegurarLineaNueva;
+        end;
       finally
         AFormulario.FEntrada.ProcesandoLectura := AEstado;
       end;
@@ -1508,8 +1515,8 @@ begin
   AFormulario.DatosCaja.ConfirmarContador :=
     function(AMensaje: string): Boolean
     begin
-      Result := MessageDlg_fza(AMensaje, mtConfirmation,
-        [mbYes, mbNo], 0) = mrYes;
+      Result := ConfirmarConLector_fza(AMensaje,
+        SReleerTrasPrecioPresupuesto);
     end;
   AFormulario.DatosCaja.ValidarStockLinea :=
     procedure(ALinea: TDataSet)
@@ -1635,7 +1642,8 @@ begin
     FMostrarAvisoStock :=
       procedure(AMensaje: string)
       begin
-        ShowMessage_fza(AMensaje);
+        // FZ-ISSUE-3102. Otra lectura no puede cerrar el aviso de stock.
+        AvisarConLector_fza(AMensaje, SReleerTrasPrecioPresupuesto);
       end;
   FRepositorioArticulos := AServicios.RepositorioArticulos;
   FRepositorioFacturas := AServicios.RepositorioFacturas;
@@ -2949,9 +2957,9 @@ begin
       if Aceptada then
       begin
         cxgrdLineasOpe.Repaint;
-        Aceptada := MessageDlg_fza(Self, FEditorLineas.FAvisoStockLectura +
+        Aceptada := ConfirmarConLector_fza(FEditorLineas.FAvisoStockLectura +
           sLineBreak + sLineBreak + SPreguntaAceptarLecturaSinStockCaja,
-          mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes;
+          SReleerTrasPrecioPresupuesto, mbNo);
       end;
     end;
     FinalizarConfirmacionStockLectura(Aceptada);

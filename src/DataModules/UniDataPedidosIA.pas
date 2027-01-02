@@ -19,6 +19,8 @@ function GuardarEntregasIA(const AConexiones: IServicioConexiones;
   const A: TSolicitudEntregasIA; const ARevision: string;
   const ALog: IRegistroLog): string;
 
+function UltimoPedidoCompraIA(const AConexiones: IServicioConexiones;
+  const AEmpresa, AAlmacen, AProveedor: string; out AJson: string): string;
 function SqlPedidosPendientesIA(AServir: Boolean = False): string;
 function SqlTiendasPedidosIA: string;
 function ConsultarPedidosIA(const AConexiones: IServicioConexiones;
@@ -28,7 +30,188 @@ implementation
 
 uses
   System.SysUtils, System.Classes, System.Generics.Collections, Uni, Data.DB,
+  System.JSON, UniDataDocumentosTrabajoCargaOrigenSql,
   UniDataStockConsultaRepositorio, UniDataPedidos, inLibAnalisisArticuloIA;
+
+function UltimoPedidoCompraIA(const AConexiones: IServicioConexiones;
+  const AEmpresa, AAlmacen, AProveedor: string; out AJson: string): string;
+var
+  Conexion: TUniConnection;
+  Q: TUniQuery;
+
+  function Campo(const Nombre: string): string;
+  begin
+    Result := Trim(Q.FieldByName(Nombre).AsString);
+    Result := Result.Replace(#13, ' ').Replace(#10, ' ').Replace(#9, ' ');
+  end;
+
+  procedure Filtrar;
+  begin
+    Q.ParamByName('empresa').AsString := AEmpresa;
+    Q.ParamByName('almacen').AsString := AAlmacen;
+  end;
+
+  function Lineas(const Serie, Numero, Referencia: string): string;
+  var
+    Filas, Columnas: TJSONArray;
+    Tabla: TJSONObject;
+    Total: Currency;
+    Articulos: TStringList;
+    Cantidad: Currency;
+  begin
+    // Mismo origen que Documentos de trabajo. Resuelve la talla de cada
+    // celda y excluye la línea base cuando ya se contaron sus celdas.
+    Q.Close;
+    Q.SQL.Text := 'SELECT * FROM (' +
+      SqlPrevisualizarLineasDocumentoOrigen('PC') +
+      ') D WHERE (:almacen = '''' OR CODIGO_ALMACEN = :almacen) ' +
+      'ORDER BY LINEA_DOCUMENTO, CODIGO_SKU, CODIGO_ALMACEN LIMIT 10001';
+    Filtrar;
+    Q.ParamByName('serie').AsString := Serie;
+    Q.ParamByName('numero').AsString := Numero;
+    Q.Open;
+    Result := Referencia + sLineBreak +
+      'No hay líneas de artículos visibles para este pedido en tu ámbito.';
+    if not Q.IsEmpty then
+    begin
+      Total := 0;
+      Articulos := TStringList.Create;
+      Tabla := TJSONObject.Create;
+      try
+        Articulos.Sorted := True;
+        Articulos.Duplicates := dupIgnore;
+        Filas := TJSONArray.Create;
+        Tabla.AddPair('filas', Filas);
+        Columnas := TJSONArray.Create;
+        Tabla.AddPair('columnas', Columnas);
+        Columnas.Add('Artículo').Add('Descripción').Add('SKU')
+          .Add('Variante').Add('Almacén').Add('Unidades pedidas');
+        while not Q.Eof and (Filas.Count < 10000) do
+        begin
+          Cantidad := Q.FieldByName('CANTIDAD').AsCurrency;
+          Total := Total + Cantidad;
+          Articulos.Add(Campo('CODIGO_ARTICULO'));
+          Filas.Add(TJSONArray.Create.Add(Campo('CODIGO_ARTICULO'))
+            .Add(Campo('DESCRIPCION_ARTICULO')).Add(Campo('CODIGO_SKU'))
+            .Add(Campo('DESCRIPCION_SKU')).Add(Campo('CODIGO_ALMACEN'))
+            .Add(Double(Cantidad)));
+          Q.Next;
+        end;
+        if not Q.Eof then
+          Result := Referencia + sLineBreak +
+            'Más de 10.000 líneas. Consulta el documento para ver el total.'
+        else
+        begin
+          Result := Referencia + sLineBreak + CurrToStr(Total) +
+            ' unidades pedidas · ' + IntToStr(Articulos.Count) +
+            ' referencias';
+          if AAlmacen <> '' then
+            Result := Result + ' · solo almacén ' + AAlmacen;
+          Tabla.AddPair('alcance', Result.Replace(sLineBreak, ' · '));
+          Tabla.AddPair('parcial', TJSONFalse.Create);
+          Tabla.AddPair('celdasRecortadas', TJSONFalse.Create);
+          AJson := Tabla.ToJSON;
+          if Length(AJson) > 3500000 then
+          begin
+            AJson := '';
+            Result := Result + sLineBreak +
+              'El detalle completo está en el enlace del pedido.';
+          end;
+        end;
+      finally
+        Tabla.Free;
+        Articulos.Free;
+      end;
+    end;
+  end;
+
+  function Consultar: string;
+  const
+    Ambito = ' FROM fza_pedidos_compra P WHERE CODIGO_EMP_PEDC=:empresa' +
+      ' AND (:almacen='''' OR CODIGO_ALM_PEDC=:almacen)' +
+      ' AND COALESCE(ESTADO_PEDC,'''') NOT IN (''ANULADO'',''CANCELADO'')';
+  var
+    Codigo, Nombre, Serie, Numero, Cabecera, Opciones: string;
+    Prioridad, Coincidencias: Integer;
+  begin
+    Result := 'No hay pedidos de compra de «' + AProveedor +
+      '» en la empresa ' + AEmpresa + ' dentro de tu ámbito.';
+    Q.SQL.Text := 'SELECT CODIGO_PRV_PEDC, MAX(RAZON_SOCIAL_PRV_PEDC) PRV,' +
+      ' MIN(CASE WHEN CODIGO_PRV_PEDC=:prv THEN 0' +
+      ' WHEN UPPER(TRIM(RAZON_SOCIAL_PRV_PEDC))=UPPER(:prv) THEN 1' +
+      ' ELSE 2 END) PRIORIDAD' + Ambito +
+      ' AND (CODIGO_PRV_PEDC=:prv OR LOCATE(UPPER(:prv),' +
+      ' UPPER(RAZON_SOCIAL_PRV_PEDC))>0)' +
+      ' GROUP BY CODIGO_PRV_PEDC ORDER BY PRIORIDAD, CODIGO_PRV_PEDC LIMIT 11';
+    Filtrar;
+    Q.ParamByName('prv').AsString := AProveedor;
+    Q.Open;
+    if not Q.IsEmpty then
+    begin
+      Codigo := Campo('CODIGO_PRV_PEDC');
+      Prioridad := Q.FieldByName('PRIORIDAD').AsInteger;
+      Opciones := '';
+      Coincidencias := 0;
+      while not Q.Eof and (Q.FieldByName('PRIORIDAD').AsInteger =
+        Prioridad) do
+      begin
+        Inc(Coincidencias);
+        if Coincidencias <= 10 then
+          Opciones := Opciones + sLineBreak + Campo('CODIGO_PRV_PEDC') +
+            ' · ' + Campo('PRV');
+        Q.Next;
+      end;
+      if Coincidencias > 1 then
+        Result := 'Varios proveedores coinciden. Elige el código para ' +
+          'consultar su último pedido.' + Opciones
+      else
+      begin
+        Q.Close;
+        Q.SQL.Text := 'SELECT SERIE_PEDC, NUMERO_PEDC, FECHA_PEDC,' +
+          ' ESTADO_PEDC, RAZON_SOCIAL_PRV_PEDC' + Ambito +
+          ' AND CODIGO_PRV_PEDC=:codigo ORDER BY FECHA_PEDC DESC,' +
+          ' INSTANTE_ALTA DESC, SERIE_PEDC DESC, NUMERO_PEDC DESC LIMIT 1';
+        Filtrar;
+        Q.ParamByName('codigo').AsString := Codigo;
+        Q.Open;
+        if not Q.IsEmpty then
+        begin
+          Serie := Campo('SERIE_PEDC');
+          Numero := Campo('NUMERO_PEDC');
+          Nombre := Campo('RAZON_SOCIAL_PRV_PEDC');
+          Cabecera := 'PC/' + AEmpresa + '/' + Serie + '/' + Numero +
+            sLineBreak + Nombre + ' · ' +
+            FormatDateTime('dd/mm/yyyy', Q.FieldByName('FECHA_PEDC')
+              .AsDateTime) + ' · ' + Campo('ESTADO_PEDC');
+          Result := Lineas(Serie, Numero, Cabecera);
+        end;
+      end;
+    end;
+  end;
+
+begin
+  AJson := '';
+  Result := 'Indica el proveedor por código o nombre y revisa la empresa.';
+  if (AEmpresa <> '') and (Trim(AProveedor) <> '') and
+    (Length(AProveedor) <= 120) then
+  begin
+    Conexion := AConexiones.CrearConexion(nil, uctSegundoPlano);
+    try
+      Q := TUniQuery.Create(Conexion);
+      Q.Connection := Conexion;
+      Q.ReadOnly := True;
+      Conexion.StartTransaction;
+      try
+        Result := Consultar;
+      finally
+        Conexion.Rollback;
+      end;
+    finally
+      Conexion.Free;
+    end;
+  end;
+end;
+
 
 function OrigenPedidosIA(AServir: Boolean = False): string;
 var

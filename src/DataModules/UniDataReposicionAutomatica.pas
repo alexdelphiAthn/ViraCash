@@ -392,6 +392,19 @@ var
   sCabecera, sTipo, sLote: string;
   Recepcion: TRecepcionReposicion;
   Propuesta: TPropuestaReposicion;
+  CampoLote: TField;
+
+  procedure ComprobarLoteReservado(const AReservado: string);
+  begin
+    // Las altas en blanco heredan la partida común. No se puede
+    // reemplazar ni borrar un lote ya asignado desde una sola línea.
+    if (AReservado <> '') and (sLote <> AReservado) and
+       ((sLote <> '') or ((ALinea.State = dsEdit) and
+        (Trim(VarToStr(CampoLote.OldValue)) <> ''))) then
+      raise EValidacionBBDD.CreateFmt(SErrorLoteRecepcionReservado,
+        [AReservado]);
+  end;
+
 begin
   sCabecera := '';
   sTipo := '';
@@ -421,18 +434,25 @@ begin
     Recepcion.Usuario := AUsuario;
     Propuesta := ProponerPartidaReposicion(AConexion, sTipo,
       Recepcion.Serie, Recepcion.Numero, Recepcion.Sku);
+    CampoLote := ALinea.FieldByName('LOTE_' + ASufijo);
+    sLote := Trim(CampoLote.AsString);
+    if Propuesta.Aplica then
+      ComprobarLoteReservado(Propuesta.LoteActual);
     if Propuesta.Aplica and (Propuesta.LoteActual = '') then
     begin
-      sLote := Trim(ALinea.FieldByName('LOTE_' + ASufijo).AsString);
       if sLote = '' then
         sLote := ElegirLoteRecepcion(AConexion, Recepcion, Propuesta,
           AParametros.GetString(PARAMETRO_PATRON_LOTE_RECEPCION,
             PATRON_LOTE_RECEPCION_DEFECTO), ACabecera);
       Recepcion.LoteSolicitado := Trim(sLote);
     end;
-    sLote := PrepararPartidaReposicion(AConexion, Recepcion);
-    if sLote <> '' then
-      ALinea.FieldByName('LOTE_' + ASufijo).AsString := sLote;
+    // Otra línea puede haber reservado la recepción desde la propuesta.
+    Propuesta.LoteActual := PrepararPartidaReposicion(AConexion, Recepcion);
+    if Propuesta.LoteActual <> '' then
+    begin
+      ComprobarLoteReservado(Propuesta.LoteActual);
+      CampoLote.AsString := Propuesta.LoteActual;
+    end;
   end;
 end;
 

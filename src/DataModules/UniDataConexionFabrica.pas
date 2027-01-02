@@ -17,10 +17,18 @@ unit UniDataConexionFabrica;
 interface
 
 uses
+  Data.DB,
   Uni,
   inLibConexionPerfilIntf,
   inLibConexionPerfilIni,
   inLibConexionesIntf;
+
+type
+  TConexionAplicacionUniDAC = class(TUniConnection)
+  protected
+    procedure RegisterClient(Client: TObject;
+      Event: TConnectChangeEvent = nil); override;
+  end;
 
 function CrearFabricaConexionesUniDAC(
   const AConfiguracion: TConfiguracionConexionResuelta;
@@ -123,6 +131,25 @@ type
 const
   NOMBRE_COMPONENTE_TUNEL = 'TunelMySqlSsh';
   SERVIDOR_LOCAL_TUNEL = '127.0.0.1';
+
+procedure TConexionAplicacionUniDAC.RegisterClient(Client: TObject;
+  Event: TConnectChangeEvent);
+const
+  Opcion = 'MySQL.ExtendedFieldsInfo';
+var
+  Consulta: TUniQuery;
+begin
+  inherited;
+  // FZ-ISSUE-3113. El proveedor abre otra sesión para consultar las
+  // columnas generadas en cada Open. Las consultas que necesiten esa
+  // detección pueden solicitarla explícitamente antes de abrirse.
+  if (Client is TUniQuery) and SameText(ProviderName, 'MySQL') then
+  begin
+    Consulta := TUniQuery(Client);
+    if Consulta.SpecificOptions.IndexOfName(Opcion) < 0 then
+      Consulta.SpecificOptions.Values[Opcion] := 'False';
+  end;
+end;
 
 function MismoDestinoTunel(const A, B: TPerfilConexion): Boolean;
 begin
@@ -405,7 +432,7 @@ end;
 function TFabricaConexionesUniDAC.CrearConexion(
   AOwner: TComponent): TUniConnection;
 begin
-  Result := TUniConnection.Create(AOwner);
+  Result := TConexionAplicacionUniDAC.Create(AOwner);
   try
     ConfigurarConexion(Result);
   except

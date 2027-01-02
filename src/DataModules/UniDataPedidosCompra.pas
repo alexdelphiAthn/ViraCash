@@ -165,6 +165,7 @@ type
 implementation
 
 uses
+  UniDataFacturacionAlbaranesCompraRepositorio,
   UniDataComprasSesionesVinculos,
   UniDataProveedoresTexto,
   inLibValoresAutomaticos, UniDataValoresAutomaticosRepositorio,
@@ -426,6 +427,13 @@ begin
   unqryFormasPago.Connection          := ConexionPrincipal;
   unqryAlmacenesPedc.Connection       := ConexionPrincipal;
   unqryAlbaranesPedc.Connection := ConexionPrincipal;
+  unqryAlbaranesPedc.SQL.Text :=
+    'SELECT V.NUMERO_ALBC, V.SERIE_ALBC, V.FECHA_ALBC, V.ESTADO_ALBC, ' +
+    SQL_ESTADO_VISIBLE_ALBC +
+    ', V.REF_PROVEEDOR_ALBC, V.TOTAL_LIQUIDO_ALBC ' +
+    'FROM fza_albaranes_compra V WHERE V.NUMERO_PED_ALBC = :NUMERO_PEDC ' +
+    'AND V.SERIE_PED_ALBC = :SERIE_PEDC ' +
+    'ORDER BY V.FECHA_ALBC DESC, V.NUMERO_ALBC DESC';
   VigilarTotalMaximoLinea(unqryPedidosCompraLineas, 'TOTAL_PEDCLIN');
 end;
 

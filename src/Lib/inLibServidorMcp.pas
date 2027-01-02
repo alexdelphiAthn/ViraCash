@@ -362,6 +362,15 @@ begin
       'por forma de pago (efectivo, tarjeta, etc.) en la caja activa. ' +
       'Periodo AAAA-MM o AAAA-MM-DD..AAAA-MM-DD. Para otras cajas o ' +
       'desgloses usa consulta_sql sobre pagos_tpv.', ['periodo'], True);
+    Anadir('stock_zapatos_talla', 'Ctrl+E. Cuenta pares de zapatos y ' +
+      'referencias con stock positivo por talla exacta (actual para ' +
+      'la variante seleccionada en la ventana del usuario) y estilo ' +
+      'en la familia (sport, vestir o vacío para todos). Empresa activa.',
+      ['talla', 'estilo'], True);
+    Anadir('ultimo_pedido_compra', 'Último pedido de compra a un ' +
+      'proveedor por nombre o código en la empresa activa. Devuelve ' +
+      'enlace PC, fecha, artículos, pares, tallas y colores pedidos.',
+      ['proveedor'], True);
     Anadir('pedidos_pendientes', 'Qué pedidos de venta tienen ' +
       'mercancía pendiente de servir o reservar. Calcula cobertura por ' +
       'almacén y variante. No reserva ni abre listados. Ámbito actual ' +
@@ -610,7 +619,8 @@ begin
   Result.AddPair('content', TJSONArray.Create.Add(
     TJSONObject.Create.AddPair('type', 'text').AddPair('text', Mensaje)));
   Result.AddPair('isError', TJSONBool.Create(Fallo));
-  if ((Nombre = 'consulta_sql') or (Nombre = 'margen2_temporada')) and
+  if MatchStr(Nombre, ['consulta_sql', 'margen2_temporada',
+    'ultimo_pedido_compra']) and
     not Fallo and Assigned(Datos) and
     (Datos.GetValue('_consulta') is TJSONObject) then
     Result.AddPair('structuredContent',
@@ -800,6 +810,43 @@ begin
           on E: Exception do
             Datos.AddPair('mensaje', 'No se pudo completar el filtro. ' +
               'Comprueba la lista y la sesión.');
+        end;
+      end;
+    end
+    else if (Metodo = 'viracash/tallaVisible') and Assigned(FSoporte)
+      and not Notificacion then
+    begin
+      if Assigned(Parametros) and (Parametros.Count <> 0) then
+        Error(-32602, 'La selección no admite parámetros')
+      else
+      begin
+        Datos := TJSONObject.Create;
+        Salida.AddPair('result', Datos);
+        try
+          FSoporte('sku_visible_local', Datos);
+        except
+          on E: Exception do
+            Datos.AddPair('mensaje', 'No se pudo leer la talla seleccionada.');
+        end;
+      end;
+    end
+    else if (Metodo = 'viracash/fichaVisible') and Assigned(FSoporte)
+      and not Notificacion then
+    begin
+      if not Assigned(Parametros) or (Parametros.Count <> 2) or
+        not (Parametros.GetValue('menu') is TJSONString) or
+        not (Parametros.GetValue('accion') is TJSONString) then
+        Error(-32602, 'Selecciona la ficha y la acción.')
+      else
+      begin
+        Datos := TJSONObject.Create;
+        Salida.AddPair('result', Datos);
+        try
+          Datos.AddPair('mensaje', FSoporte('ficha_visible_local',
+            Parametros));
+        except
+          on E: Exception do
+            Datos.AddPair('mensaje', 'Comprueba la ficha antes de continuar.');
         end;
       end;
     end

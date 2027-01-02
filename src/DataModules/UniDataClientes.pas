@@ -79,14 +79,14 @@ implementation
 
 uses
   inLibClientesAltaRapida, inLibCorreoValidacion,
-  UniDataClientesCoincidencias, inLibClientesCoincidencias,
+  UniDataClientesCoincidencias,
   UniDataValoresAutomaticosRepositorio,
   UniDataVendedoresRepositorio, UniDataDireccionesCliente,
 
   System.Diagnostics,
   System.Variants,
   UniDataAperturaConsultas,
-  inLibMsgComun, inLibMsgFacturas,
+  inLibMsgComun, inLibMsgFacturas, inLibSerieTokenizada,
   inLibMsgVentas, inLibErroresBBDD;
 
 {%CLASSGROUP 'Vcl.Controls.TControl'}
@@ -494,9 +494,17 @@ var
   Pais: Variant;
   CampoTipo: TField;
   sCorreo: string;
-  oIdentidad: TIdentidadClienteCoincidencias;
-  aCandidatos: TCandidatosCliente;
+  Nif, CodigoActual, AvisoNif, Serie: string;
 begin
+  Serie := Trim(DataSet.FieldByName('SERIE_CON_CLI').AsString);
+  if (Serie.Contains('yy') or Serie.Contains('mm') or
+      Serie.Contains('dd') or Serie.Contains('q')) and
+     not EsSerieTokenizadaValida(Serie) and
+     ((DataSet.State = dsInsert) or
+      (Serie <> Trim(VarToStr(
+        DataSet.FieldByName('SERIE_CON_CLI').OldValue)))) then
+    raise ECampoObligatorioBBDD.Create('SERIE_CON_CLI',
+      Format(SErrorSerieTokenizadaEmpresa, [Serie]));
   if Trim(DataSet.FieldByName('RAZON_SOCIAL_CLI').AsString) = '' then
     raise ECampoObligatorioBBDD.Create('RAZON_SOCIAL_CLI', SFaltaNombreCliente);
   sCorreo := Trim(DataSet.FieldByName('EMAIL_CLI').AsString);
@@ -549,18 +557,16 @@ begin
     DataSet.FieldByName('NIF_CLI').FocusControl;
     raise EValidacionBBDD.Create(sErrorNif);
   end;
-  oIdentidad := Default(TIdentidadClienteCoincidencias);
-  oIdentidad.Nif := DataSet.FieldByName('NIF_CLI').AsString;
-  if (Trim(oIdentidad.Nif) <> '') and ((DataSet.State = dsInsert) or
-     (oIdentidad.Nif <> VarToStr(DataSet.FieldByName('NIF_CLI').OldValue))) then
+  Nif := DataSet.FieldByName('NIF_CLI').AsString;
+  if (DataSet.State = dsInsert) or
+     (Nif <> VarToStr(DataSet.FieldByName('NIF_CLI').OldValue)) then
   begin
+    CodigoActual := '';
     if DataSet.State = dsEdit then
-      oIdentidad.Codigo := DataSet.FieldByName('CODIGO_CLI_CLI').AsString;
-    aCandidatos := BuscarCoincidenciasCliente(unqryTablaG.Connection,
-      oIdentidad);
-    if (Length(aCandidatos) > 0) and aCandidatos[0].MismoNif and
-       not SolicitarConfirmacion(Format(SConfirmarNifRepetidoCliente,
-         [aCandidatos[0].Codigo, aCandidatos[0].Nombre])) then
+      CodigoActual := DataSet.FieldByName('CODIGO_CLI_CLI').AsString;
+    AvisoNif := AvisoNifRepetidoCliente(unqryTablaG.Connection, Nif,
+      CodigoActual);
+    if (AvisoNif <> '') and not SolicitarConfirmacion(AvisoNif) then
     begin
       DataSet.FieldByName('NIF_CLI').FocusControl;
       Abort;

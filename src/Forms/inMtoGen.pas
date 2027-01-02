@@ -316,7 +316,7 @@ type
     procedure NotificarMensajeDesdeDM(Sender: TObject;
       const AMensaje: string; ASeveridad: TSeveridadMensajeDatos);
     procedure ComprobarStockLineaAlbaran(const ASku, AAlmacen, ALote: string;
-      AIncremento, ADisponible: Double);
+      ACantidad, AIncremento, ADisponible: Double);
     function ConfirmarMensajeDesdeDM(Sender: TObject;
       const AMensaje: string): Boolean;
   protected
@@ -329,6 +329,7 @@ type
     procedure DoShow; override;
     procedure DoClose(var Action: TCloseAction); override;
     procedure Activate; override;
+    function PuedeRefrescarFicha(ALineas: TDataSet): Boolean;
     procedure RefrescarListaSinCambios;
     function ConfirmarCierreConCambios: Integer; virtual;
     function EmpresaDocumentoPendiente: string; virtual;
@@ -366,6 +367,7 @@ type
       const ACampoModo: string);
     procedure PrepararGuardado; virtual;
     procedure NotificarGuardado; virtual;
+    procedure RecuperarFocoTrasGrabar; virtual;
     function VolverAListaAlDescartarCabecera: Boolean; virtual;
   public
     BuscarSoloColumnasVisibles: Boolean;
@@ -698,6 +700,11 @@ begin
   ShowMessage_fza(GetParentForm(Self), SInfoDatosGuardados);
 end;
 
+procedure TfrmMtoGen.RecuperarFocoTrasGrabar;
+begin
+  // Los mantenimientos con lector pueden volver a la rejilla de líneas.
+end;
+
 function HayEdicionPublicada(
   const AEdiciones: TEdicionesDataSetsPendientes): Boolean;
 var
@@ -840,6 +847,7 @@ begin
     end;
     if Resultado <> rgmGuardado then
       Abort;
+    RecuperarFocoTrasGrabar;
   end;
 end;
 
@@ -1512,10 +1520,11 @@ end;
 // FZ-ISSUE-2978: si hay una discrepancia con el stock registrado,
 // permitir confirmar las prendas que hay físicamente en la tienda.
 procedure TfrmMtoGen.ComprobarStockLineaAlbaran(
-  const ASku, AAlmacen, ALote: string; AIncremento, ADisponible: Double);
+  const ASku, AAlmacen, ALote: string;
+  ACantidad, AIncremento, ADisponible: Double);
 var
   Caja: IParametrosCaja;
-  sDetalle, sAviso, sIdentificador: string;
+  sDetalle, sAviso, sIdentificador, sIncremento, sFormato: string;
 begin
   Caja := TdmBase(tdmDataModule).ParametrosCaja;
   if Assigned(Caja) or (ALote <> '') then
@@ -1523,9 +1532,23 @@ begin
     sIdentificador := ASku;
     if ALote <> '' then
       sIdentificador := ASku + ' (' + ALote + ')';
-    sDetalle := Format(SDetalleStockInsuficienteLinea,
-      [sIdentificador, FormatFloat('0.###', AIncremento),
-       FormatFloat('0.###', ADisponible), AAlmacen]);
+    if Abs(ACantidad - AIncremento) > 0.0000001 then
+    begin
+      // FZ-ISSUE-3089. Concordar con el incremento que se muestra.
+      sIncremento := FormatFloat('0.###', AIncremento);
+      if sIncremento = '1' then
+        sFormato := SDetalleStockAmpliacionUnidad
+      else
+        sFormato := SDetalleStockAmpliacionLinea;
+      sDetalle := Format(sFormato,
+        [sIdentificador, FormatFloat('0.###', ACantidad - AIncremento),
+         FormatFloat('0.###', ACantidad), sIncremento,
+         FormatFloat('0.###', ADisponible), AAlmacen]);
+    end
+    else
+      sDetalle := Format(SDetalleStockInsuficienteLinea,
+        [sIdentificador, FormatFloat('0.###', AIncremento),
+         FormatFloat('0.###', ADisponible), AAlmacen]);
     if (ALote <> '') or Caja.GetBool('vgerChkStockOnly', False) then
       sAviso := Format(SErrorStockInsuficienteLinea, [sDetalle])
     else
@@ -1537,7 +1560,7 @@ begin
     if sAviso <> '' then
     begin
       sAviso := sAviso + sLineBreak + SPreguntaIncorporarSinStockAlbaran;
-      if MessageDlg_fza(sAviso, mtWarning, [mbYes, mbNo], 0, mbNo) <> mrYes then
+      if not ConfirmarStockConLector_fza(sAviso) then
         raise EStockNoConfirmado.Create(sAviso);
     end;
   end;
@@ -1549,9 +1572,9 @@ var
   oBoton: TMsgDlgBtn;
 begin
   if (Sender is TdmBase) and TdmBase(Sender).ConfirmandoStockLote then
-    Result := MessageDlg_fza(AMensaje, mtWarning, [mbYes, mbNo],
-      0, mbNo) = mrYes
-  else if (Sender is TdmBase) and TdmBase(Sender).ConfirmandoPrecio then
+    Result := ConfirmarStockConLector_fza(AMensaje)
+  else if (Sender is TdmBase) and (TdmBase(Sender).ConfirmandoPrecio or
+    TdmBase(Sender).ConfirmandoContador) then
     Result := ConfirmarConLector_fza(AMensaje, SReleerTrasPrecioPresupuesto)
   else
   begin
@@ -3478,6 +3501,18 @@ begin
       FRefrescandoDatos := False;
     end;
   end;
+end;
+
+function TfrmMtoGen.PuedeRefrescarFicha(ALineas: TDataSet): Boolean;
+begin
+  Result := not (csDestroying in ComponentState) and
+    not FRefrescandoDatos and not EsInstanciaBusqueda and
+    (pcPantalla.ActivePage = tsFicha) and
+    Assigned(dsTablaG.DataSet) and (dsTablaG.DataSet.State = dsBrowse) and
+    not dsTablaG.DataSet.IsEmpty and not dsTablaG.DataSet.ControlsDisabled and
+    Assigned(ALineas) and not ALineas.ControlsDisabled and
+    (ALineas.State in [dsInactive, dsBrowse]) and
+    not HayEdicionesPendientes and not HayEditorGridModificado;
 end;
 
 procedure TfrmMtoGen.RefrescarListaSinCambios;

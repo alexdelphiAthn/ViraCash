@@ -57,6 +57,8 @@ type
     // Trama STX/ETX de la pistola (FZ-ISSUE-330): sin Intro detrás.
     FLeyendoTrama: Boolean;
     FTrama: string;
+    FDescartarEtiqueta: Boolean;
+    procedure FiltrarEtiqueta(var Msg: TMsg; var Tratado: Boolean);
     function AnadirEtiqueta(AAltura: Integer): TcxLabel;
     function CrearColumna(
       const ACaption: string;
@@ -115,7 +117,8 @@ function CrearSelectorLotesVisual(
 implementation
 
 uses
-  System.Variants, System.UITypes, Vcl.Graphics, Vcl.Dialogs,
+  System.Variants, System.UITypes, System.Character, Vcl.AppEvnts,
+  Vcl.Graphics, Vcl.Dialogs,
   cxCheckBox, cxCurrencyEdit,
   inLibMsgTrazabilidad, inLibSeriesCodigosBarras, inMtoModalAltaSeries,
   inMtoModalHistoricoLote;
@@ -254,6 +257,8 @@ begin
   ConstruirRejilla;
   CargarLotes;
   ActualizarPie(nil);
+  if not EsSerie then
+    TApplicationEvents.Create(Self).OnMessage := FiltrarEtiqueta;
 end;
 
 procedure TfrmModalSeleccionLote.DoCreate;
@@ -797,6 +802,46 @@ begin
     else
       MostrarAviso(Format(SErrorSerieNoEnAlmacen,
                           [sSerie, FParametros.CodigoAlmacen]));
+  end;
+end;
+
+// FZ-ISSUE-3119. El editor numérico descarta las letras antes de
+// validar. Cancelar también las cifras que preceden a la primera letra.
+procedure TfrmModalSeleccionLote.FiltrarEtiqueta(var Msg: TMsg;
+  var Tratado: Boolean);
+begin
+  if not Tratado and (Screen.ActiveForm = Self) and HandleAllocated and
+     ((Msg.hwnd = Handle) or IsChild(Handle, Msg.hwnd)) then
+  begin
+    if Msg.message = WM_LBUTTONDOWN then
+      FDescartarEtiqueta := False
+    else if (Msg.message = WM_KEYDOWN) and FDescartarEtiqueta then
+    begin
+      if Msg.wParam in [VK_RETURN, VK_TAB] then
+      begin
+        Tratado := True;
+        FDescartarEtiqueta := False;
+      end
+      else if Msg.wParam in [VK_ESCAPE, VK_F12, VK_BACK, VK_DELETE,
+        VK_PRIOR..VK_DOWN] then
+        FDescartarEtiqueta := False;
+    end
+    else if (Msg.message = WM_CHAR) and not FLeyendoTrama then
+    begin
+      if FDescartarEtiqueta then
+      begin
+        Tratado := True;
+        if Msg.wParam in [3, 9, 10, 13] then
+          FDescartarEtiqueta := False;
+      end
+      else if Char(Msg.wParam).IsLetter then
+      begin
+        Tratado := True;
+        FDescartarEtiqueta := True;
+        tvLotes.Controller.EditingController.HideEdit(False);
+        MostrarAviso(SAvisoCodigoEnCantidadLote);
+      end;
+    end;
   end;
 end;
 

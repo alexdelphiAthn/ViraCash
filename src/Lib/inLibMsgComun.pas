@@ -111,6 +111,13 @@ resourcestring
   SAvisoDatosOcupados =
     'Los datos están ocupados por otro puesto.' + #13#10 +
     'Espere unos segundos y pulse Reintentar.';
+  SAvisoReabrirDocumento =
+    'Lectura no incorporada. No se pudo recargar el documento. Lo ya ' +
+    'confirmado sigue guardado. Cierre y vuelva a abrir la pantalla. ' +
+    'Revise las líneas antes de repetir la lectura.';
+  SAvisoRevisarLectura =
+    'Compruebe las líneas guardadas. Vuelva a leer la etiqueta solo si ' +
+    'falta el artículo.';
   SAvisoDocumentoModificado =
     'El documento ha cambiado desde que lo abrió. ' +
     'Cancele la edición y vuelva a cargarlo antes de grabar.';

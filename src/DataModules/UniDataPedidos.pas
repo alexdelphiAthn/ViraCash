@@ -18,6 +18,7 @@ unit UniDataPedidos;
 interface
 
 uses
+  inLibOpcionesDocumento,
   inLibRegistroPantallas,
   System.SysUtils, System.Classes, System.Generics.Collections,
   Data.DB, MemDS, DBAccess, Uni,
@@ -161,12 +162,14 @@ type
     procedure ConfirmarCambiosDiferidos; override;
     procedure RestaurarCambiosDiferidos; override;
   private
+    FPropuestaSerie: TPropuestaSerieCliente;
     FCalculandoTotales: Boolean;
     FAplicandoDescuento: Boolean;
     FGuardandoPedido: Boolean;
     FReleerCabeceraTrasRollback: Boolean;
     // Cliente al que corresponde la dirección de envío que se edita.
     FClienteEnvio: string;
+    procedure FechaSerieClienteCambiada(Sender: TField);
     procedure RecordarClienteEnvio(DataSet: TDataSet);
     function EnvioVacio: Boolean;
     procedure ProponerDireccionEnvio(const ACliente: string);
@@ -214,6 +217,7 @@ procedure CrearAlbaranParcialPedido(AConexion: TUniConnection;
 implementation
 
 uses
+  UniDataFacturacionAlbaranesFechasRepositorio,
   System.StrUtils, System.Variants, inLibDatasets, inLibMsgComun,
   UniDataStockConversionAlbaran, UniDataPropiedadesLineasDocumento,
   inLibTrazabilidadAlta, UniDataDescuentosVenta, UniDataPedidosAlbaranLotes,
@@ -748,6 +752,11 @@ begin
   unstrdprcCrearAlbaranFin.Connection        := ConexionPrincipal;
   unqryPerfiles.Connection         := ConexionPrincipal;
   unqryAlbaranes.Connection        := ConexionPrincipal;
+  unqryAlbaranes.SQL.Text :=
+    'SELECT V.*, ' + SQL_ESTADO_VISIBLE_ALB + 'FROM fza_albaranes V ' +
+    'WHERE V.NUMERO_PED_ALB = :NUMERO_PED ' +
+    'AND V.SERIE_PED_ALB = :SERIE_PED ' +
+    'ORDER BY V.FECHA_ALB DESC, V.NUMERO_ALB DESC';
   unqryMensajes.Connection         := ConexionPrincipal;
   unqryFormasPago.Connection       := ConexionPrincipal;
   unqryVendedores := CrearConsultaVendedores(Self, ConexionPrincipal);
@@ -860,6 +869,17 @@ begin
   RegistroLog.RegistrarRendimiento(TAG, 'TOTAL', sw.ElapsedMilliseconds);
 end;
 
+procedure TdmPedidos.FechaSerieClienteCambiada(Sender: TField);
+begin
+  if (unqryTablaG.State = dsInsert) and
+     not FPropuestaSerie.CambiaCliente(
+       unqryTablaG.FieldByName('CODIGO_CLI_PED').AsString) then
+    ProponerSerieClienteVenta(ConexionEscritura, unqryTablaG,
+      unqryTablaG.FieldByName('CODIGO_CLI_PED').AsString,
+      CrearConfiguracionDocumento(tdPedido, sdVenta).TipoContador,
+      'PED', FPropuestaSerie);
+end;
+
 procedure TdmPedidos.unqryTablaGAfterInsert(DataSet: TDataSet);
 var
   sSerie: string;
@@ -873,6 +893,9 @@ var
   end;
 begin
   inherited;
+  FPropuestaSerie := Default(TPropuestaSerieCliente);
+  if not Assigned(FieldByName('FECHA_PED').OnChange) then
+    FieldByName('FECHA_PED').OnChange := FechaSerieClienteCambiada;
   FClienteEnvio := '';
   FieldByName('FECHA_PED').AsDateTime := Date;
     if Trim(UbicacionSesion.Empresa) <> '' then
@@ -1813,6 +1836,10 @@ begin
   if (unqryTablaG.State <> dsEdit) and
      (unqryTablaG.State <> dsInsert) then
     unqryTablaG.Edit;
+  ProponerSerieClienteVenta(ConexionEscritura, unqryTablaG,
+    DataSet.FieldByName('CODIGO_CLI_CLI').AsString,
+    CrearConfiguracionDocumento(tdPedido, sdVenta).TipoContador,
+    'PED', FPropuestaSerie);
     FindField('CODIGO_CLI_PED').AsString                  :=
       DataSet.FindField('CODIGO_CLI_CLI').AsString;
     FindField('RAZON_SOCIAL_CLIENTE_FISCAL_PED').AsString :=

@@ -555,7 +555,7 @@ begin
             sSerieAcum := Resultado.SerieFactura;
             sNumAcum := Resultado.NumeroFactura;
             Inc(nOk);
-            Detalle.Add(Format(SAlbaranCompraFacturado,
+            Detalle.Add(Format(SAlbaranCompraEnBorrador,
               [ASeries[i], ANumeros[i], sSerieAcum, sNumAcum]));
           end
           else
@@ -589,8 +589,8 @@ begin
     FFacNumero := sNumAcum;
     FConfirmado := nOk > 0;
     if bDetenido then
-      Detalle.Add(SAdvertenciaLoteParcial);
-    sResumen := Format(SResumenFacturacionAlbaranesCompra,
+      Detalle.Add(SAdvertenciaLoteBorradorParcial);
+    sResumen := Format(SResumenAlbaranesEnBorrador,
       [nOk, nSkip, nFallidos, nPendientes]);
     if FConfirmado then
       sResumen := sResumen + sLineBreak +

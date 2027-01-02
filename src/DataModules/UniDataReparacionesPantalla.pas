@@ -34,7 +34,6 @@ type
     FUsuario: string;
     FTarifaArticulos: string;
     FEmpresaArticulos: string;
-    FCreandoArticulo: Boolean;
     FCatalogo: ICatalogoReparaciones;
     FReparaciones: IRepositorioReparaciones;
     FLiquidaciones: ILiquidacionesReparaciones;
@@ -74,6 +73,11 @@ type
     function Lineas: TDataSource;
     function Liquidaciones: TDataSource;
     function TiposEditables: TDataSource;
+    function HayCambiosTipos: Boolean;
+    procedure AplicarCambiosTipos;
+    procedure ConfirmarCambiosTipos;
+    procedure RestaurarCambiosTipos;
+    procedure CancelarCambiosTipos;
     function ExternosEditables: TDataSource;
     // El llamador libera el dataset de búsqueda.
     function ConsultaReferenciaTipo(const ACampo: string): TDataSet;
@@ -98,65 +102,13 @@ type
 implementation
 
 uses
-  UniDataMedidasCliente,
+  MemDS, DBAccess, UniDataMedidasCliente,
   UniDataCambiosTrabajo,
   UniDataTrabajosCortinas, inLibMsgReparacionesCircuito,
   System.SysUtils, System.Variants, inLibDatasets,
   UniDataReparacionesArticuloServicio,
   inLibMsgReparaciones, inLibErroresBBDD,
   UniDataReparacionesRepositorio;
-
-type
-  // Incluye el artículo y el enlace en el mismo Post, también al navegar.
-  TConsultaTiposServicio = class(TUniQuery)
-  protected
-    procedure InternalPost; override;
-  end;
-
-procedure TConsultaTiposServicio.InternalPost;
-var
-  oDatos: TDatosPantallaReparaciones;
-  oTransaccion: TUniQuery;
-  bPropia: Boolean;
-begin
-  oDatos := Owner as TDatosPantallaReparaciones;
-  if oDatos.DebeSincronizarArticulo then
-  begin
-    bPropia := not oDatos.FConexion.InTransaction;
-    oTransaccion := oDatos.NuevaConsulta('SAVEPOINT REP_ENLACE_SERVICIO');
-    try
-      if bPropia then
-        oDatos.FConexion.StartTransaction
-      else
-        oTransaccion.Execute;
-      try
-        oDatos.SincronizarArticuloActual;
-        inherited InternalPost;
-        if bPropia then
-          oDatos.FConexion.Commit
-        else
-        begin
-          oTransaccion.SQL.Text := 'RELEASE SAVEPOINT REP_ENLACE_SERVICIO';
-          oTransaccion.Execute;
-        end;
-      except
-        if bPropia then
-          oDatos.FConexion.Rollback
-        else
-        begin
-          oTransaccion.SQL.Text :=
-            'ROLLBACK TO SAVEPOINT REP_ENLACE_SERVICIO';
-          oTransaccion.Execute;
-        end;
-        raise;
-      end;
-    finally
-      FreeAndNil(oTransaccion);
-    end;
-  end
-  else
-    inherited InternalPost;
-end;
 
 const
   SQL_LINEAS =
@@ -356,9 +308,9 @@ begin
   if not Assigned(FTipos) then
   begin
     ExigirEsquemaTrabajosCortinas(FConexion);
-    FTipos := TConsultaTiposServicio.Create(Self);
-    FTipos.Connection := FConexion;
-    FTipos.SQL.Text := SQL_TIPOS;
+    // FZ-ISSUE-3106. Al navegar, el Post solo confirma la fila local.
+    FTipos := NuevaConsulta(SQL_TIPOS);
+    FTipos.CachedUpdates := True;
     FTipos.KeyFields := 'CODIGO_GARTIP';
     FTipos.UpdatingTable := 'fza_garantias_tipos';
     FTipos.OnNewRecord := TiposNewRecord;
@@ -369,6 +321,69 @@ begin
   if not FTipos.Active then
     FTipos.Open;
   Result := FdsTipos;
+end;
+
+function TDatosPantallaReparaciones.HayCambiosTipos: Boolean;
+begin
+  Result := DataSetTieneCambiosPendientes(FTipos);
+end;
+
+// Tanto el enlace como la tarifa y el coste se aplican dentro de la
+// transacción de Grabar. Recorrer también las filas que ya no tienen foco.
+procedure TDatosPantallaReparaciones.AplicarCambiosTipos;
+var
+  Tipos: TUpdateRecordTypes;
+  Posicion: TBookmark;
+begin
+  if Assigned(FTipos) and FTipos.Active and FTipos.UpdatesPending then
+  begin
+    Tipos := FTipos.UpdateRecordTypes;
+    Posicion := FTipos.GetBookmark;
+    FTipos.DisableControls;
+    try
+      try
+        FTipos.UpdateRecordTypes := [rtInserted, rtModified];
+        FTipos.First;
+        while not FTipos.Eof do
+        begin
+          if DebeSincronizarArticulo then
+            SincronizarArticuloActual;
+          FTipos.Next;
+        end;
+      finally
+        FTipos.UpdateRecordTypes := Tipos;
+        if FTipos.BookmarkValid(Posicion) then
+          FTipos.GotoBookmark(Posicion);
+      end;
+      FTipos.ApplyUpdates;
+    finally
+      FTipos.FreeBookmark(Posicion);
+      FTipos.EnableControls;
+    end;
+  end;
+end;
+
+procedure TDatosPantallaReparaciones.ConfirmarCambiosTipos;
+begin
+  if Assigned(FTipos) and FTipos.Active then
+    FTipos.CommitUpdates;
+end;
+
+procedure TDatosPantallaReparaciones.RestaurarCambiosTipos;
+begin
+  if Assigned(FTipos) and FTipos.Active then
+    FTipos.RestoreUpdates;
+end;
+
+procedure TDatosPantallaReparaciones.CancelarCambiosTipos;
+begin
+  if Assigned(FTipos) and FTipos.Active then
+  begin
+    if FTipos.State in dsEditModes then
+      FTipos.Cancel;
+    if FTipos.UpdatesPending then
+      FTipos.CancelUpdates;
+  end;
 end;
 
 procedure TDatosPantallaReparaciones.ConfigurarArticulosServicio(
@@ -386,10 +401,9 @@ var
   sCampo: string;
 begin
   Result := False;
-  if not FCreandoArticulo and
-     (Trim(FTipos.FieldByName('CODIGO_ART_GARTIP').AsString) <> '') then
+  if Trim(FTipos.FieldByName('CODIGO_ART_GARTIP').AsString) <> '' then
   begin
-    Result := FTipos.State = dsInsert;
+    Result := FTipos.UpdateStatus = usInserted;
     for sCampo in CAMPOS do
       Result := Result or not VarSameValue(
         FTipos.FieldByName(sCampo).OldValue,
@@ -506,34 +520,10 @@ begin
   Result.Proveedor := oTipos.FieldByName('CODIGO_PRV_GARTIP').AsString;
 end;
 
-function CapturarTipoArticulo(ADatos: TDataSet):
-  TEdicionesDataSetsPendientes;
-var
-  iCampo: Integer;
-begin
-  if not (ADatos.State in dsEditModes) then
-    ADatos.Edit;
-  SetLength(Result, 1);
-  Result[0].DataSet := ADatos;
-  Result[0].Estado := ADatos.State;
-  Result[0].Clave := 'CODIGO_GARTIP';
-  Result[0].ValoresClave := ADatos.FieldByName('CODIGO_GARTIP').OldValue;
-  if VarIsNull(Result[0].ValoresClave) then
-    Result[0].ValoresClave := ADatos.FieldByName('CODIGO_GARTIP').Value;
-  SetLength(Result[0].Campos, ADatos.FieldCount);
-  SetLength(Result[0].Valores, ADatos.FieldCount);
-  for iCampo := 0 to ADatos.FieldCount - 1 do
-  begin
-    Result[0].Campos[iCampo] := ADatos.Fields[iCampo].FieldName;
-    Result[0].Valores[iCampo] := ADatos.Fields[iCampo].Value;
-  end;
-end;
-
 function TDatosPantallaReparaciones.CrearArticuloComoServicio(
   const ATarifa, AEmpresa: string): string;
 var
   rEntrada: TArticuloServicioReparacion;
-  aEdiciones: TEdicionesDataSetsPendientes;
   oArticulos: TArticulosServicioReparacion;
   oTransaccion: TUniQuery;
   bPropia: Boolean;
@@ -543,23 +533,21 @@ begin
   rEntrada.Tarifa := ATarifa;
   rEntrada.Empresa := AEmpresa;
   rEntrada.Usuario := FUsuario;
-  aEdiciones := CapturarTipoArticulo(FTipos);
   bPropia := not FConexion.InTransaction;
   oArticulos := TArticulosServicioReparacion.Create(FConexion);
   oTransaccion := NuevaConsulta('SAVEPOINT REP_ARTICULO_SERVICIO');
-  FCreandoArticulo := True;
   try
     if bPropia then
       FConexion.StartTransaction
     else
       oTransaccion.Execute;
     try
-      FTipos.Post;
       oArticulos.Guardar(rEntrada);
       Result := rEntrada.Tipo.Codigo;
       FTipos.Edit;
       FTipos.FieldByName('CODIGO_ART_GARTIP').AsString := Result;
       FTipos.Post;
+      FTipos.ApplyUpdates;
       if bPropia then
         FConexion.Commit
       else
@@ -575,11 +563,12 @@ begin
         oTransaccion.SQL.Text := 'ROLLBACK TO SAVEPOINT REP_ARTICULO_SERVICIO';
         oTransaccion.Execute;
       end;
-      RestaurarEdicionesDataSets(aEdiciones);
+      RestaurarCambiosTipos;
+      CancelarCambiosTipos;
       raise;
     end;
+    ConfirmarCambiosTipos;
   finally
-    FCreandoArticulo := False;
     FreeAndNil(oTransaccion);
     FreeAndNil(oArticulos);
   end;

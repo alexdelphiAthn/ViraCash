@@ -12,6 +12,7 @@ unit UniDataPresupuestos;
 interface
 
 uses
+  inLibOpcionesDocumento,
   inLibRegistroPantallas, inLibMsgPresupuestos,
   System.SysUtils, System.Classes, 
   Data.DB, MemDS, DBAccess, Uni,
@@ -85,11 +86,13 @@ type
     procedure AbrirDetalles; override;
 
   private
+    FPropuestaSerie: TPropuestaSerieCliente;
     FOperacion: TDataSet;
     FCalculandoTotales: Boolean;
     FAplicandoDescuento: Boolean;
     FGuardandoPresupuesto: Boolean;
     FLotesLineas: TLotesLineasDocumento;
+    procedure FechaSerieClienteCambiada(Sender: TField);
     procedure ActualizarRetencionEmpresa;
     procedure LineasPresupuestoDataChange(Sender: TObject; Field: TField);
     // Conexion por la que salen la transaccion, los bloqueos y las
@@ -239,6 +242,17 @@ begin
       'CODIGO_EMP_PRE', 'CODIGO_ALM_PRE');
 end;
 
+procedure TdmPresupuestos.FechaSerieClienteCambiada(Sender: TField);
+begin
+  if (unqryTablaG.State = dsInsert) and
+     not FPropuestaSerie.CambiaCliente(
+       unqryTablaG.FieldByName('CODIGO_CLI_PRE').AsString) then
+    ProponerSerieClienteVenta(ConexionEscritura, unqryTablaG,
+      unqryTablaG.FieldByName('CODIGO_CLI_PRE').AsString,
+      CrearConfiguracionDocumento(tdPresupuesto, sdVenta).TipoContador,
+      'PRE', FPropuestaSerie);
+end;
+
 procedure TdmPresupuestos.unqryTablaGAfterInsert(DataSet: TDataSet);
 var
   sSerie, sAlmacenAlta: string;
@@ -252,6 +266,9 @@ var
   end;
 begin
   inherited;
+  FPropuestaSerie := Default(TPropuestaSerieCliente);
+  if not Assigned(FieldByName('FECHA_PRE').OnChange) then
+    FieldByName('FECHA_PRE').OnChange := FechaSerieClienteCambiada;
   FieldByName('NUMERO_PRE').AsString := '0';
     sSerie := ObtenerSerieDefecto(
       ConexionEscritura,
@@ -1155,6 +1172,10 @@ begin
   if (unqryTablaG.State <> dsEdit) and
      (unqryTablaG.State <> dsInsert) then
     unqryTablaG.Edit;
+  ProponerSerieClienteVenta(ConexionEscritura, unqryTablaG,
+    DataSet.FieldByName('CODIGO_CLI_CLI').AsString,
+    CrearConfiguracionDocumento(tdPresupuesto, sdVenta).TipoContador,
+    'PRE', FPropuestaSerie);
     FindField('CODIGO_CLI_PRE').AsString          :=
       DataSet.FindField('CODIGO_CLI_CLI').AsString;
     FindField('RAZON_SOCIAL_CLIENTE_PRE').AsString:=

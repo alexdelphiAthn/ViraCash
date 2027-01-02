@@ -792,6 +792,8 @@ end;
 procedure TfrmMtoClientes.AplicarEtiquetas;
 begin
   inherited;
+  txtSERIE_CONTADOR.Hint := SAyudaSerieCliente;
+  txtSERIE_CONTADOR.ShowHint := True;
   // FZ-ISSUE-1320: la traducción repone el título del DFM (&6_Otros) y
   // repetía el número de la pestaña de medidas, creada en ejecución.
   NumerarPestanasAtajo(pcPestanas);

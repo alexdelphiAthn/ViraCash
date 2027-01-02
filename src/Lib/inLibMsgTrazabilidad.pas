@@ -35,6 +35,9 @@ resourcestring
   SErrorLoteRecepcionRequiereConfirmacion =
     'Esta recepción requiere indicar el lote en ViraCash.';
   // FZ-ISSUE-1051: %s = lote.
+  SErrorLoteRecepcionReservado =
+    'Esta recepción ya tiene reservado el lote «%s». ' +
+    'Para guardar la línea, mantenga ese lote.';
   SErrorLoteReposicionOcupado =
     'El lote %s ya pertenece a otra recepción. Indique otro lote.';
   // FZ-ISSUE-1054: %0:s = lote, %1:s = su proveedor, %2:s = el del documento.

@@ -35,8 +35,11 @@ const
 function CargarFuentesInterfaz(const ADirectorio: string): Integer;
 procedure LiberarFuentesInterfaz(const ADirectorio: string);
 
-function ConfirmarConLector_fza(const APregunta, ARelectura: string): Boolean;
-procedure AvisarConLector_fza(const AMensaje, ARelectura: string);
+function ConfirmarConLector_fza(const APregunta, ARelectura: string;
+  APredeterminado: TMsgDlgBtn = mbYes): Boolean;
+function ConfirmarStockConLector_fza(const APregunta: string): Boolean;
+procedure AvisarConLector_fza(const AMensaje, ARelectura: string;
+  ATipo: TMsgDlgType = mtCustom);
 
 // Sustituto de ShowMessage: sin icono y con el título de la aplicación.
 procedure ShowMessage_fza(const AMensaje: string); overload;
@@ -105,7 +108,7 @@ implementation
 uses
   System.SysUtils, System.Math, Vcl.Forms, Vcl.StdCtrls,
   Vcl.Menus, Vcl.Controls, inLibPosicionFormulario,
-  inLibFuenteInterfaz, Vcl.AppEvnts, Winapi.Messages;
+  inLibFuenteInterfaz, Vcl.AppEvnts, Winapi.Messages, inLibMsgPresupuestos;
 
 type
   TFiltroLecturaConfirmacion = class(TApplicationEvents)
@@ -438,23 +441,43 @@ begin
     end;
 end;
 
-function CrearDialogo(const AMensaje: string; ATipo: TMsgDlgType;
-  ABotones: TMsgDlgButtons; ABotonPorDefecto: TMsgDlgBtn;
-  AContextoAyuda: Longint): TForm;
+function CrearDialogoMedido(const AMensaje, ARelectura: string;
+  ATipo: TMsgDlgType; ABotones: TMsgDlgButtons;
+  ABotonPorDefecto: TMsgDlgBtn; AContextoAyuda: Longint;
+  out ATextoInicial: string): TForm;
 var
   oDialogo: TForm;
+  Inicial, Completo: string;
 begin
   oDialogo := nil;
   ConFuenteMensajes(
     procedure
     begin
-      oDialogo := CreateMessageDialog(
-        PartirMensaje(AMensaje), ATipo, ABotones, ABotonPorDefecto);
+      // FZ-ISSUE-3120. Medir una vez con la fuente del diálogo. Al
+      // volver a la fuente de Windows no deben cambiar los saltos.
+      Inicial := PartirMensaje(AMensaje);
+      Completo := Inicial;
+      if ARelectura <> '' then
+        Completo := Inicial + sLineBreak + sLineBreak +
+          PartirMensaje(ARelectura);
+      oDialogo := CreateMessageDialog(Completo, ATipo, ABotones,
+        ABotonPorDefecto);
       QuitarAjusteAutomatico(oDialogo);
     end);
+  ATextoInicial := Inicial;
   Result := oDialogo;
   Result.HelpContext := AContextoAyuda;
   Result.Position := poScreenCenter;
+end;
+
+function CrearDialogo(const AMensaje: string; ATipo: TMsgDlgType;
+  ABotones: TMsgDlgButtons; ABotonPorDefecto: TMsgDlgBtn;
+  AContextoAyuda: Longint): TForm;
+var
+  Inicial: string;
+begin
+  Result := CrearDialogoMedido(AMensaje, '', ATipo, ABotones,
+    ABotonPorDefecto, AContextoAyuda, Inicial);
 end;
 
 procedure TFiltroLecturaConfirmacion.Filtrar(var Msg: TMsg;
@@ -495,12 +518,13 @@ function MostrarConLector(const AMensaje, ARelectura: string;
 var
   Dialogo: TForm;
   Filtro: TFiltroLecturaConfirmacion;
+  Inicial: string;
   I: Integer;
 begin
   // Reservar el espacio de la advertencia para no desplazar los botones
   // al leer. El filtro existe solo mientras está abierto este diálogo.
-  Dialogo := CrearDialogo(AMensaje + sLineBreak + sLineBreak + ARelectura,
-    ATipo, ABotones, APredeterminado, 0);
+  Dialogo := CrearDialogoMedido(AMensaje, ARelectura, ATipo, ABotones,
+    APredeterminado, 0, Inicial);
   try
     Filtro := TFiltroLecturaConfirmacion.Create(Dialogo);
     for I := 0 to Dialogo.ComponentCount - 1 do
@@ -508,7 +532,7 @@ begin
       begin
         Filtro.FEtiqueta := TLabel(Dialogo.Components[I]);
         Filtro.FTextoRelectura := Filtro.FEtiqueta.Caption;
-        Filtro.FEtiqueta.Caption := PartirMensaje(AMensaje);
+        Filtro.FEtiqueta.Caption := Inicial;
       end;
     Filtro.OnMessage := Filtro.Filtrar;
     AsegurarBotonBarraTareas(Dialogo);
@@ -518,15 +542,25 @@ begin
   end;
 end;
 
-function ConfirmarConLector_fza(const APregunta, ARelectura: string): Boolean;
+function ConfirmarConLector_fza(const APregunta, ARelectura: string;
+  APredeterminado: TMsgDlgBtn): Boolean;
 begin
   Result := MostrarConLector(APregunta, ARelectura,
-    mtConfirmation, [mbYes, mbNo], mbYes) = mrYes;
+    mtConfirmation, [mbYes, mbNo], APredeterminado) = mrYes;
 end;
 
-procedure AvisarConLector_fza(const AMensaje, ARelectura: string);
+// FZ-ISSUE-3105. Una etiqueta no responde por el usuario. Se conserva
+// el aviso de existencias y el No predeterminado para el Intro manual.
+function ConfirmarStockConLector_fza(const APregunta: string): Boolean;
 begin
-  MostrarConLector(AMensaje, ARelectura, mtCustom, [mbOK], mbOK);
+  Result := MostrarConLector(APregunta, SReleerTrasPrecioPresupuesto,
+    mtWarning, [mbYes, mbNo], mbNo) = mrYes;
+end;
+
+procedure AvisarConLector_fza(const AMensaje, ARelectura: string;
+  ATipo: TMsgDlgType);
+begin
+  MostrarConLector(AMensaje, ARelectura, ATipo, [mbOK], mbOK);
 end;
 
 function MostrarDialogo(ADialogo: TForm): Integer;

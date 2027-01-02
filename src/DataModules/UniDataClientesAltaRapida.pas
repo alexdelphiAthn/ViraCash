@@ -26,7 +26,7 @@ implementation
 uses
   System.SysUtils, System.Generics.Collections, Data.DB,
   inLibClientesAltaRapida, inLibDocumentoFiscal,
-  UniDataValoresAutomaticosRepositorio;
+  UniDataClientesCoincidencias, UniDataValoresAutomaticosRepositorio;
 
 const
   fCodigo = 'CODIGO_CLI_CLI';
@@ -64,6 +64,7 @@ type
   public
     constructor Create(AConexion: TUniConnection);
     function ConsultarPaises: TArray<TPaisAltaRapidaCliente>;
+    function AvisoNifRepetido(const ANif: string): string;
     function CrearCliente(const ADatos: TDatosAltaRapidaCliente;
       const AUsuario, ATarifa: string): string;
   end;
@@ -175,6 +176,12 @@ begin
   finally
     FreeAndNil(oConsulta);
   end;
+end;
+
+function TAltaRapidaClientesUniDAC.AvisoNifRepetido(
+  const ANif: string): string;
+begin
+  Result := AvisoNifRepetidoCliente(FConexion, ANif, '');
 end;
 
 function TAltaRapidaClientesUniDAC.CrearCliente(

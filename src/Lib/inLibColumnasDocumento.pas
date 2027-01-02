@@ -148,6 +148,7 @@ function DescartarFilaSinArticuloConEscape(ARejilla: TWinControl;
 // rechaza descartar un alta sin artículo, conserva la línea y el modo.
 procedure ConfirmarLineaDocumento(AVista: TcxGridDBTableView;
   AValidarDescarte: TValidarDescarteLinea = nil);
+procedure EnfocarArticuloDocumento(AVista: TcxGridDBTableView);
 // F1 desmonta la rejilla y confirma el alta antes de instalar el modo.
 // Si el lector esperaba un artículo, debe poder seguir sin otro clic.
 function EsperaLecturaDocumento(AVista: TcxGridDBTableView): Boolean;
@@ -284,7 +285,7 @@ uses
   System.SysUtils, System.StrUtils, System.Math, System.UITypes,
   System.Variants,
   Winapi.Windows, Vcl.Graphics, Vcl.Dialogs, inLibEnterComoTabDesplegables,
-  inLibMensajesVcl, inLibColumnasSku,
+  inLibMensajesVcl, inLibColumnasSku, inLibErroresBBDD,
   cxDataStorage, cxButtonEdit, cxDropDownEdit, cxLookupEdit,
   cxGridTableView,
   cxDBLookupComboBox, cxLookupDBGrid,
@@ -1091,6 +1092,40 @@ begin
   end;
 end;
 
+// FZ-ISSUE-3085/3086. La próxima lectura necesita la columna de
+// entrada. Mantener el documento en consulta, sin crear un alta ni
+// cambiar de pestaña si se grabó desde otra parte de la ficha.
+procedure EnfocarArticuloDocumento(AVista: TcxGridDBTableView);
+var
+  Lineas: TDataSet;
+  Columna: TcxGridDBColumn;
+  Campo: string;
+  I: Integer;
+begin
+  if Assigned(AVista) and Assigned(AVista.Control) and
+     AVista.Control.Showing and AVista.Control.CanFocus and
+     AVista.OptionsData.Editing then
+  begin
+    Lineas := AVista.DataController.DataSet;
+    if Assigned(Lineas) and (Lineas.State = dsBrowse) and
+       not Lineas.IsEmpty and Lineas.CanModify then
+    begin
+      AVista.Control.SetFocus;
+      Columna := nil;
+      for I := 0 to AVista.ColumnCount - 1 do
+      begin
+        Campo := AVista.Columns[I].DataBinding.FieldName;
+        if (Columna = nil) and AVista.Columns[I].Visible and
+           (StartsText('CODIGO_ART_', Campo) or
+            StartsText('CODIGO_UNIDAD_', Campo)) then
+          Columna := AVista.Columns[I];
+      end;
+      if Assigned(Columna) then
+        AVista.Controller.FocusedColumn := Columna;
+    end;
+  end;
+end;
+
 function EsperaLecturaDocumento(AVista: TcxGridDBTableView): Boolean;
 var
   Lineas: TDataSet;
@@ -1327,11 +1362,19 @@ begin
     end;
     ATecla := 0;
     Esperando := EsperaLecturaDocumento(AVista);
-    if AlmacenPendienteDeConfirmar(AVista) then
-      ShowMessage_fza(SAvisoCambioAlmacenAntesDeVista)
-    else if CambiarModoEntradaDocumento(AModo, ModoNuevo, AVista,
-              AConstruir, AValidarDescarte) and Esperando then
-      ReanudarLecturaDocumento(AVista, AEntrada);
+    try
+      if AlmacenPendienteDeConfirmar(AVista) then
+        ShowMessage_fza(SAvisoCambioAlmacenAntesDeVista)
+      else if CambiarModoEntradaDocumento(AModo, ModoNuevo, AVista,
+                AConstruir, AValidarDescarte) and Esperando then
+        ReanudarLecturaDocumento(AVista, AEntrada);
+    except
+      on E: EStockNoConfirmado do
+      begin
+        EnfocarArticuloDocumento(AVista);
+        raise;
+      end;
+    end;
   end;
 end;
 

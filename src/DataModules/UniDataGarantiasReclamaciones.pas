@@ -89,6 +89,12 @@ type
     // Líneas, liquidaciones, tipos y externos de las reparaciones; se
     // crean la primera vez que se piden, ya con la conexión heredada.
     function Reparaciones: TDatosPantallaReparaciones;
+    function UsaCambiosDiferidos: Boolean; override;
+    function HayCambiosDiferidosDocumento: Boolean; override;
+    procedure AplicarCambiosDiferidos; override;
+    procedure ConfirmarCambiosDiferidos; override;
+    procedure RestaurarCambiosDiferidos; override;
+    procedure CancelarCambiosDiferidosDocumento; override;
     // Proveedores activos para el desplegable de la ficha. Se crea y abre
     // la primera vez que se pide, ya con la conexión heredada.
     function Proveedores: TDataSource;
@@ -125,7 +131,7 @@ function LeerDatosSerieGarantia(
 implementation
 
 uses
-  UniDataProveedoresTexto,
+  inLibDatasets, UniDataProveedoresTexto,
   inLibReparacionesCircuito, inLibMsgReparacionesCircuito,
   UniDataReparacionesFases, UniDataTrabajosCortinas,
   System.Variants, inLibReparaciones, inLibMsgGarantias, inLibMsgReparaciones, inLibErroresBBDD,
@@ -615,6 +621,50 @@ begin
   FMaestro := ADataSource;
   if Assigned(FReparaciones) then
     FReparaciones.AsignarMaestro(FMaestro);
+end;
+
+// FZ-ISSUE-3106. La consulta de tipos pertenece al panel de reparaciones,
+// fuera de los datasets que recorre el mantenimiento de la cabecera.
+function TdmGarantiasReclamaciones.UsaCambiosDiferidos: Boolean;
+begin
+  Result := inherited or HayCambiosDiferidosDocumento;
+end;
+
+function TdmGarantiasReclamaciones.HayCambiosDiferidosDocumento: Boolean;
+begin
+  Result := inherited or
+    (Assigned(FReparaciones) and FReparaciones.HayCambiosTipos);
+end;
+
+procedure TdmGarantiasReclamaciones.AplicarCambiosDiferidos;
+begin
+  inherited;
+  if Assigned(FReparaciones) then
+    FReparaciones.AplicarCambiosTipos;
+end;
+
+procedure TdmGarantiasReclamaciones.ConfirmarCambiosDiferidos;
+begin
+  inherited;
+  if Assigned(FReparaciones) then
+    FReparaciones.ConfirmarCambiosTipos;
+end;
+
+procedure TdmGarantiasReclamaciones.RestaurarCambiosDiferidos;
+begin
+  inherited;
+  if Assigned(FReparaciones) then
+    FReparaciones.RestaurarCambiosTipos;
+end;
+
+procedure TdmGarantiasReclamaciones.CancelarCambiosDiferidosDocumento;
+begin
+  if Assigned(FReparaciones) and FReparaciones.HayCambiosTipos then
+  begin
+    FReparaciones.CancelarCambiosTipos;
+    CancelarDatasets(Self, unqryTablaG);
+  end;
+  inherited;
 end;
 
 function TdmGarantiasReclamaciones.Reparaciones: TDatosPantallaReparaciones;

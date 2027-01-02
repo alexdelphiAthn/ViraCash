@@ -113,9 +113,9 @@ const
     ' ORDER BY ORDEN_FORMA_PAGO_FP, CODIGO_FP_FP';
   SQL_VIGENCIA_SERIE =
     '   AND (FECHA_DESDE_EMPSER IS NULL ' +
-    '        OR FECHA_DESDE_EMPSER <= CURDATE()) ' +
+    '        OR FECHA_DESDE_EMPSER <= :FECHA) ' +
     '   AND (FECHA_HASTA_EMPSER IS NULL ' +
-    '        OR FECHA_HASTA_EMPSER >= CURDATE()) ';
+    '        OR FECHA_HASTA_EMPSER >= :FECHA) ';
   // Sin subtipo pedido valen las series normales y las que no lo indican.
   SQL_SUBTIPO_SERIE =
     '   AND (((:SUB = '''' OR (:TIP = ''FP'' AND :SUB = ''NORMAL'')) ' +
@@ -141,6 +141,18 @@ const
     '         WHERE TIPO_DOC_CON = :TIP ' +
     '           AND ESACTIVO_CON = ''S'' ' +
     '           AND EMPRESA_CON IN (:EMP, ''-'') ' +
+    // En albaranes de compra un contador no prorroga la vigencia de
+    // una serie. En empresas sin series configuradas se admiten los
+    // contadores propios sin ejercicio o del ejercicio en curso.
+    '           AND (:TIP <> ''AB'' OR (EMPRESA_CON = :EMP ' +
+    '             AND SERIE_CON <> ''-'' AND NOT EXISTS (' +
+    '               SELECT 1 FROM fza_empresas_series S ' +
+    '               WHERE S.CODIGO_EMP_EMPSER = :EMP ' +
+    '                 AND S.TIPO_DOC_EMPSER = :TIP) ' +
+    '             AND (SERIE_CON NOT REGEXP ''^(19|2[0-9])[0-9]{2}([./-]|$)'' '+
+    '                  OR LEFT(SERIE_CON, 4) = YEAR(:FECHA)) ' +
+    '             AND (SERIE_CON NOT REGEXP ''[./-](19|2[0-9])[0-9]{2}$'' ' +
+    '                  OR RIGHT(SERIE_CON, 4) = YEAR(:FECHA)))) ' +
     // Las facturas normales con subtipo explícito solo usan series
     // vigentes configuradas en la empresa, aunque haya otros contadores.
     '           AND NOT (:TIP = ''FC'' AND :SUB = ''NORMAL'') ' +
@@ -207,12 +219,14 @@ type
     function PrimerAlmacenEstandar(
       const AEmpresa: string): string;
     function ListarSeries(const AEmpresa, ATipo,
-      ASubtipo: string): TArray<string>;
+      ASubtipo: string; AFecha: TDateTime = 0): TArray<string>;
     function ObtenerSerieCompraHabitual(const AEmpresa, ATipo: string;
       AFecha: TDateTime; const ADisponibles: TArray<string>): string;
-    function ObtenerSerieGeneralFactura(const AEmpresa: string): string;
+    function ObtenerSerieGeneralFactura(const AEmpresa: string;
+      AFecha: TDateTime = 0): string;
     function ObtenerSerieAlmacen(const AEmpresa, ATipo, ASubtipo,
-      AAlmacen: string): string;
+      AAlmacen: string; AFecha: TDateTime = 0): string;
+    function ContadorActivo(const AEmpresa, ATipo, ASerie: string): Boolean;
     function ListarFormasPago: TElementosOpcionesDocumento;
   end;
 
@@ -312,7 +326,7 @@ begin
 end;
 
 function TLectorOpcionesDocumentoUniDAC.ListarSeries(const AEmpresa,
-  ATipo, ASubtipo: string): TArray<string>;
+  ATipo, ASubtipo: string; AFecha: TDateTime): TArray<string>;
 var
   oConsulta: TUniQuery;
   oSeries: TList<string>;
@@ -336,6 +350,9 @@ begin
       oConsulta.ParamByName('EMP').AsString := AEmpresa;
       oConsulta.ParamByName('TIP').AsString := ATipo;
       oConsulta.ParamByName('SUB').AsString := ASubtipo;
+      if AFecha <= 0 then
+        AFecha := Date;
+      oConsulta.ParamByName('FECHA').AsDate := Trunc(AFecha);
       oConsulta.Open;
       while not oConsulta.Eof do
       begin
@@ -363,14 +380,16 @@ begin
   Sql := '';
   if ATipo = 'AB' then
     Sql := 'SELECT SERIE_ALBC AS SERIE FROM fza_albaranes_compra ' +
-      'WHERE CODIGO_EMP_ALBC = :EMP AND SERIE_ALBC LIKE :PREFIJO ' +
+      'WHERE CODIGO_EMP_ALBC = :EMP AND ' +
+      '(SERIE_ALBC LIKE :PREFIJO OR SERIE_ALBC LIKE :SUFIJO) ' +
       'AND FECHA_ALBC >= :DESDE AND FECHA_ALBC <= :HASTA ' +
       'AND COALESCE(ESTADO_ALBC, '''') <> ''CANCELADO'' ' +
       'GROUP BY SERIE_ALBC ' +
       'ORDER BY COUNT(*) DESC, MAX(FECHA_ALBC) DESC, SERIE_ALBC'
   else if ATipo = 'FP' then
     Sql := 'SELECT SERIE_FACC AS SERIE FROM fza_facturas_compra ' +
-      'WHERE CODIGO_EMP_FACC = :EMP AND SERIE_FACC LIKE :PREFIJO ' +
+      'WHERE CODIGO_EMP_FACC = :EMP AND ' +
+      '(SERIE_FACC LIKE :PREFIJO OR SERIE_FACC LIKE :SUFIJO) ' +
       'AND FECHA_FACC >= :DESDE AND FECHA_FACC <= :HASTA ' +
       'AND COALESCE(ESTADO_FACC, '''') <> ''CANCELADA'' ' +
       'AND COALESCE(MODALIDAD_FACC, ''ORDINARIA'') = ''ORDINARIA'' ' +
@@ -383,6 +402,7 @@ begin
     try
       Consulta.ParamByName('EMP').AsString := AEmpresa;
       Consulta.ParamByName('PREFIJO').AsString := IntToStr(Ejercicio) + '.%';
+      Consulta.ParamByName('SUFIJO').AsString := '%.' + IntToStr(Ejercicio);
       Consulta.ParamByName('DESDE').AsDate := EncodeDate(Ejercicio, 1, 1);
       Consulta.ParamByName('HASTA').AsDate := EncodeDate(Ejercicio, 12, 31);
       Consulta.Open;
@@ -399,7 +419,7 @@ begin
 end;
 
 function TLectorOpcionesDocumentoUniDAC.ObtenerSerieGeneralFactura(
-  const AEmpresa: string): string;
+  const AEmpresa: string; AFecha: TDateTime): string;
 var
   oConsulta: TUniQuery;
 begin
@@ -407,6 +427,9 @@ begin
   oConsulta := CrearConsulta(SQL_SERIE_GENERAL_FACTURA);
   try
     oConsulta.ParamByName('EMP').AsString := AEmpresa;
+    if AFecha <= 0 then
+      AFecha := Date;
+    oConsulta.ParamByName('FECHA').AsDate := Trunc(AFecha);
     oConsulta.Open;
     if not oConsulta.IsEmpty then
       Result := oConsulta.FieldByName('EMPSER').AsString;
@@ -416,7 +439,8 @@ begin
 end;
 
 function TLectorOpcionesDocumentoUniDAC.ObtenerSerieAlmacen(
-  const AEmpresa, ATipo, ASubtipo, AAlmacen: string): string;
+  const AEmpresa, ATipo, ASubtipo, AAlmacen: string;
+  AFecha: TDateTime): string;
 var
   oConsulta: TUniQuery;
 begin
@@ -429,12 +453,38 @@ begin
       oConsulta.ParamByName('TIP').AsString := ATipo;
       oConsulta.ParamByName('SUB').AsString := ASubtipo;
       oConsulta.ParamByName('ALM').AsString := AAlmacen;
+      if AFecha <= 0 then
+        AFecha := Date;
+      oConsulta.ParamByName('FECHA').AsDate := Trunc(AFecha);
       oConsulta.Open;
       if not oConsulta.IsEmpty then
         Result := oConsulta.FieldByName('EMPSER').AsString;
     finally
       FreeAndNil(oConsulta);
     end;
+  end;
+end;
+
+function TLectorOpcionesDocumentoUniDAC.ContadorActivo(
+  const AEmpresa, ATipo, ASerie: string): Boolean;
+var
+  Consulta: TUniQuery;
+begin
+  // El abono de proveedor admite el contador común si no hay uno propio.
+  Consulta := CrearConsulta(
+    'SELECT ESACTIVO_CON FROM fza_contadores ' +
+    'WHERE TIPO_DOC_CON = :TIP AND SERIE_CON = :SERIE ' +
+    'AND (EMPRESA_CON = :EMP OR (:TIP = ''FP'' AND EMPRESA_CON = ''-'')) ' +
+    'ORDER BY (EMPRESA_CON = :EMP) DESC LIMIT 1');
+  try
+    Consulta.ParamByName('TIP').AsString := ATipo;
+    Consulta.ParamByName('EMP').AsString := AEmpresa;
+    Consulta.ParamByName('SERIE').AsString := ASerie;
+    Consulta.Open;
+    Result := not Consulta.IsEmpty and SameText(Consulta.Fields[0].AsString,
+      'S');
+  finally
+    Consulta.Free;
   end;
 end;
 

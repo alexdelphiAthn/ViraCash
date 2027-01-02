@@ -627,7 +627,10 @@ resourcestring
   SErrorSerieSimplificadaAlbaran =
     'Seleccione una serie de facturas simplificadas de la empresa.';
   SErrorAlbaranSinPendientesFacturacion =
-    'El albaran no tiene lineas pendientes o no admite facturacion.';
+    'El albarán no tiene líneas pendientes o no admite facturación.';
+  SErrorAlbaranEnBorrador =
+    'El albarán %s/%s ya está incluido en el borrador %s/%s.';
+  SEstadoAlbaranEnBorrador = 'EN BORRADOR';
   SInfoBorradoresGenerados =
     'Proceso finalizado. Borradores generados: %d.';
   SErrorAlbaranYaFacturadoEn =
@@ -1600,6 +1603,8 @@ begin
     SameText(ACampo, 'ESTADO_SES') or
     SameText(ACampo, 'ESTADO_PED') or
     SameText(ACampo, 'ESTADO_ALB') or
+    SameText(ACampo, 'ESTADO_VISIBLE_ALB') or
+    SameText(ACampo, 'ESTADO_VISIBLE_ALBC') or
     SameText(ACampo, 'ESTADO_DTR') or
     SameText(ACampo, 'ESTADO') or
     SameText(ACampo, 'ESTADO_PRE') or
@@ -1833,6 +1838,7 @@ begin
       Result := SEstadoPeriodoGenerado
     else if AValor = 'ABIERTA' then Result := SEstadoDocumentoAbierta
     else if AValor = 'ABIERTO' then Result := SEstadoDocumentoAbierto
+    else if AValor = 'EN BORRADOR' then Result := SEstadoAlbaranEnBorrador
     else if AValor = 'APLICADO' then
       Result := SEstadoDocumentoAplicado
     else if AValor = 'BORRADOR' then Result := SEstadoDocumentoBorrador

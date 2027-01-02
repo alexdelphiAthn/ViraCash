@@ -143,7 +143,7 @@ begin
   for Falta in FPendientes do
   begin
     FConsultar(Falta.Sku, Falta.Almacen, Falta.Lote,
-      Falta.Cantidad, Falta.Disponible);
+      Falta.Cantidad, Falta.Cantidad, Falta.Disponible);
     FConfirmadas := FConfirmadas + [Falta];
   end;
 end;

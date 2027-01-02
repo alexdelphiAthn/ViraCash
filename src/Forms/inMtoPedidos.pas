@@ -2040,6 +2040,7 @@ begin
     codFecha, codFormaPago];
   oConfig.Fijos := [codEmpresa];
   oConfig.PermiteNumeroManual := True;
+  oConfig.ConfirmarAltaContador := True;
   Result := TfrmModalOpcionesDocumento.Solicitar(Self,
     CrearLectorOpcionesDocumentoUniDAC(ConexionPrincipal), oConfig,
     AOpciones);

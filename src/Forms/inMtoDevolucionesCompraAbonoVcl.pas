@@ -32,7 +32,7 @@ implementation
 
 uses
   System.SysUtils, System.UITypes, Vcl.Controls, Vcl.StdCtrls, Vcl.ExtCtrls,
-  Vcl.Dialogs,
+  Vcl.Dialogs, Winapi.Messages, Winapi.Windows,
   cxDropDownEdit, cxButtons, cxLabel,
   inLibMensajesVcl, inLibMsgCompras, inLibMsgOpcionesDocumento,
   inLibOpcionesDocumentoIntf, inMtoModalOpcionesDocumento,
@@ -41,6 +41,23 @@ uses
 const
   // TIPO_DOC de las facturas de proveedor en contadores y series.
   TIPO_DOC_FACTURA_COMPRA = 'FP';
+
+type
+  TDialogoFacturaOrigen = class(TForm)
+  public
+    function IsShortCut(var Message: TWMKey): Boolean; override;
+  end;
+
+function TDialogoFacturaOrigen.IsShortCut(var Message: TWMKey): Boolean;
+begin
+  if Message.CharCode = VK_F12 then
+  begin
+    ModalResult := mrOk;
+    Result := True;
+  end
+  else
+    Result := inherited IsShortCut(Message);
+end;
 
 function Campo(ACabecera: TDataSet; const ANombre: string): string;
 begin
@@ -107,6 +124,7 @@ begin
     codFecha, codFormaPago];
   oConfig.Fijos := [codEmpresa];
   oConfig.PermiteNumeroManual := True;
+  oConfig.ConfirmarAltaContador := True;
   Result := TfrmModalOpcionesDocumento.Solicitar(AOwner,
     CrearLectorOpcionesDocumentoUniDAC(AConexion), oConfig, AOpciones);
 end;
@@ -136,7 +154,7 @@ var
 begin
   ASerie := '';
   ANumero := '';
-  oDialogo := TForm.Create(AOwner);
+  oDialogo := TDialogoFacturaOrigen.CreateNew(AOwner);
   try
     oDialogo.Caption := STituloFacturaOrigenAbonoCompra;
     oDialogo.BorderStyle := bsDialog;

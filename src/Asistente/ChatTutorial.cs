@@ -25,13 +25,43 @@ namespace ViraCash.Asistente
 
         private sealed class Leccion
         {
-            public string Titulo, Nota;
+            public string Titulo, Nota, Menu, Accion;
             public string[] Pasos;
             public bool Parametro;
             public Leccion(string titulo, params string[] pasos)
             {
                 Titulo = titulo;
                 Pasos = pasos;
+            }
+        }
+
+        private async void EjecutarFichaGuia()
+        {
+            if (leccion == null || leccion.Menu == null || nivel == 0 || !listo ||
+                ocupado || responder != null || cliente.Detenido || cliente.Pausado || falloPuesto) return;
+            var destino = leccion;
+            ocupado = true;
+            Actualizar();
+            try
+            {
+                string resultado = await cliente.FichaVisible(destino.Menu,destino.Accion);
+                if (!salir && !cerrandoGuia) Mensaje(resultado,false);
+            }
+            catch (Exception e)
+            {
+                if (!(e is IOException || e is InvalidDataException || e is InvalidOperationException ||
+                    e is OperationCanceledException)) throw;
+                if (!salir && !cerrandoGuia)
+                    Mensaje("Comprueba la ficha en ViraCash antes de volver a intentarlo.",false);
+            }
+            finally
+            {
+                ocupado = false;
+                if (!salir && !cerrandoGuia)
+                {
+                    Actualizar();
+                    ActivarSeguimiento();
+                }
             }
         }
 
@@ -48,6 +78,7 @@ namespace ViraCash.Asistente
                 }
             }
             Elemento<StackPanel>("BarraTutorial").Visibility = Visibility.Visible;
+            Elemento<Button>("AccionGuia").Click += delegate { EjecutarFichaGuia(); };
             var modo = Elemento<ComboBox>("ModoTutorial");
             Elemento<Button>("AlcanceGuia").Click += delegate {
                 if (leccion == null || !leccion.Parametro) return;
@@ -326,7 +357,7 @@ namespace ViraCash.Asistente
             else if (estado == "inicio")
                 temas.Add(new Leccion("¿Qué quieres aprender?", rutas.Count == 0 ?
                     "Abre una de tus pantallas de ViraCash y seguiré tus pasos." :
-                    "Elige una tarea en el desplegable de arriba. Te indicaré dónde está en tu menú.",
+                    "Elige una tarea para ver su ruta. Si aparece «Abrir ficha», puedes ir directamente.",
                     "Pulsa la chincheta junto al altavoz para mantener la guía a la vista."));
             else if (estado == "informe")
                 temas.Add(new Leccion(pantalla == "" ? "Preparar un informe" : pantalla,
@@ -380,6 +411,13 @@ namespace ViraCash.Asistente
                     (estado == "lista" ? " · Lista" : estado == "ficha" ? " · Ficha" : ""), pasos.ToArray()));
             }
 
+            string menuAlta = TextoLocal(acciones,"menuAlta");
+            if (menuAlta != "" && acciones.ContainsKey("alta"))
+            {
+                temas[0].Menu = menuAlta;
+                temas[0].Accion = "alta";
+            }
+            AgregarRuta(rutas,"mnuFamilias","Consultar familias","Revisa la familia antes de añadir otra.");
             AgregarRuta(rutas,"mnuParmetrosdeEntorno","Entender los parámetros del entorno",
                 "Busca «stock» y selecciona una opción. Te explicaré su efecto sin modificarla.");
             AgregarRuta(rutas,"mnuCajaParam","Entender los parámetros de caja",
@@ -399,6 +437,12 @@ namespace ViraCash.Asistente
             AgregarRuta(rutas,"mnuMovVentasArt","Analizar ventas por artículo","Elige las fechas que quieres comparar.");
             AgregarRuta(rutas,"mnuSesionesCambioTarifa","Preparar precios","La sesión sirve para revisar precios propuestos antes de activarlos.");
             AgregarRuta(rutas,"mnuTarifasEspecialesRebajas","Conocer las tarifas especiales","Revisa vigencia y artículos incluidos en la campaña.");
+            object disponibles;
+            var fichas = datos.TryGetValue("fichas",out disponibles) ?
+                disponibles as System.Collections.IList : null;
+            foreach (var tema in temas)
+                if (tema.Accion == "abrir" && (fichas == null || !fichas.Contains(tema.Menu)))
+                    tema.Menu = null;
             ActualizarInstrucciones();
             var lista = Elemento<ComboBox>("TemasTutorial");
             cargandoTemas = true;
@@ -415,7 +459,7 @@ namespace ViraCash.Asistente
             string ruta = TextoLocal(rutas,id);
             if (ruta != "")
                 temas.Add(new Leccion(titulo, "Abre " + ruta + ".\n" + consejo) {
-                    Nota = "La guía cambiará cuando abras la pantalla."
+                    Menu = id, Accion = "abrir", Nota = "La guía se actualizará al abrir la pantalla."
                 });
         }
 
@@ -441,6 +485,11 @@ namespace ViraCash.Asistente
             nota.Text = leccion.Nota;
             nota.Visibility = String.IsNullOrEmpty(nota.Text) ? Visibility.Collapsed : Visibility.Visible;
             Elemento<ScrollViewer>("ScrollGuia").ScrollToHome();
+            var accion = Elemento<Button>("AccionGuia");
+            accion.Visibility = leccion.Menu == null ? Visibility.Collapsed : Visibility.Visible;
+            accion.Content = leccion.Accion == "alta" ? "+ Nuevo" : "Abrir ficha";
+            accion.ToolTip = leccion.Accion == "alta" ?
+                "Iniciar un registro nuevo sin guardarlo" : "Abrir en tu ventana de ViraCash";
             var barra = Elemento<DockPanel>("NavegarGuia");
             barra.Visibility = leccion.Pasos.Length > 1 && (nivel == 1 || leccion.Parametro) ?
                 Visibility.Visible : Visibility.Collapsed;

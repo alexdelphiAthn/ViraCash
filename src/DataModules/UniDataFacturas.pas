@@ -18,6 +18,7 @@ unit UniDataFacturas;
 interface
 
 uses
+  inLibOpcionesDocumento,
   inLibRegistroPantallas,
   SysUtils, Classes,  DB,
    DBClient, Provider, frxClass, frxDBSet, inLibUser,
@@ -110,6 +111,7 @@ type
     procedure unqryLinFacBeforeEdit(DataSet: TDataSet);
 private
     // Guarda de re-entrancia del BeforePost de la cabecera.
+    FPropuestaSerie: TPropuestaSerieCliente;
     FValidandoPost: Boolean;
     // Evita que los Post internos del motor disparen otro cálculo completo.
     FCalculandoFactura: Boolean;
@@ -228,7 +230,8 @@ public
     procedure CrearCliente;
     procedure CrearEmpresa;
     procedure CalcularRetencionesEmpresa;
-    procedure CrearTablaSeries(sEmpresa, sCliente:string; dtFecha:TDateTime);
+    function CrearTablaSeries(const sEmpresa, sCliente: string;
+      dtFecha: TDateTime): string;
     procedure CopiarEmpresaaFactura(DataSet:TDataSet);
     procedure CopiarClienteaFactura(DataSet:TDataSet);
     procedure CompletarClienteBorrador;
@@ -642,19 +645,18 @@ begin
   end;
 end;
 
-procedure TdmFacturas.CrearTablaSeries(sEmpresa,
-                                       sCliente:string;
-                                       dtFecha:TDateTime);
+function TdmFacturas.CrearTablaSeries(const sEmpresa, sCliente: string;
+  dtFecha: TDateTime): string;
+var
+  Propia: string;
 begin
+  Propia := SerieClienteDisponible(ConexionEscritura, sCliente, sEmpresa,
+    'FC', FTipoFacturaDefecto, dtFecha);
   unqrySeriesEditCombo.Connection := ConexionEscritura;
   unqrySeriesEditCombo.SQL.Text :=
     'SELECT candidatas.SERIE_CON FROM (' +
-                'SELECT SERIE_CON_CLI AS SERIE_CON ' +
-                '  FROM vi_clientes                              ' +
-                ' WHERE (SERIE_CON_CLI IS NOT NULL      ' +
-                '        AND SERIE_CON_CLI <> '''')     ' +
-                '   AND CODIGO_CLI_CLI = :CLIENTE                ' +
-                ' UNION                                          ' +
+    'SELECT CAST(:PROPIA AS CHAR(12)) AS SERIE_CON WHERE :PROPIA <> '''' ' +
+    'UNION ' +
                 'SELECT EMPSER AS SERIE_CON            ' +
                 '  FROM vi_empresas_series                       ' +
                 ' WHERE CODIGO_EMP_EMPSER = :EMPRESA          ' +
@@ -680,15 +682,10 @@ begin
     '  ''(^|[./_ -])(19[0-9]{2}|2[0-9]{3})([./_ -]|$)'' ' +
     '  OR candidatas.SERIE_CON REGEXP CONCAT(' +
     '    ''(^|[./_ -])'', YEAR(:FECHA), ''([./_ -]|$)'')) ' +
-    // La primera es la que se propone: la del cliente; después, las que
-    // tienen contador activo, y de esas la del almacén del alta.
-    'ORDER BY EXISTS (SELECT 1 FROM vi_clientes ' +
-    '  WHERE CODIGO_CLI_CLI = :CLIENTE ' +
-    '    AND SERIE_CON_CLI = candidatas.SERIE_CON) DESC, ' +
-    'EXISTS (SELECT 1 FROM fza_contadores ' +
-    '  WHERE TIPO_DOC_CON = ''FC'' AND EMPRESA_CON = :EMPRESA ' +
-    '    AND SERIE_CON = candidatas.SERIE_CON ' +
-    '    AND ESACTIVO_CON = ''S'') DESC, ' +
+    // Primero el cliente y la configuración vigente de almacén o empresa.
+    // El contador solo desempata. Al cambiar de ejercicio puede no existir
+    // todavía el de la nueva serie, aunque sigan activos los históricos.
+    'ORDER BY (candidatas.SERIE_CON = :PROPIA) DESC, ' +
     'COALESCE((SELECT MAX(CASE ' +
     '    WHEN CODIGO_ALM_EMPSER = :ALMACEN AND :ALMACEN <> '''' THEN 6 ' +
     '    WHEN COALESCE(CODIGO_ALM_EMPSER, '''') = '''' THEN 3 ' +
@@ -703,11 +700,15 @@ begin
     '         OR FECHA_DESDE_EMPSER <= :FECHA) ' +
     '    AND (FECHA_HASTA_EMPSER IS NULL ' +
     '         OR FECHA_HASTA_EMPSER >= :FECHA)), 0) DESC, ' +
+    'EXISTS (SELECT 1 FROM fza_contadores ' +
+    '  WHERE TIPO_DOC_CON = ''FC'' AND EMPRESA_CON = :EMPRESA ' +
+    '    AND SERIE_CON = candidatas.SERIE_CON ' +
+    '    AND ESACTIVO_CON = ''S'') DESC, ' +
     'candidatas.SERIE_CON';
   unqrySeriesEditCombo.Prepare;
   unqrySeriesEditCombo.Params.ParamByName('EMPRESA').AsSTring := sEmpresa;
   unqrySeriesEditCombo.Params.ParamByName('FECHA').AsDateTime := dtFecha;
-  unqrySeriesEditCombo.Params.ParamByName('CLIENTE').AsString := sCliente;
+  unqrySeriesEditCombo.Params.ParamByName('PROPIA').AsString := Propia;
   unqrySeriesEditCombo.Params.ParamByName('SUBTIPO').AsString :=
     FTipoFacturaDefecto;
   unqrySeriesEditCombo.Params.ParamByName('ALMACEN').AsString :=
@@ -715,6 +716,13 @@ begin
   if unqrySeriesEditCombo.Active then
     unqrySeriesEditCombo.Close;
   unqrySeriesEditCombo.Open;
+  Result := '';
+  if unqryTablaG.State = dsInsert then
+  begin
+    Result := unqryTablaG.FieldByName('SERIE_FAC').AsString;
+    if StrToIntDef(unqryTablaG.FieldByName('NUMERO_FAC').AsString, 0) = 0 then
+      Result := FPropuestaSerie.Seleccionar(sCliente, Result, Propia);
+  end;
 end;
 
 procedure TdmFacturas.AsignarIVA(s:string; unqryT:TUniQuery);
@@ -2346,6 +2354,7 @@ var
 begin
   try
     inherited;
+    FPropuestaSerie := Default(TPropuestaSerieCliente);
     AplicarValoresPorDefecto(ConexionEscritura, unqryTablaG, 'fza_facturas');
     // UniDAC valida este campo antes del INSERT, donde la base aplica el 0.
     RevisionEfectos := FindField('REVISION_EFECTOS_FAC');

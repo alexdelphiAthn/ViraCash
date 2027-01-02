@@ -13,10 +13,28 @@ Pulsa la **chincheta** junto al altavoz para mantener el chat sobre las
 demás ventanas. Se pone amarilla cuando está fijado. Vuelve a pulsarla
 para soltarlo. Funciona incluso con el tutorial desactivado.
 
-En el menú principal
-elige una tarea del desplegable para ver su ruta. Abre esa pantalla en
-tu ViraCash y el tutorial se actualizará. La guía no pulsa botones
-por ti. En un alta o una edición, comprueba los datos antes de guardar.
+En el menú principal, elige una tarea en el desplegable para ver su ruta.
+Cuando aparezca **Abrir ficha**, podrás abrirla en tu ventana de ViraCash.
+Si tienes permiso para insertar y el botón está habilitado, **+ Nuevo**
+inicia el alta. También puedes escribir «Abre la ficha de proveedores y
+dale al +». Completa y guarda el registro o cancela el alta. Si hay una
+edición pendiente, termínala antes de iniciar otra.
+
+### Consultar un pedido y comprobar existencias
+
+- Escribe «Dime del último pedido de Fluchos qué pares se pidieron» o
+  `/ultimo-pedido Fluchos`. Verás fecha, estado, cantidades originales,
+  variantes y un Excel. Pulsa el enlace `PC/empresa/serie/número` para
+  consultar el pedido en tu ventana. Si hay varios proveedores con ese
+  nombre, responde con el código que corresponda.
+- En **Ctrl+E**, selecciona una fila con talla y pregunta «¿Cuántos
+  zapatos de esta talla hay de estilo esport?». También puedes escribir
+  «¿Cuántos zapatos sport hay de la talla 42?» y después «¿Y de la 39?».
+  El chat cuenta pares y referencias distintas en la empresa activa,
+  dentro de los almacenes permitidos. Busca el estilo en las familias
+  de zapatos, incluidas las abreviadas como «ZAP.». Para «esport» busca
+  «SPORT». Suma el stock físico por variante activa y cuenta únicamente
+  saldos positivos. No descuenta reservas. Si falta la talla, escríbela.
 
 ### Probar la guía de parámetros sin cambiar nada
 

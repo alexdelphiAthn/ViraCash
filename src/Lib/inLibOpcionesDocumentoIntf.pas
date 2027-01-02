@@ -174,6 +174,8 @@ type
     SerieOpcional: Boolean;
     // Para emisiones que deben usar las series ofrecidas por el lector.
     SerieSoloLista: Boolean;
+    // La conversión crea el contador dentro de su procedimiento SQL.
+    ConfirmarAltaContador: Boolean;
     ListarSeriesPermitidas: TListarSeriesOpcionesDocumento;
     Validar: TValidarOpcionesDocumento;
     // True propone una forma de pago al cambiar el tercero; False conserva
@@ -201,13 +203,15 @@ type
     function PrimerAlmacenEstandar(
       const AEmpresa: string): string;
     function ListarSeries(const AEmpresa, ATipo,
-      ASubtipo: string): TArray<string>;
+      ASubtipo: string; AFecha: TDateTime = 0): TArray<string>;
     function ObtenerSerieCompraHabitual(const AEmpresa, ATipo: string;
       AFecha: TDateTime; const ADisponibles: TArray<string>): string;
     // Serie general vigente de factura normal, sin asociar a almacén.
-    function ObtenerSerieGeneralFactura(const AEmpresa: string): string;
+    function ObtenerSerieGeneralFactura(const AEmpresa: string;
+      AFecha: TDateTime = 0): string;
     function ObtenerSerieAlmacen(const AEmpresa, ATipo, ASubtipo,
-      AAlmacen: string): string;
+      AAlmacen: string; AFecha: TDateTime = 0): string;
+    function ContadorActivo(const AEmpresa, ATipo, ASerie: string): Boolean;
     function ListarFormasPago: TElementosOpcionesDocumento;
   end;
 

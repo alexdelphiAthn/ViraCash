@@ -706,7 +706,7 @@ var
   oLineas: TDataSet;
 begin
   if AResultado.Mensaje <> '' then
-    MessageDlg_fza(AResultado.Mensaje, mtWarning, [mbOk], 0);
+    AvisarArticuloCompra(AResultado.Mensaje);
   if AResultado.Aplicado then
   begin
     if Assigned(FPivote) then

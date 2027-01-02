@@ -264,6 +264,7 @@ type
                                        AFecha: TDateTime);
   protected
     procedure SeleccionListaCambiada; override;
+    procedure RecuperarFocoTrasGrabar; override;
     procedure PrepararGuardado; override;
     procedure NotificarGuardado; override;
     // F1 = alternar modo de entrada (KeyPreview de TfrmBase).
@@ -386,6 +387,11 @@ begin
   FCargaMasiva := oContexto.CargaMasiva;
   FCargaOrigen := oContexto.CargaOrigen;
   FComponer := nil;
+end;
+
+procedure TfrmMtoDocumentosTrabajo.RecuperarFocoTrasGrabar;
+begin
+  EnfocarArticuloDocumento(tvLineasDTR);
 end;
 
 procedure TfrmMtoDocumentosTrabajo.PrepararGuardado;

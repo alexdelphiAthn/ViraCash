@@ -143,6 +143,7 @@ type
     procedure ValidarIdentidadFacturaCompra(ADataSet: TDataSet);
     procedure ExigirFacturaCompraAbiertaParaCambios(DataSet: TDataSet);
   protected
+    function CabeceraBloqueadaPorEscrituraDetalle: Boolean; override;
     procedure DespuesConfirmarGuardadoDocumento(ADatos: TDataSet); override;
   public
     // FZ-ISSUE-168: la pantalla pregunta si la factura del proveedor ya
@@ -317,7 +318,7 @@ begin
     'SERIE_FACC;NUMERO_FACC', True, True);
   ConfigurarDetalleDocumento(unqryFacturasCompraLineas,
     'fza_facturas_compra_lineas',
-    'SERIE_FACC_FACCLIN;NUMERO_FACC_FACCLIN;LINEA_FACCLIN');
+    'SERIE_FACC_FACCLIN;NUMERO_FACC_FACCLIN;LINEA_FACCLIN', True);
   // FZ-ISSUE-154: el borrado de la cabecera, todo o nada.
   unqryTablaG.AfterDelete := ConfirmarBorradoTransaccional;
   unqryTablaG.OnDeleteError := ErrorBorradoTransaccional;
@@ -2020,6 +2021,14 @@ begin
   if Assigned(FLotesLineas) then
     FLotesLineas.DespuesDePostLinea;
   CalcularTotalesFacturaCompra;
+  // La reserva del lote también escribe en la cabecera. Si los totales
+  // no la editaron, no habrá Post que relea la auditoría del servidor.
+  // La guarda del detalle aún mantiene el bloqueo de esta factura.
+  if (unqryTablaG.State = dsBrowse) and not FDesempaquetandoAtributos and
+     not unqryFacturasCompraLineas.CachedUpdates and
+     GrabaCabeceraEnTransaccionExterna and
+     (Trim(DataSet.FieldByName('LOTE_FACCLIN').AsString) <> '') then
+    unqryTablaG.RefreshRecord;
   GrabarTotalesCabeceraTrasLinea;
   if not FDesempaquetandoAtributos then
     AnotarGuardadoInmediatoLinea;
@@ -2098,6 +2107,15 @@ begin
     if bCambiado then
       raise EValidacionBBDD.Create(SErrorFacturaCompraCerradaModificada);
   end;
+end;
+
+function TdmFacturasCompra.CabeceraBloqueadaPorEscrituraDetalle: Boolean;
+begin
+  // La guarda de la línea verificó y bloqueó la cabecera antes de que
+  // reservar el lote cambiara la auditoría dentro de esta transacción.
+  Result := FGrabandoTotalesTrasLinea and
+    GrabaCabeceraEnTransaccionExterna and
+    not unqryFacturasCompraLineas.CachedUpdates;
 end;
 
 procedure TdmFacturasCompra.GrabarTotalesCabeceraTrasLinea;

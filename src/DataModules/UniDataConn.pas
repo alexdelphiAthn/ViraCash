@@ -37,6 +37,10 @@ type
     FReceptorMonitorSQL: IReceptorEventosMonitorSQL;
     FRegistroLog: IRegistroLog;
     procedure HeredarRegistroLog;
+    procedure CrearConexionPrincipal(Reader: TReader;
+      Clase: TComponentClass; var Componente: TComponent);
+  protected
+    procedure ReadState(Reader: TReader); override;
   public
     destructor Destroy; override;
     procedure AsignarFabrica(
@@ -53,9 +57,32 @@ uses
   inLibConexionPerfilIntf,
   inLibErroresBBDD,
   inLibMsgConexion,
-  inLibRegistroLogNulo;
+  inLibRegistroLogNulo,
+  UniDataConexionFabrica;
 
 {$R *.dfm}
+
+procedure TdmConn.CrearConexionPrincipal(Reader: TReader;
+  Clase: TComponentClass; var Componente: TComponent);
+begin
+  if Clase = TUniConnection then
+    Componente := TConexionAplicacionUniDAC.Create(Self);
+end;
+
+procedure TdmConn.ReadState(Reader: TReader);
+var
+  Anterior: TCreateComponentEvent;
+begin
+  // Conservar el componente estándar en el diseñador y sus enlaces DFM.
+  Anterior := Reader.OnCreateComponent;
+  if not Assigned(Anterior) and not (csDesigning in ComponentState) then
+    Reader.OnCreateComponent := CrearConexionPrincipal;
+  try
+    inherited;
+  finally
+    Reader.OnCreateComponent := Anterior;
+  end;
+end;
 
 procedure TdmConn.AsignarFabrica(
   const AFabrica: IFabricaConexionesUniDAC);

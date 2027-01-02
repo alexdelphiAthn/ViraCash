@@ -24,17 +24,10 @@ uses
   inLibGridPivoteCompra;
 
 type
-  TEstadoPreparacionStockDevolucion = (
-    epsdCancelada,
-    epsdCompletada,
-    epsdRechazada);
-
-  TResultadoPreparacionStockDevolucion = record
-    Estado: TEstadoPreparacionStockDevolucion;
-    Motivo: TEstadoStockDevolucionCompra;
-    Lineas: Integer;
-  end;
-
+  TAplicarStockDevolucion = function(
+    const APersistencia: IPersistenciaStockDevolucionCompra;
+    const AParametros: TParametrosStockDevolucionCompra;
+    out ALineas: Integer): TEstadoStockDevolucionCompra of object;
   TAccionPresentacionStock = procedure of object;
   TObtenerColorPresentacionStock = function(
     const ASerie, ANumero, ALinea: string;
@@ -57,14 +50,10 @@ type
     // Aviso de devolución ya abonada; interrumpe la orden con «No».
     ConfirmarAlta: TProc;
     ObtenerColor: TObtenerColorPresentacionStock;
-    CalcularTotales: TAccionPresentacionStock;
+    AplicarStock: TAplicarStockDevolucion;
     RestaurarPivote: TRestaurarPivotePresentacionStock;
   end;
 
-function EjecutarPreparacionStockDevolucion(
-  const APersistencia: IPersistenciaStockDevolucionCompra;
-  const AParametros: TParametrosStockDevolucionCompra;
-  AConfirmada: Boolean): TResultadoPreparacionStockDevolucion;
 procedure EjecutarPresentacionStockDevolucion(
   const AContexto: TContextoPresentacionStockDevolucion);
 procedure PrepararColorPendienteDevolucion(
@@ -196,31 +185,16 @@ begin
       MessageDlg_fza(
         SErrorColorDevolucionFilaNoSeleccionado,
         mtInformation, [mbOk], 0);
+    esdcDocumentoNoEditable:
+      MessageDlg_fza(SErrorDevolverStockCompletoNoEditable,
+        mtWarning, [mbOk], 0);
+    esdcSinEspacioLineas:
+      MessageDlg_fza(SErrorDevolverStockCompletoSinEspacio,
+        mtWarning, [mbOk], 0);
     esdcSinStock:
       MessageDlg_fza(
         SErrorStockDevolucionFilaNoDisponible,
         mtInformation, [mbOk], 0);
-  end;
-end;
-
-function EjecutarPreparacionStockDevolucion(
-  const APersistencia: IPersistenciaStockDevolucionCompra;
-  const AParametros: TParametrosStockDevolucionCompra;
-  AConfirmada: Boolean): TResultadoPreparacionStockDevolucion;
-begin
-  Result := Default(TResultadoPreparacionStockDevolucion);
-  Result.Estado := epsdCancelada;
-  Result.Motivo := esdcDisponible;
-  if AConfirmada then
-  begin
-    if DevolverTodoStockCompra(
-      APersistencia,
-      AParametros,
-      Result.Lineas,
-      Result.Motivo) then
-      Result.Estado := epsdCompletada
-    else
-      Result.Estado := epsdRechazada;
   end;
 end;
 
@@ -233,7 +207,7 @@ begin
     not AContexto.Cabecera.IsEmpty and
     Assigned(AContexto.AsegurarCabecera) and
     Assigned(AContexto.ObtenerColor) and
-    Assigned(AContexto.CalcularTotales) and
+    Assigned(AContexto.AplicarStock) and
     Assigned(AContexto.RestaurarPivote);
 end;
 
@@ -287,37 +261,23 @@ begin
   AContexto.RestaurarPivote(APivoteActivo);
 end;
 
-procedure PresentarPreparacionCompletada(
-  const AContexto: TContextoPresentacionStockDevolucion;
-  const AResultado: TResultadoPreparacionStockDevolucion);
-begin
-  if not AContexto.Lineas.Active then
-    AContexto.Lineas.Open;
-  AContexto.CalcularTotales;
-  if AContexto.Cabecera.State in dsEditModes then
-    AContexto.Cabecera.Post;
-  MessageDlg_fza(
-    Format(SInfoStockFilaDevolucionPreparado, [AResultado.Lineas]),
-    mtInformation, [mbOk], 0);
-end;
-
 procedure EjecutarOperacionStockConfirmada(
   const AContexto: TContextoPresentacionStockDevolucion;
   const AParametros: TParametrosStockDevolucionCompra);
 var
   EsPivoteActivo: Boolean;
-  oResultado: TResultadoPreparacionStockDevolucion;
+  Estado: TEstadoStockDevolucionCompra;
+  Lineas: Integer;
 begin
   EsPivoteActivo := PrepararInterfazStock(AContexto);
   try
-    oResultado := EjecutarPreparacionStockDevolucion(
-      AContexto.Persistencia,
-      AParametros,
-      True);
-    if oResultado.Estado = epsdCompletada then
-      PresentarPreparacionCompletada(AContexto, oResultado)
+    Estado := AContexto.AplicarStock(AContexto.Persistencia,
+      AParametros, Lineas);
+    if Estado = esdcDisponible then
+      MessageDlg_fza(Format(SInfoDevolverStockCompleto, [Lineas]),
+        mtInformation, [mbOk], 0)
     else
-      MostrarEstadoStock(oResultado.Motivo);
+      MostrarEstadoStock(Estado);
   finally
     RestaurarInterfazStock(AContexto, EsPivoteActivo);
   end;
@@ -348,7 +308,9 @@ begin
       if oEstado <> esdcDisponible then
         MostrarEstadoStock(oEstado)
       else if MessageDlg_fza(
-        SPreguntaPrepararStockFilaDevolucion,
+        Format(SPreguntaDevolverStockCompleto,
+          [oParametros.CodigoArticulo + ' (' + SRotuloValorFilaSku + ' ' +
+           AContexto.LineaSeleccionada + ')', oParametros.CodigoAlmacen]),
         mtConfirmation, [mbYes, mbNo], 0) = mrYes then
       begin
         if Assigned(AContexto.ConfirmarAlta) then

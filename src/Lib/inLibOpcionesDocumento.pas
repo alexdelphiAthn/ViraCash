@@ -20,6 +20,17 @@ interface
 uses
   inLibOpcionesDocumentoIntf;
 
+type
+  // Una propuesta por alta. Al cambiar de cliente se puede recuperar la
+  // serie previa sin perder una elección posterior hecha a mano.
+  TPropuestaSerieCliente = record
+  private
+    FCliente, FAplicada, FAnterior: string;
+  public
+    function CambiaCliente(const ACodigo: string): Boolean;
+    function Seleccionar(const ACodigo, AActual, APropia: string): string;
+  end;
+
 function BuscarTipoOpcionesDocumento(
   const ATipos: TTiposOpcionesDocumento; const ACodigo: string;
   out ATipo: TTipoOpcionesDocumento): Boolean;
@@ -48,6 +59,30 @@ uses
   System.SysUtils, System.StrUtils,
   inLibMsgOpcionesDocumento;
 
+function TPropuestaSerieCliente.CambiaCliente(
+  const ACodigo: string): Boolean;
+begin
+  Result := not SameText(FCliente, ACodigo);
+end;
+
+function TPropuestaSerieCliente.Seleccionar(
+  const ACodigo, AActual, APropia: string): string;
+begin
+  Result := AActual;
+  if CambiaCliente(ACodigo) or
+     ((FAplicada <> '') and SameText(AActual, FAplicada)) or
+     ((FAplicada = '') and SameText(AActual, FAnterior)) then
+  begin
+    if (FAplicada <> '') and SameText(AActual, FAplicada) then
+      Result := FAnterior;
+    FAnterior := Result;
+    FCliente := ACodigo;
+    FAplicada := APropia;
+    if FAplicada <> '' then
+      Result := FAplicada;
+  end;
+end;
+
 function BuscarTipoOpcionesDocumento(
   const ATipos: TTiposOpcionesDocumento; const ACodigo: string;
   out ATipo: TTipoOpcionesDocumento): Boolean;
@@ -68,25 +103,39 @@ begin
   end;
 end;
 
-// En factura normal prima su serie general si el llamador la aporta.
-// Sin ella se mantiene la serie del almacén y después la lista.
+// Se reconoce el año completo al principio o al final. Los códigos
+// fijos como 2016X no identifican un ejercicio.
+function EjercicioDeSerie(const ASerie: string): Integer;
+var
+  N: Integer;
+begin
+  N := Length(ASerie);
+  Result := 0;
+  if (N = 4) or ((N > 4) and CharInSet(ASerie[5], ['.', '-', '/'])) then
+    Result := StrToIntDef(Copy(ASerie, 1, 4), 0);
+  if ((Result < 1900) or (Result >= 3000)) and (N > 4) and
+     CharInSet(ASerie[N - 4], ['.', '-', '/']) then
+    Result := StrToIntDef(Copy(ASerie, N - 3, 4), 0);
+  if (Result < 1900) or (Result >= 3000) then
+    Result := 0;
+end;
+
+// La preferencia del emisor ya tiene en cuenta almacén y vigencia.
 function ProponerSerieOpcionesDocumento(const ASeries: TArray<string>;
   const ASerieAlmacen, ASerieGeneralFactura: string;
   AEjercicio: Word): string;
 var
   Indice: Integer;
-  Prefijo: string;
 begin
   Result := Trim(ASerieGeneralFactura);
   if Result = '' then
     Result := Trim(ASerieAlmacen);
   if (Result = '') and (AEjercicio > 0) then
   begin
-    Prefijo := IntToStr(AEjercicio) + '.';
     Indice := 0;
     while (Indice < Length(ASeries)) and (Result = '') do
     begin
-      if StartsText(Prefijo, ASeries[Indice]) then
+      if EjercicioDeSerie(ASeries[Indice]) = AEjercicio then
         Result := ASeries[Indice];
       Inc(Indice);
     end;
@@ -104,10 +153,8 @@ begin
   Result := nil;
   for Serie in ASeries do
   begin
-    EjercicioSerie := StrToIntDef(Copy(Serie, 1, 4), 0);
-    if (EjercicioSerie = AEjercicio) or (EjercicioSerie < 1900) or
-       (EjercicioSerie >= 3000) or
-       ((Length(Serie) > 4) and not CharInSet(Serie[5], ['.', '-', '/'])) then
+    EjercicioSerie := EjercicioDeSerie(Serie);
+    if (EjercicioSerie = AEjercicio) or (EjercicioSerie = 0) then
       Result := Result + [Serie];
   end;
 end;

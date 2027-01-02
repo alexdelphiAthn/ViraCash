@@ -29,7 +29,7 @@ function CrearGestorExcepcionesAplicacion(
 implementation
 
 uses
-  inLibMensajesVcl,
+  inLibMensajesVcl, inLibErroresBBDD, inLibMsgPresupuestos,
   Winapi.Windows,
   Winapi.ShellAPI,
   System.Classes,
@@ -345,11 +345,12 @@ procedure TGestorExcepcionesAplicacion.MostrarValidacion(
   E: Exception);
 begin
   try
-    MessageDlg_fza(
-      E.Message,
-      mtWarning,
-      [mbOk],
-      0);
+    // FZ-ISSUE-3097. Añadir línea y Grabar también validan el lote
+    // fuera del lector. Conservar el aviso ante otra etiqueta.
+    if E is EValidacionLoteDocumento then
+      AvisarConLector_fza(E.Message, SReleerTrasPrecioPresupuesto, mtWarning)
+    else
+      MessageDlg_fza(E.Message, mtWarning, [mbOk], 0);
   except
     on EFalloUI: Exception do
       OutputDebugString(PChar(

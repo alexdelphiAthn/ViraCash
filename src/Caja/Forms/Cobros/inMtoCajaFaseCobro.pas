@@ -207,6 +207,7 @@ type
     FRepositorioPersistencia: IRepositorioFaseCobro;
     FRepositorioVales: IRepositorioInformesCaja;
     FMemTablePagos: TVirtualTable;
+    FCifrasPago: Integer;
     FActualizandoDescuento: Boolean;
     FEditorDescuentoActual: TcxCurrencyEdit;
     FEmailEnvio: string;
@@ -294,8 +295,10 @@ type
     procedure ActualizarBotonesCreditoYBorrador;
     procedure ActualizarImportesDescuento;
     function PuedeAplicarDescuentoGlobal: Boolean;
+    procedure PrevisualizarPorcentaje(APorcentaje: Currency);
     function ConfirmarEditoresDescuento: Boolean;
     procedure ConfigurarTablaVirtual;
+    procedure FiltrarLecturaPago(var Msg: TMsg; var Tratado: Boolean);
     procedure ConfigurarModoDevolucion;
     procedure ConfigurarModoCobroNormal;
     procedure RellenarPendienteEnFormaActual;
@@ -349,6 +352,7 @@ implementation
 {$R *.dfm}
 
 uses
+  Vcl.AppEvnts, inLibMsgPresupuestos,
   dxCoreGraphics, inLibControladorVentaTpv,
   inLibTipoCantidad, inLibMensajesVcl, inLibRedondeo, inLibFaseCobroCalculo,
   UniDataFaseCobroRepositorio,
@@ -363,6 +367,13 @@ uses
 
 type
   TControlConRaton = class(TControl);
+
+// FZ-ISSUE-3096. También durante los avisos de Cobro se puede seguir
+// leyendo. Mantener el aviso y pedir otra lectura tras aceptarlo.
+procedure AvisarCobro(const AMensaje: string; ATipo: TMsgDlgType = mtCustom);
+begin
+  AvisarConLector_fza(AMensaje, SReleerTrasPrecioPresupuesto, ATipo);
+end;
 
 // FormatFloat admite tres secciones: positivo, negativo y cero. Poniendo en
 // la del cero un literal vacío ('' entre comillas simples) el importe a cero
@@ -532,7 +543,7 @@ begin
     begin
       Result := Trim(AValores[0]) <> '';
       if not Result then
-        ShowMessage_fza(SErrorNombreContactoApartadoCaja)
+        AvisarCobro(SErrorNombreContactoApartadoCaja)
       else if Trim(AValores[1]) = '' then
         Result := MessageDlg_fza(SPreguntaApartadoSinTelefono,
           mtConfirmation, [mbYes, mbNo], 0, mbNo) = mrYes;
@@ -555,7 +566,7 @@ begin
     (FDatosCobro.ImporteDejarCuenta = 0) and
     (FDatosCobro.ValesRecogidos.Count = 0);
   if not Result then
-    MessageDlg_fza(SSubsanacionCobroExacto, mtError, [mbOK], 0);
+    AvisarCobro(SSubsanacionCobroExacto, mtError);
 end;
 
 function TfrmMtoCajaFaseCobro.PagosSubsanacion: TPagosSubsanacionCaja;
@@ -744,15 +755,15 @@ procedure TfrmMtoCajaFaseCobro.AvisarRechazoFacturaTpv(
 begin
   case ARechazo of
     rfRectificativa:
-      ShowMessage_fza(SErrorRectificacionCajaNoAdmiteBorrador);
+      AvisarCobro(SErrorRectificacionCajaNoAdmiteBorrador);
     rfTotalNoPositivo:
-      ShowMessage_fza(SErrorTotalCajaNoAdmiteBorrador);
+      AvisarCobro(SErrorTotalCajaNoAdmiteBorrador);
     rfSinCliente:
-      ShowMessage_fza(SErrorClienteBorradorCajaNoAsignado);
+      AvisarCobro(SErrorClienteBorradorCajaNoAsignado);
     rfSinNif:
-      ShowMessage_fza(SErrorNifClienteBorradorCajaNoIndicado);
+      AvisarCobro(SErrorNifClienteBorradorCajaNoIndicado);
     rfDocumentoInvalido:
-      ShowMessage_fza(SErrorDocumentoFiscalClienteCajaNoValido +
+      AvisarCobro(SErrorDocumentoFiscalClienteCajaNoValido +
         MensajeDocumentoFiscalInvalido(FNifCliente));
   end;
 end;
@@ -815,7 +826,7 @@ begin
       SameText(ATipoFactura, TIPO_FACTURA_COMPLETA_CAJA);
     Result := FDatosCobro.ImporteTotalPagar = cAnterior;
     if not Result then
-      ShowMessage_fza(Format(SAvisoTotalCobroCambiaTipoFactura,
+      AvisarCobro(Format(SAvisoTotalCobroCambiaTipoFactura,
         [FormatCurr(',0.00 €', cAnterior),
          FormatCurr(',0.00 €', FDatosCobro.ImporteTotalPagar)]));
   end;
@@ -866,7 +877,7 @@ begin
   Result := ValidarAlmacenDepositoCredito(
     ConexionPrincipal, FCodigoEmpresa, FCodigoAlmacen, Mensaje);
   if not Result then
-    ShowMessage_fza(Mensaje);
+    AvisarCobro(Mensaje);
 end;
 
 function TfrmMtoCajaFaseCobro.ConfirmarEditoresCobro: Boolean;
@@ -900,7 +911,7 @@ begin
           [FDatosCobro.ImportePendiente]), mtWarning,
           [mbYes, mbNo], 0, mbNo) = mrYes
       else
-        MessageDlg_fza(Res.Mensaje, mtError, [mbOK], 0);
+        AvisarCobro(Res.Mensaje, mtError);
     end;
     if Result and (FDatosCobro.ImporteDejarCuenta > 0) then
       Result := ValidarDepositoCredito;
@@ -1009,18 +1020,14 @@ begin
     if RegistroAvisosHuecosNumeracion.DebeAvisar(
          FEmpresaEmisora, ASerie, iHuecos) then
     begin
-      MessageDlg_fza(
-        Format(
+      AvisarCobro(Format(
           SAvisoHuecosNumeracionSerieCaja,
           [
             ASerie,
             iHuecos,
             Resumen.Minimo,
             Resumen.Maximo
-          ]),
-        mtWarning,
-        [mbOK],
-        0);
+          ]), mtWarning);
     end;
   end;
 end;
@@ -1049,11 +1056,7 @@ begin
   iNumero := StrToInt64Def(Trim(ANumero), 0);
   if iNumero <= 0 then
   begin
-    MessageDlg_fza(
-      SErrorNumeroBorradorCajaNoValido,
-      mtError,
-      [mbOK],
-      0);
+    AvisarCobro(SErrorNumeroBorradorCajaNoValido, mtError);
   end
   else
   begin
@@ -1063,25 +1066,17 @@ begin
       iNumero);
     if Resumen.ExistentesNumero > 0 then
     begin
-      MessageDlg_fza(
-        Format(
+      AvisarCobro(Format(
           SErrorNumeroBorradorCajaExistente,
-          [iNumero, ASerie]),
-        mtError,
-        [mbOK],
-        0);
+          [iNumero, ASerie]), mtError);
     end
     else if (Resumen.Maximo <= Resumen.Minimo) or
             (iNumero <= Resumen.Minimo) or
             (iNumero >= Resumen.Maximo) then
     begin
-      MessageDlg_fza(
-        Format(
+      AvisarCobro(Format(
           SErrorNumeroBorradorCajaNoEsHueco,
-          [iNumero, ASerie, Resumen.Minimo, Resumen.Maximo]),
-        mtError,
-        [mbOK],
-        0);
+          [iNumero, ASerie, Resumen.Minimo, Resumen.Maximo]), mtError);
     end
     else
     begin
@@ -1107,16 +1102,16 @@ begin
      (cbbSERIE_FAC.Properties.Items.Count = 0) then
   begin
     if not SameText(FEmpresaEmisora, FCodigoEmpresa) then
-      ShowMessage_fza(SErrorSerieAuxiliarDevolucionCaja)
+      AvisarCobro(SErrorSerieAuxiliarDevolucionCaja)
     else
-      ShowMessage_fza(SAvisoSinSerieRectificativaCaja);
+      AvisarCobro(SAvisoSinSerieRectificativaCaja);
   end
   else if not Result then
-    ShowMessage_fza(STextoNoHayUnaSerieDeFacturaDisponibleCaja);
+    AvisarCobro(STextoNoHayUnaSerieDeFacturaDisponibleCaja);
   if Result and (Length(sSerie) > 12) then
   begin
     Result := False;
-    ShowMessage_fza(STextoLaSerieNoPuedeSuperarLos12Caja);
+    AvisarCobro(STextoLaSerieNoPuedeSuperarLos12Caja);
   end;
   if not Result and cbbSERIE_FAC.CanFocus then
     cbbSERIE_FAC.SetFocus;
@@ -1187,6 +1182,7 @@ begin
   dsFormasPago.DataSet := FMemTablePagos;
   FMemTablePagos.AfterPost := MemTablePagosAfterPost;
   FMemTablePagos.BeforePost := FMemTablePagosBeforePost;
+  TApplicationEvents.Create(Self).OnMessage := FiltrarLecturaPago;
 end;
 
 // Botones de acción apilados sin huecos: los ocultos (vales sin usar,
@@ -1328,7 +1324,7 @@ begin
       txtTotalDtoLineal, txtPorcenDtoGlobal) do
       if not Recuadro.Enabled and
          PtInRect(Recuadro.BoundsRect, Point(X, Y)) then
-        ShowMessage_fza(SErrorDescuentoArticuloDeposito);
+        AvisarCobro(SErrorDescuentoArticuloDeposito);
 end;
 
 procedure TfrmMtoCajaFaseCobro.DibujarIconoEmail;
@@ -1372,7 +1368,7 @@ begin
     begin
       bContinuar := CorreoTicketsConfigurado(ParametrosApp, sMensaje);
       if not bContinuar then
-        ShowMessage_fza(sMensaje)
+        AvisarCobro(sMensaje)
       else
       begin
         FEmailEnvio := Trim(FEmailEnvio);
@@ -1381,7 +1377,7 @@ begin
             SSolicitudCorreoDocumentacionCaja, FEmailEnvio);
         if bContinuar and (Trim(FEmailEnvio) = '') then
         begin
-          ShowMessage_fza(SErrorCorreoDocumentacionCajaNoIndicado);
+          AvisarCobro(SErrorCorreoDocumentacionCajaNoIndicado);
           bContinuar := False;
         end;
       end;
@@ -1560,6 +1556,55 @@ begin
     Pendiente := Pendiente +
       FMemTablePagos.FieldByName('IMPORTE_ENTREGADO').AsCurrency;
     EscribirImporteEnFormaActual(Pendiente, True);
+  end;
+end;
+
+// FZ-ISSUE-3090. La primera cifra abre el editor y puede cambiar el foco.
+// Contar también los ceros iniciales y las cifras enviadas al grid antes
+// de que se abra el editor. No depender de la velocidad del lector.
+procedure TfrmMtoCajaFaseCobro.FiltrarLecturaPago(var Msg: TMsg;
+  var Tratado: Boolean);
+const
+  LONGITUD_EAN_MINIMA = 8;
+var
+  Termina: Boolean;
+begin
+  if (Msg.message = WM_LBUTTONDOWN) or (Msg.message = WM_RBUTTONDOWN) then
+    FCifrasPago := 0
+  else if (Msg.message = WM_CHAR) or (Msg.message = WM_KEYDOWN) then
+  begin
+    if Tratado or (Screen.ActiveForm <> Self) or
+       (csDestroying in ComponentState) or
+       not cxgrdFormasPago.HandleAllocated or
+       not IsChild(cxgrdFormasPago.Handle, Msg.hwnd) or
+       (dbtvFormasPago.Controller.FocusedColumn <> dbmImporte) then
+      FCifrasPago := 0
+    else
+    begin
+      Termina := ((Msg.message = WM_KEYDOWN) and
+        (Msg.wParam in [VK_RETURN, VK_TAB, VK_F1..VK_F12])) or
+        ((Msg.message = WM_CHAR) and (Msg.wParam in [9, 10, 13]));
+      if Termina then
+      begin
+        Tratado := FCifrasPago >= LONGITUD_EAN_MINIMA;
+        FCifrasPago := 0;
+        if Tratado then
+        begin
+          dbtvFormasPago.Controller.EditingController.HideEdit(False);
+          AvisarCobro(SErrorEtiquetaEnCobro);
+        end;
+      end
+      else if Msg.message = WM_CHAR then
+      begin
+        if (Msg.wParam >= Ord('0')) and (Msg.wParam <= Ord('9')) then
+          Inc(FCifrasPago)
+        else
+          FCifrasPago := 0;
+      end
+      else if Msg.wParam in [VK_ESCAPE, VK_BACK, VK_DELETE,
+        VK_PRIOR..VK_DOWN] then
+        FCifrasPago := 0;
+    end;
   end;
 end;
 
@@ -2209,7 +2254,7 @@ begin
       if not rValidacion.Valido then
       begin
         txtValeEmitido.Value := FDatosCobro.ImporteValeEmitido;
-        ShowMessage_fza(rValidacion.Mensaje);
+        AvisarCobro(rValidacion.Mensaje);
       end;
     end;
   end;
@@ -2256,7 +2301,7 @@ begin
     if Validacion.Valido then
       DejarEnCuentaTpv(Sender)
     else
-      MessageDlg_fza(Validacion.Mensaje, mtWarning, [mbOK], 0);
+      AvisarCobro(Validacion.Mensaje, mtWarning);
   end;
 end;
 
@@ -2324,23 +2369,23 @@ procedure TfrmMtoCajaFaseCobro.AvisarRechazoCreditoTpv(
 begin
   case ARechazo of
     rcNoPermitido:
-      ShowMessage_fza(SErrorCreditoClienteCajaNoPermitido);
+      AvisarCobro(SErrorCreditoClienteCajaNoPermitido);
     rcTotalNoPositivo:
-      ShowMessage_fza(SErrorTotalCajaNoAdmiteCredito);
+      AvisarCobro(SErrorTotalCajaNoAdmiteCredito);
     rcSinPendiente:
-      ShowMessage_fza(SErrorImporteCreditoCajaNoPendiente);
+      AvisarCobro(SErrorImporteCreditoCajaNoPendiente);
     rcExcesoSinCambio:
-      ShowMessage_fza(Format(SErrorExcesoPagoSinCambio,
+      AvisarCobro(Format(SErrorExcesoPagoSinCambio,
         [FDatosCobro.ImporteExcesoSinCambio]));
     rcExcesoEntregado:
       if FHayLineasDeposito and FDatosCobro.EsCobroSoloDepositos then
-        ShowMessage_fza(Format(SErrorAbonoSuperaPendienteDepositoCaja,
+        AvisarCobro(Format(SErrorAbonoSuperaPendienteDepositoCaja,
           [FDatosCobro.ImporteEntregado, FDatosCobro.ImporteTotalPagar]))
       else
-        ShowMessage_fza(Format(SErrorEntregaSuperaTotalCreditoCaja,
+        AvisarCobro(Format(SErrorEntregaSuperaTotalCreditoCaja,
           [FDatosCobro.ImporteEntregado, FDatosCobro.ImporteTotalPagar]));
     rcSinEntrega:
-      ShowMessage_fza(SErrorApartadoCajaSinEntrega);
+      AvisarCobro(SErrorApartadoCajaSinEntrega);
   end;
 end;
 
@@ -2352,7 +2397,7 @@ begin
     FDatosCobro.ImportePendiente);
   Result := oResultado.Valido;
   if not Result then
-    ShowMessage_fza(oResultado.Mensaje);
+    AvisarCobro(oResultado.Mensaje);
 end;
 
 procedure TfrmMtoCajaFaseCobro.btnAtrasClick(Sender: TObject);
@@ -2481,6 +2526,17 @@ begin
   btnSinTicketClick(Sender);
 end;
 
+procedure TfrmMtoCajaFaseCobro.PrevisualizarPorcentaje(
+  APorcentaje: Currency);
+begin
+  FEditorDescuentoActual := txtPorcenDtoGlobal;
+  try
+    FDatosCobro.AplicarDescuentoGlobal(APorcentaje);
+  finally
+    FEditorDescuentoActual := nil;
+  end;
+end;
+
 procedure TfrmMtoCajaFaseCobro.txtPorcenDtoGlobalPropertiesChange(
   Sender: TObject);
 var
@@ -2492,18 +2548,11 @@ begin
     // El campo vacío es "sin descuento": se aplica un 0 %
     if VarIsNull(Valor) or VarIsEmpty(Valor) or (Trim(VarToStr(Valor)) = '') then
       Valor := 0;
-    if VarIsNumeric(Valor) then
-    begin
-      if (Valor >= 0) and (Valor <= 100) then
-      begin
-        FEditorDescuentoActual := txtPorcenDtoGlobal;
-        try
-          FDatosCobro.AplicarDescuentoGlobal(Valor);
-        finally
-          FEditorDescuentoActual := nil;
-        end;
-      end;
-    end;
+    if VarIsNumeric(Valor) and (Valor >= 0) and (Valor <= 100) then
+      PrevisualizarPorcentaje(Valor)
+    else if FDatosCobro.PorcentajeDescuentoGlobal <>
+       txtPorcenDtoGlobal.EditValue then
+      PrevisualizarPorcentaje(txtPorcenDtoGlobal.EditValue);
   end;
 end;
 
@@ -2512,12 +2561,32 @@ end;
 procedure TfrmMtoCajaFaseCobro.txtPorcenDtoGlobalPropertiesValidate(
   Sender: TObject; var DisplayValue: Variant; var ErrorText: TCaption;
   var Error: Boolean);
+var
+  Valor: Variant;
+  Anterior: Currency;
 begin
   if Trim(VarToStr(DisplayValue)) = '' then
   begin
     DisplayValue := '0';
-    ErrorText    := '';
-    Error        := False;
+    ErrorText := '';
+    Error := False;
+  end
+  else if not FActualizandoDescuento and PuedeAplicarDescuentoGlobal then
+  begin
+    if not Error then
+      txtPorcenDtoGlobal.PrepareEditValue(DisplayValue, Valor, True);
+    if Error or not VarIsNumeric(Valor) or (Valor < 0) or (Valor > 100) then
+    begin
+      // FZ-ISSUE-3095. El prefijo de la etiqueta pudo ser un porcentaje
+      // válido. Reponer el último valor confirmado, también en el editor.
+      Anterior := txtPorcenDtoGlobal.EditValue;
+      if FDatosCobro.PorcentajeDescuentoGlobal <> Anterior then
+        PrevisualizarPorcentaje(Anterior);
+      DisplayValue := CurrToStr(Anterior);
+      ErrorText := '';
+      Error := False;
+      AvisarCobro(SErrorPorcentajeDtoCajaFueraDeRango, mtWarning);
+    end;
   end;
 end;
 
@@ -2527,6 +2596,7 @@ procedure TfrmMtoCajaFaseCobro.txtTotalPagarPropertiesValidate(
 var
   Resultado: TResultadoValidacion;
   Importe: Currency;
+  Valor: Variant;
 begin
   if not Error and not FActualizandoDescuento and
      not txtTotalPagar.Properties.ReadOnly then
@@ -2537,12 +2607,22 @@ begin
         [FDatosCobro.ImporteAntesDescuento]))
     else
     begin
-      Importe := txtTotalPagar.Value;
+      // FZ-ISSUE-3087. Al perder el foco, Value y EditingValue pueden
+      // devolver el total anterior. Convertir lo que se acaba de teclear.
+      txtTotalPagar.PrepareEditValue(DisplayValue, Valor, True);
       Resultado := FDatosCobro.ValidarTotalPagar(
-        Importe, PuedeAplicarDescuentoGlobal);
+        Valor, PuedeAplicarDescuentoGlobal);
     end;
-    Error := not Resultado.Valido;
-    ErrorText := Resultado.Mensaje;
+    if not Resultado.Valido then
+    begin
+      // Al teclear un importe largo se pudo aplicar un descuento parcial.
+      Importe := txtTotalPagar.EditValue;
+      if Importe <> FDatosCobro.ImporteTotalPagar then
+        FDatosCobro.AplicarTotalPagar(Importe, PuedeAplicarDescuentoGlobal);
+      DisplayValue := CurrToStr(FDatosCobro.ImporteTotalPagar);
+      ErrorText := '';
+      AvisarCobro(Resultado.Mensaje, mtWarning);
+    end;
   end;
 end;
 

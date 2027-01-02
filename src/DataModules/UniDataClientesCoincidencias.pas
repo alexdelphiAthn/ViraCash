@@ -12,11 +12,13 @@ uses
 
 function BuscarCoincidenciasCliente(AConexion: TUniConnection;
   const AIdentidad: TIdentidadClienteCoincidencias): TCandidatosCliente;
+function AvisoNifRepetidoCliente(AConexion: TUniConnection;
+  const ANif, ACodigo: string): string;
 
 implementation
 
 uses
-  System.SysUtils;
+  System.SysUtils, inLibMsgVentas;
 
 procedure PrepararConsulta(AConsulta: TUniQuery;
   const AIdentidad: TIdentidadClienteCoincidencias);
@@ -72,6 +74,25 @@ begin
     end;
   finally
     FreeAndNil(oConsulta);
+  end;
+end;
+
+function AvisoNifRepetidoCliente(AConexion: TUniConnection;
+  const ANif, ACodigo: string): string;
+var
+  Identidad: TIdentidadClienteCoincidencias;
+  Candidatos: TCandidatosCliente;
+begin
+  Result := '';
+  if Trim(ANif) <> '' then
+  begin
+    Identidad := Default(TIdentidadClienteCoincidencias);
+    Identidad.Nif := ANif;
+    Identidad.Codigo := ACodigo;
+    Candidatos := BuscarCoincidenciasCliente(AConexion, Identidad);
+    if (Length(Candidatos) > 0) and Candidatos[0].MismoNif then
+      Result := Format(SConfirmarNifRepetidoCliente,
+        [Candidatos[0].Codigo, Candidatos[0].Nombre]);
   end;
 end;
 

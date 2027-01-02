@@ -453,7 +453,7 @@ var
           'mnuAlbaranesVenta', 'mnuMenuCaja', 'mnuCajaOperacionesHist',
           'mnuMovVentasArt', 'mnuTarifasEspecialesRebajas',
           'mnuSesionesCambioTarifa', 'mnuParmetrosdeEntorno',
-          'mnuCajaParam']) and APermite(Item, False) then
+          'mnuCajaParam', 'mnuFamilias']) and APermite(Item, False) then
           Rutas.AddPair(Item.Name, Ruta);
       end;
     end;

@@ -141,6 +141,10 @@ type
     function DocumentoLotes: TDocumentoLineaLote;
     procedure GetCodigoAutoDevolucionCompra;
     procedure CalcularTotalesDevolucionCompra;
+    function AplicarStock(
+      const APersistencia: IPersistenciaStockDevolucionCompra;
+      const AParametros: TParametrosStockDevolucionCompra;
+      out ALineas: Integer): TEstadoStockDevolucionCompra;
     function DevolverStockCompleto(
       const APersistencia: IPersistenciaStockDevolucionCompra;
       AModo: TModoStockDevolucionCompra; const AArticulo, ALote: string;
@@ -438,11 +442,8 @@ var
 begin
   TipoContador := CrearConfiguracionDocumento(tdDevolucion, sdCompra)
     .TipoContador;
-  Result := ObtenerSerieDefectoConContador(ConexionEscritura, AEmpresa,
+  Result := ObtenerSerieDefecto(ConexionEscritura, AEmpresa,
     TipoContador, AAlmacen);
-  if (Result = '') or (Result = '-') then
-    Result := ObtenerSerieDefecto(ConexionEscritura, AEmpresa,
-      TipoContador, AAlmacen);
   Series := TStringList.Create;
   try
     CargarSeriesEmpresa(ConexionEscritura, AEmpresa, TipoContador, Series);
@@ -1342,10 +1343,8 @@ function TdmDevolucionesCompra.DevolverStockCompleto(
   AModo: TModoStockDevolucionCompra; const AArticulo, ALote: string;
   out ALineas: Integer): TEstadoStockDevolucionCompra;
 var
-  oConexion: TUniConnection;
   rDocumento: TDocumentoLineaLote;
   rParametros: TParametrosStockDevolucionCompra;
-  bTransaccionPropia: Boolean;
 begin
   rDocumento := DocumentoLotes;
   rParametros := Default(TParametrosStockDevolucionCompra);
@@ -1367,13 +1366,25 @@ begin
     'PORCENTAJE_IVAS_DEVC').AsFloat;
   rParametros.IvaExento := unqryTablaG.FieldByName(
     'PORCENTAJE_IVAE_DEVC').AsFloat;
+  Result := AplicarStock(APersistencia, rParametros, ALineas);
+end;
 
+// La lectura del saldo y los movimientos pertenecen a la misma transacción.
+function TdmDevolucionesCompra.AplicarStock(
+  const APersistencia: IPersistenciaStockDevolucionCompra;
+  const AParametros: TParametrosStockDevolucionCompra;
+  out ALineas: Integer): TEstadoStockDevolucionCompra;
+var
+  oConexion: TUniConnection;
+  bTransaccionPropia: Boolean;
+begin
   oConexion := ConexionEscritura;
   bTransaccionPropia := not oConexion.InTransaction;
   if bTransaccionPropia then
     oConexion.StartTransaction;
   try
-    if DevolverTodoStockCompra(APersistencia, rParametros, ALineas, Result) then
+    if DevolverTodoStockCompra(APersistencia, AParametros,
+      ALineas, Result) then
     begin
       unqryDevolucionesCompraLineas.Close;
       unqryDevolucionesCompraLineas.Open;

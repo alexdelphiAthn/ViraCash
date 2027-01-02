@@ -195,6 +195,9 @@ SLeyendaAvisosBalance =
   SColumnaStockDTR = 'Stock (lote si se indica)';
   SErrorCantidadNegativaDTR =
     'La cantidad del documento de trabajo no puede ser negativa.';
+  SErrorCantidadFueraRangoDTR =
+    'La cantidad supera el máximo de %d unidades. Si ha leído una etiqueta, ' +
+    'vuelva a leerla en la columna de artículo.';
   SAvisoStockSuperadoDTR =
     'Hay cantidades superiores al stock que figuraba al cargar las líneas.' +
     sLineBreak + '¿Desea continuar con el envío?';
@@ -526,6 +529,12 @@ SLeyendaAvisosBalance =
   // FZ-ISSUE-233: venta por encima del stock del almacén de la línea.
   SDetalleStockInsuficienteLinea =
     '%s: se venden %s y hay %s en el almacén %s.';
+  SDetalleStockAmpliacionUnidad =
+    '%s: la cantidad pasa de %s a %s. Se necesita %s adicional ' +
+    'y hay %s en el almacén %s.';
+  SDetalleStockAmpliacionLinea =
+    '%s: la cantidad pasa de %s a %s. Se necesitan %s adicionales ' +
+    'y hay %s en el almacén %s.';
   SErrorStockInsuficienteLinea =
     'No hay stock suficiente. %s';
   SPreguntaIncorporarSinStockAlbaran =

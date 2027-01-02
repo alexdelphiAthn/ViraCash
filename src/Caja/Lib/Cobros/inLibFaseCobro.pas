@@ -1151,9 +1151,15 @@ begin
 end;
 
 function TDatosFaseCobro.ValidarSignoPagos: TResultadoValidacion;
+const
+  CAMBIO_DE_OCHO_CIFRAS = 10000000;
 begin
   CalcularTotales;
-  if FHayPagoNegativo and not EsDevolucionEconomica then
+  // FZ-ISSUE-3090. Al pegar un código o confirmar sin el Intro del
+  // lector, el neto puede ser correcto y el cambio tener ocho cifras.
+  if FImporteCambio >= CAMBIO_DE_OCHO_CIFRAS then
+    Result := TResultadoValidacion.Error(SErrorEtiquetaEnCobro)
+  else if FHayPagoNegativo and not EsDevolucionEconomica then
     Result := TResultadoValidacion.Error(SErrorImporteNegativoEnVenta)
   else
     Result := TResultadoValidacion.OK;

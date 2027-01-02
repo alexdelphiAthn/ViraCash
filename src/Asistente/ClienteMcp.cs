@@ -191,17 +191,18 @@ namespace ViraCash.Asistente
                 case "listado": return nombre=="preparar_listado";
                 case "datos": return EsConsulta(nombre) && (LecturaConAmbito(nombre) ||
                     nombre=="consulta_sql" || nombre=="totales_tpv" || nombre=="ranking_ventas" ||
-                    nombre=="consultar_catalogo" ||
+                    nombre=="consultar_catalogo" || nombre=="stock_zapatos_talla" || nombre=="ultimo_pedido_compra" ||
                     nombre=="analizar_catalogo");
                 case "relectura": return EsConsulta(nombre);
                 case "sql": return nombre=="consulta_sql" || nombre=="totales_tpv" ||
-                    nombre=="ranking_ventas" || nombre=="criterios_informe";
+                    nombre=="ranking_ventas" || nombre=="stock_zapatos_talla" || nombre=="ultimo_pedido_compra" || nombre=="criterios_informe";
                 case "sesion":
                     return Aislado && (nombre=="explorar_programa" || nombre=="accion_programa" ||
                         nombre=="ver_pantalla" || nombre=="ver_informe" || nombre=="columnas_visibles" ||
                         nombre=="resumir_columna" || nombre=="analizar_articulo");
                 case "api":
                     return EsConsulta(nombre) && (nombre=="criterios_informe" || nombre=="ranking_ventas" ||
+                        nombre=="stock_zapatos_talla" || nombre=="ultimo_pedido_compra" ||
                         nombre=="totales_tpv" || nombre=="consultar_catalogo" ||
                         nombre=="pedidos_pendientes" || nombre=="analizar_proveedores" ||
                         nombre=="margen2_temporada" || nombre=="comparar_temporadas" ||
@@ -223,7 +224,7 @@ namespace ViraCash.Asistente
             if (nombre=="consulta_sql") return alcanceSql=="actual" || alcanceSql=="todas";
             if (ViaConsulta=="datos" && sqlSinFilas)
                 return LecturaConAmbito(nombre) || (alcanceSql=="actual" &&
-                    (nombre=="totales_tpv" || nombre=="ranking_ventas" || nombre=="consultar_catalogo"));
+                    (nombre=="totales_tpv" || nombre=="ranking_ventas" || nombre=="stock_zapatos_talla" || nombre=="ultimo_pedido_compra" || nombre=="consultar_catalogo"));
             return nombre=="explorar_programa" && zonaLectura!=null && Aislado;
         }
 
@@ -512,6 +513,46 @@ namespace ViraCash.Asistente
         // El canal principal sólo admite una respuesta pendiente.
         private readonly System.Threading.SemaphoreSlim turnoCanal =
             new System.Threading.SemaphoreSlim(1,1);
+
+        private static string LineasCompra(Mapa tabla)
+        {
+            var filas = (System.Collections.IList)tabla["filas"];
+            var grupos = new Dictionary<string,List<string>>();
+            var orden = new List<string>();
+            int i = 0;
+            foreach (System.Collections.IList fila in filas)
+            {
+                if (++i > 100) break;
+                string articulo = (string)fila[0], sku = (string)fila[2];
+                string variante = (string)fila[3];
+                if (variante == "") variante = sku;
+                if (variante.StartsWith(articulo + "/", StringComparison.OrdinalIgnoreCase))
+                    variante = variante.Substring(articulo.Length + 1).Replace("/", " / ");
+                string titulo = ReferenciaArticulo(articulo) + " · " + (string)fila[1];
+                if (!grupos.ContainsKey(titulo))
+                {
+                    orden.Add(titulo);
+                    grupos.Add(titulo,new List<string>());
+                }
+                grupos[titulo].Add((variante == "" ? "Sin variante" : variante) +
+                    " × " + Convert.ToDecimal(fila[5], System.Globalization.CultureInfo.InvariantCulture)
+                        .ToString("0.################",System.Globalization.CultureInfo.CurrentCulture));
+            }
+            var detalle = new StringBuilder();
+            foreach (string titulo in orden)
+                detalle.Append("\n\n").Append(titulo).Append("\n").Append(string.Join(" · ",grupos[titulo]));
+            if (filas.Count > 100) detalle.Append("\n\nSe muestran las primeras 100 líneas de ").Append(filas.Count).Append(".");
+            return detalle.ToString();
+        }
+
+        public async Task<string> FichaVisible(string menu, string accion)
+        {
+            if (!Integrado || trabajador || !SesionVigente)
+                return "Abre el chat desde tu sesión de ViraCash.";
+            await AntesDePaso(accion == "abrir" ? "abrir_ficha_visible" : "alta_ficha_visible");
+            var r = await Pedir("viracash/fichaVisible",new {menu,accion});
+            return (string)r["mensaje"];
+        }
 
         public Task<Mapa> LeerTutorial()
         {
@@ -875,6 +916,18 @@ namespace ViraCash.Asistente
                         "Usa /promociones y revisa las propuestas en ViraCash.";
                 OlvidarLote();
             }
+            // La ventana del usuario identifica la talla. El cálculo lo hace el puesto de consulta.
+            object talla;
+            if (nombre=="stock_zapatos_talla" && argumentos.TryGetValue("talla",out talla) &&
+                string.Equals((talla as string ?? "").Trim(),"actual",StringComparison.OrdinalIgnoreCase))
+            {
+                var visible = await Pedir("viracash/tallaVisible", new {});
+                object seleccion;
+                if (!visible.TryGetValue("talla",out seleccion) || string.IsNullOrWhiteSpace(seleccion as string))
+                    return "¿Qué talla quieres consultar? Selecciona una variante en Ctrl+E o escribe la talla.";
+                argumentos = new Mapa(argumentos);
+                argumentos["talla"] = seleccion;
+            }
             // Las operaciones sobre la lista del usuario pertenecen a la sesión visible.
             var destino = Aislado && nombre != "opciones_suite" &&
                 nombre != "preparar_incidencia" && nombre != "proponer_filtro" &&
@@ -1011,6 +1064,18 @@ namespace ViraCash.Asistente
                             texto+=parcial ? "\nExcel parcial en el chat. No representa todo el catálogo." :
                                 "\nExcel con todas las coincidencias adjunto en el chat.";
                         }
+                    }
+                    if (nombre=="ultimo_pedido_compra" && respuestaLocal!=null &&
+                        respuestaLocal.ContainsKey("filas"))
+                    {
+                        texto += LineasCompra(respuestaLocal);
+                        var hoja = await Task.Run(()=>Archivos.DesdeTabla(respuestaLocal));
+                        if (hoja != null)
+                        {
+                            Archivo = new Adjunto("Pedido-compra.xlsx",hoja.Datos);
+                            texto += "\n\nTe adjunto el Excel con las líneas del pedido.";
+                        }
+                        return texto;
                     }
                     if (nombre=="comparar_temporadas" && meta!=null &&
                         meta.TryGetValue("temporadas",out datos) && datos is Mapa)

@@ -1499,6 +1499,8 @@ begin
 end;
 
 procedure TdmDocumentosTrabajo.unqryLineasBeforePost(DataSet: TDataSet);
+var
+  Cantidad: TField;
 begin
   if not PuedeEditarDocumentoActual then
   begin
@@ -1521,8 +1523,20 @@ begin
   begin
     raise EValidacionBBDD.Create(SErrorSkuLineaDocumentoTrabajoObligatorio);
   end;
-  if DataSet.FieldByName('CANTIDAD_DTL').AsFloat < 0 then
+  Cantidad := DataSet.FieldByName('CANTIDAD_DTL');
+  if Cantidad.AsFloat < 0 then
     raise EValidacionBBDD.Create(SErrorCantidadNegativaDTR);
+  // FZ-ISSUE-3088. También protege un pegado sin Intro. La impresión
+  // de etiquetas por cantidad usa un contador de tipo Integer.
+  if Cantidad.AsFloat > High(Integer) then
+  begin
+    // FZ-ISSUE-3093. Una nueva lectura intenta publicar la fila anterior.
+    // Recuperar solo la cantidad, sin cancelar los demás cambios.
+    if DataSet.State = dsEdit then
+      Cantidad.Value := Cantidad.OldValue;
+    raise EValidacionBBDD.CreateFmt(SErrorCantidadFueraRangoDTR,
+      [High(Integer)]);
+  end;
   // FZ-ISSUE-2996. Solo el alta manual toma el almacén de cabecera.
   if (DataSet.State = dsEdit) and not FDesempaquetandoAtributos and
      (Trim(DataSet.FieldByName('CODIGO_ALM_DTL').AsString) = '') then

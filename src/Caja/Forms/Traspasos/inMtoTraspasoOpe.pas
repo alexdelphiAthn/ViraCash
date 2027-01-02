@@ -2618,6 +2618,10 @@ begin
         FView.Controller.EditingController.HideEdit(False);
       FDatos.cdsLineas.Cancel;
       ActualizarTotal;
+      // FZ-ISSUE-3105. Dejar preparada la fila vacía para la relectura
+      // cuando se rechaza la salida por falta de saldo en ese lote.
+      if FDatos.cdsLineas.FieldByName('CODIGO_UNIDAD').AsString = '' then
+        MostrarEditorModo;
     end;
     raise;
   end;
@@ -5513,8 +5517,8 @@ end;
 function TfrmMtoOpeTraspaso.ConfirmarExistenciasFisicas(
   const AAviso: string): Boolean;
 begin
-  Result := MessageDlg_fza(RecortarAvisoReposicion(AAviso) + sLineBreak +
-    SPreguntaServirSinStock, mtWarning, [mbYes, mbNo], 0, mbNo) = mrYes;
+  Result := ConfirmarStockConLector_fza(RecortarAvisoReposicion(AAviso) +
+    sLineBreak + SPreguntaServirSinStock);
 end;
 
 function TfrmMtoOpeTraspaso.ConfirmarStockSolicitud(
@@ -5524,9 +5528,8 @@ var
 begin
   sAviso := RecortarAvisoReposicion(
     FDatos.ObtenerAvisoStockOrigen(AAlmacenOrigen));
-  Result := (sAviso = '') or
-    (MessageDlg_fza(sAviso + sLineBreak + SPreguntaContinuarSolicitud,
-      mtWarning, [mbYes, mbNo], 0, mbNo) = mrYes);
+  Result := (sAviso = '') or ConfirmarStockConLector_fza(
+    sAviso + sLineBreak + SPreguntaContinuarSolicitud);
 end;
 
 function TfrmMtoOpeTraspaso.ConfirmarReposicion(
@@ -5541,9 +5544,8 @@ begin
   if (sAviso <> '') and (sYaPedido <> '') then
     sAviso := sAviso + sLineBreak;
   sAviso := sAviso + sYaPedido;
-  Result := (sAviso = '') or
-    (MessageDlg_fza(sAviso + sLineBreak + SPreguntaContinuarSolicitud,
-      mtWarning, [mbYes, mbNo], 0, mbNo) = mrYes);
+  Result := (sAviso = '') or ConfirmarStockConLector_fza(
+    sAviso + sLineBreak + SPreguntaContinuarSolicitud);
 end;
 
 function TfrmMtoOpeTraspaso.ReferenciaTraspasoGrabado(

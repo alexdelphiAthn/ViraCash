@@ -3088,6 +3088,7 @@ begin
     GuardarCambiosFactura;
     if dmmFacturas.dsRecibos.DataSet.Active then
       dmmFacturas.dsRecibos.DataSet.Refresh;
+    RecuperarFocoTrasGrabar;
   end;
 end;
 

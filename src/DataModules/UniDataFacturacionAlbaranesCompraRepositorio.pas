@@ -16,6 +16,16 @@ uses
   Uni, inLibFacturacionAlbaranesCompraPersistenciaIntf,
   inLibOpcionesDocumentoIntf;
 
+const
+  SQL_ESTADO_VISIBLE_ALBC =
+    'CASE WHEN V.ESTADO_ALBC = ''FACTURADO'' AND EXISTS (' +
+    'SELECT 1 FROM fza_facturas_compra F ' +
+    'WHERE F.SERIE_FACC = V.SERIE_FAC_ALBC ' +
+    'AND F.NUMERO_FACC = V.NUMERO_FAC_ALBC ' +
+    'AND F.CODIGO_EMP_FACC = V.CODIGO_EMP_ALBC ' +
+    'AND F.ESTADO_FACC = ''ABIERTA'') THEN ''EN BORRADOR'' ' +
+    'ELSE V.ESTADO_ALBC END AS ESTADO_VISIBLE_ALBC ';
+
 function CrearRepositorioFacturacionAlbaranesCompraUniDAC(
   AConexion: TUniConnection): IRepositorioFacturacionAlbaranesCompra;
 

@@ -1724,7 +1724,7 @@
                   end
                   object cxgrdcAlbESTADO_ALB: TcxGridDBColumn
                     Caption = 'Estado'
-                    DataBinding.FieldName = 'ESTADO_ALB'
+                    DataBinding.FieldName = 'ESTADO_VISIBLE_ALB'
                     Width = 110
                   end
                   object cxgrdcAlbTOTAL_LIQUIDO_ALB: TcxGridDBColumn

@@ -14,15 +14,21 @@ unit UniDataBusquedaDatosRepositorio;
 interface
 
 uses
-  Uni, inLibBusquedaDatosPersistenciaIntf, inLibFamiliasArbol;
+  Uni, inLibBusquedaDatosPersistenciaIntf, inLibFamiliasArbol,
+  inLibConexionesIntf;
 
 function CrearRepositorioBusquedaDatosUniDAC(
   AConexion: TUniConnection): IRepositorioBusquedaDatos;
 
+function TallaVarianteIA(const AConexiones: IServicioConexiones;
+  const ASku: string): string;
+function StockZapatosTallaIA(const AConexiones: IServicioConexiones;
+  const AEmpresa, AAlmacen, ATalla, AEstilo: string): string;
+
 implementation
 
 uses
-  System.Classes, System.SysUtils, System.StrUtils, Data.DB,
+  System.Character, System.Classes, System.SysUtils, System.StrUtils, Data.DB,
   UniDataProveedoresTexto,
   UniDataConsultaCancelable,
   UniDataSeleccionFamiliaRepositorio;
@@ -217,6 +223,137 @@ type
       const ACriterios: TCriteriosBusquedaDatos
     ): IConsultaBusquedaDatos;
   end;
+
+function TallaVarianteIA(const AConexiones: IServicioConexiones;
+  const ASku: string): string;
+var
+  Conexion: TUniConnection;
+  Q: TUniQuery;
+begin
+  Result := '';
+  if ASku <> '' then
+  begin
+    Conexion := AConexiones.CrearConexion(nil, uctSegundoPlano);
+    try
+      Q := TUniQuery.Create(Conexion);
+      Q.Connection := Conexion;
+      Q.ReadOnly := True;
+      Q.SQL.Text := 'SELECT ' + Format(SQL_EJE_CANDIDATO, ['P']) +
+        ' AS talla FROM fza_articulos_skus sku ' +
+        'WHERE sku.CODIGO_UNIDAD_SKU = :sku';
+      Q.ParamByName('sku').AsString := ASku;
+      Q.Open;
+      if not Q.IsEmpty then
+        Result := Trim(Q.FieldByName('talla').AsString);
+    finally
+      Conexion.Free;
+    end;
+  end;
+end;
+
+function StockZapatosTallaIA(const AConexiones: IServicioConexiones;
+  const AEmpresa, AAlmacen, ATalla, AEstilo: string): string;
+var
+  Conexion: TUniConnection;
+  Q: TUniQuery;
+  Talla, Estilo, Detalle, Ambito: string;
+  Pares: Double;
+  Articulos: Integer;
+
+  procedure Contar;
+  begin
+    // Igual que Ctrl+E, el eje P da la talla y el saldo positivo
+    // se determina por SKU tras sumar lotes de los almacenes del ámbito.
+    Q.SQL.Text :=
+      'SELECT f.CODIGO_FAM_FAM, f.NOMBRE_FAM_FAM AS familia, ' +
+      'COUNT(DISTINCT sku.CODIGO_ART_SKU) AS modelos, ' +
+      'SUM(s.saldo) AS pares FROM (' +
+      'SELECT st.CODIGO_UNIDAD_STK, SUM(st.CANTIDAD_STK) AS saldo ' +
+      'FROM fza_articulos_stockactual st JOIN fza_almacenes m ' +
+      'ON m.CODIGO_ALM_ALM = st.CODIGO_ALM_STK ' +
+      'WHERE m.CODIGO_EMP_ALM = :empresa ' +
+      'AND (:alm = '''' OR st.CODIGO_ALM_STK = :alm) ' +
+      'GROUP BY st.CODIGO_UNIDAD_STK HAVING SUM(st.CANTIDAD_STK) > 0) s ' +
+      'JOIN fza_articulos_skus sku ' +
+      'ON sku.CODIGO_UNIDAD_SKU = s.CODIGO_UNIDAD_STK ' +
+      'JOIN fza_articulos a ON a.CODIGO_ART_ART = sku.CODIGO_ART_SKU ' +
+      'JOIN fza_articulos_familias f ON f.CODIGO_FAM_FAM = a.CODIGO_FAM_ART ' +
+      'WHERE a.ESACTIVO_ART = ''S'' AND sku.ESACTIVO_SKU = ''S'' ' +
+      'AND UPPER(f.NOMBRE_FAM_FAM) REGEXP ' +
+      '''(^|[^[:alnum:]])(ZAP|ZAPATOS?)([^[:alnum:]]|$)'' ' +
+      'AND (:estilo = '''' OR UPPER(f.NOMBRE_FAM_FAM) REGEXP ' +
+      'CONCAT(''(^|[^[:alnum:]])'', :estilo, ''([^[:alnum:]]|$)'')) ' +
+      'AND ' + Format(SQL_EJE_CANDIDATO, ['P']) + ' = :talla ' +
+      'GROUP BY f.CODIGO_FAM_FAM, f.NOMBRE_FAM_FAM ORDER BY pares DESC';
+    Q.ParamByName('empresa').AsString := AEmpresa;
+    Q.ParamByName('alm').AsString := AAlmacen;
+    Q.ParamByName('estilo').AsString := Estilo;
+    Q.ParamByName('talla').AsString := Talla;
+    Q.Open;
+    Pares := 0;
+    Articulos := 0;
+    Detalle := '';
+    while not Q.Eof do
+    begin
+      Pares := Pares + Q.FieldByName('pares').AsFloat;
+      Inc(Articulos, Q.FieldByName('modelos').AsInteger);
+      Detalle := Detalle + sLineBreak + Q.FieldByName('familia').AsString +
+        ' · ' + FloatToStr(Q.FieldByName('pares').AsFloat);
+      Q.Next;
+    end;
+  end;
+
+  function EstiloValido: Boolean;
+  var
+    Letra: Char;
+  begin
+    Result := Length(Estilo) <= 40;
+    for Letra in Estilo do
+      if not (Letra.IsLetterOrDigit or (Letra = ' ')) then
+        Result := False;
+  end;
+
+begin
+  Talla := Trim(ATalla);
+  Estilo := UpperCase(Trim(AEstilo));
+  if Estilo = 'ESPORT' then
+    Estilo := 'SPORT';
+  Result := 'Revisa la empresa, la talla y el estilo.';
+  if (AEmpresa <> '') and (Length(Talla) <= 30) and EstiloValido then
+  begin
+    Conexion := AConexiones.CrearConexion(nil, uctSegundoPlano);
+    try
+      Q := TUniQuery.Create(Conexion);
+      Q.Connection := Conexion;
+      Q.ReadOnly := True;
+      Conexion.StartTransaction;
+      try
+        Result := '¿Qué talla quieres consultar? Selecciona una variante ' +
+          'en Ctrl+E o escribe la talla.';
+        if (Talla <> '') and not SameText(Talla, 'actual') then
+        begin
+          Contar;
+          Ambito := 'Empresa ' + AEmpresa;
+          if AAlmacen <> '' then
+            Ambito := Ambito + ' · almacén ' + AAlmacen
+          else
+            Ambito := Ambito + ' · todos sus almacenes';
+          if Estilo <> '' then
+            Estilo := ' ' + Estilo;
+          Result := 'Zapatos' + Estilo + ' · talla ' + Talla +
+            sLineBreak + Ambito + sLineBreak + FloatToStr(Pares) +
+            ' pares en stock · ' + IntToStr(Articulos) + ' referencias' +
+            Detalle + sLineBreak +
+            'Por familia de zapatos, solo variantes activas con saldo positivo.';
+        end;
+      finally
+        Conexion.Rollback;
+      end;
+    finally
+      Conexion.Free;
+    end;
+  end;
+end;
 
 constructor TResultadoBusquedaDatosUniDAC.Create(ADataSet: TDataSet);
 begin

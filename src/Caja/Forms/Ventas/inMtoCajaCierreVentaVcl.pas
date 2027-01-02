@@ -339,8 +339,9 @@ end;
 procedure TSesionCierreVentaCajaVcl.PedirVale(Sender: TObject);
 begin
   if FFormulario.DatosCobro.ImporteEntregado <> 0 then
-    ShowMessage_fza(TextoConsultoria(
-      'Introduzca el vale antes de registrar un pago.'))
+    AvisarConLector_fza(TextoConsultoria(
+      'Introduzca el vale antes de registrar un pago.'),
+      SReleerTrasPrecioPresupuesto)
   else
     FFormulario.ModalResult := mrRetry;
 end;
@@ -397,7 +398,8 @@ begin
       end;
       if sAvisoCarnet <> '' then
       begin
-        ShowMessage_fza(TextoConsultoria(sAvisoCarnet));
+        AvisarConLector_fza(TextoConsultoria(sAvisoCarnet),
+          SReleerTrasPrecioPresupuesto);
         FCodigoCanje := '';
         RestaurarPromocion;
       end;
@@ -408,7 +410,9 @@ begin
         FContexto.CodigoEmpresa, FCodigoCanje, FCanje, aDescuentos);
       if eCanjePromocion <> rcpAplicado then
       begin
-        ShowMessage_fza(AvisoCanjePromocion(eCanjePromocion));
+        // FZ-ISSUE-3091. El Intro del lector no acepta el rechazo.
+        AvisarConLector_fza(AvisoCanjePromocion(eCanjePromocion),
+          SReleerTrasPrecioPresupuesto);
         FCodigoCanje := '';
       end;
     end;

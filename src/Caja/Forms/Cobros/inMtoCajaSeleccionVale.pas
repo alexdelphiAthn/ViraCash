@@ -133,7 +133,13 @@ implementation
 
 uses
   inLibMensajesVcl,
-  inLibMsgCaja;
+  inLibMsgCaja, inLibMsgPresupuestos;
+
+// FZ-ISSUE-3096. El Intro de la siguiente etiqueta no acepta el aviso.
+procedure AvisarSeleccionVale(const AMensaje: string);
+begin
+  AvisarConLector_fza(AMensaje, SReleerTrasPrecioPresupuesto);
+end;
 
 { TfrmMtoCajaSeleccionVale }
 
@@ -310,12 +316,12 @@ begin
   sPin := Trim(edtPin.Text);
   if AFiltro = '' then
   begin
-    ShowMessage_fza(lblBuscar.Caption);
+    AvisarSeleccionVale(lblBuscar.Caption);
     edtBuscar.SetFocus;
   end
   else if RequierePin and (sPin = '') then
   begin
-    ShowMessage_fza(SErrorPinValeCajaNoIndicado);
+    AvisarSeleccionVale(SErrorPinValeCajaNoIndicado);
     edtPin.SetFocus;
   end
   else if FRepositorioPersistencia.ConsultarValeNoDisponible(
@@ -329,7 +335,7 @@ begin
     dsVales.DataSet := FDatos;
     ActualizarBotonAceptar;
     if FDatos.IsEmpty then
-      ShowMessage_fza(SAvisoBusquedaValesSinCoincidencias)
+      AvisarSeleccionVale(SAvisoBusquedaValesSinCoincidencias)
     else if (sPin <> '') and ValidarPinYSeleccionar then
       ModalResult := mrOk;
   end;
@@ -359,7 +365,7 @@ begin
     Mensaje := Format(SAvisoValeCaducado, [ACodigo])
   else
     Mensaje := Format(SErrorValeCanjeNoDisponible, [ACodigo]);
-  ShowMessage_fza(Mensaje);
+  AvisarSeleccionVale(Mensaje);
 end;
 
 procedure TfrmMtoCajaSeleccionVale.ActualizarBotonAceptar;
@@ -410,7 +416,7 @@ begin
   Caja := FDatos.FieldByName('CODIGO_CAJA_EMI_VL').AsString;
   Result := FRestriccionVales.Permite(Empresa, Almacen, Caja);
   if not Result then
-    ShowMessage_fza(FRestriccionVales.MensajeRechazo(
+    AvisarSeleccionVale(FRestriccionVales.MensajeRechazo(
       FDatos.FieldByName('CODIGO_VL').AsString, Empresa, Almacen, Caja));
 end;
 
@@ -420,7 +426,7 @@ begin
   if not Assigned(FDatos) or FDatos.IsEmpty or
      not SameText(Trim(edtBuscar.Text),
        FDatos.FieldByName('CODIGO_VL').AsString) then
-    ShowMessage_fza(SErrorValeCajaNoSeleccionado)
+    AvisarSeleccionVale(SErrorValeCajaNoSeleccionado)
   else if ValidarAmbitoVale then
   begin
     FValeSeleccionado.CodigoVale :=

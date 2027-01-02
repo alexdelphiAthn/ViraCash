@@ -29,18 +29,14 @@ type
     FParametros: TParametrosStockDevolucionCompra;
     FConsulta: TUniQuery;
     FEmpresaConPartidas: Boolean;
-    function SQLJoinColorLinea: string;
-    function SQLCondicionGrupo: string;
     function SQLStockDisponible: string;
     function SQLAmbitoLote: string;
     function BloquearDocumento: Boolean;
     procedure BloquearStock;
-    procedure AsignarParametrosGrupo;
     procedure AsignarParametrosStock;
     function ArticuloTieneColores: Boolean;
     function ContarStockDisponible: Integer;
     function ObtenerLineaBase: Integer;
-    procedure BorrarGrupo;
     function InsertarLineasStock(ALineaBase: Integer): Integer;
   public
     constructor Create(AConexion: TUniConnection;
@@ -86,42 +82,6 @@ begin
   inherited;
 end;
 
-function TServicioStockDevolucionCompra.SQLJoinColorLinea: string;
-begin
-  Result :=
-    '  LEFT JOIN fza_atributos_sku SAC ' +
-    '    ON SAC.CODIGO_UNIDAD_SKU_SA = L.CODIGO_UNIDAD_DEVCLIN ' +
-    '   AND EXISTS (SELECT 1 FROM fza_atributos_valores AV ' +
-    '                WHERE AV.ID_AV = SAC.ID_AV_SA ' +
-    '                  AND AV.ID_VA_AV = (SELECT EJ452.ID_ATB_VA ' +
-    'FROM VI_VARIACIONES_EJES EJ452 WHERE EJ452.ID_VAR_VA = ' +
-    '(SELECT SK452.CODIGO_VAR_SKU FROM fza_articulos_skus SK452 ' +
-    'WHERE SK452.CODIGO_UNIDAD_SKU = SAC.CODIGO_UNIDAD_SKU_SA) ' +
-    'AND EJ452.EJE_VA = ''F'')) ' +
-    '  LEFT JOIN fza_atributos_valores AVC ' +
-    '    ON AVC.ID_AV = SAC.ID_AV_SA ' +
-    '   AND AVC.ID_VA_AV = (SELECT EJ452.ID_ATB_VA FROM ' +
-    'VI_VARIACIONES_EJES EJ452 WHERE EJ452.ID_VAR_VA = (SELECT ' +
-    'SK452.CODIGO_VAR_SKU FROM fza_articulos_skus SK452 WHERE ' +
-    'SK452.CODIGO_UNIDAD_SKU = SAC.CODIGO_UNIDAD_SKU_SA) AND ' +
-    'EJ452.EJE_VA = ''F'') ';
-end;
-
-// FZ-ISSUE-3067. La línea abonada no se rehace: volvería a quedar
-// pendiente y se abonaría dos veces.
-function TServicioStockDevolucionCompra.SQLCondicionGrupo: string;
-begin
-  Result :=
-    ' WHERE L.SERIE_DEVC_DEVCLIN = :serie ' +
-    '   AND L.NUMERO_DEVC_DEVCLIN = :numero ' +
-    '   AND L.CODIGO_ART_DEVCLIN = :art ' +
-    '   AND COALESCE(L.ESFACTURADA_DEVCLIN, ''N'') <> ''S'' ';
-  if FParametros.IdColor > 0 then
-    Result := Result + '   AND COALESCE(AVC.ID_AV, 0) = :color_av '
-  else
-    Result := Result + '   AND COALESCE(AVC.ID_AV, 0) = 0 ';
-end;
-
 function TServicioStockDevolucionCompra.SQLAmbitoLote: string;
 begin
   Result :=
@@ -134,19 +94,11 @@ end;
 
 function TServicioStockDevolucionCompra.SQLStockDisponible: string;
 var
-  sCamposLote, sProveedor, sColor, sFiltro, sGrupo: string;
+  sProveedor, sColor, sFiltro: string;
 begin
-  sCamposLote := '';
-  sGrupo := '';
   sColor := '';
   sProveedor := '  JOIN ';
   sFiltro := ' AND ART.CODIGO_ART_ART = :art ';
-  if (FParametros.Modo <> msdcFila) or FEmpresaConPartidas then
-  begin
-    sCamposLote := '       STK.LOTE_STK AS LOTE, ' +
-      '       MAX(STK.FECHA_CADUCIDAD_STK) AS CADUCIDAD, ';
-    sGrupo := ', STK.LOTE_STK ';
-  end;
   if FParametros.Modo = msdcLote then
   begin
     sProveedor := '  LEFT JOIN ';
@@ -177,7 +129,8 @@ begin
     'SELECT COALESCE(SK.CODIGO_ART_SKU, ' +
     '                STK.CODIGO_UNIDAD_STK) AS ART, ' +
     '       STK.CODIGO_UNIDAD_STK AS SKU_STOCK, ' +
-    sCamposLote +
+    '       STK.LOTE_STK AS LOTE, ' +
+    '       MAX(STK.FECHA_CADUCIDAD_STK) AS CADUCIDAD, ' +
     '       SUM(COALESCE(STK.CANTIDAD_STK, 0)) AS CANTIDAD, ' +
     '       LEFT(MAX(COALESCE(AP.REF_PROVEEDOR_AP, '''')), 100) ' +
     '         AS REF_PRV, ' +
@@ -227,17 +180,8 @@ begin
     ' WHERE STK.CODIGO_ALM_STK = :alm ' +
     sFiltro +
     ' GROUP BY COALESCE(SK.CODIGO_ART_SKU, STK.CODIGO_UNIDAD_STK), ' +
-    '          STK.CODIGO_UNIDAD_STK ' + sGrupo +
+    '          STK.CODIGO_UNIDAD_STK, STK.LOTE_STK ' +
     'HAVING SUM(COALESCE(STK.CANTIDAD_STK, 0)) > 0';
-end;
-
-procedure TServicioStockDevolucionCompra.AsignarParametrosGrupo;
-begin
-  FConsulta.ParamByName('serie').AsString := FParametros.Serie;
-  FConsulta.ParamByName('numero').AsString := FParametros.Numero;
-  FConsulta.ParamByName('art').AsString := FParametros.CodigoArticulo;
-  if FParametros.IdColor > 0 then
-    FConsulta.ParamByName('color_av').AsInteger := FParametros.IdColor;
 end;
 
 procedure TServicioStockDevolucionCompra.AsignarParametrosStock;
@@ -365,45 +309,11 @@ begin
   FConsulta.Close;
 end;
 
-procedure TServicioStockDevolucionCompra.BorrarGrupo;
-begin
-  FConsulta.Close;
-  FConsulta.SQL.Text :=
-    'DELETE C ' +
-    '  FROM fza_devoluciones_compra_celdas C ' +
-    '  JOIN fza_devoluciones_compra_lineas L ' +
-    '    ON C.SERIE_DEVC_DEVCCEL = L.SERIE_DEVC_DEVCLIN ' +
-    '   AND C.NUMERO_DEVC_DEVCCEL = L.NUMERO_DEVC_DEVCLIN ' +
-    '   AND CAST(C.LINEA_DEVC_DEVCCEL AS UNSIGNED) ' +
-    '       = CAST(L.LINEA_DEVCLIN AS UNSIGNED) ' +
-    SQLJoinColorLinea +
-    SQLCondicionGrupo;
-  AsignarParametrosGrupo;
-  FConsulta.ExecSQL;
-  FConsulta.Close;
-  FConsulta.SQL.Text :=
-    'DELETE L ' +
-    '  FROM fza_devoluciones_compra_lineas L ' +
-    SQLJoinColorLinea +
-    SQLCondicionGrupo;
-  AsignarParametrosGrupo;
-  FConsulta.ExecSQL;
-end;
-
 function TServicioStockDevolucionCompra.InsertarLineasStock(
   ALineaBase: Integer): Integer;
-var
-  sCamposLote, sValoresLote, sOrden: string;
+const
+  sOrden = 'Y.ORDEN_ART, Y.ART, Y.SKU_STOCK, Y.LOTE';
 begin
-  sCamposLote := '';
-  sValoresLote := '';
-  sOrden := 'Y.ORDEN_ART, Y.ART, Y.SKU_STOCK';
-  if (FParametros.Modo <> msdcFila) or FEmpresaConPartidas then
-  begin
-    sCamposLote := 'LOTE_DEVCLIN, FECHA_CADUCIDAD_DEVCLIN, ';
-    sValoresLote := 'Y.LOTE, Y.CADUCIDAD, ';
-    sOrden := sOrden + ', Y.LOTE';
-  end;
   FConsulta.Close;
   FConsulta.SQL.Text :=
     'INSERT INTO fza_devoluciones_compra_lineas ( ' +
@@ -416,7 +326,7 @@ begin
     '  PRECIO_COMPRA_SIVA_ARTICULO_DEVCLIN, ' +
     '  PRECIO_COMPRA_CIVA_ARTICULO_DEVCLIN, TOTAL_DEVCLIN, ' +
     '  CODIGO_ALMACEN_DEVCLIN, ESFACTURADA_DEVCLIN, ' +
-    sCamposLote +
+    '  LOTE_DEVCLIN, FECHA_CADUCIDAD_DEVCLIN, ' +
     '  INSTANTE_MODIF, INSTANTE_ALTA, USUARIO_ALTA, USUARIO_MODIF) ' +
     'SELECT :numero, :serie, ' +
     '       LPAD(:linea_base + ROW_NUMBER() OVER (ORDER BY ' +
@@ -427,7 +337,7 @@ begin
     '       Y.TIPO_IVA_ART, Y.PORCENTAJE_IVA, Y.PRECIO_COMPRA, ' +
     '       Y.PRECIO_COMPRA * (1 + Y.PORCENTAJE_IVA / 100), ' +
     '       Y.CANTIDAD * Y.PRECIO_COMPRA, :almacen_linea, ''N'', ' +
-    sValoresLote +
+    '       Y.LOTE, Y.CADUCIDAD, ' +
     '       NOW(), NOW(), :usuario_alta, :usuario_modif ' +
     '  FROM ( ' +
     '        SELECT X.*, ' +
@@ -498,9 +408,7 @@ begin
   if bTxOwned then
     FConexion.StartTransaction;
   try
-    if FParametros.Modo = msdcFila then
-      AEstado := ConsultarEstado(iLineasDisponibles)
-    else if not BloquearDocumento then
+    if not BloquearDocumento then
       AEstado := esdcDocumentoNoEditable
     else
     begin
@@ -510,11 +418,8 @@ begin
     if AEstado = esdcDisponible then
     begin
       // Las devoluciones previas ya están descontadas del stock actual.
-      if FParametros.Modo = msdcFila then
-        BorrarGrupo;
       iLineaBase := ObtenerLineaBase;
-      if ((FParametros.Modo <> msdcFila) or FEmpresaConPartidas) and
-         (iLineaBase + iLineasDisponibles * 10 > 9999) then
+      if (iLineaBase + iLineasDisponibles * 10 > 9999) then
         AEstado := esdcSinEspacioLineas
       else
       begin

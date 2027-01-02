@@ -415,6 +415,7 @@ type
     procedure NotificarGuardado; override;
   public
     dmmAlbaranesCompra: TdmAlbaranesCompra;
+    procedure PestanaActivada; override;
     function ContarHijosActivos: Integer; override;
     procedure AplicarEtiquetas; override;
     procedure CrearTablaPrincipal; override;
@@ -431,6 +432,7 @@ function CrearAlbaranesCompraInyectada(
 implementation
 
 uses
+  inLibMsgFacturas,
   dxCoreGraphics,
   inMtoTrufaRecogidas, inMtoTrufaClasificacion, UniDataTrufaClasificacion,
   inLibControladorTrufa, inLibTrufaClasificacion,
@@ -698,7 +700,7 @@ begin
     lblOrigenPrecio.Caption := Format(SPrecioPropuestoDeOtraVariante,
       [AResultado.SkuPropuesto, AResultado.SkuOrigenPrecio]);
   if AResultado.Mensaje <> '' then
-    MessageDlg_fza(AResultado.Mensaje, mtWarning, [mbOk], 0);
+    AvisarArticuloCompra(AResultado.Mensaje);
   if AResultado.Aplicado and AResultado.RequiereSku and
      ((FPivote = nil) or (not FPivote.Activo)) then
     EnfocarSkuAlbaranCompra(True);
@@ -3060,6 +3062,30 @@ begin
       SAvisoAlbaranCompraSinPedido);
 end;
 
+procedure TfrmMtoAlbaranesCompra.PestanaActivada;
+var
+  Lineas: TDataSet;
+begin
+  inherited;
+  if Assigned(dmmAlbaranesCompra) and not FModoRecogida then
+  begin
+    Lineas := dmmAlbaranesCompra.unqryAlbaranesCompraLineas;
+    if PuedeRefrescarFicha(Lineas) and
+       not dmmAlbaranesCompra.unqryTablaG.UpdatesPending and
+       not dmmAlbaranesCompra.unqryAlbaranesCompraLineas.UpdatesPending then
+    begin
+      dmmAlbaranesCompra.unqryTablaG.RefreshRecord;
+      ActualizarFacturaDestino;
+      if Lineas.Active then
+      begin
+        Lineas.Refresh;
+        if Assigned(FPivote) and FPivote.Activo then
+          FPivote.RecargarYRepublicar;
+      end;
+    end;
+  end;
+end;
+
 procedure TfrmMtoAlbaranesCompra.ActualizarFacturaDestino;
 var
   HayDestino: Boolean;
@@ -3067,7 +3093,9 @@ var
   Izquierda: Integer;
 begin
   Estado := CodigoMtoDataSet(dsTablaG.DataSet, 'ESTADO_ALBC');
-  lblEstadoRecepcion.Caption := Estado;
+  if SameText(Estado, 'FACTURADO') then
+    Estado := CodigoMtoDataSet(dsTablaG.DataSet, 'ESTADO_VISIBLE_ALBC');
+  lblEstadoRecepcion.Caption := TextoValorDocumento('ESTADO_ALBC', Estado);
   if SameText(Estado, 'CERRADO') and not lblRecepcionBloqueada.Visible then
     lblEstadoRecepcion.Caption := SNotaRecepcionCerrada;
   Izquierda := txtCantidadTotal.Left + txtCantidadTotal.Width;

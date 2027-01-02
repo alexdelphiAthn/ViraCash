@@ -43,6 +43,7 @@ type
     Etiqueta: TProc<Boolean, Int64>;
     AbrirAlbaran: TProc<Boolean, string, string>;
     GuardarOrden: TProc;
+    GuardarTipos: TProc;
     PuedeModificar: TFunc<Boolean>;
   end;
 
@@ -984,14 +985,10 @@ end;
 
 // FZ-ISSUE-3028. La rejilla vive en el panel y edita su propia consulta.
 procedure TPanelConfiguracionReparaciones.CancelarEdicion;
-var
-  Tipos: TDataSet;
 begin
   if FVistaTipos.Controller.EditingController.IsEditing then
     FVistaTipos.Controller.EditingController.HideEdit(False);
-  Tipos := FVistaTipos.DataController.DataSet;
-  if Assigned(Tipos) and (Tipos.State in dsEditModes) then
-    Tipos.Cancel;
+  FDatos.CancelarCambiosTipos;
 end;
 
 // FZ-ISSUE-781: «Grabar» decía «Datos guardados» con la fila nueva aún en
@@ -1042,9 +1039,18 @@ var
   sCodigo: string;
 begin
   FVistaTipos.DataController.PostEditingData;
-  sCodigo := FDatos.CrearArticuloComoServicio(FEnlaces.TarifaActual(),
-    FEnlaces.EmpresaActual());
-  ShowMessage_fza(Format(SArticuloServicioCreado, [sCodigo]));
+  // El botón + crea y enlaza el artículo de inmediato. No debe
+  // confirmar otras filas sin pedir permiso para grabarlas primero.
+  if FDatos.HayCambiosTipos and
+     (MessageDlg_fza(SPreguntaCambioRegistro, mtConfirmation,
+       [mbYes, mbNo], 0, mbNo) = mrYes) then
+    FEnlaces.GuardarTipos();
+  if not FDatos.HayCambiosTipos then
+  begin
+    sCodigo := FDatos.CrearArticuloComoServicio(FEnlaces.TarifaActual(),
+      FEnlaces.EmpresaActual());
+    ShowMessage_fza(Format(SArticuloServicioCreado, [sCodigo]));
+  end;
 end;
 
 procedure TPanelConfiguracionReparaciones.CrearArticuloClick(Sender: TObject);

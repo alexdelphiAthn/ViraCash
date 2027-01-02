@@ -123,6 +123,9 @@ begin
     'inLibMsgArticulos.SPreguntaDescuentoUnaLineaSesionTarifa',
     'src/Lib/inLibMsgArticulos.pas',
     @inLibMsgArticulos.SPreguntaDescuentoUnaLineaSesionTarifa);
+  ARegistrar('inLibMsgVentas.SAyudaSerieCliente',
+    'src/Lib/inLibMsgVentas.pas',
+    @inLibMsgVentas.SAyudaSerieCliente);
   ARegistrar(
     'inLibMsgVentas.STituloMovimientosVentasFacturadas',
     'src/Lib/inLibMsgVentas.pas',
@@ -357,6 +360,10 @@ begin
     'src/Lib/inLibMsgArticulos.pas',
     @inLibMsgArticulos.
       SErrorCantidadNegativaDTR);
+  ARegistrar(
+    'inLibMsgArticulos.SErrorCantidadFueraRangoDTR',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SErrorCantidadFueraRangoDTR);
   ARegistrar(
     'inLibMsgArticulos.' +
     'SColumnaStockDTR',
@@ -6548,6 +6555,10 @@ begin
     'inLibMsgTrazabilidad.SErrorLoteRecepcionRequiereConfirmacion',
     'src/Lib/inLibMsgTrazabilidad.pas',
     @inLibMsgTrazabilidad.SErrorLoteRecepcionRequiereConfirmacion);
+  ARegistrar(
+    'inLibMsgTrazabilidad.SErrorLoteRecepcionReservado',
+    'src/Lib/inLibMsgTrazabilidad.pas',
+    @inLibMsgTrazabilidad.SErrorLoteRecepcionReservado);
   ARegistrar(
     'inLibMsgTrazabilidad.SErrorLoteReposicionOcupado',
     'src/Lib/inLibMsgTrazabilidad.pas',
@@ -13049,9 +13060,9 @@ begin
   ARegistrar('inLibMsgCompras.STituloBuscarProveedorFacturarAlbaranes',
     'src/Lib/inLibMsgCompras.pas',
     @inLibMsgCompras.STituloBuscarProveedorFacturarAlbaranes);
-  ARegistrar('inLibMsgCompras.SAlbaranCompraFacturado',
+  ARegistrar('inLibMsgCompras.SAlbaranCompraEnBorrador',
     'src/Lib/inLibMsgCompras.pas',
-    @inLibMsgCompras.SAlbaranCompraFacturado);
+    @inLibMsgCompras.SAlbaranCompraEnBorrador);
   ARegistrar('inLibMsgCompras.SAlbaranCompraOmitido',
     'src/Lib/inLibMsgCompras.pas',
     @inLibMsgCompras.SAlbaranCompraOmitido);
@@ -13067,12 +13078,12 @@ begin
   ARegistrar('inLibMsgCompras.SAlbaranCompraPendiente',
     'src/Lib/inLibMsgCompras.pas',
     @inLibMsgCompras.SAlbaranCompraPendiente);
-  ARegistrar('inLibMsgCompras.SAdvertenciaLoteParcial',
+  ARegistrar('inLibMsgCompras.SAdvertenciaLoteBorradorParcial',
     'src/Lib/inLibMsgCompras.pas',
-    @inLibMsgCompras.SAdvertenciaLoteParcial);
-  ARegistrar('inLibMsgCompras.SResumenFacturacionAlbaranesCompra',
+    @inLibMsgCompras.SAdvertenciaLoteBorradorParcial);
+  ARegistrar('inLibMsgCompras.SResumenAlbaranesEnBorrador',
     'src/Lib/inLibMsgCompras.pas',
-    @inLibMsgCompras.SResumenFacturacionAlbaranesCompra);
+    @inLibMsgCompras.SResumenAlbaranesEnBorrador);
   ARegistrar('inLibMsgCompras.SBorradorResultadoAlbaranesCompra',
     'src/Lib/inLibMsgCompras.pas',
     @inLibMsgCompras.SBorradorResultadoAlbaranesCompra);
@@ -17708,6 +17719,12 @@ begin
     'src/Lib/inLibMsgArticulos.pas',
     @inLibMsgArticulos.
       SErrorStockInsuficienteLinea);
+  ARegistrar('inLibMsgArticulos.SDetalleStockAmpliacionUnidad',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SDetalleStockAmpliacionUnidad);
+  ARegistrar('inLibMsgArticulos.SDetalleStockAmpliacionLinea',
+    'src/Lib/inLibMsgArticulos.pas',
+    @inLibMsgArticulos.SDetalleStockAmpliacionLinea);
   ARegistrar('inLibMsgArticulos.SPreguntaIncorporarSinStockAlbaran',
     'src/Lib/inLibMsgArticulos.pas',
     @inLibMsgArticulos.SPreguntaIncorporarSinStockAlbaran);
@@ -20632,6 +20649,8 @@ begin
     'src/Lib/inLibMsgCaja.pas',
     @inLibMsgCaja.
       SErrorImporteCreditoCajaNoPendiente);
+  ARegistrar('inLibMsgCaja.SErrorEtiquetaEnCobro',
+    'src/Lib/inLibMsgCaja.pas', @inLibMsgCaja.SErrorEtiquetaEnCobro);
   ARegistrar('inLibMsgCaja.SErrorExcesoPagoSinCambio',
     'src/Lib/inLibMsgCaja.pas', @inLibMsgCaja.SErrorExcesoPagoSinCambio);
   ARegistrar('inLibMsgCaja.SErrorEntregaSuperaTotalCreditoCaja',
@@ -32405,6 +32424,10 @@ begin
     'src/Lib/inLibMsgComun.pas', @inLibMsgComun.SAvisoSerieOcupada);
   ARegistrar('inLibMsgComun.SAvisoDatosOcupados',
     'src/Lib/inLibMsgComun.pas', @inLibMsgComun.SAvisoDatosOcupados);
+  ARegistrar('inLibMsgComun.SAvisoReabrirDocumento',
+    'src/Lib/inLibMsgComun.pas', @inLibMsgComun.SAvisoReabrirDocumento);
+  ARegistrar('inLibMsgComun.SAvisoRevisarLectura',
+    'src/Lib/inLibMsgComun.pas', @inLibMsgComun.SAvisoRevisarLectura);
   ARegistrar('inLibMsgComun.SAvisoDocumentoModificado',
     'src/Lib/inLibMsgComun.pas', @inLibMsgComun.SAvisoDocumentoModificado);
   ARegistrar('inLibMsgComun.SAvisoDocumentoEliminado',
@@ -41922,6 +41945,14 @@ begin
     'inLibMsgFacturas.SErrorAlbaranSinPendientesFacturacion',
     'src/Lib/inLibMsgFacturas.pas',
     @inLibMsgFacturas.SErrorAlbaranSinPendientesFacturacion);
+  ARegistrar(
+    'inLibMsgFacturas.SErrorAlbaranEnBorrador',
+    'src/Lib/inLibMsgFacturas.pas',
+    @inLibMsgFacturas.SErrorAlbaranEnBorrador);
+  ARegistrar(
+    'inLibMsgFacturas.SEstadoAlbaranEnBorrador',
+    'src/Lib/inLibMsgFacturas.pas',
+    @inLibMsgFacturas.SEstadoAlbaranEnBorrador);
   ARegistrar(
     'inLibMsgFacturas.SErrorSerieSimplificadaAlbaran',
     'src/Lib/inLibMsgFacturas.pas',

@@ -276,9 +276,7 @@ var
 begin
   if FContexto.Cabecera.State = dsInsert then
   begin
-    SerieAnterior := FContexto.Cabecera.DataSet.
-      FieldByName(fseriefac).AsString;
-    FContexto.DataModule.CrearTablaSeries(
+    SerieAnterior := FContexto.DataModule.CrearTablaSeries(
       FContexto.Cabecera.DataSet.FindField(fcodemp).AsString,
       FContexto.Cabecera.DataSet.FindField(fcodcli).AsString,
       FContexto.Cabecera.DataSet.FindField(ffechfac).AsDateTime);

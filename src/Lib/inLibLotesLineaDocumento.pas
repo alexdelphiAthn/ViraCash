@@ -457,7 +457,7 @@ begin
   // El aviso se presenta fuera del Post: un modal dentro de la validacion
   // de un editor puede volver a guardar la misma linea al cambiar el foco.
   if AMensaje <> '' then
-    raise EValidacionBBDD.Create(AMensaje);
+    raise EValidacionLoteDocumento.Create(AMensaje);
   Abort;
 end;
 
@@ -965,6 +965,16 @@ begin
     if RequiereLote(oModo) then
       ComprobarCatalogoEntrada(ALinea, ADocumento,
         NormalizarLote(TextoCampo(ALinea, FConfig.Campos.Lote)));
+    // Un lote tecleado en una compra sin trazabilidad no debe
+    // desaparecer en silencio al limpiar los campos que no aplican.
+    if ((ADocumento.TipoDocumento = 'AC') or
+        (ADocumento.TipoDocumento = 'FP')) and
+       FConfig.Activacion.AlgunModoActivo and (oModo = mtNinguna) and
+       (SentidoLinea(ALinea) = sllEntrada) and (sLote <> '') and
+       ((ALinea.State = dsInsert) or
+        (sLote <> NormalizarLote(VarToStr(
+          ALinea.FieldByName(FConfig.Campos.Lote).OldValue)))) then
+      Rechazar(TextoValidacionLineaLote(vllLoteSobrante, sArticulo, sLote));
     oValidacion := PrepararLoteLinea(ALinea, FConfig.Campos,
       FConfig.Activacion, rTrazabilidad);
     sLote := NormalizarLote(TextoCampo(ALinea, FConfig.Campos.Lote));

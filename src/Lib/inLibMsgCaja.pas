@@ -372,6 +372,9 @@ resourcestring
     'Operación denegada: Este cliente no tiene crédito permitido.';
   SErrorImporteCreditoCajaNoPendiente =
     'No hay importe pendiente para pasar a crédito.';
+  SErrorEtiquetaEnCobro =
+    'El importe parece un código de etiqueta. Revise el pago. Para ' +
+    'añadir un artículo, vuelva a la venta y léalo de nuevo.';
   SErrorExcesoPagoSinCambio =
     'Las formas de pago que no devuelven cambio superan el total en %m.' +
     sLineBreak + 'Reduzca su importe: el exceso no se devuelve ni se ' +

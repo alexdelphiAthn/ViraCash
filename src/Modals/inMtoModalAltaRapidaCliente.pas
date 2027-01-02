@@ -72,7 +72,8 @@ type
 implementation
 
 uses
-  System.SysUtils, System.Variants, inLibClientesAltaRapida,
+  System.SysUtils, System.Variants, System.UITypes, Vcl.Dialogs,
+  inLibClientesAltaRapida,
   inLibDocumentoFiscal, inLibVerificacionNifRoi,
   inLibMsgVentas, inLibMsgComun, inLibMensajesVcl,
   inLibMsgVerificacionNif, inMtoVerificacionNifVcl;
@@ -204,7 +205,7 @@ end;
 procedure TfrmModalAltaRapidaCliente.btnGuardarClick(Sender: TObject);
 var
   oDatos: TDatosAltaRapidaCliente;
-  sError: string;
+  sError, Aviso: string;
 begin
   oDatos := LeerDatos;
   sError := ErrorDatosAltaRapidaCliente(oDatos);
@@ -212,12 +213,19 @@ begin
     ShowMessage_fza(sError)
   else if PuedeAltaRapidaCliente(Permisos) then
   begin
-    FResultado.Codigo := FServicio.CrearCliente(oDatos,
-      IdentidadSesion.Usuario,
-      TarifaPropiaClienteNuevo(ParametrosApp, ParametrosCaja.TarifaDefecto));
-    FResultado.RazonSocial := oDatos.RazonSocial;
-    FResultado.Aceptado := True;
-    ModalResult := mrOk;
+    Aviso := FServicio.AvisoNifRepetido(oDatos.Nif);
+    if (Aviso <> '') and (MessageDlg_fza(Aviso, mtConfirmation,
+      [mbYes, mbNo], 0) <> mrYes) then
+      edtNif.SetFocus
+    else
+    begin
+      FResultado.Codigo := FServicio.CrearCliente(oDatos,
+        IdentidadSesion.Usuario,
+        TarifaPropiaClienteNuevo(ParametrosApp, ParametrosCaja.TarifaDefecto));
+      FResultado.RazonSocial := oDatos.RazonSocial;
+      FResultado.Aceptado := True;
+      ModalResult := mrOk;
+    end;
   end;
 end;
 

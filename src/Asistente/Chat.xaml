@@ -143,6 +143,8 @@
                          FontSize="15" FontWeight="SemiBold"/>
               <TextBlock x:Name="TextoGuia" TextWrapping="Wrap" Margin="0,3,0,0" FontSize="14"/>
               <TextBlock x:Name="NotaGuia" TextWrapping="Wrap" Margin="0,5,0,0" FontSize="12" Foreground="#345D52"/>
+              <Button x:Name="AccionGuia" HorizontalAlignment="Left" Visibility="Collapsed"
+                      Margin="0,7,0,0" Padding="12,5" FontSize="13" Background="#086449" Foreground="White"/>
               <DockPanel x:Name="NavegarGuia" Margin="0,9,0,0">
                 <Button x:Name="AvanzarGuia" DockPanel.Dock="Right" Padding="10,4" FontSize="12"
                         Content="Siguiente" Background="#086449" Foreground="White"/>

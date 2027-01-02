@@ -2097,6 +2097,11 @@ begin
     begin
       Result := PuedeAccionMto(apmModificar);
     end;
+  Result.GuardarTipos :=
+    procedure
+    begin
+      btnGrabarClick(nil);
+    end;
   Result.GuardarOrden :=
     procedure
     begin

@@ -13,11 +13,11 @@
     Transparent = True
   end
   object edtRazonSocial: TcxTextEdit
-    Left = 160
+    Left = 190
     Top = 24
     Properties.MaxLength = 200
     TabOrder = 0
-    Width = 376
+    Width = 346
   end
   object lblNif: TcxLabel
     Left = 24
@@ -27,11 +27,11 @@
     Transparent = True
   end
   object edtNif: TcxTextEdit
-    Left = 160
+    Left = 190
     Top = 64
     Properties.MaxLength = 50
     TabOrder = 1
-    Width = 224
+    Width = 194
   end
   object btnValidarAeat: TcxButton
     Left = 392
@@ -51,11 +51,11 @@
     Transparent = True
   end
   object edtDireccion: TcxTextEdit
-    Left = 160
+    Left = 190
     Top = 104
     Properties.MaxLength = 200
     TabOrder = 3
-    Width = 376
+    Width = 346
   end
   object lblCodigoPostal: TcxLabel
     Left = 24
@@ -65,11 +65,11 @@
     Transparent = True
   end
   object edtCodigoPostal: TcxTextEdit
-    Left = 160
+    Left = 190
     Top = 144
     Properties.MaxLength = 15
     TabOrder = 4
-    Width = 376
+    Width = 346
   end
   object lblPoblacion: TcxLabel
     Left = 24
@@ -79,11 +79,11 @@
     Transparent = True
   end
   object edtPoblacion: TcxTextEdit
-    Left = 160
+    Left = 190
     Top = 184
     Properties.MaxLength = 200
     TabOrder = 5
-    Width = 376
+    Width = 346
   end
   object lblProvincia: TcxLabel
     Left = 24
@@ -93,11 +93,11 @@
     Transparent = True
   end
   object edtProvincia: TcxTextEdit
-    Left = 160
+    Left = 190
     Top = 224
     Properties.MaxLength = 200
     TabOrder = 6
-    Width = 376
+    Width = 346
   end
   object lblPais: TcxLabel
     Left = 24
@@ -107,11 +107,11 @@
     Transparent = True
   end
   object cbbPais: TcxComboBox
-    Left = 160
+    Left = 190
     Top = 264
     Properties.DropDownListStyle = lsFixedList
     TabOrder = 7
-    Width = 376
+    Width = 346
   end
   object lblTipoIdentificacion: TcxLabel
     Left = 24
@@ -121,7 +121,7 @@
     Transparent = True
   end
   object cbbTipoIdentificacion: TcxImageComboBox
-    Left = 160
+    Left = 190
     Top = 304
     Properties.Items = <
       item
@@ -153,7 +153,7 @@
         Value = '07'
       end>
     TabOrder = 18
-    Width = 376
+    Width = 346
   end
   object pnlBotones: TPanel
     Left = 0

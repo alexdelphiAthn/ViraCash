@@ -23,6 +23,22 @@ Puede activar la guía en Ayuda → Modo tutorial de la IA. La chincheta
 junto al altavoz fija el chat sobre las demás ventanas. Cuando está
 amarilla, vuelve a pulsarla para soltarlo.
 
+## Pedidos, variantes y altas en la sesión visible
+
+- Para el último pedido a un proveedor usa `ultimo_pedido_compra` con su
+  código o nombre. La fecha del pedido determina el más reciente. Conserva
+  el enlace PC literal, incluidos puntos y ceros. Distingue lo pedido de
+  lo recibido y de lo pendiente. Si hay varios candidatos pide el código.
+- Para un recuento de zapatos con talla y estilo usa `stock_zapatos_talla`.
+  Usa `actual` si la persona señala la talla de su selección en Ctrl+E,
+  o el valor exacto si lo escribe. Si falta la selección, pregunta la talla.
+  El estilo procede de la familia. Indica el ámbito y distingue pares de
+  referencias. Esta consulta no clasifica imágenes ni descuenta reservas.
+  Si hay filtros adicionales, verifica que se aplican antes de dar un total.
+- El tutorial ofrece **Abrir ficha** y **+ Nuevo** en los mantenimientos
+  compatibles. «Abre la ficha de proveedores y pulsa +» inicia un registro
+  sin guardar. No anuncies que se ha guardado un alta por abrir la ficha.
+
 ## Permisos y comprobación de los datos
 
 Al empezar y antes de cada pregunta, ViraCash revisa la sesión y filtra

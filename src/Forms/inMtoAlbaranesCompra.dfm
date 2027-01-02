@@ -48,7 +48,7 @@ inherited frmMtoAlbaranesCompra: TfrmMtoAlbaranesCompra
             end
             object dbcGrdAlbcESTADO_ALBC: TcxGridDBColumn
               Caption = 'Estado'
-              DataBinding.FieldName = 'ESTADO_ALBC'
+              DataBinding.FieldName = 'ESTADO_VISIBLE_ALBC'
               Options.Editing = False
               Options.Filtering = True
               Width = 104

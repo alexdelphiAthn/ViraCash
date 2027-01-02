@@ -317,6 +317,7 @@ type
     procedure BorrarGrupoColorPivotActual;
     procedure ConfirmarAbonoGrupoColor(ALineas: TDataSet;
       const AGrupo: TGrupoColorDevolucionCompra);
+    procedure RecargarAbonos;
     procedure ActualizarAbono;
     procedure OfrecerAbonos(const AAbonos: TArray<string>);
     procedure AbrirAbonoElegido(Sender: TObject);
@@ -368,6 +369,7 @@ type
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
   public
     dmmDevolucionesCompra: TdmDevolucionesCompra;
+    procedure PestanaActivada; override;
     function LineasCancelables: TDataSet; override;
     function CancelarEdicionConEscape: Boolean; override;
     function ContarHijosActivos: Integer; override;
@@ -609,8 +611,7 @@ begin
   dmmDevolucionesCompra.OnConfirmarStock :=
     function(Mensaje: string): Boolean
     begin
-      Result := MessageDlg_fza(Mensaje, mtWarning, [mbYes, mbNo],
-        0, mbNo) = mrYes;
+      Result := ConfirmarStockConLector_fza(Mensaje);
     end;
   dmmDevolucionesCompra.OnConfirmarAbono :=
     dmmDevolucionesCompra.OnConfirmarStock;
@@ -1558,8 +1559,7 @@ begin
         dmmDevolucionesCompra.ConfirmarAltaAbonada(nil);
       end;
     oContexto.ObtenerColor := ObtenerColorPivotLineaActual;
-    oContexto.CalcularTotales :=
-      dmmDevolucionesCompra.CalcularTotalesDevolucionCompra;
+    oContexto.AplicarStock := dmmDevolucionesCompra.AplicarStock;
     oContexto.RestaurarPivote := RestaurarPivoteHorizontalTrasOperacion;
     EjecutarPresentacionStockDevolucion(oContexto);
   end;
@@ -1704,6 +1704,7 @@ begin
   ValidarCabeceraParaLineas;
   DescartarAltaVaciaDocumento(tvLineasDevolucion,
     dmmDevolucionesCompra.unqryDevolucionesCompraLineas, 'DEVCLIN');
+  ConfirmarEdicionConStock(dmmDevolucionesCompra.unqryDevolucionesCompraLineas);
   // Aviso: lineas con articulo con variaciones y sin SKU asignado
   // (no mueven stock).
   sLineasSinSku := LineasSinSkuRequerido(
@@ -2387,7 +2388,7 @@ begin
           oLineas);
         oResultado := FAplicacionArticulo.Ejecutar(oEntrada);
         if oResultado.Mensaje <> '' then
-          MessageDlg_fza(oResultado.Mensaje, mtWarning, [mbOk], 0);
+          AvisarArticuloCompra(oResultado.Mensaje);
         if oResultado.Aplicado then
           PresentarResultadoArticuloDevolucion(oResultado, oLineas);
       finally
@@ -2496,9 +2497,34 @@ end;
 
 // FZ-ISSUE-925: borrador del abono de la devolucion y apertura del
 // borrador en Compras > Borradores.
+procedure TfrmMtoDevolucionesCompra.PestanaActivada;
+begin
+  inherited;
+  if Assigned(dmmDevolucionesCompra) and
+     PuedeRefrescarFicha(dmmDevolucionesCompra.unqryDevolucionesCompraLineas)
+     and not dmmDevolucionesCompra.unqryTablaG.UpdatesPending and
+     not dmmDevolucionesCompra.unqryDevolucionesCompraLineas.UpdatesPending then
+    RecargarAbonos;
+end;
+
+procedure TfrmMtoDevolucionesCompra.RecargarAbonos;
+var
+  Lineas: TDataSet;
+begin
+  // Crear o borrar un abono también cambia qué líneas están facturadas.
+  dmmDevolucionesCompra.unqryTablaG.RefreshRecord;
+  ActualizarAbono;
+  Lineas := dmmDevolucionesCompra.unqryDevolucionesCompraLineas;
+  if Lineas.State = dsBrowse then
+  begin
+    Lineas.Refresh;
+    if Assigned(FPivote) and FPivote.Activo then
+      FPivote.RecargarYRepublicar;
+  end;
+end;
+
 procedure TfrmMtoDevolucionesCompra.btnGenerarAbonoClick(Sender: TObject);
 var
-  oLineas: TDataSet;
   sSerie: string;
   sNumero: string;
 begin
@@ -2512,17 +2538,7 @@ begin
            TUniConnection(dmmDevolucionesCompra.unqryTablaG.Connection)),
          IdentidadSesion.Usuario, sSerie, sNumero) then
     begin
-      dmmDevolucionesCompra.unqryTablaG.RefreshRecord;
-      ActualizarAbono;
-      // El abono marca las líneas como facturadas en la base. Sin
-      // releerlas, el siguiente cambio parecería de otro puesto.
-      oLineas := dmmDevolucionesCompra.unqryDevolucionesCompraLineas;
-      if oLineas.Active and (oLineas.State = dsBrowse) then
-      begin
-        oLineas.Refresh;
-        if Assigned(FPivote) and FPivote.Activo then
-          FPivote.RecargarYRepublicar;
-      end;
+      RecargarAbonos;
       ShowMto(Self.Owner, 'FacturasCompra', sSerie + ',' + sNumero);
     end;
   end;
@@ -2604,9 +2620,10 @@ begin
       dsTablaG.DataSet.FieldByName('NUMERO_DEVC').AsString);
   if Length(Abonos) > 1 then
     OfrecerAbonos(Abonos)
+  else if Length(Abonos) = 1 then
+    ShowMto(Self.Owner, 'FacturasCompra', Abonos[0])
   else
-    ShowMtoDocumentoDataSet(Self.Owner, 'FacturasCompra', dsTablaG.DataSet,
-      'SERIE_FAC_DEVC', 'NUMERO_FAC_DEVC');
+    PestanaActivada;
 end;
 
 procedure TfrmMtoDevolucionesCompra.actIrProveedorExecute(Sender: TObject);

@@ -122,6 +122,9 @@ resourcestring
   SErrorMotivoCoincidenciasCliente =
     'Indique un motivo de entre 1 y 500 caracteres.';
   SCaptionPropiedadesArticuloDocumento = 'Propiedades del artículo';
+  SAyudaSerieCliente =
+    'Serie fija o plantilla de hasta 12 caracteres. Con calendario natural, ' +
+    'yyyy, yy, q, mm y dd usan la fecha del documento. Ejemplo: yyyy.AN1.';
   STituloMovimientosVentasFacturadas =
     'Movimientos de ventas facturadas por artículos y fechas';
   SCaptionOrigenVentasInforme = 'Origen de las ventas';

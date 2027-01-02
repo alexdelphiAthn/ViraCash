@@ -80,6 +80,8 @@ type
     procedure WMAvisoLineaRechazada(var Msg: TMessage);
       message WM_AVISO_LINEA_RECHAZADA;
   protected
+    procedure RecuperarFocoTrasGrabar; override;
+    procedure ConfirmarEdicionConStock(ALineas: TDataSet);
     procedure AvisarAltaCompraSinSeries;
     // FZ-ISSUE-430: lineas cuya edicion sin grabar se descarta con
     // «Cancelar» y con Esc. Nil: el documento no participa.
@@ -156,6 +158,30 @@ begin
   FEstrategiaDocumento := nil;
   AsignarVistaLineasDocumento(nil);
   inherited;
+end;
+
+// Al recorrer las líneas para comprobar cantidades y variantes se
+// publica la edición. Si se rechaza por stock, se cancela el guardado
+// y el lector queda preparado sobre la fila que se acaba de recuperar.
+procedure TfrmMtoDocumento.ConfirmarEdicionConStock(ALineas: TDataSet);
+begin
+  if Assigned(ALineas) and (ALineas.State = dsEdit) then
+  begin
+    try
+      ALineas.CheckBrowseMode;
+    except
+      on E: EStockNoConfirmado do
+      begin
+        RecuperarFocoTrasGrabar;
+        raise;
+      end;
+    end;
+  end;
+end;
+
+procedure TfrmMtoDocumento.RecuperarFocoTrasGrabar;
+begin
+  EnfocarArticuloDocumento(FVistaLineasDocumento);
 end;
 
 procedure TfrmMtoDocumento.AvisarAltaCompraSinSeries;

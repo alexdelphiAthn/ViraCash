@@ -18,6 +18,7 @@ unit UniDataAlbaranes;
 interface
 
 uses
+  inLibOpcionesDocumento,
   inLibRegistroPantallas,
   System.SysUtils, System.Classes, System.Generics.Collections,
   Data.DB, MemDS, DBAccess, Uni,
@@ -104,6 +105,7 @@ type
     // AOpciones: serie (vacia = la del albaran), numero (vacio =
     // contador), fecha y forma de pago (vacia = la del albaran) del
     // dialogo comun de creacion de documentos.
+    function AvisoFacturacion(ALineas: TList<string> = nil): string;
     function FormaPagoFacturaAlbaran(const ASerie, ANumero: string): string;
     function CrearFacturaDesdeAlbaran(out sNumeroFac, sSerieFac: string;
                                       aLineas: TList<string>;
@@ -130,6 +132,7 @@ type
     // Botón de la columna Lote: vuelve a elegir el de la línea actual.
     function ElegirLoteLinea: Boolean;
   private
+    FPropuestaSerie: TPropuestaSerieCliente;
     FCalculandoTotales: Boolean;
     FAplicandoDescuento: Boolean;
     // True mientras DesempaquetarAtributosLineas postea lineas: cambio
@@ -146,6 +149,7 @@ type
     FConsultandoDevolucion: Boolean;
     FPermisosDevolucion: IPermisosAplicacion;
     FLotesLineas: TLotesLineasDocumento;
+    procedure FechaSerieClienteCambiada(Sender: TField);
     procedure AbrirVentasAnteriores(Q: TUniQuery;
       AConsulta: TConsultaDevolucionAlbaran);
     function ElegirLoteDevolucion(AEnPost: Boolean): Boolean;
@@ -339,6 +343,15 @@ begin
             '   AND SERIE_ALB = :Old_SERIE_ALB';
 end;
 
+procedure PrepararLineasPendientesAlbaran(ALineas: TUniQuery);
+begin
+  ALineas.SQL.Text :=
+    'SELECT LINEA_ALBLIN FROM fza_albaranes_lineas ' +
+    ' WHERE NUMERO_ALB_ALBLIN = :pNUM AND SERIE_ALB_ALBLIN = :pSER ' +
+    '   AND IFNULL(ESFACTURADA_ALBLIN, ''N'') <> ''S'' ' +
+    ' ORDER BY LINEA_ALBLIN';
+end;
+
 procedure PrepararConsultasFacturacionAlbaranes(
   AConexion: TUniConnection;
   AClientes, ALineas: TUniQuery);
@@ -348,11 +361,7 @@ begin
   AClientes.SQL.Text :=
     'SELECT CODIGO_CLI_ALB, CODIGO_EMP_ALB FROM fza_albaranes ' +
     ' WHERE NUMERO_ALB = :pNUM AND SERIE_ALB = :pSER';
-  ALineas.SQL.Text :=
-    'SELECT LINEA_ALBLIN FROM fza_albaranes_lineas ' +
-    ' WHERE NUMERO_ALB_ALBLIN = :pNUM AND SERIE_ALB_ALBLIN = :pSER ' +
-    '   AND IFNULL(ESFACTURADA_ALBLIN, ''N'') <> ''S'' ' +
-    ' ORDER BY LINEA_ALBLIN';
+  PrepararLineasPendientesAlbaran(ALineas);
 end;
 
 function DescomponerReferenciaAlbaran(
@@ -426,6 +435,9 @@ begin
 end;
 
 procedure TdmAlbaranes.DataModuleCreate(Sender: TObject);
+const
+  SQL_CABECERA =
+    'SELECT V.*, ' + SQL_ESTADO_VISIBLE_ALB + 'FROM vi_albaranes V ';
 begin
   inherited;
   ConfigurarCabeceraDocumento('fza_albaranes', 'SERIE_ALB;NUMERO_ALB', True);
@@ -448,9 +460,9 @@ begin
   // albaran nuevo desde el form. Se escriben contra la tabla real.
   unqryTablaG.SQLInsert.Text             := SqlInsertAlbaran;
   unqryTablaG.SQLUpdate.Text             := SqlUpdateAlbaran;
-  unqryTablaG.SQLRefresh.Text            :=
-    'SELECT V.* ' +
-    '  FROM vi_albaranes V ' +
+  unqryTablaG.SQL.Text := SQL_CABECERA +
+    'ORDER BY V.INSTANTE_MOVIMIENTO_ALB DESC, V.NUMERO_ALB DESC';
+  unqryTablaG.SQLRefresh.Text := SQL_CABECERA +
     ' WHERE V.NUMERO_ALB = :NUMERO_ALB ' +
     '   AND V.SERIE_ALB = :SERIE_ALB';
   unqryAlbaranesLineas.Connection        := ConexionPrincipal;
@@ -559,6 +571,17 @@ begin
       'CODIGO_EMP_ALB', 'CODIGO_ALM_ALB');
 end;
 
+procedure TdmAlbaranes.FechaSerieClienteCambiada(Sender: TField);
+begin
+  if (unqryTablaG.State = dsInsert) and
+     not FPropuestaSerie.CambiaCliente(
+       unqryTablaG.FieldByName('CODIGO_CLI_ALB').AsString) then
+    ProponerSerieClienteVenta(ConexionEscritura, unqryTablaG,
+      unqryTablaG.FieldByName('CODIGO_CLI_ALB').AsString,
+      CrearConfiguracionDocumento(tdAlbaran, sdVenta).TipoContador,
+      'ALB', FPropuestaSerie);
+end;
+
 procedure TdmAlbaranes.unqryTablaGAfterInsert(DataSet: TDataSet);
 var
   sSerie, sAlmacenAlta: string;
@@ -572,6 +595,9 @@ var
   end;
 begin
   inherited;
+  FPropuestaSerie := Default(TPropuestaSerieCliente);
+  if not Assigned(FieldByName('FECHA_ALB').OnChange) then
+    FieldByName('FECHA_ALB').OnChange := FechaSerieClienteCambiada;
   FieldByName('NUMERO_ALB').AsString := '0';
     // Serie por defecto: buscar en fza_empresas_series para TIPO_DOC='AV'
     // (mismo criterio que compras); fallback historico 'A1'
@@ -589,6 +615,13 @@ begin
       Trunc(FieldByName('INSTANTE_MOVIMIENTO_ALB').AsDateTime);
     if FindField('ESTADO_ALB') <> nil then
       FieldByName('ESTADO_ALB').AsString := 'ABIERTO';
+    // Antes del primer INSERT no se ha evaluado aún el CASE de la consulta.
+    FieldByName('ESTADO_VISIBLE_ALB').ReadOnly := False;
+    try
+      FieldByName('ESTADO_VISIBLE_ALB').AsString := 'ABIERTO';
+    finally
+      FieldByName('ESTADO_VISIBLE_ALB').ReadOnly := True;
+    end;
     if FindField('ESCONSOLIDADO_ALB') <> nil then
       FieldByName('ESCONSOLIDADO_ALB').AsString := 'N';
     if Trim(UbicacionSesion.Empresa) <> '' then
@@ -1818,7 +1851,7 @@ begin
           procedure
           begin
             OnComprobarStockLinea(sSku, sAlmacen, sLote,
-              rIncremento, rDisponible);
+              oCantidad.AsFloat, rIncremento, rDisponible);
           end) then
           ExigirDocumentoOrdenEditable(ConexionEscritura,
             DataSet.FieldByName('SERIE_ALB_ALBLIN').AsString,
@@ -2261,6 +2294,10 @@ begin
   if (unqryTablaG.State <> dsEdit) and
      (unqryTablaG.State <> dsInsert) then
     unqryTablaG.Edit;
+  ProponerSerieClienteVenta(ConexionEscritura, unqryTablaG,
+    DataSet.FieldByName('CODIGO_CLI_CLI').AsString,
+    CrearConfiguracionDocumento(tdAlbaran, sdVenta).TipoContador,
+    'ALB', FPropuestaSerie);
     FindField('CODIGO_CLI_ALB').AsString          :=
       DataSet.FindField('CODIGO_CLI_CLI').AsString;
     FindField('RAZON_SOCIAL_CLIENTE_ALB').AsString:=
@@ -2454,6 +2491,13 @@ begin
   unstrdprcCrearFacturaFin.ExecProc;
 end;
 
+function TdmAlbaranes.AvisoFacturacion(ALineas: TList<string>): string;
+begin
+  Result := AvisoFacturacionAlbaran(ConexionEscritura,
+    unqryTablaG.FieldByName('SERIE_ALB').AsString,
+    unqryTablaG.FieldByName('NUMERO_ALB').AsString, ALineas);
+end;
+
 function TdmAlbaranes.FormaPagoFacturaAlbaran(
   const ASerie, ANumero: string): string;
 var
@@ -2487,7 +2531,7 @@ function TdmAlbaranes.CrearFacturaDesdeAlbaran(out sNumeroFac,
 var
   i: Integer;
   sNumeroAlb, sSerieAlb, sLinea: string;
-  ds: TDataSet;
+  Pendientes: TUniQuery;
   bUsarTodas: Boolean;
   bTransPropia: Boolean;
 begin
@@ -2513,24 +2557,21 @@ begin
   // 2) Líneas: las indicadas, o todas las pendientes si no se pasa lista.
   if bUsarTodas then
   begin
-    ds := unqryAlbaranesLineas;
-    ds.DisableControls;
+    // Un borrador eliminado en otra pestaña libera sus líneas en la BD.
+    // Consultarlas tras el bloqueo, como en la facturación por lotes.
+    Pendientes := TUniQuery.Create(nil);
     try
-      ds.First;
-      while not ds.Eof do
+      Pendientes.Connection := ConexionEscritura;
+      PrepararLineasPendientesAlbaran(Pendientes);
+      AbrirLineasPendientesAlbaran(Pendientes, sNumeroAlb, sSerieAlb);
+      while not Pendientes.Eof do
       begin
-        if (ds.FindField('ESFACTURADA_ALBLIN') = nil) or
-           (ds.FieldByName('ESFACTURADA_ALBLIN').AsString <> 'S') then
-          EjecutarCrearFacturaLinea(
-            sNumeroFac,
-            sSerieFac,
-            sNumeroAlb,
-            sSerieAlb,
-            ds.FieldByName('LINEA_ALBLIN').AsString);
-        ds.Next;
+        EjecutarCrearFacturaLinea(sNumeroFac, sSerieFac, sNumeroAlb,
+          sSerieAlb, Pendientes.FieldByName('LINEA_ALBLIN').AsString);
+        Pendientes.Next;
       end;
     finally
-      ds.EnableControls;
+      Pendientes.Free;
     end;
   end
   else

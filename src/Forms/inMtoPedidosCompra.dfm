@@ -1428,7 +1428,7 @@
                   end
                   object colAlbcPedcESTADO: TcxGridDBColumn
                     Caption = 'Estado'
-                    DataBinding.FieldName = 'ESTADO_ALBC'
+                    DataBinding.FieldName = 'ESTADO_VISIBLE_ALBC'
                     Width = 100
                   end
                   object colAlbcPedcREFPRV: TcxGridDBColumn

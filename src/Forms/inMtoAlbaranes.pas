@@ -1778,6 +1778,7 @@ begin
   end;
   // Aviso: lineas con articulo y cantidad 0 (FZ-ISSUE-206). Solo en
   // Desglose y SKU: en tallas una celda vacia es una cantidad 0 normal.
+  ConfirmarEdicionConStock(Linea);
   sLineasCero := '';
   if FModoEntradaSel in [mcsAuto, mcsSku] then
     sLineasCero := LineasConCantidadCero(
@@ -2164,7 +2165,7 @@ end;
 procedure TfrmMtoAlbaranes.btnFacturarSeleccionadasClick(Sender: TObject);
 var
   ds: TDataSet;
-  lst: TList<string>;
+  lst, Facturadas: TList<string>;
   sNumFac, sSerFac, sLinea, sFacturada: string;
   i, iLineaCol, iFactCol: Integer;
   rec: TcxCustomGridRecord;
@@ -2190,14 +2191,17 @@ begin
   if bContinuar then
   begin
     lst := TList<string>.Create;
+    Facturadas := nil;
     try
-    iLineaCol := -1;
-    iFactCol  := -1;
-    if tvLineasAlbaran.GetColumnByFieldName('LINEA_ALBLIN') <> nil then
-      iLineaCol := tvLineasAlbaran.GetColumnByFieldName('LINEA_ALBLIN').Index;
-    if tvLineasAlbaran.GetColumnByFieldName('ESFACTURADA_ALBLIN') <> nil then
-      iFactCol :=
-        tvLineasAlbaran.GetColumnByFieldName('ESFACTURADA_ALBLIN').Index;
+      Facturadas := TList<string>.Create;
+      iLineaCol := -1;
+      iFactCol  := -1;
+      if tvLineasAlbaran.GetColumnByFieldName('LINEA_ALBLIN') <> nil then
+        iLineaCol :=
+          tvLineasAlbaran.GetColumnByFieldName('LINEA_ALBLIN').Index;
+      if tvLineasAlbaran.GetColumnByFieldName('ESFACTURADA_ALBLIN') <> nil then
+        iFactCol :=
+          tvLineasAlbaran.GetColumnByFieldName('ESFACTURADA_ALBLIN').Index;
       if iLineaCol >= 0 then
       begin
         for i := 0 to tvLineasAlbaran.Controller.SelectedRowCount - 1 do
@@ -2209,11 +2213,13 @@ begin
           else
             sFacturada := 'N';
           if (sLinea <> '') and (sFacturada <> 'S') then
-            lst.Add(sLinea);
+            lst.Add(sLinea)
+          else if sLinea <> '' then
+            Facturadas.Add(sLinea);
         end;
       end;
       if lst.Count = 0 then
-        ShowMessage_fza(SAvisoLineasAlbaranConBorrador)
+        ShowMessage_fza(dmmAlbaranes.AvisoFacturacion(Facturadas))
       else if (MessageDlg_fza(Format(
         SPreguntaGenerarBorradorLineasAlbaran, [lst.Count]),
         mtConfirmation, [mbYes, mbNo], 0) = mrYes) and
@@ -2231,6 +2237,7 @@ begin
           ShowMessage_fza(SErrorCrearBorradorFactura);
       end;
     finally
+      Facturadas.Free;
       FreeAndNil(lst);
     end;
   end;
@@ -2249,8 +2256,9 @@ begin
      (dmmAlbaranes.unqryAlbaranesLineas.RecordCount = 0) then
     ShowMessage_fza(SErrorAlbaranVentaSinLineas)
   else if SameText(dmmAlbaranes.unqryTablaG.FieldByName(
-    'ESTADO_ALB').AsString, 'FACTURADO') or
-    SameText(dmmAlbaranes.unqryTablaG.FieldByName(
+    'ESTADO_ALB').AsString, 'FACTURADO') then
+    ShowMessage_fza(dmmAlbaranes.AvisoFacturacion)
+  else if SameText(dmmAlbaranes.unqryTablaG.FieldByName(
     'ESTADO_ALB').AsString, 'CANCELADO') then
     ShowMessage_fza(SErrorAlbaranSinPendientesFacturacion)
   else if (MessageDlg_fza(SPreguntaGenerarBorradorTodoAlbaran,
@@ -2363,8 +2371,17 @@ end;
 procedure TfrmMtoAlbaranes.PestanaActivada;
 begin
   inherited;
-  if Assigned(dmmAlbaranes) and dmmAlbaranes.unqryFacturas.Active then
-    dmmAlbaranes.unqryFacturas.Refresh;
+  if Assigned(dmmAlbaranes) and
+     PuedeRefrescarFicha(dmmAlbaranes.unqryAlbaranesLineas) and
+     not dmmAlbaranes.unqryTablaG.UpdatesPending and
+     not dmmAlbaranes.unqryAlbaranesLineas.UpdatesPending then
+  begin
+    dmmAlbaranes.unqryTablaG.RefreshRecord;
+    if dmmAlbaranes.unqryAlbaranesLineas.Active then
+      dmmAlbaranes.unqryAlbaranesLineas.Refresh;
+    if dmmAlbaranes.unqryFacturas.Active then
+      dmmAlbaranes.unqryFacturas.Refresh;
+  end;
 end;
 
 procedure TfrmMtoAlbaranes.DescuentosDocumentoCambiados(Sender: TObject);

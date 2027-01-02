@@ -46,7 +46,7 @@ type
   // almacén hay ADisponible (< AIncremento). El formulario puede pedir
   // confirmación y señalar el rechazo con EStockNoConfirmado.
   TComprobacionStockLineaEvent = procedure(const ASku, AAlmacen, ALote: string;
-    AIncremento, ADisponible: Double) of object;
+    ACantidad, AIncremento, ADisponible: Double) of object;
 
   TdmBase = class(
     TDataModule,
@@ -87,6 +87,7 @@ type
     FOnComprobarStockLinea: TComprobacionStockLineaEvent;
     FOnConfirmarMensaje: TConfirmarMensajeDatosEvent;
     FConfirmandoBorrado: Boolean;
+    FConfirmandoContador: Boolean;
     FConfirmandoPrecio: Boolean;
     FConfirmandoStockLote: Boolean;
     FBorradoConfirmado: Boolean;
@@ -140,6 +141,9 @@ type
     // DataSource de la cabecera (dsTablaG del Mto), empujado por el
     // form via AsignarMaestroCabecera.
     FMaestroCabecera: TDataSource;
+    procedure RevertirEscrituraDocumento(ADatos: TDataSet;
+      AError: Exception);
+    procedure ReconectarDocumento(const AClave: TArray<Variant>);
     function ExisteFila(const ASQL: string;
       const AValores: array of Variant): Boolean;
     procedure DoCreate; reintroduce; virtual;
@@ -278,6 +282,7 @@ type
     property OnConfirmarMensaje: TConfirmarMensajeDatosEvent
       read FOnConfirmarMensaje write FOnConfirmarMensaje;
     property ConfirmandoBorrado: Boolean read FConfirmandoBorrado;
+    property ConfirmandoContador: Boolean read FConfirmandoContador;
     property ConfirmandoPrecio: Boolean read FConfirmandoPrecio;
     property ConfirmandoStockLote: Boolean read FConfirmandoStockLote;
     // La pantalla ya ha preguntado si se borra el registro.
@@ -1142,7 +1147,14 @@ begin
     IdentidadSesion.EsAdministrador,
     function(AMensaje: string): Boolean
     begin
-      Result := SolicitarConfirmacion(AMensaje);
+      // FZ-ISSUE-3100. Distinguir la autorización del contador en la
+      // vista sin depender del idioma ni del texto de la pregunta.
+      FConfirmandoContador := True;
+      try
+        Result := SolicitarConfirmacion(AMensaje);
+      finally
+        FConfirmandoContador := False;
+      end;
     end, RegistroLog);
 end;
 
@@ -1466,14 +1478,101 @@ begin
     if Registro.ReleerTrasGrabar and (ADatos.State = dsBrowse) then
       unqryTablaG.RefreshRecord;
     if TransaccionPropia then
-    begin
       Conexion.Commit;
-      DespuesConfirmarGuardadoDocumento(ADatos);
+  except
+    on E: Exception do
+    begin
+      if TransaccionPropia then
+        RevertirEscrituraDocumento(ADatos, E);
+      raise;
+    end;
+  end;
+  if TransaccionPropia then
+    DespuesConfirmarGuardadoDocumento(ADatos);
+end;
+
+// La conexión es la del mantenimiento. No repetir el Post ni avanzar a
+// otro documento si al volver a abrir la lista ya no figura la misma clave.
+procedure TdmBase.ReconectarDocumento(const AClave: TArray<Variant>);
+var
+  Conexion: TUniConnection;
+  Valor: Variant;
+begin
+  Conexion := unqryTablaG.Connection;
+  if Length(AClave) = 0 then
+    raise EDocumentoEliminadoBBDD.Create(SAvisoDocumentoEliminado);
+  if Length(AClave) = 1 then
+    Valor := AClave[0]
+  else
+    Valor := VarArrayOf(AClave);
+  Conexion.Disconnect;
+  Conexion.Connect;
+  unqryTablaG.DisableControls;
+  try
+    unqryTablaG.Open;
+    if not unqryTablaG.Locate(string.Join(';', FCabeceraDocumento.Claves),
+       Valor, []) then
+      raise EDocumentoEliminadoBBDD.Create(SAvisoDocumentoEliminado);
+  finally
+    unqryTablaG.EnableControls;
+  end;
+  // En DisconnectedMode, Disconnect puede mantener abiertos los
+  // cursores con la línea revertida. Open por sí solo no los sustituye.
+  RefrescarTablaPrincipal;
+  AbrirDetalles;
+  ReactivarControlesTrasAbrir;
+end;
+
+procedure TdmBase.RevertirEscrituraDocumento(ADatos: TDataSet;
+  AError: Exception);
+var
+  Clave: TArray<Variant>;
+  Conexion: TUniConnection;
+begin
+  Conexion := unqryTablaG.Connection;
+  try
+    if ADatos <> unqryTablaG then
+      Clave := ClaveDocumentoActual;
+    if Conexion.InTransaction then
+    try
+      Conexion.Rollback;
+    except
+      on E: EConexionPerdidaBBDD do
+      begin
+        if not (AError is EConexionPerdidaBBDD) then
+          raise;
+        if Assigned(FRegistroLog) then
+          FRegistroLog.RegistrarError(E.Message);
+      end;
+    end;
+    // FZ-ISSUE-3114. En AfterPost la línea ya está en el cursor local.
+    // Releer también los totales y movimientos de la misma transacción.
+    if ADatos <> unqryTablaG then
+    begin
+      FClaveDocumentoDesactualizado := Clave;
+      if unqryTablaG.State = dsEdit then
+        unqryTablaG.Cancel;
+      // FZ-ISSUE-3118. La sesión cortada ya no sirve para refrescar.
+      if AError is EConexionPerdidaBBDD then
+        ReconectarDocumento(Clave)
+      else
+        RefrescarTablaPrincipal;
+      if not EsDocumentoActual(Clave) or not ADatos.Active then
+        raise EDocumentoEliminadoBBDD.Create(SAvisoDocumentoEliminado);
+      FClaveDocumentoDesactualizado := nil;
     end;
   except
-    if TransaccionPropia and Conexion.InTransaction then
-      Conexion.Rollback;
-    raise;
+    // Si persiste el corte no mostrar una línea sin verificar.
+    on E: Exception do
+    begin
+      if ADatos <> unqryTablaG then
+      begin
+        ADatos.Close;
+        unqryTablaG.Close;
+      end;
+      if Assigned(FRegistroLog) then
+        FRegistroLog.RegistrarError(E.Message);
+    end;
   end;
 end;
 

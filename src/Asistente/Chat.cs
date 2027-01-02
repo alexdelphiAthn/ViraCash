@@ -417,6 +417,7 @@ namespace ViraCash.Asistente
             Elemento<TextBlock>("Ejemplo").Visibility = vacio ? Visibility.Visible : Visibility.Hidden;
             bool habilitado = listo && !cliente.Pausado && !cliente.Detenido;
             Elemento<Button>("Autorizar").IsEnabled = habilitado;
+            Elemento<Button>("AccionGuia").IsEnabled = habilitado && !ocupado && responder == null;
             Elemento<Button>("Enviar").IsEnabled = habilitado && !ocupado && !vacio;
             Elemento<Button>("Limpiar").IsEnabled = !ocupado && !falloPuesto;
             entrada.IsEnabled = !falloPuesto;

@@ -4,7 +4,8 @@ interface
 
 uses
   System.Classes, System.SysUtils, Data.DB, Uni,
-  inLibValoresAutomaticosPersistenciaIntf, inLibLogIntf;
+  inLibValoresAutomaticosPersistenciaIntf, inLibLogIntf,
+  inLibOpcionesDocumento;
 
 type
   TRepositorioValoresAutomaticosUniDAC = class(
@@ -28,13 +29,17 @@ type
       TArray<TValorPorDefectoPersistido>;
   end;
 
+function SerieClienteDisponible(AConexion: TUniConnection;
+  const ACodigo, AEmpresa, ATipo, ASubtipo: string;
+  AFecha: TDateTime): string;
+procedure ProponerSerieClienteVenta(AConexion: TUniConnection;
+  ACabecera: TDataSet; const ACodigo, ATipo, ASufijo: string;
+  var APropuesta: TPropuestaSerieCliente);
 function ObtenerSeriePropiaAlmacen(AConexion: TUniConnection;
   const AEmpresa, ATipoDocumento, AAlmacen: string): string;
 function ObtenerSerieDefecto(AConexion: TUniConnection;
   const AEmpresa, ATipoDocumento: string;
   const AAlmacen: string = ''): string;
-function ObtenerSerieDefectoConContador(AConexion: TUniConnection;
-  const AEmpresa, ATipoDocumento, AAlmacen: string): string;
 procedure CargarSeriesEmpresa(AConexion: TUniConnection;
   const AEmpresa, ATipoDocumento: string;
   AElementos: TStrings);
@@ -54,9 +59,9 @@ procedure EjecutarContadorDocumentoUniDAC(AProcedimiento: TUniStoredProc;
 
 implementation
 
-uses System.DateUtils,
+uses System.DateUtils, inLibSerieTokenizada,
   inLibMsgComun,
-  UniDataOpcionesDocumentoRepositorio, inLibOpcionesDocumento,
+  UniDataOpcionesDocumentoRepositorio, UniDataFacturasRepositorio,
   inLibOpcionesDocumentoIntf, inLibErroresBBDD,
   System.Generics.Collections, inLibDocumento, inLibDocumentoIntf,
   inLibValoresAutomaticos, inLibMsgVentas;
@@ -443,35 +448,6 @@ begin
   end;
 end;
 
-function ObtenerSerieDefectoConContador(AConexion: TUniConnection;
-  const AEmpresa, ATipoDocumento, AAlmacen: string): string;
-var
-  Consulta: TUniQuery;
-  SeriePreferida: string;
-begin
-  Result := '';
-  SeriePreferida := ObtenerSerieDefecto(AConexion, AEmpresa,
-    ATipoDocumento, AAlmacen);
-  Consulta := TUniQuery.Create(nil);
-  try
-    Consulta.Connection := AConexion;
-    Consulta.SQL.Text :=
-      'SELECT SERIE_CON FROM fza_contadores ' +
-      ' WHERE TIPO_DOC_CON = :TIPO AND EMPRESA_CON = :EMPRESA ' +
-      '   AND ESACTIVO_CON = ''S'' AND TRIM(SERIE_CON) <> '''' ' +
-      ' ORDER BY (SERIE_CON = ''-''), (SERIE_CON = :PREFERIDA) DESC, ' +
-      '   (DEFAULT_CON = ''S'') DESC, SERIE_CON LIMIT 1';
-    Consulta.ParamByName('TIPO').AsString := ATipoDocumento;
-    Consulta.ParamByName('EMPRESA').AsString := AEmpresa;
-    Consulta.ParamByName('PREFERIDA').AsString := SeriePreferida;
-    Consulta.Open;
-    if not Consulta.IsEmpty then
-      Result := Consulta.Fields[0].AsString;
-  finally
-    Consulta.Free;
-  end;
-end;
-
 procedure TRepositorioValoresAutomaticosUniDAC.CargarSeriesEmpresa(
   const AEmpresa, ATipoDocumento: string; AElementos: TStrings);
 var
@@ -643,6 +619,117 @@ begin
     Result := oElementos.ToArray;
   finally
     FreeAndNil(oElementos);
+  end;
+end;
+
+// Las plantillas se resuelven antes de consultar contadores. El texto
+// con tokens nunca se envía al numerador ni al selector de la factura.
+function PreferenciaSerieCliente(Q: TUniQuery;
+  const ACodigo, AEmpresa: string; AFecha: TDateTime;
+  out APlantilla: Boolean): string;
+begin
+  Result := '';
+  APlantilla := False;
+  Q.SQL.Text :=
+    'SELECT C.SERIE_CON_CLI, E.ESTOKENS_CALENDARIO_NATURAL_EMP ' +
+    'FROM vi_clientes C JOIN fza_empresas E ON E.CODIGO_EMP_EMP = :EMP ' +
+    'WHERE C.CODIGO_CLI_CLI = :CLI AND C.SERIE_CON_CLI IS NOT NULL';
+  Q.ParamByName('CLI').AsString := ACodigo;
+  Q.ParamByName('EMP').AsString := AEmpresa;
+  Q.Open;
+  if not Q.IsEmpty then
+  begin
+    Result := Trim(Q.Fields[0].AsString);
+    APlantilla := EsSerieTokenizadaValida(Result);
+    if APlantilla then
+    begin
+      if SameText(Q.Fields[1].AsString, 'S') then
+        Result := ResolverSerieTokenizada(Result, AFecha)
+      else
+        Result := '';
+    end;
+  end;
+  Q.Close;
+end;
+
+// La vigencia y el subtipo configurados prevalecen sobre un contador.
+// Un patrón puede abrir un periodo nuevo. La autorización del contador
+// sigue en EjecutarContadorDocumentoUniDAC, al numerar y no al consultar.
+function AdmiteSerieCliente(Q: TUniQuery; const AEmpresa, ATipo,
+  ASubtipo, ASerie: string; AFecha: TDateTime; APlantilla: Boolean): Boolean;
+begin
+  Q.SQL.Text :=
+    'SELECT 1 WHERE NOT EXISTS (' + SQLSeriesEnOtraEmpresa(
+      ':SERIE', ':EMP', ':TIP', '''-''') + ') ' +
+    'AND (EXISTS (SELECT 1 FROM vi_empresas_series S ' +
+    '  WHERE S.CODIGO_EMP_EMPSER = :EMP AND S.TIPO_DOC_EMPSER = :TIP ' +
+    '  AND S.EMPSER = :SERIE ' +
+    '  AND COALESCE(S.SUBTIPO_EMPSER, '''') IN ('''', :SUB) ' +
+    '  AND (S.FECHA_DESDE_EMPSER IS NULL OR S.FECHA_DESDE_EMPSER <= :F) ' +
+    '  AND (S.FECHA_HASTA_EMPSER IS NULL OR S.FECHA_HASTA_EMPSER >= :F)) ' +
+    'OR (NOT EXISTS (SELECT 1 FROM vi_empresas_series S ' +
+    '  WHERE S.CODIGO_EMP_EMPSER = :EMP AND S.TIPO_DOC_EMPSER = :TIP ' +
+    '  AND S.EMPSER = :SERIE) ' +
+    'AND (:PATRON = 1 OR EXISTS (SELECT 1 FROM vi_contadores K ' +
+    '  WHERE K.EMPRESA_CON = :EMP AND K.TIPO_DOC_CON = :TIP ' +
+    '  AND K.SERIE_CON = :SERIE AND K.ESACTIVO_CON = ''S''))))';
+  Q.ParamByName('SERIE').AsString := ASerie;
+  Q.ParamByName('EMP').AsString := AEmpresa;
+  Q.ParamByName('TIP').AsString := ATipo;
+  Q.ParamByName('SUB').AsString := ASubtipo;
+  Q.ParamByName('F').AsDate := Trunc(AFecha);
+  Q.ParamByName('PATRON').AsInteger := Ord(APlantilla);
+  Q.Open;
+  Result := not Q.IsEmpty;
+end;
+
+function SerieClienteDisponible(AConexion: TUniConnection;
+  const ACodigo, AEmpresa, ATipo, ASubtipo: string;
+  AFecha: TDateTime): string;
+var
+  Q: TUniQuery;
+  Serie: string;
+  Plantilla: Boolean;
+begin
+  Result := '';
+  if (ACodigo <> '') and (ACodigo <> '0') and (AEmpresa <> '') and
+     (AFecha > 0) then
+  begin
+    Q := TUniQuery.Create(nil);
+    try
+      Q.Connection := AConexion;
+      Serie := PreferenciaSerieCliente(Q, ACodigo, AEmpresa, AFecha,
+        Plantilla);
+      if (Serie <> '') and (Serie <> '-') and
+         (Length(SeriesPedidoDelEjercicio([Serie], YearOf(AFecha))) > 0) and
+         AdmiteSerieCliente(Q, AEmpresa, ATipo, ASubtipo, Serie,
+           AFecha, Plantilla) then
+        Result := Serie;
+    finally
+      Q.Free;
+    end;
+  end;
+end;
+
+procedure ProponerSerieClienteVenta(AConexion: TUniConnection;
+  ACabecera: TDataSet; const ACodigo, ATipo, ASufijo: string;
+  var APropuesta: TPropuestaSerieCliente);
+var
+  Propia, Elegida: string;
+  Serie: TField;
+begin
+  if (ACabecera.State = dsInsert) and
+     (StrToIntDef(ACabecera.FieldByName('NUMERO_' + ASufijo).AsString,
+       0) = 0) then
+  begin
+    Propia := SerieClienteDisponible(AConexion, ACodigo,
+      ACabecera.FieldByName('CODIGO_EMP_' + ASufijo).AsString,
+      ATipo, 'NORMAL',
+      ACabecera.FieldByName('FECHA_' + ASufijo).AsDateTime);
+    Serie := ACabecera.FieldByName('SERIE_' + ASufijo);
+    Elegida := APropuesta.Seleccionar(ACodigo, Serie.AsString, Propia);
+    if Serie.AsString <> Elegida then
+      Serie.AsString := Elegida;
   end;
 end;
 

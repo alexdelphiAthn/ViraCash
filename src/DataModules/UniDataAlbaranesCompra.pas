@@ -171,7 +171,8 @@ type
     procedure ConfirmarEscrituraRecepcion(DataSet: TDataSet);
     procedure AnotarLineasGrabadas;
     procedure NotificarLineasConfirmadas;
-    procedure CancelarEscrituraRecepcion(DataSet: TDataSet);
+    procedure CancelarEscrituraRecepcion(DataSet: TDataSet;
+      AErrorLinea: Exception = nil);
     procedure ErrorEscrituraRecepcion(DataSet: TDataSet; E: EDatabaseError;
       var Action: TDataAction);
   protected
@@ -266,6 +267,7 @@ type
 implementation
 
 uses
+  UniDataFacturacionAlbaranesCompraRepositorio,
   System.StrUtils, inLibRedondeo, UniDataComprasAgricultores,
   inLibComprasDirectas,
   UniDataArticulosAtributosRepositorio,
@@ -317,7 +319,8 @@ end;
 procedure TdmAlbaranesCompra.ConfigurarSqlCabecera;
 const
   SQL_CABECERA =
-    'SELECT V.*, T.FECHA_RECOGIDA_ALBC, T.PAIS_ORIGEN_ALBC, ' +
+    'SELECT V.*, ' + SQL_ESTADO_VISIBLE_ALBC +
+    ', T.FECHA_RECOGIDA_ALBC, T.PAIS_ORIGEN_ALBC, ' +
     'T.LOTE_CAMPO_ALBC, T.LOTE_REPOSICION_ALBC AS LOTE_RESERVADO_RECOGIDA, ' +
     'COALESCE((SELECT SUM(L.CANTIDAD_ALBCLIN) ' +
     'FROM fza_albaranes_compra_lineas L ' +
@@ -1058,9 +1061,11 @@ var
 begin
   Serie := '';
   if (AEmpresa <> '') and (AEmpresa <> '0') then
-    Serie := ObtenerSerieDefectoConContador(ConexionEscritura, AEmpresa,
+    Serie := ObtenerSerieDefecto(ConexionEscritura, AEmpresa,
       CrearConfiguracionDocumento(tdAlbaran, sdCompra).TipoContador,
       AAlmacen);
+  if Serie = '-' then
+    Serie := '';
   FEmpresaSerieAlta := AEmpresa;
   unqryTablaG.FieldByName('SERIE_ALBC').AsString := Serie;
 end;
@@ -1888,8 +1893,11 @@ begin
     GuardarTotalesTrasCambiarLineas;
     ConfirmarEscrituraRecepcion(DataSet);
   except
-    CancelarEscrituraRecepcion(DataSet);
-    raise;
+    on E: Exception do
+    begin
+      CancelarEscrituraRecepcion(DataSet, E);
+      raise;
+    end;
   end;
   NotificarLineasConfirmadas;
 end;
@@ -2922,14 +2930,20 @@ begin
   end;
 end;
 
-procedure TdmAlbaranesCompra.CancelarEscrituraRecepcion(DataSet: TDataSet);
+procedure TdmAlbaranesCompra.CancelarEscrituraRecepcion(DataSet: TDataSet;
+  AErrorLinea: Exception);
 begin
   if FEscrituraRecepcion = DataSet then
   begin
     FEscrituraRecepcion := nil;
     FNivelEscrituraRecepcion := 0;
-    if FTransaccionEscrituraPropia and ConexionEscritura.InTransaction then
-      ConexionEscritura.Rollback;
+    if FTransaccionEscrituraPropia then
+    begin
+      if Assigned(AErrorLinea) then
+        RevertirEscrituraDocumento(DataSet, AErrorLinea)
+      else if ConexionEscritura.InTransaction then
+        ConexionEscritura.Rollback;
+    end;
   end;
 end;
 

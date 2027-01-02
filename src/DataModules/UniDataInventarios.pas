@@ -1828,7 +1828,7 @@ begin
     if (Lote = '') and
        (RequiereLote(ModoTrazabilidadEfectivo(sCodigoArticulo)) or
         HayPartidasInventariadas(Sku)) then
-      raise EValidacionBBDD.CreateFmt(SErrorLineaFaltaLote, [Sku]);
+      raise EValidacionLoteDocumento.CreateFmt(SErrorLineaFaltaLote, [Sku]);
     ValidarLoteInventario(Sku, Lote,
       DataSet.FieldByName('FECHA_CADUCIDAD_INVLIN'));
     ValidarOCrearSkuLinea(DataSet, sCodigoArticulo);
@@ -1924,7 +1924,8 @@ var
 begin
   OtraLinea := AConsulta.FieldByName('OTRA_LINEA').AsString;
   if OtraLinea <> '' then
-    raise EValidacionBBDD.CreateFmt(SErrorPartidaInventarioRepetida,
+    raise EValidacionLoteDocumento.CreateFmt(
+      SErrorPartidaInventarioRepetida,
       [ALote, ASku, OtraLinea]);
 end;
 
@@ -2845,7 +2846,7 @@ begin
         [Consulta.FieldByName('LOTE').AsString,
          Consulta.FieldByName('CODIGO_UNIDAD_INVLIN').AsString,
          Consulta.FieldByName('PRIMERA').AsString]);
-      raise EValidacionBBDD.CreateFmt(SErrorLineaNumeroLote,
+      raise EValidacionLoteDocumento.CreateFmt(SErrorLineaNumeroLote,
         [Consulta.FieldByName('ULTIMA').AsString, Mensaje]);
     end;
   finally
@@ -2912,7 +2913,7 @@ begin
         ErrorLote := Format(SErrorLineaFaltaLote, [Sku])
       else
         ErrorLote := Format(SErrorLoteLeidoInexistente, [Lote, Sku]);
-      raise EValidacionBBDD.CreateFmt(SErrorLineaNumeroLote,
+      raise EValidacionLoteDocumento.CreateFmt(SErrorLineaNumeroLote,
         [Consulta.FieldByName('LINEA_INVLIN').AsString, ErrorLote]);
     end;
   finally
@@ -3987,7 +3988,7 @@ begin
       Consulta.ParamByName('LOTE').AsString := Lote;
       Consulta.Open;
       if Consulta.IsEmpty then
-        raise EValidacionBBDD.CreateFmt(SErrorLoteLeidoInexistente,
+        raise EValidacionLoteDocumento.CreateFmt(SErrorLoteLeidoInexistente,
           [Lote, ASku]);
       ComprobarPartidaInventario(Consulta, ASku, Lote);
       // FZ-ISSUE-3049. El recuento conserva la fecha de la partida.
