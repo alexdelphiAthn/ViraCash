@@ -1,198 +1,197 @@
 ﻿unit inLibLectorScanner;
-{ Detector reutilizable de lector de codigo de barras a nivel de formulario.
-  Encapsula las dos formas de deteccion que estaban duplicadas en caja,
-  consulta de stock y traspasos, para poder incorporarlas a cualquier
-  mantenimiento nuevo sin volver a copiar el codigo:
-    1) Trama STX(#2) + codigo + ETX(#3): el lector envuelve el codigo. Las
-       teclas se consumen para no ensuciar el control con foco. Si el lector
-       remata la trama con CR, LF o CR/LF, se consumen esos controles si
-       llegan en la misma rafaga que ETX para no activar el control con foco.
-    2) Por VELOCIDAD de tecleo (codigo de barras + CR, sin STX/ETX): el lector
-       teclea en rafaga. Medimos la cadencia (ms entre teclas) con GetTickCount;
-       si el Enter llega igual de rapido tras una rafaga lo bastante larga, lo
-       tratamos como una lectura.
-  El procesado del codigo es responsabilidad del formulario (evento
-  OnCodigoLeido): la unidad solo DETECTA. El procesado se difiere fuera del
-  flujo de teclas con una ventana oculta propia (AllocateHWnd), de modo que el
-  formulario no necesita declarar su propio mensaje WM_USER ni su manejador.
-  Para incorporarlo a un mantenimiento basta con: crear la instancia en el
-  OnCreate, asignar OnCodigoLeido, llamar a KeyDown/KeyPress desde los eventos
-  OnKeyDown/OnKeyPress del form (que debe tener KeyPreview := True) y liberar la
-  instancia en el OnDestroy.
-  El Enter que cierra la lectura conviene entregarlo ademas desde OnShortCut
-  del form (AtajoTeclado): ese evento se dispara en CN_KEYDOWN, ANTES que
-  CM_DIALOGKEY (jvEnterTab convierte Enter en Tab) y que el boton con foco
-  (Enter = clic), que de otro modo se quedan con la tecla sin que OnKeyDown
-  llegue a verla cuando el foco no esta en una rejilla. }
+
+{ Lector de teclado para VCL. La trama delimitada se intercepta antes de
+  los controles y los atajos. El código sin prefijo se resuelve en su
+  editor habitual. En botones y rejillas de consulta se admiten códigos
+  numéricos con Intro. La cadencia nunca identifica una etiqueta. }
 
 interface
+
 uses
-  Windows, Messages, Classes, Controls, System.Generics.Collections;
+  Winapi.Windows, Winapi.Messages, System.Classes, System.Generics.Collections,
+  Vcl.Controls, Vcl.Forms, Vcl.AppEvnts;
+
 type
-  // El form resuelve y aplica el codigo leido (logica de negocio).
   TEventoCodigoLeido = procedure(Sender: TObject;
-                                 const ACodigo: string) of object;
-  // Consultas opcionales para afinar el detector por velocidad cuando hay una
-  // rejilla editable de por medio.
-  TConsultaBooleana = function: Boolean of object;
-  TConsultaControl  = function(AControl: TControl): Boolean of object;
-  TLectorScanner = class(TObject)
+    const ACodigo: string) of object;
+
+  TDelimitadoresLector = record
+    Prefijo: Char;
+    Sufijo: Char;
+    class function IntentarCrear(const APrefijo, ASufijo: string;
+      out AResultado: TDelimitadoresLector): Boolean; static;
+    class function Leer(AFormulario: TCustomForm): TDelimitadoresLector;
+      static;
+  end;
+
+  TLectorScanner = class
   private
-    // --- Configuracion (la puebla el formulario tras crear la instancia) -----
-    FActivo: Boolean;
-    FUmbralMs: Cardinal;
-    FLongitudMinima: Integer;
-    FConsumirRafaga: Boolean;
-    FOmitirEnRejilla: Boolean;
-    // --- Estado interno del detector
-    // ------------------------------------------
+    FFormulario: TCustomForm;
+    FDelimitadores: TDelimitadoresLector;
+    FRejillaConsulta: TWinControl;
+    FEventos: TApplicationEvents;
     FHandle: HWND;
     FLeyendoTrama: Boolean;
     FBufferTrama: string;
-    FBufferVel: string;
-    FTick: Cardinal;
-    FCaracterConsumido: Char;
-    FControl: TWinControl;
-    FTextoPrevio: string;
-    FInicioChar: Char;
-    FEsperaEco: Boolean;
-    FRejillaEditaba: Boolean;
-    FCodigosPendientes: TQueue<string>;
-    FProcesandoCodigo: Boolean;
-    // Tras ETX se admite un CR, un LF o ambos, por la hora del mensaje.
+    FUltimoCaracter: Cardinal;
     FSufijosTrama: set of Byte;
     FTiempoTrama: Cardinal;
-    // Modo ConsumirRafaga: teclas rapidas retenidas por si eran del lector.
-    // Si la rafaga no se cierra con Enter rapido se devuelven al control
-    // con el foco (FZ-ISSUE-110). FEntregando evita volver a retenerlas.
-    FRetenidas: string;
-    FEntregando: Boolean;
-    // Ventana que tenia el foco al retener: un Tab mueve el foco antes de
-    // que se devuelvan y no deben acabar en el control siguiente.
-    FFocoRetenidas: HWND;
-    // --- Eventos
-    // ---------------------------------------------------------------
+    FCaracterConsumido: Char;
+    FDigitos: string;
+    FDestinoDigitos: HWND;
+    FCodigosPendientes: TQueue<string>;
+    FProcesandoCodigo: Boolean;
+    FPausado: Boolean;
     FOnCodigoLeido: TEventoCodigoLeido;
     FOnLecturaIniciada: TNotifyEvent;
-    FOnRejillaEditando: TConsultaBooleana;
-    FOnEsControlRejilla: TConsultaControl;
     procedure WndProc(var Msg: TMessage);
-    procedure CapturarControl;
-    procedure RestaurarControl;
-    function EsControlRejilla(AControl: TControl): Boolean;
-    function EnRejilla: Boolean;
-    function CerrarLecturaConEnter: Boolean;
-    function ConsumirSufijoTrama(ACaracter: Char): Boolean;
-    procedure EncolarCodigo(const ACodigo: string);
+    procedure ProgramarEntrega;
+    procedure ReiniciarPlazo;
+    procedure CancelarTrama;
+    procedure LimpiarEntrada;
     function GetLecturaPendiente: Boolean;
-    procedure ProgramarLiberacion;
-    procedure CancelarLiberacion;
-    function EsTeclaDeCaracter(ATecla: Word): Boolean;
+    function Vigente: Boolean;
+    function ConsumirSufijoTrama(ACaracter: Char): Boolean;
+    function CodigoConIntro(const Msg: TMsg): Boolean;
+    function DestinoSinEdicion(AVentana: HWND): Boolean;
+    procedure Desactivar(Sender: TObject);
   protected
-    // Entrega las teclas retenidas al control con el foco, en su orden.
-    // Sustituible en pruebas.
-    procedure EntregarTeclas(const ATexto: string); virtual;
-    // Relojes sustituibles en pruebas: cadencia de tecleo (GetTickCount) y
-    // hora en que Windows encolo la tecla en curso (GetMessageTime).
-    function TiempoActual: Cardinal; virtual;
     function TiempoMensaje: Cardinal; virtual;
   public
-    constructor Create;
+    constructor Create(AFormulario: TCustomForm = nil);
     destructor Destroy; override;
-    // Se invocan desde OnKeyDown / OnKeyPress del formulario (KeyPreview=True).
-    procedure KeyDown(var Key: Word; Shift: TShiftState);
-    procedure KeyPress(var Key: Char);
-    // Se invoca desde OnShortCut del formulario. True si el Enter cierra una
-    // lectura (rafaga rapida o CR que el lector envia tras ETX) y se ha
-    // consumido: el form debe marcar Handled para que no llegue a jvEnterTab
-    // ni al control con foco.
-    function AtajoTeclado(var AMensaje: TWMKey): Boolean;
-    // Captura la trama antes de los atajos y controles del formulario.
-    // Solo consume mensajes dirigidos a este contenedor o a sus hijos.
+    // Las vistas que ya filtran mensajes llaman a MensajeLector directamente.
+    procedure ObservarMensajes(ARejillaConsulta: TWinControl = nil);
+    procedure MensajeLector(var Msg: TMsg; var Handled: Boolean);
     function MensajeTrama(var AMensaje: TMsg;
       AContenedor: TWinControl): Boolean;
-    // Devuelve al control las teclas retenidas de una rafaga que no era del
-    // lector. La llaman las teclas siguientes y el temporizador interno.
-    procedure LiberarRetenidas;
-    property Retenidas: string read FRetenidas;
-    // True mientras se acumula una trama STX/ETX (lo consulta el form para,
-    // p.ej., no relanzar su timer de busqueda incremental).
+    procedure KeyDown(var Key: Word; Shift: TShiftState);
+    procedure KeyPress(var Key: Char);
+    function AtajoTeclado(var AMensaje: TWMKey): Boolean;
+    procedure EncolarCodigo(const ACodigo: string);
+    procedure PausarEntrega;
+    procedure ReanudarEntrega;
     property LeyendoTrama: Boolean read FLeyendoTrama;
     property LecturaPendiente: Boolean read GetLecturaPendiente;
-    // Detector por VELOCIDAD (codigo + CR sin STX/ETX). Apagado por
-    // defecto: por decision del usuario (05/10/2026, FZ-ISSUE-230) solo la
-    // trama STX/ETX cuenta como lectura en todas las pantallas; lo
-    // tecleado deprisa (una cantidad + Intro) se tomaba por un codigo.
-    // La trama STX/ETX actua siempre.
-    property Activo: Boolean read FActivo write FActivo;
-    // Cadencia maxima (ms) entre teclas para considerarlas rafaga del lector.
-    property UmbralMs: Cardinal read FUmbralMs write FUmbralMs;
-    // Longitud minima del codigo para aceptar la rafaga como lectura.
-    property LongitudMinima: Integer read FLongitudMinima
-                                     write FLongitudMinima;
-    // True: las teclas rapidas de la rafaga se consumen (no llegan al control,
-    // util si el control dispara logica costosa en cada cambio). False: se
-    // dejan pasar y se restaura el texto previo del control al cerrar.
-    property ConsumirRafaga: Boolean read FConsumirRafaga
-                                     write FConsumirRafaga;
-    // True: el detector por velocidad permanece pasivo si el foco esta en la
-    // rejilla (la lectura en celda la resuelve otro mecanismo). Requiere
-    // OnEsControlRejilla.
-    property OmitirEnRejilla: Boolean read FOmitirEnRejilla
-                                      write FOmitirEnRejilla;
     property OnCodigoLeido: TEventoCodigoLeido read FOnCodigoLeido
-                                               write FOnCodigoLeido;
+      write FOnCodigoLeido;
     property OnLecturaIniciada: TNotifyEvent read FOnLecturaIniciada
-                                             write FOnLecturaIniciada;
-    property OnRejillaEditando: TConsultaBooleana read FOnRejillaEditando
-                                                  write FOnRejillaEditando;
-    property OnEsControlRejilla: TConsultaControl read FOnEsControlRejilla
-                                                  write FOnEsControlRejilla;
+      write FOnLecturaIniciada;
   end;
 
 implementation
 
 uses
-  Forms, SysUtils, cxTextEdit, cxEdit;
-const
-  // Mensaje interno para diferir el procesado fuera del KeyPress/KeyDown.
-  WM_LECTOR_PROCESAR = WM_USER + 200;
-  // Maximo de ms (hora de mensaje) entre ETX y el sufijo CR/LF del lector.
-  // Se mide con la hora
-  // en que Windows encolo cada tecla, asi que no le afecta lo que tarde el
-  // formulario en procesar el codigo entre medias.
-  MS_SUFIJO_TRAS_TRAMA = 300;
-  // Temporizador que devuelve las teclas retenidas si la rafaga se para
-  // sin Enter: varias veces el umbral, sin bajar de este minimo.
-  ID_TEMPORIZADOR_RETENIDAS = 1;
-  MS_MINIMO_LIBERAR_RETENIDAS = 120;
+  System.SysUtils, Vcl.StdCtrls, cxContainer, cxCheckBox, cxDropDownEdit,
+  cxEdit, inLibParametrosIntf;
 
-constructor TLectorScanner.Create;
+const
+  WM_LECTOR_PROCESAR = WM_USER + 200;
+  ID_PLAZO_TRAMA = 1;
+  MS_TRAMA_INCOMPLETA = 1200;
+  MS_SUFIJO_TRAS_TRAMA = 300;
+  MINIMO_CIFRAS_SIN_EDITOR = 8;
+
+class function TDelimitadoresLector.IntentarCrear(
+  const APrefijo, ASufijo: string;
+  out AResultado: TDelimitadoresLector): Boolean;
+
+  function LeerAscii(const ATexto: string; out ACaracter: Char): Boolean;
+  var
+    Digito: Char;
+    Valor: Integer;
+  begin
+    Valor := 0;
+    Result := Length(ATexto) = 3;
+    if Result then
+      for Digito in ATexto do
+      begin
+        Result := Result and CharInSet(Digito, ['0'..'9']);
+        Valor := Valor * 10 + Ord(Digito) - Ord('0');
+      end;
+    Result := Result and (Valor >= 1) and (Valor <= 127);
+    if Result then
+      ACaracter := Char(Valor);
+  end;
+
+begin
+  AResultado := Default(TDelimitadoresLector);
+  Result := LeerAscii(APrefijo, AResultado.Prefijo) and
+    LeerAscii(ASufijo, AResultado.Sufijo) and
+    (AResultado.Prefijo <> AResultado.Sufijo) and
+    not CharInSet(AResultado.Prefijo, [#8, #9, #10, #13, #27]);
+end;
+
+class function TDelimitadoresLector.Leer(
+  AFormulario: TCustomForm): TDelimitadoresLector;
+var
+  Proveedor: IProveedorParametros;
+  Parametros: IParametrosAplicacion;
+  Inicio, Fin: string;
+begin
+  if Supports(AFormulario, IProveedorParametros, Proveedor) then
+    Parametros := Proveedor.ParametrosApp;
+  if not Assigned(Parametros) and
+     Supports(Application.MainForm, IProveedorParametros, Proveedor) then
+    Parametros := Proveedor.ParametrosApp;
+  Inicio := PREFIJO_LECTOR_DEFECTO;
+  Fin := SUFIJO_LECTOR_DEFECTO;
+  if Assigned(Parametros) then
+  begin
+    Inicio := Parametros.GetString(PARAMETRO_PREFIJO_LECTOR, Inicio);
+    Fin := Parametros.GetString(PARAMETRO_SUFIJO_LECTOR, Fin);
+  end;
+  // Un perfil heredado inválido nunca debe bloquear el teclado.
+  if not IntentarCrear(Inicio, Fin, Result) then
+    IntentarCrear(PREFIJO_LECTOR_DEFECTO, SUFIJO_LECTOR_DEFECTO, Result);
+end;
+
+function CaracterTecla(ATecla: Word): Char;
+begin
+  Result := #0;
+  if (GetKeyState(VK_CONTROL) < 0) and (GetKeyState(VK_MENU) >= 0) and
+     (ATecla in [Ord('A')..Ord('Z')]) then
+    Result := Char(ATecla - Ord('A') + 1)
+  else if ATecla in [VK_TAB, VK_RETURN, VK_ESCAPE, VK_BACK] then
+    Result := Char(ATecla);
+end;
+
+constructor TLectorScanner.Create(AFormulario: TCustomForm);
 begin
   inherited Create;
+  FFormulario := AFormulario;
   FCodigosPendientes := TQueue<string>.Create;
-  FHandle := Classes.AllocateHWnd(WndProc);
-  FActivo := False;
-  FUmbralMs := 40;
-  FLongitudMinima := 4;
-  FConsumirRafaga := False;
-  FOmitirEnRejilla := False;
+  FHandle := System.Classes.AllocateHWnd(WndProc);
 end;
 
 destructor TLectorScanner.Destroy;
 begin
+  FEventos.Free;
   if FHandle <> 0 then
   begin
-    KillTimer(FHandle, ID_TEMPORIZADOR_RETENIDAS);
-    Classes.DeallocateHWnd(FHandle);
+    KillTimer(FHandle, ID_PLAZO_TRAMA);
+    System.Classes.DeallocateHWnd(FHandle);
   end;
   FCodigosPendientes.Free;
-  inherited Destroy;
+  inherited;
 end;
 
-function TLectorScanner.TiempoActual: Cardinal;
+procedure TLectorScanner.ObservarMensajes(ARejillaConsulta: TWinControl);
 begin
-  Result := GetTickCount;
+  if not Assigned(FFormulario) then
+    raise EArgumentNilException.Create('Formulario');
+  FRejillaConsulta := ARejillaConsulta;
+  if not Assigned(FEventos) then
+  begin
+    FEventos := TApplicationEvents.Create(nil);
+    FEventos.OnMessage := MensajeLector;
+    FEventos.OnDeactivate := Desactivar;
+  end;
+end;
+
+procedure TLectorScanner.Desactivar(Sender: TObject);
+begin
+  LimpiarEntrada;
 end;
 
 function TLectorScanner.TiempoMensaje: Cardinal;
@@ -200,27 +199,91 @@ begin
   Result := Cardinal(GetMessageTime);
 end;
 
-// Recibe el mensaje diferido y dispara el procesado de negocio ya fuera del
-// flujo de teclas (cxGrid / jvEnterTab han terminado de procesar la tecla).
+function Pertenece(AVentana: HWND; AContenedor: TWinControl): Boolean;
+var
+  Raiz: TWinControl;
+  Propietario: TWinControl;
+begin
+  Result := Assigned(AContenedor) and AContenedor.HandleAllocated and
+    ((AVentana = AContenedor.Handle) or
+     IsChild(AContenedor.Handle, AVentana));
+  // Una lista DevExpress puede recibir teclas en otra ventana superior.
+  // El propietario del editor, no el del diálogo, determina su destino.
+  if not Result and Assigned(AContenedor) and (AVentana <> 0) then
+  begin
+    Raiz := FindControl(GetAncestor(AVentana, GA_ROOT));
+    if Raiz is TcxCustomPopupWindow then
+    begin
+      Propietario := TcxCustomPopupWindow(Raiz).OwnerControl;
+      Result := Assigned(Propietario) and
+        AContenedor.ContainsControl(Propietario);
+    end;
+  end;
+end;
+
+function TLectorScanner.Vigente: Boolean;
+begin
+  Result := not Assigned(FFormulario) or
+    (not (csDestroying in FFormulario.ComponentState) and
+     FFormulario.HandleAllocated and FFormulario.Showing and
+     FFormulario.Enabled and
+     ((GetActiveWindow = GetAncestor(FFormulario.Handle, GA_ROOT)) or
+      Pertenece(GetActiveWindow, FFormulario)));
+end;
+
+type
+  TLista = class(TcxCustomDropDownEdit);
+
+// Una lectura con una lista abierta no debe aceptar el elemento resaltado.
+procedure CerrarListaDelFormulario(AFormulario: TCustomForm);
+var
+  Control: TWinControl;
+begin
+  Control := Screen.ActiveControl;
+  if Assigned(Control) and Control.HandleAllocated and
+     Pertenece(Control.Handle, AFormulario) then
+  begin
+    while Assigned(Control) and not (Control is TcxCustomDropDownEdit) do
+      if Control is TcxCustomPopupWindow then
+        Control := TcxCustomPopupWindow(Control).OwnerControl
+      else
+        Control := Control.Parent;
+    if Assigned(Control) and TLista(Control).DroppedDown then
+      TLista(Control).CloseUp(crCancel);
+  end;
+end;
+
 procedure TLectorScanner.WndProc(var Msg: TMessage);
 var
   Codigo: string;
 begin
-  if (Msg.Msg = WM_TIMER) and (Msg.WParam = ID_TEMPORIZADOR_RETENIDAS) then
-    LiberarRetenidas
+  if (Msg.Msg = WM_TIMER) and (Msg.WParam = ID_PLAZO_TRAMA) then
+  begin
+    if FLeyendoTrama and
+       (GetTickCount - FUltimoCaracter >= MS_TRAMA_INCOMPLETA) then
+      CancelarTrama;
+  end
   else if Msg.Msg = WM_LECTOR_PROCESAR then
   begin
-    if (not FProcesandoCodigo) and (FCodigosPendientes.Count > 0) then
+    if not FPausado and not FProcesandoCodigo and
+       (FCodigosPendientes.Count > 0) then
     begin
-      Codigo := FCodigosPendientes.Dequeue;
-      FProcesandoCodigo := True;
-      try
-        if Assigned(FOnCodigoLeido) then
-          FOnCodigoLeido(Self, Codigo);
-      finally
-        FProcesandoCodigo := False;
-        if FCodigosPendientes.Count > 0 then
-          PostMessage(FHandle, WM_LECTOR_PROCESAR, 0, 0);
+      if not Vigente then
+        FCodigosPendientes.Clear
+      else
+      begin
+        Codigo := FCodigosPendientes.Dequeue;
+        FProcesandoCodigo := True;
+        try
+          if Assigned(FOnCodigoLeido) then
+          begin
+            CerrarListaDelFormulario(FFormulario);
+            FOnCodigoLeido(Self, Codigo);
+          end;
+        finally
+          FProcesandoCodigo := False;
+          ProgramarEntrega;
+        end;
       end;
     end;
   end
@@ -228,12 +291,32 @@ begin
     Msg.Result := DefWindowProc(FHandle, Msg.Msg, Msg.WParam, Msg.LParam);
 end;
 
+procedure TLectorScanner.ProgramarEntrega;
+begin
+  if not FPausado and not FProcesandoCodigo and
+     (FCodigosPendientes.Count > 0) then
+    if not PostMessage(FHandle, WM_LECTOR_PROCESAR, 0, 0) then
+      RaiseLastOSError;
+end;
+
+procedure TLectorScanner.PausarEntrega;
+begin
+  FPausado := True;
+end;
+
+procedure TLectorScanner.ReanudarEntrega;
+begin
+  FPausado := False;
+  ProgramarEntrega;
+end;
+
 procedure TLectorScanner.EncolarCodigo(const ACodigo: string);
 begin
-  if Trim(ACodigo) <> '' then
+  if Assigned(FOnCodigoLeido) and (Trim(ACodigo) <> '') then
   begin
     FCodigosPendientes.Enqueue(Trim(ACodigo));
-    PostMessage(FHandle, WM_LECTOR_PROCESAR, 0, 0);
+    if FCodigosPendientes.Count = 1 then
+      ProgramarEntrega;
   end;
 end;
 
@@ -243,269 +326,30 @@ begin
     (FCodigosPendientes.Count > 0);
 end;
 
-function TLectorScanner.MensajeTrama(var AMensaje: TMsg;
-  AContenedor: TWinControl): Boolean;
-var
-  Caracter: Char;
-  EsDelContenedor: Boolean;
+procedure TLectorScanner.ReiniciarPlazo;
 begin
-  Result := False;
-  EsDelContenedor := Assigned(AContenedor) and
-    AContenedor.HandleAllocated;
-  if EsDelContenedor then
-    EsDelContenedor := (AMensaje.hwnd = AContenedor.Handle) or
-      IsChild(AContenedor.Handle, AMensaje.hwnd);
-  if EsDelContenedor then
+  FUltimoCaracter := GetTickCount;
+  if SetTimer(FHandle, ID_PLAZO_TRAMA, MS_TRAMA_INCOMPLETA, nil) = 0 then
   begin
-    Caracter := #0;
-    if AMensaje.message = WM_CHAR then
-    begin
-      if (AMensaje.wParam = 2) or FLeyendoTrama or
-        ((FSufijosTrama <> []) and
-        ((AMensaje.wParam = 10) or (AMensaje.wParam = 13))) then
-        Caracter := Char(AMensaje.wParam);
-    end
-    else if AMensaje.message = WM_KEYDOWN then
-    begin
-      if (AMensaje.wParam = VK_RETURN) and (FSufijosTrama <> []) then
-        Caracter := #13
-      else if (GetKeyState(VK_CONTROL) < 0) and
-        (GetKeyState(VK_MENU) >= 0) then
-      begin
-        // STX/ETX llegan como Ctrl+B/Ctrl+C; LF puede llegar como Ctrl+J.
-        if AMensaje.wParam = Ord('B') then
-          Caracter := #2
-        else if FLeyendoTrama and (AMensaje.wParam = Ord('C')) then
-          Caracter := #3
-        else if (FSufijosTrama <> []) and
-          (AMensaje.wParam = Ord('J')) then
-          Caracter := #10;
-      end;
-    end;
-    if Caracter <> #0 then
-    begin
-      KeyPress(Caracter);
-      Result := Caracter = #0;
-    end;
+    CancelarTrama;
+    RaiseLastOSError;
   end;
 end;
 
-// True si el control es (o esta dentro de) la rejilla que el form declara como
-// suya. Sin callback no hay rejilla -> False.
-function TLectorScanner.EsControlRejilla(AControl: TControl): Boolean;
+procedure TLectorScanner.CancelarTrama;
 begin
-  if Assigned(FOnEsControlRejilla) then
-    Result := FOnEsControlRejilla(AControl)
-  else
-    Result := False;
+  if FLeyendoTrama then
+    KillTimer(FHandle, ID_PLAZO_TRAMA);
+  FLeyendoTrama := False;
+  FBufferTrama := '';
 end;
 
-function TLectorScanner.EnRejilla: Boolean;
+procedure TLectorScanner.LimpiarEntrada;
 begin
-  Result := EsControlRejilla(Screen.ActiveControl);
-end;
-
-// Guarda el control con foco y su texto al iniciar una rafaga, para poder
-// restaurarlo si la lectura entro con el foco fuera de la rejilla. Se llama en
-// KeyPress (KeyPreview), antes de que el control reciba el caracter.
-procedure TLectorScanner.CapturarControl;
-begin
-  FControl := Screen.ActiveControl;
-  FTextoPrevio := '';
-  if (FControl <> nil) and (FControl is TcxCustomTextEdit) then
-    FTextoPrevio := TcxCustomTextEdit(FControl).Text;
-end;
-
-procedure TLectorScanner.RestaurarControl;
-begin
-  if (FControl <> nil) and (FControl is TcxCustomTextEdit)
-     and (not EsControlRejilla(FControl)) then
-  begin
-    TcxCustomTextEdit(FControl).Text := FTextoPrevio;
-    // El cambio de foco al cerrar la lectura es ASINCRONO: para cuando el
-    // control pierde el foco, el flag de escaneo del form ya no esta activo y
-    // el cxEdit validaria su contenido al salir (p.ej. "el codigo de cliente
-    // no existe"). Marcandolo como NO modificado, ni el OnExit ni la
-    // validacion interna del cxEdit se disparan al perder el foco.
-    TcxCustomEdit(FControl).EditModified := False;
-  end;
-  FControl := nil;
-  FTextoPrevio := '';
-end;
-
-// Acumula la rafaga y la cadencia; la decision final (rafaga + Enter rapido) se
-// toma en KeyDown / AtajoTeclado, para adelantarse al editor del grid y a
-// jvEnterTab.
-procedure TLectorScanner.ProgramarLiberacion;
-var
-  iMs: Cardinal;
-begin
-  if FHandle <> 0 then
-  begin
-    iMs := FUmbralMs * 3;
-    if iMs < MS_MINIMO_LIBERAR_RETENIDAS then
-      iMs := MS_MINIMO_LIBERAR_RETENIDAS;
-    SetTimer(FHandle, ID_TEMPORIZADOR_RETENIDAS, iMs, nil);
-  end;
-end;
-
-procedure TLectorScanner.CancelarLiberacion;
-begin
-  if FHandle <> 0 then
-    KillTimer(FHandle, ID_TEMPORIZADOR_RETENIDAS);
-end;
-
-function TLectorScanner.EsTeclaDeCaracter(ATecla: Word): Boolean;
-begin
-  Result := (ATecla in [Ord('0')..Ord('9'), Ord('A')..Ord('Z'), VK_SPACE,
-                        VK_NUMPAD0..VK_DIVIDE, VK_OEM_1..VK_OEM_8,
-                        VK_OEM_102]) or
-            (ATecla in [VK_CONTROL, VK_SHIFT, VK_MENU]);
-end;
-
-procedure TLectorScanner.EntregarTeclas(const ATexto: string);
-var
-  hFoco: HWND;
-  Caracter: Char;
-begin
-  hFoco := FFocoRetenidas;
-  if (hFoco = 0) or (not IsWindow(hFoco)) then
-    hFoco := GetFocus;
-  if hFoco <> 0 then
-    for Caracter in ATexto do
-      SendMessage(hFoco, WM_CHAR, WPARAM(Ord(Caracter)), 0);
-end;
-
-procedure TLectorScanner.LiberarRetenidas;
-var
-  sTexto: string;
-begin
-  CancelarLiberacion;
-  if (FRetenidas <> '') and (not FEntregando) then
-  begin
-    sTexto := FRetenidas;
-    FRetenidas := '';
-    // La rafaga deja de ser candidata a lectura: lo retenido era tecleo.
-    FBufferVel := '';
-    FEntregando := True;
-    try
-      EntregarTeclas(sTexto);
-    finally
-      FEntregando := False;
-      FFocoRetenidas := 0;
-    end;
-  end;
-end;
-
-procedure TLectorScanner.KeyPress(var Key: Char);
-var
-  ahora, delta: Cardinal;
-begin
-  // Las teclas que devuelve LiberarRetenidas pasan sin tocar el detector.
-  if FEntregando then
-    Exit;
-  if Key = #2 then
-  begin
-    LiberarRetenidas;
-    // Inicio de trama STX: empezamos a acumular y avisamos al form (timers...).
-    FLeyendoTrama := True;
-    FSufijosTrama := [];
-    FCaracterConsumido := #0;
-    FBufferTrama := '';
-    FBufferVel := '';
-    FEsperaEco := False;
-    Key := #0;
-    if Assigned(FOnLecturaIniciada) then
-      FOnLecturaIniciada(Self);
-  end
-  else if FLeyendoTrama then
-  begin
-    if Key = #3 then
-    begin
-      FLeyendoTrama := False;
-      // El CR/LF que llegue en la misma rafaga que ETX es del lector.
-      FSufijosTrama := [10, 13];
-      FTiempoTrama := TiempoMensaje;
-      Key := #0;
-      EncolarCodigo(FBufferTrama);
-      FBufferTrama := '';
-    end
-    else
-    begin
-      FBufferTrama := FBufferTrama + Key;
-      Key := #0;
-    end;
-  end
-  else
-  begin
-    if (FCaracterConsumido <> #0) and (Key = FCaracterConsumido) then
-    begin
-      // El caracter de CR/LF ya consumido en KeyDown tampoco llega al foco.
-      FCaracterConsumido := #0;
-      Key := #0;
-    end
-    else if ConsumirSufijoTrama(Key) then
-      Key := #0;
-    if FActivo and (not (FOmitirEnRejilla and EnRejilla)) then
-    begin
-      // --- Detector por velocidad de tecleo
-      // -------------------------------------
-      ahora := TiempoActual;
-      delta := ahora - FTick;
-      FTick := ahora;
-      if Key = #0 then
-        // Tecla ya consumida: no altera la rafaga.
-        FEsperaEco := FEsperaEco
-      else if Key >= ' ' then
-      begin
-        if delta <= FUmbralMs then
-        begin
-          // Tecla rapida: forma parte de la rafaga del lector.
-          if FConsumirRafaga then
-          begin
-            FBufferVel := FBufferVel + Key;
-            if FRetenidas = '' then
-              FFocoRetenidas := GetFocus;
-            FRetenidas := FRetenidas + Key;
-            Key := #0;
-            ProgramarLiberacion;
-          end
-          else if FEsperaEco and (Key = FInicioChar) then
-            // Anti-eco: descartamos el reenvio del 1er caracter que hace el
-            // cxGrid al arrancar la edicion de la celda.
-            FEsperaEco := False
-          else
-          begin
-            FEsperaEco := False;
-            FBufferVel := FBufferVel + Key;
-          end;
-        end
-        else
-        begin
-          // Primer caracter (lento): posible inicio de rafaga. Antes se
-          // devuelve lo retenido de la rafaga anterior, para que llegue
-          // delante de esta tecla.
-          LiberarRetenidas;
-          FBufferVel := Key;
-          if FConsumirRafaga then
-            // No se consume (podria ser manual) ni se captura el control.
-            FEsperaEco := False
-          else
-          begin
-            CapturarControl;
-            FInicioChar := Key;
-            FEsperaEco := EsControlRejilla(FControl) and (not FRejillaEditaba);
-          end;
-        end;
-      end
-      else
-      begin
-        LiberarRetenidas;
-        FBufferVel := '';
-        FEsperaEco := False;
-      end;
-    end;
-  end;
+  CancelarTrama;
+  FDigitos := '';
+  FSufijosTrama := [];
+  FCaracterConsumido := #0;
 end;
 
 function TLectorScanner.ConsumirSufijoTrama(ACaracter: Char): Boolean;
@@ -519,95 +363,201 @@ begin
     FSufijosTrama := [];
 end;
 
-// Decide si el Enter que acaba de llegar pertenece al lector y, en ese caso,
-// cierra la lectura: CR inmediatamente posterior a una trama STX/ETX (solo se
-// descarta) o rafaga rapida acumulada por el detector de velocidad (se
-// encamina al procesado). True si el Enter debe consumirse.
-function TLectorScanner.CerrarLecturaConEnter: Boolean;
+procedure TLectorScanner.KeyPress(var Key: Char);
 var
-  delta: Cardinal;
   Codigo: string;
 begin
-  Result := ConsumirSufijoTrama(#13);
-  if (not Result) and FActivo
-     and (not (FOmitirEnRejilla and EnRejilla)) then
+  // Consultar el perfil al empezar. Un cambio guardado en Parámetros
+  // se aplica en la siguiente etiqueta, nunca a mitad de la actual.
+  if not FLeyendoTrama then
+    FDelimitadores := TDelimitadoresLector.Leer(FFormulario);
+  if Key = FDelimitadores.Prefijo then
   begin
-    delta := TiempoActual - FTick;
-    if (Length(FBufferVel) >= FLongitudMinima) and (delta <= FUmbralMs) then
+    LimpiarEntrada;
+    FLeyendoTrama := True;
+    ReiniciarPlazo;
+    Key := #0;
+    if Assigned(FOnLecturaIniciada) then
+      FOnLecturaIniciada(Self);
+  end
+  else if FLeyendoTrama then
+  begin
+    if Key = FDelimitadores.Sufijo then
     begin
-      Codigo := FBufferVel;
-      FBufferVel := '';
-      // Lo retenido era la lectura: no se devuelve al control.
-      FRetenidas := '';
-      CancelarLiberacion;
-      if not FConsumirRafaga then
-        RestaurarControl;
+      Codigo := FBufferTrama;
+      CancelarTrama;
+      case Key of
+        #13: FSufijosTrama := [10];
+        #10: FSufijosTrama := [];
+      else
+        FSufijosTrama := [10, 13];
+      end;
+      FTiempoTrama := TiempoMensaje;
       EncolarCodigo(Codigo);
-      Result := True;
+    end
+    else if Key = #27 then
+      CancelarTrama
+    else if not CharInSet(Key, [#10, #13]) then
+    begin
+      FBufferTrama := FBufferTrama + Key;
+      ReiniciarPlazo;
     end;
+    Key := #0;
+  end
+  else
+  begin
+    if ((FCaracterConsumido <> #0) and (Key = FCaracterConsumido)) or
+       ConsumirSufijoTrama(Key) then
+      Key := #0;
+    FCaracterConsumido := #0;
   end;
-  // Un Enter que no cierra lectura es tecleo: lo retenido va antes.
-  if not Result then
-    LiberarRetenidas;
-  if Result then
-    FCaracterConsumido := #13;
 end;
 
-// Cierra el detector por velocidad: si hay rafaga acumulada y el Enter llega
-// igual de rapido, lo tratamos como lectura y lo encaminamos al procesado.
 procedure TLectorScanner.KeyDown(var Key: Word; Shift: TShiftState);
 begin
-  // El caracter consumido solo vive entre KeyDown y su KeyPress.
   FCaracterConsumido := #0;
-  // Estado de edicion de la rejilla ANTES de esta tecla (KeyPreview corre antes
-  // que el KeyDown de la rejilla): lo usa el anti-eco del modo restaurar.
-  if Assigned(FOnRejillaEditando) then
-    FRejillaEditaba := FOnRejillaEditando()
-  else
-    FRejillaEditaba := False;
   if Key = VK_RETURN then
   begin
-    if CerrarLecturaConEnter then
-      Key := 0;
+    if FLeyendoTrama or ConsumirSufijoTrama(#13) then
+      FCaracterConsumido := #13;
   end
   else if (Key = Ord('J')) and (ssCtrl in Shift) and
-    (not (ssAlt in Shift)) then
+          not (ssAlt in Shift) then
   begin
     if ConsumirSufijoTrama(#10) then
-    begin
       FCaracterConsumido := #10;
-      Key := 0;
-    end;
   end
   else if not (Key in [VK_CONTROL, VK_SHIFT, VK_MENU]) then
-  begin
     FSufijosTrama := [];
-    // Tab, flechas, Supr...: lo retenido llega antes que la tecla. Las
-    // teclas de caracter se resuelven en KeyPress.
-    if not EsTeclaDeCaracter(Key) then
-      LiberarRetenidas;
+  if FCaracterConsumido <> #0 then
+    Key := 0;
+end;
+
+function TLectorScanner.AtajoTeclado(var AMensaje: TWMKey): Boolean;
+var
+  Tecla: Word;
+begin
+  Tecla := AMensaje.CharCode;
+  KeyDown(Tecla, KeyDataToShiftState(AMensaje.KeyData));
+  Result := Tecla = 0;
+  if Result then
+    AMensaje.CharCode := 0;
+end;
+
+function TLectorScanner.MensajeTrama(var AMensaje: TMsg;
+  AContenedor: TWinControl): Boolean;
+var
+  Caracter: Char;
+  Tecla: Word;
+begin
+  Result := False;
+  if (AMensaje.message = WM_CHAR) or (AMensaje.message = WM_KEYDOWN) then
+  begin
+    if not Pertenece(AMensaje.hwnd, AContenedor) then
+      LimpiarEntrada
+    else if AMensaje.message = WM_CHAR then
+    begin
+      Caracter := Char(AMensaje.wParam);
+      KeyPress(Caracter);
+      Result := Caracter = #0;
+    end
+    else
+    begin
+      Tecla := Word(AMensaje.wParam);
+      // Antes de los atajos de la ventana. Ctrl+C sigue copiando fuera
+      // de una trama con los delimitadores de fábrica.
+      Caracter := CaracterTecla(Tecla);
+      if (Caracter <> #0) and not FLeyendoTrama then
+        FDelimitadores := TDelimitadoresLector.Leer(FFormulario);
+      if (Caracter <> #0) and ((Caracter = FDelimitadores.Prefijo) or
+         (FLeyendoTrama and (Caracter = FDelimitadores.Sufijo))) then
+      begin
+        KeyPress(Caracter);
+        Result := True;
+      end
+      else if FLeyendoTrama then
+      begin
+        // No entregar KeyDown al editor. Una rejilla podría iniciar
+        // la edición antes de que llegue el WM_CHAR correspondiente.
+        if Tecla = VK_ESCAPE then
+          CancelarTrama
+        else if not (Tecla in [VK_TAB, VK_RETURN]) then
+          TranslateMessage(AMensaje);
+        Result := True;
+      end
+      else if FSufijosTrama <> [] then
+      begin
+        KeyDown(Tecla, KeyDataToShiftState(AMensaje.lParam));
+        Result := Tecla = 0;
+        // Al tratar el mensaje aquí Windows no genera un segundo WM_CHAR.
+        FCaracterConsumido := #0;
+      end;
+    end;
   end;
 end;
 
-// Misma decision que KeyDown, pero desde OnShortCut (CN_KEYDOWN): el Enter se
-// consume antes de que CM_DIALOGKEY lo convierta en Tab o de que el boton con
-// foco lo tome como clic. Si se consume, Windows no genera el #13 de KeyPress
-// ni el OnKeyDown, asi que no hay doble procesado.
-function TLectorScanner.AtajoTeclado(var AMensaje: TWMKey): Boolean;
+function TLectorScanner.DestinoSinEdicion(AVentana: HWND): Boolean;
+var
+  Control: TWinControl;
+begin
+  Control := FindControl(AVentana);
+  Result := (Control = FFormulario) or (Control is TButtonControl) or
+    (Control is TcxCustomCheckBox) or
+    (Assigned(FRejillaConsulta) and FRejillaConsulta.HandleAllocated and
+     ((AVentana = FRejillaConsulta.Handle) or
+      IsChild(FRejillaConsulta.Handle, AVentana)));
+end;
+
+// En controles sin edición, una secuencia numérica larga seguida de
+// Intro se valida en la propia pantalla. Incluso si el código interno
+// no es GTIN o es desconocido, ese Intro no debe accionar un botón.
+function TLectorScanner.CodigoConIntro(const Msg: TMsg): Boolean;
+var
+  Codigo: string;
 begin
   Result := False;
-  // OnShortCut llega antes que CM_DIALOGKEY: un Tab o una flecha aun no
-  // han movido el foco y lo retenido vuelve a su control (FZ-ISSUE-110).
-  if (AMensaje.CharCode <> VK_RETURN) and
-     (not EsTeclaDeCaracter(AMensaje.CharCode)) then
-    LiberarRetenidas;
-  if AMensaje.CharCode = VK_RETURN then
-    Result := CerrarLecturaConEnter
-  else if (AMensaje.CharCode = Ord('J')) and
-    (GetKeyState(VK_CONTROL) < 0) and (GetKeyState(VK_MENU) >= 0) then
-    Result := ConsumirSufijoTrama(#10);
-  if Result then
-    AMensaje.CharCode := 0;
+  if FDestinoDigitos <> Msg.hwnd then
+    FDigitos := '';
+  if (Msg.message = WM_CHAR) and
+     (Msg.wParam >= Ord('0')) and (Msg.wParam <= Ord('9')) and
+     DestinoSinEdicion(Msg.hwnd) then
+  begin
+    FDestinoDigitos := Msg.hwnd;
+    FDigitos := FDigitos + Char(Msg.wParam);
+    Result := True;
+  end
+  else if (FDigitos <> '') and
+    (((Msg.message = WM_KEYDOWN) and (Msg.wParam = VK_RETURN) and
+     (KeyDataToShiftState(Msg.lParam) = [])) or
+     ((Msg.message = WM_CHAR) and (Msg.wParam = 13))) then
+  begin
+    Codigo := FDigitos;
+    FDigitos := '';
+    Result := Length(Codigo) >= MINIMO_CIFRAS_SIN_EDITOR;
+    if Result then
+      EncolarCodigo(Codigo);
+  end
+  else if (Msg.message = WM_CHAR) or
+          not (Word(Msg.wParam) in [Ord('0')..Ord('9'),
+            VK_NUMPAD0..VK_NUMPAD9]) then
+    FDigitos := '';
+end;
+
+procedure TLectorScanner.MensajeLector(var Msg: TMsg; var Handled: Boolean);
+begin
+  if (Msg.message = WM_LBUTTONDOWN) or (Msg.message = WM_RBUTTONDOWN) then
+    LimpiarEntrada
+  else if (Msg.message = WM_CHAR) or (Msg.message = WM_KEYDOWN) then
+  begin
+    if Handled or not Vigente or not Pertenece(Msg.hwnd, FFormulario) then
+      LimpiarEntrada
+    else
+    begin
+      Handled := MensajeTrama(Msg, FFormulario);
+      if not Handled then
+        Handled := CodigoConIntro(Msg);
+    end;
+  end;
 end;
 
 end.

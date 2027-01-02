@@ -917,6 +917,10 @@ resourcestring
   SPreguntaGuardarAlCambiarAmbito =
     '¿Desea guardar los cambios de los parámetros de %s antes de ' +
     'cambiar de usuario o grupo?';
+  SDelimitadoresLectorInvalidos =
+    'Indique dos códigos ASCII distintos de 001 a 127 para el lector. ' +
+    'El prefijo no puede ser 008, 009, 010, 013 ni 027 porque se ' +
+    'reservan para la edición y la navegación.';
   SNumeroParametroInvalido =
     'Escriba un número entero en «%s». Se conserva el valor anterior.';
   SNumeroParametroIntervalo =

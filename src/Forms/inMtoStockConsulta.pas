@@ -46,7 +46,7 @@ uses
   Winapi.Windows, Winapi.Messages, System.SysUtils, System.Variants,
   System.Classes, System.Generics.Collections,
   Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.ExtCtrls,
-  Vcl.StdCtrls, Vcl.Menus, Vcl.Imaging.pngimage, Vcl.AppEvnts,
+  Vcl.StdCtrls, Vcl.Menus, Vcl.Imaging.pngimage,
   Data.DB,
   cxClasses, cxLookAndFeels, cxLookAndFeelPainters, cxContainer,
   cxEdit, cxLabel, cxTextEdit, cxButtonEdit, cxButtons, cxMaskEdit,
@@ -73,7 +73,6 @@ uses
 
 const
   NOMBRE_PANTALLA_STOCK_CONSULTA = 'frmStockConsulta';
-  // Detector por velocidad de tecleo (codigo de barras + CR, sin STX/ETX).
 
 type
   TfrmStockConsulta = class(TfrmBase)
@@ -152,7 +151,6 @@ type
     FFiltrosLista: TPresentadorFiltrosListaStock;
     FPopMenuStock: TPopupMenu;
     FMenuAgregarDoc: TMenuItem;
-    FEventosLector: TApplicationEvents;
     FArticuloConPartidas: Boolean;
     FMostrarPorLote: Boolean;
     // Última partida leída; vacía cuando la consulta no viene de su código.
@@ -163,7 +161,6 @@ type
     FFotoPendiente: Boolean;
     FBusquedaRelacionadosPendiente: Boolean;
     FPropsPorColorCargadas: Boolean;
-    procedure MensajeLector(var Msg: TMsg; var Handled: Boolean);
     procedure FormKeyPress(Sender: TObject; var Key: Char);
     procedure FormShortCut(var Msg: TWMKey; var Handled: Boolean);
     procedure LectorCodigoLeido(Sender: TObject;
@@ -235,7 +232,7 @@ uses
   inLibStockConsultaPresentacionPivote,
   inMtoStockConsultaEntradaVcl,
   inMtoModalOperacionesCajaSku, inMtoModalMovimientosSku,
-  inLibMsgArticulos, inLibMsgCaja,
+  inLibMsgArticulos, inLibMsgCaja, inLibMsgPresupuestos,
   inLibMsgComun, inLibMsgVentas, inLibMsgFacturas,
   inLibDocumentosTrabajoPresentacion,
   inLibVentanaBarraTareas,
@@ -423,13 +420,9 @@ begin
                      Permisos.TienePermiso(
                        PERMISO_CAJA_VER_COSTE,
                        paDenegar);
-  // Detector del lector. Modo "consumir": las teclas de la rafaga no llegan
-  // a btnArt (evita disparar SetArticuloSku en cada tecla del escaneo).
-  FDependencias.Lector := TLectorScanner.Create;
-  FDependencias.Lector.ConsumirRafaga := True;
+  FDependencias.Lector := TLectorScanner.Create(Self);
   FDependencias.Lector.OnCodigoLeido := LectorCodigoLeido;
-  FEventosLector := TApplicationEvents.Create(Self);
-  FEventosLector.OnMessage := MensajeLector;
+  FDependencias.Lector.ObservarMensajes(grdStock);
   FTemporizadorCargaDiferida := TTimer.Create(Self);
   FTemporizadorCargaDiferida.Enabled := False;
   FTemporizadorCargaDiferida.Interval := 1;
@@ -483,14 +476,16 @@ begin
   Callbacks.MostrarTextoNoEncontrado :=
     procedure(const AEntrada: string)
     begin
-      MostrarError(Format(
-        SErrorEntradaStockNoEncontrada, [AEntrada]));
+      AvisarConLector_fza(Format(
+        SErrorEntradaStockNoEncontrada, [AEntrada]),
+        SReleerTrasPrecioPresupuesto, mtError, STituloConsultaStock);
     end;
   Callbacks.MostrarCodigoBarrasNoEncontrado :=
     procedure(const ACodigo: string)
     begin
-      MostrarError(Format(
-        SErrorCodigoBarrasStockNoEncontrado, [ACodigo]));
+      AvisarConLector_fza(Format(
+        SErrorCodigoBarrasStockNoEncontrado, [ACodigo]),
+        SReleerTrasPrecioPresupuesto, mtError, STituloConsultaStock);
     end;
   FDependencias.Entrada := CrearAplicacionEntradaStock(
     CrearRepositorioEntradaStock(FDependencias.Catalogos),
@@ -555,7 +550,6 @@ end;
 procedure TfrmStockConsulta.FormDestroy(Sender: TObject);
 begin
   FreeAndNil(FTemporizadorCargaDiferida);
-  FreeAndNil(FEventosLector);
   if FPivote <> nil then
     FPivote.Limpiar;
   FreeAndNil(FFotos);
@@ -660,8 +654,6 @@ end;
 procedure TfrmStockConsulta.FormKeyDown(Sender: TObject; var Key: Word;
   Shift: TShiftState);
 begin
-  // El detector cierra la lectura por velocidad (rafaga + Enter rapido) y
-  // consume el VK_RETURN si procede.
   FDependencias.Lector.KeyDown(Key, Shift);
   if Key = VK_ESCAPE then
   begin
@@ -671,26 +663,12 @@ begin
   end;
 end;
 
-// Hook del lector a nivel de formulario: delegamos en TLectorScanner, que
-// detecta la trama STX/ETX y la rafaga por velocidad. El codigo leido llega
-// luego por OnCodigoLeido (LectorCodigoLeido).
 procedure TfrmStockConsulta.FormKeyPress(Sender: TObject; var Key: Char);
 begin
   FDependencias.Lector.KeyPress(Key);
 end;
 
-procedure TfrmStockConsulta.MensajeLector(var Msg: TMsg;
-  var Handled: Boolean);
-begin
-  if not Handled then
-    Handled := FDependencias.Lector.MensajeTrama(Msg, Self);
-end;
-
-// OnShortCut se dispara en CN_KEYDOWN, antes que CM_DIALOGKEY (jvEnterTab de
-// TfrmBase convierte Enter en Tab) y que el boton con foco (Enter = clic).
-// Sin esto, con el foco en btnArt o en "Op de Caja", el Enter
-// que cierra una rafaga del lector o el CR que envia tras ETX no llegaba a
-// FormKeyDown: la lectura se perdia o pulsaba el boton.
+// Consumir el sufijo del lector antes del Intro como Tab o clic.
 procedure TfrmStockConsulta.FormShortCut(var Msg: TWMKey;
   var Handled: Boolean);
 begin

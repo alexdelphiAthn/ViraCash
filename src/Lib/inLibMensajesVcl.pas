@@ -39,7 +39,7 @@ function ConfirmarConLector_fza(const APregunta, ARelectura: string;
   APredeterminado: TMsgDlgBtn = mbYes): Boolean;
 function ConfirmarStockConLector_fza(const APregunta: string): Boolean;
 procedure AvisarConLector_fza(const AMensaje, ARelectura: string;
-  ATipo: TMsgDlgType = mtCustom);
+  ATipo: TMsgDlgType = mtCustom; const ATitulo: string = '');
 
 // Sustituto de ShowMessage: sin icono y con el título de la aplicación.
 procedure ShowMessage_fza(const AMensaje: string); overload;
@@ -108,15 +108,19 @@ implementation
 uses
   System.SysUtils, System.Math, Vcl.Forms, Vcl.StdCtrls,
   Vcl.Menus, Vcl.Controls, inLibPosicionFormulario,
-  inLibFuenteInterfaz, Vcl.AppEvnts, Winapi.Messages, inLibMsgPresupuestos;
+  inLibFuenteInterfaz, Vcl.AppEvnts, Winapi.Messages, inLibMsgPresupuestos,
+  inLibLectorScanner;
 
 type
   TFiltroLecturaConfirmacion = class(TApplicationEvents)
   private
+    FTrama: TLectorScanner;
     FEtiqueta: TLabel;
     FTextoRelectura: string;
     FLeyendo: Boolean;
     procedure Filtrar(var Msg: TMsg; var Tratado: Boolean);
+  public
+    destructor Destroy; override;
   end;
 
   TOrdenBotones = array of TMsgDlgBtn;
@@ -480,6 +484,12 @@ begin
     ABotonPorDefecto, AContextoAyuda, Inicial);
 end;
 
+destructor TFiltroLecturaConfirmacion.Destroy;
+begin
+  FTrama.Free;
+  inherited;
+end;
+
 procedure TFiltroLecturaConfirmacion.Filtrar(var Msg: TMsg;
   var Tratado: Boolean);
 var
@@ -495,13 +505,20 @@ begin
     Termina := ((Msg.message = WM_KEYDOWN) and
       (Msg.wParam in [VK_RETURN, VK_TAB])) or
       ((Msg.message = WM_CHAR) and (Msg.wParam in [9, 10, 13]));
-    if Termina and FLeyendo then
+    if FTrama.MensajeTrama(Msg, Dialogo) then
+    begin
+      Tratado := True;
+      FLeyendo := False;
+      if Assigned(FEtiqueta) then
+        FEtiqueta.Caption := FTextoRelectura;
+    end
+    else if Termina and FLeyendo then
     begin
       Tratado := True;
       FLeyendo := False;
     end
     else if (Msg.message = WM_CHAR) and
-      (FLeyendo or (Msg.wParam = 2) or
+      (FLeyendo or
        ((Msg.wParam >= Ord('0')) and (Msg.wParam <= Ord('9')))) then
     begin
       Tratado := True;
@@ -514,7 +531,7 @@ end;
 
 function MostrarConLector(const AMensaje, ARelectura: string;
   ATipo: TMsgDlgType; ABotones: TMsgDlgButtons;
-  APredeterminado: TMsgDlgBtn): Integer;
+  APredeterminado: TMsgDlgBtn; const ATitulo: string = ''): Integer;
 var
   Dialogo: TForm;
   Filtro: TFiltroLecturaConfirmacion;
@@ -526,7 +543,10 @@ begin
   Dialogo := CrearDialogoMedido(AMensaje, ARelectura, ATipo, ABotones,
     APredeterminado, 0, Inicial);
   try
+    if ATitulo <> '' then
+      Dialogo.Caption := ATitulo;
     Filtro := TFiltroLecturaConfirmacion.Create(Dialogo);
+    Filtro.FTrama := TLectorScanner.Create(Screen.ActiveForm);
     for I := 0 to Dialogo.ComponentCount - 1 do
       if Dialogo.Components[I] is TLabel then
       begin
@@ -558,9 +578,9 @@ begin
 end;
 
 procedure AvisarConLector_fza(const AMensaje, ARelectura: string;
-  ATipo: TMsgDlgType);
+  ATipo: TMsgDlgType; const ATitulo: string);
 begin
-  MostrarConLector(AMensaje, ARelectura, ATipo, [mbOK], mbOK);
+  MostrarConLector(AMensaje, ARelectura, ATipo, [mbOK], mbOK, ATitulo);
 end;
 
 function MostrarDialogo(ADialogo: TForm): Integer;

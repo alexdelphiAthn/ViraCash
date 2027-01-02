@@ -32,6 +32,7 @@ uses
   cxGridCustomView, cxGrid, cxPC, cxLookupEdit, cxDBLookupEdit,
   cxDBLookupComboBox, inLibDocumentosTrabajo, inLibFamiliasArbol,
   inLibArticulosResolverIntf, inLibBusquedaDatosPersistenciaIntf,
+  inLibLectorScanner,
   inLibFotoMiniaturaMtoVcl, inLibFotosMiniaturasGridVcl, inLibPermisosIntf;
 
 type
@@ -133,8 +134,11 @@ type
     FFotoLateral: TMiniaturaFotoMto;
     FFotosRejilla: TTiraMiniaturasFotosGrid;
     FRutasFamilia: TDictionary<string, string>;
+    FLector: TLectorScanner;
     FBuscando: Boolean;
     FUltimaBusqueda: TUltimaBusquedaDatos;
+    procedure CodigoLeido(Sender: TObject; const ACodigo: string);
+    procedure BuscarTexto;
     procedure InicializarListas;
     procedure CargarFiltrosPrecarga;
     procedure CargarCombo(
@@ -211,7 +215,7 @@ type
 implementation
 
 uses
-  System.Threading, inLibVentanaEspera,
+  System.Threading, inLibVentanaEspera, inLibGs1,
   inLibMensajesVcl, inLibFamiliasArbolVcl,
   inMtoModalSelFamiliasArbol,
   inLibShowMto, inLibAtributosPaleta, inLibMsgComun, inLibMsgArticulos, Uni,
@@ -271,6 +275,7 @@ end;
 
 destructor TfrmMtoBusquedaDatos.Destroy;
 begin
+  FreeAndNil(FLector);
   if Assigned(cxGrdDBTabPrin) then
     cxGrdDBTabPrin.OnFocusedRecordChanged := nil;
   FreeAndNil(FRutasFamilia);
@@ -368,8 +373,7 @@ begin
      edtValor.Focused then
   begin
     Result := True;
-    Buscar;
-    edtValor.SelectAll;
+    BuscarTexto;
   end
   else
     Result := inherited IsShortCut(Message);
@@ -491,6 +495,9 @@ begin
   FTimerPrecarga.Enabled := False;
   FTimerPrecarga.Interval := 1;
   FTimerPrecarga.OnTimer := TimerPrecargaTimer;
+  FLector := TLectorScanner.Create(Self);
+  FLector.OnCodigoLeido := CodigoLeido;
+  FLector.ObservarMensajes(cxGrdPrincipal);
 end;
 
 procedure TfrmMtoBusquedaDatos.ValidarDependencias;
@@ -935,8 +942,40 @@ begin
   if (Key = VK_RETURN) and (Shift = []) then
   begin
     Key := 0;
-    Buscar;
+    BuscarTexto;
   end;
+end;
+
+// Intro sin prefijo conserva la búsqueda libre. Con el criterio inicial
+// de talla un GTIN completo identifica el código de barras.
+procedure TfrmMtoBusquedaDatos.BuscarTexto;
+begin
+  if (cbbCampo.ItemIndex in [CAMPO_TALLA, CAMPO_TODOS,
+     CAMPO_CODIGO_BARRAS]) and EsGtinValido(Trim(edtValor.Text)) then
+  begin
+    FLector.EncolarCodigo(edtValor.Text);
+    edtValor.SelectAll;
+  end
+  else if not FBuscando then
+  begin
+    Buscar;
+    edtValor.SelectAll;
+  end;
+end;
+
+procedure TfrmMtoBusquedaDatos.CodigoLeido(Sender: TObject;
+  const ACodigo: string);
+const
+  COINCIDENCIA_IGUAL = 2;
+begin
+  // Una etiqueta temprana sustituye la búsqueda pendiente de la ficha.
+  if Assigned(FUltimaBusqueda) then
+    FUltimaBusqueda.Pendiente := False;
+  cbbCampo.ItemIndex := CAMPO_CODIGO_BARRAS;
+  cbbCoincidencia.ItemIndex := COINCIDENCIA_IGUAL;
+  edtValor.Text := ACodigo;
+  edtValor.SelectAll;
+  Buscar;
 end;
 
 procedure TfrmMtoBusquedaDatos.Buscar;
@@ -1014,6 +1053,9 @@ begin
   oVentana := CrearVentanaProcesoSegundoPlano(
     BoundsRect, CurrentPPI, Caption);
   sw := TStopwatch.StartNew;
+  // La consulta atiende mensajes del hilo de UI mientras espera.
+  // Entregar las lecturas en orden al terminar la búsqueda en curso.
+  FLector.PausarEntrega;
   FBuscando := True;
   try
     oTarea := TTask.Run(
@@ -1041,6 +1083,7 @@ begin
     Result := not (bAviso and oVentana.Cancelado);
   finally
     FBuscando := False;
+    FLector.ReanudarEntrega;
     if bAviso then
       oVentana.Ocultar;
   end;

@@ -23,7 +23,7 @@ uses
   cxEditRepositoryItems, cxDBExtLookupComboBox,
   cxGrid, cxGridCustomTableView, cxGridTableView, cxGridDBTableView,
   inLibGenBusq, inLibLogIntf, inLibModoTallasIntf,
-  inLibGridArticulosPersistenciaIntf;
+  inLibGridArticulosPersistenciaIntf, inLibLectorScanner;
 
 type
   TResolverEntradaGridArticulos = function(
@@ -59,6 +59,7 @@ type
     FTimerBusq: TTimer;
     FSkuPend: string;
     FDespuesResolverPendiente: Boolean;
+    FDelimitadores: TDelimitadoresLector;
     FEnScanner: Boolean;
     FScanBuffer: string;
     // Rafaga STX..ETX pendiente de resolver / en resolucion.
@@ -473,7 +474,10 @@ end;
 procedure TBusquedaGridArticulos.ArticuloKeyPress(
   Sender: TObject; var Key: Char);
 begin
-  if Key = #2 then
+  if not FEnScanner then
+    FDelimitadores := TDelimitadoresLector.Leer(
+      GetParentForm(FView.Site, False));
+  if Key = FDelimitadores.Prefijo then
   begin
     FEnScanner := True;
     FScanBuffer := '';
@@ -482,7 +486,7 @@ begin
   end
   else if FEnScanner then
   begin
-    if Key = #3 then
+    if Key = FDelimitadores.Sufijo then
     begin
       FEnScanner := False;
       Key := #0;

@@ -57,7 +57,9 @@ type
 
   { Rechazo de negocio comunicado por SIGNAL SQLSTATE '45000'. }
   EValidacionBBDD = class(EDatabaseError);
-  EValidacionLoteDocumento = class(EValidacionBBDD);
+  // El aviso debe seguir abierto si llega otra etiqueta antes de aceptarlo.
+  EValidacionConLector = class(EValidacionBBDD);
+  EValidacionLoteDocumento = class(EValidacionConLector);
   EDocumentoEliminadoBBDD = class(EValidacionBBDD);
   // La línea es correcta, pero no se puede grabar hasta completar un dato
   // de la cabecera del documento.

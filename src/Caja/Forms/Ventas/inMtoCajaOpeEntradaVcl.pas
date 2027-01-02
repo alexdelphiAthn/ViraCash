@@ -67,6 +67,7 @@ implementation
 
 uses
   inLibMensajesVcl,
+  inLibMsgPresupuestos,
   System.SysUtils,
   Vcl.Dialogs,
   inLibCajaEntrada,
@@ -182,7 +183,7 @@ begin
   AOperaciones.MostrarError :=
     procedure(const AMensaje: string)
     begin
-      ShowMessage_fza(AMensaje);
+      AvisarConLector_fza(AMensaje, SReleerTrasPrecioPresupuesto);
     end;
   AOperaciones.EnfocarVendedor :=
     procedure

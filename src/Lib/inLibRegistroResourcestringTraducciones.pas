@@ -14465,6 +14465,12 @@ begin
       SNumeroParametroIntervalo);
   ARegistrar(
     'inLibMsgConfiguracion.' +
+    'SDelimitadoresLectorInvalidos',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.
+      SDelimitadoresLectorInvalidos);
+  ARegistrar(
+    'inLibMsgConfiguracion.' +
     'SNumeroParametroInvalido',
     'src/Lib/inLibMsgConfiguracion.pas',
     @inLibMsgConfiguracion.

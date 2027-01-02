@@ -25,7 +25,7 @@ uses
   cxTextEdit, cxGrid,
   cxGridLevel, cxGridCustomTableView, cxGridTableView,
   inMtoModalAceptCancel, inLibTrazabilidad, inLibLotesPersistenciaIntf,
-  inLibLotesVisualIntf;
+  inLibLotesVisualIntf, inLibLectorScanner;
 
 type
   TfrmModalSeleccionLote = class(TfrmModalAceptCancel)
@@ -54,10 +54,9 @@ type
     // da por buenos.
     FCaducadosAvisados: string;
     FResultado: TResultadoSeleccionLote;
-    // Trama STX/ETX de la pistola (FZ-ISSUE-330): sin Intro detrás.
-    FLeyendoTrama: Boolean;
-    FTrama: string;
+    FLector: TLectorScanner;
     FDescartarEtiqueta: Boolean;
+    procedure CodigoLeido(Sender: TObject; const ACodigo: string);
     procedure FiltrarEtiqueta(var Msg: TMsg; var Tratado: Boolean);
     function AnadirEtiqueta(AAltura: Integer): TcxLabel;
     function CrearColumna(
@@ -91,6 +90,7 @@ type
     procedure DoShow; override;
     procedure KeyPress(var Key: Char); override;
   public
+    destructor Destroy; override;
     constructor CreateSeleccion(
       AOwner: TComponent;
       const ARepositorio: IRepositorioLotes;
@@ -257,8 +257,15 @@ begin
   ConstruirRejilla;
   CargarLotes;
   ActualizarPie(nil);
-  if not EsSerie then
-    TApplicationEvents.Create(Self).OnMessage := FiltrarEtiqueta;
+  FLector := TLectorScanner.Create(Self);
+  FLector.OnCodigoLeido := CodigoLeido;
+  TApplicationEvents.Create(Self).OnMessage := FiltrarEtiqueta;
+end;
+
+destructor TfrmModalSeleccionLote.Destroy;
+begin
+  FreeAndNil(FLector);
+  inherited;
 end;
 
 procedure TfrmModalSeleccionLote.DoCreate;
@@ -810,7 +817,10 @@ end;
 procedure TfrmModalSeleccionLote.FiltrarEtiqueta(var Msg: TMsg;
   var Tratado: Boolean);
 begin
-  if not Tratado and (Screen.ActiveForm = Self) and HandleAllocated and
+  if not Tratado and Assigned(FLector) then
+    Tratado := FLector.MensajeTrama(Msg, Self);
+  if not Tratado and not EsSerie and (Screen.ActiveForm = Self) and
+     HandleAllocated and
      ((Msg.hwnd = Handle) or IsChild(Handle, Msg.hwnd)) then
   begin
     if Msg.message = WM_LBUTTONDOWN then
@@ -826,12 +836,12 @@ begin
         VK_PRIOR..VK_DOWN] then
         FDescartarEtiqueta := False;
     end
-    else if (Msg.message = WM_CHAR) and not FLeyendoTrama then
+    else if Msg.message = WM_CHAR then
     begin
       if FDescartarEtiqueta then
       begin
         Tratado := True;
-        if Msg.wParam in [3, 9, 10, 13] then
+        if Msg.wParam in [9, 10, 13] then
           FDescartarEtiqueta := False;
       end
       else if Char(Msg.wParam).IsLetter then
@@ -845,35 +855,24 @@ begin
   end;
 end;
 
-// Las pistolas envuelven el código en STX (Ctrl+B) y ETX (Ctrl+C) y no
-// mandan Intro: la lectura solo se tomaba con Intro, así que una serie de
-// otro almacén no avisaba de nada (FZ-ISSUE-330). El modal es otra ventana
-// y el lector de la pantalla que lo abre no ve sus teclas.
+// La lectura se queda en el selector, sin llegar al documento de origen.
+procedure TfrmModalSeleccionLote.CodigoLeido(Sender: TObject;
+  const ACodigo: string);
+begin
+  FDescartarEtiqueta := False;
+  if EsSerie then
+    LeerSerie(ACodigo)
+  else
+    MostrarAviso(SAvisoCodigoEnCantidadLote);
+  edtLeerSerie.Text := '';
+end;
+
 procedure TfrmModalSeleccionLote.KeyPress(var Key: Char);
 begin
-  if Key = #2 then
-  begin
-    FLeyendoTrama := True;
-    FTrama := '';
-    Key := #0;
-  end
-  else if FLeyendoTrama then
-  begin
-    if Key = #3 then
-    begin
-      FLeyendoTrama := False;
-      if EsSerie then
-        LeerSerie(FTrama)
-      else
-        MostrarAviso(SAvisoCodigoEnCantidadLote);
-      FTrama := '';
-      edtLeerSerie.Text := '';
-    end
-    else if Key >= ' ' then
-      FTrama := FTrama + Key;
-    Key := #0;
-  end;
-  inherited KeyPress(Key);
+  if Assigned(FLector) then
+    FLector.KeyPress(Key);
+  if Key <> #0 then
+    inherited KeyPress(Key);
 end;
 
 function TfrmModalSeleccionLote.IsShortCut(var Message: TWMKey): Boolean;

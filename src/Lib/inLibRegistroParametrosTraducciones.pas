@@ -419,6 +419,18 @@ begin
     'Ajustar las líneas largas al ancho del editor',
     'src/Lib/inLibAppParam.pas');
   ARegistrar(
+    'inMtoAppParam.Parametros.Categoria.Lectordecodigosdebarras',
+    'Lector de códigos de barras',
+    'src/Lib/inLibAppParam.pas');
+  ARegistrar(
+    'inMtoAppParam.Parametros.appPrefijoLectorCodBar.Descripcion',
+    'Prefijo del lector (ASCII decimal, por defecto 002)',
+    'src/Lib/inLibAppParam.pas');
+  ARegistrar(
+    'inMtoAppParam.Parametros.appSufijoLectorCodBar.Descripcion',
+    'Sufijo del lector (ASCII decimal, por defecto 003)',
+    'src/Lib/inLibAppParam.pas');
+  ARegistrar(
     'inMtoAppParam.Parametros.Categoria.ConsultadeStock',
     'Consulta de Stock',
     'src/Lib/inLibAppParam.pas');

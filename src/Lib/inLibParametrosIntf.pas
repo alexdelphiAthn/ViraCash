@@ -19,6 +19,10 @@ uses
   inLibLicenciaAplicacion;
 
 const
+  PARAMETRO_PREFIJO_LECTOR = 'appPrefijoLectorCodBar';
+  PARAMETRO_SUFIJO_LECTOR = 'appSufijoLectorCodBar';
+  PREFIJO_LECTOR_DEFECTO = '002';
+  SUFIJO_LECTOR_DEFECTO = '003';
   PARAMETRO_TARIFA_VENTA_MAYOR = 'appTarifaVentaMayor';
 
 type

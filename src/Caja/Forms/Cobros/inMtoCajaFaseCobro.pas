@@ -32,7 +32,7 @@ uses
   // Acceso a Datos y Librerías Propias
   VirtualTable,
   inMtoFrmBase, inLibFacturas, inLibFaseCobro, inLibCajaTipos,
-  inLibFaseCobroPersistenciaIntf,
+  inLibFaseCobroPersistenciaIntf, inLibLectorScanner,
   inMtoCajaReferenciaPago, System.UITypes, dxGDIPlusClasses, cxImage,
   inLibInformesCajaPersistenciaIntf, inLibCajaPantallaInyeccion,
   inLibTpvMvcIntf, inLibCajaSubsanacionIntf, inLibCajaVentanasIntf,
@@ -207,6 +207,7 @@ type
     FRepositorioPersistencia: IRepositorioFaseCobro;
     FRepositorioVales: IRepositorioInformesCaja;
     FMemTablePagos: TVirtualTable;
+    FLectorImporte: TLectorScanner;
     FCifrasPago: Integer;
     FActualizandoDescuento: Boolean;
     FEditorDescuentoActual: TcxCurrencyEdit;
@@ -298,6 +299,7 @@ type
     procedure PrevisualizarPorcentaje(APorcentaje: Currency);
     function ConfirmarEditoresDescuento: Boolean;
     procedure ConfigurarTablaVirtual;
+    procedure RechazarEtiqueta(Sender: TObject; const ACodigo: string);
     procedure FiltrarLecturaPago(var Msg: TMsg; var Tratado: Boolean);
     procedure ConfigurarModoDevolucion;
     procedure ConfigurarModoCobroNormal;
@@ -1182,6 +1184,8 @@ begin
   dsFormasPago.DataSet := FMemTablePagos;
   FMemTablePagos.AfterPost := MemTablePagosAfterPost;
   FMemTablePagos.BeforePost := FMemTablePagosBeforePost;
+  FLectorImporte := TLectorScanner.Create(Self);
+  FLectorImporte.OnCodigoLeido := RechazarEtiqueta;
   TApplicationEvents.Create(Self).OnMessage := FiltrarLecturaPago;
 end;
 
@@ -1429,6 +1433,7 @@ end;
 
 procedure TfrmMtoCajaFaseCobro.FormDestroy(Sender: TObject);
 begin
+  FreeAndNil(FLectorImporte);
   inherited;
   if Assigned(FDatosCobro) then
     FreeAndNil(FDatosCobro);
@@ -1559,6 +1564,12 @@ begin
   end;
 end;
 
+procedure TfrmMtoCajaFaseCobro.RechazarEtiqueta(Sender: TObject;
+  const ACodigo: string);
+begin
+  AvisarCobro(SErrorEtiquetaEnCobro);
+end;
+
 // FZ-ISSUE-3090. La primera cifra abre el editor y puede cambiar el foco.
 // Contar también los ceros iniciales y las cifras enviadas al grid antes
 // de que se abra el editor. No depender de la velocidad del lector.
@@ -1579,6 +1590,12 @@ begin
        not IsChild(cxgrdFormasPago.Handle, Msg.hwnd) or
        (dbtvFormasPago.Controller.FocusedColumn <> dbmImporte) then
       FCifrasPago := 0
+    else if Assigned(FLectorImporte) and
+      FLectorImporte.MensajeTrama(Msg, cxgrdFormasPago) then
+    begin
+      Tratado := True;
+      FCifrasPago := 0;
+    end
     else
     begin
       Termina := ((Msg.message = WM_KEYDOWN) and

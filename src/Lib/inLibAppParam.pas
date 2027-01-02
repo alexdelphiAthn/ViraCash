@@ -494,6 +494,14 @@ begin
   RegistrarParametro('Editor de Consultoría', PARAMETRO_EDITOR_AJUSTAR_LINEAS,
     'Ajustar las líneas largas al ancho del editor', tpBoolean, 'False');
 
+  // Texto para conservar los tres dígitos de la programación del lector.
+  RegistrarParametro('Lector de códigos de barras', PARAMETRO_PREFIJO_LECTOR,
+    'Prefijo del lector (ASCII decimal, por defecto 002)',
+    tpString, PREFIJO_LECTOR_DEFECTO);
+  RegistrarParametro('Lector de códigos de barras', PARAMETRO_SUFIJO_LECTOR,
+    'Sufijo del lector (ASCII decimal, por defecto 003)',
+    tpString, SUFIJO_LECTOR_DEFECTO);
+
   // --- Consulta de Stock ---
   // Aplica a la pestaña 8_Stock de la ficha de artículo y a la consulta de
   // stock (Ctrl+U). Oculta las líneas a cero para ver sólo lo que hay en

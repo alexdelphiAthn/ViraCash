@@ -345,9 +345,9 @@ procedure TGestorExcepcionesAplicacion.MostrarValidacion(
   E: Exception);
 begin
   try
-    // FZ-ISSUE-3097. Añadir línea y Grabar también validan el lote
-    // fuera del lector. Conservar el aviso ante otra etiqueta.
-    if E is EValidacionLoteDocumento then
+    // También se llega aquí al validar el precio en caja o el lote
+    // al añadir una línea o grabar el documento.
+    if E is EValidacionConLector then
       AvisarConLector_fza(E.Message, SReleerTrasPrecioPresupuesto, mtWarning)
     else
       MessageDlg_fza(E.Message, mtWarning, [mbOk], 0);

@@ -680,17 +680,13 @@ type
     procedure tvPrecioUniPropertiesValidate(Sender: TObject;
       var DisplayValue: Variant; var ErrorText: TCaption; var Error: Boolean);
     procedure LectorCodigoLeido(Sender: TObject; const ACodigo: string);
-    function  LectorRejillaEditando: Boolean;
-    function  LectorEsControlRejilla(AControl: TControl): Boolean;
     function CrearOperacionCajaHermana: TfrmMtoOpeCaja;
     procedure LectorLecturaIniciada(Sender: TObject);
 //    procedure LogPerfCaja(const AContexto, ADetalles: string);
   public
     DatosCaja: TdmCajaOpe;
   private
-    // Detector reutilizable del lector de codigo de barras (trama STX/ETX +
-    // rafaga por velocidad). La mecanica vive en TLectorScanner; aqui solo
-    // queda el negocio (ProcesarLecturaScanner y los flags de abajo).
+    // Lector del formulario y aplicación de entrada de la venta.
     FEntrada: TEntradaOperacionCaja;
     FPuntoGuardadoLectura: Int64;
     FContadorLineasLectura: Integer;
@@ -2673,28 +2669,6 @@ begin
   ProcesarLecturaScanner(ACodigo);
 end;
 
-// El lector consulta si la rejilla estaba editando (anti-eco) y si un control
-// pertenece a la rejilla (restauracion del campo solo fuera de la rejilla).
-function TfrmMtoOpeCaja.LectorRejillaEditando: Boolean;
-begin
-  Result := (tvLineasOpe.Controller.EditingController <> nil) and
-            tvLineasOpe.Controller.EditingController.IsEditing;
-end;
-
-function TfrmMtoOpeCaja.LectorEsControlRejilla(AControl: TControl): Boolean;
-var
-  C: TControl;
-begin
-  Result := False;
-  C := AControl;
-  while (C <> nil) and (not Result) do
-  begin
-    if C = cxgrdLineasOpe then
-      Result := True;
-    C := C.Parent;
-  end;
-end;
-
 // Al iniciar una trama del lector paramos el timer de busqueda incremental.
 procedure TfrmMtoOpeCaja.LectorLecturaIniciada(Sender: TObject);
 begin
@@ -3787,10 +3761,8 @@ begin
     if not PrecioValidoLinea(Precio) then
     begin
       ConservarLineaVentaPorValidacion(DatosCaja.cdsLineas);
-      // FZ-ISSUE-338: dato de maestro incompleto, no un fallo del programa.
-      // EValidacionBBDD lo presenta el gestor global como aviso, sin pila
-      // ni «Salir de la aplicación».
-      raise EValidacionBBDD.CreateFmt(SErrorArticuloCajaSinPrecio,
+      // FZ-ISSUE-3123. El Intro de otra etiqueta no debe aceptar el aviso.
+      raise EValidacionConLector.CreateFmt(SErrorArticuloCajaSinPrecio,
         [ASku, CodTarifa]);
     end;
     if Precio.TieneRegistro then
@@ -5572,7 +5544,6 @@ begin
     Caption := Format(SSubsanacionTituloFecha,
       [Caption, FormatDateTime('dd/mm/yyyy',
         FOperacionSubsanacion.FechaFactura)]);
-  FEntrada.Lector.Activo := False;
   tmrBusq.Enabled := False;
   pnlUp.Enabled := False;
   pnlBusqueda.Visible := False;
@@ -6338,17 +6309,10 @@ begin
   FDependenciasPantalla.Validar;
   FLecturas.RepositorioFacturas :=
     CrearRepositorioLecturasFacturaUniDAC(ConexionPrincipal);
-  // Detector del lector de codigo de barras (modo restaurar, con anti-eco para
-  // la rejilla editable). Los parametros salen de la configuracion de caja.
-  FEntrada.Lector := TLectorScanner.Create;
-  // FZ-ISSUE-230: solo la trama STX/ETX del lector cuenta como lectura
-  // (TLectorScanner nace sin deteccion por velocidad de tecleo).
-  // En caja, la lectura se procesa como artículo desde cualquier columna.
-  FEntrada.Lector.OmitirEnRejilla := False;
+  FEntrada.Lector := TLectorScanner.Create(Self);
   FEntrada.Lector.OnCodigoLeido := LectorCodigoLeido;
   FEntrada.Lector.OnLecturaIniciada := LectorLecturaIniciada;
-  FEntrada.Lector.OnRejillaEditando := LectorRejillaEditando;
-  FEntrada.Lector.OnEsControlRejilla := LectorEsControlRejilla;
+  FEntrada.Lector.ObservarMensajes;
   InicializarServiciosOperacionCajaVcl(Self);
   InicializarEntradaCajaVcl(Self);
   dsLineas.DataSet := DatosCaja.cdsLineas;
@@ -6455,8 +6419,10 @@ end;
 
 procedure TfrmMtoOpeCaja.FormShortCut(var Msg: TWMKey; var Handled: Boolean);
 begin
+  if Assigned(FEntrada.Lector) and FEntrada.Lector.AtajoTeclado(Msg) then
+    Handled := True
   // F9 sin modificadores corresponde al cajón en la ventana principal.
-  if (Msg.CharCode = VK_F9) and
+  else if (Msg.CharCode = VK_F9) and
      (KeyDataToShiftState(Msg.KeyData) = [ssCtrl]) and
      Assigned(FLotesCaja) then
   begin
@@ -6499,8 +6465,6 @@ begin
   end
   else
   begin
-  // El lector resetea su estado, captura si la rejilla editaba y cierra la
-  // lectura por velocidad (consume el VK_RETURN si era una rafaga del lector).
   FEntrada.Lector.KeyDown(Key, Shift);
   if (Key = VK_RETURN) and (Shift = []) and ListaArticulosAbierta then
     PostMessage(Handle, WM_CONFIRMAR_ARTICULO_CAJA, 0, 0);

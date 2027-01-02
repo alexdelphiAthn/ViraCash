@@ -543,7 +543,7 @@ uses
   UniDataReposicionAutomatica,
   inLibMensajesVcl, inMtoModalImpHojaRutaTransito,
   inLibMsgCaja, inLibMsgComun, inLibMsgFacturas, inLibTraspasoSolicitudAtencion,
-  inLibMsgConfiguracion,
+  inLibMsgConfiguracion, inLibMsgPresupuestos,
   UniDataGridArticulosRepositorio, UniDataColumnasSkuServicios,
   UniDataColumnasDocumentoRepositorio, inLibColumnasDocumento,
   inLibMsgArticulos, inLibCajaEstiloVcl, System.Math, inLibGridCantidad,
@@ -1073,7 +1073,7 @@ begin
       FDatos.cdsLineas.Post;
     except
       on E: EValidacionTraspaso do
-        ShowMessage_fza(E.Message);
+        AvisarConLector_fza(E.Message, SReleerTrasPrecioPresupuesto);
     end;
     ActualizarTotal;
   end;

@@ -189,7 +189,8 @@ begin
   Position := poScreenCenter;
   FAtajoHeredado := OnShortCut;
   OnShortCut := AtajoTeclado;
-  FLector := TLectorScanner.Create;
+  FLector := TLectorScanner.Create(Self);
+  FLector.ObservarMensajes;
   FLector.OnCodigoLeido := LectorCodigoLeido;
   OnKeyPress := TeclaLector;
   CrearBotonBuscarCodigo;

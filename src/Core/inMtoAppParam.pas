@@ -155,6 +155,7 @@ type
       AItem: TJvCustomInspectorItem;
       const ANombre: string);
     procedure ValidarFormulaCodigoArticulo;
+    procedure ValidarDelimitadoresLector;
     procedure ValidarPatronLoteRecepcion;
     procedure ValidarListasRegalos;
     procedure AgregarParametroInspector(const AParametro: TParamInfo);
@@ -270,7 +271,7 @@ implementation
 {$R *.dfm}
 
 uses
-  System.Types, inLibMensajesVcl, inLibTemaAplicacion,
+  System.Types, inLibMensajesVcl, inLibTemaAplicacion, inLibLectorScanner,
   inLibDesplegableRaton,
   StrUtils, System.Math, Vcl.Printers, inLibAppParam,
    dxSkinsLookAndFeelPainter,
@@ -1006,6 +1007,17 @@ begin
     CLAVE_FORMULA_CODIGO_ARTICULO_SESION);
   if Assigned(oItem) and Assigned(oItem.Data) then
     TFormulaCodigoArticuloSesion.Validar(oItem.Data.AsString);
+end;
+
+procedure TfrmMtoAppParam.ValidarDelimitadoresLector;
+var
+  Delimitadores: TDelimitadoresLector;
+begin
+  if not TDelimitadoresLector.IntentarCrear(
+    ValorParametroInspector(PARAMETRO_PREFIJO_LECTOR, PREFIJO_LECTOR_DEFECTO),
+    ValorParametroInspector(PARAMETRO_SUFIJO_LECTOR, SUFIJO_LECTOR_DEFECTO),
+    Delimitadores) then
+    raise EValidacionBBDD.Create(SDelimitadoresLectorInvalidos);
 end;
 
 procedure TfrmMtoAppParam.ValidarPatronLoteRecepcion;
@@ -2117,6 +2129,7 @@ begin
   begin
     ValidarFormulaCodigoArticulo;
     ValidarPatronLoteRecepcion;
+    ValidarDelimitadoresLector;
     ValidarListasRegalos;
     if not PuedeAbrirParametrosAplicacion(Permisos) then
       ShowMessage_fza(SErrorPermisoGuardarParametros)

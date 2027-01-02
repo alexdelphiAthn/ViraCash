@@ -35,7 +35,7 @@ uses
   cxGridCustomTableView, cxGridTableView, cxGridDBTableView,
   cxNavigator,
   inLibColumnasSkuIntf, inLibArticulosValidadorIntf,
-  inLibModoTallasIntf;
+  inLibModoTallasIntf, inLibLectorScanner;
 
 type
   TModoEntradaSku = class(TInterfacedObject, IModoEntradaGrid,
@@ -71,6 +71,7 @@ type
     FAcumularRepetidos: Boolean;
     // FZ-ISSUE-350: trama STX..ETX del lector recogida en la celda de SKU
     // (los documentos sin TLectorDocumento, como inventarios).
+    FDelimitadores: TDelimitadoresLector;
     FEnScanner: Boolean;
     FScanBuffer: string;
     FLecturaPendiente: Boolean;
@@ -750,7 +751,10 @@ end;
 // caracteres de la trama no llegan a la celda ni a la busqueda incremental.
 procedure TModoEntradaSku.RecogerTramaLector(var Key: Char);
 begin
-  if Key = #2 then
+  if not FEnScanner then
+    FDelimitadores := TDelimitadoresLector.Leer(
+      GetParentForm(FConfig.View.Site, False));
+  if Key = FDelimitadores.Prefijo then
   begin
     FEnScanner := True;
     FScanBuffer := '';
@@ -759,7 +763,7 @@ begin
   end
   else if FEnScanner then
   begin
-    if Key = #3 then
+    if Key = FDelimitadores.Sufijo then
     begin
       FEnScanner := False;
       FTimerBusq.Enabled := False;
