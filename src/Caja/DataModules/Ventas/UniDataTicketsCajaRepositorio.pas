@@ -244,6 +244,7 @@ const
     'o.CODIGO_EMPLEADO_OPCAJA, o.CODIGO_CLI_OPCAJA, ' +
     'o.CONCEPTO_GASTO_INGRESO_OPCAJA, o.IMPORTE_TOTAL_OPCAJA, ' +
     'f.SERIE_FAC, f.NUMERO_FAC, f.TIPO_FAC, ' +
+    SQL_CAMPOS_QR_TICKET +
     'COALESCE(OCTET_LENGTH(f.PDF_FAC), 0) > 0 AS PDF_ARCHIVADO, ' +
     'f.NIF_EMPRESA_FAC, f.FECHA_FAC, ' +
     'f.TOTAL_BASES_FAC, f.TOTAL_IMPUESTOS_FAC, ' +
@@ -270,6 +271,7 @@ const
     'LEFT JOIN fza_facturas f ' +
     'ON f.SERIE_FAC = o.SERIE_FAC_OPCAJA ' +
     'AND f.NUMERO_FAC = o.NUMERO_FAC_OPCAJA ' +
+    SQL_JOIN_QR_TICKET +
     SQL_JOIN_CLIENTE_IMPRESION +
     'LEFT JOIN fza_empresas emp ' +
     'ON emp.CODIGO_EMP_EMP = COALESCE(f.CODIGO_EMP_FAC, ' +
@@ -478,6 +480,7 @@ begin
     'INSTANTE_ALTA_OPCAJA,CODIGO_EMPLEADO_OPCAJA,' +
     'CODIGO_CLI_OPCAJA,CONCEPTO_GASTO_INGRESO_OPCAJA,' +
     'IMPORTE_TOTAL_OPCAJA,SERIE_FAC,NUMERO_FAC,NIF_EMPRESA_FAC,' +
+    'FASE_FAC,ESTADO_FACCON,VERIFACTU_URL_FACCON,' +
     'PDF_ARCHIVADO,TOTAL_BASES_FAC,TOTAL_IMPUESTOS_FAC,' +
     'FECHA_FAC,TOTAL_LIQUIDO_FAC,RAZON_SOCIAL_EMPRESA_FAC,' +
     'DIRECCION1_EMPRESA_FAC,CODIGO_POSTAL_EMPRESA_FAC,' +
@@ -1067,6 +1070,8 @@ begin
         oQuery.FieldByName('NIF_EMPRESA_FAC').AsString;
       Result.FechaFactura :=
         oQuery.FieldByName('FECHA_FAC').AsDateTime;
+      Result.OrigenQr := LeerOrigenQrTicket(oQuery, Result.SerieFactura,
+        Result.NumeroFactura);
       Result.ImporteVerifactu :=
         oQuery.FieldByName('TOTAL_BASES_FAC').AsCurrency +
         oQuery.FieldByName('TOTAL_IMPUESTOS_FAC').AsCurrency;

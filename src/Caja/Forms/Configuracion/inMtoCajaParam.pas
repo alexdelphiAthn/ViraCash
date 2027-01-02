@@ -78,17 +78,24 @@ type
     FInts:  TList<PInteger>;
     FStrs:  TList<PString>;
     FAmbitos: TAmbitosAppParam;
+    FPrioridadNormal: string;
     FValoresOriginales: TDictionary<string, string>;
     FParametrosEdicion: IParametrosEdicion;
     FRepositorioPersistencia: IRepositorioAppParam;
     FCargaCorrecta: Boolean;
+    FIndiceAmbito: Integer;
     FValidandoNumero: Boolean;
     FNumeroInvalido: Boolean;
+    procedure SeleccionarAmbitoSinEvento(AIndice: Integer);
+    procedure VolverAHeredar(Sender: TObject);
+    procedure CargarAmbito;
+    function ConfirmarCambiosPendientes(const APregunta: string): Boolean;
     procedure ValidarNumero(Sender: TObject; Item: TJvCustomInspectorItem;
       var NewValue: string; var AllowChange: Boolean);
     procedure AjustarColumnaNombres(Sender: TObject);
     procedure CapturarValoresOriginales;
     function  HayCambiosPendientes: Boolean;
+    function UsuarioPuedeEditarParametro(const ANombre: string): Boolean;
     procedure LimpiarMemoria;
     procedure ResetearADefectos;
     function  ObtenerCategoria(
@@ -133,7 +140,7 @@ uses
   inLibDesplegableRaton,
   StrUtils, inLibLayoutForm, inLibMsgCaja, inLibCajaParam, inLibPerfilesUsuarioIntf,
   inLibTrazabilidad, inLibPosicionFormulario, inLibPlantillasTicketTexto,
-  inLibMsgConfiguracion;
+  inLibParametrosBase, inLibMsgConfiguracion;
 
 function TextoParaCaja(const ANombre, AValor: string): string;
 begin
@@ -203,6 +210,7 @@ begin
   FStrs  := TList<PString>.Create;
   FValoresOriginales := TDictionary<string, string>.Create;
   AplicarPintorSkin(JvInspector1, JvInspectorDotNETPainter1);
+  CrearMenuHerencia(JvInspector1, AmbitoSeleccionado, VolverAHeredar);
   AsegurarAperturaConRaton(cmbGrupoUsuario);
   JvInspector1.OnItemValueChanging := ValidarNumero;
 end;
@@ -356,12 +364,20 @@ begin
     cmbGrupoUsuario.DroppedDown := False;
     Result := False;
   end
-  else if Result and FCargaCorrecta and btnGuardar.Enabled then
+  else if Result then
+    Result := ConfirmarCambiosPendientes(SPreguntaGuardarAlCerrarCaja);
+end;
+
+function TfrmMtoCajaParam.ConfirmarCambiosPendientes(
+  const APregunta: string): Boolean;
+begin
+  Result := True;
+  if FCargaCorrecta and btnGuardar.Enabled then
   begin
     FNumeroInvalido := False;
     if HayCambiosPendientes and not FNumeroInvalido then
     begin
-      case MessageDlg_fza(SPreguntaGuardarAlCerrarCaja, mtConfirmation,
+      case MessageDlg_fza(APregunta, mtConfirmation,
         [mbYes, mbNo, mbCancel], 0, mbCancel) of
         mrYes:
           begin
@@ -596,6 +612,18 @@ end;
 // CARGA Y GUARDADO (LÓGICA GENÉRICA)
 // ----------------------------------------------------------------------
 
+function TfrmMtoCajaParam.UsuarioPuedeEditarParametro(
+  const ANombre: string): Boolean;
+begin
+  Result := SameText(IdentidadSesion.GrupoRaiz, 'S') or
+    MatchText(ANombre, ['vgerShowCajaSelection', 'vgerStockTodosColores',
+      'vgerBusqArtStockOnly', 'vgerBusqArtTarifaOnly',
+      'vgerMoverLineaIdentif', 'vgerShowEmpleadoLinea',
+      'vgerAgruparUnidadesIguales', 'vgerDefPrinter',
+      cParametroEsperaDeteccionImpresora, 'vgerAvisoStockWarning',
+      'vgerAvisoHuecosNumeracion', 'vgerImprimirCodBarrasTicket']);
+end;
+
 procedure TfrmMtoCajaParam.ResetearADefectos;
 var
   Parametros: TArray<TParamInfo>;
@@ -610,6 +638,7 @@ begin
     ItemData := BuscarItemPorNombre(JvInspector1.Root, Param.Nombre);
     if ItemData <> nil then
     begin
+      ItemData.ReadOnly := not UsuarioPuedeEditarParametro(Param.Nombre);
       MostrarOrigen(ItemData, '', '');
       ItemData.DisplayValue :=
         TextoParaCaja(Param.Nombre, Param.ValorPorDefecto);
@@ -621,7 +650,7 @@ procedure TfrmMtoCajaParam.CargarParametros(Grid: TJvInspector;
                                             const pUsuario,
                                             pGrupo: string);
 var
-  Valores: TValoresPerfilAppParam;
+  Valores, Grupo: TValoresPerfilAppParam;
   ValorPerfil: TValorPerfilAppParam;
   SubKey, ValorStr, sTipo, sImpresora, sFormato, sMotor: string;
   ItemData: TJvCustomInspectorItem;
@@ -631,6 +660,11 @@ begin
     pUsuario,
     pGrupo,
     'frmMtoCajaParam');
+  Grupo := nil;
+  if (pUsuario <> '') and
+     not FAmbitos[cmbGrupoUsuario.ItemIndex].EsAdministrador then
+    Grupo := FRepositorioPersistencia.CargarValores('', pGrupo,
+      'frmMtoCajaParam');
   sTipo := '';
   sImpresora := '';
   sFormato := '';
@@ -671,6 +705,21 @@ begin
         end;
       end;
     end;
+    // Aplicar antes de capturar los originales. Guardar otro ajuste no
+    // debe sobrescribir el valor personal que el grupo deja sin efecto.
+    lblPrioridad.Caption := FPrioridadNormal;
+    for ValorPerfil in Grupo do
+      if EsLimiteGrupoCaja(ValorPerfil.Subclave, ValorPerfil.Valor) then
+      begin
+        ItemData := BuscarItemPorNombre(Grid.Root, ValorPerfil.Subclave);
+        if Assigned(ItemData) then
+        begin
+          ItemData.DisplayValue := ValorPerfil.Valor;
+          ItemData.ReadOnly := True;
+          MostrarOrigen(ItemData, ValorPerfil.Origen, pUsuario);
+          lblPrioridad.Caption := SPrioridadLimitesCaja;
+        end;
+      end;
     if sMotor = '' then
     begin
       ItemData := BuscarItemPorNombre(Grid.Root, cParametroMotorTicket);
@@ -697,7 +746,9 @@ var
   GuardadosCount: Integer;
   CambioReal, CambioDias, CaducidadActiva: Boolean;
 begin
-  if not FCargaCorrecta then
+  if not PuedeAbrirParametrosCaja(Permisos) then
+    ShowMessage_fza(SErrorPermisoParametrosCaja)
+  else if not FCargaCorrecta then
     ShowMessage_fza(Format(SErrorGuardarParametrosSinCarga,
       [cmbGrupoUsuario.Text]))
   else if (cmbGrupoUsuario.ItemIndex >= 0) and btnGuardar.Enabled then
@@ -741,12 +792,20 @@ begin
             CaducidadActiva := SameText(ValorAGuardar, 'True');
           if CambioReal then
           begin
-            // La tarifa pudo cambiar desde que se desplegó la lista.
-            if SameText(ParamItem.Name, 'vgerDefTarifa') and
-               not MatchText(ValorAGuardar,
-                 FRepositorioPersistencia.ListarTarifas(True)) then
+            if ParamItem.ReadOnly or
+               not UsuarioPuedeEditarParametro(ParamItem.Name) then
             begin
-              ShowMessage_fza(SErrorTarifaCajaNoDisponible);
+              ShowMessage_fza(SAvisoParametroSoloAdministrador);
+              Abort;
+            end;
+            sError := ErrorLongitudParametroPerfil(
+              NombreSinOrigen(ParamItem.DisplayName), ValorAGuardar);
+            if sError = '' then
+              sError := ErrorTextoParametroCaja(ParamItem.Name,
+                ValorAGuardar, FRepositorioPersistencia);
+            if sError <> '' then
+            begin
+              ShowMessage_fza(sError);
               Abort;
             end;
             if SameText(ParamItem.Name, 'vgerDiasCaducidadVale') then
@@ -823,6 +882,8 @@ procedure TfrmMtoCajaParam.FormShow(Sender: TObject);
 var
   Opciones: TAmbitosAppParam;
 begin
+  AplicarTemaCabeceraParametros(Panel1);
+  FPrioridadNormal := lblPrioridad.Caption;
   ConstruirInspector;
   Opciones := nil;
   if IdentidadSesion.GrupoRaiz = 'S' then
@@ -830,13 +891,10 @@ begin
   FAmbitos := PrepararAmbitos(cmbGrupoUsuario.Properties.Items,
     IdentidadSesion.Usuario, IdentidadSesion.Grupo, oAll, Opciones);
   btnChangeId.Visible := False;
+  FAmbitos[0].EsAdministrador := SameText(IdentidadSesion.GrupoRaiz, 'S');
   cmbGrupoUsuario.Visible := True;
-  cmbGrupoUsuario.Properties.OnChange := nil;
-  try
-    cmbGrupoUsuario.ItemIndex := 0;
-  finally
-    cmbGrupoUsuario.Properties.OnChange := cmbGrupoUsuarioPropertiesChange;
-  end;
+  FIndiceAmbito := -1;
+  SeleccionarAmbitoSinEvento(0);
   cmbGrupoUsuarioPropertiesChange(cmbGrupoUsuario);
   RestaurarLayout;
   EncajarFormularioAreaTrabajo(Self);
@@ -934,7 +992,67 @@ begin
   end;
 end;
 
+procedure TfrmMtoCajaParam.VolverAHeredar(Sender: TObject);
+var
+  Clave, Ambito, Descripcion: string;
+begin
+  if FCargaCorrecta and btnGuardar.Enabled and
+     PuedeAbrirParametrosCaja(Permisos) and PuedeHeredar(JvInspector1) then
+  begin
+    Clave := JvInspector1.Selected.Name;
+    Ambito := AmbitoSeleccionado;
+    Descripcion := NombreSinOrigen(JvInspector1.Selected.DisplayName);
+    if (Ambito <> '') and UsuarioPuedeEditarParametro(Clave) and
+       (MessageDlg_fza(Format(SPreguntaHeredarParametro,
+         [Descripcion, Ambito]), mtConfirmation, [mbYes, mbNo],
+         0, mbNo) = mrYes) and
+       ConfirmarCambiosPendientes(SPreguntaOtrosCambios) then
+    begin
+      PerfilesEscritura.EliminarPerfil(Ambito, 'frmMtoCajaParam', Clave);
+      FParametrosEdicion.Recargar(
+        IdentidadSesion.Usuario, IdentidadSesion.Grupo);
+      CargarAmbito;
+    end;
+  end;
+end;
+
+procedure TfrmMtoCajaParam.SeleccionarAmbitoSinEvento(AIndice: Integer);
+begin
+  cmbGrupoUsuario.Properties.OnChange := nil;
+  try
+    cmbGrupoUsuario.ItemIndex := AIndice;
+  finally
+    cmbGrupoUsuario.Properties.OnChange := cmbGrupoUsuarioPropertiesChange;
+  end;
+end;
+
 procedure TfrmMtoCajaParam.cmbGrupoUsuarioPropertiesChange(Sender: TObject);
+var
+  iNuevo: Integer;
+  bCargar: Boolean;
+begin
+  iNuevo := cmbGrupoUsuario.ItemIndex;
+  if (iNuevo >= 0) and (iNuevo < Length(FAmbitos)) and
+     (iNuevo <> FIndiceAmbito) then
+  begin
+    bCargar := True;
+    if FIndiceAmbito >= 0 then
+    begin
+      // Guardar siempre contra el ámbito que se estaba editando.
+      SeleccionarAmbitoSinEvento(FIndiceAmbito);
+      bCargar := ConfirmarCambiosPendientes(Format(
+        SPreguntaGuardarAlCambiarAmbito, [AmbitoSeleccionado]));
+    end;
+    if bCargar then
+    begin
+      SeleccionarAmbitoSinEvento(iNuevo);
+      FIndiceAmbito := iNuevo;
+      CargarAmbito;
+    end;
+  end;
+end;
+
+procedure TfrmMtoCajaParam.CargarAmbito;
 var
   sUsuario, sGrupo: string;
   bSoloLectura: Boolean;

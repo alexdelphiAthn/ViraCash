@@ -20,6 +20,7 @@ type
     Nombre: string;
     Grupo: string;
     EsUsuario: Boolean;
+    EsAdministrador: Boolean;
   end;
 
   TAmbitosAppParam = TArray<TAmbitoAppParam>;
@@ -37,6 +38,8 @@ type
     function ListarIdiomas: TCadenasAppParam;
     function ListarTemporadas: TCadenasAppParam;
     function ListarNifsEmpresas: TCadenasAppParam;
+    function EmpresaActiva(const ACodigo: string): Boolean;
+    function EmpleadoActivo(const ACodigo: string): Boolean;
     function ListarTarifas(ASoloCaja: Boolean = False): TCadenasAppParam;
     function ListarAmbitos: TAmbitosAppParam;
     // Formatos FastReport de AInforme cuyo nombre empieza por APrefijo.

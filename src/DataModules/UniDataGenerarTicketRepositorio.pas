@@ -5,9 +5,19 @@ interface
 uses
   Uni,
   inLibCajaDatosFactura,
-  inLibGenerarTicketIntf;
+  inLibGenerarTicketIntf, inLibVerifactuTipos;
 
 const
+  // La última consolidación es la misma que lee ObtenerUrlQRFactura.
+  // El enlace por ID preserva una sola fila por operación de caja.
+  SQL_CAMPOS_QR_TICKET =
+    'f.FASE_FAC, qr.ESTADO_FACCON, qr.VERIFACTU_URL_FACCON, ';
+  SQL_JOIN_QR_TICKET =
+    'LEFT JOIN fza_facturas_consolidaciones qr ON qr.ID_FACCON = (' +
+    'SELECT t.ID_FACCON FROM fza_facturas_consolidaciones t ' +
+    'WHERE t.SERIE_FAC_FACCON = f.SERIE_FAC ' +
+    'AND t.NUMERO_FAC_FACCON = f.NUMERO_FAC ' +
+    'ORDER BY t.ID_FACCON DESC LIMIT 1) ';
   // f es la cabecera de factura. El cliente actual completa los campos
   // ausentes en tickets antiguos que solo guardaron el codigo.
   SQL_JOIN_CLIENTE_IMPRESION =
@@ -33,6 +43,9 @@ const
 function CrearLecturasImpresionTicket(
   AConexion: TUniConnection): ILecturasImpresionTicket;
 
+function LeerOrigenQrTicket(AConsulta: TUniQuery;
+  const ASerie, ANumero: string): TOrigenQrFactura;
+
 // FZ-ISSUE-200: factura que rectifica o sustituye ASerie/ANumero
 // (fza_facturas_relaciones) y motivo anotado en su operacion de caja.
 // Compartida por la impresion inmediata y la reimpresion.
@@ -45,7 +58,8 @@ implementation
 uses
   System.SysUtils, Data.DB, DBAccess,
   inLibGenerarTicketCajaPersistenciaIntf,
-  UniDataGenerarTicketCajaRepositorio;
+  UniDataGenerarTicketCajaRepositorio, UniDataVerifactuColaRepositorio,
+  inLibVerifactu;
 
 const
   CAMPOS_PIE_TICKET_CAJA: array[0..3] of string = (
@@ -84,6 +98,24 @@ function CrearLecturasImpresionTicket(
   AConexion: TUniConnection): ILecturasImpresionTicket;
 begin
   Result := TLecturasImpresionTicket.Create(AConexion);
+end;
+
+function LeerOrigenQrTicket(AConsulta: TUniQuery;
+  const ASerie, ANumero: string): TOrigenQrFactura;
+begin
+  Result.Fase := UpperCase(Trim(AConsulta.FieldByName('FASE_FAC').AsString));
+  Result.Estado := UpperCase(Trim(
+    AConsulta.FieldByName('ESTADO_FACCON').AsString));
+  Result.Url := Trim(AConsulta.FieldByName('VERIFACTU_URL_FACCON').AsString);
+  Result.SistemaAlta := '';
+  // SII usa las mismas fases antes de recibir respuesta.
+  if (Result.Estado = '') and (Result.Url = '') and
+     ((Result.Fase = cFaseFacturaVerifactuPendiente) or
+      (Result.Fase = cFaseFacturaVerifactuError) or
+      (Result.Fase = cFaseFacturaVerifactuOk)) and
+     ColaVerifactuTieneSistema(AConsulta.Connection) then
+    Result.SistemaAlta := SistemaColaAltaFactura(AConsulta.Connection,
+      ASerie, ANumero, '');
 end;
 
 function TLecturasImpresionTicket.ObtenerClienteImpresion(

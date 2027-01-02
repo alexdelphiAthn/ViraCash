@@ -21,7 +21,7 @@
 {    orden cronológico (operaciones intercaladas, cada una rotulada con su     }
 {    tipo). En ambos modos hay una línea simple tras cada operación.           }
 {                                                                              }
-{    Si AImprimirQR es True y Verifactu está activo (envío PRE o PRO), añade   }
+{    Si AImprimirQR es True, consulta el origen fiscal de cada factura y añade }
 {    el QR tributario de cada venta. Si la impresora es 'DEBUG' abre el        }
 {    preview (TFormVisualizador) en vez de mandar a la impresora física.       }
 {******************************************************************************}
@@ -145,7 +145,7 @@ uses
   System.DateUtils, Vcl.Forms,
   dxSpreadSheet, dxSpreadSheetCore, dxSpreadSheetGraphics,
   dxSpreadSheetTypes, dxSpreadSheetStyles, dxHashUtils,
-  inLibDir, inLibFormatoDocumento, inLibVerifactu, inLibTipoCantidad,
+  inLibFormatoDocumento, inLibVerifactu, inLibTipoCantidad,
   inLibDevExcel, inLibHojaCalculoDevEx,
   inLibMsgTickets, inLibMsgCaja, inLibArqueoTicketIntf,
   inLibTicketLotes, inLibTrazabilidad;
@@ -423,6 +423,7 @@ class function TTiraCajaTicket.EscribirOperacion(
   const AOperacion: TOperacionTiraCaja;
   AImprimirQR: Boolean): TArray<TFormaPagoTiraCaja>;
 var
+  bLeyenda: Boolean;
   sEmp, sAlm, sCaja, sOpe, sSerie, sNumFac, sNif, sQR: string;
   sReferencia, sTienda: string;
   dFechaOpe, dFechaFac: TDateTime;
@@ -480,14 +481,12 @@ begin
     sAlm,
     sCaja,
     sOpe);
-  // QR tributario por operación si Verifactu está activo y se ha pedido.
-  // El SII no lleva QR (FZ-ISSUE-293).
-  if AImprimirQR and QrTributarioActivo(AParametrosApp)
-     and (Trim(sSerie) <> '') and (Trim(sNumFac) <> '') then
+  // Una misma tira puede incluir ventas de distintos regímenes.
+  if AImprimirQR then
   begin
-    sQR := ConstruirUrlQR(AParametrosApp, sNif,
-      AOperacion.FormatoDocumento, sSerie, sNumFac,
-      dFechaFac, AOperacion.ImporteVerifactu);
+    sQR := UrlQrTicketEmitido(AParametrosApp, AOperacion.OrigenQr,
+      sNif, AOperacion.FormatoDocumento, sSerie, sNumFac,
+      dFechaFac, AOperacion.ImporteVerifactu, bLeyenda);
     if sQR <> '' then
     begin
       ATicket.Alinear(alCentro);
@@ -1229,7 +1228,7 @@ var
   sComandos, sRutaPDF: string;
 begin
   sComandos := FTicket.ObtenerComandos;
-  sRutaPDF := GetUserFolderTickets + 'TiraCaja_' +
+  sRutaPDF := CarpetaTickets(FPreview) + 'TiraCaja_' +
     FormatDateTime('yyyy_mm_dd_hh_nn_ss', Now) + '.pdf';
   ImprimirOPrevisualizarTicket(
     FPreview, FTicket, sComandos, sRutaPDF, FNombreImpresora);

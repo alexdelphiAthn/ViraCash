@@ -47,6 +47,7 @@ type
   end;
   TCambiosAppParam = record
     ValoresPerfil: TValoresPerfilAppParam;
+    ErrorLongitud: string;
     Guardados: Integer;
     Ignorados: Integer;
     CambioVerifactu: Boolean;
@@ -121,6 +122,7 @@ type
     function IntervalosCorrectos: Boolean;
     function ConfirmarCambiosPendientes(const APregunta: string): Boolean;
     procedure SeleccionarAmbitoSinEvento(AIndice: Integer);
+    procedure VolverAHeredar(Sender: TObject);
     procedure InspectorAntesEditar(Sender: TObject;
       Item: TJvCustomInspectorItem; Edit: TCustomEdit);
     procedure InspectorAntesCrearItem(Sender: TObject;
@@ -273,7 +275,7 @@ implementation
 uses
   System.Types, inLibMensajesVcl, inLibTemaAplicacion, inLibLectorScanner,
   inLibDesplegableRaton,
-  StrUtils, System.Math, Vcl.Printers, inLibAppParam,
+  StrUtils, System.Math, Vcl.Printers, inLibAppParam, inLibParametrosBase,
    dxSkinsLookAndFeelPainter,
    dxSkinsDefaultPainters, dxSkinsForm,
   FileCtrl, inLibPathTokens,               // SelectDirectory
@@ -372,13 +374,11 @@ begin
     Result := Format(SNumeroParametroInvalido, [ADescripcion])
   else if IntervaloParametroAplicacion(ANombre, iMinimo, iMaximo) and
     ((iNumero < iMinimo) or (iNumero > iMaximo)) then
-    Result := Format(
-      SNumeroParametroIntervalo, [ADescripcion, iMinimo, iMaximo]);
-end;
-
-function EsParametroPrestaShop(const ANombre: string): Boolean;
-begin
-  Result := StartsText('appPrestaShop', ANombre);
+    if iMaximo = MaxInt then
+      Result := Format(SNumeroParametroMinimo, [ADescripcion, iMinimo])
+    else
+      Result := Format(
+        SNumeroParametroIntervalo, [ADescripcion, iMinimo, iMaximo]);
 end;
 
 procedure TfrmMtoAppParam.InspectorAntesCrearItem(
@@ -481,18 +481,16 @@ end;
 function TfrmMtoAppParam.UsuarioPuedeEditarParametro(
   const ANombre: string): Boolean;
 begin
-  Result := True;
-  // Las integraciones fiscales y de comercio electrónico, la restricción
-  // por empresa/almacén/caja y el motor de la base de datos solo los
-  // puede cambiar un administrador.
-  if StartsText('appVerifactu', ANombre) or
-     StartsText('appSii', ANombre) or
-     EsParametroPrestaShop(ANombre) or
-     EsParametroInstalacionListas(ANombre) or
-     SameText(ANombre, 'appRestringirEmpAlmCaja') or
-     SameText(ANombre, 'appRestringirSoloEmpresa') or
-     SameText(ANombre, PARAMETRO_MOTOR_BASE_DATOS) then
-    Result := SameText(IdentidadSesion.GrupoRaiz, 'S');
+  // El acceso al formulario sólo permite personalizar la presentación.
+  Result := SameText(IdentidadSesion.GrupoRaiz, 'S') or
+    MatchText(ANombre, ['appModoVentanas', 'appTema', 'appPaleta',
+      PARAMETRO_MAXIMIZAR_MANTENIMIENTOS, PARAMETRO_DEGRADADO_BORDES,
+      'appIdioma', 'appVerMiniaturasGrids', 'appStockOcultarCeros',
+      'appFormatoHojaCalculo', 'appDirExcel', 'appDirPDF',
+      'appImpresoraInformes', 'appImpresoraEsperaSegundos',
+      PARAMETRO_EDITOR_TAMANO_FUENTE, PARAMETRO_EDITOR_TABULACION,
+      PARAMETRO_EDITOR_GUIA, PARAMETRO_EDITOR_NUMEROS_LINEA,
+      PARAMETRO_EDITOR_SANGRIA, PARAMETRO_EDITOR_AJUSTAR_LINEAS]);
   if EsParametroInstalacionListas(ANombre) then
     Result := Result and SameText(AmbitoSeleccionado, oAll);
 end;
@@ -607,6 +605,7 @@ begin
   FStrs              := TList<PString>.Create;
   FValoresOriginales := TDictionary<string, string>.Create;
   AplicarPintorSkin(JvInspector1, JvInspectorDotNETPainter1);
+  CrearMenuHerencia(JvInspector1, AmbitoSeleccionado, VolverAHeredar);
   AsegurarAperturaConRaton(cmbGrupoUsuario);
   JvInspector1.OnItemEdit := InspectorItemEdit;
   JvInspector1.BeforeItemCreate := InspectorAntesCrearItem;
@@ -685,10 +684,14 @@ begin
         if (iValor < iMinimo) or (iValor > iMaximo) then
         begin
           Result := False;
-          ShowMessage_fza(Format(
-            SNumeroParametroFueraIntervalo,
-            [NombreSinOrigen(oItem.DisplayName), iValor, iMinimo,
-             iMaximo]));
+          if iMaximo = MaxInt then
+            ShowMessage_fza(Format(SNumeroParametroMinimo,
+              [NombreSinOrigen(oItem.DisplayName), iMinimo]))
+          else
+            ShowMessage_fza(Format(
+              SNumeroParametroFueraIntervalo,
+              [NombreSinOrigen(oItem.DisplayName), iValor, iMinimo,
+               iMaximo]));
         end;
       end;
     end;
@@ -737,6 +740,45 @@ begin
   else if Result then
     Result := ConfirmarCambiosPendientes(
       SPreguntaGuardarAlCerrarParametros);
+end;
+
+procedure TfrmMtoAppParam.VolverAHeredar(Sender: TObject);
+var
+  Clave, Ambito, Descripcion: string;
+  Usuario: string;
+  Cambios: TCambiosAppParam;
+begin
+  if FCargaCorrecta and btnGuardar.Enabled and
+     PuedeAbrirParametrosAplicacion(Permisos) and PuedeHeredar(JvInspector1) then
+  begin
+    Clave := JvInspector1.Selected.Name;
+    Ambito := AmbitoSeleccionado;
+    Descripcion := NombreSinOrigen(JvInspector1.Selected.DisplayName);
+    if (Ambito <> '') and UsuarioPuedeEditarParametro(Clave) and
+       (MessageDlg_fza(Format(SPreguntaHeredarParametro,
+         [Descripcion, Ambito]), mtConfirmation, [mbYes, mbNo],
+         0, mbNo) = mrYes) and
+       ConfirmarCambiosPendientes(SPreguntaOtrosCambios) then
+    begin
+      PerfilesEscritura.EliminarPerfil(Ambito, 'frmMtoAppParam', Clave);
+      InicializarCambiosParametros(Cambios);
+      Cambios.Guardados := 1;
+      SetLength(Cambios.ValoresPerfil, 1);
+      Cambios.ValoresPerfil[0].Subclave := Clave;
+      Cambios.CambioVerifactu := StartsText('appVerifactu', Clave) or
+        StartsText('appNoVerifactu', Clave) or StartsText('appSii', Clave);
+      Cambios.CambioTrazabilidad :=
+        MatchText(Clave, [PARAMETRO_GARANTIAS, PARAMETRO_REPARACIONES,
+          PARAMETRO_TRAZABILIDAD_LOTES, PARAMETRO_TRAZABILIDAD_SERIES]);
+      AplicarCambiosPrestaShopGuardados(Ambito, Cambios.ValoresPerfil);
+      RecargarParametrosGuardados(Ambito, Cambios);
+      RegistrarCambioVerifactuGuardado(Ambito, Cambios);
+      Usuario := '';
+      if FAmbitos[FIndiceAmbito].EsUsuario then
+        Usuario := Ambito;
+      CargarParametrosAmbito(Usuario, FAmbitos[FIndiceAmbito].Grupo);
+    end;
+  end;
 end;
 
 procedure TfrmMtoAppParam.SeleccionarAmbitoSinEvento(AIndice: Integer);
@@ -1006,7 +1048,15 @@ begin
     JvInspector1.Root,
     CLAVE_FORMULA_CODIGO_ARTICULO_SESION);
   if Assigned(oItem) and Assigned(oItem.Data) then
-    TFormulaCodigoArticuloSesion.Validar(oItem.Data.AsString);
+    try
+      TFormulaCodigoArticuloSesion.Validar(oItem.Data.AsString);
+    except
+      on E: EFormulaCodigoArticuloSesion do
+      begin
+        FNumeroInvalido := True;
+        ShowMessage_fza(E.Message);
+      end;
+    end;
 end;
 
 procedure TfrmMtoAppParam.ValidarDelimitadoresLector;
@@ -1890,6 +1940,7 @@ procedure TfrmMtoAppParam.InicializarCambiosParametros(
   var ACambios: TCambiosAppParam);
 begin
   SetLength(ACambios.ValoresPerfil, 0);
+  ACambios.ErrorLongitud := '';
   ACambios.Guardados := 0;
   ACambios.Ignorados := 0;
   ACambios.CambioVerifactu := False;
@@ -1916,6 +1967,9 @@ begin
   begin
     if UsuarioPuedeEditarParametro(AItem.Name) then
     begin
+      if ACambios.ErrorLongitud = '' then
+        ACambios.ErrorLongitud := ErrorLongitudParametroPerfil(
+          NombreSinOrigen(AItem.DisplayName), sValor);
       SetLength(
         ACambios.ValoresPerfil,
         Length(ACambios.ValoresPerfil) + 1);
@@ -1933,6 +1987,7 @@ begin
          SameText(AItem.Name, PARAMETRO_TRAZABILIDAD_SERIES) then
         ACambios.CambioTrazabilidad := True;
       if StartsText('appVerifactu', AItem.Name) or
+         StartsText('appNoVerifactu', AItem.Name) or
          StartsText('appSii', AItem.Name) then
         ACambios.CambioVerifactu := True;
     end
@@ -2117,17 +2172,18 @@ end;
 procedure TfrmMtoAppParam.btnGuardarClick(Sender: TObject);
 var
   oCambios: TCambiosAppParam;
-  sAmbito: string;
+  sAmbito, sError: string;
 begin
   if FCargandoParametros or FProcesandoIdioma then
     raise EInvalidOperation.Create(
       SCaptionCargandoDatosEspere);
   FNumeroInvalido := False;
   JvInspector1.SaveValues;
-  // Con un número rechazado el aviso ya se mostró: no se guarda a medias.
+  if not FNumeroInvalido then
+    ValidarFormulaCodigoArticulo;
+  // Con un valor rechazado el aviso ya se mostró: no se guarda a medias.
   if not FNumeroInvalido then
   begin
-    ValidarFormulaCodigoArticulo;
     ValidarPatronLoteRecepcion;
     ValidarDelimitadoresLector;
     ValidarListasRegalos;
@@ -2144,13 +2200,25 @@ begin
       sAmbito := AmbitoSeleccionado;
       InicializarCambiosParametros(oCambios);
       ClasificarCambiosInspector(oCambios);
-      GuardarCambiosPerfil(sAmbito, oCambios.ValoresPerfil);
-      AplicarCambiosPrestaShopGuardados(
-        sAmbito,
-        oCambios.ValoresPerfil);
-      MostrarResultadoGuardado(sAmbito, oCambios);
-      if oCambios.CambioRecogidas then
-        ShowMessage_fza(SAvisoMenusRecogida);
+      sError := oCambios.ErrorLongitud;
+      if sError = '' then
+        sError := ErrorTextoParametroAplicacion(
+          oCambios.ValoresPerfil, FRepositorioPersistencia);
+      if sError <> '' then
+      begin
+        FNumeroInvalido := True;
+        ShowMessage_fza(sError);
+      end
+      else
+      begin
+        GuardarCambiosPerfil(sAmbito, oCambios.ValoresPerfil);
+        AplicarCambiosPrestaShopGuardados(
+          sAmbito,
+          oCambios.ValoresPerfil);
+        MostrarResultadoGuardado(sAmbito, oCambios);
+        if oCambios.CambioRecogidas then
+          ShowMessage_fza(SAvisoMenusRecogida);
+      end;
     end;
   end;
 end;
@@ -2214,6 +2282,7 @@ procedure TfrmMtoAppParam.FormShow(Sender: TObject);
 var
   Opciones: TAmbitosAppParam;
 begin
+  AplicarTemaCabeceraParametros(Panel1);
   ConstruirInspector;
   Opciones := nil;
   if IdentidadSesion.GrupoRaiz = 'S' then

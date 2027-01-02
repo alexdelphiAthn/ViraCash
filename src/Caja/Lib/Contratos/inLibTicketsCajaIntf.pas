@@ -18,7 +18,7 @@ interface
 uses
   System.SysUtils,
   inLibCajaDatosFactura,
-  inLibGenerarTicketIntf, inLibCarnetCliente;
+  inLibGenerarTicketIntf, inLibCarnetCliente, inLibVerifactuTipos;
 
 type
   TContextoOperacionTicketCaja = record
@@ -94,6 +94,7 @@ type
     TotalLiquido: Currency;
     TotalRetencion: Currency;
     ImporteVerifactu: Currency;
+    OrigenQr: TOrigenQrFactura;
     RazonSocialEmpresa: string;
     DireccionEmpresa: string;
     CodigoPostalEmpresa: string;

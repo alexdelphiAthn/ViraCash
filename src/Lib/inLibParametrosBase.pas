@@ -20,6 +20,8 @@ uses
   inLibParametrosIntf, inLibPerfilesUsuarioIntf;
 
 type
+  TLimiteGrupo = function(const ANombre, AValor: string): Boolean;
+
   TParametroDef = class
   public
     EsHeredado: Boolean;
@@ -65,6 +67,8 @@ type
     );
     procedure DespuesDeRecargar; virtual;
     procedure ReleerParametrosInstalacion(const AClaves: array of string);
+    procedure AplicarLimitesGrupo(const AGrupo: string;
+      AEsLimite: TLimiteGrupo);
     procedure Inicializar(const AUsuario, AGrupo: string);
     procedure RegistrarParametro(
       const ACategoria, ANombre, ADescripcion: string;
@@ -92,10 +96,40 @@ type
     procedure Recargar(const AUsuario, AGrupo: string);
   end;
 
+function ErrorLongitudParametroPerfil(
+  const ADescripcion, AValor: string): string;
+
 implementation
 
 uses
-  inLibMsgConfiguracion;
+  System.Character, inLibMsgConfiguracion;
+
+function ErrorLongitudParametroPerfil(
+  const ADescripcion, AValor: string): string;
+const
+  Maximo = 200; // PRC_SETPERFILFORMULARIO.p_value y VALUE_USUPER
+var
+  I, Caracteres: Integer;
+begin
+  Result := '';
+  if Length(AValor) > Maximo then
+  begin
+    // En utf8mb4 un par suplente de UTF-16 cuenta como un carácter.
+    I := 1;
+    Caracteres := 0;
+    while (I <= Length(AValor)) and (Caracteres <= Maximo) do
+    begin
+      if (I < Length(AValor)) and
+         Char.IsSurrogatePair(AValor[I], AValor[I + 1]) then
+        Inc(I);
+      Inc(I);
+      Inc(Caracteres);
+    end;
+    if Caracteres > Maximo then
+      Result := Format(SErrorLongitudParametroPerfil,
+        [ADescripcion, Maximo]);
+  end;
+end;
 
 { TParametroDef }
 
@@ -265,6 +299,38 @@ end;
 
 procedure TParametrosBase.DespuesDeRecargar;
 begin
+end;
+
+// Una excepción personal puede restringir una operación, pero no
+// levantar una prohibición vigente del grupo o heredada de Todos.
+procedure TParametrosBase.AplicarLimitesGrupo(const AGrupo: string;
+  AEsLimite: TLimiteGrupo);
+var
+  Perfil: TProfileDicc;
+  Clave: string;
+  Valor: TDictValue;
+  Definicion: TParametroDef;
+begin
+  Perfil := nil;
+  try
+    if not FPerfilesLectura.CargarPerfilFormulario(
+      FFormularioPerfil, '', AGrupo, Perfil) then
+      raise Exception.CreateFmt(SErrorCargarPerfilParametros,
+        [FFormularioPerfil]);
+    FSeccionCritica.Acquire;
+    try
+      if Assigned(Perfil) then
+        for Clave in Perfil.Keys do
+          if FDefiniciones.TryGetValue(Clave, Definicion) and
+             Perfil.TryGetValue(Clave, Valor) and
+             AEsLimite(Clave, Valor.sValue) then
+            Definicion.ValorActual := Valor.sValue;
+    finally
+      FSeccionCritica.Release;
+    end;
+  finally
+    Perfil.Free;
+  end;
 end;
 
 procedure TParametrosBase.ReleerParametrosInstalacion(

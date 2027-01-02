@@ -30,7 +30,6 @@ uses
   inLibArqueoPersistencia,
   inLibFTicket,
   inLibPreviewTicket,
-  inLibDir,
   inLibContextoSesionIntf,
   inLibParametrosIntf,
   inLibMsgTickets;
@@ -667,7 +666,7 @@ begin
 
     // Vista previa o impresión real
     ComandosESC := Ticket.ObtenerComandos;
-    RutaPDF := GetUserFolderTickets + 'Arqueo_' +
+    RutaPDF := CarpetaTickets(APreview) + 'Arqueo_' +
                FormatDateTime('yyyy_mm_dd_hh_nn_ss', Now) + '.pdf';
     ImprimirOPrevisualizarTicket(APreview, Ticket, ComandosESC, RutaPDF,
                                  ANombreImpresora);
@@ -767,7 +766,7 @@ begin
       AArqueo.Empresa, AArqueo.Almacen));
     RenderizarPresentacionTicketArqueo(oTicket, aPresentacion);
     sComandosESC := oTicket.ObtenerComandos;
-    sRutaPDF := GetUserFolderTickets + 'Recuento_' +
+    sRutaPDF := CarpetaTickets(APreview) + 'Recuento_' +
       FormatDateTime('yyyy_mm_dd_hh_nn_ss', dInstanteEmision) + '.pdf';
     ImprimirOPrevisualizarTicket(
       APreview,

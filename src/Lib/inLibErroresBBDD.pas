@@ -59,7 +59,13 @@ type
   EValidacionBBDD = class(EDatabaseError);
   // El aviso debe seguir abierto si llega otra etiqueta antes de aceptarlo.
   EValidacionConLector = class(EValidacionBBDD);
-  EValidacionLoteDocumento = class(EValidacionConLector);
+  EValidacionLoteDocumento = class(EValidacionConLector)
+  private
+    FNombreCampo: string;
+  public
+    constructor CreateCampo(const ANombreCampo, AMensaje: string);
+    property NombreCampo: string read FNombreCampo;
+  end;
   EDocumentoEliminadoBBDD = class(EValidacionBBDD);
   // La línea es correcta, pero no se puede grabar hasta completar un dato
   // de la cabecera del documento.
@@ -126,6 +132,13 @@ constructor EConexionMantenimientoBBDD.Create(const AMensaje: string;
 begin
   inherited Create(AMensaje);
   FLimiteConexiones := ALimiteConexiones;
+end;
+
+constructor EValidacionLoteDocumento.CreateCampo(const ANombreCampo,
+  AMensaje: string);
+begin
+  inherited Create(AMensaje);
+  FNombreCampo := ANombreCampo;
 end;
 
 constructor ECampoObligatorioBBDD.Create(const ANombreCampo,

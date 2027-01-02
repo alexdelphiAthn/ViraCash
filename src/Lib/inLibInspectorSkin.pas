@@ -27,7 +27,9 @@
 interface
 
 uses
-  System.Classes, Vcl.Graphics, JvInspector, inLibAppParamPersistenciaIntf;
+  System.Classes, System.SysUtils, Vcl.Graphics, Vcl.ExtCtrls,
+  Vcl.StdCtrls, JvInspector,
+  inLibAppParamPersistenciaIntf;
 
 type
   TJvInspectorSkinPainter = class(TJvInspectorDotNETPainter)
@@ -59,6 +61,8 @@ type
 procedure AplicarPintorSkin(AInspector: TJvInspector;
   APlantilla: TJvInspectorPainter);
 
+procedure AplicarTemaCabeceraParametros(APanel: TPanel);
+
 // Identidad y orden independientes del rótulo traducido.
 function ObtenerCategoriaInspector(AInspector: TJvInspector;
   const AClave, ATexto: string): TJvInspectorCustomCategoryItem;
@@ -68,6 +72,9 @@ function PrepararAmbitos(AItems: TStrings; const AUsuario, AGrupo,
 type
   TOrigenInspector = (oiNinguno, oiPropio, oiGrupo, oiTodos, oiInicial);
 
+procedure CrearMenuHerencia(AInspector: TJvInspector;
+  const AAmbito: TFunc<string>; ARestablecer: TNotifyEvent);
+function PuedeHeredar(AInspector: TJvInspector): Boolean;
 function NombreSinOrigen(const ANombre: string): string;
 // La marca que lleva un nombre, para volver a ponerla en otro idioma.
 function OrigenMostrado(const ANombre: string): TOrigenInspector;
@@ -81,13 +88,21 @@ procedure FiltrarInspector(AGrid: TJvInspector; const ATexto: string;
 implementation
 
 uses
-  System.SysUtils, System.StrUtils,
-  Winapi.Windows, Winapi.Messages, Vcl.StdCtrls, Vcl.Controls,
+  System.StrUtils, Vcl.Menus,
+  Winapi.Windows, Winapi.Messages, Vcl.Controls,
   cxLookAndFeels, cxLookAndFeelPainters, inLibMsgComun,
   inLibMsgConfiguracion;
 
 type
   TInspectorAcceso = class(TJvCustomInspector);
+  TMenuHerencia = class(TPopupMenu)
+  private
+    FInspector: TJvInspector;
+    FAmbito: TFunc<string>;
+    procedure ElegirFila(Sender: TObject; MousePos: TPoint;
+      var Handled: Boolean);
+    procedure Actualizar(Sender: TObject);
+  end;
   TItemAcceso = class(TJvCustomInspectorItem);
   TEditAcceso = class(TCustomEdit);
   TDesplazamientoInspectorSkin = class(TComponent)
@@ -99,6 +114,61 @@ type
     constructor Create(AInspector: TJvInspector); reintroduce;
     destructor Destroy; override;
   end;
+
+function PuedeHeredar(AInspector: TJvInspector): Boolean;
+var
+  Item: TJvCustomInspectorItem;
+begin
+  Item := AInspector.Selected;
+  Result := not AInspector.ReadOnly and Assigned(Item) and
+    Assigned(Item.Data) and (Item.Name <> '') and not Item.ReadOnly and
+    (OrigenMostrado(Item.DisplayName) = oiPropio);
+end;
+
+procedure TMenuHerencia.ElegirFila(Sender: TObject; MousePos: TPoint;
+  var Handled: Boolean);
+var
+  Fila: Integer;
+  Zona: TRect;
+begin
+  // Con la tecla de menú se conserva la selección. Con el botón derecho
+  // se toma la fila pulsada, aunque estuviese seleccionada otra.
+  if MousePos.Y >= 0 then
+  begin
+    Fila := TInspectorAcceso(FInspector).CalcItemIndex(
+      MousePos.X, MousePos.Y, Zona);
+    Handled := (Fila < 0) or (Fila >= FInspector.VisibleCount);
+    if not Handled then
+      FInspector.SelectedIndex := Fila;
+  end;
+end;
+
+procedure TMenuHerencia.Actualizar(Sender: TObject);
+begin
+  if SameText(FAmbito(), 'Todos') then
+    Items[0].Caption := SRestablecerParametro
+  else
+    Items[0].Caption := SHeredarParametro;
+  Items[0].Enabled := PuedeHeredar(FInspector);
+end;
+
+procedure CrearMenuHerencia(AInspector: TJvInspector;
+  const AAmbito: TFunc<string>; ARestablecer: TNotifyEvent);
+var
+  Menu: TMenuHerencia;
+  Opcion: TMenuItem;
+begin
+  Menu := TMenuHerencia.Create(AInspector);
+  Menu.FInspector := AInspector;
+  Menu.FAmbito := AAmbito;
+  Opcion := TMenuItem.Create(Menu);
+  Opcion.Caption := SHeredarParametro;
+  Opcion.OnClick := ARestablecer;
+  Menu.Items.Add(Opcion);
+  Menu.OnPopup := Menu.Actualizar;
+  AInspector.OnContextPopup := Menu.ElegirFila;
+  AInspector.PopupMenu := Menu;
+end;
 
 constructor TDesplazamientoInspectorSkin.Create(AInspector: TJvInspector);
 begin
@@ -186,11 +256,12 @@ var
   Opcion: TAmbitoAppParam;
 
   procedure Agregar(const ANombre, AGrupoOpcion, ARotulo: string;
-    AEsUsuario: Boolean);
+    AEsUsuario: Boolean; AEsAdministrador: Boolean = False);
   var
     I: Integer;
   begin
     I := AItems.Add(ARotulo);
+    Opciones[I].EsAdministrador := AEsAdministrador;
     Opciones[I].Nombre := ANombre;
     Opciones[I].Grupo := AGrupoOpcion;
     Opciones[I].EsUsuario := AEsUsuario;
@@ -211,7 +282,7 @@ begin
         begin
           if not SameText(Opcion.Nombre, AUsuario) then
             Agregar(Opcion.Nombre, Opcion.Grupo,
-              SUsuarioPerfil + Opcion.Nombre, True);
+              SUsuarioPerfil + Opcion.Nombre, True, Opcion.EsAdministrador);
         end
         else if not SameText(Opcion.Nombre, AGrupo) then
           Agregar(Opcion.Nombre, Opcion.Grupo,
@@ -342,6 +413,24 @@ end;
 function PainterSkin: TcxCustomLookAndFeelPainter;
 begin
   Result := RootLookAndFeel.Painter;
+end;
+
+procedure AplicarTemaCabeceraParametros(APanel: TPanel);
+var
+  I: Integer;
+  Etiqueta: TLabel;
+begin
+  // El fondo heredado del formulario puede ser distinto del de los
+  // controles. Aplicar siempre el par de colores del mismo pintor.
+  APanel.ParentBackground := False;
+  APanel.Color := PainterSkin.DefaultControlColor;
+  for I := 0 to APanel.ControlCount - 1 do
+    if APanel.Controls[I] is TLabel then
+    begin
+      Etiqueta := TLabel(APanel.Controls[I]);
+      Etiqueta.Transparent := True;
+      Etiqueta.Font.Color := PainterSkin.DefaultControlTextColor;
+    end;
 end;
 
 procedure AplicarPintorSkin(AInspector: TJvInspector;

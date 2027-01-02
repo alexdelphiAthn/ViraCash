@@ -460,7 +460,7 @@ begin
       'TARIFA').AsString := FContexto.DataModule.unqryTablaG.FindField(
         'TARIFA_ARTICULO_CLIENTE_FAC').AsString;
     FContexto.DataModule.unqryArtDataLinFac.ParamByName(
-      'FECHA_FAC').AsDateTime := FContexto.DataModule.unqryTablaG.
+      'FECHA_TARIFA').AsDate := FContexto.DataModule.unqryTablaG.
         FindField('FECHA_FAC').AsDateTime;
     if FContexto.BusquedaVisual.EjecutarBusqueda(
          FContexto.Conexion,

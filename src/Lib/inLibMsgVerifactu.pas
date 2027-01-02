@@ -214,6 +214,14 @@ resourcestring
   SErrorNifProductorVerifactuInvalido =
     'El parámetro appVerifactuSifNif no contiene un NIF de productor ' +
     'válido.';
+  SAvisoProductorSifIncorrecto =
+    'El nombre del productor del software no corresponde a ViraCash. ' +
+    'Avise al responsable para que revise la configuración de Verifactu ' +
+    'en Parámetros del entorno.';
+  SAvisoNifProductorSifIncorrecto =
+    'El NIF del productor del software no corresponde a ViraCash. ' +
+    'Avise al responsable para que revise el NIF del productor en ' +
+    'Parámetros del entorno, apartado Verifactu.';
   SErrorProductorSoftwareVerifactuNoAutorizado =
     'Parámetro appVerifactuSifNombreRazon (productor del software) no ' +
     'válido: "%s". No corresponde al productor de ViraCash.';

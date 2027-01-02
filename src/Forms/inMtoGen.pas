@@ -213,6 +213,8 @@ type
     FActivandoFichaDesdeDM: Boolean;
     FCamposRestringidos: TArray<string>;
     FColumnasRestringidas: TArray<TcxGridColumn>;
+    FTemaBarra: TcxLookAndFeel;
+    FIconosNavegador: TcxImageList;
     function ObtenerModeloMantenimiento: IModeloMantenimiento;
     function ControladorMantenimiento: TControladorMantenimiento;
     function DecidirCierreMantenimiento: TDecisionCierreMantenimiento;
@@ -220,6 +222,9 @@ type
     function ConfirmarDescarteParaRefrescar: Boolean;
     procedure InicializarMantenimiento;
     procedure MostrarNombresModulos;
+    procedure AplicarTemaNavegador(const Texto: TColor);
+    procedure AplicarTemaBarraSuperior(Sender: TcxLookAndFeel;
+      ACambios: TcxLookAndFeelValues);
     procedure AjustarBarraLateral;
     procedure PrepararDesplazamientoBarraLateral;
     procedure ActualizarAltoBarraLateral(Sender: TObject);
@@ -442,6 +447,7 @@ implementation
 {$R *.dfm}
 
 uses
+  dxCoreGraphics,
   inMtoDisenadorPaginas,
   UniDataModeloMantenimiento,
   inLibMensajesVcl, inLibErroresBBDD, inLibMsgPresupuestos,
@@ -1090,12 +1096,114 @@ begin
     inherited;
 end;
 
+procedure TfrmMtoGen.AplicarTemaNavegador(const Texto: TColor);
+var
+  Botones: TcxDBNavigatorButtons;
+  Icono: TcxBitmap32;
+  Pixeles: TRGBColors;
+  I, J: Integer;
+begin
+  Botones := nvNavegador.Buttons;
+  // El juego de Office2019DarkGray dibuja los activos más oscuros
+  // que el panel. Respetar los juegos propios de cada mantenimiento.
+  if SameText(FTemaBarra.SkinName, 'Office2019DarkGray') then
+  begin
+    if not Assigned(Botones.Images) then
+    begin
+      FIconosNavegador := TcxImageList.Create(Self);
+      FIconosNavegador.Width := NavigatorImages.Width;
+      FIconosNavegador.Height := NavigatorImages.Height;
+      Icono := TcxBitmap32.CreateSize(NavigatorImages.Width,
+        NavigatorImages.Height);
+      try
+        // Conservar la silueta y el canal alfa de cada icono original.
+        // DevExpress aplica la atenuación según el estado del botón.
+        for I := 0 to NavigatorButtonCount - 1 do
+        begin
+          Icono.Clear;
+          NavigatorImages.GetImageInfo(I, Icono, nil);
+          Icono.GetBitmapColors(Pixeles);
+          for J := 0 to High(Pixeles) do
+            Pixeles[J] := dxColorToRGBQuad(Texto, Pixeles[J].rgbReserved);
+          TdxColors.Premultiply(@Pixeles[0], Length(Pixeles));
+          Icono.SetBitmapColors(Pixeles);
+          FIconosNavegador.Add(Icono, nil);
+        end;
+      finally
+        Icono.Free;
+      end;
+      Botones.Images := FIconosNavegador;
+      for I := 0 to NavigatorButtonCount - 1 do
+        Botones[I].ImageIndex := I;
+    end;
+  end
+  else if Assigned(FIconosNavegador) then
+  begin
+    if Botones.Images = FIconosNavegador then
+    begin
+      Botones.Images := nil;
+      for I := 0 to NavigatorButtonCount - 1 do
+        Botones[I].ImageIndex := -1;
+    end;
+    FreeAndNil(FIconosNavegador);
+  end;
+end;
+
+procedure TfrmMtoGen.AplicarTemaBarraSuperior(Sender: TcxLookAndFeel;
+  ACambios: TcxLookAndFeelValues);
+var
+  Texto, Fondo, Mascara: TColor;
+  Original, Icono: TBitmap;
+  X, Y: Integer;
+begin
+  // Dejar que el tema pinte el panel con el fondo de la ventana.
+  // Los editores pueden tener una paleta distinta de la del panel.
+  Texto := RootLookAndFeel.Painter.PanelTextColor;
+  if (Texto = clDefault) or (Texto = clNone) then
+    Texto := clWindowText;
+  Texto := ColorToRGB(Texto);
+  AplicarTemaNavegador(Texto);
+  lblTextoaBuscar.Style.TextColor := Texto;
+  sbFiltros.Font.Color := Texto;
+  sbBestFit.Font.Color := Texto;
+  // El XLS monocromo usa como máscara el color inferior izquierdo.
+  Original := sbExportExcel.Glyph;
+  if not Original.Empty then
+  begin
+    Fondo := Original.Canvas.Pixels[0, Original.Height - 1];
+    Mascara := Texto xor $00FFFFFF;
+    Icono := TBitmap.Create;
+    try
+      Icono.PixelFormat := pf24bit;
+      Icono.SetSize(Original.Width, Original.Height);
+      Icono.Canvas.Brush.Color := Mascara;
+      Icono.Canvas.FillRect(Rect(0, 0, Icono.Width, Icono.Height));
+      for Y := 0 to Icono.Height - 1 do
+        for X := 0 to Icono.Width - 1 do
+          if Original.Canvas.Pixels[X, Y] <> Fondo then
+            Icono.Canvas.Pixels[X, Y] := Texto;
+      sbExportExcel.Glyph := Icono;
+    finally
+      Icono.Free;
+    end;
+  end;
+end;
+
 procedure TfrmMtoGen.DoShow;
 begin
   // Cambiar de contenedor conserva la pantalla: OnShow no debe volver a
   // cargar perfiles, consultas o valores iniciales de sus descendientes.
   if not FCambiandoContenedor then
+  begin
+    if not Assigned(FTemaBarra) then
+    begin
+      FTemaBarra := TcxLookAndFeel.Create(Self);
+      FTemaBarra.MasterLookAndFeel := nvNavegador.LookAndFeel;
+      FTemaBarra.OnChanged := AplicarTemaBarraSuperior;
+    end;
+    AplicarTemaBarraSuperior(FTemaBarra, []);
     inherited;
+  end;
 end;
 
 procedure TfrmMtoGen.Activate;
@@ -1925,6 +2033,7 @@ destructor TfrmMtoGen.Destroy;
 var
   bTareasVivas: Boolean;
 begin
+  FreeAndNil(FTemaBarra);
   // FZ-ISSUE-2732. La búsqueda de lotes puede cerrarse antes de recibir
   // el foco. Retirar solo el trabajo pendiente de esta instancia.
   TThread.RemoveQueuedEvents(EnfocarBusquedaDiferida);

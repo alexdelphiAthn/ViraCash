@@ -18,7 +18,8 @@ interface
 
 uses
   inLibParametrosIntf, inLibParametrosBase, inLibPerfilesUsuarioIntf,
-  inLibContextoSesionIntf, inLibDeteccionImpresora;
+  inLibContextoSesionIntf, inLibDeteccionImpresora,
+  inLibAppParamPersistenciaIntf;
 
 const
   PARAMETRO_USAR_ALMACENES_TRANSITO = 'vgerUsarAlmacenesTransito';
@@ -82,6 +83,11 @@ function CrearParametrosCaja(
   const AUsuario, AGrupo: string
 ): TServiciosParametrosCaja;
 
+function ErrorTextoParametroCaja(const ANombre, AValor: string;
+  const ARepositorio: IRepositorioAppParam): string;
+
+function EsLimiteGrupoCaja(const ANombre, AValor: string): Boolean;
+
 const
   cParametroEsperaDeteccionImpresora =
     'vgerImpresoraEsperaSegundos';
@@ -89,9 +95,37 @@ const
 implementation
 
 uses
-  System.SysUtils,
+  System.SysUtils, System.StrUtils, inLibMsgConfiguracion,
   inLibArqueoDesglose, inLibMsgCaja, inLibFTicket,
   inLibRetiradaLotesIntf, inLibMsgRetiradaLotes, inLibPlantillasTicketTexto;
+
+function ErrorTextoParametroCaja(const ANombre, AValor: string;
+  const ARepositorio: IRepositorioAppParam): string;
+var
+  Valor, Parte: string;
+  Importe: Currency;
+begin
+  Result := '';
+  Valor := Trim(AValor);
+  if SameText(ANombre, 'vgerDefTarifa') and
+     not MatchText(Valor, ARepositorio.ListarTarifas(True)) then
+    Result := SErrorTarifaCajaNoDisponible
+  else if SameText(ANombre, cParametroTarifaPeriodica) and
+          (Valor <> '') and
+          not MatchText(Valor, ARepositorio.ListarTarifas(True)) then
+    Result := SErrorTarifaPeriodicaCaja
+  else if SameText(ANombre, 'vgerCodEmpleadoDefecto') and
+          (Valor <> '') and not ARepositorio.EmpleadoActivo(Valor) then
+    Result := SErrorEmpleadoDefectoCaja
+  else if SameText(ANombre, 'vgerArqueoDenominaciones') then
+  begin
+    if Valor = '' then
+      Result := SErrorDenominacionesCaja;
+    for Parte in Valor.Split([SeparadorDenominacionesArqueo]) do
+      if not AnalizarValorDenominacionArqueo(Parte, Importe) then
+        Result := SErrorDenominacionesCaja;
+  end;
+end;
 
 function UsarAlmacenesTransito(
   const AParametros: IParametrosCaja): Boolean;
@@ -145,11 +179,25 @@ begin
   inherited;
 end;
 
+// Usar la misma regla en la sesión y al consultar el perfil del vendedor.
+function EsLimiteGrupoCaja(const ANombre, AValor: string): Boolean;
+begin
+  if SameText(AValor, 'True') or (AValor = '1') then
+    Result := MatchText(ANombre,
+      [PARAMETRO_CAJA_EXIGIR_ORIGEN_DEVOLUCION, 'vgerChkStockOnly',
+       'vgerChkExistOnly', 'vgerSerieExigirEnVenta'])
+  else
+    Result := MatchText(ANombre,
+      ['vgerDescuentos', 'vgerVentasCredito', 'vgerArqueoEditarCambio']);
+end;
+
 procedure TParametrosCaja.DespuesDeRecargar;
 var
   sArchivoCache: string;
   sPatronImpresora: string;
 begin
+  if not SameText(FContextoSesion.Identidad.GrupoRaiz, 'S') then
+    AplicarLimitesGrupo(FContextoSesion.Identidad.Grupo, EsLimiteGrupoCaja);
   sPatronImpresora := Trim(GetString('vgerDefPrinter', 'DEBUG'));
   if SameText(GetString(cParametroMotorTicket), cMotorTicketDebug) then
     sPatronImpresora := 'DEBUG';

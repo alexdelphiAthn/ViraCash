@@ -21,7 +21,7 @@ interface
 
 uses
   System.SysUtils, System.Classes, Data.DB,
-  inLibFTicket, inLibPreviewTicket, inLibDir,
+  inLibFTicket, inLibPreviewTicket,
   inLibTraspasoTicketIntf;
 
 type
@@ -689,7 +689,7 @@ begin
   if ADuplicado then
     sPrefijoPDF := sPrefijoPDF + '_Duplicado';
   // La serie puede llevar '/', que no cabe en un nombre de archivo
-  RutaPDF := GetUserFolderTickets + sPrefijoPDF + '_' +
+  RutaPDF := CarpetaTickets(APreview) + sPrefijoPDF + '_' +
     StringReplace(ASerie, '/', '_', [rfReplaceAll]) + '_' + ANumero +
     '.pdf';
   ImprimirOPrevisualizarTicket(APreview, ATicket, ComandosESC, RutaPDF,
@@ -861,7 +861,7 @@ begin
       ComandosESC := Ticket.ObtenerComandos;
       sRefArch := StringReplace(ADocRef, '/', '_', [rfReplaceAll]);
       sRefArch := StringReplace(sRefArch, '\', '_', [rfReplaceAll]);
-      RutaPDF := GetUserFolderTickets + 'Traspaso_' + sRefArch + '.pdf';
+      RutaPDF := CarpetaTickets(APreview) + 'Traspaso_' + sRefArch + '.pdf';
       ImprimirOPrevisualizarTicket(APreview, Ticket, ComandosESC, RutaPDF,
                                    sImpresora);
     finally
@@ -998,7 +998,7 @@ begin
         ComandosESC := Ticket.ObtenerComandos;
         sRefArch := StringReplace(sDocRef, '/', '_', [rfReplaceAll]);
         sRefArch := StringReplace(sRefArch, '\', '_', [rfReplaceAll]);
-        RutaPDF := GetUserFolderTickets + 'Traspaso_' + sRefArch + '.pdf';
+        RutaPDF := CarpetaTickets(APreview) + 'Traspaso_' + sRefArch + '.pdf';
         ImprimirOPrevisualizarTicket(APreview, Ticket, ComandosESC, RutaPDF,
                                      sImpresora, ASoloPDF);
         if Assigned(ARutasPDF) and FileExists(RutaPDF) then

@@ -1891,10 +1891,10 @@ begin
     iBorradas := dmmAlbaranesCompra.TomarVentasLineasBorradas;
     iVentas := ContarVentasPosteriores(bAvisadas);
     if iBorradas > 0 then
-      ShowMessage_fza(GetParentForm(Self),
+      AvisarGuardadoConLector_fza(GetParentForm(Self),
         Format(SAvisoLineasBorradasRecalculanVentas, [iBorradas]))
     else if (iVentas > 0) and not bAvisadas then
-      ShowMessage_fza(GetParentForm(Self),
+      AvisarGuardadoConLector_fza(GetParentForm(Self),
         Format(SAvisoAlbaranCompraRecalculaVentas, [iVentas]));
   end;
 end;
@@ -1909,13 +1909,13 @@ begin
   iBorradas := dmmAlbaranesCompra.TomarVentasLineasBorradas;
   iVentas := ContarVentasPosteriores(bAvisadas);
   if iVentas > 0 then
-    ShowMessage_fza(GetParentForm(Self),
+    AvisarGuardadoConLector_fza(GetParentForm(Self),
       Format(SAvisoAlbaranCompraRecalculaVentas, [iVentas]))
   else
   begin
     inherited NotificarGuardado;
     if iBorradas > 0 then
-      ShowMessage_fza(GetParentForm(Self),
+      AvisarGuardadoConLector_fza(GetParentForm(Self),
         Format(SAvisoLineasBorradasRecalculanVentas, [iBorradas]));
   end;
 end;

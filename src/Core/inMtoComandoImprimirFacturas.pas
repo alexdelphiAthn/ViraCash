@@ -107,6 +107,7 @@ uses
   Vcl.Forms,
   Data.DB,
   frPrinter,
+  inLibBuscarImpresora,
   inLibFiltroUsuario,
   inLibCorreoTickets,
   inLibLineaComandos,
@@ -1048,7 +1049,10 @@ end;
 
 function ResolverImpresoraLote(
   const AConfigurada: string;
+  const AParametros: IParametrosAplicacion;
   out AImpresora, AError: string): Boolean;
+var
+  sPatron: string;
 begin
   Result := False;
   AImpresora := '';
@@ -1062,7 +1066,13 @@ begin
       AImpresora := Trim(AConfigurada);
       if AImpresora = '' then
       begin
-        if frxPrinters.Printer <> nil then
+        // No desviar un lote a la predeterminada si se pidió una
+        // impresora concreta y no se encontró al arrancar.
+        sPatron := Trim(AParametros.GetString(cParametroImpresoraDocumentos,
+          ''));
+        if sPatron <> '' then
+          AError := Format(SErrorImpresoraLoteFacturasNoExiste, [sPatron])
+        else if frxPrinters.Printer <> nil then
           AImpresora := Trim(frxPrinters.Printer.Name);
       end
       else if frxPrinters.IndexOf(AImpresora) < 0 then
@@ -2372,7 +2382,8 @@ begin
           AAlFinalizar,
           oResultado)
       else if not ResolverImpresoraLote(
-        AImpresoraConfigurada, sImpresora, oResultado.Error) then
+        AImpresoraConfigurada, AParametrosApp, sImpresora,
+        oResultado.Error) then
         FinalizarLoteImpresionFacturasSinHilo(
           oResultado.Error, ARegistroLog, AAlFinalizar, oResultado)
       else

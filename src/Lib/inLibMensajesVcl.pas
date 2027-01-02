@@ -41,6 +41,9 @@ function ConfirmarStockConLector_fza(const APregunta: string): Boolean;
 procedure AvisarConLector_fza(const AMensaje, ARelectura: string;
   ATipo: TMsgDlgType = mtCustom; const ATitulo: string = '');
 
+procedure AvisarGuardadoConLector_fza(AOwner: TComponent;
+  const AMensaje: string = '');
+
 // Sustituto de ShowMessage: sin icono y con el título de la aplicación.
 procedure ShowMessage_fza(const AMensaje: string); overload;
 procedure ShowMessage_fza(AOwner: TComponent;
@@ -109,7 +112,7 @@ uses
   System.SysUtils, System.Math, Vcl.Forms, Vcl.StdCtrls,
   Vcl.Menus, Vcl.Controls, inLibPosicionFormulario,
   inLibFuenteInterfaz, Vcl.AppEvnts, Winapi.Messages, inLibMsgPresupuestos,
-  inLibLectorScanner;
+  inLibLectorScanner, inLibMsgComun;
 
 type
   TFiltroLecturaConfirmacion = class(TApplicationEvents)
@@ -531,7 +534,8 @@ end;
 
 function MostrarConLector(const AMensaje, ARelectura: string;
   ATipo: TMsgDlgType; ABotones: TMsgDlgButtons;
-  APredeterminado: TMsgDlgBtn; const ATitulo: string = ''): Integer;
+  APredeterminado: TMsgDlgBtn; const ATitulo: string = '';
+  AOwner: TComponent = nil): Integer;
 var
   Dialogo: TForm;
   Filtro: TFiltroLecturaConfirmacion;
@@ -545,6 +549,11 @@ begin
   try
     if ATitulo <> '' then
       Dialogo.Caption := ATitulo;
+    if Assigned(AOwner) then
+    begin
+      AsociarVentanaPropietaria(Dialogo, AOwner);
+      AjustarFormularioAreaTrabajo(Dialogo, AOwner);
+    end;
     Filtro := TFiltroLecturaConfirmacion.Create(Dialogo);
     Filtro.FTrama := TLectorScanner.Create(Screen.ActiveForm);
     for I := 0 to Dialogo.ComponentCount - 1 do
@@ -581,6 +590,20 @@ procedure AvisarConLector_fza(const AMensaje, ARelectura: string;
   ATipo: TMsgDlgType; const ATitulo: string);
 begin
   MostrarConLector(AMensaje, ARelectura, ATipo, [mbOK], mbOK, ATitulo);
+end;
+
+// FZ-ISSUE-3129. El documento ya se ha grabado. Una lectura sobre
+// el aviso no debe cerrarlo ni añadirse a espaldas del usuario.
+procedure AvisarGuardadoConLector_fza(AOwner: TComponent;
+  const AMensaje: string);
+var
+  Texto: string;
+begin
+  Texto := AMensaje;
+  if Texto = '' then
+    Texto := SInfoDatosGuardados;
+  MostrarConLector(Texto, SReleerTrasPrecioPresupuesto, mtCustom,
+    [mbOK], mbOK, '', AOwner);
 end;
 
 function MostrarDialogo(ADialogo: TForm): Integer;

@@ -17,6 +17,7 @@ type
   TContextoBusquedaEditorLineasCajaVcl = record
     Formulario: TCustomForm;
     DatosCaja: TdmCajaOpe;
+    ObtenerAlmacen: TFunc<string>;
     Conexion: TUniConnection;
     ParametrosCaja: IParametrosCaja;
     RepositorioConsultas: IRepositorioConsultasCaja;
@@ -42,6 +43,8 @@ type
     FConsultaStock: IResultadoConsultaCaja;
     FUltimoCodigoStock: string;
     FPestanasStock: TControlPestanasGridStock;
+    function AlmacenFiltroStock: string;
+    function SoloConTarifa: Boolean;
     function CodigoConsultaStock(const ACodigo: string): string;
     procedure AsignarColumnasStock(ADataSet: TDataSet);
     procedure FormatearCantidadesStock(ADataSet: TDataSet);
@@ -104,6 +107,18 @@ begin
   FContexto.ParametrosCaja := nil;
   FContexto.RegistroLog := nil;
   inherited;
+end;
+
+function TBusquedaEditorLineasCajaVcl.AlmacenFiltroStock: string;
+begin
+  Result := '';
+  if FContexto.ParametrosCaja.GetBool('vgerBusqArtStockOnly', False) then
+    Result := FContexto.ObtenerAlmacen();
+end;
+
+function TBusquedaEditorLineasCajaVcl.SoloConTarifa: Boolean;
+begin
+  Result := FContexto.ParametrosCaja.GetBool('vgerBusqArtTarifaOnly', False);
 end;
 
 function TBusquedaEditorLineasCajaVcl.CodigoConsultaStock(
@@ -358,7 +373,8 @@ begin
     'FECHA_FAC').AsDateTime;
   FContexto.FuenteBusqueda.DataSet := nil;
   Result := FContexto.RepositorioArticulos.
-    ConsultarArticulosIncremental(Tarifa, ATexto, Fecha);
+    ConsultarArticulosIncremental(Tarifa, ATexto, Fecha,
+      AlmacenFiltroStock, SoloConTarifa);
   Datos := Result.DataSet;
   FContexto.FuenteBusqueda.DataSet := Datos;
   RegistrarDiagnosticoBusqueda(Tarifa, ATexto, Fecha, Datos);
@@ -446,7 +462,7 @@ begin
       FContexto.DatosCaja.cdsCabecera.FieldByName(
         'TARIFA_ARTICULO_CLIENTE_FAC').AsString,
       FContexto.DatosCaja.cdsCabecera.FieldByName(
-        'FECHA_FAC').AsDateTime);
+        'FECHA_FAC').AsDateTime, AlmacenFiltroStock, SoloConTarifa);
   Datos := Resultado.DataSet;
   ConfigurarCampo(Datos.FindField('CODIGO_ART_ART'), STextoCodigoCaja, '');
   ConfigurarCampo(Datos.FindField('DESCRIPCION_ART'), STextoDescripcionCaja,

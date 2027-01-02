@@ -8876,6 +8876,10 @@ begin
     'src/Lib/inLibMsgCaja.pas',
     @inLibMsgCaja.SErrorApartadoSinContacto);
   ARegistrar(
+    'inLibMsgCaja.SAvisoCobroParcialSinCredito',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SAvisoCobroParcialSinCredito);
+  ARegistrar(
     'inLibMsgCaja.SAdvertenciaCobroIncompleto',
     'src/Lib/inLibMsgCaja.pas',
     @inLibMsgCaja.SAdvertenciaCobroIncompleto);
@@ -20644,6 +20648,14 @@ begin
     @inLibMsgCaja.
       SErrorCorreoDocumentacionCajaNoIndicado);
   ARegistrar(
+    'inLibMsgCaja.SErrorCreditoBloqueadoCaja',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SErrorCreditoBloqueadoCaja);
+  ARegistrar(
+    'inLibMsgCaja.SPrioridadLimitesCaja',
+    'src/Lib/inLibMsgCaja.pas',
+    @inLibMsgCaja.SPrioridadLimitesCaja);
+  ARegistrar(
     'inLibMsgCaja.' +
     'SErrorCreditoClienteCajaNoPermitido',
     'src/Lib/inLibMsgCaja.pas',
@@ -27150,6 +27162,14 @@ begin
     'inLibMsgConfiguracion.SPreguntaBorrarCuentaEmpresa',
     'src/Lib/inLibMsgConfiguracion.pas',
     @inLibMsgConfiguracion.SPreguntaBorrarCuentaEmpresa);
+  ARegistrar(
+    'inLibMsgConfiguracion.SErrorLongitudParametroPerfil',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.SErrorLongitudParametroPerfil);
+  ARegistrar(
+    'inLibMsgConfiguracion.SErrorDescripcionOperacionVacia',
+    'src/Lib/inLibMsgConfiguracion.pas',
+    @inLibMsgConfiguracion.SErrorDescripcionOperacionVacia);
   ARegistrar(
     'inLibMsgConfiguracion.SErrorUsuarioUbicacionDefecto',
     'src/Lib/inLibMsgConfiguracion.pas',

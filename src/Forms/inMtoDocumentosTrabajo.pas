@@ -403,7 +403,7 @@ end;
 
 procedure TfrmMtoDocumentosTrabajo.NotificarGuardado;
 begin
-  inherited;
+  AvisarGuardadoConLector_fza(GetParentForm(Self));
   dmmDocumentosTrabajo.ReposicionarAlta;
 end;
 

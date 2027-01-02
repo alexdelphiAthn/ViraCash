@@ -122,7 +122,8 @@ function CrearPreviewTicketMto(
   const APerfiles: ILectorPerfilesUsuario = nil;
   const AParametrosCaja: IParametrosCaja = nil;
   const AFormatos: TFunc<IRepositorioFormatosImpresion> = nil;
-  const AContextoSesion: IContextoSesionAplicacion = nil): IPreviewTicket;
+  const AContextoSesion: IContextoSesionAplicacion = nil;
+  const AParametrosApp: IParametrosAplicacion = nil): IPreviewTicket;
 
 implementation
 
@@ -145,8 +146,9 @@ resourcestring
 
 type
   TPreviewTicketMto = class(TInterfacedObject, IPreviewTicket,
-    IOrigenMuestraTicketCaja)
+    IOrigenMuestraTicketCaja, IProveedorParametros)
   private
+    FParametrosApp: IParametrosAplicacion;
     FEnvioCorreo: IEnvioCorreoTicket;
     FPerfiles: ILectorPerfilesUsuario;
     FParametrosCaja: IParametrosCaja;
@@ -155,6 +157,8 @@ type
     FUsuarioMuestras: string;
     FUbicacionMuestras: TUbicacionSesion;
     FMuestras: array[TTipoTicketTexto] of TMuestraTicketCaja;
+    function GetParametrosApp: IParametrosAplicacion;
+    function GetParametrosCaja: IParametrosCaja;
     function ActualizarContextoMuestras: Boolean;
     procedure RegistrarMuestra(ATicket: TTicketTermico;
       const AComandos: string);
@@ -163,7 +167,8 @@ type
       const APerfiles: ILectorPerfilesUsuario;
       const AParametrosCaja: IParametrosCaja;
       const AFormatos: TFunc<IRepositorioFormatosImpresion>;
-      const AContextoSesion: IContextoSesionAplicacion);
+      const AContextoSesion: IContextoSesionAplicacion;
+      const AParametrosApp: IParametrosAplicacion);
     function ObtenerMuestra(ATipo: TTipoTicketTexto; const APagina: string;
       out AMuestra: TMuestraTicketCaja): Boolean;
     procedure Ejecutar(ATicket: TTicketTermico;
@@ -196,10 +201,11 @@ function CrearPreviewTicketMto(
   const APerfiles: ILectorPerfilesUsuario;
   const AParametrosCaja: IParametrosCaja;
   const AFormatos: TFunc<IRepositorioFormatosImpresion>;
-  const AContextoSesion: IContextoSesionAplicacion): IPreviewTicket;
+  const AContextoSesion: IContextoSesionAplicacion;
+  const AParametrosApp: IParametrosAplicacion): IPreviewTicket;
 begin
   Result := TPreviewTicketMto.Create(AEnvioCorreo, APerfiles, AParametrosCaja,
-    AFormatos, AContextoSesion);
+    AFormatos, AContextoSesion, AParametrosApp);
 end;
 
 constructor TPreviewTicketMto.Create(
@@ -207,14 +213,26 @@ constructor TPreviewTicketMto.Create(
   const APerfiles: ILectorPerfilesUsuario;
   const AParametrosCaja: IParametrosCaja;
   const AFormatos: TFunc<IRepositorioFormatosImpresion>;
-  const AContextoSesion: IContextoSesionAplicacion);
+  const AContextoSesion: IContextoSesionAplicacion;
+  const AParametrosApp: IParametrosAplicacion);
 begin
   inherited Create;
+  FParametrosApp := AParametrosApp;
   FEnvioCorreo := AEnvioCorreo;
   FPerfiles := APerfiles;
   FParametrosCaja := AParametrosCaja;
   FFormatos := AFormatos;
   FContextoSesion := AContextoSesion;
+end;
+
+function TPreviewTicketMto.GetParametrosApp: IParametrosAplicacion;
+begin
+  Result := FParametrosApp;
+end;
+
+function TPreviewTicketMto.GetParametrosCaja: IParametrosCaja;
+begin
+  Result := FParametrosCaja;
 end;
 
 function TPreviewTicketMto.ActualizarContextoMuestras: Boolean;

@@ -232,7 +232,8 @@ type
     function ImporteDevolucionParaCredito: Currency;
     function EsCobroSoloDepositos: Boolean;
     function ValidarExcesosPago: TResultadoValidacion;
-    function ValidarParaCobro: TResultadoValidacion;
+    function ValidarParaCobro(
+      AOfrecerCredito: Boolean = False): TResultadoValidacion;
     function ValidarSignoPagos: TResultadoValidacion;
     function ObtenerDatosPagosParaGrabar: TArray<TFormaPagoItem>;
     procedure Recalcular;
@@ -1177,7 +1178,8 @@ begin
   end;
 end;
 
-function TDatosFaseCobro.ValidarParaCobro: TResultadoValidacion;
+function TDatosFaseCobro.ValidarParaCobro(
+  AOfrecerCredito: Boolean): TResultadoValidacion;
 var
   TotalCobrado: Currency;
 begin
@@ -1214,8 +1216,14 @@ begin
         Result := TResultadoValidacion.Error(SErrorPagoNoIndicado)
       else if (FImportePendiente > 0) and
               (FImporteDejarCuenta = 0) then
-        Result := TResultadoValidacion.Advertencia(
-          Format(SAdvertenciaCobroIncompleto, [FImportePendiente]))
+      begin
+        if AOfrecerCredito then
+          Result := TResultadoValidacion.Advertencia(
+            Format(SAdvertenciaCobroIncompleto, [FImportePendiente]))
+        else
+          Result := TResultadoValidacion.Advertencia(
+            Format(SAvisoCobroParcialSinCredito, [FImportePendiente]));
+      end
       else
         Result := TResultadoValidacion.OK;
     end;

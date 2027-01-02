@@ -88,6 +88,7 @@ implementation
 
 uses
   Vcl.Controls, Vcl.Menus, inMtoInformesPersonalizadosTickets,
+  inLibMensajesVcl, inLibMsgConfiguracion,
   cxPC,
   inLibRegistroPantallas,
   inLibFormManager,
@@ -405,20 +406,25 @@ var
   Dependencias: TDependenciasParametrosCaja;
   Formulario: TfrmMtoCajaParam;
 begin
-  Caja := Componer('frmMtoCajaParam');
-  Dependencias := Default(TDependenciasParametrosCaja);
-  Dependencias.Edicion := FComposicion.ParametrosCajaEdicion;
-  Dependencias.Persistencia :=
-    Caja.Configuracion.CrearRepositorioAppParam;
-  Dependencias.Validar;
-  Formulario := TfrmMtoCajaParam.Create(
-    FOwnerRaiz,
-    TContextoAutorizacionPantalla.Crear(FComposicion.Permisos),
-    Dependencias);
-  try
-    Formulario.ShowModal;
-  finally
-    Formulario.Free;
+  if not PuedeAbrirParametrosCaja(FComposicion.Permisos) then
+    ShowMessage_fza(SErrorPermisoParametrosCaja)
+  else
+  begin
+    Caja := Componer('frmMtoCajaParam');
+    Dependencias := Default(TDependenciasParametrosCaja);
+    Dependencias.Edicion := FComposicion.ParametrosCajaEdicion;
+    Dependencias.Persistencia :=
+      Caja.Configuracion.CrearRepositorioAppParam;
+    Dependencias.Validar;
+    Formulario := TfrmMtoCajaParam.Create(
+      FOwnerRaiz,
+      TContextoAutorizacionPantalla.Crear(FComposicion.Permisos),
+      Dependencias);
+    try
+      Formulario.ShowModal;
+    finally
+      Formulario.Free;
+    end;
   end;
 end;
 

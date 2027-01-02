@@ -373,6 +373,7 @@ type
       message WM_REVISAR_ENTER_AS_TAB_INVENTARIO;
 
   protected
+    procedure NotificarGuardado; override;
     procedure RecuperarFocoTrasGrabar; override;
     procedure PrepararGuardado; override;
     // F1 = alternar modo de entrada (KeyPreview de TfrmBase).
@@ -2404,6 +2405,11 @@ begin
       ShowMessage_fza(Format(SErrorRefrescarInventarioAplicado,
         [E.Message]));
   end;
+end;
+
+procedure TfrmMtoInventarios.NotificarGuardado;
+begin
+  AvisarGuardadoConLector_fza(GetParentForm(Self));
 end;
 
 procedure TfrmMtoInventarios.RecuperarFocoTrasGrabar;

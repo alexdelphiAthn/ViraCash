@@ -17,7 +17,7 @@ interface
 
 uses
   System.SysUtils, System.Classes, inLibFTicket,
-  inLibUnidadesMedida, inLibDir, inLibParametrosIntf,
+  inLibUnidadesMedida, inLibParametrosIntf,
   inLibTicketsCajaIntf, inLibPreviewTicket;
 
 // Con un apartado del cliente de Varios saca dos copias: una para el
@@ -170,6 +170,7 @@ type
     FFechaOperacion: TDateTime;
     FDocumentoFactura: string;
     FTextoQr: string;
+    FLeyendaQr: Boolean;
     FTieneFactura: Boolean;
     procedure CargarDatos;
     procedure EscribirQr;
@@ -482,7 +483,7 @@ var
 begin
   sComandosEsc := FTicket.ObtenerComandos;
   sRutaFicheroPdf :=
-    GetUserFolderTickets + 'ResguardoDep_' +
+    CarpetaTickets(FPreview) + 'ResguardoDep_' +
     FormatDateTime('yyyy_mm_dd_hh_nn_ss', Now) + FSufijoFichero + '.pdf';
   ImprimirOPrevisualizarTicket(
     FPreview,
@@ -633,17 +634,16 @@ begin
     FCabecera.SerieFactura,
     FCabecera.NumeroFactura);
   FTextoQr := '';
-  // El SII no lleva QR tributario (FZ-ISSUE-293)
-  if QrTributarioActivo(FConfiguracion.ParametrosApp) and
-     FTieneFactura then
-    FTextoQr := ConstruirUrlQR(
-      FConfiguracion.ParametrosApp,
+  FLeyendaQr := False;
+  if FTieneFactura then
+    FTextoQr := UrlQrTicketEmitido(
+      FConfiguracion.ParametrosApp, FCabecera.OrigenQr,
       FCabecera.NifEmpresaFactura,
       FCabecera.FormatoDocumento,
       FCabecera.SerieFactura,
       FCabecera.NumeroFactura,
       FCabecera.FechaFactura,
-      FCabecera.ImporteVerifactu);
+      FCabecera.ImporteVerifactu, FLeyendaQr);
 end;
 
 procedure TGeneradorTicketVenta.EscribirQr;
@@ -654,7 +654,7 @@ begin
     FTicket.SaltarLineas(1);
     FTicket.EscribirLinea('QR tributario:');
     FTicket.ImprimirQRNativo(FTextoQr, 6, 49);
-    if VerifactuActivo(FConfiguracion.ParametrosApp) then
+    if FLeyendaQr then
     begin
       FTicket.EscribirLinea('VERI*FACTU - Factura verificable');
       FTicket.EscribirLinea('en la sede electrónica de la AEAT');
@@ -989,7 +989,7 @@ begin
   FTicket.AvanzarYCortarPapel;
   FTicket.AbrirCajon;
   sComandosEsc := FTicket.ObtenerComandos;
-  sRutaFicheroPdf := GetUserFolderTickets + 'TicketBD_' +
+  sRutaFicheroPdf := CarpetaTickets(FConfiguracion.Preview) + 'TicketBD_' +
     FormatDateTime('yyyy_mm_dd_hh_nn_ss', Now) + '.pdf';
   ImprimirOPrevisualizarTicket(
     FConfiguracion.Preview,

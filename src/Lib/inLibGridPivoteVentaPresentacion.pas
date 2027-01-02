@@ -249,6 +249,7 @@ type
     // Abre la fila en blanco de alta con el editor de artículo: el mismo
     // camino que el botón de añadir del navegador.
     procedure IniciarAltaLinea;
+    procedure MostrarAltaConLote;
     procedure FinalizarAlta;
     procedure EnfocarLineaReal(const ALinea: string);
     procedure SustituirLinea(const AAnterior, ANueva: string);
@@ -542,6 +543,20 @@ begin
   begin
     ADone := True;
     IniciarAltaLinea;
+  end;
+end;
+
+procedure TPresentacionPivoteVenta.MostrarAltaConLote;
+var
+  Suspendida: Boolean;
+begin
+  Suspendida := FEdicionSuspendida;
+  FEdicionSuspendida := True;
+  try
+    FCfg.View.Controller.EditingController.HideEdit(False);
+    FVista.MostrarAltaConLote;
+  finally
+    FEdicionSuspendida := Suspendida;
   end;
 end;
 
@@ -1475,8 +1490,11 @@ begin
      Assigned(FCall.AlEditarCampoHost) and
      EsCampoHostEditable(AField.FieldName) then
   begin
-    iLineaBase := FModelo.ObtenerLineaBase(ALineaVista);
-    if iLineaBase > 0 then
+    if ALineaVista = 0 then
+      iLineaBase := 0
+    else
+      iLineaBase := FModelo.ObtenerLineaBase(ALineaVista);
+    if (iLineaBase > 0) or (ALineaVista = 0) then
       FCall.AlEditarCampoHost(iLineaBase, AField.FieldName,
                               AField.Value);
   end;

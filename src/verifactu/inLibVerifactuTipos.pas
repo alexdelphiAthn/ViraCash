@@ -28,5 +28,12 @@ type
     // huella, cadena, QR ni firma) y usa la misma cola.
     mvSii);
 
+  TOrigenQrFactura = record
+    Fase: string;
+    Estado: string;
+    Url: string;
+    SistemaAlta: string;
+  end;
+
 implementation
 end.

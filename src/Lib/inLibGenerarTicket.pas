@@ -56,7 +56,7 @@ uses
 implementation
 
 uses
-  inLibDir, inLibVerifactu, inLibFormatoDocumento,
+  inLibVerifactu, inLibFormatoDocumento,
   inLibMsgTickets, inLibTraducciones, inLibTipoCantidad, inLibTrazabilidad,
   inLibTicketDesgloseIva, inLibTicketLotes, inLibPromocionTicket,
   inLibGenerarTicketBD,
@@ -666,7 +666,7 @@ begin
   sSufijoPDF := '';
   if FSinPrecios then
     sSufijoPDF := '_regalo';
-  sRutaPDF := GetUserFolderTickets + 'Ticket_' +
+  sRutaPDF := CarpetaTickets(FPreview) + 'Ticket_' +
     FormatDateTime('yyyy_mm_dd_hh_nn_ss', Now) + sSufijoPDF + '.pdf';
   ImprimirOPrevisualizarTicket(
     FPreview, FTicket, sComandos, sRutaPDF, FNombreImpresora);

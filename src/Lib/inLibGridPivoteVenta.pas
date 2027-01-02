@@ -193,7 +193,7 @@ uses
   inLibErroresBBDD,
   inLibLogIntf,
   inLibGridPivoteVentaPresentacion, inLibGridPivoteVentaVista,
-  inLibMsgArticulos, inLibMsgCompras,
+  inLibMsgArticulos, inLibMsgCompras, inLibMsgPresupuestos,
   inLibLineaSku, inLibModoTallasModelo, inLibMsgVentas,
   inLibPivoteVentaModelo, inLibVariacionesRotulos;
 
@@ -255,6 +255,11 @@ type
     // Línea provisional borrada -> la que ocupa su sitio, hasta recargar.
     FLineasSustituidas: TDictionary<string, string>;
     FAltaSinUnidades: string;
+    FAltaConLote: string;
+    FValidarLote: Boolean;
+    function HayAltaConLote: Boolean;
+    procedure DescartarAltaConLote;
+    procedure ConfirmarAltaConLote;
     function ClaveDocumento: string;
     function ClavePrecioEscrito(const ALinea: string): string;
     procedure AnotarPrecioEscrito(const ALinea: string);
@@ -733,13 +738,38 @@ begin
     AlBuscarArticulo;
 end;
 
+function TGridPivoteVenta.HayAltaConLote: Boolean;
+var
+  Ds: TDataSet;
+begin
+  Ds := CdsLineas;
+  Result := (FAltaConLote <> '') and Assigned(Ds) and
+    (Ds.State = dsInsert) and FPresentacion.AltaPendiente and
+    (FAltaConLote = ClaveDocumento + CampoTexto(Ds, FCfg.FieldSku));
+end;
+
+procedure TGridPivoteVenta.DescartarAltaConLote;
+begin
+  if HayAltaConLote then
+    CdsLineas.Cancel;
+  FAltaConLote := '';
+  FValidarLote := False;
+end;
+
 procedure TGridPivoteVenta.RecargarYPublicar;
 var
   oDs: TDataSet;
 begin
   oDs := CdsLineas;
-  if (oDs <> nil) and oDs.Active then
+  // Recorrer las líneas con First grabaría la inserción aún incompleta.
+  if (oDs <> nil) and oDs.Active and not HayAltaConLote then
   begin
+    if FAltaConLote <> '' then
+    begin
+      FAltaConLote := '';
+      FValidarLote := False;
+      FPresentacion.FinalizarAlta;
+    end;
     CargarCachePivot;
     FLineasSustituidas.Clear;
     FPresentacion.PublicarTodo;
@@ -1514,7 +1544,10 @@ begin
     if Base > 0 then
       BorrarLineasGrupo(Base)
     else
+    begin
+      DescartarAltaConLote;
       FPresentacion.FinalizarAlta;
+    end;
     FAltaSinUnidades := '';
     RecargarYPublicar;
   end;
@@ -1522,13 +1555,26 @@ end;
 
 procedure TGridPivoteVenta.CancelarEdicionPendiente;
 begin
+  DescartarAltaConLote;
   FModelo.VaciarEspera;
   FPresentacion.FinalizarAlta;
   RecargarYPublicar;
 end;
 
+procedure TGridPivoteVenta.ConfirmarAltaConLote;
+begin
+  // Antes de una segunda lectura no reutilizar el alta pendiente ni
+  // trasladar su lote al siguiente artículo.
+  if HayAltaConLote then
+  begin
+    CdsLineas.Post;
+    RecargarYPublicar;
+  end;
+end;
+
 procedure TGridPivoteVenta.AnadirLineaNueva;
 begin
+  ConfirmarAltaConLote;
   FAltaSinUnidades := '';
   FPresentacion.IniciarAltaLinea;
 end;
@@ -1852,6 +1898,7 @@ begin
     FEstado.EntradaCancelada := True
   else if Trim(AEntrada) <> '' then
   begin
+    ConfirmarAltaConLote;
     oValidador := FConfig.ValidadorArticulos;
     if not Assigned(oValidador) then
       raise Exception.Create(SErrorValidadorArticulosNoInyectado);
@@ -1983,10 +2030,17 @@ begin
           end;
           on E: ECampoObligatorioBBDD do
           begin
-            // SKU directo sin lote. Conservar la fila visual para
-            // completarla, sin dejar el alta real atascada en Post.
             if not EsCampoLote(E.NombreCampo) or (oDs.State <> dsInsert) then
               raise;
+            // FZ-ISSUE-3128. El lector ya resolvió la unidad. Enlazar la
+            // fila 0000 con el alta real hasta completar el lote o pulsar
+            // Esc. El lector muestra el aviso y enfoca el dato que falta.
+            if AAvisarSiFalta then
+            begin
+              FAltaConLote := ClaveDocumento + CampoTexto(oDs, FCfg.FieldSku);
+              FPresentacion.MostrarAltaConLote;
+              raise;
+            end;
             oDs.Cancel;
             FEstado.EntradaCancelada := True;
             bSeguir := False;
@@ -2017,6 +2071,24 @@ end;
 
 procedure TGridPivoteVenta.AlRecargar(Sender: TObject);
 begin
+  // Validar fuera del OnChange de la copia visual. Si falta otro dato,
+  // mantener ambas filas enlazadas para que se pueda corregir.
+  if FValidarLote and HayAltaConLote then
+  begin
+    FValidarLote := False;
+    try
+      CdsLineas.Post;
+    except
+      on E: ECampoObligatorioBBDD do
+      begin
+        if not EsCampoLote(E.NombreCampo) then
+          raise;
+        AvisarConLector_fza(E.Message, SReleerTrasPrecioPresupuesto);
+      end;
+      on E: EValidacionLoteDocumento do
+        AvisarConLector_fza(E.Message, SReleerTrasPrecioPresupuesto);
+    end;
+  end;
   RecargarYPublicar;
 end;
 
@@ -2114,7 +2186,21 @@ var
   bFiltrado: Boolean;
 begin
   oDs := CdsLineas;
-  if (not FEstado.GuardandoCantidad) and (oDs <> nil) and
+  if (ALineaBase = 0) and HayAltaConLote and
+     not FEstado.GuardandoCantidad then
+  begin
+    oCampo := oDs.FindField(ACampo);
+    if Assigned(oCampo) and not oCampo.ReadOnly then
+    begin
+      oCampo.Value := AValor;
+      if EsCampoLote(ACampo) then
+      begin
+        FValidarLote := True;
+        FPresentacion.ArmarRecarga;
+      end;
+    end;
+  end
+  else if (not FEstado.GuardandoCantidad) and (oDs <> nil) and
      oDs.Active and (ALineaBase > 0) then
   begin
     oCampo := oDs.FindField(ACampo);

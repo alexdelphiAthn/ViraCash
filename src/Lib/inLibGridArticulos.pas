@@ -127,7 +127,7 @@ type
     // apertura fuera del OnEnter: el editor in-place del cxGrid aun no ha
     // terminado de parentar y ClientToScreen lanzaria EInvalidOperation.
     FTimerPopup: TTimer;
-    FTimerConfirmacion: TTimer;
+    FVentanaConfirmacion: HWND;
     FTimerEnterAsTab: TTimer;
     FTimerAvanceArticulo: TTimer;
     FTimerVisibilidad: TTimer;
@@ -246,7 +246,7 @@ type
       AReason: TcxEditCloseUpReason);
     procedure AtributoComboCloseUp(Sender: TObject);
     procedure TimerPopupTimer(Sender: TObject);
-    procedure TimerConfirmacionTimer(Sender: TObject);
+    procedure MensajeConfirmacion(var Msg: TMessage);
     procedure TimerEnterAsTabTimer(Sender: TObject);
     procedure TimerAvanceArticuloTimer(Sender: TObject);
     procedure CargarOpcionesCombo(AOrden: Integer;
@@ -560,10 +560,7 @@ begin
   FTimerPopup.Enabled := False;
   FTimerPopup.Interval := 1;
   FTimerPopup.OnTimer := TimerPopupTimer;
-  FTimerConfirmacion := TTimer.Create(nil);
-  FTimerConfirmacion.Enabled := False;
-  FTimerConfirmacion.Interval := 1;
-  FTimerConfirmacion.OnTimer := TimerConfirmacionTimer;
+  FVentanaConfirmacion := System.Classes.AllocateHWnd(MensajeConfirmacion);
   FTimerEnterAsTab := TTimer.Create(nil);
   FTimerEnterAsTab.Enabled := False;
   FTimerEnterAsTab.Interval := 1;
@@ -597,7 +594,8 @@ begin
   FreeAndNil(FTimerVisibilidad);
   FreeAndNil(FTimerAvanceArticulo);
   FreeAndNil(FTimerEnterAsTab);
-  FreeAndNil(FTimerConfirmacion);
+  if FVentanaConfirmacion <> 0 then
+    System.Classes.DeallocateHWnd(FVentanaConfirmacion);
   FreeAndNil(FTimerPopup);
   FValidador := nil;
   FLookup := nil;
@@ -1604,6 +1602,17 @@ procedure TGridArticulosLineas.AtributoComboCloseUp(Sender: TObject);
 begin
   DejarDeVigilarListaCombo;
   FComboAtributoEnCurso := False;
+  if FConfirmacionPendiente then
+  begin
+    // FZ-ISSUE-3127. Confirmar al salir del desplegable, antes de
+    // la siguiente tecla. Un temporizador espera a que se vacíe la
+    // cola y puede cambiar el foco en mitad de la etiqueta.
+    if not PostMessage(FVentanaConfirmacion, WM_APP, 0, 0) then
+    begin
+      CancelarConfirmacionCombo;
+      RaiseLastOSError;
+    end;
+  end;
   if Assigned(FTimerEnterAsTab) then
   begin
     FTimerEnterAsTab.Enabled := False;
@@ -1614,13 +1623,11 @@ end;
 procedure TGridArticulosLineas.ProgramarConfirmacionCombo(
   AOrden: Integer; const AValor: string);
 begin
-  if not FConfirmacionPendiente and Assigned(FTimerConfirmacion) then
+  if not FConfirmacionPendiente then
   begin
     FOrdenConfirmacionPendiente := AOrden;
     FValorConfirmacionPendiente := AValor;
     FConfirmacionPendiente := True;
-    FTimerConfirmacion.Enabled := False;
-    FTimerConfirmacion.Enabled := True;
   end;
 end;
 
@@ -1635,8 +1642,6 @@ end;
 
 procedure TGridArticulosLineas.CancelarConfirmacionCombo;
 begin
-  if Assigned(FTimerConfirmacion) then
-    FTimerConfirmacion.Enabled := False;
   FConfirmacionPendiente := False;
   FOrdenConfirmacionPendiente := 0;
   FValorConfirmacionPendiente := '';
@@ -1675,10 +1680,13 @@ begin
   end;
 end;
 
-procedure TGridArticulosLineas.TimerConfirmacionTimer(Sender: TObject);
+procedure TGridArticulosLineas.MensajeConfirmacion(var Msg: TMessage);
 begin
-  FTimerConfirmacion.Enabled := False;
-  ConfirmarAtributoComboPendiente;
+  if Msg.Msg = WM_APP then
+    ConfirmarAtributoComboPendiente
+  else
+    Msg.Result := DefWindowProc(FVentanaConfirmacion, Msg.Msg,
+      Msg.WParam, Msg.LParam);
 end;
 
 procedure TGridArticulosLineas.TimerEnterAsTabTimer(Sender: TObject);
@@ -1773,6 +1781,13 @@ begin
            Assigned(FView.Controller.EditingController) and
            FView.Controller.EditingController.IsEditing then
           FView.Controller.EditingController.HideEdit(False);
+        // El combo retirado puede conservar el foco de Windows sin
+        // pertenecer ya a la rejilla. Restaurarlo antes de que el
+        // siguiente editor intente abrirse sobre la columna elegida.
+        if Assigned(FView) and Assigned(FView.Site) and
+           FView.Site.CanFocus and
+           (GetParentForm(FView.Site) = Screen.ActiveForm) then
+          FView.Site.SetFocus;
         AplicarSkuYAvisar;
         if not AvanzarSiguienteAtributo then
           MostrarEditorArticulo;
@@ -2373,6 +2388,7 @@ function TGridArticulosLineas.AcumularLineaExistente(
   const ASku: string): Boolean;
 var
   bEncontrada: Boolean;
+  oVista: TcxGridDBTableView;
 begin
   Result := False;
   // FZ-ISSUE-232: solo una lectura de lector acumula; lo tecleado escribe
@@ -2399,7 +2415,17 @@ begin
         FCds.FieldByName(FCampos.Cantidad).AsFloat + 1;
       // El artículo ya está resuelto. Volver a aplicarlo sustituía
       // el precio manual por el de tarifa al sumar una unidad.
-      FCds.Post;
+      // El guardado puede reabrir el detalle y recalcular todas sus
+      // columnas. Agrupar solo el repintado de la vista.
+      oVista := FView;
+      if Assigned(oVista) then
+        oVista.BeginUpdate;
+      try
+        FCds.Post;
+      finally
+        if Assigned(oVista) then
+          oVista.EndUpdate;
+      end;
       Result := True;
     end;
   end;

@@ -25,12 +25,13 @@ function GetSpecialFolderPath(ACarpetaCSIDL: Integer): string;
 function GetUserFolder: String;
 function GetUserDeskFolder: String;
 function GetLogFolder: String;
-function GetUserFolderTickets: String;
+function GetUserFolderTickets(const ARuta: string = ''): string;
 
 implementation
 
 uses
-  Forms, ShlObj, SysUtils, Windows, System.IOUtils, System.IniFiles;
+  Forms, ShlObj, SysUtils, Windows, System.IOUtils, System.IniFiles,
+  System.SysConst;
 
 function GetSpecialFolderPath(
   ACarpetaCSIDL: Integer): string;
@@ -48,12 +49,14 @@ begin
     Result := '';
 end;
 
-function GetUserFolderTickets: String;
+function GetUserFolderTickets(const ARuta: string): string;
 begin
-  Result := GetSpecialFolderPath(
-    CSIDL_LOCAL_APPDATA) +
-    '\viracash\tickets\';
-  ForceDirectories(Result);
+  Result := Trim(ARuta);
+  if Result = '' then
+    Result := GetSpecialFolderPath(CSIDL_LOCAL_APPDATA) + '\viracash\tickets';
+  Result := IncludeTrailingPathDelimiter(Result);
+  if not ForceDirectories(Result) and not DirectoryExists(Result) then
+    raise EInOutError.Create(SCannotCreateDir + ' ' + Result);
 end;
 
 function GetUserFolder: String;

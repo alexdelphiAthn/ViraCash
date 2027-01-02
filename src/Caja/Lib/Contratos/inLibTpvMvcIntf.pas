@@ -74,6 +74,7 @@ type
 
   TEstadoCreditoTpv = record
     EsSubsanacion: Boolean;
+    BloqueadoPorCaja: Boolean;
     PuedeDejarEnCuenta: Boolean;
     EsClienteVarios: Boolean;
     ImportePendiente: Currency;
@@ -85,7 +86,7 @@ type
 
   TRechazoCreditoTpv = (rcNinguno, rcSubsanacion, rcNoPermitido,
     rcSinPendiente, rcSinEntrega, rcTotalNoPositivo,
-    rcExcesoSinCambio, rcExcesoEntregado);
+    rcExcesoSinCambio, rcExcesoEntregado, rcBloqueadoPorCaja);
 
   TInteraccionCreditoTpv = record
     Avisar: TProc<TRechazoCreditoTpv>;

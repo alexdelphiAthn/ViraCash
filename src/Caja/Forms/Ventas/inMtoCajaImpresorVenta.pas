@@ -75,7 +75,7 @@ uses
   UniDataFacturas, inMtoModalImpFac,
   inLibCorreoTickets,
   inLibGenerarTicket, inLibGenerarTicketBD, inLibGenerarTicketCaja,
-  inLibDir, inLibFacturasComposicion,
+  inLibFacturasComposicion,
   // Raiz de composicion de este servicio: los adaptadores UniData* se
   // construyen aqui y se inyectan en la factoria de dominio.
   UniDataFacturasRepositorio,
@@ -189,7 +189,7 @@ begin
     Formulario.ShowModal;
     if not FileExists(Formulario.UltimaRutaPdf) then
     begin
-      sRutaPdf := GetUserFolderTickets + 'Factura_' +
+      sRutaPdf := CarpetaTickets(FPreviewTicket) + 'Factura_' +
         FormatDateTime('yyyy_mm_dd_hh_nn_ss_zzz', Now) + '.pdf';
       Formulario.ExportarPdfActual(sRutaPdf);
     end;
@@ -225,7 +225,7 @@ begin
         CrearInformeDocumentoReparacion(oInforme, Resguardo, drRecepcion,
           frgTicket, sCopia);
         ImprimirResguardoGarantiaTicket(oInforme, FPreviewTicket,
-          FParametrosCaja.ImpresoraCaja, GetUserFolderTickets +
+          FParametrosCaja.ImpresoraCaja, CarpetaTickets(FPreviewTicket) +
           'Reparacion_' + IntToStr(Resguardo.Numero) + '_' +
           IntToStr(iCopia) + '_' +
           FormatDateTime('yyyymmdd_hhnnss_zzz', Now) + '.pdf');

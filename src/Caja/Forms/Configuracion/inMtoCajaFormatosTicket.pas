@@ -62,7 +62,7 @@ uses
   System.SysUtils, System.UITypes, Vcl.Forms, Vcl.Dialogs,
   inMtoModalImpFac, inLibCajaParam, inLibFacturasComposicion,
   inLibMensajesVcl, inLibFTicket, inLibTicketImagenFR, inLibTicketLotes,
-  inLibDir, inLibMsgTickets,
+  inLibMsgTickets,
   inLibGenerarTicketIntf, UniDataGenerarTicketRepositorio,
   UniDataFacturasRepositorio,
   UniDataFacturasLecturas,
@@ -202,7 +202,7 @@ begin
                     oVale.TextoFamilia, oVale.TextoArticulos, oVale.Pagina);
             end) then
             raise Exception.CreateFmt(SFormatoTicketSinPaginas, [sFormato]);
-          sRutaPdf := GetUserFolderTickets + 'Ticket_' +
+          sRutaPdf := CarpetaTickets(FPreview) + 'Ticket_' +
             FormatDateTime('yyyy_mm_dd_hh_nn_ss', Now) + '.pdf';
           // Impresora DEBUG o vacía: vista previa en lugar de impresión.
           ImprimirOPrevisualizarTicket(FPreview, Ticket,

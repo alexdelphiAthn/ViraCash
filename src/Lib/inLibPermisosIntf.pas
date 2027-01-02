@@ -133,11 +133,12 @@ const
 
   // Pantallas de administración (FZ-ISSUE-028): un usuario que no es
   // administrador solo entra con concesión expresa a su usuario o grupo.
-  PERMISOS_ADMINISTRACION: array[0..41] of string = (
+  PERMISOS_ADMINISTRACION: array[0..42] of string = (
     'menu.mnuEditorPaginas',
     'menu.mnuDisenadorLlamadas',
     'menu.mnuLlamadasCliente',
     'menu.mnuParmetrosdeEntorno',
+    'menu.mnuCajaParam',
     'menu.Usuarios',
     'menu.Grupos',
     'menu.UsuariosPerfiles',
@@ -178,6 +179,7 @@ const
     'menu.VentasWsCola'
   );
   PERMISO_MENU_PARAMETROS_ENTORNO = 'menu.mnuParmetrosdeEntorno';
+  PERMISO_MENU_PARAMETROS_CAJA = 'menu.mnuCajaParam';
   // Mantenimientos de administración: entrar (menú) no autoriza a dar de
   // alta, modificar ni borrar; cada acción exige su propia concesión.
   PANTALLAS_ADMINISTRACION: array[0..7] of string = (
@@ -225,6 +227,8 @@ function PuedeAccederPantalla(const APermisos: IPermisosAplicacion;
 // Abrir y guardar Parámetros del entorno; la comparten la composición que
 // abre la pantalla y el propio formulario al guardar.
 function PuedeAbrirParametrosAplicacion(
+  const APermisos: IPermisosAplicacion): Boolean;
+function PuedeAbrirParametrosCaja(
   const APermisos: IPermisosAplicacion): Boolean;
 // FZ-ISSUE-1128: costes, márgenes y reconstrucción de stock. Administrador
 // siempre; el resto, solo con concesión de 'caja.verCoste'.
@@ -403,6 +407,13 @@ begin
             APermisos.TienePermiso(
               PERMISO_MENU_PARAMETROS_ENTORNO,
               paExigirConcesion);
+end;
+
+function PuedeAbrirParametrosCaja(
+  const APermisos: IPermisosAplicacion): Boolean;
+begin
+  Result := Assigned(APermisos) and APermisos.TienePermiso(
+    PERMISO_MENU_PARAMETROS_CAJA, paExigirConcesion);
 end;
 
 function PuedeVerCostes(const APermisos: IPermisosAplicacion): Boolean;

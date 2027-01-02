@@ -150,6 +150,7 @@ type
     procedure ReanudarLectura;
     procedure DescartarLecturaSinStock;
     procedure ResolverSinLote(const ACodigo: string; ACompleto: Boolean);
+    procedure EnfocarDatoPendiente(const ACampo: string);
     procedure ProcesarCodigo(const ACodigo: string;
       const AResolucion: TArtResolucionEntrada);
     procedure DarDeAltaLinea(const ACodigo: string;
@@ -226,7 +227,8 @@ function CrearLectorDocumentoGrid(
 implementation
 
 uses
-  cxGridCustomTableView, cxEdit, cxTextEdit, cxDropDownEdit, inLibGs1,
+  cxGridCustomTableView, cxEdit, cxTextEdit, cxDropDownEdit,
+  cxDBLookupComboBox, inLibGs1,
   Vcl.Dialogs, inLibGridPivoteVenta, inLibMensajesVcl, inLibMsgArticulos,
   inLibMsgPresupuestos, inLibGridPivoteVentaVista, inLibMsgComun,
   inLibColumnasDocumento, inLibErroresBBDD, inLibEnterComoTabDesplegables;
@@ -602,21 +604,22 @@ end;
 type
   TListaLector = class(TcxCustomDropDownEdit);
 
-// FZ-ISSUE-3103. La búsqueda de un atributo recibe las teclas en una
-// ventana independiente. Nunca tomar las de otra lista o formulario.
-function ListaAtributo(AVista: TcxGridDBTableView): TcxCustomDropDownEdit;
+// FZ-ISSUE-3103 y 3125. Los atributos y las listas de búsqueda
+// (Vendedor, Tipo de IVA) pueden recibir las teclas en su propia ventana.
+function ListaDeCelda(AVista: TcxGridDBTableView): TcxCustomDropDownEdit;
 var
   Edicion: TcxGridEditingController;
 begin
   Result := nil;
   Edicion := AVista.Controller.EditingController;
   if Edicion.IsEditing and (Edicion.Edit is TcxCustomDropDownEdit) and
-     CampoDeLectura(AVista).StartsWith('ATTR', True) and
+     (CampoDeLectura(AVista).StartsWith('ATTR', True) or
+      (Edicion.Edit is TcxLookupComboBox)) and
      TcxCustomDropDownEdit(Edicion.Edit).DroppedDown then
     Result := TcxCustomDropDownEdit(Edicion.Edit);
 end;
 
-function MensajeListaAtributo(ARejilla: TcxGrid; AVentana: HWND): Boolean;
+function MensajeListaDeCelda(ARejilla: TcxGrid; AVentana: HWND): Boolean;
 var
   Lista: TcxCustomDropDownEdit;
   Ventana: TWinControl;
@@ -624,7 +627,7 @@ begin
   Result := False;
   if ARejilla.FocusedView is TcxGridDBTableView then
   begin
-    Lista := ListaAtributo(TcxGridDBTableView(ARejilla.FocusedView));
+    Lista := ListaDeCelda(TcxGridDBTableView(ARejilla.FocusedView));
     if Assigned(Lista) then
     begin
       Ventana := TListaLector(Lista).PopupWindow;
@@ -698,6 +701,7 @@ var
        EsCeldaTrazabilidad(FColumnaFila) or
        FColumnaFila.EndsWith('_INVLIN', True) or
        FColumnaFila.StartsWith('ATTR', True) or
+       FColumnaFila.StartsWith('CODIGO_VENDEDOR_', True) or
        ((AVista.Controller.FocusedColumn is TcxGridDBColumn) and
         not TcxGridDBColumn(AVista.Controller.FocusedColumn).Options.Editing));
   end;
@@ -773,7 +777,7 @@ begin
   if Result then
   begin
     Edicion := AVista.Controller.EditingController;
-    Lista := ListaAtributo(AVista);
+    Lista := ListaDeCelda(AVista);
     if Assigned(Lista) then
       TListaLector(Lista).CloseUp(crCancel);
     if Edicion.IsEditing then
@@ -802,13 +806,13 @@ var
   Lineas: TDataSet;
   Codigo: string;
   Campo: string;
-  EnCantidad, EnLinea, ProtegerCelda, EntradaTallas: Boolean;
+  EnCantidad, EnLinea, ProtegerCelda, EntradaTallas, SinFila: Boolean;
 begin
   if Handled or FProcesando or FLector.LeyendoTrama or
      (csDestroying in FContexto.Formulario.ComponentState) or
      not FContexto.Rejilla.HandleAllocated or
      (not IsChild(FContexto.Rejilla.Handle, Msg.hwnd) and
-      not MensajeListaAtributo(TcxGrid(FContexto.Rejilla), Msg.hwnd)) or
+      not MensajeListaDeCelda(TcxGrid(FContexto.Rejilla), Msg.hwnd)) or
      not (TcxGrid(FContexto.Rejilla).FocusedView is TcxGridDBTableView) then
     FCodigoFila := ''
   else
@@ -833,19 +837,23 @@ begin
     // FZ-ISSUE-3103. Cualquier celda de las líneas puede recibir una
     // etiqueta, incluidas las calculadas y las casillas. Artículo y SKU
     // conservan su búsqueda parcial y la edición de un alta sin resolver.
-    ProtegerCelda := EntradaTallas or
+    // FZ-ISSUE-3126. Sin registros no hay editor que reciba las
+    // cifras. Resolver la etiqueta antes de que Intro abra un alta vacía.
+    SinFila := Assigned(Lineas) and (Lineas.State = dsBrowse) and
+      Lineas.IsEmpty and not Vista.Controller.EditingController.IsEditing;
+    ProtegerCelda := SinFila or EntradaTallas or
       not EnColumnaArticulo(Vista, FContexto.CamposArticulo);
     if not Assigned(Lineas) or
        not (Lineas.State in [dsBrowse, dsEdit, dsInsert]) or
        (not EntradaTallas and (Lineas <> FContexto.Lineas())) or
        (EsDesplegableAbierto(Screen.ActiveControl) and
-        not Assigned(ListaAtributo(Vista))) then
+        not Assigned(ListaDeCelda(Vista))) then
       FCodigoFila := ''
     else if (Msg.message = WM_KEYDOWN) and (Msg.wParam = VK_RETURN) and
        (KeyDataToShiftState(Msg.lParam) = []) and
        ProtegerCelda and (FCodigoFila <> '') and Lineas.CanModify and
        FContexto.PuedeLeer() and
-       LeerCodigoEnCelda(Vista, EnCantidad, EnLinea) then
+       LeerCodigoEnCelda(Vista, EnCantidad, EnLinea or SinFila) then
     begin
       Handled := True;
       FCodigoFila := '';
@@ -1416,6 +1424,25 @@ begin
   ProcesarCodigo(ACodigo, Default(TArtResolucionEntrada));
 end;
 
+procedure TLectorDocumento.EnfocarDatoPendiente(const ACampo: string);
+var
+  Vista: TcxGridDBTableView;
+  Col: TcxGridDBColumn;
+begin
+  if (ACampo <> '') and (FContexto.Rejilla is TcxGrid) and
+     (TcxGrid(FContexto.Rejilla).FocusedView is TcxGridDBTableView) then
+  begin
+    Vista := TcxGridDBTableView(TcxGrid(FContexto.Rejilla).FocusedView);
+    Col := Vista.GetColumnByFieldName(ACampo);
+    if Assigned(Col) and Col.Visible and Col.Options.Editing then
+    begin
+      Col.MakeVisible;
+      Vista.Controller.FocusedColumn := Col;
+      Vista.Controller.EditingController.ShowEdit;
+    end;
+  end;
+end;
+
 procedure TLectorDocumento.ProcesarCodigo(const ACodigo: string;
   const AResolucion: TArtResolucionEntrada);
 var
@@ -1458,7 +1485,18 @@ begin
           else if E is EConexionPerdidaBBDD then
             Avisar(E.Message + sLineBreak + SAvisoRevisarLectura)
           else
+          begin
             Avisar(E.Message);
+            // FZ-ISSUE-3128. Devolver el foco después del aviso, sin
+            // avanzar ni iniciar una segunda alta de la misma etiqueta.
+            if Assigned(Lineas) and (Lineas.State = dsInsert) then
+            begin
+              if E is ECampoObligatorioBBDD then
+                EnfocarDatoPendiente(ECampoObligatorioBBDD(E).NombreCampo)
+              else if E is EValidacionLoteDocumento then
+                EnfocarDatoPendiente(EValidacionLoteDocumento(E).NombreCampo);
+            end;
+          end;
         end;
       end;
     finally

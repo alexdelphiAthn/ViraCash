@@ -63,7 +63,25 @@ procedure ImprimirOPrevisualizarTicket(const APreview: IPreviewTicket;
                                              ANombreImpresora: string;
                                        ASoloPDF: Boolean = False);
 
+function CarpetaTickets(const APreview: IPreviewTicket): string;
+
 implementation
+
+uses
+  inLibDir, inLibParametrosIntf;
+
+function CarpetaTickets(const APreview: IPreviewTicket): string;
+var
+  Proveedor: IProveedorParametros;
+  Ruta: string;
+begin
+  Ruta := '';
+  if Supports(APreview, IProveedorParametros, Proveedor) and
+     Assigned(Proveedor.ParametrosApp) then
+    Ruta := Proveedor.ParametrosApp.GetPath('appDirHistoricoCaja');
+  Result := GetUserFolderTickets(Ruta);
+end;
+
 procedure ImprimirOPrevisualizarTicket(const APreview: IPreviewTicket;
   ATicket: TTicketTermico;
   const AComandos, ARutaPDF, ANombreImpresora: string;

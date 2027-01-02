@@ -368,6 +368,10 @@ resourcestring
     'Correo electrónico:';
   SErrorCorreoDocumentacionCajaNoIndicado =
     'Indique una dirección de correo electrónico.';
+  SErrorCreditoBloqueadoCaja =
+    'La configuración de caja no permite vender a crédito a este usuario.';
+  SPrioridadLimitesCaja =
+    'Los límites del grupo prevalecen sobre los valores propios.';
   SErrorCreditoClienteCajaNoPermitido =
     'Operación denegada: Este cliente no tiene crédito permitido.';
   SErrorImporteCreditoCajaNoPendiente =
@@ -1803,6 +1807,7 @@ resourcestring
     'Para apartar prendas el cliente tiene que dejar algo a cuenta.';
   SErrorApartadoSinContacto =
     'Indique el nombre de quien aparta las prendas.';
+  SAvisoCobroParcialSinCredito = 'Cobro incompleto. Pendiente: %m';
   SAdvertenciaCobroIncompleto =
     'Cobro incompleto. Pendiente: %m' + sLineBreak +
     'Para dejar el pendiente en cuenta, pulse A cuenta / crédito (F7).';

@@ -80,6 +80,7 @@ type
     procedure WMAvisoLineaRechazada(var Msg: TMessage);
       message WM_AVISO_LINEA_RECHAZADA;
   protected
+    procedure NotificarGuardado; override;
     procedure RecuperarFocoTrasGrabar; override;
     procedure ConfirmarEdicionConStock(ALineas: TDataSet);
     procedure AvisarAltaCompraSinSeries;
@@ -177,6 +178,11 @@ begin
       end;
     end;
   end;
+end;
+
+procedure TfrmMtoDocumento.NotificarGuardado;
+begin
+  AvisarGuardadoConLector_fza(GetParentForm(Self));
 end;
 
 procedure TfrmMtoDocumento.RecuperarFocoTrasGrabar;

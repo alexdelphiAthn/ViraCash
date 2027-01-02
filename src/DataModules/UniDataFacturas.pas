@@ -338,6 +338,7 @@ implementation
 
 uses
   UniDataPropiedadesLineasDocumento,
+  UniDataEntradaAlbaranVentaRepositorio,
   inLibTicketLotes,
   UniDataValoresAutomaticosRepositorio,
 
@@ -1095,6 +1096,7 @@ begin
   unqryEmpDataFac.Connection := ConexionPrincipal;
   unqryCliDataFac.Connection := ConexionPrincipal;
   unqryArtDataLinFac.Connection := ConexionPrincipal;
+  unqryArtDataLinFac.SQL.Text := SQL_ARTICULOS_BUSQUEDA_VENTA;
   unqryTarifas.Connection := ConexionPrincipal;
   unqryFormaPago.Connection := ConexionPrincipal;
   unstrdprcGetContadorFactura.Connection := ConexionPrincipal;

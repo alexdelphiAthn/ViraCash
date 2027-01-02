@@ -77,7 +77,8 @@ type
     function EjecutarConsultarArticulos(
       const ASql, ATarifa, ATexto: string;
       AFechaTarifa: TDateTime;
-      AUsarTexto: Boolean): IResultadoConsultaCaja;
+      const AAlmacenStock: string;
+      ASoloTarifa, AUsarTexto: Boolean): IResultadoConsultaCaja;
     function EjecutarListarNombresAtributosArticulo(
       const ASql, AArticulo: string): TNombresAtributosCaja;
   public
@@ -117,10 +118,14 @@ type
       AOtrosAlmacenes, AOtrasEmpresas: Boolean): IResultadoConsultaCaja;
     function ConsultarArticulosIncremental(
       const ATarifa, ATexto: string;
-      AFechaTarifa: TDateTime): IResultadoConsultaCaja;
+      AFechaTarifa: TDateTime;
+      const AAlmacenStock: string = '';
+      ASoloTarifa: Boolean = False): IResultadoConsultaCaja;
     function ConsultarArticulosBusqueda(
       const ATarifa: string;
-      AFechaTarifa: TDateTime): IResultadoConsultaCaja;
+      AFechaTarifa: TDateTime;
+      const AAlmacenStock: string = '';
+      ASoloTarifa: Boolean = False): IResultadoConsultaCaja;
     function ListarNombresAtributosArticulo(
       const AArticulo: string): TNombresAtributosCaja;
   end;
@@ -143,6 +148,7 @@ procedure CopiarEmisorDevolucionCajaUniDAC(AConexion: TUniConnection;
 implementation
 
 uses
+  UniDataEntradaAlbaranVentaRepositorio,
   UniDataFormatoDocumentoRepositorio,
   System.SysUtils, inLibErroresBBDD, inLibMsgCaja,
   inLibCatalogoSqlEjecucion,
@@ -533,45 +539,34 @@ const
     'f.CODIGO_CAJA_FAC, f.NUMERO_OPERACION_FAC, f.TOTAL_LIQUIDO_FAC ' +
     'ORDER BY f.INSTANTE_ALTA DESC, f.SERIE_FAC, f.NUMERO_FAC ' +
     'LIMIT 200';
+  SQL_FILTRO_ARTICULOS_CAJA =
+    'WHERE v.ESACTIVO_ART = ''S'' ' +
+    'AND (:SOLO_TARIFA = 0 OR ta.CODIGO_TAR_ARTTAR IS NOT NULL) ' +
+    'AND (:ALMACEN_STOCK = '''' OR EXISTS (' +
+    'SELECT 1 FROM fza_articulos_skus sk ' +
+    'JOIN fza_articulos_stockactual st ' +
+    'ON st.CODIGO_UNIDAD_STK = sk.CODIGO_UNIDAD_SKU ' +
+    'WHERE sk.CODIGO_ART_SKU = v.CODIGO_ART_ART ' +
+    'AND sk.ESACTIVO_SKU = ''S'' ' +
+    'AND st.CODIGO_ALM_STK = :ALMACEN_STOCK ' +
+    'GROUP BY sk.CODIGO_UNIDAD_SKU HAVING SUM(st.CANTIDAD_STK) > 0)) ';
   SQL_CONSULTAR_ARTICULOS_INCREMENTAL =
-    'SELECT v.CODIGO_ART_ART AS INPUT_BUSQUEDA, ' +
+    'SELECT DISTINCT v.CODIGO_ART_ART AS INPUT_BUSQUEDA, ' +
     'v.CODIGO_ART_ART AS CODIGO_PADRE, v.DESCRIPCION_ART, ' +
-    'v.RAZON_SOCIAL_PROVEEDOR, v.REF_PROVEEDOR, ' +
-    'pv.PV AS TEMPORADA ' +
-    'FROM vi_art_busquedas v ' +
-    'LEFT JOIN fza_articulos_propiedades ap ' +
-    'ON ap.CODIGO_ART_ART = v.CODIGO_ART_ART ' +
-    'AND ap.CODIGO_PROP_ARTPROP = ''TEMPORADA'' ' +
-    'LEFT JOIN fza_propiedades_valores pv ' +
-    'ON pv.ID_PV_ARTPROP = ap.ID_PV_ARTPROP ' +
-    'WHERE (v.CODIGO_TAR_ARTTAR = :TARIFA ' +
-    'OR v.CODIGO_TAR_ARTTAR IS NULL) ' +
-    'AND (v.FECHA_DESDE_ARTTAR IS NULL ' +
-    'OR v.FECHA_DESDE_ARTTAR <= :FECHA_TARIFA) ' +
-    'AND (v.FECHA_HASTA_ARTTAR IS NULL ' +
-    'OR v.FECHA_HASTA_ARTTAR >= :FECHA_TARIFA) ' +
+    'p.RAZON_SOCIAL_PRV AS RAZON_SOCIAL_PROVEEDOR, ' +
+    'pr.REF_PROVEEDOR_AP AS REF_PROVEEDOR, pv.PV AS TEMPORADA ' +
+    SQL_DESDE_BUSQUEDA_VENTA +
+    SQL_FILTRO_ARTICULOS_CAJA +
     'AND v.CODIGO_ART_ART LIKE :TOKEN ' +
-    'ORDER BY v.CODIGO_ART_ART LIMIT 20';
+    'ORDER BY INPUT_BUSQUEDA LIMIT 20';
   SQL_CONSULTAR_ARTICULOS_BUSQUEDA =
-    'SELECT v.CODIGO_ART_ART, v.DESCRIPCION_ART, ' +
-    'v.DESCRIPCION_FAM, pv.PV AS TEMPORADA, ' +
-    'v.RAZON_SOCIAL_PROVEEDOR, v.REF_PROVEEDOR, ' +
-    'v.CODIGO_TAR_ARTTAR, v.NOMBRE_TAR_TAR, ' +
-    'v.PRECIO_FINAL_ARTTAR, v.FECHA_DESDE_ARTTAR, ' +
-    'v.FECHA_HASTA_ARTTAR ' +
-    'FROM vi_art_busquedas v ' +
-    'LEFT JOIN fza_articulos_propiedades ap ' +
-    'ON ap.CODIGO_ART_ART = v.CODIGO_ART_ART ' +
-    'AND ap.CODIGO_PROP_ARTPROP = ''TEMPORADA'' ' +
-    'AND ap.CODIGO_UNIDAD_ARTPROP = '''' ' +
-    'LEFT JOIN fza_propiedades_valores pv ' +
-    'ON pv.ID_PV_ARTPROP = ap.ID_PV_ARTPROP ' +
-    'WHERE (v.CODIGO_TAR_ARTTAR = :TARIFA ' +
-    'OR v.CODIGO_TAR_ARTTAR IS NULL) ' +
-    'AND (v.FECHA_DESDE_ARTTAR IS NULL ' +
-    'OR v.FECHA_DESDE_ARTTAR <= :FECHA_TARIFA) ' +
-    'AND (v.FECHA_HASTA_ARTTAR IS NULL ' +
-    'OR v.FECHA_HASTA_ARTTAR >= :FECHA_TARIFA) ' +
+    'SELECT DISTINCT v.CODIGO_ART_ART, v.DESCRIPCION_ART, ' +
+    'af.DESCRIPCION_FAM, pv.PV AS TEMPORADA, ' +
+    'p.RAZON_SOCIAL_PRV AS RAZON_SOCIAL_PROVEEDOR, ' +
+    'pr.REF_PROVEEDOR_AP AS REF_PROVEEDOR, ' +
+    SQL_TARIFA_BUSQUEDA_VENTA +
+    SQL_DESDE_BUSQUEDA_VENTA +
+    SQL_FILTRO_ARTICULOS_CAJA +
     'ORDER BY v.CODIGO_ART_ART';
   SQL_LISTAR_NOMBRES_ATRIBUTOS_ARTICULO =
     'SELECT vat.NOMBRE_VA AS NOMBRE_ATRIBUTO ' +
@@ -717,7 +712,7 @@ begin
     'RepositorioConsultasCaja',
     'ConsultarArticulosIncremental',
     SQL_CONSULTAR_ARTICULOS_INCREMENTAL,
-    'TARIFA,FECHA_TARIFA,TOKEN',
+    'TARIFA,FECHA_TARIFA,TOKEN,ALMACEN_STOCK,SOLO_TARIFA',
     'INPUT_BUSQUEDA,CODIGO_PADRE,DESCRIPCION_ART',
     tssSelect,
     pesPerfilLecturaConFallback);
@@ -729,7 +724,7 @@ begin
     'RepositorioConsultasCaja',
     'ConsultarArticulosBusqueda',
     SQL_CONSULTAR_ARTICULOS_BUSQUEDA,
-    'TARIFA,FECHA_TARIFA',
+    'TARIFA,FECHA_TARIFA,ALMACEN_STOCK,SOLO_TARIFA',
     'CODIGO_ART_ART,DESCRIPCION_ART,DESCRIPCION_FAM',
     tssSelect,
     pesPerfilLecturaConFallback);
@@ -1364,7 +1359,8 @@ end;
 function TRepositorioConsultasCaja.EjecutarConsultarArticulos(
   const ASql, ATarifa, ATexto: string;
   AFechaTarifa: TDateTime;
-  AUsarTexto: Boolean): IResultadoConsultaCaja;
+  const AAlmacenStock: string;
+  ASoloTarifa, AUsarTexto: Boolean): IResultadoConsultaCaja;
 var
   oConsulta: TUniQuery;
   oDefinicion: TDefinicionSql;
@@ -1383,6 +1379,8 @@ begin
     oConsulta.SQL.Text := ASql;
     oConsulta.ParamByName('TARIFA').AsString := ATarifa;
     oConsulta.ParamByName('FECHA_TARIFA').AsDate := AFechaTarifa;
+    oConsulta.ParamByName('ALMACEN_STOCK').AsString := AAlmacenStock;
+    oConsulta.ParamByName('SOLO_TARIFA').AsInteger := Ord(ASoloTarifa);
     if AUsarTexto then
     begin
       oConsulta.ParamByName('TOKEN').AsString := '%' + ATexto + '%';
@@ -1502,7 +1500,9 @@ end;
 
 function TRepositorioConsultasCaja.ConsultarArticulosIncremental(
   const ATarifa, ATexto: string;
-  AFechaTarifa: TDateTime): IResultadoConsultaCaja;
+  AFechaTarifa: TDateTime;
+  const AAlmacenStock: string;
+  ASoloTarifa: Boolean): IResultadoConsultaCaja;
 var
   oDefinicion: TDefinicionSql;
   oResultado: IResultadoConsultaCaja;
@@ -1519,6 +1519,8 @@ begin
         ATarifa,
         ATexto,
         AFechaTarifa,
+        AAlmacenStock,
+        ASoloTarifa,
         True);
     end,
     FIncidenciasSql);
@@ -1527,7 +1529,9 @@ end;
 
 function TRepositorioConsultasCaja.ConsultarArticulosBusqueda(
   const ATarifa: string;
-  AFechaTarifa: TDateTime): IResultadoConsultaCaja;
+  AFechaTarifa: TDateTime;
+  const AAlmacenStock: string;
+  ASoloTarifa: Boolean): IResultadoConsultaCaja;
 var
   oDefinicion: TDefinicionSql;
   oResultado: IResultadoConsultaCaja;
@@ -1544,6 +1548,8 @@ begin
         ATarifa,
         '',
         AFechaTarifa,
+        AAlmacenStock,
+        ASoloTarifa,
         False);
     end,
     FIncidenciasSql);

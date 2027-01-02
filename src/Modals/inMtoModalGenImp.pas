@@ -139,11 +139,6 @@ type
     // de PrepareReport. No se invoca en el flujo de edicion para
     // no guardar textos traducidos en el BLOB del formato.
     procedure TraducirInformeActual;
-    // Fija como impresora del informe la de documentos resuelta por
-    // parámetros (appImpresoraInformes). Solo al imprimir o
-    // previsualizar: no se invoca antes de editar para no guardar el
-    // nombre de la impresora en el BLOB del formato.
-    procedure AplicarImpresoraDocumentos;
     function RectanguloReferenciaEspera: TRect;
     // Consulta, selección de formato y preparación de páginas con la
     // ventana de espera. True si hay formato y el informe quedó
@@ -184,6 +179,11 @@ type
     procedure WMIniciarEnvioCorreoDocumento(
       var Message: TMessage); message WM_INICIAR_ENVIO_CORREO_DOCUMENTO;
   protected
+    // Fija como impresora del informe la de documentos resuelta por
+    // parámetros (appImpresoraInformes). Solo al imprimir o
+    // previsualizar: no se invoca antes de editar para no guardar el
+    // nombre de la impresora en el BLOB del formato.
+    procedure AplicarImpresoraDocumentos(const ALista: TStrings = nil);
     procedure EnviarCorreoDocumento(
       ATipo: TTipoDocumentoCorreo;
       const ASerie, ANumero: string); virtual;
@@ -1462,17 +1462,19 @@ begin
   end;
 end;
 
-procedure TfrmPrint.AplicarImpresoraDocumentos;
+procedure TfrmPrint.AplicarImpresoraDocumentos(const ALista: TStrings);
 var
+  oLista: TStrings;
   sImpresora: string;
   sResuelta: string;
 begin
   sImpresora := ImpresoraDocumentosConfigurada(ParametrosApp);
   if (sImpresora <> '') and (not SameText(sImpresora, 'DEBUG')) then
   begin
-    // FZ-ISSUE-099: mientras la detección diferida no ha resuelto el
-    // patrón, se resuelve aquí contra la lista de FastReport.
-    sResuelta := BuscarImpresoraEnLista(sImpresora, frxPrinters.Printers);
+    oLista := ALista;
+    if not Assigned(oLista) then
+      oLista := frxPrinters.Printers;
+    sResuelta := BuscarImpresoraEnLista(sImpresora, oLista);
     if sResuelta <> '' then
       frxrprt1.PrintOptions.Printer := sResuelta
     else if not FAvisoImpresoraRegistrado then

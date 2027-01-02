@@ -38,6 +38,7 @@ type
 // no se entienda se descarta; una escala vacía significa no exigir nada.
 function AnalizarEscalaMargenMinimo(
   const ATexto: string): TEscalaMargenMinimo;
+function EscalaMargenValida(const ATexto: string): Boolean;
 function TextoEscalaMargenMinimo(
   const AEscala: TEscalaMargenMinimo): string;
 // Porcentaje común a cualquier antigüedad; 0 si la escala está vacía o
@@ -147,6 +148,34 @@ begin
     AEscala[iDestino].DesdeMeses := ADesdeMeses;
     AEscala[iDestino].Porcentaje := APorcentaje;
   end;
+end;
+
+// Al editar se exige que todos los tramos se puedan interpretar.
+// La lectura de perfiles antiguos sigue tolerando tramos no válidos.
+function EscalaMargenValida(const ATexto: string): Boolean;
+var
+  Tramo, Valor: string;
+  Separador, Meses: Integer;
+  Margen: Currency;
+begin
+  Result := True;
+  if Trim(ATexto) <> '' then
+    for Tramo in ATexto.Split([';', '|']) do
+    begin
+      Valor := Trim(Tramo);
+      Separador := Pos(':', Valor);
+      if Separador > 0 then
+      begin
+        Result := Result and
+          TryStrToInt(Trim(Copy(Valor, 1, Separador - 1)), Meses) and
+          (Meses >= 0);
+        Delete(Valor, 1, Separador);
+      end;
+      Valor := StringReplace(Trim(Valor), ',', '.', [rfReplaceAll]);
+      Result := Result and
+        TryStrToCurr(Valor, Margen, TFormatSettings.Invariant) and
+        (Margen >= 0);
+    end;
 end;
 
 function AnalizarEscalaMargenMinimo(

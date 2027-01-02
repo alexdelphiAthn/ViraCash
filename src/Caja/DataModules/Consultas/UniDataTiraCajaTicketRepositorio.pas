@@ -77,6 +77,7 @@ implementation
 uses
   System.Generics.Collections, System.StrUtils,
   UniDataAlmacenesEmpresaRepositorio,
+  UniDataGenerarTicketRepositorio,
   UniDataRectificativasSql, UniDataArqueoTicketRepositorio,
   UniDataArqueoRepositorio,
   inLibCatalogoSqlEjecucion,
@@ -234,6 +235,7 @@ begin
     'o.CONCEPTO_GASTO_INGRESO_OPCAJA, ' +
     'o.CODIGO_ALM_CONTRA_OPCAJA, ' +
     'f.TOTAL_BASES_FAC, f.TOTAL_IMPUESTOS_FAC, ' +
+    SQL_CAMPOS_QR_TICKET +
     'f.TOTAL_LIQUIDO_FAC, f.FECHA_FAC, f.NIF_EMPRESA_FAC, ' +
     'COALESCE(e.FORMATO_DOCUMENTO_EMP, ' +
     '''Serie.NroDocumento'') AS FORMATO_DOCUMENTO_EMP, ' +
@@ -267,6 +269,7 @@ begin
     'OR (f.CODIGO_EMP_FAC <> o.CODIGO_EMP_OPCAJA ' +
     'AND f.CODIGO_CAJA_FAC = ''99'' ' +
     'AND o.TIPO_OPERACION_OPCAJA = ''DV'')) ' +
+    SQL_JOIN_QR_TICKET +
     'LEFT JOIN fza_empresas e ' +
     'ON e.CODIGO_EMP_EMP = ' +
     'COALESCE(f.CODIGO_EMP_FAC, o.CODIGO_EMP_OPCAJA) ' +
@@ -425,6 +428,7 @@ begin
     'SERIE_FAC_OPCAJA,NUMERO_FAC_OPCAJA,IMPORTE_TOTAL_OPCAJA,' +
     'CONCEPTO_GASTO_INGRESO_OPCAJA,CODIGO_ALM_CONTRA_OPCAJA,' +
     'TOTAL_BASES_FAC,TOTAL_IMPUESTOS_FAC,' +
+    'FASE_FAC,ESTADO_FACCON,VERIFACTU_URL_FACCON,' +
     'TOTAL_LIQUIDO_FAC,FECHA_FAC,NIF_EMPRESA_FAC,' +
     'FORMATO_DOCUMENTO_EMP,GRUPO');
   Result[6] := DefinicionSql(
@@ -883,6 +887,8 @@ begin
         oLinea.AlmacenContrapartida :=
           oQuery.FieldByName(
             'CODIGO_ALM_CONTRA_OPCAJA').AsString;
+        oLinea.OrigenQr := LeerOrigenQrTicket(oQuery, oLinea.SerieFactura,
+          oLinea.NumeroFactura);
         oLinea.ImporteVerifactu :=
           oQuery.FieldByName('TOTAL_BASES_FAC').AsCurrency +
           oQuery.FieldByName('TOTAL_IMPUESTOS_FAC').AsCurrency;

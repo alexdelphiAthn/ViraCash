@@ -41,7 +41,6 @@ implementation
 
 uses
   System.SysUtils,
-  inLibDir,
   inLibFTicket,
   inLibMsgTickets;
 
@@ -274,7 +273,7 @@ begin
   FTicket.MarcarTexto(ttRecordatorio, False);
   sComandosEsc := FTicket.ObtenerComandos;
   sRutaFicheroPdf :=
-    GetUserFolderTickets + 'Recordatorio_' +
+    CarpetaTickets(FPreview) + 'Recordatorio_' +
     FormatDateTime('yyyy_mm_dd_hh_nn_ss', Now) + '.pdf';
   ImprimirOPrevisualizarTicket(
     FPreview,

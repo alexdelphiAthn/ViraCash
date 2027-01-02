@@ -23,11 +23,11 @@ uses
 const
   // Parámetro de aplicación con la impresora de documentos (informes).
   cParametroImpresoraDocumentos = 'appImpresoraInformes';
+  cParametroEsperaDeteccionImpresoraDocumentos =
+    'appImpresoraEsperaSegundos';
 
-// Impresora de documentos que debe usar la impresión: la resuelta por
-// la detección diferida o, mientras no haya resultado, el valor
-// configurado tal cual (un nombre exacto sigue sirviendo; un patrón sin
-// resolver provoca el aviso de impresora no disponible en los lotes).
+// Con espera cero se respeta la única detección de inicio. Si se permiten
+// reintentos, FastReport también puede resolver el patrón al imprimir.
 function ImpresoraDocumentosConfigurada(
   const AParametros: IParametrosAplicacion): string;
 function ObtenerSesionImpresora(const NombreImpresora: string): string;
@@ -63,7 +63,9 @@ begin
   if Assigned(AParametros) then
   begin
     Result := Trim(AParametros.ImpresoraDocumentos);
-    if Result = '' then
+    if (Result = '') and
+       (AParametros.GetInt(cParametroEsperaDeteccionImpresoraDocumentos,
+         5) > 0) then
       Result := Trim(
         AParametros.GetString(cParametroImpresoraDocumentos, ''));
   end;

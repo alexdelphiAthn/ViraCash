@@ -118,7 +118,6 @@ begin
   FSlots := TList<TSlotVariacionUniDAC>.Create;
   FModificado := False;
   FPanelAtributos.AutoScroll := True;
-  FPanelAtributos.Color := clWindow;
 end;
 
 procedure TGestorArticulosVariacionesUniDAC.ActualizarIdioma;

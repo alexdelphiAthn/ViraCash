@@ -294,6 +294,7 @@ begin
   oBanda.Visible := True;
   oBanda.Index := Result.Gutter.Band[gbkLineNumbers].Index;
   oBanda.OnPaintLines := PintarPuntos;
+  Result.WantTabs := not FSoloLectura;
   Result.TabWidth := FAjustes.Tabulacion;
   Result.WordWrap := FAjustes.AjustarLineas;
   Result.Options := Result.Options + [eoTabsToSpaces];

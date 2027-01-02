@@ -1653,6 +1653,7 @@ begin
   ContextoBusqueda := Default(TContextoBusquedaEditorLineasCajaVcl);
   ContextoBusqueda.Formulario := AControles.Formulario;
   ContextoBusqueda.DatosCaja := AServicios.DatosCaja;
+  ContextoBusqueda.ObtenerAlmacen := AServicios.ObtenerAlmacen;
   ContextoBusqueda.Conexion := AServicios.Conexion;
   ContextoBusqueda.ParametrosCaja := AServicios.ParametrosCaja;
   ContextoBusqueda.RepositorioConsultas :=
@@ -2974,7 +2975,16 @@ begin
     else if MotivoArticuloNoAdmitido <> '' then
       ShowMessage_fza(MotivoArticuloNoAdmitido)
     else
-      FEntrada.Aplicacion.Procesar(ACodigo);
+    begin
+      // La resolución valida y completa varios campos de la misma línea.
+      // Solo redibujar el ticket cuando la lectura esté aplicada.
+      tvLineasOpe.BeginUpdate;
+      try
+        FEntrada.Aplicacion.Procesar(ACodigo);
+      finally
+        tvLineasOpe.EndUpdate;
+      end;
+    end;
 end;
 
 // FZ-ISSUE-2133: con el ticket de otra empresa ya cargado, otra prenda
@@ -5974,10 +5984,11 @@ var
   TargetForm: TfrmMtoOpeCaja;
   Pendiente: IOperacionCaja;
   Found: Boolean;
-  const MAX_OPERACIONES = 5;
+  MaxOperaciones: Integer;
 begin
+  MaxOperaciones := Max(1, ParametrosCaja.GetInt('vgerMaxOpPending', 5));
   NextIndex := Self.Tag + 1;
-  if NextIndex > MAX_OPERACIONES then
+  if NextIndex > MaxOperaciones then
     NextIndex := 1;
   Found := False;
   TargetForm := nil;
@@ -6003,12 +6014,7 @@ begin
       end;
     end;
   end;
-  if Found then
-  begin
-    TargetForm.FPresentacion.MostrarConGeometriaDe(Self);
-    TargetForm.BringToFront;
-  end
-  else
+  if not Found then
   begin
     TargetForm := CrearOperacionCajaHermana;
     TargetForm.PopupParent := Self.PopupParent;
@@ -6019,9 +6025,13 @@ begin
                                Self.FCodigoAlmacen,
                                Self.FCodigoCaja,
                                Self.FFecha);
-    TargetForm.FPresentacion.MostrarConGeometriaDe(Self);
   end;
-  Self.Hide;
+  if TargetForm <> Self then
+  begin
+    TargetForm.FPresentacion.MostrarConGeometriaDe(Self);
+    TargetForm.BringToFront;
+    Self.Hide;
+  end;
 end;
 
 procedure TfrmMtoOpeCaja.FormClose(Sender: TObject; var Action: TCloseAction);

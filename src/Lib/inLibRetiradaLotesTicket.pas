@@ -25,7 +25,7 @@ procedure ImprimirTicketRetirada(const APreview: IPreviewTicket;
 implementation
 
 uses
-  System.SysUtils, System.Classes, inLibFTicket, inLibDir,
+  System.SysUtils, System.Classes, inLibFTicket,
   inLibRetiradaLotes, inLibMsgRetiradaLotes;
 
 function AnchoFormato(const AFormato: string): Integer;
@@ -157,7 +157,7 @@ begin
     oTicket.AvanzarYCortarPapel(4);
     ImprimirOPrevisualizarTicket(APreview, oTicket,
       oTicket.ObtenerComandos,
-      GetUserFolderTickets + 'Retirada_' + AOrden.Id + '.pdf', AImpresora);
+      CarpetaTickets(APreview) + 'Retirada_' + AOrden.Id + '.pdf', AImpresora);
   finally
     FreeAndNil(oTicket);
   end;

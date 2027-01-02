@@ -136,10 +136,14 @@ type
     ['{6C1C97EF-F58D-4AF5-AC46-607C60686337}']
     function ConsultarArticulosIncremental(
       const ATarifa, ATexto: string;
-      AFechaTarifa: TDateTime): IResultadoConsultaCaja;
+      AFechaTarifa: TDateTime;
+      const AAlmacenStock: string = '';
+      ASoloTarifa: Boolean = False): IResultadoConsultaCaja;
     function ConsultarArticulosBusqueda(
       const ATarifa: string;
-      AFechaTarifa: TDateTime): IResultadoConsultaCaja;
+      AFechaTarifa: TDateTime;
+      const AAlmacenStock: string = '';
+      ASoloTarifa: Boolean = False): IResultadoConsultaCaja;
     function ListarNombresAtributosArticulo(
       const AArticulo: string): TNombresAtributosCaja;
   end;

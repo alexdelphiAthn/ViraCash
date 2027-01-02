@@ -879,8 +879,7 @@ var
   rGs1: TLecturaGs1Pendiente;
   rTrazabilidad: TTrazabilidadArticulo;
   rCatalogo: TLoteCatalogo;
-  sArticulo: string;
-  sLote: string;
+  sArticulo, sLote, sCampo, sMensaje: string;
 begin
   FPendientes := [];
   FRespuestaSinLote := '';
@@ -978,14 +977,22 @@ begin
     oValidacion := PrepararLoteLinea(ALinea, FConfig.Campos,
       FConfig.Activacion, rTrazabilidad);
     sLote := NormalizarLote(TextoCampo(ALinea, FConfig.Campos.Lote));
-    if AIdentificarCampoPendiente and (oValidacion = vllFaltaLote) then
-      raise ECampoObligatorioBBDD.Create(FConfig.Campos.Lote,
-        TextoValidacionLineaLote(oValidacion, sArticulo, sLote));
-    if AIdentificarCampoPendiente and (oValidacion = vllFaltaCaducidad) then
-      raise ECampoObligatorioBBDD.Create(FConfig.Campos.Caducidad,
-        TextoValidacionLineaLote(oValidacion, sArticulo, sLote));
     if oValidacion <> vllCorrecta then
-      Rechazar(TextoValidacionLineaLote(oValidacion, sArticulo, sLote));
+    begin
+      sMensaje := TextoValidacionLineaLote(oValidacion, sArticulo, sLote);
+      case oValidacion of
+        vllFaltaLote: sCampo := FConfig.Campos.Lote;
+        vllFaltaCaducidad: sCampo := FConfig.Campos.Caducidad;
+      else
+        sCampo := '';
+      end;
+      if sCampo = '' then
+        Rechazar(sMensaje)
+      else if AIdentificarCampoPendiente then
+        raise ECampoObligatorioBBDD.Create(sCampo, sMensaje)
+      else
+        raise EValidacionLoteDocumento.CreateCampo(sCampo, sMensaje);
+    end;
     if Assigned(FConfig.UnidadesOtrasLineas) and (sLote <> '') and
        rTrazabilidad.EsPartidaReposicion and
        (SentidoLinea(ALinea) = sllSalida) and

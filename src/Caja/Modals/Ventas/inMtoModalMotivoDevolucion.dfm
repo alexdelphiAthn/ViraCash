@@ -19,7 +19,6 @@
       Left = 16
       Top = 12
       Caption = 'Indique el motivo de la devoluci'#243'n'
-      Style.TextColor = clNavy
       TabOrder = 1
       Transparent = True
     end

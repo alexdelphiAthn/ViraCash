@@ -293,6 +293,7 @@ type
     procedure CargarComboSeries;
     procedure AjustarFormatoEditorActivo;
     procedure ActualizarInterfaz;
+    function PuedeOfrecerCredito: Boolean;
     procedure ActualizarBotonesCreditoYBorrador;
     procedure ActualizarImportesDescuento;
     function PuedeAplicarDescuentoGlobal: Boolean;
@@ -902,7 +903,7 @@ begin
   Result := ConfirmarEditoresCobro;
   if Result then
   begin
-    Res := FDatosCobro.ValidarParaCobro;
+    Res := FDatosCobro.ValidarParaCobro(PuedeOfrecerCredito);
     Result := Res.Valido;
     if not Result then
     begin
@@ -2127,6 +2128,13 @@ begin
   ActualizarBotonesCreditoYBorrador;
 end;
 
+function TfrmMtoCajaFaseCobro.PuedeOfrecerCredito: Boolean;
+begin
+  Result := not FModoSubsanacion and (FDatosCobro.ImporteTotalPagar > 0) and
+    ParametrosCaja.GetBool('vgerVentasCredito', True) and
+    FDatosCobro.PuedeDejarEnCuenta;
+end;
+
 procedure TfrmMtoCajaFaseCobro.ActualizarBotonesCreditoYBorrador;
 var
   PermiteCredito, TotalPositivo: Boolean;
@@ -2162,9 +2170,7 @@ begin
   end;
   TotalPositivo := Excesos.Valido and not FModoSubsanacion and
     (FDatosCobro.ImporteTotalPagar > 0);
-  PermiteCredito := TotalPositivo and
-    ParametrosCaja.GetBool('vgerVentasCredito', True) and
-    FDatosCobro.PuedeDejarEnCuenta;
+  PermiteCredito := Excesos.Valido and PuedeOfrecerCredito;
   btnDeposito.Enabled := PermiteCredito;
   btnF7.Enabled := PermiteCredito;
   btnFactura.Enabled := TotalPositivo and (FRectificaA = '');
@@ -2331,9 +2337,9 @@ begin
   oEstado.EsSubsanacion := FModoSubsanacion;
   if not FModoSubsanacion then
   begin
-    oEstado.PuedeDejarEnCuenta :=
-      ParametrosCaja.GetBool('vgerVentasCredito', True) and
-      FDatosCobro.PuedeDejarEnCuenta;
+    oEstado.BloqueadoPorCaja :=
+      not ParametrosCaja.GetBool('vgerVentasCredito', True);
+    oEstado.PuedeDejarEnCuenta := FDatosCobro.PuedeDejarEnCuenta;
     oEstado.EsClienteVarios := FDatosCobro.EsClienteVarios;
     oEstado.ImportePendiente := FDatosCobro.ImportePendiente;
     oEstado.ImporteTotal := FDatosCobro.ImporteTotalPagar;
@@ -2385,6 +2391,8 @@ procedure TfrmMtoCajaFaseCobro.AvisarRechazoCreditoTpv(
   ARechazo: TRechazoCreditoTpv);
 begin
   case ARechazo of
+    rcBloqueadoPorCaja:
+      AvisarCobro(SErrorCreditoBloqueadoCaja);
     rcNoPermitido:
       AvisarCobro(SErrorCreditoClienteCajaNoPermitido);
     rcTotalNoPositivo:

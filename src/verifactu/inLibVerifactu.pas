@@ -144,6 +144,10 @@ function ConstruirUrlQR(
                         const ANif, AFormato, ASerie, ANumero: string;
                         AFecha: TDateTime;
                         AImporteTotal: Currency): string;
+function UrlQrTicketEmitido(const AParametrosApp: IParametrosAplicacion;
+  const AOrigen: TOrigenQrFactura; const ANif, AFormato, ASerie,
+  ANumero: string; AFecha: TDateTime; AImporte: Currency;
+  out ALeyenda: Boolean): string;
 // El QR de una factura emitida depende de su fase y de la URL registrada,
 // no del modo fiscal seleccionado para las nuevas facturas.
 function ObtenerUrlQRFactura(
@@ -230,7 +234,7 @@ uses
   Vcl.Graphics, Vcl.Imaging.pngimage,
   DelphiZXIngQRCode, frxDBSet,
   inLibGlobalVar, inLibFotos, inLibXades, inLibFormatoDocumento,
-  inLibMsgFacturas, inLibMsgVerifactu,
+  inLibMsgFacturas, inLibMsgVerifactu, inLibErroresBBDD,
   inLibRelojFiscal, inLibVerifactuInstalacion,
   inLibVerifactuRegistroEventos, UniDataVerifactuColaRepositorio;
 
@@ -833,8 +837,7 @@ begin
   Result := Trim(AParametrosApp.GetString('appVerifactuSifNombreRazon',
     ''));
   if not SameText(Result, cNombreProductor) then
-    raise Exception.CreateFmt(SErrorProductorSoftwareVerifactuNoAutorizado,
-      [Result])
+    raise EValidacionBBDD.Create(SAvisoProductorSifIncorrecto)
   else
     Result := cNombreProductor;
 end;
@@ -856,8 +859,7 @@ begin
   Result := NormalizarNifVerifactu(
     AParametrosApp.GetString('appVerifactuSifNif', ''));
   if not EsNifProductorSoftwareVerifactu(Result) then
-    raise Exception.CreateFmt(
-      SErrorNifProductorSoftwareVerifactuNoAutorizado, [Result]);
+    raise EValidacionBBDD.Create(SAvisoNifProductorSifIncorrecto);
 end;
 
 // Percent-encode de un valor de parámetro de URL (RFC 3986): solo quedan
@@ -904,24 +906,23 @@ begin
                      FormatearImporteVerifactu(AImporteTotal));
 end;
 
-function ConstruirUrlQR(
-                        const AParametrosApp: IParametrosAplicacion;
-                        const ANif, AFormato, ASerie, ANumero: string;
-                        AFecha: TDateTime;
-                        AImporteTotal: Currency): string;
+function ConstruirUrlQRModo(const AParametrosApp: IParametrosAplicacion;
+  const ANif, AFormato, ASerie, ANumero: string;
+  AFecha: TDateTime; AImporteTotal: Currency;
+  ANoVerifactu: Boolean): string;
 var
   sBase: string;
 begin
   if VerifactuEntorno(AParametrosApp) = 'PRO' then
   begin
-    if NoVerifactuActivo(AParametrosApp) then
+    if ANoVerifactu then
       sBase := AParametrosApp.GetString('appNoVerifactuUrlQRPro',
         cNoVerifactuUrlQRPro)
     else
       sBase := AParametrosApp.GetString('appVerifactuUrlQRPro',
         cVerifactuUrlQRPro);
   end
-  else if NoVerifactuActivo(AParametrosApp) then
+  else if ANoVerifactu then
     sBase := AParametrosApp.GetString('appNoVerifactuUrlQRPre',
       cNoVerifactuUrlQRPre)
   else
@@ -929,6 +930,47 @@ begin
       cVerifactuUrlQRPre);
   Result := ConstruirUrlQRConBase(sBase, ANif, AFormato, ASerie, ANumero,
     AFecha, AImporteTotal);
+end;
+
+function UrlQrTicketEmitido(const AParametrosApp: IParametrosAplicacion;
+  const AOrigen: TOrigenQrFactura; const ANif, AFormato, ASerie,
+  ANumero: string; AFecha: TDateTime; AImporte: Currency;
+  out ALeyenda: Boolean): string;
+var
+  bNoVerifactu: Boolean;
+  bSii: Boolean;
+begin
+  Result := '';
+  ALeyenda := False;
+  bNoVerifactu := AOrigen.Fase = cFaseFacturaNoVerifactuOk;
+  bSii := StartsText('SII_', AOrigen.Estado) or
+    SameText(AOrigen.SistemaAlta, cSistemaColaSii);
+  // Solo mientras falta el registro y no queda información del alta
+  // se toma el modo actual como indicio de SII, igual que en factura.
+  if not bNoVerifactu and (AOrigen.Estado = '') and
+     (AOrigen.SistemaAlta = '') and (AOrigen.Url = '') then
+    bSii := SiiActivo(AParametrosApp);
+  if not bSii and (bNoVerifactu or
+     (AOrigen.Fase = cFaseFacturaVerifactuPendiente) or
+     (AOrigen.Fase = cFaseFacturaVerifactuOk) or
+     (AOrigen.Fase = cFaseFacturaVerifactuError)) and
+     (Trim(ASerie) <> '') and (Trim(ANumero) <> '') then
+  begin
+    Result := AOrigen.Url;
+    if (Result = '') and (AFecha > 0) then
+      Result := ConstruirUrlQRModo(AParametrosApp, ANif, AFormato,
+        ASerie, ANumero, AFecha, AImporte, bNoVerifactu);
+    ALeyenda := (Result <> '') and not bNoVerifactu;
+  end;
+end;
+
+function ConstruirUrlQR(
+  const AParametrosApp: IParametrosAplicacion;
+  const ANif, AFormato, ASerie, ANumero: string;
+  AFecha: TDateTime; AImporteTotal: Currency): string;
+begin
+  Result := ConstruirUrlQRModo(AParametrosApp, ANif, AFormato, ASerie,
+    ANumero, AFecha, AImporteTotal, NoVerifactuActivo(AParametrosApp));
 end;
 
 // Estado y URL del QR del último registro fiscal de la factura del

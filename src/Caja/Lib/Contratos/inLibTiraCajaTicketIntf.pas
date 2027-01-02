@@ -16,7 +16,7 @@ unit inLibTiraCajaTicketIntf;
 interface
 
 uses
-  System.SysUtils;
+  System.SysUtils, inLibVerifactuTipos;
 
 type
   TModoTiraCaja = (mtcNormal, mtcSoloOperaciones, mtcSoloArticulos);
@@ -96,6 +96,7 @@ type
     TotalLiquido: Currency;
     VentaArqueo: Currency;
     ImporteVerifactu: Currency;
+    OrigenQr: TOrigenQrFactura;
     FechaFactura: TDateTime;
     NifEmpresaFactura: string;
     FormatoDocumento: string;

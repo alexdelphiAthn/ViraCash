@@ -2552,7 +2552,7 @@ begin
   FScrollVarAtrib.Parent      := FPnlVariaciones;
   FScrollVarAtrib.Align       := alClient;
   FScrollVarAtrib.BorderStyle := bsNone;
-  FScrollVarAtrib.Color       := clWindow;
+  FScrollVarAtrib.Color       := RootLookAndFeel.Painter.DefaultControlColor;
   FScrollVarAtrib.AutoScroll  := True;
 
 

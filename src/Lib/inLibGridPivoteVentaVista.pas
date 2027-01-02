@@ -93,6 +93,7 @@ type
     procedure VistaBeforeDelete(DataSet: TDataSet);
     procedure VistaCampoChange(Sender: TField);
     procedure AnadirFilaVacia;
+    procedure CopiarCampos(AOrigen: TDataSet);
     procedure CopiarLineaVista(AOrigen: TDataSet;
                                ALineaVista: Integer);
   public
@@ -105,6 +106,7 @@ type
     procedure Restaurar;
     procedure Reconstruir;
     procedure IniciarAlta;
+    procedure MostrarAltaConLote;
     procedure FinalizarAlta;
     function AltaPendiente: Boolean;
     function EsInsercionVacia(ADs: TDataSet): Boolean;
@@ -314,7 +316,8 @@ begin
   if Assigned(FAlCampoEditado) and (FCdsVista.State = dsEdit) then
   begin
     oCampoLinea := FCdsVista.FindField(CAMPO_LINEA_VISTA_PIVOTE);
-    if (oCampoLinea <> nil) and (oCampoLinea.AsInteger > 0) then
+    if (oCampoLinea <> nil) and
+       ((oCampoLinea.AsInteger > 0) or FBorradorAlta) then
       FAlCampoEditado(oCampoLinea.AsInteger, Sender);
   end;
 end;
@@ -436,27 +439,49 @@ begin
   FDsVista.Original := nil;
 end;
 
-procedure TVistaPivoteVenta.CopiarLineaVista(AOrigen: TDataSet;
-  ALineaVista: Integer);
+procedure TVistaPivoteVenta.CopiarCampos(AOrigen: TDataSet);
 var
   oCampoOri, oCampoDst: TField;
   i: Integer;
+begin
+  for i := 0 to AOrigen.Fields.Count - 1 do
+  begin
+    oCampoOri := AOrigen.Fields[i];
+    oCampoDst := FCdsVista.FindField(oCampoOri.FieldName);
+    if (oCampoOri.FieldKind = fkData) and (oCampoDst <> nil) and
+       (not (oCampoOri.DataType in [ftBlob, ftGraphic, ftMemo,
+                                    ftFmtMemo, ftBytes, ftVarBytes,
+                                    ftWideMemo])) then
+      oCampoDst.Value := oCampoOri.Value;
+  end;
+end;
+
+procedure TVistaPivoteVenta.MostrarAltaConLote;
+begin
+  IniciarAlta;
+  FCdsVista.Edit;
+  try
+    CopiarCampos(CdsLineas);
+    FCdsVista.FieldByName(FCfg.FieldLinea).AsString := '0000';
+    FCdsVista.Post;
+  except
+    if FCdsVista.State in dsEditModes then
+      FCdsVista.Cancel;
+    raise;
+  end;
+end;
+
+procedure TVistaPivoteVenta.CopiarLineaVista(AOrigen: TDataSet;
+  ALineaVista: Integer);
+var
+  oCampoDst: TField;
   rUds, rImporte: Double;
   oGrupo: TGrupoPivoteVenta;
 begin
   if (AOrigen <> nil) and (FCdsVista <> nil) and FCdsVista.Active then
   begin
     FCdsVista.Append;
-    for i := 0 to AOrigen.Fields.Count - 1 do
-    begin
-      oCampoOri := AOrigen.Fields[i];
-      oCampoDst := FCdsVista.FindField(oCampoOri.FieldName);
-      if (oCampoOri.FieldKind = fkData) and (oCampoDst <> nil) and
-         (not (oCampoOri.DataType in [ftBlob, ftGraphic, ftMemo,
-                                      ftFmtMemo, ftBytes, ftVarBytes,
-                                      ftWideMemo])) then
-        oCampoDst.Value := oCampoOri.Value;
-    end;
+    CopiarCampos(AOrigen);
     oCampoDst := FCdsVista.FindField(CAMPO_LINEA_VISTA_PIVOTE);
     if oCampoDst <> nil then
       oCampoDst.AsInteger := ALineaVista;

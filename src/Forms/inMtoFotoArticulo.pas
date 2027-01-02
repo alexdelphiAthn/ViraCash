@@ -352,11 +352,16 @@ end;
 procedure AsignarIconoFoto(AButton: TcxButton; AIcono: TIconoFoto);
 var
   Flujo: TStringStream;
+  Tinta: TColor;
+  ColorSvg, Svg: string;
 begin
   AButton.Caption := '';
+  Tinta := ColorToRGB(RootLookAndFeel.Painter.DefaultControlTextColor);
+  ColorSvg := Format('#%.2x%.2x%.2x',
+    [GetRValue(Tinta), GetGValue(Tinta), GetBValue(Tinta)]);
+  Svg := SSvgInicio + CuerpoIconoFoto(AIcono) + SSvgFin;
   Flujo := TStringStream.Create(
-    SSvgInicio + CuerpoIconoFoto(AIcono) + SSvgFin,
-    TEncoding.UTF8);
+    StringReplace(Svg, '#505050', ColorSvg, [rfReplaceAll]), TEncoding.UTF8);
   try
     AButton.OptionsImage.Glyph.LoadFromStream(Flujo);
     AButton.OptionsImage.Glyph.SourceDPI := 96;
@@ -1440,8 +1445,8 @@ begin
 end;
 
 procedure TfrmFotoArticulo.RellenarNivelesSku;
-// El combo se llena de mas especifico (SKU completo) a menos
-// (1 atributo). El indice por defecto lo dicta `appNumAtributosFoto`:
+// Del SKU completo al artículo. El valor de appNumAtributosFoto
+// indica el nivel predeterminado (cero para la galería del artículo):
 // si vale N, se selecciona el nivel cuya clave incluye N segmentos
 // despues del articulo; si N >= total de atributos del SKU, gana el
 // SKU completo.
@@ -1467,14 +1472,19 @@ begin
       prefijos := GenerarPrefijosSku(FCodigoSku);
       for i := 0 to High(prefijos) do
         cbbNivelSku.Properties.Items.Add(prefijos[i]);
+      if (FCodigoArt <> '') and
+         (cbbNivelSku.Properties.Items.IndexOf(FCodigoArt) < 0) then
+        cbbNivelSku.Properties.Items.Add(FCodigoArt);
       if cbbNivelSku.Properties.Items.Count > 0 then
       begin
         iNumAtribsCfg := ParametrosApp.GetInt('appNumAtributosFoto', 1);
         iIdxDefault := 0;
         for i := 0 to cbbNivelSku.Properties.Items.Count - 1 do
         begin
-          iSegmentos := 0;
           var sCl: string := cbbNivelSku.Properties.Items[i];
+          iSegmentos := 0;
+          if sCl.StartsWith(FCodigoArt, True) then
+            Delete(sCl, 1, Length(FCodigoArt));
           for var c: Char in sCl do
             if c = '/' then
               Inc(iSegmentos);
@@ -1502,6 +1512,9 @@ begin
     Result := cbbNivelSku.Properties.Items[cbbNivelSku.ItemIndex]
   else
     Result := FCodigoSku;
+  // La galería del artículo se guarda con unidad vacía.
+  if SameText(Result, FCodigoArt) then
+    Result := '';
 end;
 
 function TfrmFotoArticulo.SeleccionarRutaPredeterminada(
@@ -1679,7 +1692,7 @@ begin
       // hay fotos, al nivel elegido en el combo. La foto general del
       // artículo mostrada como respaldo no es un nivel del SKU: entonces
       // también manda el combo (FZ-ISSUE-111).
-      if FCodigoSku = '' then
+      if (FCodigoSku = '') or (ClaveNivelSeleccionado = '') then
         sUnidad := ''
       else if FUltimaInfo.Encontrada and
               (FUltimaInfo.Origen <> foArticulo) then
@@ -1821,7 +1834,7 @@ begin
   else
   begin
     sClave := ClaveNivelSeleccionado;
-    if sClave = '' then
+    if cbbNivelSku.ItemIndex < 0 then
       ShowMessage_fza(SErrorNivelAtributosFotoNoSeleccionado)
     else if dlgAbrirFoto.Execute then
     begin
@@ -1829,8 +1842,8 @@ begin
       try
         FotosArticulos.Guardar(FCodigoArt, sClave, dlgAbrirFoto.FileName,
           IdentidadSesion.Usuario);
-        AsegurarPredeterminadaArticulo(
-          dlgAbrirFoto.FileName);
+        if sClave <> '' then
+          AsegurarPredeterminadaArticulo(dlgAbrirFoto.FileName);
       except
         on E: Exception do
         begin

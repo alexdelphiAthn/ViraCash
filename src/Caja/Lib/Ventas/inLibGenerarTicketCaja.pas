@@ -85,7 +85,6 @@ implementation
 
 uses
   System.SysUtils,
-  inLibDir,
   inLibMsgCaja,
   inLibMsgConfiguracion,
   inLibMsgTickets;
@@ -226,7 +225,7 @@ begin
       AContexto,
       AModelo);
     sComandosEsc := oTicket.ObtenerComandos;
-    sRutaFicheroPdf := GetUserFolderTickets + 'ticket_caja_' +
+    sRutaFicheroPdf := CarpetaTickets(AContexto.Preview) + 'ticket_caja_' +
       AContexto.Clave.NumeroOperacion + '.pdf';
     ImprimirOPrevisualizarTicket(
       AContexto.Preview,

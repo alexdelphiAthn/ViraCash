@@ -532,6 +532,15 @@ resourcestring
     'No tiene permiso para borrar registros en esta pantalla.';
   SErrorPermisoAbrirPantalla =
     'No tiene permiso para abrir %s.';
+  SErrorPermisoParametrosCaja =
+    'No tiene permiso para abrir ni guardar los parámetros de caja.';
+  SHeredarParametro = 'Volver a heredar';
+  SPreguntaOtrosCambios =
+    '¿Guardar los cambios pendientes antes de quitar el valor propio?';
+  SRestablecerParametro = 'Volver al valor inicial';
+  SPreguntaHeredarParametro =
+    '¿Quitar el valor propio de «%s» en «%s»? Se aplicará el valor ' +
+    'heredado o, si no lo hay, el inicial.';
   SErrorPermisoAbrirParametros =
     'No tiene permiso para abrir los parámetros del entorno.';
   SErrorPermisoGuardarParametros =
@@ -921,6 +930,36 @@ resourcestring
     'Indique dos códigos ASCII distintos de 001 a 127 para el lector. ' +
     'El prefijo no puede ser 008, 009, 010, 013 ni 027 porque se ' +
     'reservan para la edición y la navegación.';
+  SErrorLongitudParametroPerfil =
+    'El parámetro «%s» admite un máximo de %d caracteres.';
+  SErrorDescripcionOperacionVacia =
+    'Escriba una descripción de la operación, por ejemplo «Venta».';
+  SErrorEntornoVerifactu =
+    'En Entorno AEAT escriba PRE (pruebas) o PRO (producción).';
+  SErrorOperacionSii =
+    'En Tipo de operación del SII escriba Entrega o PrestacionServicios.';
+  SErrorFechaDeclaracion =
+    'Escriba una fecha de suscripción válida (dd/mm/aaaa) o déjela vacía.';
+  SErrorTarifaPrestaShop =
+    'Elija una tarifa activa para sincronizar con PrestaShop.';
+  SErrorEmpresaPrestaShop =
+    'Escriba el código de una empresa activa para PrestaShop.';
+  SErrorFormatoHojaCalculo =
+    'El formato de las hojas de cálculo debe ser xlsx o xls.';
+  SErrorMargenTraspasos =
+    'Indique un margen igual o superior a cero o una escala por meses ' +
+    'como 0:25;6:15;12:5.';
+  SErrorTarifaPeriodicaCaja =
+    'Indique una tarifa de caja activa con impuestos incluidos o ' +
+    'deje vacía la tarifa periódica automática.';
+  SErrorEmpleadoDefectoCaja =
+    'Indique el código de un empleado activo o deje vacío el empleado ' +
+    'por defecto.';
+  SErrorDenominacionesCaja =
+    'Escriba importes positivos separados por punto y coma, por ' +
+    'ejemplo 20;10;5;1;0,50.';
+  SNumeroParametroMinimo =
+    'En «%s» escriba un número entero igual o superior a %d.';
   SNumeroParametroInvalido =
     'Escriba un número entero en «%s». Se conserva el valor anterior.';
   SNumeroParametroIntervalo =

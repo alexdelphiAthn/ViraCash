@@ -19,6 +19,7 @@ interface
 uses
   System.SyncObjs,
   inLibParametrosIntf, inLibParametrosBase, inLibPerfilesUsuarioIntf,
+  inLibAppParamPersistenciaIntf,
   inLibLicenciaAplicacion, inLibLogIntf, inLibDeteccionImpresora;
 
 const
@@ -88,19 +89,18 @@ function RutaHistoricoCaja(const ARuta: string): string;
 // y que aplica quien lo consume. False si el parámetro no tiene límites.
 function IntervaloParametroAplicacion(const ANombre: string;
   out AMinimo, AMaximo: Integer): Boolean;
+function ErrorTextoParametroAplicacion(
+  const AValores: TValoresPerfilAppParam;
+  const ARepositorio: IRepositorioAppParam): string;
 
 implementation
 
 uses
   inLibTrufaClasificacion,
-  System.SysUtils, inLibPathTokens,
+  System.SysUtils, System.StrUtils, inLibPathTokens, inLibMargenVinculadas,
   inLibBuscarImpresora, inLibMsgConfiguracion,
   inLibComprasSesionesCodigoArticulo, inLibMotorBaseDatos,
   inLibEstadoColasIntf, inLibTrazabilidad, inLibMargenTarifa;
-
-const
-  cParametroEsperaDeteccionImpresoraDocumentos =
-    'appImpresoraEsperaSegundos';
 
 { TParametrosAplicacion }
 
@@ -236,7 +236,8 @@ begin
     tpString,
     'https://www1.agenciatributaria.gob.es/wlpl/SSII-FACT/ws/fe/' +
     'SiiFactFEV1SOAP');
-  RegistrarParametro('Verifactu', 'appSiiVersion',
+  // El esquema lo fija el generador del XML. Conservar la clave histórica.
+  RegistrarParametro('', 'appSiiVersion',
     'Versión del esquema del SII (IDVersionSii)',
     tpString, '1.1');
   RegistrarParametro('Verifactu', 'appSiiTipoOperacionDefecto',
@@ -252,12 +253,14 @@ begin
   RegistrarParametro('Verifactu', 'appVerifactuSifNif',
     'NIF del productor del software (SistemaInformatico.NIF)', tpString,
     '');
-  RegistrarParametro('Verifactu', 'appVerifactuSifDireccion',
+  // La declaración de la versión se distribuye ya suscrita. Estos datos
+  // históricos no se editan ni se interpolan en el fichero del productor.
+  RegistrarParametro('', 'appVerifactuSifDireccion',
     'Dirección postal del productor del software', tpString,
     '');
-  RegistrarParametro('Verifactu', 'appVerifactuDeclaracionLugar',
+  RegistrarParametro('', 'appVerifactuDeclaracionLugar',
     'Lugar de suscripción de la declaración responsable', tpString, '');
-  RegistrarParametro('Verifactu', 'appVerifactuDeclaracionFecha',
+  RegistrarParametro('', 'appVerifactuDeclaracionFecha',
     'Fecha de suscripción de la declaración responsable', tpString, '');
   RegistrarParametro('Verifactu', 'appVerifactuDescripcionOpe',
     'Texto de DescripcionOperacion del registro de alta', tpString,
@@ -306,8 +309,8 @@ begin
     'Impresora para informes', tpString, '');
   RegistrarParametro('Impresión',
     cParametroEsperaDeteccionImpresoraDocumentos,
-    'Espera para detectar la impresora de informes al arrancar ' +
-    '(0-300 segundos)',
+    'Espera de impresora de informes al arrancar (0-300 s). ' +
+    'Con 0 solo se usa la detección inicial',
     tpInteger, '5');
 end;
 
@@ -677,8 +680,87 @@ begin
     AMinimo := PRESTASHOP_SEGUNDOS_CICLO_MINIMO;
     AMaximo := PRESTASHOP_SEGUNDOS_CICLO_MAXIMO;
   end
+  else if SameText(ANombre, 'appPrestaShopHorasBarrido') then
+  begin
+    AMinimo := 1;
+    AMaximo := 720;
+  end
+  else if MatchText(ANombre, [
+    'appPrestaShopIdTienda', 'appPrestaShopIdIdioma',
+    'appPrestaShopIdCategoriaRaiz', 'appPrestaShopMaxIntentos']) then
+  begin
+    AMinimo := 1;
+    AMaximo := MaxInt;
+  end
+  else if MatchText(ANombre, [
+    'appVerifactuMaxIntentos', 'appSiiDiasAvisoPlazo',
+    'appCaducidadDiasAviso', 'appPrestaShopReglaIvaNormal',
+    'appPrestaShopReglaIvaReducido', 'appPrestaShopReglaIvaSuperreducido',
+    'appPrestaShopReglaIvaExento', 'appPrestaShopNivelesFamiliaAlta',
+    'appNumAtributosFoto', 'appVentasWsMaxIntentos']) then
+    AMaximo := MaxInt
   else
     Result := False;
+end;
+
+function FechaDeclaracionValida(const ATexto: string): Boolean;
+var
+  Fecha: TDateTime;
+  Formato: TFormatSettings;
+begin
+  Formato := TFormatSettings.Invariant;
+  Formato.ShortDateFormat := 'dd/mm/yyyy';
+  Formato.DateSeparator := '/';
+  Result := (ATexto = '') or
+    ((Length(ATexto.Split(['/'])) = 3) and
+     TryStrToDate(ATexto, Fecha, Formato));
+  if not Result then
+  begin
+    Formato.ShortDateFormat := 'yyyy-mm-dd';
+    Formato.DateSeparator := '-';
+    Result := (Length(ATexto.Split(['-'])) = 3) and
+      TryStrToDate(ATexto, Fecha, Formato);
+  end;
+end;
+
+function ErrorTextoParametroAplicacion(
+  const AValores: TValoresPerfilAppParam;
+  const ARepositorio: IRepositorioAppParam): string;
+var
+  Cambio: TValorPerfilAppParam;
+  Nombre, Valor: string;
+begin
+  Result := '';
+  for Cambio in AValores do
+    if Result = '' then
+    begin
+      Nombre := Cambio.Subclave;
+      Valor := Trim(Cambio.Valor);
+      if SameText(Nombre, 'appVerifactuDescripcionOpe') and
+         (Valor = '') then
+        Result := SErrorDescripcionOperacionVacia
+      else if SameText(Nombre, 'appVerifactuEntorno') and
+         not MatchText(Valor, ['PRE', 'PRO']) then
+        Result := SErrorEntornoVerifactu
+      else if SameText(Nombre, 'appSiiTipoOperacionDefecto') and
+         not MatchText(Valor, ['Entrega', 'PrestacionServicios']) then
+        Result := SErrorOperacionSii
+      else if SameText(Nombre, 'appVerifactuDeclaracionFecha') and
+         not FechaDeclaracionValida(Valor) then
+        Result := SErrorFechaDeclaracion
+      else if SameText(Nombre, 'appPrestaShopTarifa') and
+         not MatchText(Valor, ARepositorio.ListarTarifas) then
+        Result := SErrorTarifaPrestaShop
+      else if SameText(Nombre, 'appPrestaShopEmpresa') and
+         not ARepositorio.EmpresaActiva(Valor) then
+        Result := SErrorEmpresaPrestaShop
+      else if SameText(Nombre, 'appFormatoHojaCalculo') and
+         not MatchText(Valor, ['xlsx', 'xls']) then
+        Result := SErrorFormatoHojaCalculo
+      else if SameText(Nombre, 'appMargenMinimoTraspasos') and
+         not EscalaMargenValida(Valor) then
+        Result := SErrorMargenTraspasos;
+    end;
 end;
 
 function RutaHistoricoCaja(const ARuta: string): string;

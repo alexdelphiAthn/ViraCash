@@ -33,6 +33,7 @@ type
     IRepositorioAppParam)
   private
     FConexion: TUniConnection;
+    function ExisteCodigo(const ASql, ACodigo: string): Boolean;
     function ListarConsulta(
       const ASql, ACampo: string
     ): TCadenasAppParam;
@@ -41,6 +42,8 @@ type
     function ListarIdiomas: TCadenasAppParam;
     function ListarTemporadas: TCadenasAppParam;
     function ListarNifsEmpresas: TCadenasAppParam;
+    function EmpresaActiva(const ACodigo: string): Boolean;
+    function EmpleadoActivo(const ACodigo: string): Boolean;
     function ListarTarifas(ASoloCaja: Boolean = False): TCadenasAppParam;
     function ListarAmbitos: TAmbitosAppParam;
     function ListarFormatosInforme(
@@ -136,6 +139,39 @@ begin
     'NIF_EMP');
 end;
 
+function TRepositorioAppParamUniDAC.ExisteCodigo(
+  const ASql, ACodigo: string): Boolean;
+var
+  Consulta: TUniQuery;
+begin
+  Consulta := TUniQuery.Create(nil);
+  try
+    Consulta.Connection := FConexion;
+    Consulta.SQL.Text := ASql;
+    Consulta.ParamByName('CODIGO').AsString := ACodigo;
+    Consulta.Open;
+    Result := not Consulta.IsEmpty;
+  finally
+    Consulta.Free;
+  end;
+end;
+
+function TRepositorioAppParamUniDAC.EmpresaActiva(
+  const ACodigo: string): Boolean;
+begin
+  Result := ExisteCodigo(
+    'SELECT 1 FROM fza_empresas WHERE CODIGO_EMP_EMP = :CODIGO ' +
+    'AND ESACTIVO_EMP = ''S''', ACodigo);
+end;
+
+function TRepositorioAppParamUniDAC.EmpleadoActivo(
+  const ACodigo: string): Boolean;
+begin
+  Result := ExisteCodigo(
+    'SELECT 1 FROM fza_empleados WHERE CODIGO_EMPL = :CODIGO ' +
+    'AND ESACTIVO_EMPL = ''S''', ACodigo);
+end;
+
 function TRepositorioAppParamUniDAC.ListarTarifas(
   ASoloCaja: Boolean): TCadenasAppParam;
 var
@@ -163,8 +199,11 @@ begin
     Consulta.Connection := FConexion;
     Consulta.SQL.Text :=
       'SELECT GRUPO_USUGRP AS NOMBRE, GRUPO_USUGRP AS GRUPO, ' +
-      '0 AS ES_USUARIO FROM fza_usuarios_grupos ' +
-      'UNION ALL SELECT USUARIO_USU, GRUPO_USU, 1 FROM fza_usuarios ' +
+      '0 AS ES_USUARIO, ESGRUPOADMINISTRADOR_USUGRP AS ADMIN ' +
+      'FROM fza_usuarios_grupos ' +
+      'UNION ALL SELECT u.USUARIO_USU, u.GRUPO_USU, 1, ' +
+      'g.ESGRUPOADMINISTRADOR_USUGRP FROM fza_usuarios u ' +
+      'LEFT JOIN fza_usuarios_grupos g ON g.GRUPO_USUGRP = u.GRUPO_USU ' +
       'ORDER BY ES_USUARIO DESC, NOMBRE';
     Consulta.Open;
     SetLength(Result, Consulta.RecordCount);
@@ -174,6 +213,8 @@ begin
       Result[I].Nombre := Consulta.FieldByName('NOMBRE').AsString;
       Result[I].Grupo := Consulta.FieldByName('GRUPO').AsString;
       Result[I].EsUsuario := Consulta.FieldByName('ES_USUARIO').AsInteger <> 0;
+      Result[I].EsAdministrador :=
+        SameText(Consulta.FieldByName('ADMIN').AsString, 'S');
       Inc(I);
       Consulta.Next;
     end;

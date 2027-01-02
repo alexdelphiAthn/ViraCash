@@ -355,8 +355,8 @@ begin
   ARegistrar(
     'inMtoAppParam.Parametros.appImpresoraEsperaSegundos.Desc' +
     'ripcion',
-    'Espera para detectar la impresora de informes al arrancar ' +
-    '(0-300 segundos)',
+    'Espera de impresora de informes al arrancar (0-300 s). ' +
+    'Con 0 solo se usa la detección inicial',
     'src/Lib/inLibAppParam.pas');
   ARegistrar(
     'inMtoAppParam.Parametros.Categoria.Exportacion',

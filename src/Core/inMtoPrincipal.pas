@@ -715,9 +715,13 @@ type
   )
   private
     FMemo: TcxMemo;
-    procedure AnadirLinea(const ALinea: string);
+    FLineas: TStringList;
+    FActualizacion: TTimer;
+    FPendiente: Boolean;
+    procedure Actualizar(Sender: TObject);
   public
     constructor Create(AMemo: TcxMemo);
+    destructor Destroy; override;
     procedure EstablecerVisible(AVisible: Boolean);
     procedure MostrarSQL(const ASQL: string);
   end;
@@ -726,40 +730,72 @@ constructor TVisorMonitorSQLMemo.Create(AMemo: TcxMemo);
 begin
   inherited Create;
   FMemo := AMemo;
+  FLineas := TStringList.Create;
+  FActualizacion := TTimer.Create(nil);
+  FActualizacion.Enabled := False;
+  FActualizacion.Interval := 200;
+  FActualizacion.OnTimer := Actualizar;
+end;
+
+destructor TVisorMonitorSQLMemo.Destroy;
+begin
+  FActualizacion.Free;
+  FLineas.Free;
+  inherited;
 end;
 
 procedure TVisorMonitorSQLMemo.EstablecerVisible(AVisible: Boolean);
 begin
   if Assigned(FMemo) then
   begin
+    FActualizacion.Enabled := AVisible;
     FMemo.Visible := AVisible;
     if Assigned(FMemo.Parent) then
       FMemo.Parent.Visible := AVisible;
   end;
 end;
 
-procedure TVisorMonitorSQLMemo.AnadirLinea(const ALinea: string);
+procedure TVisorMonitorSQLMemo.Actualizar(Sender: TObject);
+var
+  Texto: string;
 begin
-  if Assigned(FMemo) and FMemo.Visible then
-    FMemo.Lines.Add(ALinea);
+  // Solo el temporizador del hilo principal toca el control. No mantener
+  // el bloqueo durante la actualización de la ventana.
+  System.TMonitor.Enter(FLineas);
+  try
+    if FPendiente then
+    begin
+      Texto := FLineas.Text;
+      FPendiente := False;
+    end;
+  finally
+    System.TMonitor.Exit(FLineas);
+  end;
+  if (Texto <> '') and FMemo.Visible then
+  begin
+    FMemo.Lines.Text := Texto;
+    FMemo.SelStart := Length(Texto);
+  end;
 end;
 
 procedure TVisorMonitorSQLMemo.MostrarSQL(const ASQL: string);
+const
+  MaxConsultasVisibles = 100;
 var
-  sLinea: string;
+  Linea: string;
 begin
-  sLinea := FormatDateTime('hh:nn:ss.zzz', Now) + ' - ' + ASQL;
-  // El monitor avisa desde el hilo que ejecuta la sentencia (consultas en
-  // segundo plano incluidas). Escribir en el memo desde otro hilo es un
-  // SendMessage al principal, que se bloquea si este está esperando.
-  if TThread.Current.ThreadID = MainThreadID then
-    AnadirLinea(sLinea)
-  else
-    TThread.Queue(nil,
-      procedure
-      begin
-        AnadirLinea(sLinea);
-      end);
+  // El fichero conserva el registro completo. Limitar solo la vista para
+  // que cada consulta no vuelva a procesar todo el texto de la sesión.
+  Linea := FormatDateTime('hh:nn:ss.zzz', Now) + ' - ' + ASQL;
+  System.TMonitor.Enter(FLineas);
+  try
+    if FLineas.Count >= MaxConsultasVisibles then
+      FLineas.Delete(0);
+    FLineas.Add(Linea);
+    FPendiente := True;
+  finally
+    System.TMonitor.Exit(FLineas);
+  end;
 end;
 
 procedure TfrmMtoPrincipal.ApplicationEvents1Idle(Sender: TObject;

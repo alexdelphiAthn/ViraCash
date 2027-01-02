@@ -2023,7 +2023,7 @@ begin
         begin
           Result := CrearServiciosPersistenciaImpresionUniDAC(
             Principal.ConexionPrincipal).Formatos;
-        end, Principal.ContextoSesion),
+        end, Principal.ContextoSesion, Principal.ParametrosApp),
       CrearProveedorPreviewExcelMto);
     if EsModoComandoImprimirFacturas then
     begin

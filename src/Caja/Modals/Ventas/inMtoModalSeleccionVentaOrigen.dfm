@@ -28,7 +28,6 @@
         Left = 16
         Top = 8
         Caption = 'Ventas que contienen el art'#237'culo'
-        Style.TextColor = clNavy
         TabOrder = 0
         Transparent = True
       end

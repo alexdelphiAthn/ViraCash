@@ -928,6 +928,15 @@ begin
   Result := ConstruirDesgloseFiscal(CrearEntradaDesglose(ADatos));
 end;
 
+function DescripcionOperacionVenta(
+  const AParametrosApp: IParametrosAplicacion): string;
+begin
+  // Los perfiles antiguos pueden tener la clave guardada sin texto.
+  Result := AParametrosApp.GetString('appVerifactuDescripcionOpe', '');
+  if Trim(Result) = '' then
+    Result := 'Venta';
+end;
+
 function ConstruirRegistroAlta(
                                const AParametrosApp: IParametrosAplicacion;
                                const ADatos: TDatosFacturaRegistro;
@@ -978,8 +987,7 @@ begin
   oEntrada.FechaHoraHuso := AFhGen;
   oEntrada.SistemaInformaticoXml := ASif;
   oEntrada.DesgloseXml := ConstruirDesglose(ADatos);
-  oEntrada.DescripcionOperacion := AParametrosApp.GetString(
-    'appVerifactuDescripcionOpe', 'Venta');
+  oEntrada.DescripcionOperacion := DescripcionOperacionVenta(AParametrosApp);
   oEntrada.EsSubsanacion := ASubsanacion;
   oResultado := ConstruirRegistroAltaVerifactu(oEntrada);
   AHuella := oResultado.Huella;
@@ -1672,8 +1680,7 @@ begin
   end;
   Result.TipoOperacionDefecto := TipoOperacionSiiDesdeTexto(
     AParametrosApp.GetString('appSiiTipoOperacionDefecto', 'Entrega'));
-  Result.DescripcionOperacion := AParametrosApp.GetString(
-    'appVerifactuDescripcionOpe', 'Venta');
+  Result.DescripcionOperacion := DescripcionOperacionVenta(AParametrosApp);
 end;
 
 procedure AplicarRespuestaSii(

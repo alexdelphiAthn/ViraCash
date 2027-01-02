@@ -65,7 +65,8 @@ uses
   Data.DB, Datasnap.DBClient,
   System.SysUtils, Vcl.Controls, Vcl.Dialogs, cxLabel,
   inLibMsgReparaciones, inLibCorreoDocumentoIntf,
-  inLibCorreoDocumentoVcl, inLibDir, inLibFTicket, inLibTicketTextoFR;
+  inLibCorreoDocumentoVcl, inLibPreviewTicket, inLibFTicket,
+  inLibTicketTextoFR;
 
 {$R *.dfm}
 
@@ -227,7 +228,7 @@ begin
     begin
       AfterReportLoaded;
       ImprimirResguardoGarantiaTicket(frxrprt1, PreviewTicket,
-        ParametrosCaja.ImpresoraCaja, GetUserFolderTickets +
+        ParametrosCaja.ImpresoraCaja, CarpetaTickets(PreviewTicket) +
         'Reparacion_' + IntToStr(FDatos.Numero) + '_' +
         FormatDateTime('yyyymmdd_hhnnss_zzz', Now) + '.pdf');
     end;
@@ -271,7 +272,7 @@ begin
   if Formato = frgTicket then
   begin
     if PrepararTicket then
-      SalidaTicket(GetUserFolderTickets + 'Reparacion_' +
+      SalidaTicket(CarpetaTickets(PreviewTicket) + 'Reparacion_' +
         IntToStr(FDatos.Numero) + '_' +
         FormatDateTime('yyyymmdd_hhnnss_zzz', Now) + '.pdf', False);
   end

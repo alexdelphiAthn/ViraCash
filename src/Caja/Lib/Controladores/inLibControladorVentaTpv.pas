@@ -101,6 +101,8 @@ begin
     Result := rcSubsanacion
   else if AEstado.ImporteTotal <= 0 then
     Result := rcTotalNoPositivo
+  else if AEstado.BloqueadoPorCaja then
+    Result := rcBloqueadoPorCaja
   else if not AEstado.PuedeDejarEnCuenta then
     Result := rcNoPermitido
   else if AEstado.ImportePendiente <= 0 then
